@@ -91,7 +91,7 @@ main { padding: 10px; outline: none; }
 .view { display: none; }
 body[data-view="markt"] #v-trade, body[data-view="handeln"] #v-trade { display: grid; }
 body[data-view="depot"] #v-depot, body[data-view="termine"] #v-termine, body[data-view="parlament"] #v-parlament,
-body[data-view="battles"] #v-battles, body[data-view="fortschritt"] #v-fortschritt, body[data-view="community"] #v-community,
+body[data-view="battles"] #v-battles, body[data-view="clans"] #v-clans, body[data-view="fortschritt"] #v-fortschritt, body[data-view="community"] #v-community,
 body[data-view="news"] #v-news, body[data-view="mehr"] #v-mehr { display: block; }
 .page { max-width: 1300px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
 
@@ -415,3 +415,28 @@ ul.inbox p { margin: 2px 0 6px; }
 .admin-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
 .admin-actions input, .admin-actions select { width: auto; }
 .sector-picks { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+
+/* ---------------------------------------------------------------- Clans & Fonds, Turniere */
+input.upper { text-transform: uppercase; }
+.clan-list li { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.clan-list li .plink { margin-right: auto; }
+ul.tours { list-style: none; margin: 0; padding: 0; }
+.tours > li.tn { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.tn-head { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: flex-start; justify-content: space-between; }
+.bracket { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(180px, 1fr); gap: 12px; overflow-x: auto; padding: 6px 0 4px; }
+.bracket .round { display: flex; flex-direction: column; justify-content: space-around; gap: 8px; min-width: 0; }
+.bracket h4 { margin: 0 0 2px; font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+.match { background: var(--panel2); border: 1px solid transparent; border-radius: 8px; padding: 6px 8px; font-size: 13px; }
+.match.me { border-color: var(--accent); }
+.match.running { border-left: 3px solid var(--gold); }
+.match .pl { display: flex; justify-content: space-between; gap: 8px; padding: 1px 0; }
+.match .pl.win { font-weight: 700; }
+.match .pl.win::after { content: '✓'; color: var(--up); margin-left: 4px; }
+.match .pl.out { color: var(--muted); text-decoration: line-through; text-decoration-color: rgba(149,161,184,.5); }
+.match .pl .num { font-family: var(--mono); font-size: 12px; }
+.match .m-foot { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-top: 4px; }
+.match .note { font-size: 11px; color: var(--muted); margin-top: 3px; }
+@media (max-width: 760px) {
+  .bracket { grid-auto-columns: minmax(160px, 78vw); scroll-snap-type: x mandatory; }
+  .bracket .round { scroll-snap-align: start; }
+}

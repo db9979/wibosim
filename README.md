@@ -33,12 +33,38 @@ Standardmäßig läuft das Spiel **in Echtzeit zu echten Börsenzeiten**: Man ka
 - **Ligen** mit Auf- und Abstieg · Ranglisten (Saison, Tag, Woche, Sharpe, Elo) · Saison-Rückblick · Ruhmeshalle.
 - **Battles**: Herausforderung, Schnell-Battle per Warteschlange (oder gegen den Index-Bot), Revanche,
   Live-Kurve, Zuschauen · 4 Modi (Hauptdepot, Arena, Nur Long, 3 Aktien).
+- **Turniere** im K.-o.-System (siehe unten) · **Clans mit eigenem Fonds** (siehe unten).
 - Ereigniskalender und Morgenbriefing · Posteingang mit Browser-Benachrichtigungen · E-Mail-Berichte (Opt-in).
 - Spielerprofile, Freunde, Kommentare zu Aktien und Gesetzesvorlagen.
 - Mobiles Layout, Tastaturbedienung, reduzierte Bewegung.
 
 👉 Konzept & Architektur: **[docs/KONZEPT.md](docs/KONZEPT.md)** · Schnittstellen: **[docs/API.md](docs/API.md)** ·
 Expertenreview & Umsetzungsstand: **[docs/EXPERTENREVIEW.md](docs/EXPERTENREVIEW.md)**
+
+### Clans & Fonds
+
+- Clan gründen (Name 3–24 Zeichen, eindeutiges Kürzel aus 2–4 Großbuchstaben), offen oder nur auf Einladung;
+  höchstens 12 Mitglieder (Admin-Menü „Clans & Fonds“). Beitreten, austreten; der Gründer kann Mitglieder entfernen.
+  Geht der Gründer, übernimmt das älteste Mitglied. Pinnwand nur für Mitglieder.
+- Clan-Rangliste: durchschnittliche Saisonrendite der Mitglieder mit mindestens der Mindestzahl an Trades.
+- **Clan-Fonds**: Der Gründer eröffnet ihn und verwaltet ihn als Fondsmanager. Im Orderticket wählt er dafür das Konto
+  „Clan-Fonds“ (nur long, kein Margin). Spieler zahlen aus ihrem Hauptdepot zum aktuellen Anteilswert (NAV, Start 100) ein
+  und lösen Anteile wieder ein, aber nur aus freiem Fondsguthaben; sonst muss der Manager erst verkaufen. Anteile zählen
+  zum Depotwert und zur Saisonrendite, nicht aber zur Kaufkraft oder zum Margin. Optional gibt es eine jährliche
+  Verwaltungsgebühr für den Manager und eine Obergrenze je Spieler. Zum Saisonende wird der Fonds aufgelöst und ausgezahlt.
+  Geschäfte zwischen dem Fonds und einem eigenen Depot des Managers werden nicht gegeneinander ausgeführt und von der
+  Börsenaufsicht geahndet.
+
+### Turniere
+
+- Die Spielleitung legt Turniere an (Admin-Menü → Steuerung: Name, 4/8/16 Spieler, Battle-Modus, Rundendauer,
+  Anmeldeschluss). Optional legt das Spiel jede Woche automatisch ein Turnier an (Einstellungsgruppe „Turniere“).
+- Anmelden und Abmelden ist bis zum Anmeldeschluss möglich. Danach wird nach Elo gesetzt und im K.-o.-System gespielt.
+  Freilose gehen an die besten Setzplätze. Jede Paarung ist ein normales Battle und unter „Live zuschauen“ zu sehen.
+- Bei Gleichstand entscheidet die höhere Rendite auf 4 Nachkommastellen, sonst der besser Gesetzte. Wer beim
+  Rundenstart schon in einem anderen Battle spielt, verliert kampflos.
+- Der Sieger bekommt XP, den Erfolg „Turniersieger“ und einen Eintrag in der Ruhmeshalle. Alle Teilnehmer erhalten
+  in jeder Runde eine Nachricht im Posteingang.
 
 ## Installation auf dem Raspberry Pi (Docker)
 
@@ -122,7 +148,7 @@ Umschalten im Admin-Menü (die passenden Voreinstellungen werden übernommen) od
 cd server && npm install && TIME_MODE=turbo npm run dev
 ```
 
-Tests (Orderbuch, Auktionen, Kalender, Margin, Orders, Dividenden, Neustart, Battles, Aufsicht, Parlament, Saison, Gateway):
+Tests (Orderbuch, Auktionen, Kalender, Margin, Orders, Dividenden, Neustart, Battles, Aufsicht, Parlament, Saison, Gateway, Clans & Fonds, Turniere):
 
 ```bash
 cd server && npm test
@@ -139,7 +165,7 @@ cd server && npm run sim -- 40
 Alle Werte lassen sich per `.env` (siehe [.env.example](.env.example)) **oder zur Laufzeit im Admin-Menü** ändern
 (gruppiert, mit Einheiten und Grenzen; jede Änderung landet im Audit-Log): Zeitmodus und Handelszeiten, Markt
 (Korridore, Nachrichtenwirkung, Fehlbewertung), Gebühren und Order-Limits, Leerverkauf/Margin/Leihe, Börsenaufsicht,
-Politik (Quorum, Spielergewicht, verdeckte Phase), Saison/Ligen/Battles, Nachrichtenquellen und SMTP.
+Politik (Quorum, Spielergewicht, verdeckte Phase), Saison/Ligen/Battles, Clans & Fonds, Turniere, Nachrichtenquellen und SMTP.
 
 Monitoring: `GET /api/health` (503, wenn der Spieltakt hängt) und `GET /metrics` (Prometheus).
 
@@ -158,6 +184,8 @@ server/src/
   politics.js       Parlament von Wiborien
   regulator.js      Börsenaufsicht
   battles.js        Battles, Warteschlange, Index-Bot
+  clubs.js          Clans, Clan-Fonds (NAV, Ein-/Auszahlung, Gebühr, Liquidation)
+  tournaments.js    Turniere im K.-o.-System (Setzliste, Freilose, Ruhmeshalle)
   progress.js       Aufgaben, XP, Ligen, Ranglisten, Saison-Rückblick
   social.js         Posteingang, Freunde, Profile, Kommentare
   store.js          SQLite (einzige Wahrheit), Sicherungen

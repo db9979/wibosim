@@ -11,6 +11,8 @@ export const S = {
   parliament: null, leaderboard: null, motd: '',
   profile: null,           // eigenes Profil (null = nicht angemeldet)
   portfolio: null, battlePortfolio: null, battle: null,
+  fundPortfolio: null,     // Clan-Fonds (nur für den Fondsmanager)
+  clan: null, clans: null, tournaments: null,
   battles: null, quests: null, league: null, friends: null, live: [],
   inbox: { items: [], unread: 0 },
   calendar: null, briefing: null, journal: null, cases: null,
@@ -19,7 +21,7 @@ export const S = {
   candles: [],
   company: null,
   view: 'markt',
-  account: 'main',         // Ticket/Depot: 'main' | 'battle'
+  account: 'main',         // Ticket/Depot: 'main' | 'battle' | 'fund'
   simple: store.get('simple', true),
   spectate: null,          // beobachtetes Battle
   chartMode: 'intraday',
@@ -45,4 +47,4 @@ export function changed(...keys) {
 
 export const loggedIn = () => !!S.profile;
 /** aktives Konto für Ticket/Depot */
-export const activePortfolio = () => (S.account === 'battle' && S.battlePortfolio ? S.battlePortfolio : S.portfolio);
+export const activePortfolio = () => (S.account === 'battle' && S.battlePortfolio ? S.battlePortfolio : S.account === 'fund' && S.fundPortfolio ? S.fundPortfolio : S.portfolio);

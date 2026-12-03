@@ -312,7 +312,7 @@ function ticketHtml() {
       <label class="switch" title="Blendet fortgeschrittene Orderarten aus"><input type="checkbox" id="simpleToggle"><span>Einsteiger-Modus</span></label></div>
     <div class="body">
       <div class="seg" id="accSeg" role="group" aria-label="Konto" hidden>
-        <button type="button" data-acc="main" aria-pressed="true">Hauptdepot</button><button type="button" data-acc="battle" aria-pressed="false">Battle-Depot</button></div>
+        <button type="button" data-acc="main" aria-pressed="true">Hauptdepot</button><button type="button" data-acc="battle" aria-pressed="false">Battle-Depot</button><button type="button" data-acc="fund" aria-pressed="false">Clan-Fonds</button></div>
       <div class="seg side" role="group" aria-label="Richtung">
         <button type="button" data-side="buy" aria-pressed="true">Kaufen</button><button type="button" data-side="sell" aria-pressed="false">Verkaufen</button></div>
       <div class="row2">
@@ -431,10 +431,14 @@ function updateTicket() {
   v('simpleToggle').checked = S.simple;
 
   // Konto-Umschalter
-  const hasBattle = !!S.battlePortfolio;
-  v('accSeg').hidden = !hasBattle;
+  const hasBattle = !!S.battlePortfolio, hasFund = !!S.fundPortfolio;
+  v('accSeg').hidden = !hasBattle && !hasFund;
   if (!hasBattle && S.account === 'battle') S.account = 'main';
-  for (const b of $$('#accSeg [data-acc]')) b.setAttribute('aria-pressed', String(b.dataset.acc === S.account));
+  if (!hasFund && S.account === 'fund') S.account = 'main';
+  for (const b of $$('#accSeg [data-acc]')) {
+    b.hidden = (b.dataset.acc === 'battle' && !hasBattle) || (b.dataset.acc === 'fund' && !hasFund);
+    b.setAttribute('aria-pressed', String(b.dataset.acc === S.account));
+  }
 
   const qty = Math.floor(val('oQty') ?? 0);
   const px = estPrice(type);
@@ -473,6 +477,7 @@ function updateTicket() {
   if (cond && t && t.status !== 'continuous') hints.push('Bedingte Order wird <b>vorgemerkt</b> – Auslöser werden erst im fortlaufenden Handel geprüft, nicht in der Auktion.');
   if (cond) hints.push(`Bedingte Order: wird serverseitig überwacht und im fortlaufenden Handel ausgelöst${type === 'trailing' ? '' : ` (Auslöser muss ${(side === 'sell') === (type !== 'takeprofit') ? 'unter' : 'über'} dem Kurs liegen)`}.`);
   if (S.account === 'battle') hints.push('Order für das <b>Battle-Depot</b>.');
+  if (S.account === 'fund') hints.push(`Order für den <b>Clan-Fonds</b> (Anlegergeld, nur Long) · NAV ${num(S.fundPortfolio?.nav)} €.`);
   const rules = S.account === 'battle' ? S.battlePortfolio?.rules : null;
   if (rules?.symbols && !rules.symbols.includes(S.symbol)) hints.push(`<span class="warn">Im Battle nur ${esc(rules.symbols.join(', '))} handelbar.</span>`);
   if (p?.locked) hints.push('<span class="warn">Depot gesperrt: nur Positionsabbau möglich.</span>');
@@ -527,6 +532,7 @@ function describe(o) {
   if (o.bracket) parts.push('mit Bracket');
   if (o.oco) parts.push(`OCO ${eur(o.oco.trigger)}`);
   if (o.account === 'battle') parts.push('Battle-Depot');
+  if (o.account === 'fund') parts.push('Clan-Fonds');
   return parts.join(' · ') + (t && t.status !== 'continuous' && !COND.has(o.orderType) ? ' · wird für die Auktion gesammelt' : t && t.status !== 'continuous' ? ' · vorgemerkt bis zum fortlaufenden Handel' : '');
 }
 

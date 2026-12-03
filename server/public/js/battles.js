@@ -5,6 +5,7 @@ import { request } from './net.js';
 import { LineChart } from './charts.js';
 import { toast } from './ui.js';
 import { esc, $, int, num, eur, pct, chg, countdown, now, when, patch, player } from './util.js';
+import { initTournaments, renderTournaments, loadTournaments } from './tournaments.js';
 
 let chart = null, specChart = null;
 let prefillName = '';
@@ -24,7 +25,7 @@ function battleCard(bt, { mine = false } = {}) {
     <div class="vs">VS<small class="block muted">${esc(bt.modeName)}</small></div>
     <div class="${mine && !meA ? 'me' : ''}">${bt.bot ? `<b>${esc(bt.bName)}</b>` : player(bt.bName)}<div class="ret">${chg(bt.bReturn ?? 0)}</div></div>
   </div>
-  <p class="center small">Endet ${when(bt.endsAt)} · noch <b><span class="cd" data-until="${bt.endsAt}">${countdown(bt.endsAt - now())}</span></b>${bt.rules?.symbols ? ` · nur ${esc(bt.rules.symbols.join(', '))}` : ''}${bt.rules?.noShort ? ' · keine Leerverkäufe' : ''}</p>`;
+  <p class="center small">Endet ${when(bt.endsAt)} · noch <b><span class="cd" data-until="${bt.endsAt}">${countdown(bt.endsAt - now())}</span></b>${bt.rules?.symbols ? ` · nur ${esc(bt.rules.symbols.join(', '))}` : ''}${bt.rules?.noShort ? ' · keine Leerverkäufe' : ''}${bt.tournament ? ` · 🏆 ${esc(bt.tournament.name)}${bt.tournament.roundName ? ` – ${esc(bt.tournament.roundName)}` : ''}` : ''}</p>`;
 }
 
 function formHtml(b) {
@@ -57,7 +58,7 @@ function formHtml(b) {
 
 function render() {
   const el = $('#v-battles');
-  if (!loggedIn()) { patch(el, '<div class="card page"><div class="body"><p>Bitte <button type="button" class="linkish" data-act="login">anmelden</button>, um Battles zu spielen. Zuschauen geht unten.</p></div></div>'); renderLive(); return; }
+  if (!loggedIn()) { patch(el, '<div class="card page"><div class="body"><p>Bitte <button type="button" class="linkish" data-act="login">anmelden</button>, um Battles zu spielen. Zuschauen und Turniere siehst du unten.</p></div></div>'); renderLive(); renderTournaments(); return; }
   const b = S.battles;
   const bt = S.battle ?? b?.active;
   if (!el.querySelector('#btMain')) {
@@ -102,6 +103,7 @@ function render() {
         return `<tr><td>${h.bot ? esc(opp) : player(opp)}</td><td>${esc(h.modeName)}</td><td class="num">${res}<small class="block">${pct(meA ? h.aReturn : h.bReturn)} vs. ${pct(meA ? h.bReturn : h.aReturn)}</small></td><td>${when(h.endsAt)}</td><td>${bt ? '' : `<button type="button" class="btn ghost small" data-act="rematch" data-id="${esc(h.id)}">Revanche</button>`}</td></tr>`;
       }).join('')}</tbody></table>` : '<p class="muted pad">Noch keine Battles.</p>'}</div></div></div>`);
   renderLive();
+  renderTournaments();
 }
 
 function renderLive() {
@@ -111,7 +113,7 @@ function renderLive() {
     return;
   }
   patch(box, S.live?.length ? `<table><thead><tr><th>Battle</th><th>Modus</th><th class="num">Stand</th><th>Ende</th><th class="num">Zuschauer</th><th><span class="sr">Aktion</span></th></tr></thead><tbody>
-    ${S.live.map((l) => `<tr><td>${esc(l.aName)} vs. ${esc(l.bName)}</td><td>${esc(l.modeName)}</td><td class="num">${pct(l.aReturn)} / ${pct(l.bReturn)}</td><td>${when(l.endsAt)}</td><td class="num">${int(l.spectators)}</td><td><button type="button" class="btn ghost small" data-act="spectate" data-id="${esc(l.id)}">${S.spectate?.id === l.id ? 'Beobachtet' : 'Zuschauen'}</button></td></tr>`).join('')}</tbody></table>`
+    ${S.live.map((l) => `<tr><td>${esc(l.aName)} vs. ${esc(l.bName)}${l.tournament ? `<small class="block muted">🏆 ${esc(l.tournament)}</small>` : ''}</td><td>${esc(l.modeName)}</td><td class="num">${pct(l.aReturn)} / ${pct(l.bReturn)}</td><td>${when(l.endsAt)}</td><td class="num">${int(l.spectators)}</td><td><button type="button" class="btn ghost small" data-act="spectate" data-id="${esc(l.id)}">${S.spectate?.id === l.id ? 'Beobachtet' : 'Zuschauen'}</button></td></tr>`).join('')}</tbody></table>`
     : '<p class="muted">Gerade läuft kein Battle.</p>');
   const sb = $('#specBox');
   sb.hidden = !S.spectate;
@@ -133,6 +135,7 @@ async function loadLive() {
 export function onSpectate(m) { S.spectate = m.battle; if (S.view === 'battles') renderLive(); }
 
 export function initBattles(nav) {
+  initTournaments();
   document.addEventListener('click', async (e) => {
     const a = e.target.closest('[data-act]');
     if (!a) return;
@@ -146,8 +149,8 @@ export function initBattles(nav) {
     else if (act === 'rematch') await run('rematch', { battleId: a.dataset.id }, 'Revanche angefragt.');
     else if (act === 'liveReload') loadLive();
     else if (act === 'spectate') {
-      try { const r = await request('spectate', { battleId: a.dataset.id }); S.spectate = r.battle; renderLive(); } catch (err) { toast(err.message, 'err'); }
-    } else if (act === 'spectateStop') { S.spectate = null; request('spectate', { battleId: null }).catch(() => {}); renderLive(); }
+      try { const r = await request('spectate', { battleId: a.dataset.id }); S.spectate = r.battle; renderLive(); renderTournaments(); $('#specBox')?.scrollIntoView({ block: 'nearest' }); } catch (err) { toast(err.message, 'err'); }
+    } else if (act === 'spectateStop') { S.spectate = null; request('spectate', { battleId: null }).catch(() => {}); renderLive(); renderTournaments(); }
     else if (act === 'battleTicket') { S.account = 'battle'; changed('account'); nav('handeln'); }
   });
   document.addEventListener('submit', async (e) => {
@@ -178,4 +181,5 @@ export function showBattles(opt = {}) {
   render();
   loadBattles();
   loadLive();
+  loadTournaments();
 }

@@ -8,13 +8,15 @@ import { initDepot, showDepot } from './js/depot.js';
 import { initInfo, showTermine, showNews } from './js/info.js';
 import { initPolitics, showParliament, mergeParliament } from './js/politics.js';
 import { initBattles, showBattles, loadBattles, onSpectate } from './js/battles.js';
+import { initClans, showClans, loadClan } from './js/clans.js';
+import { loadTournaments } from './js/tournaments.js';
 import { initProgress, showProgress, showRecap } from './js/progress.js';
 import { initSocial, showCommunity, onComment, onCommentDeleted, onInboxItem, loadFriends, openInbox } from './js/social.js';
 import { initAccount, openAuth, openSettings, setNovice } from './js/account.js';
 import { startTour } from './js/tutorial.js';
 
 const PHASE_SHORT = { closed: 'Börse geschlossen', preopen: 'Vorbörse', opening: 'Eröffnungsauktion', continuous: 'Fortlaufender Handel', closing: 'Schlussauktion' };
-const VIEWS = ['markt', 'handeln', 'depot', 'termine', 'parlament', 'battles', 'fortschritt', 'community', 'news', 'mehr'];
+const VIEWS = ['markt', 'handeln', 'depot', 'termine', 'parlament', 'battles', 'clans', 'fortschritt', 'community', 'news', 'mehr'];
 const isMobile = () => matchMedia('(max-width: 760px)').matches;
 let tourRunning = false;
 
@@ -35,6 +37,7 @@ function go(view, opt = {}) {
   else if (view === 'termine') showTermine();
   else if (view === 'parlament') showParliament();
   else if (view === 'battles') showBattles(opt);
+  else if (view === 'clans') showClans();
   else if (view === 'fortschritt') showProgress(opt.tab);
   else if (view === 'community') showCommunity();
   else if (view === 'news') showNews();
@@ -44,7 +47,7 @@ function go(view, opt = {}) {
 
 function renderMore() {
   const items = [
-    ['termine', '📅', 'Termine & Morgenbriefing'], ['parlament', '🏛️', 'Parlament'], ['battles', '⚔️', 'Battles'],
+    ['termine', '📅', 'Termine & Morgenbriefing'], ['parlament', '🏛️', 'Parlament'], ['battles', '⚔️', 'Battles & Turniere'], ['clans', '🛡️', 'Clans & Fonds'],
     ['fortschritt', '⭐', 'Aufgaben, Ligen & Ranglisten'], ['community', '👥', 'Freunde & Posteingang'], ['news', '📰', 'Nachrichten & Konjunktur'],
   ];
   $('#v-mehr').innerHTML = `<div class="page"><div class="more-grid">
@@ -130,7 +133,7 @@ async function authWithToken(isNew = false) {
 
 function applyAuth(r) {
   S.profile = r.profile;
-  S.portfolio = r.portfolio; S.battlePortfolio = r.battlePortfolio; S.battle = r.battle;
+  S.portfolio = r.portfolio; S.battlePortfolio = r.battlePortfolio; S.battle = r.battle; S.fundPortfolio = r.fundPortfolio ?? null;
   if (r.parliament) mergeParliament(r.parliament, true);
   S.battles = r.battles; S.quests = r.quests; S.inbox = r.inbox ?? { items: [], unread: 0 };
   changed('profile', 'portfolio', 'battles', 'quests', 'inbox', 'parliament');
@@ -139,7 +142,7 @@ function applyAuth(r) {
 }
 
 function loggedOut() {
-  S.profile = null; S.portfolio = null; S.battlePortfolio = null; S.battle = null; S.battles = null; S.quests = null;
+  S.profile = null; S.portfolio = null; S.battlePortfolio = null; S.battle = null; S.battles = null; S.quests = null; S.fundPortfolio = null; S.clan = null;
   S.league = null; S.friends = null; S.journal = null; S.inbox = { items: [], unread: 0 }; S.account = 'main';
   changed('profile', 'portfolio', 'inbox', 'battles', 'quests');
   renderUser();
@@ -170,7 +173,7 @@ function applyMarket(market) {
   changed('market');
 }
 
-const fillText = (m) => `${m.side === 'buy' ? 'Kauf' : 'Verkauf'} ${int(m.qty)} × ${m.symbol} zu ${num(m.price)} €${m.auction ? ' (Auktion)' : ''} · Gebühr ${num(m.fee)} € (${m.maker ? 'Maker' : 'Taker'})${m.realized ? ` · realisiert ${m.realized > 0 ? '+' : ''}${num(m.realized)} €` : ''}${m.account === 'battle' ? ' · Battle-Depot' : ''}`;
+const fillText = (m) => `${m.side === 'buy' ? 'Kauf' : 'Verkauf'} ${int(m.qty)} × ${m.symbol} zu ${num(m.price)} €${m.auction ? ' (Auktion)' : ''} · Gebühr ${num(m.fee)} € (${m.maker ? 'Maker' : 'Taker'})${m.realized ? ` · realisiert ${m.realized > 0 ? '+' : ''}${num(m.realized)} €` : ''}${m.account === 'battle' ? ' · Battle-Depot' : m.account === 'fund' ? ' · Clan-Fonds' : ''}`;
 
 function wire() {
   on('_conn', renderConn);
@@ -198,7 +201,8 @@ function wire() {
   });
   on('book', (m) => tradeHooks.onBook(m));
   on('portfolio', (m) => {
-    S.portfolio = m.portfolio; S.battlePortfolio = m.battlePortfolio; S.battle = m.battle;
+    S.portfolio = m.portfolio; S.battlePortfolio = m.battlePortfolio; S.battle = m.battle; S.fundPortfolio = m.fundPortfolio ?? null;
+    if (S.account === 'fund' && !S.fundPortfolio) { S.account = 'main'; changed('account'); }
     renderUser();
     changed('portfolio');
   });
@@ -234,6 +238,8 @@ function wire() {
     loadBattles(); changed('battles', 'account');
   });
   on('spectate', onSpectate);
+  on('fund', (m) => { toast(m.text, 'info', { title: 'Clan-Fonds' }); if (S.view === 'clans') loadClan(); });
+  on('tournament', () => { if (S.view === 'battles') loadTournaments(); });
   on('season', (m) => { S.market = { ...S.market, season: { n: m.season.n, endsAt: m.season.endsAt } }; renderHeader(); toast(`Saison ${m.season.n} hat begonnen – alle Depots starten neu.`, 'gold', { title: 'Neue Saison' }); });
   on('seasonRecap', (m) => { if (S.profile) S.profile.recap = m.recap; showRecap(m.recap); });
   on('announcement', (m) => {
@@ -278,6 +284,7 @@ async function main() {
   initInfo();
   initPolitics();
   initBattles(go);
+  initClans(go);
   initProgress();
   initSocial(go);
   sub('tutorial', () => runTour());

@@ -8,6 +8,8 @@ let sec = 'overview';
 let ov = null;          // Übersicht
 let set = null;         // {values, schema, presets}
 let filter = '';
+let tours = null;       // Turniere (über die öffentliche Aktion „tournaments“)
+const T_STATUS = { signup: 'Anmeldung', running: 'läuft', done: 'beendet', cancelled: 'abgesagt' };
 const SECTIONS = { game: 'Spiel', news: 'Nachrichten', smtp: 'E-Mail' };
 const PHASE = { closed: 'Börse geschlossen', preopen: 'Vorbörse', opening: 'Eröffnungsauktion', continuous: 'Fortlaufender Handel', closing: 'Schlussauktion' };
 
@@ -225,7 +227,43 @@ function controlHtml() {
       <button type="button" class="btn" data-a="news">Meldung senden</button>
       <h3 class="h4">Durchsage an alle Spieler</h3>
       <div class="inline-form"><label class="sr" for="bcText">Text der Durchsage</label><input id="bcText" maxlength="300" placeholder="Text der Durchsage"><button type="button" class="btn ghost" data-a="broadcast">Senden</button></div>
-    </div></div></div>`;
+    </div></div></div>
+    <div class="card"><h2 class="card-h">Turniere (K.-o.-System)</h2><div class="body" id="tourAdmin"><p class="muted">Lade …</p></div></div>`;
+}
+
+// ================================================================ Turniere
+const durLabel = (m) => (m >= 1440 ? `${num(m / 1440, m % 1440 ? 1 : 0)} Tag(e)` : m >= 60 ? `${num(m / 60, m % 60 ? 1 : 0)} Std.` : `${m} Min.`);
+const localInput = (ts) => { const d = new Date(ts - new Date(ts).getTimezoneOffset() * 60_000); return d.toISOString().slice(0, 16); };
+
+async function loadTours() {
+  try { tours = (await api('/api/action/tournaments', { method: 'POST', body: {} })).tournaments; } catch (e) { toast(e.message, 'err'); return; }
+  const el = $('#tourAdmin');
+  if (!el) return;
+  const modes = Object.entries(tours.modes ?? {});
+  el.innerHTML = `<div class="grid2">
+    <form id="tourForm">
+      <h3 class="h4">Neues Turnier</h3>
+      <div class="field"><label for="tName">Name</label><input id="tName" maxlength="40" required minlength="3" placeholder="z. B. Herbstpokal"></div>
+      <div class="field"><label for="tSize">Teilnehmer</label><select id="tSize">${tours.sizes.map((n) => `<option value="${n}" ${n === 8 ? 'selected' : ''}>${n} Spieler</option>`).join('')}</select></div>
+      <div class="field"><label for="tMode">Battle-Modus</label><select id="tMode">${modes.map(([k, m]) => `<option value="${esc(k)}" ${k === 'arena' ? 'selected' : ''}>${esc(m.name)} – ${esc(m.desc)}</option>`).join('')}</select></div>
+      <div class="field"><label for="tDur">Rundendauer</label><select id="tDur">${tours.durations.map((d, i) => `<option value="${d}" ${i === 1 ? 'selected' : ''}>${esc(durLabel(d))}</option>`).join('')}</select></div>
+      <div class="field"><label for="tEnd">Anmeldeschluss</label><input id="tEnd" type="datetime-local" value="${localInput(Date.now() + 3_600_000)}"></div>
+      <button type="submit" class="btn">Turnier anlegen</button>
+      <p class="muted small">Wöchentliche Turniere lassen sich unter Einstellungen → Turniere automatisch anlegen.</p>
+    </form>
+    <div><h3 class="h4">Turniere</h3>${tours.list.length ? `<table><thead><tr><th>Turnier</th><th>Status</th><th class="num">Spieler</th><th><span class="sr">Aktionen</span></th></tr></thead><tbody>
+      ${tours.list.map((t) => `<tr><td><b>${esc(t.name)}</b><small class="block muted">${esc(t.modeName)} · ${esc(durLabel(t.durationMin))}${t.status === 'signup' ? ` · bis ${when(t.signupEndsAt)}` : ''}${t.winnerName ? ` · Sieger ${esc(t.winnerName)}` : ''}</small></td>
+        <td>${esc(T_STATUS[t.status] ?? t.status)}${t.status === 'running' ? ` <small class="muted">(${esc(t.rounds[t.round]?.name ?? '')})</small>` : ''}</td><td class="num">${int(t.count)} / ${int(t.size)}</td>
+        <td><div class="row-actions">${t.status === 'signup' ? `<button type="button" class="btn ghost small" data-a="tourStart" data-id="${esc(t.id)}" data-name="${esc(t.name)}">Jetzt starten</button>` : ''}${['signup', 'running'].includes(t.status) ? `<button type="button" class="btn sell small" data-a="tourCancel" data-id="${esc(t.id)}" data-name="${esc(t.name)}">Absagen</button>` : ''}</div></td></tr>`).join('')}</tbody></table>` : '<p class="muted">Noch keine Turniere.</p>'}</div></div>`;
+}
+
+async function tourAction(a, b) {
+  if (a === 'tourStart') {
+    if (await ask({ title: `„${b.dataset.name}“ jetzt starten?`, text: 'Die Anmeldung wird geschlossen, die Setzliste nach Elo erstellt und die erste Runde gestartet.', ok: 'Starten' })) action('tournament', { value: { op: 'start', id: b.dataset.id } }, 'Turnier gestartet.');
+  } else if (a === 'tourCancel') {
+    const reason = await ask({ title: `„${b.dataset.name}“ absagen?`, text: 'Laufende Turnier-Battles werden annulliert, alle Teilnehmer benachrichtigt.', input: { label: 'Begründung (optional)', value: 'Von der Spielleitung abgesagt' }, ok: 'Absagen' });
+    if (reason !== null) action('tournament', { value: { op: 'cancel', id: b.dataset.id, reason } }, 'Turnier abgesagt.');
+  }
 }
 
 async function controlAction(a) {
@@ -287,7 +325,7 @@ async function render() {
   if (sec === 'overview') el.innerHTML = overviewHtml();
   else if (sec === 'settings') { if (!set) { el.innerHTML = '<p class="muted">Lade …</p>'; loadSettings(); return; } el.innerHTML = settingsHtml(); updatePresetHint(); }
   else if (sec === 'players') { const had = document.activeElement?.id === 'pFilter'; el.innerHTML = playersHtml(); if (had) { const i = $('#pFilter'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
-  else if (sec === 'control') el.innerHTML = controlHtml();
+  else if (sec === 'control') { el.innerHTML = controlHtml(); loadTours(); }
   else if (sec === 'moderation') el.innerHTML = moderationHtml();
   else if (sec === 'log') el.innerHTML = await logHtml();
 }
@@ -304,8 +342,16 @@ document.addEventListener('click', async (e) => {
   else if (act === 'resetSettings') render();
   else if (act === 'testmail') sendTestMail($('#testTo'));
   else if (act === 'testmail2') sendTestMail($('#testTo2'));
+  else if (act === 'tourStart' || act === 'tourCancel') tourAction(act, a);
   else if (act === 'deleteComment') { if (await ask({ title: 'Kommentar löschen?', text: `Kommentar von ${a.dataset.name} wird für alle entfernt.`, ok: 'Löschen', danger: true })) action('deleteComment', { value: Number(a.dataset.id) }, 'Kommentar gelöscht.'); }
   else controlAction(act);
+});
+document.addEventListener('submit', (e) => {
+  if (e.target.id !== 'tourForm') return;
+  e.preventDefault();
+  const end = new Date($('#tEnd').value).getTime();
+  if (!Number.isFinite(end)) { toast('Bitte einen Anmeldeschluss wählen', 'err'); return; }
+  action('tournament', { value: { op: 'create', name: $('#tName').value.trim(), size: Number($('#tSize').value), mode: $('#tMode').value, durationMin: Number($('#tDur').value), signupEndsAt: end } }, 'Turnier angelegt.');
 });
 document.addEventListener('input', (e) => {
   if (e.target.id === 'pFilter') { filter = e.target.value; render(); }

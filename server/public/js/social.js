@@ -69,14 +69,14 @@ export function onCommentDeleted(id) {
 }
 
 // ================================================================ Posteingang
-const KIND_ICON = { welcome: '👋', achievement: '🏅', quest: '✅', level: '⭐', battle: '⚔️', social: '👥', regulator: '⚖️', politics: '🏛️', season: '🏁', admin: '🛠️', margin: '⚠️', report: '📰', info: 'ℹ️' };
+const KIND_ICON = { welcome: '👋', achievement: '🏅', quest: '✅', level: '⭐', battle: '⚔️', social: '👥', regulator: '⚖️', politics: '🏛️', season: '🏁', admin: '🛠️', margin: '⚠️', report: '📰', clan: '🛡️', tournament: '🏆', info: 'ℹ️' };
 
 function inboxHtml() {
   const items = S.inbox.items ?? [];
   if (!items.length) return '<p class="muted">Keine Benachrichtigungen.</p>';
   return `<ul class="inbox">${items.map((i) => {
     const act = i.action ?? {};
-    const link = act.tab ? `<button type="button" class="btn ghost small" data-act="view" data-view="${esc({ battles: 'battles', quests: 'fortschritt' }[act.tab] ?? 'markt')}">Öffnen</button>`
+    const link = act.tab ? `<button type="button" class="btn ghost small" data-act="view" data-view="${esc({ battles: 'battles', quests: 'fortschritt', clans: 'clans' }[act.tab] ?? 'markt')}">Öffnen</button>`
       : act.profile ? `<button type="button" class="btn ghost small" data-act="profile" data-name="${esc(act.profile)}">Profil</button>`
         : act.tutorial ? '<button type="button" class="btn ghost small" data-act="tutorial">Einführung starten</button>'
           : act.recap ? '<button type="button" class="btn ghost small" data-act="recap">Rückblick</button>' : '';

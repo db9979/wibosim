@@ -7,6 +7,7 @@ import { esc, $, int, num, eur, pct, chg, chgEur, frac, dirCls, countdown, now, 
 
 let depotAcc = 'main';
 let journalOpen = false;
+const ACC_LABEL = { main: 'Hauptdepot', battle: 'Battle-Depot', fund: 'Clan-Fonds' };
 
 const STATUS = { open: 'offen', partial: 'teilausgeführt', queued: 'gesammelt (Auktion)', conditional: 'überwacht', pending: 'wartet auf Einstieg' };
 const TYPE = { limit: 'Limit', market: 'Market', stop: 'Stop-Loss', stoplimit: 'Stop-Limit', takeprofit: 'Take-Profit', trailing: 'Trailing-Stop' };
@@ -15,8 +16,8 @@ const TIFL = { day: 'Tag', gtc: 'GTC', gtd: 'GTD', ioc: 'IOC', fok: 'FOK' };
 function render() {
   const el = $('#v-depot');
   if (!loggedIn()) { patch(el, '<div class="card page"><div class="body"><p>Bitte <button type="button" class="linkish" data-act="login">anmelden</button>, um dein Depot zu sehen. Jeder startet mit Spielgeld.</p></div></div>'); return; }
-  if (depotAcc === 'battle' && !S.battlePortfolio) depotAcc = 'main';
-  const p = depotAcc === 'battle' ? S.battlePortfolio : S.portfolio;
+  if ((depotAcc === 'battle' && !S.battlePortfolio) || (depotAcc === 'fund' && !S.fundPortfolio)) depotAcc = 'main';
+  const p = depotAcc === 'battle' ? S.battlePortfolio : depotAcc === 'fund' ? S.fundPortfolio : S.portfolio;
   if (!p) { patch(el, '<p class="muted pad">Lade Depot …</p>'); return; }
   const usage = p.marginUsage ?? 0;
   const mcls = usage >= 0.8 ? 'hi' : usage >= 0.5 ? 'mid' : '';
@@ -49,7 +50,9 @@ function render() {
     <td><button type="button" class="btn ghost small" data-act="cancel" data-id="${esc(c.id)}" data-k="cx-${esc(c.id)}" aria-label="Bedingte Order ${esc(c.id)} löschen">Löschen</button></td></tr>`).join('');
   const comp = p.compliance;
   patch(el, `<div class="page">
-    ${S.battlePortfolio ? `<div class="seg w-auto" role="group" aria-label="Depot wählen"><button type="button" data-act="depotAcc" data-acc="main" aria-pressed="${depotAcc === 'main'}">Hauptdepot</button><button type="button" data-act="depotAcc" data-acc="battle" aria-pressed="${depotAcc === 'battle'}">Battle-Depot</button></div>` : ''}
+    ${S.battlePortfolio || S.fundPortfolio ? `<div class="seg w-auto" role="group" aria-label="Depot wählen">${['main', S.battlePortfolio ? 'battle' : null, S.fundPortfolio ? 'fund' : null].filter(Boolean).map((k) => `<button type="button" data-act="depotAcc" data-acc="${k}" aria-pressed="${depotAcc === k}">${ACC_LABEL[k]}</button>`).join('')}</div>` : ''}
+    ${p.kind === 'main' && p.fundValue ? `<p class="muted small">Im Depotwert enthalten: Clan-Fondsanteile ${eur(p.fundValue)} (<button type="button" class="linkish" data-act="view" data-view="clans">Clans &amp; Fonds</button>). Kaufkraft und Margin beziehen sich nur auf das Hauptdepot.</p>` : ''}
+    ${p.kind === 'fund' ? `<p class="muted small">Clan-Fonds: NAV ${num(p.nav)} € je Anteil (${chg(p.returnPct)} seit Auflage) · ${num(p.totalUnits, 2)} Anteile im Umlauf. Nur Long-Positionen.</p>` : ''}
     ${warn.join('')}
     <div class="card"><div class="body">
       <div class="kpis big">
@@ -86,8 +89,8 @@ function journalHtml() {
   const j = S.journal;
   if (!j) return '<p class="muted">Lade Journal …</p>';
   const s = j.stats ?? {};
-  const KIND = { trade: 'Trade', dividend: 'Dividende', fine: 'Bußgeld', borrow: 'Leihgebühr', admin: 'Spielleitung', liquidation: 'Zwangsglattstellung' };
-  const SIDE = { buy: '▲ Kauf', sell: '▼ Verkauf', fee: 'Gebühr', deposit: 'Einzahlung', withdraw: 'Belastung' };
+  const KIND = { trade: 'Trade', dividend: 'Dividende', fine: 'Bußgeld', borrow: 'Leihgebühr', admin: 'Spielleitung', liquidation: 'Zwangsglattstellung', fund: 'Clan-Fonds', fundfee: 'Fondsgebühr', fundclose: 'Fondsauflösung' };
+  const SIDE = { buy: '▲ Kauf', sell: '▼ Verkauf', fee: 'Gebühr', deposit: 'Einzahlung', withdraw: 'Belastung', invest: 'Fonds-Einzahlung', redeem: 'Fonds-Rückgabe' };
   return `<div class="kpis">
       <div><small>Geschlossene Trades</small><b>${int(s.closedTrades)}</b></div>
       <div><small>Trefferquote</small><b>${frac(s.winRate, 0)}</b></div>
@@ -98,7 +101,7 @@ function journalHtml() {
       <div><small>Profit-Faktor</small><b>${s.profitFactor === null || s.profitFactor === undefined ? '–' : num(s.profitFactor, 2)}</b></div>
     </div>
     ${j.rows?.length ? `<div class="scroll-x"><table><thead><tr><th>Zeit</th><th>Art</th><th>Wert</th><th>Seite</th><th class="num">Stück</th><th class="num">Preis</th><th class="num">Gebühr</th><th class="num">Realisiert</th><th>Depot</th></tr></thead><tbody>
-      ${j.rows.map((r) => `<tr><td>${when(r.ts)}</td><td>${esc(KIND[r.kind] ?? r.kind)}</td><td>${esc(r.symbol)}</td><td>${esc(SIDE[r.side] ?? r.side)}</td><td class="num">${r.qty ? int(r.qty) : ''}</td><td class="num">${r.price ? num(r.price) : ''}</td><td class="num">${num(r.fee)}</td><td class="num">${r.realized ? chgEur(r.realized) : ''}</td><td>${String(r.account).startsWith('b:') ? 'Battle' : 'Haupt'}</td></tr>`).join('')}</tbody></table></div>`
+      ${j.rows.map((r) => `<tr><td>${when(r.ts)}</td><td>${esc(KIND[r.kind] ?? r.kind)}</td><td>${esc(r.symbol)}</td><td>${esc(SIDE[r.side] ?? r.side)}</td><td class="num">${r.qty ? int(r.qty) : ''}</td><td class="num">${r.price ? num(r.price) : ''}</td><td class="num">${num(r.fee)}</td><td class="num">${r.realized ? chgEur(r.realized) : ''}</td><td>${String(r.account).startsWith('b:') ? 'Battle' : String(r.account).startsWith('f:') || r.kind === 'fund' ? 'Fonds' : 'Haupt'}</td></tr>`).join('')}</tbody></table></div>`
       : '<p class="muted">Noch keine Einträge in dieser Saison.</p>'}`;
 }
 
@@ -116,7 +119,7 @@ export function initDepot() {
       const id = a.dataset.id;
       try { await request('cancel', { orderId: /^\d+$/.test(id) ? Number(id) : id }); toast('Order storniert.', 'ok'); } catch (err) { toast(err.message, 'err'); }
     } else if (act === 'cancelAll') {
-      if (!(await ask({ title: 'Alle Orders stornieren?', text: `Alle offenen und bedingten Orders im ${depotAcc === 'battle' ? 'Battle-Depot' : 'Hauptdepot'} werden gelöscht.`, ok: 'Alle stornieren', danger: true }))) return;
+      if (!(await ask({ title: 'Alle Orders stornieren?', text: `Alle offenen und bedingten Orders im Konto „${ACC_LABEL[depotAcc]}“ werden gelöscht.`, ok: 'Alle stornieren', danger: true }))) return;
       try { await request('cancelAll', { account: depotAcc }); toast('Alle Orders storniert.', 'ok'); } catch (err) { toast(err.message, 'err'); }
     } else if (act === 'depotAcc') { depotAcc = a.dataset.acc; render(); }
     else if (act === 'posTrade') prefill({ symbol: a.dataset.sym, account: depotAcc });

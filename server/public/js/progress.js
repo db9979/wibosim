@@ -6,7 +6,7 @@ import { esc, $, int, num, eur, pct, chg, frac, dateY, patch, player, meter } fr
 
 let tab = 'quests';
 let lbTab = 'equity';
-const LB = { equity: 'Gesamt', day: 'Tag', week: 'Woche', sharpe: 'Sharpe', elo: 'Elo', hall: 'Ruhmeshalle' };
+const LB = { equity: 'Gesamt', day: 'Tag', week: 'Woche', sharpe: 'Sharpe', elo: 'Elo', clans: 'Clans', hall: 'Ruhmeshalle' };
 
 function questsHtml() {
   const q = S.quests;
@@ -42,8 +42,15 @@ function lbHtml() {
   let body;
   if (lbTab === 'elo') {
     body = b.elo.length ? `<table><thead><tr><th class="num">#</th><th>Spieler</th><th class="num">Elo</th><th class="num">S/N/U</th></tr></thead><tbody>${b.elo.map((r, i) => `<tr class="${rowCls(r.name)}"><td class="num">${i + 1}</td><td>${player(r.name)}</td><td class="num">${int(r.elo)}</td><td class="num">${int(r.w)}/${int(r.l)}/${int(r.d)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Noch keine Battles gespielt.</p>';
+  } else if (lbTab === 'clans') {
+    const list = b.clans ?? [];
+    body = list.length ? `<table><thead><tr><th class="num">#</th><th>Clan</th><th class="num">Ø Rendite</th><th class="num">Gewertet</th><th class="num">Fonds-NAV</th></tr></thead><tbody>
+      ${list.map((c) => `<tr><td class="num">${int(c.rank)}</td><td><button type="button" class="plink" data-act="clanShow" data-id="${esc(c.id)}">[${esc(c.tag)}] ${esc(c.name)}</button></td><td class="num">${chg(c.returnPct)}</td><td class="num">${int(c.ranked)} / ${int(c.members)}</td><td class="num">${c.nav ? num(c.nav) : '–'}</td></tr>`).join('')}</tbody></table>
+      <p class="muted small">Durchschnittliche Saisonrendite aller Mitglieder mit mind. ${int(b.minTrades)} Trades (Fondsanteile zählen zum Depotwert).</p>`
+      : `<p class="muted">Noch kein Clan in der Wertung. <button type="button" class="linkish" data-act="view" data-view="clans">Clans &amp; Fonds öffnen</button></p>`;
   } else if (lbTab === 'hall') {
-    body = b.hallOfFame.length ? b.hallOfFame.map((h) => `<h3 class="h4">Saison ${int(h.season)} <span class="muted small">beendet ${dateY(h.endedAt)}</span></h3><ol class="hof">${h.top.map((t) => `<li><span class="medal">${['🥇', '🥈', '🥉'][t.rank - 1] ?? int(t.rank)}</span> ${player(t.name)} ${chg(t.returnPct)} <span class="muted">${eur(t.equity, 0)}</span></li>`).join('')}</ol>`).join('') : '<p class="muted">Die Ruhmeshalle füllt sich mit dem ersten Saisonende.</p>';
+    const th = b.tournamentHall ?? [];
+    body = (th.length ? `<h3 class="h4">Turniersieger</h3><ol class="hof">${th.map((t) => `<li><span class="medal">🏆</span> ${player(t.winner)} <span class="muted small">${esc(t.name)} · ${esc(t.modeName)} · ${int(t.players)} Spieler${t.runnerUp ? ` · Finale gegen ${esc(t.runnerUp)}` : ''} · ${dateY(t.endedAt)}</span></li>`).join('')}</ol>` : '') + (b.hallOfFame.length ? b.hallOfFame.map((h) => `<h3 class="h4">Saison ${int(h.season)} <span class="muted small">beendet ${dateY(h.endedAt)}</span></h3><ol class="hof">${h.top.map((t) => `<li><span class="medal">${['🥇', '🥈', '🥉'][t.rank - 1] ?? int(t.rank)}</span> ${player(t.name)} ${chg(t.returnPct)} <span class="muted">${eur(t.equity, 0)}</span></li>`).join('')}</ol>`).join('') : '<p class="muted">Die Ruhmeshalle füllt sich mit dem ersten Saisonende.</p>');
   } else {
     const key = { equity: 'returnPct', day: 'dayPct', week: 'weekPct', sharpe: 'sharpe' }[lbTab];
     const list = b[lbTab] ?? [];
