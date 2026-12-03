@@ -36,7 +36,7 @@ const DEFAULTS = {
     user: process.env.SMTP_USER ?? '',
     pass: process.env.SMTP_PASS ?? '',
     from: process.env.SMTP_FROM ?? 'WiBoSim <noreply@wibosim.local>',
-    baseUrl: process.env.BASE_URL ?? 'http://192.168.178.21:8080',
+    baseUrl: process.env.BASE_URL ?? 'http://192.168.178.21:8086',
   },
 };
 

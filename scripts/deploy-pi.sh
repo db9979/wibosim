@@ -28,6 +28,6 @@ docker image prune -f >/dev/null
 
 IP=$(hostname -I | awk '{print $1}')
 echo
-echo "✅ WiBoSim läuft:  http://${IP}:8080"
-echo "   Admin-Menü:     http://${IP}:8080/admin  (erster registrierter Spieler ist Admin)"
+echo "✅ WiBoSim läuft:  http://${IP}:8086"
+echo "   Admin-Menü:     http://${IP}:8086/admin  (erster registrierter Spieler ist Admin)"
 echo "   Logs:           docker compose logs -f"

@@ -10,7 +10,7 @@ import { settings, updateSettings, publicSettings, DATA_DIR } from './settings.j
 import { sendMail, mailEnabled } from './mailer.js';
 import { SECTORS } from './world.js';
 
-const PORT = Number(process.env.PORT ?? 8080);
+const PORT = Number(process.env.PORT ?? 8086);
 const STATE_FILE = path.join(DATA_DIR, 'state.json');
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 

@@ -28,8 +28,8 @@ cd ~/wibosim && ./scripts/deploy-pi.sh
 
 Das Skript installiert Docker bei Bedarf, legt eine `.env` an und startet den Container. Danach:
 
-- Spiel: **http://192.168.178.21:8080**
-- Admin-Menü: **http://192.168.178.21:8080/admin**
+- Spiel: **http://192.168.178.21:8086**
+- Admin-Menü: **http://192.168.178.21:8086/admin**
 
 > ⚠️ Der **erste registrierte Spieler wird Admin**. Registriere dich also direkt nach dem Start selbst,
 > oder setze `ADMIN_USER=deinname` in der `.env`.

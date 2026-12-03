@@ -5,7 +5,7 @@ services:
     container_name: wibosim
     restart: unless-stopped
     ports:
-      - "8080:8080"
+      - "8086:8086"
     volumes:
       - wibosim-data:/data
     env_file:
@@ -13,7 +13,7 @@ services:
         required: false
     environment:
       TZ: Europe/Berlin
-      BASE_URL: ${BASE_URL:-http://192.168.178.21:8080}
+      BASE_URL: ${BASE_URL:-http://192.168.178.21:8086}
     # Schonend für den Pi
     mem_limit: 384m
     logging:
