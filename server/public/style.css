@@ -575,3 +575,10 @@ ul.tours { list-style: none; margin: 0; padding: 0; }
 .update-banner .ub-acts { display: flex; gap: 8px; margin-left: auto; }
 @media (max-width: 760px) { .update-banner { bottom: 74px; } }
 
+/* Nächster Schritt (Hinweis für neue Spieler) */
+.nextstep { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 16px; font-size: 13px; background: color-mix(in srgb, var(--up) 9%, var(--panel)); border-bottom: 1px solid color-mix(in srgb, var(--up) 30%, transparent); }
+.nextstep[hidden] { display: none; }
+.nextstep .ns-txt { flex: 1 1 320px; min-width: 0; }
+.nextstep .ns-acts { display: flex; align-items: center; gap: 12px; }
+.nextstep .linkish { color: var(--muted); font-size: 12px; cursor: pointer; }
+@media (max-width: 760px) { .nextstep { padding: 8px 10px; } .nextstep .ns-ic { display: none; } }

@@ -11,11 +11,12 @@ import { initBattles, showBattles, loadBattles, onSpectate } from './js/battles.
 import { initClans, showClans, loadClan } from './js/clans.js';
 import { loadTournaments } from './js/tournaments.js';
 import { initProgress, showProgress, showRecap } from './js/progress.js';
-import { initSocial, showCommunity, onComment, onCommentDeleted, onInboxItem, loadFriends, openInbox } from './js/social.js';
+import { initSocial, showCommunity, onComment, onCommentDeleted, onInboxItem, loadFriends, openInbox, markRead } from './js/social.js';
 import { initAccount, openAuth, openSettings, setNovice } from './js/account.js';
 import { startTour } from './js/tutorial.js';
 import { initTheme, setTheme } from './js/theme.js';
 import { initVersion, mountVersion } from './js/version.js';
+import { initNextStep, renderNextStep } from './js/nextstep.js';
 
 const PHASE_SHORT = { closed: 'Börse geschlossen', preopen: 'Vorbörse', opening: 'Eröffnungsauktion', continuous: 'Fortlaufender Handel', closing: 'Schlussauktion' };
 const VIEWS = ['markt', 'handeln', 'depot', 'termine', 'parlament', 'battles', 'clans', 'fortschritt', 'community', 'news', 'mehr'];
@@ -44,6 +45,7 @@ function go(view, opt = {}) {
   else if (view === 'community') showCommunity();
   else if (view === 'news') showNews();
   else if (view === 'mehr') renderMore();
+  renderNextStep();
   if (!opt.keepScroll && !tourRunning) window.scrollTo({ top: 0 });
 }
 
@@ -93,9 +95,9 @@ function tickClock() {
     const nextOpen = m.openAt > now() ? m.openAt : null;   // im Turbo-Modus liegt openAt nach Schluss schon zurück
     if (m.phase === 'closed') sub = nextOpen ? `öffnet ${when(nextOpen)} · in ${countdown(nextOpen - now())}` : `Vorbörse ${when(m.nextPreOpen)} · in ${countdown(m.nextPreOpen - now())}`;
     else if (m.phase === 'preopen') sub = `Eröffnungsauktion in ${countdown(left)}`;
-    else if (m.phase === 'opening') sub = `endet in ca. ${countdown(left)} · zufälliges Ende`;
+    else if (m.phase === 'opening') sub = `endet in ca. ${countdown(left)} (zufällig)`;
     else if (m.phase === 'continuous') sub = `Schlussauktion in ${countdown(left)}`;
-    else if (m.phase === 'closing') sub = `endet in ca. ${countdown(left)} · zufälliges Ende`;
+    else if (m.phase === 'closing') sub = `endet in ca. ${countdown(left)} (zufällig)`;
     $('#phaseSub').textContent = sub;
     $('#phase').setAttribute('aria-label', `${PHASE_SHORT[m.phase]}, ${sub}`);
     $('#hSeason').textContent = m.season ? `endet in ${countdown(m.season.endsAt - now())}` : '–';
@@ -169,6 +171,9 @@ function runTour() {
   startTour(go, (done) => {
     tourRunning = false;
     setNovice(false);
+    // Die Begrüßung im Posteingang („Einführung starten“) ist damit erledigt
+    const welcome = (S.inbox.items ?? []).filter((i) => i.kind === 'welcome' && !i.read).map((i) => i.id);
+    if (done && welcome.length) markRead(welcome);
     go(isMobile() ? 'markt' : 'markt');
     toast(done ? 'Einführung abgeschlossen – viel Erfolg! Die Begriffe mit gepunkteter Linie erklären sich per Klick.' : 'Einführung übersprungen. Du findest sie jederzeit in den Einstellungen.', 'info');
   });
@@ -309,8 +314,8 @@ async function main() {
   initClans(go);
   initProgress();
   initSocial(go);
+  initNextStep();
   sub('tutorial', () => runTour());
-  sub('simple', () => tradeHooks.updateTicket());
   sub('profile', () => { renderUser(); if (S.view === 'mehr') renderMore(); });
   sub('inbox', () => { if (S.view === 'mehr') renderMore(); });
   sub('account', () => { tradeHooks.updateTicket(); tradeHooks.renderMarketList(); });
