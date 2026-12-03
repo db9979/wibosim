@@ -204,12 +204,24 @@ Ziel: kein Absturz, kein Datenverlust, keine Gratisgewinne.
 | A12 | Quick-Wins UI: Bestätigung beim Verkaufen/Eindecken aus dem Depot, Toasts mobil oben & max. 1, Fokusringe, ▲▼ zusätzlich zu Rot/Grün | Design | S |
 | A13 | RSS-Links nur http/https, CSP-Header; Healthcheck meldet hängenden Tick | Architekt | S |
 
+### Sprint R – „Echtzeit & Ruhe“ (direkt nach Sprint A, Details in Abschnitt 6)
+
+| # | Maßnahme | Aufwand |
+|---|---|---|
+| R1 | Börsenkalender: Handelszeiten Mo–Fr 09:00–17:30 (Europe/Berlin), Feiertage, Wochenende geschlossen; `timeMode` = `realtime` / `turbo` im Admin | M |
+| R2 | Alle Zeitgrößen aus **einer** Uhr ableiten: dt pro Tick = Tick / Handelszeit (8,5 h), 252 Handelstage/Jahr, Leihgebühr und Makro auf echte Kalendertage | M |
+| R3 | Nachbörse: News über Nacht sammeln → **Eröffnungsauktion** mit indikativem Preis (Kurslücken), keine Bot-Trades außerhalb der Handelszeit | M |
+| R4 | Gestauchter Ereigniskalender: Berichtssaison monatlich (gestaffelt), Makrodaten wöchentlich, Zentralbank alle 2 Wochen, 1 Gesetz pro Tag mit 24-h-Abstimmung | M |
+| R5 | Offline-Spielbarkeit: Orders gültig bis Widerruf/Datum, serverseitige Stops, Margin-Prüfung zur Eröffnung, Tages-/Wochenbericht per E-Mail, Benachrichtigungen | M |
+| R6 | Saisons 4 Wochen (Option: Quartal), Battles 1 Tag bis 1 Woche, Wochen-Ligen | S |
+| R7 | Pi-Schonung: Tick 2–5 s während der Handelszeit, nachts nur Uhr; Snapshot alle 5 Min. + bei Fills | S |
+
 ### Sprint B – „Realistische Ökonomie“ (2–3 Wochen)
 Ziel: Kurse bewegen sich aus nachvollziehbaren, aber nicht ausrechenbaren Gründen.
 
 | # | Maßnahme | Quelle | Aufwand |
 |---|---|---|---|
-| B1 | **Einheitliche Zeitbasis:** Quartal an Saison koppeln (z. B. 4–6 Quartale/Saison), Zentralbank 8×/Makrojahr, Dividende jährlich/halbjährlich; Wachstums-Fade g → g* | Volkswirt | M |
+| B1 | **Einheitliche Zeitbasis = Echtzeit-Modus** (siehe Abschnitt 6, Sprint R); zusätzlich Wachstums-Fade g → g* | Volkswirt | M |
 | B2 | **Erwartungsmodul:** Wahrscheinlichkeit × Effekt wird vorab eingepreist (Abstimmung, Zinsentscheid, Zahlen); Ereignis bewegt nur die Überraschung | Volkswirt, Politik, Banker | M |
 | B3 | Dauerhafte Wirkungen: Gesetze/Zinsen ändern Konsens, Wachstum oder Marge (gestaffelt nach Inkrafttreten); News bleiben temporär | Volkswirt | M |
 | B4 | Bewertung nach Gordon-Logik mit sektoralem Zinsbeta; ersetzt Ad-hoc-Sprünge der Zentralbank | Volkswirt | M |
@@ -279,6 +291,64 @@ Ziel: Kurse bewegen sich aus nachvollziehbaren, aber nicht ausrechenbaren Gründ
 5. A7 MM-Quotes bei Sprüngen löschen
 6. A9 Quorum im Parlament
 7. A8 Dividenden korrekt verbuchen
-8. B1 Einheitliche Zeitbasis
+8. R1–R4 Echtzeit-Modus mit Handelszeiten und Eröffnungsauktion
 9. B2 Erwartungsmodul
 10. D1/D2 Onboarding + tägliche Aufträge
+
+---
+
+## 6. Ergänzung: Echtzeit-Modus („in Ruhe spielen“)
+
+**Wunsch:** Das Spiel soll in Echtzeit laufen, weil echte Nachrichten verwendet werden und man in Ruhe spielen möchte.
+
+**Heute:** 1 Handelstag = 15 Minuten (`dayMs`), Quartal = 8 Handelstage (2 Stunden), Zentralbank alle 4 Handelstage,
+Gesetz alle 5 Minuten, kein Börsenkalender (24/7). Eine echte Meldung von 10 Uhr ist so nach wenigen Spiel-„Tagen“
+längst „Geschichte“ – News und Spielzeit passen nicht zusammen. Genau das kritisierte auch der Volkswirt (Zeitskalen).
+
+### Nachgereichte Diskussion
+
+**Weber (Volkswirt):** Echtzeit löst mein größtes Problem – eine einzige Uhr. Aber 1:1 ist zu langsam für Fundamentaldaten:
+Echte Quartalszahlen alle drei Monate und Inflation einmal im Monat würden eine Saison langweilig machen. Ich empfehle
+einen **Hybrid**: Kurse, Handelszeiten und News in Echtzeit, aber ein *gestauchter Ereigniskalender*.
+
+**Kranz (Banker):** Dann brauchen wir echte Handelszeiten. Nachts gesammelte News führen morgens zu einer
+**Eröffnungsauktion** mit Kurslücke – das ist das realistischste Erlebnis überhaupt, und es macht meinen
+Auktions-Vorschlag (C1/C2) zur Pflicht. Wichtig: Die Volatilität muss auf 8,5 Handelsstunden skaliert werden,
+sonst ist der Intraday-Verlauf zu ruhig oder zu wild.
+
+**Albers (Politikerin):** Für die Politik ist Echtzeit ideal. Eine Vorlage pro Tag, 24 Stunden Abstimmung, Wirkung
+am nächsten Handelstag. Dann können auch Spieler mitreden, die nur abends Zeit haben. Echte politische Nachrichten
+lassen sich thematisch passenden Vorlagen zuordnen.
+
+**Mia (Design):** „In Ruhe spielen“ heißt: Ich darf nicht ständig online sein müssen. Also Orders gültig bis Widerruf,
+Stops serverseitig, morgens eine Zusammenfassung („Was ist über Nacht passiert?“), abends ein Tagesbericht.
+Battles über Tage statt Minuten. Und eine sichtbare Börsenuhr: „Börse öffnet in 2 h 14 min“.
+
+**Jonas (Architekt):** Technisch gut machbar und gut für den Pi: Tick alle 2–5 s, nachts nur Uhr und News-Abruf,
+seltener speichern. Voraussetzung: Orders und Zustand müssen Neustarts sauber überleben (A2, E1), weil das Spiel
+nun wochenlang läuft. Den Turbo-Modus behalten wir für Tests und Events.
+
+### Empfehlung: drei Zeitmodi (im Admin umschaltbar)
+
+| Modus | Handelstag | Berichtssaison | Makrodaten | Zentralbank | Gesetze | Saison | Für wen |
+|---|---|---|---|---|---|---|---|
+| **Echtzeit-Hybrid** ⭐ | echter Börsentag Mo–Fr 09:00–17:30 | monatlich, Firmen gestaffelt über eine Woche | wöchentlich („Monatsdaten“) | alle 2 Wochen | 1 pro Tag, 24 h Abstimmung | 4 Wochen | Normalbetrieb, „in Ruhe“ |
+| Echtzeit pur | echter Börsentag | echtes Quartal | monatlich | alle 6 Wochen | 2–3 pro Woche | 1 Quartal | Puristen |
+| Turbo (heute) | 15 Min. | 8 Handelstage | laufend | alle 4 Tage | alle 5 Min. | 14 Tage | Tests, Events, LAN-Abend |
+
+### Was sich konkret ändern muss
+1. **Börsenkalender** (`calendar.js`): Handelszeiten, Wochenende, Feiertage (Europe/Berlin, Sommerzeit). Status „vorbörslich / offen / Auktion / nachbörslich / geschlossen“.
+2. **Eine Uhr für alles:** `dtYears` aus Handelszeit statt `dayMs`; Leihgebühr pro Kalendertag; Makro-Mean-Reversion in echten Tagen.
+3. **Außerhalb der Handelszeit:** keine Bots, Orders werden nur gesammelt; News und Gesetze verändern Erwartungen;
+   **Eröffnungsauktion** um 09:00 bestimmt den Kurs (Kurslücken), Schlussauktion um 17:30 setzt den Referenzkurs.
+4. **Ereigniskalender** sichtbar im Spiel: „Zahlen NVLT am Do“, „Zinsentscheid Mi 14:15“, „Abstimmung endet 20:00“.
+5. **Offline-Komfort:** Gültigkeit „bis Widerruf / bis Datum“, Morgen-Briefing und Tagesbericht per E-Mail,
+   Benachrichtigung bei Fills, Margin-Warnung, Battle-Einladung (24 h gültig).
+6. **Wochenende:** Börse zu – Parlament, Ranglisten-Wochenwertung, Wochenrückblick; optional ein kleiner
+   „Wochenend-Markt“ mit Krypto-artigem, fiktivem Asset für die, die spielen wollen.
+7. **Ruhe statt Hektik:** Circuit Breaker auf Echtzeit-Werte (z. B. ±10 % in 5 Min., 5 Min. Auktion), weniger Toasts,
+   Volatilität pro Handelstag realistisch (~1–2 % je Aktie).
+8. **Pi-Betrieb:** Tick 2–5 s während der Handelszeit, nachts nur Uhr + RSS; Snapshot alle 5 Min. und nach Fills;
+   tägliches Backup nach Börsenschluss.
+
+**Reihenfolge:** Sprint A → **Sprint R** (Echtzeit) → B → C (Auktionen werden durch R1–R3 vorgezogen) → D/E parallel.
