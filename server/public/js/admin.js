@@ -3,6 +3,7 @@
 import { api, getToken } from './net.js';
 import { toast, ask } from './ui.js';
 import { initTheme, setTheme } from './theme.js';
+import { initVersion } from './version.js';
 import { esc, $, $$, int, num, eur, frac, when, dateY, countdown, ago } from './util.js';
 
 let sec = 'overview';
@@ -15,6 +16,14 @@ const SECTIONS = { game: 'Spiel', news: 'Nachrichten', smtp: 'E-Mail' };
 const PHASE = { closed: 'Börse geschlossen', preopen: 'Vorbörse', opening: 'Eröffnungsauktion', continuous: 'Fortlaufender Handel', closing: 'Schlussauktion' };
 
 const TOPIC_NAMES = { oil: 'Ölpreis', rates: 'Zinsen', inflation: 'Inflation', usd: 'Dollar', gold: 'Gold', risk: 'Krisenrisiko', tariffs: 'Zölle', labor: 'Arbeitsmarkt', growth: 'Konjunktur' };
+function updateHtml(u) {
+  if (!u) return '';
+  let txt;
+  if (u.available) txt = `<span class="gold-t"><b>Neuere Version auf GitHub:</b> ${esc(u.latest)}${u.latestMessage ? ` – „${esc(u.latestMessage)}“` : ''}${u.latestDate ? ` (${when(Date.parse(u.latestDate))})` : ''}.</span> Mit automatischem Update wird sie in wenigen Minuten eingespielt (sobald das Image gebaut ist), sonst auf dem Pi <code>./scripts/deploy-pi.sh</code> ausführen.`;
+  else if (u.latest) txt = '<span class="up">Aktuell – das ist der neueste Stand auf GitHub.</span>';
+  else txt = `<span class="muted">Update-Prüfung: ${esc(u.error ?? 'noch nicht gelaufen')}</span>`;
+  return `<p class="small" style="margin-top:10px">${txt} <button type="button" class="btn ghost" data-a="updateCheck">Jetzt prüfen</button> <button type="button" class="btn ghost" data-act="changelog">Änderungsprotokoll</button></p>`;
+}
 function newsStatusHtml(st) {
   if (!st) return '';
   if (st.mode !== 'llm') return '<p class="small muted">Auswertung: Regelwerk (kein Sprachmodell eingerichtet).</p>';
@@ -64,7 +73,8 @@ function overviewHtml() {
       <div><small>Speicher</small><b>${int(ov.memoryMb)} MB</b></div>
       <div><small>Taktdauer</small><b>${num(ov.tickMs, 1)} ms</b></div>
       <div><small>E-Mail</small><b class="small">${ov.mailEnabled ? 'eingerichtet' : 'aus'}</b></div>
-    </div></div></div>
+      <div><small>Version</small><b class="small">${esc(ov.version?.label ?? '–')}</b>${ov.version?.builtAt ? `<small>gebaut ${when(Date.parse(ov.version.builtAt))}</small>` : ''}</div>
+    </div>${updateHtml(ov.update)}</div></div>
     <div class="grid2">
       <div class="card"><h2 class="card-h">Konjunktur</h2><div class="body"><dl class="kv">
         <dt>Leitzins</dt><dd>${num(m.rate, 2)} %</dd><dt>Inflation</dt><dd>${num(m.inflation, 1)} %</dd><dt>BIP</dt><dd>${num(m.gdp, 1)} %</dd>
@@ -374,6 +384,8 @@ async function controlAction(a) {
     if (title.length < 5) { toast('Titel zu kurz', 'err'); return; }
     const sectors = $$('[data-sector]').filter((c) => c.checked).map((c) => c.dataset.sector);
     if (await action('news', { value: { title, sentiment: Number($('#nSent').value), sectors } }, 'Meldung veröffentlicht.')) $('#nTitle').value = '';
+  } else if (a === 'updateCheck') {
+    try { await api('/api/admin/updatecheck', { method: 'POST' }); await loadOverview(); toast('Update-Prüfung abgeschlossen.', 'ok'); } catch (e) { toast(e.message, 'err'); }
   } else if (a === 'newsTest') {
     const title = $('#ntTitle').value.trim();
     if (!title) return;
@@ -473,6 +485,7 @@ document.addEventListener('input', (e) => {
 document.addEventListener('change', (e) => { if (e.target.closest('#sec-settings [data-key]')) e.target.dispatchEvent(new Event('input', { bubbles: true })); });
 
 initTheme();
+initVersion();
 async function main() {
   const gate = (html) => { $('#aGate').hidden = false; $('#aGateBody').innerHTML = html; for (const s of $$('.asec')) s.hidden = true; };
   if (!getToken()) { gate('<p>Bitte zuerst <a href="/">im Spiel anmelden</a>. Danach ist dieser Bereich für Admins erreichbar.</p>'); return; }

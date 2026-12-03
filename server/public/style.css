@@ -550,3 +550,22 @@ ul.tours { list-style: none; margin: 0; padding: 0; }
 .nwhy summary { cursor: pointer; color: var(--muted); width: max-content; }
 .nwhy ul { margin: 4px 0; padding-left: 18px; color: var(--muted); }
 .news li.nstrong { border-left: 3px solid var(--gold); padding-left: 8px; }
+
+/* Version, Änderungsprotokoll, Update-Hinweis */
+.nav-ver { margin-left: auto; display: flex; align-items: center; }
+.ver-btn { background: none; border: 0; color: var(--muted); font-size: 12px; padding: 6px 8px; font-family: var(--mono); }
+.ver-btn:hover { color: var(--text); text-decoration: underline; }
+.changelog { max-height: 65vh; overflow-y: auto; }
+.cl-entry { padding: 8px 0; border-top: 1px solid var(--row-line); }
+.cl-entry.cl-new { border-left: 3px solid var(--accent); padding-left: 10px; }
+.cl-title { font-weight: 600; margin: 2px 0 6px; }
+.cl-entry ul { margin: 0; padding-left: 18px; }
+.cl-entry li { margin: 4px 0; }
+.cl-type { display: inline-block; min-width: 74px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); }
+.cl-neu { color: var(--up); } .cl-besser { color: var(--accent); } .cl-fix { color: var(--gold); }
+.update-banner { position: fixed; left: 50%; transform: translateX(-50%); bottom: 18px; z-index: 90; display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+  max-width: min(640px, calc(100vw - 20px)); background: var(--panel); color: var(--text); border: 1px solid var(--line); border-left: 4px solid var(--accent);
+  border-radius: var(--radius); padding: 10px 14px; box-shadow: 0 8px 28px var(--shadow-lg); }
+.update-banner.restart { border-left-color: var(--gold); }
+.update-banner .ub-acts { display: flex; gap: 8px; margin-left: auto; }
+@media (max-width: 760px) { .update-banner { bottom: 74px; } }
