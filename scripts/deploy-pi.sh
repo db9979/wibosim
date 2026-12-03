@@ -26,7 +26,7 @@ cd "$DIR"
 
 # Vor dem Update: Version merken (für scripts/rollback.sh)
 PREV=$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' wibosim 2>/dev/null || true)
-[ -n "$PREV" ] && echo "$PREV" > .last-version
+case "$PREV" in ""|dev) ;; *) echo "sha-${PREV:0:7}" > .last-version ;; esac   # als Image-Tag (sha-abc1234)
 
 echo ">> Hole fertiges Image (amd64/arm64) …"
 if docker compose pull wibosim 2>/dev/null; then

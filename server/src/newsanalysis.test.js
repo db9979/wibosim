@@ -61,6 +61,7 @@ test('Nachrichten: Antwort des Sprachmodells wird streng geprüft', () => {
   assert.equal(v.strength, 1);
   assert.ok(!v.reasons[0].includes('<'));
   assert.equal(validate({ relevant: false, sentiment: 0.8, topics: { oil: 1 } }).sentiment, 0);
+  assert.equal(validate({ relevant: 'false', sentiment: 0.8, topics: { oil: 1 } }).relevant, false, '„false“ als Text');
 });
 
 test('Nachrichten: Sprachmodell über OpenAI-kompatiblen Endpunkt, Rückfall bei Fehlern', async () => {

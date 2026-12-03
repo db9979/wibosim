@@ -467,7 +467,7 @@ export class LlmAnalyzer {
 export function validate(o) {
   if (!o || typeof o !== 'object') return null;
   const num = (x) => (Number.isFinite(Number(x)) ? clamp1(Number(x)) : 0);
-  const relevant = o.relevant !== false;
+  const relevant = o.relevant !== false && String(o.relevant).toLowerCase() !== 'false';   // manche Modelle antworten mit "false" als Text
   const topics = {};
   for (const k of Object.keys(TOPICS)) { const v = num(o.topics?.[k]); if (Math.abs(v) >= 0.1) topics[k] = Math.round(v * 100) / 100; }
   const sectorImpact = {};

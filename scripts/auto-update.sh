@@ -51,7 +51,8 @@ if [ -f .autoupdate-skip ] && [ "$(cat .autoupdate-skip)" = "$NEW" ]; then exit 
 
 NEWVER=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "$IMAGE:latest" 2>/dev/null | cut -c1-7)
 PREVVER=$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' wibosim 2>/dev/null || true)
-[ -n "$PREVVER" ] && echo "$PREVVER" > .last-version
+# als Image-Tag merken („sha-abc1234“, wie in der Registry), damit scripts/rollback.sh ihn direkt nutzen kann
+case "$PREVVER" in ""|dev) ;; *) echo "sha-${PREVVER:0:7}" > .last-version ;; esac
 [ -n "$CUR" ] && docker tag "$CUR" "$IMAGE:vorher" 2>/dev/null
 log "Update auf ${NEWVER:-neu} (vorher ${PREVVER:0:7}) …"
 docker compose up -d wibosim >>"$LOG" 2>&1

@@ -24,7 +24,7 @@ fi
 if [ -z "${1:-}" ]; then
   echo "Lokal vorhandene Versionen:"
   docker image ls "$IMAGE" --format '  {{.Tag}}\t{{.CreatedSince}}'
-  [ -f .last-version ] && echo "Vor dem letzten Update lief: $(cat .last-version)"
+  [ -f .last-version ] && echo "Vor dem letzten Update lief: $(cat .last-version)   →  scripts/rollback.sh $(cat .last-version)"
   echo "Aufruf: scripts/rollback.sh <tag>   (z. B. sha-abc1234 – Tags auf https://github.com/db9979/wibosim/pkgs/container/wibosim)"
   exit 0
 fi
