@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WiBoSim – Wirtschafts- & Börsensimulation</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%233b82f6'/><path d='M5 23l7-8 5 5 10-12' stroke='white' stroke-width='3' fill='none'/></svg>">
+</head>
+<body>
+<header>
+  <div class="logo">Wi<span>Bo</span>Sim</div>
+  <div class="stat"><small>WIBO-10</small><b id="hIndex">–</b></div>
+  <div class="stat"><small>Leitzins</small><b id="hRate">–</b></div>
+  <div class="stat"><small>Inflation</small><b id="hInfl">–</b></div>
+  <div class="stat"><small>BIP-Wachstum</small><b id="hGdp">–</b></div>
+  <div class="stat"><small>Arbeitslosigkeit</small><b id="hUnemp">–</b></div>
+  <div class="stat"><small>Stimmung</small><b id="hSent">–</b></div>
+  <div class="stat"><small>Handelstag</small><b id="hDay">–</b></div>
+  <div class="spacer"></div>
+  <div class="stat"><small>Depotwert</small><b id="hEquity">–</b></div>
+  <button class="btn" id="userBtn">Anmelden</button>
+</header>
+<div class="ticker"><div class="ticker-track" id="tickerTrack"></div></div>
+
+<main>
+  <!-- links -->
+  <div class="col">
+    <div class="card grow">
+      <h3>Marktübersicht <span id="online" class="muted"></span></h3>
+      <div class="body" style="padding:0"><table class="wl"><thead><tr><th>Wert</th><th class="num">Kurs</th><th class="num">%</th></tr></thead><tbody id="watchlist"></tbody></table></div>
+    </div>
+    <div class="card">
+      <h3>🏛️ Parlament <span id="billTimer" class="muted"></span></h3>
+      <div class="body" id="parliament">–</div>
+    </div>
+  </div>
+
+  <!-- Mitte -->
+  <div class="col">
+    <div class="card grow" style="min-height:340px">
+      <div class="chart-head">
+        <span class="sym" id="cSym">–</span><span class="muted" id="cName"></span>
+        <span class="px" id="cPx">–</span><span id="cChg"></span>
+        <span class="muted">H <b class="num" id="cHigh"></b> · T <b class="num" id="cLow"></b> · Vol <b class="num" id="cVol"></b> · MCap <b class="num" id="cMcap"></b></span>
+      </div>
+      <div class="chart-wrap"><canvas id="chart"></canvas></div>
+    </div>
+    <div class="card" style="height:300px">
+      <div class="tabs" id="tabs">
+        <button data-tab="portfolio" class="active">Depot</button>
+        <button data-tab="orders">Offene Orders</button>
+        <button data-tab="news">Nachrichten</button>
+        <button data-tab="battles">⚔️ Battles <span class="badge" id="inviteBadge" hidden>!</span></button>
+        <button data-tab="ranking">🏆 Rangliste</button>
+        <button data-tab="achievements">Erfolge</button>
+        <button data-tab="events">Ereignisse</button>
+      </div>
+      <div class="body grow" id="tabBody"></div>
+    </div>
+  </div>
+
+  <!-- rechts -->
+  <div class="col">
+    <div class="card">
+      <h3>Order aufgeben <span id="tSym" class="muted"></span></h3>
+      <div class="body">
+        <div class="seg" id="sideSeg"><button data-side="buy" class="on-buy">Kaufen</button><button data-side="sell">Verkaufen</button></div>
+        <div class="row2">
+          <div class="field"><label>Ordertyp</label><select id="oType"><option value="limit">Limit</option><option value="market">Market</option></select></div>
+          <div class="field"><label>Stück</label><input id="oQty" type="number" min="1" value="10"></div>
+        </div>
+        <div class="field" id="limitField"><label>Limit (€)</label><input id="oPrice" type="number" step="0.01"></div>
+        <div class="summary"><span>Geschätzt</span><b id="oEst">–</b></div>
+        <div class="summary"><span>Verfügbar</span><b id="oAvail">–</b></div>
+        <button class="btn buy" id="orderBtn">Kaufen</button>
+      </div>
+    </div>
+    <div class="card grow">
+      <h3>Orderbuch <span class="muted" id="spread"></span></h3>
+      <div class="body" style="padding:4px 0"><table class="book" id="book"></table></div>
+    </div>
+    <div class="card" style="height:220px">
+      <h3>Time & Sales</h3>
+      <div class="body" style="padding:0"><table class="tape"><tbody id="tape"></tbody></table></div>
+    </div>
+  </div>
+</main>
+
+<!-- Login / Registrierung -->
+<div class="modal-bg" id="authModal"><div class="modal">
+  <div class="seg" id="authSeg"><button data-m="login" class="on">Anmelden</button><button data-m="register">Registrieren</button></div>
+  <div class="field"><label>Spielername</label><input id="aName" autocomplete="username"></div>
+  <div class="field"><label>Passwort</label><input id="aPw" type="password" autocomplete="current-password"></div>
+  <div class="field" id="aMailF" hidden><label>E-Mail (optional, für Benachrichtigungen)</label><input id="aMail" type="email"></div>
+  <p class="muted" id="authHint">Jeder startet mit 100.000 € Spielgeld.</p>
+  <button class="btn" id="authBtn" style="width:100%">Anmelden</button>
+</div></div>
+
+<!-- Profil / Einstellungen -->
+<div class="modal-bg" id="profileModal"><div class="modal">
+  <h2 id="pTitle">Profil</h2>
+  <div class="field"><label>E-Mail</label><input id="pMail" type="email"></div>
+  <label><input type="checkbox" id="nBattle" style="width:auto"> E-Mail bei Battle-Herausforderungen & -Ergebnissen</label><br>
+  <label><input type="checkbox" id="nSeason" style="width:auto"> E-Mail bei Saisonende</label><br>
+  <label><input type="checkbox" id="nAch" style="width:auto"> E-Mail bei neuen Erfolgen</label>
+  <h3 style="margin:16px 0 8px;font-size:13px">Passwort ändern</h3>
+  <div class="row2"><input id="pOld" type="password" placeholder="Altes Passwort"><input id="pNew" type="password" placeholder="Neues Passwort"></div>
+  <div style="display:flex;gap:8px;margin-top:16px">
+    <button class="btn" id="pSave">Speichern</button>
+    <a class="btn ghost" id="adminLink" href="/admin" hidden style="text-decoration:none">⚙️ Admin</a>
+    <span class="spacer" style="flex:1"></span>
+    <button class="btn ghost" id="logoutBtn">Abmelden</button>
+  </div>
+</div></div>
+
+<div class="toasts" id="toasts"></div>
+<script src="app.js"></script>
+</body>
+</html>
