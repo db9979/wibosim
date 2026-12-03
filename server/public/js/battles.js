@@ -33,7 +33,10 @@ function formHtml(b) {
   const durs = b?.durations ?? [];
   const modeOpts = (sel) => modes.map(([k, m]) => `<option value="${esc(k)}" ${k === sel ? 'selected' : ''}>${esc(m.name)} – ${esc(m.desc)}</option>`).join('');
   const durOpts = durs.map((d, i) => `<option value="${d}" ${i === 1 ? 'selected' : ''}>${esc(durLabel(d))}</option>`).join('');
-  const friends = (S.friends ?? []).map((f) => `<option value="${esc(f.name)}"></option>`).join('');
+  // Vorschläge: Freunde und Spieler aus den Ranglisten
+  const lb = S.leaderboard ?? {};
+  const names = [...new Set([...(S.friends ?? []).map((f) => f.name), ...[lb.equity, lb.elo, lb.day].flatMap((l) => (l ?? []).map((r) => r.name))])].filter((n) => n && n !== S.profile?.name).slice(0, 50);
+  const friends = names.map((n) => `<option value="${esc(n)}"></option>`).join('');
   return `<div class="grid2">
     <div class="card"><h2 class="card-h">Herausfordern</h2><div class="body">
       <form id="challengeForm">
@@ -41,7 +44,7 @@ function formHtml(b) {
         <div class="field"><label for="chMode">Modus</label><select id="chMode">${modeOpts('classic')}</select></div>
         <div class="field"><label for="chDur">Dauer</label><select id="chDur">${durOpts}</select></div>
         <button type="submit" class="btn">Einladung senden</button>
-        <p class="muted small">Einladungen sind 24 Stunden gültig.</p>
+        <p class="muted small">Einladungen sind 24 Stunden gültig. Namen findest du unter <button type="button" class="linkish" data-act="view" data-view="fortschritt">Ranglisten</button> – oder starte ein Schnell-Battle.</p>
       </form></div></div>
     <div class="card"><h2 class="card-h">Schnell-Battle</h2><div class="body">
       ${b?.queue ? `<p>Suche Gegner (${esc(S.info?.battleModes?.[b.queue.mode]?.name ?? b.queue.mode)}, ${esc(durLabel(b.queue.durationMin))}) … seit ${int(b.queue.waitingSec)} s.</p>
@@ -112,8 +115,8 @@ function renderLive() {
     if (!loggedIn()) { const el = $('#v-battles'); el._html = null; el.insertAdjacentHTML('beforeend', '<div class="card page"><h2 class="card-h">Live zuschauen</h2><div class="body" id="btLive"></div><div class="body" id="specBox" hidden><div id="specHead"></div><div class="chart-wrap small"><canvas id="specChart"></canvas></div></div></div>'); specChart = new LineChart($('#specChart')); return renderLive(); }
     return;
   }
-  patch(box, S.live?.length ? `<table><thead><tr><th>Battle</th><th>Modus</th><th class="num">Stand</th><th>Ende</th><th class="num">Zuschauer</th><th><span class="sr">Aktion</span></th></tr></thead><tbody>
-    ${S.live.map((l) => `<tr><td>${esc(l.aName)} vs. ${esc(l.bName)}${l.tournament ? `<small class="block muted">🏆 ${esc(l.tournament)}</small>` : ''}</td><td>${esc(l.modeName)}</td><td class="num">${pct(l.aReturn)} / ${pct(l.bReturn)}</td><td>${when(l.endsAt)}</td><td class="num">${int(l.spectators)}</td><td><button type="button" class="btn ghost small" data-act="spectate" data-id="${esc(l.id)}">${S.spectate?.id === l.id ? 'Beobachtet' : 'Zuschauen'}</button></td></tr>`).join('')}</tbody></table>`
+  patch(box, S.live?.length ? `<div class="scroll-x"><table><thead><tr><th>Battle</th><th>Modus</th><th class="num">Stand</th><th>Ende</th><th class="num">Zuschauer</th><th><span class="sr">Aktion</span></th></tr></thead><tbody>
+    ${S.live.map((l) => `<tr><td>${esc(l.aName)} vs. ${esc(l.bName)}${l.tournament ? `<small class="block muted">🏆 ${esc(l.tournament)}</small>` : ''}</td><td>${esc(l.modeName)}</td><td class="num">${pct(l.aReturn)} / ${pct(l.bReturn)}</td><td>${when(l.endsAt)}</td><td class="num">${int(l.spectators)}</td><td><button type="button" class="btn ghost small" data-act="spectate" data-id="${esc(l.id)}">${S.spectate?.id === l.id ? 'Beobachtet' : 'Zuschauen'}</button></td></tr>`).join('')}</tbody></table></div>`
     : '<p class="muted">Gerade läuft kein Battle.</p>');
   const sb = $('#specBox');
   sb.hidden = !S.spectate;

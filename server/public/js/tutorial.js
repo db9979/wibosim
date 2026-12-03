@@ -41,6 +41,10 @@ function place() {
   box.classList.toggle('nospot', !has);
   if (has) {
     target.scrollIntoView({ block: 'nearest' });
+    // nicht unter der festen Kopfzeile verstecken
+    const hdr = $('header.top')?.getBoundingClientRect().bottom ?? 0;
+    const r0 = target.getBoundingClientRect();
+    if (r0.top < hdr + 6 && r0.height < window.innerHeight - hdr) window.scrollBy(0, r0.top - hdr - 8);
     const r = target.getBoundingClientRect();
     const pad = 6;
     const top = Math.max(4, r.top - pad), left = Math.max(4, r.left - pad);
