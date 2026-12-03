@@ -269,7 +269,7 @@ app.get('/api/info', wrap(() => ({
   motd: settings.game.motd, startCash: settings.game.startCash, mailEnabled: mailEnabled(),
   fees: { taker: settings.game.feeRate, maker: settings.game.makerFeeRate, fixed: settings.game.fixedFee },
   assetClasses: ASSET_CLASSES, scenarios: scenarioList(), ministries: MINISTRIES,
-  billTemplates: Object.fromEntries(Object.entries(BILL_TEMPLATES).map(([k, v]) => [k, { label: v.label, axis: v.axis, eff: v.eff, cost: v.cost, legal: v.legal }])), sectorPhrase: SECTOR_PHRASE,
+  billTemplates: Object.fromEntries(Object.entries(BILL_TEMPLATES).map(([k, v]) => [k, { label: v.label, title: v.title, axis: v.axis, eff: v.eff, cost: v.cost, legal: v.legal }])), sectorPhrase: SECTOR_PHRASE,
 })));
 app.get('/api/market', wrap(() => game.marketView()));
 app.get('/api/news', wrap(() => game.news));

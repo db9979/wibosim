@@ -403,7 +403,7 @@ export class Politics {
         needed: this.cfg.billCosigners, byGov: x.byGov, ts: x.ts, effects: x.bill.effects, cost: x.bill.cost, axis: x.bill.axis,
         mine: x.by === pid, signed: pid ? x.cosigners.includes(pid) : false,
       })),
-      templates: Object.fromEntries(Object.entries(BILL_TEMPLATES).map(([k, v]) => [k, { label: v.label, axis: v.axis, eff: v.eff, cost: v.cost, legal: v.legal }])),
+      templates: Object.fromEntries(Object.entries(BILL_TEMPLATES).map(([k, v]) => [k, { label: v.label, title: v.title, axis: v.axis, eff: v.eff, cost: v.cost, legal: v.legal }])),
       stages: STAGE_LABELS, source: SOURCE, inForceDays: this.cfg.inForceDays, quorum: this.cfg.quorum,
       laws: this.laws.filter((l) => !l.applied).map((l) => ({ title: l.title, inForceDay: l.inForceDay, cost: l.cost })),
       history: this.history.slice(0, 12),
