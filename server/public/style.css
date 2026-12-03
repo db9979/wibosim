@@ -549,6 +549,7 @@ ul.tours { list-style: none; margin: 0; padding: 0; }
 .nwhy { flex-basis: 100%; }
 .nwhy summary { cursor: pointer; color: var(--muted); width: max-content; }
 .nwhy ul { margin: 4px 0; padding-left: 18px; color: var(--muted); }
+ul.news .nwhy li { border: 0; padding: 1px 0; }
 .news li.nstrong { border-left: 3px solid var(--gold); padding-left: 8px; }
 
 /* Version, Änderungsprotokoll, Update-Hinweis */
