@@ -2,26 +2,43 @@
 
 Ein Multiplayer-Browserspiel: alle Spieler handeln an **einer gemeinsamen Börse mit echtem Orderbuch**.
 Kurse entstehen aus Angebot und Nachfrage und werden von **echten Wirtschaftsnachrichten (RSS)**, einer
-**Zentralbank** und **Gesetzen, über die die Spieler abstimmen**, bewegt.
+**Zentralbank**, **Quartalszahlen** und **Gesetzen, über die die Spieler abstimmen**, bewegt.
+Standardmäßig läuft das Spiel **in Echtzeit zu echten Börsenzeiten**: Man kann es „in Ruhe“ nebenbei spielen.
 
 ![Handelsterminal](docs/screenshots/terminal.png)
 
-**Features (MVP):** Orderbuch mit Preis-Zeit-Priorität · Limit-/Market-Orders · Market-Maker- und Noise-Trader-Bots ·
-10 fiktive Aktiengesellschaften in 8 Sektoren · Index WIBO-10 · Leitzins/Inflation/BIP/Arbeitslosigkeit ·
-Zentralbank (Taylor-Regel) · echte RSS-Nachrichten mit Stimmungsanalyse · Parlament mit Abstimmungen ·
-Saisons und Ruhmeshalle · Ranglisten · Spieler-Battles mit Elo · 16 Erfolge · E-Mail-Benachrichtigungen ·
-Admin-Menü · Docker (amd64 und arm64/Raspberry Pi)
+## Was das Spiel kann
 
-**Phase 2:** Leerverkauf und Margin (Margin Call, Leihgebühr) · Stop/Stop-Limit/Take-Profit/Trailing-Stop ·
-Quartalszahlen, Dividenden, Analysten, Gewinnwarnungen · GARCH-Volatilität mit fetten Rändern ·
-Händler-Archetypen (Market Maker, Privatanleger, Trendfolger, Value, Panik/FOMO, Institutionelle) ·
-Circuit Breaker (Einzelwert und Gesamtmarkt) · Börsenaufsicht mit Verwarnungen und Bußgeldern ·
-Unternehmensprofil · Battle-Modi (Hauptdepot, Arena mit eigenem Depot, Nur Long, 3 Aktien) ·
-Trading-Journal (SQLite) · mobiles Layout
+**Börse wie in echt**
+- Handelstag Mo–Fr nach Xetra-Vorbild: Vorbörse ab 08:00, **Eröffnungsauktion** (~09:00, zufälliges Ende),
+  fortlaufender Handel, **Schlussauktion** 17:30–17:35. Wochenenden und Börsenfeiertage sind geschlossen.
+- **Volatilitätsunterbrechungen** (statischer und dynamischer Preiskorridor) und marktweite Unterbrechung.
+- Ordertypen: Limit, Market, Stop, Stop-Limit, Take-Profit, Trailing-Stop, **OCO**, **Bracket**, **Iceberg**;
+  Gültigkeit Tag, GTC, GTD, IOC, FOK. Orders außerhalb der Handelszeit werden für die Auktion gesammelt.
+- Leerverkauf mit Margin (offene Orders zählen mit), Teil-Glattstellung beim Margin Call,
+  **Wertpapierleihe** mit auslastungsabhängiger Gebühr, „hard to borrow“ und Rückrufen.
+- Maker-/Taker-Gebühren plus Fixentgelt, Börsenaufsicht (Vermögensverschiebung, Spoofing, Mehrfachkonten,
+  Battle-Absprachen, Handel nach eigener Stimmabgabe).
 
-👉 Expertenreview mit Handlungsempfehlungen: **[docs/EXPERTENREVIEW.md](docs/EXPERTENREVIEW.md)**
+**Wirtschaft & Politik**
+- 10 fiktive Aktiengesellschaften in 8 Sektoren, Index WIBO-10, Händler-Archetypen als Gegenspieler.
+- Konjunkturdaten mit Konsensprognosen, Zentralbankrat aus Falken und Tauben mit Forward Guidance,
+  Quartalszahlen, Dividenden am Ex-Tag, Gewinnwarnungen, Analystenspannen.
+- **Erwartungen sind eingepreist**: Zinsentscheide, Abstimmungen und Zahlen bewegen den Kurs nur um die Überraschung.
+- Parlament von Wiborien: Gesetzesvorlagen mit Quorum, gewichteten Spielerstimmen, verdeckter Schlussphase,
+  öffentlichem Interessenregister und Inkrafttreten nach einigen Handelstagen.
 
-👉 Ausführliches Konzept, Mockups und Roadmap: **[docs/KONZEPT.md](docs/KONZEPT.md)**
+**Spielerlebnis**
+- Einführung, Glossar und Einsteiger-Modus · tägliche und wöchentliche Aufgaben mit XP und Level.
+- **Ligen** mit Auf- und Abstieg · Ranglisten (Saison, Tag, Woche, Sharpe, Elo) · Saison-Rückblick · Ruhmeshalle.
+- **Battles**: Herausforderung, Schnell-Battle per Warteschlange (oder gegen den Index-Bot), Revanche,
+  Live-Kurve, Zuschauen · 4 Modi (Hauptdepot, Arena, Nur Long, 3 Aktien).
+- Ereigniskalender und Morgenbriefing · Posteingang mit Browser-Benachrichtigungen · E-Mail-Berichte (Opt-in).
+- Spielerprofile, Freunde, Kommentare zu Aktien und Gesetzesvorlagen.
+- Mobiles Layout, Tastaturbedienung, reduzierte Bewegung.
+
+👉 Konzept & Architektur: **[docs/KONZEPT.md](docs/KONZEPT.md)** · Schnittstellen: **[docs/API.md](docs/API.md)** ·
+Expertenreview & Umsetzungsstand: **[docs/EXPERTENREVIEW.md](docs/EXPERTENREVIEW.md)**
 
 ## Installation auf dem Raspberry Pi (Docker)
 
@@ -35,61 +52,122 @@ git clone https://github.com/db9979/wibosim.git ~/wibosim
 cd ~/wibosim && ./scripts/deploy-pi.sh
 ```
 
-Das Skript installiert Docker bei Bedarf, legt eine `.env` an und startet den Container. Danach:
+Das Skript installiert Docker bei Bedarf, legt eine `.env` an, holt das fertige Image für arm64 von
+`ghcr.io/db9979/wibosim` (oder baut lokal, falls es nicht erreichbar ist) und startet den Container. Danach:
 
 - Spiel: **http://192.168.178.21:8086**
 - Admin-Menü: **http://192.168.178.21:8086/admin**
 
-> ⚠️ Der **erste registrierte Spieler wird Admin**. Registriere dich also direkt nach dem Start selbst,
-> oder setze `ADMIN_USER=deinname` in der `.env`.
+### Admin einrichten
 
-Update auf eine neue Version: `./scripts/deploy-pi.sh` erneut ausführen.
-Der Spielstand liegt im Docker-Volume `wibosim-data` und bleibt erhalten.
-
-Nützliche Befehle:
+Beim ersten Start schreibt der Server einen **Einrichtungscode** ins Log:
 
 ```bash
-docker compose logs -f
+docker compose logs wibosim | grep Einrichtungscode
 ```
 
+Registriere dich im Spiel und gib den Code unter **Profil → Admin einrichten** ein. Alternativ einen festen Code
+in der `.env` setzen (`ADMIN_SETUP_CODE=…`). Sobald es einen Admin gibt, ist die Einrichtung geschlossen.
+
+### Update, Rollback, Sicherung
+
+Update (holt das neueste Image):
+
 ```bash
-docker compose restart
+cd ~/wibosim && ./scripts/deploy-pi.sh
 ```
+
+Zurück auf eine frühere Version (Tags `sha-…` stehen auf der Paketseite bei GitHub):
+
+```bash
+./scripts/rollback.sh sha-abc1234
+```
+
+Der Spielstand liegt als SQLite-Datenbank im Docker-Volume `wibosim-data`. Nach jedem Handelsschluss wird
+eine Sicherung angelegt (7 Generationen, `/data/backups`). Zurückspielen:
+
+```bash
+./scripts/rollback.sh --restore wibosim-2026-12-03.db
+```
+
+Ein alter Spielstand aus Phase 1/2 (`state.json`) wird beim ersten Start automatisch übernommen
+(Spieler, Depots, Erfolge, Anmeldungen; Kurse starten neu).
+
+> Hinweis: Das Image wird von GitHub Actions gebaut. Falls `docker compose pull` eine Anmeldung verlangt,
+> das Paket `wibosim` auf GitHub unter *Packages → Package settings* auf **public** stellen
+> oder einmalig `docker login ghcr.io` ausführen.
+
+### HTTPS im Heimnetz (optional)
+
+```bash
+docker compose --profile https up -d
+```
+
+Startet Caddy mit lokal erzeugtem Zertifikat (`tls internal`) vor dem Spiel. In der `.env` dann
+`TRUST_PROXY=1` und ggf. `WIBOSIM_HOST` sowie `ALLOWED_ORIGINS` setzen.
+
+## Zeitmodi
+
+| Modus | Handelszeit | Wirtschaft | Für |
+|---|---|---|---|
+| **Echtzeit-Hybrid** (Standard) | echte Börsenzeiten Mo–Fr | verdichtet: Quartal = 21 Handelstage, Zentralbank alle 10, Konjunkturdaten alle 5 Tage, Saison 4 Wochen | ruhiges Spielen nebenbei |
+| **Echtzeit pur** | echte Börsenzeiten | echtes Tempo: Quartal = 63 Handelstage, Saison 3 Monate | Langzeitrunden |
+| **Turbo** | Handelstag = 15 Min., ohne Nacht | stark verdichtet | Tests, LAN-Abende |
+
+Umschalten im Admin-Menü (die passenden Voreinstellungen werden übernommen) oder per `TIME_MODE` in der `.env`.
 
 ## Lokale Entwicklung (ohne Docker)
 
 ```bash
-cd server && npm install && npm run dev
+cd server && npm install && TIME_MODE=turbo npm run dev
 ```
 
-Tests (Matching-Engine, Margin, Orders, Dividenden, Battles, Aufsicht, Circuit Breaker): `cd server && npm test`
+Tests (Orderbuch, Auktionen, Kalender, Margin, Orders, Dividenden, Neustart, Battles, Aufsicht, Parlament, Saison, Gateway):
+
+```bash
+cd server && npm test
+```
+
+Balancing-Simulation (40 Turbo-Handelstage im Zeitraffer, ohne Netzwerk):
+
+```bash
+cd server && npm run sim -- 40
+```
 
 ## Konfiguration
 
-Alle Werte lassen sich per `.env` (siehe [.env.example](.env.example)) **oder zur Laufzeit im Admin-Menü** ändern:
-Spieltempo, Startkapital, Gebühren, Saisonlänge, News-Feeds, SMTP-Zugang für E-Mails sowie (Phase 2)
-Leerverkauf/Margin, Leihgebühr, Quartalslänge, Circuit-Breaker-Schwellen, Battle-Startkapital und Börsenaufsicht.
+Alle Werte lassen sich per `.env` (siehe [.env.example](.env.example)) **oder zur Laufzeit im Admin-Menü** ändern
+(gruppiert, mit Einheiten und Grenzen; jede Änderung landet im Audit-Log): Zeitmodus und Handelszeiten, Markt
+(Korridore, Nachrichtenwirkung, Fehlbewertung), Gebühren und Order-Limits, Leerverkauf/Margin/Leihe, Börsenaufsicht,
+Politik (Quorum, Spielergewicht, verdeckte Phase), Saison/Ligen/Battles, Nachrichtenquellen und SMTP.
+
+Monitoring: `GET /api/health` (503, wenn der Spieltakt hängt) und `GET /metrics` (Prometheus).
 
 ## Projektstruktur
 
 ```
-server/
-  src/orderbook.js     Matching-Engine (Preis-Zeit-Priorität)
-  src/game.js          Spiellogik: Bots, Konten, Battles, Saisons, Admin
-  src/world.js         Unternehmen, Sektoren, Makroökonomie, Zentralbank, Gesetzesvorlagen
-  src/news.js          RSS-Abruf + Stimmungs-/Sektoranalyse, simulierte Meldungen
-  src/accounts.js      Kontoführung: Long/Short, Durchschnittskurs, Margin
-  src/bots.js          Händler-Archetypen
-  src/fundamentals.js  Quartalszahlen, Dividenden, Analysten, Fundamentalwert
-  src/regulator.js     Börsenaufsicht
-  src/db.js            SQLite (Trading-Journal, Tageskerzen)
-  src/achievements.js  Erfolge
-  src/settings.js      Laufzeit-Einstellungen (persistiert in /data/settings.json)
-  src/mailer.js        E-Mail über SMTP
-  src/index.js         HTTP/REST, WebSocket, Spieltakt, Persistenz
-  public/              Browser-Client (index.html, app.js, admin.html)
-docs/                  Konzept, Screenshots
-Dockerfile, docker-compose.yml, scripts/deploy-pi.sh
+server/src/
+  index.js          HTTP/REST, WebSocket-Gateway, Spieltakt, Metriken
+  game.js           Spielkern: Handelstag, Persistenz, Ansichten, Admin
+  calendar.js       Börsenkalender & Spieluhr (Feiertage, Sommerzeit, Zeitmodi)
+  orderbook.js      Matching-Engine, Auktionen
+  exchange.js       Orderannahme, Abrechnung, Korridore, bedingte Orders, Margin, Wertpapierleihe
+  economy.js        Makro, Zentralbank, Preisprozess, Nachrichtenwirkung
+  fundamentals.js   Bewertung, Quartalszahlen, Dividenden, Analysten
+  world.js          Unternehmen, Sektoren, Makromodell, Zentralbankrat, Gesetzesvorlagen
+  politics.js       Parlament von Wiborien
+  regulator.js      Börsenaufsicht
+  battles.js        Battles, Warteschlange, Index-Bot
+  progress.js       Aufgaben, XP, Ligen, Ranglisten, Saison-Rückblick
+  social.js         Posteingang, Freunde, Profile, Kommentare
+  store.js          SQLite (einzige Wahrheit), Sicherungen
+  auth.js           Passwörter, Sitzungen
+  bots.js, accounts.js, achievements.js, news.js, mailer.js, reports.js, settings.js, migrate.js
+server/public/      Browser-Client und Admin-Menü
+server/scripts/     Balancing-Simulation
+scripts/            deploy-pi.sh, rollback.sh
+.github/workflows/  CI: Tests + Multi-Arch-Image
+Dockerfile, docker-compose.yml, Caddyfile
 ```
 
-Alle Unternehmen im Spiel sind frei erfunden. Kein echtes Geld, keine Anlageberatung.
+Alle Unternehmen und Institutionen im Spiel sind frei erfunden. Kein echtes Geld, keine Anlageberatung.

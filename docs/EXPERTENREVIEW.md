@@ -185,7 +185,7 @@ Sonst bauen wir Parteien auf Sand.
 
 Aufwand: **S** = Stunden, **M** = 1–3 Tage, **L** = > 1 Woche.
 
-### Sprint A – „Sicher & fair“ (sofort, ~1 Woche)
+### ✅ Sprint A – „Sicher & fair“ (sofort, ~1 Woche)
 Ziel: kein Absturz, kein Datenverlust, keine Gratisgewinne.
 
 | # | Maßnahme | Quelle | Aufwand |
@@ -204,7 +204,7 @@ Ziel: kein Absturz, kein Datenverlust, keine Gratisgewinne.
 | A12 | Quick-Wins UI: Bestätigung beim Verkaufen/Eindecken aus dem Depot, Toasts mobil oben & max. 1, Fokusringe, ▲▼ zusätzlich zu Rot/Grün | Design | S |
 | A13 | RSS-Links nur http/https, CSP-Header; Healthcheck meldet hängenden Tick | Architekt | S |
 
-### Sprint R – „Echtzeit & Ruhe“ (direkt nach Sprint A, Details in Abschnitt 6)
+### ✅ Sprint R – „Echtzeit & Ruhe“ (direkt nach Sprint A, Details in Abschnitt 6)
 
 | # | Maßnahme | Aufwand |
 |---|---|---|
@@ -216,7 +216,7 @@ Ziel: kein Absturz, kein Datenverlust, keine Gratisgewinne.
 | R6 | Saisons 4 Wochen (Option: Quartal), Battles 1 Tag bis 1 Woche, Wochen-Ligen | S |
 | R7 | Pi-Schonung: Tick 2–5 s während der Handelszeit, nachts nur Uhr; Snapshot alle 5 Min. + bei Fills | S |
 
-### Sprint B – „Realistische Ökonomie“ (2–3 Wochen)
+### ✅ Sprint B – „Realistische Ökonomie“ (2–3 Wochen)
 Ziel: Kurse bewegen sich aus nachvollziehbaren, aber nicht ausrechenbaren Gründen.
 
 | # | Maßnahme | Quelle | Aufwand |
@@ -232,7 +232,7 @@ Ziel: Kurse bewegen sich aus nachvollziehbaren, aber nicht ausrechenbaren Gründ
 | B9 | Interessenerklärung im Parlament (Markierung bei großem Sektor-Exposure), Verstoß `political_frontrun` | Politik | M |
 | B10 | Aufsicht neu kalibrieren: Referenz = öffentliches Mid, Schwellen in € und relativ zum Tagesvolumen, Paar-Vermögensverschiebung pro Tag | Banker | M |
 
-### Sprint C – „Echte Börse“ (3–4 Wochen)
+### ✅ Sprint C – „Echte Börse“ (3–4 Wochen)
 
 | # | Maßnahme | Quelle | Aufwand |
 |---|---|---|---|
@@ -244,7 +244,7 @@ Ziel: Kurse bewegen sich aus nachvollziehbaren, aber nicht ausrechenbaren Gründ
 | C6 | Ordertypen: IOC/FOK, tagesgültig, OCO/Bracket, Iceberg | Banker | M |
 | C7 | Gebühren: Fix + Prozent, Maker-Rabatt, Entgelt für übermäßige Stornos | Banker | S |
 
-### Sprint D – „Spielerlebnis & Retention“ (parallel zu B/C)
+### ✅ Sprint D – „Spielerlebnis & Retention“ (parallel zu B/C)
 
 | # | Maßnahme | Quelle | Aufwand |
 |---|---|---|---|
@@ -258,7 +258,7 @@ Ziel: Kurse bewegen sich aus nachvollziehbaren, aber nicht ausrechenbaren Gründ
 | D8 | „Berichtssaison“ als Event mit Countdown, Saisonrückblick als teilbare Karte | Design, Volkswirt | S |
 | D9 | Admin-UX: konkrete Bestätigungen (Namen eintippen), Einstellungen gruppiert mit Einheiten, Audit-Log | Design | S |
 
-### Sprint E – „Fundament für Phase 3“ (vor Parteien/Wahlen)
+### ✅ Sprint E – „Fundament für Phase 3“ (vor Parteien/Wahlen)
 
 | # | Maßnahme | Quelle | Aufwand |
 |---|---|---|---|
@@ -352,3 +352,27 @@ nun wochenlang läuft. Den Turbo-Modus behalten wir für Tests und Events.
    tägliches Backup nach Börsenschluss.
 
 **Reihenfolge:** Sprint A → **Sprint R** (Echtzeit) → B → C (Auktionen werden durch R1–R3 vorgezogen) → D/E parallel.
+
+---
+
+## 7. Umsetzungsstand (Dezember 2026)
+
+Die Sprints **A, R, B, C, D und E sind umgesetzt** (Server komplett neu strukturiert, Client neu gebaut). Abweichungen und Hinweise:
+
+| Punkt | Umsetzung |
+|---|---|
+| A2 Spielstand schützen | ersetzt durch E1: SQLite mit einer Transaktion pro Takt, Integritätsprüfung beim Start (defekte DB wird beiseitegelegt, letzte Sicherung geladen), tägliche Sicherung per `VACUUM INTO` (7 Generationen), alter `state.json` wird einmalig übernommen |
+| A9 Verdeckte Phase | statt fester 60 s ein einstellbarer Anteil der Abstimmungszeit (Standard 10 %), passend zu 24-h-Abstimmungen im Echtzeit-Modus |
+| A10 Admin-Bootstrap | Einrichtungscode im Server-Log (oder `ADMIN_SETUP_CODE`), Eingabe im Profil; „erster Spieler wird Admin“ und `ADMIN_USER` entfallen |
+| R1 Zeitmodi | drei Modi: **Echtzeit-Hybrid** (Standard: echte Handelszeiten, verdichtete Wirtschaft), **Echtzeit pur**, **Turbo**; Vorbörse 08:00, Eröffnungsauktion bis ~09:00 (zufälliges Ende), Schlussauktion 17:30–17:35 |
+| R5 Offline-Spiel | GTC (90 Tage) und GTD, serverseitige Stops/Trailing/OCO/Bracket, Morgenbriefing und Tagesbericht per E-Mail (Opt-in), Posteingang |
+| B2 Erwartungsmodul | Abstimmungen (Wahrscheinlichkeit × Effekt), Zinsentscheide (Monte-Carlo-Erwartung aus veröffentlichten Daten, Forward Guidance am Vortag) und Zahlen (Konsens) sind eingepreist – Ereignisse bewegen nur die Überraschung |
+| B5/B6 Preisprozess | Volatilität als relative Varianz im Log-Raum (Halbwertszeit 1 Handelstag, gedeckelt), Zinssensitivität ≈ 1,5–2 % je 25 Bp.; per `npm run sim` im Zeitraffer prüfbar |
+| C2 Auktionen | ohne Umsatz gilt die Taxe (Mitte des Market Makers) als Eröffnungs-/Referenzkurs |
+| E2 Aufteilung | Module mit klaren Zuständigkeiten (siehe [KONZEPT.md](KONZEPT.md#4-architektur)); statt eines Event-Busses rufen die Module den Spielkern direkt – für die Größe des Projekts ausreichend |
+| E3 TLS | Caddy als optionales Compose-Profil `https` mit `tls internal` |
+| E5 Typen & Tests | `@ts-check` im Kalender; 37 automatische Tests (Orderbuch, Auktionen, Kalender/Sommerzeit, Margin mit offenen Orders, Margin Call, Stops/OCO/Bracket, Dividende, Neustart mit Orders und Sitzungen, Anmeldung/Sperre, Admin-Einrichtung, Sperren/Löschen, Battles inkl. Bot, Aufsicht, Parlament, Saisonende, Aufgaben, Kalender, Kommentare, Gateway-Fuzzing, Origin, Ratenbegrenzung) |
+| E6 CI/Betrieb | GitHub Actions: Tests + Multi-Arch-Image (`ghcr.io/db9979/wibosim`, Tags `latest` und `sha-…`), `scripts/rollback.sh` (Version oder Datenbanksicherung zurückspielen), `/metrics`, Gesundheitscheck mit Takt-Überwachung |
+
+Nicht umgesetzt (bewusst auf Phase 3 verschoben): Parteien/Wahlen, Anleihen/Rohstoffe, Clans/Fonds, Szenario-Saisons.
+
