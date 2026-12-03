@@ -223,12 +223,18 @@ export class Game {
     w.deletedPlayers = [...this.deletedPlayers];
     w.deletedAccounts = [...this.deletedAccounts];
     const now = Date.now();
-    if (force || this.metaDirty || now - this.lastMetaAt > 60_000) {
-      w.meta = this.metaSnapshot();
-      this.metaDirty = false;
-      this.lastMetaAt = now;
+    const withMeta = force || this.metaDirty || now - this.lastMetaAt > 60_000;
+    if (withMeta) w.meta = this.metaSnapshot();
+    try {
+      this.store.write(w);
+    } catch (e) {
+      // Transaktion zurückgerollt: nichts verwerfen, der nächste Takt schreibt alles erneut
+      this.pendingFills.unshift(...w.fills);
+      this.sessions.pendingSet.unshift(...w.sessions); this.sessions.pendingDel.unshift(...w.deletedSessions); this.sessions.pendingDelPlayers.unshift(...w.deletedSessionsOf);
+      if (withMeta) this.metaDirty = true;
+      throw e;
     }
-    this.store.write(w);
+    if (withMeta) { this.metaDirty = false; this.lastMetaAt = now; }
     this.dirtyPlayers.clear(); this.dirtyAccounts.clear(); this.deletedPlayers.clear(); this.deletedAccounts.clear();
   }
 

@@ -172,3 +172,37 @@ test('Clan-Fonds: kein Einstieg zu NAV 0 (unendlich viele Anteile), Beträge nur
   assert.ok(Number.isFinite(acc.totalUnits));
   for (const u of Object.values(acc.units)) assert.ok(Number.isFinite(u));
 });
+
+test('Sicherungen: Rotation und Wiederherstellung nach Alter, nicht nach Dateiname', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-bk-'));
+  const store = new Store(dir, { backups: 3 });
+  const now = Date.now() / 1000;
+  ['a', 'b', 'c'].forEach((x, i) => {
+    const f = store.backup(`manuell-${x}`);
+    fs.utimesSync(path.join(dir, 'backups', f), now - 1000 + i, now - 1000 + i);   // älter als die Tagessicherung
+  });
+  const daily = store.backup('2026-12-03');
+  const list = store.backups();
+  assert.equal(list.length, 3);
+  assert.equal(list[0], daily, 'neueste Sicherung zuerst (wird bei defekter Datenbank wiederhergestellt)');
+  assert.ok(!list.includes('wibosim-manuell-a.db'), 'älteste Sicherung entfernt');
+  store.close();
+});
+
+test('Speichern schlägt fehl: Fills gehen nicht verloren, nächster Takt holt alles nach', async () => {
+  const ctx = setup();
+  const { g, dir, clock } = ctx;
+  const a = await player(g, 'Journal');
+  toContinuous(ctx);
+  g.flush(true);
+  g.placeOrder(a, { symbol: 'RHBK', side: 'buy', type: 'market', qty: 7 });
+  const write = g.store.write.bind(g.store);
+  g.store.write = () => { throw new Error('Datenträger voll'); };
+  assert.throws(() => g.flush(), /Datenträger voll/);
+  g.store.write = write;
+  g.flush(true);
+  const rows = g.store.journal(a.id, g.season.n);
+  assert.ok(rows.some((r) => r.symbol === 'RHBK' && r.side === 'buy' && r.qty > 0), 'Kauf im Journal');
+  const g2 = new Game({ store: new Store(dir), now: () => clock.t });
+  assert.equal(g2.players.get(a.id).positions.RHBK.qty, 7);
+});
