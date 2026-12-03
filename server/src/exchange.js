@@ -86,7 +86,8 @@ export class Exchange {
       if (qty > cover && need > m.buyingPower - res.cash + 1e-6) throw new Error('Nicht genug Kaufkraft (Leerverkaufserlöse sind als Sicherheit gebunden)');
       if (qty === cover && cover * px > acc.cash - res.cash + 1e-6) throw new Error('Nicht genug Guthaben zum Eindecken');
     } else {
-      const have = Math.max(0, pos) - (res.sellQty[s.symbol] ?? 0);
+      const tendered = acc.owner ? 0 : g.corp?.offers.find((x) => x.target === s.symbol)?.tenders?.[acc.id] ?? 0;   // angediente Aktien sind gesperrt
+      const have = Math.max(0, pos) - (res.sellQty[s.symbol] ?? 0) - tendered;
       const shortQty = qty - Math.max(0, have);
       if (shortQty > 0) {
         if (!cfg.shortingEnabled) throw new Error('Leerverkäufe sind derzeit deaktiviert');
