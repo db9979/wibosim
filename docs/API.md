@@ -218,3 +218,33 @@ Hinweise: Ohne laufende Abstimmung ist `source` der Name des Parlaments, sonst d
 
 ### Einstellungen (zusätzlich)
 `billCosigners` (Politik), `corporateEvents`, `scenario` (Gruppe „Wirtschaft & Szenarien“; `zufall` wählt bei Saisonstart zufällig).
+
+## Nachrichten-Auswertung, Version und Updates
+
+### REST (zusätzlich)
+
+| Methode | Pfad | Antwort |
+|---|---|---|
+| GET | `/api/version` | `{version, commit, build (7 Zeichen oder 'dev'), builtAt, startedAt, label}` |
+| GET | `/api/changelog` | `{version, changelog[{version, date, title, items[{type ('neu'\|'besser'\|'fix'), text}]}]}` – neueste zuerst |
+| POST | `/api/admin/newstest` | Body `{title, desc?}` → `{rules, llm\|null, llmMs, llmError, status}` (Probeauswertung) |
+| POST | `/api/admin/updatecheck` | sofort auf GitHub nach einer neueren Version sehen → `update` (siehe unten) |
+
+`GET /api/info` und die `hello`-Nachricht enthalten zusätzlich `version`. Die Admin-Übersicht enthält
+`version`, `update {latest, latestDate, latestMessage, available, checkedAt, error}` und
+`newsAnalysis {mode ('regeln'|'llm'), model, llm {ok, failed, lastError, lastMs, lastAt}|null}`.
+
+### Server → Client (zusätzlich)
+
+| type | Inhalt |
+|---|---|
+| `restart` | `{reason: 'update'|'error'}` – der Server beendet sich gleich (Spielstand ist gespeichert). Danach neu verbinden; meldet `hello` einen anderen `version.build`, die Seite neu laden. |
+
+### news (zusätzlich)
+`analysis {by ('regeln'|'llm'), topics {oil, rates, inflation, usd, gold, risk, tariffs, labor, growth} (je −1…1, + = steigt/mehr),
+sectorImpact {Branche: −1…1}, strength (0…1), reasons[] (kurze Begründungen), followUp (dieselbe Geschichte schon gemeldet), relevant}`.
+`affected` enthält jetzt auch `OEL`, `GOLD`, `USD`, `WIB2`, `WIB10`, wenn die Meldung sie bewegt hat.
+
+### Einstellungen (zusätzlich)
+Gruppe „KI-Auswertung“: `news.llmEnabled`, `news.llmUrl` (OpenAI-kompatibel, endet meist auf `/v1`), `news.llmModel`,
+`news.llmKey` (geheim), `news.llmTimeoutSec`. Vorbelegung über `LLM_URL`, `LLM_MODEL`, `LLM_API_KEY`, `LLM_TIMEOUT_SEC`.

@@ -42,6 +42,23 @@ Standardmäßig läuft das Spiel **in Echtzeit zu echten Börsenzeiten**: Man ka
 - **Staatshaushalt**: Schulden, Defizit, Rating und Risikoaufschlag; Gesetze kosten Geld, Haushaltskrisen bewegen Anleihen.
 - **Szenario-Saisons**: Zinswende, KI-Blase, Energiekrise, Rezession, Schuldenkrise (Admin-Menü).
 
+**Echte Nachrichten**
+- RSS-Feeds (Standard: Tagesschau, DW) werden alle paar Minuten abgerufen und ausgewertet. Die Auswertung erkennt
+  ganze Wörter auch in Komposita („Strafzölle“, „Stahlwerke“), **Verneinungen** („keine Rezession“), Verstärker
+  („drastisch“) und **Themen mit Richtung**: Ölpreis, Zinsen, Inflation, Dollar, Gold, Krisenrisiko, Zölle,
+  Arbeitsmarkt, Konjunktur („Ölpreis steigt“, „EZB senkt Leitzins“, „Arbeitslosigkeit sinkt“).
+- Themen wirken direkt auf die passenden Märkte: Öl, Gold, Dollar und Anleihen sowie die abhängigen Branchen
+  (Rüstung profitiert von Krisen, Energie von teurem Öl, Banken von steigenden Zinsen). Dieselbe Geschichte aus
+  mehreren Quellen wirkt als **Folgemeldung** schwächer; starke Meldungen erscheinen als **Eilmeldung**.
+- Unter jeder Meldung erklärt „Warum?“ die Bewertung und welche Werte sie bewegt hat.
+- Passende Gesetzesvorlagen rücken auf die Tagesordnung des Parlaments, wenn ihr Thema in den Nachrichten ist.
+- **Optional: Sprachmodell** über einen OpenAI-kompatiblen Endpunkt (z. B. Ollama oder LM Studio im Heimnetz,
+  oder ein Cloud-Anbieter). Admin-Menü → Einstellungen → *KI-Auswertung*: Endpunkt (z. B. `http://192.168.178.30:11434/v1`),
+  Modell (z. B. `qwen2.5:7b`), bei Bedarf API-Schlüssel. Die Antwort wird streng geprüft; bei Fehlern oder
+  Zeitüberschreitung gilt automatisch das Regelwerk. Unter *Meldungen → Nachrichten-Auswertung testen* lassen sich
+  Regelwerk und Modell an einer Schlagzeile vergleichen. Es werden nur die öffentlichen Schlagzeilen und Anrisstexte
+  übertragen, keine Spielerdaten.
+
 **Spielerlebnis**
 - Einführung, Glossar und Einsteiger-Modus · tägliche und wöchentliche Aufgaben mit XP und Level.
 - **Ligen** mit Auf- und Abstieg · Ranglisten (Saison, Tag, Woche, Sharpe, Elo) · Saison-Rückblick · Ruhmeshalle.
@@ -50,7 +67,9 @@ Standardmäßig läuft das Spiel **in Echtzeit zu echten Börsenzeiten**: Man ka
 - **Turniere** im K.-o.-System (siehe unten) · **Clans mit eigenem Fonds** (siehe unten).
 - Ereigniskalender und Morgenbriefing · Posteingang mit Browser-Benachrichtigungen · E-Mail-Berichte (Opt-in).
 - Spielerprofile, Freunde, Kommentare zu Aktien und Gesetzesvorlagen.
-- Mobiles Layout, Tastaturbedienung, reduzierte Bewegung.
+- Mobiles Layout, Tastaturbedienung, reduzierte Bewegung, **Hell- und Dunkelmodus** (oder nach Systemeinstellung).
+- **Versionsnummer** im Menü, **Änderungsprotokoll** („Was ist neu?“ nach jedem Update) und automatisches Neuladen,
+  wenn der Server eine neue Version bekommen hat.
 
 👉 Konzept & Architektur: **[docs/KONZEPT.md](docs/KONZEPT.md)** · Schnittstellen: **[docs/API.md](docs/API.md)** ·
 Expertenreview & Umsetzungsstand: **[docs/EXPERTENREVIEW.md](docs/EXPERTENREVIEW.md)**
@@ -111,11 +130,27 @@ in der `.env` setzen (`ADMIN_SETUP_CODE=…`). Sobald es einen Admin gibt, ist d
 
 ### Update, Rollback, Sicherung
 
-Update (holt das neueste Image):
+Update von Hand (holt das neueste Image):
 
 ```bash
 cd ~/wibosim && ./scripts/deploy-pi.sh
 ```
+
+**Automatisches Update**: Jeder Push auf `main` baut bei GitHub ein neues Image. Mit
+
+```bash
+cd ~/wibosim && ./scripts/install-autoupdate.sh
+```
+
+sieht der Pi alle 5 Minuten nach, ob es ein neues Image gibt, und startet WiBoSim dann neu (Spielstand wird vorher
+gespeichert; die Spieler sehen „Server wird aktualisiert“ und ihre Seite lädt danach von selbst neu). Wird die neue
+Version nicht gesund, geht es automatisch zurück auf die vorige. Nur nachts aktualisieren: `AUTOUPDATE_WINDOW=03-05`
+in `.env`. Protokoll: `autoupdate.log`. Ausschalten: `./scripts/install-autoupdate.sh --remove`.
+Ist mit `rollback.sh` eine feste Version gesetzt, pausiert das automatische Update, bis wieder `latest` gilt.
+Das Admin-Menü zeigt die laufende Version und ob auf GitHub schon eine neuere liegt.
+
+**Versionen**: Die Versionsnummer steht in `server/package.json`, das Änderungsprotokoll für Spieler in
+`server/src/changelog.js` (neueste Version oben; ein Test prüft, dass beides zusammenpasst).
 
 Zurück auf eine frühere Version (Tags `sha-…` stehen auf der Paketseite bei GitHub):
 
@@ -202,18 +237,19 @@ server/src/
   politics.js       Gesetzgebungsverfahren im Parlament von Wiborien
   regulator.js      Börsenaufsicht
   battles.js        Battles, Warteschlange, Index-Bot
-  clubs.js          Clans & Clan-Fonds
-  tournaments.js    Turniere (K.-o.-System)
   clubs.js          Clans, Clan-Fonds (NAV, Ein-/Auszahlung, Gebühr, Liquidation)
   tournaments.js    Turniere im K.-o.-System (Setzliste, Freilose, Ruhmeshalle)
   progress.js       Aufgaben, XP, Ligen, Ranglisten, Saison-Rückblick
   social.js         Posteingang, Freunde, Profile, Kommentare
   store.js          SQLite (einzige Wahrheit), Sicherungen
   auth.js           Passwörter, Sitzungen
-  bots.js, accounts.js, achievements.js, news.js, mailer.js, reports.js, settings.js, migrate.js
+  news.js           RSS-Abruf, simulierte Meldungen
+  newsanalysis.js   Auswertung von Meldungen (Regelwerk, optional Sprachmodell)
+  version.js        Version, Build, Update-Prüfung · changelog.js  Änderungsprotokoll für Spieler
+  bots.js, accounts.js, achievements.js, mailer.js, reports.js, settings.js, migrate.js
 server/public/      Browser-Client und Admin-Menü
 server/scripts/     Balancing-Simulation
-scripts/            deploy-pi.sh, rollback.sh
+scripts/            deploy-pi.sh, rollback.sh, auto-update.sh, install-autoupdate.sh
 .github/workflows/  CI: Tests + Multi-Arch-Image
 Dockerfile, docker-compose.yml, Caddyfile
 ```

@@ -10,6 +10,7 @@ import { Store } from './store.js';
 import { migrateLegacy } from './migrate.js';
 import { NewsFeed, simulatedNews } from './news.js';
 import { LlmAnalyzer, analyze as analyzeNews } from './newsanalysis.js';
+import { VERSION, CHANGELOG, UpdateCheck, versionLabel } from './version.js';
 import { settings, updateSettings, publicSettings, DATA_DIR, TIME_MODES } from './settings.js';
 import { sendMail, mailEnabled } from './mailer.js';
 import { SECTORS } from './world.js';
@@ -54,9 +55,15 @@ const kick = (pid, text) => {
 
 const game = new Game({ store, broadcast, sendTo, isOnline, kick });
 
+let shuttingDown = false;
 function shutdown(code) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  // Spieler vorwarnen: der Client zeigt „Server startet neu“ und verbindet sich danach selbst wieder (bei neuer Version: neu laden)
+  try { game.broadcast({ type: 'restart', reason: code === 0 ? 'update' : 'error' }); } catch { /* egal */ }
   try { game.flush(true); store.close(); console.log('[state] gespeichert, beende.'); } catch (e) { console.error('[state] Speichern fehlgeschlagen', e); }
-  process.exit(code);
+  // kurz warten, damit die Nachricht noch rausgeht (Spielstand ist bereits gespeichert)
+  setTimeout(() => process.exit(code), 300);
 }
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => shutdown(0));
 process.on('uncaughtException', (e) => { console.error('[fatal]', e); shutdown(1); });
@@ -82,6 +89,9 @@ const newsAnalysisStatus = () => ({
   llm: llm ? { ...llm.stats } : null,
 });
 startNews();
+const updateCheck = new UpdateCheck(process.env.WIBOSIM_REPO || 'db9979/wibosim');
+if (process.env.NODE_ENV !== 'test' && process.env.UPDATE_CHECK !== 'off') updateCheck.start();
+console.log(`[version] WiBoSim ${versionLabel()}`);
 let lastSim = Date.now();
 setInterval(() => {
   const every = settings.news.simulatedEveryMin;
@@ -208,7 +218,8 @@ app.use((req, res, next) => {
   next();
 });
 app.use(express.json({ limit: '64kb' }));
-app.use(express.static(PUBLIC, { maxAge: '5m' }));
+// Kein langes Zwischenspeichern: nach einem Update sollen alle Clients sofort die neuen Dateien bekommen (ETag spart die Übertragung)
+app.use(express.static(PUBLIC, { maxAge: 0, setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') }));
 
 // Ratenbegrenzung je IP (Fenster) – Maps werden regelmäßig aufgeräumt
 const limiters = [];
@@ -276,7 +287,10 @@ app.post('/api/login', authLimit, wrap(async (req) => {
 }));
 app.post('/api/logout', wrap((req) => { game.logout(tokenOf(req)); }));
 app.put('/api/me', auth, wrap(async (req) => game.updateProfile(req.player, req.body ?? {})));
+app.get('/api/version', (req, res) => res.json({ ...VERSION, label: versionLabel() }));
+app.get('/api/changelog', (req, res) => res.json({ version: VERSION, changelog: CHANGELOG }));
 app.get('/api/info', wrap(() => ({
+  version: { ...VERSION, label: versionLabel() },
   sectors: SECTORS, achievements: ACHIEVEMENTS, battleModes: BATTLE_MODES, timeModes: TIME_MODES, violations: VIOLATIONS,
   motd: settings.game.motd, startCash: settings.game.startCash, mailEnabled: mailEnabled(),
   fees: { taker: settings.game.feeRate, maker: settings.game.makerFeeRate, fixed: settings.game.fixedFee },
@@ -304,7 +318,9 @@ app.get('/api/admin/overview', admin, wrap(() => ({
   mailEnabled: mailEnabled(), sectors: Object.fromEntries(Object.entries(SECTORS).map(([k, v]) => [k, v.name])),
   uptime: process.uptime(), memoryMb: Math.round(process.memoryUsage().rss / 1e6), backups: store.backups(),
   comments: store.recentComments(50), tickMs: metrics.tickMs, newsAnalysis: newsAnalysisStatus(),
+  version: { ...VERSION, label: versionLabel() }, update: updateCheck.state,
 })));
+app.post('/api/admin/updatecheck', admin, wrap(() => updateCheck.check()));
 // Probeauswertung einer Schlagzeile (Regelwerk und – falls eingerichtet – Sprachmodell) zum Vergleich
 app.post('/api/admin/newstest', admin, wrap(async (req) => {
   const title = String(req.body?.title ?? '').trim().slice(0, 300);
@@ -359,6 +375,7 @@ wss.on('connection', (ws, req) => {
     type: 'hello', market: game.marketView(), news: game.news.slice(0, 30), events: game.events.slice(0, 30),
     parliament: game.pol.view(), leaderboard: game.prog.leaderboard(), motd: settings.game.motd, sectors: SECTORS,
     battleModes: BATTLE_MODES, achievements: ACHIEVEMENTS, government: game.gov.view(), assetClasses: ASSET_CLASSES,
+    version: { ...VERSION, label: versionLabel() },
   });
 
   ws.on('message', (raw, isBinary) => {

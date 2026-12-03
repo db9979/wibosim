@@ -1,10 +1,11 @@
 # WiBoSim – läuft auf amd64 und arm64 (Raspberry Pi 4/5, 64-bit OS)
 FROM node:22-alpine
 ARG VERSION=dev
+ARG BUILT_AT=
 LABEL org.opencontainers.image.source="https://github.com/db9979/wibosim" \
       org.opencontainers.image.title="WiBoSim" \
       org.opencontainers.image.version="${VERSION}"
-ENV NODE_ENV=production PORT=8086 DATA_DIR=/data WIBOSIM_VERSION=${VERSION}
+ENV NODE_ENV=production PORT=8086 DATA_DIR=/data WIBOSIM_VERSION=${VERSION} WIBOSIM_BUILT_AT=${BUILT_AT}
 WORKDIR /app
 COPY server/package*.json ./
 RUN npm ci --omit=dev && npm cache clean --force

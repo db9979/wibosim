@@ -2,6 +2,8 @@
 # Deployment auf dem Raspberry Pi (192.168.178.21).
 # Einmalig auf dem Pi ausführen:  curl -fsSL https://raw.githubusercontent.com/db9979/wibosim/main/scripts/deploy-pi.sh | bash
 # Danach für Updates einfach erneut ausführen (oder: cd ~/wibosim && docker compose pull && docker compose up -d).
+# Mit automatischem Update (alle 5 Minuten neue Version von GitHub holen):  AUTOUPDATE=1 scripts/deploy-pi.sh
+#   (oder später: scripts/install-autoupdate.sh)
 set -euo pipefail
 REPO="${REPO:-https://github.com/db9979/wibosim.git}"
 DIR="${DIR:-$HOME/wibosim}"
@@ -50,3 +52,8 @@ fi
 echo "   Admin-Menü:     http://${IP}:8086/admin"
 echo "   Admin einrichten: Einrichtungscode steht im Log →  docker compose logs wibosim | grep Einrichtungscode"
 echo "   Zurück auf die vorige Version:  scripts/rollback.sh"
+if [ "${AUTOUPDATE:-0}" = 1 ]; then
+  scripts/install-autoupdate.sh
+elif ! systemctl is-enabled wibosim-update.timer >/dev/null 2>&1 && ! crontab -l 2>/dev/null | grep -q auto-update.sh; then
+  echo "   Automatische Updates einschalten:  scripts/install-autoupdate.sh"
+fi

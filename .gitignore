@@ -2,3 +2,7 @@ node_modules/
 data/
 *.log
 .env
+autoupdate.log
+.autoupdate.lock
+.autoupdate-skip
+.last-version

@@ -503,3 +503,10 @@ test('Nachrichten: Themen wirken auf Öl, Gold, Anleihen; Folgemeldungen schwäc
   const n5 = add('t5', 'Gast im Restaurant: Unfall auf der A7');
   assert.ok(!n5.affected?.length, 'irrelevante Meldung bewegt nichts');
 });
+
+test('Version: Änderungsprotokoll passt zur Versionsnummer', async () => {
+  const { VERSION, CHANGELOG } = await import('./version.js');
+  assert.match(VERSION.version, /^\d+\.\d+\.\d+$/);
+  assert.equal(CHANGELOG[0].version, VERSION.version, 'neuester Changelog-Eintrag = package.json-Version');
+  for (const e of CHANGELOG) { assert.ok(e.title && e.items.length); for (const i of e.items) assert.ok(['neu', 'besser', 'fix'].includes(i.type)); }
+});
