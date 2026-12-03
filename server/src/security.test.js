@@ -158,3 +158,17 @@ test('Battles: Absturz kurz nach dem Start – Battle und Battle-Depot bleiben z
   const g4 = new Game({ store: new Store(dir), now: () => clock.t });
   assert.equal(g4.battleAccounts.get(accId), undefined, 'auch aus der Datenbank gelöscht');
 });
+
+test('Clan-Fonds: kein Einstieg zu NAV 0 (unendlich viele Anteile), Beträge nur endlich', async () => {
+  const { g } = setup();
+  const [m, x] = [await player(g, 'Managerin'), await player(g, 'Anlegerx')];
+  const c = g.clubs.create(m, { name: 'Nullfonds', tag: 'NUL', open: true });
+  g.clubs.join(x, c.id);
+  const acc = g.clubs.openFund(m);
+  g.clubs.invest(x, 1000);
+  for (const amount of ['Infinity', 1e400, NaN, -500, '1e999']) assert.throws(() => g.clubs.invest(x, amount), /Mindestbetrag/, String(amount));
+  acc.cash = 0;                                      // Totalverlust: Eigenkapital 0 bei ausgegebenen Anteilen
+  assert.throws(() => g.clubs.invest(m, 1000), /Anteilswert/);
+  assert.ok(Number.isFinite(acc.totalUnits));
+  for (const u of Object.values(acc.units)) assert.ok(Number.isFinite(u));
+});

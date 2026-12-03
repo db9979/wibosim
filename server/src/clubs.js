@@ -223,6 +223,8 @@ export class Clubs {
     const avail = this.g.margin(p).buyingPower - this.g.ex.reserved(p).cash;
     if (amount > avail + 1e-6) throw new Error(`Nicht genug Kaufkraft im Hauptdepot (verfügbar ${fmt(Math.max(0, avail))} €)`);
     const nav = this.nav(acc);
+    // Totalverlust (Eigenkapital 0 bei ausgegebenen Anteilen): amount / 0 ergäbe unendlich viele Anteile
+    if (!(nav >= 0.01 && Number.isFinite(nav))) throw new Error('Einzahlung nicht möglich: der Anteilswert des Fonds ist 0');
     const held = (acc.units[p.id] ?? 0) * nav;
     const cap = this.cfg.fundMaxInvest;
     if (cap > 0 && held + amount > cap + 1e-6) throw new Error(`Höchstens ${fmt(cap)} € je Spieler im Fonds (bisher ${fmt(held)} €)`);
