@@ -74,3 +74,43 @@ test('Bracket: Auslöser müssen endlich und marktnah sein (Infinity würde nach
   g.placeOrder(a, { symbol: 'RHBK', side: 'buy', type: 'market', qty: 5, bracket: { stopTrigger: last * 0.9, tpTrigger: last * 1.1 } });
   assert.equal(g.ex.condOrders.length, 2);
 });
+
+test('Andienung: angediente Aktien sind gesperrt, verkaufte nicht andienbar (kein ungewollter Leerverkauf)', async () => {
+  const ctx = setup();
+  const { g } = ctx;
+  settings.game.shortingEnabled = false;
+  try {
+    const a = await player(g, 'Andienerin');
+    toContinuous(ctx);
+    g.placeOrder(a, { symbol: 'GRNH', side: 'buy', type: 'market', qty: 100 });
+    assert.equal(a.positions.GRNH.qty, 100);
+    const o = g.corp.takeover('GRNH', 'HLIO');
+    const hi = Math.round(g.stocks.get('GRNH').last * 1.15 * 100) / 100;
+    // ruhende Verkaufsorder über 60 Stück → nur noch 40 andienbar
+    g.placeOrder(a, { symbol: 'GRNH', side: 'sell', type: 'limit', qty: 60, price: hi, tif: 'gtc' });
+    assert.throws(() => g.corp.tender(a, 'GRNH', 100), /nur 40/);
+    g.corp.tender(a, 'GRNH', 40);
+    // die angedienten 40 dürfen nicht zusätzlich verkauft werden (wäre nach der Abrechnung ein Leerverkauf)
+    assert.throws(() => g.placeOrder(a, { symbol: 'GRNH', side: 'sell', type: 'limit', qty: 10, price: hi, tif: 'gtc' }), /Leerverkäufe/);
+    o.p = 1; o.endDay = g.day;
+    g.corp.newDay();
+    assert.equal(a.positions.GRNH.qty, 60);
+  } finally { settings.game.shortingEnabled = true; }
+});
+
+test('Lobbyspende und Parteigründung: gebundene Leerverkaufserlöse sind kein freies Geld', async () => {
+  const ctx = setup();
+  const { g } = ctx;
+  const a = await player(g, 'Lobbyist');
+  toContinuous(ctx);
+  const s = g.stocks.get('RHBK');
+  g.placeOrder(a, { symbol: 'RHBK', side: 'sell', type: 'market', qty: Math.floor(150_000 / s.last) });
+  // Bargeld ≈ 250.000 €, davon ≈ 150.000 € als Sicherheit gebunden → frei ≈ 100.000 €
+  assert.ok(a.cash > 200_000);
+  const partyId = g.gov.view(a).parties.find((x) => x.npc).id;
+  assert.throws(() => g.gov.lobbyDonate(a, { partyId, amount: 200_000, sector: 'banks' }), /Nicht genug/);
+  for (const sector of ['__proto__', 'constructor', 'toString']) assert.throws(() => g.gov.lobbyDonate(a, { partyId, amount: 6000, sector }), /Sektor/);
+  g.gov.lobbyDonate(a, { partyId, amount: 6000, sector: 'banks' });
+  assert.ok(g.margin(a).equity > 0);
+  assert.equal(g.gov.interest.constructor, Object, 'keine Prototyp-Schlüssel im Lobbyregister');
+});

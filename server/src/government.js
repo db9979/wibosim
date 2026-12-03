@@ -110,7 +110,7 @@ export class Government {
     const taken = this.allParties().some((x) => x.name.toLowerCase() === name.toLowerCase() || x.short === short);
     if (taken) throw new Error('Name oder Kürzel ist bereits vergeben');
     if (this.parties.length >= 20) throw new Error('Es gibt bereits zu viele Parteien');
-    if (p.cash < FOUND_COST) throw new Error(`Gründung kostet ${fmt(FOUND_COST)} € (Registrierung, Satzung, Notar)`);
+    if (this.g.freeCash(p) < FOUND_COST) throw new Error(`Gründung kostet ${fmt(FOUND_COST)} € (Registrierung, Satzung, Notar)`);
     const position = Object.fromEntries(AXES.map((a) => [a, clamp(Number(pos?.[a]) || 0, -1, 1)]));
     p.cash -= FOUND_COST; p.realized -= FOUND_COST;
     this.g.recordFill({ ts: this.g.clock.now(), owner: p.id, account: p.id, symbol: '-', side: 'fee', qty: 0, price: 0, fee: FOUND_COST, realized: -FOUND_COST, kind: 'party' });
@@ -398,8 +398,8 @@ export class Government {
     if (!party) throw new Error('Unbekannte Partei');
     amount = Math.round(Number(amount));
     if (!(amount >= LOBBY_MIN && amount <= 10_000_000)) throw new Error(`Spenden ab ${fmt(LOBBY_MIN)} € (Eintrag ins öffentliche Lobbyregister)`);
-    if (!SECTORS[sector]) throw new Error('Bitte das Interessengebiet (Sektor) angeben');
-    if (p.cash < amount) throw new Error('Nicht genug Bargeld im Hauptdepot');
+    if (!Object.hasOwn(SECTORS, String(sector))) throw new Error('Bitte das Interessengebiet (Sektor) angeben');
+    if (this.g.freeCash(p) < amount) throw new Error('Nicht genug freies Guthaben im Hauptdepot (Leerverkaufserlöse und offene Kauforders sind gebunden)');
     const dir = direction === 'minus' ? -1 : 1;
     p.cash -= amount; p.realized -= amount;
     this.g.recordFill({ ts: this.g.clock.now(), owner: p.id, account: p.id, symbol: '-', side: 'fee', qty: 0, price: 0, fee: amount, realized: -amount, kind: 'lobby' });

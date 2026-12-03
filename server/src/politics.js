@@ -136,9 +136,9 @@ export class Politics {
 
   // ================================================================ Spieler-Vorlagen
   propose(p, { template, sector } = {}) {
-    const tpl = BILL_TEMPLATES[template];
+    const tpl = Object.hasOwn(BILL_TEMPLATES, String(template)) ? BILL_TEMPLATES[template] : null;
     if (!tpl) throw new Error('Unbekannter Baustein');
-    if (!SECTORS[sector]) throw new Error('Unbekannter Sektor');
+    if (!Object.hasOwn(SECTORS, String(sector))) throw new Error('Unbekannter Sektor');
     if (!p.party) throw new Error('Gesetzesvorlagen können nur Parteimitglieder einbringen');
     if (this.proposals.some((x) => x.by === p.id)) throw new Error('Du hast bereits eine Vorlage eingebracht');
     if (this.proposals.length >= 30) throw new Error('Die Antragsliste ist voll');

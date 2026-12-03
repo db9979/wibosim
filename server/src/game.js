@@ -375,6 +375,8 @@ export class Game {
   /** Depotwert; beim Hauptdepot zählen Clan-Fondsanteile mit (Ranglisten, Saisonrendite) – Margin nicht */
   equity(acc) { return equityOf(acc, this.priceOf) + (acc.owner ? 0 : this.clubs?.unitsValue(acc.id) ?? 0); }
   margin(acc) { return marginInfo(acc, this.priceOf, this.cfg); }
+  /** frei verfügbares Geld: Kaufkraft (ohne gebundene Leerverkaufserlöse) abzüglich offener Kauforders */
+  freeCash(acc) { return this.margin(acc).buyingPower - this.ex.reserved(acc).cash; }
 
   /** 'main' oder 'battle' → Kontoobjekt des Spielers */
   resolveAccount(p, which) {
