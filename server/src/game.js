@@ -8,6 +8,7 @@ import { OrderBook, bumpOrderId } from './orderbook.js';
 import { COMPANIES, SECTORS, MINISTRIES, createMacro } from './world.js';
 import { INSTRUMENTS, ASSET_CLASSES, Assets, initAsset } from './assets.js';
 import { Corporate } from './corporate.js';
+import { TOPICS, analyze as analyzeNews, fingerprint, similarity } from './newsanalysis.js';
 import { Government } from './government.js';
 import { SCENARIOS, applyScenario, pickScenario } from './scenarios.js';
 import { epsTTM, payoutOf, updateAnalysts } from './fundamentals.js';
@@ -33,6 +34,19 @@ const NAME_RE = /^[\p{L}\p{N} _.-]{3,20}$/u;
 const MAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const IP_SALT = uid(8);
 const noop = () => {};
+
+/** Auswertung einer Meldung bereinigen (kommt teils von außen bzw. aus dem Sprachmodell) */
+function cleanAnalysis(a) {
+  const out = { by: a?.by === 'llm' ? 'llm' : 'regeln', topics: {}, sectorImpact: {}, strength: 0.6, reasons: [] };
+  if (!a) return out;
+  const n1 = (x) => Math.max(-1, Math.min(1, Number(x) || 0));
+  for (const k of Object.keys(TOPICS)) if (a.topics?.[k]) out.topics[k] = n1(a.topics[k]);
+  for (const [k, v] of Object.entries(a.sectorImpact ?? {})) if (SECTORS[k]) out.sectorImpact[k] = n1(v);
+  if (Number.isFinite(Number(a.strength))) out.strength = Math.max(0, Math.min(1, Number(a.strength)));
+  out.reasons = [].concat(a.reasons ?? []).slice(0, 6).map((r) => cleanText(r, 160));
+  if (a.relevant === false) out.relevant = false;
+  return out;
+}
 
 export class Game {
   /**
@@ -603,7 +617,15 @@ export class Game {
     n.source = cleanText(n.source, 80);
     n.url = safeUrl(n.url);
     n.sectors = (n.sectors ?? []).filter((x) => SECTORS[x]);
-    if (applyImpact && n.sentiment) n.affected = this.econ.newsImpact(n);
+    n.analysis = cleanAnalysis(n.analysis);
+    // Dieselbe Geschichte aus mehreren Quellen: Folgemeldungen wirken deutlich schwächer
+    if (n.real) {
+      const fp = fingerprint(n.title);
+      const since = Date.now() - 12 * 3_600_000;
+      if (this.news.some((x) => x.real && x.ts >= since && similarity(fp, fingerprint(x.title)) >= 0.45)) n.analysis.followUp = true;
+    }
+    const topical = Object.keys(n.analysis.topics ?? {}).length > 0;
+    if (applyImpact && (n.sentiment || topical)) n.affected = this.econ.newsImpact(n);
     if (n.real) this.pol.noteNews(n.title);
     this.news.unshift(n);
     if (this.news.length > 100) this.news.pop();
@@ -881,7 +903,9 @@ export class Game {
         const v = value ?? {};
         const title = cleanText(v.title, 200);
         if (title.length < 5) throw new Error('Titel zu kurz');
-        this.addNews({ id: `admin-${Date.now()}`, title, source: 'Redaktion (Admin)', real: false, sentiment: clamp(Number(v.sentiment) || 0, -1, 1), sectors: [].concat(v.sectors ?? []), ts: Date.now() });
+        const an = analyzeNews(title);   // Themen (Öl, Zinsen, …) aus dem Text; Stimmung und Branchen bestimmt der Admin
+        this.addNews({ id: `admin-${Date.now()}`, title, source: 'Redaktion (Admin)', real: false, sentiment: clamp(Number(v.sentiment) || 0, -1, 1), sectors: [].concat(v.sectors ?? []), ts: Date.now(),
+          analysis: { by: 'regeln', topics: an.topics, strength: 0.8, reasons: an.reasons } });
         detail = { title };
         break;
       }

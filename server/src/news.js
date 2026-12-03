@@ -1,42 +1,17 @@
 // News-Engine: echte RSS-Feeds (konfigurierbar) + simulierte Meldungen als Fallback.
-// Jede Meldung wird per Schlagwortanalyse einem Sektor und einer Stimmung zugeordnet
-// und erzeugt einen Impuls auf den fairen Wert der betroffenen Aktien.
+// Jede Meldung wird ausgewertet (newsanalysis.js: Regelwerk, optional Sprachmodell) und
+// erzeugt Impulse auf Aktien, Branchen, Rohstoffe, Dollar und Anleihen (economy.js → newsImpact).
 
 import { XMLParser } from 'fast-xml-parser';
+import { analyze } from './newsanalysis.js';
+
+export { analyze };
 
 export const DEFAULT_FEEDS = [
   'https://www.tagesschau.de/wirtschaft/index~rss2.xml',
   'https://www.tagesschau.de/inland/index~rss2.xml',
   'https://rss.dw.com/rdf/rss-de-wirtschaft',
 ];
-
-const SECTOR_KEYWORDS = {
-  tech:     ['chip', 'halbleiter', 'software', 'ki ', 'künstliche intelligenz', 'digital', 'tech', 'cloud', 'cyber', 'ai '],
-  energy:   ['energie', 'strom', 'gas', 'öl', 'opec', 'wasserstoff', 'solar', 'wind', 'kohle', 'atom', 'oil', 'energy'],
-  auto:     ['auto', 'e-auto', 'elektroauto', 'vw', 'fahrzeug', 'zulieferer', 'verbrenner', 'car '],
-  banks:    ['bank', 'zins', 'ezb', 'fed', 'kredit', 'anleihe', 'leitzins', 'finanz'],
-  pharma:   ['pharma', 'medikament', 'arznei', 'impf', 'gesundheit', 'klinik', 'biotech'],
-  consumer: ['einzelhandel', 'konsum', 'verbraucher', 'kauflaune', 'handel', 'preise', 'lebensmittel'],
-  industry: ['industrie', 'stahl', 'maschinenbau', 'export', 'zoll', 'zölle', 'auftragseingang', 'produktion', 'chemie'],
-  defense:  ['rüstung', 'bundeswehr', 'verteidigung', 'nato', 'militär', 'waffen', 'krieg', 'defence'],
-};
-
-const POSITIVE = ['wachstum', 'steigt', 'steigen', 'plus', 'rekord', 'erholung', 'aufschwung', 'gewinn', 'boom',
-  'einigung', 'senkt zins', 'zinssenkung', 'entlastung', 'förder', 'investition', 'optimis', 'übertrifft', 'rise', 'growth', 'record'];
-const NEGATIVE = ['krise', 'sinkt', 'sinken', 'minus', 'rezession', 'einbruch', 'verlust', 'insolvenz', 'pleite', 'streik',
-  'warnt', 'abbau', 'stellenabbau', 'zölle', 'sanktion', 'inflation steigt', 'zinserhöhung', 'krieg', 'angst', 'schwach', 'fall', 'crisis'];
-
-export function analyze(text) {
-  const t = ` ${text.toLowerCase()} `;
-  let score = 0;
-  for (const w of POSITIVE) if (t.includes(w)) score += 1;
-  for (const w of NEGATIVE) if (t.includes(w)) score -= 1;
-  const sectors = [];
-  for (const [sector, words] of Object.entries(SECTOR_KEYWORDS)) {
-    if (words.some((w) => t.includes(w))) sectors.push(sector);
-  }
-  return { sentiment: Math.max(-1, Math.min(1, score / 2)), sectors };
-}
 
 const TEMPLATES = [
   ['{s}: Auftragseingang überraschend stark gestiegen', 1, 'industry'],
@@ -58,7 +33,9 @@ const TEMPLATES = [
 
 export function simulatedNews() {
   const [title, sentiment, sector] = TEMPLATES[Math.floor(Math.random() * TEMPLATES.length)];
+  const a = analyze(title);
   return {
+    analysis: { by: 'regeln', topics: a.topics, sectorImpact: a.sectorImpact, strength: Math.max(0.5, a.strength), reasons: a.reasons },
     id: `sim-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     title: title.replace('{s}', 'Maschinenbau'),
     source: 'WiBo-Ticker (simuliert)',
@@ -71,8 +48,10 @@ export function simulatedNews() {
 }
 
 export class NewsFeed {
-  constructor({ feeds = DEFAULT_FEEDS, onNews, intervalMs = 5 * 60_000 }) {
+  /** llm: optionaler LlmAnalyzer – bei Fehlern gilt das Regelwerk */
+  constructor({ feeds = DEFAULT_FEEDS, onNews, intervalMs = 5 * 60_000, llm = null }) {
     this.feeds = feeds;
+    this.llm = llm;
     this.onNews = onNews;
     this.intervalMs = intervalMs;
     this.seen = new Set();
@@ -86,6 +65,17 @@ export class NewsFeed {
   }
 
   stop() { clearInterval(this.timer); }
+
+  /** Auswertung: Sprachmodell (falls eingerichtet und erreichbar), sonst Regelwerk */
+  async evaluate(title, desc, useLlm = true) {
+    const rules = analyze(title, desc);
+    if (!this.llm || !useLlm) return rules;
+    const r = await this.llm.analyze(title, desc);
+    if (!r) return rules;
+    // Das Modell darf Branchen nur nennen, die es kennt; ohne Angabe die des Regelwerks behalten
+    if (!r.sectors.length && r.relevant) r.sectors = rules.sectors;
+    return r;
+  }
 
   async poll() {
     let fresh = 0;
@@ -101,12 +91,13 @@ export class NewsFeed {
           const key = it.guid?.['#text'] ?? it.guid ?? it.link ?? title;
           if (!title || this.seen.has(key)) continue;
           this.seen.add(key);
-          const desc = String(it.description ?? it.summary ?? '').replace(/<[^>]+>/g, '');
-          const { sentiment, sectors } = analyze(`${title} ${desc}`);
-          // Beim ersten Abruf nur anzeigen, keinen Kursimpuls auslösen (alte Nachrichten)
+          const desc = String(it.description?.['#text'] ?? it.description ?? it.summary?.['#text'] ?? it.summary ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+          // Beim ersten Abruf nur anzeigen, keinen Kursimpuls auslösen (alte Nachrichten) – dann auch kein Sprachmodell bemühen
+          const a = await this.evaluate(title, desc, !this.firstRun);
           this.onNews({
             id: String(key), title, source: String(source), url: typeof it.link === 'string' ? it.link : null,
-            real: true, sentiment: this.firstRun ? 0 : sentiment, sectors, ts: Date.now(),
+            real: true, sentiment: this.firstRun ? 0 : a.sentiment, sectors: a.sectors, ts: Date.now(),
+            analysis: { by: a.by, topics: a.topics, sectorImpact: a.sectorImpact, strength: a.strength, reasons: a.reasons, relevant: a.relevant },
           });
           fresh++;
         }

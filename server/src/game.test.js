@@ -477,3 +477,29 @@ test('Kommentare: Länge, Takt, Stummschaltung', async () => {
   assert.throws(() => g.social.postComment(a, 'stock:NVLT', 'Hallo Welt'), /stummgeschaltet/);
   assert.equal(g.social.comments('stock:NVLT').length, 1);
 });
+
+test('Nachrichten: Themen wirken auf Öl, Gold, Anleihen; Folgemeldungen schwächer', async () => {
+  const { g } = setup();
+  const { analyze } = await import('./newsanalysis.js');
+  const fair = (s) => g.stocks.get(s).fair;
+  const add = (id, title) => {
+    const a = analyze(title);
+    g.addNews({ id, title, source: 'Test', real: true, sentiment: a.sentiment, sectors: a.sectors, ts: Date.now(), analysis: a });
+    return g.news[0];
+  };
+  const o0 = fair('OEL'), b0 = fair('WIB10');
+  const n1 = add('t1', 'Ölpreis steigt drastisch nach Förderkürzung');
+  assert.ok(fair('OEL') > o0 * 1.02, 'Öl teurer');
+  assert.ok(n1.affected.includes('OEL'));
+  const o1 = fair('OEL');
+  const n2 = add('t2', 'Förderkürzung: Ölpreis steigt drastisch');
+  assert.ok(n2.analysis.followUp, 'als Folgemeldung erkannt');
+  assert.ok(fair('OEL') / o1 - 1 < (o1 / o0 - 1) * 0.6, 'Folgemeldung wirkt schwächer');
+  const g0 = fair('GOLD');
+  add('t3', 'Krieg eskaliert: Großangriff auf Hauptstadt');
+  assert.ok(fair('GOLD') > g0, 'Gold als sicherer Hafen');
+  add('t4', 'Notenbank erhöht Leitzins kräftig');
+  assert.ok(fair('WIB10') < b0 * 1.01, 'lange Anleihe unter Druck');
+  const n5 = add('t5', 'Gast im Restaurant: Unfall auf der A7');
+  assert.ok(!n5.affected?.length, 'irrelevante Meldung bewegt nichts');
+});

@@ -4,6 +4,7 @@
 // Der Markt preist für jede Vorlage die Wahrscheinlichkeit ein, dass sie am Ende in Kraft tritt.
 // Vorlagen kommen aus dem Koalitionsvertrag, von Spielern (Bausteine + Mitzeichner) oder aus dem Katalog –
 // gewichtet nach Lobbyinteressen und Themen aus den echten Nachrichten.
+import { tokenize } from './newsanalysis.js';
 import { BILLS, SECTORS, BILL_TEMPLATES, SECTOR_PHRASE } from './world.js';
 import { addPolicyEffect } from './fundamentals.js';
 import { rnd, gauss, clamp, normCdf, uid, fmt } from './util.js';
@@ -174,9 +175,17 @@ export class Politics {
   }
 
   /** Echte Nachrichten bringen passende Vorlagen ins Gespräch */
+  /** Echte Meldungen bringen passende Themen auf die Tagesordnung (ganze Wörter bzw. Wortanfänge, auch in Komposita am Wortende) */
   noteNews(title) {
-    const t = ` ${String(title).toLowerCase()} `;
-    for (const b of BILLS) if (b.keywords?.some((k) => t.includes(k))) this.salience[b.id] = Math.min(3, (this.salience[b.id] ?? 0) + 1);
+    const toks = tokenize(title);
+    const joined = ` ${toks.join(' ')} `;
+    const hit = (k) => {
+      const w = tokenize(k).join(' ');
+      if (!w) return false;
+      if (w.includes(' ')) return joined.includes(` ${w} `);
+      return toks.some((t) => t.startsWith(w) || (w.length >= 5 && t.endsWith(w)));
+    };
+    for (const b of BILLS) if (b.keywords?.some(hit)) this.salience[b.id] = Math.min(3, (this.salience[b.id] ?? 0) + 1);
   }
 
   // ================================================================ Abstimmung

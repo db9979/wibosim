@@ -302,25 +302,73 @@ export class Economy {
   }
 
   // ================================================================ Nachrichten
-  /** Stimmungsnachricht: vorübergehender Impuls + Branchenstimmung (wirkt über die Zahlen nach) */
+  /**
+   * Nachricht einpreisen. Die Auswertung (Regelwerk oder Sprachmodell) liefert Stimmung, Branchen, Themen und Stärke.
+   *  – Stimmung: kleiner Impuls auf alle Aktien, größerer auf die betroffenen Branchen (Branchen-Sonderwirkung beachtet)
+   *  – Themen: wirken direkt auf Öl, Gold, Dollar und Anleihen sowie auf die Branchen, die daran hängen
+   *  – Stärke und Neuheit (Folgemeldungen derselben Geschichte wirken schwächer) skalieren alles
+   */
   newsImpact(n) {
-    const g = this.g;
-    const affected = [];
+    const g = this.g, k = this.cfg.newsImpact;
+    const a = n.analysis ?? {};
+    const scale = k * (0.5 + 0.5 * (a.strength ?? 0.6)) * (a.followUp ? 0.3 : 1);
+    if (!scale) return [];
+    const topics = a.topics ?? {};
+    const affected = new Set();
+    const sectorEff = {};    // zusätzliche Branchenwirkung aus Themen (log. Größe)
+    const addSec = (sec, v) => { sectorEff[sec] = (sectorEff[sec] ?? 0) + v; };
+    const t = (x) => topics[x] ?? 0;
+    // Themen → Branchen (klein, wirkt zusätzlich zur Stimmung)
+    if (t('oil')) { addSec('energy', 0.012 * t('oil')); addSec('auto', -0.006 * t('oil')); addSec('industry', -0.004 * t('oil')); addSec('consumer', -0.003 * t('oil')); }
+    if (t('rates')) { addSec('banks', 0.006 * t('rates')); addSec('tech', -0.008 * t('rates')); addSec('consumer', -0.003 * t('rates')); }
+    if (t('inflation')) { addSec('consumer', -0.005 * t('inflation')); addSec('tech', -0.003 * t('inflation')); }
+    if (t('risk')) { addSec('defense', 0.012 * t('risk')); addSec('energy', 0.004 * t('risk')); }
+    if (t('tariffs')) { addSec('industry', -0.008 * t('tariffs')); addSec('auto', -0.008 * t('tariffs')); }
+    if (t('usd')) { addSec('industry', 0.003 * t('usd')); addSec('auto', 0.002 * t('usd')); }
+
     for (const s of g.stocks.values()) {
       if (s.kind !== 'stock') continue;
-      let impact = n.sentiment * 0.004 * this.cfg.newsImpact;
-      if (n.sectors.includes(s.sector)) impact += n.sentiment * rnd(0.008, 0.025) * this.cfg.newsImpact;
+      let impact = n.sentiment * 0.004;
+      if (n.sectors.includes(s.sector)) impact += (a.sectorImpact?.[s.sector] ?? n.sentiment) * rnd(0.008, 0.025);
+      impact = (impact + (sectorEff[s.sector] ?? 0)) * scale;
+      if (!impact) continue;
       this.shiftFair(s, 1 + impact);
       bumpVol(s, 1 + Math.min(1, impact * impact * 1500));
-      if (Math.abs(impact) > 0.005) affected.push(s.symbol);
+      if (Math.abs(impact) > 0.005) affected.add(s.symbol);
       if (Math.abs(impact) > 0.015 && Math.random() < 0.5) startInstitutional(s, impact > 0 ? 'buy' : 'sell', Math.abs(impact) * 40);
     }
-    for (const sec of n.sectors) {
-      this.macro.sectorMood[sec] = clamp(this.macro.sectorMood[sec] + n.sentiment * 0.3, -1, 1);
-      if (Math.abs(n.sentiment) >= 0.5) this.cascade(sec, n.sentiment * 0.008 * this.cfg.newsImpact, SECTORS[sec].name);
+
+    // Themen → weitere Anlageklassen (vorübergehend über den Marktpreis; Öl bei großen Meldungen auch dauerhaft über das Angebot)
+    const inst = (sym, v) => {
+      const s = g.stocks.get(sym);
+      const imp = v * scale;
+      if (!s || Math.abs(imp) < 0.0005) return;
+      this.shiftFair(s, 1 + imp);
+      bumpVol(s, 1 + Math.min(1.5, imp * imp * 2000));
+      affected.add(sym);
+      if (Math.abs(imp) > 0.012 && Math.random() < 0.5) startInstitutional(s, imp > 0 ? 'buy' : 'sell', Math.abs(imp) * 30);
+    };
+    inst('OEL', 0.03 * t('oil') + 0.012 * t('risk') + 0.006 * t('growth'));
+    inst('GOLD', 0.02 * t('gold') + 0.015 * t('risk') + 0.008 * t('inflation') - 0.006 * t('rates'));
+    inst('USD', 0.012 * t('usd') + 0.004 * t('risk') + 0.002 * t('tariffs'));
+    // Anleihen: höhere Zinsen/Inflation drücken den Kurs, Krisen treiben Anleger in sichere Staatsanleihen
+    inst('WIB10', -0.008 * t('rates') - 0.006 * t('inflation') + 0.004 * t('risk') - 0.002 * t('growth'));
+    inst('WIB2', -0.0025 * t('rates') - 0.0015 * t('inflation') + 0.001 * t('risk'));
+    if (Math.abs(t('oil')) >= 0.6 && (a.strength ?? 0) >= 0.6 && !a.followUp) {
+      const s = g.stocks.get('OEL');
+      if (s) this.revalue(() => { s.asset.supply = (s.asset.supply ?? 0) + 0.04 * t('oil') * k; });
     }
-    this.macro.sentiment = clamp(this.macro.sentiment + n.sentiment * 0.1, -1, 1);
-    return affected;
+
+    for (const sec of n.sectors) {
+      const v = a.sectorImpact?.[sec] ?? n.sentiment;
+      this.macro.sectorMood[sec] = clamp(this.macro.sectorMood[sec] + v * 0.3 * Math.min(1, scale), -1, 1);
+      if (Math.abs(v) >= 0.5 && !a.followUp) this.cascade(sec, v * 0.008 * k, SECTORS[sec].name);
+    }
+    for (const [sec, v] of Object.entries(sectorEff)) if (!n.sectors.includes(sec)) this.macro.sectorMood[sec] = clamp(this.macro.sectorMood[sec] + v * 8 * Math.min(1, scale), -1, 1);
+    this.macro.sentiment = clamp(this.macro.sentiment + n.sentiment * 0.1 * Math.min(1, scale), -1, 1);
+    // Krisenangst wirkt kurz auf den Risikoappetit der Märkte (klingt über die Stimmung wieder ab)
+    if (t('risk') > 0) this.macro.sentiment = clamp(this.macro.sentiment - 0.05 * t('risk') * Math.min(1, scale), -1, 1);
+    return [...affected];
   }
 
   /** Öffentliche Makrosicht: veröffentlichte Daten, nicht die „wahren“ Werte */

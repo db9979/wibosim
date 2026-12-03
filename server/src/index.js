@@ -9,6 +9,7 @@ import { Game } from './game.js';
 import { Store } from './store.js';
 import { migrateLegacy } from './migrate.js';
 import { NewsFeed, simulatedNews } from './news.js';
+import { LlmAnalyzer, analyze as analyzeNews } from './newsanalysis.js';
 import { settings, updateSettings, publicSettings, DATA_DIR, TIME_MODES } from './settings.js';
 import { sendMail, mailEnabled } from './mailer.js';
 import { SECTORS } from './world.js';
@@ -63,12 +64,23 @@ process.on('unhandledRejection', (e) => console.error('[unhandled]', e));
 
 // ------------------------------------------------------------ Nachrichten
 let feed = null;
+let llm = null;
+function makeLlm() {
+  const n = settings.news;
+  if (!n.llmEnabled || !n.llmUrl || !n.llmModel) return null;
+  return new LlmAnalyzer({ url: n.llmUrl, model: n.llmModel, apiKey: n.llmKey, timeoutMs: n.llmTimeoutSec * 1000 });
+}
 function startNews() {
   feed?.stop();
+  llm = makeLlm();
   if (!settings.news.enabled || !settings.news.feeds.length) return;
-  feed = new NewsFeed({ feeds: settings.news.feeds, intervalMs: settings.news.intervalMin * 60_000, onNews: (n) => game.addNews(n) });
+  feed = new NewsFeed({ feeds: settings.news.feeds, intervalMs: settings.news.intervalMin * 60_000, onNews: (n) => game.addNews(n), llm });
   feed.start();
 }
+const newsAnalysisStatus = () => ({
+  mode: llm ? 'llm' : 'regeln', model: llm ? settings.news.llmModel : null,
+  llm: llm ? { ...llm.stats } : null,
+});
 startNews();
 let lastSim = Date.now();
 setInterval(() => {
@@ -291,8 +303,18 @@ app.get('/api/admin/overview', admin, wrap(() => ({
   scenario: game.season.scenario, government: game.gov.view(), corporate: { offers: game.corp.offers.map((o) => game.corp.offerView(o)), trials: game.corp.trials },
   mailEnabled: mailEnabled(), sectors: Object.fromEntries(Object.entries(SECTORS).map(([k, v]) => [k, v.name])),
   uptime: process.uptime(), memoryMb: Math.round(process.memoryUsage().rss / 1e6), backups: store.backups(),
-  comments: store.recentComments(50), tickMs: metrics.tickMs,
+  comments: store.recentComments(50), tickMs: metrics.tickMs, newsAnalysis: newsAnalysisStatus(),
 })));
+// Probeauswertung einer Schlagzeile (Regelwerk und – falls eingerichtet – Sprachmodell) zum Vergleich
+app.post('/api/admin/newstest', admin, wrap(async (req) => {
+  const title = String(req.body?.title ?? '').trim().slice(0, 300);
+  if (!title) throw new Error('Schlagzeile fehlt');
+  const desc = String(req.body?.desc ?? '').slice(0, 800);
+  const a = llm ?? makeLlm();
+  const t0 = Date.now();
+  const model = a ? await a.analyze(title, desc) : null;
+  return { rules: analyzeNews(title, desc), llm: model, llmMs: a ? Date.now() - t0 : null, llmError: a && !model ? a.stats.lastError : null, status: newsAnalysisStatus() };
+}));
 app.get('/api/admin/settings', admin, wrap(() => publicSettings()));
 app.put('/api/admin/settings', admin, wrap((req) => {
   const r = updateSettings(req.body ?? {});

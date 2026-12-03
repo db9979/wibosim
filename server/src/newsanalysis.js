@@ -1,0 +1,383 @@
+// Auswertung von Nachrichten: was bedeutet eine Meldung für die Märkte der Spielwelt?
+//
+// Stufe 1 (immer): Regelwerk mit echter Wortzerlegung statt Teilwort-Suche,
+//   – Komposita („Stahlwerke“, „Strafzölle“) über Wortanfang/-ende,
+//   – Verneinung („keine Rezession“), Verstärker („deutlich“) und Abschwächer („leicht“),
+//   – Themen mit Richtung: „Ölpreis steigt“, „Arbeitslosigkeit sinkt“, „EZB senkt Zinsen“,
+//   – Überschrift zählt voll, Anrisstext halb.
+// Stufe 2 (optional): ein Sprachmodell über einen OpenAI-kompatiblen Endpunkt (z. B. Ollama, LM Studio, vLLM).
+//   Seine Antwort wird streng geprüft; bei Fehlern, Zeitüberschreitung oder Unsinn gilt das Regelwerk.
+//
+// Ergebnis (beide Stufen gleich):
+//   { sentiment −1…1, sectors[], topics {oil, rates, inflation, usd, gold, risk, tariffs, labor, growth} je −1…1,
+//     strength 0…1, relevant, reasons[] (kurze deutsche Begründungen), by 'regeln'|'llm' }
+// Themen-Vorzeichen: + = „mehr davon“ (Ölpreis höher, Zinsen höher, mehr Risiko, mehr Zölle, bessere Beschäftigung, mehr Wachstum).
+
+import { SECTORS } from './world.js';
+
+export const TOPICS = {
+  oil: 'Ölpreis', rates: 'Zinsen', inflation: 'Inflation', usd: 'Dollar', gold: 'Goldpreis',
+  risk: 'Krisenrisiko', tariffs: 'Zölle/Handelsstreit', labor: 'Arbeitsmarkt', growth: 'Konjunktur',
+};
+// Wirkung eines steigenden Themas auf die allgemeine Börsenstimmung
+const TOPIC_POLARITY = { oil: -0.5, rates: -0.5, inflation: -0.6, usd: 0, gold: 0, risk: -1, tariffs: -0.8, labor: 1, growth: 1 };
+
+// ------------------------------------------------------------ Wortzerlegung
+const UMLAUT = /[^a-z0-9äöüß%]+/g;
+export function tokenize(text) {
+  return String(text ?? '').toLowerCase()
+    .replace(/[„“”"'’‘»«]/g, ' ')
+    .replace(/(\w)-(\w)/g, '$1$2')          // „E-Auto“ → „eauto“, „US-Zölle“ → „uszölle“
+    .split(UMLAUT).filter(Boolean);
+}
+
+/**
+ * Muster: „wort“ = genau dieses Wort · „wort*“ = Wortanfang · „*wort“ = Wortende (Kompositum) ·
+ * „*wort*“ = irgendwo im Wort (nur für lange, eindeutige Stämme) · „a b“ = Wortfolge
+ */
+function compile(pattern) {
+  const parts = pattern.split(' ').map((p) => {
+    const pre = p.startsWith('*'), post = p.endsWith('*');
+    const w = p.replace(/^\*|\*$/g, '');
+    if (pre && post) return (t) => t.includes(w);
+    if (post) return (t) => t.startsWith(w);
+    if (pre) return (t) => t.endsWith(w);
+    return (t) => t === w;
+  });
+  return { pattern, len: parts.length, test: (toks, i) => parts.every((f, k) => toks[i + k] !== undefined && f(toks[i + k])) };
+}
+const lex = (obj) => Object.entries(obj).map(([p, v]) => ({ ...compile(p), v }));
+
+// ------------------------------------------------------------ Wortlisten
+// Stimmung (Gewicht): nur Wörter, die für sich genommen gut oder schlecht sind – Richtungswörter wie „steigt“ zählen erst mit Thema
+const MOOD = lex({
+  'aufschwung*': 1.5, 'erholung*': 1, 'erholt*': 1, 'boom*': 1.2, 'rekordumsatz*': 1, 'rekordgewinn*': 1, 'rekordergebnis*': 1, 'rekordauftrag*': 1, 'durchbruch*': 1.2,
+  'einigung*': 0.8, 'geeinigt': 0.8, 'entlastung*': 0.8, 'entlastet': 0.6, 'förderprogramm*': 0.6, 'investitionsoffensive': 1,
+  'optimis*': 1, 'zuversicht*': 1, 'übertrifft': 1, 'übertroffen': 1, 'übertreffen': 1, 'gewinnsprung': 1.2, 'rückenwind': 0.8,
+  'genehmig*': 0.5, 'zulassung': 0.5, 'investiert': 0.4, 'investieren': 0.4, 'investition*': 0.4, 'milliardeninvestition*': 0.8, 'milliardenauftrag*': 1.2, 'großauftrag*': 1, 'auftragsplus': 1, 'kaufprämie': 0.5,
+  'wachstum': 0.8, 'wächst': 0.6, 'aufwärts*': 0.8, 'stabilisier*': 0.5, 'bessert*': 0.6, 'verbessert*': 0.6,
+  'krise*': -1.2, '*krise': -1.2, 'rezession*': -1.5, 'einbruch*': -1.2, 'eingebrochen': -1.2, 'brechen ein': -1.2, 'bricht ein': -1.2,
+  'insolvenz*': -1.5, 'pleite*': -1.5, 'streik*': -0.8, '*streik': -0.8, 'warnt': -0.6, 'warnung*': -0.6, 'gewinnwarnung*': -1.5,
+  'stellenabbau': -1.2, 'entlassung*': -1, 'sanktion*': -0.8, 'angst': -0.8, 'ängste': -0.8, 'sorge*': -0.6, 'schwäche*': -0.8,
+  'schwach': -0.6, 'schwächelt': -0.8, 'flaute': -0.8, 'abschwung': -1.2, 'verlust*': -0.8, 'milliardenverlust*': -1.2,
+  'enttäusch*': -1, 'pessimis*': -1, 'verunsicher*': -0.8, 'unsicherheit*': -0.6, 'skandal*': -0.8, 'betrug*': -0.8,
+  'razzia': -0.6, 'rückruf*': -0.8, 'engpass*': -0.8, '*engpass': -0.8, 'lieferprobleme': -0.8, 'kurzarbeit': -0.8,
+  'abwärts*': -0.8, 'crash*': -1.5, 'ausverkauf': -1, 'turbulenz*': -0.8, 'beben': -0.6, 'gescheitert': -0.8, 'scheitert': -0.8,
+  'cyberangriff*': -1, 'hackerangriff*': -1,
+});
+
+// Richtungswörter (für Themen und Kennzahlen)
+const UP = lex({
+  'steigt': 1, 'steigen': 1, 'stieg': 1, 'stiegen': 1, 'gestiegen': 1, 'anstieg*': 1, '*anstieg': 1, 'steigend*': 1, 'steigerung*': 1,
+  'legt zu': 1, 'legen zu': 1, 'zugelegt': 1, 'klettert': 1, 'klettern': 1, 'springt': 1.3, 'springen': 1.3, 'sprung': 1.3, 'sprunghaft': 1.3,
+  'höher': 0.8, 'höchststand': 1.2, 'jahreshoch': 1.2, 'rekordhoch': 1.2, 'mehrjahreshoch': 1.2, 'erhöht': 1, 'erhöhen': 1, 'erhöhung*': 1,
+  'hebt': 1, 'anheben': 1, 'anhebung*': 1, 'angehoben': 1, 'verteuer*': 1, 'teurer': 1, 'zieht an': 1, 'ziehen an': 1, 'plus': 0.8,
+  'wächst': 1, 'wachsen': 1, 'gewachsen': 1, 'zunahme': 1, 'nimmt zu': 1, 'nehmen zu': 1, 'aufwärts': 1, 'kräftiger': 0.6, 'stärker': 0.6,
+  'verschärf*': 1, 'droht': 0.6, 'drohen': 0.6, 'ausgeweitet': 0.8,
+});
+const DOWN = lex({
+  'sinkt': 1, 'sinken': 1, 'sank': 1, 'sanken': 1, 'gesunken': 1, 'fällt': 1, 'fallen': 1, 'gefallen': 1, 'fiel': 1, 'fielen': 1,
+  'rückgang': 1, '*rückgang': 1, 'rückläufig': 1, 'senkt': 1, 'senken': 1, 'gesenkt': 1, 'senkung*': 1, 'minus': 0.8,
+  'bricht ein': 1.3, 'brechen ein': 1.3, 'eingebrochen': 1.3, 'einbruch': 1.3, 'verbillig*': 1, 'billiger': 1, 'günstiger': 0.8,
+  'schrumpft': 1, 'schrumpfen': 1, 'geschrumpft': 1, 'gibt nach': 0.8, 'geben nach': 0.8, 'nachgegeben': 0.8, 'tiefststand': 1.2,
+  'jahrestief': 1.2, 'mehrjahrestief': 1.2, 'abschwächung': 0.8, 'schwächer': 0.8, 'verliert': 1, 'verlieren': 1, 'verloren': 1,
+  'kürzt': 1, 'kürzen': 1, 'gekürzt': 1, 'kürzung*': 1, 'drosselt': 1, 'drosseln': 1, 'gedrosselt': 1, 'abnahme': 1, 'nimmt ab': 1,
+  'entspannt': 0.8, 'entspannung': 0.8, 'lockert': 0.8, 'lockerung*': 0.8, 'niedriger': 0.8, 'abwärts': 1, 'stagniert': 0.4,
+});
+
+// Themen: Muster → Thema; mit eigenem Vorzeichen (dir), sonst Richtung aus der Umgebung
+const TOPIC_WORDS = lex({
+  'ölpreis*': { t: 'oil' }, '*ölpreis': { t: 'oil' }, '*ölpreise': { t: 'oil' }, 'rohöl*': { t: 'oil' }, 'erdöl*': { t: 'oil' },
+  'öl': { t: 'oil' }, 'brent': { t: 'oil' }, 'wti': { t: 'oil' }, 'opec*': { t: 'oil', cartel: true }, 'barrel': { t: 'oil' },
+  '*spritpreis*': { t: 'oil', w: 0.6 }, '*benzinpreis*': { t: 'oil', w: 0.6 }, 'heizöl*': { t: 'oil', w: 0.6 },
+  '*gaspreis*': { t: 'oil', w: 0.5 }, '*energiepreis*': { t: 'oil', w: 0.6 }, '*strompreis*': { t: 'oil', w: 0.3 },
+  'förderkürzung*': { t: 'oil', dir: 1, w: 1.2 }, 'förderstopp': { t: 'oil', dir: 1, w: 1.2 }, 'lieferstopp': { t: 'oil', dir: 1, w: 0.8 },
+  'fördermenge*': { t: 'oil', supply: true }, 'förderung': { t: 'oil', supply: true, weak: true }, 'produktionskürzung*': { t: 'oil', dir: 1, w: 0.6, weak: true },
+  'zins': { t: 'rates' }, 'zinsen': { t: 'rates' }, '*zins': { t: 'rates' }, '*zinsen': { t: 'rates' }, 'leitzins*': { t: 'rates' },
+  'zinserhöhung*': { t: 'rates', dir: 1 }, 'zinsanhebung*': { t: 'rates', dir: 1 }, 'zinsschritt*': { t: 'rates', dir: 1, w: 0.6 },
+  'zinssenkung*': { t: 'rates', dir: -1 }, 'zinswende': { t: 'rates', dir: 1, w: 0.6 }, 'zinspause': { t: 'rates', dir: -1, w: 0.4 },
+  'ezb': { t: 'rates', w: 0.5 }, 'fed': { t: 'rates', w: 0.5, foreign: true }, 'notenbank*': { t: 'rates', w: 0.5 }, 'zentralbank*': { t: 'rates', w: 0.5 },
+  '*rendite': { t: 'rates' }, '*renditen': { t: 'rates' }, 'bauzins*': { t: 'rates' },
+  'inflation*': { t: 'inflation' }, 'teuerung*': { t: 'inflation' }, '*teuerung': { t: 'inflation' }, 'verbraucherpreis*': { t: 'inflation' },
+  'preissteigerung*': { t: 'inflation', dir: 1 }, 'deflation*': { t: 'inflation', dir: -1 }, 'preisauftrieb': { t: 'inflation', dir: 1 },
+  'dollar*': { t: 'usd' }, 'usdollar': { t: 'usd' }, 'greenback': { t: 'usd' }, 'euro': { t: 'usd', invert: true, needDir: true },
+  'eurokurs': { t: 'usd', invert: true },
+  'gold': { t: 'gold' }, 'goldpreis*': { t: 'gold' },
+  'krieg*': { t: 'risk', dir: 1 }, '*krieg': { t: 'risk', dir: 1 }, 'angriff*': { t: 'risk', dir: 1, w: 0.7 }, '*angriff': { t: 'risk', dir: 1, w: 0.7 },
+  'eskalation*': { t: 'risk', dir: 1 }, 'eskaliert': { t: 'risk', dir: 1 }, 'konflikt*': { t: 'risk', dir: 1, w: 0.6 }, '*konflikt': { t: 'risk', dir: 1, w: 0.6 },
+  'invasion': { t: 'risk', dir: 1 }, 'terror*': { t: 'risk', dir: 1, w: 0.8 }, 'anschlag': { t: 'risk', dir: 1, w: 0.8 }, 'raketen*': { t: 'risk', dir: 1, w: 0.7 },
+  'luftangriff*': { t: 'risk', dir: 1 }, 'drohne*': { t: 'risk', dir: 1, w: 0.4 }, 'geopoliti*': { t: 'risk', dir: 1, w: 0.6 }, 'panik*': { t: 'risk', dir: 1 },
+  'waffenruhe': { t: 'risk', dir: -1 }, 'waffenstillstand*': { t: 'risk', dir: -1 }, 'friedens*': { t: 'risk', dir: -1, w: 0.8 },
+  'deeskalation': { t: 'risk', dir: -1 }, 'feuerpause': { t: 'risk', dir: -1 },
+  'zoll': { t: 'tariffs', dir: 1 }, 'zölle': { t: 'tariffs', dir: 1 }, '*zoll': { t: 'tariffs', dir: 1 }, '*zölle': { t: 'tariffs', dir: 1 },
+  '*zöllen': { t: 'tariffs', dir: 1 }, 'handelsstreit*': { t: 'tariffs', dir: 1 }, 'handelskrieg*': { t: 'tariffs', dir: 1, w: 1.3 },
+  'handelsabkommen*': { t: 'tariffs', dir: -1 }, 'freihandel*': { t: 'tariffs', dir: -1 }, 'zollsenkung*': { t: 'tariffs', dir: -1 },
+  'arbeitslos*': { t: 'labor', invert: true }, 'arbeitslosigkeit': { t: 'labor', invert: true }, 'arbeitslosenquote': { t: 'labor', invert: true },
+  'beschäftigung*': { t: 'labor' }, 'erwerbstätig*': { t: 'labor' }, 'jobs': { t: 'labor' }, 'arbeitsplätze': { t: 'labor' },
+  'stellenabbau': { t: 'labor', dir: -1 }, 'entlassungen': { t: 'labor', dir: -1 }, 'kurzarbeit': { t: 'labor', dir: -1, w: 0.7 },
+  'konjunktur*': { t: 'growth' }, 'bip': { t: 'growth' }, 'wirtschaftsleistung': { t: 'growth' }, 'bruttoinlandsprodukt': { t: 'growth' },
+  'wirtschaft': { t: 'growth', w: 0.6 }, 'ifo*': { t: 'growth', w: 0.8 }, 'geschäftsklima*': { t: 'growth', w: 0.8 }, 'einkaufsmanager*': { t: 'growth', w: 0.8 },
+  'rezession*': { t: 'growth', dir: -1 }, 'aufschwung': { t: 'growth', dir: 1 }, 'wachstum*': { t: 'growth' }, '*wachstum': { t: 'growth' },
+  'auftragseingang*': { t: 'growth', w: 0.8 }, 'aufträge': { t: 'growth', w: 0.7 }, 'export*': { t: 'growth', w: 0.6 }, 'exporte': { t: 'growth', w: 0.6 },
+  'produktion': { t: 'growth', w: 0.6 }, 'industrieproduktion': { t: 'growth', w: 0.8 }, 'umsatz*': { t: 'growth', w: 0.5 }, 'umsätze': { t: 'growth', w: 0.5 },
+  'absatz*': { t: 'growth', w: 0.5 }, 'konsum*': { t: 'growth', w: 0.5 }, 'kauflaune': { t: 'growth', w: 0.6 }, 'verbraucherstimmung': { t: 'growth', w: 0.6 },
+  'gewinn': { t: 'growth', w: 0.5 }, 'gewinne': { t: 'growth', w: 0.5 }, 'nettogewinn': { t: 'growth', w: 0.5 }, 'dax': { t: 'growth', w: 0.6 },
+  'börse*': { t: 'growth', w: 0.4 }, 'aktien*': { t: 'growth', w: 0.4 },
+});
+
+// Branchen (Wirtschaftszweige der Spielwelt)
+const SECTOR_WORDS = {
+  tech: ['chip*', '*chip', '*chips', 'halbleiter*', '*halbleiter', 'software*', '*software', 'ki', 'künstliche intelligenz', 'digital*', 'tech*', '*tech', 'cloud*',
+    'cyber*', 'ai', 'rechenzentr*', 'smartphone*', 'internet*', 'computer*', 'nvidia', 'apple', 'microsoft', 'google', 'sap', 'openai', 'telekom*'],
+  energy: ['energie*', '*energie', 'strom*', '*strom', 'gas', 'erdgas*', 'flüssiggas*', '*gaspreis*', 'öl', '*öl', 'ölpreis*', 'rohöl*', 'opec*', 'wasserstoff*',
+    'solar*', 'windkraft*', 'windpark*', 'windräder', 'kohle*', 'atom*', 'kernkraft*', 'pipeline*', 'raffinerie*', 'netzbetreiber*', 'rwe', 'eon', 'shell', 'bp'],
+  auto: ['auto*', '*auto', '*autos', 'eauto*', 'elektroauto*', 'fahrzeug*', '*fahrzeug', '*fahrzeuge', 'zulieferer*', '*zulieferer', 'verbrenner*', 'pkw*',
+    'neuzulassung*', 'vw', 'volkswagen', 'bmw', 'mercedes*', 'porsche', 'tesla', 'stellantis', 'toyota', 'continental', 'bosch'],
+  banks: ['bank', 'banken', '*bank', '*banken', 'sparkasse*', 'kredit*', '*kredit', '*kredite', 'zins', 'zinsen', 'leitzins*', 'ezb', 'fed', 'anleihe*', '*anleihe*',
+    'finanzaufsicht', 'bafin', 'versicher*', 'commerzbank', 'deutsche bank', 'hypothek*', 'bauzins*', 'fintech*'],
+  pharma: ['pharma*', '*pharma', 'medikament*', 'arznei*', 'impfstoff*', 'impf*', 'klinik*', 'krankenhaus*', 'krankenhäuser', 'biotech*', 'krebsmedikament*',
+    'zulassungsbehörde', 'medizin*', 'gesundheitswesen', 'pandemie*', 'virus', 'bayer', 'biontech', 'merck', 'roche', 'novartis'],
+  consumer: ['einzelhandel*', 'einzelhändler', 'konsum*', 'verbraucher*', 'kauflaune', 'händler', 'onlinehandel', 'supermarkt*', 'lebensmittel*', 'discounter*',
+    'mode*', 'weihnachtsgeschäft', 'gastronomie', 'tourismus', 'reise*', 'adidas', 'puma', 'zalando', 'amazon'],
+  industry: ['industrie*', '*industrie', 'stahl*', '*stahl', 'maschinenbau*', 'maschinenbauer', 'export*', 'exporte', 'zoll', 'zölle', '*zölle', 'auftragseingang*',
+    'industrieproduktion', 'chemie*', '*chemie', 'basf', 'siemens', 'thyssenkrupp', 'logistik*', 'bauindustrie', 'baubranche', 'bau', 'fabrik*', 'werk', 'werke', '*werk', '*werke'],
+  defense: ['rüstung*', '*rüstung', 'bundeswehr', 'verteidigung*', 'nato', 'militär*', 'waffen*', '*waffen', 'krieg*', '*krieg', 'panzer*', 'munition*',
+    'kampfjet*', 'rheinmetall', 'hensoldt', 'aufrüstung', 'sondervermögen'],
+};
+const SECTOR_LEX = Object.entries(SECTOR_WORDS).flatMap(([sec, ws]) => ws.map((w) => ({ ...compile(w), v: sec })));
+
+const NEGATION = new Set(['kein', 'keine', 'keinen', 'keiner', 'keinem', 'keines', 'nicht', 'ohne', 'nie', 'niemals', 'weder', 'noch nicht', 'no', 'not']);
+const INTENSIFY = { deutlich: 1.5, stark: 1.4, kräftig: 1.5, massiv: 1.7, drastisch: 1.7, dramatisch: 1.7, extrem: 1.6, rasant: 1.5, sprunghaft: 1.5,
+  überraschend: 1.4, unerwartet: 1.4, historisch: 1.5, erstmals: 1.2, schwer: 1.3, scharf: 1.4, rekord: 1.3 };
+const SOFTEN = { leicht: 0.5, etwas: 0.6, moderat: 0.6, geringfügig: 0.4, minimal: 0.3, kaum: 0.3, vorerst: 0.8, womöglich: 0.6, möglicherweise: 0.6,
+  könnte: 0.6, könnten: 0.6, erwartet: 0.8, offenbar: 0.8, gerüchte: 0.5, spekulation: 0.6, prüft: 0.6, erwägt: 0.6 };
+const ECON_ANCHORS = ['wirtschaft', 'markt', 'märkte', 'börse', 'aktie', 'konzern', 'unternehmen', 'firma', 'branche', 'prozent', '%', 'milliarde', 'million', 'euro', 'preis', 'kurs'];
+
+// ------------------------------------------------------------ Regelwerk
+function scan(toks, list) {
+  const hits = [];
+  for (let i = 0; i < toks.length; i++) for (const e of list) if (e.test(toks, i)) { hits.push({ i, len: e.len, e }); }
+  return hits;
+}
+
+/** Modifikator aus den bis zu drei Wörtern davor: Verneinung (−), Verstärker, Abschwächer */
+function modifier(toks, i) {
+  let f = 1, neg = false;
+  for (let k = Math.max(0, i - 3); k < i; k++) {
+    const t = toks[k];
+    if (NEGATION.has(t)) neg = !neg;
+    if (INTENSIFY[t]) f *= INTENSIFY[t];
+    if (SOFTEN[t]) f *= SOFTEN[t];
+  }
+  return { f, neg };
+}
+
+/** Richtung zu einem Thema: nächstes Richtungswort im Umkreis von 4 Wörtern (Verneinung beachtet) */
+function directionNear(toks, i, len, ups, downs) {
+  let best = null;
+  for (const [hits, sgn] of [[ups, 1], [downs, -1]]) {
+    for (const h of hits) {
+      const d = h.i >= i + len ? h.i - (i + len) : i - (h.i + h.len);
+      if (d < 0 || d > 3) continue;
+      if (!best || d < best.d) best = { d, sgn, w: h.e.v, word: toks.slice(h.i, h.i + h.len).join(' '), at: h.i };
+    }
+  }
+  if (!best) return null;
+  const m = modifier(toks, best.at);
+  const after = toks[best.at + best.word.split(' ').length];   // „steigt drastisch“, „sinkt leicht“
+  if (INTENSIFY[after]) m.f *= INTENSIFY[after];
+  if (SOFTEN[after]) m.f *= SOFTEN[after];
+  return { dir: best.sgn * best.w * m.f * (m.neg ? -1 : 1), word: best.word, neg: m.neg, at: best.at, d: best.d };
+}
+
+const clamp1 = (x) => Math.max(-1, Math.min(1, x));
+const DIR_LABEL = (v) => (v > 0 ? '↑' : '↓');
+
+function analyzePart(text, weight, acc) {
+  const toks = tokenize(text);
+  if (!toks.length) return;
+  const ups = scan(toks, UP), downs = scan(toks, DOWN);
+  const used = new Set();
+  const dirTaken = {};   // je Thema: schon verwendete Richtungswörter (keine Doppelzählung „EZB … Leitzins … senkt“, „Euro steigt zum Dollar“)
+
+  // Themen
+  // Treffer mit dem nächstgelegenen Richtungswort zuerst – so bekommt „Ölpreis gibt nach“ das „gibt nach“, nicht ein entfernteres Wort
+  const topicHits = scan(toks, TOPIC_WORDS).map((h) => ({ h, near: directionNear(toks, h.i, h.len, ups, downs) }))
+    .sort((a, b) => (a.near?.d ?? 9) - (b.near?.d ?? 9));
+  for (const { h, near } of topicHits) {
+    const meta = h.e.v;
+    if ([...Array(h.len).keys()].some((k) => used.has(h.i + k))) continue;
+    // „Euro“ nur mit Richtung und nicht als Betrag („5 Milliarden Euro“)
+    if (meta.needDir && (/^\d/.test(toks[h.i - 1] ?? '') || ['milliarden', 'millionen', 'mrd', 'mio', 'tausend'].includes(toks[h.i - 1]))) continue;
+    // Dasselbe Richtungswort zählt je Thema nur einmal (mit dem stärksten Treffer): „EZB senkt Leitzins“, „Euro steigt zum Dollar“
+    const taken = (dirTaken[meta.t] ??= new Map());
+    const m = modifier(toks, h.i);
+    let dir;
+    if (meta.dir !== undefined) {
+      dir = meta.dir * (m.neg ? -1 : 1);
+      if (near && Math.sign(near.dir) !== 0 && !meta.supply) dir *= near.dir < 0 && meta.t === 'risk' ? -1 : 1;   // „Krieg flaut ab“
+    } else if (near) dir = near.dir;
+    else if (meta.cartel) continue;   // „OPEC tagt“ ohne Richtung
+    else continue;
+    if (meta.needDir && !near) continue;
+    if (meta.supply) dir = -dir;      // Fördermenge sinkt → Ölpreis steigt
+    if (meta.cartel && near) {
+      // „OPEC kürzt Förderung“ → teurer, „OPEC erhöht Förderung“ → billiger
+      const supplyWord = toks.slice(h.i, h.i + 6).some((t) => t.startsWith('förder') || t.startsWith('produktion'));
+      if (supplyWord) dir = -dir;
+    }
+    if (meta.invert) dir = -dir;
+    let w = (meta.w ?? 1) * (meta.weak && !near ? 0.4 : 1) * m.f * weight;
+    if (near && meta.dir === undefined) {
+      const prev = taken.get(near.at);
+      if (prev !== undefined) {
+        // widersprüchlich („Euro steigt zum Dollar“) oder schwächer → nicht doppelt zählen
+        if (Math.sign(dir) !== prev.sgn || w <= prev.w) { for (let k = 0; k < h.len; k++) used.add(h.i + k); continue; }
+        taken.set(near.at, { w, sgn: prev.sgn }); w -= prev.w;
+      } else taken.set(near.at, { w, sgn: Math.sign(dir) });
+    }
+    if (meta.foreign && meta.t === 'rates') acc.topics.usd = (acc.topics.usd ?? 0) + dir * 0.6 * w;   // US-Zinsen stärken den Dollar
+    acc.topics[meta.t] = (acc.topics[meta.t] ?? 0) + dir * w;
+    for (let k = 0; k < h.len; k++) used.add(h.i + k);
+    acc.reasons.push(`${TOPICS[meta.t]} ${DIR_LABEL(dir)}${near ? ` („${toks.slice(h.i, h.i + h.len).join(' ')} … ${near.word}“)` : ` („${toks.slice(h.i, h.i + h.len).join(' ')}“)`}${m.neg || near?.neg ? ' · verneint' : ''}`);
+  }
+
+  // Stimmungswörter
+  for (const h of scan(toks, MOOD)) {
+    if (used.has(h.i)) continue;
+    const m = modifier(toks, h.i);
+    const v = h.e.v * m.f * (m.neg ? -0.7 : 1) * weight;
+    acc.mood += v;
+    acc.hits++;
+    for (let k = 0; k < h.len; k++) used.add(h.i + k);
+    acc.reasons.push(`„${toks.slice(h.i, h.i + h.len).join(' ')}“ ${v > 0 ? '+' : '−'}${m.neg ? ' (verneint)' : ''}`);
+  }
+
+  // Branchen
+  for (const h of scan(toks, SECTOR_LEX)) acc.sectorScore[h.e.v] = (acc.sectorScore[h.e.v] ?? 0) + weight;
+  if (toks.some((t) => ECON_ANCHORS.some((a) => t.startsWith(a)))) acc.anchor = true;
+  acc.surprise ||= toks.some((t) => t.startsWith('überrasch') || t.startsWith('unerwartet'));
+}
+
+/** Regelbasierte Auswertung einer Meldung */
+export function analyze(title, desc = '') {
+  const acc = { mood: 0, hits: 0, topics: {}, sectorScore: {}, reasons: [], anchor: false, surprise: false };
+  analyzePart(title, 1, acc);
+  if (desc) analyzePart(String(desc).slice(0, 600), 0.5, acc);
+
+  const topics = {};
+  for (const [k, v] of Object.entries(acc.topics)) if (Math.abs(v) >= 0.15) topics[k] = Math.round(clamp1(v * 0.7) * 100) / 100;
+  // Stimmung = Stimmungswörter + Themen gewichtet mit ihrer Wirkung auf die Börse
+  let raw = acc.mood * 0.45;
+  for (const [k, v] of Object.entries(topics)) raw += v * TOPIC_POLARITY[k] * 0.6;
+  let sentiment = clamp1(Math.tanh(raw));
+  const sectors = Object.entries(acc.sectorScore).filter(([, v]) => v >= 1).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k]) => k);
+  // Energiebranche profitiert von teurem Öl, Rüstung von Krisen: Branchen ergänzen
+  if ((topics.oil ?? 0) !== 0 && !sectors.includes('energy')) sectors.push('energy');
+  if ((topics.risk ?? 0) > 0.3 && !sectors.includes('defense') && acc.sectorScore.defense) sectors.push('defense');
+  // Branchen, die bei einem Thema gegen den Markt laufen (Rüstung bei Krisen, Energie bei teurem Öl, Banken bei steigenden Zinsen)
+  const sectorImpact = {};
+  if (sectors.includes('defense') && topics.risk) sectorImpact.defense = clamp1(topics.risk * 0.8);
+  if (sectors.includes('energy') && topics.oil) sectorImpact.energy = clamp1(topics.oil * 0.7 + (acc.mood > 0 ? 0.1 : 0));
+  if (sectors.includes('banks') && topics.rates) sectorImpact.banks = clamp1(topics.rates * 0.4);
+  const relevant = Object.keys(topics).length > 0 || (acc.hits > 0 && (sectors.length > 0 || acc.anchor));
+  if (!relevant) sentiment = 0;
+  const strength = relevant ? Math.min(1, 0.35 + 0.15 * (acc.hits + Object.keys(topics).length) + (acc.surprise ? 0.2 : 0)) : 0;
+  return {
+    sentiment: Math.round(sentiment * 100) / 100, sectors: sectors.filter((s) => SECTORS[s]), sectorImpact, topics, strength: Math.round(strength * 100) / 100,
+    relevant, surprise: acc.surprise, reasons: acc.reasons.slice(0, 6), by: 'regeln',
+  };
+}
+
+// ------------------------------------------------------------ Ähnlichkeit (dieselbe Geschichte aus mehreren Quellen)
+const STOP = new Set(['der', 'die', 'das', 'und', 'in', 'im', 'für', 'mit', 'von', 'auf', 'zu', 'den', 'dem', 'des', 'ein', 'eine', 'ist', 'sich', 'nach', 'bei', 'um', 'an', 'als', 'über', 'aus', 'wie', 'vor']);
+export function fingerprint(title) { return [...new Set(tokenize(title).filter((t) => t.length > 2 && !STOP.has(t)).map((t) => t.slice(0, 6)))]; }
+export function similarity(a, b) {
+  if (!a?.length || !b?.length) return 0;
+  const B = new Set(b);
+  const inter = a.filter((x) => B.has(x)).length;
+  return inter / (a.length + b.length - inter);
+}
+
+// ------------------------------------------------------------ Sprachmodell (optional)
+const SYSTEM_PROMPT = `Du bewertest echte Nachrichtenmeldungen für ein Börsenspiel. Gib NUR ein JSON-Objekt zurück, ohne weiteren Text.
+Felder:
+- "relevant": true, wenn die Meldung für Aktien, Zinsen, Rohstoffe oder Währungen bedeutsam ist, sonst false.
+- "sentiment": Zahl von -1 bis 1 – Wirkung auf die Börse insgesamt (negativ = Kurse fallen).
+- "sectors": Liste aus ${Object.keys(SECTORS).map((k) => `"${k}"`).join(', ')} – nur direkt betroffene Branchen (höchstens 3).
+- "sectorImpact": Objekt Branche → Zahl -1 bis 1 (Wirkung auf diese Branche, darf von "sentiment" abweichen).
+- "topics": Objekt mit beliebig vielen der Schlüssel oil, rates, inflation, usd, gold, risk, tariffs, labor, growth, jeweils -1 bis 1.
+  Vorzeichen: + bedeutet "mehr davon": oil = Ölpreis steigt, rates = Zinsen steigen, inflation = Inflation steigt, usd = Dollar wird stärker,
+  gold = Goldpreis steigt, risk = mehr Krisen-/Kriegsrisiko, tariffs = mehr Zölle/Handelsstreit, labor = Arbeitsmarkt besser, growth = Konjunktur besser.
+  Nur Themen angeben, zu denen die Meldung wirklich etwas aussagt.
+- "strength": 0 bis 1 – wie stark und überraschend die Nachricht ist (Routinemeldung 0.2, Paukenschlag 1).
+- "reason": eine kurze deutsche Begründung (höchstens 120 Zeichen).
+Nenne keine Unternehmensnamen in der Begründung.`;
+
+export class LlmAnalyzer {
+  constructor({ url, model, apiKey = '', timeoutMs = 20_000 }) {
+    this.url = String(url).replace(/\/+$/, '');
+    this.model = model;
+    this.apiKey = apiKey;
+    this.timeoutMs = timeoutMs;
+    this.stats = { ok: 0, failed: 0, lastError: null, lastMs: 0, lastAt: 0 };
+    this.jsonMode = true;
+  }
+
+  async analyze(title, desc = '') {
+    const t0 = Date.now();
+    try {
+      const out = await this.#call(title, desc);
+      const res = validate(out);
+      if (!res) throw new Error('Antwort unbrauchbar');
+      this.stats.ok++; this.stats.lastMs = Date.now() - t0; this.stats.lastAt = Date.now();
+      return res;
+    } catch (e) {
+      this.stats.failed++; this.stats.lastError = String(e.message ?? e).slice(0, 200); this.stats.lastAt = Date.now();
+      return null;
+    }
+  }
+
+  async #call(title, desc) {
+    const body = {
+      model: this.model, temperature: 0,
+      messages: [
+        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'user', content: `Überschrift: ${String(title).slice(0, 300)}\nText: ${String(desc ?? '').slice(0, 800)}` },
+      ],
+    };
+    if (this.jsonMode) body.response_format = { type: 'json_object' };
+    const headers = { 'content-type': 'application/json' };
+    if (this.apiKey) headers.authorization = `Bearer ${this.apiKey}`;
+    let res = await fetch(`${this.url}/chat/completions`, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(this.timeoutMs) });
+    if (res.status === 400 && this.jsonMode) {
+      // manche Server kennen response_format nicht – ohne erneut versuchen
+      this.jsonMode = false; delete body.response_format;
+      res = await fetch(`${this.url}/chat/completions`, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(this.timeoutMs) });
+    }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    const text = String(data?.choices?.[0]?.message?.content ?? '');
+    const m = text.replace(/<think>[\s\S]*?<\/think>/g, '').match(/\{[\s\S]*\}/);
+    if (!m) throw new Error('kein JSON in der Antwort');
+    return JSON.parse(m[0]);
+  }
+}
+
+/** Antwort des Sprachmodells streng prüfen und in das gemeinsame Format bringen */
+export function validate(o) {
+  if (!o || typeof o !== 'object') return null;
+  const num = (x) => (Number.isFinite(Number(x)) ? clamp1(Number(x)) : 0);
+  const relevant = o.relevant !== false;
+  const topics = {};
+  for (const k of Object.keys(TOPICS)) { const v = num(o.topics?.[k]); if (Math.abs(v) >= 0.1) topics[k] = Math.round(v * 100) / 100; }
+  const sectorImpact = {};
+  for (const [k, v] of Object.entries(o.sectorImpact ?? {})) if (SECTORS[k]) sectorImpact[k] = Math.round(num(v) * 100) / 100;
+  const sectors = [...new Set([].concat(o.sectors ?? []).map(String).filter((s) => SECTORS[s]))].slice(0, 3);
+  if (!Number.isFinite(Number(o.sentiment))) return null;
+  return {
+    sentiment: relevant ? Math.round(num(o.sentiment) * 100) / 100 : 0, sectors, sectorImpact, topics: relevant ? topics : {},
+    strength: relevant ? Math.max(0, Math.min(1, Number(o.strength) || 0.5)) : 0, relevant,
+    reasons: o.reason ? [String(o.reason).replace(/[<>]/g, '').slice(0, 140)] : [], by: 'llm',
+  };
+}

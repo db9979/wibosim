@@ -105,6 +105,11 @@ const NEWS_SCHEMA = {
   feeds:             [process.env.NEWS_FEEDS ? process.env.NEWS_FEEDS.split(',').map((s) => s.trim()) : DEFAULT_FEEDS, { group: 'Nachrichten', label: 'RSS-Feeds', list: true }],
   intervalMin:       [num('NEWS_INTERVAL_MIN', 5), { group: 'Nachrichten', label: 'Abrufintervall', unit: 'min', min: 1, max: 1440 }],
   simulatedEveryMin: [num('SIM_NEWS_MIN', MODE === 'turbo' ? 3 : 45), { group: 'Nachrichten', label: 'Simulierte Meldung alle (0 = aus)', unit: 'min', min: 0, max: 1440 }],
+  llmEnabled:        [process.env.LLM_URL ? true : false, { group: 'KI-Auswertung', label: 'Meldungen zusätzlich von einem Sprachmodell bewerten lassen' }],
+  llmUrl:            [process.env.LLM_URL ?? '', { group: 'KI-Auswertung', label: 'Endpunkt (OpenAI-kompatibel, z. B. http://192.168.178.30:11434/v1)', pattern: /^$|^https?:\/\/[^\s]+$/ }],
+  llmModel:          [process.env.LLM_MODEL ?? '', { group: 'KI-Auswertung', label: 'Modell (z. B. qwen2.5:7b, gpt-4o-mini)', maxLen: 120 }],
+  llmKey:            [process.env.LLM_API_KEY ?? '', { group: 'KI-Auswertung', label: 'API-Schlüssel (leer bei lokalen Modellen)', secret: true }],
+  llmTimeoutSec:     [num('LLM_TIMEOUT_SEC', 25), { group: 'KI-Auswertung', label: 'Zeitlimit je Meldung', unit: 's', min: 3, max: 120 }],
 };
 
 const SMTP_SCHEMA = {
