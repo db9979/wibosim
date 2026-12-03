@@ -87,6 +87,7 @@ export class Politics {
   }
 
   #reprice(e, fn) {
+    this.g.causes?.set(`Abstimmung: ${e.bill.title}`);
     this.g.econ.revalue(() => {
       fn?.();
       if (this.pipeline.includes(e)) { e.pParl = this.#pParl(e); e.p = this.#total(e); }
@@ -318,6 +319,7 @@ export class Politics {
 
   #enact(e) {
     const g = this.g;
+    g.causes?.set(`Gesetz beschlossen: ${e.bill.title}`);
     const inForceDay = g.day + this.cfg.inForceDays;
     const applied = {};
     g.econ.revalue(() => {

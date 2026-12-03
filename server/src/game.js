@@ -16,6 +16,7 @@ import { Agm } from './agm.js';
 import { Predict } from './predict.js';
 import { AfterHours } from './afterhours.js';
 import { Analyses } from './analyses.js';
+import { Causes } from './causes.js';
 import { epsTTM, payoutOf, updateAnalysts } from './fundamentals.js';
 import { ARCHETYPES } from './bots.js';
 import { equityOf, marginInfo } from './accounts.js';
@@ -122,6 +123,7 @@ export class Game {
     this.predict = new Predict(this, meta.predict);
     this.after = new AfterHours(this, meta.after);
     this.analyses = new Analyses(this, meta.analyses);
+    this.causes = new Causes(this, meta.causes);
     this.sessions = new Sessions(data.sessions);
 
     [...this.stocks.values()].forEach((s, idx) => {
@@ -208,7 +210,7 @@ export class Game {
       econ: { cbExpect: this.econ.cbExpect, cbAt: this.econ.cbAt, lastDecision: this.econ.lastDecision, cascades: this.econ.cascades },
       assets: { foreignRate: this.assets.foreignRate }, corp: this.corp.snapshot(), gov: this.gov.snapshot(),
       pol: this.pol.snapshot(), bat: this.bat.snapshot(), prog: this.prog.snapshot(),
-      clubs: this.clubs.snapshot(), tour: this.tour.snapshot(), rivals: this.rivals.snapshot(), ipo: this.ipo.snapshot(), agm: this.agm.snapshot(), predict: this.predict.snapshot(), after: this.after.snapshot(), analyses: this.analyses.snapshot(),
+      clubs: this.clubs.snapshot(), tour: this.tour.snapshot(), rivals: this.rivals.snapshot(), ipo: this.ipo.snapshot(), agm: this.agm.snapshot(), predict: this.predict.snapshot(), after: this.after.snapshot(), analyses: this.analyses.snapshot(), causes: this.causes.snapshot(),
       ex: { nextCondId: this.ex.nextCondId, marketHaltLevel: this.ex.marketHaltLevel },
     };
   }
@@ -515,6 +517,7 @@ export class Game {
     const dt = this.lastTickAt ? clamp(now - this.lastTickAt, 0, 60_000) : this.cfg.tickMs;
     this.lastTickAt = now;
     this.tickCount++;
+    this.causes.set(null);
     this.#phaseMachine(now);
     this.econ.step(dt, this.market.phase === 'continuous', this.afterHours());
     this.ex.tick(dt);
@@ -684,6 +687,7 @@ export class Game {
     this.season = { n: this.season.n + 1, startedAt: now, endsAt: now + this.cfg.seasonDays * DAY };
     this.agm.onSeason();
     this.analyses.onSeason();
+    this.causes.onSeason();
     for (const p of this.players.values()) { p.alerts = []; p.weekRecap = null; }
     this.metaDirty = true;
     this.log('season', `Saison ${this.season.n} gestartet – alle Depots zurückgesetzt`);
@@ -707,7 +711,7 @@ export class Game {
       if (this.news.some((x) => x.real && x.ts >= since && similarity(fp, fingerprint(x.title)) >= 0.45)) n.analysis.followUp = true;
     }
     const topical = Object.keys(n.analysis.topics ?? {}).length > 0;
-    if (applyImpact && (n.sentiment || topical)) n.affected = this.econ.newsImpact(n);
+    if (applyImpact && (n.sentiment || topical)) n.affected = this.causes.with(`Nachricht: ${n.title}`, () => this.econ.newsImpact(n));
     if (n.real) this.pol.noteNews(n.title);
     this.news.unshift(n);
     if (this.news.length > 100) this.news.pop();

@@ -2,6 +2,20 @@
 // automatischer Wiederverbindung (exponentielles Backoff mit Zufall) und Nachrichtenverteilung.
 
 const TOKEN_KEY = 'wibo.token';
+
+// Protokolle für Fehlerberichte (Käfer-Knopf): letzte Aktionen und Fehlermeldungen, ohne Inhalte wie Texte/Passwörter
+export const trail = [];
+export const errorLog = [];
+const SAFE_KEYS = ['symbol', 'side', 'qty', 'type', 'price', 'venue', 'id', 'tif', 'account', 'stop', 'limit', 'choice', 'kind', 'target', 'view', 'tab', 'mode'];
+const brief = (d) => Object.entries(d ?? {}).filter(([k, v]) => SAFE_KEYS.includes(k) && v !== undefined && v !== null && typeof v !== 'object').map(([k, v]) => `${k}=${String(v).slice(0, 40)}`).join(' ');
+export function logTrail(what, ok = true, err = '') {
+  trail.push({ ts: Date.now(), what: String(what).slice(0, 200), ok, err: String(err ?? '').slice(0, 200) });
+  if (trail.length > 60) trail.shift();
+}
+export function logError(msg, src = '') {
+  errorLog.push({ ts: Date.now(), msg: String(msg).slice(0, 1000), src: String(src).slice(0, 200) });
+  if (errorLog.length > 60) errorLog.shift();
+}
 export const getToken = () => { try { return localStorage.getItem(TOKEN_KEY); } catch { return null; } };
 export const setToken = (t) => { try { if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY); } catch { /* egal */ } };
 
@@ -11,14 +25,17 @@ export async function api(path, { method = 'GET', body, auth = true } = {}) {
   const t = getToken();
   if (auth && t) headers.authorization = `Bearer ${t}`;
   let r;
+  const label = `${method} ${path.replace(/\?.*$/, '')}`;
   try {
     r = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   } catch {
+    logTrail(label, false, 'Server nicht erreichbar');
     throw new Error('Server nicht erreichbar – bitte Verbindung prüfen');
   }
   let j = null;
   try { j = await r.json(); } catch { /* kein JSON */ }
-  if (!r.ok) throw new Error(j?.error || `Fehler ${r.status}`);
+  if (!r.ok) { logTrail(label, false, j?.error || `Fehler ${r.status}`); throw new Error(j?.error || `Fehler ${r.status}`); }
+  if (method !== 'GET') logTrail(label);
   return j;
 }
 
@@ -69,6 +86,7 @@ export function connect() {
   sock.addEventListener('close', () => {
     if (ws !== sock) return;
     for (const [id, p] of pending) { clearTimeout(p.timer); p.reject(new Error('Verbindung unterbrochen')); pending.delete(id); }
+    logTrail('Verbindung unterbrochen', false);
     if (stopped) return;
     const delay = Math.min(30_000, 1000 * 2 ** retry) * (0.6 + Math.random() * 0.8);
     retry = Math.min(retry + 1, 6);
@@ -96,8 +114,14 @@ export function request(type, data = {}) {
   return new Promise((resolve, reject) => {
     if (!ws || ws.readyState !== 1) { reject(new Error('Keine Verbindung zum Server')); return; }
     const reqId = reqSeq++;
-    const timer = setTimeout(() => { pending.delete(reqId); reject(new Error('Zeitüberschreitung – bitte erneut versuchen')); }, 15_000);
-    pending.set(reqId, { resolve, reject, timer });
+    const timer = setTimeout(() => { pending.delete(reqId); logTrail(type, false, 'Zeitüberschreitung'); reject(new Error('Zeitüberschreitung – bitte erneut versuchen')); }, 15_000);
+    const label = `${type}${brief(data) ? ` ${brief(data)}` : ''}`;
+    const quiet = /^(company|calendar|briefing|.*List|plan|analyses|comments|book|candles|history|subscribe|ping|profile|leaderboard)$/.test(type);
+    pending.set(reqId, {
+      resolve: (v) => { if (!quiet) logTrail(label); resolve(v); },
+      reject: (e) => { logTrail(label, false, e.message); reject(e); },
+      timer,
+    });
     ws.send(JSON.stringify({ ...data, type, reqId }));
   });
 }

@@ -1,7 +1,7 @@
 // Admin-Bereich: Übersicht, Einstellungen (aus dem Schema generiert), Spielerverwaltung, Spielsteuerung,
 // Moderation (Kommentare, Aufsichtsverfahren), Audit-Log, Sicherungen und Testmail.
 import { api, getToken } from './net.js';
-import { toast, ask } from './ui.js';
+import { toast, ask, openModal } from './ui.js';
 import { initTheme, setTheme } from './theme.js';
 import { initVersion } from './version.js';
 import { esc, $, $$, int, num, eur, frac, when, dateY, countdown, ago, chg } from './util.js';
@@ -480,6 +480,57 @@ async function sendTestMail(input) {
 }
 
 // ================================================================ Rendern & Navigation
+// ---------------------------------------------------------------- Fehlerberichte (Käfer)
+let bugs = null;
+async function loadBugs() {
+  try { bugs = await api('/api/admin/bugs'); } catch (e) { toast(e.message, 'err'); bugs = { list: [], mailEnabled: false }; }
+  const open = bugs.list.filter((b) => !b.done).length;
+  const c = $('#bugCount'); if (c) { c.hidden = !open; c.textContent = String(open); }
+  if (sec === 'bugs') $('#sec-bugs').innerHTML = bugsHtml();
+}
+function bugsHtml() {
+  if (!bugs) return '<p class="muted">Lade …</p>';
+  const mail = bugs.mailEnabled ? '<p class="muted small">Neue Berichte werden zusätzlich per E-Mail verschickt (Empfänger: Einstellungen → E-Mail → „Fehlerberichte an“, sonst alle Admins mit E-Mail-Adresse).</p>'
+    : '<p class="small"><b>E-Mail ist nicht eingerichtet</b> – Berichte erscheinen nur hier. SMTP unter Einstellungen → E-Mail eintragen.</p>';
+  return `<div class="card"><h2 class="card-h">Fehlerberichte <button type="button" class="btn ghost small" data-a="bugReload">Aktualisieren</button></h2><div class="body">${mail}
+    ${bugs.list.length ? `<div class="scroll-x"><table><thead><tr><th>Zeit</th><th>Art</th><th>Von</th><th>Beschreibung</th><th class="num">Fehler</th><th>Status</th><th><span class="sr">Aktion</span></th></tr></thead><tbody>
+      ${bugs.list.map((b) => `<tr class="${b.done ? 'muted' : ''}"><td>${when(b.ts)}</td><td>${esc(b.kindLabel)}</td><td>${esc(b.player ?? '–')}</td><td>${esc(b.text.slice(0, 120))}${b.text.length > 120 ? ' …' : ''}${b.screenshot ? ' 🖼️' : ''}</td>
+        <td class="num">${int(b.errors)}</td><td>${b.done ? 'erledigt' : 'offen'}${b.mailed ? ' · ✉️' : ''}</td>
+        <td><button type="button" class="btn small" data-a="bugShow" data-id="${esc(b.id)}">Ansehen</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Keine Fehlerberichte – sehr gut!</p>'}
+  </div></div>`;
+}
+async function showBug(id) {
+  let r;
+  try { r = await api(`/api/admin/bugs/${encodeURIComponent(id)}`); } catch (e) { toast(e.message, 'err'); return; }
+  let img = '';
+  if (r.screenshot) {
+    try {
+      const res = await fetch(`/api/admin/bugs/${encodeURIComponent(id)}/screenshot`, { headers: { authorization: `Bearer ${getToken()}` } });
+      const blob = await res.blob();
+      const url = await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(blob); });
+      img = `<img class="bug-shot big" src="${esc(url)}" alt="Screenshot des Spielers">`;
+    } catch { img = '<p class="muted">Screenshot konnte nicht geladen werden.</p>'; }
+  }
+  const t = (ts) => (ts ? new Date(ts).toLocaleString('de-DE') : '–');
+  const { el, close } = openModal(`<h2>Fehlerbericht ${esc(r.id)} · ${esc(r.kindLabel)}</h2>
+    <p class="muted small">${esc(r.player ? `${r.player.name} (${r.player.id})` : 'nicht angemeldet')} · ${t(r.ts)} · ${esc(r.version)} · ${r.mailed ? 'per E-Mail verschickt' : 'nicht gemailt'}</p>
+    <h3 class="h4">Was ist passiert?</h3><p class="pre">${esc(r.text)}</p>
+    ${r.expected ? `<h3 class="h4">Erwartet</h3><p class="pre">${esc(r.expected)}</p>` : ''}
+    ${img}
+    <details open><summary>Fehlermeldungen (${r.errors.length})</summary><pre class="bug-pre">${esc(r.errors.map((e) => `[${t(e.ts)}] ${e.msg}${e.src ? `  (${e.src})` : ''}`).join('\n') || 'keine')}</pre></details>
+    <details><summary>Letzte Aktionen (${r.actions.length})</summary><pre class="bug-pre">${esc(r.actions.map((a) => `[${t(a.ts)}] ${a.ok ? '✓' : '✗'} ${a.what}${a.err ? ` → ${a.err}` : ''}`).join('\n') || 'keine')}</pre></details>
+    <details><summary>Server-Protokoll (${r.server.length})</summary><pre class="bug-pre">${esc(r.server.map((l) => `[${t(l.ts)}] ${l.level}: ${l.text}`).join('\n') || 'keine')}</pre></details>
+    <details><summary>Spielstand &amp; Technik</summary><pre class="bug-pre">${esc(Object.entries(r.context).map(([k, v]) => `${k}: ${v}`).join('\n'))}</pre></details>
+    <div class="dlg-actions"><button type="button" class="btn sell" data-b="del">Löschen</button><button type="button" class="btn ghost" data-b="done">${r.done ? 'Wieder öffnen' : 'Als erledigt markieren'}</button></div>`, { label: 'Fehlerbericht', wide: true });
+  el.querySelector('[data-b="done"]').addEventListener('click', async () => {
+    try { await api(`/api/admin/bugs/${encodeURIComponent(id)}/done`, { method: 'POST', body: { done: !r.done } }); close(); loadBugs(); } catch (e) { toast(e.message, 'err'); }
+  });
+  el.querySelector('[data-b="del"]').addEventListener('click', async () => {
+    if (!await ask({ title: 'Bericht löschen?', text: 'Bericht und Screenshot werden vom Server entfernt.', ok: 'Löschen', danger: true })) return;
+    try { await api(`/api/admin/bugs/${encodeURIComponent(id)}`, { method: 'DELETE' }); close(); loadBugs(); } catch (e) { toast(e.message, 'err'); }
+  });
+}
+
 async function render() {
   for (const s of $$('.asec')) s.hidden = s.id !== `sec-${sec}`;
   for (const b of $$('#aNav [data-sec]')) { if (b.dataset.sec === sec) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
@@ -491,6 +542,7 @@ async function render() {
   else if (sec === 'control') { el.innerHTML = controlHtml(); loadTours(); }
   else if (sec === 'moderation') el.innerHTML = moderationHtml();
   else if (sec === 'log') el.innerHTML = await logHtml();
+  else if (sec === 'bugs') { el.innerHTML = bugsHtml(); loadBugs(); }
 }
 
 document.addEventListener('click', async (e) => {
@@ -505,6 +557,8 @@ document.addEventListener('click', async (e) => {
   const act = a.dataset.a;
   if (act === 'saveSettings') saveSettings();
   else if (act === 'resetSettings') render();
+  else if (act === 'bugReload') loadBugs();
+  else if (act === 'bugShow') showBug(a.dataset.id);
   else if (act === 'testmail') sendTestMail($('#testTo'));
   else if (act === 'testmail2') sendTestMail($('#testTo2'));
   else if (act === 'tourStart' || act === 'tourCancel') tourAction(act, a);
@@ -538,6 +592,7 @@ async function main() {
   if (!getToken()) { gate('<p>Bitte zuerst <a href="/">im Spiel anmelden</a>. Danach ist dieser Bereich für Admins erreichbar.</p>'); return; }
   try {
     await loadOverview();
+    loadBugs();
     try { const me = await api('/api/action/me', { method: 'POST', body: {} }); $('#aWho').textContent = `Angemeldet als ${me.profile?.name ?? 'Admin'}`; } catch { $('#aWho').textContent = 'Angemeldet als Admin'; }
   } catch (e) {
     gate(`<p>${esc(e.message)}.</p><p>Nur Admins haben Zugriff. Gibt es noch keinen Admin, kannst du im Spiel unter <b>Profil → Admin einrichten</b> den Einrichtungscode aus dem Server-Log eingeben.</p><p><a class="btn" href="/">Zum Spiel</a></p>`);

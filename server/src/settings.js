@@ -153,6 +153,7 @@ const SMTP_SCHEMA = {
   user:    [process.env.SMTP_USER ?? '', { group: 'E-Mail', label: 'Benutzer' }],
   pass:    [process.env.SMTP_PASS ?? '', { group: 'E-Mail', label: 'Passwort', secret: true }],
   from:    [process.env.SMTP_FROM ?? 'WiBoSim <noreply@wibosim.local>', { group: 'E-Mail', label: 'Absender' }],
+  bugTo:   [process.env.ADMIN_EMAIL ?? '', { group: 'E-Mail', label: 'Fehlerberichte an (leer = alle Admins mit E-Mail-Adresse)' }],
   baseUrl: [process.env.BASE_URL ?? 'http://192.168.178.21:8086', { group: 'E-Mail', label: 'Adresse des Spiels (für Links)', url: true }],
 };
 

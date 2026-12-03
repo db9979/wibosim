@@ -28,6 +28,7 @@
   <span class="conn" id="conn" hidden role="status"></span>
   <button type="button" class="stat stat-btn" id="eqBtn" data-act="view" data-view="depot" hidden><small>Depotwert</small><b id="hEquity">–</b></button>
   <button type="button" class="icon-btn" id="themeBtn" data-act="theme" aria-label="Farbschema: System – zum Wechseln klicken" title="Farbschema: System"><span class="theme-ic" aria-hidden="true"></span></button>
+  <button type="button" class="icon-btn bug-btn" id="bugBtn" data-act="bug" aria-label="Fehler melden" title="Fehler melden"><span aria-hidden="true">🐞</span><span class="dot" id="bugDot" hidden aria-label="Fehler aufgetreten"></span></button>
   <button type="button" class="icon-btn" id="bellBtn" data-act="inbox" aria-label="Posteingang" hidden>
     <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5-6.71V3.5a2 2 0 0 0-4 0v.79A7 7 0 0 0 5 11v5l-2 2v1h18v-1l-2-2Z"/></svg>
     <span class="count" id="bellCount" hidden>0</span>
@@ -49,6 +50,7 @@
   <button type="button" data-act="view" data-view="fortschritt">Aufgaben &amp; Ligen</button>
   <button type="button" data-act="view" data-view="community">Community</button>
   <button type="button" data-act="view" data-view="news">Nachrichten</button>
+  <button type="button" data-act="view" data-view="hilfe">Hilfe</button>
   <span class="nav-ver" id="verNav"></span>
 </nav>
 
@@ -110,6 +112,7 @@
   <section class="view" id="v-fortschritt" aria-label="Aufgaben und Ligen"></section>
   <section class="view" id="v-community" aria-label="Community"></section>
   <section class="view" id="v-news" aria-label="Nachrichten"></section>
+  <section class="view" id="v-hilfe" aria-label="Handbuch und Begriffe"></section>
   <section class="view" id="v-mehr" aria-label="Mehr"></section>
 </main>
 

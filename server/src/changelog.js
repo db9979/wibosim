@@ -3,6 +3,18 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.14.0', date: '2026-12-03', title: 'Alles erklärt: Hilfe, Handbuch und Fehlermeldungen',
+    items: [
+      { type: 'neu', text: 'Hilfe-„?“ an jeder Karte: Worum geht’s, so funktioniert’s, Wirkung im Spiel und ein Tipp – dazu die passenden Fachbegriffe zum Antippen.' },
+      { type: 'neu', text: 'Ausführliches Glossar: Unterstrichene Begriffe zeigen eine Kurzerklärung, ein Klick öffnet Erklärung, Beispiel und Wirkung im Spiel.' },
+      { type: 'neu', text: 'Handbuch unter „Hilfe“: Kapitel von den ersten Schritten bis zu Politik und Wettbewerb, Suche, Begriffe A–Z und Wirkungsketten, die zeigen, wie ein Ereignis bis zum Kurs durchschlägt.' },
+      { type: 'neu', text: '„Warum bewegt sich der Kurs?“ auf jeder Wertpapier-Seite: Nachrichten, Quartalszahlen, Zinsentscheide, Gesetze und Unternehmensereignisse mit ihrem ungefähren Beitrag.' },
+      { type: 'neu', text: 'Klartext im Orderticket: In einem Satz steht, was mit deiner Order passiert – Preis, Kosten, Gebühren und was danach im Depot liegt, bei Leerverkäufen mit Leihzins und Sicherheit.' },
+      { type: 'neu', text: '„Neu für dich“: Beim ersten Kontakt mit Abendhandel, Leerverkauf, Anleihen, WiboCoin, Hauptversammlungen oder Politik gibt es einen kurzen Hinweis mit Link zur Erklärung.' },
+      { type: 'neu', text: 'Käfer-Knopf 🐞: Fehler melden mit Beschreibung, optionalem Screenshot, Protokoll und Fehlermeldungen – du siehst vorher genau, was gesendet wird. Die Meldung geht per E-Mail an die Spielleitung.' },
+    ],
+  },
+  {
     version: '0.13.0', date: '2026-12-03', title: 'Feierabend: Abendhandel, Hauptversammlungen, Tippspiel',
     items: [
       { type: 'neu', text: 'Abend- und Wochenendhandel: Nach Börsenschluss (bis 22 Uhr) und am Wochenende (10–18 Uhr) stellt ein Market Maker Kurse – mit breiterem Spread und begrenzter Ordergröße. Der Abendkurs zeigt, wohin die Eröffnung tendiert.' },

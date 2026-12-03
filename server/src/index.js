@@ -13,6 +13,8 @@ import { LlmAnalyzer, analyze as analyzeNews } from './newsanalysis.js';
 import { VERSION, CHANGELOG, UpdateCheck, versionLabel } from './version.js';
 import { settings, updateSettings, publicSettings, DATA_DIR, TIME_MODES } from './settings.js';
 import { sendMail, mailEnabled } from './mailer.js';
+import { BugReports, hookServerLog } from './bugreport.js';
+hookServerLog();
 import { SECTORS } from './world.js';
 import { ACHIEVEMENTS } from './achievements.js';
 import { BATTLE_MODES } from './battles.js';
@@ -189,7 +191,7 @@ const ACTIONS = {
   portfolio: (p) => portfolioMsg(need(p)),
   journal: (p) => ({ journal: game.journal(need(p)) }),
   // Markt & Information
-  company: (p, m) => { const c = game.company(String(m.symbol), p?.id ?? null); if (p) game.prog.event(p, 'company'); return { company: c }; },
+  company: (p, m) => { const c = game.company(String(m.symbol), p?.id ?? null); if (p) game.prog.event(p, 'company'); return { company: { ...c, causes: game.causes.view(String(m.symbol)) } }; },
   curve: () => ({ curve: game.assets.curve() }),
   tender: (p, m) => ({ offer: game.corp.tender(need(p), String(m.symbol), m.qty) }),
   candles: (p, m) => { const s = game.stocks.get(String(m.symbol)); if (!s) throw new Error('Unbekannt'); return { candles: s.candles }; },
@@ -263,7 +265,9 @@ app.use((req, res, next) => {
   });
   next();
 });
-app.use(express.json({ limit: '64kb' }));
+const jsonSmall = express.json({ limit: '64kb' });
+const jsonBug = express.json({ limit: '4mb' });   // Fehlerberichte mit Screenshot
+app.use((req, res, next) => (req.path === '/api/bugreport' && req.method === 'POST' ? jsonBug : jsonSmall)(req, res, next));
 app.use('/api', (req, res, next) => (badKeys(req.body) ? res.status(400).json({ error: 'Ungültige Anfrage' }) : next()));
 // Kein langes Zwischenspeichern: nach einem Update sollen alle Clients sofort die neuen Dateien bekommen (ETag spart die Übertragung)
 app.use(express.static(PUBLIC, { maxAge: 0, setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') }));
@@ -397,6 +401,25 @@ app.post('/api/admin/testmail', admin, async (req, res) => {
   const ok = await sendMail(req.body?.to || req.player.email, 'Testmail', 'Die SMTP-Einstellungen funktionieren.');
   res.status(ok ? 200 : 400).json(ok ? { ok } : { error: 'Versand fehlgeschlagen – SMTP-Einstellungen und Server-Log prüfen' });
 });
+// Fehlerberichte („Käfer“): Ablage im Datenordner + E-Mail an den Admin
+const bugs = new BugReports({
+  dir: DATA_DIR, sendMail, mailEnabled,
+  admins: () => (settings.smtp.bugTo ? settings.smtp.bugTo.split(/[,;\s]+/).filter(Boolean) : [...game.players.values()].filter((p) => p.isAdmin && p.email).map((p) => p.email)),
+  version: () => versionLabel(),
+});
+const bugLimit = rateLimit(6, 3_600_000, 'Zu viele Fehlerberichte von diesem Anschluss – bitte später erneut versuchen');
+app.post('/api/bugreport', bugLimit, optAuth, wrap((req) => bugs.submit(req.player ?? null, req.ip, req.body ?? {})));
+app.get('/api/admin/bugs', admin, wrap(() => ({ list: bugs.list(), mailEnabled: mailEnabled() })));
+app.get('/api/admin/bugs/:id', admin, wrap((req) => bugs.get(req.params.id)));
+app.get('/api/admin/bugs/:id/screenshot', admin, (req, res) => {
+  try {
+    const f = bugs.screenshotPath(req.params.id);
+    if (!f) return res.status(404).json({ error: 'Kein Screenshot' });
+    res.sendFile(f);
+  } catch (e) { res.status(404).json({ error: e.message }); }
+});
+app.post('/api/admin/bugs/:id/done', admin, wrap((req) => bugs.setDone(req.params.id, req.body?.done !== false)));
+app.delete('/api/admin/bugs/:id', admin, wrap((req) => { store.audit(req.player.name, 'deleteBug', { id: req.params.id }); return bugs.remove(req.params.id); }));
 app.get('/admin', (req, res) => res.sendFile('admin.html', { root: PUBLIC }));   // root: sonst 404, wenn ein Elternordner mit Punkt beginnt
 app.use('/api', (req, res) => res.status(404).json({ error: 'Nicht gefunden' }));
 

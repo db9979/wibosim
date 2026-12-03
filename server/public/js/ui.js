@@ -1,5 +1,6 @@
 // UI-Bausteine: Toasts (aria-live), Dialoge mit Fokusführung, Bestätigungen, Glossar-Tooltips.
 import { esc, $ } from './util.js';
+import { logError } from './net.js';
 
 // ---------------------------------------------------------------- Toasts
 const MAX_TOASTS = 3;
@@ -7,6 +8,7 @@ const MAX_TOASTS = 3;
  * @param {string} text @param {'info'|'ok'|'err'|'gold'|'warn'} [kind] @param {{title?: string, ms?: number, html?: boolean}} [opt]
  */
 export function toast(text, kind = 'info', opt = {}) {
+  if (kind === 'err') logError(`Meldung: ${opt.html ? String(text).replace(/<[^>]*>/g, '') : text}`, 'toast');
   const box = $('#toasts');
   if (!box) return;
   const el = document.createElement('div');

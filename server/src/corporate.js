@@ -65,6 +65,7 @@ export class Corporate {
   }
 
   capitalIncrease(s, k = rnd(0.06, 0.15)) {
+    this.g.causes?.set('Kapitalerhöhung');
     const disc = rnd(0.05, 0.12);
     const d = 1 - disc;
     const dil = (1 + k * d) / (1 + k);                    // Verwässerung je Aktie
@@ -80,6 +81,7 @@ export class Corporate {
   }
 
   buyback(s, k = rnd(0.02, 0.05)) {
+    this.g.causes?.set('Aktienrückkauf');
     const prem = 1.02;
     const acc = (1 - k * prem) / (1 - k);
     this.g.econ.revalue(() => {
@@ -101,6 +103,7 @@ export class Corporate {
 
   #trialResult(t) {
     const g = this.g, s = g.stocks.get(t.symbol);
+    g.causes?.set(`Studienergebnis ${t.drug}`);
     const ok = Math.random() < t.p;
     g.econ.revalue(() => {
       this.trials = this.trials.filter((x) => x !== t);
@@ -156,6 +159,7 @@ export class Corporate {
 
   #settleOffer(o) {
     const g = this.g;
+    g.causes?.set('Übernahmeangebot entschieden');
     const target = g.stocks.get(o.target), bidder = g.stocks.get(o.bidder);
     const ok = Math.random() < o.p;
     const reason = ok ? '' : (o.sameSector && Math.random() < 0.6 ? `${AUTHORITY} untersagt den Zusammenschluss` : 'Mindestannahmeschwelle verfehlt');

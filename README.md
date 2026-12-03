@@ -51,6 +51,14 @@ Standardmäßig läuft das Spiel **in Echtzeit zu echten Börsenzeiten**: Man ka
 - **Staatshaushalt**: Schulden, Defizit, Rating und Risikoaufschlag; Gesetze kosten Geld, Haushaltskrisen bewegen Anleihen.
 - **Szenario-Saisons**: Zinswende, KI-Blase, Energiekrise, Rezession, Schuldenkrise (Admin-Menü).
 
+**Alles erklärt**
+- Hilfe-„?“ an jeder Karte (Worum geht’s, so funktioniert’s, Wirkung im Spiel, Tipp), ausführliches Glossar mit
+  Beispielen, **Handbuch** mit Suche, Begriffen A–Z und Wirkungsketten.
+- **„Warum bewegt sich der Kurs?“** auf jeder Wertpapier-Seite: Ursachen der Veränderung des inneren Werts mit ihrem
+  ungefähren Beitrag. **Klartext** im Orderticket und Hinweise beim ersten Kontakt mit neuen Funktionen.
+- **Käfer-Knopf 🐞**: Spieler melden Fehler mit Screenshot, Client-Protokoll und Fehlermeldungen. Der Bericht wird
+  auf dem Server gespeichert (Admin-Menü → Fehlerberichte) und per E-Mail an die Spielleitung geschickt.
+
 **Echte Nachrichten**
 - RSS-Feeds (Standard: Tagesschau, DW) werden alle paar Minuten abgerufen und ausgewertet. Die Auswertung erkennt
   ganze Wörter auch in Komposita („Strafzölle“, „Stahlwerke“), **Verneinungen** („keine Rezession“), Verstärker
@@ -137,6 +145,11 @@ docker compose logs wibosim | grep Einrichtungscode
 
 Registriere dich im Spiel und gib den Code unter **Profil → Admin einrichten** ein. Alternativ einen festen Code
 in der `.env` setzen (`ADMIN_SETUP_CODE=…`). Sobald es einen Admin gibt, ist die Einrichtung geschlossen.
+
+**Fehlerberichte per E-Mail:** SMTP im Admin-Menü (oder `.env`) einrichten und unter „E-Mail → Fehlerberichte an“
+bzw. `ADMIN_EMAIL` eine Adresse eintragen (leer = alle Admins mit hinterlegter E-Mail-Adresse). Ohne SMTP erscheinen
+die Berichte nur im Admin-Menü unter **Fehlerberichte** (dort mit Screenshot, als erledigt markieren oder löschen).
+Gespeichert wird in `DATA_DIR/bugreports/` (höchstens 200 Berichte); E-Mail-Adressen und Tokens werden vorher entfernt.
 
 ### Update, Rollback, Sicherung
 
@@ -305,6 +318,8 @@ server/src/
   news.js           RSS-Abruf, simulierte Meldungen
   newsanalysis.js   Auswertung von Meldungen (Regelwerk, optional Sprachmodell)
   version.js        Version, Build, Update-Prüfung · changelog.js  Änderungsprotokoll für Spieler
+  causes.js         „Warum bewegt sich der Kurs?“ – Ursachen der Bewertungsänderungen
+  bugreport.js      Fehlerberichte (Speicherung, Schwärzung, E-Mail an Admins)
   bots.js, accounts.js, achievements.js, mailer.js, reports.js, settings.js, migrate.js
 server/public/      Browser-Client und Admin-Menü
 server/scripts/     Balancing-Simulation

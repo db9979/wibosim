@@ -64,6 +64,7 @@ export function applyScenario(g, id) {
   const sc = SCENARIOS[id];
   const m = g.macro;
   g.season.scenario = { id, title: sc.title, desc: sc.desc, done: [] };
+  g.causes?.set(`Szenario: ${sc.title}`);
   m.cbBias = sc.cbBias ?? 0;
   g.econ.revalue(() => {
     Object.assign(m, sc.macro ?? {});

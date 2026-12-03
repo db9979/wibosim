@@ -1,0 +1,134 @@
+// Käfer-Knopf: Fehler melden. Sammelt Fehlermeldungen und die letzten Aktionen (aus net.js), nimmt einen
+// Screenshot der aktuellen Ansicht auf und schickt alles an den Server – von dort geht es per E-Mail an den Admin.
+import { S, loggedIn } from './state.js';
+import { api, trail, errorLog, logError, conn } from './net.js';
+import { toast, openModal } from './ui.js';
+import { esc, $ } from './util.js';
+
+// ---------------------------------------------------------------- Fehler mitschneiden
+function markBug() { const d = $('#bugDot'); if (d) d.hidden = false; }
+addEventListener('error', (e) => { logError(e.message || 'Fehler', e.filename ? `${e.filename.replace(location.origin, '')}:${e.lineno}:${e.colno}` : ''); markBug(); });
+addEventListener('unhandledrejection', (e) => { logError(`Unbehandelt: ${e.reason?.message ?? String(e.reason)}`, e.reason?.stack?.split('\n')[1]?.trim() ?? ''); markBug(); });
+const origErr = console.error.bind(console);
+console.error = (...a) => {
+  try { logError(a.map((x) => (x instanceof Error ? x.message : typeof x === 'string' ? x : JSON.stringify(x))).join(' '), 'console'); } catch { /* egal */ }
+  origErr(...a);
+};
+
+// ---------------------------------------------------------------- Screenshot (ohne Fremdbibliothek)
+// Die Seite wird als SVG mit eingebettetem HTML und allen Styles nachgezeichnet und auf ein Canvas gemalt.
+async function screenshot() {
+  const w = innerWidth, h = innerHeight, sy = scrollY;
+  const css = [...document.styleSheets].map((ss) => { try { return [...ss.cssRules].map((r) => r.cssText).join('\n'); } catch { return ''; } }).join('\n');
+  const live = document.documentElement;
+  const clone = live.cloneNode(true);
+  for (const s of clone.querySelectorAll('script, .modal-bg, #toasts, #glTip')) s.remove();
+  // Formularwerte übernehmen (Passwörter nie)
+  const li = live.querySelectorAll('input, textarea, select'), ci = clone.querySelectorAll('input, textarea, select');
+  li.forEach((el, i) => {
+    const c = ci[i];
+    if (!c) return;
+    if (el.type === 'password') { c.setAttribute('value', ''); return; }
+    if (el.tagName === 'TEXTAREA') c.textContent = el.value;
+    else if (el.tagName === 'SELECT') { for (const [j, o] of [...c.options].entries()) { if (j === el.selectedIndex) o.setAttribute('selected', ''); else o.removeAttribute('selected'); } }
+    else if (el.type === 'checkbox' || el.type === 'radio') { if (el.checked) c.setAttribute('checked', ''); else c.removeAttribute('checked'); }
+    else c.setAttribute('value', el.value);
+  });
+  // Charts (Canvas) als Bild übernehmen
+  const lc = live.querySelectorAll('canvas'), cc = clone.querySelectorAll('canvas');
+  lc.forEach((el, i) => {
+    try {
+      const img = document.createElement('img');
+      img.src = el.toDataURL('image/png');
+      img.setAttribute('style', `width:${el.clientWidth}px;height:${el.clientHeight}px;display:block`);
+      cc[i]?.replaceWith(img);
+    } catch { /* egal */ }
+  });
+  const style = document.createElement('style');
+  style.textContent = css;
+  clone.querySelector('head')?.append(style);
+  clone.setAttribute('style', `${clone.getAttribute('style') ?? ''};width:${w}px`);
+  const full = Math.min(document.documentElement.scrollHeight, sy + h);
+  const xhtml = new XMLSerializer().serializeToString(clone);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${full}"><foreignObject x="0" y="0" width="100%" height="100%">${xhtml}</foreignObject></svg>`;
+  const img = new Image();
+  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  await img.decode();
+  const scale = Math.min(1.5, devicePixelRatio || 1);
+  const cv = document.createElement('canvas');
+  cv.width = Math.round(w * scale); cv.height = Math.round(h * scale);
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = getComputedStyle(document.body).backgroundColor || '#fff';
+  ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.drawImage(img, 0, sy, w, h, 0, 0, cv.width, cv.height);
+  return cv.toDataURL('image/jpeg', 0.82);
+}
+
+// ---------------------------------------------------------------- Kontext
+function context() {
+  const m = S.market;
+  return {
+    Ansicht: S.view, Wertpapier: S.symbol ?? '–', Angemeldet: loggedIn() ? 'ja' : 'nein',
+    Handelsphase: m?.phase ? `${m.phase}${m.after ? ` (${m.after})` : ''}` : '–', Handelstag: m?.day ?? '–', Zeitmodus: m?.timeMode ?? '–',
+    Version: S.info?.version?.label ?? S.info?.version?.version ?? '–', Verbindung: conn.state, Bildschirm: `${innerWidth}×${innerHeight} @${devicePixelRatio}`,
+    Browser: navigator.userAgent, Sprache: navigator.language, Farbschema: document.documentElement.dataset.theme ?? 'System',
+    Uhrzeit: new Date().toLocaleString('de-DE'),
+  };
+}
+
+const KINDS = [['bug', 'Fehler', 'Etwas funktioniert nicht'], ['ui', 'Darstellung', 'Etwas sieht falsch aus'], ['balance', 'Spielregel', 'Etwas ist unfair oder unlogisch'], ['idea', 'Idee', 'Vorschlag für das Spiel']];
+
+export async function openBugReport() {
+  let shot = null;
+  try { shot = await screenshot(); } catch (e) { origErr('[käfer] Screenshot fehlgeschlagen', e); }
+  const errs = errorLog.slice(-40), acts = trail.slice(-40), ctx = context();
+  const { el, close } = openModal(`
+    <h2>🐞 Fehler melden</h2>
+    <p class="muted small">Dein Bericht geht per E-Mail an den Admin. Danke, dass du hilfst, WiBoSim besser zu machen!</p>
+    <form id="bugForm" class="bug-form">
+      <fieldset class="seg" role="radiogroup" aria-label="Art der Meldung"><legend class="sr">Art</legend>
+        ${KINDS.map(([k, l, d], i) => `<label class="seg-radio" title="${esc(d)}"><input type="radio" name="kind" value="${k}" ${i === 0 ? 'checked' : ''}> ${esc(l)}</label>`).join('')}</fieldset>
+      <div class="field"><label for="bugText">Was ist passiert? <span class="muted small">(Pflicht)</span></label>
+        <textarea id="bugText" name="text" rows="4" maxlength="4000" required minlength="10" placeholder="z. B. Ich habe eine Abendorder für NVLT gesendet, dann kam „Zeitüberschreitung“ und die Order war doppelt im Depot."></textarea></div>
+      <div class="field"><label for="bugExp">Was hast du erwartet? <span class="muted small">(optional)</span></label>
+        <textarea id="bugExp" name="expected" rows="2" maxlength="2000"></textarea></div>
+      <fieldset class="bug-incl"><legend>Mitschicken</legend>
+        <label><input type="checkbox" name="shot" ${shot ? 'checked' : 'disabled'}> Screenshot der aktuellen Ansicht${shot ? '' : ' <span class="muted small">(in diesem Browser nicht möglich)</span>'}</label>
+        ${shot ? `<img class="bug-shot" src="${shot}" alt="Vorschau des Screenshots">` : ''}
+        <label><input type="checkbox" name="logs" checked> Technische Protokolle: ${errs.length} Fehlermeldung(en), ${acts.length} letzte Aktion(en)</label>
+        <label><input type="checkbox" name="ctx" checked> Spielstand &amp; Technik (Ansicht, Wertpapier, Phase, Version, Browser)</label>
+        <details><summary>Was genau wird gesendet?</summary>
+          <pre class="bug-pre">${esc(JSON.stringify({ kontext: ctx, fehler: errs, aktionen: acts }, null, 2))}</pre>
+          <p class="muted small">Passwörter, Tokens und E-Mail-Adressen werden vor dem Senden entfernt. Der Server ergänzt seine eigenen Warnungen der letzten 30 Minuten.</p>
+        </details>
+      </fieldset>
+      <div class="dlg-actions"><button type="button" class="btn ghost" data-r="no">Abbrechen</button><button type="submit" class="btn">Bericht senden</button></div>
+    </form>`, { label: 'Fehler melden', wide: true });
+  el.querySelector('[data-r="no"]').addEventListener('click', () => close());
+  el.querySelector('#bugForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.target, fd = new FormData(f);
+    const btn = f.querySelector('[type="submit"]');
+    btn.disabled = true; btn.textContent = 'Wird gesendet …';
+    try {
+      const r = await api('/api/bugreport', {
+        method: 'POST', body: {
+          kind: fd.get('kind'), text: fd.get('text'), expected: fd.get('expected'),
+          screenshot: fd.get('shot') ? shot : null,
+          errors: fd.get('logs') ? errs : [], actions: fd.get('logs') ? acts : [], context: fd.get('ctx') ? ctx : {},
+        },
+      });
+      close();
+      const d = $('#bugDot'); if (d) d.hidden = true;
+      toast(r.mailed ? 'Danke! Dein Bericht ist beim Admin angekommen.' : 'Danke! Dein Bericht ist gespeichert – der Admin sieht ihn im Admin-Menü.', 'ok', { title: 'Fehlerbericht', ms: 6000 });
+    } catch (err) {
+      btn.disabled = false; btn.textContent = 'Bericht senden';
+      toast(err.message, 'err');
+    }
+  });
+  setTimeout(() => el.querySelector('#bugText')?.focus(), 30);
+}
+
+export function initBug() {
+  document.addEventListener('click', (e) => { if (e.target.closest('[data-act="bug"]')) openBugReport(); });
+}

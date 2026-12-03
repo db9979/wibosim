@@ -137,6 +137,7 @@ export class Assets {
 
   /** Vorbörse: Kupons, Förderentscheidungen */
   newDay() {
+    this.g.causes?.set('Rohstoffe & Devisen: Marktlage');
     const g = this.g, cfg = this.cfg;
     for (const s of this.list()) {
       if (s.kind !== 'bond') continue;
@@ -157,6 +158,7 @@ export class Assets {
     const g = this.g, s = this.get('WIBC');
     if (!s) return null;
     ev ??= pick(CRYPTO_EVENTS);
+    g.causes?.set(`Krypto: ${ev.title}`);
     this.hype(s, ev.size * rnd(0.7, 1.3));
     g.addNews({ id: `crypto-${Date.now()}-${Math.floor(Math.random() * 1e4)}`, title: ev.title, source: 'Kryptomarkt', real: false, sentiment: 0, sectors: ev.sectors ?? [], symbol: 'WIBC', affected: ['WIBC'], ts: Date.now() }, false);
     g.log('macro', ev.title);

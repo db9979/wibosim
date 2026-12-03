@@ -69,6 +69,7 @@ export class Agm {
     // Der Markt preist die erwarteten Beschlüsse sofort ein
     let pre = 1;
     for (const it of items) pre *= Math.exp(it.impact * it.p);
+    g.causes?.set('Hauptversammlung angekündigt (Erwartung eingepreist)');
     g.econ.shiftFair(s, pre);
     const when = new Date(m.endsAt).toLocaleString('de-DE', { timeZone: this.cfg.timezone, weekday: 'short', hour: '2-digit', minute: '2-digit' });
     const txt = `${s.name} lädt zur Hauptversammlung (Abstimmung bis ${g.clock.turbo ? 'Ende des nächsten Abendhandels' : when}): ${items.map((i) => i.title).join(', ')}`;
@@ -201,6 +202,7 @@ export class Agm {
       if (ok && it.key === 'buyback') g.corp.buyback(s, it.k);
       if (ok && it.key === 'capital') g.corp.capitalIncrease(s, it.k);
     }
+    g.causes?.set('Beschlüsse der Hauptversammlung');
     if (s) g.econ.shiftFair(s, factor);
     m.results = results;
     m.playerVotes = playerVotes;

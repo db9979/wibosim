@@ -21,11 +21,11 @@ function getTransport() {
 
 export const mailEnabled = () => !!settings.smtp.host;
 
-export async function sendMail(to, subject, text) {
+export async function sendMail(to, subject, text, extra = {}) {
   const t = getTransport();
   if (!t || !to) return false;
   try {
-    await t.sendMail({ from: settings.smtp.from, to, subject: `[WiBoSim] ${subject}`, text: `${text}\n\n— WiBoSim\n${settings.smtp.baseUrl}` });
+    await t.sendMail({ from: settings.smtp.from, to, subject: `[WiBoSim] ${subject}`, text: `${text}\n\n— WiBoSim\n${settings.smtp.baseUrl}`, attachments: extra.attachments });
     return true;
   } catch (e) {
     console.warn(`[mail] Versand an ${to} fehlgeschlagen: ${e.message}`);

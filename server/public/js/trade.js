@@ -5,6 +5,7 @@ import { CandleChart, paint, curveChart } from './charts.js';
 import { toast, ask, gl } from './ui.js';
 import { esc, $, $$, num, int, eur, compact, pct, frac, chg, dirCls, arrow, countdown, now, when, time, timeS, ago, patch, player, meter, safeUrl, store } from './util.js';
 import { renderComments } from './social.js';
+import { firstTime } from './help.js';
 
 const ORDER_TYPES = {
   limit: { label: 'Limit', simple: true },
@@ -98,6 +99,7 @@ export function selectSymbol(sym, { go = false } = {}) {
   if (sym !== S.symbol) {
     S.symbol = sym;
     store.set('symbol', sym);
+    hintForSymbol(S.tickerMap.get(sym));
     S.book = null; S.candles = []; S.company = null;
     subscribe();
     loadCompany();
@@ -190,6 +192,7 @@ function renderStock() {
       <div><h1 class="sym">${esc(t.symbol)}</h1><span class="muted">${esc(t.name)} · ${esc(kind === 'stock' ? (S.info?.sectors?.[t.sector]?.name ?? t.sector) : className(kind))}</span></div>
       <div class="px-big"><span class="num">${num(t.last)} €</span> ${chg(t.change)}</div>
       <div class="badges">${statusBadges(t, { long: true })}</div>
+      <button type="button" class="help-q" data-help="aktie" aria-label="Hilfe: Wertpapier-Seite" title="Hilfe: Wertpapier-Seite">?</button>
       ${loggedIn() ? `<div class="sh-act"><button type="button" class="btn ghost small" data-act="watch" aria-pressed="${watching(t.symbol)}">${watching(t.symbol) ? '★ Gemerkt' : '☆ Merken'}</button>
         <button type="button" class="btn ghost small" data-act="alert">🔔 Kursalarm${alertsOf(t.symbol).length ? ` (${alertsOf(t.symbol).length})` : ''}</button></div>` : ''}
     </div>
@@ -303,12 +306,36 @@ function renderStabs() {
   el._commentsTarget = null; el._anaSym = null;
   if (!c || c.symbol !== S.symbol) { patch(el, '<p class="muted">Lade Daten …</p>'); return; }
   if (stab === 'company') {
-    if (c.kind && c.kind !== 'stock') { patch(el, instrumentHtml(c)); paint($('#instCurve'), curveChart(c.curve)); }
-    else patch(el, companyHtml(c));
+    if (c.kind && c.kind !== 'stock') { patch(el, causesHtml(c) + instrumentHtml(c)); paint($('#instCurve'), curveChart(c.curve)); }
+    else patch(el, causesHtml(c) + companyHtml(c));
   }
   else if (stab === 'lending') patch(el, lendingHtml(c));
   else if (stab === 'holders') patch(el, holdersHtml(c));
   else if (stab === 'news') patch(el, newsList(c.news, c.kind && c.kind !== 'stock' ? 'Keine Meldungen zu diesem Wertpapier.' : 'Keine Meldungen zu diesem Unternehmen.'));
+}
+
+// „Warum bewegt sich der Kurs?“ – Ursachen der Verschiebung des inneren Werts, Rest = Handel/Orderfluss
+function causesHtml(c) {
+  const days = c.causes ?? [];
+  const t = ticker();
+  const today = days.find((d) => d.day === S.market?.day);
+  const bar = (v, max) => `<span class="cz-bar ${v >= 0 ? 'up' : 'down'}" style="width:${Math.min(100, (Math.abs(v) / max) * 100).toFixed(0)}%"></span>`;
+  const rows = (items, total) => {
+    const max = Math.max(0.1, ...items.map((x) => Math.abs(x.pct)), Math.abs(total ?? 0));
+    return items.map((x) => `<li><span class="cz-lbl">${esc(x.label)}</span><span class="cz-val ${x.pct >= 0 ? 'up' : 'down'}">${x.pct >= 0 ? '+' : ''}${num(x.pct, 2)} %</span>${bar(x.pct, max)}</li>`).join('');
+  };
+  let body;
+  if (today && t) {
+    const sum = today.items.reduce((a, x) => a + x.pct, 0);
+    const rest = (t.change ?? 0) - sum;
+    const items = [...today.items, ...(Math.abs(rest) >= 0.05 ? [{ label: 'Handel & Orderfluss (Rest)', pct: rest }] : [])];
+    body = `<p class="small">Heute ${t.change >= 0 ? '+' : ''}${num(t.change ?? 0, 2)} % – davon:</p><ul class="plain cz">${rows(items, t.change)}</ul>`;
+  } else body = '<p class="muted small">Heute gab es noch kein Ereignis, das den inneren Wert verschoben hat – Bewegungen kommen aus Angebot und Nachfrage im Orderbuch.</p>';
+  const older = days.filter((d) => d !== today).slice(0, 2);
+  return `<details class="causes" ${today ? 'open' : ''}><summary><b>Warum bewegt sich der Kurs?</b> <button type="button" class="help-q" data-term="Innerer Wert" aria-label="Erklärung: innerer Wert">?</button></summary>
+    ${body}
+    ${older.map((d) => `<p class="small muted">Handelstag ${int(d.day)}:</p><ul class="plain cz">${rows(d.items)}</ul>`).join('')}
+    <p class="muted small">Ungefähre Beiträge zur Veränderung des inneren Werts. Der Kurs folgt mit Verzögerung; Überreaktionen durch große Orders laufen zurück.</p></details>`;
 }
 
 function companyHtml(c) {
@@ -608,7 +635,7 @@ function renderBook() {
 // ================================================================ Orderticket
 function ticketHtml() {
   return `<form id="ticket" class="ticket" novalidate aria-label="Orderticket">
-    <div class="card-h"><h2 class="h-inline">Order <span id="tSym"></span></h2>
+    <div class="card-h"><h2 class="h-inline">Order <span id="tSym"></span></h2><button type="button" class="help-q" data-help="order" aria-label="Hilfe: Orderticket" title="Hilfe: Orderticket">?</button>
       <label class="switch" title="Blendet fortgeschrittene Orderarten aus"><input type="checkbox" id="simpleToggle"><span>Einsteiger-Modus</span></label></div>
     <div class="body">
       <div class="seg" id="accSeg" role="group" aria-label="Konto" hidden>
@@ -673,6 +700,7 @@ function typeOptions() {
 
 function setSide(s) {
   side = s;
+  if (s === 'sell' && loggedIn() && position() <= 0) firstTime('short', 'Leerverkauf', 'Ohne Bestand verkaufst du leer: Du leihst dir die Aktien und verdienst, wenn der Kurs fällt – mit Leihzins, Sicherheiten und Rückrufrisiko.', { term: 'Leerverkauf' });
   for (const b of $$('#ticket [data-side]')) b.setAttribute('aria-pressed', String(b.dataset.side === s));
   $('#ticket .seg.side').dataset.on = s;
   syncTicketDefaults(false);
@@ -795,6 +823,8 @@ function updateTicket() {
       hints.push(`<span class="warn">${gl('Leerverkauf')} von ${int(shortQty)} St.</span> Leihzins ${frac(t?.borrowRate, 1)} p. a.${t?.htb ? ' – <b>HTB</b>, Leihe knapp.' : ''} Short-Kapazität ${eur(p?.shortCapacity)}.`);
     }
   }
+  const plain = klartext({ t, type, qty, px, notional, fee, pos, p, cond });
+  if (plain) hints.unshift(`<span class="klartext">${plain}</span>`);
   if (t && (type === 'limit' || type === 'stoplimit') && px && Math.abs(px / t.last - 1) > 0.2) hints.push('<span class="warn">Limit weicht mehr als 20 % vom Kurs ab – wird abgelehnt.</span>');
   if (eveOn(t)) {
     if (!['market', 'limit'].includes(type)) hints.push('<span class="warn">Im Abendhandel nur Market- oder Limit-Orders.</span>');
@@ -828,6 +858,47 @@ function updateTicket() {
   btn.textContent = `${verb}${qty > 0 ? ` ${int(qty)} × ${S.symbol}` : ''}`;
   btn.disabled = !loggedIn();
   v('oLogin').hidden = loggedIn();
+}
+
+function hintForSymbol(t) {
+  if (!t || !loggedIn()) return;
+  const k = kindOf(t);
+  if (k === 'crypto') firstTime('crypto', 'WiboCoin', 'Kryptowährung: handelt rund um die Uhr, schwankt stark, lebt von Hype – und lässt sich nicht leerverkaufen.', { term: 'Kryptowährung' });
+  else if (k === 'bond') firstTime('bond', 'Anleihen', 'Anleihen zahlen einen festen Kupon. Steigen die Zinsen, fällt ihr Kurs – wie stark, sagt die Duration.', { term: 'Rendite' });
+  else if (t.ipoDay !== null && t.ipoDay !== undefined) firstTime('ipoStock', 'Frischer Börsengang', 'Diese Aktie ist neu an der Börse – die ersten Tage schwanken besonders stark.', { term: 'Börsengang' });
+}
+
+// Klartext: Was passiert mit dieser Order – in einem Satz, mit den wichtigsten Zahlen
+function klartext({ t, type, qty, px, notional, fee, pos, p, cond }) {
+  if (!t || !(qty > 0)) return '';
+  const sym = esc(S.symbol);
+  const verb = side === 'buy' ? 'kaufst' : 'verkaufst';
+  const shortQty = side === 'sell' ? Math.max(0, qty - Math.max(0, pos)) : 0;
+  const cover = side === 'buy' && pos < 0 ? Math.min(qty, -pos) : 0;
+  let how;
+  if (eveOn(t)) how = `sofort beim Market Maker zu ca. <b>${num(px)} €</b> (${t.eve.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'})`;
+  else if (cond) {
+    const trig = type === 'trailing' ? `${num(val('oTrail') ?? 5)} % Abstand, mitlaufend` : `Auslöser ${num(val('oTrigger'))} €`;
+    how = `erst, wenn der Kurs den Auslöser erreicht (${trig}) – dann ${type === 'stoplimit' ? `mit Limit ${num(val('oPrice'))} €` : 'zum nächsten verfügbaren Preis'}`;
+  } else if (t.status !== 'continuous') how = type === 'market' ? 'in der nächsten Auktion zum Auktionspreis' : `in der nächsten Auktion, höchstens/mindestens zu <b>${num(px)} €</b>`;
+  else if (type === 'market') how = `sofort zu ca. <b>${num(px)} €</b> (bei großen Mengen evtl. etwas ${side === 'buy' ? 'teurer' : 'billiger'})`;
+  else {
+    const now = side === 'buy' ? t.ask > 0 && px >= t.ask : t.bid > 0 && px <= t.bid;
+    how = now ? `sofort zu ${side === 'buy' ? 'höchstens' : 'mindestens'} <b>${num(px)} €</b>` : `sobald jemand zu <b>${num(px)} €</b> ${side === 'buy' ? 'verkauft' : 'kauft'} – bis dahin wartet die Order im Buch`;
+  }
+  let s = `<b>Klartext:</b> Du ${verb} ${int(qty)} × ${sym} ${how}.`;
+  if (notional && fee !== null) s += ` ${side === 'buy' ? 'Kosten' : 'Erlös'} ca. <b>${eur(side === 'buy' ? notional + fee : notional - fee)}</b> inkl. ${eur(fee)} Gebühren.`;
+  if (cover) s += ` Damit deckst du ${int(cover)} St. deiner Short-Position ein.`;
+  if (shortQty > 0 && !t.noShort && px) {
+    const sn = shortQty * px;
+    const rate = t.borrowRate ?? 0.01;
+    s += ` Davon ${int(shortQty)} St. als <b>Leerverkauf</b>: Leihzins ca. ${eur((sn * rate) / 365)} pro Tag, gebundene Sicherheit ca. ${eur(sn * 0.5)}. Steigt der Kurs, verlierst du.`;
+  } else if (side === 'buy' && p && notional && !cover) {
+    s += ` Danach: ${int(Math.max(0, pos) + qty)} St. im Depot, Kaufkraft ca. ${eur(Math.max(0, p.available - notional - (fee ?? 0)))}.`;
+  } else if (side === 'sell' && pos > 0 && qty <= pos) {
+    s += qty === pos ? ' Damit ist die Position geschlossen.' : ` Danach: ${int(pos - qty)} St. im Depot.`;
+  }
+  return s;
 }
 
 function buildOrder() {

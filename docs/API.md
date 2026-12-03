@@ -310,3 +310,16 @@ Gruppe „KI-Auswertung“: `news.llmEnabled`, `news.llmUrl` (OpenAI-kompatibel,
   Einstellungen `analysesEnabled`, `analysisDays`. Zustand `meta.analyses`.
 - **Politik am Abend**: `polEveningVotes` – im Echtzeitbetrieb enden Abstimmungen um 20 Uhr Ortszeit. Wahlkampf am Wochenende
   und TV-Duell erzeugen Nachrichten (Quelle „Wahlkampf“) und Umfragen. `weekendCrypto`: Krypto-Ereignisse am Wochenende.
+
+## Hilfe, Kursursachen und Fehlerberichte
+
+- **Kursursachen**: `company` liefert zusätzlich `causes: [{day, items: [{label, pct, ts, n}]}]` – die größten Beiträge
+  (Prozent) zur Veränderung des inneren Werts der letzten drei Handelstage, neueste zuerst. Labels z. B.
+  „Nachricht: …“, „Quartalszahlen & Unternehmensdaten“, „Zinsentscheid der Zentralbank“, „Gesetz beschlossen: …“.
+  Der Rest der Tagesveränderung ist Handel/Orderfluss. Zustand `meta.causes`.
+- **Fehlerbericht** `POST /api/bugreport` (Anmeldung optional, max. 4 MB, 6/h je IP und 3/h je Spieler):
+  `{kind: 'bug'|'ui'|'balance'|'idea', text (≥ 10 Zeichen), expected?, context?, trail?[], errors?[], screenshot?: 'data:image/jpeg;base64,…'}`
+  → `{ok, id, mailed}`. Speichert in `DATA_DIR/bugreports/<datum-id>/` (report.json, screenshot) und mailt an
+  Einstellung `bugTo` (`ADMIN_EMAIL`) bzw. alle Admins mit E-Mail-Adresse.
+- **Admin**: `GET /api/admin/bugs` (Liste), `GET /api/admin/bugs/:id`, `GET /api/admin/bugs/:id/screenshot`,
+  `POST /api/admin/bugs/:id/done` (`{done}`), `DELETE /api/admin/bugs/:id` (im Audit-Log).

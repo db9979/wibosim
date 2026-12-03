@@ -69,6 +69,7 @@ export class Economy {
   shiftFair(s, factor) {
     if (!Number.isFinite(factor) || factor <= 0) return;
     s.fair *= factor;
+    this.g.causes?.record(s, factor);
     if (Math.abs(factor - 1) > 0.005) {
       s.book.cancelAllOf(`bot:mm:${s.symbol}`);
       if (s.mmState) s.mmState.mid = 0;
@@ -186,6 +187,7 @@ export class Economy {
       b.impact += c.impact; b.causes.add(c.cause); b.from.add(c.from);
     }
     for (const [sec, b] of Object.entries(bySector)) {
+      g.causes?.set(`Lieferkette: ${[...b.causes].join(', ')}`);
       const imp = clamp(b.impact, -0.06, 0.06);
       const affected = [];
       for (const s of g.stocks.values()) if (s.sector === sec && s.kind === 'stock') { this.shiftFair(s, 1 + imp); bumpVol(s, 1 + Math.abs(imp) * 20); affected.push(s.symbol); }
@@ -244,6 +246,7 @@ export class Economy {
   }
 
   #forwardGuidance() {
+    this.g.causes?.set('Zinssignal der Zentralbank');
     const hint = councilVote(this.macro, { useTrue: true, noise: 0.15 }).decision;
     const word = hint > 0 ? 'eine Zinsanhebung' : hint < 0 ? 'eine Zinssenkung' : 'eine Zinspause';
     this.#expect(hint);
@@ -254,6 +257,7 @@ export class Economy {
 
   #decide() {
     const g = this.g, m = this.macro;
+    g.causes?.set('Zinsentscheid der Zentralbank');
     this.cbAt = 0;
     const { decision, votes } = councilVote(m);
     const expected = this.cbExpect?.mean ?? 0;
@@ -289,6 +293,7 @@ export class Economy {
 
   #runFundamentals(s) {
     const g = this.g;
+    g.causes?.set('Quartalszahlen & Unternehmensdaten');
     const before = this.valueOf(s, this.ctx());
     for (const ev of dailyFundamentals(s, g.day, this.macro, this.cfg.quarterDays)) {
       if (ev.kind === 'earnings') {

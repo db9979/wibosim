@@ -17,9 +17,11 @@ import { startTour } from './js/tutorial.js';
 import { initTheme, setTheme } from './js/theme.js';
 import { initVersion, mountVersion } from './js/version.js';
 import { initNextStep, renderNextStep } from './js/nextstep.js';
+import { initBug } from './js/bug.js';
+import { initHelp, showHandbook, hintsForView, firstTime } from './js/help.js';
 
 const PHASE_SHORT = { closed: 'Börse geschlossen', preopen: 'Vorbörse', opening: 'Eröffnungsauktion', continuous: 'Fortlaufender Handel', closing: 'Schlussauktion' };
-const VIEWS = ['markt', 'handeln', 'depot', 'termine', 'parlament', 'battles', 'clans', 'fortschritt', 'community', 'news', 'mehr'];
+const VIEWS = ['markt', 'handeln', 'depot', 'termine', 'parlament', 'battles', 'clans', 'fortschritt', 'community', 'news', 'hilfe', 'mehr'];
 const isMobile = () => matchMedia('(max-width: 760px)').matches;
 let tourRunning = false;
 
@@ -44,15 +46,17 @@ function go(view, opt = {}) {
   else if (view === 'fortschritt') showProgress(opt.tab);
   else if (view === 'community') showCommunity();
   else if (view === 'news') showNews();
+  else if (view === 'hilfe') showHandbook();
   else if (view === 'mehr') renderMore();
   renderNextStep();
+  if (!tourRunning) setTimeout(() => hintsForView(view, S), 1500);
   if (!opt.keepScroll && !tourRunning) window.scrollTo({ top: 0 });
 }
 
 function renderMore() {
   const items = [
     ['termine', '📅', 'Termine & Morgenbriefing'], ['parlament', '🏛️', 'Politik & Parlament'], ['battles', '⚔️', 'Battles & Turniere'], ['clans', '🛡️', 'Clans & Fonds'],
-    ['fortschritt', '⭐', 'Aufgaben, Ligen & Ranglisten'], ['community', '👥', 'Freunde & Posteingang'], ['news', '📰', 'Nachrichten & Konjunktur'],
+    ['fortschritt', '⭐', 'Aufgaben, Ligen & Ranglisten'], ['community', '👥', 'Freunde & Posteingang'], ['news', '📰', 'Nachrichten & Konjunktur'], ['hilfe', '📖', 'Handbuch & Begriffe'],
   ];
   $('#v-mehr').innerHTML = `<div class="page"><div class="more-grid">
     ${items.map(([v, i, t]) => `<button type="button" class="more-item" data-act="view" data-view="${v}"><span aria-hidden="true">${i}</span>${esc(t)}</button>`).join('')}
@@ -60,6 +64,7 @@ function renderMore() {
       <button type="button" class="more-item" data-act="user"><span aria-hidden="true">⚙️</span>Profil &amp; Einstellungen</button>
       <button type="button" class="more-item" data-act="tutorial"><span aria-hidden="true">🎓</span>Einführung</button>`
     : '<button type="button" class="more-item" data-act="login"><span aria-hidden="true">🔑</span>Anmelden / Registrieren</button>'}
+    <button type="button" class="more-item" data-act="bug"><span aria-hidden="true">🐞</span>Fehler melden</button>
     <button type="button" class="more-item" data-act="changelog"><span aria-hidden="true">🆕</span>Was ist neu?${S.version?.version ? ` <small class="muted">v${esc(S.version.version)}</small>` : ''}</button>
   </div></div>`;
 }
@@ -227,7 +232,10 @@ function wire() {
     changed('market');
     const prevAfter = S.market?._after ?? null;
     S.market._after = m.phase.after ?? null;
-    if (m.phase.after && m.phase.after !== prevAfter) toast(`${m.phase.label} geöffnet – sofort handeln über den Market Maker.`, 'info', { title: 'Börsenuhr', ms: 4500 });
+    if (m.phase.after && m.phase.after !== prevAfter) {
+      toast(`${m.phase.label} geöffnet – sofort handeln über den Market Maker.`, 'info', { title: 'Börsenuhr', ms: 4500 });
+      if (loggedIn()) setTimeout(() => firstTime('evening', 'Abendhandel', 'Nach Börsenschluss handelst du sofort mit einem Market Maker – mit breiterem Spread und begrenzter Größe. Der Abendkurs zeigt, wohin die Eröffnung tendiert.', { term: 'Abendhandel' }), 5000);
+    }
     else if (prev && prev !== m.phase.phase && ['opening', 'continuous', 'closed'].includes(m.phase.phase)) toast(`${m.phase.label}`, 'info', { title: 'Börsenuhr', ms: 3500 });
   });
   on('book', (m) => tradeHooks.onBook(m));
@@ -325,6 +333,8 @@ async function main() {
   initProgress();
   initSocial(go);
   initNextStep();
+  initBug();
+  initHelp(go);
   sub('tutorial', () => runTour());
   sub('profile', () => { renderUser(); if (S.view === 'mehr') renderMore(); });
   sub('inbox', () => { if (S.view === 'mehr') renderMore(); });
