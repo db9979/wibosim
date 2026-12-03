@@ -59,3 +59,18 @@ test('Einstellungen: Sprachmodell-Endpunkt, Feeds und Links nur http(s); Aufzäh
   assert.equal(JSON.stringify(settings), before);
   assert.equal(({}).polluted, undefined);
 });
+
+test('Bracket: Auslöser müssen endlich und marktnah sein (Infinity würde nach dem Neustart als null sofort auslösen)', async () => {
+  const ctx = setup();
+  const { g } = ctx;
+  const a = await player(g, 'Bracket');
+  toContinuous(ctx);
+  const last = g.stocks.get('RHBK').last;
+  for (const b of [{ tpTrigger: 'Infinity' }, { tpTrigger: 1e300 }, { stopTrigger: last * 0.001 }, { stopTrigger: '-Infinity' }]) {
+    assert.throws(() => g.placeOrder(a, { symbol: 'RHBK', side: 'buy', type: 'market', qty: 5, bracket: b }), /Bracket/, JSON.stringify(b));
+  }
+  assert.equal(g.ex.condOrders.length, 0);
+  assert.equal(a.positions.RHBK, undefined, 'abgelehnte Order wurde nicht ausgeführt');
+  g.placeOrder(a, { symbol: 'RHBK', side: 'buy', type: 'market', qty: 5, bracket: { stopTrigger: last * 0.9, tpTrigger: last * 1.1 } });
+  assert.equal(g.ex.condOrders.length, 2);
+});

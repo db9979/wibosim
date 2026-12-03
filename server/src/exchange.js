@@ -248,6 +248,11 @@ export class Exchange {
   #validateBracket(s, side, b, ref) {
     const out = {};
     const exitSide = side === 'buy' ? 'sell' : 'buy';
+    if (!b || typeof b !== 'object') return null;
+    // wie bei Stop-Orders: endlich und höchstens 30 % vom Kurs (Infinity würde als null gespeichert und nach dem Neustart sofort auslösen)
+    for (const k of ['stopTrigger', 'tpTrigger']) {
+      if (b[k] && !(Number.isFinite(Number(b[k])) && Math.abs(Number(b[k]) / ref - 1) <= 0.3)) throw new Error('Bracket: Auslöser höchstens 30 % vom Kurs entfernt');
+    }
     if (b.trailPct) {
       const t = Number(b.trailPct) / 100;
       if (!(t >= 0.005 && t <= 0.3)) throw new Error('Bracket: Trailing-Abstand 0,5–30 %');
