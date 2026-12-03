@@ -32,12 +32,13 @@ const TEMPLATES = [
 ];
 
 export function simulatedNews() {
-  const [title, sentiment, sector] = TEMPLATES[Math.floor(Math.random() * TEMPLATES.length)];
+  const [tpl, sentiment, sector] = TEMPLATES[Math.floor(Math.random() * TEMPLATES.length)];
+  const title = tpl.replace('{s}', 'Maschinenbau');
   const a = analyze(title);
   return {
     analysis: { by: 'regeln', topics: a.topics, sectorImpact: a.sectorImpact, strength: Math.max(0.5, a.strength), reasons: a.reasons },
     id: `sim-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    title: title.replace('{s}', 'Maschinenbau'),
+    title,
     source: 'WiBo-Ticker (simuliert)',
     url: null,
     real: false,

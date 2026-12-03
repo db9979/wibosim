@@ -24,46 +24,86 @@ const TOPIC_POLARITY = { oil: -0.5, rates: -0.5, inflation: -0.6, usd: 0, gold: 
 
 // ------------------------------------------------------------ Wortzerlegung
 const UMLAUT = /[^a-z0-9äöüß%]+/g;
-export function tokenize(text) {
-  return String(text ?? '').toLowerCase()
-    .replace(/[„“”"'’‘»«]/g, ' ')
-    .replace(/(\w)-(\w)/g, '$1$2')          // „E-Auto“ → „eauto“, „US-Zölle“ → „uszölle“
-    .split(UMLAUT).filter(Boolean);
+// Satzzeichen, die einen Satzteil beenden („Ölpreis steigt: …“, „Dax bricht ein – …“); Komma/Punkt nur ohne Ziffer danach („0,25“)
+const CLAUSE = /[:;!?–—]|\s-\s|[,.](?!\d)/;
+/**
+ * Wörter in Kleinbuchstaben. Bindestriche verbinden („E-Auto“ → „eauto“, „US-Zölle“ → „uszölle“); mit { split: true }
+ * werden sie getrennt („Commerzbank-Aktie“ → „commerzbank“, „aktie“ – für die Branchen). Das Ergebnis trägt (nicht
+ * aufzählbar) `ends`: die Positionen, an denen ein Satzteil endet – für getrennte Verbzusätze wie „zieht … an“.
+ */
+export function tokenize(text, { split = false } = {}) {
+  const toks = [], ends = new Set();
+  for (const part of String(text ?? '').toLowerCase().replace(/[„“”"'’‘»«]/g, ' ').split(CLAUSE)) {
+    const w = (split ? part.replace(/-/g, ' ') : part.replace(/(\w)-(\w)/g, '$1$2')).split(UMLAUT).filter(Boolean);
+    if (!w.length) continue;
+    toks.push(...w);
+    ends.add(toks.length - 1);
+  }
+  Object.defineProperty(toks, 'ends', { value: ends });
+  return toks;
 }
+
+// Wörter, die zwar mit einem Muster beginnen oder enden, aber etwas anderes bedeuten („Autorin“, „Messerangriff“, „Netzwerk“)
+const FALSE_FRIENDS = ['autor', 'autorit', 'autobahn', 'messerangriff', 'messerattacke', 'tarifkonflikt', 'interessenkonflikt', 'ausrüstung',
+  'datenbank', 'ersatzbank', 'sitzbank', 'werkbank', 'parkbank', 'anklagebank', 'feuerwerk', 'netzwerk', 'handwerk', 'regelwerk',
+  'kunstwerk', 'meisterwerk', 'lebenswerk', 'hilfswerk', 'bauwerk', 'uhrwerk', 'bollwerk', 'flüchtlingsstr', 'besucherstr', 'touristenstr',
+  'golfstrom', 'atomwaff', 'handelskrieg', 'biontech'];
+const falseFriend = (t) => FALSE_FRIENDS.some((f) => t.startsWith(f));
+// Verbzusätze, die im Satz getrennt am Ende stehen: „Verbraucherpreise ziehen wieder an“, „Dax bricht nach Zollankündigung ein“
+const PARTICLES = new Set(['an', 'zu', 'ein', 'ab', 'nach', 'zurück', 'auf']);
 
 /**
  * Muster: „wort“ = genau dieses Wort · „wort*“ = Wortanfang · „*wort“ = Wortende (Kompositum) ·
- * „*wort*“ = irgendwo im Wort (nur für lange, eindeutige Stämme) · „a b“ = Wortfolge
+ * „*wort*“ = irgendwo im Wort (nur für lange, eindeutige Stämme) · „a b“ = Wortfolge · „?“ = ein beliebiges Wort.
+ * Endet eine Wortfolge auf einen Verbzusatz („zieht an“), dürfen bis zu drei Wörter dazwischen stehen, sofern der
+ * Zusatz den Satzteil beendet („zieht kräftig an“). test() liefert die Länge des Treffers (0 = kein Treffer).
  */
 function compile(pattern) {
-  const parts = pattern.split(' ').map((p) => {
+  const words = pattern.split(' ');
+  const parts = words.map((p) => {
+    if (p === '?') return () => true;
     const pre = p.startsWith('*'), post = p.endsWith('*');
     const w = p.replace(/^\*|\*$/g, '');
-    if (pre && post) return (t) => t.includes(w);
-    if (post) return (t) => t.startsWith(w);
-    if (pre) return (t) => t.endsWith(w);
+    if (pre && post) return (t) => t.includes(w) && !falseFriend(t);
+    if (post) return (t) => t.startsWith(w) && !falseFriend(t);
+    if (pre) return (t) => t.endsWith(w) && !falseFriend(t);
     return (t) => t === w;
   });
-  return { pattern, len: parts.length, test: (toks, i) => parts.every((f, k) => toks[i + k] !== undefined && f(toks[i + k])) };
+  const n = parts.length;
+  const sep = n > 1 && PARTICLES.has(words[n - 1]);
+  const test = (toks, i) => {
+    for (let k = 0; k < n - 1; k++) if (toks[i + k] === undefined || !parts[k](toks[i + k])) return 0;
+    const last = i + n - 1;
+    if (toks[last] !== undefined && parts[n - 1](toks[last])) return n;
+    if (!sep) return 0;
+    for (let j = last + 1; j <= last + 3 && j < toks.length; j++) {
+      if (toks.ends?.has(j - 1)) return 0;                       // nicht über das Satzteilende hinweg
+      if (parts[n - 1](toks[j])) return toks.ends?.has(j) ? j - i + 1 : 0;
+    }
+    return 0;
+  };
+  return { pattern, len: n, test };
 }
 const lex = (obj) => Object.entries(obj).map(([p, v]) => ({ ...compile(p), v }));
 
 // ------------------------------------------------------------ Wortlisten
 // Stimmung (Gewicht): nur Wörter, die für sich genommen gut oder schlecht sind – Richtungswörter wie „steigt“ zählen erst mit Thema
 const MOOD = lex({
-  'aufschwung*': 1.5, 'erholung*': 1, 'erholt*': 1, 'boom*': 1.2, 'rekordumsatz*': 1, 'rekordgewinn*': 1, 'rekordergebnis*': 1, 'rekordauftrag*': 1, 'durchbruch*': 1.2,
-  'einigung*': 0.8, 'geeinigt': 0.8, 'entlastung*': 0.8, 'entlastet': 0.6, 'förderprogramm*': 0.6, 'investitionsoffensive': 1,
+  'aufschwung*': 1.5, 'erholung*': 1, 'erholt*': 1, 'erfolg': 0.8, 'erfolgreich': 0.6, 'boom*': 1.2, 'rekordumsatz*': 1, 'rekordgewinn*': 1, 'rekordergebnis*': 1, 'rekordauftrag*': 1, 'durchbruch*': 1.2,
+  'einigung*': 0.8, 'geeinigt': 0.8, 'einigen sich': 0.8, 'einigt sich': 0.8, 'entlastung*': 0.8, 'entlastet': 0.6, 'förderprogramm*': 0.6, 'investitionsoffensive': 1,
   'optimis*': 1, 'zuversicht*': 1, 'übertrifft': 1, 'übertroffen': 1, 'übertreffen': 1, 'gewinnsprung': 1.2, 'rückenwind': 0.8,
   'genehmig*': 0.5, 'zulassung': 0.5, 'investiert': 0.4, 'investieren': 0.4, 'investition*': 0.4, 'milliardeninvestition*': 0.8, 'milliardenauftrag*': 1.2, 'großauftrag*': 1, 'auftragsplus': 1, 'kaufprämie': 0.5,
   'wachstum': 0.8, 'wächst': 0.6, 'aufwärts*': 0.8, 'stabilisier*': 0.5, 'bessert*': 0.6, 'verbessert*': 0.6,
   'krise*': -1.2, '*krise': -1.2, 'rezession*': -1.5, 'einbruch*': -1.2, 'eingebrochen': -1.2, 'brechen ein': -1.2, 'bricht ein': -1.2,
   'insolvenz*': -1.5, 'pleite*': -1.5, 'streik*': -0.8, '*streik': -0.8, 'warnt': -0.6, 'warnung*': -0.6, 'gewinnwarnung*': -1.5,
-  'stellenabbau': -1.2, 'entlassung*': -1, 'sanktion*': -0.8, 'angst': -0.8, 'ängste': -0.8, 'sorge*': -0.6, 'schwäche*': -0.8,
-  'schwach': -0.6, 'schwächelt': -0.8, 'flaute': -0.8, 'abschwung': -1.2, 'verlust*': -0.8, 'milliardenverlust*': -1.2,
+  'stellenabbau': -1.2, 'entlassung*': -1, 'sanktion*': -0.8, 'angst': -0.8, 'ängste': -0.8, 'sorge': -0.6, 'sorgen um': -0.6, 'sorgen vor': -0.6,
+  'besorgnis*': -0.6, 'schwäche*': -0.8, 'schwach*': -0.6, 'schwächelt': -0.8, 'flaute': -0.8, 'abschwung': -1.2, 'verlust*': -0.8, 'milliardenverlust*': -1.2,
   'enttäusch*': -1, 'pessimis*': -1, 'verunsicher*': -0.8, 'unsicherheit*': -0.6, 'skandal*': -0.8, 'betrug*': -0.8,
-  'razzia': -0.6, 'rückruf*': -0.8, 'engpass*': -0.8, '*engpass': -0.8, 'lieferprobleme': -0.8, 'kurzarbeit': -0.8,
+  'razzia': -0.6, 'rückruf*': -0.8, 'ruft zurück': -0.8, 'rufen zurück': -0.8, 'schleppend': -0.6, 'engpass*': -0.8, '*engpass': -0.8, 'lieferprobleme': -0.8, 'kurzarbeit': -0.8,
   'abwärts*': -0.8, 'crash*': -1.5, 'ausverkauf': -1, 'turbulenz*': -0.8, 'beben': -0.6, 'gescheitert': -0.8, 'scheitert': -0.8,
-  'cyberangriff*': -1, 'hackerangriff*': -1,
+  'cyberangriff*': -1, 'hackerangriff*': -1, 'verfehlt': -1, 'verfehlen': -1, 'verfehlte': -1, 'hinter den erwartungen': -0.8,
+  'jobabbau': -1.2, 'personalabbau': -1.2, 'arbeitsplatzabbau': -1.2, 'stellenstreichung*': -1.2, 'streicht stellen': -1.2, 'streicht ? stellen': -1.2,
+  'streichen stellen': -1.2, 'streichen ? stellen': -1.2, 'werksschließung*': -1, 'standortschließung*': -1, 'schließt ? werke': -1, 'schließt ? werk': -1,
 });
 
 // Richtungswörter (für Themen und Kennzahlen)
@@ -73,16 +113,17 @@ const UP = lex({
   'höher': 0.8, 'höchststand': 1.2, 'jahreshoch': 1.2, 'rekordhoch': 1.2, 'mehrjahreshoch': 1.2, 'erhöht': 1, 'erhöhen': 1, 'erhöhung*': 1,
   'hebt': 1, 'anheben': 1, 'anhebung*': 1, 'angehoben': 1, 'verteuer*': 1, 'teurer': 1, 'zieht an': 1, 'ziehen an': 1, 'plus': 0.8,
   'wächst': 1, 'wachsen': 1, 'gewachsen': 1, 'zunahme': 1, 'nimmt zu': 1, 'nehmen zu': 1, 'aufwärts': 1, 'kräftiger': 0.6, 'stärker': 0.6,
-  'verschärf*': 1, 'droht': 0.6, 'drohen': 0.6, 'ausgeweitet': 0.8,
+  'verschärf*': 1, 'droht': 0.6, 'drohen': 0.6, 'ausgeweitet': 0.8, 'hellt sich auf': 0.8, 'hellen sich auf': 0.8, 'aufgehellt': 0.8,
 });
 const DOWN = lex({
   'sinkt': 1, 'sinken': 1, 'sank': 1, 'sanken': 1, 'gesunken': 1, 'fällt': 1, 'fallen': 1, 'gefallen': 1, 'fiel': 1, 'fielen': 1,
   'rückgang': 1, '*rückgang': 1, 'rückläufig': 1, 'senkt': 1, 'senken': 1, 'gesenkt': 1, 'senkung*': 1, 'minus': 0.8,
   'bricht ein': 1.3, 'brechen ein': 1.3, 'eingebrochen': 1.3, 'einbruch': 1.3, 'verbillig*': 1, 'billiger': 1, 'günstiger': 0.8,
-  'schrumpft': 1, 'schrumpfen': 1, 'geschrumpft': 1, 'gibt nach': 0.8, 'geben nach': 0.8, 'nachgegeben': 0.8, 'tiefststand': 1.2,
+  'schrumpft': 1, 'schrumpfen': 1, 'geschrumpft': 1, 'gibt nach': 0.8, 'geben nach': 0.8, 'schwächt sich ab': 0.8, 'schwächen sich ab': 0.8, 'abgeschwächt': 0.8, 'flaut ab': 0.8, 'flauen ab': 0.8, 'abgeflaut': 0.8, 'nachgegeben': 0.8, 'tiefststand': 1.2,
   'jahrestief': 1.2, 'mehrjahrestief': 1.2, 'abschwächung': 0.8, 'schwächer': 0.8, 'verliert': 1, 'verlieren': 1, 'verloren': 1,
   'kürzt': 1, 'kürzen': 1, 'gekürzt': 1, 'kürzung*': 1, 'drosselt': 1, 'drosseln': 1, 'gedrosselt': 1, 'abnahme': 1, 'nimmt ab': 1,
   'entspannt': 0.8, 'entspannung': 0.8, 'lockert': 0.8, 'lockerung*': 0.8, 'niedriger': 0.8, 'abwärts': 1, 'stagniert': 0.4,
+  'geht zurück': 1, 'gehen zurück': 1, 'ging zurück': 1, 'gingen zurück': 1, 'zurückgegangen': 1, 'trübt sich ein': 0.8, 'trüben sich ein': 0.8, 'eingetrübt': 0.8,
 });
 
 // Themen: Muster → Thema; mit eigenem Vorzeichen (dir), sonst Richtung aus der Umgebung
@@ -110,10 +151,11 @@ const TOPIC_WORDS = lex({
   'waffenruhe': { t: 'risk', dir: -1 }, 'waffenstillstand*': { t: 'risk', dir: -1 }, 'friedens*': { t: 'risk', dir: -1, w: 0.8 },
   'deeskalation': { t: 'risk', dir: -1 }, 'feuerpause': { t: 'risk', dir: -1 },
   'zoll': { t: 'tariffs', dir: 1 }, 'zölle': { t: 'tariffs', dir: 1 }, '*zoll': { t: 'tariffs', dir: 1 }, '*zölle': { t: 'tariffs', dir: 1 },
-  '*zöllen': { t: 'tariffs', dir: 1 }, 'handelsstreit*': { t: 'tariffs', dir: 1 }, 'handelskrieg*': { t: 'tariffs', dir: 1, w: 1.3 },
+  '*zöllen': { t: 'tariffs', dir: 1 }, 'handelsstreit*': { t: 'tariffs', dir: 1 }, 'handelskrieg': { t: 'tariffs', dir: 1, w: 1.3 }, 'handelskriegs': { t: 'tariffs', dir: 1, w: 1.3 },
   'handelsabkommen*': { t: 'tariffs', dir: -1 }, 'freihandel*': { t: 'tariffs', dir: -1 }, 'zollsenkung*': { t: 'tariffs', dir: -1 },
+  'zoll*': { t: 'tariffs', dir: 1 },   // „Zollstreit“, „Zollankündigung“ – nach den genaueren Mustern
   'arbeitslos*': { t: 'labor', invert: true }, 'arbeitslosigkeit': { t: 'labor', invert: true }, 'arbeitslosenquote': { t: 'labor', invert: true },
-  'beschäftigung*': { t: 'labor' }, 'erwerbstätig*': { t: 'labor' }, 'jobs': { t: 'labor' }, 'arbeitsplätze': { t: 'labor' },
+  'beschäftigung*': { t: 'labor' }, 'beschäftigte': { t: 'labor' }, 'beschäftigten': { t: 'labor' }, 'beschäftigtenzahl': { t: 'labor' }, 'erwerbstätig*': { t: 'labor' }, 'jobs': { t: 'labor' }, 'arbeitsplätze': { t: 'labor' },
   'stellenabbau': { t: 'labor', dir: -1 }, 'entlassungen': { t: 'labor', dir: -1 }, 'kurzarbeit': { t: 'labor', dir: -1, w: 0.7 },
   'konjunktur*': { t: 'growth' }, 'bip': { t: 'growth' }, 'wirtschaftsleistung': { t: 'growth' }, 'bruttoinlandsprodukt': { t: 'growth' },
   'wirtschaft': { t: 'growth', w: 0.6 }, 'ifo*': { t: 'growth', w: 0.8 }, 'geschäftsklima*': { t: 'growth', w: 0.8 }, 'einkaufsmanager*': { t: 'growth', w: 0.8 },
@@ -130,46 +172,74 @@ const SECTOR_WORDS = {
   tech: ['chip*', '*chip', '*chips', 'halbleiter*', '*halbleiter', 'software*', '*software', 'ki', 'künstliche intelligenz', 'digital*', 'tech*', '*tech', 'cloud*',
     'cyber*', 'ai', 'rechenzentr*', 'smartphone*', 'internet*', 'computer*', 'nvidia', 'apple', 'microsoft', 'google', 'sap', 'openai', 'telekom*'],
   energy: ['energie*', '*energie', 'strom*', '*strom', 'gas', 'erdgas*', 'flüssiggas*', '*gaspreis*', 'öl', '*öl', 'ölpreis*', 'rohöl*', 'opec*', 'wasserstoff*',
-    'solar*', 'windkraft*', 'windpark*', 'windräder', 'kohle*', 'atom*', 'kernkraft*', 'pipeline*', 'raffinerie*', 'netzbetreiber*', 'rwe', 'eon', 'shell', 'bp'],
+    'solar*', 'windkraft*', 'windpark*', 'windräder', 'kohle*', 'atom*', 'kernkraft*', 'pipeline*', 'raffinerie*', 'kraftwerk*', 'netzbetreiber*', 'rwe', 'eon', 'shell', 'bp'],
   auto: ['auto*', '*auto', '*autos', 'eauto*', 'elektroauto*', 'fahrzeug*', '*fahrzeug', '*fahrzeuge', 'zulieferer*', '*zulieferer', 'verbrenner*', 'pkw*',
     'neuzulassung*', 'vw', 'volkswagen', 'bmw', 'mercedes*', 'porsche', 'tesla', 'stellantis', 'toyota', 'continental', 'bosch'],
   banks: ['bank', 'banken', '*bank', '*banken', 'sparkasse*', 'kredit*', '*kredit', '*kredite', 'zins', 'zinsen', 'leitzins*', 'ezb', 'fed', 'anleihe*', '*anleihe*',
-    'finanzaufsicht', 'bafin', 'versicher*', 'commerzbank', 'deutsche bank', 'hypothek*', 'bauzins*', 'fintech*'],
+    'finanzaufsicht', 'bafin', 'banken*', 'versicherung*', 'versicherer*', '*versicherung', '*versicherer', 'commerzbank', 'deutsche bank', 'hypothek*', 'bauzins*', 'fintech*'],
   pharma: ['pharma*', '*pharma', 'medikament*', 'arznei*', 'impfstoff*', 'impf*', 'klinik*', 'krankenhaus*', 'krankenhäuser', 'biotech*', 'krebsmedikament*',
     'zulassungsbehörde', 'medizin*', 'gesundheitswesen', 'pandemie*', 'virus', 'bayer', 'biontech', 'merck', 'roche', 'novartis'],
-  consumer: ['einzelhandel*', 'einzelhändler', 'konsum*', 'verbraucher*', 'kauflaune', 'händler', 'onlinehandel', 'supermarkt*', 'lebensmittel*', 'discounter*',
-    'mode*', 'weihnachtsgeschäft', 'gastronomie', 'tourismus', 'reise*', 'adidas', 'puma', 'zalando', 'amazon'],
+  consumer: ['einzelhandel*', 'einzelhändler', 'warenhaus*', 'kaufhaus*', 'konsum*', 'verbraucher*', 'kauflaune', 'händler', 'onlinehandel', 'supermarkt*', 'lebensmittel*', 'discounter*',
+    'mode', 'modehändler*', 'modekonzern*', 'modekette*', 'modebranche', 'weihnachtsgeschäft', 'gastronomie', 'tourismus', 'reise*',
+    'lufthansa', 'airline*', 'fluggesellschaft*', 'adidas', 'puma', 'zalando', 'amazon'],
   industry: ['industrie*', '*industrie', 'stahl*', '*stahl', 'maschinenbau*', 'maschinenbauer', 'export*', 'exporte', 'zoll', 'zölle', '*zölle', 'auftragseingang*',
-    'industrieproduktion', 'chemie*', '*chemie', 'basf', 'siemens', 'thyssenkrupp', 'logistik*', 'bauindustrie', 'baubranche', 'bau', 'fabrik*', 'werk', 'werke', '*werk', '*werke'],
-  defense: ['rüstung*', '*rüstung', 'bundeswehr', 'verteidigung*', 'nato', 'militär*', 'waffen*', '*waffen', 'krieg*', '*krieg', 'panzer*', 'munition*',
+    'industrieproduktion', 'chemie*', '*chemie', 'basf', 'siemens', 'thyssenkrupp', 'logistik*', 'bahn', 'bahnstreik*', 'bauindustrie', 'baubranche', 'bau', 'fabrik*', 'werk', 'werke', '*werk', '*werke'],
+  defense: ['rüstung*', '*rüstung', 'bundeswehr', 'verteidigungs*', 'nato', 'militär*', 'waffen*', '*waffen', 'krieg*', '*krieg', 'panzer*', 'munition*',
     'kampfjet*', 'rheinmetall', 'hensoldt', 'aufrüstung', 'sondervermögen'],
 };
 const SECTOR_LEX = Object.entries(SECTOR_WORDS).flatMap(([sec, ws]) => ws.map((w) => ({ ...compile(w), v: sec })));
 
 const NEGATION = new Set(['kein', 'keine', 'keinen', 'keiner', 'keinem', 'keines', 'nicht', 'ohne', 'nie', 'niemals', 'weder', 'noch nicht', 'no', 'not']);
+const PREPOSITIONS = new Set(['im', 'in', 'bei', 'beim', 'mit', 'für', 'von', 'vom', 'zum', 'zur', 'auf', 'nach', 'über', 'vor', 'wegen', 'trotz', 'um', 'gegen']);
 const INTENSIFY = { deutlich: 1.5, stark: 1.4, kräftig: 1.5, massiv: 1.7, drastisch: 1.7, dramatisch: 1.7, extrem: 1.6, rasant: 1.5, sprunghaft: 1.5,
   überraschend: 1.4, unerwartet: 1.4, historisch: 1.5, erstmals: 1.2, schwer: 1.3, scharf: 1.4, rekord: 1.3 };
 const SOFTEN = { leicht: 0.5, etwas: 0.6, moderat: 0.6, geringfügig: 0.4, minimal: 0.3, kaum: 0.3, vorerst: 0.8, womöglich: 0.6, möglicherweise: 0.6,
   könnte: 0.6, könnten: 0.6, erwartet: 0.8, offenbar: 0.8, gerüchte: 0.5, spekulation: 0.6, prüft: 0.6, erwägt: 0.6 };
-const ECON_ANCHORS = ['wirtschaft', 'markt', 'märkte', 'börse', 'aktie', 'konzern', 'unternehmen', 'firma', 'branche', 'prozent', '%', 'milliarde', 'million', 'euro', 'preis', 'kurs'];
+const ECON_ANCHORS = ['wirtschaft', 'markt', 'märkte', 'börse', 'aktie', 'konzern', 'unternehmen', 'firma', 'branche', 'prozent', '%', 'milliarde', 'million', 'euro', 'preis', 'kurs',
+  'konjunktur', 'inflation', 'zins', 'export', 'arbeitsmarkt', 'tarif', 'stellen', 'umsatz', 'gewinn', 'prognose'];
+// auch am Wortende eines Kompositums („Softwarekonzern“, „Autohersteller“)
+const ECON_ANCHORS_END = ['konzern', 'unternehmen', 'branche', 'hersteller', 'händler', 'industrie', 'wirtschaft', 'preise', 'aktie', 'aktien'];
+const isAnchor = (t) => ECON_ANCHORS.some((a) => t.startsWith(a)) || ECON_ANCHORS_END.some((a) => t.endsWith(a));
+
+// Unternehmenskennzahlen: ihre Richtung ist gut oder schlecht für die Stimmung, aber kein gesamtwirtschaftliches Thema
+// („Autobauer senkt Prognose“, „Commerzbank-Aktie steigt“)
+const KPI = lex({ 'prognose': 1, 'prognosen': 1, '*prognose': 1, 'jahresprognose*': 1, 'ausblick': 1, 'jahresziel*': 1, 'gewinnziel*': 1,
+  'aktie': 1, '*aktie': 1, '*aktien': 1, 'kurs': 0.6, '*kurs': 0.6, 'dividende': 0.8, '*gewinn': 1, '*umsatz': 0.8, '*absatz': 0.8 });
+// Nachgestellte Wörter, die das Vorangehende ins Gegenteil kehren: „Rezession abgewendet“, „Friedensgespräche gescheitert“
+const REVERSAL = new Set(['abgewendet', 'abgewandt', 'verhindert', 'gebannt', 'vermieden', 'ausgeräumt', 'gescheitert', 'scheitert', 'scheitern',
+  'geplatzt', 'platzt', 'abgebrochen', 'gebrochen']);
+// Beilegung eines Konflikts kehrt Krisen- und Zollthemen um: „Einigung im Zollstreit“, „Handelskrieg beigelegt“
+const RESOLVE = lex({ 'einigung*': 1, 'einigen sich': 1, 'einigt sich': 1, 'geeinigt': 1, 'beigelegt': 1, 'beilegung': 1, 'beendet': 1 });
 
 // ------------------------------------------------------------ Regelwerk
 function scan(toks, list) {
   const hits = [];
-  for (let i = 0; i < toks.length; i++) for (const e of list) if (e.test(toks, i)) { hits.push({ i, len: e.len, e }); }
+  for (let i = 0; i < toks.length; i++) for (const e of list) { const len = e.test(toks, i); if (len) hits.push({ i, len, e }); }
   return hits;
 }
 
-/** Modifikator aus den bis zu drei Wörtern davor: Verneinung (−), Verstärker, Abschwächer */
+/** Modifikator aus den bis zu drei Wörtern davor (im selben Satzteil): Verneinung (−), Verstärker, Abschwächer */
 function modifier(toks, i) {
   let f = 1, neg = false;
-  for (let k = Math.max(0, i - 3); k < i; k++) {
+  let prep = false;   // „Keine Einigung im Zollstreit“: die Verneinung gilt der Einigung, nicht dem Zollstreit
+  for (let k = i - 1; k >= Math.max(0, i - 3) && !toks.ends?.has(k); k--) {
     const t = toks[k];
-    if (NEGATION.has(t)) neg = !neg;
+    if (PREPOSITIONS.has(t)) prep = true;
+    if (NEGATION.has(t) && !prep && toks[k + 1] !== 'ende') neg = !neg;   // „kein Ende der Flaute“ ist keine Verneinung
     if (INTENSIFY[t]) f *= INTENSIFY[t];
     if (SOFTEN[t]) f *= SOFTEN[t];
   }
   return { f, neg };
+}
+
+/** Wird der Treffer bei i durch ein nachgestelltes Wort umgekehrt („Rezession vorerst abgewendet“)? → dessen Position oder -1 */
+function reversedAt(toks, i, len) {
+  if (toks.ends?.has(i + len - 1)) return -1;
+  for (let k = i + len; k <= i + len + 4 && k < toks.length; k++) {
+    if (REVERSAL.has(toks[k])) return k;
+    if (toks.ends?.has(k)) return -1;
+  }
+  return -1;
 }
 
 /** Richtung zu einem Thema: nächstes Richtungswort im Umkreis von 4 Wörtern (Verneinung beachtet) */
@@ -184,9 +254,12 @@ function directionNear(toks, i, len, ups, downs) {
   }
   if (!best) return null;
   const m = modifier(toks, best.at);
-  const after = toks[best.at + best.word.split(' ').length];   // „steigt drastisch“, „sinkt leicht“
+  const n = best.word.split(' ').length;
+  const after = toks[best.at + n];   // „steigt drastisch“, „sinkt leicht“, „steigt nicht“
   if (INTENSIFY[after]) m.f *= INTENSIFY[after];
   if (SOFTEN[after]) m.f *= SOFTEN[after];
+  if (NEGATION.has(after) && !toks.ends?.has(best.at + n - 1)) m.neg = !m.neg;
+  for (const t of best.word.split(' ').slice(1, -1)) { if (INTENSIFY[t]) m.f *= INTENSIFY[t]; if (SOFTEN[t]) m.f *= SOFTEN[t]; }   // „legt kräftig zu“
   return { dir: best.sgn * best.w * m.f * (m.neg ? -1 : 1), word: best.word, neg: m.neg, at: best.at, d: best.d };
 }
 
@@ -197,6 +270,7 @@ function analyzePart(text, weight, acc) {
   const toks = tokenize(text);
   if (!toks.length) return;
   const ups = scan(toks, UP), downs = scan(toks, DOWN);
+  const resolves = scan(toks, RESOLVE).filter((h) => !modifier(toks, h.i).neg);   // „keine Einigung“ zählt nicht
   const used = new Set();
   const dirTaken = {};   // je Thema: schon verwendete Richtungswörter (keine Doppelzählung „EZB … Leitzins … senkt“, „Euro steigt zum Dollar“)
 
@@ -209,13 +283,18 @@ function analyzePart(text, weight, acc) {
     if ([...Array(h.len).keys()].some((k) => used.has(h.i + k))) continue;
     // „Euro“ nur mit Richtung und nicht als Betrag („5 Milliarden Euro“)
     if (meta.needDir && (/^\d/.test(toks[h.i - 1] ?? '') || ['milliarden', 'millionen', 'mrd', 'mio', 'tausend'].includes(toks[h.i - 1]))) continue;
+    // „Dollar“ als Einheit („90 Dollar je Barrel“) oder Bezugswährung („Euro steigt zum Dollar“) ist keine Aussage über den Dollar
+    if (meta.t === 'usd' && !meta.invert && (/^\d/.test(toks[h.i - 1] ?? '') || ['zum', 'gegenüber'].includes(toks[h.i - 1]))) continue;
     // Dasselbe Richtungswort zählt je Thema nur einmal (mit dem stärksten Treffer): „EZB senkt Leitzins“, „Euro steigt zum Dollar“
     const taken = (dirTaken[meta.t] ??= new Map());
     const m = modifier(toks, h.i);
     let dir;
     if (meta.dir !== undefined) {
       dir = meta.dir * (m.neg ? -1 : 1);
-      if (near && Math.sign(near.dir) !== 0 && !meta.supply) dir *= near.dir < 0 && meta.t === 'risk' ? -1 : 1;   // „Krieg flaut ab“
+      // „Krieg flaut ab“, „USA senken Zölle“, „Einigung im Zollstreit“
+      const conflict = meta.t === 'risk' || meta.t === 'tariffs';
+      if (conflict && near && near.dir < 0 && !meta.supply) dir *= -1;
+      if (conflict && dir > 0 && resolves.some((r) => Math.abs(r.i - h.i) <= 4)) dir = -dir;
     } else if (near) dir = near.dir;
     else if (meta.cartel) continue;   // „OPEC tagt“ ohne Richtung
     else continue;
@@ -227,6 +306,8 @@ function analyzePart(text, weight, acc) {
       if (supplyWord) dir = -dir;
     }
     if (meta.invert) dir = -dir;
+    const rev = reversedAt(toks, h.i, h.len);
+    if (rev >= 0) { dir = -dir; used.add(rev); }
     let w = (meta.w ?? 1) * (meta.weak && !near ? 0.4 : 1) * m.f * weight;
     if (near && meta.dir === undefined) {
       const prev = taken.get(near.at);
@@ -239,13 +320,27 @@ function analyzePart(text, weight, acc) {
     if (meta.foreign && meta.t === 'rates') acc.topics.usd = (acc.topics.usd ?? 0) + dir * 0.6 * w;   // US-Zinsen stärken den Dollar
     acc.topics[meta.t] = (acc.topics[meta.t] ?? 0) + dir * w;
     for (let k = 0; k < h.len; k++) used.add(h.i + k);
-    acc.reasons.push(`${TOPICS[meta.t]} ${DIR_LABEL(dir)}${near ? ` („${toks.slice(h.i, h.i + h.len).join(' ')} … ${near.word}“)` : ` („${toks.slice(h.i, h.i + h.len).join(' ')}“)`}${m.neg || near?.neg ? ' · verneint' : ''}`);
+    acc.reasons.push(`${TOPICS[meta.t]} ${DIR_LABEL(dir)}${near ? ` („${toks.slice(h.i, h.i + h.len).join(' ')} … ${near.word}“)` : ` („${toks.slice(h.i, h.i + h.len).join(' ')}“)`}${m.neg || near?.neg || rev >= 0 ? ' · verneint' : ''}`);
+  }
+
+  // Unternehmenskennzahlen mit Richtung („senkt Prognose“, „Aktie steigt“)
+  for (const h of scan(toks, KPI)) {
+    if ([...Array(h.len).keys()].some((k) => used.has(h.i + k))) continue;
+    const near = directionNear(toks, h.i, h.len, ups, downs);
+    if (!near) continue;
+    const v = clamp1(near.dir) * h.e.v * weight;
+    acc.mood += v;
+    acc.hits++;
+    for (let k = 0; k < h.len; k++) used.add(h.i + k);
+    acc.reasons.push(`„${toks.slice(h.i, h.i + h.len).join(' ')} … ${near.word}“ ${v > 0 ? '+' : '−'}${near.neg ? ' (verneint)' : ''}`);
   }
 
   // Stimmungswörter
   for (const h of scan(toks, MOOD)) {
     if (used.has(h.i)) continue;
     const m = modifier(toks, h.i);
+    const rev = reversedAt(toks, h.i, h.len);
+    if (rev >= 0) { m.neg = !m.neg; used.add(rev); }
     const v = h.e.v * m.f * (m.neg ? -0.7 : 1) * weight;
     acc.mood += v;
     acc.hits++;
@@ -254,8 +349,12 @@ function analyzePart(text, weight, acc) {
   }
 
   // Branchen
-  for (const h of scan(toks, SECTOR_LEX)) acc.sectorScore[h.e.v] = (acc.sectorScore[h.e.v] ?? 0) + weight;
-  if (toks.some((t) => ECON_ANCHORS.some((a) => t.startsWith(a)))) acc.anchor = true;
+  // Branchen – auch in den Teilen von Bindestrich-Wörtern („Commerzbank-Aktie“, „KI-Nachfrage“); je Branche zählt die ergiebigere Zerlegung
+  const parts = tokenize(text, { split: true });
+  const sec = (list) => { const o = {}; for (const h of scan(list, SECTOR_LEX)) o[h.e.v] = (o[h.e.v] ?? 0) + weight; return o; };
+  const a = sec(toks), b = sec(parts);
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) acc.sectorScore[k] = (acc.sectorScore[k] ?? 0) + Math.max(a[k] ?? 0, b[k] ?? 0);
+  if (toks.some(isAnchor) || parts.some(isAnchor)) acc.anchor = true;
   acc.surprise ||= toks.some((t) => t.startsWith('überrasch') || t.startsWith('unerwartet'));
 }
 
