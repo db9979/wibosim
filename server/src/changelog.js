@@ -3,6 +3,18 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.11.0', date: '2026-12-03', title: 'Rivalen denken mit – und das Spiel erklärt sich besser',
+    items: [
+      { type: 'neu', text: 'Ist ein Sprachmodell eingerichtet, machen sich die Rivalen regelmäßig ein eigenes Lagebild aus Nachrichten, Konjunktur und Gesetzgebung und handeln danach. Ihr aktuelles Lagebild steht im Profil.' },
+      { type: 'neu', text: 'Rivalen kommentieren Eilmeldungen und ihre Trades frei im eigenen Ton und schicken nach Battles einen persönlichen Spruch.' },
+      { type: 'neu', text: 'Im Parlament entscheiden Rivalen selbst und begründen ihre Stimme in der Debatte.' },
+      { type: 'neu', text: '„Nächster Schritt“: Neue Spieler bekommen jeweils einen passenden Vorschlag, was als Nächstes zu tun ist.' },
+      { type: 'besser', text: 'Orderticket: Limitpreis folgt dem Markt, bis du selbst einen eingibst; klarere Gebührenhinweise; Einsteiger-Modus schaltet zuverlässig.' },
+      { type: 'besser', text: 'Bessere Darstellung auf Handy und mittelgroßen Bildschirmen, Kalender im Turbo-Modus nach Handelstagen, Gegnervorschläge bei Battles.' },
+      { type: 'besser', text: 'Verbindungsabbruch wird deutlich angezeigt, die Verbindung kehrt beim Zurückkommen sofort zurück.' },
+    ],
+  },
+  {
     version: '0.10.0', date: '2026-12-03', title: 'Rivalen mit Charakter',
     items: [
       { type: 'neu', text: 'Rivalen: computergesteuerte Mitspieler mit eigenem Charakter – vom Zocker Max Momentum über die vorsichtige Doris Dividende bis zum Strippenzieher Stefan Strippe. Sie handeln über dasselbe Orderbuch, nach denselben Regeln und sehen nur, was du auch siehst.' },

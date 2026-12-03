@@ -271,6 +271,16 @@ function controlHtml() {
 }
 
 // ================================================================ Rivalen
+const MIND_KIND = { view: 'Lagebild', comment: 'Kommentar' };
+function mindHtml(r) {
+  const m = r.mind;
+  if (!m) return '';
+  if (!m.on) return `<p class="small"><b>Sprachmodell:</b> aus – ${esc(m.reason ?? 'ausgeschaltet')}. Die Rivalen spielen nach ihren Regeln.</p>`;
+  const s = m.stats ?? {};
+  return `<h3 class="h4">Sprachmodell</h3>
+    <p class="small">Anfragen diese Stunde: <b>${int(m.used)}</b> von ${int(m.limit)} · erfolgreich ${int(s.ok)} · fehlgeschlagen ${int(s.failed)}${s.lastMs ? ` · zuletzt ${int(s.lastMs)} ms` : ''}${s.lastError ? ` · letzter Fehler: <span class="down">${esc(s.lastError)}</span>` : ''}</p>
+    ${m.log?.length ? `<details><summary class="small">Letzte Gedanken und Texte (${int(m.log.length)})</summary><ul class="plain small">${m.log.map((l) => `<li><span class="muted">${when(l.ts)} · ${esc(l.name)} · ${esc(MIND_KIND[l.kind] ?? l.kind)}:</span> ${esc(l.text)}</li>`).join('')}</ul></details>` : ''}`;
+}
 function rivalsHtml() {
   const r = ov.rivals;
   if (!r) return '';
@@ -279,7 +289,8 @@ function rivalsHtml() {
       Anzahl, Auffüllen, Ligen und Verhalten stellst du unter <button type="button" class="btn ghost small" data-sec="settings">Einstellungen → Rivalen</button> ein.</p>
     ${r.list.length ? `<div class="scroll-x"><table><thead><tr><th>Rivale</th><th>Charakter</th><th>Status</th><th class="num">Rendite</th><th class="num">Trades</th><th>Partei</th></tr></thead><tbody>
       ${r.list.map((x) => `<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.title)}</td><td>${x.active ? (x.inBattle ? '<span class="badge-s earn">im Battle</span>' : '<span class="online">● aktiv</span>') : '<span class="muted">pausiert</span>'}</td>
-        <td class="num">${chg(x.returnPct)}</td><td class="num">${int(x.trades)}</td><td>${esc(x.party ?? '–')}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Noch keine Rivalen angelegt.</p>'}
+        <td class="num">${chg(x.returnPct)}</td><td class="num">${int(x.trades)}</td><td>${esc(x.party ?? '–')}</td></tr>${x.view?.note ? `<tr class="sub-row"><td colspan="6" class="small muted">💭 ${esc(x.view.note)} <span class="muted">· Stimmung ${num(x.view.mood, 1)} · Risiko ${num(x.view.risk, 1)}${Object.keys(x.view.sectors ?? {}).length ? ` · ${esc(Object.entries(x.view.sectors).map(([k, v]) => `${ov.sectors?.[k] ?? k} ${v > 0 ? '+' : ''}${num(v, 1)}`).join(', '))}` : ''}${Object.keys(x.view.assets ?? {}).length ? ` · ${esc(Object.entries(x.view.assets).map(([k, v]) => `${k} ${v > 0 ? '+' : ''}${num(v, 1)}`).join(', '))}` : ''}</span></td></tr>` : ''}`).join('')}</tbody></table></div>` : '<p class="muted">Noch keine Rivalen angelegt.</p>'}
+    ${mindHtml(r)}
     ${r.removed?.length ? `<p class="small">${int(r.removed.length)} gelöschte Rivalen werden nicht neu angelegt. <button type="button" class="btn ghost small" data-a="rivalsRestore">Wieder zulassen</button></p>` : ''}
     <p class="muted small">Rivalen löschen, zurücksetzen oder sperren: unter „Spieler“ (Kennzeichen „KI“).</p>
   </div></div>`;

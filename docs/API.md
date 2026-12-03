@@ -264,3 +264,6 @@ Gruppe „KI-Auswertung“: `news.llmEnabled`, `news.llmUrl` (OpenAI-kompatibel,
 - Einstellungen (Gruppe „Rivalen“): `rivalsEnabled`, `rivalsTarget`, `rivalsMin`, `rivalsMax`, `rivalsInLeagues`, `rivalsPolitics`,
   `rivalsBattles`, `rivalsChat`, `rivalsActivity`. Vorbelegung: `RIVALS=off`, `RIVALS_TARGET`, `RIVALS_MIN`, `RIVALS_MAX`.
 - Metrik `wibosim_rivals` (aktive Rivalen); `wibosim_players` zählt nur Menschen.
+- Sprachmodell: Einstellungen `rivalsLlm`, `rivalsLlmPerHour` (`RIVALS_LLM_PER_HOUR`), `rivalsLlmViewMin` (`RIVALS_LLM_VIEW_MIN`).
+  `profile.rival.view` = `{note, mood, at}` oder `null`. Admin: `rivals.list[].view` = `{note, mood, risk, sectors, assets, at}`,
+  `rivals.mind` = `{on, reason, limit, used, stats{ok, failed, lastError, lastMs, lastAt}, log[{ts, name, kind, text}]}`.

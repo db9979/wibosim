@@ -239,6 +239,20 @@ in den Ranglisten, nehmen aber keinen Rang, keinen Ligaplatz und keinen Saison-P
 Kommentare und Aktivität. Nicht benötigte Rivalen pausieren. Unter Spielsteuerung steht eine Übersicht; ein gelöschter
 Rivale wird nicht neu angelegt, bis man ihn wieder zulässt. Per `.env`: `RIVALS=off`, `RIVALS_TARGET`, `RIVALS_MIN`, `RIVALS_MAX`.
 
+**Mit Sprachmodell (optional).** Ist unter „KI-Auswertung“ ein OpenAI-kompatibler Endpunkt eingerichtet, nutzen die
+Rivalen ihn zusätzlich – gehandelt wird aber weiter nach Regeln (schnell, testbar, fair):
+1. *Kommentare*: Reaktionen auf Eilmeldungen und eigene Trades sowie Battle-Sprüche frei im Ton des Charakters.
+2. *Lagebild*: Alle 30–60 Minuten (`rivalsLlmViewMin`) bekommt jeder Rivale eine Zusammenfassung der öffentlichen Lage
+   (Index, Branchen, Anlagen, veröffentlichte Konjunktur, Nachrichten der letzten 24 h, Gesetzgebung, eigenes Depot) und
+   legt eine Einschätzung je Branche/Anlage fest. Die Regeln gewichten danach, bauen keine Positionen gegen die eigene
+   Einschätzung auf und eröffnen bei klarer Überzeugung eigene Positionen. Das Lagebild steht im Profil.
+3. *Politik*: Abstimmungsentscheidung mit Begründung als Debattenbeitrag.
+
+Schutz: Stundenbudget (`rivalsLlmPerHour`, Standard 60; Lagebilder haben Vorrang vor Politik und Kommentaren), höchstens
+zwei gleichzeitige Anfragen, jede Antwort wird streng geprüft (nur bekannte Branchen/Anlagen, Zahlen begrenzt, Texte ohne
+Links und HTML, gekürzt). Fällt das Modell aus, spielen die Rivalen nach Regeln weiter. Status, Budget und die letzten
+Gedanken stehen im Admin-Menü unter Spielsteuerung → Rivalen.
+
 ## Konfiguration
 
 Alle Werte lassen sich per `.env` (siehe [.env.example](.env.example)) **oder zur Laufzeit im Admin-Menü** ändern
