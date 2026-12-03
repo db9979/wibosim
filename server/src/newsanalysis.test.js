@@ -61,6 +61,7 @@ test('Nachrichten: Antwort des Sprachmodells wird streng geprüft', () => {
   assert.equal(v.strength, 1);
   assert.ok(!v.reasons[0].includes('<'));
   assert.equal(validate({ relevant: false, sentiment: 0.8, topics: { oil: 1 } }).sentiment, 0);
+  assert.equal(validate({ relevant: 'false', sentiment: 0.8, topics: { oil: 1 } }).relevant, false, '„false“ als Text');
 });
 
 test('Nachrichten: Sprachmodell über OpenAI-kompatiblen Endpunkt, Rückfall bei Fehlern', async () => {
@@ -93,4 +94,56 @@ test('Nachrichten: Sprachmodell über OpenAI-kompatiblen Endpunkt, Rückfall bei
     assert.equal(await down.analyze('x'), null);
   } finally { srv.close(); }
   assert.ok(calls >= 2);
+});
+
+test('Nachrichten: getrennte Verbzusätze („zieht … an“), nicht über das Satzende hinweg', () => {
+  assert.ok(analyze('Verbraucherpreise ziehen wieder an').topics.inflation > 0);
+  assert.ok(analyze('Exporte gehen im September zurück').topics.growth < 0);
+  assert.ok(analyze('Dollar legt nach starken US-Arbeitsmarktdaten zu').topics.usd > 0);
+  const d = analyze('Dax bricht nach Zollankündigung ein');
+  assert.ok(d.sentiment < 0 && d.topics.tariffs > 0);
+  assert.deepEqual(tokenize('Ölpreis steigt: Anleger nervös').ends, new Set([1, 3]));
+  assert.equal(tokenize('EZB senkt um 0,25 Punkte').ends.size, 1, 'Komma in Zahlen beendet keinen Satzteil');
+});
+
+test('Nachrichten: Teilwörter mit anderer Bedeutung', () => {
+  for (const t of ['Kinderbuchautorin erhält Literaturpreis', 'Mann bei Messerangriff in Berlin verletzt', 'Modenschau in Paris: Designer zeigen Kollektion',
+    'Silvester: Feuerwerk bleibt in vielen Städten verboten', 'Regierung versichert: Renten sind sicher', 'Hitzewelle: Temperaturen steigen auf 38 Grad']) {
+    const r = analyze(t);
+    assert.equal(r.relevant, false, t);
+    assert.deepEqual(r.sectors, [], t);
+    assert.deepEqual(r.topics, {}, t);
+  }
+  assert.deepEqual(analyze('Tarifkonflikt bei der Bahn').topics, {}, 'Tarifkonflikt ist kein Krisenrisiko');
+  assert.ok(analyze('Handelskrieg zwischen USA und China eskaliert').topics.tariffs > 0);
+});
+
+test('Nachrichten: Umkehrung durch nachgestellte Wörter und Konfliktbeilegung', () => {
+  assert.ok(analyze('Rezession in Deutschland vorerst abgewendet').sentiment > 0);
+  assert.ok(analyze('Insolvenz von Warenhauskette abgewendet').sentiment > 0);
+  const f = analyze('Friedensgespräche zwischen Russland und Ukraine gescheitert');
+  assert.ok(f.topics.risk > 0 && f.sentiment < 0);
+  assert.ok(analyze('Waffenruhe in Gaza gebrochen').topics.risk > 0);
+  const e = analyze('EU und USA einigen sich im Zollstreit');
+  assert.ok(e.topics.tariffs < 0 && e.sentiment > 0);
+  const k = analyze('Keine Einigung im Zollstreit mit Washington');
+  assert.ok(k.topics.tariffs > 0 && k.sentiment < 0, 'die Verneinung gilt der Einigung, nicht dem Zollstreit');
+  assert.ok(analyze('USA senken Zölle auf Autos aus Europa').topics.tariffs < 0);
+  assert.ok(analyze('Krieg flaut ab').topics.risk < 0);
+  assert.ok(analyze('Kein Ende der Flaute am Bau').sentiment < 0, '„kein Ende“ ist keine Verneinung');
+  assert.ok(analyze('Ölpreis steigt nicht weiter').topics.oil < 0);
+});
+
+test('Nachrichten: Unternehmensmeldungen und Branchen in Bindestrich-Wörtern', () => {
+  const c = analyze('Commerzbank-Aktie steigt nach Übernahmegerüchten');
+  assert.ok(c.sentiment > 0 && c.sectors.includes('banks'));
+  const p = analyze('Autobauer senkt Prognose für das Gesamtjahr');
+  assert.ok(p.sentiment < 0 && p.sectors.includes('auto'));
+  assert.equal(p.topics.growth, undefined, 'eine Firmenprognose ist kein Konjunkturthema');
+  assert.ok(analyze('Autozulieferer streicht 3000 Stellen').sentiment < 0);
+  assert.ok(analyze('Softwarekonzern verfehlt Gewinnerwartungen').sentiment < 0);
+  assert.ok(analyze('Studie mit Alzheimer-Medikament gescheitert').sectors.includes('pharma'));
+  assert.ok(analyze('Zahl der Beschäftigten erreicht Rekordhoch').topics.labor > 0);
+  assert.ok(analyze('Euro steigt auf Jahreshoch zum Dollar').topics.usd < 0);
+  assert.equal(analyze('Ölpreis steigt auf 90 Dollar').topics.usd, undefined, 'Dollar als Einheit');
 });

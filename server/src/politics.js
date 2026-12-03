@@ -29,7 +29,8 @@ export class Politics {
     this.g = g;
     const sv = saved ?? {};
     // Altstand (eine Vorlage) übernehmen
-    this.pipeline = sv.pipeline ?? (sv.cur ? [{ ...sv.cur, stage: 'abstimmung', stageEndsAt: sv.cur.endsAt, pParl: sv.cur.p, source: 'catalog' }] : []);
+    // (der Altstand kannte keine Länderkammer – ohne chamberP würde die Wahrscheinlichkeit NaN und die Vorlage immer scheitern)
+    this.pipeline = sv.pipeline ?? (sv.cur ? [{ chamberP: 1, ...sv.cur, bill: { ...sv.cur.bill, effects: { ...sv.cur.bill?.effects } }, stage: 'abstimmung', stageEndsAt: sv.cur.endsAt, pParl: sv.cur.p, source: 'catalog' }] : []);
     this.laws = sv.laws ?? [];
     this.history = sv.history ?? [];
     this.proposals = sv.proposals ?? [];
