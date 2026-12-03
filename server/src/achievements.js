@@ -23,9 +23,7 @@ export const ACHIEVEMENTS = {
   tournament_win:{ icon: '🏆', title: 'Turniersieger',        desc: 'Gewinne ein Turnier im K.-o.-System' },
 };
 
-const SECTOR_OF = {};
-import { COMPANIES } from './world.js';
-for (const c of COMPANIES) SECTOR_OF[c.symbol] = c.sector;
+import { SECTOR_OF } from './world.js';
 
 /** Liefert IDs der Erfolge, die jetzt erfüllt sind (Engine filtert bereits freigeschaltete). */
 export function checkAchievements(p, equity, startCash) {

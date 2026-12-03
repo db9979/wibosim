@@ -21,7 +21,12 @@ Standardmäßig läuft das Spiel **in Echtzeit zu echten Börsenzeiten**: Man ka
   Battle-Absprachen, Handel nach eigener Stimmabgabe).
 
 **Wirtschaft & Politik**
-- 10 fiktive Aktiengesellschaften in 8 Sektoren, Index WIBO-10, Händler-Archetypen als Gegenspieler.
+- 23 fiktive Aktiengesellschaften in 8 Sektoren, Index WIBO-10 (zehn Standardwerte), Händler-Archetypen als Gegenspieler.
+- **Börsengänge**: Während der Saison gehen neue fiktive Unternehmen an die Börse – mit Preisspanne, Zeichnungsfrist,
+  Zuteilung bei Überzeichnung und Erstnotiz in der Eröffnungsauktion. Echte Meldungen über Börsengänge lösen einen
+  fiktiven Börsengang derselben Branche aus.
+- **WiboCoin**: fiktive Kryptowährung, rund um die Uhr handelbar (auch nachts und am Wochenende), getrieben von Hype,
+  Krypto-Meldungen, Risikoappetit und Zinsen. Keine Leerverkäufe.
 - **Weitere Anlageklassen**: Staatsanleihen mit 2 und 10 Jahren Laufzeit (Zinskurve, Kupon, Rendite, Duration),
   Rohöl, Gold und US-Dollar – alle im selben Orderbuch, auch leerverkaufbar. Öl und Dollar wirken auf Inflation,
   Wachstum und die Gewinne der Branchen; der Risikoaufschlag aus dem Staatshaushalt verteuert Kredite.
@@ -258,7 +263,7 @@ Gedanken stehen im Admin-Menü unter Spielsteuerung → Rivalen.
 Alle Werte lassen sich per `.env` (siehe [.env.example](.env.example)) **oder zur Laufzeit im Admin-Menü** ändern
 (gruppiert, mit Einheiten und Grenzen; jede Änderung landet im Audit-Log): Zeitmodus und Handelszeiten, Markt
 (Korridore, Nachrichtenwirkung, Fehlbewertung), Gebühren und Order-Limits, Leerverkauf/Margin/Leihe, Börsenaufsicht,
-Politik (Quorum, Spielergewicht, verdeckte Phase), Saison/Ligen/Battles, Clans & Fonds, Turniere, Rivalen, Nachrichtenquellen und SMTP.
+Politik (Quorum, Spielergewicht, verdeckte Phase), Saison/Ligen/Battles, Clans & Fonds, Turniere, Rivalen, Börsengänge, Nachrichtenquellen und SMTP.
 
 Monitoring: `GET /api/health` (503, wenn der Spieltakt hängt) und `GET /metrics` (Prometheus).
 
@@ -268,7 +273,8 @@ Monitoring: `GET /api/health` (503, wenn der Spieltakt hängt) und `GET /metrics
 server/src/
   index.js          HTTP/REST, WebSocket-Gateway, Spieltakt, Metriken
   game.js           Spielkern: Handelstag, Persistenz, Ansichten, Admin
-  assets.js         Anleihen, Zinskurve, Rohstoffe, Devisen
+  assets.js         Anleihen, Zinskurve, Rohstoffe, Devisen, WiboCoin
+  ipo.js            Börsengänge (Zeichnung, Preisfindung, Zuteilung, Erstnotiz)
   corporate.js      Kapitalerhöhung, Rückkauf, Übernahme, Studien
   government.js     Parteien, Wahlen, Koalition, Ministerien, Lobbyregister, Staatshaushalt
   scenarios.js      Szenario-Saisons

@@ -3,6 +3,15 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.12.0', date: '2026-12-03', title: 'Mehr Aktien, WiboCoin und Börsengänge',
+    items: [
+      { type: 'neu', text: '13 neue Aktien in allen Branchen – vom Spielestudio über Windparks und E-Bikes bis zur Raumfahrt. Der Index WIBO-10 bleibt bei seinen zehn Standardwerten.' },
+      { type: 'neu', text: 'WiboCoin: eine fiktive Kryptowährung, die rund um die Uhr handelt – auch nachts und am Wochenende. Sie schwankt stark, lebt von Hype und Krypto-Meldungen und lässt sich nicht leerverkaufen.' },
+      { type: 'neu', text: 'Börsengänge: Neue Unternehmen kündigen ihren Börsengang an. Unter „Termine & Briefing“ zeichnest du Aktien in der Preisspanne; bei Überzeichnung wird anteilig zugeteilt, bei zu wenig Nachfrage wird abgesagt. Echte Meldungen über Börsengänge lösen einen fiktiven Börsengang derselben Branche aus.' },
+      { type: 'besser', text: 'Rivalen handeln auch WiboCoin und zeichnen Börsengänge – jeder nach seinem Charakter.' },
+    ],
+  },
+  {
     version: '0.11.0', date: '2026-12-03', title: 'Rivalen denken mit – und das Spiel erklärt sich besser',
     items: [
       { type: 'neu', text: 'Ist ein Sprachmodell eingerichtet, machen sich die Rivalen regelmäßig ein eigenes Lagebild aus Nachrichten, Konjunktur und Gesetzgebung und handeln danach. Ihr aktuelles Lagebild steht im Profil.' },

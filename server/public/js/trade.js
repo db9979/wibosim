@@ -30,6 +30,8 @@ function statusBadges(t, { long = false } = {}) {
   const b = [];
   if (t.status === 'call') b.push(`<span class="badge-s auction" title="Auktion: Orders werden gesammelt">${gl('Auktion', 'Auktion')}</span>`);
   if (t.status === 'vola') b.push(`<span class="badge-s halt" title="Volatilitätsunterbrechung">${long ? gl('Volatilitätsunterbrechung', 'Volatilitätsunterbrechung') : '<abbr title="Volatilitätsunterbrechung">VU</abbr>'} ${t.volaEndsAt ? `<span class="cd" data-until="${t.volaEndsAt}">${countdown(t.volaEndsAt - now())}</span>` : ''}</span>`);
+  if (t.allDay) b.push('<span class="badge-s allday" title="Rund um die Uhr handelbar, auch wenn die Börse geschlossen ist">24/7</span>');
+  if (Number.isFinite(t.ipoDay) && (S.market?.day ?? 0) - t.ipoDay <= 5) b.push(`<span class="badge-s new" title="Börsengang an Handelstag ${t.ipoDay}">${long ? 'Neu an der Börse' : 'Neu'}</span>`);
   if (t.htb) b.push(`<span class="badge-s short" title="Hard to borrow – Leihpool fast ausgeschöpft">HTB</span>`);
   if (Number.isFinite(t.earningsIn) && t.earningsIn >= 0 && t.earningsIn <= 3) b.push(`<span class="badge-s earn" title="Quartalszahlen">${t.earningsIn === 0 ? 'Zahlen heute' : `Zahlen in ${t.earningsIn} T`}</span>`);
   if (t.kind === 'bond' && Number.isFinite(t.exDivIn)) b.push(`<span class="badge-s div" title="Nächste Kuponzahlung (Handelstage)">${t.exDivIn <= 0 ? 'Kupon heute' : `Kupon in ${t.exDivIn} T`}</span>`);
@@ -40,20 +42,21 @@ function statusBadges(t, { long = false } = {}) {
 }
 
 // ================================================================ Anlageklassen & Einheiten
-const CLASS_ORDER = ['stock', 'bond', 'commodity', 'fx'];
-const CLASS_FALLBACK = { stock: 'Aktien', bond: 'Anleihen', commodity: 'Rohstoffe', fx: 'Devisen' };
+const CLASS_ORDER = ['stock', 'bond', 'commodity', 'fx', 'crypto'];
+const CLASS_FALLBACK = { stock: 'Aktien', bond: 'Anleihen', commodity: 'Rohstoffe', fx: 'Devisen', crypto: 'Krypto' };
 export const kindOf = (t) => t?.kind ?? 'stock';
 export const className = (k) => S.info?.assetClasses?.[k] ?? CLASS_FALLBACK[k] ?? k;
 /** Preiseinheit eines Instruments */
 export function unitOf(t) {
   if (!t) return '';
   if (kindOf(t) === 'bond') return 'je 100 € Nennwert';
-  return { OEL: 'je Barrel', GOLD: 'je 10 g', USD: 'je 100 $' }[t.symbol] ?? (kindOf(t) === 'stock' ? 'je Aktie' : 'je Stück');
+  return { OEL: 'je Barrel', GOLD: 'je 10 g', USD: 'je 100 $', WIBC: 'je Coin' }[t.symbol] ?? (kindOf(t) === 'stock' ? 'je Aktie' : 'je Stück');
 }
 /** Was treibt den Preis (Rohstoffe/Devisen) */
 const DRIVERS = {
   OEL: ['Weltkonjunktur (BIP-Wachstum über/unter Trend)', 'Marktstimmung', 'Förderentscheidungen des Petrolia-Kartells (Angebotsschocks, klingen über Wochen ab)', 'Wirkt zurück: teures Öl erhöht die Inflation und belastet Auto, Industrie und Handel – Energiewerte profitieren'],
   GOLD: ['Realzins (Leitzins minus Inflation): fallende Realzinsen machen Gold attraktiver', 'Angst: schlechte Stimmung treibt den sicheren Hafen', 'Risikoaufschlag auf Wiborien-Anleihen (Zweifel an den Staatsfinanzen)'],
+  WIBC: ['Stimmung und Hype: Krypto-Meldungen (auch echte) und Ereignisse wie Börsenzulassungen, Hackerangriffe oder Verbotsdebatten', 'Risikoappetit: gute Marktstimmung treibt, Angst belastet stark', 'Zinsen: steigende Leitzinsen machen den zinslosen Coin unattraktiver', 'Handel rund um die Uhr – auch nachts und am Wochenende, ohne Auktionen; deutlich weiterer Preiskorridor, keine Leerverkäufe'],
   USD: ['Zinsdifferenz: Auslandszins minus Leitzins – sinkt der Leitzins relativ, wird der Dollar teurer', 'Risikoaufschlag Wiboriens (Kapitalflucht schwächt den Euro)', 'Wirkt zurück: teurer Dollar hilft Exporteuren und erhöht die Inflation'],
 };
 const groupClosed = new Set(store.get('mgrpClosed', []));
@@ -188,7 +191,7 @@ function renderStock() {
       <div class="px-big"><span class="num">${num(t.last)} €</span> ${chg(t.change)}</div>
       <div class="badges">${statusBadges(t, { long: true })}</div>
     </div>
-    ${kind !== 'stock' ? `<p class="muted small unit-line">Kurs in € ${esc(unitOf(t))} · gehandelt wie Aktien (Orderbuch, Auktionen, Leerverkauf möglich)</p>` : ''}
+    ${kind !== 'stock' ? `<p class="muted small unit-line">Kurs in € ${esc(unitOf(t))} · ${t.allDay ? 'rund um die Uhr im Orderbuch handelbar, ohne Auktionen, keine Leerverkäufe' : 'gehandelt wie Aktien (Orderbuch, Auktionen, Leerverkauf möglich)'}</p>` : ''}
     <dl class="kv-row">${kv}
       <div><dt>Leihzins p. a.</dt><dd class="num">${frac(t.borrowRate, 1)}${t.htb ? ' <span class="badge-s short">HTB</span>' : ''}</dd></div>
     </dl>`);
@@ -200,6 +203,8 @@ function renderStock() {
     txt = `<b>${gl('Volatilitätsunterbrechung')}</b> – Auktion endet in ca. <span class="cd" data-until="${t.volaEndsAt}">${countdown(t.volaEndsAt - now())}</span> (zufälliges Ende). Orders werden gesammelt.`;
   } else if (t.status === 'call') {
     txt = `<b>${esc(S.market?.label ?? 'Auktion')}</b> – Orders werden gesammelt und zu einem Preis ausgeführt.`;
+  } else if (t.allDay && ph !== 'continuous') {
+    txt = `<b>${esc(t.name)} handelt rund um die Uhr</b> – auch jetzt, während die Börse geschlossen ist. Achtung: nachts ist das Orderbuch dünner.`;
   } else if (ph === 'closed' || ph === 'preopen') {
     txt = `<b>${ph === 'preopen' ? 'Vorbörse' : 'Börse geschlossen'}</b> – Orders werden für die Eröffnungsauktion gesammelt.`;
   }
@@ -217,7 +222,7 @@ function renderStabs() {
   for (const b of $$('#sTabs [data-stab]')) b.setAttribute('aria-selected', String(b.dataset.stab === stab));
   const t0 = $('#sTabs [data-stab="company"]');
   const k0 = kindOf(ticker());
-  const lbl = k0 === 'stock' ? 'Unternehmen' : k0 === 'bond' ? 'Anleihe' : k0 === 'fx' ? 'Devise' : 'Rohstoff';
+  const lbl = k0 === 'stock' ? 'Unternehmen' : k0 === 'bond' ? 'Anleihe' : k0 === 'fx' ? 'Devise' : k0 === 'crypto' ? 'Krypto' : 'Rohstoff';
   if (t0 && t0.textContent !== lbl) t0.textContent = lbl;
   const t1 = $('#sTabs [data-stab="holders"]');
   if (t1) t1.textContent = k0 === 'stock' ? 'Aktionäre' : 'Halter';
@@ -698,7 +703,9 @@ function updateTicket() {
     v('eAvailLbl').textContent = 'Bestand';
     v('eAvail').textContent = p ? `${int(pos)} St.` : '–';
     const shortQty = Math.max(0, qty - Math.max(0, pos));
-    if (shortQty > 0 && qty > 0) {
+    if (shortQty > 0 && qty > 0 && t?.noShort) {
+      hints.push(`<span class="warn">Leerverkäufe sind bei ${esc(t.name)} nicht möglich</span> – du kannst höchstens ${int(Math.max(0, pos))} verkaufen.`);
+    } else if (shortQty > 0 && qty > 0) {
       hints.push(`<span class="warn">${gl('Leerverkauf')} von ${int(shortQty)} St.</span> Leihzins ${frac(t?.borrowRate, 1)} p. a.${t?.htb ? ' – <b>HTB</b>, Leihe knapp.' : ''} Short-Kapazität ${eur(p?.shortCapacity)}.`);
     }
   }

@@ -1,6 +1,6 @@
 // Termine & Morgenbriefing, Nachrichten, Ereignisse, Konjunktur und Börsenaufsicht.
 import { S, sub, loggedIn } from './state.js';
-import { request } from './net.js';
+import { request, on } from './net.js';
 import { toast, gl } from './ui.js';
 import { newsList } from './trade.js';
 import { paint, lineChart, curveChart } from './charts.js';
@@ -126,16 +126,57 @@ function briefingHtml(b) {
     <h3 class="h4">Was seit Handelsschluss passiert ist</h3>${newsList(b.news, 'Keine neuen Meldungen seit dem letzten Handelsschluss.')}`;
 }
 
+// ================================================================ Börsengänge
+const IPO_STATUS = { listed: ['badge-s div', 'notiert'], cancelled: ['badge-s halt', 'abgesagt'], signup: ['badge-s auction', 'Zeichnung'] };
+function ipoHtml(v) {
+  if (!v) return '<p class="muted">Lade …</p>';
+  const open = v.pending.map((x) => `<article class="ipo">
+      <h3 class="h4">${esc(x.name)} <span class="muted">(${esc(x.symbol)}) · ${esc(x.sectorName ?? x.sector)}</span> <span class="badge-s auction">Zeichnung bis Tag ${int(x.closeDay)}</span></h3>
+      <p class="small">${esc(x.desc)} Sitz: ${esc(x.hq)}, gegründet ${esc(x.founded)}, ${int(x.employees)} Beschäftigte.</p>
+      ${x.news ? `<p class="small muted">Anlass: eine echte Meldung – „${esc(x.news)}“. Das Unternehmen in Wiborien ist frei erfunden.</p>` : ''}
+      <dl class="kv-row">
+        <div><dt>Preisspanne</dt><dd class="num">${num(x.lo)}–${num(x.hi)} €</dd></div>
+        <div><dt>Angebot</dt><dd class="num">${int(x.offered)} St.</dd></div>
+        <div><dt>Wachstum erwartet</dt><dd class="num">${frac(x.growth, 0)}</dd></div>
+        <div><dt>Dividende</dt><dd>${x.payout > 0 ? 'geplant' : 'keine'}</dd></div>
+        <div><dt>Zeichner</dt><dd class="num">${int(x.subscribers)}</dd></div>
+      </dl>
+      ${loggedIn() ? `<form class="ipo-form row-form" data-id="${esc(x.id)}">
+        <div class="field"><label for="ipoQ-${esc(x.id)}">Stückzahl zeichnen</label><input id="ipoQ-${esc(x.id)}" data-k="ipoQ-${esc(x.id)}" type="number" inputmode="numeric" min="0" step="1" value="${x.mine || ''}" placeholder="z. B. 100"></div>
+        <button type="submit" class="btn small">${x.mine ? 'Zeichnung ändern' : 'Zeichnen'}</button>
+        ${x.mine ? `<button type="button" class="btn ghost small" data-act="ipoCancel" data-id="${esc(x.id)}">Zurückziehen</button>` : ''}
+      </form>
+      <p class="muted small">${x.mine ? `Du hast <b>${int(x.mine)}</b> Aktien gezeichnet. ` : ''}Bis zur Zuteilung wird der Höchstpreis als Kaufkraft reserviert. Bei Überzeichnung wird anteilig zugeteilt; ist die Nachfrage zu gering, wird der Börsengang abgesagt.</p>` : '<p class="muted small">Zum Zeichnen bitte anmelden.</p>'}
+    </article>`).join('');
+  const hist = v.history.length ? `<h3 class="h4">Zuletzt</h3><ul class="plain">${v.history.map((h) => {
+    const [cls, lbl] = IPO_STATUS[h.status] ?? ['badge-s', h.status];
+    return `<li><span class="${cls}">${lbl}</span> ${h.status === 'listed' ? `<button type="button" class="linkish" data-act="sym" data-sym="${esc(h.symbol)}">${esc(h.name)} (${esc(h.symbol)})</button> – Ausgabepreis ${num(h.price)} €` : esc(h.name)}${h.ratio !== null ? ` · ${num(h.ratio, 1)}-fach gezeichnet` : ''}</li>`;
+  }).join('')}</ul>` : '';
+  return (open || '<p class="muted">Gerade läuft keine Zeichnung. Neue Börsengänge werden in den Nachrichten angekündigt – manchmal ausgelöst durch echte Meldungen.</p>') + hist;
+}
+
 async function loadTermine() {
   try {
-    const [c, b] = await Promise.all([request('calendar'), request('briefing')]);
-    S.calendar = c.calendar; S.briefing = b.briefing;
+    const [c, b, i] = await Promise.all([request('calendar'), request('briefing'), request('ipoList')]);
+    S.calendar = c.calendar; S.briefing = b.briefing; S.ipo = i.ipo;
   } catch (e) { toast(e.message, 'err'); }
   renderTermine();
+}
+async function loadIpo() {
+  try { S.ipo = (await request('ipoList')).ipo; } catch { /* egal */ }
+  if (S.view === 'termine') renderTermine();
+}
+async function ipoSubscribe(id, qty) {
+  try {
+    await request('ipoSubscribe', { id, qty });
+    toast(qty ? `${int(qty)} Aktien gezeichnet – Kaufkraft reserviert.` : 'Zeichnung zurückgezogen.', 'ok');
+  } catch (e) { toast(e.message, 'err'); }
+  loadIpo();
 }
 
 function renderTermine() {
   patch($('#v-termine'), `<div class="grid2 page">
+    <div class="card span2" id="ipoCard"><h2 class="card-h">Börsengänge</h2><div class="body">${ipoHtml(S.ipo)}</div></div>
     <div class="card"><h2 class="card-h">Morgenbriefing <button type="button" class="btn ghost small" data-act="reloadTermine">Aktualisieren</button></h2><div class="body">${briefingHtml(S.briefing)}</div></div>
     <div class="card"><h2 class="card-h">Ereigniskalender ${S.calendar?.reportingSeason ? '<span class="badge-s earn">Berichtssaison</span>' : ''}</h2><div class="body">${calendarHtml(S.calendar)}</div></div>
   </div>`);
@@ -171,11 +212,24 @@ export function initInfo() {
     const a = e.target.closest('[data-act]');
     if (!a) return;
     if (a.dataset.act === 'reloadTermine') loadTermine();
+    else if (a.dataset.act === 'ipoCancel') ipoSubscribe(a.dataset.id, 0);
     else if (a.dataset.act === 'newsTab') {
       newsTab = a.dataset.tab;
       if (newsTab === 'cases') { try { S.cases = (await request('regulator')).cases; } catch (err) { toast(err.message, 'err'); } }
       renderNews();
     }
+  });
+  document.addEventListener('submit', (e) => {
+    const f = e.target.closest('.ipo-form');
+    if (!f) return;
+    e.preventDefault();
+    const q = Math.floor(Number(f.querySelector('input').value));
+    if (!(q >= 0)) { toast('Bitte eine Stückzahl angeben.', 'err'); return; }
+    ipoSubscribe(f.dataset.id, q);
+  });
+  on('ipo', (m) => {
+    if (m.ipo?.status === 'signup' && !S.ipo?.pending?.some((x) => x.id === m.ipo.id)) toast(`${m.ipo.name} geht an die Börse – Zeichnung bis Handelstag ${m.ipo.closeDay}.`, 'gold', { title: 'Neuer Börsengang' });
+    loadIpo();
   });
   sub('news events', () => { if (S.view === 'news' && newsTab !== 'macro') renderNews(); });
   sub('market', () => { if (S.view === 'news' && newsTab === 'macro') renderNews(); });

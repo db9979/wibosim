@@ -94,17 +94,30 @@ export class Economy {
   // ================================================================ Takt
   /** @param {number} dtMs echte Zeit seit dem letzten Takt @param {boolean} marketHours */
   step(dtMs, marketHours) {
-    if (!marketHours) return;
     const g = this.g, cfg = this.cfg, m = this.macro;
     const dtDays = g.clock.dayFraction(dtMs);
     if (dtDays <= 0) return;
+    if (!marketHours) {
+      // Börse zu: nur Krypto bewegt sich (langsamer – die Nacht ist lang)
+      const night = dtDays * (g.clock.turbo ? 1 : 0.35);
+      const ctx = this.ctx();
+      for (const s of g.stocks.values()) if (s.allDay) { g.assets.stepOne(s, night); this.#stepPrice(s, night, ctx); }
+      return;
+    }
     g.assets.step(dtDays);
     m.ext = g.assets.ext();
     stepMacro(m, dtDays / cfg.daysPerYear, 2 / cfg.daysPerYear);
     const ctx = this.ctx();
+    for (const s of g.stocks.values()) this.#stepPrice(s, dtDays, ctx);
+    if (this.cbAt && g.clock.now() >= this.cbAt) this.#decide();
+  }
+
+  /** Preisprozess des „fairen“ Kurses eines Instruments über dtDays Handelstage */
+  #stepPrice(s, dtDays, ctx) {
+    const cfg = this.cfg, m = this.macro;
     const misK = (Math.LN2 / 15) * dtDays;
     const impDecay = Math.exp((-Math.LN2 * dtDays) / cfg.impactHalfLifeDays);
-    for (const s of g.stocks.values()) {
+    {
       // Volatilitäts-Clustering: relative Varianz kehrt zu 1 zurück (Halbwertszeit 2 Handelstage),
       // Sprünge, Nachrichten und Zahlen treiben sie nach oben; dazu fette Ränder
       const L = (s.vol ** 2 * dtDays) / 252;
@@ -123,7 +136,6 @@ export class Economy {
       s.fair *= Math.exp(drift + pull - 0.5 * s.hDay * L + eps);
       s.imp = (s.imp ?? 0) * impDecay;
     }
-    if (this.cbAt && g.clock.now() >= this.cbAt) this.#decide();
   }
 
   // ================================================================ Handelstag
@@ -354,6 +366,10 @@ export class Economy {
     // Anleihen: höhere Zinsen/Inflation drücken den Kurs, Krisen treiben Anleger in sichere Staatsanleihen
     inst('WIB10', -0.008 * t('rates') - 0.006 * t('inflation') + 0.004 * t('risk') - 0.002 * t('growth'));
     inst('WIB2', -0.0025 * t('rates') - 0.0015 * t('inflation') + 0.001 * t('risk'));
+    // Krypto: eigenes Thema treibt den Hype, dazu Risikoappetit und Zinsen
+    const wibc = g.stocks.get('WIBC');
+    if (wibc && t('crypto')) { g.assets.hype(wibc, 0.12 * t('crypto') * scale / Math.max(0.001, k)); affected.add('WIBC'); }
+    inst('WIBC', 0.01 * n.sentiment - 0.01 * t('rates') - 0.004 * t('risk'));
     if (Math.abs(t('oil')) >= 0.6 && (a.strength ?? 0) >= 0.6 && !a.followUp) {
       const s = g.stocks.get('OEL');
       if (s) this.revalue(() => { s.asset.supply = (s.asset.supply ?? 0) + 0.04 * t('oil') * k; });

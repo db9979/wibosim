@@ -214,6 +214,7 @@ export class Rivals {
     if (g.tickCount % 3 === 0) this.#invites(act);
     if (g.tickCount % 30 === 7) this.#maybeChallenge(act);
     if (g.tickCount % 60 === 11) this.#tournaments(act);
+    if (g.tickCount % 20 === 13) g.ipo?.rivalOrders();
     this.mind.tick();
     const mult = Math.max(0.1, this.cfg.rivalsActivity || 1);
     for (const p of act) {
@@ -285,7 +286,7 @@ export class Rivals {
     if (!v || this.#nOpen(ctx) >= c.maxPos) return;
     const ideas = [
       ...Object.entries(v.sectors).map(([sec, x]) => [this.#universe(ctx).filter((s) => s.sector === sec).sort((a, b) => b.last * b.shares - a.last * a.shares)[0], x]),
-      ...Object.entries(v.assets).map(([sym, x]) => [this.#universe(ctx, ['bond', 'commodity', 'fx']).find((s) => s.symbol === sym), x]),
+      ...Object.entries(v.assets).map(([sym, x]) => [this.#universe(ctx, ['bond', 'commodity', 'fx', 'crypto']).find((s) => s.symbol === sym), x]),
     ].filter(([s, x]) => s && Math.abs(x) >= 0.6 && (x > 0 || c.short) && !this.#posQty(ctx, s.symbol)).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
     const [s, x] = ideas[0] ?? [];
     if (s) this.#target(p, c, ctx, s, Math.sign(x) * this.#sizeFor(ctx, s, c.weight * Math.abs(x)), 'Lagebild');
@@ -364,7 +365,7 @@ export class Rivals {
   }
 
   #momentum(p, c, ctx) {
-    const list = this.#universe(ctx, ['stock', 'commodity']).map((s) => ({ s, r: this.#ret(s, 25) + rnd(-0.003, 0.003) })).sort((a, b) => b.r - a.r);
+    const list = this.#universe(ctx, ['stock', 'commodity', 'crypto']).map((s) => ({ s, r: this.#ret(s, 25) + rnd(-0.003, 0.003) })).sort((a, b) => b.r - a.r);
     // laufende Positionen: drehen sie, raus
     for (const [sym, pos] of Object.entries(ctx.acc.positions ?? {})) {
       if (!pos.qty) continue;

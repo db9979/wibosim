@@ -35,12 +35,14 @@ export class Exchange {
   // ================================================================ Status
   /** 'continuous' | 'vola' | 'call' (Eröffnung/Schluss) | 'closed' (Vorbörse/Nacht) */
   status(s) {
+    if (s.allDay) return s.volaEndsAt ? 'vola' : 'continuous';      // Krypto: rund um die Uhr
     const ph = this.g.market.phase;
     if (ph === 'opening' || ph === 'closing') return 'call';
     if (ph !== 'continuous') return 'closed';
     return s.volaEndsAt ? 'vola' : 'continuous';
   }
   isContinuous(s) { return this.status(s) === 'continuous'; }
+  allDay() { return [...this.g.stocks.values()].filter((s) => s.allDay); }
 
   // ================================================================ Reservierungen & Risiko
   reserved(acc) {
@@ -62,6 +64,7 @@ export class Exchange {
         shortNotional += Math.max(0, sq - long) * s.last;
       }
     }
+    cash += this.g.ipo?.hold(acc) ?? 0;   // Zeichnungen für Börsengänge
     return { cash, sellQty, shortNotional, count };
   }
 
@@ -90,6 +93,7 @@ export class Exchange {
       const have = Math.max(0, pos) - (res.sellQty[s.symbol] ?? 0) - tendered;
       const shortQty = qty - Math.max(0, have);
       if (shortQty > 0) {
+        if (s.noShort) throw new Error(`${s.name} kann nicht leerverkauft werden`);
         if (!cfg.shortingEnabled) throw new Error('Leerverkäufe sind derzeit deaktiviert');
         if (acc.rules?.noShort) throw new Error(acc.kind === 'fund' ? 'Clan-Fonds dürfen keine Leerverkäufe tätigen' : 'In diesem Battle-Modus sind Leerverkäufe nicht erlaubt');
         const left = m.shortCapacity - res.shortNotional;
@@ -175,11 +179,11 @@ export class Exchange {
   }
 
   #corridor(s) {
-    const c = this.cfg;
+    const c = this.cfg, k = s.corridorMult ?? 1;
     const ref = s.refAuction ?? s.last;
     return {
-      lo: Math.max(ref * (1 - c.staticCorridor), s.last * (1 - c.dynamicCorridor)),
-      hi: Math.min(ref * (1 + c.staticCorridor), s.last * (1 + c.dynamicCorridor)),
+      lo: Math.max(ref * (1 - c.staticCorridor * k), s.last * (1 - c.dynamicCorridor * k)),
+      hi: Math.min(ref * (1 + c.staticCorridor * k), s.last * (1 + c.dynamicCorridor * k)),
     };
   }
 
@@ -547,7 +551,7 @@ export class Exchange {
     const lvl = levels.filter((l) => ch <= -l).length;
     if (lvl <= this.marketHaltLevel) return;
     this.marketHaltLevel = lvl;
-    for (const s of this.g.stocks.values()) { s.volaEndsAt = 0; this.startVola(s, `marktweite Unterbrechung Stufe ${lvl}`, lvl === 1 ? 3 : 6); }
+    for (const s of this.g.stocks.values()) { if (s.allDay) continue; s.volaEndsAt = 0; this.startVola(s, `marktweite Unterbrechung Stufe ${lvl}`, lvl === 1 ? 3 : 6); }
     const txt = `Marktweite Handelsunterbrechung (Stufe ${lvl}): WIBO-10 ${(ch * 100).toFixed(1)} %`;
     this.g.log('halt', txt);
   }
@@ -778,6 +782,10 @@ export class Exchange {
       if (g.tickCount % 2 === 0) this.#checkMargins();
       this.#processRecalls();
       if (g.tickCount % 5 === 0) this.#checkMarketHalt();
+    } else if (this.allDay().length) {
+      // Börse zu: Krypto läuft weiter (Volatilitätsunterbrechungen, Stopps & Co. nur dort)
+      this.#endVolas();
+      this.#processConditional();
     }
     this.#accrueBorrow(dtMs);
   }

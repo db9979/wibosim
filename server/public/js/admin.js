@@ -324,6 +324,11 @@ function econHtml() {
       <h3 class="h4">Rohstoffe</h3>
       <div class="field"><label for="oilSize">Ölschock: <b id="oilSizeV">+0,15</b> <small>(log. Größe, + = knapper/teurer, − = mehr Förderung)</small></label><input id="oilSize" type="range" min="-0.5" max="0.5" step="0.05" value="0.15"></div>
       <button type="button" class="btn ghost" data-a="oilShock">Ölschock auslösen</button>
+      <button type="button" class="btn ghost" data-a="cryptoEvent">Krypto-Ereignis (WiboCoin) auslösen</button>
+      <h3 class="h4">Börsengang</h3>
+      <div class="admin-actions"><label for="ipoSector">Branche</label><select id="ipoSector"><option value="">automatisch</option>${Object.entries(ov.sectors ?? {}).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join('')}</select>
+        <label for="ipoName">Name</label><input id="ipoName" maxlength="40" placeholder="automatisch">
+        <button type="button" class="btn ghost" data-a="ipo">Börsengang ankündigen</button></div>
       <h3 class="h4">Wahl</h3>
       <p class="small">Die Parlamentswahl findet regulär zur Saisonmitte statt${gv?.election && !gv.election.done ? ` (${when(gv.election.at)})` : ''}.</p>
       <button type="button" class="btn sell" data-a="election">Wahl jetzt abhalten …</button>
@@ -406,6 +411,13 @@ async function controlAction(a) {
     const v = Number($('#oilSize').value);
     if (!v) { toast('Bitte eine Größe ungleich 0 wählen', 'err'); return; }
     if (await ask({ title: 'Ölschock auslösen?', text: `${v > 0 ? 'Förderkürzung – Öl wird teurer' : 'Förderausweitung – Öl wird billiger'} (Größe ${num(v, 2)}). Wirkt auf Inflation und Energie-, Auto- und Industriewerte.`, ok: 'Auslösen' })) action('oilShock', { value: v }, 'Ölschock ausgelöst.');
+  } else if (a === 'cryptoEvent') {
+    if (await ask({ title: 'Krypto-Ereignis auslösen?', text: 'Ein zufälliges fiktives Ereignis (z. B. Hackerangriff, Zulassung, Verbotsdebatte) bewegt WiboCoin deutlich.', ok: 'Auslösen' })) action('cryptoEvent', {}, 'Krypto-Ereignis ausgelöst.');
+  } else if (a === 'ipo') {
+    const sector = $('#ipoSector').value, name = $('#ipoName').value.trim();
+    if (await ask({ title: 'Börsengang ankündigen?', text: `${name || 'Ein neues Unternehmen'} (${sector ? ov.sectors?.[sector] ?? sector : 'Branche automatisch'}) kündigt den Börsengang an. Zeichnungsfrist laut Einstellungen.`, ok: 'Ankündigen' })) {
+      if (await action('ipo', { value: { sector: sector || undefined, name: name || undefined } }, 'Börsengang angekündigt.')) $('#ipoName').value = '';
+    }
   } else if (a === 'election') {
     if (await ask({ title: 'Wahl jetzt abhalten?', text: 'Die Parlamentswahl wird sofort ausgezählt (Umfragen + Spielerstimmen), Sitze neu verteilt und eine Regierung gebildet. Märkte reagieren auf die Überraschung.', typed: 'WAHL', ok: 'Wahl abhalten', danger: true })) action('election', {}, 'Wahl abgehalten.');
   } else if (a === 'endSeason') {

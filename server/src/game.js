@@ -5,12 +5,13 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { settings } from './settings.js';
 import { Clock, PHASE_LABELS } from './calendar.js';
 import { OrderBook, bumpOrderId } from './orderbook.js';
-import { COMPANIES, SECTORS, MINISTRIES, createMacro } from './world.js';
+import { COMPANIES, SECTORS, MINISTRIES, INDEX_SYMBOLS, SECTOR_OF, createMacro } from './world.js';
 import { INSTRUMENTS, ASSET_CLASSES, Assets, initAsset } from './assets.js';
 import { Corporate } from './corporate.js';
 import { TOPICS, analyze as analyzeNews, fingerprint, similarity } from './newsanalysis.js';
 import { Government } from './government.js';
 import { SCENARIOS, applyScenario, pickScenario } from './scenarios.js';
+import { Ipo } from './ipo.js';
 import { epsTTM, payoutOf, updateAnalysts } from './fundamentals.js';
 import { ARCHETYPES } from './bots.js';
 import { equityOf, marginInfo } from './accounts.js';
@@ -88,21 +89,11 @@ export class Game {
     this.battleAccounts = new Map(data.accounts.map((a) => [a.id, a]));
 
     this.stocks = new Map();
-    for (const c of [...COMPANIES.map((x) => ({ kind: 'stock', ...x })), ...INSTRUMENTS]) {
-      const sv = meta.stocks?.[c.symbol];
-      const price = sv?.last ?? c.price;
-      this.stocks.set(c.symbol, {
-        ...c,
-        fair: sv?.fair ?? price, last: price, prevClose: sv?.prevClose ?? price, close: sv?.close ?? price,
-        open: sv?.open ?? price, high: sv?.high ?? price, low: sv?.low ?? price,
-        volume: sv?.volume ?? 0, turnover: sv?.turnover ?? 0, turnoverAvg: sv?.turnoverAvg ?? 1e6,
-        candles: sv?.candles ?? [], book: new OrderBook(c.symbol), tape: [],
-        flow: Object.fromEntries(Object.keys(ARCHETYPES).map((k) => [k, 0])), playerFlow: 0, flowPrev: sv?.flowPrev ?? null,
-        instJob: null, mmInv: sv?.mmInv ?? 0, imp: sv?.imp ?? 0, toxic: 0, hDay: sv?.hDay ?? 1, mis: sv?.mis ?? 0,
-        fv: null, fund: sv?.fund ?? null, refAuction: sv?.refAuction ?? price, volaEndsAt: 0, indicative: null,
-        lastAuction: sv?.lastAuction ?? null, lend: sv?.lend ?? { recalled: 0 }, shortUsed: 0,
-        shares: sv?.shares ?? c.shares, baseShares: c.shares, asset: sv?.asset ?? null, control: sv?.control ?? null, seeded: !!sv,
-      });
+    // Börsengänge früherer Saisons/Tage (ipo.js) kommen nach den festen Werten
+    for (const c of [...COMPANIES.map((x) => ({ kind: 'stock', ...x })), ...INSTRUMENTS, ...(meta.ipo?.listed ?? []).map((x) => ({ kind: 'stock', ...x }))]) {
+      if (this.stocks.has(c.symbol)) continue;
+      if (c.kind === 'stock') SECTOR_OF[c.symbol] = c.sector;
+      this.stocks.set(c.symbol, this.makeStock(c, meta.stocks?.[c.symbol]));
     }
 
     this.ex = new Exchange(this);
@@ -122,6 +113,7 @@ export class Game {
     this.clubs = new Clubs(this, meta.clubs);
     this.tour = new Tournaments(this, meta.tour);
     this.rivals = new Rivals(this, meta.rivals);
+    this.ipo = new Ipo(this, meta.ipo);
     this.sessions = new Sessions(data.sessions);
 
     [...this.stocks.values()].forEach((s, idx) => {
@@ -208,7 +200,7 @@ export class Game {
       econ: { cbExpect: this.econ.cbExpect, cbAt: this.econ.cbAt, lastDecision: this.econ.lastDecision, cascades: this.econ.cascades },
       assets: { foreignRate: this.assets.foreignRate }, corp: this.corp.snapshot(), gov: this.gov.snapshot(),
       pol: this.pol.snapshot(), bat: this.bat.snapshot(), prog: this.prog.snapshot(),
-      clubs: this.clubs.snapshot(), tour: this.tour.snapshot(), rivals: this.rivals.snapshot(),
+      clubs: this.clubs.snapshot(), tour: this.tour.snapshot(), rivals: this.rivals.snapshot(), ipo: this.ipo.snapshot(),
       ex: { nextCondId: this.ex.nextCondId, marketHaltLevel: this.ex.marketHaltLevel },
     };
   }
@@ -300,6 +292,23 @@ export class Game {
     this.sessions.succeeded(name);
     this.noteIp(p, ip);
     return { player: p, token: this.sessions.create(p.id) };
+  }
+
+  /** Laufzeitobjekt eines Wertpapiers (feste Werte, Börsengänge); sv = gespeicherter Stand */
+  makeStock(c, sv = null) {
+    const price = sv?.last ?? c.price;
+    return {
+      ...c,
+      fair: sv?.fair ?? price, last: price, prevClose: sv?.prevClose ?? price, close: sv?.close ?? price,
+      open: sv?.open ?? price, high: sv?.high ?? price, low: sv?.low ?? price,
+      volume: sv?.volume ?? 0, turnover: sv?.turnover ?? 0, turnoverAvg: sv?.turnoverAvg ?? 1e6,
+      candles: sv?.candles ?? [], book: new OrderBook(c.symbol), tape: [],
+      flow: Object.fromEntries(Object.keys(ARCHETYPES).map((k) => [k, 0])), playerFlow: 0, flowPrev: sv?.flowPrev ?? null,
+      instJob: null, mmInv: sv?.mmInv ?? 0, imp: sv?.imp ?? 0, toxic: 0, hDay: sv?.hDay ?? 1, mis: sv?.mis ?? 0,
+      fv: null, fund: sv?.fund ?? null, refAuction: sv?.refAuction ?? price, volaEndsAt: 0, indicative: null,
+      lastAuction: sv?.lastAuction ?? null, lend: sv?.lend ?? { recalled: 0 }, shortUsed: 0,
+      shares: sv?.shares ?? c.shares, baseShares: c.shares, asset: sv?.asset ?? null, control: sv?.control ?? null, seeded: !!sv,
+    };
   }
 
   /** computergesteuerten Rivalen anlegen (rivals.js) – gleiches Startkapital, gleiche Regeln */
@@ -527,7 +536,7 @@ export class Game {
     if (this.market.phase === phase) return;
     this.market.phase = phase;
     this.metaDirty = true;
-    if (phase === 'closing') for (const s of this.stocks.values()) s.volaEndsAt = 0;  // Volatilitätsauktion geht in der Schlussauktion auf
+    if (phase === 'closing') for (const s of this.stocks.values()) if (!s.allDay) s.volaEndsAt = 0;  // Volatilitätsauktion geht in der Schlussauktion auf
     this.broadcast({ type: 'phase', phase: this.phaseView() });
   }
 
@@ -575,6 +584,7 @@ export class Game {
     this.gov.newDay();
     this.pol.newDay();
     this.prog.newDay();
+    try { this.ipo.newDay(); } catch (e) { console.warn('[ipo]', e.message); }
     this.metaDirty = true;
     this.#setPhase('preopen');
     this.log('market', `Handelstag ${this.day} beginnt – Vorbörse, Eröffnungsauktion um ${new Date(st.openAt).toLocaleTimeString('de-DE', { timeZone: this.cfg.timezone, hour: '2-digit', minute: '2-digit' })}`);
@@ -584,6 +594,7 @@ export class Game {
   #openMarket() {
     let vol = 0;
     for (const s of this.stocks.values()) {
+      if (s.allDay) continue;                 // Krypto handelt durchgehend, keine Auktion
       const r = this.ex.uncross(s, 'open');
       vol += r.volume ?? 0;
       s.open = s.high = s.low = s.last;
@@ -596,7 +607,7 @@ export class Game {
     const now = this.clock.now();
     if (this.market.phase !== 'closing') this.#setPhase('closing');
     for (const s of this.stocks.values()) {
-      this.ex.uncross(s, 'close');
+      if (!s.allDay) this.ex.uncross(s, 'close');
       s.close = s.last;
       s.turnoverAvg = 0.8 * (s.turnoverAvg ?? s.turnover) + 0.2 * s.turnover;
       s.flowPrev = { ...s.flow, players: s.playerFlow, day: this.day };
@@ -667,6 +678,7 @@ export class Game {
     this.metaDirty = true;
     this.broadcast({ type: 'news', news: n });
     this.rivals.onNews(n);
+    this.ipo?.onNews(n);
   }
 
   log(kind, text, extra = {}) {
@@ -678,9 +690,9 @@ export class Game {
   // ================================================================ Ansichten
   index() {
     // Gewichte fest nach Ausgangszahl der Aktien (Kapitalmaßnahmen verschieben den Index nicht)
-    const base = COMPANIES.reduce((a, c) => a + c.price * c.shares, 0);
+    const base = COMPANIES.filter((c) => INDEX_SYMBOLS.has(c.symbol)).reduce((a, c) => a + c.price * c.shares, 0);
     let now = 0, prev = 0;
-    for (const s of this.stocks.values()) { if (s.kind !== 'stock') continue; now += s.last * s.baseShares; prev += s.prevClose * s.baseShares; }
+    for (const s of this.stocks.values()) { if (s.kind !== 'stock' || !INDEX_SYMBOLS.has(s.symbol)) continue; now += s.last * s.baseShares; prev += s.prevClose * s.baseShares; }
     return { value: (now / base) * 10_000, change: (now / prev - 1) * 100 };
   }
 
@@ -707,6 +719,7 @@ export class Game {
           divYield: s.kind === 'bond' ? s.coupon / 100 / (s.last / 100) : null, yield: info.yield ?? null, duration: info.duration ?? null,
           status: st, volaEndsAt: s.volaEndsAt || 0, indicative: s.indicative ?? null,
           htb: this.ex.lendUtil(s) > 0.9, borrowRate: this.ex.lendRate(s), earningsIn: null, exDivIn: s.kind === 'bond' ? info.nextCouponIn : null,
+          allDay: !!s.allDay, noShort: !!s.noShort,
         };
       }
       const eps = epsTTM(s.fund);
@@ -720,6 +733,7 @@ export class Game {
         status: st, volaEndsAt: s.volaEndsAt || 0, indicative: s.indicative ?? null,
         htb: this.ex.lendUtil(s) > 0.9, borrowRate: this.ex.lendRate(s),
         earningsIn: s.fund.nextEarningsDay - this.day, exDivIn: s.fund.exDivDay ? s.fund.exDivDay - this.day : null,
+        ipoDay: s.ipo?.day ?? null,
       };
     });
   }
@@ -976,6 +990,16 @@ export class Game {
       case 'oilShock': {
         const v = clamp(Number(value) || 0.15, -0.5, 0.5);
         this.assets.oilShock(v); detail = { size: v }; break;
+      }
+      case 'cryptoEvent': {
+        const ev = this.assets.cryptoEvent();
+        if (!ev) throw new Error('WiboCoin nicht vorhanden');
+        detail = { event: ev.title ?? ev.text ?? 'Krypto' }; break;
+      }
+      case 'ipo': {
+        const v = typeof value === 'object' && value ? value : {};
+        const x = this.ipo.announce({ sector: v.sector, name: v.name, source: 'admin' });
+        detail = { ipo: x.id, name: x.name, symbol: x.symbol }; break;
       }
       case 'election': this.gov.holdNow(); detail = { seats: this.gov.seats }; break;
       case 'backup': detail = { file: this.store.backup(`manuell-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}`) }; break;

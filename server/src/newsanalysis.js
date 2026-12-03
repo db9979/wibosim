@@ -17,10 +17,10 @@ import { SECTORS } from './world.js';
 
 export const TOPICS = {
   oil: 'Ölpreis', rates: 'Zinsen', inflation: 'Inflation', usd: 'Dollar', gold: 'Goldpreis',
-  risk: 'Krisenrisiko', tariffs: 'Zölle/Handelsstreit', labor: 'Arbeitsmarkt', growth: 'Konjunktur',
+  risk: 'Krisenrisiko', tariffs: 'Zölle/Handelsstreit', labor: 'Arbeitsmarkt', growth: 'Konjunktur', crypto: 'Krypto',
 };
 // Wirkung eines steigenden Themas auf die allgemeine Börsenstimmung
-const TOPIC_POLARITY = { oil: -0.5, rates: -0.5, inflation: -0.6, usd: 0, gold: 0, risk: -1, tariffs: -0.8, labor: 1, growth: 1 };
+const TOPIC_POLARITY = { oil: -0.5, rates: -0.5, inflation: -0.6, usd: 0, gold: 0, risk: -1, tariffs: -0.8, labor: 1, growth: 1, crypto: 0 };
 
 // ------------------------------------------------------------ Wortzerlegung
 const UMLAUT = /[^a-z0-9äöüß%]+/g;
@@ -144,6 +144,9 @@ const TOPIC_WORDS = lex({
   'dollar*': { t: 'usd' }, 'usdollar': { t: 'usd' }, 'greenback': { t: 'usd' }, 'euro': { t: 'usd', invert: true, needDir: true },
   'eurokurs': { t: 'usd', invert: true },
   'gold': { t: 'gold' }, 'goldpreis*': { t: 'gold' },
+  'bitcoin*': { t: 'crypto' }, 'krypto*': { t: 'crypto' }, '*kryptowährung*': { t: 'crypto' }, 'blockchain*': { t: 'crypto', weak: true },
+  'ethereum': { t: 'crypto' }, 'stablecoin*': { t: 'crypto', weak: true }, 'wibocoin*': { t: 'crypto' }, 'kryptobörse*': { t: 'crypto' },
+  'kryptoverbot*': { t: 'crypto', dir: -1 }, 'bitcoinetf*': { t: 'crypto', dir: 1, w: 0.8 },
   'krieg*': { t: 'risk', dir: 1 }, '*krieg': { t: 'risk', dir: 1 }, 'angriff*': { t: 'risk', dir: 1, w: 0.7 }, '*angriff': { t: 'risk', dir: 1, w: 0.7 },
   'eskalation*': { t: 'risk', dir: 1 }, 'eskaliert': { t: 'risk', dir: 1 }, 'konflikt*': { t: 'risk', dir: 1, w: 0.6 }, '*konflikt': { t: 'risk', dir: 1, w: 0.6 },
   'invasion': { t: 'risk', dir: 1 }, 'terror*': { t: 'risk', dir: 1, w: 0.8 }, 'anschlag': { t: 'risk', dir: 1, w: 0.8 }, 'raketen*': { t: 'risk', dir: 1, w: 0.7 },
@@ -405,9 +408,9 @@ Felder:
 - "sentiment": Zahl von -1 bis 1 – Wirkung auf die Börse insgesamt (negativ = Kurse fallen).
 - "sectors": Liste aus ${Object.keys(SECTORS).map((k) => `"${k}"`).join(', ')} – nur direkt betroffene Branchen (höchstens 3).
 - "sectorImpact": Objekt Branche → Zahl -1 bis 1 (Wirkung auf diese Branche, darf von "sentiment" abweichen).
-- "topics": Objekt mit beliebig vielen der Schlüssel oil, rates, inflation, usd, gold, risk, tariffs, labor, growth, jeweils -1 bis 1.
+- "topics": Objekt mit beliebig vielen der Schlüssel oil, rates, inflation, usd, gold, risk, tariffs, labor, growth, crypto, jeweils -1 bis 1.
   Vorzeichen: + bedeutet "mehr davon": oil = Ölpreis steigt, rates = Zinsen steigen, inflation = Inflation steigt, usd = Dollar wird stärker,
-  gold = Goldpreis steigt, risk = mehr Krisen-/Kriegsrisiko, tariffs = mehr Zölle/Handelsstreit, labor = Arbeitsmarkt besser, growth = Konjunktur besser.
+  gold = Goldpreis steigt, risk = mehr Krisen-/Kriegsrisiko, tariffs = mehr Zölle/Handelsstreit, labor = Arbeitsmarkt besser, growth = Konjunktur besser, crypto = Kryptowährungen steigen.
   Nur Themen angeben, zu denen die Meldung wirklich etwas aussagt.
 - "strength": 0 bis 1 – wie stark und überraschend die Nachricht ist (Routinemeldung 0.2, Paukenschlag 1).
 - "reason": eine kurze deutsche Begründung (höchstens 120 Zeichen).

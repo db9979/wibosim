@@ -267,3 +267,23 @@ Gruppe „KI-Auswertung“: `news.llmEnabled`, `news.llmUrl` (OpenAI-kompatibel,
 - Sprachmodell: Einstellungen `rivalsLlm`, `rivalsLlmPerHour` (`RIVALS_LLM_PER_HOUR`), `rivalsLlmViewMin` (`RIVALS_LLM_VIEW_MIN`).
   `profile.rival.view` = `{note, mood, at}` oder `null`. Admin: `rivals.list[].view` = `{note, mood, risk, sectors, assets, at}`,
   `rivals.mind` = `{on, reason, limit, used, stats{ok, failed, lastError, lastMs, lastAt}, log[{ts, name, kind, text}]}`.
+
+## Mehr Aktien, WiboCoin und Börsengänge
+
+- 23 feste Aktien; der Index WIBO-10 bleibt bei seinen zehn ursprünglichen Werten. Börsengänge kommen als weitere Aktien hinzu
+  (`ticker.ipoDay` = Handelstag der Erstnotiz, sonst `null`).
+- **WiboCoin** (`WIBC`, `kind: 'crypto'`): handelt rund um die Uhr (`ticker.allDay: true`, Status immer `continuous`/`vola`,
+  keine Auktionen), keine Leerverkäufe (`ticker.noShort: true`, Order wird mit Fehlermeldung abgelehnt), weiterer Preiskorridor.
+  Nachrichtenthema `crypto` (Krypto). Admin-Aktion `cryptoEvent`: zufälliges fiktives Krypto-Ereignis.
+- Börsengänge:
+  - `ipoList` → `{ipo: {pending[], history[], day}}`; `pending[]` = `{id, symbol, name, sector, sectorName, desc, hq, founded, employees,
+    lo, hi, offered, totalShares, growth, payout, closeDay, status, source ('auto'|'admin'|'news'), news, subscribers, mine}`.
+  - `ipoSubscribe {id, qty}` → Zeichnung setzen/ändern (`qty: 0` zieht zurück). Reserviert `qty × hi` plus Gebühr als Kaufkraft
+    (zählt in `reserved.cash`). Nur Hauptdepot.
+  - Server → Client `ipo {ipo, listed?}` bei Ankündigung, Absage und Erstnotiz.
+  - Admin-Aktion `ipo` mit `value: {sector?, name?}`.
+  - Ablauf: Zeichnungsschluss in der Vorbörse von `closeDay`; Nachfrage unter 60 % des Angebots → Absage, sonst Preis in der Spanne
+    nach Überzeichnung, Kleinanleger-Tranche 30 % anteilig, Erstnotiz in der Eröffnungsauktion desselben Tages.
+  - Echte Meldungen mit „Börsengang“, „IPO“, „Börsendebüt“ … lösen höchstens alle 12 Stunden einen **fiktiven** Börsengang derselben Branche aus.
+  - Einstellungen (Gruppe „Börsengänge“): `ipoEnabled` (`IPO=off`), `ipoEveryDays` (`IPO_EVERY_DAYS`), `ipoSignupDays`,
+    `ipoMaxStocks` (`IPO_MAX_STOCKS`), `ipoFromNews`. Zustand in `meta.ipo`.

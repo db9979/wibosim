@@ -16,6 +16,7 @@ export const S = {
   battles: null, quests: null, league: null, friends: null, live: [],
   inbox: { items: [], unread: 0 },
   calendar: null, briefing: null, journal: null, cases: null,
+  ipo: null,               // Börsengänge (Zeichnung, Historie)
   symbol: store.get('symbol', 'NVLT'),
   book: null,              // {depth, tape, candle, indicative, status}
   candles: [],

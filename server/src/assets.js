@@ -6,7 +6,7 @@
 import { INFL_TARGET, TREND_GDP } from './world.js';
 import { gauss, clamp, rnd, fmt } from './util.js';
 
-export const ASSET_CLASSES = { stock: 'Aktien', bond: 'Anleihen', commodity: 'Rohstoffe', fx: 'Devisen' };
+export const ASSET_CLASSES = { stock: 'Aktien', bond: 'Anleihen', commodity: 'Rohstoffe', fx: 'Devisen', crypto: 'Krypto' };
 
 // price: Startkurs (Anleihen werden beim Start aus der Zinskurve bewertet) · shares: Größe für Markttiefe/Leihe
 // pullDays/misSd: wie eng der Kurs dem inneren Wert folgt · vol: Basisvolatilität p. a.
@@ -21,14 +21,31 @@ export const INSTRUMENTS = [
     desc: 'Gold, Preis in € je 10 Gramm. Sicherer Hafen: steigt bei Angst, fallenden Realzinsen und Zweifeln an den Staatsfinanzen.' },
   { symbol: 'USD',   kind: 'fx', name: 'US-Dollar (100 $)', price: 92.5, shares: 5e8, vol: 0.08, pullDays: 3, misSd: 0.015,
     desc: 'Preis von 100 US-Dollar in Euro. Steigt, wenn der Euro schwächer wird – etwa bei sinkender Zinsdifferenz. Ein teurer Dollar hilft Exporteuren und erhöht die Inflation.' },
+  // Krypto: rund um die Uhr handelbar (auch nachts und am Wochenende), keine Auktionen, keine Leerverkäufe, kein innerer Wert
+  // im klassischen Sinn – der Kurs folgt Stimmung, Hype, Nachrichten und der Zinslage. corridorMult: breitere Preiskorridore.
+  { symbol: 'WIBC',  kind: 'crypto', name: 'WiboCoin', price: 418.0, shares: 2.1e7, vol: 0.85, pullDays: 1.5, misSd: 0.1, corridorMult: 2.5, noShort: true, allDay: true,
+    desc: 'Fiktive Kryptowährung mit begrenzter Menge (21 Mio. Coins). Rund um die Uhr handelbar, auch wenn die Börse geschlossen ist. Keine Zinsen, keine Dividende, keine Leerverkäufe – der Kurs lebt von Stimmung, Hype und Nachrichten und schwankt sehr stark.' },
 ];
 const BASE = Object.fromEntries(INSTRUMENTS.map((i) => [i.symbol, i.price]));
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+// fiktive Krypto-Ereignisse (size: log. Hype-Schub)
+const CRYPTO_EVENTS = [
+  { title: 'Zahlungsdienst Fintaxo akzeptiert WiboCoin – Kurs springt', size: 0.25, sectors: ['banks'] },
+  { title: 'Großanleger „Nordlicht Capital“ steigt mit Millionenbetrag bei WiboCoin ein', size: 0.3 },
+  { title: 'Krypto-Börse „CoinHafen“ meldet Hackerangriff – WiboCoin unter Druck', size: -0.35 },
+  { title: 'Finanzaufsicht prüft strengere Regeln für Kryptowährungen', size: -0.2 },
+  { title: 'WiboCoin-Halbierung: Neue Coins werden ab sofort nur noch halb so schnell ausgegeben', size: 0.18 },
+  { title: 'Influencer-Hype: WiboCoin trendet in sozialen Netzwerken', size: 0.22 },
+  { title: 'Großer WiboCoin-Fonds muss Anteile zurücknehmen – Notverkäufe', size: -0.28 },
+  { title: 'Zentralbank warnt vor Spekulation mit Kryptowährungen', size: -0.12 },
+];
 export const FOREIGN_RATE = 3.5;     // Zinsniveau im Ausland (langfristiger Mittelwert)
 const CURVE_POINTS = [0.25, 1, 2, 3, 5, 7, 10, 20, 30];
 
 /** Startzustand je Instrument (wird mit dem Spielstand gespeichert) */
 export function initAsset(s, day) {
   if (s.kind === 'bond') return { couponStart: day };
+  if (s.kind === 'crypto') return { drift: 0, hype: 0 };
   return { drift: 0, supply: 0 };
 }
 
@@ -80,6 +97,7 @@ export class Assets {
     if (s.symbol === 'OEL') ln += 0.1 * (m.gdp - TREND_GDP) + 0.06 * m.sentiment + (a.supply ?? 0);
     else if (s.symbol === 'GOLD') ln += -0.08 * (realRate - 0.5) - 0.05 * m.sentiment + 0.4 * c.risk;
     else if (s.symbol === 'USD') ln += 0.04 * (this.foreignRate - c.rateEff - (FOREIGN_RATE - 2.5)) + 0.05 * c.risk;
+    else if (s.kind === 'crypto') ln += (a.hype ?? 0) + 0.3 * m.sentiment - 0.06 * (c.rateEff - 2.5) + 0.15 * c.risk;
     return Math.exp(ln);
   }
 
@@ -95,20 +113,26 @@ export class Assets {
 
   /** Langsame Zufallsbewegungen und abklingende Angebotsschocks (dt in Handelstagen) */
   step(dtDays) {
+    for (const s of this.list()) this.stepOne(s, dtDays);
+    const k = Math.LN2 / 120;
+    this.foreignRate += k * (FOREIGN_RATE - this.foreignRate) * dtDays + 0.25 * Math.sqrt(dtDays / 21) * gauss() * 0.3;
+    this.foreignRate = clamp(this.foreignRate, 0, 8);
+  }
+
+  /** Zufallsbewegung eines einzelnen Instruments */
+  stepOne(s, dtDays) {
     const ou = (x, hl, sd) => {
       const k = Math.LN2 / hl;
       return x * Math.exp(-k * dtDays) + sd * Math.sqrt(2 * k * dtDays) * gauss();
     };
-    for (const s of this.list()) {
-      if (s.kind === 'bond') continue;
+    {
+      if (s.kind === 'bond') return;
       const a = (s.asset ??= initAsset(s, this.g.day));
-      const sd = { OEL: 0.12, GOLD: 0.08, USD: 0.04 }[s.symbol] ?? 0.05;
-      a.drift = ou(a.drift ?? 0, 60, sd);
+      const sd = { OEL: 0.12, GOLD: 0.08, USD: 0.04 }[s.symbol] ?? (s.kind === 'crypto' ? 0.35 : 0.05);
+      a.drift = ou(a.drift ?? 0, s.kind === 'crypto' ? 40 : 60, sd);
       if (a.supply) a.supply *= Math.exp((-Math.LN2 * dtDays) / 30);
+      if (a.hype) a.hype *= Math.exp((-Math.LN2 * dtDays) / 6);      // Hype verfliegt (Halbwertszeit ~6 Handelstage)
     }
-    const k = Math.LN2 / 120;
-    this.foreignRate += k * (FOREIGN_RATE - this.foreignRate) * dtDays + 0.25 * Math.sqrt(dtDays / 21) * gauss() * 0.3;
-    this.foreignRate = clamp(this.foreignRate, 0, 8);
   }
 
   /** Vorbörse: Kupons, Förderentscheidungen */
@@ -124,6 +148,24 @@ export class Assets {
     }
     // Ölkartell: im Mittel etwa zwei Entscheidungen je Spieljahr
     if (Math.random() < 2 / cfg.daysPerYear) this.oilShock(rnd(0.08, 0.22) * (Math.random() < 0.55 ? 1 : -1));
+    // Krypto: etwa sechs große Ereignisse je Spieljahr
+    if (Math.random() < 6 / cfg.daysPerYear) this.cryptoEvent();
+  }
+
+  /** Krypto-Ereignis (fiktiv): Hype-Schub nach oben oder unten */
+  cryptoEvent(ev = null) {
+    const g = this.g, s = this.get('WIBC');
+    if (!s) return null;
+    ev ??= pick(CRYPTO_EVENTS);
+    this.hype(s, ev.size * rnd(0.7, 1.3));
+    g.addNews({ id: `crypto-${Date.now()}-${Math.floor(Math.random() * 1e4)}`, title: ev.title, source: 'Kryptomarkt', real: false, sentiment: 0, sectors: ev.sectors ?? [], symbol: 'WIBC', affected: ['WIBC'], ts: Date.now() }, false);
+    g.log('macro', ev.title);
+    return ev;
+  }
+  /** Hype verschieben (log. Größe) – Nachrichten, Ereignisse */
+  hype(s, size) {
+    this.g.econ.revalue(() => { s.asset ??= initAsset(s, this.g.day); s.asset.hype = clamp((s.asset.hype ?? 0) + size, -1.5, 1.5); });
+    this.g.econ.bumpVol(s, 1 + Math.min(3, Math.abs(size) * 8));
   }
 
   /** Angebotsschock beim Öl (log. Größe, + = knapper/teurer) */

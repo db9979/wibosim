@@ -38,7 +38,38 @@ export const COMPANIES = [
     desc: 'Radar-, Luftabwehr- und Fahrzeugsysteme.', founded: 1979, hq: 'München', employees: 14500 },
   { symbol: 'GRNH', name: 'Grünhain Wasserstoff',  sector: 'energy',   price: 9.85,  shares: 4.0e8, vol: 0.55, growth: 0.40, payout: 0,
     desc: 'Elektrolyseure und Wasserstoff-Infrastruktur, noch kaum profitabel.', founded: 2016, hq: 'Hamburg', employees: 1900 },
+  // ab Version 0.12: mehr Auswahl je Branche (nicht im WIBO-10)
+  { symbol: 'PIXL', name: 'Pixelhain Games AG',     sector: 'tech',     price: 34.7,  shares: 2.2e8, vol: 0.48, growth: 0.20, payout: 0.1,
+    desc: 'Entwickler von Online-Spielen; abhängig von wenigen Hit-Titeln.', founded: 2009, hq: 'Leipzig', employees: 2300 },
+  { symbol: 'SNSR', name: 'Sensorik Nordwerk AG',   sector: 'tech',     price: 22.4,  shares: 3.0e8, vol: 0.42, growth: 0.15,
+    desc: 'Sensoren und Mikrochips für Autos, Maschinen und Medizintechnik.', founded: 1998, hq: 'Jena', employees: 5600 },
+  { symbol: 'NRDW', name: 'Nordwind Offshore AG',   sector: 'energy',   price: 27.8,  shares: 5.0e8, vol: 0.33, growth: 0.08, payout: 0.5,
+    desc: 'Betreibt Windparks in Nord- und Ostsee; feste Einspeisevergütungen.', founded: 2003, hq: 'Bremerhaven', employees: 3800 },
+  { symbol: 'RADL', name: 'Radler Mobility SE',     sector: 'auto',     price: 15.6,  shares: 2.6e8, vol: 0.52, growth: 0.22, payout: 0,
+    desc: 'E-Bikes, Lastenräder und Sharing-Flotten – stark wachsend, noch mit Verlust.', founded: 2014, hq: 'Freiburg', employees: 2100 },
+  { symbol: 'ZULF', name: 'Kessler Zulieferwerke',  sector: 'auto',     price: 41.3,  shares: 3.4e8, vol: 0.30, growth: 0.02,
+    desc: 'Getriebe, Bremsen und Kabelbäume für die Autoindustrie.', founded: 1924, hq: 'Schweinfurt', employees: 61000 },
+  { symbol: 'HNSA', name: 'Hanse Versicherung AG',  sector: 'banks',    price: 188.5, shares: 1.6e8, vol: 0.20, growth: 0.04, payout: 0.65,
+    desc: 'Lebens-, Sach- und Rückversicherung; legt Prämien vor allem in Anleihen an.', founded: 1856, hq: 'Hamburg', employees: 33000 },
+  { symbol: 'FNTX', name: 'Fintaxo Payments SE',    sector: 'banks',    price: 48.9,  shares: 1.9e8, vol: 0.50, growth: 0.24, payout: 0,
+    desc: 'Bezahldienst für Onlinehändler und Smartphone-Konten.', founded: 2012, hq: 'Berlin', employees: 2900 },
+  { symbol: 'BIOV', name: 'Biovara Therapeutics',   sector: 'pharma',   price: 12.3,  shares: 1.5e8, vol: 0.62, growth: 0.30, payout: 0,
+    desc: 'Biotech mit zwei Wirkstoffen in der Zulassungsstudie – alles hängt an den Daten.', founded: 2010, hq: 'Martinsried', employees: 480 },
+  { symbol: 'VITA', name: 'Vitalis Generika AG',    sector: 'pharma',   price: 56.2,  shares: 2.0e8, vol: 0.19, growth: 0.03, payout: 0.55,
+    desc: 'Nachahmerpräparate und rezeptfreie Arzneien; stabil, wenig Fantasie.', founded: 1949, hq: 'Ulm', employees: 12500 },
+  { symbol: 'BRAU', name: 'Kronquell Brauerei AG',  sector: 'consumer', price: 73.5,  shares: 1.1e8, vol: 0.18, growth: 0.02, payout: 0.7,
+    desc: 'Bier, Limonaden und Mineralwasser; treue Kundschaft, hohe Ausschüttung.', founded: 1812, hq: 'Bamberg', employees: 6900 },
+  { symbol: 'BAUW', name: 'Baukraft Werke AG',      sector: 'industry', price: 31.9,  shares: 4.1e8, vol: 0.32, growth: 0.04,
+    desc: 'Hoch- und Tiefbau, Brücken und Schienen; profitiert von staatlichen Aufträgen.', founded: 1902, hq: 'Dortmund', employees: 39000 },
+  { symbol: 'ROBO', name: 'Robotik Alpen AG',       sector: 'industry', price: 96.4,  shares: 1.3e8, vol: 0.36, growth: 0.14, payout: 0.25,
+    desc: 'Industrieroboter und Fabrikautomatisierung.', founded: 1986, hq: 'Augsburg', employees: 8800 },
+  { symbol: 'ORBT', name: 'Orbitum Raumfahrt AG',   sector: 'defense',  price: 64.0,  shares: 1.4e8, vol: 0.40, growth: 0.16, payout: 0.1,
+    desc: 'Satelliten, Trägerraketen und Bodenstationen für Staat und Wirtschaft.', founded: 2001, hq: 'Bremen', employees: 4200 },
 ];
+/** die ursprünglichen zehn Werte bilden den Leitindex WIBO-10 */
+export const INDEX_SYMBOLS = new Set(['NVLT', 'QBIT', 'HLIO', 'VOLT', 'RHBK', 'MEDX', 'KRMA', 'STHL', 'AEGS', 'GRNH']);
+/** Symbol → Branche (wird bei Börsengängen ergänzt) */
+export const SECTOR_OF = Object.fromEntries(COMPANIES.map((c) => [c.symbol, c.sector]));
 
 export const NEUTRAL_RATE = 2.5;   // Leitzins, bei dem die Sektor-KGVs kalibriert sind
 export const TREND_GDP = 1.0;

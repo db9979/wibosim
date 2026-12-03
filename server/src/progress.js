@@ -1,9 +1,8 @@
 // Fortschritt: Ranglisten (Gesamt, Tag, Woche, Elo, Sharpe), eigener Rang, Ligen mit Auf-/Abstieg,
 // Erfahrungspunkte & Level, Tages- und Wochenaufgaben, Saison-Rückblick und Ruhmeshalle.
-import { SECTORS, COMPANIES } from './world.js';
+import { SECTORS, SECTOR_OF } from './world.js';
 
 export const TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant'];
-const SECTOR_OF = Object.fromEntries(COMPANIES.map((c) => [c.symbol, c.sector]));
 
 export const QUESTS = {
   daily: [

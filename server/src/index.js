@@ -177,7 +177,7 @@ setInterval(() => { const now = Date.now(); for (const [k, b] of playerBuckets) 
 /** Nur lesende Aktionen – alle anderen sind gegen doppelte Zustellung derselben reqId geschützt */
 const READ_ONLY = new Set(['portfolio', 'journal', 'company', 'curve', 'candles', 'calendar', 'briefing', 'leaderboard', 'regulator',
   'parliament', 'government', 'battles', 'liveBattles', 'quests', 'league', 'inbox', 'profile', 'friends', 'comments', 'clans', 'clan',
-  'tournaments', 'me']);
+  'tournaments', 'me', 'ipoList']);
 const REPLAY_KEEP = 100;
 const MAX_CONN_PER_PLAYER = 10;
 /** @type {Record<string, (p: any, m: any) => any>} */
@@ -196,6 +196,8 @@ const ACTIONS = {
   calendar: () => ({ calendar: game.calendar() }),
   briefing: (p) => ({ briefing: game.briefing(p) }),
   leaderboard: () => ({ leaderboard: game.prog.leaderboard() }),
+  ipoList: (p) => ({ ipo: game.ipo.view(p) }),
+  ipoSubscribe: (p, m) => { const pl = need(p); return { ipo: game.ipo.subscribe(pl, m.id, m.qty) }; },
   regulator: () => ({ cases: game.cases.slice(0, 50).map(({ owner, ...c }) => c), violations: VIOLATIONS }),
   // Politik
   parliament: (p) => ({ parliament: game.pol.view(p?.id) }),
