@@ -1,0 +1,125 @@
+// Soziales: Posteingang (In-App-Benachrichtigungen, optional E-Mail), Freunde/Folgen,
+// öffentliche Profile und Kommentare zu Aktien und Gesetzesvorlagen (mit Moderation).
+import { ACHIEVEMENTS } from './achievements.js';
+import { notify as mailNotify } from './mailer.js';
+import { levelOf, TIERS } from './progress.js';
+import { cleanText, uid } from './util.js';
+
+const INBOX_MAX = 100;
+const COMMENT_MAX = 280;
+
+export class Social {
+  constructor(g) {
+    this.g = g;
+    this.lastComment = new Map(); // pid -> ts
+  }
+
+  // ================================================================ Posteingang
+  /** @param {string} pid @param {{kind:string, title:string, text?:string, email?:string, action?:any}} n */
+  notify(pid, n) {
+    const p = pid && this.g.players.get(pid);
+    if (!p || p.banned) return;
+    const item = { id: uid(4), ts: Date.now(), kind: n.kind ?? 'info', title: cleanText(n.title, 120), text: cleanText(n.text, 500), action: n.action ?? null, read: false };
+    p.inbox ??= [];
+    p.inbox.unshift(item);
+    if (p.inbox.length > INBOX_MAX) p.inbox.length = INBOX_MAX;
+    this.g.markDirty(p);
+    this.g.sendTo(pid, { type: 'inbox', item, unread: this.unread(p) });
+    if (n.email) mailNotify(p, n.email, n.title, n.text ?? '');
+  }
+
+  unread(p) { return (p.inbox ?? []).filter((i) => !i.read).length; }
+
+  inbox(p) { return { items: p.inbox ?? [], unread: this.unread(p) }; }
+
+  markRead(p, ids) {
+    const all = ids === 'all' || !Array.isArray(ids);
+    for (const i of p.inbox ?? []) if (all || ids.includes(i.id)) i.read = true;
+    this.g.markDirty(p);
+    return this.inbox(p);
+  }
+
+  // ================================================================ Freunde
+  follow(p, name) {
+    const o = this.g.byName(name);
+    if (!o || o.banned) throw new Error('Spieler nicht gefunden');
+    if (o.id === p.id) throw new Error('Du kannst dir nicht selbst folgen');
+    p.follows ??= [];
+    if (!p.follows.includes(o.id)) {
+      if (p.follows.length >= 100) throw new Error('Maximal 100 Freunde');
+      p.follows.push(o.id);
+      this.notify(o.id, { kind: 'social', title: `${p.name} folgt dir jetzt`, text: 'Fordere sie oder ihn doch zu einem Battle heraus!', action: { profile: p.name } });
+    }
+    this.g.markDirty(p);
+    return this.friends(p);
+  }
+
+  unfollow(p, name) {
+    const o = this.g.byName(name);
+    p.follows = (p.follows ?? []).filter((id) => id !== o?.id);
+    this.g.markDirty(p);
+    return this.friends(p);
+  }
+
+  friends(p) {
+    const g = this.g;
+    return (p.follows ?? []).map((id) => g.players.get(id)).filter((o) => o && !o.banned).map((o) => ({
+      name: o.name, online: g.isOnline(o.id), returnPct: (g.equity(o) / g.cfg.startCash - 1) * 100,
+      elo: Math.round(o.elo), level: levelOf(o.xp ?? 0), inBattle: !!g.bat.active(o.id), lastSeen: o.lastSeen,
+    }));
+  }
+
+  // ================================================================ Profile
+  publicProfile(name, viewer) {
+    const g = this.g;
+    const o = g.byName(name);
+    if (!o || o.banned) throw new Error('Spieler nicht gefunden');
+    const eq = g.equity(o);
+    const sectors = {};
+    for (const [sym, pos] of Object.entries(o.positions)) {
+      if (pos.qty <= 0) continue;
+      const s = g.stocks.get(sym);
+      sectors[s.sector] = (sectors[s.sector] ?? 0) + pos.qty * s.last;
+    }
+    const total = Object.values(sectors).reduce((a, b) => a + b, 0) || 1;
+    return {
+      name: o.name, joined: o.joined, online: g.isOnline(o.id), level: levelOf(o.xp ?? 0), xp: o.xp ?? 0,
+      tier: TIERS[o.league?.tier ?? 0], elo: Math.round(o.elo), battleStats: o.battleStats,
+      returnPct: (eq / g.cfg.startCash - 1) * 100, rank: g.prog.rankOf(o.id), trades: o.trades ?? 0,
+      seasonsPlayed: o.seasonsPlayed, bestReturn: o.bestReturn ?? 0,
+      // nur grobe Sektorgewichte – keine Positionen (kein Kopieren in Echtzeit)
+      sectorMix: Object.fromEntries(Object.entries(sectors).map(([k, v]) => [k, Math.round((v / total) * 100)])),
+      achievements: o.achievements.map((id) => ({ id, ...ACHIEVEMENTS[id] })).filter((a) => a.title),
+      followers: [...g.players.values()].filter((x) => x.follows?.includes(o.id)).length,
+      following: !!viewer?.follows?.includes(o.id), me: viewer?.id === o.id,
+      lastRecap: o.recap ?? null,
+    };
+  }
+
+  // ================================================================ Kommentare
+  #checkTarget(target) {
+    const [kind, id] = String(target ?? '').split(':');
+    if (kind === 'stock' && this.g.stocks.has(id)) return `stock:${id}`;
+    if (kind === 'bill' && /^[\w-]{1,40}$/.test(id ?? '')) return `bill:${id}`;
+    throw new Error('Ungültiges Kommentarziel');
+  }
+
+  comments(target) {
+    return this.g.store.comments(this.#checkTarget(target), 50);
+  }
+
+  postComment(p, target, text) {
+    target = this.#checkTarget(target);
+    if (p.mutedUntil && p.mutedUntil > Date.now()) throw new Error(`Du bist bis ${new Date(p.mutedUntil).toLocaleString('de-DE')} stummgeschaltet`);
+    const t = cleanText(text, COMMENT_MAX);
+    if (t.length < 2) throw new Error('Kommentar ist zu kurz');
+    const last = this.lastComment.get(p.id) ?? 0;
+    if (Date.now() - last < 10_000) throw new Error('Bitte warte kurz vor dem nächsten Kommentar');
+    this.lastComment.set(p.id, Date.now());
+    const c = { target, ts: Date.now(), player: p.id, name: p.name, text: t };
+    c.id = this.g.store.addComment(c);
+    this.g.broadcast({ type: 'comment', comment: c });
+    this.g.prog.event(p, 'comment');
+    return c;
+  }
+}

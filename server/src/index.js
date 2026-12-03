@@ -1,42 +1,62 @@
-import fs from 'node:fs';
+// HTTP/WebSocket-Gateway: REST-API, WebSocket mit Validierung, Ratenbegrenzung, Heartbeat und Backpressure,
+// Spieltakt, Nachrichtenabruf, Gesundheitsprüfung und Prometheus-Metriken.
 import path from 'node:path';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { WebSocketServer } from 'ws';
-import { Game, CONFIG } from './game.js';
+import { Game } from './game.js';
+import { Store } from './store.js';
+import { migrateLegacy } from './migrate.js';
 import { NewsFeed, simulatedNews } from './news.js';
-import { settings, updateSettings, publicSettings, DATA_DIR } from './settings.js';
+import { settings, updateSettings, publicSettings, DATA_DIR, TIME_MODES } from './settings.js';
 import { sendMail, mailEnabled } from './mailer.js';
 import { SECTORS } from './world.js';
-import { dbEnabled } from './db.js';
+import { ACHIEVEMENTS } from './achievements.js';
+import { BATTLE_MODES } from './battles.js';
+import { VIOLATIONS } from './regulator.js';
 
 const PORT = Number(process.env.PORT ?? 8086);
-const STATE_FILE = path.join(DATA_DIR, 'state.json');
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+const startedAt = Date.now();
 
-// ------------------------------------------------------------ Spielstand laden
-fs.mkdirSync(DATA_DIR, { recursive: true });
-let state = null;
-try { state = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); console.log(`[state] geladen (${Object.keys(state.players ?? {}).length} Spieler)`); }
-catch { console.log('[state] neuer Spielstand'); }
+// ------------------------------------------------------------ Zustand
+const store = new Store(DATA_DIR);
+migrateLegacy(store, DATA_DIR);
 
-const clients = new Map(); // ws -> { playerId, symbol }
-const send = (ws, msg) => ws.readyState === 1 && ws.send(JSON.stringify(msg));
-const broadcast = (msg) => { const s = JSON.stringify(msg); for (const ws of clients.keys()) if (ws.readyState === 1) ws.send(s); };
-const sendTo = (pid, msg) => { for (const [ws, c] of clients) if (c.playerId === pid) send(ws, msg); };
+/** @type {Map<import('ws').WebSocket, {playerId: string|null, symbol: string|null, spectate: string|null, bucket: number, last: number, alive: boolean, ip: string}>} */
+const clients = new Map();
+const metrics = { wsMessages: 0, wsRejected: 0, httpRequests: 0, tickMs: 0, ticks: 0, tickErrors: 0 };
 
-const game = new Game({ broadcast, sendTo, state });
+const sendRaw = (ws, str, essential = true) => {
+  if (ws.readyState !== 1) return;
+  if (!essential && ws.bufferedAmount > 1_000_000) return;  // langsamer Client: Marktdaten auslassen
+  ws.send(str);
+};
+const send = (ws, msg, essential = true) => sendRaw(ws, JSON.stringify(msg), essential);
+const broadcast = (msg) => { const s = JSON.stringify(msg); for (const ws of clients.keys()) sendRaw(ws, s); };
+const sendTo = (pid, msg) => {
+  if (!pid) return;
+  let s = null;
+  for (const [ws, c] of clients) if (c.playerId === pid) sendRaw(ws, (s ??= JSON.stringify(msg)));
+};
+const isOnline = (pid) => { for (const c of clients.values()) if (c.playerId === pid) return true; return false; };
+const kick = (pid, text) => {
+  for (const [ws, c] of clients) if (c.playerId === pid) { send(ws, { type: 'kicked', text }); c.playerId = null; ws.close(4001, 'kicked'); }
+};
 
-function save() {
-  const tmp = `${STATE_FILE}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(game.snapshot()));
-  fs.renameSync(tmp, STATE_FILE);
+const game = new Game({ store, broadcast, sendTo, isOnline, kick });
+
+function shutdown(code) {
+  try { game.flush(true); store.close(); console.log('[state] gespeichert, beende.'); } catch (e) { console.error('[state] Speichern fehlgeschlagen', e); }
+  process.exit(code);
 }
-setInterval(save, 30_000);
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { save(); console.log('[state] gespeichert, beende.'); process.exit(0); });
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => shutdown(0));
+process.on('uncaughtException', (e) => { console.error('[fatal]', e); shutdown(1); });
+process.on('unhandledRejection', (e) => console.error('[unhandled]', e));
 
-// ------------------------------------------------------------ News
+// ------------------------------------------------------------ Nachrichten
 let feed = null;
 function startNews() {
   feed?.stop();
@@ -52,129 +72,318 @@ setInterval(() => {
 }, 10_000);
 
 // ------------------------------------------------------------ Spieltakt
-let tickNo = 0;
+let lastTickAt = 0;
+function battleFor(pid) {
+  const bt = game.bat.active(pid);
+  if (!bt) return null;
+  const { aAcc, bAcc, ...pub } = game.bat.view(bt);
+  return pub;
+}
+function portfolioMsg(p) {
+  const bt = game.bat.active(p.id);
+  const accId = bt && bt.mode !== 'classic' ? (bt.a === p.id ? bt.aAcc : bt.bAcc) : null;
+  const bacc = accId && game.battleAccounts.get(accId);
+  return { type: 'portfolio', portfolio: game.portfolio(p), battlePortfolio: bacc ? game.portfolio(bacc) : null, battle: battleFor(p.id) };
+}
+
 (function loop() {
+  const t0 = performance.now();
   try {
     game.tick();
-    tickNo++;
-    const market = game.marketView();
-    const trades = game.pendingTrades.splice(0);
-    const lb = tickNo % 5 === 0 ? game.leaderboard() : null;
+    const marketStr = JSON.stringify({ type: 'market', market: game.marketView(), trades: game.ex.pendingTrades.splice(0, 200) });
+    game.ex.pendingTrades.length = 0;
+    const books = new Map();
+    const bookStr = (sym) => {
+      if (!books.has(sym)) {
+        const s = game.stocks.get(sym);
+        books.set(sym, JSON.stringify({ type: 'book', symbol: sym, depth: s.book.depth(12), tape: s.tape.slice(0, 25), candle: s.candles[s.candles.length - 1] ?? null, indicative: s.indicative, status: game.ex.status(s) }));
+      }
+      return books.get(sym);
+    };
+    const changed = new Set(game.drainChanged());
+    const lbStr = game.tickCount % 5 === 0 ? JSON.stringify({ type: 'leaderboard', leaderboard: game.prog.leaderboard() }) : null;
     for (const [ws, c] of clients) {
-      send(ws, { type: 'market', market, trades });
-      if (c.symbol) {
-        const s = game.stocks.get(c.symbol);
-        send(ws, { type: 'book', symbol: c.symbol, depth: s.book.depth(12), tape: s.tape.slice(0, 25), candle: s.candles[s.candles.length - 1] });
-      }
+      sendRaw(ws, marketStr, false);
+      if (c.symbol) sendRaw(ws, bookStr(c.symbol), false);
       const p = c.playerId && game.players.get(c.playerId);
-      if (p) {
-        const bt = game.activeBattle(p.id);
-        const accId = bt && bt.mode !== 'classic' ? (bt.a === p.id ? bt.aAcc : bt.bAcc) : null;
-        const bacc = accId && game.battleAccounts.get(accId);
-        send(ws, { type: 'portfolio', portfolio: game.portfolio(p), battlePortfolio: bacc ? game.portfolio(bacc) : null });
-        if (bt) send(ws, { type: 'battle', battle: game.battleView(bt) });
-      }
-      if (lb) send(ws, { type: 'leaderboard', leaderboard: lb });
+      if (p && (changed.has(p.id) || game.tickCount % 3 === 0)) send(ws, portfolioMsg(p), false);
+      if (lbStr) sendRaw(ws, lbStr, false);
     }
-  } catch (e) { console.error('[tick]', e); }
-  setTimeout(loop, CONFIG.tickMs);
+    lastTickAt = Date.now();
+  } catch (e) { metrics.tickErrors++; console.error('[tick]', e); }
+  const dt = performance.now() - t0;
+  metrics.tickMs = metrics.tickMs * 0.9 + dt * 0.1;
+  metrics.ticks++;
+  const open = ['opening', 'continuous', 'closing'].includes(game.market.phase);
+  setTimeout(loop, open ? settings.game.tickMs : settings.game.tickClosedMs);
 })();
 
-// ------------------------------------------------------------ HTTP / REST
+// ------------------------------------------------------------ Gemeinsame Aktionen (WebSocket & REST)
+const need = (p) => { if (!p) throw new Error('Bitte anmelden'); return p; };
+/** @type {Record<string, (p: any, m: any) => any>} */
+const ACTIONS = {
+  // Handel
+  order: (p, m) => ({ order: game.placeOrder(need(p), { ...m, type: m.orderType ?? m.type }) }),
+  cancel: (p, m) => { game.cancelOrder(need(p), m.orderId); return {}; },
+  cancelAll: (p, m) => { const acc = game.resolveAccount(need(p), m.account); game.ex.cancelAll(acc.id); return {}; },
+  portfolio: (p) => portfolioMsg(need(p)),
+  journal: (p) => ({ journal: game.journal(need(p)) }),
+  // Markt & Information
+  company: (p, m) => { const c = game.company(String(m.symbol)); if (p) game.prog.event(p, 'company'); return { company: c }; },
+  candles: (p, m) => { const s = game.stocks.get(String(m.symbol)); if (!s) throw new Error('Unbekannt'); return { candles: s.candles }; },
+  calendar: () => ({ calendar: game.calendar() }),
+  briefing: (p) => ({ briefing: game.briefing(p) }),
+  leaderboard: () => ({ leaderboard: game.prog.leaderboard() }),
+  regulator: () => ({ cases: game.cases.slice(0, 50).map(({ owner, ...c }) => c), violations: VIOLATIONS }),
+  // Politik
+  parliament: (p) => ({ parliament: game.pol.view(p?.id) }),
+  vote: (p, m) => ({ parliament: game.pol.vote(need(p), m.billId, !!m.yes) }),
+  // Battles
+  battles: (p) => ({ battles: game.bat.mine(need(p).id) }),
+  challenge: (p, m) => ({ invite: game.bat.challenge(need(p), m.opponent, m.durationMin, m.mode) }),
+  respond: (p, m) => { game.bat.respond(need(p), m.inviteId, !!m.accept); return { battles: game.bat.mine(p.id) }; },
+  rematch: (p, m) => { game.bat.rematch(need(p), m.battleId); return { battles: game.bat.mine(p.id) }; },
+  queue: (p, m) => { game.bat.queueJoin(need(p), m.mode, m.durationMin, !!m.bot); return { battles: game.bat.mine(p.id) }; },
+  queueLeave: (p) => { game.bat.queueLeave(need(p)); return { battles: game.bat.mine(p.id) }; },
+  liveBattles: () => ({ live: game.bat.live() }),
+  // Fortschritt
+  quests: (p) => ({ quests: game.prog.quests(need(p)) }),
+  league: (p) => ({ league: game.prog.league(need(p)) }),
+  // Soziales
+  inbox: (p) => ({ inbox: game.social.inbox(need(p)) }),
+  read: (p, m) => ({ inbox: game.social.markRead(need(p), m.ids ?? 'all') }),
+  profile: (p, m) => ({ profile: game.social.publicProfile(m.name, p) }),
+  friends: (p) => ({ friends: game.social.friends(need(p)) }),
+  follow: (p, m) => ({ friends: game.social.follow(need(p), m.name) }),
+  unfollow: (p, m) => ({ friends: game.social.unfollow(need(p), m.name) }),
+  comments: (p, m) => ({ comments: game.social.comments(m.target) }),
+  comment: (p, m) => ({ comment: game.social.postComment(need(p), m.target, m.text) }),
+  me: (p) => ({ profile: game.profile(need(p)) }),
+  claimAdmin: (p, m) => ({ profile: game.claimAdmin(need(p), m.code) }),
+};
+
+// ------------------------------------------------------------ HTTP
 const app = express();
+if (process.env.TRUST_PROXY) app.set('trust proxy', process.env.TRUST_PROXY === 'true' ? true : process.env.TRUST_PROXY);
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+  metrics.httpRequests++;
+  res.set({
+    'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'self'",
+    'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY',
+  });
+  next();
+});
 app.use(express.json({ limit: '64kb' }));
-app.use(express.static(PUBLIC));
+app.use(express.static(PUBLIC, { maxAge: '5m' }));
 
-const auth = (req, res, next) => {
-  const p = game.byToken(req.get('authorization')?.replace(/^Bearer /, ''));
-  if (!p) return res.status(401).json({ error: 'Nicht angemeldet' });
-  req.player = p; p.lastSeen = Date.now(); next();
-};
+// Ratenbegrenzung je IP (Fenster) – Maps werden regelmäßig aufgeräumt
+const limiters = [];
+function rateLimit(max, windowMs, msg = 'Zu viele Anfragen, bitte warten') {
+  const hits = new Map();
+  limiters.push({ hits, windowMs });
+  return (req, res, next) => {
+    const now = Date.now();
+    const h = (hits.get(req.ip) ?? []).filter((t) => now - t < windowMs);
+    h.push(now);
+    hits.set(req.ip, h);
+    if (h.length > max) return res.status(429).json({ error: msg });
+    next();
+  };
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const { hits, windowMs } of limiters) for (const [k, v] of hits) if (!v.some((t) => now - t < windowMs)) hits.delete(k);
+}, 60_000);
+const authLimit = rateLimit(20, 60_000, 'Zu viele Versuche, bitte warten');
+const registerLimit = rateLimit(5, 3_600_000, 'Zu viele Registrierungen von diesem Anschluss – bitte später erneut versuchen');
+const apiLimit = rateLimit(240, 60_000);
+
+const tokenOf = (req) => req.get('authorization')?.replace(/^Bearer /, '') ?? '';
+const optAuth = (req, res, next) => { const p = game.byToken(tokenOf(req)); if (p) { req.player = p; p.lastSeen = Date.now(); } next(); };
+const auth = (req, res, next) => optAuth(req, res, () => (req.player ? next() : res.status(401).json({ error: 'Nicht angemeldet' })));
 const admin = (req, res, next) => auth(req, res, () => (req.player.isAdmin ? next() : res.status(403).json({ error: 'Nur für Admins' })));
-const wrap = (fn) => (req, res) => { try { res.json(fn(req) ?? { ok: true }); } catch (e) { res.status(400).json({ error: e.message }); } };
-
-// einfaches Rate-Limit für Login/Registrierung
-const hits = new Map();
-const limit = (req, res, next) => {
-  const k = req.ip; const now = Date.now();
-  const h = (hits.get(k) ?? []).filter((t) => now - t < 60_000); h.push(now); hits.set(k, h);
-  return h.length > 20 ? res.status(429).json({ error: 'Zu viele Versuche, bitte warten' }) : next();
+const wrap = (fn) => async (req, res) => {
+  try { res.json((await fn(req)) ?? { ok: true }); } catch (e) { res.status(400).json({ error: e.message }); }
 };
 
-app.get('/api/health', (req, res) => res.json({ ok: true, players: game.players.size, online: clients.size, day: game.day, season: game.season.n }));
-app.post('/api/register', limit, wrap((req) => { const p = game.register(req.body); return { token: p.token, profile: game.profile(p) }; }));
-app.post('/api/login', limit, wrap((req) => { const p = game.login(req.body.name, req.body.password); return { token: p.token, profile: game.profile(p) }; }));
-app.get('/api/me', auth, wrap((req) => game.profile(req.player)));
-app.put('/api/me', auth, wrap((req) => { const prof = game.updateProfile(req.player, req.body); return { profile: prof, token: req.player.token }; }));
+app.get('/api/health', (req, res) => {
+  const stale = Date.now() - lastTickAt > Math.max(30_000, settings.game.tickClosedMs * 3);
+  res.status(stale ? 503 : 200).json({
+    ok: !stale, lastTickAt, players: game.players.size, online: clients.size, day: game.day, season: game.season.n,
+    phase: game.market.phase, timeMode: settings.game.timeMode, uptimeSec: Math.round(process.uptime()),
+  });
+});
+
+app.get('/metrics', (req, res) => {
+  const mem = process.memoryUsage();
+  const lines = [
+    '# TYPE wibosim_players gauge', `wibosim_players ${game.players.size}`,
+    '# TYPE wibosim_online gauge', `wibosim_online ${clients.size}`,
+    '# TYPE wibosim_tick_ms gauge', `wibosim_tick_ms ${metrics.tickMs.toFixed(2)}`,
+    '# TYPE wibosim_ticks_total counter', `wibosim_ticks_total ${metrics.ticks}`,
+    '# TYPE wibosim_tick_errors_total counter', `wibosim_tick_errors_total ${metrics.tickErrors}`,
+    '# TYPE wibosim_ws_messages_total counter', `wibosim_ws_messages_total ${metrics.wsMessages}`,
+    '# TYPE wibosim_ws_rejected_total counter', `wibosim_ws_rejected_total ${metrics.wsRejected}`,
+    '# TYPE wibosim_http_requests_total counter', `wibosim_http_requests_total ${metrics.httpRequests}`,
+    '# TYPE wibosim_rss_bytes gauge', `wibosim_rss_bytes ${mem.rss}`,
+    '# TYPE wibosim_day gauge', `wibosim_day ${game.day}`,
+    '# TYPE wibosim_index gauge', `wibosim_index ${game.index().value.toFixed(2)}`,
+  ];
+  res.type('text/plain; version=0.0.4').send(`${lines.join('\n')}\n`);
+});
+
+app.post('/api/register', authLimit, registerLimit, wrap(async (req) => {
+  const { player, token } = await game.register(req.body ?? {}, req.ip);
+  return { token, profile: game.profile(player) };
+}));
+app.post('/api/login', authLimit, wrap(async (req) => {
+  const { player, token } = await game.login(req.body?.name, req.body?.password, req.ip);
+  return { token, profile: game.profile(player) };
+}));
+app.post('/api/logout', wrap((req) => { game.logout(tokenOf(req)); }));
+app.put('/api/me', auth, wrap(async (req) => game.updateProfile(req.player, req.body ?? {})));
+app.get('/api/info', wrap(() => ({
+  sectors: SECTORS, achievements: ACHIEVEMENTS, battleModes: BATTLE_MODES, timeModes: TIME_MODES, violations: VIOLATIONS,
+  motd: settings.game.motd, startCash: settings.game.startCash, mailEnabled: mailEnabled(),
+  fees: { taker: settings.game.feeRate, maker: settings.game.makerFeeRate, fixed: settings.game.fixedFee },
+})));
 app.get('/api/market', wrap(() => game.marketView()));
-app.get('/api/company/:symbol', wrap((req) => game.company(req.params.symbol)));
-app.get('/api/journal', auth, wrap((req) => game.journal(req.player)));
-app.get('/api/regulator', wrap(() => game.cases.slice(0, 50).map(({ owner, ...c }) => c)));
-app.get('/api/candles/:symbol', wrap((req) => { const s = game.stocks.get(req.params.symbol); if (!s) throw new Error('Unbekannt'); return s.candles; }));
-app.get('/api/leaderboard', wrap(() => game.leaderboard()));
 app.get('/api/news', wrap(() => game.news));
 app.get('/api/events', wrap(() => game.events.slice(0, 100)));
-app.get('/api/battles', auth, wrap((req) => game.myBattles(req.player.id)));
 app.get('/api/players/online', wrap(() => [...new Set([...clients.values()].map((c) => c.playerId).filter(Boolean))].map((id) => game.players.get(id)?.name).filter(Boolean)));
+
+// generischer Aufruf aller Aktionen per REST (z. B. für Skripte/Tests): POST /api/action/:name
+app.post('/api/action/:name', apiLimit, optAuth, wrap((req) => {
+  const fn = Object.hasOwn(ACTIONS, req.params.name) ? ACTIONS[req.params.name] : null;
+  if (!fn) throw new Error('Unbekannte Aktion');
+  return fn(req.player ?? null, req.body ?? {});
+}));
 
 // Admin
 app.get('/api/admin/overview', admin, wrap(() => ({
-  players: game.adminPlayers(), online: clients.size, season: game.season, day: game.day, macro: game.macro,
-  cases: game.cases.slice(0, 100), symbols: [...game.stocks.keys()], dbEnabled,
+  players: game.adminPlayers(), online: clients.size, season: game.season, day: game.day, phase: game.phaseView(),
+  macro: game.econ.publicMacro(), cases: game.cases.slice(0, 100), symbols: [...game.stocks.keys()],
   mailEnabled: mailEnabled(), sectors: Object.fromEntries(Object.entries(SECTORS).map(([k, v]) => [k, v.name])),
-  uptime: process.uptime(), memoryMb: Math.round(process.memoryUsage().rss / 1e6),
+  uptime: process.uptime(), memoryMb: Math.round(process.memoryUsage().rss / 1e6), backups: store.backups(),
+  comments: store.recentComments(50), tickMs: metrics.tickMs,
 })));
 app.get('/api/admin/settings', admin, wrap(() => publicSettings()));
-app.put('/api/admin/settings', admin, wrap((req) => { updateSettings(req.body); startNews(); return publicSettings(); }));
-app.post('/api/admin/action', admin, wrap((req) => { game.adminAction(req.body.action, req.body); save(); }));
+app.put('/api/admin/settings', admin, wrap((req) => {
+  const r = updateSettings(req.body ?? {});
+  store.audit(req.player.name, 'settings', { changed: r.changed });
+  if (r.changed.some((k) => k.startsWith('news.'))) startNews();
+  return { ...publicSettings(), changed: r.changed };
+}));
+app.get('/api/admin/audit', admin, wrap(() => store.auditLog(300)));
+app.post('/api/admin/action', admin, wrap((req) => {
+  const detail = game.adminAction(req.player, String(req.body?.action ?? ''), req.body ?? {});
+  game.flush(true);
+  return { ok: true, detail };
+}));
 app.post('/api/admin/testmail', admin, async (req, res) => {
-  const ok = await sendMail(req.body.to || req.player.email, 'Testmail', 'Die SMTP-Einstellungen funktionieren.');
+  const ok = await sendMail(req.body?.to || req.player.email, 'Testmail', 'Die SMTP-Einstellungen funktionieren.');
   res.status(ok ? 200 : 400).json(ok ? { ok } : { error: 'Versand fehlgeschlagen – SMTP-Einstellungen und Server-Log prüfen' });
 });
-
 app.get('/admin', (req, res) => res.sendFile(path.join(PUBLIC, 'admin.html')));
+app.use('/api', (req, res) => res.status(404).json({ error: 'Nicht gefunden' }));
 
 // ------------------------------------------------------------ WebSocket
 const server = http.createServer(app);
-const wss = new WebSocketServer({ server, path: '/ws' });
+const wss = new WebSocketServer({
+  server, path: '/ws', maxPayload: 16 * 1024,
+  verifyClient: ({ origin, req }) => {
+    if (!origin) return true;                                   // Nicht-Browser-Clients
+    try {
+      const o = new URL(origin);
+      if (ALLOWED_ORIGINS.includes(origin)) return true;
+      return o.host === req.headers.host;
+    } catch { return false; }
+  },
+});
 
-wss.on('connection', (ws) => {
-  clients.set(ws, { playerId: null, symbol: 'NVLT' });
-  send(ws, { type: 'hello', market: game.marketView(), news: game.news.slice(0, 30), events: game.events.slice(0, 30),
-    parliament: game.parliamentView(), leaderboard: game.leaderboard(), motd: CONFIG.motd, sectors: SECTORS });
+const BUCKET_MAX = 40, BUCKET_RATE = 15; // Nachrichten: Burst 40, danach 15/s
 
-  ws.on('message', (raw) => {
-    let m; try { m = JSON.parse(raw); } catch { return; }
+wss.on('connection', (ws, req) => {
+  const ip = (app.get('trust proxy') ? String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim() : '') || req.socket.remoteAddress || '';
+  clients.set(ws, { playerId: null, symbol: 'NVLT', spectate: null, bucket: BUCKET_MAX, last: Date.now(), alive: true, ip });
+  ws.on('pong', () => { const c = clients.get(ws); if (c) c.alive = true; });
+  send(ws, {
+    type: 'hello', market: game.marketView(), news: game.news.slice(0, 30), events: game.events.slice(0, 30),
+    parliament: game.pol.view(), leaderboard: game.prog.leaderboard(), motd: settings.game.motd, sectors: SECTORS,
+    battleModes: BATTLE_MODES, achievements: ACHIEVEMENTS,
+  });
+
+  ws.on('message', (raw, isBinary) => {
     const c = clients.get(ws);
-    const p = c.playerId && game.players.get(c.playerId);
-    const reply = (ok, data) => send(ws, { type: 'reply', reqId: m.reqId, ok, ...data });
+    if (!c) return;
+    metrics.wsMessages++;
+    const now = Date.now();
+    c.bucket = Math.min(BUCKET_MAX, c.bucket + ((now - c.last) / 1000) * BUCKET_RATE);
+    c.last = now;
+    if (c.bucket < 1) { metrics.wsRejected++; return send(ws, { type: 'error', error: 'Zu viele Nachrichten – bitte langsamer' }); }
+    c.bucket -= 1;
+    if (isBinary) return;
+    let m;
+    try { m = JSON.parse(raw.toString()); } catch { metrics.wsRejected++; return; }
+    if (!m || typeof m !== 'object' || Array.isArray(m) || typeof m.type !== 'string' || m.type.length > 30) { metrics.wsRejected++; return; }
+    const reqId = typeof m.reqId === 'number' || typeof m.reqId === 'string' ? m.reqId : null;
+    const reply = (ok, data) => send(ws, { type: 'reply', reqId, ok, ...data });
+    let p = c.playerId ? game.players.get(c.playerId) : null;
+    if (p?.banned) { kick(p.id, 'Dein Konto ist gesperrt.'); return; }
+    if (p) p.lastSeen = now;
     try {
       switch (m.type) {
         case 'auth': {
           const pl = game.byToken(m.token);
-          if (!pl) return reply(false, { error: 'Sitzung abgelaufen' });
-          c.playerId = pl.id; pl.lastSeen = Date.now();
-          reply(true, { profile: game.profile(pl), portfolio: game.portfolio(pl), parliament: game.parliamentView(pl.id), battles: game.myBattles(pl.id) });
-          break;
+          if (!pl) return reply(false, { error: 'Sitzung abgelaufen – bitte neu anmelden' });
+          c.playerId = pl.id;
+          game.noteIp(pl, c.ip);
+          return reply(true, {
+            profile: game.profile(pl), ...portfolioMsg(pl), type: 'reply', parliament: game.pol.view(pl.id),
+            battles: game.bat.mine(pl.id), quests: game.prog.quests(pl), inbox: game.social.inbox(pl),
+          });
         }
-        case 'subscribe':
-          if (!game.stocks.has(m.symbol)) throw new Error('Unbekannt');
+        case 'logout': c.playerId = null; return reply(true, {});
+        case 'subscribe': {
+          if (!game.stocks.has(m.symbol)) throw new Error('Unbekanntes Wertpapier');
           c.symbol = m.symbol;
-          reply(true, { symbol: m.symbol, candles: game.stocks.get(m.symbol).candles });
-          break;
-        case 'order': if (!p) throw new Error('Bitte anmelden'); reply(true, { order: game.placeOrder(p, { ...m, type: m.orderType }) }); break;
-        case 'cancel': if (!p) throw new Error('Bitte anmelden'); game.cancelOrder(p, m.orderId); reply(true); break;
-        case 'vote': if (!p) throw new Error('Bitte anmelden'); game.vote(p, m.billId, m.yes); reply(true, { parliament: game.parliamentView(p.id) }); break;
-        case 'challenge': if (!p) throw new Error('Bitte anmelden'); reply(true, { invite: game.challenge(p, m.opponent, m.durationMin, m.mode) }); break;
-        case 'company': reply(true, { company: game.company(m.symbol) }); break;
-        case 'journal': if (!p) throw new Error('Bitte anmelden'); reply(true, { journal: game.journal(p) }); break;
-        case 'respond': if (!p) throw new Error('Bitte anmelden'); game.respondInvite(p, m.inviteId, m.accept); reply(true, { battles: game.myBattles(p.id) }); break;
-        case 'battles': if (!p) throw new Error('Bitte anmelden'); reply(true, { battles: game.myBattles(p.id) }); break;
-        default: throw new Error('Unbekannter Befehl');
+          const s = game.stocks.get(m.symbol);
+          return reply(true, { symbol: m.symbol, candles: s.candles, depth: s.book.depth(12), tape: s.tape.slice(0, 25) });
+        }
+        case 'spectate': {
+          const battle = game.bat.spectate(p?.id ?? `anon:${ip}`, m.battleId ?? null);
+          c.spectate = m.battleId ?? null;
+          return reply(true, { battle });
+        }
+        default: {
+          const fn = Object.hasOwn(ACTIONS, m.type) ? ACTIONS[m.type] : null;
+          if (!fn) throw new Error('Unbekannter Befehl');
+          const r = fn(p, m) ?? {};
+          const { type: _t, ...rest } = r;
+          return reply(true, rest);
+        }
       }
     } catch (e) { reply(false, { error: e.message }); }
   });
   ws.on('close', () => clients.delete(ws));
+  ws.on('error', () => clients.delete(ws));
 });
 
-server.listen(PORT, () => console.log(`WiBoSim läuft auf http://0.0.0.0:${PORT}  (Admin: /admin)`));
+// Heartbeat: tote Verbindungen schließen
+setInterval(() => {
+  for (const [ws, c] of clients) {
+    if (!c.alive) { ws.terminate(); clients.delete(ws); continue; }
+    c.alive = false;
+    try { ws.ping(); } catch { /* egal */ }
+  }
+}, 30_000);
+
+// gesperrte Spieler regelmäßig trennen, Sitzungen aufräumen
+setInterval(() => {
+  for (const c of clients.values()) { const p = c.playerId && game.players.get(c.playerId); if (p?.banned) kick(p.id, 'Dein Konto ist gesperrt.'); }
+  try { store.expireSessions(); } catch { /* egal */ }
+}, 60_000);
+
+server.listen(PORT, () => console.log(`WiBoSim läuft auf http://0.0.0.0:${PORT}  (Admin: /admin, Zeitmodus: ${TIME_MODES[settings.game.timeMode]})`));
+

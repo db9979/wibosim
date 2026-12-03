@@ -1,93 +1,192 @@
-// Laufzeit-Einstellungen: Defaults aus ENV, Änderungen über das Admin-Menü
-// werden in DATA_DIR/settings.json gespeichert und überleben Neustarts.
-
+// Laufzeit-Einstellungen mit Schema (Typ, Grenzen, Einheit, Gruppe).
+// Defaults kommen aus ENV bzw. dem gewählten Zeitmodus; Änderungen im Admin-Menü
+// werden validiert und atomar in DATA_DIR/settings.json gespeichert.
 import fs from 'node:fs';
 import path from 'node:path';
 import { DEFAULT_FEEDS } from './news.js';
 
 export const DATA_DIR = process.env.DATA_DIR ?? path.resolve('data');
 const FILE = path.join(DATA_DIR, 'settings.json');
-const num = (k, d) => (process.env[k] ? Number(process.env[k]) : d);
 
-const DEFAULTS = {
-  game: {
-    tickMs: num('TICK_MS', 1000),
-    dayMs: num('DAY_MS', 15 * 60_000),          // 1 Handelstag = 15 echte Minuten
-    candleMs: num('CANDLE_MS', 10_000),
-    cbEveryDays: num('CB_EVERY_DAYS', 4),        // Zentralbanksitzung alle n Handelstage
-    billRoundMs: num('BILL_ROUND_MS', 5 * 60_000),
-    startCash: num('START_CASH', 100_000),
-    feeRate: num('FEE_RATE', 0.0005),            // 0,05 % Ordergebühr
-    seasonDays: num('SEASON_DAYS', 14),          // Saisonlänge in echten Tagen
-    newsImpact: num('NEWS_IMPACT', 1),           // Multiplikator für Nachrichtenwirkung
-    // Phase 2
-    shortingEnabled: true,
-    initialMargin: num('INITIAL_MARGIN', 0.5),   // Eigenkapital ≥ 50 % der Short-Positionen beim Eröffnen
-    maintMargin: num('MAINT_MARGIN', 0.3),       // darunter: Margin Call / Zwangsglattstellung
-    borrowRate: num('BORROW_RATE', 0.03),        // Leihgebühr für Leerverkäufe p. a.
-    quarterDays: num('QUARTER_DAYS', 8),         // Handelstage pro Quartal (Berichtssaison)
-    cbThreshold: num('CB_THRESHOLD', 0.06),      // Volatilitätsunterbrechung ab ±6 % …
-    cbWindowMs: num('CB_WINDOW_MS', 120_000),    // … innerhalb von 2 Minuten
-    cbHaltMs: num('CB_HALT_MS', 60_000),         // Dauer der Unterbrechung
-    marketHaltPct: num('MARKET_HALT_PCT', 0.07), // marktweite Unterbrechung, wenn der Index so stark fällt
-    battleCash: num('BATTLE_CASH', 50_000),      // Startkapital eines Battle-Depots
-    regulatorEnabled: true,
-    fineRate: num('FINE_RATE', 0.02),            // Bußgeld je Verstoß in % des Depotwerts (ab dem 2. Verstoß)
-    registrationOpen: true,
-    motd: 'Willkommen bei WiBoSim – viel Erfolg an der Börse!',
-  },
-  news: {
-    enabled: true,
-    feeds: process.env.NEWS_FEEDS ? process.env.NEWS_FEEDS.split(',').map((s) => s.trim()) : DEFAULT_FEEDS,
-    intervalMin: num('NEWS_INTERVAL_MIN', 5),
-    simulatedEveryMin: num('SIM_NEWS_MIN', 3),
-  },
-  smtp: {
-    host: process.env.SMTP_HOST ?? '',
-    port: num('SMTP_PORT', 587),
-    secure: process.env.SMTP_SECURE === 'true',
-    user: process.env.SMTP_USER ?? '',
-    pass: process.env.SMTP_PASS ?? '',
-    from: process.env.SMTP_FROM ?? 'WiBoSim <noreply@wibosim.local>',
-    baseUrl: process.env.BASE_URL ?? 'http://192.168.178.21:8086',
-  },
+/** Zeitmodi: Echtzeit-Hybrid (Standard), Echtzeit pur, Turbo (schnell, für Tests/Events). */
+export const TIME_PRESETS = {
+  hybrid:   { tickMs: 2000, candleMs: 60_000, daysPerYear: 84,  quarterDays: 21, cbEveryDays: 10, macroEveryDays: 5,  billVoteMin: 1440, seasonDays: 28, volAuctionSec: 120, impactHalfLifeDays: 0.04, pullHalfLifeDays: 10, battleInviteMin: 1440 },
+  realtime: { tickMs: 2000, candleMs: 60_000, daysPerYear: 252, quarterDays: 63, cbEveryDays: 30, macroEveryDays: 21, billVoteMin: 2880, seasonDays: 91, volAuctionSec: 120, impactHalfLifeDays: 0.04, pullHalfLifeDays: 20, battleInviteMin: 1440 },
+  turbo:    { tickMs: 1000, candleMs: 10_000, daysPerYear: 32,  quarterDays: 8,  cbEveryDays: 4,  macroEveryDays: 2,  billVoteMin: 5,    seasonDays: 14, volAuctionSec: 60,  impactHalfLifeDays: 0.1,  pullHalfLifeDays: 10, battleInviteMin: 1440 },
+};
+export const TIME_MODES = { hybrid: 'Echtzeit-Hybrid', realtime: 'Echtzeit pur', turbo: 'Turbo' };
+const MODE = TIME_PRESETS[process.env.TIME_MODE] ? process.env.TIME_MODE : 'hybrid';
+const P = TIME_PRESETS[MODE];
+
+const num = (k, d) => (process.env[k] !== undefined && process.env[k] !== '' ? Number(process.env[k]) : d);
+
+/**
+ * Schema: [default, {group, label, unit?, min?, max?, enum?}]
+ * Gruppen erscheinen im Admin-Menü als eigene Kästen.
+ */
+const GAME_SCHEMA = {
+  timeMode:        [MODE, { group: 'Zeit', label: 'Zeitmodus', enum: TIME_MODES }],
+  timezone:        [process.env.TZ_GAME ?? 'Europe/Berlin', { group: 'Zeit', label: 'Zeitzone der Börse' }],
+  preOpenTime:     ['08:00', { group: 'Zeit', label: 'Vorbörse (neuer Handelstag, Zahlen)', unit: 'Uhrzeit', pattern: /^\d{2}:\d{2}$/ }],
+  openTime:        ['09:00', { group: 'Zeit', label: 'Eröffnungsauktion', unit: 'Uhrzeit', pattern: /^\d{2}:\d{2}$/ }],
+  closeTime:       ['17:30', { group: 'Zeit', label: 'Schlussauktion', unit: 'Uhrzeit', pattern: /^\d{2}:\d{2}$/ }],
+  closeAuctionMin: [5, { group: 'Zeit', label: 'Dauer Schlussauktion', unit: 'min', min: 1, max: 30 }],
+  tickMs:          [num('TICK_MS', P.tickMs), { group: 'Zeit', label: 'Spieltakt (Handelszeit)', unit: 'ms', min: 250, max: 10_000 }],
+  tickClosedMs:    [num('TICK_CLOSED_MS', 10_000), { group: 'Zeit', label: 'Spieltakt (Börse geschlossen)', unit: 'ms', min: 1000, max: 60_000 }],
+  dayMs:           [num('DAY_MS', 15 * 60_000), { group: 'Zeit', label: 'Länge eines Handelstags (nur Turbo)', unit: 'ms', min: 60_000, max: 86_400_000 }],
+  candleMs:        [num('CANDLE_MS', P.candleMs), { group: 'Zeit', label: 'Kerzenlänge im Chart', unit: 'ms', min: 1000, max: 3_600_000 }],
+  daysPerYear:     [num('DAYS_PER_YEAR', P.daysPerYear), { group: 'Zeit', label: 'Handelstage pro Spieljahr (Makro/Bilanzen)', unit: 'Tage', min: 8, max: 252 }],
+  quarterDays:     [num('QUARTER_DAYS', P.quarterDays), { group: 'Zeit', label: 'Handelstage pro Quartal (Berichtssaison)', unit: 'Tage', min: 2, max: 63 }],
+  cbEveryDays:     [num('CB_EVERY_DAYS', P.cbEveryDays), { group: 'Zeit', label: 'Zentralbanksitzung alle', unit: 'Handelstage', min: 1, max: 60 }],
+  macroEveryDays:  [num('MACRO_EVERY_DAYS', P.macroEveryDays), { group: 'Zeit', label: 'Konjunkturdaten alle', unit: 'Handelstage', min: 1, max: 30 }],
+  billVoteMin:     [num('BILL_VOTE_MIN', P.billVoteMin), { group: 'Politik', label: 'Abstimmungsdauer je Vorlage', unit: 'min', min: 1, max: 10_080 }],
+  seasonDays:      [num('SEASON_DAYS', P.seasonDays), { group: 'Spieler & Saison', label: 'Saisonlänge', unit: 'Tage', min: 1, max: 365 }],
+  battleInviteMin: [P.battleInviteMin, { group: 'Spieler & Saison', label: 'Gültigkeit von Battle-Einladungen', unit: 'min', min: 5, max: 10_080 }],
+  // Markt & Preisbildung
+  startCash:       [num('START_CASH', 100_000), { group: 'Spieler & Saison', label: 'Startkapital', unit: '€', min: 1000, max: 100_000_000 }],
+  newsImpact:      [num('NEWS_IMPACT', 1), { group: 'Markt', label: 'Wirkung von Nachrichten', unit: '×', min: 0, max: 5 }],
+  pullHalfLifeDays:[P.pullHalfLifeDays, { group: 'Markt', label: 'Halbwertszeit Rückkehr zum Fundamentalwert', unit: 'Handelstage', min: 1, max: 120 }],
+  misSd:           [0.08, { group: 'Markt', label: 'Streuung der Fehlbewertung', unit: 'Anteil', min: 0, max: 0.5 }],
+  impactHalfLifeDays: [P.impactHalfLifeDays, { group: 'Markt', label: 'Abklingen des Market Impact', unit: 'Handelstage', min: 0.005, max: 2 }],
+  impactPerDepth:  [0.01, { group: 'Markt', label: 'Kursimpuls je Markttiefe-Einheit', unit: 'Anteil', min: 0, max: 0.1 }],
+  staticCorridor:  [0.08, { group: 'Markt', label: 'Statischer Preiskorridor (ggü. letzter Auktion)', unit: 'Anteil', min: 0.01, max: 0.5 }],
+  dynamicCorridor: [0.03, { group: 'Markt', label: 'Dynamischer Preiskorridor (ggü. letztem Trade)', unit: 'Anteil', min: 0.005, max: 0.3 }],
+  volAuctionSec:   [P.volAuctionSec, { group: 'Markt', label: 'Dauer Volatilitätsunterbrechung (Auktion)', unit: 's', min: 10, max: 1800 }],
+  marketHaltPct:   [num('MARKET_HALT_PCT', 0.07), { group: 'Markt', label: 'Marktweite Unterbrechung ab Indexminus', unit: 'Anteil', min: 0.01, max: 0.5 }],
+  // Gebühren & Orders
+  feeRate:         [num('FEE_RATE', 0.0005), { group: 'Gebühren & Orders', label: 'Taker-Gebühr', unit: 'Anteil', min: 0, max: 0.01 }],
+  makerFeeRate:    [0.0002, { group: 'Gebühren & Orders', label: 'Maker-Gebühr (Limit im Buch)', unit: 'Anteil', min: -0.001, max: 0.01 }],
+  fixedFee:        [0.9, { group: 'Gebühren & Orders', label: 'Fixentgelt je Order', unit: '€', min: 0, max: 50 }],
+  cancelFee:       [0.1, { group: 'Gebühren & Orders', label: 'Entgelt je übermäßigem Storno', unit: '€', min: 0, max: 10 }],
+  maxOpenOrders:   [100, { group: 'Gebühren & Orders', label: 'Max. offene Orders je Depot', unit: 'Stück', min: 5, max: 1000 }],
+  maxCondOrders:   [50, { group: 'Gebühren & Orders', label: 'Max. bedingte Orders je Spieler', unit: 'Stück', min: 1, max: 500 }],
+  // Leerverkauf
+  shortingEnabled: [true, { group: 'Leerverkauf & Margin', label: 'Leerverkäufe erlaubt' }],
+  initialMargin:   [num('INITIAL_MARGIN', 0.5), { group: 'Leerverkauf & Margin', label: 'Initial Margin', unit: 'Anteil', min: 0.1, max: 2 }],
+  maintMargin:     [num('MAINT_MARGIN', 0.3), { group: 'Leerverkauf & Margin', label: 'Maintenance Margin', unit: 'Anteil', min: 0.05, max: 1 }],
+  borrowBase:      [num('BORROW_RATE', 0.01), { group: 'Leerverkauf & Margin', label: 'Basis-Leihgebühr p. a.', unit: 'Anteil', min: 0, max: 1 }],
+  lendNotional:    [3_000_000, { group: 'Leerverkauf & Margin', label: 'Leihpool je Aktie (Basis)', unit: '€', min: 10_000, max: 1e9 }],
+  recallsEnabled:  [true, { group: 'Leerverkauf & Margin', label: 'Wertpapier-Rückrufe' }],
+  // Aufsicht
+  regulatorEnabled:[true, { group: 'Börsenaufsicht', label: 'Börsenaufsicht aktiv' }],
+  fineRate:        [num('FINE_RATE', 0.02), { group: 'Börsenaufsicht', label: 'Bußgeld je Verstoß (ab 2.)', unit: 'Anteil Depot', min: 0, max: 0.5 }],
+  // Politik
+  quorum:          [3, { group: 'Politik', label: 'Quorum: Mindestzahl Spielerstimmen', unit: 'Stimmen', min: 1, max: 1000 }],
+  playerWeight:    [0.4, { group: 'Politik', label: 'Max. Gewicht der Spielerstimmen', unit: 'Anteil', min: 0, max: 1 }],
+  secretPhasePct:  [0.1, { group: 'Politik', label: 'Verdeckte Schlussphase', unit: 'Anteil der Abstimmungszeit', min: 0, max: 0.5 }],
+  inForceDays:     [2, { group: 'Politik', label: 'Inkrafttreten nach', unit: 'Handelstage', min: 0, max: 30 }],
+  // Spieler & Saison
+  registrationOpen:[true, { group: 'Spieler & Saison', label: 'Registrierung offen' }],
+  battleCash:      [num('BATTLE_CASH', 50_000), { group: 'Spieler & Saison', label: 'Startkapital Battle-Depot', unit: '€', min: 1000, max: 10_000_000 }],
+  minTradesRanked: [5, { group: 'Spieler & Saison', label: 'Mindest-Trades für die Wertung', unit: 'Trades', min: 0, max: 1000 }],
+  leagueSize:      [30, { group: 'Spieler & Saison', label: 'Spieler je Ligagruppe', unit: 'Spieler', min: 5, max: 200 }],
+  motd:            ['Willkommen bei WiBoSim – viel Erfolg an der Börse!', { group: 'Spieler & Saison', label: 'Begrüßungstext', maxLen: 300 }],
 };
 
-function deepMerge(a, b) {
-  const out = { ...a };
-  for (const [k, v] of Object.entries(b ?? {})) {
-    out[k] = v && typeof v === 'object' && !Array.isArray(v) && typeof a[k] === 'object' ? deepMerge(a[k], v) : v;
+const NEWS_SCHEMA = {
+  enabled:           [true, { group: 'Nachrichten', label: 'Echte Nachrichten (RSS) abrufen' }],
+  feeds:             [process.env.NEWS_FEEDS ? process.env.NEWS_FEEDS.split(',').map((s) => s.trim()) : DEFAULT_FEEDS, { group: 'Nachrichten', label: 'RSS-Feeds', list: true }],
+  intervalMin:       [num('NEWS_INTERVAL_MIN', 5), { group: 'Nachrichten', label: 'Abrufintervall', unit: 'min', min: 1, max: 1440 }],
+  simulatedEveryMin: [num('SIM_NEWS_MIN', MODE === 'turbo' ? 3 : 45), { group: 'Nachrichten', label: 'Simulierte Meldung alle (0 = aus)', unit: 'min', min: 0, max: 1440 }],
+};
+
+const SMTP_SCHEMA = {
+  host:    [process.env.SMTP_HOST ?? '', { group: 'E-Mail', label: 'SMTP-Server' }],
+  port:    [num('SMTP_PORT', 587), { group: 'E-Mail', label: 'Port', min: 1, max: 65535 }],
+  secure:  [process.env.SMTP_SECURE === 'true', { group: 'E-Mail', label: 'TLS (Port 465)' }],
+  user:    [process.env.SMTP_USER ?? '', { group: 'E-Mail', label: 'Benutzer' }],
+  pass:    [process.env.SMTP_PASS ?? '', { group: 'E-Mail', label: 'Passwort', secret: true }],
+  from:    [process.env.SMTP_FROM ?? 'WiBoSim <noreply@wibosim.local>', { group: 'E-Mail', label: 'Absender' }],
+  baseUrl: [process.env.BASE_URL ?? 'http://192.168.178.21:8086', { group: 'E-Mail', label: 'Adresse des Spiels (für Links)' }],
+};
+
+export const SCHEMA = { game: GAME_SCHEMA, news: NEWS_SCHEMA, smtp: SMTP_SCHEMA };
+const defaultsOf = (schema) => Object.fromEntries(Object.entries(schema).map(([k, [d]]) => [k, Array.isArray(d) ? [...d] : d]));
+
+/** Live-Objekt – die Engine liest bei jedem Tick daraus. */
+export const settings = { game: defaultsOf(GAME_SCHEMA), news: defaultsOf(NEWS_SCHEMA), smtp: defaultsOf(SMTP_SCHEMA) };
+
+function coerce(section, key, v) {
+  const [def, meta] = SCHEMA[section][key];
+  if (meta.secret && v === '••••••') return undefined;     // maskiert = unverändert
+  if (typeof def === 'number') {
+    const n = Number(v);
+    if (!Number.isFinite(n)) throw new Error(`${meta.label}: keine gültige Zahl`);
+    if (meta.min !== undefined && n < meta.min) throw new Error(`${meta.label}: mindestens ${meta.min}`);
+    if (meta.max !== undefined && n > meta.max) throw new Error(`${meta.label}: höchstens ${meta.max}`);
+    return n;
   }
-  return out;
+  if (typeof def === 'boolean') return v === true || v === 'true';
+  if (Array.isArray(def)) return [].concat(v).map((x) => String(x).trim()).filter(Boolean).slice(0, 30);
+  const s = String(v ?? '').slice(0, meta.maxLen ?? 500);
+  if (meta.enum && !(s in meta.enum)) throw new Error(`${meta.label}: ungültiger Wert`);
+  if (meta.pattern && !meta.pattern.test(s)) throw new Error(`${meta.label}: Format ungültig`);
+  if (key === 'timezone') { try { new Intl.DateTimeFormat('de-DE', { timeZone: s }); } catch { throw new Error('Unbekannte Zeitzone'); } }
+  return s;
 }
 
-let current = DEFAULTS;
+function persist() {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  const tmp = `${FILE}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(settings, null, 2));
+  fs.renameSync(tmp, FILE);
+}
+
+// gespeicherte Werte laden (unbekannte/ungültige Einträge werden ignoriert)
 try {
-  current = deepMerge(DEFAULTS, JSON.parse(fs.readFileSync(FILE, 'utf8')));
-} catch { /* noch keine Datei */ }
-
-/** Live-Objekt – Engine liest bei jedem Tick daraus. */
-export const settings = current;
-
-export function updateSettings(patch) {
-  for (const section of ['game', 'news', 'smtp']) {
-    if (!patch[section]) continue;
-    for (const [k, v] of Object.entries(patch[section])) {
-      if (!(k in DEFAULTS[section])) continue;
-      if (section === 'smtp' && k === 'pass' && v === '••••••') continue; // maskiert = unverändert
-      const t = typeof DEFAULTS[section][k];
-      if (t === 'number') { const n = Number(v); if (Number.isFinite(n)) settings[section][k] = n; }
-      else if (t === 'boolean') settings[section][k] = v === true || v === 'true';
-      else if (Array.isArray(DEFAULTS[section][k])) settings[section][k] = [].concat(v).map(String).filter(Boolean);
-      else settings[section][k] = String(v);
+  const saved = JSON.parse(fs.readFileSync(FILE, 'utf8'));
+  for (const section of Object.keys(SCHEMA)) {
+    for (const [k, v] of Object.entries(saved[section] ?? {})) {
+      if (!(k in SCHEMA[section])) continue;
+      try { const c = coerce(section, k, v); if (c !== undefined) settings[section][k] = c; } catch { /* Default behalten */ }
     }
   }
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  fs.writeFileSync(FILE, JSON.stringify(settings, null, 2));
-  return settings;
+} catch { /* noch keine Datei */ }
+
+/**
+ * Übernimmt eine Änderung aus dem Admin-Menü. Erst wird alles validiert, dann gespeichert.
+ * Wechselt der Zeitmodus, werden die passenden Voreinstellungen übernommen.
+ * @returns {{changed: string[]}}
+ */
+export function updateSettings(patch) {
+  const next = {};
+  for (const section of Object.keys(SCHEMA)) {
+    for (const [k, v] of Object.entries(patch?.[section] ?? {})) {
+      if (!(k in SCHEMA[section])) continue;
+      const c = coerce(section, k, v);
+      if (c !== undefined) (next[section] ??= {})[k] = c;
+    }
+  }
+  const changed = [];
+  const mode = next.game?.timeMode;
+  if (mode && mode !== settings.game.timeMode) {
+    for (const [k, v] of Object.entries(TIME_PRESETS[mode])) if (!(k in next.game)) next.game[k] = v;
+    if (!('simulatedEveryMin' in (next.news ?? {}))) (next.news ??= {}).simulatedEveryMin = mode === 'turbo' ? 3 : 45;
+  }
+  if (next.game && (next.game.maintMargin ?? settings.game.maintMargin) >= (next.game.initialMargin ?? settings.game.initialMargin)) {
+    throw new Error('Maintenance Margin muss kleiner als die Initial Margin sein');
+  }
+  for (const [section, vals] of Object.entries(next)) {
+    for (const [k, v] of Object.entries(vals)) {
+      if (JSON.stringify(settings[section][k]) !== JSON.stringify(v)) changed.push(`${section}.${k}`);
+      settings[section][k] = v;
+    }
+  }
+  persist();
+  return { changed };
 }
 
-/** Für das Admin-Menü: Passwort maskieren. */
+/** Für das Admin-Menü: Werte (Passwort maskiert) und Schema zur Darstellung. */
 export function publicSettings() {
-  return { ...settings, smtp: { ...settings.smtp, pass: settings.smtp.pass ? '••••••' : '' } };
+  const schema = {};
+  for (const [section, entries] of Object.entries(SCHEMA)) {
+    schema[section] = Object.fromEntries(Object.entries(entries).map(([k, [def, m]]) => [k, {
+      group: m.group, label: m.label, unit: m.unit ?? null, min: m.min ?? null, max: m.max ?? null,
+      enum: m.enum ?? null, type: Array.isArray(def) ? 'list' : typeof def, secret: !!m.secret, default: def,
+    }]));
+  }
+  return {
+    values: { ...settings, smtp: { ...settings.smtp, pass: settings.smtp.pass ? '••••••' : '' } },
+    schema, presets: TIME_PRESETS,
+  };
 }

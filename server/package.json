@@ -1,16 +1,17 @@
 {
   "name": "wibosim-server",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "description": "WiBoSim – Wirtschafts- & Börsensimulation (Multiplayer)",
   "type": "module",
   "main": "src/index.js",
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning src/index.js",
     "dev": "node --watch --disable-warning=ExperimentalWarning src/index.js",
-    "test": "node --test \"src/**/*.test.js\""
+    "test": "node --disable-warning=ExperimentalWarning --test \"src/**/*.test.js\"",
+    "sim": "node --disable-warning=ExperimentalWarning scripts/sim.mjs"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.13"
   },
   "dependencies": {
     "express": "^5.1.0",

@@ -1,0 +1,164 @@
+// @ts-check
+// Börsenkalender & Spieluhr.
+// - Echtzeit-Modi: echte Handelstage Mo–Fr (ohne Börsenfeiertage) in der Zeitzone der Börse,
+//   Vorbörse → Eröffnungsauktion → fortlaufender Handel → Schlussauktion → geschlossen.
+// - Turbo: ein „Handelstag“ dauert dayMs, ohne Nachtpause (für Tests, Events, LAN-Abende).
+
+const DAY = 86_400_000;
+/** @type {Map<string, Intl.DateTimeFormat>} */
+const fmtCache = new Map();
+
+/** Datum/Uhrzeit-Bestandteile in einer Zeitzone @param {number} ts @param {string} tz */
+export function tzParts(ts, tz) {
+  let f = fmtCache.get(tz);
+  if (!f) {
+    f = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    fmtCache.set(tz, f);
+  }
+  /** @type {Record<string, number>} */
+  const p = {};
+  for (const x of f.formatToParts(new Date(ts))) if (x.type !== 'literal') p[x.type] = Number(x.value);
+  return { y: p.year, m: p.month, d: p.day, hh: p.hour, mm: p.minute, ss: p.second };
+}
+
+/** Zeitstempel für eine lokale Uhrzeit in einer Zeitzone (berücksichtigt Sommerzeit) */
+export function zonedTs(y, m, d, hh, mm, tz) {
+  const guess = Date.UTC(y, m - 1, d, hh, mm);
+  const off = (t) => { const p = tzParts(t, tz); return Date.UTC(p.y, p.m - 1, p.d, p.hh, p.mm, p.ss) - Math.floor(t / 1000) * 1000; };
+  let ts = guess - off(guess);
+  ts = guess - off(ts);
+  return ts;
+}
+
+/** Ostersonntag (gregorianisch) */
+function easter(y) {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4;
+  const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31), day = ((h + l - 7 * m + 114) % 31) + 1;
+  return Date.UTC(y, month - 1, day);
+}
+
+const holidayCache = new Map();
+/** Börsenfeiertage (Xetra-Kalender): Neujahr, Karfreitag, Ostermontag, 1. Mai, 24.–26.12., 31.12. */
+export function holidays(y) {
+  if (holidayCache.has(y)) return holidayCache.get(y);
+  const e = easter(y);
+  const iso = (t) => new Date(t).toISOString().slice(0, 10);
+  const set = new Set([`${y}-01-01`, iso(e - 2 * DAY), iso(e + DAY), `${y}-05-01`, `${y}-12-24`, `${y}-12-25`, `${y}-12-26`, `${y}-12-31`]);
+  holidayCache.set(y, set);
+  return set;
+}
+
+const pad = (n) => String(n).padStart(2, '0');
+export const isoDate = (y, m, d) => `${y}-${pad(m)}-${pad(d)}`;
+const parseHm = (s) => s.split(':').map(Number);
+
+export function isTradingDate(y, m, d) {
+  const wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return wd !== 0 && wd !== 6 && !holidays(y).has(isoDate(y, m, d));
+}
+
+/** Nächster Handelstag nach (y,m,d) */
+function nextDate(y, m, d) {
+  let t = Date.UTC(y, m - 1, d) + DAY;
+  for (;;) {
+    const x = new Date(t);
+    if (isTradingDate(x.getUTCFullYear(), x.getUTCMonth() + 1, x.getUTCDate())) return { y: x.getUTCFullYear(), m: x.getUTCMonth() + 1, d: x.getUTCDate() };
+    t += DAY;
+  }
+}
+
+export const PHASE_LABELS = {
+  closed: 'Börse geschlossen', preopen: 'Vorbörse', opening: 'Eröffnungsauktion', continuous: 'Fortlaufender Handel',
+  closing: 'Schlussauktion', vola: 'Volatilitätsunterbrechung',
+};
+
+export class Clock {
+  /** @param {() => any} cfg liefert die Spiel-Einstellungen @param {() => number} [now] */
+  constructor(cfg, now = Date.now) {
+    this.cfg = cfg;
+    this.now = now;
+    this.turboEpoch = now();
+  }
+
+  get turbo() { return this.cfg().timeMode === 'turbo'; }
+
+  /**
+   * Aktueller Abschnitt laut Kalender.
+   * @returns {{phase: 'closed'|'preopen'|'continuous'|'closing', date: string, phaseEndsAt: number, openAt: number, closeAt: number, nextPreOpen: number}}
+   */
+  state(t = this.now()) {
+    const c = this.cfg();
+    if (this.turbo) {
+      const idx = Math.floor((t - this.turboEpoch) / c.dayMs);
+      const start = this.turboEpoch + idx * c.dayMs;
+      const openAt = start + Math.min(15_000, c.dayMs * 0.05);
+      const closeAt = start + c.dayMs - Math.min(20_000, c.dayMs * 0.05);
+      const end = start + c.dayMs;
+      const phase = t < openAt ? 'preopen' : t < closeAt ? 'continuous' : 'closing';
+      return { phase, date: `T${idx}`, phaseEndsAt: phase === 'preopen' ? openAt : phase === 'continuous' ? closeAt : end, openAt, closeAt, nextPreOpen: end };
+    }
+    const tz = c.timezone;
+    const p = tzParts(t, tz);
+    const [ph, pm] = parseHm(c.preOpenTime); const [oh, om] = parseHm(c.openTime); const [ch, cm] = parseHm(c.closeTime);
+    const at = (y, m, d, h, mi) => zonedTs(y, m, d, h, mi, tz);
+    const nd = nextDate(p.y, p.m, p.d);
+    const nextPre = at(nd.y, nd.m, nd.d, ph, pm);
+    if (!isTradingDate(p.y, p.m, p.d)) {
+      return { phase: 'closed', date: isoDate(nd.y, nd.m, nd.d), phaseEndsAt: nextPre, openAt: at(nd.y, nd.m, nd.d, oh, om), closeAt: at(nd.y, nd.m, nd.d, ch, cm), nextPreOpen: nextPre };
+    }
+    const pre = at(p.y, p.m, p.d, ph, pm), open = at(p.y, p.m, p.d, oh, om), close = at(p.y, p.m, p.d, ch, cm);
+    const closeEnd = close + c.closeAuctionMin * 60_000;
+    const today = isoDate(p.y, p.m, p.d);
+    if (t < pre) return { phase: 'closed', date: today, phaseEndsAt: pre, openAt: open, closeAt: close, nextPreOpen: pre };
+    if (t < open) return { phase: 'preopen', date: today, phaseEndsAt: open, openAt: open, closeAt: close, nextPreOpen: nextPre };
+    if (t < close) return { phase: 'continuous', date: today, phaseEndsAt: close, openAt: open, closeAt: close, nextPreOpen: nextPre };
+    if (t < closeEnd) return { phase: 'closing', date: today, phaseEndsAt: closeEnd, openAt: open, closeAt: close, nextPreOpen: nextPre };
+    return { phase: 'closed', date: isoDate(nd.y, nd.m, nd.d), phaseEndsAt: nextPre, openAt: at(nd.y, nd.m, nd.d, oh, om), closeAt: at(nd.y, nd.m, nd.d, ch, cm), nextPreOpen: nextPre };
+  }
+
+  /**
+   * Zeitpunkt (Vorbörse) des Handelstags, der `k` Handelstage nach dem aktuellen liegt (k ≥ 0).
+   * Für den Ereigniskalender („Zahlen am Do“).
+   */
+  tradingDayStart(k, t = this.now()) {
+    const c = this.cfg();
+    const st = this.state(t);
+    if (this.turbo) {
+      const idx = Math.floor((t - this.turboEpoch) / c.dayMs);
+      return this.turboEpoch + (idx + k) * c.dayMs;
+    }
+    const [ph, pm] = parseHm(c.preOpenTime);
+    let [y, m, d] = st.date.split('-').map(Number);
+    for (let i = 0; i < k; i++) ({ y, m, d } = nextDate(y, m, d));
+    return zonedTs(y, m, d, ph, pm, c.timezone);
+  }
+
+  /** Lokales Datum (YYYY-MM-DD) und Wochenschlüssel für Tages-/Wochenaufgaben */
+  localDay(t = this.now()) {
+    if (this.turbo) {
+      const idx = Math.floor((t - this.turboEpoch) / this.cfg().dayMs);
+      return { day: `T${idx}`, week: `W${Math.floor(idx / 5)}` };
+    }
+    const p = tzParts(t, this.cfg().timezone);
+    const utc = Date.UTC(p.y, p.m - 1, p.d);
+    const wd = (new Date(utc).getUTCDay() + 6) % 7; // Montag = 0
+    const monday = new Date(utc - wd * DAY).toISOString().slice(0, 10);
+    return { day: isoDate(p.y, p.m, p.d), week: monday };
+  }
+
+  /** Anteil eines Handelstags, den ein Tick ausmacht (für Volatilität/Drift) */
+  dayFraction(ms) {
+    const c = this.cfg();
+    if (this.turbo) return ms / c.dayMs;
+    const [oh, om] = parseHm(c.openTime); const [ch, cm] = parseHm(c.closeTime);
+    return ms / Math.max(3_600_000, ((ch * 60 + cm) - (oh * 60 + om)) * 60_000);
+  }
+
+  /** Kalendertage (für Leihgebühren): Echtzeit = echte Zeit, Turbo = Handelstage */
+  calendarYears(ms) {
+    return this.turbo ? ms / this.cfg().dayMs / 252 : ms / (365 * DAY);
+  }
+}

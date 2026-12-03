@@ -1,21 +1,22 @@
-// Spielwelt: fiktive Unternehmen, Makroökonomie, Zentralbank, Parlament.
-// Alle Firmen sind frei erfunden – Kurse entstehen ausschließlich im Orderbuch.
+// Spielwelt: fiktive Unternehmen, Sektoren, Makroökonomie, Zentralbank, Gesetzesvorlagen.
+// Alle Firmen und Institutionen sind frei erfunden – Kurse entstehen ausschließlich im Orderbuch.
+import { gauss, clamp } from './util.js';
 
 export const SECTORS = {
-  // rateSens/gdpSens: Zins- bzw. Konjunkturempfindlichkeit · pe: typisches KGV · payout: Ausschüttungsquote
-  tech:     { name: 'Technologie', rateSens: -1.6, gdpSens: 1.4, pe: 28, payout: 0.15 },
-  energy:   { name: 'Energie',     rateSens: -0.4, gdpSens: 0.8, pe: 12, payout: 0.60 },
-  auto:     { name: 'Automobil',   rateSens: -1.0, gdpSens: 1.5, pe: 8,  payout: 0.40 },
-  banks:    { name: 'Banken',      rateSens:  0.9, gdpSens: 1.1, pe: 10, payout: 0.50 },
-  pharma:   { name: 'Pharma',      rateSens: -0.5, gdpSens: 0.3, pe: 18, payout: 0.45 },
-  consumer: { name: 'Konsum',      rateSens: -0.7, gdpSens: 0.9, pe: 16, payout: 0.50 },
-  industry: { name: 'Industrie',   rateSens: -0.8, gdpSens: 1.3, pe: 14, payout: 0.45 },
-  defense:  { name: 'Verteidigung',rateSens: -0.3, gdpSens: 0.2, pe: 22, payout: 0.35 },
+  // rateEps: Gewinnwirkung je Prozentpunkt Zins (Banken verdienen an Zinsmarge) · gdpSens: Konjunkturbeta
+  // pe: typisches KGV · payout: Ausschüttungsquote · pricing/cost: Preissetzungsmacht bzw. Kostenanteil bei Inflation
+  tech:     { name: 'Technologie',  rateEps: 0,     gdpSens: 1.4, pe: 28, payout: 0.15, pricing: 0.6, cost: 0.3 },
+  energy:   { name: 'Energie',      rateEps: 0,     gdpSens: 0.8, pe: 12, payout: 0.60, pricing: 1.0, cost: 0.5 },
+  auto:     { name: 'Automobil',    rateEps: -0.02, gdpSens: 1.5, pe: 8,  payout: 0.40, pricing: 0.4, cost: 0.8 },
+  banks:    { name: 'Banken',       rateEps: 0.08,  gdpSens: 1.1, pe: 10, payout: 0.50, pricing: 0.5, cost: 0.3 },
+  pharma:   { name: 'Pharma',       rateEps: 0,     gdpSens: 0.3, pe: 18, payout: 0.45, pricing: 0.7, cost: 0.4 },
+  consumer: { name: 'Konsum',       rateEps: -0.01, gdpSens: 0.9, pe: 16, payout: 0.50, pricing: 0.5, cost: 0.7 },
+  industry: { name: 'Industrie',    rateEps: -0.01, gdpSens: 1.3, pe: 14, payout: 0.45, pricing: 0.5, cost: 0.8 },
+  defense:  { name: 'Verteidigung', rateEps: 0,     gdpSens: 0.2, pe: 22, payout: 0.35, pricing: 0.8, cost: 0.4 },
 };
 
 export const COMPANIES = [
-  // growth: erwartetes Gewinnwachstum p. a. · payout (optional): überschreibt die Sektor-Ausschüttungsquote
-  // suppliers: Lieferanten (für Lieferketten-Effekte in Phase 3)
+  // growth: erwartetes Gewinnwachstum p. a. (läuft langfristig auf ~3 % zurück) · payout überschreibt die Sektorquote
   { symbol: 'NVLT', name: 'Novalith Systems AG',   sector: 'tech',     price: 142.5, shares: 4.2e8, vol: 0.38, growth: 0.18,
     desc: 'Entwickelt KI-Beschleuniger und Rechenzentrumschips.', founded: 2004, hq: 'Dresden', employees: 18400 },
   { symbol: 'QBIT', name: 'Quantbit Software SE',  sector: 'tech',     price: 61.2,  shares: 3.1e8, vol: 0.45, growth: 0.25, payout: 0,
@@ -38,65 +39,122 @@ export const COMPANIES = [
     desc: 'Elektrolyseure und Wasserstoff-Infrastruktur, noch kaum profitabel.', founded: 2016, hq: 'Hamburg', employees: 1900 },
 ];
 
+export const NEUTRAL_RATE = 2.5;   // Leitzins, bei dem die Sektor-KGVs kalibriert sind
+export const TREND_GDP = 1.0;
+export const INFL_TARGET = 2.0;
+
 export function createMacro() {
-  return {
-    rate: 2.5,          // Leitzins %
-    inflation: 2.8,     // % p.a.
-    gdp: 0.9,           // reales Wachstum % p.a.
-    unemployment: 5.9,  // %
-    sentiment: 0,       // -1 … +1 Marktstimmung
+  const m = {
+    rate: 2.5, inflation: 2.3, gdp: 1.0, unemployment: 5.8,
+    sentiment: 0,
     sectorMood: Object.fromEntries(Object.keys(SECTORS).map((k) => [k, 0])),
+    regime: 'expansion',
+    eqShift: { gdp: 0, inflation: 0, unemployment: 0 },   // dauerhafte Politikeffekte (klingen langsam ab)
+    published: null,                                       // zuletzt veröffentlichte Konjunkturdaten
+    history: [],
   };
+  m.published = { inflation: m.inflation, gdp: m.gdp, unemployment: m.unemployment, ts: Date.now(), surprise: null };
+  return m;
 }
-
-// Gesetzesvorlagen, über die Spieler im Parlament abstimmen.
-export const BILLS = [
-  { id: 'chips',   title: 'Halbleiter-Förderprogramm (20 Mrd.)',    effects: { tech: 0.05, industry: 0.02 }, macro: { gdp: 0.1, inflation: 0.05 } },
-  { id: 'evtax',   title: 'Kaufprämie für E-Autos',                  effects: { auto: 0.04, energy: 0.02, consumer: 0.01 }, macro: { gdp: 0.05 } },
-  { id: 'banktax', title: 'Übergewinnsteuer für Banken',             effects: { banks: -0.06 }, macro: {} },
-  { id: 'defense', title: 'Verteidigungsetat auf 3 % des BIP',       effects: { defense: 0.07, industry: 0.02 }, macro: { inflation: 0.05 } },
-  { id: 'h2',      title: 'Wasserstoff-Strategie 2035',              effects: { energy: 0.06, industry: 0.02 }, macro: { gdp: 0.05 } },
-  { id: 'drugprc', title: 'Preisdeckel für Arzneimittel',            effects: { pharma: -0.06, consumer: 0.01 }, macro: { inflation: -0.05 } },
-  { id: 'vat',     title: 'Mehrwertsteuer-Senkung auf 16 %',         effects: { consumer: 0.05, auto: 0.01 }, macro: { inflation: -0.2, gdp: 0.15 } },
-  { id: 'tariff',  title: 'Strafzölle auf Industrieimporte',         effects: { industry: 0.03, auto: -0.04, consumer: -0.02 }, macro: { inflation: 0.15, gdp: -0.1 } },
-  { id: 'debt',    title: 'Lockerung der Schuldenbremse',            effects: { industry: 0.03, banks: 0.01, tech: 0.02 }, macro: { gdp: 0.2, inflation: 0.15 } },
-  { id: 'aiact',   title: 'Strenge KI-Regulierung',                  effects: { tech: -0.05 }, macro: { gdp: -0.03 } },
-];
-
-/** Taylor-Regel light: Zentralbank reagiert auf Inflation und Wachstum. */
-export function centralBankDecision(m) {
-  const target = 2.0;      // Inflationsziel
-  const realNeutral = 0.5; // neutraler Realzins
-  const trendGdp = 1.0;
-  const ideal = realNeutral + m.inflation + 0.5 * (m.inflation - target) + 0.5 * (m.gdp - trendGdp);
-  const diff = ideal - m.rate;
-  if (Math.abs(diff) < 0.2) return 0;
-  return Math.sign(diff) * (Math.abs(diff) > 0.6 ? 0.5 : 0.25);
-}
-
-const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
 
 /**
- * Makrodynamik (dt in Jahren). Mean-Reversion zu Gleichgewichten, die von Zins, Wachstum
- * und Stimmung abhängen; Rauschen ist mit √dt skaliert, damit das Tempo unabhängig vom Tick ist.
+ * Makrodynamik (dt in Spieljahren). Mean-Reversion zu Gleichgewichten, die vom Realzins, der Stimmung,
+ * dem Konjunkturregime und Politikeffekten abhängen; Rauschen ist mit √dt skaliert.
  */
-export function stepMacro(m, dtYears) {
+export function stepMacro(m, dtYears, sentimentHalfLifeYears) {
   const sq = Math.sqrt(dtYears);
-  const rateGap = m.rate - 2.5;
-  // BIP: höhere Zinsen bremsen, gute Stimmung beflügelt
-  const gdpEq = 1.0 - rateGap * 0.4 + m.sentiment * 0.6;
-  m.gdp += 1.2 * (gdpEq - m.gdp) * dtYears + 1.0 * sq * gauss();
-  // Inflation: Zinsen dämpfen, Überhitzung treibt
-  const inflEq = 2.2 - rateGap * 0.5 + (m.gdp - 1) * 0.3;
-  m.inflation += 1.0 * (inflEq - m.inflation) * dtYears + 0.6 * sq * gauss();
-  // Arbeitslosigkeit nach Okun: Wachstum über Trend senkt sie
-  const uEq = 5.8 - (m.gdp - 1) * 0.5;
+  // Regimewechsel (Markov): Aufschwung dauert im Mittel ~6 Spieljahre, Rezession ~1,2
+  if (m.regime === 'expansion' && Math.random() < 0.16 * dtYears) m.regime = 'recession';
+  else if (m.regime === 'recession' && Math.random() < 0.8 * dtYears) m.regime = 'expansion';
+  const realGap = (m.rate - (m.published?.inflation ?? m.inflation)) - 0.5;   // Realzins vs. neutral
+  const trend = m.regime === 'recession' ? -1.2 : 1.3;
+  const gdpEq = trend - realGap * 0.4 + m.sentiment * 0.6 + m.eqShift.gdp;
+  m.gdp += 1.5 * (gdpEq - m.gdp) * dtYears + 0.9 * sq * gauss();
+  const inflEq = INFL_TARGET + 0.2 - realGap * 0.3 + (m.gdp - TREND_GDP) * 0.3 + m.eqShift.inflation;
+  m.inflation += 1.0 * (inflEq - m.inflation) * dtYears + 0.5 * sq * gauss();
+  const uEq = 5.8 - (m.gdp - TREND_GDP) * 0.5 + m.eqShift.unemployment;
   m.unemployment += 0.8 * (uEq - m.unemployment) * dtYears + 0.2 * sq * gauss();
-  m.unemployment = Math.max(2, Math.min(15, m.unemployment));
-  m.gdp = Math.max(-6, Math.min(8, m.gdp));
-  m.inflation = Math.max(-2, Math.min(12, m.inflation));
-  // Stimmung klingt mit ~2 Handelstagen Halbwertszeit ab
-  const decay = Math.exp((-Math.LN2 * dtYears * 252) / 2);
+  m.unemployment = clamp(m.unemployment, 2, 15);
+  m.gdp = clamp(m.gdp, -6, 8);
+  m.inflation = clamp(m.inflation, -2, 12);
+  // Politikeffekte klingen mit ~1 Spieljahr Halbwertszeit ab
+  const pd = Math.exp(-Math.LN2 * dtYears);
+  for (const k in m.eqShift) m.eqShift[k] *= pd;
+  const decay = Math.exp((-Math.LN2 * dtYears) / sentimentHalfLifeYears);
   m.sentiment *= decay;
   for (const k in m.sectorMood) m.sectorMood[k] *= decay;
 }
+
+/**
+ * Konjunkturdaten veröffentlichen: gemessene Werte (mit Messfehler) vs. Konsens der Volkswirte.
+ * @returns {{inflation:number, gdp:number, unemployment:number, consensus:any, surprise:any}}
+ */
+export function releaseMacro(m) {
+  const prev = m.published ?? m;
+  const consensus = {};
+  const surprise = {};
+  const out = {};
+  for (const k of ['inflation', 'gdp', 'unemployment']) {
+    const measured = +(m[k] + gauss() * (k === 'gdp' ? 0.15 : 0.08)).toFixed(1);
+    consensus[k] = +(prev[k] + (m[k] - prev[k]) * 0.6 + gauss() * 0.1).toFixed(1); // Prognosen liegen meist nah dran
+    surprise[k] = +(measured - consensus[k]).toFixed(1);
+    out[k] = measured;
+  }
+  m.published = { ...out, consensus, surprise, ts: Date.now() };
+  m.history.push({ ts: Date.now(), rate: m.rate, ...out });
+  if (m.history.length > 60) m.history.shift();
+  return m.published;
+}
+
+/**
+ * Zentralbankrat: 7 Mitglieder mit eigener Neigung (Falken/Tauben). Jedes Mitglied berechnet eine
+ * Taylor-Regel mit Zinsglättung und eigenem Rauschen; entschieden wird mit dem Median.
+ * @param {any} m Makrozustand @param {{useTrue?: boolean, noise?: number}} [opt]
+ */
+export const COUNCIL = [-0.5, -0.3, -0.15, 0, 0.15, 0.3, 0.5]; // + = Falke
+export function councilVote(m, { useTrue = true, noise = 0.25 } = {}) {
+  const d = useTrue ? m : (m.published ?? m);
+  const votes = COUNCIL.map((bias) => {
+    const neutral = 0.5 + d.inflation;
+    const ideal = neutral + 0.5 * (d.inflation - INFL_TARGET) + 0.5 * (d.gdp - TREND_GDP) + bias * 0.5 + gauss() * noise;
+    const step = 0.5 * (ideal - m.rate);                  // Zinsglättung (ρ = 0,5)
+    return clamp(Math.round(step / 0.25) * 0.25, -0.5, 0.5);
+  });
+  votes.sort((a, b) => a - b);
+  return { decision: votes[3], votes };
+}
+
+/** Markterwartung für die nächste Sitzung (Monte-Carlo mit öffentlichen Daten) */
+export function cbExpectation(m, samples = 300) {
+  const count = new Map();
+  for (let i = 0; i < samples; i++) {
+    const { decision } = councilVote(m, { useTrue: false, noise: 0.35 });
+    count.set(decision, (count.get(decision) ?? 0) + 1);
+  }
+  const probs = Object.fromEntries([...count].sort((a, b) => a[0] - b[0]).map(([k, v]) => [k, v / samples]));
+  const mean = [...count].reduce((a, [k, v]) => a + k * v, 0) / samples;
+  return { probs, mean };
+}
+
+// Gesetzesvorlagen. effects: dauerhafte Gewinnwirkung je Sektor · macro: Verschiebung der Gleichgewichte
+// axis: politische Richtung (für ausgewogene Auswahl) · Institutionen sind fiktiv.
+export const BILLS = [
+  { id: 'chips',   title: 'Halbleiter-Förderprogramm (20 Mrd.)',      axis: 'staat',   effects: { tech: 0.05, industry: 0.02 }, macro: { gdp: 0.1, inflation: 0.05 } },
+  { id: 'evtax',   title: 'Kaufprämie für E-Autos',                    axis: 'oeko',    effects: { auto: 0.04, energy: 0.02, consumer: 0.01 }, macro: { gdp: 0.05 } },
+  { id: 'banktax', title: 'Übergewinnsteuer für Banken',               axis: 'staat',   effects: { banks: -0.06 }, macro: {} },
+  { id: 'defense', title: 'Verteidigungsetat auf 3 % des BIP',         axis: 'staat',   effects: { defense: 0.07, industry: 0.02 }, macro: { inflation: 0.05 } },
+  { id: 'h2',      title: 'Wasserstoff-Strategie 2035',                axis: 'oeko',    effects: { energy: 0.06, industry: 0.02 }, macro: { gdp: 0.05 } },
+  { id: 'drugprc', title: 'Preisdeckel für Arzneimittel',              axis: 'staat',   effects: { pharma: -0.06, consumer: 0.01 }, macro: { inflation: -0.05 } },
+  { id: 'vat',     title: 'Mehrwertsteuer-Senkung auf 16 %',           axis: 'markt',   effects: { consumer: 0.05, auto: 0.01 }, macro: { inflation: -0.2, gdp: 0.15 } },
+  { id: 'tariff',  title: 'Strafzölle auf Industrieimporte',           axis: 'staat',   effects: { industry: 0.03, auto: -0.04, consumer: -0.02 }, macro: { inflation: 0.15, gdp: -0.1 } },
+  { id: 'debt',    title: 'Lockerung der Schuldenbremse',              axis: 'staat',   effects: { industry: 0.03, banks: 0.01, tech: 0.02 }, macro: { gdp: 0.2, inflation: 0.15 } },
+  { id: 'aiact',   title: 'Strenge KI-Regulierung',                    axis: 'staat',   effects: { tech: -0.05 }, macro: { gdp: -0.03 } },
+  { id: 'bureau',  title: 'Bürokratieabbau-Gesetz',                    axis: 'markt',   effects: { industry: 0.02, consumer: 0.02, tech: 0.01 }, macro: { gdp: 0.1 } },
+  { id: 'co2',     title: 'Höherer CO₂-Preis ab nächstem Jahr',        axis: 'oeko',    effects: { energy: -0.03, auto: -0.03, industry: -0.03, tech: 0.01 }, macro: { inflation: 0.1 } },
+  { id: 'minwage', title: 'Anhebung des Mindestlohns',                 axis: 'staat',   effects: { consumer: -0.02, auto: -0.01 }, macro: { inflation: 0.1, unemployment: 0.1 } },
+  { id: 'corptax', title: 'Senkung der Unternehmenssteuer',            axis: 'markt',   effects: { tech: 0.03, industry: 0.03, banks: 0.03, consumer: 0.02, auto: 0.02 }, macro: { gdp: 0.1, inflation: 0.05 } },
+  { id: 'bankreg', title: 'Lockerung der Eigenkapitalregeln für Banken', axis: 'markt', effects: { banks: 0.05 }, macro: { gdp: 0.05 } },
+  { id: 'gridexp', title: 'Beschleunigter Netzausbau',                 axis: 'oeko',    effects: { energy: 0.03, industry: 0.03 }, macro: { gdp: 0.05 } },
+  { id: 'pharmrd', title: 'Forschungszulage für Pharma',               axis: 'markt',   effects: { pharma: 0.05 }, macro: {} },
+  { id: 'retire',  title: 'Rentenreform mit späterem Eintritt',        axis: 'markt',   effects: { consumer: -0.01, banks: 0.01 }, macro: { unemployment: -0.1, gdp: 0.05 } },
+];

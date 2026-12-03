@@ -1,0 +1,109 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import os from 'node:os';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import WebSocket from 'ws';
+
+const PORT = 18_000 + Math.floor(Math.random() * 2000);
+const BASE = `http://127.0.0.1:${PORT}`;
+let proc;
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const json = async (url, opt = {}) => {
+  const r = await fetch(BASE + url, { ...opt, headers: { 'content-type': 'application/json', ...(opt.headers ?? {}) } });
+  return { status: r.status, body: await r.json().catch(() => null) };
+};
+function connect(headers = {}) {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`, { headers });
+    const msgs = [];
+    ws.on('message', (d) => msgs.push(JSON.parse(d.toString())));
+    ws.on('open', () => resolve({ ws, msgs }));
+    ws.on('error', reject);
+    ws.on('unexpected-response', (_req, res) => reject(new Error(`HTTP ${res.statusCode}`)));
+  });
+}
+const waitFor = async (msgs, pred, ms = 3000) => {
+  const end = Date.now() + ms;
+  while (Date.now() < end) { const m = msgs.find(pred); if (m) return m; await sleep(20); }
+  throw new Error('Nachricht nicht erhalten');
+};
+
+before(async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-gw-'));
+  const src = path.dirname(fileURLToPath(import.meta.url));
+  proc = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(src, 'index.js')], {
+    env: { ...process.env, PORT: String(PORT), DATA_DIR: dir, TIME_MODE: 'turbo', NODE_ENV: 'test', ADMIN_SETUP_CODE: 'testcode' },
+    stdio: 'ignore',
+  });
+  for (let i = 0; i < 100; i++) {
+    try { const r = await fetch(`${BASE}/api/health`); if (r.ok) return; } catch { /* startet noch */ }
+    await sleep(100);
+  }
+  throw new Error('Server startet nicht');
+});
+after(() => proc?.kill('SIGTERM'));
+
+test('REST: Registrierung, Anmeldung, Schutz der Admin-API', async () => {
+  const r = await json('/api/register', { method: 'POST', body: JSON.stringify({ name: 'Gateway', password: 'geheim123' }) });
+  assert.equal(r.status, 200);
+  assert.ok(r.body.token);
+  const bad = await json('/api/login', { method: 'POST', body: JSON.stringify({ name: 'Gateway', password: 'nein' }) });
+  assert.equal(bad.status, 400);
+  const adm = await json('/api/admin/overview', { headers: { authorization: `Bearer ${r.body.token}` } });
+  assert.equal(adm.status, 403);
+  const claim = await json('/api/action/claimAdmin', { method: 'POST', body: JSON.stringify({ code: 'testcode' }), headers: { authorization: `Bearer ${r.body.token}` } });
+  assert.equal(claim.status, 200);
+  const adm2 = await json('/api/admin/overview', { headers: { authorization: `Bearer ${r.body.token}` } });
+  assert.equal(adm2.status, 200);
+  const m = await fetch(`${BASE}/metrics`).then((x) => x.text());
+  assert.match(m, /wibosim_players 1/);
+});
+
+test('WebSocket: kaputte Nachrichten bringen den Server nicht zu Fall', async () => {
+  const { ws, msgs } = await connect();
+  await waitFor(msgs, (m) => m.type === 'hello');
+  for (const raw of ['null', '[]', '"x"', '{"type":1}', '{', '{"type":"order"}', '{"type":"__proto__"}', '{"type":"constructor"}', JSON.stringify({ type: 'x'.repeat(100) })]) ws.send(raw);
+  ws.send(JSON.stringify({ type: 'leaderboard', reqId: 7 }));
+  const rep = await waitFor(msgs, (m) => m.type === 'reply' && m.reqId === 7);
+  assert.equal(rep.ok, true);
+  const unk = msgs.find((m) => m.type === 'reply' && m.ok === false);
+  assert.ok(unk, 'unbekannte Befehle werden abgelehnt');
+  ws.close();
+  const h = await fetch(`${BASE}/api/health`);
+  assert.equal(h.status, 200);
+});
+
+test('WebSocket: zu große Nachricht trennt die Verbindung, Flut wird gebremst', async () => {
+  const a = await connect();
+  const closed = new Promise((r) => a.ws.on('close', r));
+  a.ws.send('x'.repeat(20_000));
+  await closed;
+  const b = await connect();
+  for (let i = 0; i < 100; i++) b.ws.send(JSON.stringify({ type: 'leaderboard', reqId: i }));
+  await waitFor(b.msgs, (m) => m.type === 'error' && /langsamer/.test(m.error));
+  b.ws.close();
+});
+
+test('WebSocket: fremde Herkunft (Origin) wird abgewiesen', async () => {
+  await assert.rejects(connect({ origin: 'https://boese.example' }), /HTTP 401|HTTP 403|Unexpected/);
+  const ok = await connect({ origin: `http://127.0.0.1:${PORT}` });
+  ok.ws.close();
+});
+
+test('WebSocket: Anmeldung, Order und Antwort', async () => {
+  const r = await json('/api/register', { method: 'POST', body: JSON.stringify({ name: 'Trader', password: 'geheim123' }) });
+  const { ws, msgs } = await connect();
+  ws.send(JSON.stringify({ type: 'auth', token: r.body.token, reqId: 1 }));
+  const auth = await waitFor(msgs, (m) => m.reqId === 1);
+  assert.equal(auth.ok, true);
+  assert.equal(auth.profile.name, 'Trader');
+  ws.send(JSON.stringify({ type: 'order', symbol: 'RHBK', side: 'buy', orderType: 'limit', qty: 1, price: 1, reqId: 2 }));
+  const o = await waitFor(msgs, (m) => m.reqId === 2);
+  assert.equal(o.ok, false, 'Limit zu weit vom Kurs');
+  assert.match(o.error, /20 %/);
+  ws.close();
+});

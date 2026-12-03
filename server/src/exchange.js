@@ -1,0 +1,789 @@
+// Börsenmechanik: Orderannahme & Risikoprüfung, fortlaufender Handel mit Preiskorridoren,
+// Auktionen (Eröffnung, Schluss, Volatilitätsunterbrechung), bedingte Orders (Stop, Trailing, OCO, Bracket),
+// Abrechnung mit Maker/Taker-Gebühren, Market Impact, Margin, Wertpapierleihe mit Rückrufen.
+import { roundTick } from './orderbook.js';
+import { applyFill } from './accounts.js';
+import { rnd, clamp, fmt, pushFront } from './util.js';
+import { runBots, auctionLadder } from './bots.js';
+import { VIOLATIONS } from './regulator.js';
+
+const DAY = 86_400_000;
+const ORDER_TYPES = new Set(['limit', 'market', 'stop', 'stoplimit', 'takeprofit', 'trailing']);
+const COND_TYPES = new Set(['stop', 'stoplimit', 'takeprofit', 'trailing']);
+const TIFS = new Set(['day', 'gtc', 'gtd', 'ioc', 'fok']);
+export const COND_LABEL = { stop: 'Stop-Loss', stoplimit: 'Stop-Limit', takeprofit: 'Take-Profit', trailing: 'Trailing-Stop' };
+export const isBot = (id) => typeof id === 'string' && id.startsWith('bot:');
+/** Markttiefe in € als Maßstab für den Kursimpuls */
+export const depthNotional = (s) => Math.max(2e5, s.price * s.shares * 2e-5);
+
+export const publicOrder = (o) => ({
+  id: o.id, symbol: o.symbol, side: o.side, type: o.type, price: o.price, qty: o.qty, filled: o.filled, ts: o.ts,
+  status: o.status, tif: o.tif, expireAt: o.expireAt ?? null, peak: o.peak ?? null,
+});
+
+export class Exchange {
+  constructor(g) {
+    this.g = g;
+    this.condOrders = [];
+    this.nextCondId = 1;
+    this.pendingTrades = [];
+    this.marketHaltLevel = 0;
+  }
+  get cfg() { return this.g.cfg; }
+  now() { return this.g.clock.now(); }
+
+  // ================================================================ Status
+  /** 'continuous' | 'vola' | 'call' (Eröffnung/Schluss) | 'closed' (Vorbörse/Nacht) */
+  status(s) {
+    const ph = this.g.market.phase;
+    if (ph === 'opening' || ph === 'closing') return 'call';
+    if (ph !== 'continuous') return 'closed';
+    return s.volaEndsAt ? 'vola' : 'continuous';
+  }
+  isContinuous(s) { return this.status(s) === 'continuous'; }
+
+  // ================================================================ Reservierungen & Risiko
+  reserved(acc) {
+    let cash = 0, shortNotional = 0, count = 0;
+    const sellQty = {};
+    for (const s of this.g.stocks.values()) {
+      const list = s.book.openOrdersOf(acc.id);
+      if (!list.length) continue;
+      count += list.length;
+      let sq = 0;
+      for (const o of list) {
+        const rest = o.qty - o.filled;
+        if (o.side === 'buy') cash += rest * (o.price ?? s.last * 1.1) * (1 + this.cfg.feeRate) + (o.meta?.fixedPaid ? 0 : this.cfg.fixedFee);
+        else sq += rest;
+      }
+      if (sq) {
+        sellQty[s.symbol] = sq;
+        const long = Math.max(0, acc.positions[s.symbol]?.qty ?? 0);
+        shortNotional += Math.max(0, sq - long) * s.last;
+      }
+    }
+    return { cash, sellQty, shortNotional, count };
+  }
+
+  condCount(acc) { return this.condOrders.filter((c) => c.accountId === acc.id).length; }
+
+  #checkLock(acc, s, side) {
+    if (!acc.locked) return;
+    const pos = acc.positions[s.symbol]?.qty ?? 0;
+    if ((side === 'buy' && pos >= 0) || (side === 'sell' && pos <= 0)) {
+      throw new Error('Depot gesperrt: Eigenkapital ist negativ – nur das Abbauen von Positionen ist erlaubt');
+    }
+  }
+
+  #checkRisk(acc, s, { side, type, qty, price }, res) {
+    const g = this.g, cfg = this.cfg;
+    const m = g.margin(acc);
+    const px = type === 'limit' ? price : (side === 'buy' ? s.book.bestAsk() : s.book.bestBid()) ?? s.last;
+    const pos = acc.positions[s.symbol]?.qty ?? 0;
+    if (side === 'buy') {
+      const cover = Math.min(qty, Math.max(0, -pos));
+      const need = (qty - cover) * px * 1.02 * (1 + cfg.feeRate) + cover * px * cfg.feeRate + cfg.fixedFee;
+      if (qty > cover && need > m.buyingPower - res.cash + 1e-6) throw new Error('Nicht genug Kaufkraft (Leerverkaufserlöse sind als Sicherheit gebunden)');
+      if (qty === cover && cover * px > acc.cash - res.cash + 1e-6) throw new Error('Nicht genug Guthaben zum Eindecken');
+    } else {
+      const have = Math.max(0, pos) - (res.sellQty[s.symbol] ?? 0);
+      const shortQty = qty - Math.max(0, have);
+      if (shortQty > 0) {
+        if (!cfg.shortingEnabled) throw new Error('Leerverkäufe sind derzeit deaktiviert');
+        if (acc.rules?.noShort) throw new Error('In diesem Battle-Modus sind Leerverkäufe nicht erlaubt');
+        const left = m.shortCapacity - res.shortNotional;
+        if (shortQty * px > left + 1e-6) {
+          throw new Error(`Margin reicht nicht: max. ${fmt(Math.max(0, left))} € zusätzliches Short-Volumen (${Math.round(cfg.initialMargin * 100)} % Sicherheitsleistung, offene Orders eingerechnet)`);
+        }
+        if (shortQty > this.lendAvailable(s)) throw new Error(`Leihpool für ${s.symbol} erschöpft (hard to borrow) – derzeit max. ${this.lendAvailable(s)} Stück leihbar`);
+      }
+    }
+  }
+
+  // ================================================================ Orders
+  /**
+   * Order eines Spielers. type: limit | market | stop | stoplimit | takeprofit | trailing
+   * tif: day | gtc | gtd | ioc | fok · peak: Iceberg · bracket: {stopTrigger|trailPct, tpTrigger} · oco: {trigger}
+   */
+  place(p, o) {
+    const g = this.g, cfg = this.cfg;
+    const acc = g.resolveAccount(p, o.account);
+    const s = g.stocks.get(o.symbol);
+    if (!s) throw new Error('Unbekanntes Wertpapier');
+    if (!['buy', 'sell'].includes(o.side)) throw new Error('Ungültige Seite');
+    const type = o.type ?? 'limit';
+    if (!ORDER_TYPES.has(type)) throw new Error('Ungültiger Ordertyp');
+    if (acc.rules?.symbols && !acc.rules.symbols.includes(s.symbol)) throw new Error(`Im Battle nur erlaubt: ${acc.rules.symbols.join(', ')}`);
+    const qty = Math.floor(Number(o.qty));
+    if (!(qty >= 1 && qty <= 1_000_000)) throw new Error('Ungültige Stückzahl');
+    let price = null;
+    if (type === 'limit' || type === 'stoplimit') {
+      price = roundTick(Number(o.price));
+      if (!(price > 0)) throw new Error('Ungültiges Limit');
+      if (Math.abs(price / s.last - 1) > 0.2) throw new Error('Limit weicht mehr als 20 % vom Kurs ab');
+    }
+    this.#checkLock(acc, s, o.side);
+    if (COND_TYPES.has(type)) return this.#placeConditional(p, acc, s, { ...o, type, qty, price });
+
+    const tif = TIFS.has(o.tif) ? o.tif : 'day';
+    const now = this.now();
+    let expireAt = null;
+    if (tif === 'gtd') {
+      expireAt = typeof o.expireAt === 'number' ? o.expireAt : Date.parse(`${o.expireAt}T23:59:59`);
+      if (!(expireAt > now && expireAt < now + 90 * DAY)) throw new Error('Gültig bis: Datum innerhalb der nächsten 90 Tage wählen');
+    }
+    if (tif === 'gtc') expireAt = now + 90 * DAY;
+    let peak = null;
+    if (o.peak) {
+      peak = Math.floor(Number(o.peak));
+      if (type !== 'limit') throw new Error('Iceberg-Orders nur als Limit-Order');
+      if (!(peak >= 1 && peak < qty)) throw new Error('Iceberg: sichtbare Spitze muss kleiner als die Gesamtmenge sein');
+    }
+    if ((tif === 'ioc' || tif === 'fok') && !this.isContinuous(s)) throw new Error('IOC/FOK sind nur im fortlaufenden Handel möglich');
+    const res = this.reserved(acc);
+    if (res.count + this.condCount(acc) >= cfg.maxOpenOrders) throw new Error(`Maximal ${cfg.maxOpenOrders} offene Orders je Depot`);
+    const bracket = o.bracket ? this.#validateBracket(s, o.side, o.bracket, type === 'limit' ? price : s.last) : null;
+
+    const order = this.#placeNow(acc, s, { side: o.side, type, qty, price, tif, expireAt, peak, meta: bracket ? { bracket: true } : {} }, { res });
+    if (bracket) this.#attachBracket(p, acc, s, order, bracket);
+    this.#countOrder(acc);
+    return publicOrder(order);
+  }
+
+  #countOrder(acc) {
+    const st = this.#dayStats(acc);
+    st.orders++;
+  }
+
+  #dayStats(acc) {
+    const d = this.g.day;
+    if (!acc.dayStats || acc.dayStats.day !== d) acc.dayStats = { day: d, orders: 0, cancels: 0, fills: 0 };
+    return acc.dayStats;
+  }
+
+  #placeNow(acc, s, spec, { force = false, res } = {}) {
+    if (!force) this.#checkRisk(acc, s, spec, res ?? this.reserved(acc));
+    const base = { ownerId: acc.id, group: this.g.ownerOf(acc), ...spec };
+    this.g.markDirty(acc);
+    if (!this.isContinuous(s)) {
+      if (spec.tif === 'ioc' || spec.tif === 'fok') throw new Error('IOC/FOK sind nur im fortlaufenden Handel möglich');
+      return s.book.addResting(base); // Auktion/Vorbörse: sammeln
+    }
+    return this.#submitContinuous(s, base, force).order;
+  }
+
+  #corridor(s) {
+    const c = this.cfg;
+    const ref = s.refAuction ?? s.last;
+    return {
+      lo: Math.max(ref * (1 - c.staticCorridor), s.last * (1 - c.dynamicCorridor)),
+      hi: Math.min(ref * (1 + c.staticCorridor), s.last * (1 + c.dynamicCorridor)),
+    };
+  }
+
+  #submitContinuous(s, o, force = false) {
+    const { lo, hi } = this.#corridor(s);
+    s.midBefore = s.book.mid() ?? s.last;
+    const r = s.book.submit(o, { canFill: this.#canFill(s, force), lo, hi });
+    for (const t of r.trades) this.#settle(s, t);
+    if (r.stopped) {
+      // Preis läge außerhalb des Korridors → Volatilitätsunterbrechung, Rest geht in die Auktion
+      const ord = r.order;
+      if (ord.status !== 'filled' && ord.type === 'market' && ord.tif !== 'ioc' && ord.tif !== 'fok' && !isBot(ord.ownerId)) {
+        r.order = s.book.addResting({ ...ord });
+      }
+      this.startVola(s, `Preiskorridor verletzt (${fmt(lo)}–${fmt(hi)} €)`);
+    }
+    return r;
+  }
+
+  /** Risikoprüfung pro Teilausführung. Liefert true oder die Seite, deren Order nicht (mehr) gedeckt ist. */
+  #canFill(s, force) {
+    const g = this.g, cfg = this.cfg;
+    return (tk, mk, qty, px) => {
+      const buyer = tk.side === 'buy' ? tk : mk;
+      const seller = tk.side === 'buy' ? mk : tk;
+      if (!isBot(buyer.ownerId) && !(buyer === tk && force)) {
+        const acc = g.account(buyer.ownerId);
+        if (!acc) return 'buy';
+        const pos = acc.positions[s.symbol]?.qty ?? 0;
+        const cover = Math.min(qty, Math.max(0, -pos));
+        if (qty > cover) {
+          const m = g.margin(acc);
+          if ((qty - cover) * px * (1 + cfg.feeRate) > m.buyingPower + 1e-6) return 'buy';
+        } else if (acc.cash + 1e-6 < qty * px * (1 + cfg.feeRate)) return 'buy';
+      }
+      if (!isBot(seller.ownerId) && !(seller === tk && force)) {
+        const acc = g.account(seller.ownerId);
+        if (!acc) return 'sell';
+        const pos = acc.positions[s.symbol]?.qty ?? 0;
+        const newShort = Math.max(0, qty - Math.max(0, pos));
+        if (newShort > 0) {
+          if (!cfg.shortingEnabled || acc.rules?.noShort || acc.locked) return 'sell';
+          const m = g.margin(acc);
+          if (m.short + newShort * px > (Math.max(0, m.equity) / cfg.initialMargin) * 1.05) return 'sell';
+          if (newShort > this.lendAvailable(s)) return 'sell';
+        }
+      }
+      return true;
+    };
+  }
+
+  /** Bot-Order: marketable Limit (±1 %) mit IOC – nie ungeschützte Market-Orders */
+  botOrder(s, arche, side, qty) {
+    if (qty < 1 || !this.isContinuous(s)) return;
+    const ref = side === 'buy' ? (s.book.bestAsk() ?? s.last) : (s.book.bestBid() ?? s.last);
+    const price = roundTick(ref * (side === 'buy' ? 1.01 : 0.99));
+    this.#submitContinuous(s, { ownerId: `bot:${arche}:${s.symbol}`, side, type: 'limit', price, qty: Math.floor(qty), tif: 'ioc' });
+  }
+
+  /** Quote des Market Makers: läuft durch die normale Ausführung (kreuzt sie Spielerorders, wird abgerechnet) */
+  botQuote(s, side, price, qty) {
+    if (qty < 1 || !this.isContinuous(s)) return;
+    this.#submitContinuous(s, { ownerId: `bot:mm:${s.symbol}`, side, type: 'limit', price, qty: Math.floor(qty), tif: 'gtc' });
+  }
+
+  // ================================================================ Bracket / OCO / bedingte Orders
+  #validateBracket(s, side, b, ref) {
+    const out = {};
+    const exitSide = side === 'buy' ? 'sell' : 'buy';
+    if (b.trailPct) {
+      const t = Number(b.trailPct) / 100;
+      if (!(t >= 0.005 && t <= 0.3)) throw new Error('Bracket: Trailing-Abstand 0,5–30 %');
+      out.stop = { type: 'trailing', trailPct: t };
+    } else if (b.stopTrigger) {
+      const t = Number(b.stopTrigger);
+      if (!(t > 0) || (exitSide === 'sell' ? t >= ref : t <= ref)) throw new Error('Bracket: Stop muss auf der Verlustseite liegen');
+      out.stop = { type: 'stop', trigger: t };
+    }
+    if (b.tpTrigger) {
+      const t = Number(b.tpTrigger);
+      if (!(t > 0) || (exitSide === 'sell' ? t <= ref : t >= ref)) throw new Error('Bracket: Take-Profit muss auf der Gewinnseite liegen');
+      out.tp = { type: 'takeprofit', trigger: t };
+    }
+    if (!out.stop && !out.tp) return null;
+    return out;
+  }
+
+  #attachBracket(p, acc, s, order, b) {
+    const exitSide = order.side === 'buy' ? 'sell' : 'buy';
+    const oco = b.stop && b.tp ? `oco${this.nextCondId}` : null;
+    for (const leg of [b.stop, b.tp].filter(Boolean)) {
+      const c = this.#makeCond(p, acc, s, { side: exitSide, type: leg.type, qty: Math.max(0, order.filled), trigger: leg.trigger, trailPct: leg.trailPct });
+      c.parent = order.id; c.oco = oco; c.reduceOnly = true;
+      c.status = order.filled > 0 ? 'conditional' : 'pending';
+      this.condOrders.push(c);
+    }
+    if (order.status === 'cancelled') this.#dropChildren(order.id);
+  }
+
+  #activateBracket(order) {
+    for (const c of this.condOrders) {
+      if (c.parent !== order.id) continue;
+      c.qty = order.filled;
+      c.status = 'conditional';
+      c.ref = this.g.stocks.get(c.symbol).last;
+    }
+  }
+
+  #dropChildren(orderId) {
+    this.condOrders = this.condOrders.filter((c) => !(c.parent === orderId && c.status === 'pending'));
+  }
+
+  #makeCond(p, acc, s, o) {
+    const last = s.last;
+    const isStop = o.type !== 'takeprofit';
+    const dir = (o.side === 'sell') === isStop ? 'below' : 'above';
+    const pos = acc.positions[s.symbol]?.qty ?? 0;
+    return {
+      id: `c${this.nextCondId++}`, owner: p.id, accountId: acc.id, symbol: s.symbol, side: o.side, type: o.type,
+      qty: o.qty, limit: o.price ?? null, trigger: o.type === 'trailing' ? null : o.trigger, trailPct: o.trailPct ?? null, dir,
+      ref: last, ts: this.now(), status: 'conditional', oco: null, parent: null,
+      reduceOnly: (o.side === 'sell' && pos > 0) || (o.side === 'buy' && pos < 0),
+    };
+  }
+
+  #placeConditional(p, acc, s, o) {
+    const last = s.last;
+    const mk = (spec) => {
+      const trailPct = spec.type === 'trailing' ? Number(spec.trailPct) / 100 : null;
+      const trigger = Number(spec.trigger);
+      if (spec.type === 'trailing') {
+        if (!(trailPct >= 0.005 && trailPct <= 0.3)) throw new Error('Trailing-Abstand: 0,5–30 %');
+      } else if (!(trigger > 0) || Math.abs(trigger / last - 1) > 0.3) throw new Error('Ungültiger Auslösekurs');
+      const c = this.#makeCond(p, acc, s, { ...spec, trigger, trailPct });
+      if (spec.type !== 'trailing') {
+        if (c.dir === 'below' && trigger >= last) throw new Error('Auslösekurs muss unter dem aktuellen Kurs liegen');
+        if (c.dir === 'above' && trigger <= last) throw new Error('Auslösekurs muss über dem aktuellen Kurs liegen');
+      }
+      return c;
+    };
+    const mine = this.condOrders.filter((c) => c.owner === p.id).length;
+    const n = o.oco ? 2 : 1;
+    if (mine + n > this.cfg.maxCondOrders) throw new Error(`Maximal ${this.cfg.maxCondOrders} bedingte Orders`);
+    const first = mk(o);
+    const list = [first];
+    if (o.oco) {
+      const otherType = o.type === 'takeprofit' ? 'stop' : 'takeprofit';
+      const second = mk({ side: o.side, type: otherType, qty: o.qty, trigger: o.oco.trigger });
+      first.oco = second.oco = `oco${first.id}`;
+      list.push(second);
+    }
+    this.condOrders.push(...list);
+    this.g.markDirty(acc);
+    if (first.type === 'stop' || first.type === 'trailing' || o.oco) this.g.prog.event(p, 'stop');
+    return { ...first, trigger: this.condTrigger(first), legs: list.length };
+  }
+
+  condTrigger(c) {
+    if (c.type !== 'trailing') return c.trigger;
+    return c.dir === 'below' ? c.ref * (1 - c.trailPct) : c.ref * (1 + c.trailPct);
+  }
+
+  #processConditional() {
+    const fired = new Set();
+    const keep = [];
+    for (const c of this.condOrders) {
+      if (fired.has(c.oco) && c.oco) continue;            // OCO-Partner bereits ausgelöst
+      const s = this.g.stocks.get(c.symbol);
+      const acc = this.g.account(c.accountId);
+      if (!acc) continue;
+      if (c.status !== 'conditional' || !this.isContinuous(s) || c.qty <= 0) { keep.push(c); continue; }
+      if (c.type === 'trailing') c.ref = c.dir === 'below' ? Math.max(c.ref, s.last) : Math.min(c.ref, s.last);
+      const trig = this.condTrigger(c);
+      const hit = c.dir === 'below' ? s.last <= trig : s.last >= trig;
+      if (!hit) { keep.push(c); continue; }
+      if (c.oco) fired.add(c.oco);
+      let qty = c.qty;
+      const pos = acc.positions[c.symbol]?.qty ?? 0;
+      if (c.reduceOnly) qty = Math.min(qty, c.side === 'sell' ? Math.max(0, pos) : Math.max(0, -pos));
+      const label = COND_LABEL[c.type];
+      if (qty <= 0) {
+        this.g.notify(c.owner, { kind: 'order', title: `${label} ${c.symbol} entfällt`, text: 'Die abgesicherte Position besteht nicht mehr.' });
+        continue;
+      }
+      try {
+        const o = this.#placeNow(acc, s, { side: c.side, type: c.type === 'stoplimit' ? 'limit' : 'market', qty, price: c.limit, tif: 'day', meta: {} });
+        this.g.sendTo(c.owner, { type: 'condTriggered', text: `${label} ausgelöst: ${c.side === 'buy' ? 'Kauf' : 'Verkauf'} ${qty} × ${c.symbol} (Auslöser ${fmt(trig)} €)`, order: { status: o.status, filled: o.filled } });
+        if ((c.type === 'stop' || c.type === 'trailing') && c.side === 'sell') this.g.unlock(this.g.players.get(c.owner), 'risk_manager');
+      } catch (e) {
+        this.g.notify(c.owner, { kind: 'order', title: `${label} ${c.symbol} nicht ausgeführt`, text: e.message });
+      }
+      this.g.markDirty(acc);
+    }
+    this.condOrders = keep.filter((c) => !(c.oco && fired.has(c.oco)));
+  }
+
+  cancel(p, orderId) {
+    const id = String(orderId);
+    const c = this.condOrders.find((x) => x.id === id && x.owner === p.id);
+    if (c) {
+      this.condOrders = this.condOrders.filter((x) => x !== c && !(c.oco && x.oco === c.oco));
+      this.g.markDirty(this.g.account(c.accountId) ?? p);
+      return c;
+    }
+    for (const s of this.g.stocks.values()) {
+      const o = s.book.cancel(Number(orderId), p.id);
+      if (!o) continue;
+      const acc = this.g.account(o.ownerId);
+      this.#dropChildren(o.id);
+      if (acc) {
+        this.g.markDirty(acc);
+        const st = this.#dayStats(acc);
+        st.cancels++;
+        if (st.cancels > 50 && st.cancels > 10 * Math.max(1, st.fills) && this.cfg.cancelFee > 0) {
+          this.#bookFee(acc, this.cfg.cancelFee, 'cancel', s.symbol);
+        }
+      }
+      const best = o.side === 'buy' ? s.book.bestBid() : s.book.bestAsk();
+      const avg = s.tape.length ? s.tape.reduce((a, t) => a + t.qty * t.price, 0) / s.tape.length : 5000;
+      this.g.findings(this.g.reg.checkCancel({ owner: p.id, order: o, avgTradeNotional: avg, nearBest: best ? Math.abs(o.price / best - 1) < 0.01 : true }));
+      return o;
+    }
+    throw new Error('Order nicht gefunden');
+  }
+
+  #bookFee(acc, fee, kind, symbol = '-') {
+    acc.cash -= fee; acc.fees = (acc.fees ?? 0) + fee; acc.realized = (acc.realized ?? 0) - fee;
+    this.g.recordFill({ ts: this.now(), owner: this.g.ownerOf(acc), account: acc.id, symbol, side: 'fee', qty: 0, price: 0, fee, realized: -fee, kind });
+    this.g.markDirty(acc);
+  }
+
+  cancelAll(accId) {
+    for (const s of this.g.stocks.values()) for (const o of s.book.cancelAllOf(accId)) this.#dropChildren(o.id);
+    this.condOrders = this.condOrders.filter((c) => c.accountId !== accId);
+    const acc = this.g.account(accId);
+    if (acc) this.g.markDirty(acc);
+  }
+
+  // ================================================================ Abrechnung
+  #settle(s, t) {
+    const g = this.g, cfg = this.cfg;
+    const notional = t.qty * t.price;
+    const buyer = isBot(t.buyerId) ? null : g.account(t.buyerId);
+    const seller = isBot(t.sellerId) ? null : g.account(t.sellerId);
+    for (const [acc, signed, side, ord, ownerId] of [[buyer, t.qty, 'buy', t.bo, t.buyerId], [seller, -t.qty, 'sell', t.so, t.sellerId]]) {
+      if (!acc) {
+        const arche = ownerId.split(':')[1];
+        if (arche in s.flow) s.flow[arche] += t.qty;
+        if (arche === 'mm') s.mmInv += signed;
+        continue;
+      }
+      const taker = !!t.auction || t.aggressor === side;
+      ord.meta ??= {};
+      let fee = notional * (taker ? cfg.feeRate : cfg.makerFeeRate);
+      if (!ord.meta.fixedPaid) { fee += cfg.fixedFee; ord.meta.fixedPaid = true; }
+      fee = Math.max(fee, -notional * 0.001);
+      const before = acc.positions[s.symbol]?.qty ?? 0;
+      const gross = applyFill(acc, s.symbol, signed, t.price, fee);
+      const realized = gross !== 0 ? gross - fee : 0;
+      const owner = g.ownerOf(acc);
+      s.playerFlow += t.qty;
+      this.#dayStats(acc).fills++;
+      g.recordFill({ ts: t.ts, owner, account: acc.id, symbol: s.symbol, side, qty: t.qty, price: t.price, fee, realized, kind: t.auction ? 'auction' : 'trade' });
+      g.markDirty(acc);
+      g.sendTo(owner, { type: 'fill', side, symbol: s.symbol, qty: t.qty, price: t.price, account: acc.owner ? 'battle' : 'main', realized, auction: !!t.auction, maker: !taker, fee });
+      const p = g.players.get(owner);
+      if (p) {
+        g.prog.event(p, 'trade');
+        if (!taker) g.prog.event(p, 'makerfill');
+        if (t.auction) g.prog.event(p, 'auction');
+        if (realized > 0) g.prog.event(p, 'profit');
+        if (before < 0 && side === 'buy' && realized > 0) g.unlock(p, 'short_profit');
+        g.pol.checkTrade(p, s, side);
+      }
+      if (ord.meta.bracket) this.#activateBracket(ord);
+    }
+    s.last = t.price;
+    s.high = Math.max(s.high, t.price);
+    s.low = Math.min(s.low, t.price);
+    s.volume += t.qty;
+    s.turnover += notional;
+    if (!t.auction) {
+      // symmetrischer Market Impact (Kyle): jeder Aggressor – Spieler oder Bot – verschiebt die Quotes
+      const sign = t.aggressor === 'buy' ? 1 : -1;
+      s.imp = clamp(s.imp + (sign * cfg.impactPerDepth * notional) / depthNotional(s), -0.15, 0.15);
+      if (t.aggressor === 'buy' ? buyer : seller) s.toxic = Math.min(1, s.toxic + (0.3 * notional) / depthNotional(s));
+    }
+    this.#candle(s, t.price, t.qty, t.ts);
+    const pub = { symbol: s.symbol, price: t.price, qty: t.qty, side: t.aggressor, ts: t.ts, player: !!(buyer || seller), auction: !!t.auction };
+    pushFront(s.tape, pub, 50);
+    this.pendingTrades.push(pub);
+
+    if (buyer && seller && cfg.regulatorEnabled) {
+      const bo = g.ownerOf(buyer), so = g.ownerOf(seller);
+      const bt = g.bat.active(bo);
+      const opponents = !!bt && (bt.a === so || bt.b === so);
+      g.findings(g.reg.checkTrade({
+        buyerOwner: bo, sellerOwner: so, price: t.price, qty: t.qty, mid: t.auction ? t.price : (s.midBefore ?? s.last),
+        battleOpponents: opponents, sameIp: g.sharedIp(bo, so), advNotional: s.turnoverAvg ?? 1e6,
+      }));
+    }
+  }
+
+  #candle(s, px, qty, ts) {
+    const ms = this.cfg.candleMs;
+    const t = Math.floor(ts / ms) * ms;
+    const c = s.candles[s.candles.length - 1];
+    if (c && c.t === t) { c.h = Math.max(c.h, px); c.l = Math.min(c.l, px); c.c = px; c.v += qty; }
+    else {
+      s.candles.push({ t, o: c?.c ?? px, h: Math.max(px, c?.c ?? px), l: Math.min(px, c?.c ?? px), c: px, v: qty });
+      if (s.candles.length > 500) s.candles.shift();
+    }
+  }
+
+  // ================================================================ Auktionen
+  /** Auktion ausgleichen (Eröffnung, Schluss oder Ende einer Volatilitätsunterbrechung) */
+  uncross(s, kind) {
+    const owners = new Set();
+    for (const o of [...s.book.bids, ...s.book.asks]) if (!isBot(o.ownerId)) owners.add(o.ownerId);
+    const r = s.book.uncross(s.refAuction ?? s.last, this.#canFill(s, false));
+    for (const t of r.trades) this.#settle(s, t);
+    s.book.cancelAllOf(`bot:mm:${s.symbol}`);
+    for (const id of owners) { const acc = this.g.account(id); if (acc) this.g.markDirty(acc); }
+    for (const o of [...this.condOrders]) if (o.parent && !s.book.orders.has(o.parent) && o.status === 'pending' && o.symbol === s.symbol) this.#dropChildren(o.parent);
+    if (!r.price && kind !== 'close') {
+      // keine Umsätze: Taxe (Mitte des Market Makers) wird Referenz- und Eröffnungskurs, ohne Umsatz
+      const taxe = s.fair * Math.exp(s.imp ?? 0);
+      if (Number.isFinite(taxe) && taxe > 0) { s.last = roundTick(taxe); s.high = Math.max(s.high, s.last); s.low = Math.min(s.low, s.last); }
+    }
+    s.refAuction = r.price ?? s.last;
+    s.indicative = null;
+    s.lastAuction = { kind, price: r.price, volume: r.volume, ts: this.now() };
+    return r;
+  }
+
+  startVola(s, reason, mult = 1) {
+    if (s.volaEndsAt) return;
+    const turbo = this.g.clock.turbo;
+    s.volaEndsAt = this.now() + this.cfg.volAuctionSec * 1000 * mult + rnd(0, turbo ? 5000 : 30_000);
+    s.book.cancelAllOf(`bot:mm:${s.symbol}`);
+    s.instJob = null;
+    const txt = `Volatilitätsunterbrechung ${s.symbol}: ${reason} – Auktion bis ca. ${new Date(s.volaEndsAt).toLocaleTimeString('de-DE', { timeZone: this.cfg.timezone })}`;
+    this.g.log('halt', txt);
+    this.g.addNews({ id: `halt-${this.now()}-${s.symbol}`, title: txt, source: 'Börse', real: false, sentiment: 0, sectors: [], symbol: s.symbol, ts: this.now() }, false);
+  }
+
+  #endVolas() {
+    for (const s of this.g.stocks.values()) {
+      if (!s.volaEndsAt || this.now() < s.volaEndsAt) continue;
+      s.volaEndsAt = 0;
+      const r = this.uncross(s, 'vola');
+      this.g.log('halt', `${s.symbol}: Handel fortgesetzt${r.price ? ` zu ${fmt(r.price)} € (${r.volume} Stück in der Auktion)` : ''}`);
+    }
+  }
+
+  #checkMarketHalt() {
+    const ch = this.g.index().change / 100;
+    const levels = [this.cfg.marketHaltPct, this.cfg.marketHaltPct * 1.85];
+    const lvl = levels.filter((l) => ch <= -l).length;
+    if (lvl <= this.marketHaltLevel) return;
+    this.marketHaltLevel = lvl;
+    for (const s of this.g.stocks.values()) { s.volaEndsAt = 0; this.startVola(s, `marktweite Unterbrechung Stufe ${lvl}`, lvl === 1 ? 3 : 6); }
+    const txt = `Marktweite Handelsunterbrechung (Stufe ${lvl}): WIBO-10 ${(ch * 100).toFixed(1)} %`;
+    this.g.log('halt', txt);
+  }
+
+  // ================================================================ Margin
+  #checkMargins() {
+    const g = this.g, cfg = this.cfg;
+    for (const acc of g.allAccounts()) {
+      const hasShort = Object.values(acc.positions).some((p) => p.qty < 0);
+      const m = g.margin(acc);
+      const owner = g.players.get(g.ownerOf(acc));
+      if (m.equity <= 0 && !acc.locked) {
+        acc.locked = true;
+        g.markDirty(acc);
+        g.notify(owner?.id, { kind: 'margin', title: 'Depot gesperrt', text: 'Dein Eigenkapital ist negativ. Neue Positionen sind gesperrt, bis das Konto wieder ausgeglichen ist.', email: 'margin' });
+      } else if (acc.locked && m.equity > 0 && m.usage < 1) {
+        acc.locked = false;
+        g.markDirty(acc);
+        g.notify(owner?.id, { kind: 'margin', title: 'Depot entsperrt', text: 'Dein Eigenkapital ist wieder positiv.' });
+      }
+      if (!hasShort) continue;
+      if (m.usage < 1) {
+        if (m.usage > 0.8 && !acc.marginWarned) {
+          acc.marginWarned = true;
+          g.sendTo(g.ownerOf(acc), { type: 'marginWarning', usage: m.usage });
+        } else if (m.usage < 0.7) acc.marginWarned = false;
+        continue;
+      }
+      // Margin Call: nur so viel eindecken, bis die Auslastung wieder bei ~80 % liegt (IOC-Limit mit Preisschutz)
+      const target = (0.8 * Math.max(0, m.equity)) / cfg.maintMargin;
+      let toCover = m.short - target;
+      const shorts = Object.entries(acc.positions).filter(([, p]) => p.qty < 0);
+      let covered = 0;
+      for (const [sym, pos] of shorts) {
+        const s = g.stocks.get(sym);
+        if (!this.isContinuous(s)) continue;
+        const value = -pos.qty * s.last;
+        const share = m.equity > 0 ? value / m.short : 1;
+        const qty = Math.min(-pos.qty, Math.ceil((toCover * share) / s.last) + 1);
+        if (qty <= 0) continue;
+        const r = this.#submitContinuous(s, { ownerId: acc.id, group: g.ownerOf(acc), side: 'buy', type: 'limit', price: roundTick(s.last * 1.03), qty, tif: 'ioc' }, true);
+        covered += r.order.filled;
+      }
+      if (!covered) continue;
+      g.markDirty(acc);
+      const txt = `Margin Call: ${covered} Stück Short-Positionen von ${owner?.name ?? '?'}${acc.owner ? ' (Battle-Depot)' : ''} zwangsweise eingedeckt`;
+      g.log('margin', txt);
+      g.sendTo(g.ownerOf(acc), { type: 'marginCall', text: txt });
+      g.notify(owner?.id, { kind: 'margin', title: 'Margin Call', text: `${txt}. Eigenkapital lag unter ${Math.round(cfg.maintMargin * 100)} % des Short-Volumens.`, email: 'margin' });
+      g.unlock(owner, 'margin_call');
+    }
+  }
+
+  // ================================================================ Wertpapierleihe
+  #updateLending() {
+    const used = {};
+    for (const acc of this.g.allAccounts()) {
+      for (const [sym, p] of Object.entries(acc.positions)) if (p.qty < 0) used[sym] = (used[sym] ?? 0) - p.qty;
+    }
+    for (const s of this.g.stocks.values()) s.shortUsed = used[s.symbol] ?? 0;
+  }
+
+  lendPool(s) {
+    const base = (this.cfg.lendNotional * clamp((s.price * s.shares) / 2e10, 0.5, 2)) / Math.max(0.5, s.last);
+    return Math.floor(base * (1 - (s.lend?.recalled ?? 0)));
+  }
+  lendAvailable(s) { return Math.max(0, this.lendPool(s) - (s.shortUsed ?? 0)); }
+  lendUtil(s) { return (s.shortUsed ?? 0) / Math.max(1, this.lendPool(s)); }
+  lendRate(s) {
+    const u = Math.min(1.5, this.lendUtil(s));
+    return this.cfg.borrowBase + 0.04 * u + (u > 0.8 ? 0.6 * ((u - 0.8) / 0.2) ** 2 : 0);
+  }
+  lendInfo(s) {
+    return { pool: this.lendPool(s), used: s.shortUsed ?? 0, util: this.lendUtil(s), rate: this.lendRate(s), hardToBorrow: this.lendUtil(s) > 0.9, recalled: s.lend?.recalled ?? 0 };
+  }
+
+  #accrueBorrow(dtMs) {
+    const years = this.g.clock.calendarYears(dtMs);
+    if (years <= 0) return;
+    for (const acc of this.g.allAccounts()) {
+      for (const [sym, p] of Object.entries(acc.positions)) {
+        if (p.qty >= 0) continue;
+        const s = this.g.stocks.get(sym);
+        acc.borrowAccrued = (acc.borrowAccrued ?? 0) + -p.qty * s.last * this.lendRate(s) * years;
+      }
+    }
+  }
+
+  /** Rückrufe der Leihgeber: täglich zufällig, häufiger bei hoher Auslastung */
+  #dailyRecalls() {
+    if (!this.cfg.recallsEnabled) return;
+    const g = this.g;
+    for (const s of g.stocks.values()) {
+      s.lend ??= { recalled: 0 };
+      s.lend.recalled = 0;
+      const util = this.lendUtil(s);
+      if (Math.random() > 0.02 + (util > 0.8 ? 0.25 : 0) || !s.shortUsed) continue;
+      s.lend.recalled = +rnd(0.1, 0.3).toFixed(2);
+      const pool = this.lendPool(s);
+      const excess = s.shortUsed - pool;
+      g.addNews({ id: `recall-${this.now()}-${s.symbol}`, title: `Leihgeber rufen ${Math.round(s.lend.recalled * 100)} % der verliehenen ${s.symbol}-Aktien zurück – Leihgebühr steigt`, source: 'Börse', real: false, sentiment: 0, sectors: [], symbol: s.symbol, ts: this.now() }, false);
+      if (excess <= 0) continue;
+      const deadline = this.now() + (g.clock.turbo ? 3 * 60_000 : 3 * 3_600_000);
+      for (const acc of g.allAccounts()) {
+        const q = -(acc.positions[s.symbol]?.qty ?? 0);
+        if (q <= 0) continue;
+        const need = Math.ceil((excess * q) / s.shortUsed);
+        (acc.recalls ??= []).push({ symbol: s.symbol, targetShort: Math.max(0, q - need), deadline });
+        g.markDirty(acc);
+        g.notify(g.ownerOf(acc), { kind: 'margin', title: `Rückruf ${s.symbol}`, text: `Der Leihgeber ruft Aktien zurück: Reduziere deinen Short in ${s.symbol} bis ${new Date(deadline).toLocaleTimeString('de-DE', { timeZone: this.cfg.timezone })} auf höchstens ${Math.max(0, q - need)} Stück – sonst wird zwangsweise eingedeckt.`, email: 'margin' });
+      }
+    }
+  }
+
+  #processRecalls() {
+    const now = this.now();
+    for (const acc of this.g.allAccounts()) {
+      if (!acc.recalls?.length) continue;
+      acc.recalls = acc.recalls.filter((r) => {
+        const q = -(acc.positions[r.symbol]?.qty ?? 0);
+        if (q <= r.targetShort) return false;
+        if (now < r.deadline) return true;
+        const s = this.g.stocks.get(r.symbol);
+        if (!this.isContinuous(s)) return true;
+        const res = this.#submitContinuous(s, { ownerId: acc.id, group: this.g.ownerOf(acc), side: 'buy', type: 'limit', price: roundTick(s.last * 1.03), qty: q - r.targetShort, tif: 'ioc' }, true);
+        if (res.order.filled) this.g.notify(this.g.ownerOf(acc), { kind: 'margin', title: `Zwangseindeckung ${r.symbol}`, text: `${res.order.filled} Stück wegen Rückruf eingedeckt.` });
+        return res.order.filled < q - r.targetShort;
+      });
+      this.g.markDirty(acc);
+    }
+  }
+
+  // ================================================================ Dividende
+  /** Ex-Tag: Dividende buchen, Kurs/Trigger anpassen, ruhende Spielerorders löschen (Xetra-Praxis) */
+  exDividend(s, amount) {
+    const g = this.g;
+    let holders = 0;
+    for (const acc of g.allAccounts()) {
+      const pos = acc.positions[s.symbol];
+      if (!pos || pos.qty === 0) continue;
+      const pay = pos.qty * amount;                 // Leerverkäufer zahlen die Dividende
+      acc.cash += pay; acc.realized += pay;
+      holders++;
+      const owner = g.ownerOf(acc);
+      g.recordFill({ ts: this.now(), owner, account: acc.id, symbol: s.symbol, side: 'div', qty: pos.qty, price: amount, fee: 0, realized: pay, kind: 'dividend' });
+      g.markDirty(acc);
+      g.sendTo(owner, { type: 'dividend', symbol: s.symbol, amount: pay });
+      if (pay > 0 && !acc.owner) {
+        const p = g.players.get(owner);
+        p.dividendCount = (p.dividendCount ?? 0) + 1;
+        g.prog.event(p, 'dividend');
+        if (p.dividendCount >= 5) g.unlock(p, 'dividend_5');
+      }
+    }
+    for (const o of s.book.removeWhere((o) => !isBot(o.ownerId), 'cancelled')) {
+      const acc = g.account(o.ownerId);
+      if (acc) g.markDirty(acc);
+      g.notify(o.group, { kind: 'order', title: `Order ${s.symbol} gelöscht`, text: `Am Ex-Dividenden-Tag werden ruhende Orders gelöscht (${o.side === 'buy' ? 'Kauf' : 'Verkauf'} ${o.qty - o.filled} Stück).` });
+    }
+    for (const c of this.condOrders) {
+      if (c.symbol !== s.symbol) continue;
+      if (c.trigger) c.trigger = Math.max(0.01, c.trigger - amount);
+      if (c.limit) c.limit = Math.max(0.01, c.limit - amount);
+      c.ref = Math.max(0.01, c.ref - amount);
+    }
+    s.fair = Math.max(0.5, s.fair - amount);
+    s.last = Math.max(0.01, roundTick(s.last - amount));
+    s.prevClose = Math.max(0.01, s.prevClose - amount);
+    s.refAuction = Math.max(0.01, (s.refAuction ?? s.last) - amount);
+    g.log('market', `${s.symbol} ex Dividende ${fmt(amount)} € (${holders} Depots)`);
+  }
+
+  // ================================================================ Tagesablauf
+  onNewDay() {
+    this.marketHaltLevel = 0;
+    const now = this.now();
+    for (const s of this.g.stocks.values()) {
+      s.volaEndsAt = 0;
+      s.refAuction = s.close ?? s.last;
+      for (const o of s.book.removeWhere((o) => !isBot(o.ownerId) && o.expireAt && o.expireAt < now)) {
+        this.#dropChildren(o.id);
+        const acc = this.g.account(o.ownerId); if (acc) this.g.markDirty(acc);
+        this.g.notify(o.group, { kind: 'order', title: `Order ${s.symbol} abgelaufen`, text: `${o.side === 'buy' ? 'Kauf' : 'Verkauf'} ${o.qty - o.filled} Stück (Gültigkeit erreicht).` });
+      }
+    }
+    this.#updateLending();
+    this.#dailyRecalls();
+  }
+
+  /** Nach der Schlussauktion: Tagesorders verfallen, Leihgebühren werden gebucht */
+  onDayClose() {
+    for (const s of this.g.stocks.values()) {
+      for (const o of s.book.removeWhere((o) => isBot(o.ownerId), 'cancelled')) void o;
+      const expired = s.book.removeWhere((o) => o.tif === 'day');
+      const byOwner = new Map();
+      for (const o of expired) {
+        this.#dropChildren(o.id);
+        byOwner.set(o.group, (byOwner.get(o.group) ?? 0) + 1);
+        const acc = this.g.account(o.ownerId); if (acc) this.g.markDirty(acc);
+      }
+      for (const [pid, n] of byOwner) this.g.sendTo(pid, { type: 'condTriggered', text: `${n} Tagesorder(s) in ${s.symbol} sind mit Handelsschluss verfallen` });
+    }
+    for (const acc of this.g.allAccounts()) {
+      if (acc.borrowAccrued > 0.005) {
+        const fee = Math.round(acc.borrowAccrued * 100) / 100;
+        acc.borrowAccrued = 0;
+        this.#bookFee(acc, fee, 'borrow');
+      }
+    }
+  }
+
+  // ================================================================ Takt
+  tick(dtMs) {
+    const g = this.g;
+    this.#updateLending();
+    for (const s of g.stocks.values()) {
+      const st = this.status(s);
+      if (st === 'continuous') runBots(g, s, g.econ.volNow(s));
+      else if (st === 'vola' || st === 'call') auctionLadder(g, s, g.econ.volNow(s));
+      s.indicative = st === 'continuous' ? null : s.book.indicative(s.refAuction ?? s.last);
+      s.toxic *= 0.995;
+    }
+    if (g.market.phase === 'continuous') {
+      this.#endVolas();
+      this.#processConditional();
+      if (g.tickCount % 2 === 0) this.#checkMargins();
+      this.#processRecalls();
+      if (g.tickCount % 5 === 0) this.#checkMarketHalt();
+    }
+    this.#accrueBorrow(dtMs);
+  }
+
+  /** Persistierbare Orders eines Kontos (Buch + bedingt) */
+  ordersOf(accId) {
+    const out = [];
+    for (const s of this.g.stocks.values()) {
+      for (const o of s.book.openOrdersOf(accId)) {
+        const { id, symbol, ownerId, group, side, type, price, qty, filled, ts, tif, expireAt, peak, meta } = o;
+        out.push({ kind: 'book', id, symbol, ownerId, group, side, type, price, qty, filled, ts, tif, expireAt, peak, meta });
+      }
+    }
+    for (const c of this.condOrders) if (c.accountId === accId) out.push({ kind: 'cond', ...c });
+    return out;
+  }
+}
+
+export { VIOLATIONS };

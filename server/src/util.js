@@ -1,0 +1,35 @@
+// @ts-check
+// Kleine Hilfsfunktionen, die von mehreren Modulen genutzt werden.
+import { randomBytes } from 'node:crypto';
+
+/** @param {number} a @param {number} b */
+export const rnd = (a, b) => a + Math.random() * (b - a);
+/** Standardnormalverteilte Zufallszahl (Box-Muller) */
+export const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
+/** @param {number} x @param {number} a @param {number} b */
+export const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+/** Auf Cent runden @param {number} x */
+export const r2 = (x) => Math.round(x * 100) / 100;
+/** @param {number} x */
+export const fmt = (x) => x.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** @param {number} [n] */
+export const uid = (n = 6) => randomBytes(n).toString('hex');
+/** Normalverteilungsfunktion Φ(x) @param {number} x */
+export function normCdf(x) {
+  const t = 1 / (1 + 0.2316419 * Math.abs(x));
+  const d = 0.3989423 * Math.exp((-x * x) / 2);
+  const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
+  return x > 0 ? 1 - p : p;
+}
+/** Ringpuffer-Helfer: hängt vorne an und kürzt @template T @param {T[]} arr @param {T} item @param {number} max */
+export function pushFront(arr, item, max) {
+  arr.unshift(item);
+  if (arr.length > max) arr.length = max;
+  return arr;
+}
+/** Text bereinigen: Steuerzeichen raus, Länge begrenzen @param {unknown} s @param {number} max */
+export const cleanText = (s, max) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max);
+/** Nur http(s)-Links zulassen @param {unknown} u */
+export function safeUrl(u) {
+  try { const url = new URL(String(u)); return ['http:', 'https:'].includes(url.protocol) ? url.href : null; } catch { return null; }
+}

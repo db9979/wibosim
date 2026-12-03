@@ -1,0 +1,201 @@
+// Persistenz in SQLite (eingebautes node:sqlite) – die einzige „Wahrheit“ für Spieler, Depots, Orders,
+// Sitzungen, Journal, Kommentare und Audit-Log. Pro Spieltakt wird höchstens EINE Transaktion geschrieben,
+// die Fills, geänderte Depots und Orders gemeinsam enthält (konsistent nach Absturz, schont die SD-Karte).
+// Nach Börsenschluss wird eine Sicherung erstellt (7 Generationen).
+import fs from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+
+const SCHEMA = `
+  PRAGMA journal_mode = WAL;
+  PRAGMA synchronous = NORMAL;
+  CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS players (id TEXT PRIMARY KEY, name TEXT NOT NULL, data TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS accounts (id TEXT PRIMARY KEY, owner TEXT NOT NULL, data TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, account TEXT NOT NULL, data TEXT NOT NULL);
+  CREATE INDEX IF NOT EXISTS orders_account ON orders(account);
+  CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, player TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL);
+  CREATE TABLE IF NOT EXISTS fills (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts INTEGER NOT NULL, owner TEXT NOT NULL, account TEXT NOT NULL, season INTEGER NOT NULL,
+    symbol TEXT NOT NULL, side TEXT NOT NULL, qty INTEGER NOT NULL, price REAL NOT NULL,
+    fee REAL NOT NULL, realized REAL NOT NULL, kind TEXT NOT NULL DEFAULT 'trade'
+  );
+  CREATE INDEX IF NOT EXISTS fills_owner ON fills(owner, ts);
+  CREATE TABLE IF NOT EXISTS daily_bars (
+    symbol TEXT NOT NULL, day INTEGER NOT NULL, ts INTEGER NOT NULL,
+    o REAL, h REAL, l REAL, c REAL, v INTEGER, PRIMARY KEY (symbol, day)
+  );
+  CREATE TABLE IF NOT EXISTS comments (id INTEGER PRIMARY KEY AUTOINCREMENT, target TEXT NOT NULL, ts INTEGER NOT NULL,
+    player TEXT NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0);
+  CREATE INDEX IF NOT EXISTS comments_target ON comments(target, id);
+  CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL);
+`;
+
+export class Store {
+  /** @param {string} dir Datenverzeichnis */
+  constructor(dir, { backups = 7 } = {}) {
+    this.dir = dir;
+    this.file = path.join(dir, 'wibosim.db');
+    this.backupDir = path.join(dir, 'backups');
+    this.keep = backups;
+    fs.mkdirSync(this.backupDir, { recursive: true });
+    this.db = this.#open();
+    this.#prepare();
+  }
+
+  #open() {
+    const tryOpen = () => {
+      const db = new DatabaseSync(this.file);
+      const ok = db.prepare('PRAGMA quick_check').get();
+      if (Object.values(ok ?? {})[0] !== 'ok') { db.close(); throw new Error('Integritätsprüfung fehlgeschlagen'); }
+      db.exec(SCHEMA);
+      return db;
+    };
+    try {
+      return tryOpen();
+    } catch (e) {
+      // Datenbank defekt → beiseitelegen und neueste Sicherung verwenden. Nie stillschweigend überschreiben.
+      const latest = this.backups()[0];
+      const broken = `${this.file}.defekt-${Date.now()}`;
+      if (fs.existsSync(this.file)) fs.renameSync(this.file, broken);
+      for (const ext of ['-wal', '-shm']) if (fs.existsSync(this.file + ext)) fs.renameSync(this.file + ext, broken + ext);
+      console.error(`[store] Datenbank nicht lesbar (${e.message}) → beiseitegelegt als ${path.basename(broken)}`);
+      if (latest) {
+        fs.copyFileSync(path.join(this.backupDir, latest), this.file);
+        console.error(`[store] Sicherung ${latest} wiederhergestellt`);
+      }
+      return tryOpen();
+    }
+  }
+
+  #prepare() {
+    const d = this.db;
+    this.q = {
+      metaSet: d.prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)'),
+      playerSet: d.prepare('INSERT OR REPLACE INTO players (id, name, data) VALUES (?, ?, ?)'),
+      playerDel: d.prepare('DELETE FROM players WHERE id = ?'),
+      accSet: d.prepare('INSERT OR REPLACE INTO accounts (id, owner, data) VALUES (?, ?, ?)'),
+      accDel: d.prepare('DELETE FROM accounts WHERE id = ?'),
+      ordersDelAcc: d.prepare('DELETE FROM orders WHERE account = ?'),
+      orderSet: d.prepare('INSERT OR REPLACE INTO orders (id, account, data) VALUES (?, ?, ?)'),
+      sessSet: d.prepare('INSERT OR REPLACE INTO sessions (hash, player, created, expires) VALUES (?, ?, ?, ?)'),
+      sessDel: d.prepare('DELETE FROM sessions WHERE hash = ?'),
+      sessDelPlayer: d.prepare('DELETE FROM sessions WHERE player = ?'),
+      sessExpire: d.prepare('DELETE FROM sessions WHERE expires < ?'),
+      fill: d.prepare('INSERT INTO fills (ts, owner, account, season, symbol, side, qty, price, fee, realized, kind) VALUES (?,?,?,?,?,?,?,?,?,?,?)'),
+      bar: d.prepare('INSERT OR REPLACE INTO daily_bars (symbol, day, ts, o, h, l, c, v) VALUES (?,?,?,?,?,?,?,?)'),
+      comment: d.prepare('INSERT INTO comments (target, ts, player, name, text) VALUES (?,?,?,?,?)'),
+      audit: d.prepare('INSERT INTO audit (ts, actor, action, detail) VALUES (?,?,?,?)'),
+    };
+  }
+
+  isEmpty() { return !this.db.prepare('SELECT 1 FROM players LIMIT 1').get() && !this.db.prepare('SELECT 1 FROM meta LIMIT 1').get(); }
+
+  /** Alles laden (beim Start) */
+  load() {
+    const parse = (rows) => rows.map((r) => JSON.parse(r.data));
+    const meta = {};
+    for (const r of this.db.prepare('SELECT key, value FROM meta').all()) meta[r.key] = JSON.parse(r.value);
+    return {
+      meta,
+      players: parse(this.db.prepare('SELECT data FROM players').all()),
+      accounts: parse(this.db.prepare('SELECT data FROM accounts').all()),
+      orders: parse(this.db.prepare('SELECT data FROM orders').all()),
+      sessions: this.db.prepare('SELECT hash, player, created, expires FROM sessions WHERE expires > ?').all(Date.now()),
+    };
+  }
+
+  /**
+   * Eine Transaktion pro Takt.
+   * @param {{meta?: Record<string, any>, players?: any[], deletedPlayers?: string[], accounts?: any[], deletedAccounts?: string[],
+   *   orders?: Map<string, any[]>, fills?: any[], sessions?: any[], deletedSessions?: string[], deletedSessionsOf?: string[]}} w
+   */
+  write(w) {
+    const q = this.q;
+    this.db.exec('BEGIN');
+    try {
+      for (const [k, v] of Object.entries(w.meta ?? {})) q.metaSet.run(k, JSON.stringify(v));
+      for (const p of w.players ?? []) q.playerSet.run(p.id, p.name, JSON.stringify(p));
+      for (const id of w.deletedPlayers ?? []) { q.playerDel.run(id); q.ordersDelAcc.run(id); q.sessDelPlayer.run(id); }
+      for (const a of w.accounts ?? []) q.accSet.run(a.id, a.owner, JSON.stringify(a));
+      for (const id of w.deletedAccounts ?? []) { q.accDel.run(id); q.ordersDelAcc.run(id); }
+      for (const [acc, list] of w.orders ?? []) {
+        q.ordersDelAcc.run(acc);
+        for (const o of list) q.orderSet.run(String(o.id), acc, JSON.stringify(o));
+      }
+      for (const f of w.fills ?? []) q.fill.run(f.ts, f.owner, f.account, f.season, f.symbol, f.side, f.qty, f.price, f.fee, f.realized, f.kind ?? 'trade');
+      for (const s of w.sessions ?? []) q.sessSet.run(s.hash, s.player, s.created, s.expires);
+      for (const h of w.deletedSessions ?? []) q.sessDel.run(h);
+      for (const pid of w.deletedSessionsOf ?? []) q.sessDelPlayer.run(pid);
+      this.db.exec('COMMIT');
+    } catch (e) {
+      this.db.exec('ROLLBACK');
+      throw e;
+    }
+  }
+
+  expireSessions() { this.q.sessExpire.run(Date.now()); }
+
+  recordBar(b) { this.q.bar.run(b.symbol, b.day, b.ts, b.o, b.h, b.l, b.c, b.v); }
+
+  dailyBars(symbol, limit = 120) {
+    return this.db.prepare('SELECT day, ts, o, h, l, c, v FROM daily_bars WHERE symbol = ? ORDER BY day DESC LIMIT ?').all(symbol, limit).reverse();
+  }
+
+  journal(owner, season, limit = 200) {
+    return this.db.prepare('SELECT ts, account, symbol, side, qty, price, fee, realized, kind FROM fills WHERE owner = ? AND season = ? ORDER BY id DESC LIMIT ?').all(owner, season, limit);
+  }
+
+  fillsSince(owner, ts) {
+    return this.db.prepare('SELECT ts, account, symbol, side, qty, price, fee, realized, kind FROM fills WHERE owner = ? AND ts >= ? ORDER BY id').all(owner, ts);
+  }
+
+  /** Kennzahlen fürs Journal: Trefferquote, Ø Gewinn/Verlust, bester/schlechtester Trade */
+  journalStats(owner, season) {
+    const closes = this.db.prepare("SELECT realized, symbol FROM fills WHERE owner = ? AND season = ? AND kind = 'trade' AND realized != 0 AND account NOT LIKE 'b:%'").all(owner, season);
+    const wins = closes.filter((r) => r.realized > 0);
+    const losses = closes.filter((r) => r.realized < 0);
+    const sum = (a) => a.reduce((x, r) => x + r.realized, 0);
+    const bySymbol = {};
+    for (const r of closes) bySymbol[r.symbol] = (bySymbol[r.symbol] ?? 0) + r.realized;
+    return {
+      closedTrades: closes.length,
+      winRate: closes.length ? wins.length / closes.length : 0,
+      avgWin: wins.length ? sum(wins) / wins.length : 0,
+      avgLoss: losses.length ? sum(losses) / losses.length : 0,
+      best: closes.length ? Math.max(...closes.map((r) => r.realized)) : 0,
+      worst: closes.length ? Math.min(...closes.map((r) => r.realized)) : 0,
+      profitFactor: losses.length ? sum(wins) / Math.abs(sum(losses)) : null,
+      bySymbol,
+    };
+  }
+
+  addComment(c) { return Number(this.q.comment.run(c.target, c.ts, c.player, c.name, c.text).lastInsertRowid); }
+  comments(target, limit = 50) {
+    return this.db.prepare('SELECT id, ts, player, name, text FROM comments WHERE target = ? AND deleted = 0 ORDER BY id DESC LIMIT ?').all(target, limit);
+  }
+  recentComments(limit = 100) {
+    return this.db.prepare('SELECT id, target, ts, player, name, text FROM comments WHERE deleted = 0 ORDER BY id DESC LIMIT ?').all(limit);
+  }
+  deleteComment(id) { this.db.prepare('UPDATE comments SET deleted = 1 WHERE id = ?').run(Number(id)); }
+
+  audit(actor, action, detail) { this.q.audit.run(Date.now(), actor, action, typeof detail === 'string' ? detail : JSON.stringify(detail)); }
+  auditLog(limit = 200) { return this.db.prepare('SELECT ts, actor, action, detail FROM audit ORDER BY id DESC LIMIT ?').all(limit); }
+
+  backups() {
+    try { return fs.readdirSync(this.backupDir).filter((f) => f.endsWith('.db')).sort().reverse(); } catch { return []; }
+  }
+
+  /** Konsistente Sicherung (VACUUM INTO) mit Rotation */
+  backup(label = new Date().toISOString().slice(0, 10)) {
+    const name = `wibosim-${label}.db`;
+    const target = path.join(this.backupDir, name);
+    if (fs.existsSync(target)) fs.rmSync(target);
+    this.db.exec(`VACUUM INTO '${target.replace(/'/g, "''")}'`);
+    for (const old of this.backups().slice(this.keep)) fs.rmSync(path.join(this.backupDir, old), { force: true });
+    return name;
+  }
+
+  close() { try { this.db.close(); } catch { /* egal */ } }
+}
