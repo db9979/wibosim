@@ -60,6 +60,7 @@ function renderMore() {
       <button type="button" class="more-item" data-act="user"><span aria-hidden="true">⚙️</span>Profil &amp; Einstellungen</button>
       <button type="button" class="more-item" data-act="tutorial"><span aria-hidden="true">🎓</span>Einführung</button>`
     : '<button type="button" class="more-item" data-act="login"><span aria-hidden="true">🔑</span>Anmelden / Registrieren</button>'}
+    <button type="button" class="more-item" data-act="changelog"><span aria-hidden="true">🆕</span>Was ist neu?${S.version?.version ? ` <small class="muted">v${esc(S.version.version)}</small>` : ''}</button>
   </div></div>`;
 }
 
@@ -98,6 +99,8 @@ function tickClock() {
     else if (m.phase === 'opening') sub = `endet in ca. ${countdown(left)} (zufällig)`;
     else if (m.phase === 'continuous') sub = `Schlussauktion in ${countdown(left)}`;
     else if (m.phase === 'closing') sub = `endet in ca. ${countdown(left)} (zufällig)`;
+    if (conn.state !== 'open') sub = 'keine Verbindung – Kurse nicht aktuell';
+    $('#phase').classList.toggle('stale', conn.state !== 'open');
     $('#phaseSub').textContent = sub;
     $('#phase').setAttribute('aria-label', `${PHASE_SHORT[m.phase]}, ${sub}`);
     $('#hSeason').textContent = m.season ? `endet in ${countdown(m.season.endsAt - now())}` : '–';
@@ -127,7 +130,7 @@ function renderConn() {
   const el = $('#conn');
   if (conn.state === 'open') { el.hidden = true; return; }
   el.hidden = false;
-  el.innerHTML = conn.state === 'connecting' ? 'Verbinde …' : `Offline – neuer Versuch in ${Math.max(0, Math.ceil((conn.retryAt - Date.now()) / 1000))} s <button type="button" class="linkish" data-act="reconnect">jetzt</button>`;
+  el.innerHTML = conn.state === 'connecting' ? 'Verbinde …' : `Offline – neuer Versuch in ${Math.max(0, Math.ceil((conn.retryAt - Date.now()) / 1000))} s <button type="button" class="linkish" data-act="reconnect">Jetzt verbinden</button>`;
 }
 
 // ================================================================ Anmeldung
@@ -195,7 +198,7 @@ function applyMarket(market) {
 const fillText = (m) => `${m.side === 'buy' ? 'Kauf' : 'Verkauf'} ${int(m.qty)} × ${m.symbol} zu ${num(m.price)} €${m.auction ? ' (Auktion)' : ''} · Gebühr ${num(m.fee)} € (${m.maker ? 'Maker' : 'Taker'})${m.realized ? ` · realisiert ${m.realized > 0 ? '+' : ''}${num(m.realized)} €` : ''}${m.account === 'battle' ? ' · Battle-Depot' : m.account === 'fund' ? ' · Clan-Fonds' : ''}`;
 
 function wire() {
-  on('_conn', renderConn);
+  on('_conn', () => { renderConn(); tickClock(); });
   on('_open', async () => {
     await authWithToken();
     subscribe();

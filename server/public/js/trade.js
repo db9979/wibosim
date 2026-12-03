@@ -704,8 +704,12 @@ function updateTicket() {
   }
   if (t && (type === 'limit' || type === 'stoplimit') && px && Math.abs(px / t.last - 1) > 0.2) hints.push('<span class="warn">Limit weicht mehr als 20 % vom Kurs ab – wird abgelehnt.</span>');
   if (t && t.status !== 'continuous' && !cond) hints.push(`Orders werden derzeit <b>gesammelt (Auktion)</b>${['ioc', 'fok'].includes(v('oTif').value) ? ' – IOC/FOK sind jetzt nicht möglich' : ''}.`);
-  if (cond && t && t.status !== 'continuous') hints.push('Bedingte Order wird <b>vorgemerkt</b> – Auslöser werden erst im fortlaufenden Handel geprüft, nicht in der Auktion.');
-  if (cond) hints.push(`Bedingte Order: wird serverseitig überwacht und im fortlaufenden Handel ausgelöst${type === 'trailing' ? '' : ` (Auslöser muss ${(side === 'sell') === (type !== 'takeprofit') ? 'unter' : 'über'} dem Kurs liegen)`}.`);
+  if (cond) {
+    const rule = type === 'trailing' ? '' : ` Der Auslöser muss ${(side === 'sell') === (type !== 'takeprofit') ? 'unter' : 'über'} dem Kurs liegen.`;
+    hints.push(t && t.status !== 'continuous'
+      ? `Bedingte Order wird <b>vorgemerkt</b> – Auslöser werden erst im fortlaufenden Handel geprüft, nicht in der Auktion.${rule}`
+      : `Bedingte Order: wird serverseitig überwacht und im fortlaufenden Handel ausgelöst.${rule}`);
+  }
   if (S.account === 'battle') hints.push('Order für das <b>Battle-Depot</b>.');
   if (S.account === 'fund') hints.push(`Order für den <b>Clan-Fonds</b> (Anlegergeld, nur Long) · NAV ${num(S.fundPortfolio?.nav)} €.`);
   const rules = S.account === 'battle' ? S.battlePortfolio?.rules : null;

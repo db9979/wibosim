@@ -9,6 +9,7 @@ import { esc } from './util.js';
 
 const SEEN_KEY = 'wibo.seenVersion';
 let loaded = null;      // Build, mit dem diese Seite geladen wurde
+let loadedVersion = null; // Versionsnummer dazu
 let current = null;     // zuletzt gemeldete Version des Servers
 let banner = null;
 let reloadTimer = null;
@@ -79,7 +80,9 @@ function hideBanner() { if (banner) banner.hidden = true; }
 function onNewVersion(v) {
   clearTimeout(reloadTimer);
   const go = () => { if (typingNow()) { reloadTimer = setTimeout(go, 5000); return; } location.reload(); };
-  showBanner(`<span><b>Neue Version ${esc(v.version)}</b> ist da – die Seite wird gleich neu geladen.</span>
+  // Gleiche Versionsnummer, aber neuer Build (z. B. Fehlerbehebung): nicht „Neue Version 0.9.0“ melden, die man schon hat
+  const head = loadedVersion && v.version === loadedVersion ? '<b>Das Spiel wurde aktualisiert</b> –' : `<b>Neue Version ${esc(v.version)}</b> ist da –`;
+  showBanner(`<span>${head} die Seite wird gleich neu geladen.</span>
     <span class="ub-acts"><button type="button" class="btn" data-upd="reload">Jetzt neu laden</button><button type="button" class="btn ghost" data-upd="later">Später</button></span>`, 'new');
   reloadTimer = setTimeout(go, 8000);
 }
@@ -93,6 +96,7 @@ export function initVersion() {
     refreshButtons();
     if (!loaded) {
       loaded = v.build;
+      loadedVersion = v.version;
       hideBanner();
       const seen = store.get();
       // Neue Spieler bekommen nicht gleich das ganze Protokoll; wer schon gespielt hat, sieht einmal „Was ist neu?“
