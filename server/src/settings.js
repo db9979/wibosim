@@ -98,6 +98,15 @@ const GAME_SCHEMA = {
   tournamentWeeklyRoundMin: [240, { group: 'Turniere', label: 'Rundendauer Wochenturnier (nächste erlaubte Battle-Dauer)', unit: 'min', min: 5, max: 10_080 }],
   tournamentSignupHours: [24, { group: 'Turniere', label: 'Anmeldefrist Wochenturnier', unit: 'Std.', min: 0.1, max: 168 }],
   tournamentWinXp:       [300, { group: 'Turniere', label: 'XP für den Turniersieg (Finalist: die Hälfte)', unit: 'XP', min: 0, max: 10_000 }],
+  rivalsEnabled:   [process.env.RIVALS !== 'off', { group: 'Rivalen', label: 'Computergesteuerte Rivalen mit eigenem Charakter' }],
+  rivalsTarget:    [num('RIVALS_TARGET', 8), { group: 'Rivalen', label: 'Auffüllen bis Teilnehmerzahl (Menschen + Rivalen)', unit: 'Spieler', min: 0, max: 100 }],
+  rivalsMin:       [num('RIVALS_MIN', 2), { group: 'Rivalen', label: 'Mindestens so viele Rivalen', unit: 'Rivalen', min: 0, max: 8 }],
+  rivalsMax:       [num('RIVALS_MAX', 8), { group: 'Rivalen', label: 'Höchstens so viele Rivalen', unit: 'Rivalen', min: 0, max: 8 }],
+  rivalsInLeagues: [false, { group: 'Rivalen', label: 'Rivalen spielen in den Ligen mit (sonst „außer Konkurrenz“)' }],
+  rivalsPolitics:  [true, { group: 'Rivalen', label: 'Rivalen machen Politik (Parteien, Abstimmungen, Lobby)' }],
+  rivalsBattles:   [true, { group: 'Rivalen', label: 'Rivalen nehmen Battles an, fordern heraus, spielen Turniere' }],
+  rivalsChat:      [true, { group: 'Rivalen', label: 'Rivalen kommentieren (selten, im eigenen Ton)' }],
+  rivalsActivity:  [1, { group: 'Rivalen', label: 'Aktivität (1 = normal, 2 = doppelt so oft)', unit: '×', min: 0.2, max: 5 }],
 };
 
 const NEWS_SCHEMA = {

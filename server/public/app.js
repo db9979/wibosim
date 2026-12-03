@@ -2,7 +2,7 @@
 import { S, sub, changed, loggedIn } from './js/state.js';
 import { api, connect, on, request, getToken, setToken, conn, reconnectNow } from './js/net.js';
 import { toast, openModal, closeAllModals, browserNotify } from './js/ui.js';
-import { esc, $, $$, num, int, eur, pct, chg, countdown, now, when, syncClock, store } from './js/util.js';
+import { esc, $, $$, num, int, eur, pct, chg, countdown, now, when, syncClock, store, setRivals } from './js/util.js';
 import { initTrade, selectSymbol, subscribe, loadCompany, tradeHooks } from './js/trade.js';
 import { initDepot, showDepot } from './js/depot.js';
 import { initInfo, showTermine, showNews } from './js/info.js';
@@ -199,6 +199,7 @@ function wire() {
   });
   on('hello', (m) => {
     if (m.version) S.version = m.version;
+    setRivals(m.rivals);
     S.news = m.news ?? []; S.events = m.events ?? []; S.leaderboard = m.leaderboard; S.motd = m.motd;
     if (S.info) { S.info.battleModes ??= m.battleModes; S.info.sectors ??= m.sectors; S.info.assetClasses ??= m.assetClasses; }
     if (m.parliament) mergeParliament(m.parliament);

@@ -249,3 +249,18 @@ sectorImpact {Branche: −1…1}, strength (0…1), reasons[] (kurze Begründung
 ### Einstellungen (zusätzlich)
 Gruppe „KI-Auswertung“: `news.llmEnabled`, `news.llmUrl` (OpenAI-kompatibel, endet meist auf `/v1`), `news.llmModel`,
 `news.llmKey` (geheim), `news.llmTimeoutSec`. Vorbelegung über `LLM_URL`, `LLM_MODEL`, `LLM_API_KEY`, `LLM_TIMEOUT_SEC`.
+
+## Rivalen
+
+- `GET /api/info` und die WebSocket-Begrüßung `hello` enthalten `rivals`: Namen der Rivalen (für das „KI“-Kennzeichen).
+- Ranglisten-Zeilen von Rivalen tragen `bot: true`; spielen sie außer Konkurrenz (`game.rivalsInLeagues = false`), zusätzlich
+  `outside: true` und `rank: null`. Zeilen von Menschen haben `rank` (1, 2, …). Liga-Tabellen enthalten Rivalen nur,
+  wenn sie in den Ligen mitspielen (`bot: true`).
+- `profile` liefert `rival: {char, title, desc, style, active}` oder `null`.
+- `GET /api/admin/overview` enthält `rivals: {desired, humans, list[{name, char, title, active, equity, returnPct, trades, party, inBattle}], removed[]}`;
+  Spieler in `players` haben ggf. `rival: {char, active}`.
+- Admin-Aktion `rivalsRestore`: gelöschte Rivalen wieder zulassen. `admin`, `mute`, `unmute` sind für Rivalen nicht möglich.
+- Anmelden mit dem Namen eines Rivalen schlägt immer fehl.
+- Einstellungen (Gruppe „Rivalen“): `rivalsEnabled`, `rivalsTarget`, `rivalsMin`, `rivalsMax`, `rivalsInLeagues`, `rivalsPolitics`,
+  `rivalsBattles`, `rivalsChat`, `rivalsActivity`. Vorbelegung: `RIVALS=off`, `RIVALS_TARGET`, `RIVALS_MIN`, `RIVALS_MAX`.
+- Metrik `wibosim_rivals` (aktive Rivalen); `wibosim_players` zählt nur Menschen.

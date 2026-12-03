@@ -93,6 +93,7 @@ export class Social {
       followers: [...g.players.values()].filter((x) => x.follows?.includes(o.id)).length,
       following: !!viewer?.follows?.includes(o.id), me: viewer?.id === o.id,
       lastRecap: o.recap ?? null,
+      rival: g.rivals?.info(o) ?? null,
     };
   }
 

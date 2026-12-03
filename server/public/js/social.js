@@ -2,7 +2,7 @@
 import { S, sub, changed, loggedIn } from './state.js';
 import { request } from './net.js';
 import { toast, openModal, browserNotify } from './ui.js';
-import { esc, $, int, num, pct, chg, ago, when, dateY, patch, player, meter } from './util.js';
+import { esc, $, int, num, pct, chg, ago, when, dateY, patch, player, meter, kiBadge } from './util.js';
 
 let navigate = () => {};
 const threads = new Map(); // target -> comments[]
@@ -126,10 +126,10 @@ export async function openProfile(name) {
     const mix = Object.entries(p.sectorMix ?? {}).sort((a, b) => b[1] - a[1]);
     const bs = p.battleStats ?? { w: 0, l: 0, d: 0 };
     const { el, close } = openModal(`
-      <h2>${esc(p.name)} ${p.online ? '<span class="online" title="online">● online</span>' : '<span class="muted small">offline</span>'}</h2>
+      <h2>${esc(p.name)} ${p.rival ? kiBadge : ''} ${p.rival ? '' : p.online ? '<span class="online" title="online">● online</span>' : '<span class="muted small">offline</span>'}</h2>
       <div class="kpis">
         <div><small>Rendite (Saison)</small><b>${chg(p.returnPct)}</b></div>
-        <div><small>Rang</small><b>${p.rank ? `${int(p.rank.rank)} / ${int(p.rank.of)}` : 'nicht gewertet'}</b></div>
+        <div><small>Rang</small><b>${p.rank ? `${int(p.rank.rank)} / ${int(p.rank.of)}` : p.rival ? 'außer Konkurrenz' : 'nicht gewertet'}</b></div>
         <div><small>Level</small><b>${int(p.level)}</b></div>
         <div><small>Liga</small><b>${esc(p.tier)}</b></div>
         <div><small>Battle-Elo</small><b>${int(p.elo)}</b></div>
@@ -137,6 +137,7 @@ export async function openProfile(name) {
         <div><small>Trades</small><b>${int(p.trades)}</b></div>
         <div><small>Follower</small><b>${int(p.followers)}</b></div>
       </div>
+      ${p.rival ? `<div class="rival-card"><b>${esc(p.rival.title)}</b> · computergesteuerter Rivale${p.rival.active ? '' : ' (pausiert)'}<p>${esc(p.rival.desc)}</p><p class="muted small">Rivalen sehen nur, was du auch siehst, und handeln nach denselben Regeln (Gebühren, Margin, Börsenaufsicht).</p></div>` : ''}
       <p class="muted small">Dabei seit ${dateY(p.joined)} · ${int(p.seasonsPlayed)} Saison(s) · beste Saisonrendite ${pct(p.bestReturn)}</p>
       <h3 class="h4">Sektor-Mix <span class="muted small">(grob, ohne Positionen)</span></h3>
       ${mix.length ? mix.map(([k, v]) => `<div class="flow-row"><span>${esc(S.info?.sectors?.[k]?.name ?? k)}</span>${meter(v / 100)}<span class="num">${int(v)} %</span></div>`).join('') : '<p class="muted">Keine Aktien im Depot.</p>'}

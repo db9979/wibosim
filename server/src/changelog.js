@@ -3,6 +3,16 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.10.0', date: '2026-12-03', title: 'Rivalen mit Charakter',
+    items: [
+      { type: 'neu', text: 'Rivalen: computergesteuerte Mitspieler mit eigenem Charakter – vom Zocker Max Momentum über die vorsichtige Doris Dividende bis zum Strippenzieher Stefan Strippe. Sie handeln über dasselbe Orderbuch, nach denselben Regeln und sehen nur, was du auch siehst.' },
+      { type: 'neu', text: 'Rivalen machen Politik (Parteien, Abstimmungen, Vorlagen, Lobby), nehmen Battle-Herausforderungen an, fordern dich ab und zu heraus und spielen Turniere. Ohne passenden Gegner in der Schnell-Battle-Warteschlange springt ein Rivale ein.' },
+      { type: 'neu', text: 'In Ranglisten und Profilen sind Rivalen mit „KI“ gekennzeichnet; standardmäßig spielen sie außer Konkurrenz und nehmen dir keinen Rang und keinen Ligaplatz weg.' },
+      { type: 'besser', text: 'Nachrichten-Auswertung noch genauer: trennbare Verben („ziehen wieder an“), Umkehrungen („Rezession abgewendet“), Firmenmeldungen und weniger Fehltreffer.' },
+      { type: 'fix', text: 'Viele Randfälle behoben, u. a. bei Wahlen nach Parteiauflösung, Übernahmen, Szenarien und Ministern im eigenen Sektor; mehr Schutz gegen doppelte Anfragen und Missbrauch.' },
+    ],
+  },
+  {
     version: '0.9.0', date: '2026-12-03', title: 'Politik, neue Anlageklassen und klügere Nachrichten',
     items: [
       { type: 'neu', text: 'Politik: Parteien gründen, wählen, Koalitionen, Ministerien, Misstrauensvotum, Lobbyregister und Staatshaushalt mit Rating.' },

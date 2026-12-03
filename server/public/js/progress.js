@@ -54,9 +54,12 @@ function lbHtml() {
   } else {
     const key = { equity: 'returnPct', day: 'dayPct', week: 'weekPct', sharpe: 'sharpe' }[lbTab];
     const list = b[lbTab] ?? [];
-    body = list.length ? `<table><thead><tr><th class="num">#</th><th>Spieler</th><th class="num">${lbTab === 'sharpe' ? 'Sharpe' : 'Rendite'}</th><th class="num">Depotwert</th><th class="num">Trades</th><th>Liga</th></tr></thead><tbody>
-      ${list.map((r, i) => `<tr class="${rowCls(r.name)}"><td class="num">${i + 1}</td><td>${player(r.name)} <small class="muted">L${int(r.level)}</small></td><td class="num">${lbTab === 'sharpe' ? num(r.sharpe, 2) : chg(r[key])}</td><td class="num">${eur(r.equity, 0)}</td><td class="num">${int(r.trades)}</td><td>${esc(r.tier)}</td></tr>`).join('')}</tbody></table>`
-      : `<p class="muted">Noch niemand in der Wertung (mind. ${int(b.minTrades)} Trades${lbTab === 'sharpe' ? ', mind. 5 Handelstage' : ''}).</p>`;
+    let pos = 0;
+    const rankCell = (r) => (r.outside ? '<span class="muted small" title="Computergesteuerter Rivale – außer Konkurrenz">a. K.</span>' : int(++pos));
+    const outside = list.some((r) => r.outside);
+    body = (outside ? '<p class="muted small">Rivalen mit „KI“ spielen außer Konkurrenz mit: Sie stehen in der Liste, nehmen aber keinen Rang weg.</p>' : '') + (list.length ? `<table><thead><tr><th class="num">#</th><th>Spieler</th><th class="num">${lbTab === 'sharpe' ? 'Sharpe' : 'Rendite'}</th><th class="num">Depotwert</th><th class="num">Trades</th><th>Liga</th></tr></thead><tbody>
+      ${list.map((r) => `<tr class="${rowCls(r.name)}${r.bot ? ' bot-row' : ''}"><td class="num">${rankCell(r)}</td><td>${player(r.name)} <small class="muted">L${int(r.level)}</small></td><td class="num">${lbTab === 'sharpe' ? num(r.sharpe, 2) : chg(r[key])}</td><td class="num">${eur(r.equity, 0)}</td><td class="num">${int(r.trades)}</td><td>${r.outside ? '–' : esc(r.tier)}</td></tr>`).join('')}</tbody></table>`
+      : `<p class="muted">Noch niemand in der Wertung (mind. ${int(b.minTrades)} Trades${lbTab === 'sharpe' ? ', mind. 5 Handelstage' : ''}).</p>`);
   }
   return `<div class="tabs sub" role="tablist" aria-label="Ranglisten">${Object.entries(LB).map(([k, v]) => `<button type="button" role="tab" data-act="lbTab" data-tab="${k}" data-k="lb-${k}" aria-selected="${k === lbTab}">${esc(v)}</button>`).join('')}</div>
     <p class="small">${own} <span class="muted">Saison ${int(b.season?.n)} · ${int(b.unranked)} Spieler noch ohne Wertung (unter ${int(b.minTrades)} Trades).</span></p>${body}`;

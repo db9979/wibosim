@@ -60,10 +60,13 @@ export class Progress {
     this.#rotate(p);
   }
 
+  /** zählt für Ligen/Saisonwertung? Rivalen nur, wenn das Admin-Menü es erlaubt */
+  #competes(p) { return !p.rival || (!!this.g.cfg.rivalsInLeagues && p.rival.active); }
+
   #assignLeague(tier) {
     const size = this.g.cfg.leagueSize;
     const counts = new Map();
-    for (const q of this.g.players.values()) if (q.league?.tier === tier) counts.set(q.league.group, (counts.get(q.league.group) ?? 0) + 1);
+    for (const q of this.g.players.values()) if (q.league?.tier === tier && this.#competes(q)) counts.set(q.league.group, (counts.get(q.league.group) ?? 0) + 1);
     let group = 1;
     while ((counts.get(group) ?? 0) >= size) group++;
     return { tier, group };
@@ -182,7 +185,8 @@ export class Progress {
 
   refresh() {
     const g = this.g, cfg = g.cfg;
-    const active = [...g.players.values()].filter((p) => !p.banned);
+    // pausierte Rivalen tauchen nicht auf; aktive stehen mit Kennzeichen in den Ranglisten
+    const active = [...g.players.values()].filter((p) => !p.banned && (!p.rival || p.rival.active));
     const rows = active.map((p) => {
       const eq = g.equity(p);
       return {
@@ -191,10 +195,15 @@ export class Progress {
         weekPct: (eq / Math.max(1, p.weekStartEquity ?? cfg.startCash) - 1) * 100,
         sharpe: this.#sharpe(p), level: levelOf(p.xp ?? 0), tier: TIERS[p.league?.tier ?? 0], league: p.league,
         ranked: (p.trades ?? 0) >= cfg.minTradesRanked, achievements: p.achievements.length,
+        ...(p.rival ? { bot: true, outside: !cfg.rivalsInLeagues } : {}),
       };
     });
     const ranked = rows.filter((r) => r.ranked).sort((a, b) => b.equity - a.equity);
-    this.ranks = new Map(ranked.map((r, i) => [r.id, { rank: i + 1, of: ranked.length }]));
+    // „außer Konkurrenz“: Rivalen stehen in der Liste, nehmen aber keinen Rang weg
+    const competing = ranked.filter((r) => !r.outside);
+    this.ranks = new Map(competing.map((r, i) => [r.id, { rank: i + 1, of: competing.length }]));
+    let n = 0;
+    for (const r of ranked) r.rank = r.outside ? null : ++n;
     const strip = ({ id, league, ranked: _r, ...r }) => r;
     const top = (list, key) => [...list].sort((a, b) => b[key] - a[key]).slice(0, 50).map(strip);
     this.rows = rows;
@@ -207,7 +216,7 @@ export class Progress {
       week: top(ranked, 'weekPct'),
       sharpe: top(ranked.filter((r) => r.sharpe !== null), 'sharpe'),
       elo: active.filter((p) => p.battleStats.w + p.battleStats.l + p.battleStats.d > 0)
-        .map((p) => ({ name: p.name, elo: Math.round(p.elo), ...p.battleStats })).sort((a, b) => b.elo - a.elo).slice(0, 50),
+        .map((p) => ({ name: p.name, elo: Math.round(p.elo), ...p.battleStats, ...(p.rival ? { bot: true } : {}) })).sort((a, b) => b.elo - a.elo).slice(0, 50),
       hallOfFame: this.hallOfFame.slice(0, 20),
       clans: g.clubs ? g.clubs.ranking(rows).filter((c) => c.rank).slice(0, 30) : [],
       tournamentHall: g.tour ? g.tour.hall.slice(0, 20) : [],
@@ -222,13 +231,13 @@ export class Progress {
   league(p) {
     if (!this.rows) this.refresh();
     const lg = p.league ?? { tier: 0, group: 1 };
-    const members = this.rows.filter((r) => r.league?.tier === lg.tier && r.league?.group === lg.group).sort((a, b) => b.returnPct - a.returnPct);
+    const members = this.rows.filter((r) => r.league?.tier === lg.tier && r.league?.group === lg.group && !r.outside).sort((a, b) => b.returnPct - a.returnPct);
     const n = members.length;
     const zone = n >= 10 ? 5 : n >= 6 ? 2 : 0;
     return {
       tier: TIERS[lg.tier], tierIndex: lg.tier, group: lg.group, tiers: TIERS, size: this.g.cfg.leagueSize,
       promote: lg.tier < TIERS.length - 1 ? zone : 0, relegate: lg.tier > 0 ? zone : 0,
-      table: members.map((r, i) => ({ pos: i + 1, name: r.name, returnPct: r.returnPct, trades: r.trades, me: r.id === p.id, level: r.level })),
+      table: members.map((r, i) => ({ pos: i + 1, name: r.name, bot: !!r.bot, returnPct: r.returnPct, trades: r.trades, me: r.id === p.id, level: r.level })),
     };
   }
 
@@ -237,7 +246,7 @@ export class Progress {
   seasonEnd() {
     const g = this.g, cfg = g.cfg;
     this.refresh();
-    const ranked = this.board.equity;
+    const ranked = this.board.equity.filter((x) => !x.outside);
     const recaps = new Map();
     const n = this.ranks.size;
     for (const p of g.players.values()) {
@@ -266,7 +275,7 @@ export class Progress {
   #leagueRollover(recaps) {
     const groups = new Map();
     for (const p of this.g.players.values()) {
-      if (p.banned) continue;
+      if (p.banned || !this.#competes(p)) continue;
       const k = `${p.league?.tier ?? 0}|${p.league?.group ?? 1}`;
       if (!groups.has(k)) groups.set(k, []);
       groups.get(k).push(p);

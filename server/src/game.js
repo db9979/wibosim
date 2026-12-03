@@ -23,6 +23,7 @@ import { Progress, levelOf, TIERS } from './progress.js';
 import { Social } from './social.js';
 import { Clubs } from './clubs.js';
 import { Tournaments } from './tournaments.js';
+import { Rivals } from './rivals.js';
 import { Sessions, hashPw, checkPw } from './auth.js';
 import { ACHIEVEMENTS, checkAchievements } from './achievements.js';
 import * as reports from './reports.js';
@@ -120,6 +121,7 @@ export class Game {
     this.social = new Social(this);
     this.clubs = new Clubs(this, meta.clubs);
     this.tour = new Tournaments(this, meta.tour);
+    this.rivals = new Rivals(this, meta.rivals);
     this.sessions = new Sessions(data.sessions);
 
     [...this.stocks.values()].forEach((s, idx) => {
@@ -206,7 +208,7 @@ export class Game {
       econ: { cbExpect: this.econ.cbExpect, cbAt: this.econ.cbAt, lastDecision: this.econ.lastDecision, cascades: this.econ.cascades },
       assets: { foreignRate: this.assets.foreignRate }, corp: this.corp.snapshot(), gov: this.gov.snapshot(),
       pol: this.pol.snapshot(), bat: this.bat.snapshot(), prog: this.prog.snapshot(),
-      clubs: this.clubs.snapshot(), tour: this.tour.snapshot(),
+      clubs: this.clubs.snapshot(), tour: this.tour.snapshot(), rivals: this.rivals.snapshot(),
       ex: { nextCondId: this.ex.nextCondId, marketHaltLevel: this.ex.marketHaltLevel },
     };
   }
@@ -292,11 +294,26 @@ export class Game {
     if (this.sessions.locked(name)) throw new Error('Zu viele Fehlversuche – bitte 15 Minuten warten');
     const p = this.byName(name);
     const ok = p ? await checkPw(password, p.pw) : await checkPw(password, 'x:00').catch(() => false);
+    if (p?.rival) { this.sessions.failed(name); throw new Error('Name oder Passwort falsch'); }
     if (!p || !ok) { this.sessions.failed(name); throw new Error('Name oder Passwort falsch'); }
     if (p.banned) throw new Error('Dieses Konto ist gesperrt');
     this.sessions.succeeded(name);
     this.noteIp(p, ip);
     return { player: p, token: this.sessions.create(p.id) };
+  }
+
+  /** computergesteuerten Rivalen anlegen (rivals.js) – gleiches Startkapital, gleiche Regeln */
+  createRival({ name, pw, rival }) {
+    const p = {
+      id: `r:${rival.char}:${uid(3)}`, name, pw, email: '', isAdmin: false, banned: false, joined: Date.now(), lastSeen: Date.now(),
+      elo: 1000, battleStats: { w: 0, l: 0, d: 0 }, achievements: [], seasonsPlayed: 1, bestReturn: 0, rival,
+      ...this.#freshAccount(),
+    };
+    this.players.set(p.id, p);
+    this.#migratePlayer(p);
+    p.notify = Object.fromEntries(Object.keys(p.notify).map((k) => [k, false]));
+    this.markDirty(p);
+    return p;
   }
 
   logout(token) { this.sessions.revoke(token); }
@@ -488,6 +505,7 @@ export class Game {
     this.bat.tick();
     this.clubs.tick();
     this.tour.tick();
+    this.rivals.tick();
     if (this.tickCount % 10 === 0) this.#periodic();
     if (this.tickCount % 5 === 0) this.prog.refresh();
     if (this.tickCount % 30 === 0) this.reg.cleanup();
@@ -648,6 +666,7 @@ export class Game {
     if (this.news.length > 100) this.news.pop();
     this.metaDirty = true;
     this.broadcast({ type: 'news', news: n });
+    this.rivals.onNews(n);
   }
 
   log(kind, text, extra = {}) {
@@ -868,6 +887,7 @@ export class Game {
       id: p.id, name: p.name, email: p.email, isAdmin: p.isAdmin, banned: p.banned, joined: p.joined, lastSeen: p.lastSeen,
       equity: this.equity(p), trades: p.trades, elo: Math.round(p.elo), achievements: p.achievements.length, level: levelOf(p.xp ?? 0),
       shortValue: this.margin(p).short, compliance: p.compliance, locked: !!p.locked, mutedUntil: p.mutedUntil ?? 0, online: this.isOnline(p.id),
+      rival: p.rival ? { char: p.rival.char, active: !!p.rival.active } : undefined,
     }));
   }
 
@@ -875,6 +895,7 @@ export class Game {
     const p = id ? this.players.get(id) : null;
     const needs = ['reset', 'ban', 'unban', 'admin', 'delete', 'cash', 'clearCompliance', 'mute', 'unmute'];
     if (needs.includes(action) && !p) throw new Error('Spieler nicht gefunden');
+    if (p?.rival && ['admin', 'mute', 'unmute'].includes(action)) throw new Error('Nicht möglich für computergesteuerte Rivalen');
     if (p && p.id === actor.id && ['ban', 'delete', 'admin'].includes(action)) throw new Error('Diese Aktion ist am eigenen Konto nicht möglich');
     let detail = p ? { player: p.name } : {};
     switch (action) {
@@ -900,6 +921,7 @@ export class Game {
       }
       case 'unmute': p.mutedUntil = 0; break;
       case 'delete':
+        if (p.rival) this.rivals.removed(p);
         this.ex.cancelAll(p.id); this.bat.cancelFor(p.id, 'Spieler gelöscht'); this.sessions.revokeAll(p.id);
         this.kick(p.id, 'Dein Konto wurde gelöscht.');
         this.gov.dropPlayer(p.id); this.pol.dropPlayer(p.id); this.corp.dropPlayer(p.id);
@@ -908,6 +930,7 @@ export class Game {
         break;
       case 'deleteComment': this.store.deleteComment(value); this.broadcast({ type: 'commentDeleted', id: Number(value) }); detail = { comment: Number(value) }; break;
       case 'endSeason': this.endSeason(); break;
+      case 'rivalsRestore': this.rivals.restoreAll(); this.rivals.ensure().catch(() => {}); break;
       case 'centralBank': this.econ.cbAt = this.clock.now(); break;
       case 'nextBill': this.pol.close(); break;
       case 'earnings': {

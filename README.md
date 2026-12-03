@@ -65,6 +65,7 @@ Standardmäßig läuft das Spiel **in Echtzeit zu echten Börsenzeiten**: Man ka
 - **Battles**: Herausforderung, Schnell-Battle per Warteschlange (oder gegen den Index-Bot), Revanche,
   Live-Kurve, Zuschauen · 4 Modi (Hauptdepot, Arena, Nur Long, 3 Aktien).
 - **Turniere** im K.-o.-System (siehe unten) · **Clans mit eigenem Fonds** (siehe unten).
+- **Rivalen**: computergesteuerte Mitspieler mit Charakter, die bei wenigen Spielern das Feld auffüllen (siehe unten).
 - Ereigniskalender und Morgenbriefing · Posteingang mit Browser-Benachrichtigungen · E-Mail-Berichte (Opt-in).
 - Spielerprofile, Freunde, Kommentare zu Aktien und Gesetzesvorlagen.
 - Mobiles Layout, Tastaturbedienung, reduzierte Bewegung, **Hell- und Dunkelmodus** (oder nach Systemeinstellung).
@@ -209,12 +210,41 @@ Balancing-Simulation (40 Turbo-Handelstage im Zeitraffer, ohne Netzwerk):
 cd server && npm run sim -- 40
 ```
 
+## Rivalen (computergesteuerte Mitspieler)
+
+Damit auch mit wenigen Spielern etwas los ist, füllen bis zu acht Rivalen das Feld auf. Jeder hat ein echtes Konto
+(Kennzeichen „KI“, nicht anmeldbar) mit demselben Startkapital, handelt über dasselbe Orderbuch und unterliegt denselben
+Regeln (Gebühren, Margin, Börsenaufsicht). Rivalen sehen nur öffentliche Informationen – Kurse, Nachrichten samt Auswertung,
+veröffentlichte Konjunkturdaten, Analystenziele, Gesetzgebung –, nie den inneren Wert.
+
+| Rivale | Charakter | Spielweise |
+|---|---|---|
+| Max Momentum | Der Zocker | folgt Trends, konzentriert, auch Leerverkäufe |
+| Doris Dividende | Die Vorsichtige | Dividendenwerte, Anleihen, etwas Gold, keine Shorts |
+| Nina Newsflash | Die Nachrichtenhändlerin | handelt Eilmeldungen sofort, hält nur kurz |
+| Kurt Kontra | Der Querdenker | kauft Panik, hält gegen Euphorie |
+| Stefan Strippe | Der Strippenzieher | gründet eine Partei, Vorlagen, Lobby; handelt die Gesetzgebung |
+| Rita Rohstoff | Die Makro-Strategin | Anleihen, Gold, Öl, Dollar nach Konjunktur und Nachrichtenlage |
+| Viktor Value | Der Bewerter | Kurs gegen Analystenziel |
+| Ingrid Index | Die Gelassene | breit gestreut, gelegentlich rebalancieren |
+
+Rivalen treten Parteien bei, wählen, stimmen über Vorlagen ab (nach eigenem Depot oder Haltung), zeichnen mit, nehmen
+Battle-Einladungen an, fordern online-Spieler gelegentlich heraus (höchstens alle 12 Stunden je Spieler), springen in
+der Schnell-Battle-Warteschlange statt des Index-Bots ein, melden sich zu Turnieren an (höchstens das halbe Feld) und
+kommentieren selten im eigenen Ton.
+
+Admin-Menü → Einstellungen → **Rivalen**: an/aus, *Auffüllen bis Teilnehmerzahl* (Menschen der letzten 7 Tage +
+Rivalen, Standard 8), Mindest- und Höchstzahl, *in den Ligen mitspielen* (Standard aus: „außer Konkurrenz“ – sie stehen
+in den Ranglisten, nehmen aber keinen Rang, keinen Ligaplatz und keinen Saison-Podestplatz weg), Politik, Battles,
+Kommentare und Aktivität. Nicht benötigte Rivalen pausieren. Unter Spielsteuerung steht eine Übersicht; ein gelöschter
+Rivale wird nicht neu angelegt, bis man ihn wieder zulässt. Per `.env`: `RIVALS=off`, `RIVALS_TARGET`, `RIVALS_MIN`, `RIVALS_MAX`.
+
 ## Konfiguration
 
 Alle Werte lassen sich per `.env` (siehe [.env.example](.env.example)) **oder zur Laufzeit im Admin-Menü** ändern
 (gruppiert, mit Einheiten und Grenzen; jede Änderung landet im Audit-Log): Zeitmodus und Handelszeiten, Markt
 (Korridore, Nachrichtenwirkung, Fehlbewertung), Gebühren und Order-Limits, Leerverkauf/Margin/Leihe, Börsenaufsicht,
-Politik (Quorum, Spielergewicht, verdeckte Phase), Saison/Ligen/Battles, Clans & Fonds, Turniere, Nachrichtenquellen und SMTP.
+Politik (Quorum, Spielergewicht, verdeckte Phase), Saison/Ligen/Battles, Clans & Fonds, Turniere, Rivalen, Nachrichtenquellen und SMTP.
 
 Monitoring: `GET /api/health` (503, wenn der Spieltakt hängt) und `GET /metrics` (Prometheus).
 
@@ -237,6 +267,7 @@ server/src/
   politics.js       Gesetzgebungsverfahren im Parlament von Wiborien
   regulator.js      Börsenaufsicht
   battles.js        Battles, Warteschlange, Index-Bot
+  rivals.js         Rivalen: computergesteuerte Mitspieler mit Charakter
   clubs.js          Clans, Clan-Fonds (NAV, Ein-/Auszahlung, Gebühr, Liquidation)
   tournaments.js    Turniere im K.-o.-System (Setzliste, Freilose, Ruhmeshalle)
   progress.js       Aufgaben, XP, Ligen, Ranglisten, Saison-Rückblick

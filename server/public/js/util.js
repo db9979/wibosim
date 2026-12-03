@@ -89,7 +89,11 @@ export function ago(ts) {
 }
 
 /** Spielername als klickbarer Link zum öffentlichen Profil */
-export const player = (name) => (name ? `<button type="button" class="plink" data-act="profile" data-name="${esc(name)}">${esc(name)}</button>` : '–');
+/** Namen der computergesteuerten Rivalen (aus „hello“) – werden überall mit „KI“ gekennzeichnet */
+export const rivalNames = new Set();
+export function setRivals(list) { rivalNames.clear(); for (const n of list ?? []) rivalNames.add(n); }
+export const kiBadge = '<span class="ki-badge" title="Computergesteuerter Rivale">KI</span>';
+export const player = (name) => (name ? `<button type="button" class="plink" data-act="profile" data-name="${esc(name)}">${esc(name)}</button>${rivalNames.has(name) ? ` ${kiBadge}` : ''}` : '–');
 
 /** Fortschrittsbalken (0–1) mit ARIA */
 export function meter(v, { label = '', cls = '' } = {}) {

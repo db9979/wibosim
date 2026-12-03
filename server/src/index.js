@@ -295,7 +295,8 @@ app.get('/api/health', (req, res) => {
 app.get('/metrics', (req, res) => {
   const mem = process.memoryUsage();
   const lines = [
-    '# TYPE wibosim_players gauge', `wibosim_players ${game.players.size}`,
+    '# TYPE wibosim_players gauge', `wibosim_players ${game.players.size - game.rivals.all().length}`,
+    '# TYPE wibosim_rivals gauge', `wibosim_rivals ${game.rivals.active().length}`,
     '# TYPE wibosim_online gauge', `wibosim_online ${clients.size}`,
     '# TYPE wibosim_tick_ms gauge', `wibosim_tick_ms ${metrics.tickMs.toFixed(2)}`,
     '# TYPE wibosim_ticks_total counter', `wibosim_ticks_total ${metrics.ticks}`,
@@ -323,7 +324,7 @@ app.put('/api/me', auth, wrap(async (req) => game.updateProfile(req.player, req.
 app.get('/api/version', (req, res) => res.json({ ...VERSION, label: versionLabel() }));
 app.get('/api/changelog', (req, res) => res.json({ version: VERSION, changelog: CHANGELOG }));
 app.get('/api/info', wrap(() => ({
-  version: { ...VERSION, label: versionLabel() },
+  version: { ...VERSION, label: versionLabel() }, rivals: game.rivals.names(),
   sectors: SECTORS, achievements: ACHIEVEMENTS, battleModes: BATTLE_MODES, timeModes: TIME_MODES, violations: VIOLATIONS,
   motd: settings.game.motd, startCash: settings.game.startCash, mailEnabled: mailEnabled(),
   fees: { taker: settings.game.feeRate, maker: settings.game.makerFeeRate, fixed: settings.game.fixedFee },
@@ -352,7 +353,7 @@ app.get('/api/admin/overview', admin, wrap(() => ({
   mailEnabled: mailEnabled(), sectors: Object.fromEntries(Object.entries(SECTORS).map(([k, v]) => [k, v.name])),
   uptime: process.uptime(), memoryMb: Math.round(process.memoryUsage().rss / 1e6), backups: store.backups(),
   comments: store.recentComments(50), tickMs: metrics.tickMs, newsAnalysis: newsAnalysisStatus(),
-  version: { ...VERSION, label: versionLabel() }, update: updateCheck.state,
+  version: { ...VERSION, label: versionLabel() }, update: updateCheck.state, rivals: game.rivals.view(),
 })));
 app.post('/api/admin/updatecheck', admin, wrap(() => updateCheck.check()));
 // Probeauswertung einer Schlagzeile (Regelwerk und – falls eingerichtet – Sprachmodell) zum Vergleich
@@ -409,7 +410,7 @@ wss.on('connection', (ws, req) => {
     type: 'hello', market: game.marketView(), news: game.news.slice(0, 30), events: game.events.slice(0, 30),
     parliament: game.pol.view(), leaderboard: game.prog.leaderboard(), motd: settings.game.motd, sectors: SECTORS,
     battleModes: BATTLE_MODES, achievements: ACHIEVEMENTS, government: game.gov.view(), assetClasses: ASSET_CLASSES,
-    version: { ...VERSION, label: versionLabel() },
+    version: { ...VERSION, label: versionLabel() }, rivals: game.rivals.names(),
   });
 
   ws.on('message', (raw, isBinary) => {

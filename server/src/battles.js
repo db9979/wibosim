@@ -114,6 +114,9 @@ export class Battles {
     const p = this.g.players.get(pid);
     this.queue.delete(pid);
     if (!p || !q) return;
+    // lieber ein Rivale mit Charakter als der Indexfonds-Bot
+    const r = this.g.rivals?.opponentFor(q);
+    if (r && r.id !== pid) { try { this.start(p, r, q.mode, q.durationMin); return; } catch { /* dann eben der Index-Bot */ } }
     this.start(p, { id: BOT_ID, name: BOT_NAME, elo: p.elo, bot: true }, q.mode, q.durationMin);
   }
 
@@ -286,6 +289,7 @@ export class Battles {
     const diff = bt.aReturn - bt.bReturn;
     const score = Math.abs(diff) < 0.01 ? 0.5 : diff > 0 ? 1 : 0;
     bt.winner = score === 0.5 ? null : score === 1 ? bt.aName : bt.bName;
+    try { g.rivals?.onBattleEnd(bt); } catch { /* egal */ }
     const k = bt.bot ? 16 : 32;
     if (a) {
       const ea = eloExpected(a.elo, b ? b.elo : a.elo);

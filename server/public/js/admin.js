@@ -4,7 +4,7 @@ import { api, getToken } from './net.js';
 import { toast, ask } from './ui.js';
 import { initTheme, setTheme } from './theme.js';
 import { initVersion } from './version.js';
-import { esc, $, $$, int, num, eur, frac, when, dateY, countdown, ago } from './util.js';
+import { esc, $, $$, int, num, eur, frac, when, dateY, countdown, ago, chg } from './util.js';
 
 let sec = 'overview';
 let ov = null;          // Übersicht
@@ -193,14 +193,14 @@ function playersHtml() {
       const st = [p.online ? '<span class="online">● online</span>' : `<span class="muted">${p.lastSeen ? ago(p.lastSeen) : '–'}</span>`, p.isAdmin ? '<span class="badge-s earn">Admin</span>' : '', p.banned ? '<span class="badge-s short">gesperrt</span>' : '', p.locked ? '<span class="badge-s halt">Depot gesperrt</span>' : '', muted ? `<span class="badge-s halt">stumm bis ${when(p.mutedUntil)}</span>` : ''].filter(Boolean).join(' ');
       const c = p.compliance ?? {};
       const d = `data-id="${esc(p.id)}" data-name="${esc(p.name)}"`;
-      return `<tr><td><b>${esc(p.name)}</b><small class="block muted">${esc(p.email || 'keine E-Mail')} · seit ${dateY(p.joined)}</small></td>
+      return `<tr><td><b>${esc(p.name)}</b>${p.rival ? ` <span class="ki-badge" title="Computergesteuerter Rivale">KI</span>${p.rival.active ? '' : ' <span class="muted small">pausiert</span>'}` : ''}<small class="block muted">${p.rival ? 'computergesteuert' : esc(p.email || 'keine E-Mail')} · seit ${dateY(p.joined)}</small></td>
         <td class="num">${eur(p.equity, 0)}${p.shortValue ? `<small class="block muted">Short ${eur(p.shortValue, 0)}</small>` : ''}</td><td class="num">${int(p.trades)}</td><td class="num">${int(p.level)}</td><td class="num">${int(p.elo)}</td>
         <td class="small">${int(c.cases)} Fälle · ${int(c.fines)} Bußgelder${c.finedTotal ? ` (${eur(c.finedTotal, 0)})` : ''}</td><td>${st}</td>
         <td><div class="row-actions">
           <button type="button" class="btn ghost small" data-p="cash" ${d}>Geld / Nachschuss</button>
-          <button type="button" class="btn ghost small" data-p="${muted ? 'unmute' : 'mute'}" ${d}>${muted ? 'Stumm aufheben' : 'Stummschalten'}</button>
+          ${p.rival ? '' : `<button type="button" class="btn ghost small" data-p="${muted ? 'unmute' : 'mute'}" ${d}>${muted ? 'Stumm aufheben' : 'Stummschalten'}</button>`}
           ${c.cases ? `<button type="button" class="btn ghost small" data-p="clearCompliance" ${d}>Aufsicht zurücksetzen</button>` : ''}
-          <button type="button" class="btn ghost small" data-p="admin" data-v="${p.isAdmin ? '0' : '1'}" ${d}>${p.isAdmin ? 'Admin entziehen' : 'Zum Admin machen'}</button>
+          ${p.rival ? '' : `<button type="button" class="btn ghost small" data-p="admin" data-v="${p.isAdmin ? '0' : '1'}" ${d}>${p.isAdmin ? 'Admin entziehen' : 'Zum Admin machen'}</button>`}
           <button type="button" class="btn ghost small" data-p="reset" ${d}>Depot zurücksetzen</button>
           <button type="button" class="btn ${p.banned ? 'ghost' : 'sell'} small" data-p="${p.banned ? 'unban' : 'ban'}" ${d}>${p.banned ? 'Entsperren' : 'Sperren'}</button>
           <button type="button" class="btn sell small" data-p="delete" ${d}>Löschen</button>
@@ -263,7 +263,23 @@ function controlHtml() {
       <div class="inline-form"><label class="sr" for="bcText">Text der Durchsage</label><input id="bcText" maxlength="300" placeholder="Text der Durchsage"><button type="button" class="btn ghost" data-a="broadcast">Senden</button></div>
     </div></div></div>
     ${econHtml()}
+    ${rivalsHtml()}
     <div class="card"><h2 class="card-h">Turniere (K.-o.-System)</h2><div class="body" id="tourAdmin"><p class="muted">Lade …</p></div></div>`;
+}
+
+// ================================================================ Rivalen
+function rivalsHtml() {
+  const r = ov.rivals;
+  if (!r) return '';
+  return `<div class="card"><h2 class="card-h">Rivalen (computergesteuert)</h2><div class="body">
+    <p class="small">Aktiv: <b>${int(r.list.filter((x) => x.active).length)}</b> · gewünscht: ${int(r.desired)} · Menschen (letzte 7 Tage): ${int(r.humans)}.
+      Anzahl, Auffüllen, Ligen und Verhalten stellst du unter <button type="button" class="btn ghost small" data-sec="settings">Einstellungen → Rivalen</button> ein.</p>
+    ${r.list.length ? `<div class="scroll-x"><table><thead><tr><th>Rivale</th><th>Charakter</th><th>Status</th><th class="num">Rendite</th><th class="num">Trades</th><th>Partei</th></tr></thead><tbody>
+      ${r.list.map((x) => `<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.title)}</td><td>${x.active ? (x.inBattle ? '<span class="badge-s earn">im Battle</span>' : '<span class="online">● aktiv</span>') : '<span class="muted">pausiert</span>'}</td>
+        <td class="num">${chg(x.returnPct)}</td><td class="num">${int(x.trades)}</td><td>${esc(x.party ?? '–')}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Noch keine Rivalen angelegt.</p>'}
+    ${r.removed?.length ? `<p class="small">${int(r.removed.length)} gelöschte Rivalen werden nicht neu angelegt. <button type="button" class="btn ghost small" data-a="rivalsRestore">Wieder zulassen</button></p>` : ''}
+    <p class="muted small">Rivalen löschen, zurücksetzen oder sperren: unter „Spieler“ (Kennzeichen „KI“).</p>
+  </div></div>`;
 }
 
 // ================================================================ Wirtschaft & Politik
@@ -356,6 +372,7 @@ async function tourAction(a, b) {
 async function controlAction(a) {
   if (a === 'centralBank') { if (await ask({ title: 'Zinsentscheid jetzt?', text: 'Die Zentralbank tagt sofort.' })) action('centralBank', {}, 'Zentralbank tagt.'); }
   else if (a === 'nextBill') { if (await ask({ title: 'Abstimmung jetzt beenden?', text: 'Die laufende Abstimmung wird sofort ausgezählt; eine neue Vorlage startet.' })) action('nextBill', {}, 'Abstimmung beendet.'); }
+  else if (a === 'rivalsRestore') action('rivalsRestore', {}, 'Gelöschte Rivalen werden wieder angelegt.');
   else if (a === 'backup') { const r = await action('backup', {}, 'Sicherung erstellt.'); if (r?.detail?.file) toast(r.detail.file, 'ok', { title: 'Datei' }); }
   else if (a === 'earnings') { const s = $('#earnSym').value; action('earnings', { value: s }, `${s} veröffentlicht Zahlen zum nächsten Handelstag.`); }
   else if (a === 'scenario') {
@@ -449,7 +466,7 @@ async function render() {
 document.addEventListener('click', async (e) => {
   const th = e.target.closest('[data-act="theme"]');
   if (th) { setTheme(th.dataset.mode); return; }
-  const n = e.target.closest('#aNav [data-sec]');
+  const n = e.target.closest('[data-sec]');
   if (n) { sec = n.dataset.sec; if (sec === 'settings') set = null; render(); return; }
   const p = e.target.closest('[data-p]');
   if (p) { playerAction(p); return; }
