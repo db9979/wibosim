@@ -19,6 +19,12 @@ export class Battles {
     this.invites = new Map(Object.entries(saved?.invites ?? {}));
     this.queue = new Map(); // pid -> { ts, mode, durationMin, elo }
     this.spectators = new Map(); // battleId -> Set<pid>
+    this.endHooks = [];          // (bt) => void – nach Ende, Annullierung oder Abbruch (z. B. Turniere)
+  }
+  /** Hook registrieren, der bei jedem Battle-Ende aufgerufen wird */
+  onEnd(fn) { this.endHooks.push(fn); }
+  #emitEnd(bt) {
+    for (const fn of this.endHooks) { try { fn(bt); } catch (e) { console.warn('[battle-hook]', e.message); } }
   }
   snapshot() { return { list: this.list.slice(0, 300), invites: Object.fromEntries(this.invites) }; }
 
@@ -55,7 +61,7 @@ export class Battles {
     if (Date.now() > inv.expiresAt) throw new Error('Einladung ist abgelaufen');
     if (!accept) { this.g.sendTo(inv.from, { type: 'battleDeclined', by: p.name }); return null; }
     if (this.active(inv.from) || this.active(inv.to)) throw new Error('Ein Spieler ist bereits in einem Battle');
-    return this.#start(this.g.players.get(inv.from), p, inv.mode, inv.durationMin);
+    return this.start(this.g.players.get(inv.from), p, inv.mode, inv.durationMin);
   }
 
   /** Revanche: gleiche Bedingungen, neue Einladung an den letzten Gegner */
@@ -82,12 +88,13 @@ export class Battles {
     const used = new Set();
     for (const [pid, q] of entries) {
       if (used.has(pid)) continue;
+      if (this.active(pid)) { this.queue.delete(pid); continue; }   // inzwischen anderweitig im Battle (z. B. Turnier)
       const tol = 100 + ((now - q.ts) / 1000) * 5;
-      const match = entries.find(([oid, o]) => oid !== pid && !used.has(oid) && o.mode === q.mode && o.durationMin === q.durationMin && Math.abs(o.elo - q.elo) <= tol);
+      const match = entries.find(([oid, o]) => oid !== pid && !used.has(oid) && !this.active(oid) && o.mode === q.mode && o.durationMin === q.durationMin && Math.abs(o.elo - q.elo) <= tol);
       if (match) {
         used.add(pid); used.add(match[0]);
         this.queue.delete(pid); this.queue.delete(match[0]);
-        this.#start(this.g.players.get(pid), this.g.players.get(match[0]), q.mode, q.durationMin);
+        this.start(this.g.players.get(pid), this.g.players.get(match[0]), q.mode, q.durationMin);
       } else if (now - q.ts > (this.g.clock.turbo ? 60_000 : 300_000)) {
         this.#matchBot(pid);
       }
@@ -99,15 +106,22 @@ export class Battles {
     const p = this.g.players.get(pid);
     this.queue.delete(pid);
     if (!p || !q) return;
-    this.#start(p, { id: BOT_ID, name: BOT_NAME, elo: p.elo, bot: true }, q.mode, q.durationMin);
+    this.start(p, { id: BOT_ID, name: BOT_NAME, elo: p.elo, bot: true }, q.mode, q.durationMin);
   }
 
-  #start(a, b, mode, durationMin) {
+  /**
+   * Startet ein laufendes Battle direkt (ohne Einladung) – genutzt von Einladung, Warteschlange und Turnieren.
+   * @param {any} a Spieler A @param {any} b Spieler B (oder Index-Bot) @param {string} mode @param {number} durationMin
+   * @param {object} [meta] zusätzliche Felder am Battle, z. B. {tournament: {id, name, round, match}}
+   */
+  start(a, b, mode, durationMin, meta = {}) {
     const g = this.g;
+    if (!BATTLE_MODES[mode]) throw new Error('Ungültiger Battle-Modus');
+    if (this.active(a.id) || (!b.bot && this.active(b.id))) throw new Error('Ein Spieler ist bereits in einem Battle');
     const now = Date.now();
     const bt = {
       id: uid(5), a: a.id, b: b.id, aName: a.name, bName: b.name, mode, modeName: BATTLE_MODES[mode].name,
-      startedAt: now, endsAt: now + durationMin * 60_000, durationMin, status: 'running', bot: !!b.bot, series: [],
+      startedAt: now, endsAt: now + durationMin * 60_000, durationMin, status: 'running', bot: !!b.bot, series: [], ...meta,
     };
     if (b.bot) { bt.botIndex = g.index().value; bt.botBeta = +(0.9 + Math.random() * 0.2).toFixed(2); }
     if (mode === 'classic') {
@@ -116,7 +130,7 @@ export class Battles {
     } else {
       const rules = {};
       if (mode === 'longonly') rules.noShort = true;
-      if (mode === 'picks') rules.symbols = [...g.stocks.keys()].sort(() => Math.random() - 0.5).slice(0, 3);
+      if (mode === 'picks') rules.symbols = [...g.stocks.values()].filter((s) => s.kind === 'stock').map((s) => s.symbol).sort(() => Math.random() - 0.5).slice(0, 3);
       for (const [pl, key] of [[a, 'aAcc'], [b, 'bAcc']]) {
         if (pl.bot) continue;
         const acc = {
@@ -133,7 +147,8 @@ export class Battles {
     }
     this.list.unshift(bt);
     if (this.list.length > 500) this.list.pop();
-    g.log('battle', `Battle gestartet: ${a.name} vs. ${b.name} (${bt.modeName}, ${durationMin} Min.)`);
+    this.queue.delete(a.id); this.queue.delete(b.id);
+    g.log('battle', `Battle gestartet: ${a.name} vs. ${b.name} (${bt.modeName}, ${durationMin} Min.)${bt.tournament ? ` – ${bt.tournament.name}` : ''}`);
     for (const id of [a.id, b.id]) g.sendTo(id, { type: 'battle', battle: this.view(bt) });
     g.prog.event(a, 'battle_play');
     if (!b.bot) g.prog.event(b, 'battle_play');
@@ -171,7 +186,7 @@ export class Battles {
   live() {
     return this.list.filter((b) => b.status === 'running').slice(0, 30).map((b) => {
       const v = this.view(b);
-      return { id: b.id, aName: b.aName, bName: b.bName, modeName: b.modeName, endsAt: b.endsAt, aReturn: v.aReturn, bReturn: v.bReturn, spectators: this.spectators.get(b.id)?.size ?? 0 };
+      return { id: b.id, aName: b.aName, bName: b.bName, modeName: b.modeName, endsAt: b.endsAt, aReturn: v.aReturn, bReturn: v.bReturn, spectators: this.spectators.get(b.id)?.size ?? 0, tournament: b.tournament?.name ?? null };
     });
   }
 
@@ -202,18 +217,27 @@ export class Battles {
     this.#closeAccounts(bt);
     this.g.log('battle', `Battle annulliert: ${bt.aName} vs. ${bt.bName} – ${reason}`);
     for (const id of [bt.a, bt.b]) this.g.sendTo(id, { type: 'battleEnd', battle: bt });
+    this.#emitEnd(bt);
   }
 
-  /** Alle Battles eines Spielers beenden (Sperre/Löschen) */
+  /** Alle Battles eines Spielers beenden (Sperre/Löschen) – der Spieler gilt als Verursacher (forfeit) */
   cancelFor(pid, reason) {
-    for (const bt of this.list) if (bt.status === 'running' && (bt.a === pid || bt.b === pid)) this.annul(bt, reason);
+    for (const bt of this.list) if (bt.status === 'running' && (bt.a === pid || bt.b === pid)) { bt.forfeit = pid; this.annul(bt, reason); }
     this.queue.delete(pid);
     for (const [id, inv] of this.invites) if (inv.from === pid || inv.to === pid) this.invites.delete(id);
   }
 
   cancelAllRunning() {
-    for (const bt of this.list) if (bt.status === 'running') { bt.status = 'cancelled'; this.#closeAccounts(bt); }
+    const ended = [];
+    for (const bt of this.list) {
+      if (bt.status !== 'running') continue;
+      const v = this.view(bt);   // Stand beim Abbruch festhalten (Turniere entscheiden danach)
+      Object.assign(bt, { aReturn: v.aReturn, bReturn: v.bReturn, status: 'cancelled' });
+      this.#closeAccounts(bt);
+      ended.push(bt);
+    }
     this.queue.clear();
+    for (const bt of ended) this.#emitEnd(bt);
   }
 
   tick() {
@@ -275,5 +299,6 @@ export class Battles {
       }
     }
     g.log('battle', `Battle beendet (${bt.modeName}): ${bt.aName} (${bt.aReturn.toFixed(2)} %) vs. ${bt.bName} (${bt.bReturn.toFixed(2)} %) – ${bt.winner ? `Sieger: ${bt.winner}` : 'Unentschieden'}`);
+    this.#emitEnd(bt);
   }
 }

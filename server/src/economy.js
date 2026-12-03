@@ -4,7 +4,20 @@
 import { SECTORS, stepMacro, releaseMacro, councilVote, cbExpectation, TREND_GDP, INFL_TARGET } from './world.js';
 import { initFundamentals, dailyFundamentals, updateAnalysts, fundamentalValue } from './fundamentals.js';
 import { startInstitutional } from './bots.js';
+import { runScript } from './scenarios.js';
 import { rnd, gauss, clamp, fmt } from './util.js';
+
+// Lieferketten: wer wen beliefert (Anteil, mit dem ein Schock beim Lieferanten bei den Abnehmern ankommt)
+export const SUPPLY = {
+  energy:   { industry: 0.5, auto: 0.3, consumer: 0.25 },
+  industry: { auto: 0.5, defense: 0.3, energy: 0.1 },
+  tech:     { auto: 0.3, industry: 0.25, banks: 0.1 },
+  auto:     { industry: 0.3, consumer: 0.1 },
+  banks:    { consumer: 0.15, industry: 0.15, auto: 0.1 },
+  defense:  { industry: 0.2 },
+  pharma:   {},
+  consumer: {},
+};
 
 const VOL_MIN = 0.4, VOL_MAX = 9;   // relative Varianz: 9 ≙ dreifache Volatilität
 /** Volatilitätsschock (Faktor auf die relative Varianz), gedeckelt */
@@ -16,25 +29,37 @@ export class Economy {
     this.cbExpect = null;     // { probs, mean, day } – Markterwartung für die nächste Sitzung
     this.cbAt = 0;            // Zeitpunkt der Zinsentscheidung (Sitzungstag, Mitte des Handels)
     this.lastDecision = null;
+    this.cascades = [];       // ausstehende Lieferketten-Effekte
   }
   get cfg() { return this.g.cfg; }
   get macro() { return this.g.macro; }
 
   /** Kontext für die Bewertung: Zinsniveau inkl. erwarteter Zinsänderung, eingepreiste Gesetze */
   ctx() {
+    const ext = this.g.assets?.ext() ?? { oil: 0, usd: 0, risk: 0 };
+    const rateEff = this.macro.rate + (this.cbExpect?.mean ?? 0);
     return {
-      rateEff: this.macro.rate + (this.cbExpect?.mean ?? 0),
+      rateEff: rateEff + ext.risk * 0.5, baseRate: rateEff, risk: ext.risk, oil: ext.oil, usd: ext.usd,
       expect: this.g.pol.expectFactors(),
       day: this.g.day, quarterDays: this.cfg.quarterDays,
     };
   }
 
-  fv(s, ctx = this.ctx()) { return fundamentalValue(s, ctx); }
+  /** Innerer Wert eines beliebigen Instruments (Aktie: Fundamentalwert, sonst Anleihe/Rohstoff/Devise) inkl. Unternehmensereignissen */
+  valueOf(s, ctx) {
+    if (s.kind && s.kind !== 'stock') return this.g.assets.value(s, { ...ctx, rateEff: ctx.baseRate ?? ctx.rateEff });
+    const v = fundamentalValue(s, ctx);
+    return this.g.corp ? this.g.corp.adjust(s, v) : v;
+  }
+
+  fv(s, ctx = this.ctx()) { return this.valueOf(s, ctx); }
+
+  bumpVol(s, f) { bumpVol(s, f); }
 
   /** Alle Fundamentalwerte neu berechnen und Zielwerte für den Preisprozess cachen */
   refreshFv() {
     const ctx = this.ctx();
-    for (const s of this.g.stocks.values()) s.fv = fundamentalValue(s, ctx);
+    for (const s of this.g.stocks.values()) s.fv = this.valueOf(s, ctx);
   }
 
   /**
@@ -52,11 +77,12 @@ export class Economy {
 
   /** Neubewertung nach einer Änderung von Daten: nur die Differenz wirkt */
   revalue(fn) {
-    const before = new Map([...this.g.stocks.values()].map((s) => [s.symbol, fundamentalValue(s, this.ctx())]));
+    const c0 = this.ctx();
+    const before = new Map([...this.g.stocks.values()].map((s) => [s.symbol, this.valueOf(s, c0)]));
     fn();
     const ctx = this.ctx();
     for (const s of this.g.stocks.values()) {
-      const after = fundamentalValue(s, ctx);
+      const after = this.valueOf(s, ctx);
       this.shiftFair(s, after / before.get(s.symbol));
       s.fv = after;
     }
@@ -72,9 +98,10 @@ export class Economy {
     const g = this.g, cfg = this.cfg, m = this.macro;
     const dtDays = g.clock.dayFraction(dtMs);
     if (dtDays <= 0) return;
+    g.assets.step(dtDays);
+    m.ext = g.assets.ext();
     stepMacro(m, dtDays / cfg.daysPerYear, 2 / cfg.daysPerYear);
     const ctx = this.ctx();
-    const pullK = (Math.LN2 / cfg.pullHalfLifeDays) * dtDays;
     const misK = (Math.LN2 / 15) * dtDays;
     const impDecay = Math.exp((-Math.LN2 * dtDays) / cfg.impactHalfLifeDays);
     for (const s of g.stocks.values()) {
@@ -88,11 +115,11 @@ export class Economy {
       s.hDay = clamp(Math.exp(x), VOL_MIN, VOL_MAX);
       const eps = Math.sqrt(s.hDay * L) * z;
       // verborgene Fehlbewertung (Ornstein-Uhlenbeck) – niemand kennt sie genau
-      s.mis = (s.mis ?? 0) * (1 - misK) + cfg.misSd * Math.sqrt(2 * misK) * gauss();
-      s.fv = fundamentalValue(s, ctx);
+      s.mis = (s.mis ?? 0) * (1 - misK) + (s.misSd ?? cfg.misSd) * Math.sqrt(2 * misK) * gauss();
+      s.fv = this.valueOf(s, ctx);
       const target = s.fv * Math.exp(s.mis);
-      const pull = pullK * Math.log(target / s.fair);
-      const drift = ((m.sectorMood[s.sector] * 0.8 + m.sentiment * 0.4) * dtDays) / 252;
+      const pull = ((Math.LN2 / (s.pullDays ?? cfg.pullHalfLifeDays)) * dtDays) * Math.log(target / s.fair);
+      const drift = s.kind === 'stock' ? (((m.sectorMood[s.sector] ?? 0) * 0.8 + m.sentiment * 0.4) * dtDays) / 252 : 0;
       s.fair *= Math.exp(drift + pull - 0.5 * s.hDay * L + eps);
       s.imp = (s.imp ?? 0) * impDecay;
     }
@@ -103,8 +130,13 @@ export class Economy {
   /** Vorbörse eines neuen Handelstags: Zahlen, Dividenden, Konjunkturdaten, Zentralbank-Termine */
   newDay() {
     const g = this.g, cfg = this.cfg;
-    for (const s of g.stocks.values()) this.#runFundamentals(s);
+    for (const s of g.stocks.values()) if (s.kind === 'stock') this.#runFundamentals(s);
+    g.assets.newDay();
+    g.corp?.newDay();
+    this.#runCascades();
+    try { runScript(g); } catch (e) { console.warn('[szenario]', e.message); }
     if (g.day % cfg.macroEveryDays === 0) this.#release();
+    else if (cfg.macroEveryDays >= 2 && g.day % cfg.macroEveryDays === Math.floor(cfg.macroEveryDays / 2)) this.#indicators();
     const untilCb = cfg.cbEveryDays - (g.day % cfg.cbEveryDays);
     if (untilCb === cfg.cbEveryDays) {
       // Sitzungstag: Entscheidung zur Mitte des Handelstags
@@ -113,7 +145,65 @@ export class Economy {
     } else if (untilCb === 1) this.#forwardGuidance();
     if (!this.cbExpect || this.cbExpect.forDay < g.day) this.#expect();
     this.refreshFv();
-    for (const s of g.stocks.values()) updateAnalysts(s, s.fv);
+    for (const s of g.stocks.values()) if (s.kind === 'stock') updateAnalysts(s, s.fv);
+  }
+
+  // ================================================================ Lieferketten
+  /** Schock bei einem Lieferanten kommt mit Verzögerung gedämpft bei den Abnehmern an (impact: Kursfaktor − 1) */
+  cascade(sector, impact, cause) {
+    if (!Number.isFinite(impact) || Math.abs(impact) < 0.002) return;
+    for (const [dst, w] of Object.entries(SUPPLY[sector] ?? {})) {
+      this.cascades.push({ from: sector, sector: dst, impact: impact * w, day: this.g.day + (w >= 0.3 ? 1 : 2), cause: cause ?? SECTORS[sector].name });
+    }
+    if (this.cascades.length > 60) this.cascades.splice(0, this.cascades.length - 60);
+  }
+
+  #runCascades() {
+    const g = this.g;
+    const due = this.cascades.filter((c) => c.day <= g.day);
+    if (!due.length) return;
+    this.cascades = this.cascades.filter((c) => c.day > g.day);
+    const bySector = {};
+    for (const c of due) {
+      const b = (bySector[c.sector] ??= { impact: 0, causes: new Set(), from: new Set() });
+      b.impact += c.impact; b.causes.add(c.cause); b.from.add(c.from);
+    }
+    for (const [sec, b] of Object.entries(bySector)) {
+      const imp = clamp(b.impact, -0.06, 0.06);
+      const affected = [];
+      for (const s of g.stocks.values()) if (s.sector === sec && s.kind === 'stock') { this.shiftFair(s, 1 + imp); bumpVol(s, 1 + Math.abs(imp) * 20); affected.push(s.symbol); }
+      this.macro.sectorMood[sec] = clamp(this.macro.sectorMood[sec] + imp * 5, -1, 1);
+      if (Math.abs(imp) >= 0.004) {
+        const fromTxt = [...b.from].map((x) => SECTORS[x].name).join(', ');
+        const title = imp < 0
+          ? `Lieferketten: Engpässe bei ${fromTxt} (${[...b.causes].join(', ')}) belasten ${SECTORS[sec].name}`
+          : `Lieferketten: Rückenwind von ${fromTxt} (${[...b.causes].join(', ')}) stützt ${SECTORS[sec].name}`;
+        g.addNews({ id: `chain-${Date.now()}-${sec}`, title, source: 'Wirtschaftsredaktion', real: false, sentiment: clamp(imp * 15, -1, 1), sectors: [sec], affected, ts: Date.now() }, false);
+      }
+    }
+  }
+
+  // ================================================================ Frühindikatoren
+  /** Einkaufsmanagerindex und Geschäftsklima – laufen der Konjunktur voraus */
+  #indicators() {
+    const g = this.g, m = this.macro;
+    const ahead = m.gdp + ((m.gdpEq ?? m.gdp) - m.gdp) * 0.5;
+    const ind = (m.indicators ??= { pmi: 50, climate: 100, history: [] });
+    const prev = { pmi: ind.pmi, climate: ind.climate };
+    const pmi = +(50 + 3.2 * (ahead - TREND_GDP) + 2 * m.sentiment + gauss() * 0.8).toFixed(1);
+    const climate = +(100 + 4 * (ahead - TREND_GDP) + 3 * m.sentiment + gauss() * 1).toFixed(1);
+    const consensus = { pmi: +(prev.pmi + (pmi - prev.pmi) * 0.5 + gauss() * 0.4).toFixed(1), climate: +(prev.climate + (climate - prev.climate) * 0.5 + gauss() * 0.5).toFixed(1) };
+    const surprise = { pmi: +(pmi - consensus.pmi).toFixed(1), climate: +(climate - consensus.climate).toFixed(1) };
+    Object.assign(ind, { pmi, climate, consensus, surprise, ts: Date.now(), day: g.day });
+    ind.history.push({ ts: Date.now(), day: g.day, pmi, climate });
+    if (ind.history.length > 60) ind.history.shift();
+    const su = surprise.pmi / 2 + surprise.climate / 3;
+    m.sentiment = clamp(m.sentiment + su * 0.1, -1, 1);
+    for (const [k, sec] of Object.entries(SECTORS)) m.sectorMood[k] = clamp(m.sectorMood[k] + su * sec.gdpSens * 0.05, -1, 1);
+    const p = (x) => x.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    const txt = `Frühindikatoren: Einkaufsmanagerindex ${p(pmi)} (erw. ${p(consensus.pmi)}, ${pmi >= 50 ? 'Expansion' : 'Schrumpfung'}), Wiborien-Klimaindex ${p(climate)} (erw. ${p(consensus.climate)})`;
+    g.addNews({ id: `pmi-${Date.now()}`, title: txt, source: 'Verband der Einkaufsmanager · Institut für Wirtschaftsforschung Wiborien', real: false, sentiment: clamp(su * 0.3, -1, 1), sectors: [], ts: Date.now() }, false);
+    g.log('macro', txt);
   }
 
   /** nächster Sitzungstag (Handelstag-Nummer) */
@@ -182,15 +272,17 @@ export class Economy {
 
   #runFundamentals(s) {
     const g = this.g;
-    const before = fundamentalValue(s, this.ctx());
+    const before = this.valueOf(s, this.ctx());
     for (const ev of dailyFundamentals(s, g.day, this.macro, this.cfg.quarterDays)) {
       if (ev.kind === 'earnings') {
         const q = ev.quarter;
         bumpVol(s, 3);
+        if (Math.abs(q.surprise) > 0.08) this.cascade(s.sector, q.surprise * 0.12, `Zahlen ${s.symbol}`);
         const title = `${s.name}: Gewinn je Aktie ${fmt(q.eps)} € – Erwartung ${fmt(q.est)} € ${q.surprise >= 0 ? 'übertroffen' : 'verfehlt'} (${q.surprise >= 0 ? '+' : ''}${(q.surprise * 100).toFixed(1)} %), Ausblick ${ev.guidance >= 0.01 ? 'angehoben' : ev.guidance <= -0.01 ? 'gesenkt' : 'bestätigt'}${ev.dividend > 0 ? ` · Dividende ${fmt(ev.dividend)} €` : ''}`;
         g.addNews({ id: `earn-${Date.now()}-${s.symbol}`, title, source: 'Unternehmensmeldung', real: false, sentiment: clamp(q.surprise * 4, -1, 1), sectors: [s.sector], symbol: s.symbol, affected: [s.symbol], ts: Date.now() }, false);
       } else if (ev.kind === 'warning') {
         bumpVol(s, 2.5);
+        this.cascade(s.sector, -ev.cut * 0.2, `Gewinnwarnung ${s.symbol}`);
         startInstitutional(s, 'sell', 1.2);
         g.addNews({ id: `warn-${Date.now()}-${s.symbol}`, title: `Gewinnwarnung: ${s.name} senkt Prognose um ${(ev.cut * 100).toFixed(0)} %`, source: 'Unternehmensmeldung', real: false, sentiment: -0.8, sectors: [s.sector], symbol: s.symbol, affected: [s.symbol], ts: Date.now() }, false);
       } else if (ev.kind === 'exdiv') {
@@ -199,7 +291,7 @@ export class Economy {
     }
     // Nur die Änderung des Fundamentalwerts wirkt (kein doppelter Sprung, kein planbarer Nachlauf).
     // Die Dividende selbst ist bereits über den Abschlag verrechnet.
-    const after = fundamentalValue(s, this.ctx());
+    const after = this.valueOf(s, this.ctx());
     // Ex-Tag: der Abschlag ist bereits gebucht – nur übrige Änderungen (z. B. Politikeffekte) wirken
     const move = s.fund.divAccStart === g.day ? (after + (s.fund.lastDividend ?? 0)) / before : after / before;
     if (Math.abs(move - 1) > 1e-4) {
@@ -215,6 +307,7 @@ export class Economy {
     const g = this.g;
     const affected = [];
     for (const s of g.stocks.values()) {
+      if (s.kind !== 'stock') continue;
       let impact = n.sentiment * 0.004 * this.cfg.newsImpact;
       if (n.sectors.includes(s.sector)) impact += n.sentiment * rnd(0.008, 0.025) * this.cfg.newsImpact;
       this.shiftFair(s, 1 + impact);
@@ -222,7 +315,10 @@ export class Economy {
       if (Math.abs(impact) > 0.005) affected.push(s.symbol);
       if (Math.abs(impact) > 0.015 && Math.random() < 0.5) startInstitutional(s, impact > 0 ? 'buy' : 'sell', Math.abs(impact) * 40);
     }
-    for (const sec of n.sectors) this.macro.sectorMood[sec] = clamp(this.macro.sectorMood[sec] + n.sentiment * 0.3, -1, 1);
+    for (const sec of n.sectors) {
+      this.macro.sectorMood[sec] = clamp(this.macro.sectorMood[sec] + n.sentiment * 0.3, -1, 1);
+      if (Math.abs(n.sentiment) >= 0.5) this.cascade(sec, n.sentiment * 0.008 * this.cfg.newsImpact, SECTORS[sec].name);
+    }
     this.macro.sentiment = clamp(this.macro.sentiment + n.sentiment * 0.1, -1, 1);
     return affected;
   }
@@ -239,6 +335,8 @@ export class Economy {
       cbAt: this.cbAt || null, lastDecision: this.lastDecision,
       history: m.history.slice(-30),
       targets: { inflation: INFL_TARGET, gdp: TREND_GDP },
+      indicators: m.indicators ? { pmi: m.indicators.pmi, climate: m.indicators.climate, consensus: m.indicators.consensus, surprise: m.indicators.surprise, ts: m.indicators.ts, history: m.indicators.history.slice(-30) } : null,
+      curve: this.g.assets?.curve() ?? null,
     };
   }
 

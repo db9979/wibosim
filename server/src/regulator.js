@@ -12,6 +12,7 @@ export const VIOLATIONS = {
   spoofing:     'Große marktnahe Orders, die kurz nach dem Einstellen wieder gelöscht werden (Spoofing)',
   multiaccount: 'Handel zwischen Konten vom selben Anschluss (Verdacht auf Mehrfachkonten)',
   politics:     'Handel in betroffenen Werten nach eigener Stimmabgabe in der Schlussphase einer Abstimmung',
+  fund:         'Geschäft zwischen dem verwalteten Clan-Fonds und einem eigenen Depot des Fondsmanagers (Vermögensverschiebung zulasten der Anleger)',
 };
 
 export class Regulator {
@@ -26,9 +27,14 @@ export class Regulator {
    * Prüft ein Geschäft zwischen zwei Spielern.
    * @returns Array von { owner, kind, detail }
    */
-  checkTrade({ buyerOwner, sellerOwner, price, qty, mid, battleOpponents, sameIp, advNotional = 1e6, day = new Date().toISOString().slice(0, 10) }) {
+  checkTrade({ buyerOwner, sellerOwner, price, qty, mid, battleOpponents, sameIp, advNotional = 1e6, buyerFund = false, sellerFund = false, day = new Date().toISOString().slice(0, 10) }) {
     const out = [];
-    if (!buyerOwner || !sellerOwner || buyerOwner === sellerOwner) return out;
+    if (!buyerOwner || !sellerOwner) return out;
+    if (buyerOwner === sellerOwner) {
+      // Fonds ↔ eigenes Depot des Managers: grundsätzlich unzulässig (Self-Trade-Prevention verhindert es meist schon)
+      if (buyerFund !== sellerFund) out.push({ owner: buyerOwner, kind: 'fund', detail: `${qty} Stück zu ${price.toFixed(2)} € zwischen Fonds und eigenem Depot` });
+      return out;
+    }
     const both = (kind, detail) => out.push({ owner: buyerOwner, kind, detail }, { owner: sellerOwner, kind, detail });
     const ref = mid || price;
     const dev = Math.abs(price / ref - 1);

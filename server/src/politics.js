@@ -1,103 +1,204 @@
-// Parlament von Wiborien (fiktiv): Gesetzesvorlagen mit Abstimmung, Quorum, gewichteten Spielerstimmen,
-// verdeckter Schlussphase, öffentlichem Interessenregister und Einpreisung der Annahmewahrscheinlichkeit.
-// Beschlossene Gesetze wirken dauerhaft auf Gewinne (gestaffelt ab Inkrafttreten) und Makro-Gleichgewichte.
-import { BILLS, SECTORS } from './world.js';
+// Parlament von Wiborien (fiktiv): Gesetzgebungsverfahren mit Erster Lesung, Ausschuss (ggf. Kompromissfassung),
+// Abstimmung (Spielerstimmen gewichtet, Quorum, verdeckte Schlussphase, Interessenregister), Länderkammer und
+// Normenkontrolle durch das Verfassungsgericht. Mehrere Vorlagen sind gleichzeitig in verschiedenen Stufen.
+// Der Markt preist für jede Vorlage die Wahrscheinlichkeit ein, dass sie am Ende in Kraft tritt.
+// Vorlagen kommen aus dem Koalitionsvertrag, von Spielern (Bausteine + Mitzeichner) oder aus dem Katalog –
+// gewichtet nach Lobbyinteressen und Themen aus den echten Nachrichten.
+import { BILLS, SECTORS, BILL_TEMPLATES, SECTOR_PHRASE } from './world.js';
 import { addPolicyEffect } from './fundamentals.js';
-import { rnd, gauss, clamp, normCdf, uid } from './util.js';
+import { rnd, gauss, clamp, normCdf, uid, fmt } from './util.js';
 
-const NPC_SD = 0.04;  // Unsicherheit über das Abstimmungsverhalten der Fraktionen (Abweichler)
+const NPC_SD = 0.04;
 const SOURCE = 'Parlament von Wiborien';
+const CHAMBER = 'Länderkammer';
+const COURT = 'Verfassungsgericht von Wiborien';
+const COMPLAINT_P = 0.7;          // Wahrscheinlichkeit einer Normenkontrollklage bei rechtlich umstrittenen Gesetzen
+const STAGES = {
+  lesung:        { label: 'Erste Lesung', f: 0.15 },
+  ausschuss:     { label: 'Ausschussberatung', f: 0.25 },
+  abstimmung:    { label: 'Abstimmung im Parlament', f: 1 },
+  laenderkammer: { label: 'Länderkammer', f: 0.25 },
+  gericht:       { label: 'Verfassungsgericht', f: 0.35 },
+};
+export const STAGE_LABELS = Object.fromEntries(Object.entries(STAGES).map(([k, v]) => [k, v.label]));
+const DAY = 86_400_000;
 
 export class Politics {
   constructor(g, saved) {
     this.g = g;
-    this.cur = saved?.cur ?? null;          // laufende Abstimmung
-    this.laws = saved?.laws ?? [];          // beschlossene Gesetze (Inkrafttreten ausstehend/erfolgt)
-    this.history = saved?.history ?? [];
+    const sv = saved ?? {};
+    // Altstand (eine Vorlage) übernehmen
+    this.pipeline = sv.pipeline ?? (sv.cur ? [{ ...sv.cur, stage: 'abstimmung', stageEndsAt: sv.cur.endsAt, pParl: sv.cur.p, source: 'catalog' }] : []);
+    this.laws = sv.laws ?? [];
+    this.history = sv.history ?? [];
+    this.proposals = sv.proposals ?? [];
+    this.salience = sv.salience ?? {};
     this.frontrun = new Set();
   }
   get cfg() { return this.g.cfg; }
-  snapshot() { return { cur: this.cur, laws: this.laws.slice(-50), history: this.history.slice(0, 50) }; }
+  get gov() { return this.g.gov; }
+  snapshot() { return { pipeline: this.pipeline, laws: this.laws.slice(-50), history: this.history.slice(0, 50), proposals: this.proposals, salience: this.salience }; }
 
-  /** aktive Spieler der letzten 7 Tage – Maßstab für das Gewicht der Spielerstimmen */
+  /** laufende Abstimmung (Stufe „abstimmung“) */
+  get cur() { return this.pipeline.find((e) => e.stage === 'abstimmung') ?? null; }
+
+  // ================================================================ Wahrscheinlichkeiten
   #activePlayers() {
-    const since = Date.now() - 7 * 86_400_000;
+    const since = this.g.clock.now() - 7 * DAY;
     let n = 0;
     for (const p of this.g.players.values()) if (!p.banned && (p.lastSeen ?? 0) > since) n++;
     return n;
   }
-
   #weight(n) {
     if (n < this.cfg.quorum) return 0;
     const ref = Math.max(10, this.#activePlayers() * 0.3);
     return this.cfg.playerWeight * Math.min(1, Math.sqrt(n) / Math.sqrt(ref));
   }
 
-  /** Annahmewahrscheinlichkeit aus Sicht des Marktes (nur sichtbare Information) */
-  #probability(votes = Object.values(this.cur.votes)) {
-    const pa = this.cur;
+  /** Wahrscheinlichkeit, dass das Parlament zustimmt (nur sichtbare Information) */
+  #pParl(e, votes = Object.values(e.votes ?? {})) {
+    if (['laenderkammer', 'gericht'].includes(e.stage)) return 1;
     const n = votes.length;
     const w = this.#weight(n);
     const yes = n ? votes.filter((v) => v.yes).length / n : 0.5;
-    const mean = (1 - w) * pa.baseline + w * yes;
-    return normCdf((mean - 0.5) / NPC_SD);
+    const mean = (1 - w) * e.baseline + w * yes;
+    const sd = e.stage === 'abstimmung' ? NPC_SD : NPC_SD * 1.8;   // vor der Abstimmung ist mehr offen
+    return normCdf((mean - 0.5) / sd);
   }
+  #pChamber(e) { return e.stage === 'gericht' ? 1 : e.chamberP; }
+  #pCourt(e) {
+    const legal = e.bill.legal ?? 0;
+    return e.stage === 'gericht' ? 1 - legal : 1 - legal * COMPLAINT_P;
+  }
+  #total(e) { return (e.pParl ?? 0.5) * this.#pChamber(e) * this.#pCourt(e); }
 
-  isSecret(now = Date.now()) { return !!this.cur && now >= this.cur.secretFrom; }
+  isSecret(now = this.g.clock.now()) { const c = this.cur; return !!c && now >= c.secretFrom; }
 
-  /** Faktoren je Sektor für die Bewertung: eingepreister Erwartungswert der laufenden Vorlage */
+  /** Eingepreiste Erwartung: je Sektor Π (1 + p × Effekt) über alle Vorlagen im Verfahren */
   expectFactors() {
-    const pa = this.cur;
-    if (!pa) return {};
     const out = {};
-    for (const [sec, eff] of Object.entries(pa.bill.effects)) out[sec] = 1 + pa.p * eff;
+    for (const e of this.pipeline) {
+      const p = e.p ?? 0;
+      for (const [sec, eff] of Object.entries(e.bill.effects)) out[sec] = (out[sec] ?? 1) * (1 + p * eff);
+    }
     return out;
   }
 
-  #setProbability(p) {
-    const econ = this.g.econ;
-    econ.revalue(() => { this.cur.p = p; });
+  #reprice(e, fn) {
+    this.g.econ.revalue(() => {
+      fn?.();
+      if (this.pipeline.includes(e)) { e.pParl = this.#pParl(e); e.p = this.#total(e); }
+    });
+  }
+
+  // ================================================================ Neue Vorlagen
+  #pick() {
+    const coal = this.gov?.coalition;
+    const busy = new Set(this.pipeline.map((e) => e.bill.id));
+    const recent = new Set(this.history.slice(0, 8).map((h) => h.billId));
+    // 1) Spielervorlage mit genug Mitzeichnern (oder von Regierungsmitgliedern)
+    const ready = this.proposals.filter((x) => x.cosigners.length + 1 >= this.cfg.billCosigners || x.byGov).sort((a, b) => (b.byGov - a.byGov) || a.ts - b.ts)[0];
+    if (ready) {
+      this.proposals = this.proposals.filter((x) => x !== ready);
+      return { bill: ready.bill, source: 'player', proposer: ready.byName, proposerId: ready.by };
+    }
+    // 2) Koalitionsvertrag (jede zweite Vorlage)
+    const open = (coal?.agenda ?? []).filter((id) => !coal.done?.includes(id) && !busy.has(id) && !recent.has(id));
+    if (open.length && Math.random() < 0.5) return { bill: BILLS.find((b) => b.id === open[0]), source: 'agenda' };
+    // 3) Katalog: Lobby, Themen aus den Nachrichten, ausgewogene Richtung
+    const axisCount = {};
+    for (const h of this.history.slice(0, 6)) axisCount[h.axis] = (axisCount[h.axis] ?? 0) + 1;
+    const pool = BILLS.filter((b) => !busy.has(b.id) && !recent.has(b.id));
+    if (!pool.length) return { bill: BILLS[Math.floor(Math.random() * BILLS.length)], source: 'catalog' };
+    const w = pool.map((b) => Math.max(0.05, 1 + (this.gov?.lobbyWeight(b) ?? 0) + (this.salience[b.id] ?? 0) * 0.8 - 0.3 * (axisCount[b.axis] ?? 0)) * rnd(0.6, 1.4));
+    let r = Math.random() * w.reduce((a, x) => a + x, 0);
+    for (let i = 0; i < pool.length; i++) { r -= w[i]; if (r <= 0) return { bill: pool[i], source: (this.salience[pool[i].id] ?? 0) > 0.5 ? 'news' : 'catalog' }; }
+    return { bill: pool[0], source: 'catalog' };
   }
 
   newBill() {
-    const recent = this.history.slice(0, 8).map((h) => h.billId);
-    const axisCount = {};
-    for (const h of this.history.slice(0, 6)) axisCount[h.axis] = (axisCount[h.axis] ?? 0) + 1;
-    // ausgewogen: bevorzugt die politische Richtung, die zuletzt am seltensten dran war
-    const pool = BILLS.filter((b) => !recent.includes(b.id)).sort((a, b) => (axisCount[a.axis] ?? 0) - (axisCount[b.axis] ?? 0) + (Math.random() - 0.5));
-    const bill = pool[0] ?? BILLS[Math.floor(Math.random() * BILLS.length)];
-    const now = Date.now();
-    const dur = this.cfg.billVoteMin * 60_000;
-    this.g.econ.revalue(() => {
-      this.cur = {
-        id: uid(4), bill, votes: {}, baseline: rnd(0.4, 0.6), startedAt: now, endsAt: now + dur,
-        secretFrom: now + dur * (1 - this.cfg.secretPhasePct), p: 0.5,
-      };
-      this.cur.p = this.#probability([]);
-    });
-    this.g.broadcast({ type: 'parliament', parliament: this.view() });
+    const { bill: tpl, source, proposer, proposerId } = this.#pick();
+    if (!tpl) return;
+    const now = this.g.clock.now();
+    const V = this.cfg.billVoteMin * 60_000;
+    const bill = { id: tpl.id, title: tpl.title, axis: tpl.axis, effects: { ...tpl.effects }, macro: { ...(tpl.macro ?? {}) }, cost: tpl.cost ?? 0, legal: tpl.legal ?? 0, byOpposition: !!tpl.byOpposition };
+    const e = {
+      id: uid(4), bill, stage: 'lesung', startedAt: now, stageEndsAt: now + V * STAGES.lesung.f, votes: {},
+      baseline: this.gov ? this.gov.baseline(bill) : rnd(0.4, 0.6), chamberP: this.gov ? this.gov.chamberApproval(bill) : 0.85,
+      source, proposer: proposer ?? null, proposerId: proposerId ?? null, p: 0, pParl: 0.5,
+    };
+    this.#reprice(e, () => this.pipeline.push(e));
+    const src = { agenda: ' (aus dem Koalitionsvertrag)', player: ` (eingebracht von ${proposer})`, news: ' (aktuell in den Nachrichten)' }[source] ?? '';
+    this.g.log('policy', `${SOURCE}: Erste Lesung „${bill.title}“${src}`);
+    this.#broadcast();
   }
 
-  /** Abstimmen. Wer stark in betroffenen Sektoren investiert ist, wird im Interessenregister geführt. */
-  vote(p, billId, yes) {
-    const pa = this.cur;
-    if (!pa || pa.id !== billId) throw new Error('Keine laufende Abstimmung zu dieser Vorlage');
-    if (!(p.id in pa.votes)) { p.votes = (p.votes ?? 0) + 1; this.g.prog.event(p, 'vote'); }
-    const conflict = this.#conflict(p, pa.bill);
-    pa.votes[p.id] = { yes: !!yes, ts: Date.now(), name: p.name, conflict };
-    this.g.markDirty(p);
-    if (!this.isSecret()) this.#setProbability(this.#probability());
-    this.g.broadcast({ type: 'parliament', parliament: this.view() });
+  // ================================================================ Spieler-Vorlagen
+  propose(p, { template, sector } = {}) {
+    const tpl = BILL_TEMPLATES[template];
+    if (!tpl) throw new Error('Unbekannter Baustein');
+    if (!SECTORS[sector]) throw new Error('Unbekannter Sektor');
+    if (!p.party) throw new Error('Gesetzesvorlagen können nur Parteimitglieder einbringen');
+    if (this.proposals.some((x) => x.by === p.id)) throw new Error('Du hast bereits eine Vorlage eingebracht');
+    if (this.proposals.length >= 30) throw new Error('Die Antragsliste ist voll');
+    const coal = this.gov?.coalition;
+    const inGov = !!coal?.parties.includes(p.party);
+    const office = this.gov?.officeOf(p.id);
+    const bill = {
+      id: `pp-${uid(3)}`, title: `${tpl.title} ${SECTOR_PHRASE[sector]}`, axis: tpl.axis, effects: { [sector]: tpl.eff },
+      macro: tpl.macro, cost: tpl.cost, legal: tpl.legal, byOpposition: !inGov,
+    };
+    const x = { id: bill.id, by: p.id, byName: p.name, party: p.party, bill, cosigners: [], ts: this.g.clock.now(), byGov: !!office };
+    this.proposals.push(x);
+    this.g.metaDirty = true;
+    this.g.log('policy', `${p.name} bringt die Vorlage „${bill.title}“ ein${office ? ` (als ${office.ministry})` : ''}`);
     return this.view(p.id);
   }
 
-  /** Anteil des Depots in Sektoren, die von der Vorlage spürbar betroffen sind */
+  cosign(p, id) {
+    const x = this.proposals.find((y) => y.id === id);
+    if (!x) throw new Error('Vorlage nicht gefunden');
+    if (x.by === p.id) throw new Error('Eigene Vorlage');
+    if (x.cosigners.includes(p.id)) x.cosigners = x.cosigners.filter((c) => c !== p.id);
+    else x.cosigners.push(p.id);
+    this.g.metaDirty = true;
+    return this.view(p.id);
+  }
+
+  withdraw(p, id) {
+    const x = this.proposals.find((y) => y.id === id && y.by === p.id);
+    if (!x) throw new Error('Vorlage nicht gefunden');
+    this.proposals = this.proposals.filter((y) => y !== x);
+    this.g.metaDirty = true;
+    return this.view(p.id);
+  }
+
+  /** Echte Nachrichten bringen passende Vorlagen ins Gespräch */
+  noteNews(title) {
+    const t = ` ${String(title).toLowerCase()} `;
+    for (const b of BILLS) if (b.keywords?.some((k) => t.includes(k))) this.salience[b.id] = Math.min(3, (this.salience[b.id] ?? 0) + 1);
+  }
+
+  // ================================================================ Abstimmung
+  vote(p, billId, yes) {
+    const e = this.cur;
+    if (!e || e.id !== billId) throw new Error('Keine laufende Abstimmung zu dieser Vorlage');
+    if (!(p.id in e.votes)) { p.votes = (p.votes ?? 0) + 1; this.g.prog.event(p, 'vote'); }
+    const conflict = this.#conflict(p, e.bill);
+    const mp = this.gov?.mps().some((x) => x.pid === p.id) ?? false;
+    e.votes[p.id] = { yes: !!yes, ts: this.g.clock.now(), name: p.name, conflict, mp };
+    this.g.markDirty(p);
+    if (!this.isSecret()) this.#reprice(e);
+    this.#broadcast();
+    return this.view(p.id);
+  }
+
   #conflict(p, bill) {
     const eq = Math.max(1, this.g.equity(p));
     let exposure = 0;
     for (const [sym, pos] of Object.entries(p.positions)) {
       const s = this.g.stocks.get(sym);
-      const eff = bill.effects[s.sector] ?? 0;
+      const eff = s ? bill.effects[s.sector] ?? 0 : 0;
       if (Math.abs(eff) >= 0.02) exposure += Math.abs(pos.qty * s.last);
     }
     const share = exposure / eq;
@@ -106,97 +207,232 @@ export class Politics {
 
   /** Aufsicht: Handel in betroffenen Werten nach eigener Stimmabgabe in der verdeckten Schlussphase */
   checkTrade(p, s, side) {
-    const pa = this.cur;
-    if (!pa || !this.isSecret() || !this.g.cfg.regulatorEnabled) return;
-    const v = pa.votes[p.id];
-    const eff = pa.bill.effects[s.sector] ?? 0;
+    const e = this.cur;
+    if (!e || !this.isSecret() || !this.g.cfg.regulatorEnabled) return;
+    const v = e.votes[p.id];
+    const eff = e.bill.effects[s.sector] ?? 0;
     if (!v || Math.abs(eff) < 0.02) return;
     const benefits = (v.yes ? eff : -eff) > 0 ? side === 'buy' : side === 'sell';
-    const key = `${pa.id}|${p.id}`;
+    const key = `${e.id}|${p.id}`;
     if (!benefits || this.frontrun.has(key)) return;
     this.frontrun.add(key);
-    this.g.findings([{ owner: p.id, kind: 'politics', detail: `${side === 'buy' ? 'Kauf' : 'Verkauf'} ${s.symbol} nach Stimmabgabe zu „${pa.bill.title}“ in der Schlussphase` }]);
+    this.g.findings([{ owner: p.id, kind: 'politics', detail: `${side === 'buy' ? 'Kauf' : 'Verkauf'} ${s.symbol} nach Stimmabgabe zu „${e.bill.title}“ in der Schlussphase` }]);
   }
 
+  // ================================================================ Stufen
+  #advance(e, stage) {
+    const V = this.cfg.billVoteMin * 60_000;
+    const now = this.g.clock.now();
+    e.stage = stage;
+    e.stageEndsAt = now + V * STAGES[stage].f;
+    if (stage === 'abstimmung') { e.endsAt = e.stageEndsAt; e.secretFrom = now + V * (1 - this.cfg.secretPhasePct); }
+  }
+
+  #drop(e, passed, reason, share = null) {
+    this.g.econ.revalue(() => { this.pipeline = this.pipeline.filter((x) => x !== e); });
+    this.#record(e, passed, reason, share);
+  }
+
+  #record(e, passed, reason, share) {
+    const votes = Object.values(e.votes ?? {});
+    this.history.unshift({
+      id: e.id, billId: e.bill.id, axis: e.bill.axis, title: e.bill.title, passed, share, ts: this.g.clock.now(), reason,
+      playerVotes: votes.length, playerYes: votes.filter((v) => v.yes).length, expected: e.pAtVote ?? e.p, conflicts: votes.filter((v) => v.conflict).length,
+      source: e.source, proposer: e.proposer,
+    });
+    if (this.history.length > 100) this.history.pop();
+    if (e.proposerId) this.g.notify(e.proposerId, { kind: 'politics', title: passed ? 'Deine Vorlage ist beschlossen' : 'Deine Vorlage ist gescheitert', text: `${e.bill.title}: ${reason}` });
+  }
+
+  /** Abstimmung beenden (auch per Admin) */
   close() {
-    const g = this.g, pa = this.cur;
-    if (!pa) return;
-    const votes = Object.values(pa.votes);
+    const g = this.g, e = this.cur;
+    if (!e) return;
+    const votes = Object.values(e.votes);
     const n = votes.length;
     const w = this.#weight(n);
     const yesShare = n ? votes.filter((v) => v.yes).length / n : 0;
-    const npc = clamp(pa.baseline + gauss() * NPC_SD, 0, 1);
+    const npc = clamp(e.baseline + gauss() * NPC_SD, 0, 1);
     const share = (1 - w) * npc + w * yesShare;
     const passed = share > 0.5;
-    const inForceDay = g.day + this.cfg.inForceDays;
-    g.econ.revalue(() => {
-      if (passed) {
-        for (const s of g.stocks.values()) {
-          const eff = (pa.bill.effects[s.sector] ?? 0) * rnd(0.7, 1.2);
-          addPolicyEffect(s, eff, inForceDay, this.cfg.quarterDays, pa.bill.id);
-        }
-      }
-      this.cur = null; // Erwartung entfällt – beim Beschluss wirkt nur die Überraschung
-    });
-    if (passed) this.laws.push({ billId: pa.bill.id, title: pa.bill.title, passedAt: Date.now(), inForceDay, applied: false, macro: pa.bill.macro });
-    const conflicts = votes.filter((v) => v.conflict).length;
-    const rec = {
-      id: pa.id, billId: pa.bill.id, axis: pa.bill.axis, title: pa.bill.title, passed, share, ts: Date.now(),
-      playerVotes: n, playerYes: Math.round(yesShare * n), weight: w, expected: pa.p, conflicts,
-    };
-    this.history.unshift(rec);
-    if (this.history.length > 100) this.history.pop();
-    const surprise = Math.abs((passed ? 1 : 0) - pa.p) > 0.5 ? ' – Überraschung!' : '';
-    const txt = `${SOURCE} ${passed ? 'beschließt' : 'lehnt ab'}: ${pa.bill.title} (${Math.round(share * 100)} % Ja, Markt erwartete ${Math.round(pa.p * 100)} %)${passed ? `, Inkrafttreten in ${this.cfg.inForceDays} Handelstagen` : ''}${surprise}`;
-    g.addNews({ id: `bill-${Date.now()}`, title: txt, source: SOURCE, real: false, sentiment: 0, sectors: Object.keys(pa.bill.effects), ts: Date.now() }, false);
-    g.log('policy', txt, { billId: pa.bill.id, passed });
-    for (const pid of Object.keys(pa.votes)) {
-      const p = g.players.get(pid);
-      if (p) g.notify(pid, { kind: 'politics', title: `Abstimmung beendet: ${passed ? 'angenommen' : 'abgelehnt'}`, text: pa.bill.title });
+    e.pAtVote = e.p;
+    const pct = Math.round(share * 100);
+    if (!passed) {
+      this.#drop(e, false, `im Parlament abgelehnt (${pct} % Ja)`, share);
+    } else {
+      e.share = share;
+      this.#reprice(e, () => this.#advance(e, 'laenderkammer'));
     }
+    const surprise = Math.abs((passed ? 1 : 0) - (e.pAtVote ?? 0.5)) > 0.5 ? ' – Überraschung!' : '';
+    const txt = `${SOURCE} ${passed ? 'beschließt' : 'lehnt ab'}: ${e.bill.title} (${pct} % Ja, Markt erwartete ${Math.round((e.pAtVote ?? 0) * 100)} % für das gesamte Verfahren)${passed ? ` – weiter in die ${CHAMBER}` : ''}${surprise}`;
+    g.addNews({ id: `bill-${this.g.clock.now()}`, title: txt, source: SOURCE, real: false, sentiment: 0, sectors: Object.keys(e.bill.effects), ts: this.g.clock.now() }, false);
+    g.log('policy', txt, { billId: e.bill.id, passed });
+    for (const pid of Object.keys(e.votes)) if (g.players.get(pid)) g.notify(pid, { kind: 'politics', title: `Abstimmung beendet: ${passed ? 'angenommen' : 'abgelehnt'}`, text: e.bill.title });
     this.frontrun.clear();
-    this.newBill();
+    if (!this.pipeline.some((x) => ['lesung', 'ausschuss', 'abstimmung'].includes(x.stage))) this.newBill();
+    this.#broadcast();
   }
 
-  /** Inkrafttreten beschlossener Gesetze (Makroeffekte) */
+  #chamber(e) {
+    const ok = Math.random() < e.chamberP;
+    if (!ok) {
+      this.#drop(e, false, `Einspruch der ${CHAMBER}`, e.share);
+      this.#news(`${CHAMBER} legt Einspruch ein: „${e.bill.title}“ ist gescheitert (Markt erwartete ${Math.round(e.chamberP * 100)} % Zustimmung)`, e);
+      return;
+    }
+    const legal = e.bill.legal ?? 0;
+    if (legal > 0 && Math.random() < COMPLAINT_P) {
+      this.#reprice(e, () => this.#advance(e, 'gericht'));
+      this.#news(`${CHAMBER} stimmt zu – Opposition reicht Normenkontrollklage beim ${COURT} ein: „${e.bill.title}“`, e);
+    } else {
+      this.#news(`${CHAMBER} stimmt zu: „${e.bill.title}“ wird verkündet`, e);
+      this.#enact(e);
+    }
+  }
+
+  #court(e) {
+    const struck = Math.random() < (e.bill.legal ?? 0);
+    if (struck) {
+      this.#drop(e, false, `vom ${COURT} für verfassungswidrig erklärt`, e.share);
+      this.#news(`${COURT} kippt „${e.bill.title}“ – das Gesetz tritt nicht in Kraft`, e);
+    } else {
+      this.#news(`${COURT} weist die Klage ab: „${e.bill.title}“ ist verfassungsgemäß`, e);
+      this.#enact(e);
+    }
+  }
+
+  #enact(e) {
+    const g = this.g;
+    const inForceDay = g.day + this.cfg.inForceDays;
+    const applied = {};
+    g.econ.revalue(() => {
+      this.pipeline = this.pipeline.filter((x) => x !== e);
+      for (const s of g.stocks.values()) {
+        if (s.kind !== 'stock') continue;
+        const eff = (e.bill.effects[s.sector] ?? 0) * rnd(0.7, 1.2);
+        if (eff) { addPolicyEffect(s, eff, inForceDay, this.cfg.quarterDays, e.bill.id); applied[s.symbol] = eff; }
+      }
+    });
+    this.laws.push({ billId: e.bill.id, title: e.bill.title, passedAt: this.g.clock.now(), inForceDay, applied: false, macro: e.bill.macro, cost: e.bill.cost ?? 0, effects: applied });
+    const coal = this.gov?.coalition;
+    if (coal?.agenda.includes(e.bill.id)) (coal.done ??= []).push(e.bill.id);
+    this.#record(e, true, `in Kraft ab Handelstag ${inForceDay}`, e.share);
+    this.g.log('policy', `Gesetz verkündet: ${e.bill.title} (Inkrafttreten in ${this.cfg.inForceDays} Handelstagen)`);
+  }
+
+  #news(title, e) {
+    this.g.addNews({ id: `pol-${this.g.clock.now()}-${uid(2)}`, title, source: SOURCE, real: false, sentiment: 0, sectors: Object.keys(e.bill.effects), ts: this.g.clock.now() }, false);
+    this.g.log('policy', title);
+    this.#broadcast();
+  }
+
+  #committee(e) {
+    if (Math.random() < 0.35) {
+      this.#reprice(e, () => {
+        for (const k of Object.keys(e.bill.effects)) e.bill.effects[k] *= 0.6;
+        e.bill.cost = (e.bill.cost ?? 0) * 0.6;
+        e.bill.title = `${e.bill.title} (Kompromissfassung)`;
+        e.compromise = true;
+        e.baseline = this.gov ? this.gov.baseline(e.bill) + 0.05 : e.baseline;
+        this.#advance(e, 'abstimmung');
+      });
+      this.#news(`Ausschuss einigt sich auf eine Kompromissfassung: ${e.bill.title} (Wirkung und Kosten abgeschwächt)`, e);
+    } else this.#reprice(e, () => this.#advance(e, 'abstimmung'));
+    this.g.log('policy', `Abstimmung eröffnet: ${e.bill.title}`);
+  }
+
+  /** Inkrafttreten beschlossener Gesetze (Makroeffekte, Haushalt) */
   newDay() {
     for (const law of this.laws) {
       if (law.applied || this.g.day < law.inForceDay) continue;
       law.applied = true;
       for (const [k, d] of Object.entries(law.macro ?? {})) if (k in this.g.macro.eqShift) this.g.macro.eqShift[k] += d * 2;
-      this.g.log('policy', `In Kraft getreten: ${law.title}`);
+      this.gov?.applyCost(law.cost);
+      this.g.log('policy', `In Kraft getreten: ${law.title}${law.cost ? ` (Haushalt ${law.cost > 0 ? '+' : ''}${law.cost.toFixed(2)} % des BIP p. a.)` : ''}`);
     }
     this.laws = this.laws.filter((l) => !l.applied || this.g.day - l.inForceDay < 30);
+    for (const k of Object.keys(this.salience)) { this.salience[k] *= 0.8; if (this.salience[k] < 0.05) delete this.salience[k]; }
+    const exp = this.g.clock.now() - 7 * DAY;
+    for (const x of this.proposals.filter((y) => y.ts < exp)) this.g.notify(x.by, { kind: 'politics', title: 'Vorlage verfallen', text: `${x.bill.title}: nicht genug Mitzeichner innerhalb von 7 Tagen.` });
+    this.proposals = this.proposals.filter((y) => y.ts >= exp && this.g.players.has(y.by));
   }
 
   tick() {
-    if (!this.cur) return this.newBill();
-    const now = Date.now();
-    if (now >= this.cur.endsAt) this.close();
-    else if (!this.cur.secretAnnounced && this.isSecret(now)) {
-      this.cur.secretAnnounced = true;
-      this.g.broadcast({ type: 'parliament', parliament: this.view() });
+    const now = this.g.clock.now();
+    for (const e of [...this.pipeline]) {
+      if (now < e.stageEndsAt) {
+        if (e.stage === 'abstimmung' && !e.secretAnnounced && now >= e.secretFrom) { e.secretAnnounced = true; this.#broadcast(); }
+        continue;
+      }
+      if (e.stage === 'lesung') { this.#reprice(e, () => this.#advance(e, 'ausschuss')); this.#broadcast(); }
+      else if (e.stage === 'ausschuss') this.#committee(e);
+      else if (e.stage === 'abstimmung') this.close();
+      else if (e.stage === 'laenderkammer') this.#chamber(e);
+      else if (e.stage === 'gericht') this.#court(e);
     }
+    // immer genau eine Vorlage vor/in der Abstimmung
+    if (!this.pipeline.some((e) => ['lesung', 'ausschuss', 'abstimmung'].includes(e.stage))) this.newBill();
+  }
+
+  #broadcast() { this.g.metaDirty = true; this.g.broadcast({ type: 'parliament', parliament: this.view() }); }
+
+  dropPlayer(pid) {
+    this.proposals = this.proposals.filter((x) => x.by !== pid);
+    for (const x of this.proposals) x.cosigners = x.cosigners.filter((c) => c !== pid);
+  }
+
+  #entryView(e) {
+    return {
+      id: e.id, stage: e.stage, stageLabel: STAGES[e.stage].label, stageEndsAt: e.stageEndsAt,
+      bill: { id: e.bill.id, title: e.bill.title, effects: e.bill.effects, macro: e.bill.macro, axis: e.bill.axis, cost: e.bill.cost, legal: e.bill.legal },
+      probability: e.p, pParl: e.pParl, pChamber: this.#pChamber(e), pCourt: this.#pCourt(e), baseline: Math.round(e.baseline * 100),
+      source: e.source, proposer: e.proposer, compromise: !!e.compromise,
+      sectors: Object.fromEntries(Object.keys(e.bill.effects).map((k) => [k, SECTORS[k]?.name ?? k])),
+    };
   }
 
   view(pid) {
-    const pa = this.cur;
-    if (!pa) return null;
+    const e = this.cur;
     const secret = this.isSecret();
-    const votes = Object.values(pa.votes);
-    const mine = pid ? pa.votes[pid] : undefined;
+    const votes = e ? Object.values(e.votes) : [];
+    const mine = pid && e ? e.votes[pid] : undefined;
+    const base = {
+      pipeline: this.pipeline.map((x) => this.#entryView(x)),
+      proposals: this.proposals.map((x) => ({
+        id: x.id, title: x.bill.title, by: x.byName, party: this.gov?.party(x.party)?.short ?? null, cosigners: x.cosigners.length,
+        needed: this.cfg.billCosigners, byGov: x.byGov, ts: x.ts, effects: x.bill.effects, cost: x.bill.cost, axis: x.bill.axis,
+        mine: x.by === pid, signed: pid ? x.cosigners.includes(pid) : false,
+      })),
+      templates: Object.fromEntries(Object.entries(BILL_TEMPLATES).map(([k, v]) => [k, { label: v.label, axis: v.axis, eff: v.eff, cost: v.cost, legal: v.legal }])),
+      stages: STAGE_LABELS, source: SOURCE, inForceDays: this.cfg.inForceDays, quorum: this.cfg.quorum,
+      laws: this.laws.filter((l) => !l.applied).map((l) => ({ title: l.title, inForceDay: l.inForceDay, cost: l.cost })),
+      history: this.history.slice(0, 12),
+    };
+    if (!e) return { ...base, id: null, bill: null };
     return {
-      id: pa.id, bill: { id: pa.bill.id, title: pa.bill.title, effects: pa.bill.effects, macro: pa.bill.macro, axis: pa.bill.axis },
-      endsAt: pa.endsAt, secretFrom: pa.secretFrom, secret,
+      ...base, ...this.#entryView(e),
+      endsAt: e.endsAt, secretFrom: e.secretFrom, secret,
       yes: secret ? null : votes.filter((v) => v.yes).length, no: secret ? null : votes.filter((v) => !v.yes).length,
-      voters: votes.length, quorum: this.cfg.quorum, weight: this.#weight(votes.length),
-      baseline: Math.round(pa.baseline * 100), probability: pa.p,
-      register: votes.filter((v) => v.conflict).map((v) => ({ name: v.name, pct: v.conflict, yes: secret ? null : v.yes })),
+      voters: votes.length, weight: this.#weight(votes.length),
+      register: [
+        ...votes.filter((v) => v.conflict || v.mp).map((v) => ({ name: v.name, pct: v.conflict, mp: !!v.mp, yes: secret ? null : v.yes })),
+        ...(e.proposer ? [{ name: e.proposer, pct: this.#conflict(this.g.players.get(e.proposerId) ?? { positions: {} , cash: 1 }, e.bill), proposer: true, yes: true }] : []),
+      ],
       myVote: mine ? mine.yes : undefined, myConflict: mine?.conflict ?? 0,
-      sectors: Object.fromEntries(Object.keys(pa.bill.effects).map((k) => [k, SECTORS[k].name])),
-      source: SOURCE, inForceDays: this.cfg.inForceDays,
-      laws: this.laws.filter((l) => !l.applied).map((l) => ({ title: l.title, inForceDay: l.inForceDay })),
-      history: this.history.slice(0, 10),
     };
   }
+
+  /** Kalender: Stufenwechsel aller Vorlagen */
+  calendarItems() {
+    const out = [];
+    for (const e of this.pipeline) {
+      if (e.stage === 'abstimmung') {
+        out.push({ ts: e.secretFrom, kind: 'bill', title: `Verdeckte Schlussphase: ${e.bill.title}`, detail: 'Stimmen werden nicht mehr angezeigt' });
+        out.push({ ts: e.endsAt, kind: 'bill', title: `Abstimmungsende: ${e.bill.title}`, detail: `Markt erwartet ${Math.round(e.p * 100)} % für das Inkrafttreten` });
+      } else out.push({ ts: e.stageEndsAt, kind: 'bill', title: `${STAGES[e.stage].label} endet: ${e.bill.title}`, detail: `Inkrafttreten zu ${Math.round(e.p * 100)} % erwartet` });
+    }
+    return out;
+  }
+
+  costText(c) { return c ? `${c > 0 ? '+' : ''}${fmt(c)} % BIP` : '±0'; }
 }

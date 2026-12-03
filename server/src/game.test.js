@@ -260,23 +260,159 @@ test('Aufsicht: Geschäft weit abseits des Marktes zwischen zwei Spielern', asyn
   assert.equal(a.compliance.warnings, 1);
 });
 
-test('Parlament: Quorum, Abstimmung, Beschluss wirkt; Einpreisung nur als Erwartung', async () => {
+test('Parlament: Verfahren Lesung → Ausschuss → Abstimmung → Länderkammer, Quorum, Einpreisung', async () => {
   const ctx = setup();
   const { g } = ctx;
   step(ctx);
   const ps = [];
   for (let i = 0; i < 4; i++) ps.push(await player(g, `Wähler${i}`));
-  const cur = g.pol.cur;
-  assert.ok(cur);
-  for (const p of ps) g.pol.vote(p, cur.id, true);
+  const e = g.pol.pipeline.find((x) => x.stage === 'lesung');
+  assert.ok(e, 'neue Vorlage in Erster Lesung');
+  assert.ok(e.p > 0 && e.p < 1, 'Wahrscheinlichkeit eingepreist');
+  const sec = Object.keys(e.bill.effects)[0];
+  assert.ok(Math.abs(g.pol.expectFactors()[sec] - 1) > 0, 'Erwartung wirkt auf den Sektor');
+  e.stageEndsAt = 0; g.pol.tick();
+  assert.equal(e.stage, 'ausschuss');
+  e.stageEndsAt = 0; g.pol.tick();
+  assert.equal(e.stage, 'abstimmung');
+  assert.equal(g.pol.cur, e);
+  for (const p of ps) g.pol.vote(p, e.id, true);
   const v = g.pol.view(ps[0].id);
   assert.equal(v.voters, 4);
   assert.ok(v.weight > 0, 'Quorum erreicht');
   assert.equal(v.myVote, true);
+  e.baseline = 0.9;                       // sicher angenommen
   g.pol.close();
-  assert.ok(g.pol.history[0].billId === cur.bill.id);
-  assert.ok(g.pol.cur && g.pol.cur.id !== cur.id, 'neue Vorlage');
   assert.ok(ps[0].votes >= 1);
+  assert.ok(g.pol.pipeline.some((x) => x.stage === 'lesung' && x !== e), 'nächste Vorlage startet');
+  if (g.pol.pipeline.includes(e)) {
+    assert.equal(e.stage, 'laenderkammer');
+    for (let i = 0; i < 3 && g.pol.pipeline.includes(e); i++) { e.stageEndsAt = 0; g.pol.tick(); }
+  }
+  assert.ok(!g.pol.pipeline.includes(e), 'Verfahren abgeschlossen');
+  assert.equal(g.pol.history[0].billId, e.bill.id);
+});
+
+test('Spielervorlage: nur Parteimitglieder, Mitzeichner, kommt als nächste Vorlage', async () => {
+  const ctx = setup();
+  const { g } = ctx;
+  step(ctx);
+  const [a, b, c] = [await player(g, 'Antrag'), await player(g, 'Mitz1'), await player(g, 'Mitz2')];
+  assert.throws(() => g.pol.propose(a, { template: 'foerder', sector: 'auto' }), /Parteimitglieder/);
+  g.gov.join(a, 'ga');
+  g.pol.propose(a, { template: 'foerder', sector: 'auto' });
+  assert.throws(() => g.pol.propose(a, { template: 'steuer', sector: 'tech' }), /bereits/);
+  const id = g.pol.proposals[0].id;
+  g.pol.cosign(b, id); g.pol.cosign(c, id);
+  assert.equal(g.pol.view(b.id).proposals[0].cosigners, 2);
+  g.pol.pipeline = [];
+  g.pol.newBill();
+  assert.equal(g.pol.pipeline[0].source, 'player');
+  assert.match(g.pol.pipeline[0].bill.title, /Förderprogramm für die Automobilindustrie/);
+  assert.equal(g.pol.proposals.length, 0);
+});
+
+test('Regierung: Koalition mit Mehrheit, Partei gründen, Wahl mit Spielerstimmen, Amt sperrt Sektor', async () => {
+  const ctx = setup();
+  const { g } = ctx;
+  const gov = g.gov;
+  const coal = gov.coalition;
+  assert.ok(coal && coal.parties.reduce((a, id) => a + gov.seats[id], 0) > 100, 'Mehrheitskoalition');
+  assert.equal(gov.ministers.length, 7);
+  const ps = [];
+  for (let i = 0; i < 6; i++) ps.push(await player(g, `Partei${i}`));
+  gov.found(ps[0], { name: 'Aktionärspartei', short: 'AKP', pos: { markt: 1, staat: -1, oeko: 0 } });
+  assert.equal(ps[0].cash, settings.game.startCash - 5000);
+  assert.throws(() => gov.vote(ps[1], gov.parties[0].id), /Wahlzettel/);
+  gov.join(ps[1], gov.parties[0].id); gov.join(ps[2], gov.parties[0].id);
+  for (const p of ps) gov.vote(p, gov.parties[0].id);
+  settings.game.playerWeight = 1;
+  gov.holdNow();
+  settings.game.playerWeight = 0.4;
+  const akp = gov.parties[0].id;
+  assert.ok(gov.seats[akp] > 100, 'Spielerpartei gewinnt die Wahl');
+  assert.ok(gov.coalition.parties.includes(akp));
+  const m = gov.ministers.find((x) => x.pid === ps[0].id);
+  assert.ok(m, 'Gründer wird Minister/in');
+  const sector = (await import('./world.js')).MINISTRIES.find((x) => x.id === m.ministry).sectors[0];
+  const sym = [...g.stocks.values()].find((s) => s.sector === sector).symbol;
+  toContinuous(ctx);
+  assert.throws(() => g.placeOrder(ps[0], { symbol: sym, side: 'buy', type: 'market', qty: 1 }), /Interessenkonflikt/);
+  assert.equal(g.profile(ps[0]).office.ministry.length > 0, true);
+  // Lobby
+  const cash = ps[3].cash;
+  gov.lobbyDonate(ps[3], { partyId: 'lmp', amount: 6000, sector: 'banks', direction: 'plus' });
+  assert.equal(ps[3].cash, cash - 6000);
+  assert.equal(gov.view().lobby[0].name, ps[3].name);
+  assert.throws(() => gov.lobbyDonate(ps[3], { partyId: 'lmp', amount: 100, sector: 'banks' }), /ab 5\.000/);
+});
+
+test('Anleihen: Zinserhöhung drückt den Kurs, Kupon wird gezahlt, Rendite aus dem Kurs', async () => {
+  const ctx = setup();
+  const { g } = ctx;
+  const a = await player(g, 'Rentner');
+  const b10 = g.stocks.get('WIB10');
+  const c0 = g.assets.curve();
+  const before = g.econ.valueOf(b10, g.econ.ctx());
+  g.econ.revalue(() => { g.macro.rate += 1; });
+  const c1 = g.assets.curve();
+  const after = g.econ.valueOf(b10, g.econ.ctx());
+  assert.ok(after < before, `10-jährige verliert (${before.toFixed(2)} → ${after.toFixed(2)})`);
+  assert.ok(c1.y2 - c0.y2 > c1.y10 - c0.y10 && c1.y10 > c0.y10, 'kurzes Ende reagiert stärker (Abflachung)');
+  const y = g.assets.info(b10).yield;
+  assert.ok(y > 2 && y < 8, `Rendite plausibel: ${y}`);
+  toContinuous(ctx);
+  g.placeOrder(a, { symbol: 'WIB10', side: 'buy', type: 'market', qty: 100 });
+  assert.equal(a.positions.WIB10.qty, 100);
+  const cash = a.cash;
+  b10.asset.couponStart = g.day - settings.game.quarterDays;
+  g.assets.newDay();
+  assert.ok(Math.abs(a.cash - cash - 100 * 0.75) < 0.01, 'Kupon 3 % / 4 je 100 €');
+  const curve = g.assets.curve();
+  assert.equal(curve.points.length, 9);
+});
+
+test('Übernahme: Angebot eingepreist, Andienung wird zum Angebotspreis abgerechnet', async () => {
+  const ctx = setup();
+  const { g } = ctx;
+  const a = await player(g, 'Andiener');
+  toContinuous(ctx);
+  g.placeOrder(a, { symbol: 'GRNH', side: 'buy', type: 'market', qty: 50 });
+  const fvBefore = g.econ.valueOf(g.stocks.get('GRNH'), g.econ.ctx());
+  const o = g.corp.takeover('GRNH', 'HLIO');
+  const expect = o.p * o.price + (1 - o.p) * fvBefore;
+  assert.ok(Math.abs(g.econ.valueOf(g.stocks.get('GRNH'), g.econ.ctx()) / expect - 1) < 0.02, 'Angebot mit Erfolgswahrscheinlichkeit eingepreist');
+  assert.equal(g.company('GRNH', a.id).corporate.offer.role, 'target');
+  g.corp.tender(a, 'GRNH', 50);
+  assert.throws(() => g.corp.tender(a, 'GRNH', 51), /nur 50/);
+  o.p = 1; o.endDay = g.day;
+  const cash = a.cash;
+  g.corp.newDay();
+  assert.equal(a.positions.GRNH?.qty ?? 0, 0);
+  assert.ok(Math.abs(a.cash - cash - 50 * o.price) < 0.01);
+  assert.ok(g.stocks.get('GRNH').control, 'Abfindungsangebot');
+});
+
+test('Szenario und Neustart: Ausgangslage wirkt, Politik/Anleihen/Angebote überstehen den Neustart', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-g-'));
+  const ctx = setup(dir);
+  const { g } = ctx;
+  const { applyScenario } = await import('./scenarios.js');
+  applyScenario(g, 'kiblase');
+  assert.equal(g.season.scenario.id, 'kiblase');
+  assert.ok(g.stocks.get('NVLT').mis > 0.25);
+  const p = await player(g, 'Politiker');
+  g.gov.found(p, { name: 'Neustartpartei', short: 'NSP' });
+  g.corp.takeover('KRMA', 'NVLT');
+  step(ctx, 3);
+  g.flush(true);
+  const g2 = new Game({ store: new Store(dir), now: () => ctx.clock.t });
+  assert.equal(g2.season.scenario.id, 'kiblase');
+  assert.equal(g2.gov.parties[0].short, 'NSP');
+  assert.equal(g2.players.get(p.id).party, g2.gov.parties[0].id);
+  assert.equal(g2.corp.offers[0].target, 'KRMA');
+  assert.ok(g2.stocks.get('WIB10').asset.couponStart >= 0);
+  assert.ok(Math.abs(g2.stocks.get('WIB10').last - g.stocks.get('WIB10').last) < 0.01);
 });
 
 test('Saisonende: Rückblick, Ruhmeshalle, Reset, Liga', async () => {

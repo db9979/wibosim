@@ -20,6 +20,7 @@ export const ACHIEVEMENTS = {
   season_gold:   { icon: '🥇', title: 'Saisonsieger',         desc: 'Platz 1 am Saisonende' },
   season_silver: { icon: '🥈', title: 'Vizemeister',          desc: 'Platz 2 am Saisonende' },
   season_bronze: { icon: '🥉', title: 'Podium',               desc: 'Platz 3 am Saisonende' },
+  tournament_win:{ icon: '🏆', title: 'Turniersieger',        desc: 'Gewinne ein Turnier im K.-o.-System' },
 };
 
 const SECTOR_OF = {};

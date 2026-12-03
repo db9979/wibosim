@@ -90,7 +90,7 @@ export class Exchange {
       const shortQty = qty - Math.max(0, have);
       if (shortQty > 0) {
         if (!cfg.shortingEnabled) throw new Error('Leerverkäufe sind derzeit deaktiviert');
-        if (acc.rules?.noShort) throw new Error('In diesem Battle-Modus sind Leerverkäufe nicht erlaubt');
+        if (acc.rules?.noShort) throw new Error(acc.kind === 'fund' ? 'Clan-Fonds dürfen keine Leerverkäufe tätigen' : 'In diesem Battle-Modus sind Leerverkäufe nicht erlaubt');
         const left = m.shortCapacity - res.shortNotional;
         if (shortQty * px > left + 1e-6) {
           throw new Error(`Margin reicht nicht: max. ${fmt(Math.max(0, left))} € zusätzliches Short-Volumen (${Math.round(cfg.initialMargin * 100)} % Sicherheitsleistung, offene Orders eingerechnet)`);
@@ -123,6 +123,7 @@ export class Exchange {
       if (Math.abs(price / s.last - 1) > 0.2) throw new Error('Limit weicht mehr als 20 % vom Kurs ab');
     }
     this.#checkLock(acc, s, o.side);
+    g.gov?.checkTrade(p, s, o.side, acc);
     if (COND_TYPES.has(type)) return this.#placeConditional(p, acc, s, { ...o, type, qty, price });
 
     const tif = TIFS.has(o.tif) ? o.tif : 'day';
@@ -442,7 +443,7 @@ export class Exchange {
       this.#dayStats(acc).fills++;
       g.recordFill({ ts: t.ts, owner, account: acc.id, symbol: s.symbol, side, qty: t.qty, price: t.price, fee, realized, kind: t.auction ? 'auction' : 'trade' });
       g.markDirty(acc);
-      g.sendTo(owner, { type: 'fill', side, symbol: s.symbol, qty: t.qty, price: t.price, account: acc.owner ? 'battle' : 'main', realized, auction: !!t.auction, maker: !taker, fee });
+      g.sendTo(owner, { type: 'fill', side, symbol: s.symbol, qty: t.qty, price: t.price, account: acc.kind === 'fund' ? 'fund' : acc.owner ? 'battle' : 'main', realized, auction: !!t.auction, maker: !taker, fee });
       const p = g.players.get(owner);
       if (p) {
         g.prog.event(p, 'trade');
@@ -477,6 +478,7 @@ export class Exchange {
       g.findings(g.reg.checkTrade({
         buyerOwner: bo, sellerOwner: so, price: t.price, qty: t.qty, mid: t.auction ? t.price : (s.midBefore ?? s.last),
         battleOpponents: opponents, sameIp: g.sharedIp(bo, so), advNotional: s.turnoverAvg ?? 1e6,
+        buyerFund: buyer.kind === 'fund', sellerFund: seller.kind === 'fund',
       }));
     }
   }
@@ -548,6 +550,7 @@ export class Exchange {
   #checkMargins() {
     const g = this.g, cfg = this.cfg;
     for (const acc of g.allAccounts()) {
+      if (acc.kind === 'fund' && !(acc.totalUnits > 0)) continue;   // leerer Clan-Fonds (Eigenkapital 0) ist kein Margin-Fall
       const hasShort = Object.values(acc.positions).some((p) => p.qty < 0);
       const m = g.margin(acc);
       const owner = g.players.get(g.ownerOf(acc));
@@ -674,7 +677,8 @@ export class Exchange {
 
   // ================================================================ Dividende
   /** Ex-Tag: Dividende buchen, Kurs/Trigger anpassen, ruhende Spielerorders löschen (Xetra-Praxis) */
-  exDividend(s, amount) {
+  exDividend(s, amount, label = 'Dividende') {
+    const coupon = label === 'Kupon';
     const g = this.g;
     let holders = 0;
     for (const acc of g.allAccounts()) {
@@ -684,10 +688,10 @@ export class Exchange {
       acc.cash += pay; acc.realized += pay;
       holders++;
       const owner = g.ownerOf(acc);
-      g.recordFill({ ts: this.now(), owner, account: acc.id, symbol: s.symbol, side: 'div', qty: pos.qty, price: amount, fee: 0, realized: pay, kind: 'dividend' });
+      g.recordFill({ ts: this.now(), owner, account: acc.id, symbol: s.symbol, side: 'div', qty: pos.qty, price: amount, fee: 0, realized: pay, kind: coupon ? 'coupon' : 'dividend' });
       g.markDirty(acc);
       g.sendTo(owner, { type: 'dividend', symbol: s.symbol, amount: pay });
-      if (pay > 0 && !acc.owner) {
+      if (pay > 0 && !acc.owner && !coupon) {
         const p = g.players.get(owner);
         p.dividendCount = (p.dividendCount ?? 0) + 1;
         g.prog.event(p, 'dividend');
@@ -697,7 +701,7 @@ export class Exchange {
     for (const o of s.book.removeWhere((o) => !isBot(o.ownerId), 'cancelled')) {
       const acc = g.account(o.ownerId);
       if (acc) g.markDirty(acc);
-      g.notify(o.group, { kind: 'order', title: `Order ${s.symbol} gelöscht`, text: `Am Ex-Dividenden-Tag werden ruhende Orders gelöscht (${o.side === 'buy' ? 'Kauf' : 'Verkauf'} ${o.qty - o.filled} Stück).` });
+      g.notify(o.group, { kind: 'order', title: `Order ${s.symbol} gelöscht`, text: `Am Ex-Tag (${label}) werden ruhende Orders gelöscht (${o.side === 'buy' ? 'Kauf' : 'Verkauf'} ${o.qty - o.filled} Stück).` });
     }
     for (const c of this.condOrders) {
       if (c.symbol !== s.symbol) continue;
@@ -709,7 +713,7 @@ export class Exchange {
     s.last = Math.max(0.01, roundTick(s.last - amount));
     s.prevClose = Math.max(0.01, s.prevClose - amount);
     s.refAuction = Math.max(0.01, (s.refAuction ?? s.last) - amount);
-    g.log('market', `${s.symbol} ex Dividende ${fmt(amount)} € (${holders} Depots)`);
+    g.log('market', `${s.symbol} ex ${label} ${fmt(amount)} € (${holders} Depots)`);
   }
 
   // ================================================================ Tagesablauf

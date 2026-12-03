@@ -15,6 +15,11 @@ import { SECTORS } from './world.js';
 import { ACHIEVEMENTS } from './achievements.js';
 import { BATTLE_MODES } from './battles.js';
 import { VIOLATIONS } from './regulator.js';
+import { ASSET_CLASSES } from './assets.js';
+import { scenarioList } from './scenarios.js';
+import { MINISTRIES, BILL_TEMPLATES, SECTOR_PHRASE } from './world.js';
+import { clubActions } from './clubs.js';
+import { tournamentActions } from './tournaments.js';
 
 const PORT = Number(process.env.PORT ?? 8086);
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
@@ -83,7 +88,7 @@ function portfolioMsg(p) {
   const bt = game.bat.active(p.id);
   const accId = bt && bt.mode !== 'classic' ? (bt.a === p.id ? bt.aAcc : bt.bAcc) : null;
   const bacc = accId && game.battleAccounts.get(accId);
-  return { type: 'portfolio', portfolio: game.portfolio(p), battlePortfolio: bacc ? game.portfolio(bacc) : null, battle: battleFor(p.id) };
+  return { type: 'portfolio', portfolio: game.portfolio(p), battlePortfolio: bacc ? game.portfolio(bacc) : null, battle: battleFor(p.id), fundPortfolio: game.clubs.fundPortfolioFor(p.id) };
 }
 
 (function loop() {
@@ -129,7 +134,9 @@ const ACTIONS = {
   portfolio: (p) => portfolioMsg(need(p)),
   journal: (p) => ({ journal: game.journal(need(p)) }),
   // Markt & Information
-  company: (p, m) => { const c = game.company(String(m.symbol)); if (p) game.prog.event(p, 'company'); return { company: c }; },
+  company: (p, m) => { const c = game.company(String(m.symbol), p?.id ?? null); if (p) game.prog.event(p, 'company'); return { company: c }; },
+  curve: () => ({ curve: game.assets.curve() }),
+  tender: (p, m) => ({ offer: game.corp.tender(need(p), String(m.symbol), m.qty) }),
   candles: (p, m) => { const s = game.stocks.get(String(m.symbol)); if (!s) throw new Error('Unbekannt'); return { candles: s.candles }; },
   calendar: () => ({ calendar: game.calendar() }),
   briefing: (p) => ({ briefing: game.briefing(p) }),
@@ -138,6 +145,17 @@ const ACTIONS = {
   // Politik
   parliament: (p) => ({ parliament: game.pol.view(p?.id) }),
   vote: (p, m) => ({ parliament: game.pol.vote(need(p), m.billId, !!m.yes) }),
+  propose: (p, m) => ({ parliament: game.pol.propose(need(p), { template: m.template, sector: m.sector }) }),
+  cosign: (p, m) => ({ parliament: game.pol.cosign(need(p), String(m.id)) }),
+  withdrawBill: (p, m) => ({ parliament: game.pol.withdraw(need(p), String(m.id)) }),
+  // Regierung, Parteien, Wahlen, Lobby
+  government: (p) => ({ government: game.gov.view(p) }),
+  partyFound: (p, m) => ({ government: game.gov.found(need(p), { name: m.name, short: m.short, pos: m.pos }) }),
+  partyJoin: (p, m) => ({ government: game.gov.join(need(p), String(m.partyId)) }),
+  partyLeave: (p) => ({ government: game.gov.leave(need(p)) }),
+  electionVote: (p, m) => ({ government: game.gov.vote(need(p), String(m.partyId)) }),
+  noConfidenceVote: (p, m) => ({ government: game.gov.voteNoConfidence(need(p), !!m.yes) }),
+  lobby: (p, m) => game.gov.lobbyDonate(need(p), { partyId: String(m.partyId), amount: m.amount, sector: m.sector, direction: m.direction }),
   // Battles
   battles: (p) => ({ battles: game.bat.mine(need(p).id) }),
   challenge: (p, m) => ({ invite: game.bat.challenge(need(p), m.opponent, m.durationMin, m.mode) }),
@@ -156,10 +174,13 @@ const ACTIONS = {
   friends: (p) => ({ friends: game.social.friends(need(p)) }),
   follow: (p, m) => ({ friends: game.social.follow(need(p), m.name) }),
   unfollow: (p, m) => ({ friends: game.social.unfollow(need(p), m.name) }),
-  comments: (p, m) => ({ comments: game.social.comments(m.target) }),
+  comments: (p, m) => ({ comments: game.social.comments(m.target, p) }),
   comment: (p, m) => ({ comment: game.social.postComment(need(p), m.target, m.text) }),
   me: (p) => ({ profile: game.profile(need(p)) }),
   claimAdmin: (p, m) => ({ profile: game.claimAdmin(need(p), m.code) }),
+  // Clans & Fonds, Turniere
+  ...clubActions(game, need),
+  ...tournamentActions(game, need),
 };
 
 // ------------------------------------------------------------ HTTP
@@ -247,6 +268,8 @@ app.get('/api/info', wrap(() => ({
   sectors: SECTORS, achievements: ACHIEVEMENTS, battleModes: BATTLE_MODES, timeModes: TIME_MODES, violations: VIOLATIONS,
   motd: settings.game.motd, startCash: settings.game.startCash, mailEnabled: mailEnabled(),
   fees: { taker: settings.game.feeRate, maker: settings.game.makerFeeRate, fixed: settings.game.fixedFee },
+  assetClasses: ASSET_CLASSES, scenarios: scenarioList(), ministries: MINISTRIES,
+  billTemplates: Object.fromEntries(Object.entries(BILL_TEMPLATES).map(([k, v]) => [k, { label: v.label, axis: v.axis, eff: v.eff, cost: v.cost, legal: v.legal }])), sectorPhrase: SECTOR_PHRASE,
 })));
 app.get('/api/market', wrap(() => game.marketView()));
 app.get('/api/news', wrap(() => game.news));
@@ -264,6 +287,8 @@ app.post('/api/action/:name', apiLimit, optAuth, wrap((req) => {
 app.get('/api/admin/overview', admin, wrap(() => ({
   players: game.adminPlayers(), online: clients.size, season: game.season, day: game.day, phase: game.phaseView(),
   macro: game.econ.publicMacro(), cases: game.cases.slice(0, 100), symbols: [...game.stocks.keys()],
+  stockSymbols: [...game.stocks.values()].filter((s) => s.kind === 'stock').map((s) => s.symbol), scenarios: scenarioList(),
+  scenario: game.season.scenario, government: game.gov.view(), corporate: { offers: game.corp.offers.map((o) => game.corp.offerView(o)), trials: game.corp.trials },
   mailEnabled: mailEnabled(), sectors: Object.fromEntries(Object.entries(SECTORS).map(([k, v]) => [k, v.name])),
   uptime: process.uptime(), memoryMb: Math.round(process.memoryUsage().rss / 1e6), backups: store.backups(),
   comments: store.recentComments(50), tickMs: metrics.tickMs,
@@ -311,7 +336,7 @@ wss.on('connection', (ws, req) => {
   send(ws, {
     type: 'hello', market: game.marketView(), news: game.news.slice(0, 30), events: game.events.slice(0, 30),
     parliament: game.pol.view(), leaderboard: game.prog.leaderboard(), motd: settings.game.motd, sectors: SECTORS,
-    battleModes: BATTLE_MODES, achievements: ACHIEVEMENTS,
+    battleModes: BATTLE_MODES, achievements: ACHIEVEMENTS, government: game.gov.view(), assetClasses: ASSET_CLASSES,
   });
 
   ws.on('message', (raw, isBinary) => {
@@ -340,7 +365,7 @@ wss.on('connection', (ws, req) => {
           c.playerId = pl.id;
           game.noteIp(pl, c.ip);
           return reply(true, {
-            profile: game.profile(pl), ...portfolioMsg(pl), type: 'reply', parliament: game.pol.view(pl.id),
+            profile: game.profile(pl), ...portfolioMsg(pl), type: 'reply', parliament: game.pol.view(pl.id), government: game.gov.view(pl),
             battles: game.bat.mine(pl.id), quests: game.prog.quests(pl), inbox: game.social.inbox(pl),
           });
         }

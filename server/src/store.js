@@ -153,7 +153,7 @@ export class Store {
 
   /** Kennzahlen fürs Journal: Trefferquote, Ø Gewinn/Verlust, bester/schlechtester Trade */
   journalStats(owner, season) {
-    const closes = this.db.prepare("SELECT realized, symbol FROM fills WHERE owner = ? AND season = ? AND kind = 'trade' AND realized != 0 AND account NOT LIKE 'b:%'").all(owner, season);
+    const closes = this.db.prepare("SELECT realized, symbol FROM fills WHERE owner = ? AND season = ? AND kind = 'trade' AND realized != 0 AND account NOT LIKE 'b:%' AND account NOT LIKE 'f:%'").all(owner, season);
     const wins = closes.filter((r) => r.realized > 0);
     const losses = closes.filter((r) => r.realized < 0);
     const sum = (a) => a.reduce((x, r) => x + r.realized, 0);

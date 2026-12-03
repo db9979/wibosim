@@ -5,14 +5,15 @@ import { gauss, clamp } from './util.js';
 export const SECTORS = {
   // rateEps: Gewinnwirkung je Prozentpunkt Zins (Banken verdienen an Zinsmarge) · gdpSens: Konjunkturbeta
   // pe: typisches KGV · payout: Ausschüttungsquote · pricing/cost: Preissetzungsmacht bzw. Kostenanteil bei Inflation
-  tech:     { name: 'Technologie',  rateEps: 0,     gdpSens: 1.4, pe: 28, payout: 0.15, pricing: 0.6, cost: 0.3 },
-  energy:   { name: 'Energie',      rateEps: 0,     gdpSens: 0.8, pe: 12, payout: 0.60, pricing: 1.0, cost: 0.5 },
-  auto:     { name: 'Automobil',    rateEps: -0.02, gdpSens: 1.5, pe: 8,  payout: 0.40, pricing: 0.4, cost: 0.8 },
-  banks:    { name: 'Banken',       rateEps: 0.08,  gdpSens: 1.1, pe: 10, payout: 0.50, pricing: 0.5, cost: 0.3 },
-  pharma:   { name: 'Pharma',       rateEps: 0,     gdpSens: 0.3, pe: 18, payout: 0.45, pricing: 0.7, cost: 0.4 },
-  consumer: { name: 'Konsum',       rateEps: -0.01, gdpSens: 0.9, pe: 16, payout: 0.50, pricing: 0.5, cost: 0.7 },
-  industry: { name: 'Industrie',    rateEps: -0.01, gdpSens: 1.3, pe: 14, payout: 0.45, pricing: 0.5, cost: 0.8 },
-  defense:  { name: 'Verteidigung', rateEps: 0,     gdpSens: 0.2, pe: 22, payout: 0.35, pricing: 0.8, cost: 0.4 },
+  // oil/fx: Gewinnelastizität ggü. Ölpreis bzw. Dollarkurs (Dollar teurer = Euro schwächer → Exporteure profitieren)
+  tech:     { name: 'Technologie',  rateEps: 0,     gdpSens: 1.4, pe: 28, payout: 0.15, pricing: 0.6, cost: 0.3, oil: 0,     fx: 0.10 },
+  energy:   { name: 'Energie',      rateEps: 0,     gdpSens: 0.8, pe: 12, payout: 0.60, pricing: 1.0, cost: 0.5, oil: 0.45,  fx: -0.05 },
+  auto:     { name: 'Automobil',    rateEps: -0.02, gdpSens: 1.5, pe: 8,  payout: 0.40, pricing: 0.4, cost: 0.8, oil: -0.15, fx: 0.25 },
+  banks:    { name: 'Banken',       rateEps: 0.08,  gdpSens: 1.1, pe: 10, payout: 0.50, pricing: 0.5, cost: 0.3, oil: 0,     fx: 0.02 },
+  pharma:   { name: 'Pharma',       rateEps: 0,     gdpSens: 0.3, pe: 18, payout: 0.45, pricing: 0.7, cost: 0.4, oil: -0.03, fx: 0.15 },
+  consumer: { name: 'Konsum',       rateEps: -0.01, gdpSens: 0.9, pe: 16, payout: 0.50, pricing: 0.5, cost: 0.7, oil: -0.08, fx: -0.10 },
+  industry: { name: 'Industrie',    rateEps: -0.01, gdpSens: 1.3, pe: 14, payout: 0.45, pricing: 0.5, cost: 0.8, oil: -0.12, fx: 0.20 },
+  defense:  { name: 'Verteidigung', rateEps: 0,     gdpSens: 0.2, pe: 22, payout: 0.35, pricing: 0.8, cost: 0.4, oil: 0,     fx: 0.05 },
 };
 
 export const COMPANIES = [
@@ -68,9 +69,12 @@ export function stepMacro(m, dtYears, sentimentHalfLifeYears) {
   else if (m.regime === 'recession' && Math.random() < 0.8 * dtYears) m.regime = 'expansion';
   const realGap = (m.rate - (m.published?.inflation ?? m.inflation)) - 0.5;   // Realzins vs. neutral
   const trend = m.regime === 'recession' ? -1.2 : 1.3;
-  const gdpEq = trend - realGap * 0.4 + m.sentiment * 0.6 + m.eqShift.gdp;
+  // Außenwirtschaft & Staat: Ölpreis und Dollarkurs (log. Abweichung vom Ausgangswert), Risikoaufschlag der Staatsanleihen
+  const ext = m.ext ?? { oil: 0, usd: 0, risk: 0 };
+  const gdpEq = trend - realGap * 0.4 + m.sentiment * 0.6 + m.eqShift.gdp - ext.oil * 1.2 + ext.usd * 0.5 - ext.risk * 0.4;
+  m.gdpEq = gdpEq;
   m.gdp += 1.5 * (gdpEq - m.gdp) * dtYears + 0.9 * sq * gauss();
-  const inflEq = INFL_TARGET + 0.2 - realGap * 0.3 + (m.gdp - TREND_GDP) * 0.3 + m.eqShift.inflation;
+  const inflEq = INFL_TARGET + 0.2 - realGap * 0.3 + (m.gdp - TREND_GDP) * 0.3 + m.eqShift.inflation + ext.oil * 2 + ext.usd * 1;
   m.inflation += 1.0 * (inflEq - m.inflation) * dtYears + 0.5 * sq * gauss();
   const uEq = 5.8 - (m.gdp - TREND_GDP) * 0.5 + m.eqShift.unemployment;
   m.unemployment += 0.8 * (uEq - m.unemployment) * dtYears + 0.2 * sq * gauss();
@@ -116,7 +120,7 @@ export function councilVote(m, { useTrue = true, noise = 0.25 } = {}) {
   const d = useTrue ? m : (m.published ?? m);
   const votes = COUNCIL.map((bias) => {
     const neutral = 0.5 + d.inflation;
-    const ideal = neutral + 0.5 * (d.inflation - INFL_TARGET) + 0.5 * (d.gdp - TREND_GDP) + bias * 0.5 + gauss() * noise;
+    const ideal = neutral + 0.5 * (d.inflation - INFL_TARGET) + 0.5 * (d.gdp - TREND_GDP) + bias * 0.5 + (m.cbBias ?? 0) + gauss() * noise;
     const step = 0.5 * (ideal - m.rate);                  // Zinsglättung (ρ = 0,5)
     return clamp(Math.round(step / 0.25) * 0.25, -0.5, 0.5);
   });
@@ -137,24 +141,71 @@ export function cbExpectation(m, samples = 300) {
 }
 
 // Gesetzesvorlagen. effects: dauerhafte Gewinnwirkung je Sektor · macro: Verschiebung der Gleichgewichte
-// axis: politische Richtung (für ausgewogene Auswahl) · Institutionen sind fiktiv.
+// axis: politische Richtung · cost: Haushaltswirkung in % des BIP p. a. (negativ = Mehreinnahmen)
+// legal: verfassungsrechtliches Risiko (Wahrscheinlichkeit, dass das Verfassungsgericht das Gesetz kippt, falls geklagt wird)
+// keywords: Themen, bei denen echte Nachrichten die Vorlage auf die Tagesordnung bringen · Institutionen sind fiktiv.
 export const BILLS = [
-  { id: 'chips',   title: 'Halbleiter-Förderprogramm (20 Mrd.)',      axis: 'staat',   effects: { tech: 0.05, industry: 0.02 }, macro: { gdp: 0.1, inflation: 0.05 } },
-  { id: 'evtax',   title: 'Kaufprämie für E-Autos',                    axis: 'oeko',    effects: { auto: 0.04, energy: 0.02, consumer: 0.01 }, macro: { gdp: 0.05 } },
-  { id: 'banktax', title: 'Übergewinnsteuer für Banken',               axis: 'staat',   effects: { banks: -0.06 }, macro: {} },
-  { id: 'defense', title: 'Verteidigungsetat auf 3 % des BIP',         axis: 'staat',   effects: { defense: 0.07, industry: 0.02 }, macro: { inflation: 0.05 } },
-  { id: 'h2',      title: 'Wasserstoff-Strategie 2035',                axis: 'oeko',    effects: { energy: 0.06, industry: 0.02 }, macro: { gdp: 0.05 } },
-  { id: 'drugprc', title: 'Preisdeckel für Arzneimittel',              axis: 'staat',   effects: { pharma: -0.06, consumer: 0.01 }, macro: { inflation: -0.05 } },
-  { id: 'vat',     title: 'Mehrwertsteuer-Senkung auf 16 %',           axis: 'markt',   effects: { consumer: 0.05, auto: 0.01 }, macro: { inflation: -0.2, gdp: 0.15 } },
-  { id: 'tariff',  title: 'Strafzölle auf Industrieimporte',           axis: 'staat',   effects: { industry: 0.03, auto: -0.04, consumer: -0.02 }, macro: { inflation: 0.15, gdp: -0.1 } },
-  { id: 'debt',    title: 'Lockerung der Schuldenbremse',              axis: 'staat',   effects: { industry: 0.03, banks: 0.01, tech: 0.02 }, macro: { gdp: 0.2, inflation: 0.15 } },
-  { id: 'aiact',   title: 'Strenge KI-Regulierung',                    axis: 'staat',   effects: { tech: -0.05 }, macro: { gdp: -0.03 } },
-  { id: 'bureau',  title: 'Bürokratieabbau-Gesetz',                    axis: 'markt',   effects: { industry: 0.02, consumer: 0.02, tech: 0.01 }, macro: { gdp: 0.1 } },
-  { id: 'co2',     title: 'Höherer CO₂-Preis ab nächstem Jahr',        axis: 'oeko',    effects: { energy: -0.03, auto: -0.03, industry: -0.03, tech: 0.01 }, macro: { inflation: 0.1 } },
-  { id: 'minwage', title: 'Anhebung des Mindestlohns',                 axis: 'staat',   effects: { consumer: -0.02, auto: -0.01 }, macro: { inflation: 0.1, unemployment: 0.1 } },
-  { id: 'corptax', title: 'Senkung der Unternehmenssteuer',            axis: 'markt',   effects: { tech: 0.03, industry: 0.03, banks: 0.03, consumer: 0.02, auto: 0.02 }, macro: { gdp: 0.1, inflation: 0.05 } },
-  { id: 'bankreg', title: 'Lockerung der Eigenkapitalregeln für Banken', axis: 'markt', effects: { banks: 0.05 }, macro: { gdp: 0.05 } },
-  { id: 'gridexp', title: 'Beschleunigter Netzausbau',                 axis: 'oeko',    effects: { energy: 0.03, industry: 0.03 }, macro: { gdp: 0.05 } },
-  { id: 'pharmrd', title: 'Forschungszulage für Pharma',               axis: 'markt',   effects: { pharma: 0.05 }, macro: {} },
-  { id: 'retire',  title: 'Rentenreform mit späterem Eintritt',        axis: 'markt',   effects: { consumer: -0.01, banks: 0.01 }, macro: { unemployment: -0.1, gdp: 0.05 } },
+  { id: 'chips',   title: 'Halbleiter-Förderprogramm (20 Mrd.)',      axis: 'staat', cost: 0.5,  legal: 0,    effects: { tech: 0.05, industry: 0.02 }, macro: { gdp: 0.1, inflation: 0.05 }, keywords: ['chip', 'halbleiter', 'semiconductor'] },
+  { id: 'evtax',   title: 'Kaufprämie für E-Autos',                    axis: 'oeko',  cost: 0.3,  legal: 0,    effects: { auto: 0.04, energy: 0.02, consumer: 0.01 }, macro: { gdp: 0.05 }, keywords: ['e-auto', 'elektroauto', 'electric vehicle', ' ev '] },
+  { id: 'banktax', title: 'Übergewinnsteuer für Banken',               axis: 'staat', cost: -0.3, legal: 0.3,  effects: { banks: -0.06 }, macro: {}, keywords: ['bankgewinn', 'übergewinn', 'windfall'] },
+  { id: 'defense', title: 'Verteidigungsetat auf 3 % des BIP',         axis: 'staat', cost: 0.8,  legal: 0,    effects: { defense: 0.07, industry: 0.02 }, macro: { inflation: 0.05 }, keywords: ['rüstung', 'verteidigung', 'nato', 'defence', 'defense', 'militär'] },
+  { id: 'h2',      title: 'Wasserstoff-Strategie 2035',                axis: 'oeko',  cost: 0.3,  legal: 0,    effects: { energy: 0.06, industry: 0.02 }, macro: { gdp: 0.05 }, keywords: ['wasserstoff', 'hydrogen'] },
+  { id: 'drugprc', title: 'Preisdeckel für Arzneimittel',              axis: 'staat', cost: -0.1, legal: 0.2,  effects: { pharma: -0.06, consumer: 0.01 }, macro: { inflation: -0.05 }, keywords: ['arzneimittel', 'medikament', 'drug price', 'pharma'] },
+  { id: 'vat',     title: 'Mehrwertsteuer-Senkung auf 16 %',           axis: 'markt', cost: 0.9,  legal: 0,    effects: { consumer: 0.05, auto: 0.01 }, macro: { inflation: -0.2, gdp: 0.15 }, keywords: ['mehrwertsteuer', 'vat', 'konsum'] },
+  { id: 'tariff',  title: 'Strafzölle auf Industrieimporte',           axis: 'staat', cost: -0.2, legal: 0.1,  effects: { industry: 0.03, auto: -0.04, consumer: -0.02 }, macro: { inflation: 0.15, gdp: -0.1 }, keywords: ['zoll', 'zölle', 'tariff', 'handelskrieg'] },
+  { id: 'debt',    title: 'Lockerung der Schuldenbremse',              axis: 'staat', cost: 1.0,  legal: 0.35, effects: { industry: 0.03, banks: 0.01, tech: 0.02 }, macro: { gdp: 0.2, inflation: 0.15 }, keywords: ['schuldenbremse', 'haushalt', 'budget', 'schulden'] },
+  { id: 'aiact',   title: 'Strenge KI-Regulierung',                    axis: 'staat', cost: 0,    legal: 0.1,  effects: { tech: -0.05 }, macro: { gdp: -0.03 }, keywords: ['ki-', 'künstliche intelligenz', ' ai ', 'artificial intelligence'] },
+  { id: 'bureau',  title: 'Bürokratieabbau-Gesetz',                    axis: 'markt', cost: -0.05, legal: 0,   effects: { industry: 0.02, consumer: 0.02, tech: 0.01 }, macro: { gdp: 0.1 }, keywords: ['bürokratie', 'regulierung'] },
+  { id: 'co2',     title: 'Höherer CO₂-Preis ab nächstem Jahr',        axis: 'oeko',  cost: -0.4, legal: 0,    effects: { energy: -0.03, auto: -0.03, industry: -0.03, tech: 0.01 }, macro: { inflation: 0.1 }, keywords: ['co2', 'klima', 'emission', 'climate'] },
+  { id: 'minwage', title: 'Anhebung des Mindestlohns',                 axis: 'staat', cost: -0.05, legal: 0,   effects: { consumer: -0.02, auto: -0.01 }, macro: { inflation: 0.1, unemployment: 0.1 }, keywords: ['mindestlohn', 'minimum wage', 'löhne'] },
+  { id: 'corptax', title: 'Senkung der Unternehmenssteuer',            axis: 'markt', cost: 0.6,  legal: 0,    effects: { tech: 0.03, industry: 0.03, banks: 0.03, consumer: 0.02, auto: 0.02 }, macro: { gdp: 0.1, inflation: 0.05 }, keywords: ['unternehmenssteuer', 'corporate tax', 'steuerreform'] },
+  { id: 'bankreg', title: 'Lockerung der Eigenkapitalregeln für Banken', axis: 'markt', cost: 0, legal: 0.05, effects: { banks: 0.05 }, macro: { gdp: 0.05 }, keywords: ['eigenkapital', 'bankenaufsicht', 'basel'] },
+  { id: 'gridexp', title: 'Beschleunigter Netzausbau',                 axis: 'oeko',  cost: 0.4,  legal: 0.05, effects: { energy: 0.03, industry: 0.03 }, macro: { gdp: 0.05 }, keywords: ['stromnetz', 'netzausbau', 'grid'] },
+  { id: 'pharmrd', title: 'Forschungszulage für Pharma',               axis: 'markt', cost: 0.15, legal: 0,    effects: { pharma: 0.05 }, macro: {}, keywords: ['forschung', 'impfstoff', 'vaccine'] },
+  { id: 'retire',  title: 'Rentenreform mit späterem Eintritt',        axis: 'markt', cost: -0.4, legal: 0.15, effects: { consumer: -0.01, banks: 0.01 }, macro: { unemployment: -0.1, gdp: 0.05 }, keywords: ['rente', 'pension'] },
+  { id: 'oilres',  title: 'Strategische Ölreserve aufstocken',         axis: 'staat', cost: 0.2,  legal: 0,    effects: { energy: 0.02 }, macro: { inflation: 0.03 }, keywords: ['öl', 'oil', 'opec', 'erdöl'] },
+  { id: 'export',  title: 'Exportkreditgarantien ausweiten',           axis: 'markt', cost: 0.1,  legal: 0,    effects: { industry: 0.03, auto: 0.02, pharma: 0.01 }, macro: { gdp: 0.05 }, keywords: ['export', 'handel', 'trade'] },
+  { id: 'wealth',  title: 'Vermögensabgabe für Großvermögen',          axis: 'staat', cost: -0.5, legal: 0.4,  effects: { banks: -0.02, consumer: 0.01 }, macro: { gdp: -0.05 }, keywords: ['vermögensteuer', 'vermögen', 'wealth tax'] },
 ];
+
+// ================================================================ Politische Landschaft (fiktiv)
+// pos: Haltung auf den drei Achsen der Vorlagen (−1 lehnt ab … +1 unterstützt) · base: langfristiger Wähleranteil
+export const NPC_PARTIES = [
+  { id: 'wvp', name: 'Wiborische Volkspartei',  short: 'WVP', color: '#4a7bd0', pos: { markt: 0.35, staat: -0.05, oeko: -0.2 }, base: 0.27 },
+  { id: 'suw', name: 'Soziale Union Wiboriens', short: 'SUW', color: '#d0463b', pos: { markt: -0.5, staat: 0.65, oeko: 0.2 },  base: 0.23 },
+  { id: 'ga',  name: 'Grüne Allianz',           short: 'GA',  color: '#2fa36b', pos: { markt: -0.2, staat: 0.3, oeko: 0.9 },   base: 0.15 },
+  { id: 'bb',  name: 'Bürgerbund',              short: 'BB',  color: '#9b6bc9', pos: { markt: -0.15, staat: 0.4, oeko: -0.75 }, base: 0.13 },
+  { id: 'lmp', name: 'Liberale Marktpartei',    short: 'LMP', color: '#e0b020', pos: { markt: 0.9, staat: -0.65, oeko: -0.1 }, base: 0.11 },
+];
+export const OTHERS_SHARE = 0.11;     // Kleinparteien unter der Sperrklausel
+export const SEATS = 200;
+export const THRESHOLD = 0.05;
+export const PARTY_COLORS = ['#e67e22', '#16a085', '#c0392b', '#2980b9', '#8e44ad', '#7f8c8d', '#d35400', '#27ae60', '#f39c12', '#2c3e50'];
+
+// Ministerien: wer ein Ressort führt, darf Aktien aus den zugeordneten Sektoren nur noch abbauen (Interessenkonflikt)
+export const MINISTRIES = [
+  { id: 'fin',     name: 'Finanzministerium',                  sectors: ['banks'] },
+  { id: 'wirt',    name: 'Wirtschaftsministerium',             sectors: ['industry', 'auto'] },
+  { id: 'energie', name: 'Ministerium für Energie und Klima',  sectors: ['energy'] },
+  { id: 'gesund',  name: 'Gesundheitsministerium',             sectors: ['pharma'] },
+  { id: 'digital', name: 'Digitalministerium',                 sectors: ['tech'] },
+  { id: 'vert',    name: 'Verteidigungsministerium',           sectors: ['defense'] },
+  { id: 'verbr',   name: 'Ministerium für Verbraucherschutz',  sectors: ['consumer'] },
+];
+export const NPC_FIRST = ['Anna', 'Jonas', 'Mira', 'Theo', 'Lena', 'Karim', 'Sofia', 'Paul', 'Ida', 'Malte', 'Nora', 'Emil', 'Frieda', 'Yusuf', 'Greta', 'Lukas'];
+export const NPC_LAST = ['Brenner', 'Okafor', 'Lindqvist', 'Haberland', 'Novak', 'Seidel', 'Aydın', 'Marquardt', 'Valente', 'Kowalski', 'Rautenberg', 'Fischbach', 'Demir', 'Hollstein'];
+
+// Bausteine für Gesetzesvorlagen von Spielern (keine Freitexte → keine Moderation nötig)
+export const SECTOR_PHRASE = {
+  tech: 'für die Digitalwirtschaft', energy: 'für die Energiewirtschaft', auto: 'für die Automobilindustrie', banks: 'für Banken',
+  pharma: 'für die Pharmabranche', consumer: 'für den Einzelhandel', industry: 'für die Industrie', defense: 'für die Rüstungsindustrie',
+};
+export const BILL_TEMPLATES = {
+  foerder: { label: 'Förderprogramm',          title: 'Förderprogramm',              axis: 'staat', eff: 0.04,  cost: 0.3,  legal: 0,    macro: { gdp: 0.05, inflation: 0.03 } },
+  steuer:  { label: 'Steuererleichterung',     title: 'Steuererleichterungen',       axis: 'markt', eff: 0.035, cost: 0.25, legal: 0,    macro: { gdp: 0.04 } },
+  dereg:   { label: 'Bürokratieentlastung',    title: 'Bürokratieentlastung',        axis: 'markt', eff: 0.03,  cost: 0,    legal: 0,    macro: { gdp: 0.03 } },
+  abgabe:  { label: 'Sonderabgabe',            title: 'Sonderabgabe',                axis: 'staat', eff: -0.05, cost: -0.3, legal: 0.25, macro: {} },
+  regul:   { label: 'Strengere Regulierung',   title: 'Strengere Regulierung',       axis: 'staat', eff: -0.04, cost: 0,    legal: 0.1,  macro: { gdp: -0.02 } },
+  klima:   { label: 'Klimaschutzauflagen',     title: 'Klimaschutzauflagen',         axis: 'oeko',  eff: -0.03, cost: -0.05, legal: 0.05, macro: { inflation: 0.03 } },
+  gruen:   { label: 'Grüne Investitionsoffensive', title: 'Grüne Investitionsoffensive', axis: 'oeko', eff: 0.035, cost: 0.35, legal: 0, macro: { gdp: 0.04 } },
+};

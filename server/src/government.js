@@ -1,0 +1,588 @@
+// Republik Wiborien (fiktiv): Parteien, Umfragen, Wahlen, Koalitionsbildung, Ministerien mit
+// Handelsbeschränkungen, Lobbyregister, Staatshaushalt mit Risikoaufschlag und Misstrauensvotum.
+// Die Legislatur entspricht einer Saison; gewählt wird zur Saisonmitte.
+import { NPC_PARTIES, OTHERS_SHARE, SEATS, THRESHOLD, PARTY_COLORS, MINISTRIES, NPC_FIRST, NPC_LAST, SECTORS, BILLS, TREND_GDP } from './world.js';
+import { rnd, gauss, clamp, fmt, uid, cleanText, normCdf } from './util.js';
+
+const AXES = ['markt', 'staat', 'oeko'];
+const INSTITUTES = ['Meinungsinstitut Nordlicht', 'Demoskop Wiborien', 'Institut Wahlpuls'];
+const PARTY_NAME_RE = /^[\p{L}\p{N} .,'&-]{3,32}$/u;
+const SHORT_RE = /^[A-ZÄÖÜ0-9]{2,5}$/u;
+export const LOBBY_MIN = 5000;
+export const FOUND_COST = 5000;
+export const MIN_MEMBERS_BALLOT = 3;
+
+const RATINGS = [[0.05, 'AAA'], [0.3, 'AA'], [0.8, 'A'], [1.6, 'BBB'], [3, 'BB'], [Infinity, 'B']];
+const ratingOf = (rp) => RATINGS.find(([lim]) => rp < lim)[1];
+
+/** Zustimmung einer Partei zu einer Vorlage (0…1) */
+export function supportOf(party, bill, { gov = false, agenda = false } = {}) {
+  let s = 0.5 + 0.45 * (party.pos?.[bill.axis] ?? 0);
+  // Kostspielige Vorlagen stoßen bei Haushaltsdisziplin (markt) auf Widerstand, Einnahmen bei Staatsnähe auf Zustimmung
+  s -= 0.08 * (bill.cost ?? 0) * (party.pos?.markt ?? 0);
+  if (gov && agenda) s = Math.max(s, 0.92);           // Koalitionsdisziplin bei Vorhaben aus dem Koalitionsvertrag
+  else if (gov && bill.byOpposition) s -= 0.15;       // Regierung blockt Oppositionsanträge eher
+  return clamp(s, 0.03, 0.97);
+}
+
+export class Government {
+  constructor(g, saved) {
+    this.g = g;
+    const sv = saved ?? {};
+    this.npc = sv.npc ?? Object.fromEntries(NPC_PARTIES.map((p) => [p.id, { latent: Math.log(p.base) }]));
+    this.parties = sv.parties ?? [];                 // Spielerparteien
+    this.seats = sv.seats ?? null;                   // {partyId: Sitze}
+    this.lastResult = sv.lastResult ?? null;
+    this.coalition = sv.coalition ?? null;           // {parties[], leader, head, agenda[], formedAt, approval}
+    this.ministers = sv.ministers ?? [];             // [{ministry, partyId, pid?, name}]
+    this.polls = sv.polls ?? [];                     // veröffentlichte Umfragen
+    this.election = sv.election ?? null;             // {at, votes{pid: partyId}, done}
+    this.lobby = sv.lobby ?? [];                     // Lobbyregister
+    this.interest = sv.interest ?? {};               // {sector: Betrag mit Vorzeichen} – abklingend
+    this.budget = sv.budget ?? { debt: 62, deficit: 1.8, structural: 0.6, rating: 'AA', crisis: false, history: [] };
+    this.chamber = sv.chamber ?? null;               // Länderkammer: gewichtete Haltung
+    this.noConf = sv.noConf ?? null;                 // laufendes Misstrauensvotum
+    this.history = sv.history ?? [];                 // Wahlen & Regierungswechsel
+    if (!this.seats) this.#initialParliament();
+  }
+  get cfg() { return this.g.cfg; }
+  snapshot() {
+    return {
+      npc: this.npc, parties: this.parties, seats: this.seats, lastResult: this.lastResult, coalition: this.coalition,
+      ministers: this.ministers, polls: this.polls.slice(0, 30), election: this.election, lobby: this.lobby.slice(0, 300),
+      interest: this.interest, budget: this.budget, chamber: this.chamber, noConf: this.noConf, history: this.history.slice(0, 30),
+    };
+  }
+
+  #push() { this.g.broadcast({ type: 'government', government: this.view() }); }
+
+  // ================================================================ Parteien
+  allParties() {
+    return [
+      ...NPC_PARTIES.map((p) => ({ ...p, npc: true })),
+      ...this.parties.map((p) => ({ ...p, npc: false })),
+    ];
+  }
+  party(id) { return this.allParties().find((p) => p.id === id) ?? null; }
+  partyOf(p) { return p?.party ? this.parties.find((x) => x.id === p.party) ?? NPC_PARTIES.find((x) => x.id === p.party) ?? null : null; }
+
+  /** Umfragewerte der NPC-Parteien (Anteile inkl. Sonstige), ohne Spielerparteien */
+  npcShares() {
+    const raw = NPC_PARTIES.map((p) => [p.id, Math.exp(this.npc[p.id].latent)]);
+    const sum = raw.reduce((a, [, v]) => a + v, 0);
+    return Object.fromEntries(raw.map(([k, v]) => [k, (v / sum) * (1 - OTHERS_SHARE)]));
+  }
+
+  /** Spielerstimmen: Anteil je Partei unter den abgegebenen Stimmen */
+  #playerVoteShares() {
+    const votes = Object.values(this.election?.votes ?? {});
+    const n = votes.length;
+    const out = {};
+    for (const v of votes) out[v] = (out[v] ?? 0) + 1 / n;
+    return { shares: out, n };
+  }
+
+  #playerWeight(n) {
+    if (n < this.cfg.quorum) return 0;
+    const active = [...this.g.players.values()].filter((p) => !p.banned && (p.lastSeen ?? 0) > this.g.clock.now() - 7 * 86_400_000).length;
+    return this.cfg.playerWeight * Math.min(1, Math.sqrt(n) / Math.sqrt(Math.max(10, active * 0.3)));
+  }
+
+  /** Erwartete Stimmenanteile (Umfrage + Spielerstimmen), Spielerparteien nur mit genug Mitgliedern */
+  projected() {
+    const npc = this.npcShares();
+    const { shares, n } = this.#playerVoteShares();
+    const w = this.#playerWeight(n);
+    const out = {};
+    for (const p of this.allParties()) {
+      if (!p.npc && p.members.length < MIN_MEMBERS_BALLOT) continue;
+      out[p.id] = (1 - w) * (npc[p.id] ?? 0) + w * (shares[p.id] ?? 0);
+    }
+    return { shares: out, weight: w, voters: n };
+  }
+
+  found(p, { name, short, pos } = {}) {
+    if (this.partyOf(p)) throw new Error('Du bist bereits Mitglied einer Partei – erst austreten');
+    name = cleanText(name, 32);
+    short = cleanText(short, 5).toUpperCase();
+    if (!PARTY_NAME_RE.test(name)) throw new Error('Parteiname: 3–32 Zeichen');
+    if (!SHORT_RE.test(short)) throw new Error('Kürzel: 2–5 Großbuchstaben oder Ziffern');
+    const taken = this.allParties().some((x) => x.name.toLowerCase() === name.toLowerCase() || x.short === short);
+    if (taken) throw new Error('Name oder Kürzel ist bereits vergeben');
+    if (this.parties.length >= 20) throw new Error('Es gibt bereits zu viele Parteien');
+    if (p.cash < FOUND_COST) throw new Error(`Gründung kostet ${fmt(FOUND_COST)} € (Registrierung, Satzung, Notar)`);
+    const position = Object.fromEntries(AXES.map((a) => [a, clamp(Number(pos?.[a]) || 0, -1, 1)]));
+    p.cash -= FOUND_COST; p.realized -= FOUND_COST;
+    this.g.recordFill({ ts: this.g.clock.now(), owner: p.id, account: p.id, symbol: '-', side: 'fee', qty: 0, price: 0, fee: FOUND_COST, realized: -FOUND_COST, kind: 'party' });
+    const used = new Set(this.parties.map((x) => x.color));
+    const party = {
+      id: `pp:${uid(3)}`, name, short, color: PARTY_COLORS.find((c) => !used.has(c)) ?? PARTY_COLORS[0], pos: position,
+      founder: p.id, members: [p.id], funds: 0, createdAt: this.g.clock.now(),
+    };
+    this.parties.push(party);
+    p.party = party.id;
+    this.g.markDirty(p); this.g.metaDirty = true;
+    this.g.log('politics', `${p.name} gründet die Partei „${name}“ (${short})`);
+    return this.view(p);
+  }
+
+  join(p, partyId) {
+    if (this.partyOf(p)) throw new Error('Du bist bereits Mitglied einer Partei');
+    const npc = NPC_PARTIES.find((x) => x.id === partyId);
+    const pp = this.parties.find((x) => x.id === partyId);
+    if (!npc && !pp) throw new Error('Unbekannte Partei');
+    if (pp) pp.members.push(p.id);
+    p.party = partyId;
+    this.g.markDirty(p); this.g.metaDirty = true;
+    return this.view(p);
+  }
+
+  leave(p) {
+    const id = p.party;
+    if (!id) throw new Error('Du bist in keiner Partei');
+    const pp = this.parties.find((x) => x.id === id);
+    if (pp) {
+      pp.members = pp.members.filter((m) => m !== p.id);
+      if (pp.founder === p.id) pp.founder = pp.members[0] ?? null;
+      if (!pp.members.length) this.#dissolve(pp);
+    }
+    p.party = null;
+    // Ämter gehen verloren
+    for (const m of this.ministers) if (m.pid === p.id) { m.pid = null; m.name = this.#npcName(); }
+    this.g.markDirty(p); this.g.metaDirty = true;
+    return this.view(p);
+  }
+
+  #dissolve(pp) {
+    this.parties = this.parties.filter((x) => x !== pp);
+    this.g.log('politics', `Die Partei „${pp.name}“ hat sich aufgelöst`);
+    if (this.seats?.[pp.id]) {
+      // Mandate fallen an die größte Partei (vereinfacht: Nachrücker anderer Listen)
+      const top = Object.entries(this.seats).filter(([k]) => k !== pp.id).sort((a, b) => b[1] - a[1])[0];
+      if (top) this.seats[top[0]] += this.seats[pp.id];
+      delete this.seats[pp.id];
+    }
+    if (this.coalition?.parties.includes(pp.id)) this.#formGovernment('Koalition nach Parteiauflösung neu gebildet');
+    for (const v of Object.keys(this.election?.votes ?? {})) if (this.election.votes[v] === pp.id) delete this.election.votes[v];
+  }
+
+  dropPlayer(pid) {
+    const p = this.g.players.get(pid);
+    if (p?.party) try { this.leave(p); } catch { /* egal */ }
+    if (this.election?.votes) delete this.election.votes[pid];
+  }
+
+  // ================================================================ Umfragen & Wahl
+  /** Tägliche Drift der Wählergunst: Regierung wird für Arbeitslosigkeit, Inflation und Haushaltskrise abgestraft */
+  #driftPolls(dtYears) {
+    const m = this.g.macro;
+    const pub = m.published ?? m;
+    const econ = 0.03 * (pub.gdp - TREND_GDP) - 0.04 * (pub.unemployment - 5.8) - 0.03 * Math.max(0, pub.inflation - 2.5) - (this.budget.crisis ? 0.06 : 0);
+    const gov = new Set(this.coalition?.parties ?? []);
+    for (const p of NPC_PARTIES) {
+      const st = this.npc[p.id];
+      const mean = Math.log(p.base);
+      const k = 0.8;   // Rückkehr zum Stammwähleranteil (Spieljahre⁻¹)
+      st.latent += (k * (mean - st.latent) + (gov.has(p.id) ? econ : -econ * 0.3)) * dtYears + 0.12 * Math.sqrt(dtYears) * gauss();
+      st.latent = clamp(st.latent, Math.log(0.02), Math.log(0.5));
+    }
+  }
+
+  #publishPoll() {
+    const proj = this.projected().shares;
+    const inst = INSTITUTES[Math.floor(Math.random() * INSTITUTES.length)];
+    const shares = Object.fromEntries(Object.entries(proj).map(([k, v]) => [k, clamp(v + gauss() * 0.012, 0, 1)]));
+    const poll = { ts: this.g.clock.now(), day: this.g.day, institute: inst, shares };
+    this.polls.unshift(poll);
+    if (this.polls.length > 40) this.polls.pop();
+    this.g.metaDirty = true;
+    this.#push();
+    return poll;
+  }
+
+  /** Wahltermin: Mitte der Saison */
+  #ensureElection() {
+    const s = this.g.season;
+    const at = s.startedAt + (s.endsAt - s.startedAt) * 0.5;
+    if (!this.election || (this.election.done && this.election.season !== s.n)) {
+      this.election = { season: s.n, at, votes: {}, done: this.g.clock.now() > at };
+      this.g.metaDirty = true;
+    }
+  }
+
+  vote(p, partyId) {
+    this.#ensureElection();
+    const e = this.election;
+    if (e.done) throw new Error('Die Wahl dieser Legislatur ist bereits vorbei');
+    const party = this.party(partyId);
+    if (!party) throw new Error('Unbekannte Partei');
+    if (!party.npc && party.members.length < MIN_MEMBERS_BALLOT) throw new Error(`Die Partei steht nicht auf dem Wahlzettel (mindestens ${MIN_MEMBERS_BALLOT} Mitglieder nötig)`);
+    if (!(p.id in e.votes)) this.g.prog.event(p, 'vote');
+    e.votes[p.id] = partyId;
+    this.g.metaDirty = true;
+    return this.view(p);
+  }
+
+  /** Sitzverteilung nach Sainte-Laguë mit 5-%-Hürde */
+  static allocate(shares) {
+    const eligible = Object.entries(shares).filter(([, v]) => v >= THRESHOLD);
+    const seats = Object.fromEntries(eligible.map(([k]) => [k, 0]));
+    if (!eligible.length) return seats;
+    for (let i = 0; i < SEATS; i++) {
+      let best = null, bq = -1;
+      for (const [k, v] of eligible) { const q = v / (2 * seats[k] + 1); if (q > bq) { bq = q; best = k; } }
+      seats[best]++;
+    }
+    return seats;
+  }
+
+  #initialParliament() {
+    const shares = this.npcShares();
+    this.seats = Government.allocate(shares);
+    this.lastResult = { ts: this.g.clock.now(), shares, seats: this.seats, turnout: 0, initial: true };
+    this.chamber = this.#chamberFrom(shares);
+    this.#formGovernment(null, true);
+  }
+
+  #chamberFrom(shares) {
+    // Länderkammer: Landesregierungen spiegeln die Stimmung mit Verzögerung und Streuung
+    const pos = Object.fromEntries(AXES.map((a) => [a, 0]));
+    let tot = 0;
+    for (const [id, v] of Object.entries(shares)) {
+      const party = this.party(id);
+      if (!party) continue;
+      const w = v * rnd(0.7, 1.3);
+      tot += w;
+      for (const a of AXES) pos[a] += w * (party.pos[a] ?? 0);
+    }
+    for (const a of AXES) pos[a] = tot ? pos[a] / tot : 0;
+    return { pos, formedAt: this.g.clock.now() };
+  }
+
+  #hold() {
+    const e = this.election;
+    const proj = this.projected();
+    const before = this.coalition ? { ...this.coalition } : null;
+    const expectedMarkt = this.#marketFriendliness(this.#bestCoalition(Government.allocate(this.#pollAverage())));
+    const shares = {};
+    for (const [k, v] of Object.entries(proj.shares)) shares[k] = clamp(v + gauss() * 0.015, 0, 1);
+    this.seats = Government.allocate(shares);
+    this.lastResult = { ts: this.g.clock.now(), shares, seats: this.seats, turnout: proj.voters, weight: proj.weight, season: e.season };
+    e.done = true;
+    this.chamber = this.#chamberFrom(shares);
+    const txt = this.#formGovernment('Neue Regierung nach der Parlamentswahl');
+    const top = Object.entries(this.seats).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${this.party(k)?.short ?? k} ${v}`).join(' · ');
+    this.g.addNews({ id: `wahl-${this.g.clock.now()}`, title: `Wahl in Wiborien: ${top} Sitze. ${txt}`, source: 'Wahlleitung Wiborien', real: false, sentiment: 0, sectors: [], ts: this.g.clock.now() }, false);
+    // Markt bewertet die Überraschung: wirtschaftsfreundlicher als erwartet → Stimmung hoch
+    const surprise = this.#marketFriendliness(this.coalition) - expectedMarkt;
+    this.g.macro.sentiment = clamp(this.g.macro.sentiment + surprise * 0.5, -1, 1);
+    for (const s of this.g.stocks.values()) this.g.econ.bumpVol(s, 1.5);
+    this.history.unshift({ ts: this.g.clock.now(), kind: 'election', text: txt, seats: this.seats, before: before?.parties ?? [] });
+    for (const pid of Object.keys(e.votes)) this.g.notify(pid, { kind: 'politics', title: 'Wahlergebnis', text: `${top} Sitze. ${txt}` });
+    this.g.metaDirty = true;
+    this.#push();
+  }
+
+  #pollAverage() {
+    const recent = this.polls.slice(0, 3);
+    if (!recent.length) return this.projected().shares;
+    const out = {};
+    for (const p of recent) for (const [k, v] of Object.entries(p.shares)) out[k] = (out[k] ?? 0) + v / recent.length;
+    return out;
+  }
+
+  #marketFriendliness(coal) {
+    if (!coal) return 0;
+    const seats = coal.parties.map((id) => [this.party(id), this.seats?.[id] ?? 1]);
+    const tot = seats.reduce((a, [, s]) => a + s, 0) || 1;
+    return seats.reduce((a, [p, s]) => a + (p?.pos.markt ?? 0) * s, 0) / tot;
+  }
+
+  /** Mehrheitskoalition mit möglichst geringer inhaltlicher Spannweite und wenigen Partnern */
+  #bestCoalition(seats, exclude = null) {
+    const ids = Object.keys(seats).filter((k) => seats[k] > 0 && k !== exclude);
+    let best = null, bestScore = Infinity;
+    for (let mask = 1; mask < 1 << ids.length; mask++) {
+      const set = ids.filter((_, i) => mask & (1 << i));
+      if (set.length > 3) continue;
+      const total = set.reduce((a, k) => a + seats[k], 0);
+      if (total <= SEATS / 2) continue;
+      // minimal: ohne einen Partner keine Mehrheit mehr
+      if (set.some((k) => total - seats[k] > SEATS / 2)) continue;
+      let spread = 0;
+      for (let i = 0; i < set.length; i++) for (let j = i + 1; j < set.length; j++) {
+        const a = this.party(set[i]).pos, b = this.party(set[j]).pos;
+        spread += Math.hypot(...AXES.map((x) => (a[x] ?? 0) - (b[x] ?? 0)));
+      }
+      const score = spread + 0.25 * (set.length - 1) - total / 1000;
+      if (score < bestScore) { bestScore = score; best = set; }
+    }
+    if (!best) return null;
+    const leader = best.reduce((a, k) => (seats[k] > seats[a] ? k : a), best[0]);
+    return { parties: best, leader };
+  }
+
+  #npcName() { return `${NPC_FIRST[Math.floor(Math.random() * NPC_FIRST.length)]} ${NPC_LAST[Math.floor(Math.random() * NPC_LAST.length)]}`; }
+
+  #formGovernment(reason, silent = false, exclude = null) {
+    const c = this.#bestCoalition(this.seats, exclude);
+    if (!c) { this.coalition = null; this.ministers = []; return 'Keine Mehrheit – geschäftsführende Regierung'; }
+    // Koalitionsvertrag: die drei Vorlagen, die am besten zum Programm passen
+    const avg = Object.fromEntries(AXES.map((a) => [a, c.parties.reduce((x, id) => x + (this.party(id).pos[a] ?? 0) * this.seats[id], 0) / c.parties.reduce((x, id) => x + this.seats[id], 0)]));
+    const agenda = [...BILLS].map((b) => ({ b, s: (avg[b.axis] ?? 0) + rnd(-0.2, 0.2) - 0.05 * Math.max(0, b.cost) * Math.max(0, avg.markt) })).sort((x, y) => y.s - x.s).slice(0, 3).map((x) => x.b.id);
+    const leaderParty = this.party(c.leader);
+    const headPlayer = !leaderParty.npc ? this.g.players.get(leaderParty.founder) : null;
+    this.coalition = { parties: c.parties, leader: c.leader, head: headPlayer ? headPlayer.name : this.#npcName(), headPid: headPlayer?.id ?? null, agenda, done: [], formedAt: this.g.clock.now(), pos: avg };
+    // Ressorts nach Sitzen (D'Hondt), Spielerparteien besetzen mit Mitgliedern
+    const quota = c.parties.map((id) => ({ id, s: this.seats[id], n: 0 }));
+    const old = this.ministers;
+    const assigned = new Set();
+    this.ministers = MINISTRIES.map((m) => {
+      quota.sort((a, b) => b.s / (b.n + 1) - a.s / (a.n + 1));
+      const q = quota[0]; q.n++;
+      const party = this.party(q.id);
+      let pid = null;
+      if (!party.npc) {
+        pid = party.members.find((x) => !assigned.has(x)) ?? null;
+        if (pid) assigned.add(pid);
+      }
+      return { ministry: m.id, partyId: q.id, pid, name: pid ? this.g.players.get(pid)?.name : this.#npcName() };
+    });
+    const names = c.parties.map((id) => this.party(id).short).join('/');
+    const txt = `${reason ? `${reason}: ` : ''}Koalition aus ${names}, Regierungschef/in ${this.coalition.head}. Koalitionsvertrag: ${agenda.map((id) => BILLS.find((b) => b.id === id).title).join('; ')}`;
+    if (!silent) {
+      this.g.log('politics', txt);
+      for (const m of this.ministers) {
+        if (m.pid && !old.some((o) => o.pid === m.pid && o.ministry === m.ministry)) {
+          const mi = MINISTRIES.find((x) => x.id === m.ministry);
+          this.g.notify(m.pid, { kind: 'politics', title: `Du leitest das ${mi.name}`, text: `Interessenkonflikt: Aktien aus ${mi.sectors.map((s) => SECTORS[s].name).join(', ')} darfst du nur noch verkaufen bzw. eindecken, solange du im Amt bist.` });
+        }
+      }
+    }
+    this.g.metaDirty = true;
+    return txt;
+  }
+
+  /** Ist der Handel für einen Spieler wegen eines Amtes gesperrt? (nur Positionsaufbau) */
+  checkTrade(p, s, side, acc) {
+    if (!p || s.kind !== 'stock') return;
+    const m = this.ministers.find((x) => x.pid === p.id);
+    if (!m) return;
+    const mi = MINISTRIES.find((x) => x.id === m.ministry);
+    if (!mi.sectors.includes(s.sector)) return;
+    const qty = acc.positions[s.symbol]?.qty ?? 0;
+    const reduces = (side === 'sell' && qty > 0) || (side === 'buy' && qty < 0);
+    if (!reduces) throw new Error(`Als Leitung des ${mi.name}s darfst du ${SECTORS[s.sector].name}-Aktien nur abbauen (Interessenkonflikt)`);
+  }
+
+  officeOf(pid) {
+    const m = this.ministers.find((x) => x.pid === pid);
+    if (m) return { ministry: MINISTRIES.find((x) => x.id === m.ministry).name, sectors: MINISTRIES.find((x) => x.id === m.ministry).sectors };
+    if (this.coalition?.headPid === pid) return { ministry: 'Regierungschef/in', sectors: [] };
+    return null;
+  }
+
+  /** Abgeordnete aus Spielerparteien: Listenplätze nach Eintritt */
+  mps() {
+    const out = [];
+    for (const pp of this.parties) {
+      const n = this.seats?.[pp.id] ?? 0;
+      for (const pid of pp.members.slice(0, n)) out.push({ pid, partyId: pp.id });
+    }
+    return out;
+  }
+
+  // ================================================================ Lobbyregister
+  lobbyDonate(p, { partyId, amount, sector, direction } = {}) {
+    const party = this.party(partyId);
+    if (!party) throw new Error('Unbekannte Partei');
+    amount = Math.round(Number(amount));
+    if (!(amount >= LOBBY_MIN && amount <= 10_000_000)) throw new Error(`Spenden ab ${fmt(LOBBY_MIN)} € (Eintrag ins öffentliche Lobbyregister)`);
+    if (!SECTORS[sector]) throw new Error('Bitte das Interessengebiet (Sektor) angeben');
+    if (p.cash < amount) throw new Error('Nicht genug Bargeld im Hauptdepot');
+    const dir = direction === 'minus' ? -1 : 1;
+    p.cash -= amount; p.realized -= amount;
+    this.g.recordFill({ ts: this.g.clock.now(), owner: p.id, account: p.id, symbol: '-', side: 'fee', qty: 0, price: 0, fee: amount, realized: -amount, kind: 'lobby' });
+    if (party.npc) this.npc[party.id].latent += Math.min(0.03, (amount / 1e6) * 0.15);
+    else { const pp = this.parties.find((x) => x.id === party.id); pp.funds += amount; }
+    this.interest[sector] = (this.interest[sector] ?? 0) + dir * amount;
+    const e = { id: uid(3), ts: this.g.clock.now(), name: p.name, pid: p.id, partyId: party.id, party: party.short, amount, sector, direction: dir > 0 ? 'Förderung' : 'Belastung' };
+    this.lobby.unshift(e);
+    if (this.lobby.length > 300) this.lobby.pop();
+    this.g.markDirty(p); this.g.metaDirty = true;
+    this.g.log('politics', `Lobbyregister: ${p.name} spendet ${fmt(amount)} € an ${party.short} (Interesse: ${SECTORS[sector].name})`);
+    this.g.prog.event(p, 'lobby');
+    return { entry: e, government: this.view(p) };
+  }
+
+  /** Gewicht einer Vorlage aus Lobbyinteressen (für die Auswahl der nächsten Vorlage) */
+  lobbyWeight(bill) {
+    let w = 0;
+    for (const [sec, eff] of Object.entries(bill.effects ?? {})) w += Math.sign(eff) * (this.interest[sec] ?? 0) / 100_000;
+    return clamp(w, -0.5, 1.5);
+  }
+
+  // ================================================================ Haushalt
+  riskPremium() {
+    const b = this.budget;
+    return Math.max(0, (b.debt - 80) * 0.025) + Math.max(0, (b.deficit - 3) * 0.25) + (b.crisis ? 0.5 : 0);
+  }
+
+  /** Gesetz tritt in Kraft: Haushaltswirkung (in % des BIP p. a.) */
+  applyCost(cost) { this.budget.structural += cost ?? 0; this.g.metaDirty = true; }
+
+  #stepBudget(dtYears) {
+    const b = this.budget, m = this.g.macro;
+    const pub = m.published ?? m;
+    const y10 = this.g.assets?.curve().y10 ?? 3;
+    const interest = b.debt * (0.7 * 2.4 + 0.3 * y10) / 100;      // Altschulden mit Altzins, Neuschulden zu Marktzins
+    b.deficit = b.structural + 0.5 * (TREND_GDP - pub.gdp) + 0.25 * (pub.unemployment - 5.8) + interest;
+    const nominal = (pub.gdp + pub.inflation) / 100;
+    b.debt = clamp(b.debt + (b.deficit - b.debt * nominal) * dtYears, 10, 250);
+    b.structural += (0.6 - b.structural) * 0.15 * dtYears;          // Konsolidierung über die Jahre
+    const before = b.rating;
+    const rp = this.riskPremium();
+    b.rating = ratingOf(rp);
+    const crisis = rp > 1.2;
+    if (crisis !== b.crisis) {
+      b.crisis = crisis;
+      const txt = crisis ? `Haushaltskrise: Risikoaufschlag für Wiborien-Anleihen steigt auf ${rp.toFixed(2)} Prozentpunkte` : 'Haushaltskrise überwunden – Risikoaufschläge sinken';
+      this.g.addNews({ id: `budget-${this.g.clock.now()}`, title: txt, source: 'Finanzministerium', real: false, sentiment: crisis ? -0.6 : 0.4, sectors: ['banks'], ts: this.g.clock.now() }, true);
+    }
+    if (before && before !== b.rating) {
+      const up = RATINGS.findIndex(([, r]) => r === b.rating) < RATINGS.findIndex(([, r]) => r === before);
+      const txt = `Ratingagentur Meridian ${up ? 'hebt' : 'senkt'} die Bonität Wiboriens von ${before} auf ${b.rating} (Schulden ${b.debt.toFixed(1)} % des BIP, Defizit ${b.deficit.toFixed(1)} %)`;
+      this.g.addNews({ id: `rating-${this.g.clock.now()}`, title: txt, source: 'Ratingagentur Meridian', real: false, sentiment: up ? 0.3 : -0.4, sectors: ['banks'], ts: this.g.clock.now() }, false);
+      for (const s of this.g.stocks.values()) if (s.kind === 'bond') this.g.econ.bumpVol(s, 2);
+    }
+    b.history.push({ day: this.g.day, debt: +b.debt.toFixed(2), deficit: +b.deficit.toFixed(2), rp: +rp.toFixed(3) });
+    if (b.history.length > 120) b.history.shift();
+  }
+
+  // ================================================================ Misstrauensvotum
+  #maybeNoConfidence() {
+    if (this.noConf || !this.coalition) return;
+    const proj = this.npcShares();
+    const approval = this.coalition.parties.reduce((a, id) => a + (proj[id] ?? 0), 0);
+    if (approval > 0.38 || Math.random() > 0.25) return;
+    const alt = this.#bestCoalition(this.seats, this.coalition.leader);
+    if (!alt) return;
+    const dur = this.cfg.billVoteMin * 60_000 * 0.5;
+    const altSeats = alt.parties.reduce((a, id) => a + this.seats[id], 0);
+    this.noConf = { id: uid(3), alt, endsAt: this.g.clock.now() + dur, votes: {}, baseline: clamp(altSeats / SEATS - 0.03, 0, 1), approval };
+    const txt = `Konstruktives Misstrauensvotum beantragt: ${alt.parties.map((id) => this.party(id).short).join('/')} wollen die Regierung ablösen (Zustimmung zur Regierung ${Math.round(approval * 100)} %)`;
+    this.g.addNews({ id: `mv-${this.g.clock.now()}`, title: txt, source: 'Parlament von Wiborien', real: false, sentiment: -0.2, sectors: [], ts: this.g.clock.now() }, true);
+    this.g.log('politics', txt);
+    this.g.metaDirty = true;
+    this.#push();
+  }
+
+  voteNoConfidence(p, yes) {
+    const nc = this.noConf;
+    if (!nc) throw new Error('Kein laufendes Misstrauensvotum');
+    nc.votes[p.id] = !!yes;
+    this.g.metaDirty = true;
+    return this.view(p);
+  }
+
+  #closeNoConfidence() {
+    const nc = this.noConf;
+    const votes = Object.values(nc.votes);
+    const w = this.#playerWeight(votes.length);
+    const share = (1 - w) * clamp(nc.baseline + gauss() * 0.04, 0, 1) + w * (votes.length ? votes.filter(Boolean).length / votes.length : 0);
+    this.noConf = null;
+    let txt;
+    if (share > 0.5) {
+      txt = this.#formGovernment('Misstrauensvotum erfolgreich', false, this.coalition.leader);
+      for (const s of this.g.stocks.values()) this.g.econ.bumpVol(s, 1.4);
+      this.history.unshift({ ts: this.g.clock.now(), kind: 'noConfidence', text: txt, seats: this.seats });
+    } else txt = `Misstrauensvotum gescheitert (${Math.round(share * 100)} % Ja) – die Regierung bleibt im Amt`;
+    this.g.addNews({ id: `mv-end-${this.g.clock.now()}`, title: txt, source: 'Parlament von Wiborien', real: false, sentiment: 0, sectors: [], ts: this.g.clock.now() }, false);
+    for (const pid of Object.keys(nc.votes)) this.g.notify(pid, { kind: 'politics', title: 'Misstrauensvotum beendet', text: txt });
+    this.g.metaDirty = true;
+    this.#push();
+  }
+
+  /** Admin: Wahl sofort abhalten */
+  holdNow() {
+    this.#ensureElection();
+    if (this.election.done) this.election = { season: this.g.season.n, at: this.g.clock.now(), votes: {}, done: false };
+    this.#hold();
+  }
+
+  // ================================================================ Takt
+  newDay() {
+    const dt = 1 / this.cfg.daysPerYear;
+    this.#ensureElection();
+    this.#driftPolls(dt);
+    this.#stepBudget(dt);
+    for (const k of Object.keys(this.interest)) { this.interest[k] *= 0.97; if (Math.abs(this.interest[k]) < 100) delete this.interest[k]; }
+    const e = this.election;
+    const campaign = !e.done && e.at - this.g.clock.now() < (this.g.season.endsAt - this.g.season.startedAt) * 0.25;
+    if (campaign || this.g.day % 3 === 0) this.#publishPoll();
+    if (this.g.day % 5 === 0) this.#maybeNoConfidence();
+    // Spielerparteien ohne Mitglieder entfernen, Gründer nachbesetzen
+    for (const pp of [...this.parties]) { pp.members = pp.members.filter((m) => this.g.players.has(m)); if (!pp.members.length) this.#dissolve(pp); else if (!pp.members.includes(pp.founder)) pp.founder = pp.members[0]; }
+  }
+
+  tick() {
+    this.#ensureElection();
+    const now = this.g.clock.now();
+    if (!this.election.done && now >= this.election.at) this.#hold();
+    if (this.noConf && now >= this.noConf.endsAt) this.#closeNoConfidence();
+  }
+
+  /** Erwartung des Marktes, dass die Länderkammer zustimmt */
+  chamberApproval(bill) {
+    const pos = this.chamber?.pos ?? { markt: 0, staat: 0, oeko: 0 };
+    const s = supportOf({ pos }, bill);
+    return normCdf((s - 0.45) / 0.12);
+  }
+
+  /** Erwarteter Ja-Anteil im Parlament (Fraktionen nach Sitzen) */
+  baseline(bill) {
+    const gov = new Set(this.coalition?.parties ?? []);
+    const agenda = this.coalition?.agenda?.includes(bill.id);
+    let yes = 0, tot = 0;
+    for (const [id, n] of Object.entries(this.seats ?? {})) {
+      const party = this.party(id);
+      if (!party) continue;
+      const lobby = gov.has(id) ? clamp(this.lobbyWeight(bill) * 0.05, -0.05, 0.08) : 0;
+      yes += n * clamp(supportOf(party, bill, { gov: gov.has(id), agenda }) + lobby, 0, 1);
+      tot += n;
+    }
+    return tot ? yes / tot : 0.5;
+  }
+
+  view(p) {
+    this.#ensureElection();
+    const proj = this.projected();
+    const parties = this.allParties().map((x) => ({
+      id: x.id, name: x.name, short: x.short, color: x.color, pos: x.pos, npc: x.npc,
+      members: x.npc ? undefined : x.members.length, founder: x.npc ? undefined : this.g.players.get(x.founder)?.name ?? null,
+      memberNames: x.npc ? undefined : x.members.map((m) => this.g.players.get(m)?.name).filter(Boolean),
+      funds: x.npc ? undefined : x.funds, onBallot: x.npc || x.members.length >= MIN_MEMBERS_BALLOT,
+      seats: this.seats?.[x.id] ?? 0, projected: proj.shares[x.id] ?? 0, poll: this.polls[0]?.shares[x.id] ?? null,
+    }));
+    const e = this.election;
+    const nc = this.noConf;
+    return {
+      parties, seatsTotal: SEATS, threshold: THRESHOLD, minMembers: MIN_MEMBERS_BALLOT, foundCost: FOUND_COST, lobbyMin: LOBBY_MIN,
+      coalition: this.coalition ? {
+        parties: this.coalition.parties, leader: this.coalition.leader, head: this.coalition.head, formedAt: this.coalition.formedAt,
+        agenda: this.coalition.agenda.map((id) => ({ id, title: BILLS.find((b) => b.id === id)?.title, done: this.coalition.done?.includes(id) })),
+        seats: this.coalition.parties.reduce((a, id) => a + (this.seats?.[id] ?? 0), 0),
+      } : null,
+      ministers: this.ministers.map((m) => ({ ...MINISTRIES.find((x) => x.id === m.ministry), party: this.party(m.partyId)?.short, name: m.name, player: !!m.pid })),
+      polls: this.polls.slice(0, 10).map((x) => ({ ts: x.ts, day: x.day, institute: x.institute, shares: x.shares })),
+      election: { at: e.at, done: e.done, voters: Object.keys(e.votes).length, myVote: p ? e.votes[p.id] ?? null : undefined, weight: proj.weight },
+      lastResult: this.lastResult,
+      chamber: this.chamber,
+      budget: { ...this.budget, history: this.budget.history.slice(-60), riskPremium: this.riskPremium() },
+      lobby: this.lobby.slice(0, 50).map(({ pid, ...x }) => x),
+      noConfidence: nc ? { id: nc.id, endsAt: nc.endsAt, alt: nc.alt.parties.map((id) => this.party(id)?.short), voters: Object.keys(nc.votes).length, myVote: p ? nc.votes[p.id] : undefined } : null,
+      history: this.history.slice(0, 10),
+      me: p ? { party: p.party ?? null, office: this.officeOf(p.id), mp: this.mps().some((x) => x.pid === p.id) } : null,
+    };
+  }
+}

@@ -1,0 +1,220 @@
+// Unternehmensereignisse: Kapitalerhöhung, Aktienrückkauf, Übernahmeangebot (mit Andienung durch Spieler)
+// und Studienergebnisse (Pharma). Erwartete Ereignisse werden mit ihrer Wahrscheinlichkeit eingepreist –
+// bei der Entscheidung bewegt sich der Kurs nur um die Überraschung.
+import { SECTORS } from './world.js';
+import { addPolicyEffect } from './fundamentals.js';
+import { startInstitutional } from './bots.js';
+import { applyFill } from './accounts.js';
+import { rnd, clamp, fmt, uid, r2 } from './util.js';
+
+const AUTHORITY = 'Wettbewerbsamt Wiborien';
+// Wertschöpfungsketten für Übernahmen (wer kauft wen bevorzugt)
+const ADJACENT = { auto: ['industry', 'tech'], industry: ['auto', 'energy', 'defense'], energy: ['industry'], tech: ['tech', 'industry'], pharma: ['pharma'], banks: ['banks'], consumer: ['consumer'], defense: ['industry', 'tech'] };
+
+export class Corporate {
+  constructor(g, saved) {
+    this.g = g;
+    this.offers = saved?.offers ?? [];        // laufende Übernahmeangebote
+    this.trials = saved?.trials ?? [];        // angekündigte Studienergebnisse
+    this.history = saved?.history ?? [];
+    this.lastTakeoverDay = saved?.lastTakeoverDay ?? 0;
+  }
+  get cfg() { return this.g.cfg; }
+  snapshot() { return { offers: this.offers, trials: this.trials, history: this.history.slice(0, 40), lastTakeoverDay: this.lastTakeoverDay }; }
+  stocks() { return [...this.g.stocks.values()].filter((s) => s.kind === 'stock'); }
+
+  /** Aufschlag auf den Fundamentalwert durch laufende Angebote/Studien (Erwartungswert) */
+  adjust(s, v) {
+    const o = this.offers.find((x) => x.target === s.symbol);
+    if (o) v = o.p * o.price + (1 - o.p) * v;
+    const t = this.trials.find((x) => x.symbol === s.symbol);
+    if (t) v *= t.p * (1 + t.up) + (1 - t.p) * (1 - t.down);
+    const ctl = s.control;
+    if (ctl && this.g.day <= ctl.untilDay) v = Math.max(v, ctl.floor);   // Abfindungsangebot für Minderheitsaktionäre
+    return v;
+  }
+
+  #news(s, title, sentiment = 0, extra = {}) {
+    this.g.addNews({ id: `corp-${Date.now()}-${s.symbol}-${uid(2)}`, title, source: 'Unternehmensmeldung', real: false, sentiment, sectors: [s.sector], symbol: s.symbol, affected: [s.symbol, ...(extra.affected ?? [])], ts: Date.now() }, false);
+    this.g.log('corporate', title, { symbol: s.symbol });
+    this.history.unshift({ ts: Date.now(), day: this.g.day, symbol: s.symbol, title });
+    if (this.history.length > 60) this.history.pop();
+    this.g.metaDirty = true;
+  }
+
+  /** Vorbörse: neue Ereignisse und fällige Entscheidungen */
+  newDay() {
+    const g = this.g, q = this.cfg.quarterDays;
+    for (const o of [...this.offers]) if (g.day >= o.endDay) this.#settleOffer(o);
+    for (const t of [...this.trials]) if (g.day >= t.day) this.#trialResult(t);
+    if (!this.cfg.corporateEvents) return;
+    for (const s of this.stocks()) {
+      if (this.offers.some((o) => o.target === s.symbol || o.bidder === s.symbol)) continue;
+      const f = s.fund;
+      const g0 = f.g ?? s.growth;
+      // Kapitalerhöhung: wachstumsstarke, wenig profitable Firmen; Rückkauf: ausschüttungsstarke nach guten Zahlen
+      const pCap = (g0 > 0.2 ? 0.15 : 0.03) / q;
+      const lastSurprise = f.quarters.at(-1)?.surprise ?? 0;
+      const pBuy = (lastSurprise > 0.03 && g0 < 0.15 ? 0.15 : 0.04) / q;
+      if (Math.random() < pCap) this.capitalIncrease(s);
+      else if (Math.random() < pBuy) this.buyback(s);
+      if (s.sector === 'pharma' && !this.trials.some((t) => t.symbol === s.symbol) && Math.random() < 0.8 / q) this.announceTrial(s);
+    }
+    // Übernahme: höchstens eine gleichzeitig, im Mittel etwa eine je zwei Quartale
+    if (!this.offers.length && g.day - this.lastTakeoverDay > q && Math.random() < 0.5 / q) this.takeover();
+  }
+
+  capitalIncrease(s, k = rnd(0.06, 0.15)) {
+    const disc = rnd(0.05, 0.12);
+    const d = 1 - disc;
+    const dil = (1 + k * d) / (1 + k);                    // Verwässerung je Aktie
+    this.g.econ.revalue(() => {
+      s.shares = Math.round(s.shares * (1 + k));
+      s.fund.consensus = r2(s.fund.consensus * dil);
+    });
+    this.g.econ.shiftFair(s, 1 - rnd(0.01, 0.03));         // Signalwirkung (vorübergehend)
+    this.g.econ.bumpVol(s, 1.8);
+    startInstitutional(s, 'sell', 0.8);
+    const px = s.last * d;
+    this.#news(s, `${s.name} beschließt Kapitalerhöhung: ${Math.round(k * 100)} % neue Aktien zu ${fmt(px)} € (Abschlag ${Math.round(disc * 100)} %)`, -0.4);
+  }
+
+  buyback(s, k = rnd(0.02, 0.05)) {
+    const prem = 1.02;
+    const acc = (1 - k * prem) / (1 - k);
+    this.g.econ.revalue(() => {
+      s.shares = Math.round(s.shares * (1 - k));
+      s.fund.consensus = r2(s.fund.consensus * acc);
+    });
+    this.g.econ.shiftFair(s, 1 + rnd(0.005, 0.02));
+    startInstitutional(s, 'buy', 1.2);
+    this.#news(s, `${s.name} kündigt Aktienrückkauf über ${Math.round(k * 100)} % des Grundkapitals an`, 0.4);
+  }
+
+  announceTrial(s) {
+    const g = this.g;
+    const days = Math.max(2, Math.round(this.cfg.quarterDays * rnd(0.3, 0.6)));
+    const t = { id: uid(3), symbol: s.symbol, day: g.day + days, p: r2(rnd(0.45, 0.75)), up: r2(rnd(0.1, 0.2)), down: r2(rnd(0.08, 0.15)), drug: `${['WX', 'MD', 'ON'][Math.floor(Math.random() * 3)]}-${Math.floor(rnd(100, 999))}`, phase: 'III' };
+    g.econ.revalue(() => this.trials.push(t));
+    this.#news(s, `${s.name}: Ergebnisse der Phase-III-Studie zu ${t.drug} in ${days} Handelstagen erwartet (Erfolgschance laut Analysten ${Math.round(t.p * 100)} %)`, 0);
+  }
+
+  #trialResult(t) {
+    const g = this.g, s = g.stocks.get(t.symbol);
+    const ok = Math.random() < t.p;
+    g.econ.revalue(() => {
+      this.trials = this.trials.filter((x) => x !== t);
+      addPolicyEffect(s, ok ? t.up : -t.down, g.day, this.cfg.quarterDays, `studie-${t.drug}`);
+    });
+    g.econ.bumpVol(s, 3);
+    this.#news(s, `${s.name}: Studie zu ${t.drug} ${ok ? 'erreicht den primären Endpunkt – Zulassungsantrag folgt' : 'verfehlt den primären Endpunkt'} (erwartet: ${Math.round(t.p * 100)} % Erfolgschance)`, ok ? 0.7 : -0.7);
+  }
+
+  /** Übernahmeangebot: ein größeres Unternehmen bietet für ein kleineres aus derselben/benachbarter Branche */
+  takeover(targetSym, bidderSym) {
+    const g = this.g;
+    const list = this.stocks();
+    const target = targetSym ? g.stocks.get(targetSym) : list[Math.floor(Math.random() * list.length)];
+    if (!target || target.kind !== 'stock') throw new Error('Unbekanntes Ziel');
+    const mcap = (s) => s.last * s.shares;
+    const cands = list.filter((b) => b !== target && mcap(b) > mcap(target) * 1.3 && (b.sector === target.sector || (ADJACENT[b.sector] ?? []).includes(target.sector)));
+    const bidder = bidderSym ? g.stocks.get(bidderSym) : cands[Math.floor(Math.random() * cands.length)];
+    if (!bidder || bidder === target) { if (targetSym) throw new Error('Kein passender Bieter'); return null; }
+    const premium = rnd(0.2, 0.4);
+    const price = r2(target.last * (1 + premium));
+    const sameSector = bidder.sector === target.sector;
+    const p = r2(clamp((sameSector ? 0.6 : 0.78) + rnd(-0.08, 0.08), 0.3, 0.9));
+    const days = Math.max(2, Math.round(this.cfg.quarterDays * 0.4));
+    const o = { id: uid(3), target: target.symbol, bidder: bidder.symbol, price, premium, p, startDay: g.day, endDay: g.day + days, sameSector, tenders: {}, announcedAt: Date.now() };
+    g.econ.revalue(() => this.offers.push(o));
+    // Bieter zahlt im Mittel zu viel – Kursabschlag je nach relativer Größe
+    const overpay = premium * (mcap(target) / mcap(bidder)) * 0.5;
+    g.econ.shiftFair(bidder, 1 - clamp(overpay, 0.01, 0.08));
+    g.econ.bumpVol(target, 3); g.econ.bumpVol(bidder, 1.8);
+    this.lastTakeoverDay = g.day;
+    this.#news(target, `Übernahmeangebot: ${bidder.name} bietet ${fmt(price)} € je Aktie für ${target.name} (Aufschlag ${Math.round(premium * 100)} %). Annahmefrist ${days} Handelstage${sameSector ? `, Prüfung durch das ${AUTHORITY}` : ''}.`, 0.6, { affected: [bidder.symbol] });
+    for (const pl of g.players.values()) if ((pl.positions[target.symbol]?.qty ?? 0) > 0) g.notify(pl.id, { kind: 'corporate', title: `Übernahmeangebot für ${target.symbol}`, text: `${bidder.name} bietet ${fmt(price)} € je Aktie. Du kannst deine Aktien in der Unternehmensansicht andienen.`, action: { symbol: target.symbol } });
+    return o;
+  }
+
+  /** Spieler dient Aktien aus dem Hauptdepot an (oder zieht die Andienung zurück: qty 0) */
+  tender(p, symbol, qty) {
+    const o = this.offers.find((x) => x.target === symbol);
+    if (!o) throw new Error('Kein laufendes Übernahmeangebot für diese Aktie');
+    const have = Math.max(0, p.positions[symbol]?.qty ?? 0);
+    qty = Math.floor(Number(qty));
+    if (!(qty >= 0)) throw new Error('Ungültige Stückzahl');
+    if (qty > have) throw new Error(`Du hältst nur ${have} Stück`);
+    if (qty === 0) delete o.tenders[p.id]; else o.tenders[p.id] = qty;
+    this.g.metaDirty = true;
+    return this.offerView(o, p.id);
+  }
+
+  #settleOffer(o) {
+    const g = this.g;
+    const target = g.stocks.get(o.target), bidder = g.stocks.get(o.bidder);
+    const ok = Math.random() < o.p;
+    const reason = ok ? '' : (o.sameSector && Math.random() < 0.6 ? `${AUTHORITY} untersagt den Zusammenschluss` : 'Mindestannahmeschwelle verfehlt');
+    g.econ.revalue(() => {
+      this.offers = this.offers.filter((x) => x !== o);
+      if (ok) target.control = { by: o.bidder, floor: r2(o.price * 0.97), untilDay: g.day + this.cfg.quarterDays * 2 };
+    });
+    g.econ.bumpVol(target, 2.5);
+    let paid = 0, n = 0;
+    if (ok) {
+      for (const [pid, q0] of Object.entries(o.tenders)) {
+        const p = g.players.get(pid);
+        const q = Math.min(q0, Math.max(0, p?.positions[o.target]?.qty ?? 0));
+        if (!p || q <= 0) continue;
+        const realized = applyFill(p, o.target, -q, o.price, 0);
+        p.trades -= 1;                                  // Andienung zählt nicht als Trade
+        g.recordFill({ ts: Date.now(), owner: p.id, account: p.id, symbol: o.target, side: 'sell', qty: q, price: o.price, fee: 0, realized, kind: 'tender' });
+        g.markDirty(p);
+        g.notify(p.id, { kind: 'corporate', title: `Andienung ${o.target} ausgeführt`, text: `${q} Stück zu ${fmt(o.price)} € (${fmt(q * o.price)} €) gutgeschrieben.` });
+        paid += q * o.price; n++;
+      }
+    } else {
+      g.econ.shiftFair(bidder, 1.02);                  // Bieter-Aktionäre atmen auf
+      for (const pid of Object.keys(o.tenders)) g.notify(pid, { kind: 'corporate', title: `Übernahme ${o.target} gescheitert`, text: `${reason}. Deine Aktien bleiben im Depot.` });
+    }
+    const title = ok
+      ? `Übernahme vollzogen: ${bidder.name} kontrolliert ${target.name} (${fmt(o.price)} € je Aktie${n ? `, ${n} Spieler haben angedient (${fmt(paid)} €)` : ''}). Abfindungsangebot für Minderheitsaktionäre ${fmt(target.control.floor)} €.`
+      : `Übernahme gescheitert: ${reason} – ${bidder.name} zieht das Angebot für ${target.name} zurück.`;
+    this.#news(target, title, ok ? 0.2 : -0.6, { affected: [bidder.symbol] });
+  }
+
+  offerView(o, pid) {
+    const t = this.g.stocks.get(o.target), b = this.g.stocks.get(o.bidder);
+    return {
+      id: o.id, target: o.target, targetName: t.name, bidder: o.bidder, bidderName: b.name, price: o.price, premium: o.premium,
+      probability: o.p, endDay: o.endDay, daysLeft: o.endDay - this.g.day, authority: o.sameSector ? AUTHORITY : null,
+      tenderedTotal: Object.values(o.tenders).reduce((a, x) => a + x, 0), myTender: pid ? o.tenders[pid] ?? 0 : undefined,
+    };
+  }
+
+  /** Für die Unternehmensansicht */
+  view(symbol, pid) {
+    const s = this.g.stocks.get(symbol);
+    const o = this.offers.find((x) => x.target === symbol || x.bidder === symbol);
+    const t = this.trials.find((x) => x.symbol === symbol);
+    return {
+      offer: o ? { ...this.offerView(o, pid), role: o.target === symbol ? 'target' : 'bidder' } : null,
+      trial: t ? { drug: t.drug, phase: t.phase, daysLeft: t.day - this.g.day, probability: t.p, up: t.up, down: t.down } : null,
+      control: s.control && this.g.day <= s.control.untilDay ? { by: s.control.by, floor: s.control.floor, daysLeft: s.control.untilDay - this.g.day } : null,
+      history: this.history.filter((h) => h.symbol === symbol).slice(0, 8),
+    };
+  }
+
+  /** Kalendereinträge */
+  calendarItems(at) {
+    const g = this.g;
+    const out = [];
+    for (const o of this.offers) out.push({ ts: at(o.endDay - g.day), dayIn: o.endDay - g.day, kind: 'corporate', symbol: o.target, title: `Ende der Annahmefrist: ${g.stocks.get(o.bidder).name} → ${g.stocks.get(o.target).name}`, detail: `${fmt(o.price)} € je Aktie, Erfolgschance ${Math.round(o.p * 100)} %` });
+    for (const t of this.trials) out.push({ ts: at(t.day - g.day), dayIn: t.day - g.day, kind: 'corporate', symbol: t.symbol, title: `Studienergebnis ${t.drug} (${g.stocks.get(t.symbol).name})`, detail: `Erfolgschance ${Math.round(t.p * 100)} %` });
+    return out;
+  }
+
+  /** Spieler gelöscht/gesperrt: Andienungen entfernen */
+  dropPlayer(pid) { for (const o of this.offers) delete o.tenders[pid]; }
+  sectorName(s) { return SECTORS[s.sector]?.name ?? s.sector; }
+}

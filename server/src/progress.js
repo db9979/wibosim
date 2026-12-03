@@ -209,6 +209,8 @@ export class Progress {
       elo: active.filter((p) => p.battleStats.w + p.battleStats.l + p.battleStats.d > 0)
         .map((p) => ({ name: p.name, elo: Math.round(p.elo), ...p.battleStats })).sort((a, b) => b.elo - a.elo).slice(0, 50),
       hallOfFame: this.hallOfFame.slice(0, 20),
+      clans: g.clubs ? g.clubs.ranking(rows).filter((c) => c.rank).slice(0, 30) : [],
+      tournamentHall: g.tour ? g.tour.hall.slice(0, 20) : [],
     };
     return this.board;
   }

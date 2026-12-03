@@ -5,7 +5,11 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { settings } from './settings.js';
 import { Clock, PHASE_LABELS } from './calendar.js';
 import { OrderBook, bumpOrderId } from './orderbook.js';
-import { COMPANIES, SECTORS, createMacro } from './world.js';
+import { COMPANIES, SECTORS, MINISTRIES, createMacro } from './world.js';
+import { INSTRUMENTS, ASSET_CLASSES, Assets, initAsset } from './assets.js';
+import { Corporate } from './corporate.js';
+import { Government } from './government.js';
+import { SCENARIOS, applyScenario, pickScenario } from './scenarios.js';
 import { epsTTM, payoutOf, updateAnalysts } from './fundamentals.js';
 import { ARCHETYPES } from './bots.js';
 import { equityOf, marginInfo } from './accounts.js';
@@ -16,6 +20,8 @@ import { Regulator, VIOLATIONS } from './regulator.js';
 import { Battles } from './battles.js';
 import { Progress, levelOf, TIERS } from './progress.js';
 import { Social } from './social.js';
+import { Clubs } from './clubs.js';
+import { Tournaments } from './tournaments.js';
 import { Sessions, hashPw, checkPw } from './auth.js';
 import { ACHIEVEMENTS, checkAchievements } from './achievements.js';
 import * as reports from './reports.js';
@@ -67,7 +73,7 @@ export class Game {
     this.battleAccounts = new Map(data.accounts.map((a) => [a.id, a]));
 
     this.stocks = new Map();
-    for (const c of COMPANIES) {
+    for (const c of [...COMPANIES.map((x) => ({ kind: 'stock', ...x })), ...INSTRUMENTS]) {
       const sv = meta.stocks?.[c.symbol];
       const price = sv?.last ?? c.price;
       this.stocks.set(c.symbol, {
@@ -80,24 +86,35 @@ export class Game {
         instJob: null, mmInv: sv?.mmInv ?? 0, imp: sv?.imp ?? 0, toxic: 0, hDay: sv?.hDay ?? 1, mis: sv?.mis ?? 0,
         fv: null, fund: sv?.fund ?? null, refAuction: sv?.refAuction ?? price, volaEndsAt: 0, indicative: null,
         lastAuction: sv?.lastAuction ?? null, lend: sv?.lend ?? { recalled: 0 }, shortUsed: 0,
+        shares: sv?.shares ?? c.shares, baseShares: c.shares, asset: sv?.asset ?? null, control: sv?.control ?? null, seeded: !!sv,
       });
     }
 
     this.ex = new Exchange(this);
     this.ex.nextCondId = meta.ex?.nextCondId ?? 1;
     this.ex.marketHaltLevel = meta.ex?.marketHaltLevel ?? 0;
+    this.assets = new Assets(this);
+    if (meta.assets?.foreignRate) this.assets.foreignRate = meta.assets.foreignRate;
     this.econ = new Economy(this);
-    Object.assign(this.econ, { cbExpect: meta.econ?.cbExpect ?? null, cbAt: meta.econ?.cbAt ?? 0, lastDecision: meta.econ?.lastDecision ?? null });
+    Object.assign(this.econ, { cbExpect: meta.econ?.cbExpect ?? null, cbAt: meta.econ?.cbAt ?? 0, lastDecision: meta.econ?.lastDecision ?? null, cascades: meta.econ?.cascades ?? [] });
+    this.corp = new Corporate(this, meta.corp);
+    this.gov = new Government(this, meta.gov);
     this.pol = new Politics(this, meta.pol);
     this.reg = new Regulator();
     this.bat = new Battles(this, meta.bat);
     this.prog = new Progress(this, meta.prog);
     this.social = new Social(this);
+    this.clubs = new Clubs(this, meta.clubs);
+    this.tour = new Tournaments(this, meta.tour);
     this.sessions = new Sessions(data.sessions);
 
-    [...this.stocks.values()].forEach((s, idx) => { if (!s.fund) s.fund = this.econ.init(s, idx); });
+    [...this.stocks.values()].forEach((s, idx) => {
+      if (s.kind === 'stock') { if (!s.fund) s.fund = this.econ.init(s, idx); } else s.asset ??= initAsset(s, this.day);
+    });
     this.econ.refreshFv();
-    for (const s of this.stocks.values()) if (!s.fund.analysts) updateAnalysts(s, s.fv);
+    this.assets.seed();
+    for (const s of this.stocks.values()) if (s.kind === 'stock' && !s.fund.analysts) updateAnalysts(s, s.fv);
+    if (!this.season.scenario) this.season.scenario = { id: 'normal', title: SCENARIOS.normal.title, desc: SCENARIOS.normal.desc, done: [] };
 
     for (const p of this.players.values()) this.#migratePlayer(p);
 
@@ -140,6 +157,7 @@ export class Game {
     p.follows ??= [];
     p.ips ??= [];
     p.novice ??= true;
+    p.party ??= null;
     delete p.token;
     this.prog.initPlayer(p);
   }
@@ -162,6 +180,7 @@ export class Game {
         fair: s.fair, last: s.last, prevClose: s.prevClose, close: s.close, open: s.open, high: s.high, low: s.low,
         volume: s.volume, turnover: s.turnover, turnoverAvg: s.turnoverAvg, hDay: s.hDay, mis: s.mis, imp: s.imp, mmInv: s.mmInv,
         fund: s.fund, candles: s.candles.slice(-300), refAuction: s.refAuction, lastAuction: s.lastAuction, lend: s.lend, flowPrev: s.flowPrev,
+        shares: s.shares, asset: s.asset, control: s.control,
       };
     }
     return {
@@ -170,8 +189,10 @@ export class Game {
         cases: this.cases.slice(0, 300), market: this.market, turboEpoch: this.clock.turboEpoch,
       },
       macro: this.macro, stocks,
-      econ: { cbExpect: this.econ.cbExpect, cbAt: this.econ.cbAt, lastDecision: this.econ.lastDecision },
+      econ: { cbExpect: this.econ.cbExpect, cbAt: this.econ.cbAt, lastDecision: this.econ.lastDecision, cascades: this.econ.cascades },
+      assets: { foreignRate: this.assets.foreignRate }, corp: this.corp.snapshot(), gov: this.gov.snapshot(),
       pol: this.pol.snapshot(), bat: this.bat.snapshot(), prog: this.prog.snapshot(),
+      clubs: this.clubs.snapshot(), tour: this.tour.snapshot(),
       ex: { nextCondId: this.ex.nextCondId, marketHaltLevel: this.ex.marketHaltLevel },
     };
   }
@@ -315,6 +336,7 @@ export class Game {
       xp: p.xp ?? 0, level: lvl, tier: TIERS[p.league?.tier ?? 0], league: p.league, novice: p.novice,
       unread: this.social.unread(p), recap: p.recap ?? null, mutedUntil: p.mutedUntil ?? 0,
       adminSetupOpen: !!this.setupCode,
+      party: p.party ?? null, office: this.gov.officeOf(p.id),
     };
   }
 
@@ -336,12 +358,14 @@ export class Game {
   account(id) { return this.players.get(id) ?? this.battleAccounts.get(id) ?? null; }
   ownerOf(acc) { return acc.owner ?? acc.id; }
   allAccounts() { return [...this.players.values(), ...this.battleAccounts.values()]; }
-  equity(acc) { return equityOf(acc, this.priceOf); }
+  /** Depotwert; beim Hauptdepot zählen Clan-Fondsanteile mit (Ranglisten, Saisonrendite) – Margin nicht */
+  equity(acc) { return equityOf(acc, this.priceOf) + (acc.owner ? 0 : this.clubs?.unitsValue(acc.id) ?? 0); }
   margin(acc) { return marginInfo(acc, this.priceOf, this.cfg); }
 
   /** 'main' oder 'battle' → Kontoobjekt des Spielers */
   resolveAccount(p, which) {
     if (!which || which === 'main') return p;
+    if (which === 'fund') return this.clubs.managedFund(p);
     const bt = this.bat.active(p.id);
     const accId = bt && (bt.a === p.id ? bt.aAcc : bt.bAcc);
     const acc = accId && this.battleAccounts.get(accId);
@@ -352,6 +376,8 @@ export class Game {
   portfolio(acc) {
     const res = this.ex.reserved(acc);
     const m = this.margin(acc);
+    const fundValue = acc.owner ? 0 : this.clubs?.unitsValue(acc.id) ?? 0;   // Fondsanteile (nur Hauptdepot)
+    const eqAll = m.equity + fundValue;
     const positions = Object.entries(acc.positions).filter(([, pos]) => pos.qty !== 0).map(([sym, pos]) => {
       const s = this.stocks.get(sym);
       return {
@@ -370,10 +396,10 @@ export class Game {
     const isMain = !acc.owner;
     const dayStart = acc.dayStartEquity ?? start;
     return {
-      accountId: acc.id, kind: isMain ? 'main' : 'battle', rules: acc.rules ?? null, name: acc.name ?? acc.name,
-      cash: acc.cash, available: m.buyingPower - res.cash, equity: m.equity, startCash: start,
-      returnPct: (m.equity / start - 1) * 100, realized: acc.realized, fees: acc.fees, trades: acc.trades ?? 0,
-      dayPnL: m.equity - dayStart, dayPnLPct: (m.equity / Math.max(1, dayStart) - 1) * 100,
+      accountId: acc.id, kind: acc.kind ?? (isMain ? 'main' : 'battle'), rules: acc.rules ?? null, name: acc.name ?? acc.name,
+      cash: acc.cash, available: m.buyingPower - res.cash, equity: eqAll, fundValue, startCash: start,
+      returnPct: (eqAll / start - 1) * 100, realized: acc.realized, fees: acc.fees, trades: acc.trades ?? 0,
+      dayPnL: eqAll - dayStart, dayPnLPct: (eqAll / Math.max(1, dayStart) - 1) * 100,
       longValue: m.long, shortValue: m.short, shortCapacity: m.shortCapacity, marginUsage: m.usage,
       locked: !!acc.locked, recalls: acc.recalls ?? [], borrowAccrued: acc.borrowAccrued ?? 0,
       positions, orders, cond, compliance: isMain ? acc.compliance : undefined,
@@ -426,8 +452,11 @@ export class Game {
     this.#phaseMachine(now);
     this.econ.step(dt, this.market.phase === 'continuous');
     this.ex.tick(dt);
+    this.gov.tick();
     this.pol.tick();
     this.bat.tick();
+    this.clubs.tick();
+    this.tour.tick();
     if (this.tickCount % 10 === 0) this.#periodic();
     if (this.tickCount % 5 === 0) this.prog.refresh();
     if (this.tickCount % 30 === 0) this.reg.cleanup();
@@ -494,6 +523,7 @@ export class Game {
     }
     this.ex.onNewDay();
     this.econ.newDay();
+    this.gov.newDay();
     this.pol.newDay();
     this.prog.newDay();
     this.metaDirty = true;
@@ -537,6 +567,7 @@ export class Game {
 
   // ================================================================ Saison
   endSeason() {
+    this.clubs.seasonEnd();   // Fonds auflösen und auszahlen, bevor Rückblicke erstellt und Depots zurückgesetzt werden
     const recaps = this.prog.seasonEnd();
     this.bat.cancelAllRunning();
     for (const p of this.players.values()) {
@@ -560,6 +591,7 @@ export class Game {
     this.season = { n: this.season.n + 1, startedAt: now, endsAt: now + this.cfg.seasonDays * DAY };
     this.metaDirty = true;
     this.log('season', `Saison ${this.season.n} gestartet – alle Depots zurückgesetzt`);
+    try { applyScenario(this, pickScenario(this.cfg.scenario)); } catch (e) { console.warn('[szenario]', e.message); }
     this.prog.refresh();
     this.broadcast({ type: 'season', season: this.season });
   }
@@ -572,6 +604,7 @@ export class Game {
     n.url = safeUrl(n.url);
     n.sectors = (n.sectors ?? []).filter((x) => SECTORS[x]);
     if (applyImpact && n.sentiment) n.affected = this.econ.newsImpact(n);
+    if (n.real) this.pol.noteNews(n.title);
     this.news.unshift(n);
     if (this.news.length > 100) this.news.pop();
     this.metaDirty = true;
@@ -586,9 +619,10 @@ export class Game {
 
   // ================================================================ Ansichten
   index() {
+    // Gewichte fest nach Ausgangszahl der Aktien (Kapitalmaßnahmen verschieben den Index nicht)
     const base = COMPANIES.reduce((a, c) => a + c.price * c.shares, 0);
     let now = 0, prev = 0;
-    for (const s of this.stocks.values()) { now += s.last * s.shares; prev += s.prevClose * s.shares; }
+    for (const s of this.stocks.values()) { if (s.kind !== 'stock') continue; now += s.last * s.baseShares; prev += s.prevClose * s.baseShares; }
     return { value: (now / base) * 10_000, change: (now / prev - 1) * 100 };
   }
 
@@ -605,9 +639,22 @@ export class Game {
 
   tickers() {
     return [...this.stocks.values()].map((s) => {
-      const eps = epsTTM(s.fund);
       const st = this.ex.status(s);
+      if (s.kind !== 'stock') {
+        const info = this.assets.info(s);
+        return {
+          symbol: s.symbol, name: s.name, kind: s.kind, sector: s.kind, last: s.last, prevClose: s.prevClose, open: s.open,
+          change: (s.last / s.prevClose - 1) * 100, high: s.high, low: s.low, volume: s.volume,
+          bid: s.book.bestBid(), ask: s.book.bestAsk(), mcap: null, vol: this.econ.volNow(s), pe: null,
+          divYield: s.kind === 'bond' ? s.coupon / 100 / (s.last / 100) : null, yield: info.yield ?? null, duration: info.duration ?? null,
+          status: st, volaEndsAt: s.volaEndsAt || 0, indicative: s.indicative ?? null,
+          htb: this.ex.lendUtil(s) > 0.9, borrowRate: this.ex.lendRate(s), earningsIn: null, exDivIn: s.kind === 'bond' ? info.nextCouponIn : null,
+        };
+      }
+      const eps = epsTTM(s.fund);
+      const corp = this.corp.offers.find((o) => o.target === s.symbol) ? 'offer' : this.corp.trials.find((t) => t.symbol === s.symbol) ? 'trial' : null;
       return {
+        kind: 'stock', corp,
         symbol: s.symbol, name: s.name, sector: s.sector, last: s.last, prevClose: s.prevClose, open: s.open,
         change: (s.last / s.prevClose - 1) * 100, high: s.high, low: s.low, volume: s.volume,
         bid: s.book.bestBid(), ask: s.book.bestAsk(), mcap: s.last * s.shares, vol: this.econ.volNow(s),
@@ -620,20 +667,22 @@ export class Game {
   }
 
   reportingSeason() {
-    return [...this.stocks.values()].filter((s) => { const k = s.fund.nextEarningsDay - this.day; return k >= 0 && k <= 3; }).length >= 3;
+    return [...this.stocks.values()].filter((s) => { if (s.kind !== 'stock') return false; const k = s.fund.nextEarningsDay - this.day; return k >= 0 && k <= 3; }).length >= 3;
   }
 
   marketView() {
     return {
       day: this.day, ...this.phaseView(), index: this.index(), tickers: this.tickers(), macro: this.econ.publicMacro(),
-      marketHaltLevel: this.ex.marketHaltLevel, season: { n: this.season.n, endsAt: this.season.endsAt },
+      marketHaltLevel: this.ex.marketHaltLevel, season: { n: this.season.n, endsAt: this.season.endsAt, scenario: this.season.scenario ? { id: this.season.scenario.id, title: this.season.scenario.title, desc: this.season.scenario.desc } : null },
+      politics: { coalition: this.gov.coalition ? this.gov.coalition.parties.map((id) => this.gov.party(id)?.short) : [], rating: this.gov.budget.rating, electionAt: this.gov.election?.done ? null : this.gov.election?.at ?? null, noConfidence: !!this.gov.noConf },
       reportingSeason: this.reportingSeason(),
     };
   }
 
-  company(symbol) {
+  company(symbol, pid = null) {
     const s = this.stocks.get(symbol);
     if (!s) throw new Error('Unbekanntes Wertpapier');
+    if (s.kind !== 'stock') return this.#instrument(s);
     const f = s.fund;
     const eps = epsTTM(f);
     const holders = [];
@@ -666,6 +715,39 @@ export class Game {
       status: this.ex.status(s), volaEndsAt: s.volaEndsAt || 0, indicative: s.indicative, lastAuction: s.lastAuction,
       news: this.news.filter((n) => n.symbol === symbol || n.affected?.includes(symbol) || n.sectors?.includes(s.sector)).slice(0, 15),
       dailyBars: this.store.dailyBars(symbol, 120),
+      kind: 'stock', corporate: this.corp.view(symbol, pid),
+      oilSens: SECTORS[s.sector].oil, fxSens: SECTORS[s.sector].fx,
+      ministry: MINISTRIES.find((m) => m.sectors.includes(s.sector))?.name ?? null,
+    };
+  }
+
+  /** Detailansicht für Anleihen, Rohstoffe, Devisen */
+  #instrument(s) {
+    const holders = [];
+    let shortInterest = 0;
+    for (const p of this.players.values()) {
+      if (p.banned) continue;
+      const q = p.positions[s.symbol]?.qty ?? 0;
+      if (q > 0) holders.push({ name: p.name, qty: q, pct: null });
+      if (q < 0) shortInterest += -q;
+    }
+    holders.sort((a, b) => b.qty - a.qty);
+    const fp = s.flowPrev;
+    const total = fp ? Object.entries(fp).filter(([k]) => k !== 'day').reduce((a, [, v]) => a + v, 0) : 0;
+    return {
+      symbol: s.symbol, name: s.name, kind: s.kind, kindName: ASSET_CLASSES[s.kind], desc: s.desc, last: s.last, prevClose: s.prevClose,
+      vol: this.econ.volNow(s), baseVol: s.vol, info: this.assets.info(s), curve: s.kind === 'bond' ? this.assets.curve() : null,
+      budget: s.kind === 'bond' ? { debt: this.gov.budget.debt, deficit: this.gov.budget.deficit, rating: this.gov.budget.rating, riskPremium: this.gov.riskPremium() } : null,
+      foreignRate: s.kind === 'fx' ? this.assets.foreignRate : null, rate: this.macro.rate,
+      holders: holders.slice(0, 10), shortInterest, lending: this.ex.lendInfo(s),
+      flowPrev: fp ? {
+        day: fp.day,
+        bots: Object.fromEntries(Object.keys(ARCHETYPES).map((k) => [k, { ...ARCHETYPES[k], qty: fp[k] ?? 0, pct: total ? (fp[k] ?? 0) / total : 0 }])),
+        players: { qty: fp.players ?? 0, pct: total ? (fp.players ?? 0) / total : 0 },
+      } : null,
+      status: this.ex.status(s), volaEndsAt: s.volaEndsAt || 0, indicative: s.indicative, lastAuction: s.lastAuction,
+      news: this.news.filter((n) => n.symbol === s.symbol || n.affected?.includes(s.symbol)).slice(0, 15),
+      dailyBars: this.store.dailyBars(s.symbol, 120),
     };
   }
 
@@ -679,6 +761,11 @@ export class Game {
     const off = this.market.phase === 'closed' && this.market.date && st.date !== this.market.date ? 1 : 0;
     const at = (k) => this.clock.tradingDayStart(Math.max(0, k - off), now);
     for (const s of this.stocks.values()) {
+      if (s.kind === 'bond') {
+        const kc = Math.max(0, cfg.quarterDays - (this.day - (s.asset?.couponStart ?? this.day)));
+        items.push({ ts: at(kc), dayIn: kc, kind: 'exdiv', symbol: s.symbol, title: `${s.symbol} Kuponzahlung`, detail: `${fmt(s.coupon / 4)} € je 100 € Nennwert` });
+      }
+      if (s.kind !== 'stock') continue;
       const k = s.fund.nextEarningsDay - this.day;
       if (k >= 0 && k <= cfg.quarterDays) items.push({ ts: at(k), dayIn: k, kind: 'earnings', symbol: s.symbol, title: `Quartalszahlen ${s.name}`, detail: `Konsens ${fmt(s.fund.consensus)} € je Aktie` });
       if (s.fund.exDivDay) {
@@ -695,10 +782,17 @@ export class Game {
     const cbTs = kc === 0 && this.econ.cbAt ? this.econ.cbAt : at(kc) + cbOffset;
     const e = this.econ.cbExpect;
     items.push({ ts: cbTs, dayIn: kc, kind: 'cb', title: 'Zinsentscheid der Zentralbank', detail: e ? `Markt erwartet ${e.mean >= 0 ? '+' : ''}${Math.round(e.mean * 100)} Bp.` : '' });
-    if (this.pol.cur) {
-      items.push({ ts: this.pol.cur.secretFrom, kind: 'bill', title: `Verdeckte Schlussphase: ${this.pol.cur.bill.title}`, detail: 'Stimmen werden nicht mehr angezeigt' });
-      items.push({ ts: this.pol.cur.endsAt, kind: 'bill', title: `Abstimmungsende: ${this.pol.cur.bill.title}`, detail: `Markt erwartet ${Math.round(this.pol.cur.p * 100)} % Annahme` });
+    items.push(...this.pol.calendarItems());
+    items.push(...this.corp.calendarItems(at));
+    if (cfg.macroEveryDays >= 2) {
+      const half = Math.floor(cfg.macroEveryDays / 2);
+      let ki = (half - (this.day % cfg.macroEveryDays) + cfg.macroEveryDays) % cfg.macroEveryDays;
+      if (ki === 0 && this.market.phase !== 'closed') ki = cfg.macroEveryDays;
+      items.push({ ts: at(ki), dayIn: ki, kind: 'macro', title: 'Frühindikatoren (Einkaufsmanagerindex, Klimaindex)', detail: 'zur Vorbörse' });
     }
+    const el = this.gov.election;
+    if (el && !el.done) items.push({ ts: el.at, kind: 'election', title: 'Parlamentswahl in Wiborien', detail: `${Object.keys(el.votes).length} Spielerstimmen abgegeben` });
+    if (this.gov.noConf) items.push({ ts: this.gov.noConf.endsAt, kind: 'bill', title: 'Abstimmung über das Misstrauensvotum' });
     for (const l of this.pol.laws.filter((x) => !x.applied)) items.push({ ts: at(Math.max(0, l.inForceDay - this.day)), dayIn: l.inForceDay - this.day, kind: 'law', title: `Inkrafttreten: ${l.title}` });
     if (['preopen', 'opening'].includes(this.market.phase)) items.push({ ts: st.openAt, kind: 'auction', title: 'Eröffnungsauktion' });
     if (['preopen', 'opening', 'continuous'].includes(this.market.phase)) items.push({ ts: st.closeAt, kind: 'auction', title: 'Schlussauktion' });
@@ -721,6 +815,9 @@ export class Game {
     return {
       phase: ph, phaseText: ph.label, news, today, holdings, macro: this.econ.publicMacro(),
       parliament: this.pol.view(p?.id), index: this.index(), reportingSeason: cal.reportingSeason,
+      curve: this.assets.curve(), assets: this.tickers().filter((t) => t.kind !== 'stock').map((t) => ({ symbol: t.symbol, name: t.name, kind: t.kind, last: t.last, change: t.change, yield: t.yield })),
+      government: { coalition: this.gov.view().coalition, rating: this.gov.budget.rating, election: this.gov.election?.done ? null : this.gov.election?.at },
+      scenario: this.season.scenario ?? null,
     };
   }
 
@@ -766,6 +863,7 @@ export class Game {
       case 'delete':
         this.ex.cancelAll(p.id); this.bat.cancelFor(p.id, 'Spieler gelöscht'); this.sessions.revokeAll(p.id);
         this.kick(p.id, 'Dein Konto wurde gelöscht.');
+        this.gov.dropPlayer(p.id); this.pol.dropPlayer(p.id); this.corp.dropPlayer(p.id);
         this.players.delete(p.id); this.deletedPlayers.add(p.id);
         for (const q of this.players.values()) if (q.follows?.includes(p.id)) { q.follows = q.follows.filter((x) => x !== p.id); this.markDirty(q); }
         break;
@@ -793,6 +891,29 @@ export class Game {
         detail = { text };
         break;
       }
+      case 'tournament': detail = this.tour.admin(actor, value ?? {}); break;
+      case 'scenario': {
+        if (!SCENARIOS[value]) throw new Error('Unbekanntes Szenario');
+        applyScenario(this, value); detail = { scenario: value }; break;
+      }
+      case 'takeover': {
+        const o = this.corp.takeover(value?.target ?? value, value?.bidder);
+        if (!o) throw new Error('Kein passender Bieter gefunden');
+        detail = { target: o.target, bidder: o.bidder, price: o.price }; break;
+      }
+      case 'capitalIncrease': case 'buyback': case 'trial': {
+        const s = this.stocks.get(value);
+        if (!s || s.kind !== 'stock') throw new Error('Unbekannte Aktie');
+        if (action === 'capitalIncrease') this.corp.capitalIncrease(s);
+        else if (action === 'buyback') this.corp.buyback(s);
+        else this.corp.announceTrial(s);
+        detail = { symbol: value }; break;
+      }
+      case 'oilShock': {
+        const v = clamp(Number(value) || 0.15, -0.5, 0.5);
+        this.assets.oilShock(v); detail = { size: v }; break;
+      }
+      case 'election': this.gov.holdNow(); detail = { seats: this.gov.seats }; break;
       case 'backup': detail = { file: this.store.backup(`manuell-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}`) }; break;
       default: throw new Error('Unbekannte Aktion');
     }

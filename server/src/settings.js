@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DEFAULT_FEEDS } from './news.js';
+import { BATTLE_MODES } from './battles.js';
 
 export const DATA_DIR = process.env.DATA_DIR ?? path.resolve('data');
 const FILE = path.join(DATA_DIR, 'settings.json');
@@ -75,12 +76,28 @@ const GAME_SCHEMA = {
   playerWeight:    [0.4, { group: 'Politik', label: 'Max. Gewicht der Spielerstimmen', unit: 'Anteil', min: 0, max: 1 }],
   secretPhasePct:  [0.1, { group: 'Politik', label: 'Verdeckte Schlussphase', unit: 'Anteil der Abstimmungszeit', min: 0, max: 0.5 }],
   inForceDays:     [2, { group: 'Politik', label: 'Inkrafttreten nach', unit: 'Handelstage', min: 0, max: 30 }],
+  billCosigners:   [3, { group: 'Politik', label: 'Spielervorlagen: nötige Unterstützer (inkl. Antragsteller)', unit: 'Spieler', min: 1, max: 100 }],
+  // Wirtschaft & Szenarien
+  corporateEvents: [true, { group: 'Wirtschaft & Szenarien', label: 'Unternehmensereignisse (Kapitalerhöhung, Rückkauf, Übernahme, Studien)' }],
+  scenario:        ['normal', { group: 'Wirtschaft & Szenarien', label: 'Szenario für die nächste Saison', enum: { normal: 'Normale Saison', zufall: 'Zufällig', zinswende: 'Zinswende', kiblase: 'KI-Blase', energiekrise: 'Energiekrise', rezession: 'Rezession', schuldenkrise: 'Schuldenkrise' } }],
   // Spieler & Saison
   registrationOpen:[true, { group: 'Spieler & Saison', label: 'Registrierung offen' }],
   battleCash:      [num('BATTLE_CASH', 50_000), { group: 'Spieler & Saison', label: 'Startkapital Battle-Depot', unit: '€', min: 1000, max: 10_000_000 }],
   minTradesRanked: [5, { group: 'Spieler & Saison', label: 'Mindest-Trades für die Wertung', unit: 'Trades', min: 0, max: 1000 }],
   leagueSize:      [30, { group: 'Spieler & Saison', label: 'Spieler je Ligagruppe', unit: 'Spieler', min: 5, max: 200 }],
   motd:            ['Willkommen bei WiBoSim – viel Erfolg an der Börse!', { group: 'Spieler & Saison', label: 'Begrüßungstext', maxLen: 300 }],
+  // Clans & Fonds
+  clanMaxMembers:  [12, { group: 'Clans & Fonds', label: 'Max. Mitglieder je Clan', unit: 'Spieler', min: 2, max: 50 }],
+  fundFeeRate:     [0, { group: 'Clans & Fonds', label: 'Verwaltungsgebühr Clan-Fonds p. a. (an den Fondsmanager)', unit: 'Anteil', min: 0, max: 0.05 }],
+  fundMaxInvest:   [0, { group: 'Clans & Fonds', label: 'Max. Fondsanlage je Spieler (0 = unbegrenzt)', unit: '€', min: 0, max: 100_000_000 }],
+  fundMinInvest:   [100, { group: 'Clans & Fonds', label: 'Mindestbetrag je Einzahlung', unit: '€', min: 1, max: 1_000_000 }],
+  // Turniere
+  tournamentWeekly:      [false, { group: 'Turniere', label: 'Wöchentliches Turnier automatisch anlegen' }],
+  tournamentWeeklySize:  [8, { group: 'Turniere', label: 'Teilnehmer Wochenturnier (4, 8 oder 16)', unit: 'Spieler', min: 4, max: 16 }],
+  tournamentWeeklyMode:  ['arena', { group: 'Turniere', label: 'Battle-Modus Wochenturnier', enum: Object.fromEntries(Object.entries(BATTLE_MODES).map(([k, v]) => [k, v.name])) }],
+  tournamentWeeklyRoundMin: [240, { group: 'Turniere', label: 'Rundendauer Wochenturnier (nächste erlaubte Battle-Dauer)', unit: 'min', min: 5, max: 10_080 }],
+  tournamentSignupHours: [24, { group: 'Turniere', label: 'Anmeldefrist Wochenturnier', unit: 'Std.', min: 0.1, max: 168 }],
+  tournamentWinXp:       [300, { group: 'Turniere', label: 'XP für den Turniersieg (Finalist: die Hälfte)', unit: 'XP', min: 0, max: 10_000 }],
 };
 
 const NEWS_SCHEMA = {

@@ -1,5 +1,5 @@
 // Soziales: Posteingang (In-App-Benachrichtigungen, optional E-Mail), Freunde/Folgen,
-// öffentliche Profile und Kommentare zu Aktien und Gesetzesvorlagen (mit Moderation).
+// öffentliche Profile und Kommentare zu Aktien und Gesetzesvorlagen (mit Moderation) sowie Clan-Pinnwände (nur Mitglieder).
 import { ACHIEVEMENTS } from './achievements.js';
 import { notify as mailNotify } from './mailer.js';
 import { levelOf, TIERS } from './progress.js';
@@ -97,19 +97,23 @@ export class Social {
   }
 
   // ================================================================ Kommentare
-  #checkTarget(target) {
+  #checkTarget(target, viewer) {
     const [kind, id] = String(target ?? '').split(':');
     if (kind === 'stock' && this.g.stocks.has(id)) return `stock:${id}`;
     if (kind === 'bill' && /^[\w-]{1,40}$/.test(id ?? '')) return `bill:${id}`;
+    if (kind === 'clan' && this.g.clubs?.get(id)) {
+      if (!viewer || !this.g.clubs.isMember(viewer.id, id)) throw new Error('Die Clan-Pinnwand ist nur für Mitglieder');
+      return `clan:${id}`;
+    }
     throw new Error('Ungültiges Kommentarziel');
   }
 
-  comments(target) {
-    return this.g.store.comments(this.#checkTarget(target), 50);
+  comments(target, viewer = null) {
+    return this.g.store.comments(this.#checkTarget(target, viewer), 50);
   }
 
   postComment(p, target, text) {
-    target = this.#checkTarget(target);
+    target = this.#checkTarget(target, p);
     if (p.mutedUntil && p.mutedUntil > Date.now()) throw new Error(`Du bist bis ${new Date(p.mutedUntil).toLocaleString('de-DE')} stummgeschaltet`);
     const t = cleanText(text, COMMENT_MAX);
     if (t.length < 2) throw new Error('Kommentar ist zu kurz');
@@ -118,7 +122,8 @@ export class Social {
     this.lastComment.set(p.id, Date.now());
     const c = { target, ts: Date.now(), player: p.id, name: p.name, text: t };
     c.id = this.g.store.addComment(c);
-    this.g.broadcast({ type: 'comment', comment: c });
+    if (target.startsWith('clan:')) for (const m of this.g.clubs.get(target.slice(5)).members) this.g.sendTo(m.id, { type: 'comment', comment: c });
+    else this.g.broadcast({ type: 'comment', comment: c });
     this.g.prog.event(p, 'comment');
     return c;
   }
