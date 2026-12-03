@@ -114,3 +114,47 @@ test('Lobbyspende und Parteigründung: gebundene Leerverkaufserlöse sind kein f
   assert.ok(g.margin(a).equity > 0);
   assert.equal(g.gov.interest.constructor, Object, 'keine Prototyp-Schlüssel im Lobbyregister');
 });
+
+test('Battles: Modus nur aus der Liste (keine Prototyp-Schlüssel)', async () => {
+  const ctx = setup();
+  const { g } = ctx;
+  const [a, b] = [await player(g, 'Modus1'), await player(g, 'Modus2')];
+  for (const mode of ['__proto__', 'constructor', 'toString', 'hasOwnProperty']) {
+    assert.throws(() => g.bat.queueJoin(a, mode, 5, true), /Battle-Modus/, mode);
+    assert.throws(() => g.bat.challenge(a, 'Modus2', 5, mode), /Battle-Modus/, mode);
+    assert.throws(() => g.tour.create(a, { name: 'Turnier', size: 4, mode, durationMin: 5, signupMin: 10 }), /Battle-Modus/, mode);
+  }
+  assert.equal(g.bat.active(a.id), undefined);
+  assert.equal(g.battleAccounts.size, 0);
+  void b;
+});
+
+test('Battles: Absturz kurz nach dem Start – Battle und Battle-Depot bleiben zusammen, verwaiste Depots werden entfernt', async () => {
+  const ctx = setup();
+  const { g, dir, clock } = ctx;
+  const a = await player(g, 'Absturz');
+  toContinuous(ctx);
+  g.flush(true);                                    // Metadaten gerade gespeichert → nächster Meta-Schnappschuss erst in 60 s
+  g.bat.queueJoin(a, 'arena', 5, true);
+  const bt = g.bat.active(a.id);
+  const accId = bt.aAcc;
+  const s = g.stocks.get('RHBK');
+  g.placeOrder(a, { symbol: 'RHBK', side: 'buy', type: 'limit', qty: 5, price: Math.round(s.last * 0.9 * 100) / 100, tif: 'gtc', account: 'battle' });
+  g.flush();                                        // normaler Takt-Flush, dann „Absturz“ (kein flush(true))
+  const g2 = new Game({ store: new Store(dir), now: () => clock.t });
+  const bt2 = g2.bat.active(a.id);
+  assert.ok(bt2, 'laufendes Battle überlebt den Absturz');
+  assert.equal(bt2.aAcc, accId);
+  assert.ok(g2.battleAccounts.get(accId));
+  assert.equal(g2.portfolio(g2.battleAccounts.get(accId)).orders.length, 1);
+
+  // verwaistes Battle-Depot (Battle fehlt) wird beim Laden mitsamt Orders entfernt
+  g2.bat.list = g2.bat.list.filter((x) => x.id !== bt2.id);
+  g2.flush(true);
+  const g3 = new Game({ store: new Store(dir), now: () => clock.t });
+  assert.equal(g3.battleAccounts.get(accId), undefined, 'verwaistes Battle-Depot entfernt');
+  assert.equal(g3.stocks.get('RHBK').book.openOrdersOf(accId).length, 0, 'keine herrenlosen Orders im Buch');
+  g3.flush(true);
+  const g4 = new Game({ store: new Store(dir), now: () => clock.t });
+  assert.equal(g4.battleAccounts.get(accId), undefined, 'auch aus der Datenbank gelöscht');
+});

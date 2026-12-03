@@ -919,7 +919,7 @@ export class Game {
       }
       case 'tournament': detail = this.tour.admin(actor, value ?? {}); break;
       case 'scenario': {
-        if (!SCENARIOS[value]) throw new Error('Unbekanntes Szenario');
+        if (typeof value !== 'string' || !Object.hasOwn(SCENARIOS, value)) throw new Error('Unbekanntes Szenario');
         applyScenario(this, value); detail = { scenario: value }; break;
       }
       case 'takeover': {
