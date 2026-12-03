@@ -1,0 +1,149 @@
+// Konto: Anmeldung/Registrierung, Profil-Einstellungen (E-Mail, Benachrichtigungen, Passwort), Abmelden, Admin-Einrichtung.
+import { S, changed } from './state.js';
+import { api, request, setToken, getToken } from './net.js';
+import { toast, openModal, closeAllModals } from './ui.js';
+import { esc, $, int, store } from './util.js';
+
+let onAuthed = async () => {};
+let onLoggedOut = () => {};
+
+export function initAccount({ authed, loggedOut }) { onAuthed = authed; onLoggedOut = loggedOut; }
+
+export function openAuth(mode = 'login', msg = '') {
+  closeAllModals();
+  const { el, close } = openModal(`
+    <h2>Willkommen bei WiBoSim</h2>
+    <p class="muted">Die Börsen- und Wirtschaftssimulation von Wiborien – mit Spielgeld, echten Auktionen und einem Parlament, in dem du mitstimmst.</p>
+    ${msg ? `<p class="banner-in">${esc(msg)}</p>` : ''}
+    <div class="seg" role="tablist" aria-label="Anmelden oder registrieren">
+      <button type="button" role="tab" data-m="login" aria-selected="${mode === 'login'}">Anmelden</button>
+      <button type="button" role="tab" data-m="register" aria-selected="${mode === 'register'}">Registrieren</button></div>
+    <form id="authForm" novalidate>
+      <div class="field"><label for="aName">Spielername</label><input id="aName" autocomplete="username" required minlength="3" maxlength="20" autofocus></div>
+      <div class="field"><label for="aPw">Passwort <span class="muted small" id="pwHint"></span></label><input id="aPw" type="password" required minlength="8"></div>
+      <div class="field" id="aMailF"><label for="aMail">E-Mail (optional, für Berichte und Benachrichtigungen)</label><input id="aMail" type="email" autocomplete="email"></div>
+      <p class="err-line" id="authErr" role="alert"></p>
+      <button type="submit" class="btn wide" id="authBtn">Anmelden</button>
+    </form>
+    <p class="muted small">Du kannst auch ohne Anmeldung zuschauen – Handel, Abstimmungen und Battles brauchen ein Konto.</p>`, { label: 'Anmelden' });
+  let m = mode;
+  const setMode = (x) => {
+    m = x;
+    for (const b of el.querySelectorAll('[data-m]')) b.setAttribute('aria-selected', String(b.dataset.m === m));
+    el.querySelector('#aMailF').hidden = m !== 'register';
+    el.querySelector('#authBtn').textContent = m === 'register' ? 'Konto erstellen' : 'Anmelden';
+    el.querySelector('#aPw').autocomplete = m === 'register' ? 'new-password' : 'current-password';
+    el.querySelector('#pwHint').textContent = m === 'register' ? '(mindestens 8 Zeichen)' : '';
+    const sc = S.info?.startCash;
+    if (sc && m === 'register') el.querySelector('#authErr').textContent = '';
+  };
+  setMode(m);
+  el.addEventListener('click', (e) => { const b = e.target.closest('[data-m]'); if (b) setMode(b.dataset.m); });
+  el.querySelector('#authForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = el.querySelector('#aName').value.trim();
+    const password = el.querySelector('#aPw').value;
+    const err = el.querySelector('#authErr');
+    err.textContent = '';
+    if (name.length < 3) { err.textContent = 'Name: mindestens 3 Zeichen.'; return; }
+    if (m === 'register' && password.length < 8) { err.textContent = 'Passwort: mindestens 8 Zeichen.'; return; }
+    const btn = el.querySelector('#authBtn');
+    btn.disabled = true;
+    try {
+      const body = m === 'register' ? { name, password, email: el.querySelector('#aMail').value.trim() || undefined } : { name, password };
+      const r = await api(`/api/${m}`, { method: 'POST', body, auth: false });
+      setToken(r.token);
+      close();
+      await onAuthed(m === 'register');
+    } catch (ex) { err.textContent = ex.message; } finally { btn.disabled = false; }
+  });
+}
+
+export async function logout() {
+  try { await api('/api/logout', { method: 'POST' }); } catch { /* egal */ }
+  try { await request('logout'); } catch { /* egal */ }
+  setToken(null);
+  closeAllModals();
+  onLoggedOut();
+  toast('Du bist abgemeldet.', 'info');
+}
+
+export function openSettings() {
+  const p = S.profile;
+  if (!p) { openAuth(); return; }
+  const n = p.notify ?? {};
+  const NOTI = { battle: 'Battle-Einladungen & -Ergebnisse', season: 'Saisonende & Rückblick', achievements: 'Neue Erfolge', margin: 'Margin-Warnungen & Margin Call', morning: 'Morgenbriefing (vor Börsenöffnung)', daily: 'Tagesbericht (nach Handelsschluss)' };
+  const canNotify = 'Notification' in window;
+  const { el, close } = openModal(`
+    <h2>Profil &amp; Einstellungen</h2>
+    <p class="muted small">${esc(p.name)} · Level ${int(p.level)} · Liga ${esc(p.tier)} · Elo ${int(p.elo)}${p.isAdmin ? ' · Admin' : ''}</p>
+    <form id="setForm">
+      <div class="field"><label for="sMail">E-Mail-Adresse</label><input id="sMail" type="email" value="${esc(p.email ?? '')}" autocomplete="email"></div>
+      <fieldset><legend>E-Mail-Benachrichtigungen ${S.info && !S.info.mailEnabled ? '<span class="muted small">(Mailversand derzeit nicht eingerichtet)</span>' : ''}</legend>
+        ${Object.entries(NOTI).map(([k, v]) => `<label class="check"><input type="checkbox" data-notify="${k}" ${n[k] ? 'checked' : ''}> ${esc(v)}</label>`).join('')}
+      </fieldset>
+      <fieldset><legend>Im Browser</legend>
+        <label class="check"><input type="checkbox" id="sBrowser" ${canNotify && store.get('browserNotify', false) && Notification.permission === 'granted' ? 'checked' : ''} ${canNotify ? '' : 'disabled'}> Browser-Benachrichtigungen, wenn WiBoSim im Hintergrund ist${canNotify ? '' : ' (nicht unterstützt)'}</label>
+        <label class="check"><input type="checkbox" id="sSimple" ${S.simple ? 'checked' : ''}> Einsteiger-Modus (fortgeschrittene Orderarten ausblenden)</label>
+        <button type="button" class="btn ghost small" data-set="tutorial">Einführung erneut ansehen</button>
+      </fieldset>
+      <fieldset><legend>Passwort ändern</legend>
+        <div class="row2"><div class="field"><label for="sOld">Altes Passwort</label><input id="sOld" type="password" autocomplete="current-password"></div>
+        <div class="field"><label for="sNew">Neues Passwort (mind. 8 Zeichen)</label><input id="sNew" type="password" autocomplete="new-password" minlength="8"></div></div>
+        <p class="muted small">Nach dem Wechsel werden alle anderen Sitzungen abgemeldet.</p>
+      </fieldset>
+      ${p.adminSetupOpen ? `<fieldset><legend>Admin einrichten</legend><p class="muted small">Es gibt noch keinen Admin. Den Einrichtungscode findest du im Server-Log.</p>
+        <div class="inline-form"><label class="sr" for="sCode">Einrichtungscode</label><input id="sCode" autocomplete="off" placeholder="Einrichtungscode"><button type="button" class="btn ghost" data-set="claim">Admin werden</button></div></fieldset>` : ''}
+      <p class="err-line" id="setErr" role="alert"></p>
+      <div class="dlg-actions">
+        ${p.isAdmin ? '<a class="btn ghost" href="/admin">Admin-Bereich</a>' : ''}
+        <button type="button" class="btn ghost" data-set="logout">Abmelden</button>
+        <button type="submit" class="btn">Speichern</button>
+      </div>
+    </form>`, { label: 'Profil und Einstellungen' });
+  el.querySelector('#sSimple').addEventListener('change', (e) => { S.simple = e.target.checked; store.set('simple', S.simple); changed('simple'); });
+  el.querySelector('#sBrowser')?.addEventListener('change', async (e) => {
+    if (e.target.checked) {
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') { e.target.checked = false; toast('Browser-Benachrichtigungen wurden nicht erlaubt.', 'warn'); }
+      store.set('browserNotify', perm === 'granted');
+    } else store.set('browserNotify', false);
+  });
+  el.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-set]');
+    if (!b) return;
+    if (b.dataset.set === 'logout') { close(); logout(); }
+    else if (b.dataset.set === 'tutorial') { close(); changed('tutorial'); }
+    else if (b.dataset.set === 'claim') {
+      try {
+        const r = await request('claimAdmin', { code: el.querySelector('#sCode').value.trim() });
+        S.profile = r.profile; changed('profile');
+        toast('Du bist jetzt Admin. Der Admin-Bereich ist unter /admin erreichbar.', 'ok');
+        close();
+      } catch (ex) { el.querySelector('#setErr').textContent = ex.message; }
+    }
+  });
+  el.querySelector('#setForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const body = { email: el.querySelector('#sMail').value.trim(), notify: {} };
+    for (const c of el.querySelectorAll('[data-notify]')) body.notify[c.dataset.notify] = c.checked;
+    const np = el.querySelector('#sNew').value;
+    if (np) {
+      if (np.length < 8) { el.querySelector('#setErr').textContent = 'Neues Passwort: mindestens 8 Zeichen.'; return; }
+      body.password = np; body.oldPassword = el.querySelector('#sOld').value;
+    }
+    try {
+      const r = await api('/api/me', { method: 'PUT', body });
+      if (r.token) setToken(r.token);
+      S.profile = { ...S.profile, ...r.profile }; changed('profile');
+      toast(np ? 'Gespeichert – Passwort geändert, andere Sitzungen wurden abgemeldet.' : 'Einstellungen gespeichert.', 'ok');
+      close();
+    } catch (ex) { el.querySelector('#setErr').textContent = ex.message; }
+  });
+}
+
+/** novice-Flag am Server setzen (Tutorial beendet/übersprungen) */
+export async function setNovice(v) {
+  if (!getToken()) return;
+  try { const r = await api('/api/me', { method: 'PUT', body: { novice: v } }); S.profile = { ...S.profile, ...r.profile }; changed('profile'); } catch { /* egal */ }
+}

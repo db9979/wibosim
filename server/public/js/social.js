@@ -1,0 +1,212 @@
+// Soziales: Kommentare (Aktien & Vorlagen), Posteingang, Freunde, öffentliche Profile, Community-Ansicht.
+import { S, sub, changed, loggedIn } from './state.js';
+import { request } from './net.js';
+import { toast, openModal, browserNotify } from './ui.js';
+import { esc, $, int, num, pct, chg, ago, when, dateY, patch, player, meter } from './util.js';
+
+let navigate = () => {};
+const threads = new Map(); // target -> comments[]
+
+// ================================================================ Kommentare
+/** Kommentar-Thread in einen Container rendern (lädt beim ersten Mal) */
+export async function renderComments(el, target) {
+  if (el._commentsTarget !== target) {
+    el._commentsTarget = target;
+    el._html = null;
+    el.innerHTML = `<div class="comments" data-target="${esc(target)}">
+      ${loggedIn() ? `<form class="c-form" data-target="${esc(target)}">
+        <label class="sr" for="cText-${esc(target)}">Kommentar schreiben</label>
+        <textarea id="cText-${esc(target)}" maxlength="280" rows="2" placeholder="Deine Einschätzung (max. 280 Zeichen) – keine Anlageberatung, sei fair."></textarea>
+        <div class="c-foot"><span class="muted small" data-count>0 / 280</span><button type="submit" class="btn small">Senden</button></div></form>`
+      : '<p class="muted">Zum Kommentieren bitte <button type="button" class="linkish" data-act="login">anmelden</button>.</p>'}
+      <ul class="c-list" aria-live="polite"><li class="muted">Lade Kommentare …</li></ul></div>`;
+    try {
+      const r = await request('comments', { target });
+      threads.set(target, r.comments ?? []);
+    } catch (e) { threads.set(target, []); toast(e.message, 'err'); }
+  }
+  const list = el.querySelector('.c-list');
+  if (!list) return;
+  const items = threads.get(target);
+  if (!items) return;
+  patch(list, items.length ? items.map((c) => `<li><div class="meta">${player(c.name)}<span>${ago(c.ts)}</span></div><p>${esc(c.text)}</p></li>`).join('') : '<li class="muted">Noch keine Kommentare – schreib den ersten.</li>');
+}
+
+function rerenderThreads(target) {
+  for (const el of document.querySelectorAll('.comments')) if (el.dataset.target === target) renderComments(el.parentElement, target);
+}
+
+document.addEventListener('input', (e) => {
+  if (e.target.matches('.c-form textarea')) e.target.closest('form').querySelector('[data-count]').textContent = `${e.target.value.length} / 280`;
+});
+document.addEventListener('submit', async (e) => {
+  const f = e.target.closest('.c-form');
+  if (!f) return;
+  e.preventDefault();
+  const ta = f.querySelector('textarea');
+  const text = ta.value.trim();
+  if (text.length < 2) { toast('Kommentar ist zu kurz', 'err'); return; }
+  const btn = f.querySelector('button[type=submit]');
+  btn.disabled = true;
+  try {
+    await request('comment', { target: f.dataset.target, text });
+    ta.value = '';
+    f.querySelector('[data-count]').textContent = '0 / 280';
+  } catch (err) { toast(err.message, 'err'); } finally { btn.disabled = false; }
+});
+
+export function onComment(c) {
+  const list = threads.get(c.target);
+  if (!list) return;
+  if (!list.some((x) => x.id === c.id)) list.unshift(c);
+  rerenderThreads(c.target);
+}
+export function onCommentDeleted(id) {
+  for (const [target, list] of threads) {
+    const i = list.findIndex((x) => x.id === id);
+    if (i >= 0) { list.splice(i, 1); rerenderThreads(target); }
+  }
+}
+
+// ================================================================ Posteingang
+const KIND_ICON = { welcome: '👋', achievement: '🏅', quest: '✅', level: '⭐', battle: '⚔️', social: '👥', regulator: '⚖️', politics: '🏛️', season: '🏁', admin: '🛠️', margin: '⚠️', report: '📰', info: 'ℹ️' };
+
+function inboxHtml() {
+  const items = S.inbox.items ?? [];
+  if (!items.length) return '<p class="muted">Keine Benachrichtigungen.</p>';
+  return `<ul class="inbox">${items.map((i) => {
+    const act = i.action ?? {};
+    const link = act.tab ? `<button type="button" class="btn ghost small" data-act="view" data-view="${esc({ battles: 'battles', quests: 'fortschritt' }[act.tab] ?? 'markt')}">Öffnen</button>`
+      : act.profile ? `<button type="button" class="btn ghost small" data-act="profile" data-name="${esc(act.profile)}">Profil</button>`
+        : act.tutorial ? '<button type="button" class="btn ghost small" data-act="tutorial">Einführung starten</button>'
+          : act.recap ? '<button type="button" class="btn ghost small" data-act="recap">Rückblick</button>' : '';
+    return `<li class="${i.read ? '' : 'unread'}"><span class="ic" aria-hidden="true">${KIND_ICON[i.kind] ?? 'ℹ️'}</span>
+      <div><div class="meta"><b>${esc(i.title)}</b><span>${ago(i.ts)}</span>${i.read ? '' : '<span class="chip new">neu</span>'}</div>${i.text ? `<p>${esc(i.text)}</p>` : ''}
+      <div class="row-actions">${link}${i.read ? '' : `<button type="button" class="btn ghost small" data-act="readOne" data-id="${esc(i.id)}">Als gelesen markieren</button>`}</div></div></li>`;
+  }).join('')}</ul>`;
+}
+
+export function openInbox() {
+  const { el } = openModal(`<h2>Posteingang</h2><div class="dlg-actions top"><button type="button" class="btn ghost small" data-act="readAll">Alle als gelesen markieren</button></div><div id="inboxBody">${inboxHtml()}</div>`, { label: 'Posteingang', wide: true });
+  el.dataset.inbox = '1';
+}
+
+export async function markRead(ids) {
+  try {
+    const r = await request('read', ids ? { ids } : {});
+    S.inbox = r.inbox;
+    changed('inbox');
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+export function onInboxItem(m) {
+  S.inbox.items = [m.item, ...(S.inbox.items ?? []).filter((x) => x.id !== m.item.id)].slice(0, 100);
+  S.inbox.unread = m.unread;
+  changed('inbox');
+  browserNotify(m.item.title, m.item.text ?? '');
+}
+
+function renderBell() {
+  const n = S.inbox.unread ?? 0;
+  const c = $('#bellCount');
+  c.hidden = !n;
+  c.textContent = n > 99 ? '99+' : String(n);
+  $('#bellBtn').setAttribute('aria-label', `Posteingang${n ? `, ${n} ungelesen` : ''}`);
+  $('#moreDot').hidden = !n;
+  const body = document.querySelector('#inboxBody');
+  if (body) patch(body, inboxHtml());
+  if (S.view === 'community') renderCommunity();
+}
+
+// ================================================================ Profile
+export async function openProfile(name) {
+  try {
+    const r = await request('profile', { name });
+    const p = r.profile;
+    const mix = Object.entries(p.sectorMix ?? {}).sort((a, b) => b[1] - a[1]);
+    const bs = p.battleStats ?? { w: 0, l: 0, d: 0 };
+    const { el, close } = openModal(`
+      <h2>${esc(p.name)} ${p.online ? '<span class="online" title="online">● online</span>' : '<span class="muted small">offline</span>'}</h2>
+      <div class="kpis">
+        <div><small>Rendite (Saison)</small><b>${chg(p.returnPct)}</b></div>
+        <div><small>Rang</small><b>${p.rank ? `${int(p.rank.rank)} / ${int(p.rank.of)}` : 'nicht gewertet'}</b></div>
+        <div><small>Level</small><b>${int(p.level)}</b></div>
+        <div><small>Liga</small><b>${esc(p.tier)}</b></div>
+        <div><small>Battle-Elo</small><b>${int(p.elo)}</b></div>
+        <div><small>Battles S/N/U</small><b>${int(bs.w)}/${int(bs.l)}/${int(bs.d)}</b></div>
+        <div><small>Trades</small><b>${int(p.trades)}</b></div>
+        <div><small>Follower</small><b>${int(p.followers)}</b></div>
+      </div>
+      <p class="muted small">Dabei seit ${dateY(p.joined)} · ${int(p.seasonsPlayed)} Saison(s) · beste Saisonrendite ${pct(p.bestReturn)}</p>
+      <h3 class="h4">Sektor-Mix <span class="muted small">(grob, ohne Positionen)</span></h3>
+      ${mix.length ? mix.map(([k, v]) => `<div class="flow-row"><span>${esc(S.info?.sectors?.[k]?.name ?? k)}</span>${meter(v / 100)}<span class="num">${int(v)} %</span></div>`).join('') : '<p class="muted">Keine Aktien im Depot.</p>'}
+      <h3 class="h4">Erfolge</h3>
+      <div class="ach-row">${(p.achievements ?? []).map((a) => `<span class="ach-chip" title="${esc(a.desc)}">${esc(a.icon)} ${esc(a.title)}</span>`).join('') || '<span class="muted">noch keine</span>'}</div>
+      ${!p.me && loggedIn() ? `<div class="dlg-actions">
+        <button type="button" class="btn ghost" data-pf="${p.following ? 'unfollow' : 'follow'}">${p.following ? 'Nicht mehr folgen' : 'Folgen'}</button>
+        <button type="button" class="btn" data-pf="challenge">Zum Battle herausfordern</button></div>` : ''}`,
+    { label: `Profil ${p.name}` });
+    el.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-pf]');
+      if (!b) return;
+      if (b.dataset.pf === 'challenge') { close(); navigate('battles', { challenge: p.name }); return; }
+      try {
+        const res = await request(b.dataset.pf, { name: p.name });
+        S.friends = res.friends; changed('friends');
+        toast(b.dataset.pf === 'follow' ? `Du folgst jetzt ${p.name}.` : `Du folgst ${p.name} nicht mehr.`, 'ok');
+        close();
+      } catch (err) { toast(err.message, 'err'); }
+    });
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+// ================================================================ Community-Ansicht
+export async function loadFriends() {
+  if (!loggedIn()) return;
+  try { S.friends = (await request('friends')).friends; changed('friends'); } catch { /* egal */ }
+}
+
+function renderCommunity() {
+  const el = $('#v-community');
+  if (!loggedIn()) { patch(el, '<div class="card"><div class="body"><p>Bitte <button type="button" class="linkish" data-act="login">anmelden</button>, um Freunde und Benachrichtigungen zu sehen.</p></div></div>'); return; }
+  const fr = S.friends ?? [];
+  patch(el, `<div class="grid2 page">
+    <div class="card"><h2 class="card-h">Freunde <span class="muted small">${int(fr.length)}</span></h2><div class="body">
+      <form class="inline-form" id="followForm"><label class="sr" for="followName">Spielername</label><input id="followName" data-k="followName" placeholder="Spielername" autocomplete="off" minlength="3" maxlength="20"><button type="submit" class="btn">Folgen</button></form>
+      ${fr.length ? `<table><thead><tr><th>Spieler</th><th class="num">Rendite</th><th class="num">Elo</th><th class="num">Level</th><th><span class="sr">Aktionen</span></th></tr></thead><tbody>
+        ${fr.map((f) => `<tr><td><span class="${f.online ? 'online' : 'offline'}" aria-label="${f.online ? 'online' : 'offline'}">●</span> ${player(f.name)}${f.inBattle ? ' <span class="badge-s battle">im Battle</span>' : ''}<small class="muted block">${f.online ? 'online' : `zuletzt ${ago(f.lastSeen)}`}</small></td>
+          <td class="num">${chg(f.returnPct)}</td><td class="num">${int(f.elo)}</td><td class="num">${int(f.level)}</td>
+          <td class="row-actions"><button type="button" class="btn ghost small" data-act="challengeName" data-name="${esc(f.name)}">Battle</button><button type="button" class="btn ghost small" data-act="unfollow" data-name="${esc(f.name)}" data-k="unf-${esc(f.name)}">Entfolgen</button></td></tr>`).join('')}</tbody></table>`
+        : '<p class="muted">Du folgst noch niemandem. Klicke auf einen Spielernamen (z. B. in der Rangliste), um sein Profil zu sehen.</p>'}
+    </div></div>
+    <div class="card"><h2 class="card-h">Posteingang <button type="button" class="btn ghost small" data-act="readAll">Alle gelesen</button></h2><div class="body scroll-y">${inboxHtml()}</div></div>
+  </div>`);
+}
+
+// ================================================================ Init
+export function initSocial(nav) {
+  navigate = nav;
+  document.addEventListener('click', async (e) => {
+    const a = e.target.closest('[data-act]');
+    if (!a) return;
+    const act = a.dataset.act;
+    if (act === 'profile') openProfile(a.dataset.name);
+    else if (act === 'inbox') { if (loggedIn()) openInbox(); }
+    else if (act === 'readAll') markRead(null);
+    else if (act === 'readOne') markRead([a.dataset.id]);
+    else if (act === 'unfollow') {
+      try { S.friends = (await request('unfollow', { name: a.dataset.name })).friends; changed('friends'); } catch (err) { toast(err.message, 'err'); }
+    } else if (act === 'challengeName') navigate('battles', { challenge: a.dataset.name });
+  });
+  document.addEventListener('submit', async (e) => {
+    if (e.target.id !== 'followForm') return;
+    e.preventDefault();
+    const name = $('#followName').value.trim();
+    if (!name) return;
+    try { S.friends = (await request('follow', { name })).friends; changed('friends'); toast(`Du folgst jetzt ${name}.`, 'ok'); } catch (err) { toast(err.message, 'err'); }
+  });
+  sub('inbox profile', renderBell);
+  sub('friends', () => { if (S.view === 'community') renderCommunity(); });
+}
+
+export const showCommunity = () => { renderCommunity(); loadFriends(); };

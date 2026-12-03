@@ -127,7 +127,8 @@ export class Battles {
         g.markDirty(acc);
         bt[key] = acc.id;
       }
-      bt.aStart = bt.bStart = g.cfg.battleCash;
+      bt.aStart = g.cfg.battleCash;
+      bt.bStart = b.bot ? 1 : g.cfg.battleCash;   // Index-Bot rechnet relativ (Start = 1)
       bt.rules = rules;
     }
     this.list.unshift(bt);

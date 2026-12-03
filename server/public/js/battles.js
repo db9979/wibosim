@@ -1,0 +1,181 @@
+// Battles: Herausforderung, Einladungen, Schnell-Battle (Elo-Warteschlange / Index-Bot), laufendes Battle mit
+// Live-Kurve und Battle-Depot, Revanche, laufende Battles zum Zuschauen.
+import { S, sub, changed, loggedIn } from './state.js';
+import { request } from './net.js';
+import { LineChart } from './charts.js';
+import { toast } from './ui.js';
+import { esc, $, int, num, eur, pct, chg, countdown, now, when, patch, player } from './util.js';
+
+let chart = null, specChart = null;
+let prefillName = '';
+const durLabel = (m) => (m >= 1440 ? `${num(m / 1440, m % 1440 ? 1 : 0)} Tag${m >= 2880 ? 'e' : ''}` : m >= 60 ? `${num(m / 60, m % 60 ? 1 : 0)} Std.` : `${m} Min.`);
+
+function seriesOf(bt) {
+  return [
+    { name: bt.aName, points: (bt.series ?? []).map((p) => ({ t: p.t, v: p.a })) },
+    { name: bt.bName, points: (bt.series ?? []).map((p) => ({ t: p.t, v: p.b })) },
+  ];
+}
+
+function battleCard(bt, { mine = false } = {}) {
+  const meA = mine && bt.aName === S.profile?.name;
+  return `<div class="battle-card">
+    <div class="${meA ? 'me' : ''}">${player(bt.aName)}<div class="ret">${chg(bt.aReturn ?? 0)}</div></div>
+    <div class="vs">VS<small class="block muted">${esc(bt.modeName)}</small></div>
+    <div class="${mine && !meA ? 'me' : ''}">${bt.bot ? `<b>${esc(bt.bName)}</b>` : player(bt.bName)}<div class="ret">${chg(bt.bReturn ?? 0)}</div></div>
+  </div>
+  <p class="center small">Endet ${when(bt.endsAt)} · noch <b><span class="cd" data-until="${bt.endsAt}">${countdown(bt.endsAt - now())}</span></b>${bt.rules?.symbols ? ` · nur ${esc(bt.rules.symbols.join(', '))}` : ''}${bt.rules?.noShort ? ' · keine Leerverkäufe' : ''}</p>`;
+}
+
+function formHtml(b) {
+  const modes = Object.entries(b?.modes ?? S.info?.battleModes ?? {});
+  const durs = b?.durations ?? [];
+  const modeOpts = (sel) => modes.map(([k, m]) => `<option value="${esc(k)}" ${k === sel ? 'selected' : ''}>${esc(m.name)} – ${esc(m.desc)}</option>`).join('');
+  const durOpts = durs.map((d, i) => `<option value="${d}" ${i === 1 ? 'selected' : ''}>${esc(durLabel(d))}</option>`).join('');
+  const friends = (S.friends ?? []).map((f) => `<option value="${esc(f.name)}"></option>`).join('');
+  return `<div class="grid2">
+    <div class="card"><h2 class="card-h">Herausfordern</h2><div class="body">
+      <form id="challengeForm">
+        <div class="field"><label for="chName">Gegner (Spielername)</label><input id="chName" list="friendList" autocomplete="off" required minlength="3" maxlength="20" value="${esc(prefillName)}"><datalist id="friendList">${friends}</datalist></div>
+        <div class="field"><label for="chMode">Modus</label><select id="chMode">${modeOpts('classic')}</select></div>
+        <div class="field"><label for="chDur">Dauer</label><select id="chDur">${durOpts}</select></div>
+        <button type="submit" class="btn">Einladung senden</button>
+        <p class="muted small">Einladungen sind 24 Stunden gültig.</p>
+      </form></div></div>
+    <div class="card"><h2 class="card-h">Schnell-Battle</h2><div class="body">
+      ${b?.queue ? `<p>Suche Gegner (${esc(S.info?.battleModes?.[b.queue.mode]?.name ?? b.queue.mode)}, ${esc(durLabel(b.queue.durationMin))}) … seit ${int(b.queue.waitingSec)} s.</p>
+        <p class="muted small">Findet sich kein Gegner mit ähnlicher Elo, übernimmt nach kurzer Zeit der Index-Bot.</p>
+        <button type="button" class="btn ghost" data-act="queueLeave">Suche abbrechen</button>`
+      : `<form id="queueForm">
+        <div class="field"><label for="qMode">Modus</label><select id="qMode">${modeOpts('arena')}</select></div>
+        <div class="field"><label for="qDur">Dauer</label><select id="qDur">${durOpts}</select></div>
+        <div class="row-actions"><button type="submit" class="btn">Gegner suchen</button><button type="button" class="btn ghost" data-act="queueBot">Sofort gegen Index-Bot</button></div>
+        <p class="muted small">Matchmaking nach Battle-Elo. Der Index-Bot bildet den WIBO-10 nach.</p>
+      </form>`}
+    </div></div></div>`;
+}
+
+function render() {
+  const el = $('#v-battles');
+  if (!loggedIn()) { patch(el, '<div class="card page"><div class="body"><p>Bitte <button type="button" class="linkish" data-act="login">anmelden</button>, um Battles zu spielen. Zuschauen geht unten.</p></div></div>'); renderLive(); return; }
+  const b = S.battles;
+  const bt = S.battle ?? b?.active;
+  if (!el.querySelector('#btMain')) {
+    el._html = null;
+    el.innerHTML = `<div class="page"><div id="btMain"></div>
+      <div class="card" id="btChartCard" hidden><h2 class="card-h">Live-Verlauf</h2><div class="body"><div class="chart-wrap small"><canvas id="btChart" role="img" aria-label="Renditeverlauf beider Spieler"></canvas></div></div></div>
+      <div id="btForms"></div><div id="btLists"></div>
+      <div class="card"><h2 class="card-h">Live zuschauen <button type="button" class="btn ghost small" data-act="liveReload">Aktualisieren</button></h2><div class="body" id="btLive"></div>
+        <div class="body" id="specBox" hidden><div id="specHead"></div><div class="chart-wrap small"><canvas id="specChart" role="img" aria-label="Verlauf des beobachteten Battles"></canvas></div></div></div></div>`;
+    chart = new LineChart($('#btChart'));
+    specChart = new LineChart($('#specChart'));
+  }
+  const inv = b?.invites ?? [];
+  const incoming = inv.filter((i) => i.toName === S.profile.name);
+  const outgoing = inv.filter((i) => i.fromName === S.profile.name);
+  const bp = S.battlePortfolio ?? b?.account;
+  patch($('#btMain'), `
+    ${incoming.map((i) => `<div class="card invite" role="alert"><div class="body"><b>${player(i.fromName)}</b> fordert dich heraus: ${esc(i.modeName)}, ${esc(durLabel(i.durationMin))}. <span class="muted small">gültig bis ${when(i.expiresAt)}</span>
+      <div class="row-actions"><button type="button" class="btn buy" data-act="respond" data-id="${esc(i.id)}" data-accept="1">Annehmen</button><button type="button" class="btn ghost" data-act="respond" data-id="${esc(i.id)}" data-accept="0">Ablehnen</button></div></div></div>`).join('')}
+    ${bt ? `<div class="card"><h2 class="card-h">Laufendes Battle</h2><div class="body">${battleCard(bt, { mine: true })}
+      ${bp ? `<div class="kpis"><div><small>Battle-Depot</small><b>${eur(bp.equity)}</b></div><div><small>Rendite</small><b>${chg(bp.returnPct)}</b></div><div><small>Kaufkraft</small><b>${eur(bp.available)}</b></div><div><small>Positionen</small><b>${int(bp.positions?.length ?? 0)}</b></div></div>
+        ${bp.positions?.length ? `<table><tbody>${bp.positions.map((x) => `<tr><td>${esc(x.symbol)}</td><td class="num">${int(x.qty)}</td><td class="num">${num(x.last)}</td><td class="num">${chg(x.pnlPct)}</td></tr>`).join('')}</tbody></table>` : ''}
+        <button type="button" class="btn" data-act="battleTicket">Mit Battle-Depot handeln</button>` : '<p class="muted small">Klassischer Modus: Es zählt die Entwicklung deines Hauptdepots.</p>'}
+    </div></div>` : ''}`);
+  const cc = $('#btChartCard');
+  cc.hidden = !bt;
+  if (bt) chart.set(seriesOf(bt), { tEnd: bt.endsAt });
+  // Formulare nur neu zeichnen, wenn sich die Struktur ändert (Eingaben nicht überschreiben)
+  const formKey = JSON.stringify([!!bt, !!b?.queue, b?.queue?.waitingSec ? Math.floor(b.queue.waitingSec / 5) : 0, b?.durations, (S.friends ?? []).length, prefillName]);
+  if ($('#btForms')._key !== formKey) {
+    $('#btForms')._key = formKey;
+    $('#btForms').innerHTML = bt ? '' : formHtml(b);
+    prefillName = '';
+  }
+  patch($('#btLists'), `<div class="grid2">
+    <div class="card"><h2 class="card-h">Gesendete Einladungen</h2><div class="body">${outgoing.length ? `<ul class="plain">${outgoing.map((i) => `<li>an ${player(i.toName)} – ${esc(i.modeName)}, ${esc(durLabel(i.durationMin))} <span class="muted small">bis ${when(i.expiresAt)}</span></li>`).join('')}</ul>` : '<p class="muted">Keine.</p>'}</div></div>
+    <div class="card"><h2 class="card-h">Verlauf</h2><div class="body flush scroll-x">${b?.history?.length ? `<table><thead><tr><th>Gegner</th><th>Modus</th><th class="num">Ergebnis</th><th>Ende</th><th><span class="sr">Aktion</span></th></tr></thead><tbody>
+      ${b.history.map((h) => {
+        const meA = h.aName === S.profile.name;
+        const opp = meA ? h.bName : h.aName;
+        const res = h.status === 'done' ? (h.winner ? (h.winner === S.profile.name ? '<span class="up">Sieg</span>' : '<span class="down">Niederlage</span>') : 'Unentschieden') : esc(h.status === 'annulled' ? 'annulliert' : 'abgebrochen');
+        return `<tr><td>${h.bot ? esc(opp) : player(opp)}</td><td>${esc(h.modeName)}</td><td class="num">${res}<small class="block">${pct(meA ? h.aReturn : h.bReturn)} vs. ${pct(meA ? h.bReturn : h.aReturn)}</small></td><td>${when(h.endsAt)}</td><td>${bt ? '' : `<button type="button" class="btn ghost small" data-act="rematch" data-id="${esc(h.id)}">Revanche</button>`}</td></tr>`;
+      }).join('')}</tbody></table>` : '<p class="muted pad">Noch keine Battles.</p>'}</div></div></div>`);
+  renderLive();
+}
+
+function renderLive() {
+  const box = $('#btLive');
+  if (!box) {
+    if (!loggedIn()) { const el = $('#v-battles'); el._html = null; el.insertAdjacentHTML('beforeend', '<div class="card page"><h2 class="card-h">Live zuschauen</h2><div class="body" id="btLive"></div><div class="body" id="specBox" hidden><div id="specHead"></div><div class="chart-wrap small"><canvas id="specChart"></canvas></div></div></div>'); specChart = new LineChart($('#specChart')); return renderLive(); }
+    return;
+  }
+  patch(box, S.live?.length ? `<table><thead><tr><th>Battle</th><th>Modus</th><th class="num">Stand</th><th>Ende</th><th class="num">Zuschauer</th><th><span class="sr">Aktion</span></th></tr></thead><tbody>
+    ${S.live.map((l) => `<tr><td>${esc(l.aName)} vs. ${esc(l.bName)}</td><td>${esc(l.modeName)}</td><td class="num">${pct(l.aReturn)} / ${pct(l.bReturn)}</td><td>${when(l.endsAt)}</td><td class="num">${int(l.spectators)}</td><td><button type="button" class="btn ghost small" data-act="spectate" data-id="${esc(l.id)}">${S.spectate?.id === l.id ? 'Beobachtet' : 'Zuschauen'}</button></td></tr>`).join('')}</tbody></table>`
+    : '<p class="muted">Gerade läuft kein Battle.</p>');
+  const sb = $('#specBox');
+  sb.hidden = !S.spectate;
+  if (S.spectate) {
+    patch($('#specHead'), `${battleCard(S.spectate)}<button type="button" class="btn ghost small" data-act="spectateStop">Zuschauen beenden</button>`);
+    specChart?.set(seriesOf(S.spectate), { tEnd: S.spectate.endsAt });
+  }
+}
+
+export async function loadBattles() {
+  if (!loggedIn()) return;
+  try { S.battles = (await request('battles')).battles; changed('battles'); } catch { /* egal */ }
+}
+async function loadLive() {
+  try { S.live = (await request('liveBattles')).live; } catch { /* egal */ }
+  if (S.view === 'battles') renderLive();
+}
+
+export function onSpectate(m) { S.spectate = m.battle; if (S.view === 'battles') renderLive(); }
+
+export function initBattles(nav) {
+  document.addEventListener('click', async (e) => {
+    const a = e.target.closest('[data-act]');
+    if (!a) return;
+    const act = a.dataset.act;
+    const run = async (type, data, msg) => {
+      try { const r = await request(type, data); if (r.battles) { S.battles = r.battles; changed('battles'); } if (msg) toast(msg, 'ok'); return r; } catch (err) { toast(err.message, 'err'); return null; }
+    };
+    if (act === 'respond') await run('respond', { inviteId: a.dataset.id, accept: a.dataset.accept === '1' }, a.dataset.accept === '1' ? 'Battle angenommen – los geht’s!' : 'Einladung abgelehnt.');
+    else if (act === 'queueLeave') await run('queueLeave', {}, 'Suche abgebrochen.');
+    else if (act === 'queueBot') await run('queue', { mode: $('#qMode').value, durationMin: Number($('#qDur').value), bot: true }, 'Battle gegen den Index-Bot gestartet.');
+    else if (act === 'rematch') await run('rematch', { battleId: a.dataset.id }, 'Revanche angefragt.');
+    else if (act === 'liveReload') loadLive();
+    else if (act === 'spectate') {
+      try { const r = await request('spectate', { battleId: a.dataset.id }); S.spectate = r.battle; renderLive(); } catch (err) { toast(err.message, 'err'); }
+    } else if (act === 'spectateStop') { S.spectate = null; request('spectate', { battleId: null }).catch(() => {}); renderLive(); }
+    else if (act === 'battleTicket') { S.account = 'battle'; changed('account'); nav('handeln'); }
+  });
+  document.addEventListener('submit', async (e) => {
+    if (e.target.id === 'challengeForm') {
+      e.preventDefault();
+      try {
+        await request('challenge', { opponent: $('#chName').value.trim(), mode: $('#chMode').value, durationMin: Number($('#chDur').value) });
+        toast(`Einladung an ${$('#chName').value.trim()} gesendet.`, 'ok');
+        loadBattles();
+      } catch (err) { toast(err.message, 'err'); }
+    } else if (e.target.id === 'queueForm') {
+      e.preventDefault();
+      try {
+        const r = await request('queue', { mode: $('#qMode').value, durationMin: Number($('#qDur').value) });
+        S.battles = r.battles; changed('battles');
+        toast('Suche nach einem Gegner läuft …', 'info');
+      } catch (err) { toast(err.message, 'err'); }
+    }
+  });
+  sub('battles portfolio', () => {
+    $('#navBattleDot').hidden = !(S.battles?.invites ?? []).some((i) => i.toName === S.profile?.name);
+    if (S.view === 'battles') render();
+  });
+}
+
+export function showBattles(opt = {}) {
+  if (opt.challenge) prefillName = opt.challenge;
+  render();
+  loadBattles();
+  loadLive();
+}

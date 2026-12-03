@@ -1,0 +1,333 @@
+// Admin-Bereich: Übersicht, Einstellungen (aus dem Schema generiert), Spielerverwaltung, Spielsteuerung,
+// Moderation (Kommentare, Aufsichtsverfahren), Audit-Log, Sicherungen und Testmail.
+import { api, getToken } from './net.js';
+import { toast, ask } from './ui.js';
+import { esc, $, $$, int, num, eur, frac, when, dateY, countdown, ago } from './util.js';
+
+let sec = 'overview';
+let ov = null;          // Übersicht
+let set = null;         // {values, schema, presets}
+let filter = '';
+const SECTIONS = { game: 'Spiel', news: 'Nachrichten', smtp: 'E-Mail' };
+const PHASE = { closed: 'Börse geschlossen', preopen: 'Vorbörse', opening: 'Eröffnungsauktion', continuous: 'Fortlaufender Handel', closing: 'Schlussauktion' };
+
+async function action(actionName, body = {}, okMsg) {
+  try {
+    const r = await api('/api/admin/action', { method: 'POST', body: { action: actionName, ...body } });
+    toast(okMsg ?? `Erledigt: ${actionName}`, 'ok');
+    await loadOverview();
+    return r;
+  } catch (e) { toast(e.message, 'err'); return null; }
+}
+
+// ================================================================ Übersicht
+async function loadOverview() {
+  ov = await api('/api/admin/overview');
+  const ph = ov.phase;
+  $('#aPhase').dataset.phase = ph.phase;
+  $('#aPhaseLbl').textContent = PHASE[ph.phase] ?? ph.label;
+  $('#aPhaseSub').textContent = `Tag ${ov.day} · ${ph.timeMode}`;
+  render();
+}
+
+function overviewHtml() {
+  const m = ov.macro;
+  const online = ov.players.filter((p) => p.online).length;
+  return `<div class="card"><h2 class="card-h">Server</h2><div class="body"><div class="kpis big">
+      <div><small>Spieler</small><b>${int(ov.players.length)}</b></div>
+      <div><small>Verbindungen</small><b>${int(ov.online)}</b><small>${int(online)} Spieler online</small></div>
+      <div><small>Saison</small><b>${int(ov.season.n)}</b><small>endet ${when(ov.season.endsAt)}</small></div>
+      <div><small>Handelstag</small><b>${int(ov.day)}</b></div>
+      <div><small>Phase</small><b class="small">${esc(PHASE[ov.phase.phase] ?? ov.phase.phase)}</b><small>bis ${when(ov.phase.endsAt)}</small></div>
+      <div><small>Laufzeit</small><b>${countdown(ov.uptime * 1000)}</b></div>
+      <div><small>Speicher</small><b>${int(ov.memoryMb)} MB</b></div>
+      <div><small>Taktdauer</small><b>${num(ov.tickMs, 1)} ms</b></div>
+      <div><small>E-Mail</small><b class="small">${ov.mailEnabled ? 'eingerichtet' : 'aus'}</b></div>
+    </div></div></div>
+    <div class="grid2">
+      <div class="card"><h2 class="card-h">Konjunktur</h2><div class="body"><dl class="kv">
+        <dt>Leitzins</dt><dd>${num(m.rate, 2)} %</dd><dt>Inflation</dt><dd>${num(m.inflation, 1)} %</dd><dt>BIP</dt><dd>${num(m.gdp, 1)} %</dd>
+        <dt>Arbeitslosigkeit</dt><dd>${num(m.unemployment, 1)} %</dd><dt>Stimmung</dt><dd>${num(m.sentiment * 100, 0)}</dd></dl></div></div>
+      <div class="card"><h2 class="card-h">Letzte Aufsichtsfälle</h2><div class="body">${ov.cases.slice(0, 6).map((c) => `<p class="small">${when(c.ts)} – <b>${esc(c.name)}</b>: ${esc(c.text)} ${c.fine ? `(${eur(c.fine)})` : '(Verwarnung)'}</p>`).join('') || '<p class="muted">Keine.</p>'}</div></div>
+    </div>`;
+}
+
+// ================================================================ Einstellungen
+async function loadSettings() { set = await api('/api/admin/settings'); render(); }
+
+function fieldHtml(section, key, meta, value) {
+  const id = `s-${section}-${key}`;
+  const range = [meta.min !== null ? `min. ${num(meta.min, meta.min % 1 ? 4 : 0)}` : '', meta.max !== null ? `max. ${num(meta.max, meta.max % 1 ? 4 : 0)}` : ''].filter(Boolean).join(' · ');
+  const hint = [meta.unit ? `Einheit: ${meta.unit}` : '', range, meta.unit === 'Anteil' || meta.unit === 'Anteil Depot' ? `= ${num(Number(value) * 100, 2)} %` : ''].filter(Boolean).join(' · ');
+  const data = `data-sec="${section}" data-key="${esc(key)}" data-type="${esc(meta.type)}"`;
+  let input;
+  if (meta.type === 'boolean') {
+    input = `<label class="toggle"><input type="checkbox" id="${id}" ${data} ${value ? 'checked' : ''}><span></span><span class="sr">${esc(meta.label)}</span></label>`;
+  } else if (meta.type === 'list') {
+    return `<div class="set-row wide"><label for="${id}">${esc(meta.label)}<small>Ein Eintrag pro Zeile</small></label><textarea id="${id}" ${data}>${esc((value ?? []).join('\n'))}</textarea></div>`;
+  } else if (meta.enum) {
+    input = `<select id="${id}" ${data}>${Object.entries(meta.enum).map(([k, v]) => `<option value="${esc(k)}" ${k === value ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>`;
+  } else if (meta.type === 'number') {
+    input = `<input id="${id}" type="number" step="any" ${data} value="${esc(value)}" ${meta.min !== null ? `min="${meta.min}"` : ''} ${meta.max !== null ? `max="${meta.max}"` : ''}>`;
+  } else {
+    input = `<input id="${id}" type="${meta.secret ? 'password' : 'text'}" ${data} value="${esc(value ?? '')}" autocomplete="off">`;
+  }
+  const extra = key === 'timeMode' && section === 'game' ? `<div class="presets" id="presetHint"></div>` : '';
+  return `<div class="set-row"><label for="${id}">${esc(meta.label)}${hint ? `<small>${esc(hint)}</small>` : ''}${extra}</label>${input}</div>`;
+}
+
+function settingsHtml() {
+  if (!set) return '<p class="muted">Lade …</p>';
+  const out = [];
+  for (const [section, entries] of Object.entries(set.schema)) {
+    const groups = new Map();
+    for (const [k, meta] of Object.entries(entries)) {
+      if (!groups.has(meta.group)) groups.set(meta.group, []);
+      groups.get(meta.group).push([k, meta]);
+    }
+    for (const [g, list] of groups) {
+      out.push(`<div class="card"><h2 class="card-h">${esc(g)} <span class="muted small">${esc(SECTIONS[section] ?? section)}</span></h2><div class="body">
+        ${list.map(([k, meta]) => fieldHtml(section, k, meta, set.values[section][k])).join('')}
+        ${section === 'smtp' && g === 'E-Mail' ? `<div class="inline-form" style="margin-top:10px"><label class="sr" for="testTo">Test-Empfänger</label><input id="testTo" type="email" placeholder="Test-Empfänger (leer = eigene Adresse)"><button type="button" class="btn ghost" data-a="testmail">Testmail senden</button></div>` : ''}
+      </div></div>`);
+    }
+  }
+  return `<div class="card"><div class="body admin-actions">
+      <button type="button" class="btn" data-a="saveSettings">Änderungen speichern</button>
+      <button type="button" class="btn ghost" data-a="resetSettings">Verwerfen</button>
+      <span class="muted small" id="setChanged">Keine Änderungen.</span></div>
+      <p class="err-line pad" id="setErr" role="alert"></p></div>
+    <div class="set-groups">${out.join('')}</div>`;
+}
+
+function readField(el) {
+  const t = el.dataset.type;
+  if (t === 'boolean') return el.checked;
+  if (t === 'list') return el.value.split('\n').map((s) => s.trim()).filter(Boolean);
+  if (t === 'number') return el.value === '' ? NaN : Number(el.value);
+  return el.value;
+}
+
+function diffSettings() {
+  const patch = {};
+  const changed = [];
+  for (const el of $$('#sec-settings [data-key]')) {
+    const s = el.dataset.sec, k = el.dataset.key;
+    const v = readField(el);
+    const cur = set.values[s][k];
+    const same = JSON.stringify(v) === JSON.stringify(cur);
+    el.closest('.set-row').classList.toggle('changed', !same);
+    if (!same) { (patch[s] ??= {})[k] = v; changed.push(set.schema[s][k].label); }
+  }
+  return { patch, changed };
+}
+
+function updatePresetHint() {
+  const el = $('#presetHint');
+  const sel = $('#s-game-timeMode');
+  if (!el || !sel) return;
+  const p = set.presets[sel.value];
+  if (!p || sel.value === set.values.game.timeMode) { el.textContent = 'Beim Wechsel des Zeitmodus werden dessen Voreinstellungen übernommen (sofern nicht gleichzeitig geändert).'; return; }
+  el.textContent = `Wechsel übernimmt: ${Object.entries(p).map(([k, v]) => `${set.schema.game[k]?.label ?? k} ${num(v, v % 1 ? 3 : 0)}${set.schema.game[k]?.unit ? ` ${set.schema.game[k].unit}` : ''}`).join(' · ')}`;
+}
+
+async function saveSettings() {
+  const { patch, changed } = diffSettings();
+  $('#setErr').textContent = '';
+  if (!changed.length) { toast('Keine Änderungen.', 'info'); return; }
+  for (const el of $$('#sec-settings input[type=number]')) {
+    if (!el.checkValidity()) { $('#setErr').textContent = `${set.schema[el.dataset.sec][el.dataset.key].label}: Wert außerhalb des erlaubten Bereichs.`; el.focus(); return; }
+  }
+  if (patch.game?.timeMode && !(await ask({ title: 'Zeitmodus wechseln?', text: `Der Zeitmodus wird auf „${set.schema.game.timeMode.enum[patch.game.timeMode]}“ umgestellt. Zugehörige Voreinstellungen (Takt, Kalender, Saisonlänge …) werden übernommen.`, ok: 'Umstellen' }))) return;
+  try {
+    const r = await api('/api/admin/settings', { method: 'PUT', body: patch });
+    set = r;
+    toast(r.changed.length ? `Gespeichert: ${r.changed.join(', ')}` : 'Gespeichert (keine Änderung).', 'ok');
+    render();
+  } catch (e) {
+    $('#setErr').textContent = e.message;
+    toast(e.message, 'err', { title: 'Nicht gespeichert' });
+  }
+}
+
+// ================================================================ Spieler
+function playersHtml() {
+  const f = filter.toLowerCase();
+  const list = ov.players.filter((p) => !f || p.name.toLowerCase().includes(f) || (p.email ?? '').toLowerCase().includes(f)).sort((a, b) => b.equity - a.equity);
+  return `<div class="card"><div class="body admin-actions"><label class="sr" for="pFilter">Spieler filtern</label><input id="pFilter" placeholder="Name oder E-Mail filtern" value="${esc(filter)}"><span class="muted small">${int(list.length)} von ${int(ov.players.length)}</span></div>
+    <div class="body flush scroll-x"><table><thead><tr><th>Spieler</th><th class="num">Depot</th><th class="num">Trades</th><th class="num">Level</th><th class="num">Elo</th><th>Aufsicht</th><th>Status</th><th>Aktionen</th></tr></thead><tbody>
+    ${list.map((p) => {
+      const muted = p.mutedUntil > Date.now();
+      const st = [p.online ? '<span class="online">● online</span>' : `<span class="muted">${p.lastSeen ? ago(p.lastSeen) : '–'}</span>`, p.isAdmin ? '<span class="badge-s earn">Admin</span>' : '', p.banned ? '<span class="badge-s short">gesperrt</span>' : '', p.locked ? '<span class="badge-s halt">Depot gesperrt</span>' : '', muted ? `<span class="badge-s halt">stumm bis ${when(p.mutedUntil)}</span>` : ''].filter(Boolean).join(' ');
+      const c = p.compliance ?? {};
+      const d = `data-id="${esc(p.id)}" data-name="${esc(p.name)}"`;
+      return `<tr><td><b>${esc(p.name)}</b><small class="block muted">${esc(p.email || 'keine E-Mail')} · seit ${dateY(p.joined)}</small></td>
+        <td class="num">${eur(p.equity, 0)}${p.shortValue ? `<small class="block muted">Short ${eur(p.shortValue, 0)}</small>` : ''}</td><td class="num">${int(p.trades)}</td><td class="num">${int(p.level)}</td><td class="num">${int(p.elo)}</td>
+        <td class="small">${int(c.cases)} Fälle · ${int(c.fines)} Bußgelder${c.finedTotal ? ` (${eur(c.finedTotal, 0)})` : ''}</td><td>${st}</td>
+        <td><div class="row-actions">
+          <button type="button" class="btn ghost small" data-p="cash" ${d}>Geld / Nachschuss</button>
+          <button type="button" class="btn ghost small" data-p="${muted ? 'unmute' : 'mute'}" ${d}>${muted ? 'Stumm aufheben' : 'Stummschalten'}</button>
+          ${c.cases ? `<button type="button" class="btn ghost small" data-p="clearCompliance" ${d}>Aufsicht zurücksetzen</button>` : ''}
+          <button type="button" class="btn ghost small" data-p="admin" data-v="${p.isAdmin ? '0' : '1'}" ${d}>${p.isAdmin ? 'Admin entziehen' : 'Zum Admin machen'}</button>
+          <button type="button" class="btn ghost small" data-p="reset" ${d}>Depot zurücksetzen</button>
+          <button type="button" class="btn ${p.banned ? 'ghost' : 'sell'} small" data-p="${p.banned ? 'unban' : 'ban'}" ${d}>${p.banned ? 'Entsperren' : 'Sperren'}</button>
+          <button type="button" class="btn sell small" data-p="delete" ${d}>Löschen</button>
+        </div></td></tr>`;
+    }).join('')}</tbody></table></div></div>`;
+}
+
+async function playerAction(b) {
+  const { id, name } = b.dataset;
+  const a = b.dataset.p;
+  if (a === 'cash') {
+    const v = await ask({ title: `Geld für ${name}`, text: 'Positiver Betrag = Gutschrift (Nachschuss), negativer Betrag = Belastung. Der Spieler wird benachrichtigt.', input: { label: 'Betrag in €', type: 'number', value: '10000', step: 'any' }, ok: 'Buchen' });
+    if (v === null || v === '') return;
+    const n = Number(v);
+    if (!Number.isFinite(n) || n === 0) { toast('Ungültiger Betrag', 'err'); return; }
+    await action('cash', { id, value: n }, `${eur(n)} für ${name} gebucht.`);
+  } else if (a === 'mute') {
+    const v = await ask({ title: `${name} stummschalten`, text: 'Der Spieler kann für diese Zeit keine Kommentare schreiben.', input: { label: 'Dauer in Minuten', type: 'number', value: '60', min: 1, max: 43200 }, ok: 'Stummschalten' });
+    if (v === null) return;
+    await action('mute', { id, value: Number(v) || 60 }, `${name} ist stummgeschaltet.`);
+  } else if (a === 'unmute') await action('unmute', { id }, `Stummschaltung für ${name} aufgehoben.`);
+  else if (a === 'clearCompliance') { if (await ask({ title: 'Aufsichtsakte zurücksetzen?', text: `Verfahren, Verwarnungen und Bußgeldzähler von ${name} werden auf null gesetzt.` })) await action('clearCompliance', { id }, 'Aufsichtsakte zurückgesetzt.'); }
+  else if (a === 'admin') {
+    const on = b.dataset.v === '1';
+    if (await ask({ title: on ? `${name} zum Admin machen?` : `${name} die Admin-Rechte entziehen?`, text: on ? 'Admins können alle Einstellungen ändern und Spieler verwalten.' : 'Der Spieler verliert den Zugriff auf diesen Bereich.', ok: on ? 'Admin machen' : 'Entziehen', danger: !on })) await action('admin', { id, value: on }, 'Rechte geändert.');
+  } else if (a === 'reset') {
+    if (await ask({ title: `Depot von ${name} zurücksetzen?`, text: 'Alle Positionen, Orders und das laufende Battle werden gelöscht; der Spieler startet mit dem Startkapital neu.', typed: name, ok: 'Zurücksetzen', danger: true })) await action('reset', { id }, `Depot von ${name} zurückgesetzt.`);
+  } else if (a === 'ban') {
+    if (await ask({ title: `${name} sperren?`, text: 'Alle Sitzungen werden beendet, Orders gestrichen und Battles annulliert.', typed: name, ok: 'Sperren', danger: true })) await action('ban', { id }, `${name} ist gesperrt.`);
+  } else if (a === 'unban') { if (await ask({ title: `${name} entsperren?` })) await action('unban', { id }, `${name} ist entsperrt.`); }
+  else if (a === 'delete') {
+    if (await ask({ title: `${name} endgültig löschen?`, text: 'Das Konto wird unwiderruflich gelöscht. Dies kann nicht rückgängig gemacht werden.', typed: name, ok: 'Endgültig löschen', danger: true })) await action('delete', { id }, `${name} wurde gelöscht.`);
+  }
+}
+
+// ================================================================ Spielsteuerung
+function controlHtml() {
+  const sectors = Object.entries(ov.sectors ?? {});
+  return `<div class="grid2">
+    <div class="card"><h2 class="card-h">Ereignisse auslösen</h2><div class="body">
+      <div class="admin-actions"><button type="button" class="btn ghost" data-a="centralBank">Zentralbank jetzt tagen lassen</button>
+        <button type="button" class="btn ghost" data-a="nextBill">Laufende Abstimmung beenden</button>
+        <button type="button" class="btn ghost" data-a="backup">Sicherung erstellen</button></div>
+      <div class="admin-actions"><label for="earnSym">Quartalszahlen für</label><select id="earnSym">${ov.symbols.map((s) => `<option>${esc(s)}</option>`).join('')}</select><button type="button" class="btn ghost" data-a="earnings">zum nächsten Handelstag</button></div>
+      <h3 class="h4">Saison</h3>
+      <p class="small">Saison ${int(ov.season.n)} endet regulär ${when(ov.season.endsAt)}. Vorzeitiges Beenden setzt alle Depots zurück und erstellt Rückblicke.</p>
+      <button type="button" class="btn sell" data-a="endSeason">Saison jetzt beenden …</button>
+    </div></div>
+    <div class="card"><h2 class="card-h">Meldungen</h2><div class="body">
+      <h3 class="h4">Eilmeldung in die Spielwelt</h3>
+      <div class="field"><label for="nTitle">Schlagzeile (fiktiv, mind. 5 Zeichen)</label><input id="nTitle" maxlength="200" placeholder="z. B. Regierung von Wiborien beschließt Konjunkturpaket"></div>
+      <div class="field"><label for="nSent">Stimmung: <b id="nSentV">0,5</b> (−1 negativ … +1 positiv)</label><input id="nSent" type="range" min="-1" max="1" step="0.1" value="0.5"></div>
+      <fieldset><legend>Betroffene Sektoren</legend><div class="sector-picks">${sectors.map(([k, v]) => `<label class="check"><input type="checkbox" data-sector="${esc(k)}"> ${esc(v)}</label>`).join('')}</div></fieldset>
+      <button type="button" class="btn" data-a="news">Meldung senden</button>
+      <h3 class="h4">Durchsage an alle Spieler</h3>
+      <div class="inline-form"><label class="sr" for="bcText">Text der Durchsage</label><input id="bcText" maxlength="300" placeholder="Text der Durchsage"><button type="button" class="btn ghost" data-a="broadcast">Senden</button></div>
+    </div></div></div>`;
+}
+
+async function controlAction(a) {
+  if (a === 'centralBank') { if (await ask({ title: 'Zinsentscheid jetzt?', text: 'Die Zentralbank tagt sofort.' })) action('centralBank', {}, 'Zentralbank tagt.'); }
+  else if (a === 'nextBill') { if (await ask({ title: 'Abstimmung jetzt beenden?', text: 'Die laufende Abstimmung wird sofort ausgezählt; eine neue Vorlage startet.' })) action('nextBill', {}, 'Abstimmung beendet.'); }
+  else if (a === 'backup') { const r = await action('backup', {}, 'Sicherung erstellt.'); if (r?.detail?.file) toast(r.detail.file, 'ok', { title: 'Datei' }); }
+  else if (a === 'earnings') { const s = $('#earnSym').value; action('earnings', { value: s }, `${s} veröffentlicht Zahlen zum nächsten Handelstag.`); }
+  else if (a === 'endSeason') {
+    if (await ask({ title: `Saison ${ov.season.n} beenden?`, text: 'Alle Depots werden zurückgesetzt, Battles abgebrochen, Rückblicke und Ruhmeshalle erstellt. Das kann nicht rückgängig gemacht werden.', typed: 'SAISON BEENDEN', ok: 'Saison beenden', danger: true })) action('endSeason', {}, 'Neue Saison gestartet.');
+  } else if (a === 'news') {
+    const title = $('#nTitle').value.trim();
+    if (title.length < 5) { toast('Titel zu kurz', 'err'); return; }
+    const sectors = $$('[data-sector]').filter((c) => c.checked).map((c) => c.dataset.sector);
+    if (await action('news', { value: { title, sentiment: Number($('#nSent').value), sectors } }, 'Meldung veröffentlicht.')) $('#nTitle').value = '';
+  } else if (a === 'broadcast') {
+    const text = $('#bcText').value.trim();
+    if (!text) return;
+    if (await action('broadcast', { value: text }, 'Durchsage gesendet.')) $('#bcText').value = '';
+  }
+}
+
+// ================================================================ Moderation & Protokoll
+function moderationHtml() {
+  return `<div class="card"><h2 class="card-h">Neueste Kommentare</h2><div class="body flush scroll-x">
+    ${ov.comments.length ? `<table><thead><tr><th>Zeit</th><th>Spieler</th><th>Thema</th><th>Text</th><th><span class="sr">Aktion</span></th></tr></thead><tbody>
+      ${ov.comments.map((c) => `<tr><td>${when(c.ts)}</td><td>${esc(c.name)}</td><td>${esc(c.target)}</td><td>${esc(c.text)}</td><td><button type="button" class="btn sell small" data-a="deleteComment" data-id="${esc(c.id)}" data-name="${esc(c.name)}">Löschen</button></td></tr>`).join('')}</tbody></table>` : '<p class="muted pad">Keine Kommentare.</p>'}
+  </div></div>
+  <div class="card"><h2 class="card-h">Börsenaufsicht (WiBaFin) – Verfahren</h2><div class="body flush scroll-x">
+    ${ov.cases.length ? `<table><thead><tr><th>Zeit</th><th>Spieler</th><th>Verstoß</th><th>Details</th><th class="num">Bußgeld</th></tr></thead><tbody>
+      ${ov.cases.map((c) => `<tr><td>${when(c.ts)}</td><td>${esc(c.name)}</td><td>${esc(c.text)}</td><td class="small">${esc(c.detail)}</td><td class="num">${c.fine ? eur(c.fine) : 'Verwarnung'}</td></tr>`).join('')}</tbody></table>` : '<p class="muted pad">Keine Verfahren.</p>'}
+  </div></div>`;
+}
+
+async function logHtml() {
+  let audit = [];
+  try { audit = await api('/api/admin/audit'); } catch (e) { toast(e.message, 'err'); }
+  const fmtDetail = (d) => { try { const o = JSON.parse(d); return Object.entries(o).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · '); } catch { return d; } };
+  return `<div class="grid2">
+    <div class="card"><h2 class="card-h">Sicherungen <button type="button" class="btn ghost small" data-a="backup">Jetzt sichern</button></h2><div class="body">
+      ${ov.backups.length ? `<ul class="plain">${ov.backups.map((b) => `<li class="num" style="text-align:left">${esc(b)}</li>`).join('')}</ul>` : '<p class="muted">Noch keine Sicherungen.</p>'}
+      <p class="muted small">Sicherungen liegen im Datenverzeichnis des Servers (Ordner „backups“). Automatisch nach jedem Handelsschluss.</p></div></div>
+    <div class="card"><h2 class="card-h">Testmail</h2><div class="body"><div class="inline-form"><label class="sr" for="testTo2">Empfänger</label><input id="testTo2" type="email" placeholder="Empfänger (leer = eigene Adresse)"><button type="button" class="btn ghost" data-a="testmail2">Senden</button></div>
+      <p class="muted small">E-Mail-Versand ist ${ov.mailEnabled ? 'eingerichtet' : 'nicht eingerichtet (SMTP unter Einstellungen)'}.</p></div></div></div>
+    <div class="card"><h2 class="card-h">Audit-Log</h2><div class="body flush scroll-x">
+      ${audit.length ? `<table><thead><tr><th>Zeit</th><th>Wer</th><th>Aktion</th><th>Details</th></tr></thead><tbody>${audit.map((a) => `<tr><td>${when(a.ts)}</td><td>${esc(a.actor)}</td><td>${esc(a.action)}</td><td class="small">${esc(fmtDetail(a.detail))}</td></tr>`).join('')}</tbody></table>` : '<p class="muted pad">Leer.</p>'}
+    </div></div>`;
+}
+
+async function sendTestMail(input) {
+  try { await api('/api/admin/testmail', { method: 'POST', body: { to: input?.value.trim() || undefined } }); toast('Testmail versendet.', 'ok'); } catch (e) { toast(e.message, 'err'); }
+}
+
+// ================================================================ Rendern & Navigation
+async function render() {
+  for (const s of $$('.asec')) s.hidden = s.id !== `sec-${sec}`;
+  for (const b of $$('#aNav [data-sec]')) { if (b.dataset.sec === sec) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
+  const el = $(`#sec-${sec}`);
+  if (!ov) return;
+  if (sec === 'overview') el.innerHTML = overviewHtml();
+  else if (sec === 'settings') { if (!set) { el.innerHTML = '<p class="muted">Lade …</p>'; loadSettings(); return; } el.innerHTML = settingsHtml(); updatePresetHint(); }
+  else if (sec === 'players') { const had = document.activeElement?.id === 'pFilter'; el.innerHTML = playersHtml(); if (had) { const i = $('#pFilter'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
+  else if (sec === 'control') el.innerHTML = controlHtml();
+  else if (sec === 'moderation') el.innerHTML = moderationHtml();
+  else if (sec === 'log') el.innerHTML = await logHtml();
+}
+
+document.addEventListener('click', async (e) => {
+  const n = e.target.closest('#aNav [data-sec]');
+  if (n) { sec = n.dataset.sec; if (sec === 'settings') set = null; render(); return; }
+  const p = e.target.closest('[data-p]');
+  if (p) { playerAction(p); return; }
+  const a = e.target.closest('[data-a]');
+  if (!a) return;
+  const act = a.dataset.a;
+  if (act === 'saveSettings') saveSettings();
+  else if (act === 'resetSettings') render();
+  else if (act === 'testmail') sendTestMail($('#testTo'));
+  else if (act === 'testmail2') sendTestMail($('#testTo2'));
+  else if (act === 'deleteComment') { if (await ask({ title: 'Kommentar löschen?', text: `Kommentar von ${a.dataset.name} wird für alle entfernt.`, ok: 'Löschen', danger: true })) action('deleteComment', { value: Number(a.dataset.id) }, 'Kommentar gelöscht.'); }
+  else controlAction(act);
+});
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'pFilter') { filter = e.target.value; render(); }
+  else if (e.target.id === 'nSent') $('#nSentV').textContent = num(Number(e.target.value), 1);
+  else if (e.target.closest('#sec-settings [data-key]')) {
+    const { changed } = diffSettings();
+    $('#setChanged').textContent = changed.length ? `Geändert: ${changed.join(', ')}` : 'Keine Änderungen.';
+    if (e.target.id === 's-game-timeMode') updatePresetHint();
+  }
+});
+document.addEventListener('change', (e) => { if (e.target.closest('#sec-settings [data-key]')) e.target.dispatchEvent(new Event('input', { bubbles: true })); });
+
+async function main() {
+  const gate = (html) => { $('#aGate').hidden = false; $('#aGateBody').innerHTML = html; for (const s of $$('.asec')) s.hidden = true; };
+  if (!getToken()) { gate('<p>Bitte zuerst <a href="/">im Spiel anmelden</a>. Danach ist dieser Bereich für Admins erreichbar.</p>'); return; }
+  try {
+    await loadOverview();
+    $('#aWho').textContent = 'Angemeldet als Admin';
+  } catch (e) {
+    gate(`<p>${esc(e.message)}.</p><p>Nur Admins haben Zugriff. Gibt es noch keinen Admin, kannst du im Spiel unter <b>Profil → Admin einrichten</b> den Einrichtungscode aus dem Server-Log eingeben.</p><p><a class="btn" href="/">Zum Spiel</a></p>`);
+    return;
+  }
+  setInterval(() => { if (sec === 'overview') loadOverview().catch(() => {}); }, 15_000);
+}
+main();

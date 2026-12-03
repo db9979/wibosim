@@ -2,139 +2,117 @@
 <html lang="de">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0f17">
   <title>WiBoSim – Wirtschafts- & Börsensimulation</title>
   <link rel="stylesheet" href="style.css">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%233b82f6'/><path d='M5 23l7-8 5 5 10-12' stroke='white' stroke-width='3' fill='none'/></svg>">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <script type="module" src="app.js"></script>
 </head>
-<body>
-<header>
-  <div class="logo">Wi<span>Bo</span>Sim</div>
-  <div class="stat"><small>WIBO-10</small><b id="hIndex">–</b></div>
-  <div class="stat"><small>Leitzins</small><b id="hRate">–</b></div>
-  <div class="stat"><small>Inflation</small><b id="hInfl">–</b></div>
-  <div class="stat"><small>BIP-Wachstum</small><b id="hGdp">–</b></div>
-  <div class="stat"><small>Arbeitslosigkeit</small><b id="hUnemp">–</b></div>
-  <div class="stat"><small>Stimmung</small><b id="hSent">–</b></div>
-  <div class="stat"><small>Handelstag</small><b id="hDay">–</b></div>
+<body data-view="markt">
+<a class="skip" href="#main">Zum Inhalt springen</a>
+
+<header class="top">
+  <div class="logo" aria-label="WiBoSim">Wi<span>Bo</span>Sim</div>
+  <div class="phase" id="phase" role="status" aria-live="off">
+    <span class="phase-dot" aria-hidden="true"></span>
+    <span class="phase-txt"><b id="phaseLabel">Verbinde …</b><small id="phaseSub"></small></span>
+  </div>
+  <div class="stat" id="idxStat"><small>WIBO-10</small><b id="hIndex">–</b></div>
+  <div class="stat hide-s" id="seasonStat"><small id="seasonLbl">Saison</small><b id="hSeason">–</b></div>
+  <span class="badge-s earn hide-s" id="repSeason" hidden>Berichtssaison</span>
+  <span class="chip hide-s" id="timeMode" title="Zeitmodus des Servers"></span>
   <div class="spacer"></div>
-  <div class="stat"><small>Depotwert</small><b id="hEquity">–</b></div>
-  <button class="btn" id="userBtn">Anmelden</button>
+  <span class="conn" id="conn" hidden role="status"></span>
+  <button type="button" class="stat stat-btn" id="eqBtn" data-act="view" data-view="depot" hidden><small>Depotwert</small><b id="hEquity">–</b></button>
+  <button type="button" class="icon-btn" id="bellBtn" data-act="inbox" aria-label="Posteingang" hidden>
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5-6.71V3.5a2 2 0 0 0-4 0v.79A7 7 0 0 0 5 11v5l-2 2v1h18v-1l-2-2Z"/></svg>
+    <span class="count" id="bellCount" hidden>0</span>
+  </button>
+  <button type="button" class="btn" id="userBtn" data-act="user">Anmelden</button>
 </header>
-<div class="ticker"><div class="ticker-track" id="tickerTrack"></div></div>
 
-<main>
-  <!-- links -->
-  <div class="col" data-mv="markt">
-    <div class="card grow">
-      <h3>Marktübersicht <span id="online" class="muted"></span></h3>
-      <div class="body" style="padding:0"><table class="wl"><thead><tr><th>Wert</th><th class="num">Kurs</th><th class="num">%</th></tr></thead><tbody id="watchlist"></tbody></table></div>
-    </div>
-    <div class="card">
-      <h3>🏛️ Parlament <span id="billTimer" class="muted"></span></h3>
-      <div class="body" id="parliament">–</div>
-    </div>
-  </div>
+<div class="banner" id="marketBanner" hidden></div>
+<div class="banner gold" id="announce" hidden></div>
 
-  <!-- Mitte -->
-  <div class="col">
-    <div class="card grow chart-card" style="min-height:340px" data-mv="handel">
-      <div class="chart-head">
-        <span class="sym" id="cSym">–</span><span class="muted" id="cName"></span>
-        <span class="px" id="cPx">–</span><span id="cChg"></span>
-        <span class="muted">H <b class="num" id="cHigh"></b> · T <b class="num" id="cLow"></b> · Umsatz <b class="num" id="cVol"></b> · MCap <b class="num" id="cMcap"></b>
-          · KGV <b class="num" id="cPe"></b> · Div. <b class="num" id="cDiv"></b> · Volatilität <b class="num" id="cVola"></b></span>
-        <span id="cBadges"></span>
-      </div>
-      <div class="halt-banner" id="haltBanner" hidden></div>
-      <div class="chart-wrap"><canvas id="chart"></canvas></div>
-    </div>
-    <div class="card tabs-card" style="height:300px" data-mv="depot">
-      <div class="tabs" id="tabs">
-        <button data-tab="portfolio" class="active">Depot</button>
-        <button data-tab="orders">Orders</button>
-        <button data-tab="company">🏢 Unternehmen</button>
-        <button data-tab="news">Nachrichten</button>
-        <button data-tab="battles">⚔️ Battles <span class="badge" id="inviteBadge" hidden>!</span></button>
-        <button data-tab="ranking">🏆 Rangliste</button>
-        <button data-tab="journal">📒 Journal</button>
-        <button data-tab="achievements">Erfolge</button>
-        <button data-tab="events">Ereignisse</button>
-      </div>
-      <div class="body grow" id="tabBody"></div>
-    </div>
-  </div>
+<nav class="mainnav" id="mainnav" aria-label="Hauptnavigation">
+  <button type="button" data-act="view" data-view="markt">Handel</button>
+  <button type="button" data-act="view" data-view="depot">Depot</button>
+  <button type="button" data-act="view" data-view="termine">Termine &amp; Briefing</button>
+  <button type="button" data-act="view" data-view="parlament">Parlament</button>
+  <button type="button" data-act="view" data-view="battles">Battles <span class="dot" id="navBattleDot" hidden aria-label="neu"></span></button>
+  <button type="button" data-act="view" data-view="fortschritt">Aufgaben &amp; Ligen</button>
+  <button type="button" data-act="view" data-view="community">Community</button>
+  <button type="button" data-act="view" data-view="news">Nachrichten</button>
+</nav>
 
-  <!-- rechts -->
-  <div class="col" data-mv="handel">
-    <div class="card">
-      <h3>Order aufgeben <span id="tSym" class="muted"></span></h3>
-      <div class="body">
-        <div class="seg acc-seg" id="accSeg" hidden><button data-acc="main" class="on">Hauptdepot</button><button data-acc="battle">⚔️ Battle-Depot</button></div>
-        <div class="seg" id="sideSeg"><button data-side="buy" class="on-buy">Kaufen</button><button data-side="sell">Verkaufen</button></div>
-        <div class="row2">
-          <div class="field"><label>Ordertyp</label><select id="oType">
-            <option value="limit">Limit</option><option value="market">Market</option>
-            <option value="stop">Stop-Loss (Stop-Market)</option><option value="stoplimit">Stop-Limit</option>
-            <option value="takeprofit">Take-Profit</option><option value="trailing">Trailing-Stop</option></select></div>
-          <div class="field"><label>Stück</label><input id="oQty" type="number" min="1" value="10"></div>
+<main id="main" tabindex="-1">
+  <!-- Handel: Marktliste | Aktie | Ticket -->
+  <section class="view" id="v-trade" aria-label="Handel">
+    <div class="card market-col" id="marketCol">
+      <h2 class="card-h">Markt <span class="muted small" id="marketMeta"></span></h2>
+      <div class="body flush scroll"><table class="mlist" aria-label="Aktienliste"><thead><tr><th scope="col">Wert</th><th scope="col" class="num">Kurs</th><th scope="col" class="num">Änd.</th></tr></thead><tbody id="mlist"></tbody></table></div>
+    </div>
+
+    <div class="stock-col" id="stockCol">
+      <div class="card">
+        <div class="stock-head" id="sHead"></div>
+        <div class="banner-in" id="sBanner" hidden></div>
+        <div class="chart-bar">
+          <div class="seg mini" role="group" aria-label="Zeitraum">
+            <button type="button" data-act="chartMode" data-mode="intraday" aria-pressed="true">Intraday</button>
+            <button type="button" data-act="chartMode" data-mode="daily" aria-pressed="false">Tageskerzen</button>
+          </div>
+          <span class="muted small" id="chartNote"></span>
         </div>
-        <div class="row2">
-          <div class="field" id="triggerField" hidden><label>Auslösekurs (€)</label><input id="oTrigger" type="number" step="0.01"></div>
-          <div class="field" id="trailField" hidden><label>Abstand (%)</label><input id="oTrail" type="number" step="0.5" min="0.5" max="30" value="5"></div>
-          <div class="field" id="limitField"><label>Limit (€)</label><input id="oPrice" type="number" step="0.01"></div>
+        <div class="chart-wrap"><canvas id="chart" role="img" aria-label="Kursverlauf"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="tabs" role="tablist" id="sTabs" aria-label="Details zur Aktie">
+          <button type="button" role="tab" data-stab="company" aria-selected="true">Unternehmen</button>
+          <button type="button" role="tab" data-stab="lending" aria-selected="false">Leihe &amp; Orderfluss</button>
+          <button type="button" role="tab" data-stab="holders" aria-selected="false">Aktionäre</button>
+          <button type="button" role="tab" data-stab="news" aria-selected="false">Nachrichten</button>
+          <button type="button" role="tab" data-stab="comments" aria-selected="false">Kommentare</button>
         </div>
-        <div class="hint" id="oHint"></div>
-        <div class="summary"><span>Geschätzt</span><b id="oEst">–</b></div>
-        <div class="summary"><span id="oAvailLbl">Kaufkraft</span><b id="oAvail">–</b></div>
-        <button class="btn buy" id="orderBtn">Kaufen</button>
+        <div class="body" id="sTabBody" role="tabpanel"></div>
       </div>
     </div>
-    <div class="card grow">
-      <h3>Orderbuch <span class="muted" id="spread"></span></h3>
-      <div class="body" style="padding:4px 0"><table class="book" id="book"></table></div>
+
+    <div class="ticket-col" id="ticketCol">
+      <div class="card" id="ticketCard"></div>
+      <div class="card book-card">
+        <h2 class="card-h"><span>Orderbuch <span class="gl-i" data-gl="Orderbuch" tabindex="0" aria-label="Erklärung Orderbuch">ⓘ</span></span><span class="muted small" id="spread"></span></h2>
+        <div class="body flush" id="book"></div>
+      </div>
+      <div class="card tape-card">
+        <h2 class="card-h">Umsätze</h2>
+        <div class="body flush scroll"><table class="tape" aria-label="Letzte Umsätze"><tbody id="tape"></tbody></table></div>
+      </div>
     </div>
-    <div class="card" style="height:220px">
-      <h3>Time & Sales</h3>
-      <div class="body" style="padding:0"><table class="tape"><tbody id="tape"></tbody></table></div>
+    <div class="sticky-trade" id="stickyTrade">
+      <button type="button" class="btn buy" data-act="quickSide" data-side="buy">Kaufen <small id="stBuy"></small></button>
+      <button type="button" class="btn sell" data-act="quickSide" data-side="sell">Verkaufen <small id="stSell"></small></button>
     </div>
-  </div>
+  </section>
+
+  <section class="view" id="v-depot" aria-label="Depot"></section>
+  <section class="view" id="v-termine" aria-label="Termine und Briefing"></section>
+  <section class="view" id="v-parlament" aria-label="Parlament"></section>
+  <section class="view" id="v-battles" aria-label="Battles"></section>
+  <section class="view" id="v-fortschritt" aria-label="Aufgaben und Ligen"></section>
+  <section class="view" id="v-community" aria-label="Community"></section>
+  <section class="view" id="v-news" aria-label="Nachrichten"></section>
+  <section class="view" id="v-mehr" aria-label="Mehr"></section>
 </main>
 
-<!-- Login / Registrierung -->
-<div class="modal-bg" id="authModal"><div class="modal">
-  <div class="seg" id="authSeg"><button data-m="login" class="on">Anmelden</button><button data-m="register">Registrieren</button></div>
-  <div class="field"><label>Spielername</label><input id="aName" autocomplete="username"></div>
-  <div class="field"><label>Passwort</label><input id="aPw" type="password" autocomplete="current-password"></div>
-  <div class="field" id="aMailF" hidden><label>E-Mail (optional, für Benachrichtigungen)</label><input id="aMail" type="email"></div>
-  <p class="muted" id="authHint">Jeder startet mit 100.000 € Spielgeld.</p>
-  <button class="btn" id="authBtn" style="width:100%">Anmelden</button>
-</div></div>
-
-<!-- Profil / Einstellungen -->
-<div class="modal-bg" id="profileModal"><div class="modal">
-  <h2 id="pTitle">Profil</h2>
-  <div class="field"><label>E-Mail</label><input id="pMail" type="email"></div>
-  <label><input type="checkbox" id="nBattle" style="width:auto"> E-Mail bei Battle-Herausforderungen & -Ergebnissen</label><br>
-  <label><input type="checkbox" id="nSeason" style="width:auto"> E-Mail bei Saisonende</label><br>
-  <label><input type="checkbox" id="nAch" style="width:auto"> E-Mail bei neuen Erfolgen</label><br>
-  <label><input type="checkbox" id="nMargin" style="width:auto"> E-Mail bei Margin Call</label>
-  <h3 style="margin:16px 0 8px;font-size:13px">Passwort ändern</h3>
-  <div class="row2"><input id="pOld" type="password" placeholder="Altes Passwort"><input id="pNew" type="password" placeholder="Neues Passwort"></div>
-  <div style="display:flex;gap:8px;margin-top:16px">
-    <button class="btn" id="pSave">Speichern</button>
-    <a class="btn ghost" id="adminLink" href="/admin" hidden style="text-decoration:none">⚙️ Admin</a>
-    <span class="spacer" style="flex:1"></span>
-    <button class="btn ghost" id="logoutBtn">Abmelden</button>
-  </div>
-</div></div>
-
-<nav class="mnav" id="mnav">
-  <button data-mview="markt">📋<span>Markt</span></button>
-  <button data-mview="handel" class="on">📈<span>Handel</span></button>
-  <button data-mview="depot">💼<span>Depot & mehr</span></button>
+<nav class="bnav" id="bnav" aria-label="Navigation">
+  <button type="button" data-act="view" data-view="markt"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 5h18v2H3zm0 6h18v2H3zm0 6h18v2H3z"/></svg><span>Markt</span></button>
+  <button type="button" data-act="view" data-view="depot"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10 3h4a2 2 0 0 1 2 2v1h4a1 1 0 0 1 1 1v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a1 1 0 0 1 1-1h4V5a2 2 0 0 1 2-2Zm0 3h4V5h-4v1Z"/></svg><span>Depot</span></button>
+  <button type="button" data-act="view" data-view="handeln"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 17l6-6 4 4 8-8v4h2V3h-8v2h4l-6 6-4-4-8 8z"/></svg><span>Handeln</span></button>
+  <button type="button" data-act="view" data-view="mehr"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg><span>Mehr</span><span class="dot" id="moreDot" hidden></span></button>
 </nav>
-<div class="toasts" id="toasts"></div>
-<script src="app.js"></script>
+
+<div class="toasts" id="toasts" aria-live="polite" aria-relevant="additions"></div>
 </body>
 </html>

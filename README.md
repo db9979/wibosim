@@ -5,7 +5,7 @@ Kurse entstehen aus Angebot und Nachfrage und werden von **echten Wirtschaftsnac
 **Zentralbank**, **Quartalszahlen** und **Gesetzen, über die die Spieler abstimmen**, bewegt.
 Standardmäßig läuft das Spiel **in Echtzeit zu echten Börsenzeiten**: Man kann es „in Ruhe“ nebenbei spielen.
 
-![Handelsterminal](docs/screenshots/terminal.png)
+![Handelsterminal](docs/screenshots/client/desktop-trade.png)
 
 ## Was das Spiel kann
 
