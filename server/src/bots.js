@@ -13,6 +13,7 @@ export const ARCHETYPES = {
   value:    { name: 'Value-Investor',  desc: 'Kauft deutlich unter, verkauft deutlich über dem inneren Wert' },
   panic:    { name: 'Panik & FOMO',    desc: 'Verkauft in Angst-Phasen, kauft bei Euphorie' },
   inst:     { name: 'Institutionelle', desc: 'Große Aufträge, zeitlich gestreckt und unregelmäßig ausgeführt' },
+  arb:      { name: 'Arbitrageure',    desc: 'Kennen den fairen Kurs und nehmen veraltete Limits sofort mit' },
 };
 
 /** Mitte, um die der Market Maker quotiert: fairer Wert, Market Impact und Lagerbestand */
@@ -22,8 +23,10 @@ function mmMid(s) {
 }
 
 /**
- * Market Maker: quotiert nur neu, wenn sich die Mitte spürbar bewegt hat oder Quotes aufgebraucht sind –
- * so behält er seine Zeitpriorität. Der Spread wächst mit Volatilität und „toxischem“ Spielerflow.
+ * Market Maker: quotiert nur neu, wenn sich die Mitte spürbar bewegt hat oder Quotes aufgebraucht sind. Beim Neuquotieren
+ * bleiben Quotes auf unveränderten Preisstufen liegen – so behält er seine Zeitpriorität, und ein Spieler, der sich an
+ * denselben Kurs stellt, steht dahinter (früher verlor der Bot bei jedem Neuquotieren den Platz in der Warteschlange).
+ * Der Spread wächst mit Volatilität und „toxischem“ Spielerflow.
  */
 export function marketMaker(g, s, volNow) {
   const id = `bot:mm:${s.symbol}`;
@@ -35,14 +38,47 @@ export function marketMaker(g, s, volNow) {
   const live = s.book.countOf(id);
   const moved = Math.abs(mid - st.mid) >= Math.max(TICK, half * 0.3) || Math.abs(half - st.half) > half * 0.3;
   if (live >= 10 && !moved && st.ticks < 20) return;
-  s.book.cancelAllOf(id);
   st.mid = mid; st.ticks = 0; st.half = half;
   const depthFactor = clamp(0.35 / volNow, 0.4, 1.5);
+  const want = [];
   for (let i = 0; i < 6; i++) {
     const off = half * (1 + i * 0.8);
     const size = Math.round(lot(mid, rnd(120, 480)) * (1 + i * 0.6) * depthFactor);
-    g.ex.botQuote(s, 'buy', roundTick(mid - off), size);
-    g.ex.botQuote(s, 'sell', roundTick(mid + off), size);
+    want.push({ side: 'buy', price: roundTick(mid - off), size }, { side: 'sell', price: roundTick(mid + off), size });
+  }
+  // Quotes auf gleicher Preisstufe mit nennenswertem Rest behalten (Zeitpriorität), übrige löschen
+  for (const o of s.book.openOrdersOf(id)) {
+    const w = want.find((x) => !x.kept && x.side === o.side && Math.abs(x.price - o.price) < TICK / 2 && o.filled <= o.qty * 0.7);
+    if (w) w.kept = true;
+    else s.book.cancel(o.id);
+  }
+  for (const w of want) if (!w.kept) g.ex.botQuote(s, w.side, w.price, w.size);
+}
+
+/** Mindestvorteil, ab dem der Arbitrageur eine veraltete Spielerquote nimmt (Anteil vom fairen Kurs) */
+export const ARB_EDGE = 0.0006;
+
+/**
+ * Arbitrageur (informierter Händler): kennt den fairen Kurs und nimmt sofort Spieler-Limits, die auf der falschen
+ * Seite davon liegen – etwa ein Verkaufslimit unter dem fairen Kurs, nachdem eine Nachricht ihn nach oben geschoben hat.
+ * Das ist die adverse Selektion, gegen die sich jeder Market Maker wehren muss: wer seine Quotes nicht schnell genug
+ * nachzieht, wird genau dann ausgeführt, wenn es ihm schadet. Bot-Quotes nimmt er nicht gezielt.
+ */
+export function arbitrage(g, s) {
+  const fair = s.fair * Math.exp(s.imp ?? 0);
+  if (!(fair > 0)) return;
+  const edge = Math.max(TICK, fair * ARB_EDGE);
+  for (const side of ['buy', 'sell']) {
+    const book = side === 'buy' ? s.book.asks : s.book.bids;
+    let qty = 0, px = null;
+    for (const o of book) {
+      if (o.type !== 'limit') continue;
+      if (side === 'buy' ? o.price > fair - edge : o.price < fair + edge) break;
+      if (String(o.ownerId).startsWith('bot:')) continue;
+      qty += o.peak ? o.show : o.qty - o.filled;
+      px = o.price;
+    }
+    if (qty > 0) g.ex.botOrder(s, 'arb', side, qty, px);
   }
 }
 
@@ -118,6 +154,7 @@ export function startInstitutional(s, side, strength = 1) {
 }
 
 export function runBots(g, s, volNow) {
+  arbitrage(g, s);
   marketMaker(g, s, volNow);
   noiseTraders(g, s);
   momentum(g, s);

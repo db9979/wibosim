@@ -1,7 +1,8 @@
 # Balancing – Messung und Abstimmung
 
-Stand: Dezember 2026 (Version 0.9.0). Diese Datei beschreibt, wie die Spielbalance gemessen wird, was die Messung ergeben
-hat, welche Zahlen deshalb geändert wurden und welche Probleme noch offen sind.
+Stand: Dezember 2026 (Version 0.9.0, Logikkorrekturen in Abschnitt 6 mit Version 0.13). Diese Datei beschreibt, wie die
+Spielbalance gemessen wird, was die Messung ergeben hat, welche Zahlen deshalb geändert wurden und welche Probleme noch
+offen sind.
 
 ## 1. Methode
 
@@ -181,7 +182,7 @@ Zeitraffer, 8 Seeds, mit Strategien:
 | Politik-Insider | −5,4 % |
 | Zufallshändler | −4,4 % |
 
-Keine Strategie ist eine sichere Geldmaschine. Der Market Maker ist die Ausnahme mit Vorbehalt, siehe 5.1.
+Keine Strategie ist eine sichere Geldmaschine. Der Market Maker war die Ausnahme mit Vorbehalt; seit 6.1 verliert er.
 
 ### 4.2 Szenarien (Zeitraffer, je 8 Saisons, Saisonrendite Ø)
 
@@ -233,34 +234,19 @@ Ein Raspberry Pi 4 ist grob 3–5 × langsamer. p99 läge dort bei ≈ 20–35 m
 
 ## 5. Offene Risiken und Logikfehler
 
-Diese Punkte wurden bewusst nicht geändert, weil sie Logik betreffen oder außerhalb der freigegebenen Dateien liegen.
+Die Punkte 1–5 und 7 der ursprünglichen Liste sind durch Logikänderungen behoben, siehe Abschnitt 6. Die
+Beschreibung des Befunds steht dort jeweils unter „Ursache“.
 
-1. **Market Maker vor dem Bot-MM.** Ein Spieler mit Limits am besten Kurs steht in der Warteschlange vor dem Bot-MM,
-   weil der Bot neu quotiert und dabei die Zeitpriorität verliert. Die Noise-Bots sind uninformiert, und `toxic` steigt
-   nur bei aggressiven Spielerorders, nicht bei passiven Fills. Die Maker-Gebühr von 0,04 % macht den Vorteil im
-   Mittel klein, aber auf Messers Schneide: 0,02 % bringen +27 % in 5 Tagen, 0,05 % −12 %. Eine Saison mit 0,04 %
-   streut von −10 bis +28 %. Vorschläge: passive Spieler-Fills in `toxic` einrechnen, oder den Bot-MM bei
-   Spielerorders am Kurs um einen Tick verbessern lassen. Die Strategie setzt außerdem 3 Wochen lang alle 30 s neue
-   Quotes. Das schafft nur ein Skript.
-2. **Einseitige Vorlagen für simulierte Meldungen (`news.js`).**
-   - Energie wird durch diese Meldungen um +25 bis +30 % je Saison getrieben, Rüstung um +15 %. Ohne sie wären es
-     +6 % bzw. 0 %.
-   - Wer das weiß, kauft Energie und verkauft Auto oder Banken leer.
-   - Lösung: zu jeder Vorlage ein Gegenstück, z. B. „OPEC erhöht Förderung“, „Abrüstungsgespräche“ oder
-     „Banken melden Rekordgewinne“.
-   - Außerdem laufen simulierte Meldungen auch bei `news.enabled = false` und auch nachts (`index.js`).
-3. **Gleiche Gesetze werden jede Saison erneut beschlossen.** Ihre Branchenwirkung (`effects`) bleibt dauerhaft im
-   Gewinnkonsens und stapelt sich. Im 12-Jahres-Lauf steigt der Index um +23 bis +590 %. Lösung: ein Gesetz nur
-   einmal in Kraft setzen, oder eine Aufhebung verlangen, bevor es erneut kommt.
-4. **Banken profitieren vom Staatsrisiko.** `economy.js` legt `0.5 * risk` auf `rateEff`, und `rateEps` der Banken
-   ist positiv. Ein höherer Risikoaufschlag hebt deshalb den Bankgewinn. In der Schuldenkrise gewinnen Banken
-   (+2 % statt deutlich negativ). Der Risikoaufschlag sollte nicht in `rateEps` eingehen.
-5. **„Dollar legt kräftig zu“ wird nicht erkannt** (`newsanalysis.js`). Ein Verstärker zwischen „legt“ und „zu“
-   bricht das Muster.
+1. ~~Market Maker vor dem Bot-MM~~ – **erledigt** (6.1).
+2. ~~Einseitige Vorlagen für simulierte Meldungen~~ – **erledigt** (6.2). Weiterhin so gewollt:
+   - Simulierte Meldungen laufen auch bei `news.enabled = false` und auch nachts (`index.js`). Sie ersetzen fehlende
+     Feeds.
+   - `simulatedEveryMin = 0` schaltet sie ab.
+3. ~~Gleiche Gesetze werden jede Saison erneut beschlossen~~ – **erledigt** (6.3).
+4. ~~Banken profitieren vom Staatsrisiko~~ – **erledigt** (6.4).
+5. ~~„Dollar legt kräftig zu“ wird nicht erkannt~~ – **erledigt** (6.6).
 6. **Das Thema `labor`** hat keine Wirkung auf Instrumente oder Branchen, nur auf die Stimmung.
-7. **Übernahmeziel zufällig ohne Bieterprüfung.** `takeover()` wählt das Ziel, bevor feststeht, ob es einen größeren
-   Bieter derselben oder einer benachbarten Branche gibt. Viele Versuche verpuffen. Die Wahrscheinlichkeit wurde
-   deshalb auf 3/q angehoben. Besser wäre, nur Ziele mit Bietern zu ziehen und den Wert wieder zu senken.
+7. ~~Übernahmeziel zufällig ohne Bieterprüfung~~ – **erledigt** (6.5).
 8. **Zinswende** startet mit Leitzins 1,75 % bei 4,6 % Inflation. Die Zentralbank erhöht höchstens 0,5 Punkte je
    Sitzung, und je Saison gibt es 2 Sitzungen. Am Saisonende steht der Zins erst bei 2,25 %. Technologie steigt
    deshalb zunächst (+11 %). Das passt zum Narrativ, falls ein spätes Umschwenken gewollt ist.
@@ -272,3 +258,192 @@ Diese Punkte wurden bewusst nicht geändert, weil sie Logik betreffen oder auße
     selbst wurde nicht eigens simuliert.
 12. **Taktspitzen** am Tagesschluss (Sicherung mit `VACUUM INTO`) sind auf dem Pi die größte Einzelpause. Die
     Sicherung könnte in einen ruhigen Moment oder einen Worker ausgelagert werden.
+
+## 6. Logikkorrekturen (Version 0.13)
+
+### Messung
+
+Werkzeuge:
+
+- `npm run balance -- --only season --seeds 4`: Echtzeit-Hybrid, volle Saison
+- `npm run balance -- --only season --seeds 3 --tage 7`: Echtzeit-Hybrid, 5 Handelstage
+- `npm run balance -- --quick`: Zeitraffer, 8 Seeds
+
+„Vorher“ ist jeweils derselbe Messlauf mit dem Stand vor diesen Änderungen.
+
+Änderungen am Werkzeug `balance.mjs`:
+
+- Es brach ab, sobald während des Laufs ein Börsengang (ipo.js) ein neues Instrument anlegte. Ausgewertet werden jetzt
+  die Instrumente vom Saisonstart.
+- Die Strategietabelle zeigt zusätzlich das Ergebnis vor Gebühren und den Bruttoertrag je Umsatz in Basispunkten.
+
+### 6.1 Market Making (`bots.js`, `exchange.js`)
+
+Ursache: Der Spread-Ertrag war fast frei von adverser Selektion.
+
+- Der Bot-MM löschte beim Neuquotieren alle Quotes und stellte sie neu ein. Damit verlor er die Zeitpriorität, und ein
+  Spieler am selben Kurs stand vor ihm in der Warteschlange.
+- Niemand nutzte veraltete Spielerquotes aus. Nach einem Sprung des fairen Werts (Nachricht, Zahlen) blieben sie
+  stehen, bis der Bot-MM seinen Spread darüber hinweg verschob.
+
+Lösung:
+
+- Der Bot-MM behält beim Neuquotieren Quotes auf unveränderten Preisstufen, solange höchstens 70 % davon ausgeführt
+  sind. Die Zeitpriorität bleibt also erhalten. Wer sich an den besten Kurs stellt, steht hinter dem Bot und wird vor
+  allem dann ausgeführt, wenn großer Fluss die Stufe durchräumt.
+- Neuer Bot „Arbitrageure“ (`arbitrage()`, läuft in jedem Takt vor dem Bot-MM):
+  - Er kennt den fairen Kurs.
+  - Er nimmt Spieler-Limits sofort per IOC mit, die mehr als `ARB_EDGE` (6 Bp.) auf der falschen Seite davon liegen.
+  - Nach einer guten Nachricht werden deshalb zu billige Verkaufslimits ausgeführt, die Kauflimits bleiben liegen. Das
+    ist adverse Selektion.
+  - Dafür nimmt `botOrder()` jetzt einen optionalen festen Grenzpreis.
+
+| Market Maker (Limits beidseitig) | vorher | nachher |
+|---|---|---|
+| volle Saison, Endvermögen Ø (Spanne) | −5,2 % (−34 … +36), 1 von 4 Seeds positiv | −83 % (−95 … −75), keiner positiv |
+| volle Saison, vor Gebühren | +243 % | +106 % |
+| 5 Handelstage, Endvermögen Ø (Spanne) | −4,0 % (−7,5 … +0,2) | −29,5 % (−38 … −22) |
+| Bruttoertrag je Umsatz, vor Gebühren (5 Handelstage) | 6,8 Bp. | 3,7 Bp. (unter der Maker-Gebühr von 4 Bp.) |
+
+Reines Market Making verdient vor Gebühren nur noch etwa die Maker-Gebühr. Die Skriptstrategie quotiert alle 30 s neu
+und zahlt deshalb zusätzlich das Fixentgelt je Order. Sie verliert dadurch deutlich.
+
+Die anderen Strategien änderten sich im Rahmen des Rauschens, z. B. Kaufen & Halten +6,6 → +5,0 % und Zufallshändler
+−5,2 → −5,3 %.
+
+Tests in `balancing.test.js`:
+
+- Zeitpriorität des Bot-MM bleibt beim Neuquotieren erhalten.
+- Veraltete Quotes werden nach einem Nachrichtensprung ausgeführt.
+
+### 6.2 Simulierte Meldungen (`news.js`)
+
+Ursache: Es gab 15 Vorlagen. Energie, Konsum, Pharma und Rüstung kamen nur positiv vor, Banken und Auto nur negativ.
+
+Lösung:
+
+- 30 Vorlagen in Paaren (`SIM_TEMPLATES`). Jede Branche hat mindestens eine gute und eine schlechte Meldung.
+- Dazu Paare für Konjunktur, Arbeitsmarkt, Zölle, Öl (Kürzung/Ausweitung des fiktiven Petrolia-Kartells) und
+  Geopolitik.
+- Reale Institutionen (OPEC, NATO, Ifo) sind durch fiktive ersetzt. `newsanalysis.js` kennt „Petrolia“ als Ölkartell.
+
+`news.test.js` schickt jede Vorlage durch die echte Kurswirkung. Je Branche und für OEL, GOLD und USD müssen sich die
+Wirkungen bis auf höchstens 12 % der Gesamtbewegung aufheben. Gemessen sind es höchstens 6 %.
+
+| Zeitraffer, Szenario normal, je Saison | vorher | nachher (8 Seeds / 16 Seeds) | ohne simulierte Meldungen |
+|---|---|---|---|
+| Energie | +26,1 % | +4,5 % / +3,5 % | +6,2 % |
+| Rüstung | +14,0 % | +6,4 % / +7,0 % | +4,0 % |
+| Banken | −3,3 % | −1,0 % / −2,1 % | −1,3 % |
+| Index | +4,8 % | +6,2 % / +3,4 % | +1,8 % |
+
+### 6.3 Gesetze (`politics.js`, `government.js`)
+
+Ursache: Die Auswahl sperrte nur die letzten 8 behandelten Vorlagen. Dieselben Gesetze kamen deshalb immer wieder, und
+ihre Branchenwirkung stapelte sich im Gewinnkonsens.
+
+Lösung:
+
+- Neues Register `inForce` mit den geltenden Gesetzen:
+  - Schlüssel: bei Katalogvorlagen die ID, bei Spielervorlagen Baustein und Branche.
+  - Das Register wird im Spielstand gespeichert.
+  - Ältere Spielstände leiten es einmalig aus der Chronik ab.
+- Ein geltendes Gesetz wird nicht erneut vorgelegt. Das gilt für den Katalog, den Koalitionsvertrag und
+  Spielervorlagen; diese werden mit „gilt bereits“ abgewiesen.
+- Stattdessen kann eine **Aufhebung** kommen, mit halbem Gewicht in der Auswahl:
+  - Sie hat die umgekehrte Branchenwirkung und die umgekehrten Haushaltskosten.
+  - Von der Makrowirkung kehrt sie nur den noch nicht abgeklungenen Rest um.
+  - Die Parteien stimmen spiegelbildlich ab (`axisSign`).
+  - Beim Inkrafttreten nimmt sie die damals je Aktie gebuchte Wirkung exakt zurück. Danach darf das Gesetz wieder
+    kommen.
+- Ein Doppelbeschluss bleibt ohne Wirkung und wird als „gegenstandslos“ verbucht. Das betrifft z. B. eine Vorlage, die
+  schon im Verfahren war.
+
+Langlauf über 12 Spieljahre, 4 Seeds:
+
+| | Index |
+|---|---|
+| vorher | +19 … +898 % |
+| nachher | −82 … −2 % |
+| nachher ohne simulierte Meldungen | −73 … +156 % |
+
+Die verbleibende Spanne ist Makro- und Gewinnrauschen; eine gestapelte Gesetzeswirkung gibt es nicht mehr. Je Saison
+kommen weiterhin Ø 20 Vorlagen in die Erste Lesung, davon treten Ø 9 in Kraft.
+
+Tests in `politics.test.js`:
+
+- keine Wiedervorlage eines geltenden Gesetzes
+- Doppelbeschluss ohne Wirkung
+- Register übersteht einen Neustart
+- Aufhebung kehrt die Wirkung genau um
+- gleichartige Spielervorlage wird abgewiesen
+- alter Spielstand ohne Register
+
+### 6.4 Länderrisiko und Banken (`fundamentals.js`, `world.js`)
+
+Ursache: `rateEps` der Banken wirkte auf `rateEff`, und darin steckt der halbe Risikoaufschlag. Mehr Staatsrisiko
+bedeutete deshalb mehr Bankgewinn.
+
+Lösung:
+
+- Die Zinsmarge hängt nur noch am Leitzins inklusive erwarteter Änderung (`baseRate`). Der Risikoaufschlag wirkt
+  weiterhin auf den Diskontsatz aller Aktien.
+- Neue Branchenelastizität `sov`: Banken −0,08 je Prozentpunkt Aufschlag. Sie bildet Verluste auf
+  Staatsanleihebestände und teurere Refinanzierung ab.
+
+| innerer Wert bei Risikoaufschlag | vorher: Banken / übrige | nachher: Banken / übrige |
+|---|---|---|
+| 0,95 Punkte (Schulden 112 %) | +0,3 % / −3,7 % | −10,4 % / −3,4 % |
+| 2,45 Punkte (Schulden 160 %) | +1,2 % / −8,7 % | −24,3 % / −8,0 % |
+
+Test in `balancing.test.js`: Banken verlieren, und zwar deutlich mehr als der Markt. Ein höherer Leitzins schadet ihnen
+weiterhin kaum.
+
+### 6.5 Übernahmen (`corporate.js`)
+
+Ursache: Das Ziel wurde zufällig gezogen, bevor ein Bieter feststand. Der Bieter musste nur 1,3-mal so groß sein.
+
+Lösung:
+
+- Gezogen werden nur Ziele, für die es mindestens einen Bieter gibt.
+- Bieter müssen mindestens doppelt so groß sein und aus derselben oder einer benachbarten Branche kommen.
+- Kleinere und unter dem inneren Wert notierende Ziele werden häufiger gezogen. Bei den Bietern sind dieselbe Branche
+  und größere Firmen bevorzugt.
+- Ausgeschlossen sind:
+  - Anleihen, Devisen, Rohstoffe und Krypto
+  - Werte in einer laufenden Übernahme oder unter Kontrolle eines Bieters
+  - Börsengänge im ersten Quartal nach der Erstnotiz
+- Die Wahrscheinlichkeit sinkt von 3/q auf 1,2/q.
+
+Ergebnis:
+
+- Im Test ergeben 300 von 300 Versuchen ein Angebot. Vorher verpufften viele Versuche, weil das Ziel keinen Bieter hatte.
+- Zeitraffer: 0,5 → 0,3 Angebote je Saison. Die Sperrfrist von ½ Quartal bleibt.
+
+Test: `balancing.test.js`.
+
+### 6.6 Dollar-Meldungen (`newsanalysis.js`)
+
+„Dollar legt kräftig zu“ wurde inzwischen bereits erkannt: Der Verstärker im getrennten Verbzusatz bricht das Muster
+nicht mehr. Neu erkannt werden:
+
+- „US-Währung“, „amerikanische Währung“, „Greenback gewinnt“
+- Auf- und Abwertung: „wertet auf“, „wertet ab“, „Abwertung des Dollar“
+- „Euro schwächelt zum US-Dollar“, „Dollar auf Talfahrt“, „Dollar auf Höhenflug“
+
+Unverändert gilt: „Euro fällt gegenüber Dollar“ bedeutet Dollar ↑, und „Dollar“ als Einheit zählt nicht.
+
+Test in `newsanalysis.test.js`: „Devisen – Dollar und Euro in vielen Formulierungen“.
+
+### 6.7 Restrisiken
+
+- **Market Maker:** Er ist jetzt klar negativ. Ein Spieler, der seltener und mit größeren Stückzahlen quotiert, zahlt
+  weniger Fixentgelt und kann knapp auf null kommen. Der Bruttoertrag von ≈ 4 Bp. je Umsatz liegt aber unter der
+  Maker-Gebühr. Der Regler dafür ist `ARB_EDGE`.
+- **Arbitrageure und normale Spieler:** Die Arbitrageure nehmen auch Limits normaler Spieler, die mehr als 6 Bp. auf der
+  falschen Seite des fairen Kurses liegen. Solche Limits würden ohnehin bald ausgeführt. Kauflimits unter dem Kurs und
+  Verkaufslimits über dem Kurs sind nicht betroffen.
+- **Langlauf-Index:** Er schwankt über 12 Spieljahre stark (siehe 6.3). Das ist Makro- und Gewinnrauschen, das hier
+  nicht abgestimmt wurde.
+- **Technologie:** Die Drift durch simulierte Meldungen ist in erster Ordnung ausgeglichen. Mit Meldungen liegt
+  Technologie im Zeitraffer etwas höher (+9 % gegenüber +4,5 % ohne). Das liegt im Rauschen von 8–16 Seeds.

@@ -173,13 +173,18 @@ test('Rivalen-Sprachmodell: Lagebild steuert den Handel, Kommentare und Abstimmu
     assert.ok(!/fair|innerer Wert|fundamental value/i.test(seen.at(-1).replace('fairen', '')), 'kein innerer Wert im Prompt');
     assert.equal(g.rivals.mind.bias(max, g.stocks.get('GOLD')), 0.7);
     assert.equal(g.rivals.info(max).view.note, 'Energie ist jetzt Pflicht, Tech meide ich.');
-    // Überzeugungs-Trades folgen dem Lagebild: Energie long, keine Tech-Longs
+    // Überzeugungs-Trades folgen dem Lagebild: Energie long, keine Tech-Longs.
+    // Alle Rivalen bekommen vorher ihr Lagebild; geprüft werden nur Käufe danach (vorher war es kein Verstoß).
+    for (const p of g.rivals.active()) if (!g.rivals.mind.view(p)) await g.rivals.mind.requestView(p);
+    const entriesBefore = new Map(g.rivals.active().map((p) => [p.id, { ...(p.rival.mem.entry ?? {}) }]));
     await step(ctx, 1500);
     for (const p of g.rivals.active()) {
       if (!g.rivals.mind.view(p)) continue;
       for (const [sym, pos] of Object.entries(p.positions)) {
         const s = g.stocks.get(sym);
-        if (s.sector === 'tech' && pos.qty > 0 && p.rival.mem.entry?.[sym]) assert.ok(false, `${p.name} kauft Tech gegen das eigene Lagebild`);
+        const e = p.rival.mem.entry?.[sym];
+        const fresh = e && e.ts !== entriesBefore.get(p.id)?.[sym]?.ts;
+        if (s.sector === 'tech' && pos.qty > 0 && fresh) assert.ok(false, `${p.name} kauft Tech gegen das eigene Lagebild`);
       }
     }
     assert.ok(g.rivals.active().some((p) => Object.entries(p.positions).some(([sym, x]) => x.qty > 0 && g.stocks.get(sym).sector === 'energy')), 'jemand hält Energie');

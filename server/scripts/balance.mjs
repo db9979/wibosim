@@ -177,6 +177,7 @@ function makeStrategies(g, players, ctx) {
     if (!apply || g.market.phase !== 'continuous') return;
     const moves = [];
     for (const s of g.stocks.values()) {
+      if (!before.has(s.symbol)) continue;
       const r = s.fair / before.get(s.symbol) - 1;
       if (Math.abs(r) >= 0.004) moves.push({ sym: s.symbol, dir: Math.sign(r), r });
     }
@@ -349,6 +350,10 @@ async function seasonJob(job, g, clock, { simulatedNews, settings }) {
   }
   for (let i = 0; i < (job.idlePlayers ?? 0); i++) await g.register({ name: `idle_${i}`, password: 'geheim123' });
   const strat = job.strategies ? makeStrategies(g, players, ctx) : null;
+  // Umsatz je Spieler (für den Ertrag vor Gebühren je Umsatz, z. B. beim Market Maker)
+  const turnover = {};
+  const origRec = g.recordFill.bind(g);
+  g.recordFill = (fl) => { if (fl.qty && fl.price) turnover[fl.owner] = (turnover[fl.owner] ?? 0) + fl.qty * fl.price; return origRec(fl); };
 
   // Ereignisse mitschneiden
   const events = {};
@@ -374,7 +379,10 @@ async function seasonJob(job, g, clock, { simulatedNews, settings }) {
   // Strategien müssen die eigene Ereignis-Hülle sehen (zuerst gewickelt = innen)
   if (strat) { /* bereits gewickelt */ }
 
+  // Ausgewertet werden die Instrumente vom Saisonstart; Börsengänge während des Laufs (ipo.js) bleiben außen vor
   const syms = [...g.stocks.keys()];
+  const idxSyms = COMPANIES_SYMS(g);
+  const insts = () => syms.map((k) => g.stocks.get(k));
   // Startpunkt = erste Eröffnungsauktion (ein Szenario-Sprung vor Saisonbeginn ist für Spieler nicht handelbar)
   let start = null, startFv = null;
   const path_ = Object.fromEntries(syms.map((k) => [k, { min: Infinity, max: 0 }]));
@@ -397,10 +405,10 @@ async function seasonJob(job, g, clock, { simulatedNews, settings }) {
   let seasonN = g.season.n;
   const prevVol = {};
   const recordDay = () => {
-    const px = Object.fromEntries([...g.stocks.values()].map((s) => [s.symbol, s.prevClose]));
-    const idx = COMPANIES_SYMS(g).reduce((a, sym) => a + px[sym] * g.stocks.get(sym).baseShares, 0);
-    closes.push({ day: g.day - 1, px, idx, fv: Object.fromEntries([...g.stocks.values()].map((s) => [s.symbol, s.fv])) });
-    for (const s of g.stocks.values()) volume[s.symbol].push(prevVol[s.symbol] ?? 0);
+    const px = Object.fromEntries(insts().map((s) => [s.symbol, s.prevClose]));
+    const idx = idxSyms.reduce((a, sym) => a + px[sym] * g.stocks.get(sym).baseShares, 0);
+    closes.push({ day: g.day - 1, px, idx, fv: Object.fromEntries(insts().map((s) => [s.symbol, s.fv])) });
+    for (const s of insts()) volume[s.symbol].push(prevVol[s.symbol] ?? 0);
     recordMacro();
   };
   const recordMacro = () => {
@@ -425,16 +433,16 @@ async function seasonJob(job, g, clock, { simulatedNews, settings }) {
     (g.market.phase === 'continuous' ? tickMs.open : tickMs.closed).push(el);
     if (g.season.n !== seasonN) { seasonsSeen.push({ n: seasonN }); seasonN = g.season.n; }
     if (!start && g.market.phase === 'continuous') {
-      start = Object.fromEntries([...g.stocks.values()].map((s) => [s.symbol, s.last]));
-      startFv = Object.fromEntries([...g.stocks.values()].map((s) => [s.symbol, s.fv]));
-      closes.push({ day: g.day, px: { ...start }, idx: COMPANIES_SYMS(g).reduce((a, sym) => a + start[sym] * g.stocks.get(sym).baseShares, 0), fv: { ...startFv } });
+      start = Object.fromEntries(insts().map((s) => [s.symbol, s.last]));
+      startFv = Object.fromEntries(insts().map((s) => [s.symbol, s.fv]));
+      closes.push({ day: g.day, px: { ...start }, idx: idxSyms.reduce((a, sym) => a + start[sym] * g.stocks.get(sym).baseShares, 0), fv: { ...startFv } });
       recordMacro();
     }
     if (g.day !== lastDay) { lastDay = g.day; if (start) recordDay(); }
-    for (const s of g.stocks.values()) prevVol[s.symbol] = s.volume;
+    for (const s of insts()) prevVol[s.symbol] = s.volume;
     strat?.step();
     if (g.market.phase === 'continuous' && ticks % (job.fast ? 5 : 150) === 0) {
-      for (const s of g.stocks.values()) {
+      for (const s of insts()) {
         const b = s.book.bestBid(), a = s.book.bestAsk();
         if (b && a) spreads[s.symbol].push((a - b) / ((a + b) / 2)); else noQuote[s.symbol]++;
         devs[s.symbol].push(Math.log(s.last / s.fv));
@@ -444,11 +452,11 @@ async function seasonJob(job, g, clock, { simulatedNews, settings }) {
     }
   }
   // letzter Schluss
-  { const px = Object.fromEntries([...g.stocks.values()].map((s) => [s.symbol, s.close ?? s.last])); closes.push({ day: g.day, px, idx: COMPANIES_SYMS(g).reduce((a, sym) => a + px[sym] * g.stocks.get(sym).baseShares, 0), fv: Object.fromEntries([...g.stocks.values()].map((s) => [s.symbol, s.fv])) }); }
+  { const px = Object.fromEntries(insts().map((s) => [s.symbol, s.close ?? s.last])); closes.push({ day: g.day, px, idx: idxSyms.reduce((a, sym) => a + px[sym] * g.stocks.get(sym).baseShares, 0), fv: Object.fromEntries(insts().map((s) => [s.symbol, s.fv])) }); }
 
   // Kennzahlen je Instrument
   const inst = {};
-  for (const s of g.stocks.values()) {
+  for (const s of insts()) {
     const px = closes.map((c) => c.px[s.symbol]);
     const rets = px.slice(1).map((p, i) => Math.log(p / px[i]));
     const earnSet = new Set(earnDays.filter((e) => e.sym === s.symbol).map((e) => e.day));
@@ -467,7 +475,7 @@ async function seasonJob(job, g, clock, { simulatedNews, settings }) {
   const idxRets = idxPath.slice(1).map((p, i) => Math.log(p / idxPath[i]));
   let peak = 0, mdd = 0;
   for (const v of idxPath) { peak = Math.max(peak, v); mdd = Math.max(mdd, 1 - v / peak); }
-  const strategies = players.map((p) => ({ strat: p.strat, ret: g.equity(p) / settings.game.startCash - 1, trades: p.trades ?? 0, fees: p.fees ?? 0, fines: p.compliance?.finedTotal ?? 0 }));
+  const strategies = players.map((p) => ({ strat: p.strat, ret: g.equity(p) / settings.game.startCash - 1, trades: p.trades ?? 0, fees: p.fees ?? 0, fines: p.compliance?.finedTotal ?? 0, turnover: turnover[p.id] ?? 0, cash0: settings.game.startCash }));
   const sortT = (a) => [...a].sort((x, y) => x - y);
   const tickStats = (a) => ({ n: a.length, mean: mean(a), p50: quant(a, 0.5), p99: quant(a, 0.99), max: a.reduce((x, y) => Math.max(x, y), 0) });
   return {
@@ -616,12 +624,12 @@ function report(res, A) {
     const runs = stratRuns.filter((x) => x.src === src && x.r.strategies.length).map((x) => x.r);
     if (!runs.length) continue;
     H(`2. STRATEGIEN – ${label}: Endvermögen nach einer Saison (${runs.length} Seeds)`);
-    console.log(`${pad('Strategie', 40)}${lpad('n', 4)}${lpad('Mittel', 9)}${lpad('Median', 9)}${lpad('Min', 9)}${lpad('Max', 9)}${lpad('SD', 8)}${lpad('>0', 6)}${lpad('Trades', 8)}${lpad('Gebühren', 10)}`);
+    console.log(`${pad('Strategie', 40)}${lpad('n', 4)}${lpad('Mittel', 9)}${lpad('Median', 9)}${lpad('Min', 9)}${lpad('Max', 9)}${lpad('SD', 8)}${lpad('>0', 6)}${lpad('Trades', 8)}${lpad('Gebühren', 10)}${lpad('vor Geb.', 10)}${lpad('Bp/Ums.', 9)}`);
     for (const [k, name] of Object.entries(STRATS)) {
       const xs = runs.flatMap((r) => r.strategies.filter((s) => s.strat === k));
       if (!xs.length) continue;
       const r = xs.map((x) => x.ret);
-      console.log(`${pad(name, 40)}${lpad(xs.length, 4)}${lpad(pct(mean(r)), 9)}${lpad(pct(quant(r, 0.5)), 9)}${lpad(pct(Math.min(...r)), 9)}${lpad(pct(Math.max(...r)), 9)}${lpad(f(sd(r) * 100, 1), 8)}${lpad(f(r.filter((x) => x > 0).length / r.length * 100, 0) + '%', 6)}${lpad(f(mean(xs.map((x) => x.trades)), 0), 8)}${lpad(f(mean(xs.map((x) => x.fees)), 0) + ' €', 10)}`);
+      console.log(`${pad(name, 40)}${lpad(xs.length, 4)}${lpad(pct(mean(r)), 9)}${lpad(pct(quant(r, 0.5)), 9)}${lpad(pct(Math.min(...r)), 9)}${lpad(pct(Math.max(...r)), 9)}${lpad(f(sd(r) * 100, 1), 8)}${lpad(f(r.filter((x) => x > 0).length / r.length * 100, 0) + '%', 6)}${lpad(f(mean(xs.map((x) => x.trades)), 0), 8)}${lpad(f(mean(xs.map((x) => x.fees)), 0) + ' €', 10)}${lpad(pct(mean(xs.map((x) => x.ret + x.fees / x.cash0))), 10)}${lpad(f(mean(xs.filter((x) => x.turnover > 0).map((x) => ((x.ret * x.cash0 + x.fees) / x.turnover) * 1e4)), 1), 9)}`);
     }
     const il = runs.flatMap((r) => r.insiderLog.filter((x) => x.key === 'insider' && x.pVote !== undefined));
     if (il.length) console.log(`Politik-Insider: ${il.length} Vorlagen; Inkrafttretens-Wahrscheinlichkeit vor der Stimme Ø ${pct(mean(il.map((x) => x.p0))).replace('+', '')}, direkt nach den 3 Ja-Stimmen Ø ${pct(mean(il.map((x) => x.pVote))).replace('+', '')}`);

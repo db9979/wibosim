@@ -35,11 +35,43 @@ export class Politics {
     this.history = sv.history ?? [];
     this.proposals = sv.proposals ?? [];
     this.salience = sv.salience ?? {};
+    // Geltende Gesetze je Schlüssel (Katalog: Vorlagen-ID, Spieler: Baustein + Branche). Ein geltendes Gesetz wird nicht
+    // erneut vorgelegt; stattdessen kann eine Aufhebung kommen, die genau die damalige Wirkung zurücknimmt.
+    // Ältere Spielstände kannten das nicht: dort aus der Chronik ableiten (jede beschlossene Vorlage gilt einmal).
+    this.inForce = sv.inForce ?? Politics.#fromHistory(this.history);
     this.frontrun = new Set();
+  }
+
+  static #fromHistory(history) {
+    const out = {};
+    for (const h of [...history].reverse()) {
+      if (!h.billId) continue;
+      if (String(h.billId).startsWith('repeal:')) { if (h.passed) delete out[h.billId.slice(7)]; continue; }
+      const tpl = BILLS.find((b) => b.id === h.billId);
+      if (!h.passed || !tpl) continue;
+      out[tpl.id] = { key: tpl.id, billId: tpl.id, title: tpl.title, axis: tpl.axis, since: h.ts, day: null, effects: { ...tpl.effects }, applied: {}, macro: { ...(tpl.macro ?? {}) }, cost: tpl.cost ?? 0 };
+    }
+    return out;
   }
   get cfg() { return this.g.cfg; }
   get gov() { return this.g.gov; }
-  snapshot() { return { pipeline: this.pipeline, laws: this.laws.slice(-50), history: this.history.slice(0, 50), proposals: this.proposals, salience: this.salience }; }
+  snapshot() { return { pipeline: this.pipeline, laws: this.laws.slice(-50), history: this.history.slice(0, 50), proposals: this.proposals, salience: this.salience, inForce: this.inForce }; }
+
+  /** Schlüssel einer Vorlage: gleiche Schlüssel = gleiches Gesetz (Katalog: ID, Spielervorlage: Baustein + Branche) */
+  static keyOf(bill) { return bill.repeals ?? bill.key ?? bill.id; }
+  /** gilt ein Gesetz mit diesem Schlüssel bereits? */
+  inForceKey(key) { return Object.hasOwn(this.inForce, key); }
+
+  /** Aufhebungsvorlage zu einem geltenden Gesetz: Wirkung, Kosten und (noch nicht abgeklungene) Makrowirkung mit umgekehrtem Vorzeichen */
+  #repealOf(rec) {
+    const effects = Object.fromEntries(Object.entries(rec.effects).map(([sec, v]) => [sec, +(1 / (1 + v) - 1).toFixed(4)]));
+    // Makrowirkung klingt mit ½ Spieljahr Halbwertszeit ab (world.js) – nur der Rest wird zurückgenommen
+    const years = rec.day != null ? Math.max(0, this.g.day - rec.day) / this.cfg.daysPerYear : 1;
+    const left = Math.pow(0.5, years / 0.5);
+    const macro = Object.fromEntries(Object.entries(rec.macro ?? {}).map(([k, v]) => [k, +(-v * left).toFixed(3)]).filter(([, v]) => v));
+    const base = rec.title.replace(/ \(Kompromissfassung\)$/, '');
+    return { id: `repeal:${rec.key}`, repeals: rec.key, title: `Aufhebung: ${base}`, axis: rec.axis, axisSign: -1, effects, macro, cost: -(rec.cost ?? 0), legal: 0 };
+  }
 
   /** laufende Abstimmung (Stufe „abstimmung“) */
   get cur() { return this.pipeline.find((e) => e.stage === 'abstimmung') ?? null; }
@@ -96,8 +128,13 @@ export class Politics {
   // ================================================================ Neue Vorlagen
   #pick() {
     const coal = this.gov?.coalition;
-    const busy = new Set(this.pipeline.map((e) => e.bill.id));
+    const busy = new Set(this.pipeline.map((e) => Politics.keyOf(e.bill)));
     const recent = new Set(this.history.slice(0, 8).map((h) => h.billId));
+    // Spielervorlagen zu inzwischen geltenden Gesetzen verfallen
+    for (const x of this.proposals.filter((y) => this.inForceKey(Politics.keyOf(y.bill)))) {
+      this.g.notify(x.by, { kind: 'politics', title: 'Vorlage erledigt', text: `${x.bill.title}: ein gleichartiges Gesetz gilt bereits.` });
+    }
+    this.proposals = this.proposals.filter((y) => !this.inForceKey(Politics.keyOf(y.bill)) && !busy.has(Politics.keyOf(y.bill)));
     // 1) Spielervorlage mit genug Mitzeichnern (oder von Regierungsmitgliedern)
     const ready = this.proposals.filter((x) => x.cosigners.length + 1 >= this.cfg.billCosigners || x.byGov).sort((a, b) => (b.byGov - a.byGov) || a.ts - b.ts)[0];
     if (ready) {
@@ -105,16 +142,23 @@ export class Politics {
       return { bill: ready.bill, source: 'player', proposer: ready.byName, proposerId: ready.by };
     }
     // 2) Koalitionsvertrag (jede zweite Vorlage)
-    const open = (coal?.agenda ?? []).filter((id) => !coal.done?.includes(id) && !busy.has(id) && !recent.has(id));
+    if (coal) for (const id of coal.agenda ?? []) if (this.inForceKey(id) && !coal.done?.includes(id)) (coal.done ??= []).push(id);   // gilt schon
+    const open = (coal?.agenda ?? []).filter((id) => !coal.done?.includes(id) && !busy.has(id) && !recent.has(id) && !this.inForceKey(id));
     if (open.length && Math.random() < 0.5) return { bill: BILLS.find((b) => b.id === open[0]), source: 'agenda' };
     // 3) Katalog: Lobby, Themen aus den Nachrichten, ausgewogene Richtung
     const axisCount = {};
     for (const h of this.history.slice(0, 6)) axisCount[h.axis] = (axisCount[h.axis] ?? 0) + 1;
-    const pool = BILLS.filter((b) => !busy.has(b.id) && !recent.has(b.id));
-    if (!pool.length) return { bill: BILLS[Math.floor(Math.random() * BILLS.length)], source: 'catalog' };
-    const w = pool.map((b) => Math.max(0.05, 1 + (this.gov?.lobbyWeight(b) ?? 0) + (this.salience[b.id] ?? 0) * 0.8 - 0.3 * (axisCount[b.axis] ?? 0)) * rnd(0.6, 1.4));
+    // Geltende Gesetze kommen nicht erneut, sondern höchstens als Aufhebung (seltener) – auch geltende Spielergesetze
+    const cands = [
+      ...BILLS.map((b) => (this.inForceKey(b.id) ? this.#repealOf(this.inForce[b.id]) : b)),
+      ...Object.values(this.inForce).filter((r) => !BILLS.some((b) => b.id === r.key)).map((r) => this.#repealOf(r)),
+    ];
+    const pool = cands.filter((b) => !busy.has(Politics.keyOf(b)) && !recent.has(b.id));
+    if (!pool.length) return { bill: null, source: 'catalog' };
+    const sal = (b) => this.salience[b.repeals ?? b.id] ?? 0;
+    const w = pool.map((b) => Math.max(0.05, 1 + (this.gov?.lobbyWeight(b) ?? 0) + sal(b) * 0.8 - 0.3 * (axisCount[b.axis] ?? 0)) * (b.repeals ? 0.5 : 1) * rnd(0.6, 1.4));
     let r = Math.random() * w.reduce((a, x) => a + x, 0);
-    for (let i = 0; i < pool.length; i++) { r -= w[i]; if (r <= 0) return { bill: pool[i], source: (this.salience[pool[i].id] ?? 0) > 0.5 ? 'news' : 'catalog' }; }
+    for (let i = 0; i < pool.length; i++) { r -= w[i]; if (r <= 0) return { bill: pool[i], source: sal(pool[i]) > 0.5 ? 'news' : 'catalog' }; }
     return { bill: pool[0], source: 'catalog' };
   }
 
@@ -124,6 +168,8 @@ export class Politics {
     const now = this.g.clock.now();
     const V = this.cfg.billVoteMin * 60_000;
     const bill = { id: tpl.id, title: tpl.title, axis: tpl.axis, effects: { ...tpl.effects }, macro: { ...(tpl.macro ?? {}) }, cost: tpl.cost ?? 0, legal: tpl.legal ?? 0, byOpposition: !!tpl.byOpposition };
+    if (tpl.key) bill.key = tpl.key;
+    if (tpl.repeals) { bill.repeals = tpl.repeals; bill.axisSign = -1; }
     const e = {
       id: uid(4), bill, stage: 'lesung', startedAt: now, stageEndsAt: now + V * STAGES.lesung.f, votes: {},
       baseline: this.gov ? this.gov.baseline(bill) : rnd(0.4, 0.6), chamberP: this.gov ? this.gov.chamberApproval(bill) : 0.85,
@@ -146,8 +192,11 @@ export class Politics {
     const coal = this.gov?.coalition;
     const inGov = !!coal?.parties.includes(p.party);
     const office = this.gov?.officeOf(p.id);
+    const key = `pp:${template}:${sector}`;
+    if (this.inForceKey(key)) throw new Error('Ein gleichartiges Gesetz gilt bereits');
+    if (this.pipeline.some((e) => Politics.keyOf(e.bill) === key) || this.proposals.some((x) => Politics.keyOf(x.bill) === key)) throw new Error('Eine gleichartige Vorlage liegt bereits vor');
     const bill = {
-      id: `pp-${uid(3)}`, title: `${tpl.title} ${SECTOR_PHRASE[sector]}`, axis: tpl.axis, effects: { [sector]: tpl.eff },
+      id: `pp-${uid(3)}`, key, title: `${tpl.title} ${SECTOR_PHRASE[sector]}`, axis: tpl.axis, effects: { [sector]: tpl.eff },
       macro: tpl.macro, cost: tpl.cost, legal: tpl.legal, byOpposition: !inGov,
     };
     const x = { id: bill.id, by: p.id, byName: p.name, party: p.party, bill, cosigners: [], ts: this.g.clock.now(), byGov: !!office };
@@ -320,14 +369,26 @@ export class Politics {
     const g = this.g;
     const inForceDay = g.day + this.cfg.inForceDays;
     const applied = {};
+    const key = Politics.keyOf(e.bill);
+    const rec = e.bill.repeals ? this.inForce[key] : null;
+    if (e.bill.repeals ? !rec : this.inForceKey(key)) {
+      // Doppelbeschluss (gilt schon) bzw. Aufhebung eines Gesetzes, das nicht mehr gilt: keine Wirkung
+      this.g.econ.revalue(() => { this.pipeline = this.pipeline.filter((x) => x !== e); });
+      this.#record(e, false, e.bill.repeals ? 'gegenstandslos – das Gesetz gilt nicht mehr' : 'gegenstandslos – ein gleichartiges Gesetz gilt bereits', e.share);
+      return;
+    }
     g.econ.revalue(() => {
       this.pipeline = this.pipeline.filter((x) => x !== e);
       for (const s of g.stocks.values()) {
         if (s.kind !== 'stock') continue;
-        const eff = (e.bill.effects[s.sector] ?? 0) * rnd(0.7, 1.2);
+        // Aufhebung: genau die damals gebuchte Wirkung je Aktie zurücknehmen (neuere Aktien: Branchenwert)
+        const old = rec?.applied?.[s.symbol];
+        const eff = old !== undefined ? 1 / (1 + old) - 1 : (e.bill.effects[s.sector] ?? 0) * (rec ? 1 : rnd(0.7, 1.2));
         if (eff) { addPolicyEffect(s, eff, inForceDay, this.cfg.quarterDays, e.bill.id); applied[s.symbol] = eff; }
       }
     });
+    if (rec) delete this.inForce[key];
+    else this.inForce[key] = { key, billId: e.bill.id, title: e.bill.title, axis: e.bill.axis, since: this.g.clock.now(), day: inForceDay, effects: { ...e.bill.effects }, applied, macro: { ...(e.bill.macro ?? {}) }, cost: e.bill.cost ?? 0 };
     this.laws.push({ billId: e.bill.id, title: e.bill.title, passedAt: this.g.clock.now(), inForceDay, applied: false, macro: e.bill.macro, cost: e.bill.cost ?? 0, effects: applied });
     const coal = this.gov?.coalition;
     if (coal?.agenda.includes(e.bill.id)) (coal.done ??= []).push(e.bill.id);
@@ -421,6 +482,7 @@ export class Politics {
       templates: Object.fromEntries(Object.entries(BILL_TEMPLATES).map(([k, v]) => [k, { label: v.label, title: v.title, axis: v.axis, eff: v.eff, cost: v.cost, legal: v.legal }])),
       stages: STAGE_LABELS, source: SOURCE, inForceDays: this.cfg.inForceDays, quorum: this.cfg.quorum,
       laws: this.laws.filter((l) => !l.applied).map((l) => ({ title: l.title, inForceDay: l.inForceDay, cost: l.cost })),
+      inForce: Object.values(this.inForce).map((r) => ({ title: r.title, since: r.since, effects: r.effects })),
       history: this.history.slice(0, 12),
     };
     if (!e) return { ...base, id: null, bill: null };

@@ -575,8 +575,9 @@ export class Rivals {
     // Strippenzieher: Vorlage für die eigene größte Branche und Lobbyspende
     if (!(pol.proposals ?? []).some((x) => x.by === p.id) && Math.random() < 0.3) {
       const sec = this.#topSector(p) ?? pick(Object.keys(SECTORS));
-      const tpl = pick(Object.entries(BILL_TEMPLATES).filter(([, t]) => t.eff > 0).map(([k]) => k));
-      if (tpl) pol.propose(p, { template: tpl, sector: sec });
+      // nur Vorlagen, die nicht schon gelten oder vorliegen (sonst lehnt das Parlament sie ab)
+      const tpl = pick(Object.entries(BILL_TEMPLATES).filter(([k, t]) => t.eff > 0 && !pol.inForceKey?.(`pp:${k}:${sec}`)).map(([k]) => k));
+      if (tpl) { try { pol.propose(p, { template: tpl, sector: sec }); } catch { /* gleichartige Vorlage liegt vor */ } }
       return;
     }
     const lastLobby = p.rival.mem.lastLobby ?? 0;

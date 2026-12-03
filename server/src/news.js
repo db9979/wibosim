@@ -13,27 +13,56 @@ export const DEFAULT_FEEDS = [
   'https://rss.dw.com/rdf/rss-de-wirtschaft',
 ];
 
-const TEMPLATES = [
-  ['{s}: Auftragseingang überraschend stark gestiegen', 1, 'industry'],
-  ['Konjunktur: Ifo-Index fällt den dritten Monat in Folge', -1, null],
-  ['Ölpreis springt nach OPEC-Förderkürzung auf Jahreshoch', -1, 'energy'],
-  ['Halbleiter-Engpass verschärft sich – Autobauer drosseln Produktion', -1, 'auto'],
-  ['Neuer KI-Boom: Cloud-Umsätze übertreffen Erwartungen', 1, 'tech'],
-  ['Zulassungsbehörde genehmigt neues Krebsmedikament', 1, 'pharma'],
-  ['Einzelhandel meldet Rekordumsatz im Weihnachtsgeschäft', 1, 'consumer'],
-  ['Banken warnen vor steigenden Kreditausfällen', -1, 'banks'],
-  ['NATO-Gipfel beschließt höhere Verteidigungsausgaben', 1, 'defense'],
-  ['Streik legt Stahlwerke im Ruhrgebiet lahm', -1, 'industry'],
+// Vorlagen für simulierte Meldungen (nur fiktive Institutionen). Sie stehen paarweise: zu jeder guten Nachricht für eine
+// Branche oder ein Thema gibt es eine gleich starke schlechte. So erzeugt der Ticker Bewegung, aber keine Dauerdrift
+// (früher: Energie +25–30 %, Rüstung +15 % je Saison, Banken und Auto nur negativ). Geprüft in news.test.js.
+// [Titel, Stimmung (+1/−1), Branche oder null]
+export const SIM_TEMPLATES = [
+  // Industrie
+  ['Maschinenbau: Auftragseingang überraschend stark gestiegen', 1, 'industry'],
+  ['Maschinenbau: Auftragseingang bricht unerwartet ein', -1, 'industry'],
+  ['Streik legt Stahlwerke im Revier lahm', -1, 'industry'],
+  ['Tarifeinigung: Stahlwerke im Revier nehmen Produktion wieder auf', 1, 'industry'],
+  ['Exporte brechen wegen neuer Zölle der Übersee-Union ein', -1, 'industry'],
+  ['Handelsabkommen mit der Übersee-Union: Zölle fallen weg', 1, 'industry'],
+  // Energie
+  ['Ölpreis springt nach Förderkürzung des Petrolia-Kartells auf Jahreshoch', -1, 'energy'],
+  ['Petrolia-Kartell weitet Fördermenge aus – Ölpreis fällt deutlich', 1, 'energy'],
   ['Wasserstoff-Pipeline: Regierung sagt Milliardenförderung zu', 1, 'energy'],
+  ['Wasserstoff-Pipeline gescheitert: Energieversorger schreiben Milliarden ab', -1, 'energy'],
+  // Auto
+  ['Halbleiter-Engpass verschärft sich – Autobauer drosseln Produktion', -1, 'auto'],
+  ['Chip-Engpass entspannt sich – Autobauer melden Rekordabsatz', 1, 'auto'],
+  // Technologie
+  ['Neuer KI-Boom: Cloud-Umsätze übertreffen Erwartungen', 1, 'tech'],
+  ['Softwarekonzerne verfehlen Erwartungen – Cloud-Geschäft schwächelt', -1, 'tech'],
+  // Pharma
+  ['Zulassungsbehörde genehmigt neues Krebsmedikament', 1, 'pharma'],
+  ['Zulassungsbehörde lehnt Hoffnungsträger-Medikament ab – Studie gescheitert', -1, 'pharma'],
+  // Konsum
+  ['Einzelhandel meldet Rekordumsatz im Weihnachtsgeschäft', 1, 'consumer'],
+  ['Einzelhandel enttäuscht: Weihnachtsgeschäft schwach wie lange nicht', -1, 'consumer'],
   ['Verbraucherstimmung erholt sich deutlich', 1, 'consumer'],
-  ['Cyberangriff trifft Softwarekonzerne – Aktien unter Druck', -1, 'tech'],
-  ['Exporte brechen wegen neuer US-Zölle ein', -1, 'industry'],
+  ['Verbraucherstimmung trübt sich deutlich ein', -1, 'consumer'],
+  // Banken
+  ['Banken warnen vor steigenden Kreditausfällen', -1, 'banks'],
+  ['Banken melden Rekordgewinne – Kreditausfälle sinken', 1, 'banks'],
+  // Rüstung
+  ['Verteidigungsbündnis beschließt höhere Rüstungsausgaben', 1, 'defense'],
+  ['Abrüstungsabkommen: Regierungen kürzen Rüstungsausgaben', -1, 'defense'],
+  // Gesamtwirtschaft
+  ['Konjunktur: Wiborien-Klimaindex fällt den dritten Monat in Folge', -1, null],
+  ['Konjunktur: Wiborien-Klimaindex steigt den dritten Monat in Folge', 1, null],
   ['Arbeitsmarkt robust: Arbeitslosigkeit sinkt unerwartet', 1, null],
+  ['Arbeitsmarkt schwächelt: Arbeitslosigkeit steigt unerwartet', -1, null],
+  // Geopolitik
+  ['Konflikt an der Ostgrenze eskaliert – Anleger suchen sichere Häfen', -1, null],
+  ['Friedensabkommen an der Ostgrenze unterzeichnet – Krieg beendet', 1, null],
 ];
 
-export function simulatedNews() {
-  const [tpl, sentiment, sector] = TEMPLATES[Math.floor(Math.random() * TEMPLATES.length)];
-  const title = tpl.replace('{s}', 'Maschinenbau');
+/** Simulierte Meldung (i: Vorlage, sonst zufällig) */
+export function simulatedNews(i = Math.floor(Math.random() * SIM_TEMPLATES.length)) {
+  const [title, sentiment, sector] = SIM_TEMPLATES[i];
   const a = analyze(title);
   return {
     analysis: { by: 'regeln', topics: a.topics, sectorImpact: a.sectorImpact, strength: Math.max(0.5, a.strength), reasons: a.reasons },

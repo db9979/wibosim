@@ -6,10 +6,11 @@ export const SECTORS = {
   // rateEps: Gewinnwirkung je Prozentpunkt Zins (Banken verdienen an Zinsmarge) · gdpSens: Konjunkturbeta
   // pe: typisches KGV · payout: Ausschüttungsquote · pricing/cost: Preissetzungsmacht bzw. Kostenanteil bei Inflation
   // oil/fx: Gewinnelastizität ggü. Ölpreis bzw. Dollarkurs (Dollar teurer = Euro schwächer → Exporteure profitieren)
+  // sov: Gewinnwirkung je Prozentpunkt Länderrisikoaufschlag (Banken halten viele Staatsanleihen – steigt der Aufschlag, verlieren sie)
   tech:     { name: 'Technologie',  rateEps: 0,     gdpSens: 1.4, pe: 28, payout: 0.15, pricing: 0.6, cost: 0.3, oil: 0,     fx: 0.10 },
   energy:   { name: 'Energie',      rateEps: 0,     gdpSens: 0.8, pe: 12, payout: 0.60, pricing: 1.0, cost: 0.5, oil: 0.45,  fx: -0.05 },
   auto:     { name: 'Automobil',    rateEps: -0.02, gdpSens: 1.5, pe: 8,  payout: 0.40, pricing: 0.4, cost: 0.8, oil: -0.15, fx: 0.25 },
-  banks:    { name: 'Banken',       rateEps: 0.08,  gdpSens: 1.1, pe: 10, payout: 0.50, pricing: 0.5, cost: 0.3, oil: 0,     fx: 0.02 },
+  banks:    { name: 'Banken',       rateEps: 0.08,  gdpSens: 1.1, pe: 10, payout: 0.50, pricing: 0.5, cost: 0.3, oil: 0,     fx: 0.02, sov: -0.08 },
   pharma:   { name: 'Pharma',       rateEps: 0,     gdpSens: 0.3, pe: 18, payout: 0.45, pricing: 0.7, cost: 0.4, oil: -0.03, fx: 0.15 },
   consumer: { name: 'Konsum',       rateEps: -0.01, gdpSens: 0.9, pe: 16, payout: 0.50, pricing: 0.5, cost: 0.7, oil: -0.08, fx: -0.10 },
   industry: { name: 'Industrie',    rateEps: -0.01, gdpSens: 1.3, pe: 14, payout: 0.45, pricing: 0.5, cost: 0.8, oil: -0.12, fx: 0.20 },

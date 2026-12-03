@@ -13,9 +13,13 @@ const { Game } = await import('./game.js');
 const { zonedTs } = await import('./calendar.js');
 settings.news.enabled = false;
 
-test('Echtzeit-Hybrid: Donnerstag bis Montag – Auktionen, Wochenende geschlossen, Orders über Nacht', async () => {
+test('Echtzeit-Hybrid: Donnerstag bis Montag – Auktionen, Wochenende geschlossen, Orders über Nacht', async (t) => {
   const TZ = settings.game.timezone;
   const clock = { t: zonedTs(2026, 12, 3, 7, 0, TZ) };      // Donnerstag 07:00
+  // Eine Hauptversammlung mit Sonderdividende löscht ruhende Orders (Ex-Tag) – hier geht es nur um den Kalender
+  const agm = settings.game.agmEnabled;
+  settings.game.agmEnabled = false;
+  t.after(() => { settings.game.agmEnabled = agm; });
   const g = new Game({ store: new Store(fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-hy-'))), now: () => clock.t });
   const a = (await g.register({ name: 'Ruhig', password: 'geheim123' })).player;
   const log = [];

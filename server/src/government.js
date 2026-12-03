@@ -17,7 +17,8 @@ const ratingOf = (rp) => (RATINGS.find(([lim]) => rp < lim) ?? RATINGS.at(-1))[1
 
 /** Zustimmung einer Partei zu einer Vorlage (0…1) */
 export function supportOf(party, bill, { gov = false, agenda = false } = {}) {
-  let s = 0.5 + 0.45 * (party.pos?.[bill.axis] ?? 0);
+  // axisSign −1: Aufhebung – wer das Gesetz wollte, ist gegen die Aufhebung
+  let s = 0.5 + 0.45 * (bill.axisSign ?? 1) * (party.pos?.[bill.axis] ?? 0);
   // Kostspielige Vorlagen stoßen bei Haushaltsdisziplin (markt) auf Widerstand, Einnahmen bei Staatsnähe auf Zustimmung
   s -= 0.08 * (bill.cost ?? 0) * (party.pos?.markt ?? 0);
   if (gov && agenda) s = Math.max(s, 0.92);           // Koalitionsdisziplin bei Vorhaben aus dem Koalitionsvertrag
