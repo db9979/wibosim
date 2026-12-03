@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Deployment auf dem Raspberry Pi (192.168.178.21).
 # Einmalig auf dem Pi ausführen:  curl -fsSL https://raw.githubusercontent.com/db9979/wibosim/main/scripts/deploy-pi.sh | bash
-# Danach für Updates einfach erneut ausführen.
+# Danach für Updates einfach erneut ausführen (oder: cd ~/wibosim && docker compose pull && docker compose up -d).
 set -euo pipefail
 REPO="${REPO:-https://github.com/db9979/wibosim.git}"
 DIR="${DIR:-$HOME/wibosim}"
@@ -22,12 +22,31 @@ fi
 cd "$DIR"
 [ -f .env ] || cp .env.example .env
 
-echo ">> Baue und starte Container …"
-docker compose up -d --build
+# Vor dem Update: Version merken (für scripts/rollback.sh)
+PREV=$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' wibosim 2>/dev/null || true)
+[ -n "$PREV" ] && echo "$PREV" > .last-version
+
+echo ">> Hole fertiges Image (amd64/arm64) …"
+if docker compose pull wibosim 2>/dev/null; then
+  docker compose up -d
+else
+  echo ">> Kein fertiges Image erreichbar – baue lokal (dauert auf dem Pi einige Minuten) …"
+  docker compose up -d --build
+fi
 docker image prune -f >/dev/null
 
+echo ">> Warte auf den Gesundheitscheck …"
+for i in $(seq 1 30); do
+  if curl -fsS http://127.0.0.1:8086/api/health >/dev/null 2>&1; then OK=1; break; fi
+  sleep 2
+done
 IP=$(hostname -I | awk '{print $1}')
 echo
-echo "✅ WiBoSim läuft:  http://${IP}:8086"
-echo "   Admin-Menü:     http://${IP}:8086/admin  (erster registrierter Spieler ist Admin)"
-echo "   Logs:           docker compose logs -f"
+if [ "${OK:-0}" = 1 ]; then
+  echo "✅ WiBoSim läuft:  http://${IP}:8086"
+else
+  echo "⚠️  Gesundheitscheck noch nicht erfolgreich – Logs prüfen: docker compose logs --tail 100"
+fi
+echo "   Admin-Menü:     http://${IP}:8086/admin"
+echo "   Admin einrichten: Einrichtungscode steht im Log →  docker compose logs wibosim | grep Einrichtungscode"
+echo "   Zurück auf die vorige Version:  scripts/rollback.sh"

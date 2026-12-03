@@ -52,37 +52,42 @@ realistisch funktionierenden Börse handeln, während Politik, Zentralbank und e
 ## 4. Architektur
 
 ```
- Browser (Vanilla JS, Canvas-Chart)                    Raspberry Pi · Docker
- ┌──────────────────────────────┐   WebSocket /ws    ┌───────────────────────────────────────────┐
- │ Terminal · Orderbuch · Chart │◄──────────────────►│ Node.js 22 (ein Container)                │
- │ Parlament · Battles · Ränge  │   REST /api/*      │  ├ Matching-Engine (Orderbuch je Aktie)    │
- │ Admin-Menü (/admin)          │◄──────────────────►│  ├ Simulation (Tick 1 s): Bots, Makro, ZB  │
- └──────────────────────────────┘                    │  ├ Parlament, Battles, Saisons, Erfolge    │
-                                                     │  ├ News: RSS-Abruf + Schlagwort-Analyse    │
-                    RSS (tagesschau, DW …) ─────────►│  ├ Mailer (SMTP, im Admin konfigurierbar)  │
-                    SMTP ◄───────────────────────────│  └ Persistenz: /data/state.json (Volume)   │
-                                                     └───────────────────────────────────────────┘
+ Browser (Vanilla JS, Canvas-Chart)                    Raspberry Pi · Docker (optional Caddy für HTTPS)
+ ┌──────────────────────────────┐   WebSocket /ws    ┌────────────────────────────────────────────────────┐
+ │ Terminal · Orderbuch · Chart │◄──────────────────►│ Node.js 22 (ein Container)                         │
+ │ Depot · Kalender · Briefing  │   REST /api/*      │  ├ Spieluhr & Börsenkalender (Hybrid/Echtzeit/Turbo)│
+ │ Parlament · Battles · Ligen  │◄──────────────────►│  ├ Börse: Orderbücher, Auktionen, Korridore,        │
+ │ Posteingang · Profile        │                    │  │  bedingte Orders, Margin, Wertpapierleihe        │
+ │ Admin-Menü (/admin)          │                    │  ├ Ökonomie: Makro, Zentralbankrat, Zahlen, Bewertung│
+ └──────────────────────────────┘                    │  ├ Politik, Aufsicht, Battles, Fortschritt, Soziales│
+                    RSS (tagesschau, DW …) ─────────►│  ├ News: RSS-Abruf + Schlagwort-Analyse             │
+                    SMTP ◄───────────────────────────│  ├ Mailer (Benachrichtigungen, Berichte)            │
+                                                     │  └ SQLite /data/wibosim.db – eine Transaktion/Takt  │
+                                                     └────────────────────────────────────────────────────┘
 ```
 
-**Warum so schlank?** Ein Raspberry Pi hat wenig RAM. Der Prototyp braucht ca. **90 MB**, hat keine Datenbank und
-keinen Build-Schritt. Er baut direkt auf ARM64 (`node:22-alpine`).
+**Module** (`server/src`): `calendar.js` (Uhr & Phasen) · `orderbook.js` (Matching, Auktion) · `exchange.js` (Orderannahme,
+Abrechnung, Auktionen, Volatilitätsunterbrechung, Margin, Leihe) · `economy.js` + `fundamentals.js` + `world.js` (Makro, Zentralbank,
+Bewertung, Quartalszahlen) · `politics.js` · `regulator.js` · `battles.js` · `progress.js` (Aufgaben, Ligen, Ranglisten) ·
+`social.js` (Posteingang, Freunde, Kommentare) · `store.js` (SQLite) · `auth.js` (Sitzungen) · `game.js` (Kern, Handelstag, Ansichten) ·
+`index.js` (Gateway).
 
-**Skalierungspfad**, falls mehr Spieler kommen:
-1. Persistenz nach **SQLite**, später PostgreSQL (Trade-Historie, Kurshistorie, Auswertungen)
-2. **Redis** Pub/Sub, wenn mehrere Instanzen nötig sind
-3. Matching-Engine als eigener Prozess (Worker Thread)
+**Warum so schlank?** Ein Raspberry Pi hat wenig RAM. Das Spiel braucht ca. **100 MB**, nutzt das in Node eingebaute
+SQLite und hat keinen Build-Schritt. Ein Takt dauert unter 1 ms; außerhalb der Handelszeit tickt der Server nur alle 10 s.
+
+**Skalierungspfad**, falls mehr Spieler kommen: PostgreSQL statt SQLite · Redis Pub/Sub für mehrere Instanzen ·
+Matching-Engine als Worker Thread.
 
 ### Echtzeit-Protokoll (WebSocket)
 
-| Client → Server | Server → Client |
-|---|---|
-| `auth`, `subscribe`, `order`, `cancel`, `vote`, `challenge`, `respond`, `battles` | `market` (jede Sekunde), `book` (Tiefe + Time & Sales des gewählten Werts), `portfolio`, `news`, `parliament`, `leaderboard` (alle 5 s), `fill`, `achievement`, `battle*`, `season`, `announcement` |
+Vollständige Beschreibung aller Nachrichten und Datenstrukturen: **[API.md](API.md)**.
 
 ### Sicherheit
-- Passwörter mit **scrypt** gehasht, Login mit Rate-Limit, Token pro Sitzung (beim Passwortwechsel neu)
-- Alle Prüfungen (Kapital, Stückzahl, Limits ±20 %) laufen **serverseitig**
-- Admin-Rechte: der **erste registrierte Spieler** oder `ADMIN_USER` aus der `.env`
-- Für Zugriff aus dem Internet: einen Reverse Proxy mit HTTPS davorschalten (Caddy oder Traefik), siehe Roadmap
+- Passwörter mit **asynchronem scrypt**, Sitzungen als **gehashte Tokens mit Ablauf** (30 Tage gleitend), Sperre nach 10 Fehlversuchen
+- Alle Prüfungen (Kaufkraft, Margin inkl. offener Orders, Leihpool, Limits ±20 %, max. 100 Orders) laufen **serverseitig**
+- WebSocket: max. 16 KB je Nachricht, Typprüfung, Token-Bucket, Heartbeat, Origin-Prüfung; REST mit Ratenbegrenzung; CSP-Header
+- Admin: per **Einrichtungscode** aus dem Server-Log (kein „erster Spieler wird Admin“ mehr); alle Admin-Aktionen im Audit-Log
+- HTTPS im Heimnetz: Compose-Profil `https` mit Caddy (`tls internal`)
 
 ## 5. Mockups / Screens
 
@@ -113,7 +118,7 @@ Die Screens unten sind **echte Screenshots des lauffähigen Prototyps** (`docs/s
 
 **Politik & Wahlen (Phase 3)**
 ```
-┌ Bundestag (Spiel) ──────────────────────────────────────────────────────────────────────────┐
+┌ Parlament von Wiborien ─────────────────────────────────────────────────────────────────────┐
 │ Sitzverteilung  ◖████ Wirtschaftsliberale 31 % ███ Soziale Mitte 28 % ██ Grüne Zukunft 22 %…◗│
 │ Nächste Wahl in 3 Tagen · Umfrage-Trend ↗                                                   │
 ├──────────────────────────────────┬──────────────────────────────────────────────────────────┤
@@ -143,6 +148,6 @@ Die Screens unten sind **echte Screenshots des lauffähigen Prototyps** (`docs/s
 |---|---|
 | **1 – MVP** ✅ | Orderbuch, Bots, 10 fiktive AGs, Makro, Zentralbank, RSS-News, Parlament, Login, Depot, Saisons, Ranglisten, Battles, Erfolge, E-Mail, Admin-Menü, Docker für den Pi |
 | **2 – Tiefe** ✅ | Leerverkauf und Margin, Quartalszahlen und Dividenden, Volatilitäts-Clustering, Händler-Archetypen, Circuit Breaker, Börsenaufsicht, Unternehmensprofil, Battle-Modi mit eigenem Depot, mobiles Layout, Stop-Loss/Take-Profit-Orders, SQLite |
-| **2.5 – Expertenreview** | Umsetzung der Handlungsempfehlungen aus [EXPERTENREVIEW.md](EXPERTENREVIEW.md) |
-| **3 – Politik** | Parteien, Wahlen, Koalitionen, Lobbyregister, Spieler-Gesetzesvorlagen, Szenario-Saisons, Lieferketten-Kaskaden, Clans/Fonds |
-| **4 – Betrieb** | HTTPS per Reverse Proxy, Backups des Volumes, GitHub Actions baut Multi-Arch-Images (`ghcr.io`), Watchtower-Update auf dem Pi, Prometheus-Metriken |
+| **2.5 – Expertenreview** ✅ | Sprints A, R, B, C, D, E aus [EXPERTENREVIEW.md](EXPERTENREVIEW.md): Echtzeit-Handelstag mit Auktionen, Erwartungsmodul, Xetra-artige Volatilitätsunterbrechung, Wertpapierleihe, neue Ordertypen, Aufgaben/Ligen/Posteingang/Profile/Kommentare, SQLite als einzige Wahrheit, gehärtetes Gateway, CI mit Multi-Arch-Images, Rollback, HTTPS-Profil, Metriken |
+| **3 – Politik** | Parteien, Wahlen, Koalitionen, Lobbyregister, Spieler-Gesetzesvorlagen, Gesetzgebungsverfahren, Staatshaushalt, Szenario-Saisons, Lieferketten-Kaskaden, Clans/Fonds |
+| **4 – Neue Anlageklassen** | Anleihen & Zinskurve, Rohstoffe & Wechselkurs, Frühindikatoren, Unternehmensereignisse (Kapitalerhöhung, Rückkauf, Übernahme) |

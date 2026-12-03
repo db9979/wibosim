@@ -1,7 +1,12 @@
+# Standard: fertiges Image aus der GitHub Container Registry (amd64 + arm64).
+#   Aktualisieren:   docker compose pull && docker compose up -d
+#   Bestimmte Version: WIBOSIM_TAG=sha-abc1234 docker compose up -d   (siehe scripts/rollback.sh)
+#   Selbst bauen:    docker compose up -d --build
+# Optional HTTPS im Heimnetz über Caddy:  docker compose --profile https up -d
 services:
   wibosim:
+    image: ghcr.io/db9979/wibosim:${WIBOSIM_TAG:-latest}
     build: .
-    image: wibosim:latest
     container_name: wibosim
     restart: unless-stopped
     ports:
@@ -14,11 +19,28 @@ services:
     environment:
       TZ: Europe/Berlin
       BASE_URL: ${BASE_URL:-http://192.168.178.21:8086}
+    stop_grace_period: 20s
     # Schonend für den Pi
     mem_limit: 384m
     logging:
       driver: json-file
       options: { max-size: "5m", max-file: "3" }
 
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["https"]
+    container_name: wibosim-caddy
+    restart: unless-stopped
+    depends_on: [wibosim]
+    ports:
+      - "443:443"
+      - "80:80"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    environment:
+      WIBOSIM_HOST: ${WIBOSIM_HOST:-wibosim.local}
+
 volumes:
   wibosim-data:
+  caddy-data:

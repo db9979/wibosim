@@ -1,0 +1,9 @@
+# HTTPS im Heimnetz mit eigener, lokal erzeugter Zertifizierungsstelle (tls internal).
+# Beim ersten Aufruf warnt der Browser – das Stammzertifikat liegt im Volume caddy-data
+# (/data/caddy/pki/authorities/local/root.crt) und kann auf den Geräten als vertrauenswürdig importiert werden.
+# Hostname per WIBOSIM_HOST in .env setzen (z. B. wibosim.fritz.box) – zusätzlich gilt die IP des Pi.
+{$WIBOSIM_HOST}, 192.168.178.21 {
+	tls internal
+	encode gzip
+	reverse_proxy wibosim:8086
+}
