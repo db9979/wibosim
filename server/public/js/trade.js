@@ -37,7 +37,9 @@ function statusBadges(t, { long = false } = {}) {
 
 function renderMarketList() {
   const rules = S.account === 'battle' ? S.battlePortfolio?.rules : null;
-  const rows = S.tickers.map((t) => {
+  const visible = rules?.symbols ? S.tickers.filter((t) => rules.symbols.includes(t.symbol) || t.symbol === S.symbol) : S.tickers;
+  const hidden = S.tickers.length - visible.length;
+  const rows = visible.map((t) => {
     const prev = S.prevLast.get(t.symbol);
     const flash = prev !== undefined && prev !== t.last ? (t.last > prev ? 'flash-up' : 'flash-down') : '';
     const blocked = rules?.symbols && !rules.symbols.includes(t.symbol);
@@ -47,7 +49,7 @@ function renderMarketList() {
       <td><button type="button" class="sym-btn" data-act="sym" data-sym="${esc(t.symbol)}" data-k="sym-${esc(t.symbol)}" aria-label="${esc(t.symbol)} ${esc(t.name)} anzeigen"><b>${esc(t.symbol)}</b>${rules?.symbols?.includes(t.symbol) ? ' <span class="badge-s battle" title="Im Battle handelbar">Battle</span>' : ''}<small>${esc(t.name)}</small></button><div class="badges">${statusBadges(t)}</div></td>
       <td class="num ${flash}">${num(t.last)}${ind}</td>
       <td class="num">${chg(t.change)}</td></tr>`;
-  }).join('');
+  }).join('') + (hidden ? `<tr class="dim"><td colspan="3"><small>${hidden} weitere Aktien im Battle-Modus „3 Aktien“ ausgeblendet – für alle Aktien auf das Hauptdepot wechseln.</small></td></tr>` : '');
   patch($('#mlist'), rows);
   const m = S.market;
   if (m) $('#marketMeta').textContent = `Tag ${m.day}`;
@@ -442,8 +444,12 @@ function updateTicket() {
   let notional = null, fee = null;
   if (qty > 0 && px > 0) {
     notional = qty * px;
-    fee = notional * fees.taker + fees.fixed;   // obere Schätzung (Taker)
-    v('eFee').textContent = type === 'limit' ? `${eur(fee)} (als Maker ${eur(notional * fees.maker + fees.fixed)})` : eur(fee);
+    // Maker nur, wenn eine Limit-Order im fortlaufenden Handel nicht sofort ausführbar ist (Auktionen zählen als Taker)
+    const lim = val('oPrice');
+    const passive = type === 'limit' && lim > 0 && t?.status === 'continuous'
+      && (side === 'buy' ? !(t.ask > 0 && lim >= t.ask) : !(t.bid > 0 && lim <= t.bid));
+    fee = notional * (passive ? fees.maker : fees.taker) + fees.fixed;
+    v('eFee').textContent = `${eur(fee)} (${passive ? 'Maker – liegt im Buch' : 'Taker'})`;
   } else v('eFee').textContent = '–';
   v('eNotional').textContent = notional ? eur(notional) : '–';
   v('eTotalLbl').textContent = side === 'buy' ? 'Gesamt ca.' : 'Erlös ca.';
@@ -464,6 +470,7 @@ function updateTicket() {
   }
   if (t && (type === 'limit' || type === 'stoplimit') && px && Math.abs(px / t.last - 1) > 0.2) hints.push('<span class="warn">Limit weicht mehr als 20 % vom Kurs ab – wird abgelehnt.</span>');
   if (t && t.status !== 'continuous' && !cond) hints.push(`Orders werden derzeit <b>gesammelt (Auktion)</b>${['ioc', 'fok'].includes(v('oTif').value) ? ' – IOC/FOK sind jetzt nicht möglich' : ''}.`);
+  if (cond && t && t.status !== 'continuous') hints.push('Bedingte Order wird <b>vorgemerkt</b> – Auslöser werden erst im fortlaufenden Handel geprüft, nicht in der Auktion.');
   if (cond) hints.push(`Bedingte Order: wird serverseitig überwacht und im fortlaufenden Handel ausgelöst${type === 'trailing' ? '' : ` (Auslöser muss ${(side === 'sell') === (type !== 'takeprofit') ? 'unter' : 'über'} dem Kurs liegen)`}.`);
   if (S.account === 'battle') hints.push('Order für das <b>Battle-Depot</b>.');
   const rules = S.account === 'battle' ? S.battlePortfolio?.rules : null;
@@ -520,7 +527,7 @@ function describe(o) {
   if (o.bracket) parts.push('mit Bracket');
   if (o.oco) parts.push(`OCO ${eur(o.oco.trigger)}`);
   if (o.account === 'battle') parts.push('Battle-Depot');
-  return parts.join(' · ') + (t && t.status !== 'continuous' && !COND.has(o.orderType) ? ' · wird für die Auktion gesammelt' : '');
+  return parts.join(' · ') + (t && t.status !== 'continuous' && !COND.has(o.orderType) ? ' · wird für die Auktion gesammelt' : t && t.status !== 'continuous' ? ' · vorgemerkt bis zum fortlaufenden Handel' : '');
 }
 
 async function submitOrder(e) {
