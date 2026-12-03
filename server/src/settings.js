@@ -102,11 +102,11 @@ const GAME_SCHEMA = {
 
 const NEWS_SCHEMA = {
   enabled:           [true, { group: 'Nachrichten', label: 'Echte Nachrichten (RSS) abrufen' }],
-  feeds:             [process.env.NEWS_FEEDS ? process.env.NEWS_FEEDS.split(',').map((s) => s.trim()) : DEFAULT_FEEDS, { group: 'Nachrichten', label: 'RSS-Feeds', list: true }],
+  feeds:             [process.env.NEWS_FEEDS ? process.env.NEWS_FEEDS.split(',').map((s) => s.trim()) : DEFAULT_FEEDS, { group: 'Nachrichten', label: 'RSS-Feeds', list: true, url: true }],
   intervalMin:       [num('NEWS_INTERVAL_MIN', 5), { group: 'Nachrichten', label: 'Abrufintervall', unit: 'min', min: 1, max: 1440 }],
   simulatedEveryMin: [num('SIM_NEWS_MIN', MODE === 'turbo' ? 3 : 45), { group: 'Nachrichten', label: 'Simulierte Meldung alle (0 = aus)', unit: 'min', min: 0, max: 1440 }],
   llmEnabled:        [process.env.LLM_URL ? true : false, { group: 'KI-Auswertung', label: 'Meldungen zusätzlich von einem Sprachmodell bewerten lassen' }],
-  llmUrl:            [process.env.LLM_URL ?? '', { group: 'KI-Auswertung', label: 'Endpunkt (OpenAI-kompatibel, z. B. http://192.168.178.30:11434/v1)', pattern: /^$|^https?:\/\/[^\s]+$/ }],
+  llmUrl:            [process.env.LLM_URL ?? '', { group: 'KI-Auswertung', label: 'Endpunkt (OpenAI-kompatibel, z. B. http://192.168.178.30:11434/v1)', pattern: /^$|^https?:\/\/[^\s]+$/i, url: true }],
   llmModel:          [process.env.LLM_MODEL ?? '', { group: 'KI-Auswertung', label: 'Modell (z. B. qwen2.5:7b, gpt-4o-mini)', maxLen: 120 }],
   llmKey:            [process.env.LLM_API_KEY ?? '', { group: 'KI-Auswertung', label: 'API-Schlüssel (leer bei lokalen Modellen)', secret: true }],
   llmTimeoutSec:     [num('LLM_TIMEOUT_SEC', 25), { group: 'KI-Auswertung', label: 'Zeitlimit je Meldung', unit: 's', min: 3, max: 120 }],
@@ -119,7 +119,7 @@ const SMTP_SCHEMA = {
   user:    [process.env.SMTP_USER ?? '', { group: 'E-Mail', label: 'Benutzer' }],
   pass:    [process.env.SMTP_PASS ?? '', { group: 'E-Mail', label: 'Passwort', secret: true }],
   from:    [process.env.SMTP_FROM ?? 'WiBoSim <noreply@wibosim.local>', { group: 'E-Mail', label: 'Absender' }],
-  baseUrl: [process.env.BASE_URL ?? 'http://192.168.178.21:8086', { group: 'E-Mail', label: 'Adresse des Spiels (für Links)' }],
+  baseUrl: [process.env.BASE_URL ?? 'http://192.168.178.21:8086', { group: 'E-Mail', label: 'Adresse des Spiels (für Links)', url: true }],
 };
 
 export const SCHEMA = { game: GAME_SCHEMA, news: NEWS_SCHEMA, smtp: SMTP_SCHEMA };
@@ -128,9 +128,17 @@ const defaultsOf = (schema) => Object.fromEntries(Object.entries(schema).map(([k
 /** Live-Objekt – die Engine liest bei jedem Tick daraus. */
 export const settings = { game: defaultsOf(GAME_SCHEMA), news: defaultsOf(NEWS_SCHEMA), smtp: defaultsOf(SMTP_SCHEMA) };
 
+const MASK = '••••••';                     // Anzeige gespeicherter Geheimnisse im Admin-Menü
+const mask = (v) => (v ? MASK : '');
+
+/** Nur vollständige http(s)-Adressen ohne Zugangsdaten in der URL */
+function httpUrl(s) {
+  try { const u = new URL(s); return (u.protocol === 'http:' || u.protocol === 'https:') && !!u.hostname && !u.username && !u.password; } catch { return false; }
+}
+
 function coerce(section, key, v) {
   const [def, meta] = SCHEMA[section][key];
-  if (meta.secret && v === '••••••') return undefined;     // maskiert = unverändert
+  if (meta.secret && v === MASK) return undefined;         // maskiert = unverändert
   if (typeof def === 'number') {
     const n = Number(v);
     if (!Number.isFinite(n)) throw new Error(`${meta.label}: keine gültige Zahl`);
@@ -139,10 +147,15 @@ function coerce(section, key, v) {
     return n;
   }
   if (typeof def === 'boolean') return v === true || v === 'true';
-  if (Array.isArray(def)) return [].concat(v).map((x) => String(x).trim()).filter(Boolean).slice(0, 30);
+  if (Array.isArray(def)) {
+    const list = [].concat(v).map((x) => String(x).trim().slice(0, 500)).filter(Boolean).slice(0, 30);
+    if (meta.url) for (const u of list) if (!httpUrl(u)) throw new Error(`${meta.label}: nur http- oder https-Adressen erlaubt`);
+    return list;
+  }
   const s = String(v ?? '').slice(0, meta.maxLen ?? 500);
-  if (meta.enum && !(s in meta.enum)) throw new Error(`${meta.label}: ungültiger Wert`);
+  if (meta.enum && !Object.hasOwn(meta.enum, s)) throw new Error(`${meta.label}: ungültiger Wert`);
   if (meta.pattern && !meta.pattern.test(s)) throw new Error(`${meta.label}: Format ungültig`);
+  if (meta.url && s && !httpUrl(s)) throw new Error(`${meta.label}: nur http- oder https-Adressen erlaubt`);
   if (key === 'timezone') { try { new Intl.DateTimeFormat('de-DE', { timeZone: s }); } catch { throw new Error('Unbekannte Zeitzone'); } }
   return s;
 }
@@ -159,7 +172,7 @@ try {
   const saved = JSON.parse(fs.readFileSync(FILE, 'utf8'));
   for (const section of Object.keys(SCHEMA)) {
     for (const [k, v] of Object.entries(saved[section] ?? {})) {
-      if (!(k in SCHEMA[section])) continue;
+      if (!Object.hasOwn(SCHEMA[section], k)) continue;
       try { const c = coerce(section, k, v); if (c !== undefined) settings[section][k] = c; } catch { /* Default behalten */ }
     }
   }
@@ -174,7 +187,7 @@ export function updateSettings(patch) {
   const next = {};
   for (const section of Object.keys(SCHEMA)) {
     for (const [k, v] of Object.entries(patch?.[section] ?? {})) {
-      if (!(k in SCHEMA[section])) continue;
+      if (!Object.hasOwn(SCHEMA[section], k)) continue;
       const c = coerce(section, k, v);
       if (c !== undefined) (next[section] ??= {})[k] = c;
     }
@@ -198,17 +211,20 @@ export function updateSettings(patch) {
   return { changed };
 }
 
-/** Für das Admin-Menü: Werte (Passwort maskiert) und Schema zur Darstellung. */
+/** Für das Admin-Menü: Werte (Geheimnisse maskiert) und Schema zur Darstellung. */
 export function publicSettings() {
   const schema = {};
   for (const [section, entries] of Object.entries(SCHEMA)) {
     schema[section] = Object.fromEntries(Object.entries(entries).map(([k, [def, m]]) => [k, {
       group: m.group, label: m.label, unit: m.unit ?? null, min: m.min ?? null, max: m.max ?? null,
-      enum: m.enum ?? null, type: Array.isArray(def) ? 'list' : typeof def, secret: !!m.secret, default: def,
+      enum: m.enum ?? null, type: Array.isArray(def) ? 'list' : typeof def, secret: !!m.secret, default: m.secret ? mask(def) : def,
     }]));
   }
-  return {
-    values: { ...settings, smtp: { ...settings.smtp, pass: settings.smtp.pass ? '••••••' : '' } },
-    schema, presets: TIME_PRESETS,
-  };
+  // Geheimnisse (SMTP-Passwort, API-Schlüssel) verlassen den Server nie im Klartext – auch nicht als Vorgabewert
+  const values = {};
+  for (const [section, entries] of Object.entries(SCHEMA)) {
+    values[section] = { ...settings[section] };
+    for (const [k, [, m]] of Object.entries(entries)) if (m.secret) values[section][k] = mask(values[section][k]);
+  }
+  return { values, schema, presets: TIME_PRESETS };
 }
