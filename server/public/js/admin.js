@@ -2,6 +2,7 @@
 // Moderation (Kommentare, Aufsichtsverfahren), Audit-Log, Sicherungen und Testmail.
 import { api, getToken } from './net.js';
 import { toast, ask } from './ui.js';
+import { initTheme, setTheme } from './theme.js';
 import { esc, $, $$, int, num, eur, frac, when, dateY, countdown, ago } from './util.js';
 
 let sec = 'overview';
@@ -12,6 +13,24 @@ let tours = null;       // Turniere (über die öffentliche Aktion „tournament
 const T_STATUS = { signup: 'Anmeldung', running: 'läuft', done: 'beendet', cancelled: 'abgesagt' };
 const SECTIONS = { game: 'Spiel', news: 'Nachrichten', smtp: 'E-Mail' };
 const PHASE = { closed: 'Börse geschlossen', preopen: 'Vorbörse', opening: 'Eröffnungsauktion', continuous: 'Fortlaufender Handel', closing: 'Schlussauktion' };
+
+const TOPIC_NAMES = { oil: 'Ölpreis', rates: 'Zinsen', inflation: 'Inflation', usd: 'Dollar', gold: 'Gold', risk: 'Krisenrisiko', tariffs: 'Zölle', labor: 'Arbeitsmarkt', growth: 'Konjunktur' };
+function newsStatusHtml(st) {
+  if (!st) return '';
+  if (st.mode !== 'llm') return '<p class="small muted">Auswertung: Regelwerk (kein Sprachmodell eingerichtet).</p>';
+  const l = st.llm ?? {};
+  return `<p class="small">Auswertung: Sprachmodell <b>${esc(st.model ?? '')}</b> mit Regelwerk als Rückfall · ${int(l.ok ?? 0)} ok · ${int(l.failed ?? 0)} Fehler${l.lastMs ? ` · zuletzt ${num(l.lastMs / 1000, 1)} s` : ''}${l.lastError ? ` · <span class="down">letzter Fehler: ${esc(l.lastError)}</span>` : ''}</p>`;
+}
+function analysisBox(label, r) {
+  const topics = Object.entries(r.topics ?? {}).map(([k, v]) => `${esc(TOPIC_NAMES[k] ?? k)} ${v > 0 ? '▲' : '▼'} ${num(Math.abs(v) * 100, 0)} %`).join(', ') || '–';
+  return `<div><h4 class="h4">${esc(label)}</h4><dl class="kv small">
+    <dt>Relevant</dt><dd>${r.relevant ? 'ja' : 'nein'}</dd>
+    <dt>Stimmung</dt><dd class="${r.sentiment > 0 ? 'up' : r.sentiment < 0 ? 'down' : ''}">${num(r.sentiment, 2)}</dd>
+    <dt>Stärke</dt><dd>${num((r.strength ?? 0) * 100, 0)} %</dd>
+    <dt>Branchen</dt><dd>${esc((r.sectors ?? []).join(', ') || '–')}</dd>
+    <dt>Themen</dt><dd>${topics}</dd></dl>
+    ${(r.reasons ?? []).length ? `<ul class="small muted">${r.reasons.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>`;
+}
 
 async function action(actionName, body = {}, okMsg) {
   try {
@@ -226,6 +245,10 @@ function controlHtml() {
       <div class="field"><label for="nSent">Stimmung: <b id="nSentV">0,5</b> (−1 negativ … +1 positiv)</label><input id="nSent" type="range" min="-1" max="1" step="0.1" value="0.5"></div>
       <fieldset><legend>Betroffene Sektoren</legend><div class="sector-picks">${sectors.map(([k, v]) => `<label class="check"><input type="checkbox" data-sector="${esc(k)}"> ${esc(v)}</label>`).join('')}</div></fieldset>
       <button type="button" class="btn" data-a="news">Meldung senden</button>
+      <h3 class="h4">Nachrichten-Auswertung testen</h3>
+      ${newsStatusHtml(ov.newsAnalysis)}
+      <div class="inline-form"><label class="sr" for="ntTitle">Schlagzeile zum Testen</label><input id="ntTitle" maxlength="300" placeholder="z. B. Ölpreis steigt nach Förderkürzung kräftig"><button type="button" class="btn ghost" data-a="newsTest">Auswerten</button></div>
+      <div id="ntOut" aria-live="polite"></div>
       <h3 class="h4">Durchsage an alle Spieler</h3>
       <div class="inline-form"><label class="sr" for="bcText">Text der Durchsage</label><input id="bcText" maxlength="300" placeholder="Text der Durchsage"><button type="button" class="btn ghost" data-a="broadcast">Senden</button></div>
     </div></div></div>
@@ -351,6 +374,14 @@ async function controlAction(a) {
     if (title.length < 5) { toast('Titel zu kurz', 'err'); return; }
     const sectors = $$('[data-sector]').filter((c) => c.checked).map((c) => c.dataset.sector);
     if (await action('news', { value: { title, sentiment: Number($('#nSent').value), sectors } }, 'Meldung veröffentlicht.')) $('#nTitle').value = '';
+  } else if (a === 'newsTest') {
+    const title = $('#ntTitle').value.trim();
+    if (!title) return;
+    $('#ntOut').innerHTML = '<p class="muted small">Werte aus …</p>';
+    try {
+      const r = await api('/api/admin/newstest', { method: 'POST', body: { title } });
+      $('#ntOut').innerHTML = `<div class="grid2">${analysisBox('Regelwerk', r.rules)}${r.llm ? analysisBox(`Sprachmodell (${num(r.llmMs / 1000, 1)} s)`, r.llm) : r.llmError ? `<div><h4 class="h4">Sprachmodell</h4><p class="down small">Fehler: ${esc(r.llmError)} – im Spiel gilt dann das Regelwerk.</p></div>` : '<div><h4 class="h4">Sprachmodell</h4><p class="muted small">Nicht eingerichtet (Einstellungen → KI-Auswertung).</p></div>'}</div>`;
+    } catch (e) { $('#ntOut').innerHTML = ''; toast(e.message, 'err'); }
   } else if (a === 'broadcast') {
     const text = $('#bcText').value.trim();
     if (!text) return;
@@ -404,6 +435,8 @@ async function render() {
 }
 
 document.addEventListener('click', async (e) => {
+  const th = e.target.closest('[data-act="theme"]');
+  if (th) { setTheme(th.dataset.mode); return; }
   const n = e.target.closest('#aNav [data-sec]');
   if (n) { sec = n.dataset.sec; if (sec === 'settings') set = null; render(); return; }
   const p = e.target.closest('[data-p]');
@@ -439,6 +472,7 @@ document.addEventListener('input', (e) => {
 });
 document.addEventListener('change', (e) => { if (e.target.closest('#sec-settings [data-key]')) e.target.dispatchEvent(new Event('input', { bubbles: true })); });
 
+initTheme();
 async function main() {
   const gate = (html) => { $('#aGate').hidden = false; $('#aGateBody').innerHTML = html; for (const s of $$('.asec')) s.hidden = true; };
   if (!getToken()) { gate('<p>Bitte zuerst <a href="/">im Spiel anmelden</a>. Danach ist dieser Bereich für Admins erreichbar.</p>'); return; }

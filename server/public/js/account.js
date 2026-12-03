@@ -3,6 +3,7 @@ import { S, changed } from './state.js';
 import { api, request, setToken, getToken } from './net.js';
 import { toast, openModal, closeAllModals } from './ui.js';
 import { esc, $, int, store } from './util.js';
+import { themeChooser } from './theme.js';
 
 let onAuthed = async () => {};
 let onLoggedOut = () => {};
@@ -86,6 +87,10 @@ export function openSettings() {
         <label class="check"><input type="checkbox" id="sBrowser" ${canNotify && store.get('browserNotify', false) && Notification.permission === 'granted' ? 'checked' : ''} ${canNotify ? '' : 'disabled'}> Browser-Benachrichtigungen, wenn WiBoSim im Hintergrund ist${canNotify ? '' : ' (nicht unterstützt)'}</label>
         <label class="check"><input type="checkbox" id="sSimple" ${S.simple ? 'checked' : ''}> Einsteiger-Modus (fortgeschrittene Orderarten ausblenden)</label>
         <button type="button" class="btn ghost small" data-set="tutorial">Einführung erneut ansehen</button>
+      </fieldset>
+      <fieldset><legend>Darstellung</legend>
+        <p class="muted small">Farbschema („System“ folgt der Einstellung deines Geräts)</p>
+        ${themeChooser()}
       </fieldset>
       <fieldset><legend>Passwort ändern</legend>
         <div class="row2"><div class="field"><label for="sOld">Altes Passwort</label><input id="sOld" type="password" autocomplete="current-password"></div>

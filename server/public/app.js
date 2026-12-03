@@ -14,6 +14,7 @@ import { initProgress, showProgress, showRecap } from './js/progress.js';
 import { initSocial, showCommunity, onComment, onCommentDeleted, onInboxItem, loadFriends, openInbox } from './js/social.js';
 import { initAccount, openAuth, openSettings, setNovice } from './js/account.js';
 import { startTour } from './js/tutorial.js';
+import { initTheme, setTheme } from './js/theme.js';
 
 const PHASE_SHORT = { closed: 'Börse geschlossen', preopen: 'Vorbörse', opening: 'Eröffnungsauktion', continuous: 'Fortlaufender Handel', closing: 'Schlussauktion' };
 const VIEWS = ['markt', 'handeln', 'depot', 'termine', 'parlament', 'battles', 'clans', 'fortschritt', 'community', 'news', 'mehr'];
@@ -289,10 +290,12 @@ document.addEventListener('click', (e) => {
   else if (act === 'reconnect') reconnectNow();
   else if (act === 'polTab') { closeAllModals(); setPolTab(a.dataset.tab); go('parlament'); }
   else if (act === 'closeAnnounce') $('#announce').hidden = true;
+  else if (act === 'theme') setTheme(a.dataset.mode);
 });
 
 // ================================================================ Start
 async function main() {
+  initTheme();
   initAccount({ authed: (isNew) => authWithToken(isNew), loggedOut });
   initTrade(go);
   initDepot();

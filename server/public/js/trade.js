@@ -466,13 +466,32 @@ function holdersHtml(c) {
 }
 
 /** Nachrichtenliste (auch für andere Ansichten) */
+const TOPIC_NAMES = { oil: 'Öl', rates: 'Zinsen', inflation: 'Inflation', usd: 'Dollar', gold: 'Gold', risk: 'Krisenrisiko', tariffs: 'Zölle', labor: 'Arbeitsmarkt', growth: 'Konjunktur' };
+function newsAnalysisHtml(n) {
+  const a = n.analysis;
+  if (!a) return '';
+  const topics = Object.entries(a.topics ?? {}).filter(([, v]) => Math.abs(v) >= 0.1);
+  const chips = topics.map(([k, v]) => {
+    // für die Börse gut oder schlecht? (Farbe) – die Pfeilrichtung zeigt das Thema selbst
+    const good = { labor: 1, growth: 1 }[k] ? v > 0 : { usd: 1, gold: 1 }[k] ? null : v < 0;
+    return `<span class="ntopic ${good === null ? '' : good ? 'up' : 'down'}" title="${esc(TOPIC_NAMES[k])} ${v > 0 ? 'steigt' : 'sinkt'} (Stärke ${Math.round(Math.abs(v) * 100)} %)"><span aria-hidden="true">${v > 0 ? '▲' : '▼'}</span> ${esc(TOPIC_NAMES[k])}</span>`;
+  }).join('');
+  const by = a.by === 'llm' ? '<span class="chip" title="Bewertet von einem Sprachmodell">KI-Analyse</span>' : '';
+  const follow = a.followUp ? '<span class="chip" title="Dieselbe Geschichte wurde schon gemeldet – wirkt deutlich schwächer">Folgemeldung</span>' : '';
+  const reasons = (a.reasons ?? []).length
+    ? `<details class="nwhy"><summary>Warum?</summary><ul>${a.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>${n.affected?.length ? `<p class="muted small">Bewegt: ${n.affected.slice(0, 12).map(esc).join(', ')}${n.affected.length > 12 ? ' …' : ''}</p>` : ''}</details>` : '';
+  if (!chips && !by && !follow && !reasons) return '';
+  return `<div class="nana">${chips}${by}${follow}${reasons}</div>`;
+}
+
 export function newsList(list, empty = 'Keine Meldungen.') {
   if (!list?.length) return `<p class="muted">${esc(empty)}</p>`;
   return `<ul class="news">${list.map((n) => {
     const url = safeUrl(n.url);
     const s = n.sentiment ?? 0;
     const title = url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(n.title)}</a>` : esc(n.title);
-    return `<li><div class="meta"><span>${esc(n.source ?? '')}</span><span>${ago(n.ts)}</span>${n.real === false ? '<span class="chip">Spielwelt</span>' : ''}${Math.abs(s) >= 0.2 ? `<span class="${dirCls(s)}">${arrow(s)} Stimmung ${s > 0 ? 'positiv' : 'negativ'}</span>` : ''}</div><div>${title}</div></li>`;
+    const strong = Math.abs(s) >= 0.6 && (n.analysis?.strength ?? 0) >= 0.7 && !n.analysis?.followUp;
+    return `<li${strong ? ' class="nstrong"' : ''}><div class="meta"><span>${esc(n.source ?? '')}</span><span>${ago(n.ts)}</span>${n.real === false ? '<span class="chip">Spielwelt</span>' : ''}${strong ? '<span class="chip gold-t">Eilmeldung</span>' : ''}${Math.abs(s) >= 0.2 ? `<span class="${dirCls(s)}">${arrow(s)} Stimmung ${s > 0 ? 'positiv' : 'negativ'}</span>` : ''}</div><div>${title}</div>${newsAnalysisHtml(n)}</li>`;
   }).join('')}</ul>`;
 }
 

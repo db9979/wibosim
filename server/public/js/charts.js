@@ -2,6 +2,20 @@
 import { num, int, time, date } from './util.js';
 
 const css = (name, fb) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fb;
+/** Farbangabe auflösen: „var(--name)“ wird zur Zeichenzeit aus dem aktuellen Farbschema gelesen */
+const paintColor = (c, fb) => {
+  const m = /^var\((--[\w-]+)\)$/.exec(String(c ?? '').trim());
+  return m ? css(m[1], fb) : (c ?? fb);
+};
+
+// Alle Diagramme merken, um sie beim Wechsel des Farbschemas (Ereignis „wibo:theme“ aus theme.js) neu zu zeichnen.
+const charts = new Set();
+document.addEventListener('wibo:theme', () => {
+  for (const ch of charts) {
+    if (!ch.c.isConnected) { charts.delete(ch); continue; }
+    try { ch.draw(); } catch (e) { console.error('[chart]', e); }
+  }
+});
 
 class Base {
   /** @param {HTMLCanvasElement} canvas */
@@ -9,6 +23,7 @@ class Base {
     this.c = canvas;
     this.ctx = canvas.getContext('2d');
     this.hover = null;
+    charts.add(this);
     this.ro = new ResizeObserver(() => this.draw());
     this.ro.observe(canvas.parentElement ?? canvas);
     canvas.addEventListener('mousemove', (e) => { const r = canvas.getBoundingClientRect(); this.hover = { x: e.clientX - r.left, y: e.clientY - r.top }; this.draw(); });
@@ -23,7 +38,7 @@ class Base {
     return { w, h };
   }
   colors() {
-    return { up: css('--up', '#22c55e'), down: css('--down', '#ef4444'), text: css('--muted', '#8b97ad'), line: css('--line', '#222c42'), accent: css('--accent', '#3b82f6'), gold: css('--gold', '#f5b942'), fg: css('--text', '#dfe6f3'), bg: css('--panel', '#121826') };
+    return { up: css('--up', '#22c55e'), down: css('--down', '#ef4444'), text: css('--muted', '#8b97ad'), line: css('--line', '#222c42'), accent: css('--accent', '#3b82f6'), gold: css('--gold', '#f5b942'), fg: css('--text', '#dfe6f3'), bg: css('--panel', '#121826'), onSignal: css('--on-signal', '#0b0f17'), tip: css('--tip-bg', '#0d1422') };
   }
 }
 
@@ -112,7 +127,7 @@ export class CandleChart extends Base {
       ctx.strokeStyle = color; ctx.setLineDash([4, 3]);
       ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(plotW, yy); ctx.stroke(); ctx.setLineDash([]);
       ctx.fillStyle = color; ctx.fillRect(plotW + 2, yy - 9, axisW - 2, 18);
-      ctx.fillStyle = '#0b0f17'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = col.onSignal; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
       ctx.fillText(label ?? num(p, 2), plotW + 5, yy);
     };
     const lastBar = bars[bars.length - 1];
@@ -132,7 +147,7 @@ export class CandleChart extends Base {
         const txt = `${this.opt.daily ? (b.label ?? date(b.t)) : time(b.t)}  E ${num(b.o)}  H ${num(b.h)}  T ${num(b.l)}  S ${num(b.c)}  Vol ${int(b.v ?? 0)}`;
         ctx.font = '12px ui-monospace, monospace';
         const tw = ctx.measureText(txt).width + 12;
-        ctx.fillStyle = 'rgba(11,15,23,.88)'; ctx.fillRect(4, 2, tw, 18);
+        ctx.fillStyle = col.tip; ctx.globalAlpha = 0.9; ctx.fillRect(4, 2, tw, 18); ctx.globalAlpha = 1;
         ctx.fillStyle = col.fg; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
         ctx.fillText(txt, 10, 11);
       }
@@ -195,14 +210,15 @@ export function lineChart(series, opt = {}) {
     for (const t of ticks) ctx.fillText(xFmt(t), Math.min(w - 20, Math.max(axisW + 14, X(t))), h - 4);
     for (const l of opt.hlines ?? []) {
       const yy = Math.round(Y(l.y)) + 0.5;
-      ctx.strokeStyle = l.color ?? col.text; ctx.setLineDash([4, 4]);
+      const lc = paintColor(l.color, col.text);
+      ctx.strokeStyle = lc; ctx.setLineDash([4, 4]);
       ctx.beginPath(); ctx.moveTo(axisW, yy); ctx.lineTo(axisW + plotW, yy); ctx.stroke(); ctx.setLineDash([]);
-      if (l.label) { ctx.fillStyle = l.color ?? col.text; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; ctx.fillText(l.label, axisW + 4, yy - 2); }
+      if (l.label) { ctx.fillStyle = lc; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; ctx.fillText(l.label, axisW + 4, yy - 2); }
     }
     const palette = [col.accent, col.gold, col.up, col.down];
     let lx = axisW;
     series.forEach((s, i) => {
-      const c = s.color ?? palette[i % palette.length];
+      const c = paintColor(s.color, palette[i % palette.length]);
       ctx.strokeStyle = c; ctx.fillStyle = c; ctx.lineWidth = 2; ctx.setLineDash(s.dash ?? []);
       ctx.beginPath();
       s.points.forEach((p, j) => (j ? ctx.lineTo(X(p.x), Y(p.y)) : ctx.moveTo(X(p.x), Y(p.y))));
@@ -217,7 +233,7 @@ export function lineChart(series, opt = {}) {
     });
     for (const m of opt.marks ?? []) {
       const xx = X(m.x), yy = Y(m.y);
-      ctx.fillStyle = m.color ?? col.gold; ctx.strokeStyle = col.bg; ctx.lineWidth = 2;
+      ctx.fillStyle = paintColor(m.color, col.gold); ctx.strokeStyle = col.bg; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(xx, yy, 5, 0, 7); ctx.fill(); ctx.stroke(); ctx.lineWidth = 1;
       ctx.fillStyle = col.fg; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
       ctx.fillText(m.label, Math.min(w - 30, Math.max(axisW + 30, xx)), yy - 8);
@@ -230,7 +246,7 @@ export function lineChart(series, opt = {}) {
         ctx.font = '12px ui-monospace, monospace';
         const tw = ctx.measureText(txt).width + 12;
         const bx = Math.min(w - tw - 2, Math.max(2, X(best.x) - tw / 2));
-        ctx.fillStyle = 'rgba(11,15,23,.9)'; ctx.fillRect(bx, padT, tw, 18);
+        ctx.fillStyle = col.tip; ctx.globalAlpha = 0.9; ctx.fillRect(bx, padT, tw, 18); ctx.globalAlpha = 1;
         ctx.fillStyle = col.fg; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(txt, bx + 6, padT + 9);
       }
     }
@@ -261,7 +277,7 @@ export function hemicycle(parties, total) {
     for (const p of parties) {
       for (let k = 0; k < p.seats && i < spots.length; k++, i++) {
         const s = spots[i];
-        ctx.fillStyle = p.color;
+        ctx.fillStyle = paintColor(p.color, col.text);
         ctx.beginPath(); ctx.arc(s.x, s.y, dot, 0, 7); ctx.fill();
         if (p.coalition) { ctx.strokeStyle = col.fg; ctx.lineWidth = 1; ctx.stroke(); }
       }
@@ -303,7 +319,7 @@ export class LineChart extends Base {
     const palette = [col.accent, col.gold, col.up, col.down];
     let lx = 6;
     this.series.forEach((s, i) => {
-      const c = s.color ?? palette[i % palette.length];
+      const c = paintColor(s.color, palette[i % palette.length]);
       ctx.strokeStyle = c; ctx.lineWidth = 2; ctx.setLineDash(i === 1 ? [6, 3] : []);
       ctx.beginPath();
       s.points.forEach((p, j) => (j ? ctx.lineTo(x(p.t), y(p.v)) : ctx.moveTo(x(p.t), y(p.v))));
