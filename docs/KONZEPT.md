@@ -145,13 +145,3 @@ Die Screens unten sind **echte Screenshots des lauffähigen Prototyps** (`docs/s
 | **2 – Tiefe** | Leerverkauf und Margin, Quartalszahlen und Dividenden, Volatilitäts-Clustering, Händler-Archetypen, Circuit Breaker, Börsenaufsicht, Unternehmensprofil, Battle-Modi mit eigenem Depot, mobiles Layout, Stop-Loss/Take-Profit-Orders, SQLite |
 | **3 – Politik** | Parteien, Wahlen, Koalitionen, Lobbyregister, Spieler-Gesetzesvorlagen, Szenario-Saisons, Lieferketten-Kaskaden, Clans/Fonds |
 | **4 – Betrieb** | HTTPS per Reverse Proxy, Backups des Volumes, GitHub Actions baut Multi-Arch-Images (`ghcr.io`), Watchtower-Update auf dem Pi, Prometheus-Metriken |
-
-## 7. Abgrenzung zu „StockSim“ (Tschonsen/StockSim)
-
-StockSim ist **proprietär lizenziert** („All Rights Reserved“). **Code, Texte, Event-Vorlagen und Daten dürfen nicht
-übernommen werden.** Außerdem ist es ein Einzelspieler-Desktopspiel (C#/.NET + Electron, ML-Modelle), für einen Pi zu schwer
-und nicht für Browser-Multiplayer gebaut.
-
-**Allgemeine Spielideen** sind nicht geschützt. Diese setzen wir **eigenständig** um (siehe Roadmap Phase 2/3):
-Volatilitäts-Clustering, Händler-Archetypen, Lieferketten-Kaskaden, Leerverkauf mit Margin Call, Circuit Breaker,
-Dividenden und Börsenaufsicht.
