@@ -296,11 +296,11 @@ export class Exchange {
     };
   }
 
-  /** Bot-Order: marketable Limit (±1 %) mit IOC – nie ungeschützte Market-Orders */
-  botOrder(s, arche, side, qty) {
+  /** Bot-Order: marketable Limit (±1 % oder fester Grenzpreis) mit IOC – nie ungeschützte Market-Orders */
+  botOrder(s, arche, side, qty, limit = null) {
     if (qty < 1 || !this.isContinuous(s)) return;
     const ref = side === 'buy' ? (s.book.bestAsk() ?? s.last) : (s.book.bestBid() ?? s.last);
-    const price = roundTick(ref * (side === 'buy' ? 1.01 : 0.99));
+    const price = limit ?? roundTick(ref * (side === 'buy' ? 1.01 : 0.99));
     this.#submitContinuous(s, { ownerId: `bot:${arche}:${s.symbol}`, side, type: 'limit', price, qty: Math.floor(qty), tif: 'ioc' });
   }
 

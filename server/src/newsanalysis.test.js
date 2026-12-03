@@ -147,3 +147,17 @@ test('Nachrichten: Unternehmensmeldungen und Branchen in Bindestrich-Wörtern', 
   assert.ok(analyze('Euro steigt auf Jahreshoch zum Dollar').topics.usd < 0);
   assert.equal(analyze('Ölpreis steigt auf 90 Dollar').topics.usd, undefined, 'Dollar als Einheit');
 });
+
+test('Nachrichten: Devisen – Dollar und Euro in vielen Formulierungen', () => {
+  const up = ['Dollar legt kräftig zu', 'Dollar legt zu', 'Euro fällt gegenüber Dollar', 'Euro fällt gegenüber dem Dollar', 'US-Währung legt deutlich zu',
+    'Euro schwächelt zum US-Dollar', 'Greenback gewinnt an Wert', 'Devisen: Dollar steigt kräftig', 'Dollar auf Höhenflug'];
+  for (const t of up) assert.ok(analyze(t).topics.usd > 0, `Dollar stärker: ${t}`);
+  const down = ['Dollar verliert stark an Wert', 'US-Währung gibt nach', 'Euro steigt zum Dollar', 'Euro wertet gegenüber dem Dollar auf',
+    'Abwertung des Dollar belastet Exporteure', 'Dollar auf Talfahrt'];
+  for (const t of down) assert.ok(analyze(t).topics.usd < 0, `Dollar schwächer: ${t}`);
+  // Verstärker erhöhen die Wirkung, statt das Muster zu brechen
+  assert.ok(analyze('Dollar legt kräftig zu').topics.usd > analyze('Dollar legt zu').topics.usd);
+  // keine Fehltreffer
+  assert.equal(analyze('Partei gewinnt Landtagswahl').topics.usd, undefined);
+  assert.equal(analyze('Ölpreis steigt auf 90 Dollar').topics.usd, undefined);
+});

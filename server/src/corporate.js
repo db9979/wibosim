@@ -9,6 +9,7 @@ import { rnd, clamp, fmt, uid, r2 } from './util.js';
 
 const AUTHORITY = 'Wettbewerbsamt Wiborien';
 // Wertschöpfungsketten für Übernahmen (wer kauft wen bevorzugt)
+const MIN_SIZE = 2;   // Bieter mindestens doppelt so groß (Börsenwert) wie das Ziel
 const ADJACENT = { auto: ['industry', 'tech'], industry: ['auto', 'energy', 'defense'], energy: ['industry'], tech: ['tech', 'industry'], pharma: ['pharma'], banks: ['banks'], consumer: ['consumer'], defense: ['industry', 'tech'] };
 
 export class Corporate {
@@ -60,8 +61,8 @@ export class Corporate {
       else if (Math.random() < pBuy) this.buyback(s);
       if (s.sector === 'pharma' && !this.trials.some((t) => t.symbol === s.symbol) && Math.random() < 0.8 / q) this.announceTrial(s);
     }
-    // Übernahme: höchstens eine gleichzeitig; viele Zufallsziele haben keinen passenden Bieter, im Mittel etwa eine je Saison
-    if (!this.offers.length && g.day - this.lastTakeoverDay > q / 2 && Math.random() < 3 / q) this.takeover();
+    // Übernahme: höchstens eine gleichzeitig; gezogen werden nur Ziele mit passendem Bieter (im Mittel knapp eine je Saison)
+    if (!this.offers.length && g.day - this.lastTakeoverDay > q / 2 && Math.random() < 1.2 / q) this.takeover();
   }
 
   capitalIncrease(s, k = rnd(0.06, 0.15)) {
@@ -113,18 +114,54 @@ export class Corporate {
     this.#news(s, `${s.name}: Studie zu ${t.drug} ${ok ? 'erreicht den primären Endpunkt – Zulassungsantrag folgt' : 'verfehlt den primären Endpunkt'} (erwartet: ${Math.round(t.p * 100)} % Erfolgschance)`, ok ? 0.7 : -0.7);
   }
 
-  /** Übernahmeangebot: ein größeres Unternehmen bietet für ein kleineres aus derselben/benachbarter Branche */
+  /** Mögliche Bieter für ein Ziel: deutlich größer, gleiche oder benachbarte Branche, nicht selbst gebunden oder frisch an der Börse */
+  bidders(target) {
+    const mcap = (s) => s.last * s.shares;
+    return this.stocks().filter((b) => b !== target && this.#free(b) && mcap(b) >= mcap(target) * MIN_SIZE
+      && (b.sector === target.sector || (ADJACENT[b.sector] ?? []).includes(target.sector)));
+  }
+
+  /** frei für eine Übernahme: nicht in einem laufenden Angebot, nicht kontrolliert, nicht im Handel ausgesetzt, kein frischer Börsengang */
+  #free(s) {
+    const g = this.g;
+    if (s.kind !== 'stock' || s.allDay) return false;
+    if (this.offers.some((o) => o.target === s.symbol || o.bidder === s.symbol)) return false;
+    if (s.control && g.day <= s.control.untilDay) return false;
+    if (s.ipo && g.day - (s.ipo.day ?? 0) < this.cfg.quarterDays) return false;   // Haltefrist nach dem Börsengang
+    return Number.isFinite(s.last) && s.last > 0 && s.shares > 0;
+  }
+
+  /** Zufälliges, plausibles Ziel: nur Aktien mit mindestens einem Bieter; kleinere und günstig bewertete Firmen bevorzugt */
+  #pickTarget() {
+    const mcap = (s) => s.last * s.shares;
+    const pool = this.stocks().filter((s) => this.#free(s)).map((s) => ({ s, n: this.bidders(s).length })).filter((x) => x.n > 0);
+    if (!pool.length) return null;
+    const med = pool.map((x) => mcap(x.s)).sort((a, b) => a - b)[Math.floor(pool.length / 2)];
+    const w = pool.map(({ s, n }) => {
+      const cheap = s.fv ? clamp(s.fv / s.last - 1, -0.3, 0.5) : 0;    // unter innerem Wert = attraktiv
+      return Math.sqrt(n) * clamp(med / mcap(s), 0.3, 3) * Math.max(0.2, 1 + 2 * cheap);
+    });
+    let r = Math.random() * w.reduce((a, x) => a + x, 0);
+    for (let i = 0; i < pool.length; i++) { r -= w[i]; if (r <= 0) return pool[i].s; }
+    return pool[0].s;
+  }
+
+  /** Übernahmeangebot: ein deutlich größeres Unternehmen bietet für ein kleineres aus derselben/benachbarter Branche */
   takeover(targetSym, bidderSym) {
     const g = this.g;
-    const list = this.stocks();
-    const target = targetSym ? g.stocks.get(targetSym) : list[Math.floor(Math.random() * list.length)];
-    if (!target || target.kind !== 'stock') throw new Error('Unbekanntes Ziel');
+    const target = targetSym ? g.stocks.get(targetSym) : this.#pickTarget();
+    if (!target) { if (targetSym) throw new Error('Unbekanntes Ziel'); return null; }
+    if (target.kind !== 'stock') throw new Error('Übernahmeziel muss eine Aktie sein');
     // Wer schon in einer Übernahme steckt (als Ziel oder Bieter) oder bereits kontrolliert wird, ist weder Ziel noch Bieter
     const busy = (s) => this.offers.some((o) => o.target === s.symbol || o.bidder === s.symbol) || (s.control && g.day <= s.control.untilDay);
     if (busy(target)) { if (targetSym) throw new Error(`${target.symbol} steckt bereits in einer Übernahme`); return null; }
     const mcap = (s) => s.last * s.shares;
-    const cands = list.filter((b) => b !== target && !busy(b) && mcap(b) > mcap(target) * 1.3 && (b.sector === target.sector || (ADJACENT[b.sector] ?? []).includes(target.sector)));
-    const bidder = bidderSym ? g.stocks.get(bidderSym) : cands[Math.floor(Math.random() * cands.length)];
+    // Bieter: gleiche Branche bevorzugt, größere Firmen eher
+    const cands = this.bidders(target);
+    const cw = cands.map((b) => (b.sector === target.sector ? 2 : 1) * Math.sqrt(mcap(b) / mcap(target)));
+    let rr = Math.random() * cw.reduce((a, x) => a + x, 0);
+    const picked = cands.find((_, i) => (rr -= cw[i]) <= 0) ?? cands[0];
+    const bidder = bidderSym ? g.stocks.get(bidderSym) : picked;
     if (!bidder || bidder === target || bidder.kind !== 'stock') { if (targetSym) throw new Error('Kein passender Bieter'); return null; }
     if (busy(bidder)) throw new Error(`${bidder.symbol} steckt bereits in einer Übernahme`);
     const premium = rnd(0.2, 0.4);

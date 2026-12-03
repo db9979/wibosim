@@ -113,10 +113,12 @@ const UP = lex({
   'höher': 0.8, 'höchststand': 1.2, 'jahreshoch': 1.2, 'rekordhoch': 1.2, 'mehrjahreshoch': 1.2, 'erhöht': 1, 'erhöhen': 1, 'erhöhung*': 1,
   'hebt': 1, 'anheben': 1, 'anhebung*': 1, 'angehoben': 1, 'verteuer*': 1, 'teurer': 1, 'zieht an': 1, 'ziehen an': 1, 'plus': 0.8,
   'wächst': 1, 'wachsen': 1, 'gewachsen': 1, 'zunahme': 1, 'nimmt zu': 1, 'nehmen zu': 1, 'aufwärts': 1, 'kräftiger': 0.6, 'stärker': 0.6,
+  'gewinnt': 0.8, 'gewinnen': 0.8, 'aufwertung*': 1, 'wertet auf': 1, 'werten auf': 1, 'aufgewertet': 1, 'festigt sich': 0.6, 'festigen sich': 0.6, 'höhenflug': 1,
   'verschärf*': 1, 'droht': 0.6, 'drohen': 0.6, 'ausgeweitet': 0.8, 'hellt sich auf': 0.8, 'hellen sich auf': 0.8, 'aufgehellt': 0.8,
 });
 const DOWN = lex({
   'sinkt': 1, 'sinken': 1, 'sank': 1, 'sanken': 1, 'gesunken': 1, 'fällt': 1, 'fallen': 1, 'gefallen': 1, 'fiel': 1, 'fielen': 1,
+  'abwertung*': 1, 'wertet ab': 1, 'werten ab': 1, 'abgewertet': 1, 'schwächelt': 0.8, 'schwächeln': 0.8, 'talfahrt': 1,
   'rückgang': 1, '*rückgang': 1, 'rückläufig': 1, 'senkt': 1, 'senken': 1, 'gesenkt': 1, 'senkung*': 1, 'minus': 0.8,
   'bricht ein': 1.3, 'brechen ein': 1.3, 'eingebrochen': 1.3, 'einbruch': 1.3, 'verbillig*': 1, 'billiger': 1, 'günstiger': 0.8,
   'schrumpft': 1, 'schrumpfen': 1, 'geschrumpft': 1, 'gibt nach': 0.8, 'geben nach': 0.8, 'schwächt sich ab': 0.8, 'schwächen sich ab': 0.8, 'abgeschwächt': 0.8, 'flaut ab': 0.8, 'flauen ab': 0.8, 'abgeflaut': 0.8, 'nachgegeben': 0.8, 'tiefststand': 1.2,
@@ -129,7 +131,7 @@ const DOWN = lex({
 // Themen: Muster → Thema; mit eigenem Vorzeichen (dir), sonst Richtung aus der Umgebung
 const TOPIC_WORDS = lex({
   'ölpreis*': { t: 'oil' }, '*ölpreis': { t: 'oil' }, '*ölpreise': { t: 'oil' }, 'rohöl*': { t: 'oil' }, 'erdöl*': { t: 'oil' },
-  'öl': { t: 'oil' }, 'brent': { t: 'oil' }, 'wti': { t: 'oil' }, 'opec*': { t: 'oil', cartel: true }, 'barrel': { t: 'oil' },
+  'öl': { t: 'oil' }, 'brent': { t: 'oil' }, 'wti': { t: 'oil' }, 'opec*': { t: 'oil', cartel: true }, 'petrolia*': { t: 'oil', cartel: true }, 'barrel': { t: 'oil' },
   '*spritpreis*': { t: 'oil', w: 0.6 }, '*benzinpreis*': { t: 'oil', w: 0.6 }, 'heizöl*': { t: 'oil', w: 0.6 },
   '*gaspreis*': { t: 'oil', w: 0.5 }, '*energiepreis*': { t: 'oil', w: 0.6 }, '*strompreis*': { t: 'oil', w: 0.3 },
   'förderkürzung*': { t: 'oil', dir: 1, w: 1.2 }, 'förderstopp': { t: 'oil', dir: 1, w: 1.2 }, 'lieferstopp': { t: 'oil', dir: 1, w: 0.8 },
@@ -141,7 +143,7 @@ const TOPIC_WORDS = lex({
   '*rendite': { t: 'rates' }, '*renditen': { t: 'rates' }, 'bauzins*': { t: 'rates' },
   'inflation*': { t: 'inflation' }, 'teuerung*': { t: 'inflation' }, '*teuerung': { t: 'inflation' }, 'verbraucherpreis*': { t: 'inflation' },
   'preissteigerung*': { t: 'inflation', dir: 1 }, 'deflation*': { t: 'inflation', dir: -1 }, 'preisauftrieb': { t: 'inflation', dir: 1 },
-  'dollar*': { t: 'usd' }, 'usdollar': { t: 'usd' }, 'greenback': { t: 'usd' }, 'euro': { t: 'usd', invert: true, needDir: true },
+  'dollar*': { t: 'usd' }, 'usdollar': { t: 'usd' }, 'greenback': { t: 'usd' }, 'uswährung*': { t: 'usd' }, 'amerikanische währung': { t: 'usd' }, 'euro': { t: 'usd', invert: true, needDir: true },
   'eurokurs': { t: 'usd', invert: true },
   'gold': { t: 'gold' }, 'goldpreis*': { t: 'gold' },
   'bitcoin*': { t: 'crypto' }, 'krypto*': { t: 'crypto' }, '*kryptowährung*': { t: 'crypto' }, 'blockchain*': { t: 'crypto', weak: true },
@@ -174,7 +176,7 @@ const TOPIC_WORDS = lex({
 const SECTOR_WORDS = {
   tech: ['chip*', '*chip', '*chips', 'halbleiter*', '*halbleiter', 'software*', '*software', 'ki', 'künstliche intelligenz', 'digital*', 'tech*', '*tech', 'cloud*',
     'cyber*', 'ai', 'rechenzentr*', 'smartphone*', 'internet*', 'computer*', 'nvidia', 'apple', 'microsoft', 'google', 'sap', 'openai', 'telekom*'],
-  energy: ['energie*', '*energie', 'strom*', '*strom', 'gas', 'erdgas*', 'flüssiggas*', '*gaspreis*', 'öl', '*öl', 'ölpreis*', 'rohöl*', 'opec*', 'wasserstoff*',
+  energy: ['energie*', '*energie', 'strom*', '*strom', 'gas', 'erdgas*', 'flüssiggas*', '*gaspreis*', 'öl', '*öl', 'ölpreis*', 'rohöl*', 'opec*', 'petrolia*', 'wasserstoff*',
     'solar*', 'windkraft*', 'windpark*', 'windräder', 'kohle*', 'atom*', 'kernkraft*', 'pipeline*', 'raffinerie*', 'kraftwerk*', 'netzbetreiber*', 'rwe', 'eon', 'shell', 'bp'],
   auto: ['auto*', '*auto', '*autos', 'eauto*', 'elektroauto*', 'fahrzeug*', '*fahrzeug', '*fahrzeuge', 'zulieferer*', '*zulieferer', 'verbrenner*', 'pkw*',
     'neuzulassung*', 'vw', 'volkswagen', 'bmw', 'mercedes*', 'porsche', 'tesla', 'stellantis', 'toyota', 'continental', 'bosch'],
@@ -188,7 +190,7 @@ const SECTOR_WORDS = {
   industry: ['industrie*', '*industrie', 'stahl*', '*stahl', 'maschinenbau*', 'maschinenbauer', 'export*', 'exporte', 'zoll', 'zölle', '*zölle', 'auftragseingang*',
     'industrieproduktion', 'chemie*', '*chemie', 'basf', 'siemens', 'thyssenkrupp', 'logistik*', 'bahn', 'bahnstreik*', 'bauindustrie', 'baubranche', 'bau', 'fabrik*', 'werk', 'werke', '*werk', '*werke'],
   defense: ['rüstung*', '*rüstung', 'bundeswehr', 'verteidigungs*', 'nato', 'militär*', 'waffen*', '*waffen', 'krieg*', '*krieg', 'panzer*', 'munition*',
-    'kampfjet*', 'rheinmetall', 'hensoldt', 'aufrüstung', 'sondervermögen'],
+    'kampfjet*', 'rheinmetall', 'hensoldt', 'aufrüstung', 'abrüstung*', 'sondervermögen', 'verteidigungsbündnis*'],
 };
 const SECTOR_LEX = Object.entries(SECTOR_WORDS).flatMap(([sec, ws]) => ws.map((w) => ({ ...compile(w), v: sec })));
 

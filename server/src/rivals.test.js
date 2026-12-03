@@ -174,6 +174,7 @@ test('Rivalen-Sprachmodell: Lagebild steuert den Handel, Kommentare und Abstimmu
     assert.equal(g.rivals.mind.bias(max, g.stocks.get('GOLD')), 0.7);
     assert.equal(g.rivals.info(max).view.note, 'Energie ist jetzt Pflicht, Tech meide ich.');
     // Überzeugungs-Trades folgen dem Lagebild: Energie long, keine Tech-Longs (Bestand von vorher und Zuteilungen aus Börsengängen zählen nicht)
+    for (const p of g.rivals.active()) if (!g.rivals.mind.view(p)) await g.rivals.mind.requestView(p);
     const held = new Map(g.rivals.active().map((p) => [p.id, Object.fromEntries(Object.entries(p.positions).map(([sym, x]) => [sym, x.qty]))]));
     await step(ctx, 1500);
     for (const p of g.rivals.active()) {
