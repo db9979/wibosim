@@ -8,7 +8,7 @@ export const S = {
   tickerMap: new Map(),
   prevLast: new Map(),     // für Aufblitzen bei Kursänderung
   news: [], events: [],
-  parliament: null, leaderboard: null, motd: '',
+  parliament: null, government: null, leaderboard: null, motd: '',
   profile: null,           // eigenes Profil (null = nicht angemeldet)
   portfolio: null, battlePortfolio: null, battle: null,
   fundPortfolio: null,     // Clan-Fonds (nur für den Fondsmanager)

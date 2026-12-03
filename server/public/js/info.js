@@ -3,11 +3,13 @@ import { S, sub, loggedIn } from './state.js';
 import { request } from './net.js';
 import { toast, gl } from './ui.js';
 import { newsList } from './trade.js';
+import { paint, lineChart, curveChart } from './charts.js';
 import { esc, $, int, num, eur, pct, chg, frac, dirCls, arrow, countdown, now, when, wdDate, time, ago, patch, player } from './util.js';
 
 const KIND = {
   earnings: ['📊', 'Quartalszahlen'], exdiv: ['💶', 'Ex-Dividende'], macro: ['📈', 'Konjunktur'], cb: ['🏦', 'Zentralbank'],
   bill: ['🏛️', 'Parlament'], law: ['📜', 'Gesetz'], auction: ['🔔', 'Auktion'], season: ['🏁', 'Saison'],
+  corporate: ['🤝', 'Unternehmen'], election: ['🗳️', 'Wahl'],
 };
 let newsTab = 'news';
 
@@ -24,14 +26,46 @@ function calendarHtml(cal) {
     <ul class="cal">${items.map((i) => `<li class="k-${esc(i.kind)} ${i.ts < now() ? 'past' : ''}"><span class="ic" aria-hidden="true">${KIND[i.kind]?.[0] ?? '•'}</span>
       <time datetime="${new Date(i.ts).toISOString()}">${time(i.ts)}</time>
       <div><b>${i.symbol ? `<button type="button" class="linkish" data-act="sym" data-sym="${esc(i.symbol)}">${esc(i.title)}</button>` : esc(i.title)}</b>
-      <small class="muted block">${esc(KIND[i.kind]?.[1] ?? i.kind)}${i.detail ? ` · ${esc(i.detail)}` : ''}${Number.isFinite(i.dayIn) && i.dayIn > 0 ? ` · in ${int(i.dayIn)} Handelstag(en)` : ''}${i.ts > now() ? ` · in ${countdown(i.ts - now())}` : ''}</small></div></li>`).join('')}</ul>`).join('') || '<p class="muted">Keine Termine.</p>';
+      <small class="muted block">${esc(i.kind === 'exdiv' && /Kupon/.test(i.title) ? 'Kupon' : KIND[i.kind]?.[1] ?? i.kind)}${i.detail ? ` · ${esc(i.detail)}` : ''}${Number.isFinite(i.dayIn) && i.dayIn > 0 ? ` · in ${int(i.dayIn)} Handelstag(en)` : ''}${i.ts > now() ? ` · in ${countdown(i.ts - now())}` : ''}</small></div></li>`).join('')}</ul>`).join('') || '<p class="muted">Keine Termine.</p>';
+}
+
+/** Szenario der Saison als Karte */
+function scenarioHtml(sc) {
+  if (!sc) return '';
+  return `<div class="scenario ${sc.id === 'normal' ? 'calm' : ''}"><small>${gl('Szenario')} dieser Saison</small><b>${esc(sc.title)}</b><p>${esc(sc.desc)}</p></div>`;
+}
+
+/** Regierungszusammenfassung aus market.politics */
+function govLine(po) {
+  if (!po) return '';
+  return `<p class="gov-line">🏛️ Regierung <b>${esc(po.coalition?.length ? po.coalition.join('/') : 'ohne Mehrheit')}</b> · ${gl('Rating')} <b>${esc(po.rating ?? '–')}</b>
+    ${po.electionAt ? ` · Wahl ${when(po.electionAt)} (in <span class="cd" data-until="${po.electionAt}">${countdown(po.electionAt - now())}</span>)` : ''}
+    ${po.noConfidence ? ` · <span class="warn">${gl('Misstrauensvotum')} läuft</span>` : ''}
+    <button type="button" class="linkish" data-act="view" data-view="parlament">Politik</button></p>`;
+}
+
+function indicatorsHtml(ind) {
+  if (!ind) return '<p class="muted small">Frühindikatoren erscheinen zur Monatsmitte.</p>';
+  const row = (label, k, d = 1) => {
+    const v = ind[k], c = ind.consensus?.[k], su = ind.surprise?.[k];
+    return `<tr><th scope="row">${label}</th><td class="num"><b>${num(v, d)}</b></td><td class="num">${num(c, d)}</td><td class="num ${dirCls(su)}">${Number.isFinite(su) ? `${arrow(su)} ${su > 0 ? '+' : ''}${num(su, d)}` : '–'}</td></tr>`;
+  };
+  return `<table class="mini-t ind-t"><thead><tr><th></th><th class="num">aktuell</th><th class="num">Konsens</th><th class="num">Überraschung</th></tr></thead><tbody>
+      ${row(gl('Einkaufsmanagerindex', 'Einkaufsmanagerindex'), 'pmi')}${row('Klimaindex', 'climate')}</tbody></table>
+    <p class="small">${ind.pmi >= 50 ? '<span class="up">▲ über 50: Expansion</span>' : '<span class="down">▼ unter 50: Schrumpfung</span>'}${ind.ts ? ` · veröffentlicht ${when(ind.ts)}` : ''}</p>
+    <div class="chart-wrap mini"><canvas id="pmiChart" role="img" aria-label="Verlauf Einkaufsmanagerindex mit 50-Linie"></canvas></div>`;
 }
 
 function macroHtml(m) {
   if (!m) return '';
   const probs = Object.entries(m.cb?.probs ?? {}).map(([k, v]) => [Number(k), v]).sort((a, b) => a[0] - b[0]);
   const ld = m.lastDecision;
-  return `<dl class="kv">
+  const cv = m.curve;
+  return `${scenarioHtml(S.market?.season?.scenario)}${govLine(S.market?.politics)}
+  <div class="grid2">
+  <div>
+  <h3 class="h4">Konjunktur</h3>
+  <dl class="kv">
     <dt>Leitzins</dt><dd>${num(m.rate, 2)} %</dd>
     <dt>Inflation</dt><dd>${num(m.inflation, 1)} % <span class="muted small">(Ziel ${num(m.targets?.inflation, 1)} %)</span></dd>
     <dt>BIP-Wachstum</dt><dd>${num(m.gdp, 1)} %</dd>
@@ -41,19 +75,45 @@ function macroHtml(m) {
     ${ld ? `<dt>Letzter Zinsentscheid</dt><dd>${ld.decision > 0 ? '+' : ''}${num(ld.decision * 100, 0)} Bp. → ${num(ld.rate, 2)} %</dd>` : ''}
   </dl>
   ${probs.length ? `<h3 class="h4">Zentralbank – Markterwartung ${m.cbAt ? `(Sitzung ${when(m.cbAt)})` : ''}</h3>
-    <div class="probs">${probs.map(([k, v]) => `<div class="prob"><span>${k > 0 ? '+' : ''}${num(k * 100, 0)} Bp.</span><div class="meter"><div style="width:${(v * 100).toFixed(0)}%"></div></div><b class="num">${frac(v, 0)}</b></div>`).join('')}</div>` : ''}`;
+    <div class="probs">${probs.map(([k, v]) => `<div class="prob"><span>${k > 0 ? '+' : ''}${num(k * 100, 0)} Bp.</span><div class="meter"><div style="width:${(v * 100).toFixed(0)}%"></div></div><b class="num">${frac(v, 0)}</b></div>`).join('')}</div>` : ''}
+  <h3 class="h4">Frühindikatoren</h3>
+  ${indicatorsHtml(m.indicators)}
+  </div>
+  <div>
+  <h3 class="h4">${gl('Zinskurve')} Wiborien</h3>
+  ${cv ? `<div class="chart-wrap mini"><canvas id="macroCurve" role="img" aria-label="Zinskurve: 2 Jahre ${num(cv.y2, 2)} Prozent, 10 Jahre ${num(cv.y10, 2)} Prozent"></canvas></div>
+    <p class="small">2 J. <b>${num(cv.y2, 2)} %</b> · 10 J. <b>${num(cv.y10, 2)} %</b> · Abstand <b>${num(cv.spread * 100, 0)} Bp.</b> ${cv.inverted ? '<span class="badge-s halt">invertiert – Rezessionssignal</span>' : '<span class="badge-s div">normal</span>'}</p>
+    <p class="muted small">${gl('Risikoaufschlag')} ${num(cv.riskPremium, 2)} Pp. · Auslandszins ${num(cv.foreignRate, 2)} % · langfristiges Niveau ${num(cv.longNeutral, 2)} %.
+      <button type="button" class="linkish" data-act="sym" data-sym="WIB2">WIB2</button> · <button type="button" class="linkish" data-act="sym" data-sym="WIB10">WIB10</button></p>` : '<p class="muted">Keine Daten.</p>'}
+  </div></div>`;
+}
+
+/** Diagramme in einer gerenderten Makro-Ansicht zeichnen */
+function paintMacro(m) {
+  if (!m) return;
+  paint($('#macroCurve'), curveChart(m.curve));
+  const h = m.indicators?.history ?? [];
+  paint($('#pmiChart'), lineChart([{ name: 'Einkaufsmanagerindex', points: h.map((x) => ({ x: x.day, y: x.pmi })) }], {
+    hlines: [{ y: 50, label: '50 = Stagnation' }], yMin: 48, yMax: 52, yFmt: (v, st) => num(v, st < 1 ? 1 : 0), xFmt: (d) => `Tag ${d}`, empty: 'Noch kein Verlauf', hoverFmt: (p) => `Tag ${p.x}: ${num(p.y, 1)}`,
+  }));
 }
 
 function briefingHtml(b) {
   if (!b) return '<p class="muted">Lade Briefing …</p>';
   const pa = b.parliament;
-  return `<p class="lead">${esc(b.phaseText)} · WIBO-10 <b class="num">${num(b.index?.value, 0)}</b> ${chg(b.index?.change ?? 0)}${b.reportingSeason ? ' · <span class="badge-s earn">Berichtssaison</span>' : ''}</p>
+  const gvb = b.government;
+  return `${scenarioHtml(b.scenario)}
+    ${gvb ? `<p class="gov-line">🏛️ Regierung <b>${esc(gvb.coalition?.parties?.map((id) => S.government?.parties?.find((p) => p.id === id)?.short ?? id.toUpperCase()).join('/') ?? 'ohne Mehrheit')}</b>${gvb.coalition?.head ? ` (Regierungschef/in ${esc(gvb.coalition.head)})` : ''} · ${gl('Rating')} <b>${esc(gvb.rating ?? '–')}</b>${gvb.election ? ` · Wahl ${when(gvb.election)}` : ''}</p>` : ''}
+    <p class="lead">${esc(b.phaseText)} · WIBO-10 <b class="num">${num(b.index?.value, 0)}</b> ${chg(b.index?.change ?? 0)}${b.reportingSeason ? ' · <span class="badge-s earn">Berichtssaison</span>' : ''}</p>
     ${b.holdings?.length ? `<h3 class="h4">Deine Positionen</h3><table><thead><tr><th>Wert</th><th class="num">Stück</th><th class="num">Kurs</th><th class="num">Vortag</th><th class="num">Indikativ</th><th class="num">Änd.</th></tr></thead><tbody>
       ${b.holdings.map((h) => `<tr><td><button type="button" class="linkish" data-act="sym" data-sym="${esc(h.symbol)}">${esc(h.symbol)}</button></td><td class="num">${int(h.qty)}</td><td class="num">${num(h.last)}</td><td class="num">${num(h.prevClose)}</td><td class="num">${h.indicative ? num(h.indicative) : '–'}</td><td class="num">${chg(h.indicative ? (h.indicative / h.prevClose - 1) * 100 : h.change)}</td></tr>`).join('')}</tbody></table>`
       : (loggedIn() ? '<p class="muted">Keine offenen Positionen.</p>' : '')}
     <h3 class="h4">Heute wichtig</h3>
     ${b.today?.length ? `<ul class="plain">${b.today.map((i) => `<li>${KIND[i.kind]?.[0] ?? '•'} ${time(i.ts)} – ${esc(i.title)}${i.detail ? ` <span class="muted">(${esc(i.detail)})</span>` : ''}</li>`).join('')}</ul>` : '<p class="muted">Keine Termine heute.</p>'}
-    ${pa ? `<h3 class="h4">Parlament</h3><p>${esc(pa.bill.title)} – Markt erwartet <b>${frac(pa.probability, 0)}</b> Annahme, Abstimmung endet ${when(pa.endsAt)}. <button type="button" class="linkish" data-act="view" data-view="parlament">Zur Abstimmung</button></p>` : ''}
+    ${pa?.bill ? `<h3 class="h4">Parlament</h3><p>${esc(pa.bill.title)} – Markt erwartet <b>${frac(pa.probability, 0)}</b> für das Inkrafttreten, Abstimmung endet ${when(pa.endsAt)}. <button type="button" class="linkish" data-act="view" data-view="parlament">Zur Abstimmung</button></p>`
+      : pa?.pipeline?.length ? `<h3 class="h4">Parlament</h3><p>${int(pa.pipeline.length)} Vorlage(n) im Verfahren, z. B. „${esc(pa.pipeline[0].bill.title)}“ (${esc(pa.pipeline[0].stageLabel)}). <button type="button" class="linkish" data-act="view" data-view="parlament">Zur Gesetzgebung</button></p>` : ''}
+    ${b.curve ? `<h3 class="h4">Zinsen &amp; Märkte</h3><p class="small">Rendite 2 J. <b>${num(b.curve.y2, 2)} %</b> · 10 J. <b>${num(b.curve.y10, 2)} %</b>${b.curve.inverted ? ' <span class="badge-s halt">Kurve invertiert</span>' : ''}</p>
+      ${b.assets?.length ? `<div class="chips">${b.assets.map((x) => `<button type="button" class="chip linkchip" data-act="sym" data-sym="${esc(x.symbol)}">${esc(x.symbol)} ${num(x.last)} ${chg(x.change)}</button>`).join('')}</div>` : ''}` : ''}
     <h3 class="h4">Was seit Handelsschluss passiert ist</h3>${newsList(b.news, 'Keine neuen Meldungen seit dem letzten Handelsschluss.')}`;
 }
 
@@ -73,7 +133,7 @@ function renderTermine() {
 }
 
 function eventsHtml() {
-  const ICON = { market: '🔔', policy: '🏛️', battle: '⚔️', achievement: '🏅', regulator: '⚖️', player: '👋', season: '🏁', admin: '🛠️' };
+  const ICON = { market: '🔔', policy: '🏛️', politics: '🗳️', corporate: '🤝', macro: '📈', battle: '⚔️', achievement: '🏅', regulator: '⚖️', player: '👋', season: '🏁', admin: '🛠️' };
   return S.events.length ? `<ul class="events">${S.events.slice(0, 80).map((e) => `<li><span class="ic" aria-hidden="true">${ICON[e.kind] ?? '•'}</span><span class="muted">${time(e.ts)}</span> ${esc(e.text)}</li>`).join('')}</ul>` : '<p class="muted">Noch keine Ereignisse.</p>';
 }
 
@@ -85,7 +145,7 @@ function casesHtml() {
 }
 
 function renderNews() {
-  const tabs = { news: 'Nachrichten', events: 'Ereignisse', macro: 'Konjunktur', cases: 'Börsenaufsicht (WiBaFin)' };
+  const tabs = { news: 'Nachrichten', events: 'Ereignisse', macro: 'Konjunktur & Zinsen', cases: 'Börsenaufsicht (WiBaFin)' };
   let body = '';
   if (newsTab === 'news') body = newsList(S.news, 'Noch keine Nachrichten.');
   else if (newsTab === 'events') body = eventsHtml();
@@ -94,6 +154,7 @@ function renderNews() {
   patch($('#v-news'), `<div class="page"><div class="card">
     <div class="tabs" role="tablist" aria-label="Nachrichten">${Object.entries(tabs).map(([k, v]) => `<button type="button" role="tab" data-act="newsTab" data-tab="${k}" data-k="nt-${k}" aria-selected="${k === newsTab}">${esc(v)}</button>`).join('')}</div>
     <div class="body" role="tabpanel">${body}</div></div></div>`);
+  if (newsTab === 'macro') paintMacro(S.market?.macro);
 }
 
 export function initInfo() {

@@ -49,7 +49,8 @@ function overviewHtml() {
     <div class="grid2">
       <div class="card"><h2 class="card-h">Konjunktur</h2><div class="body"><dl class="kv">
         <dt>Leitzins</dt><dd>${num(m.rate, 2)} %</dd><dt>Inflation</dt><dd>${num(m.inflation, 1)} %</dd><dt>BIP</dt><dd>${num(m.gdp, 1)} %</dd>
-        <dt>Arbeitslosigkeit</dt><dd>${num(m.unemployment, 1)} %</dd><dt>Stimmung</dt><dd>${num(m.sentiment * 100, 0)}</dd></dl></div></div>
+        <dt>Arbeitslosigkeit</dt><dd>${num(m.unemployment, 1)} %</dd><dt>Stimmung</dt><dd>${num(m.sentiment * 100, 0)}</dd>
+        <dt>Szenario</dt><dd>${esc(ov.scenario?.title ?? '–')}</dd><dt>Rating</dt><dd>${esc(ov.government?.budget?.rating ?? '–')}</dd></dl></div></div>
       <div class="card"><h2 class="card-h">Letzte Aufsichtsfälle</h2><div class="body">${ov.cases.slice(0, 6).map((c) => `<p class="small">${when(c.ts)} – <b>${esc(c.name)}</b>: ${esc(c.text)} ${c.fine ? `(${eur(c.fine)})` : '(Verwarnung)'}</p>`).join('') || '<p class="muted">Keine.</p>'}</div></div>
     </div>`;
 }
@@ -228,7 +229,60 @@ function controlHtml() {
       <h3 class="h4">Durchsage an alle Spieler</h3>
       <div class="inline-form"><label class="sr" for="bcText">Text der Durchsage</label><input id="bcText" maxlength="300" placeholder="Text der Durchsage"><button type="button" class="btn ghost" data-a="broadcast">Senden</button></div>
     </div></div></div>
+    ${econHtml()}
     <div class="card"><h2 class="card-h">Turniere (K.-o.-System)</h2><div class="body" id="tourAdmin"><p class="muted">Lade …</p></div></div>`;
+}
+
+// ================================================================ Wirtschaft & Politik
+function econHtml() {
+  const scs = Object.entries(ov.scenarios ?? {});
+  const stocks = ov.stockSymbols ?? ov.symbols ?? [];
+  const opts = (list, sel) => list.map((s) => `<option ${s === sel ? 'selected' : ''}>${esc(s)}</option>`).join('');
+  const gv = ov.government;
+  const b = gv?.budget ?? {};
+  const short = (id) => gv?.parties?.find((p) => p.id === id)?.short ?? id;
+  const offers = ov.corporate?.offers ?? [];
+  const trials = ov.corporate?.trials ?? [];
+  return `<div class="grid2">
+    <div class="card"><h2 class="card-h">Wirtschaft &amp; Politik</h2><div class="body">
+      <h3 class="h4">Szenario</h3>
+      <p class="small">Aktuell: <b>${esc(ov.scenario?.title ?? '–')}</b>${ov.scenario?.desc ? ` <span class="muted">– ${esc(ov.scenario.desc)}</span>` : ''}</p>
+      <div class="admin-actions"><label for="scSel">Szenario</label><select id="scSel">${scs.map(([k, v]) => `<option value="${esc(k)}" ${k === ov.scenario?.id ? 'selected' : ''}>${esc(v.title)}</option>`).join('')}</select>
+        <button type="button" class="btn ghost" data-a="scenario">Sofort anwenden …</button></div>
+      <p class="muted small" id="scDesc">${esc(ov.scenarios?.[ov.scenario?.id]?.desc ?? scs[0]?.[1]?.desc ?? '')}</p>
+      <h3 class="h4">Unternehmensereignisse</h3>
+      <div class="admin-actions"><label for="toTarget">Übernahme: Ziel</label><select id="toTarget">${opts(stocks)}</select>
+        <label for="toBidder">Bieter</label><select id="toBidder"><option value="">automatisch</option>${opts(stocks)}</select>
+        <button type="button" class="btn ghost" data-a="takeover">Angebot auslösen</button></div>
+      <div class="admin-actions"><label for="corpSym">Aktie</label><select id="corpSym">${opts(stocks)}</select>
+        <button type="button" class="btn ghost" data-a="capitalIncrease">Kapitalerhöhung</button>
+        <button type="button" class="btn ghost" data-a="buyback">Aktienrückkauf</button>
+        <button type="button" class="btn ghost" data-a="trial">Studie ankündigen</button></div>
+      <h3 class="h4">Rohstoffe</h3>
+      <div class="field"><label for="oilSize">Ölschock: <b id="oilSizeV">+0,15</b> <small>(log. Größe, + = knapper/teurer, − = mehr Förderung)</small></label><input id="oilSize" type="range" min="-0.5" max="0.5" step="0.05" value="0.15"></div>
+      <button type="button" class="btn ghost" data-a="oilShock">Ölschock auslösen</button>
+      <h3 class="h4">Wahl</h3>
+      <p class="small">Die Parlamentswahl findet regulär zur Saisonmitte statt${gv?.election && !gv.election.done ? ` (${when(gv.election.at)})` : ''}.</p>
+      <button type="button" class="btn sell" data-a="election">Wahl jetzt abhalten …</button>
+    </div></div>
+    <div class="card"><h2 class="card-h">Regierung &amp; Haushalt <span class="muted small">nur lesen</span></h2><div class="body">
+      ${gv ? `<dl class="kv">
+        <dt>Koalition</dt><dd>${gv.coalition ? `${gv.coalition.parties.map((id) => esc(short(id))).join('/')} (${int(gv.coalition.seats)} von ${int(gv.seatsTotal)} Sitzen)` : 'keine Mehrheit'}</dd>
+        <dt>Regierungschef/in</dt><dd>${esc(gv.coalition?.head ?? '–')}</dd>
+        <dt>Sitze</dt><dd>${gv.parties.filter((p) => p.seats).map((p) => `${esc(p.short)} ${int(p.seats)}`).join(' · ')}</dd>
+        <dt>Spielerparteien</dt><dd>${gv.parties.filter((p) => !p.npc).map((p) => `${esc(p.short)} (${int(p.members)})`).join(', ') || 'keine'}</dd>
+        <dt>Wahl</dt><dd>${gv.election?.done ? 'abgehalten' : `${when(gv.election?.at)} · ${int(gv.election?.voters)} Stimmen`}</dd>
+        <dt>Misstrauensvotum</dt><dd>${gv.noConfidence ? `läuft bis ${when(gv.noConfidence.endsAt)} (${esc((gv.noConfidence.alt ?? []).join('/'))})` : 'keins'}</dd>
+        <dt>Schulden</dt><dd>${num(b.debt, 1)} % des BIP</dd>
+        <dt>Defizit</dt><dd>${num(b.deficit, 2)} % (strukturell ${num(b.structural, 2)} %)</dd>
+        <dt>Rating</dt><dd>${esc(b.rating ?? '–')}${b.crisis ? ' <span class="badge-s short">Haushaltskrise</span>' : ''}</dd>
+        <dt>Risikoaufschlag</dt><dd>${num(b.riskPremium, 2)} Pp.</dd>
+        <dt>Lobbyspenden</dt><dd>${int(gv.lobby?.length)} Einträge</dd>
+      </dl>` : '<p class="muted">Keine Daten.</p>'}
+      <h3 class="h4">Laufende Unternehmensereignisse</h3>
+      ${offers.length || trials.length ? `<ul class="plain">${offers.map((o) => `<li>Übernahme ${esc(o.bidder)} → ${esc(o.target)}: ${eur(o.price)} (${frac(o.probability, 0)}, noch ${int(o.daysLeft)} T, ${int(o.tenderedTotal)} St. angedient)</li>`).join('')}
+        ${trials.map((t) => `<li>Studie ${esc(t.drug)} (${esc(t.symbol)}): Tag ${int(t.day)}, ${frac(t.p, 0)}</li>`).join('')}</ul>` : '<p class="muted small">Keine.</p>'}
+    </div></div></div>`;
 }
 
 // ================================================================ Turniere
@@ -271,7 +325,26 @@ async function controlAction(a) {
   else if (a === 'nextBill') { if (await ask({ title: 'Abstimmung jetzt beenden?', text: 'Die laufende Abstimmung wird sofort ausgezählt; eine neue Vorlage startet.' })) action('nextBill', {}, 'Abstimmung beendet.'); }
   else if (a === 'backup') { const r = await action('backup', {}, 'Sicherung erstellt.'); if (r?.detail?.file) toast(r.detail.file, 'ok', { title: 'Datei' }); }
   else if (a === 'earnings') { const s = $('#earnSym').value; action('earnings', { value: s }, `${s} veröffentlicht Zahlen zum nächsten Handelstag.`); }
-  else if (a === 'endSeason') {
+  else if (a === 'scenario') {
+    const id = $('#scSel').value;
+    const sc = ov.scenarios?.[id];
+    if (!sc) return;
+    if (await ask({ title: `Szenario „${sc.title}“ jetzt anwenden?`, text: `${sc.desc} Ausgangslage (Konjunktur, Stimmung, Haushalt, Sektoren) wird sofort gesetzt; das Drehbuch läuft über den Rest der Saison.`, typed: sc.title, ok: 'Anwenden', danger: true })) action('scenario', { value: id }, `Szenario „${sc.title}“ angewendet.`);
+  } else if (a === 'takeover') {
+    const target = $('#toTarget').value, bidder = $('#toBidder').value;
+    if (bidder && bidder === target) { toast('Ziel und Bieter müssen verschieden sein', 'err'); return; }
+    if (await ask({ title: 'Übernahmeangebot auslösen?', text: `${bidder || 'Ein passender Bieter'} bietet für ${target}. Alle Spieler mit ${target}-Aktien werden benachrichtigt.`, ok: 'Auslösen' })) action('takeover', { value: { target, bidder: bidder || undefined } }, `Übernahmeangebot für ${target} veröffentlicht.`);
+  } else if (a === 'capitalIncrease' || a === 'buyback' || a === 'trial') {
+    const sym = $('#corpSym').value;
+    const lbl = { capitalIncrease: 'Kapitalerhöhung', buyback: 'Aktienrückkauf', trial: 'Studienankündigung' }[a];
+    if (await ask({ title: `${lbl} für ${sym}?`, text: 'Die Meldung wird sofort veröffentlicht und wirkt auf den Kurs.', ok: 'Auslösen' })) action(a, { value: sym }, `${lbl} für ${sym} ausgelöst.`);
+  } else if (a === 'oilShock') {
+    const v = Number($('#oilSize').value);
+    if (!v) { toast('Bitte eine Größe ungleich 0 wählen', 'err'); return; }
+    if (await ask({ title: 'Ölschock auslösen?', text: `${v > 0 ? 'Förderkürzung – Öl wird teurer' : 'Förderausweitung – Öl wird billiger'} (Größe ${num(v, 2)}). Wirkt auf Inflation und Energie-, Auto- und Industriewerte.`, ok: 'Auslösen' })) action('oilShock', { value: v }, 'Ölschock ausgelöst.');
+  } else if (a === 'election') {
+    if (await ask({ title: 'Wahl jetzt abhalten?', text: 'Die Parlamentswahl wird sofort ausgezählt (Umfragen + Spielerstimmen), Sitze neu verteilt und eine Regierung gebildet. Märkte reagieren auf die Überraschung.', typed: 'WAHL', ok: 'Wahl abhalten', danger: true })) action('election', {}, 'Wahl abgehalten.');
+  } else if (a === 'endSeason') {
     if (await ask({ title: `Saison ${ov.season.n} beenden?`, text: 'Alle Depots werden zurückgesetzt, Battles abgebrochen, Rückblicke und Ruhmeshalle erstellt. Das kann nicht rückgängig gemacht werden.', typed: 'SAISON BEENDEN', ok: 'Saison beenden', danger: true })) action('endSeason', {}, 'Neue Saison gestartet.');
   } else if (a === 'news') {
     const title = $('#nTitle').value.trim();
@@ -356,6 +429,8 @@ document.addEventListener('submit', (e) => {
 document.addEventListener('input', (e) => {
   if (e.target.id === 'pFilter') { filter = e.target.value; render(); }
   else if (e.target.id === 'nSent') $('#nSentV').textContent = num(Number(e.target.value), 1);
+  else if (e.target.id === 'oilSize') { const v = Number(e.target.value); $('#oilSizeV').textContent = `${v > 0 ? '+' : v < 0 ? '−' : '±'}${num(Math.abs(v), 2)}`; }
+  else if (e.target.id === 'scSel') $('#scDesc').textContent = ov.scenarios?.[e.target.value]?.desc ?? '';
   else if (e.target.closest('#sec-settings [data-key]')) {
     const { changed } = diffSettings();
     $('#setChanged').textContent = changed.length ? `Geändert: ${changed.join(', ')}` : 'Keine Änderungen.';

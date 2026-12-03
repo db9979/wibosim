@@ -1,7 +1,7 @@
 // Handel: Marktliste, Aktienansicht (Kopf, Chart, Detail-Tabs), Orderticket, Orderbuch und Umsätze.
 import { S, sub, changed, loggedIn, activePortfolio } from './state.js';
 import { request } from './net.js';
-import { CandleChart } from './charts.js';
+import { CandleChart, paint, curveChart } from './charts.js';
 import { toast, ask, gl } from './ui.js';
 import { esc, $, $$, num, int, eur, compact, pct, frac, chg, dirCls, arrow, countdown, now, when, time, timeS, ago, patch, player, meter, safeUrl, store } from './util.js';
 import { renderComments } from './social.js';
@@ -21,6 +21,7 @@ let chart = null;
 let stab = 'company';
 let side = 'buy';
 let navigate = () => {};
+let lastNewsId = null;
 
 export const ticker = (sym = S.symbol) => S.tickerMap.get(sym);
 
@@ -31,25 +32,58 @@ function statusBadges(t, { long = false } = {}) {
   if (t.status === 'vola') b.push(`<span class="badge-s halt" title="Volatilitätsunterbrechung">${long ? gl('Volatilitätsunterbrechung', 'Volatilitätsunterbrechung') : '<abbr title="Volatilitätsunterbrechung">VU</abbr>'} ${t.volaEndsAt ? `<span class="cd" data-until="${t.volaEndsAt}">${countdown(t.volaEndsAt - now())}</span>` : ''}</span>`);
   if (t.htb) b.push(`<span class="badge-s short" title="Hard to borrow – Leihpool fast ausgeschöpft">HTB</span>`);
   if (Number.isFinite(t.earningsIn) && t.earningsIn >= 0 && t.earningsIn <= 3) b.push(`<span class="badge-s earn" title="Quartalszahlen">${t.earningsIn === 0 ? 'Zahlen heute' : `Zahlen in ${t.earningsIn} T`}</span>`);
-  if (Number.isFinite(t.exDivIn) && t.exDivIn >= 0 && t.exDivIn <= 3) b.push(`<span class="badge-s div" title="Ex-Dividenden-Tag">${t.exDivIn === 0 ? 'Ex-Tag heute' : `Ex-Div. in ${t.exDivIn} T`}</span>`);
+  if (t.kind === 'bond' && Number.isFinite(t.exDivIn)) b.push(`<span class="badge-s div" title="Nächste Kuponzahlung (Handelstage)">${t.exDivIn <= 0 ? 'Kupon heute' : `Kupon in ${t.exDivIn} T`}</span>`);
+  else if (Number.isFinite(t.exDivIn) && t.exDivIn >= 0 && t.exDivIn <= 3) b.push(`<span class="badge-s div" title="Ex-Dividenden-Tag">${t.exDivIn === 0 ? 'Ex-Tag heute' : `Ex-Div. in ${t.exDivIn} T`}</span>`);
+  if (t.corp === 'offer') b.push(`<span class="badge-s offer" title="Laufendes Übernahmeangebot">${long ? gl('Übernahmeangebot', 'Übernahme') : 'Übernahme'}</span>`);
+  if (t.corp === 'trial') b.push('<span class="badge-s trial" title="Studienergebnis angekündigt">Studie</span>');
   return b.join('');
 }
+
+// ================================================================ Anlageklassen & Einheiten
+const CLASS_ORDER = ['stock', 'bond', 'commodity', 'fx'];
+const CLASS_FALLBACK = { stock: 'Aktien', bond: 'Anleihen', commodity: 'Rohstoffe', fx: 'Devisen' };
+export const kindOf = (t) => t?.kind ?? 'stock';
+export const className = (k) => S.info?.assetClasses?.[k] ?? CLASS_FALLBACK[k] ?? k;
+/** Preiseinheit eines Instruments */
+export function unitOf(t) {
+  if (!t) return '';
+  if (kindOf(t) === 'bond') return 'je 100 € Nennwert';
+  return { OEL: 'je Barrel', GOLD: 'je 10 g', USD: 'je 100 $' }[t.symbol] ?? (kindOf(t) === 'stock' ? 'je Aktie' : 'je Stück');
+}
+/** Was treibt den Preis (Rohstoffe/Devisen) */
+const DRIVERS = {
+  OEL: ['Weltkonjunktur (BIP-Wachstum über/unter Trend)', 'Marktstimmung', 'Förderentscheidungen des Petrolia-Kartells (Angebotsschocks, klingen über Wochen ab)', 'Wirkt zurück: teures Öl erhöht die Inflation und belastet Auto, Industrie und Handel – Energiewerte profitieren'],
+  GOLD: ['Realzins (Leitzins minus Inflation): fallende Realzinsen machen Gold attraktiver', 'Angst: schlechte Stimmung treibt den sicheren Hafen', 'Risikoaufschlag auf Wiborien-Anleihen (Zweifel an den Staatsfinanzen)'],
+  USD: ['Zinsdifferenz: Auslandszins minus Leitzins – sinkt der Leitzins relativ, wird der Dollar teurer', 'Risikoaufschlag Wiboriens (Kapitalflucht schwächt den Euro)', 'Wirkt zurück: teurer Dollar hilft Exporteuren und erhöht die Inflation'],
+};
+const groupClosed = new Set(store.get('mgrpClosed', []));
 
 function renderMarketList() {
   const rules = S.account === 'battle' ? S.battlePortfolio?.rules : null;
   const visible = rules?.symbols ? S.tickers.filter((t) => rules.symbols.includes(t.symbol) || t.symbol === S.symbol) : S.tickers;
   const hidden = S.tickers.length - visible.length;
-  const rows = visible.map((t) => {
+  const row = (t) => {
     const prev = S.prevLast.get(t.symbol);
     const flash = prev !== undefined && prev !== t.last ? (t.last > prev ? 'flash-up' : 'flash-down') : '';
     const blocked = rules?.symbols && !rules.symbols.includes(t.symbol);
     const ind = t.indicative && t.status !== 'continuous'
       ? `<small class="ind" title="Indikativer Auktionspreis und ausführbares Volumen">ind. ${num(t.indicative.price)} · ${compact(t.indicative.volume)} St.</small>` : '';
+    const extra = kindOf(t) === 'bond' ? `<small class="yl">Rendite ${num(t.yield, 2)} % · Dur. ${num(t.duration, 1)}</small>` : '';
     return `<tr class="${t.symbol === S.symbol ? 'sel' : ''} ${blocked ? 'dim' : ''}" data-sym="${esc(t.symbol)}">
-      <td><button type="button" class="sym-btn" data-act="sym" data-sym="${esc(t.symbol)}" data-k="sym-${esc(t.symbol)}" aria-label="${esc(t.symbol)} ${esc(t.name)} anzeigen"><b>${esc(t.symbol)}</b>${rules?.symbols?.includes(t.symbol) ? ' <span class="badge-s battle" title="Im Battle handelbar">Battle</span>' : ''}<small>${esc(t.name)}</small></button><div class="badges">${statusBadges(t)}</div></td>
+      <td><button type="button" class="sym-btn" data-act="sym" data-sym="${esc(t.symbol)}" data-k="sym-${esc(t.symbol)}" aria-label="${esc(t.symbol)} ${esc(t.name)} anzeigen"><b>${esc(t.symbol)}</b>${rules?.symbols?.includes(t.symbol) ? ' <span class="badge-s battle" title="Im Battle handelbar">Battle</span>' : ''}<small>${esc(t.name)}</small>${extra}</button><div class="badges">${statusBadges(t)}</div></td>
       <td class="num ${flash}">${num(t.last)}${ind}</td>
       <td class="num">${chg(t.change)}</td></tr>`;
-  }).join('') + (hidden ? `<tr class="dim"><td colspan="3"><small>${hidden} weitere Aktien im Battle-Modus „3 Aktien“ ausgeblendet – für alle Aktien auf das Hauptdepot wechseln.</small></td></tr>` : '');
+  };
+  const kinds = [...new Set([...CLASS_ORDER, ...visible.map(kindOf)])];
+  const multi = kinds.filter((k) => visible.some((t) => kindOf(t) === k)).length > 1;
+  const rows = kinds.map((k) => {
+    const list = visible.filter((t) => kindOf(t) === k);
+    if (!list.length) return '';
+    if (!multi) return list.map(row).join('');
+    const closed = groupClosed.has(k);
+    const shown = closed ? list.filter((t) => t.symbol === S.symbol) : list;
+    return `<tr class="grp"><th colspan="3" scope="colgroup"><button type="button" class="grp-btn" data-act="mgrp" data-g="${esc(k)}" data-k="grp-${esc(k)}" aria-expanded="${!closed}"><span aria-hidden="true">${closed ? '▸' : '▾'}</span> ${esc(className(k))} <span class="muted">(${list.length})</span></button></th></tr>${shown.map(row).join('')}`;
+  }).join('') + (hidden ? `<tr class="dim"><td colspan="3"><small>${hidden} weitere Werte im Battle-Modus „3 Aktien“ ausgeblendet – für alle Werte auf das Hauptdepot wechseln.</small></td></tr>` : '');
   patch($('#mlist'), rows);
   const m = S.market;
   if (m) $('#marketMeta').textContent = `Tag ${m.day}`;
@@ -125,22 +159,37 @@ function renderStock() {
   const t = ticker();
   if (!t) return;
   const spread = t.bid && t.ask ? t.ask - t.bid : null;
-  const pe = t.pe ? num(t.pe, 1) : 'n. a.';
-  patch($('#sHead'), `
-    <div class="sh-top">
-      <div><h1 class="sym">${esc(t.symbol)}</h1><span class="muted">${esc(t.name)} · ${esc(S.info?.sectors?.[t.sector]?.name ?? t.sector)}</span></div>
-      <div class="px-big"><span class="num">${num(t.last)} €</span> ${chg(t.change)}</div>
-      <div class="badges">${statusBadges(t, { long: true })}</div>
-    </div>
-    <dl class="kv-row">
+  const kind = kindOf(t);
+  const common = `
       <div><dt>Geld / Brief</dt><dd class="num">${num(t.bid)} / ${num(t.ask)}</dd></div>
       <div><dt>${gl('Spread')}</dt><dd class="num">${spread !== null ? num(spread) : '–'}</dd></div>
       <div><dt>Hoch / Tief</dt><dd class="num">${num(t.high)} / ${num(t.low)}</dd></div>
       <div><dt>Eröffnung</dt><dd class="num">${num(t.open)}</dd></div>
-      <div><dt>Volumen</dt><dd class="num">${compact(t.volume)}</dd></div>
+      <div><dt>Volumen</dt><dd class="num">${compact(t.volume)}</dd></div>`;
+  let kv;
+  if (kind === 'stock') {
+    const pe = t.pe ? num(t.pe, 1) : 'n. a.';
+    kv = `${common}
       <div><dt>Börsenwert</dt><dd class="num">${compact(t.mcap)} €</dd></div>
       <div><dt>${gl('KGV')}</dt><dd class="num">${pe}</dd></div>
-      <div><dt>${gl('Dividende', 'Div.-Rendite')}</dt><dd class="num">${frac(t.divYield, 2)}</dd></div>
+      <div><dt>${gl('Dividende', 'Div.-Rendite')}</dt><dd class="num">${frac(t.divYield, 2)}</dd></div>`;
+  } else if (kind === 'bond') {
+    kv = `${common}
+      <div><dt>${gl('Rendite')}</dt><dd class="num">${num(t.yield, 2)} %</dd></div>
+      <div><dt>${gl('Duration')}</dt><dd class="num">${num(t.duration, 1)} J.</dd></div>
+      <div><dt>${gl('Kupon')}</dt><dd class="num">${Number.isFinite(t.exDivIn) ? (t.exDivIn <= 0 ? 'heute' : `in ${int(t.exDivIn)} T`) : '–'}</dd></div>`;
+  } else {
+    kv = `${common}
+      <div><dt>Volatilität p. a.</dt><dd class="num">${frac(t.vol, 0)}</dd></div>`;
+  }
+  patch($('#sHead'), `
+    <div class="sh-top">
+      <div><h1 class="sym">${esc(t.symbol)}</h1><span class="muted">${esc(t.name)} · ${esc(kind === 'stock' ? (S.info?.sectors?.[t.sector]?.name ?? t.sector) : className(kind))}</span></div>
+      <div class="px-big"><span class="num">${num(t.last)} €</span> ${chg(t.change)}</div>
+      <div class="badges">${statusBadges(t, { long: true })}</div>
+    </div>
+    ${kind !== 'stock' ? `<p class="muted small unit-line">Kurs in € ${esc(unitOf(t))} · gehandelt wie Aktien (Orderbuch, Auktionen, Leerverkauf möglich)</p>` : ''}
+    <dl class="kv-row">${kv}
       <div><dt>Leihzins p. a.</dt><dd class="num">${frac(t.borrowRate, 1)}${t.htb ? ' <span class="badge-s short">HTB</span>' : ''}</dd></div>
     </dl>`);
   // Status-Hinweis (Auktion / Unterbrechung / geschlossen)
@@ -166,15 +215,24 @@ function renderStock() {
 // ---------------------------------------------------------------- Detail-Tabs
 function renderStabs() {
   for (const b of $$('#sTabs [data-stab]')) b.setAttribute('aria-selected', String(b.dataset.stab === stab));
+  const t0 = $('#sTabs [data-stab="company"]');
+  const k0 = kindOf(ticker());
+  const lbl = k0 === 'stock' ? 'Unternehmen' : k0 === 'bond' ? 'Anleihe' : k0 === 'fx' ? 'Devise' : 'Rohstoff';
+  if (t0 && t0.textContent !== lbl) t0.textContent = lbl;
+  const t1 = $('#sTabs [data-stab="holders"]');
+  if (t1) t1.textContent = k0 === 'stock' ? 'Aktionäre' : 'Halter';
   const el = $('#sTabBody');
   const c = S.company;
   if (stab === 'comments') { renderComments(el, `stock:${S.symbol}`); return; }
   el._commentsTarget = null;
-  if (!c || c.symbol !== S.symbol) { patch(el, '<p class="muted">Lade Unternehmensdaten …</p>'); return; }
-  if (stab === 'company') patch(el, companyHtml(c));
+  if (!c || c.symbol !== S.symbol) { patch(el, '<p class="muted">Lade Daten …</p>'); return; }
+  if (stab === 'company') {
+    if (c.kind && c.kind !== 'stock') { patch(el, instrumentHtml(c)); paint($('#instCurve'), curveChart(c.curve)); }
+    else patch(el, companyHtml(c));
+  }
   else if (stab === 'lending') patch(el, lendingHtml(c));
   else if (stab === 'holders') patch(el, holdersHtml(c));
-  else if (stab === 'news') patch(el, newsList(c.news, 'Keine Meldungen zu diesem Unternehmen.'));
+  else if (stab === 'news') patch(el, newsList(c.news, c.kind && c.kind !== 'stock' ? 'Keine Meldungen zu diesem Wertpapier.' : 'Keine Meldungen zu diesem Unternehmen.'));
 }
 
 function companyHtml(c) {
@@ -200,9 +258,13 @@ function companyHtml(c) {
       <div class="range-lbl"><span>Tief ${num(a.low)} €</span><span>Median ${num(a.target)} €</span><span>Hoch ${num(a.high)} €</span></div>
       <details><summary>Einzelne Analysehäuser</summary><table class="mini-t"><tbody>${a.ratings.map((r) => `<tr><td>${esc(r.firm)}</td><td class="rating r-${esc(r.rating)}">${esc(r.rating)}</td><td class="num">${num(r.target)} €</td></tr>`).join('')}</tbody></table></details>`;
   }
+  const sens = (x, what) => (Number.isFinite(x) && x !== 0 ? `<span class="${dirCls(x)}">${x > 0 ? '+' : '−'}${num(Math.abs(x), 2)}</span> <small class="muted">(${what} +10 % → Gewinn ${x > 0 ? '+' : '−'}${num(Math.abs(x) * 10, 1)} %)</small>` : '<span class="muted">kaum betroffen</span>');
+  const office = S.government?.me?.office ?? S.profile?.office;
+  const conflict = office?.sectors?.includes(c.sector);
   const policy = (c.policy ?? []).length
     ? `<h3 class="h4">Wirkung beschlossener Gesetze</h3><ul class="plain">${c.policy.map((p) => `<li>${esc(p.bill)}: <span class="${dirCls(p.pct)}">${pct(p.pct, 1)}</span> auf den Gewinn ab Tag ${int(p.startDay)}</li>`).join('')}</ul>` : '';
   return `
+  ${corpHtml(c)}
   <div class="grid3">
     <div>
       <h3 class="h4">Profil</h3>
@@ -225,6 +287,9 @@ function companyHtml(c) {
         ${c.pendingDividend ? `<dt>Nächste Dividende</dt><dd>${eur(c.pendingDividend)} · ${gl('Ex-Tag')} ${c.exDivIn === 0 ? 'heute' : `in ${int(c.exDivIn)} Handelstagen`}</dd>` : ''}
         <dt>Nächste Zahlen</dt><dd>${c.earningsIn <= 0 ? 'heute' : `in ${int(c.earningsIn)} Handelstagen`} · Konsens ${eur(c.consensus)}</dd>
         ${c.lastAuction?.price ? `<dt>Letzte Auktion</dt><dd>${eur(c.lastAuction.price)} · ${int(c.lastAuction.volume)} St.</dd>` : ''}
+        <dt>Zuständiges Ministerium</dt><dd>${esc(c.ministry ?? '–')}${conflict ? ' <span class="badge-s halt" title="Du leitest dieses Ressort">dein Ressort</span>' : ''}</dd>
+        <dt>Ölpreis-Empfindlichkeit</dt><dd>${sens(c.oilSens, 'Öl')}</dd>
+        <dt>Dollar-Empfindlichkeit</dt><dd>${sens(c.fxSens, 'Dollar')}</dd>
       </dl>
     </div>
     <div>
@@ -234,7 +299,135 @@ function companyHtml(c) {
   </div>
   <h3 class="h4">Quartale: Gewinn je Aktie <span class="muted small">(Balken grün = Erwartung übertroffen, rot = verfehlt)</span></h3>
   <div class="bars">${bars}</div>
-  ${policy}`;
+  ${policy}
+  ${c.corporate?.history?.length ? `<h3 class="h4">Unternehmensereignisse</h3><ul class="plain">${c.corporate.history.map((h) => `<li><span class="muted">Tag ${int(h.day)} ·</span> ${esc(h.title)}</li>`).join('')}</ul>` : ''}`;
+}
+
+const symLink = (sym, label = sym) => `<button type="button" class="linkish" data-act="sym" data-sym="${esc(sym)}">${esc(label)}</button>`;
+
+/** Übernahmeangebot, Studie, Beherrschung – oben in der Unternehmensansicht */
+function corpHtml(c) {
+  const k = c.corporate;
+  if (!k) return '';
+  const out = [];
+  const o = k.offer;
+  if (o) {
+    const target = o.role === 'target';
+    const own = Math.max(0, S.portfolio?.positions?.find((x) => x.symbol === c.symbol)?.qty ?? 0);
+    const mine = o.myTender ?? 0;
+    const tender = !target ? `<p class="muted small">${esc(c.name)} ist hier der Bieter. Bieter zahlen im Mittel zu viel – scheitert die Übernahme, erholt sich der Kurs meist etwas.</p>`
+      : loggedIn() ? `<div class="tender">
+          <p>Deine ${gl('Andienung')}: <b>${int(mine)} St.</b>${mine ? ` → bei Erfolg ${eur(mine * o.price)}` : ''} · Bestand im Hauptdepot: <b>${int(own)} St.</b></p>
+          ${own > 0 || mine ? `<div class="inline-form"><label class="sr" for="tenderQty">Stückzahl andienen (0 = zurückziehen)</label>
+            <input id="tenderQty" data-k="tenderQty" type="number" inputmode="numeric" min="0" max="${own}" step="1" value="${mine || own}">
+            <button type="button" class="btn" data-act="tender" data-sym="${esc(c.symbol)}">Andienen</button>
+            ${mine ? `<button type="button" class="btn ghost" data-act="tender" data-sym="${esc(c.symbol)}" data-zero="1">Zurückziehen</button>` : ''}</div>`
+            : '<p class="muted small">Du hältst keine Aktien dieses Unternehmens im Hauptdepot.</p>'}
+          <p class="muted small">Angedient wird aus dem Hauptdepot (höchstens dein Bestand, 0 = zurückziehen). Gelingt die Übernahme, werden die Aktien zum Angebotspreis gebührenfrei ausgebucht; scheitert sie, bleiben sie im Depot. Verkaufst du vorher, zählt nur der verbleibende Bestand.</p></div>`
+        : '<p class="muted small">Zum Andienen bitte <button type="button" class="linkish" data-act="login">anmelden</button>.</p>';
+    out.push(`<div class="corp-box offer">
+      <h3 class="h4">${gl('Übernahmeangebot')}${target ? '' : ' – als Bieter'}</h3>
+      <p>${target ? `<b>${esc(o.bidderName)}</b> (${symLink(o.bidder)}) bietet` : `<b>${esc(c.name)}</b> bietet für <b>${esc(o.targetName)}</b> (${symLink(o.target)})`} <b class="num">${eur(o.price)}</b> je Aktie.</p>
+      <div class="kpis">
+        <div><small>Angebotspreis</small><b>${eur(o.price)}</b></div>
+        <div><small>Aufschlag</small><b>${frac(o.premium, 0)}</b></div>
+        <div><small>Erfolgschance</small><b>${frac(o.probability, 0)}</b></div>
+        <div><small>Annahmefrist</small><b>${o.daysLeft <= 0 ? 'endet heute' : `${int(o.daysLeft)} Handelstage`}</b></div>
+        <div><small>Angedient (Spieler)</small><b>${int(o.tenderedTotal)} St.</b></div>
+        ${target ? `<div><small>Kurs → Angebot</small><b>${pct((o.price / c.last - 1) * 100, 1)}</b></div>` : ''}
+      </div>
+      <p class="small">${o.authority ? `Prüfung durch das <b>${esc(o.authority)}</b> (gleiche Branche) – kann den Zusammenschluss untersagen.` : 'Keine kartellrechtliche Prüfung (verschiedene Branchen).'}</p>
+      ${tender}</div>`);
+  }
+  const t = k.trial;
+  if (t) {
+    out.push(`<div class="corp-box">
+      <h3 class="h4">Studienergebnis erwartet</h3>
+      <div class="kpis">
+        <div><small>Wirkstoff</small><b>${esc(t.drug)}</b><small>Phase ${esc(t.phase)}</small></div>
+        <div><small>Ergebnis</small><b>${t.daysLeft <= 0 ? 'heute' : `in ${int(t.daysLeft)} T`}</b></div>
+        <div><small>Erfolgschance</small><b>${frac(t.probability, 0)}</b></div>
+        <div><small>bei Erfolg</small><b class="up">▲ ${pct(t.up * 100, 0)}</b></div>
+        <div><small>bei Misserfolg</small><b class="down">▼ ${pct(-t.down * 100, 0)}</b></div>
+      </div>
+      <p class="muted small">Wirkung auf den Unternehmenswert. Der Kurs preist die Erfolgschance schon ein – bei der Veröffentlichung bewegt er sich nur um die Überraschung.</p></div>`);
+  }
+  const ctl = k.control;
+  if (ctl) {
+    out.push(`<div class="corp-box">
+      <h3 class="h4">Beherrscht von ${symLink(ctl.by)}</h3>
+      <p>Abfindungsangebot für Minderheitsaktionäre: <b class="num">${eur(ctl.floor)}</b> je Aktie – noch ${int(ctl.daysLeft)} Handelstage. So lange dient es als Untergrenze für den Kurs.</p></div>`);
+  }
+  return out.join('');
+}
+
+/** Detailansicht für Anleihen, Rohstoffe und Devisen */
+function instrumentHtml(c) {
+  const i = c.info ?? {};
+  const t = ticker(c.symbol);
+  const unit = unitOf(t ?? c);
+  const head = `<p>${esc(c.desc)}</p>`;
+  const auction = c.lastAuction?.price ? `<dt>Letzte Auktion</dt><dd>${eur(c.lastAuction.price)} · ${int(c.lastAuction.volume)} St.</dd>` : '';
+  if (c.kind === 'bond') {
+    const cv = c.curve ?? {};
+    const b = c.budget ?? {};
+    return `${head}
+    <div class="grid2">
+      <div>
+        <h3 class="h4">Anleihe</h3>
+        <dl class="kv">
+          <dt>Restlaufzeit</dt><dd>${int(i.maturity)} Jahre (konstant)</dd>
+          <dt>${gl('Kupon')}</dt><dd>${num(i.coupon, 2)} % p. a., vierteljährlich</dd>
+          <dt>${gl('Rendite')}</dt><dd><b>${num(i.yield, 2)} %</b></dd>
+          <dt>${gl('Duration')}</dt><dd>${num(i.duration, 2)} Jahre <small class="muted">(Rendite +1 Pp. ≈ Kurs −${num(i.duration, 1)} %)</small></dd>
+          <dt>Stückzinsen</dt><dd>${num(i.accrued, 3)} €</dd>
+          <dt>Kurs ohne Stückzinsen</dt><dd>${num(i.cleanPrice, 2)} € <small class="muted">(„clean“)</small></dd>
+          <dt>Kurs mit Stückzinsen</dt><dd>${num(c.last, 2)} € ${esc(unit)}</dd>
+          <dt>Nächster Kupon</dt><dd>${i.nextCouponIn <= 0 ? 'heute' : `in ${int(i.nextCouponIn)} Handelstagen`} · ${num(i.coupon / 4, 3)} € je 100 €</dd>
+          <dt>Volatilität p. a.</dt><dd>${frac(c.vol, 1)}</dd>
+          ${auction}
+        </dl>
+      </div>
+      <div>
+        <h3 class="h4">${gl('Zinskurve')}</h3>
+        <div class="chart-wrap mini"><canvas id="instCurve" role="img" aria-label="Zinskurve: 2 Jahre ${num(cv.y2, 2)} Prozent, 10 Jahre ${num(cv.y10, 2)} Prozent"></canvas></div>
+        <p class="small">2 J. <b>${num(cv.y2, 2)} %</b> · 10 J. <b>${num(cv.y10, 2)} %</b> · Abstand <b>${num((cv.spread ?? 0) * 100, 0)} Bp.</b>
+          ${cv.inverted ? '<span class="badge-s halt">invertiert</span>' : '<span class="badge-s div">normal</span>'}</p>
+        <p class="muted small">${cv.inverted ? 'Kurze Laufzeiten rentieren höher als lange – klassisches Rezessionssignal.' : 'Lange Laufzeiten rentieren höher als kurze.'} Leitzins ${num(c.rate, 2)} % · langfristiges Niveau ${num(cv.longNeutral, 2)} %.</p>
+      </div>
+    </div>
+    <h3 class="h4">Staatshaushalt Wiborien</h3>
+    <div class="kpis">
+      <div><small>Schulden</small><b>${num(b.debt, 1)} %</b><small>des BIP</small></div>
+      <div><small>Defizit</small><b>${num(b.deficit, 1)} %</b><small>des BIP</small></div>
+      <div><small>${gl('Rating')}</small><b>${esc(b.rating ?? '–')}</b></div>
+      <div><small>${gl('Risikoaufschlag')}</small><b>${num(b.riskPremium, 2)} Pp.</b></div>
+    </div>
+    <p class="muted small">Hohe Schulden und Defizite treiben den Risikoaufschlag – er wächst mit der Laufzeit und drückt besonders lange Anleihen. <button type="button" class="linkish" data-act="polTab" data-tab="haushalt">Haushalt &amp; Politik ansehen</button></p>`;
+  }
+  const fx = c.kind === 'fx';
+  const diff = Number.isFinite(c.foreignRate) ? c.foreignRate - c.rate : null;
+  return `${head}
+  <div class="grid2">
+    <div>
+      <h3 class="h4">Kennzahlen</h3>
+      <dl class="kv">
+        <dt>Kurs</dt><dd>${eur(t?.last ?? c.last)} ${esc(unit)}</dd>
+        <dt>Basiskurs</dt><dd>${eur(i.base)}</dd>
+        <dt>Seit Spielstart</dt><dd>${chg(i.base ? ((t?.last ?? c.last) / i.base - 1) * 100 : i.changeFromStart)}</dd>
+        <dt>Vortag</dt><dd>${eur(c.prevClose)}</dd>
+        <dt>Volatilität p. a.</dt><dd>${frac(c.vol, 0)} <small class="muted">(normal ${frac(c.baseVol, 0)})</small></dd>
+        ${fx ? `<dt>Zins im Ausland (USA)</dt><dd>${num(c.foreignRate, 2)} %</dd><dt>Leitzins Wiborien</dt><dd>${num(c.rate, 2)} %</dd>
+          <dt>Zinsdifferenz</dt><dd class="${dirCls(diff)}">${diff > 0 ? '+' : diff < 0 ? '−' : '±'}${num(Math.abs(diff), 2)} Pp. <small class="muted">${diff > 0 ? '(spricht für den Dollar)' : '(spricht für den Euro)'}</small></dd>` : ''}
+        ${auction}
+      </dl>
+    </div>
+    <div>
+      <h3 class="h4">Was den Preis treibt</h3>
+      <ul class="plain">${(DRIVERS[c.symbol] ?? ['Angebot und Nachfrage im Orderbuch', 'Konjunktur und Marktstimmung']).map((d) => `<li>${esc(d)}</li>`).join('')}</ul>
+      ${fx ? '<p class="muted small">Steigt der Kurs, bekommst du für 100 $ mehr Euro – der Euro ist schwächer geworden.</p>' : ''}
+    </div>
+  </div>`;
 }
 
 function lendingHtml(c) {
@@ -267,9 +460,9 @@ function lendingHtml(c) {
 }
 
 function holdersHtml(c) {
-  if (!c.holders?.length) return '<p class="muted">Kein Spieler hält diese Aktie.</p>';
+  if (!c.holders?.length) return `<p class="muted">Kein Spieler hält ${c.kind && c.kind !== 'stock' ? 'dieses Wertpapier' : 'diese Aktie'}.</p>`;
   return `<table><thead><tr><th>Spieler</th><th class="num">Stück</th><th class="num">Anteil</th></tr></thead><tbody>
-    ${c.holders.map((h) => `<tr><td>${player(h.name)}</td><td class="num">${int(h.qty)}</td><td class="num">${num(h.pct, 4)} %</td></tr>`).join('')}</tbody></table>`;
+    ${c.holders.map((h) => `<tr><td>${player(h.name)}</td><td class="num">${int(h.qty)}</td><td class="num">${Number.isFinite(h.pct) ? `${num(h.pct, 4)} %` : '–'}</td></tr>`).join('')}</tbody></table>`;
 }
 
 /** Nachrichtenliste (auch für andere Ansichten) */
@@ -429,6 +622,9 @@ function updateTicket() {
   v('ocoF').hidden = !v('oOco').checked;
   v('oOcoLbl').textContent = type === 'takeprofit' ? 'Stop-Loss (€)' : 'Take-Profit (€)';
   v('simpleToggle').checked = S.simple;
+  const qLbl = $('label[for="oQty"]');
+  const qTxt = kindOf(t) === 'bond' ? 'Stück (à 100 € nominal)' : 'Stück';
+  if (qLbl && qLbl.textContent !== qTxt) qLbl.textContent = qTxt;
 
   // Konto-Umschalter
   const hasBattle = !!S.battlePortfolio, hasFund = !!S.fundPortfolio;
@@ -481,6 +677,12 @@ function updateTicket() {
   const rules = S.account === 'battle' ? S.battlePortfolio?.rules : null;
   if (rules?.symbols && !rules.symbols.includes(S.symbol)) hints.push(`<span class="warn">Im Battle nur ${esc(rules.symbols.join(', '))} handelbar.</span>`);
   if (p?.locked) hints.push('<span class="warn">Depot gesperrt: nur Positionsabbau möglich.</span>');
+  const kind = kindOf(t);
+  if (t && kind !== 'stock') hints.push(`Kurs in € ${esc(unitOf(t))}${kind === 'bond' && qty > 0 ? ` – ${int(qty)} St. = ${eur(qty * 100, 0)} Nennwert` : ''}.`);
+  const office = S.government?.me?.office ?? S.profile?.office;
+  if (t && kind === 'stock' && office?.sectors?.includes(t.sector) && ((side === 'buy' && pos >= 0) || (side === 'sell' && pos <= 0))) {
+    hints.push(`<span class="warn"><b>Interessenkonflikt:</b> Als ${esc(office.ministry)} darfst du ${esc(S.info?.sectors?.[t.sector]?.name ?? t.sector)}-Aktien nur abbauen – diese Order würde abgelehnt.</span>`);
+  }
   patch(v('oHint'), hints.join('<br>'));
 
   const btn = v('oSubmit');
@@ -566,7 +768,8 @@ async function submitOrder(e) {
     else if (ord.status === 'cancelled') toast(ord.filled ? `Teilweise ausgeführt (${int(ord.filled)} St.), Rest gestrichen.` : 'Nicht ausgeführt und gestrichen (IOC/FOK oder Preiskorridor).', 'warn', { title: 'Order beendet' });
     else toast(`Order #${ord.id} liegt im Buch${ord.filled ? ` (${int(ord.filled)} St. ausgeführt)` : ''}.`, 'ok', { title: 'Order angenommen' });
   } catch (err) {
-    toast(err.message, 'err', { title: 'Order abgelehnt' });
+    const coi = /Interessenkonflikt/.test(err.message);
+    toast(err.message, 'err', { title: coi ? 'Interessenkonflikt – Order abgelehnt' : 'Order abgelehnt', ms: coi ? 10000 : undefined });
   } finally { btn.disabled = !loggedIn(); }
 }
 
@@ -596,6 +799,23 @@ function quickQty(f) {
   }
   v('oQty').value = String(Math.max(1, q));
   updateTicket();
+}
+
+async function tender(btn) {
+  const sym = btn.dataset.sym;
+  const qty = btn.dataset.zero ? 0 : Math.floor(Number($('#tenderQty')?.value ?? 0));
+  if (!Number.isFinite(qty) || qty < 0) { toast('Bitte eine gültige Stückzahl eingeben', 'err'); return; }
+  const o = S.company?.corporate?.offer;
+  if (qty > 0 && o) {
+    const ok = await ask({ title: 'Aktien andienen?', html: `<p>${int(qty)} × ${esc(sym)} zum Angebotspreis von <b>${eur(o.price)}</b> (zusammen ${eur(qty * o.price)}) andienen.</p><p class="muted small">Gelingt die Übernahme (Erfolgschance ${frac(o.probability, 0)}), werden die Aktien in ${int(Math.max(0, o.daysLeft))} Handelstag(en) ausgebucht. Bis dahin kannst du die Andienung ändern oder zurückziehen.</p>`, ok: 'Andienen' });
+    if (!ok) return;
+  }
+  btn.disabled = true;
+  try {
+    const r = await request('tender', { symbol: sym, qty });
+    toast(qty ? `${int(r.offer?.myTender ?? qty)} × ${sym} angedient.` : `Andienung für ${sym} zurückgezogen.`, 'ok', { title: 'Übernahmeangebot' });
+    await loadCompany();
+  } catch (err) { toast(err.message, 'err'); } finally { btn.disabled = false; }
 }
 
 function updateSticky() {
@@ -650,6 +870,14 @@ export function initTrade(nav) {
     const a = e.target.closest('[data-act]');
     if (!a) return;
     const act = a.dataset.act;
+    if (act === 'mgrp') {
+      const g = a.dataset.g;
+      if (groupClosed.has(g)) groupClosed.delete(g); else groupClosed.add(g);
+      store.set('mgrpClosed', [...groupClosed]);
+      renderMarketList();
+      return;
+    }
+    if (act === 'tender') { tender(a); return; }
     if (act === 'bookPx') { if (v('oType').value !== 'limit' && v('oType').value !== 'stoplimit') v('oType').value = 'limit'; v('oPrice').value = Number(a.dataset.px).toFixed(2); updateTicket(); }
     else if (act === 'chartMode') {
       S.chartMode = a.dataset.mode;
@@ -663,8 +891,15 @@ export function initTrade(nav) {
     }
   });
 
+  let lastDay = null;
+  sub('market', () => { if (S.market?.day !== lastDay) { if (lastDay !== null) loadCompany(); lastDay = S.market?.day; } });
+  sub('news', () => {
+    const n = S.news[0];
+    if (n && (n.symbol === S.symbol || n.affected?.includes(S.symbol)) && n.id !== lastNewsId) { lastNewsId = n.id; loadCompany(); }
+  });
+  sub('market', () => { if (stab === 'company' && S.company?.kind && S.company.kind !== 'stock' && S.company.symbol === S.symbol) renderStabs(); });
   sub('market', () => { renderMarketList(); renderStock(); updateTicket(); if (S.chartMode === 'intraday') drawChart(); if (!v('oPrice').value) syncTicketDefaults(false); });
-  sub('portfolio account profile', () => { updateTicket(); renderMarketList(); });
+  sub('portfolio account profile government', () => { updateTicket(); renderMarketList(); });
   syncTicketDefaults(true);
   setSide('buy');
 }

@@ -20,6 +20,7 @@
   </div>
   <div class="stat" id="idxStat"><small>WIBO-10</small><b id="hIndex">–</b></div>
   <div class="stat hide-s" id="seasonStat"><small id="seasonLbl">Saison</small><b id="hSeason">–</b></div>
+  <button type="button" class="stat stat-btn hide-s" id="govStat" data-act="view" data-view="parlament"><small id="govSub">Regierung</small><b id="hGov">–</b></button>
   <span class="badge-s earn hide-s" id="repSeason" hidden>Berichtssaison</span>
   <span class="chip hide-s" id="timeMode" title="Zeitmodus des Servers"></span>
   <div class="spacer"></div>
@@ -39,7 +40,7 @@
   <button type="button" data-act="view" data-view="markt">Handel</button>
   <button type="button" data-act="view" data-view="depot">Depot</button>
   <button type="button" data-act="view" data-view="termine">Termine &amp; Briefing</button>
-  <button type="button" data-act="view" data-view="parlament">Parlament</button>
+  <button type="button" data-act="view" data-view="parlament">Politik</button>
   <button type="button" data-act="view" data-view="battles">Battles <span class="dot" id="navBattleDot" hidden aria-label="neu"></span></button>
   <button type="button" data-act="view" data-view="clans">Clans &amp; Fonds <span class="dot" id="navClanDot" hidden aria-label="neu"></span></button>
   <button type="button" data-act="view" data-view="fortschritt">Aufgaben &amp; Ligen</button>
@@ -52,7 +53,7 @@
   <section class="view" id="v-trade" aria-label="Handel">
     <div class="card market-col" id="marketCol">
       <h2 class="card-h">Markt <span class="muted small" id="marketMeta"></span></h2>
-      <div class="body flush scroll"><table class="mlist" aria-label="Aktienliste"><thead><tr><th scope="col">Wert</th><th scope="col" class="num">Kurs</th><th scope="col" class="num">Änd.</th></tr></thead><tbody id="mlist"></tbody></table></div>
+      <div class="body flush scroll"><table class="mlist" aria-label="Wertpapierliste nach Anlageklassen"><thead><tr><th scope="col">Wert</th><th scope="col" class="num">Kurs</th><th scope="col" class="num">Änd.</th></tr></thead><tbody id="mlist"></tbody></table></div>
     </div>
 
     <div class="stock-col" id="stockCol">
@@ -69,7 +70,7 @@
         <div class="chart-wrap"><canvas id="chart" role="img" aria-label="Kursverlauf"></canvas></div>
       </div>
       <div class="card">
-        <div class="tabs" role="tablist" id="sTabs" aria-label="Details zur Aktie">
+        <div class="tabs" role="tablist" id="sTabs" aria-label="Details zum Wertpapier">
           <button type="button" role="tab" data-stab="company" aria-selected="true">Unternehmen</button>
           <button type="button" role="tab" data-stab="lending" aria-selected="false">Leihe &amp; Orderfluss</button>
           <button type="button" role="tab" data-stab="holders" aria-selected="false">Aktionäre</button>
@@ -99,7 +100,7 @@
 
   <section class="view" id="v-depot" aria-label="Depot"></section>
   <section class="view" id="v-termine" aria-label="Termine und Briefing"></section>
-  <section class="view" id="v-parlament" aria-label="Parlament"></section>
+  <section class="view" id="v-parlament" aria-label="Politik und Parlament"></section>
   <section class="view" id="v-battles" aria-label="Battles"></section>
   <section class="view" id="v-clans" aria-label="Clans und Fonds"></section>
   <section class="view" id="v-fortschritt" aria-label="Aufgaben und Ligen"></section>

@@ -365,7 +365,7 @@ export class Politics {
         continue;
       }
       if (e.stage === 'lesung') { this.#reprice(e, () => this.#advance(e, 'ausschuss')); this.#broadcast(); }
-      else if (e.stage === 'ausschuss') this.#committee(e);
+      else if (e.stage === 'ausschuss') { this.#committee(e); this.#broadcast(); }
       else if (e.stage === 'abstimmung') this.close();
       else if (e.stage === 'laenderkammer') this.#chamber(e);
       else if (e.stage === 'gericht') this.#court(e);

@@ -152,3 +152,69 @@ Nachrichten sind JSON-Objekte mit `type` (≤ 30 Zeichen) und optional `reqId`. 
 **briefing**: `{phase, phaseText, news[], today[], holdings[{symbol, qty, last, prevClose, indicative, change}], macro, parliament, index, reportingSeason}`
 
 **recap**: `{season, returnPct, equity, rank, of, percentile, trades, bestTrade, worstTrade, winRate, sharpe, tier, newTier, leagueChange, xp, level}`
+
+
+## Phase 3/4: Politik, Anlageklassen, Unternehmensereignisse, Szenarien
+
+### Client → Server (zusätzlich)
+
+| type | Felder | Antwortdaten |
+|---|---|---|
+| `government` | – | `{government}` |
+| `partyFound` | `name (3–32), short (2–5 Großbuchstaben/Ziffern), pos? {markt, staat, oeko} (−1…1)` | `{government}` – kostet 5.000 € |
+| `partyJoin` / `partyLeave` | `partyId` (bei join) | `{government}` |
+| `electionVote` | `partyId` | `{government}` – bis zur Wahl änderbar |
+| `noConfidenceVote` | `yes` | `{government}` |
+| `lobby` | `partyId, amount (≥ 5.000), sector, direction ('plus'\|'minus')` | `{entry, government}` – öffentlicher Eintrag im Lobbyregister |
+| `propose` | `template, sector` (Bausteine siehe `info.billTemplates`) | `{parliament}` – nur Parteimitglieder, eine offene Vorlage je Spieler |
+| `cosign` | `id` (Vorlage; erneut = zurückziehen) | `{parliament}` |
+| `withdrawBill` | `id` | `{parliament}` |
+| `tender` | `symbol, qty` (0 = Andienung zurückziehen) | `{offer}` – Andienung aus dem Hauptdepot bei laufendem Übernahmeangebot |
+| `curve` | – | `{curve}` |
+| `company` | `symbol` | `{company}` – bei Anleihen/Rohstoffen/Devisen die Instrumentansicht (siehe unten) |
+
+`order` funktioniert für alle Instrumente (Aktien, `WIB2`, `WIB10`, `OEL`, `GOLD`, `USD`); Leerverkauf ist überall möglich.
+Wer ein Ministerium leitet, darf Aktien der zugeordneten Sektoren nur abbauen (Fehler „Interessenkonflikt“).
+
+### Server → Client (zusätzlich)
+
+| type | Inhalt |
+|---|---|
+| `government` | `{government}` – nach Umfragen, Wahl, Regierungsbildung, Misstrauensvotum |
+| `parliament` | jetzt mit `pipeline[]` und `proposals[]` (siehe unten) |
+
+`hello` enthält zusätzlich `government` und `assetClasses`, die `auth`-Antwort zusätzlich `government`.
+`GET /api/info` liefert zusätzlich `assetClasses, scenarios, ministries[{id, name, sectors[]}], billTemplates {key: {label, title, axis, eff, cost, legal}}, sectorPhrase`. Titel einer Spielervorlage: `${billTemplates[t].title} ${sectorPhrase[sector]}`.
+
+### Datenstrukturen
+
+**ticker** (zusätzlich): `kind ('stock'|'bond'|'commodity'|'fx'), corp ('offer'|'trial'|null)`; für Anleihen `yield` (in %), `duration`, `exDivIn` = Handelstage bis zum Kupon, `divYield` = laufende Verzinsung (Kupon/Kurs); `sector` = `kind` bei Nicht-Aktien; `mcap`, `pe`, `earningsIn` sind bei Nicht-Aktien `null`.
+Preiseinheiten: Anleihen in € je 100 € Nennwert, `OEL` je Barrel, `GOLD` je 10 g, `USD` je 100 $.
+
+**market** (zusätzlich): `season.scenario {id, title, desc}`, `politics {coalition[] (Kürzel), rating, electionAt, noConfidence}`; `macro.indicators {pmi, climate, consensus, surprise, ts, history[]}`, `macro.curve` (siehe curve).
+
+**curve**: `{points[{T (Jahre), y (%)}], y2, y10, spread, inverted, foreignRate, riskPremium, longNeutral}`
+
+**company (Aktie, zusätzlich)**: `kind: 'stock', corporate {offer {target, targetName, bidder, bidderName, price, premium, probability, daysLeft, authority, tenderedTotal, myTender, role ('target'|'bidder')}|null, trial {drug, phase, daysLeft, probability, up, down}|null, control {by, floor, daysLeft}|null, history[]}, oilSens, fxSens, ministry`
+
+**company (Instrument)**: `{symbol, name, kind, kindName, desc, last, prevClose, vol, baseVol, info, curve (Anleihen), budget {debt, deficit, rating, riskPremium} (Anleihen), foreignRate (USD), rate, holders[], shortInterest, lending, flowPrev, status, volaEndsAt, indicative, lastAuction, news[], dailyBars[]}`;
+`info` bei Anleihen `{kind, maturity, coupon, yield, accrued, cleanPrice, duration, nextCouponIn}`, sonst `{kind, base, changeFromStart}`. `holders[].pct` ist bei Instrumenten `null`; es gibt keine Analysten-, Quartals- und Dividendenfelder.
+
+**parliament** (neu aufgebaut): Felder der laufenden Abstimmung wie bisher (`id, bill, endsAt, secretFrom, secret, yes, no, voters, weight, register[{name, pct, mp, proposer, yes}], myVote, myConflict, probability, …` – `id: null`, wenn gerade keine Vorlage in der Abstimmung ist), dazu
+`pipeline[{id, stage ('lesung'|'ausschuss'|'abstimmung'|'laenderkammer'|'gericht'), stageLabel, stageEndsAt, bill {id, title, effects, macro, axis, cost (% BIP p. a.), legal}, probability (Inkrafttreten), pParl, pChamber, pCourt, baseline, source ('agenda'|'player'|'news'|'catalog'), proposer, compromise, sectors}]`,
+`proposals[{id, title, by, party, cosigners (ohne Antragsteller), needed (inkl. Antragsteller), byGov, ts, effects, cost, axis, mine, signed}]`, `templates`, `stages`, `laws[{title, inForceDay, cost}]`, `history[{title, passed, reason, share (null möglich), expected, source, proposer, playerVotes, playerYes, conflicts, ts}]`.
+Hinweise: Ohne laufende Abstimmung ist `source` der Name des Parlaments, sonst der Herkunftsschlüssel der Vorlage. `mine`/`signed` und `myVote` stehen nur in persönlichen Antworten; Broadcasts enthalten sie nicht. `propose`, `cosign` und `withdrawBill` werden nicht an alle gesendet – Clients laden `parliament` bei Bedarf neu.
+
+**government**: `{parties[{id, name, short, color, pos, npc, members, founder, memberNames, funds, onBallot, seats, projected, poll}], seatsTotal, threshold, minMembers, foundCost, lobbyMin, coalition {parties[], leader, head, formedAt, agenda[{id, title, done}], seats}|null, ministers[{id (Ressort), name (Person), sectors[], party (Kürzel), player}] (Ressortname über `info.ministries` per `id`), polls[{ts, day, institute, shares{partyId: Anteil}}], election {at, done, voters, myVote, weight}, lastResult {shares, seats, turnout}, chamber {pos}, budget {debt, deficit, structural, rating, crisis, riskPremium, history[{day, debt, deficit, rp}]}, lobby[{ts, name, party, amount, sector, direction}], noConfidence {endsAt, alt[], voters, myVote}|null, history[], me {party, office {ministry, sectors}|null, mp}}` – `me`, `election.myVote` und `noConfidence.myVote` nur in persönlichen Antworten (Broadcast: `me: null`).
+
+**briefing** (zusätzlich): `curve, assets[{symbol, name, kind, last, change, yield}], government {coalition, rating, election (Zeitpunkt oder null)}, scenario`.
+
+**calendar.items.kind** (zusätzlich): `'corporate'` (Annahmefrist, Studienergebnis; mit `symbol`), `'election'`; Kuponzahlungen der Anleihen erscheinen als `'exdiv'`.
+
+**profile** (zusätzlich): `party, office`.
+
+### Admin-Aktionen (zusätzlich)
+`scenario` (value: Szenario-ID, sofort anwenden), `takeover` (value: `{target, bidder?}` oder Symbol), `capitalIncrease`, `buyback`, `trial` (value: Symbol), `oilShock` (value: −0,5…0,5, log. Größe), `election` (Wahl sofort abhalten).
+
+### Einstellungen (zusätzlich)
+`billCosigners` (Politik), `corporateEvents`, `scenario` (Gruppe „Wirtschaft & Szenarien“; `zufall` wählt bei Saisonstart zufällig).

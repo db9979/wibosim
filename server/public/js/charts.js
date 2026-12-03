@@ -140,6 +140,140 @@ export class CandleChart extends Base {
   }
 }
 
+// ================================================================ Kleine Diagramme mit Zeichenfunktion
+/** Canvas mit austauschbarer Zeichenfunktion – überlebt Neuzeichnen bei Größenänderung */
+class FnChart extends Base {
+  constructor(canvas) { super(canvas); this.fn = null; }
+  set(fn) { this.fn = fn; this.draw(); }
+  draw() {
+    if (!this.c.isConnected) { this.ro.disconnect(); return; }
+    const { w, h } = this.size();
+    this.ctx.clearRect(0, 0, w, h);
+    this.ctx.font = '12px system-ui, sans-serif';
+    this.ctx.setLineDash([]);
+    this.fn?.(this.ctx, w, h, this.colors(), this.hover);
+  }
+}
+const fnCharts = new WeakMap();
+/** Zeichenfunktion an ein Canvas hängen (wiederverwendbar nach patch()) */
+export function paint(canvas, fn) {
+  if (!canvas) return;
+  let c = fnCharts.get(canvas);
+  if (!c) { c = new FnChart(canvas); fnCharts.set(canvas, c); }
+  c.set(fn);
+}
+
+/**
+ * XY-Linien: series [{name, color, dash?, points [{x, y}]}]
+ * opt: {yFmt, xFmt, xTicks [x], xScale (x→x'), hlines [{y, label, color}], marks [{x, y, label, color}], yMin, yMax, legend, empty}
+ */
+export function lineChart(series, opt = {}) {
+  return (ctx, w, h, col, hover) => {
+    const pts = series.flatMap((s) => s.points);
+    if (!pts.length) { ctx.fillStyle = col.text; ctx.textAlign = 'center'; ctx.fillText(opt.empty ?? 'Noch keine Daten', w / 2, h / 2); return; }
+    const xs = opt.xScale ?? ((x) => x);
+    const axisW = 46, padT = opt.legend ? 22 : 8, padB = 18, plotW = w - axisW - 8, plotH = h - padT - padB;
+    let lo = Math.min(...pts.map((p) => p.y), ...(opt.hlines ?? []).map((l) => l.y)), hi = Math.max(...pts.map((p) => p.y), ...(opt.hlines ?? []).map((l) => l.y));
+    if (opt.yMin !== undefined) lo = Math.min(lo, opt.yMin);
+    if (opt.yMax !== undefined) hi = Math.max(hi, opt.yMax);
+    if (hi - lo < 1e-6) { hi += 0.5; lo -= 0.5; }
+    const pad = (hi - lo) * 0.08; hi += pad; lo -= pad;
+    const x0 = Math.min(...pts.map((p) => xs(p.x))), x1 = Math.max(...pts.map((p) => xs(p.x)));
+    const X = (x) => axisW + (x1 === x0 ? plotW / 2 : ((xs(x) - x0) / (x1 - x0)) * plotW);
+    const Y = (y) => padT + ((hi - y) / (hi - lo)) * plotH;
+    const yFmt = opt.yFmt ?? ((v) => num(v, 1));
+    ctx.strokeStyle = col.line; ctx.fillStyle = col.text; ctx.lineWidth = 1; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    const step = niceStep(hi - lo, 4);
+    for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
+      const yy = Math.round(Y(v)) + 0.5;
+      ctx.beginPath(); ctx.moveTo(axisW, yy); ctx.lineTo(axisW + plotW, yy); ctx.stroke();
+      ctx.fillText(yFmt(v, step), axisW - 6, yy);
+    }
+    ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    const xFmt = opt.xFmt ?? ((x) => String(x));
+    const ticks = opt.xTicks ?? [pts[0].x, pts[pts.length - 1].x];
+    for (const t of ticks) ctx.fillText(xFmt(t), Math.min(w - 20, Math.max(axisW + 14, X(t))), h - 4);
+    for (const l of opt.hlines ?? []) {
+      const yy = Math.round(Y(l.y)) + 0.5;
+      ctx.strokeStyle = l.color ?? col.text; ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(axisW, yy); ctx.lineTo(axisW + plotW, yy); ctx.stroke(); ctx.setLineDash([]);
+      if (l.label) { ctx.fillStyle = l.color ?? col.text; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; ctx.fillText(l.label, axisW + 4, yy - 2); }
+    }
+    const palette = [col.accent, col.gold, col.up, col.down];
+    let lx = axisW;
+    series.forEach((s, i) => {
+      const c = s.color ?? palette[i % palette.length];
+      ctx.strokeStyle = c; ctx.fillStyle = c; ctx.lineWidth = 2; ctx.setLineDash(s.dash ?? []);
+      ctx.beginPath();
+      s.points.forEach((p, j) => (j ? ctx.lineTo(X(p.x), Y(p.y)) : ctx.moveTo(X(p.x), Y(p.y))));
+      ctx.stroke(); ctx.setLineDash([]); ctx.lineWidth = 1;
+      if (s.points.length <= 12) for (const p of s.points) { ctx.beginPath(); ctx.arc(X(p.x), Y(p.y), 2.5, 0, 7); ctx.fill(); }
+      if (opt.legend) {
+        ctx.fillRect(lx, 8, 12, 3);
+        ctx.fillStyle = col.fg; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        ctx.fillText(s.name, lx + 16, 10);
+        lx += ctx.measureText(s.name).width + 30;
+      }
+    });
+    for (const m of opt.marks ?? []) {
+      const xx = X(m.x), yy = Y(m.y);
+      ctx.fillStyle = m.color ?? col.gold; ctx.strokeStyle = col.bg; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(xx, yy, 5, 0, 7); ctx.fill(); ctx.stroke(); ctx.lineWidth = 1;
+      ctx.fillStyle = col.fg; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+      ctx.fillText(m.label, Math.min(w - 30, Math.max(axisW + 30, xx)), yy - 8);
+    }
+    if (hover && hover.x > axisW && opt.hoverFmt) {
+      let best = null, bd = Infinity;
+      for (const p of pts) { const d = Math.abs(X(p.x) - hover.x); if (d < bd) { bd = d; best = p; } }
+      if (best) {
+        const txt = opt.hoverFmt(best);
+        ctx.font = '12px ui-monospace, monospace';
+        const tw = ctx.measureText(txt).width + 12;
+        const bx = Math.min(w - tw - 2, Math.max(2, X(best.x) - tw / 2));
+        ctx.fillStyle = 'rgba(11,15,23,.9)'; ctx.fillRect(bx, padT, tw, 18);
+        ctx.fillStyle = col.fg; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(txt, bx + 6, padT + 9);
+      }
+    }
+  };
+}
+
+/** Halbkreis-Sitzverteilung: parties [{short, color, seats, coalition}] in Reihenfolge links → rechts */
+export function hemicycle(parties, total) {
+  return (ctx, w, h, col) => {
+    const cx = w / 2, cy = h - 6;
+    const R = Math.min(w / 2 - 6, h - 12), r0 = R * 0.38;
+    const rows = Math.max(4, Math.round(Math.sqrt(total / 3.2)));
+    const radii = Array.from({ length: rows }, (_, i) => r0 + ((R - r0) * (i + 0.5)) / rows);
+    const sumR = radii.reduce((a, x) => a + x, 0);
+    const spots = [];
+    let left = total;
+    radii.forEach((r, i) => {
+      const n = i === rows - 1 ? left : Math.round((total * r) / sumR);
+      left -= n;
+      for (let k = 0; k < n; k++) {
+        const a = Math.PI - (Math.PI * (k + 0.5)) / n;
+        spots.push({ a, x: cx + r * Math.cos(a), y: cy - r * Math.sin(a) });
+      }
+    });
+    spots.sort((p, q) => q.a - p.a);
+    const dot = Math.max(1.5, Math.min(7, ((R - r0) / rows) * 0.38));
+    let i = 0;
+    for (const p of parties) {
+      for (let k = 0; k < p.seats && i < spots.length; k++, i++) {
+        const s = spots[i];
+        ctx.fillStyle = p.color;
+        ctx.beginPath(); ctx.arc(s.x, s.y, dot, 0, 7); ctx.fill();
+        if (p.coalition) { ctx.strokeStyle = col.fg; ctx.lineWidth = 1; ctx.stroke(); }
+      }
+    }
+    ctx.fillStyle = col.fg; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    ctx.font = 'bold 18px system-ui, sans-serif';
+    ctx.fillText(String(total), cx, cy - 18);
+    ctx.font = '12px system-ui, sans-serif'; ctx.fillStyle = col.text;
+    ctx.fillText(`Mehrheit ab ${Math.floor(total / 2) + 1}`, cx, cy - 2);
+  };
+}
+
 /** Linienchart (z. B. Battle-Verlauf in %) */
 export class LineChart extends Base {
   constructor(canvas) { super(canvas); this.series = []; this.opt = {}; }
@@ -186,4 +320,16 @@ export class LineChart extends Base {
     ctx.fillText(time(t0), 20, h - 3);
     ctx.fillText(time(t1), plotW - 20, h - 3);
   }
+}
+
+/** Zinskurve mit Markierungen bei 2 und 10 Jahren */
+export function curveChart(cv) {
+  if (!cv?.points?.length) return lineChart([], { empty: 'Keine Zinskurve' });
+  const tf = (T) => (T < 1 ? `${Math.round(T * 12)} M` : `${T} J`);
+  return lineChart([{ name: 'Rendite', points: cv.points.map((p) => ({ x: p.T, y: p.y })) }], {
+    xScale: Math.sqrt, xTicks: [0.25, 2, 5, 10, 30].filter((T) => cv.points.some((p) => p.T === T)), xFmt: tf,
+    yFmt: (v, step) => `${num(v, step < 0.1 ? 2 : 1)} %`,
+    marks: [{ x: 2, y: cv.y2, label: `2 J. ${num(cv.y2, 2)} %` }, { x: 10, y: cv.y10, label: `10 J. ${num(cv.y10, 2)} %` }],
+    hoverFmt: (p) => `${tf(p.x)}: ${num(p.y, 2)} %`,
+  });
 }

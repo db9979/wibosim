@@ -6,7 +6,7 @@ import { esc, $, $$, num, int, eur, pct, chg, countdown, now, when, syncClock, s
 import { initTrade, selectSymbol, subscribe, loadCompany, tradeHooks } from './js/trade.js';
 import { initDepot, showDepot } from './js/depot.js';
 import { initInfo, showTermine, showNews } from './js/info.js';
-import { initPolitics, showParliament, mergeParliament } from './js/politics.js';
+import { initPolitics, showParliament, mergeParliament, mergeGovernment, setPolTab } from './js/politics.js';
 import { initBattles, showBattles, loadBattles, onSpectate } from './js/battles.js';
 import { initClans, showClans, loadClan } from './js/clans.js';
 import { loadTournaments } from './js/tournaments.js';
@@ -47,7 +47,7 @@ function go(view, opt = {}) {
 
 function renderMore() {
   const items = [
-    ['termine', '📅', 'Termine & Morgenbriefing'], ['parlament', '🏛️', 'Parlament'], ['battles', '⚔️', 'Battles & Turniere'], ['clans', '🛡️', 'Clans & Fonds'],
+    ['termine', '📅', 'Termine & Morgenbriefing'], ['parlament', '🏛️', 'Politik & Parlament'], ['battles', '⚔️', 'Battles & Turniere'], ['clans', '🛡️', 'Clans & Fonds'],
     ['fortschritt', '⭐', 'Aufgaben, Ligen & Ranglisten'], ['community', '👥', 'Freunde & Posteingang'], ['news', '📰', 'Nachrichten & Konjunktur'],
   ];
   $('#v-mehr').innerHTML = `<div class="page"><div class="more-grid">
@@ -71,6 +71,15 @@ function renderHeader() {
   $('#seasonLbl').textContent = `Saison ${m.season?.n ?? ''}`;
   $('#repSeason').hidden = !m.reportingSeason;
   $('#timeMode').textContent = S.info?.timeModes?.[m.timeMode] ?? m.timeMode;
+  const po = m.politics;
+  const gov = $('#hGov');
+  if (po && gov) {
+    const coal = po.coalition?.length ? po.coalition.join('/') : 'ohne Mehrheit';
+    const html = `${esc(coal)} · ${esc(po.rating ?? '–')}${po.noConfidence ? ' · <span class="warn">MV</span>' : ''}`;
+    if (gov._h !== html) { gov.innerHTML = html; gov._h = html; }
+    $('#govStat').setAttribute('aria-label', `Regierung ${coal}, Rating ${po.rating ?? 'unbekannt'}${po.electionAt ? `, Wahl ${when(po.electionAt)}` : ''}${po.noConfidence ? ', Misstrauensvotum läuft' : ''}`);
+    $('#govSub').textContent = po.electionAt && po.electionAt > now() ? `Wahl in ${countdown(po.electionAt - now())}` : 'Regierung';
+  }
   tickClock();
 }
 
@@ -88,6 +97,7 @@ function tickClock() {
     $('#phaseSub').textContent = sub;
     $('#phase').setAttribute('aria-label', `${PHASE_SHORT[m.phase]}, ${sub}`);
     $('#hSeason').textContent = m.season ? `endet in ${countdown(m.season.endsAt - now())}` : '–';
+    if (m.politics?.electionAt && m.politics.electionAt > now()) $('#govSub').textContent = `Wahl in ${countdown(m.politics.electionAt - now())}`;
     const ban = $('#marketBanner');
     if (m.phase === 'closed' || m.phase === 'preopen') {
       ban.hidden = false;
@@ -135,8 +145,9 @@ function applyAuth(r) {
   S.profile = r.profile;
   S.portfolio = r.portfolio; S.battlePortfolio = r.battlePortfolio; S.battle = r.battle; S.fundPortfolio = r.fundPortfolio ?? null;
   if (r.parliament) mergeParliament(r.parliament, true);
+  if (r.government) mergeGovernment(r.government, true);
   S.battles = r.battles; S.quests = r.quests; S.inbox = r.inbox ?? { items: [], unread: 0 };
-  changed('profile', 'portfolio', 'battles', 'quests', 'inbox', 'parliament');
+  changed('profile', 'portfolio', 'battles', 'quests', 'inbox', 'parliament', 'government');
   renderUser();
   go(S.view, { keepScroll: true });
 }
@@ -144,7 +155,8 @@ function applyAuth(r) {
 function loggedOut() {
   S.profile = null; S.portfolio = null; S.battlePortfolio = null; S.battle = null; S.battles = null; S.quests = null; S.fundPortfolio = null; S.clan = null;
   S.league = null; S.friends = null; S.journal = null; S.inbox = { items: [], unread: 0 }; S.account = 'main';
-  changed('profile', 'portfolio', 'inbox', 'battles', 'quests');
+  if (S.government) S.government = { ...S.government, me: null };
+  changed('profile', 'portfolio', 'inbox', 'battles', 'quests', 'government');
   renderUser();
   go(S.view, { keepScroll: true });
 }
@@ -185,8 +197,9 @@ function wire() {
   });
   on('hello', (m) => {
     S.news = m.news ?? []; S.events = m.events ?? []; S.leaderboard = m.leaderboard; S.motd = m.motd;
-    if (S.info) { S.info.battleModes ??= m.battleModes; S.info.sectors ??= m.sectors; }
+    if (S.info) { S.info.battleModes ??= m.battleModes; S.info.sectors ??= m.sectors; S.info.assetClasses ??= m.assetClasses; }
     if (m.parliament) mergeParliament(m.parliament);
+    if (m.government) mergeGovernment(m.government);
     applyMarket(m.market);
     changed('news', 'events', 'leaderboard');
     if (m.motd && store.get('motd') !== m.motd) { toast(m.motd, 'info', { title: 'Willkommen' }); store.set('motd', m.motd); }
@@ -210,6 +223,7 @@ function wire() {
   on('news', (m) => { S.news = [m.news, ...S.news.filter((n) => n.id !== m.news.id)].slice(0, 100); changed('news'); });
   on('event', (m) => { S.events = [m.event, ...S.events].slice(0, 200); changed('events'); });
   on('parliament', (m) => mergeParliament(m.parliament));
+  on('government', (m) => mergeGovernment(m.government));
   on('inbox', onInboxItem);
   on('comment', (m) => onComment(m.comment));
   on('commentDeleted', (m) => onCommentDeleted(m.id));
@@ -273,6 +287,7 @@ document.addEventListener('click', (e) => {
   else if (act === 'login') { closeAllModals(); openAuth(); }
   else if (act === 'tutorial') { closeAllModals(); runTour(); }
   else if (act === 'reconnect') reconnectNow();
+  else if (act === 'polTab') { closeAllModals(); setPolTab(a.dataset.tab); go('parlament'); }
   else if (act === 'closeAnnounce') $('#announce').hidden = true;
 });
 
