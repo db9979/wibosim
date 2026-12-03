@@ -437,7 +437,7 @@ export class Government {
   // ================================================================ Haushalt
   riskPremium() {
     const b = this.budget;
-    return Math.max(0, (b.debt - 80) * 0.025) + Math.max(0, (b.deficit - 3) * 0.25) + (b.crisis ? 0.5 : 0);
+    return Math.max(0, (b.debt - 80) * 0.025) + Math.max(0, (b.deficit - 3) * 0.15) + (b.crisis ? 0.3 : 0);
   }
 
   /** Gesetz tritt in Kraft: Haushaltswirkung (in % des BIP p. a.) */
@@ -455,7 +455,7 @@ export class Government {
     b.deficit = fin(b.structural + 0.5 * (TREND_GDP - pub.gdp) + 0.25 * (pub.unemployment - 5.8) + interest, b.deficit);
     const nominal = fin((pub.gdp + pub.inflation) / 100, 0.03);
     b.debt = clamp(fin(b.debt + (b.deficit - b.debt * nominal) * dtYears, b.debt), 10, 250);
-    b.structural += (0.6 - b.structural) * 0.15 * dtYears;          // Konsolidierung über die Jahre
+    b.structural += (-1 - b.structural) * 6 * dtYears;              // Konsolidierung Richtung Primärüberschuss: neue Lasten werden binnen etwa einer Saison gegenfinanziert
     const before = b.rating;
     const rp = this.riskPremium();
     b.rating = ratingOf(rp);

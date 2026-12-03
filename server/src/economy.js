@@ -346,7 +346,7 @@ export class Economy {
     for (const s of g.stocks.values()) {
       if (s.kind !== 'stock') continue;
       let impact = n.sentiment * 0.004;
-      if (n.sectors.includes(s.sector)) impact += (a.sectorImpact?.[s.sector] ?? n.sentiment) * rnd(0.008, 0.025);
+      if (n.sectors.includes(s.sector)) impact += (a.sectorImpact?.[s.sector] ?? n.sentiment) * rnd(0.004, 0.012);
       impact = (impact + (sectorEff[s.sector] ?? 0)) * scale;
       if (!impact) continue;
       this.shiftFair(s, 1 + impact);
@@ -365,7 +365,7 @@ export class Economy {
       affected.add(sym);
       if (Math.abs(imp) > 0.012 && Math.random() < 0.5) startInstitutional(s, imp > 0 ? 'buy' : 'sell', Math.abs(imp) * 30);
     };
-    inst('OEL', 0.03 * t('oil') + 0.012 * t('risk') + 0.006 * t('growth'));
+    inst('OEL', 0.04 * t('oil') + 0.012 * t('risk') + 0.006 * t('growth'));
     inst('GOLD', 0.02 * t('gold') + 0.015 * t('risk') + 0.008 * t('inflation') - 0.006 * t('rates'));
     inst('USD', 0.012 * t('usd') + 0.004 * t('risk') + 0.002 * t('tariffs'));
     // Anleihen: höhere Zinsen/Inflation drücken den Kurs, Krisen treiben Anleger in sichere Staatsanleihen
@@ -377,13 +377,13 @@ export class Economy {
     inst('WIBC', 0.01 * n.sentiment - 0.01 * t('rates') - 0.004 * t('risk'));
     if (Math.abs(t('oil')) >= 0.6 && (a.strength ?? 0) >= 0.6 && !a.followUp) {
       const s = g.stocks.get('OEL');
-      if (s) this.revalue(() => { s.asset.supply = (s.asset.supply ?? 0) + 0.04 * t('oil') * k; });
+      if (s) this.revalue(() => { s.asset.supply = (s.asset.supply ?? 0) + 0.015 * t('oil') * k; });
     }
 
     for (const sec of n.sectors) {
       const v = a.sectorImpact?.[sec] ?? n.sentiment;
-      this.macro.sectorMood[sec] = clamp(this.macro.sectorMood[sec] + v * 0.3 * Math.min(1, scale), -1, 1);
-      if (Math.abs(v) >= 0.5 && !a.followUp) this.cascade(sec, v * 0.008 * k, SECTORS[sec].name);
+      this.macro.sectorMood[sec] = clamp(this.macro.sectorMood[sec] + v * 0.15 * Math.min(1, scale), -1, 1);
+      if (Math.abs(v) >= 0.8 && !a.followUp) this.cascade(sec, v * 0.008 * k, SECTORS[sec].name);
     }
     for (const [sec, v] of Object.entries(sectorEff)) if (!n.sectors.includes(sec)) this.macro.sectorMood[sec] = clamp(this.macro.sectorMood[sec] + v * 8 * Math.min(1, scale), -1, 1);
     this.macro.sentiment = clamp(this.macro.sentiment + n.sentiment * 0.1 * Math.min(1, scale), -1, 1);

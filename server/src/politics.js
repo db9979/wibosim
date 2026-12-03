@@ -361,7 +361,7 @@ export class Politics {
     for (const law of this.laws) {
       if (law.applied || this.g.day < law.inForceDay) continue;
       law.applied = true;
-      for (const [k, d] of Object.entries(law.macro ?? {})) if (k in this.g.macro.eqShift) this.g.macro.eqShift[k] += d * 2;
+      for (const [k, d] of Object.entries(law.macro ?? {})) if (k in this.g.macro.eqShift) this.g.macro.eqShift[k] += d * 0.6;
       this.gov?.applyCost(law.cost);
       this.g.log('policy', `In Kraft getreten: ${law.title}${law.cost ? ` (Haushalt ${law.cost > 0 ? '+' : ''}${law.cost.toFixed(2)} % des BIP p. a.)` : ''}`);
     }
