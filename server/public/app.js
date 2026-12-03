@@ -18,6 +18,7 @@ import { initTheme, setTheme } from './js/theme.js';
 import { initVersion, mountVersion } from './js/version.js';
 import { initNextStep, renderNextStep } from './js/nextstep.js';
 import { initBug } from './js/bug.js';
+import { initHuman, announceClient } from './js/human.js';
 import { initHelp, showHandbook, hintsForView, firstTime } from './js/help.js';
 
 const PHASE_SHORT = { closed: 'Börse geschlossen', preopen: 'Vorbörse', opening: 'Eröffnungsauktion', continuous: 'Fortlaufender Handel', closing: 'Schlussauktion' };
@@ -148,6 +149,7 @@ async function authWithToken(isNew = false) {
   try {
     const r = await request('auth', { token });
     applyAuth(r);
+    announceClient(r);
     loadFriends();
     if (isNew) toast(`Willkommen, ${r.profile.name}!`, 'ok');
     if (r.profile.novice && !tourRunning) runTour();
@@ -334,6 +336,7 @@ async function main() {
   initSocial(go);
   initNextStep();
   initBug();
+  initHuman();
   initHelp(go);
   sub('tutorial', () => runTour());
   sub('profile', () => { renderUser(); if (S.view === 'mehr') renderMore(); });

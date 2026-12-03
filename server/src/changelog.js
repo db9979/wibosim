@@ -11,6 +11,7 @@ export const CHANGELOG = [
       { type: 'neu', text: '„Warum bewegt sich der Kurs?“ auf jeder Wertpapier-Seite: Nachrichten, Quartalszahlen, Zinsentscheide, Gesetze und Unternehmensereignisse mit ihrem ungefähren Beitrag.' },
       { type: 'neu', text: 'Klartext im Orderticket: In einem Satz steht, was mit deiner Order passiert – Preis, Kosten, Gebühren und was danach im Depot liegt, bei Leerverkäufen mit Leihzins und Sicherheit.' },
       { type: 'neu', text: '„Neu für dich“: Beim ersten Kontakt mit Abendhandel, Leerverkauf, Anleihen, WiboCoin, Hauptversammlungen oder Politik gibt es einen kurzen Hinweis mit Link zur Erklärung.' },
+      { type: 'neu', text: 'Faires Spiel: Eine Bot-Erkennung achtet darauf, dass Menschen spielen – nicht Skripte oder ferngesteuerte Browser. Bei Verdacht bittest du nur kurz per Klick um Bestätigung, dass du selbst spielst.' },
       { type: 'neu', text: 'Käfer-Knopf 🐞: Fehler melden mit Beschreibung, optionalem Screenshot, Protokoll und Fehlermeldungen – du siehst vorher genau, was gesendet wird. Die Meldung geht per E-Mail an die Spielleitung.' },
     ],
   },

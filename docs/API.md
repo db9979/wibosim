@@ -323,3 +323,18 @@ Gruppe „KI-Auswertung“: `news.llmEnabled`, `news.llmUrl` (OpenAI-kompatibel,
   Einstellung `bugTo` (`ADMIN_EMAIL`) bzw. alle Admins mit E-Mail-Adresse.
 - **Admin**: `GET /api/admin/bugs` (Liste), `GET /api/admin/bugs/:id`, `GET /api/admin/bugs/:id/screenshot`,
   `POST /api/admin/bugs/:id/done` (`{done}`), `DELETE /api/admin/bugs/:id` (im Audit-Log).
+
+## Bot-Erkennung
+
+- Bewertete Befehle (`WATCHED` in `botguard.js`): `order, cancel, cancelAll, tender, ipoSubscribe, agmVote, predictTip, vote,
+  electionVote, challenge, respond, rematch, queue, alertAdd, analysisPost, analysisLike, comment, follow, lobby`.
+  Der offizielle Client hängt `hi` an (Anzahl echter Maus-/Tastatur-/Touch-Eingaben seit dem letzten solchen Befehl).
+- Client → Server: `clientEnv {wd}` (nach `auth`; `wd` = `navigator.webdriver`) → `{check}`;
+  `humanCheck {nonce, ms, trusted}` → `{check, passed}`.
+- Bei Verdacht und Maßnahme „pruefen“ wird ein bewerteter Befehl abgelehnt: `reply {ok: false, error, humanCheck: nonce}`;
+  zusätzlich Server → Client `humanCheck {nonce}` an alle Verbindungen des Spielers (`nonce: null` = erledigt).
+  `auth`-Antwort enthält `humanCheck` (ausstehende Bestätigung oder `null`).
+- Admin: `GET /api/admin/bots` → `{list[{id, name, score, level, signals[], ok, banned, online}], log[], signals, enabled, action, threshold}`;
+  `POST /api/admin/bots/:id {action: 'botOk'|'botWatch'|'botReset'}` (im Audit-Log).
+- Einstellungen (Gruppe „Bot-Erkennung“): `botDetect` (`BOT_DETECT=off`), `botAction` (`BOT_ACTION`: melden|pruefen|bremsen|pausieren),
+  `botThreshold`, `botBurst`, `botPerMin`, `botSlowPerMin`. Zustand je Spieler in `player.bot` und `player.botOk`.

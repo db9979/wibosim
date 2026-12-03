@@ -14,6 +14,7 @@ import { VERSION, CHANGELOG, UpdateCheck, versionLabel } from './version.js';
 import { settings, updateSettings, publicSettings, DATA_DIR, TIME_MODES } from './settings.js';
 import { sendMail, mailEnabled } from './mailer.js';
 import { BugReports, hookServerLog } from './bugreport.js';
+import { BotGuard, BOT_SIGNALS } from './botguard.js';
 hookServerLog();
 import { SECTORS } from './world.js';
 import { ACHIEVEMENTS } from './achievements.js';
@@ -149,6 +150,23 @@ function portfolioMsg(p) {
   setTimeout(loop, open ? settings.game.tickMs : settings.game.tickClosedMs);
 })();
 
+// ------------------------------------------------------------ Bot-Erkennung
+/** E-Mail-Empfänger für Meldungen an die Spielleitung */
+const adminMails = () => (settings.smtp.bugTo ? settings.smtp.bugTo.split(/[,;\s]+/).filter(Boolean) : [...game.players.values()].filter((p) => p.isAdmin && p.email).map((p) => p.email));
+const guard = new BotGuard({
+  cfg: () => settings.game,
+  dirty: (p) => game.markDirty(p),
+  notifyAdmins: (subject, text) => {
+    for (const a of game.players.values()) if (a.isAdmin) game.notify(a.id, { kind: 'admin', title: subject, text: 'Details im Admin-Menü unter „Bot-Erkennung“.' });
+    if (mailEnabled()) for (const to of adminMails()) sendMail(to, subject, text).catch(() => {});
+  },
+  onFlag: (p, e) => {
+    store.audit('Bot-Erkennung', 'botFlag', { player: p.name, score: e.score, action: e.action });
+    if (e.action === 'pruefen') sendTo(p.id, { type: 'humanCheck', nonce: guard.status(p).check });
+  },
+});
+setInterval(() => guard.cleanup(), 3_600_000).unref();
+
 // ------------------------------------------------------------ Gemeinsame Aktionen (WebSocket & REST)
 const need = (p) => { if (!p) throw new Error('Bitte anmelden'); return p; };
 
@@ -185,6 +203,8 @@ const MAX_CONN_PER_PLAYER = 10;
 /** @type {Record<string, (p: any, m: any) => any>} */
 const ACTIONS = {
   // Handel
+  clientEnv: (p, m) => guard.clientEnv(need(p), { wd: m.wd === true }),
+  humanCheck: (p, m) => guard.humanCheck(need(p), { nonce: String(m.nonce ?? ''), ms: Number(m.ms), trusted: m.trusted === true }),
   order: (p, m) => ({ order: game.placeOrder(need(p), { ...m, type: m.orderType ?? m.type }) }),
   cancel: (p, m) => { game.cancelOrder(need(p), m.orderId); return {}; },
   cancelAll: (p, m) => { const acc = game.resolveAccount(need(p), m.account); game.ex.cancelAll(acc.id); return {}; },
@@ -359,6 +379,7 @@ app.post('/api/action/:name', apiLimit, optAuth, wrap((req) => {
   const fn = Object.hasOwn(ACTIONS, req.params.name) ? ACTIONS[req.params.name] : null;
   if (!fn) throw new Error('Unbekannte Aktion');
   if (req.player && !playerAllowed(req.player.id)) throw new Error('Zu viele Anfragen – bitte langsamer');
+  if (req.player) guard.action(req.player, req.params.name, req.body ?? {}, { rest: true });
   return fn(req.player ?? null, req.body ?? {});
 }));
 
@@ -404,9 +425,23 @@ app.post('/api/admin/testmail', admin, async (req, res) => {
 // Fehlerberichte („Käfer“): Ablage im Datenordner + E-Mail an den Admin
 const bugs = new BugReports({
   dir: DATA_DIR, sendMail, mailEnabled,
-  admins: () => (settings.smtp.bugTo ? settings.smtp.bugTo.split(/[,;\s]+/).filter(Boolean) : [...game.players.values()].filter((p) => p.isAdmin && p.email).map((p) => p.email)),
+  admins: adminMails,
   version: () => versionLabel(),
 });
+// Bot-Erkennung im Admin-Menü
+app.get('/api/admin/bots', admin, wrap(() => ({
+  list: [...game.players.values()].filter((p) => !p.rival && (p.botOk || (p.bot && guard.view(p)?.score > 0))).map((p) => ({ id: p.id, name: p.name, banned: !!p.banned, online: game.isOnline?.(p.id) ?? false, ...guard.view(p) ?? { score: 0, level: 'ok', signals: [] }, ok: !!p.botOk })).sort((a, b) => b.score - a.score),
+  log: guard.log.slice(0, 50), signals: Object.fromEntries(Object.entries(BOT_SIGNALS).map(([k, v]) => [k, v.label])),
+  enabled: settings.game.botDetect, action: settings.game.botAction, threshold: settings.game.botThreshold,
+})));
+app.post('/api/admin/bots/:id', admin, wrap((req) => {
+  const p = game.players.get(req.params.id);
+  guard.admin(p, String(req.body?.action ?? ''));
+  store.audit(req.player.name, String(req.body?.action), { player: p.name });
+  if (req.body?.action !== 'botWatch') sendTo(p.id, { type: 'humanCheck', nonce: null });
+  return { ok: true };
+}));
+
 const bugLimit = rateLimit(6, 3_600_000, 'Zu viele Fehlerberichte von diesem Anschluss – bitte später erneut versuchen');
 app.post('/api/bugreport', bugLimit, optAuth, wrap((req) => bugs.submit(req.player ?? null, req.ip, req.body ?? {})));
 app.get('/api/admin/bugs', admin, wrap(() => ({ list: bugs.list(), mailEnabled: mailEnabled() })));
@@ -441,7 +476,7 @@ const BUCKET_MAX = 40, BUCKET_RATE = 15; // Nachrichten: Burst 40, danach 15/s
 
 wss.on('connection', (ws, req) => {
   const ip = (app.get('trust proxy') ? String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim() : '') || req.socket.remoteAddress || '';
-  clients.set(ws, { playerId: null, symbol: 'NVLT', spectate: null, bucket: BUCKET_MAX, last: Date.now(), alive: true, ip, replies: new Map() });
+  clients.set(ws, { origin: req.headers.origin ?? '', ua: String(req.headers['user-agent'] ?? '').slice(0, 200), playerId: null, symbol: 'NVLT', spectate: null, bucket: BUCKET_MAX, last: Date.now(), alive: true, ip, replies: new Map() });
   ws.on('pong', () => { const c = clients.get(ws); if (c) c.alive = true; });
   send(ws, {
     type: 'hello', market: game.marketView(), news: game.news.slice(0, 30), events: game.events.slice(0, 30),
@@ -490,7 +525,9 @@ wss.on('connection', (ws, req) => {
           if (open >= MAX_CONN_PER_PLAYER) return reply(false, { error: `Zu viele gleichzeitige Verbindungen (höchstens ${MAX_CONN_PER_PLAYER}) – bitte andere Tabs schließen` });
           c.playerId = pl.id;
           game.noteIp(pl, c.ip);
+          guard.connect(pl, { origin: c.origin, ua: c.ua });
           return reply(true, {
+            humanCheck: guard.status(pl).check,
             profile: game.profile(pl), ...portfolioMsg(pl), type: 'reply', parliament: game.pol.view(pl.id), government: game.gov.view(pl),
             battles: game.bat.mine(pl.id), quests: game.prog.quests(pl), inbox: game.social.inbox(pl),
           });
@@ -510,12 +547,16 @@ wss.on('connection', (ws, req) => {
         default: {
           const fn = Object.hasOwn(ACTIONS, m.type) ? ACTIONS[m.type] : null;
           if (!fn) throw new Error('Unbekannter Befehl');
+          if (p) guard.action(p, m.type, m);
           const r = fn(p, m) ?? {};
           const { type: _t, ...rest } = r;
           return remember(true, rest);
         }
       }
-    } catch (e) { (replayKey ? remember : reply)(false, { error: e.message }); }
+    } catch (e) {
+      if (e.humanCheck) { if (p) sendTo(p.id, { type: 'humanCheck', nonce: e.humanCheck }); return reply(false, { error: e.message, humanCheck: e.humanCheck }); }
+      (replayKey ? remember : reply)(false, { error: e.message });
+    }
   });
   ws.on('close', () => clients.delete(ws));
   ws.on('error', () => clients.delete(ws));

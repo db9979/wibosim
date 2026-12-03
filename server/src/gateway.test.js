@@ -160,3 +160,30 @@ test('Doppelt gesendete Anfrage (gleiche reqId) wird nur einmal ausgeführt; Rat
   assert.ok(conns.some((c) => c.msgs.some((m) => m.type === 'error' && /langsamer/.test(m.error))), 'Limit je Spieler greift');
   for (const c of conns) c.ws.close();
 });
+
+test('Bot-Erkennung: Skript-Client ohne Browser wird markiert, um Bestätigung gebeten und im Admin-Menü gelistet', async () => {
+  const r = await json('/api/register', { method: 'POST', body: JSON.stringify({ name: 'Skriptie', password: 'geheim123' }) });
+  const { ws, msgs } = await connect();
+  ws.send(JSON.stringify({ type: 'auth', token: r.body.token, reqId: 1 }));
+  await waitFor(msgs, (m) => m.reqId === 1);
+  let check = null;
+  for (let i = 0; i < 12 && !check; i++) {
+    ws.send(JSON.stringify({ type: 'cancel', orderId: 'x', reqId: 100 + i }));
+    const rep = await waitFor(msgs, (m) => m.reqId === 100 + i);
+    if (rep.humanCheck) check = rep;
+  }
+  assert.ok(check, 'Menschen-Bestätigung verlangt');
+  assert.match(check.error, /bestätige/);
+  // per Skript „geklickt“ besteht nicht
+  ws.send(JSON.stringify({ type: 'humanCheck', nonce: check.humanCheck, ms: 3, trusted: false, reqId: 200 }));
+  const hc = await waitFor(msgs, (m) => m.reqId === 200);
+  assert.equal(hc.passed, false);
+  ws.close();
+  const login = await json('/api/login', { method: 'POST', body: JSON.stringify({ name: 'Gateway', password: 'geheim123' }) });
+  const list = await json('/api/admin/bots', { headers: { authorization: `Bearer ${login.body.token}` } });
+  assert.equal(list.status, 200);
+  const me = list.body.list.find((b) => b.name === 'Skriptie');
+  assert.ok(me && me.level === 'verdacht', 'im Admin-Menü als Verdacht gelistet');
+  const ok = await json(`/api/admin/bots/${encodeURIComponent(me.id)}`, { method: 'POST', body: JSON.stringify({ action: 'botOk' }), headers: { authorization: `Bearer ${login.body.token}` } });
+  assert.equal(ok.status, 200);
+});

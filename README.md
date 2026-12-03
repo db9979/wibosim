@@ -59,6 +59,16 @@ Standardmäßig läuft das Spiel **in Echtzeit zu echten Börsenzeiten**: Man ka
 - **Käfer-Knopf 🐞**: Spieler melden Fehler mit Screenshot, Client-Protokoll und Fehlermeldungen. Der Bericht wird
   auf dem Server gespeichert (Admin-Menü → Fehlerberichte) und per E-Mail an die Spielleitung geschickt.
 
+**Faires Spiel: Bot-Erkennung**
+- Erkennt Konten, die von Skripten, Bots oder ferngesteuerten Browsern gesteuert werden: Verbindung ohne Browser,
+  Skript- oder Headless-Kennung, WebDriver, Handelsbefehle ohne Maus-/Tastatur-/Touch-Eingabe, übermenschliches Tempo,
+  maschinell gleichmäßige Abstände, Dauerbetrieb rund um die Uhr, Nutzung der REST-Schnittstelle für Spielaktionen.
+- Jedes Signal bringt Punkte, die mit 24 Stunden Halbwertszeit abklingen; erst mehrere Signale zusammen ergeben einen
+  Verdacht (Standard: 60 Punkte). Dann wird die Spielleitung benachrichtigt (im Spiel und per E-Mail) und – einstellbar –
+  eine **Menschen-Bestätigung** verlangt (ein echter Klick auf einen zufällig platzierten Knopf), gebremst oder der
+  Handel pausiert. Im Admin-Menü unter **Bot-Erkennung**: Punkte und Gründe je Konto, „unbedenklich“ (z. B. für erlaubte
+  Test-Skripte), zurücksetzen oder sperren. Computergesteuerte Rivalen sind ausgenommen.
+
 **Echte Nachrichten**
 - RSS-Feeds (Standard: Tagesschau, DW) werden alle paar Minuten abgerufen und ausgewertet. Die Auswertung erkennt
   ganze Wörter auch in Komposita („Strafzölle“, „Stahlwerke“), **Verneinungen** („keine Rezession“), Verstärker
@@ -319,6 +329,7 @@ server/src/
   newsanalysis.js   Auswertung von Meldungen (Regelwerk, optional Sprachmodell)
   version.js        Version, Build, Update-Prüfung · changelog.js  Änderungsprotokoll für Spieler
   causes.js         „Warum bewegt sich der Kurs?“ – Ursachen der Bewertungsänderungen
+  botguard.js       Bot-Erkennung (Signale, Punkte, Menschen-Bestätigung)
   bugreport.js      Fehlerberichte (Speicherung, Schwärzung, E-Mail an Admins)
   bots.js, accounts.js, achievements.js, mailer.js, reports.js, settings.js, migrate.js
 server/public/      Browser-Client und Admin-Menü

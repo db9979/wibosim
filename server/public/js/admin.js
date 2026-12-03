@@ -531,6 +531,42 @@ async function showBug(id) {
   });
 }
 
+// ---------------------------------------------------------------- Bot-Erkennung
+let bots = null;
+const BOT_LEVEL = { verdacht: '<span class="badge-s short">Verdacht</span>', auffaellig: '<span class="badge-s halt">auffällig</span>', ok: '<span class="badge-s">unauffällig</span>' };
+async function loadBots() {
+  try { bots = await api('/api/admin/bots'); } catch (e) { toast(e.message, 'err'); bots = { list: [], log: [] }; }
+  const n = bots.list.filter((b) => b.level === 'verdacht' && !b.ok && !b.banned).length;
+  const c = $('#botCount'); if (c) { c.hidden = !n; c.textContent = String(n); }
+  if (sec === 'bots') $('#sec-bots').innerHTML = botsHtml();
+}
+function botsHtml() {
+  if (!bots) return '<p class="muted">Lade …</p>';
+  const ACT = { melden: 'nur melden', pruefen: 'Menschen-Bestätigung verlangen', bremsen: 'bremsen', pausieren: 'Handel pausieren' };
+  const head = bots.enabled
+    ? `<p class="small">Aktiv · Verdacht ab <b>${int(bots.threshold)}</b> Punkten · Maßnahme: <b>${esc(ACT[bots.action] ?? bots.action)}</b> (änderbar unter Einstellungen → Bot-Erkennung). Punkte klingen mit einer Halbwertszeit von 24 Stunden ab. Computergesteuerte Rivalen sind ausgenommen.</p>`
+    : '<p class="small"><b>Die Bot-Erkennung ist ausgeschaltet</b> (Einstellungen → Bot-Erkennung).</p>';
+  const rows = bots.list.map((b) => `<tr><td><b>${esc(b.name)}</b>${b.banned ? ' <span class="badge-s short">gesperrt</span>' : ''}${b.online ? ' <span class="online">●</span>' : ''}</td>
+    <td class="num">${int(b.score)}</td><td>${b.ok ? '<span class="badge-s earn">unbedenklich</span>' : BOT_LEVEL[b.level] ?? ''}</td>
+    <td class="small">${(b.signals ?? []).map((s) => `${esc(s.label)} <span class="muted">(${int(s.pts)} P.${s.detail ? `, ${esc(s.detail)}` : ''})</span>`).join('<br>') || '–'}</td>
+    <td><div class="row-actions">
+      ${b.ok ? `<button type="button" class="btn ghost small" data-a="botWatch" data-id="${esc(b.id)}">Wieder prüfen</button>` : `<button type="button" class="btn ghost small" data-a="botOk" data-id="${esc(b.id)}" data-name="${esc(b.name)}">Unbedenklich</button>`}
+      <button type="button" class="btn ghost small" data-a="botReset" data-id="${esc(b.id)}">Punkte zurücksetzen</button>
+      ${b.banned ? '' : `<button type="button" class="btn sell small" data-p="ban" data-id="${esc(b.id)}" data-name="${esc(b.name)}">Sperren</button>`}
+    </div></td></tr>`).join('');
+  return `<div class="card"><h2 class="card-h">Bot-Erkennung <button type="button" class="btn ghost small" data-a="botReload">Aktualisieren</button></h2><div class="body">${head}
+    ${bots.list.length ? `<div class="scroll-x"><table><thead><tr><th>Spieler</th><th class="num">Punkte</th><th>Stufe</th><th>Auffälligkeiten</th><th>Aktionen</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">Keine auffälligen Konten.</p>'}
+    </div></div>
+    <div class="card"><h2 class="card-h">Letzte Meldungen</h2><div class="body">${(bots.log ?? []).map((e) => `<p class="small">${when(e.ts)} – <b>${esc(e.name)}</b> (${int(e.score)} P.): ${esc(e.signals.join(' · '))}</p>`).join('') || '<p class="muted">Keine.</p>'}</div></div>
+    <div class="card"><h2 class="card-h">Woran Bots erkannt werden</h2><div class="body small"><ul>${Object.values(bots.signals ?? {}).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
+    <p class="muted">Einzelne Signale reichen nicht für einen Verdacht – erst mehrere zusammen. Wer die Menschen-Bestätigung besteht, verliert den Großteil der Punkte.</p></div></div>`;
+}
+async function botAction(a) {
+  const id = a.dataset.id;
+  if (a.dataset.a === 'botOk' && !await ask({ title: `${a.dataset.name} als unbedenklich markieren?`, text: 'Das Konto wird von der Bot-Erkennung ausgenommen (z. B. für erlaubte Test-Skripte).', ok: 'Markieren' })) return;
+  try { await api(`/api/admin/bots/${encodeURIComponent(id)}`, { method: 'POST', body: { action: a.dataset.a } }); toast('Gespeichert.', 'ok'); loadBots(); } catch (e) { toast(e.message, 'err'); }
+}
+
 async function render() {
   for (const s of $$('.asec')) s.hidden = s.id !== `sec-${sec}`;
   for (const b of $$('#aNav [data-sec]')) { if (b.dataset.sec === sec) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
@@ -543,6 +579,7 @@ async function render() {
   else if (sec === 'moderation') el.innerHTML = moderationHtml();
   else if (sec === 'log') el.innerHTML = await logHtml();
   else if (sec === 'bugs') { el.innerHTML = bugsHtml(); loadBugs(); }
+  else if (sec === 'bots') { el.innerHTML = botsHtml(); loadBots(); }
 }
 
 document.addEventListener('click', async (e) => {
@@ -558,6 +595,8 @@ document.addEventListener('click', async (e) => {
   if (act === 'saveSettings') saveSettings();
   else if (act === 'resetSettings') render();
   else if (act === 'bugReload') loadBugs();
+  else if (act === 'botReload') loadBots();
+  else if (['botOk', 'botWatch', 'botReset'].includes(act)) botAction(a);
   else if (act === 'bugShow') showBug(a.dataset.id);
   else if (act === 'testmail') sendTestMail($('#testTo'));
   else if (act === 'testmail2') sendTestMail($('#testTo2'));
@@ -593,6 +632,7 @@ async function main() {
   try {
     await loadOverview();
     loadBugs();
+    loadBots();
     try { const me = await api('/api/action/me', { method: 'POST', body: {} }); $('#aWho').textContent = `Angemeldet als ${me.profile?.name ?? 'Admin'}`; } catch { $('#aWho').textContent = 'Angemeldet als Admin'; }
   } catch (e) {
     gate(`<p>${esc(e.message)}.</p><p>Nur Admins haben Zugriff. Gibt es noch keinen Admin, kannst du im Spiel unter <b>Profil → Admin einrichten</b> den Einrichtungscode aus dem Server-Log eingeben.</p><p><a class="btn" href="/">Zum Spiel</a></p>`);

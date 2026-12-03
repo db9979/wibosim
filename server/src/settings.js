@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DEFAULT_FEEDS } from './news.js';
 import { BATTLE_MODES } from './battles.js';
+import { BOT_ACTIONS } from './botguard.js';
 
 export const DATA_DIR = process.env.DATA_DIR ?? path.resolve('data');
 const FILE = path.join(DATA_DIR, 'settings.json');
@@ -79,6 +80,12 @@ const GAME_SCHEMA = {
   recallsEnabled:  [true, { group: 'Leerverkauf & Margin', label: 'Wertpapier-Rückrufe' }],
   // Aufsicht
   regulatorEnabled:[true, { group: 'Börsenaufsicht', label: 'Börsenaufsicht aktiv' }],
+  botDetect:       [process.env.BOT_DETECT !== 'off', { group: 'Bot-Erkennung', label: 'Bot- und Skript-Erkennung für Spielerkonten' }],
+  botAction:       [process.env.BOT_ACTION ?? 'pruefen', { group: 'Bot-Erkennung', label: 'Maßnahme bei Verdacht', enum: BOT_ACTIONS }],
+  botThreshold:    [60, { group: 'Bot-Erkennung', label: 'Schwelle für Verdacht (Hälfte = auffällig)', unit: 'Punkte', min: 10, max: 100 }],
+  botBurst:        [5, { group: 'Bot-Erkennung', label: 'Tempo-Signal ab', unit: 'Befehle/Sekunde', min: 2, max: 50 }],
+  botPerMin:       [45, { group: 'Bot-Erkennung', label: 'Dauer-Signal ab', unit: 'Befehle/Minute', min: 5, max: 600 }],
+  botSlowPerMin:   [6, { group: 'Bot-Erkennung', label: 'Maßnahme „Bremsen“: erlaubte Aktionen', unit: 'pro Minute', min: 1, max: 60 }],
   fineRate:        [num('FINE_RATE', 0.02), { group: 'Börsenaufsicht', label: 'Bußgeld je Verstoß (ab 2.)', unit: 'Anteil Depot', min: 0, max: 0.5 }],
   // Politik
   quorum:          [3, { group: 'Politik', label: 'Quorum: Mindestzahl Spielerstimmen', unit: 'Stimmen', min: 1, max: 1000 }],

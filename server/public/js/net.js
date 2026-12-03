@@ -78,7 +78,11 @@ export function connect() {
       if (!p) return;
       pending.delete(m.reqId);
       clearTimeout(p.timer);
-      if (m.ok) p.resolve(m); else p.reject(new Error(m.error || 'Fehler'));
+      if (m.ok) p.resolve(m);
+      else {
+        if (m.humanCheck) emit('humanCheck', { nonce: m.humanCheck });
+        p.reject(new Error(m.error || 'Fehler'));
+      }
       return;
     }
     emit(m.type, m);
@@ -110,6 +114,12 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
  * Anfrage über den WebSocket; liefert die Antwortdaten oder wirft Error(Fehlertext).
  * @param {string} type @param {object} [data]
  */
+// Echte Eingaben (Maus, Tastatur, Touch) zählen – der Server erkennt daran Skripte, die ohne Bedienung handeln
+let humanInputs = 0;
+for (const t of ['pointerdown', 'keydown', 'touchstart']) addEventListener(t, (e) => { if (e.isTrusted) humanInputs++; }, { capture: true, passive: true });
+const WATCHED = new Set(['order', 'cancel', 'cancelAll', 'tender', 'ipoSubscribe', 'agmVote', 'predictTip', 'vote', 'electionVote',
+  'challenge', 'respond', 'rematch', 'queue', 'alertAdd', 'analysisPost', 'analysisLike', 'comment', 'follow', 'lobby']);
+
 export function request(type, data = {}) {
   return new Promise((resolve, reject) => {
     if (!ws || ws.readyState !== 1) { reject(new Error('Keine Verbindung zum Server')); return; }
@@ -122,7 +132,9 @@ export function request(type, data = {}) {
       reject: (e) => { logTrail(label, false, e.message); reject(e); },
       timer,
     });
-    ws.send(JSON.stringify({ ...data, type, reqId }));
+    const hi = WATCHED.has(type) ? { hi: humanInputs } : {};
+    if (WATCHED.has(type)) humanInputs = 0;
+    ws.send(JSON.stringify({ ...data, ...hi, type, reqId }));
   });
 }
 
