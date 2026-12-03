@@ -116,10 +116,14 @@ export class Corporate {
     const list = this.stocks();
     const target = targetSym ? g.stocks.get(targetSym) : list[Math.floor(Math.random() * list.length)];
     if (!target || target.kind !== 'stock') throw new Error('Unbekanntes Ziel');
+    // Wer schon in einer Übernahme steckt (als Ziel oder Bieter) oder bereits kontrolliert wird, ist weder Ziel noch Bieter
+    const busy = (s) => this.offers.some((o) => o.target === s.symbol || o.bidder === s.symbol) || (s.control && g.day <= s.control.untilDay);
+    if (busy(target)) { if (targetSym) throw new Error(`${target.symbol} steckt bereits in einer Übernahme`); return null; }
     const mcap = (s) => s.last * s.shares;
-    const cands = list.filter((b) => b !== target && mcap(b) > mcap(target) * 1.3 && (b.sector === target.sector || (ADJACENT[b.sector] ?? []).includes(target.sector)));
+    const cands = list.filter((b) => b !== target && !busy(b) && mcap(b) > mcap(target) * 1.3 && (b.sector === target.sector || (ADJACENT[b.sector] ?? []).includes(target.sector)));
     const bidder = bidderSym ? g.stocks.get(bidderSym) : cands[Math.floor(Math.random() * cands.length)];
-    if (!bidder || bidder === target) { if (targetSym) throw new Error('Kein passender Bieter'); return null; }
+    if (!bidder || bidder === target || bidder.kind !== 'stock') { if (targetSym) throw new Error('Kein passender Bieter'); return null; }
+    if (busy(bidder)) throw new Error(`${bidder.symbol} steckt bereits in einer Übernahme`);
     const premium = rnd(0.2, 0.4);
     const price = r2(target.last * (1 + premium));
     const sameSector = bidder.sector === target.sector;

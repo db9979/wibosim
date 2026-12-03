@@ -58,7 +58,10 @@ export function pickScenario(setting) {
 
 /** Ausgangslage anwenden (bei Saisonstart oder per Admin) */
 export function applyScenario(g, id) {
-  const sc = SCENARIOS[id] ?? SCENARIOS.normal;
+  if (!SCENARIOS[id]) id = 'normal';
+  // Dasselbe Szenario ein zweites Mal würde Fehlbewertung, Stimmung und Ölschock verdoppeln und das Drehbuch neu starten
+  if (g.season.scenario?.id === id && id !== 'normal') throw new Error('Dieses Szenario ist in dieser Saison bereits aktiv');
+  const sc = SCENARIOS[id];
   const m = g.macro;
   g.season.scenario = { id, title: sc.title, desc: sc.desc, done: [] };
   m.cbBias = sc.cbBias ?? 0;

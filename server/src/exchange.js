@@ -123,7 +123,7 @@ export class Exchange {
       if (Math.abs(price / s.last - 1) > 0.2) throw new Error('Limit weicht mehr als 20 % vom Kurs ab');
     }
     this.#checkLock(acc, s, o.side);
-    g.gov?.checkTrade(p, s, o.side, acc);
+    g.gov?.checkTrade(p, s, o.side, acc, qty);
     if (COND_TYPES.has(type)) return this.#placeConditional(p, acc, s, { ...o, type, qty, price });
 
     const tif = TIFS.has(o.tif) ? o.tif : 'day';

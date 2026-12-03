@@ -13,7 +13,7 @@ export const FOUND_COST = 5000;
 export const MIN_MEMBERS_BALLOT = 3;
 
 const RATINGS = [[0.05, 'AAA'], [0.3, 'AA'], [0.8, 'A'], [1.6, 'BBB'], [3, 'BB'], [Infinity, 'B']];
-const ratingOf = (rp) => RATINGS.find(([lim]) => rp < lim)[1];
+const ratingOf = (rp) => (RATINGS.find(([lim]) => rp < lim) ?? RATINGS.at(-1))[1];
 
 /** Zustimmung einer Partei zu einer Vorlage (0…1) */
 export function supportOf(party, bill, { gov = false, agenda = false } = {}) {
@@ -147,8 +147,15 @@ export class Government {
       if (!pp.members.length) this.#dissolve(pp);
     }
     p.party = null;
-    // Ämter gehen verloren
+    // Ämter gehen verloren – auch das der Regierungschefin/des Regierungschefs (an die neue Parteispitze oder kommissarisch)
     for (const m of this.ministers) if (m.pid === p.id) { m.pid = null; m.name = this.#npcName(); }
+    const c = this.coalition;
+    if (c?.headPid === p.id) {
+      const lp = this.parties.find((x) => x.id === c.leader);
+      const next = lp?.founder ? this.g.players.get(lp.founder) : null;
+      c.headPid = next?.id ?? null;
+      c.head = next?.name ?? this.#npcName();
+    }
     this.g.markDirty(p); this.g.metaDirty = true;
     return this.view(p);
   }
@@ -270,6 +277,7 @@ export class Government {
     this.lastResult = { ts: this.g.clock.now(), shares, seats: this.seats, turnout: proj.voters, weight: proj.weight, season: e.season };
     e.done = true;
     this.chamber = this.#chamberFrom(shares);
+    this.noConf = null;   // ein laufendes Misstrauensvotum bezog sich auf das alte Parlament
     const txt = this.#formGovernment('Neue Regierung nach der Parlamentswahl');
     const top = Object.entries(this.seats).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${this.party(k)?.short ?? k} ${v}`).join(' · ');
     this.g.addNews({ id: `wahl-${this.g.clock.now()}`, title: `Wahl in Wiborien: ${top} Sitze. ${txt}`, source: 'Wahlleitung Wiborien', real: false, sentiment: 0, sectors: [], ts: this.g.clock.now() }, false);
@@ -300,7 +308,8 @@ export class Government {
 
   /** Mehrheitskoalition mit möglichst geringer inhaltlicher Spannweite und wenigen Partnern */
   #bestCoalition(seats, exclude = null) {
-    const ids = Object.keys(seats).filter((k) => seats[k] > 0 && k !== exclude);
+    // nur Parteien, die es noch gibt (Umfragen können aufgelöste Spielerparteien enthalten)
+    const ids = Object.keys(seats).filter((k) => seats[k] > 0 && k !== exclude && this.party(k));
     let best = null, bestScore = Infinity;
     for (let mask = 1; mask < 1 << ids.length; mask++) {
       const set = ids.filter((_, i) => mask & (1 << i));
@@ -364,14 +373,17 @@ export class Government {
   }
 
   /** Ist der Handel für einen Spieler wegen eines Amtes gesperrt? (nur Positionsaufbau) */
-  checkTrade(p, s, side, acc) {
+  checkTrade(p, s, side, acc, qty = 0) {
     if (!p || s.kind !== 'stock') return;
     const m = this.ministers.find((x) => x.pid === p.id);
     if (!m) return;
     const mi = MINISTRIES.find((x) => x.id === m.ministry);
     if (!mi.sectors.includes(s.sector)) return;
-    const qty = acc.positions[s.symbol]?.qty ?? 0;
-    const reduces = (side === 'sell' && qty > 0) || (side === 'buy' && qty < 0);
+    const pos = acc.positions[s.symbol]?.qty ?? 0;
+    // abbauen heißt: höchstens bis null – offene Orders in dieselbe Richtung zählen mit
+    const open = s.book?.openOrdersOf(acc.id).filter((o) => o.side === side).reduce((a, o) => a + o.qty - o.filled, 0) ?? 0;
+    const room = side === 'sell' ? pos : -pos;
+    const reduces = room > 0 && open + qty <= room;
     if (!reduces) throw new Error(`Als Leitung des ${mi.name}s darfst du ${SECTORS[s.sector].name}-Aktien nur abbauen (Interessenkonflikt)`);
   }
 
@@ -429,16 +441,20 @@ export class Government {
   }
 
   /** Gesetz tritt in Kraft: Haushaltswirkung (in % des BIP p. a.) */
-  applyCost(cost) { this.budget.structural += cost ?? 0; this.g.metaDirty = true; }
+  applyCost(cost) { if (Number.isFinite(cost)) this.budget.structural += cost; this.g.metaDirty = true; }
 
   #stepBudget(dtYears) {
     const b = this.budget, m = this.g.macro;
     const pub = m.published ?? m;
-    const y10 = this.g.assets?.curve().y10 ?? 3;
+    // Ein ungültiger Wert (NaN) würde Rating, Risikoaufschlag und alle Anleihen dauerhaft verderben
+    const fin = (x, d) => (Number.isFinite(x) ? x : d);
+    b.debt = fin(b.debt, 62); b.structural = fin(b.structural, 0.6); b.deficit = fin(b.deficit, 1.8);
+    b.history ??= [];
+    const y10 = fin(this.g.assets?.curve().y10, 3);
     const interest = b.debt * (0.7 * 2.4 + 0.3 * y10) / 100;      // Altschulden mit Altzins, Neuschulden zu Marktzins
-    b.deficit = b.structural + 0.5 * (TREND_GDP - pub.gdp) + 0.25 * (pub.unemployment - 5.8) + interest;
-    const nominal = (pub.gdp + pub.inflation) / 100;
-    b.debt = clamp(b.debt + (b.deficit - b.debt * nominal) * dtYears, 10, 250);
+    b.deficit = fin(b.structural + 0.5 * (TREND_GDP - pub.gdp) + 0.25 * (pub.unemployment - 5.8) + interest, b.deficit);
+    const nominal = fin((pub.gdp + pub.inflation) / 100, 0.03);
+    b.debt = clamp(fin(b.debt + (b.deficit - b.debt * nominal) * dtYears, b.debt), 10, 250);
     b.structural += (0.6 - b.structural) * 0.15 * dtYears;          // Konsolidierung über die Jahre
     const before = b.rating;
     const rp = this.riskPremium();
@@ -493,7 +509,7 @@ export class Government {
     this.noConf = null;
     let txt;
     if (share > 0.5) {
-      txt = this.#formGovernment('Misstrauensvotum erfolgreich', false, this.coalition.leader);
+      txt = this.#formGovernment('Misstrauensvotum erfolgreich', false, this.coalition?.leader);
       for (const s of this.g.stocks.values()) this.g.econ.bumpVol(s, 1.4);
       this.history.unshift({ ts: this.g.clock.now(), kind: 'noConfidence', text: txt, seats: this.seats });
     } else txt = `Misstrauensvotum gescheitert (${Math.round(share * 100)} % Ja) – die Regierung bleibt im Amt`;
