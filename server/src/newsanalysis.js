@@ -437,22 +437,41 @@ export class LlmAnalyzer {
     }
   }
 
-  async #call(title, desc) {
-    const body = {
-      model: this.model, temperature: 0,
-      messages: [
-        { role: 'system', content: SYSTEM_PROMPT },
-        { role: 'user', content: `Überschrift: ${String(title).slice(0, 300)}\nText: ${String(desc ?? '').slice(0, 800)}` },
-      ],
-    };
+  #call(title, desc) {
+    return this.#json([
+      { role: 'system', content: SYSTEM_PROMPT },
+      { role: 'user', content: `Überschrift: ${String(title).slice(0, 300)}\nText: ${String(desc ?? '').slice(0, 800)}` },
+    ], 0);
+  }
+
+  /**
+   * Allgemeine Anfrage mit JSON-Antwort (z. B. für die Rivalen). Liefert das geparste Objekt oder null;
+   * Fehler landen in stats (eigene Zähler je Zweck über `bucket`).
+   */
+  async chat(messages, { temperature = 0.7, maxTokens = 400, bucket = null } = {}) {
+    const st = bucket ?? this.stats;
+    const t0 = Date.now();
+    try {
+      const out = await this.#json(messages, temperature, maxTokens);
+      st.ok++; st.lastMs = Date.now() - t0; st.lastAt = Date.now();
+      return out;
+    } catch (e) {
+      st.failed++; st.lastError = String(e.message ?? e).slice(0, 200); st.lastAt = Date.now();
+      return null;
+    }
+  }
+
+  async #json(messages, temperature, maxTokens = 0) {
+    const body = { model: this.model, temperature, messages };
+    if (maxTokens) body.max_tokens = maxTokens;
     if (this.jsonMode) body.response_format = { type: 'json_object' };
     const headers = { 'content-type': 'application/json' };
     if (this.apiKey) headers.authorization = `Bearer ${this.apiKey}`;
-    let res = await fetch(`${this.url}/chat/completions`, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(this.timeoutMs) });
+    let res = await fetch(`${this.url}/chat/completions`, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(this.timeoutMs), redirect: 'error' });
     if (res.status === 400 && this.jsonMode) {
       // manche Server kennen response_format nicht – ohne erneut versuchen
       this.jsonMode = false; delete body.response_format;
-      res = await fetch(`${this.url}/chat/completions`, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(this.timeoutMs) });
+      res = await fetch(`${this.url}/chat/completions`, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(this.timeoutMs), redirect: 'error' });
     }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();

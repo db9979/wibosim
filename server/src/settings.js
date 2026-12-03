@@ -107,6 +107,9 @@ const GAME_SCHEMA = {
   rivalsBattles:   [true, { group: 'Rivalen', label: 'Rivalen nehmen Battles an, fordern heraus, spielen Turniere' }],
   rivalsChat:      [true, { group: 'Rivalen', label: 'Rivalen kommentieren (selten, im eigenen Ton)' }],
   rivalsActivity:  [1, { group: 'Rivalen', label: 'Aktivität (1 = normal, 2 = doppelt so oft)', unit: '×', min: 0.2, max: 5 }],
+  rivalsLlm:       [true, { group: 'Rivalen', label: 'Sprachmodell nutzen (Lagebild, Kommentare, Abstimmungen) – braucht die KI-Auswertung' }],
+  rivalsLlmPerHour: [num('RIVALS_LLM_PER_HOUR', 60), { group: 'Rivalen', label: 'Höchstens so viele Anfragen ans Sprachmodell', unit: 'je Std.', min: 0, max: 2000 }],
+  rivalsLlmViewMin: [num('RIVALS_LLM_VIEW_MIN', 45), { group: 'Rivalen', label: 'Lagebild je Rivale neu einschätzen alle', unit: 'min', min: 5, max: 1440 }],
 };
 
 const NEWS_SCHEMA = {

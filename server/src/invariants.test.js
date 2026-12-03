@@ -16,6 +16,7 @@ const { Game } = await import('./game.js');
 const { isBot } = await import('./exchange.js');
 
 Object.assign(settings.game, {
+  rivalsEnabled: false,   // Rivalen entscheiden mit Math.random – der Belastungstest soll reproduzierbar bleiben (eigene Tests: rivals.test.js)
   dayMs: 60_000, tickMs: 1000, staticCorridor: 0.5, dynamicCorridor: 0.3, marketHaltPct: 0.5,
   recallsEnabled: true, lendNotional: 200_000, seasonDays: 365, fundFeeRate: 0.02, cancelFee: 0.1,
 });

@@ -81,6 +81,7 @@ function makeLlm() {
 function startNews() {
   feed?.stop();
   llm = makeLlm();
+  game.rivals.mind.setLlm(llm);
   if (!settings.news.enabled || !settings.news.feeds.length) return;
   feed = new NewsFeed({ feeds: settings.news.feeds, intervalMs: settings.news.intervalMin * 60_000, onNews: (n) => game.addNews(n), llm });
   feed.start();

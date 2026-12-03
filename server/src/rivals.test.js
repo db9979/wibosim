@@ -115,3 +115,98 @@ test('Gelöschte Rivalen kommen nicht wieder; abschalten pausiert alle', async (
   assert.equal(g.rivals.active().length, 0);
   settings.game.rivalsEnabled = true;
 });
+
+// ------------------------------------------------------------ Sprachmodell (Lagebild, Kommentare, Politik)
+const http = await import('node:http');
+const { LlmAnalyzer } = await import('./newsanalysis.js');
+const { validateView, cleanSay } = await import('./rivalmind.js');
+
+async function fakeLlm(answer) {
+  const seen = [];
+  const srv = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', () => {
+      const j = JSON.parse(body);
+      const prompt = j.messages.map((m) => m.content).join('\n');
+      seen.push(prompt);
+      const content = JSON.stringify(answer(prompt));
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ choices: [{ message: { content } }] }));
+    });
+  });
+  await new Promise((r) => srv.listen(0, r));
+  return { srv, seen, llm: new LlmAnalyzer({ url: `http://127.0.0.1:${srv.address().port}/v1`, model: 'm' }) };
+}
+const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 5)); };
+
+test('Rivalen-Sprachmodell: Antworten werden streng geprüft', () => {
+  const v = validateView({ mood: 3, risk: -1, sectors: { energy: 0.8, constructor: 1, tech: 'x', banks: 0.05 }, assets: { GOLD: -0.7, BTC: 1 }, note: '<b>Öl</b> wird knapp https://x.y' });
+  assert.deepEqual(v.sectors, { energy: 0.8 });
+  assert.deepEqual(v.assets, { GOLD: -0.7 });
+  assert.equal(v.mood, 1); assert.equal(v.risk, 0);
+  assert.equal(v.note, 'Öl wird knapp');
+  assert.equal(validateView({ note: 'nur Text' }), null);
+  assert.equal(cleanSay('„ok“'), null);
+  assert.ok(cleanSay('x'.repeat(500)).length <= 220);
+});
+
+test('Rivalen-Sprachmodell: Lagebild steuert den Handel, Kommentare und Abstimmungen mit Begründung', async () => {
+  const { srv, seen, llm } = await fakeLlm((prompt) => {
+    if (prompt.includes('Schätze die Lage')) return { mood: 0.4, risk: 0.8, sectors: { energy: 0.9, tech: -0.8 }, assets: { GOLD: 0.7 }, note: 'Energie ist jetzt Pflicht, Tech meide ich.' };
+    if (prompt.includes('Wie stimmst du ab')) return { yes: false, reason: 'Diese Vorlage kostet zu viel und hilft niemandem.' };
+    return { text: 'Starker Zug, Respekt!' };
+  });
+  try {
+    const ctx = setup();
+    const { g } = ctx;
+    const a = await player(g, 'Anna');
+    settings.game.rivalsLlmPerHour = 500;
+    await step(ctx, 2);
+    g.rivals.mind.setLlm(llm);
+    assert.ok(g.rivals.mind.on);
+    const max = g.rivals.active().find((p) => p.rival.char === 'max');
+    // Stufe 2: Lagebild
+    const v = await g.rivals.mind.requestView(max);
+    assert.equal(v.sectors.energy, 0.9);
+    assert.ok(seen.at(-1).includes('Leitindex') && seen.at(-1).includes('Gesetzgebung'), 'öffentliches Lagebild im Prompt');
+    assert.ok(!/fair|innerer Wert|fundamental value/i.test(seen.at(-1).replace('fairen', '')), 'kein innerer Wert im Prompt');
+    assert.equal(g.rivals.mind.bias(max, g.stocks.get('GOLD')), 0.7);
+    assert.equal(g.rivals.info(max).view.note, 'Energie ist jetzt Pflicht, Tech meide ich.');
+    // Überzeugungs-Trades folgen dem Lagebild: Energie long, keine Tech-Longs
+    await step(ctx, 1500);
+    for (const p of g.rivals.active()) {
+      if (!g.rivals.mind.view(p)) continue;
+      for (const [sym, pos] of Object.entries(p.positions)) {
+        const s = g.stocks.get(sym);
+        if (s.sector === 'tech' && pos.qty > 0 && p.rival.mem.entry?.[sym]) assert.ok(false, `${p.name} kauft Tech gegen das eigene Lagebild`);
+      }
+    }
+    assert.ok(g.rivals.active().some((p) => Object.entries(p.positions).some(([sym, x]) => x.qty > 0 && g.stocks.get(sym).sector === 'energy')), 'jemand hält Energie');
+    // Stufe 3: Abstimmung über das Sprachmodell, Begründung als Debattenbeitrag
+    let cur = g.pol.cur;
+    for (let i = 0; i < 3000 && !cur; i++) { await step(ctx, 10); cur = g.pol.cur; }
+    assert.ok(cur, 'eine Abstimmung läuft');
+    await step(ctx, 400);
+    await settle();
+    const rivalVotes = Object.entries(g.pol.cur?.id === cur.id ? cur.votes : cur.votes).filter(([pid]) => g.rivals.isRival(pid));
+    assert.ok(rivalVotes.length >= 1, 'Rivalen haben abgestimmt');
+    assert.ok(rivalVotes.every(([, v2]) => v2.yes === false), 'Entscheidung kommt vom Sprachmodell');
+    assert.ok(g.store.recentComments(50).some((c) => c.target.startsWith('bill:') && c.text.includes('kostet zu viel')), 'Begründung in der Debatte');
+    // Stufe 1: Kommentare kommen vom Sprachmodell
+    assert.ok(g.rivals.mind.stats.ok >= 3);
+    assert.ok(g.rivals.mind.status().log.length >= 2);
+    // Budget wird eingehalten
+    settings.game.rivalsLlmPerHour = 0;
+    const before = seen.length;
+    await g.rivals.mind.requestView(max);
+    assert.equal(seen.length, before, 'kein Aufruf ohne Budget');
+    // Abschalten: Lagebild wird ignoriert
+    settings.game.rivalsLlm = false;
+    assert.equal(g.rivals.mind.view(max), null);
+    void a;
+  } finally {
+    settings.game.rivalsLlm = true; settings.game.rivalsLlmPerHour = 60;
+    srv.close();
+  }
+});

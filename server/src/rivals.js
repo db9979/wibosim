@@ -10,6 +10,7 @@ import { roundTick } from './orderbook.js';
 import { BILL_TEMPLATES, SECTORS, NPC_PARTIES, INFL_TARGET, TREND_GDP } from './world.js';
 import { hashPw } from './auth.js';
 import { rnd, clamp, uid } from './util.js';
+import { RivalMind } from './rivalmind.js';
 
 const MIN = 60_000, HOUR = 3_600_000, DAY = 86_400_000;
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -122,7 +123,9 @@ export class Rivals {
     this.g = g;
     this.state = { lastChallenge: {}, lastComment: 0, removed: [], ...(saved ?? {}) };
     this.newsQueue = [];        // [{n, at}] – Nina reagiert mit kurzer Verzögerung
+    this.mind = new RivalMind(this);   // optional: Sprachmodell für Lagebild, Kommentare, Politik
   }
+  character(p) { return CHARACTERS[p?.rival?.char]; }
   get cfg() { return this.g.cfg; }
   snapshot() { return this.state; }
   now() { return this.g.clock.now(); }
@@ -135,7 +138,9 @@ export class Rivals {
   names() { return this.all().map((p) => p.name); }
   info(p) {
     const c = CHARACTERS[p?.rival?.char];
-    return c ? { char: p.rival.char, title: c.title, desc: c.desc, style: c.style, active: !!p.rival.active } : null;
+    if (!c) return null;
+    const v = this.mind.view(p);
+    return { char: p.rival.char, title: c.title, desc: c.desc, style: c.style, active: !!p.rival.active, view: v ? { note: v.note, mood: v.mood, at: v.at } : null };
   }
 
   humans() {
@@ -209,6 +214,7 @@ export class Rivals {
     if (g.tickCount % 3 === 0) this.#invites(act);
     if (g.tickCount % 30 === 7) this.#maybeChallenge(act);
     if (g.tickCount % 60 === 11) this.#tournaments(act);
+    this.mind.tick();
     const mult = Math.max(0.1, this.cfg.rivalsActivity || 1);
     for (const p of act) {
       const r = p.rival;
@@ -237,6 +243,18 @@ export class Rivals {
       if (CHARACTERS[p.rival.char].style !== 'news') continue;
       this.newsQueue.push({ n, pid: p.id, at: this.now() + rnd(4, 25) * 1000 / (this.g.clock.turbo ? 2 : 1) });
     }
+    // mit Sprachmodell: ein gesprächiger Rivale kommentiert die Meldung beim am stärksten betroffenen Wert
+    if (this.mind.on && this.cfg.rivalsChat && this.#commentFree()) {
+      const sym = (n.affected ?? []).find((x) => this.g.stocks.has(x));
+      const pool = this.active().filter((p) => Math.random() < CHARACTERS[p.rival.char].chat);
+      const p = pool[Math.floor(Math.random() * pool.length)];
+      if (sym && p) {
+        const s = this.g.stocks.get(sym);
+        this.#reserveComment();
+        this.mind.say(p, `Eilmeldung: „${String(n.title).slice(0, 200)}“. Betroffen ist u. a. ${s.name} (${s.symbol}), Kurs ${s.last.toFixed(2)} €. Kommentiere die Meldung aus deiner Sicht als Anleger.`,
+          (t) => this.#post(p, `stock:${sym}`, t)).catch(() => {});
+      }
+    }
   }
 
   // ================================================================ Handeln
@@ -258,6 +276,19 @@ export class Rivals {
     this.#riskExits(p, c, ctx);
     const style = { momentum: this.#momentum, income: this.#income, news: this.#newsExits, contra: this.#contra, macro: this.#macro, politics: this.#politicsTrades, value: this.#value, index: this.#index }[c.style];
     style.call(this, p, c, ctx);
+    if (c.style !== 'index' && Math.random() < 0.35) this.#conviction(p, c, ctx);
+  }
+
+  /** Lagebild (Sprachmodell): bei klarer Überzeugung eine Position im stärksten Thema eröffnen */
+  #conviction(p, c, ctx) {
+    const v = this.mind.view(p);
+    if (!v || this.#nOpen(ctx) >= c.maxPos) return;
+    const ideas = [
+      ...Object.entries(v.sectors).map(([sec, x]) => [this.#universe(ctx).filter((s) => s.sector === sec).sort((a, b) => b.last * b.shares - a.last * a.shares)[0], x]),
+      ...Object.entries(v.assets).map(([sym, x]) => [this.#universe(ctx, ['bond', 'commodity', 'fx']).find((s) => s.symbol === sym), x]),
+    ].filter(([s, x]) => s && Math.abs(x) >= 0.6 && (x > 0 || c.short) && !this.#posQty(ctx, s.symbol)).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+    const [s, x] = ideas[0] ?? [];
+    if (s) this.#target(p, c, ctx, s, Math.sign(x) * this.#sizeFor(ctx, s, c.weight * Math.abs(x)), 'Lagebild');
   }
 
   /** handelbare Instrumente (im Battle ggf. eingeschränkt) */
@@ -281,8 +312,18 @@ export class Rivals {
    */
   #target(p, c, ctx, s, targetQty, reason = '', news = null) {
     if (!c.short || ctx.rules.noShort) targetQty = Math.max(0, targetQty);
-    targetQty = Math.trunc(targetQty);
     const cur = this.#posQty(ctx, s.symbol);
+    // Lagebild (falls vorhanden): gegen die eigene Einschätzung nichts aufbauen, mit ihr etwas mehr
+    const flip = cur && targetQty && Math.sign(cur) !== Math.sign(targetQty);
+    if (targetQty && c.style !== 'index' && (flip || Math.abs(targetQty) > Math.abs(cur))) {
+      const v = this.mind.view(p);
+      if (v) {
+        const b = this.mind.bias(p, s) * Math.sign(targetQty);
+        if (b <= -0.5) { if (!flip) return false; targetQty = 0; }     // nur glattstellen, nicht drehen
+        else targetQty *= clamp(1 + 0.5 * b, 0.5, 1.5) * (0.6 + 0.8 * v.risk);
+      }
+    }
+    targetQty = Math.trunc(targetQty);
     let diff = targetQty - cur;
     if (Math.abs(diff) < Math.max(1, Math.abs(targetQty) * 0.15) && targetQty !== 0) return false;
     if (!diff) return false;
@@ -494,7 +535,20 @@ export class Rivals {
         expo += (cur.bill.effects?.[s?.sector] ?? 0) * pos.qty * (s?.last ?? 0);
       }
       const yes = Math.abs(expo) > 100 ? expo > 0 : (c.pos[cur.bill.axis] ?? 0) + rnd(-0.4, 0.4) > 0;
-      pol.vote(p, cur.id, yes);
+      if (!this.mind.on) { pol.vote(p, cur.id, yes); return; }
+      if (p.rival.mem.voting === cur.id) return;      // Entscheidung läuft schon
+      p.rival.mem.voting = cur.id;
+      const bySec = {};
+      for (const [sym, pos] of Object.entries(p.positions)) {
+        const s = g.stocks.get(sym);
+        if (s?.kind === 'stock' && cur.bill.effects?.[s.sector] && pos.qty) bySec[s.sector] = (bySec[s.sector] ?? 0) + pos.qty * s.last;
+      }
+      this.mind.decideVote(p, cur, yes, bySec, (y, reason) => {
+        const e = pol.cur;
+        if (!e || e.id !== cur.id || e.votes?.[p.id] || !this.g.players.has(p.id)) return;
+        try { pol.vote(p, e.id, y); } catch { return; }
+        if (reason && this.cfg.rivalsChat && this.mind.speechAllowed() && this.#post(p, `bill:${e.id}`, reason)) this.mind.spoke();
+      }, () => { delete p.rival.mem.voting; }).catch(() => { delete p.rival.mem.voting; });
       return;
     }
     // Vorlagen mitzeichnen (eigene Partei oder passende Richtung)
@@ -611,22 +665,37 @@ export class Rivals {
       const won = bt.winner === p.name;
       const other = bt[side === 'a' ? 'b' : 'a'];
       if (!this.g.players.get(other) || this.g.players.get(other).rival) continue;
-      this.g.notify?.(other, { kind: 'battle', title: `${p.name}: „${pick(won ? c.say.battleWin : c.say.battleLose)}“`, text: 'Nachricht deines Battle-Gegners.' });
+      const fallback = pick(won ? c.say.battleWin : c.say.battleLose);
+      const send = (t) => this.g.notify?.(other, { kind: 'battle', title: `${p.name}: „${t}“`, text: 'Nachricht deines Battle-Gegners.' });
+      if (!this.mind.on) { send(fallback); continue; }
+      const mine = side === 'a' ? bt.aReturn : bt.bReturn, theirs = side === 'a' ? bt.bReturn : bt.aReturn;
+      this.mind.say(p, `Dein Battle (${bt.modeName}, ${bt.durationMin} Minuten) gegen ${this.g.players.get(other).name} ist vorbei: Du hast ${won ? 'gewonnen' : 'verloren'}, ${Number(mine ?? 0).toFixed(2)} % gegen ${Number(theirs ?? 0).toFixed(2)} %. Schick deinem Gegner einen kurzen, fairen Spruch.`, send, fallback).catch(() => {});
     }
   }
 
   // ================================================================ Kommentare
   #say(p, c, kind, s, n) {
-    if (!this.cfg.rivalsChat || Math.random() > c.chat * 0.35) return;
+    if (!this.cfg.rivalsChat || Math.random() > c.chat * 0.35 || !this.#commentFree()) return;
     const lines = c.say[kind] ?? c.say.buy;
     if (!lines?.length) return;
     const txt = pick(lines).replace('{s}', s.name ?? s.symbol).replace('{n}', String(n?.title ?? '').slice(0, 70));
-    this.#comment(p, `stock:${s.symbol}`, txt);
+    this.#reserveComment();
+    if (!this.mind.on) { this.#post(p, `stock:${s.symbol}`, txt); return; }
+    const what = { buy: 'gekauft', sell: 'verkauft', short: 'leerverkauft (short)' }[kind] ?? 'gehandelt';
+    const v = this.mind.view(p);
+    this.mind.say(p, `Du hast gerade ${s.name} (${s.symbol}) ${what}, Kurs ${s.last.toFixed(2)} €, heute ${((s.last / s.prevClose - 1) * 100).toFixed(1)} %.${n ? ` Anlass: die Meldung „${String(n.title).slice(0, 160)}“.` : ''}${v?.note ? ` Dein Lagebild: ${v.note}` : ''}`,
+      (t) => this.#post(p, `stock:${s.symbol}`, t), txt).catch(() => {});
   }
   #comment(p, target, text) {
-    const gap = (this.g.clock.turbo ? 1 : 5) * MIN;
-    if (Date.now() - this.state.lastComment < gap) return;
-    try { this.g.social.postComment(p, target, text); this.state.lastComment = Date.now(); } catch { /* egal */ }
+    if (!this.#commentFree()) return;
+    this.#reserveComment();
+    this.#post(p, target, text);
+  }
+  /** höchstens ein Rivalen-Kommentar alle paar Minuten (alle zusammen) */
+  #commentFree() { return Date.now() - this.state.lastComment >= (this.g.clock.turbo ? 1 : 5) * MIN; }
+  #reserveComment() { this.state.lastComment = Date.now(); }
+  #post(p, target, text) {
+    try { this.g.social.postComment(p, target, text); return true; } catch (e) { if (process.env.RIVALS_DEBUG) console.warn("[rivale] Kommentar", p.name, target, e.message); return false; }
   }
 
   // ================================================================ Ansicht (Admin)
@@ -637,8 +706,9 @@ export class Rivals {
         name: p.name, char: p.rival.char, title: CHARACTERS[p.rival.char]?.title, active: !!p.rival.active,
         equity: this.g.equity(p), returnPct: (this.g.equity(p) / this.g.cfg.startCash - 1) * 100, trades: p.trades ?? 0,
         party: p.party ? (this.g.gov.party(p.party)?.short ?? p.party) : null, inBattle: !!this.g.bat.active(p.id),
+        view: (() => { const v = this.mind.view(p); return v ? { note: v.note, mood: v.mood, risk: v.risk, sectors: v.sectors, assets: v.assets, at: v.at } : null; })(),
       })),
-      removed: this.state.removed,
+      removed: this.state.removed, mind: this.mind.status(),
     };
   }
 }
