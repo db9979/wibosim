@@ -81,8 +81,8 @@ export function stepMacro(m, dtYears, sentimentHalfLifeYears) {
   m.unemployment = clamp(m.unemployment, 2, 15);
   m.gdp = clamp(m.gdp, -6, 8);
   m.inflation = clamp(m.inflation, -2, 12);
-  // Politikeffekte klingen mit ~1 Spieljahr Halbwertszeit ab
-  const pd = Math.exp(-Math.LN2 * dtYears);
+  // Politikeffekte klingen mit ~½ Spieljahr Halbwertszeit ab
+  const pd = Math.exp((-Math.LN2 * dtYears) / 0.5);
   for (const k in m.eqShift) m.eqShift[k] *= pd;
   const decay = Math.exp((-Math.LN2 * dtYears) / sentimentHalfLifeYears);
   m.sentiment *= decay;

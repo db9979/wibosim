@@ -131,7 +131,7 @@ export function dailyFundamentals(s, day, macro, quarterDays) {
     const infl = macro.inflation - INFL_TARGET;
     const drift = sec.gdpSens * (macro.gdp - TREND_GDP) * 0.02 + (sec.pricing - sec.cost) * infl * 0.01
       + (macro.sectorMood[s.sector] ?? 0) * 0.04 + (macro.regime === 'recession' ? -0.02 : 0);
-    const surprise = clamp(gauss() * 0.06 + drift + 0.005, -0.4, 0.4);
+    const surprise = clamp(gauss() * 0.04 + drift + 0.005, -0.4, 0.4);
     const est = f.consensus;
     const eps = r2(est * (1 + surprise));
     const n = f.quarters.length;

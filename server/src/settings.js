@@ -11,8 +11,8 @@ const FILE = path.join(DATA_DIR, 'settings.json');
 
 /** Zeitmodi: Echtzeit-Hybrid (Standard), Echtzeit pur, Turbo (schnell, für Tests/Events). */
 export const TIME_PRESETS = {
-  hybrid:   { tickMs: 2000, candleMs: 60_000, daysPerYear: 84,  quarterDays: 21, cbEveryDays: 10, macroEveryDays: 5,  billVoteMin: 1440, seasonDays: 28, volAuctionSec: 120, impactHalfLifeDays: 0.04, pullHalfLifeDays: 10, battleInviteMin: 1440 },
-  realtime: { tickMs: 2000, candleMs: 60_000, daysPerYear: 252, quarterDays: 63, cbEveryDays: 30, macroEveryDays: 21, billVoteMin: 2880, seasonDays: 91, volAuctionSec: 120, impactHalfLifeDays: 0.04, pullHalfLifeDays: 20, battleInviteMin: 1440 },
+  hybrid:   { tickMs: 2000, candleMs: 60_000, daysPerYear: 84,  quarterDays: 21, cbEveryDays: 10, macroEveryDays: 5,  billVoteMin: 1440, seasonDays: 28, volAuctionSec: 120, impactHalfLifeDays: 0.005, pullHalfLifeDays: 10, battleInviteMin: 1440 },
+  realtime: { tickMs: 2000, candleMs: 60_000, daysPerYear: 252, quarterDays: 63, cbEveryDays: 30, macroEveryDays: 21, billVoteMin: 2880, seasonDays: 91, volAuctionSec: 120, impactHalfLifeDays: 0.005, pullHalfLifeDays: 20, battleInviteMin: 1440 },
   turbo:    { tickMs: 1000, candleMs: 10_000, daysPerYear: 32,  quarterDays: 8,  cbEveryDays: 4,  macroEveryDays: 2,  billVoteMin: 5,    seasonDays: 14, volAuctionSec: 60,  impactHalfLifeDays: 0.1,  pullHalfLifeDays: 10, battleInviteMin: 1440 },
 };
 export const TIME_MODES = { hybrid: 'Echtzeit-Hybrid', realtime: 'Echtzeit pur', turbo: 'Turbo' };
@@ -56,7 +56,7 @@ const GAME_SCHEMA = {
   marketHaltPct:   [num('MARKET_HALT_PCT', 0.07), { group: 'Markt', label: 'Marktweite Unterbrechung ab Indexminus', unit: 'Anteil', min: 0.01, max: 0.5 }],
   // Gebühren & Orders
   feeRate:         [num('FEE_RATE', 0.0005), { group: 'Gebühren & Orders', label: 'Taker-Gebühr', unit: 'Anteil', min: 0, max: 0.01 }],
-  makerFeeRate:    [0.0002, { group: 'Gebühren & Orders', label: 'Maker-Gebühr (Limit im Buch)', unit: 'Anteil', min: -0.001, max: 0.01 }],
+  makerFeeRate:    [0.0004, { group: 'Gebühren & Orders', label: 'Maker-Gebühr (Limit im Buch)', unit: 'Anteil', min: -0.001, max: 0.01 }],
   fixedFee:        [0.9, { group: 'Gebühren & Orders', label: 'Fixentgelt je Order', unit: '€', min: 0, max: 50 }],
   cancelFee:       [0.1, { group: 'Gebühren & Orders', label: 'Entgelt je übermäßigem Storno', unit: '€', min: 0, max: 10 }],
   maxOpenOrders:   [100, { group: 'Gebühren & Orders', label: 'Max. offene Orders je Depot', unit: 'Stück', min: 5, max: 1000 }],
@@ -104,7 +104,7 @@ const NEWS_SCHEMA = {
   enabled:           [true, { group: 'Nachrichten', label: 'Echte Nachrichten (RSS) abrufen' }],
   feeds:             [process.env.NEWS_FEEDS ? process.env.NEWS_FEEDS.split(',').map((s) => s.trim()) : DEFAULT_FEEDS, { group: 'Nachrichten', label: 'RSS-Feeds', list: true }],
   intervalMin:       [num('NEWS_INTERVAL_MIN', 5), { group: 'Nachrichten', label: 'Abrufintervall', unit: 'min', min: 1, max: 1440 }],
-  simulatedEveryMin: [num('SIM_NEWS_MIN', MODE === 'turbo' ? 3 : 45), { group: 'Nachrichten', label: 'Simulierte Meldung alle (0 = aus)', unit: 'min', min: 0, max: 1440 }],
+  simulatedEveryMin: [num('SIM_NEWS_MIN', MODE === 'turbo' ? 3 : 240), { group: 'Nachrichten', label: 'Simulierte Meldung alle (0 = aus)', unit: 'min', min: 0, max: 1440 }],
   llmEnabled:        [process.env.LLM_URL ? true : false, { group: 'KI-Auswertung', label: 'Meldungen zusätzlich von einem Sprachmodell bewerten lassen' }],
   llmUrl:            [process.env.LLM_URL ?? '', { group: 'KI-Auswertung', label: 'Endpunkt (OpenAI-kompatibel, z. B. http://192.168.178.30:11434/v1)', pattern: /^$|^https?:\/\/[^\s]+$/ }],
   llmModel:          [process.env.LLM_MODEL ?? '', { group: 'KI-Auswertung', label: 'Modell (z. B. qwen2.5:7b, gpt-4o-mini)', maxLen: 120 }],
@@ -183,7 +183,7 @@ export function updateSettings(patch) {
   const mode = next.game?.timeMode;
   if (mode && mode !== settings.game.timeMode) {
     for (const [k, v] of Object.entries(TIME_PRESETS[mode])) if (!(k in next.game)) next.game[k] = v;
-    if (!('simulatedEveryMin' in (next.news ?? {}))) (next.news ??= {}).simulatedEveryMin = mode === 'turbo' ? 3 : 45;
+    if (!('simulatedEveryMin' in (next.news ?? {}))) (next.news ??= {}).simulatedEveryMin = mode === 'turbo' ? 3 : 240;
   }
   if (next.game && (next.game.maintMargin ?? settings.game.maintMargin) >= (next.game.initialMargin ?? settings.game.initialMargin)) {
     throw new Error('Maintenance Margin muss kleiner als die Initial Margin sein');

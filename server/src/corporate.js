@@ -60,8 +60,8 @@ export class Corporate {
       else if (Math.random() < pBuy) this.buyback(s);
       if (s.sector === 'pharma' && !this.trials.some((t) => t.symbol === s.symbol) && Math.random() < 0.8 / q) this.announceTrial(s);
     }
-    // Übernahme: höchstens eine gleichzeitig, im Mittel etwa eine je zwei Quartale
-    if (!this.offers.length && g.day - this.lastTakeoverDay > q && Math.random() < 0.5 / q) this.takeover();
+    // Übernahme: höchstens eine gleichzeitig; viele Zufallsziele haben keinen passenden Bieter, im Mittel etwa eine je Saison
+    if (!this.offers.length && g.day - this.lastTakeoverDay > q / 2 && Math.random() < 3 / q) this.takeover();
   }
 
   capitalIncrease(s, k = rnd(0.06, 0.15)) {

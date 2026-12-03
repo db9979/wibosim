@@ -1,0 +1,274 @@
+# Balancing – Messung und Abstimmung
+
+Stand: Dezember 2026 (Version 0.9.0). Diese Datei beschreibt, wie die Spielbalance gemessen wird, was die Messung ergeben
+hat, welche Zahlen deshalb geändert wurden und welche Probleme noch offen sind.
+
+## 1. Methode
+
+Das Werkzeug ist `server/scripts/balance.mjs` (`npm run balance` im Ordner `server`). Es spielt ganze Saisons ohne
+Netzwerk mit künstlicher Uhr durch. Jeder Lauf läuft in einem eigenen Kindprozess. Dort sind `Math.random` (fester
+Startwert je Seed) und `Date.now` ersetzt, deshalb sind die Läufe reproduzierbar.
+
+| Teil | Was läuft | Wozu |
+|---|---|---|
+| `season` | Echtzeit-Hybrid: echter Kalender ab Montag 06:00 UTC, 2-s-Takt im Handel, 30-s-Schritte außerhalb, 28 Kalendertage = 20 Handelstage. Simulierte Meldungen wie im Server (24/7). 19 Strategie-Spieler handeln. | Kurse, Mikrostruktur, Strategien, Ereignisse, Taktzeit |
+| `fast` | Dieselbe hybride Wirtschaft (Jahr, Quartal, Zentralbank, Gesetze), aber 60-s-Handelstag. Simulierte Meldungen werden auf die Hybrid-Menge je Handelstag umgerechnet. 6 Szenarien × 8 Seeds, dazu 8 Saisons mit Strategien. | Szenarien, Strategien mit vielen Seeds |
+| `long` | 50 Saisons am Stück (≈ 12 Spieljahre), 4 × normal und 2 × Schuldenkrise | Haushalt, Rating, Makro über lange Zeit |
+| `effects` | 11 feste Schlagzeilen, jeweils dieselbe Meldung 1 min später aus einer anderen Quelle als Folgemeldung | Wirkung einzelner Nachrichten |
+
+Strategien (Startkapital 100.000 €, Endvermögen nach einer Saison):
+
+- Bargeld
+- Kaufen & Halten (Indexgewichte)
+- Trendfolger (täglich Top 3 nach 5-Tage-Rendite)
+- Nachrichtenhändler: einmal nach dem Requote der Bots, einmal ohne jede Verzögerung (kauft im selben Takt wie die Meldung)
+- Anleihen-Carry WIB10 und WIB2
+- Leerverkäufer (Index)
+- Market Maker: alle 30 s Limits am besten Geld und Brief in 4 Aktien, Bestand begrenzt, abends glattstellen
+- Übernahme-Arbitrage: Ziel kaufen und andienen
+- Politik-Insider: 3 Spieler, positionieren sich vor Gesetzen mit ≥ 2 % Branchenwirkung und stimmen mit Ja; dazu dieselbe Positionierung ohne Stimme
+- 5 Zufallshändler
+
+Aufrufe:
+
+```
+cd server
+node scripts/balance.mjs                     # alles (~15 min auf 4 Kernen)
+node scripts/balance.mjs --quick             # nur Zeitraffer-Teile (~1 min)
+node scripts/balance.mjs --only season --seeds 3 --tage 7   # kurze Echtzeit-Prüfung
+node scripts/balance.mjs --only fast --sim-news 0           # ohne simulierte Meldungen
+node scripts/balance.mjs --only fast --set '{"pullHalfLifeDays":5}'   # Einstellung testweise ändern
+```
+
+Die Spalte „Ist-Vol“ wird aus 20 Tagesschlusskursen geschätzt und ist deshalb grob (±30 %). Sie enthält
+Zahlentage, Sprünge und Nachrichten. Ein Wert von 1,3–2 × Ziel-Vol ist deshalb gewollt, ein Wert von 5–10 × nicht.
+
+## 2. Befund vorher (Stand vor dieser Abstimmung)
+
+### 2.1 Echtzeit-Hybrid: Markt schaukelt sich auf
+
+3 Saisons à 20 Handelstage:
+
+| Kennzahl | vorher |
+|---|---|
+| Ist-Vol Aktien (Ziel 25–55 %) | 117–318 % |
+| Ist-Vol OEL / GOLD / USD (Ziel 34/16/8 %) | 184 / 212 / 56 % |
+| Index: Saisonrendite Ø, Tages-SD, größter Tag | +23 %, 6,4 %, 16,2 % |
+| Abstand Kurs/innerer Wert Ø (max) | bis 56 % (149 %) |
+| Volatilitätsunterbrechungen je Saison (marktweit) | 2.050 (4,3) |
+| Lieferketten-Kaskaden je Saison | 37 |
+
+Ursache, mit `diag`-Läufen gemessen: Der Market Impact klang im Hybrid-Modus mit 0,04 Handelstagen ab. Das sind
+etwa 20 Minuten Echtzeit; im Turbo-Modus sind es 1,5 Minuten. Die Bots handeln aber in beiden Modi gleich oft
+je Sekunde. Trendfolger-Bots verstärkten den liegengebliebenen Impact, und `imp` schwang mit etwa 1 h Periode
+zwischen ±10 und ±15 %. Mit 0,005 Tagen (7 min) fielen die Unterbrechungen in einem 2-Tage-Test von 176 auf 1.
+
+### 2.2 Simulierte Meldungen treiben Branchen in eine Richtung
+
+Im Hybrid kam alle 45 min rund um die Uhr eine simulierte Meldung, das sind ≈ 45 je Handelstag. Die 15 Vorlagen in
+`news.js` sind einseitig:
+
+- Energie kommt zweimal positiv vor, Konsum zweimal positiv.
+- Pharma und Rüstung kommen nur positiv vor, Banken und Auto nur negativ.
+
+Zeitraffer, 8 Saisons, Szenario normal:
+
+| Branche je Saison | ohne simulierte Meldungen | mit Meldungen alle 45 min |
+|---|---|---|
+| Energie | +6 % | +133 % |
+| Rüstung | +8 % | +52 % |
+| Banken | +4 % | −21 % |
+| Index | +4,5 % | +17,8 % |
+
+Im Echtzeit-Hybrid folgten daraus diese Strategie-Ergebnisse: Trendfolger +73 %, Nachrichtenhändler +38 %,
+Politik-Insider +32 %, Kaufen & Halten +23 % (alle 100 % der Seeds positiv).
+
+### 2.3 Haushalt: Schuldenspirale
+
+Langlauf, 12 Spieljahre:
+
+- Schulden 62 → 250 % BIP (Obergrenze), Defizit 60 %.
+- Rating B, 92 % Krisentage.
+- GOLD +200.000 %, weil der Risikoaufschlag mit 0,4 in den Goldwert eingeht.
+
+Gesetze wirken nach:
+
+- Kosten: etwa 49 Gesetze je Spieljahr treten in Kraft, im Mittel mit +0,2 % BIP Dauerlast. Die
+  Konsolidierung (0,15 je Jahr Richtung 0,6) kann das nicht auffangen.
+- Makrowirkung: Die Wirkung (`d * 2`, Halbwertszeit 1 Jahr) stapelt sich. Nachdem die Haushaltsspirale behoben war,
+  landeten Inflation und Wachstum bei 6–8 % bzw. 4–5 % und der Leitzins bei 10–13 %.
+
+Szenario Schuldenkrise:
+
+- 100 % Krisentage, auch über 6 Jahre.
+- Die Hysterese (+0,5 im Aufschlag) ließ keinen Ausweg.
+
+### 2.4 Weitere Befunde
+
+- **Zahlentage:** Die mittlere |Tagesrendite| lag bei 6–11 %, an anderen Tagen bei ≈ 2 %. Die Gewinnüberraschung hatte eine SD von 6 %.
+- **Übernahmen:** 0 in 11 Saisons. Die Sperrfrist von einem Quartal läuft ab Tag 0, die Wahrscheinlichkeit war 0,5/Quartal, und das Zufallsziel hat oft keinen passenden Bieter.
+- **Schlagzeilen:** OPEC-Kürzung OEL +2,0 % (Ziel 3–5 %), Krieg mit Öl +7,7 % plus +3,3 % dauerhaft im inneren Wert.
+- **Market Maker im Echtzeit-Hybrid:** Nach der Impact-Korrektur stand er in der Warteschlange vor dem Bot-MM und verdiente ohne Risiko am Spread: +27 % in 5 Handelstagen, alle Seeds positiv (`docs/EXPERTENREVIEW.md` Punkt 10 sagt das voraus).
+
+## 3. Änderungen
+
+Es wurden nur Zahlen geändert, keine Logik.
+
+| Datei | Konstante | vorher | nachher | Begründung (Messung) |
+|---|---|---|---|---|
+| `settings.js` | `impactHalfLifeDays` (Hybrid und Echtzeit) | 0,04 | 0,005 | 2.050 → 45 Unterbrechungen je Saison, Index-Tages-SD 6,4 → 1,7 % |
+| `settings.js` | `simulatedEveryMin` (Hybrid/Echtzeit) | 45 | 240 | Energie-Drift +133 → +30 %; bemerkenswerte Ereignisse auch ohne Ticker alle 2,5 h |
+| `settings.js` | `makerFeeRate` | 0,0002 | 0,0004 | MM-Strategie 5 Tage: +27 % (0,0002) / −12 % (0,0005); Saison mit 0,0004: −10 … +28 %, Ø +12 % |
+| `economy.js` | Branchenwirkung je Meldung | `rnd(0,008; 0,025)` | `rnd(0,004; 0,012)` | Drift durch einseitige Meldungen halbiert (zusammen mit den nächsten Zeilen gemessen) |
+| `economy.js` | Branchenstimmung je Meldung | 0,3 | 0,15 | dto. |
+| `economy.js` | Kaskaden-Schwelle | 0,5 | 0,8 | Kaskaden 37 → 7 je Saison |
+| `economy.js` | OEL je Öl-Thema | 0,03 | 0,04 | OPEC-Kürzung +2,0 → +2,7 %, OPEC-Ausweitung −2,2 → −3,0 % |
+| `economy.js` | dauerhafter Angebotsschock je Öl-Meldung | 0,04 | 0,015 | Öl-Meldungen stapelten sich im inneren Wert; Krieg +3,3 → +0,7 % |
+| `assets.js` | GOLD je Risikoaufschlag-Punkt | 0,4 | 0,1 | Schuldenkrise GOLD +128 % → +14 % je Saison |
+| `fundamentals.js` | SD Gewinnüberraschung | 0,06 | 0,04 | mittlere \|Rendite\| am Zahlentag 6–11 % → 3–10 % (Zeitraffer, je Aktie) |
+| `corporate.js` | Übernahme: Sperrfrist / Wahrscheinlichkeit | q / 0,5/q | q/2 / 3/q | 0 → 0,5 Angebote je Saison (Zeitraffer, 8 Seeds) |
+| `government.js` | Risikoaufschlag je Defizitpunkt über 3 % | 0,25 | 0,15 | Rating-Wechsel 2,8 → 1,2 je Saison (weniger Hin und Her) |
+| `government.js` | Krisen-Hysterese | 0,5 | 0,3 | Schuldenkrise kommt wieder heraus (siehe 4.3) |
+| `government.js` | Konsolidierung: Ziel / Tempo | 0,6 / 0,15 je Jahr | −1 / 6 je Jahr | neue Haushaltslasten werden in etwa einer Saison gegenfinanziert; keine Spirale mehr |
+| `politics.js` | Makrowirkung eines Gesetzes | `d * 2` | `d * 0.6` | Inflation 6–8 %, Leitzins 10–13 % nach 12 Jahren → Leitzins 3,75–5 % |
+| `world.js` | Halbwertszeit der Politikeffekte (eqShift) | 1 Jahr | ½ Jahr | dto. |
+
+Die Spielstärke jedes einzelnen Gesetzes für Aktien (`effects`) blieb unverändert. Das ist der Hebel, den die Spieler
+direkt spüren.
+
+## 4. Befund nachher
+
+### 4.1 Echtzeit-Hybrid (3 Saisons à 20 Handelstage, alle Funktionen, 19 Spieler)
+
+| Kennzahl | vorher | nachher |
+|---|---|---|
+| Ist-Vol Aktien | 117–318 % | 47–106 % (≈ 1,5–2 × Ziel) |
+| Ist-Vol OEL / GOLD / USD | 184 / 212 / 56 % | 61 / 59 / 13 % |
+| Index Saison Ø (Spanne) | +23 % (+14 … +37) | +7 % (+5 … +8) |
+| Index Tages-SD / größter Tag | 6,4 % / 16,2 % | 1,7 % / 4,4 % |
+| Kurs/innerer Wert Ø | 9–56 % | 4–10 % |
+| Spread Ø | 26–64 bp | 17–39 bp |
+| Unterbrechungen je Saison (marktweit) | 2.050 (4,3) | 45 (0) |
+| WIB2 / WIB10 Rendite Ende | 3,06 / 3,30 % | 3,30 / 3,36 % |
+| Bemerkenswerte Ereignisse | alle 1,7 h | alle 2,6 Handelsstunden (3,3 je Handelstag) |
+
+Strategien (Endvermögen nach einer Saison, Mittel und Spanne über die Seeds):
+
+| Strategie | vorher | nachher |
+|---|---|---|
+| Kaufen & Halten | +22,8 % | +7,4 % (+5,8 … +8,4) |
+| Trendfolger | +72,9 % | +8,0 % (+4,9 … +11,5) |
+| Nachrichtenhändler nach Requote | +38,4 % | −1,3 % |
+| Nachrichtenhändler ohne Verzögerung | +3,2 % | +0,9 % |
+| Carry WIB10 / WIB2 | −0,9 / −0,3 % | +0,2 / +0,4 % |
+| Leerverkäufer | −22,7 % | −7,6 % |
+| Market Maker | +14,5 % (−14 … +64) | +12,3 % (−10 … +28) |
+| Übernahme-Arbitrage | 0 (keine Übernahme) | +0,7 % (0 … +2,2) |
+| Politik-Insider mit Stimme | +31,6 % | +7,1 % (−4,9 … +23,3) |
+| dieselbe Positionierung ohne Stimme | +16,4 % | +2,6 % |
+| Zufallshändler | −9,2 % | −3,3 % |
+
+Die drei Ja-Stimmen heben die Wahrscheinlichkeit, dass ein Gesetz in Kraft tritt, von 64 auf 75 %.
+
+Zeitraffer, 8 Seeds, mit Strategien:
+
+| Strategie | Ergebnis |
+|---|---|
+| Kaufen & Halten | +4,6 % |
+| Trendfolger | +1,4 % |
+| Nachrichtenhändler ohne Verzögerung | +0,6 % |
+| Übernahme-Arbitrage | −0,1 % (−9 … +5) |
+| Politik-Insider | −5,4 % |
+| Zufallshändler | −4,4 % |
+
+Keine Strategie ist eine sichere Geldmaschine. Der Market Maker ist die Ausnahme mit Vorbehalt, siehe 5.1.
+
+### 4.2 Szenarien (Zeitraffer, je 8 Saisons, Saisonrendite Ø)
+
+| Szenario | Index | Energie | Banken | OEL | GOLD | WIB10 | Zins Ende | Rating | Krise |
+|---|---|---|---|---|---|---|---|---|---|
+| normal | +6,3 % | +29,9 % | −0,9 % | +5,6 % | −0,7 % | +0,0 % | 2,81 | AA | 0 % |
+| zinswende | +4,4 % | +16,9 % | +3,9 % | +6,3 % | −0,6 % | +0,8 % | 2,25 | AAA | 0 % |
+| kiblase | +7,6 % | +31,1 % | −1,7 % | +6,4 % | −0,1 % | +0,9 % | 2,75 | AAA | 0 % |
+| energiekrise | +2,5 % | +37,3 % | +2,6 % | −9,9 % | −2,3 % | +0,2 % | 3,00 | AA | 0 % |
+| rezession | −2,1 % | +19,4 % | −4,9 % | +6,5 % | +5,3 % | +0,9 % | 2,13 | AA | 0 % |
+| schuldenkrise | +5,2 % | +22,0 % | +2,1 % | +6,1 % | +16,3 % | −7,4 % | 2,72 | BBB | 69 % |
+
+Vorher hatte die Schuldenkrise GOLD bei +142 % und 100 % Krisentage; im Szenario normal lag Energie bei +133 % und
+Banken bei −21 %. Ohne simulierte Meldungen liegt Energie im Szenario normal jetzt bei +6 %, Rüstung bei −0 %.
+Die verbleibende Energie- und Rüstungsdrift stammt also aus den Meldungsvorlagen (siehe 5.2).
+
+### 4.3 Haushalt über 12 Spieljahre
+
+| Lauf | Schulden | Defizit Ende | Rating schlechtestes / Ende | Krisentage | Leitzins Ende |
+|---|---|---|---|---|---|
+| normal, vorher (2 Seeds) | 62 → 250 % | 60–62 % | B / B | 92–93 % | 6–9 % |
+| normal, nachher (4 Seeds) | 62 → 52–58 % (max 68) | 0,8–1,5 % | AA / AAA | 0 % | 3,75–5 % |
+| Schuldenkrise, vorher | 112 → 194–223 % | 39–46 % | B | 100 % | 7,75–8 % |
+| Schuldenkrise, nachher | 112 → 108 % | 2,9–4,2 % | BBB / A–BBB | 3 % (≈ die ersten 14 Handelstage) | 3,5–3,75 % |
+
+### 4.4 Schlagzeilen (Sofortwirkung auf den fairen Wert, Mittel aus 6 Läufen)
+
+| Schlagzeile | vorher | nachher |
+|---|---|---|
+| Ölpreis springt nach OPEC-Förderkürzung | OEL +2,0 % | OEL +2,7 %, HLIO +1,2 % |
+| Krieg im Nahen Osten, Ölpreis steigt drastisch | OEL +7,7 %, innerer Wert +3,3 % | OEL +5,9 %, innerer Wert +0,7 %, AEGS +1,3 % |
+| OPEC weitet Fördermenge aus | OEL −2,2 % | OEL −3,0 % |
+| Friedensabkommen | AEGS −1,7 % | AEGS −1,4 %, GOLD −1,1 % |
+| EZB erhöht überraschend | RHBK +0,7 %, NVLT −0,5 % | RHBK +0,5 %, NVLT −0,5 %, WIB10 −0,5 % |
+| Folgemeldung (gleiche Geschichte) | ≈ 0,3 × Erstwirkung | ≈ 0,3 × Erstwirkung |
+
+### 4.5 Leistung
+
+Echtzeit-Hybrid mit allen Funktionen, 19 handelnden Spielern und SQLite-Schreiben in jedem Takt, gemessen auf einem
+Xeon mit 2,1 GHz, den sich andere Prozesse teilten:
+
+| Takt | Ø | Median | p99 | Maximum |
+|---|---|---|---|---|
+| im Handel | 0,6 ms | 0,3 ms | 7 ms | 120–350 ms |
+| außerhalb | 1,1 ms | – | 12–17 ms | 170–340 ms (Tagesschluss mit `VACUUM INTO`) |
+
+Ein Raspberry Pi 4 ist grob 3–5 × langsamer. p99 läge dort bei ≈ 20–35 ms und damit im Ziel. Einzelne Spitzen
+(Tagesschluss, Speicherbereinigung) können dort 0,5–1,5 s erreichen.
+
+## 5. Offene Risiken und Logikfehler
+
+Diese Punkte wurden bewusst nicht geändert, weil sie Logik betreffen oder außerhalb der freigegebenen Dateien liegen.
+
+1. **Market Maker vor dem Bot-MM.** Ein Spieler mit Limits am besten Kurs steht in der Warteschlange vor dem Bot-MM,
+   weil der Bot neu quotiert und dabei die Zeitpriorität verliert. Die Noise-Bots sind uninformiert, und `toxic` steigt
+   nur bei aggressiven Spielerorders, nicht bei passiven Fills. Die Maker-Gebühr von 0,04 % macht den Vorteil im
+   Mittel klein, aber auf Messers Schneide: 0,02 % bringen +27 % in 5 Tagen, 0,05 % −12 %. Eine Saison mit 0,04 %
+   streut von −10 bis +28 %. Vorschläge: passive Spieler-Fills in `toxic` einrechnen, oder den Bot-MM bei
+   Spielerorders am Kurs um einen Tick verbessern lassen. Die Strategie setzt außerdem 3 Wochen lang alle 30 s neue
+   Quotes. Das schafft nur ein Skript.
+2. **Einseitige Vorlagen für simulierte Meldungen (`news.js`).**
+   - Energie wird durch diese Meldungen um +25 bis +30 % je Saison getrieben, Rüstung um +15 %. Ohne sie wären es
+     +6 % bzw. 0 %.
+   - Wer das weiß, kauft Energie und verkauft Auto oder Banken leer.
+   - Lösung: zu jeder Vorlage ein Gegenstück, z. B. „OPEC erhöht Förderung“, „Abrüstungsgespräche“ oder
+     „Banken melden Rekordgewinne“.
+   - Außerdem laufen simulierte Meldungen auch bei `news.enabled = false` und auch nachts (`index.js`).
+3. **Gleiche Gesetze werden jede Saison erneut beschlossen.** Ihre Branchenwirkung (`effects`) bleibt dauerhaft im
+   Gewinnkonsens und stapelt sich. Im 12-Jahres-Lauf steigt der Index um +23 bis +590 %. Lösung: ein Gesetz nur
+   einmal in Kraft setzen, oder eine Aufhebung verlangen, bevor es erneut kommt.
+4. **Banken profitieren vom Staatsrisiko.** `economy.js` legt `0.5 * risk` auf `rateEff`, und `rateEps` der Banken
+   ist positiv. Ein höherer Risikoaufschlag hebt deshalb den Bankgewinn. In der Schuldenkrise gewinnen Banken
+   (+2 % statt deutlich negativ). Der Risikoaufschlag sollte nicht in `rateEps` eingehen.
+5. **„Dollar legt kräftig zu“ wird nicht erkannt** (`newsanalysis.js`). Ein Verstärker zwischen „legt“ und „zu“
+   bricht das Muster.
+6. **Das Thema `labor`** hat keine Wirkung auf Instrumente oder Branchen, nur auf die Stimmung.
+7. **Übernahmeziel zufällig ohne Bieterprüfung.** `takeover()` wählt das Ziel, bevor feststeht, ob es einen größeren
+   Bieter derselben oder einer benachbarten Branche gibt. Viele Versuche verpuffen. Die Wahrscheinlichkeit wurde
+   deshalb auf 3/q angehoben. Besser wäre, nur Ziele mit Bietern zu ziehen und den Wert wieder zu senken.
+8. **Zinswende** startet mit Leitzins 1,75 % bei 4,6 % Inflation. Die Zentralbank erhöht höchstens 0,5 Punkte je
+   Sitzung, und je Saison gibt es 2 Sitzungen. Am Saisonende steht der Zins erst bei 2,25 %. Technologie steigt
+   deshalb zunächst (+11 %). Das passt zum Narrativ, falls ein spätes Umschwenken gewollt ist.
+9. **Startmakro unter dem Taylor-Gleichgewicht.** Ein Leitzins von 2,5 % gegenüber ≈ 2,8–2,95 % lässt den Zins in
+   der ersten Saison fast immer steigen. WIB10-Carry verliert dadurch leicht.
+10. **Ist-Vol bleibt 1,5–2 × Ziel.** Das kommt von Zahlentagen, Sprüngen (0,2 je Tag mit Faktor 2,5–4) und
+    Nachrichten. Spürbar ist es nicht, aber `vol` in `world.js` ist damit eher eine Grund-Vol als die Gesamt-Vol.
+11. **Echtzeit-Modus** (`realtime`): Der Impact-Wert wurde aus demselben Grund wie im Hybrid gesenkt. Der Modus
+    selbst wurde nicht eigens simuliert.
+12. **Taktspitzen** am Tagesschluss (Sicherung mit `VACUUM INTO`) sind auf dem Pi die größte Einzelpause. Die
+    Sicherung könnte in einen ruhigen Moment oder einen Worker ausgelagert werden.

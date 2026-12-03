@@ -78,7 +78,7 @@ export class Assets {
     const realRate = c.rateEff - c.inflation;
     let ln = Math.log(BASE[s.symbol]) + (a.drift ?? 0);
     if (s.symbol === 'OEL') ln += 0.1 * (m.gdp - TREND_GDP) + 0.06 * m.sentiment + (a.supply ?? 0);
-    else if (s.symbol === 'GOLD') ln += -0.08 * (realRate - 0.5) - 0.05 * m.sentiment + 0.4 * c.risk;
+    else if (s.symbol === 'GOLD') ln += -0.08 * (realRate - 0.5) - 0.05 * m.sentiment + 0.1 * c.risk;
     else if (s.symbol === 'USD') ln += 0.04 * (this.foreignRate - c.rateEff - (FOREIGN_RATE - 2.5)) + 0.05 * c.risk;
     return Math.exp(ln);
   }
