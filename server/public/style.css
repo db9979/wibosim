@@ -199,9 +199,9 @@ body[data-view="news"] #v-news, body[data-view="mehr"] #v-mehr { display: block;
 .tabs button[aria-selected="true"] { color: var(--text); border-color: var(--accent); }
 .tabs.sub { padding: 0; margin-bottom: 8px; }
 
-dl.kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; margin: 0; font-size: 13px; }
-dl.kv dt { color: var(--muted); }
-dl.kv dd { margin: 0; overflow-wrap: anywhere; }
+dl.kv { display: grid; grid-template-columns: fit-content(50%) minmax(0, 1fr); gap: 4px 14px; margin: 0; font-size: 13px; }
+dl.kv dt { color: var(--muted); hyphens: auto; overflow-wrap: break-word; min-width: 0; }
+dl.kv dd { margin: 0; overflow-wrap: break-word; min-width: 0; }
 .bars { display: flex; align-items: flex-end; gap: 8px; height: 140px; margin: 6px 0 10px; }
 .bars .b { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; font-size: 12px; color: var(--muted); min-width: 0; }
 .bars .b .v { color: var(--text); font-family: var(--mono); }
