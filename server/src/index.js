@@ -75,6 +75,7 @@ let llm = null;
 function makeLlm() {
   const n = settings.news;
   if (!n.llmEnabled || !n.llmUrl || !n.llmModel) return null;
+  if (!/^https?:\/\/[^\s]+$/i.test(n.llmUrl)) { console.warn('[news] Sprachmodell-Endpunkt ist keine http(s)-Adresse – ignoriert'); return null; }
   return new LlmAnalyzer({ url: n.llmUrl, model: n.llmModel, apiKey: n.llmKey, timeoutMs: n.llmTimeoutSec * 1000 });
 }
 function startNews() {
@@ -147,6 +148,37 @@ function portfolioMsg(p) {
 
 // ------------------------------------------------------------ Gemeinsame Aktionen (WebSocket & REST)
 const need = (p) => { if (!p) throw new Error('Bitte anmelden'); return p; };
+
+/** Prototype-Pollution und tiefe Verschachtelung: Schlüssel wie __proto__/constructor/prototype nirgends zulassen */
+const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+function badKeys(v, depth = 0) {
+  if (!v || typeof v !== 'object') return false;
+  if (depth > 5) return true;
+  for (const k of Object.keys(v)) if (BAD_KEYS.has(k) || badKeys(v[k], depth + 1)) return true;
+  return false;
+}
+
+/** Ratenbegrenzung je Spieler über alle Verbindungen (WebSocket + REST): Burst 60, danach 20 je Sekunde */
+const PLAYER_MAX = 60, PLAYER_RATE = 20;
+const playerBuckets = new Map();
+function playerAllowed(pid) {
+  const now = Date.now();
+  const b = playerBuckets.get(pid) ?? { tokens: PLAYER_MAX, last: now };
+  b.tokens = Math.min(PLAYER_MAX, b.tokens + ((now - b.last) / 1000) * PLAYER_RATE);
+  b.last = now;
+  playerBuckets.set(pid, b);
+  if (b.tokens < 1) return false;
+  b.tokens -= 1;
+  return true;
+}
+setInterval(() => { const now = Date.now(); for (const [k, b] of playerBuckets) if (now - b.last > 60_000) playerBuckets.delete(k); }, 60_000);
+
+/** Nur lesende Aktionen – alle anderen sind gegen doppelte Zustellung derselben reqId geschützt */
+const READ_ONLY = new Set(['portfolio', 'journal', 'company', 'curve', 'candles', 'calendar', 'briefing', 'leaderboard', 'regulator',
+  'parliament', 'government', 'battles', 'liveBattles', 'quests', 'league', 'inbox', 'profile', 'friends', 'comments', 'clans', 'clan',
+  'tournaments', 'me']);
+const REPLAY_KEEP = 100;
+const MAX_CONN_PER_PLAYER = 10;
 /** @type {Record<string, (p: any, m: any) => any>} */
 const ACTIONS = {
   // Handel
@@ -218,6 +250,7 @@ app.use((req, res, next) => {
   next();
 });
 app.use(express.json({ limit: '64kb' }));
+app.use('/api', (req, res, next) => (badKeys(req.body) ? res.status(400).json({ error: 'Ungültige Anfrage' }) : next()));
 // Kein langes Zwischenspeichern: nach einem Update sollen alle Clients sofort die neuen Dateien bekommen (ETag spart die Übertragung)
 app.use(express.static(PUBLIC, { maxAge: 0, setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') }));
 
@@ -306,6 +339,7 @@ app.get('/api/players/online', wrap(() => [...new Set([...clients.values()].map(
 app.post('/api/action/:name', apiLimit, optAuth, wrap((req) => {
   const fn = Object.hasOwn(ACTIONS, req.params.name) ? ACTIONS[req.params.name] : null;
   if (!fn) throw new Error('Unbekannte Aktion');
+  if (req.player && !playerAllowed(req.player.id)) throw new Error('Zu viele Anfragen – bitte langsamer');
   return fn(req.player ?? null, req.body ?? {});
 }));
 
@@ -369,7 +403,7 @@ const BUCKET_MAX = 40, BUCKET_RATE = 15; // Nachrichten: Burst 40, danach 15/s
 
 wss.on('connection', (ws, req) => {
   const ip = (app.get('trust proxy') ? String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim() : '') || req.socket.remoteAddress || '';
-  clients.set(ws, { playerId: null, symbol: 'NVLT', spectate: null, bucket: BUCKET_MAX, last: Date.now(), alive: true, ip });
+  clients.set(ws, { playerId: null, symbol: 'NVLT', spectate: null, bucket: BUCKET_MAX, last: Date.now(), alive: true, ip, replies: new Map() });
   ws.on('pong', () => { const c = clients.get(ws); if (c) c.alive = true; });
   send(ws, {
     type: 'hello', market: game.marketView(), news: game.news.slice(0, 30), events: game.events.slice(0, 30),
@@ -391,16 +425,31 @@ wss.on('connection', (ws, req) => {
     let m;
     try { m = JSON.parse(raw.toString()); } catch { metrics.wsRejected++; return; }
     if (!m || typeof m !== 'object' || Array.isArray(m) || typeof m.type !== 'string' || m.type.length > 30) { metrics.wsRejected++; return; }
-    const reqId = typeof m.reqId === 'number' || typeof m.reqId === 'string' ? m.reqId : null;
+    const reqId = (typeof m.reqId === 'number' && Number.isFinite(m.reqId)) || (typeof m.reqId === 'string' && m.reqId.length <= 64) ? m.reqId : null;
     const reply = (ok, data) => send(ws, { type: 'reply', reqId, ok, ...data });
+    if (badKeys(m)) { metrics.wsRejected++; return reply(false, { error: 'Ungültige Anfrage' }); }
     let p = c.playerId ? game.players.get(c.playerId) : null;
     if (p?.banned) { kick(p.id, 'Dein Konto ist gesperrt.'); return; }
-    if (p) p.lastSeen = now;
+    if (p) {
+      p.lastSeen = now;
+      if (!playerAllowed(p.id)) { metrics.wsRejected++; return send(ws, { type: 'error', error: 'Zu viele Nachrichten – bitte langsamer' }); }
+    }
+    // Doppelte Zustellung derselben Anfrage (gleiche reqId, z. B. Wiederholung nach Hänger): Antwort wiederholen, nicht erneut ausführen
+    const replayKey = reqId !== null && !READ_ONLY.has(m.type) ? `${m.type}|${reqId}` : null;
+    if (replayKey && c.replies.has(replayKey)) { metrics.wsRejected++; return sendRaw(ws, c.replies.get(replayKey)); }
+    const remember = (ok, data) => {
+      const str = JSON.stringify({ type: 'reply', reqId, ok, ...data });
+      if (replayKey) { c.replies.set(replayKey, str); if (c.replies.size > REPLAY_KEEP) c.replies.delete(c.replies.keys().next().value); }
+      sendRaw(ws, str);
+    };
     try {
       switch (m.type) {
         case 'auth': {
           const pl = game.byToken(m.token);
           if (!pl) return reply(false, { error: 'Sitzung abgelaufen – bitte neu anmelden' });
+          let open = 0;
+          for (const [w, x] of clients) if (w !== ws && x.playerId === pl.id) open++;
+          if (open >= MAX_CONN_PER_PLAYER) return reply(false, { error: `Zu viele gleichzeitige Verbindungen (höchstens ${MAX_CONN_PER_PLAYER}) – bitte andere Tabs schließen` });
           c.playerId = pl.id;
           game.noteIp(pl, c.ip);
           return reply(true, {
@@ -425,10 +474,10 @@ wss.on('connection', (ws, req) => {
           if (!fn) throw new Error('Unbekannter Befehl');
           const r = fn(p, m) ?? {};
           const { type: _t, ...rest } = r;
-          return reply(true, rest);
+          return remember(true, rest);
         }
       }
-    } catch (e) { reply(false, { error: e.message }); }
+    } catch (e) { (replayKey ? remember : reply)(false, { error: e.message }); }
   });
   ws.on('close', () => clients.delete(ws));
   ws.on('error', () => clients.delete(ws));

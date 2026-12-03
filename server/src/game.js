@@ -223,12 +223,18 @@ export class Game {
     w.deletedPlayers = [...this.deletedPlayers];
     w.deletedAccounts = [...this.deletedAccounts];
     const now = Date.now();
-    if (force || this.metaDirty || now - this.lastMetaAt > 60_000) {
-      w.meta = this.metaSnapshot();
-      this.metaDirty = false;
-      this.lastMetaAt = now;
+    const withMeta = force || this.metaDirty || now - this.lastMetaAt > 60_000;
+    if (withMeta) w.meta = this.metaSnapshot();
+    try {
+      this.store.write(w);
+    } catch (e) {
+      // Transaktion zurückgerollt: nichts verwerfen, der nächste Takt schreibt alles erneut
+      this.pendingFills.unshift(...w.fills);
+      this.sessions.pendingSet.unshift(...w.sessions); this.sessions.pendingDel.unshift(...w.deletedSessions); this.sessions.pendingDelPlayers.unshift(...w.deletedSessionsOf);
+      if (withMeta) this.metaDirty = true;
+      throw e;
     }
-    this.store.write(w);
+    if (withMeta) { this.metaDirty = false; this.lastMetaAt = now; }
     this.dirtyPlayers.clear(); this.dirtyAccounts.clear(); this.deletedPlayers.clear(); this.deletedAccounts.clear();
   }
 
@@ -330,8 +336,17 @@ export class Game {
 
   claimAdmin(p, code) {
     if (!this.setupCode) throw new Error('Es gibt bereits einen Admin');
+    // Raten erschweren: höchstens 5 Fehlversuche je Spieler in 15 Minuten
+    this.claimFails ??= new Map();
+    const f = this.claimFails.get(p.id);
+    if (f && f.n >= 5 && Date.now() - f.ts < 15 * 60_000) throw new Error('Zu viele Fehlversuche – bitte 15 Minuten warten');
     const a = Buffer.from(String(code ?? '').trim()), b = Buffer.from(this.setupCode);
-    if (a.length !== b.length || !timingSafeEqual(a, b)) throw new Error('Einrichtungscode falsch');
+    if (a.length !== b.length || !timingSafeEqual(a, b)) {
+      const n = f && Date.now() - f.ts < 15 * 60_000 ? f.n + 1 : 1;
+      this.claimFails.set(p.id, { n, ts: Date.now() });
+      throw new Error('Einrichtungscode falsch');
+    }
+    this.claimFails.delete(p.id);
     p.isAdmin = true;
     this.setupCode = null;
     this.markDirty(p);
@@ -375,6 +390,8 @@ export class Game {
   /** Depotwert; beim Hauptdepot zählen Clan-Fondsanteile mit (Ranglisten, Saisonrendite) – Margin nicht */
   equity(acc) { return equityOf(acc, this.priceOf) + (acc.owner ? 0 : this.clubs?.unitsValue(acc.id) ?? 0); }
   margin(acc) { return marginInfo(acc, this.priceOf, this.cfg); }
+  /** frei verfügbares Geld: Kaufkraft (ohne gebundene Leerverkaufserlöse) abzüglich offener Kauforders */
+  freeCash(acc) { return this.margin(acc).buyingPower - this.ex.reserved(acc).cash; }
 
   /** 'main' oder 'battle' → Kontoobjekt des Spielers */
   resolveAccount(p, which) {
@@ -917,7 +934,7 @@ export class Game {
       }
       case 'tournament': detail = this.tour.admin(actor, value ?? {}); break;
       case 'scenario': {
-        if (!SCENARIOS[value]) throw new Error('Unbekanntes Szenario');
+        if (typeof value !== 'string' || !Object.hasOwn(SCENARIOS, value)) throw new Error('Unbekanntes Szenario');
         applyScenario(this, value); detail = { scenario: value }; break;
       }
       case 'takeover': {

@@ -145,7 +145,7 @@ export class Corporate {
   tender(p, symbol, qty) {
     const o = this.offers.find((x) => x.target === symbol);
     if (!o) throw new Error('Kein laufendes Übernahmeangebot für diese Aktie');
-    const have = Math.max(0, p.positions[symbol]?.qty ?? 0);
+    const have = Math.max(0, (p.positions[symbol]?.qty ?? 0) - (this.g.ex.reserved(p).sellQty[symbol] ?? 0));   // ohne Stück in offenen Verkaufsorders
     qty = Math.floor(Number(qty));
     if (!(qty >= 0)) throw new Error('Ungültige Stückzahl');
     if (qty > have) throw new Error(`Du hältst nur ${have} Stück`);

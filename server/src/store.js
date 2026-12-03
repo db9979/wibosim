@@ -183,8 +183,13 @@ export class Store {
   audit(actor, action, detail) { this.q.audit.run(Date.now(), actor, action, typeof detail === 'string' ? detail : JSON.stringify(detail)); }
   auditLog(limit = 200) { return this.db.prepare('SELECT ts, actor, action, detail FROM audit ORDER BY id DESC LIMIT ?').all(limit); }
 
+  /** Sicherungen, neueste zuerst (nach Änderungszeit – „manuell-…“ sortiert alphabetisch hinter jedes Datum) */
   backups() {
-    try { return fs.readdirSync(this.backupDir).filter((f) => f.endsWith('.db')).sort().reverse(); } catch { return []; }
+    try {
+      return fs.readdirSync(this.backupDir).filter((f) => f.endsWith('.db'))
+        .map((f) => ({ f, t: fs.statSync(path.join(this.backupDir, f)).mtimeMs }))
+        .sort((a, b) => b.t - a.t || (a.f < b.f ? 1 : -1)).map((x) => x.f);
+    } catch { return []; }
   }
 
   /** Konsistente Sicherung (VACUUM INTO) mit Rotation */

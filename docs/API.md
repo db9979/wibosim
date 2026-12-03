@@ -29,7 +29,8 @@ Authentifizierung: Header `Authorization: Bearer <token>`. Tokens gelten 30 Tage
 
 ## WebSocket `/ws`
 
-Nachrichten sind JSON-Objekte mit `type` (≤ 30 Zeichen) und optional `reqId`. Max. 16 KB je Nachricht, Burst 40 / dauerhaft 15 Nachrichten je Sekunde. Antwort auf jede Anfrage: `{type: 'reply', reqId, ok, ...daten}` bzw. `{type:'reply', reqId, ok:false, error}`.
+Nachrichten sind JSON-Objekte mit `type` (≤ 30 Zeichen) und optional `reqId` (Zahl oder Text ≤ 64 Zeichen). Max. 16 KB je Nachricht, Burst 40 / dauerhaft 15 Nachrichten je Sekunde und Verbindung, zusätzlich Burst 60 / dauerhaft 20 je Spieler über alle Verbindungen (auch REST); höchstens 10 gleichzeitige Verbindungen je Spieler. Antwort auf jede Anfrage: `{type: 'reply', reqId, ok, ...daten}` bzw. `{type:'reply', reqId, ok:false, error}`.
+Schlüssel `__proto__`, `constructor` oder `prototype` (in jeder Tiefe) und mehr als 5 Ebenen Verschachtelung werden mit `Ungültige Anfrage` abgewiesen (REST: 400). Kommt eine verändernde Anfrage (alles außer reinen Abfragen) mit derselben `reqId` auf derselben Verbindung erneut an, wird die gespeicherte Antwort wiederholt und nicht erneut ausgeführt.
 
 ### Client → Server
 

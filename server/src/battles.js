@@ -11,6 +11,8 @@ export const BATTLE_MODES = {
 const BOT_ID = 'bot:index';
 const BOT_NAME = 'Indexfonds-Bot';
 const eloExpected = (a, b) => 1 / (1 + 10 ** ((b - a) / 400));
+/** gültiger Modus (nur eigene Schlüssel – kein 'constructor'/'__proto__') */
+export const isBattleMode = (mode) => typeof mode === 'string' && Object.hasOwn(BATTLE_MODES, mode);
 
 export class Battles {
   constructor(g, saved) {
@@ -20,6 +22,12 @@ export class Battles {
     this.queue = new Map(); // pid -> { ts, mode, durationMin, elo }
     this.spectators = new Map(); // battleId -> Set<pid>
     this.endHooks = [];          // (bt) => void – nach Ende, Annullierung oder Abbruch (z. B. Turniere)
+    // Battle-Depots ohne laufendes Battle (z. B. Absturz zwischen Depot- und Metadaten-Speicherung) entfernen,
+    // bevor die Orders wiederhergestellt werden – sonst lägen herrenlose Orders im Buch
+    const live = new Set(this.list.filter((b) => b.status === 'running').flatMap((b) => [b.aAcc, b.bAcc]).filter(Boolean));
+    for (const acc of [...g.battleAccounts.values()]) {
+      if (acc.battleId && !live.has(acc.id)) { g.battleAccounts.delete(acc.id); g.deletedAccounts.add(acc.id); }
+    }
   }
   /** Hook registrieren, der bei jedem Battle-Ende aufgerufen wird */
   onEnd(fn) { this.endHooks.push(fn); }
@@ -34,7 +42,7 @@ export class Battles {
   #validate(durationMin, mode) {
     durationMin = Math.round(Number(durationMin));
     if (!this.durations().includes(durationMin)) throw new Error('Ungültige Dauer');
-    if (!BATTLE_MODES[mode]) throw new Error('Ungültiger Battle-Modus');
+    if (!isBattleMode(mode)) throw new Error('Ungültiger Battle-Modus');
     return durationMin;
   }
 
@@ -116,7 +124,8 @@ export class Battles {
    */
   start(a, b, mode, durationMin, meta = {}) {
     const g = this.g;
-    if (!BATTLE_MODES[mode]) throw new Error('Ungültiger Battle-Modus');
+    if (!isBattleMode(mode)) throw new Error('Ungültiger Battle-Modus');
+    if (!a || !b) throw new Error('Spieler nicht gefunden');
     if (this.active(a.id) || (!b.bot && this.active(b.id))) throw new Error('Ein Spieler ist bereits in einem Battle');
     const now = Date.now();
     const bt = {
@@ -147,6 +156,7 @@ export class Battles {
     }
     this.list.unshift(bt);
     if (this.list.length > 500) this.list.pop();
+    g.metaDirty = true;   // Battle-Liste im selben Takt wie die neuen Battle-Depots speichern
     this.queue.delete(a.id); this.queue.delete(b.id);
     g.log('battle', `Battle gestartet: ${a.name} vs. ${b.name} (${bt.modeName}, ${durationMin} Min.)${bt.tournament ? ` – ${bt.tournament.name}` : ''}`);
     for (const id of [a.id, b.id]) g.sendTo(id, { type: 'battle', battle: this.view(bt) });
@@ -202,6 +212,7 @@ export class Battles {
   }
 
   #closeAccounts(bt) {
+    this.g.metaDirty = true;   // Status im selben Takt wie das Löschen der Depots speichern
     for (const k of ['aAcc', 'bAcc']) {
       if (!bt[k]) continue;
       this.g.ex.cancelAll(bt[k]);

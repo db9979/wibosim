@@ -4,7 +4,7 @@
 // Jede Paarung startet direkt als laufendes Battle (Battles.start). Endet ein Battle, meldet Battles das über einen
 // Hook; das Turnier rückt im nächsten Takt in die nächste Runde vor. Gleichstand: höhere Rendite auf 4 Nachkommastellen,
 // sonst der besser Gesetzte. Wer beim Rundenstart schon in einem anderen Battle steckt, verliert kampflos.
-import { BATTLE_MODES } from './battles.js';
+import { BATTLE_MODES, isBattleMode } from './battles.js';
 import { cleanText, uid } from './util.js';
 
 export const TOURNAMENT_SIZES = [4, 8, 16];
@@ -43,7 +43,7 @@ export class Tournaments {
     if (name.length < 3) throw new Error('Name: mindestens 3 Zeichen');
     const size = Number(o.size);
     if (!TOURNAMENT_SIZES.includes(size)) throw new Error('Größe: 4, 8 oder 16 Spieler');
-    if (!BATTLE_MODES[o.mode]) throw new Error('Ungültiger Battle-Modus');
+    if (!isBattleMode(o.mode)) throw new Error('Ungültiger Battle-Modus');
     const durationMin = Math.round(Number(o.durationMin));
     if (!g.bat.durations().includes(durationMin)) throw new Error('Ungültige Rundendauer');
     const now = Date.now();
