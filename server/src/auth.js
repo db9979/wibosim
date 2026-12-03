@@ -89,7 +89,8 @@ export class Sessions {
   drain() {
     const out = { sessions: this.pendingSet, deletedSessions: this.pendingDel, deletedSessionsOf: this.pendingDelPlayers };
     this.pendingSet = []; this.pendingDel = []; this.pendingDelPlayers = [];
-    if (this.failures.size > 1000) this.failures.clear();
+    // aufräumen, ohne laufende Sperren aufzuheben (sonst ließe sich eine Sperre durch viele Fehlversuche mit anderen Namen löschen)
+    if (this.failures.size > 1000) for (const [k, f] of this.failures) if (!(f.until > Date.now())) this.failures.delete(k);
     return out;
   }
 }

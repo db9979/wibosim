@@ -107,3 +107,56 @@ test('WebSocket: Anmeldung, Order und Antwort', async () => {
   assert.match(o.error, /20 %/);
   ws.close();
 });
+
+test('Admin-Endpunkte (inkl. Nachrichtentest mit ausgehendem Aufruf) nur für Admins', async () => {
+  const r = await json('/api/register', { method: 'POST', body: JSON.stringify({ name: 'Kein Admin', password: 'geheim123' }) });
+  const h = { authorization: `Bearer ${r.body.token}` };
+  for (const [method, url] of [['POST', '/api/admin/newstest'], ['GET', '/api/admin/settings'], ['PUT', '/api/admin/settings'], ['GET', '/api/admin/audit'],
+    ['POST', '/api/admin/action'], ['POST', '/api/admin/testmail'], ['POST', '/api/admin/updatecheck'], ['GET', '/api/admin/overview']]) {
+    const body = method === 'GET' ? undefined : JSON.stringify({ title: 'EZB erhöht Leitzins' });
+    assert.equal((await json(url, { method, body })).status, 401, `${method} ${url} ohne Anmeldung`);
+    assert.equal((await json(url, { method, body, headers: h })).status, 403, `${method} ${url} ohne Adminrechte`);
+  }
+});
+
+test('Prototyp-Schlüssel werden abgewiesen (WebSocket und REST)', async () => {
+  const bad = '{"type":"order","symbol":"RHBK","side":"buy","qty":1,"__proto__":{"x":1},"reqId":5}';
+  const { ws, msgs } = await connect();
+  ws.send(bad);
+  ws.send('{"type":"clans","q":{"constructor":{"prototype":{}}},"reqId":6}');
+  const a = await waitFor(msgs, (m) => m.reqId === 5);
+  const b = await waitFor(msgs, (m) => m.reqId === 6);
+  assert.equal(a.ok, false); assert.match(a.error, /Ungültige Anfrage/);
+  assert.equal(b.ok, false);
+  ws.close();
+  const r = await json('/api/action/clans', { method: 'POST', body: '{"__proto__":{"admin":true}}' });
+  assert.equal(r.status, 400);
+  assert.equal(({}).admin, undefined);
+});
+
+test('Doppelt gesendete Anfrage (gleiche reqId) wird nur einmal ausgeführt; Ratenbegrenzung je Spieler über alle Verbindungen', async () => {
+  const r = await json('/api/login', { method: 'POST', body: JSON.stringify({ name: 'Trader', password: 'geheim123' }) });
+  const conns = [await connect(), await connect(), await connect()];
+  for (const [i, c] of conns.entries()) {
+    c.ws.send(JSON.stringify({ type: 'auth', token: r.body.token, reqId: `a${i}` }));
+    assert.equal((await waitFor(c.msgs, (m) => m.reqId === `a${i}`)).ok, true);
+  }
+  const { ws, msgs } = conns[0];
+  const before = (await json('/api/action/portfolio', { method: 'POST', body: '{}', headers: { authorization: `Bearer ${r.body.token}` } })).body.portfolio.cond.length;
+  const order = JSON.stringify({ type: 'order', symbol: 'RHBK', side: 'sell', orderType: 'trailing', trailPct: 5, qty: 1, reqId: 'dup-1' });
+  ws.send(order); ws.send(order);
+  await waitFor(msgs, (m) => m.reqId === 'dup-1');
+  await sleep(200);
+  const replies = msgs.filter((m) => m.reqId === 'dup-1');
+  assert.equal(replies.length, 2, 'beide erhalten eine Antwort');
+  assert.deepEqual(replies[0], replies[1], 'gleiche Antwort');
+  const after = (await json('/api/action/portfolio', { method: 'POST', body: '{}', headers: { authorization: `Bearer ${r.body.token}` } })).body.portfolio.cond.length;
+  assert.equal(replies[0].ok, true, replies[0].error);
+  assert.equal(after - before, 1, 'nur einmal ausgeführt');
+  // drei Verbindungen je 35 Nachrichten (unter dem Limit je Verbindung) → Limit je Spieler greift
+  for (const c of conns) for (let i = 0; i < 35; i++) c.ws.send(JSON.stringify({ type: 'quests', reqId: `q${i}` }));
+  const end = Date.now() + 3000;
+  while (Date.now() < end && !conns.some((c) => c.msgs.some((m) => m.type === 'error' && /langsamer/.test(m.error)))) await sleep(20);
+  assert.ok(conns.some((c) => c.msgs.some((m) => m.type === 'error' && /langsamer/.test(m.error))), 'Limit je Spieler greift');
+  for (const c of conns) c.ws.close();
+});

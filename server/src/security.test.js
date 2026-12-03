@@ -173,6 +173,21 @@ test('Clan-Fonds: kein Einstieg zu NAV 0 (unendlich viele Anteile), Beträge nur
   for (const u of Object.values(acc.units)) assert.ok(Number.isFinite(u));
 });
 
+test('Admin-Einrichtungscode: nach 5 Fehlversuchen gesperrt; Login-Sperren überleben das Aufräumen', async () => {
+  const { g } = setup();
+  const a = await player(g, 'Rater');
+  for (let i = 0; i < 5; i++) assert.throws(() => g.claimAdmin(a, `falsch${i}`), /falsch/);
+  assert.throws(() => g.claimAdmin(a, g.setupCode), /Fehlversuche/, 'auch der richtige Code hilft während der Sperre nicht');
+  const b = await player(g, 'Ehrlich');
+  g.claimAdmin(b, g.setupCode);
+  assert.equal(b.isAdmin, true);
+  // Sperre nach 10 Fehlversuchen bleibt, auch wenn ein Angreifer die Tabelle mit anderen Namen flutet
+  for (let i = 0; i < 10; i++) g.sessions.failed('Ehrlich');
+  for (let i = 0; i < 1200; i++) g.sessions.failed(`flut${i}`);
+  g.sessions.drain();
+  assert.equal(g.sessions.locked('Ehrlich'), true);
+});
+
 test('Sicherungen: Rotation und Wiederherstellung nach Alter, nicht nach Dateiname', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-bk-'));
   const store = new Store(dir, { backups: 3 });

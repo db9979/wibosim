@@ -336,8 +336,17 @@ export class Game {
 
   claimAdmin(p, code) {
     if (!this.setupCode) throw new Error('Es gibt bereits einen Admin');
+    // Raten erschweren: höchstens 5 Fehlversuche je Spieler in 15 Minuten
+    this.claimFails ??= new Map();
+    const f = this.claimFails.get(p.id);
+    if (f && f.n >= 5 && Date.now() - f.ts < 15 * 60_000) throw new Error('Zu viele Fehlversuche – bitte 15 Minuten warten');
     const a = Buffer.from(String(code ?? '').trim()), b = Buffer.from(this.setupCode);
-    if (a.length !== b.length || !timingSafeEqual(a, b)) throw new Error('Einrichtungscode falsch');
+    if (a.length !== b.length || !timingSafeEqual(a, b)) {
+      const n = f && Date.now() - f.ts < 15 * 60_000 ? f.n + 1 : 1;
+      this.claimFails.set(p.id, { n, ts: Date.now() });
+      throw new Error('Einrichtungscode falsch');
+    }
+    this.claimFails.delete(p.id);
     p.isAdmin = true;
     this.setupCode = null;
     this.markDirty(p);
