@@ -11,6 +11,7 @@ IMAGE=ghcr.io/db9979/wibosim
 
 if [ "${1:-}" = "--restore" ]; then
   FILE="${2:?Dateiname der Sicherung angeben (siehe: docker compose exec wibosim ls /data/backups)}"
+  [[ "$FILE" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "Ungültiger Dateiname: $FILE"; exit 1; }
   echo ">> Stoppe Spiel und spiele Sicherung $FILE zurück …"
   docker compose stop wibosim
   docker compose run --rm --no-deps --entrypoint sh wibosim -c \
@@ -29,9 +30,11 @@ if [ -z "${1:-}" ]; then
 fi
 
 TAG="$1"
+[[ "$TAG" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "Ungültiger Tag: $TAG"; exit 1; }
 touch .env
 if grep -q '^WIBOSIM_TAG=' .env; then sed -i "s/^WIBOSIM_TAG=.*/WIBOSIM_TAG=$TAG/" .env; else echo "WIBOSIM_TAG=$TAG" >> .env; fi
 export WIBOSIM_TAG="$TAG"
-docker compose pull wibosim
-docker compose up -d wibosim
+# Nur lokal vorhandene Tags (z. B. „vorher“ vom automatischen Update) gibt es nicht in der Registry
+docker compose pull wibosim || echo ">> Nicht aus der Registry ladbar – verwende das lokale Image $IMAGE:$TAG"
+docker compose up -d --no-build wibosim
 echo "✅ WiBoSim läuft jetzt mit $IMAGE:$TAG"

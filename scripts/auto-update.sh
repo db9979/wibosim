@@ -8,6 +8,10 @@
 #  - Optionales Zeitfenster: AUTOUPDATE_WINDOW=03-05 in .env → nur zwischen 3 und 5 Uhr aktualisieren.
 #  - Wird die neue Version nicht gesund, geht es automatisch auf die vorige zurück; die kaputte wird übersprungen.
 # Protokoll: autoupdate.log im Projektordner.
+#
+# Der ganze Ablauf steht in { … }: Bash liest so das Skript vollständig ein, bevor es losläuft –
+# „git pull“ unten darf diese Datei also gefahrlos ersetzen.
+{
 set -uo pipefail
 cd "$(dirname "$0")/.."
 DIR=$(pwd)
@@ -19,10 +23,17 @@ exec 9>"$DIR/.autoupdate.lock"
 flock -n 9 || exit 0
 
 # .env lesen (nur die Schalter, die hier gebraucht werden)
-TAG=$(grep -E '^WIBOSIM_TAG=' .env 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '"' || true)
-WINDOW=$(grep -E '^AUTOUPDATE_WINDOW=' .env 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '"' || true)
+# (Anführungszeichen, Leerzeichen und Windows-Zeilenenden entfernen: „latest\r“ wäre sonst eine feste Version)
+envval() { grep -E "^$1=" .env 2>/dev/null | tail -1 | cut -d= -f2- | tr -d "\"' \r" || true; }
+TAG=$(envval WIBOSIM_TAG)
+WINDOW=$(envval AUTOUPDATE_WINDOW)
 if [ -n "$TAG" ] && [ "$TAG" != "latest" ]; then exit 0; fi
 if [ -n "$WINDOW" ]; then
+  # Nur „HH-HH“ (z. B. 03-05 oder 22-02 über Mitternacht). Ein ungültiges Fenster darf nicht „jederzeit“ bedeuten.
+  if ! [[ "$WINDOW" =~ ^[0-9]{1,2}-[0-9]{1,2}$ ]] || [ $((10#${WINDOW%-*})) -gt 23 ] || [ $((10#${WINDOW#*-})) -gt 24 ] || [ $((10#${WINDOW%-*})) -eq $((10#${WINDOW#*-})) ]; then
+    echo "AUTOUPDATE_WINDOW=$WINDOW ist ungültig (erwartet z. B. 03-05) – kein Update" >&2
+    exit 0
+  fi
   FROM=${WINDOW%-*}; TO=${WINDOW#*-}; H=$((10#$(date +%H)))
   if [ $((10#$FROM)) -le $((10#$TO)) ]; then { [ "$H" -ge $((10#$FROM)) ] && [ "$H" -lt $((10#$TO)) ]; } || exit 0
   else { [ "$H" -ge $((10#$FROM)) ] || [ "$H" -lt $((10#$TO)) ]; } || exit 0; fi
@@ -47,7 +58,9 @@ docker compose up -d wibosim >>"$LOG" 2>&1
 
 for i in $(seq 1 45); do
   sleep 2
-  if curl -fsS http://127.0.0.1:8086/api/health >/dev/null 2>&1; then
+  # gesund UND wirklich die neue Version (sonst antwortet womöglich noch der alte Container)
+  RUN=$(docker inspect --format '{{.Image}}' wibosim 2>/dev/null || true)
+  if [ "$RUN" = "$NEW" ] && curl -fsS http://127.0.0.1:8086/api/health >/dev/null 2>&1; then
     log "✅ Update erfolgreich – WiBoSim läuft mit ${NEWVER:-neuer Version}"
     rm -f .autoupdate-skip
     docker image prune -f >/dev/null 2>&1
@@ -58,7 +71,8 @@ done
 log "⚠️  Neue Version wird nicht gesund – zurück auf die vorige"
 echo "$NEW" > .autoupdate-skip
 if [ -n "$CUR" ]; then
-  WIBOSIM_TAG=vorher docker compose up -d wibosim >>"$LOG" 2>&1
+  WIBOSIM_TAG=vorher docker compose up -d --no-build wibosim >>"$LOG" 2>&1
   log "Vorige Version wieder gestartet. Logs der kaputten Version: docker compose logs --tail 200"
 fi
 exit 1
+}
