@@ -384,7 +384,7 @@ app.post('/api/admin/testmail', admin, async (req, res) => {
   const ok = await sendMail(req.body?.to || req.player.email, 'Testmail', 'Die SMTP-Einstellungen funktionieren.');
   res.status(ok ? 200 : 400).json(ok ? { ok } : { error: 'Versand fehlgeschlagen – SMTP-Einstellungen und Server-Log prüfen' });
 });
-app.get('/admin', (req, res) => res.sendFile(path.join(PUBLIC, 'admin.html')));
+app.get('/admin', (req, res) => res.sendFile('admin.html', { root: PUBLIC }));   // root: sonst 404, wenn ein Elternordner mit Punkt beginnt
 app.use('/api', (req, res) => res.status(404).json({ error: 'Nicht gefunden' }));
 
 // ------------------------------------------------------------ WebSocket

@@ -467,6 +467,12 @@ function holdersHtml(c) {
 
 /** Nachrichtenliste (auch für andere Ansichten) */
 const TOPIC_NAMES = { oil: 'Öl', rates: 'Zinsen', inflation: 'Inflation', usd: 'Dollar', gold: 'Gold', risk: 'Krisenrisiko', tariffs: 'Zölle', labor: 'Arbeitsmarkt', growth: 'Konjunktur' };
+/** Kurzbegründungen der Auswertung („„rekordumsatz“ +“) in verständliche Sätze übersetzen */
+function reasonText(r) {
+  const m = /^„(.+)“ ([+−-])( \(verneint\))?$/.exec(String(r));
+  if (m) return `Signalwort „${m[1]}“ wirkt ${m[2] === '+' ? 'positiv' : 'negativ'}${m[3] ? ' (verneint)' : ''}`;
+  return String(r).replace(/ ↑/, ' steigt').replace(/ ↓/, ' sinkt').replace(' · verneint', ' (verneint)');
+}
 function newsAnalysisHtml(n) {
   const a = n.analysis;
   if (!a) return '';
@@ -478,8 +484,14 @@ function newsAnalysisHtml(n) {
   }).join('');
   const by = a.by === 'llm' ? '<span class="chip" title="Bewertet von einem Sprachmodell">KI-Analyse</span>' : '';
   const follow = a.followUp ? '<span class="chip" title="Dieselbe Geschichte wurde schon gemeldet – wirkt deutlich schwächer">Folgemeldung</span>' : '';
-  const reasons = (a.reasons ?? []).length
-    ? `<details class="nwhy"><summary>Warum?</summary><ul>${a.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>${n.affected?.length ? `<p class="muted small">Bewegt: ${n.affected.slice(0, 12).map(esc).join(', ')}${n.affected.length > 12 ? ' …' : ''}</p>` : ''}</details>` : '';
+  const why = (a.reasons ?? []).map(reasonText);
+  const s = n.sentiment ?? 0;
+  const secs = (n.sectors ?? []).map((k) => S.info?.sectors?.[k]?.name ?? k);
+  if (!why.length && (Math.abs(s) >= 0.2 || n.affected?.length)) {
+    why.push(`${n.real === false ? 'Meldung aus der Spielwelt' : 'Meldung'} mit ${Math.abs(s) >= 0.2 ? `${s > 0 ? 'positiver' : 'negativer'} Stimmung` : 'neutraler Stimmung'}${secs.length ? ` für ${secs.join(', ')}` : ''}.`);
+  }
+  const reasons = why.length
+    ? `<details class="nwhy"><summary>Warum?</summary><ul>${why.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>${n.affected?.length ? `<p class="muted small">Bewegt: ${n.affected.slice(0, 12).map((x) => `<button type="button" class="linkish" data-act="sym" data-sym="${esc(x)}">${esc(x)}</button>`).join(', ')}${n.affected.length > 12 ? ' …' : ''}</p>` : ''}${a.followUp ? '<p class="muted small">Folgemeldung: dieselbe Geschichte wurde schon gemeldet, deshalb wirkt sie schwächer.</p>' : ''}</details>` : '';
   if (!chips && !by && !follow && !reasons) return '';
   return `<div class="nana">${chips}${by}${follow}${reasons}</div>`;
 }
@@ -592,8 +604,10 @@ function setSide(s) {
 function syncTicketDefaults(force) {
   const t = ticker();
   if (!t || !v('oPrice')) return;
-  const ref = side === 'buy' ? (t.ask ?? t.last) : (t.bid ?? t.last);
-  if (force || !v('oPrice').value) v('oPrice').value = ref.toFixed(2);
+  const ref = t.status !== 'continuous' && t.indicative?.price ? t.indicative.price : side === 'buy' ? (t.ask ?? t.last) : (t.bid ?? t.last);
+  // Limit folgt dem Markt, bis der Spieler es selbst ändert (sonst ist die Vorbelegung nach ein paar Minuten veraltet)
+  const pe = v('oPrice');
+  if (force || !pe.value || (pe._auto && document.activeElement !== pe)) { pe.value = ref.toFixed(2); pe._auto = true; }
   const type = v('oType').value;
   const below = (side === 'sell') === (type !== 'takeprofit');
   if (force || !v('oTrigger').value || v('oTrigger')._auto) {
@@ -668,7 +682,8 @@ function updateTicket() {
     const passive = type === 'limit' && lim > 0 && t?.status === 'continuous'
       && (side === 'buy' ? !(t.ask > 0 && lim >= t.ask) : !(t.bid > 0 && lim <= t.bid));
     fee = notional * (passive ? fees.maker : fees.taker) + fees.fixed;
-    v('eFee').textContent = `${eur(fee)} (${passive ? 'Maker – liegt im Buch' : 'Taker'})`;
+    v('eFee').textContent = `${eur(fee)} (${passive ? 'Maker' : 'Taker'})`;
+    if (passive) hints.push(`Dein Limit liegt ${side === 'buy' ? 'unter dem Briefkurs' : 'über dem Geldkurs'} – die Order wartet im ${gl('Orderbuch')}, bis jemand zu deinem Preis ${side === 'buy' ? 'verkauft' : 'kauft'} (dafür günstigere Maker-Gebühr).`);
   } else v('eFee').textContent = '–';
   v('eNotional').textContent = notional ? eur(notional) : '–';
   v('eTotalLbl').textContent = side === 'buy' ? 'Gesamt ca.' : 'Erlös ca.';
@@ -684,13 +699,17 @@ function updateTicket() {
     v('eAvail').textContent = p ? `${int(pos)} St.` : '–';
     const shortQty = Math.max(0, qty - Math.max(0, pos));
     if (shortQty > 0 && qty > 0) {
-      hints.push(`<span class="warn">${gl('Leerverkauf')} von ${int(shortQty)} St.</span> Leihzins ${frac(t?.borrowRate, 1)} p. a.${t?.htb ? ' – <b>HTB</b>, Leihe knapp' : ''}. Short-Kapazität ${eur(p?.shortCapacity)}.`);
+      hints.push(`<span class="warn">${gl('Leerverkauf')} von ${int(shortQty)} St.</span> Leihzins ${frac(t?.borrowRate, 1)} p. a.${t?.htb ? ' – <b>HTB</b>, Leihe knapp.' : ''} Short-Kapazität ${eur(p?.shortCapacity)}.`);
     }
   }
   if (t && (type === 'limit' || type === 'stoplimit') && px && Math.abs(px / t.last - 1) > 0.2) hints.push('<span class="warn">Limit weicht mehr als 20 % vom Kurs ab – wird abgelehnt.</span>');
   if (t && t.status !== 'continuous' && !cond) hints.push(`Orders werden derzeit <b>gesammelt (Auktion)</b>${['ioc', 'fok'].includes(v('oTif').value) ? ' – IOC/FOK sind jetzt nicht möglich' : ''}.`);
-  if (cond && t && t.status !== 'continuous') hints.push('Bedingte Order wird <b>vorgemerkt</b> – Auslöser werden erst im fortlaufenden Handel geprüft, nicht in der Auktion.');
-  if (cond) hints.push(`Bedingte Order: wird serverseitig überwacht und im fortlaufenden Handel ausgelöst${type === 'trailing' ? '' : ` (Auslöser muss ${(side === 'sell') === (type !== 'takeprofit') ? 'unter' : 'über'} dem Kurs liegen)`}.`);
+  if (cond) {
+    const rule = type === 'trailing' ? '' : ` Der Auslöser muss ${(side === 'sell') === (type !== 'takeprofit') ? 'unter' : 'über'} dem Kurs liegen.`;
+    hints.push(t && t.status !== 'continuous'
+      ? `Bedingte Order wird <b>vorgemerkt</b> – Auslöser werden erst im fortlaufenden Handel geprüft, nicht in der Auktion.${rule}`
+      : `Bedingte Order: wird serverseitig überwacht und im fortlaufenden Handel ausgelöst.${rule}`);
+  }
   if (S.account === 'battle') hints.push('Order für das <b>Battle-Depot</b>.');
   if (S.account === 'fund') hints.push(`Order für den <b>Clan-Fonds</b> (Anlegergeld, nur Long) · NAV ${num(S.fundPortfolio?.nav)} €.`);
   const rules = S.account === 'battle' ? S.battlePortfolio?.rules : null;
@@ -798,7 +817,7 @@ export function prefill({ symbol, side: sd, qty, type, price, account }) {
   if (symbol) selectSymbol(symbol);
   if (type) { if (S.simple && !ORDER_TYPES[type]?.simple) { S.simple = false; store.set('simple', false); typeOptions(); } v('oType').value = type; }
   if (qty) v('oQty').value = String(qty);
-  if (price) v('oPrice').value = Number(price).toFixed(2);
+  if (price) { v('oPrice').value = Number(price).toFixed(2); v('oPrice')._auto = false; }
   setSide(sd ?? side);
   navigate('handeln');
   setTimeout(() => { v('ticket')?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); v('oQty')?.focus(); }, 50);
@@ -852,9 +871,15 @@ export function initTrade(nav) {
   chart = new CandleChart($('#chart'));
   const form = v('ticket');
   form.addEventListener('submit', submitOrder);
-  form.addEventListener('input', (e) => { if (e.target.id === 'oTrigger') e.target._auto = false; updateTicket(); });
+  // Einsteiger-Modus schon beim input-Ereignis übernehmen – sonst setzt updateTicket() den Schalter vor dem change-Ereignis zurück
+  form.addEventListener('input', (e) => {
+    if (e.target.id === 'simpleToggle') { S.simple = e.target.checked; store.set('simple', S.simple); changed('simple'); return; }
+    if (e.target.id === 'oTrigger') e.target._auto = false;
+    if (e.target.id === 'oPrice') e.target._auto = false;
+    updateTicket();
+  });
   form.addEventListener('change', (e) => {
-    if (e.target.id === 'simpleToggle') { S.simple = e.target.checked; store.set('simple', S.simple); typeOptions(); }
+    if (e.target.id === 'simpleToggle') return;
     if (e.target.id === 'oType') { syncTicketDefaults(false); if (v('oTrigger')._auto) syncTicketDefaults(false); }
     updateTicket();
   });
@@ -897,7 +922,7 @@ export function initTrade(nav) {
       return;
     }
     if (act === 'tender') { tender(a); return; }
-    if (act === 'bookPx') { if (v('oType').value !== 'limit' && v('oType').value !== 'stoplimit') v('oType').value = 'limit'; v('oPrice').value = Number(a.dataset.px).toFixed(2); updateTicket(); }
+    if (act === 'bookPx') { if (v('oType').value !== 'limit' && v('oType').value !== 'stoplimit') v('oType').value = 'limit'; v('oPrice').value = Number(a.dataset.px).toFixed(2); v('oPrice')._auto = false; updateTicket(); }
     else if (act === 'chartMode') {
       S.chartMode = a.dataset.mode;
       for (const b of $$('[data-act="chartMode"]')) b.setAttribute('aria-pressed', String(b.dataset.mode === S.chartMode));
@@ -917,8 +942,9 @@ export function initTrade(nav) {
     if (n && (n.symbol === S.symbol || n.affected?.includes(S.symbol)) && n.id !== lastNewsId) { lastNewsId = n.id; loadCompany(); }
   });
   sub('market', () => { if (stab === 'company' && S.company?.kind && S.company.kind !== 'stock' && S.company.symbol === S.symbol) renderStabs(); });
-  sub('market', () => { renderMarketList(); renderStock(); updateTicket(); if (S.chartMode === 'intraday') drawChart(); if (!v('oPrice').value) syncTicketDefaults(false); });
+  sub('market', () => { renderMarketList(); renderStock(); updateTicket(); if (S.chartMode === 'intraday') drawChart(); if (!v('oPrice').value || v('oPrice')._auto) syncTicketDefaults(false); });
   sub('portfolio account profile government', () => { updateTicket(); renderMarketList(); });
+  sub('simple', () => { typeOptions(); updateTicket(); });
   syncTicketDefaults(true);
   setSide('buy');
 }

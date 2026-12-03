@@ -53,6 +53,11 @@ export function mergeGovernment(gv, personal = false) {
     if (gv.election && prev.election && gv.election.myVote === undefined) gv.election.myVote = prev.election.myVote;
     if (gv.noConfidence && prev.noConfidence?.id === gv.noConfidence.id && gv.noConfidence.myVote === undefined) gv.noConfidence.myVote = prev.noConfidence.myVote;
   }
+  // Neues Misstrauensvotum: kurz und zeitkritisch → alle angemeldeten Spieler direkt darauf hinweisen
+  const nc = gv?.noConfidence;
+  if (nc && prev && prev.noConfidence?.id !== nc.id && loggedIn()) {
+    toast(`${esc((nc.alt ?? []).join('/'))} wollen die Regierung ablösen – Abstimmung noch ${countdown(nc.endsAt - now())}. <button type="button" class="linkish" data-act="polTab" data-tab="parteien">Jetzt abstimmen</button>`, 'gold', { title: 'Misstrauensvotum', html: true, ms: 12000 });
+  }
   S.government = gv;
   changed('government');
 }

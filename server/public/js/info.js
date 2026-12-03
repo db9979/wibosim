@@ -16,17 +16,26 @@ let newsTab = 'news';
 function calendarHtml(cal) {
   if (!cal) return '<p class="muted">Lade Kalender …</p>';
   const groups = new Map();
+  // Im Turbo-Modus liegen viele Handelstage an einem Kalendertag → nach Handelstagen gruppieren
+  const byDay = !!S.market?.turbo;
+  const today = new Date(now()).toDateString();
+  const keyOf = (it) => (byDay && Number.isFinite(it.dayIn) ? `d${Math.max(0, it.dayIn)}` : new Date(it.ts).toDateString() === today && byDay ? 'd0' : new Date(it.ts).toDateString());
   for (const it of cal.items) {
-    const k = new Date(it.ts).toDateString();
+    const k = keyOf(it);
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(it);
   }
-  const today = new Date(now()).toDateString();
-  return [...groups.entries()].map(([k, items]) => `<h3 class="h4">${k === today ? 'Heute' : esc(wdDate(items[0].ts))}</h3>
+  const label = (k, items) => {
+    if (k === today || k === 'd0') return byDay ? `Heute · Handelstag ${int(S.market?.day ?? 0)}` : 'Heute';
+    if (k === 'd1') return 'Nächster Handelstag';
+    if (k.startsWith('d')) return `In ${int(Number(k.slice(1)))} Handelstagen`;
+    return wdDate(items[0].ts);
+  };
+  return [...groups.entries()].map(([k, items]) => `<h3 class="h4">${esc(label(k, items))}</h3>
     <ul class="cal">${items.map((i) => `<li class="k-${esc(i.kind)} ${i.ts < now() ? 'past' : ''}"><span class="ic" aria-hidden="true">${KIND[i.kind]?.[0] ?? '•'}</span>
       <time datetime="${new Date(i.ts).toISOString()}">${time(i.ts)}</time>
       <div><b>${i.symbol ? `<button type="button" class="linkish" data-act="sym" data-sym="${esc(i.symbol)}">${esc(i.title)}</button>` : esc(i.title)}</b>
-      <small class="muted block">${esc(i.kind === 'exdiv' && /Kupon/.test(i.title) ? 'Kupon' : KIND[i.kind]?.[1] ?? i.kind)}${i.detail ? ` · ${esc(i.detail)}` : ''}${Number.isFinite(i.dayIn) && i.dayIn > 0 ? ` · in ${int(i.dayIn)} Handelstag(en)` : ''}${i.ts > now() ? ` · in ${countdown(i.ts - now())}` : ''}</small></div></li>`).join('')}</ul>`).join('') || '<p class="muted">Keine Termine.</p>';
+      <small class="muted block">${esc(i.kind === 'exdiv' && /Kupon/.test(i.title) ? 'Kupon' : KIND[i.kind]?.[1] ?? i.kind)}${i.detail ? ` · ${esc(i.detail)}` : ''}${Number.isFinite(i.dayIn) && i.dayIn > 0 && !byDay ? ` · in ${int(i.dayIn)} ${i.dayIn === 1 ? 'Handelstag' : 'Handelstagen'}` : ''}${i.ts > now() ? ` · in ${countdown(i.ts - now())}` : ''}</small></div></li>`).join('')}</ul>`).join('') || '<p class="muted">Keine Termine.</p>';
 }
 
 /** Szenario der Saison als Karte */
@@ -50,8 +59,8 @@ function indicatorsHtml(ind) {
     const v = ind[k], c = ind.consensus?.[k], su = ind.surprise?.[k];
     return `<tr><th scope="row">${label}</th><td class="num"><b>${num(v, d)}</b></td><td class="num">${num(c, d)}</td><td class="num ${dirCls(su)}">${Number.isFinite(su) ? `${arrow(su)} ${su > 0 ? '+' : ''}${num(su, d)}` : '–'}</td></tr>`;
   };
-  return `<table class="mini-t ind-t"><thead><tr><th></th><th class="num">aktuell</th><th class="num">Konsens</th><th class="num">Überraschung</th></tr></thead><tbody>
-      ${row(gl('Einkaufsmanagerindex', 'Einkaufsmanagerindex'), 'pmi')}${row('Klimaindex', 'climate')}</tbody></table>
+  return `<div class="scroll-x"><table class="mini-t ind-t"><thead><tr><th></th><th class="num">aktuell</th><th class="num">Konsens</th><th class="num">Überraschung</th></tr></thead><tbody>
+      ${row(gl('Einkaufsmanagerindex', 'Einkaufsmanagerindex'), 'pmi')}${row('Klimaindex', 'climate')}</tbody></table></div>
     <p class="small">${ind.pmi >= 50 ? '<span class="up">▲ über 50: Expansion</span>' : '<span class="down">▼ unter 50: Schrumpfung</span>'}${ind.ts ? ` · veröffentlicht ${when(ind.ts)}` : ''}</p>
     <div class="chart-wrap mini"><canvas id="pmiChart" role="img" aria-label="Verlauf Einkaufsmanagerindex mit 50-Linie"></canvas></div>`;
 }

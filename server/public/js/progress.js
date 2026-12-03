@@ -8,13 +8,21 @@ let tab = 'quests';
 let lbTab = 'equity';
 const LB = { equity: 'Gesamt', day: 'Tag', week: 'Woche', sharpe: 'Sharpe', elo: 'Elo', clans: 'Clans', hall: 'Ruhmeshalle' };
 
+// Wohin führt eine offene Aufgabe? (Art → Ansicht, Beschriftung)
+const QUEST_GO = {
+  trade: ['handeln', 'Zum Handel'], stop: ['depot', 'Zum Depot'], vote: ['parlament', 'Zur Abstimmung'], makerfill: ['handeln', 'Limit-Order aufgeben'],
+  company: ['handeln', 'Aktien ansehen'], profit: ['depot', 'Zum Depot'], auction: ['termine', 'Auktionszeiten'], comment: ['handeln', 'Zu den Kommentaren'],
+  hold_sectors: ['handeln', 'Zum Handel'], battle_play: ['battles', 'Zu den Battles'], battle_win: ['battles', 'Zu den Battles'], dividend: ['termine', 'Dividendentermine'],
+  week_return: ['depot', 'Zum Depot'],
+};
+
 function questsHtml() {
   const q = S.quests;
   if (!loggedIn()) return '<p>Bitte <button type="button" class="linkish" data-act="login">anmelden</button>, um Aufgaben zu erhalten.</p>';
   if (!q) return '<p class="muted">Lade …</p>';
   const span = Math.max(1, q.levelTo - q.levelFrom);
   const list = (arr) => `<ul class="quests">${arr.map((x) => `<li class="${x.done ? 'done' : ''}"><div class="q-top"><span>${x.done ? '✅' : '⬜'} ${esc(x.text)}</span><b class="gold-t">+${int(x.xp)} XP</b></div>
-    ${meter(x.progress / x.n, { label: `Fortschritt ${x.text}`, cls: x.done ? 'ok' : '' })}<small class="muted">${int(x.progress)} / ${int(x.n)}${x.done ? ' · erledigt' : ''}</small></li>`).join('')}</ul>`;
+    ${meter(x.progress / x.n, { label: `Fortschritt ${x.text}`, cls: x.done ? 'ok' : '' })}<div class="q-foot"><small class="muted">${int(x.progress)} / ${int(x.n)}${x.done ? ' · erledigt' : ''}</small>${!x.done && QUEST_GO[x.kind] ? `<button type="button" class="linkish" data-act="view" data-view="${QUEST_GO[x.kind][0]}">${esc(QUEST_GO[x.kind][1])} →</button>` : ''}</div></li>`).join('')}</ul>`;
   return `<div class="level-box"><div class="lvl">Level <b>${int(q.level)}</b></div><div class="grow">${meter((q.xp - q.levelFrom) / span, { label: 'Erfahrung bis zum nächsten Level', cls: 'xp' })}<small class="muted">${int(q.xp)} XP · noch ${int(q.levelTo - q.xp)} XP bis Level ${int(q.level + 1)}</small></div></div>
     <div class="grid2"><div><h3 class="h4">Heute</h3>${list(q.daily)}</div><div><h3 class="h4">Diese Woche</h3>${list(q.weekly)}</div></div>
     <p class="muted small">Aufgaben bringen Erfahrung und Level – nie Spielgeld. Neue Tagesaufgaben gibt es mit jedem Handelstag.</p>`;

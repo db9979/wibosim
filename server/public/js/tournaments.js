@@ -45,7 +45,8 @@ export function renderTournaments() {
   if (!host) return;
   let box = host.querySelector('#btTour');
   if (!box) {
-    host.insertAdjacentHTML('beforeend', '<div class="card page" id="btTourCard"><h2 class="card-h">Turniere <span class="muted small">K.-o.-System, gesetzt nach Elo</span></h2><div class="body" id="btTour"></div></div>');
+    // in die Seitenspalte einhängen (gleicher Abstand wie die übrigen Karten)
+    (host.querySelector(':scope > .page:not(.card)') ?? host).insertAdjacentHTML('beforeend', '<div class="card page" id="btTourCard"><h2 class="card-h">Turniere <span class="muted small">K.-o.-System, gesetzt nach Elo</span></h2><div class="body" id="btTour"></div></div>');
     box = host.querySelector('#btTour');
   }
   const d = S.tournaments;

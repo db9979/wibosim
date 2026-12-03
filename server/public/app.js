@@ -11,11 +11,12 @@ import { initBattles, showBattles, loadBattles, onSpectate } from './js/battles.
 import { initClans, showClans, loadClan } from './js/clans.js';
 import { loadTournaments } from './js/tournaments.js';
 import { initProgress, showProgress, showRecap } from './js/progress.js';
-import { initSocial, showCommunity, onComment, onCommentDeleted, onInboxItem, loadFriends, openInbox } from './js/social.js';
+import { initSocial, showCommunity, onComment, onCommentDeleted, onInboxItem, loadFriends, openInbox, markRead } from './js/social.js';
 import { initAccount, openAuth, openSettings, setNovice } from './js/account.js';
 import { startTour } from './js/tutorial.js';
 import { initTheme, setTheme } from './js/theme.js';
 import { initVersion, mountVersion } from './js/version.js';
+import { initNextStep, renderNextStep } from './js/nextstep.js';
 
 const PHASE_SHORT = { closed: 'Börse geschlossen', preopen: 'Vorbörse', opening: 'Eröffnungsauktion', continuous: 'Fortlaufender Handel', closing: 'Schlussauktion' };
 const VIEWS = ['markt', 'handeln', 'depot', 'termine', 'parlament', 'battles', 'clans', 'fortschritt', 'community', 'news', 'mehr'];
@@ -44,6 +45,7 @@ function go(view, opt = {}) {
   else if (view === 'community') showCommunity();
   else if (view === 'news') showNews();
   else if (view === 'mehr') renderMore();
+  renderNextStep();
   if (!opt.keepScroll && !tourRunning) window.scrollTo({ top: 0 });
 }
 
@@ -58,6 +60,7 @@ function renderMore() {
       <button type="button" class="more-item" data-act="user"><span aria-hidden="true">⚙️</span>Profil &amp; Einstellungen</button>
       <button type="button" class="more-item" data-act="tutorial"><span aria-hidden="true">🎓</span>Einführung</button>`
     : '<button type="button" class="more-item" data-act="login"><span aria-hidden="true">🔑</span>Anmelden / Registrieren</button>'}
+    <button type="button" class="more-item" data-act="changelog"><span aria-hidden="true">🆕</span>Was ist neu?${S.version?.version ? ` <small class="muted">v${esc(S.version.version)}</small>` : ''}</button>
   </div></div>`;
 }
 
@@ -93,9 +96,11 @@ function tickClock() {
     const nextOpen = m.openAt > now() ? m.openAt : null;   // im Turbo-Modus liegt openAt nach Schluss schon zurück
     if (m.phase === 'closed') sub = nextOpen ? `öffnet ${when(nextOpen)} · in ${countdown(nextOpen - now())}` : `Vorbörse ${when(m.nextPreOpen)} · in ${countdown(m.nextPreOpen - now())}`;
     else if (m.phase === 'preopen') sub = `Eröffnungsauktion in ${countdown(left)}`;
-    else if (m.phase === 'opening') sub = `endet in ca. ${countdown(left)} · zufälliges Ende`;
+    else if (m.phase === 'opening') sub = `endet in ca. ${countdown(left)} (zufällig)`;
     else if (m.phase === 'continuous') sub = `Schlussauktion in ${countdown(left)}`;
-    else if (m.phase === 'closing') sub = `endet in ca. ${countdown(left)} · zufälliges Ende`;
+    else if (m.phase === 'closing') sub = `endet in ca. ${countdown(left)} (zufällig)`;
+    if (conn.state !== 'open') sub = 'keine Verbindung – Kurse nicht aktuell';
+    $('#phase').classList.toggle('stale', conn.state !== 'open');
     $('#phaseSub').textContent = sub;
     $('#phase').setAttribute('aria-label', `${PHASE_SHORT[m.phase]}, ${sub}`);
     $('#hSeason').textContent = m.season ? `endet in ${countdown(m.season.endsAt - now())}` : '–';
@@ -125,7 +130,7 @@ function renderConn() {
   const el = $('#conn');
   if (conn.state === 'open') { el.hidden = true; return; }
   el.hidden = false;
-  el.innerHTML = conn.state === 'connecting' ? 'Verbinde …' : `Offline – neuer Versuch in ${Math.max(0, Math.ceil((conn.retryAt - Date.now()) / 1000))} s <button type="button" class="linkish" data-act="reconnect">jetzt</button>`;
+  el.innerHTML = conn.state === 'connecting' ? 'Verbinde …' : `Offline – neuer Versuch in ${Math.max(0, Math.ceil((conn.retryAt - Date.now()) / 1000))} s <button type="button" class="linkish" data-act="reconnect">Jetzt verbinden</button>`;
 }
 
 // ================================================================ Anmeldung
@@ -169,6 +174,9 @@ function runTour() {
   startTour(go, (done) => {
     tourRunning = false;
     setNovice(false);
+    // Die Begrüßung im Posteingang („Einführung starten“) ist damit erledigt
+    const welcome = (S.inbox.items ?? []).filter((i) => i.kind === 'welcome' && !i.read).map((i) => i.id);
+    if (done && welcome.length) markRead(welcome);
     go(isMobile() ? 'markt' : 'markt');
     toast(done ? 'Einführung abgeschlossen – viel Erfolg! Die Begriffe mit gepunkteter Linie erklären sich per Klick.' : 'Einführung übersprungen. Du findest sie jederzeit in den Einstellungen.', 'info');
   });
@@ -190,7 +198,7 @@ function applyMarket(market) {
 const fillText = (m) => `${m.side === 'buy' ? 'Kauf' : 'Verkauf'} ${int(m.qty)} × ${m.symbol} zu ${num(m.price)} €${m.auction ? ' (Auktion)' : ''} · Gebühr ${num(m.fee)} € (${m.maker ? 'Maker' : 'Taker'})${m.realized ? ` · realisiert ${m.realized > 0 ? '+' : ''}${num(m.realized)} €` : ''}${m.account === 'battle' ? ' · Battle-Depot' : m.account === 'fund' ? ' · Clan-Fonds' : ''}`;
 
 function wire() {
-  on('_conn', renderConn);
+  on('_conn', () => { renderConn(); tickClock(); });
   on('_open', async () => {
     await authWithToken();
     subscribe();
@@ -310,8 +318,8 @@ async function main() {
   initClans(go);
   initProgress();
   initSocial(go);
+  initNextStep();
   sub('tutorial', () => runTour());
-  sub('simple', () => tradeHooks.updateTicket());
   sub('profile', () => { renderUser(); if (S.view === 'mehr') renderMore(); });
   sub('inbox', () => { if (S.view === 'mehr') renderMore(); });
   sub('account', () => { tradeHooks.updateTicket(); tradeHooks.renderMarketList(); });

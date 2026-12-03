@@ -83,6 +83,11 @@ export function connect() {
 /** Sofort neu verbinden (z. B. Klick auf „Jetzt verbinden“) */
 export function reconnectNow() { retry = 0; try { ws?.close(); } catch { /* egal */ } connect(); }
 
+// Netz wieder da oder Tab wieder sichtbar: nicht bis zum nächsten (evtl. 30 s entfernten) Versuch warten
+const wake = () => { if (!stopped && conn.state === 'closed') reconnectNow(); };
+addEventListener('online', wake);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wake(); });
+
 /**
  * Anfrage über den WebSocket; liefert die Antwortdaten oder wirft Error(Fehlertext).
  * @param {string} type @param {object} [data]

@@ -36,7 +36,7 @@ function analysisBox(label, r) {
     <dt>Relevant</dt><dd>${r.relevant ? 'ja' : 'nein'}</dd>
     <dt>Stimmung</dt><dd class="${r.sentiment > 0 ? 'up' : r.sentiment < 0 ? 'down' : ''}">${num(r.sentiment, 2)}</dd>
     <dt>Stärke</dt><dd>${num((r.strength ?? 0) * 100, 0)} %</dd>
-    <dt>Branchen</dt><dd>${esc((r.sectors ?? []).join(', ') || '–')}</dd>
+    <dt>Branchen</dt><dd>${esc((r.sectors ?? []).map((k) => ov?.sectors?.[k] ?? k).join(', ') || '–')}</dd>
     <dt>Themen</dt><dd>${topics}</dd></dl>
     ${(r.reasons ?? []).length ? `<ul class="small muted">${r.reasons.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>`;
 }
@@ -47,7 +47,10 @@ async function action(actionName, body = {}, okMsg) {
     toast(okMsg ?? `Erledigt: ${actionName}`, 'ok');
     await loadOverview();
     return r;
-  } catch (e) { toast(e.message, 'err'); return null; }
+  } catch (e) {
+    toast(/Kein passender Bieter/.test(e.message) ? `${e.message}: Für dieses Ziel gibt es kein deutlich größeres Unternehmen derselben oder einer benachbarten Branche – bitte einen Bieter auswählen.` : e.message, 'err');
+    return null;
+  }
 }
 
 // ================================================================ Übersicht
@@ -56,7 +59,7 @@ async function loadOverview() {
   const ph = ov.phase;
   $('#aPhase').dataset.phase = ph.phase;
   $('#aPhaseLbl').textContent = PHASE[ph.phase] ?? ph.label;
-  $('#aPhaseSub').textContent = `Tag ${ov.day} · ${ph.timeMode}`;
+  $('#aPhaseSub').textContent = `Tag ${ov.day} · ${{ turbo: 'Turbo', hybrid: 'Echtzeit-Hybrid', realtime: 'Echtzeit pur' }[ph.timeMode] ?? ph.timeMode}`;
   render();
 }
 
@@ -508,7 +511,7 @@ async function main() {
   if (!getToken()) { gate('<p>Bitte zuerst <a href="/">im Spiel anmelden</a>. Danach ist dieser Bereich für Admins erreichbar.</p>'); return; }
   try {
     await loadOverview();
-    $('#aWho').textContent = 'Angemeldet als Admin';
+    try { const me = await api('/api/action/me', { method: 'POST', body: {} }); $('#aWho').textContent = `Angemeldet als ${me.profile?.name ?? 'Admin'}`; } catch { $('#aWho').textContent = 'Angemeldet als Admin'; }
   } catch (e) {
     gate(`<p>${esc(e.message)}.</p><p>Nur Admins haben Zugriff. Gibt es noch keinen Admin, kannst du im Spiel unter <b>Profil → Admin einrichten</b> den Einrichtungscode aus dem Server-Log eingeben.</p><p><a class="btn" href="/">Zum Spiel</a></p>`);
     return;
