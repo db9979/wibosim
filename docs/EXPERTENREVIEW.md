@@ -374,5 +374,14 @@ Die Sprints **A, R, B, C, D und E sind umgesetzt** (Server komplett neu struktur
 | E5 Typen & Tests | `@ts-check` im Kalender; 37 automatische Tests (Orderbuch, Auktionen, Kalender/Sommerzeit, Margin mit offenen Orders, Margin Call, Stops/OCO/Bracket, Dividende, Neustart mit Orders und Sitzungen, Anmeldung/Sperre, Admin-Einrichtung, Sperren/Löschen, Battles inkl. Bot, Aufsicht, Parlament, Saisonende, Aufgaben, Kalender, Kommentare, Gateway-Fuzzing, Origin, Ratenbegrenzung) |
 | E6 CI/Betrieb | GitHub Actions: Tests + Multi-Arch-Image (`ghcr.io/db9979/wibosim`, Tags `latest` und `sha-…`), `scripts/rollback.sh` (Version oder Datenbanksicherung zurückspielen), `/metrics`, Gesundheitscheck mit Takt-Überwachung |
 
-Nicht umgesetzt (bewusst auf Phase 3 verschoben): Parteien/Wahlen, Anleihen/Rohstoffe, Clans/Fonds, Szenario-Saisons.
+**Phase 3 und 4 sind ebenfalls umgesetzt** (Stand Dezember 2026):
+
+| Punkt aus Abschnitt 4 | Umsetzung |
+|---|---|
+| Politik-Schicht | Legislatur = Saison, Wahl zur Saisonmitte; 5 fiktive NPC-Parteien mit drei Programmachsen (Markt, Staat, Ökologie); Spieler treten bei oder gründen Parteien (5.000 €, ab 3 Mitgliedern auf dem Wahlzettel); Koalition mit minimaler inhaltlicher Spannweite und Koalitionsvertrag; Ministerien nach D'Hondt – Spieler im Amt dürfen Aktien der Ressort-Branchen nur abbauen; Lobbyregister ab 5.000 €; Länderkammer und Verfassungsgericht als Gegengewichte; konstruktives Misstrauensvotum |
+| Gesetzgebungsverfahren | Lesung → Ausschuss (35 % Kompromissfassung) → Abstimmung → Länderkammer → ggf. Normenkontrolle; Vorlagen mit Achse, Haushaltskosten und Rechtsrisiko; der Markt preist P(Parlament) × P(Länderkammer) × P(Gericht) ein; Spieler-Vorlagen aus Bausteinen (keine Freitexte) mit Mitzeichnern |
+| Staatshaushalt & Krisen | Schuldenstand, Defizit (konjunkturabhängig, Zinslast aus der Zinskurve), Rating, Risikoaufschlag auf Anleihen, Aktienbewertung und Wachstum; Haushaltskrise senkt Zustimmung zur Regierung; echte Nachrichten bringen thematisch passende Vorlagen auf die Tagesordnung |
+| Neue Anlageklassen | Anleihen 2/10 Jahre (konstante Laufzeit, vierteljährlicher Kupon), Rohöl, Gold, US-Dollar; Rückkopplung von Öl/Dollar auf Inflation, Wachstum und Branchengewinne |
+| Frühindikatoren & Unternehmensereignisse | Einkaufsmanagerindex und Klimaindex mit Konsens; Kapitalerhöhung, Rückkauf, Übernahme mit Andienung und Wettbewerbsprüfung, Studienergebnisse |
+| Turniere, Szenarien, Clans | K.-o.-Turniere mit Zuschauern; Szenario-Saisons (Zinswende, KI-Blase, Energiekrise, Rezession, Schuldenkrise); Clans mit Fonds |
 

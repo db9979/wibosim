@@ -22,11 +22,25 @@ Standardmäßig läuft das Spiel **in Echtzeit zu echten Börsenzeiten**: Man ka
 
 **Wirtschaft & Politik**
 - 10 fiktive Aktiengesellschaften in 8 Sektoren, Index WIBO-10, Händler-Archetypen als Gegenspieler.
+- **Weitere Anlageklassen**: Staatsanleihen mit 2 und 10 Jahren Laufzeit (Zinskurve, Kupon, Rendite, Duration),
+  Rohöl, Gold und US-Dollar – alle im selben Orderbuch, auch leerverkaufbar. Öl und Dollar wirken auf Inflation,
+  Wachstum und die Gewinne der Branchen; der Risikoaufschlag aus dem Staatshaushalt verteuert Kredite.
+- **Frühindikatoren** (Einkaufsmanagerindex, Klimaindex) und **Lieferketten**: Schocks bei Zulieferern erreichen
+  die Abnehmerbranchen gedämpft ein bis zwei Tage später.
+- **Unternehmensereignisse**: Kapitalerhöhung, Aktienrückkauf, Übernahmeangebote mit Andienung durch die Spieler
+  (Prüfung durch das Wettbewerbsamt, Abfindungsangebot), Studienergebnisse in der Pharmabranche.
 - Konjunkturdaten mit Konsensprognosen, Zentralbankrat aus Falken und Tauben mit Forward Guidance,
   Quartalszahlen, Dividenden am Ex-Tag, Gewinnwarnungen, Analystenspannen.
 - **Erwartungen sind eingepreist**: Zinsentscheide, Abstimmungen und Zahlen bewegen den Kurs nur um die Überraschung.
-- Parlament von Wiborien: Gesetzesvorlagen mit Quorum, gewichteten Spielerstimmen, verdeckter Schlussphase,
-  öffentlichem Interessenregister und Inkrafttreten nach einigen Handelstagen.
+- Parlament von Wiborien mit **Gesetzgebungsverfahren**: Erste Lesung → Ausschuss (ggf. Kompromissfassung) →
+  Abstimmung (Quorum, gewichtete Spielerstimmen, verdeckte Schlussphase, Interessenregister) → Länderkammer →
+  ggf. Verfassungsgericht → Inkrafttreten. Der Markt preist für jede Stufe die Wahrscheinlichkeit ein.
+- **Parteien & Wahlen**: fünf fiktive Parteien mit Programm, Umfragen, Parlamentswahl zur Saisonmitte
+  (5-%-Hürde, 200 Sitze), Koalitionsbildung mit Koalitionsvertrag, Ministerien. Spieler treten Parteien bei oder gründen
+  eigene, bringen **eigene Gesetzesvorlagen** mit Mitzeichnern ein, spenden ins öffentliche **Lobbyregister** und
+  stimmen über Misstrauensvoten ab. Wer ein Ministerium leitet, darf Aktien der zuständigen Branchen nur abbauen.
+- **Staatshaushalt**: Schulden, Defizit, Rating und Risikoaufschlag; Gesetze kosten Geld, Haushaltskrisen bewegen Anleihen.
+- **Szenario-Saisons**: Zinswende, KI-Blase, Energiekrise, Rezession, Schuldenkrise (Admin-Menü).
 
 **Spielerlebnis**
 - Einführung, Glossar und Einsteiger-Modus · tägliche und wöchentliche Aufgaben mit XP und Level.
@@ -175,15 +189,21 @@ Monitoring: `GET /api/health` (503, wenn der Spieltakt hängt) und `GET /metrics
 server/src/
   index.js          HTTP/REST, WebSocket-Gateway, Spieltakt, Metriken
   game.js           Spielkern: Handelstag, Persistenz, Ansichten, Admin
+  assets.js         Anleihen, Zinskurve, Rohstoffe, Devisen
+  corporate.js      Kapitalerhöhung, Rückkauf, Übernahme, Studien
+  government.js     Parteien, Wahlen, Koalition, Ministerien, Lobbyregister, Staatshaushalt
+  scenarios.js      Szenario-Saisons
   calendar.js       Börsenkalender & Spieluhr (Feiertage, Sommerzeit, Zeitmodi)
   orderbook.js      Matching-Engine, Auktionen
   exchange.js       Orderannahme, Abrechnung, Korridore, bedingte Orders, Margin, Wertpapierleihe
   economy.js        Makro, Zentralbank, Preisprozess, Nachrichtenwirkung
   fundamentals.js   Bewertung, Quartalszahlen, Dividenden, Analysten
   world.js          Unternehmen, Sektoren, Makromodell, Zentralbankrat, Gesetzesvorlagen
-  politics.js       Parlament von Wiborien
+  politics.js       Gesetzgebungsverfahren im Parlament von Wiborien
   regulator.js      Börsenaufsicht
   battles.js        Battles, Warteschlange, Index-Bot
+  clubs.js          Clans & Clan-Fonds
+  tournaments.js    Turniere (K.-o.-System)
   clubs.js          Clans, Clan-Fonds (NAV, Ein-/Auszahlung, Gebühr, Liquidation)
   tournaments.js    Turniere im K.-o.-System (Setzliste, Freilose, Ruhmeshalle)
   progress.js       Aufgaben, XP, Ligen, Ranglisten, Saison-Rückblick

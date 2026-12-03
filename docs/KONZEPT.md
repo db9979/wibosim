@@ -21,16 +21,20 @@ realistisch funktionierenden Börse handeln, während Politik, Zentralbank und e
 | **Makroökonomie** | Leitzins, Inflation, BIP-Wachstum, Arbeitslosigkeit mit Mean Reversion und Wechselwirkungen | ✅ MVP |
 | **Zentralbank** | Taylor-Regel: reagiert auf Inflation und Wachstum. Zinsschritte wirken je Sektor unterschiedlich (Banken profitieren, Tech leidet). | ✅ MVP |
 | **Echte Nachrichten** | RSS (tagesschau.de, DW, frei konfigurierbar) → Schlagwort-Analyse → Sektor und Stimmung → Kursimpuls | ✅ MVP |
-| **Parlament** | Alle 5 Min. eine Gesetzesvorlage. Fraktionen (60 %) und Spieler (40 %) stimmen ab, Annahme bewegt Sektoren und Makrodaten. | ✅ MVP |
+| **Parlament** | Gesetzgebungsverfahren in mehreren Stufen; Fraktionen nach Sitzen und Spieler (gewichtet) stimmen ab, der Markt preist die Wahrscheinlichkeit des Inkrafttretens ein | ✅ Phase 3 |
+| Parteien & Wahlen | NPC-Parteien, Umfragen, Wahl zur Saisonmitte, Koalition, Ministerien, Spielerparteien, Lobbyregister, Misstrauensvotum | ✅ Phase 3 |
+| Staatshaushalt | Schulden, Defizit, Rating, Risikoaufschlag auf Anleihen und Bewertungen | ✅ Phase 3 |
 | **Gebühren** | 0,05 % pro Ausführung (einstellbar) | ✅ MVP |
 | Leerverkauf / Margin | Short-Selling mit Leihgebühr (3 % p. a.), Initial Margin 50 %, Maintenance 30 %, Zwangsglattstellung | ✅ Phase 2 |
 | Unternehmenszahlen | Quartalsberichte (Umsatz, Gewinn, KGV), Dividenden, Analystenschätzungen, Gewinnwarnungen | ✅ Phase 2 |
 | Volatilitäts-Clustering | GARCH-artige Volatilität: Unruhe erzeugt weitere Unruhe, mit „fetten Rändern“ (seltene große Sprünge) | ✅ Phase 2 |
 | Händler-Archetypen | Momentum, Value, Panikverkäufer, Institutionelle mit großen Orders über den Tag verteilt | ✅ Phase 2 |
-| Kaskaden | Ereignisse wirken über Lieferketten weiter (Stahlstreik → Autobauer mit Verzögerung) | 🔜 Phase 3 |
+| Kaskaden | Ereignisse wirken über Lieferketten weiter (Stahlstreik → Autobauer mit Verzögerung) | ✅ Phase 3 |
 | Circuit Breaker | Handelsunterbrechung bei ±6 % in 2 Min. (60 s Pause), marktweit bei −7 %/−13 % im Index | ✅ Phase 2 |
 | Börsenaufsicht | Erkennt Wash-Trading und Absprachen zwischen Spielern (z. B. in Battles) und verhängt Strafen (Off-Market, Pairing, Battle-Absprachen, Spoofing) | ✅ Phase 2 |
-| Anleihen, ETFs, Optionen | weitere Anlageklassen | 💡 später |
+| Anleihen, Rohstoffe, Devisen | Staatsanleihen 2/10 J. mit Zinskurve, Öl, Gold, US-Dollar | ✅ Phase 4 |
+| Unternehmensereignisse | Kapitalerhöhung, Rückkauf, Übernahme mit Andienung, Studienergebnisse | ✅ Phase 4 |
+| ETFs, Optionen | weitere Anlageklassen | 💡 später |
 
 ## 3. Wiederspielbarkeit & Motivation
 
@@ -68,7 +72,7 @@ realistisch funktionierenden Börse handeln, während Politik, Zentralbank und e
 
 **Module** (`server/src`): `calendar.js` (Uhr & Phasen) · `orderbook.js` (Matching, Auktion) · `exchange.js` (Orderannahme,
 Abrechnung, Auktionen, Volatilitätsunterbrechung, Margin, Leihe) · `economy.js` + `fundamentals.js` + `world.js` (Makro, Zentralbank,
-Bewertung, Quartalszahlen) · `politics.js` · `regulator.js` · `battles.js` · `progress.js` (Aufgaben, Ligen, Ranglisten) ·
+Bewertung, Quartalszahlen, Lieferketten, Frühindikatoren) · `assets.js` (Anleihen, Zinskurve, Rohstoffe, Devisen) · `corporate.js` · `government.js` (Parteien, Wahlen, Koalition, Haushalt, Lobby) · `politics.js` (Gesetzgebungsverfahren) · `scenarios.js` · `clubs.js` · `tournaments.js` · `regulator.js` · `battles.js` · `progress.js` (Aufgaben, Ligen, Ranglisten) ·
 `social.js` (Posteingang, Freunde, Kommentare) · `store.js` (SQLite) · `auth.js` (Sitzungen) · `game.js` (Kern, Handelstag, Ansichten) ·
 `index.js` (Gateway).
 
@@ -149,5 +153,6 @@ Die Screens unten sind **echte Screenshots des lauffähigen Prototyps** (`docs/s
 | **1 – MVP** ✅ | Orderbuch, Bots, 10 fiktive AGs, Makro, Zentralbank, RSS-News, Parlament, Login, Depot, Saisons, Ranglisten, Battles, Erfolge, E-Mail, Admin-Menü, Docker für den Pi |
 | **2 – Tiefe** ✅ | Leerverkauf und Margin, Quartalszahlen und Dividenden, Volatilitäts-Clustering, Händler-Archetypen, Circuit Breaker, Börsenaufsicht, Unternehmensprofil, Battle-Modi mit eigenem Depot, mobiles Layout, Stop-Loss/Take-Profit-Orders, SQLite |
 | **2.5 – Expertenreview** ✅ | Sprints A, R, B, C, D, E aus [EXPERTENREVIEW.md](EXPERTENREVIEW.md): Echtzeit-Handelstag mit Auktionen, Erwartungsmodul, Xetra-artige Volatilitätsunterbrechung, Wertpapierleihe, neue Ordertypen, Aufgaben/Ligen/Posteingang/Profile/Kommentare, SQLite als einzige Wahrheit, gehärtetes Gateway, CI mit Multi-Arch-Images, Rollback, HTTPS-Profil, Metriken |
-| **3 – Politik** | Parteien, Wahlen, Koalitionen, Lobbyregister, Spieler-Gesetzesvorlagen, Gesetzgebungsverfahren, Staatshaushalt, Szenario-Saisons, Lieferketten-Kaskaden, Clans/Fonds |
-| **4 – Neue Anlageklassen** | Anleihen & Zinskurve, Rohstoffe & Wechselkurs, Frühindikatoren, Unternehmensereignisse (Kapitalerhöhung, Rückkauf, Übernahme) |
+| **3 – Politik** ✅ | Fünf NPC-Parteien mit Programmachsen und Umfragen, Parlamentswahl zur Saisonmitte (Sainte-Laguë, 5-%-Hürde), Koalitionsbildung mit Koalitionsvertrag, Ministerien mit Handelsbeschränkung, Spielerparteien, Lobbyregister (ab 5.000 €), Spieler-Gesetzesvorlagen aus Bausteinen mit Mitzeichnern, Gesetzgebungsverfahren (Lesung → Ausschuss → Abstimmung → Länderkammer → Verfassungsgericht), Staatshaushalt mit Rating und Risikoaufschlag, Misstrauensvotum, echte Nachrichten setzen Themen, Szenario-Saisons, Lieferketten-Kaskaden, Clans mit Fonds, Turniere |
+| **4 – Neue Anlageklassen** ✅ | Staatsanleihen 2/10 Jahre mit Zinskurve und Kupons, Rohöl, Gold, US-Dollar (Kopplung an Inflation, Wachstum und Branchengewinne), Frühindikatoren (Einkaufsmanagerindex, Klimaindex), Unternehmensereignisse (Kapitalerhöhung, Rückkauf, Übernahme mit Andienung, Studienergebnisse) |
+| **Ideen danach** | Optionen/Optionsscheine, Unternehmensanleihen mit Ausfallrisiko, weitere Länder mit eigener Zentralbank, Parteitage und Spitzenkandidaturen, Saison-Turniere zwischen Clans |
