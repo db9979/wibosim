@@ -23,13 +23,13 @@ realistisch funktionierenden Börse handeln, während Politik, Zentralbank und e
 | **Echte Nachrichten** | RSS (tagesschau.de, DW, frei konfigurierbar) → Schlagwort-Analyse → Sektor und Stimmung → Kursimpuls | ✅ MVP |
 | **Parlament** | Alle 5 Min. eine Gesetzesvorlage. Fraktionen (60 %) und Spieler (40 %) stimmen ab, Annahme bewegt Sektoren und Makrodaten. | ✅ MVP |
 | **Gebühren** | 0,05 % pro Ausführung (einstellbar) | ✅ MVP |
-| Leerverkauf / Margin | Short-Selling mit Leihgebühr, Margin Call bei Unterdeckung | 🔜 Phase 2 |
-| Unternehmenszahlen | Quartalsberichte (Umsatz, Gewinn, KGV), Dividenden, Analystenschätzungen, Gewinnwarnungen | 🔜 Phase 2 |
-| Volatilitäts-Clustering | GARCH-artige Volatilität: Unruhe erzeugt weitere Unruhe, mit „fetten Rändern“ (seltene große Sprünge) | 🔜 Phase 2 |
-| Händler-Archetypen | Momentum, Value, Panikverkäufer, Institutionelle mit großen Orders über den Tag verteilt | 🔜 Phase 2 |
+| Leerverkauf / Margin | Short-Selling mit Leihgebühr (3 % p. a.), Initial Margin 50 %, Maintenance 30 %, Zwangsglattstellung | ✅ Phase 2 |
+| Unternehmenszahlen | Quartalsberichte (Umsatz, Gewinn, KGV), Dividenden, Analystenschätzungen, Gewinnwarnungen | ✅ Phase 2 |
+| Volatilitäts-Clustering | GARCH-artige Volatilität: Unruhe erzeugt weitere Unruhe, mit „fetten Rändern“ (seltene große Sprünge) | ✅ Phase 2 |
+| Händler-Archetypen | Momentum, Value, Panikverkäufer, Institutionelle mit großen Orders über den Tag verteilt | ✅ Phase 2 |
 | Kaskaden | Ereignisse wirken über Lieferketten weiter (Stahlstreik → Autobauer mit Verzögerung) | 🔜 Phase 3 |
-| Circuit Breaker | Handelsunterbrechung bei ±10 % in kurzer Zeit (Volatilitätsunterbrechung wie Xetra) | 🔜 Phase 2 |
-| Börsenaufsicht | Erkennt Wash-Trading und Absprachen zwischen Spielern (z. B. in Battles) und verhängt Strafen | 🔜 Phase 2 |
+| Circuit Breaker | Handelsunterbrechung bei ±6 % in 2 Min. (60 s Pause), marktweit bei −7 %/−13 % im Index | ✅ Phase 2 |
+| Börsenaufsicht | Erkennt Wash-Trading und Absprachen zwischen Spielern (z. B. in Battles) und verhängt Strafen (Off-Market, Pairing, Battle-Absprachen, Spoofing) | ✅ Phase 2 |
 | Anleihen, ETFs, Optionen | weitere Anlageklassen | 💡 später |
 
 ## 3. Wiederspielbarkeit & Motivation
@@ -142,6 +142,7 @@ Die Screens unten sind **echte Screenshots des lauffähigen Prototyps** (`docs/s
 | Phase | Inhalt |
 |---|---|
 | **1 – MVP** ✅ | Orderbuch, Bots, 10 fiktive AGs, Makro, Zentralbank, RSS-News, Parlament, Login, Depot, Saisons, Ranglisten, Battles, Erfolge, E-Mail, Admin-Menü, Docker für den Pi |
-| **2 – Tiefe** | Leerverkauf und Margin, Quartalszahlen und Dividenden, Volatilitäts-Clustering, Händler-Archetypen, Circuit Breaker, Börsenaufsicht, Unternehmensprofil, Battle-Modi mit eigenem Depot, mobiles Layout, Stop-Loss/Take-Profit-Orders, SQLite |
+| **2 – Tiefe** ✅ | Leerverkauf und Margin, Quartalszahlen und Dividenden, Volatilitäts-Clustering, Händler-Archetypen, Circuit Breaker, Börsenaufsicht, Unternehmensprofil, Battle-Modi mit eigenem Depot, mobiles Layout, Stop-Loss/Take-Profit-Orders, SQLite |
+| **2.5 – Expertenreview** | Umsetzung der Handlungsempfehlungen aus [EXPERTENREVIEW.md](EXPERTENREVIEW.md) |
 | **3 – Politik** | Parteien, Wahlen, Koalitionen, Lobbyregister, Spieler-Gesetzesvorlagen, Szenario-Saisons, Lieferketten-Kaskaden, Clans/Fonds |
 | **4 – Betrieb** | HTTPS per Reverse Proxy, Backups des Volumes, GitHub Actions baut Multi-Arch-Images (`ghcr.io`), Watchtower-Update auf dem Pi, Prometheus-Metriken |

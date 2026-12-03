@@ -27,7 +27,8 @@ export class OrderBook {
     const order = {
       id: nextOrderId++,
       symbol: this.symbol,
-      ownerId: o.ownerId,
+      ownerId: o.ownerId,          // Konto (Hauptdepot oder Battle-Depot)
+      group: o.group ?? o.ownerId, // wirtschaftlich Berechtigter (Spieler) – für Self-Trade-Prevention
       side: o.side,
       type: o.type,
       price: o.type === 'limit' ? roundTick(o.price) : null,
@@ -44,8 +45,8 @@ export class OrderBook {
 
     while (order.filled < order.qty && book.length && crosses(book[0])) {
       const resting = book[0];
-      // Self-Trade-Prevention: eigene ruhende Order wird storniert
-      if (resting.ownerId === order.ownerId) {
+      // Self-Trade-Prevention: eigene ruhende Order (auch aus anderem Depot desselben Spielers) wird storniert
+      if (resting.group === order.group) {
         this.#remove(resting, 'cancelled');
         continue;
       }
@@ -76,9 +77,10 @@ export class OrderBook {
     return { order, trades };
   }
 
-  cancel(orderId, ownerId) {
+  /** Storno; group (Spieler) muss passen, falls angegeben */
+  cancel(orderId, group) {
     const o = this.orders.get(orderId);
-    if (!o || (ownerId && o.ownerId !== ownerId)) return null;
+    if (!o || (group && o.group !== group)) return null;
     this.#remove(o, 'cancelled');
     return o;
   }
@@ -89,6 +91,10 @@ export class OrderBook {
 
   openOrdersOf(ownerId) {
     return [...this.orders.values()].filter((o) => o.ownerId === ownerId);
+  }
+
+  openOrdersOfGroup(group) {
+    return [...this.orders.values()].filter((o) => o.group === group);
   }
 
   /** Aggregierte Markttiefe (Level 2) */

@@ -4,6 +4,7 @@
   --mono: ui-monospace, 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
 button { font: inherit; cursor: pointer; }
 input, select { font: inherit; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; width: 100%; }
@@ -47,7 +48,9 @@ tr.click { cursor: pointer; } tr.click:hover td { background: #161e2e; }
 th.num { text-align: right; }
 
 /* Watchlist */
-.wl td:first-child b { display: block; } .wl td:first-child small { color: var(--muted); font-size: 11px; }
+.wl td.num { white-space: nowrap; }
+.wl td:first-child b { display: inline; }
+.wl td:first-child small { display: block; } .wl td:first-child small { color: var(--muted); font-size: 11px; }
 .flash-up { animation: fu .6s; } .flash-down { animation: fd .6s; }
 @keyframes fu { from { background: rgba(34,197,94,.25); } } @keyframes fd { from { background: rgba(239,68,68,.25); } }
 
@@ -116,8 +119,55 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .battle-card .vs { font-weight: 800; color: var(--gold); }
 .battle-card .ret { font-size: 22px; font-family: var(--mono); }
 
+/* Phase 2 */
+.badge-s { display: inline-block; font-size: 10px; padding: 1px 6px; border-radius: 8px; margin-left: 4px; vertical-align: middle; font-weight: 600; }
+.badge-s.halt { background: rgba(245,185,66,.18); color: var(--gold); }
+.badge-s.earn { background: rgba(59,130,246,.18); color: #8ab4ff; }
+.badge-s.short { background: rgba(239,68,68,.18); color: var(--down); }
+.badge-s.battle { background: rgba(245,185,66,.18); color: var(--gold); }
+.halt-banner { margin: 0 14px 6px; padding: 6px 10px; border-radius: 8px; background: rgba(245,185,66,.12); color: var(--gold); border: 1px solid rgba(245,185,66,.35); }
+.hint { color: var(--muted); font-size: 11px; min-height: 14px; margin: -2px 0 4px; }
+.hint.warn { color: var(--gold); }
+.meter { height: 8px; background: var(--bg); border-radius: 4px; overflow: hidden; }
+.meter div { height: 100%; background: var(--up); }
+.meter.mid div { background: var(--gold); } .meter.hi div { background: var(--down); }
+.kpis { display: flex; gap: 26px; flex-wrap: wrap; margin-bottom: 10px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.grid3 { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 16px; }
+.bars { display: flex; align-items: flex-end; gap: 6px; height: 90px; margin: 6px 0; }
+.bars .b { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; font-size: 10px; color: var(--muted); }
+.bars .b i { display: block; width: 100%; border-radius: 3px 3px 0 0; background: var(--up); }
+.bars .b i.miss { background: var(--down); }
+.bars .b i.est { background: transparent; border: 1px dashed var(--muted); }
+.flow-row { display: grid; grid-template-columns: 120px 1fr 40px; gap: 8px; align-items: center; margin: 3px 0; font-size: 12px; }
+.rating { font-weight: 700; } .rating.Kaufen { color: var(--up); } .rating.Verkaufen { color: var(--down); } .rating.Halten { color: var(--gold); }
+h4 { font-size: 12px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); }
+.mnav { display: none; }
+.company-title { font-size: 16px; font-weight: 700; margin: 0; }
+
 @media (max-width: 1100px) {
   main { grid-template-columns: 1fr; height: auto; }
   header { overflow-x: auto; }
   .chart-wrap { min-height: 300px; }
+  .grid3 { grid-template-columns: 1fr; }
+}
+
+/* Mobil: eine Ansicht zur Zeit, Navigation unten */
+@media (max-width: 760px) {
+  body { padding-bottom: 64px; }
+  header { gap: 14px; height: 48px; padding: 0 10px; }
+  header .stat:nth-child(n+5):not(:nth-last-child(-n+3)) { display: none; } /* nur Index, Zins, Inflation + Depot */
+  .logo { font-size: 16px; }
+  main { padding: 6px; gap: 6px; }
+  body[data-mview] [data-mv] { display: none; }
+  body[data-mview="markt"] [data-mv="markt"], body[data-mview="handel"] [data-mv="handel"], body[data-mview="depot"] [data-mv="depot"] { display: flex; }
+  .tabs-card { height: calc(100vh - 150px) !important; }
+  .chart-head { gap: 10px; } .chart-head .px { font-size: 18px; }
+  .grid2 { grid-template-columns: 1fr; }
+  .mnav { display: grid; grid-template-columns: repeat(3, 1fr); position: fixed; left: 0; right: 0; bottom: 0; height: 58px; background: var(--panel); border-top: 1px solid var(--line); z-index: 40; }
+  .mnav button { background: none; border: 0; color: var(--muted); display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 18px; }
+  .mnav button span { font-size: 11px; }
+  .mnav button.on { color: var(--accent); }
+  .toasts { bottom: 70px; left: 10px; right: 10px; }
+  .toast { max-width: none; }
 }

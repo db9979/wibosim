@@ -12,6 +12,15 @@ Zentralbank (Taylor-Regel) · echte RSS-Nachrichten mit Stimmungsanalyse · Parl
 Saisons und Ruhmeshalle · Ranglisten · Spieler-Battles mit Elo · 16 Erfolge · E-Mail-Benachrichtigungen ·
 Admin-Menü · Docker (amd64 und arm64/Raspberry Pi)
 
+**Phase 2:** Leerverkauf und Margin (Margin Call, Leihgebühr) · Stop/Stop-Limit/Take-Profit/Trailing-Stop ·
+Quartalszahlen, Dividenden, Analysten, Gewinnwarnungen · GARCH-Volatilität mit fetten Rändern ·
+Händler-Archetypen (Market Maker, Privatanleger, Trendfolger, Value, Panik/FOMO, Institutionelle) ·
+Circuit Breaker (Einzelwert und Gesamtmarkt) · Börsenaufsicht mit Verwarnungen und Bußgeldern ·
+Unternehmensprofil · Battle-Modi (Hauptdepot, Arena mit eigenem Depot, Nur Long, 3 Aktien) ·
+Trading-Journal (SQLite) · mobiles Layout
+
+👉 Expertenreview mit Handlungsempfehlungen: **[docs/EXPERTENREVIEW.md](docs/EXPERTENREVIEW.md)**
+
 👉 Ausführliches Konzept, Mockups und Roadmap: **[docs/KONZEPT.md](docs/KONZEPT.md)**
 
 ## Installation auf dem Raspberry Pi (Docker)
@@ -53,12 +62,13 @@ docker compose restart
 cd server && npm install && npm run dev
 ```
 
-Tests (Matching-Engine): `cd server && npm test`
+Tests (Matching-Engine, Margin, Orders, Dividenden, Battles, Aufsicht, Circuit Breaker): `cd server && npm test`
 
 ## Konfiguration
 
 Alle Werte lassen sich per `.env` (siehe [.env.example](.env.example)) **oder zur Laufzeit im Admin-Menü** ändern:
-Spieltempo, Startkapital, Gebühren, Saisonlänge, News-Feeds und SMTP-Zugang für E-Mails.
+Spieltempo, Startkapital, Gebühren, Saisonlänge, News-Feeds, SMTP-Zugang für E-Mails sowie (Phase 2)
+Leerverkauf/Margin, Leihgebühr, Quartalslänge, Circuit-Breaker-Schwellen, Battle-Startkapital und Börsenaufsicht.
 
 ## Projektstruktur
 
@@ -68,6 +78,11 @@ server/
   src/game.js          Spiellogik: Bots, Konten, Battles, Saisons, Admin
   src/world.js         Unternehmen, Sektoren, Makroökonomie, Zentralbank, Gesetzesvorlagen
   src/news.js          RSS-Abruf + Stimmungs-/Sektoranalyse, simulierte Meldungen
+  src/accounts.js      Kontoführung: Long/Short, Durchschnittskurs, Margin
+  src/bots.js          Händler-Archetypen
+  src/fundamentals.js  Quartalszahlen, Dividenden, Analysten, Fundamentalwert
+  src/regulator.js     Börsenaufsicht
+  src/db.js            SQLite (Trading-Journal, Tageskerzen)
   src/achievements.js  Erfolge
   src/settings.js      Laufzeit-Einstellungen (persistiert in /data/settings.json)
   src/mailer.js        E-Mail über SMTP

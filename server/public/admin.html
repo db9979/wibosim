@@ -25,13 +25,14 @@
   <div class="stat"><small>Spieler</small><b id="sPlayers">–</b></div>
   <div class="stat"><small>RAM</small><b id="sMem">–</b></div>
   <div class="stat"><small>E-Mail</small><b id="sMail">–</b></div>
+  <div class="stat"><small>SQLite</small><b id="sDb">–</b></div>
   <div class="spacer"></div>
   <a class="btn ghost" href="/" style="text-decoration:none">← Zum Spiel</a>
 </header>
 
 <div class="wrap" id="app">
   <div class="card full"><h3>Spieler</h3><div class="body"><table>
-    <thead><tr><th>Name</th><th>E-Mail</th><th class="num">Depotwert</th><th class="num">Trades</th><th class="num">Elo</th><th>Zuletzt aktiv</th><th>Status</th><th></th></tr></thead>
+    <thead><tr><th>Name</th><th>E-Mail</th><th class="num">Depotwert</th><th class="num">Short</th><th class="num">Trades</th><th class="num">Elo</th><th>Aufsicht</th><th>Zuletzt aktiv</th><th>Status</th><th></th></tr></thead>
     <tbody id="players"></tbody></table></div></div>
 
   <div class="card"><h3>Spielmechanik</h3><div class="body kv" id="gameSettings"></div>
@@ -52,6 +53,7 @@
       <button class="btn ghost" data-act="nextBill">🏛️ Abstimmung sofort beenden</button>
       <button class="btn sell" data-act="endSeason">🏁 Saison beenden & neu starten</button>
     </div>
+    <div class="actions" style="margin-bottom:12px"><select id="earnSym" style="width:120px"></select><button class="btn ghost" id="earnBtn">📊 Quartalszahlen jetzt veröffentlichen</button></div>
     <h4 style="margin:8px 0">Eilmeldung einspielen</h4>
     <input id="nTitle" placeholder="Schlagzeile, z. B. „Regierung beschließt Konjunkturpaket“" style="margin-bottom:6px">
     <div class="row2"><div class="field"><label>Stimmung (−1 … +1)</label><input id="nSent" type="number" step="0.1" min="-1" max="1" value="0.5"></div>
@@ -60,6 +62,9 @@
     <h4 style="margin:14px 0 8px">Durchsage an alle Spieler</h4>
     <div class="actions"><input id="bcText" placeholder="Text" style="flex:1"><button class="btn ghost" id="sendBc">📣 Senden</button></div>
   </div></div>
+  <div class="card full"><h3>⚖️ Börsenaufsicht – Verfahren</h3><div class="body"><table>
+    <thead><tr><th>Zeit</th><th>Spieler</th><th>Verstoß</th><th>Details</th><th class="num">Bußgeld</th></tr></thead>
+    <tbody id="cases"></tbody></table></div></div>
 </div>
 <div class="toasts" id="toasts"></div>
 
@@ -75,7 +80,10 @@ async function api(path, method = 'GET', body) {
 }
 const LABELS = {
   game: { tickMs: 'Tick (ms)', dayMs: 'Handelstag (ms)', candleMs: 'Kerzenlänge (ms)', cbEveryDays: 'Zentralbank alle n Tage', billRoundMs: 'Abstimmungsdauer (ms)',
-    startCash: 'Startkapital (€)', feeRate: 'Ordergebühr (Anteil)', seasonDays: 'Saisonlänge (Tage)', newsImpact: 'News-Wirkung (Faktor)', registrationOpen: 'Registrierung offen', motd: 'Begrüßungstext' },
+    startCash: 'Startkapital (€)', feeRate: 'Ordergebühr (Anteil)', seasonDays: 'Saisonlänge (Tage)', newsImpact: 'News-Wirkung (Faktor)', registrationOpen: 'Registrierung offen', motd: 'Begrüßungstext',
+    shortingEnabled: 'Leerverkäufe erlaubt', initialMargin: 'Initial Margin (Anteil)', maintMargin: 'Maintenance Margin (Anteil)', borrowRate: 'Leihgebühr p. a. (Anteil)',
+    quarterDays: 'Handelstage je Quartal', cbThreshold: 'Unterbrechung ab Kursbewegung (Anteil)', cbWindowMs: 'Zeitfenster dafür (ms)', cbHaltMs: 'Dauer Unterbrechung (ms)',
+    marketHaltPct: 'Marktweite Unterbrechung ab Indexverlust (Anteil)', battleCash: 'Startkapital Battle-Depot (€)', regulatorEnabled: 'Börsenaufsicht aktiv', fineRate: 'Bußgeld je Verstoß (Anteil am Depot)' },
   smtp: { host: 'SMTP-Server', port: 'Port', secure: 'TLS (Port 465)', user: 'Benutzer', pass: 'Passwort', from: 'Absender', baseUrl: 'Spiel-URL (für Links)' },
   news: { enabled: 'Echte Feeds aktiv', intervalMin: 'Abruf alle (Min.)', simulatedEveryMin: 'Simulierte News alle (Min., 0 = aus)' },
 };
@@ -107,10 +115,15 @@ async function load() {
     $('#sSeason').textContent = `${o.season.n} (bis ${new Date(o.season.endsAt).toLocaleDateString('de-DE')})`;
     $('#sDay').textContent = o.day; $('#sOnline').textContent = o.online; $('#sPlayers').textContent = o.players.length;
     $('#sMem').textContent = `${o.memoryMb} MB`; $('#sMail').innerHTML = o.mailEnabled ? '<span class="up">aktiv</span>' : '<span class="muted">aus</span>';
-    $('#nSectors').innerHTML = Object.entries(o.sectors).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('');
+    $('#sDb').innerHTML = o.dbEnabled ? '<span class="up">aktiv</span>' : '<span class="down">aus</span>';
+    if (!$('#earnSym').options.length) $('#earnSym').innerHTML = o.symbols.map((x) => `<option>${x}</option>`).join('');
+    const VIOL = { offmarket: 'Off-Market-Geschäft', pairing: 'Abgesprochene Geschäfte', battle: 'Battle-Manipulation', spoofing: 'Spoofing' };
+    $('#cases').innerHTML = o.cases.map((c) => `<tr><td>${new Date(c.ts).toLocaleString('de-DE')}</td><td>${esc(c.name)}</td><td>${VIOL[c.kind] ?? c.kind}</td><td class="muted">${esc(c.detail)}</td><td class="num">${c.fine ? Math.round(c.fine).toLocaleString('de-DE') + ' €' : 'Verwarnung'}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Keine Verfahren</td></tr>';
+    if (!$('#nSectors').options.length) $('#nSectors').innerHTML = Object.entries(o.sectors).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('');
     $('#players').innerHTML = o.players.sort((a, b) => b.equity - a.equity).map((p) => `<tr>
       <td><b>${esc(p.name)}</b> ${p.isAdmin ? '<span class="chip">Admin</span>' : ''}</td><td>${esc(p.email) || '<span class="muted">–</span>'}</td>
-      <td class="num">${Math.round(p.equity).toLocaleString('de-DE')} €</td><td class="num">${p.trades}</td><td class="num">${p.elo}</td>
+      <td class="num">${Math.round(p.equity).toLocaleString('de-DE')} €</td><td class="num">${Math.round(p.shortValue).toLocaleString('de-DE')} €</td><td class="num">${p.trades}</td><td class="num">${p.elo}</td>
+      <td>${p.compliance?.cases ? `<span class="down">${p.compliance.cases} Fälle, ${Math.round(p.compliance.finedTotal).toLocaleString('de-DE')} €</span> <button class="btn small ghost" data-act="clearCompliance" data-id="${p.id}">Zurücksetzen</button>` : '<span class="muted">–</span>'}</td>
       <td>${new Date(p.lastSeen).toLocaleString('de-DE')}</td><td>${p.banned ? '<span class="down">gesperrt</span>' : '<span class="up">aktiv</span>'}</td>
       <td class="actions">
         <button class="btn small ghost" data-act="reset" data-id="${p.id}">Depot zurücksetzen</button>
@@ -138,6 +151,7 @@ $('#sendNews').onclick = async () => {
   const sectors = [...$('#nSectors').selectedOptions].map((o) => o.value);
   try { await api('/api/admin/action', 'POST', { action: 'news', value: { title: $('#nTitle').value, sentiment: $('#nSent').value, sectors } }); toast('Meldung veröffentlicht', 'ok'); $('#nTitle').value = ''; } catch (e) { toast(e.message, 'err'); }
 };
+$('#earnBtn').onclick = async () => { try { await api('/api/admin/action', 'POST', { action: 'earnings', value: $('#earnSym').value }); toast('Zahlen veröffentlicht', 'ok'); } catch (e) { toast(e.message, 'err'); } };
 $('#sendBc').onclick = async () => { try { await api('/api/admin/action', 'POST', { action: 'broadcast', value: $('#bcText').value }); toast('Gesendet', 'ok'); $('#bcText').value = ''; } catch (e) { toast(e.message, 'err'); } };
 load(); setInterval(load, 15000);
 </script>

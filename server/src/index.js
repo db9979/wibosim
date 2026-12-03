@@ -9,6 +9,7 @@ import { NewsFeed, simulatedNews } from './news.js';
 import { settings, updateSettings, publicSettings, DATA_DIR } from './settings.js';
 import { sendMail, mailEnabled } from './mailer.js';
 import { SECTORS } from './world.js';
+import { dbEnabled } from './db.js';
 
 const PORT = Number(process.env.PORT ?? 8086);
 const STATE_FILE = path.join(DATA_DIR, 'state.json');
@@ -67,8 +68,10 @@ let tickNo = 0;
       }
       const p = c.playerId && game.players.get(c.playerId);
       if (p) {
-        send(ws, { type: 'portfolio', portfolio: game.portfolio(p) });
         const bt = game.activeBattle(p.id);
+        const accId = bt && bt.mode !== 'classic' ? (bt.a === p.id ? bt.aAcc : bt.bAcc) : null;
+        const bacc = accId && game.battleAccounts.get(accId);
+        send(ws, { type: 'portfolio', portfolio: game.portfolio(p), battlePortfolio: bacc ? game.portfolio(bacc) : null });
         if (bt) send(ws, { type: 'battle', battle: game.battleView(bt) });
       }
       if (lb) send(ws, { type: 'leaderboard', leaderboard: lb });
@@ -104,6 +107,9 @@ app.post('/api/login', limit, wrap((req) => { const p = game.login(req.body.name
 app.get('/api/me', auth, wrap((req) => game.profile(req.player)));
 app.put('/api/me', auth, wrap((req) => { const prof = game.updateProfile(req.player, req.body); return { profile: prof, token: req.player.token }; }));
 app.get('/api/market', wrap(() => game.marketView()));
+app.get('/api/company/:symbol', wrap((req) => game.company(req.params.symbol)));
+app.get('/api/journal', auth, wrap((req) => game.journal(req.player)));
+app.get('/api/regulator', wrap(() => game.cases.slice(0, 50).map(({ owner, ...c }) => c)));
 app.get('/api/candles/:symbol', wrap((req) => { const s = game.stocks.get(req.params.symbol); if (!s) throw new Error('Unbekannt'); return s.candles; }));
 app.get('/api/leaderboard', wrap(() => game.leaderboard()));
 app.get('/api/news', wrap(() => game.news));
@@ -114,6 +120,7 @@ app.get('/api/players/online', wrap(() => [...new Set([...clients.values()].map(
 // Admin
 app.get('/api/admin/overview', admin, wrap(() => ({
   players: game.adminPlayers(), online: clients.size, season: game.season, day: game.day, macro: game.macro,
+  cases: game.cases.slice(0, 100), symbols: [...game.stocks.keys()], dbEnabled,
   mailEnabled: mailEnabled(), sectors: Object.fromEntries(Object.entries(SECTORS).map(([k, v]) => [k, v.name])),
   uptime: process.uptime(), memoryMb: Math.round(process.memoryUsage().rss / 1e6),
 })));
@@ -158,7 +165,9 @@ wss.on('connection', (ws) => {
         case 'order': if (!p) throw new Error('Bitte anmelden'); reply(true, { order: game.placeOrder(p, { ...m, type: m.orderType }) }); break;
         case 'cancel': if (!p) throw new Error('Bitte anmelden'); game.cancelOrder(p, m.orderId); reply(true); break;
         case 'vote': if (!p) throw new Error('Bitte anmelden'); game.vote(p, m.billId, m.yes); reply(true, { parliament: game.parliamentView(p.id) }); break;
-        case 'challenge': if (!p) throw new Error('Bitte anmelden'); reply(true, { invite: game.challenge(p, m.opponent, m.durationMin) }); break;
+        case 'challenge': if (!p) throw new Error('Bitte anmelden'); reply(true, { invite: game.challenge(p, m.opponent, m.durationMin, m.mode) }); break;
+        case 'company': reply(true, { company: game.company(m.symbol) }); break;
+        case 'journal': if (!p) throw new Error('Bitte anmelden'); reply(true, { journal: game.journal(p) }); break;
         case 'respond': if (!p) throw new Error('Bitte anmelden'); game.respondInvite(p, m.inviteId, m.accept); reply(true, { battles: game.myBattles(p.id) }); break;
         case 'battles': if (!p) throw new Error('Bitte anmelden'); reply(true, { battles: game.myBattles(p.id) }); break;
         default: throw new Error('Unbekannter Befehl');

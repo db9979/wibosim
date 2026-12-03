@@ -25,7 +25,7 @@
 
 <main>
   <!-- links -->
-  <div class="col">
+  <div class="col" data-mv="markt">
     <div class="card grow">
       <h3>Marktübersicht <span id="online" class="muted"></span></h3>
       <div class="body" style="padding:0"><table class="wl"><thead><tr><th>Wert</th><th class="num">Kurs</th><th class="num">%</th></tr></thead><tbody id="watchlist"></tbody></table></div>
@@ -38,21 +38,26 @@
 
   <!-- Mitte -->
   <div class="col">
-    <div class="card grow" style="min-height:340px">
+    <div class="card grow chart-card" style="min-height:340px" data-mv="handel">
       <div class="chart-head">
         <span class="sym" id="cSym">–</span><span class="muted" id="cName"></span>
         <span class="px" id="cPx">–</span><span id="cChg"></span>
-        <span class="muted">H <b class="num" id="cHigh"></b> · T <b class="num" id="cLow"></b> · Vol <b class="num" id="cVol"></b> · MCap <b class="num" id="cMcap"></b></span>
+        <span class="muted">H <b class="num" id="cHigh"></b> · T <b class="num" id="cLow"></b> · Umsatz <b class="num" id="cVol"></b> · MCap <b class="num" id="cMcap"></b>
+          · KGV <b class="num" id="cPe"></b> · Div. <b class="num" id="cDiv"></b> · Volatilität <b class="num" id="cVola"></b></span>
+        <span id="cBadges"></span>
       </div>
+      <div class="halt-banner" id="haltBanner" hidden></div>
       <div class="chart-wrap"><canvas id="chart"></canvas></div>
     </div>
-    <div class="card" style="height:300px">
+    <div class="card tabs-card" style="height:300px" data-mv="depot">
       <div class="tabs" id="tabs">
         <button data-tab="portfolio" class="active">Depot</button>
-        <button data-tab="orders">Offene Orders</button>
+        <button data-tab="orders">Orders</button>
+        <button data-tab="company">🏢 Unternehmen</button>
         <button data-tab="news">Nachrichten</button>
         <button data-tab="battles">⚔️ Battles <span class="badge" id="inviteBadge" hidden>!</span></button>
         <button data-tab="ranking">🏆 Rangliste</button>
+        <button data-tab="journal">📒 Journal</button>
         <button data-tab="achievements">Erfolge</button>
         <button data-tab="events">Ereignisse</button>
       </div>
@@ -61,18 +66,27 @@
   </div>
 
   <!-- rechts -->
-  <div class="col">
+  <div class="col" data-mv="handel">
     <div class="card">
       <h3>Order aufgeben <span id="tSym" class="muted"></span></h3>
       <div class="body">
+        <div class="seg acc-seg" id="accSeg" hidden><button data-acc="main" class="on">Hauptdepot</button><button data-acc="battle">⚔️ Battle-Depot</button></div>
         <div class="seg" id="sideSeg"><button data-side="buy" class="on-buy">Kaufen</button><button data-side="sell">Verkaufen</button></div>
         <div class="row2">
-          <div class="field"><label>Ordertyp</label><select id="oType"><option value="limit">Limit</option><option value="market">Market</option></select></div>
+          <div class="field"><label>Ordertyp</label><select id="oType">
+            <option value="limit">Limit</option><option value="market">Market</option>
+            <option value="stop">Stop-Loss (Stop-Market)</option><option value="stoplimit">Stop-Limit</option>
+            <option value="takeprofit">Take-Profit</option><option value="trailing">Trailing-Stop</option></select></div>
           <div class="field"><label>Stück</label><input id="oQty" type="number" min="1" value="10"></div>
         </div>
-        <div class="field" id="limitField"><label>Limit (€)</label><input id="oPrice" type="number" step="0.01"></div>
+        <div class="row2">
+          <div class="field" id="triggerField" hidden><label>Auslösekurs (€)</label><input id="oTrigger" type="number" step="0.01"></div>
+          <div class="field" id="trailField" hidden><label>Abstand (%)</label><input id="oTrail" type="number" step="0.5" min="0.5" max="30" value="5"></div>
+          <div class="field" id="limitField"><label>Limit (€)</label><input id="oPrice" type="number" step="0.01"></div>
+        </div>
+        <div class="hint" id="oHint"></div>
         <div class="summary"><span>Geschätzt</span><b id="oEst">–</b></div>
-        <div class="summary"><span>Verfügbar</span><b id="oAvail">–</b></div>
+        <div class="summary"><span id="oAvailLbl">Kaufkraft</span><b id="oAvail">–</b></div>
         <button class="btn buy" id="orderBtn">Kaufen</button>
       </div>
     </div>
@@ -103,7 +117,8 @@
   <div class="field"><label>E-Mail</label><input id="pMail" type="email"></div>
   <label><input type="checkbox" id="nBattle" style="width:auto"> E-Mail bei Battle-Herausforderungen & -Ergebnissen</label><br>
   <label><input type="checkbox" id="nSeason" style="width:auto"> E-Mail bei Saisonende</label><br>
-  <label><input type="checkbox" id="nAch" style="width:auto"> E-Mail bei neuen Erfolgen</label>
+  <label><input type="checkbox" id="nAch" style="width:auto"> E-Mail bei neuen Erfolgen</label><br>
+  <label><input type="checkbox" id="nMargin" style="width:auto"> E-Mail bei Margin Call</label>
   <h3 style="margin:16px 0 8px;font-size:13px">Passwort ändern</h3>
   <div class="row2"><input id="pOld" type="password" placeholder="Altes Passwort"><input id="pNew" type="password" placeholder="Neues Passwort"></div>
   <div style="display:flex;gap:8px;margin-top:16px">
@@ -114,6 +129,11 @@
   </div>
 </div></div>
 
+<nav class="mnav" id="mnav">
+  <button data-mview="markt">📋<span>Markt</span></button>
+  <button data-mview="handel" class="on">📈<span>Handel</span></button>
+  <button data-mview="depot">💼<span>Depot & mehr</span></button>
+</nav>
 <div class="toasts" id="toasts"></div>
 <script src="app.js"></script>
 </body>

@@ -11,4 +11,4 @@ USER node
 EXPOSE 8086
 VOLUME ["/data"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD wget -qO- http://127.0.0.1:8086/api/health || exit 1
-CMD ["node", "src/index.js"]
+CMD ["node", "--disable-warning=ExperimentalWarning", "src/index.js"]
