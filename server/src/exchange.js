@@ -111,6 +111,7 @@ export class Exchange {
    * tif: day | gtc | gtd | ioc | fok · peak: Iceberg · bracket: {stopTrigger|trailPct, tpTrigger} · oco: {trigger}
    */
   place(p, o) {
+    if (o.venue === 'evening') return this.placeEvening(p, o);
     const g = this.g, cfg = this.cfg;
     const acc = g.resolveAccount(p, o.account);
     const s = g.stocks.get(o.symbol);
@@ -154,6 +155,66 @@ export class Exchange {
     if (bracket) this.#attachBracket(p, acc, s, order, bracket);
     this.#countOrder(acc);
     return publicOrder(order);
+  }
+
+  // ================================================================ Abend- & Wochenendhandel
+  /** Kurs des Market Makers nach Börsenschluss (nur im Abend-/Wochenendfenster, nicht für Krypto) */
+  eveningQuote(s) {
+    const after = this.g.afterHours();
+    if (!after || s.allDay) return null;
+    const mid = s.fair * Math.exp(s.eveImp ?? 0);
+    const half = this.cfg.eveningSpread * (1 + 2 * this.g.econ.volNow(s)) * (after === 'weekend' ? 1.5 : 1);
+    const bid = roundTick(mid * (1 - half)), ask = Math.max(roundTick(mid * (1 + half)), bid + 0.01);
+    return { bid, ask, mid: roundTick(mid), maxQty: Math.max(1, Math.floor(this.cfg.eveningMaxOrder / ask)), venue: after };
+  }
+
+  /** Order im Abendhandel: sofort gegen den Market Maker (oder gar nicht) */
+  placeEvening(p, o) {
+    const g = this.g, cfg = this.cfg;
+    const acc = g.resolveAccount(p, o.account);
+    const s = g.stocks.get(o.symbol);
+    if (!s) throw new Error('Unbekanntes Wertpapier');
+    if (s.allDay) throw new Error(`${s.name} handelt ohnehin rund um die Uhr – bitte normal ordern`);
+    const q = this.eveningQuote(s);
+    if (!q) throw new Error('Abendhandel ist gerade nicht geöffnet');
+    if (!['buy', 'sell'].includes(o.side)) throw new Error('Ungültige Seite');
+    if (acc.rules?.symbols && !acc.rules.symbols.includes(s.symbol)) throw new Error(`Im Battle nur erlaubt: ${acc.rules.symbols.join(', ')}`);
+    const qty = Math.floor(Number(o.qty));
+    if (!(qty >= 1)) throw new Error('Ungültige Stückzahl');
+    if (qty > q.maxQty) throw new Error(`Im Abendhandel höchstens ${q.maxQty} Stück je Order (bis ${fmt(cfg.eveningMaxOrder)} €)`);
+    const px = o.side === 'buy' ? q.ask : q.bid;
+    if (o.type === 'limit') {
+      const lim = Number(o.price);
+      if (!(lim > 0)) throw new Error('Ungültiges Limit');
+      if (o.side === 'buy' ? px > lim + 1e-9 : px < lim - 1e-9) throw new Error(`Market Maker ${o.side === 'buy' ? 'verkauft' : 'kauft'} nur zu ${fmt(px)} € – dein Limit ${fmt(lim)} € wird nicht erreicht`);
+    } else if (o.type && o.type !== 'market') throw new Error('Im Abendhandel nur Market- oder Limit-Orders');
+    this.#checkLock(acc, s, o.side);
+    g.gov?.checkTrade(p, s, o.side, acc, qty);
+    this.#checkRisk(acc, s, { side: o.side, type: 'limit', qty, price: px }, this.reserved(acc));
+    const ts = this.now();
+    const mine = { id: `e${ts.toString(36)}${Math.floor(Math.random() * 1e4)}`, ownerId: acc.id, group: g.ownerOf(acc), side: o.side, type: 'evening', price: px, qty, filled: qty, meta: {} };
+    const mm = { ownerId: 'bot:mm', meta: {} };
+    const buy = o.side === 'buy';
+    this.#settle(s, { qty, price: px, ts, buyerId: buy ? acc.id : 'bot:mm', sellerId: buy ? 'bot:mm' : acc.id, bo: buy ? mine : mm, so: buy ? mm : mine, aggressor: o.side, evening: true });
+    // dünner Markt: der Market Maker verschiebt seinen Kurs spürbar
+    const sign = buy ? 1 : -1;
+    s.eveImp = clamp((s.eveImp ?? 0) + (sign * 2 * cfg.impactPerDepth * qty * px) / depthNotional(s), -0.1, 0.1);
+    s.last = this.eveningQuote(s).mid;
+    this.#countOrder(acc);
+    const pl = g.players.get(g.ownerOf(acc));
+    if (pl) g.prog.event(pl, 'evening');
+    return { id: mine.id, symbol: s.symbol, side: o.side, type: 'evening', qty, filled: qty, price: px, status: 'filled', venue: q.venue };
+  }
+
+  /** Takt im Abendhandel: Abendkurs folgt dem fairen Wert, Market-Maker-Druck klingt ab */
+  #eveningTick(dtMs) {
+    const k = Math.exp((-Math.LN2 * dtMs) / (this.g.clock.turbo ? 20_000 : 1_800_000));
+    for (const s of this.g.stocks.values()) {
+      if (s.allDay) continue;
+      s.eveImp = (s.eveImp ?? 0) * k;
+      const q = this.eveningQuote(s);
+      if (q && Math.abs(q.mid - s.last) >= 0.01) s.last = q.mid;
+    }
   }
 
   #countOrder(acc) {
@@ -360,7 +421,10 @@ export class Exchange {
       const acc = this.g.account(c.accountId);
       if (!acc) continue;
       if (c.status !== 'conditional' || !this.isContinuous(s) || c.qty <= 0) { keep.push(c); continue; }
-      if (c.type === 'trailing') c.ref = c.dir === 'below' ? Math.max(c.ref, s.last) : Math.min(c.ref, s.last);
+      if (c.type === 'trailing') {
+        const ref = c.dir === 'below' ? Math.max(c.ref, s.last) : Math.min(c.ref, s.last);
+        if (ref !== c.ref) { c.ref = ref; this.g.markDirty(acc); }   // nachgezogener Stopp muss mitgespeichert werden
+      }
       const trig = this.condTrigger(c);
       const hit = c.dir === 'below' ? s.last <= trig : s.last >= trig;
       if (!hit) { keep.push(c); continue; }
@@ -451,9 +515,9 @@ export class Exchange {
       const owner = g.ownerOf(acc);
       s.playerFlow += t.qty;
       this.#dayStats(acc).fills++;
-      g.recordFill({ ts: t.ts, owner, account: acc.id, symbol: s.symbol, side, qty: t.qty, price: t.price, fee, realized, kind: t.auction ? 'auction' : 'trade' });
+      g.recordFill({ ts: t.ts, owner, account: acc.id, symbol: s.symbol, side, qty: t.qty, price: t.price, fee, realized, kind: t.auction ? 'auction' : t.evening ? 'evening' : 'trade' });
       g.markDirty(acc);
-      g.sendTo(owner, { type: 'fill', side, symbol: s.symbol, qty: t.qty, price: t.price, account: acc.kind === 'fund' ? 'fund' : acc.owner ? 'battle' : 'main', realized, auction: !!t.auction, maker: !taker, fee });
+      g.sendTo(owner, { type: 'fill', side, symbol: s.symbol, qty: t.qty, price: t.price, account: acc.kind === 'fund' ? 'fund' : acc.owner ? 'battle' : 'main', realized, auction: !!t.auction, evening: !!t.evening, maker: !taker, fee });
       const p = g.players.get(owner);
       if (p) {
         g.prog.event(p, 'trade');
@@ -470,14 +534,14 @@ export class Exchange {
     s.low = Math.min(s.low, t.price);
     s.volume += t.qty;
     s.turnover += notional;
-    if (!t.auction) {
+    if (!t.auction && !t.evening) {
       // symmetrischer Market Impact (Kyle): jeder Aggressor – Spieler oder Bot – verschiebt die Quotes
       const sign = t.aggressor === 'buy' ? 1 : -1;
       s.imp = clamp(s.imp + (sign * cfg.impactPerDepth * notional) / depthNotional(s), -0.15, 0.15);
       if (t.aggressor === 'buy' ? buyer : seller) s.toxic = Math.min(1, s.toxic + (0.3 * notional) / depthNotional(s));
     }
     this.#candle(s, t.price, t.qty, t.ts);
-    const pub = { symbol: s.symbol, price: t.price, qty: t.qty, side: t.aggressor, ts: t.ts, player: !!(buyer || seller), auction: !!t.auction };
+    const pub = { symbol: s.symbol, price: t.price, qty: t.qty, side: t.aggressor, ts: t.ts, player: !!(buyer || seller), auction: !!t.auction, evening: !!t.evening };
     pushFront(s.tape, pub, 50);
     this.pendingTrades.push(pub);
 
@@ -718,6 +782,7 @@ export class Exchange {
       if (c.trigger) c.trigger = Math.max(0.01, c.trigger - amount);
       if (c.limit) c.limit = Math.max(0.01, c.limit - amount);
       c.ref = Math.max(0.01, c.ref - amount);
+      const a = g.account(c.accountId); if (a) g.markDirty(a);    // angepasste Stopps mitspeichern
     }
     s.fair = Math.max(0.5, s.fair - amount);
     s.last = Math.max(0.01, roundTick(s.last - amount));
@@ -782,7 +847,10 @@ export class Exchange {
       if (g.tickCount % 2 === 0) this.#checkMargins();
       this.#processRecalls();
       if (g.tickCount % 5 === 0) this.#checkMarketHalt();
-    } else if (this.allDay().length) {
+    } else {
+      if (g.afterHours()) this.#eveningTick(dtMs);
+    }
+    if (g.market.phase !== 'continuous' && this.allDay().length) {
       // Börse zu: Krypto läuft weiter (Volatilitätsunterbrechungen, Stopps & Co. nur dort)
       this.#endVolas();
       this.#processConditional();

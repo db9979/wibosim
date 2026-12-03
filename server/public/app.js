@@ -69,8 +69,8 @@ function renderHeader() {
   const m = S.market;
   if (!m) return;
   const ph = $('#phase');
-  ph.dataset.phase = m.phase;
-  $('#phaseLabel').textContent = PHASE_SHORT[m.phase] ?? m.label;
+  ph.dataset.phase = m.after ? 'evening' : m.phase;
+  $('#phaseLabel').textContent = m.after ? m.label : PHASE_SHORT[m.phase] ?? m.label;
   const idx = m.index;
   $('#hIndex').innerHTML = `${num(idx.value, 0)} ${chg(idx.change)}`;
   $('#seasonLbl').textContent = `Saison ${m.season?.n ?? ''}`;
@@ -94,7 +94,8 @@ function tickClock() {
     const left = m.endsAt - now();
     let sub = '';
     const nextOpen = m.openAt > now() ? m.openAt : null;   // im Turbo-Modus liegt openAt nach Schluss schon zurück
-    if (m.phase === 'closed') sub = nextOpen ? `öffnet ${when(nextOpen)} · in ${countdown(nextOpen - now())}` : `Vorbörse ${when(m.nextPreOpen)} · in ${countdown(m.nextPreOpen - now())}`;
+    if (m.phase === 'closed' && m.after && m.afterEndsAt > now()) sub = `Market Maker · bis ${when(m.afterEndsAt)} (in ${countdown(m.afterEndsAt - now())})`;
+    else if (m.phase === 'closed') sub = nextOpen ? `öffnet ${when(nextOpen)} · in ${countdown(nextOpen - now())}` : `Vorbörse ${when(m.nextPreOpen)} · in ${countdown(m.nextPreOpen - now())}`;
     else if (m.phase === 'preopen') sub = `Eröffnungsauktion in ${countdown(left)}`;
     else if (m.phase === 'opening') sub = `endet in ca. ${countdown(left)} (zufällig)`;
     else if (m.phase === 'continuous') sub = `Schlussauktion in ${countdown(left)}`;
@@ -102,13 +103,15 @@ function tickClock() {
     if (conn.state !== 'open') sub = 'keine Verbindung – Kurse nicht aktuell';
     $('#phase').classList.toggle('stale', conn.state !== 'open');
     $('#phaseSub').textContent = sub;
-    $('#phase').setAttribute('aria-label', `${PHASE_SHORT[m.phase]}, ${sub}`);
+    $('#phase').setAttribute('aria-label', `${m.after ? m.label : PHASE_SHORT[m.phase]}, ${sub}`);
     $('#hSeason').textContent = m.season ? `endet in ${countdown(m.season.endsAt - now())}` : '–';
     if (m.politics?.electionAt && m.politics.electionAt > now()) $('#govSub').textContent = `Wahl in ${countdown(m.politics.electionAt - now())}`;
     const ban = $('#marketBanner');
     if (m.phase === 'closed' || m.phase === 'preopen') {
       ban.hidden = false;
-      const txt = m.phase === 'closed'
+      const txt = m.phase === 'closed' && m.after
+        ? `<b>${m.after === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'} geöffnet</b> bis ${when(m.afterEndsAt)}: Aktien, Anleihen, Rohstoffe und Devisen handelst du jetzt sofort mit dem Market Maker – mit breiterer Spanne und begrenzter Stückzahl. Normale Orders werden für die Eröffnungsauktion gesammelt. <button type="button" class="linkish" data-act="view" data-view="termine">Tippspiel &amp; Termine</button>`
+        : m.phase === 'closed'
         ? `<b>Börse geschlossen.</b> ${nextOpen ? `Vorbörse ${when(m.nextPreOpen)}, Eröffnungsauktion ${when(nextOpen)} (in ${countdown(nextOpen - now())})` : `Nächste Vorbörse ${when(m.nextPreOpen)} (in ${countdown(m.nextPreOpen - now())})`}. Orders werden für die Eröffnung gesammelt – Depot, Kalender, Briefing und Kommentare funktionieren wie gewohnt.`
         : `<b>Vorbörse.</b> Eröffnungsauktion ${when(m.openAt)}. Orders werden gesammelt. <button type="button" class="linkish" data-act="view" data-view="termine">Morgenbriefing lesen</button>`;
       if (ban._t !== txt) { ban.innerHTML = txt; ban._t = txt; }
@@ -222,7 +225,10 @@ function wire() {
     S.market = { ...S.market, ...m.phase };
     renderHeader();
     changed('market');
-    if (prev && prev !== m.phase.phase && ['opening', 'continuous', 'closed'].includes(m.phase.phase)) toast(`${m.phase.label}`, 'info', { title: 'Börsenuhr', ms: 3500 });
+    const prevAfter = S.market?._after ?? null;
+    S.market._after = m.phase.after ?? null;
+    if (m.phase.after && m.phase.after !== prevAfter) toast(`${m.phase.label} geöffnet – sofort handeln über den Market Maker.`, 'info', { title: 'Börsenuhr', ms: 4500 });
+    else if (prev && prev !== m.phase.phase && ['opening', 'continuous', 'closed'].includes(m.phase.phase)) toast(`${m.phase.label}`, 'info', { title: 'Börsenuhr', ms: 3500 });
   });
   on('book', (m) => tradeHooks.onBook(m));
   on('portfolio', (m) => {

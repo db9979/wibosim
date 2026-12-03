@@ -177,7 +177,7 @@ setInterval(() => { const now = Date.now(); for (const [k, b] of playerBuckets) 
 /** Nur lesende Aktionen – alle anderen sind gegen doppelte Zustellung derselben reqId geschützt */
 const READ_ONLY = new Set(['portfolio', 'journal', 'company', 'curve', 'candles', 'calendar', 'briefing', 'leaderboard', 'regulator',
   'parliament', 'government', 'battles', 'liveBattles', 'quests', 'league', 'inbox', 'profile', 'friends', 'comments', 'clans', 'clan',
-  'tournaments', 'me', 'ipoList']);
+  'tournaments', 'me', 'ipoList', 'agmList', 'predictList', 'plan', 'analyses']);
 const REPLAY_KEEP = 100;
 const MAX_CONN_PER_PLAYER = 10;
 /** @type {Record<string, (p: any, m: any) => any>} */
@@ -197,6 +197,17 @@ const ACTIONS = {
   briefing: (p) => ({ briefing: game.briefing(p) }),
   leaderboard: () => ({ leaderboard: game.prog.leaderboard() }),
   ipoList: (p) => ({ ipo: game.ipo.view(p) }),
+  agmList: (p) => ({ agm: game.agm.view(p) }),
+  predictList: (p) => ({ predict: game.predict.view(p) }),
+  plan: (p) => ({ plan: game.after.plan(need(p)) }),
+  watch: (p, m) => game.after.toggleWatch(need(p), String(m.symbol ?? '')),
+  alertAdd: (p, m) => game.after.addAlert(need(p), { symbol: m.symbol, price: m.price }),
+  alertDel: (p, m) => game.after.delAlert(need(p), m.id),
+  analyses: (p, m) => ({ analyses: game.analyses.view(m.symbol ? String(m.symbol) : null, p) }),
+  analysisPost: (p, m) => ({ analysis: game.analyses.post(need(p), { symbol: String(m.symbol ?? ''), dir: m.dir, target: m.target, text: m.text }) }),
+  analysisLike: (p, m) => ({ analysis: game.analyses.like(need(p), m.id) }),
+  predictTip: (p, m) => ({ question: game.predict.tip(need(p), m.id, String(m.choice ?? '')) }),
+  agmVote: (p, m) => ({ agm: game.agm.vote(need(p), m.id, m.choices) }),
   ipoSubscribe: (p, m) => { const pl = need(p); return { ipo: game.ipo.subscribe(pl, m.id, m.qty) }; },
   regulator: () => ({ cases: game.cases.slice(0, 50).map(({ owner, ...c }) => c), violations: VIOLATIONS }),
   // Politik

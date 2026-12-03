@@ -12,6 +12,10 @@ import { TOPICS, analyze as analyzeNews, fingerprint, similarity } from './newsa
 import { Government } from './government.js';
 import { SCENARIOS, applyScenario, pickScenario } from './scenarios.js';
 import { Ipo } from './ipo.js';
+import { Agm } from './agm.js';
+import { Predict } from './predict.js';
+import { AfterHours } from './afterhours.js';
+import { Analyses } from './analyses.js';
 import { epsTTM, payoutOf, updateAnalysts } from './fundamentals.js';
 import { ARCHETYPES } from './bots.js';
 import { equityOf, marginInfo } from './accounts.js';
@@ -114,6 +118,10 @@ export class Game {
     this.tour = new Tournaments(this, meta.tour);
     this.rivals = new Rivals(this, meta.rivals);
     this.ipo = new Ipo(this, meta.ipo);
+    this.agm = new Agm(this, meta.agm);
+    this.predict = new Predict(this, meta.predict);
+    this.after = new AfterHours(this, meta.after);
+    this.analyses = new Analyses(this, meta.analyses);
     this.sessions = new Sessions(data.sessions);
 
     [...this.stocks.values()].forEach((s, idx) => {
@@ -200,7 +208,7 @@ export class Game {
       econ: { cbExpect: this.econ.cbExpect, cbAt: this.econ.cbAt, lastDecision: this.econ.lastDecision, cascades: this.econ.cascades },
       assets: { foreignRate: this.assets.foreignRate }, corp: this.corp.snapshot(), gov: this.gov.snapshot(),
       pol: this.pol.snapshot(), bat: this.bat.snapshot(), prog: this.prog.snapshot(),
-      clubs: this.clubs.snapshot(), tour: this.tour.snapshot(), rivals: this.rivals.snapshot(), ipo: this.ipo.snapshot(),
+      clubs: this.clubs.snapshot(), tour: this.tour.snapshot(), rivals: this.rivals.snapshot(), ipo: this.ipo.snapshot(), agm: this.agm.snapshot(), predict: this.predict.snapshot(), after: this.after.snapshot(), analyses: this.analyses.snapshot(),
       ex: { nextCondId: this.ex.nextCondId, marketHaltLevel: this.ex.marketHaltLevel },
     };
   }
@@ -461,6 +469,7 @@ export class Game {
       locked: !!acc.locked, recalls: acc.recalls ?? [], borrowAccrued: acc.borrowAccrued ?? 0,
       positions, orders, cond, compliance: isMain ? acc.compliance : undefined,
       rank: isMain ? this.prog.rankOf(acc.id) : null, minTradesRanked: this.cfg.minTradesRanked,
+      watch: isMain ? acc.watch ?? [] : undefined, alerts: isMain ? acc.alerts ?? [] : undefined,
     };
   }
 
@@ -507,11 +516,14 @@ export class Game {
     this.lastTickAt = now;
     this.tickCount++;
     this.#phaseMachine(now);
-    this.econ.step(dt, this.market.phase === 'continuous');
+    this.econ.step(dt, this.market.phase === 'continuous', this.afterHours());
     this.ex.tick(dt);
     this.gov.tick();
     this.pol.tick();
     this.bat.tick();
+    this.agm.tick();
+    this.predict.tick();
+    this.after.tick(dt);
     this.clubs.tick();
     this.tour.tick();
     this.rivals.tick();
@@ -550,7 +562,22 @@ export class Game {
       if (m.phase === 'preopen' || m.phase === 'opening') this.#openMarket();
       this.#closeDay();
     }
-    if (st.phase === 'closed') { this.#setPhase('closed'); return; }
+    if (st.phase === 'closed') {
+      this.#setPhase('closed');
+      const after = this.afterHours();
+      if ((m.after ?? null) !== after) {
+        const was = m.after;
+        m.after = after;
+        this.metaDirty = true;
+        if (after) {
+          for (const s of this.stocks.values()) s.eveImp = 0;
+          this.log('market', after === 'weekend' ? 'Wochenendhandel geöffnet – der Market Maker stellt Kurse (breitere Spannen, begrenzte Stückzahl)' : 'Abendhandel geöffnet – bis zum Ende handelst du direkt mit dem Market Maker');
+        } else if (was) this.log('market', was === 'weekend' ? 'Wochenendhandel beendet' : 'Abendhandel beendet – Orders werden für die Eröffnungsauktion gesammelt');
+        this.broadcast({ type: 'phase', phase: this.phaseView() });
+      }
+      return;
+    }
+    if (this.market.after) { this.market.after = null; }
     if (m.date !== st.date) this.#newDay(st);
     if (st.phase === 'preopen') {
       this.#setPhase(this.clock.turbo || now >= st.openAt - OPEN_CALL_MS ? 'opening' : 'preopen');
@@ -585,6 +612,8 @@ export class Game {
     this.pol.newDay();
     this.prog.newDay();
     try { this.ipo.newDay(); } catch (e) { console.warn('[ipo]', e.message); }
+    try { this.agm.newDay(); } catch (e) { console.warn('[hv]', e.message); }
+    try { this.after.onNewDay(); } catch (e) { console.warn('[feierabend]', e.message); }
     this.metaDirty = true;
     this.#setPhase('preopen');
     this.log('market', `Handelstag ${this.day} beginnt – Vorbörse, Eröffnungsauktion um ${new Date(st.openAt).toLocaleTimeString('de-DE', { timeZone: this.cfg.timezone, hour: '2-digit', minute: '2-digit' })}`);
@@ -600,6 +629,7 @@ export class Game {
       s.open = s.high = s.low = s.last;
     }
     this.#setPhase('continuous');
+    try { this.predict.onOpen(); } catch (e) { console.warn('[tipps]', e.message); }
     this.log('market', `Eröffnungsauktion beendet – fortlaufender Handel (${vol.toLocaleString('de-DE')} Stück in der Auktion)`);
   }
 
@@ -617,6 +647,9 @@ export class Game {
     this.market.lastCloseAt = now;
     this.#setPhase('closed');
     this.prog.dayClose();
+    try { this.predict.onClose(); } catch (e) { console.warn('[tipps]', e.message); }
+    try { this.analyses.onClose(); } catch (e) { console.warn('[analysen]', e.message); }
+    try { this.after.onClose(); } catch (e) { console.warn('[wochenrückblick]', e.message); }
     const idx = this.index();
     this.log('market', `Handelsschluss Tag ${this.day}: WIBO-10 ${fmt(idx.value)} (${idx.change >= 0 ? '+' : ''}${idx.change.toFixed(2)} %)`);
     try { reports.daily(this); } catch (e) { console.warn('[report]', e.message); }
@@ -649,6 +682,9 @@ export class Game {
     }
     const now = Date.now();
     this.season = { n: this.season.n + 1, startedAt: now, endsAt: now + this.cfg.seasonDays * DAY };
+    this.agm.onSeason();
+    this.analyses.onSeason();
+    for (const p of this.players.values()) { p.alerts = []; p.weekRecap = null; }
     this.metaDirty = true;
     this.log('season', `Saison ${this.season.n} gestartet – alle Depots zurückgesetzt`);
     try { applyScenario(this, pickScenario(this.cfg.scenario)); } catch (e) { console.warn('[szenario]', e.message); }
@@ -696,12 +732,21 @@ export class Game {
     return { value: (now / base) * 10_000, change: (now / prev - 1) * 100 };
   }
 
+  /** Abend- oder Wochenendhandel gerade offen? → 'evening' | 'weekend' | null */
+  afterHours() {
+    if (this.market.phase !== 'closed') return null;
+    const a = (this.phaseInfo ?? this.clock.state()).after;
+    return (a === 'evening' && this.cfg.eveningTrading) || (a === 'weekend' && this.cfg.weekendTrading) ? a : null;
+  }
+
   phaseView() {
     const st = this.phaseInfo ?? this.clock.state();
     const ph = this.market.phase;
+    const after = this.afterHours();
     const endsAt = { preopen: st.openAt - OPEN_CALL_MS, opening: this.market.openUncrossAt || st.openAt, continuous: st.closeAt, closing: st.phaseEndsAt, closed: st.nextPreOpen }[ph];
     return {
-      phase: ph, label: PHASE_LABELS[ph], endsAt, randomEnd: ph === 'opening' || ph === 'closing',
+      phase: ph, label: after ? (after === 'weekend' ? 'Wochenendhandel' : 'Abendhandel') : PHASE_LABELS[ph], endsAt: after ? st.afterEndsAt : endsAt,
+      after, afterEndsAt: after ? st.afterEndsAt : null, randomEnd: ph === 'opening' || ph === 'closing',
       openAt: st.openAt, closeAt: st.closeAt, nextPreOpen: st.nextPreOpen, date: this.market.date,
       timeMode: this.cfg.timeMode, turbo: this.clock.turbo, timezone: this.cfg.timezone, serverTime: this.clock.now(),
     };
@@ -719,7 +764,7 @@ export class Game {
           divYield: s.kind === 'bond' ? s.coupon / 100 / (s.last / 100) : null, yield: info.yield ?? null, duration: info.duration ?? null,
           status: st, volaEndsAt: s.volaEndsAt || 0, indicative: s.indicative ?? null,
           htb: this.ex.lendUtil(s) > 0.9, borrowRate: this.ex.lendRate(s), earningsIn: null, exDivIn: s.kind === 'bond' ? info.nextCouponIn : null,
-          allDay: !!s.allDay, noShort: !!s.noShort,
+          allDay: !!s.allDay, noShort: !!s.noShort, close: s.close ?? null, eve: this.ex.eveningQuote(s),
         };
       }
       const eps = epsTTM(s.fund);
@@ -733,7 +778,7 @@ export class Game {
         status: st, volaEndsAt: s.volaEndsAt || 0, indicative: s.indicative ?? null,
         htb: this.ex.lendUtil(s) > 0.9, borrowRate: this.ex.lendRate(s),
         earningsIn: s.fund.nextEarningsDay - this.day, exDivIn: s.fund.exDivDay ? s.fund.exDivDay - this.day : null,
-        ipoDay: s.ipo?.day ?? null,
+        ipoDay: s.ipo?.day ?? null, close: s.close ?? null, eve: this.ex.eveningQuote(s),
       };
     });
   }
@@ -856,6 +901,7 @@ export class Game {
     items.push({ ts: cbTs, dayIn: kc, kind: 'cb', title: 'Zinsentscheid der Zentralbank', detail: e ? `Markt erwartet ${e.mean >= 0 ? '+' : ''}${Math.round(e.mean * 100)} Bp.` : '' });
     items.push(...this.pol.calendarItems());
     items.push(...this.corp.calendarItems(at));
+    items.push(...this.agm.calendarItems());
     if (cfg.macroEveryDays >= 2) {
       const half = Math.floor(cfg.macroEveryDays / 2);
       let ki = (half - (this.day % cfg.macroEveryDays) + cfg.macroEveryDays) % cfg.macroEveryDays;
@@ -942,6 +988,7 @@ export class Game {
         this.players.delete(p.id); this.deletedPlayers.add(p.id);
         for (const q of this.players.values()) if (q.follows?.includes(p.id)) { q.follows = q.follows.filter((x) => x !== p.id); this.markDirty(q); }
         break;
+      case 'deleteAnalysis': this.analyses.remove(value); detail = { analysis: String(value) }; break;
       case 'deleteComment': this.store.deleteComment(value); this.broadcast({ type: 'commentDeleted', id: Number(value) }); detail = { comment: Number(value) }; break;
       case 'endSeason': this.endSeason(); break;
       case 'rivalsRestore': this.rivals.restoreAll(); this.rivals.ensure().catch(() => {}); break;
@@ -990,6 +1037,10 @@ export class Game {
       case 'oilShock': {
         const v = clamp(Number(value) || 0.15, -0.5, 0.5);
         this.assets.oilShock(v); detail = { size: v }; break;
+      }
+      case 'agm': {
+        const m = this.agm.announce(this.stocks.get(String(value ?? '')));
+        detail = { agm: m.id, symbol: m.symbol }; break;
       }
       case 'cryptoEvent': {
         const ev = this.assets.cryptoEvent();

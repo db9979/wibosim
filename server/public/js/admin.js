@@ -320,7 +320,8 @@ function econHtml() {
       <div class="admin-actions"><label for="corpSym">Aktie</label><select id="corpSym">${opts(stocks)}</select>
         <button type="button" class="btn ghost" data-a="capitalIncrease">Kapitalerhöhung</button>
         <button type="button" class="btn ghost" data-a="buyback">Aktienrückkauf</button>
-        <button type="button" class="btn ghost" data-a="trial">Studie ankündigen</button></div>
+        <button type="button" class="btn ghost" data-a="trial">Studie ankündigen</button>
+        <button type="button" class="btn ghost" data-a="agm">Hauptversammlung einberufen</button></div>
       <h3 class="h4">Rohstoffe</h3>
       <div class="field"><label for="oilSize">Ölschock: <b id="oilSizeV">+0,15</b> <small>(log. Größe, + = knapper/teurer, − = mehr Förderung)</small></label><input id="oilSize" type="range" min="-0.5" max="0.5" step="0.05" value="0.15"></div>
       <button type="button" class="btn ghost" data-a="oilShock">Ölschock auslösen</button>
@@ -411,6 +412,9 @@ async function controlAction(a) {
     const v = Number($('#oilSize').value);
     if (!v) { toast('Bitte eine Größe ungleich 0 wählen', 'err'); return; }
     if (await ask({ title: 'Ölschock auslösen?', text: `${v > 0 ? 'Förderkürzung – Öl wird teurer' : 'Förderausweitung – Öl wird billiger'} (Größe ${num(v, 2)}). Wirkt auf Inflation und Energie-, Auto- und Industriewerte.`, ok: 'Auslösen' })) action('oilShock', { value: v }, 'Ölschock ausgelöst.');
+  } else if (a === 'agm') {
+    const sym = $('#corpSym').value;
+    if (await ask({ title: `Hauptversammlung ${sym} einberufen?`, text: 'Die Tagesordnung wird automatisch erstellt; abgestimmt wird bis zum Ende des nächsten Abend- oder Wochenendhandels.', ok: 'Einberufen' })) action('agm', { value: sym }, `Hauptversammlung ${sym} einberufen.`);
   } else if (a === 'cryptoEvent') {
     if (await ask({ title: 'Krypto-Ereignis auslösen?', text: 'Ein zufälliges fiktives Ereignis (z. B. Hackerangriff, Zulassung, Verbotsdebatte) bewegt WiboCoin deutlich.', ok: 'Auslösen' })) action('cryptoEvent', {}, 'Krypto-Ereignis ausgelöst.');
   } else if (a === 'ipo') {

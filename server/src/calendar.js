@@ -87,18 +87,24 @@ export class Clock {
 
   /**
    * Aktueller Abschnitt laut Kalender.
-   * @returns {{phase: 'closed'|'preopen'|'continuous'|'closing', date: string, phaseEndsAt: number, openAt: number, closeAt: number, nextPreOpen: number}}
+   * @returns {{phase: "closed"|"preopen"|"continuous"|"closing", date: string, phaseEndsAt: number, openAt: number, closeAt: number, nextPreOpen: number, after?: "evening"|"weekend", afterEndsAt?: number}}
    */
   state(t = this.now()) {
     const c = this.cfg();
     if (this.turbo) {
       const idx = Math.floor((t - this.turboEpoch) / c.dayMs);
       const start = this.turboEpoch + idx * c.dayMs;
-      const openAt = start + Math.min(15_000, c.dayMs * 0.05);
-      const closeAt = start + c.dayMs - Math.min(20_000, c.dayMs * 0.05);
       const end = start + c.dayMs;
+      // optionaler „Abend“ am Ende jedes Turbo-Tags (Abendhandel)
+      const eve = c.eveningTrading ? Math.min(0.4, Math.max(0, c.turboEvening ?? 0)) : 0;
+      const closeEnd = end - c.dayMs * eve;
+      const openAt = start + Math.min(15_000, c.dayMs * 0.05);
+      const closeAt = closeEnd - Math.min(20_000, c.dayMs * 0.05);
+      if (t >= closeEnd) {
+        return { phase: 'closed', after: 'evening', afterEndsAt: end, date: `T${idx + 1}`, phaseEndsAt: end, openAt: end + (openAt - start), closeAt: end + (closeAt - start), nextPreOpen: end };
+      }
       const phase = t < openAt ? 'preopen' : t < closeAt ? 'continuous' : 'closing';
-      return { phase, date: `T${idx}`, phaseEndsAt: phase === 'preopen' ? openAt : phase === 'continuous' ? closeAt : end, openAt, closeAt, nextPreOpen: end };
+      return { phase, date: `T${idx}`, phaseEndsAt: phase === 'preopen' ? openAt : phase === 'continuous' ? closeAt : closeEnd, openAt, closeAt, nextPreOpen: end };
     }
     const tz = c.timezone;
     const p = tzParts(t, tz);
@@ -106,8 +112,12 @@ export class Clock {
     const at = (y, m, d, h, mi) => zonedTs(y, m, d, h, mi, tz);
     const nd = nextDate(p.y, p.m, p.d);
     const nextPre = at(nd.y, nd.m, nd.d, ph, pm);
+    const now = p.hh * 60 + p.mm;
+    const hm = (s) => { const [h, mi] = parseHm(s); return h * 60 + mi; };
     if (!isTradingDate(p.y, p.m, p.d)) {
-      return { phase: 'closed', date: isoDate(nd.y, nd.m, nd.d), phaseEndsAt: nextPre, openAt: at(nd.y, nd.m, nd.d, oh, om), closeAt: at(nd.y, nd.m, nd.d, ch, cm), nextPreOpen: nextPre };
+      const ws = hm(c.weekendStart ?? '10:00'), we = hm(c.weekendEnd ?? '18:00');
+      const after = c.weekendTrading && now >= ws && now < we ? { after: 'weekend', afterEndsAt: at(p.y, p.m, p.d, Math.floor(we / 60), we % 60) } : {};
+      return { phase: 'closed', ...after, date: isoDate(nd.y, nd.m, nd.d), phaseEndsAt: nextPre, openAt: at(nd.y, nd.m, nd.d, oh, om), closeAt: at(nd.y, nd.m, nd.d, ch, cm), nextPreOpen: nextPre };
     }
     const pre = at(p.y, p.m, p.d, ph, pm), open = at(p.y, p.m, p.d, oh, om), close = at(p.y, p.m, p.d, ch, cm);
     const closeEnd = close + c.closeAuctionMin * 60_000;
@@ -116,7 +126,10 @@ export class Clock {
     if (t < open) return { phase: 'preopen', date: today, phaseEndsAt: open, openAt: open, closeAt: close, nextPreOpen: nextPre };
     if (t < close) return { phase: 'continuous', date: today, phaseEndsAt: close, openAt: open, closeAt: close, nextPreOpen: nextPre };
     if (t < closeEnd) return { phase: 'closing', date: today, phaseEndsAt: closeEnd, openAt: open, closeAt: close, nextPreOpen: nextPre };
-    return { phase: 'closed', date: isoDate(nd.y, nd.m, nd.d), phaseEndsAt: nextPre, openAt: at(nd.y, nd.m, nd.d, oh, om), closeAt: at(nd.y, nd.m, nd.d, ch, cm), nextPreOpen: nextPre };
+    const [eh, em] = parseHm(c.eveningEnd ?? '22:00');
+    const eveEnd = at(p.y, p.m, p.d, eh, em);
+    const after = c.eveningTrading && t < eveEnd ? { after: 'evening', afterEndsAt: eveEnd } : {};
+    return { phase: 'closed', ...after, date: isoDate(nd.y, nd.m, nd.d), phaseEndsAt: nextPre, openAt: at(nd.y, nd.m, nd.d, oh, om), closeAt: at(nd.y, nd.m, nd.d, ch, cm), nextPreOpen: nextPre };
   }
 
   /**
@@ -134,6 +147,17 @@ export class Clock {
     let [y, m, d] = st.date.split('-').map(Number);
     for (let i = 0; i < k; i++) ({ y, m, d } = nextDate(y, m, d));
     return zonedTs(y, m, d, ph, pm, c.timezone);
+  }
+
+  /** nächster Abendtermin (Standard 20:00 Ortszeit) zu oder nach t – für Abstimmungen am Abend; im Turbo unverändert */
+  eveningSlot(t, hm = '20:00') {
+    if (this.turbo) return t;
+    const c = this.cfg();
+    const p = tzParts(t, c.timezone);
+    const [h, mi] = parseHm(hm);
+    let cand = zonedTs(p.y, p.m, p.d, h, mi, c.timezone);
+    if (cand < t) { const nd = nextDate(p.y, p.m, p.d); cand = zonedTs(nd.y, nd.m, nd.d, h, mi, c.timezone); }
+    return cand;
   }
 
   /** Lokales Datum (YYYY-MM-DD) und Wochenschlüssel für Tages-/Wochenaufgaben */

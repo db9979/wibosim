@@ -215,6 +215,8 @@ export class Rivals {
     if (g.tickCount % 30 === 7) this.#maybeChallenge(act);
     if (g.tickCount % 60 === 11) this.#tournaments(act);
     if (g.tickCount % 20 === 13) g.ipo?.rivalOrders();
+    if (g.tickCount % 20 === 17) g.agm?.rivalVotes();
+    if (g.tickCount % 20 === 19) g.predict?.rivalTips();
     this.mind.tick();
     const mult = Math.max(0.1, this.cfg.rivalsActivity || 1);
     for (const p of act) {
@@ -230,7 +232,7 @@ export class Rivals {
       this.newsQueue = this.newsQueue.filter((x) => x.at > now);
       for (const { n, pid } of due) {
         const p = g.players.get(pid);
-        if (p?.rival?.active) { try { this.#reactNews(p, n); } catch { /* egal */ } }
+        if (p?.rival?.active) { this.eveOk = true; try { this.#reactNews(p, n); } catch { /* egal */ } finally { this.eveOk = false; } }
       }
     }
   }
@@ -294,7 +296,7 @@ export class Rivals {
 
   /** handelbare Instrumente (im Battle ggf. eingeschränkt) */
   #universe(ctx, kinds = ['stock']) {
-    return [...this.g.stocks.values()].filter((s) => kinds.includes(s.kind) && this.g.ex.isContinuous(s) && (!ctx.rules.symbols || ctx.rules.symbols.includes(s.symbol)));
+    return [...this.g.stocks.values()].filter((s) => kinds.includes(s.kind) && (this.g.ex.isContinuous(s) || (this.eveOk && this.g.ex.eveningQuote(s))) && (!ctx.rules.symbols || ctx.rules.symbols.includes(s.symbol)));
   }
   #posQty(ctx, sym) { return ctx.acc.positions?.[sym]?.qty ?? 0; }
   #equity(ctx) { return Math.max(1, this.g.equity(ctx.acc)); }
@@ -331,7 +333,8 @@ export class Rivals {
     // Wer gerade über eine Vorlage abgestimmt hat, handelt die betroffenen Branchen nicht (Aufsicht!)
     const cur2 = this.g.pol.cur;
     if (cur2?.votes?.[p.id] && cur2.bill.effects?.[s.sector]) return false;
-    if (!this.g.ex.isContinuous(s)) return false;   // Volatilitätsunterbrechung: abwarten
+    const eve = this.g.ex.isContinuous(s) ? null : this.g.ex.eveningQuote(s);
+    if (!this.g.ex.isContinuous(s) && !eve) return false;   // Volatilitätsunterbrechung: abwarten
     const side = diff > 0 ? 'buy' : 'sell';
     // nicht mehr kaufen, als die Kaufkraft hergibt (beim Eindecken von Shorts wird Sicherheit frei)
     if (side === 'buy' && cur >= 0) {
@@ -339,9 +342,10 @@ export class Rivals {
       if (afford < 1) return false;
       diff = Math.min(diff, afford);
     }
-    const qty = Math.min(Math.abs(diff), 1_000_000);
+    const qty = Math.min(Math.abs(diff), eve ? eve.maxQty : 1_000_000);
     const price = roundTick(s.last * (side === 'buy' ? 1.004 : 0.996));
-    this.g.placeOrder(p, { symbol: s.symbol, side, qty, type: 'limit', price, tif: 'ioc', account: ctx.which === 'battle' ? 'battle' : undefined });
+    if (eve) this.g.placeOrder(p, { symbol: s.symbol, side, qty, type: 'market', venue: 'evening', account: ctx.which === 'battle' ? 'battle' : undefined });
+    else this.g.placeOrder(p, { symbol: s.symbol, side, qty, type: 'limit', price, tif: 'ioc', account: ctx.which === 'battle' ? 'battle' : undefined });
     p.rival.mem.entry ??= {};
     if (targetQty === 0) delete p.rival.mem.entry[s.symbol];
     else if (cur === 0 || Math.sign(cur) !== Math.sign(targetQty)) p.rival.mem.entry[s.symbol] = { px: s.last, ts: this.now() };
@@ -402,7 +406,7 @@ export class Rivals {
 
   #reactNews(p, n) {
     const c = CHARACTERS[p.rival.char];
-    if (this.g.market.phase !== 'continuous') return;
+    if (this.g.market.phase !== 'continuous' && !this.g.afterHours()) return;   // abends über den Market Maker
     const ctx = this.#account(p);
     if (this.#nOpen(ctx) >= c.maxPos) return;
     const t = n.analysis?.topics ?? {};

@@ -93,7 +93,7 @@ export class Economy {
 
   // ================================================================ Takt
   /** @param {number} dtMs echte Zeit seit dem letzten Takt @param {boolean} marketHours */
-  step(dtMs, marketHours) {
+  step(dtMs, marketHours, after = null) {
     const g = this.g, cfg = this.cfg, m = this.macro;
     const dtDays = g.clock.dayFraction(dtMs);
     if (dtDays <= 0) return;
@@ -102,6 +102,11 @@ export class Economy {
       const night = dtDays * (g.clock.turbo ? 1 : 0.35);
       const ctx = this.ctx();
       for (const s of g.stocks.values()) if (s.allDay) { g.assets.stepOne(s, night); this.#stepPrice(s, night, ctx); }
+      // Abend-/Wochenendhandel: alle anderen Werte bewegen sich gedämpft weiter (Nachrichten wirken ohnehin sofort)
+      if (after && cfg.eveningVol > 0) {
+        const d = dtDays * cfg.eveningVol;
+        for (const s of g.stocks.values()) if (!s.allDay) this.#stepPrice(s, d, ctx);
+      }
       return;
     }
     g.assets.step(dtDays);

@@ -235,7 +235,12 @@ export class Politics {
     const now = this.g.clock.now();
     e.stage = stage;
     e.stageEndsAt = now + V * STAGES[stage].f;
-    if (stage === 'abstimmung') { e.endsAt = e.stageEndsAt; e.secretFrom = now + V * (1 - this.cfg.secretPhasePct); }
+    if (stage === 'abstimmung') {
+      // Abstimmungen enden bevorzugt am Abend (20 Uhr) – der Markt preist das Ergebnis im Abendhandel bzw. zur Eröffnung ein
+      if (this.cfg.polEveningVotes) e.stageEndsAt = this.g.clock.eveningSlot(e.stageEndsAt);
+      e.endsAt = e.stageEndsAt;
+      e.secretFrom = e.endsAt - (e.endsAt - now) * this.cfg.secretPhasePct;
+    }
   }
 
   #drop(e, passed, reason, share = null) {

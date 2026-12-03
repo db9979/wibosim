@@ -29,7 +29,7 @@ test('Echtzeit-Hybrid: Donnerstag bis Montag – Auktionen, Wochenende geschloss
     if (g.market.phase !== before) log.push(`${new Date(clock.t).toLocaleString('de-DE', { timeZone: TZ, weekday: 'short', hour: '2-digit', minute: '2-digit' })} ${g.market.phase}`);
     // Freitagabend: Order für die Montags-Eröffnung
     if (!placed && g.market.phase === 'closed' && new Date(clock.t).getUTCDay() === 5 && g.day >= 2) {
-      g.placeOrder(a, { symbol: 'RHBK', side: 'buy', type: 'limit', qty: 100, price: Math.round(g.stocks.get('RHBK').last * 1.05 * 100) / 100, tif: 'gtc' });
+      g.placeOrder(a, { symbol: 'RHBK', side: 'buy', type: 'limit', qty: 100, price: Math.round(g.stocks.get('RHBK').last * 1.15 * 100) / 100, tif: 'gtc' });
       placed = true;
     }
   }

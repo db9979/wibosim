@@ -162,7 +162,9 @@ export class Ipo {
     this.state.pending = this.pending.filter((x) => x.status === 'signup');
     if (!cfg.ipoEnabled || cfg.ipoEveryDays <= 0) return;
     this.state.nextDay ??= g.day + Math.round(cfg.ipoEveryDays * rnd(0.5, 1.5));
-    if (g.day >= this.state.nextDay) {
+    // Echtzeit: automatische Börsengänge bevorzugt Do/Fr ankündigen – die Zeichnungsfrist läuft dann übers Wochenende
+    const wd = g.clock.turbo ? null : (new Date(Date.UTC(...g.clock.localDay().day.split('-').map((x, i) => Number(x) - (i === 1 ? 1 : 0)))).getUTCDay() + 6) % 7;
+    if (g.day >= this.state.nextDay && (wd === null || wd >= 3 || g.day >= this.state.nextDay + 3)) {
       this.state.nextDay = g.day + Math.round(cfg.ipoEveryDays * rnd(0.6, 1.4));
       try { this.announce({ source: 'auto' }); } catch { /* Höchstzahl erreicht o. ä. */ }
     }

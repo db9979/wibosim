@@ -14,6 +14,8 @@ export const QUESTS = {
     { id: 'd_profit',  kind: 'profit',    n: 1, xp: 40, text: 'Schließe einen Trade mit Gewinn' },
     { id: 'd_auction', kind: 'auction',   n: 1, xp: 35, text: 'Nimm an einer Eröffnungs- oder Schlussauktion teil' },
     { id: 'd_comment', kind: 'comment',   n: 1, xp: 15, text: 'Schreibe einen Kommentar zu einer Aktie oder Vorlage' },
+    { id: 'd_agm',     kind: 'agm',       n: 1, xp: 30, text: 'Stimme auf einer Hauptversammlung ab' },
+    { id: 'd_tip',     kind: 'tip',       n: 3, xp: 25, text: 'Gib 3 Tipps im Prognose-Tippspiel ab' },
   ],
   weekly: [
     { id: 'w_trade25', kind: 'trade',        n: 25, xp: 120, text: 'Führe 25 Trades aus' },
@@ -23,6 +25,8 @@ export const QUESTS = {
     { id: 'w_div',     kind: 'dividend',     n: 1,  xp: 80,  text: 'Kassiere eine Dividende' },
     { id: 'w_return',  kind: 'week_return',  n: 1,  xp: 150, text: 'Erziele +1 % Wochenrendite im Hauptdepot', state: true },
     { id: 'w_vote',    kind: 'vote',         n: 3,  xp: 90,  text: 'Stimme bei 3 Vorlagen ab' },
+    { id: 'w_tiphit',  kind: 'tip_hit',      n: 5,  xp: 100, text: 'Liege 5-mal richtig im Prognose-Tippspiel' },
+    { id: 'w_evening', kind: 'evening',      n: 2,  xp: 80,  text: 'Handle 2-mal im Abend- oder Wochenendhandel' },
   ],
 };
 const QUEST_BY_ID = Object.fromEntries([...QUESTS.daily, ...QUESTS.weekly].map((q) => [q.id, q]));
@@ -108,6 +112,7 @@ export class Progress {
   /** Ereignis zählt für passende Aufgaben */
   event(p, kind, n = 1) {
     if (!p || this.g.players.get(p.id) !== p) return;
+    if (kind === 'tip' || kind === 'agm' || kind === 'evening') this.g.after?.clanEvent(p, kind);
     this.#rotate(p);
     for (const list of [p.quests.daily, p.quests.weekly]) {
       for (const e of list) {

@@ -287,3 +287,26 @@ Gruppe „KI-Auswertung“: `news.llmEnabled`, `news.llmUrl` (OpenAI-kompatibel,
   - Echte Meldungen mit „Börsengang“, „IPO“, „Börsendebüt“ … lösen höchstens alle 12 Stunden einen **fiktiven** Börsengang derselben Branche aus.
   - Einstellungen (Gruppe „Börsengänge“): `ipoEnabled` (`IPO=off`), `ipoEveryDays` (`IPO_EVERY_DAYS`), `ipoSignupDays`,
     `ipoMaxStocks` (`IPO_MAX_STOCKS`), `ipoFromNews`. Zustand in `meta.ipo`.
+
+## Feierabend: Abendhandel, Hauptversammlungen, Tippspiel, Plan, Analysen
+
+- **Abend- und Wochenendhandel**: `market.after` = `'evening'|'weekend'|null`, `market.afterEndsAt`; `phaseView.label`
+  „Abendhandel“/„Wochenendhandel“. Ticker zusätzlich `close` (Schlusskurs) und `eve` (`{bid, ask, mid, maxQty, venue}` oder `null`).
+  - Order mit `venue: 'evening'` (nur `market`/`limit`) wird sofort gegen den Market Maker (`bot:mm`) ausgeführt; Menge ≤ `maxQty`,
+    Limit muss den Quote treffen. Fill-Art `evening`.
+  - Einstellungen (Gruppe „Abend & Wochenende“): `eveningTrading` (`EVENING=off`), `eveningEnd`, `weekendTrading`, `weekendStart`,
+    `weekendEnd`, `turboEvening` (`TURBO_EVENING`), `eveningSpread`, `eveningMaxOrder`, `eveningVol`.
+- **Hauptversammlungen**: `agmList` → `{agm: {open[], history[], advisor}}`; `agmVote {id, choices: {key: 'yes'|'no'|'abstain'}}`
+  (nur Aktionäre, Hauptdepot). Server → Client `agm`. Admin-Aktion `agm` (`value`: Symbol). Einstellungen `agmEnabled`,
+  `agmMaxOpen`, `agmFundWeight`. Zustand `meta.agm`.
+- **Tippspiel**: `predictList` → `{predict: {open[], waiting[], done[], board[], me, season, history}}`; `predictTip {id, choice}`.
+  Server → Client `predict` (neue Fragen), `predictResult {ok, pts, streak}`. Einstellung `predictEnabled`. Zustand `meta.predict`.
+- **Plan & Watchlist**: `plan` → `{plan: {orders[], alerts[], watch[], events[], recap, clan}}`; `watch {symbol}` → `{watch[]}`
+  (Umschalten); `alertAdd {symbol, price}` → `{alerts[]}`; `alertDel {id}` → `{alerts[]}`. `portfolio.watch[]` und
+  `portfolio.alerts[]` (`{id, symbol, price, dir: 'above'|'below'}`). Server → Client `alert {symbol, price, target, dir}`.
+  `recap` = Wochenrückblick `{pct, index, rank, of, best, worst, rivalsBeaten, rivals, topRival}`.
+- **Analysen**: `analyses {symbol?}` → `{analyses: {list[], board[], days}}`; `analysisPost {symbol, dir: 'up'|'down', target?, text}`;
+  `analysisLike {id}` (Umschalten). Server → Client `analysis {symbol, id, name}`. Admin-Aktion `deleteAnalysis` (`value`: id).
+  Einstellungen `analysesEnabled`, `analysisDays`. Zustand `meta.analyses`.
+- **Politik am Abend**: `polEveningVotes` – im Echtzeitbetrieb enden Abstimmungen um 20 Uhr Ortszeit. Wahlkampf am Wochenende
+  und TV-Duell erzeugen Nachrichten (Quelle „Wahlkampf“) und Umfragen. `weekendCrypto`: Krypto-Ereignisse am Wochenende.

@@ -25,6 +25,10 @@ Standardmäßig läuft das Spiel **in Echtzeit zu echten Börsenzeiten**: Man ka
 - **Börsengänge**: Während der Saison gehen neue fiktive Unternehmen an die Börse – mit Preisspanne, Zeichnungsfrist,
   Zuteilung bei Überzeichnung und Erstnotiz in der Eröffnungsauktion. Echte Meldungen über Börsengänge lösen einen
   fiktiven Börsengang derselben Branche aus.
+- **Feierabend & Wochenende**: Abend- und Wochenendhandel über einen Market Maker (breiterer Spread, begrenzte Größe),
+  Hauptversammlungen mit Abstimmungen über Dividende, Rückkauf, Kapitalerhöhung und Vergütung, Prognose-Tippspiel für den
+  nächsten Handelstag, Plan für Montag (Orders, Kursalarme, Watchlist, Termine), Wochenrückblick, Analysen mit Trefferquote,
+  Parlamentsabstimmungen am Abend, Wahlkampf am Wochenende mit TV-Duell und ein Clan-Wochenziel.
 - **WiboCoin**: fiktive Kryptowährung, rund um die Uhr handelbar (auch nachts und am Wochenende), getrieben von Hype,
   Krypto-Meldungen, Risikoappetit und Zinsen. Keine Leerverkäufe.
 - **Weitere Anlageklassen**: Staatsanleihen mit 2 und 10 Jahren Laufzeit (Zinskurve, Kupon, Rendite, Duration),
@@ -196,6 +200,10 @@ Startet Caddy mit lokal erzeugtem Zertifikat (`tls internal`) vor dem Spiel. In 
 | **Turbo** | Handelstag = 15 Min., ohne Nacht | stark verdichtet | Tests, LAN-Abende |
 
 Umschalten im Admin-Menü (die passenden Voreinstellungen werden übernommen) oder per `TIME_MODE` in der `.env`.
+
+Nach Börsenschluss handelt ein Market Maker bis 22 Uhr (Abendhandel) und am Wochenende von 10 bis 18 Uhr. Im Turbo-Modus
+ist das letzte Stück jedes Handelstags Abendhandel (`TURBO_EVENING`, Standard 0,15). `EVENING=off` schaltet Abend- und
+Wochenendhandel ab; Zeiten, Spread und Ordergröße stehen im Admin-Menü in der Gruppe „Abend & Wochenende“.
 
 ## Lokale Entwicklung (ohne Docker)
 

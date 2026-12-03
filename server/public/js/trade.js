@@ -1,6 +1,6 @@
 // Handel: Marktliste, Aktienansicht (Kopf, Chart, Detail-Tabs), Orderticket, Orderbuch und Umsätze.
 import { S, sub, changed, loggedIn, activePortfolio } from './state.js';
-import { request } from './net.js';
+import { request, on } from './net.js';
 import { CandleChart, paint, curveChart } from './charts.js';
 import { toast, ask, gl } from './ui.js';
 import { esc, $, $$, num, int, eur, compact, pct, frac, chg, dirCls, arrow, countdown, now, when, time, timeS, ago, patch, player, meter, safeUrl, store } from './util.js';
@@ -190,6 +190,8 @@ function renderStock() {
       <div><h1 class="sym">${esc(t.symbol)}</h1><span class="muted">${esc(t.name)} · ${esc(kind === 'stock' ? (S.info?.sectors?.[t.sector]?.name ?? t.sector) : className(kind))}</span></div>
       <div class="px-big"><span class="num">${num(t.last)} €</span> ${chg(t.change)}</div>
       <div class="badges">${statusBadges(t, { long: true })}</div>
+      ${loggedIn() ? `<div class="sh-act"><button type="button" class="btn ghost small" data-act="watch" aria-pressed="${watching(t.symbol)}">${watching(t.symbol) ? '★ Gemerkt' : '☆ Merken'}</button>
+        <button type="button" class="btn ghost small" data-act="alert">🔔 Kursalarm${alertsOf(t.symbol).length ? ` (${alertsOf(t.symbol).length})` : ''}</button></div>` : ''}
     </div>
     ${kind !== 'stock' ? `<p class="muted small unit-line">Kurs in € ${esc(unitOf(t))} · ${t.allDay ? 'rund um die Uhr im Orderbuch handelbar, ohne Auktionen, keine Leerverkäufe' : 'gehandelt wie Aktien (Orderbuch, Auktionen, Leerverkauf möglich)'}</p>` : ''}
     <dl class="kv-row">${kv}
@@ -203,6 +205,8 @@ function renderStock() {
     txt = `<b>${gl('Volatilitätsunterbrechung')}</b> – Auktion endet in ca. <span class="cd" data-until="${t.volaEndsAt}">${countdown(t.volaEndsAt - now())}</span> (zufälliges Ende). Orders werden gesammelt.`;
   } else if (t.status === 'call') {
     txt = `<b>${esc(S.market?.label ?? 'Auktion')}</b> – Orders werden gesammelt und zu einem Preis ausgeführt.`;
+  } else if (t.eve) {
+    txt = `<b>${t.eve.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'}</b> – der Market Maker stellt Kurse (Geld ${num(t.eve.bid)} € / Brief ${num(t.eve.ask)} €). Abendkurs ${chg(t.close ? (t.last / t.close - 1) * 100 : 0)} ggü. Schlusskurs ${num(t.close)} €. Normale Orders werden für die Eröffnungsauktion gesammelt.`;
   } else if (t.allDay && ph !== 'continuous') {
     txt = `<b>${esc(t.name)} handelt rund um die Uhr</b> – auch jetzt, während die Börse geschlossen ist. Achtung: nachts ist das Orderbuch dünner.`;
   } else if (ph === 'closed' || ph === 'preopen') {
@@ -217,6 +221,73 @@ function renderStock() {
   updateSticky();
 }
 
+// ---------------------------------------------------------------- Watchlist, Kursalarm, Analysen
+const watching = (sym) => !!S.portfolio?.watch?.includes(sym);
+const alertsOf = (sym) => (S.portfolio?.alerts ?? []).filter((a) => a.symbol === sym);
+async function toggleWatch() {
+  try {
+    const r = await request('watch', { symbol: S.symbol });
+    if (S.portfolio) S.portfolio.watch = r.watch;
+    toast(r.watch.includes(S.symbol) ? `${S.symbol} gemerkt – du findest es im Plan unter „Termine“.` : `${S.symbol} von der Watchlist entfernt.`, 'ok');
+    renderStock();
+  } catch (e) { toast(e.message, 'err'); }
+}
+async function alertDialog() {
+  const t = ticker();
+  if (!t) return;
+  const list = alertsOf(t.symbol);
+  const v = await ask({
+    title: `Kursalarm ${t.symbol}`,
+    text: `Aktuell ${num(t.last)} €. Du wirst benachrichtigt, sobald der Kurs den Wert erreicht – auch im Abend- und Wochenendhandel.${list.length ? ` Aktive Alarme: ${list.map((a) => `${a.dir === 'above' ? '≥' : '≤'} ${num(a.price)} €`).join(', ')}.` : ''}`,
+    input: { label: 'Alarmkurs in €', type: 'number', value: String(Math.round(t.last * 1.05 * 100) / 100), min: 0.01, step: 0.01 },
+    ok: 'Alarm setzen',
+  });
+  if (v === null || v === undefined || v === false) return;
+  try {
+    const r = await request('alertAdd', { symbol: t.symbol, price: Number(String(v).replace(',', '.')) });
+    if (S.portfolio) S.portfolio.alerts = r.alerts;
+    toast('Kursalarm gesetzt.', 'ok');
+    renderStock();
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+let anaCache = null;
+async function loadAnalyses() {
+  try { anaCache = { symbol: S.symbol, ...(await request('analyses', { symbol: S.symbol })).analyses }; } catch { anaCache = null; }
+  if (stab === 'comments') renderStabs();
+}
+function analysesHtml(v) {
+  const t = ticker();
+  const item = (a) => `<li class="ana ${a.dir}">
+    <div class="meta">${player(a.name)}${a.rep ? ` <span class="badge-s" title="Trefferquote als Analyst">${frac(a.rep.rate, 0)} von ${int(a.rep.n)}</span>` : ''} <span>${ago(a.ts)}</span></div>
+    <p><b class="${a.dir === 'up' ? 'up' : 'down'}">${a.dir === 'up' ? '▲ Steigt' : '▼ Fällt'}</b> ab ${num(a.start)} €${a.target ? ` · Kursziel ${num(a.target)} €` : ''}
+      ${a.status === 'open' ? `<span class="muted small">· noch ${int(a.daysLeft)} Handelstag(e) · jetzt ${num(a.now)} €</span>` : `<span class="${a.hit ? 'up' : 'down'}">· ${a.hit ? 'lag richtig' : 'lag daneben'}${a.targetHit ? ', Ziel erreicht' : ''} (${num(a.end)} €)</span>`}</p>
+    <p>${esc(a.text)}</p>
+    <button type="button" class="btn ghost small" data-act="anaLike" data-id="${esc(a.id)}" aria-pressed="${a.liked}" ${a.mine || !loggedIn() ? 'disabled' : ''}>👍 hilfreich (${int(a.likes)})</button></li>`;
+  const form = loggedIn() && t && t.kind !== 'bond' ? `<form class="ana-form">
+      <div class="seg" role="radiogroup" aria-label="Richtung"><label class="seg-radio"><input type="radio" name="anaDir" value="up" checked> ▲ Steigt</label><label class="seg-radio"><input type="radio" name="anaDir" value="down"> ▼ Fällt</label></div>
+      <label>Kursziel (optional) <input name="anaTarget" type="number" step="0.01" min="0.01" placeholder="${num(t.last)}"></label>
+      <label>Begründung <textarea name="anaText" rows="3" maxlength="600" minlength="30" required placeholder="Warum? Zahlen, Nachrichten, Politik, Charttechnik …"></textarea></label>
+      <div class="btn-row"><button type="submit" class="btn small">Analyse veröffentlichen</button><span class="muted small">Ausgewertet nach ${int(v?.days ?? 5)} Handelstagen – richtige Einschätzungen bringen Ruf und XP.</span></div>
+    </form>` : '';
+  const board = v?.board?.length ? `<details><summary>Beste Analysten</summary><table><thead><tr><th>#</th><th>Spieler</th><th class="num">Punkte</th><th class="num">Treffer</th></tr></thead><tbody>
+    ${v.board.map((r, i) => `<tr><td>${i + 1}</td><td>${player(r.name)}</td><td class="num">${int(r.pts)}</td><td class="num">${frac(r.rate, 0)} (${int(r.n)})</td></tr>`).join('')}</tbody></table></details>` : '';
+  return `<h3 class="h4">Analysen</h3>${form}
+    ${v ? (v.list.length ? `<ul class="plain ana-list">${v.list.map(item).join('')}</ul>` : '<p class="muted">Noch keine Analyse zu diesem Wert – schreib die erste, gern am Abend in Ruhe.</p>') : '<p class="muted">Lade …</p>'}
+    ${board}<h3 class="h4">Kommentare</h3><div id="anaComments"></div>`;
+}
+function renderAnalyses(el) {
+  if (!anaCache || anaCache.symbol !== S.symbol) { if (!anaCache || anaCache.symbol !== S.symbol) { anaCache = { symbol: S.symbol, loading: true, list: [], board: [] }; loadAnalyses(); } }
+  if (el._anaSym !== S.symbol || el._anaHtml !== JSON.stringify(anaCache)) {
+    const inp = el.querySelector('textarea[name="anaText"]');
+    if (inp && document.activeElement === inp) return;   // nicht beim Schreiben neu zeichnen
+    el._anaSym = S.symbol; el._anaHtml = JSON.stringify(anaCache);
+    el._commentsTarget = null;
+    el.innerHTML = analysesHtml(anaCache.loading ? null : anaCache);
+    renderComments($('#anaComments'), `stock:${S.symbol}`);
+  }
+}
+
 // ---------------------------------------------------------------- Detail-Tabs
 function renderStabs() {
   for (const b of $$('#sTabs [data-stab]')) b.setAttribute('aria-selected', String(b.dataset.stab === stab));
@@ -228,8 +299,8 @@ function renderStabs() {
   if (t1) t1.textContent = k0 === 'stock' ? 'Aktionäre' : 'Halter';
   const el = $('#sTabBody');
   const c = S.company;
-  if (stab === 'comments') { renderComments(el, `stock:${S.symbol}`); return; }
-  el._commentsTarget = null;
+  if (stab === 'comments') { renderAnalyses(el); return; }
+  el._commentsTarget = null; el._anaSym = null;
   if (!c || c.symbol !== S.symbol) { patch(el, '<p class="muted">Lade Daten …</p>'); return; }
   if (stab === 'company') {
     if (c.kind && c.kind !== 'stock') { patch(el, instrumentHtml(c)); paint($('#instCurve'), curveChart(c.curve)); }
@@ -544,6 +615,9 @@ function ticketHtml() {
         <button type="button" data-acc="main" aria-pressed="true">Hauptdepot</button><button type="button" data-acc="battle" aria-pressed="false">Battle-Depot</button><button type="button" data-acc="fund" aria-pressed="false">Clan-Fonds</button></div>
       <div class="seg side" role="group" aria-label="Richtung">
         <button type="button" data-side="buy" aria-pressed="true">Kaufen</button><button type="button" data-side="sell" aria-pressed="false">Verkaufen</button></div>
+      <div class="seg venue" id="venueSeg" role="group" aria-label="Handelsplatz" hidden>
+        <button type="button" data-venue="evening" aria-pressed="true">Abendhandel – sofort</button><button type="button" data-venue="auction" aria-pressed="false">Für Eröffnung vormerken</button></div>
+      <p class="small eve-info" id="eveInfo" hidden></p>
       <div class="row2">
         <div class="field"><label for="oType">Ordertyp</label><select id="oType"></select></div>
         <div class="field"><label for="oQty">Stück</label><input id="oQty" type="number" inputmode="numeric" min="1" step="1" value="10"></div>
@@ -628,9 +702,14 @@ function position(sym = S.symbol) {
 }
 
 /** Schätzpreis je Stück für die Kostenschätzung */
+let venue = 'evening';
+/** Order geht gerade an den Market Maker im Abend-/Wochenendhandel? */
+const eveOn = (t = ticker()) => !!t?.eve && venue === 'evening';
+
 function estPrice(type) {
   const t = ticker();
   if (!t) return null;
+  if (eveOn(t) && type === 'market') return side === 'buy' ? t.eve.ask : t.eve.bid;
   const auction = t.status !== 'continuous';
   const mkt = auction ? (t.indicative?.price ?? t.last) : side === 'buy' ? (t.ask ?? t.last) : (t.bid ?? t.last);
   if (type === 'limit' || type === 'stoplimit') return val('oPrice');
@@ -664,6 +743,13 @@ function updateTicket() {
   const qTxt = kindOf(t) === 'bond' ? 'Stück (à 100 € nominal)' : 'Stück';
   if (qLbl && qLbl.textContent !== qTxt) qLbl.textContent = qTxt;
 
+  // Abend-/Wochenendhandel
+  const eve = t?.eve ?? null;
+  v('venueSeg').hidden = !eve;
+  for (const b of $$('#venueSeg [data-venue]')) b.setAttribute('aria-pressed', String(b.dataset.venue === venue));
+  v('eveInfo').hidden = !eveOn(t);
+  if (eveOn(t)) patch(v('eveInfo'), `<b>${eve.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'}</b> mit dem Market Maker: er kauft zu <b class="num">${num(eve.bid)} €</b> und verkauft zu <b class="num">${num(eve.ask)} €</b> · höchstens ${int(eve.maxQty)} St. je Order. Ausführung sofort – oder gar nicht.`);
+
   // Konto-Umschalter
   const hasBattle = !!S.battlePortfolio, hasFund = !!S.fundPortfolio;
   v('accSeg').hidden = !hasBattle && !hasFund;
@@ -684,7 +770,7 @@ function updateTicket() {
     notional = qty * px;
     // Maker nur, wenn eine Limit-Order im fortlaufenden Handel nicht sofort ausführbar ist (Auktionen zählen als Taker)
     const lim = val('oPrice');
-    const passive = type === 'limit' && lim > 0 && t?.status === 'continuous'
+    const passive = !eveOn(t) && type === 'limit' && lim > 0 && t?.status === 'continuous'
       && (side === 'buy' ? !(t.ask > 0 && lim >= t.ask) : !(t.bid > 0 && lim <= t.bid));
     fee = notional * (passive ? fees.maker : fees.taker) + fees.fixed;
     v('eFee').textContent = `${eur(fee)} (${passive ? 'Maker' : 'Taker'})`;
@@ -710,7 +796,13 @@ function updateTicket() {
     }
   }
   if (t && (type === 'limit' || type === 'stoplimit') && px && Math.abs(px / t.last - 1) > 0.2) hints.push('<span class="warn">Limit weicht mehr als 20 % vom Kurs ab – wird abgelehnt.</span>');
-  if (t && t.status !== 'continuous' && !cond) hints.push(`Orders werden derzeit <b>gesammelt (Auktion)</b>${['ioc', 'fok'].includes(v('oTif').value) ? ' – IOC/FOK sind jetzt nicht möglich' : ''}.`);
+  if (eveOn(t)) {
+    if (!['market', 'limit'].includes(type)) hints.push('<span class="warn">Im Abendhandel nur Market- oder Limit-Orders.</span>');
+    else if (type === 'limit') hints.push(`Limit-Order wird nur ausgeführt, wenn der Market Maker ${side === 'buy' ? `höchstens dein Limit verlangt (Brief ${num(eve.ask)} €)` : `mindestens dein Limit zahlt (Geld ${num(eve.bid)} €)`}.`);
+    if (qty > eve.maxQty) hints.push(`<span class="warn">Höchstens ${int(eve.maxQty)} Stück je Order im ${eve.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'}.</span>`);
+    hints.push('Spanne und Kurs sind abends schlechter als tagsüber – dafür reagierst du sofort auf Nachrichten.');
+  } else if (eve && !cond) hints.push('Order wird für die <b>Eröffnungsauktion</b> gesammelt.');
+  else if (t && t.status !== 'continuous' && !cond) hints.push(`Orders werden derzeit <b>gesammelt (Auktion)</b>${['ioc', 'fok'].includes(v('oTif').value) ? ' – IOC/FOK sind jetzt nicht möglich' : ''}.`);
   if (cond) {
     const rule = type === 'trailing' ? '' : ` Der Auslöser muss ${(side === 'sell') === (type !== 'takeprofit') ? 'unter' : 'über'} dem Kurs liegen.`;
     hints.push(t && t.status !== 'continuous'
@@ -743,6 +835,12 @@ function buildOrder() {
   const qty = Math.floor(val('oQty') ?? 0);
   if (!(qty >= 1)) throw new Error('Bitte eine Stückzahl ≥ 1 eingeben');
   const o = { symbol: S.symbol, side, orderType: type, qty, account: S.account };
+  if (eveOn()) {
+    if (!['market', 'limit'].includes(type)) throw new Error('Im Abendhandel nur Market- oder Limit-Orders');
+    o.venue = 'evening';
+    if (type === 'limit') { o.price = val('oPrice'); if (!(o.price > 0)) throw new Error('Bitte ein Limit eingeben'); }
+    return o;
+  }
   if (type === 'limit' || type === 'stoplimit') { o.price = val('oPrice'); if (!(o.price > 0)) throw new Error('Bitte ein Limit eingeben'); }
   if (type === 'stop' || type === 'stoplimit' || type === 'takeprofit') { o.trigger = val('oTrigger'); if (!(o.trigger > 0)) throw new Error('Bitte einen Auslösekurs eingeben'); }
   if (type === 'trailing') o.trailPct = val('oTrail') ?? 5;
@@ -780,6 +878,7 @@ function describe(o) {
   if (o.oco) parts.push(`OCO ${eur(o.oco.trigger)}`);
   if (o.account === 'battle') parts.push('Battle-Depot');
   if (o.account === 'fund') parts.push('Clan-Fonds');
+  if (o.venue === 'evening') return `${parts.join(' · ')} · ${t?.eve?.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'} (sofort)`;
   return parts.join(' · ') + (t && t.status !== 'continuous' && !COND.has(o.orderType) ? ' · wird für die Auktion gesammelt' : t && t.status !== 'continuous' ? ' · vorgemerkt bis zum fortlaufenden Handel' : '');
 }
 
@@ -807,7 +906,8 @@ async function submitOrder(e) {
   try {
     const r = await request('order', o);
     const ord = r.order ?? {};
-    if (COND.has(o.orderType)) toast(`${ORDER_TYPES[o.orderType].label} angelegt${ord.trigger ? ` – Auslöser ${eur(ord.trigger)}` : ''}${ord.legs > 1 ? ' (OCO)' : ''}.`, 'ok', { title: 'Bedingte Order aktiv' });
+    if (o.venue === 'evening') toast(`${o.side === 'buy' ? 'Gekauft' : 'Verkauft'}: ${int(ord.filled)} × ${o.symbol} zu ${eur(ord.price)}`, 'ok', { title: 'Abendhandel ausgeführt' });
+    else if (COND.has(o.orderType)) toast(`${ORDER_TYPES[o.orderType].label} angelegt${ord.trigger ? ` – Auslöser ${eur(ord.trigger)}` : ''}${ord.legs > 1 ? ' (OCO)' : ''}.`, 'ok', { title: 'Bedingte Order aktiv' });
     else if (ticker()?.status !== 'continuous' || S.market?.phase !== 'continuous') toast(`${describe(o)}.`, 'info', { title: 'Order gesammelt (Auktion)' });
     else if (ord.status === 'filled') toast(`${o.side === 'buy' ? 'Gekauft' : 'Verkauft'}: ${int(ord.filled)} × ${o.symbol}`, 'ok', { title: 'Order ausgeführt' });
     else if (ord.status === 'cancelled') toast(ord.filled ? `Teilweise ausgeführt (${int(ord.filled)} St.), Rest gestrichen.` : 'Nicht ausgeführt und gestrichen (IOC/FOK oder Preiskorridor).', 'warn', { title: 'Order beendet' });
@@ -878,6 +978,20 @@ export function initTrade(nav) {
   chart = new CandleChart($('#chart'));
   const form = v('ticket');
   form.addEventListener('submit', submitOrder);
+  $('#sTabBody').addEventListener('submit', async (e) => {
+    const f = e.target.closest('.ana-form');
+    if (!f) return;
+    e.preventDefault();
+    const fd = new FormData(f);
+    try {
+      await request('analysisPost', { symbol: S.symbol, dir: fd.get('anaDir'), target: fd.get('anaTarget') || null, text: fd.get('anaText') });
+      toast('Analyse veröffentlicht – abgerechnet wird nach Ablauf.', 'ok');
+      f.reset();
+      if (document.activeElement) document.activeElement.blur();
+      loadAnalyses();
+    } catch (err) { toast(err.message, 'err'); }
+  });
+  on('analysis', (m) => { if (m.symbol === S.symbol && stab === 'comments') loadAnalyses(); });
   // Einsteiger-Modus schon beim input-Ereignis übernehmen – sonst setzt updateTicket() den Schalter vor dem change-Ereignis zurück
   form.addEventListener('input', (e) => {
     if (e.target.id === 'simpleToggle') { S.simple = e.target.checked; store.set('simple', S.simple); changed('simple'); return; }
@@ -893,6 +1007,8 @@ export function initTrade(nav) {
   form.addEventListener('click', (e) => {
     const sd = e.target.closest('[data-side]');
     if (sd) { setSide(sd.dataset.side); return; }
+    const vn = e.target.closest('[data-venue]');
+    if (vn) { venue = vn.dataset.venue; updateTicket(); return; }
     const acc = e.target.closest('[data-acc]');
     if (acc) { S.account = acc.dataset.acc; changed('account'); return; }
     const qf = e.target.closest('[data-qf]');
@@ -929,6 +1045,13 @@ export function initTrade(nav) {
       return;
     }
     if (act === 'tender') { tender(a); return; }
+    if (act === 'sym' && a.dataset.sym) { selectSymbol(a.dataset.sym, { go: true }); return; }
+    if (act === 'watch') { toggleWatch(); return; }
+    if (act === 'alert') { alertDialog(); return; }
+    if (act === 'anaLike') {
+      request('analysisLike', { id: a.dataset.id }).then(loadAnalyses, (err) => toast(err.message, 'err'));
+      return;
+    }
     if (act === 'bookPx') { if (v('oType').value !== 'limit' && v('oType').value !== 'stoplimit') v('oType').value = 'limit'; v('oPrice').value = Number(a.dataset.px).toFixed(2); v('oPrice')._auto = false; updateTicket(); }
     else if (act === 'chartMode') {
       S.chartMode = a.dataset.mode;

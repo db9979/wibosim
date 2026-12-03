@@ -3,6 +3,20 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.13.0', date: '2026-12-03', title: 'Feierabend: Abendhandel, Hauptversammlungen, Tippspiel',
+    items: [
+      { type: 'neu', text: 'Abend- und Wochenendhandel: Nach Börsenschluss (bis 22 Uhr) und am Wochenende (10–18 Uhr) stellt ein Market Maker Kurse – mit breiterem Spread und begrenzter Ordergröße. Der Abendkurs zeigt, wohin die Eröffnung tendiert.' },
+      { type: 'neu', text: 'Hauptversammlungen: Jede Aktie lädt einmal pro Saison ein. Als Aktionär stimmst du über Sonderdividende, Aktienrückkauf, Kapitalerhöhung und Vorstandsvergütung ab – einig auftretende Spieler können die Fonds überstimmen. Beschlüsse wirken zum nächsten Handelsstart.' },
+      { type: 'neu', text: 'Prognose-Tippspiel: Nach Handelsschluss tippst du auf den nächsten Handelstag – Indexeröffnung, Quartalszahlen, Zinsentscheid, Börsengänge, WiboCoin und Branchen. Punkte, Serien, XP und die Rangliste „Prognose-Profis“.' },
+      { type: 'neu', text: '„Dein Plan für den nächsten Handelstag“ unter Termine: offene Orders für die Eröffnungsauktion, Kursalarme, Watchlist mit Abendkurs und die Termine deiner Werte. Dazu nach dem letzten Handelstag der Woche ein Wochenrückblick mit bestem und schlechtestem Trade und dem Vergleich mit Index und Rivalen.' },
+      { type: 'neu', text: 'Merken und Kursalarm direkt auf der Seite jeder Aktie – Alarme lösen auch im Abendhandel und bei WiboCoin aus.' },
+      { type: 'neu', text: 'Analysen: Veröffentliche eine Einschätzung (steigt/fällt, optional mit Kursziel). Andere markieren sie als hilfreich, nach fünf Handelstagen wird abgerechnet – wer richtig lag, steigt in der Analysten-Rangliste.' },
+      { type: 'neu', text: 'Politik am Abend: Parlamentsabstimmungen enden um 20 Uhr, der Markt preist das Ergebnis im Abendhandel und zur Eröffnung ein. Vor der Wahl gibt es am Wochenende Wahlkampf mit Kundgebungen und Umfragen und kurz vorher ein TV-Duell.' },
+      { type: 'neu', text: 'Clan-Wochenziel: Tipps, HV-Stimmen und Abendtrades der Mitglieder zählen gemeinsam – bei Erfolg gibt es XP für alle. Am Wochenende ist bei WiboCoin mehr los, und Zeichnungsfristen für Börsengänge laufen bevorzugt übers Wochenende.' },
+      { type: 'fix', text: 'Links auf Aktien in Kalender, Politik und Clans öffnen wieder die Aktie; Trailing-Stops und Dividendenanpassungen werden zuverlässig gespeichert.' },
+    ],
+  },
+  {
     version: '0.12.0', date: '2026-12-03', title: 'Mehr Aktien, WiboCoin und Börsengänge',
     items: [
       { type: 'neu', text: '13 neue Aktien in allen Branchen – vom Spielestudio über Windparks und E-Bikes bis zur Raumfahrt. Der Index WIBO-10 bleibt bei seinen zehn Standardwerten.' },

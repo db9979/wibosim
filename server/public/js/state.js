@@ -17,6 +17,9 @@ export const S = {
   inbox: { items: [], unread: 0 },
   calendar: null, briefing: null, journal: null, cases: null,
   ipo: null,               // Börsengänge (Zeichnung, Historie)
+  agm: null,               // Hauptversammlungen
+  predict: null,           // Prognose-Tippspiel
+  plan: null,              // Plan für den nächsten Handelstag
   symbol: store.get('symbol', 'NVLT'),
   book: null,              // {depth, tape, candle, indicative, status}
   candles: [],

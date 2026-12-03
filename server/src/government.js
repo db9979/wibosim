@@ -535,10 +535,46 @@ export class Government {
     for (const k of Object.keys(this.interest)) { this.interest[k] *= 0.97; if (Math.abs(this.interest[k]) < 100) delete this.interest[k]; }
     const e = this.election;
     const campaign = !e.done && e.at - this.g.clock.now() < (this.g.season.endsAt - this.g.season.startedAt) * 0.25;
+    if (campaign && !e.duel && e.at - this.g.clock.now() < (this.g.season.endsAt - this.g.season.startedAt) * 0.12) this.#tvDuel();
     if (campaign || this.g.day % 3 === 0) this.#publishPoll();
     if (this.g.day % 5 === 0) this.#maybeNoConfidence();
     // Spielerparteien ohne Mitglieder entfernen, Gründer nachbesetzen
     for (const pp of [...this.parties]) { pp.members = pp.members.filter((m) => this.g.players.has(m)); if (!pp.members.length) this.#dissolve(pp); else if (!pp.members.includes(pp.founder)) pp.founder = pp.members[0]; }
+  }
+
+  /** Wahlkampf-Endspurt: TV-Duell der beiden stärksten Parteien kurz vor der Wahl */
+  #tvDuel() {
+    const e = this.election;
+    e.duel = true;
+    const top = NPC_PARTIES.map((p) => ({ p, s: this.npc[p.id].latent })).sort((a, b) => b.s - a.s).slice(0, 2);
+    if (top.length < 2) return;
+    const w = Math.random() < 0.5 ? 0 : 1;
+    this.npc[top[w].p.id].latent += 0.06;
+    this.npc[top[1 - w].p.id].latent -= 0.05;
+    const txt = `TV-Duell vor der Wahl: ${top[w].p.short} überzeugt gegen ${top[1 - w].p.short} – Wahlkampf-Endspurt in Wiborien`;
+    this.g.addNews({ id: `duell-${this.g.clock.now()}`, title: txt, source: 'Wahlkampf', real: false, sentiment: 0, sectors: [], ts: this.g.clock.now() }, false);
+    this.g.log('politics', txt);
+    this.g.metaDirty = true;
+  }
+
+  /** läuft gerade der Wahlkampf (letztes Viertel vor der Wahl)? */
+  inCampaign() {
+    const e = this.election;
+    return !!e && !e.done && e.at - this.g.clock.now() < (this.g.season.endsAt - this.g.season.startedAt) * 0.25;
+  }
+
+  /** Wahlkampf am Wochenende: Kundgebungen, Interviews, Umfragen – kleine Stimmungsverschiebungen */
+  weekendCampaign() {
+    if (!this.inCampaign()) return null;
+    const p = NPC_PARTIES[Math.floor(Math.random() * NPC_PARTIES.length)];
+    const good = Math.random() < 0.55;
+    this.npc[p.id].latent += good ? 0.03 : -0.03;
+    const txt = good
+      ? `Wahlkampf am Wochenende: Volle Plätze bei Kundgebung der ${p.short} – Umfrageinstitute sehen Rückenwind`
+      : `Wahlkampf am Wochenende: Patzer im Sonntagsinterview – ${p.short} in der Defensive`;
+    this.g.addNews({ id: `wk-${this.g.clock.now()}`, title: txt, source: 'Wahlkampf', real: false, sentiment: 0, sectors: [], ts: this.g.clock.now() }, false);
+    this.#publishPoll();
+    return txt;
   }
 
   tick() {

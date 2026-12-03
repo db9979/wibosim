@@ -610,3 +610,39 @@ tr.bot-row td .plink { color: inherit; }
 .row-form .field { margin: 0; min-width: 10rem; }
 .badge-s.new { background: rgba(80,140,255,.2); color: var(--text); }
 .badge-s.allday { background: rgba(160,100,255,.2); color: var(--text); }
+
+/* ===== Abendhandel ===== */
+.seg.venue { margin-top: 6px; }
+.eve-info { background: rgba(160,100,255,.12); border-radius: 8px; padding: 6px 8px; margin: 6px 0 0; }
+.phase[data-phase="evening"] .phase-dot { background: #a06cff; box-shadow: 0 0 0 3px rgba(160,108,255,.2); }
+
+/* ===== Hauptversammlungen ===== */
+.agm { border-bottom: 1px solid var(--line); padding-bottom: .6rem; margin-bottom: .6rem; }
+.agm:last-of-type { border-bottom: 0; }
+.agm-item { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; margin: 6px 0; }
+.agm-item legend { font-weight: 600; padding: 0 4px; }
+.agm-item p { margin: 2px 0; }
+.agm-vote { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.seg-radio { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; cursor: pointer; }
+.seg-radio:has(input:checked) { background: var(--panel3); border-color: var(--accent); }
+
+/* ===== Tippspiel ===== */
+.tip-list .tip-q { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.tip-list .tip-q:last-child { border-bottom: 0; }
+.tip-opt { cursor: pointer; }
+.tip-opt.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.tip-opt.right { outline: 2px solid var(--up); }
+span.tip-opt { cursor: default; }
+.tip-board { margin-top: 8px; }
+
+/* ===== Feierabend: Plan, Watchlist, Analysen ===== */
+.plan-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.recap { border-left: 3px solid var(--accent); padding-left: 10px; margin-bottom: 10px; }
+.sh-act { display: flex; gap: 6px; flex-wrap: wrap; }
+.sh-act [aria-pressed="true"] { color: var(--accent); }
+.ana-form { display: grid; gap: 6px; margin-bottom: 10px; }
+.ana-form textarea { width: 100%; }
+.ana-list .ana { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.ana-list .ana.up { border-left: 3px solid var(--up); padding-left: 8px; }
+.ana-list .ana.down { border-left: 3px solid var(--down); padding-left: 8px; }
+.ana-list .meta { display: flex; gap: 8px; align-items: baseline; font-size: .85em; }
