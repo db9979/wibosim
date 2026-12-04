@@ -2,6 +2,15 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.47.0', date: '2026-12-05', title: 'Prüfung: Konzernereignisse und App-Tempo', items: [
+    { type: 'fix', text: 'Gerät eine Firma während einer laufenden Fusion, Abspaltung, Hauptversammlung oder eines Übernahmeangebots in die Sanierung, wird die Maßnahme jetzt abgesagt (mit Meldung). Vorher hätte die Verwässerung beim Vollzug falsche Stückzahlen und Preise ergeben.' },
+    { type: 'fix', text: 'Wird eine Aktie von der Börse genommen, werden angekündigte Splits, Abspaltungen und Fusionen sofort abgesagt und aus dem Kalender genommen.' },
+    { type: 'besser', text: 'Bei einer Abspaltung wird der Kursverlauf der Mutter rückwirkend bereinigt – kein künstlicher Kurssturz im Chart; ebenso Kursziele, Analysen und Pflichtangebotspreise.' },
+    { type: 'fix', text: 'Battles mit drei Aktien: Nach einer Fusion ersetzt der Käufer das Ziel, nach einer Abspaltung ist die Tochter handelbar.' },
+    { type: 'fix', text: 'Stopp- und Ziel-Beine von Orders, die durch Abspaltung, Fusion oder Zusammenlegung gelöscht werden, bleiben nicht mehr liegen.' },
+    { type: 'besser', text: 'Die App rechnet auf dem iPhone deutlich weniger: Marktliste, Orderbuch und Charts werden nur aktualisiert, wenn sie zu sehen sind, und bei Kursänderungen nur die Kurszellen ersetzt. Dauer-Animationen laufen sparsamer – spürbar flüssiger und akkuschonender.' },
+    { type: 'fix', text: 'Weitere Datumsangaben statt „Tag N“ (Anleiheausfall, Gesetzeswirkung, Zeichnungsfrist, Chart-Tooltip); größere Trefferflächen für Stern und Wert-Chips.' },
+  ] },
   { version: '0.46.1', date: '2026-12-04', title: 'Stabilere Tests', items: [
     { type: 'fix', text: 'Interne Tests zum Aktiensplit hängen nicht mehr davon ab, ob eine Stopp- oder Limit-Order im Tagesverlauf ausgeführt wurde.' },
   ] },
