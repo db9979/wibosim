@@ -3,6 +3,16 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.27.0', date: '2026-12-04', title: 'Abgeltungsteuer, ETFs und Meldeschwellen',
+    items: [
+      { type: 'neu', text: 'Abgeltungsteuer: 25 % plus Solidaritätszuschlag (26,375 %) auf realisierte Gewinne, Dividenden, Kupons und Hebelprodukte – direkt beim Verkauf einbehalten, wie bei einer Bank. Mit Sparerpauschbetrag (1.000 € je Saison), Aktien-Verlusttopf und allgemeinem Verlusttopf; spätere Verluste in der Saison bringen eine Erstattung. Im Depot zeigt eine Steuerkarte alles auf einen Blick, das Orderticket sagt vorher „Verkauf löst ca. … € Steuer aus“. Battle-Depots bleiben steuerfrei. Der Admin kann die Steuer abschalten; neu eingeschaltet gilt sie ab der nächsten Saison.' },
+      { type: 'neu', text: 'Acht ETFs des fiktiven Anbieters WiboInvest: auf WIBO-10, WIBO-Mid, WIBO-Small und WIBO-All-Share sowie auf Technologie, Banken, Energie und Gesundheit. Gehandelt wie Aktien, Market Maker halten den Kurs nahe am Inventarwert (NAV). Mit laufenden Kosten (0,10–0,45 % im Jahr), vierteljährlicher Ausschüttung und 30 % Teilfreistellung bei der Steuer. Eigener Filter in der Marktliste und eine Detailseite mit allen Bestandteilen und Gewichten.' },
+      { type: 'neu', text: 'Meldeschwellen: Wer 3, 5, 10, 15, 20, 25, 30, 50 oder 75 % einer Firma über- oder unterschreitet, erscheint mit Namen als Stimmrechtsmitteilung in den Nachrichten – Spieler, Clan-Fonds und Rivalen. Ab 30 % muss ein Pflichtangebot an alle übrigen Aktionäre folgen (Mindestpreis aus höchstem eigenen Kaufpreis und Durchschnittskurs); andere Spieler können andienen. Die Order dafür braucht eine Bestätigung und genug Geld, der Gegenwert wird reserviert.' },
+      { type: 'neu', text: 'Neuer Reiter „Aktionäre“ auf jeder Aktienseite: Großaktionäre ab 3 %, Streubesitz, Anteil aller Spieler und dein eigener Anteil mit der nächsten Schwelle. Neues Handbuchkapitel „Steuer, ETFs & Großaktionäre“ und passende Glossarbegriffe.' },
+      { type: 'besser', text: 'Bestehende Spielstände bekommen die ETFs beim nächsten Start (Kursverlauf ab dann; nach „Börse neu aufsetzen“ mit einem Jahr Historie). Die Steuer greift in einer laufenden Saison nur, wenn darin noch niemand gehandelt hat – sonst ab der nächsten Saison.' },
+    ],
+  },
+  {
     version: '0.26.3', date: '2026-12-04', title: 'Kein automatisches Update während des Neuaufsetzens',
     items: [
       { type: 'fix', text: 'Das automatische Update auf dem Server wartet jetzt, solange „Börse neu aufsetzen“ läuft – während der Simulation, solange die Vorschau auf eine Entscheidung wartet und während der Übernahme. Vorher konnte ein Update mitten hinein den Server neu starten und die Simulation abbrechen.' },

@@ -94,7 +94,7 @@ export function connect() {
       if (m.ok) p.resolve(m);
       else {
         if (m.humanCheck) emit('humanCheck', { nonce: m.humanCheck });
-        p.reject(Object.assign(new Error(m.error || 'Fehler'), m.needAck ? { needAck: true } : {}));
+        p.reject(Object.assign(new Error(m.error || 'Fehler'), m.needAck ? { needAck: m.needAck } : {}));
       }
       return;
     }

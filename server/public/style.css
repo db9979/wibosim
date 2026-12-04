@@ -1854,3 +1854,15 @@ html.splash-open, html.splash-open body { overflow: hidden; }
 .user-menu [role="menuitem"]:hover, .user-menu [role="menuitem"]:focus-visible { background: var(--row-hover); outline: none; }
 .user-menu .um-logout { color: var(--sell); border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; margin-top: 4px; }
 .more-item.more-logout { color: var(--sell); }
+/* ETF-Detailseite, Aktionärsstruktur */
+.etf-tbl td { vertical-align: middle; }
+.etf-tbl .etf-w { display: flex; align-items: center; gap: 8px; justify-content: flex-end; min-width: 130px; }
+.etf-tbl .etf-w .meter { flex: 1 1 70px; max-width: 110px; }
+.etf-tbl .etf-w span { min-width: 3.6em; }
+.etf-tbl .tlogo { vertical-align: middle; }
+.holders-box .holders-tbl { margin-bottom: 8px; }
+@media (max-width: 760px) {
+  .etf-tbl .etf-name { display: none; }
+  .etf-tbl .etf-w { min-width: 0; }
+  .etf-tbl .etf-w .meter { display: none; }
+}

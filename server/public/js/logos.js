@@ -9,6 +9,13 @@ const edge = (light) => `<rect x=".5" y=".5" width="39" height="39" rx="9.5" fil
 const st = (w, c = W, o = 1) => `fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"${o < 1 ? ` stroke-opacity="${o}"` : ''}`;
 const fo = (c = W, o = 1) => `fill="${c}"${o < 1 ? ` fill-opacity="${o}"` : ''}`;
 
+/** ETF-Marke: Ring aus vier Segmenten (der Korb) mit Kürzel */
+function etfMark(t) {
+  const r = 12.5, c = 2 * Math.PI * r, seg = c / 4, gap = 2.2;
+  const ring = [1, 0.75, 0.5, 0.3].map((o, i) => `<circle cx="20" cy="20" r="${r}" ${st(4.2, W, o).replace('stroke-linecap="round"', 'stroke-linecap="butt"')} stroke-dasharray="${(seg - gap).toFixed(2)} ${(c - seg + gap).toFixed(2)}" stroke-dashoffset="${(-i * seg).toFixed(2)}" transform="rotate(-90 20 20)"/>`).join('');
+  return `${ring}<text x="20" y="${t.length > 1 ? 23.6 : 24.4}" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="${t.length > 1 ? 10 : 12}" font-weight="800" fill="#fff">${t}</text>`;
+}
+
 // [Plattenfarbe, Bildmarke, helle Platte?]
 const MARKS = {
   // ---------------------------------------------------------------- Aktien
@@ -164,6 +171,15 @@ const MARKS = {
   })()],
   // Index WIBO-10
   IDX: ['#0F172A', `<g fill="#3B82F6"><rect x="9" y="23" width="5.2" height="9" rx="1.2"/></g><rect x="17.4" y="19" width="5.2" height="13" rx="1.2" fill="#60A5FA"/><rect x="25.8" y="14" width="5.2" height="18" rx="1.2" fill="#93C5FD"/><path ${st(2.4)} d="M8 17.5l7.5-5.5 5 2.5L31 7.5"/><circle cx="31" cy="7.5" r="2" fill="#fff"/>`],
+  // ETFs (WiboInvest): Korb als Ring aus Segmenten, in der Mitte das Kürzel des Index bzw. der Branche
+  EW10: ['#1D4ED8', etfMark('10')],
+  EWMID: ['#0E7490', etfMark('M')],
+  EWSML: ['#0F766E', etfMark('S')],
+  EWALL: ['#334155', etfMark('A')],
+  ETECH: ['#6D28D9', etfMark('T')],
+  EBANK: ['#1E40AF', etfMark('B')],
+  EENGY: ['#B45309', etfMark('E')],
+  EHLTH: ['#047857', etfMark('G')],
 };
 const ALIAS = { WIB2: 'BOND', WIB10: 'BOND', 'WIBO-10': 'IDX' };
 

@@ -42,6 +42,9 @@ import * as reports from './reports.js';
 import { Todos } from './todo.js';
 import { Derivs } from './derivatives.js';
 import { Indices } from './indices.js';
+import { ETFS, Etfs } from './etf.js';
+import { Tax, freshTax } from './tax.js';
+import { Holdings } from './holdings.js';
 import { rnd, clamp, fmt, uid, cleanText, safeUrl } from './util.js';
 
 const DAY = 86_400_000;
@@ -128,7 +131,7 @@ export class Game {
 
     this.stocks = new Map();
     // Börsengänge früherer Saisons/Tage (ipo.js) kommen nach den festen Werten
-    for (const c of [...COMPANIES.map((x) => ({ kind: 'stock', ...x })), ...INSTRUMENTS, ...(meta.ipo?.listed ?? []).map((x) => ({ kind: 'stock', ...x }))]) {
+    for (const c of [...COMPANIES.map((x) => ({ kind: 'stock', ...x })), ...INSTRUMENTS, ...ETFS, ...(meta.ipo?.listed ?? []).map((x) => ({ kind: 'stock', ...x }))]) {
       if (this.stocks.has(c.symbol)) continue;
       if (c.kind === 'stock') SECTOR_OF[c.symbol] = c.sector;
       this.stocks.set(c.symbol, this.makeStock(c, meta.stocks?.[c.symbol]));
@@ -181,6 +184,11 @@ export class Game {
     // Marktsegmente und Indizes (alte Spielstände: werden beim Laden eingeteilt, Historie aus Tageskerzen zurückgerechnet)
     this.indices = new Indices(this, meta.indices);
     this.indices.init();
+    // Indexfonds (Korb aus den Indizes), Abgeltungsteuer, Meldeschwellen & Pflichtangebot (etf.js, tax.js, holdings.js)
+    this.etfs = new Etfs(this);
+    this.etfs.init();
+    this.tax = new Tax(this);
+    this.holdings = new Holdings(this);
 
     // Orders wiederherstellen (Buch + bedingte Orders)
     for (const o of data.orders) {
@@ -235,6 +243,8 @@ export class Game {
 
   recordFill(f) {
     this.pendingFills.push({ ...f, season: this.season.n });
+    this.tax?.onFill(f);          // Abgeltungsteuer einbehalten/erstatten (setzt f.tax)
+    this.holdings?.noteFill(f);   // Meldeschwellen am Ende des Takts prüfen
   }
 
   metaSnapshot() {
@@ -311,6 +321,7 @@ export class Game {
     return {
       cash: c, positions: {}, realized: 0, fees: 0, trades: 0, peakEquity: c, wasDown20: false, locked: false,
       recalls: [], borrowAccrued: 0, derivs: {}, dayStartEquity: c, weekStartEquity: c, eqHist: [], marginWarned: false, dayStats: null,
+      tax: freshTax(), stakes: {},   // Steuerjahr = Saison; gemeldete Beteiligungsschwellen
     };
   }
 
@@ -528,7 +539,7 @@ export class Game {
       positions, orders, cond, compliance: isMain ? acc.compliance : undefined,
       rank: isMain ? this.prog.rankOf(acc.id) : null, minTradesRanked: this.cfg.minTradesRanked,
       watch: isMain ? acc.watch ?? [] : undefined, alerts: isMain ? acc.alerts ?? [] : undefined,
-      derivs: this.derivs.positions(acc), derivValue: m.derivValue ?? 0,
+      derivs: this.derivs.positions(acc), derivValue: m.derivValue ?? 0, tax: this.tax.view(acc),
     };
   }
 
@@ -612,6 +623,7 @@ export class Game {
     if (this.tickCount % 10 === 0) this.#periodic();
     if (this.tickCount % 5 === 0) this.prog.refresh();
     if (this.tickCount % 30 === 0) this.reg.cleanup();
+    this.holdings.flush();
     if (this.market.phase === 'closed' && now >= this.season.endsAt) this.endSeason();
     this.flush();
   }
@@ -894,6 +906,7 @@ export class Game {
           htb: this.ex.lendUtil(s) > 0.9, borrowRate: rd(this.ex.lendRate(s), 4), earningsIn: null, exDivIn: s.kind === 'bond' ? info.nextCouponIn : null,
           allDay: !!s.allDay, noShort: !!s.noShort, close: s.close ?? null, eve: this.ex.eveningQuote(s),
           issuer: s.issuer ?? null, rating: s.issuer ? this.credit.ratingOf(s.issuer) : null,
+          ...(s.kind === 'etf' ? { nav: rd(info.nav, 3), premium: rd(info.premium, 5), ter: info.ter, divYield: rd(info.distYield, 5), exDivIn: info.nextDistIn } : {}),
         };
       }
       const eps = epsTTM(s.fund);
@@ -975,6 +988,7 @@ export class Game {
       oilSens: SECTORS[s.sector].oil, gasSens: s.gasSens ?? SECTORS[s.sector].gas ?? 0, fxSens: SECTORS[s.sector].fx,
       ministry: MINISTRIES.find((m) => m.sectors.includes(s.sector))?.name ?? null,
       seg: this.indices.segOf(symbol), liq: s.liq ?? 1, indexWeights: this.indices.weightsOf(symbol),
+      structure: this.holdings.structure(s), stake: this.holdings.stakeView(pid, s),
       credit: this.credit.companyView(s), outlook: this.econ.outlookView()?.find((o) => o.sector === s.sector) ?? null,
     };
   }
@@ -998,6 +1012,7 @@ export class Game {
       budget: s.kind === 'bond' ? { debt: this.gov.budget.debt, deficit: this.gov.budget.deficit, rating: this.gov.budget.rating, riskPremium: this.gov.riskPremium() } : null,
       foreignRate: s.kind === 'fx' ? this.assets.foreignRate : null, rate: this.macro.rate,
       gas: s.symbol === 'GAS' ? this.assets.gasInfo() : null, credit: s.issuer ? this.credit.bondView(s) : null,
+      etf: s.kind === 'etf' ? this.etfs.detail(s) : null,
       holders: holders.slice(0, 10), shortInterest, lending: this.ex.lendInfo(s),
       flowPrev: fp ? {
         day: fp.day,

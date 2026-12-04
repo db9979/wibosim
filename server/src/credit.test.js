@@ -248,7 +248,7 @@ test('Ausfall: Anleihe zum Restwert abgerechnet, Orders gelöscht, Aktie bricht 
   assert.ok(!(p.positions[b.symbol]?.qty), 'Anleihe ausgebucht');
   assert.ok(!(q.positions[b.symbol]?.qty), 'Leerverkauf eingedeckt');
   assert.ok(Math.abs(p.cash - (cashP + 100 * 35)) < 0.01, `Restwert gutgeschrieben (${p.cash - cashP})`);
-  assert.ok(Math.abs(q.cash - (cashQ - 20 * 35)) < 0.01, 'Leerverkäufer zahlt den Restwert');
+  assert.ok(Math.abs(q.cash - (cashQ - 20 * 35 - (q.tax?.paid ?? 0))) < 0.01, 'Leerverkäufer zahlt den Restwert (Gewinn: abzüglich Abgeltungsteuer)');
   assert.ok(g.news.some((x) => String(x.id).startsWith('default-') && x.symbol === s.symbol));
   assert.ok(s.shares > shares0 * 10, 'Gläubiger übernehmen die Mehrheit');
   assert.ok(g.econ.valueOf(s, g.econ.ctx()) < fv0 * 0.25, 'Aktie bricht ein');

@@ -234,6 +234,7 @@ export class Clubs {
     acc.cash += amount;
     acc.units[p.id] = r4((acc.units[p.id] ?? 0) + units);
     acc.totalUnits = sumUnits(acc);
+    (acc.unitCost ??= {})[p.id] = r2((acc.unitCost[p.id] ?? 0) + amount);   // Einstand je Anleger (für die Steuer bei Rückgabe)
     this.#book(p, acc, 'invest', units, nav, amount);
     return { units, nav, amount };
   }
@@ -257,16 +258,27 @@ export class Clubs {
     }
     acc.cash -= value;
     p.cash += value;
+    const cost = this.#takeCost(acc, p.id, u / have);
     acc.units[p.id] = r4(have - u);
     if (acc.units[p.id] <= EPS) delete acc.units[p.id];
     acc.totalUnits = sumUnits(acc);
-    this.#book(p, acc, 'redeem', u, nav, value);
+    this.#book(p, acc, 'redeem', u, nav, value, cost === null ? 0 : r2(value - cost));
     return { units: u, nav, amount: value };
   }
 
-  #book(p, acc, side, units, nav, amount) {
+  /** Anteil des Einstands eines Anlegers ausbuchen (null: alter Spielstand ohne Einstand → Gewinn unbekannt, steuerfrei) */
+  #takeCost(acc, pid, share) {
+    const c = acc.unitCost?.[pid];
+    if (c === undefined) return null;
+    const part = r2(c * Math.min(1, share));
+    if (share >= 1 - 1e-9) delete acc.unitCost[pid]; else acc.unitCost[pid] = r2(c - part);
+    return part;
+  }
+
+  #book(p, acc, side, units, nav, amount, gain = 0) {
     const g = this.g;
-    g.recordFill({ ts: Date.now(), owner: p.id, account: p.id, symbol: acc.id, side, qty: units, price: nav, fee: 0, realized: 0, kind: 'fund' });
+    // realized: Gewinn/Verlust der Rückgabe (Anteilswert minus Einstand) – wird beim Anleger versteuert (tax.js)
+    g.recordFill({ ts: Date.now(), owner: p.id, account: p.id, symbol: acc.id, side, qty: units, price: nav, fee: 0, realized: gain, kind: 'fund' });
     g.markDirty(p);
     g.markDirty(acc);
     this.#dirty();
@@ -299,11 +311,12 @@ export class Clubs {
       const p = g.players.get(pid);
       if (!p) return;
       p.cash += pay;
-      g.recordFill({ ts: now, owner: pid, account: pid, symbol: acc.id, side: 'redeem', qty: u, price: nav, fee: 0, realized: 0, kind: 'fund' });
+      const cost = this.#takeCost(acc, pid, 1);
+      g.recordFill({ ts: now, owner: pid, account: pid, symbol: acc.id, side: 'redeem', qty: u, price: nav, fee: 0, realized: cost === null ? 0 : r2(pay - cost), kind: 'fund' });
       g.markDirty(p);
       g.notify(pid, { kind: 'clan', title: `Fonds „${c.name}“ ausgezahlt`, text: `${reason}: ${fmt(u)} Anteile zu ${fmt(nav)} € = ${fmt(pay)} € gutgeschrieben.`, action: { tab: 'clans' } });
     });
-    Object.assign(acc, { cash: 0, units: {}, totalUnits: 0, feeOwed: 0, locked: false });
+    Object.assign(acc, { cash: 0, units: {}, totalUnits: 0, feeOwed: 0, locked: false, unitCost: {} });
     g.markDirty(acc);
     this.#dirty();
   }

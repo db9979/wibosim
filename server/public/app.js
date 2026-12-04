@@ -298,7 +298,7 @@ function wire() {
   on('commentDeleted', (m) => onCommentDeleted(m.id));
   // Ausführungen der gerade gesendeten Order fasst deren Bestätigung zusammen (kein doppelter Toast)
   on('fill', (m) => { if (consumeFill(m)) return; toast(fillText(m), 'ok', { title: 'Ausführung' }); playConfirm(); });
-  on('dividend', (m) => toast(`${m.symbol}: ${eur(m.amount)} gutgeschrieben`, 'ok', { title: 'Dividende', logo: m.symbol }));
+  on('dividend', (m) => toast(`${m.symbol}: ${eur(m.amount)} gutgeschrieben${m.tax > 0.005 ? ` · Steuer ${eur(m.tax)} einbehalten` : m.tax < -0.005 ? ` · Steuererstattung ${eur(-m.tax)}` : ''}`, 'ok', { title: 'Dividende', logo: m.symbol }));
   on('condTriggered', (m) => toast(m.text, 'info', { title: 'Bedingte Order' }));
   on('marginWarning', (m) => { toast(`Margin-Auslastung ${num(m.usage * 100, 0)} %. Short-Positionen reduzieren, sonst droht ein Margin Call.`, 'warn', { title: 'Margin-Warnung', ms: 9000 }); browserNotify('Margin-Warnung', `Auslastung ${num(m.usage * 100, 0)} %`); });
   on('marginCall', (m) => { toast(m.text, 'err', { title: 'Margin Call', ms: 12000 }); browserNotify('Margin Call', m.text); });

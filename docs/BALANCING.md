@@ -990,3 +990,45 @@ den Seeds, Makro unverändert). Breitere Auswahl macht Trendfolgen und Nachricht
 teurer (mehr Spanne in Small Caps), Kaufen & Halten bleibt gleich. Small Caps sind wie gewünscht schwankungsfreudiger
 und teurer im Handel (ZLPF, NRLN, WLLE, ABST mit 40–64 bp). Mehr Herabstufungen kommen von der größeren Zahl
 verschuldeter Firmen (Immobilien, Versorger, Telekom); Ausfälle gab es keine.
+
+## 13. Abgeltungsteuer, ETFs und Meldeschwellen
+
+**Steuer** (`src/tax.js`, Rechenregeln `public/js/taxcalc.js`): 25 % plus Soli = 26,375 % auf realisierte Gewinne,
+Dividenden, Kupons, ETF-Ausschüttungen und Hebelprodukte, einbehalten bei der Realisierung. Zwei Töpfe (Aktien nur mit
+Aktien; allgemein mit allem), Sparerpauschbetrag 1.000 € je Saison (`taxAllowance`), ETF-Teilfreistellung 30 %. Die
+geschuldete Steuer ist eine Funktion der Jahressummen, gebucht wird nur der Unterschied zum Gezahlten – spätere Verluste
+erstatten automatisch. Leerverkauf: Gewinn bei Eindeckung (Aktientopf). Die Rangliste rechnet ohne Sonderlogik nach
+Steuer, weil die Steuer vom Bargeld abgeht; die latente Steuer ist nur eine Anzeige.
+- Standard **an** (`TAX=off` schaltet ab): realistischer und lehrreicher (Verlustverrechnung, Haltedauer egal, Freibetrag).
+  Einschalten gilt erst ab der nächsten Saison (laufende Saison bleibt fair); ein frischer Server bzw. eine neu
+  aufgesetzte Börse ohne Trades übernimmt die Einstellung sofort; Ausschalten wirkt sofort.
+- Battle-Depots steuerfrei (kurzes Duell, gleiche Regeln für beide). Clan-Fonds intern steuerfrei, der Anleger versteuert
+  bei Rückgabe/Auflösung den Gewinn je Anteil (Anteilswert minus durchschnittlicher Einstand).
+- Wirkung auf die Rangliste (rechnerisch): Gewinner geben gut ein Viertel ihres realisierten Gewinns über 1.000 € ab,
+  Verlierer nichts; die Abstände an der Spitze werden kleiner. Nicht verkaufte Gewinne bleiben bis Saisonende unversteuert
+  (wie im echten Leben ein Stundungsvorteil) – die latente Steuer wird bewusst nicht abgezogen.
+
+**ETFs** (`src/etf.js`): 8 Fonds des fiktiven Anbieters WiboInvest auf WIBO-10, WIBO-Mid, WIBO-Small, WIBO-All-Share
+und vier Branchenkörbe (TER 0,10–0,45 %), ausschüttend (quartalsweise). Ein ETF ist ein normales Orderbuch-Instrument
+(Market Maker, Arbitrage, Auktionen, Abendhandel, Charts, Depot laufen mit); der innere Wert ist exakt der NAV ohne Rauschen,
+deshalb quotieren die Bots eng darum (im Test Abweichung < 0,6 %, Spanne < 1 %). NAV = Σ Stücke × Kurs + gesammelte
+Dividenden; Index-ETFs gleichen den Korb täglich an den Index an (NAV bleibt dabei gleich), Branchen-ETFs vierteljährlich
+mit 25 %-Kappung. TER wird täglich anteilig vom Korb abgezogen. Kosten: O(Korbgröße) je NAV-Abfrage, nur einmal je Takt
+im Preisschritt.
+
+**Meldeschwellen und Pflichtangebot** (`src/holdings.js`): 3/5/10/15/20/25/30/50/75 %, nur Long, geprüft nur nach
+Ausführungen (gesammelt je Takt). Zurechnung je Person: Hauptdepot + Battle-Depot + selbst verwalteter Clan-Fonds;
+einfache Clan-Mitglieder werden nicht zusammengerechnet. Ab 30 % Pflichtangebot zum Mindestpreis max(höchster eigener
+Kaufpreis ~6 Monate, VWAP ~3 Monate). Exploit-Schutz: Bestätigung + Finanzierungsprüfung vor der Order, Reservierung
+des Gegenwerts aller übrigen Spieleraktien im Hauptdepot, anteilige Zuteilung bei Geldmangel, keine Wirkung auf den
+inneren Wert (kein Hochschreiben des eigenen Pakets). Angedient werden nur Spieleraktien; der computergesteuerte
+Streubesitz bleibt investiert.
+
+Befund mit 100.000 € Startkapital: Die kleinste Aktie (KRFT) hat ≈ 680 Mio. € Börsenwert, 3 % ≈ 20 Mio. € – das
+Zweihundertfache des Startkapitals. Mit Standardwerten sind Schwellen praktisch unerreichbar; sie werden erst mit sehr
+hohem Startkapital (Admin, bis 100 Mio. €), großen Clan-Fonds oder abgestürzten Kursen relevant. Eine zusätzliche
+Bremse ist deshalb nicht nötig; die Funktion ist eher Bühne für Ausnahmespieler und Admin-Szenarien.
+
+Taktkosten (`scripts/tickbench.mjs`, hybrid, 2 Tage, Seed 1): vorher (Stand 0.25.x, 76 Instrumente) Ø 1,99 ms im Handel
+(p99 29,1), 4,37 ms außerhalb, Marktdaten 0,72 ms / 41 KB; nachher (auf 0.26.0, 84 Instrumente) Ø 2,17 ms (p99 31,6),
+4,95 ms außerhalb, 0,79 ms / 45 KB. Der Zuwachs entspricht etwa den 8 zusätzlichen Orderbüchern.
