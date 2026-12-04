@@ -284,9 +284,9 @@ export class Invites {
         { type: 'text', text: `${p.name} spielt WiBoSim und möchte dich dabeihaben.` },
         message ? { type: 'note', title: `Persönliche Nachricht von ${p.name}`, text: `„${message}“` } : null,
         { type: 'list', title: 'Was ist WiBoSim?', items: [
-          { icon: '📈', text: `Eine fiktive Börse mit erfundenen Unternehmen – du handelst mit Spielgeld (${this.cfg.startCash.toLocaleString('de-DE')} € Startkapital), echtes Geld ist nie im Spiel.` },
-          { icon: '🏛️', text: 'Politik: Ein Parlament stimmt über Gesetze ab, die die Kurse bewegen – und du stimmst mit.' },
-          { icon: '⚔️', text: 'Battles: Fordere Freunde zum Depot-Duell heraus und steig in den Ligen auf.' },
+          { icon: '●', dot: '#6ea8ff', text: `Eine fiktive Börse mit erfundenen Unternehmen – du handelst mit Spielgeld (${this.cfg.startCash.toLocaleString('de-DE')} € Startkapital), echtes Geld ist nie im Spiel.` },
+          { icon: '●', dot: '#d6ad4c', text: 'Politik: Ein Parlament stimmt über Gesetze ab, die die Kurse bewegen – und du stimmst mit.' },
+          { icon: '●', dot: '#ff5d5d', text: 'Battles: Fordere Freunde zum Depot-Duell heraus und steig in den Ligen auf.' },
         ] },
         { type: 'text', text: `Dein Einladungscode: ${code} – er ist im Link schon eingetragen. Ihr seid nach der Registrierung automatisch befreundet.` },
       ],

@@ -9,10 +9,12 @@ import { esc, $, $$, int, chg, countdown, now, when, patch } from './util.js';
 import { selectSymbol } from './trade.js';
 import { setPolTab } from './politics.js';
 import { showRecap } from './progress.js';
+import { icon } from './icons.js';
+import { logo } from './logos.js';
 
 const GROUPS = [
-  ['urgent', 'Sofort handeln', '⛔'], ['today', 'Heute fällig', '⏰'], ['claim', 'Abholen', '🎁'],
-  ['watch', 'Im Blick behalten', '👀'], ['start', 'Erste Schritte', '👉'],
+  ['urgent', 'Sofort handeln', 'urgent'], ['today', 'Heute fällig', 'alarm'], ['claim', 'Abholen', 'gift'],
+  ['watch', 'Im Blick behalten', 'eye'], ['start', 'Erste Schritte', 'go'],
 ];
 const COUNTED = new Set(['urgent', 'today', 'claim']);
 // Beschriftung des Sprung-Knopfs je Bereich (Einträge können mit btn eine eigene mitbringen)
@@ -107,16 +109,17 @@ function dueHtml(it) {
   if (!it.deadline) return '';
   const left = it.deadline - now();
   const soon = left < 3_600_000;
-  return `<span class="td-due${soon ? ' soon' : ''}"><span aria-hidden="true">⏱</span> ${left > 0 ? `noch <span class="cd" data-until="${it.deadline}">${countdown(left)}</span> · ` : ''}bis ${esc(when(it.deadline))}</span>`;
+  return `<span class="td-due${soon ? ' soon' : ''}">${icon('timer')} ${left > 0 ? `noch <span class="cd" data-until="${it.deadline}">${countdown(left)}</span> · ` : ''}bis ${esc(when(it.deadline))}</span>`;
 }
 
 function itemHtml(it) {
   const t = it.target ?? {};
   const label = it.btn ?? BTN[it.area] ?? 'Öffnen';
+  const sym = it.symbol ?? t.symbol;
   const jump = `<button type="button" class="btn small ${it.claim ? 'ghost' : ''}" data-act="todoGo" data-id="${esc(it.id)}" data-nofeedback>${esc(label)}</button>`;
   const claim = it.claim ? `<button type="button" class="btn small claim" data-act="todoClaim" data-id="${esc(it.id)}">Abholen</button>` : '';
   const hide = `<button type="button" class="linkish td-hide" data-act="todoHide" data-id="${esc(it.id)}" title="Bis zum nächsten Handelstag ausblenden">Für heute ausblenden</button>`;
-  return `<li class="td-item" data-id="${esc(it.id)}"><span class="td-ic" aria-hidden="true">${esc(it.icon ?? '•')}</span>
+  return `<li class="td-item" data-id="${esc(it.id)}"><span class="td-ic">${sym ? `${logo(sym, { size: 28 })}<span class="td-badge">${icon(it.icon, { size: 13 })}</span>` : icon(it.icon, { size: 22 })}</span>
     <div class="td-main"><b class="td-title">${esc(it.title)}</b>${it.detail ? `<span class="td-detail">${esc(it.detail)}</span>` : ''}${dueHtml(it)}</div>
     <div class="td-acts">${claim}${t.view || t.act ? jump : ''}${hide}</div></li>`;
 }
@@ -138,13 +141,13 @@ function listHtml() {
   const real = all.filter((i) => i.group !== 'start');
   if (!real.length) {
     const [view, btn, text] = suggestion();
-    html += `<div class="card td-empty"><div class="body"><p class="td-done" aria-hidden="true">✓</p><h3>Alles erledigt</h3><p class="muted">${esc(text)}</p>
+    html += `<div class="card td-empty"><div class="body"><p class="td-done">${icon('check', { size: 28 })}</p><h3>Alles erledigt</h3><p class="muted">${esc(text)}</p>
       <button type="button" class="btn" data-act="view" data-view="${view}" data-nofeedback>${esc(btn)}</button></div></div>`;
   }
-  for (const [k, label, icon] of GROUPS) {
+  for (const [k, label, ic] of GROUPS) {
     const list = by[k];
     if (!list.length) continue;
-    html += `<section class="card td-group td-${k}" aria-label="${esc(label)}"><h3 class="td-gh"><span aria-hidden="true">${icon}</span> ${esc(label)} <span class="td-gn">${int(list.length)}</span></h3>
+    html += `<section class="card td-group td-${k}" aria-label="${esc(label)}"><h3 class="td-gh">${icon(ic, { size: 18 })} ${esc(label)} <span class="td-gn">${int(list.length)}</span></h3>
       <ul class="td-list">${list.map(itemHtml).join('')}</ul></section>`;
   }
   const hid = S.todo.hidden ?? 0;

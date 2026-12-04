@@ -3,6 +3,8 @@ import { S, sub, changed, loggedIn } from './state.js';
 import { request } from './net.js';
 import { toast, openModal, browserNotify } from './ui.js';
 import { esc, $, int, num, pct, chg, ago, when, dateY, patch, player, meter, kiBadge } from './util.js';
+import { icon } from './icons.js';
+import { logo } from './logos.js';
 import { inviteCardHtml, loadInvites } from './invite.js';
 
 let navigate = () => {};
@@ -69,7 +71,7 @@ export function onCommentDeleted(id) {
 }
 
 // ================================================================ Posteingang
-const KIND_ICON = { welcome: '👋', achievement: '🏅', quest: '✅', level: '⭐', battle: '⚔️', social: '👥', regulator: '⚖️', politics: '🏛️', season: '🏁', admin: '🛠️', margin: '⚠️', report: '📰', clan: '🛡️', tournament: '🏆', info: 'ℹ️' };
+const KIND_ICON = { welcome: 'sparkles', achievement: 'medal', quest: 'check-circle', level: 'star', battle: 'swords', social: 'users', regulator: 'scales', politics: 'parliament', season: 'flag', admin: 'wrench', margin: 'warn', report: 'news', clan: 'clan', tournament: 'trophy', corporate: 'handshake', agm: 'ballot', ipo: 'rocket', alert: 'bell', analysis: 'chat', order: 'exchange', info: 'info' };
 
 function inboxHtml() {
   const items = S.inbox.items ?? [];
@@ -81,7 +83,7 @@ function inboxHtml() {
       : act.profile ? `<button type="button" class="btn ghost small" data-act="profile" data-name="${esc(act.profile)}">Profil</button>`
         : act.tutorial ? '<button type="button" class="btn ghost small" data-act="tutorial">Einführung starten</button>'
           : act.recap ? '<button type="button" class="btn ghost small" data-act="recap">Rückblick</button>' : '';
-    return `<li class="${i.read ? '' : 'unread'}"><span class="ic" aria-hidden="true">${KIND_ICON[i.kind] ?? 'ℹ️'}</span>
+    return `<li class="${i.read ? '' : 'unread'}"><span class="ic">${i.action?.symbol ? logo(i.action.symbol, { size: 22 }) : icon(KIND_ICON[i.kind] ?? 'info', { size: 20 })}</span>
       <div><div class="meta"><b>${esc(i.title)}</b><span>${ago(i.ts)}</span>${i.read ? '' : '<span class="chip new">neu</span>'}</div>${i.text ? `<p>${esc(i.text)}</p>` : ''}
       <div class="row-actions">${link}${i.read ? '' : `<button type="button" class="btn ghost small" data-act="readOne" data-id="${esc(i.id)}">Als gelesen markieren</button>`}</div></div></li>`;
   }).join('')}</ul>`;
@@ -138,12 +140,12 @@ export async function openProfile(name) {
         <div><small>Trades</small><b>${int(p.trades)}</b></div>
         <div><small>Follower</small><b>${int(p.followers)}</b></div>
       </div>
-      ${p.rival ? `<div class="rival-card"><b>${esc(p.rival.title)}</b> · computergesteuerter Rivale${p.rival.active ? '' : ' (pausiert)'}<p>${esc(p.rival.desc)}</p>${p.rival.view?.note ? `<p><span class="muted small">Aktuelles Lagebild:</span> 💭 „${esc(p.rival.view.note)}“</p>` : ''}<p class="muted small">Rivalen sehen nur, was du auch siehst, und handeln nach denselben Regeln (Gebühren, Margin, Börsenaufsicht).</p></div>` : ''}
+      ${p.rival ? `<div class="rival-card"><b>${esc(p.rival.title)}</b> · computergesteuerter Rivale${p.rival.active ? '' : ' (pausiert)'}<p>${esc(p.rival.desc)}</p>${p.rival.view?.note ? `<p><span class="muted small">Aktuelles Lagebild:</span> ${icon('chat')} „${esc(p.rival.view.note)}“</p>` : ''}<p class="muted small">Rivalen sehen nur, was du auch siehst, und handeln nach denselben Regeln (Gebühren, Margin, Börsenaufsicht).</p></div>` : ''}
       <p class="muted small">Dabei seit ${dateY(p.joined)} · ${int(p.seasonsPlayed)} Saison(s) · beste Saisonrendite ${pct(p.bestReturn)}</p>
       <h3 class="h4">Sektor-Mix <span class="muted small">(grob, ohne Positionen)</span></h3>
       ${mix.length ? mix.map(([k, v]) => `<div class="flow-row"><span>${esc(S.info?.sectors?.[k]?.name ?? k)}</span>${meter(v / 100)}<span class="num">${int(v)} %</span></div>`).join('') : '<p class="muted">Keine Aktien im Depot.</p>'}
       <h3 class="h4">Erfolge</h3>
-      <div class="ach-row">${(p.achievements ?? []).map((a) => `<span class="ach-chip" title="${esc(a.desc)}">${esc(a.icon)} ${esc(a.title)}</span>`).join('') || '<span class="muted">noch keine</span>'}</div>
+      <div class="ach-row">${(p.achievements ?? []).map((a) => `<span class="ach-chip" title="${esc(a.desc)}">${icon(a.icon)} ${esc(a.title)}</span>`).join('') || '<span class="muted">noch keine</span>'}</div>
       ${!p.me && loggedIn() ? `<div class="dlg-actions">
         <button type="button" class="btn ghost" data-pf="${p.following ? 'unfollow' : 'follow'}">${p.following ? 'Nicht mehr folgen' : 'Folgen'}</button>
         <button type="button" class="btn" data-pf="challenge">Zum Battle herausfordern</button></div>` : ''}`,

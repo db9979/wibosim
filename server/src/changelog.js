@@ -158,7 +158,7 @@ export const CHANGELOG = [
       { type: 'besser', text: 'Gesetze: Ein geltendes Gesetz kommt nicht erneut zur Abstimmung, doppelte Beschlüsse wirken nicht doppelt. Stattdessen können Aufhebungen eingebracht werden, die die Wirkung genau zurücknehmen.' },
       { type: 'besser', text: 'Banken leiden unter einem steigenden Risikoaufschlag des Staates (Verluste auf Staatsanleihen), statt davon zu profitieren. Übernahmen nur noch mit passendem, deutlich größerem Bieter aus derselben oder einer verwandten Branche.' },
       { type: 'fix', text: 'Dollar-Meldungen werden in mehr Formulierungen erkannt („US-Währung“, „Greenback“, „wertet auf/ab“, „Talfahrt/Höhenflug“).' },
-      { type: 'neu', text: 'Käfer-Knopf 🐞: Fehler melden mit Beschreibung, optionalem Screenshot, Protokoll und Fehlermeldungen – du siehst vorher genau, was gesendet wird. Die Meldung geht per E-Mail an die Spielleitung.' },
+      { type: 'neu', text: 'Käfer-Knopf: Fehler melden mit Beschreibung, optionalem Screenshot, Protokoll und Fehlermeldungen – du siehst vorher genau, was gesendet wird. Die Meldung geht per E-Mail an die Spielleitung.' },
     ],
   },
   {

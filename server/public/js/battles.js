@@ -5,6 +5,8 @@ import { request } from './net.js';
 import { LineChart } from './charts.js';
 import { toast } from './ui.js';
 import { esc, $, int, num, eur, pct, chg, countdown, now, when, patch, player } from './util.js';
+import { icon } from './icons.js';
+import { logo } from './logos.js';
 import { initTournaments, renderTournaments, loadTournaments } from './tournaments.js';
 
 let chart = null, specChart = null;
@@ -25,7 +27,7 @@ function battleCard(bt, { mine = false } = {}) {
     <div class="vs">VS<small class="block muted">${esc(bt.modeName)}</small></div>
     <div class="${mine && !meA ? 'me' : ''}">${bt.bot ? `<b>${esc(bt.bName)}</b>` : player(bt.bName)}<div class="ret">${chg(bt.bReturn ?? 0)}</div></div>
   </div>
-  <p class="center small">Endet ${when(bt.endsAt)} · noch <b><span class="cd" data-until="${bt.endsAt}">${countdown(bt.endsAt - now())}</span></b>${bt.rules?.symbols ? ` · nur ${esc(bt.rules.symbols.join(', '))}` : ''}${bt.rules?.noShort ? ' · keine Leerverkäufe' : ''}${bt.tournament ? ` · 🏆 ${esc(bt.tournament.name)}${bt.tournament.roundName ? ` – ${esc(bt.tournament.roundName)}` : ''}` : ''}</p>`;
+  <p class="center small">Endet ${when(bt.endsAt)} · noch <b><span class="cd" data-until="${bt.endsAt}">${countdown(bt.endsAt - now())}</span></b>${bt.rules?.symbols ? ` · nur ${bt.rules.symbols.map((s) => `<span class="sym-tag">${logo(s, { size: 18 })}${esc(s)}</span>`).join(', ')}` : ''}${bt.rules?.noShort ? ' · keine Leerverkäufe' : ''}${bt.tournament ? ` · ${icon('trophy')} ${esc(bt.tournament.name)}${bt.tournament.roundName ? ` – ${esc(bt.tournament.roundName)}` : ''}` : ''}</p>`;
 }
 
 function formHtml(b) {
@@ -83,7 +85,7 @@ function render() {
       <div class="row-actions"><button type="button" class="btn buy" data-act="respond" data-id="${esc(i.id)}" data-accept="1">Annehmen</button><button type="button" class="btn ghost" data-act="respond" data-id="${esc(i.id)}" data-accept="0">Ablehnen</button></div></div></div>`).join('')}
     ${bt ? `<div class="card"><h2 class="card-h">Laufendes Battle</h2><div class="body">${battleCard(bt, { mine: true })}
       ${bp ? `<div class="kpis"><div><small>Battle-Depot</small><b>${eur(bp.equity)}</b></div><div><small>Rendite</small><b>${chg(bp.returnPct)}</b></div><div><small>Kaufkraft</small><b>${eur(bp.available)}</b></div><div><small>Positionen</small><b>${int(bp.positions?.length ?? 0)}</b></div></div>
-        ${bp.positions?.length ? `<table><tbody>${bp.positions.map((x) => `<tr><td>${esc(x.symbol)}</td><td class="num">${int(x.qty)}</td><td class="num">${num(x.last)}</td><td class="num">${chg(x.pnlPct)}</td></tr>`).join('')}</tbody></table>` : ''}
+        ${bp.positions?.length ? `<table><tbody>${bp.positions.map((x) => `<tr><td><span class="sym-tag">${logo(x.symbol, { size: 20 })}${esc(x.symbol)}</span></td><td class="num">${int(x.qty)}</td><td class="num">${num(x.last)}</td><td class="num">${chg(x.pnlPct)}</td></tr>`).join('')}</tbody></table>` : ''}
         <button type="button" class="btn" data-act="battleTicket">Mit Battle-Depot handeln</button>` : '<p class="muted small">Klassischer Modus: Es zählt die Entwicklung deines Hauptdepots.</p>'}
     </div></div>` : ''}`);
   const cc = $('#btChartCard');
@@ -116,7 +118,7 @@ function renderLive() {
     return;
   }
   patch(box, S.live?.length ? `<div class="scroll-x"><table><thead><tr><th>Battle</th><th>Modus</th><th class="num">Stand</th><th>Ende</th><th class="num">Zuschauer</th><th><span class="sr">Aktion</span></th></tr></thead><tbody>
-    ${S.live.map((l) => `<tr><td>${esc(l.aName)} vs. ${esc(l.bName)}${l.tournament ? `<small class="block muted">🏆 ${esc(l.tournament)}</small>` : ''}</td><td>${esc(l.modeName)}</td><td class="num">${pct(l.aReturn)} / ${pct(l.bReturn)}</td><td>${when(l.endsAt)}</td><td class="num">${int(l.spectators)}</td><td><button type="button" class="btn ghost small" data-act="spectate" data-id="${esc(l.id)}">${S.spectate?.id === l.id ? 'Beobachtet' : 'Zuschauen'}</button></td></tr>`).join('')}</tbody></table></div>`
+    ${S.live.map((l) => `<tr><td>${esc(l.aName)} vs. ${esc(l.bName)}${l.tournament ? `<small class="block muted">${icon('trophy')} ${esc(l.tournament)}</small>` : ''}</td><td>${esc(l.modeName)}</td><td class="num">${pct(l.aReturn)} / ${pct(l.bReturn)}</td><td>${when(l.endsAt)}</td><td class="num">${int(l.spectators)}</td><td><button type="button" class="btn ghost small" data-act="spectate" data-id="${esc(l.id)}">${S.spectate?.id === l.id ? 'Beobachtet' : 'Zuschauen'}</button></td></tr>`).join('')}</tbody></table></div>`
     : '<p class="muted">Gerade läuft kein Battle.</p>');
   const sb = $('#specBox');
   sb.hidden = !S.spectate;

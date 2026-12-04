@@ -7,6 +7,7 @@ import { toast, gl, ask } from './ui.js';
 import { renderComments } from './social.js';
 import { paint, lineChart, hemicycle } from './charts.js';
 import { esc, $, int, num, eur, pct, frac, arrow, countdown, now, when, patch, player, meter, store } from './util.js';
+import { icon } from './icons.js';
 
 const MACRO = { gdp: 'BIP-Wachstum', inflation: 'Inflation', unemployment: 'Arbeitslosigkeit', rate: 'Zins' };
 const AXIS = { staat: 'Staat & Soziales', markt: 'Markt & Wirtschaft', oeko: 'Ökologie', sozial: 'Soziales', wirtschaft: 'Wirtschaft' };
@@ -226,7 +227,7 @@ function renderGesetz() {
   const pv = S.population?.preview;
   patch($('#plWin'), pv && pa.id ? `<p class="small muted">So reagieren die Bevölkerungsgruppen voraussichtlich auf „${esc(pv.title)}“ – das bewegt später Umfragen, ${gl('Konsumklima')} und womöglich Proteste.</p>${impactBars(pv.groups)}
     <p class="small"><button type="button" class="linkish" data-act="polSub" data-tab="volk">Stimmung im Land ansehen →</button></p>` : '<p class="muted">Gerade läuft keine Abstimmung.</p>');
-  patch($('#plLaws'), pa.laws?.length ? `<ul class="plain">${pa.laws.map((l) => `<li>📜 ${esc(l.title)} <span class="muted">– Handelstag ${int(l.inForceDay)}${S.market ? ` (in ${int(Math.max(0, l.inForceDay - S.market.day))}\u00a0T)` : ''}${l.cost ? ` · Haushalt ${ppt(l.cost)}\u00a0% BIP` : ''}</span></li>`).join('')}</ul>` : '<p class="muted">Keine.</p>');
+  patch($('#plLaws'), pa.laws?.length ? `<ul class="plain">${pa.laws.map((l) => `<li>${icon('doc')} ${esc(l.title)} <span class="muted">– Handelstag ${int(l.inForceDay)}${S.market ? ` (in ${int(Math.max(0, l.inForceDay - S.market.day))}\u00a0T)` : ''}${l.cost ? ` · Haushalt ${ppt(l.cost)}\u00a0% BIP` : ''}</span></li>`).join('')}</ul>` : '<p class="muted">Keine.</p>');
   patch($('#plHist'), historyHtml(pa));
   const c = $('#paComments');
   if (pa.id) renderComments(c, `bill:${pa.id}`);
@@ -234,12 +235,13 @@ function renderGesetz() {
 }
 
 // ================================================================ Bevölkerung
-const GROUP_NAMES = { arbeit: '👷 Beschäftigte', rente: '👵 Rentner', unter: '💼 Unternehmen', jung: '🎓 Junge Leute', land: '🚜 Land' };
+const GROUP_NAMES = { arbeit: 'Beschäftigte', rente: 'Rentner', unter: 'Unternehmen', jung: 'Junge Leute', land: 'Land' };
+const GROUP_ICON = { arbeit: 'helmet', rente: 'glasses', unter: 'briefcase', jung: 'cap', land: 'tractor' };
 const moodWord = (m) => (m >= 70 ? 'sehr zufrieden' : m >= 57 ? 'zufrieden' : m > 43 ? 'gemischt' : m > 30 ? 'unzufrieden' : 'wütend');
 /** Balken −0,35 … +0,35 je Gruppe */
 function impactBars(groups) {
   const rows = Object.entries(groups ?? {}).sort((a, b) => b[1] - a[1]);
-  return `<ul class="plain pop-imp">${rows.map(([k, v]) => `<li><span>${GROUP_NAMES[k] ?? esc(k)}</span>
+  return `<ul class="plain pop-imp">${rows.map(([k, v]) => `<li><span>${GROUP_ICON[k] ? `${icon(GROUP_ICON[k])} ` : ''}${GROUP_NAMES[k] ?? esc(k)}</span>
     <span class="pop-bar"><span class="${v >= 0 ? 'up' : 'down'}" style="width:${Math.min(50, (Math.abs(v) / 0.35) * 50).toFixed(0)}%;${v >= 0 ? 'left:50%' : `right:50%`}"></span></span>
     <span class="${v > 0.02 ? 'up' : v < -0.02 ? 'down' : 'muted'}">${v > 0.02 ? 'gewinnt' : v < -0.02 ? 'verliert' : 'kaum betroffen'}</span></li>`).join('')}</ul>`;
 }
@@ -248,7 +250,7 @@ function renderVolk() {
   if (!pop) { patch($('#plMood'), '<p class="muted">Lade …</p>'); return; }
   if (!pop.on) { patch($('#plMood'), '<p class="muted">Die Stimmung der Bevölkerung ist in diesem Spiel ausgeschaltet.</p>'); return; }
   patch($('#plMood'), `<p class="small muted">Zufriedenheit der Gruppen (0–100). Sie folgt Jobs, Preisen und Wachstum und reagiert auf Gesetze – mit Verzögerung und Gewöhnung.</p>
-    <ul class="plain pop-groups">${pop.groups.map((g) => `<li><div class="pop-g"><b>${esc(g.icon)} ${esc(g.name)}</b> <span class="muted small">${int(Math.round(g.share * 100))}\u00a0% der Wähler</span>
+    <ul class="plain pop-groups">${pop.groups.map((g) => `<li><div class="pop-g"><b>${icon(g.icon)} ${esc(g.name)}</b> <span class="muted small">${int(Math.round(g.share * 100))}\u00a0% der Wähler</span>
       <span class="pop-m ${g.mood >= 57 ? 'up' : g.mood <= 43 ? 'down' : ''}">${int(g.mood)} · ${moodWord(g.mood)}${g.trend ? ` <span class="small">${g.trend > 0 ? '▲' : '▼'}${int(Math.abs(g.trend))}</span>` : ''}</span></div>
       ${meter(g.mood / 100, { label: `Stimmung ${g.name}`, cls: g.mood >= 57 ? 'ok' : g.mood <= 35 ? 'hi' : 'mid' })}
       ${g.reasons.length ? `<p class="small muted">${g.reasons.map((r) => `${esc(r.label)} <span class="${r.amt >= 0 ? 'up' : 'down'}">${r.amt >= 0 ? '+' : '−'}${int(Math.round(Math.abs(r.amt) * 50))}</span>`).join(' · ')}</p>` : ''}</li>`).join('')}</ul>`);
@@ -261,9 +263,9 @@ function renderVolk() {
     ${impactBars(L.groups)}${L.reason ? `<p class="small">${esc(L.reason)}</p>` : ''}
     ${(L.voices ?? []).map((v) => `<blockquote class="pop-voice">„${esc(v.text)}“<small class="block muted">– ${esc(v.who)}</small></blockquote>`).join('')}` : '<p class="muted">Noch kein Gesetz beschlossen.</p>');
   const ev = pop.events ?? [];
-  const ICON = { strike: '✊', protest: '📢', concession: '🤝', strikeEnd: '✅', boom: '🎉' };
+  const ICON = { strike: 'sign', protest: 'megaphone', concession: 'handshake', strikeEnd: 'check-circle', boom: 'party' };
   patch($('#plEvents'), `${pop.strikes?.length ? `<p class="small"><b>Laufende Streiks:</b> ${pop.strikes.map((s) => `${esc(s.name)} (bis Tag ${int(s.until)})`).join(', ')}</p>` : ''}
-    ${ev.length ? `<ul class="plain">${ev.map((e) => `<li>${ICON[e.kind] ?? '•'} ${esc(e.title)} <span class="muted small">Tag ${int(e.day)}</span></li>`).join('')}</ul>` : '<p class="muted">Ruhig im Land – keine Proteste.</p>'}
+    ${ev.length ? `<ul class="plain">${ev.map((e) => `<li>${icon(ICON[e.kind] ?? 'info')} ${esc(e.title)} <span class="muted small">Tag ${int(e.day)}</span></li>`).join('')}</ul>` : '<p class="muted">Ruhig im Land – keine Proteste.</p>'}
     <p class="small muted">Sinkt die Stimmung einer Gruppe stark, kommt es zu Protesten; Beschäftigte streiken (Kursdruck in der Branche bis zur Einigung). Wiederholte Proteste zwingen die Regierung zu Zugeständnissen, die den Haushalt belasten.</p>`);
 }
 
@@ -431,7 +433,7 @@ function renderHaushalt() {
       <div><small>davon strukturell</small><b>${num(b.structural, 2)}\u00a0%</b></div>
       <div><small>${gl('Rating')}</small><b>${esc(b.rating ?? '–')}</b></div>
       <div><small>${gl('Risikoaufschlag')}</small><b>${num(b.riskPremium, 2)}\u00a0Pp.</b></div>
-      <div><small>Lage</small><b class="${b.crisis ? 'down' : 'up'}">${b.crisis ? '⚠ Haushaltskrise' : '✓ stabil'}</b></div>
+      <div><small>Lage</small><b class="${b.crisis ? 'down' : 'up'}">${b.crisis ? `${icon('warn')} Haushaltskrise` : `${icon('check')} stabil`}</b></div>
     </div>
     <p class="muted small">Beschlossene Gesetze verändern das strukturelle Defizit (Kosten in % BIP p. a.). Schulden über 80 % und Defizite über 3 % erhöhen den Risikoaufschlag auf Wiborien-Anleihen; über 1,2 Pp. gilt das Land als in der Haushaltskrise – das kostet die Regierung Zustimmung. <button type="button" class="linkish" data-act="sym" data-sym="WIB10">Zur 10-jährigen Anleihe</button></p>`);
   const hist = b.history ?? [];

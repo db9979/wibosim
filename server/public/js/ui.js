@@ -1,5 +1,7 @@
 // UI-Bausteine: Toasts (aria-live), Dialoge mit Fokusführung, Bestätigungen, Glossar-Tooltips.
 import { esc, $ } from './util.js';
+import { icon } from './icons.js';
+import { logo } from './logos.js';
 import { logError } from './net.js';
 import { armedButton, rearm } from './feedback.js';
 
@@ -8,6 +10,8 @@ const MAX_TOASTS = 3;
 /**
  * @param {string} text @param {'info'|'ok'|'err'|'gold'|'warn'} [kind] @param {{title?: string, ms?: number, html?: boolean}} [opt]
  */
+const TOAST_ICON = { ok: 'check-circle', info: 'info', warn: 'warn', err: 'urgent', gold: 'star' };
+/** Meldung unten (Handy: oben). opt: {title, html, ms, icon: Icon-Name, logo: Symbol} */
 export function toast(text, kind = 'info', opt = {}) {
   if (kind === 'err') logError(`Meldung: ${opt.html ? String(text).replace(/<[^>]*>/g, '') : text}`, 'toast');
   const box = $('#toasts');
@@ -15,7 +19,9 @@ export function toast(text, kind = 'info', opt = {}) {
   const el = document.createElement('div');
   el.className = `toast ${kind}`;
   el.setAttribute('role', kind === 'err' ? 'alert' : 'status');
-  el.innerHTML = `${opt.title ? `<b>${esc(opt.title)}</b>` : ''}<span>${opt.html ? text : esc(text)}</span><button type="button" class="toast-x" aria-label="Meldung schließen">×</button>`;
+  const mark = opt.logo ? logo(opt.logo, { size: 22, cls: 't-ic' }) : icon(opt.icon ?? TOAST_ICON[kind] ?? 'info', { size: 20, cls: 't-ic' });
+  el.classList.add('has-ic');
+  el.innerHTML = `${mark}${opt.title ? `<b>${esc(opt.title)}</b>` : ''}<span>${opt.html ? text : esc(text)}</span><button type="button" class="toast-x" aria-label="Meldung schließen">${icon('close', { size: 16 })}</button>`;
   el.querySelector('.toast-x').addEventListener('click', () => el.remove());
   box.append(el);
   const max = matchMedia('(max-width: 760px)').matches ? 1 : MAX_TOASTS;

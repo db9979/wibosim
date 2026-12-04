@@ -2,6 +2,7 @@
 // Begriffe), Handbuch-Ansicht mit Suche und Glossar A–Z sowie „Neu für dich“-Hinweise beim ersten Kontakt.
 import { GLOSSARY, openModal, toast } from './ui.js';
 import { esc, $, store } from './util.js';
+import { icon } from './icons.js';
 import { CARD_HELP, TERMS, MANUAL } from './helptext.js';
 
 // Kurztexte neuer Begriffe ins Tooltip-Glossar übernehmen
@@ -20,9 +21,9 @@ export function openHelp(key) {
     <section class="help-sec"><h3>Worum geht's?</h3><p>${esc(h.what)}</p></section>
     <section class="help-sec"><h3>So funktioniert's</h3><ol>${h.how.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></section>
     <section class="help-sec effect"><h3>Wirkung im Spiel</h3><p>${esc(h.effect)}</p></section>
-    <section class="help-sec tip"><h3>💡 Tipp</h3><p>${esc(h.tip)}</p></section>
+    <section class="help-sec tip"><h3>${icon('bulb')} Tipp</h3><p>${esc(h.tip)}</p></section>
     ${h.terms?.length ? `<section class="help-sec"><h3>Begriffe</h3><div class="chips">${h.terms.filter((t) => GLOSSARY[t] || TERMS[t]).map(termBtn).join('')}</div></section>` : ''}
-    <div class="dlg-actions">${ch ? `<button type="button" class="btn ghost" data-r="book">📖 Handbuch: ${esc(ch.title)}</button>` : ''}<button type="button" class="btn" data-r="ok">Verstanden</button></div>`,
+    <div class="dlg-actions">${ch ? `<button type="button" class="btn ghost" data-r="book">${icon('book')} Handbuch: ${esc(ch.title)}</button>` : ''}<button type="button" class="btn" data-r="ok">Verstanden</button></div>`,
   { label: `Hilfe: ${h.title}`, cls: 'help-modal' });
   el.querySelector('[data-r="ok"]').addEventListener('click', () => close());
   el.querySelector('[data-r="book"]')?.addEventListener('click', () => { close(); openBook(h.chapter); });
@@ -34,12 +35,12 @@ export function openTerm(term) {
   const t = TERMS[term];
   if (!short && !t) return;
   const { el, close } = openModal(`
-    <h2>📘 ${esc(term)}</h2>
+    <h2>${icon('abc')} ${esc(term)}</h2>
     <p class="help-lead">${esc(t?.long ?? short.replace(/^[^:]+:\s*/, ''))}</p>
     ${t?.example && t.example !== '–' ? `<section class="help-sec example"><h3>Beispiel</h3><p>${esc(t.example)}</p></section>` : ''}
     ${t?.effect ? `<section class="help-sec effect"><h3>Wirkung im Spiel</h3><p>${esc(t.effect)}</p></section>` : ''}
     ${t?.see?.length ? `<section class="help-sec"><h3>Siehe auch</h3><div class="chips">${t.see.filter((x) => GLOSSARY[x] || TERMS[x]).map(termBtn).join('')}</div></section>` : ''}
-    <div class="dlg-actions"><button type="button" class="btn ghost" data-r="all">📖 Alle Begriffe</button><button type="button" class="btn" data-r="ok">Schließen</button></div>`,
+    <div class="dlg-actions"><button type="button" class="btn ghost" data-r="all">${icon('book')} Alle Begriffe</button><button type="button" class="btn" data-r="ok">Schließen</button></div>`,
   { label: `Begriff: ${term}`, cls: 'help-modal' });
   el.querySelector('[data-r="ok"]').addEventListener('click', () => close());
   el.querySelector('[data-r="all"]').addEventListener('click', () => { close(); openBook('glossar'); });
@@ -91,26 +92,26 @@ export function renderHandbook() {
   const el = $('#v-hilfe');
   if (!el) return;
   const q = bookQuery.trim().toLowerCase();
-  const toc = [...MANUAL.map((c) => [c.id, `${c.icon} ${c.title}`]), ['glossar', '🔤 Begriffe A–Z']];
+  const toc = [...MANUAL.map((c) => [c.id, c.icon, c.title]), ['glossar', 'abc', 'Begriffe A–Z']];
   let main;
   if (q) {
     const hitsC = MANUAL.filter((c) => (`${c.title} ${c.body.map(strip).join(' ')}`).toLowerCase().includes(q));
     const hitsT = allTerms().filter((k) => (`${k} ${termText(k)} ${TERMS[k]?.long ?? ''}`).toLowerCase().includes(q));
     main = `<h2>Suche: „${esc(bookQuery)}“</h2>
-      ${hitsC.length ? `<h3 class="h4">Kapitel</h3><ul class="plain">${hitsC.map((c) => `<li><button type="button" class="linkish" data-book="${c.id}">${c.icon} ${esc(c.title)}</button></li>`).join('')}</ul>` : ''}
+      ${hitsC.length ? `<h3 class="h4">Kapitel</h3><ul class="plain">${hitsC.map((c) => `<li><button type="button" class="linkish" data-book="${c.id}">${icon(c.icon)} ${esc(c.title)}</button></li>`).join('')}</ul>` : ''}
       ${hitsT.length ? `<h3 class="h4">Begriffe</h3><dl class="gloss">${hitsT.map((k) => `<div><dt><button type="button" class="linkish" data-term="${esc(k)}">${esc(k)}</button></dt><dd>${esc(termText(k).replace(/^[^:]+:\s*/, ''))}</dd></div>`).join('')}</dl>` : ''}
       ${!hitsC.length && !hitsT.length ? '<p class="muted">Nichts gefunden – versuche einen anderen Begriff.</p>' : ''}`;
   } else if (bookChapter === 'glossar') {
     const terms = allTerms();
     const letters = [...new Set(terms.map((k) => k[0].toUpperCase()))];
-    main = `<h2>🔤 Begriffe A–Z</h2><p class="muted">Ein Klick auf einen Begriff öffnet die ausführliche Erklärung mit Beispiel und Wirkung im Spiel.</p>
+    main = `<h2>${icon('abc')} Begriffe A–Z</h2><p class="muted">Ein Klick auf einen Begriff öffnet die ausführliche Erklärung mit Beispiel und Wirkung im Spiel.</p>
       <nav class="az" aria-label="Buchstaben">${letters.map((l) => `<a href="#gl-${esc(l)}">${esc(l)}</a>`).join('')}</nav>
       ${letters.map((l) => `<h3 class="h4" id="gl-${esc(l)}">${esc(l)}</h3><dl class="gloss">${terms.filter((k) => k[0].toUpperCase() === l).map((k) => `<div><dt><button type="button" class="linkish" data-term="${esc(k)}">${esc(k)}</button></dt><dd>${esc(termText(k).replace(/^[^:]+:\s*/, ''))}</dd></div>`).join('')}</dl>`).join('')}`;
   } else {
     const c = MANUAL.find((x) => x.id === bookChapter) ?? MANUAL[0];
     const i = MANUAL.indexOf(c);
     const helps = Object.entries(CARD_HELP).filter(([, h]) => h.chapter === c.id);
-    main = `<h2>${c.icon} ${esc(c.title)}</h2>
+    main = `<h2>${icon(c.icon)} ${esc(c.title)}</h2>
       ${c.body.map((p) => `<p>${p}</p>`).join('')}
       ${c.chain ? chainHtml(c.chain) : ''}
       ${helps.length ? `<h3 class="h4">Bereiche im Spiel</h3><div class="chips">${helps.map(([k, h]) => `<button type="button" class="chip" data-help="${k}">? ${esc(h.title)}</button>`).join('')}</div>` : ''}
@@ -122,8 +123,8 @@ export function renderHandbook() {
     <aside class="card book-toc"><div class="body">
       <label class="sr" for="bookSearch">Im Handbuch suchen</label>
       <input id="bookSearch" type="search" placeholder="Suchen, z. B. Leerverkauf" value="${esc(bookQuery)}" autocomplete="off">
-      <nav aria-label="Kapitel"><ul class="plain">${toc.map(([id, t]) => `<li><button type="button" class="toc-item" data-book="${id}" ${!q && id === bookChapter ? 'aria-current="page"' : ''}>${esc(t)}</button></li>`).join('')}</ul></nav>
-      <p class="muted small">Etwas unklar oder kaputt? <button type="button" class="linkish" data-act="bug">🐞 Melden</button></p>
+      <nav aria-label="Kapitel"><ul class="plain">${toc.map(([id, ic, t]) => `<li><button type="button" class="toc-item" data-book="${id}" ${!q && id === bookChapter ? 'aria-current="page"' : ''}>${icon(ic)} ${esc(t)}</button></li>`).join('')}</ul></nav>
+      <p class="muted small">Etwas unklar oder kaputt? <button type="button" class="linkish" data-act="bug">${icon('bug')} Melden</button></p>
     </div></aside>
     <article class="card book-main"><div class="body">${main}</div></article></div>`;
   if (had) { const s = $('#bookSearch'); s.focus(); s.setSelectionRange(s.value.length, s.value.length); }

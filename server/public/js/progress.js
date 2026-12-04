@@ -3,6 +3,7 @@ import { S, sub, changed, loggedIn } from './state.js';
 import { request } from './net.js';
 import { toast, openModal } from './ui.js';
 import { esc, $, int, num, eur, pct, chg, frac, dateY, patch, player, meter } from './util.js';
+import { icon } from './icons.js';
 
 let tab = 'quests';
 let lbTab = 'equity';
@@ -21,7 +22,7 @@ function questsHtml() {
   if (!loggedIn()) return '<p>Bitte <button type="button" class="linkish" data-act="login">anmelden</button>, um Aufgaben zu erhalten.</p>';
   if (!q) return '<p class="muted">Lade …</p>';
   const span = Math.max(1, q.levelTo - q.levelFrom);
-  const list = (arr) => `<ul class="quests">${arr.map((x) => `<li class="${x.done ? 'done' : ''}"><div class="q-top"><span>${x.done ? '✅' : '⬜'} ${esc(x.text)}</span><b class="gold-t">+${int(x.xp)} XP</b></div>
+  const list = (arr) => `<ul class="quests">${arr.map((x) => `<li class="${x.done ? 'done' : ''}"><div class="q-top"><span>${icon(x.done ? 'check-circle' : 'circle', { cls: x.done ? 'up' : 'muted' })} ${esc(x.text)}</span><b class="gold-t">+${int(x.xp)} XP</b></div>
     ${meter(x.progress / x.n, { label: `Fortschritt ${x.text}`, cls: x.done ? 'ok' : '' })}<div class="q-foot"><small class="muted">${int(x.progress)} / ${int(x.n)}${x.done ? ' · erledigt' : ''}</small>${!x.done && QUEST_GO[x.kind] ? `<button type="button" class="linkish" data-act="view" data-view="${QUEST_GO[x.kind][0]}">${esc(QUEST_GO[x.kind][1])} →</button>` : ''}</div></li>`).join('')}</ul>`;
   return `<div class="level-box"><div class="lvl">Level <b>${int(q.level)}</b></div><div class="grow">${meter((q.xp - q.levelFrom) / span, { label: 'Erfahrung bis zum nächsten Level', cls: 'xp' })}<small class="muted">${int(q.xp)} XP · noch ${int(q.levelTo - q.xp)} XP bis Level ${int(q.level + 1)}</small></div></div>
     <div class="grid2"><div><h3 class="h4">Heute</h3>${list(q.daily)}</div><div><h3 class="h4">Diese Woche</h3>${list(q.weekly)}</div></div>
@@ -58,7 +59,7 @@ function lbHtml() {
       : `<p class="muted">Noch kein Clan in der Wertung. <button type="button" class="linkish" data-act="view" data-view="clans">Clans &amp; Fonds öffnen</button></p>`;
   } else if (lbTab === 'hall') {
     const th = b.tournamentHall ?? [];
-    body = (th.length ? `<h3 class="h4">Turniersieger</h3><ol class="hof">${th.map((t) => `<li><span class="medal">🏆</span> ${player(t.winner)} <span class="muted small">${esc(t.name)} · ${esc(t.modeName)} · ${int(t.players)} Spieler${t.runnerUp ? ` · Finale gegen ${esc(t.runnerUp)}` : ''} · ${dateY(t.endedAt)}</span></li>`).join('')}</ol>` : '') + (b.hallOfFame.length ? b.hallOfFame.map((h) => `<h3 class="h4">Saison ${int(h.season)} <span class="muted small">beendet ${dateY(h.endedAt)}</span></h3><ol class="hof">${h.top.map((t) => `<li><span class="medal">${['🥇', '🥈', '🥉'][t.rank - 1] ?? int(t.rank)}</span> ${player(t.name)} ${chg(t.returnPct)} <span class="muted">${eur(t.equity, 0)}</span></li>`).join('')}</ol>`).join('') : '<p class="muted">Die Ruhmeshalle füllt sich mit dem ersten Saisonende.</p>');
+    body = (th.length ? `<h3 class="h4">Turniersieger</h3><ol class="hof">${th.map((t) => `<li><span class="medal">${icon('trophy', { cls: 'gold-t' })}</span> ${player(t.winner)} <span class="muted small">${esc(t.name)} · ${esc(t.modeName)} · ${int(t.players)} Spieler${t.runnerUp ? ` · Finale gegen ${esc(t.runnerUp)}` : ''} · ${dateY(t.endedAt)}</span></li>`).join('')}</ol>` : '') + (b.hallOfFame.length ? b.hallOfFame.map((h) => `<h3 class="h4">Saison ${int(h.season)} <span class="muted small">beendet ${dateY(h.endedAt)}</span></h3><ol class="hof">${h.top.map((t) => `<li><span class="medal">${t.rank <= 3 ? icon(`medal-${t.rank}`, { cls: `rank-${t.rank}`, label: `Platz ${t.rank}` }) : int(t.rank)}</span> ${player(t.name)} ${chg(t.returnPct)} <span class="muted">${eur(t.equity, 0)}</span></li>`).join('')}</ol>`).join('') : '<p class="muted">Die Ruhmeshalle füllt sich mit dem ersten Saisonende.</p>');
   } else {
     const key = { equity: 'returnPct', day: 'dayPct', week: 'weekPct', sharpe: 'sharpe' }[lbTab];
     const list = b[lbTab] ?? [];
@@ -77,7 +78,7 @@ function achHtml() {
   const list = S.profile?.allAchievements;
   if (!list) return '<p>Bitte <button type="button" class="linkish" data-act="login">anmelden</button>.</p>';
   return `<p class="muted">${int(list.filter((a) => a.unlocked).length)} von ${int(list.length)} freigeschaltet – Erfolge bleiben über alle Saisons erhalten.</p>
-    <div class="ach-grid">${list.map((a) => `<div class="ach ${a.unlocked ? 'on' : ''}"><span class="i" aria-hidden="true">${esc(a.icon)}</span><b>${esc(a.title)}</b><small>${esc(a.desc)}</small><span class="sr">${a.unlocked ? 'freigeschaltet' : 'gesperrt'}</span></div>`).join('')}</div>`;
+    <div class="ach-grid">${list.map((a) => `<div class="ach ${a.unlocked ? 'on' : ''}"><span class="i">${icon(a.icon, { size: 28 })}</span><b>${esc(a.title)}</b><small>${esc(a.desc)}</small><span class="sr">${a.unlocked ? 'freigeschaltet' : 'gesperrt'}</span></div>`).join('')}</div>`;
 }
 
 function render() {
