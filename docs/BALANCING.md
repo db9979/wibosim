@@ -1,8 +1,8 @@
 # Balancing – Messung und Abstimmung
 
-Stand: Dezember 2026 (Version 0.9.0, Logikkorrekturen in Abschnitt 6 mit Version 0.13). Diese Datei beschreibt, wie die
-Spielbalance gemessen wird, was die Messung ergeben hat, welche Zahlen deshalb geändert wurden und welche Probleme noch
-offen sind.
+Stand: Dezember 2026 (Version 0.9.0, Logikkorrekturen in Abschnitt 6 mit Version 0.13, Langfrist-Drift in
+Abschnitt 7). Diese Datei beschreibt, wie die Spielbalance gemessen wird, was die Messung ergeben hat, welche Zahlen
+deshalb geändert wurden und welche Probleme noch offen sind.
 
 ## 1. Methode
 
@@ -443,7 +443,141 @@ Test in `newsanalysis.test.js`: „Devisen – Dollar und Euro in vielen Formuli
 - **Arbitrageure und normale Spieler:** Die Arbitrageure nehmen auch Limits normaler Spieler, die mehr als 6 Bp. auf der
   falschen Seite des fairen Kurses liegen. Solche Limits würden ohnehin bald ausgeführt. Kauflimits unter dem Kurs und
   Verkaufslimits über dem Kurs sind nicht betroffen.
-- **Langlauf-Index:** Er schwankt über 12 Spieljahre stark (siehe 6.3). Das ist Makro- und Gewinnrauschen, das hier
-  nicht abgestimmt wurde.
+- **Langlauf-Index:** Er schwankte über 12 Spieljahre stark (siehe 6.3). Ursache und Korrektur: Abschnitt 7.
 - **Technologie:** Die Drift durch simulierte Meldungen ist in erster Ordnung ausgeglichen. Mit Meldungen liegt
   Technologie im Zeitraffer etwas höher (+9 % gegenüber +4,5 % ohne). Das liegt im Rauschen von 8–16 Seeds.
+
+## 7. Langfrist-Drift des Index (Version 0.14)
+
+### Befund
+
+Nach der Korrektur der gestapelten Gesetze (6.3) fiel der WIBO-10 im Langlauf (Abschnitt 4c von
+`npm run balance -- --quick`, 50 Saisons ≈ 12 Spieljahre, Start „normal“) systematisch:
+
+| Seed | 501 | 502 | 503 | 504 |
+|---|---|---|---|---|
+| Index vorher | −76 % | −77 % | −19 % | −2 % |
+
+Innerhalb einer Saison war davon nichts zu sehen (Saisonrendite im Zeitraffer Ø +4 %). Die Drift entstand erst über
+viele Quartale.
+
+### Messung: Zerlegung der Indexänderung
+
+Ein Diagnoselauf (dieselbe Zeitraffer-Wirtschaft wie `long`, ohne Strategie-Spieler, 8 Seeds × 50 Saisons) hat die
+Kursänderung jeder Indexaktie zerlegt. Grundlage ist der Fundamentalwert in `fundamentals.js`:
+Konsens × 4 × KGV(Wachstum, Zins) × Politik × Erwartung × Öl/Dollar/Länderrisiko + aufgelaufene Dividende.
+Die Konsensänderung wurde zusätzlich nach Ursache aufgeteilt. Werte: Mittel der 10 Indexaktien, log. Änderung über
+12 Spieljahre in Prozentpunkten.
+
+| Baustein | Seed 501 | 502 | 503 | 504 |
+|---|---|---|---|---|
+| Kurs | −186 | −154 | −52 | −20 |
+| Gewinnkonsens gesamt | −172 | −135 | −30 | −4 |
+| davon Überraschung am Zahlentag | −100 | −56 | +5 | +7 |
+| davon Prognose/Wachstum nach den Zahlen | +18 | +27 | +47 | +59 |
+| davon **Gewinnwarnungen** | **−108** | **−117** | **−86** | **−74** |
+| davon Gesetze, Studien | +8 | +10 | +5 | +7 |
+| davon Kapitalerhöhung/Rückkauf | 0 | 0 | −1 | −1 |
+| KGV (Wachstum läuft auf 3 % zurück, Zinsen) | −9 | −22 | −16 | −18 |
+| Erwartung, Öl/Dollar/Risiko, Rest | ≈ 0 | ≈ 0 | ≈ 0 | ≈ 0 |
+| Anteil Rezessionstage | 42 % | 30 % | 11 % | 12 % |
+
+Weitere Prüfungen:
+
+- **Kurs- oder Performanceindex:** Der WIBO-10 ist ein Kursindex mit festen Gewichten (`game.js`, `index()`).
+  Dividenden fallen am Ex-Tag heraus, Kapitalmaßnahmen verschieben ihn nicht. Das ist gewollt. Der Dividendenabschlag
+  ist aber keine Drift: Der Gewinn je Aktie wächst unabhängig von der Ausschüttung, und der Wert enthält die
+  aufgelaufene Dividende nur bis zum Ex-Tag. Kurs und innerer Wert laufen im Langlauf gleich (Zeile „Kurs“ ≈ „fv“).
+- **Zinsen/KGV:** Der Leitzins schwankt um den neutralen Zins, ohne Trend. Das KGV sinkt einmalig, weil das hohe
+  Anfangswachstum von Technologie-, Wasserstoff- und Rüstungswerten auf 3 % zurückläuft. Danach bleibt es stabil.
+- **Gesetze inkl. Aufhebungen, Nachrichten, Übernahmen, Kapitalmaßnahmen:** zusammen nahe null.
+
+### Ursachen
+
+1. **Gewinnwarnungen waren ein zusätzlicher Verlust statt einer Information.** Eine Warnung senkte den Konsens um
+   6–18 %. Die Quartalszahlen streuten danach aber wie immer um den gesenkten Konsens. Die Warnung nahm also keine
+   schlechte Nachricht vorweg, sondern vernichtete Gewinn obendrauf. Dazu kam: Die Warnung wurde an jedem der letzten
+   drei Tage vor den Zahlen neu ausgewürfelt (mindestens 3 % je Tag, in Schwächephasen deutlich mehr). Ergebnis: 4–14
+   Warnungen je Aktie in 12 Spieljahren, im Mittel rund −8 % Gewinn je Spieljahr.
+2. **Konjunkturdellen blieben für immer im Gewinn.** Konjunktur, Inflation und Branchenstimmung verschieben die
+   Quartalsüberraschung und den Ausblick (Rezession −2 % je Quartal). Der Gewinn hatte aber kein Normalniveau, zu dem er
+   zurückkehrt. Jede Delle summierte sich deshalb dauerhaft auf. Bei 30–40 % Rezessionstagen (Seeds 501/502) kostete
+   das weitere 50–100 Punkte.
+
+### Änderungen (`fundamentals.js`)
+
+- **Gewinnwarnung als Vorab-Information:**
+  - Drei Tage vor den Zahlen steht das Quartal fest (`fund.pre`): Zufall und Konjunkturteil.
+  - Liegt es mindestens 4 % unter der Erwartung, kommt mit 50 % Chance je Tag eine Warnung. Sie senkt den Konsens
+    um 70–100 % der Abweichung (mindestens 4 %, höchstens 30 %).
+  - Am Zahlentag gilt dasselbe Ergebnis wie ohne Warnung. Gemeldet wird nur noch die Rest-Überraschung gegenüber dem
+    gesenkten Konsens.
+  - In Schwächephasen gibt es weiterhin mehr Warnungen, weil das Quartal dann öfter schlecht ausfällt. Ein eigener
+    Stress-Zuschlag ist nicht mehr nötig.
+- **Konjunkturteil des Gewinns kehrt zurück:**
+  - `fund.cyc` misst den Abstand des Gewinns zum Pfad ohne Konjunktureinfluss (log.). Dazu zählen die Überraschung,
+    ihr Nachhall in der Prognose und der Ausblick.
+  - Analysten erwarten, dass sich davon 15 % je Quartal zurückbilden (`CYC_REVERT`). Der neue Konsens enthält diese
+    Erholung. Halbwertszeit ≈ 4 Quartale = 1 Spieljahr.
+  - Zufällige, unternehmenseigene Überraschungen bleiben dauerhaft (Zufallspfad), ebenso Gesetze, Studien und
+    Kapitalmaßnahmen.
+- **Rezession je Quartal −6 % statt −2 %.** Weil Dellen jetzt zurückgehen, darf die Rezession innerhalb der Saison
+  deutlich zu spüren sein, ohne den Langlauf zu verzerren. So bleibt das Szenario „Rezession“ etwa so hart wie vorher
+  mit den gehäuften Warnungen.
+- Alte Spielstände: `cyc` und `pre` fehlen dort und starten mit 0 bzw. leer.
+
+### Ergebnis
+
+Langlauf aus `npm run balance -- --quick` (Abschnitt 4c, mit Strategie-Spielern):
+
+| Seed | 501 | 502 | 503 | 504 | 601 (Schuldenkrise, 6 J.) | 602 (Schuldenkrise, 6 J.) |
+|---|---|---|---|---|---|---|
+| vorher | −76 % | −77 % | −19 % | −2 % | +34 % | +25 % |
+| nachher | +137 % | +42 % | +68 % | +100 % | +81 % | +73 % |
+
+Nachher sind das +3,0 bis +7,5 % je Spieljahr (Kursindex, ohne Dividenden). Diagnoselauf mit 8 Seeds:
++47 bis +188 % in 12 Spieljahren, im Mittel ≈ +5 % je Spieljahr. Vorher, mit denselben 8 Seeds: −77 bis +52 %.
+Auch Seeds mit 37–40 % Rezessionstagen bleiben jetzt im Plus (+47 %, +88 %, +170 %). Die Streuung kommt aus Konjunktur
+und unternehmenseigenen Überraschungen; einen systematischen Absturz und eine Explosion gibt es nicht mehr.
+
+Woher die Rendite kommt: Gewinnwachstum 3 % (langfristiges Wachstum) plus ≈ 2 % aus leicht positiven Überraschungen
+(Firmen schlagen die Erwartung öfter, als sie sie verfehlen). Abzüglich einer einmaligen KGV-Senkung, weil die
+Wachstumswerte reifen.
+
+Innerhalb einer Saison (Zeitraffer, 24 Seeds je Szenario, Index-Saisonrendite Ø):
+
+| Szenario | vorher | nachher |
+|---|---|---|
+| normal | +3,9 % | +3,6 % |
+| Zinswende | +0,8 % | +2,7 % |
+| KI-Blase | +2,9 % | +2,8 % |
+| Energiekrise | −2,3 % | −0,2 % |
+| Rezession | −6,0 % (max. Rückgang 12,1 %) | −3,3 % (9,8 %) |
+| Schuldenkrise | −1,0 % | +0,7 % |
+
+Weitere Kennzahlen bleiben praktisch gleich:
+
+- Gewinnwarnungen je Saison: 2,5 → 3,2
+- Ist-Volatilität, Spreads, Abstand zum inneren Wert, Umsatz und Ereignisse je Saison: unverändert im Rahmen des
+  Rauschens
+- Mittlere Tagesbewegung am Zahlentag: etwas kleiner (z. B. NVLT 8,2 → 6,1 %), weil eine Warnung einen Teil vorwegnimmt
+- Strategien: Kaufen & Halten +4,5 → +5,0 %, die übrigen Strategien innerhalb von ±1 Punkt
+
+Die Rezession ist innerhalb der Saison etwas milder als vorher (−3 statt −6 %). Vorher kam ein Teil ihrer Wirkung aus
+dem Warnungsfehler. Mit dem Rezessionsaufschlag von −6 % je Quartal sind Banken (−10,5 %) und Energie (−5,4 %) wieder
+so stark betroffen wie zuvor.
+
+Tests in `balancing.test.js`:
+
+- Gewinnwarnung nimmt das Quartal nur vorweg: Mit und ohne Warnung ergibt sich derselbe Gewinn.
+- Eine einjährige Rezession hinterlässt nach fünf Jahren weniger als 6 % Abstand zum Pfad ohne Rezession.
+  Ohne Rückkehr wären es rund −50 %.
+
+### Restrisiken
+
+- **Höhe der Langfristrendite:** Im Mittel ≈ +5 % je Spieljahr, in guten Seeds bis +9 %. Die Regler dafür sind der
+  Überraschungs-Zuschlag (+0,5 % je Quartal) in `drawQuarter` und `G_STAR`.
+- **Zufallspfad der Firmengewinne:** Unternehmenseigene Überraschungen bleiben dauerhaft. Einzelne Aktien können über
+  viele Jahre weit auseinanderlaufen. Das ist gewollt, macht aber auch den Index je Seed unterschiedlich.
+- **Rezessionsanteil:** Der Markov-Wechsel in `world.js` erzeugt je Seed 0–40 % Rezessionstage. Das wirkt jetzt nur
+  noch vorübergehend auf die Kurse.
