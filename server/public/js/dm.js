@@ -232,7 +232,7 @@ export function initDm(hooks) {
       if (open && !m.msg.mine) request('dmThread', { with: m.with }, { feedback: false }).then((t) => { S.dms.unread = t.thread.unread; const c = convBy(m.with); if (c) c.unread = 0; changed('dms'); }, () => {});
     }, () => {});
     if (!m.msg.mine && !open) {
-      toast(m.msg.text.length > 120 ? `${m.msg.text.slice(0, 120)} …` : m.msg.text, 'info', { title: `Nachricht von ${m.with}` });
+      toast(m.msg.text.length > 120 ? `${m.msg.text.slice(0, 120)} …` : m.msg.text, 'info', { title: `Nachricht von ${m.with}`, badge: 'dm' });
       browserNotify(`Nachricht von ${m.with}`, m.msg.text);
     }
     rerender();

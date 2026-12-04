@@ -7,7 +7,7 @@ import { toast, openModal, browserNotify } from './ui.js';
 import { burstFrom } from './celebrate.js';
 import { esc, $, int, num, pct, chg, ago, when, dateY, patch, player, meter, kiBadge } from './util.js';
 import { icon } from './icons.js';
-import { logo } from './logos.js';
+import { itemBadge } from './badges.js';
 import { inviteCardHtml, loadInvites } from './invite.js';
 import { openDmWith } from './inbox.js';
 
@@ -75,14 +75,13 @@ export function onCommentDeleted(id) {
 }
 
 // ================================================================ Posteingang
-const KIND_ICON = { welcome: 'sparkles', achievement: 'medal', quest: 'check-circle', level: 'star', battle: 'swords', social: 'users', regulator: 'scales', politics: 'parliament', season: 'flag', admin: 'wrench', margin: 'warn', report: 'news', clan: 'clan', tournament: 'trophy', corporate: 'handshake', agm: 'ballot', ipo: 'rocket', alert: 'bell', analysis: 'chat', order: 'exchange', info: 'info' };
 
 /** Kurzvorschau für die Community-Seite: die neuesten Meldungen, alles Weitere im Posteingang */
 function inboxHtml() {
   const items = (S.inbox.items ?? []).filter((i) => !i.arch);
   const n = (S.inbox.unread ?? 0) + (S.dms?.unread ?? 0);
   if (!items.length) return '<p class="muted">Keine Benachrichtigungen.</p>';
-  return `<p class="small">${n ? `<b>${int(n)} ungelesen</b>` : 'Alles gelesen.'}</p><ul class="inbox inbox-mini">${items.slice(0, 5).map((i) => `<li class="${i.read ? '' : 'unread'}"><span class="ic">${i.action?.symbol ? logo(i.action.symbol, { size: 20 }) : icon(KIND_ICON[i.kind] ?? 'info', { size: 18 })}</span>
+  return `<p class="small">${n ? `<b>${int(n)} ungelesen</b>` : 'Alles gelesen.'}</p><ul class="inbox inbox-mini">${items.slice(0, 5).map((i) => `<li class="${i.read ? '' : 'unread'}"><span class="ic">${itemBadge(i, 26)}</span>
     <div><div class="meta"><b>${esc(i.title)}</b><span>${ago(i.ts)}</span></div>${i.text ? `<p class="small">${esc(i.text)}</p>` : ''}</div></li>`).join('')}</ul>
     <div class="btn-row"><button type="button" class="btn small" data-act="view" data-view="post">${icon('inbox', { size: 16 })} Zum Posteingang</button></div>`;
 }
@@ -104,6 +103,8 @@ export function onInboxItem(m) {
   S.inbox.unread = m.unread;
   changed('inbox');
   browserNotify(m.item.title, m.item.text ?? '');
+  // Kursalarm: Meldung mit Firmenlogo und Glocken-Abzeichen
+  if (m.item.kind === 'alert') toast(m.item.text ?? '', 'warn', { title: m.item.title, logo: m.item.action?.symbol, badge: 'alert', ms: 8000 });
   // Zuteilung bei einem Börsengang: kleiner Raketenstart
   if (m.item.kind === 'ipo' && /^Zuteilung/.test(m.item.title ?? '')) burstFrom(toast(m.item.text ?? '', 'gold', { title: m.item.title, art: 'rocket', ms: 8000 }), 'sparks', { n: 30 });
 }

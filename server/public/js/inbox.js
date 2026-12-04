@@ -7,7 +7,7 @@ import { request } from './net.js';
 import { toast, ask } from './ui.js';
 import { esc, $, int, when, time, patch, store } from './util.js';
 import { icon } from './icons.js';
-import { logo } from './logos.js';
+import { itemBadge } from './badges.js';
 import { openAlerts } from './alerts.js';
 import { initDm, dmListHtml, convRowHtml, convs, convBy, dmUnread, renderThreadPane, renderComposePane, loadThread, dmAct, threadState } from './dm.js';
 
@@ -28,7 +28,6 @@ const FOLDERS = [
 ];
 const KIND_FOLDER = Object.fromEntries(FOLDERS.flatMap((f) => (f.kinds ?? []).map((k) => [k, f.k])));
 const folderOf = (i) => KIND_FOLDER[i.kind] ?? 'system';
-const KIND_ICON = { welcome: 'sparkles', achievement: 'medal', quest: 'check-circle', level: 'star', battle: 'swords', social: 'users', regulator: 'scales', politics: 'parliament', season: 'flag', admin: 'wrench', margin: 'warn', weekly: 'news', clan: 'clan', tournament: 'trophy', corporate: 'handshake', agm: 'ballot', ipo: 'rocket', alert: 'bell', analysis: 'chat', order: 'exchange', deriv: 'bolt', info: 'info' };
 
 // ---------------------------------------------------------------- Zustand der Seite
 let folder = FOLDERS.some((f) => f.k === store.get('inboxFolder')) ? store.get('inboxFolder') : 'all';
@@ -118,7 +117,8 @@ function rows() {
 }
 
 // ---------------------------------------------------------------- HTML
-function itemIcon(i, size = 20) { return i.action?.symbol ? logo(i.action.symbol, { size: size + 2 }) : icon(KIND_ICON[i.kind] ?? 'info', { size }); }
+/** farbiges Abzeichen je Art (js/badges.js); mit Wertpapier: Firmenlogo mit kleinem Abzeichen */
+function itemIcon(i, size = 28) { return itemBadge(i, size); }
 
 function rowHtml(r) {
   if (r.day) return `<li class="ib-day" role="presentation">${esc(r.day)}</li>`;
@@ -203,7 +203,7 @@ function paneHtml() {
       ${tb('unread', icon('mail', { size: 15 }), 'Ungelesen')}
       ${tb('delete', icon('trash', { size: 15 }), 'Löschen')}</div>
     <article class="ib-read">
-      <div class="ib-rhead"><span class="ib-ic">${itemIcon(i, 26)}</span><div><h2>${esc(i.title)}</h2>
+      <div class="ib-rhead"><span class="ib-ic">${itemIcon(i, 40)}</span><div><h2>${esc(i.title)}</h2>
         <p class="muted small">${esc(when(i.ts))} · ${esc(fl?.label ?? 'System')}${i.arch ? ' · im Archiv' : ''}</p></div></div>
       ${i.text ? `<p class="ib-text">${esc(i.text)}</p>` : ''}
       <div class="btn-row">${actionButtons(i)}</div>

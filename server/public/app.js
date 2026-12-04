@@ -6,7 +6,8 @@ import { api, connect, on, request, getToken, setToken, conn, reconnectNow } fro
 import { toast, openModal, closeAllModals, browserNotify, afterHistory } from './js/ui.js';
 import { initNavFit, navFitCurrent } from './js/navfit.js';
 import { esc, $, $$, num, int, eur, pct, chg, countdown, now, when, time, syncClock, store, setRivals } from './js/util.js';
-import { initTrade, selectSymbol, subscribe, loadCompany, loadChart, tradeHooks, consumeFill, fillText } from './js/trade.js';
+import { initTrade, selectSymbol, subscribe, loadCompany, loadChart, tradeHooks, consumeFill } from './js/trade.js';
+import { queueFill } from './js/fills.js';
 import { playConfirm } from './js/sound.js';
 import { initDepot, showDepot } from './js/depot.js';
 import { initInfo, showTermine, showNews, showIndex } from './js/info.js';
@@ -378,16 +379,16 @@ function wire() {
   on('comment', (m) => onComment(m.comment));
   on('commentDeleted', (m) => onCommentDeleted(m.id));
   // Ausführungen der gerade gesendeten Order fasst deren Bestätigung zusammen (kein doppelter Toast)
-  on('fill', (m) => { if (consumeFill(m)) return; toast(fillText(m), 'ok', { title: 'Ausführung' }); playConfirm(); });
+  on('fill', (m) => { if (consumeFill(m)) return; queueFill(m); playConfirm(); });
   let coinAt = 0;
   on('dividend', (m) => {
-    const t = toast(`${m.symbol}: ${eur(m.amount)} gutgeschrieben${m.tax > 0.005 ? ` · Steuer ${eur(m.tax)} einbehalten` : m.tax < -0.005 ? ` · Steuererstattung ${eur(-m.tax)}` : ''}`, 'ok', { title: 'Dividende', logo: m.symbol });
+    const t = toast(`${m.symbol}: ${eur(m.amount)} gutgeschrieben${m.tax > 0.005 ? ` · Steuer ${eur(m.tax)} einbehalten` : m.tax < -0.005 ? ` · Steuererstattung ${eur(-m.tax)}` : ''}`, 'ok', { title: 'Dividende', logo: m.symbol, badge: 'dividend' });
     if (Date.now() - coinAt > 4000) { coinAt = Date.now(); burstFrom(t, 'coins', { n: 14 }); }
   });
-  on('condTriggered', (m) => toast(m.text, 'info', { title: 'Bedingte Order' }));
-  on('marginWarning', (m) => { toast(`Margin-Auslastung ${num(m.usage * 100, 0)} %. Short-Positionen reduzieren, sonst droht ein Margin Call.`, 'warn', { title: 'Margin-Warnung', ms: 9000 }); browserNotify('Margin-Warnung', `Auslastung ${num(m.usage * 100, 0)} %`); });
-  on('marginCall', (m) => { toast(m.text, 'err', { title: 'Margin Call', ms: 12000 }); browserNotify('Margin Call', m.text); });
-  on('regulator', (m) => toast(m.text, 'err', { title: 'Börsenaufsicht (WiBaFin)', ms: 10000 }));
+  on('condTriggered', (m) => toast(m.text, 'info', { title: 'Bedingte Order', badge: 'order' }));
+  on('marginWarning', (m) => { toast(`Margin-Auslastung ${num(m.usage * 100, 0)} %. Short-Positionen reduzieren, sonst droht ein Margin Call.`, 'warn', { title: 'Margin-Warnung', ms: 9000, badge: 'margin' }); browserNotify('Margin-Warnung', `Auslastung ${num(m.usage * 100, 0)} %`); });
+  on('marginCall', (m) => { toast(m.text, 'err', { title: 'Margin Call', ms: 12000, badge: 'margin' }); browserNotify('Margin Call', m.text); });
+  on('regulator', (m) => toast(m.text, 'err', { title: 'Börsenaufsicht (WiBaFin)', ms: 10000, badge: 'regulator' }));
   on('achievement', (m) => {
     const a = m.achievement;
     const sober = SOBER_ACH.has(a.id);

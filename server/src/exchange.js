@@ -524,7 +524,7 @@ export class Exchange {
       const rec = { ts: t.ts, owner, account: acc.id, symbol: s.symbol, side, qty: t.qty, price: t.price, fee, realized, kind: t.auction ? 'auction' : t.evening ? 'evening' : 'trade' };
       g.recordFill(rec);
       g.markDirty(acc);
-      g.sendTo(owner, { type: 'fill', side, symbol: s.symbol, qty: t.qty, price: t.price, account: acc.kind === 'fund' ? 'fund' : acc.owner ? 'battle' : 'main', realized, auction: !!t.auction, evening: !!t.evening, maker: !taker, fee, tax: rec.tax ?? 0 });
+      g.sendTo(owner, { type: 'fill', side, symbol: s.symbol, qty: t.qty, price: t.price, account: acc.kind === 'fund' ? 'fund' : acc.owner ? 'battle' : 'main', realized, auction: !!t.auction, evening: !!t.evening, maker: !taker, fee, tax: rec.tax ?? 0, before });   // before: Bestand davor (Client: gekauft/eingedeckt/verkauft/leer verkauft)
       const p = g.players.get(owner);
       if (p) {
         g.prog.event(p, 'trade');

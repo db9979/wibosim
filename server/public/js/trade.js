@@ -10,6 +10,7 @@ import { renderComments } from './social.js';
 import { firstTime } from './help.js';
 import { addPending, settlePending, pendingFor, pendingBadge } from './pending.js';
 import { playConfirm } from './sound.js';
+import { fillToast, sumFills } from './fills.js';
 import { creditHtml, corpBondHtml, ratingBadge } from './credit.js';
 import { renderDerivTab } from './derivs.js';
 import { SEG_OPTIONS, SORT_OPTIONS, filterTickers, sortTickers, filterActive, cleanFilter } from './marketfilter.js';
@@ -1408,12 +1409,15 @@ async function submitOrder(e) {
     const ord = r.order ?? {};
     const msg = orderResult(o, ord, fills);
     settlePending(cid, true, { id: ord.id ?? null, note: msg.short });
-    toast(msg.text, msg.kind, { title: msg.title });
+    // Ausgeführt: Meldung mit Firmenlogo und Funken; sonst die bisherige Bestätigung
+    if (msg.filled && fills.length) fillToast(sumFills(fills), { note: msg.note, kind: msg.kind });
+    else toast(msg.text, msg.kind, { title: msg.title });
     if (msg.filled) playConfirm();
+    flashSent();
   } catch (err) {
     const uncertain = /Verbindung|Zeitüberschreitung|nicht erreichbar/.test(err.message);
     if (!uncertain) unsure = null;
-    for (const f of fills) toast(fillText(f), 'ok', { title: 'Ausführung' });   // bereits gemeldete Ausführungen nicht verschlucken
+    if (fills.length) fillToast(sumFills(fills));   // bereits gemeldete Ausführungen nicht verschlucken
     settlePending(cid, false, { note: uncertain ? 'keine Antwort – Orderliste prüfen' : err.message });
     const coi = /Interessenkonflikt/.test(err.message);
     toast(uncertain ? `${err.message}. Bitte Orderliste prüfen – ein erneutes Senden derselben Order wird nicht doppelt ausgeführt.` : err.message, uncertain ? 'warn' : 'err',
@@ -1439,7 +1443,17 @@ export function consumeFill(m) {
   inflight.fills.push(m);
   return true;
 }
-export const fillText = (m) => `${m.side === 'buy' ? 'Kauf' : 'Verkauf'} ${int(m.qty)} ${m.symbol} ausgeführt zu ${eur(m.price)}${m.auction ? ' (Auktion)' : ''} · Gebühr ${eur(m.fee)} (${m.maker ? 'Maker' : 'Taker'})${m.realized ? ` · realisiert ${m.realized > 0 ? '+' : ''}${eur(m.realized)}` : ''}${m.tax > 0 ? ` · Steuer ${eur(m.tax)}` : m.tax < 0 ? ` · Steuererstattung ${eur(-m.tax)}` : ''}${m.account === 'battle' ? ' · Battle-Depot' : m.account === 'fund' ? ' · Clan-Fonds' : ''}`;
+/** Absende-Knopf kurz bestätigen (Haken mit kleinem Puls) – zusätzlich zur Haken-Rückmeldung aus feedback.js */
+let sentTimer = 0;
+function flashSent() {
+  const btn = v('oSubmit');
+  if (!btn) return;
+  clearTimeout(sentTimer);
+  btn.classList.remove('is-sent');
+  void btn.offsetWidth;   // Animation neu starten
+  btn.classList.add('is-sent');
+  sentTimer = setTimeout(() => v('oSubmit')?.classList.remove('is-sent'), 1100);
+}
 
 /** Bestätigung mit echten Werten aus der Antwort und den Ausführungen: {title, text, kind, short, filled} */
 function orderResult(o, ord, fills) {
@@ -1453,17 +1467,17 @@ function orderResult(o, ord, fills) {
   const px = avg ?? ord.price;
   const extra = `${fee ? ` · Gebühr ${eur(fee)}` : ''}${real ? ` · realisiert ${real > 0 ? '+' : ''}${eur(real)}` : ''}${tax > 0.005 ? ` · Steuer ${eur(tax)} einbehalten` : tax < -0.005 ? ` · Steuererstattung ${eur(-tax)}` : ''}${o.account === 'battle' ? ' · Battle-Depot' : o.account === 'fund' ? ' · Clan-Fonds' : ''}`;
   const dup = ord.duplicate ? ' (Wiederholung erkannt – nicht doppelt ausgeführt)' : '';
-  const done = (title, text, kind, short, f = 0) => ({ title, text: text + dup, kind, short, filled: f > 0 });
+  const done = (title, text, kind, short, f = 0, note = '') => ({ title, text: text + dup, kind, short, filled: f > 0, note: note + dup });
   if (o.venue === 'evening') return done(`${eveOn(ticker()) && ticker()?.eve?.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'}: ausgeführt`, `${w} ${int(filled)} ${o.symbol} ausgeführt zu ${eur(px)}${extra}`, 'ok', 'ausgeführt', filled);
   if (COND.has(o.orderType)) return done('Bedingte Order aktiv', `${ORDER_TYPES[o.orderType].label}: ${w} ${int(o.qty)} ${o.symbol}${ord.trigger ? ` – Auslöser ${eur(ord.trigger)}` : ''}${ord.legs > 1 ? ' (OCO)' : ''} – wird überwacht.`, 'ok', 'überwacht');
   if (ord.status === 'filled') return done('Order ausgeführt', `${w} ${int(filled)} ${o.symbol} ausgeführt zu ${eur(px)}${fills.length > 1 ? ' (Durchschnitt)' : ''}${extra}`, 'ok', 'ausgeführt', filled);
   if (ord.status === 'cancelled') {
     return filled
-      ? done('Teilweise ausgeführt', `${w} ${int(filled)} von ${int(o.qty)} ${o.symbol} zu ${eur(px)}, Rest gestrichen (IOC/FOK oder Preiskorridor).${extra}`, 'warn', 'teilweise, Rest gestrichen', filled)
+      ? done('Teilweise ausgeführt', `${w} ${int(filled)} von ${int(o.qty)} ${o.symbol} zu ${eur(px)}, Rest gestrichen (IOC/FOK oder Preiskorridor).${extra}`, 'warn', 'teilweise, Rest gestrichen', filled, `${int(filled)} von ${int(o.qty)} – Rest gestrichen (IOC/FOK oder Preiskorridor)`)
       : done('Order gestrichen', `${w} ${int(o.qty)} ${o.symbol}: nicht ausgeführt und gestrichen (IOC/FOK oder Preiskorridor).`, 'warn', 'gestrichen');
   }
   if (ticker()?.status !== 'continuous' || S.market?.phase !== 'continuous') return done('Order gesammelt (Auktion)', `${describe(o)}.`, 'ok', 'gesammelt');
-  if (filled) return done('Teilweise ausgeführt', `${w} ${int(filled)} von ${int(o.qty)} ${o.symbol} zu ${eur(px)} ausgeführt – Rest ${int(o.qty - filled)} liegt im Orderbuch (Order #${ord.id}).${extra}`, 'ok', 'teilweise ausgeführt', filled);
+  if (filled) return done('Teilweise ausgeführt', `${w} ${int(filled)} von ${int(o.qty)} ${o.symbol} zu ${eur(px)} ausgeführt – Rest ${int(o.qty - filled)} liegt im Orderbuch (Order #${ord.id}).${extra}`, 'ok', 'teilweise ausgeführt', filled, `${int(filled)} von ${int(o.qty)} – Rest ${int(o.qty - filled)} liegt im Orderbuch (Order #${ord.id})`);
   return done('Limit-Order liegt im Orderbuch', `${w} ${int(o.qty)} ${o.symbol} zu ${eur(ord.price ?? o.price)} · Order #${ord.id}`, 'ok', 'offen');
 }
 

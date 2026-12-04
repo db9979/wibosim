@@ -10,6 +10,7 @@ import { esc, $, int, num, eur, pct, chg, frac, dirCls, arrow, countdown, now, w
 import { icon } from './icons.js';
 import { tickerToggleHtml } from './newsticker.js';
 import { logo } from './logos.js';
+import { badge, logoBadge, kindChip } from './badges.js';
 import { openAlerts } from './alerts.js';
 import { loadEnergy, energyCached, energyHtml, paintEnergy } from './energy.js';
 import { dayAxis, dayHover } from './days.js';
@@ -68,29 +69,73 @@ function paintIndex() {
   }));
 }
 
-function calendarHtml(cal) {
-  if (!cal) return '<p class="muted">Lade Kalender …</p>';
-  const groups = new Map();
-  // Im Turbo-Modus liegen viele Handelstage an einem Kalendertag → nach Handelstagen gruppieren
+const MON = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+const WDS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+const kindOf = (i) => (i.kind === 'exdiv' && /Kupon/.test(i.title) ? 'coupon' : i.kind);
+const kindLbl = (i) => (kindOf(i) === 'coupon' ? 'Kupon' : KIND[i.kind]?.[1] ?? i.kind);
+
+/**
+ * Termine nach Tagen gruppieren. Im Turbo-Modus liegen viele Handelstage an einem Kalendertag → nach Handelstagen.
+ * Liefert [{key, items, rel: 'today'|'next'|'', sheet: {top, num, sub}, label, date}]
+ */
+function calGroups(items) {
   const byDay = !!S.market?.turbo;
   const today = new Date(now()).toDateString();
+  const tomorrow = new Date(now() + 86_400_000).toDateString();
   const keyOf = (it) => (byDay && Number.isFinite(it.dayIn) ? `d${Math.max(0, it.dayIn)}` : new Date(it.ts).toDateString() === today && byDay ? 'd0' : new Date(it.ts).toDateString());
-  for (const it of cal.items) {
+  const groups = new Map();
+  for (const it of items) {
     const k = keyOf(it);
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(it);
   }
-  const label = (k, items) => {
-    if (k === today || k === 'd0') return byDay ? `Heute · Handelstag ${int(S.market?.day ?? 0)}` : 'Heute';
-    if (k === 'd1') return 'Nächster Handelstag';
-    if (k.startsWith('d')) return `In ${int(Number(k.slice(1)))}\u00a0Handelstagen`;
-    return wdDate(items[0].ts);
-  };
-  return [...groups.entries()].map(([k, items]) => `<h3 class="h4">${esc(label(k, items))}</h3>
-    <ul class="cal">${items.map((i) => `<li class="k-${esc(i.kind)} ${i.ts < now() ? 'past' : ''}"><span class="ic">${i.symbol ? logo(i.symbol, { size: 22 }) : icon(KIND[i.kind]?.[0] ?? 'calendar', { size: 20 })}</span>
-      <time datetime="${new Date(i.ts).toISOString()}">${time(i.ts)}</time>
-      <div><b>${i.symbol ? `<button type="button" class="linkish" data-act="sym" data-sym="${esc(i.symbol)}">${esc(i.title)}</button>` : esc(i.title)}</b>
-      <small class="muted block">${esc(i.kind === 'exdiv' && /Kupon/.test(i.title) ? 'Kupon' : KIND[i.kind]?.[1] ?? i.kind)}${i.detail ? ` · ${esc(i.detail)}` : ''}${Number.isFinite(i.dayIn) && i.dayIn > 0 && !byDay ? ` · in ${int(i.dayIn)} ${i.dayIn === 1 ? 'Handelstag' : 'Handelstagen'}` : ''}${i.ts > now() ? ` · in ${countdown(i.ts - now())}` : ''}</small></div></li>`).join('')}</ul>`).join('') || '<p class="muted">Keine Termine.</p>';
+  return [...groups.entries()].map(([k, list]) => {
+    const d = new Date(list[0].ts);
+    const rel = k === today || k === 'd0' ? 'today' : k === tomorrow || k === 'd1' ? 'next' : '';
+    const turbo = k.startsWith('d');
+    const n = turbo ? Number(k.slice(1)) : 0;
+    const label = rel === 'today' ? 'Heute' : turbo ? (n === 1 ? 'Nächster Handelstag' : `In ${int(n)}\u00a0Handelstagen`) : rel === 'next' ? 'Morgen' : wdDate(list[0].ts);
+    const date = turbo ? `Handelstag ${int((S.market?.day ?? 0) + n)}` : rel ? wdDate(list[0].ts) : '';
+    const sheet = turbo ? { top: 'Tag', num: (S.market?.day ?? 0) + n, sub: rel === 'today' ? 'heute' : `+${n}` }
+      : { top: WDS[d.getDay()], num: d.getDate(), sub: MON[d.getMonth()] };
+    return { key: k, items: list, rel, sheet, label, date };
+  });
+}
+
+/** Kalenderblatt: Wochentag oben farbig, große Tageszahl, Monat darunter */
+function calSheet(g, { small = false } = {}) {
+  const sh = g.sheet;
+  const wide = String(sh.num).length > 2 ? ' wide' : '';
+  return `<span class="calsheet${small ? ' small' : ''}${g.rel ? ` is-${g.rel}` : ''}${wide}" aria-hidden="true"><span class="cs-wd">${esc(sh.top)}</span><b class="cs-d">${esc(String(sh.num))}</b><span class="cs-m">${esc(sh.sub)}</span></span>`;
+}
+
+/** Abzeichen eines Termins: Firmenlogo (mit kleinem Art-Abzeichen) oder farbiges Abzeichen */
+function calBadge(i, size = 30) { return i.symbol ? logoBadge(i.symbol, kindOf(i), { size }) : badge(kindOf(i), { size }); }
+
+/** Eine Terminzeile */
+function calItem(i, { compact = false } = {}) {
+  const title = i.symbol ? `<button type="button" class="linkish" data-act="sym" data-sym="${esc(i.symbol)}">${esc(i.title)}</button>` : esc(i.title);
+  const meta = [
+    `<time class="cal-t" datetime="${new Date(i.ts).toISOString()}">${time(i.ts)}</time>`,
+    kindChip(kindOf(i), kindLbl(i)),
+    !compact && i.detail ? `<span class="cal-det">${esc(i.detail)}</span>` : '',
+    !compact && i.ts > now() ? `<span class="muted cal-cd">in ${countdown(i.ts - now())}</span>` : '',
+  ].filter(Boolean).join('');
+  return `<li class="cal-i k-${esc(i.kind)}${i.ts < now() ? ' past' : ''}"><span class="cal-bd">${calBadge(i, compact ? 26 : 30)}</span>
+    <div class="cal-main"><b class="cal-title">${title}</b><span class="cal-meta">${meta}</span>${compact && i.detail ? `<small class="muted block">${esc(i.detail)}</small>` : ''}</div></li>`;
+}
+
+/** Termine als Kalenderblätter, nach Tagen gruppiert (compact: schmale Spalte im Plan) */
+function calList(items, { compact = false } = {}) {
+  return `<ol class="calgs${compact ? ' compact' : ''}">${calGroups(items).map((g) => `<li class="calg${g.rel ? ` is-${g.rel}` : ''}">
+    ${calSheet(g, { small: compact })}
+    <div class="calg-body">${compact && !g.rel ? '' : `<h3 class="calg-h">${esc(g.label)}${g.date ? ` <small>${esc(g.date)}</small>` : ''}</h3>`}
+      <ul class="cal2">${g.items.map((i) => calItem(i, { compact })).join('')}</ul></div></li>`).join('')}</ol>`;
+}
+
+function calendarHtml(cal) {
+  if (!cal) return '<p class="muted">Lade Kalender …</p>';
+  return cal.items.length ? calList(cal.items) : '<p class="muted">Keine Termine.</p>';
 }
 
 /** Szenario der Saison als Karte */
@@ -183,7 +228,7 @@ function briefingHtml(b) {
       ${b.holdings.map((h) => `<tr><td><button type="button" class="linkish sym-tag" data-act="sym" data-sym="${esc(h.symbol)}">${logo(h.symbol, { size: 18 })}${esc(h.symbol)}</button></td><td class="num">${int(h.qty)}</td><td class="num">${num(h.last)}</td><td class="num">${num(h.prevClose)}</td><td class="num">${h.indicative ? num(h.indicative) : '–'}</td><td class="num">${chg(h.indicative ? (h.indicative / h.prevClose - 1) * 100 : h.change)}</td></tr>`).join('')}</tbody></table></div>`
       : (loggedIn() ? '<p class="muted">Keine offenen Positionen.</p>' : '')}
     <h3 class="h4">Heute wichtig</h3>
-    ${b.today?.length ? `<ul class="plain">${b.today.map((i) => `<li>${i.symbol ? logo(i.symbol, { size: 18 }) : icon(KIND[i.kind]?.[0] ?? 'calendar')} ${time(i.ts)} – ${esc(i.title)}${i.detail ? ` <span class="muted">(${esc(i.detail)})</span>` : ''}</li>`).join('')}</ul>` : '<p class="muted">Keine Termine heute.</p>'}
+    ${b.today?.length ? `<ul class="cal2 brief-today">${b.today.map((i) => calItem(i)).join('')}</ul>` : '<p class="muted">Keine Termine heute.</p>'}
     ${pa?.bill ? `<h3 class="h4">Parlament</h3><p>${esc(pa.bill.title)} – Markt erwartet <b>${frac(pa.probability, 0)}</b> für das Inkrafttreten, Abstimmung endet ${when(pa.endsAt)}. <button type="button" class="linkish" data-act="view" data-view="parlament">Zur Abstimmung</button></p>`
       : pa?.pipeline?.length ? `<h3 class="h4">Parlament</h3><p>${int(pa.pipeline.length)} Vorlage(n) im Verfahren, z. B. „${esc(pa.pipeline[0].bill.title)}“ (${esc(pa.pipeline[0].stageLabel)}). <button type="button" class="linkish" data-act="view" data-view="parlament">Zur Gesetzgebung</button></p>` : ''}
     ${b.curve ? `<h3 class="h4">Zinsen &amp; Märkte</h3><p class="small">Rendite 2 J. <b>${num(b.curve.y2, 2)}\u00a0%</b> · 10 J. <b>${num(b.curve.y10, 2)}\u00a0%</b>${b.curve.inverted ? ' <span class="badge-s halt">Kurve invertiert</span>' : ''}</p>
@@ -237,14 +282,14 @@ function planHtml(v) {
   const dist = (a) => { const t = S.tickerMap?.get(a.symbol); return t?.last ? (a.price / t.last - 1) * 100 : null; };
   const alerts = v.alerts.length ? `<ul class="plain small al-plan">${v.alerts.map((a) => { const d = dist(a); return `<li>${symBtn(a.symbol)} ${a.dir === 'above' ? '≥' : '≤'} ${num(a.price)}\u00a0€${d !== null ? ` <span class="muted">(${d > 0 ? '+' : '−'}${num(Math.abs(d), 1)}\u00a0%)</span>` : ''}${a.note ? `<br><span class="muted al-plan-note">${esc(a.note)}</span>` : ''}</li>`; }).join('')}</ul>
     <button type="button" class="btn ghost small" data-act="alertsEdit">Alarme bearbeiten</button>` : '<p class="muted small">Keine Kursalarme – „Kursalarm“ auf der Seite einer Aktie.</p>';
-  const events = v.events.length ? `<ul class="plain small">${v.events.map((i) => `<li>${when(i.ts)} · ${esc(i.title)}</li>`).join('')}</ul>` : '<p class="muted small">Keine Termine zu deinen Werten.</p>';
+  const events = v.events.length ? calList(v.events, { compact: true }) : '<p class="muted small">Keine Termine zu deinen Werten.</p>';
   const c = v.clan;
   const clan = c ? `<p class="small">Clan-Wochenziel <b>${esc(c.name)}</b>: ${int(c.pts)} / ${int(c.goal)}\u00a0Punkte${c.done ? ' <span class="up">✓ erreicht</span>' : ''} · dein Beitrag ${int(c.mine)} <span class="muted">(${esc(c.rules)})</span></p>` : '';
   return `${recap}<div class="plan-grid">
-    <div><h3 class="h4">Orders für die Eröffnung</h3>${orders}</div>
-    <div><h3 class="h4">Kursalarme</h3>${alerts}</div>
-    <div><h3 class="h4">Watchlist</h3>${watch}</div>
-    <div><h3 class="h4">Deine Termine</h3>${events}</div></div>${clan}`;
+    <div><h3 class="h4 pg-h">${badge('order', { size: 20 })}Orders für die Eröffnung</h3>${orders}</div>
+    <div><h3 class="h4 pg-h">${badge('alert', { size: 20 })}Kursalarme</h3>${alerts}</div>
+    <div><h3 class="h4 pg-h">${badge('watch', { size: 20 })}Watchlist</h3>${watch}</div>
+    <div><h3 class="h4 pg-h">${badge('calendar', { size: 20 })}Deine Termine</h3>${events}</div></div>${clan}`;
 }
 async function loadPlan() {
   if (!loggedIn()) return;
@@ -330,12 +375,12 @@ async function ipoSubscribe(id, qty) {
 
 function renderTermine() {
   patch($('#v-termine'), `<div class="grid2 page">
-    <div class="card span2" id="planCard"><h2 class="card-h">Dein Plan für den nächsten Handelstag</h2><div class="body">${planHtml(S.plan)}</div></div>
-    <div class="card span2" id="tipCard"><h2 class="card-h">Prognose-Tippspiel ${S.predict?.open?.some((q) => !q.mine) ? `<span class="badge-s earn">${S.predict.open.filter((q) => !q.mine).length} offen</span>` : ''}</h2><div class="body">${predictHtml(S.predict)}</div></div>
-    <div class="card span2" id="agmCard"><h2 class="card-h">Hauptversammlungen ${S.agm?.open?.some((m) => m.myQty > 0 && !m.mine) ? '<span class="badge-s earn">deine Stimme fehlt</span>' : ''}</h2><div class="body">${agmHtml(S.agm)}</div></div>
-    <div class="card span2" id="ipoCard"><h2 class="card-h">Börsengänge</h2><div class="body">${ipoHtml(S.ipo)}</div></div>
-    <div class="card"><h2 class="card-h">Morgenbriefing <button type="button" class="btn ghost small" data-act="reloadTermine">Aktualisieren</button></h2><div class="body">${briefingHtml(S.briefing)}</div></div>
-    <div class="card"><h2 class="card-h">Ereigniskalender ${S.calendar?.reportingSeason ? '<span class="badge-s earn">Berichtssaison</span>' : ''}</h2><div class="body">${calendarHtml(S.calendar)}</div></div>
+    <div class="card span2" id="planCard"><h2 class="card-h"><span class="ch-t">${badge('plan', { size: 22 })}Dein Plan für den nächsten Handelstag</span></h2><div class="body">${planHtml(S.plan)}</div></div>
+    <div class="card span2" id="tipCard"><h2 class="card-h"><span class="ch-t">${badge('predict', { size: 22 })}Prognose-Tippspiel</span> ${S.predict?.open?.some((q) => !q.mine) ? `<span class="badge-s earn">${S.predict.open.filter((q) => !q.mine).length} offen</span>` : ''}</h2><div class="body">${predictHtml(S.predict)}</div></div>
+    <div class="card span2" id="agmCard"><h2 class="card-h"><span class="ch-t">${badge('agm', { size: 22 })}Hauptversammlungen</span> ${S.agm?.open?.some((m) => m.myQty > 0 && !m.mine) ? '<span class="badge-s earn">deine Stimme fehlt</span>' : ''}</h2><div class="body">${agmHtml(S.agm)}</div></div>
+    <div class="card span2" id="ipoCard"><h2 class="card-h"><span class="ch-t">${badge('ipo', { size: 22 })}Börsengänge</span></h2><div class="body">${ipoHtml(S.ipo)}</div></div>
+    <div class="card"><h2 class="card-h"><span class="ch-t">${badge('briefing', { size: 22 })}Morgenbriefing</span> <button type="button" class="btn ghost small" data-act="reloadTermine">Aktualisieren</button></h2><div class="body">${briefingHtml(S.briefing)}</div></div>
+    <div class="card"><h2 class="card-h"><span class="ch-t">${badge('calendar', { size: 22 })}Ereigniskalender</span> ${S.calendar?.reportingSeason ? '<span class="badge-s earn">Berichtssaison</span>' : ''}</h2><div class="body">${calendarHtml(S.calendar)}</div></div>
   </div>`);
 }
 

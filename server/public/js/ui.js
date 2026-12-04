@@ -3,6 +3,7 @@ import { esc, $ } from './util.js';
 import { icon } from './icons.js';
 import { logo } from './logos.js';
 import { art } from './art.js';
+import { badge, logoBadge } from './badges.js';
 import { logError } from './net.js';
 import { armedButton, rearm } from './feedback.js';
 
@@ -12,15 +13,16 @@ const MAX_TOASTS = 3;
  * @param {string} text @param {'info'|'ok'|'err'|'gold'|'warn'} [kind] @param {{title?: string, ms?: number, html?: boolean}} [opt]
  */
 const TOAST_ICON = { ok: 'check-circle', info: 'info', warn: 'warn', err: 'urgent', gold: 'star' };
-/** Meldung unten (Handy: oben). opt: {title, html, ms, icon: Icon-Name, art: Bild-Icon, logo: Symbol}; liefert das Element */
+/** Meldung unten (Handy: oben). opt: {title, html, ms, icon: Icon-Name, art: Bild-Icon, logo: Symbol, badge: Art (js/badges.js), cls}; liefert das Element */
 export function toast(text, kind = 'info', opt = {}) {
   if (kind === 'err') logError(`Meldung: ${opt.html ? String(text).replace(/<[^>]*>/g, '') : text}`, 'toast');
   const box = $('#toasts');
   if (!box) return;
   const el = document.createElement('div');
-  el.className = `toast ${kind}`;
+  el.className = `toast ${kind}${opt.cls ? ` ${opt.cls}` : ''}`;
   el.setAttribute('role', kind === 'err' ? 'alert' : 'status');
-  const mark = opt.art ? art(opt.art, { cls: 't-ic t-art' }) : opt.logo ? logo(opt.logo, { size: 22, cls: 't-ic' }) : icon(opt.icon ?? TOAST_ICON[kind] ?? 'info', { size: 20, cls: 't-ic' });
+  const mark = opt.art ? art(opt.art, { cls: 't-ic t-art' }) : opt.badge && opt.logo ? logoBadge(opt.logo, opt.badge, { size: 26, cls: 't-ic t-bdg' })
+    : opt.badge ? badge(opt.badge, { size: 26, cls: 't-ic t-bdg' }) : opt.logo ? logo(opt.logo, { size: 22, cls: 't-ic' }) : icon(opt.icon ?? TOAST_ICON[kind] ?? 'info', { size: 20, cls: 't-ic' });
   el.classList.add('has-ic');
   el.innerHTML = `${mark}${opt.title ? `<b>${esc(opt.title)}</b>` : ''}<span>${opt.html ? text : esc(text)}</span><button type="button" class="toast-x" aria-label="Meldung schließen">${icon('close', { size: 16 })}</button>`;
   el.querySelector('.toast-x').addEventListener('click', () => el.remove());
