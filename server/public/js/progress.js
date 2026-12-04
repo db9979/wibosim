@@ -171,8 +171,12 @@ function lbHtml() {
 function achHtml() {
   const list = S.profile?.allAchievements;
   if (!list) return '<p>Bitte <button type="button" class="linkish" data-act="login">anmelden</button>.</p>';
+  const card = (a) => `<div class="ach ${a.unlocked ? 'on' : ''}"><span class="i">${achMedal(a, 'ach-art')}</span><b>${esc(a.title)}</b><small>${esc(a.desc)}</small><span class="sr">${a.unlocked ? 'freigeschaltet' : 'gesperrt'}</span></div>`;
+  // Abschnitte: allgemeine Erfolge, danach „Firmenleben“ (Börsengang, Split, Abspaltung, Fusion, Rückzug)
+  const groups = [['Handel & Spiel', list.filter((a) => a.group !== 'corp')], ['Firmenleben', list.filter((a) => a.group === 'corp')]].filter((x) => x[1].length);
+  const head = (lbl, l) => (groups.length > 1 ? `<h3 class="h4 ach-group-h">${esc(lbl)} <span class="muted small">${int(l.filter((a) => a.unlocked).length)} / ${int(l.length)}</span></h3>` : '');
   return `<p class="muted">${int(list.filter((a) => a.unlocked).length)} von ${int(list.length)} freigeschaltet – Erfolge bleiben über alle Saisons erhalten.</p>
-    <div class="ach-grid">${list.map((a) => `<div class="ach ${a.unlocked ? 'on' : ''}"><span class="i">${achMedal(a, 'ach-art')}</span><b>${esc(a.title)}</b><small>${esc(a.desc)}</small><span class="sr">${a.unlocked ? 'freigeschaltet' : 'gesperrt'}</span></div>`).join('')}</div>`;
+    ${groups.map(([lbl, l]) => `${head(lbl, l)}<div class="ach-grid">${l.map(card).join('')}</div>`).join('')}`;
 }
 
 function render() {

@@ -41,7 +41,7 @@ import { Clubs } from './clubs.js';
 import { Tournaments } from './tournaments.js';
 import { Rivals } from './rivals.js';
 import { Sessions, hashPw, checkPw } from './auth.js';
-import { ACHIEVEMENTS, checkAchievements } from './achievements.js';
+import { ACHIEVEMENTS, checkAchievements, AchievementHooks } from './achievements.js';
 import * as reports from './reports.js';
 import { Todos } from './todo.js';
 import { Derivs } from './derivatives.js';
@@ -180,6 +180,8 @@ export class Game {
     this.pop = new Population(this, meta.pop);
     this.sessions = new Sessions(data.sessions);
     this.todo = new Todos(this);
+    // Ereignis-Haken für Erfolge aus dem Firmenleben (Börsengang, Split, Abspaltung, Fusion, Rückzug, Insolvenz)
+    this.achievements = new AchievementHooks(this);
 
     [...this.stocks.values()].forEach((s, idx) => {
       // ältere Spielstände: Bilanz und Rating werden beim Laden erzeugt (credit.js)
@@ -654,6 +656,7 @@ export class Game {
       if (p.banned) continue;
       const eq = this.equity(p);
       for (const id of checkAchievements(p, eq, this.cfg.startCash)) this.unlock(p, id);
+      try { this.achievements.periodic(p); } catch (e) { console.warn('[erfolge]', e.message); }
       if (eq > (p.peakEquity ?? 0)) p.peakEquity = eq;
     }
     this.prog.periodic();

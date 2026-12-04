@@ -56,6 +56,10 @@ export class Store {
     this.file = path.join(dir, 'wibosim.db');
     this.backupDir = path.join(dir, 'backups');
     this.keep = backups;
+    /** laufende Arbeit an der Datei ('backup' | 'restore' | 'upkeep') – die Datenpflege wartet, solange etwas läuft */
+    this.busy = null;
+    /** zuletzt geschriebener Inhalt je Meta-Schlüssel: unveränderte Einträge nicht erneut schreiben (schont die SD-Karte) */
+    this.metaWritten = new Map();
     fs.mkdirSync(this.backupDir, { recursive: true });
     this.db = this.#open();
     this.#prepare();
@@ -138,7 +142,13 @@ export class Store {
     const q = this.q;
     this.db.exec('BEGIN');
     try {
-      for (const [k, v] of Object.entries(w.meta ?? {})) q.metaSet.run(k, JSON.stringify(v));
+      const metaNow = [];
+      for (const [k, v] of Object.entries(w.meta ?? {})) {
+        const str = JSON.stringify(v);
+        if (this.metaWritten.get(k) === str) continue;
+        q.metaSet.run(k, str);
+        metaNow.push([k, str]);
+      }
       for (const p of w.players ?? []) q.playerSet.run(p.id, p.name, JSON.stringify(p));
       for (const id of w.deletedPlayers ?? []) { q.playerDel.run(id); q.ordersDelAcc.run(id); q.sessDelPlayer.run(id); q.keyDelPlayer.run(id); q.reviewDelPlayer.run(id); }
       for (const a of w.accounts ?? []) q.accSet.run(a.id, a.owner, JSON.stringify(a));
@@ -152,11 +162,16 @@ export class Store {
       for (const h of w.deletedSessions ?? []) q.sessDel.run(h);
       for (const pid of w.deletedSessionsOf ?? []) q.sessDelPlayer.run(pid);
       this.db.exec('COMMIT');
+      for (const [k, str] of metaNow) this.metaWritten.set(k, str);
     } catch (e) {
       this.db.exec('ROLLBACK');
       throw e;
     }
   }
+
+  /** Meta-Eintrag direkt schreiben bzw. lesen (eigene kleine Zustände, z. B. Datenpflege) */
+  metaPut(key, value) { const str = JSON.stringify(value); this.q.metaSet.run(key, str); this.metaWritten.set(key, str); }
+  metaGet(key) { const r = this.db.prepare('SELECT value FROM meta WHERE key = ?').get(key); return r ? JSON.parse(r.value) : null; }
 
   expireSessions() { this.q.sessExpire.run(Date.now()); }
 
@@ -205,6 +220,14 @@ export class Store {
       return { season: r.season, ts: r.ts, returnPct: d.returnPct, rank: d.rank, of: d.of };
     });
   }
+
+  /** Verkäufe einer Aktie (alle Konten) ab einem Zeitpunkt – für den Erfolg „Rettungsboot“ (achievements.js) */
+  sellsSince(symbol, ts) {
+    return this.db.prepare("SELECT ts, owner, account, symbol, side, qty, price, realized, kind FROM fills WHERE symbol = ? AND side = 'sell' AND kind = 'trade' AND ts >= ? ORDER BY id").all(symbol, ts);
+  }
+
+  /** Schlusszeitpunkt eines Handelstags (erster gespeicherter Tagesbalken) oder null */
+  dayCloseTs(day) { return this.db.prepare('SELECT MIN(ts) AS ts FROM daily_bars WHERE day = ?').get(day)?.ts ?? null; }
 
   fillsSince(owner, ts) {
     return this.db.prepare('SELECT ts, account, symbol, side, qty, price, fee, realized, kind FROM fills WHERE owner = ? AND ts >= ? ORDER BY id').all(owner, ts);
@@ -313,7 +336,8 @@ export class Store {
     const name = `wibosim-${label}.db`;
     const target = path.join(this.backupDir, name);
     if (fs.existsSync(target)) fs.rmSync(target);
-    this.db.exec(`VACUUM INTO '${target.replace(/'/g, "''")}'`);
+    this.busy = 'backup';
+    try { this.db.exec(`VACUUM INTO '${target.replace(/'/g, "''")}'`); } finally { this.busy = null; }
     const all = this.backups();
     const kept = (f) => f.includes(PROTECTED);
     for (const old of [...all.filter((f) => !kept(f)).slice(this.keep), ...all.filter(kept).slice(3)]) fs.rmSync(path.join(this.backupDir, old), { force: true });
@@ -352,6 +376,7 @@ export class Store {
     fs.renameSync(tmp, this.file);
     this.db = this.#open();
     this.#prepare();
+    this.metaWritten.clear();
   }
 
   /**
@@ -363,6 +388,7 @@ export class Store {
     const q = this.q;
     this.db.exec('BEGIN');
     try {
+      this.metaWritten.clear();
       for (const [k, v] of Object.entries(meta)) q.metaSet.run(k, JSON.stringify(v));
       this.db.exec('DELETE FROM daily_bars');
       for (const b of bars) q.bar.run(b.symbol, b.day, b.ts, b.o, b.h, b.l, b.c, b.v);

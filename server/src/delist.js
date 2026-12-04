@@ -113,6 +113,7 @@ export class Delist {
       g.recordFill({ ts, owner, account: acc.id, symbol: sym, side: q > 0 ? 'sell' : 'buy', qty: Math.abs(q), price: px, fee: 0, realized, kind: 'delist' });
       g.markDirty(acc);
       accounts++; paid += q * px;
+      g.achievements?.onEvent?.(acc, 'delistPaid', { symbol: sym, reason, pnl: realized, qty: q, price: px });
       touched.add(owner);
       const pl = g.players.get(owner);
       if (pl && !pl.rival) {

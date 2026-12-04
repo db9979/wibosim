@@ -267,6 +267,7 @@ export class Ipo {
       acc.trades = (acc.trades ?? 0) + 1;
       g.markDirty(acc);
       x.allocated[pid] = got;
+      g.achievements?.onEvent?.(acc, 'ipoSubscribed', { id: x.id, symbol: x.symbol, qty: got, price: x.price });
       g.notify(pid, { kind: 'ipo', title: `Zuteilung ${x.name}: ${got} Aktien`, text: `${got} von ${q} gezeichneten Aktien zu ${fmt(x.price)} € (${Math.round(quota * 100)} %). Erster Handel heute in der Eröffnungsauktion.` });
     }
     for (const pid of Object.keys(want)) if (!x.allocated[pid]) g.notify(pid, { kind: 'ipo', title: `Keine Zuteilung bei ${x.name}`, text: 'Der Börsengang war stark überzeichnet oder dein Guthaben reichte nicht.' });

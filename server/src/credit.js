@@ -429,6 +429,7 @@ export class Credit {
     // Restwert: höher, wenn noch viel Eigenkapital/Vermögen hinter den Schulden steht
     const cover = m.bank ? clamp(m.eqRatio / 0.05, 0, 1) : clamp((b.eq + b.debt) / Math.max(1, b.debt) - 1, 0, 1);
     const R = recovery ?? r2(clamp(0.2 + 0.25 * cover + rnd(-0.05, 0.05), 0.2, 0.5));
+    try { g.achievements?.onDefault?.(s); } catch (e) { console.warn('[erfolge]', e.message); }   // „Rettungsboot“: rechtzeitig ausgestiegen
     g.causes?.set(`Insolvenz: ${s.name}`);
     const why = opts.liquidate === false ? null
       : opts.liquidate === true ? (typeof opts.why === 'string' && opts.why ? opts.why : 'kein tragfähiges Sanierungskonzept')

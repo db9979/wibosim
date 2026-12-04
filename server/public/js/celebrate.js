@@ -168,9 +168,12 @@ const ACH_TONE = {
   drawdown: 'red', comeback: 'blue', voter: 'blue', short_profit: 'violet', margin_call: 'red', dividend_5: 'gold', risk_manager: 'blue',
   battle_win: 'bronze', battle_10: 'silver', elo_1200: 'gold', season_gold: 'gold', season_silver: 'silver', season_bronze: 'bronze',
   tournament_win: 'gold', networker: 'green', networker_3: 'blue', networker_10: 'violet', lever_first: 'violet', lever_double: 'gold', lever_ko: 'red',
+  // Firmenleben
+  ipo_first: 'green', ipo_5: 'blue', ipo_rocket: 'gold', split_held: 'green', spinoff_received: 'green', merger_converted: 'blue',
+  delist_paid: 'silver', squeeze_profit: 'gold', delist_zero: 'red', sold_before_default: 'blue', short_default: 'violet', corp_chronicler: 'bronze',
 };
 /** Erfolge, die eher Lehrgeld sind – ohne Konfetti */
-export const SOBER_ACH = new Set(['drawdown', 'margin_call', 'lever_ko']);
+export const SOBER_ACH = new Set(['drawdown', 'margin_call', 'lever_ko', 'delist_zero']);
 
 /** Farbton einer Erfolgs-Medaille */
 export const achTone = (id) => ACH_TONE[id] ?? 'gold';

@@ -32,6 +32,7 @@ import { tournamentActions } from './tournaments.js';
 import { ApiKeys, MAX_KEYS, SCOPES } from './apikeys.js';
 import { McpServer } from './mcp.js';
 import { EnergyFeed } from './energydata.js';
+import { Upkeep } from './upkeep.js';
 
 const PORT = Number(process.env.PORT ?? 8086);
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
@@ -64,6 +65,11 @@ const kick = (pid, text) => {
 };
 
 const game = new Game({ store, broadcast, sendTo, isOnline, kick });
+// Datenpflege (upkeep.js): einmal täglich zu ruhiger Zeit alte Daten ausdünnen und die Datenbank verdichten
+const upkeep = new Upkeep(game);
+setInterval(() => {
+  try { const r = upkeep.maybeRun(); if (r) console.log(`[datenpflege] ${Object.entries(r.removed).map(([k, n]) => `${k}: ${n}`).join(', ') || 'nichts zu tun'}${r.vacuum ? ` · ${r.vacuum}` : ''} · ${r.ms} ms`); } catch (e) { console.warn('[datenpflege]', e.message); }
+}, 60_000).unref();
 // Zugangsschlüssel für KI-Agenten (MCP): Kennzeichen „Agent“ in der Rangliste (progress.js)
 const keys = new ApiKeys(store);
 game.agentOf = (pid) => keys.agentActive(pid, game.season.n);
@@ -632,6 +638,12 @@ app.post('/api/admin/prehistory', admin, wrap((req) => {
 }));
 // Sicherungen: herunterladen und wiederherstellen
 app.get('/api/admin/backups', admin, wrap(() => store.backupList()));
+// Datenpflege: Größe, größte Tabellen, letzter Lauf; „Wartung jetzt“ (mit Audit-Eintrag)
+app.get('/api/admin/upkeep', admin, wrap(() => upkeep.view()));
+app.post('/api/admin/upkeep/run', admin, wrap((req) => {
+  const r = upkeep.run({ by: req.player.name, force: true });
+  return { run: r, view: upkeep.view() };
+}));
 app.get('/api/admin/backups/:name', admin, (req, res) => {
   let file;
   try { file = store.backupPath(req.params.name); } catch (e) { return res.status(404).json({ error: e.message }); }
@@ -647,6 +659,7 @@ app.post('/api/admin/backups/restore', admin, wrap((req) => {
   const before = store.backup(`vor-wiederherstellen-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}`);
   store.restore(name);
   game.reload();
+  upkeep.reload();
   keys.reload(); mcp.sessions.clear();
   game.rivals.mind.setLlm(llm); game.pop.setLlm(llm);
   store.audit(req.player.name, 'backupRestore', { file: name, before });

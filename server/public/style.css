@@ -3118,3 +3118,12 @@ ul.events .ev-x { min-width: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .sv-title { animation: none; } }
 .sv-alpha.flat { background: color-mix(in srgb, var(--muted) 15%, transparent); color: var(--muted); }
+
+/* ---------- Erfolge Firmenleben & Datenpflege (Admin) */
+.ach-group-h { display: flex; align-items: baseline; gap: 8px; margin: 16px 0 8px; }
+.ach-group-h:first-of-type { margin-top: 8px; }
+.uk-tables td { vertical-align: middle; }
+.uk-bar-h { width: 28%; }
+.uk-bar-c { min-width: 80px; }
+.uk-bar { display: block; height: 8px; min-width: 2px; border-radius: 4px; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 55%, transparent), var(--accent)); }
+@media (max-width: 560px) { .uk-bar-h, .uk-bar-c { display: none; } }
