@@ -3,6 +3,12 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.30.8', date: '2026-12-04', title: 'Stabilere Prüfungen',
+    items: [
+      { type: 'fix', text: 'Eine automatische Prüfung der Bilanz-Historie schlug gelegentlich fehl, wenn am Tag der Quartalszahlen zusätzlich eine Kapitalmaßnahme das Rating änderte. Am Spiel ändert sich nichts.' },
+    ],
+  },
+  {
     version: '0.30.7', date: '2026-12-04', title: 'Depot merkt sich die Auswahl',
     items: [
       { type: 'besser', text: 'Das Depot öffnet sich mit der zuletzt gewählten Ansicht (Hauptdepot, Battle-Depot oder Fonds) – auch nach dem Neuladen. Ist das gewählte Depot gerade nicht da, siehst du das Hauptdepot; deine Wahl bleibt trotzdem gespeichert.' },

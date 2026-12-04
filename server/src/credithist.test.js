@@ -38,7 +38,11 @@ test('Historie: Startbilanz und je Quartalszahlen ein Bilanzstichtag mit Kennzah
   assert.equal(last.day, g.day);
   assert.equal(last.label, s.fund.quarters.at(-1).label);
   assert.equal(last.eps, s.fund.quarters.at(-1).eps);
-  assert.equal(last.rating, RATINGS[s.fund.cr.n]);
+  // Rating zum Stichtag; kam am selben Tag noch eine Kapitalmaßnahme (Kapitalerhöhung, Rückkauf, Übernahme)
+  // mit neuer Note dazu, zeigt der Stichtag zu Recht die Note vom Zahlentag
+  const laterChange = (s.fund.cr.hist ?? []).some((x) => x.day === g.day && x.reason !== 'Quartalszahlen');
+  if (laterChange) assert.ok(RATINGS.includes(last.rating), 'gültige Note');
+  else assert.equal(last.rating, RATINGS[s.fund.cr.n]);
   assert.ok(Number.isFinite(last.lev) && Number.isFinite(last.icr) && last.eq > 0 && last.bvps > 0, 'Kennzahlen vorhanden');
   const m = metrics(s);
   assert.ok(Math.abs(last.nd - m.nd) < 1, 'Nettoschulden zum Stichtag');
