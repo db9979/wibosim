@@ -8,11 +8,11 @@ import { WebSocketServer } from 'ws';
 import { Game } from './game.js';
 import { Store } from './store.js';
 import { migrateLegacy } from './migrate.js';
-import { NewsFeed, simulatedNews } from './news.js';
+import { NewsFeed, simulatedNews, checkFeeds } from './news.js';
 import { LlmAnalyzer, analyze as analyzeNews } from './newsanalysis.js';
 import { listModels } from './llmmodels.js';
 import { VERSION, CHANGELOG, UpdateCheck, versionLabel } from './version.js';
-import { settings, updateSettings, publicSettings, DATA_DIR, TIME_MODES } from './settings.js';
+import { settings, updateSettings, publicSettings, httpUrl, DATA_DIR, TIME_MODES } from './settings.js';
 import { sendMail, mailEnabled, testMail, setMailContext } from './mailer.js';
 import { morningMail, dailyMail } from './reports.js';
 import { BugReports, hookServerLog } from './bugreport.js';
@@ -478,12 +478,22 @@ app.post('/api/admin/llm/models', admin, wrap(async (req) => {
   const key = String(req.body?.key ?? '');
   return listModels({ url, apiKey: key && !/^•+$/.test(key) ? key : n.llmKey, timeoutMs: 8000 });
 }));
-app.get('/api/admin/settings', admin, wrap(() => publicSettings()));
+// Feeds prüfen: jeden Feed einmal abrufen und mit dem Regelwerk auswerten – ohne Kursimpulse (nur Anzeige im Admin-Menü).
+// Eine Prüfung zur Zeit; Ergebnisse der letzten 2 Minuten werden wiederverwendet (news.js → checkFeeds).
+let feedCheckRunning = false;
+app.post('/api/admin/feedcheck', admin, wrap(async (req) => {
+  const urls = [...new Set([].concat(req.body?.urls ?? []).map((u) => String(u).trim().slice(0, 500)))].filter(httpUrl).slice(0, 60);
+  if (!urls.length) throw new Error('Keine gültigen Feed-Adressen');
+  if (feedCheckRunning) throw new Error('Eine Prüfung läuft bereits – bitte kurz warten');
+  feedCheckRunning = true;
+  try { return await checkFeeds(urls); } finally { feedCheckRunning = false; }
+}));
+app.get('/api/admin/settings', admin, wrap(() => ({ ...publicSettings(), feedLive: feed?.statusView() ?? null })));
 app.put('/api/admin/settings', admin, wrap((req) => {
   const r = updateSettings(req.body ?? {});
   store.audit(req.player.name, 'settings', { changed: r.changed });
   if (r.changed.some((k) => k.startsWith('news.'))) startNews();
-  return { ...publicSettings(), changed: r.changed };
+  return { ...publicSettings(), feedLive: feed?.statusView() ?? null, changed: r.changed };
 }));
 app.get('/api/admin/audit', admin, wrap(() => store.auditLog(300)));
 app.post('/api/admin/action', admin, wrap((req) => {

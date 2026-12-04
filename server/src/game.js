@@ -11,6 +11,7 @@ import { Credit } from './credit.js';
 import { streakText } from './fundamentals.js';
 import { Corporate } from './corporate.js';
 import { TOPICS, analyze as analyzeNews, fingerprint, similarity } from './newsanalysis.js';
+import { NewsBudget, echoFactor } from './newsbudget.js';
 import { Government } from './government.js';
 import { SCENARIOS, applyScenario, pickScenario } from './scenarios.js';
 import { Ipo } from './ipo.js';
@@ -119,6 +120,7 @@ export class Game {
     this.assets = new Assets(this);
     if (meta.assets?.foreignRate) this.assets.foreignRate = meta.assets.foreignRate;
     this.econ = new Economy(this);
+    this.newsBudget = new NewsBudget();   // Bündelung und Sättigung echter Meldungen (nur im Speicher, 6–12 h Gedächtnis)
     Object.assign(this.econ, { cbExpect: meta.econ?.cbExpect ?? null, cbAt: meta.econ?.cbAt ?? 0, lastDecision: meta.econ?.lastDecision ?? null, cascades: meta.econ?.cascades ?? [] });
     this.corp = new Corporate(this, meta.corp);
     this.credit = new Credit(this, meta.credit);
@@ -763,11 +765,19 @@ export class Game {
     n.analysis = cleanAnalysis(n.analysis);
     // Dieselbe Geschichte aus mehreren Quellen: Folgemeldungen wirken deutlich schwächer
     if (n.real) {
-      const fp = fingerprint(n.title);
-      const since = Date.now() - 12 * 3_600_000;
-      if (this.news.some((x) => x.real && x.ts >= since && similarity(fp, fingerprint(x.title)) >= 0.45)) n.analysis.followUp = true;
-    }
+      n.weight = Math.max(0.3, Math.min(1, Number(n.weight) || 1));
+      if (this.cfg.newsBudget) {
+        const st = this.newsBudget.story(n, Date.now());
+        if (st.echo > 0) { n.analysis.followUp = true; n.analysis.echo = st.echo; n.analysis.sources = st.sources; }
+      } else {
+        const fp = fingerprint(n.title);
+        const since = Date.now() - 12 * 3_600_000;
+        if (this.news.some((x) => x.real && x.ts >= since && similarity(fp, fingerprint(x.title)) >= 0.45)) n.analysis.followUp = true;
+      }
+    } else delete n.weight;
     const topical = Object.keys(n.analysis.topics ?? {}).length > 0;
+    // Wirkungsbudget: je Thema, Branche und Börsenstimmung sättigt die Wirkung über 6 h (mehr Quellen ≠ mehr Ausschläge)
+    if (applyImpact && n.real && this.cfg.newsBudget && (n.sentiment || topical)) n.analysis.damp = this.#newsDamp(n);
     if (applyImpact && (n.sentiment || topical)) n.affected = this.causes.with(`Nachricht: ${n.title}`, () => this.econ.newsImpact(n));
     if (n.real) this.pol.noteNews(n.title);
     this.news.unshift(n);
@@ -776,6 +786,24 @@ export class Game {
     this.broadcast({ type: 'news', news: n });
     this.rivals.onNews(n);
     this.ipo?.onNews(n);
+  }
+
+  /** Last einer echten Meldung je Kanal buchen und Dämpfung bestimmen (newsbudget.js) */
+  #newsDamp(n) {
+    const a = n.analysis;
+    const base = (0.5 + 0.5 * (a.strength ?? 0.6)) * echoFactor(a.echo ?? (a.followUp ? 1 : 0)) * n.weight;
+    const loads = { mood: (n.sentiment ?? 0) * base };
+    for (const [k, v] of Object.entries(a.topics ?? {})) loads[`topic:${k}`] = v * base;
+    for (const sec of n.sectors) loads[`sector:${sec}`] = (a.sectorImpact?.[sec] ?? n.sentiment ?? 0) * base;
+    const f = this.newsBudget.take(loads, Date.now());
+    const r2 = (x) => Math.round(x * 100) / 100;
+    const damp = { mood: r2(f.mood ?? 1), topics: {}, sectors: {}, min: 1 };
+    for (const [key, v] of Object.entries(f)) {
+      if (key.startsWith('topic:')) damp.topics[key.slice(6)] = r2(v);
+      else if (key.startsWith('sector:')) damp.sectors[key.slice(7)] = r2(v);
+      if (loads[key]) damp.min = Math.min(damp.min, r2(v));
+    }
+    return damp;
   }
 
   log(kind, text, extra = {}) {

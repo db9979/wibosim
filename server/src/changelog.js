@@ -3,6 +3,15 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.24.5', date: '2026-12-04', title: 'Mehr Nachrichtenquellen aus aller Welt',
+    items: [
+      { type: 'neu', text: 'Katalog mit 31 RSS-Quellen (Wirtschaft, Finanzen, Ausland, Technik, Notenbanken & Statistik); 10 davon sind empfohlen. Im Admin-Menü (Einstellungen → Nachrichten & KI) lassen sich Quellen an- und abwählen, eigene Adressen ergänzen und mit „Feeds prüfen“ testen – mit Status, Anzahl Meldungen und Beispielen, was das Regelwerk daraus machen würde, ohne Kursimpulse auszulösen. Bestehende Installationen behalten ihre bisherigen Quellen.' },
+      { type: 'neu', text: 'Wirkungsbudget: Dieselbe Geschichte aus vielen Quellen wirkt nur einmal voll, Folgemeldungen deutlich schwächer, und je Thema sättigt die Wirkung über einige Stunden. Mehr Quellen bringen mehr Überblick, nicht mehr Kursausschläge. „Warum?“ an der Meldung zeigt die Zahl der Quellen.' },
+      { type: 'besser', text: 'Das Regelwerk erkennt mehr Weltgeschehen: Lieferketten (Containerstau, Chipmangel, Kanäle, Hafenstreiks), Notenbanken weltweit, Exportkontrollen und Sanktionen, Opec und Embargos, Cyberangriffe, Regierungskrisen, Unwetter sowie Agrar- und Metallpreise. Verneinungen („Zölle ausgesetzt“) drehen die Richtung.' },
+      { type: 'fix', text: '„Opec kürzt Förderung“ ließ den Ölpreis fallen statt steigen.' },
+    ],
+  },
+  {
     version: '0.24.4', date: '2026-12-04', title: 'Admin-Menü neu geordnet',
     items: [
       { type: 'besser', text: 'Admin → Einstellungen: statt einer langen Kachelwand gibt es jetzt links acht Themen (Zeit & Handelszeiten, Markt & Handel, Politik & Wirtschaft, Spieler & Gemeinschaft, Rivalen, Aufsicht & Sicherheit, Nachrichten & KI, E-Mail), rechts nur die Einstellungen des gewählten Themas in einer gut lesbaren Spalte. Auf dem Handy liegen die Themen als wischbare Leiste oben.' },

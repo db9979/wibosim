@@ -195,10 +195,10 @@ export const CARD_HELP = {
   },
   meldungen: {
     match: ['Meldungen'], title: 'Nachrichten', chapter: 'kurse', terms: ['Innerer Wert'],
-    what: 'Echte Wirtschaftsmeldungen (nur Schlagzeilen, automatisch bewertet) und fiktive Meldungen aus Wiborien.',
-    how: ['Ein Klick auf einen betroffenen Wert öffnet ihn.', 'Eilmeldungen erscheinen zusätzlich als Hinweis.'],
-    effect: 'Jede Meldung wird nach Thema und Stimmung bewertet und verschiebt den inneren Wert betroffener Branchen und Anlageklassen – z. B. Ölpreis-Meldungen Öl und Energie, Gaspreis- und Gasspeicher-Meldungen Erdgas, Versorger und energieintensive Industrie, Zinsmeldungen Banken und Anleihen. Die Bots handeln danach; große Wirkungen lösen Folgemeldungen und Fondsverkäufe aus.',
-    tip: 'Die erste Reaktion ist oft übertrieben, der Teil, der nicht den inneren Wert ändert, klingt wieder ab.',
+    what: 'Echte Meldungen aus öffentlichen RSS-Feeds deutschsprachiger Medien (tagesschau, Deutschlandfunk, DW, ZDF, ORF, SRF und weitere Wirtschaftsmedien – welche, legt der Admin fest) und fiktive Meldungen aus Wiborien. Von echten Meldungen werden nur Schlagzeile und Link übernommen, die Quelle steht dabei.',
+    how: ['Ein Klick auf einen betroffenen Wert öffnet ihn.', 'Eilmeldungen erscheinen zusätzlich als Hinweis.', '„Warum?“ unter einer Meldung zeigt die erkannten Themen, Branchen und was sie bewegt hat.'],
+    effect: 'Jede Meldung wird nach Thema und Stimmung bewertet und verschiebt den inneren Wert betroffener Branchen und Anlageklassen – z. B. Ölpreis-Meldungen Öl und Energie, Gaspreis- und Gasspeicher-Meldungen Erdgas, Versorger und energieintensive Industrie, Zinsmeldungen Banken und Anleihen. Die Bots handeln danach; große Wirkungen lösen Folgemeldungen und Fondsverkäufe aus. Weltgeschehen zählt mit: Notenbanken wie Fed und EZB, Zölle und Exportkontrollen, Opec-Beschlüsse, Lieferketten und Seewege, Kriege und Waffenruhen, Ernten, Unwetter und Pandemien. Dieselbe Geschichte aus vielen Quellen wirkt nur einmal voll, jede weitere Meldung dazu deutlich schwächer (Folgemeldung). Ist ein Thema in den letzten Stunden schon stark eingepreist, wirken weitere Meldungen in dieselbe Richtung gedämpft – mehr Quellen bedeuten mehr Überblick, nicht mehr Kursausschläge.',
+    tip: 'Die erste Reaktion ist oft übertrieben, der Teil, der nicht den inneren Wert ändert, klingt wieder ab. Wer auf die zehnte Meldung zur selben Geschichte handelt, kommt zu spät.',
   },
   schnellBattle: {
     match: ['Schnell-Battle', 'Herausfordern', 'Laufendes Battle', 'Live zuschauen', 'Live-Verlauf'], title: 'Battles', chapter: 'wettbewerb', terms: ['Battle', 'Elo'],

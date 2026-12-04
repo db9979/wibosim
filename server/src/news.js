@@ -1,13 +1,19 @@
-// News-Engine: echte RSS-Feeds (konfigurierbar) + simulierte Meldungen als Fallback.
+// News-Engine: echte RSS-Feeds (Katalog in feeds.js, im Admin-Menü wählbar) + simulierte Meldungen als Fallback.
 // Jede Meldung wird ausgewertet (newsanalysis.js: Regelwerk, optional Sprachmodell) und
 // erzeugt Impulse auf Aktien, Branchen, Rohstoffe, Dollar und Anleihen (economy.js → newsImpact).
+// Dieselbe Geschichte aus vielen Quellen wirkt nur einmal voll (newsbudget.js, über game.addNews).
+// Von echten Meldungen werden nur Überschrift, Link und Quelle gespeichert; der Anrisstext dient nur der Auswertung.
 
 import { XMLParser } from 'fast-xml-parser';
 import { analyze } from './newsanalysis.js';
+import { RECOMMENDED_FEEDS, CUSTOM_WEIGHT, feedInfo, interleaveByHost } from './feeds.js';
 
 export { analyze };
 
-export const DEFAULT_FEEDS = [
+/** Standardauswahl für neue Installationen (empfohlene Feeds aus dem Katalog) */
+export const DEFAULT_FEEDS = RECOMMENDED_FEEDS;
+/** Bisherige Standardauswahl (bis Version 0.24) – bleibt bei bestehenden Installationen aktiv */
+export const LEGACY_FEEDS = [
   'https://www.tagesschau.de/wirtschaft/index~rss2.xml',
   'https://www.tagesschau.de/inland/index~rss2.xml',
   'https://rss.dw.com/rdf/rss-de-wirtschaft',
@@ -79,21 +85,175 @@ export function simulatedNews(i = Math.floor(Math.random() * SIM_TEMPLATES.lengt
   };
 }
 
+// ------------------------------------------------------------ Abruf echter Feeds
+// Kennung ohne persönliche Daten; Anbieter sehen nur, dass ein Spielserver ihren öffentlichen Feed liest.
+export const USER_AGENT = 'WiBoSim-Newsreader/1.0 (Browserspiel; liest nur Schlagzeilen)';
+const MAX_BYTES = 2_000_000;   // Feeds sind klein; mehr wird nicht gelesen
+const parser = new XMLParser({ ignoreAttributes: false, processEntities: true, htmlEntities: true });
+const text = (x) => String(x?.['#text'] ?? (typeof x === 'object' ? '' : x ?? '')).trim();
+const clean = (x) => text(x).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+
+/** Fehler beim Abruf mit Art: http | timeout | nofeed | error */
+// Netzwerkfehler verständlich anzeigen (Code bleibt für die Fehlersuche dabei)
+const NET_ERRORS = {
+  ENOTFOUND: 'Adresse nicht gefunden', EAI_AGAIN: 'Namensauflösung gescheitert', ECONNREFUSED: 'Verbindung abgelehnt',
+  ECONNRESET: 'Verbindung abgebrochen', ETIMEDOUT: 'Zeitüberschreitung', EHOSTUNREACH: 'Server nicht erreichbar',
+  CERT_HAS_EXPIRED: 'Zertifikat abgelaufen', UNABLE_TO_VERIFY_LEAF_SIGNATURE: 'Zertifikat nicht prüfbar',
+};
+
+export class FeedError extends Error {
+  constructor(kind, message, http = null) { super(message); this.kind = kind; this.http = http; }
+}
+
+/** RSS 2.0, RSS 1.0 (RDF) oder Atom zerlegen → { source, items: [{ key, title, desc, link }] } (Anrisstext gekürzt) */
+export function parseFeed(xmlText, url = '') {
+  let xml;
+  try { xml = parser.parse(xmlText); } catch { throw new FeedError('nofeed', 'kein gültiges XML'); }
+  const channel = xml?.rss?.channel ?? xml?.['rdf:RDF']?.channel ?? xml?.feed;
+  const raw = xml?.rss?.channel?.item ?? xml?.['rdf:RDF']?.item ?? xml?.feed?.entry;
+  if (!channel && raw === undefined) throw new FeedError('nofeed', 'kein RSS- oder Atom-Feed');
+  let source = clean(channel?.title);
+  if (!source) { try { source = new URL(url).hostname; } catch { source = ''; } }
+  const items = [];
+  for (const it of [].concat(raw ?? [])) {
+    const title = clean(it?.title);
+    if (!title) continue;
+    // Atom: <link href="…"/> (auch mehrere), RSS: <link>…</link>
+    const links = [].concat(it.link ?? []);
+    const link = links.map((l) => (typeof l === 'string' ? l : l?.['@_href'] ?? text(l))).find((l) => /^https?:\/\//i.test(l ?? '')) ?? null;
+    const key = text(it.guid) || text(it.id) || link || title;
+    const desc = clean(it.description ?? it.summary ?? it['content:encoded'] ?? '').slice(0, 600);
+    items.push({ key, title: title.slice(0, 300), desc, link });
+  }
+  return { source: source.slice(0, 80), items };
+}
+
+/** Einen Feed abrufen (Zeitlimit, Größenlimit, eigene Kennung) */
+export async function fetchFeed(url, { timeoutMs = 10_000 } = {}) {
+  let res;
+  try {
+    res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), headers: { 'user-agent': USER_AGENT, accept: 'application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.5' } });
+  } catch (e) {
+    if (e?.name === 'TimeoutError' || e?.name === 'AbortError') throw new FeedError('timeout', `keine Antwort nach ${Math.round(timeoutMs / 1000)} s`);
+    const code = String(e?.cause?.code ?? '');
+    const text = NET_ERRORS[code] ? `${NET_ERRORS[code]} (${code})` : String(e?.cause?.message ?? e?.message ?? e);
+    throw new FeedError('error', text.slice(0, 120));
+  }
+  if (!res.ok) throw new FeedError('http', `HTTP ${res.status}`, res.status);
+  let body = '';
+  try {
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let n = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      n += value.length;
+      body += dec.decode(value, { stream: true });
+      if (n > MAX_BYTES) { await reader.cancel(); break; }
+    }
+  } catch (e) {
+    if (e?.name === 'TimeoutError' || e?.name === 'AbortError') throw new FeedError('timeout', `Abruf nach ${Math.round(timeoutMs / 1000)} s abgebrochen`);
+    throw new FeedError('error', String(e?.message ?? e).slice(0, 120));
+  }
+  if (!/<(rss|feed|rdf:RDF)[\s>]/i.test(body.slice(0, 5000))) throw new FeedError('nofeed', /<html/i.test(body.slice(0, 2000)) ? 'Webseite statt Feed' : 'kein RSS- oder Atom-Feed');
+  return parseFeed(body, url);
+}
+
+/** Meldung für das Spiel (game.addNews) aus einem Feed-Eintrag und seiner Auswertung; quiet = nur anzeigen, kein Kursimpuls */
+export function newsItem(it, a, info, quiet = false) {
+  return {
+    id: String(it.key), title: it.title, source: String(info?.name || it.source || ''), url: typeof it.link === 'string' ? it.link : null,
+    real: true, weight: info?.weight ?? CUSTOM_WEIGHT, sentiment: quiet ? 0 : a.sentiment, sectors: a.sectors, ts: Date.now(),
+    analysis: { by: a.by, topics: quiet ? {} : a.topics, sectorImpact: a.sectorImpact, strength: a.strength, reasons: a.reasons, relevant: a.relevant },
+  };
+}
+
+// ------------------------------------------------------------ Feeds prüfen (Admin)
+const checkCache = new Map();   // url → { ts, result } – wer zweimal kurz hintereinander prüft, ruft nicht erneut ab
+const CHECK_CACHE_MS = 2 * 60_000;
+
+/**
+ * Feeds probeweise abrufen und mit dem Regelwerk auswerten – ohne Kursimpulse. Je Anbieter (Rechner) nacheinander,
+ * höchstens `parallel` Anbieter gleichzeitig. → [{ url, name, status, http, error, ms, count, recognized, share, source, samples }]
+ */
+export async function checkFeeds(urls, { timeoutMs = 8_000, parallel = 4, now = Date.now } = {}) {
+  const list = [...new Set(urls)];
+  const byHost = new Map();
+  for (const u of list) {
+    let h = u;
+    try { h = new URL(u).hostname; } catch { /* bleibt */ }
+    if (!byHost.has(h)) byHost.set(h, []);
+    byHost.get(h).push(u);
+  }
+  const out = new Map();
+  let cached = 0;
+  const one = async (url) => {
+    const c = checkCache.get(url);
+    if (c && now() - c.ts < CHECK_CACHE_MS) { cached++; return c.result; }
+    const info = feedInfo(url);
+    const t0 = Date.now();
+    const r = { url, name: info.name, weight: info.weight, status: 'ok', http: null, error: null, ms: 0, count: 0, recognized: 0, share: 0, source: '', samples: [] };
+    try {
+      const f = await fetchFeed(url, { timeoutMs });
+      const rated = f.items.slice(0, 40).map((it) => ({ title: it.title, a: analyze(it.title, it.desc) }));
+      r.source = f.source;
+      r.count = f.items.length;
+      r.recognized = rated.filter((x) => x.a.relevant).length;
+      r.share = rated.length ? r.recognized / rated.length : 0;
+      // fünf Beispiele: zuerst die mit erkannter Wirkung, dann die übrigen
+      r.samples = [...rated.filter((x) => x.a.relevant), ...rated.filter((x) => !x.a.relevant)].slice(0, 5)
+        .map(({ title, a }) => ({ title, relevant: a.relevant, sentiment: a.sentiment, topics: a.topics, sectors: a.sectors }));
+      if (!f.items.length) { r.status = 'nofeed'; r.error = 'Feed ohne Meldungen'; }
+    } catch (e) {
+      r.status = e instanceof FeedError ? e.kind : 'error';
+      r.http = e.http ?? null;
+      r.error = String(e.message ?? e).slice(0, 160);
+    }
+    r.ms = Date.now() - t0;
+    checkCache.set(url, { ts: now(), result: r });
+    return r;
+  };
+  const hosts = [...byHost.values()];
+  let next = 0;
+  const worker = async () => {
+    while (next < hosts.length) {
+      const group = hosts[next++];
+      for (const u of group) out.set(u, await one(u));
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(parallel, hosts.length) }, worker));
+  return { results: list.map((u) => out.get(u)), cached };
+}
+
+// ------------------------------------------------------------ Laufender Abruf
 export class NewsFeed {
-  /** llm: optionaler LlmAnalyzer – bei Fehlern gilt das Regelwerk */
+  /**
+   * Feeds werden gestaffelt abgerufen: Das Abrufintervall wird auf alle Feeds verteilt (je Anbieter nicht direkt
+   * hintereinander), jeder Feed kommt einmal je Intervall an die Reihe – mehr Feeds erhöhen nicht die Last je Anbieter.
+   * Der erste Abruf eines Feeds zeigt seine Meldungen nur an (ältere Meldungen, kein Kursimpuls).
+   * llm: optionaler LlmAnalyzer – bei Fehlern gilt das Regelwerk
+   */
   constructor({ feeds = DEFAULT_FEEDS, onNews, intervalMs = 5 * 60_000, llm = null }) {
-    this.feeds = feeds;
+    this.feeds = interleaveByHost([...new Set(feeds)]);
     this.llm = llm;
     this.onNews = onNews;
     this.intervalMs = intervalMs;
     this.seen = new Set();
-    this.parser = new XMLParser({ ignoreAttributes: false });
-    this.firstRun = true;
+    this.primed = new Set();     // Feeds, die schon einmal abgerufen wurden
+    this.status = {};            // url → { ok, at, error, items, fresh }
+    this.pos = 0;
+    this.firstRun = true;        // ältere Schnittstelle (Tests): poll() ruft alle Feeds auf einmal ab
   }
 
+  /** Abstand zwischen zwei Feed-Abrufen */
+  get stepMs() { return Math.max(5_000, Math.floor(this.intervalMs / Math.max(1, this.feeds.length))); }
+
   start() {
-    this.poll();
-    this.timer = setInterval(() => this.poll(), this.intervalMs);
+    if (!this.feeds.length) return;
+    // Start: alle Feeds zügig einmal abrufen (nur Anzeige), danach gestaffelt im Takt
+    this.pollAll().catch(() => {});
+    this.timer = setInterval(() => { this.pollNext().catch(() => {}); }, this.stepMs);
   }
 
   stop() { clearInterval(this.timer); }
@@ -109,36 +269,50 @@ export class NewsFeed {
     return r;
   }
 
-  async poll() {
+  /** Nächsten Feed in der Reihe abrufen */
+  async pollNext() {
+    if (!this.feeds.length) return 0;
+    const url = this.feeds[this.pos % this.feeds.length];
+    this.pos = (this.pos + 1) % this.feeds.length;
+    return this.pollOne(url);
+  }
+
+  /** Alle Feeds nacheinander abrufen (Start, Tests) */
+  async pollAll() {
     let fresh = 0;
-    for (const url of this.feeds) {
-      try {
-        const res = await fetch(url, { signal: AbortSignal.timeout(10_000), headers: { 'user-agent': 'WiBoSim/0.1 (game)' } });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const xml = this.parser.parse(await res.text());
-        const items = xml?.rss?.channel?.item ?? xml?.['rdf:RDF']?.item ?? xml?.feed?.entry ?? [];
-        const source = xml?.rss?.channel?.title ?? xml?.['rdf:RDF']?.channel?.title ?? new URL(url).hostname;
-        for (const it of [].concat(items).slice(0, 15)) {
-          const title = String(it.title?.['#text'] ?? it.title ?? '').trim();
-          const key = it.guid?.['#text'] ?? it.guid ?? it.link ?? title;
-          if (!title || this.seen.has(key)) continue;
-          this.seen.add(key);
-          const desc = String(it.description?.['#text'] ?? it.description ?? it.summary?.['#text'] ?? it.summary ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-          // Beim ersten Abruf nur anzeigen, keinen Kursimpuls auslösen (alte Nachrichten) – dann auch kein Sprachmodell bemühen
-          const a = await this.evaluate(title, desc, !this.firstRun);
-          this.onNews({
-            id: String(key), title, source: String(source), url: typeof it.link === 'string' ? it.link : null,
-            real: true, sentiment: this.firstRun ? 0 : a.sentiment, sectors: a.sectors, ts: Date.now(),
-            analysis: { by: a.by, topics: a.topics, sectorImpact: a.sectorImpact, strength: a.strength, reasons: a.reasons, relevant: a.relevant },
-          });
-          fresh++;
-        }
-      } catch (e) {
-        console.warn(`[news] Feed nicht erreichbar: ${url} (${e.message})`);
-      }
-    }
+    for (const url of this.feeds) fresh += await this.pollOne(url);
     this.firstRun = false;
-    if (this.seen.size > 5000) this.seen = new Set([...this.seen].slice(-2000));
     return fresh;
   }
+
+  /** ältere Schnittstelle */
+  poll() { return this.pollAll(); }
+
+  async pollOne(url) {
+    const info = feedInfo(url);
+    const quiet = !this.primed.has(url);
+    let fresh = 0;
+    try {
+      const f = await fetchFeed(url);
+      for (const it of f.items.slice(0, 15)) {
+        if (this.seen.has(it.key) || this.seen.has(it.link)) continue;
+        this.seen.add(it.key);
+        if (it.link) this.seen.add(it.link);   // dieselbe Meldung in mehreren Rubriken desselben Anbieters
+        // Beim ersten Abruf nur anzeigen, keinen Kursimpuls auslösen (alte Nachrichten) – dann auch kein Sprachmodell bemühen
+        const a = await this.evaluate(it.title, it.desc, !quiet);
+        this.onNews(newsItem({ ...it, source: f.source }, a, { ...info, name: info.custom ? (f.source || info.name) : info.name }, quiet));
+        fresh++;
+      }
+      this.status[url] = { ok: true, at: Date.now(), error: null, items: f.items.length, fresh };
+    } catch (e) {
+      this.status[url] = { ok: false, at: Date.now(), error: String(e.message ?? e).slice(0, 160), items: 0, fresh: 0 };
+      console.warn(`[news] Feed nicht erreichbar: ${url} (${e.message})`);
+    }
+    this.primed.add(url);
+    if (this.seen.size > 8000) this.seen = new Set([...this.seen].slice(-4000));
+    return fresh;
+  }
+
+  /** Für das Admin-Menü: Zustand je Feed im laufenden Betrieb */
+  statusView() { return { stepMs: this.stepMs, feeds: this.status }; }
 }

@@ -699,7 +699,7 @@ function holdersHtml(c) {
 }
 
 /** Nachrichtenliste (auch für andere Ansichten) */
-const TOPIC_NAMES = { oil: 'Öl', gas: 'Gas', rates: 'Zinsen', inflation: 'Inflation', usd: 'Dollar', gold: 'Gold', risk: 'Krisenrisiko', tariffs: 'Zölle', labor: 'Arbeitsmarkt', growth: 'Konjunktur' };
+const TOPIC_NAMES = { oil: 'Öl', gas: 'Gas', rates: 'Zinsen', inflation: 'Inflation', usd: 'Dollar', gold: 'Gold', risk: 'Krisenrisiko', tariffs: 'Zölle', labor: 'Arbeitsmarkt', growth: 'Konjunktur', supply: 'Lieferketten' };
 /** Kurzbegründungen der Auswertung („„rekordumsatz“ +“) in verständliche Sätze übersetzen */
 function reasonText(r) {
   const m = /^„(.+)“ ([+−-])( \(verneint\))?$/.exec(String(r));
@@ -724,7 +724,7 @@ function newsAnalysisHtml(n) {
     why.push(`${n.real === false ? 'Meldung aus der Spielwelt' : 'Meldung'} mit ${Math.abs(s) >= 0.2 ? `${s > 0 ? 'positiver' : 'negativer'} Stimmung` : 'neutraler Stimmung'}${secs.length ? ` für ${secs.join(', ')}` : ''}.`);
   }
   const reasons = why.length
-    ? `<details class="nwhy"><summary>Warum?</summary><ul>${why.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>${n.affected?.length ? `<p class="muted small">Bewegt: ${n.affected.slice(0, 12).map((x) => `<button type="button" class="linkish" data-act="sym" data-sym="${esc(x)}">${esc(x)}</button>`).join(', ')}${n.affected.length > 12 ? ' …' : ''}</p>` : ''}${a.followUp ? '<p class="muted small">Folgemeldung: dieselbe Geschichte wurde schon gemeldet, deshalb wirkt sie schwächer.</p>' : ''}</details>` : '';
+    ? `<details class="nwhy"><summary>Warum?</summary><ul>${why.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>${n.affected?.length ? `<p class="muted small">Bewegt: ${n.affected.slice(0, 12).map((x) => `<button type="button" class="linkish" data-act="sym" data-sym="${esc(x)}">${esc(x)}</button>`).join(', ')}${n.affected.length > 12 ? ' …' : ''}</p>` : ''}${a.followUp ? `<p class="muted small">Folgemeldung: dieselbe Geschichte wurde schon gemeldet${a.sources > 1 ? ` (bisher ${a.sources} Quellen)` : ''}, deshalb wirkt sie schwächer.</p>` : ''}${a.damp && a.damp.min < 0.8 ? `<p class="muted small">Das Thema ist in den letzten Stunden schon stark eingepreist – diese Meldung wirkt nur zu ${Math.round(a.damp.min * 100)} %.</p>` : ''}</details>` : '';
   if (!chips && !by && !follow && !reasons) return '';
   return `<div class="nana">${chips}${by}${follow}${reasons}</div>`;
 }

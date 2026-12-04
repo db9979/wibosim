@@ -829,3 +829,100 @@ voll und verdoppelte damit den Rezessionseffekt; er rechnet sie jetzt nur zur H�
   5 % gedeckelt.
 - Ausfälle kommen in normalen Läufen praktisch nicht vor; in harten Szenarien (Rezession + Zinswende über Jahre)
   sind sie möglich, aber selten.
+
+## 11. Wirkungsbudget für echte Nachrichten
+
+### Ausgangslage
+
+Bisher kamen echte Meldungen aus drei Feeds. Der Feed-Katalog (`server/src/feeds.js`, 31 Feeds, 10 empfohlen) bringt
+leicht fünfmal so viele Meldungen, und große Geschichten (Zinsentscheid, Opec, Zölle) erscheinen dann in fast jeder Quelle.
+Die bisherige Erkennung von Folgemeldungen (Fingerabdruck, Ähnlichkeit ≥ 0,45) erkannte unterschiedlich formulierte
+Schlagzeilen derselben Geschichte meist nicht. Mehr Quellen hätten also schlicht mehr Kursausschläge bedeutet.
+
+### Änderungen (`server/src/newsbudget.js`, `game.addNews`, `economy.newsImpact`)
+
+1. **Geschichten bündeln** (12 h Gedächtnis): Erkennungswörter der Schlagzeile mit Synonymen („Fed“ = „US-Notenbank“,
+   „Leitzins“ = „Zinsen“, „Opec+“ = „Ölkartell“) und Akteuren (Fed, EZB, USA, China, Opec …), dazu Themen mit Richtung,
+   Hauptthema, Börsenstimmung und Gegensatzwörter. Gleich ist eine Geschichte bei fast gleichem Wortlaut, oder bei gleichem
+   Hauptthema in gleicher Richtung mit gemeinsamem Akteur oder Gegenstand. Nie gleich: Gegenrichtung auf einem gemeinsamen
+   Thema („Fed senkt“ gegen „Fed erhöht“), entgegengesetzte Stimmung oder verschiedene Akteure (Fed gegen EZB).
+2. **Echo**: Die erste Meldung wirkt voll, die k-te Folgemeldung mit 0,3 · 0,6^(k−1). 20 Wiederholungen ergeben zusammen
+   höchstens 1,75 Meldungen.
+3. **Sättigendes Budget** je Kanal (Börsenstimmung, Thema, Branche) und Vorzeichen über 6 h: bis zur Kniestelle voll,
+   darüber gegen eine Obergrenze (Stimmung 1,6/3,2, Thema 1,2/2,4, Branche 1,0/2,0 Meldungseinheiten). Die Gegenrichtung hat
+   ihr eigenes Budget, eine Gegenmeldung wird also nicht gedämpft.
+4. **Gewicht der Quelle** (0,5–1, eigene Feeds 0,6) skaliert die Wirkung. Allgemeine Nachrichtenfeeds zählen weniger
+   als Wirtschaftsredaktionen.
+5. Simulierte Meldungen und Ereignisse sind nicht betroffen. Abschaltbar ist das Ganze über Einstellungen → Markt →
+   „Wirkungsbudget“ oder `NEWS_BUDGET=off`. Das Budget lebt nur im Speicher; nach einem Neustart beginnt es leer.
+
+### Messung
+
+`node scripts/newsload.mjs --tage 5 --seeds 2`: Das Spiel läuft im Hybridmodus mit künstlicher Uhr über 5 Kalendertage.
+Dazu kommt eine selbst geschriebene Nachrichtenlage (`scripts/newsstories.mjs`: 24 Geschichten mit je 4–5 Formulierungen
+plus Rauschen) über 15 Quellen mit unterschiedlicher Abdeckung und Verzögerung. „3 Quellen“ sind dieselbe Lage, nur aus
+den ersten drei Quellen.
+
+| Konfiguration | Meldungen | Folgemeld. | Impuls Index | Impuls Öl/Gas/Gold/Anleihe | Index Tagesspanne | Index \|Δ\| Tag |
+|---|---:|---:|---:|---:|---:|---:|
+| ohne echte Meldungen | 0 | 0 | 0,00 % | 0,00 % | 1,89 % | 1,09 % |
+| 3 Quellen, ohne Budget (bisher) | 30 | 4 | 5,63 % | 29,28 % | 1,95 % | 1,24 % |
+| 15 Quellen, ohne Budget | 203 | 113 | 22,55 % | 101,52 % | 2,39 % | 2,34 % |
+| 3 Quellen, mit Budget | 30 | 8 | 5,13 % | 27,18 % | 1,55 % | 1,36 % |
+| 15 Quellen, mit Budget | 203 | 170 | 9,82 % | 36,84 % | 1,82 % | 0,72 % |
+
+Impuls = Summe der Sprünge des fairen Werts durch echte Meldungen.
+
+- Ohne Budget: 15 Quellen bringen den **4,0-fachen** Index-Impuls (Anlagen 3,5-fach) von 3 Quellen, und die Tagesspanne
+  steigt von 1,95 % auf 2,39 %.
+- Mit Budget: nur noch **1,9-fach** (Anlagen 1,4-fach). Die Tagesspanne liegt mit 1,82 % auf dem Niveau ohne echte
+  Meldungen. Mehr Quellen erzeugen keine zusätzliche Volatilität.
+- 3 Quellen behalten mit Budget 91 % ihrer bisherigen Wirkung. Die bessere Bündelung erkennt etwas mehr Folgemeldungen.
+- Den Großteil erledigt die Bündelung. Das sättigende Budget greift erst bei dichter Nachrichtenlage zu einem Thema
+  (Ø Dämpfung 99 %); es ist eine Notbremse für Tage mit Großereignissen.
+- Spannen und |Δ| schwanken bei 2 Seeds × 5 Tagen um etwa ±0,3 Pp. Aussagekräftig ist vor allem der Impuls.
+
+Abgesichert durch Tests (`src/newsbudget.test.js`):
+- Bündelung: 80 % der Formulierungspaare derselben Geschichte erkannt, 0 Gegengeschichten zusammengelegt,
+  < 1 % fremde Geschichten zusammengelegt.
+- Dieselbe Geschichte aus 15 Quellen wirkt 1,6-mal so stark wie aus einer.
+- 15 gegenüber 3 Quellen: 1,7-fach mit Budget statt 3,9-fach ohne.
+
+### Regelwerk Weltgeschehen
+
+Neu erkannt werden Notenbanken weltweit, Exportkontrollen, Sanktionen, Zollpausen, Opec-Förderung und Embargos,
+Lieferketten (neues Thema „Lieferketten“: Containerstau, Chipmangel, Suezkanal, Hafenstreik), Cyberangriffe, Putsch,
+Staatspleite, Wahlen, Regierungskrisen, Pandemie, Lockdown, Unwetter und Erdbeben sowie Agrar- und Metallpreise.
+Falsche Freunde wie „Zollstock“, „Weizenbier“, „Kartoffelchip“ und „Hafenfest“ werden ausgeschlossen, Verneinungen und
+Auflösungen gedreht („Lieferengpässe lösen sich auf“, „USA setzen Zölle aus“). Tests in `src/newsworld.test.js`:
+41/41 Treffer, 15/15 Nicht-Treffer.
+
+### Gesamt-Balancing (`npm run balance -- --quick`)
+
+Das Balancing nutzt nur simulierte Meldungen. Sie berührt das Budget nicht; geändert hat sich für sie nur das Regelwerk
+(5 von 32 Vorlagen werden anders ausgewertet, alle richtiger). Die Unterschiede liegen im Rahmen der Zufallsstreuung.
+
+| Kennzahl | vorher | nachher |
+|---|---:|---:|
+| Index Saisonrendite Ø | +2,5 % | +2,1 % |
+| Index Tages-SD | 1,33 % | 1,33 % |
+| Index größter Tag | 4,0 % | 3,8 % |
+| max. Rückgang Ø | 4,9 % | 5,4 % |
+| Volatilitätsunterbrechungen je Saison | 56,6 | 62,0 |
+| Szenario Zinswende: Index / max. DD | +1,7 % / 5,8 % | +1,6 % / 5,9 % |
+| Szenario KI-Blase | +4,7 % / 5,8 % | +5,4 % / 6,5 % |
+| Szenario Energiekrise | −1,9 % / 5,9 % | −0,3 % / 4,4 % |
+| Szenario Rezession | −5,9 % / 13,0 % | −5,8 % / 12,3 % |
+| Szenario Schuldenkrise | −0,5 % / 4,9 % | +2,1 % / 4,0 % |
+
+### Restrisiken
+
+- Die Feed-Adressen sind nicht bestätigt: In der Entwicklungsumgebung ist das Netz zu Nachrichtenseiten gesperrt.
+  Erst „Feeds prüfen“ auf dem Spielserver zeigt, welche Adressen liefern. Nicht erreichbare Feeds stören nicht, sie
+  werden nur übersprungen und im Admin-Menü markiert.
+- Die Bündelung arbeitet mit Wortlisten. Bei völlig anders formulierten Schlagzeilen ohne gemeinsamen Akteur oder
+  Gegenstand wirkt eine Geschichte doppelt, das Budget fängt das aber ab.
+- Der Anteil erkannter Meldungen echter Feeds ist unbekannt. Sinnvoll ist, nach der ersten Prüfung auf dem Server die
+  Beispiel-Schlagzeilen durchzusehen.
+- „Feeds prüfen“ lässt den Server beliebige Adressen abrufen. Das ist nur für Admins erlaubt, eine Prüfung läuft zur
+  Zeit, höchstens 60 Adressen, Ergebnis 2 Minuten zwischengespeichert.

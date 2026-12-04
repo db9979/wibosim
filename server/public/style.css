@@ -643,6 +643,25 @@ body.admin .mainnav { flex-wrap: wrap; overflow-x: visible; }
 .admin-wrap .inline-form input { flex: 1 1 15rem; min-width: 0; }
 .sector-picks { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 
+/* Nachrichtenquellen: Kategorien spaltenweise, je Feed Auswahl, Prüfstatus und Ergebnis */
+.feed-cats { columns: 3 22rem; column-gap: 12px; }
+.feed-cats > fieldset { break-inside: avoid; -webkit-column-break-inside: avoid; page-break-inside: avoid; margin: 0 0 10px; display: flow-root; }
+ul.feed-list { list-style: none; margin: 0; padding: 0; }
+.feed-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; align-items: start; padding: 5px 0; border-bottom: 1px solid var(--row-line); }
+.feed-row:last-child { border-bottom: 0; }
+.feed-row .check { margin: 0; align-items: flex-start; min-width: 0; }
+.feed-row .check input { margin-top: 3px; }
+.feed-row .check span { min-width: 0; overflow-wrap: anywhere; }
+.feed-row > .btn { grid-column: 2; justify-self: end; }
+.feed-row .feed-st { padding-top: 2px; }
+.feed-res { grid-column: 1 / -1; }
+.feed-res:empty { display: none; }
+.feed-res p { margin: 2px 0 0 24px; }
+.feed-samples { margin: 2px 0 0 24px; font-size: 13px; }
+.feed-samples ul { margin: 4px 0 0; padding-left: 18px; }
+.feed-samples li { margin-bottom: 4px; }
+.feed-mgr .inline-form { margin-top: 8px; }
+
 /* Tabellen: Zeitspalte ohne Umbruch, Text- und Aktionsspalten mit Mindestbreite (Rest scrollt waagrecht) */
 #sec-moderation td:first-child, #sec-bugs td:first-child, #sec-log td:first-child { white-space: nowrap; }
 #sec-players td:first-child { min-width: 12rem; }

@@ -238,6 +238,7 @@ test('Gas-Meldung bewegt GAS, Versorger und Stahl – Öl nur schwach, WiboCoin 
     for (const s of g.stocks.values()) s.fair = f0.get(s.symbol);
     g.stocks.get('GAS').asset.supply = sup0; g.macro.sentiment = sent0; Object.assign(g.macro.sectorMood, mood0);
     g.news = [];
+    g.newsBudget.log = []; g.newsBudget.stories = [];   // jede Meldung einzeln messen, ohne Wirkungsbudget vorheriger
     return { mv, booked };
   };
   const up = run('Gaspreis steigt kräftig');

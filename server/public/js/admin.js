@@ -17,7 +17,7 @@ const T_STATUS = { signup: 'Anmeldung', running: 'läuft', done: 'beendet', canc
 const SECTIONS = { game: 'Spiel', news: 'Nachrichten', smtp: 'E-Mail' };
 const PHASE = { closed: 'Börse geschlossen', preopen: 'Vorbörse', opening: 'Eröffnungsauktion', continuous: 'Fortlaufender Handel', closing: 'Schlussauktion' };
 
-const TOPIC_NAMES = { oil: 'Ölpreis', gas: 'Gaspreis', rates: 'Zinsen', inflation: 'Inflation', usd: 'Dollar', gold: 'Gold', risk: 'Krisenrisiko', tariffs: 'Zölle', labor: 'Arbeitsmarkt', growth: 'Konjunktur' };
+const TOPIC_NAMES = { oil: 'Ölpreis', gas: 'Gaspreis', rates: 'Zinsen', inflation: 'Inflation', usd: 'Dollar', gold: 'Gold', risk: 'Krisenrisiko', tariffs: 'Zölle', labor: 'Arbeitsmarkt', growth: 'Konjunktur', supply: 'Lieferketten' };
 function updateHtml(u) {
   if (!u) return '';
   let txt;
@@ -203,12 +203,138 @@ function groupExtraHtml(g) {
     <p class="small" style="margin-top:8px">Beispiel an dich: <button type="button" class="btn ghost small" data-a="testmail" data-kind="morning">Morgenbriefing</button> <button type="button" class="btn ghost small" data-a="testmail" data-kind="daily">Tagesbericht</button></p>`;
 }
 
+// ---------------------------------------------------------------- Nachrichtenquellen (Katalog, eigene Feeds, Prüfung)
+const feedRes = {};       // Ergebnisse von „Feeds prüfen“ je Adresse (bleiben beim Neuzeichnen erhalten)
+let feedCustom = [];      // eigene Feeds dieser Sitzung (auch abgewählte bleiben bis zum Neuladen sichtbar)
+const FEED_ST = { ok: ['div', 'ok'], http: ['short', 'HTTP-Fehler'], timeout: ['short', 'Zeitüberschreitung'], nofeed: ['short', 'kein Feed'], error: ['short', 'nicht erreichbar'] };
+const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
+const feedSel = (attr, u) => document.querySelector(`[${attr}="${CSS.escape(u)}"]`);
+
+function feedStatusHtml(url) {
+  const r = feedRes[url];
+  if (r === 'busy') return '<span class="badge-s sending">wird geprüft</span>';
+  if (!r) return '<span class="badge-s" title="Noch nicht vom Server aus abgerufen">ungeprüft</span>';
+  const [cls, lbl] = FEED_ST[r.status] ?? ['short', r.status];
+  return `<span class="badge-s ${cls}">${esc(r.status === 'http' ? `HTTP ${r.http}` : lbl)}</span>`;
+}
+
+function feedResultHtml(url) {
+  const r = feedRes[url];
+  if (!r || r === 'busy') return '';
+  if (r.status !== 'ok') return `<p class="small down">${esc(r.error || FEED_ST[r.status]?.[1] || 'Fehler')}${r.ms ? ` · ${num(r.ms / 1000, 1)} s` : ''}</p>`;
+  const samples = (r.samples ?? []).map((x) => {
+    const topics = Object.entries(x.topics ?? {}).map(([k, v]) => `${esc(TOPIC_NAMES[k] ?? k)} ${v > 0 ? '▲' : '▼'}`).join(', ');
+    const sectors = (x.sectors ?? []).map((k) => esc(ov?.sectors?.[k] ?? k)).join(', ');
+    const mood = x.relevant ? `<span class="${x.sentiment > 0 ? 'up' : x.sentiment < 0 ? 'down' : ''}">Stimmung ${num(x.sentiment, 2)}</span>` : '<span class="muted">ohne Börsenbezug</span>';
+    return `<li>${esc(x.title)}<small class="block">${mood}${topics ? ` · ${topics}` : ''}${sectors ? ` · ${sectors}` : ''}</small></li>`;
+  }).join('');
+  return `<p class="small">${r.source ? `${esc(r.source)} · ` : ''}${int(r.count)} Meldungen · ${num(r.share * 100, 0)} % vom Regelwerk erkannt · ${num(r.ms / 1000, 1)} s</p>
+    ${samples ? `<details class="feed-samples"><summary>${int(r.samples.length)} Beispiele mit erkannter Wirkung</summary><ul class="small">${samples}</ul></details>` : ''}`;
+}
+
+function feedRowHtml(f, checked, custom) {
+  const u = f.url;
+  return `<li class="feed-row"><label class="check"><input type="checkbox" data-feed="${esc(u)}" ${checked ? 'checked' : ''}><span><b>${esc(f.name)}</b>
+      <small class="block muted">${esc(hostOf(u))} · Gewicht ${num(f.weight, 1)}${f.on ? ' · empfohlen' : ''}</small></span></label>
+    <span class="feed-st" data-st="${esc(u)}">${feedStatusHtml(u)}</span>
+    ${custom ? `<button type="button" class="btn ghost small" data-a="feedRemove" data-url="${esc(u)}">Entfernen</button>` : ''}
+    <div class="feed-res" data-res="${esc(u)}">${feedResultHtml(u)}</div></li>`;
+}
+
+function feedsHtml(active) {
+  const F = set.feeds;
+  const on = new Set(active);
+  const known = new Set(F.catalog.map((f) => f.url));
+  for (const u of active) if (!known.has(u) && !feedCustom.includes(u)) feedCustom.push(u);
+  const cats = Object.entries(F.categories).map(([k, label]) => {
+    const list = F.catalog.filter((f) => f.cat === k);
+    if (!list.length) return '';
+    const n = list.filter((f) => on.has(f.url)).length;
+    return `<fieldset class="feed-cat"><legend>${esc(label)} <span class="muted small">${int(n)} von ${int(list.length)} aktiv</span></legend>
+      <ul class="feed-list">${list.map((f) => feedRowHtml(f, on.has(f.url), false)).join('')}</ul></fieldset>`;
+  }).join('');
+  return `<div class="set-row wide feed-mgr" id="feedMgr" data-sec="news" data-key="feeds" data-type="feeds">
+    <p class="small"><b>${int(active.length)} Feeds aktiv.</b> Verwendet werden nur Überschrift, Anrisstext und Link; die Quelle steht an jeder Meldung.
+      Dieselbe Geschichte aus vielen Quellen wirkt nur einmal voll, und je Thema gilt ein Wirkungsbudget: Mehr Quellen bringen mehr Überblick, nicht mehr Kursausschläge.
+      Die Adressen im Katalog sind unbestätigt, bis die Prüfung sie vom Server aus erreicht hat.</p>
+    <div class="admin-actions"><button type="button" class="btn ghost" data-a="feedCheck">${icon('refresh')} Aktive Feeds prüfen</button>
+      <button type="button" class="btn ghost" data-a="feedCheck" data-scope="all">Ganzen Katalog prüfen</button>
+      <button type="button" class="btn ghost" data-a="feedRecommended">Empfohlene Auswahl</button></div>
+    <p class="small muted" id="feedNote" aria-live="polite">Die Prüfung ruft jeden Feed einmal ab und zeigt, was das Regelwerk daraus machen würde – ohne Kursimpulse. Auswahl danach mit „Änderungen speichern“ übernehmen.</p>
+    <div class="feed-cats">${cats}
+    <fieldset class="feed-cat"><legend>Eigene Feeds</legend>${feedCustom.length ? `<ul class="feed-list">${feedCustom.map((u) => feedRowHtml({ url: u, name: hostOf(u), weight: F.customWeight, on: false }, on.has(u), true)).join('')}</ul>` : '<p class="small muted">Keine.</p>'}
+      <div class="inline-form"><label class="sr" for="feedUrl">Adresse eines RSS- oder Atom-Feeds</label><input id="feedUrl" type="url" inputmode="url" placeholder="https://… (RSS oder Atom)" autocomplete="off"><button type="button" class="btn ghost" data-a="feedAdd">Hinzufügen</button></div>
+    </fieldset></div></div>`;
+}
+
+const feedsCurrent = () => readField($('#feedMgr'));
+function feedsRedraw(active) {
+  const el = $('#feedMgr');
+  if (!el) return;
+  el.outerHTML = feedsHtml(active ?? feedsCurrent());
+  $('#feedMgr').dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+async function feedCheck(all) {
+  const cur = feedsCurrent();
+  const urls = all ? [...new Set([...set.feeds.catalog.map((f) => f.url), ...cur])] : cur;
+  if (!urls.length) { toast('Keine Feeds ausgewählt.', 'info'); return; }
+  const paint = () => {
+    for (const u of urls) {
+      const s = feedSel('data-st', u), d = feedSel('data-res', u);
+      if (s) s.innerHTML = feedStatusHtml(u);
+      if (d) d.innerHTML = feedResultHtml(u);
+    }
+  };
+  for (const u of urls) feedRes[u] = 'busy';
+  paint();
+  $('#feedNote').textContent = `Prüfe ${int(urls.length)} Feeds – je Anbieter nacheinander, höchstens 8 s je Feed …`;
+  try {
+    const r = await api('/api/admin/feedcheck', { method: 'POST', body: { urls } });
+    for (const x of r.results) feedRes[x.url] = x;
+    const ok = r.results.filter((x) => x.status === 'ok').length;
+    toast(`${int(ok)} von ${int(r.results.length)} Feeds erreichbar.`, ok === r.results.length ? 'ok' : 'info');
+    const note = $('#feedNote');
+    if (note) note.textContent = `Geprüft: ${int(ok)} von ${int(r.results.length)} erreichbar${r.cached ? ` (${int(r.cached)} Ergebnisse aus den letzten Minuten übernommen)` : ''}. Die Prüfung löst keine Kursimpulse aus.`;
+  } catch (e) {
+    toast(e.message, 'err');
+    const note = $('#feedNote');
+    if (note) note.textContent = e.message;
+  }
+  for (const u of urls) if (feedRes[u] === 'busy') delete feedRes[u];
+  paint();
+}
+
+function feedAdd() {
+  const inp = $('#feedUrl');
+  const u = inp.value.trim();
+  let ok = false;
+  try { const x = new URL(u); ok = (x.protocol === 'http:' || x.protocol === 'https:') && !x.username && !x.password; } catch { /* ungültig */ }
+  if (!ok) { toast('Bitte eine vollständige http- oder https-Adresse eingeben.', 'err'); inp.focus(); return; }
+  const active = feedsCurrent();
+  if (active.includes(u)) { toast('Dieser Feed ist schon aktiv.', 'info'); return; }
+  feedsRedraw([...active, u]);
+  toast('Feed hinzugefügt – am besten gleich prüfen, dann speichern.', 'ok');
+}
+
+function feedRemove(u) {
+  feedCustom = feedCustom.filter((x) => x !== u);
+  feedsRedraw(feedsCurrent().filter((x) => x !== u));
+}
+
+function feedRecommended() {
+  const keep = feedsCurrent().filter((u) => !set.feeds.catalog.some((f) => f.url === u));
+  feedsRedraw([...set.feeds.recommended, ...keep]);
+  toast('Empfohlene Auswahl eingetragen (eigene Feeds bleiben) – zum Übernehmen speichern.', 'info');
+}
+
 function settingsHtml() {
   if (!set) return '<p class="muted">Lade …</p>';
   // Gruppen über alle Bereiche (Spiel, Nachrichten, E-Mail) einsammeln
   const groups = new Map();
   for (const [section, entries] of Object.entries(set.schema)) {
     for (const [k, meta] of Object.entries(entries)) {
+      if (section === 'news' && k === 'feeds' && set.feeds) continue;   // eigene Karte (Feed-Verwaltung)
       if (!groups.has(meta.group)) groups.set(meta.group, []);
       groups.get(meta.group).push([section, k, meta]);
     }
@@ -228,6 +354,7 @@ function settingsHtml() {
         ${groups.get(g).map(([section, k, meta]) => fieldHtml(section, k, meta, set.values[section][k])).join('')}
         ${groupExtraHtml(g)}
       </div></div>`).join('')}
+      ${id === 'news' && set.feeds ? `<div class="card set-card"><h3 class="card-h">Nachrichtenquellen (RSS-Feeds)</h3><div class="body">${feedsHtml(set.values.news.feeds ?? [])}</div></div>` : ''}
     </div>`).join('');
   return `<div class="card set-bar"><div class="body admin-actions">
       <button type="button" class="btn" data-a="saveSettings">Änderungen speichern</button>
@@ -281,6 +408,7 @@ function readField(el) {
   const t = el.dataset.type;
   if (t === 'boolean') return el.checked;
   if (t === 'list') return el.value.split('\n').map((s) => s.trim()).filter(Boolean);
+  if (t === 'feeds') return [...el.querySelectorAll('[data-feed]')].filter((c) => c.checked).map((c) => c.dataset.feed);
   if (t === 'number') return el.value === '' ? NaN : Number(el.value);
   return el.value;
 }
@@ -786,6 +914,10 @@ document.addEventListener('click', async (e) => {
     toast(`Vorlage ${a.dataset.k} eingetragen – Benutzer und Passwort ergänzen, dann speichern.`, 'info');
   }
   else if (act === 'llmModels') loadLlmModels();
+  else if (act === 'feedCheck') feedCheck(a.dataset.scope === 'all');
+  else if (act === 'feedAdd') feedAdd();
+  else if (act === 'feedRemove') feedRemove(a.dataset.url);
+  else if (act === 'feedRecommended') feedRecommended();
   else if (act === 'testmail') sendTestMail($('#testTo'), a.dataset.kind);
   else if (act === 'testmail2') sendTestMail($('#testTo2'));
   else if (act === 'tourStart' || act === 'tourCancel') tourAction(act, a);
