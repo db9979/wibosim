@@ -354,6 +354,86 @@ Gruppe „KI-Auswertung“: `news.llmEnabled`, `news.llmUrl` (OpenAI-kompatibel,
 - Einstellungen (Gruppe „Bot-Erkennung“): `botDetect` (`BOT_DETECT=off`), `botAction` (`BOT_ACTION`: melden|pruefen|bremsen|pausieren),
   `botThreshold`, `botBurst`, `botPerMin`, `botSlowPerMin`. Zustand je Spieler in `player.bot` und `player.botOk`.
 
+## KI-Agenten (MCP)
+
+Endpunkt **`/mcp`** nach dem Model Context Protocol, Transport *Streamable HTTP* (JSON-RPC 2.0 per `POST`, Antworten
+immer als `application/json`, kein SSE-Strom). Unterstützte Protokollversionen: `2025-11-25`, `2025-06-18`, `2025-03-26`,
+`2024-11-05`. Implementiert in `server/src/mcp.js` (Transport, Sitzungen, Limits) und `server/src/mcptools.js` (Werkzeuge);
+kein externes SDK.
+
+**Zugang:** nur mit persönlichem Zugangsschlüssel `Authorization: Bearer wbs_…` (`wbs_` + 40 Zeichen base64url).
+Normale Spiel-Sitzungstokens werden an `/mcp` **nicht** angenommen. Der Server speichert nur den SHA-256-Hash
+(Tabelle `api_keys`), den Klartext sieht der Spieler genau einmal beim Erzeugen. Höchstens 5 aktive Schlüssel je Spieler.
+Umfang `read` („Nur lesen“) oder `trade` („Lesen + Handeln“). Gesperrte Konten → 403.
+
+| Methode & Pfad | Auth | Body / Antwort |
+|---|---|---|
+| `GET /api/keys` | Bearer (Sitzung) | `{enabled, trade, max, scopes, limits: {callsPerMin, ordersPerMin}, keys[{id, name, scope, scopeLabel, prefix, created, lastUsed, calls, orders}]}` – nie Hash oder Klartext |
+| `POST /api/keys` | Bearer (Sitzung) | `{name (2–40), scope: 'read'\|'trade'}` → `{key, created, …wie GET}` – `key` ist der Klartext, nur in dieser Antwort |
+| `DELETE /api/keys/:id` | Bearer (Sitzung) | widerruft sofort, beendet offene MCP-Sitzungen → wie GET |
+| `GET /api/admin/keys` | Admin | `{enabled, trade, rateLimit, orderLimit, origins, list[{id, playerId, player, name, scope, created, lastUsed, calls, orders, banned, sessions, agent}]}` |
+| `POST /api/admin/keys/:id/revoke` | Admin | widerruft, benachrichtigt den Spieler → `{ok}` |
+
+**Ablauf:** `initialize` (ohne Sitzung) → Antwort-Header `Mcp-Session-Id`; danach jede Anfrage mit diesem Header
+(fehlt → 400, unbekannt/abgelaufen → 404; Sitzungen verfallen nach 60 Min. ohne Aufruf, höchstens 10 je Schlüssel).
+`MCP-Protocol-Version` wird geprüft, falls gesendet (unbekannt → 400). `notifications/initialized` und andere
+Benachrichtigungen → 202 ohne Körper. `DELETE /mcp` mit Sitzungs-Header beendet die Sitzung (204). `GET /mcp` → 405
+(kein Ereignisstrom). Batches (Array, höchstens 20 Nachrichten, ohne `initialize`) sind erlaubt.
+Methoden: `initialize`, `ping`, `tools/list`, `tools/call`; alles andere → `-32601`.
+
+**Werkzeuge** (Namen englisch, Beschreibungen und Ausgaben deutsch; Ergebnis als `content[{type:'text'}]` plus kompaktes
+`structuredContent`):
+
+| Werkzeug | Umfang | Zweck |
+|---|---|---|
+| `market_overview` | read | Phase, Handelstag, Saison, Indizes, Konjunktur, Zinsen, größte Bewegungen |
+| `list_instruments` | read | Wertpapiere, filterbar nach Art, Branche, Segment, Suchtext |
+| `get_quote` | read | Kurs, Geld/Brief, Tagesspanne, Handelsart (fortlaufend/Auktion) |
+| `get_company` | read | Kennzahlen, Dividende, Termine, Fonds-/ETF-Daten |
+| `get_chart` | read | Kursverlauf (verdichtet) |
+| `get_news` | read | Nachrichten, optional je Symbol |
+| `get_portfolio` | read | Bargeld, Positionen, Margin, Steuer, Depotwert |
+| `list_orders` | read | offene Orders |
+| `get_leaderboard` | read | Rangliste |
+| `get_calendar` | read | Termine (Zahlen, Hauptversammlungen, Zinsentscheide, Wahlen) |
+| `get_profile` | read | eigenes Profil, Liga, Saison |
+| `place_order` | trade | `{symbol, side: buy\|sell\|short\|cover, type, qty, limit?, trigger?, trail_pct?, tif?, expire_date?, account?, venue?, ack?, client_id?}` |
+| `cancel_order` | trade | `{order_id}` |
+
+`place_order` läuft über dieselbe Aktions-Pipeline wie WebSocket und REST (`order` → `Game.placeOrder`): Wartung,
+Sperre, Handelszeiten, Limitspanne, Margin, Steuer, Börsenaufsicht und `clientId`-Dublettenschutz gelten unverändert.
+Braucht eine Order eine Bestätigung (`needAck`), kommt ein Fehler mit Hinweis, sie mit `ack: true` zu wiederholen.
+Wiederholt ein Client dieselbe JSON-RPC-`id` in derselben Sitzung für ein Handelswerkzeug, kommt die frühere Antwort
+zurück (keine Doppel-Order).
+
+**Fehler:** Spielfehler und ungültige Argumente als Werkzeug-Ergebnis mit `isError: true` und deutscher Meldung.
+Protokollfehler als JSON-RPC: `-32700` (kein gültiges JSON / Körper zu groß), `-32600`, `-32601`, `-32602` (unbekanntes
+Werkzeug), `-32603` (intern, ohne Details), `-32001` (Zugang: HTTP 401 mit `WWW-Authenticate: Bearer`, 403 gesperrt),
+`-32002` (HTTP 429 mit `Retry-After`). Nie Stacktraces.
+
+**Limits:** `mcpRateLimit` Aufrufe je Schlüssel und Minute (Standard 60; jede Nachricht eines Batches zählt),
+`mcpOrderLimit` Orders/Streichungen je Schlüssel und Minute (Standard 10), zusätzlich 600 Anfragen je IP und Minute,
+Körper höchstens 64 KB (413 → `-32700`).
+
+**Herkunft (Origin) und CORS:** Schickt ein Client einen `Origin`-Header, muss dieser in `mcpOrigins` stehen, sonst 403 –
+Schutz gegen DNS-Rebinding und fremde Webseiten. Programme und Kommandozeile (Claude Code, Node, curl) senden keinen
+Origin und sind nicht betroffen. Nur für eingetragene Origins sendet `/mcp` CORS-Header
+(`Access-Control-Allow-Origin`, erlaubt u. a. `Authorization, Content-Type, Mcp-Session-Id, MCP-Protocol-Version`;
+sichtbar: `Mcp-Session-Id`). Standard: leer. Die CSP der Spielseiten bleibt unverändert.
+
+**Fairness / Bot-Erkennung:** MCP-Aufrufe sind erklärte Automatisierung. Sie bekommen in der Bot-Erkennung keine
+Punkte und keine Menschen-Bestätigung (die wäre für einen Agenten unlösbar), werden aber getrennt gezählt
+(`agent`-Zähler je Spieler). Nur die Maßnahme „pausieren“ eines bereits verdächtigen Spielers blockiert auch MCP.
+Wer in der laufenden Saison per MCP handelt oder einen aktiven Handelsschlüssel benutzt hat, bekommt in Rangliste
+und Liga `agent: true` (Kennzeichen „Agent“).
+
+**Audit-Log:** `mcpKeyCreate`, `mcpKeyRevoke` (mit `byAdmin` beim Widerruf durch die Spielleitung), `mcpOrder` und
+`mcpCancel` für jede Order bzw. Streichung über MCP (mit Ergebnis oder Fehlermeldung).
+
+**Einstellungen** (Gruppe „KI-Agenten (MCP)“, im Admin-Menü unter „Aufsicht & Sicherheit“): `mcpEnabled` (`MCP=off`;
+aus → `/mcp` antwortet 404), `mcpTrade` (`MCP_TRADE=off`; aus → Handelswerkzeuge abgelehnt, nur Lese-Schlüssel erzeugbar),
+`mcpRateLimit` (`MCP_RATE_LIMIT`), `mcpOrderLimit` (`MCP_ORDER_LIMIT`), `mcpOrigins` (`MCP_ORIGINS`, kommagetrennt).
+
 ## Bevölkerung
 
 - Client → Server `population` → `{population}`; Server → Client `population {population}` (täglich und nach Einschätzungen des Sprachmodells).

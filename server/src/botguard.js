@@ -126,10 +126,21 @@ export class BotGuard {
     return this.status(p);
   }
 
-  /** Spielaktion über WebSocket oder REST (vor der Ausführung). Wirft, wenn die Maßnahme den Befehl blockiert. */
-  action(p, type, m = {}, { rest = false } = {}) {
+  /**
+   * Spielaktion über WebSocket oder REST (vor der Ausführung). Wirft, wenn die Maßnahme den Befehl blockiert.
+   * agent = Aufruf über die MCP-Schnittstelle mit persönlichem Schlüssel: Das ist erklärte, erlaubte Automatisierung –
+   * sie bekommt keine Bot-Punkte und keine Menschen-Bestätigung (dafür gibt es dort keinen Weg). Stattdessen gelten
+   * das Rate-Limit je Schlüssel und das Kennzeichen „Agent“ in der Rangliste. Gezählt wird getrennt (agentView).
+   * Nur „Handel pausieren“ bleibt wirksam: Das ist eine Maßnahme gegen das Konto, keine Prüfung des Eingabewegs.
+   */
+  action(p, type, m = {}, { rest = false, agent = false } = {}) {
     if (this.#exempt(p) || !WATCHED.has(type)) return;
     const now = this.now(), l = this.#live(p.id), c = this.cfg();
+    if (agent) {
+      l.agent = { n: (l.agent?.n ?? 0) + 1, last: now };
+      if (c.botAction === 'pausieren' && this.#decay(p).level === 'verdacht') throw new Error('Dein Konto ist wegen automatisierter Steuerung vorübergehend für Aktionen pausiert. Die Spielleitung prüft das.');
+      return;
+    }
     if (rest) this.signal(p, 'rest', type, 30 * 60_000);
     // Maßnahmen bei Verdacht
     const b = this.#decay(p);
@@ -231,6 +242,15 @@ export class BotGuard {
     this.dirty(p);
   }
 
+  /** Aktionen über MCP (getrennt von den Signalen gezählt, seit Serverstart) */
+  agentView(pid) { const a = this.live.get(pid)?.agent; return a ? { n: a.n, last: a.last } : null; }
+
   forget(pid) { this.live.delete(pid); }
-  cleanup() { const now = this.now(); for (const [k, l] of this.live) if (!l.times.length || now - l.times.at(-1) > 2 * 24 * HOUR) { if (!l.challenge) this.live.delete(k); } }
+  cleanup() {
+    const now = this.now();
+    for (const [k, l] of this.live) {
+      if (l.agent && now - l.agent.last < 2 * 24 * HOUR) continue;
+      if (!l.times.length || now - l.times.at(-1) > 2 * 24 * HOUR) { if (!l.challenge) this.live.delete(k); }
+    }
+  }
 }

@@ -95,6 +95,12 @@ const GAME_SCHEMA = {
   botBurst:        [5, { group: 'Bot-Erkennung', label: 'Tempo-Signal ab', unit: 'Befehle/Sekunde', min: 2, max: 50 }],
   botPerMin:       [45, { group: 'Bot-Erkennung', label: 'Dauer-Signal ab', unit: 'Befehle/Minute', min: 5, max: 600 }],
   botSlowPerMin:   [6, { group: 'Bot-Erkennung', label: 'Maßnahme „Bremsen“: erlaubte Aktionen', unit: 'pro Minute', min: 1, max: 60 }],
+  // KI-Agenten (MCP-Schnittstelle /mcp, mcp.js): Zugang nur mit persönlichem Schlüssel aus dem Profil
+  mcpEnabled:      [process.env.MCP !== 'off', { group: 'KI-Agenten (MCP)', label: 'KI-Agenten dürfen per MCP-Schnittstelle (/mcp) mit persönlichem Schlüssel lesen' }],
+  mcpTrade:        [process.env.MCP_TRADE !== 'off', { group: 'KI-Agenten (MCP)', label: 'Handeln über MCP erlaubt (Schlüssel mit „Lesen + Handeln“)' }],
+  mcpRateLimit:    [num('MCP_RATE_LIMIT', 60), { group: 'KI-Agenten (MCP)', label: 'Aufrufe je Schlüssel', unit: 'pro Minute', min: 5, max: 1000 }],
+  mcpOrderLimit:   [num('MCP_ORDER_LIMIT', 10), { group: 'KI-Agenten (MCP)', label: 'Orders und Streichungen je Schlüssel', unit: 'pro Minute', min: 1, max: 120 }],
+  mcpOrigins:      [process.env.MCP_ORIGINS ? process.env.MCP_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean) : [], { group: 'KI-Agenten (MCP)', label: 'Erlaubte Browser-Origins für /mcp (CORS; leer = nur Programme und Kommandozeile, z. B. https://inspector.example)', list: true, url: true, maxItems: 20 }],
   fineRate:        [num('FINE_RATE', 0.02), { group: 'Börsenaufsicht', label: 'Bußgeld je Verstoß (ab 2.)', unit: 'Anteil Depot', min: 0, max: 0.5 }],
   // Politik
   quorum:          [3, { group: 'Politik', label: 'Quorum: Mindestzahl Spielerstimmen', unit: 'Stimmen', min: 1, max: 1000 }],

@@ -187,7 +187,7 @@ const SET_CATS = [
   ['politics', 'Politik & Wirtschaft', 'scales', ['Politik', 'Wirtschaft & Szenarien', 'Bevölkerung']],
   ['players', 'Spieler & Gemeinschaft', 'users', ['Spieler & Saison', 'Clans & Fonds', 'Turniere']],
   ['rivals', 'Rivalen', 'swords', ['Rivalen']],
-  ['safety', 'Aufsicht & Sicherheit', 'shield', ['Börsenaufsicht', 'Bot-Erkennung']],
+  ['safety', 'Aufsicht & Sicherheit', 'shield', ['Börsenaufsicht', 'Bot-Erkennung', 'KI-Agenten (MCP)']],
   ['news', 'Nachrichten & KI', 'news', ['Nachrichten', 'KI-Auswertung']],
   ['mail', 'E-Mail', 'mail', ['E-Mail']],
 ];
@@ -985,9 +985,11 @@ async function showBug(id) {
 
 // ---------------------------------------------------------------- Bot-Erkennung
 let bots = null;
+let agentKeys = null;   // KI-Agenten (MCP): aktive Schlüssel
 const BOT_LEVEL = { verdacht: '<span class="badge-s short">Verdacht</span>', auffaellig: '<span class="badge-s halt">auffällig</span>', ok: '<span class="badge-s">unauffällig</span>' };
 async function loadBots() {
   try { bots = await api('/api/admin/bots'); } catch (e) { toast(e.message, 'err'); bots = { list: [], log: [] }; }
+  try { agentKeys = await api('/api/admin/keys'); } catch { agentKeys = null; }
   const n = bots.list.filter((b) => b.level === 'verdacht' && !b.ok && !b.banned).length;
   const c = $('#botCount'); if (c) { c.hidden = !n; c.textContent = String(n); }
   if (sec === 'bots') $('#sec-bots').innerHTML = botsHtml();
@@ -1006,12 +1008,33 @@ function botsHtml() {
       <button type="button" class="btn ghost small" data-a="botReset" data-id="${esc(b.id)}">Punkte zurücksetzen</button>
       ${b.banned ? '' : `<button type="button" class="btn sell small" data-p="ban" data-id="${esc(b.id)}" data-name="${esc(b.name)}">Sperren</button>`}
     </div></td></tr>`).join('');
-  return `<div class="card"><h2 class="card-h">Bot-Erkennung <button type="button" class="btn ghost small" data-a="botReload">Aktualisieren</button></h2><div class="body">${head}
+  return `${agentKeysHtml()}<div class="card"><h2 class="card-h">Bot-Erkennung <button type="button" class="btn ghost small" data-a="botReload">Aktualisieren</button></h2><div class="body">${head}
     ${bots.list.length ? `<div class="scroll-x"><table><thead><tr><th>Spieler</th><th class="num">Punkte</th><th>Stufe</th><th>Auffälligkeiten</th><th>Aktionen</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">Keine auffälligen Konten.</p>'}
     </div></div>
     <div class="card"><h2 class="card-h">Letzte Meldungen</h2><div class="body">${(bots.log ?? []).map((e) => `<p class="small">${when(e.ts)} – <b>${esc(e.name)}</b> (${int(e.score)} P.): ${esc(e.signals.join(' · '))}</p>`).join('') || '<p class="muted">Keine.</p>'}</div></div>
     <div class="card"><h2 class="card-h">Woran Bots erkannt werden</h2><div class="body small"><ul>${Object.values(bots.signals ?? {}).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
     <p class="muted">Einzelne Signale reichen nicht für einen Verdacht – erst mehrere zusammen. Wer die Menschen-Bestätigung besteht, verliert den Großteil der Punkte.</p></div></div>`;
+}
+/** KI-Agenten (MCP): aktive Zugangsschlüssel aller Spieler, Widerrufen */
+function agentKeysHtml() {
+  const k = agentKeys;
+  if (!k) return '';
+  const state = !k.enabled ? '<span class="badge-s">aus</span>' : k.trade ? '<span class="badge-s div">Lesen + Handeln</span>' : '<span class="badge-s halt">nur Lesen</span>';
+  const rows = k.list.map((x) => `<tr><td><b>${esc(x.player)}</b>${x.banned ? ' <span class="badge-s short">gesperrt</span>' : ''}${x.agent ? ` <span class="agent-badge" title="Kennzeichen „Agent“ in der Rangliste">${icon('chip')}<span>Agent</span></span>` : ''}</td>
+    <td>${esc(x.name)}<small class="block muted"><code>${esc(x.prefix)}…</code> · erstellt ${dateY(x.created)}</small></td>
+    <td><span class="badge-s ${x.scope === 'trade' ? 'halt' : ''}">${esc(x.scopeLabel)}</span></td>
+    <td class="small">${x.lastUsed ? ago(x.lastUsed) : 'nie'}</td><td class="num">${int(x.calls)}</td><td class="num">${int(x.orders)}</td><td class="num">${int(x.sessions)}</td>
+    <td><button type="button" class="btn sell small" data-a="keyRevoke" data-id="${esc(x.id)}" data-name="${esc(x.name)}" data-player="${esc(x.player)}">Widerrufen</button></td></tr>`).join('');
+  return `<div class="card" id="agentKeysAdmin"><h2 class="card-h">${icon('chip')} KI-Agenten (MCP) ${state}</h2><div class="body">
+    <p class="small">Spieler können im Profil Zugangsschlüssel für KI-Agenten erzeugen (Endpunkt <code>/mcp</code>). Je Schlüssel höchstens <b>${int(k.rateLimit)}</b> Aufrufe und <b>${int(k.orderLimit)}</b> Orders pro Minute;
+      erlaubte Browser-Origins: ${k.origins.length ? k.origins.map((o) => `<code>${esc(o)}</code>`).join(', ') : 'keine (nur Programme und Kommandozeile)'} (${goSet('safety', 'Einstellungen → KI-Agenten')}).
+      MCP-Aufrufe bekommen keine Bot-Punkte und keine Menschen-Bestätigung – sie sind erklärte Automatisierung und in der Rangliste als „Agent“ gekennzeichnet. Jede Order über MCP steht im Protokoll.</p>
+    ${k.list.length ? `<div class="scroll-x"><table><thead><tr><th>Spieler</th><th>Schlüssel</th><th>Umfang</th><th>Zuletzt benutzt</th><th class="num">Aufrufe</th><th class="num">Orders</th><th class="num">Sitzungen</th><th><span class="sr">Aktionen</span></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">Keine aktiven Schlüssel.</p>'}
+  </div></div>`;
+}
+async function keyRevoke(a) {
+  if (!(await ask({ title: `Schlüssel „${a.dataset.name}“ von ${a.dataset.player} widerrufen?`, text: 'Der Agent verliert sofort den Zugang. Der Spieler wird benachrichtigt.', ok: 'Widerrufen', danger: true }))) return;
+  try { await api(`/api/admin/keys/${encodeURIComponent(a.dataset.id)}/revoke`, { method: 'POST', body: {} }); toast('Schlüssel widerrufen.', 'ok'); loadBots(); } catch (e) { toast(e.message, 'err'); }
 }
 async function botAction(a) {
   const id = a.dataset.id;
@@ -1056,6 +1079,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'bugReload') loadBugs();
   else if (act === 'botReload') loadBots();
   else if (['botOk', 'botWatch', 'botReset'].includes(act)) botAction(a);
+  else if (act === 'keyRevoke') keyRevoke(a);
   else if (act === 'bugShow') showBug(a.dataset.id);
   else if (act === 'goPlayers') { sec = 'players'; render(); }
   else if (act === 'invRevoke') {
