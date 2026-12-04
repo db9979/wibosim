@@ -103,7 +103,7 @@ test('Entfallene bedingte Order (Position schon weg) wird auch im gespeicherten 
   g.flush(true);
   assert.equal(g.ex.condOrders.length, 1);
   g.dirtyPlayers.clear();
-  s.last = s.last * 0.9;   // Auslöser erreicht → Stopp entfällt mangels Position
+  g.ex.condOrders[0].trigger = s.last * 10;   // Auslöser sicher erreicht (Bots bewegen den Kurs im Takt) → Stopp entfällt mangels Position
   g.ex.tick(1000);
   assert.equal(g.ex.condOrders.length, 0);
   assert.ok(g.dirtyPlayers.has(a.id), 'Konto zum Speichern vorgemerkt');
