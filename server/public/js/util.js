@@ -149,6 +149,52 @@ export function patch(el, html) {
   return true;
 }
 
+/** Text nur setzen, wenn er sich ändert (jede Zuweisung ersetzt sonst den Textknoten und erzwingt ein neues Layout) */
+export function setText(el, s) {
+  if (el && el.textContent !== s) el.textContent = s;
+}
+
+/**
+ * Welche Zeilen einer Liste müssen neu? null = alles neu aufbauen (andere Zeilen, Reihenfolge oder Köpfe),
+ * sonst die Indizes der Zeilen, deren Endzellen (`tail`) sich geändert haben.
+ * @param {{k: string, head: string, tail: string}[]|undefined} prev @param {{k: string, head: string, tail: string}[]} items
+ * @returns {number[]|null}
+ */
+export function rowPlan(prev, items) {
+  if (!prev || prev.length !== items.length) return null;
+  const out = [];
+  for (let i = 0; i < items.length; i++) {
+    const a = prev[i], b = items[i];
+    if (a.k !== b.k || a.head !== b.head) return null;
+    if (a.tail !== b.tail) { if (!a.tail || !b.tail) return null; out.push(i); }
+  }
+  return out;
+}
+
+/**
+ * Tabellenkörper aus Zeilen {k, head, tail} (head: `<tr …><td>…</td>`, tail: die übrigen Zellen) zeichnen.
+ * Bleiben Schlüssel und Köpfe gleich (laufende Kursänderungen), werden nur die Endzellen der geänderten
+ * Zeilen ersetzt statt der ganzen Liste – wichtig für lange Listen, die jede Sekunde aktualisiert werden.
+ * @param {HTMLElement|null} el @param {{k: string, head: string, tail: string}[]} items
+ */
+export function patchRows(el, items) {
+  if (!el) return false;
+  const plan = el.children.length === (el._rows?.length ?? -1) ? rowPlan(el._rows, items) : null;
+  const html = items.map((r) => `${r.head}${r.tail}${r.tail ? '</tr>' : ''}`).join('');
+  if (!plan) { el._rows = items; return patch(el, html); }
+  if (!plan.length) return false;
+  const cells = (h) => { const t = document.createElement('tr'); t.innerHTML = h; return [...t.cells]; };
+  for (const i of plan) {
+    const tr = el.children[i];
+    // Endzellen enthalten nur Text (Kurs, Veränderung) – keine Bedienelemente, deren Fokus verloren ginge
+    for (let m = cells(el._rows[i].tail).length; m > 0 && tr.cells.length; m--) tr.deleteCell(-1);
+    tr.append(...cells(items[i].tail));
+  }
+  el._rows = items;
+  el._html = html;
+  return true;
+}
+
 /**
  * Höhe eines Bereichs halten, der sich laufend ändert (Hinweise, Orderbuch …): Er darf wachsen,
  * schrumpft aber nicht zurück, solange `key` gleich bleibt – so hüpft darunter nichts mehr.

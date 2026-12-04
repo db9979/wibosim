@@ -5,7 +5,7 @@ import { S, sub, changed, loggedIn } from './js/state.js';
 import { api, connect, on, request, getToken, setToken, conn, reconnectNow } from './js/net.js';
 import { toast, openModal, closeAllModals, browserNotify, afterHistory } from './js/ui.js';
 import { initNavFit, navFitCurrent } from './js/navfit.js';
-import { esc, $, $$, num, int, eur, pct, chg, countdown, now, when, time, syncClock, store, setRivals } from './js/util.js';
+import { esc, $, $$, num, int, eur, pct, chg, countdown, now, when, time, syncClock, store, setRivals, setText } from './js/util.js';
 import { initTrade, selectSymbol, subscribe, loadCompany, loadChart, tradeHooks, consumeFill } from './js/trade.js';
 import { queueFill } from './js/fills.js';
 import { showDelisted } from './js/delisted.js';
@@ -137,12 +137,12 @@ function renderHeader() {
   if (!m) return;
   const ph = $('#phase');
   ph.dataset.phase = m.after ? 'evening' : m.phase;
-  $('#phaseLabel').textContent = m.after ? m.label : PHASE_SHORT[m.phase] ?? m.label;
+  setText($('#phaseLabel'), m.after ? m.label : PHASE_SHORT[m.phase] ?? m.label);
   const idx = m.index;
   $('#hIndex').innerHTML = `${num(idx.value, 0)} ${chg(idx.change)}`;
-  $('#seasonLbl').textContent = `Saison ${m.season?.n ?? ''}`;
+  setText($('#seasonLbl'), `Saison ${m.season?.n ?? ''}`);
   $('#repSeason').hidden = !m.reportingSeason;
-  $('#timeMode').textContent = S.info?.timeModes?.[m.timeMode] ?? m.timeMode;
+  setText($('#timeMode'), S.info?.timeModes?.[m.timeMode] ?? m.timeMode);
   const po = m.politics;
   const gov = $('#hGov');
   if (po && gov) {
@@ -150,7 +150,7 @@ function renderHeader() {
     const html = `${esc(coal)} · ${esc(po.rating ?? '–')}${po.noConfidence ? ' · <span class="warn">MV</span>' : ''}`;
     if (gov._h !== html) { gov.innerHTML = html; gov._h = html; }
     $('#govStat').setAttribute('aria-label', `Regierung ${coal}, Rating ${po.rating ?? 'unbekannt'}${po.electionAt ? `, Wahl ${when(po.electionAt)}` : ''}${po.noConfidence ? ', Misstrauensvotum läuft' : ''}`);
-    $('#govSub').textContent = po.electionAt && po.electionAt > now() ? `Wahl in ${countdown(po.electionAt - now())}` : 'Regierung';
+    setText($('#govSub'), po.electionAt && po.electionAt > now() ? `Wahl in ${countdown(po.electionAt - now())}` : 'Regierung');
   }
   tickClock();
 }
@@ -220,17 +220,17 @@ function tickClock() {
     else if (m.phase === 'closing') sub = `endet in ca. ${countdown(left)} (zufällig)`;
     if (conn.state !== 'open') sub = 'keine Verbindung – Kurse nicht aktuell';
     $('#phase').classList.toggle('stale', conn.state !== 'open');
-    $('#phaseSub').textContent = sub;
+    setText($('#phaseSub'), sub);
     $('#phase').setAttribute('aria-label', `${m.after ? m.label : PHASE_SHORT[m.phase]}, ${sub}`);
-    $('#hSeason').textContent = m.season ? `endet in ${countdown(m.season.endsAt - now())}` : '–';
-    if (m.politics?.electionAt && m.politics.electionAt > now()) $('#govSub').textContent = `Wahl in ${countdown(m.politics.electionAt - now())}`;
+    setText($('#hSeason'), m.season ? `endet in ${countdown(m.season.endsAt - now())}` : '–');
+    if (m.politics?.electionAt && m.politics.electionAt > now()) setText($('#govSub'), `Wahl in ${countdown(m.politics.electionAt - now())}`);
     const ban = $('#marketBanner');
     if (m.phase === 'closed' && m.after && m.afterEndsAt > now()) afterBanner(ban, m);
     else if (m.phase === 'closed') closedBanner(ban, m, nextOpen);
     else if (m.phase === 'preopen') preBanner(ban, m);
     else ban.hidden = true;
   }
-  for (const el of $$('.cd[data-until]')) el.textContent = countdown(Number(el.dataset.until) - now());
+  for (const el of $$('.cd[data-until]')) setText(el, countdown(Number(el.dataset.until) - now()));
 }
 
 function renderUser() {

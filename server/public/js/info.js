@@ -13,7 +13,7 @@ import { logo } from './logos.js';
 import { badge, logoBadge, kindChip } from './badges.js';
 import { openAlerts } from './alerts.js';
 import { loadEnergy, energyCached, energyHtml, paintEnergy } from './energy.js';
-import { dayAxis, dayHover } from './days.js';
+import { dayAxis, dayHover, dayLbl } from './days.js';
 import { formerHtml } from './chronicle.js';
 import { showDelisted } from './delisted.js';
 
@@ -245,7 +245,7 @@ const IPO_STATUS = { listed: ['badge-s div', 'notiert'], cancelled: ['badge-s ha
 function ipoHtml(v) {
   if (!v) return '<p class="muted">Lade …</p>';
   const open = v.pending.map((x) => `<article class="ipo">
-      <h3 class="h4 with-logo">${logo(x.symbol, { size: 32, name: x.name })}${esc(x.name)} <span class="muted">(${esc(x.symbol)}) · ${esc(x.sectorName ?? x.sector)}</span> <span class="badge-s auction">Zeichnung bis Tag ${int(x.closeDay)}</span></h3>
+      <h3 class="h4 with-logo">${logo(x.symbol, { size: 32, name: x.name })}${esc(x.name)} <span class="muted">(${esc(x.symbol)}) · ${esc(x.sectorName ?? x.sector)}</span> <span class="badge-s auction">Zeichnung bis ${dayLbl(x.closeDay)}</span></h3>
       <p class="small">${esc(x.desc)} Sitz: ${esc(x.hq)}, gegründet ${esc(x.founded)}, ${int(x.employees)} Beschäftigte.</p>
       ${x.news ? `<p class="small muted">Anlass: eine echte Meldung – „${esc(x.news)}“. Das Unternehmen in Wiborien ist frei erfunden.</p>` : ''}
       <dl class="kv-row">
@@ -471,7 +471,7 @@ export function initInfo() {
   });
   on('delisted', () => { S.former = null; if (S.view === 'news' && newsTab === 'former') loadFormer(); });
   on('ipo', (m) => {
-    if (m.ipo?.status === 'signup' && !S.ipo?.pending?.some((x) => x.id === m.ipo.id)) toast(`${m.ipo.name} geht an die Börse – Zeichnung bis Handelstag ${m.ipo.closeDay}.`, 'gold', { title: 'Neuer Börsengang' });
+    if (m.ipo?.status === 'signup' && !S.ipo?.pending?.some((x) => x.id === m.ipo.id)) toast(`${m.ipo.name} geht an die Börse – Zeichnung bis ${dayLbl(m.ipo.closeDay)}.`, 'gold', { title: 'Neuer Börsengang' });
     loadIpo();
   });
   sub('news events', () => { if (S.view === 'news' && newsTab !== 'macro') renderNews(); });

@@ -3,7 +3,7 @@ import { S, sub, changed, loggedIn, activePortfolio } from './state.js';
 import { request, on } from './net.js';
 import { CandleChart, paint, curveChart, lineChart } from './charts.js';
 import { toast, ask, gl, coarse } from './ui.js';
-import { esc, $, $$, num, int, eur, compact, pct, frac, chg, dirCls, arrow, countdown, now, when, time, timeS, date, ago, patch, player, meter, safeUrl, store, keepHeight } from './util.js';
+import { esc, $, $$, num, int, eur, compact, pct, frac, chg, dirCls, arrow, countdown, now, when, time, timeS, date, ago, patch, patchRows, player, meter, safeUrl, store, keepHeight } from './util.js';
 import { icon } from './icons.js';
 import { logo } from './logos.js';
 import { newsCat, NEWS_CATS } from './newscat.js';
@@ -41,6 +41,11 @@ let navigate = () => {};
 let lastNewsId = null;
 
 export const ticker = (sym = S.symbol) => S.tickerMap.get(sym);
+const narrow = () => matchMedia('(max-width: 760px)').matches;
+const tradeView = () => S.view === 'markt' || S.view === 'handeln';
+/** Marktliste bzw. Aktie/Ticket gerade sichtbar? (gleiche Regeln wie style.css: body[data-view] und Handy-Breite) */
+const listShown = () => tradeView() && !(S.view === 'handeln' && narrow());
+const stockShown = () => tradeView() && !(S.view === 'markt' && narrow());
 
 // ================================================================ Marktliste
 function statusBadges(t, { long = false } = {}) {
@@ -96,35 +101,36 @@ function renderMarketList() {
     const extra = kindOf(t) === 'bond' ? `<small class="yl">Rendite ${num(t.yield, 2)} % · Dur. ${num(t.duration, 1)}</small>`
       : kindOf(t) === 'etf' ? `<small class="yl">NAV ${num(t.nav)} · Kosten ${num(t.ter * 100, 2)} % p. a.</small>` : '';
     const fav = wl.has(t.symbol);
-    return `<tr class="${t.symbol === S.symbol ? 'sel' : ''} ${blocked ? 'dim' : ''}" data-sym="${esc(t.symbol)}">
-      <td><button type="button" class="wl-btn${fav ? ' on' : ''}" data-act="wl" data-sym="${esc(t.symbol)}" data-k="wl-${esc(t.symbol)}" aria-pressed="${fav}" aria-label="${esc(t.symbol)} ${fav ? 'von der Merkliste entfernen' : 'auf die Merkliste'}" title="${fav ? 'Gemerkt' : 'Merken'}">${icon('star')}</button><button type="button" class="sym-btn has-logo" data-act="sym" data-sym="${esc(t.symbol)}" data-k="sym-${esc(t.symbol)}" aria-label="${esc(t.symbol)} ${esc(t.name)} anzeigen">${logo(t.symbol, { size: 28, name: t.name })}<span class="sym-txt"><b>${esc(t.symbol)}</b>${rules?.symbols?.includes(t.symbol) ? ' <span class="badge-s battle" title="Im Battle handelbar">Battle</span>' : ''}<small>${esc(t.name)}</small>${extra}</span></button><div class="badges">${statusBadges(t)}</div>${ind}</td>
-      <td class="num ${flash}">${num(t.last)}</td>
-      <td class="num">${chg(t.change)}</td></tr>`;
+    // Kopf (Logo, Name, Hinweise) und Kurszellen getrennt: ändern sich nur Kurse, ersetzt patchRows nur diese Zellen
+    return { k: t.symbol, head: `<tr class="${t.symbol === S.symbol ? 'sel' : ''} ${blocked ? 'dim' : ''}" data-sym="${esc(t.symbol)}">
+      <td><button type="button" class="wl-btn${fav ? ' on' : ''}" data-act="wl" data-sym="${esc(t.symbol)}" data-k="wl-${esc(t.symbol)}" aria-pressed="${fav}" aria-label="${esc(t.symbol)} ${fav ? 'von der Merkliste entfernen' : 'auf die Merkliste'}" title="${fav ? 'Gemerkt' : 'Merken'}">${icon('star')}</button><button type="button" class="sym-btn has-logo" data-act="sym" data-sym="${esc(t.symbol)}" data-k="sym-${esc(t.symbol)}" aria-label="${esc(t.symbol)} ${esc(t.name)} anzeigen">${logo(t.symbol, { size: 28, name: t.name })}<span class="sym-txt"><b>${esc(t.symbol)}</b>${rules?.symbols?.includes(t.symbol) ? ' <span class="badge-s battle" title="Im Battle handelbar">Battle</span>' : ''}<small>${esc(t.name)}</small>${extra}</span></button><div class="badges">${statusBadges(t)}</div>${ind}</td>`,
+      tail: `<td class="num ${flash}">${num(t.last)}</td><td class="num">${chg(t.change)}</td>` };
   };
+  const one = (k, html) => ({ k, head: html, tail: '' });
   renderIdxStrip();
   syncFilterControls();
-  const hiddenNote = hidden ? `<tr class="dim"><td colspan="3"><small>${hidden} weitere Werte im Battle-Modus „3 Aktien“ ausgeblendet – für alle Werte auf das Hauptdepot wechseln.</small></td></tr>` : '';
+  const hiddenNote = hidden ? [one('_hidden', `<tr class="dim"><td colspan="3"><small>${hidden} weitere Werte im Battle-Modus „3 Aktien“ ausgeblendet – für alle Werte auf das Hauptdepot wechseln.</small></td></tr>`)] : [];
   let rows;
   if (filterActive(mf)) {
     // Suche/Filter/Sortierung: flache Liste
     const list = sortTickers(filterTickers(visible, mf, { watch: watchSet(), sectorName }), mf.sort);
-    rows = list.length ? list.map(row).join('')
-      : `<tr class="dim"><td colspan="3"><p class="small">${mf.seg === 'watch' && !watchSet().size ? 'Deine Merkliste ist noch leer – tippe in der Liste auf den Stern neben einem Wert.' : 'Keine Treffer.'} <button type="button" class="linkish" data-act="mfReset">Filter zurücksetzen</button></p></td></tr>`;
+    rows = list.length ? list.map(row)
+      : [one('_none', `<tr class="dim"><td colspan="3"><p class="small">${mf.seg === 'watch' && !watchSet().size ? 'Deine Merkliste ist noch leer – tippe in der Liste auf den Stern neben einem Wert.' : 'Keine Treffer.'} <button type="button" class="linkish" data-act="mfReset">Filter zurücksetzen</button></p></td></tr>`)];
   } else {
     // Standard: Gruppen nach Anlageklasse, Aktien nach Segment (Leitindex, Mid, Small), einklappbar
     const groupKey = (t) => (kindOf(t) === 'stock' ? `stock:${t.seg ?? 'large'}` : kindOf(t));
     const keys = [...new Set([...GROUP_ORDER, ...visible.map(groupKey)])];
     const multi = keys.filter((k) => visible.some((t) => groupKey(t) === k)).length > 1;
-    rows = keys.map((k) => {
+    rows = keys.flatMap((k) => {
       const list = visible.filter((t) => groupKey(t) === k);
-      if (!list.length) return '';
-      if (!multi) return list.map(row).join('');
+      if (!list.length) return [];
+      if (!multi) return list.map(row);
       const closed = groupClosed.has(k);
       const shown = closed ? list.filter((t) => t.symbol === S.symbol) : list;
-      return `<tr class="grp"><th colspan="3" scope="colgroup"><button type="button" class="grp-btn" data-act="mgrp" data-g="${esc(k)}" data-k="grp-${esc(k)}" aria-expanded="${!closed}"><span aria-hidden="true">${closed ? '▸' : '▾'}</span> ${esc(groupName(k))} <span class="muted">(${list.length})</span></button></th></tr>${shown.map(row).join('')}`;
-    }).join('');
+      return [one(`grp:${k}`, `<tr class="grp"><th colspan="3" scope="colgroup"><button type="button" class="grp-btn" data-act="mgrp" data-g="${esc(k)}" data-k="grp-${esc(k)}" aria-expanded="${!closed}"><span aria-hidden="true">${closed ? '▸' : '▾'}</span> ${esc(groupName(k))} <span class="muted">(${list.length})</span></button></th></tr>`), ...shown.map(row)];
+    });
   }
-  patch($('#mlist'), rows + hiddenNote);
+  patchRows($('#mlist'), [...rows, ...hiddenNote]);
   const m = S.market;
   if (m) $('#marketMeta').textContent = dayLbl(m.day, { wd: true, year: false });
 }
@@ -262,6 +268,7 @@ function onBook(m) {
     if (last && last.t === m.candle.t) c[c.length - 1] = m.candle;
     else if (!last || m.candle.t > last.t) { c.push(m.candle); if (c.length > 500) c.shift(); }
   }
+  if (!stockShown()) return;   // Daten sind gemerkt, go() zeichnet beim Wechsel in den Handel
   renderBook();
   if (range === '1T') drawChart();
 }
@@ -352,7 +359,7 @@ function drawChart() {
     xLabel: minute ? (b) => `${barLbl(b.day, b.t)} ${time(b.t)}` : (b) => barLbl(b.day, b.ts),
     tipTitle: minute
       ? (b) => `${cd.dated ? date(b.t) : `Tag ${b.day}`} ${time(b.t)} Uhr`
-      : (b) => `${cd.dated ? `${span(b)} · T${b.day}${multi(b) ? `–${b.dayTo}` : ''}` : `Tag ${b.day}${multi(b) ? `–${b.dayTo}` : ''}`}${b.live ? ' (läuft)' : ''}`,
+      : (b) => `${cd.dated ? span(b) : `Tag ${b.day}${multi(b) ? `–${b.dayTo}` : ''}`}${b.live ? ' (läuft)' : ''}`,
     empty: cd.from === null ? 'Noch keine abgeschlossenen Handelstage – längere Zeiträume füllen sich ab dem ersten Handelsschluss. Mit 1T siehst du den heutigen Verlauf.' : 'Keine Kursdaten in diesem Zeitraum',
   });
   if (!bars.length) { note.textContent = ''; patch(stats, ''); return; }
@@ -567,7 +574,7 @@ function companyHtml(c) {
   const office = S.government?.me?.office ?? S.profile?.office;
   const conflict = office?.sectors?.includes(c.sector);
   const policy = (c.policy ?? []).length
-    ? `<h3 class="h4">Wirkung beschlossener Gesetze</h3><ul class="plain">${c.policy.map((p) => `<li>${esc(p.bill)}: <span class="${dirCls(p.pct)}">${pct(p.pct, 1)}</span> auf den Gewinn ab Tag ${int(p.startDay)}</li>`).join('')}</ul>` : '';
+    ? `<h3 class="h4">Wirkung beschlossener Gesetze</h3><ul class="plain">${c.policy.map((p) => `<li>${esc(p.bill)}: <span class="${dirCls(p.pct)}">${pct(p.pct, 1)}</span> auf den Gewinn ab ${dayLbl(p.startDay)}</li>`).join('')}</ul>` : '';
   return `
   ${corpHtml(c)}
   ${creditHtml(c)}
@@ -1728,8 +1735,15 @@ export function initTrade(nav) {
     if (n && (n.symbol === S.symbol || n.affected?.includes(S.symbol)) && n.id !== lastNewsId) { lastNewsId = n.id; loadCompany(); }
   });
   sub('market', () => { if (stab === 'company' && S.company?.kind && S.company.kind !== 'stock' && S.company.symbol === S.symbol) renderStabs(); });
-  sub('market', () => { renderMarketList(); renderStock(); updateTicket(); chartTick(); drawChart(); if (!v('oPrice').value || v('oPrice')._auto) syncTicketDefaults(false); });
-  sub('portfolio account profile government', () => { updateTicket(); renderMarketList(); });
+  // Nur zeichnen, was zu sehen ist: In anderen Ansichten (Depot, Mein Tag …) ist der Handelsbereich ausgeblendet –
+  // go() zeichnet beim Zurückwechseln alles neu. Am Handy zeigt „Markt“ nur die Liste, „Handeln“ nur Aktie und Ticket.
+  sub('market', () => {
+    chartTick();
+    if (listShown()) renderMarketList();
+    if (stockShown()) { renderStock(); updateTicket(); drawChart(); }
+    if (!v('oPrice').value || v('oPrice')._auto) syncTicketDefaults(false);
+  });
+  sub('portfolio account profile government', () => { if (stockShown()) updateTicket(); if (listShown()) renderMarketList(); });
   sub('pending', renderMyOrders);
   sub('simple', () => { typeOptions(); updateTicket(); });
   syncTicketDefaults(true);

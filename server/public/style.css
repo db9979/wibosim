@@ -3252,3 +3252,19 @@ ul.events .ev-x { min-width: 0; }
   .ca-box .kpis > div { min-width: 0; }
   .ca-lbl { font-size: 12px; }
 }
+
+/* ---------- Client-Prüfung: Leistung (Dauer-Animationen) */
+/* Live-Punkt im Laufband: Puls über transform/opacity (läuft auf der Grafikkarte) statt box-shadow, das in jedem Bild neu gemalt wird */
+.tk-live i { position: relative; box-shadow: none; animation: none; }
+.tk-live i::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: inherit; animation: tk-ring 1.6s ease-out infinite; }
+@keyframes tk-ring { 0% { transform: scale(1); opacity: .75; } 70%, 100% { transform: scale(2.75); opacity: 0; } }
+/* SVG-Animationen laufen nicht auf der Grafikkarte (Layout in jedem Bild). Dauerhaft sichtbare Stellen – der Phasenhinweis
+   oben steht bei geschlossener Börse stundenlang, der Glanz auf Firmenlogos – nur ein paar Runden animieren. */
+#marketBanner .ah-art * { animation-iteration-count: 3 !important; }
+.tlogo.l3d .l3d-shine rect { animation-iteration-count: 3; }
+@media (prefers-reduced-motion: reduce) { .tk-live i::after { animation: none; display: none; } }
+/* Fehlende unsichtbare Trefferflächen am Finger (Stern im Posteingang, betroffene Werte unter Meldungen) */
+@media (pointer: coarse) {
+  .ib-star, .n-affb { position: relative; }
+  :is(.ib-star, .n-affb)::before { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 40px); transform: translate(-50%, -50%); }
+}

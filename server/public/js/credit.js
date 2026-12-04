@@ -64,7 +64,7 @@ export function creditHtml(c) {
       ${kpi('KBV', k.pb === null ? 'n. a.' : num(k.pb, 2), 'KBV', k.pb !== null && k.pb < 1 ? 'unter Buchwert' : '')}
       ${lev}${icr}
     </div>
-    <p class="muted small">${esc(k.profile)}.${k.rateSens < -0.005 ? ` Hohe Schulden: Leitzins +1 Pp. kostet rund ${num(Math.abs(k.rateSens) * 100, 1)} % Gewinn zusätzlich.` : ''}${k.defaulted ? ` <b class="down">Ausfall an Tag ${int(k.defaulted)}</b> – nach Schuldenschnitt saniert.` : ''}</p>
+    <p class="muted small">${esc(k.profile)}.${k.rateSens < -0.005 ? ` Hohe Schulden: Leitzins +1 Pp. kostet rund ${num(Math.abs(k.rateSens) * 100, 1)} % Gewinn zusätzlich.` : ''}${k.defaulted ? ` <b class="down">Ausfall am ${dayLbl(k.defaulted)}</b> – nach Schuldenschnitt saniert.` : ''}</p>
     ${streakLine}${hit}
     ${o ? `<p class="ol-own">${gl('Branchenausblick')} ${esc(o.name)}: <b class="${dirCls(dz(o.total))}">${arrow(dz(o.total))} ${pp(o.total)} (${word(o.total)})</b> <small class="muted">${why(o)}</small></p>` : ''}
     ${bonds ? `<h4 class="h5">${gl('Unternehmensanleihe', 'Anleihen')} des Unternehmens</h4><ul class="plain small">${bonds}</ul>` : ''}
@@ -234,6 +234,6 @@ export function corpBondHtml(c) {
       <div><small>Staatsrendite gl. Laufzeit</small><b>${num(k.govYield, 2)} %</b></div>
       ${m ? (m.bank ? `<div><small>Eigenkapitalquote</small><b>${frac(m.eqRatio, 1)}</b></div>` : `<div><small>${gl('Verschuldungsgrad', 'Nettoschulden/EBITDA')}</small><b>${m.lev === null ? 'n. a.' : xTimes(m.lev)}</b></div><div><small>${gl('Zinsdeckung')}</small><b>${m.icr === null ? 'hoch' : xTimes(m.icr)}</b></div>`) : ''}
     </div>
-    <p class="muted small">Rendite = Staatsrendite + Risikoaufschlag nach Rating. ${k.highYield ? '<b>Hochzins:</b> hoher Kupon, aber echtes Ausfallrisiko – ' : ''}Herabstufungen weiten den Aufschlag und drücken den Kurs, in schlechter Marktstimmung werden alle Aufschläge breiter. Fällt der Emittent aus (Rating D), wird die Anleihe zum ${gl('Ausfall', 'Restwert')} (20–50 % des Nennwerts) abgewickelt.${d ? ` Letzter Ausfall: Tag ${int(d.day)}, Restwert ${frac(d.recovery, 0)}.` : ''}</p>
+    <p class="muted small">Rendite = Staatsrendite + Risikoaufschlag nach Rating. ${k.highYield ? '<b>Hochzins:</b> hoher Kupon, aber echtes Ausfallrisiko – ' : ''}Herabstufungen weiten den Aufschlag und drücken den Kurs, in schlechter Marktstimmung werden alle Aufschläge breiter. Fällt der Emittent aus (Rating D), wird die Anleihe zum ${gl('Ausfall', 'Restwert')} (20–50 % des Nennwerts) abgewickelt.${d ? ` Letzter Ausfall: ${dayLbl(d.day)}, Restwert ${frac(d.recovery, 0)}.` : ''}</p>
     ${m ? historyHtml(m, { key: `bond-hist-${k.issuer}`, title: `Historie des Emittenten ${k.issuerName}` }) : ''}`;
 }
