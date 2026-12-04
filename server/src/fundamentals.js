@@ -44,8 +44,8 @@ export function fundamentalValue(s, ctx) {
   const fwdEps = f.consensus * 4 * (1 + sec.rateEps * ((ctx.baseRate ?? ctx.rateEff) - NEUTRAL_RATE));
   const policy = Math.exp((f.policy ?? []).reduce((a, p) => a + p.log, 0));
   const expect = ctx.expect?.[s.sector] ?? 1;
-  // Öl und Dollar wirken auf die Gewinne (Kosten bzw. Exporterlöse), der Länderrisikoaufschlag auf Banken (Anleihebestände, Refinanzierung)
-  const ext = Math.exp((sec.oil ?? 0) * (ctx.oil ?? 0) + (sec.fx ?? 0) * (ctx.usd ?? 0) + (sec.sov ?? 0) * Math.max(0, ctx.risk ?? 0));
+  // Öl, Gas und Dollar wirken auf die Gewinne (Kosten bzw. Exporterlöse), der Länderrisikoaufschlag auf Banken (Anleihebestände, Refinanzierung)
+  const ext = Math.exp((sec.oil ?? 0) * (ctx.oil ?? 0) + (s.gasSens ?? sec.gas ?? 0) * (ctx.gas ?? 0) + (sec.fx ?? 0) * (ctx.usd ?? 0) + (sec.sov ?? 0) * Math.max(0, ctx.risk ?? 0));
   return Math.max(0.5, fwdEps * valuationPe(s, ctx.rateEff) * policy * expect * ext) + accruedDividend(s, ctx.day, ctx.quarterDays);
 }
 

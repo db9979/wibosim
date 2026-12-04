@@ -9,18 +9,18 @@
 //   Seine Antwort wird streng geprüft; bei Fehlern, Zeitüberschreitung oder Unsinn gilt das Regelwerk.
 //
 // Ergebnis (beide Stufen gleich):
-//   { sentiment −1…1, sectors[], topics {oil, rates, inflation, usd, gold, risk, tariffs, labor, growth} je −1…1,
+//   { sentiment −1…1, sectors[], topics {oil, gas, rates, inflation, usd, gold, risk, tariffs, labor, growth, crypto} je −1…1,
 //     strength 0…1, relevant, reasons[] (kurze deutsche Begründungen), by 'regeln'|'llm' }
-// Themen-Vorzeichen: + = „mehr davon“ (Ölpreis höher, Zinsen höher, mehr Risiko, mehr Zölle, bessere Beschäftigung, mehr Wachstum).
+// Themen-Vorzeichen: + = „mehr davon“ (Ölpreis höher, Gaspreis höher, Zinsen höher, mehr Risiko, mehr Zölle, bessere Beschäftigung, mehr Wachstum).
 
 import { SECTORS } from './world.js';
 
 export const TOPICS = {
-  oil: 'Ölpreis', rates: 'Zinsen', inflation: 'Inflation', usd: 'Dollar', gold: 'Goldpreis',
+  oil: 'Ölpreis', gas: 'Gaspreis', rates: 'Zinsen', inflation: 'Inflation', usd: 'Dollar', gold: 'Goldpreis',
   risk: 'Krisenrisiko', tariffs: 'Zölle/Handelsstreit', labor: 'Arbeitsmarkt', growth: 'Konjunktur', crypto: 'Krypto',
 };
 // Wirkung eines steigenden Themas auf die allgemeine Börsenstimmung
-const TOPIC_POLARITY = { oil: -0.5, rates: -0.5, inflation: -0.6, usd: 0, gold: 0, risk: -1, tariffs: -0.8, labor: 1, growth: 1, crypto: 0 };
+const TOPIC_POLARITY = { oil: -0.5, gas: -0.4, rates: -0.5, inflation: -0.6, usd: 0, gold: 0, risk: -1, tariffs: -0.8, labor: 1, growth: 1, crypto: 0 };
 
 // ------------------------------------------------------------ Wortzerlegung
 const UMLAUT = /[^a-z0-9äöüß%]+/g;
@@ -114,6 +114,7 @@ const UP = lex({
   'hebt': 1, 'anheben': 1, 'anhebung*': 1, 'angehoben': 1, 'verteuer*': 1, 'teurer': 1, 'zieht an': 1, 'ziehen an': 1, 'plus': 0.8,
   'wächst': 1, 'wachsen': 1, 'gewachsen': 1, 'zunahme': 1, 'nimmt zu': 1, 'nehmen zu': 1, 'aufwärts': 1, 'kräftiger': 0.6, 'stärker': 0.6,
   'gewinnt': 0.8, 'gewinnen': 0.8, 'aufwertung*': 1, 'wertet auf': 1, 'werten auf': 1, 'aufgewertet': 1, 'festigt sich': 0.6, 'festigen sich': 0.6, 'höhenflug': 1,
+  'gefüllt': 0.6, 'randvoll': 1, 'aufgefüllt': 0.8, 'füllen sich': 0.8, 'füllt sich': 0.8,
   'verschärf*': 1, 'droht': 0.6, 'drohen': 0.6, 'ausgeweitet': 0.8, 'hellt sich auf': 0.8, 'hellen sich auf': 0.8, 'aufgehellt': 0.8,
 });
 const DOWN = lex({
@@ -123,6 +124,7 @@ const DOWN = lex({
   'bricht ein': 1.3, 'brechen ein': 1.3, 'eingebrochen': 1.3, 'einbruch': 1.3, 'verbillig*': 1, 'billiger': 1, 'günstiger': 0.8,
   'schrumpft': 1, 'schrumpfen': 1, 'geschrumpft': 1, 'gibt nach': 0.8, 'geben nach': 0.8, 'schwächt sich ab': 0.8, 'schwächen sich ab': 0.8, 'abgeschwächt': 0.8, 'flaut ab': 0.8, 'flauen ab': 0.8, 'abgeflaut': 0.8, 'nachgegeben': 0.8, 'tiefststand': 1.2,
   'jahrestief': 1.2, 'mehrjahrestief': 1.2, 'abschwächung': 0.8, 'schwächer': 0.8, 'verliert': 1, 'verlieren': 1, 'verloren': 1,
+  'leeren sich': 1, 'leert sich': 1, 'geleert': 0.8, 'leer': 0.8, 'halbleer': 0.6,
   'kürzt': 1, 'kürzen': 1, 'gekürzt': 1, 'kürzung*': 1, 'drosselt': 1, 'drosseln': 1, 'gedrosselt': 1, 'abnahme': 1, 'nimmt ab': 1,
   'entspannt': 0.8, 'entspannung': 0.8, 'lockert': 0.8, 'lockerung*': 0.8, 'niedriger': 0.8, 'abwärts': 1, 'stagniert': 0.4,
   'unter druck': 0.8, 'geht zurück': 1, 'gehen zurück': 1, 'ging zurück': 1, 'gingen zurück': 1, 'zurückgegangen': 1, 'trübt sich ein': 0.8, 'trüben sich ein': 0.8, 'eingetrübt': 0.8,
@@ -133,9 +135,20 @@ const TOPIC_WORDS = lex({
   'ölpreis*': { t: 'oil' }, '*ölpreis': { t: 'oil' }, '*ölpreise': { t: 'oil' }, 'rohöl*': { t: 'oil' }, 'erdöl*': { t: 'oil' },
   'öl': { t: 'oil' }, 'brent': { t: 'oil' }, 'wti': { t: 'oil' }, 'opec*': { t: 'oil', cartel: true }, 'petrolia*': { t: 'oil', cartel: true }, 'barrel': { t: 'oil' },
   '*spritpreis*': { t: 'oil', w: 0.6 }, '*benzinpreis*': { t: 'oil', w: 0.6 }, 'heizöl*': { t: 'oil', w: 0.6 },
-  '*gaspreis*': { t: 'oil', w: 0.5 }, '*energiepreis*': { t: 'oil', w: 0.6 }, '*strompreis*': { t: 'oil', w: 0.3 },
+  '*energiepreis*': { t: 'oil', w: 0.6 },
   'förderkürzung*': { t: 'oil', dir: 1, w: 1.2 }, 'förderstopp': { t: 'oil', dir: 1, w: 1.2 }, 'lieferstopp': { t: 'oil', dir: 1, w: 0.8 },
   'fördermenge*': { t: 'oil', supply: true }, 'förderung': { t: 'oil', supply: true, weak: true }, 'produktionskürzung*': { t: 'oil', dir: 1, w: 0.6, weak: true },
+  // Erdgas (eigenes Thema). Speicherfüllstand und Lieferungen wirken umgekehrt: mehr Gas im Speicher → billiger.
+  // Gaspreisbremse/Gasumlage betreffen den Preis für Verbraucher – schwach, mit fester Richtung.
+  'gaspreisbremse*': { t: 'gas', dir: -1, w: 0.4 }, 'gasumlage*': { t: 'gas', dir: 1, w: 0.4 },
+  'gaspreisanstieg*': { t: 'gas', dir: 1 }, 'gaspreisrückgang': { t: 'gas', dir: -1 },
+  'gaspreis': { t: 'gas' }, 'gaspreise': { t: 'gas' }, 'gaspreisen': { t: 'gas' }, '*gaspreis': { t: 'gas' }, '*gaspreise': { t: 'gas' }, '*gaspreisen': { t: 'gas' },
+  'erdgas*': { t: 'gas' }, 'gas': { t: 'gas', w: 0.8 }, 'gasmarkt*': { t: 'gas', w: 0.8 }, 'heizkosten': { t: 'gas', w: 0.5 }, '*strompreis*': { t: 'gas', w: 0.3 },
+  'gasspeicher*': { t: 'gas', invert: true }, 'speicherfüllstand*': { t: 'gas', invert: true },
+  'gasmangel*': { t: 'gas', dir: 1 }, 'gasknappheit': { t: 'gas', dir: 1 }, 'gasnotstand': { t: 'gas', dir: 1, w: 1.2 }, 'gaslieferstopp*': { t: 'gas', dir: 1, w: 1.2 },
+  'pipelinestörung*': { t: 'gas', dir: 1, w: 0.8 }, 'pipelineausfall': { t: 'gas', dir: 1, w: 0.8 },
+  'gaslieferung*': { t: 'gas', supply: true }, 'gasversorgung*': { t: 'gas', supply: true }, 'gasimport*': { t: 'gas', supply: true },
+  'lng*': { t: 'gas', supply: true }, 'flüssiggas*': { t: 'gas', supply: true }, 'pipeline*': { t: 'gas', supply: true, w: 0.6 },
   'zins': { t: 'rates' }, 'zinsen': { t: 'rates' }, '*zins': { t: 'rates' }, '*zinsen': { t: 'rates' }, 'leitzins*': { t: 'rates' },
   'zinserhöhung*': { t: 'rates', dir: 1 }, 'zinsanhebung*': { t: 'rates', dir: 1 }, 'zinsschritt*': { t: 'rates', dir: 1, w: 0.6 },
   'zinssenkung*': { t: 'rates', dir: -1 }, 'zinswende': { t: 'rates', dir: 1, w: 0.6 }, 'zinspause': { t: 'rates', dir: -1, w: 0.4 },
@@ -176,7 +189,7 @@ const TOPIC_WORDS = lex({
 const SECTOR_WORDS = {
   tech: ['chip*', '*chip', '*chips', 'halbleiter*', '*halbleiter', 'software*', '*software', 'ki', 'künstliche intelligenz', 'digital*', 'tech*', '*tech', 'cloud*',
     'cyber*', 'ai', 'rechenzentr*', 'smartphone*', 'internet*', 'computer*', 'nvidia', 'apple', 'microsoft', 'google', 'sap', 'openai', 'telekom*'],
-  energy: ['energie*', '*energie', 'strom*', '*strom', 'gas', 'erdgas*', 'flüssiggas*', '*gaspreis*', 'öl', '*öl', 'ölpreis*', 'rohöl*', 'opec*', 'petrolia*', 'wasserstoff*',
+  energy: ['energie*', '*energie', 'strom*', '*strom', 'gas', 'erdgas*', 'flüssiggas*', '*gaspreis*', 'gasspeicher*', 'gasliefer*', 'lng*', 'öl', '*öl', 'ölpreis*', 'rohöl*', 'opec*', 'petrolia*', 'wasserstoff*',
     'solar*', 'windkraft*', 'windpark*', 'windräder', 'kohle*', 'atom*', 'kernkraft*', 'pipeline*', 'raffinerie*', 'kraftwerk*', 'netzbetreiber*', 'rwe', 'eon', 'shell', 'bp'],
   auto: ['auto*', '*auto', '*autos', 'eauto*', 'elektroauto*', 'fahrzeug*', '*fahrzeug', '*fahrzeuge', 'zulieferer*', '*zulieferer', 'verbrenner*', 'pkw*',
     'neuzulassung*', 'vw', 'volkswagen', 'bmw', 'mercedes*', 'porsche', 'tesla', 'stellantis', 'toyota', 'continental', 'bosch'],
@@ -396,6 +409,15 @@ export function mentionsCrypto(text) {
   return toks.some((_, i) => CRYPTO_LEX.some((c) => c.test(toks, i)));
 }
 
+// Gas- bzw. Energiebezug in der Überschrift – sonst wirkt ein vom Sprachmodell zugeschriebenes Gas-Thema nur halb (economy.js)
+const GAS_LEX = ['gas', 'gase', 'gasmarkt*', 'gaspreis*', '*gaspreis*', 'gasspeicher*', 'gasliefer*', 'gasversorg*', 'gasumlage*', 'gasmangel*', 'gasimport*',
+  'erdgas*', 'flüssiggas*', 'lng*', 'pipeline*', 'speicherfüllstand*', 'heizkosten', 'energiepreis*', '*energiepreis*', 'strompreis*', '*strompreis*', 'energiekrise*'].map(compile);
+/** Nennt der Text Erdgas, Gasspeicher, Flüssiggas oder Energiepreise? */
+export function mentionsGas(text) {
+  const toks = tokenize(text, { split: true });
+  return toks.some((_, i) => GAS_LEX.some((c) => c.test(toks, i)));
+}
+
 /** Regelbasierte Auswertung einer Meldung */
 export function analyze(title, desc = '') {
   const acc = { mood: 0, hits: 0, topics: {}, sectorScore: {}, reasons: [], anchor: false, surprise: false };
@@ -418,12 +440,13 @@ export function analyze(title, desc = '') {
   let sentiment = clamp1(Math.tanh(raw));
   const sectors = Object.entries(acc.sectorScore).filter(([, v]) => v >= 1).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k]) => k);
   // Energiebranche profitiert von teurem Öl, Rüstung von Krisen: Branchen ergänzen
-  if ((topics.oil ?? 0) !== 0 && !sectors.includes('energy')) sectors.push('energy');
+  if (((topics.oil ?? 0) !== 0 || (topics.gas ?? 0) !== 0) && !sectors.includes('energy')) sectors.push('energy');
   if ((topics.risk ?? 0) > 0.3 && !sectors.includes('defense') && acc.sectorScore.defense) sectors.push('defense');
   // Branchen, die bei einem Thema gegen den Markt laufen (Rüstung bei Krisen, Energie bei teurem Öl, Banken bei steigenden Zinsen)
   const sectorImpact = {};
   if (sectors.includes('defense') && topics.risk) sectorImpact.defense = clamp1(topics.risk * 0.8);
-  if (sectors.includes('energy') && topics.oil) sectorImpact.energy = clamp1(topics.oil * 0.7 + (acc.mood > 0 ? 0.1 : 0));
+  // Energie bei teurem Öl oder Gas (Versorger, Förderer)
+  if (sectors.includes('energy') && (topics.oil || topics.gas)) sectorImpact.energy = clamp1((topics.oil ?? 0) * 0.7 + (topics.gas ?? 0) * 0.5 + (acc.mood > 0 ? 0.1 : 0));
   if (sectors.includes('banks') && topics.rates) sectorImpact.banks = clamp1(topics.rates * 0.4);
   const relevant = Object.keys(topics).length > 0 || (acc.hits > 0 && (sectors.length > 0 || acc.anchor));
   if (!relevant) sentiment = 0;
@@ -451,8 +474,8 @@ Felder:
 - "sentiment": Zahl von -1 bis 1 – Wirkung auf die Börse insgesamt (negativ = Kurse fallen).
 - "sectors": Liste aus ${Object.keys(SECTORS).map((k) => `"${k}"`).join(', ')} – nur direkt betroffene Branchen (höchstens 3).
 - "sectorImpact": Objekt Branche → Zahl -1 bis 1 (Wirkung auf diese Branche, darf von "sentiment" abweichen).
-- "topics": Objekt mit beliebig vielen der Schlüssel oil, rates, inflation, usd, gold, risk, tariffs, labor, growth, crypto, jeweils -1 bis 1.
-  Vorzeichen: + bedeutet "mehr davon": oil = Ölpreis steigt, rates = Zinsen steigen, inflation = Inflation steigt, usd = Dollar wird stärker,
+- "topics": Objekt mit beliebig vielen der Schlüssel oil, gas, rates, inflation, usd, gold, risk, tariffs, labor, growth, crypto, jeweils -1 bis 1.
+  Vorzeichen: + bedeutet "mehr davon": oil = Ölpreis steigt, gas = Erdgaspreis steigt (auch: Gasspeicher leeren sich, Lieferungen stocken), rates = Zinsen steigen, inflation = Inflation steigt, usd = Dollar wird stärker,
   gold = Goldpreis steigt, risk = mehr Krisen-/Kriegsrisiko, tariffs = mehr Zölle/Handelsstreit, labor = Arbeitsmarkt besser, growth = Konjunktur besser, crypto = Kryptowährungen steigen.
   Nur Themen angeben, zu denen die Meldung wirklich etwas aussagt.
 - "strength": 0 bis 1 – wie stark und überraschend die Nachricht ist (Routinemeldung 0.2, Paukenschlag 1).

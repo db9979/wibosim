@@ -1,8 +1,9 @@
 // Weitere Anlageklassen: Staatsanleihen mit konstanter Laufzeit (Zinskurve), Rohstoffe und US-Dollar.
 // Alle Instrumente werden über dasselbe Orderbuch gehandelt wie Aktien (Market Maker, Auktionen, Leerverkauf).
 // Ihr „innerer Wert“ folgt der Makrolage: Anleihen der Zinskurve, Öl der Konjunktur und Angebotsschocks,
-// Gold Realzins und Angst, der Dollar der Zinsdifferenz. Umgekehrt wirken Öl und Dollar auf Inflation,
-// Wachstum und Unternehmensgewinne; der Risikoaufschlag aus dem Staatshaushalt verteuert Kredite.
+// Erdgas der Heizsaison und dem Füllstand der Gasspeicher, Gold Realzins und Angst, der Dollar der Zinsdifferenz.
+// Umgekehrt wirken Öl, Gas und Dollar auf Inflation, Wachstum und Unternehmensgewinne; der Risikoaufschlag aus dem
+// Staatshaushalt verteuert Kredite.
 import { INFL_TARGET, TREND_GDP } from './world.js';
 import { gauss, clamp, rnd, fmt } from './util.js';
 
@@ -17,6 +18,8 @@ export const INSTRUMENTS = [
     desc: 'Staatsanleihe der Republik Wiborien mit konstanter Restlaufzeit von 10 Jahren. Kurs in € je 100 € Nennwert, Kupon 3,0 % p. a. (vierteljährlich).' },
   { symbol: 'OEL',   kind: 'commodity', name: 'Rohöl (1 Barrel)', price: 72.4, shares: 4e8, vol: 0.34, pullDays: 2, misSd: 0.04,
     desc: 'Rohöl-Kontrakt, Preis in € je Barrel. Folgt der Weltkonjunktur und Förderentscheidungen des (fiktiven) Petrolia-Kartells. Teures Öl treibt die Inflation und belastet Auto, Industrie und Handel.' },
+  { symbol: 'GAS',   kind: 'commodity', name: 'Erdgas (1 MWh)', price: 35.0, shares: 3e8, vol: 0.6, pullDays: 2, misSd: 0.05,
+    desc: 'Erdgas-Kontrakt, Preis in € je Megawattstunde. Im Winter teurer als im Sommer, dazu entscheidet der Füllstand der Gasspeicher: Sind sie vor oder im Winter knapp gefüllt, steigt der Preis. Teures Gas treibt die Inflation, belastet Haushalte, Industrie und Handel – Versorger profitieren.' },
   { symbol: 'GOLD',  kind: 'commodity', name: 'Gold (10 g)', price: 742.0, shares: 6e7, vol: 0.16, pullDays: 3, misSd: 0.03,
     desc: 'Gold, Preis in € je 10 Gramm. Sicherer Hafen: steigt bei Angst, fallenden Realzinsen und Zweifeln an den Staatsfinanzen.' },
   { symbol: 'USD',   kind: 'fx', name: 'US-Dollar (100 $)', price: 92.5, shares: 5e8, vol: 0.08, pullDays: 3, misSd: 0.015,
@@ -39,8 +42,39 @@ const CRYPTO_EVENTS = [
   { title: 'Großer WiboCoin-Fonds muss Anteile zurücknehmen – Notverkäufe', size: -0.28 },
   { title: 'Zentralbank warnt vor Spekulation mit Kryptowährungen', size: -0.12 },
 ];
+// fiktive Ereignisse am Gasmarkt (supply: log. Angebotsschock, + = knapper/teurer · gap: Änderung des Speicherfüllstands
+// gegenüber dem Üblichen · winter: nur in der Heizsaison)
+const GAS_EVENTS = [
+  { title: 'Kältewelle über Wiborien: Gasverbrauch auf Rekordniveau, die Speicher leeren sich schneller', supply: 0.08, gap: -0.06, winter: true },
+  { title: 'Ungewöhnlich milder Winter: Gasspeicher bleiben voller als erwartet', supply: -0.07, gap: 0.05, winter: true },
+  { title: 'Wartung an der Nordmeer-Leitung verlängert – weniger Erdgas für Wiborien', supply: 0.1, gap: -0.04 },
+  { title: 'Neues Flüssiggas-Terminal in Nordhafen nimmt den Betrieb auf', supply: -0.08, gap: 0.03 },
+  { title: 'Lieferland Karvanien droht mit gekürzten Gaslieferungen', supply: 0.1, gap: -0.02 },
+  { title: 'Gaslieferverträge mit Karvanien verlängert – Versorgung für zwei Jahre gesichert', supply: -0.1, gap: 0.02 },
+];
 export const FOREIGN_RATE = 3.5;     // Zinsniveau im Ausland (langfristiger Mittelwert)
 const CURVE_POINTS = [0.25, 1, 2, 3, 5, 7, 10, 20, 30];
+
+// ---------------------------------------------------------------- Erdgas: Heizsaison und Gasspeicher
+// Das Spieljahr (daysPerYear Handelstage) hat Jahreszeiten. Spieltag 1 liegt Anfang April: Die Speicher sind nach dem
+// Winter fast leer und werden über den Sommer gefüllt, im Winter wieder geleert.
+const GAS_PHASE0 = 0.25;
+export const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+const TAU = 2 * Math.PI;
+/** Stelle im Spieljahr (0 = 1. Januar … 1) für einen Handelstag */
+export function yearPhase(day, daysPerYear) {
+  const y = Math.max(1, daysPerYear);
+  return ((((day - 1) % y) + y) % y / y + GAS_PHASE0) % 1;
+}
+/** Saisonaufschlag auf den Gaspreis (log.): Höchststand Mitte Januar (≈ +15 %), Tiefststand Mitte Juli (≈ −13 %) */
+export function gasSeason(phase) { return 0.14 * Math.cos(TAU * (phase - 0.04)); }
+/** üblicher Füllstand der Gasspeicher (0…1): voll Mitte Oktober (≈ 90 %), fast leer Mitte April (≈ 34 %) */
+export function storageNorm(phase) { return 0.62 + 0.28 * Math.cos(TAU * (phase - 0.79)); }
+/** Wie stark der Füllstand den Preis bewegt: vor und im Winter voll, im Hochsommer kaum */
+export function winterWeight(phase) { return 0.5 + 0.5 * Math.cos(TAU * (phase - 0.97)); }
+const STORE_K = 1.2;       // log. Preisaufschlag je fehlendem Füllstand (1 = 100 %) bei vollem Wintergewicht
+const GAP_SD = 0.05;       // typische Abweichung des Füllstands vom Üblichen
+const r3 = (x) => Math.round(x * 1000) / 1000;
 
 /** Startzustand je Instrument (wird mit dem Spielstand gespeichert) */
 export function initAsset(s, day) {
@@ -95,6 +129,11 @@ export class Assets {
     const realRate = c.rateEff - c.inflation;
     let ln = Math.log(BASE[s.symbol]) + (a.drift ?? 0);
     if (s.symbol === 'OEL') ln += 0.1 * (m.gdp - TREND_GDP) + 0.06 * m.sentiment + (a.supply ?? 0);
+    else if (s.symbol === 'GAS') {
+      // Heizsaison und knappe Speicher vor/im Winter; schwach an Konjunktur und (Ölpreisbindung alter Lieferverträge) an Öl gekoppelt
+      const o = this.get('OEL');
+      ln += this.gasTerm() + 0.05 * (m.gdp - TREND_GDP) + 0.2 * (o?.fv ? clamp(Math.log(o.fv / BASE.OEL), -1, 1) : 0) + (a.supply ?? 0);
+    }
     else if (s.symbol === 'GOLD') ln += -0.08 * (realRate - 0.5) - 0.05 * m.sentiment + 0.1 * c.risk;
     else if (s.symbol === 'USD') ln += 0.04 * (this.foreignRate - c.rateEff - (FOREIGN_RATE - 2.5)) + 0.05 * c.risk;
     else if (s.kind === 'crypto') ln += (a.hype ?? 0) + 0.3 * m.sentiment - 0.06 * (c.rateEff - 2.5) + 0.15 * c.risk;
@@ -103,9 +142,13 @@ export class Assets {
 
   /** Außenwirtschaftliche Größen für Makro und Unternehmensgewinne (log. Abweichung vom Startniveau, geglättet über den inneren Wert) */
   ext() {
-    const o = this.get('OEL'), u = this.get('USD');
+    const o = this.get('OEL'), u = this.get('USD'), gs = this.get('GAS');
+    // Gas: nur die Abweichung vom saisonüblichen Preis wirkt (ein normaler Winter ist eingeplant); die Gaspreisbremse
+    // halbiert, was von teurem Gas bei Verbrauchern und in der Inflation ankommt
+    const gas = gs?.fv ? clamp(Math.log(gs.fv / BASE.GAS) - gasSeason(this.gasPhase()), -1, 1) : 0;
     return {
       oil: o?.fv ? clamp(Math.log(o.fv / BASE.OEL), -1, 1) : 0,
+      gas, gasCpi: gas > 0 && this.lawActive('gasbrake') ? gas * 0.5 : gas,
       usd: u?.fv ? clamp(Math.log(u.fv / BASE.USD), -0.5, 0.5) : 0,
       risk: this.g.gov?.riskPremium() ?? 0,
     };
@@ -128,7 +171,7 @@ export class Assets {
     {
       if (s.kind === 'bond') return;
       const a = (s.asset ??= initAsset(s, this.g.day));
-      const sd = { OEL: 0.12, GOLD: 0.08, USD: 0.04 }[s.symbol] ?? (s.kind === 'crypto' ? 0.35 : 0.05);
+      const sd = { OEL: 0.12, GAS: 0.16, GOLD: 0.08, USD: 0.04 }[s.symbol] ?? (s.kind === 'crypto' ? 0.35 : 0.05);
       a.drift = ou(a.drift ?? 0, s.kind === 'crypto' ? 40 : 60, sd);
       if (a.supply) a.supply *= Math.exp((-Math.LN2 * dtDays) / 30);
       if (a.hype) a.hype *= Math.exp((-Math.LN2 * dtDays) / 6);      // Hype verfliegt (Halbwertszeit ~6 Handelstage)
@@ -147,6 +190,13 @@ export class Assets {
         g.ex.exDividend(s, Math.round((s.coupon / 4) * 100) / 100, 'Kupon');
       }
     }
+    // Erdgas: Heizsaison und Speicher rücken einen Tag weiter; zu jedem Konjunkturtermin ein Speicherbericht
+    g.causes?.set('Erdgas: Heizsaison & Gasspeicher');
+    g.econ.revalue(() => this.stepGas());
+    if (g.day % cfg.macroEveryDays === 0) this.gasReport();
+    // Gasmarkt: etwa drei größere Ereignisse je Spieljahr
+    if (Math.random() < 3 / cfg.daysPerYear) this.gasEvent();
+    g.causes?.set('Rohstoffe & Devisen: Marktlage');
     // Ölkartell: im Mittel etwa zwei Entscheidungen je Spieljahr
     if (Math.random() < 2 / cfg.daysPerYear) this.oilShock(rnd(0.08, 0.22) * (Math.random() < 0.55 ? 1 : -1));
     // Krypto: etwa sechs große Ereignisse je Spieljahr
@@ -184,6 +234,84 @@ export class Assets {
     g.econ.cascade('energy', size > 0 ? -size * 0.25 : -size * 0.15, 'Energiepreise');
   }
 
+  // ---------------------------------------------------------------- Erdgas
+  /** Gilt ein Gesetz (nach Inkrafttreten)? */
+  lawActive(key) {
+    const r = this.g.pol?.inForce?.[key];
+    return !!r && this.g.day >= (r.day ?? 0);
+  }
+  /** Zustand des Gasmarkts (im Makrozustand gespeichert; ältere Spielstände bekommen ihn beim ersten Zugriff) */
+  gasState() { return (this.g.macro.gas ??= { gap: 0, day: this.g.day, history: [] }); }
+  /** Stelle im Spieljahr, für die der Gaspreis zuletzt bewertet wurde */
+  gasPhase() { return yearPhase(this.gasState().day, this.cfg.daysPerYear); }
+  /** Füllstand der Gasspeicher (0…1) */
+  storage() { return clamp(storageNorm(this.gasPhase()) + this.gasState().gap, 0.02, 1); }
+  /** Saison- und Speicheranteil des Gaspreises (log.) */
+  gasTerm() {
+    const ph = this.gasPhase();
+    return gasSeason(ph) - STORE_K * (this.storage() - storageNorm(ph)) * winterWeight(ph);
+  }
+
+  /** Ein Handelstag weiter: Jahreszeit fortschreiben; die Abweichung vom üblichen Füllstand schwankt und baut sich ab */
+  stepGas() {
+    const g = this.g, st = this.gasState(), Y = this.cfg.daysPerYear;
+    const dt = Math.min(Y, Math.max(0, g.day - st.day));
+    if (!dt) return;
+    // Speicherpflicht: Betreiber lagern vor dem Winter etwas mehr ein, Lücken werden schneller geschlossen
+    const duty = this.lawActive('gasstore');
+    const target = duty ? 0.04 : 0;
+    const k = Math.LN2 / (Y * (duty ? 0.12 : 0.25));
+    const e = Math.exp(-k * dt);
+    st.gap = clamp(target + (st.gap - target) * e + GAP_SD * Math.sqrt(1 - e * e) * gauss(), -0.3, 0.2);
+    st.day = g.day;
+    st.history.push({ day: g.day, fill: r3(this.storage()), norm: r3(storageNorm(this.gasPhase())) });
+    if (st.history.length > 120) st.history.splice(0, st.history.length - 120);
+  }
+
+  /** Lage am Gasmarkt für Anzeige und Hilfe */
+  gasInfo(hist = 60) {
+    const st = this.gasState(), ph = this.gasPhase(), norm = storageNorm(ph), fill = this.storage(), w = winterWeight(ph);
+    return {
+      storage: fill, norm, gap: fill - norm, month: MONTHS[Math.floor(ph * 12) % 12], heating: ph >= 0.75 || ph < 0.25,
+      filling: storageNorm((ph + 0.01) % 1) > norm, winterWeight: w,
+      season: Math.exp(gasSeason(ph)) - 1, storagePremium: Math.exp(-STORE_K * (fill - norm) * w) - 1,
+      duty: this.lawActive('gasstore'), brake: this.lawActive('gasbrake'), history: hist ? st.history.slice(-hist) : [],
+    };
+  }
+
+  /** Speicherbericht der (fiktiven) Netzagentur – reine Information, der Füllstand ist bereits eingepreist */
+  gasReport() {
+    const i = this.gasInfo(), p = (x) => Math.round(x * 100);
+    const txt = `Gasspeicher-Bericht: Füllstand ${p(i.storage)} % (üblich im ${i.month}: ${p(i.norm)} %) – die Speicher werden ${i.filling ? 'gefüllt' : 'geleert'}`;
+    this.g.addNews({ id: `gasrep-${Date.now()}`, title: txt, source: 'Netzagentur Wiborien', real: false, sentiment: 0, sectors: [], symbol: 'GAS', affected: ['GAS'], ts: Date.now() }, false);
+  }
+
+  /** Ereignis am Gasmarkt (fiktiv): Angebotsschock und veränderter Speicherfüllstand */
+  gasEvent(ev = null) {
+    if (!this.get('GAS')) return null;
+    const heating = this.gasInfo().heating;
+    ev ??= pick(GAS_EVENTS.filter((e) => !e.winter || heating));
+    this.g.causes?.set(`Erdgas: ${ev.title}`);
+    this.gasShock(ev.supply * rnd(0.7, 1.3), ev.title, ev.gap ?? 0);
+    return ev;
+  }
+
+  /** Angebotsschock beim Gas (log. Größe, + = knapper/teurer); gap verschiebt den Speicherfüllstand; news = false: ohne eigene Meldung */
+  gasShock(size, reason, gap = 0, news = true) {
+    const g = this.g, s = this.get('GAS');
+    if (!s) return;
+    g.econ.revalue(() => {
+      s.asset.supply = (s.asset.supply ?? 0) + size;
+      // mit Speicherpflicht fallen Lücken kleiner aus
+      if (gap) { const st = this.gasState(); st.gap = clamp(st.gap + gap * (gap < 0 && this.lawActive('gasstore') ? 0.6 : 1), -0.3, 0.2); }
+    });
+    g.econ.bumpVol(s, 2);
+    const txt = reason ?? (size > 0 ? 'Gasmarkt: Lieferengpässe – Gaspreis steigt kräftig' : 'Gasmarkt: reichlich Angebot – Gaspreis gibt nach');
+    if (!news) return;
+    g.addNews({ id: `gas-${Date.now()}-${Math.floor(Math.random() * 1e4)}`, title: txt, source: 'Rohstoffmärkte', real: false, sentiment: 0, sectors: ['energy'], symbol: 'GAS', affected: ['GAS'], ts: Date.now() }, false);
+    g.log('macro', txt);
+  }
+
   /** Zinskurve für die Anzeige */
   curve() {
     const c = this.curveCtx(this.g.econ.ctx());
@@ -217,10 +345,11 @@ export class Assets {
     return { kind: s.kind, base: BASE[s.symbol], changeFromStart: (s.last / BASE[s.symbol] - 1) * 100 };
   }
 
-  /** Startkurse der Anleihen aus der Zinskurve (nur beim allerersten Start) */
+  /** Startkurse der Anleihen aus der Zinskurve und des Gases aus Saison und Speicher – nur beim allerersten Start
+   *  bzw. wenn ein älterer Spielstand den Wert noch nicht kennt */
   seed() {
     for (const s of this.list()) {
-      if (s.kind !== 'bond' || s.seeded) continue;
+      if ((s.kind !== 'bond' && s.symbol !== 'GAS') || s.seeded) continue;
       const v = Math.round(this.value(s, this.g.econ.ctx()) * 100) / 100;
       Object.assign(s, { fair: v, last: v, prevClose: v, close: v, open: v, high: v, low: v, refAuction: v, seeded: true });
     }

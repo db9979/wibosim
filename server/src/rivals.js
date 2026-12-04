@@ -71,7 +71,7 @@ export const CHARACTERS = {
   },
   rita: {
     name: 'Rita Rohstoff', title: 'Die Makro-Strategin', style: 'macro',
-    desc: 'Denkt in Zinsen, Inflation und Rohstoffen: Anleihen bei sinkender Inflation, Gold bei Angst, Öl nach Nachrichtenlage.',
+    desc: 'Denkt in Zinsen, Inflation und Rohstoffen: Anleihen bei sinkender Inflation, Gold bei Angst, Öl und Gas nach Nachrichtenlage.',
     every: [90, 240], weight: 0.2, maxPos: 5, short: true, stop: 0.1, take: 0.15, politics: 0.4, chat: 0.35,
     pos: { markt: 0.1, staat: 0.3, oeko: 0.5 }, battle: { accept: 0.5, challenge: 0.6, mode: 'arena' },
     say: {
@@ -412,6 +412,7 @@ export class Rivals {
     const t = n.analysis?.topics ?? {};
     const moves = [];
     if (Math.abs(t.oil ?? 0) >= 0.3) moves.push(['OEL', Math.sign(t.oil)]);
+    if (Math.abs(t.gas ?? 0) >= 0.3) moves.push(['GAS', Math.sign(t.gas)]);
     if ((t.risk ?? 0) >= 0.3 || (t.gold ?? 0) >= 0.3) moves.push(['GOLD', 1]);
     if (Math.abs(t.rates ?? 0) >= 0.3) moves.push(['WIB10', -Math.sign(t.rates)]);
     if (Math.abs(t.usd ?? 0) >= 0.3) moves.push(['USD', Math.sign(t.usd)]);
@@ -451,6 +452,7 @@ export class Rivals {
       WIB10: infl < INFL_TARGET + 0.4 && gdp < TREND_GDP + 0.3 ? 0.3 : infl > INFL_TARGET + 1.2 ? -0.12 : 0.1,
       GOLD: 0.06 + (m.sentiment < -0.25 ? 0.08 : 0) + clamp(topic('risk') * 0.04, 0, 0.08),
       OEL: clamp(topic('oil') * 0.06, -0.15, 0.15),
+      GAS: clamp(topic('gas') * 0.05, -0.12, 0.12),
       USD: clamp(topic('usd') * 0.05 + ((m.rate ?? 2.5) < 3 ? 0.04 : -0.04), -0.1, 0.1),
     };
     const sym = pick(Object.keys(targets));

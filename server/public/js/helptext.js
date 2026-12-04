@@ -5,7 +5,7 @@
 // match: Überschriften, die mit diesem Text beginnen. chapter: passendes Handbuch-Kapitel. terms: verwandte Begriffe.
 export const CARD_HELP = {
   markt: {
-    match: ['Markt'], title: 'Marktliste', chapter: 'handeln', terms: ['Auktion', 'Abendhandel', 'Kryptowährung'],
+    match: ['Markt'], title: 'Marktliste', chapter: 'handeln', terms: ['Auktion', 'Abendhandel', 'Kryptowährung', 'Erdgas'],
     what: 'Alle handelbaren Werte auf einen Blick: Aktien, Anleihen, Rohstoffe, Devisen und WiboCoin – mit Kurs und Veränderung seit dem letzten Schluss.',
     how: ['Klicke einen Wert an, um Chart, Orderbuch und Unternehmensdaten zu sehen.', 'Gruppen lassen sich auf- und zuklappen.', 'Kleine Schilder zeigen Besonderheiten: „Auktion“ (gerade keine fortlaufenden Kurse), „Zahlen in 2 T“ (Quartalszahlen stehen an), „24/7“ (rund um die Uhr handelbar), „Neu“ (frischer Börsengang).'],
     effect: 'Die Kurse entstehen im Orderbuch aus allen Orders – deinen, denen der anderen Spieler, der Rivalen und der Markt-Bots. Die Bots orientieren sich am inneren Wert, der sich durch Nachrichten, Konjunktur, Politik und Quartalszahlen verschiebt.',
@@ -180,8 +180,8 @@ export const CARD_HELP = {
     tip: 'Lobbyarbeit lohnt sich nur bei knappen Abstimmungen.',
   },
   konjunktur: {
-    match: ['Konjunktur', 'Wirtschaft'], title: 'Konjunktur & Wirtschaft', chapter: 'wirtschaft', terms: ['Leitzins', 'Inflation', 'Einkaufsmanagerindex', 'Zinskurve'],
-    what: 'Die Wirtschaftsdaten Wiboriens: Wachstum, Inflation, Arbeitslosigkeit, Leitzins, Stimmungsindikatoren und Rohstoffpreise.',
+    match: ['Konjunktur', 'Wirtschaft'], title: 'Konjunktur & Wirtschaft', chapter: 'wirtschaft', terms: ['Leitzins', 'Inflation', 'Einkaufsmanagerindex', 'Zinskurve', 'Gasspeicher', 'Heizsaison'],
+    what: 'Die Wirtschaftsdaten Wiboriens: Wachstum, Inflation, Arbeitslosigkeit, Leitzins, Stimmungsindikatoren, Rohstoffpreise und der Füllstand der Gasspeicher.',
     how: ['Die Kurven zeigen den Verlauf; die Zahlen den aktuellen Stand.'],
     effect: 'Die Zentralbank richtet den Leitzins nach Inflation und Wachstum aus. Höhere Zinsen belasten Wachstumswerte (Technologie) und Anleihen, Banken verdienen mehr. Starkes Wachstum hebt Gewinne zyklischer Branchen (Industrie, Auto, Konsum).',
     tip: 'Frühindikatoren wie der Einkaufsmanagerindex laufen der Konjunktur voraus – sie zeigen früh, wohin die Reise geht.',
@@ -190,7 +190,7 @@ export const CARD_HELP = {
     match: ['Meldungen'], title: 'Nachrichten', chapter: 'kurse', terms: ['Innerer Wert'],
     what: 'Echte Wirtschaftsmeldungen (nur Schlagzeilen, automatisch bewertet) und fiktive Meldungen aus Wiborien.',
     how: ['Ein Klick auf einen betroffenen Wert öffnet ihn.', 'Eilmeldungen erscheinen zusätzlich als Hinweis.'],
-    effect: 'Jede Meldung wird nach Thema und Stimmung bewertet und verschiebt den inneren Wert betroffener Branchen und Anlageklassen – z. B. Ölpreis-Meldungen Öl und Energie, Zinsmeldungen Banken und Anleihen. Die Bots handeln danach; große Wirkungen lösen Folgemeldungen und Fondsverkäufe aus.',
+    effect: 'Jede Meldung wird nach Thema und Stimmung bewertet und verschiebt den inneren Wert betroffener Branchen und Anlageklassen – z. B. Ölpreis-Meldungen Öl und Energie, Gaspreis- und Gasspeicher-Meldungen Erdgas, Versorger und energieintensive Industrie, Zinsmeldungen Banken und Anleihen. Die Bots handeln danach; große Wirkungen lösen Folgemeldungen und Fondsverkäufe aus.',
     tip: 'Die erste Reaktion ist oft übertrieben, der Teil, der nicht den inneren Wert ändert, klingt wieder ab.',
   },
   schnellBattle: {
@@ -281,6 +281,9 @@ export const TERMS = {
   Preisspanne: { short: 'Preisspanne: Bereich, in dem der Ausgabepreis eines Börsengangs festgelegt wird.', long: 'Der endgültige Ausgabepreis liegt in der Spanne – je höher die Nachfrage, desto höher.', example: 'Spanne 18–22 €, dreifach überzeichnet: Ausgabepreis nahe 22 €.', effect: 'Reserviert wird beim Zeichnen immer der Höchstpreis.', see: ['Börsengang'] },
   Überzeichnung: { short: 'Überzeichnung: Es wurden mehr Aktien bestellt als angeboten.', long: 'Bei Überzeichnung wird anteilig zugeteilt, und der Ausgabepreis steigt Richtung oberes Ende der Spanne.', example: '2-fach überzeichnet: Du bekommst etwa die Hälfte deiner Bestellung.', effect: 'Hohe Nachfrage deutet auf einen starken ersten Handelstag hin.', see: ['Zuteilung'] },
   Zuteilung: { short: 'Zuteilung: Wie viele der gezeichneten Aktien du tatsächlich bekommst.', long: 'Kleinanleger bekommen zusammen 30 % des Angebots, anteilig nach Bestellung.', example: 'Bestellt 1.000, Quote 40 %: 400 Aktien.', effect: 'Nicht zugeteilte Beträge werden wieder frei.', see: ['Überzeichnung'] },
+  Erdgas: { short: 'Erdgas (GAS): Rohstoff in € je Megawattstunde. Im Winter teurer, im Sommer billiger; knappe Gasspeicher treiben den Preis.', long: 'Erdgas heizt Wohnungen und treibt Stahlwerke und Kraftwerke an. Der Preis schwankt stark (etwa 60 % im Jahr). Er folgt der Heizsaison, dem Füllstand der Gasspeicher, Lieferungen über Pipelines und Flüssiggas-Terminals sowie – schwach – dem Ölpreis. Handelszeiten wie Öl.', example: 'Kältewelle im Januar, die Speicher leeren sich schneller als üblich: Gas +12 %, Versorger wie Helion steigen, Stahlhafen fällt.', effect: 'Nur der Teil über dem saisonüblichen Preis wirkt auf die Wirtschaft: teures Gas erhöht die Inflation, drückt die Stimmung der Bevölkerung (Heizkosten) und den Konsum. Versorger profitieren, energieintensive Industrie, Handel und Brauereien leiden. Eine Gaspreisbremse halbiert die Wirkung auf Verbraucher und Inflation.', see: ['Gasspeicher', 'Heizsaison', 'Inflation'] },
+  Gasspeicher: { short: 'Gasspeicher: Füllstand der Erdgasspeicher Wiboriens in Prozent. Im Sommer gefüllt, im Winter geleert – liegt er vor oder im Winter unter dem Üblichen, steigt der Gaspreis.', long: 'Die Speicher sind Mitte Oktober üblicherweise zu rund 90 % gefüllt und Mitte April fast leer (rund 35 %). Entscheidend ist die Abweichung vom üblichen Stand: Fehlen vor oder im Winter 10 Prozentpunkte, liegt der Gaspreis rund 10–12 % höher. Im Hochsommer spielt der Füllstand kaum eine Rolle. Die Netzagentur veröffentlicht ihn mit jedem Konjunkturtermin.', example: 'Dezember, Füllstand 68 % statt üblich 80 %: Speicheraufschlag etwa +13 %.', effect: 'Eine Speicherpflicht (Gesetz) lässt die Betreiber mehr einlagern und Lücken schneller schließen – das stabilisiert den Preis vor dem Winter, kostet aber etwas.', see: ['Erdgas', 'Heizsaison'] },
+  Heizsaison: { short: 'Heizsaison: Oktober bis März im Spieljahr. Gas ist im Winter etwa 15 % teurer als im Jahresschnitt, im Sommer entsprechend billiger.', long: 'Das Spieljahr hat Jahreszeiten (Spielmonate); sie hängen am Handelstag, nicht am Kalender. Der Saisonaufschlag ist vorhersehbar und im Gaspreis eingeplant – er wirkt deshalb nicht auf Inflation und Firmengewinne, nur ein ungewöhnlich teurer Winter tut das.', example: 'Mitte Januar +15 %, Mitte Juli −13 % gegenüber dem Jahresdurchschnitt.', effect: 'Wer Gas im Sommer kauft, zahlt weniger – aber Ereignisse, Speicher und Nachrichten schwanken stärker als der Saisonverlauf.', see: ['Erdgas', 'Gasspeicher'] },
   Kryptowährung: { short: 'Kryptowährung: digitale Währung (fiktiv: WiboCoin). Handelt rund um die Uhr, schwankt stark, kein Leerverkauf.', long: 'WiboCoin ist eine fiktive Kryptowährung. Sie hat keine Gewinne, ihr Wert hängt an Hype, Akzeptanz und Stimmung. Sie handelt 24/7 im Orderbuch, ohne Auktionen.', example: 'Am Wochenende: „Online-Händler prüft Zahlungen mit WiboCoin“ – +15 % in wenigen Stunden.', effect: 'Krypto-Meldungen bewegen vor allem WiboCoin; am Wochenende ist mehr los. Kein Leerverkauf möglich.', see: ['Hype'] },
   Hype: { short: 'Hype: Stimmung rund um einen Wert, getrieben von Meldungen und Gerüchten.', long: 'Bei WiboCoin ersetzt der Hype die Gewinne als Bewertungsgrundlage. Er schwankt mit Krypto-Meldungen und klingt mit der Zeit ab.', example: 'Positiver Hype-Schub: Kurs steigt stark, fällt aber oft teilweise zurück.', effect: 'Sehr hohe Schwankung – Positionsgröße begrenzen.', see: ['Kryptowährung'] },
   Tippspiel: { short: 'Tippspiel: Tipps auf den nächsten Handelstag. Punkte, Serienbonus, Rangliste – ohne Einfluss auf dein Depot.', long: 'Nach Handelsschluss erscheinen Fragen zum nächsten Tag. Bis zur Vorbörse kannst du tippen.', example: 'Frage „Eröffnet der WIBO-10 höher?“ (10 Punkte) – richtig nach drei Treffern in Folge: +14 Punkte.', effect: 'Punkte und XP; Tipps zählen für Aufgaben und das Clan-Wochenziel.', see: ['Quartalszahlen', 'Leitzins'] },
@@ -321,7 +324,7 @@ export const MANUAL = [
       '<b>Ordertypen:</b> Limit (Preisgrenze), Market (sofort), Stop-Loss, Stop-Limit, Take-Profit, Trailing-Stop, OCO, Bracket und Iceberg. Gültigkeit: Tag, GTC (bis auf Widerruf), GTD (bis Datum), IOC/FOK (sofort oder gar nicht).',
       '<b>Gebühren:</b> Maker (Order ruht im Buch) 0,04 %, Taker (Order handelt sofort) 0,05 %, dazu 0,90 € je Order. Viele kleine Trades kosten also überproportional.',
       '<b>Leerverkauf:</b> Aktien leihen, verkaufen, später günstiger zurückkaufen. Kostet Leihzins, bindet 50 % Sicherheiten, kann zurückgerufen werden. Fällt der Sicherheitenpuffer unter 30 %, droht die Zwangsglattstellung.',
-      '<b>Anlageklassen:</b> Aktien (Gewinne, Dividenden, Hauptversammlungen), Anleihen (fester Kupon, Kurs fällt bei steigenden Zinsen), Rohstoffe (Öl, Gold – getrieben von Angebot und Risiko), Devisen und WiboCoin (rund um die Uhr, sehr schwankungsfreudig, kein Leerverkauf).',
+      '<b>Anlageklassen:</b> Aktien (Gewinne, Dividenden, Hauptversammlungen), Anleihen (fester Kupon, Kurs fällt bei steigenden Zinsen), Rohstoffe (Öl, Erdgas, Gold – getrieben von Angebot, Heizsaison und Risiko), Devisen und WiboCoin (rund um die Uhr, sehr schwankungsfreudig, kein Leerverkauf).',
       '<b>Börsenaufsicht:</b> Die fiktive WiBaFin prüft auffälliges Verhalten, z. B. Scheingeschäfte zwischen eigenen Depots oder Handeln mit Insiderwissen aus der Politik. Wiederholte Verstöße kosten Bußgelder.',
     ],
   },
@@ -346,13 +349,30 @@ export const MANUAL = [
     body: [
       'Wiborien hat eine eigene Volkswirtschaft mit <b>Wachstum, Inflation, Arbeitslosigkeit</b> und Stimmungsindikatoren. Regelmäßig erscheinen <b>Konjunkturdaten</b>; jede Zahl hat eine Markterwartung.',
       'Die <b>Zentralbank</b> entscheidet in festen Abständen über den <b>Leitzins</b>. Hohe Inflation → Zinserhöhung; schwache Wirtschaft → Senkung. Vorher gibt sie Hinweise, deshalb ist ein Teil schon eingepreist.',
-      'Faustregeln: <b>Zinsen hoch</b> → Anleihen und Technologie schwächer, Banken stärker. <b>Wachstum hoch</b> → Industrie, Auto und Konsum stärker. <b>Risiko hoch</b> (Krisen, Konflikte) → Rüstung, Energie und Gold gefragt. <b>Ölpreis hoch</b> → Energie profitiert, Industrie und Konsum leiden.',
+      'Faustregeln: <b>Zinsen hoch</b> → Anleihen und Technologie schwächer, Banken stärker. <b>Wachstum hoch</b> → Industrie, Auto und Konsum stärker. <b>Risiko hoch</b> (Krisen, Konflikte) → Rüstung, Energie und Gold gefragt. <b>Ölpreis hoch</b> → Energie profitiert, Industrie und Konsum leiden. <b>Gas teurer als saisonüblich</b> → Versorger profitieren, Stahl, Industrie und Handel leiden, die Inflation steigt, die Bevölkerung murrt über Heizkosten.',
     ],
     chain: [
       { t: 'Inflation steigt', d: 'Konjunkturdaten über Erwartung' },
       { t: 'Zinserwartung steigt', d: 'Zentralbank dürfte erhöhen' },
       { t: 'Abzinsung', d: 'zukünftige Gewinne heute weniger wert' },
       { t: 'Wirkung', d: 'Anleihen ↓ · Technologie ↓ · Banken ↑ · Konsum ↓' },
+    ],
+  },
+  {
+    id: 'energie', icon: '🔥', title: 'Energie: Öl & Erdgas',
+    body: [
+      '<b>Rohöl</b> (OEL) folgt der Weltkonjunktur und den Förderentscheidungen des fiktiven Petrolia-Kartells. <b>Erdgas</b> (GAS, je Megawattstunde) schwankt stärker und hat eigene Treiber.',
+      '<b>Heizsaison:</b> Das Spieljahr hat Spielmonate. Im Winter ist Gas etwa 15 % teurer als im Jahresschnitt, im Sommer entsprechend billiger. Dieser Verlauf ist eingeplant – auf Inflation und Firmengewinne wirkt nur, was darüber hinausgeht.',
+      '<b>Gasspeicher:</b> Sie werden im Sommer gefüllt (üblich: rund 90 % Mitte Oktober) und im Winter geleert (rund 35 % Mitte April). Liegt der Füllstand vor oder im Winter unter dem Üblichen, steigt der Preis kräftig; im Hochsommer spielt er kaum eine Rolle. Den Füllstand zeigt die <b>Wirtschaftslage</b>, die Netzagentur meldet ihn mit jedem Konjunkturtermin.',
+      '<b>Ereignisse und Nachrichten:</b> Kältewellen, Lieferstörungen an Pipelines, neue Flüssiggas-Terminals und echte Gaspreis-Meldungen bewegen den Preis. Öl und Gas hängen nur schwach aneinander.',
+      '<b>Politik:</b> Eine <b>Gaspreisbremse</b> entlastet Haushalte und halbiert die Wirkung teuren Gases auf Inflation und Stimmung – sie kostet den Haushalt aber viel Geld. Eine <b>Speicherpflicht</b> lässt die Betreiber mehr einlagern und stabilisiert den Preis vor dem Winter.',
+    ],
+    chain: [
+      { t: 'Kältewelle / knapper Speicher', d: 'Füllstand vor dem Winter unter dem Üblichen' },
+      { t: 'Gaspreis steigt', d: 'über den saisonüblichen Preis hinaus' },
+      { t: 'Gewinne', d: 'Versorger ↑ · Stahl, Industrie, Handel ↓' },
+      { t: 'Haushalte', d: 'Heizkosten: Inflation ↑ · Stimmung ↓ · Konsum ↓' },
+      { t: 'Politik', d: 'Ruf nach Gaspreisbremse und Speicherpflicht' },
     ],
   },
   {

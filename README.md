@@ -32,8 +32,11 @@ Standardmäßig läuft das Spiel **in Echtzeit zu echten Börsenzeiten**: Man ka
 - **WiboCoin**: fiktive Kryptowährung, rund um die Uhr handelbar (auch nachts und am Wochenende), getrieben von Hype,
   Krypto-Meldungen, Risikoappetit und Zinsen. Keine Leerverkäufe.
 - **Weitere Anlageklassen**: Staatsanleihen mit 2 und 10 Jahren Laufzeit (Zinskurve, Kupon, Rendite, Duration),
-  Rohöl, Gold und US-Dollar – alle im selben Orderbuch, auch leerverkaufbar. Öl und Dollar wirken auf Inflation,
-  Wachstum und die Gewinne der Branchen; der Risikoaufschlag aus dem Staatshaushalt verteuert Kredite.
+  Rohöl, Erdgas, Gold und US-Dollar – alle im selben Orderbuch, auch leerverkaufbar. Öl, Gas und Dollar wirken auf
+  Inflation, Wachstum und die Gewinne der Branchen; der Risikoaufschlag aus dem Staatshaushalt verteuert Kredite.
+- **Erdgas** (`GAS`, je MWh): im Winter teurer als im Sommer (Spielmonate), dazu der **Füllstand der Gasspeicher**
+  (im Sommer gefüllt, im Winter geleert; knapp vor oder im Winter → teuer). Teures Gas treibt die Inflation, drückt
+  Stimmung und Konsum, hilft Versorgern und belastet Stahl und Industrie. Gesetze: Gaspreisbremse, Speicherpflicht.
 - **Frühindikatoren** (Einkaufsmanagerindex, Klimaindex) und **Lieferketten**: Schocks bei Zulieferern erreichen
   die Abnehmerbranchen gedämpft ein bis zwei Tage später.
 - **Unternehmensereignisse**: Kapitalerhöhung, Aktienrückkauf, Übernahmeangebote mit Andienung durch die Spieler
@@ -77,9 +80,9 @@ Standardmäßig läuft das Spiel **in Echtzeit zu echten Börsenzeiten**: Man ka
 **Echte Nachrichten**
 - RSS-Feeds (Standard: Tagesschau, DW) werden alle paar Minuten abgerufen und ausgewertet. Die Auswertung erkennt
   ganze Wörter auch in Komposita („Strafzölle“, „Stahlwerke“), **Verneinungen** („keine Rezession“), Verstärker
-  („drastisch“) und **Themen mit Richtung**: Ölpreis, Zinsen, Inflation, Dollar, Gold, Krisenrisiko, Zölle,
+  („drastisch“) und **Themen mit Richtung**: Ölpreis, Gaspreis/Gasspeicher, Zinsen, Inflation, Dollar, Gold, Krisenrisiko, Zölle,
   Arbeitsmarkt, Konjunktur („Ölpreis steigt“, „EZB senkt Leitzins“, „Arbeitslosigkeit sinkt“).
-- Themen wirken direkt auf die passenden Märkte: Öl, Gold, Dollar und Anleihen sowie die abhängigen Branchen
+- Themen wirken direkt auf die passenden Märkte: Öl, Gas, Gold, Dollar und Anleihen sowie die abhängigen Branchen
   (Rüstung profitiert von Krisen, Energie von teurem Öl, Banken von steigenden Zinsen). Dieselbe Geschichte aus
   mehreren Quellen wirkt als **Folgemeldung** schwächer; starke Meldungen erscheinen als **Eilmeldung**.
 - Unter jeder Meldung erklärt „Warum?“ die Bewertung und welche Werte sie bewegt hat.
@@ -271,7 +274,7 @@ veröffentlichte Konjunkturdaten, Analystenziele, Gesetzgebung –, nie den inne
 | Nina Newsflash | Die Nachrichtenhändlerin | handelt Eilmeldungen sofort, hält nur kurz |
 | Kurt Kontra | Der Querdenker | kauft Panik, hält gegen Euphorie |
 | Stefan Strippe | Der Strippenzieher | gründet eine Partei, Vorlagen, Lobby; handelt die Gesetzgebung |
-| Rita Rohstoff | Die Makro-Strategin | Anleihen, Gold, Öl, Dollar nach Konjunktur und Nachrichtenlage |
+| Rita Rohstoff | Die Makro-Strategin | Anleihen, Gold, Öl, Gas, Dollar nach Konjunktur und Nachrichtenlage |
 | Viktor Value | Der Bewerter | Kurs gegen Analystenziel |
 | Ingrid Index | Die Gelassene | breit gestreut, gelegentlich rebalancieren |
 

@@ -840,7 +840,7 @@ export class Game {
       news: this.news.filter((n) => n.symbol === symbol || n.affected?.includes(symbol) || n.sectors?.includes(s.sector)).slice(0, 15),
       dailyBars: this.store.dailyBars(symbol, 120),
       kind: 'stock', corporate: this.corp.view(symbol, pid),
-      oilSens: SECTORS[s.sector].oil, fxSens: SECTORS[s.sector].fx,
+      oilSens: SECTORS[s.sector].oil, gasSens: s.gasSens ?? SECTORS[s.sector].gas ?? 0, fxSens: SECTORS[s.sector].fx,
       ministry: MINISTRIES.find((m) => m.sectors.includes(s.sector))?.name ?? null,
     };
   }
@@ -863,6 +863,7 @@ export class Game {
       vol: this.econ.volNow(s), baseVol: s.vol, info: this.assets.info(s), curve: s.kind === 'bond' ? this.assets.curve() : null,
       budget: s.kind === 'bond' ? { debt: this.gov.budget.debt, deficit: this.gov.budget.deficit, rating: this.gov.budget.rating, riskPremium: this.gov.riskPremium() } : null,
       foreignRate: s.kind === 'fx' ? this.assets.foreignRate : null, rate: this.macro.rate,
+      gas: s.symbol === 'GAS' ? this.assets.gasInfo() : null,
       holders: holders.slice(0, 10), shortInterest, lending: this.ex.lendInfo(s),
       flowPrev: fp ? {
         day: fp.day,
@@ -899,6 +900,7 @@ export class Game {
     }
     const km = cfg.macroEveryDays - (this.day % cfg.macroEveryDays);
     items.push({ ts: at(km), dayIn: km, kind: 'macro', title: 'Konjunkturdaten (Inflation, Wachstum, Arbeitslosigkeit)', detail: 'Statistikamt, zur Vorbörse' });
+    items.push({ ts: at(km), dayIn: km, kind: 'macro', symbol: 'GAS', title: 'Gasspeicher-Bericht (Füllstand)', detail: 'Netzagentur Wiborien, zur Vorbörse' });
     const cbDay = this.econ.nextCbDay();
     const kc = cbDay - this.day;
     const hm = (t) => { const [h, m] = t.split(':').map(Number); return (h * 60 + m) * 60_000; };
@@ -1044,6 +1046,11 @@ export class Game {
       case 'oilShock': {
         const v = clamp(Number(value) || 0.15, -0.5, 0.5);
         this.assets.oilShock(v); detail = { size: v }; break;
+      }
+      case 'gasEvent': {
+        const ev = this.assets.gasEvent();
+        if (!ev) throw new Error('Erdgas nicht vorhanden');
+        detail = { event: ev.title }; break;
       }
       case 'agm': {
         const m = this.agm.announce(this.stocks.get(String(value ?? '')));

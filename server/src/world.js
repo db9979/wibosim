@@ -5,16 +5,18 @@ import { gauss, clamp } from './util.js';
 export const SECTORS = {
   // rateEps: Gewinnwirkung je Prozentpunkt Zins (Banken verdienen an Zinsmarge) · gdpSens: Konjunkturbeta
   // pe: typisches KGV · payout: Ausschüttungsquote · pricing/cost: Preissetzungsmacht bzw. Kostenanteil bei Inflation
-  // oil/fx: Gewinnelastizität ggü. Ölpreis bzw. Dollarkurs (Dollar teurer = Euro schwächer → Exporteure profitieren)
+  // oil/gas/fx: Gewinnelastizität ggü. Ölpreis, Gaspreis (Abweichung vom saisonüblichen Preis) bzw. Dollarkurs
+  //   (Dollar teurer = Euro schwächer → Exporteure profitieren); einzelne Firmen setzen gasSens abweichend
+  //   (Versorger mit Gaskraftwerken profitieren, energieintensive Stahlwerke leiden)
   // sov: Gewinnwirkung je Prozentpunkt Länderrisikoaufschlag (Banken halten viele Staatsanleihen – steigt der Aufschlag, verlieren sie)
-  tech:     { name: 'Technologie',  rateEps: 0,     gdpSens: 1.4, pe: 28, payout: 0.15, pricing: 0.6, cost: 0.3, oil: 0,     fx: 0.10 },
-  energy:   { name: 'Energie',      rateEps: 0,     gdpSens: 0.8, pe: 12, payout: 0.60, pricing: 1.0, cost: 0.5, oil: 0.45,  fx: -0.05 },
-  auto:     { name: 'Automobil',    rateEps: -0.02, gdpSens: 1.5, pe: 8,  payout: 0.40, pricing: 0.4, cost: 0.8, oil: -0.15, fx: 0.25 },
-  banks:    { name: 'Banken',       rateEps: 0.08,  gdpSens: 1.1, pe: 10, payout: 0.50, pricing: 0.5, cost: 0.3, oil: 0,     fx: 0.02, sov: -0.08 },
-  pharma:   { name: 'Pharma',       rateEps: 0,     gdpSens: 0.3, pe: 18, payout: 0.45, pricing: 0.7, cost: 0.4, oil: -0.03, fx: 0.15 },
-  consumer: { name: 'Konsum',       rateEps: -0.01, gdpSens: 0.9, pe: 16, payout: 0.50, pricing: 0.5, cost: 0.7, oil: -0.08, fx: -0.10 },
-  industry: { name: 'Industrie',    rateEps: -0.01, gdpSens: 1.3, pe: 14, payout: 0.45, pricing: 0.5, cost: 0.8, oil: -0.12, fx: 0.20 },
-  defense:  { name: 'Verteidigung', rateEps: 0,     gdpSens: 0.2, pe: 22, payout: 0.35, pricing: 0.8, cost: 0.4, oil: 0,     fx: 0.05 },
+  tech:     { name: 'Technologie',  rateEps: 0,     gdpSens: 1.4, pe: 28, payout: 0.15, pricing: 0.6, cost: 0.3, oil: 0, gas: 0,     fx: 0.10 },
+  energy:   { name: 'Energie',      rateEps: 0,     gdpSens: 0.8, pe: 12, payout: 0.60, pricing: 1.0, cost: 0.5, oil: 0.45, gas: 0.12,  fx: -0.05 },
+  auto:     { name: 'Automobil',    rateEps: -0.02, gdpSens: 1.5, pe: 8,  payout: 0.40, pricing: 0.4, cost: 0.8, oil: -0.15, gas: -0.02, fx: 0.25 },
+  banks:    { name: 'Banken',       rateEps: 0.08,  gdpSens: 1.1, pe: 10, payout: 0.50, pricing: 0.5, cost: 0.3, oil: 0, gas: 0,     fx: 0.02, sov: -0.08 },
+  pharma:   { name: 'Pharma',       rateEps: 0,     gdpSens: 0.3, pe: 18, payout: 0.45, pricing: 0.7, cost: 0.4, oil: -0.03, gas: -0.01, fx: 0.15 },
+  consumer: { name: 'Konsum',       rateEps: -0.01, gdpSens: 0.9, pe: 16, payout: 0.50, pricing: 0.5, cost: 0.7, oil: -0.08, gas: -0.03, fx: -0.10 },
+  industry: { name: 'Industrie',    rateEps: -0.01, gdpSens: 1.3, pe: 14, payout: 0.45, pricing: 0.5, cost: 0.8, oil: -0.12, gas: -0.06, fx: 0.20 },
+  defense:  { name: 'Verteidigung', rateEps: 0,     gdpSens: 0.2, pe: 22, payout: 0.35, pricing: 0.8, cost: 0.4, oil: 0, gas: 0,     fx: 0.05 },
 };
 
 export const COMPANIES = [
@@ -23,7 +25,7 @@ export const COMPANIES = [
     desc: 'Entwickelt KI-Beschleuniger und Rechenzentrumschips.', founded: 2004, hq: 'Dresden', employees: 18400 },
   { symbol: 'QBIT', name: 'Quantbit Software SE',  sector: 'tech',     price: 61.2,  shares: 3.1e8, vol: 0.45, growth: 0.25, payout: 0,
     desc: 'Cloud-Software für Logistik und Quantensimulation.', founded: 2011, hq: 'Berlin', employees: 6200 },
-  { symbol: 'HLIO', name: 'Helion Energie AG',     sector: 'energy',   price: 38.9,  shares: 9.0e8, vol: 0.30, growth: 0.03,
+  { symbol: 'HLIO', name: 'Helion Energie AG',     sector: 'energy',   price: 38.9,  shares: 9.0e8, vol: 0.30, growth: 0.03, gasSens: 0.2,
     desc: 'Versorger mit Gas-, Wind- und Solarkraftwerken.', founded: 1952, hq: 'Essen', employees: 41000 },
   { symbol: 'VOLT', name: 'Voltwerk Motoren AG',   sector: 'auto',     price: 87.3,  shares: 5.5e8, vol: 0.33, growth: 0.04,
     desc: 'Autobauer im Umbau vom Verbrenner zum E-Antrieb.', founded: 1937, hq: 'Stuttgart', employees: 132000 },
@@ -33,18 +35,18 @@ export const COMPANIES = [
     desc: 'Onkologie- und Impfstoffhersteller mit starker Pipeline.', founded: 1898, hq: 'Mannheim', employees: 29000 },
   { symbol: 'KRMA', name: 'Kaufrausch Retail AG',  sector: 'consumer', price: 19.4,  shares: 7.0e8, vol: 0.29, growth: 0.03,
     desc: 'Warenhaus- und Onlinehandelskette.', founded: 1961, hq: 'Köln', employees: 38000 },
-  { symbol: 'STHL', name: 'Stahlhafen Industrie',  sector: 'industry', price: 45.1,  shares: 6.3e8, vol: 0.27, growth: 0.02,
+  { symbol: 'STHL', name: 'Stahlhafen Industrie',  sector: 'industry', price: 45.1,  shares: 6.3e8, vol: 0.27, growth: 0.02, gasSens: -0.15,
     desc: 'Stahl- und Anlagenbau, Zulieferer für Auto und Energie.', founded: 1891, hq: 'Duisburg', employees: 47000 },
   { symbol: 'AEGS', name: 'Aegis Defence Group',   sector: 'defense',  price: 203.8, shares: 1.2e8, vol: 0.31, growth: 0.12,
     desc: 'Radar-, Luftabwehr- und Fahrzeugsysteme.', founded: 1979, hq: 'München', employees: 14500 },
-  { symbol: 'GRNH', name: 'Grünhain Wasserstoff',  sector: 'energy',   price: 9.85,  shares: 4.0e8, vol: 0.55, growth: 0.40, payout: 0,
+  { symbol: 'GRNH', name: 'Grünhain Wasserstoff',  sector: 'energy',   price: 9.85,  shares: 4.0e8, vol: 0.55, growth: 0.40, gasSens: 0.06, payout: 0,
     desc: 'Elektrolyseure und Wasserstoff-Infrastruktur, noch kaum profitabel.', founded: 2016, hq: 'Hamburg', employees: 1900 },
   // ab Version 0.12: mehr Auswahl je Branche (nicht im WIBO-10)
   { symbol: 'PIXL', name: 'Pixelhain Games AG',     sector: 'tech',     price: 34.7,  shares: 2.2e8, vol: 0.48, growth: 0.20, payout: 0.1,
     desc: 'Entwickler von Online-Spielen; abhängig von wenigen Hit-Titeln.', founded: 2009, hq: 'Leipzig', employees: 2300 },
   { symbol: 'SNSR', name: 'Sensorik Nordwerk AG',   sector: 'tech',     price: 22.4,  shares: 3.0e8, vol: 0.42, growth: 0.15,
     desc: 'Sensoren und Mikrochips für Autos, Maschinen und Medizintechnik.', founded: 1998, hq: 'Jena', employees: 5600 },
-  { symbol: 'NRDW', name: 'Nordwind Offshore AG',   sector: 'energy',   price: 27.8,  shares: 5.0e8, vol: 0.33, growth: 0.08, payout: 0.5,
+  { symbol: 'NRDW', name: 'Nordwind Offshore AG',   sector: 'energy',   price: 27.8,  shares: 5.0e8, vol: 0.33, growth: 0.08, gasSens: 0.08, payout: 0.5,
     desc: 'Betreibt Windparks in Nord- und Ostsee; feste Einspeisevergütungen.', founded: 2003, hq: 'Bremerhaven', employees: 3800 },
   { symbol: 'RADL', name: 'Radler Mobility SE',     sector: 'auto',     price: 15.6,  shares: 2.6e8, vol: 0.52, growth: 0.22, payout: 0,
     desc: 'E-Bikes, Lastenräder und Sharing-Flotten – stark wachsend, noch mit Verlust.', founded: 2014, hq: 'Freiburg', employees: 2100 },
@@ -58,11 +60,11 @@ export const COMPANIES = [
     desc: 'Biotech mit zwei Wirkstoffen in der Zulassungsstudie – alles hängt an den Daten.', founded: 2010, hq: 'Martinsried', employees: 480 },
   { symbol: 'VITA', name: 'Vitalis Generika AG',    sector: 'pharma',   price: 56.2,  shares: 2.0e8, vol: 0.19, growth: 0.03, payout: 0.55,
     desc: 'Nachahmerpräparate und rezeptfreie Arzneien; stabil, wenig Fantasie.', founded: 1949, hq: 'Ulm', employees: 12500 },
-  { symbol: 'BRAU', name: 'Kronquell Brauerei AG',  sector: 'consumer', price: 73.5,  shares: 1.1e8, vol: 0.18, growth: 0.02, payout: 0.7,
+  { symbol: 'BRAU', name: 'Kronquell Brauerei AG',  sector: 'consumer', price: 73.5,  shares: 1.1e8, vol: 0.18, growth: 0.02, gasSens: -0.05, payout: 0.7,
     desc: 'Bier, Limonaden und Mineralwasser; treue Kundschaft, hohe Ausschüttung.', founded: 1812, hq: 'Bamberg', employees: 6900 },
-  { symbol: 'BAUW', name: 'Baukraft Werke AG',      sector: 'industry', price: 31.9,  shares: 4.1e8, vol: 0.32, growth: 0.04,
+  { symbol: 'BAUW', name: 'Baukraft Werke AG',      sector: 'industry', price: 31.9,  shares: 4.1e8, vol: 0.32, growth: 0.04, gasSens: -0.04,
     desc: 'Hoch- und Tiefbau, Brücken und Schienen; profitiert von staatlichen Aufträgen.', founded: 1902, hq: 'Dortmund', employees: 39000 },
-  { symbol: 'ROBO', name: 'Robotik Alpen AG',       sector: 'industry', price: 96.4,  shares: 1.3e8, vol: 0.36, growth: 0.14, payout: 0.25,
+  { symbol: 'ROBO', name: 'Robotik Alpen AG',       sector: 'industry', price: 96.4,  shares: 1.3e8, vol: 0.36, growth: 0.14, gasSens: -0.02, payout: 0.25,
     desc: 'Industrieroboter und Fabrikautomatisierung.', founded: 1986, hq: 'Augsburg', employees: 8800 },
   { symbol: 'ORBT', name: 'Orbitum Raumfahrt AG',   sector: 'defense',  price: 64.0,  shares: 1.4e8, vol: 0.40, growth: 0.16, payout: 0.1,
     desc: 'Satelliten, Trägerraketen und Bodenstationen für Staat und Wirtschaft.', founded: 2001, hq: 'Bremen', employees: 4200 },
@@ -102,11 +104,13 @@ export function stepMacro(m, dtYears, sentimentHalfLifeYears) {
   const realGap = (m.rate - (m.published?.inflation ?? m.inflation)) - 0.5;   // Realzins vs. neutral
   const trend = m.regime === 'recession' ? -1.2 : 1.3;
   // Außenwirtschaft & Staat: Ölpreis und Dollarkurs (log. Abweichung vom Ausgangswert), Risikoaufschlag der Staatsanleihen
+  // Gas: nur die Abweichung vom saisonüblichen Preis (gasCpi: nach Gaspreisbremse) – Energiekomponente der Verbraucherpreise
   const ext = m.ext ?? { oil: 0, usd: 0, risk: 0 };
-  const gdpEq = trend - realGap * 0.4 + m.sentiment * 0.6 + m.eqShift.gdp - ext.oil * 1.2 + ext.usd * 0.5 - ext.risk * 0.4;
+  const gas = ext.gasCpi ?? 0;
+  const gdpEq = trend - realGap * 0.4 + m.sentiment * 0.6 + m.eqShift.gdp - ext.oil * 1.2 - gas * 0.4 + ext.usd * 0.5 - ext.risk * 0.4;
   m.gdpEq = gdpEq;
   m.gdp += 1.5 * (gdpEq - m.gdp) * dtYears + 0.9 * sq * gauss();
-  const inflEq = INFL_TARGET + 0.2 - realGap * 0.3 + (m.gdp - TREND_GDP) * 0.3 + m.eqShift.inflation + ext.oil * 2 + ext.usd * 1;
+  const inflEq = INFL_TARGET + 0.2 - realGap * 0.3 + (m.gdp - TREND_GDP) * 0.3 + m.eqShift.inflation + ext.oil * 2 + gas * 0.8 + ext.usd * 1;
   m.inflation += 1.0 * (inflEq - m.inflation) * dtYears + 0.5 * sq * gauss();
   const uEq = 5.8 - (m.gdp - TREND_GDP) * 0.5 + m.eqShift.unemployment;
   m.unemployment += 0.8 * (uEq - m.unemployment) * dtYears + 0.2 * sq * gauss();
@@ -196,6 +200,10 @@ export const BILLS = [
   { id: 'pharmrd', title: 'Forschungszulage für Pharma',               axis: 'markt', cost: 0.15, legal: 0,    effects: { pharma: 0.05 }, macro: {}, keywords: ['forschung', 'impfstoff', 'vaccine'] },
   { id: 'retire',  title: 'Rentenreform mit späterem Eintritt',        axis: 'markt', cost: -0.4, legal: 0.15, effects: { consumer: -0.01, banks: 0.01 }, macro: { unemployment: -0.1, gdp: 0.05 }, keywords: ['rente', 'pension'] },
   { id: 'oilres',  title: 'Strategische Ölreserve aufstocken',         axis: 'staat', cost: 0.2,  legal: 0,    effects: { energy: 0.02 }, macro: { inflation: 0.03 }, keywords: ['öl', 'oil', 'opec', 'erdöl'] },
+  // Gas: Sonderwirkung in assets.js – die Bremse halbiert, was teures Gas bei Inflation und Bevölkerung anrichtet;
+  // die Speicherpflicht hebt den Füllstand vor dem Winter und schließt Lücken schneller
+  { id: 'gasbrake', title: 'Gaspreisbremse für Haushalte und Betriebe', axis: 'staat', cost: 0.5, legal: 0.05, effects: { consumer: 0.02, industry: 0.015, energy: -0.01 }, macro: { inflation: -0.1 }, keywords: ['gaspreis', 'gaspreisbremse', 'heizkosten', 'gasumlage', 'energiepreis'] },
+  { id: 'gasstore', title: 'Gasspeicherpflicht: Mindestfüllstand vor dem Winter', axis: 'staat', cost: 0.1, legal: 0.05, effects: { energy: 0.01, industry: 0.005 }, macro: { inflation: 0.02 }, keywords: ['gasspeicher', 'speicherfüllstand', 'gasversorgung', 'flüssiggas', 'lng', 'erdgas'] },
   { id: 'export',  title: 'Exportkreditgarantien ausweiten',           axis: 'markt', cost: 0.1,  legal: 0,    effects: { industry: 0.03, auto: 0.02, pharma: 0.01 }, macro: { gdp: 0.05 }, keywords: ['export', 'handel', 'trade'] },
   { id: 'wealth',  title: 'Vermögensabgabe für Großvermögen',          axis: 'staat', cost: -0.5, legal: 0.4,  effects: { banks: -0.02, consumer: 0.01 }, macro: { gdp: -0.05 }, keywords: ['vermögensteuer', 'vermögen', 'wealth tax'] },
 ];

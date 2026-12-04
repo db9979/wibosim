@@ -1,7 +1,7 @@
 // Handel: Marktliste, Aktienansicht (Kopf, Chart, Detail-Tabs), Orderticket, Orderbuch und Umsätze.
 import { S, sub, changed, loggedIn, activePortfolio } from './state.js';
 import { request, on } from './net.js';
-import { CandleChart, paint, curveChart } from './charts.js';
+import { CandleChart, paint, curveChart, lineChart } from './charts.js';
 import { toast, ask, gl } from './ui.js';
 import { esc, $, $$, num, int, eur, compact, pct, frac, chg, dirCls, arrow, countdown, now, when, time, timeS, ago, patch, player, meter, safeUrl, store } from './util.js';
 import { renderComments } from './social.js';
@@ -51,11 +51,12 @@ export const className = (k) => S.info?.assetClasses?.[k] ?? CLASS_FALLBACK[k] ?
 export function unitOf(t) {
   if (!t) return '';
   if (kindOf(t) === 'bond') return 'je 100 € Nennwert';
-  return { OEL: 'je Barrel', GOLD: 'je 10 g', USD: 'je 100 $', WIBC: 'je Coin' }[t.symbol] ?? (kindOf(t) === 'stock' ? 'je Aktie' : 'je Stück');
+  return { OEL: 'je Barrel', GAS: 'je MWh', GOLD: 'je 10 g', USD: 'je 100 $', WIBC: 'je Coin' }[t.symbol] ?? (kindOf(t) === 'stock' ? 'je Aktie' : 'je Stück');
 }
 /** Was treibt den Preis (Rohstoffe/Devisen) */
 const DRIVERS = {
   OEL: ['Weltkonjunktur (BIP-Wachstum über/unter Trend)', 'Marktstimmung', 'Förderentscheidungen des Petrolia-Kartells (Angebotsschocks, klingen über Wochen ab)', 'Wirkt zurück: teures Öl erhöht die Inflation und belastet Auto, Industrie und Handel – Energiewerte profitieren'],
+  GAS: ['Heizsaison: im Winter teurer, im Sommer billiger (etwa ±15 % um den Jahresdurchschnitt)', 'Füllstand der Gasspeicher: Sind sie vor oder im Winter knapper gefüllt als üblich, steigt der Preis deutlich', 'Lieferungen und Ereignisse: Pipelines, Flüssiggas-Terminals, Kältewellen, Gaspreis-Meldungen (auch echte)', 'Schwach an Öl und Konjunktur gekoppelt', 'Wirkt zurück: teures Gas erhöht die Inflation, belastet Haushalte, energieintensive Industrie und Handel – Versorger profitieren'],
   GOLD: ['Realzins (Leitzins minus Inflation): fallende Realzinsen machen Gold attraktiver', 'Angst: schlechte Stimmung treibt den sicheren Hafen', 'Risikoaufschlag auf Wiborien-Anleihen (Zweifel an den Staatsfinanzen)'],
   WIBC: ['Stimmung und Hype: Krypto-Meldungen (auch echte) und Ereignisse wie Börsenzulassungen, Hackerangriffe oder Verbotsdebatten', 'Risikoappetit: gute Marktstimmung treibt, Angst belastet stark', 'Zinsen: steigende Leitzinsen machen den zinslosen Coin unattraktiver', 'Handel rund um die Uhr – auch nachts und am Wochenende, ohne Auktionen; deutlich weiterer Preiskorridor, keine Leerverkäufe'],
   USD: ['Zinsdifferenz: Auslandszins minus Leitzins – sinkt der Leitzins relativ, wird der Dollar teurer', 'Risikoaufschlag Wiboriens (Kapitalflucht schwächt den Euro)', 'Wirkt zurück: teurer Dollar hilft Exporteuren und erhöht die Inflation'],
@@ -306,7 +307,7 @@ function renderStabs() {
   el._commentsTarget = null; el._anaSym = null;
   if (!c || c.symbol !== S.symbol) { patch(el, '<p class="muted">Lade Daten …</p>'); return; }
   if (stab === 'company') {
-    if (c.kind && c.kind !== 'stock') { patch(el, causesHtml(c) + instrumentHtml(c)); paint($('#instCurve'), curveChart(c.curve)); }
+    if (c.kind && c.kind !== 'stock') { patch(el, causesHtml(c) + instrumentHtml(c)); paint($('#instCurve'), curveChart(c.curve)); paintGas(c.gas); }
     else patch(el, causesHtml(c) + companyHtml(c));
   }
   else if (stab === 'lending') patch(el, lendingHtml(c));
@@ -392,6 +393,7 @@ function companyHtml(c) {
         ${c.lastAuction?.price ? `<dt>Letzte Auktion</dt><dd>${eur(c.lastAuction.price)} · ${int(c.lastAuction.volume)} St.</dd>` : ''}
         <dt>Zuständiges Ministerium</dt><dd>${esc(c.ministry ?? '–')}${conflict ? ' <span class="badge-s halt" title="Du leitest dieses Ressort">dein Ressort</span>' : ''}</dd>
         <dt>Ölpreis-Empfindlichkeit</dt><dd>${sens(c.oilSens, 'Öl')}</dd>
+        <dt>Gaspreis-Empfindlichkeit</dt><dd>${sens(c.gasSens, 'Gas')}</dd>
         <dt>Dollar-Empfindlichkeit</dt><dd>${sens(c.fxSens, 'Dollar')}</dd>
       </dl>
     </div>
@@ -530,7 +532,34 @@ function instrumentHtml(c) {
       <ul class="plain">${(DRIVERS[c.symbol] ?? ['Angebot und Nachfrage im Orderbuch', 'Konjunktur und Marktstimmung']).map((d) => `<li>${esc(d)}</li>`).join('')}</ul>
       ${fx ? '<p class="muted small">Steigt der Kurs, bekommst du für 100 $ mehr Euro – der Euro ist schwächer geworden.</p>' : ''}
     </div>
-  </div>`;
+  </div>${c.gas ? gasHtml(c.gas) : ''}`;
+}
+
+/** Erdgas: Heizsaison und Gasspeicher (auch in der Wirtschaftslage) */
+export function gasHtml(g, { link = false, id = 'gasChart' } = {}) {
+  if (!g) return '';
+  const p = (x) => num(x * 100, 0);
+  const gap = g.storage - g.norm;
+  return `<h3 class="h4">${gl('Gasspeicher')} &amp; ${gl('Heizsaison')}${link ? ' <button type="button" class="linkish" data-act="sym" data-sym="GAS">GAS</button>' : ''}</h3>
+    <div class="kpis">
+      <div><small>Füllstand</small><b>${p(g.storage)}\u00a0%</b><small>üblich ${p(g.norm)}\u00a0%</small></div>
+      <div><small>Abweichung</small><b class="${dirCls(gap)}">${gap > 0 ? '+' : gap < 0 ? '−' : '±'}${num(Math.abs(gap) * 100, 0)}\u00a0Pp.</b><small>${g.filling ? 'wird gefüllt' : 'wird geleert'}</small></div>
+      <div><small>Spielmonat</small><b>${esc(g.month)}</b><small>${g.heating ? 'Heizsaison' : 'Sommerhalbjahr'}</small></div>
+      <div><small>Saisonaufschlag</small><b class="${dirCls(g.season)}">${chg(g.season * 100)}</b><small>Speicher ${chg(g.storagePremium * 100)}</small></div>
+    </div>
+    ${meter(g.storage, { label: 'Füllstand der Gasspeicher', cls: g.storage < g.norm - 0.08 ? 'hi' : g.storage < g.norm - 0.03 ? 'mid' : '' })}
+    <div class="chart-wrap mini"><canvas id="${id}" role="img" aria-label="Füllstand der Gasspeicher ${p(g.storage)} Prozent, üblich ${p(g.norm)} Prozent"></canvas></div>
+    <p class="muted small">Im Sommer werden die Speicher gefüllt, im Winter geleert. Fehlt vor oder im Winter Gas im Speicher, steigt der Preis; im Hochsommer spielt der Füllstand kaum eine Rolle.${g.duty ? ' Die <b>Speicherpflicht</b> gilt: Betreiber lagern mehr ein, Lücken schließen sich schneller.' : ''}${g.brake ? ' Die <b>Gaspreisbremse</b> gilt: Haushalte und Inflation spüren nur die Hälfte teurer Gaspreise.' : ''}</p>`;
+}
+/** Verlauf des Füllstands zeichnen (nach dem Einfügen von gasHtml) */
+export function paintGas(g, id = 'gasChart') {
+  const el = document.getElementById(id);
+  if (!el || !g) return;
+  const h = g.history ?? [];
+  paint(el, lineChart([
+    { name: 'Füllstand', points: h.map((x) => ({ x: x.day, y: x.fill * 100 })) },
+    { name: 'üblich', points: h.map((x) => ({ x: x.day, y: x.norm * 100 })) },
+  ], { legend: true, yMin: 0, yMax: 100, yFmt: (v) => `${num(v, 0)} %`, xFmt: (d) => `Tag ${d}`, empty: 'Noch kein Verlauf', hoverFmt: (pt) => `Tag ${pt.x}: ${num(pt.y, 0)} %` }));
 }
 
 function lendingHtml(c) {
@@ -569,7 +598,7 @@ function holdersHtml(c) {
 }
 
 /** Nachrichtenliste (auch für andere Ansichten) */
-const TOPIC_NAMES = { oil: 'Öl', rates: 'Zinsen', inflation: 'Inflation', usd: 'Dollar', gold: 'Gold', risk: 'Krisenrisiko', tariffs: 'Zölle', labor: 'Arbeitsmarkt', growth: 'Konjunktur' };
+const TOPIC_NAMES = { oil: 'Öl', gas: 'Gas', rates: 'Zinsen', inflation: 'Inflation', usd: 'Dollar', gold: 'Gold', risk: 'Krisenrisiko', tariffs: 'Zölle', labor: 'Arbeitsmarkt', growth: 'Konjunktur' };
 /** Kurzbegründungen der Auswertung („„rekordumsatz“ +“) in verständliche Sätze übersetzen */
 function reasonText(r) {
   const m = /^„(.+)“ ([+−-])( \(verneint\))?$/.exec(String(r));
