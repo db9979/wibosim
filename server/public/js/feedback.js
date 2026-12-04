@@ -17,7 +17,7 @@ const WS_ACTS = ['cancel', 'cancelAll', 'vote', 'cosign', 'withdrawBill', 'elVot
   'tender', 'watch', 'alert', 'anaLike', 'respond', 'queueLeave', 'queueBot', 'rematch', 'clanJoin', 'clanDecline', 'clanLeave', 'clanKick', 'clanOpen',
   'fundOpen', 'fundRedeemAll', 'tourJoin', 'tourLeave', 'unfollow', 'readAll', 'readOne', 'todoClaim', 'todoHide', 'todoUnhide'];
 const WS_FORMS = ['#ticket', '#propForm', '#foundForm', '#donateForm', '#clanCreateForm', '#clanInviteForm', '#fundInvestForm', '#fundRedeemForm',
-  '#challengeForm', '#queueForm', '#followForm', '.agm-form', '.ipo-form', '.c-form', '.ana-form'];
+  '#challengeForm', '#queueForm', '#followForm', '.agm-form', '.ipo-form', '.c-form', '.ana-form', '#derivTicket'];
 export const WS_SEL = [...WS_ACTS.map((a) => `[data-act="${a}"]`), ...WS_FORMS.map((f) => `${f} [type="submit"]`), '[data-pf="follow"]', '[data-pf="unfollow"]', '[data-ws]'].join(',');
 
 /** Gleichen Button nach einem Neu-Rendern wiederfinden (id, sonst alle data-Attribute) */

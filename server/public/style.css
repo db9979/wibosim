@@ -1100,6 +1100,7 @@ tr.ord-pending.err td { opacity: 1; font-style: normal; background: color-mix(in
   .td-head { font-size: 14px; }
   .td-item { grid-template-columns: 24px minmax(0, 1fr); padding: 10px; }
   .td-acts { grid-column: 2; justify-content: flex-start; }
+}
 
 /* ---------------------------------------------------------------- Freunde einladen */
 .col-stack { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
@@ -1128,4 +1129,46 @@ b.code, .code { font-family: var(--mono); letter-spacing: 1.5px; }
 @media (max-width: 760px) {
   .invite-link { flex-direction: column; }
   .invite-actions .btn { flex: 1 1 calc(50% - 6px); }
+}
+
+/* ---------------------------------------------------------------- Hebelprodukte (Optionsscheine, Turbos) */
+.d-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 8px; }
+.d-u { margin: 0; }
+.d-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 8px; }
+.d-filters .seg { margin: 0; }
+.d-f { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.d-f select { padding: 3px 6px; min-height: 28px; }
+.d-table { width: 100%; }
+.d-table td { vertical-align: top; }
+.d-table tr.d-held td { background: color-mix(in srgb, var(--up) 6%, transparent); }
+.th-sort { background: none; border: 0; padding: 0; color: inherit; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.th-sort:hover { color: var(--text); }
+.d-open { text-align: left; white-space: nowrap; }
+.d-k { display: inline-block; font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: 6px; line-height: 1.6; }
+.d-k.d-call, .d-k.d-long { background: color-mix(in srgb, var(--up) 16%, transparent); color: var(--up); }
+.d-k.d-put, .d-k.d-short { background: color-mix(in srgb, var(--down) 16%, transparent); color: var(--down-soft); }
+.d-theta { color: var(--muted); }
+.d-explain { margin: 10px 0 4px; }
+.d-warn .btn-row { margin-top: 8px; }
+.modal.d-modal { width: min(560px, 100%); }
+.d-sub { margin: -6px 0 10px; }
+.d-quote { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 0 0 10px; }
+.d-quote > div { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; min-width: 0; }
+.d-quote small { display: block; color: var(--muted); font-size: 11px; }
+.d-quote b { font-size: 15px; }
+.d-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 12px; margin: 0 0 10px; font-size: 13px; }
+.d-kpis > div { display: flex; justify-content: space-between; gap: 6px; border-bottom: 1px dashed var(--line); padding: 2px 0; min-width: 0; }
+.d-kpis dt { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.d-kpis dd { margin: 0; white-space: nowrap; }
+.d-ticket .seg.mini { margin-bottom: 8px; }
+.d-ticket .btn-row { display: flex; gap: 4px; flex-wrap: wrap; }
+.lbl-s { display: block; color: var(--muted); font-size: 12px; margin-bottom: 3px; }
+.klar-say { margin: 6px 0 0; min-height: 2.8em; line-height: 1.4; }
+.d-risk { margin: 6px 0 8px; color: var(--down-soft); }
+.d-ack { color: var(--down-soft); }
+.d-depot td { vertical-align: top; }
+@media (max-width: 760px) {
+  .d-quote { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .d-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .d-filters .seg { overflow-x: auto; max-width: 100%; }
 }

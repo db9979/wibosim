@@ -7,7 +7,7 @@ import { paint, lineChart, curveChart } from './charts.js';
 import { esc, $, int, num, eur, pct, chg, frac, dirCls, arrow, countdown, now, when, wdDate, time, ago, patch, player } from './util.js';
 
 const KIND = {
-  earnings: ['📊', 'Quartalszahlen'], exdiv: ['💶', 'Ex-Dividende'], macro: ['📈', 'Konjunktur'], cb: ['🏦', 'Zentralbank'],
+  earnings: ['📊', 'Quartalszahlen'], exdiv: ['💶', 'Ex-Dividende'], expiry: ['⏳', 'Fälligkeit Optionsschein'], macro: ['📈', 'Konjunktur'], cb: ['🏦', 'Zentralbank'],
   bill: ['🏛️', 'Parlament'], law: ['📜', 'Gesetz'], auction: ['🔔', 'Auktion'], season: ['🏁', 'Saison'],
   corporate: ['🤝', 'Unternehmen'], election: ['🗳️', 'Wahl'], agm: ['🏛️', 'Hauptversammlung'],
 };

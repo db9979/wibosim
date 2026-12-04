@@ -8,6 +8,7 @@ import { renderComments } from './social.js';
 import { firstTime } from './help.js';
 import { addPending, settlePending, pendingFor, pendingBadge } from './pending.js';
 import { playConfirm } from './sound.js';
+import { renderDerivTab } from './derivs.js';
 
 const ORDER_TYPES = {
   limit: { label: 'Limit', simple: true },
@@ -399,6 +400,7 @@ function renderStabs() {
   const c = S.company;
   if (stab === 'comments') { renderAnalyses(el); return; }
   el._commentsTarget = null; el._anaSym = null;
+  if (stab === 'derivs') { renderDerivTab(el); return; }
   if (!c || c.symbol !== S.symbol) { patch(el, '<p class="muted">Lade Daten …</p>'); return; }
   if (stab === 'company') {
     if (c.kind && c.kind !== 'stock') { patch(el, causesHtml(c) + instrumentHtml(c)); paint($('#instCurve'), curveChart(c.curve)); paintGas(c.gas); }
@@ -1306,7 +1308,7 @@ export function initTrade(nav) {
     const b = e.target.closest('[data-stab]');
     if (!b) return;
     stab = b.dataset.stab;
-    if (stab !== 'comments' && !S.company) loadCompany();
+    if (stab !== 'comments' && stab !== 'derivs' && !S.company) loadCompany();
     renderStabs();
   });
   $('#sTabs').addEventListener('keydown', (e) => {

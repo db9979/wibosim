@@ -94,7 +94,7 @@ export function connect() {
       if (m.ok) p.resolve(m);
       else {
         if (m.humanCheck) emit('humanCheck', { nonce: m.humanCheck });
-        p.reject(new Error(m.error || 'Fehler'));
+        p.reject(Object.assign(new Error(m.error || 'Fehler'), m.needAck ? { needAck: true } : {}));
       }
       return;
     }
@@ -133,13 +133,13 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 let humanInputs = 0;
 for (const t of ['pointerdown', 'keydown', 'touchstart']) addEventListener(t, (e) => { if (e.isTrusted) humanInputs++; }, { capture: true, passive: true });
 const WATCHED = new Set(['order', 'cancel', 'cancelAll', 'tender', 'ipoSubscribe', 'agmVote', 'predictTip', 'vote', 'electionVote',
-  'challenge', 'respond', 'rematch', 'queue', 'alertAdd', 'analysisPost', 'analysisLike', 'comment', 'follow', 'lobby']);
+  'challenge', 'respond', 'rematch', 'queue', 'alertAdd', 'analysisPost', 'analysisLike', 'comment', 'follow', 'lobby', 'derivOrder']);
 
 // Reine Abfragen (wie READ_ONLY am Server) und Verbindungsverwaltung: binden sich nicht an Buttons
 const READS = new Set(['portfolio', 'journal', 'company', 'curve', 'candles', 'calendar', 'briefing', 'leaderboard', 'regulator',
   'parliament', 'government', 'battles', 'liveBattles', 'quests', 'league', 'inbox', 'profile', 'friends', 'comments', 'clans', 'clan',
-  'tournaments', 'me', 'ipoList', 'agmList', 'predictList', 'plan', 'analyses', 'population', 'todo', 'auth', 'logout', 'subscribe', 'humanCheck', 'clientEnv', 'ping']);
-const ORDERISH = new Set(['order', 'cancel', 'cancelAll']);
+  'tournaments', 'me', 'ipoList', 'agmList', 'predictList', 'plan', 'analyses', 'population', 'todo', 'derivs', 'derivQuote', 'auth', 'logout', 'subscribe', 'humanCheck', 'clientEnv', 'ping']);
+const ORDERISH = new Set(['order', 'cancel', 'cancelAll', 'derivOrder']);
 
 /**
  * @param {string} type @param {object} [data] @param {{feedback?: boolean}} [opt] feedback: false → keine Button-Rückmeldung
@@ -157,7 +157,7 @@ export function request(type, data = {}, opt = {}) {
     }
     const reqId = reqSeq++;
     const timer = setTimeout(() => { pending.delete(reqId); fb?.done(false); logTrail(label, false, 'Zeitüberschreitung', meta); reject(new Error('Zeitüberschreitung – bitte erneut versuchen')); }, 15_000);
-    const quiet = /^(company|calendar|briefing|.*List|plan|analyses|comments|book|candles|history|subscribe|ping|profile|leaderboard)$/.test(type);
+    const quiet = /^(company|calendar|briefing|.*List|plan|analyses|comments|book|candles|history|subscribe|ping|profile|leaderboard|derivs|derivQuote)$/.test(type);
     pending.set(reqId, {
       resolve: (v) => { fb?.done(true); if (!quiet) logTrail(label, true, '', meta); resolve(v); },
       reject: (e) => { fb?.done(false); logTrail(label, false, e.message, meta); reject(e); },

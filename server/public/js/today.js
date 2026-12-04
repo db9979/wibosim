@@ -7,6 +7,7 @@ import { request, on } from './net.js';
 import { toast } from './ui.js';
 import { esc, $, $$, int, chg, countdown, now, when, patch } from './util.js';
 import { selectSymbol } from './trade.js';
+import { openDerivTicket } from './derivs.js';
 import { setPolTab } from './politics.js';
 import { showRecap } from './progress.js';
 
@@ -184,6 +185,7 @@ function openTarget(it) {
   if (t.symbol) {
     selectSymbol(t.symbol, { go: true });
     if (t.stab) setTimeout(() => document.querySelector(`#sTabs [data-stab="${CSS.escape(t.stab)}"]`)?.click(), 0);
+    if (t.deriv) setTimeout(() => openDerivTicket(t.deriv), 60);
   } else if (t.view) {
     if (t.view === 'parlament' && t.tab) setPolTab(t.tab);
     go(t.view, t.tab ? { tab: t.tab } : {});

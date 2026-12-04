@@ -24,6 +24,9 @@ export const ACHIEVEMENTS = {
   networker:     { icon: '🤝', title: 'Netzwerker',           desc: 'Ein eingeladener Freund hat seinen ersten Handel gemacht' },
   networker_3:   { icon: '🕸️', title: 'Netzwerker II',        desc: 'Drei eingeladene Freunde handeln aktiv' },
   networker_10:  { icon: '🌐', title: 'Netzwerker III',       desc: 'Zehn eingeladene Freunde handeln aktiv' },
+  lever_first:   { icon: '🎚️', title: 'Hebel angesetzt',      desc: 'Kaufe dein erstes Hebelprodukt (Optionsschein oder Turbo)' },
+  lever_double:  { icon: '✌️', title: 'Verdoppelt',           desc: 'Verkaufe ein Hebelprodukt zum doppelten Einstandskurs oder mehr' },
+  lever_ko:      { icon: '💥', title: 'Ausgeknockt',          desc: 'Erlebe einen Knock-out – Hebel wirkt in beide Richtungen' },
 };
 
 import { SECTOR_OF } from './world.js';
