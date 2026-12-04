@@ -3,6 +3,12 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.24.3', date: '2026-12-04', title: 'Admin: Sprachmodell aus Liste wählen',
+    items: [
+      { type: 'neu', text: 'Admin → Einstellungen → KI-Auswertung: „Modelle abfragen“ holt die verfügbaren Modelle direkt vom eingetragenen Server (Ollama oder OpenAI-kompatibel) und bietet sie zur Auswahl an. Endpunkt und Schlüssel dürfen dafür noch ungespeichert sein; ist schon ein Endpunkt gespeichert, wird die Liste beim Öffnen automatisch geladen.' },
+    ],
+  },
+  {
     version: '0.24.2', date: '2026-12-04', title: 'Orderticket „Erweitert“ aufgeräumt',
     items: [
       { type: 'besser', text: 'Im Orderticket unter „Erweitert“ steht die Gültigkeit jetzt über die volle Breite (nichts mehr abgeschnitten), darunter Datum und Iceberg auf einer Linie. Bracket und OCO sind eigene, abgetrennte Abschnitte; bei Bracket steht die Absicherung oben, Stop und Take-Profit darunter nebeneinander.' },

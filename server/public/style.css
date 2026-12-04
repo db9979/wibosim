@@ -1497,3 +1497,8 @@ input[type=number]::-webkit-outer-spin-button, input[type=number]::-webkit-inner
 .adv .check { margin: 8px 0; line-height: 1.35; }
 .adv .check > span { min-width: 0; }
 .adv summary { padding: 10px 0; }
+
+/* Admin: Modellauswahl für die KI-Auswertung */
+.llm-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 6px; }
+.llm-pick select { flex: 1 1 200px; min-width: 0; }
+.llm-pick small { flex-basis: 100%; }

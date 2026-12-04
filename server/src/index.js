@@ -10,6 +10,7 @@ import { Store } from './store.js';
 import { migrateLegacy } from './migrate.js';
 import { NewsFeed, simulatedNews } from './news.js';
 import { LlmAnalyzer, analyze as analyzeNews } from './newsanalysis.js';
+import { listModels } from './llmmodels.js';
 import { VERSION, CHANGELOG, UpdateCheck, versionLabel } from './version.js';
 import { settings, updateSettings, publicSettings, DATA_DIR, TIME_MODES } from './settings.js';
 import { sendMail, mailEnabled, testMail, setMailContext } from './mailer.js';
@@ -469,6 +470,13 @@ app.post('/api/admin/newstest', admin, wrap(async (req) => {
   const t0 = Date.now();
   const model = a ? await a.analyze(title, desc) : null;
   return { rules: analyzeNews(title, desc), llm: model, llmMs: a ? Date.now() - t0 : null, llmError: a && !model ? a.stats.lastError : null, status: newsAnalysisStatus() };
+}));
+// Modelle des Sprachmodell-Servers zur Auswahl im Admin-Menü; Endpunkt/Schlüssel aus dem Formular (noch ungespeichert) oder gespeichert
+app.post('/api/admin/llm/models', admin, wrap(async (req) => {
+  const n = settings.news;
+  const url = String(req.body?.url ?? '').trim() || n.llmUrl;
+  const key = String(req.body?.key ?? '');
+  return listModels({ url, apiKey: key && !/^•+$/.test(key) ? key : n.llmKey, timeoutMs: 8000 });
 }));
 app.get('/api/admin/settings', admin, wrap(() => publicSettings()));
 app.put('/api/admin/settings', admin, wrap((req) => {

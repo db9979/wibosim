@@ -126,6 +126,23 @@ function invitesAdminHtml() {
 }
 
 // ================================================================ Einstellungen
+// Modelle des eingetragenen Sprachmodell-Servers abfragen und zur Auswahl anbieten (Endpunkt/Schlüssel auch ungespeichert)
+async function loadLlmModels(quiet = false) {
+  const sel = $('#llmModelSel'), msg = $('#llmModelMsg'), inp = $('#s-news-llmModel');
+  if (!sel || !inp) return;
+  const url = $('#s-news-llmUrl')?.value.trim() ?? '';
+  if (!url) { if (!quiet) msg.textContent = 'Erst einen Endpunkt eintragen.'; return; }
+  msg.textContent = 'Frage Modelle ab …';
+  try {
+    const r = await api('/api/admin/llm/models', { method: 'POST', feedback: !quiet, body: { url, key: $('#s-news-llmKey')?.value ?? '' } });
+    const cur = inp.value.trim();
+    const list = cur && !r.models.includes(cur) ? [cur, ...r.models] : r.models;
+    sel.innerHTML = `<option value="">– Modell wählen –</option>${list.map((m) => `<option value="${esc(m)}" ${m === cur ? 'selected' : ''}>${esc(m)}${m === cur && !r.models.includes(m) ? ' (nicht gefunden)' : ''}</option>`).join('')}`;
+    sel.hidden = false;
+    msg.textContent = `${r.models.length} Modell${r.models.length === 1 ? '' : 'e'} gefunden (${r.via === 'ollama' ? 'Ollama' : 'OpenAI-kompatibel'}).`;
+  } catch (e) { sel.hidden = true; msg.textContent = e.message; }
+}
+
 async function loadSettings() { set = await api('/api/admin/settings'); render(); }
 
 const MAIL_PRESETS = {
@@ -155,7 +172,11 @@ function fieldHtml(section, key, meta, value) {
   const extra = key === 'timeMode' && section === 'game' ? `<div class="presets" id="presetHint"></div>` : '';
   // Textfelder und Auswahllisten bekommen die volle Breite (Beschriftung darüber), Zahlen, Uhrzeiten und Schalter stehen daneben
   const kind = meta.type === 'boolean' ? 'set-bool' : (meta.type === 'number' || meta.unit === 'Uhrzeit') && !meta.enum ? 'set-num' : 'set-stack';
-  return `<div class="set-row ${kind}"><label for="${id}">${esc(meta.label)}${hint ? `<small>${esc(hint)}</small>` : ''}${extra}</label>${input}</div>`;
+  const after = key === 'llmModel' && section === 'news'
+    ? `<div class="llm-pick"><button type="button" class="btn ghost small" data-a="llmModels">Modelle abfragen</button>
+        <label class="sr" for="llmModelSel">Gefundenes Modell</label><select id="llmModelSel" hidden></select>
+        <small class="muted" id="llmModelMsg" role="status"></small></div>` : '';
+  return `<div class="set-row ${kind}"><label for="${id}">${esc(meta.label)}${hint ? `<small>${esc(hint)}</small>` : ''}${extra}</label>${input}${after}</div>`;
 }
 
 function settingsHtml() {
@@ -635,7 +656,7 @@ async function render() {
   const el = $(`#sec-${sec}`);
   if (!ov) return;
   if (sec === 'overview') el.innerHTML = overviewHtml();
-  else if (sec === 'settings') { if (!set) { el.innerHTML = '<p class="muted">Lade …</p>'; loadSettings(); return; } el.innerHTML = settingsHtml(); updatePresetHint(); }
+  else if (sec === 'settings') { if (!set) { el.innerHTML = '<p class="muted">Lade …</p>'; loadSettings(); return; } el.innerHTML = settingsHtml(); updatePresetHint(); if (set.values.news?.llmUrl) loadLlmModels(true); }
   else if (sec === 'players') { const had = document.activeElement?.id === 'pFilter'; el.innerHTML = invitesAdminHtml() + playersHtml(); if (had) { const i = $('#pFilter'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); } if (!inv) loadInvites(); }
   else if (sec === 'control') { el.innerHTML = controlHtml(); loadTours(); }
   else if (sec === 'moderation') el.innerHTML = moderationHtml();
@@ -670,6 +691,7 @@ document.addEventListener('click', async (e) => {
     for (const [k, v] of Object.entries(p)) { const el = $(`#s-smtp-${k}`); if (el) { el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); } }
     toast(`Vorlage ${a.dataset.k} eingetragen – Benutzer und Passwort ergänzen, dann speichern.`, 'info');
   }
+  else if (act === 'llmModels') loadLlmModels();
   else if (act === 'testmail') sendTestMail($('#testTo'), a.dataset.kind);
   else if (act === 'testmail2') sendTestMail($('#testTo2'));
   else if (act === 'tourStart' || act === 'tourCancel') tourAction(act, a);
@@ -703,7 +725,9 @@ document.addEventListener('input', (e) => {
     if (e.target.id === 's-game-timeMode') updatePresetHint();
   }
 });
-document.addEventListener('change', (e) => { if (e.target.closest('#sec-settings [data-key]')) e.target.dispatchEvent(new Event('input', { bubbles: true })); });
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'llmModelSel' && e.target.value) { const inp = $('#s-news-llmModel'); inp.value = e.target.value; inp.dispatchEvent(new Event('input', { bubbles: true })); return; }
+  if (e.target.closest('#sec-settings [data-key]')) e.target.dispatchEvent(new Event('input', { bubbles: true })); });
 
 initTheme();
 initVersion();
