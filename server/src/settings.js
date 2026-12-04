@@ -143,11 +143,11 @@ const GAME_SCHEMA = {
   agmMaxOpen:      [4, { group: 'Abend & Wochenende', label: 'Höchstens gleichzeitig laufende Hauptversammlungen', unit: 'HV', min: 1, max: 20 }],
   agmFundWeight:   [1.5, { group: 'Abend & Wochenende', label: 'Stimmen der Fonds im Verhältnis zu allen Spielerstimmen', unit: '×', min: 0, max: 20 }],
   ipoEnabled:      [process.env.IPO !== 'off', { group: 'Börsengänge', label: 'Neue Unternehmen gehen während der Saison an die Börse' }],
-  ipoEveryDays:    [num('IPO_EVERY_DAYS', 6), { group: 'Börsengänge', label: 'Ein Börsengang etwa alle', unit: 'Handelstage', min: 0, max: 100 }],
+  ipoEveryDays:    [num('IPO_EVERY_DAYS', 20), { group: 'Börsengänge', label: 'Ein Börsengang etwa alle', unit: 'Handelstage', min: 0, max: 100 }],
   ipoSignupDays:   [2, { group: 'Börsengänge', label: 'Zeichnungsfrist', unit: 'Handelstage', min: 1, max: 10 }],
   ipoMaxStocks:    [num('IPO_MAX_STOCKS', 72), { group: 'Börsengänge', label: 'Höchstzahl Aktien insgesamt', unit: 'Aktien', min: 10, max: 100 }],
   ipoFromNews:     [true, { group: 'Börsengänge', label: 'Echte Meldungen über Börsengänge lösen einen fiktiven Börsengang derselben Branche aus' }],
-  ipoTargetStocks: [num('IPO_TARGET_STOCKS', 60), { group: 'Börsengänge', label: 'Ziel-Anzahl gelisteter Aktien (darunter kommen Börsengänge häufiger, z. B. nach einem Börsenrückzug)', unit: 'Aktien', min: 0, max: 100 }],
+  ipoTargetStocks: [num('IPO_TARGET_STOCKS', 60), { group: 'Börsengänge', label: 'Ziel-Anzahl gelisteter Aktien (darunter kommen Börsengänge häufiger, z. B. nach einem Börsenrückzug, darüber seltener; 0 = ohne Ziel)', unit: 'Aktien', min: 0, max: 100 }],
   // Abspaltung (spinoff.js) und Fusion per Aktientausch (merger.js); in Tests nur auf Anforderung
   spinoffEnabled:    [process.env.NODE_ENV !== 'test', { group: 'Abspaltung & Fusion', label: 'Konzerne spalten Sparten als eigene Aktiengesellschaft ab (Abspaltung)' }],
   spinoffEveryDays:  [40, { group: 'Abspaltung & Fusion', label: 'Eine Abspaltung etwa alle (0 = nie)', unit: 'Handelstage', min: 0, max: 500 }],

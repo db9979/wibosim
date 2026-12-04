@@ -1,0 +1,357 @@
+// Langfrist-Balancing über mehrere Spieljahre: spielt die hybride Wirtschaft (Spieljahr 84 Handelstage, Quartal 21,
+// Zentralbank alle 10 Tage) mit Zeitraffer-Uhr (ein Handelstag = 60 s, wie `balance.mjs --only fast`) und allen
+// Konzernereignissen mit den Standardwerten des Servers (Börsengänge, Insolvenz/Rückzug, Squeeze-out, Split und
+// Zusammenlegung, Abspaltung, Fusion, Übernahmen, Kapitalmaßnahmen, Ratings) und mit Rivalen (ohne Sprachmodell).
+//
+// Ausgewertet je Spieljahr: WIBO-10 und Einzelaktien (Rendite inkl. Dividenden, Volatilität, Ausreißer,
+// Pennystocks, Kurse über der Split-Schwelle), Häufigkeit der Konzernereignisse, Zahl gelisteter Aktien, Makro,
+// Rivalen je Saison gegenüber dem Index, Spannen/Umsatz der Market Maker und typische Spielerstrategien
+// (rechnerisch auf Tagesschluss- und Eröffnungskursen mit gemessener halber Spanne und Gebühren als Kosten).
+//
+// Aufruf (im Ordner server):
+//   node scripts/balance-years.mjs                        3 Spieljahre × 4 Seeds (~3 min auf 4 Kernen)
+//   node scripts/balance-years.mjs --years 2 --seeds 6 --jobs 4 --json out.json
+//   node scripts/balance-years.mjs --set '{"splitProb":0.1}'   Spieleinstellungen überschreiben
+// Ergebnisse: docs/BALANCING.md, Abschnitt 14.
+import { fork } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const SELF = fileURLToPath(import.meta.url);
+const DAY = 86_400_000;
+
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN);
+const sd = (a) => { if (a.length < 2) return NaN; const m = mean(a); return Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / (a.length - 1)); };
+const quant = (a, q) => { if (!a.length) return NaN; const s = [...a].sort((x, y) => x - y); const i = (s.length - 1) * q; const lo = Math.floor(i); return s[lo] + (s[Math.min(s.length - 1, lo + 1)] - s[lo]) * (i - lo); };
+const f = (x, d = 1) => (Number.isFinite(x) ? x.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
+const pct = (x, d = 1) => (Number.isFinite(x) ? `${x >= 0 ? '+' : ''}${f(x * 100, d)} %` : '–');
+
+// ====================================================================== Kindprozess: ein Lauf
+async function runJob(job) {
+  Math.random = mulberry32(job.seed * 7919 + 17);
+  process.env.TIME_MODE = 'hybrid';
+  process.env.NODE_ENV = 'test';
+  process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-baly-'));
+  const clock = { t: job.t0 };
+  Date.now = () => clock.t;
+  const { settings } = await import('../src/settings.js');
+  settings.news.enabled = false;
+  const dayMs = 60_000;
+  const hybridNewsMin = settings.news.simulatedEveryMin;
+  Object.assign(settings.game, {
+    timeMode: 'turbo', dayMs, tickMs: 1000, candleMs: 2000, volAuctionSec: 3,
+    billVoteMin: dayMs / 60_000 / 1.4, seasonDays: (20 * dayMs) / DAY,
+    // Standardwerte des laufenden Servers (NODE_ENV=test schaltet sie sonst ab)
+    spinoffEnabled: true, mergerEnabled: true, delistTakeover: true, delistInsolvencyProb: 0.15, splitProb: 0.3,
+    rivalsLlm: false, rivalsChat: false, popLlm: false,
+  });
+  settings.news.simulatedEveryMin = hybridNewsMin > 0 ? (dayMs / 60_000) / (((24 * 60) / hybridNewsMin) * 1.4) : 0;
+  for (const [k, v] of Object.entries(job.overrides ?? {})) settings.game[k] = v;
+  const { Store } = await import('../src/store.js');
+  const { Game } = await import('../src/game.js');
+  const { simulatedNews } = await import('../src/news.js');
+  const { INDEX_SYMBOLS } = await import('../src/world.js');
+  const store = new Store(process.env.DATA_DIR);
+  store.backup = () => null;
+  const g = new Game({ store, now: () => clock.t });
+  try { return await yearsJob(job, g, clock, { simulatedNews, settings, INDEX_SYMBOLS }); } finally {
+    try { store.close(); } catch { /* egal */ }
+    fs.rmSync(process.env.DATA_DIR, { recursive: true, force: true });
+  }
+}
+
+async function yearsJob(job, g, clock, { simulatedNews, settings, INDEX_SYMBOLS }) {
+  const cfg = settings.game;
+  const dpy = cfg.daysPerYear;
+  const totalDays = Math.round(job.years * dpy);
+  const ev = [];                                       // { day, kind, sub }
+  const note = (kind, sub = '') => ev.push({ day: g.day, kind, sub });
+  // ---- Ereignisse mitschneiden (Methoden umwickeln)
+  const wrap = (obj, name, fn) => { const o = obj[name].bind(obj); obj[name] = (...a) => { const r = o(...a); try { fn(r, ...a); } catch { /* nur Messung */ } return r; }; };
+  wrap(g.delist, 'delist', (r, s, o = {}) => note('delist', o.reason ?? 'admin'));
+  wrap(g.ipo, 'listStock', () => note('ipo'));
+  wrap(g.splits, 'apply', (r, s, o = {}) => note((o.num / (o.den ?? 1)) < 1 ? 'reverse' : 'split', `${s.symbol}@${f(s.last * (o.num / (o.den ?? 1)), 0)}`));
+  wrap(g.spinoff, 'execute', () => note('spinoff'));
+  wrap(g.merger, 'complete', () => note('merger'));
+  const origAdd = g.addNews.bind(g);
+  g.addNews = (n, apply = true) => {
+    const id = String(n.id ?? ''), t = n.title ?? '';
+    if (id.startsWith('crate-')) note(t.includes(' hebt ') ? 'ratingUp' : 'ratingDown');
+    else if (id.startsWith('default-')) note('default');
+    else if (id.startsWith('merger-') && !/^merger-[vfd]-/.test(id)) note('mergerAnn');
+    else if (id.startsWith('merger-f-')) note('mergerFail');
+    else if (id.startsWith('corp-')) {
+      if (t.includes('Kapitalerhöhung')) note('capInc');
+      else if (t.includes('Aktienrückkauf')) note('buyback');
+      else if (t.startsWith('Übernahmeangebot')) note('offer');
+      else if (t.startsWith('Übernahme vollzogen')) note('takeoverDone');
+      else if (t.startsWith('Übernahme gescheitert')) note('takeoverFail');
+    }
+    return origAdd(n, apply);
+  };
+
+  // ---- Tagesreihen
+  const days = [];          // je Handelstag: { day, idx, nListed, penny, over400, rate, infl, u, gdp, px:{sym:[open, close, prevClose]} }
+  const spreads = { w10: [], mid: [], small: [] };
+  const volEur = { w10: [], mid: [], small: [] };
+  const seg = (s) => (INDEX_SYMBOLS.has(s.symbol) ? 'w10' : g.indices?.st?.seg?.[s.symbol] === 'mid' ? 'mid' : 'small');
+  const opens = {};
+  let idxOpen = null, idxLow = Infinity;
+  const rivalSeason = [];   // { season, rival, ret, idxRet }
+  let seasonStart = null;
+  const seasonSnap = () => ({ n: g.season.n, idx: g.index().value, eq: Object.fromEntries([...g.players.values()].filter((p) => p.rival?.active).map((p) => [p.id, g.equity(p)])) });
+  let lastDay = g.day, lastSim = clock.t, ticks = 0;
+  const simEvery = settings.news.simulatedEveryMin * 60_000;
+  const listedStocks = () => [...g.stocks.values()].filter((s) => s.kind === 'stock' && !s.delisted);
+  while (days.length < totalDays) {
+    clock.t += cfg.tickMs;
+    if (simEvery > 0 && clock.t - lastSim >= simEvery) { lastSim = clock.t; g.addNews(simulatedNews()); }
+    // Rivalen: Saisonende vor dem Zurücksetzen festhalten
+    const nBefore = g.season.n;
+    if (seasonStart && clock.t >= g.season.endsAt - 1000 && !seasonStart.done) {
+      const idx = g.index().value;
+      for (const p of g.players.values()) if (p.rival?.active && seasonStart.eq[p.id]) rivalSeason.push({ season: nBefore, rival: p.rival.char, ret: g.equity(p) / seasonStart.eq[p.id] - 1, idxRet: idx / seasonStart.idx - 1 });
+      seasonStart.done = true;
+    }
+    g.tick();
+    g.ex.pendingTrades.length = 0;
+    g.drainChanged();
+    ticks++;
+    if (ticks % 200 === 0) await new Promise((res) => setImmediate(res));   // Rivalen legen Konten asynchron an
+    if (g.season.n !== nBefore || (!seasonStart && g.market.phase === 'continuous')) seasonStart = seasonSnap();
+    if (g.market.phase === 'continuous') {
+      if (idxOpen === null) { idxOpen = g.index().value; for (const s of listedStocks()) opens[s.symbol] = s.last; }
+      idxLow = Math.min(idxLow, g.index().value);
+      if (ticks % 5 === 0) for (const s of listedStocks()) {
+        const b = s.book.bestBid(), a = s.book.bestAsk();
+        if (b && a) spreads[seg(s)].push((a - b) / ((a + b) / 2));
+      }
+    }
+    if (g.day !== lastDay) {
+      // neuer Handelstag: prevClose = Schluss von gestern (dividenden- und splitbereinigt)
+      lastDay = g.day;
+      if (idxOpen === null) continue;
+      const m = g.macro;
+      const px = {};
+      for (const s of g.stocks.values()) {
+        if (s.kind !== 'stock') continue;
+        if (s.delisted && s.delisted.day < g.day - 1) continue;
+        px[s.symbol] = { o: opens[s.symbol] ?? null, c: s.delisted ? s.delisted.price : s.prevClose, seg: seg(s), vol: s.vol, del: s.delisted ? s.delisted.reason : null, w10: INDEX_SYMBOLS.has(s.symbol) };
+      }
+      const L = listedStocks();
+      for (const s of L) volEur[seg(s)].push((s.turnoverAvg ?? 0));
+      days.push({
+        day: g.day - 1, idx: g.index().value, idxOpen, idxLow, nListed: L.length,
+        penny: L.filter((s) => s.prevClose < 5).length, sub1: L.filter((s) => s.prevClose < 1).length, over400: L.filter((s) => s.prevClose > cfg.splitThreshold).length,
+        rate: m.rate, infl: m.inflation, u: m.unemployment, gdp: m.gdp, px,
+      });
+      idxOpen = null; idxLow = Infinity;
+      for (const k of Object.keys(opens)) delete opens[k];
+    }
+  }
+  return {
+    seed: job.seed, years: job.years, dpy, ticks, days, ev, rivalSeason,
+    spreads: Object.fromEntries(Object.entries(spreads).map(([k, a]) => [k, { med: quant(a, 0.5), p90: quant(a, 0.9) }])),
+    volEur: Object.fromEntries(Object.entries(volEur).map(([k, a]) => [k, quant(a, 0.5)])),
+    cost: { fee: cfg.feeRate, fixed: cfg.fixedFee, borrow: cfg.borrowBase },
+  };
+}
+
+// ====================================================================== Auswertung
+function analyse(r) {
+  const D = r.days, dpy = r.dpy;
+  const years = [];
+  for (let y = 0; y * dpy < D.length; y++) years.push(D.slice(y * dpy, (y + 1) * dpy));
+  // Tagesrenditen je Aktie: Schluss / Vortagesschluss (prevClose ist um Dividende und Split bereinigt)
+  const stockYears = [];      // { sym, y, ret, vol, seg }
+  const dailyAbs = [];
+  const prevC = {};
+  const series = {};          // sym -> [{d, r, o, c}]
+  for (const d of D) {
+    for (const [sym, p] of Object.entries(d.px)) {
+      (series[sym] ??= []).push({ day: d.day, c: p.c, o: p.o, seg: p.seg, del: p.del });
+    }
+  }
+  // Renditen aus aufeinanderfolgenden Tagen: c_t / prevClose_t, prevClose_t steht im nächsten Eintrag nicht direkt –
+  // wir nutzen deshalb c_t / c_{t-1} und korrigieren Splits über das Verhältnis zum Eröffnungskurs nicht; Split-Tage
+  // erkennen wir an den Ereignissen und lassen sie aus.
+  const splitDays = new Set(r.ev.filter((e) => e.kind === 'split' || e.kind === 'reverse').map((e) => `${e.sub.split('@')[0]}:${e.day}`));
+  const rets = {};
+  for (const [sym, arr] of Object.entries(series)) {
+    rets[sym] = [];
+    for (let i = 1; i < arr.length; i++) {
+      if (splitDays.has(`${sym}:${arr[i].day}`) || splitDays.has(`${sym}:${arr[i].day + 1}`) || splitDays.has(`${sym}:${arr[i].day - 1}`)) continue;
+      if (!(arr[i - 1].c > 0)) continue;
+      const lr = Math.log(Math.max(1e-4, arr[i].c) / arr[i - 1].c);
+      rets[sym].push({ day: arr[i].day, lr, seg: arr[i].seg });
+      dailyAbs.push(Math.abs(lr));
+    }
+  }
+  years.forEach((Y, yi) => {
+    const d0 = Y[0].day, d1 = Y.at(-1).day;
+    for (const [sym, a] of Object.entries(rets)) {
+      const part = a.filter((x) => x.day > d0 && x.day <= d1);
+      if (part.length < Y.length * 0.8) continue;   // nur Aktien, die (fast) das ganze Jahr gelistet waren
+      const lr = part.reduce((s, x) => s + x.lr, 0);
+      stockYears.push({ sym, y: yi, ret: Math.exp(lr) - 1, vol: sd(part.map((x) => x.lr)) * Math.sqrt(dpy), seg: part[0].seg });
+    }
+  });
+  const idxYears = years.map((Y, yi) => {
+    const prev = yi === 0 ? Y[0].idx : years[yi - 1].at(-1).idx;
+    const lrs = Y.map((d, i) => Math.log(d.idx / (i === 0 ? prev : Y[i - 1].idx))).slice(yi === 0 ? 1 : 0);
+    return { ret: Y.at(-1).idx / prev - 1, vol: sd(lrs) * Math.sqrt(dpy), dailySd: sd(lrs) };
+  });
+  const evYear = (kind, sub) => years.map((Y) => r.ev.filter((e) => e.kind === kind && (!sub || e.sub === sub) && e.day >= Y[0].day && e.day <= Y.at(-1).day + 1).length);
+  // ---- Strategien (je Saison à 20 Handelstage, Kosten: halbe Spanne + Gebühr je Seite)
+  const costSide = (sg) => (r.spreads[sg]?.med ?? 0.002) / 2 + r.cost.fee;
+  const seasons = [];
+  for (let i = 0; i + 20 <= D.length; i += 20) seasons.push(D.slice(i, i + 20 + (i + 20 < D.length ? 1 : 0)));
+  const strat = { buyhold: [], momentum: [], daytrade: [], dayMomentum: [], short: [], turboL5: [], turboS5: [], lev5daily: [] };
+  const c10 = costSide('w10');
+  for (const S of seasons) {
+    const i0 = S[0].idx, i1 = S.at(-1).idx;
+    strat.buyhold.push(i1 / i0 * (1 - c10) ** 2 - 1);
+    strat.short.push((1 - (i1 / i0 - 1)) * (1 - c10) ** 2 - 1 - r.cost.borrow * 20 / 252);
+    // Turbo 5x: Knock-out bei −20 % (Tagestief), Finanzierung Leitzins + 2 % p. a. auf den Basiswert
+    const fin = (S[0].rate / 100 + 0.02) * 20 / dpy;
+    const ko = S.slice(1).some((d) => d.idxLow <= i0 * 0.8);
+    strat.turboL5.push(ko ? -1 : Math.max(-1, 5 * (i1 / i0 - 1) - 5 * fin - 0.01));
+    const koS = S.slice(1).some((d) => d.idx >= i0 * 1.2);
+    strat.turboS5.push(koS ? -1 : Math.max(-1, -5 * (i1 / i0 - 1) - 5 * fin * 0.5 - 0.01));
+    // Hebel 5x täglich neu (Faktor): Tagesrendite × 5, Kosten je Tag 2 × 0,5 % Spanne des Scheins
+    let v = 1; for (let k = 1; k < S.length; k++) v *= Math.max(0, 1 + 5 * (S[k].idx / S[k - 1].idx - 1) - 0.002);
+    strat.lev5daily.push(v - 1);
+    // Trendfolger: täglich Top 3 nach 5-Tage-Rendite (alle gelisteten Aktien), Wechsel kostet je Seite
+    let m = 1, held = [];
+    for (let k = 5; k < S.length; k++) {
+      const prev = S[k - 1], back = S[k - 5];
+      const cand = Object.keys(prev.px).filter((s) => back.px[s]?.c > 0 && prev.px[s]?.c > 0 && S[k].px[s]?.c > 0 && !prev.px[s].del);
+      // Rendite heute für die gehaltenen Titel
+      if (held.length) m *= mean(held.map((s) => (S[k].px[s]?.c ?? 0) / prev.px[s].c));
+      const top = cand.sort((a, b) => prev.px[b].c / back.px[b].c - prev.px[a].c / back.px[a].c).slice(0, 3);
+      const changed = top.filter((s) => !held.includes(s)).length;
+      m *= 1 - (2 * changed / 3) * mean(top.map((s) => costSide(prev.px[s].seg)));
+      held = top;
+    }
+    strat.momentum.push(m - 1);
+    // Daytrading: Eröffnung kaufen, Schluss verkaufen (Indexwerte, zufällige Richtung = reines Kostenrisiko);
+    // „Tagesmomentum“: Werte mit dem höchsten Eröffnungssprung kaufen
+    let dt = 1, dm = 1;
+    for (let k = 1; k < S.length; k++) {
+      const today = S[k], prev = S[k - 1];
+      const syms = Object.keys(today.px).filter((s) => today.px[s].w10 && today.px[s].o > 0 && today.px[s].c > 0);
+      if (!syms.length) continue;
+      dt *= mean(syms.map((s) => today.px[s].c / today.px[s].o)) * (1 - 2 * c10);
+      const gap = Object.keys(today.px).filter((s) => today.px[s].o > 0 && prev.px[s]?.c > 0 && today.px[s].c > 0 && !today.px[s].del)
+        .sort((a, b) => today.px[b].o / prev.px[b].c - today.px[a].o / prev.px[a].c).slice(0, 3);
+      if (gap.length) dm *= mean(gap.map((s) => today.px[s].c / today.px[s].o)) * (1 - 2 * mean(gap.map((s) => costSide(today.px[s].seg))));
+    }
+    strat.daytrade.push(dt - 1);
+    strat.dayMomentum.push(dm - 1);
+  }
+  // Ausreißer: Aktien, die im Lauf unter 1 € oder über 1.000 € (unbereinigt) kommen; Pfad min/max bereinigt
+  const extremes = [];
+  for (const [sym, a] of Object.entries(rets)) {
+    let c = 0, mn = 0, mx = 0; for (const x of a) { c += x.lr; mn = Math.min(mn, c); mx = Math.max(mx, c); }
+    extremes.push({ sym, total: Math.exp(c) - 1, min: Math.exp(mn), max: Math.exp(mx), days: a.length });
+  }
+  return {
+    seed: r.seed, years: years.length, idxYears, stockYears, strat, extremes,
+    ev: Object.fromEntries(['ipo', 'split', 'reverse', 'spinoff', 'merger', 'mergerAnn', 'mergerFail', 'offer', 'takeoverDone', 'takeoverFail', 'capInc', 'buyback', 'ratingUp', 'ratingDown', 'default'].map((k) => [k, evYear(k)])),
+    delist: Object.fromEntries(['insolvency', 'takeover', 'merger', 'admin'].map((k) => [k, evYear('delist', k)])),
+    listed: years.map((Y) => ({ start: Y[0].nListed, end: Y.at(-1).nListed, min: Math.min(...Y.map((d) => d.nListed)), max: Math.max(...Y.map((d) => d.nListed)), penny: mean(Y.map((d) => d.penny)), sub1: mean(Y.map((d) => d.sub1)), over400: mean(Y.map((d) => d.over400)) })),
+    macro: years.map((Y) => ({ rate: [Math.min(...Y.map((d) => d.rate)), Math.max(...Y.map((d) => d.rate))], infl: [Math.min(...Y.map((d) => d.infl)), Math.max(...Y.map((d) => d.infl))], u: [Math.min(...Y.map((d) => d.u)), Math.max(...Y.map((d) => d.u))], gdp: [Math.min(...Y.map((d) => d.gdp)), Math.max(...Y.map((d) => d.gdp))] })),
+    rivals: r.rivalSeason, spreads: r.spreads, volEur: r.volEur, splitsAt: r.ev.filter((e) => e.kind === 'split' || e.kind === 'reverse').map((e) => `${e.kind === 'split' ? 'S' : 'Z'} ${e.sub}`),
+    dailyAbsP99: quant(dailyAbs, 0.99), dailyAbsMax: Math.max(...dailyAbs),
+  };
+}
+
+function report(all, A) {
+  const Y = all.reduce((a, r) => a + r.years, 0);
+  console.log(`\n=== ${all.length} Läufe, ${Y} Spieljahre (je ${A.years} Jahre) ===\n`);
+  const iy = all.flatMap((r) => r.idxYears);
+  console.log(`WIBO-10 Jahresrendite Ø ${pct(mean(iy.map((x) => x.ret)))}  Median ${pct(quant(iy.map((x) => x.ret), 0.5))}  Spanne ${pct(Math.min(...iy.map((x) => x.ret)))} … ${pct(Math.max(...iy.map((x) => x.ret)))}  Vola (×√84) Ø ${pct(mean(iy.map((x) => x.vol)))}  Tages-SD ${pct(mean(iy.map((x) => x.dailySd)), 2)}`);
+  const sy = all.flatMap((r) => r.stockYears);
+  for (const sg of ['w10', 'mid', 'small']) {
+    const a = sy.filter((x) => x.seg === sg);
+    console.log(`Aktien ${sg.padEnd(5)} n=${a.length}  Rendite p10/Median/p90 ${pct(quant(a.map((x) => x.ret), 0.1))} / ${pct(quant(a.map((x) => x.ret), 0.5))} / ${pct(quant(a.map((x) => x.ret), 0.9))}  Ø ${pct(mean(a.map((x) => x.ret)))}  Vola Median ${pct(quant(a.map((x) => x.vol), 0.5))}  p90 ${pct(quant(a.map((x) => x.vol), 0.9))}  < −50 %: ${a.filter((x) => x.ret < -0.5).length}  > +100 %: ${a.filter((x) => x.ret > 1).length}`);
+  }
+  console.log(`Tagesbewegung |log| p99 ${pct(mean(all.map((r) => r.dailyAbsP99)))}  max ${pct(Math.max(...all.map((r) => r.dailyAbsMax)))}`);
+  const ex = all.flatMap((r) => r.extremes);
+  console.log(`Aktienpfade (bereinigt, gesamter Lauf): min < 0,2× Start: ${ex.filter((x) => x.min < 0.2).length}, max > 5× Start: ${ex.filter((x) => x.max > 5).length}, von ${ex.length}`);
+  const perYear = (arr) => mean(arr.flatMap((x) => x));
+  console.log('\nEreignisse je Spieljahr (Ø, Min–Max über Läufe/Jahre):');
+  const evRow = (lbl, get) => { const v = all.flatMap(get); console.log(`  ${lbl.padEnd(32)} ${f(mean(v), 1).padStart(6)}   (${Math.min(...v)}–${Math.max(...v)})`); };
+  const L = { ipo: 'Börsengänge', split: 'Splits', reverse: 'Zusammenlegungen', spinoff: 'Abspaltungen (vollzogen)', mergerAnn: 'Fusionen angekündigt', merger: 'Fusionen vollzogen', mergerFail: 'Fusionen gescheitert', offer: 'Übernahmeangebote', takeoverDone: 'Übernahmen vollzogen', takeoverFail: 'Übernahmen gescheitert', capInc: 'Kapitalerhöhungen', buyback: 'Aktienrückkäufe', ratingUp: 'Rating hoch', ratingDown: 'Rating runter', default: 'Firmenausfälle (Insolvenz)' };
+  for (const [k, lbl] of Object.entries(L)) evRow(lbl, (r) => r.ev[k]);
+  for (const k of ['insolvency', 'takeover', 'merger', 'admin']) evRow(`Rückzug: ${k}`, (r) => r.delist[k]);
+  evRow('Rückzüge gesamt', (r) => r.delist.insolvency.map((_, i) => r.delist.insolvency[i] + r.delist.takeover[i] + r.delist.merger[i] + r.delist.admin[i]));
+  console.log('\nGelistete Aktien (Jahresende je Lauf):');
+  for (const r of all) console.log(`  Seed ${r.seed}: ${r.listed.map((l) => `${l.end} (${l.min}–${l.max})`).join(' → ')}   Pennystocks <5 € Ø ${r.listed.map((l) => f(l.penny, 1)).join('/')}, <1 € Ø ${r.listed.map((l) => f(l.sub1, 1)).join('/')}, >Split-Schwelle Ø ${r.listed.map((l) => f(l.over400, 1)).join('/')}`);
+  console.log(`  Splits/Zusammenlegungen: ${all.map((r) => r.splitsAt.join(', ') || '–').join(' | ')}`);
+  console.log('\nMakro je Spieljahr (Spanne über alle Läufe):');
+  const mm = all.flatMap((r) => r.macro);
+  for (const k of ['rate', 'infl', 'u', 'gdp']) console.log(`  ${k.padEnd(5)} ${f(Math.min(...mm.map((x) => x[k][0])), 2)} … ${f(Math.max(...mm.map((x) => x[k][1])), 2)}  (Median Jahresmax ${f(quant(mm.map((x) => x[k][1]), 0.5), 2)}, Jahresmin ${f(quant(mm.map((x) => x[k][0]), 0.5), 2)})`);
+  console.log('\nRivalen je Saison (Rendite − Indexrendite):');
+  const rv = all.flatMap((r) => r.rivals);
+  const chars = [...new Set(rv.map((x) => x.rival))];
+  for (const c of chars) { const a = rv.filter((x) => x.rival === c); console.log(`  ${c.padEnd(8)} n=${String(a.length).padStart(3)}  Ø ${pct(mean(a.map((x) => x.ret)))}  vs Index ${pct(mean(a.map((x) => x.ret - x.idxRet)))}  SD ${pct(sd(a.map((x) => x.ret)))}`); }
+  console.log('\nLiquidität (Spanne Median / p90 in bp, Umsatz/Tag Median):');
+  for (const sg of ['w10', 'mid', 'small']) console.log(`  ${sg.padEnd(5)} ${f(mean(all.map((r) => r.spreads[sg].med)) * 1e4, 0)} / ${f(mean(all.map((r) => r.spreads[sg].p90)) * 1e4, 0)} bp   ${f(mean(all.map((r) => r.volEur[sg])) / 1e6, 2)} Mio. €`);
+  console.log('\nStrategien je Saison (20 Handelstage), nach Kosten:');
+  const SN = { buyhold: 'Kaufen & Halten WIBO-10', momentum: 'Trendfolger Top 3 (5 Tage)', daytrade: 'Daytrading Indexwerte (Eröffnung→Schluss)', dayMomentum: 'Daytrading Eröffnungssprung Top 3', short: 'Leerverkauf Index', turboL5: 'Turbo Long 5× (halten)', turboS5: 'Turbo Short 5× (halten)', lev5daily: 'Faktor 5× (täglich neu)' };
+  for (const [k, lbl] of Object.entries(SN)) {
+    const a = all.flatMap((r) => r.strat[k]);
+    const sr = mean(a) / sd(a);
+    console.log(`  ${lbl.padEnd(44)} Ø ${pct(mean(a)).padStart(8)}  Median ${pct(quant(a, 0.5)).padStart(8)}  SD ${pct(sd(a)).padStart(8)}  P(Verlust) ${f(a.filter((x) => x < 0).length / a.length * 100, 0).padStart(3)} %  Ø/SD ${f(sr, 2)}  (n=${a.length})`);
+  }
+}
+
+// ====================================================================== Hauptprozess
+function runPool(jobs, n) {
+  return new Promise((resolve) => {
+    const results = [];
+    let next = 0, running = 0;
+    const launch = () => {
+      if (next >= jobs.length && running === 0) return resolve(results);
+      while (running < n && next < jobs.length) {
+        const job = jobs[next++];
+        running++;
+        const child = fork(SELF, [], { env: { ...process.env, BAL_JOB: JSON.stringify(job) }, execArgv: ['--disable-warning=ExperimentalWarning'], stdio: ['ignore', 'ignore', 'inherit', 'ipc'] });
+        let got = false;
+        child.on('message', (m) => { got = true; results.push(m); console.log(`  Seed ${m.seed} fertig (${m.ticks.toLocaleString('de-DE')} Takte)`); });
+        child.on('exit', (code) => { if (!got) console.error(`  Lauf Seed ${job.seed} fehlgeschlagen (Code ${code})`); running--; launch(); });
+      }
+    };
+    launch();
+  });
+}
+
+if (process.env.BAL_JOB) {
+  const job = JSON.parse(process.env.BAL_JOB);
+  const res = await runJob(job);
+  process.send(res, () => process.exit(0));
+} else {
+  const a = process.argv.slice(2);
+  const get = (k, d) => { const i = a.indexOf(k); return i >= 0 ? a[i + 1] : d; };
+  const A = { years: Number(get('--years', 3)), seeds: Number(get('--seeds', 4)), seed0: Number(get('--seed0', 1)), jobs: Number(get('--jobs', Math.max(1, os.cpus().length))), json: get('--json', null), overrides: JSON.parse(get('--set', '{}')) };
+  const MON = Date.UTC(2027, 0, 4, 6, 0);
+  const jobs = Array.from({ length: A.seeds }, (_, i) => ({ seed: A.seed0 + i, t0: MON, years: A.years, overrides: A.overrides }));
+  const t0 = Date.now();
+  console.log(`Langfrist-Balancing: ${jobs.length} Läufe × ${A.years} Spieljahre auf ${A.jobs} Prozessen …`);
+  const raw = await runPool(jobs, A.jobs);
+  const res = raw.map(analyse);
+  report(res, A);
+  console.log(`\nGesamtdauer ${f((Date.now() - t0) / 60_000, 1)} min`);
+  if (A.json) fs.writeFileSync(A.json, JSON.stringify(res, null, 1));
+}

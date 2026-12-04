@@ -1032,3 +1032,96 @@ Bremse ist deshalb nicht nötig; die Funktion ist eher Bühne für Ausnahmespiel
 Taktkosten (`scripts/tickbench.mjs`, hybrid, 2 Tage, Seed 1): vorher (Stand 0.25.x, 76 Instrumente) Ø 1,99 ms im Handel
 (p99 29,1), 4,37 ms außerhalb, Marktdaten 0,72 ms / 41 KB; nachher (auf 0.26.0, 84 Instrumente) Ø 2,17 ms (p99 31,6),
 4,95 ms außerhalb, 0,79 ms / 45 KB. Der Zuwachs entspricht etwa den 8 zusätzlichen Orderbüchern.
+
+## 14. Langfrist-Balancing über mehrere Spieljahre (2026-12-04, Stand 0.45.0)
+
+### Methode
+
+Neues Werkzeug `server/scripts/balance-years.mjs` (`node scripts/balance-years.mjs --years 3 --seeds 8`): hybride
+Wirtschaft (Spieljahr 84 Handelstage, Quartal 21, Saison 20 Handelstage) mit Zeitraffer-Uhr (Handelstag = 60 s, wie
+`balance.mjs --only fast`), simulierte Meldungen, 8 Rivalen ohne Sprachmodell und **alle Konzernereignisse mit den
+Standardwerten des Servers** (Börsengänge, Insolvenz/Abwicklung, Squeeze-out, Split/Zusammenlegung, Abspaltung,
+Fusion, Übernahme, Kapitalmaßnahmen, Hauptversammlungen, Ratings). 8 Seeds × 3 Spieljahre = 24 Spieljahre je Messung.
+Spielerstrategien werden rechnerisch auf Eröffnungs-/Schlusskursen bewertet (Kosten: gemessene halbe Spanne + 0,05 %
+Gebühr je Seite; Turbo 5×: Knock-out bei −20 % Tagestief, Finanzierung Leitzins + 2 %). Aktienrenditen sind
+dividenden- und splitbereinigt, der WIBO-10 ist ein Kursindex (ohne Dividenden; Rivalen bekommen Dividenden, ihr
+Vorsprung vor dem Index ist deshalb um etwa 0,5–1 Punkt je Saison zu hoch ausgewiesen).
+
+### Befund vorher
+
+1. **Zahl gelisteter Aktien läuft an die Höchstzahl.** Börsengänge kamen auch am Ziel (60) alle ~6 Handelstage
+   (≈ 13 im ersten Spieljahr); nach ~1 Spieljahr standen alle Läufe bei 70–73 (Höchstzahl 72 + Abspaltungen).
+   Rückzüge (≈ 2 je Jahr) konnten das nie ausgleichen; das Ziel wirkte nur nach unten.
+2. **Aktienrückkäufe ständig:** ≈ 51 je Spieljahr (eine Meldung jeden zweiten Handelstag). Den Großteil lieferten
+   Hauptversammlungen (Tagesordnungspunkt Rückkauf mit 55 %, bei Annahme sofort ausgeführt). Rückkäufe erhöhen die
+   Nettoschulden und tragen zur Herabstufungswelle bei (siehe Restrisiken).
+3. **Analystenziel als Orakel des inneren Werts:** Die Kursziele wurden jeden Handelstag frisch aus `fv` berechnet
+   (Median aus 8 Häusern, Rauschen ≈ 3 %). „Kaufen, was mehr als 15 % unter dem Kursziel liegt“ schlug den Index fast
+   risikolos: Rivale Viktor Value +6,2 % je Saison gegenüber dem Index (SD 5 %), Stefan Strippe (fällt ohne
+   Politiksignal auf dieselbe Logik zurück) +5,4 %. Die Kursziele sieht auch jeder Spieler – das war die einzige
+   dominante Strategie im Spiel.
+
+### Änderungen
+
+| Stelle | vorher | nachher |
+|---|---|---|
+| `settings.ipoEveryDays` | 6 | 20 |
+| `ipo.everyDays()` über dem Ziel | Grundabstand | Grundabstand × (1 + Überhang)²; Ziel 0 = fester Abstand |
+| `agm.js`: Rückkauf auf der Tagesordnung | 55 % | 30 % |
+| `corporate.js`: spontaner Rückkauf je Quartal (nach guten Zahlen / sonst) | 15 % / 4 % | 8 % / 2 % |
+| `economy.js`: Analysten revidieren | jeden Tag, aus `fv` | im Mittel alle 5 Handelstage (`ANALYST_REVISE_DAYS`), Anker `fv^0,35 · Kurs^0,65` (`ANALYST_FV_WEIGHT`) |
+
+### Messung vorher → nachher (8 Seeds × 3 Spieljahre)
+
+| Kennzahl | vorher | nachher |
+|---|---|---|
+| WIBO-10 Jahresrendite Ø (Spanne) | +6,1 % (−10,5 … +25,0 %) | +6,7 % (−9,8 … +31,1 %) |
+| WIBO-10 Jahresvola (×√84) / Tages-SD | 12,9 % / 1,40 % | 13,3 % / 1,45 % |
+| Einzelaktien Jahresrendite p10 / Median / p90 | −20 % / +5 % / +39 % | −22 % / +4 % / +34 % |
+| Einzelaktien Jahresvola Median (p90) | 29–31 % (39–45 %) | 29–32 % (39–45 %) |
+| Aktienjahre < −50 % / > +100 % | 1 / 3 von 1.618 | 2 / 3 von 1.443 |
+| Pfade < 0,2× bzw. > 5× Start | 0 / 0 | 0 / 1 |
+| Pennystocks < 5 € (Ø gleichzeitig) / < 1 € | 0–1 / 0 | 0–1,3 / 0 |
+| Kurse über der Split-Schwelle 400 € (Ø) | 0 | 0–0,1 |
+| Gelistete Aktien nach 1 / 2 / 3 Jahren | 70–73 / 71–73 / 71–72 | 61–63 / 61–65 / 61–65 |
+| Börsengänge je Jahr | 5,9 (13 im 1. Jahr, dann 1–5) | 2,9 (1–4) |
+| Rückzüge je Jahr (Fusion / Squeeze-out / Insolvenz) | 1,9 (1,5 / 0,5 / 0) | 2,0 (1,4 / 0,6 / 0) |
+| Abspaltungen / Fusionen vollzogen je Jahr | 0,5 / 1,5 | 2,0 / 1,4 |
+| Übernahmeangebote (davon vollzogen) | 2,6 (1,7) | 3,0 (2,1) |
+| Splits / Zusammenlegungen je Jahr | 0 / 0 | 0 / 0 |
+| Kapitalerhöhungen / Aktienrückkäufe je Jahr | 17,8 / 51,1 | 15,4 / 29,7 |
+| Ratings hoch / runter je Jahr | 4,3 / 9,5 | 3,8 / 9,4 |
+| Leitzins / Inflation / Arbeitslosigkeit (Spanne) | 2,0–4,5 / 1,8–3,4 / 5,4–6,3 % | 1,8–4,3 / 1,3–3,4 / 5,5–6,3 % |
+| Spanne Median WIBO-10 / Mid / Small | 18 / 19 / 26 bp | 18 / 18 / 28 bp |
+| Rivale Viktor Value / Stefan Strippe gegenüber Index je Saison | +6,2 % / +5,4 % | +3,0 % / +2,1 % |
+| übrige Rivalen gegenüber Index | −6,4 … +1,9 % | −6,2 … +2,2 % |
+
+Strategien je Saison (20 Handelstage) nach Kosten, nachher (vorher in Klammern):
+
+| Strategie | Ø | SD | P(Verlust) |
+|---|---|---|---|
+| Kaufen & Halten WIBO-10 | +1,2 % (+1,4 %) | 6,3 % | 44 % |
+| Trendfolger Top 3 nach 5-Tage-Rendite | −3,8 % (−4,8 %) | 8,2 % | 73 % |
+| Daytrading Indexwerte Eröffnung → Schluss | −4,4 % (−3,7 %) | 4,4 % | 84 % |
+| Daytrading Eröffnungssprung Top 3 | −9,8 % (−12,9 %) | 9,4 % | 88 % |
+| Leerverkauf Index | −1,8 % (−2,1 %) | 6,3 % | 60 % |
+| Turbo Long 5× halten | +0,2 % (+1,4 %) | 31,8 % | 53 % |
+| Turbo Short 5× halten | −11,7 % (−12,6 %) | 32,7 % | 66 % |
+| Faktor 5× täglich neu | +2,9 % (+4,2 %) | 32,3 % | 54 % |
+
+Bewertung: Keine Strategie dominiert. Kaufen & Halten verdient die Marktprämie mit hoher Streuung, Trendfolgen und
+Tageshandel verlieren an Rückkehr zum inneren Wert und an Spannen, Hebel vervielfacht nur das Risiko. Der
+Bewertungsansatz über Kursziele bleibt die beste aktive Strategie (+3 % je Saison gegenüber dem Index), ist aber nicht
+mehr risikolos. Zahl der Aktien schwankt um 61–65 statt an der Höchstzahl zu kleben; Rückkäufe kommen etwa jeden
+dritten Handelstag (über ~62 Werte verteilt). Index-, Makro- und Liquiditätskennzahlen bleiben im Rahmen der Streuung.
+
+### Restrisiken
+
+- **Herabstufungen überwiegen dauerhaft** (≈ 9 runter gegen ≈ 4 hoch je Jahr, im 2.–3. Jahr bis 18 runter): die
+  Kreditqualität verschlechtert sich über Jahre (Rückkäufe und Übernahmen auf Kredit erhöhen Nettoschulden; Abbau
+  ist schwächer). Weniger Rückkäufe haben das nur wenig verändert. Prüfen in `credit.js` (Schuldenabbau aus freiem
+  Cashflow, Schwellen der Hochstufung) – nicht Teil dieser Abstimmung.
+- **Splits kommen praktisch nie vor** (1 in 72 gemessenen Spieljahren): kein Wert erreicht 400 €. Gewollt selten; wer
+  Splits öfter sehen will, senkt `splitThreshold` (z. B. 250 €).
+- **Insolvenzen kommen nicht vor** (0 in 72 Spieljahren) – die Insolvenzregeln greifen erst bei einem Ausfall.
+- Doris Dividende und Stefan Strippe liegen weiter leicht vor dem Index (+2 %), teils durch Dividenden (siehe Methode).

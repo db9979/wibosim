@@ -64,7 +64,7 @@ export class Corporate {
       // Kapitalerhöhung: wachstumsstarke, wenig profitable Firmen; Rückkauf: ausschüttungsstarke nach guten Zahlen
       const pCap = (g0 > 0.2 ? 0.15 : 0.03) / q;
       const lastSurprise = f.quarters.at(-1)?.surprise ?? 0;
-      const pBuy = (lastSurprise > 0.03 && g0 < 0.15 ? 0.15 : 0.04) / q;
+      const pBuy = (lastSurprise > 0.03 && g0 < 0.15 ? 0.08 : 0.02) / q;   // ≈ 25 je Spieljahr (vorher ≈ 50, BALANCING.md Abschn. 14)
       if (Math.random() < pCap) this.capitalIncrease(s);
       else if (Math.random() < pBuy && (this.g.credit?.payoutCapacity(s) ?? 1) >= 0.02) this.buyback(s);
       if (s.sector === 'pharma' && !this.trials.some((t) => t.symbol === s.symbol) && Math.random() < 0.8 / q) this.announceTrial(s);

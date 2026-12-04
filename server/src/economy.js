@@ -11,6 +11,13 @@ import { mentionsCrypto, mentionsGas } from './newsanalysis.js';
 import { echoFactor } from './newsbudget.js';
 import { rnd, gauss, clamp, fmt } from './util.js';
 
+/** Analysten revidieren ihre Kursziele im Mittel alle so viele Handelstage (gestaffelt je Aktie) */
+export const ANALYST_REVISE_DAYS = 5;
+/** Gewicht des inneren Werts im Anker der Analysten (Rest: aktueller Kurs) */
+export const ANALYST_FV_WEIGHT = 0.35;
+/** Anker der Kursziele: geometrisches Mittel aus innerem Wert und Kurs (Analysten kennen den Wert nur ungefähr) */
+export const analystAnchor = (s) => (s.last > 0 && s.fv > 0 ? s.fv ** ANALYST_FV_WEIGHT * s.last ** (1 - ANALYST_FV_WEIGHT) : s.fv);
+
 // Lieferketten: wer wen beliefert (Anteil, mit dem ein Schock beim Lieferanten bei den Abnehmern ankommt)
 export const SUPPLY = {
   energy:   { industry: 0.5, auto: 0.3, consumer: 0.25, materials: 0.35, logistics: 0.2 },
@@ -188,7 +195,13 @@ export class Economy {
     stepMoodAvg(this.macro);
     this.updateOutlook();
     this.refreshFv();
-    for (const s of g.stocks.values()) if (s.kind === 'stock' && !s.delisted) updateAnalysts(s, s.fv);
+    // Analysten: revidieren gestaffelt (im Mittel alle ANALYST_REVISE_DAYS Handelstage) und verankern ihr Ziel teils am
+    // Kurs. Früher kam jeden Tag ein frisches Ziel aus dem inneren Wert – „Kursziel mit Abschlag kaufen“ war damit fast
+    // risikolos (+6 % gegenüber dem Index je Saison, docs/BALANCING.md Abschnitt 14).
+    for (const s of g.stocks.values()) {
+      if (s.kind !== 'stock' || s.delisted) continue;
+      if (!s.fund.analysts || Math.random() < 1 / ANALYST_REVISE_DAYS) updateAnalysts(s, analystAnchor(s));
+    }
   }
 
   // ================================================================ Lieferketten

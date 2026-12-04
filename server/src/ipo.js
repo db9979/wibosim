@@ -119,12 +119,14 @@ export class Ipo {
   /**
    * Abstand automatischer Börsengänge: normal cfg.ipoEveryDays. Liegt die Zahl gelisteter Aktien (plus laufende
    * Zeichnungen) unter dem Ziel cfg.ipoTargetStocks – etwa nach Rückzügen von der Börse –, kommen sie häufiger:
-   * Abstand ÷ (1 + Fehlbestand), mindestens 1 Handelstag.
+   * Abstand ÷ (1 + Fehlbestand), mindestens 1 Handelstag. Darüber seltener: Abstand × (1 + Überhang)² – Abspaltungen
+   * gleichen die Rückzüge schon etwa aus, Börsengänge füllen dann vor allem Lücken. Ziel 0 = aus.
    */
   everyDays() {
     const cfg = this.cfg;
-    const short = (cfg.ipoTargetStocks ?? 0) - this.listedCount() - this.pending.filter((x) => x.status === 'signup').length;
-    return short > 0 ? Math.max(1, Math.round(cfg.ipoEveryDays / (1 + short))) : cfg.ipoEveryDays;
+    if (!((cfg.ipoTargetStocks ?? 0) > 0)) return cfg.ipoEveryDays;
+    const short = cfg.ipoTargetStocks - this.listedCount() - this.pending.filter((x) => x.status === 'signup').length;
+    return short > 0 ? Math.max(1, Math.round(cfg.ipoEveryDays / (1 + short))) : Math.round(cfg.ipoEveryDays * (1 - short) ** 2);
   }
 
   #quietSector() {

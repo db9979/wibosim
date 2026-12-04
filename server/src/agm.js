@@ -104,7 +104,7 @@ export class Agm {
       const amount = r2(Math.max(0.05, s.last * Math.min(cap, rnd(0.01, 0.03))));
       add('dividend', { amount, desc: `Einmalige Ausschüttung von ${fmt(amount)} € je Aktie aus den Rücklagen (zahlbar bei Annahme sofort).`, good: growth < 0.15 ? 1 : -0.2, impact: 0.004 });
     }
-    if (Math.random() < 0.55 && cap >= 0.015) {
+    if (Math.random() < 0.3 && cap >= 0.015) {   // seltener als früher (0,55): sonst ≈ 50 Rückkäufe je Spieljahr (BALANCING.md Abschn. 14)
       const k = r2(Math.min(cap, rnd(0.02, 0.05)));
       add('buyback', { k, desc: `Der Vorstand darf bis zu ${Math.round(k * 100)} % der Aktien zurückkaufen.`, good: growth < 0.2 ? 1 : 0.2, impact: 0.005 });
     }
