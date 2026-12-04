@@ -1,5 +1,6 @@
 // Turniere (K.-o.-System) in der Battles-Ansicht: Liste, Anmeldung/Abmeldung, Turnierbaum, laufende Paarungen
 // mit „Zuschauen“ (nutzt das bestehende Zuschauen der Battles) und die letzten Turniersieger.
+import { emptyArt } from './art.js';
 import { S, sub, changed, loggedIn } from './state.js';
 import { request } from './net.js';
 import { toast } from './ui.js';
@@ -54,7 +55,7 @@ export function renderTournaments() {
   if (!d) { patch(box, '<p class="muted">Lade Turniere …</p>'); return; }
   const active = d.list.filter((t) => t.status === 'signup' || t.status === 'running');
   const past = d.list.filter((t) => t.status === 'done' || t.status === 'cancelled').slice(0, 5);
-  patch(box, `${active.length ? `<ul class="plain tours">${active.map(tourHtml).join('')}</ul>` : '<p class="muted">Gerade läuft kein Turnier. Die Spielleitung kündigt neue Turniere an – Anmeldungen erscheinen hier.</p>'}
+  patch(box, `${active.length ? `<ul class="plain tours">${active.map(tourHtml).join('')}</ul>` : emptyArt('trophy', 'Gerade läuft kein Turnier. Die Spielleitung kündigt neue Turniere an – Anmeldungen erscheinen hier.', { size: 'sm' })}
     ${past.length ? `<h3 class="h4">Zuletzt</h3><ul class="plain tours">${past.map(tourHtml).join('')}</ul>` : ''}
     <p class="muted small">Jede Paarung ist ein normales Battle (zählt für Elo). Bei Gleichstand entscheidet die höhere Rendite auf 4 Nachkommastellen, sonst der besser Gesetzte. Wer beim Rundenstart schon in einem anderen Battle steckt, verliert kampflos. Sieger: XP, Erfolg „Turniersieger“ und ein Platz in der Ruhmeshalle.</p>`);
 }

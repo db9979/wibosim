@@ -1,6 +1,7 @@
 // Nachrichten zwischen Spielern im Posteingang (Ordner „Nachrichten“).
 // Liste der Unterhaltungen, Verlauf mit Antwortfeld, neue Nachricht, Blockieren und Melden.
 // Wer schreiben darf, stellt jeder selbst ein (Profil → Einstellungen): alle, Freunde & Clan (Voreinstellung), niemand.
+import { emptyArt } from './art.js';
 import { S, changed } from './state.js';
 import { request, on } from './net.js';
 import { toast, ask, browserNotify } from './ui.js';
@@ -44,7 +45,7 @@ export function dmListHtml(selName) {
       <button type="button" class="btn small ib-readf" data-dm="new">${icon('plus', { size: 14 })} Neue Nachricht</button></div>
     <p class="muted small ib-note">Dir schreiben dürfen: <b>${esc(POLICY_LABEL[pol])}</b> · <button type="button" class="linkish" data-act="user">ändern</button></p>
     ${list.length ? `<ul class="ib-list" role="list">${list.map((c) => convRowHtml(c, { sel: c.with === selName })).join('')}</ul>`
-      : '<p class="muted pad">Noch keine Nachrichten. Schreib Freunden oder Clan-Mitgliedern – über „Neue Nachricht“ oder im Profil eines Spielers.</p>'}`;
+      : emptyArt('chat', 'Schreib Freunden oder Clan-Mitgliedern – über „Neue Nachricht“ oder im Profil eines Spielers.', { title: 'Noch keine Nachrichten', btn: '<button type="button" class="btn small" data-dm="new">Neue Nachricht</button>' })}`;
 }
 
 // ---------------------------------------------------------------- Lesespalte

@@ -2,6 +2,7 @@
 // mit Frist und einem Knopf, der direkt an die richtige Stelle springt. Dazu die Zähler im Kopf („N zu tun“),
 // an den Menüpunkten, am „Mehr“-Knopf und im Mehr-Menü. Die Einträge berechnet der Server (todo.js) und schickt
 // sie bei jeder Änderung als Nachricht „todo“; „Abholen“ und „Für heute ausblenden“ laufen über WebSocket-Aktionen.
+import { art } from './art.js';
 import { S, sub, changed, loggedIn } from './state.js';
 import { request, on } from './net.js';
 import { toast } from './ui.js';
@@ -142,7 +143,7 @@ function listHtml() {
   const real = all.filter((i) => i.group !== 'start');
   if (!real.length) {
     const [view, btn, text] = suggestion();
-    html += `<div class="card td-empty"><div class="body"><p class="td-done">${icon('check', { size: 28 })}</p><h3>Alles erledigt</h3><p class="muted">${esc(text)}</p>
+    html += `<div class="card td-empty"><div class="body"><p class="td-done">${art('coffee', { cls: 'td-art' })}</p><h3>Alles erledigt</h3><p class="muted">${esc(text)}</p>
       <button type="button" class="btn" data-act="view" data-view="${view}" data-nofeedback>${esc(btn)}</button></div></div>`;
   }
   for (const [k, label, ic] of GROUPS) {

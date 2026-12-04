@@ -1,5 +1,6 @@
 // Clans & Fonds: eigener Clan (Mitglieder, Einladungen, Pinnwand), Clan-Fonds (NAV, Bestände, Anteile,
 // Einzahlen/Zurückgeben, Handel durch den Manager), Clan-Rangliste und Clan-Suche.
+import { emptyArt } from './art.js';
 import { S, sub, changed, loggedIn } from './state.js';
 import { request } from './net.js';
 import { toast, ask, openModal } from './ui.js';
@@ -106,7 +107,7 @@ function rankingHtml() {
   const r = S.clans?.ranking ?? [];
   return `<div class="card"><h2 class="card-h">Clan-Rangliste</h2><div class="body flush scroll-x">${r.length ? `<table><thead><tr><th class="num">#</th><th>Clan</th><th class="num">Ø Rendite</th><th class="num">Gewertet</th><th class="num">NAV</th></tr></thead><tbody>
     ${r.map((c) => `<tr class="${S.clan?.club?.id === c.id ? 'me' : ''}"><td class="num">${int(c.rank)}</td><td><button type="button" class="plink" data-act="clanShow" data-id="${esc(c.id)}">[${esc(c.tag)}] ${esc(c.name)}</button></td><td class="num">${chg(c.returnPct)}</td><td class="num">${int(c.ranked)} / ${int(c.members)}</td><td class="num">${c.nav ? num(c.nav) : '–'}</td></tr>`).join('')}</tbody></table>`
-    : `<p class="muted pad">Noch kein Clan in der Wertung (Mitglieder brauchen mind. ${int(S.clans?.minTrades ?? 5)} Trades).</p>`}</div></div>`;
+    : `<div class="pad">${emptyArt('clan', `Noch kein Clan in der Wertung – Mitglieder brauchen mind. ${int(S.clans?.minTrades ?? 5)} Trades.`, { size: 'sm' })}</div>`}</div></div>`;
 }
 
 function resultsHtml() {

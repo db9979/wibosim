@@ -1,6 +1,7 @@
 // Politik in Wiborien: Gesetzgebung (Verfahren mit Lesung, Ausschuss, Abstimmung, Länderkammer, Gericht),
 // Spielervorlagen mit Mitzeichnern, Parteien & Wahl (Sitze, Koalition, Umfragen, Stimmzettel, Parteigründung,
 // Ämter, Misstrauensvotum) sowie Haushalt & Lobbyregister.
+import { emptyArt } from './art.js';
 import { S, sub, changed, loggedIn } from './state.js';
 import { request, on } from './net.js';
 import { toast, gl, ask } from './ui.js';
@@ -189,7 +190,7 @@ function stepper(e) {
 
 function pipelineHtml(pa) {
   const list = pa.pipeline ?? [];
-  if (!list.length) return '<p class="muted">Keine Vorlagen im Verfahren.</p>';
+  if (!list.length) return emptyArt('parliament', 'Gerade ist keine Vorlage im Gesetzgebungsverfahren.', { size: 'sm' });
   return `<ul class="pipe-list">${list.map((e) => `<li class="pipe ${e.stage === 'abstimmung' ? 'live' : ''}">
     <div class="pipe-h"><b>${esc(e.bill.title)}</b>
       <span class="badge-s src-${esc(e.source)}" title="Herkunft der Vorlage">${esc(SOURCE[e.source] ?? e.source)}</span>
@@ -226,7 +227,7 @@ function renderGesetz() {
   patch($('#plPipe'), pipelineHtml(pa));
   const pv = S.population?.preview;
   patch($('#plWin'), pv && pa.id ? `<p class="small muted">So reagieren die Bevölkerungsgruppen voraussichtlich auf „${esc(pv.title)}“ – das bewegt später Umfragen, ${gl('Konsumklima')} und womöglich Proteste.</p>${impactBars(pv.groups)}
-    <p class="small"><button type="button" class="linkish" data-act="polSub" data-tab="volk">Stimmung im Land ansehen →</button></p>` : '<p class="muted">Gerade läuft keine Abstimmung.</p>');
+    <p class="small"><button type="button" class="linkish" data-act="polSub" data-tab="volk">Stimmung im Land ansehen →</button></p>` : emptyArt('ballot', 'Gerade läuft keine Abstimmung.', { size: 'sm' }));
   patch($('#plLaws'), pa.laws?.length ? `<ul class="plain">${pa.laws.map((l) => `<li>${icon('doc')} ${esc(l.title)} <span class="muted">– Handelstag ${int(l.inForceDay)}${S.market ? ` (in ${int(Math.max(0, l.inForceDay - S.market.day))}\u00a0T)` : ''}${l.cost ? ` · Haushalt ${ppt(l.cost)}\u00a0% BIP` : ''}</span></li>`).join('')}</ul>` : '<p class="muted">Keine.</p>');
   patch($('#plHist'), historyHtml(pa));
   const c = $('#paComments');
@@ -314,7 +315,7 @@ function renderVorlagen() {
       <div class="cosign">${meter((x.cosigners + 1) / Math.max(1, x.needed), { label: 'Unterstützer', cls: x.cosigners + 1 >= x.needed ? 'ok' : '' })}<span class="small">${int(x.cosigners + 1)} / ${int(x.needed)} Unterstützer</span>
         ${loggedIn() && !x.mine ? `<button type="button" class="btn small ${x.signed ? '' : 'ghost'}" data-act="cosign" data-id="${esc(x.id)}" aria-pressed="${!!x.signed}">${x.signed ? '✓ Mitgezeichnet' : 'Mitzeichnen'}</button>` : ''}
         ${x.mine ? `<button type="button" class="btn small sell" data-act="withdrawBill" data-id="${esc(x.id)}">Zurückziehen</button>` : ''}</div>
-    </li>`).join('')}</ul>` : '<p class="muted">Keine offenen Vorlagen. Bring die erste ein!</p>');
+    </li>`).join('')}</ul>` : emptyArt('ballot', 'Hier landen Vorlagen von Spielern, die noch Mitzeichner suchen. Bring die erste ein!', { title: 'Keine offenen Vorlagen', size: 'sm' }));
 }
 
 // ================================================================ Parteien & Wahl

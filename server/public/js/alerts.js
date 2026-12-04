@@ -1,5 +1,6 @@
 // Kursalarme verwalten: neu setzen, Kurs und Notiz ändern, löschen – in einem Dialog.
 // Geöffnet von der Seite eines Werts („Kursalarm“, nur Alarme dieses Werts) und aus „Dein Plan“ (alle Alarme).
+import { emptyArt } from './art.js';
 import { S } from './state.js';
 import { request } from './net.js';
 import { openModal, toast } from './ui.js';
@@ -68,7 +69,7 @@ export function openAlerts({ symbol = null, onChange } = {}) {
   const renderList = () => {
     const list = all();
     el.querySelector('.al-list-h').textContent = list.length ? (symbol ? 'Aktive Alarme' : `Aktive Alarme (${list.length})`) : '';
-    el.querySelector('.al-list').innerHTML = list.length ? list.map(rowHtml).join('') : `<li class="muted small">${symbol ? 'Noch kein Alarm für diesen Wert.' : 'Keine Kursalarme – „Kursalarm“ auf der Seite eines Werts.'}</li>`;
+    el.querySelector('.al-list').innerHTML = list.length ? list.map(rowHtml).join('') : `<li>${emptyArt('bell', symbol ? 'Noch kein Alarm für diesen Wert. Lege oben einen an – du wirst benachrichtigt, sobald der Kurs die Marke erreicht.' : 'Keine Kursalarme – lege sie über „Kursalarm“ auf der Seite eines Werts an.', { size: 'sm' })}</li>`;
   };
   renderList();
 

@@ -1,4 +1,5 @@
 // Soziales: Kommentare (Aktien & Vorlagen), Posteingang, Freunde, öffentliche Profile, Community-Ansicht.
+import { emptyArt } from './art.js';
 import { S, sub, changed, loggedIn } from './state.js';
 import { request } from './net.js';
 import { toast, openModal, browserNotify } from './ui.js';
@@ -178,7 +179,7 @@ function renderCommunity() {
         ${fr.map((f) => `<tr><td><span class="${f.online ? 'online' : 'offline'}" aria-label="${f.online ? 'online' : 'offline'}">●</span> ${player(f.name)}${f.inBattle ? ' <span class="badge-s battle">im Battle</span>' : ''}<small class="muted block">${f.online ? 'online' : `zuletzt ${ago(f.lastSeen)}`}</small></td>
           <td class="num" data-l="Rendite">${chg(f.returnPct)}</td><td class="num" data-l="Elo">${int(f.elo)}</td><td class="num" data-l="Level">${int(f.level)}</td>
           <td class="row-actions"><button type="button" class="btn ghost small" data-act="challengeName" data-name="${esc(f.name)}">Battle</button><button type="button" class="btn ghost small" data-act="unfollow" data-name="${esc(f.name)}" data-k="unf-${esc(f.name)}">Entfolgen</button></td></tr>`).join('')}</tbody></table></div>`
-        : '<p class="muted">Du folgst noch niemandem. Klicke auf einen Spielernamen (z. B. in der Rangliste), um sein Profil zu sehen.</p>'}
+        : emptyArt('users', 'Du folgst noch niemandem. Suche oben nach einem Namen oder klicke auf einen Spieler, z. B. in der Rangliste.', { size: 'sm' })}
     </div></div>
     ${inviteCardHtml()}</div>
     <div class="card"><h2 class="card-h">Posteingang</h2><div class="body scroll-y">${inboxHtml()}</div></div>

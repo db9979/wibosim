@@ -1,6 +1,7 @@
 // Freunde einladen: Einladungscode aus dem Link (/e/CODE → /?einladung=CODE) merken, Willkommenskarte,
 // Karte „Freunde einladen“ (Community und Profil), Teilen (navigator.share), Link kopieren (mit Rückfall für http),
 // QR-Code (eigener Encoder, ohne Netz), Einladung per E-Mail und „Meine Einladungen“.
+import { emptyArt } from './art.js';
 import { S, sub, changed, loggedIn } from './state.js';
 import { api, on, getToken } from './net.js';
 import { toast, openModal } from './ui.js';
@@ -198,7 +199,7 @@ function countsHtml(c) {
 
 export function invitesListHtml(v) {
   const list = v?.list ?? [];
-  if (!list.length) return '<p class="muted">Noch keine Einladungen. Teile deinen Link – sobald sich jemand registriert, erscheint er hier.</p>';
+  if (!list.length) return emptyArt('users', 'Noch keine Einladungen. Teile deinen Link – sobald sich jemand registriert, erscheint er hier.', { size: 'sm' });
   return `<div class="scroll-x"><table class="invite-list"><thead><tr><th scope="col">Kanal</th><th scope="col">Datum</th><th scope="col">Status</th></tr></thead><tbody>
     ${list.map((x) => { const [ic, t] = CHANNEL[x.channel] ?? ['info', x.channel]; return `<tr><td>${icon(ic)} ${esc(t)}${x.hint ? ` <small class="muted">an ${esc(x.hint)}</small>` : ''}</td><td>${dateY(x.ts)}</td><td>${statusHtml(x)}</td></tr>`; }).join('')}
   </tbody></table></div>`;

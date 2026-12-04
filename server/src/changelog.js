@@ -3,6 +3,14 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.35.0', date: '2026-12-04', title: 'Bilder für leere Bereiche und Seitenköpfe',
+    items: [
+      { type: 'besser', text: 'Leere Bereiche zeigen statt „Keine.“ ein passendes Bild mit kurzem Hinweis und – wo sinnvoll – einem Knopf: leerer Aktenkoffer im Depot, Schwerter bei den Battles, Sprechblasen bei den Nachrichten, Wahlurne bei Hauptversammlungen und Vorlagen, Rakete bei Börsengängen, Pokal bei Turnieren und Ranglisten, Glocke bei den Kursalarmen und mehr.' },
+      { type: 'besser', text: 'Im Posteingang hat jeder leere Ordner sein eigenes Bild („Alles gelesen“ funkelt), bei „Mein Tag“ dampft eine Kaffeetasse, wenn alles erledigt ist.' },
+      { type: 'besser', text: 'Depot, Termine, Politik, Battles, Clans, Aufgaben & Ligen, Community, Nachrichten und Handbuch beginnen mit einem farbigen Seitenkopf mit Bild und einem Satz, worum es dort geht. Markt und Handeln bleiben bewusst schlicht.' },
+    ],
+  },
+  {
     version: '0.34.0', date: '2026-12-04', title: 'Erfolge werden gefeiert',
     items: [
       { type: 'neu', text: 'Große Momente bekommen eine eigene Feier-Karte mit Bild und Effekt: Level-Aufstieg (Stern mit Funkenregen), freigeschaltete Erfolge (Medaille mit Konfetti), gewonnene Battles (Pokal und Konfetti), der Start einer neuen Saison und das Ende der Einführung.' },

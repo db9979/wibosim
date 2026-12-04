@@ -1,5 +1,6 @@
 // Battles: Herausforderung, Einladungen, Schnell-Battle (Elo-Warteschlange / Index-Bot), laufendes Battle mit
 // Live-Kurve und Battle-Depot, Revanche, laufende Battles zum Zuschauen.
+import { emptyArt } from './art.js';
 import { S, sub, changed, loggedIn } from './state.js';
 import { request } from './net.js';
 import { LineChart } from './charts.js';
@@ -106,7 +107,7 @@ function render() {
         const opp = meA ? h.bName : h.aName;
         const res = h.status === 'done' ? (h.winner ? (h.winner === S.profile.name ? '<span class="up">Sieg</span>' : '<span class="down">Niederlage</span>') : 'Unentschieden') : esc(h.status === 'annulled' ? 'annulliert' : 'abgebrochen');
         return `<tr><td>${h.bot ? esc(opp) : player(opp)}</td><td>${esc(h.modeName)}</td><td class="num">${res}<small class="block">${pct(meA ? h.aReturn : h.bReturn)} vs. ${pct(meA ? h.bReturn : h.aReturn)}</small></td><td>${when(h.endsAt)}</td><td>${bt ? '' : `<button type="button" class="btn ghost small" data-act="rematch" data-id="${esc(h.id)}">Revanche</button>`}</td></tr>`;
-      }).join('')}</tbody></table>` : '<p class="muted pad">Noch keine Battles.</p>'}</div></div></div>`);
+      }).join('')}</tbody></table>` : emptyArt('swords', 'Fordere oben einen Mitspieler heraus oder starte ein Schnell-Battle – auch gegen den Index-Bot.', { title: 'Noch keine Battles', size: 'sm' })}</div></div></div>`);
   renderLive();
   renderTournaments();
 }
@@ -119,7 +120,7 @@ function renderLive() {
   }
   patch(box, S.live?.length ? `<div class="scroll-x"><table><thead><tr><th>Battle</th><th>Modus</th><th class="num">Stand</th><th>Ende</th><th class="num">Zuschauer</th><th><span class="sr">Aktion</span></th></tr></thead><tbody>
     ${S.live.map((l) => `<tr><td>${esc(l.aName)} vs. ${esc(l.bName)}${l.tournament ? `<small class="block muted">${icon('trophy')} ${esc(l.tournament)}</small>` : ''}</td><td>${esc(l.modeName)}</td><td class="num">${pct(l.aReturn)} / ${pct(l.bReturn)}</td><td>${when(l.endsAt)}</td><td class="num">${int(l.spectators)}</td><td><button type="button" class="btn ghost small" data-act="spectate" data-id="${esc(l.id)}">${S.spectate?.id === l.id ? 'Beobachtet' : 'Zuschauen'}</button></td></tr>`).join('')}</tbody></table></div>`
-    : '<p class="muted">Gerade läuft kein Battle.</p>');
+    : emptyArt('swords', 'Gerade läuft kein Battle. Sobald Spieler gegeneinander antreten, kannst du hier live zuschauen.', { size: 'sm' }));
   const sb = $('#specBox');
   sb.hidden = !S.spectate;
   if (S.spectate) {

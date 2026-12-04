@@ -266,6 +266,52 @@ const ART = {
     <g class="a-drop-coin"><circle cx="48" cy="18" r="9" fill="url(#${u}g)" stroke="#c9861a" stroke-width="1.6"/>
     <path d="M51 14.5a5 5 0 1 0 0 7M43.5 17h6M43.5 19.5h5" fill="none" stroke="#8a5a0e" stroke-width="1.6" stroke-linecap="round"/></g>`,
 
+  // Depot: offener Aktenkoffer, in den eine Münze fällt
+  briefcase: (u) => `<defs>${lg(`${u}b`, '#a27a52', '#6b4526')}${lg(`${u}g`, '#ffe9a0', '#e39a1f')}</defs>
+    ${shadow(22)}
+    <path d="M24 17v-4a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v4" fill="none" stroke="#5a3a1f" stroke-width="3.2"/>
+    <g class="a-drop-coin2"><circle cx="32" cy="14" r="7" fill="url(#${u}g)" stroke="#c9861a" stroke-width="1.4"/><path d="M34.5 11a4 4 0 1 0 0 6M28.5 13.2h4.5M28.5 15h4" fill="none" stroke="#8a5a0e" stroke-width="1.3" stroke-linecap="round"/></g>
+    <rect x="7" y="18" width="50" height="36" rx="6" fill="url(#${u}b)"/>
+    <path d="M7 31h50" stroke="#5a3a1f" stroke-width="2"/>
+    <rect x="27" y="27" width="10" height="8" rx="2" fill="url(#${u}g)"/>
+    <path d="M11 22h14" stroke="#ffffff" stroke-opacity=".3" stroke-width="2.4" stroke-linecap="round"/>`,
+
+  // Nachrichten unter Spielern: zwei Sprechblasen
+  chat: (u) => `<defs>${lg(`${u}a`, '#7aa7ff', '#3d63e0')}${lg(`${u}b`, '#5ee0c0', '#13a08a')}</defs>
+    ${shadow(20)}
+    <g class="a-bob"><path d="M8 10h30a6 6 0 0 1 6 6v12a6 6 0 0 1-6 6H20l-8 6 1.5-6H8a6 6 0 0 1-6-6V16a6 6 0 0 1 6-6z" fill="url(#${u}a)"/>
+      <g fill="#ffffff"><rect x="9" y="17" width="24" height="3" rx="1.5"/><rect x="9" y="23" width="16" height="3" rx="1.5"/></g></g>
+    <g class="a-pop" style="transform-origin:42px 42px;animation-delay:.6s"><path d="M28 30h28a6 6 0 0 1 6 6v10a6 6 0 0 1-6 6h-3l1.5 6-8-6H28a6 6 0 0 1-6-6V36a6 6 0 0 1 6-6z" fill="url(#${u}b)"/>
+      <circle class="a-dot" cx="34" cy="41" r="2" fill="#ffffff"/><circle class="a-dot" style="animation-delay:.2s" cx="42" cy="41" r="2" fill="#ffffff"/><circle class="a-dot" style="animation-delay:.4s" cx="50" cy="41" r="2" fill="#ffffff"/></g>`,
+
+  // Merkliste: funkelnder Stern
+  star: (u) => `<defs>${lg(`${u}g`, '#fff0a8', '#f0a522')}</defs>
+    ${shadow(15)}
+    <g class="a-twinkle-big" style="transform-origin:32px 32px"><path d="M32 7l7.3 14.8 16.3 2.4-11.8 11.5 2.8 16.2L32 44.3l-14.6 7.6 2.8-16.2L8.4 24.2l16.3-2.4z" fill="url(#${u}g)" stroke="#e39a1f" stroke-width="1.4" stroke-linejoin="round"/>
+    <path d="M25 24.5l4-7" stroke="#ffffff" stroke-opacity=".7" stroke-width="2.2" stroke-linecap="round"/></g>
+    ${twinkle(54, 12, 4, '#ffffff', 'a-twinkle', 0.6)}${twinkle(10, 46, 3, '#ffd166', 'a-twinkle', 1.2)}`,
+
+  // Kursalarm: klingelnde Glocke
+  bell: (u) => `<defs>${lg(`${u}g`, '#ffe08a', '#eda52a')}</defs>
+    ${shadow(16)}
+    <g class="a-ring" style="transform-origin:32px 8px">
+      <path d="M18 42V29a14 14 0 0 1 28 0v13l4 5H14z" fill="url(#${u}g)"/>
+      <path d="M23 28a9 9 0 0 1 6-8" fill="none" stroke="#ffffff" stroke-opacity=".6" stroke-width="2.4" stroke-linecap="round"/>
+      <circle cx="32" cy="12" r="3.2" fill="#e39a1f"/>
+      <circle class="a-clapper" style="transform-origin:32px 47px" cx="32" cy="51.5" r="4.2" fill="#c9861a"/>
+    </g>
+    <g fill="none" stroke="#ffd166" stroke-width="2.4" stroke-linecap="round"><path class="a-twinkle" d="M8 22c-2 4-2 8 0 12"/><path class="a-twinkle" style="animation-delay:.3s" d="M56 22c2 4 2 8 0 12"/></g>`,
+
+  // Abstimmung (Hauptversammlung, Vorlagen): Wahlurne mit Stimmzettel
+  ballot: (u) => `<defs>${lg(`${u}b`, '#7aa7ff', '#3d63e0')}${lg(`${u}t`, '#a9c4ff', '#6b8ff0')}</defs>
+    ${shadow(20)}
+    <g class="a-vote"><rect x="22" y="6" width="20" height="24" rx="2" fill="#ffffff" stroke="#c4cbea" stroke-width="1.4"/>
+      <path d="M26 17l4 4 7-8" fill="none" stroke="#16a34a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <path d="M10 26h44l-3 6H13z" fill="url(#${u}t)"/>
+    <rect x="12" y="31" width="40" height="24" rx="3.5" fill="url(#${u}b)"/>
+    <rect x="22" y="26.5" width="20" height="3" rx="1.5" fill="#1d2b66"/>
+    <path d="M24 43h16" stroke="#ffffff" stroke-opacity=".5" stroke-width="3" stroke-linecap="round"/>`,
+
   // Projekt unterstützen: Kaffeetasse mit Dampf
   coffee: (u) => `<defs>${lg(`${u}c`, '#ffffff', '#d9def0')}${lg(`${u}k`, '#a0663a', '#6b3d1c')}</defs>
     ${shadow(20)}
@@ -288,4 +334,12 @@ export function art(name, { cls = '', label, ...opt } = {}) {
   const u = `ar${(++seq).toString(36)}`;
   const a11y = label ? ` role="img" aria-label="${String(label).replace(/"/g, '&quot;')}"` : ' aria-hidden="true"';
   return `<svg class="art art-${name}${cls ? ` ${cls}` : ''}" viewBox="0 0 64 64"${a11y} focusable="false">${fn(u, opt)}</svg>`;
+}
+
+/**
+ * Leerer Bereich mit Bild: name = Bild, text/title = fertiges HTML (vom Aufrufer escaped), btn = Knopf-HTML.
+ * size: 'lg' (Standard, mittig) oder 'sm' (kompakt, Bild links).
+ */
+export function emptyArt(name, text, { title = '', btn = '', size = 'lg' } = {}) {
+  return `<div class="empty-art ea-${size}">${art(name, { cls: 'ea-pic' })}<div class="ea-body">${title ? `<b class="ea-title">${title}</b>` : ''}<p>${text}</p>${btn ? `<div class="btn-row">${btn}</div>` : ''}</div></div>`;
 }

@@ -1,4 +1,5 @@
 // Termine & Morgenbriefing, Nachrichten, Ereignisse, Konjunktur und Börsenaufsicht.
+import { emptyArt } from './art.js';
 import { S, sub, loggedIn } from './state.js';
 import { request, on } from './net.js';
 import { toast, gl } from './ui.js';
@@ -202,7 +203,7 @@ function ipoHtml(v) {
     const [cls, lbl] = IPO_STATUS[h.status] ?? ['badge-s', h.status];
     return `<li><span class="${cls}">${lbl}</span> ${h.status === 'listed' ? `<button type="button" class="linkish" data-act="sym" data-sym="${esc(h.symbol)}">${esc(h.name)} (${esc(h.symbol)})</button> – Ausgabepreis ${num(h.price)}\u00a0€` : esc(h.name)}${h.ratio !== null ? ` · ${num(h.ratio, 1)}-fach gezeichnet` : ''}</li>`;
   }).join('')}</ul>` : '';
-  return (open || '<p class="muted">Gerade läuft keine Zeichnung. Neue Börsengänge werden in den Nachrichten angekündigt – manchmal ausgelöst durch echte Meldungen.</p>') + hist;
+  return (open || emptyArt('rocket', 'Gerade läuft keine Zeichnung. Neue Börsengänge werden in den Nachrichten angekündigt – manchmal ausgelöst durch echte Meldungen.', { size: 'sm' })) + hist;
 }
 
 // ================================================================ Plan für den nächsten Handelstag
@@ -284,7 +285,7 @@ function agmHtml(v) {
     </article>`;
   }).join('');
   const hist = v.history.length ? `<h3 class="h4">Ergebnisse</h3><ul class="plain">${v.history.map((h) => `<li><b>${esc(h.name)}</b>: ${h.results.map((r) => `${esc(r.title)} <span class="${r.ok ? 'up' : 'down'}">${r.ok ? 'angenommen' : 'abgelehnt'}</span> (${num(r.share, 1)}\u00a0%)${(r.ok ? 'yes' : 'no') !== r.advice ? ' <span class="badge-s halt" title="gegen die Empfehlung">Überraschung</span>' : ''}`).join(' · ')} <span class="muted small">· ${int(h.voters)} Spieler, ${int(h.playerVotes)} Spielerstimmen</span></li>`).join('')}</ul>` : '';
-  return (open || '<p class="muted">Gerade keine Hauptversammlung. Jede Aktie lädt einmal pro Saison ein – abgestimmt wird abends und am Wochenende.</p>') + hist;
+  return (open || emptyArt('ballot', 'Gerade keine Hauptversammlung. Jede Aktie lädt einmal pro Saison ein – abgestimmt wird abends und am Wochenende.', { size: 'sm' })) + hist;
 }
 async function loadAgm() {
   try { S.agm = (await request('agmList')).agm; } catch { /* egal */ }

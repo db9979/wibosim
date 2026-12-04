@@ -1,6 +1,7 @@
 // Posteingang als eigene Seite – aufgebaut wie ein Mailprogramm:
 // links Ordner, in der Mitte die Liste (nach Tagen gruppiert, Gleichartiges gebündelt), rechts die Lesespalte.
 // Markieren (Stern), Archivieren, Löschen, Suche, Mehrfachauswahl und Tastaturkürzel.
+import { art, emptyArt } from './art.js';
 import { S, sub, changed, loggedIn } from './state.js';
 import { request } from './net.js';
 import { toast, ask } from './ui.js';
@@ -160,11 +161,15 @@ function listHtml() {
   const head = `<div class="ib-lhead"><label class="ib-chk"><input type="checkbox" data-ib="pickAll" ${allPicked ? 'checked' : ''} ${ids.length ? '' : 'disabled'} aria-label="Alle sichtbaren auswählen"></label>
     <b>${esc(q ? `Suche: „${q}“` : fl.label)}</b><span class="muted small">${int(ids.length + nConv)}</span>
     ${!q && count(folder) && folder !== 'archive' && folder !== 'star' ? '<button type="button" class="btn ghost small ib-readf" data-ib="readFolder">Alle gelesen</button>' : ''}</div>`;
-  const empty = q ? 'Keine Meldung passt zu deiner Suche.' : folder === 'archive' ? 'Das Archiv ist leer. Archivierte Meldungen landen hier.' : folder === 'star' ? 'Keine markierten Meldungen. Der Stern hält Wichtiges fest – markierte Meldungen werden nie automatisch gelöscht.' : folder === 'unread' ? 'Alles gelesen.' : 'Keine Meldungen in diesem Ordner.';
+  const empty = q ? emptyArt('inbox', 'Keine Meldung passt zu deiner Suche.', { size: 'sm' })
+    : folder === 'archive' ? emptyArt('inbox', 'Archivierte Meldungen landen hier.', { title: 'Das Archiv ist leer' })
+    : folder === 'star' ? emptyArt('star', 'Der Stern hält Wichtiges fest – markierte Meldungen werden nie automatisch gelöscht.', { title: 'Nichts markiert' })
+    : folder === 'unread' ? emptyArt('sparkles', 'Du bist auf dem neuesten Stand.', { title: 'Alles gelesen' })
+    : emptyArt('inbox', 'In diesem Ordner liegt gerade nichts.', { title: 'Keine Meldungen' });
   const cv = extraConvs();
   const convPart = cv.length ? `<ul class="ib-list" role="list"><li class="ib-day" role="presentation">Nachrichten</li>${cv.map((c) => convRowHtml(c, { sel: c.with === selConv() })).join('')}</ul>` : '';
   return `${head}${bulk}${q ? '<p class="muted small ib-note">Suche in allen Ordnern, auch im Archiv und in Nachrichten.</p>' : ''}${convPart}
-    ${rs.length ? `<ul class="ib-list" role="list">${rs.map(rowHtml).join('')}</ul>` : cv.length ? '' : `<p class="muted pad">${esc(empty)}</p>`}`;
+    ${rs.length ? `<ul class="ib-list" role="list">${rs.map(rowHtml).join('')}</ul>` : cv.length ? '' : empty}`;
 }
 
 function actionButtons(i) {
@@ -186,7 +191,7 @@ function paneHtml() {
   const i = selId && byId(selId);
   if (!i) {
     const n = count('unread');
-    return `<div class="ib-empty">${icon('mail-open', { size: 40 })}<p>${n ? `${int(n)} ungelesene Meldung${n === 1 ? '' : 'en'}.` : 'Alles gelesen.'}</p>
+    return `<div class="ib-empty">${art(n ? 'inbox' : 'sparkles', { cls: 'ib-empty-art' })}<p>${n ? `${int(n)} ungelesene Meldung${n === 1 ? '' : 'en'}.` : 'Alles gelesen.'}</p>
       <p class="muted small">Tastatur: <kbd>j</kbd>/<kbd>k</kbd> blättern · <kbd>Enter</kbd> öffnen · <kbd>e</kbd> archivieren · <kbd>s</kbd> markieren · <kbd>u</kbd> ungelesen · <kbd>x</kbd> auswählen · <kbd>#</kbd> löschen · <kbd>/</kbd> suchen</p></div>`;
   }
   const fl = FOLDERS.find((f) => f.k === folderOf(i));

@@ -48,6 +48,7 @@ function go(view, opt = {}) {
   const prevView = S.view;
   S.view = view;
   document.body.dataset.view = view;
+  renderVhead(view);
   // Verlauf: jede Ansicht ein Eintrag (#ansicht) – „Zurück“ führt zur vorigen Ansicht statt aus der App
   if (!opt.fromPop) {
     afterHistory(() => {
@@ -78,6 +79,30 @@ function go(view, opt = {}) {
   else if (view === 'mehr') renderMore();
   if (!tourRunning) setTimeout(() => hintsForView(view, S), 1500);
   if (!opt.keepScroll && !tourRunning) window.scrollTo({ top: 0 });
+}
+
+// Seitenkopf mit Bild für die ruhigeren Bereiche (Markt und Handeln bleiben bewusst schlicht)
+const VHEAD = {
+  depot: ['briefcase', 'Depot', 'Positionen, Orders, Steuern und Erträge auf einen Blick'],
+  termine: ['calendar', 'Termine & Briefing', 'Was heute und am nächsten Handelstag wichtig wird'],
+  parlament: ['parliament', 'Politik & Parlament', 'Gesetze bewegen Kurse – stimme mit ab und bring Vorlagen ein'],
+  battles: ['swords', 'Battles & Turniere', 'Miss dich im direkten Duell mit anderen Spielern'],
+  clans: ['clan', 'Clans & Fonds', 'Gemeinsam anlegen: Clan gründen, Fonds verwalten'],
+  fortschritt: ['trophy', 'Aufgaben, Ligen & Ranglisten', 'Sammle Erfahrung, steig in der Liga auf, hol dir Erfolge'],
+  community: ['users', 'Freunde & Community', 'Folge Spielern, lade Freunde ein, schreib dich mit ihnen'],
+  news: ['news', 'Nachrichten & Konjunktur', 'Meldungen, Ereignisse und die Wirtschaftslage in Wiborien'],
+  hilfe: ['book', 'Handbuch & Begriffe', 'Alles rund ums Spiel verständlich erklärt'],
+};
+let vheadView = '';
+function renderVhead(view) {
+  const el = $('#vhead');
+  if (!el || vheadView === view) return;
+  vheadView = view;
+  const h = VHEAD[view];
+  el.hidden = !h;
+  if (!h) { el.innerHTML = ''; return; }
+  el.style.setProperty('--tint', `var(--vh-${view})`);
+  el.innerHTML = `<div class="vh-in">${art(h[0], { cls: 'vh-art' })}<div><h1 class="vh-t">${esc(h[1])}</h1><p class="vh-s">${esc(h[2])}</p></div></div>`;
 }
 
 function renderMore() {
