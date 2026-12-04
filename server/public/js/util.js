@@ -105,12 +105,28 @@ export function meter(v, { label = '', cls = '' } = {}) {
  * Inhalt nur ersetzen, wenn er sich geändert hat; Fokus (per data-k oder id) bleibt erhalten.
  * @param {Element|null} el @param {string} html
  */
+// Aufklappbare Blöcke (<details>): Die Wahl des Spielers (auf/zu) überlebt das Neuzeichnen.
+// Erkannt wird ein Block an data-k, id oder Klasse + Position unter Blöcken gleicher Klasse.
+const detKey = (root, d) => d.dataset.k || d.id || `${d.className}:${[...root.querySelectorAll('details')].filter((x) => x.className === d.className).indexOf(d)}`;
+function watchDetails(el) {
+  if (el._det) return;
+  el._det = new Map();
+  el.addEventListener('click', (e) => {
+    const sum = e.target.closest?.('summary');
+    if (!sum || !el.contains(sum) || e.target.closest('button, a, input, select')) return;
+    const d = sum.parentElement;
+    if (d?.tagName === 'DETAILS') el._det.set(detKey(el, d), !d.open); // Zustand nach dem Umschalten
+  });
+}
+
 export function patch(el, html) {
   if (!el || el._html === html) return false;
+  watchDetails(el);
   const a = document.activeElement;
   const key = a && el.contains(a) ? (a.dataset?.k ?? (a.id ? `#${a.id}` : null)) : null;
   el.innerHTML = html;
   el._html = html;
+  if (el._det.size) for (const d of el.querySelectorAll('details')) { const o = el._det.get(detKey(el, d)); if (o !== undefined) d.open = o; }
   if (key) {
     const t = key.startsWith('#') ? el.querySelector(key) : el.querySelector(`[data-k="${CSS.escape(key)}"]`);
     t?.focus({ preventScroll: true });

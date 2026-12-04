@@ -3,6 +3,12 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.30.4', date: '2026-12-04', title: 'Aufklappbare Blöcke bleiben, wie du sie gelassen hast',
+    items: [
+      { type: 'fix', text: '„Warum bewegt sich der Kurs?“ klappte bei jeder Kursänderung wieder auf. Jetzt bleibt ein Block zu oder offen, so wie du ihn eingestellt hast – das gilt für alle aufklappbaren Blöcke, die sich laufend aktualisieren.' },
+    ],
+  },
+  {
     version: '0.30.3', date: '2026-12-04', title: 'Kursalarme bearbeiten',
     items: [
       { type: 'neu', text: 'Aktive Kursalarme lassen sich jetzt ändern: Alarmkurs anpassen oder löschen – direkt im Kursalarm-Dialog auf der Seite eines Werts und unter Termine & Briefing → Dein Plan → „Alarme bearbeiten“.' },
