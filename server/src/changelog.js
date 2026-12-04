@@ -3,6 +3,16 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.19.0', date: '2026-12-04', title: 'Kursverlauf über 1 Tag bis Max',
+    items: [
+      { type: 'neu', text: 'Kurschart mit Zeitraumwahl: 1T (heute, Minutenkerzen), 1W, 1M, 1Q, 1J und Max (alles seit Spielbeginn). Die Zeiträume richten sich nach dem Spielkalender – im Hybrid-Modus ist ein Spieljahr 84 Handelstage lang.' },
+      { type: 'neu', text: 'Neben den Knöpfen steht die Veränderung im gewählten Zeitraum (z. B. „+6,5 % in 1J“) mit Hoch und Tief. Bei langen Zeiträumen werden Tage zu Wochen- oder Monatsbalken zusammengefasst.' },
+      { type: 'neu', text: 'Umschalter Linie/Kerzen: Kurze Zeiträume starten als Kerzen, lange als Linie mit Fläche in Grün oder Rot. Deine Wahl und der zuletzt gewählte Zeitraum werden gemerkt.' },
+      { type: 'neu', text: 'Fahre mit der Maus über den Chart oder tippe am Handy darauf: Datum bzw. Uhrzeit, Kurs, Veränderung seit Beginn des Zeitraums und Umsatz. Senkrechtes Wischen scrollt weiterhin die Seite.' },
+      { type: 'besser', text: 'Der Chart aktualisiert sich bei allen Zeiträumen live; für Werte mit kurzer Historie steht „Daten seit Tag N“.' },
+    ],
+  },
+  {
     version: '0.18.0', date: '2026-12-04', title: 'Spürbare Rückmeldung bei jedem Klick',
     items: [
       { type: 'neu', text: 'Knöpfe zeigen, ob ein Befehl angekommen ist: Beim Klick dreht sich ein kleiner Kreisel und der Knopf ist gesperrt (kein versehentlicher Doppelklick). Danach kurz grün mit ✓ – oder rot mit ✗ und dem Grund in der Meldung.' },
