@@ -3,6 +3,15 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.25.1', date: '2026-12-04', title: 'Neue Startseite für Besucher',
+    items: [
+      { type: 'neu', text: 'Wer nicht angemeldet ist, landet auf einer eigenen Startseite im Börsenlook: laufende Kerzencharts im Hintergrund, die vier Indizes mit Verlauf, die aktuelle Handelsphase, wie viele gerade online sind, und unten ein Laufband mit Kursen und Nachrichten – alles live aus dem laufenden Spiel.' },
+      { type: 'neu', text: 'Registrieren und Anmelden direkt auf der Startseite, ohne extra Fenster: umschalten mit einem Klick, Fehler erscheinen gleich am Formular. Nach dem Registrieren startet wie gewohnt die Einführungstour.' },
+      { type: 'neu', text: '„Erst mal nur zuschauen“ blendet die Startseite für diese Browsersitzung aus, damit man sich Markt und Nachrichten ohne Konto ansehen kann. Nach dem Abmelden erscheint sie wieder, dann direkt im Anmeldemodus.' },
+      { type: 'besser', text: 'Einladungslinks öffnen die Startseite mit Willkommenskarte und bereits eingetragenem Code.' },
+    ],
+  },
+  {
     version: '0.25.0', date: '2026-12-04', title: '60 Aktien, drei Segmente, neue Indizes',
     items: [
       { type: 'neu', text: '37 neue (fiktive) Firmen: Die Börse hat jetzt 60 Aktien – 10 im Leitindex, 20 Mid Caps und 30 Small Caps. Dazu sieben neue Branchen: Immobilien, Versorger, Telekommunikation, Logistik & Transport, Medien & Unterhaltung, Chemie & Rohstoffe und Gesundheit.' },

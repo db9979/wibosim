@@ -26,7 +26,7 @@ export function clearInvite() {
 }
 
 /** Einladungslink geöffnet? Willkommenskarte mit geöffneter Registrierung. Liefert true, wenn ein Dialog offen ist. */
-export async function inviteLanding() {
+export async function inviteLanding(open = (invite) => openAuth('register', '', { invite })) {
   let fromUrl = null;
   try {
     const url = new URL(location.href);
@@ -46,7 +46,7 @@ export async function inviteLanding() {
   let info;
   try { info = await api(`/api/invite/${encodeURIComponent(fromUrl)}`, { auth: false }); } catch (e) { info = { ok: false, error: e.message }; }
   if (!info.ok) clearInvite();
-  openAuth('register', '', { invite: { code: info.ok ? fromUrl : '', ...info } });
+  open({ code: info.ok ? fromUrl : '', ...info });
   return true;
 }
 

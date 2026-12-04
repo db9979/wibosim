@@ -28,6 +28,7 @@ import { icon } from './js/icons.js';
 import { setLogoNames } from './js/logos.js';
 import { initDerivs } from './js/derivs.js';
 import { initTicker } from './js/newsticker.js';
+import { initSplash, showSplash, splashAfterLogout } from './js/splash.js';
 
 const PHASE_SHORT = { closed: 'Börse geschlossen', preopen: 'Vorbörse', opening: 'Eröffnungsauktion', continuous: 'Fortlaufender Handel', closing: 'Schlussauktion' };
 const VIEWS = ['heute', 'markt', 'handeln', 'depot', 'termine', 'parlament', 'battles', 'clans', 'fortschritt', 'community', 'news', 'hilfe', 'mehr'];
@@ -212,6 +213,7 @@ function loggedOut() {
   changed('profile', 'portfolio', 'inbox', 'battles', 'quests', 'government', 'todo');
   renderUser();
   go(S.view, { keepScroll: true });
+  if (!getToken()) splashAfterLogout();
 }
 
 function runTour() {
@@ -366,6 +368,7 @@ async function main() {
   initVersion();
   mountVersion(document.getElementById('verNav'));
   initAccount({ authed: (isNew) => authWithToken(isNew), loggedOut });
+  initSplash({ authed: (isNew) => authWithToken(isNew) });
   initTrade(go);
   initDepot();
   initDerivs();
@@ -419,8 +422,9 @@ async function main() {
     if (S.view === 'battles' && S.battles?.queue && n % 5 === 0) loadBattles();
   }, 1000);
   matchMedia('(max-width: 760px)').addEventListener('change', () => go(S.view === 'mehr' ? 'markt' : S.view, { keepScroll: true }));
-  if (await inviteLanding()) store.set('visited', true);   // Einladungslink: Willkommenskarte mit Registrierung
-  else if (!getToken() && !store.get('visited', false)) { store.set('visited', true); openAuth('register'); }
+  // Ohne Anmeldung: Startseite (Einladungslink: mit Willkommenskarte und eingetragenem Code)
+  if (await inviteLanding((invite) => showSplash({ invite }))) store.set('visited', true);
+  else if (!getToken()) { store.set('visited', true); showSplash(); }
 }
 
 main();
