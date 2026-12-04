@@ -785,6 +785,13 @@ span.tip-opt { cursor: default; }
 @media (max-width: 760px) { .cz li { grid-template-columns: minmax(0, 1fr) 64px; } .cz-bar { display: none; } }
 
 .klartext { display: block; padding: 6px 8px; margin-bottom: 4px; border-radius: 6px; background: rgba(127, 127, 127, .08); border-left: 3px solid var(--accent); }
+.klartext { color: var(--text); }
+.klartext .klar-h { display: block; font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: 2px; }
+.klar-rows { margin: 0; display: grid; gap: 2px; }
+.klar-rows > div { display: grid; grid-template-columns: 6.5em minmax(0, 1fr); gap: 8px; align-items: baseline; }
+.klar-rows dt { color: var(--muted); }
+.klar-rows dd { margin: 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.klar-rows .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* ===== Menschen-Bestätigung ===== */
 .hc-area { position: relative; height: 160px; margin: 12px 0; border: 1px dashed var(--line); border-radius: 8px; }

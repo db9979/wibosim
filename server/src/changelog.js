@@ -3,6 +3,13 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.19.2', date: '2026-12-04', title: 'Übersichtlicher Klartext im Orderticket',
+    items: [
+      { type: 'besser', text: 'Orderticket: Der Klartext steht jetzt in festen, kurzen Zeilen – Du kaufst, Ausführung, Kosten, Danach, Kaufkraft. Die Box behält ihre Höhe und springt nicht mehr, wenn sich Kurs oder Menge ändern.' },
+      { type: 'besser', text: 'Bei Rohstoffen, Devisen und Anleihen zeigt der Klartext, was die Stückzahl bedeutet – z. B. „10 × GOLD (= 100 g Gold)“ oder „5 × USD (= 500 $)“. Der missverständliche Hinweis „Kurs in € je Coin“ unter dem Ticket entfällt.' },
+    ],
+  },
+  {
     version: '0.19.1', date: '2026-12-04', title: 'Kaufen-Knopf bleibt stehen',
     items: [
       { type: 'fix', text: 'Orderticket: Der Kaufen-/Verkaufen-Knopf springt nicht mehr. Klartext und Hinweise (z. B. „Kaufkraft reicht voraussichtlich nicht“), deren Länge sich mit jedem Kurs ändert, stehen jetzt unter dem Knopf.' },

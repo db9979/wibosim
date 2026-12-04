@@ -290,7 +290,7 @@ function renderStock() {
       ${loggedIn() ? `<div class="sh-act"><button type="button" class="btn ghost small" data-act="watch" aria-pressed="${watching(t.symbol)}">${watching(t.symbol) ? '★ Gemerkt' : '☆ Merken'}</button>
         <button type="button" class="btn ghost small" data-act="alert">🔔 Kursalarm${alertsOf(t.symbol).length ? ` (${alertsOf(t.symbol).length})` : ''}</button></div>` : ''}
     </div>
-    ${kind !== 'stock' ? `<p class="muted small unit-line">Kurs in € ${esc(unitOf(t))} · ${t.allDay ? 'rund um die Uhr im Orderbuch handelbar, ohne Auktionen, keine Leerverkäufe' : 'gehandelt wie Aktien (Orderbuch, Auktionen, Leerverkauf möglich)'}</p>` : ''}
+    ${kind !== 'stock' ? `<p class="muted small unit-line">Kurs = Preis in € ${esc(unitOf(t))} · ${t.allDay ? 'rund um die Uhr im Orderbuch handelbar, ohne Auktionen, keine Leerverkäufe' : 'gehandelt wie Aktien (Orderbuch, Auktionen, Leerverkauf möglich)'}</p>` : ''}
     <dl class="kv-row">${kv}
       <div><dt>Leihzins p. a.</dt><dd class="num">${frac(t.borrowRate, 1)}${t.htb ? ' <span class="badge-s short">HTB</span>' : ''}</dd></div>
     </dl>`);
@@ -949,7 +949,7 @@ function updateTicket() {
     }
   }
   const plain = klartext({ t, type, qty, px, notional, fee, pos, p, cond });
-  if (plain) hints.unshift(`<span class="klartext">${plain}</span>`);
+  if (plain) hints.unshift(`<div class="klartext">${plain}</div>`);
   if (t && (type === 'limit' || type === 'stoplimit') && px && Math.abs(px / t.last - 1) > 0.2) hints.push('<span class="warn">Limit weicht mehr als 20 % vom Kurs ab – wird abgelehnt.</span>');
   if (eveOn(t)) {
     if (!['market', 'limit'].includes(type)) hints.push('<span class="warn">Im Abendhandel nur Market- oder Limit-Orders.</span>');
@@ -970,7 +970,6 @@ function updateTicket() {
   if (rules?.symbols && !rules.symbols.includes(S.symbol)) hints.push(`<span class="warn">Im Battle nur ${esc(rules.symbols.join(', '))} handelbar.</span>`);
   if (p?.locked) hints.push('<span class="warn">Depot gesperrt: nur Positionsabbau möglich.</span>');
   const kind = kindOf(t);
-  if (t && kind !== 'stock') hints.push(`Kurs in € ${esc(unitOf(t))}${kind === 'bond' && qty > 0 ? ` – ${int(qty)} St. = ${eur(qty * 100, 0)} Nennwert` : ''}.`);
   const office = S.government?.me?.office ?? S.profile?.office;
   if (t && kind === 'stock' && office?.sectors?.includes(t.sector) && ((side === 'buy' && pos >= 0) || (side === 'sell' && pos <= 0))) {
     hints.push(`<span class="warn"><b>Interessenkonflikt:</b> Als ${esc(office.ministry)} darfst du ${esc(S.info?.sectors?.[t.sector]?.name ?? t.sector)}-Aktien nur abbauen – diese Order würde abgelehnt.</span>`);
@@ -997,37 +996,46 @@ function hintForSymbol(t) {
   else if (t.ipoDay !== null && t.ipoDay !== undefined) firstTime('ipoStock', 'Frischer Börsengang', 'Diese Aktie ist neu an der Börse – die ersten Tage schwanken besonders stark.', { term: 'Börsengang' });
 }
 
-// Klartext: Was passiert mit dieser Order – in einem Satz, mit den wichtigsten Zahlen
+/** Was eine Stückzahl bei Rohstoffen, Devisen und Anleihen bedeutet (z. B. 10 × GOLD = 100 g Gold); Aktien/Coins: leer */
+function amountOf(t, qty) {
+  if (kindOf(t) === 'bond') return `${eur(qty * 100, 0)} Nennwert`;
+  const per = { OEL: [1, 'Barrel Öl'], GAS: [1, 'MWh Gas'], GOLD: [10, 'g Gold'], USD: [100, '$'] }[t.symbol];
+  return per ? `${int(qty * per[0])} ${per[1]}` : '';
+}
+
+// Klartext: Was passiert mit dieser Order – als feste Zeilen (Ausführung, Kosten/Erlös, Danach), damit die Box bei
+// Kursänderungen nicht umbricht und springt. Zahlen in gleich breiten Ziffern.
 function klartext({ t, type, qty, px, notional, fee, pos, p, cond }) {
   if (!t || !(qty > 0)) return '';
   const sym = esc(S.symbol);
-  const verb = side === 'buy' ? 'kaufst' : 'verkaufst';
-  const shortQty = side === 'sell' ? Math.max(0, qty - Math.max(0, pos)) : 0;
-  const cover = side === 'buy' && pos < 0 ? Math.min(qty, -pos) : 0;
+  const buy = side === 'buy';
+  const shortQty = buy ? 0 : Math.max(0, qty - Math.max(0, pos));
+  const cover = buy && pos < 0 ? Math.min(qty, -pos) : 0;
+  const n = (x) => `<b class="num">${x}</b>`;
   let how;
-  if (eveOn(t)) how = `sofort beim Market Maker zu ca. <b>${num(px)} €</b> (${t.eve.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'})`;
+  if (eveOn(t)) how = `sofort (Market Maker), ca. ${n(`${num(px)} €`)}`;
   else if (cond) {
-    const trig = type === 'trailing' ? `${num(val('oTrail') ?? 5)} % Abstand, mitlaufend` : `Auslöser ${num(val('oTrigger'))} €`;
-    how = `erst, wenn der Kurs den Auslöser erreicht (${trig}) – dann ${type === 'stoplimit' ? `mit Limit ${num(val('oPrice'))} €` : 'zum nächsten verfügbaren Preis'}`;
-  } else if (t.status !== 'continuous') how = type === 'market' ? 'in der nächsten Auktion zum Auktionspreis' : `in der nächsten Auktion, höchstens/mindestens zu <b>${num(px)} €</b>`;
-  else if (type === 'market') how = `sofort zu ca. <b>${num(px)} €</b> (bei großen Mengen evtl. etwas ${side === 'buy' ? 'teurer' : 'billiger'})`;
+    const trig = type === 'trailing' ? `${num(val('oTrail') ?? 5)} % Abstand` : `Auslöser ${num(val('oTrigger'))} €`;
+    how = `ab ${trig}, dann ${type === 'stoplimit' ? `Limit ${num(val('oPrice'))} €` : 'bestens'}`;
+  } else if (t.status !== 'continuous') how = type === 'market' ? 'in der nächsten Auktion' : `nächste Auktion, Limit ${n(`${num(px)} €`)}`;
+  else if (type === 'market') how = `sofort, ca. ${n(`${num(px)} €`)}`;
   else {
-    const now = side === 'buy' ? t.ask > 0 && px >= t.ask : t.bid > 0 && px <= t.bid;
-    how = now ? `sofort zu ${side === 'buy' ? 'höchstens' : 'mindestens'} <b>${num(px)} €</b>` : `sobald jemand zu <b>${num(px)} €</b> ${side === 'buy' ? 'verkauft' : 'kauft'} – bis dahin wartet die Order im Buch`;
+    const now = buy ? t.ask > 0 && px >= t.ask : t.bid > 0 && px <= t.bid;
+    how = now ? `sofort, ${buy ? 'max.' : 'min.'} ${n(`${num(px)} €`)}` : `wartet im Buch, Limit ${n(`${num(px)} €`)}`;
   }
-  let s = `<b>Klartext:</b> Du ${verb} ${int(qty)} × ${sym} ${how}.`;
-  if (notional && fee !== null) s += ` ${side === 'buy' ? 'Kosten' : 'Erlös'} ca. <b>${eur(side === 'buy' ? notional + fee : notional - fee)}</b> inkl. ${eur(fee)} Gebühren.`;
-  if (cover) s += ` Damit deckst du ${int(cover)} St. deiner Short-Position ein.`;
-  if (shortQty > 0 && !t.noShort && px) {
+  // Kurze, einzeilige Zeilen: Die Box behält ihre Höhe, auch wenn Kurs und Menge sich ändern
+  const amt = amountOf(t, qty);
+  const rows = [[buy ? 'Du kaufst' : 'Du verkaufst', `${n(int(qty))} × ${sym}${amt ? ` <span class="muted">(= ${amt})</span>` : ''}`], ['Ausführung', how]];
+  rows.push([buy ? 'Kosten' : 'Erlös', notional && fee !== null ? `${n(eur(buy ? notional + fee : notional - fee))} <span class="muted">inkl. Gebühr</span>` : '–']);
+  if (cover) rows.push(['Danach', `${n(`${int(cover)} St.`)} Short eingedeckt`]);
+  else if (shortQty > 0 && !t.noShort && px) {
     const sn = shortQty * px;
-    const rate = t.borrowRate ?? 0.01;
-    s += ` Davon ${int(shortQty)} St. als <b>Leerverkauf</b>: Leihzins ca. ${eur((sn * rate) / 365)} pro Tag, gebundene Sicherheit ca. ${eur(sn * 0.5)}. Steigt der Kurs, verlierst du.`;
-  } else if (side === 'buy' && p && notional && !cover) {
-    s += ` Danach: ${int(Math.max(0, pos) + qty)} St. im Depot, Kaufkraft ca. ${eur(Math.max(0, p.available - notional - (fee ?? 0)))}.`;
-  } else if (side === 'sell' && pos > 0 && qty <= pos) {
-    s += qty === pos ? ' Damit ist die Position geschlossen.' : ` Danach: ${int(pos - qty)} St. im Depot.`;
-  }
-  return s;
+    rows.push(['Leerverkauf', `${n(`${int(shortQty)} St.`)} geliehen`], ['Leihzins', `ca. ${n(eur((sn * (t.borrowRate ?? 0.01)) / 365))} pro Tag`], ['Sicherheit', n(eur(sn * 0.5))]);
+  } else if (buy) {
+    rows.push(['Danach', `${n(`${int(Math.max(0, pos) + qty)} St.`)} im Depot`]);
+    rows.push(['Kaufkraft', p && notional ? `${n(eur(Math.max(0, p.available - notional - (fee ?? 0))))} <span class="muted">danach</span>` : '–']);
+  } else rows.push(['Danach', pos > 0 && qty <= pos ? (qty === pos ? 'Position geschlossen' : `${n(`${int(pos - qty)} St.`)} im Depot`) : '–']);
+  return `<span class="klar-h">Klartext</span><dl class="klar-rows">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
 }
 
 function buildOrder() {
