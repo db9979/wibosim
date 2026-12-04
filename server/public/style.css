@@ -792,6 +792,29 @@ h2 .ki-badge { font-size: var(--fs-xs); vertical-align: 3px; }
   .copy-row .btn { align-self: stretch; }
   .agent-keys li { flex-wrap: wrap; }
 }
+/* Taby (Mac-App) im Profil: Status, Schalter je Funktion, Animationen, Einrichtung */
+.taby-fs legend .ico { width: 16px; height: 16px; vertical-align: -3px; }
+.taby-status { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.taby-status .ico { flex: none; width: 16px; height: 16px; margin-top: 1px; color: var(--muted); }
+.taby-status[data-state="ok"] { border-color: color-mix(in srgb, var(--up) 45%, var(--line)); }
+.taby-status[data-state="ok"] .ico { color: var(--up); }
+.taby-status[data-state="err"] { border-color: color-mix(in srgb, var(--down) 50%, var(--line)); background: color-mix(in srgb, var(--down) 7%, var(--panel2)); }
+.taby-status[data-state="err"] .ico { color: var(--down); }
+.taby-btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
+.taby-feats { margin-top: 8px; }
+.taby-feat { align-items: flex-start; }
+.taby-feat input { margin-top: 3px; }
+.taby-anim { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; align-items: end; }
+.taby-anim > p, .taby-anim > .taby-btns { grid-column: 1 / -1; margin: 0; }
+.taby-anim .field { margin: 0; min-width: 0; }
+.taby-anim select { width: 100%; }
+.taby-steps { margin: 6px 0; padding-left: 20px; }
+.taby-steps li { margin: 8px 0; }
+.taby-setup code:not(.copy-code) { overflow-wrap: anywhere; }
+@media (max-width: 560px) {
+  .taby-anim { grid-template-columns: minmax(0, 1fr); }
+  .taby-btns .btn { flex: 1 1 auto; }
+}
 tr.bot-row td { color: var(--muted); }
 tr.bot-row td .plink { color: inherit; }
 .rival-card { border: 1px solid var(--line); background: var(--panel2); border-radius: 8px; padding: 10px 12px; margin: 10px 0; }
