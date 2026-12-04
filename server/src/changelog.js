@@ -3,6 +3,18 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.18.0', date: '2026-12-04', title: 'Spürbare Rückmeldung bei jedem Klick',
+    items: [
+      { type: 'neu', text: 'Knöpfe zeigen, ob ein Befehl angekommen ist: Beim Klick dreht sich ein kleiner Kreisel und der Knopf ist gesperrt (kein versehentlicher Doppelklick). Danach kurz grün mit ✓ – oder rot mit ✗ und dem Grund in der Meldung.' },
+      { type: 'neu', text: 'Bestätigungen mit Inhalt, z. B. „Kauf 10 NVLT ausgeführt zu 139,40 € · Gebühr 1,60 €“, „Limit-Order liegt im Orderbuch“, „Stimme gezählt“ oder „Tipp abgegeben“. Teilausführungen werden zu einer Meldung mit Durchschnittspreis zusammengefasst.' },
+      { type: 'neu', text: 'Orders erscheinen sofort unter dem Orderticket („Deine Orders“) als „wird übermittelt …“ und wechseln dann auf ausgeführt, offen oder abgelehnt – mit Grund. Offene Orders lassen sich dort direkt streichen.' },
+      { type: 'neu', text: 'Verbindung: Reißt sie ab, erscheint oben ein deutlicher Balken mit Countdown und „Jetzt verbinden“; Handelsknöpfe sind solange gesperrt. Kommt auf einen Befehl 8 Sekunden keine Antwort, weist ein Hinweis darauf hin, die Orderliste zu prüfen.' },
+      { type: 'neu', text: 'Schutz vor doppelten Aufträgen: Wird eine Order nach einem Verbindungsabbruch erneut gesendet, führt der Server sie nicht ein zweites Mal aus.' },
+      { type: 'neu', text: 'Profil: „Meine letzten Aktionen“ mit Zeit, Aktion und Ergebnis – und ein abschaltbarer leiser Bestätigungston bei ausgeführten Orders (standardmäßig aus).' },
+      { type: 'besser', text: 'Knöpfe geben beim Drücken sichtbar nach, die Tastaturauswahl ist deutlich umrandet. Wer reduzierte Bewegung eingestellt hat, bekommt keine Wackel-Animation.' },
+    ],
+  },
+  {
     version: '0.17.0', date: '2026-12-04', title: 'Erdgas: neuer Rohstoff mit Heizsaison und Gasspeicher',
     items: [
       { type: 'neu', text: 'Erdgas (GAS, 1 MWh) ist handelbar – zu den Börsenzeiten wie Rohöl. Gas schwankt deutlich stärker als Öl und folgt der Heizsaison: im Winter teurer, im Sommer günstiger.' },
