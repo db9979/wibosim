@@ -738,3 +738,52 @@ span.tip-opt { cursor: default; }
 .pop-groups, .pop-imp { list-style: none; padding-left: 0; margin-left: 0; }
 .pop-imp li { grid-template-columns: 140px 1fr 110px; }
 .pop-imp li > span:last-child { white-space: nowrap; }
+
+/* ===== GUI-Aufräumen: Handel/Depot/Kopf ===== */
+/* Kopfzeile: die Börsenphase darf nicht zu „F S“ zusammenschrumpfen; Rest bleibt in Originalbreite */
+.phase { min-width: 150px; }
+header.top > .stat, header.top > .badge-s, header.top > .chip, header.top > .icon-btn, header.top > .btn { flex: none; }
+@media (min-width: 761px) { #userBtn { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; } }
+@media (max-width: 1600px) { header.top { gap: 12px; } #timeMode { display: none; } }
+@media (max-width: 1440px) { #repSeason { display: none !important; } }
+@media (max-width: 1250px) { .mainnav button { padding: 10px 9px; } }
+/* Kartenkopf: „?“ bleibt direkt hinter der Überschrift, Zusatzangaben rechts */
+.card-h > .help-q { margin: 0 auto 0 -2px; }
+.card-h > span:first-child { white-space: nowrap; }
+#spread { white-space: nowrap; text-transform: none; letter-spacing: 0; font-weight: 500; }
+
+/* Handel: breite Bildschirme nutzen, Reiter enger, Unternehmensdaten nicht in schmale Spalten quetschen */
+@media (min-width: 1600px) {
+  #v-trade { grid-template-columns: 330px minmax(0, 1fr) 370px; }
+  .sym-btn small { max-width: 160px; }
+}
+#sTabs button { padding: 9px 9px; }
+@media (min-width: 761px) { #sTabs { flex-wrap: wrap; overflow-x: visible; } }#sTabBody .grid3 { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.cz-lbl { white-space: normal; }
+/* Mittlere Breiten und Handy: Chart, dann Orderticket, dann die langen Unternehmensdetails */
+@media (max-width: 1020px) and (min-width: 761px) {
+  .stock-col { display: contents; }
+  .market-col { grid-row: 1 / span 3; }
+  .stock-col > .card:first-child { grid-column: 2; grid-row: 1; }
+  .ticket-col { grid-column: 2; grid-row: 2; }
+  .stock-col > .card:last-child { grid-column: 2; grid-row: 3; }
+}
+@media (max-width: 760px) {
+  .stock-col { display: contents; }
+  .stock-col > .card:first-child { order: 1; }
+  .ticket-col { order: 2; }
+  .stock-col > .card:last-child { order: 3; }
+  .sticky-trade { order: 4; }
+  #v-trade .btn.small, #v-depot .btn.small { min-height: 36px; }
+}
+
+/* Depot: Aktionsknöpfe nebeneinander, Symbol + Short-Kennzeichen in einer Zeile */
+#v-depot td:first-child { white-space: nowrap; }
+#v-depot td .row-actions { flex-wrap: nowrap; justify-content: flex-end; }
+@media (max-width: 1020px) and (min-width: 761px) { #v-depot td .row-actions { flex-wrap: wrap; } }
+@media (max-width: 760px) {
+  #v-depot .scroll-x td { white-space: nowrap; }
+  #v-depot .kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+  #v-depot .scroll-x th:first-child, #v-depot .scroll-x td:first-child { position: sticky; left: 0; background: var(--panel); z-index: 1; }
+  #v-depot .scroll-x th:first-child { z-index: 2; }
+}

@@ -35,7 +35,7 @@ function render() {
     <td class="num">${int(x.qty)}</td><td class="num">${num(x.avgCost)}</td><td class="num">${num(x.last)}</td>
     <td class="num">${eur(x.value)}</td><td class="num">${chgEur(x.pnl)}<small class="block">${chg(x.pnlPct)}</small></td>
     <td class="num">${chg(x.dayChange)}</td><td class="num">${x.short ? frac(x.borrowRate, 1) : '–'}</td>
-    <td class="row-actions"><button type="button" class="btn ghost small" data-act="posTrade" data-sym="${esc(x.symbol)}">Handeln</button><button type="button" class="btn ghost small" data-act="posClose" data-sym="${esc(x.symbol)}" data-qty="${x.qty}" data-k="close-${esc(x.symbol)}">${x.short ? 'Eindecken' : 'Verkaufen'}</button></td></tr>`).join('');
+    <td><div class="row-actions"><button type="button" class="btn ghost small" data-act="posTrade" data-sym="${esc(x.symbol)}">Handeln</button><button type="button" class="btn ghost small" data-act="posClose" data-sym="${esc(x.symbol)}" data-qty="${x.qty}" data-k="close-${esc(x.symbol)}">${x.short ? 'Eindecken' : 'Verkaufen'}</button></div></td></tr>`).join('');
   const ordRows = (p.orders ?? []).map((o) => `<tr>
     <td>${esc(o.symbol)}</td><td class="${o.side === 'buy' ? 'up' : 'down'}">${o.side === 'buy' ? '▲ Kauf' : '▼ Verkauf'}</td><td>${esc(TYPE[o.type] ?? o.type)}${o.peak ? ` · Iceberg ${int(o.peak)}` : ''}${o.bracket ? ' · Bracket' : ''}</td>
     <td class="num">${o.price ? num(o.price) : 'Market'}</td><td class="num">${int(o.filled)} / ${int(o.qty)}</td>
@@ -90,7 +90,7 @@ function journalHtml() {
   const j = S.journal;
   if (!j) return '<p class="muted">Lade Journal …</p>';
   const s = j.stats ?? {};
-  const KIND = { trade: 'Trade', dividend: 'Dividende', fine: 'Bußgeld', borrow: 'Leihgebühr', admin: 'Spielleitung', liquidation: 'Zwangsglattstellung', fund: 'Clan-Fonds', fundfee: 'Fondsgebühr', fundclose: 'Fondsauflösung' };
+  const KIND = { trade: 'Trade', auction: 'Auktion', dividend: 'Dividende', fine: 'Bußgeld', borrow: 'Leihgebühr', admin: 'Spielleitung', liquidation: 'Zwangsglattstellung', fund: 'Clan-Fonds', fundfee: 'Fondsgebühr', fundclose: 'Fondsauflösung' };
   const SIDE = { buy: '▲ Kauf', sell: '▼ Verkauf', fee: 'Gebühr', deposit: 'Einzahlung', withdraw: 'Belastung', invest: 'Fonds-Einzahlung', redeem: 'Fonds-Rückgabe' };
   return `<div class="kpis">
       <div><small>Geschlossene Trades</small><b>${int(s.closedTrades)}</b></div>
