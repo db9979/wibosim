@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.42.0', date: '2026-12-04', title: 'Saisonrückblick', items: [
+    { type: 'neu', text: 'Saisonrückblick: Zum Saisonende bekommt jeder Spieler eine persönliche Karte mit Rendite gegen den WIBO-10, Endplatz, Ranglistenverlauf, bestem Trade, größtem Fehlgriff, meistgehandelter Aktie und Erfolgen der Saison.' },
+    { type: 'neu', text: 'Je nach Spielweise vergibt der Rückblick bis zu drei Titel, etwa „Ruhige Hand“, „Daytrader“ oder „Dividendenjäger“.' },
+    { type: 'neu', text: 'Vergangene Saisons bleiben abrufbar; die laufende Saison lässt sich als Zwischenstand ansehen. Erreichbar über Depot, Kontomenü und Fortschritt.' },
+    { type: 'neu', text: 'Mit „Als Bild speichern“ lässt sich die Karte als Bild herunterladen und teilen.' },
+  ] },
   { version: '0.41.0', date: '2026-12-04', title: 'Logo-Pool für neue Firmen und Rückzug von der Börse', items: [
     { type: 'neu', text: 'Börsenneulinge bekommen ein eigenes Logo aus einem Pool von 105 Bildmarken, sieben je Branche. Jede Marke gehört immer nur einer aktiven Firma.' },
     { type: 'neu', text: 'Rückzug von der Börse: Nach einer Insolvenz ohne Sanierung oder nach einer Übernahme mit sehr hoher Annahmequote (Squeeze-out) wird eine Aktie eingestellt. Alle Positionen werden automatisch glattgestellt, Orders, Kursalarme und Merklisten bereinigt, Hebelprodukte abgerechnet.' },
