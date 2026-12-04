@@ -31,7 +31,7 @@ test('Insolvenz ohne Sanierung: Long und Short glattgestellt, Orders weg, Index 
   const ctx = setup();
   const { g } = ctx;
   const released = [];
-  g.marks = { release: (sym) => released.push(sym) };          // Logo-Pool (falls vorhanden) bekommt die Marke zurück
+  { const orig = g.marks.release.bind(g.marks); g.marks.release = (sym, o) => { released.push(sym); return orig(sym, o); }; }          // Logo-Pool (falls vorhanden) bekommt die Marke zurück
   const a = await player(g, 'Langhalter'), b = await player(g, 'Leerverkaeufer'), w = await player(g, 'Beobachter');
   toContinuous(ctx);
   const sym = 'KRMA';
@@ -191,8 +191,8 @@ test('Sanierung bleibt möglich; Abwicklung nach Regel (erneute Insolvenz, sehr 
   const r2 = g.credit.default(s, 0.4);
   assert.ok(r2.delisted && s.delisted);
   for (const b of [...g.stocks.values()].filter((x) => x.kind === 'bond' && x.issuer === 'VOLT')) assert.ok(b.delisted, `${b.symbol} eingestellt`);
-  // ohne Logo-Pool läuft es auch (marks fehlt)
-  assert.equal(g.marks, undefined);
+  // Logo-Pool ist vorhanden; die Freigabe greift über g.marks.release
+  assert.equal(typeof g.marks.release, 'function');
 });
 
 test('Börsengänge: unter der Ziel-Anzahl kommen sie häufiger', async () => {

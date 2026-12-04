@@ -2,6 +2,15 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.41.0', date: '2026-12-04', title: 'Logo-Pool für neue Firmen und Rückzug von der Börse', items: [
+    { type: 'neu', text: 'Börsenneulinge bekommen ein eigenes Logo aus einem Pool von 105 Bildmarken, sieben je Branche. Jede Marke gehört immer nur einer aktiven Firma.' },
+    { type: 'neu', text: 'Rückzug von der Börse: Nach einer Insolvenz ohne Sanierung oder nach einer Übernahme mit sehr hoher Annahmequote (Squeeze-out) wird eine Aktie eingestellt. Alle Positionen werden automatisch glattgestellt, Orders, Kursalarme und Merklisten bereinigt, Hebelprodukte abgerechnet.' },
+    { type: 'neu', text: 'Im Index rückt für eine eingestellte Aktie ein Nachfolger nach, ohne dass der Indexstand springt; ETFs werden angepasst.' },
+    { type: 'neu', text: 'Alte Links auf eingestellte Aktien zeigen einen Hinweis mit Datum, Grund und Abfindung. Das Journal führt die Buchung unter „Börsenrückzug“.' },
+    { type: 'besser', text: 'Das Logo einer eingestellten Firma wird erst nach einer Saison neu vergeben. Ist der Pool einer Branche leer, entsteht ein Logo mit Branchensymbol in der Branchenfarbe.' },
+    { type: 'besser', text: 'Sind nach Rückzügen weniger Aktien gelistet als vorgesehen, kommen Börsengänge häufiger.' },
+    { type: 'neu', text: 'Spielleitung: Übersicht aller Logos (frei, vergeben, gesperrt) mit Umweisen, Aktie manuell von der Börse nehmen, neue Einstellungen „Börsenrückzug“.' },
+  ] },
   {
     version: '0.40.0', date: '2026-12-04', title: 'Politik, Diagramme und Nachrichten aufgehübscht',
     items: [

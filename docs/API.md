@@ -230,7 +230,7 @@ Hinweise: Ohne laufende Abstimmung ist `source` der Name des Parlaments, sonst d
 **profile** (zusätzlich): `party, office`.
 
 ### Admin-Aktionen (zusätzlich)
-`scenario` (value: Szenario-ID, sofort anwenden), `takeover` (value: `{target, bidder?}` oder Symbol), `capitalIncrease`, `buyback`, `trial` (value: Symbol), `oilShock` (value: −0,5…0,5, log. Größe), `gasEvent` (zufälliges fiktives Gasmarkt-Ereignis), `election` (Wahl sofort abhalten).
+`scenario` (value: Szenario-ID, sofort anwenden), `takeover` (value: `{target, bidder?}` oder Symbol), `capitalIncrease`, `buyback`, `trial` (value: Symbol), `oilShock` (value: −0,5…0,5, log. Größe), `gasEvent` (zufälliges fiktives Gasmarkt-Ereignis), `election` (Wahl sofort abhalten). `delist` (value: `{symbol, price?, reason?}` oder Symbol; Aktie von der Börse nehmen, Abfindung zum letzten Kurs bzw. Preis ≤ 3× letzter Kurs), `mark` (value: `{symbol, key}`; einem Börsenneuling eine andere freie Pool-Marke geben).
 
 ### Einstellungen (zusätzlich)
 `billCosigners` (Politik), `corporateEvents`, `scenario` (Gruppe „Wirtschaft & Szenarien“; `zufall` wählt bei Saisonstart zufällig).
@@ -245,6 +245,7 @@ Hinweise: Ohne laufende Abstimmung ist `source` der Name des Parlaments, sonst d
 | GET | `/api/changelog` | `{version, changelog[{version, date, title, items[{type ('neu'\|'besser'\|'fix'), text}]}]}` – neueste zuerst |
 | POST | `/api/admin/newstest` | Body `{title, desc?}` → `{rules, llm\|null, llmMs, llmError, status}` (Probeauswertung) |
 | POST | `/api/admin/updatecheck` | sofort auf GitHub nach einer neueren Version sehen → `update` (siehe unten) |
+| GET | `/api/admin/marks` | Logo-Pool (Admin): `{day, lockDays, pool[{key, sector, status ('free'\|'used'\|'locked'), symbol, name, until, last, lastName}], firms[{symbol, name, sector, sectorName, mark, day}], sectors{Branche: {name, total, free}}}` |
 
 `GET /api/info` und die `hello`-Nachricht enthalten zusätzlich `version`. Die Admin-Übersicht enthält
 `version`, `update {latest, latestDate, latestMessage, available, checkedAt, error}` und
