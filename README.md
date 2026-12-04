@@ -292,6 +292,9 @@ docker compose --profile https up -d
 Startet Caddy mit lokal erzeugtem Zertifikat (`tls internal`) vor dem Spiel. In der `.env` dann
 `TRUST_PROXY=1` und ggf. `WIBOSIM_HOST` sowie `ALLOWED_ORIGINS` setzen.
 
+Gegen Überlastung nimmt der Server höchstens `WS_MAX_PER_IP` (Standard 50) WebSocket-Verbindungen je Adresse und
+`WS_MAX_TOTAL` (Standard 2000) insgesamt an. Die Grenze je Adresse greift hinter einem Proxy nur mit `TRUST_PROXY=1`.
+
 ## Zeitmodi
 
 | Modus | Handelszeit | Wirtschaft | Für |

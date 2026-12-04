@@ -805,7 +805,15 @@ wss.on('connection', (ws, req) => {
   const ip = wsIp(req) || '';
   clients.set(ws, { origin: req.headers.origin ?? '', ua: String(req.headers['user-agent'] ?? '').slice(0, 200), playerId: null, symbol: 'NVLT', spectate: null, bucket: BUCKET_MAX, last: Date.now(), alive: true, ip, replies: new Map() });
   ws.on('pong', () => { const c = clients.get(ws); if (c) c.alive = true; });
-  ws.on('close', () => clients.delete(ws));
+  ws.on('close', () => {
+    // Zuschauer abmelden, sofern kein anderer offener Tab desselben Spielers dasselbe Battle schaut
+    const c = clients.get(ws);
+    clients.delete(ws);
+    if (!c?.spectate) return;
+    const pid = c.playerId ?? `anon:${c.ip}`;
+    for (const o of clients.values()) if ((o.playerId ?? `anon:${o.ip}`) === pid && o.spectate === c.spectate) return;
+    try { game.bat.spectate(pid, null); } catch (e) { console.warn('[spectate/close]', e.message); }
+  });
   ws.on('error', () => clients.delete(ws));
   try {
   send(ws, {
