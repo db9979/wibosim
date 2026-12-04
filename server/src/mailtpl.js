@@ -91,12 +91,13 @@ function blockText(b) {
 
 /**
  * @param {{subject:string, kicker?:string, title:string, preheader?:string, greeting?:string, blocks?:object[],
- *   cta?:{label:string, url:string}, ticker?:object[], baseUrl?:string, footer?:string, dateLine?:string}} m
+ *   cta?:{label:string, url:string}, ticker?:object[], baseUrl?:string, footer?:string, footerLink?:{label:string, url:string}, dateLine?:string}} m
  * @returns {{html:string, text:string}}
  */
 export function renderMail(m) {
   const base = safeUrl(m.baseUrl);
   const cta = m.cta && safeUrl(m.cta.url);
+  const footLink = m.footerLink && safeUrl(m.footerLink.url);
   const blocks = (m.blocks ?? []).filter(Boolean);
   const html = `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark light"><meta name="supported-color-schemes" content="dark light"><title>${esc(m.subject)}</title>
@@ -120,7 +121,7 @@ export function renderMail(m) {
       <a href="${esc(cta)}" style="display:inline-block;padding:12px 22px;font-size:14px;font-weight:700;color:#141414;text-decoration:none;letter-spacing:.3px">${esc(m.cta.label)} &rarr;</a></td></tr></table>` : ''}
   </td></tr>
   <tr><td style="padding:16px 24px 20px;border-top:1px solid ${C.line};background:${C.card2};font-size:12px;line-height:1.5;color:${C.muted}">
-    ${m.footer ? `${esc(m.footer)}<br>` : ''}WiBoSim ist ein Börsenspiel mit Spielgeld – alle Unternehmen, Kurse und Institutionen sind erfunden. Keine Anlageberatung.
+    ${m.footer ? `${esc(m.footer)}<br>` : ''}${footLink ? `<a href="${esc(footLink)}" style="color:${C.link};text-decoration:underline">${esc(m.footerLink.label)}</a><br>` : ''}WiBoSim ist ein Börsenspiel mit Spielgeld – alle Unternehmen, Kurse und Institutionen sind erfunden. Keine Anlageberatung.
     ${base ? `<br><a href="${esc(base)}" style="color:${C.link};text-decoration:none">${esc(base.replace(/\/$/, ''))}</a>` : ''}
   </td></tr>
 </table></td></tr></table></body></html>`;
@@ -131,7 +132,7 @@ export function renderMail(m) {
     m.greeting ?? '',
     ...blocks.map((b) => `${blockText(b)}\n`),
     cta ? `${m.cta.label}: ${cta}` : '',
-    '', '—', m.footer ?? '', 'WiBoSim – Börsenspiel mit Spielgeld, alle Unternehmen und Kurse sind erfunden.', base,
+    '', '—', m.footer ?? '', footLink ? `${m.footerLink.label}: ${footLink}` : '', 'WiBoSim – Börsenspiel mit Spielgeld, alle Unternehmen und Kurse sind erfunden.', base,
   ].filter((x, i, a) => x !== '' || a[i - 1] !== '').join('\n').trim();
   return { html, text };
 }

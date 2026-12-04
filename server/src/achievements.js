@@ -21,6 +21,9 @@ export const ACHIEVEMENTS = {
   season_silver: { icon: '🥈', title: 'Vizemeister',          desc: 'Platz 2 am Saisonende' },
   season_bronze: { icon: '🥉', title: 'Podium',               desc: 'Platz 3 am Saisonende' },
   tournament_win:{ icon: '🏆', title: 'Turniersieger',        desc: 'Gewinne ein Turnier im K.-o.-System' },
+  networker:     { icon: '🤝', title: 'Netzwerker',           desc: 'Ein eingeladener Freund hat seinen ersten Handel gemacht' },
+  networker_3:   { icon: '🕸️', title: 'Netzwerker II',        desc: 'Drei eingeladene Freunde handeln aktiv' },
+  networker_10:  { icon: '🌐', title: 'Netzwerker III',       desc: 'Zehn eingeladene Freunde handeln aktiv' },
 };
 
 import { SECTOR_OF } from './world.js';

@@ -29,6 +29,7 @@ import { Regulator, VIOLATIONS } from './regulator.js';
 import { Battles } from './battles.js';
 import { Progress, levelOf, TIERS } from './progress.js';
 import { Social } from './social.js';
+import { Invites } from './invites.js';
 import { Clubs } from './clubs.js';
 import { Tournaments } from './tournaments.js';
 import { Rivals } from './rivals.js';
@@ -123,6 +124,7 @@ export class Game {
     this.bat = new Battles(this, meta.bat);
     this.prog = new Progress(this, meta.prog);
     this.social = new Social(this);
+    this.invites = new Invites(this);
     this.clubs = new Clubs(this, meta.clubs);
     this.tour = new Tournaments(this, meta.tour);
     this.rivals = new Rivals(this, meta.rivals);
@@ -278,7 +280,7 @@ export class Game {
     };
   }
 
-  async register({ name, password, email } = {}, ip = null) {
+  async register({ name, password, email, invite } = {}, ip = null) {
     if (!this.cfg.registrationOpen) throw new Error('Registrierung ist derzeit geschlossen');
     name = cleanText(name, 20);
     if (!NAME_RE.test(name)) throw new Error('Name: 3–20 Zeichen (Buchstaben, Ziffern, Leerzeichen, _ . -)');
@@ -286,8 +288,10 @@ export class Game {
     email = cleanText(email, 120);
     if (email && !MAIL_RE.test(email)) throw new Error('Ungültige E-Mail-Adresse');
     if (this.byName(name)) throw new Error('Name ist bereits vergeben');
+    this.invites.beforeRegister(invite);             // „nur mit Einladung“: ohne gültigen Code abgelehnt
     const pw = await hashPw(String(password));
     if (this.byName(name)) throw new Error('Name ist bereits vergeben');
+    const inv = this.invites.beforeRegister(invite);  // nach dem Hashen erneut (Code kann inzwischen aufgebraucht sein)
     const p = {
       id: `p:${uid(6)}`, name, pw, email, isAdmin: false, banned: false, joined: Date.now(), lastSeen: Date.now(),
       elo: 1000, battleStats: { w: 0, l: 0, d: 0 }, achievements: [], seasonsPlayed: 1, bestReturn: 0,
@@ -299,7 +303,8 @@ export class Game {
     this.markDirty(p);
     this.log('player', `${name} ist dem Markt beigetreten`);
     this.social.notify(p.id, { kind: 'welcome', title: 'Willkommen bei WiBoSim!', text: `Du startest mit ${fmt(this.cfg.startCash)} €. Die Einführung zeigt dir in zwei Minuten das Wichtigste.`, action: { tutorial: true } });
-    return { player: p, token: this.sessions.create(p.id) };
+    const invited = this.invites.afterRegister(p, inv);
+    return { player: p, token: this.sessions.create(p.id), invite: invited };
   }
 
   async login(name, password, ip = null) {

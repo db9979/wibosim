@@ -164,6 +164,14 @@ docker compose logs wibosim | grep Einrichtungscode
 Registriere dich im Spiel und gib den Code unter **Profil → Admin einrichten** ein. Alternativ einen festen Code
 in der `.env` setzen (`ADMIN_SETUP_CODE=…`). Sobald es einen Admin gibt, ist die Einrichtung geschlossen.
 
+**Nur mit Einladung:** Admin-Menü → Einstellungen → Spieler & Saison → „Registrierung nur mit Einladung“ (oder `INVITE_ONLY=true`).
+Dann braucht jede Registrierung einen Einladungscode: den persönlichen Link eines Spielers (`/e/CODE`) oder einen Code aus
+Admin-Menü → Spieler → Einladungscodes (einmalig oder für mehrere Registrierungen, widerrufbar). Der Einrichtungscode
+funktioniert immer als Einladungscode – so lässt sich auch ein leerer Server im Einladungsmodus einrichten. Einladungen per
+E-Mail gibt es nur mit eingerichtetem SMTP; gespeichert wird nur ein Prüfwert der Adresse, dessen Schlüssel in
+`DATA_DIR/invite.key` liegt (oder per `INVITE_SECRET`). Bei Verlust dieser Datei gelten frühere Abmeldungen nicht mehr –
+also mitsichern. `INVITES=off` schaltet die Funktion ganz ab.
+
 **Fehlerberichte per E-Mail:** SMTP im Admin-Menü (oder `.env`) einrichten und unter „E-Mail → Fehlerberichte an“
 bzw. `ADMIN_EMAIL` eine Adresse eintragen (leer = alle Admins mit hinterlegter E-Mail-Adresse). Ohne SMTP erscheinen
 die Berichte nur im Admin-Menü unter **Fehlerberichte** (dort mit Screenshot, als erledigt markieren oder löschen).

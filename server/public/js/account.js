@@ -5,17 +5,25 @@ import { toast, openModal, closeAllModals } from './ui.js';
 import { esc, $, int, num, store, timeS } from './util.js';
 import { soundOn, setSound, unlockSound, playConfirm } from './sound.js';
 import { themeChooser } from './theme.js';
+import { pendingInvite, inviteHeadHtml, afterRegister, inviteFieldsetHtml } from './invite.js';
 
 let onAuthed = async () => {};
 let onLoggedOut = () => {};
 
 export function initAccount({ authed, loggedOut }) { onAuthed = authed; onLoggedOut = loggedOut; }
 
-export function openAuth(mode = 'login', msg = '') {
+/** @param {{invite?: {ok: boolean, code?: string, inviter?: string|null, error?: string}}} [opt] Einladung aus dem Link */
+export function openAuth(mode = 'login', msg = '', opt = {}) {
   closeAllModals();
-  const { el, close } = openModal(`
-    <h2>Willkommen bei WiBoSim</h2>
+  const inv = S.info?.invites ?? {};
+  const only = !!inv.inviteOnly;
+  const showCode = only || inv.enabled !== false;
+  const code = opt.invite?.ok ? opt.invite.code : pendingInvite();
+  const head = opt.invite?.ok ? inviteHeadHtml(opt.invite) : `<h2>Willkommen bei WiBoSim</h2>
     <p class="muted">Die Börsen- und Wirtschaftssimulation von Wiborien – mit Spielgeld, echten Auktionen und einem Parlament, in dem du mitstimmst.</p>
+    ${opt.invite ? inviteHeadHtml(opt.invite) : ''}`;
+  const { el, close } = openModal(`
+    ${head}
     ${msg ? `<p class="banner-in">${esc(msg)}</p>` : ''}
     <div class="seg" role="tablist" aria-label="Anmelden oder registrieren">
       <button type="button" role="tab" data-m="login" aria-selected="${mode === 'login'}">Anmelden</button>
@@ -24,6 +32,9 @@ export function openAuth(mode = 'login', msg = '') {
       <div class="field"><label for="aName">Spielername</label><input id="aName" autocomplete="username" required minlength="3" maxlength="20" autofocus></div>
       <div class="field"><label for="aPw">Passwort <span class="muted small" id="pwHint"></span></label><input id="aPw" type="password" required minlength="8"></div>
       <div class="field" id="aMailF"><label for="aMail">E-Mail (optional, für Berichte und Benachrichtigungen)</label><input id="aMail" type="email" autocomplete="email"></div>
+      ${showCode ? `<div class="field" id="aInvF"><label for="aInv">Einladungscode ${only ? '<b class="gold-t">(Pflicht)</b>' : '<span class="muted">(optional)</span>'}</label>
+        <input id="aInv" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" value="${esc(code)}" ${only ? 'required aria-required="true"' : ''}>
+        ${only ? `<small class="muted block">Registrierung derzeit nur mit Einladung – den Code bekommst du von Freunden (Einladungslink) oder von der Spielleitung.${inv.setupOpen ? ' Erstes Konto auf diesem Server? Gib den Einrichtungscode aus dem Server-Log ein – damit wirst du Admin.' : ''}</small>` : ''}</div>` : ''}
       <p class="err-line" id="authErr" role="alert"></p>
       <button type="submit" class="btn wide" id="authBtn">Anmelden</button>
     </form>
@@ -33,6 +44,7 @@ export function openAuth(mode = 'login', msg = '') {
     m = x;
     for (const b of el.querySelectorAll('[data-m]')) b.setAttribute('aria-selected', String(b.dataset.m === m));
     el.querySelector('#aMailF').hidden = m !== 'register';
+    if (el.querySelector('#aInvF')) el.querySelector('#aInvF').hidden = m !== 'register';
     el.querySelector('#authBtn').textContent = m === 'register' ? 'Konto erstellen' : 'Anmelden';
     el.querySelector('#aPw').autocomplete = m === 'register' ? 'new-password' : 'current-password';
     el.querySelector('#pwHint').textContent = m === 'register' ? '(mindestens 8 Zeichen)' : '';
@@ -49,12 +61,15 @@ export function openAuth(mode = 'login', msg = '') {
     err.textContent = '';
     if (name.length < 3) { err.textContent = 'Name: mindestens 3 Zeichen.'; return; }
     if (m === 'register' && password.length < 8) { err.textContent = 'Passwort: mindestens 8 Zeichen.'; return; }
+    const invite = el.querySelector('#aInv')?.value.trim() || undefined;
+    if (m === 'register' && only && !invite) { err.textContent = 'Bitte deinen Einladungscode eingeben – ohne Einladung ist die Registrierung derzeit nicht möglich.'; el.querySelector('#aInv').focus(); return; }
     try {
-      const body = m === 'register' ? { name, password, email: el.querySelector('#aMail').value.trim() || undefined } : { name, password };
+      const body = m === 'register' ? { name, password, email: el.querySelector('#aMail').value.trim() || undefined, invite } : { name, password };
       const r = await api(`/api/${m}`, { method: 'POST', body, auth: false });
       setToken(r.token);
       close();
       await onAuthed(m === 'register');
+      if (m === 'register') afterRegister(r.invite);
     } catch (ex) { err.textContent = ex.message; }
   });
 }
@@ -131,6 +146,7 @@ export function openSettings() {
         <div class="field"><label for="sNew">Neues Passwort (mind. 8 Zeichen)</label><input id="sNew" type="password" autocomplete="new-password" minlength="8"></div></div>
         <p class="muted small">Nach dem Wechsel werden alle anderen Sitzungen abgemeldet.</p>
       </fieldset>
+      ${inviteFieldsetHtml()}
       <details class="trail-box"><summary>Meine letzten Aktionen</summary>
         <p class="muted small">Was dieses Gerät in dieser Sitzung an den Server geschickt hat – mit Ergebnis. Hilft bei der Frage „Ist mein Befehl angekommen?“.</p>
         ${trailHtml()}

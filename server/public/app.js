@@ -21,6 +21,7 @@ import { initToday, showToday, paintCounts } from './js/today.js';
 import { initBug } from './js/bug.js';
 import { initHuman, announceClient } from './js/human.js';
 import { initHelp, showHandbook, hintsForView, firstTime } from './js/help.js';
+import { initInvite, inviteLanding } from './js/invite.js';
 
 const PHASE_SHORT = { closed: 'Börse geschlossen', preopen: 'Vorbörse', opening: 'Eröffnungsauktion', continuous: 'Fortlaufender Handel', closing: 'Schlussauktion' };
 const VIEWS = ['heute', 'markt', 'handeln', 'depot', 'termine', 'parlament', 'battles', 'clans', 'fortschritt', 'community', 'news', 'hilfe', 'mehr'];
@@ -356,6 +357,7 @@ async function main() {
   initBug();
   initHuman();
   initHelp(go);
+  initInvite();
   sub('tutorial', () => runTour());
   sub('profile', () => { renderUser(); if (S.view === 'mehr') renderMore(); });
   sub('inbox', () => { if (S.view === 'mehr') renderMore(); });
@@ -372,7 +374,8 @@ async function main() {
     if (S.view === 'battles' && S.battles?.queue && n % 5 === 0) loadBattles();
   }, 1000);
   matchMedia('(max-width: 760px)').addEventListener('change', () => go(S.view === 'mehr' ? 'markt' : S.view, { keepScroll: true }));
-  if (!getToken() && !store.get('visited', false)) { store.set('visited', true); openAuth('register'); }
+  if (await inviteLanding()) store.set('visited', true);   // Einladungslink: Willkommenskarte mit Registrierung
+  else if (!getToken() && !store.get('visited', false)) { store.set('visited', true); openAuth('register'); }
 }
 
 main();

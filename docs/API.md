@@ -395,3 +395,24 @@ Zentrale Übersicht über alles, was für einen Spieler ansteht (Modul `server/s
 - Neue Bereiche: `registerTodo(name, (g, player, ctx) => items[])` in `todo.js`; `ctx = {now, wall, closeAt, dayLen, dayStart(k)}`.
 - Morgenbriefing per E-Mail: Block „Heute für dich zu tun“ (`list` mit `icon`, `dot` = Gruppenfarbe, `meta` = Gruppe und Frist),
   höchstens 8 Einträge, gleiche Reihenfolge (`reports.todoBlock`).
+
+## Freunde einladen
+
+- `GET /e/:code` → 302 auf `/?einladung=CODE` (der Client merkt sich den Code in `localStorage` `wibo.einladung` und öffnet die Willkommenskarte).
+- `GET /api/invite/:code` (30/min je IP) → `{ok, kind: 'player'|'code', inviter (Name oder null), inviteOnly, registrationOpen}` bzw. `{ok: false, error, …}`.
+  Der Einrichtungscode gilt ebenfalls als gültiger Code (`kind: 'code'`).
+- `POST /api/register` nimmt zusätzlich `invite` (Code, Groß-/Kleinschreibung egal) und liefert `invite {ok, kind: 'player'|'code'|'setup', inviter?, admin?}`.
+  Bei „nur mit Einladung“ ohne gültigen Code: Fehler. Spieler-Einladung: gegenseitig befreundet, Benachrichtigung an beide, Battle-Vorschlag
+  (Benachrichtigung mit `action {challenge}`).
+- `GET /api/invites` (angemeldet) → `{enabled, code, link, mail {enabled, limit, left}, counts {sent, registered, active}, xp {inviter, invitee},
+  list[{id, ts, channel: 'mail'|'link', hint (maskierte Adresse), status: 'verschickt'|'registriert'|'aktiv', name, regTs, activeTs}]}`.
+- `POST /api/invites/mail {to, message?}` (20/h je IP) → `{ok, text, invites}`. Grenzen: `inviteDailyLimit` je Spieler und 24 h, eine Einladung je Adresse und Woche,
+  Nachricht höchstens 300 Zeichen. Bereits registrierte oder abgemeldete Adressen bekommen keine Mail – die Antwort ist trotzdem dieselbe.
+  Gespeichert wird nur ein HMAC der Adresse (Schlüssel `DATA_DIR/invite.key` oder `INVITE_SECRET`) und eine Kurzform für die eigene Liste.
+- `GET /einladung/abmelden?t=…` (Bestätigungsseite) und `POST /einladung/abmelden` (auch One-Click per `List-Unsubscribe-Post`): signiertes Token, sperrt die Adresse dauerhaft.
+- Belohnung beim ersten Handel des Eingeladenen (`player.inviteActiveAt`): XP für beide und Erfolg „Netzwerker“ (Stufen 1/3/10) – nicht bei gleicher IP bei der
+  Registrierung oder gesperrten Konten, je Konto nur einmal (`player.inviteRewarded`).
+- `/api/info` enthält `invites {enabled, inviteOnly, registrationOpen, setupOpen}`; `/api/admin/overview` enthält `invites` (Statistik).
+- Admin: `GET /api/admin/invites` → `{stats {mails, mailRequests, registered, viaPlayers, viaCodes, active, rewarded, optouts, enabled, inviteOnly, dailyLimit},
+  codes[{code, note, max, uses, revoked, created, by, players[Namen], state: 'aktiv'|'aufgebraucht'|'widerrufen'}]}`; `POST /api/admin/invites {op: 'create', uses, note}` bzw. `{op: 'revoke', code}` (im Audit-Log).
+- Einstellungen (Gruppe „Spieler & Saison“): `invitesEnabled` (`INVITES=off`), `inviteOnly` (`INVITE_ONLY=true`), `inviteDailyLimit` (`INVITE_DAILY_LIMIT`, Standard 5).

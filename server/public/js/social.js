@@ -3,6 +3,7 @@ import { S, sub, changed, loggedIn } from './state.js';
 import { request } from './net.js';
 import { toast, openModal, browserNotify } from './ui.js';
 import { esc, $, int, num, pct, chg, ago, when, dateY, patch, player, meter, kiBadge } from './util.js';
+import { inviteCardHtml, loadInvites } from './invite.js';
 
 let navigate = () => {};
 const threads = new Map(); // target -> comments[]
@@ -76,6 +77,7 @@ function inboxHtml() {
   return `<ul class="inbox">${items.map((i) => {
     const act = i.action ?? {};
     const link = act.tab ? `<button type="button" class="btn ghost small" data-act="view" data-view="${esc({ battles: 'battles', quests: 'fortschritt', clans: 'clans' }[act.tab] ?? 'markt')}">Öffnen</button>`
+      : act.challenge ? `<button type="button" class="btn small" data-act="challengeName" data-name="${esc(act.challenge)}">Zum Battle herausfordern</button>`
       : act.profile ? `<button type="button" class="btn ghost small" data-act="profile" data-name="${esc(act.profile)}">Profil</button>`
         : act.tutorial ? '<button type="button" class="btn ghost small" data-act="tutorial">Einführung starten</button>'
           : act.recap ? '<button type="button" class="btn ghost small" data-act="recap">Rückblick</button>' : '';
@@ -171,7 +173,7 @@ function renderCommunity() {
   if (!loggedIn()) { patch(el, '<div class="card"><div class="body"><p>Bitte <button type="button" class="linkish" data-act="login">anmelden</button>, um Freunde und Benachrichtigungen zu sehen.</p></div></div>'); return; }
   const fr = S.friends ?? [];
   patch(el, `<div class="grid2 page">
-    <div class="card"><h2 class="card-h">Freunde <span class="muted small">${int(fr.length)}</span></h2><div class="body">
+    <div class="col-stack"><div class="card"><h2 class="card-h">Freunde <span class="muted small">${int(fr.length)}</span></h2><div class="body">
       <form class="inline-form" id="followForm"><label class="sr" for="followName">Spielername</label><input id="followName" data-k="followName" placeholder="Spielername" autocomplete="off" minlength="3" maxlength="20"><button type="submit" class="btn">Folgen</button></form>
       ${fr.length ? `<div class="scroll-x"><table class="friends"><thead><tr><th>Spieler</th><th class="num">Rendite</th><th class="num">Elo</th><th class="num">Level</th><th><span class="sr">Aktionen</span></th></tr></thead><tbody>
         ${fr.map((f) => `<tr><td><span class="${f.online ? 'online' : 'offline'}" aria-label="${f.online ? 'online' : 'offline'}">●</span> ${player(f.name)}${f.inBattle ? ' <span class="badge-s battle">im Battle</span>' : ''}<small class="muted block">${f.online ? 'online' : `zuletzt ${ago(f.lastSeen)}`}</small></td>
@@ -179,6 +181,7 @@ function renderCommunity() {
           <td class="row-actions"><button type="button" class="btn ghost small" data-act="challengeName" data-name="${esc(f.name)}">Battle</button><button type="button" class="btn ghost small" data-act="unfollow" data-name="${esc(f.name)}" data-k="unf-${esc(f.name)}">Entfolgen</button></td></tr>`).join('')}</tbody></table></div>`
         : '<p class="muted">Du folgst noch niemandem. Klicke auf einen Spielernamen (z. B. in der Rangliste), um sein Profil zu sehen.</p>'}
     </div></div>
+    ${inviteCardHtml()}</div>
     <div class="card"><h2 class="card-h">Posteingang <button type="button" class="btn ghost small" data-act="readAll">Alle gelesen</button></h2><div class="body scroll-y">${inboxHtml()}</div></div>
   </div>`);
 }
@@ -206,7 +209,7 @@ export function initSocial(nav) {
     try { S.friends = (await request('follow', { name })).friends; changed('friends'); toast(`Du folgst jetzt ${name}.`, 'ok'); } catch (err) { toast(err.message, 'err'); }
   });
   sub('inbox profile', renderBell);
-  sub('friends', () => { if (S.view === 'community') renderCommunity(); });
+  sub('friends invites', () => { if (S.view === 'community') renderCommunity(); });
 }
 
-export const showCommunity = () => { renderCommunity(); loadFriends(); };
+export const showCommunity = () => { renderCommunity(); loadFriends(); loadInvites(); };
