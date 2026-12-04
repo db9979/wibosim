@@ -59,6 +59,8 @@ export class BugReports {
     if (h.length >= PER_HOUR) throw new Error('Du hast in der letzten Stunde schon mehrere Berichte geschickt – danke! Bitte später erneut versuchen.');
     h.push(now);
     this.hits.set(key, h);
+    // alte Einträge abräumen, damit die Tabelle (ein Eintrag je Adresse) nicht unbegrenzt wächst
+    if (this.hits.size > 500) for (const [k, v] of this.hits) if (!v.some((t) => now - t < 3_600_000)) this.hits.delete(k);
   }
 
   /** Bericht annehmen, ablegen und per E-Mail verschicken */

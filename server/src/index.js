@@ -33,6 +33,7 @@ import { ApiKeys, MAX_KEYS, SCOPES } from './apikeys.js';
 import { McpServer } from './mcp.js';
 import { EnergyFeed } from './energydata.js';
 import { Upkeep } from './upkeep.js';
+import { tokenHash } from './auth.js';
 
 const PORT = Number(process.env.PORT ?? 8086);
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
@@ -94,6 +95,8 @@ function shutdown(code) {
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => shutdown(0));
 process.on('uncaughtException', (e) => { console.error('[fatal]', e); shutdown(1); });
 process.on('unhandledRejection', (e) => console.error('[unhandled]', e));
+/** Zeitgeber, dessen Fehler nur protokolliert werden: ein Fehler in einer Nebenaufgabe darf den Server nicht beenden */
+const every = (ms, label, fn) => setInterval(() => { try { fn(); } catch (e) { console.error(`[${label}]`, e); } }, ms);
 
 // ------------------------------------------------------------ Nachrichten
 let feed = null;
@@ -133,10 +136,10 @@ const updateCheck = new UpdateCheck(process.env.WIBOSIM_REPO || 'db9979/wibosim'
 if (process.env.NODE_ENV !== 'test' && process.env.UPDATE_CHECK !== 'off') updateCheck.start();
 console.log(`[version] WiBoSim ${versionLabel()}`);
 let lastSim = Date.now();
-setInterval(() => {
-  const every = settings.news.simulatedEveryMin;
-  if (every > 0 && Date.now() - lastSim >= every * 60_000) { lastSim = Date.now(); game.addNews(simulatedNews()); }
-}, 10_000);
+every(10_000, 'news', () => {
+  const each = settings.news.simulatedEveryMin;
+  if (each > 0 && Date.now() - lastSim >= each * 60_000) { lastSim = Date.now(); game.addNews(simulatedNews()); }
+});
 
 // ------------------------------------------------------------ Spieltakt
 let lastTickAt = 0;
@@ -206,7 +209,7 @@ const guard = new BotGuard({
     if (e.action === 'pruefen') sendTo(p.id, { type: 'humanCheck', nonce: guard.status(p).check });
   },
 });
-setInterval(() => guard.cleanup(), 3_600_000).unref();
+every(3_600_000, 'bot-erkennung', () => guard.cleanup()).unref();
 
 // ------------------------------------------------------------ Gemeinsame Aktionen (WebSocket & REST)
 const need = (p) => { if (!p) throw new Error('Bitte anmelden'); return p; };
@@ -233,7 +236,7 @@ function playerAllowed(pid) {
   b.tokens -= 1;
   return true;
 }
-setInterval(() => { const now = Date.now(); for (const [k, b] of playerBuckets) if (now - b.last > 60_000) playerBuckets.delete(k); }, 60_000);
+every(60_000, 'ratenbegrenzung', () => { const now = Date.now(); for (const [k, b] of playerBuckets) if (now - b.last > 60_000) playerBuckets.delete(k); });
 
 /** Nur lesende Aktionen – alle anderen sind gegen doppelte Zustellung derselben reqId geschützt */
 const READ_ONLY = new Set(['portfolio', 'journal', 'company', 'chart', 'curve', 'candles', 'calendar', 'briefing', 'leaderboard', 'regulator',
@@ -384,16 +387,16 @@ function rateLimit(max, windowMs, msg = 'Zu viele Anfragen, bitte warten') {
   return (req, res, next) => {
     const now = Date.now();
     const h = (hits.get(req.ip) ?? []).filter((t) => now - t < windowMs);
-    h.push(now);
     hits.set(req.ip, h);
-    if (h.length > max) return res.status(429).json({ error: msg });
+    if (h.length >= max) return res.status(429).json({ error: msg });   // abgewiesene Anfragen nicht mitzählen: Liste bleibt ≤ max
+    h.push(now);
     next();
   };
 }
-setInterval(() => {
+every(60_000, 'ratenbegrenzung', () => {
   const now = Date.now();
   for (const { hits, windowMs } of limiters) for (const [k, v] of hits) if (!v.some((t) => now - t < windowMs)) hits.delete(k);
-}, 60_000);
+});
 const authLimit = rateLimit(20, 60_000, 'Zu viele Versuche, bitte warten');
 const registerLimit = rateLimit(5, 3_600_000, 'Zu viele Registrierungen von diesem Anschluss – bitte später erneut versuchen');
 const apiLimit = rateLimit(240, 60_000);
@@ -402,8 +405,19 @@ const tokenOf = (req) => req.get('authorization')?.replace(/^Bearer /, '') ?? ''
 const optAuth = (req, res, next) => { const p = game.byToken(tokenOf(req)); if (p) { req.player = p; p.lastSeen = Date.now(); } next(); };
 const auth = (req, res, next) => optAuth(req, res, () => (req.player ? next() : res.status(401).json({ error: 'Nicht angemeldet' })));
 const admin = (req, res, next) => auth(req, res, () => (req.player.isAdmin ? next() : res.status(403).json({ error: 'Nur für Admins' })));
+/**
+ * Fehlermeldung für Spieler: Spielregeln (einfacher Error) im Wortlaut; Programmfehler (TypeError u. a.), Datenbank- und
+ * Systemfehler nie im Wortlaut (keine Interna, Pfade oder SQL) – die landen im Server-Protokoll.
+ */
+function publicError(e) {
+  const internal = !(e instanceof Error) || [TypeError, RangeError, ReferenceError, SyntaxError, EvalError, URIError].some((C) => e instanceof C)
+    || /^ERR_/.test(String(e.code ?? '')) || e.syscall !== undefined;
+  if (!internal) return e.message;
+  console.error('[fehler]', e);
+  return 'Interner Fehler – bitte später erneut versuchen';
+}
 const wrap = (fn) => async (req, res) => {
-  try { res.json((await fn(req)) ?? { ok: true }); } catch (e) { res.status(400).json({ error: e.message }); }
+  try { res.json((await fn(req)) ?? { ok: true }); } catch (e) { res.status(400).json({ error: publicError(e) }); }
 };
 
 app.get('/api/health', (req, res) => {
@@ -444,7 +458,17 @@ app.post('/api/login', authLimit, wrap(async (req) => {
   return { token, profile: game.profile(player) };
 }));
 app.post('/api/logout', wrap((req) => { game.logout(tokenOf(req)); }));
-app.put('/api/me', auth, wrap(async (req) => game.updateProfile(req.player, req.body ?? {})));
+app.put('/api/me', auth, wrap(async (req) => {
+  const r = await game.updateProfile(req.player, req.body ?? {});
+  if (r.token) {
+    // Passwort geändert: Verbindungen dieser Sitzung (alle Tabs dieses Browsers) gehen mit dem neuen Token weiter,
+    // alle übrigen Verbindungen des Spielers (andere Geräte) werden sofort getrennt
+    const was = tokenHash(tokenOf(req)), now = tokenHash(r.token);
+    for (const c of clients.values()) if (c.playerId === req.player.id && c.tok === was) c.tok = now;
+    dropEndedSessions();
+  }
+  return r;
+}));
 app.get('/api/version', (req, res) => res.json({ ...VERSION, label: versionLabel() }));
 app.get('/api/changelog', (req, res) => res.json({ version: VERSION, changelog: CHANGELOG }));
 app.get('/api/info', wrap(() => ({
@@ -721,27 +745,69 @@ app.use((err, req, res, next) => {
   const big = err?.type === 'entity.too.large';
   res.status(big ? 413 : 400).set('Cache-Control', 'no-store').json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: big ? 'Anfrage zu groß (höchstens 64 KB)' : 'Ungültiges JSON' } });
 });
+// alle übrigen Fehler (kaputtes JSON, zu großer Body, Programmfehler): kurze JSON-Antwort, nie Stacktrace oder Pfade
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  const st = Number(err?.status ?? err?.statusCode);
+  const status = st >= 400 && st < 600 ? st : 500;
+  if (status >= 500) console.error('[http]', err);
+  const error = err?.type === 'entity.too.large' ? 'Anfrage zu groß' : err?.type === 'entity.parse.failed' ? 'Ungültiges JSON'
+    : status < 500 ? 'Ungültige Anfrage' : 'Interner Fehler – bitte später erneut versuchen';
+  res.status(status).json({ error });
+});
 
 // ------------------------------------------------------------ WebSocket
 const server = http.createServer(app);
+/**
+ * Adresse des Gegenübers wie req.ip bei Express: X-Forwarded-For nur über vertrauenswürdige Proxys (TRUST_PROXY) und von
+ * rechts gelesen – der linke Teil der Kette kommt vom Client und ist frei fälschbar.
+ */
+function wsIp(req) {
+  const trust = app.get('trust proxy fn');
+  const addrs = [req.socket.remoteAddress ?? '', ...String(req.headers['x-forwarded-for'] ?? '').split(',').map((x) => x.trim()).filter(Boolean).reverse()];
+  let i = 0;
+  while (i < addrs.length - 1 && trust(addrs[i], i)) i++;
+  return addrs[i];
+}
+/** Verbindungen je Adresse und insgesamt begrenzen (jede Verbindung bekommt Marktdaten in jedem Takt) */
+const WS_MAX_PER_IP = Math.max(1, Number(process.env.WS_MAX_PER_IP) || 50);
+const WS_MAX_TOTAL = Math.max(1, Number(process.env.WS_MAX_TOTAL) || 2000);
+const LOCAL_RE = /^(::1|127\.|::ffff:127\.|10\.|::ffff:10\.|192\.168\.|::ffff:192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::ffff:172\.(1[6-9]|2\d|3[01])\.|f[cd]|fe80)/i;
+let proxyWarned = false;
+function wsAdmit(req, ip) {
+  if (clients.size >= WS_MAX_TOTAL) return 'Server ausgelastet';
+  // hinter einem Proxy ohne TRUST_PROXY sähen alle Spieler gleich aus: dann nur die Gesamtgrenze (Hinweis im Protokoll)
+  if (req.headers['x-forwarded-for'] && !app.get('trust proxy') && LOCAL_RE.test(ip)) {
+    if (!proxyWarned) { proxyWarned = true; console.warn('[ws] Anfragen über einen Proxy, aber TRUST_PROXY ist nicht gesetzt – Grenzen je Anschluss wirken nicht'); }
+    return null;
+  }
+  let n = 0;
+  for (const c of clients.values()) if (c.ip === ip && ++n >= WS_MAX_PER_IP) return 'Zu viele Verbindungen von diesem Anschluss';
+  return null;
+}
 const wss = new WebSocketServer({
   server, path: '/ws', maxPayload: 16 * 1024,
-  verifyClient: ({ origin, req }) => {
-    if (!origin) return true;                                   // Nicht-Browser-Clients
-    try {
-      const o = new URL(origin);
-      if (ALLOWED_ORIGINS.includes(origin)) return true;
-      return o.host === req.headers.host;
-    } catch { return false; }
+  verifyClient: ({ origin, req }, cb) => {
+    let ok = !origin;                                           // ohne Origin: Nicht-Browser-Clients
+    if (origin) {
+      try { ok = ALLOWED_ORIGINS.includes(origin) || new URL(origin).host === req.headers.host; } catch { ok = false; }
+    }
+    if (!ok) return cb(false, 403, 'Herkunft nicht erlaubt');
+    const why = wsAdmit(req, wsIp(req));
+    if (why) { metrics.wsRejected++; return cb(false, 429, why); }
+    cb(true);
   },
 });
 
 const BUCKET_MAX = 40, BUCKET_RATE = 15; // Nachrichten: Burst 40, danach 15/s
 
 wss.on('connection', (ws, req) => {
-  const ip = (app.get('trust proxy') ? String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim() : '') || req.socket.remoteAddress || '';
+  const ip = wsIp(req) || '';
   clients.set(ws, { origin: req.headers.origin ?? '', ua: String(req.headers['user-agent'] ?? '').slice(0, 200), playerId: null, symbol: 'NVLT', spectate: null, bucket: BUCKET_MAX, last: Date.now(), alive: true, ip, replies: new Map() });
   ws.on('pong', () => { const c = clients.get(ws); if (c) c.alive = true; });
+  ws.on('close', () => clients.delete(ws));
+  ws.on('error', () => clients.delete(ws));
+  try {
   send(ws, {
     type: 'hello', market: game.marketView(), news: game.news.slice(0, 30), events: game.events.slice(0, 30),
     parliament: game.pol.view(), leaderboard: game.prog.leaderboard(), motd: settings.game.motd, sectors: SECTORS,
@@ -749,6 +815,7 @@ wss.on('connection', (ws, req) => {
     version: { ...VERSION, label: versionLabel() }, rivals: game.rivals.names(), maintenance: game.maintenance,
     dayDates: game.dayDates(),
   });
+  } catch (e) { console.error('[ws] Begrüßung', e); }
 
   ws.on('message', (raw, isBinary) => {
     const c = clients.get(ws);
@@ -789,6 +856,7 @@ wss.on('connection', (ws, req) => {
           for (const [w, x] of clients) if (w !== ws && x.playerId === pl.id) open++;
           if (open >= MAX_CONN_PER_PLAYER) return reply(false, { error: `Zu viele gleichzeitige Verbindungen (höchstens ${MAX_CONN_PER_PLAYER}) – bitte andere Tabs schließen` });
           c.playerId = pl.id;
+          c.tok = tokenHash(String(m.token));   // Sitzung merken: endet sie (Abmelden, Passwortwechsel), wird die Verbindung getrennt
           game.noteIp(pl, c.ip);
           guard.connect(pl, { origin: c.origin, ua: c.ua });
           const todo = game.todo.view(pl);
@@ -800,7 +868,7 @@ wss.on('connection', (ws, req) => {
             battles: game.bat.mine(pl.id), quests: game.prog.quests(pl), inbox: game.social.inbox(pl), dms: game.msgs.summary(pl),
           });
         }
-        case 'logout': c.playerId = null; return reply(true, {});
+        case 'logout': c.playerId = null; c.tok = null; return reply(true, {});
         case 'subscribe': {
           if (!game.stocks.has(m.symbol)) throw new Error('Unbekanntes Wertpapier');
           c.symbol = m.symbol;
@@ -821,27 +889,36 @@ wss.on('connection', (ws, req) => {
     } catch (e) {
       if (e.humanCheck) { if (p) sendTo(p.id, { type: 'humanCheck', nonce: e.humanCheck }); return reply(false, { error: e.message, humanCheck: e.humanCheck }); }
       if (e.needAck) return reply(false, { error: e.message, needAck: e.needAck });
-      (replayKey ? remember : reply)(false, { error: e.message });
+      (replayKey ? remember : reply)(false, { error: publicError(e) });
     }
   });
-  ws.on('close', () => clients.delete(ws));
-  ws.on('error', () => clients.delete(ws));
 });
 
 // Heartbeat: tote Verbindungen schließen
-setInterval(() => {
+every(30_000, 'heartbeat', () => {
   for (const [ws, c] of clients) {
     if (!c.alive) { ws.terminate(); clients.delete(ws); continue; }
     c.alive = false;
     try { ws.ping(); } catch { /* egal */ }
   }
-}, 30_000);
+});
 
-// gesperrte Spieler regelmäßig trennen, Sitzungen aufräumen
-setInterval(() => {
+/**
+ * Verbindungen schließen, deren Sitzung es nicht mehr gibt (abgemeldet, abgelaufen, Passwort anderswo geändert).
+ * Ohne „kicked“: der Client verbindet sich neu und meldet sich mit dem Token an, das er gerade hat – im selben Browser
+ * nach einem Passwortwechsel also mit dem neuen, auf einem anderen Gerät landet er bei der Anmeldung.
+ */
+function dropEndedSessions() {
+  for (const [ws, c] of clients) if (c.playerId && c.tok && !game.sessions.has(c.tok)) { c.playerId = null; c.tok = null; ws.close(4002, 'session'); }
+}
+
+// gesperrte Spieler regelmäßig trennen, Verbindungen beendeter Sitzungen schließen, Sitzungen aufräumen
+every(60_000, 'sitzungen', () => {
   for (const c of clients.values()) { const p = c.playerId && game.players.get(c.playerId); if (p?.banned) kick(p.id, 'Dein Konto ist gesperrt.'); }
+  dropEndedSessions();
+  game.sessions.prune();
   try { store.expireSessions(); } catch { /* egal */ }
-}, 60_000);
+});
 
 server.listen(PORT, () => console.log(`WiBoSim läuft auf http://0.0.0.0:${PORT}  (Admin: /admin, Zeitmodus: ${TIME_MODES[settings.game.timeMode]})`));
 

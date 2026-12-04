@@ -153,7 +153,7 @@ export class Social {
   postComment(p, target, text) {
     target = this.#checkTarget(target, p);
     if (p.mutedUntil && p.mutedUntil > Date.now()) throw new Error(`Du bist bis ${new Date(p.mutedUntil).toLocaleString('de-DE')} stummgeschaltet`);
-    const t = cleanText(text, COMMENT_MAX);
+    const t = typeof text === 'string' ? cleanText(text, COMMENT_MAX) : '';   // kein „[object Object]“ aus Nicht-Text
     if (t.length < 2) throw new Error('Kommentar ist zu kurz');
     const last = this.lastComment.get(p.id) ?? 0;
     if (Date.now() - last < 10_000) throw new Error('Bitte warte kurz vor dem nächsten Kommentar');

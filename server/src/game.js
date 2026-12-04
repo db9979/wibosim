@@ -385,13 +385,13 @@ export class Game {
   }
 
   async login(name, password, ip = null) {
-    if (this.sessions.locked(name)) throw new Error('Zu viele Fehlversuche – bitte 15 Minuten warten');
+    if (this.sessions.locked(name, ip)) throw new Error('Zu viele Fehlversuche – bitte 15 Minuten warten');
     const p = this.byName(name);
     const ok = p ? await checkPw(password, p.pw) : await checkPw(password, 'x:00').catch(() => false);
-    if (p?.rival) { this.sessions.failed(name); throw new Error('Name oder Passwort falsch'); }
-    if (!p || !ok) { this.sessions.failed(name); throw new Error('Name oder Passwort falsch'); }
+    if (p?.rival) { this.sessions.failed(name, ip); throw new Error('Name oder Passwort falsch'); }
+    if (!p || !ok) { this.sessions.failed(name, ip); throw new Error('Name oder Passwort falsch'); }
     if (p.banned) throw new Error('Dieses Konto ist gesperrt');
-    this.sessions.succeeded(name);
+    this.sessions.succeeded(name, ip);
     this.noteIp(p, ip);
     return { player: p, token: this.sessions.create(p.id) };
   }

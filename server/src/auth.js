@@ -53,6 +53,12 @@ export class Sessions {
     return s.player;
   }
 
+  /** Gibt es die Sitzung zu diesem Token-Hash noch (nicht abgelaufen)? */
+  has(hash) { const s = this.map.get(hash); return !!s && s.expires >= Date.now(); }
+
+  /** abgelaufene Sitzungen aus dem Speicher werfen (in der Datenbank räumt store.expireSessions auf) */
+  prune(now = Date.now()) { for (const [h, s] of this.map) if (s.expires < now) this.map.delete(h); }
+
   revoke(token) {
     const hash = tokenHash(token);
     if (this.map.delete(hash)) this.pendingDel.push(hash);
@@ -71,20 +77,33 @@ export class Sessions {
     this.pendingSet.push({ hash, ...s });
   }
 
-  locked(name) {
-    const f = this.failures.get(String(name).toLowerCase());
-    return !!f && f.until > Date.now();
-  }
-
-  failed(name) {
-    const k = String(name).toLowerCase();
-    const f = this.failures.get(k) ?? { n: 0, until: 0 };
+  // Sperre nach Fehlversuchen. Mit Adresse: 10 Fehlversuche sperren nur diesen Namen von dieser Adresse aus – sonst
+  // könnte jeder ein fremdes Konto (etwa das des Admins) mit zehn falschen Passwörtern aussperren. Gegen verteiltes
+  // Raten zählt zusätzlich der Name über alle Adressen (Sperre erst nach 100 Fehlversuchen). Ohne Adresse: nur der Name.
+  #isLocked(k) { const f = this.failures.get(k); return !!f && f.until > Date.now(); }
+  #bump(k, max) {
+    const now = Date.now();
+    const f = this.failures.get(k) ?? { n: 0, until: 0, since: now };
+    if (now - (f.since ?? now) > 60 * 60_000) { f.n = 0; f.since = now; }   // Zählung verfällt nach einer Stunde
     f.n++;
-    if (f.n >= 10) { f.until = Date.now() + 15 * 60_000; f.n = 0; }
+    if (f.n >= max) { f.until = Date.now() + 15 * 60_000; f.n = 0; }
     this.failures.set(k, f);
   }
 
-  succeeded(name) { this.failures.delete(String(name).toLowerCase()); }
+  locked(name, ip = null) {
+    const k = String(name).toLowerCase();
+    return this.#isLocked(k) || (!!ip && this.#isLocked(`${k}|${ip}`));
+  }
+
+  failed(name, ip = null) {
+    const k = String(name).toLowerCase();
+    if (ip) { this.#bump(`${k}|${ip}`, 10); this.#bump(k, 100); } else this.#bump(k, 10);
+  }
+
+  succeeded(name, ip = null) {
+    const k = String(name).toLowerCase();
+    if (ip) this.failures.delete(`${k}|${ip}`); else this.failures.delete(k);
+  }
 
   drain() {
     const out = { sessions: this.pendingSet, deletedSessions: this.pendingDel, deletedSessionsOf: this.pendingDelPlayers };

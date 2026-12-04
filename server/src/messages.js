@@ -61,7 +61,7 @@ export class Messages {
     const o = this.#other(p, to);
     const why = this.whyNot(p, o);
     if (why) throw new Error(why);
-    const t = cleanText(String(text ?? '').replace(/\r\n?/g, '\n').replace(/\n/g, '\u2028'), DM_MAX).replace(/\u2028/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    const t = cleanText((typeof text === 'string' ? text : '').replace(/\r\n?/g, '\n').replace(/\n/g, '\u2028'), DM_MAX).replace(/\u2028/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
     if (!t) throw new Error('Die Nachricht ist leer');
     if (LINK_RE.test(t)) throw new Error('Links und Webadressen sind in Nachrichten nicht erlaubt');
     const now = Date.now();
