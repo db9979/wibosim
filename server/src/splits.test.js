@@ -74,14 +74,14 @@ test('Aktiensplit 4:1: Depotwerte, Orders, Alarme, Hebelprodukte, Indizes, ETFs 
     ord: g.portfolio(a).orders.find((o) => o.symbol === sym), cond: g.ex.condOrders.filter((c) => c.symbol === sym).map((c) => ({ ...c, trig: g.ex.condTrigger(c) })),
     alert: a.alerts[0].price, call: { ...call }, turbo: { ...turbo }, eps: s.fund.quarters.at(-1).eps, cons: s.fund.consensus, target: s.fund.analysts.target,
     candle: s.candles.at(-1), avgA: a.positions[sym].avgCost, agmQty: Object.values(agm.votes).length,
-    fv: g.econ.fv(s),
+    fv: g.econ.fv(s), qA: a.positions[sym].qty, qB: b.positions[sym].qty,   // Limit/Stopp/Trailing können im Tagesverlauf ausgeführt worden sein
   };
   const r = g.splits.apply(s, { num: 4, den: 1 });
   assert.equal(r.num, 4);
 
   // Bestände und Einstand
-  assert.equal(a.positions[sym].qty, 400);
-  assert.equal(b.positions[sym].qty, -160);
+  assert.equal(a.positions[sym].qty, before.qA * 4);
+  assert.equal(b.positions[sym].qty, before.qB * 4);
   assert.ok(near(a.positions[sym].avgCost, before.avgA / 4));
   assert.ok(near(g.equity(a), before.eqA, 1e-6), 'Depotwert Halterin gleich');
   assert.ok(near(g.equity(b), before.eqB, 1e-6), 'Depotwert Leerverkäufer gleich');
@@ -122,7 +122,7 @@ test('Aktiensplit 4:1: Depotwerte, Orders, Alarme, Hebelprodukte, Indizes, ETFs 
   const j = g.store.journal(a.id, g.season.n).filter((x) => x.kind === 'split');
   assert.equal(j.length, 1);
   assert.equal(j[0].side, '4:1');
-  assert.equal(j[0].qty, 400);
+  assert.equal(j[0].qty, Math.abs(before.qA * 4));
   assert.equal(j[0].realized, 0);
   assert.equal(g.store.journal(a.id, g.season.n).filter((x) => x.kind === 'tax' && x.ts === j[0].ts).length, 0, 'keine Steuer');
   // Tagesbalken rückwirkend bereinigt

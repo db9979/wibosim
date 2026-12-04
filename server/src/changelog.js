@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.46.1', date: '2026-12-04', title: 'Stabilere Tests', items: [
+    { type: 'fix', text: 'Interne Tests zum Aktiensplit hängen nicht mehr davon ab, ob eine Stopp- oder Limit-Order im Tagesverlauf ausgeführt wurde.' },
+  ] },
   { version: '0.46.0', date: '2026-12-04', title: 'Prüfung: Sicherheit und Handel', items: [
     { type: 'fix', text: 'Mehrere ruhende Kauforders oder Auktionsteilnahmen konnten zusammen über die Kaufkraft hinaus ausgeführt werden (Konto im Minus). Jede Teilausführung prüft jetzt den laufenden Stand.' },
     { type: 'fix', text: 'Fill-or-Kill-Orders werden nicht mehr teilweise ausgeführt, wenn eine Gegenorder beim Ausführen nicht mehr gedeckt ist.' },
