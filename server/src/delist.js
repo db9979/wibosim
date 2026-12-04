@@ -22,6 +22,8 @@ import { applyFill } from './accounts.js';
 import { fmt, r2, clamp, rnd } from './util.js';
 
 export const REASONS = { insolvency: 'Abwicklung nach Insolvenz', takeover: 'Übernahme (Squeeze-out)', admin: 'Entscheidung der Börse', merger: 'Fusion (Aktientausch)' };
+/** so viele Rückzüge merkt sich die Börse (im Speicher und im Spielstand gleich viele – sonst ändert ein Neustart die Liste) */
+const HISTORY_MAX = 60;
 const pctTxt = (x) => `${(Math.round(x * 10) / 10).toLocaleString('de-DE')} %`;
 
 /** Annahmequote des übrigen Streubesitzes bei einem Übernahmeangebot: steigt mit dem Aufschlag (20–40 % → im Mittel 78–94 %) */
@@ -33,7 +35,7 @@ export class Delist {
     this.history = saved?.history ?? [];   // [{day, ts, symbol, name, reason, price, why}]
   }
   get cfg() { return this.g.cfg; }
-  snapshot() { return { history: this.history.slice(0, 40) }; }
+  snapshot() { return { history: this.history.slice(0, HISTORY_MAX) }; }
 
   /**
    * Insolvenz: sanieren (null) oder abwickeln (Begründung)? Reihenfolge der Regeln wie im Kopfkommentar.
@@ -115,6 +117,7 @@ export class Delist {
       g.recordFill({ ts, owner, account: acc.id, symbol: sym, side: q > 0 ? 'sell' : 'buy', qty: Math.abs(q), price: px, fee: 0, realized, kind: 'delist' });
       g.markDirty(acc);
       accounts++; paid += q * px;
+      g.achievements?.onEvent?.(acc, 'delistPaid', { symbol: sym, reason, pnl: realized, qty: q, price: px });
       touched.add(owner);
       const pl = g.players.get(owner);
       if (pl && !pl.rival) {
@@ -184,9 +187,10 @@ export class Delist {
     g.addNews({ id: `delist-${ts}-${sym}`, title, source: 'Börse Wiborien', real: false, sentiment: reason === 'insolvency' ? -0.6 : 0, sectors: [s.sector], symbol: sym, affected: [sym, ...(idx?.replacement ? [idx.replacement] : [])], ts }, false);
     g.log('corporate', title, { symbol: sym });
     corp?.note?.(s, title);
+    g.chronicle?.add?.(sym, { kind: 'delist', title: `Rückzug von der Börse – ${REASONS[reason]}`, text: `${why ? `${why}. ` : ''}${payTxt}.${idxTxt}`, ts, data: { reason, price: px, by } });
     const rec = { day: g.day, ts, symbol: sym, name: s.name, sector: s.sector, reason, price: px, why: s.delisted.why, by, accounts, paid: r2(paid), replacement: idx?.replacement ?? null };
     this.history.unshift(rec);
-    if (this.history.length > 60) this.history.length = 60;
+    if (this.history.length > HISTORY_MAX) this.history.length = HISTORY_MAX;
     g.metaDirty = true;
     g.broadcast?.({ type: 'delisted', symbol: sym, name: s.name, reason, price: px, day: g.day, ts });
     return { ...rec, derivs, index: idx ? { before: idx.before, after: idx.after } : null };

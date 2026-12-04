@@ -192,6 +192,7 @@ const SET_CATS = [
   ['news', 'Nachrichten & KI', 'news', ['Nachrichten', 'KI-Auswertung']],
   ['energy', 'Energiedaten', 'bolt', ['Energiedaten']],
   ['mail', 'E-Mail', 'mail', ['E-Mail']],
+  ['upkeep', 'Datenpflege', 'archive', ['Datenpflege']],
 ];
 let setCat = localStorage.getItem('wibo.admin.setCat') || 'time';
 /** Querverweis als Link-Knopf, z. B. goSet('mail', 'Einstellungen → E-Mail') */
@@ -242,8 +243,59 @@ async function energyFetch() {
   if (el) el.innerHTML = energyStatusBody();
 }
 
+// ---------------------------------------------------------------- Datenpflege: Größe, größte Tabellen, letzter Lauf, „Wartung jetzt“
+let ukStatus = null, ukErr = '', ukBusy = false;
+const mb = (b) => (!Number.isFinite(b) ? '–' : b < 1e6 ? `${int(Math.round(b / 1e3))} KB` : `${num(b / 1e6, b < 1e7 ? 1 : 0)} MB`);
+const UK_TABLES = {
+  daily_bars: 'Tagesbalken', fills: 'Journal (Fills)', meta: 'Spielzustand', players: 'Spieler', accounts: 'Battle- und Fondsdepots', orders: 'Orders',
+  sessions: 'Sitzungen', comments: 'Kommentare', audit: 'Audit-Log', api_keys: 'Agenten-Schlüssel', energy_cache: 'Energiedaten (Zwischenspeicher)',
+  dms: 'Private Nachrichten', dm_reports: 'Meldungen', invites: 'Einladungen', invite_optout: 'Einladungs-Sperren', invite_codes: 'Einladungscodes',
+};
+function upkeepHtml() { return `<div class="uk-status" id="ukStatus">${upkeepBody()}</div>`; }
+function upkeepBody() {
+  const head = `<div class="admin-actions" style="margin-top:12px"><button type="button" class="btn ghost" data-a="upkeepRun" ${ukBusy ? 'disabled aria-busy="true"' : ''}>${icon('wrench')} ${ukBusy ? 'Wartung läuft …' : 'Wartung jetzt'}</button><button type="button" class="btn ghost small" data-a="upkeepStatus">Status neu laden</button></div>`;
+  if (ukErr) return `${head}<p class="err-line">${esc(ukErr)}</p>`;
+  if (!ukStatus) return `${head}<p class="muted small">Status wird geladen …</p>`;
+  const u = ukStatus, r = u.lastRun;
+  const removed = r ? Object.entries(r.removed ?? {}).map(([k, n]) => `${esc(k)}: ${int(n)}`).join(' · ') : '';
+  const vac = { vacuum: 'Datei neu geschrieben (VACUUM)', incremental: 'freier Platz zurückgegeben' };
+  const max = Math.max(1, ...u.tables.map((t) => t.bytes ?? 0));
+  return `${head}
+    <div class="kpis" style="margin-top:10px">
+      <div><small>Datenbank</small><b>${mb(u.size.db)}</b><small>${u.size.wal ? `+ ${mb(u.size.wal)} Protokoll (WAL)` : 'ohne offenes Protokoll'}</small></div>
+      <div><small>Frei in der Datei</small><b>${mb(u.freePages * u.pageSize)}</b><small>Verdichtung: ${esc(u.autoVacuum)}</small></div>
+      <div><small>Sicherungen</small><b>${mb(u.size.backups)}</b><small>Ordner „backups“</small></div>
+      <div><small>Letzter Lauf</small><b>${r ? when(r.ts) : '–'}</b><small>${r ? `${r.by ? `von ${esc(r.by)}` : 'automatisch'} · ${int(r.ms)} ms` : u.enabled ? (u.turbo ? 'nach dem nächsten Börsenschluss' : `täglich ab ${int(u.hour)} Uhr`) : 'abgeschaltet'}</small></div>
+    </div>
+    ${r ? `<p class="small">${removed ? `Ausgedünnt: ${removed}.` : 'Nichts auszudünnen.'} ${r.vacuum ? `${vac[r.vacuum] ?? esc(r.vacuum)}.` : ''} Größe ${mb(r.sizeBefore)} → ${mb(r.sizeAfter)}.</p>` : ''}
+    ${u.blocked ? `<p class="muted small">Automatischer Lauf wartet: ${esc(u.blocked)}.</p>` : ''}
+    <h4 class="h4" style="margin-top:12px">Größte Tabellen</h4>
+    <div class="scroll-x"><table class="small uk-tables"><thead><tr><th>Tabelle</th><th class="num">Zeilen</th><th class="num">Größe</th><th class="uk-bar-h"><span class="sr">Anteil</span></th></tr></thead><tbody>
+      ${u.tables.map((t) => `<tr><td>${esc(UK_TABLES[t.name] ?? t.name)} <span class="muted">${esc(t.name)}</span></td><td class="num">${int(t.rows)}</td><td class="num">${t.bytes === null ? '–' : mb(t.bytes)}</td><td class="uk-bar-c"><span class="uk-bar" style="width:${Math.round(((t.bytes ?? 0) / max) * 100)}%"></span></td></tr>`).join('')}</tbody></table></div>
+    <p class="muted small">Journale, Steuer, Ranglisten und Erfolge der Spieler werden nie gelöscht. Die Datenpflege läuft nur bei geschlossener Börse und nie während einer Sicherung.</p>`;
+}
+async function loadUpkeep() {
+  try { ukStatus = await api('/api/admin/upkeep'); ukErr = ''; } catch (err) { ukErr = err.message; }
+  for (const el of $$('.uk-status')) el.innerHTML = upkeepBody();
+}
+async function upkeepRun() {
+  if (ukBusy) return;
+  if (!(await ask({ title: 'Wartung jetzt starten?', text: 'Alte Daten werden nach den Einstellungen ausgedünnt und die Datenbank wird verdichtet. Das kann auf dem Raspberry Pi einige Sekunden dauern.', ok: 'Wartung starten' }))) return;
+  ukBusy = true;
+  for (const el of $$('.uk-status')) el.innerHTML = upkeepBody();
+  try {
+    const r = await api('/api/admin/upkeep/run', { method: 'POST' });
+    ukStatus = r.view; ukErr = '';
+    const n = Object.values(r.run.removed ?? {}).reduce((a, b) => a + b, 0);
+    toast(n ? `${int(n)} alte Einträge ausgedünnt · ${mb(r.run.sizeBefore)} → ${mb(r.run.sizeAfter)}` : `Nichts auszudünnen · ${mb(r.run.sizeAfter)}`, 'ok', { title: 'Wartung erledigt' });
+  } catch (err) { toast(err.message, 'err'); }
+  ukBusy = false;
+  for (const el of $$('.uk-status')) el.innerHTML = upkeepBody();
+}
+
 function groupExtraHtml(g) {
   if (g === 'Energiedaten') return energyStatusHtml();
+  if (g === 'Datenpflege') return upkeepHtml();
   if (g !== 'E-Mail') return '';
   return `<div class="presets" style="margin-top:10px">Vorlage: ${Object.keys(MAIL_PRESETS).map((k) => `<button type="button" class="btn ghost small" data-a="mailPreset" data-k="${esc(k)}">${esc(k)}</button>`).join(' ')}
     <small class="block muted">Füllt Server, Port und Verschlüsselung aus. Benutzer, Passwort eintragen, dann speichern und testen.</small></div><div class="inline-form" style="margin-top:10px"><label class="sr" for="testTo">Test-Empfänger</label><input id="testTo" type="email" placeholder="Empfänger (leer = eigene Adresse)"><button type="button" class="btn ghost" data-a="testmail">Testmail senden</button></div>
@@ -677,6 +729,10 @@ function econHtml() {
         <button type="button" class="btn ghost" data-a="trial">Studie ankündigen</button>
         <button type="button" class="btn ghost" data-a="agm">Hauptversammlung einberufen</button>
         <button type="button" class="btn sell" data-a="delist">Von der Börse nehmen …</button></div>
+      <div class="admin-actions"><label for="splitRatio">Aktiensplit</label><select id="splitRatio"><option value="auto">automatisch (nach Kurs)</option>${['2:1', '3:1', '4:1', '5:1', '10:1', '1:5', '1:10', '1:20'].map((r) => `<option value="${r}">${r}${r.startsWith('1:') ? ' (Zusammenlegung)' : ''}</option>`).join('')}</select>
+        <label for="splitMode">Zeitpunkt</label><select id="splitMode"><option value="now">sofort (sonst zum nächsten Handelsbeginn)</option><option value="announce">ankündigen (Vorlauf laut Einstellungen)</option></select>
+        <button type="button" class="btn ghost" data-a="split">Split jetzt …</button></div>
+      ${ov.splits?.pending?.length ? `<p class="muted small">Angekündigte Splits: ${ov.splits.pending.map((x) => `${esc(x.symbol)} ${int(x.num)}:${int(x.den)} (Tag ${int(x.day)})`).join(' · ')}</p>` : ''}
       ${ov.delisted?.length ? `<p class="muted small">Zuletzt eingestellt: ${ov.delisted.slice(0, 5).map((d) => `${esc(d.symbol)} (Tag ${int(d.day)}, ${esc({ insolvency: 'Insolvenz', takeover: 'Squeeze-out', admin: 'Spielleitung', merger: 'Fusion' }[d.reason] ?? d.reason)}, ${eur(d.price)})`).join(' · ')}</p>` : ''}
       <h3 class="h4">Rohstoffe</h3>
       <div class="field"><label for="oilSize">Ölschock: <b id="oilSizeV">+0,15</b> <small>(log. Größe, + = knapper/teurer, − = mehr Förderung)</small></label><input id="oilSize" type="range" min="-0.5" max="0.5" step="0.05" value="0.15"></div>
@@ -985,6 +1041,10 @@ async function controlAction(a) {
   } else if (a === 'delist') {
     const sym = $('#corpSym').value;
     if (await ask({ title: `${sym} von der Börse nehmen?`, text: 'Alle Positionen aller Depots (auch Leerverkäufe, Battle- und Fonds-Depots) werden zum letzten Kurs abgefunden, Orders und Kursalarme gelöscht, Hebelprodukte abgerechnet und die Indizes neu zusammengesetzt. Das lässt sich nicht rückgängig machen.', typed: sym, ok: 'Von der Börse nehmen', danger: true })) action('delist', { value: { symbol: sym } }, `${sym} wurde von der Börse genommen.`);
+  } else if (a === 'split') {
+    const sym = $('#corpSym').value, ratio = $('#splitRatio').value, mode = $('#splitMode').value;
+    const what = ratio === 'auto' ? 'passendes Verhältnis nach Kurs' : `Verhältnis ${ratio}`;
+    if (await ask({ title: `Aktiensplit ${sym}?`, text: `${what}. ${mode === 'now' ? 'Bei geschlossener Börse wird sofort umgestellt, während des Handels zum nächsten Handelsbeginn.' : 'Der Split wird angekündigt und wird nach dem Vorlauf wirksam.'} Alle Depots, Orders, Kursalarme, Hebelprodukte und der Kursverlauf werden umgerechnet; der Depotwert bleibt gleich.`, ok: 'Split auslösen' })) action('split', { value: { symbol: sym, ratio, mode } }, `Aktiensplit für ${sym} ${mode === 'now' ? 'ausgelöst' : 'angekündigt'}.`);
   } else if (a === 'agm') {
     const sym = $('#corpSym').value;
     if (await ask({ title: `Hauptversammlung ${sym} einberufen?`, text: 'Die Tagesordnung wird automatisch erstellt; abgestimmt wird bis zum Ende des nächsten Abend- oder Wochenendhandels.', ok: 'Einberufen' })) action('agm', { value: sym }, `Hauptversammlung ${sym} einberufen.`);
@@ -1066,6 +1126,7 @@ async function logHtml() {
       <p class="muted small">Sicherungen liegen im Datenverzeichnis des Servers (Ordner „backups“). Automatisch nach jedem Handelsschluss (die letzten sieben); Sicherungen vor dem Neuaufsetzen der Börse werden getrennt aufbewahrt (die letzten drei).</p></div></div>
     <div class="card"><h2 class="card-h">Testmail</h2><div class="body"><div class="inline-form"><label class="sr" for="testTo2">Empfänger</label><input id="testTo2" type="email" placeholder="Empfänger (leer = eigene Adresse)"><button type="button" class="btn ghost" data-a="testmail2">Senden</button></div>
       <p class="muted small">E-Mail-Versand ist ${ov.mailEnabled ? 'eingerichtet' : 'nicht eingerichtet (SMTP unter Einstellungen)'}.</p></div></div></div>
+    <div class="card"><h2 class="card-h">Datenpflege ${goSet('upkeep', 'Einstellungen')}</h2><div class="body">${upkeepHtml()}</div></div>
     <div class="card"><h2 class="card-h">Audit-Log</h2><div class="body flush scroll-x">
       ${audit.length ? `<table><thead><tr><th>Zeit</th><th>Wer</th><th>Aktion</th><th>Details</th></tr></thead><tbody>${audit.map((a) => `<tr><td>${when(a.ts)}</td><td>${esc(a.actor)}</td><td>${esc(a.action)}</td><td class="small">${esc(fmtDetail(a.detail))}</td></tr>`).join('')}</tbody></table>` : '<p class="muted pad">Leer.</p>'}
     </div></div>`;
@@ -1202,11 +1263,11 @@ async function render() {
   const el = $(`#sec-${sec}`);
   if (!ov) return;
   if (sec === 'overview') el.innerHTML = overviewHtml();
-  else if (sec === 'settings') { if (!set) { el.innerHTML = '<p class="muted">Lade …</p>'; loadSettings(); return; } el.innerHTML = settingsHtml(); applySetView(); updateCatCounts(); updatePresetHint(); loadEnergyStatus(); if (set.values.news?.llmUrl) loadLlmModels(true); }
+  else if (sec === 'settings') { if (!set) { el.innerHTML = '<p class="muted">Lade …</p>'; loadSettings(); return; } el.innerHTML = settingsHtml(); applySetView(); updateCatCounts(); updatePresetHint(); loadEnergyStatus(); loadUpkeep(); if (set.values.news?.llmUrl) loadLlmModels(true); }
   else if (sec === 'players') { const had = document.activeElement?.id === 'pFilter'; el.innerHTML = invitesAdminHtml() + playersHtml(); if (had) { const i = $('#pFilter'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); } if (!inv) loadInvites(); }
   else if (sec === 'control') { el.innerHTML = controlHtml(); loadTours(); loadPrehistory(); loadMarks(); }
   else if (sec === 'moderation') el.innerHTML = moderationHtml();
-  else if (sec === 'log') el.innerHTML = await logHtml();
+  else if (sec === 'log') { el.innerHTML = await logHtml(); loadUpkeep(); }
   else if (sec === 'bugs') { el.innerHTML = bugsHtml(); loadBugs(); }
   else if (sec === 'bots') { el.innerHTML = botsHtml(); loadBots(); }
 }
@@ -1256,6 +1317,8 @@ document.addEventListener('click', async (e) => {
   else if (act === 'testmail') sendTestMail($('#testTo'), a.dataset.kind);
   else if (act === 'energyFetch') energyFetch();
   else if (act === 'energyStatus') loadEnergyStatus();
+  else if (act === 'upkeepRun') upkeepRun();
+  else if (act === 'upkeepStatus') loadUpkeep();
   else if (act === 'testmail2') sendTestMail($('#testTo2'));
   else if (act === 'tourStart' || act === 'tourCancel') tourAction(act, a);
   else if (act === 'markPick') markPick(a.dataset.sym);

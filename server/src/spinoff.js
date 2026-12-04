@@ -70,6 +70,7 @@ export class Spinoff {
     const g = this.g;
     if (this.pending.some((x) => x.parent === s.symbol)) return 'Abspaltung angekündigt';
     if (g.merger?.dealOf?.(s.symbol)) return 'Fusion angekündigt';
+    if (g.splits?.pendingOf?.(s.symbol)) return 'Aktiensplit angekündigt';
     if (g.corp?.offers?.some((o) => o.target === s.symbol || o.bidder === s.symbol)) return 'Übernahmeangebot läuft';
     if (s.control && g.day <= s.control.untilDay) return 'wird von einem anderen Konzern beherrscht';
     return null;
@@ -252,7 +253,7 @@ export class Spinoff {
         g.recordFill({ ts, owner, account: acc.id, symbol: child.symbol, side: sign > 0 ? 'buy' : 'sell', qty: whole, price: r2(childCost), fee: 0, realized: 0, kind: 'spinoff' });
       }
       const fr = cashFraction(acc, sign * frac, C, childCost);
-      if (fr.cash) g.recordFill({ ts, owner, account: acc.id, symbol: child.symbol, side: sign > 0 ? 'sell' : 'buy', qty: 0, price: C, fee: 0, realized: fr.realized, kind: 'spinoffCash' });
+      if (fr.cash) g.recordFill({ ts, owner, account: acc.id, symbol: child.symbol, side: sign > 0 ? 'sell' : 'buy', qty: 0, price: C, fee: 0, realized: fr.realized, cash: fr.cash, kind: 'spinoffCash' });
       realized += fr.realized;
       g.markDirty(acc);
       accounts++; delivered += sign * whole;
@@ -269,7 +270,7 @@ export class Spinoff {
           : `Leerverkauf über ${Math.abs(whole)} ${child.symbol}-Aktien${whereTxt(acc)} eingebucht (du lieferst die Tochter für ${Math.abs(q)} leerverkaufte ${parent.symbol})${cash ? `, Bruchteil ${eur(-cash)} belastet` : ''}`)).join('; ');
         g.notify(owner, { kind: 'corporate', title: `Abspaltung: ${child.name} im Depot`, text: `${lines}. Startkurs ${eur(C)}, ${parent.symbol} jetzt ${eur(parent.last)}. Dein Einstand wurde nach dem Wertverhältnis aufgeteilt (${Math.round(f * 100)} % ${parent.symbol}, ${Math.round((1 - f) * 100)} % ${child.symbol}) – keine Steuer auf die Einbuchung.`, action: { symbol: child.symbol } });
       }
-      if (o.qty > 0) g.achievements?.onEvent?.(owner, 'spinoffReceived', { symbol: parent.symbol, child: child.symbol, qty: o.qty });
+      if (o.qty > 0) g.achievements?.onEvent?.(owner, 'spinoffReceived', { symbol: child.symbol, from: parent.symbol, qty: o.qty });
     }
 
     // ---- ETFs, Indizes, Hebelprodukte

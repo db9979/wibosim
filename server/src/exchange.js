@@ -229,6 +229,7 @@ export class Exchange {
   #countOrder(acc) {
     const st = this.#dayStats(acc);
     st.orders++;
+    acc.seasonOrders = (acc.seasonOrders ?? 0) + 1;   // Saisonrückblick
   }
 
   #dayStats(acc) {
@@ -262,6 +263,8 @@ export class Exchange {
     s.midBefore = s.book.mid() ?? s.last;
     const r = s.book.submit(o, { canFill: this.#canFill(s, force), lo, hi });
     for (const t of r.trades) this.#settle(s, t);
+    // Das Buch kann ruhende Spielerorders streichen (Selbsthandel, nicht mehr gedeckt): wartende Bracket-Beine mitnehmen
+    this.#dropOrphans(s);
     if (r.stopped) {
       // Preis läge außerhalb des Korridors → Volatilitätsunterbrechung, Rest geht in die Auktion
       const ord = r.order;
@@ -371,6 +374,18 @@ export class Exchange {
     this.condOrders = this.condOrders.filter((c) => !(c.parent === orderId && c.status === 'pending'));
   }
 
+  /** wartende Bracket-Beine, deren Mutter-Order nicht mehr im Buch liegt, entfernen */
+  #dropOrphans(s) {
+    if (!this.condOrders.length) return;
+    const keep = this.condOrders.filter((c) => !(c.status === 'pending' && c.parent && c.symbol === s.symbol && !s.book.orders.has(c.parent)));
+    if (keep.length === this.condOrders.length) return;
+    for (const c of this.condOrders) if (!keep.includes(c)) { const acc = this.g.account(c.accountId); if (acc) this.g.markDirty(acc); }
+    this.condOrders = keep;
+  }
+
+  /** Orders wurden außerhalb der Börse aus dem Buch genommen (Insolvenz, Ausfall): wartende Bracket-Beine entfallen */
+  dropChildrenOf(orders) { for (const o of orders) this.#dropChildren(o.id); }
+
   #makeCond(p, acc, s, o) {
     const last = s.last;
     const isStop = o.type !== 'takeprofit';
@@ -444,6 +459,7 @@ export class Exchange {
       const label = COND_LABEL[c.type];
       if (qty <= 0) {
         this.g.notify(c.owner, { kind: 'order', title: `${label} ${c.symbol} entfällt`, text: 'Die abgesicherte Position besteht nicht mehr.' });
+        this.g.markDirty(acc);   // entfallene Order auch aus dem gespeicherten Stand nehmen
         continue;
       }
       try {
@@ -589,7 +605,7 @@ export class Exchange {
     for (const t of r.trades) this.#settle(s, t);
     s.book.cancelAllOf(`bot:mm:${s.symbol}`);
     for (const id of owners) { const acc = this.g.account(id); if (acc) this.g.markDirty(acc); }
-    for (const o of [...this.condOrders]) if (o.parent && !s.book.orders.has(o.parent) && o.status === 'pending' && o.symbol === s.symbol) this.#dropChildren(o.parent);
+    this.#dropOrphans(s);
     if (!r.price && kind !== 'close') {
       // keine Umsätze: Taxe (Mitte des Market Makers) wird Referenz- und Eröffnungskurs, ohne Umsatz
       const taxe = s.fair * Math.exp(s.imp ?? 0);
@@ -788,6 +804,7 @@ export class Exchange {
       }
     }
     for (const o of s.book.removeWhere((o) => !isBot(o.ownerId), 'cancelled')) {
+      this.#dropChildren(o.id);   // wartende Bracket-Beine der gelöschten Order entfallen mit ihr
       const acc = g.account(o.ownerId);
       if (acc) g.markDirty(acc);
       g.notify(o.group, { kind: 'order', title: `Order ${s.symbol} gelöscht`, text: `Am Ex-Tag (${label}) werden ruhende Orders gelöscht (${o.side === 'buy' ? 'Kauf' : 'Verkauf'} ${o.qty - o.filled} Stück).` });

@@ -179,6 +179,11 @@ export class Indices {
     if (fresh) this.#backfill();
   }
 
+  /** Börsenneuling (ipo.js): startet im Small-Segment – wie nach einem Neustart (init); Gewichte erst bei der Überprüfung */
+  onListed(sym) {
+    if (!this.st.seg[sym]) { this.st.seg[sym] = INDEX_SYMBOLS.has(sym) ? 'large' : 'small'; this.g.metaDirty = true; }
+  }
+
   segOf(sym) { return INDEX_SYMBOLS.has(sym) ? 'large' : this.st.seg[sym] ?? 'small'; }
 
   /** Indexstand aus Kursen: field = 'last' (aktuell) oder 'prevClose' (Vortagesschluss) */

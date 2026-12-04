@@ -27,7 +27,7 @@ export class Corporate {
     this.lastTakeoverDay = saved?.lastTakeoverDay ?? 0;
   }
   get cfg() { return this.g.cfg; }
-  snapshot() { return { offers: this.offers, trials: this.trials, history: this.history.slice(0, 40), lastTakeoverDay: this.lastTakeoverDay }; }
+  snapshot() { return { offers: this.offers, trials: this.trials, history: this.history.slice(0, 60), lastTakeoverDay: this.lastTakeoverDay }; }
   stocks() { return [...this.g.stocks.values()].filter((s) => s.kind === 'stock' && !s.delisted); }
 
   /** Aufschlag auf den Fundamentalwert durch laufende Angebote/Studien (Erwartungswert) */
@@ -47,6 +47,8 @@ export class Corporate {
     this.history.unshift({ ts: Date.now(), day: this.g.day, symbol: s.symbol, title });
     if (this.history.length > 60) this.history.pop();
     this.g.metaDirty = true;
+    // Firmenchronik (chronicle.js): kurzer Titel, die volle Meldung als Text
+    if (extra.kind) this.g.chronicle?.add?.(s.symbol, { kind: extra.kind, title: extra.short ?? title, text: extra.short ? title : '', data: extra.data });
   }
 
   /** Vorbörse: neue Ereignisse und fällige Entscheidungen */
@@ -86,7 +88,8 @@ export class Corporate {
     this.g.econ.bumpVol(s, 1.8);
     startInstitutional(s, 'sell', 0.8);
     const px = s.last * d;
-    this.#news(s, `${s.name} beschließt Kapitalerhöhung: ${Math.round(k * 100)} % neue Aktien zu ${fmt(px)} € (Abschlag ${Math.round(disc * 100)} %)`, -0.4);
+    this.#news(s, `${s.name} beschließt Kapitalerhöhung: ${Math.round(k * 100)} % neue Aktien zu ${fmt(px)} € (Abschlag ${Math.round(disc * 100)} %)`, -0.4,
+      { kind: 'capitalIncrease', short: `Kapitalerhöhung: ${Math.round(k * 100)} % neue Aktien zu ${fmt(px)} €`, data: { k: r2(k), price: r2(px) } });
     this.g.credit?.review(s, 'Kapitalerhöhung');
   }
 
@@ -103,7 +106,8 @@ export class Corporate {
     });
     this.g.econ.shiftFair(s, 1 + rnd(0.005, 0.02));
     startInstitutional(s, 'buy', 1.2);
-    this.#news(s, `${s.name} kündigt Aktienrückkauf über ${Math.round(k * 100)} % des Grundkapitals an`, 0.4);
+    this.#news(s, `${s.name} kündigt Aktienrückkauf über ${Math.round(k * 100)} % des Grundkapitals an`, 0.4,
+      { kind: 'buyback', short: `Aktienrückkauf über ${Math.round(k * 100)} % des Grundkapitals`, data: { k: r2(k) } });
     this.g.credit?.review(s, 'Aktienrückkauf');
   }
 
@@ -112,7 +116,8 @@ export class Corporate {
     const days = Math.max(2, Math.round(this.cfg.quarterDays * rnd(0.3, 0.6)));
     const t = { id: uid(3), symbol: s.symbol, day: g.day + days, p: r2(rnd(0.45, 0.75)), up: r2(rnd(0.1, 0.2)), down: r2(rnd(0.08, 0.15)), drug: `${['WX', 'MD', 'ON'][Math.floor(Math.random() * 3)]}-${Math.floor(rnd(100, 999))}`, phase: 'III' };
     g.econ.revalue(() => this.trials.push(t));
-    this.#news(s, `${s.name}: Ergebnisse der Phase-III-Studie zu ${t.drug} in ${days} Handelstagen erwartet (Erfolgschance laut Analysten ${Math.round(t.p * 100)} %)`, 0);
+    this.#news(s, `${s.name}: Ergebnisse der Phase-III-Studie zu ${t.drug} in ${days} Handelstagen erwartet (Erfolgschance laut Analysten ${Math.round(t.p * 100)} %)`, 0,
+      { kind: 'trial', short: `Studie ${t.drug} angekündigt (Ergebnis in ${days} Handelstagen)` });
   }
 
   #trialResult(t) {
@@ -124,7 +129,8 @@ export class Corporate {
       addPolicyEffect(s, ok ? t.up : -t.down, g.day, this.cfg.quarterDays, `studie-${t.drug}`);
     });
     g.econ.bumpVol(s, 3);
-    this.#news(s, `${s.name}: Studie zu ${t.drug} ${ok ? 'erreicht den primären Endpunkt – Zulassungsantrag folgt' : 'verfehlt den primären Endpunkt'} (erwartet: ${Math.round(t.p * 100)} % Erfolgschance)`, ok ? 0.7 : -0.7);
+    this.#news(s, `${s.name}: Studie zu ${t.drug} ${ok ? 'erreicht den primären Endpunkt – Zulassungsantrag folgt' : 'verfehlt den primären Endpunkt'} (erwartet: ${Math.round(t.p * 100)} % Erfolgschance)`, ok ? 0.7 : -0.7,
+      { kind: 'trial', short: `Studie ${t.drug} ${ok ? 'erfolgreich' : 'gescheitert'}` });
   }
 
   /** Mögliche Bieter für ein Ziel: deutlich größer, gleiche oder benachbarte Branche, nicht selbst gebunden oder frisch an der Börse */
@@ -191,7 +197,9 @@ export class Corporate {
     g.econ.shiftFair(bidder, 1 - clamp(overpay, 0.01, 0.08));
     g.econ.bumpVol(target, 3); g.econ.bumpVol(bidder, 1.8);
     this.lastTakeoverDay = g.day;
-    this.#news(target, `Übernahmeangebot: ${bidder.name} bietet ${fmt(price)} € je Aktie für ${target.name} (Aufschlag ${Math.round(premium * 100)} %). Annahmefrist ${days} Handelstage${sameSector ? `, Prüfung durch das ${AUTHORITY}` : ''}.`, 0.6, { affected: [bidder.symbol] });
+    this.#news(target, `Übernahmeangebot: ${bidder.name} bietet ${fmt(price)} € je Aktie für ${target.name} (Aufschlag ${Math.round(premium * 100)} %). Annahmefrist ${days} Handelstage${sameSector ? `, Prüfung durch das ${AUTHORITY}` : ''}.`, 0.6,
+      { affected: [bidder.symbol], kind: 'takeover', short: `Übernahmeangebot von ${bidder.name}: ${fmt(price)} € je Aktie`, data: { bidder: bidder.symbol, price } });
+    g.chronicle?.add?.(bidder.symbol, { kind: 'takeover', title: `Übernahmeangebot für ${target.name}: ${fmt(price)} € je Aktie`, data: { target: target.symbol, price } });
     for (const pl of g.players.values()) if ((pl.positions[target.symbol]?.qty ?? 0) > 0) g.notify(pl.id, { kind: 'corporate', title: `Übernahmeangebot für ${target.symbol}`, text: `${bidder.name} bietet ${fmt(price)} € je Aktie. Du kannst deine Aktien in der Unternehmensansicht andienen.`, action: { symbol: target.symbol } });
     return o;
   }
@@ -245,7 +253,8 @@ export class Corporate {
     const title = ok
       ? `Übernahme vollzogen: ${bidder.name} kontrolliert ${target.name} (${fmt(o.price)} € je Aktie${n ? `, ${n} Spieler haben angedient (${fmt(paid)} €)` : ''}). Abfindungsangebot für Minderheitsaktionäre ${fmt(target.control.floor)} €.`
       : `Übernahme gescheitert: ${reason} – ${bidder.name} zieht das Angebot für ${target.name} zurück.`;
-    this.#news(target, title, ok ? 0.2 : -0.6, { affected: [bidder.symbol] });
+    this.#news(target, title, ok ? 0.2 : -0.6, { affected: [bidder.symbol], kind: 'takeover', short: ok ? `Übernahme durch ${bidder.name} vollzogen` : `Übernahme durch ${bidder.name} gescheitert` });
+    g.chronicle?.add?.(bidder.symbol, { kind: 'takeover', title: ok ? `Übernahme von ${target.name} vollzogen` : `Übernahme von ${target.name} gescheitert`, text: ok ? '' : reason });
     if (ok) g.credit?.review(bidder, `Übernahme von ${target.name}`);
     // Squeeze-out: Hält der Bieter danach fast alle Aktien, werden die übrigen Aktionäre zum Angebotspreis abgefunden
     if (ok && g.delist && this.cfg.delistTakeover && !target.delisted) {
@@ -258,9 +267,10 @@ export class Corporate {
   }
 
   /** Ereignis aus einem anderen Modul (Rating, Insolvenz) in die Unternehmenschronik aufnehmen */
-  note(s, title) {
+  note(s, title, kind = null, short = null) {
     this.history.unshift({ ts: Date.now(), day: this.g.day, symbol: s.symbol, title });
     if (this.history.length > 60) this.history.pop();
+    if (kind) this.g.chronicle?.add?.(s.symbol, { kind, title: short ?? title, text: short ? title : '' });
   }
 
   offerView(o, pid) {

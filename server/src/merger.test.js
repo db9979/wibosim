@@ -56,6 +56,7 @@ test('Fusion: Umtausch in allen Konten, Einstand, Leerverkäufe, Arbitrage, Orde
   assert.ok(near(v.exchangeValue, Math.round(0.25 * bu.last * 100) / 100, 1e-9));
   assert.ok(g.calendar().items.some((i) => /Hauptversammlung/.test(i.title)));
   assert.throws(() => g.merger.announce({ target: Bs }), /Fusion/);
+  assert.throws(() => g.splits.apply(bu, { num: 2, den: 1 }), /Fusion angekündigt/);   // Umtauschverhältnis gilt für die alte Stückzahl
   assert.throws(() => g.corp.takeover(T), /Übernahme/);
 
   // Bestände nach der Ankündigung (Einstand gezielt gesetzt)
@@ -129,7 +130,7 @@ test('Fusion: Umtausch in allen Konten, Einstand, Leerverkäufe, Arbitrage, Orde
   if (uT) assert.ok(eengy.asset.basket[Bs] > uB, 'Branchen-ETF hält jetzt mehr HLIO');
   // Meldung, Erfolge-Haken
   assert.ok(g.news.some((n) => /Fusion vollzogen/.test(n.title)));
-  assert.ok(events.some(([pid, kind, x]) => pid === a.id && kind === 'mergerConverted' && x.buyer === Bs && x.qty === 9));
+  assert.ok(events.some(([pid, kind, x]) => pid === a.id && kind === 'mergerConverted' && x.to === Bs && x.qty === 9));
   assert.ok(a.inbox.some((n) => /Fusion vollzogen/.test(n.title)));
   assert.equal(g.company(T).delisted.reason, 'merger');
   step(ctx, 20);

@@ -27,7 +27,28 @@ export const ACHIEVEMENTS = {
   lever_first:   { icon: 'bolt', title: 'Hebel angesetzt',      desc: 'Kaufe dein erstes Hebelprodukt (Optionsschein oder Turbo)' },
   lever_double:  { icon: 'chart-up', title: 'Verdoppelt',           desc: 'Verkaufe ein Hebelprodukt zum doppelten Einstandskurs oder mehr' },
   lever_ko:      { icon: 'flame', title: 'Ausgeknockt',          desc: 'Erlebe einen Knock-out – Hebel wirkt in beide Richtungen' },
+  // ---- Firmenleben: Börsengang, Kapitalmaßnahmen, Rückzug (group = eigener Abschnitt in der Erfolgsübersicht)
+  ipo_first:     { icon: 'ticket', title: 'Zeichnungsschein',     desc: 'Erhalte bei einem Börsengang eine Zuteilung – die Glocke läutet auch für dich', group: 'corp' },
+  ipo_5:         { icon: 'ticket', title: 'Emissionsprofi',       desc: 'Bei fünf verschiedenen Börsengängen zugeteilt bekommen', group: 'corp' },
+  ipo_rocket:    { icon: 'rocket', title: 'Frühstarter',          desc: 'Halte einen Börsenneuling mit Gewinn, der binnen eines Spieljahres +50 % über seiner Erstnotiz steht', group: 'corp' },
+  split_held:    { icon: 'pie', title: 'Geteilte Freude',      desc: 'Halte eine Aktie über einen Aktiensplit – gleicher Kuchen, mehr Stücke', group: 'corp' },
+  spinoff_received:{ icon: 'gift', title: 'Ableger',            desc: 'Bekomme Aktien aus einer Abspaltung ins Depot gebucht', group: 'corp' },
+  merger_converted:{ icon: 'handshake', title: 'Ja-Wort',       desc: 'Deine Aktien wurden bei einer Fusion in den neuen Konzern umgetauscht', group: 'corp' },
+  delist_paid:   { icon: 'archive', title: 'Abgefunden',           desc: 'Erhalte eine Abfindung, wenn eine Aktie von der Börse genommen wird', group: 'corp' },
+  squeeze_profit:{ icon: 'moneybag', title: 'Zitronenpresse',     desc: 'Lass dich beim Squeeze-out mit Gewinn hinausdrängen', group: 'corp' },
+  delist_zero:   { icon: 'trash', title: 'Wertpapier-Tapete',    desc: 'Halte Aktien bis zur Abwicklung – ausgebucht zu 0 €. Schön gerahmt immerhin.', group: 'corp' },
+  sold_before_default:{ icon: 'alarm', title: 'Rettungsboot',   desc: 'Steige höchstens fünf Handelstage vor einer Insolvenz aus – mit Gewinn oder höchstens 10 % Verlust', group: 'corp' },
+  short_default: { icon: 'bear', title: 'Pleitegeier',          desc: 'Halte einen Leerverkauf, bis die Firma abgewickelt wird – eingedeckt zu 0 €', group: 'corp' },
+  corp_chronicler:{ icon: 'book', title: 'Wirtschaftshistoriker', desc: 'Sammle fünf Erfolge aus dem Firmenleben', group: 'corp' },
 };
+
+/** Handelstage vor einer Insolvenz, in denen ein Ausstieg als „rechtzeitig“ gilt */
+export const SOLD_BEFORE_DAYS = 5;
+/** „kleiner Verlust“ beim rechtzeitigen Ausstieg: höchstens so viel vom Einstand */
+export const SOLD_BEFORE_MAX_LOSS = 0.10;
+/** so viele Erfolge aus dem Firmenleben für „Wirtschaftshistoriker“ */
+export const CORP_CHRONICLER_N = 5;
+const IPO_TIERS = [[1, 'ipo_first'], [5, 'ipo_5']];
 
 import { SECTOR_OF } from './world.js';
 
@@ -48,4 +69,136 @@ export function checkAchievements(p, equity, startCash) {
   if (p.wasDown20 && ret > 0) out.push('comeback');
   if ((p.votes ?? 0) >= 10) out.push('voter');
   return out;
+}
+
+/**
+ * Ereignis-Haken für Erfolge rund um das Firmenleben. Module, die ein spielerbezogenes Ereignis auslösen, rufen
+ * defensiv `g.achievements?.onEvent?.(wer, kind, data)` auf – `wer` darf Spielerobjekt, Spieler-ID oder Name sein
+ * (Battle-Depots: das Konto mit `owner`; Clan-Fonds zählen nicht). Freigeschaltet wird über `g.unlock` (dort auch
+ * Schutz vor doppelter Vergabe, Persistenz, Mitteilung).
+ *
+ * kinds:
+ *  ipoSubscribed   {symbol, qty, price, id}       Zuteilung bei einem Börsengang (ipo.js)
+ *  delistPaid      {symbol, reason, pnl, qty, price}  Position beim Rückzug glattgestellt (delist.js; qty < 0 = Leerverkauf)
+ *  soldBeforeDefault {symbol, days, pnl, pnlPct}  rechtzeitig vor der Insolvenz verkauft (aus onDefault)
+ *  splitHeld       {symbol, ratio}                Aktie über einen Split gehalten
+ *  spinoffReceived {symbol, from, qty}            Aktien aus einer Abspaltung erhalten
+ *  mergerConverted {from, to, qty}                Aktien bei einer Fusion umgetauscht
+ */
+export class AchievementHooks {
+  constructor(g) {
+    this.g = g;
+    this.firstQuote = new Map();    // Symbol → Eröffnungskurs am ersten Handelstag (aus den Tagesbalken, nur im Speicher)
+  }
+
+  /** Spieler zu Objekt/ID/Name; Battle-Konto → Besitzer; Clan-Fonds → null */
+  player(who) {
+    const g = this.g;
+    if (!who) return null;
+    if (typeof who === 'object') {
+      if (who.kind === 'fund') return null;
+      if (g.players.get(who.id) === who) return who;
+      return who.owner ? g.players.get(who.owner) ?? null : null;
+    }
+    return g.players.get(String(who)) ?? g.byName?.(String(who)) ?? null;
+  }
+
+  onEvent(who, kind, data = {}) {
+    const p = this.player(who);
+    if (!p || p.banned) return [];
+    const got = [];
+    const give = (id) => { if (!p.achievements.includes(id)) { this.g.unlock(p, id); if (p.achievements.includes(id)) got.push(id); } };
+    switch (kind) {
+      case 'ipoSubscribed': case 'ipoAllocated': {
+        if (!((data.qty ?? 1) > 0)) break;
+        const key = String(data.id ?? data.symbol ?? '');
+        const st = (p.achStats ??= {});
+        st.ipos = [...new Set([...(st.ipos ?? []), key].filter(Boolean))].slice(-20);
+        this.g.markDirty(p);
+        for (const [n, id] of IPO_TIERS) if (st.ipos.length >= n) give(id);
+        break;
+      }
+      case 'delistPaid': {
+        const qty = Number(data.qty ?? 0), px = Number(data.price ?? 0), pnl = Number(data.pnl ?? 0);
+        if (qty > 0 && px > 0) give('delist_paid');
+        if (qty > 0 && px > 0 && data.reason === 'takeover' && pnl > 0) give('squeeze_profit');
+        if (qty > 0 && px <= 0) give('delist_zero');
+        if (qty < 0 && data.reason === 'insolvency' && px <= 0) give('short_default');
+        break;
+      }
+      case 'soldBeforeDefault': give('sold_before_default'); break;
+      case 'splitHeld': give('split_held'); break;
+      case 'spinoffReceived': give('spinoff_received'); break;
+      case 'mergerConverted': give('merger_converted'); break;
+      default: return [];
+    }
+    if (got.length && this.#chronicler(p)) got.push('corp_chronicler');
+    return got;
+  }
+
+  /**
+   * Insolvenz einer Aktie (credit.js, vor dem Glattstellen): Wer die Aktie in den letzten SOLD_BEFORE_DAYS
+   * Handelstagen verkauft hat, sie jetzt nicht mehr hält und dabei höchstens SOLD_BEFORE_MAX_LOSS verloren hat,
+   * bekommt „Rettungsboot“. Grundlage ist das Journal (gespeicherte und noch nicht geschriebene Fills).
+   */
+  onDefault(s) {
+    const g = this.g;
+    if (!s?.symbol) return;
+    const since = this.#dayStartTs(g.day - SOLD_BEFORE_DAYS);
+    const rows = [];
+    try { rows.push(...(g.store?.sellsSince?.(s.symbol, since) ?? [])); } catch { /* ohne Speicher */ }
+    for (const f of g.pendingFills ?? []) if (f.symbol === s.symbol && f.side === 'sell' && (f.kind ?? 'trade') === 'trade' && f.ts >= since) rows.push(f);
+    const byOwner = new Map();
+    for (const f of rows) {
+      const acc = g.account(f.account);
+      if (!acc || acc.kind === 'fund' || (acc.positions[s.symbol]?.qty ?? 0) > 0) continue;   // noch investiert → nicht „ausgestiegen“
+      const cost = f.qty * f.price - f.realized;
+      const x = byOwner.get(f.owner) ?? { pnl: 0, cost: 0 };
+      x.pnl += f.realized; x.cost += Math.max(0, cost);
+      byOwner.set(f.owner, x);
+    }
+    for (const [owner, x] of byOwner) {
+      const pct = x.cost > 0 ? x.pnl / x.cost : 0;
+      if (x.cost > 0 && pct >= -SOLD_BEFORE_MAX_LOSS) this.onEvent(owner, 'soldBeforeDefault', { symbol: s.symbol, days: SOLD_BEFORE_DAYS, pnl: x.pnl, pnlPct: pct });
+    }
+  }
+
+  /** Zeitpunkt, ab dem ein Handelstag zählt (Schluss des Vortags laut Tagesbalken; sonst grob über die Taglänge) */
+  #dayStartTs(day) {
+    const g = this.g;
+    let ts = null;
+    try { ts = g.store?.dayCloseTs?.(day - 1) ?? null; } catch { /* egal */ }
+    if (Number.isFinite(ts)) return ts;
+    const span = g.clock?.turbo ? g.cfg.dayMs : 86_400_000;
+    return g.clock.now() - (SOLD_BEFORE_DAYS + 1) * span;
+  }
+
+  /** regelmäßig je Spieler (game.js #periodic): Börsenneuling mit +50 % seit Erstnotiz im Depot */
+  periodic(p) {
+    if (p.achievements.includes('ipo_rocket')) return;
+    const g = this.g;
+    for (const [sym, pos] of Object.entries(p.positions ?? {})) {
+      if (!(pos.qty > 0)) continue;
+      const s = g.stocks.get(sym);
+      if (!s?.ipo || s.delisted || !(g.day > s.ipo.day) || g.day - s.ipo.day > g.cfg.daysPerYear) continue;
+      const first = this.#firstQuote(s);
+      if (first > 0 && s.last >= first * 1.5 && s.last > pos.avgCost) { this.g.unlock(p, 'ipo_rocket'); this.#chronicler(p); return; }
+    }
+  }
+
+  /** „Wirtschaftshistoriker“ prüfen; true, wenn gerade freigeschaltet */
+  #chronicler(p) {
+    if (p.achievements.includes('corp_chronicler')) return false;
+    const n = p.achievements.filter((id) => ACHIEVEMENTS[id]?.group === 'corp' && id !== 'corp_chronicler').length;
+    if (n >= CORP_CHRONICLER_N) this.g.unlock(p, 'corp_chronicler');
+    return p.achievements.includes('corp_chronicler');
+  }
+
+  #firstQuote(s) {
+    if (this.firstQuote.has(s.symbol)) return this.firstQuote.get(s.symbol);
+    let first = null;
+    try { first = this.g.store?.dailyBarsFrom?.(s.symbol, s.ipo.day)?.[0]?.o ?? null; } catch { /* egal */ }
+    if (first > 0) this.firstQuote.set(s.symbol, first);
+    return first;
+  }
 }

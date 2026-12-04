@@ -67,6 +67,9 @@ test('Abspaltung: Wertgleichheit, alle Kontenarten, Einstand, Leerverkäufer, Or
   assert.equal(g.company(sym, a.id).corporate.spinoff.role, 'parent');
   assert.ok(a.inbox.some((n) => /Abspaltung bei NVLT/.test(n.title)));
   assert.throws(() => g.spinoff.announce({ symbol: sym }), /Abspaltung angekündigt/);
+  // kein Aktiensplit während der Ankündigung (das Bezugsverhältnis bezieht sich auf die alte Stückzahl)
+  assert.throws(() => g.splits.apply(g.stocks.get(sym), { num: 2, den: 1 }), /Abspaltung angekündigt/);
+  assert.throws(() => g.splits.announce(g.stocks.get(sym), { num: 2, den: 1 }), /Abspaltung angekündigt/);
 
   // Stichtag
   const P0 = s.last, cons0 = s.fund.consensus, rev0 = s.fund.quarters.at(-1).revenue, debt0 = s.fund.bs.debt;
@@ -131,7 +134,7 @@ test('Abspaltung: Wertgleichheit, alle Kontenarten, Einstand, Leerverkäufer, Or
   for (const id of ids) assert.ok(near(g.indices.value(id), idx0[id], 1e-5), `${id} ohne Sprung`);
   for (const [e, nav] of etfs0) assert.ok(near(g.etfs.nav(e), nav, 1e-5), `${e.symbol}: NAV unverändert (bis auf Cent-Rundung)`);
   // Erfolge-Haken, Journal
-  assert.ok(events.some(([pid, kind, d]) => pid === a.id && kind === 'spinoffReceived' && d.child === ch.symbol && d.qty === 25));
+  assert.ok(events.some(([pid, kind, d]) => pid === a.id && kind === 'spinoffReceived' && d.symbol === ch.symbol && d.qty === 25));
   g.flush(true);
   const j = g.store.journal(a.id, g.season.n);
   const ins = j.find((r) => r.kind === 'spinoff');

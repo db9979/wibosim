@@ -1,0 +1,419 @@
+// Langlauf-Simulation („Soak“): ein Spiel mit Spielern, Rivalen, Bots, Clan-Fonds, Battles, Börsengängen,
+// Insolvenzen/Rückzügen, Übernahmen, Kapitalmaßnahmen, Abend-/Wochenendhandel, Hebelprodukten und Neustarts läuft
+// im Zeitraffer über viele Handelstage. Nach jedem Takt (bzw. jedem Handelstag) werden die Invarianten aus
+// simkit.js geprüft. Der Zufall der Engine (Math.random) wird für die Dauer des Laufs durch einen Zufallsgenerator
+// mit festem Startwert ersetzt – ein Lauf ist damit über `seed` reproduzierbar.
+//
+// Ereignis-Auslöser: EVENTS (unten) – jede Ereignisart hat einen Namen, einen Takt (alle n Handelstage, zu einer
+// Marktphase) und eine Aktion. Neue Konzernereignisse (Split, Abspaltung, Fusion) bekommen hier einen Eintrag und in
+// simkit.CHECKS ggf. eigene Prüfungen.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { rng, instrument, checkAll, accountsState, gameState, firstDiff, sameState } from './simkit.js';
+
+process.env.NODE_ENV ??= 'test';
+process.env.TIME_MODE ??= 'turbo';
+process.env.DATA_DIR ??= fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-soak-'));
+
+const { settings } = await import('../src/settings.js');
+const { Store } = await import('../src/store.js');
+const { Game } = await import('../src/game.js');
+
+const DAY_MS = 60_000;
+const MB = 1024 * 1024;
+
+/** Einstellungen, unter denen alle Ereignisarten sicher vorkommen */
+export function soakSettings() {
+  Object.assign(settings.game, {
+    dayMs: DAY_MS, tickMs: 1000, staticCorridor: 0.5, dynamicCorridor: 0.3, marketHaltPct: 0.5,
+    recallsEnabled: true, lendNotional: 200_000, seasonDays: 365, fundFeeRate: 0.02, cancelFee: 0.1,
+    eveningTrading: true, weekendTrading: true, turboEvening: 0.2,
+    rivalsEnabled: true, rivalsTarget: 0, rivalsMin: 3, rivalsMax: 3, rivalsLlm: false, rivalsActivity: 3, rivalsChat: false,
+    ipoEnabled: true, ipoEveryDays: 3, ipoSignupDays: 1,
+    delistInsolvency: true, delistInsolvencyProb: 1, delistTakeover: true, squeezeOutPct: 75, markLockDays: 3,
+    corporateEvents: true, taxEnabled: true,
+    spinoffNoticeDays: 2, mergerDays: 3, mergerFailProb: 0.3,
+  });
+  settings.news.enabled = false;
+}
+
+const r2 = (x) => Math.round(x * 100) / 100;
+
+/** zufällige Order (alle Typen, Gültigkeiten, Iceberg, Bracket, OCO) */
+export function randomOrder(g, R, clock, p) {
+  const pick = (arr) => arr[Math.floor(R() * arr.length)];
+  const listed = [...g.stocks.values()].filter((s) => !s.delisted);
+  const s = pick(listed);
+  const side = R() < 0.5 ? 'buy' : 'sell';
+  const type = pick(['limit', 'limit', 'limit', 'market', 'market', 'stop', 'stoplimit', 'takeprofit', 'trailing']);
+  const qty = pick([1, 3, 10, 50, 200, 1000, 5000, Math.floor(R() * 400) + 1]);
+  const px = r2(s.last * (1 + (R() - 0.5) * 0.08));
+  const o = { symbol: s.symbol, side, type, qty, tif: pick(['day', 'day', 'gtc', 'ioc', 'fok', 'gtd']) };
+  if (o.tif === 'gtd') o.expireAt = clock.t + 3 * 86_400_000;
+  if (type === 'limit' || type === 'stoplimit') o.price = px;
+  if (type === 'stop' || type === 'stoplimit') o.trigger = r2(s.last * (side === 'sell' ? 0.97 : 1.03));
+  if (type === 'takeprofit') o.trigger = r2(s.last * (side === 'sell' ? 1.03 : 0.97));
+  if (type === 'trailing') o.trailPct = pick([1, 2, 5]);
+  if (type === 'limit' && R() < 0.15 && qty > 5) o.peak = Math.max(1, Math.floor(qty / 4));
+  if ((type === 'limit' || type === 'market') && R() < 0.15) o.bracket = { stopTrigger: r2(s.last * (side === 'buy' ? 0.95 : 1.05)), tpTrigger: r2(s.last * (side === 'buy' ? 1.05 : 0.95)) };
+  if (type === 'stop' && R() < 0.3) o.oco = { trigger: r2(s.last * (side === 'sell' ? 1.04 : 0.96)) };
+  return o;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Ereignis-Auslöser. every: alle n Handelstage (ab Tag `from`), phase: Marktphase, in der ausgelöst wird.
+// run(ctx) liefert optional einen kurzen Text für das Protokoll.
+// ---------------------------------------------------------------------------------------------------------------
+const listedStocks = (g, filter = () => true) => [...g.stocks.values()].filter((s) => s.kind === 'stock' && !s.delisted && !s.allDay && filter(s));
+/** Aktie, die Spieler halten (dann ist die Abwicklung aussagekräftig), sonst irgendeine */
+function heldStock(ctx, filter = () => true) {
+  const { g, R } = ctx;
+  const held = listedStocks(g, (s) => filter(s) && g.allAccounts().some((a) => a.positions[s.symbol]));
+  const pool = held.length ? held : listedStocks(g, filter);
+  return pool.length ? pool[Math.floor(R() * pool.length)] : null;
+}
+
+export const EVENTS = [
+  { name: 'insolvenz', every: 4, from: 3, phase: 'continuous', run(ctx) {
+    // Abwicklung (delistInsolvencyProb = 1) – die Listenaktie bleibt erhalten, wenn zu wenige übrig sind
+    const s = heldStock(ctx);
+    if (!s || listedStocks(ctx.g).length < 25) return null;
+    const r = ctx.g.credit.default(s);
+    return `${s.symbol} ${r?.delisted ? 'abgewickelt' : 'saniert'}`;
+  } },
+  { name: 'sanierung', every: 7, from: 5, phase: 'continuous', run(ctx) {
+    const s = heldStock(ctx);
+    if (!s) return null;
+    ctx.g.credit.default(s, null, { liquidate: false });
+    return `${s.symbol} saniert`;
+  } },
+  { name: 'adminRueckzug', every: 6, from: 4, phase: 'continuous', run(ctx) {
+    const s = heldStock(ctx, (x) => !!x.ipo || ctx.R() < 0.5);
+    if (!s || listedStocks(ctx.g).length < 25) return null;
+    ctx.g.adminAction(ctx.admin, 'delist', { value: { symbol: s.symbol, why: 'Prüflauf' } });
+    return `${s.symbol} durch Admin eingestellt`;
+  } },
+  { name: 'uebernahme', every: 3, from: 1, phase: 'opening', run(ctx) {
+    const { g } = ctx;
+    if (g.corp.offers.length) return null;
+    const o = g.corp.takeover();
+    if (!o) return null;
+    o.p = ctx.R() < 0.8 ? 1 : 0;   // meist erfolgreich → Squeeze-out
+    o.accept = 0.95;
+    return `Angebot ${o.bidder} → ${o.target}`;
+  } },
+  { name: 'kapitalerhoehung', every: 2, from: 1, phase: 'continuous', run(ctx) {
+    const s = heldStock(ctx); if (!s) return null;
+    ctx.g.corp.capitalIncrease(s); return s.symbol;
+  } },
+  { name: 'rueckkauf', every: 3, from: 2, phase: 'continuous', run(ctx) {
+    const s = heldStock(ctx); if (!s) return null;
+    ctx.g.corp.buyback(s); return s.symbol;
+  } },
+  { name: 'boersengang', every: 2, from: 1, phase: 'opening', run(ctx) {
+    try { const x = ctx.g.ipo.announce({ source: 'admin' }); return x.symbol; } catch { return null; }
+  } },
+  { name: 'indexpruefung', every: 5, from: 3, phase: 'continuous', run(ctx) { ctx.g.indices.rebalance(); return 'rebalance'; } },
+  { name: 'kursschock', every: 1, from: 1, phase: 'continuous', run(ctx) {
+    const s = heldStock(ctx); if (!s) return null;
+    s.fair *= ctx.R() < 0.5 ? 1.15 : 0.87; return s.symbol;
+  } },
+  { name: 'rueckruf', every: 4, from: 2, phase: 'continuous', run(ctx) { for (const s of ctx.g.stocks.values()) if (s.lend) s.lend.recalled = 0.5; return 'alle'; } },
+  { name: 'battleEnde', every: 1, from: 1, phase: 'continuous', run(ctx) { for (const bt of ctx.g.bat.list) if (bt.status === 'running' && ctx.R() < 0.5) bt.endsAt = 0; return null; } },
+  { name: 'nachschuss', every: 5, from: 2, phase: 'continuous', run(ctx) {
+    const p = ctx.players[Math.floor(ctx.R() * ctx.players.length)];
+    ctx.g.adminAction(ctx.admin, 'cash', { id: p.id, value: ctx.R() < 0.7 ? 5000 : -1000 }); return p.name;
+  } },
+  { name: 'depotReset', every: 9, from: 6, phase: 'continuous', run(ctx) {
+    const p = ctx.players[ctx.players.length - 1];
+    ctx.g.adminAction(ctx.admin, 'reset', { id: p.id }); return p.name;
+  } },
+  { name: 'split', every: 4, from: 2, phase: 'continuous', run(ctx) {
+    // Admin „jetzt“ im fortlaufenden Handel: wirksam zum nächsten Handelsbeginn (Positionen aller Konten × Verhältnis)
+    const s = heldStock(ctx, (x) => !ctx.g.splits.pendingOf(x.symbol) && !ctx.g.spinoff.busy(x));
+    if (!s) return null;
+    const ratio = ['2:1', '3:1', '5:1'][Math.floor(ctx.R() * 3)];
+    ctx.g.adminAction(ctx.admin, 'split', { value: { symbol: s.symbol, ratio, mode: 'now' } });
+    return `${s.symbol} ${ratio}`;
+  } },
+  { name: 'zusammenlegung', every: 5, from: 3, phase: 'continuous', run(ctx) {
+    // Zusammenlegung: krumme Bestände → Spitzenausgleich in bar (long Gutschrift, short Belastung)
+    const s = heldStock(ctx, (x) => !ctx.g.splits.pendingOf(x.symbol) && !ctx.g.spinoff.busy(x));
+    if (!s) return null;
+    ctx.g.adminAction(ctx.admin, 'split', { value: { symbol: s.symbol, ratio: '1:10', mode: 'announce', lead: 1 } });
+    return `${s.symbol} 1:10`;
+  } },
+  { name: 'abspaltung', every: 3, from: 1, phase: 'continuous', run(ctx) {
+    // Stichtag nach spinoffNoticeDays: Tochter in alle Depots (Bruchteile bar, Leerverkäufer bekommen einen Leerverkauf)
+    const { g } = ctx;
+    const s = heldStock(ctx, (x) => !g.spinoff.busy(x) && !g.splits.pendingOf(x.symbol) && x.last >= 3 && x.shares >= 2e7);
+    if (!s) return null;
+    const x = g.spinoff.announce({ symbol: s.symbol, source: 'admin' });
+    return `${x.parent} → ${x.symbol} (${x.ratio}:1)`;
+  } },
+  { name: 'fusion', every: 4, from: 1, phase: 'continuous', run(ctx) {
+    // Aktientausch: Hauptversammlung und Kartellprüfung können scheitern (mergerFailProb), sonst Umtausch und Rückzug des Ziels
+    const { g } = ctx;
+    const s = heldStock(ctx, (x) => !g.spinoff.busy(x) && !g.splits.pendingOf(x.symbol));
+    if (!s) return null;
+    const d = g.merger.announce({ target: s.symbol, source: 'admin' });
+    return `${d.buyer} übernimmt ${d.target} (${d.ratio})`;
+  } },
+  { name: 'saisonende', every: 0, at: (ctx) => ctx.opts.seasonAt, phase: 'closed', run(ctx) {
+    ctx.g.adminAction(ctx.admin, 'endSeason'); ctx.seasonCheck = true; return `Saison ${ctx.g.season.n}`;
+  } },
+];
+
+// ---------------------------------------------------------------------------------------------------------------
+// Prüfungen, die den Ablauf beobachten (Index-Sprünge, ETF-NAV, eingefrorene Kurse, Saisonende)
+// ---------------------------------------------------------------------------------------------------------------
+function watchStructural(g, report) {
+  const near = (a, b, tol) => Math.abs(a - b) <= tol * Math.max(1, Math.abs(b));
+  const idxVals = () => Object.fromEntries(Object.keys(g.indices.st.idx).concat('WIBO10').map((id) => [id, g.indices.value(id)]));
+  const reb = g.indices.rebalance.bind(g.indices);
+  g.indices.rebalance = (...a) => {
+    const before = idxVals();
+    const r = reb(...a);
+    const after = idxVals();
+    for (const [id, v] of Object.entries(before)) if (Number.isFinite(v) && !near(after[id], v, 1e-9)) report.fail(`Index ${id} springt bei der Überprüfung: ${v} → ${after[id]}`);
+    report.count('indexUmbau');
+    return r;
+  };
+  const od = g.indices.onDelist.bind(g.indices);
+  g.indices.onDelist = (sym) => {
+    const r = od(sym);
+    for (const [id, v] of Object.entries(r.before)) if (Number.isFinite(v) && v > 0 && !near(r.after[id], v, 1e-9)) report.fail(`Index ${id} springt beim Rückzug von ${sym}: ${v} → ${r.after[id]}`);
+    const now = idxVals();
+    for (const [id, v] of Object.entries(r.after)) if (Number.isFinite(v) && !near(now[id], v, 1e-9)) report.fail(`Index ${id} nach dem Rückzug von ${sym} inkonsistent: ${v} ≠ ${now[id]}`);
+    report.count('indexRueckzug');
+    return r;
+  };
+  const ed = g.etfs.onDelist.bind(g.etfs);
+  g.etfs.onDelist = (sym) => {
+    const before = Object.fromEntries(g.etfs.list().map((e) => [e.symbol, g.etfs.nav(e)]));
+    const r = ed(sym);
+    for (const e of g.etfs.list()) if (!near(g.etfs.nav(e), before[e.symbol], 1e-9)) report.fail(`ETF ${e.symbol}: NAV springt beim Rückzug von ${sym}: ${before[e.symbol]} → ${g.etfs.nav(e)}`);
+    return r;
+  };
+}
+
+const EXTRA_CHECKS = [
+  {
+    name: 'eingestellte Kurse eingefroren',
+    run(g, L, where) {
+      for (const s of g.stocks.values()) if (s.delisted && s.last !== s.delisted.price) throw new Error(`${where}: Kurs der eingestellten Aktie ${s.symbol} bewegt sich (${s.delisted.price} → ${s.last})`);
+    },
+  },
+];
+
+/** nach dem Saisonende: alle Depots frisch */
+function checkSeasonReset(g, where) {
+  const c = g.cfg.startCash;
+  for (const p of g.players.values()) {
+    if (Math.abs(p.cash - c) > 1e-9) throw new Error(`${where}: ${p.name} startet nicht mit dem Startkapital (${p.cash})`);
+    if (Object.keys(p.positions).length) throw new Error(`${where}: ${p.name} hat nach dem Saisonende noch Positionen`);
+    if (Object.keys(p.derivs ?? {}).length) throw new Error(`${where}: ${p.name} hat nach dem Saisonende noch Hebelprodukte`);
+    if (g.ex.ordersOf(p.id).length) throw new Error(`${where}: ${p.name} hat nach dem Saisonende noch Orders`);
+  }
+  for (const a of g.battleAccounts.values()) if (a.kind === 'fund' && (Math.abs(a.cash) > 0.005 || Object.keys(a.positions).length || a.totalUnits > 0)) throw new Error(`${where}: Fonds ${a.id} nach dem Saisonende nicht leer`);
+}
+
+/**
+ * Lauf starten. opts: days, seed, players, restartEvery (Handelstage), crashEvery, checkEvery ('tick'|'day'),
+ * seasonAt (Handelstag für ein Saisonende, 0 = keins), metaWarnMb, log (Funktion), dir.
+ * Liefert einen Bericht (Zähler, Geldflüsse, Größen, Fehler).
+ */
+export async function runSoak(opts = {}) {
+  const o = { days: 8, seed: 1, players: 8, restartEvery: 3, crashEvery: 5, checkEvery: 'tick', seasonAt: 0, metaWarnMb: 4, actionsPerTick: 6, log: () => {}, ...opts };
+  soakSettings();
+  const realRandom = Math.random;
+  Math.random = rng(o.seed * 7919 + 17);
+  const R = rng(o.seed);
+  const pick = (arr) => arr[Math.floor(R() * arr.length)];
+  const dir = o.dir ?? fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-soak-g-'));
+  const clock = { t: Date.UTC(2026, 0, 5, 7, 0) };
+  const report = {
+    seed: o.seed, days: o.days, counts: {}, events: {}, errors: {}, fails: [], restarts: 0, crashes: 0, meta: [], warnings: [],
+    count(k, n = 1) { this.counts[k] = (this.counts[k] ?? 0) + n; },
+    fail(msg) { this.fails.push(msg); if (this.fails.length < 20) o.log(`FEHLER ${msg}`); },
+  };
+  let store = new Store(dir);
+  let g = new Game({ store, now: () => clock.t });
+  const players = [];
+  for (let i = 0; i < o.players; i++) players.push((await g.register({ name: `Pruefer${i}`, password: 'geheim123' })).player);
+  const admin = players[0];
+  admin.isAdmin = true;
+  let L = instrument(g);
+  watchStructural(g, report);
+  await g.rivals.ensure();
+
+  // Wochenende im Turbo-Modus: jeder 5. Abend gilt als Wochenendhandel (der Turbo-Kalender kennt keine Wochenenden)
+  const weekend = (gg) => {
+    const st = gg.clock.state.bind(gg.clock);
+    gg.clock.state = (t) => { const x = st(t); if (x.after === 'evening' && (gg.day % 5) === 4) return { ...x, after: 'weekend' }; return x; };
+  };
+  weekend(g);
+
+  // Clan mit Fonds (Gründer = Spieler 0) und drei Mitglieder
+  const club = g.clubs.create(players[0], { name: 'Pruefclan', tag: 'PRF', open: true });
+  for (const p of players.slice(1, 4)) g.clubs.join(p, club.id);
+  g.clubs.openFund(players[0]);
+
+  const tryDo = (label, fn) => {
+    try { const r = fn(); report.count(`ok:${label}`); return r; } catch (e) {
+      if (!(e instanceof Error) || /is not|undefined|null|NaN|Cannot|Infinity/.test(e.message)) throw e;
+      const key = `${label}: ${String(e.message).replace(/[\d.,]+/g, '#').slice(0, 60)}`;
+      report.errors[key] = (report.errors[key] ?? 0) + 1;
+      return null;
+    }
+  };
+
+  const ctx = { g, R, players, admin, opts: o, report, clock, seasonCheck: false };
+  const fired = new Set();
+  const startDay = g.day;
+  let steps = 0, lastDay = g.day;
+  const t0 = performance.now();
+
+  const restart = (crash) => {
+    const where = `${crash ? 'Absturz' : 'Neustart'} Tag ${g.day}`;
+    let before;
+    // Absturz zwischen zwei Takten: die Aktionen seit dem letzten Takt hat der nächste Takt gespeichert (flush ohne Meta)
+    if (crash) { g.flush(); before = accountsState(g); }
+    else { g.flush(true); before = gameState(g); }
+    store.close();
+    store = new Store(dir);
+    g = new Game({ store, now: () => clock.t });
+    const after = crash ? accountsState(g) : gameState(g);
+    const d = crash ? firstDiff(before, after) : sameState(before, after);
+    if (d) report.fail(`${where}: Zustand nach dem Laden weicht ab – ${d}`);
+    L.attach(g);
+    watchStructural(g, report);
+    weekend(g);
+    for (let i = 0; i < players.length; i++) players[i] = g.players.get(players[i].id) ?? players[i];
+    ctx.g = g; ctx.admin = g.players.get(admin.id);
+    report[crash ? 'crashes' : 'restarts']++;
+    checkAll(g, L, `nach ${where}`, EXTRA_CHECKS);
+  };
+
+  while (g.day < startDay + o.days) {
+    clock.t += 1000;
+    g.tick();
+    steps++;
+    if (o.checkEvery === 'tick') checkAll(g, L, `Schritt ${steps} (Tag ${g.day}, ${g.market.phase})`, EXTRA_CHECKS);
+    if (ctx.seasonCheck) { checkSeasonReset(g, `Saisonende Tag ${g.day}`); ctx.seasonCheck = false; }
+
+    // Ereignisse (je Tag und Phase einmal)
+    const day = g.day - startDay;
+    for (const ev of EVENTS) {
+      const due = ev.every ? day >= (ev.from ?? 1) && (day - (ev.from ?? 1)) % ev.every === 0 : ev.at?.(ctx) && day === ev.at(ctx);
+      if (!due || g.market.phase !== ev.phase) continue;
+      const key = `${ev.name}@${g.day}`;
+      if (fired.has(key)) continue;
+      fired.add(key);
+      const txt = tryDo(`ereignis ${ev.name}`, () => ev.run(ctx));
+      if (txt) { report.events[ev.name] = (report.events[ev.name] ?? 0) + 1; o.log(`Tag ${g.day} ${ev.name}: ${txt}`); }
+      if (ctx.seasonCheck) { checkSeasonReset(g, `Saisonende Tag ${g.day}`); ctx.seasonCheck = false; }
+      checkAll(g, L, `nach ${ev.name} (Tag ${g.day})`, EXTRA_CHECKS);
+    }
+
+    // zufällige Spieleraktionen
+    const after = g.afterHours();
+    for (let k = 0; k < o.actionsPerTick; k++) {
+      const p = pick(players);
+      if (!g.players.has(p.id)) continue;
+      const a = R();
+      if (after) {
+        // Abend-/Wochenendhandel: nur gegen den Market Maker
+        if (a < 0.5) {
+          const s = pick(listedStocks(g));
+          if (s) tryDo(`order ${after}`, () => g.placeOrder(p, { symbol: s.symbol, side: R() < 0.5 ? 'buy' : 'sell', type: 'market', qty: pick([1, 5, 20, 80]), venue: 'evening', account: R() < 0.15 ? 'battle' : 'main' }));
+        } else if (a < 0.6) tryDo('order', () => g.placeOrder(p, randomOrder(g, R, clock, p)));   // Orders für die Eröffnungsauktion sammeln
+        continue;
+      }
+      if (a < 0.45) {
+        const ord = randomOrder(g, R, clock, p);
+        const r = R();
+        ord.account = r < 0.12 ? 'battle' : r < 0.2 && p === players[0] ? 'fund' : 'main';
+        tryDo('order', () => g.placeOrder(p, ord));
+      } else if (a < 0.57) {
+        const accs = [p, ...g.allAccounts().filter((x) => x.owner === p.id)];
+        const ids = accs.flatMap((acc) => g.ex.ordersOf(acc.id).map((x) => x.id));
+        if (ids.length) tryDo('cancel', () => g.cancelOrder(p, pick(ids)));
+      } else if (a < 0.65) {
+        // Hebelprodukte kaufen/verkaufen
+        const owned = Object.entries(p.derivs ?? {});
+        if (owned.length && R() < 0.4) { const [id, pos] = pick(owned); tryDo('deriv sell', () => g.placeDeriv(p, { id, side: 'sell', qty: Math.max(1, Math.floor(pos.qty * R())) })); } else {
+          const prods = [...g.derivs.products.values()].filter((x) => x.status === 'active');
+          if (prods.length) { const pr = pick(prods); tryDo('deriv buy', () => g.placeDeriv(p, { id: pr.id, side: 'buy', qty: pick([10, 50, 200]), ack: true, account: R() < 0.1 ? 'battle' : 'main' })); }
+        }
+      } else if (a < 0.69) {
+        const s = pick(listedStocks(g));
+        if (s) {
+          if (R() < 0.5) tryDo('alarm', () => g.after.addAlert(p, { symbol: s.symbol, price: r2(s.last * (R() < 0.5 ? 1.05 : 0.95)) }));
+          else if (!p.watch?.includes(s.symbol)) { p.watch = [...(p.watch ?? []), s.symbol].slice(-30); g.markDirty(p); }
+        }
+      } else if (a < 0.73) {
+        const x = g.ipo.pending.find((i) => i.status === 'signup');
+        if (x) tryDo('zeichnen', () => g.ipo.subscribe(p, x.id, pick([10, 100, 500])));
+      } else if (a < 0.76) {
+        tryDo('battle', () => g.bat.queueJoin(p, pick(['classic', 'arena', 'longonly', 'picks']), 5, true));
+      } else if (a < 0.8) {
+        if (g.clubs.clubOf(p.id)?.id === club.id) tryDo('invest', () => g.clubs.invest(p, pick([100, 500, 2500, 20_000])));
+      } else if (a < 0.84) {
+        if (g.clubs.fundAcc(club)?.units[p.id]) tryDo('redeem', () => g.clubs.redeem(p, club.id, R() < 0.3 ? 'all' : Math.round(R() * 30 * 1e4) / 1e4));
+      } else if (a < 0.88) {
+        const of = g.corp.offers[0];
+        if (of) tryDo('tender', () => g.corp.tender(p, of.target, Math.floor(R() * Math.max(1, p.positions[of.target]?.qty ?? 0))));
+      }
+    }
+    if (o.checkEvery === 'tick') checkAll(g, L, `nach Aktionen Schritt ${steps}`, EXTRA_CHECKS);
+
+    // Tageswechsel: Prüfung, Größe des Meta-Snapshots, Neustarts
+    if (g.day !== lastDay) {
+      lastDay = g.day;
+      const d = g.day - startDay;
+      if (o.checkEvery !== 'tick') checkAll(g, L, `Tag ${g.day}`, EXTRA_CHECKS);
+      const size = JSON.stringify(g.metaSnapshot()).length;
+      const maxPlayer = Math.max(...[...g.players.values()].map((p) => JSON.stringify(p).length));
+      report.meta.push({ day: g.day, bytes: size, maxPlayer });
+      if (size > o.metaWarnMb * MB) report.warnings.push(`Tag ${g.day}: Meta-Snapshot ${(size / MB).toFixed(2)} MB > ${o.metaWarnMb} MB`);
+      o.log(`Tag ${g.day}: ${L.nFills} Buchungen, Meta ${(size / 1024).toFixed(0)} kB, größter Spieler ${(maxPlayer / 1024).toFixed(0)} kB, ${listedStocks(g).length} gelistete Aktien, ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+      if (o.restartEvery && d > 0 && d % o.restartEvery === 0) restart(false);
+      else if (o.crashEvery && d > 0 && d % o.crashEvery === 0) restart(true);
+      await g.rivals.ensure();
+    }
+  }
+  g.flush(true);
+  restart(false);
+  checkAll(g, L, 'Ende', EXTRA_CHECKS);
+  // Größe des Meta-Snapshots nach Teilen (kB) – zeigt, was mit der Zeit wächst
+  {
+    const snap = g.metaSnapshot();
+    report.metaParts = Object.fromEntries(Object.entries(snap).map(([k, v]) => [k, Math.round(JSON.stringify(v ?? null).length / 1024)]).sort((x, y) => y[1] - x[1]));
+    const dead = Object.entries(snap.stocks).filter(([sym]) => g.stocks.get(sym)?.delisted);
+    report.metaParts.delistedStocks = Math.round(JSON.stringify(Object.fromEntries(dead)).length / 1024);
+  }
+  Math.random = realRandom;
+  store.close();
+
+  // Wachstum des Meta-Snapshots: zweite Hälfte gegen erste Hälfte
+  const m = report.meta;
+  if (m.length >= 6) {
+    const h = Math.floor(m.length / 2);
+    const avg = (a) => a.reduce((x, y) => x + y.bytes, 0) / a.length;
+    report.metaGrowthPerDay = (avg(m.slice(h)) - avg(m.slice(0, h))) / h;
+  }
+  report.steps = steps;
+  report.fills = L.nFills;
+  report.kinds = L.kinds;
+  report.flows = Object.fromEntries(Object.entries(L.flows).map(([k, v]) => [k, r2(v)]));
+  report.listed = listedStocks(g).length;
+  report.delisted = g.delist.history.length;
+  report.delistReasons = g.delist.history.reduce((a, h) => ({ ...a, [h.reason]: (a[h.reason] ?? 0) + 1 }), {});
+  report.ipos = g.ipo.state.listed.length;
+  report.rivals = g.rivals.all().length;
+  report.seconds = (performance.now() - t0) / 1000;
+  if (!o.keep) fs.rmSync(dir, { recursive: true, force: true });
+  return report;
+}

@@ -3,6 +3,7 @@ import { S } from './state.js';
 import { esc } from './util.js';
 import { icon } from './icons.js';
 import { openSettings, logout } from './account.js';
+import { openSeasonReview } from './seasonreview.js';
 
 let menu = null;
 let btn = null;
@@ -33,6 +34,7 @@ export function toggleUserMenu(anchor) {
   menu.innerHTML = `
     <div class="um-head"><b>${esc(p?.name ?? '')}</b>${p ? `<small class="muted">Level ${esc(String(p.level ?? ''))} · Liga ${esc(p.tier ?? '–')}</small>` : ''}</div>
     <button type="button" role="menuitem" data-um="settings">${icon('gear', { size: 16 })}Profil &amp; Einstellungen</button>
+    <button type="button" role="menuitem" data-um="review">${icon('season', { size: 16 })}Saisonrückblick</button>
     ${p?.isAdmin ? `<a role="menuitem" href="/admin">${icon('shield', { size: 16 })}Admin-Bereich</a>` : ''}
     <button type="button" role="menuitem" data-um="logout" class="um-logout">${icon('logout', { size: 16 })}Abmelden</button>`;
   document.body.append(menu);
@@ -45,6 +47,7 @@ export function toggleUserMenu(anchor) {
     const what = b.dataset.um;
     closeUserMenu();
     if (what === 'settings') openSettings();
+    else if (what === 'review') openSeasonReview();
     else if (what === 'logout') logout();
   });
   menu.addEventListener('keydown', (e) => {

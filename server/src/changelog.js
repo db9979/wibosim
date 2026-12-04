@@ -2,6 +2,29 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.44.0', date: '2026-12-04', title: 'Aktiensplit, Firmenchronik und Ehemalige Firmen', items: [
+    { type: 'neu', text: 'Aktiensplit: Steht eine Aktie längere Zeit sehr hoch, kündigt die Firma einen Split an (2:1 bis 10:1), wirksam zum Handelsbeginn. Unter 1 € gibt es Zusammenlegungen; Bruchteile werden in bar ausgeglichen.' },
+    { type: 'neu', text: 'Beim Split werden Bestände, Einstandskurse, offene und bedingte Orders, Kursalarme, Hebelprodukte, Indizes, ETFs und der ganze Kursverlauf automatisch umgerechnet. Der Depotwert bleibt gleich, das Journal zeigt „Aktiensplit 4:1“.' },
+    { type: 'neu', text: 'Firmenchronik auf der Aktienseite: Zeitleiste mit Börsengang, Kapitalmaßnahmen, Ratingwechseln, Insolvenz, Sanierung, Übernahmeangeboten, Hauptversammlungen, Splits und Rückzug.' },
+    { type: 'neu', text: 'Neuer Bereich „Ehemalige Firmen“ unter Nachrichten: alle von der Börse genommenen Firmen mit Grund, Datum, Abfindung, letztem Kurs und Chronik.' },
+    { type: 'fix', text: 'Zuteilungen aus Börsengängen stehen jetzt im Journal und mindern über die Gebühr die Steuer.' },
+    { type: 'fix', text: 'Stopp- und Gewinnmitnahme-Beine einer gelöschten Order bleiben nicht mehr verwaist liegen; eine entfallene bedingte Order taucht nach einem Neustart nicht wieder auf.' },
+    { type: 'fix', text: 'Börsenneulinge erscheinen sofort im richtigen Index-Segment, nicht erst nach einem Neustart. Verlaufslisten werden beim Neustart nicht mehr gekürzt.' },
+    { type: 'besser', text: 'Neue Prüf-Simulation spielt viele Handelstage mit allen Ereignissen und Neustarts durch und prüft, dass kein Geld und keine Aktie verloren geht.' },
+    { type: 'neu', text: 'Spielleitung: Split von Hand auslösen, Einstellungen unter „Aktiensplit“.' },
+  ] },
+  { version: '0.43.0', date: '2026-12-04', title: 'Erfolge rund ums Firmenleben und Datenpflege', items: [
+    { type: 'neu', text: 'Zwölf neue Erfolge im Abschnitt „Firmenleben“: zum Beispiel für Zuteilungen bei Börsengängen, einen Börsenneuling mit +50 %, eine Abfindung beim Rückzug von der Börse, den rechtzeitigen Ausstieg vor einer Insolvenz („Rettungsboot“) oder einen Leerverkauf auf eine Pleitefirma („Pleitegeier“).' },
+    { type: 'neu', text: 'Datenpflege für lange Laufzeiten: Nachts bei geschlossener Börse werden alte Tagesbalken zu Wochenbalken verdichtet, der Verlauf eingestellter Firmen ausgedünnt, alte Protokolle aufgeräumt und die Datenbankdatei verkleinert. Spieler-Journale, Steuer, Ranglisten und Erfolge bleiben immer erhalten.' },
+    { type: 'besser', text: 'Beim Speichern werden unveränderte Spielstandsteile übersprungen – deutlich weniger Schreiblast auf der SD-Karte.' },
+    { type: 'neu', text: 'Spielleitung: Übersicht der Datenbankgröße mit den größten Tabellen, letzter Wartungslauf, Knopf „Wartung jetzt“ und Einstellungen unter „Datenpflege“.' },
+  ] },
+  { version: '0.42.0', date: '2026-12-04', title: 'Saisonrückblick', items: [
+    { type: 'neu', text: 'Saisonrückblick: Zum Saisonende bekommt jeder Spieler eine persönliche Karte mit Rendite gegen den WIBO-10, Endplatz, Ranglistenverlauf, bestem Trade, größtem Fehlgriff, meistgehandelter Aktie und Erfolgen der Saison.' },
+    { type: 'neu', text: 'Je nach Spielweise vergibt der Rückblick bis zu drei Titel, etwa „Ruhige Hand“, „Daytrader“ oder „Dividendenjäger“.' },
+    { type: 'neu', text: 'Vergangene Saisons bleiben abrufbar; die laufende Saison lässt sich als Zwischenstand ansehen. Erreichbar über Depot, Kontomenü und Fortschritt.' },
+    { type: 'neu', text: 'Mit „Als Bild speichern“ lässt sich die Karte als Bild herunterladen und teilen.' },
+  ] },
   { version: '0.41.0', date: '2026-12-04', title: 'Logo-Pool für neue Firmen und Rückzug von der Börse', items: [
     { type: 'neu', text: 'Börsenneulinge bekommen ein eigenes Logo aus einem Pool von 105 Bildmarken, sieben je Branche. Jede Marke gehört immer nur einer aktiven Firma.' },
     { type: 'neu', text: 'Rückzug von der Börse: Nach einer Insolvenz ohne Sanierung oder nach einer Übernahme mit sehr hoher Annahmequote (Squeeze-out) wird eine Aktie eingestellt. Alle Positionen werden automatisch glattgestellt, Orders, Kursalarme und Merklisten bereinigt, Hebelprodukte abgerechnet.' },

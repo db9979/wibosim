@@ -42,6 +42,7 @@ export class Merger {
     if (!s || s.kind !== 'stock' || s.delisted || s.allDay || !(s.last > 0) || !(s.shares > 0)) return 'nicht handelbar';
     if (this.dealOf(s.symbol)) return 'steckt bereits in einer Fusion';
     if (g.spinoff?.badge?.(s.symbol)) return 'Abspaltung angekündigt';
+    if (g.splits?.pendingOf?.(s.symbol)) return 'Aktiensplit angekündigt';
     if (g.corp?.offers?.some((o) => o.target === s.symbol || o.bidder === s.symbol)) return 'Übernahmeangebot läuft';
     if (s.control && g.day <= s.control.untilDay) return 'wird von einem anderen Konzern beherrscht';
     if (s.ipo && g.day - (s.ipo.day ?? 0) < this.cfg.quarterDays) return 'frisch an der Börse';
@@ -279,7 +280,7 @@ export class Merger {
         g.recordFill({ ts, owner, account: acc.id, symbol: b.symbol, side: sign > 0 ? 'buy' : 'sell', qty: whole, price: r2(cost), fee: 0, realized, kind: 'merger' });
       }
       const fr = cashFraction(acc, sign * frac, B, cost);
-      if (fr.cash) g.recordFill({ ts, owner, account: acc.id, symbol: b.symbol, side: sign > 0 ? 'sell' : 'buy', qty: 0, price: B, fee: 0, realized: fr.realized, kind: 'mergerCash' });
+      if (fr.cash) g.recordFill({ ts, owner, account: acc.id, symbol: b.symbol, side: sign > 0 ? 'sell' : 'buy', qty: 0, price: B, fee: 0, realized: fr.realized, cash: fr.cash, kind: 'mergerCash' });
       realized += fr.realized;
       if (acc.recalls?.length) acc.recalls = acc.recalls.filter((x) => x.symbol !== t.symbol);
       g.markDirty(acc);
@@ -298,7 +299,7 @@ export class Merger {
           + (Math.abs(realized) >= 0.01 ? ` (realisiert ${realized >= 0 ? '+' : '−'}${eur(Math.abs(realized))})` : '')).join('; ');
         g.notify(owner, { kind: 'corporate', title: `Fusion vollzogen: ${t.symbol} → ${b.symbol}`, text: `${lines}. Umtauschverhältnis ${num(r)} : 1, dein Einstand wurde übertragen – der Tausch selbst ist steuerfrei.`, action: { symbol: b.symbol } });
       }
-      if (o.qty > 0) g.achievements?.onEvent?.(owner, 'mergerConverted', { target: t.symbol, buyer: b.symbol, qty: o.qty, ratio: r });
+      if (o.qty > 0) g.achievements?.onEvent?.(owner, 'mergerConverted', { from: t.symbol, to: b.symbol, qty: o.qty, ratio: r });
     }
 
     // ---- ETFs: Korb umtauschen (vor dem Rückzug, damit der NAV nicht auf den eingefrorenen Kurs angewiesen ist)

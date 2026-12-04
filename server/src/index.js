@@ -32,6 +32,7 @@ import { tournamentActions } from './tournaments.js';
 import { ApiKeys, MAX_KEYS, SCOPES } from './apikeys.js';
 import { McpServer } from './mcp.js';
 import { EnergyFeed } from './energydata.js';
+import { Upkeep } from './upkeep.js';
 
 const PORT = Number(process.env.PORT ?? 8086);
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
@@ -64,6 +65,11 @@ const kick = (pid, text) => {
 };
 
 const game = new Game({ store, broadcast, sendTo, isOnline, kick });
+// Datenpflege (upkeep.js): einmal täglich zu ruhiger Zeit alte Daten ausdünnen und die Datenbank verdichten
+const upkeep = new Upkeep(game);
+setInterval(() => {
+  try { const r = upkeep.maybeRun(); if (r) console.log(`[datenpflege] ${Object.entries(r.removed).map(([k, n]) => `${k}: ${n}`).join(', ') || 'nichts zu tun'}${r.vacuum ? ` · ${r.vacuum}` : ''} · ${r.ms} ms`); } catch (e) { console.warn('[datenpflege]', e.message); }
+}, 60_000).unref();
 // Zugangsschlüssel für KI-Agenten (MCP): Kennzeichen „Agent“ in der Rangliste (progress.js)
 const keys = new ApiKeys(store);
 game.agentOf = (pid) => keys.agentActive(pid, game.season.n);
@@ -232,7 +238,7 @@ setInterval(() => { const now = Date.now(); for (const [k, b] of playerBuckets) 
 /** Nur lesende Aktionen – alle anderen sind gegen doppelte Zustellung derselben reqId geschützt */
 const READ_ONLY = new Set(['portfolio', 'journal', 'company', 'chart', 'curve', 'candles', 'calendar', 'briefing', 'leaderboard', 'regulator',
   'parliament', 'government', 'battles', 'liveBattles', 'quests', 'league', 'inbox', 'profile', 'friends', 'comments', 'clans', 'clan',
-  'tournaments', 'me', 'ipoList', 'agmList', 'predictList', 'plan', 'analyses', 'population', 'todo', 'derivs', 'derivQuote', 'dmList', 'dmThread']);
+  'tournaments', 'me', 'ipoList', 'formerList', 'chronicle', 'agmList', 'predictList', 'plan', 'analyses', 'population', 'todo', 'derivs', 'derivQuote', 'dmList', 'dmThread', 'seasonReview']);
 /** Während der Wartung (Neuaufsetzen der Börse) erlaubt: nur lesen, dazu An-/Abmelden und Prüfungen der Bot-Erkennung */
 const MAINT_OK = new Set(['clientEnv', 'humanCheck', 'read', 'todoHide', 'todoUnhide']);
 const maintBlocked = (name) => !!game.maintenance && !READ_ONLY.has(name) && !MAINT_OK.has(name);
@@ -262,6 +268,7 @@ const ACTIONS = {
   cancelAll: (p, m) => { const acc = game.resolveAccount(need(p), m.account); game.ex.cancelAll(acc.id); return {}; },
   portfolio: (p) => portfolioMsg(need(p)),
   journal: (p) => ({ journal: game.journal(need(p)) }),
+  seasonReview: (p, m) => game.seasonReview(need(p), m.season),
   // Markt & Information
   company: (p, m) => { const c = game.company(String(m.symbol), p?.id ?? null); if (p) game.prog.event(p, 'company'); return { company: { ...c, causes: game.causes.view(String(m.symbol)) } }; },
   chart: (p, m) => ({ chart: game.chartRange(String(m.symbol ?? ''), String(m.range ?? '1M')) }),
@@ -270,6 +277,8 @@ const ACTIONS = {
   candles: (p, m) => { const s = game.stocks.get(String(m.symbol)); if (!s) throw new Error('Unbekannt'); return { candles: s.candles }; },
   calendar: (p) => ({ calendar: game.calendar(p ?? null) }),
   indexDetail: (p, m) => ({ index: game.indices.detail(String(m.id ?? 'WIBO10')) }),
+  formerList: () => ({ former: game.formerCompanies() }),
+  chronicle: (p, m) => ({ chronicle: game.chronicle.view(String(m.symbol ?? ''), Math.min(200, Math.max(1, Number(m.limit) || 60))) }),
   dayDates: () => ({ days: game.dayDates() }),
   // Hebelprodukte (Optionsscheine, Turbos) – Handel nur mit dem Emittenten
   derivs: (p, m) => ({ derivs: game.derivs.list(String(m.symbol ?? ''), p ?? null) }),
@@ -546,7 +555,7 @@ app.post('/api/admin/invites', admin, wrap((req) => {
 }));
 app.get('/api/admin/overview', admin, wrap(() => ({
   players: game.adminPlayers(), online: clients.size, season: game.season, day: game.day, phase: game.phaseView(),
-  macro: game.econ.publicMacro(), cases: game.cases.slice(0, 100), symbols: game.listed().map((s) => s.symbol), delisted: game.delist.view().history,
+  macro: game.econ.publicMacro(), cases: game.cases.slice(0, 100), symbols: game.listed().map((s) => s.symbol), delisted: game.delist.view().history, splits: game.splits.adminView(),
   stockSymbols: [...game.stocks.values()].filter((s) => s.kind === 'stock' && !s.delisted).map((s) => s.symbol), scenarios: scenarioList(),
   scenario: game.season.scenario, government: game.gov.view(), corporate: { offers: game.corp.offers.map((o) => game.corp.offerView(o)), trials: game.corp.trials },
   corpActions: { spinoff: game.spinoff.adminView(), merger: game.merger.adminView() },
@@ -632,6 +641,12 @@ app.post('/api/admin/prehistory', admin, wrap((req) => {
 }));
 // Sicherungen: herunterladen und wiederherstellen
 app.get('/api/admin/backups', admin, wrap(() => store.backupList()));
+// Datenpflege: Größe, größte Tabellen, letzter Lauf; „Wartung jetzt“ (mit Audit-Eintrag)
+app.get('/api/admin/upkeep', admin, wrap(() => upkeep.view()));
+app.post('/api/admin/upkeep/run', admin, wrap((req) => {
+  const r = upkeep.run({ by: req.player.name, force: true });
+  return { run: r, view: upkeep.view() };
+}));
 app.get('/api/admin/backups/:name', admin, (req, res) => {
   let file;
   try { file = store.backupPath(req.params.name); } catch (e) { return res.status(404).json({ error: e.message }); }
@@ -647,6 +662,7 @@ app.post('/api/admin/backups/restore', admin, wrap((req) => {
   const before = store.backup(`vor-wiederherstellen-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}`);
   store.restore(name);
   game.reload();
+  upkeep.reload();
   keys.reload(); mcp.sessions.clear();
   game.rivals.mind.setLlm(llm); game.pop.setLlm(llm);
   store.audit(req.player.name, 'backupRestore', { file: name, before });

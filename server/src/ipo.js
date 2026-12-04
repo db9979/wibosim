@@ -267,8 +267,11 @@ export class Ipo {
       pos.avgCost = (pos.avgCost * pos.qty + cost) / (pos.qty + got);
       pos.qty += got;
       acc.trades = (acc.trades ?? 0) + 1;
+      // Buchung wie ein Kauf: Journal, Steuer (Gebühr als Anschaffungsnebenkosten), Meldeschwellen
+      g.recordFill({ ts: g.clock.now(), owner: pid, account: acc.id, symbol: x.symbol, side: 'buy', qty: got, price: x.price, fee, realized: 0, kind: 'ipo' });
       g.markDirty(acc);
       x.allocated[pid] = got;
+      g.achievements?.onEvent?.(acc, 'ipoSubscribed', { id: x.id, symbol: x.symbol, qty: got, price: x.price });
       g.notify(pid, { kind: 'ipo', title: `Zuteilung ${x.name}: ${got} Aktien`, text: `${got} von ${q} gezeichneten Aktien zu ${fmt(x.price)} € (${Math.round(quota * 100)} %). Erster Handel heute in der Eröffnungsauktion.` });
     }
     for (const pid of Object.keys(want)) if (!x.allocated[pid]) g.notify(pid, { kind: 'ipo', title: `Keine Zuteilung bei ${x.name}`, text: 'Der Börsengang war stark überzeichnet oder dein Guthaben reichte nicht.' });
@@ -290,6 +293,7 @@ export class Ipo {
     this.state.history.unshift({ ...this.#summary(x), ts: Date.now() });
     this.state.history = this.state.history.slice(0, 20);
     const txt = `Erstnotiz: ${x.name} (${x.symbol}) startet heute an der Börse – Ausgabepreis ${fmt(x.price)} €, ${x.ratio.toFixed(1).replace('.', ',')}-fach gezeichnet`;
+    g.chronicle?.add?.(x.symbol, { kind: 'ipo', title: `Börsengang zu ${fmt(x.price)} €`, text: `${x.ratio.toFixed(1).replace('.', ',')}-fach gezeichnet, Preisspanne ${fmt(x.lo)}–${fmt(x.hi)} €`, data: { price: x.price } });
     g.addNews({ id: `ipo-l-${x.id}`, title: txt, source: 'Börse', real: false, sentiment: 0.05, sectors: [x.sector], symbol: x.symbol, ts: Date.now() }, false);
     g.log('market', txt);
     g.metaDirty = true;
@@ -310,8 +314,9 @@ export class Ipo {
     Object.assign(s, { last: price, prevClose: price, close: price, open: price, high: price, low: price, refAuction: price, seeded: true });
     g.stocks.set(s.symbol, s);
     SECTOR_OF[s.symbol] = s.sector;
+    g.indices?.onListed?.(s.symbol);
     s.fv = g.econ.fv(s);
-    s.fair = fair ?? price * Math.exp(Math.log(s.fv / price) * 0.6);
+    s.fair = fair ??price * Math.exp(Math.log(s.fv / price) * 0.6);
     s.hDay = hDay;          // erste Handelstage schwanken stärker
     updateAnalysts(s, s.fv);
     this.state.listed.push(def);

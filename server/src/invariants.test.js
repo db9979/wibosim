@@ -13,7 +13,10 @@ process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-inv-'));
 const { settings } = await import('./settings.js');
 const { Store } = await import('./store.js');
 const { Game } = await import('./game.js');
-const { isBot } = await import('./exchange.js');
+// Hauptbuch, Invarianten und Neustart-Vergleich teilen sich alle Prüf-Simulationen (test/simkit.js, Geldregeln dort)
+const { rng, instrument, checkAll, accountsState } = await import('../test/simkit.js');
+const checkInvariants = (g, L, where) => checkAll(g, L, where);
+const snapshot = accountsState;
 
 Object.assign(settings.game, {
   rivalsEnabled: false,   // Rivalen entscheiden mit Math.random – der Belastungstest soll reproduzierbar bleiben (eigene Tests: rivals.test.js)
@@ -21,148 +24,6 @@ Object.assign(settings.game, {
   recallsEnabled: true, lendNotional: 200_000, seasonDays: 365, fundFeeRate: 0.02, cancelFee: 0.1,
 });
 settings.news.enabled = false;
-
-// reproduzierbarer Zufall für die Spieleraktionen (die Engine selbst nutzt Math.random)
-function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
-
-const POS_KINDS = new Set(['trade', 'auction', 'tender', 'fundclose']);
-const FEE_KINDS = new Set(['trade', 'auction', 'cancel', 'borrow', 'fundfee']);
-
-/** Beobachter: zählt jede Buchung mit und führt ein unabhängiges Hauptbuch */
-function instrument(g) {
-  const L = {
-    pos: new Map(),       // accId -> {sym: qty} aus den Fills
-    fees: new Map(),      // accId -> Summe Gebühren aus den Fills
-    botNet: {},           // sym -> Nettobestand der Bots (aus den Trades des Orderbuchs)
-    sink: {},             // sym -> Stück, die das System verlassen haben (Andienung, Fondsauflösung, gelöschte Konten)
-    money: 0,             // erwartete Summe aller Kontostände
-    fills: [],
-    trades: [],
-  };
-  const pos = (id) => { if (!L.pos.has(id)) L.pos.set(id, {}); return L.pos.get(id); };
-  const orig = g.recordFill.bind(g);
-  g.recordFill = (f) => {
-    L.fills.push(f);
-    const sgn = f.side === 'buy' ? 1 : f.side === 'sell' ? -1 : 0;
-    if (POS_KINDS.has(f.kind)) {
-      const p = pos(f.account);
-      p[f.symbol] = (p[f.symbol] ?? 0) + sgn * f.qty;
-      if (f.kind === 'tender' || f.kind === 'fundclose') L.sink[f.symbol] = (L.sink[f.symbol] ?? 0) - sgn * f.qty;
-    }
-    if (FEE_KINDS.has(f.kind) && (f.side === 'buy' || f.side === 'sell' || f.side === 'fee')) L.fees.set(f.account, (L.fees.get(f.account) ?? 0) + f.fee);
-    // Geldfluss in/aus dem System (Überträge zwischen Konten – Fondsein-/auszahlung, Verwaltungsgebühr – sind neutral)
-    if (f.kind === 'trade' || f.kind === 'auction') L.money += -sgn * f.qty * f.price - f.fee;
-    else if (f.kind === 'tender' || f.kind === 'fundclose') L.money += -sgn * f.qty * f.price;
-    else if (f.kind === 'dividend' || f.kind === 'coupon') L.money += f.realized;
-    else if (['cancel', 'borrow', 'fine', 'party', 'lobby'].includes(f.kind)) L.money -= f.fee;
-    else if (f.kind === 'tax') L.money += f.realized;   // Abgeltungsteuer: Einbehalt (realized < 0) bzw. Erstattung
-    return orig(f);
-  };
-  // Bot-Seite jeder Ausführung direkt am Orderbuch mitzählen
-  for (const s of g.stocks.values()) {
-    const book = s.book;
-    const tally = (r) => { for (const t of r.trades) { if (process.env.INV_DEBUG && (!isBot(t.buyerId) || !isBot(t.sellerId))) L.trades.push({ ...t, bo: null, so: null, n: L.fills.length }); if (isBot(t.buyerId)) L.botNet[s.symbol] = (L.botNet[s.symbol] ?? 0) + t.qty; if (isBot(t.sellerId)) L.botNet[s.symbol] = (L.botNet[s.symbol] ?? 0) - t.qty; } return r; };
-    const sub = book.submit.bind(book), unc = book.uncross.bind(book);
-    book.submit = (...a) => tally(sub(...a));
-    book.uncross = (...a) => tally(unc(...a));
-  }
-  // gelöschte Konten (Battle-Ende, Clan-Auflösung): Restbestände verlassen das System, Geld ebenso
-  const del = g.battleAccounts.delete.bind(g.battleAccounts);
-  g.battleAccounts.delete = (id) => {
-    const acc = g.battleAccounts.get(id);
-    if (acc) {
-      for (const [sym, p] of Object.entries(acc.positions)) L.sink[sym] = (L.sink[sym] ?? 0) + p.qty;
-      L.money -= acc.cash;
-      L.pos.delete(id);
-    }
-    return del(id);
-  };
-  const set = g.battleAccounts.set.bind(g.battleAccounts);
-  g.battleAccounts.set = (id, acc) => { if (!g.battleAccounts.has(id)) L.money += acc.cash; return set(id, acc); };
-  L.money = g.allAccounts().reduce((a, x) => a + x.cash, 0);
-  return L;
-}
-
-const fin = (x, what) => assert.ok(Number.isFinite(x), `${what} ist nicht endlich: ${x}`);
-
-function checkInvariants(g, L, where) {
-  const accs = g.allAccounts();
-  // 1) keine NaN/Infinity, ganzzahlige Bestände, keine Shorts in Long-only-Konten
-  let money = 0;
-  for (const a of accs) {
-    fin(a.cash, `${where}: Cash ${a.id}`); fin(a.fees ?? 0, `${where}: Gebühren ${a.id}`); fin(a.realized ?? 0, `${where}: realisiert ${a.id}`);
-    fin(a.borrowAccrued ?? 0, `${where}: Leihgebühr ${a.id}`);
-    money += a.cash;
-    for (const [sym, p] of Object.entries(a.positions)) {
-      assert.ok(Number.isInteger(p.qty) && p.qty !== 0, `${where}: Bestand ${a.id} ${sym} = ${p.qty}`);
-      fin(p.avgCost, `${where}: Einstand ${a.id} ${sym}`);
-      if (a.rules?.noShort) assert.ok(p.qty > 0, `${where}: Short im Long-only-Konto ${a.id} ${sym} ${p.qty}`);
-      assert.ok(g.stocks.has(sym), `${where}: unbekanntes Symbol ${sym}`);
-    }
-    if (a.kind === 'fund') {
-      fin(a.totalUnits, `${where}: Fondsanteile`);
-      const sum = Object.values(a.units).reduce((x, u) => x + u, 0);
-      assert.ok(Math.abs(sum - a.totalUnits) < 1e-3, `${where}: Anteile ${sum} ≠ ${a.totalUnits}`);
-      for (const u of Object.values(a.units)) assert.ok(u > 0 && Number.isFinite(u), `${where}: Anteil ${u}`);
-    }
-    // 2) Bestand je Konto = Summe der gebuchten Fills
-    const led = L.pos.get(a.id) ?? {};
-    for (const sym of new Set([...Object.keys(led), ...Object.keys(a.positions)])) {
-      assert.equal(a.positions[sym]?.qty ?? 0, led[sym] ?? 0, `${where}: Bestand ${a.id} ${sym} passt nicht zu den Fills`);
-    }
-    // 3) Gebühren = Summe der gebuchten Gebühren
-    const fees = L.fees.get(a.id) ?? 0;
-    assert.ok(Math.abs((a.fees ?? 0) - fees) < 1e-6, `${where}: Gebühren ${a.id} ${a.fees} ≠ ${fees}`);
-  }
-  // 4) Geld: Summe aller Konten = Startgeld + Zu-/Abflüsse aus Trades mit Bots, Gebühren, Dividenden …
-  assert.ok(Math.abs(money - L.money) < 1e-4 * Math.max(1, Math.abs(L.money)) + 0.01, `${where}: Geldmenge ${money} ≠ ${L.money}`);
-  // 5) Stückzahlen je Instrument: Spieler + Bots + abgeflossen = 0
-  for (const s of g.stocks.values()) {
-    let held = 0;
-    for (const a of accs) held += a.positions[s.symbol]?.qty ?? 0;
-    if (process.env.INV_DEBUG && held + (L.botNet[s.symbol] ?? 0) + (L.sink[s.symbol] ?? 0) !== 0) {
-      console.log('TRADES', where, held, L.botNet[s.symbol], L.sink[s.symbol]); for (const t of L.trades.filter((t) => t.symbol === s.symbol).slice(-12)) console.log('T', t.id, t.buyerId, t.sellerId, t.qty, t.price, t.auction, 'n', t.n);
-      for (const f of L.fills.filter((f) => f.symbol === s.symbol).slice(-12)) console.log('F', f.account, f.side, f.qty, f.price, f.kind); for (const [sym, p] of Object.entries({})) void sym;
-    }
-    assert.equal(held + (L.botNet[s.symbol] ?? 0) + (L.sink[s.symbol] ?? 0), 0, `${where}: Stückzahl ${s.symbol} nicht erhalten`);
-  }
-  // 6) Orderbuch: Indizes konsistent, sortiert, keine Waisen
-  for (const s of g.stocks.values()) {
-    const b = s.book;
-    const listed = [...b.bids, ...b.asks];
-    assert.equal(listed.length, b.orders.size, `${where}: ${s.symbol} Buch/Index`);
-    let owned = 0;
-    for (const set of b.byOwner.values()) owned += set.size;
-    assert.equal(owned, b.orders.size, `${where}: ${s.symbol} Besitzerindex`);
-    for (const o of listed) {
-      assert.equal(b.orders.get(o.id), o, `${where}: Order ${o.id} fehlt im Index`);
-      assert.ok(['open', 'partial'].includes(o.status), `${where}: Order ${o.id} im Buch mit Status ${o.status}`);
-      assert.ok(o.filled < o.qty, `${where}: ausgeführte Order ${o.id} im Buch`);
-      if (!isBot(o.ownerId)) assert.ok(g.account(o.ownerId), `${where}: Order ${o.id} ohne Konto`);
-    }
-    for (let i = 1; i < b.bids.length; i++) if (b.bids[i].type === 'limit' && b.bids[i - 1].type === 'limit') assert.ok(b.bids[i - 1].price >= b.bids[i].price, `${where}: Bids unsortiert`);
-    for (let i = 1; i < b.asks.length; i++) if (b.asks[i].type === 'limit' && b.asks[i - 1].type === 'limit') assert.ok(b.asks[i - 1].price <= b.asks[i].price, `${where}: Asks unsortiert`);
-    if (g.ex.isContinuous(s)) {
-      const bb = b.bestBid(), ba = b.bestAsk();
-      if (bb && ba) assert.ok(bb < ba, `${where}: ${s.symbol} Buch gekreuzt ${bb} ≥ ${ba}`);
-    }
-    fin(s.last, `${where}: Kurs ${s.symbol}`);
-    assert.ok(s.last > 0, `${where}: Kurs ${s.symbol} ≤ 0`);
-  }
-  for (const c of g.ex.condOrders) assert.ok(g.account(c.accountId), `${where}: bedingte Order ${c.id} ohne Konto`);
-}
-
-function snapshot(g) {
-  const accs = {};
-  for (const a of g.allAccounts()) {
-    accs[a.id] = {
-      cash: a.cash, fees: a.fees, realized: a.realized, locked: !!a.locked, units: a.units ?? null, totalUnits: a.totalUnits ?? null,
-      positions: Object.fromEntries(Object.entries(a.positions).map(([k, p]) => [k, { qty: p.qty, avgCost: p.avgCost }])),
-      orders: g.ex.ordersOf(a.id).map((o) => `${o.kind}:${o.id}:${o.symbol}:${o.side}:${o.qty}:${o.filled ?? ''}:${o.price ?? o.trigger ?? ''}`).sort(),
-    };
-  }
-  return accs;
-}
 
 test('Belastungstest: Geld, Bestände, Gebühren und Orderbuch bleiben über viele Handelstage konsistent', { timeout: 240_000 }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-inv-g-'));
@@ -174,7 +35,7 @@ test('Belastungstest: Geld, Bestände, Gebühren und Orderbuch bleiben über vie
   const N = 14;
   const players = [];
   for (let i = 0; i < N; i++) players.push((await g.register({ name: `Spieler${i}`, password: 'geheim123' })).player);
-  let L = instrument(g);
+  const L = instrument(g, { debug: !!process.env.INV_DEBUG });
   const seen = {};
   const watch = (gg) => { const log = gg.log.bind(gg); gg.log = (kind, text, extra) => { seen[kind] = (seen[kind] ?? 0) + 1; return log(kind, text, extra); }; };
   watch(g);
@@ -270,18 +131,16 @@ test('Belastungstest: Geld, Bestände, Gebühren und Orderbuch bleiben über vie
       store = new Store(dir);
       g = new Game({ store, now: () => clock.t });
       assert.deepEqual(snapshot(g), before, 'Neustart verändert Salden, Bestände oder Orders');
-      // Hauptbuch auf das neue Spielobjekt übertragen
-      const old = L;
-      L = instrument(g);
-      Object.assign(L, { pos: old.pos, fees: old.fees, botNet: old.botNet, sink: old.sink, money: old.money });
+      // Hauptbuch an das neue Spielobjekt hängen
+      L.attach(g);
       watch(g);
       for (let i = 0; i < players.length; i++) players[i] = g.players.get(players[i].id);
       checkInvariants(g, L, `nach Neustart ${steps}`);
     }
   }
-  if (process.env.INV_DEBUG) { const k = {}; for (const f of L.fills) k[f.kind] = (k[f.kind] ?? 0) + 1; console.log({ steps, day: g.day, kinds: k, errors: Object.fromEntries(errors), battles: g.bat.list.length, offers: g.corp.history.length, seen }); }
-  assert.ok(L.fills.length > 200, `zu wenige Ausführungen (${L.fills.length})`);
-  assert.ok(L.fills.some((f) => f.kind === 'borrow'), 'Leihgebühren gebucht');
+  if (process.env.INV_DEBUG) { console.log({ steps, day: g.day, kinds: L.kinds, errors: Object.fromEntries(errors), battles: g.bat.list.length, offers: g.corp.history.length, seen }); }
+  assert.ok(L.nFills > 200, `zu wenige Ausführungen (${L.nFills})`);
+  assert.ok(L.kinds.borrow > 0, 'Leihgebühren gebucht');
   // Abschluss: Speichern und Neustart liefert identische Salden
   g.flush(true);
   const before = snapshot(g);

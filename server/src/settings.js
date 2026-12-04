@@ -161,6 +161,15 @@ const GAME_SCHEMA = {
   delistInsolvencyProb: [num('DELIST_PROB', process.env.NODE_ENV === 'test' ? 0 : 0.15), { group: 'Börsenrückzug', label: 'Sonst: Wahrscheinlichkeit, dass die Gläubiger eine Sanierung ablehnen', unit: 'Anteil', min: 0, max: 1 }],
   delistTakeover:       [process.env.NODE_ENV !== 'test', { group: 'Börsenrückzug', label: 'Squeeze-out: Nach einer Übernahme mit sehr hoher Annahmequote werden die restlichen Aktionäre abgefunden und die Aktie von der Börse genommen' }],
   squeezeOutPct:        [90, { group: 'Börsenrückzug', label: 'Squeeze-out ab Anteil des Bieters nach dem Angebot', unit: '%', min: 75, max: 100 }],
+  // Aktiensplit und Zusammenlegung (splits.js); in Tests ohne Zufall
+  splitsEnabled:        [true, { group: 'Aktiensplit', label: 'Unternehmen mit sehr hohem Kurs teilen ihre Aktien (Split), Pennystocks legen sie zusammen' }],
+  splitThreshold:       [400, { group: 'Aktiensplit', label: 'Split möglich, wenn der Schlusskurs über dieser Schwelle liegt', unit: '€', min: 50, max: 100_000 }],
+  splitDays:            [5, { group: 'Aktiensplit', label: 'Dafür nötige Handelstage in Folge über der Schwelle (bzw. unter der Pennystock-Grenze)', unit: 'Handelstage', min: 1, max: 60 }],
+  splitProb:            [num('SPLIT_PROB', process.env.NODE_ENV === 'test' ? 0 : 0.3), { group: 'Aktiensplit', label: 'Wahrscheinlichkeit einer Ankündigung je Handelstag, sobald die Bedingung erfüllt ist', unit: 'Anteil', min: 0, max: 1 }],
+  splitLeadDays:        [3, { group: 'Aktiensplit', label: 'Zeit zwischen Ankündigung und Wirksamkeit (wirksam immer zum Handelsbeginn)', unit: 'Handelstage', min: 1, max: 20 }],
+  splitAnnounceEffect:  [1, { group: 'Aktiensplit', label: 'Kursreaktion auf die Ankündigung (Split positiv, Zusammenlegung negativ; der Split selbst ändert den Wert nicht)', unit: '%', min: 0, max: 5 }],
+  reverseSplitBelow:    [1, { group: 'Aktiensplit', label: 'Zusammenlegung, wenn der Schlusskurs unter dieser Grenze liegt (0 = nie)', unit: '€', min: 0, max: 10 }],
+  splitNoticeDays:      [5, { group: 'Aktiensplit', label: 'Hinweis im Depot nach einem Split', unit: 'Handelstage', min: 0, max: 30 }],
   markLockDays:    [0, { group: 'Börsengänge', label: 'Sperrzeit, bevor das Logo einer von der Börse genommenen Firma neu vergeben wird (0 = eine Saison)', unit: 'Handelstage', min: 0, max: 365 }],
   rivalsEnabled:   [process.env.RIVALS !== 'off', { group: 'Rivalen', label: 'Computergesteuerte Rivalen mit eigenem Charakter' }],
   rivalsTarget:    [num('RIVALS_TARGET', 8), { group: 'Rivalen', label: 'Auffüllen bis Teilnehmerzahl (Menschen + Rivalen)', unit: 'Spieler', min: 0, max: 100 }],
@@ -219,11 +228,27 @@ const SMTP_SCHEMA = {
   baseUrl: [process.env.BASE_URL ?? 'http://192.168.178.21:8086', { group: 'E-Mail', label: 'Adresse des Spiels (für Links)', url: true }],
 };
 
-export const SCHEMA = { game: GAME_SCHEMA, news: NEWS_SCHEMA, smtp: SMTP_SCHEMA, energy: ENERGY_SCHEMA };
+// Datenpflege (upkeep.js): alte Daten ausdünnen und die Datenbank verdichten – für lange Laufzeit auf SD-Karten.
+// Journal, Steuer, Ranglisten und Erfolge der Spieler werden nie gelöscht.
+const UPKEEP_SCHEMA = {
+  enabled:            [process.env.UPKEEP !== 'off', { group: 'Datenpflege', label: 'Tägliche Datenpflege (alte Daten ausdünnen, Datenbank verdichten) – läuft nur bei geschlossener Börse' }],
+  hour:               [num('UPKEEP_HOUR', 3), { group: 'Datenpflege', label: 'Uhrzeit der Datenpflege (Zeitzone der Börse; im Turbo einmal je Handelstag nach Börsenschluss)', unit: 'Uhr', min: 0, max: 23 }],
+  barsWeeklyDays:     [756, { group: 'Datenpflege', label: 'Tagesbalken älter als … zu Wochenbalken verdichten (0 = nie; mindestens 420, damit Jahres- und Indexverläufe unberührt bleiben)', unit: 'Handelstage', min: 0, max: 10_000 }],
+  delistedWeeklyDays: [60, { group: 'Datenpflege', label: 'Kursverlauf von der Börse genommener Aktien nach … auf Wochenwerte verdichten (0 = nie)', unit: 'Handelstage', min: 0, max: 2000 }],
+  auditDays:          [365, { group: 'Datenpflege', label: 'Audit-Log: Einträge löschen nach (0 = nie)', unit: 'Tagen', min: 0, max: 3650 }],
+  deletedDays:        [30, { group: 'Datenpflege', label: 'Gelöschte Kommentare und Nachrichten endgültig entfernen nach (0 = nie)', unit: 'Tagen', min: 0, max: 3650 }],
+  reportsDays:        [365, { group: 'Datenpflege', label: 'Erledigte Meldungen (Nachrichten) entfernen nach (0 = nie)', unit: 'Tagen', min: 0, max: 3650 }],
+  dmDays:             [0, { group: 'Datenpflege', label: 'Private Nachrichten zwischen Spielern löschen nach (0 = nie)', unit: 'Tagen', min: 0, max: 3650 }],
+  rivalFillSeasons:   [2, { group: 'Datenpflege', label: 'Journal der Rivalen: nur die letzten … Saisons behalten (0 = alles; Spieler-Journale bleiben immer)', unit: 'Saisons', min: 0, max: 100 }],
+  orphanFills:        [true, { group: 'Datenpflege', label: 'Journal gelöschter Konten entfernen' }],
+  vacuumDays:         [30, { group: 'Datenpflege', label: 'Datenbank vollständig neu schreiben (VACUUM) höchstens alle (0 = nie; frei gewordener Platz wird sonst täglich schrittweise zurückgegeben)', unit: 'Tage', min: 0, max: 365 }],
+};
+
+export const SCHEMA = { game: GAME_SCHEMA, news: NEWS_SCHEMA, smtp: SMTP_SCHEMA, energy: ENERGY_SCHEMA, upkeep: UPKEEP_SCHEMA };
 const defaultsOf = (schema) => Object.fromEntries(Object.entries(schema).map(([k, [d]]) => [k, Array.isArray(d) ? [...d] : d]));
 
 /** Live-Objekt – die Engine liest bei jedem Tick daraus. */
-export const settings = { game: defaultsOf(GAME_SCHEMA), news: defaultsOf(NEWS_SCHEMA), smtp: defaultsOf(SMTP_SCHEMA), energy: defaultsOf(ENERGY_SCHEMA) };
+export const settings = { game: defaultsOf(GAME_SCHEMA), news: defaultsOf(NEWS_SCHEMA), smtp: defaultsOf(SMTP_SCHEMA), energy: defaultsOf(ENERGY_SCHEMA), upkeep: defaultsOf(UPKEEP_SCHEMA) };
 
 const MASK = '••••••';                     // Anzeige gespeicherter Geheimnisse im Admin-Menü
 const mask = (v) => (v ? MASK : '');

@@ -45,6 +45,7 @@ const B = {
   auction: ['timer', 'grey', 'Auktion'],
   election: ['ballot', 'violet', 'Wahl'],
   rating: ['scales', 'orange', 'Rating'],
+  split: ['pie', 'violet', 'Aktiensplit'],
   expiry: ['hourglass', 'red', 'Fälligkeit'],
   // Seitenköpfe (Termine & Briefing)
   calendar: ['calendar', 'red', 'Termine'],

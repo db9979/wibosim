@@ -17,6 +17,7 @@ import { SCENARIOS, applyScenario, pickScenario } from './scenarios.js';
 import { Ipo } from './ipo.js';
 import { MarkPool } from './markpool.js';
 import { Agm } from './agm.js';
+import { SeasonReview } from './seasonreview.js';
 import { Predict } from './predict.js';
 import { AfterHours } from './afterhours.js';
 import { Analyses } from './analyses.js';
@@ -40,7 +41,7 @@ import { Clubs } from './clubs.js';
 import { Tournaments } from './tournaments.js';
 import { Rivals } from './rivals.js';
 import { Sessions, hashPw, checkPw } from './auth.js';
-import { ACHIEVEMENTS, checkAchievements } from './achievements.js';
+import { ACHIEVEMENTS, checkAchievements, AchievementHooks } from './achievements.js';
 import * as reports from './reports.js';
 import { Todos } from './todo.js';
 import { Derivs } from './derivatives.js';
@@ -51,6 +52,8 @@ import { Holdings } from './holdings.js';
 import { Delist } from './delist.js';
 import { Spinoff } from './spinoff.js';
 import { Merger } from './merger.js';
+import { Splits, parseRatio, splitRatioFor, reverseRatioFor } from './splits.js';
+import { Chronicle } from './chronicle.js';
 import { rnd, clamp, fmt, uid, cleanText, safeUrl } from './util.js';
 
 const DAY = 86_400_000;
@@ -175,7 +178,11 @@ export class Game {
     this.marks = new MarkPool(this, meta.marks);
     this.marks.migrate();
     this.delist = new Delist(this, meta.delist);
+    this.chronicle = new Chronicle(this, meta.chronicle);   // Firmenchronik (chronicle.js)
+    this.splits = new Splits(this, meta.splits);            // Aktiensplit / Zusammenlegung (splits.js)
+    this.pendingBarScales = [];                             // Tagesbalken, die mit dem nächsten Speichern bereinigt werden (Split)
     this.agm = new Agm(this, meta.agm);
+    this.review = new SeasonReview(this, meta.review);
     this.predict = new Predict(this, meta.predict);
     this.after = new AfterHours(this, meta.after);
     this.analyses = new Analyses(this, meta.analyses);
@@ -183,6 +190,8 @@ export class Game {
     this.pop = new Population(this, meta.pop);
     this.sessions = new Sessions(data.sessions);
     this.todo = new Todos(this);
+    // Ereignis-Haken für Erfolge aus dem Firmenleben (Börsengang, Split, Abspaltung, Fusion, Rückzug, Insolvenz)
+    this.achievements = new AchievementHooks(this);
 
     [...this.stocks.values()].forEach((s, idx) => {
       // ältere Spielstände: Bilanz und Rating werden beim Laden erzeugt (credit.js)
@@ -207,6 +216,8 @@ export class Game {
     this.etfs.init();
     this.tax = new Tax(this);
     this.holdings = new Holdings(this);
+    // alte Spielstände: Firmenchronik einmalig aus vorhandenen Daten zurückfüllen
+    try { this.chronicle.backfill(); } catch (e) { console.warn('[chronik]', e.message); }
 
     // Orders wiederherstellen (Buch + bedingte Orders)
     for (const o of data.orders) {
@@ -271,8 +282,9 @@ export class Game {
       stocks[s.symbol] = {
         fair: s.fair, last: s.last, prevClose: s.prevClose, close: s.close, open: s.open, high: s.high, low: s.low,
         volume: s.volume, turnover: s.turnover, turnoverAvg: s.turnoverAvg, hDay: s.hDay, mis: s.mis, imp: s.imp, mmInv: s.mmInv,
-        fund: s.fund, candles: s.candles.slice(-300), refAuction: s.refAuction, lastAuction: s.lastAuction, lend: s.lend, flowPrev: s.flowPrev,
+        fund: s.fund, candles: s.delisted ? [] : s.candles.slice(-300),   // eingestellte Werte: Intraday-Kerzen nicht mehr mitschleppen (Tageskerzen liegen in der DB) refAuction: s.refAuction, lastAuction: s.lastAuction, lend: s.lend, flowPrev: s.flowPrev,
         shares: s.shares, asset: s.asset, control: s.control, delisted: s.delisted ?? null,
+        ...(s.splitF && s.splitF !== 1 ? { splitF: s.splitF } : {}),
       };
     }
     return {
@@ -284,7 +296,7 @@ export class Game {
       econ: { cbExpect: this.econ.cbExpect, cbAt: this.econ.cbAt, lastDecision: this.econ.lastDecision, cascades: this.econ.cascades },
       assets: { foreignRate: this.assets.foreignRate }, corp: this.corp.snapshot(), credit: this.credit.snapshot(), gov: this.gov.snapshot(),
       pol: this.pol.snapshot(), bat: this.bat.snapshot(), prog: this.prog.snapshot(),
-      clubs: this.clubs.snapshot(), tour: this.tour.snapshot(), rivals: this.rivals.snapshot(), ipo: this.ipo.snapshot(), delist: this.delist.snapshot(), spinoff: this.spinoff.snapshot(), merger: this.merger.snapshot(), marks: this.marks.snapshot(), agm: this.agm.snapshot(), predict: this.predict.snapshot(), after: this.after.snapshot(), analyses: this.analyses.snapshot(), causes: this.causes.snapshot(), pop: this.pop.snapshot(), energy: this.energy.snapshot(),
+      clubs: this.clubs.snapshot(), tour: this.tour.snapshot(), rivals: this.rivals.snapshot(), ipo: this.ipo.snapshot(), delist: this.delist.snapshot(), splits: this.splits.snapshot(), chronicle: this.chronicle.snapshot(), spinoff: this.spinoff.snapshot(), merger: this.merger.snapshot(), marks: this.marks.snapshot(), agm: this.agm.snapshot(), review: this.review.snapshot(), predict: this.predict.snapshot(), after: this.after.snapshot(), analyses: this.analyses.snapshot(), causes: this.causes.snapshot(), pop: this.pop.snapshot(), energy: this.energy.snapshot(),
       ex: { nextCondId: this.ex.nextCondId, marketHaltLevel: this.ex.marketHaltLevel }, derivs: this.derivs.snapshot(), indices: this.indices.snapshot(),
     };
   }
@@ -300,14 +312,16 @@ export class Game {
     w.fills = this.pendingFills.splice(0);
     w.deletedPlayers = [...this.deletedPlayers];
     w.deletedAccounts = [...this.deletedAccounts];
+    w.barScales = this.pendingBarScales.splice(0);   // Split: Tagesbalken bereinigen – in derselben Transaktion wie der Meta-Stand
     const now = Date.now();
-    const withMeta = force || this.metaDirty || now - this.lastMetaAt > 60_000;
+    const withMeta = force || this.metaDirty || w.barScales.length > 0 || now - this.lastMetaAt > 60_000;
     if (withMeta) w.meta = this.metaSnapshot();
     try {
       this.store.write(w);
     } catch (e) {
       // Transaktion zurückgerollt: nichts verwerfen, der nächste Takt schreibt alles erneut
       this.pendingFills.unshift(...w.fills);
+      this.pendingBarScales.unshift(...w.barScales);
       this.sessions.pendingSet.unshift(...w.sessions); this.sessions.pendingDel.unshift(...w.deletedSessions); this.sessions.pendingDelPlayers.unshift(...w.deletedSessionsOf);
       if (withMeta) this.metaDirty = true;
       throw e;
@@ -339,7 +353,7 @@ export class Game {
     return {
       cash: c, positions: {}, realized: 0, fees: 0, trades: 0, peakEquity: c, wasDown20: false, locked: false,
       recalls: [], borrowAccrued: 0, derivs: {}, dayStartEquity: c, weekStartEquity: c, eqHist: [], marginWarned: false, dayStats: null,
-      tax: freshTax(), stakes: {},   // Steuerjahr = Saison; gemeldete Beteiligungsschwellen
+      tax: freshTax(), stakes: {}, seasonOrders: 0, seasonTrack: null, seasonAch: null,   // Steuerjahr = Saison; gemeldete Beteiligungsschwellen
     };
   }
 
@@ -385,8 +399,12 @@ export class Game {
   /** Laufzeitobjekt eines Wertpapiers (feste Werte, Börsengänge); sv = gespeicherter Stand */
   makeStock(c, sv = null) {
     const price = sv?.last ?? c.price;
+    // Aktiensplits (splits.js): Gesamtfaktor seit der Erstnotiz – Ausgangskurs, Ausgangszahl und Ausgabepreis bereinigen
+    const F = sv?.splitF > 0 ? sv.splitF : 1;
     return {
       ...c,
+      ...(F !== 1 ? { price: c.price / F, ...(c.ipo ? { ipo: { ...c.ipo, price: c.ipo.price / F, rawPrice: c.ipo.price } } : {}) } : {}),
+      splitF: F,
       fair: sv?.fair ?? price, last: price, prevClose: sv?.prevClose ?? price, close: sv?.close ?? price,
       open: sv?.open ?? price, high: sv?.high ?? price, low: sv?.low ?? price,
       volume: sv?.volume ?? 0, turnover: sv?.turnover ?? 0, turnoverAvg: sv?.turnoverAvg ?? 1e6,
@@ -395,7 +413,7 @@ export class Game {
       instJob: null, mmInv: sv?.mmInv ?? 0, imp: sv?.imp ?? 0, toxic: 0, hDay: sv?.hDay ?? 1, mis: sv?.mis ?? 0,
       fv: null, fund: sv?.fund ?? null, refAuction: sv?.refAuction ?? price, volaEndsAt: 0, indicative: null,
       lastAuction: sv?.lastAuction ?? null, lend: sv?.lend ?? { recalled: 0 }, shortUsed: 0,
-      shares: sv?.shares ?? c.shares, baseShares: c.shares, asset: sv?.asset ?? null, control: sv?.control ?? null, seeded: !!sv,
+      shares: sv?.shares ?? c.shares, baseShares: c.shares * F, asset: sv?.asset ?? null, control: sv?.control ?? null, seeded: !!sv,
       delisted: sv?.delisted ?? null,   // von der Börse genommen (delist.js): bleibt für Journal und Historie auflösbar
     };
   }
@@ -487,6 +505,8 @@ export class Game {
   unlock(p, id) {
     if (!p || !this.players.has(p.id) || p.achievements.includes(id) || !ACHIEVEMENTS[id]) return;
     p.achievements.push(id);
+    if (p.seasonAch?.n !== this.season.n) p.seasonAch = { n: this.season.n, ids: [] };
+    p.seasonAch.ids.push(id);   // Erfolge dieser Saison (Saisonrückblick)
     if (!p.rival) (p.achNew ??= []).push(id);   // für „Mein Tag“ (Abholen), bis der Spieler ihn quittiert
     const a = ACHIEVEMENTS[id];
     this.markDirty(p);
@@ -537,6 +557,7 @@ export class Game {
         symbol: sym, qty: pos.qty, avgCost: pos.avgCost, last: s.last, value: pos.qty * s.last,
         pnl: (s.last - pos.avgCost) * pos.qty, pnlPct: pos.avgCost ? (s.last / pos.avgCost - 1) * 100 * Math.sign(pos.qty) : 0,
         dayChange: (s.last / s.prevClose - 1) * 100, short: pos.qty < 0, borrowRate: pos.qty < 0 ? this.ex.lendRate(s) : null,
+        ...(this.splits.recent(sym) ? { split: this.splits.recent(sym) } : {}),
       };
     });
     const orders = [];
@@ -656,6 +677,7 @@ export class Game {
       if (p.banned) continue;
       const eq = this.equity(p);
       for (const id of checkAchievements(p, eq, this.cfg.startCash)) this.unlock(p, id);
+      try { this.achievements.periodic(p); } catch (e) { console.warn('[erfolge]', e.message); }
       if (eq > (p.peakEquity ?? 0)) p.peakEquity = eq;
     }
     this.prog.periodic();
@@ -723,6 +745,8 @@ export class Game {
       s.volume = 0; s.turnover = 0; s.playerFlow = 0;
       for (const k of Object.keys(s.flow)) s.flow[k] = 0;
     }
+    // fällige Aktiensplits zum Handelsbeginn (vor Orders, Fundamentaldaten und Hebelprodukten des Tages)
+    try { this.splits.newDay(); } catch (e) { console.warn('[split]', e.message); }
     this.ex.onNewDay();
     this.econ.newDay();
     try { this.derivs.onNewDay(); } catch (e) { console.warn('[hebel]', e.message); }
@@ -767,10 +791,12 @@ export class Game {
     }
     this.ex.onDayClose();
     try { this.indices.onClose(); } catch (e) { console.warn('[indizes]', e.message); }
+    try { this.splits.onClose(); } catch (e) { console.warn('[split]', e.message); }
     try { this.derivs.onClose(); } catch (e) { console.warn('[hebel]', e.message); }
     this.market.lastCloseAt = now;
     this.#setPhase('closed');
     this.prog.dayClose();
+    try { this.review.dayClose(); } catch (e) { console.warn('[saisonrückblick]', e.message); }
     try { this.predict.onClose(); } catch (e) { console.warn('[tipps]', e.message); }
     try { this.analyses.onClose(); } catch (e) { console.warn('[analysen]', e.message); }
     try { this.after.onClose(); } catch (e) { console.warn('[wochenrückblick]', e.message); }
@@ -790,6 +816,7 @@ export class Game {
     this.agm.onSeason();
     this.analyses.onSeason();
     this.causes.onSeason();
+    this.review.onSeasonStart();
     this.metaDirty = true;
     this.log('season', `Saison ${this.season.n} gestartet – alle Depots zurückgesetzt`);
     try { applyScenario(this, pickScenario(this.cfg.scenario)); } catch (e) { console.warn('[szenario]', e.message); }
@@ -810,6 +837,7 @@ export class Game {
     this.derivs.liquidateAll('season');   // Hebelprodukte zum Geldkurs ausbuchen, bevor Depotwerte gewertet werden
     this.clubs.seasonEnd(reason);   // Fonds auflösen und auszahlen, bevor Rückblicke erstellt und Depots zurückgesetzt werden
     const recaps = ranked ? this.prog.seasonEnd() : new Map();
+    if (ranked) this.review.seasonEnd(recaps);   // Saisonrückblick-Snapshots: nach der Wertung, vor dem Zurücksetzen
     this.bat.cancelAllRunning();
     for (const p of this.players.values()) {
       this.ex.cancelAll(p.id);
@@ -1023,6 +1051,7 @@ export class Game {
       ministry: MINISTRIES.find((m) => m.sectors.includes(s.sector))?.name ?? null,
       seg: this.indices.segOf(symbol), liq: s.liq ?? 1, indexWeights: this.indices.weightsOf(symbol),
       structure: this.holdings.structure(s), stake: this.holdings.stakeView(pid, s),
+      split: this.splits.view(symbol), chronicle: this.chronicle.view(symbol),
       credit: this.credit.companyView(s), outlook: this.econ.outlookView()?.find((o) => o.sector === s.sector) ?? null,
     };
   }
@@ -1036,7 +1065,33 @@ export class Game {
       news: this.news.filter((n) => n.symbol === s.symbol || n.affected?.includes(s.symbol)).slice(0, 10),
       dailyBars: this.store.dailyBars(s.symbol, 120),
       corporate: s.kind === 'stock' ? { history: this.corp.history.filter((h) => h.symbol === s.symbol).slice(0, 8) } : null,
+      chronicle: this.chronicle.view(s.symbol), mark: this.marks.of(s.symbol) ?? null,
     };
+  }
+
+  /**
+   * „Ehemalige Firmen“: alle von der Börse genommenen Aktien (neueste zuerst) mit Grund, Abfindung, letztem Kurs,
+   * Kurs beim Börsengang bzw. Ausgangskurs (beide splitbereinigt) und einer kleinen Verlaufslinie der letzten Tagesschlüsse.
+   */
+  formerCompanies() {
+    const list = [];
+    for (const s of this.stocks.values()) {
+      if (s.kind !== 'stock' || !s.delisted) continue;
+      const d = this.delist.info(s);
+      let bars = [];
+      try { bars = this.store.dailyBars(s.symbol, 40); } catch { /* ohne Speicher */ }
+      const ipo = s.ipo?.price ?? null;
+      list.push({
+        symbol: s.symbol, name: s.name, sector: s.sector, sectorName: SECTORS[s.sector]?.name ?? s.sector, mark: this.marks.of(s.symbol) ?? null,
+        founded: s.founded ?? null, hq: s.hq ?? null, desc: s.desc ?? '',
+        day: d.day, ts: d.ts, reason: d.reason, reasonText: d.reasonText, why: d.why, price: d.price, last: d.last, byName: d.byName,
+        startPrice: ipo ?? s.price ?? null, startKind: ipo ? 'ipo' : 'start', ipoDay: s.ipo?.day ?? null,
+        spark: bars.map((b) => b.c).filter((x) => Number.isFinite(x)),
+        events: this.chronicle.count(s.symbol),
+      });
+    }
+    list.sort((a, b) => (b.ts ?? 0) - (a.ts ?? 0) || (b.day ?? 0) - (a.day ?? 0));
+    return { list, day: this.day };
   }
 
   /** Detailansicht für Anleihen, Rohstoffe, Devisen */
@@ -1138,6 +1193,7 @@ export class Game {
     items.push(...this.spinoff.calendarItems(at), ...this.merger.calendarItems(at));
     items.push(...this.credit.calendarItems(at));
     items.push(...this.agm.calendarItems());
+    items.push(...this.splits.calendarItems(at));
     if (cfg.macroEveryDays >= 2) {
       const half = Math.floor(cfg.macroEveryDays / 2);
       let ki = (half - (this.day % cfg.macroEveryDays) + cfg.macroEveryDays) % cfg.macroEveryDays;
@@ -1187,6 +1243,7 @@ export class Game {
     };
   }
 
+  seasonReview(p, season) { return this.review.view(p, season); }
   journal(p) { return { rows: this.store.journal(p.id, this.season.n), stats: this.store.journalStats(p.id, this.season.n) }; }
 
   // ================================================================ Admin
@@ -1218,7 +1275,7 @@ export class Game {
         const v = Number(value);
         if (!Number.isFinite(v) || Math.abs(v) > 1e9) throw new Error('Ungültiger Betrag');
         p.cash += v; detail.value = v;
-        this.recordFill({ ts: Date.now(), owner: p.id, account: p.id, symbol: '-', side: v >= 0 ? 'deposit' : 'withdraw', qty: 0, price: 0, fee: 0, realized: 0, kind: 'admin' });
+        this.recordFill({ ts: Date.now(), owner: p.id, account: p.id, symbol: '-', side: v >= 0 ? 'deposit' : 'withdraw', qty: 0, price: Math.abs(v), fee: 0, realized: 0, kind: 'admin' });   // Betrag im Feld price (Journal, Prüf-Simulation)
         this.social.notify(p.id, { kind: 'admin', title: v >= 0 ? 'Nachschuss gutgeschrieben' : 'Belastung durch die Spielleitung', text: `${fmt(v)} €` });
         break;
       }
@@ -1321,6 +1378,32 @@ export class Game {
         const v = typeof value === 'object' && value ? value : { target: value };
         const d = this.merger.announce({ target: v.target || undefined, buyer: v.buyer || undefined, source: 'admin' });
         detail = { target: d.target, buyer: d.buyer, ratio: d.ratio, premium: d.premium, endDay: d.endDay }; break;
+      }
+      case 'split': {
+        // Aktiensplit/Zusammenlegung: „jetzt“ = sofort, wenn gerade nicht fortlaufend gehandelt wird (Vorbörse, geschlossen),
+        // sonst zum Beginn des nächsten Handelstags; „ankündigen“ = mit der eingestellten Vorlaufzeit
+        const v = typeof value === 'object' && value ? value : { symbol: value };
+        const s = this.stocks.get(String(v.symbol ?? ''));
+        if (!s || s.kind !== 'stock') throw new Error('Unbekannte Aktie');
+        if (s.delisted) throw new Error(this.delist.error(s));
+        let r = v.ratio && v.ratio !== 'auto' ? parseRatio(v.ratio) : null;
+        if (v.ratio && v.ratio !== 'auto' && !r) throw new Error('Ungültiges Verhältnis (erlaubt: 2:1, 3:1, 4:1, 5:1, 10:1 oder 1:5, 1:10, 1:20)');
+        if (!r) r = s.last < (this.cfg.reverseSplitBelow || 1) ? { num: 1, den: reverseRatioFor(s.last) } : { num: splitRatioFor(s.last, this.cfg.splitThreshold || 400), den: 1 };
+        const quiet = ['closed', 'preopen'].includes(this.market.phase);
+        if (v.mode === 'announce') {
+          const x = this.splits.announce(s, { ...r, lead: v.lead, by: 'admin' });
+          detail = { symbol: s.symbol, ratio: `${x.num}:${x.den}`, effectiveDay: x.day, applied: false }; break;
+        }
+        if (this.splits.pendingOf(s.symbol)) throw new Error(`Für ${s.symbol} ist bereits ein Split angekündigt`);
+        if (quiet) {
+          const x = this.splits.apply(s, { ...r, by: 'admin' });
+          this.flush(true);   // Tagesbalken sofort bereinigen
+          detail = { symbol: s.symbol, ratio: `${x.num}:${x.den}`, applied: true, price: x.price };
+        } else {
+          const x = this.splits.announce(s, { ...r, lead: 1, by: 'admin' });
+          detail = { symbol: s.symbol, ratio: `${x.num}:${x.den}`, effectiveDay: x.day, applied: false };
+        }
+        break;
       }
       case 'ipo': {
         const v = typeof value === 'object' && value ? value : {};

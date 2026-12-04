@@ -97,7 +97,7 @@ export class Holdings {
     const via = st.fund > 0 ? ` (davon ${pctTxt((st.fund / s.shares) * 100)} über den Clan-Fonds)` : '';
     const title = `Stimmrechtsmitteilung: ${p.name} hält ${pctTxt(pct)} an ${s.name}${via} – Meldeschwelle ${crossed} % ${up ? 'überschritten' : 'unterschritten'}`;
     g.addNews({ id: `stake-${Date.now()}-${sym}-${uid(2)}`, title, source: 'Stimmrechtsmitteilung', real: false, sentiment: 0, sectors: [s.sector], symbol: sym, affected: [sym], ts: Date.now() }, false);
-    g.corp?.note(s, title);
+    g.corp?.note(s, title, 'corporate', `Stimmrechtsmitteilung: ${p.name} ${up ? 'über' : 'unter'} ${crossed} %`);
     g.log('corporate', title, { symbol: sym });
     if (!p.rival) g.notify(p.id, { kind: 'corporate', title: `Meldeschwelle ${crossed} % ${up ? 'überschritten' : 'unterschritten'}: ${sym}`, text: `Du hältst ${pctTxt(pct)} an ${s.name}${via}. Die Stimmrechtsmitteilung wurde mit deinem Namen veröffentlicht.`, action: { symbol: sym } });
     if (up && lvl >= OFFER_AT && prev < OFFER_AT) this.mandatory(p, s, pct);
@@ -116,7 +116,12 @@ export class Holdings {
     const since = g.clock.now() - ms;
     let max = 0;
     const rows = [...(g.store?.fillsSince?.(pid, since) ?? []), ...g.pendingFills.filter((f) => f.owner === pid && f.ts >= since)];
-    for (const f of rows) if (f.symbol === sym && f.side === 'buy' && f.price > max) max = f.price;
+    // Kaufpreise vor einem Aktiensplit auf heutige Aktien umrechnen (splits.js)
+    for (const f of rows) {
+      if (f.symbol !== sym || f.side !== 'buy') continue;
+      const px = f.price / (g.splits?.adjust?.(sym, f.ts) ?? 1);
+      if (px > max) max = px;
+    }
     return max;
   }
 
@@ -165,7 +170,7 @@ export class Holdings {
     g.metaDirty = true;
     const title = `Pflichtangebot: ${p.name} hat ${pctTxt(pct)} an ${s.name} erreicht und bietet allen übrigen Aktionären ${fmt(mp.price)} € je Aktie (Mindestpreis: höchster eigener Kaufpreis ${fmt(mp.maxPaid)} €, Durchschnittskurs 3 Monate ${fmt(mp.vwap)} €). Annahmefrist ${days} Handelstage.`;
     g.addNews({ id: `mand-${Date.now()}-${s.symbol}`, title, source: 'Pflichtangebot', real: false, sentiment: 0, sectors: [s.sector], symbol: s.symbol, affected: [s.symbol], ts: Date.now() }, false);
-    g.corp.note(s, title);
+    g.corp.note(s, title, 'mandatory', `Pflichtangebot von ${p.name}: ${fmt(mp.price)} € je Aktie`);
     g.log('corporate', title, { symbol: s.symbol });
     if (!p.rival) g.notify(p.id, { kind: 'corporate', title: `Pflichtangebot für ${s.symbol} veröffentlicht`, text: `Du hast 30 % erreicht. Bis zum Fristende sind ${fmt(this.hold(p))} € in deinem Hauptdepot für angediente Aktien reserviert.`, action: { symbol: s.symbol } });
     for (const q of g.players.values()) {
@@ -221,7 +226,7 @@ export class Holdings {
     g.markDirty(bidder);
     const title = `Pflichtangebot für ${s.name} beendet: ${n ? `${n} Aktionär${n === 1 ? '' : 'e'} haben angedient, ${bidder.name} zahlt ${fmt(paid)} €` : 'keine Aktien angedient'}${ratio < 1 ? ` (anteilig ${Math.round(ratio * 100)} % – dem Bieter fehlte Geld)` : ''}.`;
     g.addNews({ id: `mandend-${Date.now()}-${s.symbol}`, title, source: 'Pflichtangebot', real: false, sentiment: 0, sectors: [s.sector], symbol: s.symbol, affected: [s.symbol], ts: Date.now() }, false);
-    g.corp.note(s, title);
+    g.corp.note(s, title, 'mandatory', `Pflichtangebot von ${bidder.name} beendet`);
     if (!bidder.rival) g.notify(bidder.id, { kind: 'corporate', title: `Pflichtangebot ${o.target} beendet`, text: title, action: { symbol: o.target } });
     return { paid, n, ratio };
   }

@@ -20,6 +20,7 @@ import { openAlerts } from './alerts.js';
 import { dayLbl, dayAxis, dayHover } from './days.js';
 import { showDelisted } from './delisted.js';
 import { corpActionsHtml, corpActionBadge } from './corpactions.js';
+import { chronicleHtml } from './chronicle.js';
 
 const ORDER_TYPES = {
   limit: { label: 'Limit', simple: true },
@@ -608,7 +609,8 @@ function companyHtml(c) {
   <h3 class="h4">Quartale: Gewinn je Aktie <span class="muted small">(Balken grün = Erwartung übertroffen, rot = verfehlt)</span></h3>
   <div class="bars">${bars}</div>
   ${policy}
-  ${c.corporate?.history?.length ? `<h3 class="h4">Unternehmensereignisse</h3><ul class="plain">${c.corporate.history.map((h) => `<li><span class="muted">${dayLbl(h.day)} ·</span> ${esc(h.title)}</li>`).join('')}</ul>` : ''}`;
+  ${c.chronicle ? chronicleHtml(c.chronicle, { limit: 6 })
+    : c.corporate?.history?.length ? `<h3 class="h4">Unternehmensereignisse</h3><ul class="plain">${c.corporate.history.map((h) => `<li><span class="muted">${dayLbl(h.day)} ·</span> ${esc(h.title)}</li>`).join('')}</ul>` : ''}`;
 }
 
 const symLink = (sym, label = sym) => `<button type="button" class="linkish" data-act="sym" data-sym="${esc(sym)}">${esc(label)}</button>`;
@@ -660,6 +662,19 @@ function corpHtml(c) {
         <div><small>bei Misserfolg</small><b class="down">▼ ${pct(-t.down * 100, 0)}</b></div>
       </div>
       <p class="muted small">Wirkung auf den Unternehmenswert. Der Kurs preist die Erfolgschance schon ein – bei der Veröffentlichung bewegt er sich nur um die Überraschung.</p></div>`);
+  }
+  const sp = c.split?.pending;
+  if (sp) {
+    const what = sp.reverse ? `Je ${int(sp.den)} Aktien werden zu einer zusammengelegt` : `Aus jeder Aktie werden ${int(sp.num)}`;
+    const after = sp.reverse ? c.last * sp.den : c.last / sp.num;
+    out.push(`<div class="corp-box split-box">
+      <h3 class="h4">${icon('pie', { size: 16 })} ${sp.reverse ? 'Zusammenlegung' : 'Aktiensplit'} ${esc(sp.label)} angekündigt</h3>
+      <div class="kpis">
+        <div><small>Wirksam</small><b>${sp.dayIn <= 0 ? 'zum nächsten Handelsbeginn' : `in ${int(sp.dayIn)} Handelstag${sp.dayIn === 1 ? '' : 'en'}`}</b><small>${esc(dayLbl(sp.day))}, zum Handelsbeginn</small></div>
+        <div><small>Verhältnis</small><b>${esc(sp.label)}</b></div>
+        <div><small>Kurs danach etwa</small><b>${eur(after)}</b></div>
+      </div>
+      <p class="small">${what}. Der Wert deiner Position ändert sich dadurch nicht: Stückzahl, Einstand, offene Orders, Stopps, Kursalarme und Hebelprodukte werden automatisch umgerechnet.</p></div>`);
   }
   const ctl = k.control;
   if (ctl) {
@@ -1699,6 +1714,13 @@ export function initTrade(nav) {
     }
   });
 
+  // Aktiensplit: Hinweis für alle, Chart und Firmendaten der offenen Aktie neu laden (Kurse wurden umgerechnet)
+  on('split', (m) => {
+    const rev = m.num < m.den, lbl = `${m.num}:${m.den}`;
+    if (m.phase === 'announced') toast(`${esc(m.name)} kündigt ${rev ? 'eine Zusammenlegung' : 'einen Aktiensplit'} ${lbl} an.`, 'info', { title: rev ? 'Zusammenlegung' : 'Aktiensplit', html: true });
+    else toast(`${logo(m.symbol, { size: 22 })} ${esc(m.name)}: ${rev ? 'Zusammenlegung' : 'Aktiensplit'} ${lbl} ist wirksam. Neuer Kurs etwa ${eur(m.price)}.`, 'info', { title: rev ? 'Zusammenlegung' : 'Aktiensplit', html: true, ms: 6000 });
+    if (m.symbol === S.symbol) { loadCompany(); if (m.phase === 'done') { S.candles = []; cd = null; loadChart(); } }
+  });
   let lastDay = null;
   sub('market', () => { if (S.market?.day !== lastDay) { if (lastDay !== null) loadCompany(); lastDay = S.market?.day; } });
   sub('news', () => {

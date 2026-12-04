@@ -47,6 +47,9 @@ Schlüssel `__proto__`, `constructor` oder `prototype` (in jeder Tiefe) und mehr
 | `cancelAll` | `account?` ('main'/'battle'/'fund') | – |
 | `portfolio` | – | `{portfolio, battlePortfolio, battle, fundPortfolio}` (`fundPortfolio` nur für Fondsmanager, sonst null) |
 | `journal` | – | `{journal: {rows[], stats}}` |
+| `seasonReview` | `season?` (ohne: laufende Saison) | `{review, current, seasons[{season, ts, returnPct, rank, of}]}` – Saisonrückblick: laufende Saison als Zwischenstand (`review.live`), frühere Saisons aus dem beim Saisonwechsel gespeicherten Snapshot. `review`: `{season, live, returnPct, indexName, indexPct, alpha, rank, of, percentile, bestRank, tier, newTier, leagueChange, series[{d, e, i, r}], best, worst, top, orders, fills, closed, winRate, fees, taxes, dividends, divCount, maxDrawdown, days, achievements[], titles[{id, title, text, icon}]}`; `best`/`worst`: `{kind: realized|open, symbol, name, side, qty, pnl, pct, ts}` |
+| `formerList` | – | `{former[]}` – ehemalige (eingestellte) Firmen mit Grund, Datum, Abfindung, letztem Kurs, Verlauf |
+| `chronicle` | `symbol, limit? (1–200, Standard 60)` | `{chronicle}` – Firmenchronik (Einträge `{kind, title, text, day, ts, data?}`, neueste zuerst) |
 | `company` | `symbol` | `{company}` |
 | `candles` | `symbol` | `{candles}` |
 | `chart` | `symbol, range ('1T'\|'1W'\|'1M'\|'1Q'\|'1J'\|'Max')` | `{chart}` – Kursverlauf für einen Zeitraum, siehe unten (nur lesend, ohne Anmeldung) |
@@ -230,7 +233,7 @@ Hinweise: Ohne laufende Abstimmung ist `source` der Name des Parlaments, sonst d
 **profile** (zusätzlich): `party, office`.
 
 ### Admin-Aktionen (zusätzlich)
-`scenario` (value: Szenario-ID, sofort anwenden), `takeover` (value: `{target, bidder?}` oder Symbol), `capitalIncrease`, `buyback`, `trial` (value: Symbol), `oilShock` (value: −0,5…0,5, log. Größe), `gasEvent` (zufälliges fiktives Gasmarkt-Ereignis), `election` (Wahl sofort abhalten). `delist` (value: `{symbol, price?, reason?}` oder Symbol; Aktie von der Börse nehmen, Abfindung zum letzten Kurs bzw. Preis ≤ 3× letzter Kurs), `mark` (value: `{symbol, key}`; einem Börsenneuling eine andere freie Pool-Marke geben).
+`scenario` (value: Szenario-ID, sofort anwenden), `takeover` (value: `{target, bidder?}` oder Symbol), `capitalIncrease`, `buyback`, `trial` (value: Symbol), `oilShock` (value: −0,5…0,5, log. Größe), `gasEvent` (zufälliges fiktives Gasmarkt-Ereignis), `election` (Wahl sofort abhalten). `delist` (value: `{symbol, price?, reason?}` oder Symbol; Aktie von der Börse nehmen, Abfindung zum letzten Kurs bzw. Preis ≤ 3× letzter Kurs), `mark` (value: `{symbol, key}`; einem Börsenneuling eine andere freie Pool-Marke geben). `split` (value: `{symbol, ratio ('auto' | '4:1' | '1:10' …), mode ('now' | 'announce')}`; Aktiensplit bzw. Zusammenlegung).
 
 ### Einstellungen (zusätzlich)
 `billCosigners` (Politik), `corporateEvents`, `scenario` (Gruppe „Wirtschaft & Szenarien“; `zufall` wählt bei Saisonstart zufällig).
@@ -246,6 +249,8 @@ Hinweise: Ohne laufende Abstimmung ist `source` der Name des Parlaments, sonst d
 | POST | `/api/admin/newstest` | Body `{title, desc?}` → `{rules, llm\|null, llmMs, llmError, status}` (Probeauswertung) |
 | POST | `/api/admin/updatecheck` | sofort auf GitHub nach einer neueren Version sehen → `update` (siehe unten) |
 | GET | `/api/admin/marks` | Logo-Pool (Admin): `{day, lockDays, pool[{key, sector, status ('free'\|'used'\|'locked'), symbol, name, until, last, lastName}], firms[{symbol, name, sector, sectorName, mark, day}], sectors{Branche: {name, total, free}}}` |
+| GET | `/api/admin/upkeep` | Datenpflege (Admin): Datenbank-/WAL-/Sicherungsgröße, größte Tabellen, letzter Lauf, Einstellungen |
+| POST | `/api/admin/upkeep/run` | Wartung jetzt (Admin, Audit) → `{run, view}` |
 
 `GET /api/info` und die `hello`-Nachricht enthalten zusätzlich `version`. Die Admin-Übersicht enthält
 `version`, `update {latest, latestDate, latestMessage, available, checkedAt, error}` und
