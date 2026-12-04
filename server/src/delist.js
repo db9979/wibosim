@@ -181,6 +181,7 @@ export class Delist {
     g.addNews({ id: `delist-${ts}-${sym}`, title, source: 'Börse Wiborien', real: false, sentiment: reason === 'insolvency' ? -0.6 : 0, sectors: [s.sector], symbol: sym, affected: [sym, ...(idx?.replacement ? [idx.replacement] : [])], ts }, false);
     g.log('corporate', title, { symbol: sym });
     corp?.note?.(s, title);
+    g.chronicle?.add?.(sym, { kind: 'delist', title: `Rückzug von der Börse – ${REASONS[reason]}`, text: `${why ? `${why}. ` : ''}${payTxt}.${idxTxt}`, ts, data: { reason, price: px, by } });
     const rec = { day: g.day, ts, symbol: sym, name: s.name, sector: s.sector, reason, price: px, why: s.delisted.why, by, accounts, paid: r2(paid), replacement: idx?.replacement ?? null };
     this.history.unshift(rec);
     if (this.history.length > 60) this.history.length = 60;

@@ -14,12 +14,14 @@ import { badge, logoBadge, kindChip } from './badges.js';
 import { openAlerts } from './alerts.js';
 import { loadEnergy, energyCached, energyHtml, paintEnergy } from './energy.js';
 import { dayAxis, dayHover } from './days.js';
+import { formerHtml } from './chronicle.js';
+import { showDelisted } from './delisted.js';
 
 const KIND = {
   earnings: ['bars', 'Quartalszahlen'], exdiv: ['euro', 'Ex-Dividende'], macro: ['chart-up', 'Konjunktur'], cb: ['bank', 'Zentralbank'],
   bill: ['parliament', 'Parlament'], law: ['doc', 'Gesetz'], auction: ['bell', 'Auktion'], season: ['flag', 'Saison'],
   corporate: ['handshake', 'Unternehmen'], election: ['ballot', 'Wahl'], agm: ['ballot', 'Hauptversammlung'], ipo: ['rocket', 'Börsengang'],
-  rating: ['scales', 'Rating'],
+  rating: ['scales', 'Rating'], split: ['pie', 'Aktiensplit'],
   expiry: ['hourglass', 'Fälligkeit Optionsschein'],
 };
 let newsTab = 'news';
@@ -397,13 +399,14 @@ function casesHtml() {
 }
 
 function renderNews() {
-  const tabs = { news: 'Nachrichten', events: 'Ereignisse', indices: 'Aktienindizes', macro: 'Konjunktur & Zinsen', energy: 'Energie', cases: 'Börsenaufsicht (WiBaFin)' };
+  const tabs = { news: 'Nachrichten', events: 'Ereignisse', indices: 'Aktienindizes', macro: 'Konjunktur & Zinsen', energy: 'Energie', former: 'Ehemalige Firmen', cases: 'Börsenaufsicht (WiBaFin)' };
   let body = '';
   if (newsTab === 'news') body = newsList(S.news, 'Noch keine Nachrichten.');
   else if (newsTab === 'events') body = eventsHtml();
   else if (newsTab === 'macro') body = macroHtml(S.market?.macro);
   else if (newsTab === 'indices') body = indicesHtml();
   else if (newsTab === 'energy') body = `<div class="en-card">${energyHtml(energyCached())}</div>`;
+  else if (newsTab === 'former') body = formerHtml(S.former);
   else body = casesHtml();
   patch($('#v-news'), `<div class="page"><div class="card">
     <div class="tabs" role="tablist" aria-label="Nachrichten">${Object.entries(tabs).map(([k, v]) => `<button type="button" role="tab" data-act="newsTab" data-tab="${k}" data-k="nt-${k}" aria-selected="${k === newsTab}">${esc(v)}</button>`).join('')}</div>
@@ -430,10 +433,12 @@ export function initInfo() {
       loadPredict();
     }
     else if (a.dataset.act === 'idxSel') loadIndex(a.dataset.id);
+    else if (a.dataset.act === 'formerOpen') showDelisted(a.dataset.sym);
     else if (a.dataset.act === 'newsTab') {
       newsTab = a.dataset.tab;
       if (newsTab === 'indices') loadIndex(idxSel);
       if (newsTab === 'cases') { try { S.cases = (await request('regulator')).cases; } catch (err) { toast(err.message, 'err'); } }
+      if (newsTab === 'former') loadFormer();
       renderNews();
     }
   });
@@ -464,6 +469,7 @@ export function initInfo() {
     if (m.agm?.status === 'done') toast(`Hauptversammlung ${m.agm.symbol}: ${m.agm.results.map((r) => `${r.title} ${r.ok ? 'angenommen' : 'abgelehnt'}`).join(', ')}`, 'info', { title: 'Abstimmungsergebnis', ms: 7000 });
     loadAgm();
   });
+  on('delisted', () => { S.former = null; if (S.view === 'news' && newsTab === 'former') loadFormer(); });
   on('ipo', (m) => {
     if (m.ipo?.status === 'signup' && !S.ipo?.pending?.some((x) => x.id === m.ipo.id)) toast(`${m.ipo.name} geht an die Börse – Zeichnung bis Handelstag ${m.ipo.closeDay}.`, 'gold', { title: 'Neuer Börsengang' });
     loadIpo();
@@ -471,6 +477,13 @@ export function initInfo() {
   sub('news events', () => { if (S.view === 'news' && newsTab !== 'macro') renderNews(); });
   sub('market', () => { if (S.view === 'news' && (newsTab === 'macro' || newsTab === 'indices' || newsTab === 'energy')) renderNews(); });
 }
+/** Ehemalige Firmen laden (beim Öffnen des Reiters und nach einem Rückzug von der Börse) */
+async function loadFormer() {
+  try { S.former = (await request('formerList')).former; } catch (err) { toast(err.message, 'err'); S.former = S.former ?? { list: [] }; }
+  if (S.view === 'news' && newsTab === 'former') renderNews();
+}
+/** Von außen direkt „Ehemalige Firmen“ öffnen */
+export function showFormer() { newsTab = 'former'; renderNews(); loadFormer(); }
 export const showTermine = () => { renderTermine(); loadTermine(); };
 export const showNews = renderNews;
 /** Von außen (Marktliste) direkt die Indexansicht öffnen */

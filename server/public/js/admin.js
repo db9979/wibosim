@@ -710,6 +710,10 @@ function econHtml() {
         <button type="button" class="btn ghost" data-a="trial">Studie ankündigen</button>
         <button type="button" class="btn ghost" data-a="agm">Hauptversammlung einberufen</button>
         <button type="button" class="btn sell" data-a="delist">Von der Börse nehmen …</button></div>
+      <div class="admin-actions"><label for="splitRatio">Aktiensplit</label><select id="splitRatio"><option value="auto">automatisch (nach Kurs)</option>${['2:1', '3:1', '4:1', '5:1', '10:1', '1:5', '1:10', '1:20'].map((r) => `<option value="${r}">${r}${r.startsWith('1:') ? ' (Zusammenlegung)' : ''}</option>`).join('')}</select>
+        <label for="splitMode">Zeitpunkt</label><select id="splitMode"><option value="now">sofort (sonst zum nächsten Handelsbeginn)</option><option value="announce">ankündigen (Vorlauf laut Einstellungen)</option></select>
+        <button type="button" class="btn ghost" data-a="split">Split jetzt …</button></div>
+      ${ov.splits?.pending?.length ? `<p class="muted small">Angekündigte Splits: ${ov.splits.pending.map((x) => `${esc(x.symbol)} ${int(x.num)}:${int(x.den)} (Tag ${int(x.day)})`).join(' · ')}</p>` : ''}
       ${ov.delisted?.length ? `<p class="muted small">Zuletzt eingestellt: ${ov.delisted.slice(0, 5).map((d) => `${esc(d.symbol)} (Tag ${int(d.day)}, ${esc({ insolvency: 'Insolvenz', takeover: 'Squeeze-out', admin: 'Spielleitung' }[d.reason] ?? d.reason)}, ${eur(d.price)})`).join(' · ')}</p>` : ''}
       <h3 class="h4">Rohstoffe</h3>
       <div class="field"><label for="oilSize">Ölschock: <b id="oilSizeV">+0,15</b> <small>(log. Größe, + = knapper/teurer, − = mehr Förderung)</small></label><input id="oilSize" type="range" min="-0.5" max="0.5" step="0.05" value="0.15"></div>
@@ -1009,6 +1013,10 @@ async function controlAction(a) {
   } else if (a === 'delist') {
     const sym = $('#corpSym').value;
     if (await ask({ title: `${sym} von der Börse nehmen?`, text: 'Alle Positionen aller Depots (auch Leerverkäufe, Battle- und Fonds-Depots) werden zum letzten Kurs abgefunden, Orders und Kursalarme gelöscht, Hebelprodukte abgerechnet und die Indizes neu zusammengesetzt. Das lässt sich nicht rückgängig machen.', typed: sym, ok: 'Von der Börse nehmen', danger: true })) action('delist', { value: { symbol: sym } }, `${sym} wurde von der Börse genommen.`);
+  } else if (a === 'split') {
+    const sym = $('#corpSym').value, ratio = $('#splitRatio').value, mode = $('#splitMode').value;
+    const what = ratio === 'auto' ? 'passendes Verhältnis nach Kurs' : `Verhältnis ${ratio}`;
+    if (await ask({ title: `Aktiensplit ${sym}?`, text: `${what}. ${mode === 'now' ? 'Bei geschlossener Börse wird sofort umgestellt, während des Handels zum nächsten Handelsbeginn.' : 'Der Split wird angekündigt und wird nach dem Vorlauf wirksam.'} Alle Depots, Orders, Kursalarme, Hebelprodukte und der Kursverlauf werden umgerechnet; der Depotwert bleibt gleich.`, ok: 'Split auslösen' })) action('split', { value: { symbol: sym, ratio, mode } }, `Aktiensplit für ${sym} ${mode === 'now' ? 'ausgelöst' : 'angekündigt'}.`);
   } else if (a === 'agm') {
     const sym = $('#corpSym').value;
     if (await ask({ title: `Hauptversammlung ${sym} einberufen?`, text: 'Die Tagesordnung wird automatisch erstellt; abgestimmt wird bis zum Ende des nächsten Abend- oder Wochenendhandels.', ok: 'Einberufen' })) action('agm', { value: sym }, `Hauptversammlung ${sym} einberufen.`);

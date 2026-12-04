@@ -397,6 +397,7 @@ export class Credit {
     const extra = fallen ? ' – Verlust des Investment-Grade-Status' : rising ? ' – zurück im Investment Grade' : '';
     const title = `${AGENCY} ${up ? 'hebt' : 'senkt'} das Rating von ${s.name} von ${RATINGS[from]} auf ${RATINGS[n]}${extra} (${why}; Anlass: ${reason}, Ausblick ${c.outlook})`;
     this.#news(s, title, up ? 0.4 : -0.5, 'crate');
+    g.chronicle?.add?.(s.symbol, { kind: 'rating', title: `Rating ${up ? 'angehoben' : 'gesenkt'}: ${RATINGS[from]} → ${RATINGS[n]}${extra}`, text: `${AGENCY}: ${why}; Anlass: ${reason}, Ausblick ${c.outlook}`, data: { from: RATINGS[from], to: RATINGS[n] } });
     this.history.unshift({ ts: g.clock.now(), day: g.day, symbol: s.symbol, from: RATINGS[from], to: RATINGS[n], kind: up ? 'up' : 'down' });
     if (this.history.length > 80) this.history.length = 80;
     for (const p of g.players.values()) {
@@ -477,6 +478,8 @@ export class Credit {
     this.history.unshift({ ts: g.clock.now(), day: g.day, symbol: s.symbol, from: RATINGS[prevN], to: 'D', kind: 'default' });
     const title = `Insolvenz: ${s.name} kann Zinsen nicht mehr bedienen – Anleihen werden zu ${nf(R * 100, 0)} % des Nennwerts abgewickelt, Gläubiger übernehmen ${nf((1 - keep) * 100, 0)} % der Aktien (Schuldenschnitt). Neue Note nach der Sanierung: ${RATINGS[n]}`;
     this.#news(s, title, -1, 'default');
+    g.chronicle?.add?.(s.symbol, { kind: 'default', title: 'Zahlungsausfall – Rating D', text: `Anleihen zu ${nf(R * 100, 0)} % des Nennwerts abgewickelt`, data: { recovery: R } });
+    g.chronicle?.add?.(s.symbol, { kind: 'restructure', title: `Sanierung: Schuldenschnitt, neues Rating ${RATINGS[n]}`, text: `Die Gläubiger übernehmen ${nf((1 - keep) * 100, 0)} % der Aktien, die Altaktionäre werden stark verwässert.`, data: { to: RATINGS[n] } });
     for (const p of g.players.values()) if ((p.positions[s.symbol]?.qty ?? 0) !== 0 && !p.rival) g.notify(p.id, { kind: 'corporate', title: `Insolvenz ${s.symbol}`, text: 'Deine Aktien bleiben im Depot, sind aber stark verwässert: Die Gläubiger übernehmen die Mehrheit.', action: { symbol: s.symbol } });
     g.econ.cascade(s.sector, -0.01, `Insolvenz ${s.symbol}`);
     return { recovery: R, settled };
@@ -500,6 +503,7 @@ export class Credit {
     this.history.unshift({ ts, day: g.day, symbol: s.symbol, from: RATINGS[prevN], to: 'D', kind: 'default' });
     const title = `Insolvenz: ${s.name} kann Zinsen nicht mehr bedienen – Anleihen werden zu ${nf(R * 100, 0)} % des Nennwerts abgewickelt. Keine Sanierung (${why}): Das Unternehmen wird abgewickelt und von der Börse genommen, die Aktionäre gehen leer aus.`;
     this.#news(s, title, -1, 'default');
+    g.chronicle?.add?.(s.symbol, { kind: 'default', title: 'Zahlungsausfall – keine Sanierung', text: `Anleihen zu ${nf(R * 100, 0)} % des Nennwerts abgewickelt. ${why}.`, data: { recovery: R, liquidated: true } });
     for (const x of settled) g.delist.delistBond(g.stocks.get(x.symbol), x.price);
     g.econ.cascade(s.sector, -0.015, `Insolvenz ${s.symbol}`);
     const r = g.delist.delist(s, { reason: 'insolvency', price: 0, why });

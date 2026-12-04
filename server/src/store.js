@@ -106,6 +106,8 @@ export class Store {
       sessExpire: d.prepare('DELETE FROM sessions WHERE expires < ?'),
       fill: d.prepare('INSERT INTO fills (ts, owner, account, season, symbol, side, qty, price, fee, realized, kind) VALUES (?,?,?,?,?,?,?,?,?,?,?)'),
       bar: d.prepare('INSERT OR REPLACE INTO daily_bars (symbol, day, ts, o, h, l, c, v) VALUES (?,?,?,?,?,?,?,?)'),
+      // Aktiensplit (splits.js): Tagesbalken vor dem Split rückwirkend bereinigen (Preise ÷ f, Volumen × f)
+      barScale: d.prepare('UPDATE daily_bars SET o = o / ?, h = h / ?, l = l / ?, c = c / ?, v = CAST(ROUND(v * ?) AS INTEGER) WHERE symbol = ? AND ts <= ?'),
       comment: d.prepare('INSERT INTO comments (target, ts, player, name, text) VALUES (?,?,?,?,?)'),
       audit: d.prepare('INSERT INTO audit (ts, actor, action, detail) VALUES (?,?,?,?)'),
       keyIns: d.prepare('INSERT INTO api_keys (id, player, hash, name, scope, prefix, created) VALUES (?,?,?,?,?,?,?)'),
@@ -135,7 +137,7 @@ export class Store {
 
   /**
    * Eine Transaktion pro Takt.
-   * @param {{meta?: Record<string, any>, players?: any[], deletedPlayers?: string[], accounts?: any[], deletedAccounts?: string[],
+   * @param {{meta?: Record<string, any>, barScales?: {symbol: string, ts: number, f: number}[], players?: any[], deletedPlayers?: string[], accounts?: any[], deletedAccounts?: string[],
    *   orders?: Map<string, any[]>, fills?: any[], sessions?: any[], deletedSessions?: string[], deletedSessionsOf?: string[]}} w
    */
   write(w) {
@@ -157,6 +159,7 @@ export class Store {
         q.ordersDelAcc.run(acc);
         for (const o of list) q.orderSet.run(String(o.id), acc, JSON.stringify(o));
       }
+      for (const b of w.barScales ?? []) q.barScale.run(b.f, b.f, b.f, b.f, b.f, b.symbol, b.ts);
       for (const f of w.fills ?? []) q.fill.run(f.ts, f.owner, f.account, f.season, f.symbol, f.side, f.qty, f.price, f.fee, f.realized, f.kind ?? 'trade');
       for (const s of w.sessions ?? []) q.sessSet.run(s.hash, s.player, s.created, s.expires);
       for (const h of w.deletedSessions ?? []) q.sessDel.run(h);

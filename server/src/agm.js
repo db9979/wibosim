@@ -74,6 +74,7 @@ export class Agm {
     g.econ.shiftFair(s, pre);
     const when = new Date(m.endsAt).toLocaleString('de-DE', { timeZone: this.cfg.timezone, weekday: 'short', hour: '2-digit', minute: '2-digit' });
     const txt = `${s.name} lädt zur Hauptversammlung (Abstimmung bis ${g.clock.turbo ? 'Ende des nächsten Abendhandels' : when}): ${items.map((i) => i.title).join(', ')}`;
+    g.chronicle?.add?.(s.symbol, { kind: 'agm', title: 'Einladung zur Hauptversammlung', text: `Tagesordnung: ${items.map((i) => i.title).join(', ')}` });
     g.addNews({ id: `hv-${m.id}`, title: txt, source: 'Unternehmensmeldung', real: false, sentiment: 0, sectors: [s.sector], symbol: s.symbol, ts: Date.now() }, false);
     g.log('corporate', txt, { symbol: s.symbol });
     for (const p of g.players.values()) {
@@ -212,6 +213,7 @@ export class Agm {
     m.instVotes = inst;
     const swung = results.filter((r) => (r.ok ? 'yes' : 'no') !== r.advice);
     const txt = `Hauptversammlung ${m.name}: ${results.map((r) => `${r.title} ${r.ok ? 'angenommen' : 'abgelehnt'} (${String(r.share).replace('.', ',')} %)`).join(' · ')}`;
+    { const ok = results.filter((r) => r.ok).map((r) => r.title); g.chronicle?.add?.(m.symbol, { kind: 'agm', title: ok.length ? `Hauptversammlung: ${ok.join(', ')} beschlossen` : 'Hauptversammlung: alle Vorschläge abgelehnt', text: txt.replace(/^Hauptversammlung [^:]*: /, ''), data: { swung: swung.length } }); }
     g.addNews({ id: `hv-r-${m.id}`, title: txt, source: 'Unternehmensmeldung', real: false, sentiment: 0, sectors: s ? [s.sector] : [], symbol: m.symbol, ts: Date.now() }, false);
     g.log('corporate', txt, { symbol: m.symbol });
     for (const pid of Object.keys(m.votes)) {

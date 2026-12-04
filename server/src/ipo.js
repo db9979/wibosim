@@ -299,6 +299,7 @@ export class Ipo {
     this.state.history.unshift({ ...this.#summary(x), ts: Date.now() });
     this.state.history = this.state.history.slice(0, 20);
     const txt = `Erstnotiz: ${x.name} (${x.symbol}) startet heute an der Börse – Ausgabepreis ${fmt(x.price)} €, ${x.ratio.toFixed(1).replace('.', ',')}-fach gezeichnet`;
+    g.chronicle?.add?.(x.symbol, { kind: 'ipo', title: `Börsengang zu ${fmt(x.price)} €`, text: `${x.ratio.toFixed(1).replace('.', ',')}-fach gezeichnet, Preisspanne ${fmt(x.lo)}–${fmt(x.hi)} €`, data: { price: x.price } });
     g.addNews({ id: `ipo-l-${x.id}`, title: txt, source: 'Börse', real: false, sentiment: 0.05, sectors: [x.sector], symbol: x.symbol, ts: Date.now() }, false);
     g.log('market', txt);
     g.metaDirty = true;

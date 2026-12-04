@@ -6,6 +6,7 @@ import { esc, eur, dateY, int } from './util.js';
 import { art } from './art.js';
 import { logo } from './logos.js';
 import { datedDays } from './days.js';
+import { chronicleHtml } from './chronicle.js';
 
 const REASON_TEXT = {
   insolvency: 'Das Unternehmen war zahlungsunfähig und wurde nicht saniert, sondern abgewickelt. Bei einer Abwicklung werden zuerst die Gläubiger bedient – für die Aktionäre blieb nichts übrig.',
@@ -34,7 +35,8 @@ export function delistedHtml(c) {
     </dl>
     <p class="dl-text">${esc(REASON_TEXT[d.reason] ?? '')} ${esc(paid)}</p>
     <p class="muted small">Alle Depots wurden automatisch glattgestellt. Die Buchung steht im Journal unter „Börsenrückzug“; offene Orders, Kursalarme und Merklisten-Einträge zu ${esc(c.symbol)} wurden gelöscht. Handel ist nicht mehr möglich.</p>
-    ${c.news?.length ? `<h3 class="h4">Meldungen</h3><ul class="plain dl-news">${c.news.slice(0, 4).map((n) => `<li><small class="muted">${esc(n.ts ? dateY(n.ts) : '')}</small> ${esc(n.title)}</li>`).join('')}</ul>` : ''}
+    ${c.chronicle?.items?.length ? chronicleHtml(c.chronicle, { limit: 5, heading: 'Chronik des Unternehmens' }) : ''}
+    ${c.news?.length ? `<details class="dl-newsbox"${c.chronicle?.items?.length ? '' : ' open'}><summary>Meldungen</summary><ul class="plain dl-news">${c.news.slice(0, 4).map((n) => `<li><small class="muted">${esc(n.ts ? dateY(n.ts) : '')}</small> ${esc(n.title)}</li>`).join('')}</ul></details>` : ''}
   </div>`;
 }
 
