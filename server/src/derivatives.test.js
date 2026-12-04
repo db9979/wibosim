@@ -196,6 +196,7 @@ test('Knock-out: sofortiger Verfall mit Benachrichtigung, Mein Tag, Toast; kein 
   toContinuous(ctx);
   const s = g.stocks.get('NVLT');
   const t = prods(g, 'NVLT', 'long').sort((x, y) => y.strike - x.strike)[0];   // höchster Hebel
+  s.last = Math.max(s.last, t.strike * 1.1);   // Zufallskurs nicht schon an der Schwelle
   g.placeDeriv(a, { id: t.id, side: 'buy', qty: 200, ack: true });
   const cost = a.derivs[t.id].qty * a.derivs[t.id].avgCost;
   // Knock-out-Nähe < 3 % → „Mein Tag“

@@ -1945,3 +1945,16 @@ html.splash-open, html.splash-open body { overflow: hidden; }
   :root[data-look="boerse"] .bnav button[aria-current="page"] .ico { filter: drop-shadow(0 0 6px rgba(76, 141, 255, .8)); }
 }
 @media (prefers-reduced-motion: reduce) { :root[data-look="boerse"] .phase-dot { animation: none !important; } }
+
+/* Scrollbalken: schmal, abgerundet, im Farbschema statt grauer Systembalken (v.a. Safari mit "Rollbalken immer einblenden") */
+:root { --sb-thumb: rgba(140, 160, 200, .28); --sb-thumb-hover: rgba(140, 160, 200, .5); }
+:root[data-theme="light"] { --sb-thumb: rgba(15, 23, 42, .22); --sb-thumb-hover: rgba(15, 23, 42, .4); }
+:root[data-look="boerse"] { --sb-thumb: rgba(76, 141, 255, .32); --sb-thumb-hover: rgba(76, 141, 255, .6); }
+@supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: var(--sb-thumb) transparent; } }
+::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb { background-color: var(--sb-thumb); border: 3px solid transparent; background-clip: content-box; border-radius: 10px; min-height: 36px; }
+::-webkit-scrollbar-thumb:hover { background-color: var(--sb-thumb-hover); }
+:root[data-look="boerse"] ::-webkit-scrollbar-thumb { background-image: linear-gradient(180deg, rgba(76, 141, 255, .55), rgba(43, 211, 107, .4)); }
+:root[data-look="boerse"] ::-webkit-scrollbar-thumb:hover { background-image: linear-gradient(180deg, #4c8dff, #2bd36b); }
+.mainnav::-webkit-scrollbar, .kv-row::-webkit-scrollbar, .subtabs::-webkit-scrollbar, .set-nav::-webkit-scrollbar { display: none; }

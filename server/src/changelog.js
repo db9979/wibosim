@@ -3,6 +3,13 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.27.2', date: '2026-12-04', title: 'Schönere Scrollbalken',
+    items: [
+      { type: 'besser', text: 'Scrollbalken sind jetzt schmal, abgerundet und passen zum Farbschema – im Schema „Börse“ mit Blau-Grün-Verlauf – statt der breiten grauen Systembalken (etwa in Safari mit „Rollbalken immer einblenden“).' },
+      { type: 'fix', text: 'Ein Turbo-Test schlug selten fehl, wenn der Zufallskurs schon nahe der Knock-out-Schwelle lag.' },
+    ],
+  },
+  {
     version: '0.27.1', date: '2026-12-04', title: 'Neues Farbschema „Börse“ – jetzt Standard',
     items: [
       { type: 'neu', text: 'Farbschema „Börse“ im Look der Startseite: tiefes Nachtblau mit Raster und Lichthöfen, gläserne Kopfzeile und Navigation mit leuchtender Lichtkante, Karten mit Verlauf, Index-Kacheln mit grüner oder roter Lichtkante je nach Richtung, pulsierender Handelsstatus und Knöpfe mit Farbverlauf. „Börse“ ist ab jetzt der Standard für alle, die noch kein Farbschema gewählt haben. Wer lieber Hell, Dunkel oder System möchte, wechselt über den Farbschema-Knopf oben (System → Hell → Dunkel → Börse) oder unter Profil & Einstellungen → Darstellung; die Wahl bleibt gespeichert.' },
