@@ -185,7 +185,7 @@ export function initClans(nav) {
     if (!a) return;
     const act = a.dataset.act;
     if (act === 'clanShow') showClanModal(a.dataset.id);
-    else if (act === 'clanJoin') { if (await run('clanJoin', { clanId: a.dataset.id }, 'Willkommen im Clan!')) document.querySelector('.modal-x')?.click(); }
+    else if (act === 'clanJoin') { if (await run('clanJoin', { clanId: a.dataset.id }, (r) => `Clan beigetreten${r.clan?.club ? `: [${r.clan.club.tag}] ${r.clan.club.name}` : ''} – willkommen!`)) document.querySelector('.modal-x')?.click(); }
     else if (act === 'clanDecline') run('clanDecline', { clanId: a.dataset.id }, 'Einladung abgelehnt.');
     else if (act === 'clanLeave') {
       const c = S.clan?.club;
@@ -209,7 +209,7 @@ export function initClans(nav) {
     if (!['clanCreateForm', 'clanInviteForm', 'clanSearchForm', 'fundInvestForm', 'fundRedeemForm'].includes(id)) return;
     e.preventDefault();
     if (id === 'clanCreateForm') {
-      if (await run('clanCreate', { name: $('#clName').value.trim(), tag: $('#clTag').value.trim().toUpperCase(), open: $('#clOpen').checked }, 'Clan gegründet!')) { $('#clName') && ($('#clName').value = ''); }
+      if (await run('clanCreate', { name: $('#clName').value.trim(), tag: $('#clTag').value.trim().toUpperCase(), open: $('#clOpen').checked }, (r) => `Clan gegründet${r.clan?.club ? `: [${r.clan.club.tag}] ${r.clan.club.name}` : ''}.`)) { $('#clName') && ($('#clName').value = ''); }
     } else if (id === 'clanInviteForm') {
       const name = $('#clInvite').value.trim();
       if (name && await run('clanInvite', { name }, `Einladung an ${name} gesendet.`)) $('#clInvite').value = '';

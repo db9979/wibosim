@@ -161,6 +161,37 @@ test('Doppelt gesendete Anfrage (gleiche reqId) wird nur einmal ausgeführt; Rat
   for (const c of conns) c.ws.close();
 });
 
+test('Order mit clientId nach Verbindungsabbruch erneut gesendet: keine zweite Order, gleiche Antwort', async () => {
+  await sleep(3000);   // Ratenbegrenzung je Spieler aus dem vorigen Test abklingen lassen
+  const r = await json('/api/login', { method: 'POST', body: JSON.stringify({ name: 'Trader', password: 'geheim123' }) });
+  const auth = async () => {
+    const c = await connect();
+    c.ws.send(JSON.stringify({ type: 'auth', token: r.body.token, reqId: 'auth' }));
+    assert.equal((await waitFor(c.msgs, (m) => m.reqId === 'auth')).ok, true);
+    return c;
+  };
+  const count = async () => (await json('/api/action/portfolio', { method: 'POST', body: '{}', headers: { authorization: `Bearer ${r.body.token}` } })).body.portfolio.cond.length;
+  const before = await count();
+  const order = { type: 'order', symbol: 'RHBK', side: 'sell', orderType: 'trailing', trailPct: 7, qty: 1, clientId: 'cid-reconnect-0001' };
+  const a = await auth();
+  a.ws.send(JSON.stringify({ ...order, reqId: 1 }));
+  const first = await waitFor(a.msgs, (m) => m.reqId === 1);
+  assert.equal(first.ok, true, first.error);
+  a.ws.close();
+  // neue Verbindung, neue reqId (der Client hat die Antwort „nicht gesehen“)
+  const b = await auth();
+  b.ws.send(JSON.stringify({ ...order, reqId: 1 }));
+  const again = await waitFor(b.msgs, (m) => m.reqId === 1);
+  assert.equal(again.ok, true);
+  assert.equal(again.order.id, first.order.id);
+  assert.equal(again.order.duplicate, true);
+  // auch per REST erkannt
+  const rest = await json('/api/action/order', { method: 'POST', body: JSON.stringify(order), headers: { authorization: `Bearer ${r.body.token}` } });
+  assert.equal(rest.body.order.id, first.order.id);
+  assert.equal(await count() - before, 1, 'nur einmal angelegt');
+  b.ws.close();
+});
+
 test('Bot-Erkennung: Skript-Client ohne Browser wird markiert, um Bestätigung gebeten und im Admin-Menü gelistet', async () => {
   const r = await json('/api/register', { method: 'POST', body: JSON.stringify({ name: 'Skriptie', password: 'geheim123' }) });
   const { ws, msgs } = await connect();

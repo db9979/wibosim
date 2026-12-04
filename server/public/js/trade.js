@@ -6,6 +6,8 @@ import { toast, ask, gl } from './ui.js';
 import { esc, $, $$, num, int, eur, compact, pct, frac, chg, dirCls, arrow, countdown, now, when, time, timeS, ago, patch, player, meter, safeUrl, store } from './util.js';
 import { renderComments } from './social.js';
 import { firstTime } from './help.js';
+import { addPending, settlePending, pendingFor, pendingBadge } from './pending.js';
+import { playConfirm } from './sound.js';
 
 const ORDER_TYPES = {
   limit: { label: 'Limit', simple: true },
@@ -249,7 +251,8 @@ async function alertDialog() {
   try {
     const r = await request('alertAdd', { symbol: t.symbol, price: Number(String(v).replace(',', '.')) });
     if (S.portfolio) S.portfolio.alerts = r.alerts;
-    toast('Kursalarm gesetzt.', 'ok');
+    const a = (r.alerts ?? []).find((x) => x.symbol === t.symbol && Math.abs(x.price - Number(String(v).replace(',', '.'))) < 0.005);
+    toast(`Kursalarm ${t.symbol} ${a ? `${a.dir === 'above' ? '≥' : '≤'} ` : 'bei '}${eur(a?.price ?? Number(String(v).replace(',', '.')))} gesetzt.`, 'ok');
     renderStock();
   } catch (e) { toast(e.message, 'err'); }
 }
@@ -685,6 +688,7 @@ function ticketHtml() {
       </dl>
       <button type="submit" class="btn buy wide" id="oSubmit">Kaufen</button>
       <p class="muted small" id="oLogin" hidden>Zum Handeln bitte <button type="button" class="linkish" data-act="login">anmelden</button>.</p>
+      <div class="my-orders" id="myOrders" aria-live="polite" hidden></div>
     </div></form>`;
 }
 
@@ -853,11 +857,15 @@ function updateTicket() {
   patch(v('oHint'), hints.join('<br>'));
 
   const btn = v('oSubmit');
-  btn.className = `btn wide ${side === 'buy' ? 'buy' : 'sell'}`;
+  // Rückmeldezustand (is-busy/is-ok/is-err aus feedback.js) beim Neuzeichnen erhalten
+  const fb = [...btn.classList].filter((c) => c.startsWith('is-'));
+  btn.className = ['btn', 'wide', side === 'buy' ? 'buy' : 'sell', ...fb].join(' ');
   const verb = side === 'buy' ? (pos < 0 ? 'Kaufen / Eindecken' : 'Kaufen') : (pos > 0 ? 'Verkaufen' : 'Leerverkaufen');
-  btn.textContent = `${verb}${qty > 0 ? ` ${int(qty)} × ${S.symbol}` : ''}`;
-  btn.disabled = !loggedIn();
+  const label = `${verb}${qty > 0 ? ` ${int(qty)} × ${S.symbol}` : ''}`;
+  if (btn.textContent !== label) btn.textContent = label;
+  if (btn.getAttribute('aria-busy') !== 'true') btn.disabled = !loggedIn();
   v('oLogin').hidden = loggedIn();
+  renderMyOrders();
 }
 
 function hintForSymbol(t) {
@@ -972,21 +980,100 @@ async function submitOrder(e) {
     const ok = await ask({ title: o.side === 'sell' ? (shortQty > 0 ? 'Leerverkauf bestätigen' : 'Verkauf bestätigen') : 'Große Order bestätigen', html: lines.join(''), ok: 'Order senden', danger: o.side === 'sell' });
     if (!ok) return;
   }
-  const btn = v('oSubmit');
-  btn.disabled = true;
+  // clientId: Wird dieselbe Order nach Verbindungsabbruch/Zeitüberschreitung erneut gesendet, erkennt der Server sie wieder
+  const key = JSON.stringify(o);
+  if (!(unsure && unsure.key === key && Date.now() - unsure.ts < 9 * 60_000)) unsure = { key, cid: newClientId(), ts: Date.now() };
+  const cid = unsure.cid;
+  const acc = o.account ?? 'main';
+  addPending({ cid, symbol: o.symbol, side: o.side, type: o.orderType, qty: o.qty, price: o.price, trigger: o.trigger, account: acc });
+  const fills = [];
+  inflight = { symbol: o.symbol, side: o.side, account: acc, fills };
   try {
-    const r = await request('order', o);
+    const r = await request('order', { ...o, clientId: cid });
+    unsure = null;
     const ord = r.order ?? {};
-    if (o.venue === 'evening') toast(`${o.side === 'buy' ? 'Gekauft' : 'Verkauft'}: ${int(ord.filled)} × ${o.symbol} zu ${eur(ord.price)}`, 'ok', { title: 'Abendhandel ausgeführt' });
-    else if (COND.has(o.orderType)) toast(`${ORDER_TYPES[o.orderType].label} angelegt${ord.trigger ? ` – Auslöser ${eur(ord.trigger)}` : ''}${ord.legs > 1 ? ' (OCO)' : ''}.`, 'ok', { title: 'Bedingte Order aktiv' });
-    else if (ticker()?.status !== 'continuous' || S.market?.phase !== 'continuous') toast(`${describe(o)}.`, 'info', { title: 'Order gesammelt (Auktion)' });
-    else if (ord.status === 'filled') toast(`${o.side === 'buy' ? 'Gekauft' : 'Verkauft'}: ${int(ord.filled)} × ${o.symbol}`, 'ok', { title: 'Order ausgeführt' });
-    else if (ord.status === 'cancelled') toast(ord.filled ? `Teilweise ausgeführt (${int(ord.filled)} St.), Rest gestrichen.` : 'Nicht ausgeführt und gestrichen (IOC/FOK oder Preiskorridor).', 'warn', { title: 'Order beendet' });
-    else toast(`Order #${ord.id} liegt im Buch${ord.filled ? ` (${int(ord.filled)} St. ausgeführt)` : ''}.`, 'ok', { title: 'Order angenommen' });
+    const msg = orderResult(o, ord, fills);
+    settlePending(cid, true, { id: ord.id ?? null, note: msg.short });
+    toast(msg.text, msg.kind, { title: msg.title });
+    if (msg.filled) playConfirm();
   } catch (err) {
+    const uncertain = /Verbindung|Zeitüberschreitung|nicht erreichbar/.test(err.message);
+    if (!uncertain) unsure = null;
+    for (const f of fills) toast(fillText(f), 'ok', { title: 'Ausführung' });   // bereits gemeldete Ausführungen nicht verschlucken
+    settlePending(cid, false, { note: uncertain ? 'keine Antwort – Orderliste prüfen' : err.message });
     const coi = /Interessenkonflikt/.test(err.message);
-    toast(err.message, 'err', { title: coi ? 'Interessenkonflikt – Order abgelehnt' : 'Order abgelehnt', ms: coi ? 10000 : undefined });
-  } finally { btn.disabled = !loggedIn(); }
+    toast(uncertain ? `${err.message}. Bitte Orderliste prüfen – ein erneutes Senden derselben Order wird nicht doppelt ausgeführt.` : err.message, uncertain ? 'warn' : 'err',
+      { title: coi ? 'Interessenkonflikt – Order abgelehnt' : uncertain ? 'Order unklar' : 'Order abgelehnt', ms: coi || uncertain ? 10000 : undefined });
+  } finally {
+    if (inflight?.fills === fills) inflight = null;
+    v('oSubmit').disabled = !loggedIn();
+  }
+}
+
+// ---------------------------------------------------------------- Order-Rückmeldung
+let unsure = null;      // {key, cid, ts}: zuletzt gesendete Order ohne sichere Antwort
+let inflight = null;    // {symbol, side, account, fills[]}: Ausführungen der gerade gesendeten Order sammeln
+function newClientId() {
+  try { if (crypto.randomUUID) return crypto.randomUUID(); } catch { /* unsicherer Kontext (http) */ }
+  const a = new Uint8Array(16);
+  try { crypto.getRandomValues(a); } catch { for (let i = 0; i < 16; i++) a[i] = Math.floor(Math.random() * 256); }
+  return [...a].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+/** Ausführungsmeldung (fill) der gerade gesendeten Order? Dann nicht einzeln melden – die Bestätigung fasst sie zusammen. */
+export function consumeFill(m) {
+  if (!inflight || m.symbol !== inflight.symbol || m.side !== inflight.side || (m.account ?? 'main') !== inflight.account) return false;
+  inflight.fills.push(m);
+  return true;
+}
+export const fillText = (m) => `${m.side === 'buy' ? 'Kauf' : 'Verkauf'} ${int(m.qty)} ${m.symbol} ausgeführt zu ${eur(m.price)}${m.auction ? ' (Auktion)' : ''} · Gebühr ${eur(m.fee)} (${m.maker ? 'Maker' : 'Taker'})${m.realized ? ` · realisiert ${m.realized > 0 ? '+' : ''}${eur(m.realized)}` : ''}${m.account === 'battle' ? ' · Battle-Depot' : m.account === 'fund' ? ' · Clan-Fonds' : ''}`;
+
+/** Bestätigung mit echten Werten aus der Antwort und den Ausführungen: {title, text, kind, short, filled} */
+function orderResult(o, ord, fills) {
+  const w = o.side === 'buy' ? 'Kauf' : 'Verkauf';
+  const fq = fills.reduce((a, f) => a + f.qty, 0);
+  const avg = fq ? fills.reduce((a, f) => a + f.qty * f.price, 0) / fq : null;
+  const fee = fills.reduce((a, f) => a + (f.fee ?? 0), 0);
+  const real = fills.reduce((a, f) => a + (f.realized ?? 0), 0);
+  const filled = Math.max(ord.filled ?? 0, fq);
+  const px = avg ?? ord.price;
+  const extra = `${fee ? ` · Gebühr ${eur(fee)}` : ''}${real ? ` · realisiert ${real > 0 ? '+' : ''}${eur(real)}` : ''}${o.account === 'battle' ? ' · Battle-Depot' : o.account === 'fund' ? ' · Clan-Fonds' : ''}`;
+  const dup = ord.duplicate ? ' (Wiederholung erkannt – nicht doppelt ausgeführt)' : '';
+  const done = (title, text, kind, short, f = 0) => ({ title, text: text + dup, kind, short, filled: f > 0 });
+  if (o.venue === 'evening') return done(`${eveOn(ticker()) && ticker()?.eve?.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'}: ausgeführt`, `${w} ${int(filled)} ${o.symbol} ausgeführt zu ${eur(px)}${extra}`, 'ok', 'ausgeführt', filled);
+  if (COND.has(o.orderType)) return done('Bedingte Order aktiv', `${ORDER_TYPES[o.orderType].label}: ${w} ${int(o.qty)} ${o.symbol}${ord.trigger ? ` – Auslöser ${eur(ord.trigger)}` : ''}${ord.legs > 1 ? ' (OCO)' : ''} – wird überwacht.`, 'ok', 'überwacht');
+  if (ord.status === 'filled') return done('Order ausgeführt', `${w} ${int(filled)} ${o.symbol} ausgeführt zu ${eur(px)}${fills.length > 1 ? ' (Durchschnitt)' : ''}${extra}`, 'ok', 'ausgeführt', filled);
+  if (ord.status === 'cancelled') {
+    return filled
+      ? done('Teilweise ausgeführt', `${w} ${int(filled)} von ${int(o.qty)} ${o.symbol} zu ${eur(px)}, Rest gestrichen (IOC/FOK oder Preiskorridor).${extra}`, 'warn', 'teilweise, Rest gestrichen', filled)
+      : done('Order gestrichen', `${w} ${int(o.qty)} ${o.symbol}: nicht ausgeführt und gestrichen (IOC/FOK oder Preiskorridor).`, 'warn', 'gestrichen');
+  }
+  if (ticker()?.status !== 'continuous' || S.market?.phase !== 'continuous') return done('Order gesammelt (Auktion)', `${describe(o)}.`, 'ok', 'gesammelt');
+  if (filled) return done('Teilweise ausgeführt', `${w} ${int(filled)} von ${int(o.qty)} ${o.symbol} zu ${eur(px)} ausgeführt – Rest ${int(o.qty - filled)} liegt im Orderbuch (Order #${ord.id}).${extra}`, 'ok', 'teilweise ausgeführt', filled);
+  return done('Limit-Order liegt im Orderbuch', `${w} ${int(o.qty)} ${o.symbol} zu ${eur(ord.price ?? o.price)} · Order #${ord.id}`, 'ok', 'offen');
+}
+
+/** Eigene Orders für das gewählte Wertpapier unter dem Ticket – inklusive „wird übermittelt …“ */
+function renderMyOrders() {
+  const box = v('myOrders');
+  if (!box) return;
+  const p = activePortfolio();
+  if (!loggedIn() || !p) { box.hidden = true; return; }
+  const sym = S.symbol;
+  const TYP = { limit: 'Limit', market: 'Market', stop: 'Stop', stoplimit: 'Stop-Limit', takeprofit: 'Take-Profit', trailing: 'Trailing' };
+  const ST = { open: 'offen', partial: 'teilausgeführt', queued: 'gesammelt', conditional: 'überwacht', pending: 'wartet' };
+  const sideTd = (sd, q) => `<td class="${sd === 'buy' ? 'up' : 'down'}">${sd === 'buy' ? '▲' : '▼'} ${int(q)}</td>`;
+  const pend = pendingFor(S.account, p, sym).map((x) => `<tr class="ord-pending ${x.state === 'sending' ? '' : x.state}">${sideTd(x.side, x.qty)}<td>${esc(TYP[x.type] ?? x.type)}</td>
+    <td class="num">${x.price ? num(x.price) : x.trigger ? num(x.trigger) : '–'}</td><td colspan="2">${pendingBadge(x)}</td></tr>`);
+  const open = (p.orders ?? []).filter((o) => o.symbol === sym).map((o) => `<tr>${sideTd(o.side, o.qty)}<td>${esc(TYP[o.type] ?? o.type)}</td>
+    <td class="num">${o.price ? num(o.price) : '–'}</td><td><span class="badge-s ${o.status === 'queued' ? 'auction' : ''}">${esc(ST[o.status] ?? o.status)}</span>${o.filled ? ` <small class="muted">${int(o.filled)}/${int(o.qty)}</small>` : ''}</td>
+    <td><button type="button" class="btn ghost small" data-act="cancel" data-id="${esc(o.id)}" data-k="tcx-${esc(o.id)}" aria-label="Order ${esc(o.id)} stornieren">Stornieren</button></td></tr>`);
+  const cond = (p.cond ?? []).filter((c) => c.symbol === sym).map((c) => `<tr>${sideTd(c.side, c.qty)}<td>${esc(c.label ?? TYP[c.type] ?? c.type)}</td>
+    <td class="num">${num(c.trigger)}</td><td><span class="badge-s">${esc(ST[c.status] ?? c.status)}</span></td>
+    <td><button type="button" class="btn ghost small" data-act="cancel" data-id="${esc(c.id)}" data-k="tcx-${esc(c.id)}" aria-label="Bedingte Order ${esc(c.id)} löschen">Löschen</button></td></tr>`);
+  const rows = [...pend, ...open, ...cond];
+  box.hidden = !rows.length;
+  patch(box, rows.length ? `<h3><span>Deine Orders · ${esc(sym)}</span><button type="button" class="linkish small" data-act="view" data-view="depot">alle im Depot</button></h3>
+    <table aria-label="Deine Orders für ${esc(sym)}"><tbody>${rows.join('')}</tbody></table>` : '');
 }
 
 /** Ticket von außen befüllen (z. B. „Position schließen“ im Depot) */
@@ -1026,12 +1113,11 @@ async function tender(btn) {
     const ok = await ask({ title: 'Aktien andienen?', html: `<p>${int(qty)} × ${esc(sym)} zum Angebotspreis von <b>${eur(o.price)}</b> (zusammen ${eur(qty * o.price)}) andienen.</p><p class="muted small">Gelingt die Übernahme (Erfolgschance ${frac(o.probability, 0)}), werden die Aktien in ${int(Math.max(0, o.daysLeft))} Handelstag(en) ausgebucht. Bis dahin kannst du die Andienung ändern oder zurückziehen.</p>`, ok: 'Andienen' });
     if (!ok) return;
   }
-  btn.disabled = true;
   try {
     const r = await request('tender', { symbol: sym, qty });
-    toast(qty ? `${int(r.offer?.myTender ?? qty)} × ${sym} angedient.` : `Andienung für ${sym} zurückgezogen.`, 'ok', { title: 'Übernahmeangebot' });
+    toast(qty ? `${int(r.offer?.myTender ?? qty)} ${sym} zu ${eur(o?.price)} angedient.` : `Andienung für ${sym} zurückgezogen.`, 'ok', { title: 'Übernahmeangebot' });
     await loadCompany();
-  } catch (err) { toast(err.message, 'err'); } finally { btn.disabled = false; }
+  } catch (err) { toast(err.message, 'err'); }
 }
 
 function updateSticky() {
@@ -1120,7 +1206,7 @@ export function initTrade(nav) {
     if (act === 'watch') { toggleWatch(); return; }
     if (act === 'alert') { alertDialog(); return; }
     if (act === 'anaLike') {
-      request('analysisLike', { id: a.dataset.id }).then(loadAnalyses, (err) => toast(err.message, 'err'));
+      request('analysisLike', { id: a.dataset.id }).then((r) => { toast(r.analysis?.liked === false ? 'Bewertung zurückgenommen.' : 'Als hilfreich markiert.', 'ok'); loadAnalyses(); }, (err) => toast(err.message, 'err'));
       return;
     }
     if (act === 'bookPx') { if (v('oType').value !== 'limit' && v('oType').value !== 'stoplimit') v('oType').value = 'limit'; v('oPrice').value = Number(a.dataset.px).toFixed(2); v('oPrice')._auto = false; updateTicket(); }
@@ -1145,6 +1231,7 @@ export function initTrade(nav) {
   sub('market', () => { if (stab === 'company' && S.company?.kind && S.company.kind !== 'stock' && S.company.symbol === S.symbol) renderStabs(); });
   sub('market', () => { renderMarketList(); renderStock(); updateTicket(); if (S.chartMode === 'intraday') drawChart(); if (!v('oPrice').value || v('oPrice')._auto) syncTicketDefaults(false); });
   sub('portfolio account profile government', () => { updateTicket(); renderMarketList(); });
+  sub('pending', renderMyOrders);
   sub('simple', () => { typeOptions(); updateTicket(); });
   syncTicketDefaults(true);
   setSide('buy');

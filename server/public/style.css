@@ -968,3 +968,60 @@ table.friends td.row-actions .btn + .btn { margin-left: 6px; }
   #v-clans td.num > .muted.small { display: none; }
   :is(#v-clans, #btLists) td .plink { display: inline-block; max-width: 8em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 }
+
+/* ---------------------------------------------------------------- Klick-Rückmeldung (js/feedback.js, js/btnstate.js) */
+/* sofortiges Nachgeben beim Drücken; deutlicher Fokusrahmen (Hell und Dunkel über --focus) */
+button { --fb-c: var(--text); transition: transform .07s ease-out, filter .12s; }
+.btn:not(.ghost) { --fb-c: #fff; }
+button:not(:disabled):active { transform: translateY(1px) scale(.97); }
+.bnav button:not(:disabled):active, .mainnav button:not(:disabled):active { transform: scale(.95); }
+button:focus-visible, .btn:focus-visible { outline: 3px solid var(--focus) !important; outline-offset: 2px; box-shadow: 0 0 0 6px color-mix(in srgb, var(--focus) 28%, transparent); }
+/* Zustände: Text bleibt (unsichtbar) stehen → Breite bleibt gleich; Symbol liegt darüber */
+button.is-busy, button.is-ok, button.is-err { position: relative; color: transparent !important; -webkit-text-fill-color: transparent; }
+button.is-busy > *, button.is-ok > *, button.is-err > * { visibility: hidden; }
+button.is-busy:disabled { opacity: .9; cursor: progress; }
+button.is-busy::after { content: ''; position: absolute; inset: 0; margin: auto; width: 1.05em; height: 1.05em; box-sizing: border-box;
+  border: 2px solid var(--fb-c); border-right-color: transparent; border-radius: 50%; animation: fb-spin .7s linear infinite; }
+button.is-ok, button.is-err { --fb-c: #fff; }
+button.is-ok { background: var(--buy) !important; border-color: var(--buy) !important; }
+button.is-err { background: var(--sell) !important; border-color: var(--sell) !important; animation: fb-shake .32s ease-in-out; }
+button.is-ok::after, button.is-err::after { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; -webkit-text-fill-color: #fff; font-weight: 800; font-size: 1.1em; line-height: 1; }
+button.is-ok::after { content: '✓'; }
+button.is-err::after { content: '✗'; }
+@keyframes fb-spin { to { transform: rotate(360deg); } }
+@keyframes fb-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-4px); } 40% { transform: translateX(4px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
+/* getrennte Verbindung: WebSocket-Aktionen sichtbar gesperrt (Klicks fängt feedback.js ab) */
+[data-wsoff] { opacity: .5; cursor: not-allowed; filter: grayscale(.4); }
+.conn-bar { position: sticky; top: var(--hdr-h, 56px); z-index: 29; display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; padding: 8px 14px; font-weight: 600; font-size: 13px;
+  background: color-mix(in srgb, var(--gold) 22%, var(--panel)); color: var(--text); border-bottom: 2px solid var(--gold); text-align: center; }
+.conn-bar .conn-ic { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--gold); animation: fb-pulse 1.2s ease-in-out infinite; }
+.conn-bar .btn { min-height: 30px; padding: 4px 12px; font-size: 12px; }
+@keyframes fb-pulse { 50% { opacity: .3; } }
+@media (max-width: 760px) {
+  .conn-bar { gap: 6px 10px; padding: 6px 10px; font-size: 12px; }
+  html.ws-offline .toasts { top: calc(var(--hdr-h, 96px) + 64px); }   /* Meldungen nicht über den Verbindungsbalken legen */
+}
+/* optimistische Orders („wird übermittelt …“) und eigene Orders im Ticket */
+tr.ord-pending td { opacity: .6; font-style: italic; }
+tr.ord-pending.ok td { opacity: 1; font-style: normal; background: color-mix(in srgb, var(--up) 10%, transparent); }
+tr.ord-pending.err td { opacity: 1; font-style: normal; background: color-mix(in srgb, var(--down) 12%, transparent); }
+.badge-s.sending { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--info); white-space: nowrap; }
+.badge-s.sending::before { content: ''; display: inline-block; width: .8em; height: .8em; margin-right: 4px; vertical-align: -1px; box-sizing: border-box; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: fb-spin .8s linear infinite; }
+.badge-s.done { background: color-mix(in srgb, var(--up) 18%, transparent); color: var(--up); }
+.badge-s.fail { background: color-mix(in srgb, var(--down) 18%, transparent); color: var(--down-soft); }
+.my-orders { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
+.my-orders h3 { margin: 0 0 4px; font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .4px; display: flex; justify-content: space-between; gap: 8px; }
+.my-orders td { padding: 4px; font-size: 12px; }
+.my-orders .btn.small { min-height: 26px; padding: 2px 8px; }
+/* Meine letzten Aktionen (Profil) */
+.trail-list { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow: auto; font-size: 13px; }
+.trail-list li { display: grid; grid-template-columns: 4.4em 1.2em minmax(0, 1fr); gap: 6px; padding: 4px 2px; border-top: 1px solid var(--row-line); }
+.trail-list li:first-child { border-top: 0; }
+.trail-list .t { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+.trail-list .ok-i { color: var(--up); font-weight: 700; } .trail-list .err-i { color: var(--down); font-weight: 700; }
+.trail-list .why { display: block; color: var(--down-soft); font-size: 12px; }
+@media (prefers-reduced-motion: reduce) {
+  button:not(:disabled):active { transform: none; filter: brightness(.9); }
+  button.is-busy::after { content: '…'; border: 0; width: auto; height: auto; display: grid; place-items: center; color: var(--fb-c); -webkit-text-fill-color: var(--fb-c); font-weight: 800; font-size: 1.2em; }
+  button.is-err { animation: none !important; }
+}

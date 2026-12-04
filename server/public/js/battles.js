@@ -169,7 +169,7 @@ export function initBattles(nav) {
       try {
         const r = await request('queue', { mode: $('#qMode').value, durationMin: Number($('#qDur').value) });
         S.battles = r.battles; changed('battles');
-        toast('Suche nach einem Gegner läuft …', 'info');
+        toast('Angemeldet – die Suche nach einem Gegner läuft …', 'ok', { title: 'Battle' });
       } catch (err) { toast(err.message, 'err'); }
     }
   });

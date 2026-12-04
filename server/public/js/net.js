@@ -1,15 +1,19 @@
 // Verbindung zum Server: REST-Aufrufe und WebSocket mit Anfrage/Antwort (reqId),
 // automatischer Wiederverbindung (exponentielles Backoff mit Zufall) und Nachrichtenverteilung.
 
+import { track, setWsState, OFFLINE_TEXT } from './feedback.js';
+
 const TOKEN_KEY = 'wibo.token';
 
 // Protokolle für Fehlerberichte (Käfer-Knopf): letzte Aktionen und Fehlermeldungen, ohne Inhalte wie Texte/Passwörter
 export const trail = [];
 export const errorLog = [];
-const SAFE_KEYS = ['symbol', 'side', 'qty', 'type', 'price', 'venue', 'id', 'tif', 'account', 'stop', 'limit', 'choice', 'kind', 'target', 'view', 'tab', 'mode'];
+const SAFE_KEYS = ['symbol', 'side', 'qty', 'type', 'orderType', 'price', 'venue', 'id', 'tif', 'account', 'stop', 'limit', 'choice', 'kind', 'target', 'view', 'tab', 'mode'];
 const brief = (d) => Object.entries(d ?? {}).filter(([k, v]) => SAFE_KEYS.includes(k) && v !== undefined && v !== null && typeof v !== 'object').map(([k, v]) => `${k}=${String(v).slice(0, 40)}`).join(' ');
-export function logTrail(what, ok = true, err = '') {
-  trail.push({ ts: Date.now(), what: String(what).slice(0, 200), ok, err: String(err ?? '').slice(0, 200) });
+/** @param {string} what @param {boolean} [ok] @param {string} [err] @param {{act?: string, data?: object}} [meta] act: Befehl (für „Meine letzten Aktionen“) */
+export function logTrail(what, ok = true, err = '', meta = {}) {
+  const info = meta.data ? Object.fromEntries(Object.entries(meta.data).filter(([k, v]) => SAFE_KEYS.includes(k) && v !== undefined && v !== null && typeof v !== 'object').map(([k, v]) => [k, String(v).slice(0, 40)])) : undefined;
+  trail.push({ ts: Date.now(), what: String(what).slice(0, 200), ok, err: String(err ?? '').slice(0, 200), act: meta.act, info });
   if (trail.length > 60) trail.shift();
 }
 export function logError(msg, src = '') {
@@ -19,23 +23,30 @@ export function logError(msg, src = '') {
 export const getToken = () => { try { return localStorage.getItem(TOKEN_KEY); } catch { return null; } };
 export const setToken = (t) => { try { if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY); } catch { /* egal */ } };
 
-/** REST-Aufruf; wirft Error mit der deutschen Fehlermeldung des Servers */
-export async function api(path, { method = 'GET', body, auth = true } = {}) {
+/**
+ * REST-Aufruf; wirft Error mit der deutschen Fehlermeldung des Servers.
+ * Verändernde Aufrufe (≠ GET) binden sich an den gerade geklickten Button (Spinner, ✓/✗) – außer mit feedback: false.
+ */
+export async function api(path, { method = 'GET', body, auth = true, feedback = true } = {}) {
   const headers = { 'content-type': 'application/json' };
   const t = getToken();
   if (auth && t) headers.authorization = `Bearer ${t}`;
   let r;
   const label = `${method} ${path.replace(/\?.*$/, '')}`;
+  const meta = { act: label, data: body };
+  const fb = method !== 'GET' && feedback ? track() : null;
   try {
     r = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   } catch {
-    logTrail(label, false, 'Server nicht erreichbar');
+    fb?.done(false);
+    logTrail(label, false, 'Server nicht erreichbar', meta);
     throw new Error('Server nicht erreichbar – bitte Verbindung prüfen');
   }
   let j = null;
   try { j = await r.json(); } catch { /* kein JSON */ }
-  if (!r.ok) { logTrail(label, false, j?.error || `Fehler ${r.status}`); throw new Error(j?.error || `Fehler ${r.status}`); }
-  if (method !== 'GET') logTrail(label);
+  if (!r.ok) { fb?.done(false); logTrail(label, false, j?.error || `Fehler ${r.status}`, meta); throw new Error(j?.error || `Fehler ${r.status}`); }
+  fb?.done(true);
+  if (method !== 'GET') logTrail(label, true, '', meta);
   return j;
 }
 
@@ -56,6 +67,7 @@ let stopped = false;
 export const conn = { state: 'connecting', retryAt: 0 };
 
 export function connect() {
+  setWsState(false);
   stopped = false;
   clearTimeout(retryTimer);
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -66,6 +78,7 @@ export function connect() {
   sock.addEventListener('open', () => {
     retry = 0;
     conn.state = 'open';
+    setWsState(true);
     emit('_conn', conn);
     emit('_open', {});
   });
@@ -89,8 +102,10 @@ export function connect() {
   });
   sock.addEventListener('close', () => {
     if (ws !== sock) return;
-    for (const [id, p] of pending) { clearTimeout(p.timer); p.reject(new Error('Verbindung unterbrochen')); pending.delete(id); }
-    logTrail('Verbindung unterbrochen', false);
+    const wasOpen = conn.state === 'open';
+    setWsState(false);
+    for (const [id, p] of pending) { clearTimeout(p.timer); p.reject(new Error('Verbindung unterbrochen – bitte prüfen, ob der Befehl angekommen ist')); pending.delete(id); }
+    if (wasOpen) logTrail('Verbindung unterbrochen', false, '', { act: '_conn' });
     if (stopped) return;
     const delay = Math.min(30_000, 1000 * 2 ** retry) * (0.6 + Math.random() * 0.8);
     retry = Math.min(retry + 1, 6);
@@ -120,16 +135,32 @@ for (const t of ['pointerdown', 'keydown', 'touchstart']) addEventListener(t, (e
 const WATCHED = new Set(['order', 'cancel', 'cancelAll', 'tender', 'ipoSubscribe', 'agmVote', 'predictTip', 'vote', 'electionVote',
   'challenge', 'respond', 'rematch', 'queue', 'alertAdd', 'analysisPost', 'analysisLike', 'comment', 'follow', 'lobby']);
 
-export function request(type, data = {}) {
+// Reine Abfragen (wie READ_ONLY am Server) und Verbindungsverwaltung: binden sich nicht an Buttons
+const READS = new Set(['portfolio', 'journal', 'company', 'curve', 'candles', 'calendar', 'briefing', 'leaderboard', 'regulator',
+  'parliament', 'government', 'battles', 'liveBattles', 'quests', 'league', 'inbox', 'profile', 'friends', 'comments', 'clans', 'clan',
+  'tournaments', 'me', 'ipoList', 'agmList', 'predictList', 'plan', 'analyses', 'population', 'auth', 'logout', 'subscribe', 'humanCheck', 'clientEnv', 'ping']);
+const ORDERISH = new Set(['order', 'cancel', 'cancelAll']);
+
+/**
+ * @param {string} type @param {object} [data] @param {{feedback?: boolean}} [opt] feedback: false → keine Button-Rückmeldung
+ */
+export function request(type, data = {}, opt = {}) {
   return new Promise((resolve, reject) => {
-    if (!ws || ws.readyState !== 1) { reject(new Error('Keine Verbindung zum Server')); return; }
-    const reqId = reqSeq++;
-    const timer = setTimeout(() => { pending.delete(reqId); logTrail(type, false, 'Zeitüberschreitung'); reject(new Error('Zeitüberschreitung – bitte erneut versuchen')); }, 15_000);
+    const fb = !READS.has(type) && opt.feedback !== false ? track({ ws: true, order: ORDERISH.has(type), important: ORDERISH.has(type) }) : null;
     const label = `${type}${brief(data) ? ` ${brief(data)}` : ''}`;
+    const meta = { act: type, data };
+    if (!ws || ws.readyState !== 1) {
+      fb?.done(false);
+      if (fb) logTrail(label, false, OFFLINE_TEXT, meta);
+      reject(new Error(OFFLINE_TEXT));
+      return;
+    }
+    const reqId = reqSeq++;
+    const timer = setTimeout(() => { pending.delete(reqId); fb?.done(false); logTrail(label, false, 'Zeitüberschreitung', meta); reject(new Error('Zeitüberschreitung – bitte erneut versuchen')); }, 15_000);
     const quiet = /^(company|calendar|briefing|.*List|plan|analyses|comments|book|candles|history|subscribe|ping|profile|leaderboard)$/.test(type);
     pending.set(reqId, {
-      resolve: (v) => { if (!quiet) logTrail(label); resolve(v); },
-      reject: (e) => { logTrail(label, false, e.message); reject(e); },
+      resolve: (v) => { fb?.done(true); if (!quiet) logTrail(label, true, '', meta); resolve(v); },
+      reject: (e) => { fb?.done(false); logTrail(label, false, e.message, meta); reject(e); },
       timer,
     });
     const hi = WATCHED.has(type) ? { hi: humanInputs } : {};

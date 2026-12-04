@@ -44,7 +44,7 @@ function analysisBox(label, r) {
 async function action(actionName, body = {}, okMsg) {
   try {
     const r = await api('/api/admin/action', { method: 'POST', body: { action: actionName, ...body } });
-    toast(okMsg ?? `Erledigt: ${actionName}`, 'ok');
+    toast(okMsg ?? 'Gespeichert.', 'ok');
     await loadOverview();
     return r;
   } catch (e) {
@@ -488,7 +488,6 @@ async function logHtml() {
 
 async function sendTestMail(input, kind) {
   if (set && Object.keys(diffSettings().patch.smtp ?? {}).length) { toast('Bitte zuerst die geänderten E-Mail-Einstellungen speichern – getestet werden die gespeicherten.', 'info'); return; }
-  toast('Teste Verbindung …', 'info');
   try {
     const r = await api('/api/admin/testmail', { method: 'POST', body: { to: input?.value.trim() || undefined, kind } });
     if (r.ok) { toast(`Testmail an ${r.to} versendet (Absender ${r.from}).`, 'ok'); return; }
@@ -544,11 +543,11 @@ async function showBug(id) {
     <details><summary>Spielstand &amp; Technik</summary><pre class="bug-pre">${esc(Object.entries(r.context).map(([k, v]) => `${k}: ${v}`).join('\n'))}</pre></details>
     <div class="dlg-actions"><button type="button" class="btn sell" data-b="del">Löschen</button><button type="button" class="btn ghost" data-b="done">${r.done ? 'Wieder öffnen' : 'Als erledigt markieren'}</button></div>`, { label: 'Fehlerbericht', wide: true });
   el.querySelector('[data-b="done"]').addEventListener('click', async () => {
-    try { await api(`/api/admin/bugs/${encodeURIComponent(id)}/done`, { method: 'POST', body: { done: !r.done } }); close(); loadBugs(); } catch (e) { toast(e.message, 'err'); }
+    try { await api(`/api/admin/bugs/${encodeURIComponent(id)}/done`, { method: 'POST', body: { done: !r.done } }); toast(r.done ? 'Gespeichert – wieder offen.' : 'Gespeichert – als erledigt markiert.', 'ok'); close(); loadBugs(); } catch (e) { toast(e.message, 'err'); }
   });
   el.querySelector('[data-b="del"]').addEventListener('click', async () => {
     if (!await ask({ title: 'Bericht löschen?', text: 'Bericht und Screenshot werden vom Server entfernt.', ok: 'Löschen', danger: true })) return;
-    try { await api(`/api/admin/bugs/${encodeURIComponent(id)}`, { method: 'DELETE' }); close(); loadBugs(); } catch (e) { toast(e.message, 'err'); }
+    try { await api(`/api/admin/bugs/${encodeURIComponent(id)}`, { method: 'DELETE' }); toast('Fehlerbericht gelöscht.', 'ok'); close(); loadBugs(); } catch (e) { toast(e.message, 'err'); }
   });
 }
 

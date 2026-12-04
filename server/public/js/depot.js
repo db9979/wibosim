@@ -3,6 +3,7 @@ import { S, sub, changed, loggedIn } from './state.js';
 import { request } from './net.js';
 import { toast, ask, gl } from './ui.js';
 import { prefill } from './trade.js';
+import { pendingFor, pendingRowDepot } from './pending.js';
 import { esc, $, int, num, eur, pct, chg, chgEur, frac, dirCls, countdown, now, when, dateY, time, patch, meter } from './util.js';
 
 let depotAcc = 'main';
@@ -36,7 +37,7 @@ function render() {
     <td class="num">${eur(x.value)}</td><td class="num">${chgEur(x.pnl)}<small class="block">${chg(x.pnlPct)}</small></td>
     <td class="num">${chg(x.dayChange)}</td><td class="num">${x.short ? frac(x.borrowRate, 1) : '–'}</td>
     <td><div class="row-actions"><button type="button" class="btn ghost small" data-act="posTrade" data-sym="${esc(x.symbol)}">Handeln</button><button type="button" class="btn ghost small" data-act="posClose" data-sym="${esc(x.symbol)}" data-qty="${x.qty}" data-k="close-${esc(x.symbol)}">${x.short ? 'Eindecken' : 'Verkaufen'}</button></div></td></tr>`).join('');
-  const ordRows = (p.orders ?? []).map((o) => `<tr>
+  const ordRows = pendingFor(depotAcc, p).map(pendingRowDepot).join('') + (p.orders ?? []).map((o) => `<tr>
     <td>${esc(o.symbol)}</td><td class="${o.side === 'buy' ? 'up' : 'down'}">${o.side === 'buy' ? '▲ Kauf' : '▼ Verkauf'}</td><td>${esc(TYPE[o.type] ?? o.type)}${o.peak ? ` · Iceberg ${int(o.peak)}` : ''}${o.bracket ? ' · Bracket' : ''}</td>
     <td class="num">${o.price ? num(o.price) : 'Market'}</td><td class="num">${int(o.filled)} / ${int(o.qty)}</td>
     <td>${esc(TIFL[o.tif] ?? o.tif ?? '')}${o.expireAt && o.tif === 'gtd' ? ` bis ${dateY(o.expireAt)}` : ''}</td>
@@ -118,10 +119,15 @@ export function initDepot() {
     const act = a.dataset.act;
     if (act === 'cancel') {
       const id = a.dataset.id;
-      try { await request('cancel', { orderId: /^\d+$/.test(id) ? Number(id) : id }); toast('Order storniert.', 'ok'); } catch (err) { toast(err.message, 'err'); }
+      const all = [S.portfolio, S.battlePortfolio, S.fundPortfolio].flatMap((x) => [...(x?.orders ?? []), ...(x?.cond ?? [])]);
+      const o = all.find((x) => String(x.id) === id);
+      const what = o ? `${o.side === 'buy' ? 'Kauf' : 'Verkauf'} ${int(o.qty - (o.filled ?? 0))} ${o.symbol}${o.price ? ` zu ${eur(o.price)}` : o.trigger ? ` (Auslöser ${eur(o.trigger)})` : ''}` : `Order #${id}`;
+      try { await request('cancel', { orderId: /^\d+$/.test(id) ? Number(id) : id }); toast(`${what} gestrichen.`, 'ok', { title: 'Order gestrichen' }); } catch (err) { toast(err.message, 'err'); }
     } else if (act === 'cancelAll') {
+      const p = depotAcc === 'battle' ? S.battlePortfolio : depotAcc === 'fund' ? S.fundPortfolio : S.portfolio;
+      const n = (p?.orders?.length ?? 0) + (p?.cond?.length ?? 0);
       if (!(await ask({ title: 'Alle Orders stornieren?', text: `Alle offenen und bedingten Orders im Konto „${ACC_LABEL[depotAcc]}“ werden gelöscht.`, ok: 'Alle stornieren', danger: true }))) return;
-      try { await request('cancelAll', { account: depotAcc }); toast('Alle Orders storniert.', 'ok'); } catch (err) { toast(err.message, 'err'); }
+      try { await request('cancelAll', { account: depotAcc }); toast(`${int(n)} Order${n === 1 ? '' : 's'} im ${ACC_LABEL[depotAcc]} gestrichen.`, 'ok', { title: 'Orders gestrichen' }); } catch (err) { toast(err.message, 'err'); }
     } else if (act === 'depotAcc') { depotAcc = a.dataset.acc; render(); }
     else if (act === 'posTrade') prefill({ symbol: a.dataset.sym, account: depotAcc });
     else if (act === 'posClose') {
@@ -130,6 +136,6 @@ export function initDepot() {
       toast('Ticket vorbelegt – Limit prüfen und absenden. Du wirst vor dem Senden noch einmal gefragt.', 'info');
     } else if (act === 'journal') { journalOpen = true; S.journal = S.journal ?? null; render(); loadJournal(); }
   });
-  sub('portfolio profile', () => { if (S.view === 'depot') render(); });
+  sub('portfolio profile pending', () => { if (S.view === 'depot') render(); });
 }
 export const showDepot = render;

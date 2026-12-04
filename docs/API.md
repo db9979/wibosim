@@ -32,6 +32,8 @@ Authentifizierung: Header `Authorization: Bearer <token>`. Tokens gelten 30 Tage
 Nachrichten sind JSON-Objekte mit `type` (≤ 30 Zeichen) und optional `reqId` (Zahl oder Text ≤ 64 Zeichen). Max. 16 KB je Nachricht, Burst 40 / dauerhaft 15 Nachrichten je Sekunde und Verbindung, zusätzlich Burst 60 / dauerhaft 20 je Spieler über alle Verbindungen (auch REST); höchstens 10 gleichzeitige Verbindungen je Spieler. Antwort auf jede Anfrage: `{type: 'reply', reqId, ok, ...daten}` bzw. `{type:'reply', reqId, ok:false, error}`.
 Schlüssel `__proto__`, `constructor` oder `prototype` (in jeder Tiefe) und mehr als 5 Ebenen Verschachtelung werden mit `Ungültige Anfrage` abgewiesen (REST: 400). Kommt eine verändernde Anfrage (alles außer reinen Abfragen) mit derselben `reqId` auf derselben Verbindung erneut an, wird die gespeicherte Antwort wiederholt und nicht erneut ausgeführt.
 
+**Kein doppelter Auftrag (`clientId`):** Der Client erzeugt je Order eine eindeutige `clientId` (z. B. `crypto.randomUUID()`) und sendet sie mit `order`. Der Server merkt sich je Spieler die Antwort zu jeder erfolgreich platzierten `clientId` für 10 Minuten (höchstens die letzten 50, nur im Speicher). Kommt dieselbe `clientId` erneut an – auch über eine neue Verbindung, mit anderer `reqId` oder per `POST /api/action/order` –, wird **nicht** erneut platziert, sondern die gespeicherte Antwort mit `order.duplicate: true` zurückgegeben (Stand zum Zeitpunkt der ersten Platzierung; aktuelle Daten kommen über `portfolio`). Abgelehnte Orders werden nicht gemerkt und können mit derselben `clientId` erneut versucht werden. Der Web-Client verwendet die `clientId` einer Order wieder, wenn er sie nach Verbindungsabbruch oder Zeitüberschreitung unverändert noch einmal sendet.
+
 ### Client → Server
 
 | type | Felder | Antwortdaten |
@@ -40,7 +42,7 @@ Schlüssel `__proto__`, `constructor` oder `prototype` (in jeder Tiefe) und mehr
 | `logout` | – | – |
 | `subscribe` | `symbol` | `{symbol, candles, depth, tape}`; danach kommen `book`-Nachrichten für dieses Symbol |
 | `spectate` | `battleId` (oder null zum Beenden) | `{battle}`; danach `spectate`-Nachrichten (nur angemeldet) |
-| `order` | `symbol, side ('buy'/'sell'), orderType ('limit','market','stop','stoplimit','takeprofit','trailing'), qty, price? (Limit), trigger? (Stop/TP/Stop-Limit), trailPct? (Trailing, in %), tif? ('day','gtc','gtd','ioc','fok'), expireAt? ('YYYY-MM-DD' bei gtd), peak? (Iceberg), bracket? {stopTrigger \| trailPct, tpTrigger}, oco? {trigger}, account? ('main'/'battle'/'fund')` | `{order}` |
+| `order` | `symbol, side ('buy'/'sell'), orderType ('limit','market','stop','stoplimit','takeprofit','trailing'), qty, price? (Limit), trigger? (Stop/TP/Stop-Limit), trailPct? (Trailing, in %), tif? ('day','gtc','gtd','ioc','fok'), expireAt? ('YYYY-MM-DD' bei gtd), peak? (Iceberg), bracket? {stopTrigger \| trailPct, tpTrigger}, oco? {trigger}, account? ('main'/'battle'/'fund'), clientId? (8–64 Zeichen `A–Z a–z 0–9 _ -`, siehe unten)` | `{order}` (bei erkannter Wiederholung mit `duplicate: true`) |
 | `cancel` | `orderId` (Zahl oder `c…` für bedingte Orders) | – |
 | `cancelAll` | `account?` ('main'/'battle'/'fund') | – |
 | `portfolio` | – | `{portfolio, battlePortfolio, battle, fundPortfolio}` (`fundPortfolio` nur für Fondsmanager, sonst null) |
