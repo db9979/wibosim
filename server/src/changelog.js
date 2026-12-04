@@ -3,6 +3,12 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.30.1', date: '2026-12-04', title: 'Taby: Kopplungscode wie im Terminal',
+    items: [
+      { type: 'besser', text: 'Der Taby-Kopplungscode wird im Profil wieder mit Bindestrich angezeigt (ABCD-EFGH), so wie ihn die Brücke im Terminal zeigt. Ob mit oder ohne Bindestrich eingegeben, spielt keine Rolle.' },
+    ],
+  },
+  {
     version: '0.30.0', date: '2026-12-04', title: 'Taby auf dem Mac anbinden',
     items: [
       { type: 'neu', text: 'Wer auf dem Mac die App Taby nutzt, kann WiBoSim damit verbinden (Profil & Einstellungen → Taby): Kursalarme, Knock-out-Nähe und Margin-Warnungen werden zu Taby-Erinnerungen, Zahlen-Termine, Hauptversammlungen und Fälligkeiten deiner Werte landen als Erinnerung mit Uhrzeit in Taby, ausgeführte Orders, Knock-outs und Aufstiege in der Rangliste spielen eine Animation auf dem Taby-Gerät, und nach Handelsschluss schreibt WiBoSim einmal pro Spieltag eine Notiz ins Börsentagebuch.' },

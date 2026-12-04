@@ -205,7 +205,7 @@ export function bindTaby(root) {
       <p class="taby-status" id="tabyStatus" role="status" aria-live="polite"></p>
       <div class="row2">
         <div class="field"><label for="tbUrl">Adresse der Brücke</label><input id="tbUrl" value="${esc(cfg.url)}" placeholder="${esc(DEFAULT_URL)}" autocomplete="off" spellcheck="false" inputmode="url"></div>
-        <div class="field"><label for="tbPair">Kopplungscode</label><input id="tbPair" value="${esc(cfg.pair)}" placeholder="z. B. ABCD-EFGH" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20"></div>
+        <div class="field"><label for="tbPair">Kopplungscode</label><input id="tbPair" value="${esc(cfg.pair && cfg.pair.length === 8 ? `${cfg.pair.slice(0, 4)}-${cfg.pair.slice(4)}` : cfg.pair)}" placeholder="z. B. ABCD-EFGH" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20"></div>
       </div>
       <div class="taby-btns"><button type="button" class="btn small" data-tb="test">${icon('refresh')} Verbindung testen</button>${cfg.paired ? `<button type="button" class="btn ghost small" data-tb="unpair">Entkoppeln</button>` : ''}</div>
       <div class="taby-feats" ${cfg.paired ? '' : 'hidden'}>
