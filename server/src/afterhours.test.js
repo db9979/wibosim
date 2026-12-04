@@ -89,3 +89,42 @@ test('Politik am Abend: Abstimmungen enden in Echtzeit um 20 Uhr', () => {
   const late = Date.UTC(2026, 11, 2, 20, 30);   // 21:30 Berlin → nächster Tag 20 Uhr
   assert.equal(c.eveningSlot(late), Date.UTC(2026, 11, 3, 19, 0));
 });
+
+test('Kursalarm bearbeiten: Kurs, Richtung und Notiz ändern, Notiz in Meldung', async () => {
+  const ctx = setup();
+  const { g } = ctx;
+  const p = (await g.register({ name: 'Alarmfreundin', password: 'geheim123' })).player;
+  const s = g.stocks.get('NRDW');
+  const up = Math.round(s.last * 1.1 * 100) / 100;
+  g.after.addAlert(p, { symbol: 'NRDW', price: up, note: '  Gewinne\nmitnehmen  ' });
+  const a = p.alerts[0];
+  assert.equal(a.note, 'Gewinne mitnehmen', 'Steuerzeichen und Leerraum bereinigt');
+  assert.equal(a.dir, 'above');
+  // Kurs unter den aktuellen Kurs → Richtung dreht sich, id bleibt
+  const down = Math.round(s.last * 0.9 * 100) / 100;
+  g.after.editAlert(p, { id: a.id, price: String(down).replace('.', ','), note: 'Nachkaufen' });
+  assert.equal(p.alerts.length, 1);
+  assert.equal(p.alerts[0].id, a.id);
+  assert.equal(p.alerts[0].price, down);
+  assert.equal(p.alerts[0].dir, 'below');
+  assert.equal(p.alerts[0].note, 'Nachkaufen');
+  // nur Notiz ändern, Kurs bleibt; leere Notiz entfernt sie
+  g.after.editAlert(p, { id: a.id, note: 'x'.repeat(300) });
+  assert.equal(p.alerts[0].price, down);
+  assert.equal(p.alerts[0].note.length, 120);
+  g.after.editAlert(p, { id: a.id, note: '' });
+  assert.equal(p.alerts[0].note, undefined);
+  // Regeln wie beim Anlegen
+  assert.throws(() => g.after.editAlert(p, { id: a.id, price: s.last * 2 }), /50 %/);
+  assert.throws(() => g.after.editAlert(p, { id: a.id, price: s.last }), /praktisch/);
+  assert.throws(() => g.after.editAlert(p, { id: 'gibtsnicht', price: down }), /gibt es nicht mehr/);
+  // Notiz erscheint in der Benachrichtigung beim Auslösen
+  g.after.editAlert(p, { id: a.id, note: 'Jetzt nachkaufen' });
+  const sent = [];
+  const orig = g.sendTo.bind(g);
+  g.sendTo = (id, m) => { if (m.type === 'alert') sent.push(m); return orig(id, m); };
+  s.last = down * 0.99;
+  g.tickCount = 0; g.after.tick(1000);
+  assert.equal(p.alerts.length, 0);
+  assert.equal(sent[0]?.note, 'Jetzt nachkaufen');
+});

@@ -91,7 +91,7 @@ const ACT_LABEL = {
   agmVote: 'Stimme in der Hauptversammlung', predictTip: 'Tipp abgegeben', vote: 'Stimme im Parlament', electionVote: 'Wahlstimme', noConfidenceVote: 'Misstrauensvotum',
   propose: 'Vorlage eingebracht', cosign: 'Vorlage mitgezeichnet', withdrawBill: 'Vorlage zurückgezogen', partyFound: 'Partei gegründet', partyJoin: 'Partei beigetreten',
   partyLeave: 'Partei verlassen', lobby: 'Parteispende', challenge: 'Battle-Herausforderung', respond: 'Battle-Einladung beantwortet', rematch: 'Revanche angefragt',
-  queue: 'Battle-Suche gestartet', queueLeave: 'Battle-Suche beendet', spectate: 'Battle zuschauen', alertAdd: 'Kursalarm gesetzt', alertDel: 'Kursalarm gelöscht',
+  queue: 'Battle-Suche gestartet', queueLeave: 'Battle-Suche beendet', spectate: 'Battle zuschauen', alertAdd: 'Kursalarm gesetzt', alertEdit: 'Kursalarm geändert', alertDel: 'Kursalarm gelöscht',
   watch: 'Watchlist geändert', analysisPost: 'Analyse veröffentlicht', analysisLike: 'Analyse bewertet', comment: 'Kommentar geschrieben', follow: 'Spieler gefolgt',
   unfollow: 'Spieler entfolgt', read: 'Meldungen gelesen', claimAdmin: 'Admin eingerichtet', clanCreate: 'Clan gegründet', clanJoin: 'Clan beigetreten',
   clanDecline: 'Clan-Einladung abgelehnt', clanLeave: 'Clan verlassen', clanKick: 'Clan-Mitglied entfernt', clanInvite: 'Clan-Einladung gesendet',

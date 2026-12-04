@@ -295,7 +295,7 @@ const px = (x) => `${num(x)} €`;
 export function alertReminder(m) {
   const up = m.dir === 'above';
   return { id: `alert:${m.symbol}:${m.target}:${m.dir}`, title: `WiBoSim: ${m.symbol} ${up ? '≥' : '≤'} ${px(m.target)} – jetzt ${px(m.price)}`,
-    text: `Kursalarm ausgelöst: ${m.symbol} ist ${up ? 'über' : 'unter'} ${px(m.target)} ${up ? 'gestiegen' : 'gefallen'} (aktuell ${px(m.price)}).` };
+    text: `Kursalarm ausgelöst: ${m.symbol} ist ${up ? 'über' : 'unter'} ${px(m.target)} ${up ? 'gestiegen' : 'gefallen'} (aktuell ${px(m.price)}).${m.note ? ` Notiz: ${String(m.note).slice(0, 120)}` : ''}` };
 }
 /** Turbos mit weniger als `limit` Abstand zur Knock-out-Schwelle (Hauptdepot) */
 export function koNear(portfolio, limit = 0.03) {

@@ -9,6 +9,7 @@ import { esc, $, int, num, eur, pct, chg, frac, dirCls, arrow, countdown, now, w
 import { icon } from './icons.js';
 import { tickerToggleHtml } from './newsticker.js';
 import { logo } from './logos.js';
+import { openAlerts } from './alerts.js';
 import { loadEnergy, energyCached, energyHtml, paintEnergy } from './energy.js';
 
 const KIND = {
@@ -216,7 +217,9 @@ function planHtml(v) {
     <p class="small">${r.best ? `Bester Trade: ${symBtn(r.best.symbol)} <span class="up">+${eur(r.best.realized)}</span>` : 'Kein Gewinntrade.'}${r.worst ? ` · Schlechtester: ${symBtn(r.worst.symbol)} <span class="down">${eur(r.worst.realized)}</span>` : ''}${r.topRival ? ` · Stärkster Rivale: ${esc(r.topRival.name)} (${num(r.topRival.pct, 1)}\u00a0%)` : ''}</p></div>` : '';
   const orders = v.orders.length ? `<ul class="plain small">${v.orders.map((o) => `<li>${symBtn(o.symbol)} ${SIDE[o.side] ?? esc(o.side)} ${int(o.qty)} St. · ${esc(o.type)}${o.price ? ` ${num(o.price)}\u00a0€` : ''}${o.trigger ? ` · Auslöser ${num(o.trigger)}\u00a0€` : ''}</li>`).join('')}</ul>` : '<p class="muted small">Keine offenen Orders. Limit-Orders, die du jetzt erfasst, gehen in die Eröffnungsauktion.</p>';
   const watch = v.watch.length ? `<table class="small"><thead><tr><th>Wert</th><th class="num">Kurs</th><th class="num">Tag</th><th class="num">Abend</th></tr></thead><tbody>${v.watch.map((w) => `<tr><td>${symBtn(w.symbol)}${w.held ? ' <span class="badge-s" title="im Depot">Depot</span>' : ''}</td><td class="num">${num(w.last)}</td><td class="num ${dirCls(w.change)}">${num(w.change, 2)}\u00a0%</td><td class="num ${w.eveChange === null ? '' : dirCls(w.eveChange)}">${w.eveChange === null ? '–' : `${num(w.eveChange, 2)}\u00a0%`}</td></tr>`).join('')}</tbody></table>` : '<p class="muted small">Noch nichts gemerkt – „☆ Merken“ auf der Seite einer Aktie.</p>';
-  const alerts = v.alerts.length ? `<ul class="plain small">${v.alerts.map((a) => `<li>${symBtn(a.symbol)} ${a.dir === 'above' ? '≥' : '≤'} ${num(a.price)}\u00a0€ <button type="button" class="btn ghost small" data-act="alertDel" data-id="${esc(a.id)}" aria-label="Alarm ${esc(a.symbol)} löschen">✕</button></li>`).join('')}</ul>` : '<p class="muted small">Keine Kursalarme – „Kursalarm“ auf der Seite einer Aktie.</p>';
+  const dist = (a) => { const t = S.tickerMap?.get(a.symbol); return t?.last ? (a.price / t.last - 1) * 100 : null; };
+  const alerts = v.alerts.length ? `<ul class="plain small al-plan">${v.alerts.map((a) => { const d = dist(a); return `<li>${symBtn(a.symbol)} ${a.dir === 'above' ? '≥' : '≤'} ${num(a.price)}\u00a0€${d !== null ? ` <span class="muted">(${d > 0 ? '+' : '−'}${num(Math.abs(d), 1)}\u00a0%)</span>` : ''}${a.note ? `<br><span class="muted al-plan-note">${esc(a.note)}</span>` : ''}</li>`; }).join('')}</ul>
+    <button type="button" class="btn ghost small" data-act="alertsEdit">Alarme bearbeiten</button>` : '<p class="muted small">Keine Kursalarme – „Kursalarm“ auf der Seite einer Aktie.</p>';
   const events = v.events.length ? `<ul class="plain small">${v.events.map((i) => `<li>${when(i.ts)} · ${esc(i.title)}</li>`).join('')}</ul>` : '<p class="muted small">Keine Termine zu deinen Werten.</p>';
   const c = v.clan;
   const clan = c ? `<p class="small">Clan-Wochenziel <b>${esc(c.name)}</b>: ${int(c.pts)} / ${int(c.goal)}\u00a0Punkte${c.done ? ' <span class="up">✓ erreicht</span>' : ''} · dein Beitrag ${int(c.mine)} <span class="muted">(${esc(c.rules)})</span></p>` : '';
@@ -354,6 +357,7 @@ export function initInfo() {
     if (!a) return;
     if (a.dataset.act === 'reloadTermine') loadTermine();
     else if (a.dataset.act === 'ipoCancel') ipoSubscribe(a.dataset.id, 0);
+    else if (a.dataset.act === 'alertsEdit') openAlerts();
     else if (a.dataset.act === 'alertDel') {
       try { await request('alertDel', { id: a.dataset.id }); toast('Kursalarm gelöscht.', 'ok'); } catch (err) { toast(err.message, 'err'); }
       loadPlan();
@@ -392,6 +396,7 @@ export function initInfo() {
   });
   on('predict', () => { loadPredict(); });
   on('alert', () => { if (S.view === 'termine') loadPlan(); });
+  document.addEventListener('wibo:alerts', () => { if (S.view === 'termine') loadPlan(); });
   on('predictResult', (m) => toast(m.ok ? `Richtig getippt: +${m.pts}\u00a0Punkte${m.streak > 1 ? ` (Serie ${m.streak})` : ''}` : 'Tipp daneben – beim nächsten Mal!', m.ok ? 'ok' : 'info', { title: 'Tippspiel', ms: 4500 }));
   on('agm', (m) => {
     if (m.agm?.status === 'done') toast(`Hauptversammlung ${m.agm.symbol}: ${m.agm.results.map((r) => `${r.title} ${r.ok ? 'angenommen' : 'abgelehnt'}`).join(', ')}`, 'info', { title: 'Abstimmungsergebnis', ms: 7000 });

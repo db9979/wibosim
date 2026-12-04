@@ -14,6 +14,7 @@ import { creditHtml, corpBondHtml, ratingBadge } from './credit.js';
 import { renderDerivTab } from './derivs.js';
 import { SEG_OPTIONS, SORT_OPTIONS, filterTickers, sortTickers, filterActive, cleanFilter } from './marketfilter.js';
 import { taxDelta } from './taxcalc.js';
+import { openAlerts } from './alerts.js';
 
 const ORDER_TYPES = {
   limit: { label: 'Limit', simple: true },
@@ -425,24 +426,10 @@ function renderStock() {
 // ---------------------------------------------------------------- Watchlist, Kursalarm, Analysen
 const watching = (sym) => watchSet().has(sym);
 const alertsOf = (sym) => (S.portfolio?.alerts ?? []).filter((a) => a.symbol === sym);
-async function alertDialog() {
+function alertDialog() {
   const t = ticker();
   if (!t) return;
-  const list = alertsOf(t.symbol);
-  const v = await ask({
-    title: `Kursalarm ${t.symbol}`,
-    text: `Aktuell ${num(t.last)} €. Du wirst benachrichtigt, sobald der Kurs den Wert erreicht – auch im Abend- und Wochenendhandel.${list.length ? ` Aktive Alarme: ${list.map((a) => `${a.dir === 'above' ? '≥' : '≤'} ${num(a.price)} €`).join(', ')}.` : ''}`,
-    input: { label: 'Alarmkurs in €', type: 'number', value: String(Math.round(t.last * 1.05 * 100) / 100), min: 0.01, step: 0.01 },
-    ok: 'Alarm setzen',
-  });
-  if (v === null || v === undefined || v === false) return;
-  try {
-    const r = await request('alertAdd', { symbol: t.symbol, price: Number(String(v).replace(',', '.')) });
-    if (S.portfolio) S.portfolio.alerts = r.alerts;
-    const a = (r.alerts ?? []).find((x) => x.symbol === t.symbol && Math.abs(x.price - Number(String(v).replace(',', '.'))) < 0.005);
-    toast(`Kursalarm ${t.symbol} ${a ? `${a.dir === 'above' ? '≥' : '≤'} ` : 'bei '}${eur(a?.price ?? Number(String(v).replace(',', '.')))} gesetzt.`, 'ok');
-    renderStock();
-  } catch (e) { toast(e.message, 'err'); }
+  openAlerts({ symbol: t.symbol, onChange: renderStock });
 }
 
 let anaCache = null;

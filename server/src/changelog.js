@@ -3,6 +3,14 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.30.3', date: '2026-12-04', title: 'Kursalarme bearbeiten',
+    items: [
+      { type: 'neu', text: 'Aktive Kursalarme lassen sich jetzt ändern: Alarmkurs anpassen oder löschen – direkt im Kursalarm-Dialog auf der Seite eines Werts und unter Termine & Briefing → Dein Plan → „Alarme bearbeiten“.' },
+      { type: 'neu', text: 'Jeder Alarm kann eine kurze Notiz bekommen (z. B. „Stop nachziehen“). Sie steht in der Meldung beim Auslösen und, falls verbunden, auch in der Taby-Erinnerung.' },
+      { type: 'besser', text: 'Der Dialog zeigt, wie weit der Kurs noch steigen oder fallen muss, und bietet Schnellwahl-Knöpfe (±2, ±5, ±10 %). Dein Plan zeigt den Abstand in Prozent.' },
+    ],
+  },
+  {
     version: '0.30.2', date: '2026-12-04', title: 'Taby: Animationen, Erinnerungen und Notizen im echten Taby-Format',
     items: [
       { type: 'fix', text: 'Die Liste der Taby-Animationen blieb leer, und der Gerätestatus fehlte – Taby verpackt seine Antworten anders als erwartet. Jetzt erscheinen alle Animationen (mit deutschen Namen, wo es passt), passende werden vorgeschlagen (Daumen hoch, Enttäuscht, Pokal), und „Verbindung testen“ zeigt, ob das Taby-Gerät verbunden ist.' },

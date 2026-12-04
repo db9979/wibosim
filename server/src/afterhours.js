@@ -7,7 +7,9 @@
 //  – Krypto-Wochenende: am Wochenende ist bei WiboCoin mehr los
 import { uid, fmt, rnd } from './util.js';
 
-const MAX_ALERTS = 20, MAX_WATCH = 30;
+const MAX_ALERTS = 20, MAX_WATCH = 30, MAX_NOTE = 120;
+/** Notiz zu einem Kursalarm: eine Zeile, ohne Steuerzeichen, höchstens 120 Zeichen */
+const alertNote = (n) => String(n ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_NOTE);
 const WEEKEND_CRYPTO = [
   { title: 'Wochenend-Rallye: Kleinanleger kaufen WiboCoin, während die Börse schläft', size: 0.2 },
   { title: 'Sonntagsflaute am Kryptomarkt: WiboCoin rutscht in dünnem Handel ab', size: -0.18 },
@@ -34,17 +36,42 @@ export class AfterHours {
     return { watch: p.watch };
   }
 
-  addAlert(p, { symbol, price } = {}) {
-    const s = this.g.stocks.get(String(symbol ?? ''));
-    if (!s) throw new Error('Unbekanntes Wertpapier');
-    price = Math.round(Number(price) * 100) / 100;
+  /** Alarmkurs prüfen und runden (gleiche Regeln für Neu und Ändern) */
+  #alertPrice(s, price) {
+    price = Math.round(Number(String(price ?? '').replace(',', '.')) * 100) / 100;
     if (!(price > 0)) throw new Error('Ungültiger Kurs');
     if (Math.abs(price / s.last - 1) < 0.001) throw new Error('Der Alarmkurs liegt praktisch beim aktuellen Kurs');
     if (Math.abs(price / s.last - 1) > 0.5) throw new Error('Alarmkurs höchstens 50 % vom aktuellen Kurs entfernt');
+    return price;
+  }
+
+  addAlert(p, { symbol, price, note } = {}) {
+    const s = this.g.stocks.get(String(symbol ?? ''));
+    if (!s) throw new Error('Unbekanntes Wertpapier');
+    price = this.#alertPrice(s, price);
     p.alerts ??= [];
     if (p.alerts.length >= MAX_ALERTS) throw new Error(`Höchstens ${MAX_ALERTS} Kursalarme`);
     const a = { id: uid(3), symbol: s.symbol, price, dir: price > s.last ? 'above' : 'below', ts: this.g.clock.now() };
+    const n = alertNote(note);
+    if (n) a.note = n;
     p.alerts.push(a);
+    this.g.markDirty(p);
+    return { alerts: p.alerts };
+  }
+
+  /** Alarm ändern: neuer Kurs (Richtung ergibt sich neu aus dem aktuellen Kurs) und/oder Notiz */
+  editAlert(p, { id, price, note } = {}) {
+    const a = (p.alerts ?? []).find((x) => x.id === String(id ?? ''));
+    if (!a) throw new Error('Diesen Kursalarm gibt es nicht mehr – vielleicht hat er gerade ausgelöst');
+    const s = this.g.stocks.get(a.symbol);
+    if (!s) throw new Error('Unbekanntes Wertpapier');
+    if (price !== undefined && price !== null && price !== '') {
+      const v = this.#alertPrice(s, price);
+      a.price = v;
+      a.dir = v > s.last ? 'above' : 'below';
+    }
+    if (note !== undefined) { const n = alertNote(note); if (n) a.note = n; else delete a.note; }
+    a.edited = this.g.clock.now();
     this.g.markDirty(p);
     return { alerts: p.alerts };
   }
@@ -66,8 +93,8 @@ export class AfterHours {
         const hit = a.dir === 'above' ? s.last >= a.price : s.last <= a.price;
         if (!hit) { keep.push(a); continue; }
         const where = g.afterHours() && !s.allDay ? ' (Abendkurs)' : '';
-        g.notify(p.id, { kind: 'alert', title: `Kursalarm ${s.symbol}: ${fmt(s.last)} €${where}`, text: `${s.name} ist ${a.dir === 'above' ? 'über' : 'unter'} ${fmt(a.price)} € ${a.dir === 'above' ? 'gestiegen' : 'gefallen'}.`, action: { symbol: s.symbol } });
-        g.sendTo(p.id, { type: 'alert', symbol: s.symbol, price: s.last, target: a.price, dir: a.dir });
+        g.notify(p.id, { kind: 'alert', title: `Kursalarm ${s.symbol}: ${fmt(s.last)} €${where}`, text: `${s.name} ist ${a.dir === 'above' ? 'über' : 'unter'} ${fmt(a.price)} € ${a.dir === 'above' ? 'gestiegen' : 'gefallen'}.${a.note ? ` Deine Notiz: ${a.note}` : ''}`, action: { symbol: s.symbol } });
+        g.sendTo(p.id, { type: 'alert', symbol: s.symbol, price: s.last, target: a.price, dir: a.dir, ...(a.note ? { note: a.note } : {}) });
         // für „Mein Tag“: ausgelöste Alarme des Handelstags (Im Blick behalten)
         p.alertHits = [...(p.alertHits ?? []).filter((x) => x.day === g.day), { id: a.id, symbol: s.symbol, price: s.last, target: a.price, dir: a.dir, day: g.day }].slice(-10);
       }
