@@ -3,6 +3,16 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.16.1', date: '2026-12-04', title: 'Aufgeräumte Oberfläche',
+    items: [
+      { type: 'besser', text: 'Kopfzeile und Navigation: Die Börsenphase bleibt lesbar, nichts wird mehr abgeschnitten – auch bei mittleren Fensterbreiten und in Safari.' },
+      { type: 'besser', text: 'Handel: Das „?“ steht direkt hinter jeder Kartenüberschrift, Orderbuch-Kopf und Reiter brechen nicht mehr um, Unternehmensdaten und „Warum bewegt sich der Kurs?“ sind vollständig lesbar. Auf Tablet und Handy folgt das Orderticket direkt auf den Chart.' },
+      { type: 'besser', text: 'Depot: Aktionsknöpfe stehen nebeneinander, am Handy ein sauberes Kennzahlen-Raster und scrollbare Tabellen mit fester erster Spalte.' },
+      { type: 'besser', text: 'Admin-Menü: Einstellungen in übersichtlichen Spalten mit vollständig lesbaren Feldern und mitlaufender Speichern-Leiste; Menü auch am Handy und bei mittleren Breiten erreichbar; gleichmäßige Übersicht, Kartenköpfe und Tabellen.' },
+      { type: 'fix', text: 'Journal: Auktionsausführungen heißen jetzt „Auktion“ statt „auction“.' },
+    ],
+  },
+  {
     version: '0.16.0', date: '2026-12-04', title: 'Der Börsenbrief',
     items: [
       { type: 'neu', text: 'E-Mails im Börsenbrief-Look: dunkles Layout mit Kurs-Laufband, Kennzahlen, farbigen Kursbewegungen und Knopf ins Spiel – fürs Handy angepasst, mit Textfassung für einfache Mailprogramme. Morgenbriefing (Kalender, Nachrichtenlage, Depot vorbörslich) und Tagesbericht (Gewinner/Verlierer, deine Positionen mit G/V) sind deutlich ausführlicher; Benachrichtigungen, Fehlerberichte und Bot-Meldungen nutzen dieselbe Vorlage. Im Admin-Menü gibt es Beispiel-Mails zum Ausprobieren.' },
