@@ -3,6 +3,14 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.30.0', date: '2026-12-04', title: 'Taby auf dem Mac anbinden',
+    items: [
+      { type: 'neu', text: 'Wer auf dem Mac die App Taby nutzt, kann WiBoSim damit verbinden (Profil & Einstellungen → Taby): Kursalarme, Knock-out-Nähe und Margin-Warnungen werden zu Taby-Erinnerungen, Zahlen-Termine, Hauptversammlungen und Fälligkeiten deiner Werte landen als Erinnerung mit Uhrzeit in Taby, ausgeführte Orders, Knock-outs und Aufstiege in der Rangliste spielen eine Animation auf dem Taby-Gerät, und nach Handelsschluss schreibt WiBoSim einmal pro Spieltag eine Notiz ins Börsentagebuch.' },
+      { type: 'neu', text: 'Dafür läuft auf dem Mac eine kleine Brücke (Python, ohne Installation), die du direkt vom Spielserver lädst. Dein Taby-Token bleibt im Schlüsselbund des Macs – nie im Spiel oder auf dem Server. Die Brücke antwortet nur der WiBoSim-Seite mit deinem Kopplungscode, und das Spiel darf in Taby nur anlegen und Animationen abspielen, nie löschen, sperren oder den Fokus steuern.' },
+      { type: 'besser', text: 'Jede Funktion ist einzeln abschaltbar, die Animationen sind frei zuordenbar. Hinweis: Safari blockiert den Zugriff einer https-Seite auf die Brücke – dort WiBoSim über die Heimnetz-Adresse öffnen oder Chrome/Firefox nutzen.' },
+    ],
+  },
+  {
     version: '0.29.0', date: '2026-12-04', title: 'Energielage: echte Strom- und Gasdaten',
     items: [
       { type: 'neu', text: 'Wiborien hat jetzt eine Energielage: Der Energieindex (100 = jahreszeitlich üblich) richtet sich nach echten, öffentlich verfügbaren Strom- und Gasdaten – Strompreis, Stromverbrauch, Ökostrom-Anteil, Gasverbrauch und Füllstand der Gasspeicher, jeweils verglichen mit derselben Jahreszeit der Vorjahre.' },
