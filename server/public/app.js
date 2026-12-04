@@ -1,7 +1,8 @@
 // WiBoSim – Browser-Client. Einstieg: Verbindung, Navigation, Kopfzeile, Server-Nachrichten.
 import { S, sub, changed, loggedIn } from './js/state.js';
 import { api, connect, on, request, getToken, setToken, conn, reconnectNow } from './js/net.js';
-import { toast, openModal, closeAllModals, browserNotify } from './js/ui.js';
+import { toast, openModal, closeAllModals, browserNotify, afterHistory } from './js/ui.js';
+import { initNavFit, navFitCurrent } from './js/navfit.js';
 import { esc, $, $$, num, int, eur, pct, chg, countdown, now, when, syncClock, store, setRivals } from './js/util.js';
 import { initTrade, selectSymbol, subscribe, loadCompany, loadChart, tradeHooks, consumeFill, fillText } from './js/trade.js';
 import { playConfirm } from './js/sound.js';
@@ -36,13 +37,24 @@ function go(view, opt = {}) {
   if (view === 'login') { openAuth(); return; }
   if (!VIEWS.includes(view)) view = 'markt';
   if (view === 'mehr' && !isMobile()) view = 'markt';
+  const prevView = S.view;
   S.view = view;
   document.body.dataset.view = view;
+  // Verlauf: jede Ansicht ein Eintrag (#ansicht) – „Zurück“ führt zur vorigen Ansicht statt aus der App
+  if (!opt.fromPop) {
+    afterHistory(() => {
+      try {
+        if (opt.replace || !history.state?.view) history.replaceState({ view }, '', `#${view}`);
+        else if (history.state.view !== view && prevView !== view) history.pushState({ view }, '', `#${view}`);
+      } catch { /* egal */ }
+    });
+  }
   const navKey = view === 'handeln' && !isMobile() ? 'markt' : view;
   for (const b of $$('#mainnav [data-view], #bnav [data-view]')) {
     const on = b.dataset.view === navKey || (b.closest('#mainnav') && view === 'handeln' && b.dataset.view === 'markt');
     if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   }
+  navFitCurrent();
   if (view === 'heute') showToday();
   else if (view === 'markt' || view === 'handeln') { tradeHooks.renderMarketList(); tradeHooks.renderStock(); tradeHooks.renderBook(); tradeHooks.drawChart(); tradeHooks.renderStabs(); tradeHooks.updateTicket(); }
   else if (view === 'depot') showDepot();
@@ -246,7 +258,8 @@ function wire() {
     if (m.government) mergeGovernment(m.government);
     applyMarket(m.market);
     changed('news', 'events', 'leaderboard');
-    if (m.motd && store.get('motd') !== m.motd) { toast(m.motd, 'info', { title: 'Willkommen' }); store.set('motd', m.motd); }
+    // Begrüßung nicht über einen offenen Dialog (z. B. Anmeldung) legen – sie kommt beim nächsten Besuch
+    if (m.motd && store.get('motd') !== m.motd && !document.querySelector('.modal-bg')) { toast(m.motd, 'info', { title: 'Willkommen' }); store.set('motd', m.motd); }
   });
   on('market', (m) => applyMarket(m.market));
   on('phase', (m) => {
@@ -369,7 +382,18 @@ async function main() {
   sub('account', () => { tradeHooks.updateTicket(); tradeHooks.renderMarketList(); });
   try { S.info = await api('/api/info', { auth: false }); } catch (e) { toast(e.message, 'err'); }
   wire();
-  go(isMobile() ? 'markt' : 'markt');
+  initNavFit();
+  // Kopfhöhe als CSS-Variable: Sprungziele (Reiter, Termine) landen nicht unter dem klebenden Kopf
+  const hdr = $('header.top');
+  if (hdr && typeof ResizeObserver !== 'undefined') new ResizeObserver(() => document.documentElement.style.setProperty('--hdr-h', `${hdr.offsetHeight}px`)).observe(hdr);
+  const startView = decodeURIComponent(location.hash.slice(1));
+  go(VIEWS.includes(startView) ? startView : 'markt', { replace: true });
+  window.addEventListener('popstate', (e) => {
+    const v = e.state?.view;
+    if (!v || !VIEWS.includes(v)) return;
+    closeAllModals();
+    go(v, { fromPop: true });
+  });
   connect();
   let n = 0;
   setInterval(() => {

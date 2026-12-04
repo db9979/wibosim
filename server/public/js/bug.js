@@ -2,7 +2,7 @@
 // Screenshot der aktuellen Ansicht auf und schickt alles an den Server – von dort geht es per E-Mail an den Admin.
 import { S, loggedIn } from './state.js';
 import { api, trail, errorLog, logError, conn } from './net.js';
-import { toast, openModal } from './ui.js';
+import { toast, openModal, coarse } from './ui.js';
 import { esc, $ } from './util.js';
 import { icon } from './icons.js';
 
@@ -124,7 +124,7 @@ export async function openBugReport() {
       toast(err.message, 'err');
     }
   });
-  setTimeout(() => el.querySelector('#bugText')?.focus(), 30);
+  if (!coarse()) setTimeout(() => el.querySelector('#bugText')?.focus(), 30);
 }
 
 export function initBug() {

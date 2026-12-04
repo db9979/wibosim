@@ -2,7 +2,7 @@
 import { S, sub, changed, loggedIn, activePortfolio } from './state.js';
 import { request, on } from './net.js';
 import { CandleChart, paint, curveChart, lineChart } from './charts.js';
-import { toast, ask, gl } from './ui.js';
+import { toast, ask, gl, coarse } from './ui.js';
 import { esc, $, $$, num, int, eur, compact, pct, frac, chg, dirCls, arrow, countdown, now, when, time, timeS, date, ago, patch, player, meter, safeUrl, store } from './util.js';
 import { icon } from './icons.js';
 import { logo } from './logos.js';
@@ -79,8 +79,8 @@ function renderMarketList() {
       ? `<small class="ind" title="Indikativer Auktionspreis und ausführbares Volumen">ind. ${num(t.indicative.price)} · ${compact(t.indicative.volume)} St.</small>` : '';
     const extra = kindOf(t) === 'bond' ? `<small class="yl">Rendite ${num(t.yield, 2)} % · Dur. ${num(t.duration, 1)}</small>` : '';
     return `<tr class="${t.symbol === S.symbol ? 'sel' : ''} ${blocked ? 'dim' : ''}" data-sym="${esc(t.symbol)}">
-      <td><button type="button" class="sym-btn has-logo" data-act="sym" data-sym="${esc(t.symbol)}" data-k="sym-${esc(t.symbol)}" aria-label="${esc(t.symbol)} ${esc(t.name)} anzeigen">${logo(t.symbol, { size: 28, name: t.name })}<span class="sym-txt"><b>${esc(t.symbol)}</b>${rules?.symbols?.includes(t.symbol) ? ' <span class="badge-s battle" title="Im Battle handelbar">Battle</span>' : ''}<small>${esc(t.name)}</small>${extra}</span></button><div class="badges">${statusBadges(t)}</div></td>
-      <td class="num ${flash}">${num(t.last)}${ind}</td>
+      <td><button type="button" class="sym-btn has-logo" data-act="sym" data-sym="${esc(t.symbol)}" data-k="sym-${esc(t.symbol)}" aria-label="${esc(t.symbol)} ${esc(t.name)} anzeigen">${logo(t.symbol, { size: 28, name: t.name })}<span class="sym-txt"><b>${esc(t.symbol)}</b>${rules?.symbols?.includes(t.symbol) ? ' <span class="badge-s battle" title="Im Battle handelbar">Battle</span>' : ''}<small>${esc(t.name)}</small>${extra}</span></button><div class="badges">${statusBadges(t)}</div>${ind}</td>
+      <td class="num ${flash}">${num(t.last)}</td>
       <td class="num">${chg(t.change)}</td></tr>`;
   };
   const kinds = [...new Set([...CLASS_ORDER, ...visible.map(kindOf)])];
@@ -289,8 +289,8 @@ function renderStock() {
       <div class="px-big"><span class="num">${num(t.last)} €</span> ${chg(t.change)}</div>
       <div class="badges">${statusBadges(t, { long: true })}</div>
       <button type="button" class="help-q" data-help="aktie" aria-label="Hilfe: Wertpapier-Seite" title="Hilfe: Wertpapier-Seite">?</button>
-      ${loggedIn() ? `<div class="sh-act"><button type="button" class="btn ghost small" data-act="watch" aria-pressed="${watching(t.symbol)}">${icon('star', { cls: watching(t.symbol) ? 'star-on' : '' })} ${watching(t.symbol) ? 'Gemerkt' : 'Merken'}</button>
-        <button type="button" class="btn ghost small" data-act="alert">${icon('bell')} Kursalarm${alertsOf(t.symbol).length ? ` (${alertsOf(t.symbol).length})` : ''}</button></div>` : ''}
+      ${loggedIn() ? `<div class="sh-act"><button type="button" class="btn ghost small" data-act="watch" aria-pressed="${watching(t.symbol)}" title="${watching(t.symbol) ? 'Gemerkt' : 'Merken'}">${icon('star', { cls: watching(t.symbol) ? 'star-on' : '' })}<span class="sh-act-l">${watching(t.symbol) ? 'Gemerkt' : 'Merken'}</span></button>
+        <button type="button" class="btn ghost small" data-act="alert" title="Kursalarm">${icon('bell')}<span class="sh-act-l">Kursalarm</span>${alertsOf(t.symbol).length ? `<span class="sh-act-n">(${alertsOf(t.symbol).length})</span>` : ''}</button></div>` : ''}
     </div>
     ${kind !== 'stock' ? `<p class="muted small unit-line">Kurs = Preis in € ${esc(unitOf(t))} · ${t.allDay ? 'rund um die Uhr im Orderbuch handelbar, ohne Auktionen, keine Leerverkäufe' : 'gehandelt wie Aktien (Orderbuch, Auktionen, Leerverkauf möglich)'}</p>` : ''}
     <dl class="kv-row">${kv}
@@ -358,15 +358,15 @@ async function loadAnalyses() {
 }
 function analysesHtml(v) {
   const t = ticker();
-  const item = (a) => `<li class="ana ${a.dir}">
+  const item = (a) => `<li class="ana ana--${a.dir === 'up' ? 'up' : 'down'}">
     <div class="meta">${player(a.name)}${a.rep ? ` <span class="badge-s" title="Trefferquote als Analyst">${frac(a.rep.rate, 0)} von ${int(a.rep.n)}</span>` : ''} <span>${ago(a.ts)}</span></div>
     <p><b class="${a.dir === 'up' ? 'up' : 'down'}">${a.dir === 'up' ? '▲ Steigt' : '▼ Fällt'}</b> ab ${num(a.start)} €${a.target ? ` · Kursziel ${num(a.target)} €` : ''}
       ${a.status === 'open' ? `<span class="muted small">· noch ${int(a.daysLeft)} Handelstag(e) · jetzt ${num(a.now)} €</span>` : `<span class="${a.hit ? 'up' : 'down'}">· ${a.hit ? 'lag richtig' : 'lag daneben'}${a.targetHit ? ', Ziel erreicht' : ''} (${num(a.end)} €)</span>`}</p>
     <p>${esc(a.text)}</p>
     <button type="button" class="btn ghost small" data-act="anaLike" data-id="${esc(a.id)}" aria-pressed="${a.liked}" ${a.mine || !loggedIn() ? 'disabled' : ''}>${icon('thumb')} hilfreich (${int(a.likes)})</button></li>`;
   const form = loggedIn() && t && t.kind !== 'bond' ? `<form class="ana-form">
-      <div class="seg" role="radiogroup" aria-label="Richtung"><label class="seg-radio"><input type="radio" name="anaDir" value="up" checked> ▲ Steigt</label><label class="seg-radio"><input type="radio" name="anaDir" value="down"> ▼ Fällt</label></div>
-      <label>Kursziel (optional) <input name="anaTarget" type="number" step="0.01" min="0.01" placeholder="${num(t.last)}"></label>
+      <div class="seg" role="radiogroup" aria-label="Richtung"><label class="seg-radio"><input type="radio" name="anaDir" value="up" checked><span class="up" aria-hidden="true">▲</span> Steigt</label><label class="seg-radio"><input type="radio" name="anaDir" value="down"><span class="down" aria-hidden="true">▼</span> Fällt</label></div>
+      <label>Kursziel (optional) <input name="anaTarget" type="number" inputmode="decimal" step="0.01" min="0.01" placeholder="${num(t.last)}"></label>
       <label>Begründung <textarea name="anaText" rows="3" maxlength="600" minlength="30" required placeholder="Warum? Zahlen, Nachrichten, Politik, Charttechnik …"></textarea></label>
       <div class="btn-row"><button type="submit" class="btn small">Analyse veröffentlichen</button><span class="muted small">Ausgewertet nach ${int(v?.days ?? 5)} Handelstagen – richtige Einschätzungen bringen Ruf und XP.</span></div>
     </form>` : '';
@@ -775,9 +775,9 @@ function ticketHtml() {
         <div class="field"><label for="oQty">Stück</label><input id="oQty" type="number" inputmode="numeric" min="1" step="1" value="10"></div>
       </div>
       <div class="row2">
-        <div class="field" id="fPrice"><label for="oPrice">${gl('Limit')} (€)</label><input id="oPrice" type="number" inputmode="decimal" step="0.01" min="0.01"></div>
-        <div class="field" id="fTrigger" hidden><label for="oTrigger">Auslösekurs (€)</label><input id="oTrigger" type="number" inputmode="decimal" step="0.01" min="0.01"></div>
-        <div class="field" id="fTrail" hidden><label for="oTrail">Abstand (%)</label><input id="oTrail" type="number" inputmode="decimal" step="0.5" min="0.5" max="30" value="5"></div>
+        <div class="field" id="fPrice"><label for="oPrice">${gl('Limit')} (€)</label><input id="oPrice" type="text" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" autocomplete="off" step="0.01" min="0.01"></div>
+        <div class="field" id="fTrigger" hidden><label for="oTrigger">Auslösekurs (€)</label><input id="oTrigger" type="text" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" autocomplete="off" step="0.01" min="0.01"></div>
+        <div class="field" id="fTrail" hidden><label for="oTrail">Abstand (%)</label><input id="oTrail" type="text" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" autocomplete="off" step="0.5" min="0.5" max="30" value="5"></div>
       </div>
       <div class="lim-tools" id="limTools" role="group" aria-label="Limit schnell setzen">
         <button type="button" class="btn ghost small" data-lim="lo" title="Untere Grenze: 20 % unter dem Kurs">−20 %</button><button type="button" class="btn ghost small" data-lim="bid" title="Höchstes Kaufgebot im Orderbuch">Geld</button><button type="button" class="btn ghost small" data-lim="mid" title="Mitte zwischen Geld und Brief">Mitte</button><button type="button" class="btn ghost small" data-lim="ask" title="Niedrigstes Verkaufsangebot im Orderbuch">Brief</button><button type="button" class="btn ghost small" data-lim="hi" title="Obere Grenze: 20 % über dem Kurs">+20 %</button>
@@ -796,13 +796,13 @@ function ticketHtml() {
           <label class="check"><input type="checkbox" id="oBracket"> ${gl('Bracket')}: Stop &amp; Take-Profit anhängen</label>
           <div class="row3" id="bracketF" hidden>
             <div class="field"><label for="oBKind">Absicherung</label><select id="oBKind"><option value="stop">Stop-Loss</option><option value="trailing">Trailing-Stop</option></select></div>
-            <div class="field"><label for="oBStop" id="oBStopLbl">Stop (€)</label><input id="oBStop" type="number" step="0.01" min="0"></div>
-            <div class="field"><label for="oBTp">Take-Profit (€)</label><input id="oBTp" type="number" step="0.01" min="0"></div>
+            <div class="field"><label for="oBStop" id="oBStopLbl">Stop (€)</label><input id="oBStop" type="text" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" autocomplete="off" step="0.01" min="0"></div>
+            <div class="field"><label for="oBTp">Take-Profit (€)</label><input id="oBTp" type="text" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" autocomplete="off" step="0.01" min="0"></div>
           </div>
         </div>
         <div id="fOco" hidden>
           <label class="check"><input type="checkbox" id="oOco"> ${gl('OCO')}: Gegenstück anlegen</label>
-          <div class="field" id="ocoF" hidden><label for="oOcoTrig" id="oOcoLbl">Take-Profit (€)</label><input id="oOcoTrig" type="number" step="0.01" min="0"></div>
+          <div class="field" id="ocoF" hidden><label for="oOcoTrig" id="oOcoLbl">Take-Profit (€)</label><input id="oOcoTrig" type="text" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" autocomplete="off" step="0.01" min="0"></div>
         </div>
       </details>
       <dl class="est">
@@ -820,7 +820,9 @@ function ticketHtml() {
 }
 
 const v = (id) => $(`#${id}`);
-const val = (id) => { const x = Number(v(id).value); return Number.isFinite(x) && v(id).value !== '' ? x : null; };
+// Zahlenfelder im deutschen Format: Komma oder Punkt als Dezimaltrenner
+const val = (id) => { const raw = String(v(id).value).trim().replace(/\s/g, '').replace(',', '.'); const x = Number(raw); return Number.isFinite(x) && raw !== '' ? x : null; };
+const dec = (x) => x.toFixed(2).replace('.', ',');
 
 function typeOptions() {
   const sel = v('oType');
@@ -854,7 +856,7 @@ function setLimit(kind) {
   const px = { lo: band.lo, hi: band.hi, bid: t.bid, ask: t.ask, mid: t.bid > 0 && t.ask > 0 ? (t.bid + t.ask) / 2 : t.last,
     clamp: lim > 0 ? clamp(lim) : t.last }[kind];
   if (!(px > 0)) return;
-  v('oPrice').value = clamp(px).toFixed(2);
+  v('oPrice').value = dec(clamp(px));
   v('oPrice')._auto = false;
   updateTicket();
 }
@@ -865,11 +867,11 @@ function syncTicketDefaults(force) {
   const ref = t.status !== 'continuous' && t.indicative?.price ? t.indicative.price : side === 'buy' ? (t.ask ?? t.last) : (t.bid ?? t.last);
   // Limit folgt dem Markt, bis der Spieler es selbst ändert (sonst ist die Vorbelegung nach ein paar Minuten veraltet)
   const pe = v('oPrice');
-  if (force || !pe.value || (pe._auto && document.activeElement !== pe)) { pe.value = ref.toFixed(2); pe._auto = true; }
+  if (force || !pe.value || (pe._auto && document.activeElement !== pe)) { pe.value = dec(ref); pe._auto = true; }
   const type = v('oType').value;
   const below = (side === 'sell') === (type !== 'takeprofit');
   if (force || !v('oTrigger').value || v('oTrigger')._auto) {
-    v('oTrigger').value = (t.last * (below ? 0.95 : 1.05)).toFixed(2);
+    v('oTrigger').value = dec(t.last * (below ? 0.95 : 1.05));
     v('oTrigger')._auto = true;
   }
   patch($('#tSym'), `${logo(t.symbol, { size: 22, name: t.name })}${esc(t.symbol)}`);
@@ -1247,10 +1249,10 @@ export function prefill({ symbol, side: sd, qty, type, price, account }) {
   if (symbol) selectSymbol(symbol);
   if (type) { if (S.simple && !ORDER_TYPES[type]?.simple) { S.simple = false; store.set('simple', false); typeOptions(); } v('oType').value = type; }
   if (qty) v('oQty').value = String(qty);
-  if (price) { v('oPrice').value = Number(price).toFixed(2); v('oPrice')._auto = false; }
+  if (price) { v('oPrice').value = dec(Number(price)); v('oPrice')._auto = false; }
   setSide(sd ?? side);
   navigate('handeln');
-  setTimeout(() => { v('ticket')?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); v('oQty')?.focus(); }, 50);
+  setTimeout(() => { v('ticket')?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); if (!coarse()) v('oQty')?.focus(); }, 50);
 }
 
 function quickQty(f) {
@@ -1296,6 +1298,10 @@ function updateSticky() {
 export function initTrade(nav) {
   navigate = nav;
   $('#ticketCard').innerHTML = ticketHtml();
+  // Handy: Kauf-Leiste ausblenden, solange das Orderticket selbst sichtbar ist (kein zweiter „Kaufen“-Knopf darüber)
+  if (typeof IntersectionObserver !== 'undefined') {
+    new IntersectionObserver((es) => { for (const e of es) document.body.classList.toggle('ticket-visible', e.isIntersecting); }, { rootMargin: '0px 0px -120px 0px', threshold: 0.25 }).observe($('#ticketCard'));
+  }
   typeOptions();
   chart = new CandleChart($('#chart'));
   drawChart();
@@ -1378,7 +1384,7 @@ export function initTrade(nav) {
       request('analysisLike', { id: a.dataset.id }).then((r) => { toast(r.analysis?.liked === false ? 'Bewertung zurückgenommen.' : 'Als hilfreich markiert.', 'ok'); loadAnalyses(); }, (err) => toast(err.message, 'err'));
       return;
     }
-    if (act === 'bookPx') { if (v('oType').value !== 'limit' && v('oType').value !== 'stoplimit') v('oType').value = 'limit'; v('oPrice').value = Number(a.dataset.px).toFixed(2); v('oPrice')._auto = false; updateTicket(); }
+    if (act === 'bookPx') { if (v('oType').value !== 'limit' && v('oType').value !== 'stoplimit') v('oType').value = 'limit'; v('oPrice').value = dec(Number(a.dataset.px)); v('oPrice')._auto = false; updateTicket(); }
     else if (act === 'chartRange') {
       if (!RANGES.includes(a.dataset.range)) return;
       range = a.dataset.range;
@@ -1393,7 +1399,8 @@ export function initTrade(nav) {
     } else if (act === 'quickSide') {
       setSide(a.dataset.side);
       v('ticket').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-      v('oQty').focus({ preventScroll: true });
+      // am Handy keine Tastatur aufklappen – Stückzahl per Schnellknopf oder Antippen wählen
+      if (!coarse()) v('oQty').focus({ preventScroll: true });
     }
   });
 

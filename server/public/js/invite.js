@@ -58,7 +58,7 @@ export function inviteHeadHtml(inv) {
     return `<p class="banner-in down-b" role="alert"><b>Einladung ungültig:</b> ${esc(inv.error ?? 'unbekannter Code')}. ${only ? 'Registrierung ist derzeit nur mit gültiger Einladung möglich – frag nach einem neuen Link.' : 'Du kannst dich trotzdem registrieren.'}</p>`;
   }
   const who = inv.inviter;
-  const cash = S.info?.startCash ? `${int(S.info.startCash)} €` : '100.000 €';
+  const cash = S.info?.startCash ? `${int(S.info.startCash)}\u00a0€` : '100.000\u00a0€';
   return `<div class="invite-hero">
     <div class="kicker">Einladung</div>
     <h2>${who ? `${esc(who)} lädt dich zu WiBoSim ein` : 'Du bist zu WiBoSim eingeladen'}</h2>

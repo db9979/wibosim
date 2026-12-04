@@ -31,6 +31,38 @@ export function toast(text, kind = 'info', opt = {}) {
 
 // ---------------------------------------------------------------- Dialoge
 const stack = [];
+/** Touch-Gerät: dort öffnet ein fokussiertes Feld sofort die Bildschirmtastatur */
+export const coarse = () => matchMedia('(pointer: coarse)').matches;
+
+// Verlauf: Ein offener Dialog belegt einen Verlaufseintrag, damit „Zurück“ (Android-Geste, Browser) ihn schließt statt die Seite zu verlassen.
+let histModal = false;   // Eintrag für die Dialog-Ebene liegt oben im Verlauf
+let popSkip = 0;         // eigene history.back()-Aufrufe, deren popstate ignoriert wird
+const afterPop = [];
+/** fn erst ausführen, wenn ein laufendes history.back() verarbeitet ist (sonst würde pushState wieder zurückgenommen) */
+export function afterHistory(fn) { if (popSkip) afterPop.push(fn); else fn(); }
+function pushModalEntry() {
+  if (histModal) return;
+  try { history.pushState({ ...(history.state ?? {}), wbModal: true }, ''); histModal = true; } catch { /* egal */ }
+}
+function dropModalEntry() {
+  if (!histModal) return;
+  histModal = false;
+  if (history.state?.wbModal) { popSkip++; history.back(); }
+}
+window.addEventListener('popstate', (e) => {
+  if (popSkip) {
+    popSkip--;
+    e.stopImmediatePropagation();
+    if (!popSkip) while (afterPop.length) afterPop.shift()();
+    return;
+  }
+  if (!histModal) return;
+  histModal = false;
+  e.stopImmediatePropagation();
+  const top = stack[stack.length - 1];
+  top?.close(undefined, true);
+  if (stack.length) pushModalEntry();   // darunter liegt noch ein Dialog
+});
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
@@ -46,21 +78,25 @@ export function openModal(html, opt = {}) {
   document.body.append(bg);
   const modal = bg.firstElementChild;
   let closed = false;
-  const close = (val) => {
+  const close = (val, fromPop = false) => {
     if (closed) return;
     closed = true;
     bg.remove();
     const i = stack.indexOf(entry);
     if (i >= 0) stack.splice(i, 1);
+    if (!stack.length) { document.documentElement.classList.remove('modal-open'); if (!fromPop) dropModalEntry(); }
     opt.onClose?.(val);
-    if (prev && document.contains(prev)) prev.focus?.();
+    if (prev && document.contains(prev) && !coarse()) prev.focus?.();
   };
   const entry = { bg, close };
   stack.push(entry);
+  document.documentElement.classList.add('modal-open');
+  pushModalEntry();
   bg.addEventListener('mousedown', (e) => { if (e.target === bg) close(); });
   modal.querySelector('.modal-x').addEventListener('click', () => close());
-  const first = modal.querySelector('[autofocus]') ?? modal.querySelector(FOCUSABLE + ':not(.modal-x)') ?? modal;
-  setTimeout(() => first.focus(), 0);
+  // Am Handy den Dialog selbst fokussieren: kein sofortiges Aufklappen der Tastatur, kein Zoom
+  const first = coarse() ? modal : modal.querySelector('[autofocus]') ?? modal.querySelector(FOCUSABLE + ':not(.modal-x)') ?? modal;
+  setTimeout(() => first.focus({ preventScroll: true }), 0);
   return { el: modal, close };
 }
 

@@ -179,7 +179,7 @@ function renderCommunity() {
       <form class="inline-form" id="followForm"><label class="sr" for="followName">Spielername</label><input id="followName" data-k="followName" placeholder="Spielername" autocomplete="off" minlength="3" maxlength="20"><button type="submit" class="btn">Folgen</button></form>
       ${fr.length ? `<div class="scroll-x"><table class="friends"><thead><tr><th>Spieler</th><th class="num">Rendite</th><th class="num">Elo</th><th class="num">Level</th><th><span class="sr">Aktionen</span></th></tr></thead><tbody>
         ${fr.map((f) => `<tr><td><span class="${f.online ? 'online' : 'offline'}" aria-label="${f.online ? 'online' : 'offline'}">●</span> ${player(f.name)}${f.inBattle ? ' <span class="badge-s battle">im Battle</span>' : ''}<small class="muted block">${f.online ? 'online' : `zuletzt ${ago(f.lastSeen)}`}</small></td>
-          <td class="num">${chg(f.returnPct)}</td><td class="num">${int(f.elo)}</td><td class="num">${int(f.level)}</td>
+          <td class="num" data-l="Rendite">${chg(f.returnPct)}</td><td class="num" data-l="Elo">${int(f.elo)}</td><td class="num" data-l="Level">${int(f.level)}</td>
           <td class="row-actions"><button type="button" class="btn ghost small" data-act="challengeName" data-name="${esc(f.name)}">Battle</button><button type="button" class="btn ghost small" data-act="unfollow" data-name="${esc(f.name)}" data-k="unf-${esc(f.name)}">Entfolgen</button></td></tr>`).join('')}</tbody></table></div>`
         : '<p class="muted">Du folgst noch niemandem. Klicke auf einen Spielernamen (z. B. in der Rangliste), um sein Profil zu sehen.</p>'}
     </div></div>
