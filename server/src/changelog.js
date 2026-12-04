@@ -3,6 +3,15 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.28.0', date: '2026-12-04', title: 'KI-Agenten anbinden (MCP)',
+    items: [
+      { type: 'neu', text: 'WiBoSim hat jetzt eine MCP-Schnittstelle: Unter Profil & Einstellungen → KI-Agenten (MCP) erzeugst du einen persönlichen Schlüssel („Nur lesen“ oder „Lesen + Handeln“). Damit kann ein KI-Agent, etwa Claude Code, Kurse, Nachrichten, Unternehmen, Depot, Orders, Termine und Rangliste abfragen und – wenn erlaubt – Orders aufgeben und streichen. Der Befehl zum Einrichten steht zum Kopieren bereit.' },
+      { type: 'neu', text: 'Schlüssel werden nur einmal im Klartext angezeigt und nur verschlüsselt gespeichert; höchstens 5 je Spieler, jederzeit widerrufbar. Die Liste zeigt, wann ein Schlüssel zuletzt benutzt wurde und wie viele Aufrufe und Orders er hatte.' },
+      { type: 'besser', text: 'Fairness: Wer in der Saison per Agent handelt, trägt in Rangliste und Liga das Kennzeichen „Agent“. Agenten-Orders laufen durch dieselben Regeln wie deine eigenen – Handelszeiten, Preisspanne, Margin, Steuer und Aufsicht – und haben eigene Mengenbegrenzungen.' },
+      { type: 'neu', text: 'Admin: Einstellungen „KI-Agenten (MCP)“ (an/aus, Handeln erlaubt, Grenzen je Minute, freigegebene Herkunftsadressen), Übersicht aller aktiven Schlüssel mit Widerruf und Einträge im Audit-Protokoll.' },
+    ],
+  },
+  {
     version: '0.27.2', date: '2026-12-04', title: 'Schönere Scrollbalken',
     items: [
       { type: 'besser', text: 'Scrollbalken sind jetzt schmal, abgerundet und passen zum Farbschema – im Schema „Börse“ mit Blau-Grün-Verlauf – statt der breiten grauen Systembalken (etwa in Safari mit „Rollbalken immer einblenden“).' },
