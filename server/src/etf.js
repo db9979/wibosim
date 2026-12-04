@@ -89,11 +89,11 @@ export class Etfs {
     const g = this.g, e = s.etf;
     if (e.index === 'WIBO10') {
       const out = {};
-      for (const x of g.stocks.values()) if (x.kind === 'stock' && INDEX_SYMBOLS.has(x.symbol)) out[x.symbol] = x.baseShares;
+      for (const x of g.stocks.values()) if (x.kind === 'stock' && !x.delisted && INDEX_SYMBOLS.has(x.symbol)) out[x.symbol] = x.baseShares;
       return out;
     }
     if (e.index) return { ...(g.indices?.st.idx[e.index]?.units ?? {}) };
-    const members = [...g.stocks.values()].filter((x) => x.kind === 'stock' && e.sectors.includes(x.sector) && x.last > 0);
+    const members = [...g.stocks.values()].filter((x) => x.kind === 'stock' && !x.delisted && e.sectors.includes(x.sector) && x.last > 0);
     const w = cappedWeights(Object.fromEntries(members.map((x) => [x.symbol, x.last * x.shares])), SECTOR_CAP);
     const out = {};
     for (const x of members) if (w[x.symbol] > 0) out[x.symbol] = w[x.symbol] / x.last;
@@ -112,6 +112,18 @@ export class Etfs {
     a.basket = {};
     for (const sym in units) if (units[sym] > 0) a.basket[sym] = units[sym] * k;
     a.syncDay = this.g.day;
+  }
+
+  /**
+   * Aktie von der Börse genommen (delist.js, nach dem Index-Umbau): Fonds, die sie halten, sowie alle Index-ETFs werden
+   * sofort umgeschichtet. Der Bestand zählt zum Abfindungskurs (eingefrorener Kurs) – der NAV bleibt beim Umschichten gleich.
+   */
+  onDelist(sym) {
+    for (const s of this.list()) {
+      const a = s.asset;
+      if (!a?.basket || !(sym in a.basket || s.etf.index)) continue;
+      this.#rebuild(s, this.nav(s));
+    }
   }
 
   /** Dividende einer enthaltenen Aktie (Ex-Tag, aus exchange.exDividend): dem Fonds gutschreiben */

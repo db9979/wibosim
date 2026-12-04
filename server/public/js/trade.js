@@ -18,6 +18,7 @@ import { SEG_OPTIONS, SORT_OPTIONS, filterTickers, sortTickers, filterActive, cl
 import { taxDelta } from './taxcalc.js';
 import { openAlerts } from './alerts.js';
 import { dayLbl, dayAxis, dayHover } from './days.js';
+import { showDelisted } from './delisted.js';
 
 const ORDER_TYPES = {
   limit: { label: 'Limit', simple: true },
@@ -207,7 +208,11 @@ async function toggleWatchSym(sym) {
 
 // ================================================================ Aktie
 export function selectSymbol(sym, { go = false } = {}) {
-  if (!S.tickerMap.has(sym)) return;
+  if (!S.tickerMap.has(sym)) {
+    // nicht (mehr) in der Marktliste: von der Börse genommen (alter Link, Benachrichtigung) → Hinweis statt Handelsmaske
+    if (sym && S.tickers.length) showDelisted(sym);
+    return;
+  }
   if (sym !== S.symbol) {
     S.symbol = sym;
     store.set('symbol', sym);

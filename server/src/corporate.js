@@ -6,6 +6,7 @@ import { addPolicyEffect } from './fundamentals.js';
 import { startInstitutional } from './bots.js';
 import { applyFill } from './accounts.js';
 import { rnd, clamp, fmt, uid, r2 } from './util.js';
+import { pctTxt, drawAccept } from './delist.js';
 
 const AUTHORITY = 'Wettbewerbsamt Wiborien';
 // Wertschöpfungsketten für Übernahmen (wer kauft wen bevorzugt)
@@ -27,7 +28,7 @@ export class Corporate {
   }
   get cfg() { return this.g.cfg; }
   snapshot() { return { offers: this.offers, trials: this.trials, history: this.history.slice(0, 40), lastTakeoverDay: this.lastTakeoverDay }; }
-  stocks() { return [...this.g.stocks.values()].filter((s) => s.kind === 'stock'); }
+  stocks() { return [...this.g.stocks.values()].filter((s) => s.kind === 'stock' && !s.delisted); }
 
   /** Aufschlag auf den Fundamentalwert durch laufende Angebote/Studien (Erwartungswert) */
   adjust(s, v) {
@@ -136,7 +137,7 @@ export class Corporate {
   /** frei für eine Übernahme: nicht in einem laufenden Angebot, nicht kontrolliert, nicht im Handel ausgesetzt, kein frischer Börsengang */
   #free(s) {
     const g = this.g;
-    if (s.kind !== 'stock' || s.allDay) return false;
+    if (s.kind !== 'stock' || s.allDay || s.delisted) return false;
     if (this.offers.some((o) => o.target === s.symbol || o.bidder === s.symbol)) return false;
     if (s.control && g.day <= s.control.untilDay) return false;
     if (s.ipo && g.day - (s.ipo.day ?? 0) < this.cfg.quarterDays) return false;   // Haltefrist nach dem Börsengang
@@ -164,6 +165,7 @@ export class Corporate {
     const target = targetSym ? g.stocks.get(targetSym) : this.#pickTarget();
     if (!target) { if (targetSym) throw new Error('Unbekanntes Ziel'); return null; }
     if (target.kind !== 'stock') throw new Error('Übernahmeziel muss eine Aktie sein');
+    if (target.delisted) throw new Error(this.g.delist.error(target));
     // Wer schon in einer Übernahme steckt (als Ziel oder Bieter) oder bereits kontrolliert wird, ist weder Ziel noch Bieter
     const busy = (s) => this.offers.some((o) => o.target === s.symbol || o.bidder === s.symbol) || (s.control && g.day <= s.control.untilDay);
     if (busy(target)) { if (targetSym) throw new Error(`${target.symbol} steckt bereits in einer Übernahme`); return null; }
@@ -174,14 +176,14 @@ export class Corporate {
     let rr = Math.random() * cw.reduce((a, x) => a + x, 0);
     const picked = cands.find((_, i) => (rr -= cw[i]) <= 0) ?? cands[0];
     const bidder = bidderSym ? g.stocks.get(bidderSym) : picked;
-    if (!bidder || bidder === target || bidder.kind !== 'stock') { if (targetSym) throw new Error('Kein passender Bieter'); return null; }
+    if (!bidder || bidder === target || bidder.kind !== 'stock' || bidder.delisted) { if (targetSym) throw new Error('Kein passender Bieter'); return null; }
     if (busy(bidder)) throw new Error(`${bidder.symbol} steckt bereits in einer Übernahme`);
     const premium = rnd(0.2, 0.4);
     const price = r2(target.last * (1 + premium));
     const sameSector = bidder.sector === target.sector;
     const p = r2(clamp((sameSector ? 0.6 : 0.78) + rnd(-0.08, 0.08), 0.3, 0.9));
     const days = Math.max(2, Math.round(this.cfg.quarterDays * 0.4));
-    const o = { id: uid(3), target: target.symbol, bidder: bidder.symbol, price, premium, p, startDay: g.day, endDay: g.day + days, sameSector, tenders: {}, announcedAt: Date.now() };
+    const o = { id: uid(3), target: target.symbol, bidder: bidder.symbol, price, premium, p, startDay: g.day, endDay: g.day + days, sameSector, tenders: {}, announcedAt: Date.now(), accept: drawAccept(premium) };
     g.econ.revalue(() => this.offers.push(o));
     // Bieter zahlt im Mittel zu viel – Kursabschlag je nach relativer Größe
     const overpay = premium * (mcap(target) / mcap(bidder)) * 0.5;
@@ -222,7 +224,7 @@ export class Corporate {
       }
     });
     g.econ.bumpVol(target, 2.5);
-    let paid = 0, n = 0;
+    let paid = 0, n = 0, tendered = 0;
     if (ok) {
       for (const [pid, q0] of Object.entries(o.tenders)) {
         const p = g.players.get(pid);
@@ -233,7 +235,7 @@ export class Corporate {
         g.recordFill({ ts: Date.now(), owner: p.id, account: p.id, symbol: o.target, side: 'sell', qty: q, price: o.price, fee: 0, realized, kind: 'tender' });
         g.markDirty(p);
         g.notify(p.id, { kind: 'corporate', title: `Andienung ${o.target} ausgeführt`, text: `${q} Stück zu ${fmt(o.price)} € (${fmt(q * o.price)} €) gutgeschrieben.` });
-        paid += q * o.price; n++;
+        paid += q * o.price; n++; tendered += q;
       }
     } else {
       g.econ.shiftFair(bidder, 1.02);                  // Bieter-Aktionäre atmen auf
@@ -244,6 +246,14 @@ export class Corporate {
       : `Übernahme gescheitert: ${reason} – ${bidder.name} zieht das Angebot für ${target.name} zurück.`;
     this.#news(target, title, ok ? 0.2 : -0.6, { affected: [bidder.symbol] });
     if (ok) g.credit?.review(bidder, `Übernahme von ${target.name}`);
+    // Squeeze-out: Hält der Bieter danach fast alle Aktien, werden die übrigen Aktionäre zum Angebotspreis abgefunden
+    if (ok && g.delist && this.cfg.delistTakeover && !target.delisted) {
+      const stake = g.delist.takeoverStake(o, target, tendered);
+      o.stake = stake;
+      if (stake * 100 + 1e-9 >= (this.cfg.squeezeOutPct ?? 90)) {
+        g.delist.delist(target, { reason: 'takeover', price: o.price, by: bidder.symbol, why: `${bidder.name} hält nach dem Angebot ${pctTxt(stake * 100)} der Aktien` });
+      }
+    }
   }
 
   /** Ereignis aus einem anderen Modul (Rating, Insolvenz) in die Unternehmenschronik aufnehmen */

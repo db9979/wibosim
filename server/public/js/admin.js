@@ -183,7 +183,7 @@ function fieldHtml(section, key, meta, value) {
 // damit „Änderungen speichern“ alles erfasst). Die Suche zeigt passende Felder aus allen Kategorien.
 const SET_CATS = [
   ['time', 'Zeit & Handelszeiten', 'timer', ['Zeit', 'Abend & Wochenende']],
-  ['market', 'Markt & Handel', 'chart-up', ['Markt', 'Gebühren & Orders', 'Leerverkauf & Margin', 'Steuern', 'Beteiligungen', 'Börsengänge']],
+  ['market', 'Markt & Handel', 'chart-up', ['Markt', 'Gebühren & Orders', 'Leerverkauf & Margin', 'Steuern', 'Beteiligungen', 'Börsengänge', 'Börsenrückzug']],
   ['politics', 'Politik & Wirtschaft', 'scales', ['Politik', 'Wirtschaft & Szenarien', 'Bevölkerung']],
   ['players', 'Spieler & Gemeinschaft', 'users', ['Spieler & Saison', 'Clans & Fonds', 'Turniere']],
   ['rivals', 'Rivalen', 'swords', ['Rivalen']],
@@ -654,7 +654,9 @@ function econHtml() {
         <button type="button" class="btn ghost" data-a="capitalIncrease">Kapitalerhöhung</button>
         <button type="button" class="btn ghost" data-a="buyback">Aktienrückkauf</button>
         <button type="button" class="btn ghost" data-a="trial">Studie ankündigen</button>
-        <button type="button" class="btn ghost" data-a="agm">Hauptversammlung einberufen</button></div>
+        <button type="button" class="btn ghost" data-a="agm">Hauptversammlung einberufen</button>
+        <button type="button" class="btn sell" data-a="delist">Von der Börse nehmen …</button></div>
+      ${ov.delisted?.length ? `<p class="muted small">Zuletzt eingestellt: ${ov.delisted.slice(0, 5).map((d) => `${esc(d.symbol)} (Tag ${int(d.day)}, ${esc({ insolvency: 'Insolvenz', takeover: 'Squeeze-out', admin: 'Spielleitung' }[d.reason] ?? d.reason)}, ${eur(d.price)})`).join(' · ')}</p>` : ''}
       <h3 class="h4">Rohstoffe</h3>
       <div class="field"><label for="oilSize">Ölschock: <b id="oilSizeV">+0,15</b> <small>(log. Größe, + = knapper/teurer, − = mehr Förderung)</small></label><input id="oilSize" type="range" min="-0.5" max="0.5" step="0.05" value="0.15"></div>
       <button type="button" class="btn ghost" data-a="oilShock">Ölschock auslösen</button>
@@ -898,6 +900,9 @@ async function controlAction(a) {
     const v = Number($('#oilSize').value);
     if (!v) { toast('Bitte eine Größe ungleich 0 wählen', 'err'); return; }
     if (await ask({ title: 'Ölschock auslösen?', text: `${v > 0 ? 'Förderkürzung – Öl wird teurer' : 'Förderausweitung – Öl wird billiger'} (Größe ${num(v, 2)}). Wirkt auf Inflation und Energie-, Auto- und Industriewerte.`, ok: 'Auslösen' })) action('oilShock', { value: v }, 'Ölschock ausgelöst.');
+  } else if (a === 'delist') {
+    const sym = $('#corpSym').value;
+    if (await ask({ title: `${sym} von der Börse nehmen?`, text: 'Alle Positionen aller Depots (auch Leerverkäufe, Battle- und Fonds-Depots) werden zum letzten Kurs abgefunden, Orders und Kursalarme gelöscht, Hebelprodukte abgerechnet und die Indizes neu zusammengesetzt. Das lässt sich nicht rückgängig machen.', typed: sym, ok: 'Von der Börse nehmen', danger: true })) action('delist', { value: { symbol: sym } }, `${sym} wurde von der Börse genommen.`);
   } else if (a === 'agm') {
     const sym = $('#corpSym').value;
     if (await ask({ title: `Hauptversammlung ${sym} einberufen?`, text: 'Die Tagesordnung wird automatisch erstellt; abgestimmt wird bis zum Ende des nächsten Abend- oder Wochenendhandels.', ok: 'Einberufen' })) action('agm', { value: sym }, `Hauptversammlung ${sym} einberufen.`);

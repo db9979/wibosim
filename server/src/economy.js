@@ -81,7 +81,7 @@ export class Economy {
    * des Fundamentalwerts. Quotes des Market Makers werden bei spürbaren Sprüngen sofort gelöscht.
    */
   shiftFair(s, factor) {
-    if (!Number.isFinite(factor) || factor <= 0) return;
+    if (!Number.isFinite(factor) || factor <= 0 || s.delisted) return;
     s.fair *= factor;
     this.g.causes?.record(s, factor);
     if (Math.abs(factor - 1) > 0.005) {
@@ -134,6 +134,7 @@ export class Economy {
 
   /** Preisprozess des „fairen“ Kurses eines Instruments über dtDays Handelstage */
   #stepPrice(s, dtDays, ctx) {
+    if (s.delisted) return;                  // von der Börse genommen: Kurs eingefroren
     const cfg = this.cfg, m = this.macro;
     const misK = (Math.LN2 / 15) * dtDays;
     const impDecay = Math.exp((-Math.LN2 * dtDays) / cfg.impactHalfLifeDays);
@@ -186,7 +187,7 @@ export class Economy {
     stepMoodAvg(this.macro);
     this.updateOutlook();
     this.refreshFv();
-    for (const s of g.stocks.values()) if (s.kind === 'stock') updateAnalysts(s, s.fv);
+    for (const s of g.stocks.values()) if (s.kind === 'stock' && !s.delisted) updateAnalysts(s, s.fv);
   }
 
   // ================================================================ Lieferketten
@@ -213,7 +214,7 @@ export class Economy {
       g.causes?.set(`Lieferkette: ${[...b.causes].join(', ')}`);
       const imp = clamp(b.impact, -0.06, 0.06);
       const affected = [];
-      for (const s of g.stocks.values()) if (s.sector === sec && s.kind === 'stock') { this.shiftFair(s, 1 + imp); bumpVol(s, 1 + Math.abs(imp) * 20); affected.push(s.symbol); }
+      for (const s of g.stocks.values()) if (s.sector === sec && s.kind === 'stock' && !s.delisted) { this.shiftFair(s, 1 + imp); bumpVol(s, 1 + Math.abs(imp) * 20); affected.push(s.symbol); }
       this.macro.sectorMood[sec] = clamp(this.macro.sectorMood[sec] + imp * 5, -1, 1);
       if (Math.abs(imp) >= 0.004) {
         const fromTxt = [...b.from].map((x) => SECTORS[x].name).join(', ');
@@ -316,6 +317,7 @@ export class Economy {
   }
 
   #runFundamentals(s) {
+    if (s.delisted) return;                  // keine Zahlen, Dividenden oder Ratings mehr
     const g = this.g;
     g.causes?.set('Quartalszahlen & Unternehmensdaten');
     const before = this.valueOf(s, this.ctx());
@@ -371,7 +373,7 @@ export class Economy {
     }
     const normal = {};
     for (const k of Object.keys(SECTORS)) {
-      const xs = [...g.stocks.values()].filter((s) => s.kind === 'stock' && s.sector === k).map((s) => s.fund?.g ?? s.growth);
+      const xs = [...g.stocks.values()].filter((s) => s.kind === 'stock' && !s.delisted && s.sector === k).map((s) => s.fund?.g ?? s.growth);
       normal[k] = xs.length ? xs.reduce((a, x) => a + x, 0) / xs.length : 0.03;
     }
     m.moodAvg ??= { ...m.sectorMood };
@@ -455,7 +457,7 @@ export class Economy {
     if (t('usd')) addSec('materials', 0.002 * t('usd'));
 
     for (const s of g.stocks.values()) {
-      if (s.kind !== 'stock') continue;
+      if (s.kind !== 'stock' || s.delisted) continue;
       let impact = sent * 0.004;
       if (n.sectors.includes(s.sector)) impact += secV(s.sector) * rnd(0.004, 0.012);
       impact = (impact + (sectorEff[s.sector] ?? 0)) * scale;
@@ -486,7 +488,7 @@ export class Economy {
     inst('WIB2', -0.0025 * t('rates') - 0.0015 * t('inflation') + 0.001 * t('risk'));
     // Unternehmensanleihen: Zinsen wie Staatsanleihen gleicher Laufzeit, Krisenangst weitet die Risikoaufschläge (Hochzins stärker)
     for (const b of g.stocks.values()) {
-      if (b.kind !== 'bond' || !b.issuer) continue;
+      if (b.kind !== 'bond' || !b.issuer || b.delisted) continue;
       const hy = (g.stocks.get(b.issuer)?.fund?.cr?.n ?? 8) > 9;
       const own = n.symbol === b.issuer ? sent * (hy ? 0.012 : 0.004) : 0;
       inst(b.symbol, (-0.0009 * t('rates') - 0.0006 * t('inflation')) * b.maturity - (hy ? 0.01 : 0.003) * t('risk') + (hy ? 0.003 : 0.001) * sent + own);

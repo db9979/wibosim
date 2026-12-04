@@ -2947,3 +2947,31 @@ ul.events .ev-x { min-width: 0; }
   ul.news li.n-it > .n-cat { width: 28px; height: 28px; }
   ul.news li.n-it > .n-logo { width: 28px; height: 28px; }
 }
+
+/* ---------- Rückzug von der Börse (Delisting) */
+.dl-modal { max-width: 560px; }
+.dl-card { display: grid; gap: 12px; }
+.dl-head { display: flex; align-items: center; gap: 14px; padding: 12px; border-radius: 14px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--down) 14%, var(--panel2)), var(--panel2) 70%); border: 1px solid color-mix(in srgb, var(--down) 30%, var(--line)); }
+.dl-art { width: 72px; height: 72px; flex: none; }
+.dl-id { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.dl-title { margin: 0; font-size: 1.15rem; line-height: 1.25; overflow-wrap: anywhere; }
+.dl-sub { margin: 4px 0 0; font-size: .9rem; color: var(--muted); }
+.dl-badge, .dl-tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-weight: 650; font-size: .78rem;
+  color: color-mix(in srgb, var(--down) 80%, var(--text)); background: color-mix(in srgb, var(--down) 16%, transparent); border: 1px solid color-mix(in srgb, var(--down) 40%, transparent); }
+.dl-tag { font-size: .7rem; padding: 0 6px; }
+.dl-kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 0; }
+.dl-kv > div { padding: 8px 10px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--line); }
+.dl-kv dt { font-size: .78rem; color: var(--muted); }
+.dl-kv dd { margin: 2px 0 0; }
+.dl-text { margin: 0; line-height: 1.5; }
+.dl-card .dl-news { list-style: none; margin: 0; padding: 0; }
+.dl-when { white-space: nowrap; }
+.dl-news li { padding: 6px 0; border-top: 1px solid var(--line); font-size: .88rem; line-height: 1.45; }
+.dl-head { padding-right: 44px; }
+@media (max-width: 480px) {
+  .dl-head { align-items: flex-start; gap: 10px; padding: 10px 40px 10px 10px; }
+  .dl-art { width: 48px; height: 48px; }
+  .dl-id { flex-direction: column; align-items: flex-start; gap: 6px; }
+  .dl-title { font-size: 1.05rem; }
+}

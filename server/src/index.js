@@ -546,8 +546,8 @@ app.post('/api/admin/invites', admin, wrap((req) => {
 }));
 app.get('/api/admin/overview', admin, wrap(() => ({
   players: game.adminPlayers(), online: clients.size, season: game.season, day: game.day, phase: game.phaseView(),
-  macro: game.econ.publicMacro(), cases: game.cases.slice(0, 100), symbols: [...game.stocks.keys()],
-  stockSymbols: [...game.stocks.values()].filter((s) => s.kind === 'stock').map((s) => s.symbol), scenarios: scenarioList(),
+  macro: game.econ.publicMacro(), cases: game.cases.slice(0, 100), symbols: game.listed().map((s) => s.symbol), delisted: game.delist.view().history,
+  stockSymbols: [...game.stocks.values()].filter((s) => s.kind === 'stock' && !s.delisted).map((s) => s.symbol), scenarios: scenarioList(),
   scenario: game.season.scenario, government: game.gov.view(), corporate: { offers: game.corp.offers.map((o) => game.corp.offerView(o)), trials: game.corp.trials },
   mailEnabled: mailEnabled(), sectors: Object.fromEntries(Object.entries(SECTORS).map(([k, v]) => [k, v.name])),
   uptime: process.uptime(), memoryMb: Math.round(process.memoryUsage().rss / 1e6), backups: store.backups(), backupList: store.backupList(),

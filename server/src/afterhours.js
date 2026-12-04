@@ -30,6 +30,7 @@ export class AfterHours {
   toggleWatch(p, symbol) {
     if (!this.g.stocks.has(symbol)) throw new Error('Unbekanntes Wertpapier');
     p.watch ??= [];
+    if (this.g.stocks.get(symbol).delisted && !p.watch.includes(symbol)) throw new Error(this.g.delist.error(this.g.stocks.get(symbol)));
     if (p.watch.includes(symbol)) p.watch = p.watch.filter((x) => x !== symbol);
     else { if (p.watch.length >= MAX_WATCH) throw new Error(`Höchstens ${MAX_WATCH} Werte auf der Watchlist`); p.watch.push(symbol); }
     this.g.markDirty(p);
@@ -48,6 +49,7 @@ export class AfterHours {
   addAlert(p, { symbol, price, note } = {}) {
     const s = this.g.stocks.get(String(symbol ?? ''));
     if (!s) throw new Error('Unbekanntes Wertpapier');
+    if (s.delisted) throw new Error(this.g.delist.error(s));
     price = this.#alertPrice(s, price);
     p.alerts ??= [];
     if (p.alerts.length >= MAX_ALERTS) throw new Error(`Höchstens ${MAX_ALERTS} Kursalarme`);

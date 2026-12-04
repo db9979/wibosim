@@ -19,6 +19,7 @@ export class Analyses {
     if (p.mutedUntil && p.mutedUntil > Date.now()) throw new Error('Du bist vorübergehend stummgeschaltet');
     const s = g.stocks.get(String(symbol ?? ''));
     if (!s || s.kind === 'bond') throw new Error('Analysen gibt es für Aktien, Rohstoffe, Devisen und WiboCoin');
+    if (s.delisted) throw new Error(g.delist.error(s));
     if (!['up', 'down'].includes(dir)) throw new Error('Bitte eine Richtung wählen');
     const t = cleanText(text, 600).replace(/\s+/g, ' ');
     if (t.length < 30) throw new Error('Bitte begründe deine Einschätzung (mindestens 30 Zeichen)');

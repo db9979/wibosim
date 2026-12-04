@@ -79,7 +79,7 @@ export class Ipo {
   announce(opts = {}) {
     const g = this.g, cfg = this.cfg;
     if (this.pending.filter((x) => x.status === 'signup').length >= 2) throw new Error('Es laufen bereits zwei Börsengänge');
-    const stocks = [...g.stocks.values()].filter((s) => s.kind === 'stock').length + this.pending.filter((x) => x.status === 'signup').length;
+    const stocks = this.listedCount() + this.pending.filter((x) => x.status === 'signup').length;
     if (stocks >= cfg.ipoMaxStocks) throw new Error(`Höchstzahl von ${cfg.ipoMaxStocks} Aktien erreicht`);
     const sector = Object.hasOwn(SECTORS, opts.sector ?? '') ? opts.sector : this.#quietSector();
     const name = opts.name ? cleanText(opts.name, 40) : this.#name(sector);
@@ -109,10 +109,24 @@ export class Ipo {
     return ipo;
   }
 
+  /** gelistete Aktien (ohne von der Börse genommene) */
+  listedCount() { return [...this.g.stocks.values()].filter((s) => s.kind === 'stock' && !s.delisted).length; }
+
+  /**
+   * Abstand automatischer Börsengänge: normal cfg.ipoEveryDays. Liegt die Zahl gelisteter Aktien (plus laufende
+   * Zeichnungen) unter dem Ziel cfg.ipoTargetStocks – etwa nach Rückzügen von der Börse –, kommen sie häufiger:
+   * Abstand ÷ (1 + Fehlbestand), mindestens 1 Handelstag.
+   */
+  everyDays() {
+    const cfg = this.cfg;
+    const short = (cfg.ipoTargetStocks ?? 0) - this.listedCount() - this.pending.filter((x) => x.status === 'signup').length;
+    return short > 0 ? Math.max(1, Math.round(cfg.ipoEveryDays / (1 + short))) : cfg.ipoEveryDays;
+  }
+
   #quietSector() {
     // Branchen mit wenigen Werten bevorzugt
     const n = {};
-    for (const s of this.g.stocks.values()) if (s.kind === 'stock') n[s.sector] = (n[s.sector] ?? 0) + 1;
+    for (const s of this.g.stocks.values()) if (s.kind === 'stock' && !s.delisted) n[s.sector] = (n[s.sector] ?? 0) + 1;
     const keys = Object.keys(SECTORS);
     const w = keys.map((k) => 1 / (1 + (n[k] ?? 0)));
     let r = Math.random() * w.reduce((a, b) => a + b, 0);
@@ -177,11 +191,13 @@ export class Ipo {
     for (const x of this.pending) if (x.status === 'signup' && g.day >= x.closeDay) this.#close(x);
     this.state.pending = this.pending.filter((x) => x.status === 'signup');
     if (!cfg.ipoEnabled || cfg.ipoEveryDays <= 0) return;
-    this.state.nextDay ??= g.day + Math.round(cfg.ipoEveryDays * rnd(0.5, 1.5));
+    const every = this.everyDays();
+    this.state.nextDay ??= g.day + Math.round(every * rnd(0.5, 1.5));
+    if (every < cfg.ipoEveryDays) this.state.nextDay = Math.min(this.state.nextDay, g.day + every);   // Markt dünn: früher
     // Echtzeit: automatische Börsengänge bevorzugt Do/Fr ankündigen – die Zeichnungsfrist läuft dann übers Wochenende
     const wd = g.clock.turbo ? null : (new Date(Date.UTC(...g.clock.localDay().day.split('-').map((x, i) => Number(x) - (i === 1 ? 1 : 0)))).getUTCDay() + 6) % 7;
     if (g.day >= this.state.nextDay && (wd === null || wd >= 3 || g.day >= this.state.nextDay + 3)) {
-      this.state.nextDay = g.day + Math.round(cfg.ipoEveryDays * rnd(0.6, 1.4));
+      this.state.nextDay = g.day + Math.max(1, Math.round(this.everyDays() * rnd(0.6, 1.4)));
       try { this.announce({ source: 'auto' }); } catch { /* Höchstzahl erreicht o. ä. */ }
     }
   }

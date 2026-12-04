@@ -122,7 +122,7 @@ export function bondPrice(coupon, T, y) {
 export class Assets {
   constructor(g) { this.g = g; this.foreignRate = FOREIGN_RATE; }
   get cfg() { return this.g.cfg; }
-  list() { return [...this.g.stocks.values()].filter((s) => s.kind !== 'stock'); }
+  list() { return [...this.g.stocks.values()].filter((s) => s.kind !== 'stock' && !s.delisted); }   // ohne eingestellte Anleihen
   get(sym) { return this.g.stocks.get(sym); }
 
   /** Makrogrößen, die für alle Bewertungen gelten */

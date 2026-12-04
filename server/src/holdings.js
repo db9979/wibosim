@@ -83,6 +83,7 @@ export class Holdings {
   check(pid, sym) {
     const g = this.g, p = g.players.get(pid), s = g.stocks.get(sym);
     if (!p || !s || s.kind !== 'stock' || !(s.shares > 0)) return null;
+    if (s.delisted) { if (p.stakes?.[sym]) { delete p.stakes[sym]; g.markDirty(p); } return null; }   // eingestellt: keine Meldungen mehr
     const st = this.stake(pid, sym);
     const pct = (st.qty / s.shares) * 100;
     const lvl = levelOf(pct);

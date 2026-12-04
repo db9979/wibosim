@@ -89,7 +89,7 @@ export class RivalMind {
     const pct = (a, b) => (b ? ((a / b - 1) * 100).toFixed(1) : '0.0');
     const bySec = {};
     for (const s of g.stocks.values()) {
-      if (s.kind !== 'stock') continue;
+      if (s.kind !== 'stock' || s.delisted) continue;
       (bySec[s.sector] ??= []).push(s.last / s.prevClose - 1);
     }
     const sectors = Object.entries(bySec).map(([k, v]) => `${k} (${SECTORS[k].name}) ${(v.reduce((a, b) => a + b, 0) / v.length * 100).toFixed(1)} %`).join(', ');

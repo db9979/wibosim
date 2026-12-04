@@ -320,6 +320,22 @@ const ART = {
     <polyline class="a-draw" points="11,44 19,40 27,36 35,32 43,25 52,16" fill="none" stroke="url(#${u}l)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
     <circle class="a-pulse" style="transform-origin:52px 16px" cx="52" cy="16" r="3" fill="#6ad5ff"/>`,
 
+  // Rückzug von der Börse: Kurstafel, deren Linie abbricht, davor ein schwingendes Schild „Handel eingestellt“
+  delisted: (u) => `<defs>${lg(`${u}p`, '#3a4370', '#1b2147')}${lg(`${u}s`, '#ff8a95', '#d9364c')}${lg(`${u}c`, '#ffe08a', '#e8a321')}</defs>
+    ${shadow(22)}
+    <rect x="6" y="7" width="52" height="40" rx="8" fill="url(#${u}p)"/>
+    <g stroke="#ffffff" stroke-opacity=".1" stroke-width="1"><path d="M11 18h42M11 27h42M11 36h42"/></g>
+    <polyline points="11,22 18,19 24,24 30,21 35,29" fill="none" stroke="#6ad5ff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M35 29l3 7" stroke="#6ad5ff" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="1.5 3"/>
+    <circle cx="35" cy="29" r="2.6" fill="#6ad5ff"/>
+    <g class="a-swing" style="transform-origin:32px 33px">
+      <path d="M24 33l8-6 8 6" fill="none" stroke="url(#${u}c)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="32" cy="27" r="2" fill="url(#${u}c)"/>
+      <rect x="15" y="33" width="34" height="18" rx="4.5" fill="url(#${u}s)"/>
+      <rect x="15" y="33" width="34" height="5" rx="2.5" fill="#ffffff" opacity=".18"/>
+      <rect x="22" y="40" width="20" height="4.5" rx="2.25" fill="#ffffff"/>
+    </g>`,
+
   // Bot-Abfrage: freundlicher Roboter, der winkt
   robot: (u) => `<defs>${lg(`${u}b`, '#e6ebf7', '#9fb0d6')}${lg(`${u}s`, '#7aa7ff', '#3d63e0')}</defs>
     ${shadow(18)}

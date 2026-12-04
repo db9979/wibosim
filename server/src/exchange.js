@@ -36,6 +36,7 @@ export class Exchange {
   // ================================================================ Status
   /** 'continuous' | 'vola' | 'call' (Eröffnung/Schluss) | 'closed' (Vorbörse/Nacht) */
   status(s) {
+    if (s.delisted) return 'closed';          // von der Börse genommen (delist.js): kein Handel, keine Auktion
     if (s.allDay) return s.volaEndsAt ? 'vola' : 'continuous';      // Krypto: rund um die Uhr
     const ph = this.g.market.phase;
     if (ph === 'opening' || ph === 'closing') return 'call';
@@ -118,6 +119,7 @@ export class Exchange {
     const acc = g.resolveAccount(p, o.account);
     const s = g.stocks.get(o.symbol);
     if (!s) throw new Error('Unbekanntes Wertpapier');
+    if (s.delisted) throw new Error(g.delist.error(s));
     if (!['buy', 'sell'].includes(o.side)) throw new Error('Ungültige Seite');
     const type = o.type ?? 'limit';
     if (!ORDER_TYPES.has(type)) throw new Error('Ungültiger Ordertyp');
@@ -164,7 +166,7 @@ export class Exchange {
   /** Kurs des Market Makers nach Börsenschluss (nur im Abend-/Wochenendfenster, nicht für Krypto) */
   eveningQuote(s) {
     const after = this.g.afterHours();
-    if (!after || s.allDay) return null;
+    if (!after || s.allDay || s.delisted) return null;
     const mid = s.fair * Math.exp(s.eveImp ?? 0);
     // Small Caps (s.liq < 1): breitere Spanne und kleinere Höchststückzahl beim Market Maker
     const liq = s.liq ?? 1;
@@ -179,6 +181,7 @@ export class Exchange {
     const acc = g.resolveAccount(p, o.account);
     const s = g.stocks.get(o.symbol);
     if (!s) throw new Error('Unbekanntes Wertpapier');
+    if (s.delisted) throw new Error(g.delist.error(s));
     if (s.allDay) throw new Error(`${s.name} handelt ohnehin rund um die Uhr – bitte normal ordern`);
     const q = this.eveningQuote(s);
     if (!q) throw new Error('Abendhandel ist gerade nicht geöffnet');
@@ -579,6 +582,7 @@ export class Exchange {
   // ================================================================ Auktionen
   /** Auktion ausgleichen (Eröffnung, Schluss oder Ende einer Volatilitätsunterbrechung) */
   uncross(s, kind) {
+    if (s.delisted) return { trades: [], price: null, volume: 0 };
     const owners = new Set();
     for (const o of [...s.book.bids, ...s.book.asks]) if (!isBot(o.ownerId)) owners.add(o.ownerId);
     const r = s.book.uncross(s.refAuction ?? s.last, this.#canFill(s, false));
@@ -598,7 +602,7 @@ export class Exchange {
   }
 
   startVola(s, reason, mult = 1) {
-    if (s.volaEndsAt) return;
+    if (s.volaEndsAt || s.delisted) return;
     const turbo = this.g.clock.turbo;
     s.volaEndsAt = this.now() + this.cfg.volAuctionSec * 1000 * mult + rnd(0, turbo ? 5000 : 30_000);
     s.book.cancelAllOf(`bot:mm:${s.symbol}`);
@@ -718,6 +722,7 @@ export class Exchange {
     if (!this.cfg.recallsEnabled) return;
     const g = this.g;
     for (const s of g.stocks.values()) {
+      if (s.delisted) continue;
       s.lend ??= { recalled: 0 };
       s.lend.recalled = 0;
       const util = this.lendUtil(s);

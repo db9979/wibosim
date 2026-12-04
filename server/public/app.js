@@ -8,6 +8,7 @@ import { initNavFit, navFitCurrent } from './js/navfit.js';
 import { esc, $, $$, num, int, eur, pct, chg, countdown, now, when, time, syncClock, store, setRivals } from './js/util.js';
 import { initTrade, selectSymbol, subscribe, loadCompany, loadChart, tradeHooks, consumeFill } from './js/trade.js';
 import { queueFill } from './js/fills.js';
+import { showDelisted } from './js/delisted.js';
 import { playConfirm } from './js/sound.js';
 import { initDepot, showDepot } from './js/depot.js';
 import { initInfo, showTermine, showNews, showIndex } from './js/info.js';
@@ -315,6 +316,7 @@ function runTour() {
 }
 
 // ================================================================ Server-Nachrichten
+const delistShown = new Set();   // Hinweis „von der Börse genommen“ je Wert nur einmal je Sitzung
 function applyMarket(market) {
   const { tickers, ...rest } = market;
   syncClock(rest.serverTime);
@@ -322,7 +324,12 @@ function applyMarket(market) {
   S.market = { ...S.market, ...rest };
   S.tickers = tickers;
   S.tickerMap = new Map(tickers.map((t) => [t.symbol, t]));
-  if (!S.tickerMap.has(S.symbol) && tickers[0]) S.symbol = tickers[0].symbol;
+  if (!S.tickerMap.has(S.symbol) && tickers[0]) {
+    // gewählter Wert nicht mehr in der Marktliste (von der Börse genommen, auch aus einem früheren Besuch): Hinweis zeigen
+    const old = S.symbol;
+    S.symbol = tickers[0].symbol;
+    if (old && !delistShown.has(old)) { delistShown.add(old); showDelisted(old, { quiet: true }); }
+  }
   renderHeader();
   changed('market');
 }
@@ -438,6 +445,10 @@ function wire() {
     openModal(`<h2>Verbindung beendet</h2><p>${esc(m.text)}</p><div class="dlg-actions"><button type="button" class="btn" data-act="login">Zur Anmeldung</button></div>`, { label: 'Abgemeldet' });
   });
   on('error', (m) => toast(m.error, 'err'));
+  on('delisted', (m) => {
+    const what = m.reason === 'insolvency' ? 'Insolvenz, Aktionäre erhalten 0 €' : `Abfindung ${eur(m.price)} je Aktie`;
+    toast(`${m.name} (${m.symbol}) wird nicht mehr gehandelt – ${what}.`, 'warn', { title: 'Rückzug von der Börse', ms: 9000, logo: m.symbol });
+  });
 }
 
 async function refreshMe() {

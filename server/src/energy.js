@@ -95,6 +95,7 @@ export function targetsFor(z, stocks, mult) {
   const cap = Math.min(CAP * mult, HARD_CAP);
   for (const s of stocks) {
     let sens = null;
+    if (s.delisted) continue;               // von der Börse genommen: keine Wirkung, keine Statistik
     if (s.kind === 'stock') sens = sensOf(s);
     else if (s.symbol === 'GAS') sens = GAS_SENS;
     if (!sens) continue;
@@ -251,7 +252,7 @@ export class Energy {
   #bySector(map) {
     const acc = {};
     for (const s of this.g.stocks.values()) {
-      if (s.kind !== 'stock' || !(s.symbol in map)) continue;
+      if (s.kind !== 'stock' || s.delisted || !(s.symbol in map)) continue;
       const a = (acc[s.sector] ??= { sum: 0, n: 0 });
       a.sum += map[s.symbol]; a.n++;
     }

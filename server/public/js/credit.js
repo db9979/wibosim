@@ -82,7 +82,7 @@ const keepOpen = (key, dflt = false) => ((openState.get(key) ?? dflt) ? ' open' 
 
 const RATING_ORDER = ['AAA', 'AA+', 'AA', 'AA-', 'A+', 'A', 'A-', 'BBB+', 'BBB', 'BBB-', 'BB+', 'BB', 'BB-', 'B+', 'B', 'B-', 'CCC+', 'CCC', 'CCC-', 'CC', 'C', 'D'];
 const notchOf = (r) => RATING_ORDER.indexOf(r);
-const KIND_WORD = { up: 'Hochstufung', down: 'Herabstufung', default: 'Zahlungsausfall', restructure: 'neue Note nach Sanierung' };
+const KIND_WORD = { up: 'Hochstufung', down: 'Herabstufung', default: 'Zahlungsausfall', restructure: 'neue Note nach Sanierung', liquidation: 'Abwicklung, Rückzug von der Börse' };
 const SVG_W = 320, SVG_H = 130, PL = 40, PR = 8, PT = 8, PB = 18;
 
 /** Veränderung zum Vorquartal: der Pfeil zeigt die Richtung des Werts, die Farbe, ob das gut ist (better +1: höher ist besser) */

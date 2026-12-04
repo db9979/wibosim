@@ -12,7 +12,7 @@ import { taxState, taxDelta, bucketOf, fullRate } from '../public/js/taxcalc.js'
 import { fmt } from './util.js';
 
 /** Erträge, die versteuert werden (kind der Buchung → Art) */
-const GAIN_KINDS = new Set(['trade', 'auction', 'evening', 'tender', 'default', 'deriv', 'derivExpiry', 'derivKO', 'derivSeason', 'derivClose', 'fund']);
+const GAIN_KINDS = new Set(['trade', 'auction', 'evening', 'tender', 'default', 'delist', 'deriv', 'derivExpiry', 'derivKO', 'derivSeason', 'derivClose', 'derivDelist', 'fund']);
 const INCOME_KINDS = new Set(['dividend', 'coupon']);
 const c2 = (x) => Math.round(x * 100) / 100;
 

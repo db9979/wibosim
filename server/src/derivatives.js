@@ -21,11 +21,12 @@ import { clamp, fmt, normCdf } from './util.js';
 export const ISSUER = 'Wiborische Handelsbank';
 export const IDX = 'WIBO10';
 export const KIND_LABEL = { call: 'Call', put: 'Put', long: 'Turbo Long', short: 'Turbo Short' };
-const INDEX_LIST = [...INDEX_SYMBOLS];
+// Die Indexwerte können wechseln (Nachrücker nach einem Rückzug von der Börse) – daher als Funktionen
+const indexList = () => [...INDEX_SYMBOLS];
 /** Optionsscheine: die zehn Indexwerte (die liquidesten Aktien), der Index, Gold und Öl */
-export const WARRANT_UNDERLYINGS = [...INDEX_LIST, IDX, 'GOLD', 'OEL'];
+export const warrantUnderlyings = () => [...indexList(), IDX, 'GOLD', 'OEL'];
 /** Turbos zusätzlich auf Erdgas und WiboCoin */
-export const TURBO_UNDERLYINGS = [IDX, 'GOLD', 'OEL', 'GAS', 'WIBC', ...INDEX_LIST];
+export const turboUnderlyings = () => [IDX, 'GOLD', 'OEL', 'GAS', 'WIBC', ...indexList()];
 const LEVERAGES = [2, 3, 5, 8, 12, 20];      // Ziel-Hebel der Turbos (Abstand zur Schwelle = 1/Hebel)
 const STRIKE_SD = [-1, -0.5, 0, 0.5, 1];      // Basispreise in Standardabweichungen bis zur Fälligkeit
 const MAX_STRIKES = 11;                        // je Serie (Basiswert + Fälligkeit)
@@ -126,7 +127,8 @@ export class Derivs {
   /** Aktueller Kurs des Basiswerts (Index: berechneter Stand) */
   spot(u) {
     if (u === IDX) return this.g.index().value;
-    return this.g.stocks.get(u)?.last ?? NaN;
+    const s = this.g.stocks.get(u);
+    return s && !s.delisted ? s.last : NaN;   // eingestellte Aktie: keine neuen Scheine, keine Kurse
   }
   /** Schlusskurs für den Barausgleich */
   closeOf(u) {
@@ -137,7 +139,7 @@ export class Derivs {
   #baseVol(u) {
     const g = this.g;
     if (u === IDX) {
-      const m = INDEX_LIST.map((x) => g.stocks.get(x)).filter(Boolean);
+      const m = indexList().map((x) => g.stocks.get(x)).filter(Boolean);
       return 0.6 * (m.reduce((a, s) => a + g.econ.volNow(s), 0) / Math.max(1, m.length));
     }
     const s = g.stocks.get(u);
@@ -163,9 +165,9 @@ export class Derivs {
       return pend + rest;
     };
     if (u === IDX) {
-      const base = COMPANIES.filter((c) => INDEX_SYMBOLS.has(c.symbol)).reduce((a, c) => a + c.price * c.shares, 0);
+      const base = g.indexBase?.() ?? COMPANIES.filter((c) => INDEX_SYMBOLS.has(c.symbol)).reduce((a, c) => a + c.price * c.shares, 0);
       let d = 0;
-      for (const x of INDEX_LIST) { const s = g.stocks.get(x); if (s) d += one(s) * s.baseShares; }
+      for (const x of indexList()) { const s = g.stocks.get(x); if (s) d += one(s) * s.baseShares; }
       return (d / base) * 10_000;
     }
     const s = g.stocks.get(u);
@@ -177,7 +179,7 @@ export class Derivs {
     if (u === IDX) {
       if (g.afterHours()) return null;
       if (g.market.phase !== 'continuous') return 'Der WIBO-10 wird gerade nicht fortlaufend berechnet (Auktion oder Börse geschlossen)';
-      if (INDEX_LIST.some((x) => g.stocks.get(x)?.volaEndsAt)) return 'Volatilitätsunterbrechung in einem Indexwert – der Emittent stellt keine Kurse';
+      if (indexList().some((x) => g.stocks.get(x)?.volaEndsAt)) return 'Volatilitätsunterbrechung in einem Indexwert – der Emittent stellt keine Kurse';
       return null;
     }
     const s = g.stocks.get(u);
@@ -292,7 +294,7 @@ export class Derivs {
     const g = this.g;
     const active = [...this.products.values()].filter((p) => p.status === 'active');
     if (warrants) {
-      for (const u of WARRANT_UNDERLYINGS) {
+      for (const u of warrantUnderlyings()) {
         const S = this.spot(u);
         if (!(S > 0)) continue;
         const sigma = this.sigma(u);
@@ -322,7 +324,7 @@ export class Derivs {
       }
     }
     if (turbos) {
-      for (const u of TURBO_UNDERLYINGS) {
+      for (const u of turboUnderlyings()) {
         const S = this.spot(u);
         if (!(S > 0)) continue;
         const step = niceStep(S * 0.002);
@@ -355,7 +357,7 @@ export class Derivs {
   /** Nach dem Laden: Produkte erzeugen (auch für alte Spielstände ohne Hebelprodukte), verwaiste Positionen erstatten */
   init() {
     const g = this.g;
-    for (const u of new Set([...WARRANT_UNDERLYINGS, ...TURBO_UNDERLYINGS])) {
+    for (const u of new Set([...warrantUnderlyings(), ...turboUnderlyings()])) {
       const S = this.spot(u);
       if (!this.vol[u] && S > 0) this.vol[u] = { v: this.#baseVol(u) ** 2, last: S };
     }
@@ -394,7 +396,7 @@ export class Derivs {
     for (const p of [...this.products.values()]) {
       if (p.status === 'active' && isWarrant(p.kind) && p.expDay <= g.day) this.#expire(p, this.closeOf(p.u));
     }
-    for (const u of new Set([...WARRANT_UNDERLYINGS, ...TURBO_UNDERLYINGS])) {
+    for (const u of new Set([...warrantUnderlyings(), ...turboUnderlyings()])) {
       const c = this.closeOf(u);
       const st = this.vol[u];
       if (!(c > 0)) continue;
@@ -496,7 +498,7 @@ export class Derivs {
       const pl = g.players.get(owner);
       const where = acc.kind === 'fund' ? ' (Clan-Fonds)' : acc.owner ? ' (Battle-Depot)' : '';
       const text = `${this.uName(p.u)} hat die Knock-out-Schwelle von ${fmt(p.strike)} berührt (${fmt(at)}). Deine ${r.qty} Stück verfallen wertlos – Verlust ${fmt(-r.realized)} €${where}.`;
-      g.notify(owner, { kind: 'deriv', title: `Knock-out: ${this.name(p)}`, text, action: { symbol: p.u === IDX ? INDEX_LIST[0] : p.u } });
+      g.notify(owner, { kind: 'deriv', title: `Knock-out: ${this.name(p)}`, text, action: { symbol: p.u === IDX ? indexList()[0] : p.u } });
       g.sendTo(owner, { type: 'derivKO', id: p.id, name: this.name(p), u: p.u, strike: p.strike, spot: at, qty: r.qty, loss: -r.realized, account: acc.kind === 'fund' ? 'fund' : acc.owner ? 'battle' : 'main' });
       if (pl) {
         pl.derivHits = [...(pl.derivHits ?? []).filter((x) => x.day === g.day), { id: p.id, name: this.name(p), u: p.u, qty: r.qty, loss: -r.realized, day: g.day, kind: 'ko' }].slice(-10);
@@ -526,6 +528,31 @@ export class Derivs {
       g.sendTo(owner, { type: 'derivExpiry', id: p.id, name: this.name(p), qty: r.qty, price: px, amount: r.amount, realized: r.realized });
       if (pl) pl.derivHits = [...(pl.derivHits ?? []).filter((x) => x.day === g.day), { id: p.id, name: this.name(p), u: p.u, qty: r.qty, pnl: r.realized, day: g.day, kind: 'expiry' }].slice(-10);
     }
+  }
+
+  /**
+   * Basiswert von der Börse genommen (delist.js): alle laufenden Scheine und Turbos auf ihn zum Abfindungskurs mit ihrem
+   * inneren Wert abrechnen (Optionsschein: Differenz zum Basispreis × Bezugsverhältnis; Turbo ebenso, ohne Aufgeld).
+   * Liefert die Zahl der abgerechneten Produkte.
+   */
+  onDelist(u, price) {
+    const g = this.g;
+    let n = 0;
+    for (const p of [...this.products.values()]) {
+      if (p.u !== u || p.status !== 'active') continue;
+      const up = p.kind === 'call' || p.kind === 'long';
+      const px = r4(Math.max(0, up ? price - p.strike : p.strike - price) * p.ratio);
+      Object.assign(p, { status: 'expired', endedAt: g.clock.now(), endDay: g.day, settle: px, settleSpot: price, delisted: true });
+      g.metaDirty = true;
+      n++;
+      for (const [acc] of [...this.#holders(p.id)]) {
+        const r = this.#bookOut(acc, p, px, 'derivDelist');
+        const owner = g.ownerOf(acc);
+        const pl = g.players.get(owner);
+        if (pl && !pl.rival) g.notify(owner, { kind: 'deriv', title: `Abgerechnet: ${this.name(p)}`, text: `Der Basiswert wurde von der Börse genommen. Abrechnung zum Abfindungskurs ${fmt(price)} €: ${fmt(px)} € je Schein, zusammen ${fmt(r.amount)} € (${r.realized >= 0 ? '+' : '−'}${fmt(Math.abs(r.realized))} €).` });
+      }
+    }
+    return n;
   }
 
   /** Saisonende: alle Hebelprodukte aller Konten zum Geldkurs ausbuchen */
@@ -573,7 +600,7 @@ export class Derivs {
     const items = [...this.products.values()].filter((x) => x.u === u && x.status === 'active').map((x) => ({ ...this.view(x), held: held[x.id]?.qty ?? 0 }));
     const kindOrder = { call: 0, put: 1, long: 2, short: 3 };
     items.sort((a, b) => kindOrder[a.kind] - kindOrder[b.kind] || (a.expDay ?? 0) - (b.expDay ?? 0) || a.strike - b.strike);
-    const hasW = WARRANT_UNDERLYINGS.includes(u), hasT = TURBO_UNDERLYINGS.includes(u);
+    const hasW = warrantUnderlyings().includes(u), hasT = turboUnderlyings().includes(u);
     return {
       u, uName: this.uName(u), uLabel: this.uLabel(u), spot: this.spot(u), sigma: this.sigma(u), rate: this.r(), issuer: ISSUER,
       closed: hasW || hasT ? this.closedReason(u) : null, warrants: hasW, turbos: hasT, items,
@@ -691,7 +718,7 @@ registerTodo('derivs', (g, p, ctx) => {
     for (const [id, pos] of Object.entries(acc.derivs ?? {})) {
       const x = d.products.get(id);
       if (!x || x.status !== 'active' || !(pos.qty > 0)) continue;
-      const target = { view: 'handeln', symbol: x.u === IDX ? INDEX_LIST[0] : x.u, stab: 'derivs', deriv: x.id };
+      const target = { view: 'handeln', symbol: x.u === IDX ? indexList()[0] : x.u, stab: 'derivs', deriv: x.id };
       if (isWarrant(x.kind)) {
         const k = x.expDay - g.day;
         if (k <= 0) {

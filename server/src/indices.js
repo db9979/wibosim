@@ -13,7 +13,19 @@
 // WIBO-Mid ist, zählt mit 15 % Bonus auf den Börsenwert, damit Werte an der Grenze nicht jedes Quartal wechseln), dann
 // Gewichte neu setzen. Der Indexstand ändert sich dabei nicht (Verkettung: neue Stückzahlen ergeben denselben Wert).
 // Zwischen zwei Überprüfungen sind die Stückzahlen je Wert fest – Kapitalmaßnahmen verschieben den Index nicht.
-import { INDEX_SYMBOLS } from './world.js';
+import { INDEX_SYMBOLS, COMPANIES } from './world.js';
+
+// Ausgangszusammensetzung des WIBO-10 (vor jedem Nachrücken). Scheidet ein Wert aus (Rückzug von der Börse), rückt der
+// größte übrige Wert nach; INDEX_SYMBOLS wird dann angepasst und die neue Basis gespeichert (st.w10), damit der
+// Indexstand nicht springt. Beim Laden wird die gespeicherte Zusammensetzung wiederhergestellt.
+const W10_DEFAULT = [...INDEX_SYMBOLS];
+const W10_BASE = COMPANIES.filter((c) => INDEX_SYMBOLS.has(c.symbol)).reduce((a, c) => a + c.price * c.shares, 0);
+
+/** WIBO-10-Zusammensetzung aus einem gespeicherten Stand (oder die Ausgangszusammensetzung) setzen */
+export function restoreW10(w10) {
+  INDEX_SYMBOLS.clear();
+  for (const sym of w10?.members?.length ? w10.members : W10_DEFAULT) INDEX_SYMBOLS.add(sym);
+}
 
 export const MID_COUNT = 20;
 const MID_BUFFER = 1.15;
@@ -94,10 +106,46 @@ export class Indices {
   constructor(g, saved) {
     this.g = g;
     /** seg: Symbol → Segment · idx: Id → {units: {Symbol: Stück}} · hist: Id → [[Tag, Schlussstand]] · lastRebalanceDay */
-    this.st = { seg: {}, idx: {}, hist: {}, lastRebalanceDay: 0, changes: [], ...(saved ?? {}) };
+    this.st = { seg: {}, idx: {}, hist: {}, lastRebalanceDay: 0, changes: [], w10: null, ...(saved ?? {}) };
+    restoreW10(this.st.w10);
   }
   snapshot() { return this.st; }
-  stocks() { return [...this.g.stocks.values()].filter((s) => s.kind === 'stock'); }
+  /** gelistete Aktien (eingestellte zählen in keinem Index) */
+  stocks() { return [...this.g.stocks.values()].filter((s) => s.kind === 'stock' && !s.delisted); }
+
+  /** Basis des WIBO-10 (Börsenwert der Ausgangsgewichte zum Start; nach einem Nachrücken verkettet) */
+  w10Base() { return this.st.w10?.base ?? W10_BASE; }
+
+  /**
+   * Aktie wurde von der Börse genommen (delist.js): aus allen Indizes nehmen, WIBO-10 mit dem größten übrigen Wert
+   * auffüllen (Basis so angepasst, dass der Stand gleich bleibt), dann Segmente und Gewichte der übrigen Indizes neu
+   * setzen (verkettet). Der Termin der regulären Überprüfung bleibt.
+   */
+  onDelist(sym) {
+    const g = this.g;
+    const before = Object.fromEntries(INDEX_DEFS.map((d) => [d.id, this.value(d.id)]));
+    let replacement = null;
+    if (INDEX_SYMBOLS.has(sym)) {
+      const sum = () => [...INDEX_SYMBOLS].reduce((a, x) => { const s = g.stocks.get(x); return a + (s ? s.last * s.baseShares : 0); }, 0);
+      const old = sum(), base = this.w10Base();
+      INDEX_SYMBOLS.delete(sym);
+      const cand = this.stocks().filter((s) => !INDEX_SYMBOLS.has(s.symbol) && s.last > 0 && s.symbol !== sym).sort((a, b) => b.last * b.shares - a.last * a.shares);
+      replacement = cand[0] ?? null;
+      if (replacement) INDEX_SYMBOLS.add(replacement.symbol);
+      const now = sum();
+      this.st.w10 = { members: [...INDEX_SYMBOLS], base: old > 0 && now > 0 ? (base * now) / old : base };
+    }
+    delete this.st.seg[sym];
+    const prevSeg = { ...this.st.seg };
+    const keep = this.st.lastRebalanceDay;
+    this.rebalance({ silent: true });
+    this.st.lastRebalanceDay = keep;
+    const ups = Object.keys(this.st.seg).filter((x) => this.st.seg[x] === 'mid' && prevSeg[x] !== 'mid' && x !== replacement?.symbol);
+    this.st.changes = [{ day: g.day, up: ups, down: [], out: sym, w10: replacement?.symbol ?? null }, ...(this.st.changes ?? [])].slice(0, 12);
+    g.metaDirty = true;
+    const after = Object.fromEntries(INDEX_DEFS.map((d) => [d.id, this.value(d.id)]));
+    return { replacement: replacement?.symbol ?? null, replacementName: replacement?.name ?? null, ups, before, after };
+  }
 
   /** Beim Laden: alte Spielstände (ohne Indizes) bekommen Segmente, Gewichte und eine zurückgerechnete Historie */
   init() {
@@ -297,7 +345,7 @@ export class Indices {
       hist: (this.st.hist[id] ?? []).map(([day, val]) => ({ day, v: val, ts: this.dayTs(day) ?? (day === this.g.day ? Date.now() : null) })),
       day: this.g.day,
       nextReviewIn: id === 'WIBO10' ? null : Math.max(0, (this.st.lastRebalanceDay ?? 0) + q - this.g.day),
-      changes: (this.st.changes ?? []).slice(0, 4).map((c) => ({ day: c.day, up: c.up, down: c.down })),
+      changes: (this.st.changes ?? []).slice(0, 4).map((c) => ({ day: c.day, up: c.up, down: c.down, out: c.out ?? null, w10: c.w10 ?? null })),
     };
   }
 }

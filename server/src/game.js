@@ -47,6 +47,7 @@ import { Indices } from './indices.js';
 import { ETFS, Etfs } from './etf.js';
 import { Tax, freshTax } from './tax.js';
 import { Holdings } from './holdings.js';
+import { Delist } from './delist.js';
 import { rnd, clamp, fmt, uid, cleanText, safeUrl } from './util.js';
 
 const DAY = 86_400_000;
@@ -164,6 +165,7 @@ export class Game {
     this.tour = new Tournaments(this, meta.tour);
     this.rivals = new Rivals(this, meta.rivals);
     this.ipo = new Ipo(this, meta.ipo);
+    this.delist = new Delist(this, meta.delist);
     this.agm = new Agm(this, meta.agm);
     this.predict = new Predict(this, meta.predict);
     this.after = new AfterHours(this, meta.after);
@@ -184,11 +186,12 @@ export class Game {
     if (!this.season.scenario) this.season.scenario = { id: 'normal', title: SCENARIOS.normal.title, desc: SCENARIOS.normal.desc, done: [] };
 
     for (const p of this.players.values()) this.#migratePlayer(p);
+    // Indizes vor den Hebelprodukten anlegen: stellt die WIBO-10-Zusammensetzung (Nachrücker nach Börsenrückzügen) wieder her
+    this.indices = new Indices(this, meta.indices);
     // Hebelprodukte des Emittenten (alte Spielstände: werden beim Laden erzeugt)
     this.derivs = new Derivs(this, meta.derivs);
     this.derivs.init();
     // Marktsegmente und Indizes (alte Spielstände: werden beim Laden eingeteilt, Historie aus Tageskerzen zurückgerechnet)
-    this.indices = new Indices(this, meta.indices);
     this.indices.init();
     // Indexfonds (Korb aus den Indizes), Abgeltungsteuer, Meldeschwellen & Pflichtangebot (etf.js, tax.js, holdings.js)
     this.etfs = new Etfs(this);
@@ -260,7 +263,7 @@ export class Game {
         fair: s.fair, last: s.last, prevClose: s.prevClose, close: s.close, open: s.open, high: s.high, low: s.low,
         volume: s.volume, turnover: s.turnover, turnoverAvg: s.turnoverAvg, hDay: s.hDay, mis: s.mis, imp: s.imp, mmInv: s.mmInv,
         fund: s.fund, candles: s.candles.slice(-300), refAuction: s.refAuction, lastAuction: s.lastAuction, lend: s.lend, flowPrev: s.flowPrev,
-        shares: s.shares, asset: s.asset, control: s.control,
+        shares: s.shares, asset: s.asset, control: s.control, delisted: s.delisted ?? null,
       };
     }
     return {
@@ -272,7 +275,7 @@ export class Game {
       econ: { cbExpect: this.econ.cbExpect, cbAt: this.econ.cbAt, lastDecision: this.econ.lastDecision, cascades: this.econ.cascades },
       assets: { foreignRate: this.assets.foreignRate }, corp: this.corp.snapshot(), credit: this.credit.snapshot(), gov: this.gov.snapshot(),
       pol: this.pol.snapshot(), bat: this.bat.snapshot(), prog: this.prog.snapshot(),
-      clubs: this.clubs.snapshot(), tour: this.tour.snapshot(), rivals: this.rivals.snapshot(), ipo: this.ipo.snapshot(), agm: this.agm.snapshot(), predict: this.predict.snapshot(), after: this.after.snapshot(), analyses: this.analyses.snapshot(), causes: this.causes.snapshot(), pop: this.pop.snapshot(), energy: this.energy.snapshot(),
+      clubs: this.clubs.snapshot(), tour: this.tour.snapshot(), rivals: this.rivals.snapshot(), ipo: this.ipo.snapshot(), delist: this.delist.snapshot(), agm: this.agm.snapshot(), predict: this.predict.snapshot(), after: this.after.snapshot(), analyses: this.analyses.snapshot(), causes: this.causes.snapshot(), pop: this.pop.snapshot(), energy: this.energy.snapshot(),
       ex: { nextCondId: this.ex.nextCondId, marketHaltLevel: this.ex.marketHaltLevel }, derivs: this.derivs.snapshot(), indices: this.indices.snapshot(),
     };
   }
@@ -384,6 +387,7 @@ export class Game {
       fv: null, fund: sv?.fund ?? null, refAuction: sv?.refAuction ?? price, volaEndsAt: 0, indicative: null,
       lastAuction: sv?.lastAuction ?? null, lend: sv?.lend ?? { recalled: 0 }, shortUsed: 0,
       shares: sv?.shares ?? c.shares, baseShares: c.shares, asset: sv?.asset ?? null, control: sv?.control ?? null, seeded: !!sv,
+      delisted: sv?.delisted ?? null,   // von der Börse genommen (delist.js): bleibt für Journal und Historie auflösbar
     };
   }
 
@@ -728,7 +732,7 @@ export class Game {
   #openMarket() {
     let vol = 0;
     for (const s of this.stocks.values()) {
-      if (s.allDay) continue;                 // Krypto handelt durchgehend, keine Auktion
+      if (s.allDay || s.delisted) continue;   // Krypto handelt durchgehend, keine Auktion; eingestellte Werte gar nicht
       const r = this.ex.uncross(s, 'open');
       vol += r.volume ?? 0;
       s.open = s.high = s.low = s.last;
@@ -742,6 +746,7 @@ export class Game {
     const now = this.clock.now();
     if (this.market.phase !== 'closing') this.#setPhase('closing');
     for (const s of this.stocks.values()) {
+      if (s.delisted) continue;
       if (!s.allDay) this.ex.uncross(s, 'close');
       s.close = s.last;
       s.turnoverAvg = 0.8 * (s.turnoverAvg ?? s.turnover) + 0.2 * s.turnover;
@@ -875,11 +880,17 @@ export class Game {
   // ================================================================ Ansichten
   index() {
     // Gewichte fest nach Ausgangszahl der Aktien (Kapitalmaßnahmen verschieben den Index nicht)
-    const base = COMPANIES.filter((c) => INDEX_SYMBOLS.has(c.symbol)).reduce((a, c) => a + c.price * c.shares, 0);
+    const base = this.indexBase();
     let now = 0, prev = 0;
-    for (const s of this.stocks.values()) { if (s.kind !== 'stock' || !INDEX_SYMBOLS.has(s.symbol)) continue; now += s.last * s.baseShares; prev += s.prevClose * s.baseShares; }
+    for (const sym of INDEX_SYMBOLS) { const s = this.stocks.get(sym); if (!s || s.kind !== 'stock') continue; now += s.last * s.baseShares; prev += s.prevClose * s.baseShares; }
     return { value: (now / base) * 10_000, change: (now / prev - 1) * 100 };
   }
+
+  /** Basis des WIBO-10: Ausgangswert, nach einem Nachrücker (Börsenrückzug) verkettet (indices.js) */
+  indexBase() { return this.indices?.w10Base() ?? COMPANIES.filter((c) => INDEX_SYMBOLS.has(c.symbol)).reduce((a, c) => a + c.price * c.shares, 0); }
+
+  /** gelistete (handelbare) Wertpapiere – von der Börse genommene bleiben in this.stocks, zählen hier aber nicht */
+  listed() { return [...this.stocks.values()].filter((s) => !s.delisted); }
 
   /** Abend- oder Wochenendhandel gerade offen? → 'evening' | 'weekend' | null */
   afterHours() {
@@ -902,7 +913,7 @@ export class Game {
   }
 
   tickers() {
-    return [...this.stocks.values()].map((s) => {
+    return this.listed().map((s) => {
       const st = this.ex.status(s);
       if (s.kind !== 'stock') {
         const info = this.assets.info(s);
@@ -936,7 +947,7 @@ export class Game {
   }
 
   reportingSeason() {
-    return [...this.stocks.values()].filter((s) => { if (s.kind !== 'stock') return false; const k = s.fund.nextEarningsDay - this.day; return k >= 0 && k <= 3; }).length >= 3;
+    return this.listed().filter((s) => { if (s.kind !== 'stock') return false; const k = s.fund.nextEarningsDay - this.day; return k >= 0 && k <= 3; }).length >= 3;
   }
 
   marketView() {
@@ -960,6 +971,7 @@ export class Game {
   company(symbol, pid = null) {
     const s = this.stocks.get(symbol);
     if (!s) throw new Error('Unbekanntes Wertpapier');
+    if (s.delisted) return this.#delistedView(s);
     if (s.kind !== 'stock') return this.#instrument(s);
     const f = s.fund;
     const eps = epsTTM(f);
@@ -999,6 +1011,18 @@ export class Game {
       seg: this.indices.segOf(symbol), liq: s.liq ?? 1, indexWeights: this.indices.weightsOf(symbol),
       structure: this.holdings.structure(s), stake: this.holdings.stakeView(pid, s),
       credit: this.credit.companyView(s), outlook: this.econ.outlookView()?.find((o) => o.sector === s.sector) ?? null,
+    };
+  }
+
+  /** Eingestellte Aktie/Anleihe (alter Link, Journal): Hinweis statt Handelsmaske */
+  #delistedView(s) {
+    return {
+      symbol: s.symbol, name: s.name, kind: s.kind, sector: s.sector ?? null, sectorName: SECTORS[s.sector]?.name ?? null, desc: s.desc ?? '',
+      founded: s.founded ?? null, hq: s.hq ?? null, last: s.last, prevClose: s.prevClose, shares: s.shares ?? null, day: this.day,
+      delisted: this.delist.info(s),
+      news: this.news.filter((n) => n.symbol === s.symbol || n.affected?.includes(s.symbol)).slice(0, 10),
+      dailyBars: this.store.dailyBars(s.symbol, 120),
+      corporate: s.kind === 'stock' ? { history: this.corp.history.filter((h) => h.symbol === s.symbol).slice(0, 8) } : null,
     };
   }
 
@@ -1072,7 +1096,7 @@ export class Game {
     // nach Handelsschluss zeigt die Uhr schon auf den nächsten Handelstag, der Spieltag zählt aber erst zur Vorbörse hoch
     const off = this.market.phase === 'closed' && this.market.date && st.date !== this.market.date ? 1 : 0;
     const at = (k) => this.clock.tradingDayStart(Math.max(0, k - off), now);
-    for (const s of this.stocks.values()) {
+    for (const s of this.listed()) {
       if (s.kind === 'bond') {
         const kc = Math.max(0, cfg.quarterDays - (this.day - (s.asset?.couponStart ?? this.day)));
         items.push({ ts: at(kc), dayIn: kc, kind: 'exdiv', symbol: s.symbol, title: `${s.symbol} Kuponzahlung`, detail: `${fmt(s.coupon / 4)} € je 100 € Nennwert` });
@@ -1261,6 +1285,16 @@ export class Game {
         const ev = this.assets.cryptoEvent();
         if (!ev) throw new Error('WiboCoin nicht vorhanden');
         detail = { event: ev.title ?? ev.text ?? 'Krypto' }; break;
+      }
+      case 'delist': {
+        // Spielleitung nimmt eine Aktie von der Börse: Abfindung zum letzten Kurs (oder angegebenem Preis)
+        const v = typeof value === 'object' && value ? value : { symbol: value };
+        const s = this.stocks.get(String(v.symbol ?? ''));
+        if (!s || s.kind !== 'stock') throw new Error('Unbekannte Aktie');
+        const px = v.price === undefined || v.price === null || v.price === '' ? s.last : Number(v.price);
+        if (!(px >= 0) || px > s.last * 3) throw new Error('Ungültiger Abfindungspreis');
+        const r = this.delist.delist(s, { reason: 'admin', price: px, why: cleanText(v.why ?? '', 120) || 'durch die Spielleitung' });
+        detail = { symbol: s.symbol, price: r.price, accounts: r.accounts, replacement: r.replacement }; break;
       }
       case 'ipo': {
         const v = typeof value === 'object' && value ? value : {};

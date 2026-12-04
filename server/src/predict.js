@@ -31,7 +31,7 @@ export class Predict {
     const add = (q) => this.qs.push({ id: uid(4), day, lockAt, status: 'open', answers: {}, createdAt: g.clock.now(), ...q });
     const idx = g.index();
     add({ kind: 'index_open', text: `Eröffnet der WIBO-10 am nächsten Handelstag höher als heute (Schluss ${fmt(idx.value)})?`, options: [['up', 'Höher'], ['down', 'Tiefer']], ref: idx.value });
-    const earn = [...g.stocks.values()].filter((s) => s.kind === 'stock' && s.fund?.nextEarningsDay === day).slice(0, 2);
+    const earn = [...g.stocks.values()].filter((s) => s.kind === 'stock' && !s.delisted && s.fund?.nextEarningsDay === day).slice(0, 2);
     for (const s of earn) add({ kind: 'earnings', symbol: s.symbol, text: `Übertrifft ${s.name} morgen früh den Konsens von ${fmt(s.fund.consensus)} € je Aktie?`, options: [['yes', 'Ja, besser'], ['no', 'Nein, schwächer']] });
     if (g.econ.nextCbDay() === day) {
       const e = g.econ.cbExpect;
@@ -115,7 +115,7 @@ export class Predict {
   #resolveSector(q) {
     const g = this.g, perf = {};
     for (const s of g.stocks.values()) {
-      if (s.kind !== 'stock' || !(s.prevClose > 0)) continue;
+      if (s.kind !== 'stock' || s.delisted || !(s.prevClose > 0)) continue;
       (perf[s.sector] ??= []).push(s.close / s.prevClose - 1);
     }
     const avg = Object.entries(perf).map(([k, a]) => [k, a.reduce((x, y) => x + y, 0) / a.length]).sort((a, b) => b[1] - a[1]);

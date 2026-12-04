@@ -221,8 +221,8 @@ export class Credit {
   }
   get cfg() { return this.g.cfg; }
   snapshot() { return { history: this.history.slice(0, 60), defaults: this.defaults.slice(0, 30), stats: this.stats }; }
-  stocks() { return [...this.g.stocks.values()].filter((s) => s.kind === 'stock'); }
-  bonds(issuer = null) { return [...this.g.stocks.values()].filter((s) => s.kind === 'bond' && s.issuer && (!issuer || s.issuer === issuer)); }
+  stocks() { return [...this.g.stocks.values()].filter((s) => s.kind === 'stock' && !s.delisted); }
+  bonds(issuer = null) { return [...this.g.stocks.values()].filter((s) => s.kind === 'bond' && s.issuer && !s.delisted && (!issuer || s.issuer === issuer)); }
 
   /** ältere Spielstände: Bilanz und Rating beim Laden erzeugen */
   ensure(s) {
@@ -418,17 +418,24 @@ export class Credit {
   /**
    * Zahlungsausfall: Anleihen werden zum Restwert (20–50 % je nach Vermögensdeckung) abgewickelt, Spielerpositionen glattgestellt.
    * Danach Sanierung: Schuldenschnitt, Gläubiger erhalten die große Mehrheit der Aktien (Verwässerung), neue Note.
+   * Oder – nach der Regel in delist.js (erneute Insolvenz, Bank ohne Eigenkapital, sehr niedriger Restwert, Zufall) –
+   * Abwicklung: keine Sanierung, die Aktie wird von der Börse genommen, Aktionäre gehen leer aus.
+   * opts.liquidate: true/false erzwingt Abwicklung bzw. Sanierung (Tests, Spielleitung).
    */
-  default(s, recovery = null) {
+  default(s, recovery = null, opts = {}) {
     const g = this.g, f = s.fund, b = f.bs;
-    if (!b) return null;
+    if (!b || s.delisted) return null;
     const m = metrics(s);
     // Restwert: höher, wenn noch viel Eigenkapital/Vermögen hinter den Schulden steht
     const cover = m.bank ? clamp(m.eqRatio / 0.05, 0, 1) : clamp((b.eq + b.debt) / Math.max(1, b.debt) - 1, 0, 1);
     const R = recovery ?? r2(clamp(0.2 + 0.25 * cover + rnd(-0.05, 0.05), 0.2, 0.5));
     g.causes?.set(`Insolvenz: ${s.name}`);
+    const why = opts.liquidate === false ? null
+      : opts.liquidate === true ? (typeof opts.why === 'string' && opts.why ? opts.why : 'kein tragfähiges Sanierungskonzept')
+        : g.delist?.insolvencyRule(s, { recovery: R, bank: !!b.bank, equity: b.eq, prevDefaultDay: f.cr.defaulted ?? null }) ?? null;
     const settled = [];
     for (const bond of this.bonds(s.symbol)) settled.push(this.#settleBond(bond, R));
+    if (why && g.delist) return this.#liquidate(s, R, settled, why);
     // Sanierung: Gläubiger tauschen Forderungen in Aktien (Altaktionäre behalten ~8 %), Schulden sinken auf den Restwert
     const keep = 0.08;
     const oldShares = s.shares, prevN = Math.min(N_C, f.cr.n);
@@ -472,6 +479,30 @@ export class Credit {
     for (const p of g.players.values()) if ((p.positions[s.symbol]?.qty ?? 0) !== 0 && !p.rival) g.notify(p.id, { kind: 'corporate', title: `Insolvenz ${s.symbol}`, text: 'Deine Aktien bleiben im Depot, sind aber stark verwässert: Die Gläubiger übernehmen die Mehrheit.', action: { symbol: s.symbol } });
     g.econ.cascade(s.sector, -0.01, `Insolvenz ${s.symbol}`);
     return { recovery: R, settled };
+  }
+
+  /** Abwicklung statt Sanierung: Note D bleibt, Anleihen sind zum Restwert abgewickelt, die Aktie wird eingestellt (0 €) */
+  #liquidate(s, R, settled, why) {
+    const g = this.g, f = s.fund;
+    const prevN = Math.min(N_C, f.cr.n);
+    const ts = g.clock.now();
+    f.cr.n = N_D; f.cr.since = g.day; f.cr.val = N_D; f.cr.outlook = 'stabil';
+    f.cr.hist = [
+      { day: g.day, ts, from: 'D', to: 'D', kind: 'liquidation', reason: `Abwicklung statt Sanierung: ${why}`, outlook: 'stabil' },
+      { day: g.day, ts, from: RATINGS[prevN], to: 'D', kind: 'default', reason: `Zahlungsausfall, Restwert der Anleihen ${nf(R * 100, 0)} %` },
+      ...(f.cr.hist ?? []),
+    ].slice(0, RATING_HIST_MAX);
+    f.cr.defaulted = g.day;
+    f.lastDividend = 0; f.pendingDividend = 0; f.exDivDay = null;
+    this.stats.defaults++;
+    this.defaults.unshift({ day: g.day, ts, symbol: s.symbol, recovery: R, liquidated: true });
+    this.history.unshift({ ts, day: g.day, symbol: s.symbol, from: RATINGS[prevN], to: 'D', kind: 'default' });
+    const title = `Insolvenz: ${s.name} kann Zinsen nicht mehr bedienen – Anleihen werden zu ${nf(R * 100, 0)} % des Nennwerts abgewickelt. Keine Sanierung (${why}): Das Unternehmen wird abgewickelt und von der Börse genommen, die Aktionäre gehen leer aus.`;
+    this.#news(s, title, -1, 'default');
+    for (const x of settled) g.delist.delistBond(g.stocks.get(x.symbol), x.price);
+    g.econ.cascade(s.sector, -0.015, `Insolvenz ${s.symbol}`);
+    const r = g.delist.delist(s, { reason: 'insolvency', price: 0, why });
+    return { recovery: R, settled, delisted: true, liquidation: r };
   }
 
   /** Anleihe zum Restwert abwickeln: alle Positionen (auch Leerverkäufe) werden zum Restwert glattgestellt */

@@ -152,7 +152,7 @@ export class Battles {
       const rules = {};
       if (mode === 'longonly') rules.noShort = true;
       // je eine Aktie aus Leitindex, Mid und Small Caps (indices.js)
-      if (mode === 'picks') rules.symbols = pickThree([...g.stocks.values()].filter((s) => s.kind === 'stock'), (sym) => g.indices?.segOf(sym) ?? 'large');
+      if (mode === 'picks') rules.symbols = pickThree([...g.stocks.values()].filter((s) => s.kind === 'stock' && !s.delisted), (sym) => g.indices?.segOf(sym) ?? 'large');
       for (const [pl, key] of [[a, 'aAcc'], [b, 'bAcc']]) {
         if (pl.id === BOT_ID) continue;
         const acc = {
