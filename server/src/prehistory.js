@@ -363,7 +363,7 @@ export class Prehistory {
     this.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-vorjahr-'));
     const days = planDays(Date.now(), settings.game.timezone, limit);
     this.progress = { done: 0, total: days.length, date: days[0]?.iso ?? null };
-    this.#maintenance(true);
+    // Kein Handelsstopp während Rechnung und Vorschau: das Spiel läuft weiter, pausiert wird nur beim Übernehmen
     const cfg = simSettings();
     const s = Number.isFinite(seed) ? seed >>> 0 : (Math.random() * 2 ** 32) >>> 0;
     const worker = new Worker(this.workerUrl, {

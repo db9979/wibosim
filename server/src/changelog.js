@@ -3,6 +3,12 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.26.2', date: '2026-12-04', title: 'Kein Handelsstopp während der Vorjahres-Vorschau',
+    items: [
+      { type: 'fix', text: 'Beim Neuaufsetzen der Börse blieb der Handel pausiert, solange die Vorschau auf eine Entscheidung wartete – bis zu einer Stunde. Jetzt läuft das Spiel während Rechnung und Vorschau normal weiter; der Wartungshinweis erscheint nur noch für die wenigen Sekunden der Übernahme.' },
+    ],
+  },
+  {
     version: '0.26.1', date: '2026-12-04', title: 'Abmelden mit einem Klick',
     items: [
       { type: 'besser', text: 'Ein Klick auf deinen Namen oben rechts öffnet jetzt ein Kontomenü mit „Profil & Einstellungen“, „Abmelden“ und – für Admins – dem Admin-Bereich. Bisher war Abmelden nur ganz unten im Profil-Fenster zu finden.' },

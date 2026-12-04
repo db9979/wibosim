@@ -752,12 +752,12 @@ function phHtml() {
     const pctDone = Math.round((pr.done / Math.max(1, pr.total)) * 100);
     return `${ph.state === 'applying' ? `<p>${icon('hourglass')} <b>Übernehme den neuen Spielstand …</b></p>` : `<p>${icon('hourglass')} <b>Simuliere das Vorjahr</b> (${esc(ph.moods?.[ph.mood]?.title ?? ph.mood)}) – Tag ${int(pr.done)} von ${int(pr.total)}${pr.date ? ` · ${isoDe(pr.date)}` : ''}</p>`}
       <div class="ph-bar" role="progressbar" aria-label="Fortschritt der Simulation" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pctDone}"><span style="width:${pctDone}%"></span></div>
-      <p class="small muted">${icon('lock')} Wartungsmodus: Spieler sehen einen Hinweis, Aufträge werden bis zum Übernehmen oder Verwerfen nicht angenommen. Der Server läuft normal weiter.</p>
+      <p class="small muted">${ph.state === 'applying' ? `${icon('lock')} Wartungsmodus: Spieler sehen einen Hinweis, Aufträge werden kurz nicht angenommen.` : `${icon('info')} Das Spiel läuft während der Rechnung normal weiter. Pausiert wird erst beim Übernehmen, für wenige Sekunden.`}</p>
       ${ph.state === 'running' ? '<div class="admin-actions"><button type="button" class="btn ghost" data-a="phDiscard">Abbrechen</button></div>' : ''}`;
   }
   if (ph.state === 'ready' && ph.result) {
     return `${phPreviewHtml(ph.result)}
-      <p class="small">${icon('warn')} <b>Übernehmen</b> legt zuerst eine Sicherung an (unter Protokoll → Sicherungen herunterladbar und wiederherstellbar), setzt alle Depots auf Startkapital und lädt bei allen Spielern die Seite neu. Bis dahin ist der Handel pausiert.</p>
+      <p class="small">${icon('warn')} <b>Übernehmen</b> legt zuerst eine Sicherung an (unter Protokoll → Sicherungen herunterladbar und wiederherstellbar), setzt alle Depots auf Startkapital und lädt bei allen Spielern die Seite neu. Bis dahin läuft das Spiel normal weiter; Aufträge aus dieser Zeit verfallen beim Übernehmen.</p>
       ${confirm}
       <div class="admin-actions"><button type="button" class="btn sell" data-a="phApply">${icon('check')} Übernehmen</button>
         <button type="button" class="btn ghost" data-a="phReroll">${icon('refresh')} Neu würfeln</button>
@@ -769,7 +769,7 @@ function phHtml() {
     ${moodSel('Stimmung fürs Jahr')}
     ${confirm}
     <div class="admin-actions"><button type="button" class="btn" data-a="phStart">${icon('chart-up')} Vorjahr simulieren</button></div>
-    <p class="small muted">Die ersten Tage werden grob gerechnet (${int(ph.coarseTicks)} Takte im Handel), die letzten ${int(ph.fullDays)} im Minutentakt. Während der Simulation ist der Handel pausiert; danach siehst du eine Vorschau und entscheidest.</p>
+    <p class="small muted">Die ersten Tage werden grob gerechnet (${int(ph.coarseTicks)} Takte im Handel), die letzten ${int(ph.fullDays)} im Minutentakt. Während Simulation und Vorschau läuft das Spiel normal weiter; danach siehst du eine Vorschau und entscheidest.</p>
     ${last}`;
 }
 
@@ -779,13 +779,13 @@ async function phAction(act) {
   const post = (body) => api('/api/admin/prehistory', { method: 'POST', body });
   try {
     if (act === 'phDiscard') {
-      if (!await ask({ title: ph?.state === 'running' ? 'Simulation abbrechen?' : 'Vorschau verwerfen?', text: 'Das Spiel läuft unverändert weiter, der Wartungsmodus endet.', ok: 'Verwerfen' })) return;
+      if (!await ask({ title: ph?.state === 'running' ? 'Simulation abbrechen?' : 'Vorschau verwerfen?', text: 'Das Spiel läuft unverändert weiter.', ok: 'Verwerfen' })) return;
       ph = await post({ op: 'discard' });
       toast('Verworfen – das Spiel läuft unverändert weiter.', 'ok');
     } else if (act === 'phStart' || act === 'phReroll') {
       if (confirm !== ph.confirmText) { toast(`Bitte „${ph.confirmText}“ eintippen.`, 'err'); $('#phConfirm')?.focus(); return; }
       ph = await post({ op: 'start', confirm, mood });
-      toast(act === 'phReroll' ? 'Neu gewürfelt – die Simulation läuft.' : 'Die Simulation läuft. Der Handel ist so lange pausiert.', 'info');
+      toast(act === 'phReroll' ? 'Neu gewürfelt – die Simulation läuft.' : 'Die Simulation läuft. Das Spiel läuft so lange normal weiter.', 'info');
     } else if (act === 'phApply') {
       if (confirm !== ph.confirmText) { toast(`Bitte „${ph.confirmText}“ eintippen.`, 'err'); $('#phConfirm')?.focus(); return; }
       if (!await ask({ title: 'Neues Börsenjahr übernehmen?', text: 'Alle Depots starten mit Startkapital, Kurse und Wirtschaft kommen aus der Vorschau. Vorher wird automatisch gesichert.', ok: 'Übernehmen', danger: true })) return;

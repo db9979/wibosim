@@ -249,7 +249,7 @@ Admin-Menü → **Spielsteuerung → Neu aufsetzen**. Für einen frischen Start,
 Geschichte anfühlt:
 
 1. Stimmung fürs Jahr wählen (Gemischt, Ruhiges Jahr, Boomjahr, Krisenjahr), „NEU AUFSETZEN“ eintippen,
-   **Vorjahr simulieren**. Ab jetzt ist Wartung: Spieler sehen einen Hinweis, Aufträge werden nicht angenommen.
+   **Vorjahr simulieren**. Das Spiel läuft währenddessen normal weiter; pausiert wird erst beim Übernehmen für wenige Sekunden.
 2. Die Engine rechnet in einem eigenen Thread auf einer temporären Datenbank die letzten zwölf Monate durch – die
    echten Handelstage mit Feiertagen bis gestern, mit Konjunktur, Zentralbank, Quartalszahlen, Dividenden,
    Hauptversammlungen, Börsengängen, Gesetzen und genau einer Parlamentswahl. Erdgas folgt den echten Jahreszeiten,

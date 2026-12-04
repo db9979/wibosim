@@ -433,7 +433,7 @@ Zentrale Übersicht über alles, was für einen Spieler ansteht (Modul `server/s
 
 - `GET /api/admin/prehistory` → `{state: 'idle'|'running'|'ready'|'applying'|'error', progress {done, total, date}, mood, moods {id: {title, desc}},
   plan {days, from, to}, result {preview {series[{id, name, points[[ts, wert]]}], events[{ts, kind, text}], stats {…}, phases[]}, retro[], days,
-  startDate, endDate, seed, ms} | null, confirmText, maintenance, lastApplied}` – der Admin fragt während der Simulation sekündlich ab.
+  startDate, endDate, seed, ms} | null, confirmText, maintenance, lastApplied}` – der Admin fragt während der Simulation sekündlich ab. Wartung gilt nur während der Übernahme (state applying).
 - `POST /api/admin/prehistory {op: 'start', confirm: 'NEU AUFSETZEN', mood}` startet (bzw. würfelt neu), `{op: 'discard'}` verwirft,
   `{op: 'apply', confirm: 'NEU AUFSETZEN'}` übernimmt (Antwort zusätzlich `applied {backup, season, days, …}`). Ohne Bestätigungstext: Fehler 400.
   Audit-Log: `prehistoryStart`, `prehistoryDiscard`, `prehistoryApply`.

@@ -62,8 +62,7 @@ test('Neu aufsetzen: ganzes Jahr simulieren, Spieler behalten, Depots zurück, S
   const ph = new Prehistory(g);
   ph.start(admin, { confirm: CONFIRM_TEXT, mood: 'ruhig', seed: 7, full: 1 });
   assert.equal(ph.state, 'running');
-  assert.ok(g.maintenance, 'Wartung während der Simulation');
-  assert.throws(() => g.placeOrder(other, { symbol: 'VOLT', side: 'buy', type: 'market', qty: 1 }), /neu aufgesetzt/);
+  assert.equal(g.maintenance, null, 'Während der Simulation läuft der Handel weiter');
   const v = await ph.wait();
   assert.equal(v.state, 'ready', v.error ?? '');
   const res = v.result;
