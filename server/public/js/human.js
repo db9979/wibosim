@@ -2,6 +2,7 @@
 // Der Knopf erscheint an zufälliger Stelle; gezählt wird nur ein echter Klick (kein per Skript ausgelöster).
 import { request, on } from './net.js';
 import { openModal, toast } from './ui.js';
+import { icon } from './icons.js';
 
 let open = null;
 
@@ -12,7 +13,7 @@ export function showHumanCheck(nonce) {
     <p>Dein Konto hat sehr maschinenartig gehandelt – zum Beispiel sehr schnell, sehr gleichmäßig oder ohne Maus- und Tastatureingaben.
     Bitte bestätige, dass du selbst spielst. Danach geht es normal weiter.</p>
     <div class="hc-area"><button type="button" class="btn buy hc-btn" style="left:${x}%;top:${y}%">Ich spiele selbst</button></div>
-    <p class="muted small">Automatisierte Steuerung (Skripte, Bots, ferngesteuerte Browser) ist im Spiel nicht erlaubt. Fehlalarm? Melde dich über den Käfer-Knopf 🐞.</p>`,
+    <p class="muted small">Automatisierte Steuerung (Skripte, Bots, ferngesteuerte Browser) ist im Spiel nicht erlaubt. Fehlalarm? Melde dich über den Käfer-Knopf ${icon('bug')}.</p>`,
   { label: 'Menschen-Bestätigung', cls: 'human-check' });
   open = m;
   const t0 = performance.now();

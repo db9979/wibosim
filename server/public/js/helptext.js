@@ -70,7 +70,7 @@ export const CARD_HELP = {
   plan: {
     match: ['Dein Plan'], title: 'Dein Plan für den nächsten Handelstag', chapter: 'feierabend', terms: ['Kursalarm', 'Watchlist', 'Auktion'],
     what: 'Deine Vorbereitung für die nächste Eröffnung: offene Orders, Kursalarme, Watchlist mit Abendkursen, Termine deiner Werte und dein Wochenrückblick.',
-    how: ['Werte merken: auf der Seite eines Werts „☆ Merken“.', 'Kursalarm: auf der Seite eines Werts „🔔 Kursalarm“; hier kannst du Alarme wieder löschen.', 'Orders, die du jetzt erfasst, gehen in die Eröffnungsauktion.'],
+    how: ['Werte merken: auf der Seite eines Werts „☆ Merken“.', 'Kursalarm: auf der Seite eines Werts „Kursalarm“; hier kannst du Alarme wieder löschen.', 'Orders, die du jetzt erfasst, gehen in die Eröffnungsauktion.'],
     effect: 'Die Spalte „Abend“ zeigt, wie sich ein Wert seit Schluss im Abendhandel bewegt hat – ein guter Hinweis, wo die Eröffnung liegen könnte. Der Wochenrückblick vergleicht dich mit dem Index WIBO-10 und den Rivalen.',
     tip: 'Plane am Abend in Ruhe: Termine prüfen, Limits setzen, Alarme für wichtige Marken – und morgens nur noch reagieren.',
   },
@@ -326,7 +326,7 @@ export const TERMS = {
 // Kapitel: id, Titel, Icon, Absätze (HTML-fähig, nur eigene Texte), optional Wirkungskette.
 export const MANUAL = [
   {
-    id: 'start', icon: '🚀', title: 'Erste Schritte',
+    id: 'start', icon: 'rocket', title: 'Erste Schritte',
     body: [
       'Willkommen in Wiborien! Du startest jede Saison mit <b>100.000 € Spielgeld</b>. Ziel: dein Depot klüger wachsen lassen als die anderen Spieler und Rivalen.',
       'So fängst du an: <b>1.</b> Einen Wert in der Marktliste anklicken. <b>2.</b> Im Orderticket Kaufen wählen, Stückzahl eingeben, Limit knapp über dem Briefkurs. <b>3.</b> Absenden – im Depot siehst du deine Position.',
@@ -336,7 +336,7 @@ export const MANUAL = [
     ],
   },
   {
-    id: 'handeln', icon: '💱', title: 'Handeln',
+    id: 'handeln', icon: 'exchange', title: 'Handeln',
     body: [
       '<b>Ordertypen:</b> Limit (Preisgrenze), Market (sofort), Stop-Loss, Stop-Limit, Take-Profit, Trailing-Stop, OCO, Bracket und Iceberg. Gültigkeit: Tag, GTC (bis auf Widerruf), GTD (bis Datum), IOC/FOK (sofort oder gar nicht).',
       '<b>Gebühren:</b> Maker (Order ruht im Buch) 0,04 %, Taker (Order handelt sofort) 0,05 %, dazu 0,90 € je Order. Viele kleine Trades kosten also überproportional.',
@@ -346,7 +346,7 @@ export const MANUAL = [
     ],
   },
   {
-    id: 'kurse', icon: '📈', title: 'Wie entstehen Kurse?',
+    id: 'kurse', icon: 'chart-up', title: 'Wie entstehen Kurse?',
     body: [
       'Jeder Kurs entsteht im <b>Orderbuch</b> aus den Orders aller Teilnehmer: Spieler, Rivalen und Markt-Bots. Die Bots kennen für jeden Wert einen <b>inneren Wert</b> und handeln in seine Richtung – sie sind die „Schwerkraft“, die den Kurs zum inneren Wert zieht.',
       'Der innere Wert ändert sich durch <b>Nachrichten</b> (Stimmung der Branche), <b>Quartalszahlen</b> (Gewinnüberraschungen), <b>Zinsen</b> (Abzinsung zukünftiger Gewinne), <b>Konjunktur</b>, <b>Gesetze</b> und <b>Unternehmensereignisse</b> (Rückkauf, Kapitalerhöhung, Übernahme).',
@@ -362,7 +362,7 @@ export const MANUAL = [
     ],
   },
   {
-    id: 'wirtschaft', icon: '🏦', title: 'Wirtschaft & Zentralbank',
+    id: 'wirtschaft', icon: 'bank', title: 'Wirtschaft & Zentralbank',
     body: [
       'Wiborien hat eine eigene Volkswirtschaft mit <b>Wachstum, Inflation, Arbeitslosigkeit</b> und Stimmungsindikatoren. Regelmäßig erscheinen <b>Konjunkturdaten</b>; jede Zahl hat eine Markterwartung.',
       'Die <b>Zentralbank</b> entscheidet in festen Abständen über den <b>Leitzins</b>. Hohe Inflation → Zinserhöhung; schwache Wirtschaft → Senkung. Vorher gibt sie Hinweise, deshalb ist ein Teil schon eingepreist.',
@@ -376,7 +376,7 @@ export const MANUAL = [
     ],
   },
   {
-    id: 'energie', icon: '🔥', title: 'Energie: Öl & Erdgas',
+    id: 'energie', icon: 'flame', title: 'Energie: Öl & Erdgas',
     body: [
       '<b>Rohöl</b> (OEL) folgt der Weltkonjunktur und den Förderentscheidungen des fiktiven Petrolia-Kartells. <b>Erdgas</b> (GAS, je Megawattstunde) schwankt stärker und hat eigene Treiber.',
       '<b>Heizsaison:</b> Das Spieljahr hat Spielmonate. Im Winter ist Gas etwa 15 % teurer als im Jahresschnitt, im Sommer entsprechend billiger. Dieser Verlauf ist eingeplant – auf Inflation und Firmengewinne wirkt nur, was darüber hinausgeht.',
@@ -393,7 +393,7 @@ export const MANUAL = [
     ],
   },
   {
-    id: 'politik', icon: '🏛️', title: 'Politik & Gesetze',
+    id: 'politik', icon: 'parliament', title: 'Politik & Gesetze',
     body: [
       'Im Parlament Wiboriens sitzen fiktive Parteien. Die <b>Regierung</b> (Koalition) bringt Gesetze ein; auch Spieler können mit genug Unterstützern Vorlagen einreichen.',
       'Jede Abstimmung durchläuft Lesung, Debatte und Abstimmung. <b>Spielerstimmen</b> wiegen zusammen höchstens 40 %. In den letzten 10 % ist der Stand verdeckt. Danach braucht das Gesetz die <b>Länderkammer</b>; die Opposition kann das <b>Verfassungsgericht</b> anrufen.',
@@ -411,7 +411,7 @@ export const MANUAL = [
     ],
   },
   {
-    id: 'feierabend', icon: '🌙', title: 'Feierabend & Wochenende',
+    id: 'feierabend', icon: 'moon', title: 'Feierabend & Wochenende',
     body: [
       '<b>Abend- und Wochenendhandel:</b> Nach Schluss bis 22 Uhr und am Wochenende von 10 bis 18 Uhr handelst du sofort mit einem Market Maker – breiterer Spread, höchstens 25.000 € je Order. Der Abendkurs zeigt die Tendenz für die Eröffnung.',
       '<b>Hauptversammlungen:</b> Einmal pro Saison je Aktie. Aktionäre stimmen über Sonderdividende, Rückkauf, Kapitalerhöhung und Vergütung ab. Fonds stimmen gespalten nach der Stimmrechtsberatung; geschlossene Spieler können sie überstimmen.',
@@ -420,7 +420,7 @@ export const MANUAL = [
     ],
   },
   {
-    id: 'wettbewerb', icon: '⚔️', title: 'Battles, Turniere, Clans & Rivalen',
+    id: 'wettbewerb', icon: 'swords', title: 'Battles, Turniere, Clans & Rivalen',
     body: [
       '<b>Battles:</b> Duelle in eigenen Depots mit 50.000 €; wer mehr Rendite macht, gewinnt. Sie verändern deine Elo-Wertung, nicht dein Hauptdepot. <b>Turniere</b> sind K.-o.-Runden aus Battles.',
       '<b>Clans:</b> bis zu 12 Mitglieder mit gemeinsamem Fonds, Pinnwand, Rangliste und Wochenziel. Fondsanteile zählen zu deinem Depotwert.',
@@ -429,7 +429,7 @@ export const MANUAL = [
     ],
   },
   {
-    id: 'punkte', icon: '⭐', title: 'Punkte, Ranglisten & Saison',
+    id: 'punkte', icon: 'star', title: 'Punkte, Ranglisten & Saison',
     body: [
       'Gewertet wird die <b>Rendite deines Hauptdepots</b> in der Saison (ab 5 Trades). Dazu gibt es <b>XP</b> für Aufgaben, Erfolge, Battles, Tipps, Analysen und HV-Stimmen; XP bestimmen deine Stufe und Liga.',
       'Eigene Ranglisten gibt es für Battles (Elo), Clans, Prognose-Profis (Tippspiel) und Analysten. Am Saisonende werden Ligen gewertet, alle Depots starten neu; XP und Stufe bleiben.',

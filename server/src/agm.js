@@ -10,10 +10,10 @@
 import { rnd, clamp, uid, fmt, r2 } from './util.js';
 
 const ITEMS = {
-  dividend: { title: 'Sonderdividende', icon: '💶' },
-  buyback: { title: 'Ermächtigung zum Aktienrückkauf', icon: '🔁' },
-  capital: { title: 'Kapitalerhöhung', icon: '➕' },
-  pay: { title: 'Neues Vergütungssystem für den Vorstand', icon: '💼' },
+  dividend: { title: 'Sonderdividende', icon: 'euro' },
+  buyback: { title: 'Ermächtigung zum Aktienrückkauf', icon: 'repeat' },
+  capital: { title: 'Kapitalerhöhung', icon: 'plus' },
+  pay: { title: 'Neues Vergütungssystem für den Vorstand', icon: 'briefcase' },
 };
 const ADVISOR = 'Stimmrechtsberatung Glass & Lewitz';   // fiktiv
 

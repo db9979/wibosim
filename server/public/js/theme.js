@@ -3,16 +3,12 @@
 // Den ersten Stand setzt js/theme-init.js bereits im <head>. Bei jedem Wechsel feuert document das Ereignis
 // „wibo:theme“ – die Canvas-Diagramme zeichnen sich daraufhin neu.
 import { store, $$ } from './util.js';
+import { icon } from './icons.js';
 
 export const THEMES = ['system', 'light', 'dark'];
 const LABEL = { system: 'System', light: 'Hell', dark: 'Dunkel' };
-// Symbole als SVG (◐ System, ☀ Hell, ☾ Dunkel) – Schriftzeichen werden je nach System-Schrift sehr unterschiedlich dargestellt
-const svg = (body) => `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">${body}</svg>`;
-const ICON = {
-  system: svg('<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17Z" fill="currentColor"/>'),
-  light: svg('<circle cx="12" cy="12" r="4.5" fill="currentColor"/><g stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></g>'),
-  dark: svg('<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" fill="currentColor"/>'),
-};
+// Symbole aus dem Icon-System (Halbkreis = System, Sonne = Hell, Mond = Dunkel)
+const ICON = { system: icon('contrast', { size: 20 }), light: icon('sun', { size: 20 }), dark: icon('moon', { size: 20 }) };
 const mq = matchMedia('(prefers-color-scheme: light)');
 
 /** gespeicherte Wahl: 'system' | 'light' | 'dark' */

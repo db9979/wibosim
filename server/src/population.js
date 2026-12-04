@@ -12,11 +12,11 @@ import { clamp, rnd, uid } from './util.js';
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 export const GROUPS = {
-  arbeit: { name: 'Beschäftigte', icon: '👷', share: 0.42, parties: { suw: 0.5, wvp: 0.3, bb: 0.2 }, sens: { unemp: -0.4, infl: -0.2, gdp: 0.1, energy: -0.08 }, desc: 'Angestellte und Arbeiter – ihnen geht es um sichere Jobs, Löhne und Preise.' },
-  rente:  { name: 'Rentnerinnen & Rentner', icon: '👵', share: 0.24, parties: { wvp: 0.45, bb: 0.3, suw: 0.25 }, sens: { unemp: -0.05, infl: -0.4, gdp: 0.05, energy: -0.12 }, desc: 'Feste Einkommen – Inflation und Rentenpolitik treffen sie direkt.' },
-  unter:  { name: 'Selbstständige & Unternehmen', icon: '💼', share: 0.10, parties: { lmp: 0.55, wvp: 0.45 }, sens: { unemp: -0.05, infl: -0.1, gdp: 0.35, energy: -0.06 }, desc: 'Steuern, Bürokratie und Konjunktur entscheiden über ihre Aufträge.' },
-  jung:   { name: 'Junge Leute & Studierende', icon: '🎓', share: 0.12, parties: { ga: 0.55, suw: 0.25, lmp: 0.2 }, sens: { unemp: -0.3, infl: -0.1, gdp: 0.1, energy: -0.04 }, desc: 'Berufseinstieg, Klima und Zukunftschancen.' },
-  land:   { name: 'Landbevölkerung', icon: '🚜', share: 0.12, parties: { bb: 0.5, wvp: 0.5 }, sens: { unemp: -0.15, infl: -0.3, gdp: 0.05, energy: -0.15 }, desc: 'Landwirtschaft, Pendeln und Energiepreise.' },
+  arbeit: { name: 'Beschäftigte', icon: 'helmet', share: 0.42, parties: { suw: 0.5, wvp: 0.3, bb: 0.2 }, sens: { unemp: -0.4, infl: -0.2, gdp: 0.1, energy: -0.08 }, desc: 'Angestellte und Arbeiter – ihnen geht es um sichere Jobs, Löhne und Preise.' },
+  rente:  { name: 'Rentnerinnen & Rentner', icon: 'glasses', share: 0.24, parties: { wvp: 0.45, bb: 0.3, suw: 0.25 }, sens: { unemp: -0.05, infl: -0.4, gdp: 0.05, energy: -0.12 }, desc: 'Feste Einkommen – Inflation und Rentenpolitik treffen sie direkt.' },
+  unter:  { name: 'Selbstständige & Unternehmen', icon: 'briefcase', share: 0.10, parties: { lmp: 0.55, wvp: 0.45 }, sens: { unemp: -0.05, infl: -0.1, gdp: 0.35, energy: -0.06 }, desc: 'Steuern, Bürokratie und Konjunktur entscheiden über ihre Aufträge.' },
+  jung:   { name: 'Junge Leute & Studierende', icon: 'cap', share: 0.12, parties: { ga: 0.55, suw: 0.25, lmp: 0.2 }, sens: { unemp: -0.3, infl: -0.1, gdp: 0.1, energy: -0.04 }, desc: 'Berufseinstieg, Klima und Zukunftschancen.' },
+  land:   { name: 'Landbevölkerung', icon: 'tractor', share: 0.12, parties: { bb: 0.5, wvp: 0.5 }, sens: { unemp: -0.15, infl: -0.3, gdp: 0.05, energy: -0.15 }, desc: 'Landwirtschaft, Pendeln und Energiepreise.' },
 };
 const GROUP_IDS = Object.keys(GROUPS);
 

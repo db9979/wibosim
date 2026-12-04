@@ -4,6 +4,7 @@ import { S, sub, changed, loggedIn } from './state.js';
 import { request } from './net.js';
 import { toast } from './ui.js';
 import { esc, $, int, num, pct, countdown, now, when, patch } from './util.js';
+import { icon } from './icons.js';
 
 const STATUS = { signup: 'Anmeldung offen', running: 'läuft', done: 'beendet', cancelled: 'abgesagt' };
 const durLabel = (m) => (m >= 1440 ? `${num(m / 1440, m % 1440 ? 1 : 0)} Tag${m >= 2880 ? 'e' : ''}` : m >= 60 ? `${num(m / 60, m % 60 ? 1 : 0)} Std.` : `${m} Min.`);
@@ -32,7 +33,7 @@ function tourHtml(t) {
   const open = openId === t.id || t.status === 'running' || (t.status === 'signup' && t.joined);
   const signup = t.status === 'signup';
   const head = `<div class="tn-head"><div><b>${esc(t.name)}</b> <span class="badge-s ${t.status === 'running' ? 'battle' : t.status === 'signup' ? 'earn' : ''}">${esc(STATUS[t.status] ?? t.status)}</span>${t.auto ? ' <span class="chip">Wochenturnier</span>' : ''}
-      <small class="muted block">${esc(t.modeName)} · Runden à ${esc(durLabel(t.durationMin))} · ${int(t.count)} / ${int(t.size)} Spieler${signup ? ` · Anmeldeschluss ${when(t.signupEndsAt)} (<span class="cd" data-until="${t.signupEndsAt}">${countdown(t.signupEndsAt - now())}</span>)` : ''}${t.status === 'done' && t.winnerName ? ` · 🏆 ${esc(t.winnerName)}` : ''}${t.status === 'cancelled' && t.reason ? ` · ${esc(t.reason)}` : ''}</small></div>
+      <small class="muted block">${esc(t.modeName)} · Runden à ${esc(durLabel(t.durationMin))} · ${int(t.count)} / ${int(t.size)} Spieler${signup ? ` · Anmeldeschluss ${when(t.signupEndsAt)} (<span class="cd" data-until="${t.signupEndsAt}">${countdown(t.signupEndsAt - now())}</span>)` : ''}${t.status === 'done' && t.winnerName ? ` · ${icon('trophy')} ${esc(t.winnerName)}` : ''}${t.status === 'cancelled' && t.reason ? ` · ${esc(t.reason)}` : ''}</small></div>
     <div class="row-actions">${signup && loggedIn() ? (t.joined ? `<button type="button" class="btn ghost small" data-act="tourLeave" data-id="${esc(t.id)}">Abmelden</button>` : t.count < t.size ? `<button type="button" class="btn small" data-act="tourJoin" data-id="${esc(t.id)}">Anmelden</button>` : '<span class="chip">voll</span>') : ''}
       <button type="button" class="btn ghost small" data-act="tourToggle" data-id="${esc(t.id)}" aria-expanded="${open}">${open ? 'Zuklappen' : 'Details'}</button></div></div>`;
   if (!open) return `<li class="tn">${head}</li>`;

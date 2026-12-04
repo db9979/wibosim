@@ -4,6 +4,7 @@ import { S, loggedIn } from './state.js';
 import { api, trail, errorLog, logError, conn } from './net.js';
 import { toast, openModal } from './ui.js';
 import { esc, $ } from './util.js';
+import { icon } from './icons.js';
 
 // ---------------------------------------------------------------- Fehler mitschneiden
 function markBug() { const d = $('#bugDot'); if (d) d.hidden = false; }
@@ -83,7 +84,7 @@ export async function openBugReport() {
   try { shot = await screenshot(); } catch (e) { origErr('[käfer] Screenshot fehlgeschlagen', e); }
   const errs = errorLog.slice(-40), acts = trail.slice(-40), ctx = context();
   const { el, close } = openModal(`
-    <h2>🐞 Fehler melden</h2>
+    <h2>${icon('bug')} Fehler melden</h2>
     <p class="muted small">Dein Bericht geht per E-Mail an den Admin. Danke, dass du hilfst, WiBoSim besser zu machen!</p>
     <form id="bugForm" class="bug-form">
       <fieldset class="seg" role="radiogroup" aria-label="Art der Meldung"><legend class="sr">Art</legend>

@@ -5,6 +5,7 @@ import { S, sub, changed, loggedIn } from './state.js';
 import { api, on, getToken } from './net.js';
 import { toast, openModal } from './ui.js';
 import { esc, int, dateY, player } from './util.js';
+import { icon } from './icons.js';
 import { drawQr } from './qr.js';
 import { openAuth } from './account.js';
 
@@ -62,9 +63,9 @@ export function inviteHeadHtml(inv) {
     <div class="kicker">Einladung</div>
     <h2>${who ? `${esc(who)} lädt dich zu WiBoSim ein` : 'Du bist zu WiBoSim eingeladen'}</h2>
     <ul class="invite-points">
-      <li><span aria-hidden="true">📈</span> Eine fiktive Börse mit erfundenen Unternehmen – du startest mit ${esc(cash)} Spielgeld.</li>
-      <li><span aria-hidden="true">🏛️</span> Ein Parlament stimmt über Gesetze ab, die die Kurse bewegen – du stimmst mit.</li>
-      <li><span aria-hidden="true">⚔️</span> Battles: ${who ? `Fordere ${esc(who)} zum` : 'Fordere Freunde zum'} Depot-Duell heraus.</li>
+      <li>${icon('chart-up')} Eine fiktive Börse mit erfundenen Unternehmen – du startest mit ${esc(cash)} Spielgeld.</li>
+      <li>${icon('parliament')} Ein Parlament stimmt über Gesetze ab, die die Kurse bewegen – du stimmst mit.</li>
+      <li>${icon('swords')} Battles: ${who ? `Fordere ${esc(who)} zum` : 'Fordere Freunde zum'} Depot-Duell heraus.</li>
     </ul>
     ${who ? `<p class="muted small">Nach der Registrierung seid ihr automatisch befreundet. Beim ersten Handel bekommt ihr beide XP.</p>` : ''}
   </div>`;
@@ -182,7 +183,7 @@ function openMail() {
   });
 }
 
-const CHANNEL = { link: ['🔗', 'Link'], mail: ['✉️', 'E-Mail'], code: ['🎟️', 'Code'] };
+const CHANNEL = { link: ['link', 'Link'], mail: ['mail', 'E-Mail'], code: ['ticket', 'Code'] };
 function statusHtml(x) {
   const steps = [];
   if (x.channel === 'mail') steps.push(['verschickt', true]);
@@ -199,7 +200,7 @@ export function invitesListHtml(v) {
   const list = v?.list ?? [];
   if (!list.length) return '<p class="muted">Noch keine Einladungen. Teile deinen Link – sobald sich jemand registriert, erscheint er hier.</p>';
   return `<div class="scroll-x"><table class="invite-list"><thead><tr><th scope="col">Kanal</th><th scope="col">Datum</th><th scope="col">Status</th></tr></thead><tbody>
-    ${list.map((x) => { const [ic, t] = CHANNEL[x.channel] ?? ['•', x.channel]; return `<tr><td><span aria-hidden="true">${ic}</span> ${esc(t)}${x.hint ? ` <small class="muted">an ${esc(x.hint)}</small>` : ''}</td><td>${dateY(x.ts)}</td><td>${statusHtml(x)}</td></tr>`; }).join('')}
+    ${list.map((x) => { const [ic, t] = CHANNEL[x.channel] ?? ['info', x.channel]; return `<tr><td>${icon(ic)} ${esc(t)}${x.hint ? ` <small class="muted">an ${esc(x.hint)}</small>` : ''}</td><td>${dateY(x.ts)}</td><td>${statusHtml(x)}</td></tr>`; }).join('')}
   </tbody></table></div>`;
 }
 

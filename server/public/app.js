@@ -22,6 +22,8 @@ import { initBug } from './js/bug.js';
 import { initHuman, announceClient } from './js/human.js';
 import { initHelp, showHandbook, hintsForView, firstTime } from './js/help.js';
 import { initInvite, inviteLanding } from './js/invite.js';
+import { icon } from './js/icons.js';
+import { setLogoNames } from './js/logos.js';
 
 const PHASE_SHORT = { closed: 'Börse geschlossen', preopen: 'Vorbörse', opening: 'Eröffnungsauktion', continuous: 'Fortlaufender Handel', closing: 'Schlussauktion' };
 const VIEWS = ['heute', 'markt', 'handeln', 'depot', 'termine', 'parlament', 'battles', 'clans', 'fortschritt', 'community', 'news', 'hilfe', 'mehr'];
@@ -58,17 +60,17 @@ function go(view, opt = {}) {
 
 function renderMore() {
   const items = [
-    ['termine', '📅', 'Termine & Morgenbriefing'], ['parlament', '🏛️', 'Politik & Parlament'], ['battles', '⚔️', 'Battles & Turniere'], ['clans', '🛡️', 'Clans & Fonds'],
-    ['fortschritt', '⭐', 'Aufgaben, Ligen & Ranglisten'], ['community', '👥', 'Freunde & Posteingang'], ['news', '📰', 'Nachrichten & Konjunktur'], ['hilfe', '📖', 'Handbuch & Begriffe'],
+    ['termine', 'calendar', 'Termine & Morgenbriefing'], ['parlament', 'parliament', 'Politik & Parlament'], ['battles', 'swords', 'Battles & Turniere'], ['clans', 'clan', 'Clans & Fonds'],
+    ['fortschritt', 'star', 'Aufgaben, Ligen & Ranglisten'], ['community', 'users', 'Freunde & Posteingang'], ['news', 'news', 'Nachrichten & Konjunktur'], ['hilfe', 'book', 'Handbuch & Begriffe'],
   ];
   $('#v-mehr').innerHTML = `<div class="page"><div class="more-grid">
-    ${items.map(([v, i, t]) => `<button type="button" class="more-item" data-act="view" data-view="${v}"><span aria-hidden="true">${i}</span>${esc(t)}</button>`).join('')}
-    ${loggedIn() ? `<button type="button" class="more-item" data-act="inbox"><span aria-hidden="true">🔔</span>Posteingang${S.inbox.unread ? ` (${int(S.inbox.unread)})` : ''}</button>
-      <button type="button" class="more-item" data-act="user"><span aria-hidden="true">⚙️</span>Profil &amp; Einstellungen</button>
-      <button type="button" class="more-item" data-act="tutorial"><span aria-hidden="true">🎓</span>Einführung</button>`
-    : '<button type="button" class="more-item" data-act="login"><span aria-hidden="true">🔑</span>Anmelden / Registrieren</button>'}
-    <button type="button" class="more-item" data-act="bug"><span aria-hidden="true">🐞</span>Fehler melden</button>
-    <button type="button" class="more-item" data-act="changelog"><span aria-hidden="true">🆕</span>Was ist neu?${S.version?.version ? ` <small class="muted">v${esc(S.version.version)}</small>` : ''}</button>
+    ${items.map(([v, i, t]) => `<button type="button" class="more-item" data-act="view" data-view="${v}">${icon(i, { cls: 'more-ic' })}${esc(t)}</button>`).join('')}
+    ${loggedIn() ? `<button type="button" class="more-item" data-act="inbox">${icon('inbox', { cls: 'more-ic' })}Posteingang${S.inbox.unread ? ` (${int(S.inbox.unread)})` : ''}</button>
+      <button type="button" class="more-item" data-act="user">${icon('gear', { cls: 'more-ic' })}Profil &amp; Einstellungen</button>
+      <button type="button" class="more-item" data-act="tutorial">${icon('cap', { cls: 'more-ic' })}Einführung</button>`
+    : `<button type="button" class="more-item" data-act="login">${icon('key', { cls: 'more-ic' })}Anmelden / Registrieren</button>`}
+    <button type="button" class="more-item" data-act="bug">${icon('bug', { cls: 'more-ic' })}Fehler melden</button>
+    <button type="button" class="more-item" data-act="changelog">${icon('sparkles', { cls: 'more-ic' })}Was ist neu?${S.version?.version ? ` <small class="muted">v${esc(S.version.version)}</small>` : ''}</button>
   </div></div>`;
   paintCounts();
 }
@@ -275,12 +277,12 @@ function wire() {
   on('commentDeleted', (m) => onCommentDeleted(m.id));
   // Ausführungen der gerade gesendeten Order fasst deren Bestätigung zusammen (kein doppelter Toast)
   on('fill', (m) => { if (consumeFill(m)) return; toast(fillText(m), 'ok', { title: 'Ausführung' }); playConfirm(); });
-  on('dividend', (m) => toast(`${m.symbol}: ${eur(m.amount)} gutgeschrieben`, 'ok', { title: 'Dividende' }));
+  on('dividend', (m) => toast(`${m.symbol}: ${eur(m.amount)} gutgeschrieben`, 'ok', { title: 'Dividende', logo: m.symbol }));
   on('condTriggered', (m) => toast(m.text, 'info', { title: 'Bedingte Order' }));
   on('marginWarning', (m) => { toast(`Margin-Auslastung ${num(m.usage * 100, 0)} %. Short-Positionen reduzieren, sonst droht ein Margin Call.`, 'warn', { title: 'Margin-Warnung', ms: 9000 }); browserNotify('Margin-Warnung', `Auslastung ${num(m.usage * 100, 0)} %`); });
   on('marginCall', (m) => { toast(m.text, 'err', { title: 'Margin Call', ms: 12000 }); browserNotify('Margin Call', m.text); });
   on('regulator', (m) => toast(m.text, 'err', { title: 'Börsenaufsicht (WiBaFin)', ms: 10000 }));
-  on('achievement', (m) => { toast(`${m.achievement.icon} ${m.achievement.title} – ${m.achievement.desc}`, 'gold', { title: 'Erfolg freigeschaltet' }); refreshMe(); });
+  on('achievement', (m) => { toast(`${m.achievement.title} – ${m.achievement.desc}`, 'gold', { title: 'Erfolg freigeschaltet', icon: m.achievement.icon }); refreshMe(); });
   on('levelUp', (m) => { toast(`Du hast Level ${m.level} erreicht!`, 'gold', { title: 'Level-Aufstieg' }); refreshMe(); });
   on('quest', async (m) => {
     toast(`${m.quest.text} (+${m.quest.xp} XP)`, 'gold', { title: 'Aufgabe erledigt' });
@@ -342,6 +344,7 @@ document.addEventListener('click', (e) => {
 // ================================================================ Start
 async function main() {
   initTheme();
+  setLogoNames((sym) => S.tickerMap.get(sym)?.name ?? S.ipo?.pending?.find((x) => x.symbol === sym)?.name ?? '');
   initVersion();
   mountVersion(document.getElementById('verNav'));
   initAccount({ authed: (isNew) => authWithToken(isNew), loggedOut });

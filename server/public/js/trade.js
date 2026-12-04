@@ -4,6 +4,8 @@ import { request, on } from './net.js';
 import { CandleChart, paint, curveChart, lineChart } from './charts.js';
 import { toast, ask, gl } from './ui.js';
 import { esc, $, $$, num, int, eur, compact, pct, frac, chg, dirCls, arrow, countdown, now, when, time, timeS, date, ago, patch, player, meter, safeUrl, store } from './util.js';
+import { icon } from './icons.js';
+import { logo } from './logos.js';
 import { renderComments } from './social.js';
 import { firstTime } from './help.js';
 import { addPending, settlePending, pendingFor, pendingBadge } from './pending.js';
@@ -77,7 +79,7 @@ function renderMarketList() {
       ? `<small class="ind" title="Indikativer Auktionspreis und ausführbares Volumen">ind. ${num(t.indicative.price)} · ${compact(t.indicative.volume)} St.</small>` : '';
     const extra = kindOf(t) === 'bond' ? `<small class="yl">Rendite ${num(t.yield, 2)} % · Dur. ${num(t.duration, 1)}</small>` : '';
     return `<tr class="${t.symbol === S.symbol ? 'sel' : ''} ${blocked ? 'dim' : ''}" data-sym="${esc(t.symbol)}">
-      <td><button type="button" class="sym-btn" data-act="sym" data-sym="${esc(t.symbol)}" data-k="sym-${esc(t.symbol)}" aria-label="${esc(t.symbol)} ${esc(t.name)} anzeigen"><b>${esc(t.symbol)}</b>${rules?.symbols?.includes(t.symbol) ? ' <span class="badge-s battle" title="Im Battle handelbar">Battle</span>' : ''}<small>${esc(t.name)}</small>${extra}</button><div class="badges">${statusBadges(t)}</div></td>
+      <td><button type="button" class="sym-btn has-logo" data-act="sym" data-sym="${esc(t.symbol)}" data-k="sym-${esc(t.symbol)}" aria-label="${esc(t.symbol)} ${esc(t.name)} anzeigen">${logo(t.symbol, { size: 28, name: t.name })}<span class="sym-txt"><b>${esc(t.symbol)}</b>${rules?.symbols?.includes(t.symbol) ? ' <span class="badge-s battle" title="Im Battle handelbar">Battle</span>' : ''}<small>${esc(t.name)}</small>${extra}</span></button><div class="badges">${statusBadges(t)}</div></td>
       <td class="num ${flash}">${num(t.last)}${ind}</td>
       <td class="num">${chg(t.change)}</td></tr>`;
   };
@@ -283,12 +285,12 @@ function renderStock() {
   }
   patch($('#sHead'), `
     <div class="sh-top">
-      <div><h1 class="sym">${esc(t.symbol)}</h1><span class="muted">${esc(t.name)} · ${esc(kind === 'stock' ? (S.info?.sectors?.[t.sector]?.name ?? t.sector) : className(kind))}</span></div>
+      <div class="sh-id">${logo(t.symbol, { size: 52, name: t.name, cls: 'sh-logo' })}<div><h1 class="sym">${esc(t.symbol)}</h1><span class="muted">${esc(t.name)} · ${esc(kind === 'stock' ? (S.info?.sectors?.[t.sector]?.name ?? t.sector) : className(kind))}</span></div></div>
       <div class="px-big"><span class="num">${num(t.last)} €</span> ${chg(t.change)}</div>
       <div class="badges">${statusBadges(t, { long: true })}</div>
       <button type="button" class="help-q" data-help="aktie" aria-label="Hilfe: Wertpapier-Seite" title="Hilfe: Wertpapier-Seite">?</button>
-      ${loggedIn() ? `<div class="sh-act"><button type="button" class="btn ghost small" data-act="watch" aria-pressed="${watching(t.symbol)}">${watching(t.symbol) ? '★ Gemerkt' : '☆ Merken'}</button>
-        <button type="button" class="btn ghost small" data-act="alert">🔔 Kursalarm${alertsOf(t.symbol).length ? ` (${alertsOf(t.symbol).length})` : ''}</button></div>` : ''}
+      ${loggedIn() ? `<div class="sh-act"><button type="button" class="btn ghost small" data-act="watch" aria-pressed="${watching(t.symbol)}">${icon('star', { cls: watching(t.symbol) ? 'star-on' : '' })} ${watching(t.symbol) ? 'Gemerkt' : 'Merken'}</button>
+        <button type="button" class="btn ghost small" data-act="alert">${icon('bell')} Kursalarm${alertsOf(t.symbol).length ? ` (${alertsOf(t.symbol).length})` : ''}</button></div>` : ''}
     </div>
     ${kind !== 'stock' ? `<p class="muted small unit-line">Kurs = Preis in € ${esc(unitOf(t))} · ${t.allDay ? 'rund um die Uhr im Orderbuch handelbar, ohne Auktionen, keine Leerverkäufe' : 'gehandelt wie Aktien (Orderbuch, Auktionen, Leerverkauf möglich)'}</p>` : ''}
     <dl class="kv-row">${kv}
@@ -361,7 +363,7 @@ function analysesHtml(v) {
     <p><b class="${a.dir === 'up' ? 'up' : 'down'}">${a.dir === 'up' ? '▲ Steigt' : '▼ Fällt'}</b> ab ${num(a.start)} €${a.target ? ` · Kursziel ${num(a.target)} €` : ''}
       ${a.status === 'open' ? `<span class="muted small">· noch ${int(a.daysLeft)} Handelstag(e) · jetzt ${num(a.now)} €</span>` : `<span class="${a.hit ? 'up' : 'down'}">· ${a.hit ? 'lag richtig' : 'lag daneben'}${a.targetHit ? ', Ziel erreicht' : ''} (${num(a.end)} €)</span>`}</p>
     <p>${esc(a.text)}</p>
-    <button type="button" class="btn ghost small" data-act="anaLike" data-id="${esc(a.id)}" aria-pressed="${a.liked}" ${a.mine || !loggedIn() ? 'disabled' : ''}>👍 hilfreich (${int(a.likes)})</button></li>`;
+    <button type="button" class="btn ghost small" data-act="anaLike" data-id="${esc(a.id)}" aria-pressed="${a.liked}" ${a.mine || !loggedIn() ? 'disabled' : ''}>${icon('thumb')} hilfreich (${int(a.likes)})</button></li>`;
   const form = loggedIn() && t && t.kind !== 'bond' ? `<form class="ana-form">
       <div class="seg" role="radiogroup" aria-label="Richtung"><label class="seg-radio"><input type="radio" name="anaDir" value="up" checked> ▲ Steigt</label><label class="seg-radio"><input type="radio" name="anaDir" value="down"> ▼ Fällt</label></div>
       <label>Kursziel (optional) <input name="anaTarget" type="number" step="0.01" min="0.01" placeholder="${num(t.last)}"></label>
@@ -729,7 +731,7 @@ export function newsList(list, empty = 'Keine Meldungen.') {
     const s = n.sentiment ?? 0;
     const title = url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(n.title)}</a>` : esc(n.title);
     const strong = Math.abs(s) >= 0.6 && (n.analysis?.strength ?? 0) >= 0.7 && !n.analysis?.followUp;
-    return `<li${strong ? ' class="nstrong"' : ''}><div class="meta"><span>${esc(n.source ?? '')}</span><span>${ago(n.ts)}</span>${n.real === false ? '<span class="chip">Spielwelt</span>' : ''}${strong ? '<span class="chip gold-t">Eilmeldung</span>' : ''}${Math.abs(s) >= 0.2 ? `<span class="${dirCls(s)}">${arrow(s)} Stimmung ${s > 0 ? 'positiv' : 'negativ'}</span>` : ''}</div><div>${title}</div>${newsAnalysisHtml(n)}</li>`;
+    return `<li class="${strong ? 'nstrong' : ''}${n.symbol ? ' n-sym' : ''}">${n.symbol ? logo(n.symbol, { size: 28, cls: 'n-logo' }) : ''}<div class="meta"><span>${esc(n.source ?? '')}</span><span>${ago(n.ts)}</span>${n.real === false ? '<span class="chip">Spielwelt</span>' : ''}${strong ? '<span class="chip gold-t">Eilmeldung</span>' : ''}${Math.abs(s) >= 0.2 ? `<span class="${dirCls(s)}">${arrow(s)} Stimmung ${s > 0 ? 'positiv' : 'negativ'}</span>` : ''}</div><div>${title}</div>${newsAnalysisHtml(n)}</li>`;
   }).join('')}</ul>`;
 }
 
@@ -846,7 +848,7 @@ function syncTicketDefaults(force) {
     v('oTrigger').value = (t.last * (below ? 0.95 : 1.05)).toFixed(2);
     v('oTrigger')._auto = true;
   }
-  $('#tSym').textContent = t.symbol;
+  patch($('#tSym'), `${logo(t.symbol, { size: 22, name: t.name })}${esc(t.symbol)}`);
 }
 
 function position(sym = S.symbol) {

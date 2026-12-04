@@ -28,10 +28,10 @@ export const CHARACTERS = {
     every: [25, 70], weight: 0.28, maxPos: 4, short: true, stop: 0.07, take: 0.12, politics: 0.15, chat: 0.6,
     pos: { markt: 0.8, staat: -0.6, oeko: -0.4 }, battle: { accept: 0.9, challenge: 1.6, mode: 'arena' },
     say: {
-      buy: ['{s} läuft. Ich bin dabei! 🚀', 'Trend ist dein Freund – {s} gekauft.', 'Wer zögert, verliert. Rein in {s}.'],
+      buy: ['{s} läuft. Ich bin dabei!', 'Trend ist dein Freund – {s} gekauft.', 'Wer zögert, verliert. Rein in {s}.'],
       sell: ['{s} verliert an Schwung – raus und weiter.', 'Gewinne laufen lassen? Nicht bei {s}. Verkauft.'],
       short: ['{s} geht runter, und ich verdiene mit. Short.', 'Der Trend bei {s} zeigt nach unten. Leerverkauf läuft.'],
-      battleWin: ['Zu langsam! 😎', 'Nächstes Mal mehr Risiko wagen.'], battleLose: ['Glück gehabt. Revanche?', 'Der Markt war heute gegen mich.'],
+      battleWin: ['Zu langsam!', 'Nächstes Mal mehr Risiko wagen.'], battleLose: ['Glück gehabt. Revanche?', 'Der Markt war heute gegen mich.'],
     },
   },
   doris: {
@@ -42,7 +42,7 @@ export const CHARACTERS = {
     say: {
       buy: ['{s} zahlt verlässlich Dividende. Ein Stück mehr für die Sammlung.', 'Ruhig bleiben, Qualität kaufen: {s}.'],
       sell: ['Bei {s} nehme ich einen Teil des Gewinns mit. Vorsicht ist die Mutter der Porzellankiste.'],
-      battleWin: ['Langsam, aber sicher. ☕'], battleLose: ['Hektik ist nichts für mich. Gut gespielt!'],
+      battleWin: ['Langsam, aber sicher.'], battleLose: ['Hektik ist nichts für mich. Gut gespielt!'],
     },
   },
   nina: {
@@ -54,7 +54,7 @@ export const CHARACTERS = {
       buy: ['„{n}“ – das ist gut für {s}. Gekauft!', 'Eilmeldung gelesen, {s} gekauft, bevor die anderen aufwachen.'],
       sell: ['„{n}“ – das schadet {s}. Raus bzw. short.', 'Schlechte Nachrichten für {s}. Ich bin auf der anderen Seite.'],
       short: ['„{n}“ – {s} wird leiden. Leerverkauf.'],
-      battleWin: ['Information ist alles. 📰'], battleLose: ['Die Nachrichtenlage war heute zäh.'],
+      battleWin: ['Information ist alles.'], battleLose: ['Die Nachrichtenlage war heute zäh.'],
     },
   },
   kurt: {

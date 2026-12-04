@@ -16,11 +16,11 @@ import { QUESTS } from './progress.js';
 const QUEST_XP = Object.fromEntries([...QUESTS.daily, ...QUESTS.weekly].map((q) => [q.id, q.xp]));
 
 export const GROUPS = {
-  urgent: { label: 'Sofort handeln', icon: '⛔', color: '#ff5d5d' },
-  today: { label: 'Heute fällig', icon: '⏰', color: '#f0b429' },
-  claim: { label: 'Abholen', icon: '🎁', color: '#19c37d' },
-  watch: { label: 'Im Blick behalten', icon: '👀', color: '#8d9ab1' },
-  start: { label: 'Erste Schritte', icon: '👉', color: '#5b9dff' },
+  urgent: { label: 'Sofort handeln', icon: 'urgent', color: '#ff5d5d' },
+  today: { label: 'Heute fällig', icon: 'alarm', color: '#f0b429' },
+  claim: { label: 'Abholen', icon: 'gift', color: '#19c37d' },
+  watch: { label: 'Im Blick behalten', icon: 'eye', color: '#8d9ab1' },
+  start: { label: 'Erste Schritte', icon: 'go', color: '#5b9dff' },
 };
 export const GROUP_ORDER = Object.keys(GROUPS);
 /** Diese Gruppen zählen als „zu tun“ (Zähler im Kopf und an den Menüpunkten) */
@@ -51,7 +51,7 @@ registerTodo('margin', (g, p) => {
     const battle = acc !== p;
     const where = battle ? ' (Battle-Depot)' : '';
     if (acc.locked) {
-      out.push({ id: `locked-${acc.id}`, group: 'urgent', icon: '🔒', title: `Depot gesperrt${where}`,
+      out.push({ id: `locked-${acc.id}`, group: 'urgent', icon: 'lock', title: `Depot gesperrt${where}`,
         detail: 'Das Eigenkapital ist negativ – neue Positionen sind gesperrt, bis das Konto wieder ausgeglichen ist.', target: { view: 'depot' } });
     }
     const hasShort = Object.values(acc.positions ?? {}).some((x) => x.qty < 0);
@@ -59,7 +59,7 @@ registerTodo('margin', (g, p) => {
     const m = g.margin(acc);
     if (m.usage >= 0.8) {
       const u = Math.round(m.usage * 100);
-      out.push({ id: `margin-${acc.id}`, group: 'urgent', icon: '⚠️', title: `Margin-Auslastung ${u} %${where}`,
+      out.push({ id: `margin-${acc.id}`, group: 'urgent', icon: 'warn', title: `Margin-Auslastung ${u} %${where}`,
         detail: u >= 100 ? 'Margin Call: Short-Positionen werden zwangsweise eingedeckt, sobald gehandelt wird.' : 'Ab 100 % deckt die Börse Short-Positionen zwangsweise ein – Shorts reduzieren.',
         target: { view: 'depot' } });
     }
@@ -73,7 +73,7 @@ registerTodo('recalls', (g, p) => {
     for (const r of acc.recalls ?? []) {
       const q = -held(acc, r.symbol);
       if (q <= r.targetShort) continue;
-      out.push({ id: `recall-${acc.id}-${r.symbol}`, group: 'urgent', icon: '📞', title: `Rückruf ${r.symbol}: Short auf ${r.targetShort} Stück reduzieren`,
+      out.push({ id: `recall-${acc.id}-${r.symbol}`, group: 'urgent', icon: 'phone', title: `Rückruf ${r.symbol}: Short auf ${r.targetShort} Stück reduzieren`,
         detail: `Der Leihgeber will Aktien zurück (du bist ${q} Stück short${acc !== p ? ', Battle-Depot' : ''}). Danach deckt die Börse zwangsweise ein.`,
         deadline: r.deadline, target: { view: 'handeln', symbol: r.symbol } });
     }
@@ -88,7 +88,7 @@ registerTodo('takeover', (g, p, ctx) => {
     if (qty <= 0 || (o.tenders?.[p.id] ?? 0) >= qty) continue;
     const s = g.stocks.get(o.target), b = g.stocks.get(o.bidder);
     const left = o.endDay - g.day;
-    out.push({ id: `tender-${o.id}`, group: 'urgent', icon: '🤝', title: `Übernahmeangebot für ${s?.name ?? o.target}: ${fmt(o.price)} € je Aktie`,
+    out.push({ id: `tender-${o.id}`, group: 'urgent', icon: 'handshake', title: `Übernahmeangebot für ${s?.name ?? o.target}: ${fmt(o.price)} € je Aktie`,
       detail: `${b?.name ?? o.bidder} bietet für deine ${qty} Aktien. Andienen oder bewusst behalten – Annahmefrist ${left <= 0 ? 'endet heute' : `noch ${left} Handelstag${left === 1 ? '' : 'e'}`}.`,
       deadline: ctx.dayStart(left), target: { view: 'handeln', symbol: o.target, stab: 'company', anchor: 'tenderQty' } });
   }
@@ -100,18 +100,18 @@ registerTodo('parliament', (g, p, ctx) => {
   const out = [];
   const e = g.pol?.cur;
   if (e && ctx.now < e.endsAt && !(p.id in (e.votes ?? {}))) {
-    out.push({ id: `bill-${e.id}`, group: 'today', icon: '🏛️', title: `Abstimmung im Parlament: ${e.bill.title}`,
+    out.push({ id: `bill-${e.id}`, group: 'today', icon: 'parliament', title: `Abstimmung im Parlament: ${e.bill.title}`,
       detail: 'Deine Stimme kann Kurse bewegen und zählt für Tages- und Wochenaufgaben.', deadline: e.endsAt, target: { view: 'parlament', tab: 'gesetz', anchor: 'plVote' } });
   }
   const nc = g.gov?.noConf;
   if (nc && ctx.now < nc.endsAt && !(p.id in nc.votes)) {
-    out.push({ id: `noconf-${nc.id}`, group: 'today', icon: '🗳️', title: 'Misstrauensvotum: deine Stimme fehlt',
+    out.push({ id: `noconf-${nc.id}`, group: 'today', icon: 'ballot', title: 'Misstrauensvotum: deine Stimme fehlt',
       detail: `${nc.alt.parties.map((id) => g.gov.party(id)?.short ?? id).join('/')} wollen die Regierung ablösen.`, deadline: nc.endsAt, target: { view: 'parlament', tab: 'parteien', anchor: 'plNoConf' } });
   }
   const el = g.gov?.election;
   if (el && !el.done && !(p.id in el.votes) && g.gov.inCampaign()) {
     const soon = el.at - ctx.now < ctx.dayLen;
-    out.push({ id: `election-${g.season.n}`, group: soon ? 'today' : 'watch', icon: '🗳️', title: 'Parlamentswahl: noch nicht gewählt',
+    out.push({ id: `election-${g.season.n}`, group: soon ? 'today' : 'watch', icon: 'ballot', title: 'Parlamentswahl: noch nicht gewählt',
       detail: 'Der Wahlkampf läuft – deine Stimme verschiebt das Ergebnis und damit die Regierung.', deadline: el.at, target: { view: 'parlament', tab: 'parteien' } });
   }
   return out;
@@ -119,39 +119,39 @@ registerTodo('parliament', (g, p, ctx) => {
 
 registerTodo('agm', (g, p, ctx) => (g.agm?.open ?? [])
   .filter((m) => ctx.now < m.endsAt && held(p, m.symbol) > 0 && !m.votes?.[p.id])
-  .map((m) => ({ id: `agm-${m.id}`, group: 'today', icon: '🗳️', title: `Hauptversammlung ${m.name}`,
+  .map((m) => ({ id: `agm-${m.id}`, group: 'today', icon: 'ballot', symbol: m.symbol, title: `Hauptversammlung ${m.name}`,
     detail: `Du hältst ${held(p, m.symbol)} Aktien – stimme über ${m.items.length} Tagesordnungspunkte ab.`, deadline: m.endsAt, target: { view: 'termine', anchor: 'agmCard' } })));
 
 registerTodo('ipo', (g, p, ctx) => (g.ipo?.pending ?? [])
   .filter((x) => x.status === 'signup' && !x.orders?.[p.id])
   .map((x) => {
     const left = x.closeDay - g.day;
-    return { id: `ipo-${x.id}`, group: left <= 1 ? 'today' : 'watch', icon: '🔔', title: `Börsengang ${x.name}: Zeichnungsfrist`,
+    return { id: `ipo-${x.id}`, group: left <= 1 ? 'today' : 'watch', icon: 'rocket', symbol: x.symbol, title: `Börsengang ${x.name}: Zeichnungsfrist`,
       detail: `Preisspanne ${fmt(x.lo)}–${fmt(x.hi)} €. Zeichnen reserviert Kaufkraft bis zur Zuteilung.`, deadline: ctx.dayStart(left), target: { view: 'termine', anchor: 'ipoCard' } };
   }));
 
 registerTodo('predict', (g, p, ctx) => {
   const open = (g.predict?.qs ?? []).filter((q) => q.status === 'open' && ctx.now < q.lockAt && !q.answers?.[p.id]);
   if (!open.length) return [];
-  return [{ id: 'tips', group: 'today', icon: '🎯', title: `${open.length} Prognose-Tipp${open.length === 1 ? '' : 's'} offen`,
+  return [{ id: 'tips', group: 'today', icon: 'target', title: `${open.length} Prognose-Tipp${open.length === 1 ? '' : 's'} offen`,
     detail: 'Tippen bringt Punkte im Tippspiel und zählt für Aufgaben.', count: open.length,
     deadline: Math.min(...open.map((q) => q.lockAt)), target: { view: 'termine', anchor: 'tipCard' } }];
 });
 
 registerTodo('battles', (g, p, ctx) => [...(g.bat?.invites?.values() ?? [])]
   .filter((i) => i.to === p.id && ctx.wall < i.expiresAt)
-  .map((i) => ({ id: `binv-${i.id}`, group: 'today', icon: '⚔️', title: `Battle-Einladung von ${i.fromName}`,
+  .map((i) => ({ id: `binv-${i.id}`, group: 'today', icon: 'swords', title: `Battle-Einladung von ${i.fromName}`,
     detail: `${i.modeName}, ${i.durationMin} Minuten – annehmen oder ablehnen.`, deadline: i.expiresAt, target: { view: 'battles', anchor: 'btLists' } })));
 
 registerTodo('tournaments', (g, p, ctx) => (g.tour?.list ?? [])
   .filter((t) => t.status === 'signup' && ctx.wall < t.signupEndsAt && t.signupEndsAt - ctx.wall < 2 * ctx.dayLen
     && t.players.length < t.size && !t.players.some((x) => x.id === p.id))
-  .map((t) => ({ id: `tour-${t.id}`, group: 'today', icon: '🏆', title: `Turnier-Anmeldung: ${t.name}`,
+  .map((t) => ({ id: `tour-${t.id}`, group: 'today', icon: 'trophy', title: `Turnier-Anmeldung: ${t.name}`,
     detail: `${t.players.length} von ${t.size} Plätzen belegt · ${t.modeName}.`, deadline: t.signupEndsAt, target: { view: 'battles', anchor: 'btTourCard' } })));
 
 registerTodo('clans', (g, p) => {
   if (!g.clubs) return [];
-  return g.clubs.view(p).invites.map((i) => ({ id: `clan-${i.clubId}`, group: 'today', icon: '🛡️', title: `Clan-Einladung: [${i.tag}] ${i.name}`,
+  return g.clubs.view(p).invites.map((i) => ({ id: `clan-${i.clubId}`, group: 'today', icon: 'clan', title: `Clan-Einladung: [${i.tag}] ${i.name}`,
     detail: `${i.members} Mitglied${i.members === 1 ? '' : 'er'} – beitreten oder ablehnen.`, target: { view: 'clans', anchor: 'clMain' } }));
 });
 
@@ -163,7 +163,7 @@ registerTodo('quests', (g, p) => {
   const done = [...list.daily, ...list.weekly].filter((x) => x.done && !x.claimed);
   if (!done.length) return [];
   const xp = done.reduce((a, x) => a + (x.xp ?? 0), 0);
-  return [{ id: 'quests', group: 'claim', icon: '✅', title: `${done.length === 1 ? 'Aufgabe' : `${done.length} Aufgaben`} erledigt: +${xp} XP`,
+  return [{ id: 'quests', group: 'claim', icon: 'check-circle', title: `${done.length === 1 ? 'Aufgabe' : `${done.length} Aufgaben`} erledigt: +${xp} XP`,
     detail: done.map((x) => x.text).join(' · '), count: done.length, claim: true, target: { view: 'fortschritt', tab: 'quests' } }];
 });
 
@@ -171,19 +171,19 @@ registerTodo('achievements', (g, p) => {
   const ids = (p.achNew ?? []).filter((id) => p.achievements.includes(id));
   if (!ids.length) return [];
   const name = (id) => ACHIEVEMENTS[id]?.title ?? id;
-  return [{ id: 'achievements', group: 'claim', icon: '🏅', title: ids.length === 1 ? `Neuer Erfolg: ${name(ids[0])}` : `${ids.length} neue Erfolge`,
+  return [{ id: 'achievements', group: 'claim', icon: 'medal', title: ids.length === 1 ? `Neuer Erfolg: ${name(ids[0])}` : `${ids.length} neue Erfolge`,
     detail: ids.length === 1 ? (ACHIEVEMENTS[ids[0]]?.desc ?? '') : ids.map(name).join(' · '), count: ids.length, claim: true, target: { view: 'fortschritt', tab: 'achievements' } }];
 });
 
 registerTodo('recap', (g, p) => {
   const out = [];
   if (p.recap && p.recapSeen !== p.recap.season) {
-    out.push({ id: 'recap', group: 'claim', icon: '🏁', title: `Saisonrückblick ${p.recap.season}: ${pctTxt(p.recap.returnPct)}`,
+    out.push({ id: 'recap', group: 'claim', icon: 'flag', title: `Saisonrückblick ${p.recap.season}: ${pctTxt(p.recap.returnPct)}`,
       detail: p.recap.rank ? `Rang ${p.recap.rank} von ${p.recap.of}` : 'Sieh dir an, wie deine Saison gelaufen ist.', claim: true, target: { act: 'recap' } });
   }
   const w = p.weekRecap;
   if (w && p.weekRecapSeen !== w.week) {
-    out.push({ id: 'weekRecap', group: 'claim', icon: '🗞️', title: `Wochenrückblick: ${pctTxt(w.pct)}`,
+    out.push({ id: 'weekRecap', group: 'claim', icon: 'news', title: `Wochenrückblick: ${pctTxt(w.pct)}`,
       detail: `Platz ${w.rank} von ${w.of} in dieser Woche.`, claim: true, target: { view: 'termine', anchor: 'planCard' } });
   }
   return out;
@@ -199,14 +199,14 @@ registerTodo('holdings', (g, p, ctx) => {
     const f = s.fund;
     const last = f.quarters?.at(-1);
     if (last && last.day === g.day) {
-      out.push({ id: `earn-${sym}-${g.day}`, group: 'watch', icon: '📊', title: `${s.name}: Quartalszahlen heute`,
+      out.push({ id: `earn-${sym}-${g.day}`, group: 'watch', icon: 'bars', title: `${s.name}: Quartalszahlen heute`,
         detail: `Gewinn je Aktie ${fmt(last.eps)} € (Konsens ${fmt(last.est)} €, ${pctTxt(last.surprise * 100)}).`, target: { view: 'handeln', symbol: sym, stab: 'company' } });
     } else if (f.nextEarningsDay - g.day === 1) {
-      out.push({ id: `earn-${sym}-${f.nextEarningsDay}`, group: 'watch', icon: '📊', title: `${s.name}: Quartalszahlen zum nächsten Handelstag`,
+      out.push({ id: `earn-${sym}-${f.nextEarningsDay}`, group: 'watch', icon: 'bars', title: `${s.name}: Quartalszahlen zum nächsten Handelstag`,
         detail: `Konsens ${fmt(f.consensus)} € je Aktie – du hältst ${pos.qty} Stück.`, deadline: ctx.dayStart(1), target: { view: 'handeln', symbol: sym, stab: 'company' } });
     }
     if (f.exDivDay && f.exDivDay - g.day === 1 && f.pendingDividend > 0) {
-      out.push({ id: `exdiv-${sym}-${f.exDivDay}`, group: 'watch', icon: '💶', title: `${sym} ex Dividende zum nächsten Handelstag`,
+      out.push({ id: `exdiv-${sym}-${f.exDivDay}`, group: 'watch', icon: 'euro', title: `${sym} ex Dividende zum nächsten Handelstag`,
         detail: `${fmt(f.pendingDividend)} € je Aktie${pos.qty < 0 ? ' – als Leerverkäufer zahlst du sie' : ''}. Ruhende Orders in ${sym} werden am Ex-Tag gelöscht.`,
         deadline: ctx.dayStart(1), target: { view: 'handeln', symbol: sym, stab: 'company' } });
     }
@@ -215,7 +215,7 @@ registerTodo('holdings', (g, p, ctx) => {
 });
 
 registerTodo('alerts', (g, p) => (p.alertHits ?? []).filter((a) => a.day === g.day)
-  .map((a) => ({ id: `alert-${a.id}`, group: 'watch', icon: '🔔', title: `Kursalarm ${a.symbol}: ${fmt(a.price)} €`,
+  .map((a) => ({ id: `alert-${a.id}`, group: 'watch', icon: 'bell', title: `Kursalarm ${a.symbol}: ${fmt(a.price)} €`,
     detail: `${a.dir === 'above' ? 'Über' : 'Unter'} deine Marke von ${fmt(a.target)} € ${a.dir === 'above' ? 'gestiegen' : 'gefallen'}.`, target: { view: 'handeln', symbol: a.symbol } })));
 
 registerTodo('orders', (g, p, ctx) => {
@@ -224,7 +224,7 @@ registerTodo('orders', (g, p, ctx) => {
     for (const o of s.book.openOrdersOf(p.id)) if (o.tif === 'day' || (o.expireAt && o.expireAt <= ctx.closeAt)) n++;
   }
   if (!n) return [];
-  return [{ id: 'orders-day', group: 'watch', icon: '⌛', title: `${n} Order${n === 1 ? '' : 's'} verfall${n === 1 ? 't' : 'en'} bei Handelsschluss`,
+  return [{ id: 'orders-day', group: 'watch', icon: 'hourglass', title: `${n} Order${n === 1 ? '' : 's'} verfall${n === 1 ? 't' : 'en'} bei Handelsschluss`,
     detail: 'Tagesgültige Orders werden nach der Schlussauktion gelöscht – bei Bedarf neu aufgeben oder länger gültig machen.', count: n, deadline: ctx.closeAt, target: { view: 'depot' } }];
 });
 
@@ -235,7 +235,7 @@ registerTodo('strikes', (g, p) => {
   for (const st of strikes) {
     const mine = Object.entries(p.positions ?? {}).filter(([sym, x]) => x.qty && g.stocks.get(sym)?.sector === st.sector).map(([sym]) => sym);
     if (!mine.length) continue;
-    out.push({ id: `strike-${st.sector}-${st.until}`, group: 'watch', icon: '✊', title: `Streik in deiner Branche: ${mine.join(', ')}`,
+    out.push({ id: `strike-${st.sector}-${st.until}`, group: 'watch', icon: 'sign', title: `Streik in deiner Branche: ${mine.join(', ')}`,
       detail: 'Streiks drücken die Kurse der Branche, bis es eine Einigung gibt.', target: { view: 'parlament', tab: 'volk' } });
   }
   return out;
@@ -250,23 +250,23 @@ registerTodo('start', (g, p) => {
   const orders = [...g.stocks.values()].reduce((a, s) => a + s.book.openOrdersOf(p.id).length, 0);
   const cond = g.ex.condOrders.filter((c) => c.accountId === p.id).length;
   const min = g.cfg.minTradesRanked ?? 5;
-  if (p.novice) out.push({ id: 'tutorial', group: 'start', icon: '🎓', title: 'Einführung ansehen', detail: 'Zwei Minuten Rundgang: Börsenuhr, Markt, Order und Depot.', target: { act: 'tutorial' }, btn: 'Starten' });
+  if (p.novice) out.push({ id: 'tutorial', group: 'start', icon: 'cap', title: 'Einführung ansehen', detail: 'Zwei Minuten Rundgang: Börsenuhr, Markt, Order und Depot.', target: { act: 'tutorial' }, btn: 'Starten' });
   if (!trades && !orders && !positions.length) {
-    out.push({ id: 'firstTrade', group: 'start', icon: '🛒', title: 'Dein erster Kauf',
+    out.push({ id: 'firstTrade', group: 'start', icon: 'cart', title: 'Dein erster Kauf',
       detail: `Kaufe ein paar Aktien, z. B. 10 Stück eines Werts aus dem Markt.${g.market.phase !== 'continuous' ? ' Gerade läuft kein fortlaufender Handel – die Order wird für die nächste Auktion gesammelt.' : ''}`,
       target: { view: 'handeln' }, btn: 'Zum Orderticket' });
   }
   if (positions.some((x) => x.qty > 0) && !cond) {
-    out.push({ id: 'stop', group: 'start', icon: '🛡️', title: 'Position absichern',
+    out.push({ id: 'stop', group: 'start', icon: 'shield-check', title: 'Position absichern',
       detail: 'Lege einen Stop-Loss an (Handeln → Ordertyp Stop-Loss) – das ist auch eine Tagesaufgabe.', target: { view: 'depot' }, btn: 'Zum Depot' });
   }
   if (trades > 0 && trades < min) {
-    out.push({ id: 'rank', group: 'start', icon: '🏁', title: `Noch ${min - trades} Trade${min - trades === 1 ? '' : 's'} bis zur Rangliste`,
+    out.push({ id: 'rank', group: 'start', icon: 'flag', title: `Noch ${min - trades} Trade${min - trades === 1 ? '' : 's'} bis zur Rangliste`,
       detail: `In die Wertung kommt, wer mindestens ${min} Trades hat.`, target: { view: 'handeln' }, btn: 'Weiter handeln' });
   }
   const b = g.bat;
   if (b && trades > 0 && !b.active(p.id) && !b.list.some((x) => x.a === p.id || x.b === p.id)) {
-    out.push({ id: 'battle', group: 'start', icon: '⚔️', title: 'Lust auf ein Duell?',
+    out.push({ id: 'battle', group: 'start', icon: 'swords', title: 'Lust auf ein Duell?',
       detail: 'Ein Schnell-Battle gegen den Index-Bot dauert nur ein paar Minuten.', target: { view: 'battles' }, btn: 'Zu den Battles' });
   }
   return out;

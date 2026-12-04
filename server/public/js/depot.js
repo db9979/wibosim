@@ -5,6 +5,7 @@ import { toast, ask, gl } from './ui.js';
 import { prefill } from './trade.js';
 import { pendingFor, pendingRowDepot } from './pending.js';
 import { esc, $, int, num, eur, pct, chg, chgEur, frac, dirCls, countdown, now, when, dateY, time, patch, meter } from './util.js';
+import { logo } from './logos.js';
 
 let depotAcc = 'main';
 let journalOpen = false;
@@ -32,7 +33,7 @@ function render() {
 
   const pos = p.positions ?? [];
   const posRows = pos.map((x) => `<tr>
-    <td><button type="button" class="sym-btn" data-act="sym" data-sym="${esc(x.symbol)}"><b>${esc(x.symbol)}</b></button>${x.short ? ' <span class="badge-s short">Short</span>' : ''}</td>
+    <td><button type="button" class="sym-btn has-logo" data-act="sym" data-sym="${esc(x.symbol)}">${logo(x.symbol, { size: 26 })}<b>${esc(x.symbol)}</b></button>${x.short ? ' <span class="badge-s short">Short</span>' : ''}</td>
     <td class="num">${int(x.qty)}</td><td class="num">${num(x.avgCost)}</td><td class="num">${num(x.last)}</td>
     <td class="num">${eur(x.value)}</td><td class="num">${chgEur(x.pnl)}<small class="block">${chg(x.pnlPct)}</small></td>
     <td class="num">${chg(x.dayChange)}</td><td class="num">${x.short ? frac(x.borrowRate, 1) : '–'}</td>

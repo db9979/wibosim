@@ -5,6 +5,7 @@ import { toast, ask, openModal } from './ui.js';
 import { initTheme, setTheme } from './theme.js';
 import { initVersion } from './version.js';
 import { esc, $, $$, int, num, eur, frac, when, dateY, countdown, ago, chg } from './util.js';
+import { icon } from './icons.js';
 
 let sec = 'overview';
 let ov = null;          // Übersicht
@@ -337,7 +338,7 @@ function rivalsHtml() {
       Anzahl, Auffüllen, Ligen und Verhalten stellst du unter <button type="button" class="btn ghost small" data-sec="settings">Einstellungen → Rivalen</button> ein.</p>
     ${r.list.length ? `<div class="scroll-x"><table><thead><tr><th>Rivale</th><th>Charakter</th><th>Status</th><th class="num">Rendite</th><th class="num">Trades</th><th>Partei</th></tr></thead><tbody>
       ${r.list.map((x) => `<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.title)}</td><td>${x.active ? (x.inBattle ? '<span class="badge-s earn">im Battle</span>' : '<span class="online">● aktiv</span>') : '<span class="muted">pausiert</span>'}</td>
-        <td class="num">${chg(x.returnPct)}</td><td class="num">${int(x.trades)}</td><td>${esc(x.party ?? '–')}</td></tr>${x.view?.note ? `<tr class="sub-row"><td colspan="6" class="small muted">💭 ${esc(x.view.note)} <span class="muted">· Stimmung ${num(x.view.mood, 1)} · Risiko ${num(x.view.risk, 1)}${Object.keys(x.view.sectors ?? {}).length ? ` · ${esc(Object.entries(x.view.sectors).map(([k, v]) => `${ov.sectors?.[k] ?? k} ${v > 0 ? '+' : ''}${num(v, 1)}`).join(', '))}` : ''}${Object.keys(x.view.assets ?? {}).length ? ` · ${esc(Object.entries(x.view.assets).map(([k, v]) => `${k} ${v > 0 ? '+' : ''}${num(v, 1)}`).join(', '))}` : ''}</span></td></tr>` : ''}`).join('')}</tbody></table></div>` : '<p class="muted">Noch keine Rivalen angelegt.</p>'}
+        <td class="num">${chg(x.returnPct)}</td><td class="num">${int(x.trades)}</td><td>${esc(x.party ?? '–')}</td></tr>${x.view?.note ? `<tr class="sub-row"><td colspan="6" class="small muted">${icon('chat')} ${esc(x.view.note)} <span class="muted">· Stimmung ${num(x.view.mood, 1)} · Risiko ${num(x.view.risk, 1)}${Object.keys(x.view.sectors ?? {}).length ? ` · ${esc(Object.entries(x.view.sectors).map(([k, v]) => `${ov.sectors?.[k] ?? k} ${v > 0 ? '+' : ''}${num(v, 1)}`).join(', '))}` : ''}${Object.keys(x.view.assets ?? {}).length ? ` · ${esc(Object.entries(x.view.assets).map(([k, v]) => `${k} ${v > 0 ? '+' : ''}${num(v, 1)}`).join(', '))}` : ''}</span></td></tr>` : ''}`).join('')}</tbody></table></div>` : '<p class="muted">Noch keine Rivalen angelegt.</p>'}
     ${mindHtml(r)}
     ${r.removed?.length ? `<p class="small">${int(r.removed.length)} gelöschte Rivalen werden nicht neu angelegt. <button type="button" class="btn ghost small" data-a="rivalsRestore">Wieder zulassen</button></p>` : ''}
     <p class="muted small">Rivalen löschen, zurücksetzen oder sperren: unter „Spieler“ (Kennzeichen „KI“).</p>
@@ -554,8 +555,8 @@ function bugsHtml() {
     : '<p class="small"><b>E-Mail ist nicht eingerichtet</b> – Berichte erscheinen nur hier. SMTP unter Einstellungen → E-Mail eintragen.</p>';
   return `<div class="card"><h2 class="card-h">Fehlerberichte <button type="button" class="btn ghost small" data-a="bugReload">Aktualisieren</button></h2><div class="body">${mail}
     ${bugs.list.length ? `<div class="scroll-x"><table><thead><tr><th>Zeit</th><th>Art</th><th>Von</th><th>Beschreibung</th><th class="num">Fehler</th><th>Status</th><th><span class="sr">Aktion</span></th></tr></thead><tbody>
-      ${bugs.list.map((b) => `<tr class="${b.done ? 'muted' : ''}"><td>${when(b.ts)}</td><td>${esc(b.kindLabel)}</td><td>${esc(b.player ?? '–')}</td><td>${esc(b.text.slice(0, 120))}${b.text.length > 120 ? ' …' : ''}${b.screenshot ? ' 🖼️' : ''}</td>
-        <td class="num">${int(b.errors)}</td><td>${b.done ? 'erledigt' : 'offen'}${b.mailed ? ' · ✉️' : ''}</td>
+      ${bugs.list.map((b) => `<tr class="${b.done ? 'muted' : ''}"><td>${when(b.ts)}</td><td>${esc(b.kindLabel)}</td><td>${esc(b.player ?? '–')}</td><td>${esc(b.text.slice(0, 120))}${b.text.length > 120 ? ' …' : ''}${b.screenshot ? ` ${icon('image', { label: 'mit Screenshot' })}` : ''}</td>
+        <td class="num">${int(b.errors)}</td><td>${b.done ? 'erledigt' : 'offen'}${b.mailed ? ` · ${icon('mail', { label: 'per E-Mail gemeldet' })}` : ''}</td>
         <td><button type="button" class="btn small" data-a="bugShow" data-id="${esc(b.id)}">Ansehen</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Keine Fehlerberichte – sehr gut!</p>'}
   </div></div>`;
 }

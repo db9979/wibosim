@@ -5,7 +5,8 @@ import { pct, eur, num, move } from './mailtpl.js';
 import { GROUPS } from './todo.js';
 
 const UNSUB = (what) => `Du erhältst den ${what}, weil du ihn im Profil abonniert hast – abbestellen unter Profil → Benachrichtigungen.`;
-const CAL_ICON = { earnings: '📊', exdiv: '💶', macro: '📈', cb: '🏦', agm: '🗳', ipo: '🔔' };
+// Mails: farbiger Punkt je Terminart statt Icon (SVG/Emojis werden in Mailprogrammen uneinheitlich dargestellt)
+const CAL_DOT = { earnings: '#6ea8ff', exdiv: '#19c37d', macro: '#a78bfa', cb: '#d6ad4c', agm: '#f472b6', ipo: '#22d3ee' };
 const timeOf = (ts, tz) => new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', timeZone: tz });
 
 /** Größte Gewinner/Verlierer unter den Aktien */
@@ -30,7 +31,7 @@ export function todoBlock(g, p, max = 8) {
   return {
     type: 'list', title: 'Heute für dich zu tun', empty: 'Nichts Dringendes – alles erledigt. Ein guter Tag, um in Ruhe den Markt zu sichten.',
     items: items.map((it) => ({
-      icon: it.icon ?? GROUPS[it.group].icon, dot: GROUPS[it.group].color, text: it.title,
+      icon: '●', dot: GROUPS[it.group].color, text: it.title,
       meta: [GROUPS[it.group].label, deadlineText(it.deadline, now, tz)].filter(Boolean).join(' · '),
     })),
   };
@@ -59,7 +60,7 @@ export function morningMail(g, p) {
       ] },
       todoBlock(g, p),
       { type: 'list', title: 'Heute im Kalender', empty: 'Keine Termine – ein Tag für Chartleser.',
-        items: b.today.slice(0, 8).map((e) => ({ icon: CAL_ICON[e.kind] ?? '•', text: e.title, meta: [e.ts ? timeOf(e.ts, tz) : '', e.detail].filter(Boolean).join(' · ') })) },
+        items: b.today.slice(0, 8).map((e) => ({ icon: '●', dot: CAL_DOT[e.kind] ?? '#8d9ab1', text: e.title, meta: [e.ts ? timeOf(e.ts, tz) : '', e.detail].filter(Boolean).join(' · ') })) },
       { type: 'list', title: 'Nachrichtenlage seit Handelsschluss', empty: 'Keine neuen Meldungen.',
         items: b.news.slice(0, 6).map((n) => ({ icon: (n.sentiment ?? 0) > 0.1 ? '▲' : (n.sentiment ?? 0) < -0.1 ? '▼' : '■', dot: (n.sentiment ?? 0) > 0.1 ? '#19c37d' : (n.sentiment ?? 0) < -0.1 ? '#ff5d5d' : '#8d9ab1', text: n.title, meta: n.source })) },
       hold.length ? { type: 'table', title: 'Dein Depot vor der Eröffnung', head: ['Wert', 'Stück', 'Schluss', 'Vorbörslich'], align: ['l', 'r', 'r', 'r'],
