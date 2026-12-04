@@ -5,7 +5,7 @@ import { S, sub, changed, loggedIn } from './js/state.js';
 import { api, connect, on, request, getToken, setToken, conn, reconnectNow } from './js/net.js';
 import { toast, openModal, closeAllModals, browserNotify, afterHistory } from './js/ui.js';
 import { initNavFit, navFitCurrent } from './js/navfit.js';
-import { esc, $, $$, num, int, eur, pct, chg, countdown, now, when, syncClock, store, setRivals } from './js/util.js';
+import { esc, $, $$, num, int, eur, pct, chg, countdown, now, when, time, syncClock, store, setRivals } from './js/util.js';
 import { initTrade, selectSymbol, subscribe, loadCompany, loadChart, tradeHooks, consumeFill, fillText } from './js/trade.js';
 import { playConfirm } from './js/sound.js';
 import { initDepot, showDepot } from './js/depot.js';
@@ -152,6 +152,31 @@ function renderHeader() {
   tickClock();
 }
 
+// Abend-/Wochenendhandel: kompaktes Band mit Bild, aufklappbar, für den Rest des Abends/Tages schließbar
+const ahKey = (m) => { const d = new Date(m.afterEndsAt); return `ahHide.${m.after}.${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+function afterBanner(ban, m) {
+  if (store.get(ahKey(m))) { ban.hidden = true; return; }
+  ban.hidden = false;
+  ban.classList.add('ah');
+  const wk = m.after === 'weekend';
+  const name = wk ? 'Wochenendhandel' : 'Abendhandel';
+  const sig = `${m.after}|${m.afterEndsAt}|${when(m.afterEndsAt)}`;
+  if (ban._t === sig) return;
+  ban._t = sig;
+  ban.innerHTML = `${art(wk ? 'weekend' : 'moon', { cls: 'ah-art' })}
+    <details class="ah-more"><summary><span class="ah-line"><b>${name} bis ${time(m.afterEndsAt)}</b><span class="ah-short"> – sofort handeln mit dem Market Maker</span><span class="ah-desk"> · breitere Spanne, begrenzte Stückzahl</span></span><span class="ah-tg" aria-hidden="true">${icon('back', { size: 14, cls: 'ah-chev' })}</span><span class="sr">Details</span></summary>
+      <p><b>${name} geöffnet</b> bis ${when(m.afterEndsAt)}: Aktien, Anleihen, Rohstoffe und Devisen handelst du jetzt sofort mit dem Market Maker – mit breiterer Spanne und begrenzter Stückzahl. Normale Orders werden für die Eröffnungsauktion gesammelt. <button type="button" class="linkish" data-act="view" data-view="termine">Tippspiel &amp; Termine</button></p></details>
+    <button type="button" class="ah-x" data-ahhide aria-label="Hinweis zum ${name} für heute ausblenden" title="Für heute ausblenden">${icon('close', { size: 16 })}</button>`;
+  if (!ban._ahBound) {
+    ban._ahBound = true;
+    ban.addEventListener('click', (e) => {
+      if (!e.target.closest('[data-ahhide]') || !S.market?.after) return;
+      store.set(ahKey(S.market), 1);
+      ban.hidden = true;
+    });
+  }
+}
+
 function tickClock() {
   const m = S.market;
   if (m) {
@@ -171,11 +196,11 @@ function tickClock() {
     $('#hSeason').textContent = m.season ? `endet in ${countdown(m.season.endsAt - now())}` : '–';
     if (m.politics?.electionAt && m.politics.electionAt > now()) $('#govSub').textContent = `Wahl in ${countdown(m.politics.electionAt - now())}`;
     const ban = $('#marketBanner');
-    if (m.phase === 'closed' || m.phase === 'preopen') {
+    if (m.phase === 'closed' && m.after && m.afterEndsAt > now()) afterBanner(ban, m);
+    else if (m.phase === 'closed' || m.phase === 'preopen') {
       ban.hidden = false;
-      const txt = m.phase === 'closed' && m.after
-        ? `<b>${m.after === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'} geöffnet</b> bis ${when(m.afterEndsAt)}: Aktien, Anleihen, Rohstoffe und Devisen handelst du jetzt sofort mit dem Market Maker – mit breiterer Spanne und begrenzter Stückzahl. Normale Orders werden für die Eröffnungsauktion gesammelt. <button type="button" class="linkish" data-act="view" data-view="termine">Tippspiel &amp; Termine</button>`
-        : m.phase === 'closed'
+      ban.classList.remove('ah');
+      const txt = m.phase === 'closed'
         ? `<b>Börse geschlossen.</b> ${nextOpen ? `Vorbörse ${when(m.nextPreOpen)}, Eröffnungsauktion ${when(nextOpen)} (in ${countdown(nextOpen - now())})` : `Nächste Vorbörse ${when(m.nextPreOpen)} (in ${countdown(m.nextPreOpen - now())})`}. Orders werden für die Eröffnung gesammelt – Depot, Kalender, Briefing und Kommentare funktionieren wie gewohnt.`
         : `<b>Vorbörse.</b> Eröffnungsauktion ${when(m.openAt)}. Orders werden gesammelt. <button type="button" class="linkish" data-act="view" data-view="termine">Morgenbriefing lesen</button>`;
       if (ban._t !== txt) { ban.innerHTML = txt; ban._t = txt; }

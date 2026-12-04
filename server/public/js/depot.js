@@ -6,8 +6,9 @@ import { toast, ask, gl } from './ui.js';
 import { prefill } from './trade.js';
 import { pendingFor, pendingRowDepot } from './pending.js';
 import { derivDepotHtml } from './derivs.js';
-import { esc, $, int, num, eur, pct, chg, chgEur, frac, dirCls, countdown, now, when, dateY, time, patch, meter, store } from './util.js';
+import { esc, $, int, num, eur, pct, chg, chgEur, frac, dirCls, countdown, now, when, dateY, time, patch, store } from './util.js';
 import { logo } from './logos.js';
+import { icon } from './icons.js';
 
 const ACCS = ['main', 'battle', 'fund'];
 // Gewähltes Depot (auch nach dem Neuladen). Ist es gerade nicht da (Battle/Fonds noch nicht geladen
@@ -46,6 +47,110 @@ function taxHtml(p) {
   </div></div>`;
 }
 
+// ---------------------------------------------------------------- Grafik: Kopfbereich, Aufteilung, Kacheln
+let gid = 0;
+const KIND_LABEL = { stock: 'Aktien', etf: 'ETFs', bond: 'Anleihen', commodity: 'Rohstoffe', fx: 'Devisen', crypto: 'Krypto' };
+const SEG_ORDER = ['cash', 'stock', 'etf', 'bond', 'commodity', 'fx', 'crypto', 'deriv', 'fund', 'short'];
+const SEG_LABEL = { cash: 'Bargeld', ...KIND_LABEL, deriv: 'Hebelprodukte', fund: 'Fondsanteile', short: 'Short' };
+
+/** Aufteilung des Depots nach Anlageklassen (Beträge als Absolutwerte, nur vorhandene Teile) */
+function allocation(p) {
+  const sum = Object.fromEntries(SEG_ORDER.map((k) => [k, 0]));
+  sum.cash = Math.max(0, p.cash ?? 0);
+  for (const x of p.positions ?? []) {
+    const v = Math.abs(x.value ?? 0);
+    if (x.short) { sum.short += v; continue; }
+    const k = S.tickerMap?.get(x.symbol)?.kind ?? 'stock';
+    sum[KIND_LABEL[k] ? k : 'stock'] += v;
+  }
+  sum.deriv = Math.max(0, p.derivValue ?? 0);
+  sum.fund = Math.max(0, p.fundValue ?? 0);
+  const total = SEG_ORDER.reduce((a, k) => a + sum[k], 0);
+  return { total, segs: SEG_ORDER.filter((k) => sum[k] > 0.005).map((k) => ({ k, v: sum[k], f: total ? sum[k] / total : 0 })) };
+}
+
+/** Ring (Donut) mit Legende */
+function donutHtml(p) {
+  const { total, segs } = allocation(p);
+  if (!total) return '';
+  const R = 15.9155;   // Umfang 100
+  let off = 25;        // Start oben
+  const gap = segs.length > 1 ? 0.6 : 0;
+  const arcs = segs.map((s) => {
+    const len = Math.max(0.0001, s.f * 100 - gap);
+    const a = `<circle class="dpc-${s.k}" cx="21" cy="21" r="${R}" stroke-dasharray="${len.toFixed(3)} ${(100 - len).toFixed(3)}" stroke-dashoffset="${off.toFixed(3)}"/>`;
+    off -= s.f * 100;
+    return a;
+  }).join('');
+  const invested = 1 - (segs.find((s) => s.k === 'cash')?.f ?? 0);
+  const desc = segs.map((s) => `${SEG_LABEL[s.k]} ${frac(s.f, 0)}`).join(', ');
+  return `<div class="dp-alloc">
+    <svg class="dp-donut" viewBox="0 0 42 42" role="img" aria-label="Aufteilung: ${esc(desc)}" focusable="false">
+      <circle class="dp-donut-bg" cx="21" cy="21" r="${R}"/>${arcs}
+      <text x="21" y="21.4" class="dp-donut-v">${frac(invested, 0)}</text><text x="21" y="26.4" class="dp-donut-l">investiert</text>
+    </svg>
+    <ul class="dp-legend" aria-hidden="true">${segs.map((s) => `<li class="dpc-${s.k}"><i></i><span>${SEG_LABEL[s.k]}</span><b class="num">${frac(s.f, 0)}</b><small class="num">${eur(s.v, 0)}</small></li>`).join('')}</ul>
+  </div>`;
+}
+
+/** Wertverlauf als Fläche (Punkte: Depotwert je Handelsschluss, dazu der aktuelle Wert) */
+function sparkHtml(p) {
+  const h = p.eqHist ?? [];
+  if (!h.length) return '';
+  const vals = [...(h.length < 120 ? [p.startCash] : []), ...h, p.equity].filter(Number.isFinite);
+  if (vals.length < 2) return '';
+  const W = 300, H = 84, pad = 6;
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  const span = Math.max(hi - lo, Math.abs(hi) * 0.004, 1);
+  lo -= span * 0.08; hi += span * 0.08;
+  const X = (i) => (i / (vals.length - 1)) * W;
+  const Y = (v) => pad + (1 - (v - lo) / (hi - lo)) * (H - 2 * pad);
+  const pts = vals.map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`);
+  const up = vals.at(-1) >= vals[0];
+  const id = `dpg${++gid}`;
+  const base = p.startCash >= lo && p.startCash <= hi ? `<path class="dp-spark-base" d="M0 ${Y(p.startCash).toFixed(1)}H${W}"/>` : '';
+  const label = `Depotwert-Verlauf über ${int(vals.length - 1)} Handelstage: von ${eur(vals[0], 0)} auf ${eur(vals.at(-1), 0)}`;
+  return `<figure class="dp-spark ${up ? 'up' : 'down'}">
+    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(label)}" focusable="false">
+      <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity=".32"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
+      ${base}<path d="M0,${H} L${pts.join(' L')} L${W},${H}Z" fill="url(#${id})"/>
+      <polyline class="dp-spark-l" points="${pts.join(' ')}"/>
+    </svg>
+    <figcaption class="muted small"><span>Verlauf · ${int(vals.length - 1)} Handelstage</span><span class="num">Tief ${eur(Math.min(...vals), 0)} · Hoch ${eur(Math.max(...vals), 0)}</span></figcaption>
+  </figure>`;
+}
+
+/** Kleine Kennzahl-Kachel mit farbigem Symbol */
+const tile = (ic, tone, label, value, sub = '') => `<div class="dp-tile t-${tone}"><span class="dp-ti">${icon(ic, { size: 18 })}</span><div><small>${label}</small><b>${value}</b>${sub ? `<small class="dp-ts">${sub}</small>` : ''}</div></div>`;
+
+function rankTile(p) {
+  if (p.kind !== 'main') return '';
+  if (!p.rank) return `<div class="dp-tile dp-rank t-gold off"><span class="dp-ti">${icon('trophy', { size: 18 })}</span><div><small>Rang</small><b class="small">noch nicht gewertet</b><small class="dp-ts">mind. ${int(p.minTradesRanked)} Trades (${int(p.trades)} bisher)</small></div></div>`;
+  const r = p.rank.rank;
+  return `<div class="dp-tile dp-rank t-gold${r <= 3 ? ` r${r}` : ''}"><span class="dp-ti">${icon('trophy', { size: 20 })}</span><div><small>Rang</small><b><span class="dp-rank-n">${int(r)}.</span> <span class="muted small">von ${int(p.rank.of)}</span></b></div></div>`;
+}
+
+/** Margin-Auslastung als Balken mit Ampel */
+function marginHtml(p, usage) {
+  const lvl = usage >= 0.8 ? 'red' : usage >= 0.5 ? 'yellow' : 'green';
+  const word = { green: 'entspannt', yellow: 'erhöht', red: 'kritisch' }[lvl];
+  const w = Math.max(0, Math.min(1, usage)) * 100;
+  return `<div class="dp-margin m-${lvl}">
+    <div class="dp-margin-h"><span>${gl('Margin')}-Auslastung</span>
+      <span class="dp-ampel" role="img" aria-label="Ampel: ${word}"><i class="a-g"></i><i class="a-y"></i><i class="a-r"></i></span>
+      <b class="num">${frac(usage, 0)}</b><span class="dp-margin-w">${word}</span></div>
+    <div class="dp-mbar" role="progressbar" aria-label="Margin-Auslastung" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(w)}"><div style="width:${w.toFixed(1)}%"></div><i style="left:50%"></i><i style="left:80%"></i></div>
+    <div class="muted small">Long ${eur(p.longValue, 0)} · Short ${eur(p.shortValue, 0)} · Short-Kapazität ${eur(p.shortCapacity, 0)}</div>
+  </div>`;
+}
+
+/** Schmaler G/V-Balken (Mitte = 0, voll bei ±40 %) */
+function pnlBar(x) {
+  const v = Math.max(-1, Math.min(1, (x.pnlPct ?? 0) / 40));
+  const w = Math.abs(v) * 50;
+  return `<span class="dp-pbar ${v >= 0 ? 'up' : 'down'}" aria-hidden="true"><i style="left:${(v >= 0 ? 50 : 50 - w).toFixed(1)}%;width:${Math.max(w, 1).toFixed(1)}%"></i></span>`;
+}
+
 function render() {
   const el = $('#v-depot');
   if (!loggedIn()) { patch(el, '<div class="card page"><div class="body"><p>Bitte <button type="button" class="linkish" data-act="login">anmelden</button>, um dein Depot zu sehen. Jeder startet mit Spielgeld.</p></div></div>'); return; }
@@ -53,9 +158,6 @@ function render() {
   const p = depotAcc === 'battle' ? S.battlePortfolio : depotAcc === 'fund' ? S.fundPortfolio : S.portfolio;
   if (!p) { patch(el, '<p class="muted pad">Lade Depot …</p>'); return; }
   const usage = p.marginUsage ?? 0;
-  const mcls = usage >= 0.8 ? 'hi' : usage >= 0.5 ? 'mid' : '';
-  const rank = p.kind === 'main'
-    ? (p.rank ? `<b>${int(p.rank.rank)}</b> von ${int(p.rank.of)}` : `<span class="muted">noch nicht in der Wertung: mind. ${int(p.minTradesRanked)} Trades (${int(p.trades)} bisher)</span>`) : '–';
   const warn = [];
   if (p.locked) warn.push('<div class="banner-in down-b" role="alert"><b>Depot gesperrt:</b> Das Eigenkapital ist negativ. Nur das Abbauen von Positionen ist erlaubt – ggf. hilft ein Nachschuss durch die Spielleitung.</div>');
   if (usage >= 0.8) warn.push(`<div class="banner-in down-b" role="alert"><b>Margin kritisch (${frac(usage, 0)}):</b> Ab 100 % droht die Zwangsglattstellung. Short-Positionen reduzieren oder Liquidität erhöhen.</div>`);
@@ -63,12 +165,21 @@ function render() {
   for (const r of p.recalls ?? []) warn.push(`<div class="banner-in down-b" role="alert"><b>Rückruf ${esc(r.symbol)}:</b> Leihgeber fordern Aktien zurück. Short-Position bis <b>${when(r.deadline)}</b> (noch <span class="cd" data-until="${r.deadline}">${countdown(r.deadline - now())}</span>) auf höchstens ${int(r.targetShort)} St. reduzieren, sonst wird zwangsweise eingedeckt.</div>`);
 
   const pos = p.positions ?? [];
+  const eqBase = Math.max(1, Math.abs(p.equity ?? 0));
   const posRows = pos.map((x) => `<tr>
     <td><button type="button" class="sym-btn has-logo" data-act="sym" data-sym="${esc(x.symbol)}">${logo(x.symbol, { size: 26 })}<b>${esc(x.symbol)}</b></button>${x.short ? ' <span class="badge-s short">Short</span>' : ''}</td>
     <td class="num">${int(x.qty)}</td><td class="num">${num(x.avgCost)}</td><td class="num">${num(x.last)}</td>
-    <td class="num">${eur(x.value)}</td><td class="num">${chgEur(x.pnl)}<small class="block">${chg(x.pnlPct)}</small></td>
+    <td class="num">${eur(x.value)}<small class="block muted">${frac(Math.abs(x.value) / eqBase, 1)} vom Depot</small></td><td class="num dp-pnl">${chgEur(x.pnl)}<small class="block">${chg(x.pnlPct)}</small>${pnlBar(x)}</td>
     <td class="num">${chg(x.dayChange)}</td><td class="num">${x.short ? frac(x.borrowRate, 1) : '–'}</td>
     <td><div class="row-actions"><button type="button" class="btn ghost small" data-act="posTrade" data-sym="${esc(x.symbol)}">Handeln</button><button type="button" class="btn ghost small" data-act="posClose" data-sym="${esc(x.symbol)}" data-qty="${x.qty}" data-k="close-${esc(x.symbol)}">${x.short ? 'Eindecken' : 'Verkaufen'}</button></div></td></tr>`).join('');
+  // Handy: Positionen als Karten statt breiter Tabelle (per CSS umgeschaltet)
+  const posCards = pos.map((x) => `<li class="dp-pc${x.short ? ' is-short' : ''}">
+    <div class="dp-pc-top"><button type="button" class="sym-btn has-logo" data-act="sym" data-sym="${esc(x.symbol)}">${logo(x.symbol, { size: 32 })}<b>${esc(x.symbol)}</b></button>${x.short ? '<span class="badge-s short">Short</span>' : ''}
+      <span class="dp-pc-val"><b class="num">${eur(x.value)}</b><small class="muted">${frac(Math.abs(x.value) / eqBase, 1)} vom Depot</small></span></div>
+    <div class="dp-pc-mid"><span class="muted small num">${int(x.qty)} St. · Ø ${num(x.avgCost)} → ${num(x.last)}</span><span class="num dp-pc-pnl">${chgEur(x.pnl)} <small>${chg(x.pnlPct)}</small></span></div>
+    ${pnlBar(x)}
+    <div class="dp-pc-bot"><span class="small">Heute ${chg(x.dayChange)}${x.short ? ` · Leihzins ${frac(x.borrowRate, 1)}` : ''}</span>
+      <span class="row-actions"><button type="button" class="btn ghost small" data-act="posTrade" data-sym="${esc(x.symbol)}">Handeln</button><button type="button" class="btn ghost small" data-act="posClose" data-sym="${esc(x.symbol)}" data-qty="${x.qty}" data-k="mclose-${esc(x.symbol)}">${x.short ? 'Eindecken' : 'Verkaufen'}</button></span></div></li>`).join('');
   const ordRows = pendingFor(depotAcc, p).map(pendingRowDepot).join('') + (p.orders ?? []).map((o) => `<tr>
     <td>${esc(o.symbol)}</td><td class="${o.side === 'buy' ? 'up' : 'down'}">${o.side === 'buy' ? '▲ Kauf' : '▼ Verkauf'}</td><td>${esc(TYPE[o.type] ?? o.type)}${o.peak ? ` · Iceberg ${int(o.peak)}` : ''}${o.bracket ? ' · Bracket' : ''}</td>
     <td class="num">${o.price ? num(o.price) : 'Market'}</td><td class="num">${int(o.filled)} / ${int(o.qty)}</td>
@@ -87,26 +198,31 @@ function render() {
     ${p.kind === 'main' && p.fundValue ? `<p class="muted small">Im Depotwert enthalten: Clan-Fondsanteile ${eur(p.fundValue)} (<button type="button" class="linkish" data-act="view" data-view="clans">Clans &amp; Fonds</button>). Kaufkraft und Margin beziehen sich nur auf das Hauptdepot.</p>` : ''}
     ${p.kind === 'fund' ? `<p class="muted small">Clan-Fonds: NAV ${num(p.nav)} € je Anteil (${chg(p.returnPct)} seit Auflage) · ${num(p.totalUnits, 2)} Anteile im Umlauf. Nur Long-Positionen.</p>` : ''}
     ${warn.join('')}
-    <div class="card"><div class="body">
-      <div class="kpis big">
-        <div><small>Depotwert</small><b>${eur(p.equity)}</b></div>
-        <div><small>Rendite</small><b>${chg(p.returnPct)}</b></div>
-        <div><small>Heute</small><b>${chgEur(p.dayPnL)}</b><small>${chg(p.dayPnLPct)}</small></div>
-        <div><small>Bargeld</small><b>${eur(p.cash)}</b></div>
-        <div><small>${gl('Kaufkraft')}</small><b>${eur(p.available)}</b></div>
-        <div><small>Realisiert</small><b>${chgEur(p.realized)}</b></div>
-        <div><small>Gebühren</small><b>${eur(p.fees)}</b></div>
-        <div><small>Leihgebühren</small><b>${eur(p.borrowAccrued)}</b></div>
-        <div><small>Trades</small><b>${int(p.trades)}</b></div>
-        <div><small>Rang</small><b class="rank-l">${rank}</b></div>
+    <div class="card dp-hero"><div class="body">
+      <div class="dp-hero-main">
+        <small class="dp-eq-l">Depotwert · ${ACC_LABEL[depotAcc]}</small>
+        <div class="dp-eq num">${eur(p.equity)}</div>
+        <div class="dp-chips"><span class="dp-chip ${dirCls(p.returnPct)}"><small>Rendite</small> ${chg(p.returnPct)}</span><span class="dp-chip ${dirCls(p.dayPnL)}"><small>Heute</small> ${chgEur(p.dayPnL)} <small class="num">(${pct(p.dayPnLPct)})</small></span></div>
+        ${sparkHtml(p)}
       </div>
-      <div class="margin-line"><span>${gl('Margin')}-Auslastung</span>${meter(usage, { label: 'Margin-Auslastung', cls: mcls })}<b class="num">${frac(usage, 0)}</b>
-        <span class="muted small">Long ${eur(p.longValue, 0)} · Short ${eur(p.shortValue, 0)} · Short-Kapazität ${eur(p.shortCapacity, 0)}</span></div>
+      ${donutHtml(p)}
+    </div></div>
+    <div class="card"><div class="body">
+      <div class="dp-tiles">
+        ${tile('moneybag', 'accent', 'Bargeld', eur(p.cash))}
+        ${tile('cart', 'up', gl('Kaufkraft'), eur(p.available))}
+        ${tile('check', p.realized < 0 ? 'down' : 'up', 'Realisiert', chgEur(p.realized))}
+        ${tile('ticket', 'muted', 'Gebühren', eur(p.fees))}
+        ${tile('handshake', 'violet', 'Leihgebühren', eur(p.borrowAccrued))}
+        ${tile('repeat', 'info', 'Trades', int(p.trades))}
+        ${rankTile(p)}
+      </div>
+      ${marginHtml(p, usage)}
       ${p.rules?.symbols ? `<p class="muted">Battle-Regel: nur ${esc(p.rules.symbols.join(', '))} handelbar.</p>` : ''}${p.rules?.noShort ? '<p class="muted">Battle-Regel: keine Leerverkäufe.</p>' : ''}
       ${comp && (comp.cases || comp.fines) ? `<p class="muted small">Börsenaufsicht: ${int(comp.cases)} Verfahren · ${int(comp.warnings)} Verwarnung(en) · ${int(comp.fines)} Bußgeld(er), gesamt ${eur(comp.finedTotal)}</p>` : ''}
     </div></div>
     <div class="card"><h2 class="card-h">Positionen <span class="muted small">${int(pos.length)}</span></h2><div class="body flush scroll-x">
-      ${pos.length ? `<table><thead><tr><th>Wert</th><th class="num">Stück</th><th class="num">Ø Einstand</th><th class="num">Kurs</th><th class="num">Wert</th><th class="num">G/V</th><th class="num">Heute</th><th class="num">Leihzins</th><th><span class="sr">Aktionen</span></th></tr></thead><tbody>${posRows}</tbody></table>`
+      ${pos.length ? `<ul class="dp-cards" aria-label="Positionen">${posCards}</ul><table class="dp-ptable"><thead><tr><th>Wert</th><th class="num">Stück</th><th class="num">Ø Einstand</th><th class="num">Kurs</th><th class="num">Wert</th><th class="num">G/V</th><th class="num">Heute</th><th class="num">Leihzins</th><th><span class="sr">Aktionen</span></th></tr></thead><tbody>${posRows}</tbody></table>`
         : emptyArt('briefcase', `Wähle im Markt einen Wert und kaufe deine ersten Stücke – außerhalb der Handelszeit wird die Order für die nächste Auktion gesammelt.${p.kind === 'main' ? ` Für die Rangliste brauchst du mindestens ${int(S.leaderboard?.minTrades ?? 5)} Trades.` : ''}`, { title: 'Dein Depot ist noch leer', btn: '<button type="button" class="btn small" data-act="view" data-view="handeln">Zum Handel</button><button type="button" class="btn ghost small" data-act="view" data-view="termine">Morgenbriefing lesen</button>' })}
     </div></div>
     ${taxHtml(p)}

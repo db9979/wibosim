@@ -351,6 +351,27 @@ const ART = {
     <ellipse cx="30.5" cy="22.5" rx="17" ry="3.2" fill="url(#${u}k)"/>
     <path d="M28 35c0-2.2 2.5-3.5 2.5-3.5S33 32.8 33 35a2.5 2.5 0 0 1-5 0z" fill="#ff6b8a"/>
     <rect x="8" y="51" width="45" height="4" rx="2" fill="#ffd34d"/>`,
+
+  // Abendhandel: Mondsichel mit funkelnden Sternen und kleiner Kurslinie
+  moon: (u) => `<defs>${lg(`${u}m`, '#fff3c4', '#f5b942', 1, 1)}${lg(`${u}n`, '#6d7cff', '#3b2f8f')}
+      <mask id="${u}c"><rect width="64" height="64" fill="#fff"/><circle cx="41" cy="20" r="17" fill="#000"/></mask></defs>
+    ${shadow(16)}
+    <circle cx="32" cy="30" r="25" fill="url(#${u}n)" opacity=".35"/>
+    <g class="a-bob"><circle cx="30" cy="30" r="20" fill="url(#${u}m)" mask="url(#${u}c)"/>
+      <circle cx="20" cy="36" r="2.6" fill="#e3a12f" opacity=".45"/><circle cx="26" cy="44" r="1.8" fill="#e3a12f" opacity=".4"/><circle cx="15" cy="27" r="1.5" fill="#e3a12f" opacity=".35"/></g>
+    ${twinkle(49, 37, 4.5, '#fff6c4')}${twinkle(54, 14, 3, '#ffffff', 'a-twinkle', 0.9)}${twinkle(39, 6, 2.4, '#c9d3ff', 'a-twinkle', 1.6)}
+    <polyline class="a-draw" points="34,52 40,47 45,49 51,42 57,44" fill="none" stroke="#3ddc97" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`,
+
+  // Wochenendhandel: Sonne mit Sonnenbrille, gemütlich drehende Strahlen
+  weekend: (u) => `<defs>${lg(`${u}s`, '#ffe48f', '#f59e0b')}</defs>
+    ${shadow(16)}
+    <g class="a-spin-slow" style="transform-origin:32px 29px" stroke="#f5b942" stroke-width="3" stroke-linecap="round">
+      ${[0, 45, 90, 135, 180, 225, 270, 315].map((a) => { const r = (a * Math.PI) / 180; return `<path d="M${(32 + Math.cos(r) * 20).toFixed(1)} ${(29 + Math.sin(r) * 20).toFixed(1)}L${(32 + Math.cos(r) * 26).toFixed(1)} ${(29 + Math.sin(r) * 26).toFixed(1)}"/>`; }).join('')}</g>
+    <circle cx="32" cy="29" r="15" fill="url(#${u}s)"/>
+    <path d="M20.5 25.5h23" stroke="#1d2448" stroke-width="2" stroke-linecap="round"/>
+    <rect x="21.5" y="24.5" width="9" height="6.5" rx="3" fill="#1d2448"/><rect x="33.5" y="24.5" width="9" height="6.5" rx="3" fill="#1d2448"/>
+    <path d="M23.5 26.5l2.5-1" stroke="#7aa7ff" stroke-width="1.2" stroke-linecap="round"/><path d="M35.5 26.5l2.5-1" stroke="#7aa7ff" stroke-width="1.2" stroke-linecap="round"/>
+    <path d="M27 35.5c2.8 2.4 7.2 2.4 10 0" fill="none" stroke="#b45309" stroke-width="2" stroke-linecap="round"/>`,
 };
 
 export const ART_NAMES = Object.keys(ART);

@@ -60,6 +60,7 @@ const rd = (x, d) => (typeof x === 'number' && Number.isFinite(x) ? Math.round(x
 const CLIENT_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const CLIENT_ID_TTL = 10 * 60_000;     // so lange erkennt der Server eine wiederholte Order (gleiche clientId) wieder
 const CLIENT_ID_KEEP = 50;             // höchstens so viele clientIds je Spieler
+const EQ_HIST_SEND = 120;             // so viele Punkte Depotwert-Verlauf gehen mit dem Depot an den Client
 
 /** Auswertung einer Meldung bereinigen (kommt teils von außen bzw. aus dem Sprachmodell) */
 function cleanAnalysis(a) {
@@ -545,6 +546,8 @@ export class Game {
       rank: isMain ? this.prog.rankOf(acc.id) : null, minTradesRanked: this.cfg.minTradesRanked,
       watch: isMain ? acc.watch ?? [] : undefined, alerts: isMain ? acc.alerts ?? [] : undefined,
       derivs: this.derivs.positions(acc), derivValue: m.derivValue ?? 0, tax: this.tax.view(acc),
+      // Depotwert-Verlauf (ein Punkt je Handelsschluss) für die Kurve im Depot – nur Hauptdepot, gekürzt und auf Euro gerundet
+      eqHist: isMain ? (acc.eqHist ?? []).slice(-EQ_HIST_SEND).map((v) => Math.round(v)) : undefined,
     };
   }
 
