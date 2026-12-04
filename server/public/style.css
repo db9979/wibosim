@@ -251,6 +251,7 @@ ul.events li { padding: 5px 0; border-bottom: 1px solid var(--row-line); font-si
 .adv { border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; margin-bottom: 8px; }
 .adv[open] { padding-bottom: 6px; }
 .hint { color: var(--muted); font-size: 12px; min-height: 16px; margin: 2px 0 6px; }
+.hint.after-submit { margin-top: 10px; }
 dl.est { margin: 4px 0 10px; }
 dl.est div { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); margin: 3px 0; font-size: 13px; }
 dl.est dd { margin: 0; color: var(--text); font-family: var(--mono); text-align: right; }
@@ -357,6 +358,8 @@ ul.inbox p { margin: 2px 0 6px; }
 .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .empty-cta p { margin: 0; }
 .toasts { position: fixed; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 80; width: min(380px, calc(100vw - 32px)); pointer-events: none; }
+/* Handelsseite: Meldungen links unten, damit sie das Orderticket (rechts) nicht verdecken */
+@media (min-width: 761px) { body[data-view="markt"] .toasts, body[data-view="handeln"] .toasts { right: auto; left: 16px; } }
 .toast { pointer-events: auto; position: relative; background: var(--panel2); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 10px 36px 10px 14px; box-shadow: 0 8px 24px var(--shadow); animation: tin .25s; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
 .toast b { font-size: 13px; }
 .toast.err { border-left-color: var(--down); } .toast.ok { border-left-color: var(--up); } .toast.gold, .toast.warn { border-left-color: var(--gold); }

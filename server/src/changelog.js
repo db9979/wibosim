@@ -3,6 +3,13 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.19.1', date: '2026-12-04', title: 'Kaufen-Knopf bleibt stehen',
+    items: [
+      { type: 'fix', text: 'Orderticket: Der Kaufen-/Verkaufen-Knopf springt nicht mehr. Klartext und Hinweise (z. B. „Kaufkraft reicht voraussichtlich nicht“), deren Länge sich mit jedem Kurs ändert, stehen jetzt unter dem Knopf.' },
+      { type: 'fix', text: 'Auf der Handelsseite erscheinen Meldungen am Desktop unten links, damit sie das Orderticket nicht verdecken.' },
+    ],
+  },
+  {
     version: '0.19.0', date: '2026-12-04', title: 'Kursverlauf über 1 Tag bis Max',
     items: [
       { type: 'neu', text: 'Kurschart mit Zeitraumwahl: 1T (heute, Minutenkerzen), 1W, 1M, 1Q, 1J und Max (alles seit Spielbeginn). Die Zeiträume richten sich nach dem Spielkalender – im Hybrid-Modus ist ein Spieljahr 84 Handelstage lang.' },

@@ -799,7 +799,6 @@ function ticketHtml() {
           <div class="field" id="ocoF" hidden><label for="oOcoTrig" id="oOcoLbl">Take-Profit (€)</label><input id="oOcoTrig" type="number" step="0.01" min="0"></div>
         </div>
       </details>
-      <div class="hint" id="oHint" aria-live="polite"></div>
       <dl class="est">
         <div><dt>Kurswert ca.</dt><dd id="eNotional">–</dd></div>
         <div><dt>Gebühren ca. <span class="gl-i" tabindex="0" data-gl="Maker/Taker" aria-label="Erklärung Gebühren">ⓘ</span></dt><dd id="eFee">–</dd></div>
@@ -807,6 +806,8 @@ function ticketHtml() {
         <div><dt id="eAvailLbl">${gl('Kaufkraft')}</dt><dd id="eAvail">–</dd></div>
       </dl>
       <button type="submit" class="btn buy wide" id="oSubmit">Kaufen</button>
+      <!-- Hinweise stehen unter dem Knopf: ihre Länge ändert sich mit jedem Kurs, der Knopf soll nicht springen -->
+      <div class="hint after-submit" id="oHint" aria-live="polite"></div>
       <p class="muted small" id="oLogin" hidden>Zum Handeln bitte <button type="button" class="linkish" data-act="login">anmelden</button>.</p>
       <div class="my-orders" id="myOrders" aria-live="polite" hidden></div>
     </div></form>`;
