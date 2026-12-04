@@ -34,6 +34,8 @@ test('Hauptversammlung: Aktionäre stimmen ab, geeinte Spieler überstimmen die 
   const m = g.agm.announce(s);
   assert.equal(m.status, 'open');
   assert.ok(m.items.length >= 2);
+  // Fondshaltung auf den Mittelwert festlegen – in seltenen Ausreißern (Fonds > 83 % einig) siegen sonst die Fonds
+  for (const it of m.items) it.inst = it.advice === 'yes' ? 0.66 : 0.36;
   assert.ok(m.endsAt > ctx.clock.t);
   assert.ok(g.calendar().items?.some?.((i) => i.kind === 'agm') ?? true);
   assert.throws(() => g.agm.vote(b, m.id, { [m.items[0].key]: 'yes' }), /Aktionäre/);
