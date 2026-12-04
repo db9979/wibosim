@@ -3,6 +3,17 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.20.0', date: '2026-12-04', title: 'Mein Tag: alles, was auf dich wartet, auf einen Blick',
+    items: [
+      { type: 'neu', text: '„Mein Tag“ ist die neue erste Seite (am Handy in der unteren Leiste): Alles, was gerade auf dich wartet, steht in einer Liste – sortiert nach „Sofort handeln“, „Heute fällig“, „Abholen“ und „Im Blick behalten“, jeweils mit Frist und einem Knopf, der direkt an die richtige Stelle springt.' },
+      { type: 'neu', text: 'Erfasst werden u. a. Margin-Warnungen und Nachschussforderungen, Übernahmeangebote, Parlamentsabstimmungen und Wahlen, Hauptversammlungen deiner Aktien, Zeichnungsfristen von Börsengängen, offene Tipps, Battle- und Clan-Einladungen, Turnier-Anmeldungen, verfallende Tagesorders, erledigte Aufgaben und neue Erfolge, Quartalszahlen und Dividendentermine deiner Werte sowie ausgelöste Kursalarme.' },
+      { type: 'neu', text: 'Zähler statt Suchen: Neben der Glocke steht „N zu tun“ (rot, wenn etwas dringend ist), und jeder Menüpunkt zeigt eine Zahl, wenn dort etwas wartet – auch im „Mehr“-Menü am Handy.' },
+      { type: 'neu', text: 'Erledigtes verschwindet von selbst; einzelne Einträge lassen sich für heute ausblenden.' },
+      { type: 'besser', text: 'Die Einsteiger-Tipps der bisherigen Leiste „Nächster Schritt“ stehen jetzt in „Mein Tag“ unter „Erste Schritte“ – oben gibt es keine doppelten Hinweise mehr.' },
+      { type: 'neu', text: 'Morgenbriefing-Mail: neuer Abschnitt „Heute für dich zu tun“ mit den wichtigsten Einträgen und ihren Fristen.' },
+    ],
+  },
+  {
     version: '0.19.2', date: '2026-12-04', title: 'Übersichtlicher Klartext im Orderticket',
     items: [
       { type: 'besser', text: 'Orderticket: Der Klartext steht jetzt in festen, kurzen Zeilen – Du kaufst, Ausführung, Kosten, Danach, Kaufkraft. Die Box behält ihre Höhe und springt nicht mehr, wenn sich Kurs oder Menge ändern.' },
