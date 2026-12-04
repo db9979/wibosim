@@ -29,6 +29,7 @@
   <button type="button" class="stat stat-btn" id="eqBtn" data-act="view" data-view="depot" hidden><small>Depotwert</small><b id="hEquity">–</b></button>
   <button type="button" class="icon-btn" id="themeBtn" data-act="theme" aria-label="Farbschema: System – zum Wechseln klicken" title="Farbschema: System"><span class="theme-ic" aria-hidden="true"></span></button>
   <button type="button" class="icon-btn bug-btn" id="bugBtn" data-act="bug" aria-label="Fehler melden" title="Fehler melden"><span aria-hidden="true">🐞</span><span class="dot" id="bugDot" hidden aria-label="Fehler aufgetreten"></span></button>
+  <button type="button" class="todo-pill" id="todoBtn" data-act="view" data-view="heute" data-nofeedback hidden aria-label="Mein Tag"><span class="todo-n" id="todoN">0</span><span class="todo-l" id="todoL">zu tun</span></button>
   <button type="button" class="icon-btn" id="bellBtn" data-act="inbox" aria-label="Posteingang" hidden>
     <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5-6.71V3.5a2 2 0 0 0-4 0v.79A7 7 0 0 0 5 11v5l-2 2v1h18v-1l-2-2Z"/></svg>
     <span class="count" id="bellCount" hidden>0</span>
@@ -39,15 +40,15 @@
 <div class="conn-bar" id="connBar" role="status" hidden></div>
 <div class="banner" id="marketBanner" hidden></div>
 <div class="banner gold" id="announce" hidden></div>
-<div class="nextstep" id="nextStep" hidden role="status" aria-live="polite"></div>
 
 <nav class="mainnav" id="mainnav" aria-label="Hauptnavigation">
+  <button type="button" data-act="view" data-view="heute">Mein Tag</button>
   <button type="button" data-act="view" data-view="markt">Handel</button>
   <button type="button" data-act="view" data-view="depot">Depot</button>
   <button type="button" data-act="view" data-view="termine">Termine &amp; Briefing</button>
   <button type="button" data-act="view" data-view="parlament">Politik</button>
-  <button type="button" data-act="view" data-view="battles">Battles <span class="dot" id="navBattleDot" hidden aria-label="neu"></span></button>
-  <button type="button" data-act="view" data-view="clans">Clans &amp; Fonds <span class="dot" id="navClanDot" hidden aria-label="neu"></span></button>
+  <button type="button" data-act="view" data-view="battles">Battles</button>
+  <button type="button" data-act="view" data-view="clans">Clans &amp; Fonds</button>
   <button type="button" data-act="view" data-view="fortschritt">Aufgaben &amp; Ligen</button>
   <button type="button" data-act="view" data-view="community">Community</button>
   <button type="button" data-act="view" data-view="news">Nachrichten</button>
@@ -114,6 +115,7 @@
     </div>
   </section>
 
+  <section class="view" id="v-heute" aria-label="Mein Tag"></section>
   <section class="view" id="v-depot" aria-label="Depot"></section>
   <section class="view" id="v-termine" aria-label="Termine und Briefing"></section>
   <section class="view" id="v-parlament" aria-label="Politik und Parlament"></section>
@@ -127,10 +129,11 @@
 </main>
 
 <nav class="bnav" id="bnav" aria-label="Navigation">
+  <button type="button" data-act="view" data-view="heute"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 2h2v2h6V2h2v2h2a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2V2Zm12 7H5v10h14V9Zm-8.5 8.4-3.2-3.2 1.4-1.4 1.8 1.8 4.3-4.3 1.4 1.4-5.7 5.7Z"/></svg><span>Mein Tag</span></button>
   <button type="button" data-act="view" data-view="markt"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 5h18v2H3zm0 6h18v2H3zm0 6h18v2H3z"/></svg><span>Markt</span></button>
   <button type="button" data-act="view" data-view="depot"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10 3h4a2 2 0 0 1 2 2v1h4a1 1 0 0 1 1 1v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a1 1 0 0 1 1-1h4V5a2 2 0 0 1 2-2Zm0 3h4V5h-4v1Z"/></svg><span>Depot</span></button>
   <button type="button" data-act="view" data-view="handeln"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 17l6-6 4 4 8-8v4h2V3h-8v2h4l-6 6-4-4-8 8z"/></svg><span>Handeln</span></button>
-  <button type="button" data-act="view" data-view="mehr"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg><span>Mehr</span><span class="dot" id="moreDot" hidden></span></button>
+  <button type="button" data-act="view" data-view="mehr"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg><span>Mehr</span><span class="dot" id="moreDot" hidden aria-label="ungelesene Meldungen"></span></button>
 </nav>
 
 <div class="toasts" id="toasts" aria-live="polite" aria-relevant="additions"></div>

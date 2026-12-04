@@ -2,6 +2,7 @@
 import { sendMail, mailEnabled } from './mailer.js';
 import { settings } from './settings.js';
 import { pct, eur, num, move } from './mailtpl.js';
+import { GROUPS } from './todo.js';
 
 const UNSUB = (what) => `Du erhältst den ${what}, weil du ihn im Profil abonniert hast – abbestellen unter Profil → Benachrichtigungen.`;
 const CAL_ICON = { earnings: '📊', exdiv: '💶', macro: '📈', cb: '🏦', agm: '🗳', ipo: '🔔' };
@@ -11,6 +12,28 @@ const timeOf = (ts, tz) => new Date(ts).toLocaleTimeString('de-DE', { hour: '2-d
 function movers(g, n = 3) {
   const st = g.tickers().filter((t) => t.kind === 'stock' && Number.isFinite(t.change)).sort((a, b) => b.change - a.change);
   return { top: st.slice(0, n).filter((t) => t.change > 0), flop: st.slice(-n).reverse().filter((t) => t.change < 0) };
+}
+
+/** Frist eines Eintrags aus „Mein Tag“ für die Mail: Uhrzeit (heute) bzw. Wochentag und Uhrzeit */
+function deadlineText(ts, now, tz) {
+  if (!ts) return '';
+  const day = (t) => new Date(t).toLocaleDateString('de-DE', { timeZone: tz });
+  if (day(ts) === day(now)) return `bis ${timeOf(ts, tz)} Uhr`;
+  return `bis ${new Date(ts).toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: tz })} Uhr`;
+}
+
+/** Block „Heute für dich zu tun“: dieselben Einträge wie „Mein Tag“ im Spiel (höchstens 8, mit Frist) */
+export function todoBlock(g, p, max = 8) {
+  const tz = g.cfg.timezone;
+  const now = g.clock.now();
+  const items = (g.todo?.items(p) ?? []).slice(0, max);
+  return {
+    type: 'list', title: 'Heute für dich zu tun', empty: 'Nichts Dringendes – alles erledigt. Ein guter Tag, um in Ruhe den Markt zu sichten.',
+    items: items.map((it) => ({
+      icon: it.icon ?? GROUPS[it.group].icon, dot: GROUPS[it.group].color, text: it.title,
+      meta: [GROUPS[it.group].label, deadlineText(it.deadline, now, tz)].filter(Boolean).join(' · '),
+    })),
+  };
 }
 
 /** Inhalt des Morgenbriefings für einen Spieler (auch für Vorschau/Tests) */
@@ -34,6 +57,7 @@ export function morningMail(g, p) {
         { label: 'Arbeitslosigkeit', value: Number.isFinite(m.unemployment) ? `${num(m.unemployment, 1)} %` : '–' },
         { label: 'Leitzins', value: Number.isFinite(m.rate) ? `${num(m.rate, 2)} %` : '–' },
       ] },
+      todoBlock(g, p),
       { type: 'list', title: 'Heute im Kalender', empty: 'Keine Termine – ein Tag für Chartleser.',
         items: b.today.slice(0, 8).map((e) => ({ icon: CAL_ICON[e.kind] ?? '•', text: e.title, meta: [e.ts ? timeOf(e.ts, tz) : '', e.detail].filter(Boolean).join(' · ') })) },
       { type: 'list', title: 'Nachrichtenlage seit Handelsschluss', empty: 'Keine neuen Meldungen.',

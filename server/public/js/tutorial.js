@@ -18,6 +18,8 @@ const STEPS = () => [
     text: `Wähle Kaufen oder Verkaufen, die Stückzahl und den Ordertyp. Tipp für den Anfang: Eine Limit-Order legt deinen Höchstpreis fest. ${GLOSSARY.Limit.split(':')[1] ?? ''} Der Einsteiger-Modus blendet fortgeschrittene Optionen aus.` },
   { view: 'depot', sel: () => '#v-depot', title: 'Dein Depot',
     text: 'Positionen, Gewinn/Verlust, offene Orders und deine Margin-Auslastung. Für die Rangliste zählen nur Spieler mit einer Mindestzahl an Trades – Nichtstun gewinnt nicht.' },
+  { view: 'heute', sel: () => '#v-heute .today', title: 'Mein Tag',
+    text: 'Hier steht alles, was für dich ansteht: Abstimmungen, Hauptversammlungen, Tipps, Einladungen und Belohnungen – nach Dringlichkeit sortiert und mit einem Knopf, der direkt hinführt. Die Zahl „zu tun“ oben im Kopf bringt dich jederzeit hierher. Die Einsteigertipps findest du hier unter „Erste Schritte“.' },
   { view: isMobile() ? 'mehr' : 'markt', sel: () => (isMobile() ? '#v-mehr' : '#mainnav'), title: 'Mehr entdecken',
     text: 'Im Parlament stimmst du über Gesetze ab, die Kurse bewegen. In Battles trittst du gegen andere an. Tägliche Aufgaben bringen Erfahrung und Ligaaufstieg. Viel Erfolg!' },
 ];

@@ -68,6 +68,8 @@ export class AfterHours {
         const where = g.afterHours() && !s.allDay ? ' (Abendkurs)' : '';
         g.notify(p.id, { kind: 'alert', title: `Kursalarm ${s.symbol}: ${fmt(s.last)} €${where}`, text: `${s.name} ist ${a.dir === 'above' ? 'über' : 'unter'} ${fmt(a.price)} € ${a.dir === 'above' ? 'gestiegen' : 'gefallen'}.`, action: { symbol: s.symbol } });
         g.sendTo(p.id, { type: 'alert', symbol: s.symbol, price: s.last, target: a.price, dir: a.dir });
+        // für „Mein Tag“: ausgelöste Alarme des Handelstags (Im Blick behalten)
+        p.alertHits = [...(p.alertHits ?? []).filter((x) => x.day === g.day), { id: a.id, symbol: s.symbol, price: s.last, target: a.price, dir: a.dir, day: g.day }].slice(-10);
       }
       if (keep.length !== p.alerts.length) { p.alerts = keep; g.markDirty(p); }
     }

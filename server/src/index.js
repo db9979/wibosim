@@ -150,6 +150,11 @@ function portfolioMsg(p) {
       if (p && (changed.has(p.id) || game.tickCount % 3 === 0)) send(ws, portfolioMsg(p), false);
       if (lbStr) sendRaw(ws, lbStr, false);
     }
+    // „Mein Tag“: nur für angemeldete Spieler mit geändertem Stand (Hash je Spieler). Geprüft werden berührte Spieler
+    // (Aktion, Benachrichtigung, Depot) in jedem Takt und alle übrigen etwa alle fünf Takte (Fristen, neue Abstimmungen).
+    const online = new Set();
+    for (const c of clients.values()) if (c.playerId) online.add(c.playerId);
+    if (online.size) for (const [pid, todo] of game.todo.diff(online, game.tickCount % 5 === 0, changed)) sendTo(pid, { type: 'todo', todo });
     lastTickAt = Date.now();
   } catch (e) { metrics.tickErrors++; console.error('[tick]', e); }
   const dt = performance.now() - t0;
@@ -206,7 +211,7 @@ setInterval(() => { const now = Date.now(); for (const [k, b] of playerBuckets) 
 /** Nur lesende Aktionen – alle anderen sind gegen doppelte Zustellung derselben reqId geschützt */
 const READ_ONLY = new Set(['portfolio', 'journal', 'company', 'chart', 'curve', 'candles', 'calendar', 'briefing', 'leaderboard', 'regulator',
   'parliament', 'government', 'battles', 'liveBattles', 'quests', 'league', 'inbox', 'profile', 'friends', 'comments', 'clans', 'clan',
-  'tournaments', 'me', 'ipoList', 'agmList', 'predictList', 'plan', 'analyses', 'population']);
+  'tournaments', 'me', 'ipoList', 'agmList', 'predictList', 'plan', 'analyses', 'population', 'todo']);
 const REPLAY_KEEP = 100;
 const MAX_CONN_PER_PLAYER = 10;
 /** @type {Record<string, (p: any, m: any) => any>} */
@@ -279,6 +284,11 @@ const ACTIONS = {
   comment: (p, m) => ({ comment: game.social.postComment(need(p), m.target, m.text) }),
   me: (p) => ({ profile: game.profile(need(p)) }),
   claimAdmin: (p, m) => ({ profile: game.claimAdmin(need(p), m.code) }),
+  // Mein Tag
+  todo: (p) => ({ todo: game.todo.view(need(p)) }),
+  todoHide: (p, m) => ({ todo: game.todo.hide(need(p), m.id) }),
+  todoUnhide: (p) => ({ todo: game.todo.unhide(need(p)) }),
+  todoClaim: (p, m) => { const { claimed, ...todo } = game.todo.claim(need(p), m.id); return { todo, claimed }; },
   // Clans & Fonds, Turniere
   ...clubActions(game, need),
   ...tournamentActions(game, need),
@@ -391,7 +401,9 @@ app.post('/api/action/:name', apiLimit, optAuth, wrap((req) => {
   if (!fn) throw new Error('Unbekannte Aktion');
   if (req.player && !playerAllowed(req.player.id)) throw new Error('Zu viele Anfragen – bitte langsamer');
   if (req.player) guard.action(req.player, req.params.name, req.body ?? {}, { rest: true });
-  return fn(req.player ?? null, req.body ?? {});
+  const r = fn(req.player ?? null, req.body ?? {});
+  if (req.player && !READ_ONLY.has(req.params.name)) game.todo.touch(req.player.id);
+  return r;
 }));
 
 // Admin
@@ -544,7 +556,10 @@ wss.on('connection', (ws, req) => {
           c.playerId = pl.id;
           game.noteIp(pl, c.ip);
           guard.connect(pl, { origin: c.origin, ua: c.ua });
+          const todo = game.todo.view(pl);
+          game.todo.sent(pl.id, todo);
           return reply(true, {
+            todo,
             humanCheck: guard.status(pl).check,
             profile: game.profile(pl), ...portfolioMsg(pl), type: 'reply', parliament: game.pol.view(pl.id), government: game.gov.view(pl),
             battles: game.bat.mine(pl.id), quests: game.prog.quests(pl), inbox: game.social.inbox(pl),
@@ -567,6 +582,7 @@ wss.on('connection', (ws, req) => {
           if (!fn) throw new Error('Unbekannter Befehl');
           if (p) guard.action(p, m.type, m);
           const r = fn(p, m) ?? {};
+          if (p && !READ_ONLY.has(m.type)) game.todo.touch(p.id);
           const { type: _t, ...rest } = r;
           return remember(true, rest);
         }

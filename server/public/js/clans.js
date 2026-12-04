@@ -142,7 +142,6 @@ function render() {
   if (wall) renderComments($('#clWall'), wall);
   patch($('#clRanking'), rankingHtml());
   patch($('#clResults'), resultsHtml());
-  $('#navClanDot').hidden = !(d?.invites?.length);
 }
 
 export async function loadClan() {
@@ -225,7 +224,7 @@ export function initClans(nav) {
     }
   });
   document.addEventListener('input', debounce((e) => { if (e.target.id === 'clSearch') { query = e.target.value.trim(); loadClans(); } }, 300));
-  sub('clan', () => { if (S.view === 'clans') render(); else $('#navClanDot').hidden = !(S.clan?.invites?.length); });
+  sub('clan', () => { if (S.view === 'clans') render(); });   // offene Einladungen zählt „Mein Tag“
   sub('profile', () => { if (loggedIn() && !S.clan) loadClan(); if (S.view === 'clans') render(); });
   sub('inbox', () => { if (S.inbox?.items?.[0]?.kind === 'clan' && !S.inbox.items[0].read) loadClan(); });
   setInterval(() => { if (S.view === 'clans' && document.visibilityState === 'visible') { loadClan(); loadClans(); } }, 15_000);

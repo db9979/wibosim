@@ -35,6 +35,7 @@ import { Rivals } from './rivals.js';
 import { Sessions, hashPw, checkPw } from './auth.js';
 import { ACHIEVEMENTS, checkAchievements } from './achievements.js';
 import * as reports from './reports.js';
+import { Todos } from './todo.js';
 import { rnd, clamp, fmt, uid, cleanText, safeUrl } from './util.js';
 
 const DAY = 86_400_000;
@@ -133,6 +134,7 @@ export class Game {
     this.causes = new Causes(this, meta.causes);
     this.pop = new Population(this, meta.pop);
     this.sessions = new Sessions(data.sessions);
+    this.todo = new Todos(this);
 
     [...this.stocks.values()].forEach((s, idx) => {
       if (s.kind === 'stock') { if (!s.fund) s.fund = this.econ.init(s, idx); } else s.asset ??= initAsset(s, this.day);
@@ -416,6 +418,7 @@ export class Game {
   unlock(p, id) {
     if (!p || !this.players.has(p.id) || p.achievements.includes(id) || !ACHIEVEMENTS[id]) return;
     p.achievements.push(id);
+    if (!p.rival) (p.achNew ??= []).push(id);   // für „Mein Tag“ (Abholen), bis der Spieler ihn quittiert
     const a = ACHIEVEMENTS[id];
     this.markDirty(p);
     this.sendTo(p.id, { type: 'achievement', achievement: { id, ...a } });

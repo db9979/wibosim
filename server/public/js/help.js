@@ -145,7 +145,8 @@ export function firstTime(id, title, text, { help, term } = {}) {
 /** Erstkontakt-Hinweise beim Öffnen einer Ansicht */
 export function hintsForView(view, S) {
   if (!S?.profile) return;
-  if (view === 'termine') {
+  if (view === 'heute') firstTime('meintag', 'Mein Tag', 'Hier steht alles, was heute für dich ansteht – sortiert nach Dringlichkeit, mit Frist und einem Knopf, der direkt hinführt.', { help: 'meintag' });
+  else if (view === 'termine') {
     if (S.agm?.open?.length) firstTime('agm', 'Hauptversammlungen', 'Als Aktionär stimmst du über Dividende, Rückkauf, Kapitalerhöhung und Vergütung ab – geschlossene Spieler können die Fonds überstimmen.', { help: 'hv' });
     else if (S.predict?.open?.length) firstTime('tip', 'Tippspiel', 'Tippe am Abend auf den nächsten Handelstag – richtige Tipps bringen Punkte, Serienbonus und XP.', { help: 'tipp' });
     else if (S.ipo?.pending?.length) firstTime('ipo', 'Börsengänge', 'Zeichne Aktien eines neuen Unternehmens zum Ausgabepreis – bei Überzeichnung wird anteilig zugeteilt.', { help: 'ipo' });

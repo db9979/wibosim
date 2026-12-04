@@ -104,9 +104,30 @@ test('E-Mail: Börsenbrief-Vorlage – HTML sicher, Textfassung vollständig, Be
   for (let i = 0; i < 3; i++) { clock.t += 1000; g.tick(); }
   const p = (await g.register({ name: 'Anna', password: 'geheim123' })).player;
   p.positions.NVLT = { qty: 10, avgCost: 100 };
+  // „Heute für dich zu tun“: dieselben Einträge wie „Mein Tag“ (offene Abstimmung mit Frist)
+  g.pol.pipeline = [];
+  g.pol.newBill();
+  const e = g.pol.pipeline[0];
+  e.stage = 'abstimmung'; e.votes = {};
+  e.endsAt = e.stageEndsAt = g.clock.now() + 3_600_000; e.secretFrom = e.endsAt - 60_000;
   const mm = renderMail({ subject: 'x', ...morningMail(g, p) });
   assert.match(mm.text, /Guten Morgen Anna/);
   assert.match(mm.text, /NVLT/);
+  assert.match(mm.text, /HEUTE FÜR DICH ZU TUN/);
+  assert.ok(mm.text.includes(`Abstimmung im Parlament: ${e.bill.title} (Heute fällig · bis `), 'Eintrag mit Gruppe und Frist');
+  assert.match(mm.html, /Heute für dich zu tun/);
+  const { registerTodo } = await import('./todo.js');
+  const { todoBlock } = await import('./reports.js');
+  registerTodo('mailtest', () => Array.from({ length: 12 }, (_, i) => ({ id: `m${i}`, group: 'watch', icon: '•', title: `Eintrag ${i}`, target: { view: 'markt' } })));
+  try {
+    const blk = todoBlock(g, p);
+    assert.equal(blk.type, 'list');
+    assert.equal(blk.items.length, 8, 'höchstens 8 Einträge');
+    assert.ok(blk.items[0].text.startsWith('Abstimmung im Parlament'), 'Dringlicheres zuerst');
+    assert.ok(blk.items.every((x) => x.dot && x.meta), 'Farbpunkt und Gruppe/Frist je Eintrag');
+  } finally { registerTodo('mailtest', () => []); }
+  g.pol.vote(p, e.id, true);
+  assert.ok(!renderMail({ subject: 'x', ...morningMail(g, p) }).text.includes('Abstimmung im Parlament'), 'erledigt → nicht mehr in der Mail');
   const dm = renderMail({ subject: 'x', ...dailyMail(g, p) });
   assert.match(dm.text, /WIBO-10 schließt/);
   assert.match(dm.html, /Deine Positionen/);
