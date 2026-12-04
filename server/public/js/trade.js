@@ -28,7 +28,8 @@ const COND = new Set(['stop', 'stoplimit', 'takeprofit', 'trailing']);
 const TIF = { day: 'Tag (bis Handelsschluss)', gtc: 'GTC – bis auf Widerruf', gtd: 'GTD – bis Datum', ioc: 'IOC – sofort, Rest streichen', fok: 'FOK – ganz oder gar nicht' };
 
 let chart = null;
-let stab = 'company';
+const STABS = ['company', 'lending', 'holders', 'news', 'comments', 'derivs'];
+let stab = STABS.includes(store.get('stockTab')) ? store.get('stockTab') : 'company'; // zuletzt gewählter Tab, auch nach dem Neuladen
 let side = 'buy';
 let navigate = () => {};
 let lastNewsId = null;
@@ -434,7 +435,9 @@ function alertDialog() {
 
 let anaCache = null;
 async function loadAnalyses() {
-  try { anaCache = { symbol: S.symbol, ...(await request('analyses', { symbol: S.symbol })).analyses }; } catch { anaCache = null; }
+  // Fehlschlag merken statt sofort neu zu laden (sonst Endlosschleife, solange keine Verbindung besteht);
+  // neuer Versuch, sobald die Verbindung (wieder) steht – siehe on('_open') unten
+  try { anaCache = { symbol: S.symbol, ...(await request('analyses', { symbol: S.symbol })).analyses }; } catch { anaCache = { symbol: S.symbol, failed: true, list: [], board: [] }; }
   if (stab === 'comments') renderStabs();
 }
 function analysesHtml(v) {
@@ -454,7 +457,7 @@ function analysesHtml(v) {
   const board = v?.board?.length ? `<details><summary>Beste Analysten</summary><table><thead><tr><th>#</th><th>Spieler</th><th class="num">Punkte</th><th class="num">Treffer</th></tr></thead><tbody>
     ${v.board.map((r, i) => `<tr><td>${i + 1}</td><td>${player(r.name)}</td><td class="num">${int(r.pts)}</td><td class="num">${frac(r.rate, 0)} (${int(r.n)})</td></tr>`).join('')}</tbody></table></details>` : '';
   return `<h3 class="h4">Analysen</h3>${form}
-    ${v ? (v.list.length ? `<ul class="plain ana-list">${v.list.map(item).join('')}</ul>` : '<p class="muted">Noch keine Analyse zu diesem Wert – schreib die erste, gern am Abend in Ruhe.</p>') : '<p class="muted">Lade …</p>'}
+    ${v?.failed ? '<p class="muted">Analysen konnten gerade nicht geladen werden – sie erscheinen, sobald die Verbindung steht.</p>' : v ? (v.list.length ? `<ul class="plain ana-list">${v.list.map(item).join('')}</ul>` : '<p class="muted">Noch keine Analyse zu diesem Wert – schreib die erste, gern am Abend in Ruhe.</p>') : '<p class="muted">Lade …</p>'}
     ${board}<h3 class="h4">Kommentare</h3><div id="anaComments"></div>`;
 }
 function renderAnalyses(el) {
@@ -1558,6 +1561,7 @@ export function initTrade(nav) {
     } catch (err) { toast(err.message, 'err'); }
   });
   on('analysis', (m) => { if (m.symbol === S.symbol && stab === 'comments') loadAnalyses(); });
+  on('_open', () => { if (anaCache?.failed) { anaCache = null; if (stab === 'comments') renderStabs(); } });
   // Einsteiger-Modus schon beim input-Ereignis übernehmen – sonst setzt updateTicket() den Schalter vor dem change-Ereignis zurück
   form.addEventListener('input', (e) => {
     if (e.target.id === 'simpleToggle') { S.simple = e.target.checked; store.set('simple', S.simple); changed('simple'); return; }
@@ -1586,6 +1590,7 @@ export function initTrade(nav) {
     const b = e.target.closest('[data-stab]');
     if (!b) return;
     stab = b.dataset.stab;
+    if (STABS.includes(stab)) store.set('stockTab', stab);
     if (stab !== 'comments' && stab !== 'derivs' && !S.company) loadCompany();
     renderStabs();
   });

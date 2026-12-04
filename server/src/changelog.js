@@ -3,6 +3,13 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.30.6', date: '2026-12-04', title: 'Aktienseite merkt sich den Tab',
+    items: [
+      { type: 'besser', text: 'Die Aktienseite öffnet sich mit dem Tab, den du zuletzt gewählt hast (Unternehmen, Leihe & Orderfluss, Aktionäre, Nachrichten, Analysen & Kommentare oder Hebelprodukte) – auch nach dem Neuladen und bei jedem anderen Wert.' },
+      { type: 'fix', text: 'Konnten die Analysen bei Verbindungsproblemen nicht geladen werden, versuchte der Tab es pausenlos erneut und die Seite hing. Jetzt erscheint ein Hinweis, und sie werden nachgeladen, sobald die Verbindung steht.' },
+    ],
+  },
+  {
     version: '0.30.5', date: '2026-12-04', title: 'Aufgeklappt bleibt aufgeklappt – auch nach dem Neuladen',
     items: [
       { type: 'besser', text: 'Ob „Warum bewegt sich der Kurs?“ und andere aufklappbare Blöcke offen oder zu sind, merkt sich das Spiel jetzt auch über das Neuladen der Seite hinaus (in diesem Browser).' },
