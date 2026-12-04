@@ -3,6 +3,12 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.28.3', date: '2026-12-04', title: 'Seiten springen nicht mehr',
+    items: [
+      { type: 'fix', text: 'Kamen in einem Block weiter oben neue Zeilen hinzu (Umsätze, Nachrichten, Orderbuch, Mein Tag …), rutschte vor allem in Safari auf iPhone und Mac die ganze Seite nach unten – lesen war kaum möglich. Jetzt bleibt die Stelle, die du gerade liest, beim Aktualisieren fest stehen, in allen Browsern gleich.' },
+    ],
+  },
+  {
     version: '0.28.2', date: '2026-12-04', title: 'E-Mails im Börse-Look',
     items: [
       { type: 'besser', text: 'Alle E-Mails von WiBoSim kommen jetzt im Look des Farbschemas „Börse“: Nachtblau mit Lichtschein, App-Signet im Kopf, Lichtkante von Blau nach Grün, abgerundete Kennzahl-Karten und ein blauer Knopf. In Mailprogrammen ohne Verläufe (etwa Outlook) bleibt alles mit festen Farben gut lesbar.' },

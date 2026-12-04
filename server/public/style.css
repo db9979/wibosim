@@ -1984,3 +1984,6 @@ html.splash-open, html.splash-open body { overflow: hidden; }
 :root[data-look="boerse"] ::-webkit-scrollbar-thumb { background-image: linear-gradient(180deg, rgba(76, 141, 255, .55), rgba(43, 211, 107, .4)); }
 :root[data-look="boerse"] ::-webkit-scrollbar-thumb:hover { background-image: linear-gradient(180deg, #4c8dff, #2bd36b); }
 .mainnav::-webkit-scrollbar, .kv-row::-webkit-scrollbar, .subtabs::-webkit-scrollbar, .set-nav::-webkit-scrollbar { display: none; }
+
+/* Scroll-Verankerung übernimmt state.js (auch für Safari) – die eingebaute von Chrome/Firefox am Hauptfenster abschalten, damit nicht doppelt korrigiert wird */
+html, body { overflow-anchor: none; }
