@@ -5,7 +5,8 @@ import { notify as mailNotify } from './mailer.js';
 import { levelOf, TIERS } from './progress.js';
 import { cleanText, uid } from './util.js';
 
-const INBOX_MAX = 100;
+const INBOX_MAX = 200;           // ältere, nicht markierte Meldungen fallen zuerst heraus
+const INBOX_OPS = new Set(['read', 'unread', 'star', 'unstar', 'archive', 'unarchive', 'delete']);
 const COMMENT_MAX = 280;
 
 export class Social {
@@ -22,16 +23,49 @@ export class Social {
     const item = { id: uid(4), ts: Date.now(), kind: n.kind ?? 'info', title: cleanText(n.title, 120), text: cleanText(n.text, 500), action: n.action ?? null, read: false };
     p.inbox ??= [];
     p.inbox.unshift(item);
-    if (p.inbox.length > INBOX_MAX) p.inbox.length = INBOX_MAX;
+    this.#trimInbox(p);
     this.g.markDirty(p);
     this.g.todo?.touch(pid);
     this.g.sendTo(pid, { type: 'inbox', item, unread: this.unread(p) });
     if (n.email) mailNotify(p, n.email, n.title, n.text ?? '');
   }
 
-  unread(p) { return (p.inbox ?? []).filter((i) => !i.read).length; }
+  /** Höchstens INBOX_MAX Meldungen: zuerst die ältesten ohne Stern streichen */
+  #trimInbox(p) {
+    while (p.inbox.length > INBOX_MAX) {
+      let i = p.inbox.length - 1;
+      while (i >= 0 && p.inbox[i].star) i--;
+      p.inbox.splice(i >= 0 ? i : p.inbox.length - 1, 1);
+    }
+  }
+
+  unread(p) { return (p.inbox ?? []).filter((i) => !i.read && !i.arch).length; }
 
   inbox(p) { return { items: p.inbox ?? [], unread: this.unread(p) }; }
+
+  /**
+   * Posteingang bearbeiten wie im Mailprogramm.
+   * @param {object} p @param {string[]} ids @param {'read'|'unread'|'star'|'unstar'|'archive'|'unarchive'|'delete'} op
+   */
+  inboxAct(p, ids, op) {
+    if (!INBOX_OPS.has(op)) throw new Error('Unbekannte Aktion für den Posteingang');
+    if (!Array.isArray(ids) || !ids.length) throw new Error('Keine Meldung ausgewählt');
+    const set = new Set(ids.slice(0, INBOX_MAX).map(String));
+    const hit = (p.inbox ?? []).filter((i) => set.has(i.id));
+    if (!hit.length) throw new Error('Diese Meldungen gibt es nicht mehr');
+    if (op === 'delete') p.inbox = p.inbox.filter((i) => !set.has(i.id));
+    else {
+      for (const i of hit) {
+        if (op === 'read' || op === 'unread') i.read = op === 'read';
+        else if (op === 'star' || op === 'unstar') { if (op === 'star') i.star = true; else delete i.star; }
+        else if (op === 'archive') { i.arch = true; i.read = true; }   // Archiviertes gilt als gelesen
+        else delete i.arch;
+      }
+    }
+    this.g.markDirty(p);
+    this.g.todo?.touch(p.id);
+    return { ...this.inbox(p), n: hit.length };
+  }
 
   markRead(p, ids) {
     const all = ids === 'all' || !Array.isArray(ids);

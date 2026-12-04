@@ -14,6 +14,7 @@ import { initClans, showClans, loadClan } from './js/clans.js';
 import { loadTournaments } from './js/tournaments.js';
 import { initProgress, showProgress, showRecap } from './js/progress.js';
 import { initSocial, showCommunity, onComment, onCommentDeleted, onInboxItem, loadFriends, openInbox, markRead } from './js/social.js';
+import { initInbox, showInbox } from './js/inbox.js';
 import { initAccount, openAuth, openSettings, setNovice, logout } from './js/account.js';
 import { startTour } from './js/tutorial.js';
 import { initTheme, setTheme } from './js/theme.js';
@@ -33,7 +34,7 @@ import { initUserMenu, toggleUserMenu, closeUserMenu } from './js/usermenu.js';
 import { initTaby } from './js/taby.js';
 
 const PHASE_SHORT = { closed: 'Börse geschlossen', preopen: 'Vorbörse', opening: 'Eröffnungsauktion', continuous: 'Fortlaufender Handel', closing: 'Schlussauktion' };
-const VIEWS = ['heute', 'markt', 'handeln', 'depot', 'termine', 'parlament', 'battles', 'clans', 'fortschritt', 'community', 'news', 'hilfe', 'mehr'];
+const VIEWS = ['heute', 'markt', 'handeln', 'depot', 'termine', 'parlament', 'battles', 'clans', 'fortschritt', 'community', 'post', 'news', 'hilfe', 'mehr'];
 const isMobile = () => matchMedia('(max-width: 760px)').matches;
 let tourRunning = false;
 
@@ -69,6 +70,7 @@ function go(view, opt = {}) {
   else if (view === 'clans') showClans();
   else if (view === 'fortschritt') showProgress(opt.tab);
   else if (view === 'community') showCommunity();
+  else if (view === 'post') showInbox();
   else if (view === 'news') showNews();
   else if (view === 'hilfe') showHandbook();
   else if (view === 'mehr') renderMore();
@@ -388,6 +390,7 @@ async function main() {
   initClans(go);
   initProgress();
   initSocial(go);
+  initInbox();
   initToday(go);
   initBug();
   initHuman();

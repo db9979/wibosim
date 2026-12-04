@@ -3,6 +3,16 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.31.0', date: '2026-12-04', title: 'Posteingang wie ein Mailprogramm',
+    items: [
+      { type: 'neu', text: 'Der Posteingang ist jetzt eine eigene Seite mit Ordnern: Alle, Ungelesen, Markiert, Markt & Kursalarme, Orders & Depot, Unternehmen, Politik, Battles & Soziales, Fortschritt, System und Archiv – jeweils mit Zahl der ungelesenen Meldungen. Die Glocke führt direkt dorthin.' },
+      { type: 'neu', text: 'Am großen Bildschirm drei Spalten: Ordner, kompakte Liste (nach Tagen gruppiert: Heute, Gestern, Diese Woche, Älter) und eine Lesespalte mit passenden Knöpfen – z. B. „Zu WIBC“ und „Kursalarme WIBC“ bei einem Kursalarm. Am Telefon wischst du durch die Ordner, eine Meldung öffnet sich mit „Zurück“.' },
+      { type: 'neu', text: 'Markieren mit Stern (markierte Meldungen werden nie automatisch gelöscht), Archivieren, Löschen, als ungelesen markieren, „Alle gelesen“ je Ordner, Mehrfachauswahl und Suche über alle Ordner.' },
+      { type: 'neu', text: 'Tastaturkürzel am Rechner: j/k blättern, e archivieren, s markieren, u ungelesen, x auswählen, # löschen, / suchen, Esc zurück.' },
+      { type: 'besser', text: 'Weniger Lärm: Mehrere erledigte Aufgaben eines Tages erscheinen als eine Zeile mit Summe („3 Aufgaben erledigt (+85 XP)“), ebenso mehrere Kursalarme zum selben Wert – aufklappbar. Der Posteingang behält jetzt bis zu 200 Meldungen.' },
+    ],
+  },
+  {
     version: '0.30.8', date: '2026-12-04', title: 'Stabilere Prüfungen',
     items: [
       { type: 'fix', text: 'Eine automatische Prüfung der Bilanz-Historie schlug gelegentlich fehl, wenn am Tag der Quartalszahlen zusätzlich eine Kapitalmaßnahme das Rating änderte. Am Spiel ändert sich nichts.' },

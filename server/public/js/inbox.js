@@ -1,0 +1,309 @@
+// Posteingang als eigene Seite – aufgebaut wie ein Mailprogramm:
+// links Ordner, in der Mitte die Liste (nach Tagen gruppiert, Gleichartiges gebündelt), rechts die Lesespalte.
+// Markieren (Stern), Archivieren, Löschen, Suche, Mehrfachauswahl und Tastaturkürzel.
+import { S, sub, changed, loggedIn } from './state.js';
+import { request } from './net.js';
+import { toast, ask } from './ui.js';
+import { esc, $, int, when, time, patch, store } from './util.js';
+import { icon } from './icons.js';
+import { logo } from './logos.js';
+import { openAlerts } from './alerts.js';
+
+// ---------------------------------------------------------------- Ordner
+const FOLDERS = [
+  { k: 'all', label: 'Alle', ic: 'inbox' },
+  { k: 'unread', label: 'Ungelesen', ic: 'mail' },
+  { k: 'star', label: 'Markiert', ic: 'star' },
+  { k: 'markt', label: 'Markt & Kursalarme', ic: 'bell', kinds: ['alert', 'analysis'] },
+  { k: 'orders', label: 'Orders & Depot', ic: 'exchange', kinds: ['order', 'margin', 'deriv', 'regulator'] },
+  { k: 'firmen', label: 'Unternehmen', ic: 'handshake', kinds: ['corporate', 'agm', 'ipo'] },
+  { k: 'politik', label: 'Politik', ic: 'parliament', kinds: ['politics'] },
+  { k: 'social', label: 'Battles & Soziales', ic: 'swords', kinds: ['battle', 'tournament', 'social', 'clan'] },
+  { k: 'progress', label: 'Fortschritt', ic: 'trophy', kinds: ['quest', 'level', 'achievement', 'weekly', 'season'] },
+  { k: 'system', label: 'System', ic: 'wrench' },
+  { k: 'archive', label: 'Archiv', ic: 'archive' },
+];
+const KIND_FOLDER = Object.fromEntries(FOLDERS.flatMap((f) => (f.kinds ?? []).map((k) => [k, f.k])));
+const folderOf = (i) => KIND_FOLDER[i.kind] ?? 'system';
+const KIND_ICON = { welcome: 'sparkles', achievement: 'medal', quest: 'check-circle', level: 'star', battle: 'swords', social: 'users', regulator: 'scales', politics: 'parliament', season: 'flag', admin: 'wrench', margin: 'warn', weekly: 'news', clan: 'clan', tournament: 'trophy', corporate: 'handshake', agm: 'ballot', ipo: 'rocket', alert: 'bell', analysis: 'chat', order: 'exchange', deriv: 'bolt', info: 'info' };
+
+// ---------------------------------------------------------------- Zustand der Seite
+let folder = FOLDERS.some((f) => f.k === store.get('inboxFolder')) ? store.get('inboxFolder') : 'all';
+let query = '';
+let selId = null;              // geöffnete Meldung
+const picked = new Set();      // Mehrfachauswahl
+const openGroups = new Set();  // aufgeklappte Bündel
+let detail = false;            // schmale Bildschirme: Lesespalte statt Liste
+
+const items = () => S.inbox?.items ?? [];
+const byId = (id) => items().find((i) => i.id === id);
+
+function inFolder(i, k) {
+  if (k === 'archive') return !!i.arch;
+  if (k === 'star') return !!i.star;
+  if (i.arch) return false;
+  if (k === 'all') return true;
+  if (k === 'unread') return !i.read;
+  return folderOf(i) === k;
+}
+const count = (k) => items().filter((i) => inFolder(i, k) && (k === 'star' || k === 'archive' ? true : !i.read)).length;
+
+function visible() {
+  const q = query.trim().toLowerCase();
+  if (q) return items().filter((i) => `${i.title} ${i.text ?? ''}`.toLowerCase().includes(q)); // Suche in allen Ordnern
+  return items().filter((i) => inFolder(i, folder));
+}
+
+// ---------------------------------------------------------------- Tage & Bündel
+const dayStart = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+function bucket(ts) {
+  const today = dayStart(Date.now()), d = dayStart(ts);
+  if (d >= today) return 'Heute';
+  if (d >= today - 86_400_000) return 'Gestern';
+  if (d >= today - 6 * 86_400_000) return 'Diese Woche';
+  return 'Älter';
+}
+const shortTime = (ts) => (dayStart(ts) >= dayStart(Date.now()) ? time(ts) : new Date(ts).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }));
+
+/** Gleichartiges am selben Tag zusammenfassen: erledigte Aufgaben, Kursalarme je Wert */
+function groupKey(i) {
+  if (i.kind === 'quest') return `quest|${dayStart(i.ts)}`;
+  if (i.kind === 'alert' && i.action?.symbol) return `alert|${i.action.symbol}|${dayStart(i.ts)}`;
+  return null;
+}
+function groupTitle(g) {
+  const n = g.members.length, f = g.members[0];
+  if (f.kind === 'quest') {
+    const xp = g.members.reduce((a, m) => a + (Number(/\(\+(\d+) XP\)/.exec(m.text ?? '')?.[1]) || 0), 0);
+    return `${n} Aufgaben erledigt${xp ? ` (+${int(xp)} XP)` : ''}`;
+  }
+  return `${n} Kursalarme ${f.action.symbol}`;
+}
+
+/** Zeilen der Liste: { day } Überschriften, { item } Einzelne, { group } Bündel (+ aufgeklappt ihre Mitglieder) */
+function rows() {
+  const list = visible();
+  const bundle = !query.trim() && folder !== 'star';
+  const groups = new Map();
+  if (bundle) for (const i of list) { const k = groupKey(i); if (k) (groups.get(k) ?? groups.set(k, []).get(k)).push(i); }
+  const out = [], done = new Set();
+  let lastDay = null;
+  for (const i of list) {
+    if (done.has(i.id)) continue;
+    const d = bucket(i.ts);
+    if (d !== lastDay) { out.push({ day: d }); lastDay = d; }
+    const k = bundle ? groupKey(i) : null;
+    const members = k ? groups.get(k) : null;
+    if (members && members.length > 1) {
+      for (const m of members) done.add(m.id);
+      const g = { id: `g:${k}`, members };
+      out.push({ group: g });
+      if (openGroups.has(g.id)) for (const m of members) out.push({ item: m, sub: true });
+    } else out.push({ item: i });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- HTML
+function itemIcon(i, size = 20) { return i.action?.symbol ? logo(i.action.symbol, { size: size + 2 }) : icon(KIND_ICON[i.kind] ?? 'info', { size }); }
+
+function rowHtml(r) {
+  if (r.day) return `<li class="ib-day" role="presentation">${esc(r.day)}</li>`;
+  if (r.group) {
+    const g = r.group, f = g.members[0], unread = g.members.some((m) => !m.read), open = openGroups.has(g.id);
+    return `<li class="ib-row ib-group${unread ? ' unread' : ''}" data-gid="${esc(g.id)}">
+      <span class="ib-chk"></span><span class="ib-star"></span>
+      <span class="ib-ic">${itemIcon(f)}</span>
+      <button type="button" class="ib-main" data-ib="group" data-gid="${esc(g.id)}" aria-expanded="${open}">
+        <span class="ib-t">${unread ? '<i class="ib-dot" aria-label="ungelesen"></i>' : ''}${esc(groupTitle(g))}</span>
+        <span class="ib-p">${esc(open ? 'Zum Zuklappen antippen' : g.members.map((m) => m.text ?? m.title).join(' · '))}</span></button>
+      <span class="ib-time">${esc(shortTime(f.ts))}<span class="ib-n">${int(g.members.length)}</span></span></li>`;
+  }
+  const i = r.item;
+  return `<li class="ib-row${i.read ? '' : ' unread'}${i.id === selId ? ' sel' : ''}${r.sub ? ' sub' : ''}${picked.has(i.id) ? ' picked' : ''}" data-id="${esc(i.id)}">
+    <label class="ib-chk"><input type="checkbox" data-ib="pick" data-id="${esc(i.id)}" ${picked.has(i.id) ? 'checked' : ''} aria-label="Auswählen: ${esc(i.title)}"></label>
+    <button type="button" class="ib-star${i.star ? ' on' : ''}" data-ib="star" data-id="${esc(i.id)}" aria-pressed="${!!i.star}" aria-label="${i.star ? 'Markierung entfernen' : 'Markieren'}">${icon('star', { size: 16 })}</button>
+    <span class="ib-ic">${itemIcon(i)}</span>
+    <button type="button" class="ib-main" data-ib="open" data-id="${esc(i.id)}">
+      <span class="ib-t">${i.read ? '' : '<i class="ib-dot" aria-label="ungelesen"></i>'}${esc(i.title)}</span>
+      <span class="ib-p">${esc(i.text ?? '')}</span></button>
+    <span class="ib-time">${esc(shortTime(i.ts))}</span></li>`;
+}
+
+function listHtml() {
+  const rs = rows();
+  const q = query.trim();
+  const fl = FOLDERS.find((f) => f.k === folder);
+  const ids = rs.filter((r) => r.item).map((r) => r.item.id);
+  const allPicked = ids.length && ids.every((id) => picked.has(id));
+  const inArch = folder === 'archive' && !q;
+  const bulk = picked.size ? `<div class="ib-bulk" role="toolbar" aria-label="Auswahl bearbeiten"><b>${int(picked.size)} ausgewählt</b>
+      <button type="button" class="btn ghost small" data-ib="bulk" data-op="read">Gelesen</button>
+      <button type="button" class="btn ghost small" data-ib="bulk" data-op="unread">Ungelesen</button>
+      <button type="button" class="btn ghost small" data-ib="bulk" data-op="star">${icon('star', { size: 14 })} Markieren</button>
+      <button type="button" class="btn ghost small" data-ib="bulk" data-op="${inArch ? 'unarchive' : 'archive'}">${icon('archive', { size: 14 })} ${inArch ? 'Zurücklegen' : 'Archivieren'}</button>
+      <button type="button" class="btn ghost small danger" data-ib="bulk" data-op="delete">${icon('trash', { size: 14 })} Löschen</button>
+      <button type="button" class="btn ghost small" data-ib="unpick">Auswahl aufheben</button></div>` : '';
+  const head = `<div class="ib-lhead"><label class="ib-chk"><input type="checkbox" data-ib="pickAll" ${allPicked ? 'checked' : ''} ${ids.length ? '' : 'disabled'} aria-label="Alle sichtbaren auswählen"></label>
+    <b>${esc(q ? `Suche: „${q}“` : fl.label)}</b><span class="muted small">${int(ids.length)}</span>
+    ${!q && count(folder) && folder !== 'archive' && folder !== 'star' ? '<button type="button" class="btn ghost small ib-readf" data-ib="readFolder">Alle gelesen</button>' : ''}</div>`;
+  const empty = q ? 'Keine Meldung passt zu deiner Suche.' : folder === 'archive' ? 'Das Archiv ist leer. Archivierte Meldungen landen hier.' : folder === 'star' ? 'Keine markierten Meldungen. Der Stern hält Wichtiges fest – markierte Meldungen werden nie automatisch gelöscht.' : folder === 'unread' ? 'Alles gelesen.' : 'Keine Meldungen in diesem Ordner.';
+  return `${head}${bulk}${q ? '<p class="muted small ib-note">Suche in allen Ordnern, auch im Archiv.</p>' : ''}
+    ${rs.length ? `<ul class="ib-list" role="list">${rs.map(rowHtml).join('')}</ul>` : `<p class="muted pad">${esc(empty)}</p>`}`;
+}
+
+function actionButtons(i) {
+  const a = i.action ?? {}, out = [];
+  if (a.tab) out.push(`<button type="button" class="btn small" data-act="view" data-view="${esc({ battles: 'battles', quests: 'fortschritt', clans: 'clans' }[a.tab] ?? 'markt')}">Öffnen</button>`);
+  if (a.view) out.push(`<button type="button" class="btn small" data-act="view" data-view="${esc(a.view)}">Öffnen</button>`);
+  if (a.challenge) out.push(`<button type="button" class="btn small" data-act="challengeName" data-name="${esc(a.challenge)}">Zum Battle herausfordern</button>`);
+  if (a.profile) out.push(`<button type="button" class="btn ghost small" data-act="profile" data-name="${esc(a.profile)}">Profil ansehen</button>`);
+  if (a.tutorial) out.push('<button type="button" class="btn small" data-act="tutorial">Einführung starten</button>');
+  if (a.recap) out.push('<button type="button" class="btn small" data-act="recap">Rückblick</button>');
+  if (a.symbol) {
+    out.push(`<button type="button" class="btn small" data-act="sym" data-sym="${esc(a.symbol)}">Zu ${esc(a.symbol)}</button>`);
+    if (i.kind === 'alert') out.push(`<button type="button" class="btn ghost small" data-ib="alerts" data-sym="${esc(a.symbol)}">Kursalarme ${esc(a.symbol)}</button>`);
+  }
+  return out.join('');
+}
+
+function paneHtml() {
+  const i = selId && byId(selId);
+  if (!i) {
+    const n = count('unread');
+    return `<div class="ib-empty">${icon('mail-open', { size: 40 })}<p>${n ? `${int(n)} ungelesene Meldung${n === 1 ? '' : 'en'}.` : 'Alles gelesen.'}</p>
+      <p class="muted small">Tastatur: <kbd>j</kbd>/<kbd>k</kbd> blättern · <kbd>Enter</kbd> öffnen · <kbd>e</kbd> archivieren · <kbd>s</kbd> markieren · <kbd>u</kbd> ungelesen · <kbd>x</kbd> auswählen · <kbd>#</kbd> löschen · <kbd>/</kbd> suchen</p></div>`;
+  }
+  const fl = FOLDERS.find((f) => f.k === folderOf(i));
+  const tb = (op, ic, label, extra = '') => `<button type="button" class="btn ghost small${op === 'delete' ? ' danger' : ''}" data-ib="one" data-op="${op}" aria-label="${esc(label)}" title="${esc(label)}"${extra}>${ic}<span class="ib-lbl"> ${esc(label)}</span></button>`;
+  return `<div class="ib-tools" role="toolbar" aria-label="Meldung bearbeiten">
+      <button type="button" class="btn ghost small ib-back" data-ib="back">${icon('back', { size: 16 })} Zurück</button>
+      ${tb(i.star ? 'unstar' : 'star', icon('star', { size: 15, cls: i.star ? 'on' : '' }), i.star ? 'Markiert' : 'Markieren', ` aria-pressed="${!!i.star}"`)}
+      ${tb(i.arch ? 'unarchive' : 'archive', icon('archive', { size: 15 }), i.arch ? 'Zurücklegen' : 'Archivieren')}
+      ${tb('unread', icon('mail', { size: 15 }), 'Ungelesen')}
+      ${tb('delete', icon('trash', { size: 15 }), 'Löschen')}</div>
+    <article class="ib-read">
+      <div class="ib-rhead"><span class="ib-ic">${itemIcon(i, 26)}</span><div><h2>${esc(i.title)}</h2>
+        <p class="muted small">${esc(when(i.ts))} · ${esc(fl?.label ?? 'System')}${i.arch ? ' · im Archiv' : ''}</p></div></div>
+      ${i.text ? `<p class="ib-text">${esc(i.text)}</p>` : ''}
+      <div class="btn-row">${actionButtons(i)}</div>
+    </article>`;
+}
+
+function foldersHtml() {
+  return FOLDERS.map((f) => {
+    const n = count(f.k);
+    const show = f.k === 'star' || f.k === 'archive' ? '' : n ? `<span class="ib-cnt">${int(n)}</span>` : '';
+    return `<button type="button" class="ib-f${f.k === folder && !query.trim() ? ' on' : ''}" data-ib="folder" data-f="${f.k}" aria-pressed="${f.k === folder && !query.trim()}">${icon(f.ic, { size: 17 })}<span>${esc(f.label)}</span>${show}</button>`;
+  }).join('');
+}
+
+// ---------------------------------------------------------------- Zeichnen
+export function showInbox() {
+  const el = $('#v-post');
+  if (!el) return;
+  if (!loggedIn()) { patch(el, '<div class="card page"><div class="body"><p>Bitte <button type="button" class="linkish" data-act="login">anmelden</button>, um deinen Posteingang zu sehen.</p></div></div>'); return; }
+  if (!el.querySelector('.ib')) {
+    el._html = null;
+    el.innerHTML = `<div class="card page ib${detail ? ' ib--detail' : ''}">
+      <div class="ib-top"><h2>Posteingang</h2>
+        <label class="ib-search">${icon('search', { size: 16 })}<span class="sr">Posteingang durchsuchen</span><input id="ibQ" type="search" placeholder="Suchen …" autocomplete="off" value="${esc(query)}"></label></div>
+      <div class="ib-cols"><nav class="ib-folders" aria-label="Ordner"></nav><div class="ib-lcol"></div><div class="ib-pane" aria-live="polite"></div></div></div>`;
+  }
+  el.querySelector('.ib').classList.toggle('ib--detail', detail);
+  patch(el.querySelector('.ib-folders'), foldersHtml());
+  patch(el.querySelector('.ib-lcol'), listHtml());
+  patch(el.querySelector('.ib-pane'), paneHtml());
+}
+const rerender = () => { if (S.view === 'post') showInbox(); };
+
+// ---------------------------------------------------------------- Aktionen
+async function act(ids, op, { quiet = false } = {}) {
+  if (!ids.length) return;
+  if (op === 'delete' && ids.length > 1 && !(await ask({ title: `${ids.length} Meldungen löschen?`, text: 'Gelöschte Meldungen sind endgültig weg. Zum Aufheben lieber archivieren.', ok: 'Löschen', danger: true }))) return;
+  try {
+    const r = await request('inboxAct', { ids, op }, { feedback: !quiet });
+    S.inbox = r.inbox;
+    if (op === 'delete') { for (const id of ids) picked.delete(id); if (ids.includes(selId)) { selId = null; detail = false; } }
+    if (!quiet) {
+      const n = r.n ?? ids.length, w = n === 1 ? 'Meldung' : `${n} Meldungen`;
+      const msg = { archive: `${w} archiviert.`, unarchive: `${w} zurück im Posteingang.`, delete: `${w} gelöscht.`, star: `${w} markiert.`, unstar: 'Markierung entfernt.', unread: `${w} als ungelesen markiert.`, read: `${w} als gelesen markiert.` }[op];
+      if (msg) toast(msg, 'ok');
+    }
+    changed('inbox');
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+function openItem(id) {
+  const i = byId(id);
+  if (!i) return;
+  selId = id; detail = true;
+  if (!i.read) { i.read = true; S.inbox.unread = Math.max(0, (S.inbox.unread ?? 1) - 1); act([id], 'read', { quiet: true }); }
+  changed('inbox');
+  if (matchMedia('(max-width: 1099px)').matches) scrollTo({ top: 0 });
+}
+
+/** Sichtbare Einzelmeldungen in Listenreihenfolge (für j/k) */
+const order = () => rows().filter((r) => r.item).map((r) => r.item.id);
+function step(d) {
+  const o = order();
+  if (!o.length) return;
+  const i = o.indexOf(selId);
+  const n = o[Math.max(0, Math.min(o.length - 1, i < 0 ? 0 : i + d))];
+  openItem(n);
+  document.querySelector(`.ib-row[data-id="${CSS.escape(n)}"]`)?.scrollIntoView({ block: 'nearest' });
+}
+/** Ziel einer Aktion: Auswahl, sonst die geöffnete Meldung */
+const target = () => (picked.size ? [...picked] : selId ? [selId] : []);
+
+export function initInbox() {
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-ib]');
+    if (!b || !b.closest('#v-post')) return;
+    const k = b.dataset.ib;
+    if (k === 'folder') { folder = b.dataset.f; store.set('inboxFolder', folder); query = ''; const q = $('#ibQ'); if (q) q.value = ''; picked.clear(); detail = false; selId = null; rerender(); }
+    else if (k === 'open') openItem(b.dataset.id);
+    else if (k === 'group') { const g = b.dataset.gid; if (openGroups.has(g)) openGroups.delete(g); else openGroups.add(g); rerender(); }
+    else if (k === 'star') { const i = byId(b.dataset.id); if (i) act([i.id], i.star ? 'unstar' : 'star', { quiet: true }); }
+    else if (k === 'one') { const i = byId(selId); if (i) act([i.id], b.dataset.op); }
+    else if (k === 'bulk') act([...picked], b.dataset.op).then(() => { if (b.dataset.op !== 'star') picked.clear(); rerender(); });
+    else if (k === 'unpick') { picked.clear(); rerender(); }
+    else if (k === 'readFolder') act(visible().filter((i) => !i.read).map((i) => i.id), 'read');
+    else if (k === 'back') { detail = false; rerender(); }
+    else if (k === 'alerts') openAlerts({ symbol: b.dataset.sym });
+  });
+  document.addEventListener('change', (e) => {
+    const b = e.target.closest('[data-ib]');
+    if (!b || !b.closest('#v-post')) return;
+    if (b.dataset.ib === 'pick') { if (b.checked) picked.add(b.dataset.id); else picked.delete(b.dataset.id); rerender(); }
+    else if (b.dataset.ib === 'pickAll') { const o = order(); if (b.checked) o.forEach((id) => picked.add(id)); else picked.clear(); rerender(); }
+  });
+  document.addEventListener('input', (e) => {
+    if (e.target.id !== 'ibQ') return;
+    query = e.target.value;
+    detail = false;              // Treffer zeigen (schmale Bildschirme: Liste statt Lesespalte)
+    picked.clear();
+    rerender();
+  });
+  // Tastaturkürzel wie im Mailprogramm (nicht beim Schreiben in Feldern, nicht über Dialogen)
+  document.addEventListener('keydown', (e) => {
+    if (S.view !== 'post' || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (document.querySelector('.modal-bg.show')) return;
+    const t = e.target;
+    if (t.matches?.('input, textarea, select, [contenteditable]')) { if (e.key === 'Escape' && t.id === 'ibQ') { t.value = ''; query = ''; t.blur(); rerender(); } return; }
+    const k = e.key;
+    if (k === 'j' || k === 'ArrowDown') { e.preventDefault(); step(1); }
+    else if (k === 'k' || k === 'ArrowUp') { e.preventDefault(); step(-1); }
+    else if (k === '/') { e.preventDefault(); $('#ibQ')?.focus(); }
+    else if (k === 'e') { const ids = target(); const arch = folder === 'archive' && !query.trim(); if (ids.length) act(ids, arch ? 'unarchive' : 'archive').then(() => { picked.clear(); if (!picked.size) step(0); }); }
+    else if (k === 's') { const ids = target(); if (ids.length) act(ids, byId(ids[0])?.star ? 'unstar' : 'star', { quiet: ids.length === 1 }); }
+    else if (k === 'u') { if (selId) act([selId], byId(selId)?.read ? 'unread' : 'read'); }
+    else if (k === 'x') { if (selId) { if (picked.has(selId)) picked.delete(selId); else picked.add(selId); rerender(); } }
+    else if (k === '#' || k === 'Delete') { const ids = target(); if (ids.length) act(ids, 'delete'); }
+    else if (k === 'Escape') { if (picked.size) picked.clear(); else if (detail) detail = false; else selId = null; rerender(); }
+    else return;
+  });
+  sub('inbox', rerender);
+}
+
+export const inboxFolders = FOLDERS;

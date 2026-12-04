@@ -320,6 +320,7 @@ const ACTIONS = {
   // Soziales
   inbox: (p) => ({ inbox: game.social.inbox(need(p)) }),
   read: (p, m) => ({ inbox: game.social.markRead(need(p), m.ids ?? 'all') }),
+  inboxAct: (p, m) => { const r = game.social.inboxAct(need(p), m.ids, m.op); return { inbox: { items: r.items, unread: r.unread }, n: r.n }; },
   profile: (p, m) => ({ profile: game.social.publicProfile(m.name, p) }),
   friends: (p) => ({ friends: game.social.friends(need(p)) }),
   follow: (p, m) => ({ friends: game.social.follow(need(p), m.name) }),

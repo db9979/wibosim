@@ -73,26 +73,18 @@ export function onCommentDeleted(id) {
 // ================================================================ Posteingang
 const KIND_ICON = { welcome: 'sparkles', achievement: 'medal', quest: 'check-circle', level: 'star', battle: 'swords', social: 'users', regulator: 'scales', politics: 'parliament', season: 'flag', admin: 'wrench', margin: 'warn', report: 'news', clan: 'clan', tournament: 'trophy', corporate: 'handshake', agm: 'ballot', ipo: 'rocket', alert: 'bell', analysis: 'chat', order: 'exchange', info: 'info' };
 
+/** Kurzvorschau für die Community-Seite: die neuesten Meldungen, alles Weitere im Posteingang */
 function inboxHtml() {
-  const items = S.inbox.items ?? [];
+  const items = (S.inbox.items ?? []).filter((i) => !i.arch);
+  const n = S.inbox.unread ?? 0;
   if (!items.length) return '<p class="muted">Keine Benachrichtigungen.</p>';
-  return `<ul class="inbox">${items.map((i) => {
-    const act = i.action ?? {};
-    const link = act.tab ? `<button type="button" class="btn ghost small" data-act="view" data-view="${esc({ battles: 'battles', quests: 'fortschritt', clans: 'clans' }[act.tab] ?? 'markt')}">Öffnen</button>`
-      : act.challenge ? `<button type="button" class="btn small" data-act="challengeName" data-name="${esc(act.challenge)}">Zum Battle herausfordern</button>`
-      : act.profile ? `<button type="button" class="btn ghost small" data-act="profile" data-name="${esc(act.profile)}">Profil</button>`
-        : act.tutorial ? '<button type="button" class="btn ghost small" data-act="tutorial">Einführung starten</button>'
-          : act.recap ? '<button type="button" class="btn ghost small" data-act="recap">Rückblick</button>' : '';
-    return `<li class="${i.read ? '' : 'unread'}"><span class="ic">${i.action?.symbol ? logo(i.action.symbol, { size: 22 }) : icon(KIND_ICON[i.kind] ?? 'info', { size: 20 })}</span>
-      <div><div class="meta"><b>${esc(i.title)}</b><span>${ago(i.ts)}</span>${i.read ? '' : '<span class="chip new">neu</span>'}</div>${i.text ? `<p>${esc(i.text)}</p>` : ''}
-      <div class="row-actions">${link}${i.read ? '' : `<button type="button" class="btn ghost small" data-act="readOne" data-id="${esc(i.id)}">Als gelesen markieren</button>`}</div></div></li>`;
-  }).join('')}</ul>`;
+  return `<p class="small">${n ? `<b>${int(n)} ungelesen</b>` : 'Alles gelesen.'}</p><ul class="inbox inbox-mini">${items.slice(0, 5).map((i) => `<li class="${i.read ? '' : 'unread'}"><span class="ic">${i.action?.symbol ? logo(i.action.symbol, { size: 20 }) : icon(KIND_ICON[i.kind] ?? 'info', { size: 18 })}</span>
+    <div><div class="meta"><b>${esc(i.title)}</b><span>${ago(i.ts)}</span></div>${i.text ? `<p class="small">${esc(i.text)}</p>` : ''}</div></li>`).join('')}</ul>
+    <div class="btn-row"><button type="button" class="btn small" data-act="view" data-view="post">${icon('inbox', { size: 16 })} Zum Posteingang</button></div>`;
 }
 
-export function openInbox() {
-  const { el } = openModal(`<h2>Posteingang</h2><div class="dlg-actions top"><button type="button" class="btn ghost small" data-act="readAll">Alle als gelesen markieren</button></div><div id="inboxBody">${inboxHtml()}</div>`, { label: 'Posteingang', wide: true });
-  el.dataset.inbox = '1';
-}
+/** Posteingang öffnen – eigene Seite wie ein Mailprogramm (js/inbox.js) */
+export function openInbox() { navigate('post'); }
 
 export async function markRead(ids, { confirm = false } = {}) {
   try {
@@ -104,7 +96,7 @@ export async function markRead(ids, { confirm = false } = {}) {
 }
 
 export function onInboxItem(m) {
-  S.inbox.items = [m.item, ...(S.inbox.items ?? []).filter((x) => x.id !== m.item.id)].slice(0, 100);
+  S.inbox.items = [m.item, ...(S.inbox.items ?? []).filter((x) => x.id !== m.item.id)].slice(0, 200);
   S.inbox.unread = m.unread;
   changed('inbox');
   browserNotify(m.item.title, m.item.text ?? '');
@@ -116,8 +108,6 @@ function renderBell() {
   c.hidden = !n;
   c.textContent = n > 99 ? '99+' : String(n);
   $('#bellBtn').setAttribute('aria-label', `Posteingang${n ? `, ${n} ungelesen` : ''}`);
-  const body = document.querySelector('#inboxBody');
-  if (body) patch(body, inboxHtml());
   if (S.view === 'community') renderCommunity();
 }
 
@@ -184,7 +174,7 @@ function renderCommunity() {
         : '<p class="muted">Du folgst noch niemandem. Klicke auf einen Spielernamen (z. B. in der Rangliste), um sein Profil zu sehen.</p>'}
     </div></div>
     ${inviteCardHtml()}</div>
-    <div class="card"><h2 class="card-h">Posteingang <button type="button" class="btn ghost small" data-act="readAll">Alle gelesen</button></h2><div class="body scroll-y">${inboxHtml()}</div></div>
+    <div class="card"><h2 class="card-h">Posteingang</h2><div class="body scroll-y">${inboxHtml()}</div></div>
   </div>`);
 }
 
