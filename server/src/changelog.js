@@ -3,6 +3,14 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.16.2', date: '2026-12-04', title: 'Feinschliff an Diagrammen und Orderticket',
+    items: [
+      { type: 'fix', text: 'Diagramme: Die Beschriftung von Hilfslinien (z. B. „Mehrheit“, „100“) steht rechts am Linienende über den Kurven und verdeckt keine Achsenwerte mehr. Legenden brechen bei wenig Platz in eine zweite Zeile um, statt abgeschnitten zu werden – etwa im Battle-Verlauf am Handy.' },
+      { type: 'fix', text: 'Orderticket: Ordertyp heißt jetzt kurz „Bestens (Market)“ und wird in Safari nicht mehr abgeschnitten; Geld/Brief im Orderbuch-Kopf kleiner und ohne Umbruch.' },
+      { type: 'fix', text: 'Admin-Menü: Lange Platzhalter gekürzt; die Beschreibung der Battle-Modi steht bei Turnieren unter dem Auswahlfeld.' },
+    ],
+  },
+  {
     version: '0.16.1', date: '2026-12-04', title: 'Aufgeräumte Oberfläche',
     items: [
       { type: 'besser', text: 'Kopfzeile und Navigation: Die Börsenphase bleibt lesbar, nichts wird mehr abgeschnitten – auch bei mittleren Fensterbreiten und in Safari.' },

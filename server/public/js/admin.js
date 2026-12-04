@@ -265,13 +265,13 @@ function controlHtml() {
     </div></div>
     <div class="card"><h2 class="card-h">Meldungen</h2><div class="body">
       <h3 class="h4">Eilmeldung in die Spielwelt</h3>
-      <div class="field"><label for="nTitle">Schlagzeile (fiktiv, mind. 5 Zeichen)</label><input id="nTitle" maxlength="200" placeholder="z. B. Regierung von Wiborien beschließt Konjunkturpaket"></div>
+      <div class="field"><label for="nTitle">Schlagzeile (fiktiv, mind. 5 Zeichen)</label><input id="nTitle" maxlength="200" placeholder="z. B. Wiborien beschließt Konjunkturpaket" title="Beispiel: Regierung von Wiborien beschließt Konjunkturpaket"></div>
       <div class="field"><label for="nSent">Stimmung: <b id="nSentV">0,5</b> (−1 negativ … +1 positiv)</label><input id="nSent" type="range" min="-1" max="1" step="0.1" value="0.5"></div>
       <fieldset><legend>Betroffene Sektoren</legend><div class="sector-picks">${sectors.map(([k, v]) => `<label class="check"><input type="checkbox" data-sector="${esc(k)}"> ${esc(v)}</label>`).join('')}</div></fieldset>
       <button type="button" class="btn" data-a="news">Meldung senden</button>
       <h3 class="h4">Nachrichten-Auswertung testen</h3>
       ${newsStatusHtml(ov.newsAnalysis)}
-      <div class="inline-form"><label class="sr" for="ntTitle">Schlagzeile zum Testen</label><input id="ntTitle" maxlength="300" placeholder="z. B. Ölpreis steigt nach Förderkürzung kräftig"><button type="button" class="btn ghost" data-a="newsTest">Auswerten</button></div>
+      <div class="inline-form"><label class="sr" for="ntTitle">Schlagzeile zum Testen</label><input id="ntTitle" maxlength="300" placeholder="z. B. Ölpreis steigt kräftig" title="Beispiel: Ölpreis steigt nach Förderkürzung kräftig"><button type="button" class="btn ghost" data-a="newsTest">Auswerten</button></div>
       <div id="ntOut" aria-live="polite"></div>
       <h3 class="h4">Durchsage an alle Spieler</h3>
       <div class="inline-form"><label class="sr" for="bcText">Text der Durchsage</label><input id="bcText" maxlength="300" placeholder="Text der Durchsage"><button type="button" class="btn ghost" data-a="broadcast">Senden</button></div>
@@ -379,7 +379,7 @@ async function loadTours() {
       <h3 class="h4">Neues Turnier</h3>
       <div class="field"><label for="tName">Name</label><input id="tName" maxlength="40" required minlength="3" placeholder="z. B. Herbstpokal"></div>
       <div class="field"><label for="tSize">Teilnehmer</label><select id="tSize">${tours.sizes.map((n) => `<option value="${n}" ${n === 8 ? 'selected' : ''}>${n} Spieler</option>`).join('')}</select></div>
-      <div class="field"><label for="tMode">Battle-Modus</label><select id="tMode">${modes.map(([k, m]) => `<option value="${esc(k)}" ${k === 'arena' ? 'selected' : ''}>${esc(m.name)} – ${esc(m.desc)}</option>`).join('')}</select></div>
+      <div class="field"><label for="tMode">Battle-Modus</label><select id="tMode">${modes.map(([k, m]) => `<option value="${esc(k)}" title="${esc(m.desc)}" ${k === 'arena' ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select><small class="muted block">${modes.map(([, m]) => `<b>${esc(m.name)}</b>: ${esc(m.desc)}`).join(' · ')}</small></div>
       <div class="field"><label for="tDur">Rundendauer</label><select id="tDur">${tours.durations.map((d, i) => `<option value="${d}" ${i === 1 ? 'selected' : ''}>${esc(durLabel(d))}</option>`).join('')}</select></div>
       <div class="field"><label for="tEnd">Anmeldeschluss</label><input id="tEnd" type="datetime-local" value="${localInput(Date.now() + 3_600_000)}"></div>
       <button type="submit" class="btn">Turnier anlegen</button>

@@ -815,7 +815,7 @@ header.top > .stat, header.top > .badge-s, header.top > .chip, header.top > .ico
 /* Kartenkopf: „?“ bleibt direkt hinter der Überschrift, Zusatzangaben rechts */
 .card-h > .help-q { margin: 0 auto 0 -2px; }
 .card-h > span:first-child { white-space: nowrap; }
-#spread { white-space: nowrap; text-transform: none; letter-spacing: 0; font-weight: 500; }
+#spread { white-space: nowrap; text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 /* Handel: breite Bildschirme nutzen, Reiter enger, Unternehmensdaten nicht in schmale Spalten quetschen */
 @media (min-width: 1600px) {

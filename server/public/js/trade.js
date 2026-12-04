@@ -9,7 +9,7 @@ import { firstTime } from './help.js';
 
 const ORDER_TYPES = {
   limit: { label: 'Limit', simple: true },
-  market: { label: 'Market (Bestens/Billigst)', simple: true },
+  market: { label: 'Bestens (Market)', simple: true },
   stop: { label: 'Stop-Loss', simple: true },
   stoplimit: { label: 'Stop-Limit' },
   takeprofit: { label: 'Take-Profit' },

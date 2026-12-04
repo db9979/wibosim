@@ -50,6 +50,19 @@ function niceStep(range, n) {
   return (m < 1.5 ? 1 : m < 3 ? 2 : m < 7 ? 5 : 10) * p;
 }
 
+/** Legende in Zeilen umbrechen: liefert Positionen je Eintrag und die benötigte Höhe */
+function legendLayout(ctx, labels, x0, maxX, gap, mark = 16) {
+  const items = [];
+  let x = x0, row = 0;
+  for (const lab of labels) {
+    const wdt = mark + ctx.measureText(lab).width;
+    if (x > x0 && x + wdt > maxX) { row++; x = x0; }
+    items.push({ x, y: 10 + row * 16 });
+    x += wdt + gap - mark;
+  }
+  return { items, height: 16 + row * 16 };
+}
+
 export class CandleChart extends Base {
   constructor(canvas) { super(canvas); this.bars = []; this.opt = {}; }
   /** @param {{t:number,o:number,h:number,l:number,c:number,v:number}[]} bars @param {{daily?: boolean, last?: number, indicative?: number|null, prevClose?: number, empty?: string}} opt */
@@ -187,7 +200,9 @@ export function lineChart(series, opt = {}) {
     const pts = series.flatMap((s) => s.points);
     if (!pts.length) { ctx.fillStyle = col.text; ctx.textAlign = 'center'; ctx.fillText(opt.empty ?? 'Noch keine Daten', w / 2, h / 2); return; }
     const xs = opt.xScale ?? ((x) => x);
-    const axisW = 46, padT = opt.legend ? 22 : 8, padB = 18, plotW = w - axisW - 8, plotH = h - padT - padB;
+    const axisW = 46, padB = 18, plotW = w - axisW - 8;
+    const legend = opt.legend ? legendLayout(ctx, series.map((s) => s.name), axisW, w - 4, 30) : null;
+    const padT = legend ? legend.height + 6 : 8, plotH = h - padT - padB;
     let lo = Math.min(...pts.map((p) => p.y), ...(opt.hlines ?? []).map((l) => l.y)), hi = Math.max(...pts.map((p) => p.y), ...(opt.hlines ?? []).map((l) => l.y));
     if (opt.yMin !== undefined) lo = Math.min(lo, opt.yMin);
     if (opt.yMax !== undefined) hi = Math.max(hi, opt.yMax);
@@ -199,10 +214,11 @@ export function lineChart(series, opt = {}) {
     const yFmt = opt.yFmt ?? ((v) => num(v, 1));
     ctx.strokeStyle = col.line; ctx.fillStyle = col.text; ctx.lineWidth = 1; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
     const step = niceStep(hi - lo, 4);
+    const hl = (opt.hlines ?? []).map((l) => Y(l.y));
     for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
       const yy = Math.round(Y(v)) + 0.5;
       ctx.beginPath(); ctx.moveTo(axisW, yy); ctx.lineTo(axisW + plotW, yy); ctx.stroke();
-      ctx.fillText(yFmt(v, step), axisW - 6, yy);
+      if (!hl.some((z) => Math.abs(z - yy) < 3)) ctx.fillText(yFmt(v, step), axisW - 6, yy);
     }
     ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
     const xFmt = opt.xFmt ?? ((x) => String(x));
@@ -213,10 +229,9 @@ export function lineChart(series, opt = {}) {
       const lc = paintColor(l.color, col.text);
       ctx.strokeStyle = lc; ctx.setLineDash([4, 4]);
       ctx.beginPath(); ctx.moveTo(axisW, yy); ctx.lineTo(axisW + plotW, yy); ctx.stroke(); ctx.setLineDash([]);
-      if (l.label) { ctx.fillStyle = lc; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; ctx.fillText(l.label, axisW + 4, yy - 2); }
+
     }
     const palette = [col.accent, col.gold, col.up, col.down];
-    let lx = axisW;
     series.forEach((s, i) => {
       const c = paintColor(s.color, palette[i % palette.length]);
       ctx.strokeStyle = c; ctx.fillStyle = c; ctx.lineWidth = 2; ctx.setLineDash(s.dash ?? []);
@@ -224,13 +239,23 @@ export function lineChart(series, opt = {}) {
       s.points.forEach((p, j) => (j ? ctx.lineTo(X(p.x), Y(p.y)) : ctx.moveTo(X(p.x), Y(p.y))));
       ctx.stroke(); ctx.setLineDash([]); ctx.lineWidth = 1;
       if (s.points.length <= 12) for (const p of s.points) { ctx.beginPath(); ctx.arc(X(p.x), Y(p.y), 2.5, 0, 7); ctx.fill(); }
-      if (opt.legend) {
-        ctx.fillRect(lx, 8, 12, 3);
+      if (legend) {
+        const pos = legend.items[i];
+        ctx.fillRect(pos.x, pos.y - 2, 12, 3);
         ctx.fillStyle = col.fg; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-        ctx.fillText(s.name, lx + 16, 10);
-        lx += ctx.measureText(s.name).width + 30;
+        ctx.fillText(s.name, pos.x + 16, pos.y);
       }
     });
+    // Beschriftungen der Hilfslinien zuletzt: rechts am Linienende, mit Hintergrund – über Kurven und ohne Achsenwerte zu verdecken
+    for (const l of opt.hlines ?? []) {
+      if (!l.label) continue;
+      const yy = Math.round(Y(l.y)) + 0.5;
+      ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
+      const tw = ctx.measureText(l.label).width;
+      const ty = yy - 2 < padT + 12 ? yy + 14 : yy - 2;
+      ctx.fillStyle = col.bg; ctx.fillRect(axisW + plotW - tw - 6, ty - 13, tw + 6, 14);
+      ctx.fillStyle = paintColor(l.color, col.text); ctx.fillText(l.label, axisW + plotW - 3, ty);
+    }
     for (const m of opt.marks ?? []) {
       const xx = X(m.x), yy = Y(m.y);
       ctx.fillStyle = paintColor(m.color, col.gold); ctx.strokeStyle = col.bg; ctx.lineWidth = 2;
@@ -302,7 +327,10 @@ export class LineChart extends Base {
     ctx.font = '12px system-ui, sans-serif';
     const pts = this.series.flatMap((s) => s.points);
     if (pts.length < 1) { ctx.fillStyle = col.text; ctx.textAlign = 'center'; ctx.fillText(this.opt.empty ?? 'Verlauf erscheint nach den ersten Messpunkten', w / 2, h / 2); return; }
-    const axisW = 56, padT = 22, padB = 18, plotW = w - axisW - 4, plotH = h - padT - padB;
+    const axisW = 56, padB = 18, plotW = w - axisW - 4;
+    const labs = this.series.map((s) => `${s.name}${s.points.length ? ` ${num(s.points[s.points.length - 1].v, 2)} %` : ''}`);
+    const legend = legendLayout(ctx, labs, 6, w - 4, 40, 18);
+    const padT = legend.height + 6, plotH = h - padT - padB;
     let lo = Math.min(0, ...pts.map((p) => p.v)), hi = Math.max(0, ...pts.map((p) => p.v));
     if (hi - lo < 0.2) { hi += 0.1; lo -= 0.1; }
     const t0 = Math.min(...pts.map((p) => p.t)), t1 = Math.max(this.opt.tEnd ?? 0, ...pts.map((p) => p.t));
@@ -317,7 +345,6 @@ export class LineChart extends Base {
     }
     ctx.strokeStyle = col.text; ctx.beginPath(); ctx.moveTo(0, Math.round(y(0)) + 0.5); ctx.lineTo(plotW, Math.round(y(0)) + 0.5); ctx.stroke();
     const palette = [col.accent, col.gold, col.up, col.down];
-    let lx = 6;
     this.series.forEach((s, i) => {
       const c = paintColor(s.color, palette[i % palette.length]);
       ctx.strokeStyle = c; ctx.lineWidth = 2; ctx.setLineDash(i === 1 ? [6, 3] : []);
@@ -326,11 +353,10 @@ export class LineChart extends Base {
       if (s.points.length === 1) ctx.arc(x(s.points[0].t), y(s.points[0].v), 2, 0, 7);
       ctx.stroke(); ctx.setLineDash([]); ctx.lineWidth = 1;
       // Legende (Linienstil unterscheidet zusätzlich zur Farbe)
-      ctx.fillStyle = c; ctx.fillRect(lx, 8, 14, 3);
-      ctx.fillStyle = col.fg; ctx.textBaseline = 'middle';
-      const lab = `${s.name}${s.points.length ? ` ${num(s.points[s.points.length - 1].v, 2)} %` : ''}`;
-      ctx.fillText(lab, lx + 18, 10);
-      lx += ctx.measureText(lab).width + 40;
+      const pos = legend.items[i];
+      ctx.fillStyle = c; ctx.fillRect(pos.x, pos.y - 2, 14, 3);
+      ctx.fillStyle = col.fg; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText(labs[i], pos.x + 18, pos.y);
     });
     ctx.fillStyle = col.text; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
     ctx.fillText(time(t0), 20, h - 3);
