@@ -3,6 +3,13 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.28.2', date: '2026-12-04', title: 'E-Mails im Börse-Look',
+    items: [
+      { type: 'besser', text: 'Alle E-Mails von WiBoSim kommen jetzt im Look des Farbschemas „Börse“: Nachtblau mit Lichtschein, App-Signet im Kopf, Lichtkante von Blau nach Grün, abgerundete Kennzahl-Karten und ein blauer Knopf. In Mailprogrammen ohne Verläufe (etwa Outlook) bleibt alles mit festen Farben gut lesbar.' },
+      { type: 'fix', text: 'Auf dem Handy liefen in E-Mails Datum und Kopfzeile ineinander, und die untereinander gestapelten Kennzahlen hatten unpassend gerundete Ecken.' },
+    ],
+  },
+  {
     version: '0.28.1', date: '2026-12-04', title: 'Index-Kacheln auf dem iPhone',
     items: [
       { type: 'fix', text: 'Auf dem iPhone überlagerten sich in den Index-Kacheln (WIBO-10, WIBO-Mid …) Punktestand und Tagesänderung. Wird es eng, steht die Änderung jetzt in einer eigenen Zeile darunter.' },
