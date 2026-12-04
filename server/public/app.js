@@ -1,4 +1,5 @@
 // WiBoSim – Browser-Client. Einstieg: Verbindung, Navigation, Kopfzeile, Server-Nachrichten.
+import { art } from './js/art.js';
 import { S, sub, changed, loggedIn } from './js/state.js';
 import { api, connect, on, request, getToken, setToken, conn, reconnectNow } from './js/net.js';
 import { toast, openModal, closeAllModals, browserNotify, afterHistory } from './js/ui.js';
@@ -80,18 +81,22 @@ function go(view, opt = {}) {
 
 function renderMore() {
   const items = [
-    ['termine', 'calendar', 'Termine & Morgenbriefing'], ['parlament', 'parliament', 'Politik & Parlament'], ['battles', 'swords', 'Battles & Turniere'], ['clans', 'clan', 'Clans & Fonds'],
-    ['fortschritt', 'star', 'Aufgaben, Ligen & Ranglisten'], ['community', 'users', 'Freunde & Posteingang'], ['news', 'news', 'Nachrichten & Konjunktur'], ['hilfe', 'book', 'Handbuch & Begriffe'],
+    ['termine', 'calendar', 'Termine & Morgenbriefing', 'Kalender, Briefing, Tippspiel'], ['parlament', 'parliament', 'Politik & Parlament', 'Gesetze, Wahlen, Stimmung'],
+    ['battles', 'swords', 'Battles & Turniere', 'Duelle gegen Mitspieler'], ['clans', 'clan', 'Clans & Fonds', 'Gemeinsam anlegen'],
+    ['fortschritt', 'trophy', 'Aufgaben, Ligen & Ranglisten', 'XP, Ligen, Bestenlisten'], ['community', 'users', 'Freunde & Community', 'Folgen, Profile, Aktivität'],
+    ['news', 'news', 'Nachrichten & Konjunktur', 'Meldungen und Wirtschaftslage'], ['hilfe', 'book', 'Handbuch & Begriffe', 'Alles verständlich erklärt'],
   ];
+  const n = (S.inbox.unread ?? 0) + (S.dms?.unread ?? 0);
+  const tile = (attrs, a, t, sub, cls = '') => `<button type="button" class="more-item${cls}" ${attrs}>${art(a, { cls: 'more-art' })}<span class="more-t">${t}</span>${sub ? `<small class="more-sub">${sub}</small>` : ''}</button>`;
   $('#v-mehr').innerHTML = `<div class="page"><div class="more-grid">
-    ${items.map(([v, i, t]) => `<button type="button" class="more-item" data-act="view" data-view="${v}">${icon(i, { cls: 'more-ic' })}${esc(t)}</button>`).join('')}
-    ${loggedIn() ? `<button type="button" class="more-item" data-act="inbox">${icon('inbox', { cls: 'more-ic' })}Posteingang${S.inbox.unread + (S.dms?.unread ?? 0) ? ` (${int(S.inbox.unread + (S.dms?.unread ?? 0))})` : ''}</button>
-      <button type="button" class="more-item" data-act="user">${icon('gear', { cls: 'more-ic' })}Profil &amp; Einstellungen</button>
-      <button type="button" class="more-item" data-act="tutorial">${icon('cap', { cls: 'more-ic' })}Einführung</button>
-      <button type="button" class="more-item more-logout" data-act="logout">${icon('logout', { cls: 'more-ic' })}Abmelden</button>`
-    : `<button type="button" class="more-item" data-act="login">${icon('key', { cls: 'more-ic' })}Anmelden / Registrieren</button>`}
-    <button type="button" class="more-item" data-act="bug">${icon('bug', { cls: 'more-ic' })}Fehler melden</button>
-    <button type="button" class="more-item" data-act="changelog">${icon('sparkles', { cls: 'more-ic' })}Was ist neu?${S.version?.version ? ` <small class="muted">v${esc(S.version.version)}</small>` : ''}</button>
+    ${items.map(([v, a, t, sub]) => tile(`data-act="view" data-view="${v}"`, a, esc(t), esc(sub))).join('')}
+    ${loggedIn() ? `${tile('data-act="inbox"', 'inbox', 'Posteingang', n ? `${int(n)} ungelesen` : 'Meldungen und Nachrichten')}
+      ${tile('data-act="user"', 'gear', 'Profil &amp; Einstellungen', 'Konto, Benachrichtigungen')}
+      ${tile('data-act="tutorial"', 'cap', 'Einführung', 'Kurze Tour durchs Spiel')}
+      ${tile('data-act="logout"', 'logout', 'Abmelden', '', ' more-logout')}`
+    : tile('data-act="login"', 'key', 'Anmelden / Registrieren', 'Kostenlos mitspielen')}
+    ${tile('data-act="bug"', 'bug', 'Fehler melden', 'Direkt an den Entwickler')}
+    ${tile('data-act="changelog"', 'sparkles', 'Was ist neu?', S.version?.version ? `Version ${esc(S.version.version)}` : 'Neuerungen im Spiel')}
     ${supportTile()}
   </div></div>`;
   paintCounts();

@@ -1,0 +1,224 @@
+// Illustrierte Bild-Icons (64er-Raster, mehrfarbig, mit dezenten Animationen).
+// Alle Motive sind eigens für WiBoSim gezeichnet. Animationen laufen über CSS-Klassen (a-…)
+// in style.css und ruhen bei „Bewegung reduzieren“.
+
+let seq = 0;
+
+const lg = (id, a, b, x2 = 0, y2 = 1) =>
+  `<linearGradient id="${id}" x1="0" y1="0" x2="${x2}" y2="${y2}"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`;
+const shadow = (rx = 18) => `<ellipse class="art-sh" cx="32" cy="59" rx="${rx}" ry="3"/>`;
+/** Funkelnder Stern (vier Zacken) mit Mittelpunkt x,y und Radius r */
+const twinkle = (x, y, r, fill, cls = 'a-twinkle', delay = 0) =>
+  `<path class="${cls}" style="transform-origin:${x}px ${y}px;animation-delay:${delay}s" fill="${fill}" d="M${x} ${y - r}C${x + r * 0.18} ${y - r * 0.18} ${x + r * 0.18} ${y - r * 0.18} ${x + r} ${y}C${x + r * 0.18} ${y + r * 0.18} ${x + r * 0.18} ${y + r * 0.18} ${x} ${y + r}C${x - r * 0.18} ${y + r * 0.18} ${x - r * 0.18} ${y + r * 0.18} ${x - r} ${y}C${x - r * 0.18} ${y - r * 0.18} ${x - r * 0.18} ${y - r * 0.18} ${x} ${y - r}z"/>`;
+
+/** Zahnrad als Pfad */
+function gear(cx, cy, ro, ri, teeth) {
+  const pts = [];
+  const step = (Math.PI * 2) / teeth;
+  for (let i = 0; i < teeth; i++) {
+    const a = i * step;
+    for (const [r, o] of [[ri, -0.5], [ro, -0.3], [ro, 0.3], [ri, 0.5]]) {
+      const t = a + o * step;
+      pts.push(`${(cx + r * Math.cos(t)).toFixed(2)} ${(cy + r * Math.sin(t)).toFixed(2)}`);
+    }
+  }
+  return `M${pts.join('L')}z`;
+}
+
+const ART = {
+  // Termine: Kalender mit markiertem Tag und laufender Uhr
+  calendar: (u) => `<defs>${lg(`${u}b`, '#7b93ff', '#4152d4')}${lg(`${u}t`, '#ff7a85', '#e0384f')}${lg(`${u}c`, '#ffe08a', '#f5b43c')}</defs>
+    ${shadow()}
+    <rect x="8" y="11" width="44" height="43" rx="9" fill="url(#${u}b)"/>
+    <rect x="11.5" y="22" width="37" height="28.5" rx="5" fill="#f5f7ff"/>
+    <path d="M8 20a9 9 0 0 1 9-9h26a9 9 0 0 1 9 9v3H8z" fill="url(#${u}t)"/>
+    <rect x="18" y="6" width="4.5" height="11" rx="2.25" fill="#e6eaff"/><rect x="37.5" y="6" width="4.5" height="11" rx="2.25" fill="#e6eaff"/>
+    <g fill="#cdd5f7">${[27, 34, 41].map((y) => [15.5, 23.5, 31.5, 39.5].map((x) => `<rect x="${x}" y="${y}" width="5.5" height="4.5" rx="1.4"/>`).join('')).join('')}</g>
+    <rect class="a-pulse" style="transform-origin:26.25px 36.25px" x="22.5" y="33" width="7.5" height="6.5" rx="2" fill="#ff5a6e"/>
+    <circle cx="48" cy="47" r="10" fill="url(#${u}c)" stroke="#1b2147" stroke-width="2.5"/>
+    <path d="M48 47v-5.5" stroke="#1b2147" stroke-width="2.4" stroke-linecap="round"/>
+    <path class="a-spin" style="transform-origin:48px 47px" d="M48 47h4.5" stroke="#1b2147" stroke-width="2.4" stroke-linecap="round"/>
+    <circle cx="48" cy="47" r="1.6" fill="#1b2147"/>`,
+
+  // Politik: Parlament mit wehender Fahne
+  parliament: (u) => `<defs>${lg(`${u}r`, '#ffe6a6', '#eeb03e')}${lg(`${u}w`, '#ffffff', '#cfd4ea')}</defs>
+    ${shadow(24)}
+    <path d="M32 4v9" stroke="#8d97bd" stroke-width="1.8" stroke-linecap="round"/>
+    <path class="a-wave" style="transform-origin:32px 6px" d="M32.5 4.5h11l-3 3.25 3 3.25h-11z" fill="#2fd39a"/>
+    <path d="M21 23a11 11 0 0 1 22 0z" fill="url(#${u}r)"/>
+    <rect x="20" y="22" width="24" height="5" rx="1.5" fill="url(#${u}w)"/>
+    <rect x="9" y="26.5" width="46" height="6" rx="2" fill="url(#${u}r)"/>
+    <g fill="url(#${u}w)">${[12.5, 21, 29.5, 38, 46.5].map((x) => `<rect x="${x}" y="32.5" width="5" height="15" rx="1.2"/>`).join('')}</g>
+    <g fill="#b9bfdb" opacity=".7">${[12.5, 21, 29.5, 38, 46.5].map((x) => `<rect x="${x + 3.4}" y="32.5" width="1.6" height="15"/>`).join('')}</g>
+    <rect x="7" y="47.5" width="50" height="4.5" rx="1.5" fill="#d7dbef"/>
+    <rect x="4" y="52" width="56" height="4.5" rx="1.5" fill="#aeb5d6"/>`,
+
+  // Battles: gekreuzte Schwerter mit Funken
+  swords: (u) => {
+    const sword = `<path d="M16 29.6h30.5l5.5 2.4-5.5 2.4H16z" fill="url(#${u}s)"/><path d="M16 32h33" stroke="#ffffff" stroke-opacity=".7" stroke-width=".9"/>
+      <rect x="13" y="24.5" width="4" height="15" rx="2" fill="url(#${u}g)"/><rect x="5.5" y="30.4" width="8" height="3.2" rx="1.6" fill="#8a4b2a"/><circle cx="5" cy="32" r="2.6" fill="url(#${u}g)"/>`;
+    return `<defs>${lg(`${u}bg`, '#ff8a5c', '#d8344f')}${lg(`${u}s`, '#ffffff', '#a9b4cc')}${lg(`${u}g`, '#ffe08a', '#e39a1f')}</defs>
+    ${shadow(20)}
+    <circle cx="32" cy="31" r="24" fill="url(#${u}bg)"/>
+    <circle cx="32" cy="31" r="24" fill="none" stroke="#ffffff" stroke-opacity=".25" stroke-width="2"/>
+    <g class="a-clash-l" style="transform-origin:32px 32px"><g transform="rotate(-45 32 32)">${sword}</g></g>
+    <g class="a-clash-r" style="transform-origin:32px 32px"><g transform="translate(64 0) scale(-1 1) rotate(-45 32 32)">${sword}</g></g>
+    <path class="a-flash" style="transform-origin:32px 21px" d="M32 13l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" fill="#fff6c4"/>`;
+  },
+
+  // Clans: Wappenschild mit Krone und Glanz
+  clan: (u) => `<defs>${lg(`${u}b`, '#3fe0b2', '#0d8a76')}${lg(`${u}g`, '#ffe48f', '#eda52a')}
+      <clipPath id="${u}k"><path d="M32 5 53 12.5v15.5c0 13.5-8.8 22.5-21 28.5C19.8 50.5 11 41.5 11 28V12.5z"/></clipPath></defs>
+    ${shadow(16)}
+    <path d="M32 5 53 12.5v15.5c0 13.5-8.8 22.5-21 28.5C19.8 50.5 11 41.5 11 28V12.5z" fill="url(#${u}b)"/>
+    <path d="M32 10 48.5 16v12.2c0 10.6-6.8 17.8-16.5 22.8-9.7-5-16.5-12.2-16.5-22.8V16z" fill="none" stroke="#ffffff" stroke-opacity=".4" stroke-width="1.6"/>
+    <path d="M21 36.5 23.5 23l5.5 5.5L32 20l3 8.5 5.5-5.5L43 36.5z" fill="url(#${u}g)"/>
+    <rect x="21" y="36.5" width="22" height="4.5" rx="1.5" fill="#e39a1f"/>
+    <circle cx="32" cy="38.75" r="1.4" fill="#d8344f"/><circle cx="25.5" cy="38.75" r="1.1" fill="#ffffff"/><circle cx="38.5" cy="38.75" r="1.1" fill="#ffffff"/>
+    <g clip-path="url(#${u}k)"><rect class="a-shine" x="-6" y="0" width="9" height="64" fill="#ffffff" opacity=".35" transform="skewX(-20)"/></g>`,
+
+  // Fortschritt: Pokal mit Stern und Konfetti
+  trophy: (u) => `<defs>${lg(`${u}g`, '#ffe9a0', '#e8a321')}${lg(`${u}b`, '#8f6bff', '#5636c9')}</defs>
+    ${shadow(15)}
+    <g class="a-bob">
+      <path d="M20 14h-5.5a6 6 0 0 0 6 10M44 14h5.5a6 6 0 0 1-6 10" fill="none" stroke="#eab036" stroke-width="3.2" stroke-linecap="round"/>
+      <path d="M18.5 9h27v11c0 10-6 16-13.5 16S18.5 30 18.5 20z" fill="url(#${u}g)"/>
+      <path d="M23 12v8c0 5 2 9 5.5 11" fill="none" stroke="#ffffff" stroke-opacity=".55" stroke-width="2" stroke-linecap="round"/>
+      <path d="M32 15.5l1.9 3.9 4.3.6-3.1 3 .7 4.3-3.8-2-3.8 2 .7-4.3-3.1-3 4.3-.6z" fill="#ffffff"/>
+      <rect x="29" y="35.5" width="6" height="7" fill="#e39a1f"/>
+      <rect x="21" y="42" width="22" height="5" rx="2" fill="url(#${u}g)"/>
+      <rect x="17.5" y="47" width="29" height="8" rx="2.5" fill="url(#${u}b)"/>
+    </g>
+    <rect class="a-twinkle" style="transform-origin:10px 14px;animation-delay:.2s" x="8.5" y="12.5" width="3" height="3" rx=".6" fill="#ff6b8a" transform="rotate(20 10 14)"/>
+    <rect class="a-twinkle" style="transform-origin:55px 10px;animation-delay:.9s" x="53.5" y="8.5" width="3" height="3" rx=".6" fill="#4cc9f0" transform="rotate(-15 55 10)"/>
+    <circle class="a-twinkle" style="transform-origin:54px 33px;animation-delay:1.5s" cx="54" cy="33" r="1.8" fill="#3ddc97"/>
+    ${twinkle(9, 32, 3.5, '#ffd166', 'a-twinkle', 0.6)}`,
+
+  // Freunde: zwei Personen mit Sprechblase (tippt gerade)
+  users: (u) => `<defs>${lg(`${u}a`, '#4fd1e8', '#1b8fb8')}${lg(`${u}o`, '#ffb36b', '#f06a3c')}</defs>
+    ${shadow(22)}
+    <circle cx="41" cy="25" r="7.5" fill="url(#${u}a)"/>
+    <path d="M28 51c0-9.5 5.8-15.5 13-15.5S54 41.5 54 51z" fill="url(#${u}a)"/>
+    <circle cx="24" cy="29" r="8.5" fill="url(#${u}o)"/>
+    <path d="M9 56c0-10.5 6.7-17.5 15-17.5S39 45.5 39 56z" fill="url(#${u}o)"/>
+    <circle cx="21" cy="27" r="2.6" fill="#ffffff" opacity=".35"/>
+    <g class="a-pop" style="transform-origin:42px 17px">
+      <path d="M37 3.5h20a6 6 0 0 1 6 6v3a6 6 0 0 1-6 6H44l-5.5 4.5 1-4.5H37a6 6 0 0 1-6-6v-3a6 6 0 0 1 6-6z" fill="#ffffff"/>
+      <circle class="a-dot" cx="40.5" cy="11" r="1.8" fill="#5865f2"/>
+      <circle class="a-dot" style="animation-delay:.2s" cx="47" cy="11" r="1.8" fill="#5865f2"/>
+      <circle class="a-dot" style="animation-delay:.4s" cx="53.5" cy="11" r="1.8" fill="#5865f2"/>
+    </g>`,
+
+  // Nachrichten & Konjunktur: Zeitung mit wachsender Kurve
+  news: (u) => `<defs>${lg(`${u}u`, '#4ade80', '#16a34a')}</defs>
+    ${shadow(20)}
+    <rect x="15" y="8" width="40" height="44" rx="4" fill="#d3dbf0" transform="rotate(6 35 30)"/>
+    <rect x="9" y="11" width="40" height="45" rx="4.5" fill="#fbfcff"/>
+    <rect x="14" y="16" width="30" height="6" rx="1.8" fill="#26335f"/>
+    <rect x="14" y="25" width="30" height="2" rx="1" fill="#cbd2e6"/>
+    <rect x="14" y="30.5" width="17" height="15" rx="2.5" fill="#e7f8ee"/>
+    <polyline class="a-draw" points="16,42.5 20,38.5 23.5,40.5 27,35 29.5,36" fill="none" stroke="#16a34a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <g fill="#cbd2e6"><rect x="34" y="31" width="10" height="2" rx="1"/><rect x="34" y="35.5" width="10" height="2" rx="1"/><rect x="34" y="40" width="7" height="2" rx="1"/><rect x="14" y="49" width="30" height="2" rx="1"/></g>
+    <g class="a-bob" style="animation-delay:.4s"><circle cx="50" cy="47" r="9" fill="url(#${u}u)" stroke="#ffffff" stroke-width="2"/>
+    <path d="M50 51.5v-9M46 46.5l4-4 4 4" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g>`,
+
+  // Handbuch: aufgeschlagenes Buch, eine Seite blättert
+  book: (u) => `<defs>${lg(`${u}c`, '#9b7bff', '#5b3fd6')}${lg(`${u}l`, '#ffe08a', '#f5b43c')}</defs>
+    ${shadow(22)}
+    <path d="M6 16h3.5v32c8.5-1.3 16-.2 22.5 4 6.5-4.2 14-5.3 22.5-4V16H58v36.5c-9-1.3-17.5 0-26 4.5-8.5-4.5-17-5.8-26-4.5z" fill="url(#${u}c)"/>
+    <path d="M32 18c-6.3-4.2-13.3-5.3-20-4.3v32.5c7-1 13.8.2 20 4.3z" fill="#fff7e6"/>
+    <path d="M32 18c6.3-4.2 13.3-5.3 20-4.3v32.5c-7-1-13.8.2-20 4.3z" fill="#fffdf6"/>
+    <g stroke="#e3d6b8" stroke-width="1.6" stroke-linecap="round"><path d="M16 21.5c3.5-.4 7 0 10.5 1.4M16 27c3.5-.4 7 0 10.5 1.4M16 32.5c3.5-.4 7 0 10.5 1.4M16 38c3.5-.4 7 0 7.5.6"/></g>
+    <path class="a-flip" style="transform-origin:32px 32px" d="M32 18c6.3-4.2 13.3-5.3 20-4.3v32.5c-7-1-13.8.2-20 4.3z" fill="#f1eaff" stroke="#d9ccff" stroke-width=".8"/>
+    <g class="a-glow" style="transform-origin:46px 8px"><circle cx="46" cy="8" r="5.5" fill="url(#${u}l)"/><rect x="43.6" y="13" width="4.8" height="3.2" rx="1" fill="#8d97bd"/></g>`,
+
+  // Posteingang: Ablage, in die ein Brief fällt
+  inbox: (u) => `<defs>${lg(`${u}b`, '#6aa8ff', '#2f63d8')}${lg(`${u}f`, '#8fc0ff', '#4a7ff0')}</defs>
+    ${shadow(22)}
+    <path d="M7 34 14.5 17h35L57 34v14.5a6 6 0 0 1-6 6H13a6 6 0 0 1-6-6z" fill="url(#${u}b)"/>
+    <g class="a-drop"><rect x="17" y="12" width="30" height="21" rx="2.5" fill="#ffffff"/>
+      <path d="M17.5 13.5 32 23.5l14.5-10" fill="none" stroke="#c4cbea" stroke-width="1.8" stroke-linejoin="round"/>
+      <circle cx="42" cy="28" r="2.4" fill="#ff5a6e"/></g>
+    <path d="M7 34h14.5l3 5.5h15l3-5.5H57v14.5a6 6 0 0 1-6 6H13a6 6 0 0 1-6-6z" fill="url(#${u}f)"/>
+    <path d="M7 34h14.5l3 5.5h15l3-5.5H57" fill="none" stroke="#ffffff" stroke-opacity=".55" stroke-width="1.6" stroke-linejoin="round"/>`,
+
+  // Einstellungen: zwei ineinandergreifende Zahnräder
+  gear: (u) => `<defs>${lg(`${u}a`, '#b9c8ec', '#5d72a6')}${lg(`${u}o`, '#ffc46b', '#ec7a2c')}</defs>
+    ${shadow(20)}
+    <g class="a-spin-slow" style="transform-origin:26px 28px"><path d="${gear(26, 28, 18, 14, 10)}" fill="url(#${u}a)"/><circle cx="26" cy="28" r="6" fill="#1d2448"/><circle cx="26" cy="28" r="9.5" fill="none" stroke="#ffffff" stroke-opacity=".35" stroke-width="1.5"/></g>
+    <g class="a-spin-rev" style="transform-origin:46px 45px"><path d="${gear(46, 45, 11.5, 8.5, 8)}" fill="url(#${u}o)"/><circle cx="46" cy="45" r="3.6" fill="#1d2448"/></g>`,
+
+  // Einführung: Doktorhut mit schwingender Quaste
+  cap: (u) => `<defs>${lg(`${u}t`, '#4a5590', '#232a55')}${lg(`${u}g`, '#ffe08a', '#e8a321')}</defs>
+    ${shadow(18)}
+    <path d="M17 30v10c0 4.5 6.7 8 15 8s15-3.5 15-8V30l-15 7z" fill="#1c2247"/>
+    <path d="M32 11 59 23.5 32 36 5 23.5z" fill="url(#${u}t)"/>
+    <path d="M32 11 59 23.5 32 36" fill="none" stroke="#ffffff" stroke-opacity=".25" stroke-width="1.4"/>
+    <g class="a-swing" style="transform-origin:32px 23.5px">
+      <path d="M32 23.5 49 27v13" fill="none" stroke="url(#${u}g)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M46.5 39.5h5l1.5 8h-8z" fill="url(#${u}g)"/>
+    </g>
+    <circle cx="32" cy="23.5" r="2.6" fill="url(#${u}g)"/>`,
+
+  // Abmelden: Tür mit Pfeil nach draußen
+  logout: (u) => `<defs>${lg(`${u}d`, '#ff9a8a', '#d9425a')}</defs>
+    ${shadow(18)}
+    <rect x="10" y="7" width="30" height="49" rx="4" fill="#3d4670"/>
+    <path d="M13 10h24v43H13z" fill="url(#${u}d)"/>
+    <path d="M13 10l14 4v43l-14-4z" fill="#b8324a" opacity=".55"/>
+    <circle cx="33" cy="33" r="2.2" fill="#ffd166"/>
+    <g class="a-nudge"><path d="M34 33h20M47 25.5l7.5 7.5-7.5 7.5" fill="none" stroke="#ffd166" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/></g>`,
+
+  // Anmelden: goldener Schlüssel mit Glanz
+  key: (u) => `<defs>${lg(`${u}g`, '#ffe9a0', '#e39a1f')}</defs>
+    ${shadow(18)}
+    <g class="a-turn" style="transform-origin:21px 32px">
+      <circle cx="21" cy="32" r="12" fill="url(#${u}g)"/><circle cx="18" cy="32" r="4.2" fill="#1d2448"/>
+      <rect x="31" y="29" width="25" height="6.5" rx="2.5" fill="url(#${u}g)"/>
+      <rect x="44" y="35" width="4.5" height="7" rx="1.2" fill="#e39a1f"/><rect x="51" y="35" width="4.5" height="9.5" rx="1.2" fill="#e39a1f"/>
+      <path d="M14 26a9 9 0 0 1 6-3" fill="none" stroke="#ffffff" stroke-opacity=".7" stroke-width="2" stroke-linecap="round"/>
+    </g>
+    ${twinkle(38, 18, 6, '#fff6c4', 'a-flash', 0)}`,
+
+  // Fehler melden: Käfer mit wackelnden Fühlern und Beinen
+  bug: (u) => `<defs>${lg(`${u}s`, '#6ef0b0', '#119a66')}</defs>
+    ${shadow(16)}
+    <g class="a-legs" stroke="#24305e" stroke-width="2.6" stroke-linecap="round" fill="none">
+      <path d="M20 30l-8-4M19 38h-9M20 46l-7 5M44 30l8-4M45 38h9M44 46l7 5"/></g>
+    <g class="a-antenna" style="transform-origin:32px 15px" stroke="#24305e" stroke-width="2.2" stroke-linecap="round" fill="none"><path d="M29 14c-2-4-5-6-8-6M35 14c2-4 5-6 8-6"/></g>
+    <circle cx="32" cy="19" r="7.5" fill="#24305e"/>
+    <ellipse cx="32" cy="38" rx="14" ry="17" fill="url(#${u}s)"/>
+    <path d="M32 22v32" stroke="#0c6e48" stroke-width="1.8"/>
+    <g fill="#0c6e48"><circle cx="25.5" cy="31" r="2.6"/><circle cx="39" cy="34" r="2.2"/><circle cx="26" cy="44" r="2.2"/><circle cx="38.5" cy="46" r="2.6"/></g>
+    <ellipse cx="25" cy="27" rx="3.5" ry="2" fill="#ffffff" opacity=".45" transform="rotate(-30 25 27)"/>`,
+
+  // Was ist neu: Funkelsterne
+  sparkles: () => `${shadow(14)}
+    ${twinkle(28, 30, 19, '#ffd166', 'a-twinkle-big', 0)}
+    ${twinkle(49, 13, 8, '#ff7aa8', 'a-twinkle', 0.5)}
+    ${twinkle(50, 46, 6, '#6ad5ff', 'a-twinkle', 1.1)}
+    <circle class="a-twinkle" style="transform-origin:12px 12px;animation-delay:1.6s" cx="12" cy="12" r="2.2" fill="#b69cff"/>`,
+
+  // Projekt unterstützen: Kaffeetasse mit Dampf
+  coffee: (u) => `<defs>${lg(`${u}c`, '#ffffff', '#d9def0')}${lg(`${u}k`, '#a0663a', '#6b3d1c')}</defs>
+    ${shadow(20)}
+    <g fill="none" stroke="#c8cde3" stroke-width="2.6" stroke-linecap="round">
+      <path class="a-steam" d="M22 18c-3-3 3-6 0-9"/><path class="a-steam" style="animation-delay:.6s" d="M31 18c-3-3 3-6 0-9"/><path class="a-steam" style="animation-delay:1.2s" d="M40 18c-3-3 3-6 0-9"/></g>
+    <path d="M47 27h3.5a7 7 0 0 1 0 14H46" fill="none" stroke="#d9def0" stroke-width="4.5"/>
+    <path d="M12 22h37v15a14 14 0 0 1-14 14h-9a14 14 0 0 1-14-14z" fill="url(#${u}c)"/>
+    <ellipse cx="30.5" cy="22.5" rx="17" ry="3.2" fill="url(#${u}k)"/>
+    <path d="M28 35c0-2.2 2.5-3.5 2.5-3.5S33 32.8 33 35a2.5 2.5 0 0 1-5 0z" fill="#ff6b8a"/>
+    <rect x="8" y="51" width="45" height="4" rx="2" fill="#ffd34d"/>`,
+};
+
+export const ART_NAMES = Object.keys(ART);
+
+/**
+ * Illustriertes Bild-Icon. `cls` ergänzt Klassen (z. B. Größe), `label` macht es für Screenreader sichtbar.
+ */
+export function art(name, { cls = '', label } = {}) {
+  const fn = ART[name] ?? ART.sparkles;
+  const u = `ar${(++seq).toString(36)}`;
+  const a11y = label ? ` role="img" aria-label="${String(label).replace(/"/g, '&quot;')}"` : ' aria-hidden="true"';
+  return `<svg class="art art-${name}${cls ? ` ${cls}` : ''}" viewBox="0 0 64 64"${a11y} focusable="false">${fn(u)}</svg>`;
+}

@@ -3,6 +3,15 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.33.0', date: '2026-12-04', title: 'Neue Bild-Icons im Menü',
+    items: [
+      { type: 'besser', text: 'Das Menü „Mehr“ hat neue, farbige Bild-Icons mit kleinen Animationen: der Kalender mit laufender Uhr, das Parlament mit wehender Fahne, klirrende Schwerter, ein glänzendes Clan-Wappen, ein Pokal mit Konfetti, Freunde beim Chatten, eine Zeitung mit wachsender Kurve, ein Buch, das umblättert, ein Brief, der in den Posteingang fällt, und mehr.' },
+      { type: 'besser', text: 'Jede Kachel hat ihre eigene Farbe und eine kurze Beschreibung, was dich dort erwartet. Die Kacheln erscheinen mit einer kleinen Einblendung, am Rechner heben sie sich beim Darüberfahren an.' },
+      { type: 'besser', text: 'Die untere Leiste am Telefon zeigt den aktiven Bereich jetzt mit einer farbigen Markierung und einem kleinen Sprung des Symbols.' },
+      { type: 'besser', text: 'Ist auf deinem Gerät „Bewegung reduzieren“ eingeschaltet, bleiben alle Bilder ruhig.' },
+    ],
+  },
+  {
     version: '0.32.0', date: '2026-12-04', title: 'Nachrichten zwischen Spielern',
     items: [
       { type: 'neu', text: 'Im Posteingang gibt es den Ordner „Nachrichten“: Unterhaltungen mit anderen Spielern als Verlauf mit Sprechblasen, „Neue Nachricht“ mit Empfänger, Antworten direkt unten im Eingabefeld (Strg/Cmd+Enter sendet). Neue Nachrichten kommen sofort an – mit Hinweis, Zahl an der Glocke und im Ordner.' },
