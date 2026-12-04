@@ -3,6 +3,12 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.30.7', date: '2026-12-04', title: 'Depot merkt sich die Auswahl',
+    items: [
+      { type: 'besser', text: 'Das Depot öffnet sich mit der zuletzt gewählten Ansicht (Hauptdepot, Battle-Depot oder Fonds) – auch nach dem Neuladen. Ist das gewählte Depot gerade nicht da, siehst du das Hauptdepot; deine Wahl bleibt trotzdem gespeichert.' },
+    ],
+  },
+  {
     version: '0.30.6', date: '2026-12-04', title: 'Aktienseite merkt sich den Tab',
     items: [
       { type: 'besser', text: 'Die Aktienseite öffnet sich mit dem Tab, den du zuletzt gewählt hast (Unternehmen, Leihe & Orderfluss, Aktionäre, Nachrichten, Analysen & Kommentare oder Hebelprodukte) – auch nach dem Neuladen und bei jedem anderen Wert.' },

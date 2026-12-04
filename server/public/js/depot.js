@@ -5,9 +5,13 @@ import { toast, ask, gl } from './ui.js';
 import { prefill } from './trade.js';
 import { pendingFor, pendingRowDepot } from './pending.js';
 import { derivDepotHtml } from './derivs.js';
-import { esc, $, int, num, eur, pct, chg, chgEur, frac, dirCls, countdown, now, when, dateY, time, patch, meter } from './util.js';
+import { esc, $, int, num, eur, pct, chg, chgEur, frac, dirCls, countdown, now, when, dateY, time, patch, meter, store } from './util.js';
 import { logo } from './logos.js';
 
+const ACCS = ['main', 'battle', 'fund'];
+// Gewähltes Depot (auch nach dem Neuladen). Ist es gerade nicht da (Battle/Fonds noch nicht geladen
+// oder beendet), wird das Hauptdepot gezeigt, ohne die gespeicherte Wahl zu vergessen.
+let wantAcc = ACCS.includes(store.get('depotAcc')) ? store.get('depotAcc') : 'main';
 let depotAcc = 'main';
 let journalOpen = false;
 const ACC_LABEL = { main: 'Hauptdepot', battle: 'Battle-Depot', fund: 'Clan-Fonds' };
@@ -44,7 +48,7 @@ function taxHtml(p) {
 function render() {
   const el = $('#v-depot');
   if (!loggedIn()) { patch(el, '<div class="card page"><div class="body"><p>Bitte <button type="button" class="linkish" data-act="login">anmelden</button>, um dein Depot zu sehen. Jeder startet mit Spielgeld.</p></div></div>'); return; }
-  if ((depotAcc === 'battle' && !S.battlePortfolio) || (depotAcc === 'fund' && !S.fundPortfolio)) depotAcc = 'main';
+  depotAcc = (wantAcc === 'battle' && !S.battlePortfolio) || (wantAcc === 'fund' && !S.fundPortfolio) ? 'main' : wantAcc;
   const p = depotAcc === 'battle' ? S.battlePortfolio : depotAcc === 'fund' ? S.fundPortfolio : S.portfolio;
   if (!p) { patch(el, '<p class="muted pad">Lade Depot …</p>'); return; }
   const usage = p.marginUsage ?? 0;
@@ -157,7 +161,7 @@ export function initDepot() {
       const n = (p?.orders?.length ?? 0) + (p?.cond?.length ?? 0);
       if (!(await ask({ title: 'Alle Orders stornieren?', text: `Alle offenen und bedingten Orders im Konto „${ACC_LABEL[depotAcc]}“ werden gelöscht.`, ok: 'Alle stornieren', danger: true }))) return;
       try { await request('cancelAll', { account: depotAcc }); toast(`${int(n)} Order${n === 1 ? '' : 's'} im ${ACC_LABEL[depotAcc]} gestrichen.`, 'ok', { title: 'Orders gestrichen' }); } catch (err) { toast(err.message, 'err'); }
-    } else if (act === 'depotAcc') { depotAcc = a.dataset.acc; render(); }
+    } else if (act === 'depotAcc') { if (ACCS.includes(a.dataset.acc)) { wantAcc = a.dataset.acc; store.set('depotAcc', wantAcc); } render(); }
     else if (act === 'posTrade') prefill({ symbol: a.dataset.sym, account: depotAcc });
     else if (act === 'posClose') {
       const q = Number(a.dataset.qty);
