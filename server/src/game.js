@@ -847,6 +847,7 @@ export class Game {
   #closeSeasonAccounts(ranked, reason = null) {
     this.derivs.liquidateAll('season');   // Hebelprodukte zum Geldkurs ausbuchen, bevor Depotwerte gewertet werden
     this.clubs.seasonEnd(reason);   // Fonds auflösen und auszahlen, bevor Rückblicke erstellt und Depots zurückgesetzt werden
+    this.ipo.dropOrders(reason ?? 'Saisonende');   // Zeichnungen reservieren Kaufkraft des alten Depots
     const recaps = ranked ? this.prog.seasonEnd() : new Map();
     if (ranked) this.review.seasonEnd(recaps);   // Saisonrückblick-Snapshots: nach der Wertung, vor dem Zurücksetzen
     this.bat.cancelAllRunning();
@@ -1300,6 +1301,7 @@ export class Game {
         if (p.rival) this.rivals.removed(p);
         this.ex.cancelAll(p.id); this.bat.cancelFor(p.id, 'Spieler gelöscht'); this.sessions.revokeAll(p.id);
         this.kick(p.id, 'Dein Konto wurde gelöscht.');
+        this.clubs.dropPlayer(p.id);   // Fondsanteile zurücknehmen, solange das Konto noch existiert
         this.gov.dropPlayer(p.id); this.pol.dropPlayer(p.id); this.corp.dropPlayer(p.id);
         this.players.delete(p.id); this.deletedPlayers.add(p.id); this.orderClientIds.delete(p.id);
         for (const q of this.players.values()) if (q.follows?.includes(p.id)) { q.follows = q.follows.filter((x) => x !== p.id); this.markDirty(q); }

@@ -266,6 +266,7 @@ export const CHECKS = [
           const sum = Object.values(a.units).reduce((x, u) => x + u, 0);
           assert.ok(Math.abs(sum - a.totalUnits) < 1e-3, `${where}: Anteile ${sum} ≠ ${a.totalUnits}`);
           for (const u of Object.values(a.units)) assert.ok(u > 0 && Number.isFinite(u), `${where}: Anteil ${u}`);
+          for (const pid of Object.keys(a.units)) assert.ok(g.players.has(pid), `${where}: Fonds ${a.id}: Anteile eines gelöschten Kontos ${pid}`);
         }
       }
     },

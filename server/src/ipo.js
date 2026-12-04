@@ -188,6 +188,19 @@ export class Ipo {
     return this.publicView(x, p);
   }
 
+  /** Saisonende/Neuaufsetzen: Zeichnungen verwerfen (die Depots starten neu), die Zeichnungsfrist läuft weiter */
+  dropOrders(reason = 'Saisonende') {
+    for (const x of this.pending) {
+      if (x.status !== 'signup') continue;
+      for (const pid of Object.keys(x.orders)) {
+        if (this.g.players.get(pid)?.rival) continue;
+        this.g.notify(pid, { kind: 'ipo', title: `Zeichnung ${x.name} verworfen`, text: `${reason}: Alle Depots starten neu, deine Zeichnung ist hinfällig und die reservierte Kaufkraft ist wieder frei. Du kannst bis zum Zeichnungsschluss neu zeichnen.` });
+      }
+      x.orders = {};
+    }
+    this.g.metaDirty = true;
+  }
+
   // ================================================================ Takt
   /** Vorbörse eines neuen Handelstags: Zeichnungsschluss, Zuteilung, Erstnotiz; ggf. neuer Börsengang */
   newDay() {

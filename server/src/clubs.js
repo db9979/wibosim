@@ -300,7 +300,7 @@ export class Clubs {
       g.recordFill({ ts: now, owner: acc.owner, account: acc.id, symbol: sym, side: pos.qty > 0 ? 'sell' : 'buy', qty: Math.abs(pos.qty), price: px, fee: 0, realized, kind: 'fundclose' });
     }
     acc.positions = {};
-    const holders = Object.entries(acc.units ?? {}).filter(([, u]) => u > EPS);
+    const holders = Object.entries(acc.units ?? {}).filter(([pid, u]) => u > EPS && g.players.has(pid));   // gelöschte Konten: Anteil an die übrigen
     const total = holders.reduce((a, [, u]) => a + u, 0);
     const base = Math.max(0, acc.cash);
     let rest = base;
@@ -319,6 +319,34 @@ export class Clubs {
     Object.assign(acc, { cash: 0, units: {}, totalUnits: 0, feeOwed: 0, locked: false, unitCost: {} });
     g.markDirty(acc);
     this.#dirty();
+  }
+
+  /**
+   * Spieler wird gelöscht (game.js, VOR dem Entfernen aus g.players): Mitgliedschaft beenden und Fondsanteile sofort
+   * zurücknehmen. Ist der Spieler einziger Anleger, wird der Fonds aufgelöst; sonst werden die Anteile aus freier
+   * Liquidität ausgezahlt – reicht die nicht, verfallen sie zugunsten der übrigen Anleger. So bleibt kein Fondsvermögen
+   * ohne Eigentümer zurück, und eine spätere Auflösung zahlt nicht an ein Konto, das es nicht mehr gibt.
+   */
+  dropPlayer(pid) {
+    const p = this.g.players.get(pid);
+    const mine = this.clubOf(pid);
+    if (mine) this.#removeMember(mine, pid, `${p?.name ?? 'Ein Mitglied'} hat den Clan verlassen (Konto gelöscht)`);
+    for (const c of [...this.clubs.values()]) {
+      const acc = this.fundAcc(c);
+      const u = acc?.units?.[pid];
+      if (!(u > EPS)) continue;
+      if (Object.keys(acc.units).every((k) => k === pid || !(acc.units[k] > EPS))) { this.liquidate(c, 'Konto gelöscht'); continue; }
+      if (p) { try { this.redeem(p, c.id, 'all'); continue; } catch { /* zu wenig freie Liquidität */ } }
+      delete acc.units[pid];
+      if (acc.unitCost) delete acc.unitCost[pid];
+      acc.totalUnits = sumUnits(acc);
+      this.g.markDirty(acc); this.#dirty();
+    }
+    for (const c of this.clubs.values()) {
+      const n = c.invites.length;
+      c.invites = c.invites.filter((i) => i.pid !== pid);
+      if (n !== c.invites.length) this.#dirty();
+    }
   }
 
   // ================================================================ Takt & Saison

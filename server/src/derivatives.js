@@ -17,6 +17,7 @@ import { applyFill } from './accounts.js';
 import { INDEX_SYMBOLS, COMPANIES } from './world.js';
 import { registerTodo } from './todo.js';
 import { clamp, fmt, normCdf } from './util.js';
+import { depthNotional } from './exchange.js';
 
 export const ISSUER = 'Wiborische Handelsbank';
 export const IDX = 'WIBO10';
@@ -115,6 +116,7 @@ export class Derivs {
     this.lastFin = saved?.lastFin ?? null; // Spieltag der letzten Finanzierungsanpassung
     this.lastKoTs = 0;
     this.rate = new Map();                 // Spieler → Zeitstempel der letzten Orders (Massenhandel)
+    this.touches = new Map();              // "Person\tBasiswert" → {t, ref}: eigener Handel im Basiswert (nur im Speicher)
   }
   get cfg() { return this.g.cfg; }
   snapshot() {
@@ -218,7 +220,27 @@ export class Derivs {
    * @returns {{bid:number, ask:number, mid:number, spread:number, spot:number, intrinsic:number, lev:number|null, omega?:number, delta:number,
    *   theta?:number, premiumPct?:number, breakEven?:number, sigma?:number, daysLeft?:number, dist?:number}}
    */
-  quote(p, { spot = this.spot(p.u), days = this.daysLeft(p), sigma = this.sigma(p.u), r = this.r() } = {}) {
+  quote(p, opts = {}) {
+    const q = this.#quote(p, opts);
+    // Schutz gegen das Verschieben des Basiswerts mit eigenen Orders: Hat die Person (opts.pid) den Basiswert kurz zuvor
+    // selbst gehandelt, quotiert ihr der Emittent vorsichtig aus aktuellem Kurs und Kurs vor ihrem Handel – Kauf zum
+    // ungünstigeren, Verkauf zum ungünstigeren. Ein selbst hochgedrückter Kurs bringt so beim Verkauf eines Calls/Turbo
+    // Long nichts. Alle anderen handeln zum normalen Kurs. (Nur Live-Kurse; spot vorgegeben = Rechnung.)
+    if (!opts.pid || opts.spot !== undefined || p.status !== 'active' || q.ko) return q;
+    const R = this.touchRef(opts.pid, p.u);
+    const S = q.spot;
+    if (!(S > 0) || !(R > 0) || Math.abs(R / S - 1) < 1e-9) return q;
+    const up = p.kind === 'call' || p.kind === 'long';
+    let sBid = up ? Math.min(S, R) : Math.max(S, R);
+    const sAsk = up ? Math.max(S, R) : Math.min(S, R);
+    // Turbos: höchstens den halben Abstand zur Knock-out-Schwelle abschlagen (der Referenzkurs kann jenseits liegen)
+    if (!isWarrant(p.kind)) sBid = up ? Math.max(sBid, (S + p.strike) / 2) : Math.min(sBid, (S + p.strike) / 2);
+    const qb = this.#quote(p, { ...opts, spot: sBid }), qa = this.#quote(p, { ...opts, spot: sAsk });
+    return { ...q, bid: Math.min(q.bid, qb.bid), ask: Math.max(q.ask, qa.ask), ref: R, guarded: true };
+  }
+
+  /** Kurse zu einem bestimmten Kurs des Basiswerts (ohne Referenzkurs-Schutz) */
+  #quote(p, { spot = this.spot(p.u), days = this.daysLeft(p), sigma = this.sigma(p.u), r = this.r() } = {}) {
     if (p.status !== 'active') return { bid: 0, ask: 0, mid: 0, spread: 0, spot, intrinsic: 0, lev: null, delta: 0, value: p.settle ?? 0 };
     const k = p.ratio;
     if (isWarrant(p.kind)) {
@@ -409,6 +431,55 @@ export class Derivs {
     g.metaDirty = true;
   }
 
+  // ================================================================ Referenzkurs & Emissionsvolumen
+  /** Schutzfrist nach eigenem Handel im Basiswert (Handelstage): derivSelfWindow × Abklingzeit des Market Impact */
+  #window() { return (this.cfg.derivSelfWindow ?? 3) * (this.cfg.impactHalfLifeDays ?? 0.005); }
+
+  /**
+   * Eigene Order im Basiswert (exchange.js, vor der Ausführung): Kurs davor merken. Innerhalb der Schutzfrist bleibt der
+   * erste Kurs die Referenz, jede weitere Order verlängert die Frist. Index: Handel in einem Indexwert zählt für den WIBO-10.
+   */
+  touch(pid, sym, px) {
+    if (!pid || !(px > 0) || !(this.#window() > 0)) return;
+    const now = this.g.clock.now();
+    const set = (u, v) => {
+      const k = `${pid}\t${u}`, e = this.touches.get(k);
+      if (e && this.#active(e, now)) e.t = now; else this.touches.set(k, { t: now, ref: v });
+    };
+    set(sym, px);
+    if (INDEX_SYMBOLS.has(sym)) set(IDX, this.spot(IDX));
+    if (this.touches.size > 5000) for (const [k, e] of this.touches) if (!this.#active(e, now)) this.touches.delete(k);
+  }
+  #active(e, now) { return this.g.clock.dayFraction(Math.max(0, now - e.t)) < this.#window(); }
+  /** Referenzkurs aus der Schutzfrist (oder null) */
+  touchRef(pid, u) {
+    const e = this.touches.get(`${pid}\t${u}`);
+    return e && this.#active(e, this.g.clock.now()) ? e.ref : null;
+  }
+
+  /** Markttiefe des Basiswerts in € (Index: Summe der Indexwerte) */
+  depth(u) {
+    if (u === IDX) return indexList().reduce((a, x) => a + (this.g.stocks.get(x) ? depthNotional(this.g.stocks.get(x)) : 0), 0);
+    const s = this.g.stocks.get(u);
+    return s ? depthNotional(s) : 0;
+  }
+  /** Emissionsvolumen je Spieler und Basiswert: höchstens so viel Basiswert-Volumen (€, deltagewichtet) */
+  cap(u) { return (this.cfg.derivDepthMult ?? 5) * this.depth(u); }
+  /** Basiswert-Volumen eines Scheins in € (Bezugsverhältnis × Kurs × |Delta|) */
+  unitExposure(p, q = this.quote(p)) { return Math.abs(q.delta ?? 0) * p.ratio * (q.spot > 0 ? q.spot : 0); }
+  /** Basiswert-Volumen aller Hebelprodukte einer Person (alle Konten) auf einen Basiswert */
+  exposure(pid, u) {
+    let v = 0;
+    for (const acc of this.g.allAccounts()) {
+      if (this.g.ownerOf(acc) !== pid) continue;
+      for (const [id, pos] of Object.entries(acc.derivs ?? {})) {
+        const p = this.products.get(id);
+        if (p?.u === u && p.status === 'active' && pos.qty > 0) v += pos.qty * this.unitExposure(p);
+      }
+    }
+    return v;
+  }
+
   tick() {
     const g = this.g;
     this.#checkKnockouts(false);
@@ -584,6 +655,7 @@ export class Derivs {
       }
     }
     if (this.vol[u]?.last > 0) this.vol[u].last *= f;   // realisierte Schwankung: der Sprung ist keine Kursbewegung
+    for (const [k, e] of this.touches) if (k.endsWith(`\t${u}`)) e.ref *= f;   // Referenzkurse der Schutzfrist ebenso
     if (n) g.metaDirty = true;
     return n;
   }
@@ -637,7 +709,7 @@ export class Derivs {
     return {
       u, uName: this.uName(u), uLabel: this.uLabel(u), spot: this.spot(u), sigma: this.sigma(u), rate: this.r(), issuer: ISSUER,
       closed: hasW || hasT ? this.closedReason(u) : null, warrants: hasW, turbos: hasT, items,
-      indexLink: INDEX_SYMBOLS.has(u), tenors: this.tenors(), limits: { maxOrder: DERIV.maxOrder, maxPerUnderlying: DERIV.maxPerUnderlying },
+      indexLink: INDEX_SYMBOLS.has(u), tenors: this.tenors(), limits: { maxOrder: DERIV.maxOrder, maxPerUnderlying: DERIV.maxPerUnderlying, cap: this.cap(u), used: p ? this.exposure(p.id, u) : 0 },
       ack: !!p?.derivAck, day: g.day,
     };
   }
@@ -685,7 +757,7 @@ export class Derivs {
     }
     const why = this.closedReason(p.u);
     if (why) throw new Error(why);
-    const q = this.quote(p);
+    const q = this.quote(p, { pid: g.ownerOf(acc) });   // Schutzfrist nach eigenem Handel im Basiswert
     const owned = acc.derivs?.[p.id]?.qty ?? 0;
     let px;
     if (side === 'buy') {
@@ -707,6 +779,14 @@ export class Derivs {
     const fee = notional * cfg.feeRate + cfg.fixedFee;
     if (side === 'buy') {
       if (notional + fee > g.freeCash(acc) + 1e-6) throw new Error('Nicht genug Kaufkraft');
+      const cap = this.cap(p.u), add = qty * this.unitExposure(p, q);
+      if (cap > 0 && add > 0) {
+        const used = this.exposure(g.ownerOf(acc), p.u);
+        if (used + add > cap + 1e-6) {
+          const n = Math.max(0, Math.floor((cap - used) / (add / qty)));
+          throw new Error(`Für diesen Basiswert ist das Emissionsvolumen ausgeschöpft: Der Emittent gibt je Spieler Hebelprodukte auf höchstens ${fmt(cap)} € Basiswert-Volumen aus (bisher ${fmt(used)} €, diese Order ${fmt(add)} €). ${n > 0 ? `Möglich sind noch ${n} Stück.` : 'Verkaufe zuerst Scheine auf diesen Basiswert.'}`);
+        }
+      }
       const inU = Object.entries(acc.derivs ?? {}).reduce((a, [id, x]) => a + (this.products.get(id)?.u === p.u ? x.qty * x.avgCost : 0), 0);
       if (inU + notional > DERIV.maxPerUnderlying) throw new Error(`Höchstens ${fmt(DERIV.maxPerUnderlying)} € Einsatz in Hebelprodukten je Basiswert und Depot (bisher ${fmt(inU)} €)`);
       const owner = g.players.get(g.ownerOf(acc));

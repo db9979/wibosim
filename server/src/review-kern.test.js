@@ -138,3 +138,102 @@ test('Neustart während einer Volatilitätsunterbrechung: die Auktion wird danac
   assert.deepEqual(left.map((o) => o.ownerId), [], 'keine Market-Order bleibt im fortlaufenden Handel im Buch liegen');
   assert.equal(g2.players.get(a.id).positions[s.symbol]?.qty, 10, 'die Market-Order wird in der Auktion ausgeführt');
 });
+
+test('Hebelprodukte: eigener Kursschub im Basiswert bringt beim Verkauf des Scheins nichts; Emissionsvolumen ist begrenzt', async () => {
+  const { g, ps: [m, other], clock } = await world(['Schieber', 'Zuschauerin']);
+  const d = g.derivs;
+  const u = 'GRNH';
+  const s = g.stocks.get(u);
+  const t = [...d.products.values()].filter((x) => x.u === u && x.kind === 'long' && x.status === 'active')
+    .map((x) => ({ x, q: d.quote(x) })).filter((y) => y.q.lev > 8 && y.q.lev < 40).sort((a, b) => b.q.lev - a.q.lev)[0];
+  assert.ok(t, 'Testvoraussetzung: Turbo Long mit hohem Hebel');
+  m.cash = 200_000;
+  const qty = Math.floor(Math.min(20_000, 0.5 * d.cap(u) * t.q.ask / d.unitExposure(t.x)) / t.q.ask);
+  g.placeDeriv(m, { id: t.x.id, side: 'buy', qty, ack: true });
+  const bid0 = d.quote(t.x, { pid: m.id }).bid;
+  // eigener Kursschub mit einer großen Kauforder
+  g.placeOrder(m, { symbol: u, side: 'buy', type: 'market', qty: Math.floor(60_000 / s.last) });
+  const mine = d.quote(t.x, { pid: m.id });
+  assert.ok(d.quote(t.x).bid > bid0, 'Testvoraussetzung: der Schub hebt den Kurs des Scheins');
+  assert.ok(mine.guarded && mine.bid <= bid0 + 1e-9, `nach eigenem Schub kauft der Emittent nicht über dem Kurs vor dem Schub zurück (${mine.bid} > ${bid0})`);
+  assert.ok(!d.quote(t.x, { pid: other.id }).guarded, 'andere Spieler handeln zum normalen Kurs');
+  const cash0 = m.cash;
+  g.placeDeriv(m, { id: t.x.id, side: 'sell', qty });
+  assert.ok(m.cash - cash0 <= qty * bid0 + 1e-6, 'Verkaufserlös höchstens zum Kurs vor dem Schub');
+  // nach Ablauf der Schutzfrist gilt wieder der normale Kurs
+  for (let i = 0; i < 4000 && d.touchRef(m.id, u); i++) { clock.t += 1000; g.tick(); }
+  assert.ok(!d.quote(t.x, { pid: m.id }).guarded, 'die Schutzfrist läuft ab');
+  // Emissionsvolumen je Spieler und Basiswert
+  other.cash = 50_000_000;
+  const mult = settings.game.derivDepthMult;
+  settings.game.derivDepthMult = 0.5;   // Grenze sicher vor dem Höchsteinsatz je Basiswert erreichen
+  const q = d.quote(t.x);
+  const n = Math.ceil(1.2 * d.cap(u) / d.unitExposure(t.x, q));
+  let err = null;
+  for (let i = 0; i < 400 && !err; i++) {
+    try { g.placeDeriv(other, { id: t.x.id, side: 'buy', qty: Math.min(n, Math.floor(20_000 / q.ask)), ack: true, key: `k${i}` }); } catch (e) { err = e; }
+  }
+  const cap = d.cap(u), used = d.exposure(other.id, u);
+  settings.game.derivDepthMult = mult;
+  assert.match(err?.message ?? '', /Emissionsvolumen ausgeschöpft/);
+  assert.ok(used <= cap * 1.001, 'Grenze wird eingehalten');
+});
+
+test('Kauf, der erst einen Leerverkauf eindeckt und dann long geht: läuft durch alle Preisstufen, Buch nie gekreuzt', async () => {
+  const { g, ps: [a, b] } = await world(['Eindeckerin', 'Verkaeufer']);
+  const s = clearBook(g, 'RHBK');
+  const L = s.last;
+  // a ist 1000 Stück short (Erlös im Cash) und hat Kaufkraft für gut 1000 weitere Stück
+  a.positions.RHBK = { qty: -1000, avgCost: L };
+  a.cash = 1000 * L + 1000 * L * 1.05 + 2000;
+  b.positions.RHBK = { qty: 5000, avgCost: L };
+  for (const k of [1, 1.005, 1.01, 1.015]) g.placeOrder(b, { symbol: 'RHBK', side: 'sell', type: 'limit', price: roundTick(L * k), qty: 500, tif: 'gtc' });
+  const o = g.placeOrder(a, { symbol: 'RHBK', side: 'buy', type: 'limit', price: roundTick(L * 1.02), qty: 2000, tif: 'gtc' });
+  assert.equal(a.positions.RHBK?.qty, 1000, `eingedeckt und 1000 long (Order ${o.status}, ausgeführt ${o.filled})`);
+  const bb = s.book.bestBid(), ba = s.book.bestAsk();
+  assert.ok(!(bb && ba && bb >= ba), `Buch gekreuzt ${bb} ≥ ${ba}`);
+});
+
+test('Saisonende: offene IPO-Zeichnungen werden verworfen, Kaufkraft frei, Zeichner benachrichtigt', async () => {
+  const { g, ps: [p] } = await world(['Zeichnerin']);
+  const x = g.ipo.announce({ source: 'admin' });
+  g.ipo.subscribe(p, x.id, 100);
+  assert.ok(g.ipo.hold(p) > 0, 'Testvoraussetzung: Zeichnung reserviert Kaufkraft');
+  const sent = [];
+  const notify = g.notify.bind(g);
+  g.notify = (pid, n) => { sent.push({ pid, ...n }); return notify(pid, n); };
+  g.endSeason();
+  const y = g.ipo.pending.find((i) => i.id === x.id);
+  assert.ok(y && y.status === 'signup', 'die Zeichnungsfrist läuft weiter');
+  assert.deepEqual(y.orders, {}, 'Zeichnungen der alten Saison sind verworfen');
+  assert.equal(g.ipo.hold(p), 0);
+  assert.equal(g.freeCash(p), g.cfg.startCash, 'das neue Depot hat die volle Kaufkraft');
+  assert.ok(sent.some((n) => n.pid === p.id && n.kind === 'ipo' && /verworfen/.test(n.title)), 'Zeichner wird benachrichtigt');
+});
+
+test('Gelöschter Spieler: Fondsanteile werden beim Löschen zurückgenommen, kein Fondsvermögen geht verloren', async () => {
+  const { g, ps: [mgr, a, b] } = await world(['Fondsmanagerin', 'Anlegerin', 'Wegzug']);
+  const admin = { id: 'admin', name: 'Admin', admin: true };
+  const c = g.clubs.create(mgr, { name: 'Pruefclan', tag: 'PRF', open: true });
+  g.clubs.join(a, c.id); g.clubs.join(b, c.id);
+  g.clubs.openFund(mgr);
+  g.clubs.invest(a, 10_000); g.clubs.invest(b, 30_000);
+  const acc = g.clubs.fundAcc(c);
+  // Fonds investiert fast alles: Auszahlung aus freier Liquidität nicht möglich → Anteile verfallen zugunsten der übrigen
+  g.placeOrder(mgr, { account: 'fund', symbol: 'RHBK', side: 'buy', type: 'market', qty: Math.floor(35_000 / g.stocks.get('RHBK').last) });
+  const eq0 = g.equity(acc);
+  g.adminAction(admin, 'delete', { id: b.id });
+  assert.ok(!(b.id in acc.units), 'Anteile des gelöschten Kontos sind sofort weg');
+  assert.ok(!g.clubs.get(c.id).members.some((m) => m.id === b.id));
+  assert.ok(Math.abs(g.clubs.unitsValue(a.id) - eq0) < 0.05, 'das Fondsvermögen gehört jetzt den übrigen Anlegern');
+  // Auflösung zahlt das ganze Vermögen an die übrigen Anleger aus
+  const cash0 = a.cash, paid0 = a.tax?.paid ?? 0;
+  g.clubs.liquidate(c, 'Prüfung');
+  const gross = a.cash - cash0 + (a.tax?.paid ?? 0) - paid0;   // Auszahlung vor Abgeltungsteuer auf den Gewinn
+  assert.ok(Math.abs(gross - eq0) < 0.05, `Auszahlung ${gross} statt ${eq0}`);
+  // einziger Anleger wird gelöscht: Fonds wird vorher aufgelöst und ausgezahlt (kein herrenloses Vermögen)
+  g.clubs.invest(a, 5_000);
+  g.adminAction(admin, 'delete', { id: a.id });
+  assert.equal(acc.totalUnits, 0);
+  assert.ok(Math.abs(acc.cash) < 0.005 && !Object.keys(acc.positions).length, 'Fonds leer');
+});

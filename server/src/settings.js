@@ -62,6 +62,8 @@ const GAME_SCHEMA = {
   misSd:           [0.08, { group: 'Markt', label: 'Streuung der Fehlbewertung', unit: 'Anteil', min: 0, max: 0.5 }],
   impactHalfLifeDays: [P.impactHalfLifeDays, { group: 'Markt', label: 'Abklingen des Market Impact', unit: 'Handelstage', min: 0.005, max: 2 }],
   impactPerDepth:  [0.01, { group: 'Markt', label: 'Kursimpuls je Markttiefe-Einheit', unit: 'Anteil', min: 0, max: 0.1 }],
+  derivDepthMult:  [5, { group: 'Markt', label: 'Hebelprodukte: Emissionsvolumen je Basiswert und Spieler (Vielfaches der Markttiefe)', unit: '×', min: 0.5, max: 50 }],
+  derivSelfWindow: [3, { group: 'Markt', label: 'Hebelprodukte: Schutzfrist nach eigenem Handel im Basiswert (Vielfaches des Abklingens des Market Impact; 0 = aus)', unit: '×', min: 0, max: 20 }],
   staticCorridor:  [0.08, { group: 'Markt', label: 'Statischer Preiskorridor (ggü. letzter Auktion)', unit: 'Anteil', min: 0.01, max: 0.5 }],
   dynamicCorridor: [0.03, { group: 'Markt', label: 'Dynamischer Preiskorridor (ggü. letztem Trade)', unit: 'Anteil', min: 0.005, max: 0.3 }],
   volAuctionSec:   [P.volAuctionSec, { group: 'Markt', label: 'Dauer Volatilitätsunterbrechung (Auktion)', unit: 's', min: 10, max: 1800 }],

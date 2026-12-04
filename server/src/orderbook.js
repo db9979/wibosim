@@ -59,7 +59,7 @@ export class OrderBook {
   submit(o, { canFill = () => true, lo = 0, hi = Infinity } = {}) {
     const order = OrderBook.make({ ...o, symbol: this.symbol });
     const trades = [];
-    let stopped = false;
+    let stopped = false, uncovered = false;
     const book = order.side === 'buy' ? this.asks : this.bids;
     const crosses = (r) => r.type === 'limit' && (order.type === 'market' || (order.side === 'buy' ? r.price <= order.price : r.price >= order.price));
 
@@ -87,6 +87,7 @@ export class OrderBook {
       const ok = canFill(order, resting, qty, resting.price);
       if (ok !== true) {
         if (ok === resting.side) { this.#remove(resting, 'cancelled'); continue; } // ruhende Order nicht mehr gedeckt
+        uncovered = true;   // eigene Order nicht (mehr) gedeckt: Rest verfällt, sonst läge sie gekreuzt im Buch
         break;
       }
       trades.push(this.#fill(order, resting, qty, resting.price, order.side));
@@ -95,7 +96,7 @@ export class OrderBook {
     }
 
     if (order.filled >= order.qty) order.status = 'filled';
-    else if (order.type === 'market' || order.tif === 'ioc' || order.tif === 'fok') order.status = order.filled ? 'partial-cancelled' : 'cancelled';
+    else if (order.type === 'market' || order.tif === 'ioc' || order.tif === 'fok' || uncovered) order.status = order.filled ? 'partial-cancelled' : 'cancelled';
     else this.#rest(order);
     return { order, trades, stopped };
   }

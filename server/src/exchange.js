@@ -202,6 +202,7 @@ export class Exchange {
     g.gov?.checkTrade(p, s, o.side, acc, qty);
     g.holdings?.checkOrder(p, acc, s, o.side, qty, px, o);
     this.#checkRisk(acc, s, { side: o.side, type: 'limit', qty, price: px }, this.reserved(acc));
+    g.derivs?.touch(g.ownerOf(acc), s.symbol, s.last);   // Hebelprodukte: Kurs vor dem eigenen Handel (Manipulationsschutz)
     const ts = this.now();
     const mine = { id: `e${ts.toString(36)}${Math.floor(Math.random() * 1e4)}`, ownerId: acc.id, group: g.ownerOf(acc), side: o.side, type: 'evening', price: px, qty, filled: qty, meta: {} };
     const mm = { ownerId: 'bot:mm', meta: {} };
@@ -242,6 +243,7 @@ export class Exchange {
 
   #placeNow(acc, s, spec, { force = false, res } = {}) {
     if (!force) this.#checkRisk(acc, s, spec, res ?? this.reserved(acc));
+    this.g.derivs?.touch(this.g.ownerOf(acc), s.symbol, s.last);   // Hebelprodukte: Kurs vor dem eigenen Handel (Manipulationsschutz)
     const base = { ownerId: acc.id, group: this.g.ownerOf(acc), ...spec };
     this.g.markDirty(acc);
     if (!this.isContinuous(s)) {
@@ -283,6 +285,7 @@ export class Exchange {
    * Abgerechnet wird erst nach dem Abgleich (submit/uncross) – deshalb merkt sich die Prüfung, was ein Konto in diesem
    * Abgleich schon gekauft bzw. leerverkauft hat, sonst würde jede Teilausführung gegen denselben alten Kontostand
    * geprüft (mehrere ruhende Orders eines Kontos, eine Order, die durch viele Preisstufen läuft). dry: nur prüfen.
+   * Je Konto: qty (Bestandsänderung), spend (Cash), bp (verbrauchte Kaufkraft), short (neuer Short-Wert).
    */
   #canFill(s, force) {
     const g = this.g, cfg = this.cfg;
@@ -293,7 +296,7 @@ export class Exchange {
       const k = dry ? 'dry' : 'real';
       const buyer = tk.side === 'buy' ? tk : mk;
       const seller = tk.side === 'buy' ? mk : tk;
-      let bAcc = null, sAcc = null, spend = 0, newShort = 0;
+      let bAcc = null, sAcc = null, spend = 0, bp = 0, newShort = 0;
       if (isBot(buyer.ownerId) && isBot(seller.ownerId)) return true;
       const led = dry ? (dryRun ??= new Map()) : (real ??= new Map());
       if (!isBot(buyer.ownerId)) {
@@ -303,10 +306,12 @@ export class Exchange {
         const pos = (bAcc.positions[s.symbol]?.qty ?? 0) + (d?.qty ?? 0);
         const cover = Math.min(qty, Math.max(0, -pos));
         spend = qty * px * (1 + cfg.feeRate);
+        // Kaufkraft (Cash − Short-Wert): Eindecken kostet Cash, gibt aber den Short-Wert frei – zählt nur mit dem Aufpreis
+        bp = (qty - cover) * px * (1 + cfg.feeRate) + cover * Math.max(0, px * (1 + cfg.feeRate) - s.last);
         if (!(buyer === tk && force)) {
           if (qty > cover) {
             const m = g.margin(bAcc);
-            if ((qty - cover) * px * (1 + cfg.feeRate) > m.buyingPower - (d?.spend ?? 0) + 1e-6) return 'buy';
+            if ((qty - cover) * px * (1 + cfg.feeRate) > m.buyingPower - (d?.bp ?? 0) + 1e-6) return 'buy';
           } else if (bAcc.cash - (d?.spend ?? 0) + 1e-6 < spend) return 'buy';
         }
       }
@@ -324,8 +329,8 @@ export class Exchange {
         }
       }
       // vormerken (Käufe kosten Geld; Verkaufserlöse zählen erst nach der Abrechnung)
-      if (bAcc) { const d = led.get(bAcc.id) ?? { qty: 0, spend: 0, short: 0 }; d.qty += qty; d.spend += spend; led.set(bAcc.id, d); }
-      if (sAcc) { const d = led.get(sAcc.id) ?? { qty: 0, spend: 0, short: 0 }; d.qty -= qty; d.short += newShort * px; led.set(sAcc.id, d); }
+      if (bAcc) { const d = led.get(bAcc.id) ?? { qty: 0, spend: 0, bp: 0, short: 0 }; d.qty += qty; d.spend += spend; d.bp += bp; led.set(bAcc.id, d); }
+      if (sAcc) { const d = led.get(sAcc.id) ?? { qty: 0, spend: 0, bp: 0, short: 0 }; d.qty -= qty; d.short += newShort * px; led.set(sAcc.id, d); }
       lent[k] += newShort;
       return true;
     };
