@@ -12,7 +12,8 @@ import { NewsFeed, simulatedNews } from './news.js';
 import { LlmAnalyzer, analyze as analyzeNews } from './newsanalysis.js';
 import { VERSION, CHANGELOG, UpdateCheck, versionLabel } from './version.js';
 import { settings, updateSettings, publicSettings, DATA_DIR, TIME_MODES } from './settings.js';
-import { sendMail, mailEnabled, testMail } from './mailer.js';
+import { sendMail, mailEnabled, testMail, setMailContext } from './mailer.js';
+import { morningMail, dailyMail } from './reports.js';
 import { BugReports, hookServerLog } from './bugreport.js';
 import { BotGuard, BOT_SIGNALS } from './botguard.js';
 hookServerLog();
@@ -57,6 +58,13 @@ const kick = (pid, text) => {
 };
 
 const game = new Game({ store, broadcast, sendTo, isOnline, kick });
+// Kopf jeder E-Mail: Laufband mit Index und größten Bewegern, Datum/Handelstag
+setMailContext(() => {
+  const idx = game.index();
+  const st = game.tickers().filter((x) => x.kind === 'stock' && Number.isFinite(x.change)).sort((a, b) => Math.abs(b.change) - Math.abs(a.change)).slice(0, 5);
+  const date = new Date().toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric', timeZone: settings.game.timezone });
+  return { ticker: [{ symbol: 'WIBO-10', last: idx.value, change: idx.change }, ...st], dateLine: `${date} · Tag ${game.day}` };
+});
 
 let shuttingDown = false;
 function shutdown(code) {
@@ -159,7 +167,7 @@ const guard = new BotGuard({
   dirty: (p) => game.markDirty(p),
   notifyAdmins: (subject, text) => {
     for (const a of game.players.values()) if (a.isAdmin) game.notify(a.id, { kind: 'admin', title: subject, text: 'Details im Admin-Menü unter „Bot-Erkennung“.' });
-    if (mailEnabled()) for (const to of adminMails()) sendMail(to, subject, text).catch(() => {});
+    if (mailEnabled()) for (const to of adminMails()) sendMail(to, subject, text, { mail: { kicker: 'Spielleitung · Bot-Erkennung', title: subject, blocks: [{ type: 'note', tone: 'bad', text }], cta: { label: 'Bot-Erkennung öffnen', url: `${String(settings.smtp.baseUrl).replace(/\/$/, '')}/admin.html` }, footer: 'Diese Mail geht an die Spielleitung.' } }).catch(() => {});
   },
   onFlag: (p, e) => {
     store.audit('Bot-Erkennung', 'botFlag', { player: p.name, score: e.score, action: e.action });
@@ -422,6 +430,13 @@ app.post('/api/admin/action', admin, wrap((req) => {
 }));
 app.post('/api/admin/testmail', admin, async (req, res) => {
   const to = String(req.body?.to || req.player.email || '').trim().slice(0, 200);
+  const kind = req.body?.kind;
+  if (kind === 'morning' || kind === 'daily') {
+    if (!mailEnabled()) return res.json({ ok: false, error: 'E-Mail ist nicht eingerichtet.', to });
+    const mail = kind === 'morning' ? morningMail(game, req.player) : dailyMail(game, req.player);
+    const ok = await sendMail(to, `${kind === 'morning' ? 'Morgenbriefing' : 'Tagesbericht'} Handelstag ${game.day} (Beispiel)`, '', { mail });
+    return res.json(ok ? { ok, to, from: settings.smtp.user } : { ok: false, error: 'Versand fehlgeschlagen – erst eine normale Testmail senden, die erklärt die Ursache.', to });
+  }
   res.json({ ok: false, ...await testMail(to), to });
 });
 // Fehlerberichte („Käfer“): Ablage im Datenordner + E-Mail an den Admin

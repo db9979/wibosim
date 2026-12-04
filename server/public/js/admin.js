@@ -131,7 +131,8 @@ function settingsHtml() {
       out.push(`<div class="card"><h2 class="card-h">${esc(g)} <span class="muted small">${esc(SECTIONS[section] ?? section)}</span></h2><div class="body">
         ${list.map(([k, meta]) => fieldHtml(section, k, meta, set.values[section][k])).join('')}
         ${section === 'smtp' && g === 'E-Mail' ? `<div class="presets" style="margin-top:10px">Vorlage: ${Object.keys(MAIL_PRESETS).map((k) => `<button type="button" class="btn ghost small" data-a="mailPreset" data-k="${esc(k)}">${esc(k)}</button>`).join(' ')}
-          <small class="block muted">Füllt Server, Port und Verschlüsselung aus. Benutzer, Passwort eintragen, dann speichern und testen.</small></div><div class="inline-form" style="margin-top:10px"><label class="sr" for="testTo">Test-Empfänger</label><input id="testTo" type="email" placeholder="Test-Empfänger (leer = eigene Adresse)"><button type="button" class="btn ghost" data-a="testmail">Testmail senden</button></div>` : ''}
+          <small class="block muted">Füllt Server, Port und Verschlüsselung aus. Benutzer, Passwort eintragen, dann speichern und testen.</small></div><div class="inline-form" style="margin-top:10px"><label class="sr" for="testTo">Test-Empfänger</label><input id="testTo" type="email" placeholder="Test-Empfänger (leer = eigene Adresse)"><button type="button" class="btn ghost" data-a="testmail">Testmail senden</button></div>
+          <p class="small" style="margin-top:8px">Beispiel an dich: <button type="button" class="btn ghost small" data-a="testmail" data-kind="morning">Morgenbriefing</button> <button type="button" class="btn ghost small" data-a="testmail" data-kind="daily">Tagesbericht</button></p>` : ''}
       </div></div>`);
     }
   }
@@ -483,11 +484,11 @@ async function logHtml() {
     </div></div>`;
 }
 
-async function sendTestMail(input) {
+async function sendTestMail(input, kind) {
   if (set && Object.keys(diffSettings().patch.smtp ?? {}).length) { toast('Bitte zuerst die geänderten E-Mail-Einstellungen speichern – getestet werden die gespeicherten.', 'info'); return; }
   toast('Teste Verbindung …', 'info');
   try {
-    const r = await api('/api/admin/testmail', { method: 'POST', body: { to: input?.value.trim() || undefined } });
+    const r = await api('/api/admin/testmail', { method: 'POST', body: { to: input?.value.trim() || undefined, kind } });
     if (r.ok) { toast(`Testmail an ${r.to} versendet (Absender ${r.from}).`, 'ok'); return; }
     const m = openModal(`<h2>Testmail fehlgeschlagen</h2><p><b>${esc(r.error)}</b></p><p>${esc(r.hint ?? '')}</p>
       ${r.detail ? `<p class="small muted">Meldung des Servers: <code>${esc(r.detail)}</code></p>` : ''}
@@ -622,7 +623,7 @@ document.addEventListener('click', async (e) => {
     for (const [k, v] of Object.entries(p)) { const el = $(`#s-smtp-${k}`); if (el) { el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); } }
     toast(`Vorlage ${a.dataset.k} eingetragen – Benutzer und Passwort ergänzen, dann speichern.`, 'info');
   }
-  else if (act === 'testmail') sendTestMail($('#testTo'));
+  else if (act === 'testmail') sendTestMail($('#testTo'), a.dataset.kind);
   else if (act === 'testmail2') sendTestMail($('#testTo2'));
   else if (act === 'tourStart' || act === 'tourCancel') tourAction(act, a);
   else if (act === 'deleteComment') { if (await ask({ title: 'Kommentar löschen?', text: `Kommentar von ${a.dataset.name} wird für alle entfernt.`, ok: 'Löschen', danger: true })) action('deleteComment', { value: Number(a.dataset.id) }, 'Kommentar gelöscht.'); }

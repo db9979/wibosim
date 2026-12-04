@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { uid } from './util.js';
+import { settings } from './settings.js';
 
 const KINDS = { bug: 'Fehler', ui: 'Darstellung', balance: 'Balancing/Spielregel', idea: 'Idee' };
 const MAX_REPORTS = 200;
@@ -118,7 +119,23 @@ export class BugReports {
     const attachments = [{ filename: `fehlerbericht-${r.id}.json`, content: JSON.stringify(r, null, 2), contentType: 'application/json' }];
     if (shot) attachments.push({ filename: `screenshot-${r.id}.${shot.ext}`, content: shot.data });
     const subject = `Fehlerbericht ${KINDS[r.kind]}: ${r.text.split('\n')[0].slice(0, 70)}`;
-    return this.sendMail(to.join(', '), subject, this.#text(r), { attachments });
+    const t = (ts) => (ts ? new Date(ts).toLocaleString('de-DE', { timeZone: 'Europe/Berlin' }) : '–');
+    const mail = {
+      kicker: `Fehlerbericht · ${KINDS[r.kind]}`, title: r.text.split('\n')[0].slice(0, 120), preheader: `Von ${r.player?.name ?? 'nicht angemeldet'} · ${r.version}`,
+      blocks: [
+        { type: 'kpis', items: [{ label: 'Bericht', value: r.id }, { label: 'Von', value: r.player?.name ?? 'Gast' }, { label: 'Version', value: String(r.version) }] },
+        { type: 'pre', title: 'Was ist passiert?', text: r.text },
+        r.expected ? { type: 'pre', title: 'Was wurde erwartet?', text: r.expected } : null,
+        { type: 'table', title: 'Spielstand und Technik', align: ['l', 'l'], rows: Object.entries(r.context).map(([k, v]) => [k, String(v)]) },
+        { type: 'list', title: `Fehlermeldungen im Browser (${r.errors.length})`, empty: 'keine', items: r.errors.map((e) => ({ icon: '✗', dot: '#ff5d5d', text: e.msg, meta: t(e.ts) })) },
+        { type: 'list', title: `Letzte Aktionen (${r.actions.length})`, empty: 'keine', items: r.actions.map((a) => ({ icon: a.ok ? '✓' : '✗', dot: a.ok ? '#19c37d' : '#ff5d5d', text: `${a.what}${a.err ? ` → ${a.err}` : ''}`, meta: t(a.ts) })) },
+        { type: 'list', title: `Server-Protokoll, letzte 30 Min. (${r.server.length})`, empty: 'keine Warnungen/Fehler', items: r.server.map((l) => ({ text: `${l.level}: ${l.text}`, meta: t(l.ts) })) },
+        { type: 'note', text: `${r.screenshot ? 'Screenshot und vollständiger Bericht (JSON) im Anhang.' : 'Vollständiger Bericht (JSON) im Anhang, kein Screenshot.'} Abgelegt unter data/bugreports/${r.id}/ und im Admin-Menü unter „Fehlerberichte“.` },
+      ],
+      cta: { label: 'Fehlerberichte öffnen', url: `${String(settings.smtp.baseUrl).replace(/\/$/, '')}/admin.html` },
+      footer: 'Diese Mail geht an die Spielleitung (Einstellung „Fehlerberichte an“).',
+    };
+    return this.sendMail(to.join(', '), subject, this.#text(r), { attachments, mail });
   }
 
   #prune() {

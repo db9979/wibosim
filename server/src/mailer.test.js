@@ -70,7 +70,7 @@ test('E-Mail: Testmail prüft Anmeldung und Versand gegen einen SMTP-Server', as
     const good = await testMail('du@example.com');
     assert.equal(good.ok, true, JSON.stringify(good));
     assert.equal(good.from, 'WiBoSim <ich@icloud.com>');
-    assert.ok(mails.some((m) => /Testmail/.test(m) && /From: WiBoSim <ich@icloud\.com>/.test(m)));
+    assert.ok(mails.some((m) => /Testmail/.test(m) && /From: WiBoSim <ich@icloud\.com>/.test(m) && /text\/html/.test(m)), 'HTML-Mail mit Textfassung');
     settings.smtp.from = 'X <x@fremd.de>';
     const rej = await testMail('du@example.com');
     assert.match(rej.error, /Versand wurde abgelehnt/);
@@ -82,4 +82,32 @@ test('E-Mail: Testmail prüft Anmeldung und Versand gegen einen SMTP-Server', as
     srv.close();
     Object.assign(settings.smtp, { host: '', pass: '', user: '', from: '' });
   }
+});
+
+test('E-Mail: Börsenbrief-Vorlage – HTML sicher, Textfassung vollständig, Berichte gestaltet', async () => {
+  const { renderMail } = await import('./mailtpl.js');
+  const r = renderMail({ subject: 'Test', kicker: 'Tagesbericht', title: 'Kurs <b>steigt</b>', baseUrl: 'javascript:alert(1)',
+    ticker: [{ symbol: 'WIBO-10', last: 10123.4, change: -0.5 }],
+    blocks: [{ type: 'kpis', items: [{ label: 'Depot', value: '1.000 €', dir: 1 }] }, { type: 'list', title: 'Termine', items: [{ text: '<script>x</script>', meta: '08:00' }] },
+      { type: 'table', title: 'Positionen', rows: [['NVLT', { html: '<b>ok</b>', text: 'ok' }]] }, { type: 'note', tone: 'bad', text: 'Achtung' }],
+    cta: { label: 'Öffnen', url: 'http://example.com/' } });
+  assert.ok(!r.html.includes('<script>x') && r.html.includes('&lt;script&gt;'), 'Inhalte werden maskiert');
+  assert.ok(!r.html.includes('javascript:'), 'nur http(s)-Links');
+  assert.match(r.html, /WIBO-10/);
+  assert.match(r.html, /−0,50 %/);
+  for (const s of ['TAGESBERICHT', 'Kurs <b>steigt</b>', 'Depot: 1.000 €', '<script>x</script> (08:00)', 'NVLT  ok', 'Achtung', 'Öffnen: http://example.com/']) assert.ok(r.text.includes(s), `Text enthält ${s}`);
+  const { Store } = await import('./store.js');
+  const { Game } = await import('./game.js');
+  const { morningMail, dailyMail } = await import('./reports.js');
+  const clock = { t: Date.now() };
+  const g = new Game({ store: new Store(fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-mailg-'))), now: () => clock.t });
+  for (let i = 0; i < 3; i++) { clock.t += 1000; g.tick(); }
+  const p = (await g.register({ name: 'Anna', password: 'geheim123' })).player;
+  p.positions.NVLT = { qty: 10, avgCost: 100 };
+  const mm = renderMail({ subject: 'x', ...morningMail(g, p) });
+  assert.match(mm.text, /Guten Morgen Anna/);
+  assert.match(mm.text, /NVLT/);
+  const dm = renderMail({ subject: 'x', ...dailyMail(g, p) });
+  assert.match(dm.text, /WIBO-10 schließt/);
+  assert.match(dm.html, /Deine Positionen/);
 });

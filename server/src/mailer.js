@@ -1,6 +1,19 @@
 // E-Mail-Versand über SMTP (Einstellungen im Admin-Menü).
 import nodemailer from 'nodemailer';
 import { settings } from './settings.js';
+import { renderMail } from './mailtpl.js';
+
+/** Liefert Laufband und Datumszeile für den Kopf jeder Mail (aus index.js gesetzt) */
+let context = () => ({});
+export function setMailContext(fn) { context = typeof fn === 'function' ? fn : () => ({}); }
+function ctx() { try { return context() ?? {}; } catch { return {}; } }
+
+/** Baut Betreff, HTML und Text; m = Inhalt für renderMail (ohne Kopf-/Fußdaten) */
+export function buildMail(subject, m) {
+  const c = ctx();
+  const r = renderMail({ subject, title: subject, ticker: c.ticker, dateLine: c.dateLine, baseUrl: settings.smtp.baseUrl, ...m });
+  return { subject: `[WiBoSim] ${subject}`, html: r.html, text: r.text };
+}
 
 let cachedKey = '';
 let transport = null;
@@ -63,10 +76,15 @@ export function explainMailError(e) {
   return { hint: hint ?? 'Unbekannter Fehler – Details siehe unten und im Server-Log.', detail: raw.replace(String(settings.smtp.pass || '\u0000'), '•••') };
 }
 
+/**
+ * extra.mail: gestalteter Inhalt ({kicker, title, greeting, blocks, cta, footer, preheader}); fehlt er,
+ * wird der Text als Fließtext in die Vorlage gesetzt.
+ */
 async function deliver(to, subject, text, extra = {}) {
   const t = getTransport();
   if (!t) throw Object.assign(new Error('Kein SMTP-Server eingetragen'), { code: 'NOHOST' });
-  await t.sendMail({ from: fromAddress(), to, subject: `[WiBoSim] ${subject}`, text: `${text}\n\n— WiBoSim\n${settings.smtp.baseUrl}`, attachments: extra.attachments });
+  const m = buildMail(subject, extra.mail ?? { blocks: [{ type: 'text', text }] });
+  await t.sendMail({ from: fromAddress(), to, subject: m.subject, text: m.text, html: m.html, attachments: extra.attachments });
 }
 
 export async function sendMail(to, subject, text, extra = {}) {
@@ -91,7 +109,12 @@ export async function testMail(to) {
     return { error: 'Verbindung/Anmeldung fehlgeschlagen.', ...explainMailError(e) };
   }
   try {
-    await deliver(to, 'Testmail', 'Die SMTP-Einstellungen funktionieren.');
+    await deliver(to, 'Testmail', '', { mail: {
+      kicker: 'Systemmeldung', title: 'Die Leitung steht – E-Mail funktioniert',
+      blocks: [{ type: 'text', text: 'Diese Testmail kommt aus dem Admin-Menü. Ab jetzt erreichen Briefings, Tagesberichte, Benachrichtigungen und Fehlerberichte dieses Postfach.' },
+        { type: 'note', tone: 'good', title: 'Verbindung geprüft', text: `Server ${settings.smtp.host}:${settings.smtp.port} · Absender ${fromAddress()}` }],
+      cta: { label: 'Zum Handelsplatz', url: settings.smtp.baseUrl },
+    } });
     return { ok: true, from: fromAddress() };
   } catch (e) {
     console.warn(`[mail] Testmail fehlgeschlagen: ${e.message}`);
@@ -100,7 +123,17 @@ export async function testMail(to) {
 }
 
 /** Benachrichtigt einen Spieler, falls er die Kategorie aktiviert hat. */
+const CATEGORY = {
+  battle: ['Battle', 'Battles und Herausforderungen'], season: ['Saisonabschluss', 'Saisonergebnisse'],
+  achievements: ['Erfolg freigeschaltet', 'Erfolge'], margin: ['Risikohinweis · Margin', 'Margin-Warnungen'],
+};
 export function notify(player, category, subject, text) {
   if (!player?.email || !player.notify?.[category]) return;
-  sendMail(player.email, subject, text);
+  const [kicker, what] = CATEGORY[category] ?? ['Benachrichtigung', 'Benachrichtigungen'];
+  sendMail(player.email, subject, text, { mail: {
+    kicker, title: subject, preheader: text, greeting: `Hallo ${player.name},`,
+    blocks: [category === 'margin' ? { type: 'note', tone: 'bad', text } : { type: 'text', text }],
+    cta: { label: 'Im Spiel ansehen', url: settings.smtp.baseUrl },
+    footer: `Du erhältst diese Mail, weil du „${what}“ per E-Mail abonniert hast – abbestellen im Spiel unter Profil → Benachrichtigungen.`,
+  } });
 }

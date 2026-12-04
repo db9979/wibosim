@@ -14,6 +14,7 @@ export const CHANGELOG = [
       { type: 'fix', text: 'Darstellung: Die Handelsseite ragt nicht mehr über den Bildschirmrand (Orderbuch), die Kursliste wird in Safari nicht mehr abgeschnitten, das „?“ im Aktienkopf rutscht nicht mehr in eine eigene Zeile.' },
       { type: 'fix', text: 'Adminbereich: Ein Klick in ein Einstellungsfeld (z. B. E-Mail/IMAP) leert nicht mehr die Seite.' },
       { type: 'neu', text: 'E-Mail-Einstellungen: Verschlüsselung wählbar (STARTTLS für Port 587 wie bei iCloud, SSL/TLS für 465), Vorlagen für iCloud, Gmail, GMX, web.de und Outlook. Der Absender ist standardmäßig die eigene Adresse.' },
+      { type: 'neu', text: 'E-Mails im Börsenbrief-Look: dunkles Layout mit Kurs-Laufband, Kennzahlen, farbigen Kursbewegungen und Knopf ins Spiel – fürs Handy angepasst, mit Textfassung für einfache Mailprogramme. Morgenbriefing (Kalender, Nachrichtenlage, Depot vorbörslich) und Tagesbericht (Gewinner/Verlierer, deine Positionen mit G/V) sind deutlich ausführlicher; Benachrichtigungen, Fehlerberichte und Bot-Meldungen nutzen dieselbe Vorlage. Im Admin-Menü gibt es Beispiel-Mails zum Ausprobieren.' },
       { type: 'fix', text: 'Testmail: prüft erst Verbindung und Anmeldung und erklärt Fehler verständlich (z. B. app-spezifisches Passwort, falscher Port, Absender abgelehnt).' },
     ],
   },
