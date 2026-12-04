@@ -3,6 +3,16 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.40.0', date: '2026-12-04', title: 'Politik, Diagramme und Nachrichten aufgehübscht',
+    items: [
+      { type: 'besser', text: 'Gesetzgebung: Die Etappen (Lesung, Ausschuss, Abstimmung, Länderkammer, Gericht) als Stepper mit Symbolen – erledigt grün, aktuell gold und pulsierend, kommend gestrichelt.' },
+      { type: 'neu', text: 'Parteiwappen in Parteifarbe mit Kürzel – in Sitzverteilung, Koalition, Kabinett, Stimmzettel, Wahlergebnis, Umfragen und Parteientabelle.' },
+      { type: 'besser', text: '„Wer gewinnt, wer verliert?“ zeigt Branchen mit eigenem Symbol und farbigem Balken statt reiner Text-Chips.' },
+      { type: 'besser', text: 'Verlaufsdiagramme mit farbiger Fläche unter der Linie und markiertem aktuellen Wert (Konsumklima, Schulden, Defizit, Einkaufsmanagerindex, Strompreis, Rating- und Verschuldungsverlauf).' },
+      { type: 'besser', text: 'Nachrichten: Stimmungsstreifen links (grün, rot, grau), Rubrik mit farbigem Symbol (z. B. Politik, Zentralbank, Konjunktur, Energie, Unternehmen), betroffene Werte als Logo-Chips, Eilmeldungen golden hervorgehoben. Ereignisse mit farbigen Symbolen je Art.' },
+    ],
+  },
+  {
     version: '0.39.0', date: '2026-12-04', title: 'Termine als Kalenderblätter, farbige Meldungen, Ausführung mit Logo',
     items: [
       { type: 'besser', text: 'Termine & Briefing: Jeder Tag als Kalenderblatt (Wochentag, Tageszahl, Monat), Termine mit Uhrzeit, farbigem Chip je Art und Firmenlogo bei Quartalszahlen; „Heute“ und „Morgen“ hervorgehoben. Kartenköpfe mit kleinen Abzeichen.' },
