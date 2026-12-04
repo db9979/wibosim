@@ -188,6 +188,17 @@ export function recessionLev(s) {
   return clamp(0.7 + 0.2 * L, 0.6, 1.6);
 }
 
+/**
+ * Bezeichnung des nächsten Quartals aus dem letzten („Q4/2“ → „Q1/3“; Vorlaufquartale „Q-1“ → „Q1/1“).
+ * Früher aus der Länge der (auf 12 begrenzten) Liste abgeleitet – dadurch wiederholte sich ab dem 12. Quartal „Q1/4“.
+ */
+export function nextQuarterLabel(quarters) {
+  const m = /^Q([1-4])\/(\d+)$/.exec(quarters?.at(-1)?.label ?? '');
+  if (!m) { const n = (quarters ?? []).filter((q) => /^Q[1-4]\//.test(q.label ?? '')).length; return `Q${(n % 4) + 1}/${Math.floor(n / 4) + 1}`; }
+  const q = Number(m[1]), y = Number(m[2]);
+  return q === 4 ? `Q1/${y + 1}` : `Q${q + 1}/${y}`;
+}
+
 export function epsTTM(f) { return f.quarters.slice(-4).reduce((a, q) => a + q.eps, 0); }
 
 /** Analystenurteile (8 Häuser mit eigener Hausmeinung und Streuung). Es wird nur die Spanne veröffentlicht. */
@@ -268,9 +279,8 @@ export function dailyFundamentals(s, day, macro, quarterDays) {
     const est = f.consensus;
     const eps = r2((est / (pre.cutF ?? 1)) * (1 + pre.surprise));
     const surprise = est > 0 ? eps / est - 1 : 0;
-    const n = f.quarters.length;
     const revenue = Math.round(((eps * s.shares) / 0.12 / 1e6) * (1 + gauss() * 0.02));
-    const q = { label: `Q${(n % 4) + 1}/${Math.floor(n / 4) + 1}`, eps, est, surprise, revenue, day };
+    const q = { label: nextQuarterLabel(f.quarters), eps, est, surprise, revenue, day };
     f.quarters.push(q);
     const broke = updateStreak(f, q);
     if (f.quarters.length > 12) f.quarters.shift();
