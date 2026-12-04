@@ -34,14 +34,16 @@ export function marketMaker(g, s, volNow) {
   s.mmInv ??= 0;
   const mid = mmMid(s);
   // Unternehmensanleihen: je schlechter das Rating, desto weiter die Quotes (credit.js)
-  const half = Math.max(TICK, mid * (0.0004 + volNow * 0.0012)) * (1 + 3 * (s.toxic ?? 0)) * (s.issuer ? g.credit?.mmWiden(s) ?? 1 : 1);
+  // Liquidität (s.liq, Small Caps ≈ 0,5): breitere Spanne (∝ 1/√liq) und dünnere Quotes (∝ liq)
+  const liq = s.liq ?? 1;
+  const half = Math.max(TICK, mid * (0.0004 + volNow * 0.0012)) * (1 + 3 * (s.toxic ?? 0)) * (s.issuer ? g.credit?.mmWiden(s) ?? 1 : 1) / Math.sqrt(liq);
   const st = (s.mmState ??= { mid: 0, ticks: 0, half: 0 });
   st.ticks++;
   const live = s.book.countOf(id);
   const moved = Math.abs(mid - st.mid) >= Math.max(TICK, half * 0.3) || Math.abs(half - st.half) > half * 0.3;
   if (live >= 10 && !moved && st.ticks < 20) return;
   st.mid = mid; st.ticks = 0; st.half = half;
-  const depthFactor = clamp(0.35 / volNow, 0.4, 1.5);
+  const depthFactor = clamp(0.35 / volNow, 0.4, 1.5) * liq;
   const want = [];
   for (let i = 0; i < 6; i++) {
     const off = half * (1 + i * 0.8);
@@ -89,10 +91,11 @@ export function auctionLadder(g, s, volNow) {
   const id = `bot:mm:${s.symbol}`;
   s.book.cancelAllOf(id);
   const mid = mmMid(s);
-  const half = Math.max(TICK, mid * (0.0008 + volNow * 0.002)) * (s.issuer ? g.credit?.mmWiden(s) ?? 1 : 1);
+  const liq = s.liq ?? 1;
+  const half = Math.max(TICK, mid * (0.0008 + volNow * 0.002)) * (s.issuer ? g.credit?.mmWiden(s) ?? 1 : 1) / Math.sqrt(liq);
   for (let i = 0; i < 6; i++) {
     const off = half * (1 + i * 0.8);
-    const size = Math.round(lot(mid, rnd(200, 600)) * (1 + i * 0.5));
+    const size = Math.max(1, Math.round(lot(mid, rnd(200, 600)) * (1 + i * 0.5) * liq));
     s.book.addResting({ ownerId: id, side: 'buy', type: 'limit', qty: size, price: roundTick(mid - off) });
     s.book.addResting({ ownerId: id, side: 'sell', type: 'limit', qty: size, price: roundTick(mid + off) });
   }
@@ -165,7 +168,7 @@ export function institutional(g, s) {
 
 /** Startet einen gestreckten Auftrag. strength ~ 1 = normal */
 export function startInstitutional(s, side, strength = 1) {
-  const total = lot(s.last, 4000 * strength);
+  const total = Math.max(1, Math.round(lot(s.last, 4000 * strength) * (s.liq ?? 1)));
   s.instJob = { side, total, remaining: total, ticks: Math.round(rnd(90, 300)) };
 }
 

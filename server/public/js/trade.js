@@ -12,6 +12,7 @@ import { addPending, settlePending, pendingFor, pendingBadge } from './pending.j
 import { playConfirm } from './sound.js';
 import { creditHtml, corpBondHtml, ratingBadge } from './credit.js';
 import { renderDerivTab } from './derivs.js';
+import { SEG_OPTIONS, SORT_OPTIONS, filterTickers, sortTickers, filterActive, cleanFilter } from './marketfilter.js';
 
 const ORDER_TYPES = {
   limit: { label: 'Limit', simple: true },
@@ -74,6 +75,7 @@ function renderMarketList() {
   const rules = S.account === 'battle' ? S.battlePortfolio?.rules : null;
   const visible = rules?.symbols ? S.tickers.filter((t) => rules.symbols.includes(t.symbol) || t.symbol === S.symbol) : S.tickers;
   const hidden = S.tickers.length - visible.length;
+  const wl = watchSet();
   const row = (t) => {
     const prev = S.prevLast.get(t.symbol);
     const flash = prev !== undefined && prev !== t.last ? (t.last > prev ? 'flash-up' : 'flash-down') : '';
@@ -81,24 +83,110 @@ function renderMarketList() {
     const ind = t.indicative && t.status !== 'continuous'
       ? `<small class="ind" title="Indikativer Auktionspreis und ausführbares Volumen">ind. ${num(t.indicative.price)} · ${compact(t.indicative.volume)} St.</small>` : '';
     const extra = kindOf(t) === 'bond' ? `<small class="yl">Rendite ${num(t.yield, 2)} % · Dur. ${num(t.duration, 1)}</small>` : '';
+    const fav = wl.has(t.symbol);
     return `<tr class="${t.symbol === S.symbol ? 'sel' : ''} ${blocked ? 'dim' : ''}" data-sym="${esc(t.symbol)}">
-      <td><button type="button" class="sym-btn has-logo" data-act="sym" data-sym="${esc(t.symbol)}" data-k="sym-${esc(t.symbol)}" aria-label="${esc(t.symbol)} ${esc(t.name)} anzeigen">${logo(t.symbol, { size: 28, name: t.name })}<span class="sym-txt"><b>${esc(t.symbol)}</b>${rules?.symbols?.includes(t.symbol) ? ' <span class="badge-s battle" title="Im Battle handelbar">Battle</span>' : ''}<small>${esc(t.name)}</small>${extra}</span></button><div class="badges">${statusBadges(t)}</div>${ind}</td>
+      <td><button type="button" class="wl-btn${fav ? ' on' : ''}" data-act="wl" data-sym="${esc(t.symbol)}" data-k="wl-${esc(t.symbol)}" aria-pressed="${fav}" aria-label="${esc(t.symbol)} ${fav ? 'von der Merkliste entfernen' : 'auf die Merkliste'}" title="${fav ? 'Gemerkt' : 'Merken'}">${icon('star')}</button><button type="button" class="sym-btn has-logo" data-act="sym" data-sym="${esc(t.symbol)}" data-k="sym-${esc(t.symbol)}" aria-label="${esc(t.symbol)} ${esc(t.name)} anzeigen">${logo(t.symbol, { size: 28, name: t.name })}<span class="sym-txt"><b>${esc(t.symbol)}</b>${rules?.symbols?.includes(t.symbol) ? ' <span class="badge-s battle" title="Im Battle handelbar">Battle</span>' : ''}<small>${esc(t.name)}</small>${extra}</span></button><div class="badges">${statusBadges(t)}</div>${ind}</td>
       <td class="num ${flash}">${num(t.last)}</td>
       <td class="num">${chg(t.change)}</td></tr>`;
   };
-  const kinds = [...new Set([...CLASS_ORDER, ...visible.map(kindOf)])];
-  const multi = kinds.filter((k) => visible.some((t) => kindOf(t) === k)).length > 1;
-  const rows = kinds.map((k) => {
-    const list = visible.filter((t) => kindOf(t) === k);
-    if (!list.length) return '';
-    if (!multi) return list.map(row).join('');
-    const closed = groupClosed.has(k);
-    const shown = closed ? list.filter((t) => t.symbol === S.symbol) : list;
-    return `<tr class="grp"><th colspan="3" scope="colgroup"><button type="button" class="grp-btn" data-act="mgrp" data-g="${esc(k)}" data-k="grp-${esc(k)}" aria-expanded="${!closed}"><span aria-hidden="true">${closed ? '▸' : '▾'}</span> ${esc(className(k))} <span class="muted">(${list.length})</span></button></th></tr>${shown.map(row).join('')}`;
-  }).join('') + (hidden ? `<tr class="dim"><td colspan="3"><small>${hidden} weitere Werte im Battle-Modus „3 Aktien“ ausgeblendet – für alle Werte auf das Hauptdepot wechseln.</small></td></tr>` : '');
-  patch($('#mlist'), rows);
+  renderIdxStrip();
+  syncFilterControls();
+  const hiddenNote = hidden ? `<tr class="dim"><td colspan="3"><small>${hidden} weitere Werte im Battle-Modus „3 Aktien“ ausgeblendet – für alle Werte auf das Hauptdepot wechseln.</small></td></tr>` : '';
+  let rows;
+  if (filterActive(mf)) {
+    // Suche/Filter/Sortierung: flache Liste
+    const list = sortTickers(filterTickers(visible, mf, { watch: watchSet(), sectorName }), mf.sort);
+    rows = list.length ? list.map(row).join('')
+      : `<tr class="dim"><td colspan="3"><p class="small">${mf.seg === 'watch' && !watchSet().size ? 'Deine Merkliste ist noch leer – tippe in der Liste auf den Stern neben einem Wert.' : 'Keine Treffer.'} <button type="button" class="linkish" data-act="mfReset">Filter zurücksetzen</button></p></td></tr>`;
+  } else {
+    // Standard: Gruppen nach Anlageklasse, Aktien nach Segment (Leitindex, Mid, Small), einklappbar
+    const groupKey = (t) => (kindOf(t) === 'stock' ? `stock:${t.seg ?? 'large'}` : kindOf(t));
+    const keys = [...new Set([...GROUP_ORDER, ...visible.map(groupKey)])];
+    const multi = keys.filter((k) => visible.some((t) => groupKey(t) === k)).length > 1;
+    rows = keys.map((k) => {
+      const list = visible.filter((t) => groupKey(t) === k);
+      if (!list.length) return '';
+      if (!multi) return list.map(row).join('');
+      const closed = groupClosed.has(k);
+      const shown = closed ? list.filter((t) => t.symbol === S.symbol) : list;
+      return `<tr class="grp"><th colspan="3" scope="colgroup"><button type="button" class="grp-btn" data-act="mgrp" data-g="${esc(k)}" data-k="grp-${esc(k)}" aria-expanded="${!closed}"><span aria-hidden="true">${closed ? '▸' : '▾'}</span> ${esc(groupName(k))} <span class="muted">(${list.length})</span></button></th></tr>${shown.map(row).join('')}`;
+    }).join('');
+  }
+  patch($('#mlist'), rows + hiddenNote);
   const m = S.market;
   if (m) $('#marketMeta').textContent = `Tag ${m.day}`;
+}
+
+// ---------------------------------------------------------------- Suche, Filter, Merkliste, Indizes
+const GROUP_ORDER = ['stock:large', 'stock:mid', 'stock:small', 'bond', 'commodity', 'fx', 'crypto'];
+const SEG_SHORT = { large: 'Leitindex', mid: 'Mid Cap', small: 'Small Cap' };
+const SEG_GROUP = { large: 'Aktien · Leitindex (WIBO-10)', mid: 'Aktien · Mid Caps (WIBO-Mid)', small: 'Aktien · Small Caps (WIBO-Small)' };
+const groupName = (k) => (k.startsWith('stock:') ? SEG_GROUP[k.slice(6)] ?? className('stock') : className(k));
+const sectorName = (k) => S.info?.sectors?.[k]?.name ?? '';
+const mf = cleanFilter({ ...store.get('mfilter', {}), q: '' });
+const saveFilter = () => store.set('mfilter', { seg: mf.seg, sector: mf.sector, sort: mf.sort });
+/** Merkliste: angemeldet auf dem Server (Depot), sonst lokal im Browser */
+const localWatch = () => new Set(store.get('watchLocal', []));
+const watchSet = () => (loggedIn() && S.portfolio ? new Set(S.portfolio.watch ?? []) : localWatch());
+const IDX_SEG = { WIBO10: 'large', WIBOMID: 'mid', WIBOSMALL: 'small', WIBOALL: 'stocks' };
+
+function renderIdxStrip() {
+  const el = $('#idxStrip');
+  const list = S.market?.indices ?? (S.market?.index ? [{ id: 'WIBO10', name: 'WIBO-10', ...S.market.index }] : []);
+  if (!el || !list.length) return;
+  patch(el, list.map((x) => {
+    const seg = IDX_SEG[x.id] ?? 'all';
+    const on = mf.seg === seg;
+    return `<button type="button" class="idx-chip${on ? ' on' : ''}" data-act="mseg" data-seg="${esc(seg)}" data-k="idx-${esc(x.id)}" aria-pressed="${on}" title="${on ? 'Filter aufheben' : `Nur Werte aus ${esc(x.name)} zeigen`}"><span class="idx-n">${esc(x.name)}</span><b class="num">${num(x.value, 0)}</b>${chg(x.change)}</button>`;
+  }).join('') + `<button type="button" class="linkish idx-more" data-act="indexView" data-id="${esc(IDX_ID[mf.seg] ?? 'WIBOALL')}" data-k="idx-more">Indizes im Detail</button>`);
+}
+const IDX_ID = Object.fromEntries(Object.entries(IDX_SEG).map(([k, v]) => [v, k]));
+
+let filterBuilt = false;
+function syncFilterControls() {
+  const seg = $('#mfSeg'), sec = $('#mfSec'), sort = $('#mfSort');
+  if (!seg) return;
+  const secs = Object.entries(S.info?.sectors ?? {}).map(([k, v]) => [k, v.name ?? k]).sort((a, b) => a[1].localeCompare(b[1], 'de'));
+  const secKey = secs.map(([k]) => k).join(',');
+  if (!filterBuilt || sec._k !== secKey) {
+    seg.innerHTML = SEG_OPTIONS.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('');
+    sort.innerHTML = SORT_OPTIONS.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('');
+    sec.innerHTML = `<option value="">Alle Branchen</option>${secs.map(([k, l]) => `<option value="${esc(k)}">${esc(l)}</option>`).join('')}`;
+    sec._k = secKey;
+    filterBuilt = true;
+  }
+  if (seg.value !== mf.seg) seg.value = mf.seg;
+  if (sec.value !== mf.sector) sec.value = mf.sector;
+  if (sort.value !== mf.sort) sort.value = mf.sort;
+  const q = $('#mfQ');
+  if (q && document.activeElement !== q && q.value !== mf.q) q.value = mf.q;
+  $('#mFilter')?.classList.toggle('active', filterActive(mf));
+}
+
+function setFilter(patchObj) {
+  Object.assign(mf, patchObj);
+  saveFilter();
+  renderMarketList();
+  const body = $('#marketCol .body');
+  if (body) body.scrollTop = 0;
+}
+
+async function toggleWatchSym(sym) {
+  if (!sym) return;
+  if (!loggedIn()) {
+    const w = localWatch();
+    if (w.has(sym)) w.delete(sym); else w.add(sym);
+    store.set('watchLocal', [...w].slice(0, 30));
+    toast(w.has(sym) ? `${sym} auf der Merkliste (in diesem Browser – angemeldet wird sie im Konto gespeichert).` : `${sym} von der Merkliste entfernt.`, 'ok');
+    renderMarketList(); renderStock();
+    return;
+  }
+  try {
+    const r = await request('watch', { symbol: sym });
+    if (S.portfolio) S.portfolio.watch = r.watch;
+    toast(r.watch.includes(sym) ? `${sym} gemerkt – Filter „Merkliste“ zeigt deine Favoriten, der Plan unter „Termine“ ihre Termine.` : `${sym} von der Merkliste entfernt.`, 'ok');
+    renderMarketList(); renderStock();
+  } catch (e) { toast(e.message, 'err'); }
 }
 
 // ================================================================ Aktie
@@ -288,7 +376,7 @@ function renderStock() {
   }
   patch($('#sHead'), `
     <div class="sh-top">
-      <div class="sh-id">${logo(t.symbol, { size: 52, name: t.name, cls: 'sh-logo' })}<div><h1 class="sym">${esc(t.symbol)}</h1><span class="muted">${esc(t.name)} · ${esc(kind === 'stock' ? (S.info?.sectors?.[t.sector]?.name ?? t.sector) : className(kind))}</span></div></div>
+      <div class="sh-id">${logo(t.symbol, { size: 52, name: t.name, cls: 'sh-logo' })}<div><h1 class="sym">${esc(t.symbol)}</h1><span class="muted">${esc(t.name)} · ${esc(kind === 'stock' ? (S.info?.sectors?.[t.sector]?.name ?? t.sector) : className(kind))}${kind === 'stock' && t.seg ? ` · <span class="seg-tag seg-${esc(t.seg)}">${esc(SEG_SHORT[t.seg] ?? t.seg)}</span>` : ''}</span></div></div>
       <div class="px-big"><span class="num">${num(t.last)} €</span> ${chg(t.change)}</div>
       <div class="badges">${statusBadges(t, { long: true })}</div>
       <button type="button" class="help-q" data-help="aktie" aria-label="Hilfe: Wertpapier-Seite" title="Hilfe: Wertpapier-Seite">?</button>
@@ -324,16 +412,8 @@ function renderStock() {
 }
 
 // ---------------------------------------------------------------- Watchlist, Kursalarm, Analysen
-const watching = (sym) => !!S.portfolio?.watch?.includes(sym);
+const watching = (sym) => watchSet().has(sym);
 const alertsOf = (sym) => (S.portfolio?.alerts ?? []).filter((a) => a.symbol === sym);
-async function toggleWatch() {
-  try {
-    const r = await request('watch', { symbol: S.symbol });
-    if (S.portfolio) S.portfolio.watch = r.watch;
-    toast(r.watch.includes(S.symbol) ? `${S.symbol} gemerkt – du findest es im Plan unter „Termine“.` : `${S.symbol} von der Watchlist entfernt.`, 'ok');
-    renderStock();
-  } catch (e) { toast(e.message, 'err'); }
-}
 async function alertDialog() {
   const t = ticker();
   if (!t) return;
@@ -479,6 +559,8 @@ function companyHtml(c) {
         <dt>Gegründet</dt><dd>${esc(c.founded)}</dd><dt>Mitarbeitende</dt><dd>${int(c.employees)}</dd>
         <dt>Aktien</dt><dd>${compact(c.shares)}</dd><dt>Börsenwert</dt><dd>${compact(c.mcap)} €</dd>
         <dt>Volatilität p. a.</dt><dd>${frac(c.vol, 0)}</dd>
+        ${c.seg ? `<dt>${gl('Marktsegment', 'Segment')}</dt><dd>${esc(SEG_SHORT[c.seg] ?? c.seg)}${c.liq < 1 ? ' · weniger liquide (breitere Spanne)' : ''}</dd>` : ''}
+        ${c.indexWeights?.length ? `<dt>Indizes</dt><dd>${c.indexWeights.map((w) => `${esc(w.name)} ${num(w.weight * 100, 1)}\u00a0%`).join(' · ')}</dd>` : ''}
       </dl>
     </div>
     <div>
@@ -1366,9 +1448,23 @@ export function initTrade(nav) {
     const n = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
     n.focus(); n.click();
   });
+  // Suche und Filter der Marktliste
+  let qTimer = null;
+  $('#mfQ')?.addEventListener('input', (e) => { clearTimeout(qTimer); const v = e.target.value; qTimer = setTimeout(() => setFilter({ q: v }), 120); });
+  $('#mfQ')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.target.value = ''; setFilter({ q: '' }); }
+    // Enter: genau ein Treffer → direkt öffnen
+    if (e.key === 'Enter') {
+      const hits = filterTickers(S.tickers, { ...mf, q: e.target.value }, { watch: watchSet(), sectorName });
+      if (hits.length === 1) { e.target.blur(); selectSymbol(hits[0].symbol, { go: true }); }
+    }
+  });
+  $('#mfSeg')?.addEventListener('change', (e) => setFilter({ seg: e.target.value }));
+  $('#mfSec')?.addEventListener('change', (e) => setFilter({ sector: e.target.value }));
+  $('#mfSort')?.addEventListener('change', (e) => setFilter({ sort: e.target.value }));
   $('#mlist').addEventListener('click', (e) => {
     const tr = e.target.closest('tr[data-sym]');
-    if (tr && !e.target.closest('[data-gl]')) selectSymbol(tr.dataset.sym, { go: true });
+    if (tr && !e.target.closest('[data-gl]') && !e.target.closest('.wl-btn')) selectSymbol(tr.dataset.sym, { go: true });
   });
   document.addEventListener('click', (e) => {
     const a = e.target.closest('[data-act]');
@@ -1383,7 +1479,10 @@ export function initTrade(nav) {
     }
     if (act === 'tender') { tender(a); return; }
     if (act === 'sym' && a.dataset.sym) { selectSymbol(a.dataset.sym, { go: true }); return; }
-    if (act === 'watch') { toggleWatch(); return; }
+    if (act === 'watch') { toggleWatchSym(S.symbol); return; }
+    if (act === 'wl') { toggleWatchSym(a.dataset.sym); return; }
+    if (act === 'mseg') { setFilter({ seg: mf.seg === a.dataset.seg ? 'all' : a.dataset.seg }); return; }
+    if (act === 'mfReset') { setFilter({ q: '', seg: 'all', sector: '', sort: 'std' }); return; }
     if (act === 'alert') { alertDialog(); return; }
     if (act === 'anaLike') {
       request('analysisLike', { id: a.dataset.id }).then((r) => { toast(r.analysis?.liked === false ? 'Bewertung zurückgenommen.' : 'Als hilfreich markiert.', 'ok'); loadAnalyses(); }, (err) => toast(err.message, 'err'));

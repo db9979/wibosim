@@ -926,3 +926,67 @@ Das Balancing nutzt nur simulierte Meldungen. Sie berührt das Budget nicht; ge�
   Beispiel-Schlagzeilen durchzusehen.
 - „Feeds prüfen“ lässt den Server beliebige Adressen abrufen. Das ist nur für Admins erlaubt, eine Prüfung läuft zur
   Zeit, höchstens 60 Adressen, Ergebnis 2 Minuten zwischengespeichert.
+
+## 12. Aktienuniversum mit 60 Werten, Segmenten und neuen Indizes (Version 0.25)
+
+### Was sich ändert
+
+- **60 Aktien statt 23** in drei Segmenten: die zehn Werte des WIBO-10 (Leitindex, unverändert), 20 Mid Caps
+  (11 bisherige + 9 neue) und 30 Small Caps (RADL, BIOV + 28 neue). Alle neuen Firmen sind frei erfunden.
+- **Sieben neue Branchen:** Immobilien, Versorger, Telekommunikation, Logistik & Transport, Medien & Unterhaltung,
+  Chemie & Rohstoffe, Gesundheit. Jede hat eigene Konjunktur-, Zins-, Öl-/Gas- und Dollarempfindlichkeit und ist in
+  Nachrichtenanalyse, Simulationsmeldungen, Politik (8 neue Gesetzesvorlagen, Ministerien), Bevölkerung (Jobs,
+  Gesetzesgruppen), Rivalen, Branchenausblick, Lieferketten und Übernahme-Nachbarbranchen hinterlegt.
+- **Liquidität (`liq`)**: Small Caps 0,45–0,6, Mid Caps 0,8–0,95, Rest 1. Der Market Maker quotiert mit
+  `Spanne / √liq` und `Tiefe × liq`, Auktionsleiter und institutionelle Aufträge schrumpfen mit `liq`, der Market Impact
+  rechnet mit `2e5 € × liq` Mindesttiefe, der Abendhandel ebenso. Ergebnis: Small Caps haben etwa 1,5- bis 3-mal so
+  breite Spannen wie Standardwerte und dünnere Bücher; ihre Ziel-Volatilität liegt meist bei 30–55 %.
+- **Indizes:** WIBO-Mid (Mid Caps, Kappung 10 %), WIBO-Small (Small Caps, 10 %), WIBO-All-Share (alle, 8 %), jeweils
+  nach Börsenwert gewichtet und verkettet (feste Stückzahlen je Wert zwischen zwei Überprüfungen). Überprüfung zum
+  Handelsschluss jedes Quartals; Mid-Puffer 15 %, damit Werte an der Grenze nicht jedes Quartal wechseln.
+  Der WIBO-10 und alle Hebelprodukte bleiben unverändert (keine Derivate auf Mid/Small Caps).
+- Unternehmensanleihen: zwei neue (WOHN7, WBTK8).
+
+### Messung: Taktdauer (scripts/tickbench.mjs, 1 Kalendertag Hybridzeit, Seed 1)
+
+Gleicher Rechner, Läufe abwechselnd, parallel zu einer laufenden Balancing-Simulation (absolute Werte daher etwas
+höher als im Leerlauf; der Raspberry Pi ist etwa 4- bis 5-mal langsamer).
+
+| | vorher (23 Aktien, 37 Instrumente) | nachher (60 Aktien, 76 Instrumente) | nachher + Optimierung |
+|---|---|---|---|
+| Takt im Handel Ø / Median / p99 | 1,52 / 0,87 / 14,7 ms | 2,66 / 1,40 / 30,8 ms | 2,05 / 1,05 / 30,1 ms |
+| Takt außerhalb der Handelszeit Ø | 2,93 ms | 5,53 ms | 5,13 ms |
+| Marktdaten bauen + JSON Ø | 1,76 ms | 2,28 ms | 0,75 ms |
+| Größe der Marktnachricht je Takt | 31 KB | 41 KB | 41 KB |
+| CPU gesamt für den Tag | 60,5 s | 92,8 s | 53,7 s |
+
+Optimierungen: (1) `calendarPhase()` (Jahreszeit für Erdgas) legte bei jedem Aufruf ein neues
+`Intl.DateTimeFormat` an und kostete rund ein Viertel der Rechenzeit – jetzt zwischengespeichert (Formatierer je
+Zeitzone, Ergebnis je Stunde). (2) Rendite-Newton für Anleihen bricht nach Konvergenz ab. (3) Die Marktnachricht
+schickt die nie genutzte Liste `trades` nicht mehr mit (≈ 20 KB je Takt) und rundet Kennzahlen (Änderung, Vola,
+KGV …) auf sinnvolle Stellen. Ohne diese Maßnahmen wäre die Nachricht ~61 KB groß.
+Der p99-Wert stammt von den Takten, in denen der Spielstand (Metadaten mit Kerzen je Instrument) geschrieben wird
+(alle 60 s); er wächst mit der Zahl der Instrumente. Ein Aufteilen der Metadaten (nur geänderte Teile schreiben)
+wäre die nächste Stellschraube, falls es auf dem Pi eng wird.
+
+### Messung: Balancing (`npm run balance -- --quick`, 68 Läufe)
+
+| | vorher | nachher |
+|---|---|---|
+| WIBO-10 Saisonrendite Ø (Spanne) | +2,1 % (−7,8 … +7,1 %) | +2,9 % (−4,7 … +8,6 %) |
+| WIBO-10 Tages-SD / größter Tag | 1,33 % / 3,8 % | 1,22 % / 3,5 % |
+| WIBO-10 max. Rückgang Ø | 5,4 % | 3,5 % |
+| Leitzins Ende / Inflation / BIP | 2,78 % / 2,2–2,7 % / 0,8–1,7 % | 2,81 % / 2,0–2,8 % / 0,6–1,8 % |
+| Kaufen & Halten (Index) Ø / Median | +6,6 % / +4,5 % | +6,6 % / +6,4 % |
+| Trendfolger (Top 3) Ø | −6,5 % | −9,7 % |
+| Nachrichtenhändler (nach Requote) Ø | −17,3 % | −21,4 % |
+| Volatilitätsunterbrechungen je Saison (je Aktie) | 62 (2,7) | 87 (1,5) |
+| Ratingänderungen je Spieljahr hoch / runter, Ausfälle | 4,1 / 5,0, 0 | 4,3 / 7,3, 0 |
+| Spanne Standardwerte / Small Caps | 14–29 bp | 14–20 bp / 18–64 bp (Median ≈ 28 bp) |
+| Dauer des Laufs | 21 min | 41 min |
+
+Befund: Der Gesamtmarkt verhält sich wie vorher (Index-Tagesvola und Saisonrendite im Rahmen der Streuung zwischen
+den Seeds, Makro unverändert). Breitere Auswahl macht Trendfolgen und Nachrichtenhandel über viele Werte etwas
+teurer (mehr Spanne in Small Caps), Kaufen & Halten bleibt gleich. Small Caps sind wie gewünscht schwankungsfreudiger
+und teurer im Handel (ZLPF, NRLN, WLLE, ABST mit 40–64 bp). Mehr Herabstufungen kommen von der größeren Zahl
+verschuldeter Firmen (Immobilien, Versorger, Telekom); Ausfälle gab es keine.

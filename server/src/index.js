@@ -25,6 +25,7 @@ import { VIOLATIONS } from './regulator.js';
 import { ASSET_CLASSES } from './assets.js';
 import { scenarioList } from './scenarios.js';
 import { MINISTRIES, BILL_TEMPLATES, SECTOR_PHRASE } from './world.js';
+import { SEGMENTS, INDEX_DEFS } from './indices.js';
 import { clubActions } from './clubs.js';
 import { tournamentActions } from './tournaments.js';
 
@@ -132,7 +133,8 @@ function portfolioMsg(p) {
   const t0 = performance.now();
   try {
     game.tick();
-    const marketStr = JSON.stringify({ type: 'market', market: game.marketView(), trades: game.ex.pendingTrades.splice(0, 200) });
+    // Marktdaten für alle Clients (die Liste der Einzelumsätze schickt der Client nicht mehr mit: kein Abnehmer, bei 60 Aktien ~20 KB je Takt)
+    const marketStr = JSON.stringify({ type: 'market', market: game.marketView() });
     game.ex.pendingTrades.length = 0;
     const books = new Map();
     const bookStr = (sym) => {
@@ -232,6 +234,7 @@ const ACTIONS = {
   tender: (p, m) => ({ offer: game.corp.tender(need(p), String(m.symbol), m.qty) }),
   candles: (p, m) => { const s = game.stocks.get(String(m.symbol)); if (!s) throw new Error('Unbekannt'); return { candles: s.candles }; },
   calendar: (p) => ({ calendar: game.calendar(p ?? null) }),
+  indexDetail: (p, m) => ({ index: game.indices.detail(String(m.id ?? 'WIBO10')) }),
   // Hebelprodukte (Optionsscheine, Turbos) – Handel nur mit dem Emittenten
   derivs: (p, m) => ({ derivs: game.derivs.list(String(m.symbol ?? ''), p ?? null) }),
   derivQuote: (p, m) => ({ deriv: game.derivs.detail(m.id, p ?? null) }),
@@ -394,9 +397,11 @@ app.get('/api/info', wrap(() => ({
   invites: { enabled: settings.game.invitesEnabled, inviteOnly: settings.game.inviteOnly, registrationOpen: settings.game.registrationOpen, setupOpen: !!game.setupCode },
   fees: { taker: settings.game.feeRate, maker: settings.game.makerFeeRate, fixed: settings.game.fixedFee },
   assetClasses: ASSET_CLASSES, scenarios: scenarioList(), ministries: MINISTRIES,
+  segments: SEGMENTS, indexDefs: INDEX_DEFS.map(({ id, name, desc }) => ({ id, name, desc })),
   billTemplates: Object.fromEntries(Object.entries(BILL_TEMPLATES).map(([k, v]) => [k, { label: v.label, title: v.title, axis: v.axis, eff: v.eff, cost: v.cost, legal: v.legal }])), sectorPhrase: SECTOR_PHRASE,
 })));
 app.get('/api/market', wrap(() => game.marketView()));
+app.get('/api/index/:id', wrap((req) => game.indices.detail(String(req.params.id))));
 app.get('/api/news', wrap(() => game.news));
 app.get('/api/events', wrap(() => game.events.slice(0, 100)));
 app.get('/api/players/online', wrap(() => [...new Set([...clients.values()].map((c) => c.playerId).filter(Boolean))].map((id) => game.players.get(id)?.name).filter(Boolean)));

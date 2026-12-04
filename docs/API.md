@@ -94,7 +94,7 @@ Schlüssel `__proto__`, `constructor` oder `prototype` (in jeder Tiefe) und mehr
 | type | Inhalt |
 |---|---|
 | `hello` | `{market, news[], events[], parliament, leaderboard, motd, sectors, battleModes, achievements}` |
-| `market` | jede Taktung: `{market, trades[]}` |
+| `market` | jede Taktung: `{market}` – `market.indices[{id, name, value, change}]` (WIBO-10, WIBO-Mid, WIBO-Small, WIBO-All-Share), Ticker mit `seg` (large/mid/small) und `turnover` (bis 0.24: zusätzlich `trades[]`, ungenutzt) |
 | `book` | `{symbol, depth: {bids[{price,qty,count}], asks[]}, tape[], candle, indicative, status}` |
 | `portfolio` | `{portfolio, battlePortfolio, battle, fundPortfolio}` bei Änderungen bzw. alle 3 Takte |
 | `leaderboard` | alle 5 Takte |
@@ -416,3 +416,15 @@ Zentrale Übersicht über alles, was für einen Spieler ansteht (Modul `server/s
 - Admin: `GET /api/admin/invites` → `{stats {mails, mailRequests, registered, viaPlayers, viaCodes, active, rewarded, optouts, enabled, inviteOnly, dailyLimit},
   codes[{code, note, max, uses, revoked, created, by, players[Namen], state: 'aktiv'|'aufgebraucht'|'widerrufen'}]}`; `POST /api/admin/invites {op: 'create', uses, note}` bzw. `{op: 'revoke', code}` (im Audit-Log).
 - Einstellungen (Gruppe „Spieler & Saison“): `invitesEnabled` (`INVITES=off`), `inviteOnly` (`INVITE_ONLY=true`), `inviteDailyLimit` (`INVITE_DAILY_LIMIT`, Standard 5).
+
+## Aktienuniversum, Segmente und Indizes (ab 0.25)
+
+- Marktdaten (`market`): `indices[{id, name, value, change}]` für `WIBO10`, `WIBOMID`, `WIBOSMALL`, `WIBOALL` (change in %).
+  Jeder Aktien-Ticker trägt `seg` (`large` | `mid` | `small`) und `turnover` (Tagesumsatz in €). Die Liste `trades` wird nicht
+  mehr mitgeschickt (der Client hat sie nie genutzt).
+- `GET /api/index/:id` bzw. WebSocket `{type: 'indexDetail', id}` → `{index: {id, name, desc, value, change, members[{symbol, name, weight}],
+  hist[{day, v}], nextReviewIn, changes[{day, up[], down[]}]}}` (`nextReviewIn` in Handelstagen, beim WIBO-10 `null`).
+- `GET /api/info` enthält `segments {large|mid|small: {name, index, short}}` und `indexDefs[{id, name, seg, cap, base, desc}]`.
+- `company` (Unternehmensprofil) enthält `seg`, `liq` (Liquidität, 1 = Standard; Small Caps 0,45–0,6) und
+  `indexWeights[{id, name, weight}]`.
+- Einstellung `ipoMaxStocks` (Höchstzahl Aktien inkl. Börsengänge): Standard 72, höchstens 100.

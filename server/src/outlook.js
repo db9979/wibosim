@@ -12,10 +12,14 @@ import { SECTORS, TREND_GDP, INFL_TARGET, NEUTRAL_RATE } from './world.js';
 import { clamp } from './util.js';
 
 /** Nachfragewirkung je Prozentpunkt Zins über neutral (Pp. Wachstum) – zinsabhängige Branchen reagieren stärker */
-export const RATE_DEMAND = { tech: -0.3, energy: -0.45, auto: -0.5, banks: 0.3, pharma: 0, consumer: -0.3, industry: -0.65, defense: 0 };
+export const RATE_DEMAND = {
+  tech: -0.3, energy: -0.45, auto: -0.5, banks: 0.3, pharma: 0, consumer: -0.3, industry: -0.65, defense: 0,
+  realestate: -0.9, utilities: -0.35, telecom: -0.2, logistics: -0.3, media: -0.2, materials: -0.4, health: -0.1,
+};
 const RATE_WHY = {
   energy: 'Versorger investieren auf Kredit', industry: 'Bau und Investitionen hängen an Krediten', auto: 'Autokäufe auf Kredit',
   consumer: 'Konsumkredite', tech: 'Wachstum auf Pump wird teurer', banks: 'Zinsmarge',
+  realestate: 'Hauskäufe und Neubau hängen an den Bauzinsen', utilities: 'Netze und Kraftwerke auf Kredit', materials: 'Bau und Industrie als Abnehmer',
 };
 export const OUTLOOK_PRICE = 0.01;       // Wertwirkung je Pp. eingepreistem Ausblick (log.)
 const PRICED_CAP = 4, TOTAL_CAP = 6;

@@ -3,6 +3,17 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.25.0', date: '2026-12-04', title: '60 Aktien, drei Segmente, neue Indizes',
+    items: [
+      { type: 'neu', text: '37 neue (fiktive) Firmen: Die Börse hat jetzt 60 Aktien – 10 im Leitindex, 20 Mid Caps und 30 Small Caps. Dazu sieben neue Branchen: Immobilien, Versorger, Telekommunikation, Logistik & Transport, Medien & Unterhaltung, Chemie & Rohstoffe und Gesundheit.' },
+      { type: 'neu', text: 'Neue Indizes WIBO-Mid, WIBO-Small und WIBO-All-Share neben dem WIBO-10, nach Börsenwert gewichtet mit Obergrenze je Wert. Zum Quartalsende werden sie überprüft: Auf- und Abstiege zwischen den Segmenten gibt es als Nachricht. Alles im Detail unter Nachrichten → Aktienindizes, und alle vier laufen im Laufband mit.' },
+      { type: 'neu', text: 'Marktliste mit Index-Kacheln, Suche (Name, Kürzel, Branche – auch ohne Umlaute), Filter nach Segment, Branche und Merkliste sowie Sortierung nach Gewinnern, Verlierern, Umsatz oder Börsenwert. Mit dem Stern kommt eine Aktie auf die Merkliste.' },
+      { type: 'besser', text: 'Small Caps sind weniger liquide: breitere Spannen zwischen Geld und Brief und kräftigere Ausschläge. Optionsscheine und Turbos gibt es weiterhin nur auf die großen Werte. Im Battle-Modus „3 Aktien“ kommt je eine Aktie aus jedem Segment.' },
+      { type: 'besser', text: 'Schnellerer Server-Takt: Trotz fast dreimal so vieler Aktien braucht ein Spieltag weniger Rechenzeit als vorher, und die Marktnachrichten sind kleiner. Bestehende Spielstände bekommen die neuen Aktien beim nächsten Start automatisch; Depots und Orders bleiben unverändert.' },
+      { type: 'fix', text: 'Zwei Tests, die gelegentlich zufällig fehlschlugen, laufen jetzt zuverlässig.' },
+    ],
+  },
+  {
     version: '0.24.6', date: '2026-12-04', title: 'Live-Laufband mit Nachrichten',
     items: [
       { type: 'neu', text: 'Laufband wie im Börsenfernsehen: Die aktuellen Nachrichten laufen mit Uhrzeit, Quelle und Stimmungspfeil durch, Eilmeldungen sind gelb markiert. Dazwischen stehen Indexstand sowie die größten Gewinner und Verlierer des Tages. Am Computer sitzt es am unteren Rand, auf dem Handy unter dem Kopf.' },

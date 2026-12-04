@@ -7,7 +7,7 @@ import { esc, $, $$, num, int, eur, pct, chg, countdown, now, when, syncClock, s
 import { initTrade, selectSymbol, subscribe, loadCompany, loadChart, tradeHooks, consumeFill, fillText } from './js/trade.js';
 import { playConfirm } from './js/sound.js';
 import { initDepot, showDepot } from './js/depot.js';
-import { initInfo, showTermine, showNews } from './js/info.js';
+import { initInfo, showTermine, showNews, showIndex } from './js/info.js';
 import { initPolitics, showParliament, mergeParliament, mergeGovernment, setPolTab } from './js/politics.js';
 import { initBattles, showBattles, loadBattles, onSpectate } from './js/battles.js';
 import { initClans, showClans, loadClan } from './js/clans.js';
@@ -348,6 +348,7 @@ document.addEventListener('click', (e) => {
   if (!a) return;
   const act = a.dataset.act;
   if (act === 'view') { closeAllModals(); go(a.dataset.view); }
+  else if (act === 'indexView') { closeAllModals(); go('news'); showIndex(a.dataset.id || 'WIBOALL'); }
   else if (act === 'sym') { closeAllModals(); selectSymbol(a.dataset.sym, { go: true }); }
   else if (act === 'user') { if (loggedIn()) openSettings(); else openAuth(); }
   else if (act === 'login') { closeAllModals(); openAuth(); }

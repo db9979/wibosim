@@ -270,6 +270,21 @@ const SECTOR_WORDS = {
     'industrieproduktion', 'chemie*', '*chemie', 'basf', 'siemens', 'thyssenkrupp', 'logistik*', 'reederei*', 'container*', 'fracht*', 'bahn', 'bahnstreik*', 'bauindustrie', 'baubranche', 'bau', 'fabrik*', 'werk', 'werke', '*werk', '*werke'],
   defense: ['rüstung*', '*rüstung', 'bundeswehr', 'verteidigungs*', 'nato', 'militär*', 'waffen*', '*waffen', 'krieg*', '*krieg', 'panzer*', 'munition*',
     'kampfjet*', 'rheinmetall', 'hensoldt', 'aufrüstung', 'abrüstung*', 'sondervermögen', 'verteidigungsbündnis*'],
+  // ab Version 0.25: neue Branchen (einige Wörter zählen zusätzlich bei der bisherigen Branche, z. B. Fracht auch bei Industrie)
+  realestate: ['immobilie*', '*immobilie', '*immobilien', 'wohnung*', '*wohnung', '*wohnungen', 'miete', 'mieten', 'mieter*', 'vermieter*', 'mietpreis*',
+    'wohnungsbau*', 'wohnungsmarkt*', 'hauspreis*', 'immobilienpreis*', 'bauzins*', 'baugenehmigung*', 'neubau*', 'vonovia'],
+  utilities: ['stadtwerk*', 'versorger', 'netzentgelt*', 'netzagentur', 'fernwärme*', 'wärmepumpe*', 'trinkwasser*', 'abwasser*', 'wasserversorg*',
+    'strompreis*', '*strompreis*', 'stromnetz*', 'netzbetreiber*', 'heizungsgesetz*', 'wärmeplanung'],
+  telecom: ['telekom*', '*telekom', 'mobilfunk*', '*mobilfunk', 'glasfaser*', 'breitband*', 'funkloch*', '5g', 'handytarif*', 'telefonanbieter*',
+    'netzausbau', 'vodafone', 'telefónica', 'telefonica'],
+  logistics: ['logistik*', '*logistik', 'spedition*', 'spediteur*', 'reederei*', 'container*', 'fracht*', '*fracht', 'frachtrate*', 'paketzustell*',
+    'paketdienst*', 'lieferdienst*', 'hafen', 'häfen', '*hafen', 'lkw*', 'maut*', 'güterverkehr*', 'bahn', 'bahnstreik*', 'luftfracht*', 'dhl', 'maersk', 'hapag*'],
+  media: ['medienkonzern*', 'medienhaus*', 'medienbranche', 'werbemarkt*', 'werbeeinnahmen', 'werbebranche', 'fernseh*', 'rundfunk*', 'streaming*',
+    'zeitungsverlag*', 'verlag*', '*verlag', 'kinos', 'musikindustrie', 'netflix', 'spotify'],
+  materials: ['chemie*', '*chemie', 'chemikalie*', 'dünger*', 'kunststoff*', 'rohstoff*', '*rohstoffe', 'lithium*', 'kupfer*', 'aluminium*', 'metallpreis*',
+    'bergbau*', 'zement*', 'grundstoff*', 'basf', 'covestro', 'evonik', 'lanxess', 'pfas'],
+  health: ['krankenhaus*', 'krankenhäuser', 'klinik*', '*klinik', '*kliniken', 'pflege*', '*pflege', 'pflegeheim*', 'krankenkasse*', 'krankenkassen',
+    'medizintechnik*', 'gesundheitswesen', 'gesundheitssystem*', 'arztpraxis*', 'ärzte', 'ärztinnen', 'fresenius', 'siemens healthineers'],
 };
 const SECTOR_LEX = Object.entries(SECTOR_WORDS).flatMap(([sec, ws]) => ws.map((w) => ({ ...compile(w), v: sec })));
 

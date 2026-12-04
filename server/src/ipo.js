@@ -26,6 +26,13 @@ const NAMES = {
   consumer: [['Feinkost Lindner', 'Modehaus Weber', 'Frischkiste', 'Spielwaren Kranich', 'Kaffeerösterei Ahorn'], ['AG', 'SE', 'Gruppe AG']],
   industry: [['Präzisionswerk', 'Drohnenbau Ost', 'Lasertechnik Rhein', 'Kranbau Nord', 'Pumpenwerk Saar'], ['AG', 'SE', 'Industrie AG']],
   defense: [['Schutzsysteme Nord', 'Satcom Alpen', 'Radarwerk', 'Cyberwehr'], ['AG', 'SE', 'Defence AG']],
+  realestate: [['Wohnhof', 'Stadtquartier Ost', 'Hausgrund', 'Ziegelwert', 'Campuswohnen'], ['Immobilien AG', 'SE', 'Wohnen AG']],
+  utilities: [['Stadtwerke Talheim', 'Quellwasser Nord', 'Wärmering', 'Netzwerk Süd'], ['AG', 'Versorgung AG']],
+  telecom: [['Funkturm Mitte', 'Faserland', 'Netzfunk', 'Signalwerk'], ['AG', 'Telekom AG', 'SE']],
+  logistics: [['Frachtkontor', 'Hafenring', 'Kurierwerk', 'Lagerblick', 'Schienenfracht'], ['AG', 'Logistik AG', 'SE']],
+  media: [['Bildfunk', 'Serienwerk', 'Klangkiste', 'Tagblatt-Verlag'], ['AG', 'Medien AG', 'SE']],
+  materials: [['Kunststoffwerk Lahn', 'Mineralis', 'Erzhütte', 'Polymerwerk'], ['AG', 'Chemie AG', 'SE']],
+  health: [['Praxisverbund', 'Reha-Kliniken Bergland', 'Pflegestift', 'Medilabor'], ['AG', 'SE', 'Gesundheit AG']],
 };
 const DESC = {
   tech: 'Junges Technologieunternehmen mit Software und Hardware für Industrie und Verbraucher.',
@@ -36,12 +43,21 @@ const DESC = {
   consumer: 'Markenhersteller und Händler mit treuer Kundschaft.',
   industry: 'Mittelständischer Maschinen- und Anlagenbauer mit Exportgeschäft.',
   defense: 'Zulieferer für Verteidigung, Satelliten und Sicherheitstechnik.',
+  realestate: 'Entwickelt und vermietet Wohnungen und Gewerbeflächen in wachsenden Städten.',
+  utilities: 'Regionaler Versorger für Wasser, Wärme und Strom mit regulierten Netzen.',
+  telecom: 'Junger Netzbetreiber, der Glasfaser und Funkmasten ausbaut.',
+  logistics: 'Wachsender Logistikdienstleister für Paket, Lager und Fracht.',
+  media: 'Medienhaus mit Streaming, Podcasts und Werbevermarktung.',
+  materials: 'Hersteller von Spezialchemie und Werkstoffen für Industrie und Bau.',
+  health: 'Betreibt Praxen, Labore und Reha-Kliniken.',
 };
 const HQ = ['Kassel', 'Rostock', 'Potsdam', 'Würzburg', 'Regensburg', 'Kiel', 'Magdeburg', 'Erfurt', 'Saarbrücken', 'Osnabrück', 'Heilbronn', 'Paderborn'];
 // Kennzahlen je Branche: [Volatilität, Wachstum, Ausschüttung]
 const PROFILE = {
   tech: [0.5, 0.25, 0], energy: [0.38, 0.12, 0.2], auto: [0.45, 0.18, 0], banks: [0.4, 0.15, 0.2],
   pharma: [0.55, 0.28, 0], consumer: [0.28, 0.06, 0.4], industry: [0.33, 0.08, 0.3], defense: [0.36, 0.14, 0.2],
+  realestate: [0.32, 0.06, 0.6], utilities: [0.22, 0.04, 0.6], telecom: [0.34, 0.12, 0.2], logistics: [0.38, 0.12, 0.2], media: [0.45, 0.16, 0.1],
+  materials: [0.36, 0.08, 0.3], health: [0.34, 0.12, 0.2],
 };
 // Meldung über einen Börsengang (echte Nachrichten)
 const IPO_RE = /\b(börsengang|börsengänge|börsengangs|ipo|börsendebüt|erstnotiz|börsenneuling|geht an die börse|gang an die börse|an die börse gehen|aufs parkett)\b/i;
@@ -242,6 +258,8 @@ export class Ipo {
     const g = this.g;
     const def = {
       symbol: x.symbol, name: x.name, sector: x.sector, price: x.fair, shares: x.totalShares, vol: x.vol, growth: x.growth,
+      // Liquidität nach Börsenwert: kleine Neulinge haben ein dünneres Orderbuch (wie Small Caps)
+      liq: r2(Math.min(1, Math.max(0.45, ((x.fair * x.totalShares) / 1e10) ** 0.3))),
       ...(x.payout === 0 ? { payout: 0 } : {}), desc: x.desc, founded: x.founded, hq: x.hq, employees: x.employees,
       ipo: { day: g.day, price: x.price, ratio: x.ratio, news: x.news },
     };

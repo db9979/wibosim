@@ -13,14 +13,22 @@ import { rnd, gauss, clamp, fmt } from './util.js';
 
 // Lieferketten: wer wen beliefert (Anteil, mit dem ein Schock beim Lieferanten bei den Abnehmern ankommt)
 export const SUPPLY = {
-  energy:   { industry: 0.5, auto: 0.3, consumer: 0.25 },
-  industry: { auto: 0.5, defense: 0.3, energy: 0.1 },
+  energy:   { industry: 0.5, auto: 0.3, consumer: 0.25, materials: 0.35, logistics: 0.2 },
+  industry: { auto: 0.5, defense: 0.3, energy: 0.1, logistics: 0.15 },
   tech:     { auto: 0.3, industry: 0.25, banks: 0.1 },
   auto:     { industry: 0.3, consumer: 0.1 },
-  banks:    { consumer: 0.15, industry: 0.15, auto: 0.1 },
+  banks:    { consumer: 0.15, industry: 0.15, auto: 0.1, realestate: 0.2 },
   defense:  { industry: 0.2 },
-  pharma:   {},
-  consumer: {},
+  pharma:   { health: 0.15 },
+  consumer: { logistics: 0.2, media: 0.15 },
+  // ab Version 0.25
+  materials: { industry: 0.3, auto: 0.2, consumer: 0.1, pharma: 0.1 },
+  logistics: { consumer: 0.15, industry: 0.1 },
+  utilities: { realestate: 0.1, materials: 0.05 },
+  telecom:  { media: 0.15, tech: 0.1 },
+  media:    {},
+  realestate: { banks: 0.1, utilities: 0.05 },
+  health:   {},
 };
 
 const VOL_MIN = 0.4, VOL_MAX = 9;   // relative Varianz: 9 ≙ dreifache Volatilität
@@ -430,6 +438,14 @@ export class Economy {
     if (t('usd')) { addSec('industry', 0.003 * t('usd')); addSec('auto', 0.002 * t('usd')); }
     // gestörte Lieferketten: Industrie, Autobauer und Handel leiden, Technik (Bauteile) etwas
     if (t('supply')) { addSec('industry', -0.007 * t('supply')); addSec('auto', -0.008 * t('supply')); addSec('consumer', -0.004 * t('supply')); addSec('tech', -0.003 * t('supply')); }
+    // neue Branchen (ab 0.25): Treibstoff für Logistik, Gas als Rohstoff der Chemie, Zinsen für Immobilien und Versorger
+    if (t('oil')) { addSec('logistics', -0.008 * t('oil')); addSec('materials', -0.003 * t('oil')); }
+    if (t('gas')) { addSec('materials', -0.007 * t('gas')); addSec('utilities', 0.002 * t('gas')); }
+    if (t('rates')) { addSec('realestate', -0.012 * t('rates')); addSec('utilities', -0.005 * t('rates')); addSec('telecom', -0.003 * t('rates')); }
+    if (t('inflation')) addSec('realestate', 0.002 * t('inflation'));
+    if (t('tariffs')) { addSec('logistics', -0.006 * t('tariffs')); addSec('materials', -0.005 * t('tariffs')); }
+    if (t('supply')) { addSec('logistics', 0.003 * t('supply')); addSec('materials', -0.003 * t('supply')); }
+    if (t('usd')) addSec('materials', 0.002 * t('usd'));
 
     for (const s of g.stocks.values()) {
       if (s.kind !== 'stock') continue;

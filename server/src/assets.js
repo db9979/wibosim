@@ -71,11 +71,20 @@ export function yearPhase(day, daysPerYear) {
   return ((((day - 1) % y) + y) % y / y + GAS_PHASE0) % 1;
 }
 /** Stelle im Kalenderjahr für einen Zeitpunkt (Datum in der Zeitzone tz); der Monat ergibt sich exakt als floor(phase × 12) */
+// Zwischenspeicher: Intl.DateTimeFormat anzulegen ist teuer, und das Datum ändert sich höchstens einmal je Stunde
+// (alle üblichen Zeitzonen haben ganzstündige Abstände). Vorher kostete das rund ein Viertel der Rechenzeit eines Takts.
+const fmtCache = new Map();
+let phaseCache = { key: '', v: 0 };
 export function calendarPhase(ts, tz) {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: 'numeric', day: 'numeric' })
-    .formatToParts(new Date(ts)).filter((x) => x.type !== 'literal').map((x) => [x.type, Number(x.value)]));
+  const key = `${tz}|${Math.floor(ts / 3_600_000)}`;
+  if (phaseCache.key === key) return phaseCache.v;
+  let fmt = fmtCache.get(tz);
+  if (!fmt) fmtCache.set(tz, (fmt = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: 'numeric', day: 'numeric' })));
+  const p = Object.fromEntries(fmt.formatToParts(new Date(ts)).filter((x) => x.type !== 'literal').map((x) => [x.type, Number(x.value)]));
   const days = new Date(Date.UTC(p.year, p.month, 0)).getUTCDate();
-  return (p.month - 1 + (p.day - 0.5) / days) / 12;
+  const v = (p.month - 1 + (p.day - 0.5) / days) / 12;
+  phaseCache = { key, v };
+  return v;
 }
 /** Saisonaufschlag auf den Gaspreis (log.): Höchststand Mitte Januar (≈ +15 %), Tiefststand Mitte Juli (≈ −13 %) */
 export function gasSeason(phase) { return 0.14 * Math.cos(TAU * (phase - 0.04)); }
@@ -354,6 +363,7 @@ export class Assets {
         const p = bondPrice(s.coupon, s.maturity, y), d = (bondPrice(s.coupon, s.maturity, y + 0.01) - p) / 0.01;
         if (!d) break;
         y -= (p - clean) / d;
+        if (Math.abs(p - clean) < 1e-9) break;   // konvergiert (meist nach 2–3 Schritten)
       }
       const dur = (bondPrice(s.coupon, s.maturity, y - 0.01) - bondPrice(s.coupon, s.maturity, y + 0.01)) / (0.02 * clean) * 100;
       return {

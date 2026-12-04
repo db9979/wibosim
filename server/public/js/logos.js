@@ -78,6 +78,82 @@ const MARKS = {
   // US-Dollar
   USD: ['#14532D', `<circle cx="20" cy="20" r="12.5" ${st(2, '#BBF7D0', 0.7)}/><path ${st(2.7)} d="M24.4 15.6c-.8-1.6-2.4-2.4-4.4-2.4-2.5 0-4.3 1.3-4.3 3.2 0 4.5 9.1 2.5 9.1 7.1 0 2-1.9 3.3-4.8 3.3-2 0-3.7-.9-4.6-2.5M20 10.5v19"/>`],
   // Anleihen: Wappen der Republik Wiborien
+  // ---------------------------------------------------------------- ab Version 0.25: Mid Caps
+  // Weitblick: Funkmast mit Wellen
+  WBTK: ['#BE123C', `<path ${st(2.6)} d="M20 15v18M15 33h10M16.5 33 20 15l3.5 18"/><circle cx="20" cy="13" r="2.6" ${fo()}/><path ${st(2.2, W, 0.8)} d="M13.5 9a9 9 0 0 0 0 8M26.5 9a9 9 0 0 1 0 8"/><path ${st(2.2, W, 0.5)} d="M9.5 6.5a13 13 0 0 0 0 13M30.5 6.5a13 13 0 0 1 0 13"/>`],
+  // Wohnwerk: drei Hausgiebel
+  WOHN: ['#B45309', `<path ${fo(W, 0.55)} d="M6 31V20l6-5 6 5v11z"/><path ${fo(W, 0.75)} d="M22 31V20l6-5 6 5v11z"/><path ${fo()} d="M12 32V17l8-7 8 7v15z"/><rect x="18" y="24" width="4" height="8" rx="1" fill="#B45309"/>`],
+  // Stadtwerke Verbund: Tropfen mit Blitz
+  STWK: ['#0369A1', `<path ${fo()} d="M20 6c5.5 7 9 11.5 9 16a9 9 0 0 1-18 0c0-4.5 3.5-9 9-16z"/><path fill="#0369A1" d="M21.5 15 16 24h4l-1.5 6 5.5-9h-4z"/>`],
+  // Frachtwerk: gestapelte Container
+  FRHT: ['#C2410C', `<rect x="7" y="21" width="12.5" height="9" rx="1.4" ${fo()}/><rect x="20.5" y="21" width="12.5" height="9" rx="1.4" ${fo(W, 0.7)}/><rect x="13.75" y="11" width="12.5" height="9" rx="1.4" ${fo(W, 0.85)}/><path ${st(1.4, '#C2410C')} d="M10.5 23v5M13.25 23v5M16 23v5M24 23v5M26.75 23v5M29.5 23v5"/>`],
+  // Chemiepark Rheinau: Erlenmeyerkolben mit Blase
+  CHMX: ['#4D7C0F', `<path ${fo()} d="M16.5 8h7v8.5l7.5 12.5a2.6 2.6 0 0 1-2.2 3.9H11.2A2.6 2.6 0 0 1 9 29l7.5-12.5z"/><path fill="#4D7C0F" d="M13 26h14l1.8 3.2H11.2z" fill-opacity=".45"/><circle cx="22.5" cy="24" r="1.6" fill="#4D7C0F"/><path ${st(2.2)} d="M15 8h10"/>`],
+  // Heilwerk: Kreuz im Herz
+  HLWK: ['#DC2626', `<path ${fo()} d="M20 32.5S7 25 7 15.8A6.3 6.3 0 0 1 20 12a6.3 6.3 0 0 1 13 3.8C33 25 20 32.5 20 32.5z"/><path fill="#DC2626" d="M18 14.5h4v4h4v4h-4v4h-4v-4h-4v-4h4z"/>`],
+  // Aurum Medien: Bildschirm mit Play-Dreieck
+  AURM: ['#A16207', `<rect x="6.5" y="9" width="27" height="18" rx="3" ${fo()}/><path fill="#A16207" d="M17.5 13.5v9l7.5-4.5z"/><path ${st(2.4)} d="M14 32h12M20 27v5"/>`],
+  // Feinmed: Pinzette und Punkt
+  FNMD: ['#0E7490', `<path ${st(3)} d="M12 8l7 22M28 8l-7 22"/><path ${st(3)} d="M19 30h2"/><circle cx="20" cy="13" r="3.2" ${fo(W, 0.7)}/>`],
+  // Feldkraft: Ähre
+  FLDK: ['#65A30D', `<path ${st(2.4)} d="M20 33V9"/><g ${fo()}><ellipse cx="16.3" cy="14" rx="2.6" ry="4.2" transform="rotate(-30 16.3 14)"/><ellipse cx="23.7" cy="14" rx="2.6" ry="4.2" transform="rotate(30 23.7 14)"/><ellipse cx="16.3" cy="21" rx="2.6" ry="4.2" transform="rotate(-30 16.3 21)"/><ellipse cx="23.7" cy="21" rx="2.6" ry="4.2" transform="rotate(30 23.7 21)"/></g><ellipse cx="20" cy="8.5" rx="2.2" ry="3.4" ${fo(W, 0.8)}/>`],
+  // ---------------------------------------------------------------- Small Caps
+  // Bastionix: Burgzinne als Schild
+  BSTX: ['#312E81', `<path ${fo()} d="M9 8h5v4h4V8h4v4h4V8h5v12c0 6.5-4.6 10.8-11 12.5C13.6 30.8 9 26.5 9 20z"/><path fill="#312E81" d="M18 19.5a2 2 0 1 1 4 0v4h-4z"/>`],
+  // Platinenbau: Leiterbahnen
+  PLTN: ['#166534', `<rect x="13" y="13" width="14" height="14" rx="2" ${fo()}/><path ${st(2)} d="M17 13V7M23 13V7M17 27v6M23 27v6M13 17H7M13 23H7M27 17h6M27 23h6"/><circle cx="20" cy="20" r="2.4" fill="#166534"/>`],
+  // Wellenreich: drei Wellen
+  WLLE: ['#1D4ED8', `<path ${st(3)} d="M7 14q3.25-4 6.5 0t6.5 0 6.5 0 6.5 0"/><path ${st(3, W, 0.75)} d="M7 21q3.25-4 6.5 0t6.5 0 6.5 0 6.5 0"/><path ${st(3, W, 0.5)} d="M7 28q3.25-4 6.5 0t6.5 0 6.5 0 6.5 0"/>`],
+  // Glasfaser Hügelland: Lichtleiter über Hügeln
+  GLSF: ['#7C3AED', `<path ${fo(W, 0.35)} d="M4 33c5-8 10-8 14-4 4-7 11-9 18-1v5z"/><path ${st(2.4)} d="M8 24C14 10 26 10 32 24"/><path ${st(2.4, W, 0.7)} d="M12 24c4-8 12-8 16 0"/><circle cx="20" cy="12.5" r="2.4" ${fo()}/>`],
+  // Quartierbau: Hochhäuser
+  QRTR: ['#9A3412', `<rect x="8" y="16" width="7" height="17" rx="1" ${fo(W, 0.7)}/><rect x="16.5" y="8" width="7" height="25" rx="1" ${fo()}/><rect x="25" y="13" width="7" height="20" rx="1" ${fo(W, 0.85)}/><path ${st(1.6, '#9A3412')} d="M18.5 12h3M18.5 16h3M18.5 20h3M18.5 24h3"/>`],
+  // Hallenwert: Lagerhalle mit Tor
+  HALW: ['#57534E', `<path ${fo()} d="M6 17 20 9l14 8v15H6z"/><rect x="13" y="21" width="14" height="11" fill="#57534E"/><path ${st(1.6)} d="M13 24.5h14M13 28h14"/>`],
+  // Brunnwerk: Tropfen im Kreis
+  BRWK: ['#0284C7', `<circle cx="20" cy="20" r="13" ${st(2.4, W, 0.5)}/><path ${fo()} d="M20 9.5c4 5 6.5 8.3 6.5 11.5a6.5 6.5 0 0 1-13 0c0-3.2 2.5-6.5 6.5-11.5z"/><path ${st(1.8, '#0284C7')} d="M17 21.5a3 3 0 0 0 3 3"/>`],
+  // Wärmenetz Süd: Flamme über Rohr
+  WMNT: ['#B91C1C', `<path ${fo()} d="M20 6c1.5 4.5 6.5 6.5 6.5 12.5a6.5 6.5 0 0 1-13 0c0-3 1.6-4.8 3.2-6.4.2 2 1 3.2 2.4 3.6C18.6 12.5 19 9 20 6z"/><rect x="7" y="28" width="26" height="5" rx="2.5" ${fo(W, 0.6)}/>`],
+  // Kanalfracht: Schiffsrumpf auf Wellen
+  KRFT: ['#155E75', `<path ${fo()} d="M7 21h26l-3.5 7h-19z"/><rect x="12" y="14" width="6" height="7" ${fo(W, 0.75)}/><rect x="19" y="11" width="7" height="10" ${fo(W, 0.9)}/><path ${st(2, W, 0.6)} d="M6 32q3.5-2.5 7 0t7 0 7 0 7 0"/>`],
+  // Luftfracht Ostkreuz: Flugzeug mit Paket
+  LFTX: ['#1E40AF', `<path ${fo()} d="M33 9.5 7 18.5l9 3.5 2 9 4.5-6.5 6 3.5z"/><path fill="#1E40AF" d="m16 22 10-8-7.5 9.5z"/>`],
+  // Paketbote: Paket mit Pfeil
+  PKTB: ['#CA8A04', `<path ${fo()} d="M20 7 32 13v14l-12 6-12-6V13z"/><path ${st(2, '#CA8A04')} d="M8 13l12 6 12-6M20 19v14"/><path ${st(2, '#CA8A04', 0.6)} d="M14 10l12 6"/>`],
+  // Streamwerk: Play im Ring
+  STRM: ['#BE185D', `<circle cx="20" cy="20" r="12.5" ${st(3)}/><path ${fo()} d="M17 14v12l9.5-6z"/>`],
+  // Funkhaus Abendstern: Stern mit Mikrofon-Bogen
+  ABST: ['#4C1D95', `<path ${fo()} d="M20 7l2.9 6.4 7 .7-5.2 4.7 1.5 6.9L20 22.2l-6.2 3.5 1.5-6.9-5.2-4.7 7-.7z"/><path ${st(2.4, W, 0.7)} d="M11 26a11 9 0 0 0 18 0M20 31v3"/>`],
+  // Verlagshaus Lindenblatt: aufgeschlagenes Buch mit Blatt
+  VRLG: ['#14532D', `<path ${fo()} d="M6 12c5-2 10-1.5 13.3 1.5V32C16 29 11 28.5 6 30z"/><path ${fo(W, 0.7)} d="M34 12c-5-2-10-1.5-13.3 1.5V32C24 29 29 28.5 34 30z"/><path fill="#14532D" d="M12.5 18c2.5-2 5-1.5 5.5 1-2.5 2-5 1.5-5.5-1z"/>`],
+  // Farbwerk Lackmann: Farbtropfen in drei Tönen
+  LACK: ['#0F172A', `<path fill="#F43F5E" d="M12 9c3 4 5 6.4 5 8.8a5 5 0 0 1-10 0C7 15.4 9 13 12 9z"/><path fill="#FACC15" d="M28 9c3 4 5 6.4 5 8.8a5 5 0 0 1-10 0c0-2.4 2-4.8 5-8.8z"/><path fill="#38BDF8" d="M20 18c3 4 5 6.4 5 8.8a5 5 0 0 1-10 0c0-2.4 2-4.8 5-8.8z"/>`],
+  // Salzstock Kalimont: Berg mit Kristall
+  KALI: ['#7F1D1D', `<path ${fo(W, 0.55)} d="M3 33 15 13l6 9 4-5 12 16z"/><path ${fo()} d="M20 8l5 5-5 9-5-9z"/><path ${st(1.4, '#7F1D1D')} d="M15 13h10M20 8v14"/>`],
+  // Glashütte Silberau: Facettenglas
+  SLBR: ['#475569', `<path ${fo(W, 0.45)} d="M13 7h14l3 8-10 18-10-18z"/><path ${fo()} d="M13 7h14l-7 8z"/><path ${fo(W, 0.75)} d="M10 15h20L20 33z"/>`],
+  // Pflegewerk: helfende Hand mit Herz
+  PFLG: ['#0D9488', `<path ${fo()} d="M6 25.5h7l7 4 9-5.5a2.3 2.3 0 0 0-2.3-4L21 22.5h-5.5l5.2-1.6a2.2 2.2 0 0 0-1.3-4.2L12 18.5H6z"/><path ${fo(W, 0.85)} d="M25 15.8S19.5 12.6 19.5 9a2.6 2.6 0 0 1 5.5-1 2.6 2.6 0 0 1 5.5 1c0 3.6-5.5 6.8-5.5 6.8z"/>`],
+  // Diagnostik Elbtal: Reagenzglas mit Pulslinie
+  DIAG: ['#0F766E', `<path ${fo()} d="M15 7h10v4h-1.5v16a3.5 3.5 0 0 1-7 0V11H15z"/><path fill="#0F766E" fill-opacity=".5" d="M16.5 20h7v7a3.5 3.5 0 0 1-7 0z"/><path ${st(2, W, 0.7)} d="M4 20h4l2-4 3 8 1.5-4H16M24 20h1.5l2-3 2 6 1.5-3H36"/>`],
+  // Osteon: Knochen
+  OSTE: ['#1E293B', `<path ${fo()} d="M12.5 8a4 4 0 0 1 4 4.6l7 7a4 4 0 1 1 3.3 6.4 4 4 0 1 1-6.4 3.3l-7-7A4 4 0 1 1 8 13.6a4 4 0 0 1 4.5-5.6z" transform="rotate(0)"/>`],
+  // Zellpfad: Zelle mit Kern auf einem Pfad
+  ZLPF: ['#9D174D', `<circle cx="20" cy="17" r="9.5" ${fo(W, 0.35)}/><circle cx="20" cy="17" r="9.5" ${st(2.2)}/><circle cx="21.5" cy="15.5" r="3.4" ${fo()}/><path ${st(2.4, W, 0.75)} d="M8 33c4-4 8 2 12-2s8 2 12-2"/>`],
+  // Solarfeld: Solarmodul unter Sonne
+  SOLR: ['#D97706', `<circle cx="27.5" cy="11" r="4.5" ${fo()}/><path ${fo(W, 0.9)} d="M6 31l4-12h18l-4 12z"/><path ${st(1.4, '#D97706')} d="M8 25h18M15.3 19l-2.6 12M21.3 19l-2.6 12"/>`],
+  // Möbelwerk Schwarzbach: Stuhl
+  MOEB: ['#78350F', `<path ${fo()} d="M12 7h5v14h12v4H12z"/><path ${st(2.8)} d="M13.5 25v8M27.5 25v8"/><path ${fo(W, 0.6)} d="M12 7h5v4h-5z"/>`],
+  // Gipfelstürmer: zwei Gipfel mit Fahne
+  GPFL: ['#15803D', `<path ${fo()} d="M3 33 15 12l7 11 4-6 11 16z"/><path fill="#15803D" d="m15 12 3.5 6-2 .5-1.5-2-1.5 2-2-.5z"/><path ${st(1.8)} d="M15 12V5"/><path fill="#FDE047" d="M15 5h6l-2 2 2 2h-6z"/>`],
+  // Ventilbau Odenwald: Ventilrad
+  VNTL: ['#334155', `<circle cx="20" cy="17" r="9" ${st(3)}/><path ${st(2.6)} d="M20 8v18M11 17h18"/><circle cx="20" cy="17" r="3" ${fo()}/><path ${fo(W, 0.7)} d="M14 29h12v4H14z"/>`],
+  // Boddenwerft: Bug mit Anker
+  BDWF: ['#1E3A8A', `<path ${st(2.6)} d="M20 9v20M14 14h12"/><circle cx="20" cy="7.5" r="2.5" ${st(2.2)}/><path ${st(2.6)} d="M9 22a11 11 0 0 0 22 0"/><path ${fo()} d="M6.5 22.5 9 19l3 3.5zM33.5 22.5 31 19l-3 3.5z"/>`],
+  // Nordring Ladenetz: Stecker mit Ring
+  NRLN: ['#047857', `<circle cx="20" cy="20" r="13" ${st(2.4, W, 0.45)}/><path ${fo()} d="M13.5 13h13v6a6.5 6.5 0 0 1-13 0z"/><path ${st(2.6)} d="M17 13V8M23 13V8M20 25.5V32"/>`],
+  // Mittelstandsbank Talheim: Säulen unter Giebel
+  MSBK: ['#1F2937', `<path ${fo()} d="M6 15 20 7l14 8z"/><path ${st(3)} d="M11 18v10M17 18v10M23 18v10M29 18v10"/><rect x="7" y="29" width="26" height="4" rx="1" ${fo()}/>`],
   BOND: ['#172554', (() => {
     const star = (x, y, r) => {
       const p = [];
