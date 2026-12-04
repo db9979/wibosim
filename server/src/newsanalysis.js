@@ -9,18 +9,20 @@
 //   Seine Antwort wird streng geprüft; bei Fehlern, Zeitüberschreitung oder Unsinn gilt das Regelwerk.
 //
 // Ergebnis (beide Stufen gleich):
-//   { sentiment −1…1, sectors[], topics {oil, gas, rates, inflation, usd, gold, risk, tariffs, labor, growth, crypto} je −1…1,
+//   { sentiment −1…1, sectors[], topics {oil, gas, rates, inflation, usd, gold, risk, tariffs, labor, growth, crypto, supply} je −1…1,
 //     strength 0…1, relevant, reasons[] (kurze deutsche Begründungen), by 'regeln'|'llm' }
-// Themen-Vorzeichen: + = „mehr davon“ (Ölpreis höher, Gaspreis höher, Zinsen höher, mehr Risiko, mehr Zölle, bessere Beschäftigung, mehr Wachstum).
+// Themen-Vorzeichen: + = „mehr davon“ (Ölpreis höher, Gaspreis höher, Zinsen höher, mehr Risiko, mehr Zölle, bessere Beschäftigung, mehr Wachstum,
+// mehr Störungen der Lieferketten).
 
 import { SECTORS } from './world.js';
 
 export const TOPICS = {
   oil: 'Ölpreis', gas: 'Gaspreis', rates: 'Zinsen', inflation: 'Inflation', usd: 'Dollar', gold: 'Goldpreis',
   risk: 'Krisenrisiko', tariffs: 'Zölle/Handelsstreit', labor: 'Arbeitsmarkt', growth: 'Konjunktur', crypto: 'Krypto',
+  supply: 'Lieferketten',
 };
 // Wirkung eines steigenden Themas auf die allgemeine Börsenstimmung
-const TOPIC_POLARITY = { oil: -0.5, gas: -0.4, rates: -0.5, inflation: -0.6, usd: 0, gold: 0, risk: -1, tariffs: -0.8, labor: 1, growth: 1, crypto: 0 };
+const TOPIC_POLARITY = { oil: -0.5, gas: -0.4, rates: -0.5, inflation: -0.6, usd: 0, gold: 0, risk: -1, tariffs: -0.8, labor: 1, growth: 1, crypto: 0, supply: -0.7 };
 
 // ------------------------------------------------------------ Wortzerlegung
 const UMLAUT = /[^a-z0-9äöüß%]+/g;
@@ -47,16 +49,18 @@ export function tokenize(text, { split = false } = {}) {
 const FALSE_FRIENDS = ['autor', 'autorit', 'autobahn', 'messerangriff', 'messerattacke', 'tarifkonflikt', 'interessenkonflikt', 'ausrüstung',
   'datenbank', 'ersatzbank', 'sitzbank', 'werkbank', 'parkbank', 'anklagebank', 'feuerwerk', 'netzwerk', 'handwerk', 'regelwerk',
   'kunstwerk', 'meisterwerk', 'lebenswerk', 'hilfswerk', 'bauwerk', 'uhrwerk', 'bollwerk', 'flüchtlingsstr', 'besucherstr', 'touristenstr',
-  'golfstrom', 'atomwaff', 'handelskrieg', 'biontech'];
+  'golfstrom', 'atomwaff', 'handelskrieg', 'biontech',
+  // Weltgeschehen: Zollstock ist kein Zoll, Kupferstich kein Rohstoff, Weizenbier keine Ernte, Kartoffelchips keine Halbleiter
+  'zollstock', 'kupferstich', 'weizenbier', 'kartoffelchip', 'hafenrundfahrt', 'hafenfest', 'hafengeburtstag'];
 const falseFriend = (t) => FALSE_FRIENDS.some((f) => t.startsWith(f));
 // Verbzusätze, die im Satz getrennt am Ende stehen: „Verbraucherpreise ziehen wieder an“, „Dax bricht nach Zollankündigung ein“
-const PARTICLES = new Set(['an', 'zu', 'ein', 'ab', 'nach', 'zurück', 'auf']);
+const PARTICLES = new Set(['an', 'zu', 'ein', 'ab', 'nach', 'zurück', 'auf', 'aus']);
 
 /**
  * Muster: „wort“ = genau dieses Wort · „wort*“ = Wortanfang · „*wort“ = Wortende (Kompositum) ·
  * „*wort*“ = irgendwo im Wort (nur für lange, eindeutige Stämme) · „a b“ = Wortfolge · „?“ = ein beliebiges Wort.
- * Endet eine Wortfolge auf einen Verbzusatz („zieht an“), dürfen bis zu drei Wörter dazwischen stehen, sofern der
- * Zusatz den Satzteil beendet („zieht kräftig an“). test() liefert die Länge des Treffers (0 = kein Treffer).
+ * Endet eine Wortfolge auf einen Verbzusatz („zieht an“), dürfen bis zu fünf Wörter dazwischen stehen, sofern der
+ * Zusatz den Satzteil beendet („zieht kräftig an“, „setzen neue Zölle für 90 Tage aus“). test() liefert die Länge des Treffers (0 = kein Treffer).
  */
 function compile(pattern) {
   const words = pattern.split(' ');
@@ -76,7 +80,7 @@ function compile(pattern) {
     const last = i + n - 1;
     if (toks[last] !== undefined && parts[n - 1](toks[last])) return n;
     if (!sep) return 0;
-    for (let j = last + 1; j <= last + 3 && j < toks.length; j++) {
+    for (let j = last + 1; j <= last + 5 && j < toks.length; j++) {
       if (toks.ends?.has(j - 1)) return 0;                       // nicht über das Satzteilende hinweg
       if (parts[n - 1](toks[j])) return toks.ends?.has(j) ? j - i + 1 : 0;
     }
@@ -89,7 +93,7 @@ const lex = (obj) => Object.entries(obj).map(([p, v]) => ({ ...compile(p), v }))
 // ------------------------------------------------------------ Wortlisten
 // Stimmung (Gewicht): nur Wörter, die für sich genommen gut oder schlecht sind – Richtungswörter wie „steigt“ zählen erst mit Thema
 const MOOD = lex({
-  'aufschwung*': 1.5, 'erholung*': 1, '*erholung': 1, 'erholt*': 1, 'rally*': 0.8, '*rally': 0.8, 'aufwind': 0.8, 'greifen zu': 0.6, 'greift zu': 0.6, 'erfolg': 0.8, 'erfolgreich': 0.6, 'boom*': 1.2, 'rekordumsatz*': 1, 'rekordgewinn*': 1, 'rekordergebnis*': 1, 'rekordauftrag*': 1, 'durchbruch*': 1.2,
+  'aufschwung*': 1.5, 'erholung*': 1, '*erholung': 1, 'erholt*': 1, 'rally*': 0.8, '*rally': 0.8, 'aufwind': 0.8, 'greifen zu': 0.6, 'greift zu': 0.6, 'erfolg': 0.8, 'erfolgreich': 0.6, 'boom*': 1.2, 'rekordumsatz*': 1, 'rekordgewinn*': 1, 'rekordergebnis*': 1, 'rekordauftrag*': 1, 'rekordabsatz*': 1, 'durchbruch*': 1.2,
   'einigung*': 0.8, 'geeinigt': 0.8, 'einigen sich': 0.8, 'einigt sich': 0.8, 'entlastung*': 0.8, 'entlastet': 0.6, 'förderprogramm*': 0.6, 'investitionsoffensive': 1,
   'optimis*': 1, 'zuversicht*': 1, 'übertrifft': 1, 'übertroffen': 1, 'übertreffen': 1, 'gewinnsprung': 1.2, 'rückenwind': 0.8,
   'genehmig*': 0.5, 'zulassung': 0.5, 'investiert': 0.4, 'investieren': 0.4, 'investition*': 0.4, 'milliardeninvestition*': 0.8, 'milliardenauftrag*': 1.2, 'großauftrag*': 1, 'auftragsplus': 1, 'kaufprämie': 0.5,
@@ -104,6 +108,7 @@ const MOOD = lex({
   'cyberangriff*': -1, 'hackerangriff*': -1, 'verfehlt': -1, 'verfehlen': -1, 'verfehlte': -1, 'hinter den erwartungen': -0.8,
   'jobabbau': -1.2, 'personalabbau': -1.2, 'arbeitsplatzabbau': -1.2, 'stellenstreichung*': -1.2, 'streicht stellen': -1.2, 'streicht ? stellen': -1.2,
   'streichen stellen': -1.2, 'streichen ? stellen': -1.2, 'werksschließung*': -1, 'standortschließung*': -1, 'schließt ? werke': -1, 'schließt ? werk': -1,
+  'milliardenschäden': -0.8, 'milliardenschaden': -0.8, 'verwüstet': -0.6, 'katastrophe*': -0.8, '*katastrophe': -0.8,
 });
 
 // Richtungswörter (für Themen und Kennzahlen)
@@ -116,6 +121,9 @@ const UP = lex({
   'gewinnt': 0.8, 'gewinnen': 0.8, 'aufwertung*': 1, 'wertet auf': 1, 'werten auf': 1, 'aufgewertet': 1, 'festigt sich': 0.6, 'festigen sich': 0.6, 'höhenflug': 1,
   'gefüllt': 0.6, 'randvoll': 1, 'aufgefüllt': 0.8, 'füllen sich': 0.8, 'füllt sich': 0.8,
   'verschärf*': 1, 'droht': 0.6, 'drohen': 0.6, 'ausgeweitet': 0.8, 'hellt sich auf': 0.8, 'hellen sich auf': 0.8, 'aufgehellt': 0.8,
+  'höhere': 0.8, 'höheren': 0.8, 'strafft': 1, 'straffen': 1, 'straffung': 1, 'beschleunigt sich': 0.8, 'beschleunigen sich': 0.8, 'treibt': 0.8, 'treiben': 0.8,
+  'gestört': 1, 'unterbrochen': 1, 'blockiert': 1, 'lahmgelegt': 1, 'legt lahm': 1, 'legt ? lahm': 1, 'legen ? lahm': 1, 'stützt': 0.6, 'stützen': 0.6,
+  'starker': 0.6, 'starke': 0.6, 'teuer': 0.8, 'weitet aus': 1, 'weiten aus': 1, 'weitet ? aus': 1, 'weiten ? aus': 1,
 });
 const DOWN = lex({
   'sinkt': 1, 'sinken': 1, 'sank': 1, 'sanken': 1, 'gesunken': 1, 'fällt': 1, 'fallen': 1, 'gefallen': 1, 'fiel': 1, 'fielen': 1,
@@ -128,10 +136,68 @@ const DOWN = lex({
   'kürzt': 1, 'kürzen': 1, 'gekürzt': 1, 'kürzung*': 1, 'drosselt': 1, 'drosseln': 1, 'gedrosselt': 1, 'abnahme': 1, 'nimmt ab': 1,
   'entspannt': 0.8, 'entspannung': 0.8, 'lockert': 0.8, 'lockerung*': 0.8, 'niedriger': 0.8, 'abwärts': 1, 'stagniert': 0.4,
   'unter druck': 0.8, 'geht zurück': 1, 'gehen zurück': 1, 'ging zurück': 1, 'gingen zurück': 1, 'zurückgegangen': 1, 'trübt sich ein': 0.8, 'trüben sich ein': 0.8, 'eingetrübt': 0.8,
+  'niedrigere': 0.8, 'niedrigeren': 0.8, 'entspannt sich': 1, 'entspannen sich': 1, 'lockern': 0.8, 'gelockert': 0.8, 'drückt': 0.8, 'drücken': 0.8,
+  'lässt nach': 0.8, 'lassen nach': 0.8, 'löst sich auf': 1, 'lösen sich auf': 1, 'setzt aus': 1, 'setzen aus': 1, 'ausgesetzt': 1,
+  'aufgehoben': 1, 'aufheben': 1, 'hebt auf': 1, 'heben auf': 1, 'schwacher': 0.6, 'schwache': 0.6,
+  'steigen kaum': 0.6, 'steigt kaum': 0.6, 'billig': 0.8, 'langsamer': 0.8, 'wächst so langsam': 1, 'wachsen so langsam': 1, 'wächst langsamer': 1, 'wachsen langsamer': 1,
 });
+
+// Weltgeschehen – stehen vor den allgemeinen Mustern, damit das genauere zuerst greift („Exportkontrolle“ ist kein Export,
+// „Cyberangriff“ kein Krieg, „Zollpause“ keine Zollerhöhung, „Ölförderung“ wirkt über das Angebot)
+const WORLD_TOPICS = {
+  // Notenbanken: Richtung aus der Umgebung („Fed strafft“, „Bank of Japan hebt Zinsen an“); US-Zinsen stärken den Dollar
+  'usnotenbank*': { t: 'rates', w: 0.5, foreign: true }, 'federal reserve': { t: 'rates', w: 0.5, foreign: true },
+  '*notenbank': { t: 'rates', w: 0.5 }, 'nationalbank': { t: 'rates', w: 0.5 }, 'bank of japan': { t: 'rates', w: 0.4 }, 'bank of england': { t: 'rates', w: 0.4 },
+  'geldpolitik': { t: 'rates', w: 0.6 }, 'zinsentscheid*': { t: 'rates', w: 0.4 },
+  // Handel: Zollpause, Exportkontrollen, Sanktionen
+  'zollpause': { t: 'tariffs', dir: -1 }, 'zollaufschub': { t: 'tariffs', dir: -1 }, 'zollfrieden': { t: 'tariffs', dir: -1 },
+  'exportkontroll*': { t: 'tariffs', dir: 1, w: 0.8 }, 'exportbeschränkung*': { t: 'tariffs', dir: 1, w: 0.8 }, 'exportverbot*': { t: 'tariffs', dir: 1, w: 0.8 },
+  'ausfuhrverbot*': { t: 'tariffs', dir: 1, w: 0.8 }, 'importverbot*': { t: 'tariffs', dir: 1, w: 0.6 }, 'einfuhrverbot*': { t: 'tariffs', dir: 1, w: 0.6 },
+  'handelsbeschränkung*': { t: 'tariffs', dir: 1, w: 0.8 }, 'handelsbarriere*': { t: 'tariffs', dir: 1, w: 0.8 }, 'handelskonflikt*': { t: 'tariffs', dir: 1 },
+  'sanktionen': { t: 'tariffs', dir: 1, w: 0.5 }, 'sanktionspaket*': { t: 'tariffs', dir: 1, w: 0.5 },
+  // Öl: Förderung wirkt über das Angebot
+  'ölförderung*': { t: 'oil', supply: true }, 'förderquote*': { t: 'oil', supply: true }, 'förderausweitung*': { t: 'oil', dir: -1 },
+  'ölembargo*': { t: 'oil', dir: 1, w: 1 }, 'hormus': { t: 'oil', dir: 1, w: 0.6 },
+  // Lieferketten, Häfen, Seewege (+ = mehr Störung)
+  'lieferkette*': { t: 'supply' }, '*lieferkette': { t: 'supply' }, '*lieferketten': { t: 'supply' },
+  'lieferengp*': { t: 'supply', dir: 1 }, 'lieferprobleme': { t: 'supply', dir: 1 }, 'lieferschwierigkeit*': { t: 'supply', dir: 1 },
+  'chipengpass*': { t: 'supply', dir: 1, w: 0.8 }, 'halbleiterengpass*': { t: 'supply', dir: 1, w: 0.8 }, 'halbleitermangel': { t: 'supply', dir: 1, w: 0.8 },
+  'containerstau*': { t: 'supply', dir: 1 }, 'materialmangel': { t: 'supply', dir: 1 }, 'chipmangel': { t: 'supply', dir: 1 }, 'teilemangel': { t: 'supply', dir: 1 },
+  '*frachtrate*': { t: 'supply' }, 'frachtrate*': { t: 'supply' }, 'frachtkosten': { t: 'supply', w: 0.7 }, 'frachtpreis*': { t: 'supply', w: 0.7 },
+  'suezkanal': { t: 'supply', dir: 1, w: 0.6 }, 'panamakanal': { t: 'supply', dir: 1, w: 0.6 }, 'roten meer': { t: 'supply', dir: 1, w: 0.6 }, 'rotes meer': { t: 'supply', dir: 1, w: 0.6 },
+  'seeweg*': { t: 'supply', w: 0.6 }, 'schifffahrtsroute*': { t: 'supply', w: 0.6 }, 'hafenstreik*': { t: 'supply', dir: 1, w: 0.8 }, 'hafenblockade*': { t: 'supply', dir: 1 },
+  // Cyberangriffe (vor „*angriff“: kein Krieg, aber ein Risiko)
+  'cyberangriff*': { t: 'risk', dir: 1, w: 0.35 }, 'hackerangriff*': { t: 'risk', dir: 1, w: 0.35 }, 'cyberattacke*': { t: 'risk', dir: 1, w: 0.35 },
+  'ransomware*': { t: 'risk', dir: 1, w: 0.3 },
+  // Krieg und Frieden, Politik
+  'truppenaufmarsch': { t: 'risk', dir: 1 }, 'mobilmachung': { t: 'risk', dir: 1 }, 'militäroffensive': { t: 'risk', dir: 1 }, 'bodenoffensive': { t: 'risk', dir: 1 },
+  'kampfhandlungen': { t: 'risk', dir: 1 }, 'kämpfe': { t: 'risk', dir: 1, w: 0.6 }, 'gefechte': { t: 'risk', dir: 1, w: 0.6 }, '*angriffe': { t: 'risk', dir: 1, w: 0.7 },
+  'putsch*': { t: 'risk', dir: 1, w: 0.8 }, 'staatspleite*': { t: 'risk', dir: 1 }, 'shutdown': { t: 'risk', dir: 1, w: 0.4 },
+  'präsidentschaftswahl*': { t: 'risk', dir: 1, w: 0.35 }, 'parlamentswahl*': { t: 'risk', dir: 1, w: 0.3 }, 'stichwahl': { t: 'risk', dir: 1, w: 0.3 },
+  'regierungskrise*': { t: 'risk', dir: 1, w: 0.6 }, 'koalitionsbruch': { t: 'risk', dir: 1, w: 0.6 }, 'koalition zerbricht': { t: 'risk', dir: 1, w: 0.6 },
+  // Pandemie
+  'pandemie': { t: 'risk', dir: 1, w: 0.7 }, 'epidemie': { t: 'risk', dir: 1, w: 0.5 }, 'gesundheitsnotstand': { t: 'risk', dir: 1 },
+  'virusvariante*': { t: 'risk', dir: 1, w: 0.6 }, 'vogelgrippe': { t: 'risk', dir: 1, w: 0.3 },
+  'lockdown*': { t: 'growth', dir: -1, w: 0.8 }, 'ausgangssperre*': { t: 'growth', dir: -1, w: 0.5 },
+  // Konjunktur der großen Länder, Arbeitsmarkt
+  'weltwirtschaft': { t: 'growth' }, 'uswirtschaft': { t: 'growth' }, 'konjunkturpaket*': { t: 'growth', dir: 1 }, 'konjunkturprogramm*': { t: 'growth', dir: 1 },
+  'arbeitsmarkt*': { t: 'labor' }, '*arbeitsmarkt': { t: 'labor' }, 'jobbericht*': { t: 'labor' }, 'arbeitsmarktbericht*': { t: 'labor' },
+  'stellenzuwachs': { t: 'labor', dir: 1 }, 'jobwachstum': { t: 'labor', dir: 1 },
+  // Unwetter und Naturkatastrophen dämpfen die Wirtschaft (Versicherer siehe Branchen)
+  'unwetter*': { t: 'growth', dir: -1, w: 0.3 }, 'hurrikan*': { t: 'growth', dir: -1, w: 0.4 }, 'wirbelsturm*': { t: 'growth', dir: -1, w: 0.4 },
+  'taifun*': { t: 'growth', dir: -1, w: 0.4 }, 'hochwasser*': { t: 'growth', dir: -1, w: 0.4 }, 'überschwemmung*': { t: 'growth', dir: -1, w: 0.4 },
+  'flutkatastrophe*': { t: 'growth', dir: -1, w: 0.4 }, 'sturmflut*': { t: 'growth', dir: -1, w: 0.3 }, 'erdbeben*': { t: 'growth', dir: -1, w: 0.4 },
+  // Rohstoffe und Ernte (über die Inflation)
+  'kupferpreis*': { t: 'inflation', w: 0.3 }, 'kupfer': { t: 'inflation', w: 0.25 }, 'metallpreis*': { t: 'inflation', w: 0.3 }, 'rohstoffpreis*': { t: 'inflation', w: 0.5 },
+  'weizenpreis*': { t: 'inflation', w: 0.5 }, 'weizen': { t: 'inflation', w: 0.3 }, 'getreidepreis*': { t: 'inflation', w: 0.5 }, 'agrarpreis*': { t: 'inflation', w: 0.4 },
+  'lebensmittelpreis*': { t: 'inflation', w: 0.6 }, 'nahrungsmittelpreis*': { t: 'inflation', w: 0.6 },
+  'missernte*': { t: 'inflation', dir: 1, w: 0.6 }, 'ernteausfall*': { t: 'inflation', dir: 1, w: 0.6 }, 'ernteausfälle': { t: 'inflation', dir: 1, w: 0.6 },
+  'dürre': { t: 'inflation', dir: 1, w: 0.4 }, 'dürreperiode': { t: 'inflation', dir: 1, w: 0.4 }, 'rekordernte*': { t: 'inflation', dir: -1, w: 0.5 },
+};
 
 // Themen: Muster → Thema; mit eigenem Vorzeichen (dir), sonst Richtung aus der Umgebung
 const TOPIC_WORDS = lex({
+  ...WORLD_TOPICS,
   'ölpreis*': { t: 'oil' }, '*ölpreis': { t: 'oil' }, '*ölpreise': { t: 'oil' }, 'rohöl*': { t: 'oil' }, 'erdöl*': { t: 'oil' },
   'öl': { t: 'oil' }, 'brent': { t: 'oil' }, 'wti': { t: 'oil' }, 'opec*': { t: 'oil', cartel: true }, 'petrolia*': { t: 'oil', cartel: true }, 'barrel': { t: 'oil' },
   '*spritpreis*': { t: 'oil', w: 0.6 }, '*benzinpreis*': { t: 'oil', w: 0.6 }, 'heizöl*': { t: 'oil', w: 0.6 },
@@ -198,10 +264,10 @@ const SECTOR_WORDS = {
   pharma: ['pharma*', '*pharma', 'medikament*', 'arznei*', 'impfstoff*', 'impf*', 'klinik*', 'krankenhaus*', 'krankenhäuser', 'biotech*', 'krebsmedikament*',
     'zulassungsbehörde', 'medizin*', 'gesundheitswesen', 'pandemie*', 'virus', 'bayer', 'biontech', 'merck', 'roche', 'novartis'],
   consumer: ['einzelhandel*', 'einzelhändler', 'warenhaus*', 'kaufhaus*', 'konsum*', 'verbraucher*', 'kauflaune', 'händler', 'onlinehandel', 'supermarkt*', 'lebensmittel*', 'discounter*',
-    'mode', 'modehändler*', 'modekonzern*', 'modekette*', 'modebranche', 'weihnachtsgeschäft', 'gastronomie', 'tourismus', 'reise*',
+    'nahrungsmittel*', 'mode', 'modehändler*', 'modekonzern*', 'modekette*', 'modebranche', 'weihnachtsgeschäft', 'gastronomie', 'tourismus', 'reise*',
     'lufthansa', 'airline*', 'fluggesellschaft*', 'adidas', 'puma', 'zalando', 'amazon'],
   industry: ['industrie*', '*industrie', 'stahl*', '*stahl', 'maschinenbau*', 'maschinenbauer', 'export*', 'exporte', 'zoll', 'zölle', '*zölle', 'auftragseingang*',
-    'industrieproduktion', 'chemie*', '*chemie', 'basf', 'siemens', 'thyssenkrupp', 'logistik*', 'bahn', 'bahnstreik*', 'bauindustrie', 'baubranche', 'bau', 'fabrik*', 'werk', 'werke', '*werk', '*werke'],
+    'industrieproduktion', 'chemie*', '*chemie', 'basf', 'siemens', 'thyssenkrupp', 'logistik*', 'reederei*', 'container*', 'fracht*', 'bahn', 'bahnstreik*', 'bauindustrie', 'baubranche', 'bau', 'fabrik*', 'werk', 'werke', '*werk', '*werke'],
   defense: ['rüstung*', '*rüstung', 'bundeswehr', 'verteidigungs*', 'nato', 'militär*', 'waffen*', '*waffen', 'krieg*', '*krieg', 'panzer*', 'munition*',
     'kampfjet*', 'rheinmetall', 'hensoldt', 'aufrüstung', 'abrüstung*', 'sondervermögen', 'verteidigungsbündnis*'],
 };
@@ -271,9 +337,19 @@ function directionNear(toks, i, len, ups, downs) {
   let best = null;
   for (const [hits, sgn] of [[ups, 1], [downs, -1]]) {
     for (const h of hits) {
-      const d = h.i >= i + len ? h.i - (i + len) : i - (h.i + h.len);
-      if (d < 0 || d > 3) continue;
-      if (!best || d < best.d) best = { d, sgn, w: h.e.v, word: toks.slice(h.i, h.i + h.len).join(' '), at: h.i };
+      // nach dem Thema, davor – oder ein Verb mit abgetrenntem „aus“/„auf“ umschließt das Thema („setzen neue Zölle aus“,
+      // „hebt das Exportverbot auf“; nicht „Dax bricht nach Zollankündigung ein“)
+      const wraps = h.i < i && h.i + h.len >= i + len && ['aus', 'auf'].includes(toks[h.i + h.len - 1]);
+      const d = h.i >= i + len ? h.i - (i + len) : h.i + h.len <= i ? i - (h.i + h.len) : wraps ? 0 : -1;
+      // bis zu drei Wörter Abstand, am Satzteilende nachgestellt vier („Exportbeschränkungen für Chips nach China gelockert“)
+      if (d < 0 || d > (h.i > i && toks.ends?.has(h.i + h.len - 1) ? 4 : 3)) continue;
+      // gleich nah: lieber im selben Satzteil, dann die längere Wendung („steigen kaum“ vor „steigen“, „hebt … auf“ vor „hebt“).
+      // Über ein Satzteilende hinweg zählt eine Richtung nur für Themen ohne eigene („Konjunktur: Klimaindex steigt“), siehe unten.
+      const from = Math.min(h.i + h.len - 1, i + len - 1), to = Math.max(h.i, i);
+      let crosses = false;
+      for (let k = from; k < to; k++) if (toks.ends?.has(k)) crosses = true;
+      const better = !best || d < best.d || (d === best.d && (best.crosses && !crosses || (crosses === best.crosses && h.len > best.len)));
+      if (better) best = { d, sgn, w: h.e.v, word: toks.slice(h.i, h.i + h.len).join(' '), at: h.i, len: h.len, crosses };
     }
   }
   if (!best) return null;
@@ -284,7 +360,7 @@ function directionNear(toks, i, len, ups, downs) {
   if (SOFTEN[after]) m.f *= SOFTEN[after];
   if (NEGATION.has(after) && !toks.ends?.has(best.at + n - 1)) m.neg = !m.neg;
   for (const t of best.word.split(' ').slice(1, -1)) { if (INTENSIFY[t]) m.f *= INTENSIFY[t]; if (SOFTEN[t]) m.f *= SOFTEN[t]; }   // „legt kräftig zu“
-  return { dir: best.sgn * best.w * m.f * (m.neg ? -1 : 1), word: best.word, neg: m.neg, at: best.at, d: best.d };
+  return { dir: best.sgn * best.w * m.f * (m.neg ? -1 : 1), word: best.word, neg: m.neg, at: best.at, d: best.d, crosses: best.crosses };
 }
 
 /** Wird der Treffer bei i durch eine Wendung wie „gerät ins Stocken“ abgewürgt (danach im selben Satzteil, oder direkt davor: „stockende Erholung“)? */
@@ -329,10 +405,10 @@ function analyzePart(text, weight, acc) {
     let dir;
     if (meta.dir !== undefined) {
       dir = meta.dir * (m.neg ? -1 : 1);
-      // „Krieg flaut ab“, „USA senken Zölle“, „Einigung im Zollstreit“
-      const conflict = meta.t === 'risk' || meta.t === 'tariffs';
-      if (conflict && near && near.dir < 0 && !meta.supply) dir *= -1;
-      if (conflict && dir > 0 && resolves.some((r) => Math.abs(r.i - h.i) <= 4)) dir = -dir;
+      // „Krieg flaut ab“, „USA senken Zölle“, „Einigung im Zollstreit“, „Lieferengpässe lösen sich auf“
+      const conflict = meta.t === 'risk' || meta.t === 'tariffs' || meta.t === 'supply';
+      if (conflict && near && near.dir < 0 && !meta.supply && !near.crosses) dir *= -1;   // nicht „Zollpause: USA setzen Zölle aus“
+      if (conflict && dir > 0 && resolves.some((r) => Math.abs(r.i - h.i) <= 6)) dir = -dir;
     } else if (near) dir = near.dir;
     else if (meta.cartel) continue;   // „OPEC tagt“ ohne Richtung
     else continue;
@@ -340,7 +416,7 @@ function analyzePart(text, weight, acc) {
     if (meta.supply) dir = -dir;      // Fördermenge sinkt → Ölpreis steigt
     if (meta.cartel && near) {
       // „OPEC kürzt Förderung“ → teurer, „OPEC erhöht Förderung“ → billiger
-      const supplyWord = toks.slice(h.i, h.i + 6).some((t) => t.startsWith('förder') || t.startsWith('produktion'));
+      const supplyWord = toks.slice(h.i, h.i + 6).some((t) => /förder(?!prog)|produktion/.test(t));
       if (supplyWord) dir = -dir;
     }
     if (meta.invert) dir = -dir;
@@ -369,7 +445,7 @@ function analyzePart(text, weight, acc) {
   for (const h of scan(toks, KPI)) {
     if ([...Array(h.len).keys()].some((k) => used.has(h.i + k))) continue;
     const near = directionNear(toks, h.i, h.len, ups, downs);
-    if (!near) continue;
+    if (!near || near.crosses) continue;   // „Chip-Engpass entspannt sich – Autobauer melden Rekordabsatz“
     const v = clamp1(near.dir) * h.e.v * weight;
     acc.mood += v;
     acc.hits++;
@@ -474,9 +550,10 @@ Felder:
 - "sentiment": Zahl von -1 bis 1 – Wirkung auf die Börse insgesamt (negativ = Kurse fallen).
 - "sectors": Liste aus ${Object.keys(SECTORS).map((k) => `"${k}"`).join(', ')} – nur direkt betroffene Branchen (höchstens 3).
 - "sectorImpact": Objekt Branche → Zahl -1 bis 1 (Wirkung auf diese Branche, darf von "sentiment" abweichen).
-- "topics": Objekt mit beliebig vielen der Schlüssel oil, gas, rates, inflation, usd, gold, risk, tariffs, labor, growth, crypto, jeweils -1 bis 1.
+- "topics": Objekt mit beliebig vielen der Schlüssel oil, gas, rates, inflation, usd, gold, risk, tariffs, labor, growth, crypto, supply, jeweils -1 bis 1.
   Vorzeichen: + bedeutet "mehr davon": oil = Ölpreis steigt, gas = Erdgaspreis steigt (auch: Gasspeicher leeren sich, Lieferungen stocken), rates = Zinsen steigen, inflation = Inflation steigt, usd = Dollar wird stärker,
-  gold = Goldpreis steigt, risk = mehr Krisen-/Kriegsrisiko, tariffs = mehr Zölle/Handelsstreit, labor = Arbeitsmarkt besser, growth = Konjunktur besser, crypto = Kryptowährungen steigen.
+  gold = Goldpreis steigt, risk = mehr Krisen-/Kriegsrisiko, tariffs = mehr Zölle/Handelsstreit/Exportkontrollen, labor = Arbeitsmarkt besser, growth = Konjunktur besser, crypto = Kryptowährungen steigen,
+  supply = mehr Störungen der Lieferketten (Häfen, Seewege, Frachtraten, Engpässe).
   Nur Themen angeben, zu denen die Meldung wirklich etwas aussagt.
 - "strength": 0 bis 1 – wie stark und überraschend die Nachricht ist (Routinemeldung 0.2, Paukenschlag 1).
 - "reason": eine kurze deutsche Begründung (höchstens 120 Zeichen).

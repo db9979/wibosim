@@ -80,10 +80,27 @@ Standardmäßig läuft das Spiel **in Echtzeit zu echten Börsenzeiten**: Man ka
   Test-Skripte), zurücksetzen oder sperren. Computergesteuerte Rivalen sind ausgenommen.
 
 **Echte Nachrichten**
-- RSS-Feeds (Standard: Tagesschau, DW) werden alle paar Minuten abgerufen und ausgewertet. Die Auswertung erkennt
+- **Quellen:** öffentliche, deutschsprachige RSS-Feeds aus einem Katalog (`server/src/feeds.js`, rund 30 Feeds in den
+  Kategorien Wirtschaft Deutschland, Weltwirtschaft, Finanzen & Börse, Ausland & Geopolitik, Technologie, Notenbanken &
+  Statistik, Allgemeine Nachrichten). Empfohlen und für neue Installationen aktiv sind zehn: tagesschau Wirtschaft und
+  Ausland, DW Wirtschaft, Deutschlandfunk Wirtschaft, ZDFheute, ORF, SRF Wirtschaft, Handelsblatt, n-tv Wirtschaft,
+  SPIEGEL Wirtschaft. Bestehende Installationen behalten ihre Liste. Admin-Menü → Einstellungen → *Nachrichtenquellen*:
+  Feeds je Kategorie an- und abschalten, eigene Adressen hinzufügen und mit **„Feeds prüfen“** vom Server aus testen
+  (Status, Anzahl Meldungen, Anteil erkannter Meldungen, Beispiel-Schlagzeilen mit erkannter Wirkung – ohne Kursimpulse).
+  Verwendet werden nur Schlagzeile, Anrisstext (zur Auswertung, nicht gespeichert) und Link; die Quelle steht an jeder
+  Meldung. Die Feeds werden über das Abrufintervall verteilt nacheinander abgerufen (je Anbieter nicht direkt hintereinander).
+- **Mehr Quellen, nicht mehr Ausschläge:** Dieselbe Geschichte aus mehreren Quellen wird gebündelt (gleicher Wortlaut oder
+  gleiches Hauptthema in gleicher Richtung mit gleichem Gegenstand und Akteur) und wirkt nur einmal voll; jede weitere Meldung
+  dazu schwächer (30 %, dann jeweils 60 % davon). Je Thema, Branche und Börsenstimmung gilt ein sättigendes Wirkungsbudget
+  über 6 Stunden, und das Gewicht der Quelle fließt ein. Messung: `node scripts/newsload.mjs`, Ergebnisse in
+  [docs/BALANCING.md](docs/BALANCING.md#11-wirkungsbudget-für-echte-nachrichten).
+- Die Feeds werden alle paar Minuten abgerufen und ausgewertet. Die Auswertung erkennt
   ganze Wörter auch in Komposita („Strafzölle“, „Stahlwerke“), **Verneinungen** („keine Rezession“), Verstärker
   („drastisch“) und **Themen mit Richtung**: Ölpreis, Gaspreis/Gasspeicher, Zinsen, Inflation, Dollar, Gold, Krisenrisiko, Zölle,
-  Arbeitsmarkt, Konjunktur („Ölpreis steigt“, „EZB senkt Leitzins“, „Arbeitslosigkeit sinkt“).
+  Arbeitsmarkt, Konjunktur, Lieferketten („Ölpreis steigt“, „EZB senkt Leitzins“, „Arbeitslosigkeit sinkt“,
+  „Frachtraten steigen“) – auch Weltgeschehen: Fed, EZB, Bank of Japan und andere Notenbanken, Zölle und
+  Exportkontrollen, Opec-Förderung, Seewege und Häfen, Kriege und Waffenruhen, Wahlen und Regierungskrisen,
+  Konjunkturdaten der USA und Chinas, Kupfer und Getreide, Ernte und Unwetter, Cyberangriffe und Pandemien.
 - Themen wirken direkt auf die passenden Märkte: Öl, Gas, Gold, Dollar und Anleihen sowie die abhängigen Branchen
   (Rüstung profitiert von Krisen, Energie von teurem Öl, Banken von steigenden Zinsen). Dieselbe Geschichte aus
   mehreren Quellen wirkt als **Folgemeldung** schwächer; starke Meldungen erscheinen als **Eilmeldung**.
@@ -349,7 +366,9 @@ server/src/
   social.js         Posteingang, Freunde, Profile, Kommentare
   store.js          SQLite (einzige Wahrheit), Sicherungen
   auth.js           Passwörter, Sitzungen
-  news.js           RSS-Abruf, simulierte Meldungen
+  news.js           RSS-Abruf (gestaffelt), Feed-Prüfung, simulierte Meldungen
+  feeds.js          Katalog der RSS-Feeds (Kategorie, Gewicht, Empfehlung)
+  newsbudget.js     Wirkungsbudget: Geschichten bündeln, Sättigung je Thema/Branche
   newsanalysis.js   Auswertung von Meldungen (Regelwerk, optional Sprachmodell)
   version.js        Version, Build, Update-Prüfung · changelog.js  Änderungsprotokoll für Spieler
   causes.js         „Warum bewegt sich der Kurs?“ – Ursachen der Bewertungsänderungen

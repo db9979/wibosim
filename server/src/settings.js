@@ -3,7 +3,8 @@
 // werden validiert und atomar in DATA_DIR/settings.json gespeichert.
 import fs from 'node:fs';
 import path from 'node:path';
-import { DEFAULT_FEEDS } from './news.js';
+import { DEFAULT_FEEDS, LEGACY_FEEDS } from './news.js';
+import { FEED_CATALOG, FEED_CATEGORIES, RECOMMENDED_FEEDS, CUSTOM_WEIGHT } from './feeds.js';
 import { BATTLE_MODES } from './battles.js';
 import { BOT_ACTIONS } from './botguard.js';
 
@@ -56,6 +57,7 @@ const GAME_SCHEMA = {
   // Markt & Preisbildung
   startCash:       [num('START_CASH', 100_000), { group: 'Spieler & Saison', label: 'Startkapital', unit: '€', min: 1000, max: 100_000_000 }],
   newsImpact:      [num('NEWS_IMPACT', 1), { group: 'Markt', label: 'Wirkung von Nachrichten', unit: '×', min: 0, max: 5 }],
+  newsBudget:      [process.env.NEWS_BUDGET !== 'off', { group: 'Markt', label: 'Wirkungsbudget für echte Nachrichten (dieselbe Geschichte aus vielen Quellen wirkt nur einmal voll, je Thema sättigend)' }],
   pullHalfLifeDays:[P.pullHalfLifeDays, { group: 'Markt', label: 'Halbwertszeit Rückkehr zum Fundamentalwert', unit: 'Handelstage', min: 1, max: 120 }],
   misSd:           [0.08, { group: 'Markt', label: 'Streuung der Fehlbewertung', unit: 'Anteil', min: 0, max: 0.5 }],
   impactHalfLifeDays: [P.impactHalfLifeDays, { group: 'Markt', label: 'Abklingen des Market Impact', unit: 'Handelstage', min: 0.005, max: 2 }],
@@ -151,7 +153,7 @@ const GAME_SCHEMA = {
 
 const NEWS_SCHEMA = {
   enabled:           [true, { group: 'Nachrichten', label: 'Echte Nachrichten (RSS) abrufen' }],
-  feeds:             [process.env.NEWS_FEEDS ? process.env.NEWS_FEEDS.split(',').map((s) => s.trim()) : DEFAULT_FEEDS, { group: 'Nachrichten', label: 'RSS-Feeds', list: true, url: true }],
+  feeds:             [process.env.NEWS_FEEDS ? process.env.NEWS_FEEDS.split(',').map((s) => s.trim()) : DEFAULT_FEEDS, { group: 'Nachrichten', label: 'RSS-Feeds', list: true, url: true, maxItems: 60 }],
   intervalMin:       [num('NEWS_INTERVAL_MIN', 5), { group: 'Nachrichten', label: 'Abrufintervall', unit: 'min', min: 1, max: 1440 }],
   simulatedEveryMin: [num('SIM_NEWS_MIN', MODE === 'turbo' ? 3 : 240), { group: 'Nachrichten', label: 'Simulierte Meldung alle (0 = aus)', unit: 'min', min: 0, max: 1440 }],
   llmEnabled:        [process.env.LLM_URL ? true : false, { group: 'KI-Auswertung', label: 'Meldungen zusätzlich von einem Sprachmodell bewerten lassen' }],
@@ -183,7 +185,7 @@ const MASK = '••••••';                     // Anzeige gespeicherter 
 const mask = (v) => (v ? MASK : '');
 
 /** Nur vollständige http(s)-Adressen ohne Zugangsdaten in der URL */
-function httpUrl(s) {
+export function httpUrl(s) {
   try { const u = new URL(s); return (u.protocol === 'http:' || u.protocol === 'https:') && !!u.hostname && !u.username && !u.password; } catch { return false; }
 }
 
@@ -199,7 +201,7 @@ function coerce(section, key, v) {
   }
   if (typeof def === 'boolean') return v === true || v === 'true';
   if (Array.isArray(def)) {
-    const list = [].concat(v).map((x) => String(x).trim().slice(0, 500)).filter(Boolean).slice(0, 30);
+    const list = [...new Set([].concat(v).map((x) => String(x).trim().slice(0, 500)).filter(Boolean))].slice(0, meta.maxItems ?? 30);
     if (meta.url) for (const u of list) if (!httpUrl(u)) throw new Error(`${meta.label}: nur http- oder https-Adressen erlaubt`);
     return list;
   }
@@ -219,8 +221,12 @@ function persist() {
 }
 
 // gespeicherte Werte laden (unbekannte/ungültige Einträge werden ignoriert)
+// Bestehende Installation ohne gespeicherte Feed-Liste: die bisherige Standardauswahl bleibt aktiv (der neue Katalog
+// erscheint im Admin-Menü als wählbare Ergänzung). Nur neue Installationen starten mit der empfohlenen Auswahl.
+if (!process.env.NEWS_FEEDS && fs.existsSync(path.join(DATA_DIR, 'wibosim.db'))) settings.news.feeds = [...LEGACY_FEEDS];
 try {
   const saved = JSON.parse(fs.readFileSync(FILE, 'utf8'));
+  if (!process.env.NEWS_FEEDS && !Array.isArray(saved.news?.feeds)) settings.news.feeds = [...LEGACY_FEEDS];
   // ältere Speicherstände: Schalter „TLS (Port 465)“ → Verschlüsselung
   if (saved.smtp && saved.smtp.tls === undefined && typeof saved.smtp.secure === 'boolean') saved.smtp.tls = saved.smtp.secure ? 'ssl' : 'auto';
   if (saved.smtp?.from === 'WiBoSim <noreply@wibosim.local>') saved.smtp.from = '';
@@ -280,5 +286,7 @@ export function publicSettings() {
     values[section] = { ...settings[section] };
     for (const [k, [, m]] of Object.entries(entries)) if (m.secret) values[section][k] = mask(values[section][k]);
   }
-  return { values, schema, presets: TIME_PRESETS };
+  // Feed-Katalog für die Verwaltung der Nachrichtenquellen
+  const feeds = { catalog: FEED_CATALOG, categories: FEED_CATEGORIES, recommended: RECOMMENDED_FEEDS, customWeight: CUSTOM_WEIGHT };
+  return { values, schema, presets: TIME_PRESETS, feeds };
 }

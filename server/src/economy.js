@@ -8,6 +8,7 @@ import { computeOutlook, stepMoodAvg } from './outlook.js';
 import { startInstitutional } from './bots.js';
 import { runScript } from './scenarios.js';
 import { mentionsCrypto, mentionsGas } from './newsanalysis.js';
+import { echoFactor } from './newsbudget.js';
 import { rnd, gauss, clamp, fmt } from './util.js';
 
 // Lieferketten: wer wen beliefert (Anteil, mit dem ein Schock beim Lieferanten bei den Abnehmern ankommt)
@@ -396,13 +397,20 @@ export class Economy {
    *  – Stimmung: kleiner Impuls auf alle Aktien, größerer auf die betroffenen Branchen (Branchen-Sonderwirkung beachtet)
    *  – Themen: wirken direkt auf Öl, Gas, Gold, Dollar und Anleihen sowie auf die Branchen, die daran hängen
    *  – Stärke und Neuheit (Folgemeldungen derselben Geschichte wirken schwächer) skalieren alles
+   *  – echte Meldungen: Gewicht der Quelle und Wirkungsbudget (game.addNews → newsbudget.js: a.damp je Kanal)
    */
   newsImpact(n) {
     const g = this.g, k = this.cfg.newsImpact;
     const a = n.analysis ?? {};
-    const scale = k * (0.5 + 0.5 * (a.strength ?? 0.6)) * (a.followUp ? 0.3 : 1);
+    const echo = a.followUp ? (a.echo ? echoFactor(a.echo) : 0.3) : 1;
+    const weight = n.real && Number.isFinite(n.weight) ? clamp(n.weight, 0.3, 1) : 1;
+    const scale = k * (0.5 + 0.5 * (a.strength ?? 0.6)) * echo * weight;
     if (!scale) return [];
     const topics = a.topics ?? {};
+    const damp = a.damp ?? null;
+    // Börsenstimmung und Branchen nach dem Wirkungsbudget (ohne Budget: unverändert)
+    const sent = (n.sentiment ?? 0) * (damp?.mood ?? 1);
+    const secV = (sec) => (a.sectorImpact?.[sec] ?? n.sentiment ?? 0) * (damp?.sectors?.[sec] ?? damp?.mood ?? 1);
     const affected = new Set();
     const sectorEff = {};    // zusätzliche Branchenwirkung aus Themen (log. Größe)
     const addSec = (sec, v) => { sectorEff[sec] = (sectorEff[sec] ?? 0) + v; };
@@ -410,7 +418,7 @@ export class Economy {
     const cryptoStory = n.symbol === 'WIBC' || mentionsCrypto(n.title);
     // Gas: ein Sprachmodell, das einer Meldung ohne Gas-/Energiebezug in der Überschrift ein Gas-Thema zuschreibt, wirkt nur halb
     const gasK = a.by === 'llm' && !mentionsGas(n.title) ? 0.5 : 1;
-    const t = (x) => (x === 'crypto' && !cryptoStory ? 0 : x === 'gas' ? (topics.gas ?? 0) * gasK : topics[x] ?? 0);
+    const t = (x) => (x === 'crypto' && !cryptoStory ? 0 : x === 'gas' ? (topics.gas ?? 0) * gasK : topics[x] ?? 0) * (damp?.topics?.[x] ?? 1);
     // Themen → Branchen (klein, wirkt zusätzlich zur Stimmung)
     if (t('oil')) { addSec('energy', 0.012 * t('oil')); addSec('auto', -0.006 * t('oil')); addSec('industry', -0.004 * t('oil')); addSec('consumer', -0.003 * t('oil')); }
     // teures Gas: Versorger profitieren, energieintensive Industrie und Verbraucher leiden (Firmenunterschiede über den inneren Wert)
@@ -420,11 +428,13 @@ export class Economy {
     if (t('risk')) { addSec('defense', 0.012 * t('risk')); addSec('energy', 0.004 * t('risk')); }
     if (t('tariffs')) { addSec('industry', -0.008 * t('tariffs')); addSec('auto', -0.008 * t('tariffs')); }
     if (t('usd')) { addSec('industry', 0.003 * t('usd')); addSec('auto', 0.002 * t('usd')); }
+    // gestörte Lieferketten: Industrie, Autobauer und Handel leiden, Technik (Bauteile) etwas
+    if (t('supply')) { addSec('industry', -0.007 * t('supply')); addSec('auto', -0.008 * t('supply')); addSec('consumer', -0.004 * t('supply')); addSec('tech', -0.003 * t('supply')); }
 
     for (const s of g.stocks.values()) {
       if (s.kind !== 'stock') continue;
-      let impact = n.sentiment * 0.004;
-      if (n.sectors.includes(s.sector)) impact += (a.sectorImpact?.[s.sector] ?? n.sentiment) * rnd(0.004, 0.012);
+      let impact = sent * 0.004;
+      if (n.sectors.includes(s.sector)) impact += secV(s.sector) * rnd(0.004, 0.012);
       impact = (impact + (sectorEff[s.sector] ?? 0)) * scale;
       if (!impact) continue;
       this.shiftFair(s, 1 + impact);
@@ -444,7 +454,7 @@ export class Economy {
       if (Math.abs(imp) > 0.012 && Math.random() < 0.5) startInstitutional(s, imp > 0 ? 'buy' : 'sell', Math.abs(imp) * 30);
     };
     // Öl und Gas hängen nur schwach aneinander
-    inst('OEL', 0.04 * t('oil') + 0.006 * t('gas') + 0.012 * t('risk') + 0.006 * t('growth'));
+    inst('OEL', 0.04 * t('oil') + 0.006 * t('gas') + 0.012 * t('risk') + 0.006 * t('growth') + 0.006 * t('supply'));
     inst('GAS', 0.05 * t('gas') + 0.01 * t('oil') + 0.008 * t('risk'));
     inst('GOLD', 0.02 * t('gold') + 0.015 * t('risk') + 0.008 * t('inflation') - 0.006 * t('rates'));
     inst('USD', 0.012 * t('usd') + 0.004 * t('risk') + 0.002 * t('tariffs'));
@@ -455,8 +465,8 @@ export class Economy {
     for (const b of g.stocks.values()) {
       if (b.kind !== 'bond' || !b.issuer) continue;
       const hy = (g.stocks.get(b.issuer)?.fund?.cr?.n ?? 8) > 9;
-      const own = n.symbol === b.issuer ? (n.sentiment ?? 0) * (hy ? 0.012 : 0.004) : 0;
-      inst(b.symbol, (-0.0009 * t('rates') - 0.0006 * t('inflation')) * b.maturity - (hy ? 0.01 : 0.003) * t('risk') + (hy ? 0.003 : 0.001) * n.sentiment + own);
+      const own = n.symbol === b.issuer ? sent * (hy ? 0.012 : 0.004) : 0;
+      inst(b.symbol, (-0.0009 * t('rates') - 0.0006 * t('inflation')) * b.maturity - (hy ? 0.01 : 0.003) * t('risk') + (hy ? 0.003 : 0.001) * sent + own);
     }
     // Krypto: eigenes Thema treibt den Hype (eine echte Bitcoin-Meldung bewegt den fiktiven WiboCoin um wenige Prozent,
     // höchstens ±6 %; die großen Sprünge bleiben den Krypto-Ereignissen vorbehalten), dazu schwach Börsenstimmung und Zinsen
@@ -464,7 +474,7 @@ export class Economy {
     if (wibc && t('crypto')) { g.assets.hype(wibc, clamp(0.05 * t('crypto') * scale / Math.max(0.001, k), -0.06, 0.06)); affected.add('WIBC'); }
     // reine Rohstoffmeldungen (Öl, Gas) sagen nichts über den Krypto-Risikoappetit
     const commodityOnly = Object.keys(topics).length > 0 && Object.keys(topics).every((x) => x === 'oil' || x === 'gas');
-    inst('WIBC', (commodityOnly ? 0 : 0.006 * n.sentiment) - 0.01 * t('rates') - 0.004 * t('risk'));
+    inst('WIBC', (commodityOnly ? 0 : 0.006 * sent) - 0.01 * t('rates') - 0.004 * t('risk'));
     if (Math.abs(t('oil')) >= 0.6 && (a.strength ?? 0) >= 0.6 && !a.followUp) {
       const s = g.stocks.get('OEL');
       if (s) this.revalue(() => { s.asset.supply = (s.asset.supply ?? 0) + 0.015 * t('oil') * k; });
@@ -475,12 +485,12 @@ export class Economy {
     }
 
     for (const sec of n.sectors) {
-      const v = a.sectorImpact?.[sec] ?? n.sentiment;
+      const v = secV(sec);
       this.macro.sectorMood[sec] = clamp(this.macro.sectorMood[sec] + v * 0.15 * Math.min(1, scale), -1, 1);
       if (Math.abs(v) >= 0.8 && !a.followUp) this.cascade(sec, v * 0.008 * k, SECTORS[sec].name);
     }
     for (const [sec, v] of Object.entries(sectorEff)) if (!n.sectors.includes(sec)) this.macro.sectorMood[sec] = clamp(this.macro.sectorMood[sec] + v * 8 * Math.min(1, scale), -1, 1);
-    this.macro.sentiment = clamp(this.macro.sentiment + n.sentiment * 0.1 * Math.min(1, scale), -1, 1);
+    this.macro.sentiment = clamp(this.macro.sentiment + sent * 0.1 * Math.min(1, scale), -1, 1);
     // Krisenangst wirkt kurz auf den Risikoappetit der Märkte (klingt über die Stimmung wieder ab)
     if (t('risk') > 0) this.macro.sentiment = clamp(this.macro.sentiment - 0.05 * t('risk') * Math.min(1, scale), -1, 1);
     return [...affected];
