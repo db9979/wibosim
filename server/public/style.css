@@ -1472,3 +1472,19 @@ body:not(.admin) .mainnav { position: sticky; top: var(--hdr-h, 56px); z-index: 
   .d-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .d-filters .seg { overflow-x: auto; max-width: 100%; }
 }
+
+/* Einheitliche Felder in allen Browsern: Safari zeichnet <select> sonst nativ (eigene, kleinere Höhe) und zeigt Pfeile in Zahlenfeldern */
+select:not([multiple]):not([size]) {
+  -webkit-appearance: none; appearance: none; height: calc(var(--ctl-h) + 2px); line-height: 1.2; padding-right: 32px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%238d9ab1' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 11px center; background-size: 12px 8px;
+}
+select::-ms-expand { display: none; }
+input:where(:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file])) { height: calc(var(--ctl-h) + 2px); }
+input[type=number] { -moz-appearance: textfield; appearance: textfield; }
+input[type=number]::-webkit-outer-spin-button, input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.d-f select { height: calc(var(--ctl-h-sm) + 4px); min-height: 0; padding: 0 26px 0 8px; background-position: right 8px center; }
+/* Orderticket: Schnellknöpfe so hoch wie die Eingabefelder (ein Raster, keine springenden Höhen) */
+@media (pointer: fine) {
+  #ticketCard .lim-tools .btn, #ticketCard .qty-quick .btn { min-height: calc(var(--ctl-h) + 2px); }
+}

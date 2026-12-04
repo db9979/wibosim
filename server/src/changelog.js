@@ -3,6 +3,13 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.24.1', date: '2026-12-04', title: 'Einheitliche Felder im Orderticket',
+    items: [
+      { type: 'fix', text: 'Safari am Mac: Das Auswahlfeld „Ordertyp“ war flacher als die übrigen Felder, Zahlenfelder zeigten eigene Pfeile. Alle Auswahl- und Eingabefelder haben jetzt dieselbe Höhe und einen einheitlichen Pfeil – in jedem Browser.' },
+      { type: 'besser', text: 'Orderticket am Desktop: Die Schnellknöpfe (−20 % … +20 %, 10 % … Max) sind so hoch wie die Eingabefelder – ein ruhiges, gleichmäßiges Raster.' },
+    ],
+  },
+  {
     version: '0.24.0', date: '2026-12-04', title: 'Hebelprodukte: Optionsscheine und Turbos',
     items: [
       { type: 'neu', text: 'Neuer Reiter „Hebelprodukte“ auf der Wertpapierseite: Optionsscheine (Call/Put) und Turbo-Zertifikate (Long/Short) der (erfundenen) Wiborischen Handelsbank – auf liquide Aktien, den WIBO-10, Gold, Öl, Gas und WiboCoin. Du handelst direkt mit der Bank zu Geld- und Briefkurs.' },
