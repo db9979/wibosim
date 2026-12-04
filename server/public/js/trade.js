@@ -777,6 +777,10 @@ function ticketHtml() {
         <div class="field" id="fTrigger" hidden><label for="oTrigger">Auslösekurs (€)</label><input id="oTrigger" type="number" inputmode="decimal" step="0.01" min="0.01"></div>
         <div class="field" id="fTrail" hidden><label for="oTrail">Abstand (%)</label><input id="oTrail" type="number" inputmode="decimal" step="0.5" min="0.5" max="30" value="5"></div>
       </div>
+      <div class="lim-tools" id="limTools" role="group" aria-label="Limit schnell setzen">
+        <button type="button" class="btn ghost small" data-lim="lo" title="Untere Grenze: 20 % unter dem Kurs">−20 %</button><button type="button" class="btn ghost small" data-lim="bid" title="Höchstes Kaufgebot im Orderbuch">Geld</button><button type="button" class="btn ghost small" data-lim="mid" title="Mitte zwischen Geld und Brief">Mitte</button><button type="button" class="btn ghost small" data-lim="ask" title="Niedrigstes Verkaufsangebot im Orderbuch">Brief</button><button type="button" class="btn ghost small" data-lim="hi" title="Obere Grenze: 20 % über dem Kurs">+20 %</button>
+        <small class="muted lim-band" id="limBand"></small>
+      </div>
       <div class="qty-quick" role="group" aria-label="Schnellauswahl Menge">
         <button type="button" class="btn ghost small" data-qf="0.1">10 %</button><button type="button" class="btn ghost small" data-qf="0.25">25 %</button><button type="button" class="btn ghost small" data-qf="0.5">50 %</button><button type="button" class="btn ghost small" data-qf="1">Max</button>
       </div>
@@ -833,6 +837,26 @@ function setSide(s) {
 }
 
 /** Sinnvolle Vorbelegung von Limit/Trigger beim Symbol- oder Seitenwechsel */
+/** Erlaubte Limit-Spanne (Server lehnt mehr als 20 % Abweichung vom letzten Kurs ab), auf Cent nach innen gerundet */
+function limitBand(t) {
+  if (!(t?.last > 0)) return null;
+  return { lo: Math.ceil(t.last * 0.8 * 100 + 1e-6) / 100, hi: Math.floor(t.last * 1.2 * 100 - 1e-6) / 100 };
+}
+
+/** Limit per Knopf setzen: Geld, Mitte, Brief, Grenzen oder auf die nächste erlaubte Grenze */
+function setLimit(kind) {
+  const t = ticker(), band = limitBand(t);
+  if (!t || !band) return;
+  const clamp = (x) => Math.min(band.hi, Math.max(band.lo, x));
+  const lim = val('oPrice');
+  const px = { lo: band.lo, hi: band.hi, bid: t.bid, ask: t.ask, mid: t.bid > 0 && t.ask > 0 ? (t.bid + t.ask) / 2 : t.last,
+    clamp: lim > 0 ? clamp(lim) : t.last }[kind];
+  if (!(px > 0)) return;
+  v('oPrice').value = clamp(px).toFixed(2);
+  v('oPrice')._auto = false;
+  updateTicket();
+}
+
 function syncTicketDefaults(force) {
   const t = ticker();
   if (!t || !v('oPrice')) return;
@@ -950,7 +974,17 @@ function updateTicket() {
   }
   const plain = klartext({ t, type, qty, px, notional, fee, pos, p, cond });
   if (plain) hints.unshift(`<div class="klartext">${plain}</div>`);
-  if (t && (type === 'limit' || type === 'stoplimit') && px && Math.abs(px / t.last - 1) > 0.2) hints.push('<span class="warn">Limit weicht mehr als 20 % vom Kurs ab – wird abgelehnt.</span>');
+  const band = limitBand(t);
+  const limOn = type === 'limit' || type === 'stoplimit';
+  v('limTools').hidden = !limOn || !band;
+  let limOut = null;
+  if (limOn && band) {
+    v('limBand').textContent = `erlaubt ${num(band.lo)} – ${num(band.hi)} €`;
+    v('oPrice').min = band.lo.toFixed(2); v('oPrice').max = band.hi.toFixed(2);
+    const lim = val('oPrice');
+    if (lim > 0 && (lim < band.lo || lim > band.hi)) limOut = lim < band.lo ? band.lo : band.hi;
+  }
+  if (limOut !== null) hints.unshift(`<span class="warn">Limit weicht mehr als 20 % vom Kurs ab – so würde die Order abgelehnt.</span> <button type="button" class="btn ghost small" data-lim="clamp">Auf ${num(limOut)} € setzen</button>`);
   if (eveOn(t)) {
     if (!['market', 'limit'].includes(type)) hints.push('<span class="warn">Im Abendhandel nur Market- oder Limit-Orders.</span>');
     else if (type === 'limit') hints.push(`Limit-Order wird nur ausgeführt, wenn der Market Maker ${side === 'buy' ? `höchstens dein Limit verlangt (Brief ${num(eve.ask)} €)` : `mindestens dein Limit zahlt (Geld ${num(eve.bid)} €)`}.`);
@@ -981,9 +1015,9 @@ function updateTicket() {
   const fb = [...btn.classList].filter((c) => c.startsWith('is-'));
   btn.className = ['btn', 'wide', side === 'buy' ? 'buy' : 'sell', ...fb].join(' ');
   const verb = side === 'buy' ? (pos < 0 ? 'Kaufen / Eindecken' : 'Kaufen') : (pos > 0 ? 'Verkaufen' : 'Leerverkaufen');
-  const label = `${verb}${qty > 0 ? ` ${int(qty)} × ${S.symbol}` : ''}`;
+  const label = limOut !== null ? 'Limit außerhalb ±20 %' : `${verb}${qty > 0 ? ` ${int(qty)} × ${S.symbol}` : ''}`;
   if (btn.textContent !== label) btn.textContent = label;
-  if (btn.getAttribute('aria-busy') !== 'true') btn.disabled = !loggedIn();
+  if (btn.getAttribute('aria-busy') !== 'true') btn.disabled = !loggedIn() || limOut !== null;
   v('oLogin').hidden = loggedIn();
   renderMyOrders();
 }
@@ -1299,6 +1333,8 @@ export function initTrade(nav) {
     if (vn) { venue = vn.dataset.venue; updateTicket(); return; }
     const acc = e.target.closest('[data-acc]');
     if (acc) { S.account = acc.dataset.acc; changed('account'); return; }
+    const lb = e.target.closest('[data-lim]');
+    if (lb) { setLimit(lb.dataset.lim); return; }
     const qf = e.target.closest('[data-qf]');
     if (qf) quickQty(Number(qf.dataset.qf));
   });

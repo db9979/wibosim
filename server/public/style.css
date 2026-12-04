@@ -248,6 +248,9 @@ ul.events li { padding: 5px 0; border-bottom: 1px solid var(--row-line); font-si
 .switch input { width: auto; min-height: 0; accent-color: var(--accent); }
 .qty-quick { display: flex; gap: 6px; margin: -2px 0 8px; }
 .qty-quick .btn { flex: 1; }
+.lim-tools { display: flex; flex-wrap: wrap; gap: 6px; margin: -2px 0 8px; }
+.lim-tools .btn { flex: 1 1 0; min-width: 0; padding-left: 4px; padding-right: 4px; }
+.lim-tools .lim-band { flex-basis: 100%; font-variant-numeric: tabular-nums; }
 .adv { border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; margin-bottom: 8px; }
 .adv[open] { padding-bottom: 6px; }
 .hint { color: var(--muted); font-size: 12px; min-height: 16px; margin: 2px 0 6px; }

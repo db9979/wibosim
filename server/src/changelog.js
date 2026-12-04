@@ -3,6 +3,14 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.21.1', date: '2026-12-04', title: 'Limit leichter setzen',
+    items: [
+      { type: 'besser', text: 'Bei Limit- und Stop-Limit-Orders steht unter dem Eingabefeld die erlaubte Spanne („erlaubt 114,01 – 170,99 €“, höchstens ±20 % vom Kurs).' },
+      { type: 'neu', text: 'Schnellknöpfe fürs Limit: −20 %, Geld, Mitte, Brief und +20 % übernehmen den passenden Preis mit einem Tipp.' },
+      { type: 'besser', text: 'Liegt das Limit außerhalb der Spanne, ist der Order-Knopf gesperrt und die Warnung bietet „Auf X € setzen“ an – statt dass die Order erst beim Absenden abgelehnt wird.' },
+    ],
+  },
+  {
     version: '0.21.0', date: '2026-12-04', title: 'Freunde einladen',
     items: [
       { type: 'neu', text: 'Jeder Spieler hat einen persönlichen Einladungslink (Community und Profil). Wer ihn öffnet, sieht „<Name> lädt dich zu WiBoSim ein“ und kann sich direkt anmelden – danach seid ihr automatisch befreundet, und der neue Spieler kann dich gleich zu einem ersten Battle herausfordern.' },
