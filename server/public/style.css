@@ -1415,10 +1415,10 @@ ul.events .ic { flex: none; }
   .chart-bar .seg.ranges { flex: 1 1 0; min-width: 0; }
   .chart-bar .seg.mini:not(.ranges) { flex: none; }
   .chart-bar .seg.mini:not(.ranges) button { padding: 0 8px; }
-  .sh-id { min-width: 0; flex: 1 1 0; }
+  .sh-id { min-width: 0; flex: 1 1 150px; }
   .sh-act { order: 1; margin-left: 0; }
   .sh-top > .help-q { order: 2; margin: 0 0 0 2px; }
-  .px-big { order: 3; }
+  .px-big { order: 3; flex: 1 1 100%; }
   .sh-top > .badges { order: 4; }
   /* Handeln am Handy: der Börsen-Hinweis steht schon im Aktienkopf */
   body[data-view="handeln"] #marketBanner { display: none; }

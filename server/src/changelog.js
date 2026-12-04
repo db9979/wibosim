@@ -3,6 +3,16 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.26.0', date: '2026-12-04', title: 'Börse neu aufsetzen – mit einem simulierten Vorjahr',
+    items: [
+      { type: 'neu', text: 'Im Admin-Menü (Spielsteuerung → Neu aufsetzen) lässt sich die Börse komplett neu starten – mit Vorgeschichte: Das letzte Jahr wird auf den echten Börsentagen samt Feiertagen im Zeitraffer durchgerechnet, mit Konjunktur, Zentralbank, Quartalszahlen, Dividenden, Hauptversammlungen, Börsengängen, Gesetzen und einer Wahl. Danach haben alle Aktien, Indizes, Bilanzen und Ratings von Anfang an ein Jahr Historie, und die Charts 1T bis Max zeigen echten Verlauf.' },
+      { type: 'neu', text: 'Vorschau vor dem Übernehmen: Jahresverlauf aller vier Indizes, Hoch und Tief, Zinsschritte, Gewinner und Verlierer sowie die wichtigsten Ereignisse. Mit „Neu würfeln“ gibt es ein anderes Jahr; wählbar ist die Stimmung: gemischt, ruhig, Boom oder Krisenjahr. Die Rechnung läuft neben dem Spiel, ohne es zu bremsen.' },
+      { type: 'neu', text: 'Beim Übernehmen bleiben Konten, Freunde, Erfahrungspunkte, Erfolge, Clans und Einladungen erhalten. Depots, Orders, Hebelprodukte und Battles starten in einer neuen Saison mit dem Startkapital. In den Nachrichten steht ein Rückblick auf das Börsenjahr.' },
+      { type: 'neu', text: 'Sicherheit: Vor dem Neuaufsetzen wird automatisch eine Sicherung angelegt. Sicherungen lassen sich jetzt unter „Protokoll & Sicherungen“ herunterladen und wiederherstellen (mit Bestätigung). Während der Übernahme pausiert der Handel mit einem Hinweis für alle Spieler.' },
+      { type: 'fix', text: 'Auf dem Handy überlagerten sich im Kopf der Aktienseite Kürzel, Merken- und Kursalarm-Knopf; der Firmenname war nicht zu sehen.' },
+    ],
+  },
+  {
     version: '0.25.2', date: '2026-12-04', title: 'Historie für Bilanz & Bonität',
     items: [
       { type: 'neu', text: 'Unter „Bilanz & Bonität“ lässt sich jetzt eine Historie aufklappen: der Ratingverlauf als Stufenlinie mit Investment-Grade-Grenze und markierten Hoch- und Herabstufungen, dazu der Verlauf der Verschuldung (Nettoschulden/EBITDA, bei Banken die Eigenkapitalquote).' },
