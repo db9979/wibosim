@@ -277,7 +277,7 @@ export class Game {
       stocks[s.symbol] = {
         fair: s.fair, last: s.last, prevClose: s.prevClose, close: s.close, open: s.open, high: s.high, low: s.low,
         volume: s.volume, turnover: s.turnover, turnoverAvg: s.turnoverAvg, hDay: s.hDay, mis: s.mis, imp: s.imp, mmInv: s.mmInv,
-        fund: s.fund, candles: s.candles.slice(-300), refAuction: s.refAuction, lastAuction: s.lastAuction, lend: s.lend, flowPrev: s.flowPrev,
+        fund: s.fund, candles: s.delisted ? [] : s.candles.slice(-300),   // eingestellte Werte: Intraday-Kerzen nicht mehr mitschleppen (Tageskerzen liegen in der DB) refAuction: s.refAuction, lastAuction: s.lastAuction, lend: s.lend, flowPrev: s.flowPrev,
         shares: s.shares, asset: s.asset, control: s.control, delisted: s.delisted ?? null,
         ...(s.splitF && s.splitF !== 1 ? { splitF: s.splitF } : {}),
       };
@@ -1266,7 +1266,7 @@ export class Game {
         const v = Number(value);
         if (!Number.isFinite(v) || Math.abs(v) > 1e9) throw new Error('Ungültiger Betrag');
         p.cash += v; detail.value = v;
-        this.recordFill({ ts: Date.now(), owner: p.id, account: p.id, symbol: '-', side: v >= 0 ? 'deposit' : 'withdraw', qty: 0, price: 0, fee: 0, realized: 0, kind: 'admin' });
+        this.recordFill({ ts: Date.now(), owner: p.id, account: p.id, symbol: '-', side: v >= 0 ? 'deposit' : 'withdraw', qty: 0, price: Math.abs(v), fee: 0, realized: 0, kind: 'admin' });   // Betrag im Feld price (Journal, Prüf-Simulation)
         this.social.notify(p.id, { kind: 'admin', title: v >= 0 ? 'Nachschuss gutgeschrieben' : 'Belastung durch die Spielleitung', text: `${fmt(v)} €` });
         break;
       }

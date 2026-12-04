@@ -212,6 +212,8 @@ export function scoreNotch(s, f = s.fund) {
 }
 
 // ---------------------------------------------------------------- Laufzeit
+const HIST_MAX = 80, DEFAULTS_MAX = 30;
+
 export class Credit {
   constructor(g, saved) {
     this.g = g;
@@ -220,7 +222,9 @@ export class Credit {
     this.stats = saved?.stats ?? { up: 0, down: 0, defaults: 0 };
   }
   get cfg() { return this.g.cfg; }
-  snapshot() { return { history: this.history.slice(0, 60), defaults: this.defaults.slice(0, 30), stats: this.stats }; }
+  // Listen im Speicher und im Spielstand gleich lang halten (sonst ändert ein Neustart sie, und defaults wüchse unbegrenzt)
+  #trim() { if (this.history.length > HIST_MAX) this.history.length = HIST_MAX; if (this.defaults.length > DEFAULTS_MAX) this.defaults.length = DEFAULTS_MAX; }
+  snapshot() { this.#trim(); return { history: this.history.slice(0, HIST_MAX), defaults: this.defaults.slice(0, DEFAULTS_MAX), stats: this.stats }; }
   stocks() { return [...this.g.stocks.values()].filter((s) => s.kind === 'stock' && !s.delisted); }
   bonds(issuer = null) { return [...this.g.stocks.values()].filter((s) => s.kind === 'bond' && s.issuer && !s.delisted && (!issuer || s.issuer === issuer)); }
 
@@ -399,7 +403,7 @@ export class Credit {
     this.#news(s, title, up ? 0.4 : -0.5, 'crate');
     g.chronicle?.add?.(s.symbol, { kind: 'rating', title: `Rating ${up ? 'angehoben' : 'gesenkt'}: ${RATINGS[from]} → ${RATINGS[n]}${extra}`, text: `${AGENCY}: ${why}; Anlass: ${reason}, Ausblick ${c.outlook}`, data: { from: RATINGS[from], to: RATINGS[n] } });
     this.history.unshift({ ts: g.clock.now(), day: g.day, symbol: s.symbol, from: RATINGS[from], to: RATINGS[n], kind: up ? 'up' : 'down' });
-    if (this.history.length > 80) this.history.length = 80;
+    this.#trim();
     for (const p of g.players.values()) {
       const held = (p.positions[s.symbol]?.qty ?? 0) !== 0 || this.bonds(s.symbol).some((b) => (p.positions[b.symbol]?.qty ?? 0) !== 0);
       if (held && !p.rival) g.notify(p.id, { kind: 'corporate', title: `Rating ${s.symbol}: ${RATINGS[from]} → ${RATINGS[n]}`, text: title, action: { symbol: s.symbol } });
@@ -457,6 +461,7 @@ export class Credit {
       b.pbRef = null;
     });
     for (const o of s.book.removeWhere((o) => !String(o.ownerId).startsWith('bot:'), 'cancelled')) {
+      g.ex.dropChildrenOf([o]);
       const acc = g.account(o.ownerId); if (acc) g.markDirty(acc);
       g.notify(o.group, { kind: 'order', title: `Order ${s.symbol} gelöscht`, text: 'Wegen der Insolvenz wurden ruhende Orders in dieser Aktie gelöscht.' });
     }
@@ -476,6 +481,7 @@ export class Credit {
     this.stats.defaults++;
     this.defaults.unshift({ day: g.day, ts: g.clock.now(), symbol: s.symbol, recovery: R });
     this.history.unshift({ ts: g.clock.now(), day: g.day, symbol: s.symbol, from: RATINGS[prevN], to: 'D', kind: 'default' });
+    this.#trim();
     const title = `Insolvenz: ${s.name} kann Zinsen nicht mehr bedienen – Anleihen werden zu ${nf(R * 100, 0)} % des Nennwerts abgewickelt, Gläubiger übernehmen ${nf((1 - keep) * 100, 0)} % der Aktien (Schuldenschnitt). Neue Note nach der Sanierung: ${RATINGS[n]}`;
     this.#news(s, title, -1, 'default');
     g.chronicle?.add?.(s.symbol, { kind: 'default', title: 'Zahlungsausfall – Rating D', text: `Anleihen zu ${nf(R * 100, 0)} % des Nennwerts abgewickelt`, data: { recovery: R } });
@@ -501,6 +507,7 @@ export class Credit {
     this.stats.defaults++;
     this.defaults.unshift({ day: g.day, ts, symbol: s.symbol, recovery: R, liquidated: true });
     this.history.unshift({ ts, day: g.day, symbol: s.symbol, from: RATINGS[prevN], to: 'D', kind: 'default' });
+    this.#trim();
     const title = `Insolvenz: ${s.name} kann Zinsen nicht mehr bedienen – Anleihen werden zu ${nf(R * 100, 0)} % des Nennwerts abgewickelt. Keine Sanierung (${why}): Das Unternehmen wird abgewickelt und von der Börse genommen, die Aktionäre gehen leer aus.`;
     this.#news(s, title, -1, 'default');
     g.chronicle?.add?.(s.symbol, { kind: 'default', title: 'Zahlungsausfall – keine Sanierung', text: `Anleihen zu ${nf(R * 100, 0)} % des Nennwerts abgewickelt. ${why}.`, data: { recovery: R, liquidated: true } });

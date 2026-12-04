@@ -27,7 +27,7 @@ export class Corporate {
     this.lastTakeoverDay = saved?.lastTakeoverDay ?? 0;
   }
   get cfg() { return this.g.cfg; }
-  snapshot() { return { offers: this.offers, trials: this.trials, history: this.history.slice(0, 40), lastTakeoverDay: this.lastTakeoverDay }; }
+  snapshot() { return { offers: this.offers, trials: this.trials, history: this.history.slice(0, 60), lastTakeoverDay: this.lastTakeoverDay }; }
   stocks() { return [...this.g.stocks.values()].filter((s) => s.kind === 'stock' && !s.delisted); }
 
   /** Aufschlag auf den Fundamentalwert durch laufende Angebote/Studien (Erwartungswert) */

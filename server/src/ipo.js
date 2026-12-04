@@ -265,6 +265,8 @@ export class Ipo {
       pos.avgCost = (pos.avgCost * pos.qty + cost) / (pos.qty + got);
       pos.qty += got;
       acc.trades = (acc.trades ?? 0) + 1;
+      // Buchung wie ein Kauf: Journal, Steuer (Gebühr als Anschaffungsnebenkosten), Meldeschwellen
+      g.recordFill({ ts: g.clock.now(), owner: pid, account: acc.id, symbol: x.symbol, side: 'buy', qty: got, price: x.price, fee, realized: 0, kind: 'ipo' });
       g.markDirty(acc);
       x.allocated[pid] = got;
       g.achievements?.onEvent?.(acc, 'ipoSubscribed', { id: x.id, symbol: x.symbol, qty: got, price: x.price });
@@ -290,6 +292,7 @@ export class Ipo {
     Object.assign(s, { last: x.price, prevClose: x.price, close: x.price, open: x.price, high: x.price, low: x.price, refAuction: x.price, seeded: true });
     g.stocks.set(s.symbol, s);
     SECTOR_OF[s.symbol] = s.sector;
+    g.indices?.onListed?.(s.symbol);
     s.fv = g.econ.fv(s);
     s.fair = x.price * Math.exp(Math.log(s.fv / x.price) * 0.6);
     s.hDay = 2.5;          // erste Handelstage schwanken stärker

@@ -242,7 +242,7 @@ function journalHtml() {
   const j = S.journal;
   if (!j) return '<p class="muted">Lade Journal …</p>';
   const s = j.stats ?? {};
-  const KIND = { deriv: 'Hebelprodukt', derivExpiry: 'Fälligkeit', derivKO: 'Knock-out', derivSeason: 'Saisonende', trade: 'Trade', auction: 'Auktion', dividend: 'Dividende', fine: 'Bußgeld', borrow: 'Leihgebühr', admin: 'Spielleitung', liquidation: 'Zwangsglattstellung', fund: 'Clan-Fonds', fundfee: 'Fondsgebühr', fundclose: 'Fondsauflösung', tax: 'Steuer', tender: 'Andienung', delist: 'Börsenrückzug (Abfindung)', default: 'Anleihe ausgefallen (Restwert)', derivDelist: 'Abrechnung (Basiswert eingestellt)', split: 'Aktiensplit' };
+  const KIND = { deriv: 'Hebelprodukt', derivExpiry: 'Fälligkeit', derivKO: 'Knock-out', derivSeason: 'Saisonende', trade: 'Trade', auction: 'Auktion', evening: 'Abendhandel', ipo: 'Börsengang (Zuteilung)', dividend: 'Dividende', fine: 'Bußgeld', borrow: 'Leihgebühr', admin: 'Spielleitung', liquidation: 'Zwangsglattstellung', fund: 'Clan-Fonds', fundfee: 'Fondsgebühr', fundclose: 'Fondsauflösung', tax: 'Steuer', tender: 'Andienung', delist: 'Börsenrückzug (Abfindung)', default: 'Anleihe ausgefallen (Restwert)', derivDelist: 'Abrechnung (Basiswert eingestellt)', split: 'Aktiensplit' };
   const SIDE = { buy: '▲ Kauf', sell: '▼ Verkauf', fee: 'Gebühr', deposit: 'Einzahlung', withdraw: 'Belastung', invest: 'Fonds-Einzahlung', redeem: 'Fonds-Rückgabe', tax: 'Steuer einbehalten', taxrefund: 'Steuer erstattet' };
   return `<div class="kpis">
       <div><small>Geschlossene Trades</small><b>${int(s.closedTrades)}</b></div>
