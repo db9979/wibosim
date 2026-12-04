@@ -1488,3 +1488,12 @@ input[type=number]::-webkit-outer-spin-button, input[type=number]::-webkit-inner
 @media (pointer: fine) {
   #ticketCard .lim-tools .btn, #ticketCard .qty-quick .btn { min-height: calc(var(--ctl-h) + 2px); }
 }
+/* Orderticket „Erweitert“: Gültigkeit über die volle Breite, darunter Datum/Iceberg; Häkchen-Optionen als eigene Abschnitte */
+.adv-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 10px; align-items: end; }
+.adv-grid .adv-wide { grid-column: 1 / -1; }
+.adv-grid > .field[hidden] { display: none; }
+#fDate[hidden] + #fPeak { grid-column: 1 / -1; }
+.adv #fBracket, .adv #fOco { border-top: 1px solid var(--line); padding-top: 4px; margin-top: 2px; }
+.adv .check { margin: 8px 0; line-height: 1.35; }
+.adv .check > span { min-width: 0; }
+.adv summary { padding: 10px 0; }

@@ -3,6 +3,13 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.24.2', date: '2026-12-04', title: 'Orderticket „Erweitert“ aufgeräumt',
+    items: [
+      { type: 'besser', text: 'Im Orderticket unter „Erweitert“ steht die Gültigkeit jetzt über die volle Breite (nichts mehr abgeschnitten), darunter Datum und Iceberg auf einer Linie. Bracket und OCO sind eigene, abgetrennte Abschnitte; bei Bracket steht die Absicherung oben, Stop und Take-Profit darunter nebeneinander.' },
+      { type: 'fix', text: 'Die Beschriftungen „Bracket: Stop & Take-Profit anhängen“ und „OCO: Gegenstück anlegen“ brechen nicht mehr mitten auseinander.' },
+    ],
+  },
+  {
     version: '0.24.1', date: '2026-12-04', title: 'Einheitliche Felder im Orderticket',
     items: [
       { type: 'fix', text: 'Safari am Mac: Das Auswahlfeld „Ordertyp“ war flacher als die übrigen Felder, Zahlenfelder zeigten eigene Pfeile. Alle Auswahl- und Eingabefelder haben jetzt dieselbe Höhe und einen einheitlichen Pfeil – in jedem Browser.' },

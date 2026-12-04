@@ -792,21 +792,21 @@ function ticketHtml() {
         <button type="button" class="btn ghost small" data-qf="0.1">10 %</button><button type="button" class="btn ghost small" data-qf="0.25">25 %</button><button type="button" class="btn ghost small" data-qf="0.5">50 %</button><button type="button" class="btn ghost small" data-qf="1">Max</button>
       </div>
       <details id="adv" class="adv"><summary>Erweitert: Gültigkeit, Iceberg, Bracket, OCO</summary>
-        <div class="row2">
-          <div class="field" id="fTif"><label for="oTif">${gl('TIF', 'Gültigkeit')}</label><select id="oTif">${Object.entries(TIF).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></div>
+        <div class="adv-grid">
+          <div class="field adv-wide" id="fTif"><label for="oTif">${gl('TIF', 'Gültigkeit')}</label><select id="oTif">${Object.entries(TIF).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></div>
           <div class="field" id="fDate" hidden><label for="oDate">Gültig bis</label><input id="oDate" type="date"></div>
-          <div class="field" id="fPeak"><label for="oPeak">${gl('Iceberg')}: sichtbare Stück</label><input id="oPeak" type="number" min="1" step="1" placeholder="aus"></div>
+          <div class="field" id="fPeak"><label for="oPeak">${gl('Iceberg')} <span class="muted">(sichtbar)</span></label><input id="oPeak" type="number" min="1" step="1" placeholder="aus – z. B. 100"></div>
         </div>
         <div id="fBracket">
-          <label class="check"><input type="checkbox" id="oBracket"> ${gl('Bracket')}: Stop &amp; Take-Profit anhängen</label>
-          <div class="row3" id="bracketF" hidden>
-            <div class="field"><label for="oBKind">Absicherung</label><select id="oBKind"><option value="stop">Stop-Loss</option><option value="trailing">Trailing-Stop</option></select></div>
+          <label class="check"><input type="checkbox" id="oBracket"><span>${gl('Bracket')}: Stop &amp; Take-Profit anhängen</span></label>
+          <div class="adv-grid" id="bracketF" hidden>
+            <div class="field adv-wide"><label for="oBKind">Absicherung</label><select id="oBKind"><option value="stop">Stop-Loss</option><option value="trailing">Trailing-Stop</option></select></div>
             <div class="field"><label for="oBStop" id="oBStopLbl">Stop (€)</label><input id="oBStop" type="text" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" autocomplete="off" step="0.01" min="0"></div>
             <div class="field"><label for="oBTp">Take-Profit (€)</label><input id="oBTp" type="text" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" autocomplete="off" step="0.01" min="0"></div>
           </div>
         </div>
         <div id="fOco" hidden>
-          <label class="check"><input type="checkbox" id="oOco"> ${gl('OCO')}: Gegenstück anlegen</label>
+          <label class="check"><input type="checkbox" id="oOco"><span>${gl('OCO')}: Gegenstück anlegen</span></label>
           <div class="field" id="ocoF" hidden><label for="oOcoTrig" id="oOcoLbl">Take-Profit (€)</label><input id="oOcoTrig" type="text" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" autocomplete="off" step="0.01" min="0"></div>
         </div>
       </details>
