@@ -229,3 +229,26 @@ test('Börsentagebuch: Markdown mit Kennzahlen, Positionen, Rang und Orders', ()
   assert.match(empty.text, /noch nicht gewertet/);
   assert.match(empty.text, /Heute keine Ausführungen/);
 });
+
+test('Taby: echte Schemas und Antworten (reminders_create, notes_create, animations_play, Verpackung)', async () => {
+  const core = await import('../public/js/tabycore.js');
+  const rem = { type: 'object', properties: { subject: { type: 'string', minLength: 1, maxLength: 300 }, taskId: { type: 'string' },
+    remindAt: { type: 'object', properties: { localDate: { type: 'string' }, localTime: { type: 'string' }, timeZone: { type: 'string' }, offset: { type: 'string' } }, required: ['localDate', 'localTime', 'timeZone'] },
+    animationId: { type: 'string', enum: ['drink_water'] }, alarm: { type: 'boolean' } }, required: [], additionalProperties: false };
+  const r = core.fitArgs(rem, { title: 'WiBoSim: VOLT ≥ 90,00 €', text: 'Kursalarm ausgelöst.', due: '2026-12-04T19:15:00+01:00', tz: 'Europe/Berlin' });
+  assert.deepEqual(r, { subject: 'WiBoSim: VOLT ≥ 90,00 € – Kursalarm ausgelöst.', remindAt: { localDate: '2026-12-04', localTime: '19:15', timeZone: 'Europe/Berlin' } });
+  assert.ok(core.fitArgs(rem, { title: 'x'.repeat(280), text: 'y'.repeat(100) }).subject.length <= 300);
+  const notes = { type: 'object', properties: { body: { type: 'string', maxLength: 100000 }, picture: { type: 'string' } }, required: ['body'], additionalProperties: false };
+  assert.deepEqual(core.fitArgs(notes, { title: 'Börsentagebuch Tag 3', text: 'Depot 100.000 €' }), { body: '# Börsentagebuch Tag 3\n\nDepot 100.000 €' });
+  const play = { type: 'object', properties: { animationId: { type: 'string', enum: ['trophy'] }, target: { default: 'both', type: 'string' }, durationSeconds: { default: 8, type: 'integer' } }, required: ['animationId', 'target', 'durationSeconds'] };
+  assert.deepEqual(core.fitArgs(play, { id: 'trophy' }), { animationId: 'trophy', target: 'both', durationSeconds: 8 });
+  // Verpackung {status, data}
+  const wrap = (data) => ({ structuredContent: { status: 'success', data }, content: [{ type: 'text', text: JSON.stringify({ status: 'success', data }) }] });
+  const list = core.animationList(core.resultData(wrap({ animationIds: ['trophy', 'thumbs_up', 'disappointed', 'idle_01_loop'], targets: ['both'] })));
+  assert.equal(list.length, 4);
+  assert.equal(list[0].name, 'Pokal');
+  assert.deepEqual(core.pickAnimations(list), { fill: 'thumbs_up', ko: 'disappointed', rank: 'trophy' });
+  assert.equal(core.zoneOf(core.resultData(wrap({ now: '2026-12-04T18:06:15.036Z', localDate: '2026-12-04', timeZone: 'Europe/Berlin', weekStartsOn: 1 }))), 'Europe/Berlin');
+  const dev = core.resultData(wrap({ physical: { enabled: true, connection: 'connected', deviceName: 'Taby' } }));
+  assert.equal(dev.physical.connection, 'connected');
+});

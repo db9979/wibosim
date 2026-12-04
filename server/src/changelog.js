@@ -3,6 +3,13 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.30.2', date: '2026-12-04', title: 'Taby: Animationen, Erinnerungen und Notizen im echten Taby-Format',
+    items: [
+      { type: 'fix', text: 'Die Liste der Taby-Animationen blieb leer, und der Gerätestatus fehlte – Taby verpackt seine Antworten anders als erwartet. Jetzt erscheinen alle Animationen (mit deutschen Namen, wo es passt), passende werden vorgeschlagen (Daumen hoch, Enttäuscht, Pokal), und „Verbindung testen“ zeigt, ob das Taby-Gerät verbunden ist.' },
+      { type: 'fix', text: 'Erinnerungen kommen mit Datum, Uhrzeit und Zeitzone so an, wie Taby es verlangt; Kursalarme melden sich sofort (in einer Minute). Animationen werden auf App und Gerät gespielt, Notizen behalten ihre Überschrift.' },
+    ],
+  },
+  {
     version: '0.30.1', date: '2026-12-04', title: 'Taby: Kopplungscode wie im Terminal',
     items: [
       { type: 'besser', text: 'Der Taby-Kopplungscode wird im Profil wieder mit Bindestrich angezeigt (ABCD-EFGH), so wie ihn die Brücke im Terminal zeigt. Ob mit oder ohne Bindestrich eingegeben, spielt keine Rolle.' },

@@ -11,7 +11,7 @@ import { icon } from './icons.js';
 import { copyText } from './invite.js';
 import {
   DEFAULT_URL, FEATURES, ANIM_KINDS, ANIM_GAP_MS, McpClient, normPair, normUrl, fitArgs, resultData, resultText, animationList, pickAnimations,
-  createThrottle, createSentSet, zoneOf, alertReminder, koNear, koNearReminder, marginReminder, pickDates, dateReminder, journalNote,
+  createThrottle, createSentSet, zoneOf, isoInZone, alertReminder, koNear, koNearReminder, marginReminder, pickDates, dateReminder, journalNote,
 } from './tabycore.js';
 
 const BRIDGE_ORIGINS = ['https://wibosim.metaluna9.i234.me', 'http://192.168.178.21:8080'];   // Standard der Brücke
@@ -62,7 +62,10 @@ async function callTool(name, vals) {
 }
 async function remind(r) {
   if (!r || sent.has(r.id)) return;
-  await callTool('reminders_create', { title: r.title, text: r.text, due: r.due });
+  const zone = await timeZone();
+  // Sofort-Erinnerungen (Kursalarm …) bekommen „jetzt + 1 Minute“, damit Taby wirklich meldet
+  const due = r.due ?? isoInZone(Date.now() + 60_000, zone);
+  await callTool('reminders_create', { title: r.title, text: r.text, due, tz: zone });
   sent.add(r.id);
 }
 async function timeZone() {
@@ -248,8 +251,10 @@ export function bindTaby(root) {
       try {
         const res = await callTool('device_status', {});
         const d = resultData(res);
-        const c = d && typeof d === 'object' ? d.connected ?? d.online ?? d.deviceConnected ?? d.device_connected : undefined;
-        device = c === true ? `Gerät verbunden${d.device || d.name ? ` (${String(d.device ?? d.name).slice(0, 40)})` : ''}` : c === false ? 'Gerät nicht verbunden' : resultText(res).slice(0, 80);
+        const ph = d && typeof d === 'object' && d.physical && typeof d.physical === 'object' ? d.physical : null;
+        const c = ph ? ph.connection === 'connected' : d && typeof d === 'object' ? d.connected ?? d.online ?? d.deviceConnected ?? d.device_connected : undefined;
+        const nm = ph?.deviceName ?? d?.device ?? d?.name;
+        device = c === true ? `Gerät verbunden${nm ? ` (${String(nm).slice(0, 40)})` : ''}` : c === false ? 'Gerät nicht verbunden' : resultText(res).slice(0, 80);
       } catch (e) { device = `Gerätestatus: ${e.message}`; }
       cfg.paired = true;
       if (!was) cfg.on = { alerts: true, dates: true, anim: true, journal: true };

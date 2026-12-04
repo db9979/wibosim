@@ -140,9 +140,12 @@ export function resultText(res) {
 }
 /** Nutzdaten eines Werkzeug-Ergebnisses: structuredContent, sonst JSON im Text, sonst der Text */
 export function resultData(res) {
-  if (res?.structuredContent !== undefined) return res.structuredContent;
-  const t = resultText(res);
-  try { return JSON.parse(t); } catch { return t || null; }
+  let d;
+  if (res?.structuredContent !== undefined) d = res.structuredContent;
+  else { const t = resultText(res); try { d = JSON.parse(t); } catch { d = t || null; } }
+  // Taby verpackt Antworten als {status: 'success', data: {...}}
+  if (d && typeof d === 'object' && !Array.isArray(d) && typeof d.status === 'string' && d.data !== undefined) return d.data;
+  return d;
 }
 
 const SYN = {
@@ -158,31 +161,58 @@ const SYN = {
  */
 export function fitArgs(schema, vals) {
   const props = schema?.properties && typeof schema.properties === 'object' ? schema.properties : null;
-  const clean = Object.fromEntries(Object.entries(vals).filter(([, v]) => v !== undefined && v !== null && v !== ''));
+  const tz = vals.tz ?? null;
+  const clean = Object.fromEntries(Object.entries(vals).filter(([k, v]) => k !== 'tz' && v !== undefined && v !== null && v !== ''));
   if (!props || !Object.keys(props).length) return clean;
   const out = {};
   const used = new Set();
+  const where = {};
   for (const [k, v] of Object.entries(clean)) {
     const cand = [...(SYN[k] ?? []), k].find((n) => Object.hasOwn(props, n) && !used.has(n));
     if (!cand) continue;
     used.add(cand);
+    where[k] = cand;
     out[cand] = v;
   }
+  // Zeitpunkt als Objekt {localDate, localTime, timeZone} (so will es Taby)
+  if (where.due) {
+    const sp = props[where.due];
+    if (sp?.type === 'object' && sp.properties?.localDate && sp.properties?.localTime) {
+      const m = String(clean.due).match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/);
+      if (m) out[where.due] = { localDate: m[1], localTime: m[2], ...(sp.properties.timeZone ? { timeZone: tz || 'Europe/Berlin' } : {}) };
+      else delete out[where.due];
+    }
+  }
+  const lim = (n, v) => { const max = props[n]?.maxLength; return Number.isFinite(max) && v.length > max ? `${v.slice(0, max - 1)}…` : v; };
+  // nur ein Textfeld vorhanden: Titel und Text zusammenführen statt etwas wegzulassen
+  if (clean.title && clean.text && where.title && !where.text) out[where.title] = `${clean.title} – ${clean.text}`;
+  if (clean.title && clean.text && where.text && !where.title) out[where.text] = `# ${clean.title}\n\n${clean.text}`;
+  for (const n of Object.keys(out)) if (typeof out[n] === 'string') out[n] = lim(n, out[n]);
   // Pflichtfeld „Text“ ohne Gegenstück: Titel nehmen
-  for (const r of schema.required ?? []) if (!(r in out) && SYN.text.includes(r) && clean.title) out[r] = clean.title;
+  for (const r of schema.required ?? []) if (!(r in out) && SYN.text.includes(r) && clean.title) out[r] = lim(r, clean.title);
+  // übrige Pflichtfelder mit ihrem Vorgabewert füllen (z. B. target/durationSeconds bei Animationen)
+  for (const r of schema.required ?? []) if (!(r in out) && props[r]?.default !== undefined) out[r] = props[r].default;
   return out;
 }
 
 // ---------------------------------------------------------------- Animationen
+const ANIM_DE = {
+  trophy: 'Pokal', thumbs_up: 'Daumen hoch', wow: 'Wow', yeah: 'Yeah', confirmation: 'Bestätigt', task_completed: 'Erledigt',
+  perfect_day_01: 'Perfekter Tag 1', perfect_day_02: 'Perfekter Tag 2', perfect_day_03: 'Perfekter Tag 3', perfect_day_01_simple: 'Perfekter Tag (schlicht)',
+  disappointed: 'Enttäuscht', hello_disappointed: 'Enttäuscht winken', angry_01_loop: 'Wütend 1', angry_02_loop: 'Wütend 2', dizzy_loop: 'Schwindelig',
+  no: 'Nein', blush: 'Erröten', love_01: 'Herzen', boxing: 'Boxen', basketball_dunk: 'Korbleger', basketball_throw: 'Korbwurf', f1_car: 'Rennwagen',
+  flower_grow: 'Blume wächst', fishing_long: 'Angeln', day_planned: 'Tag geplant', review: 'Prüfen', searching_loop: 'Suchen',
+};
+const animName = (id) => ANIM_DE[id] ?? id.replace(/_(loop|in|\d+)$/g, '').replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 /** Liste aus animations_list vereinheitlichen → [{id, name, desc}] */
 export function animationList(data) {
-  const arr = Array.isArray(data) ? data : Array.isArray(data?.animations) ? data.animations : Array.isArray(data?.items) ? data.items : [];
-  return arr.map((a) => (typeof a === 'string' ? { id: a, name: a, desc: '' } : { id: String(a?.id ?? a?.name ?? ''), name: String(a?.name ?? a?.title ?? a?.id ?? ''), desc: String(a?.description ?? a?.desc ?? '') }))
+  const arr = Array.isArray(data) ? data : Array.isArray(data?.animations) ? data.animations : Array.isArray(data?.animationIds) ? data.animationIds : Array.isArray(data?.items) ? data.items : [];
+  return arr.map((a) => (typeof a === 'string' ? { id: a, name: animName(a), desc: '' } : { id: String(a?.id ?? a?.name ?? ''), name: String(a?.name ?? a?.title ?? a?.id ?? ''), desc: String(a?.description ?? a?.desc ?? '') }))
     .filter((a) => a.id).slice(0, 200);
 }
 const KEYS = {
-  fill: ['konfetti', 'confetti', 'erfolg', 'success', 'jubel', 'celebrat', 'party', 'feier', 'happy', 'freude', 'yay', 'coin', 'money', 'geld', 'check', 'ok', 'like', 'thumb', 'daumen'],
-  ko: ['traurig', 'sad', 'fehler', 'error', 'fail', 'verlust', 'alarm', 'warn', 'schock', 'shock', 'crash', 'explos', 'oops', 'cry', 'wein', 'angry', 'boom'],
+  fill: ['thumbs_up', 'yeah', 'wow', 'konfetti', 'confetti', 'erfolg', 'success', 'jubel', 'celebrat', 'party', 'feier', 'happy', 'freude', 'yay', 'coin', 'money', 'geld', 'check', 'ok', 'like', 'thumb', 'daumen'],
+  ko: ['disappointed', 'dizzy', 'traurig', 'sad', 'fehler', 'error', 'fail', 'verlust', 'alarm', 'warn', 'schock', 'shock', 'crash', 'explos', 'oops', 'cry', 'wein', 'angry', 'boom'],
   rank: ['pokal', 'trophy', 'sieg', 'win', 'aufstieg', 'rocket', 'rakete', 'star', 'stern', 'krone', 'crown', 'feuerwerk', 'firework', 'level', 'medal', 'medaille', 'champion'],
 };
 /** passende Animation je Anlass vorschlagen (Schlüsselwörter in id/Name/Beschreibung), sonst die erste */
