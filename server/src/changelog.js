@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.43.0', date: '2026-12-04', title: 'Erfolge rund ums Firmenleben und Datenpflege', items: [
+    { type: 'neu', text: 'Zwölf neue Erfolge im Abschnitt „Firmenleben“: zum Beispiel für Zuteilungen bei Börsengängen, einen Börsenneuling mit +50 %, eine Abfindung beim Rückzug von der Börse, den rechtzeitigen Ausstieg vor einer Insolvenz („Rettungsboot“) oder einen Leerverkauf auf eine Pleitefirma („Pleitegeier“).' },
+    { type: 'neu', text: 'Datenpflege für lange Laufzeiten: Nachts bei geschlossener Börse werden alte Tagesbalken zu Wochenbalken verdichtet, der Verlauf eingestellter Firmen ausgedünnt, alte Protokolle aufgeräumt und die Datenbankdatei verkleinert. Spieler-Journale, Steuer, Ranglisten und Erfolge bleiben immer erhalten.' },
+    { type: 'besser', text: 'Beim Speichern werden unveränderte Spielstandsteile übersprungen – deutlich weniger Schreiblast auf der SD-Karte.' },
+    { type: 'neu', text: 'Spielleitung: Übersicht der Datenbankgröße mit den größten Tabellen, letzter Wartungslauf, Knopf „Wartung jetzt“ und Einstellungen unter „Datenpflege“.' },
+  ] },
   { version: '0.42.0', date: '2026-12-04', title: 'Saisonrückblick', items: [
     { type: 'neu', text: 'Saisonrückblick: Zum Saisonende bekommt jeder Spieler eine persönliche Karte mit Rendite gegen den WIBO-10, Endplatz, Ranglistenverlauf, bestem Trade, größtem Fehlgriff, meistgehandelter Aktie und Erfolgen der Saison.' },
     { type: 'neu', text: 'Je nach Spielweise vergibt der Rückblick bis zu drei Titel, etwa „Ruhige Hand“, „Daytrader“ oder „Dividendenjäger“.' },

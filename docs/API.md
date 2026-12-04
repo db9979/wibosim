@@ -247,6 +247,8 @@ Hinweise: Ohne laufende Abstimmung ist `source` der Name des Parlaments, sonst d
 | POST | `/api/admin/newstest` | Body `{title, desc?}` → `{rules, llm\|null, llmMs, llmError, status}` (Probeauswertung) |
 | POST | `/api/admin/updatecheck` | sofort auf GitHub nach einer neueren Version sehen → `update` (siehe unten) |
 | GET | `/api/admin/marks` | Logo-Pool (Admin): `{day, lockDays, pool[{key, sector, status ('free'\|'used'\|'locked'), symbol, name, until, last, lastName}], firms[{symbol, name, sector, sectorName, mark, day}], sectors{Branche: {name, total, free}}}` |
+| GET | `/api/admin/upkeep` | Datenpflege (Admin): Datenbank-/WAL-/Sicherungsgröße, größte Tabellen, letzter Lauf, Einstellungen |
+| POST | `/api/admin/upkeep/run` | Wartung jetzt (Admin, Audit) → `{run, view}` |
 
 `GET /api/info` und die `hello`-Nachricht enthalten zusätzlich `version`. Die Admin-Übersicht enthält
 `version`, `update {latest, latestDate, latestMessage, available, checkedAt, error}` und
