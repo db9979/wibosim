@@ -132,6 +132,7 @@ export async function testMail(to) {
 const CATEGORY = {
   battle: ['Battle', 'Battles und Herausforderungen'], season: ['Saisonabschluss', 'Saisonergebnisse'],
   achievements: ['Erfolg freigeschaltet', 'Erfolge'], margin: ['Risikohinweis · Margin', 'Margin-Warnungen'],
+  messages: ['Nachricht', 'Neue Nachrichten von Spielern'],
 };
 export function notify(player, category, subject, text) {
   if (!player?.email || !player.notify?.[category]) return;

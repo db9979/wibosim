@@ -6,6 +6,7 @@ import { esc, $, int, num, pct, chg, ago, when, dateY, patch, player, meter, kiB
 import { icon } from './icons.js';
 import { logo } from './logos.js';
 import { inviteCardHtml, loadInvites } from './invite.js';
+import { openDmWith } from './inbox.js';
 
 let navigate = () => {};
 const threads = new Map(); // target -> comments[]
@@ -76,7 +77,7 @@ const KIND_ICON = { welcome: 'sparkles', achievement: 'medal', quest: 'check-cir
 /** Kurzvorschau für die Community-Seite: die neuesten Meldungen, alles Weitere im Posteingang */
 function inboxHtml() {
   const items = (S.inbox.items ?? []).filter((i) => !i.arch);
-  const n = S.inbox.unread ?? 0;
+  const n = (S.inbox.unread ?? 0) + (S.dms?.unread ?? 0);
   if (!items.length) return '<p class="muted">Keine Benachrichtigungen.</p>';
   return `<p class="small">${n ? `<b>${int(n)} ungelesen</b>` : 'Alles gelesen.'}</p><ul class="inbox inbox-mini">${items.slice(0, 5).map((i) => `<li class="${i.read ? '' : 'unread'}"><span class="ic">${i.action?.symbol ? logo(i.action.symbol, { size: 20 }) : icon(KIND_ICON[i.kind] ?? 'info', { size: 18 })}</span>
     <div><div class="meta"><b>${esc(i.title)}</b><span>${ago(i.ts)}</span></div>${i.text ? `<p class="small">${esc(i.text)}</p>` : ''}</div></li>`).join('')}</ul>
@@ -103,7 +104,7 @@ export function onInboxItem(m) {
 }
 
 function renderBell() {
-  const n = S.inbox.unread ?? 0;
+  const n = (S.inbox.unread ?? 0) + (S.dms?.unread ?? 0);
   const c = $('#bellCount');
   c.hidden = !n;
   c.textContent = n > 99 ? '99+' : String(n);
@@ -138,12 +139,15 @@ export async function openProfile(name) {
       <div class="ach-row">${(p.achievements ?? []).map((a) => `<span class="ach-chip" title="${esc(a.desc)}">${icon(a.icon)} ${esc(a.title)}</span>`).join('') || '<span class="muted">noch keine</span>'}</div>
       ${!p.me && loggedIn() ? `<div class="dlg-actions">
         <button type="button" class="btn ghost" data-pf="${p.following ? 'unfollow' : 'follow'}">${p.following ? 'Nicht mehr folgen' : 'Folgen'}</button>
-        <button type="button" class="btn" data-pf="challenge">Zum Battle herausfordern</button></div>` : ''}`,
+        ${p.dm && !p.rival ? (p.dm.can ? '<button type="button" class="btn ghost" data-pf="dm">Nachricht schreiben</button>' : '') : ''}
+        <button type="button" class="btn" data-pf="challenge">Zum Battle herausfordern</button></div>
+        ${p.dm && !p.rival && !p.dm.can ? `<p class="muted small">${icon('lock', { size: 14 })} ${esc(p.dm.why ?? 'Keine Nachrichten möglich')}${/nur Nachrichten von Freunden/.test(p.dm.why ?? '') ? `. Sobald ${esc(p.name)} dir folgt oder ihr im selben Clan seid, könnt ihr schreiben – und ${esc(p.name)} kann dir jederzeit zuerst schreiben.` : ''}</p>` : ''}` : ''}`,
     { label: `Profil ${p.name}`, cls: 'profile-modal' });
     el.addEventListener('click', async (e) => {
       const b = e.target.closest('[data-pf]');
       if (!b) return;
       if (b.dataset.pf === 'challenge') { close(); navigate('battles', { challenge: p.name }); return; }
+      if (b.dataset.pf === 'dm') { close(); openDmWith(p.name, navigate); return; }
       try {
         const res = await request(b.dataset.pf, { name: p.name });
         S.friends = res.friends; changed('friends');
@@ -200,7 +204,7 @@ export function initSocial(nav) {
     if (!name) return;
     try { S.friends = (await request('follow', { name })).friends; changed('friends'); toast(`Du folgst jetzt ${name}.`, 'ok'); } catch (err) { toast(err.message, 'err'); }
   });
-  sub('inbox profile', renderBell);
+  sub('inbox profile dms', renderBell);
   sub('friends invites', () => { if (S.view === 'community') renderCommunity(); });
 }
 

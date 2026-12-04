@@ -83,7 +83,7 @@ export function paintCounts() {
   for (const b of $$('#v-mehr .more-item[data-view]')) setBadge(b, pv[b.dataset.view], 'offen');
   // Punkt am „Mehr“-Knopf nur noch für ungelesene Meldungen, wenn dort keine Zahl steht
   const md = $('#moreDot');
-  if (md) md.hidden = !(S.inbox?.unread) || !!sum(pv, MORE_VIEWS).n;
+  if (md) md.hidden = !((S.inbox?.unread ?? 0) + (S.dms?.unread ?? 0)) || !!sum(pv, MORE_VIEWS).n;
 }
 
 // ================================================================ Ansicht
@@ -230,7 +230,7 @@ export function initToday(nav) {
     }
   });
   on('todo', (m) => { S.todo = m.todo; changed('todo'); });
-  sub('todo profile inbox', () => { paintCounts(); if (S.view === 'heute') render(); });
+  sub('todo profile inbox dms', () => { paintCounts(); if (S.view === 'heute') render(); });
   sub('portfolio', () => { if (S.view === 'heute') patch($('#tdHead'), headHtml()); });
   let lastPhase = null;
   sub('market', () => {

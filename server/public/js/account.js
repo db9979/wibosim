@@ -1,5 +1,6 @@
 // Konto: Anmeldung/Registrierung, Profil-Einstellungen (E-Mail, Benachrichtigungen, Passwort), Abmelden, Admin-Einrichtung.
-import { S, changed } from './state.js';
+import { S, changed, sub } from './state.js';
+import { POLICY_LABEL } from './dm.js';
 import { api, request, setToken, getToken, trail } from './net.js';
 import { toast, openModal, closeAllModals } from './ui.js';
 import { esc, $, int, num, store, timeS } from './util.js';
@@ -91,7 +92,7 @@ const ACT_LABEL = {
   agmVote: 'Stimme in der Hauptversammlung', predictTip: 'Tipp abgegeben', vote: 'Stimme im Parlament', electionVote: 'Wahlstimme', noConfidenceVote: 'Misstrauensvotum',
   propose: 'Vorlage eingebracht', cosign: 'Vorlage mitgezeichnet', withdrawBill: 'Vorlage zurückgezogen', partyFound: 'Partei gegründet', partyJoin: 'Partei beigetreten',
   partyLeave: 'Partei verlassen', lobby: 'Parteispende', challenge: 'Battle-Herausforderung', respond: 'Battle-Einladung beantwortet', rematch: 'Revanche angefragt',
-  queue: 'Battle-Suche gestartet', queueLeave: 'Battle-Suche beendet', spectate: 'Battle zuschauen', alertAdd: 'Kursalarm gesetzt', alertEdit: 'Kursalarm geändert', alertDel: 'Kursalarm gelöscht',
+  queue: 'Battle-Suche gestartet', queueLeave: 'Battle-Suche beendet', spectate: 'Battle zuschauen', alertAdd: 'Kursalarm gesetzt', alertEdit: 'Kursalarm geändert', alertDel: 'Kursalarm gelöscht', dmSend: 'Nachricht gesendet', dmAct: 'Unterhaltung bearbeitet', dmBlock: 'Spieler blockiert', dmUnblock: 'Blockierung aufgehoben', dmPolicy: 'Nachrichten-Einstellung geändert', dmReport: 'Nachricht gemeldet', inboxAct: 'Posteingang bearbeitet',
   watch: 'Watchlist geändert', analysisPost: 'Analyse veröffentlicht', analysisLike: 'Analyse bewertet', comment: 'Kommentar geschrieben', follow: 'Spieler gefolgt',
   unfollow: 'Spieler entfolgt', read: 'Meldungen gelesen', claimAdmin: 'Admin eingerichtet', clanCreate: 'Clan gegründet', clanJoin: 'Clan beigetreten',
   clanDecline: 'Clan-Einladung abgelehnt', clanLeave: 'Clan verlassen', clanKick: 'Clan-Mitglied entfernt', clanInvite: 'Clan-Einladung gesendet',
@@ -119,11 +120,21 @@ function trailHtml() {
     <span>${esc(trailText(e))}${!e.ok && e.err ? `<span class="why">${esc(e.err)}</span>` : ''}</span></li>`).join('')}</ul>`;
 }
 
+// Einstellungen offen und Nachrichten-Stand ändert sich (z. B. Blockierung aufgehoben): Abschnitt neu zeichnen
+sub('dms', () => { const f = document.querySelector('#sDm'); if (f) f.innerHTML = `<legend>Nachrichten von Spielern</legend>${dmSettingsHtml()}`; });
+
+function dmSettingsHtml() {
+  const d = S.dms ?? {}, pol = d.policy ?? 'friends';
+  return `<p class="muted small">Wer darf dir schreiben? Antworten auf Unterhaltungen, die du selbst beginnst, sind immer möglich.</p>
+    ${Object.entries(POLICY_LABEL).map(([k, v]) => `<label class="check"><input type="radio" name="sDmPol" value="${k}" ${pol === k ? 'checked' : ''}> ${esc(v)}${k === 'friends' ? ' <span class="muted small">(wer dir folgt oder in deinem Clan ist)</span>' : ''}</label>`).join('')}
+    ${d.blocks?.length ? `<p class="small"><b>Blockiert:</b></p><ul class="plain dm-blocks">${d.blocks.map((n) => `<li>${esc(n)} <button type="button" class="btn ghost small" data-dm="unblock" data-with="${esc(n)}">Aufheben</button></li>`).join('')}</ul>` : '<p class="muted small">Du hast niemanden blockiert.</p>'}`;
+}
+
 export function openSettings() {
   const p = S.profile;
   if (!p) { openAuth(); return; }
   const n = p.notify ?? {};
-  const NOTI = { battle: 'Battle-Einladungen & -Ergebnisse', season: 'Saisonende & Rückblick', achievements: 'Neue Erfolge', margin: 'Margin-Warnungen & Margin Call', morning: 'Morgenbriefing (vor Börsenöffnung)', daily: 'Tagesbericht (nach Handelsschluss)' };
+  const NOTI = { battle: 'Battle-Einladungen & -Ergebnisse', season: 'Saisonende & Rückblick', achievements: 'Neue Erfolge', margin: 'Margin-Warnungen & Margin Call', morning: 'Morgenbriefing (vor Börsenöffnung)', daily: 'Tagesbericht (nach Handelsschluss)', messages: 'Neue Nachrichten von Spielern (wenn du nicht online bist)' };
   const canNotify = 'Notification' in window;
   const { el, close } = openModal(`
     <h2>Profil &amp; Einstellungen</h2>
@@ -133,6 +144,7 @@ export function openSettings() {
       <fieldset><legend>E-Mail-Benachrichtigungen ${S.info && !S.info.mailEnabled ? '<span class="muted small">(Mailversand derzeit nicht eingerichtet)</span>' : ''}</legend>
         ${Object.entries(NOTI).map(([k, v]) => `<label class="check"><input type="checkbox" data-notify="${k}" ${n[k] ? 'checked' : ''}> ${esc(v)}</label>`).join('')}
       </fieldset>
+      <fieldset id="sDm"><legend>Nachrichten von Spielern</legend>${dmSettingsHtml()}</fieldset>
       <fieldset><legend>Im Browser</legend>
         <label class="check"><input type="checkbox" id="sBrowser" ${canNotify && store.get('browserNotify', false) && Notification.permission === 'granted' ? 'checked' : ''} ${canNotify ? '' : 'disabled'}> Browser-Benachrichtigungen, wenn WiBoSim im Hintergrund ist${canNotify ? '' : ' (nicht unterstützt)'}</label>
         <label class="check"><input type="checkbox" id="sSimple" ${S.simple ? 'checked' : ''}> Einsteiger-Modus (fortgeschrittene Orderarten ausblenden)</label>
@@ -192,6 +204,10 @@ export function openSettings() {
         close();
       } catch (ex) { el.querySelector('#setErr').textContent = ex.message; }
     }
+  });
+  el.addEventListener('change', async (e) => {
+    if (e.target.name !== 'sDmPol') return;
+    try { const r = await request('dmPolicy', { policy: e.target.value }); S.dms = r.dms; changed('dms'); toast(`Dir schreiben dürfen jetzt: ${POLICY_LABEL[r.dms.policy]}.`, 'ok'); } catch (err) { toast(err.message, 'err'); }
   });
   el.querySelector('#setForm').addEventListener('submit', async (e) => {
     e.preventDefault();

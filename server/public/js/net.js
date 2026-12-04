@@ -133,12 +133,12 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 let humanInputs = 0;
 for (const t of ['pointerdown', 'keydown', 'touchstart']) addEventListener(t, (e) => { if (e.isTrusted) humanInputs++; }, { capture: true, passive: true });
 const WATCHED = new Set(['order', 'cancel', 'cancelAll', 'tender', 'ipoSubscribe', 'agmVote', 'predictTip', 'vote', 'electionVote',
-  'challenge', 'respond', 'rematch', 'queue', 'alertAdd', 'analysisPost', 'analysisLike', 'comment', 'follow', 'lobby', 'derivOrder']);
+  'challenge', 'respond', 'rematch', 'queue', 'alertAdd', 'analysisPost', 'analysisLike', 'comment', 'follow', 'lobby', 'derivOrder', 'dmSend']);
 
 // Reine Abfragen (wie READ_ONLY am Server) und Verbindungsverwaltung: binden sich nicht an Buttons
 const READS = new Set(['portfolio', 'journal', 'company', 'curve', 'candles', 'calendar', 'briefing', 'leaderboard', 'regulator',
   'parliament', 'government', 'battles', 'liveBattles', 'quests', 'league', 'inbox', 'profile', 'friends', 'comments', 'clans', 'clan',
-  'tournaments', 'me', 'ipoList', 'agmList', 'predictList', 'plan', 'analyses', 'population', 'todo', 'derivs', 'derivQuote', 'auth', 'logout', 'subscribe', 'humanCheck', 'clientEnv', 'ping']);
+  'tournaments', 'me', 'ipoList', 'agmList', 'predictList', 'plan', 'analyses', 'population', 'todo', 'derivs', 'derivQuote', 'dmList', 'dmThread', 'auth', 'logout', 'subscribe', 'humanCheck', 'clientEnv', 'ping']);
 const ORDERISH = new Set(['order', 'cancel', 'cancelAll', 'derivOrder']);
 
 /**

@@ -85,7 +85,7 @@ function renderMore() {
   ];
   $('#v-mehr').innerHTML = `<div class="page"><div class="more-grid">
     ${items.map(([v, i, t]) => `<button type="button" class="more-item" data-act="view" data-view="${v}">${icon(i, { cls: 'more-ic' })}${esc(t)}</button>`).join('')}
-    ${loggedIn() ? `<button type="button" class="more-item" data-act="inbox">${icon('inbox', { cls: 'more-ic' })}Posteingang${S.inbox.unread ? ` (${int(S.inbox.unread)})` : ''}</button>
+    ${loggedIn() ? `<button type="button" class="more-item" data-act="inbox">${icon('inbox', { cls: 'more-ic' })}Posteingang${S.inbox.unread + (S.dms?.unread ?? 0) ? ` (${int(S.inbox.unread + (S.dms?.unread ?? 0))})` : ''}</button>
       <button type="button" class="more-item" data-act="user">${icon('gear', { cls: 'more-ic' })}Profil &amp; Einstellungen</button>
       <button type="button" class="more-item" data-act="tutorial">${icon('cap', { cls: 'more-ic' })}Einführung</button>
       <button type="button" class="more-item more-logout" data-act="logout">${icon('logout', { cls: 'more-ic' })}Abmelden</button>`
@@ -205,17 +205,17 @@ function applyAuth(r) {
   S.portfolio = r.portfolio; S.battlePortfolio = r.battlePortfolio; S.battle = r.battle; S.fundPortfolio = r.fundPortfolio ?? null;
   if (r.parliament) mergeParliament(r.parliament, true);
   if (r.government) mergeGovernment(r.government, true);
-  S.battles = r.battles; S.quests = r.quests; S.inbox = r.inbox ?? { items: [], unread: 0 }; S.todo = r.todo ?? null;
-  changed('profile', 'portfolio', 'battles', 'quests', 'inbox', 'parliament', 'government', 'todo');
+  S.battles = r.battles; S.quests = r.quests; S.inbox = r.inbox ?? { items: [], unread: 0 }; S.dms = r.dms ?? { convs: [], unread: 0, policy: 'friends', blocks: [] }; S.todo = r.todo ?? null;
+  changed('profile', 'portfolio', 'battles', 'quests', 'inbox', 'dms', 'parliament', 'government', 'todo');
   renderUser();
   go(S.view, { keepScroll: true });
 }
 
 function loggedOut() {
   S.profile = null; S.portfolio = null; S.battlePortfolio = null; S.battle = null; S.battles = null; S.quests = null; S.fundPortfolio = null; S.clan = null;
-  S.league = null; S.friends = null; S.journal = null; S.inbox = { items: [], unread: 0 }; S.account = 'main'; S.todo = null;
+  S.league = null; S.friends = null; S.journal = null; S.inbox = { items: [], unread: 0 }; S.dms = { convs: [], unread: 0, policy: 'friends', blocks: [] }; S.account = 'main'; S.todo = null;
   if (S.government) S.government = { ...S.government, me: null };
-  changed('profile', 'portfolio', 'inbox', 'battles', 'quests', 'government', 'todo');
+  changed('profile', 'portfolio', 'inbox', 'dms', 'battles', 'quests', 'government', 'todo');
   renderUser();
   go(S.view, { keepScroll: true });
   if (!getToken()) splashAfterLogout();
@@ -399,7 +399,7 @@ async function main() {
   initTaby();
   sub('tutorial', () => runTour());
   sub('profile', () => { renderUser(); if (S.view === 'mehr') renderMore(); });
-  sub('inbox', () => { if (S.view === 'mehr') renderMore(); });
+  sub('inbox dms', () => { if (S.view === 'mehr') renderMore(); });
   sub('account', () => { tradeHooks.updateTicket(); tradeHooks.renderMarketList(); });
   try { S.info = await api('/api/info', { auth: false }); } catch (e) { toast(e.message, 'err'); }
   wire();

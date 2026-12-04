@@ -35,6 +35,13 @@ const SCHEMA = `
     orders INTEGER NOT NULL DEFAULT 0, season_used INTEGER, revoked INTEGER);
   CREATE INDEX IF NOT EXISTS api_keys_player ON api_keys(player);
   CREATE TABLE IF NOT EXISTS energy_cache (key TEXT PRIMARY KEY, ts INTEGER NOT NULL, body TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS dms (id INTEGER PRIMARY KEY AUTOINCREMENT, conv TEXT NOT NULL, ts INTEGER NOT NULL,
+    sender TEXT NOT NULL, recipient TEXT NOT NULL, text TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0);
+  CREATE INDEX IF NOT EXISTS dms_conv ON dms(conv, id);
+  CREATE INDEX IF NOT EXISTS dms_sender ON dms(sender, ts);
+  CREATE INDEX IF NOT EXISTS dms_recipient ON dms(recipient, id);
+  CREATE TABLE IF NOT EXISTS dm_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, msg INTEGER NOT NULL,
+    reporter TEXT NOT NULL, reason TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0, outcome TEXT);
 `;
 
 /** Namensteil der Sicherung vor dem Neuaufsetzen der Börse (eigene Rotation) */
@@ -196,6 +203,44 @@ export class Store {
     return this.db.prepare('SELECT id, target, ts, player, name, text FROM comments WHERE deleted = 0 ORDER BY id DESC LIMIT ?').all(limit);
   }
   deleteComment(id) { this.db.prepare('UPDATE comments SET deleted = 1 WHERE id = ?').run(Number(id)); }
+
+  // Nachrichten zwischen Spielern (messages.js). conv = beide Spieler-IDs sortiert, mit „|“ verbunden.
+  addDm(m) { return Number(this.db.prepare('INSERT INTO dms (conv, ts, sender, recipient, text) VALUES (?,?,?,?,?)').run(m.conv, m.ts, m.sender, m.recipient, m.text).lastInsertRowid); }
+  dm(id) { return this.db.prepare('SELECT id, conv, ts, sender, recipient, text, deleted FROM dms WHERE id = ?').get(Number(id)) ?? null; }
+  /** Nachrichten einer Unterhaltung (neueste zuletzt), nur nach `after` */
+  dmThread(conv, after = 0, limit = 200) {
+    return this.db.prepare('SELECT id, ts, sender, recipient, text FROM dms WHERE conv = ? AND id > ? AND deleted = 0 ORDER BY id DESC LIMIT ?').all(conv, Number(after) || 0, limit).reverse();
+  }
+  /** Je Unterhaltung des Spielers: letzte Nachricht */
+  dmConvs(pid, limit = 100) {
+    return this.db.prepare(`SELECT d.id, d.conv, d.ts, d.sender, d.recipient, d.text FROM dms d JOIN (
+      SELECT conv, MAX(id) AS mid FROM dms WHERE (sender = ? OR recipient = ?) AND deleted = 0 GROUP BY conv) x ON d.id = x.mid ORDER BY d.id DESC LIMIT ?`).all(pid, pid, limit);
+  }
+  /** Ungelesene eingehende Nachrichten je Unterhaltung (id > gelesen bis) */
+  dmIncoming(pid, conv, after) {
+    return this.db.prepare('SELECT COUNT(*) AS n FROM dms WHERE conv = ? AND recipient = ? AND id > ? AND deleted = 0').get(conv, pid, Number(after) || 0).n;
+  }
+  dmCountSince(sender, ts) { return this.db.prepare('SELECT COUNT(*) AS n FROM dms WHERE sender = ? AND ts >= ?').get(sender, ts).n; }
+  dmConvsStartedSince(sender, ts) {
+    return this.db.prepare('SELECT COUNT(*) AS n FROM (SELECT conv, MIN(id) AS first FROM dms GROUP BY conv) f JOIN dms d ON d.id = f.first WHERE d.sender = ? AND d.ts >= ?').get(sender, ts).n;
+  }
+  /** Hat `from` in dieser Unterhaltung je geschrieben? (zählt als Zustimmung zu Antworten) */
+  dmHasSent(conv, from) { return !!this.db.prepare('SELECT 1 FROM dms WHERE conv = ? AND sender = ? LIMIT 1').get(conv, from); }
+  deleteDm(id) { this.db.prepare('UPDATE dms SET deleted = 1 WHERE id = ?').run(Number(id)); }
+  addDmReport(r) { return Number(this.db.prepare('INSERT INTO dm_reports (ts, msg, reporter, reason) VALUES (?,?,?,?)').run(r.ts, r.msg, r.reporter, r.reason).lastInsertRowid); }
+  dmReported(msg, reporter) { return !!this.db.prepare('SELECT 1 FROM dm_reports WHERE msg = ? AND reporter = ?').get(Number(msg), reporter); }
+  dmReports(open = true, limit = 100) {
+    return this.db.prepare(`SELECT r.id, r.ts, r.msg, r.reporter, r.reason, r.done, r.outcome, d.conv, d.ts AS msgTs, d.sender, d.recipient, d.text, d.deleted
+      FROM dm_reports r LEFT JOIN dms d ON d.id = r.msg WHERE r.done = ? ORDER BY r.id DESC LIMIT ?`).all(open ? 0 : 1, limit);
+  }
+  dmReport(id) { return this.db.prepare('SELECT id, msg, reporter, done FROM dm_reports WHERE id = ?').get(Number(id)) ?? null; }
+  closeDmReport(id, outcome) { this.db.prepare('UPDATE dm_reports SET done = 1, outcome = ? WHERE id = ?').run(String(outcome), Number(id)); }
+  /** Kontext für die Prüfung: Nachrichten rund um eine gemeldete */
+  dmContext(conv, id, n = 6) {
+    const before = this.db.prepare('SELECT id, ts, sender, text, deleted FROM dms WHERE conv = ? AND id <= ? ORDER BY id DESC LIMIT ?').all(conv, Number(id), n).reverse();
+    const after = this.db.prepare('SELECT id, ts, sender, text, deleted FROM dms WHERE conv = ? AND id > ? ORDER BY id LIMIT 2').all(conv, Number(id));
+    return [...before, ...after];
+  }
 
   // Zugangsschlüssel für KI-Agenten (MCP, apikeys.js): gespeichert wird nur der SHA-256-Hash, nie der Schlüssel selbst
   apiKeys() {

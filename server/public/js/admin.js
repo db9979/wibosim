@@ -937,8 +937,28 @@ async function controlAction(a) {
 }
 
 // ================================================================ Moderation & Protokoll
+// Gemeldete Nachrichten zwischen Spielern (privat – nur gemeldete sind hier sichtbar, mit etwas Kontext)
+let dmReports = null;
+async function loadDmReports() {
+  try { dmReports = (await api('/api/admin/dmreports')).list; } catch (e) { dmReports = []; toast(e.message, 'err'); }
+  const box = $('#dmReports');
+  if (box) box.innerHTML = dmReportsHtml();
+}
+function dmReportsHtml() {
+  if (!dmReports) return '<p class="muted pad">Lade …</p>';
+  if (!dmReports.length) return '<p class="muted pad">Keine offenen Meldungen.</p>';
+  return dmReports.map((r) => `<div class="dmr">
+    <p class="small"><b>${esc(r.reporter)}</b> meldet eine Nachricht von <b>${esc(r.sender ?? '–')}</b> an ${esc(r.recipient ?? '–')} · ${when(r.ts)}${r.reason ? ` · Grund: ${esc(r.reason)}` : ''}${r.senderMuted ? ' · <span class="down">Absender ist stummgeschaltet</span>' : ''}</p>
+    <ol class="dmr-ctx">${r.context.map((c) => `<li class="${c.reported ? 'hit' : ''}${c.deleted ? ' gone' : ''}"><span class="muted small">${when(c.ts)} · ${esc(c.from)}</span><span>${esc(c.text)}</span></li>`).join('')}</ol>
+    <div class="btn-row"><button type="button" class="btn ghost small" data-a="dmr" data-op="dismiss" data-id="${int(r.id)}">Unbedenklich</button>
+      <button type="button" class="btn sell small" data-a="dmr" data-op="delete" data-id="${int(r.id)}">Nachricht löschen</button>
+      <button type="button" class="btn sell small" data-a="dmr" data-op="mute" data-id="${int(r.id)}">Löschen + 24 h stummschalten</button></div></div>`).join('');
+}
+
 function moderationHtml() {
-  return `<div class="card"><h2 class="card-h">Neueste Kommentare</h2><div class="body flush scroll-x">
+  if (!dmReports) setTimeout(loadDmReports, 0);
+  return `<div class="card"><h2 class="card-h">Gemeldete Nachrichten <button type="button" class="btn ghost small" data-a="dmrReload">Neu laden</button></h2><div class="body" id="dmReports">${dmReportsHtml()}</div></div>
+  <div class="card"><h2 class="card-h">Neueste Kommentare</h2><div class="body flush scroll-x">
     ${ov.comments.length ? `<table><thead><tr><th>Zeit</th><th>Spieler</th><th>Thema</th><th>Text</th><th><span class="sr">Aktion</span></th></tr></thead><tbody>
       ${ov.comments.map((c) => `<tr><td>${when(c.ts)}</td><td>${esc(c.name)}</td><td>${esc(c.target)}</td><td>${esc(c.text)}</td><td><button type="button" class="btn sell small" data-a="deleteComment" data-id="${esc(c.id)}" data-name="${esc(c.name)}">Löschen</button></td></tr>`).join('')}</tbody></table>` : '<p class="muted pad">Keine Kommentare.</p>'}
   </div></div>
@@ -1123,6 +1143,10 @@ document.addEventListener('click', async (e) => {
   if (act === 'saveSettings') saveSettings();
   else if (act === 'resetSettings') render();
   else if (act === 'bugReload') loadBugs();
+  else if (act === 'dmrReload') { dmReports = null; loadDmReports(); }
+  else if (act === 'dmr') {
+    try { await api(`/api/admin/dmreports/${encodeURIComponent(a.dataset.id)}`, { method: 'POST', body: { action: a.dataset.op } }); toast({ dismiss: 'Als unbedenklich erledigt.', delete: 'Nachricht gelöscht.', mute: 'Nachricht gelöscht, Absender 24 h stummgeschaltet.' }[a.dataset.op], 'ok'); loadDmReports(); } catch (err) { toast(err.message, 'err'); }
+  }
   else if (act === 'botReload') loadBots();
   else if (['botOk', 'botWatch', 'botReset'].includes(act)) botAction(a);
   else if (act === 'keyRevoke') keyRevoke(a);

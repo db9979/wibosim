@@ -33,6 +33,7 @@ import { Regulator, VIOLATIONS } from './regulator.js';
 import { Battles } from './battles.js';
 import { Progress, levelOf, TIERS } from './progress.js';
 import { Social } from './social.js';
+import { Messages } from './messages.js';
 import { Invites } from './invites.js';
 import { Clubs } from './clubs.js';
 import { Tournaments } from './tournaments.js';
@@ -156,6 +157,7 @@ export class Game {
     this.bat = new Battles(this, meta.bat);
     this.prog = new Progress(this, meta.prog);
     this.social = new Social(this);
+    this.msgs = new Messages(this);
     this.invites = new Invites(this);
     this.clubs = new Clubs(this, meta.clubs);
     this.tour = new Tournaments(this, meta.tour);
@@ -224,7 +226,7 @@ export class Game {
     p.dividendCount ??= 0;
     p.votes ??= 0;
     p.notify ??= {};
-    for (const [k, v] of Object.entries({ battle: true, season: true, achievements: false, margin: true, morning: false, daily: false })) p.notify[k] ??= v;
+    for (const [k, v] of Object.entries({ battle: true, season: true, achievements: false, margin: true, morning: false, daily: false, messages: true })) p.notify[k] ??= v;
     p.battleStats ??= { w: 0, l: 0, d: 0 };
     p.achievements ??= [];
     p.elo ??= 1000;

@@ -15,6 +15,7 @@ export const S = {
   clan: null, clans: null, tournaments: null,
   battles: null, quests: null, league: null, friends: null, live: [],
   inbox: { items: [], unread: 0 },
+  dms: { convs: [], unread: 0, policy: 'friends', blocks: [] },   // Nachrichten zwischen Spielern (dm.js)
   calendar: null, briefing: null, journal: null, cases: null,
   ipo: null,               // Börsengänge (Zeichnung, Historie)
   agm: null,               // Hauptversammlungen

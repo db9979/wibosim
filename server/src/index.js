@@ -232,7 +232,7 @@ setInterval(() => { const now = Date.now(); for (const [k, b] of playerBuckets) 
 /** Nur lesende Aktionen – alle anderen sind gegen doppelte Zustellung derselben reqId geschützt */
 const READ_ONLY = new Set(['portfolio', 'journal', 'company', 'chart', 'curve', 'candles', 'calendar', 'briefing', 'leaderboard', 'regulator',
   'parliament', 'government', 'battles', 'liveBattles', 'quests', 'league', 'inbox', 'profile', 'friends', 'comments', 'clans', 'clan',
-  'tournaments', 'me', 'ipoList', 'agmList', 'predictList', 'plan', 'analyses', 'population', 'todo', 'derivs', 'derivQuote']);
+  'tournaments', 'me', 'ipoList', 'agmList', 'predictList', 'plan', 'analyses', 'population', 'todo', 'derivs', 'derivQuote', 'dmList', 'dmThread']);
 /** Während der Wartung (Neuaufsetzen der Börse) erlaubt: nur lesen, dazu An-/Abmelden und Prüfungen der Bot-Erkennung */
 const MAINT_OK = new Set(['clientEnv', 'humanCheck', 'read', 'todoHide', 'todoUnhide']);
 const maintBlocked = (name) => !!game.maintenance && !READ_ONLY.has(name) && !MAINT_OK.has(name);
@@ -320,6 +320,14 @@ const ACTIONS = {
   // Soziales
   inbox: (p) => ({ inbox: game.social.inbox(need(p)) }),
   read: (p, m) => ({ inbox: game.social.markRead(need(p), m.ids ?? 'all') }),
+  dmList: (p) => ({ dms: game.msgs.summary(need(p)) }),
+  dmThread: (p, m) => ({ thread: game.msgs.thread(need(p), m.with) }),
+  dmSend: (p, m) => ({ ...game.msgs.send(need(p), { to: m.to, text: m.text }), dms: game.msgs.summary(need(p)) }),
+  dmAct: (p, m) => ({ dms: game.msgs.act(need(p), m.with, m.op) }),
+  dmBlock: (p, m) => ({ dms: game.msgs.block(need(p), m.with) }),
+  dmUnblock: (p, m) => ({ dms: game.msgs.unblock(need(p), m.with) }),
+  dmPolicy: (p, m) => ({ dms: game.msgs.setPolicy(need(p), m.policy) }),
+  dmReport: (p, m) => game.msgs.report(need(p), m.id, m.reason),
   inboxAct: (p, m) => { const r = game.social.inboxAct(need(p), m.ids, m.op); return { inbox: { items: r.items, unread: r.unread }, n: r.n }; },
   profile: (p, m) => ({ profile: game.social.publicProfile(m.name, p) }),
   friends: (p) => ({ friends: game.social.friends(need(p)) }),
@@ -586,6 +594,14 @@ app.post('/api/admin/energy/fetch', admin, wrap(async (req) => {
   game.flush(true);
   return { energy: game.energy.adminView(), feed: energyFeed.statusView() };
 }));
+// Gemeldete Nachrichten zwischen Spielern: prüfen und entscheiden
+app.get('/api/admin/dmreports', admin, wrap((req) => ({ list: game.msgs.adminReports(req.query.done !== '1') })));
+app.post('/api/admin/dmreports/:id', admin, wrap((req) => {
+  const action = String(req.body?.action ?? '');
+  const r = game.msgs.adminResolve(req.params.id, action);
+  store.audit(req.player.name, 'dmReport', { id: Number(req.params.id), action });
+  return r;
+}));
 app.get('/api/admin/settings', admin, wrap(() => ({ ...publicSettings(), feedLive: feed?.statusView() ?? null })));
 app.put('/api/admin/settings', admin, wrap((req) => {
   const r = updateSettings(req.body ?? {});
@@ -760,7 +776,7 @@ wss.on('connection', (ws, req) => {
             todo,
             humanCheck: guard.status(pl).check,
             profile: game.profile(pl), ...portfolioMsg(pl), type: 'reply', parliament: game.pol.view(pl.id), government: game.gov.view(pl),
-            battles: game.bat.mine(pl.id), quests: game.prog.quests(pl), inbox: game.social.inbox(pl),
+            battles: game.bat.mine(pl.id), quests: game.prog.quests(pl), inbox: game.social.inbox(pl), dms: game.msgs.summary(pl),
           });
         }
         case 'logout': c.playerId = null; return reply(true, {});

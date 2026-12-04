@@ -3,6 +3,17 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.32.0', date: '2026-12-04', title: 'Nachrichten zwischen Spielern',
+    items: [
+      { type: 'neu', text: 'Im Posteingang gibt es den Ordner „Nachrichten“: Unterhaltungen mit anderen Spielern als Verlauf mit Sprechblasen, „Neue Nachricht“ mit Empfänger, Antworten direkt unten im Eingabefeld (Strg/Cmd+Enter sendet). Neue Nachrichten kommen sofort an – mit Hinweis, Zahl an der Glocke und im Ordner.' },
+      { type: 'neu', text: 'Im Profil eines Spielers gibt es den Knopf „Nachricht schreiben“. Geht das nicht, steht dort warum und wie es klappt.' },
+      { type: 'neu', text: 'Wer darf dir schreiben? Einstellbar unter Profil → Einstellungen: Alle Spieler, Nur Freunde & Clan (Voreinstellung: wer dir folgt oder in deinem Clan ist) oder Niemand. Auf Unterhaltungen, die du selbst begonnen hast, kann dein Gegenüber immer antworten.' },
+      { type: 'neu', text: 'Unterhaltungen lassen sich markieren, archivieren, löschen (nur bei dir) und durchsuchen. Spieler kannst du blockieren und einzelne Nachrichten melden – ein Admin prüft sie, kann sie entfernen und den Absender für 24 Stunden stummschalten.' },
+      { type: 'neu', text: 'Bist du offline, kann dich eine E-Mail über neue Nachrichten informieren (abschaltbar unter Benachrichtigungen).' },
+      { type: 'besser', text: 'Schutz vor Spam: Links sind in Nachrichten nicht erlaubt, und es gibt Obergrenzen für neue Unterhaltungen und Nachrichten pro Tag.' },
+    ],
+  },
+  {
     version: '0.31.0', date: '2026-12-04', title: 'Posteingang wie ein Mailprogramm',
     items: [
       { type: 'neu', text: 'Der Posteingang ist jetzt eine eigene Seite mit Ordnern: Alle, Ungelesen, Markiert, Markt & Kursalarme, Orders & Depot, Unternehmen, Politik, Battles & Soziales, Fortschritt, System und Archiv – jeweils mit Zahl der ungelesenen Meldungen. Die Glocke führt direkt dorthin.' },

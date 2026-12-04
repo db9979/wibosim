@@ -129,6 +129,8 @@ export class Social {
       following: !!viewer?.follows?.includes(o.id), me: viewer?.id === o.id,
       lastRecap: o.recap ?? null,
       rival: g.rivals?.info(o) ?? null,
+      // Nachrichten: darf der Betrachter schreiben? (Begründung, falls nicht)
+      dm: viewer && viewer.id !== o.id ? { can: g.msgs.canWrite(viewer, o), why: g.msgs.whyNot(viewer, o), blocked: !!viewer.blocks?.includes(o.id) } : null,
     };
   }
 
