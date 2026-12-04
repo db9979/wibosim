@@ -122,3 +122,56 @@ test('Market Making: veraltete Quotes werden nach einer Nachricht von informiert
   assert.ok(s.book.openOrdersOf(p.id).some((o) => o.side === 'buy'), 'das Kauflimit (jetzt unter dem Kurs) bleibt liegen');
   assert.ok(ask < s.fair * Math.exp(s.imp ?? 0), 'verkauft unter dem neuen fairen Kurs – Verlust durch adverse Selektion');
 });
+
+// ---------------------------------------------------------------- Langfrist-Drift (docs/BALANCING.md, Abschnitt 7)
+const { initFundamentals, dailyFundamentals } = await import('./fundamentals.js');
+const { createMacro } = await import('./world.js');
+function mulberry(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function withRandom(rand, fn) { const orig = Math.random; Math.random = rand; try { return fn(); } finally { Math.random = orig; } }
+const firm = () => { const s = { symbol: 'TEST', sector: 'industry', price: 50, shares: 1e8, growth: 0.03 }; s.fund = initFundamentals(s, 0, 0); return s; };
+
+test('Gewinnwarnung nimmt das Quartal nur vorweg – mit und ohne Warnung derselbe Gewinn', () => {
+  const Q = 21;
+  const run = (warn) => withRandom(mulberry(7), () => {
+    const s = firm(), f = s.fund, m = createMacro();
+    f.nextEarningsDay = 10;
+    f.pre = { surprise: -0.12, drift: 0, cutF: 1 };    // das Quartal steht schon fest: 12 % unter der Erwartung
+    if (!warn) f.warningIssued = true;                 // Warnung unterdrücken
+    const consBefore = f.consensus;
+    let warned = null;
+    for (let day = 7; day <= 10; day++) {
+      // mit Warnung: die Entscheidung am ersten Tag sicher auslösen (Zufall nur dafür festlegen)
+      if (warn && day === 7) { warned = withRandom(() => 0.01, () => dailyFundamentals(s, day, m, Q)).find((e) => e.kind === 'warning'); continue; }
+      dailyFundamentals(s, day, m, Q);
+    }
+    return { eps: f.quarters.at(-1).eps, consBefore, warned, surprise: f.quarters.at(-1).surprise };
+  });
+  const a = run(true), b = run(false);
+  assert.ok(a.warned, 'Warnung kam');
+  assert.ok(Math.abs(a.eps - b.eps) <= 0.011, `Gewinn mit Warnung ${a.eps} = ohne Warnung ${b.eps}`);
+  assert.ok(Math.abs(b.eps / b.consBefore - 0.88) < 0.02, 'Ergebnis = vorab feststehende Abweichung');
+  assert.ok(Math.abs(a.surprise) < Math.abs(b.surprise), 'nach der Warnung fällt die Überraschung am Zahlentag kleiner aus');
+});
+
+test('Konjunkturdelle in den Gewinnen bildet sich nach der Rezession zurück (keine dauerhafte Drift)', () => {
+  const Q = 21, years = 6, recYears = 1, runs = 150;
+  let sum = 0;
+  for (let i = 0; i < runs; i++) {
+    // gleiche Zufallsfolge für beide Pfade; Warnungen ändern den Gewinn nicht (Test oben) und sind hier ausgeblendet
+    const path = (recession) => withRandom(mulberry(1000 + i), () => {
+      const s = firm(), m = createMacro();
+      for (let day = 1; day <= years * 4 * Q; day++) {
+        const rec = recession && day <= recYears * 4 * Q;
+        m.regime = rec ? 'recession' : 'expansion'; m.gdp = rec ? -1 : 1;
+        s.fund.warningIssued = true;
+        dailyFundamentals(s, day, m, Q);
+      }
+      return Math.log(s.fund.consensus);
+    });
+    sum += path(true) - path(false);
+  }
+  const gap = sum / runs;
+  // ohne Rückkehr läge der Abstand bei rund −50 % (4 Quartale à ≈ −12 %); mit Rückkehr bleibt nach 5 Jahren nur ein kleiner Rest
+  assert.ok(gap > -0.06, `Gewinnniveau nach der Rezession ${(gap * 100).toFixed(1)} % unter dem Pfad ohne Rezession`);
+  assert.ok(gap < 0.03, `keine Überkompensation (${(gap * 100).toFixed(1)} %)`);
+});

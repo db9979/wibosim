@@ -11,7 +11,9 @@ const { settings } = await import('./settings.js');
 const { Store } = await import('./store.js');
 const { Game } = await import('./game.js');
 
-Object.assign(settings.game, { dayMs: 60_000, tickMs: 1000, rivalsEnabled: false, ipoEveryDays: 0, turboEvening: 0.25, eveningTrading: true });
+// Hauptversammlungen aus: eine angenommene Sonderdividende senkt am Ex-Tag auch den Vortagesschluss (exchange.js) –
+// hier geht es nur darum, dass der Abendkurs den Schlusskurs nicht ersetzt (sonst scheiterte der Test gelegentlich)
+Object.assign(settings.game, { dayMs: 60_000, tickMs: 1000, rivalsEnabled: false, ipoEveryDays: 0, turboEvening: 0.25, eveningTrading: true, agmEnabled: false });
 settings.news.enabled = false;
 
 function setup() {

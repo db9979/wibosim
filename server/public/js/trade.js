@@ -555,7 +555,7 @@ function lendingHtml(c) {
       ${meter(l.util, { label: 'Auslastung des Leihpools', cls: l.util > 0.9 ? 'hi' : l.util > 0.6 ? 'mid' : '' })}
     </div>
     <div>
-      <h3 class="h4">Orderfluss Vortag${fp ? ` (Handelstag ${int(fp.day)})` : ''}</h3>
+      <h3 class="h4">${gl('Orderfluss')} Vortag${fp ? ` (Handelstag ${int(fp.day)})` : ''}</h3>
       <p class="muted small">Anteile am Umsatz des Vortags – absichtlich kein Echtzeitsignal.</p>
       ${flow}
     </div>

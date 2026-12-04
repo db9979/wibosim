@@ -2,11 +2,16 @@
 // Bewertung: Fundamentalwert = erwarteter Jahresgewinn × KGV (Wachstum, Zinsniveau über „Duration“)
 //            × dauerhafte Politikeffekte × eingepreiste Erwartungen + aufgelaufene Dividende.
 import { SECTORS, NEUTRAL_RATE, TREND_GDP, INFL_TARGET } from './world.js';
-import { gauss, clamp, r2 } from './util.js';
+import { gauss, clamp, r2, rnd } from './util.js';
 
 const FIRMS = ['Bergmann & Co.', 'Nordbank Research', 'Alpenkapital', 'Hanse Securities', 'Main Equity', 'Isar Invest', 'Elbe Analytics', 'Rhein Capital'];
 const G_STAR = 0.03;    // langfristiges nominales Gewinnwachstum, auf das alle Firmen zulaufen
 const ERP = 0.06;       // Aktienrisikoprämie
+// Konjunkturabhängiger Teil der Gewinne (Margen im Auf- und Abschwung) kehrt zum Normalniveau zurück: Anteil je Quartal.
+// Ohne diese Rückkehr summierten sich Rezessions- und Kostendellen über viele Spieljahre dauerhaft auf (siehe docs/BALANCING.md).
+const CYC_REVERT = 0.15;
+// Gewinnwarnung: nur wenn das (schon feststehende) Quartal deutlich unter der Erwartung liegt; Chance je Tag der letzten drei Tage
+const WARN_BELOW = -0.04, WARN_P = 0.5;
 
 export function payoutOf(s) { return s.payout ?? SECTORS[s.sector].payout; }
 
@@ -59,9 +64,20 @@ export function initFundamentals(s, idx, day) {
     consensus: r2(q * (1 + s.growth / 4)),
     nextEarningsDay: day + 2 + (idx % 5),          // Berichtssaison: Firmen gestaffelt über eine Woche
     exDivDay: null, pendingDividend: 0, lastDividend: r2(q * payoutOf(s)), divAccStart: day,
+    cyc: 0,                                          // konjunkturbedingte Abweichung des Gewinns vom Normalniveau (log)
+    pre: null,                                       // kurz vor den Zahlen feststehendes Quartalsergebnis (für Gewinnwarnungen)
     policy: [],                                      // [{log, startDay, days, bill}] dauerhafte Politikeffekte
     analysts: null, warningIssued: false,
   };
+}
+
+/** Ergebnis des laufenden Quartals relativ zur Erwartung: Zufall + Konjunkturteil (drift) */
+function drawQuarter(s, macro) {
+  const sec = SECTORS[s.sector];
+  const infl = macro.inflation - INFL_TARGET;
+  const drift = sec.gdpSens * (macro.gdp - TREND_GDP) * 0.02 + (sec.pricing - sec.cost) * infl * 0.01
+    + (macro.sectorMood[s.sector] ?? 0) * 0.04 + (macro.regime === 'recession' ? -0.06 : 0);
+  return { surprise: clamp(gauss() * 0.04 + drift + 0.005, -0.4, 0.4), drift, cutF: 1 };
 }
 
 export function epsTTM(f) { return f.quarters.slice(-4).reduce((a, q) => a + q.eps, 0); }
@@ -116,26 +132,29 @@ export function dailyFundamentals(s, day, macro, quarterDays) {
     f.divAccStart = day;
   }
 
-  // Gewinnwarnung: kleine Chance kurz vor den Zahlen, wenn die Lage schlecht ist
+  // Das Quartal steht kurz vor den Zahlen im Unternehmen fest (Konjunktur, Inflation, Stimmung treiben die Abweichung).
+  // Eine Gewinnwarnung nimmt einen Teil dieser Abweichung vorweg – sie ist Information über das Quartal, kein zusätzlicher Verlust.
+  // (Früher kam die Warnung obendrauf: der Konsens sank, die Zahlen streuten danach wie immer um den gesenkten Konsens –
+  //  über viele Spieljahre kostete das den Index rund 8 % je Spieljahr.)
   const daysLeft = f.nextEarningsDay - day;
-  if (!f.warningIssued && daysLeft > 0 && daysLeft <= 3) {
-    const stress = -(macro.sectorMood[s.sector] ?? 0) - (macro.gdp - TREND_GDP) * sec.gdpSens * 0.3 + (macro.regime === 'recession' ? 0.3 : 0);
-    if (Math.random() < 0.03 + Math.max(0, stress) * 0.12) {
-      const cut = clamp(0.06 + Math.random() * 0.12, 0.05, 0.25);
-      f.consensus = r2(f.consensus * (1 - cut));
-      f.warningIssued = true;
-      out.push({ kind: 'warning', cut });
-    }
+  if (!f.pre && daysLeft <= 3) f.pre = drawQuarter(s, macro);
+  if (f.pre && !f.warningIssued && daysLeft > 0 && f.pre.surprise <= WARN_BELOW && Math.random() < WARN_P) {
+    const cut = clamp(-f.pre.surprise * rnd(0.7, 1), 0.04, 0.3);
+    f.consensus = r2(f.consensus * (1 - cut));
+    f.pre.cutF = (f.pre.cutF ?? 1) * (1 - cut);
+    f.warningIssued = true;
+    out.push({ kind: 'warning', cut });
   }
 
-  // Quartalszahlen: Konjunktur, Inflation (Preissetzungsmacht vs. Kosten) und Stimmung treiben die Überraschung
+  // Quartalszahlen
   if (day >= f.nextEarningsDay) {
+    const pre = f.pre ?? drawQuarter(s, macro);
+    f.pre = null;
     const infl = macro.inflation - INFL_TARGET;
-    const drift = sec.gdpSens * (macro.gdp - TREND_GDP) * 0.02 + (sec.pricing - sec.cost) * infl * 0.01
-      + (macro.sectorMood[s.sector] ?? 0) * 0.04 + (macro.regime === 'recession' ? -0.02 : 0);
-    const surprise = clamp(gauss() * 0.04 + drift + 0.005, -0.4, 0.4);
+    // Erwartung vor einer etwaigen Warnung: daran bemisst sich das Ergebnis; gemeldet wird die Überraschung ggü. dem aktuellen Konsens
     const est = f.consensus;
-    const eps = r2(est * (1 + surprise));
+    const eps = r2((est / (pre.cutF ?? 1)) * (1 + pre.surprise));
+    const surprise = est > 0 ? eps / est - 1 : 0;
     const n = f.quarters.length;
     const revenue = Math.round(((eps * s.shares) / 0.12 / 1e6) * (1 + gauss() * 0.02));
     const q = { label: `Q${(n % 4) + 1}/${Math.floor(n / 4) + 1}`, eps, est, surprise, revenue, day };
@@ -143,8 +162,15 @@ export function dailyFundamentals(s, day, macro, quarterDays) {
     if (f.quarters.length > 12) f.quarters.shift();
     f.g = f.g - 0.1 * (f.g - G_STAR);                                  // Wachstum läuft langfristig zurück
     const outlook = sec.gdpSens * (macro.gdp - TREND_GDP) * 0.005 + (sec.pricing - sec.cost) * infl * 0.003;
-    const guidance = clamp(gauss() * 0.025 + surprise * 0.3, -0.1, 0.1);
-    f.consensus = r2(Math.max(0.01, eps * (1 + f.g / 4 + guidance + outlook)));
+    const noise = gauss() * 0.025;
+    const guidance = clamp(noise + pre.surprise * 0.3, -0.1, 0.1);
+    // Konjunkturteil (log) fortschreiben: Abstand zum Pfad ohne Konjunktureinfluss (Überraschung, Nachhall in der Prognose,
+    // Ausblick). Analysten erwarten, dass sich davon CYC_REVERT je Quartal zurückbildet.
+    const base = (est / (pre.cutF ?? 1)) * (1 + pre.surprise - pre.drift) * (1 + f.g / 4 + clamp(noise + (pre.surprise - pre.drift) * 0.3, -0.1, 0.1));
+    const full = eps * (1 + f.g / 4 + guidance + outlook);
+    const cyc = (f.cyc ?? 0) + (base > 0 && full > 0 ? Math.log(full / base) : 0);
+    f.cyc = cyc * (1 - CYC_REVERT);
+    f.consensus = r2(Math.max(0.01, full * Math.exp(-CYC_REVERT * cyc)));
     f.nextEarningsDay = day + quarterDays;
     f.warningIssued = false;
     const div = r2(Math.max(0, eps) * payoutOf(s));
