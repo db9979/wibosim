@@ -5,6 +5,7 @@ import { SECTORS, stepMacro, releaseMacro, councilVote, cbExpectation, TREND_GDP
 import { initFundamentals, dailyFundamentals, updateAnalysts, fundamentalValue } from './fundamentals.js';
 import { startInstitutional } from './bots.js';
 import { runScript } from './scenarios.js';
+import { mentionsCrypto } from './newsanalysis.js';
 import { rnd, gauss, clamp, fmt } from './util.js';
 
 // Lieferketten: wer wen beliefert (Anteil, mit dem ein Schock beim Lieferanten bei den Abnehmern ankommt)
@@ -339,7 +340,9 @@ export class Economy {
     const affected = new Set();
     const sectorEff = {};    // zusätzliche Branchenwirkung aus Themen (log. Größe)
     const addSec = (sec, v) => { sectorEff[sec] = (sectorEff[sec] ?? 0) + v; };
-    const t = (x) => topics[x] ?? 0;
+    // Krypto direkt nur bei echtem Krypto-Bezug in der Überschrift (auch wenn ein Sprachmodell einem Marktbericht „crypto“ zuschreibt)
+    const cryptoStory = n.symbol === 'WIBC' || mentionsCrypto(n.title);
+    const t = (x) => (x === 'crypto' && !cryptoStory ? 0 : topics[x] ?? 0);
     // Themen → Branchen (klein, wirkt zusätzlich zur Stimmung)
     if (t('oil')) { addSec('energy', 0.012 * t('oil')); addSec('auto', -0.006 * t('oil')); addSec('industry', -0.004 * t('oil')); addSec('consumer', -0.003 * t('oil')); }
     if (t('rates')) { addSec('banks', 0.006 * t('rates')); addSec('tech', -0.008 * t('rates')); addSec('consumer', -0.003 * t('rates')); }
@@ -376,10 +379,11 @@ export class Economy {
     // Anleihen: höhere Zinsen/Inflation drücken den Kurs, Krisen treiben Anleger in sichere Staatsanleihen
     inst('WIB10', -0.008 * t('rates') - 0.006 * t('inflation') + 0.004 * t('risk') - 0.002 * t('growth'));
     inst('WIB2', -0.0025 * t('rates') - 0.0015 * t('inflation') + 0.001 * t('risk'));
-    // Krypto: eigenes Thema treibt den Hype, dazu Risikoappetit und Zinsen
+    // Krypto: eigenes Thema treibt den Hype (eine echte Bitcoin-Meldung bewegt den fiktiven WiboCoin um wenige Prozent,
+    // höchstens ±6 %; die großen Sprünge bleiben den Krypto-Ereignissen vorbehalten), dazu schwach Börsenstimmung und Zinsen
     const wibc = g.stocks.get('WIBC');
-    if (wibc && t('crypto')) { g.assets.hype(wibc, 0.12 * t('crypto') * scale / Math.max(0.001, k)); affected.add('WIBC'); }
-    inst('WIBC', 0.01 * n.sentiment - 0.01 * t('rates') - 0.004 * t('risk'));
+    if (wibc && t('crypto')) { g.assets.hype(wibc, clamp(0.05 * t('crypto') * scale / Math.max(0.001, k), -0.06, 0.06)); affected.add('WIBC'); }
+    inst('WIBC', 0.006 * n.sentiment - 0.01 * t('rates') - 0.004 * t('risk'));
     if (Math.abs(t('oil')) >= 0.6 && (a.strength ?? 0) >= 0.6 && !a.followUp) {
       const s = g.stocks.get('OEL');
       if (s) this.revalue(() => { s.asset.supply = (s.asset.supply ?? 0) + 0.015 * t('oil') * k; });

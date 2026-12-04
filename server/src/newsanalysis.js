@@ -89,14 +89,14 @@ const lex = (obj) => Object.entries(obj).map(([p, v]) => ({ ...compile(p), v }))
 // ------------------------------------------------------------ Wortlisten
 // Stimmung (Gewicht): nur Wörter, die für sich genommen gut oder schlecht sind – Richtungswörter wie „steigt“ zählen erst mit Thema
 const MOOD = lex({
-  'aufschwung*': 1.5, 'erholung*': 1, 'erholt*': 1, 'erfolg': 0.8, 'erfolgreich': 0.6, 'boom*': 1.2, 'rekordumsatz*': 1, 'rekordgewinn*': 1, 'rekordergebnis*': 1, 'rekordauftrag*': 1, 'durchbruch*': 1.2,
+  'aufschwung*': 1.5, 'erholung*': 1, '*erholung': 1, 'erholt*': 1, 'rally*': 0.8, '*rally': 0.8, 'aufwind': 0.8, 'greifen zu': 0.6, 'greift zu': 0.6, 'erfolg': 0.8, 'erfolgreich': 0.6, 'boom*': 1.2, 'rekordumsatz*': 1, 'rekordgewinn*': 1, 'rekordergebnis*': 1, 'rekordauftrag*': 1, 'durchbruch*': 1.2,
   'einigung*': 0.8, 'geeinigt': 0.8, 'einigen sich': 0.8, 'einigt sich': 0.8, 'entlastung*': 0.8, 'entlastet': 0.6, 'förderprogramm*': 0.6, 'investitionsoffensive': 1,
   'optimis*': 1, 'zuversicht*': 1, 'übertrifft': 1, 'übertroffen': 1, 'übertreffen': 1, 'gewinnsprung': 1.2, 'rückenwind': 0.8,
   'genehmig*': 0.5, 'zulassung': 0.5, 'investiert': 0.4, 'investieren': 0.4, 'investition*': 0.4, 'milliardeninvestition*': 0.8, 'milliardenauftrag*': 1.2, 'großauftrag*': 1, 'auftragsplus': 1, 'kaufprämie': 0.5,
   'wachstum': 0.8, 'wächst': 0.6, 'aufwärts*': 0.8, 'stabilisier*': 0.5, 'bessert*': 0.6, 'verbessert*': 0.6,
   'krise*': -1.2, '*krise': -1.2, 'rezession*': -1.5, 'einbruch*': -1.2, 'eingebrochen': -1.2, 'brechen ein': -1.2, 'bricht ein': -1.2,
   'insolvenz*': -1.5, 'pleite*': -1.5, 'streik*': -0.8, '*streik': -0.8, 'warnt': -0.6, 'warnung*': -0.6, 'gewinnwarnung*': -1.5,
-  'stellenabbau': -1.2, 'entlassung*': -1, 'sanktion*': -0.8, 'angst': -0.8, 'ängste': -0.8, 'sorge': -0.6, 'sorgen um': -0.6, 'sorgen vor': -0.6,
+  'stellenabbau': -1.2, 'entlassung*': -1, 'sanktion*': -0.8, 'angst': -0.8, '*angst': -0.8, 'belastet': -0.6, 'belasten': -0.6, 'unter druck': -0.8, 'ängste': -0.8, 'sorge': -0.6, 'sorgen um': -0.6, 'sorgen vor': -0.6,
   'besorgnis*': -0.6, 'schwäche*': -0.8, 'schwach*': -0.6, 'schwächelt': -0.8, 'flaute': -0.8, 'abschwung': -1.2, 'verlust*': -0.8, 'milliardenverlust*': -1.2,
   'enttäusch*': -1, 'pessimis*': -1, 'verunsicher*': -0.8, 'unsicherheit*': -0.6, 'skandal*': -0.8, 'betrug*': -0.8,
   'razzia': -0.6, 'rückruf*': -0.8, 'ruft zurück': -0.8, 'rufen zurück': -0.8, 'schleppend': -0.6, 'engpass*': -0.8, '*engpass': -0.8, 'lieferprobleme': -0.8, 'kurzarbeit': -0.8,
@@ -125,7 +125,7 @@ const DOWN = lex({
   'jahrestief': 1.2, 'mehrjahrestief': 1.2, 'abschwächung': 0.8, 'schwächer': 0.8, 'verliert': 1, 'verlieren': 1, 'verloren': 1,
   'kürzt': 1, 'kürzen': 1, 'gekürzt': 1, 'kürzung*': 1, 'drosselt': 1, 'drosseln': 1, 'gedrosselt': 1, 'abnahme': 1, 'nimmt ab': 1,
   'entspannt': 0.8, 'entspannung': 0.8, 'lockert': 0.8, 'lockerung*': 0.8, 'niedriger': 0.8, 'abwärts': 1, 'stagniert': 0.4,
-  'geht zurück': 1, 'gehen zurück': 1, 'ging zurück': 1, 'gingen zurück': 1, 'zurückgegangen': 1, 'trübt sich ein': 0.8, 'trüben sich ein': 0.8, 'eingetrübt': 0.8,
+  'unter druck': 0.8, 'geht zurück': 1, 'gehen zurück': 1, 'ging zurück': 1, 'gingen zurück': 1, 'zurückgegangen': 1, 'trübt sich ein': 0.8, 'trüben sich ein': 0.8, 'eingetrübt': 0.8,
 });
 
 // Themen: Muster → Thema; mit eigenem Vorzeichen (dir), sonst Richtung aus der Umgebung
@@ -201,7 +201,7 @@ const INTENSIFY = { deutlich: 1.5, stark: 1.4, kräftig: 1.5, massiv: 1.7, drast
 const SOFTEN = { leicht: 0.5, etwas: 0.6, moderat: 0.6, geringfügig: 0.4, minimal: 0.3, kaum: 0.3, vorerst: 0.8, womöglich: 0.6, möglicherweise: 0.6,
   könnte: 0.6, könnten: 0.6, erwartet: 0.8, offenbar: 0.8, gerüchte: 0.5, spekulation: 0.6, prüft: 0.6, erwägt: 0.6 };
 const ECON_ANCHORS = ['wirtschaft', 'markt', 'märkte', 'börse', 'aktie', 'konzern', 'unternehmen', 'firma', 'branche', 'prozent', '%', 'milliarde', 'million', 'euro', 'preis', 'kurs',
-  'konjunktur', 'inflation', 'zins', 'export', 'arbeitsmarkt', 'tarif', 'stellen', 'umsatz', 'gewinn', 'prognose'];
+  'konjunktur', 'inflation', 'zins', 'export', 'arbeitsmarkt', 'tarif', 'stellen', 'umsatz', 'gewinn', 'prognose', 'anleger', 'dax', 'rally', 'handel', 'investor'];
 // auch am Wortende eines Kompositums („Softwarekonzern“, „Autohersteller“)
 const ECON_ANCHORS_END = ['konzern', 'unternehmen', 'branche', 'hersteller', 'händler', 'industrie', 'wirtschaft', 'preise', 'aktie', 'aktien'];
 const isAnchor = (t) => ECON_ANCHORS.some((a) => t.startsWith(a)) || ECON_ANCHORS_END.some((a) => t.endsWith(a));
@@ -213,6 +213,12 @@ const KPI = lex({ 'prognose': 1, 'prognosen': 1, '*prognose': 1, 'jahresprognose
 // Nachgestellte Wörter, die das Vorangehende ins Gegenteil kehren: „Rezession abgewendet“, „Friedensgespräche gescheitert“
 const REVERSAL = new Set(['abgewendet', 'abgewandt', 'verhindert', 'gebannt', 'vermieden', 'ausgeräumt', 'gescheitert', 'scheitert', 'scheitern',
   'geplatzt', 'platzt', 'abgebrochen', 'gebrochen']);
+// Wendungen, die eine Bewegung abwürgen: „Erholung gerät ins Stocken“, „Rally verpufft“, „Aufschwung kommt zum Erliegen“.
+// Sie kehren das Bezugswort gedämpft um (eine stockende Erholung ist leicht negativ, kein Einbruch).
+const STALL = lex({ 'gerät ins stocken': 1, 'geraten ins stocken': 1, 'ins stocken': 1, 'stockt': 1, 'stocken': 1, 'stockende': 1, 'stockender': 1,
+  'verpufft': 1, 'verpuffen': 1, 'verpuffte': 1, 'zum erliegen': 1, 'erlahmt': 1, 'erlahmen': 1, 'ebbt ab': 1, 'ebben ab': 1,
+  'luft aus': 1, 'gestoppt': 1, 'ausgebremst': 1, 'gebremst': 1, 'endet': 1, 'vorbei': 1 });
+const STALL_DAMP = 0.6;
 // Beilegung eines Konflikts kehrt Krisen- und Zollthemen um: „Einigung im Zollstreit“, „Handelskrieg beigelegt“
 const RESOLVE = lex({ 'einigung*': 1, 'einigen sich': 1, 'einigt sich': 1, 'geeinigt': 1, 'beigelegt': 1, 'beilegung': 1, 'beendet': 1 });
 
@@ -268,6 +274,19 @@ function directionNear(toks, i, len, ups, downs) {
   return { dir: best.sgn * best.w * m.f * (m.neg ? -1 : 1), word: best.word, neg: m.neg, at: best.at, d: best.d };
 }
 
+/** Wird der Treffer bei i durch eine Wendung wie „gerät ins Stocken“ abgewürgt (danach im selben Satzteil, oder direkt davor: „stockende Erholung“)? */
+function stalled(toks, i, len, stalls) {
+  for (const s of stalls) {
+    if (s.i >= i + len) {
+      if (s.i - (i + len) > 4) continue;
+      let cut = false;
+      for (let k = i + len - 1; k < s.i; k++) if (toks.ends?.has(k)) cut = true;
+      if (!cut) return true;
+    } else if (s.i + s.len <= i && i - (s.i + s.len) <= 1 && ![...Array(i - s.i).keys()].some((k) => toks.ends?.has(s.i + k))) return true;
+  }
+  return false;
+}
+
 const clamp1 = (x) => Math.max(-1, Math.min(1, x));
 const DIR_LABEL = (v) => (v > 0 ? '↑' : '↓');
 
@@ -276,6 +295,7 @@ function analyzePart(text, weight, acc) {
   if (!toks.length) return;
   const ups = scan(toks, UP), downs = scan(toks, DOWN);
   const resolves = scan(toks, RESOLVE).filter((h) => !modifier(toks, h.i).neg);   // „keine Einigung“ zählt nicht
+  const stalls = scan(toks, STALL);
   const used = new Set();
   const dirTaken = {};   // je Thema: schon verwendete Richtungswörter (keine Doppelzählung „EZB … Leitzins … senkt“, „Euro steigt zum Dollar“)
 
@@ -313,6 +333,8 @@ function analyzePart(text, weight, acc) {
     if (meta.invert) dir = -dir;
     const rev = reversedAt(toks, h.i, h.len);
     if (rev >= 0) { dir = -dir; used.add(rev); }
+    const stall = stalled(toks, h.i, h.len, stalls);
+    if (stall) dir *= -STALL_DAMP;   // „Aufschwung gerät ins Stocken“
     let w = (meta.w ?? 1) * (meta.weak && !near ? 0.4 : 1) * m.f * weight;
     if (near && meta.dir === undefined) {
       const prev = taken.get(near.at);
@@ -325,7 +347,9 @@ function analyzePart(text, weight, acc) {
     if (meta.foreign && meta.t === 'rates') acc.topics.usd = (acc.topics.usd ?? 0) + dir * 0.6 * w;   // US-Zinsen stärken den Dollar
     acc.topics[meta.t] = (acc.topics[meta.t] ?? 0) + dir * w;
     for (let k = 0; k < h.len; k++) used.add(h.i + k);
-    acc.reasons.push(`${TOPICS[meta.t]} ${DIR_LABEL(dir)}${near ? ` („${toks.slice(h.i, h.i + h.len).join(' ')} … ${near.word}“)` : ` („${toks.slice(h.i, h.i + h.len).join(' ')}“)`}${m.neg || near?.neg || rev >= 0 ? ' · verneint' : ''}`);
+    // Das Richtungswort einer Krypto-Meldung („Bitcoin bricht ein“) ist keine Aussage über die Börse insgesamt
+    if (meta.t === 'crypto' && near) for (let k = 0; k < near.word.split(' ').length; k++) used.add(near.at + k);
+    acc.reasons.push(`${TOPICS[meta.t]} ${DIR_LABEL(dir)}${near ? ` („${toks.slice(h.i, h.i + h.len).join(' ')} … ${near.word}“)` : ` („${toks.slice(h.i, h.i + h.len).join(' ')}“)`}${m.neg || near?.neg || rev >= 0 ? ' · verneint' : ''}${stall ? ' · stockt' : ''}`);
   }
 
   // Unternehmenskennzahlen mit Richtung („senkt Prognose“, „Aktie steigt“)
@@ -346,11 +370,12 @@ function analyzePart(text, weight, acc) {
     const m = modifier(toks, h.i);
     const rev = reversedAt(toks, h.i, h.len);
     if (rev >= 0) { m.neg = !m.neg; used.add(rev); }
-    const v = h.e.v * m.f * (m.neg ? -0.7 : 1) * weight;
+    const stall = stalled(toks, h.i, h.len, stalls);
+    const v = h.e.v * m.f * (m.neg ? -0.7 : 1) * (stall ? -STALL_DAMP : 1) * weight;
     acc.mood += v;
     acc.hits++;
     for (let k = 0; k < h.len; k++) used.add(h.i + k);
-    acc.reasons.push(`„${toks.slice(h.i, h.i + h.len).join(' ')}“ ${v > 0 ? '+' : '−'}${m.neg ? ' (verneint)' : ''}`);
+    acc.reasons.push(`„${toks.slice(h.i, h.i + h.len).join(' ')}“ ${v > 0 ? '+' : '−'}${m.neg ? ' (verneint)' : ''}${stall ? (h.e.v > 0 ? ' (stockt)' : ' (endet)') : ''}`);
   }
 
   // Branchen
@@ -363,11 +388,27 @@ function analyzePart(text, weight, acc) {
   acc.surprise ||= toks.some((t) => t.startsWith('überrasch') || t.startsWith('unerwartet'));
 }
 
+// Echter Krypto-Bezug (Bitcoin, Kryptowährung, Coin, Blockchain …) – nur dann bewegt eine Meldung den WiboCoin direkt
+const CRYPTO_LEX = ['bitcoin*', 'krypto*', '*krypto*', 'coin', 'coins', '*coin', '*coins', 'blockchain*', 'ethereum', 'ether', 'btc', 'stablecoin*', 'wibocoin*', 'nft*'].map(compile);
+/** Nennt der Text Kryptowährungen? (auch in Bindestrich-Wörtern: „Krypto-Börse“, „Bitcoin-ETF“) */
+export function mentionsCrypto(text) {
+  const toks = tokenize(text, { split: true });
+  return toks.some((_, i) => CRYPTO_LEX.some((c) => c.test(toks, i)));
+}
+
 /** Regelbasierte Auswertung einer Meldung */
 export function analyze(title, desc = '') {
   const acc = { mood: 0, hits: 0, topics: {}, sectorScore: {}, reasons: [], anchor: false, surprise: false };
   analyzePart(title, 1, acc);
-  if (desc) analyzePart(String(desc).slice(0, 600), 0.5, acc);
+  if (desc) {
+    const titleCrypto = acc.topics.crypto !== undefined || mentionsCrypto(title);
+    analyzePart(String(desc).slice(0, 600), 0.5, acc);
+    // Krypto nur, wenn die Überschrift davon handelt – nicht, weil ein Marktbericht im Anrisstext nebenbei den Bitcoin erwähnt
+    if (!titleCrypto && acc.topics.crypto !== undefined) {
+      delete acc.topics.crypto;
+      acc.reasons = acc.reasons.filter((r) => !r.startsWith(`${TOPICS.crypto} `));
+    }
+  }
 
   const topics = {};
   for (const [k, v] of Object.entries(acc.topics)) if (Math.abs(v) >= 0.15) topics[k] = Math.round(clamp1(v * 0.7) * 100) / 100;
