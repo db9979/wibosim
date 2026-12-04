@@ -107,3 +107,45 @@ export function runScript(g) {
     g.metaDirty = true;
   });
 }
+
+/**
+ * Stimmung für ein simuliertes Vorjahr (Neuaufsetzen der Börse, prehistory.js): Das Jahr wird in vier Abschnitte
+ * geteilt, jeder Abschnitt ist eine Saison mit einem Szenario aus SCENARIOS. `start` setzt die Ausgangslage
+ * (gleiche Bausteine wie ein Drehbuch-Ereignis), `drift` gibt der Börsenstimmung eine Grundrichtung.
+ */
+export const YEAR_MOODS = {
+  gemischt: { title: 'Gemischt (Zufall)', desc: 'Jedes Quartal bekommt zufällig eine Lage – mal ruhig, mal mit Krise oder Blase.', phases: ['zufall', 'zufall', 'zufall', 'zufall'] },
+  ruhig: { title: 'Ruhiges Jahr', desc: 'Keine besonderen Krisen: Konjunktur, Zinsen und Politik entwickeln sich frei.', phases: ['normal', 'normal', 'normal', 'normal'], start: { sentiment: 0.05 } },
+  boom: {
+    title: 'Boomjahr', desc: 'Kräftiges Wachstum, gute Stimmung, Technologiewerte gefragt – mit einer Überhitzung im Herbst.',
+    phases: ['normal', 'normal', 'kiblase', 'normal'],
+    start: { macro: { gdp: 2.6, unemployment: 4.4 }, sentiment: 0.35, sectorMood: { tech: 0.3, industry: 0.2, consumer: 0.2, banks: 0.15 } }, drift: 0.25,
+  },
+  krise: {
+    title: 'Krisenjahr', desc: 'Energieschock, Rezession und eine Schuldenkrise – erst gegen Jahresende stabilisiert sich die Lage.',
+    phases: ['energiekrise', 'rezession', 'schuldenkrise', 'normal'], start: { sentiment: -0.2 }, drift: -0.15,
+  },
+};
+
+export function moodList() { return Object.fromEntries(Object.entries(YEAR_MOODS).map(([k, v]) => [k, { title: v.title, desc: v.desc }])); }
+
+/** Szenario des Abschnitts k (0–3) einer Jahresstimmung */
+export function moodPhase(moodId, k) {
+  const m = YEAR_MOODS[moodId] ?? YEAR_MOODS.gemischt;
+  return pickScenario(m.phases[Math.min(k, m.phases.length - 1)]);
+}
+
+/** Ausgangslage einer Jahresstimmung anwenden (zu Beginn der Simulation) */
+export function applyMoodStart(g, moodId) {
+  const sc = YEAR_MOODS[moodId]?.start;
+  if (!sc) return;
+  g.econ.revalue(() => { Object.assign(g.macro, sc.macro ?? {}); });
+  step(g, sc);
+}
+
+/** Grundrichtung der Börsenstimmung einer Jahresstimmung halten (zur Vorbörse, sanft) */
+export function moodDrift(g, moodId) {
+  const d = YEAR_MOODS[moodId]?.drift;
+  if (!d) return;
+  g.macro.sentiment = clamp(g.macro.sentiment + (d - g.macro.sentiment) * 0.05, -1, 1);
+}

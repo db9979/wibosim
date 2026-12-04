@@ -428,3 +428,17 @@ Zentrale Übersicht über alles, was für einen Spieler ansteht (Modul `server/s
 - `company` (Unternehmensprofil) enthält `seg`, `liq` (Liquidität, 1 = Standard; Small Caps 0,45–0,6) und
   `indexWeights[{id, name, weight}]`.
 - Einstellung `ipoMaxStocks` (Höchstzahl Aktien inkl. Börsengänge): Standard 72, höchstens 100.
+
+## Börse neu aufsetzen und Sicherungen (Admin)
+
+- `GET /api/admin/prehistory` → `{state: 'idle'|'running'|'ready'|'applying'|'error', progress {done, total, date}, mood, moods {id: {title, desc}},
+  plan {days, from, to}, result {preview {series[{id, name, points[[ts, wert]]}], events[{ts, kind, text}], stats {…}, phases[]}, retro[], days,
+  startDate, endDate, seed, ms} | null, confirmText, maintenance, lastApplied}` – der Admin fragt während der Simulation sekündlich ab.
+- `POST /api/admin/prehistory {op: 'start', confirm: 'NEU AUFSETZEN', mood}` startet (bzw. würfelt neu), `{op: 'discard'}` verwirft,
+  `{op: 'apply', confirm: 'NEU AUFSETZEN'}` übernimmt (Antwort zusätzlich `applied {backup, season, days, …}`). Ohne Bestätigungstext: Fehler 400.
+  Audit-Log: `prehistoryStart`, `prehistoryDiscard`, `prehistoryApply`.
+- Wartung: WebSocket `{type: 'maintenance', maintenance: {text, since} | null}`, `hello.maintenance`. Solange sie gilt, lehnt der Server alle
+  ändernden Aktionen (Orders, Hebelprodukte, Abstimmungen …) mit dem Wartungstext ab; lesende Aktionen gehen weiter.
+- Nach dem Übernehmen bzw. Wiederherstellen: `{type: 'reload', reason: 'prehistory'|'restore', text}` – der Client lädt die Seite neu.
+- `GET /api/admin/backups` → `[{name, size, ts}]`; `GET /api/admin/backups/:name` lädt eine Sicherung herunter (nur Namen aus der Liste);
+  `POST /api/admin/backups/restore {name, confirm: 'WIEDERHERSTELLEN'}` → `{before, restored}` (sichert vorher den aktuellen Stand).

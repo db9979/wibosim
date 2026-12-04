@@ -239,6 +239,41 @@ eine Sicherung angelegt (7 Generationen, `/data/backups`). Zurückspielen:
 ./scripts/rollback.sh --restore wibosim-2026-12-03.db
 ```
 
+Im Admin-Menü unter **Protokoll → Sicherungen** lässt sich jede Sicherung herunterladen und – nach Eintippen von
+„WIEDERHERSTELLEN“ – im laufenden Betrieb wiederherstellen (der aktuelle Stand wird vorher selbst gesichert, alle Spieler
+laden die Seite neu).
+
+### Börse neu aufsetzen (mit Vorgeschichte)
+
+Admin-Menü → **Spielsteuerung → Neu aufsetzen**. Für einen frischen Start, der sich trotzdem wie eine Börse mit
+Geschichte anfühlt:
+
+1. Stimmung fürs Jahr wählen (Gemischt, Ruhiges Jahr, Boomjahr, Krisenjahr), „NEU AUFSETZEN“ eintippen,
+   **Vorjahr simulieren**. Ab jetzt ist Wartung: Spieler sehen einen Hinweis, Aufträge werden nicht angenommen.
+2. Die Engine rechnet in einem eigenen Thread auf einer temporären Datenbank die letzten zwölf Monate durch – die
+   echten Handelstage mit Feiertagen bis gestern, mit Konjunktur, Zentralbank, Quartalszahlen, Dividenden,
+   Hauptversammlungen, Börsengängen, Gesetzen und genau einer Parlamentswahl. Erdgas folgt den echten Jahreszeiten,
+   alle Meldungen sind erfunden (keine RSS-Meldungen). Die ersten Tage laufen grob (12 Takte im Handel), die letzten
+   fünf im Minutentakt. Der Fortschrittsbalken zeigt den simulierten Tag. Dauer: im Entwicklungscontainer rund 20 s,
+   auf einem Raspberry Pi 4 etwa 1,5–2 Minuten.
+3. **Vorschau**: Verlauf der vier Indizes, Kennzahlen (WIBO-10, Leitzins, Wahl, Gesetze, Quartalsberichte, Gewinner
+   und Verlierer) und die wichtigsten Ereignisse. Dann **Übernehmen**, **Neu würfeln** oder **Verwerfen** (Wartung endet,
+   nichts ändert sich). Eine Vorschau verfällt nach einer Stunde oder sobald ein neuer Handelstag begonnen hat.
+4. **Übernehmen** legt zuerst die Sicherung `backups/wibosim-vor-neuaufsetzen-….db` an (eigene Rotation, die letzten
+   drei bleiben), setzt die Depots zurück und lädt den neuen Spielstand. Alle Clients laden neu; in den Nachrichten
+   steht der Rückblick „Das Börsenjahr …“.
+
+**Bleibt erhalten:** Konten, Passwörter, Sitzungen, Admin-Rechte, Freunde, Erfahrungspunkte, Level, Erfolge, Clans
+(Clan-Fonds werden vorher ausgezahlt), Einladungen, Rivalen, Spielerparteien, Analysten-Ruf, Ruhmeshalle, Kommentare,
+Audit-Log und Journal früherer Saisons.
+**Startet neu:** Depots mit Startkapital wie zum Saisonstart, Orders, Hebelprodukte, laufende Battles und das
+Tippspiel. Es beginnt die **nächste Saison** (fortlaufende Nummer, damit Journal und Saisonzähler sauber bleiben) –
+ohne Rückblick und Ligawertung für die abgebrochene Saison. Kurse, Unternehmen (inkl. Börsengänge),
+Wirtschaft, Regierung, Gesetze, Indizes, Bilanz- und Ratinghistorie kommen aus der Simulation; Charts (1M bis Max)
+haben damit ein Jahr echten Verlauf.
+
+Läuft der Server im Turbo-Modus, wird das Vorjahr trotzdem auf dem echten Kalender (wie Echtzeit-Hybrid) gerechnet.
+
 Ein alter Spielstand aus Phase 1/2 (`state.json`) wird beim ersten Start automatisch übernommen
 (Spieler, Depots, Erfolge, Anmeldungen; Kurse starten neu).
 

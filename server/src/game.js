@@ -80,7 +80,22 @@ export class Game {
     this.isOnline = isOnline ?? (() => false);
     this.kick = kick ?? noop;
     this.clock = new Clock(() => settings.game, now ?? Date.now);
+    /** Wartung (Neuaufsetzen der Börse, prehistory.js): {text, since} – solange gesetzt, nimmt der Server keine Aufträge an */
+    this.maintenance = null;
+    this.#load();
+  }
 
+  /**
+   * Spielstand nach dem Neuaufsetzen oder Wiederherstellen einer Sicherung neu aus der Datenbank laden. Das Objekt
+   * bleibt dasselbe (Gateway, Aktionen und Bot-Erkennung halten Verweise darauf), alle Module werden neu erzeugt.
+   */
+  reload() {
+    this.#load();
+    this.phaseInfo = null;
+  }
+
+  #load() {
+    const store = this.store;
     const data = store.load();
     const meta = data.meta;
     const core = meta.core ?? {};
@@ -528,6 +543,7 @@ export class Game {
 
   #dedup(p, o, run, ns = '') {
     if (p.banned) throw new Error('Konto gesperrt');
+    if (this.maintenance) throw new Error(this.maintenance.text);
     const cid = typeof o?.clientId === 'string' && CLIENT_ID_RE.test(o.clientId) ? ns + o.clientId : null;
     if (!cid) return run();
     const t = this.clock.now();
@@ -576,7 +592,7 @@ export class Game {
   // ================================================================ Takt & Handelstag
   tick() {
     const now = this.clock.now();
-    const dt = this.lastTickAt ? clamp(now - this.lastTickAt, 0, 60_000) : this.cfg.tickMs;
+    const dt = this.lastTickAt ? clamp(now - this.lastTickAt, 0, this.maxTickDtMs ?? 60_000) : this.cfg.tickMs;
     this.lastTickAt = now;
     this.tickCount++;
     this.causes.set(null);
@@ -730,9 +746,32 @@ export class Game {
 
   // ================================================================ Saison
   endSeason() {
+    this.#closeSeasonAccounts(true);
+    const now = Date.now();
+    this.season = { n: this.season.n + 1, startedAt: now, endsAt: now + this.cfg.seasonDays * DAY };
+    this.agm.onSeason();
+    this.analyses.onSeason();
+    this.causes.onSeason();
+    this.metaDirty = true;
+    this.log('season', `Saison ${this.season.n} gestartet – alle Depots zurückgesetzt`);
+    try { applyScenario(this, pickScenario(this.cfg.scenario)); } catch (e) { console.warn('[szenario]', e.message); }
+    this.prog.refresh();
+    this.broadcast({ type: 'season', season: this.season });
+  }
+
+  /**
+   * Neuaufsetzen der Börse (prehistory.js): alle Depots wie zu einem Saisonstart zurücksetzen – Hebelprodukte und
+   * Clan-Fonds ausbuchen, Orders und Battles beenden –, aber ohne Rückblick und Ligawertung der abgebrochenen Saison.
+   */
+  resetAccountsForRestart() {
+    this.#closeSeasonAccounts(false, 'Neuaufsetzen der Börse');
+  }
+
+  /** Depots aller Spieler auf Startkapital; ranked = Saisonwertung (Rückblick, Ligen, Ruhmeshalle) */
+  #closeSeasonAccounts(ranked, reason = null) {
     this.derivs.liquidateAll('season');   // Hebelprodukte zum Geldkurs ausbuchen, bevor Depotwerte gewertet werden
-    this.clubs.seasonEnd();   // Fonds auflösen und auszahlen, bevor Rückblicke erstellt und Depots zurückgesetzt werden
-    const recaps = this.prog.seasonEnd();
+    this.clubs.seasonEnd(reason);   // Fonds auflösen und auszahlen, bevor Rückblicke erstellt und Depots zurückgesetzt werden
+    const recaps = ranked ? this.prog.seasonEnd() : new Map();
     this.bat.cancelAllRunning();
     for (const p of this.players.values()) {
       this.ex.cancelAll(p.id);
@@ -740,7 +779,8 @@ export class Game {
       if (rc) p.bestReturn = Math.max(p.bestReturn ?? 0, rc.returnPct);
       Object.assign(p, this.#freshAccount());
       p.seasonsPlayed = (p.seasonsPlayed ?? 1) + 1;
-      p.recap = rc ?? null;
+      if (ranked) p.recap = rc ?? null;
+      p.alerts = []; p.weekRecap = null;
       this.markDirty(p);
       if (rc) {
         this.sendTo(p.id, { type: 'seasonRecap', recap: rc });
@@ -751,17 +791,7 @@ export class Game {
         });
       }
     }
-    const now = Date.now();
-    this.season = { n: this.season.n + 1, startedAt: now, endsAt: now + this.cfg.seasonDays * DAY };
-    this.agm.onSeason();
-    this.analyses.onSeason();
-    this.causes.onSeason();
-    for (const p of this.players.values()) { p.alerts = []; p.weekRecap = null; }
-    this.metaDirty = true;
-    this.log('season', `Saison ${this.season.n} gestartet – alle Depots zurückgesetzt`);
-    try { applyScenario(this, pickScenario(this.cfg.scenario)); } catch (e) { console.warn('[szenario]', e.message); }
-    this.prog.refresh();
-    this.broadcast({ type: 'season', season: this.season });
+    return recaps;
   }
 
   // ================================================================ Nachrichten & Ereignisse

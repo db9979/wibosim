@@ -27,6 +27,7 @@ import { scenarioList } from './scenarios.js';
 import { MINISTRIES, BILL_TEMPLATES, SECTOR_PHRASE } from './world.js';
 import { SEGMENTS, INDEX_DEFS } from './indices.js';
 import { clubActions } from './clubs.js';
+import { Prehistory } from './prehistory.js';
 import { tournamentActions } from './tournaments.js';
 
 const PORT = Number(process.env.PORT ?? 8086);
@@ -105,6 +106,8 @@ const newsAnalysisStatus = () => ({
   llm: llm ? { ...llm.stats } : null,
 });
 startNews();
+// Börse neu aufsetzen (mit Vorgeschichte): Simulation im Worker, danach Spielstand neu laden
+const prehistory = new Prehistory(game, { onReload: () => { game.rivals.mind.setLlm(llm); game.pop.setLlm(llm); } });
 const updateCheck = new UpdateCheck(process.env.WIBOSIM_REPO || 'db9979/wibosim');
 if (process.env.NODE_ENV !== 'test' && process.env.UPDATE_CHECK !== 'off') updateCheck.start();
 console.log(`[version] WiBoSim ${versionLabel()}`);
@@ -215,6 +218,9 @@ setInterval(() => { const now = Date.now(); for (const [k, b] of playerBuckets) 
 const READ_ONLY = new Set(['portfolio', 'journal', 'company', 'chart', 'curve', 'candles', 'calendar', 'briefing', 'leaderboard', 'regulator',
   'parliament', 'government', 'battles', 'liveBattles', 'quests', 'league', 'inbox', 'profile', 'friends', 'comments', 'clans', 'clan',
   'tournaments', 'me', 'ipoList', 'agmList', 'predictList', 'plan', 'analyses', 'population', 'todo', 'derivs', 'derivQuote']);
+/** Während der Wartung (Neuaufsetzen der Börse) erlaubt: nur lesen, dazu An-/Abmelden und Prüfungen der Bot-Erkennung */
+const MAINT_OK = new Set(['clientEnv', 'humanCheck', 'read', 'todoHide', 'todoUnhide']);
+const maintBlocked = (name) => !!game.maintenance && !READ_ONLY.has(name) && !MAINT_OK.has(name);
 const REPLAY_KEEP = 100;
 const MAX_CONN_PER_PLAYER = 10;
 /** @type {Record<string, (p: any, m: any) => any>} */
@@ -410,6 +416,7 @@ app.get('/api/players/online', wrap(() => [...new Set([...clients.values()].map(
 app.post('/api/action/:name', apiLimit, optAuth, wrap((req) => {
   const fn = Object.hasOwn(ACTIONS, req.params.name) ? ACTIONS[req.params.name] : null;
   if (!fn) throw new Error('Unbekannte Aktion');
+  if (maintBlocked(req.params.name)) throw new Error(game.maintenance.text);
   if (req.player && !playerAllowed(req.player.id)) throw new Error('Zu viele Anfragen – bitte langsamer');
   if (req.player) guard.action(req.player, req.params.name, req.body ?? {}, { rest: true });
   const r = fn(req.player ?? null, req.body ?? {});
@@ -460,7 +467,7 @@ app.get('/api/admin/overview', admin, wrap(() => ({
   stockSymbols: [...game.stocks.values()].filter((s) => s.kind === 'stock').map((s) => s.symbol), scenarios: scenarioList(),
   scenario: game.season.scenario, government: game.gov.view(), corporate: { offers: game.corp.offers.map((o) => game.corp.offerView(o)), trials: game.corp.trials },
   mailEnabled: mailEnabled(), sectors: Object.fromEntries(Object.entries(SECTORS).map(([k, v]) => [k, v.name])),
-  uptime: process.uptime(), memoryMb: Math.round(process.memoryUsage().rss / 1e6), backups: store.backups(),
+  uptime: process.uptime(), memoryMb: Math.round(process.memoryUsage().rss / 1e6), backups: store.backups(), backupList: store.backupList(),
   comments: store.recentComments(50), tickMs: metrics.tickMs, newsAnalysis: newsAnalysisStatus(),
   version: { ...VERSION, label: versionLabel() }, update: updateCheck.state, rivals: game.rivals.view(),
   invites: game.invites.stats(),
@@ -505,6 +512,38 @@ app.post('/api/admin/action', admin, wrap((req) => {
   const detail = game.adminAction(req.player, String(req.body?.action ?? ''), req.body ?? {});
   game.flush(true);
   return { ok: true, detail };
+}));
+// Börse neu aufsetzen (mit Vorgeschichte): Status/Fortschritt (Polling), Start/Neu würfeln, Verwerfen, Übernehmen
+app.get('/api/admin/prehistory', admin, wrap(() => prehistory.view()));
+app.post('/api/admin/prehistory', admin, wrap((req) => {
+  const op = String(req.body?.op ?? '');
+  const confirm = String(req.body?.confirm ?? '');
+  if (op === 'start') return prehistory.start(req.player, { confirm, mood: String(req.body?.mood ?? '') });
+  if (op === 'discard') return prehistory.discard(req.player);
+  if (op === 'apply') { const detail = prehistory.apply(req.player, { confirm }); return { ...prehistory.view(), applied: detail }; }
+  throw new Error('Unbekannte Aktion');
+}));
+// Sicherungen: herunterladen und wiederherstellen
+app.get('/api/admin/backups', admin, wrap(() => store.backupList()));
+app.get('/api/admin/backups/:name', admin, (req, res) => {
+  let file;
+  try { file = store.backupPath(req.params.name); } catch (e) { return res.status(404).json({ error: e.message }); }
+  store.audit(req.player.name, 'backupDownload', { file: req.params.name });
+  res.download(file, req.params.name);
+});
+app.post('/api/admin/backups/restore', admin, wrap((req) => {
+  const name = String(req.body?.name ?? '');
+  if (String(req.body?.confirm ?? '').trim() !== 'WIEDERHERSTELLEN') throw new Error('Bitte zur Bestätigung „WIEDERHERSTELLEN“ eintippen');
+  if (['running', 'ready', 'applying'].includes(prehistory.state)) prehistory.discard(req.player, 'Sicherung wird wiederhergestellt');
+  store.backupPath(name);   // prüft den Namen, bevor etwas geändert wird
+  game.flush(true);
+  const before = store.backup(`vor-wiederherstellen-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}`);
+  store.restore(name);
+  game.reload();
+  game.rivals.mind.setLlm(llm); game.pop.setLlm(llm);
+  store.audit(req.player.name, 'backupRestore', { file: name, before });
+  game.broadcast({ type: 'reload', reason: 'restore', text: 'Die Spielleitung hat eine Sicherung wiederhergestellt.' });
+  return { ok: true, before, restored: name };
 }));
 app.post('/api/admin/testmail', admin, async (req, res) => {
   const to = String(req.body?.to || req.player.email || '').trim().slice(0, 200);
@@ -577,7 +616,7 @@ wss.on('connection', (ws, req) => {
     type: 'hello', market: game.marketView(), news: game.news.slice(0, 30), events: game.events.slice(0, 30),
     parliament: game.pol.view(), leaderboard: game.prog.leaderboard(), motd: settings.game.motd, sectors: SECTORS,
     battleModes: BATTLE_MODES, achievements: ACHIEVEMENTS, government: game.gov.view(), assetClasses: ASSET_CLASSES,
-    version: { ...VERSION, label: versionLabel() }, rivals: game.rivals.names(),
+    version: { ...VERSION, label: versionLabel() }, rivals: game.rivals.names(), maintenance: game.maintenance,
   });
 
   ws.on('message', (raw, isBinary) => {
@@ -645,6 +684,7 @@ wss.on('connection', (ws, req) => {
         default: {
           const fn = Object.hasOwn(ACTIONS, m.type) ? ACTIONS[m.type] : null;
           if (!fn) throw new Error('Unbekannter Befehl');
+          if (maintBlocked(m.type)) throw new Error(game.maintenance.text);
           if (p) guard.action(p, m.type, m);
           const r = fn(p, m) ?? {};
           if (p && !READ_ONLY.has(m.type)) game.todo.touch(p.id);

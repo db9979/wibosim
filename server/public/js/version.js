@@ -78,6 +78,7 @@ function showBanner(html, kind = 'info') {
   banner.hidden = false;
 }
 function hideBanner() { if (banner) banner.hidden = true; }
+function showMaintenance(mt) { showBanner(`<span><b>Wartung:</b> ${esc(mt.text ?? 'Der Handel ist kurz pausiert.')}</span>`, 'maintenance'); }
 
 function onNewVersion(v) {
   clearTimeout(reloadTimer);
@@ -104,10 +105,18 @@ export function initVersion() {
       // Neue Spieler bekommen nicht gleich das ganze Protokoll; wer schon gespielt hat, sieht einmal „Was ist neu?“
       if (seen && cmp(v.version, seen) > 0) setTimeout(() => showChangelog({ since: seen, title: `Neu in Version ${v.version}` }), 1200);
       store.set(v.version);
+      if (m.maintenance) showMaintenance(m.maintenance);
       return;
     }
     if (v.build !== loaded) onNewVersion(v);
+    else if (m.maintenance) showMaintenance(m.maintenance);
     else hideBanner();
+  });
+  // Neuaufsetzen der Börse: Wartungshinweis, danach lädt die Seite mit dem neuen Spielstand neu
+  on('maintenance', (m) => { if (m.maintenance) showMaintenance(m.maintenance); else if (banner?.classList.contains('maintenance')) hideBanner(); });
+  on('reload', (m) => {
+    showBanner(`<span><b>${esc(m.text ?? 'Neuer Spielstand')}</b> Die Seite wird neu geladen …</span>`, 'maintenance');
+    setTimeout(() => location.reload(), 1500 + Math.random() * 2500);   // nicht alle Clients in derselben Sekunde
   });
   on('restart', (m) => {
     showBanner(`<span>${m.reason === 'update' ? '<b>Der Server wird aktualisiert</b> – gleich geht es weiter …' : '<b>Der Server startet neu</b> – gleich geht es weiter …'}</span>`, 'restart');

@@ -523,7 +523,7 @@ function setSubtab(group, id) {
   for (const p of $$(`[data-group-panel="${group}"]`)) p.hidden = p.dataset.panel !== id;
 }
 
-const CONTROL_TABS = [['events', 'Ereignisse & Meldungen', 'megaphone'], ['econ', 'Wirtschaft & Politik', 'scales'], ['rivals', 'Rivalen', 'swords'], ['tours', 'Turniere', 'trophy']];
+const CONTROL_TABS = [['events', 'Ereignisse & Meldungen', 'megaphone'], ['econ', 'Wirtschaft & Politik', 'scales'], ['rivals', 'Rivalen', 'swords'], ['tours', 'Turniere', 'trophy'], ['reset', 'Neu aufsetzen', 'refresh']];
 function controlHtml() {
   const sectors = Object.entries(ov.sectors ?? {});
   if (!CONTROL_TABS.some((t) => t[0] === subtab.control)) subtab.control = 'events';
@@ -553,7 +553,8 @@ function controlHtml() {
     `)}
     ${panel('control', 'econ', econHtml())}
     ${panel('control', 'rivals', rivalsHtml() || '<p class="muted">Rivalen sind nicht verfügbar.</p>')}
-    ${panel('control', 'tours', '<div class="card"><h2 class="card-h">Turniere (K.-o.-System)</h2><div class="body" id="tourAdmin"><p class="muted">Lade …</p></div></div>')}`;
+    ${panel('control', 'tours', '<div class="card"><h2 class="card-h">Turniere (K.-o.-System)</h2><div class="body" id="tourAdmin"><p class="muted">Lade …</p></div></div>')}
+    ${panel('control', 'reset', `<div class="card"><h2 class="card-h">${icon('refresh')} Börse neu aufsetzen (mit Vorgeschichte)</h2><div class="body" id="phAdmin">${phHtml()}</div></div>`)}`;
 }
 
 // ================================================================ Rivalen
@@ -667,6 +668,158 @@ async function loadTours() {
         <td><div class="row-actions">${t.status === 'signup' ? `<button type="button" class="btn ghost small" data-a="tourStart" data-id="${esc(t.id)}" data-name="${esc(t.name)}">Jetzt starten</button>` : ''}${['signup', 'running'].includes(t.status) ? `<button type="button" class="btn sell small" data-a="tourCancel" data-id="${esc(t.id)}" data-name="${esc(t.name)}">Absagen</button>` : ''}</div></td></tr>`).join('')}</tbody></table>` : '<p class="muted">Noch keine Turniere.</p>'}</div></div>`;
 }
 
+// ================================================================ Börse neu aufsetzen (mit Vorgeschichte)
+let ph = null;          // Status vom Server (prehistory.js)
+let phPoll = null;
+const PH_KIND = { cb: 'bank', law: 'parliament', politics: 'ballot', election: 'ballot', scenario: 'flag', macro: 'flame', ipo: 'rocket', corporate: 'handshake', crash: 'chart-down', rally: 'chart-up', halt: 'warn' };
+const dateDe = (ts) => new Date(ts).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+const isoDe = (iso) => (iso ? iso.split('-').reverse().join('.') : '–');
+const pctS = (x, d = 1) => (x === null || x === undefined ? '–' : `${x >= 0 ? '+' : '−'}${num(Math.abs(x), d)} %`);
+
+async function loadPrehistory() {
+  clearTimeout(phPoll);
+  try { ph = await api('/api/admin/prehistory'); } catch (e) { toast(e.message, 'err'); return; }
+  const el = $('#phAdmin');
+  if (!el) return;
+  // Eingaben beim Neuzeichnen behalten (Polling während der Simulation)
+  const typed = $('#phConfirm')?.value ?? '';
+  const mood = $('#phMood')?.value;
+  el.innerHTML = phHtml();
+  if ($('#phConfirm')) $('#phConfirm').value = typed;
+  if (mood && $('#phMood')) $('#phMood').value = mood;
+  if (ph.state === 'running' || ph.state === 'applying') phPoll = setTimeout(() => { if (sec === 'control' && $('#phAdmin')) loadPrehistory(); }, 1000);
+}
+
+/** Jahresverlauf als Liniendiagramm (Inline-SVG): alle Indizes auf 100 = erster Tag, WIBO-10 hervorgehoben */
+function phChart(series) {
+  const W = 720, H = 240, L = 44, R = 12, T = 12, B = 26;
+  const all = series.map((s) => ({ ...s, rel: s.points.map(([t, v]) => [t, (v / s.points[0][1]) * 100]) }));
+  const ts = all.flatMap((s) => s.rel.map((p) => p[0]));
+  const vs = all.flatMap((s) => s.rel.map((p) => p[1]));
+  if (!ts.length) return '';
+  const t0 = Math.min(...ts), t1 = Math.max(...ts);
+  let lo = Math.min(...vs, 100), hi = Math.max(...vs, 100);
+  const pad = (hi - lo) * 0.08 || 5; lo -= pad; hi += pad;
+  const x = (t) => L + ((t - t0) / Math.max(1, t1 - t0)) * (W - L - R);
+  const y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+  const step = (hi - lo) > 120 ? 40 : (hi - lo) > 60 ? 20 : (hi - lo) > 25 ? 10 : 5;
+  const grid = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) grid.push(`<line x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" class="ph-grid${v === 100 ? ' base' : ''}"/><text x="${L - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end" class="ph-ax">${v}</text>`);
+  const months = [];
+  const d = new Date(t0); d.setDate(1); d.setMonth(d.getMonth() + 1);
+  for (; d.getTime() <= t1; d.setMonth(d.getMonth() + 1)) {
+    const xx = x(d.getTime()).toFixed(1);
+    months.push(`<line x1="${xx}" x2="${xx}" y1="${T}" y2="${H - B}" class="ph-grid"/><text x="${xx}" y="${H - 8}" text-anchor="middle" class="ph-ax">${esc(d.toLocaleDateString('de-DE', { month: 'short' }))}</text>`);
+  }
+  const lines = all.map((s, i) => `<polyline class="ph-line ph-l${i}${s.id === 'WIBO10' ? ' main' : ''}" points="${s.rel.map(([t, v]) => `${x(t).toFixed(1)},${y(v).toFixed(1)}`).join(' ')}"/>`).reverse().join('');
+  const legend = all.map((s, i) => `<span class="ph-key"><i class="ph-l${i}"></i>${esc(s.name)} ${pctS((s.points[s.points.length - 1][1] / s.points[0][1] - 1) * 100)}</span>`).join('');
+  return `<figure class="ph-fig"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Simulierter Jahresverlauf der Indizes (erster Tag = 100)">${grid.join('')}${months.join('')}${lines}</svg>
+    <figcaption class="small muted">Indizes, erster Handelstag = 100: ${legend}</figcaption></figure>`;
+}
+
+function phPreviewHtml(r) {
+  const p = r.preview, st = p.stats;
+  const stocks = (list) => list.map((x) => `${esc(x.name)} <span class="${x.chg >= 0 ? 'up' : 'down'}">${pctS(x.chg)}</span>`).join(', ');
+  return `<h3 class="h4">${icon('chart-up')} Vorschau: ${esc(p.moodTitle)} · ${int(r.days)} Handelstage (${isoDe(r.startDate)} – ${isoDe(r.endDate)})</h3>
+    ${phChart(p.series)}
+    <div class="ph-stats">
+      <div class="stat"><small>WIBO-10</small><b class="num">${num(st.wiboEnd ?? 0, 0)}</b><span class="${(st.wiboChg ?? 0) >= 0 ? 'up' : 'down'}">${pctS(st.wiboChg)}</span></div>
+      <div class="stat"><small>Hoch / Tief</small><b class="num">${num(st.wiboHigh ?? 0, 0)} / ${num(st.wiboLow ?? 0, 0)}</b><span class="down">max. ${pctS(st.maxDrawdown)}</span></div>
+      <div class="stat"><small>Leitzins</small><b class="num">${num(st.rate, 2)} %</b><span>${int(st.cbMoves)} Zinsschritte</span></div>
+      <div class="stat"><small>Politik</small><b>${int(st.elections)} Wahl${st.elections === 1 ? '' : 'en'}</b><span>${int(st.laws)} Gesetze${st.coalition ? ` · ${esc(st.coalition)}` : ''}</span></div>
+      <div class="stat"><small>Unternehmen</small><b class="num">${int(st.quarters)}</b><span>Quartalsberichte · ${int(st.agms)} HV · ${int(st.ipos)} Börsengänge</span></div>
+    </div>
+    <p class="small">Abschnitte des Jahres: ${p.phases.map((x) => esc(x)).join(' → ')}</p>
+    <p class="small">Gewinner: ${stocks(st.best)}<br>Verlierer: ${stocks(st.worst)}</p>
+    <details open><summary>Wichtigste Ereignisse (${int(p.events.length)})</summary>
+      <ul class="plain ph-events">${p.events.map((e) => `<li><span class="muted num">${dateDe(e.ts)}</span> ${icon(PH_KIND[e.kind] ?? 'news')} <span>${esc(e.text)}</span></li>`).join('')}</ul></details>
+    <details><summary>Rückblick in den Nachrichten</summary><ul class="plain small">${r.retro.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></details>
+    <p class="small muted">Gerechnet in ${num(r.ms / 1000, 1)} s · Startwert ${esc(String(r.seed))}</p>`;
+}
+
+function phHtml() {
+  if (!ph) return '<p class="muted">Lade …</p>';
+  const moods = Object.entries(ph.moods ?? {});
+  const moodSel = (label) => `<div class="field"><label for="phMood">${label}</label><select id="phMood">${moods.map(([k, m]) => `<option value="${esc(k)}" ${k === ph.mood ? 'selected' : ''} title="${esc(m.desc)}">${esc(m.title)}</option>`).join('')}</select>
+      <small class="muted block">${moods.map(([, m]) => `<b>${esc(m.title)}</b>: ${esc(m.desc)}`).join(' · ')}</small></div>`;
+  const confirm = `<div class="field"><label for="phConfirm">Zur Bestätigung <b>${esc(ph.confirmText)}</b> eintippen</label><input id="phConfirm" autocomplete="off" spellcheck="false" placeholder="${esc(ph.confirmText)}"></div>`;
+  const intro = `<p class="small">Die Engine rechnet die letzten zwölf Monate im Zeitraffer durch – <b>${int(ph.plan.days)} echte Handelstage</b> vom ${isoDe(ph.plan.from)} bis ${isoDe(ph.plan.to)} mit Feiertagen, Konjunktur, Zentralbank, Quartalszahlen, Dividenden, Hauptversammlungen, Börsengängen, Gesetzen und einer Wahl. Erdgas folgt den echten Jahreszeiten, alle Meldungen sind erfunden. Danach startet das Spiel am heutigen Tag mit dieser Lage; Charts, Indizes, Bilanz- und Ratinghistorie haben ein Jahr Verlauf.</p>
+    <div class="grid2 small"><div><b>${icon('check')} Bleibt erhalten</b><ul><li>Konten, Passwörter, Sitzungen, Admin-Rechte</li><li>Freunde, Erfahrungspunkte, Level, Erfolge</li><li>Clans (Fonds werden ausgezahlt), Einladungen, Rivalen</li><li>Spielerparteien, Analysten-Ruf, Ruhmeshalle</li></ul></div>
+    <div><b>${icon('refresh')} Startet neu</b><ul><li>Depots mit Startkapital wie zum Saisonstart</li><li>Orders, Hebelprodukte, laufende Battles</li><li>Saison-Wertung: nächste Saison, ohne Rückblick und Ligawertung für die abgebrochene</li><li>Kurse, Unternehmen, Wirtschaft und Politik aus der Simulation</li></ul></div></div>`;
+  const last = ph.lastApplied ? `<p class="small muted">Zuletzt neu aufgesetzt ${when(ph.lastApplied.ts)} (Saison ${int(ph.lastApplied.season)}, Sicherung ${esc(ph.lastApplied.backup)}).</p>` : '';
+  if (ph.state === 'running' || ph.state === 'applying') {
+    const pr = ph.progress ?? { done: 0, total: 1 };
+    const pctDone = Math.round((pr.done / Math.max(1, pr.total)) * 100);
+    return `${ph.state === 'applying' ? `<p>${icon('hourglass')} <b>Übernehme den neuen Spielstand …</b></p>` : `<p>${icon('hourglass')} <b>Simuliere das Vorjahr</b> (${esc(ph.moods?.[ph.mood]?.title ?? ph.mood)}) – Tag ${int(pr.done)} von ${int(pr.total)}${pr.date ? ` · ${isoDe(pr.date)}` : ''}</p>`}
+      <div class="ph-bar" role="progressbar" aria-label="Fortschritt der Simulation" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pctDone}"><span style="width:${pctDone}%"></span></div>
+      <p class="small muted">${icon('lock')} Wartungsmodus: Spieler sehen einen Hinweis, Aufträge werden bis zum Übernehmen oder Verwerfen nicht angenommen. Der Server läuft normal weiter.</p>
+      ${ph.state === 'running' ? '<div class="admin-actions"><button type="button" class="btn ghost" data-a="phDiscard">Abbrechen</button></div>' : ''}`;
+  }
+  if (ph.state === 'ready' && ph.result) {
+    return `${phPreviewHtml(ph.result)}
+      <p class="small">${icon('warn')} <b>Übernehmen</b> legt zuerst eine Sicherung an (unter Protokoll → Sicherungen herunterladbar und wiederherstellbar), setzt alle Depots auf Startkapital und lädt bei allen Spielern die Seite neu. Bis dahin ist der Handel pausiert.</p>
+      ${confirm}
+      <div class="admin-actions"><button type="button" class="btn sell" data-a="phApply">${icon('check')} Übernehmen</button>
+        <button type="button" class="btn ghost" data-a="phReroll">${icon('refresh')} Neu würfeln</button>
+        <button type="button" class="btn ghost" data-a="phDiscard">Verwerfen</button></div>
+      ${moodSel('Stimmung beim Neu würfeln')}`;
+  }
+  return `${intro}
+    ${ph.state === 'error' ? `<p class="down">${icon('warn')} Die Simulation ist fehlgeschlagen: ${esc(ph.error ?? '')}</p>` : ''}
+    ${moodSel('Stimmung fürs Jahr')}
+    ${confirm}
+    <div class="admin-actions"><button type="button" class="btn" data-a="phStart">${icon('chart-up')} Vorjahr simulieren</button></div>
+    <p class="small muted">Die ersten Tage werden grob gerechnet (${int(ph.coarseTicks)} Takte im Handel), die letzten ${int(ph.fullDays)} im Minutentakt. Während der Simulation ist der Handel pausiert; danach siehst du eine Vorschau und entscheidest.</p>
+    ${last}`;
+}
+
+async function phAction(act) {
+  const confirm = $('#phConfirm')?.value.trim() ?? '';
+  const mood = $('#phMood')?.value;
+  const post = (body) => api('/api/admin/prehistory', { method: 'POST', body });
+  try {
+    if (act === 'phDiscard') {
+      if (!await ask({ title: ph?.state === 'running' ? 'Simulation abbrechen?' : 'Vorschau verwerfen?', text: 'Das Spiel läuft unverändert weiter, der Wartungsmodus endet.', ok: 'Verwerfen' })) return;
+      ph = await post({ op: 'discard' });
+      toast('Verworfen – das Spiel läuft unverändert weiter.', 'ok');
+    } else if (act === 'phStart' || act === 'phReroll') {
+      if (confirm !== ph.confirmText) { toast(`Bitte „${ph.confirmText}“ eintippen.`, 'err'); $('#phConfirm')?.focus(); return; }
+      ph = await post({ op: 'start', confirm, mood });
+      toast(act === 'phReroll' ? 'Neu gewürfelt – die Simulation läuft.' : 'Die Simulation läuft. Der Handel ist so lange pausiert.', 'info');
+    } else if (act === 'phApply') {
+      if (confirm !== ph.confirmText) { toast(`Bitte „${ph.confirmText}“ eintippen.`, 'err'); $('#phConfirm')?.focus(); return; }
+      if (!await ask({ title: 'Neues Börsenjahr übernehmen?', text: 'Alle Depots starten mit Startkapital, Kurse und Wirtschaft kommen aus der Vorschau. Vorher wird automatisch gesichert.', ok: 'Übernehmen', danger: true })) return;
+      const r = await post({ op: 'apply', confirm });
+      ph = r;
+      toast(`Übernommen – Saison ${r.applied?.season ?? ''} beginnt. Sicherung: ${r.applied?.backup ?? ''}`, 'ok', { ms: 9000 });
+      await loadOverview();
+      return;
+    }
+  } catch (e) { toast(e.message, 'err'); }
+  await loadPrehistory();
+}
+
+// ---------------------------------------------------------------- Sicherungen herunterladen / wiederherstellen
+async function downloadBackup(name) {
+  try {
+    const res = await fetch(`/api/admin/backups/${encodeURIComponent(name)}`, { headers: { authorization: `Bearer ${getToken()}` } });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? 'Download fehlgeschlagen');
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  } catch (e) { toast(e.message, 'err'); }
+}
+async function restoreBackup(name) {
+  if (!await ask({ title: `Sicherung ${name} wiederherstellen?`, text: 'Der aktuelle Spielstand wird vorher gesichert und dann durch diese Sicherung ersetzt. Alle Spieler laden die Seite neu.', typed: 'WIEDERHERSTELLEN', ok: 'Wiederherstellen', danger: true })) return;
+  try {
+    const r = await api('/api/admin/backups/restore', { method: 'POST', body: { name, confirm: 'WIEDERHERSTELLEN' } });
+    toast(`Wiederhergestellt. Vorheriger Stand gesichert als ${r.before}.`, 'ok', { ms: 9000 });
+    await loadOverview();
+  } catch (e) { toast(e.message, 'err'); }
+}
+
 async function tourAction(a, b) {
   if (a === 'tourStart') {
     if (await ask({ title: `„${b.dataset.name}“ jetzt starten?`, text: 'Die Anmeldung wird geschlossen, die Setzliste nach Elo erstellt und die erste Runde gestartet.', ok: 'Starten' })) action('tournament', { value: { op: 'start', id: b.dataset.id } }, 'Turnier gestartet.');
@@ -755,8 +908,9 @@ async function logHtml() {
   const fmtDetail = (d) => { try { const o = JSON.parse(d); return Object.entries(o).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · '); } catch { return d; } };
   return `<div class="grid2">
     <div class="card"><h2 class="card-h">Sicherungen <button type="button" class="btn ghost small" data-a="backup">Jetzt sichern</button></h2><div class="body">
-      ${ov.backups.length ? `<ul class="plain">${ov.backups.map((b) => `<li class="num" style="text-align:left">${esc(b)}</li>`).join('')}</ul>` : '<p class="muted">Noch keine Sicherungen.</p>'}
-      <p class="muted small">Sicherungen liegen im Datenverzeichnis des Servers (Ordner „backups“). Automatisch nach jedem Handelsschluss.</p></div></div>
+      ${(ov.backupList ?? []).length ? `<ul class="plain bk-list">${ov.backupList.map((b) => `<li><span class="num">${esc(b.name)}</span> <span class="muted small">${when(b.ts)} · ${num(b.size / 1e6, 1)} MB</span>
+        <span class="row-actions"><button type="button" class="btn ghost small" data-a="bkDownload" data-name="${esc(b.name)}">${icon('doc')} Herunterladen</button><button type="button" class="btn sell small" data-a="bkRestore" data-name="${esc(b.name)}">Wiederherstellen …</button></span></li>`).join('')}</ul>` : '<p class="muted">Noch keine Sicherungen.</p>'}
+      <p class="muted small">Sicherungen liegen im Datenverzeichnis des Servers (Ordner „backups“). Automatisch nach jedem Handelsschluss (die letzten sieben); Sicherungen vor dem Neuaufsetzen der Börse werden getrennt aufbewahrt (die letzten drei).</p></div></div>
     <div class="card"><h2 class="card-h">Testmail</h2><div class="body"><div class="inline-form"><label class="sr" for="testTo2">Empfänger</label><input id="testTo2" type="email" placeholder="Empfänger (leer = eigene Adresse)"><button type="button" class="btn ghost" data-a="testmail2">Senden</button></div>
       <p class="muted small">E-Mail-Versand ist ${ov.mailEnabled ? 'eingerichtet' : 'nicht eingerichtet (SMTP unter Einstellungen)'}.</p></div></div></div>
     <div class="card"><h2 class="card-h">Audit-Log</h2><div class="body flush scroll-x">
@@ -874,7 +1028,7 @@ async function render() {
   if (sec === 'overview') el.innerHTML = overviewHtml();
   else if (sec === 'settings') { if (!set) { el.innerHTML = '<p class="muted">Lade …</p>'; loadSettings(); return; } el.innerHTML = settingsHtml(); applySetView(); updateCatCounts(); updatePresetHint(); if (set.values.news?.llmUrl) loadLlmModels(true); }
   else if (sec === 'players') { const had = document.activeElement?.id === 'pFilter'; el.innerHTML = invitesAdminHtml() + playersHtml(); if (had) { const i = $('#pFilter'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); } if (!inv) loadInvites(); }
-  else if (sec === 'control') { el.innerHTML = controlHtml(); loadTours(); }
+  else if (sec === 'control') { el.innerHTML = controlHtml(); loadTours(); loadPrehistory(); }
   else if (sec === 'moderation') el.innerHTML = moderationHtml();
   else if (sec === 'log') el.innerHTML = await logHtml();
   else if (sec === 'bugs') { el.innerHTML = bugsHtml(); loadBugs(); }
@@ -921,6 +1075,9 @@ document.addEventListener('click', async (e) => {
   else if (act === 'testmail') sendTestMail($('#testTo'), a.dataset.kind);
   else if (act === 'testmail2') sendTestMail($('#testTo2'));
   else if (act === 'tourStart' || act === 'tourCancel') tourAction(act, a);
+  else if (['phStart', 'phReroll', 'phApply', 'phDiscard'].includes(act)) phAction(act);
+  else if (act === 'bkDownload') downloadBackup(a.dataset.name);
+  else if (act === 'bkRestore') restoreBackup(a.dataset.name);
   else if (act === 'deleteComment') { if (await ask({ title: 'Kommentar löschen?', text: `Kommentar von ${a.dataset.name} wird für alle entfernt.`, ok: 'Löschen', danger: true })) action('deleteComment', { value: Number(a.dataset.id) }, 'Kommentar gelöscht.'); }
   else controlAction(act);
 });

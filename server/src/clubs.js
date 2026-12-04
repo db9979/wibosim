@@ -352,8 +352,8 @@ export class Clubs {
   }
 
   /** Saisonende: alle Fonds auflösen und auszahlen, BEVOR die Depots zurückgesetzt werden */
-  seasonEnd() {
-    for (const c of this.clubs.values()) if (c.fundId) this.liquidate(c, `Saisonende ${this.g.season.n}`);
+  seasonEnd(reason = null) {
+    for (const c of this.clubs.values()) if (c.fundId) this.liquidate(c, reason ?? `Saisonende ${this.g.season.n}`);
   }
 
   // ================================================================ Ansichten
