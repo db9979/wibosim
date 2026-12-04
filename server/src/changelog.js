@@ -3,6 +3,16 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.16.0', date: '2026-12-04', title: 'Der Börsenbrief',
+    items: [
+      { type: 'neu', text: 'E-Mails im Börsenbrief-Look: dunkles Layout mit Kurs-Laufband, Kennzahlen, farbigen Kursbewegungen und Knopf ins Spiel – fürs Handy angepasst, mit Textfassung für einfache Mailprogramme. Morgenbriefing (Kalender, Nachrichtenlage, Depot vorbörslich) und Tagesbericht (Gewinner/Verlierer, deine Positionen mit G/V) sind deutlich ausführlicher; Benachrichtigungen, Fehlerberichte und Bot-Meldungen nutzen dieselbe Vorlage. Im Admin-Menü gibt es Beispiel-Mails zum Ausprobieren.' },
+      { type: 'neu', text: 'E-Mail-Einstellungen: Verschlüsselung wählbar (STARTTLS für Port 587 wie bei iCloud, SSL/TLS für 465), Vorlagen für iCloud, Gmail, GMX, web.de und Outlook. Der Absender ist standardmäßig die eigene Adresse.' },
+      { type: 'fix', text: 'Testmail: prüft erst Verbindung und Anmeldung und erklärt Fehler verständlich (z. B. app-spezifisches Passwort, falscher Port, Absender abgelehnt).' },
+      { type: 'fix', text: 'Langfristig realistische Börse: Gewinnwarnungen nehmen schlechte Quartalszahlen nur vorweg (statt sie zu verdoppeln), und Konjunkturdellen erholen sich wieder. Über viele Spieljahre steigt der WIBO-10 nun im Schnitt um rund 5 % im Jahr, statt langsam abzurutschen; Rezessionen wirken innerhalb einer Saison spürbar.' },
+      { type: 'neu', text: 'Glossar: Orderfluss und Arbitrageure erklärt (Reiter „Leihe & Orderfluss“).' },
+    ],
+  },
+  {
     version: '0.15.0', date: '2026-12-04', title: 'Die Bevölkerung reagiert',
     items: [
       { type: 'neu', text: 'Stimmung im Land: Beschäftigte, Rentner, Unternehmen, junge Leute und Landbevölkerung reagieren auf Jobs, Preise, Wachstum – und auf jedes Gesetz. Unter Politik → Bevölkerung siehst du, wie zufrieden jede Gruppe ist und warum.' },
@@ -11,13 +21,8 @@ export const CHANGELOG = [
       { type: 'neu', text: 'Konsumklima: Die Kauflaune der Bevölkerung wirkt auf die Gewinne von Konsum- und Autowerten.' },
       { type: 'neu', text: 'Proteste und Streiks: Kippt die Stimmung, gehen Gruppen auf die Straße. Streiks drücken eine Branche bis zur Tarifeinigung, wiederholte Proteste zwingen die Regierung zu Zugeständnissen, die den Haushalt belasten.' },
       { type: 'neu', text: 'Mit eingerichtetem Sprachmodell schätzt das Spiel bei Spielervorlagen genauer ein, wen sie treffen, und formuliert die Bürgerstimmen – begrenzt und gemischt mit festen Regeln.' },
-      { type: 'fix', text: 'Langfristig realistische Börse: Gewinnwarnungen nehmen schlechte Quartalszahlen nur vorweg (statt sie zu verdoppeln), und Konjunkturdellen erholen sich wieder. Über viele Spieljahre steigt der WIBO-10 nun im Schnitt um rund 5 % im Jahr, statt langsam abzurutschen; Rezessionen wirken innerhalb einer Saison spürbar.' },
-      { type: 'neu', text: 'Glossar: Orderfluss und Arbitrageure erklärt (Reiter „Leihe & Orderfluss“).' },
       { type: 'fix', text: 'Darstellung: Die Handelsseite ragt nicht mehr über den Bildschirmrand (Orderbuch), die Kursliste wird in Safari nicht mehr abgeschnitten, das „?“ im Aktienkopf rutscht nicht mehr in eine eigene Zeile.' },
       { type: 'fix', text: 'Adminbereich: Ein Klick in ein Einstellungsfeld (z. B. E-Mail/IMAP) leert nicht mehr die Seite.' },
-      { type: 'neu', text: 'E-Mail-Einstellungen: Verschlüsselung wählbar (STARTTLS für Port 587 wie bei iCloud, SSL/TLS für 465), Vorlagen für iCloud, Gmail, GMX, web.de und Outlook. Der Absender ist standardmäßig die eigene Adresse.' },
-      { type: 'neu', text: 'E-Mails im Börsenbrief-Look: dunkles Layout mit Kurs-Laufband, Kennzahlen, farbigen Kursbewegungen und Knopf ins Spiel – fürs Handy angepasst, mit Textfassung für einfache Mailprogramme. Morgenbriefing (Kalender, Nachrichtenlage, Depot vorbörslich) und Tagesbericht (Gewinner/Verlierer, deine Positionen mit G/V) sind deutlich ausführlicher; Benachrichtigungen, Fehlerberichte und Bot-Meldungen nutzen dieselbe Vorlage. Im Admin-Menü gibt es Beispiel-Mails zum Ausprobieren.' },
-      { type: 'fix', text: 'Testmail: prüft erst Verbindung und Anmeldung und erklärt Fehler verständlich (z. B. app-spezifisches Passwort, falscher Port, Absender abgelehnt).' },
     ],
   },
   {

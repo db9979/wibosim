@@ -21,7 +21,7 @@ Alle Texte sind deutsch. Beträge in Euro, Prozentwerte als Zahl in Prozent (z. 
 | `PUT /api/admin/settings` | Admin | `{game?: {...}, news?: {...}, smtp?: {...}}` → wie GET + `changed: ['game.tickMs', …]`; Fehler als `{error}` |
 | `GET /api/admin/audit` | Admin | `[{ts, actor, action, detail}]` |
 | `POST /api/admin/action` | Admin | `{action, id?, value?}` → `{ok, detail}` (Aktionen siehe unten) |
-| `POST /api/admin/testmail` | Admin | `{to?}` |
+| `POST /api/admin/testmail` | Admin | `{to?, kind?: 'morning'\|'daily'}` → `{ok, to, from}` oder `{ok:false, error, hint, detail}` (Verbindungs- und Anmeldeprüfung; `kind` schickt ein Beispiel-Briefing bzw. einen Beispiel-Tagesbericht) |
 
 Authentifizierung: Header `Authorization: Bearer <token>`. Tokens gelten 30 Tage (gleitend).
 
