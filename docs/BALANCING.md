@@ -755,3 +755,77 @@ Gasmeldungen bewegen WiboCoin nicht.
   - Bei 80 % Vol ist das Verhältnis von Ertrag zu Risiko je Saison aber klein (≈ 0,3).
 - **Volatilitätsunterbrechungen:** Je Saison stiegen sie von 52 auf 62. Ein Teil davon kommt von GAS.
 - **Strompreis:** `strompreis` zählt jetzt zum Thema Gas statt Öl.
+
+## 10. Bilanz, Rating, Gewinnserien, Branchenausblick und Unternehmensanleihen
+
+### Modell
+
+- **Bilanz** (`credit.js`, `fund.bs`): Eigenkapital, Finanzschulden, Kasse, Nettoschulden, EBITDA (TTM), Zinssatz.
+  Startwerte aus Gewinn, Eigenkapitalrendite und einem Branchenprofil (Software kaum verschuldet, Versorger/Bau/Handel
+  2,5–4× EBITDA, Banken über die Eigenkapitalquote). Fortschreibung je Quartal: Eigenkapital + Gewinn − Dividende,
+  Nettoschulden laufen mit 14 % je Quartal zur Zielverschuldung, Verluste verbrennen Kasse, der Zinssatz refinanziert sich
+  mit 8 % je Quartal zum Marktzins (5-J.-Rendite + Aufschlag). Kapitalerhöhung, Rückkauf, Sonderdividende und Übernahme
+  (auf Kredit, EBITDA des Ziels zählt mit) verändern die Bilanz. Ausschüttungen sind durch `payoutCapacity` begrenzt
+  (Hochzins: keine; sonst gut die Hälfte des Jahresgewinns plus Spielraum, abzüglich der Ausschüttungen der letzten 12 Monate).
+- **Innerer Wert** (`fundamentals.js`): `Kern × Buchwertanker × exp(Serie − Ratingabschlag)`.
+  - Zinsempfindlichkeit: hoch verschuldete Firmen verlieren je Pp. Leitzins zusätzlich Gewinn (`levRateEps`, max. −8 %).
+  - Rezessionen treffen verschuldete Firmen stärker (`recessionLev`, Faktor 0,6–1,6).
+  - Buchwertanker: Gewicht 12 % (Banken 25 %) auf die Abweichung des KBV von seinem gleitenden üblichen Niveau, ±50 % gekappt.
+  - Ratingabschlag nur relativ zur Startnote; Investment Grade fast null, darunter steigend (BB+ 1,5 %, B 7 %, CCC 17 %).
+- **Rating** (`ratings.js`, `credit.js`): stetige Note aus Verschuldungsgrad, Zinsdeckung, Gewinnstabilität (Vol,
+  Streuung der Überraschungen), Verlusten, Größe, Konjunkturbeta und Profil. Überprüfung mit den Quartalszahlen und nach
+  Kapitalmaßnahmen; die Agentur glättet (halb neu, halb alt), ändert erst ab einer vollen Stufe Abstand, höchstens 3 Stufen,
+  und nie mehr als eine Stufe besser als der Staat. Ausfallchance je Überprüfung erst ab CCC+ (2 % … 30 % bei C).
+- **Unternehmensanleihen**: 7 Stück (NVLT5, RHBK5, HLIO10, VOLT5, BAUW6; RADL4 und GRNH5 klar Hochzins, BAUW6 mit BB+ knapp darunter). Rendite =
+  Staatsrendite der Laufzeit + Aufschlag nach Note (35 Bp. AAA … 600 Bp. B), in schlechter Stimmung/Konjunktur bis
+  1,7× breiter. Stückzinsen und Kupons wie WIB2/WIB10; Market Maker weiten den Spread mit dem Aufschlag.
+- **Ausfall**: Anleihen zum Restwert 20–50 % (nach Vermögensdeckung) für alle Depots abgerechnet, Orders gelöscht;
+  Schuldenschnitt, Gläubiger erhalten 92 % der Aktien, neue Note B+…B−, neue Anleihe zum Marktkupon.
+- **Gewinnserie**: ab 3 Quartalen (Gewinn über Vorjahresquartal oder über Konsens) 0,8 % Aufgeld je Quartal, max. 5 %.
+  Reißt die Serie: Aufgeld weg plus Abschlag `1 % + 0,4 % × Länge` (max. 5 %), Halbwertszeit 1,5 Quartale.
+- **Branchenausblick** (`outlook.js`): Konjunktur (zur Hälfte, weil sie schon in den Gewinnen steckt), Inflation,
+  Zinsnachfrage (`RATE_DEMAND`, Bau/Versorger/Auto am stärksten) und geglättete Branchenstimmung, je 1 % Wert pro Pp.,
+  höchstens ±4 %. Öl, Gas, Dollar und Politik werden nur angezeigt (sie stecken schon in den Gewinnschätzungen).
+
+### Messung (`npm run balance -- --quick`, vorher → nachher)
+
+| Kennzahl | vorher | nachher |
+|---|---|---|
+| Zeitraffer normal: Index Saison Ø / max. Rückgang | +2,1 % / 4,2 % | +2,5 % / 4,9 % |
+| Zeitraffer: Index-Tages-SD | 1,21 % | 1,33 % |
+| Zeitraffer: Ist-Vol / Ziel-Vol Aktien | 1,63 | 1,59 |
+| Zeitraffer: \|Kurs/innerer Wert\| Aktien | 6,2 % | 6,5 % |
+| Langlauf normal (4 × ≈ 12 Spieljahre): Index | +133 / +165 / +165 / +130 % | +223 / +80 / +138 / +309 % |
+| Langlauf normal: Index p. a. Ø | 7,9 % | 8,9 % |
+| Langlauf Schuldenkrise (2 × ≈ 6 Spieljahre) | +18 / +75 % | +55 / +2 % |
+| Langlauf: \|Kurs/innerer Wert\| Aktien | 9,1 % | 9,0 % |
+| Szenario Zinswende: Index / max. DD | −1,0 % / 6,1 % | +1,7 % / 5,8 % |
+| Szenario KI-Blase | +4,1 % / 7,0 % | +4,7 % / 5,8 % |
+| Szenario Energiekrise | −2,3 % / 6,4 % | −1,9 % / 5,9 % |
+| Szenario Rezession | −3,6 % / 9,8 % | −5,9 % / 13,0 % |
+| Szenario Schuldenkrise | −1,1 % / 6,0 % | −0,5 % / 4,9 % |
+| Volatilitätsunterbrechungen je Saison | 57,4 | 56,6 |
+
+Neue Kennzahlen (Abschnitt 4e, 14 Läufe ≈ 61 Spieljahre):
+
+- Ratingänderungen je Spieljahr: 3,6 hoch, 4,4 runter. Notenwanderung je Firma und Langlauf |Δ| Ø 0,37 Stufen, max. 4.
+  Investment Grade 18 → 18 Firmen.
+- Ausfälle: 0 in 61 Spieljahren (Ziel < 1 je Spieljahr). Der Ablauf ist per Test abgesichert.
+- Gewinnserien: 90 %-Quantil 6 Quartale, längste Ø 14 (Einzelfall 48), 14 gerissene Serien je Spieljahr.
+- Branchenausblick eingepreist: 5 %–95 % −0,6 … +0,5 Pp. → Wertwirkung meist unter ±1 %.
+- KBV Median 1,8 (10 %–90 % 0,8 … 6,9).
+- Unternehmensanleihen: Ist-Vol 7–11 % (Investment Grade), 15–20 % (Hochzins BAUW6, RADL4, GRNH5), Spread 17–23 Bp., Hochzins 35–64 Bp.
+
+Die Rezession fällt tiefer aus. Eine Zerlegung mit einzeln abgeschalteten Bausteinen (je 8 Saisons) zeigt: Mit allen
+neuen Bausteinen aus liegt die Rezession bei −7,2 %; der Unterschied zu „vorher“ ist also überwiegend Zufall (die Läufe
+verbrauchen andere Zufallszahlen, Streuung je Saison ±3–4 %). Gewollt ist der Beitrag von `recessionLev`
+(rund 1,5 Pp. tiefer: verschuldete Firmen leiden in der Rezession stärker). Der Ausblick zählte die Konjunktur zunächst
+voll und verdoppelte damit den Rezessionseffekt; er rechnet sie jetzt nur zur Hälfte.
+
+### Restrisiken
+
+- Leichte Abwärtsdrift der Noten (4,4 runter gegenüber 3,6 hoch je Spieljahr, Ø +0,17 Stufen je Firma und Langlauf).
+- Sehr lange Serien über Konsens (Analysten unterschätzen leicht: mittlere Überraschung +0,5 %); das Aufgeld ist bei
+  5 % gedeckelt.
+- Ausfälle kommen in normalen Läufen praktisch nicht vor; in harten Szenarien (Rezession + Zinswende über Jahre)
+  sind sie möglich, aber selten.

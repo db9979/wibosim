@@ -1,0 +1,490 @@
+// Bilanzen, Bonität und Unternehmensanleihen.
+//
+// Jede Aktie bekommt eine fiktive, zur Branche passende Bilanz (Eigenkapital, Finanzschulden, Kasse; Banken mit Bilanzsumme
+// und Eigenkapitalquote). Sie wird zu jedem Quartal fortgeschrieben: Gewinn minus Dividende erhöht das Eigenkapital, die
+// Nettoverschuldung läuft langsam auf das Ziel des Unternehmens (× EBITDA) zu, Kapitalerhöhung, Rückkauf und Übernahme
+// verschieben Eigenkapital, Kasse und Schulden. Daraus folgen Kennzahlen (Buchwert je Aktie, KBV, Nettoschulden/EBITDA,
+// Zinsdeckung, Eigenkapitalquote) und eine Note der (fiktiven) Ratingagentur Meridian von AAA bis C.
+//
+// Wirkung: Das Rating ändert den inneren Wert der Aktie (Abschlag im Hochzinsbereich, siehe ratings.js) und den
+// Risikoaufschlag der Unternehmensanleihen. Herab- und Hochstufungen sind Ereignisse mit Meldung und Kursreaktion.
+// Im Extremfall (Note CCC und schlechter) droht der Ausfall: Anleihen werden zum Restwert abgewickelt, die Gläubiger
+// tauschen Forderungen gegen Aktien (Schuldenschnitt), der Aktienkurs stürzt.
+import { SECTORS } from './world.js';
+import { RATINGS, spreadPp, defaultProbQ, isHighYield, SOV_NOTCH, N_CCC, N_C, N_D, N_BBB_MINUS } from './ratings.js';
+import { coreValue, updatePbRef, epsTTM, bookPerShare, levRateEps, streakText, streakLen, streakPremium } from './fundamentals.js';
+import { applyFill } from './accounts.js';
+import { clamp, rnd, fmt, r2 } from './util.js';
+
+const AGENCY = 'Ratingagentur Meridian';
+const nf = (x, d) => x.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
+const TAX = 0.25;
+const G_STAR = 0.03;
+
+// ---------------------------------------------------------------- Bilanzprofile
+// roe: Eigenkapitalrendite beim Start (→ Eigenkapital = Gewinn / roe) · ebitdaK: EBITDA je € Gewinn · lev: Ziel-Nettoschulden/EBITDA
+// cashK: Kasse je € EBITDA · bank: Bankbilanz mit Eigenkapitalquote eqT · adj: Feinkorrektur der Note (Geschäftsmodell, Marktstellung)
+const PROFILES = {
+  software:   { roe: 0.22, ebitdaK: 1.5, lev: -0.8, cashK: 0.6, label: 'Software (kaum Schulden, viel Kasse)' },
+  chips:      { roe: 0.2,  ebitdaK: 1.7, lev: 0.3,  cashK: 0.5, label: 'Technologie/Hardware' },
+  utility:    { roe: 0.09, ebitdaK: 3.6, lev: 3.8,  cashK: 0.25, label: 'Versorger (hoch verschuldet, stabile Erträge)', adj: -3 },
+  hydrogen:   { roe: 0.05, ebitdaK: 3.0, lev: 3.2,  cashK: 0.8, label: 'Wachstumsfirma (Energie)' },
+  auto:       { roe: 0.1,  ebitdaK: 3.0, lev: 1.1,  cashK: 0.6, label: 'Autobauer', adj: 0.6 },
+  supplier:   { roe: 0.09, ebitdaK: 3.2, lev: 2.0,  cashK: 0.3, label: 'Zulieferer' },
+  emobility:  { roe: 0.06, ebitdaK: 2.6, lev: 3.4,  cashK: 0.5, label: 'Wachstumsfirma (Mobilität)' },
+  bank:       { bank: true, roe: 0.08, eqT: 0.055, label: 'Universalbank (Eigenkapitalquote)' },
+  insurer:    { bank: true, roe: 0.11, eqT: 0.08, label: 'Versicherung (Eigenkapitalquote)', adj: -1 },
+  fintech:    { bank: true, roe: 0.12, eqT: 0.22, label: 'Zahlungsdienst (Eigenkapitalquote)', adj: 1 },
+  pharma:     { roe: 0.16, ebitdaK: 1.8, lev: 1.2,  cashK: 0.4, label: 'Pharma', adj: -0.5 },
+  generics:   { roe: 0.12, ebitdaK: 1.9, lev: 1.9,  cashK: 0.3, label: 'Generika (stabil, mittlere Schulden)', adj: -0.5 },
+  biotech:    { roe: 0.04, ebitdaK: 1.5, lev: -1.5, cashK: 0.4, label: 'Biotech (Kasse aus Finanzierungsrunden)', adj: 7.5 },
+  retail:     { roe: 0.1,  ebitdaK: 3.0, lev: 2.6,  cashK: 0.3, label: 'Handel (Mieten, Lager)', adj: 0.8 },
+  brewery:    { roe: 0.14, ebitdaK: 2.2, lev: 1.8,  cashK: 0.3, label: 'Markenartikel', adj: -1 },
+  steel:      { roe: 0.08, ebitdaK: 3.0, lev: 1.8,  cashK: 0.3, label: 'Stahl/Anlagenbau' },
+  construction: { roe: 0.11, ebitdaK: 2.6, lev: 2.8, cashK: 0.3, label: 'Bau (zinsabhängig)' },
+  machinery:  { roe: 0.15, ebitdaK: 1.8, lev: 0.6,  cashK: 0.4, label: 'Maschinenbau' },
+  defense:    { roe: 0.18, ebitdaK: 1.7, lev: 0.6,  cashK: 0.4, label: 'Rüstung (Staatsaufträge)', adj: -0.5 },
+  space:      { roe: 0.1,  ebitdaK: 2.0, lev: 1.8,  cashK: 0.4, label: 'Raumfahrt' },
+};
+const BY_SYMBOL = {
+  NVLT: 'chips', QBIT: 'software', HLIO: 'utility', VOLT: 'auto', RHBK: 'bank', MEDX: 'pharma', KRMA: 'retail', STHL: 'steel',
+  AEGS: 'defense', GRNH: 'hydrogen', PIXL: 'software', SNSR: 'chips', NRDW: 'utility', RADL: 'emobility', ZULF: 'supplier',
+  HNSA: 'insurer', FNTX: 'fintech', BIOV: 'biotech', VITA: 'generics', BRAU: 'brewery', BAUW: 'construction', ROBO: 'machinery', ORBT: 'space',
+};
+const BY_SECTOR = { tech: 'chips', energy: 'utility', auto: 'auto', banks: 'bank', pharma: 'pharma', consumer: 'retail', industry: 'machinery', defense: 'defense' };
+export function profileOf(s) { return PROFILES[BY_SYMBOL[s.symbol] ?? BY_SECTOR[s.sector] ?? 'machinery']; }
+
+// ---------------------------------------------------------------- Unternehmensanleihen
+// Konstante Restlaufzeit wie bei WIB2/WIB10 (Kurs in € je 100 € Nennwert, Kupon vierteljährlich, Stückzinsen im Kurs).
+// Kupon beim Start ≈ Rendite der Staatsanleihe gleicher Laufzeit + Risikoaufschlag der Startnote.
+export const CORP_BONDS = [
+  { symbol: 'NVLT5', issuer: 'NVLT', maturity: 5, coupon: 3.875, shares: 1.2e8, vol: 0.04, desc: 'Unternehmensanleihe der Novalith Systems AG, Restlaufzeit konstant 5 Jahre. Solide Bonität, geringer Aufschlag.' },
+  { symbol: 'RHBK5', issuer: 'RHBK', maturity: 5, coupon: 4.125, shares: 1.5e8, vol: 0.045, desc: 'Vorrangige Anleihe der Rheinbank Holding, Restlaufzeit konstant 5 Jahre. Hängt an der Eigenkapitalquote der Bank und an den Staatsfinanzen.' },
+  { symbol: 'HLIO10', issuer: 'HLIO', maturity: 10, coupon: 4.875, shares: 1.5e8, vol: 0.075, desc: 'Langlaufende Anleihe des Versorgers Helion Energie, Restlaufzeit konstant 10 Jahre. Stabile Erträge, hohe Schulden – reagiert stark auf Zinsen.' },
+  { symbol: 'VOLT5', issuer: 'VOLT', maturity: 5, coupon: 4.375, shares: 1.2e8, vol: 0.05, desc: 'Unternehmensanleihe der Voltwerk Motoren AG, Restlaufzeit konstant 5 Jahre. Konjunkturabhängig.' },
+  { symbol: 'BAUW6', issuer: 'BAUW', maturity: 6, coupon: 5.875, shares: 8e7, vol: 0.06, desc: 'Anleihe der Baukraft Werke AG, Restlaufzeit konstant 6 Jahre. Knapp unter „Investment Grade“ – reagiert auf Zinsen, Bauaufträge und das Rating.' },
+  { symbol: 'RADL4', issuer: 'RADL', maturity: 4, coupon: 8.5, shares: 5e7, vol: 0.09, desc: 'Hochzinsanleihe der Radler Mobility SE, Restlaufzeit konstant 4 Jahre. Hoher Kupon für hohes Ausfallrisiko.', highYield: true },
+  { symbol: 'GRNH5', issuer: 'GRNH', maturity: 5, coupon: 9.0, shares: 5e7, vol: 0.1, desc: 'Hochzinsanleihe der Grünhain Wasserstoff, Restlaufzeit konstant 5 Jahre. Das Unternehmen ist noch kaum profitabel – hoher Kupon, hohes Risiko.', highYield: true },
+].map((b) => ({ kind: 'bond', price: 100, pullDays: 0.5, misSd: b.highYield ? 0.008 : 0.004, name: `${b.issuer}-Anleihe ${b.maturity} J.`, ...b }));
+// Anzeigenamen der Anleihen: „Novalith-Anleihe 5 J.“
+const ISSUER_SHORT = { NVLT: 'Novalith', RHBK: 'Rheinbank', HLIO: 'Helion', VOLT: 'Voltwerk', BAUW: 'Baukraft', RADL: 'Radler', GRNH: 'Grünhain' };
+for (const b of CORP_BONDS) b.name = `${ISSUER_SHORT[b.issuer] ?? b.issuer}-Anleihe ${b.maturity} J.`;
+
+// ---------------------------------------------------------------- Bilanz anlegen
+const ttm = (a) => (a ?? []).reduce((x, y) => x + y, 0);
+
+/** Startbilanz passend zu Gewinn und Branche (alle Beträge in €). f = s.fund (kann noch nicht an s hängen). */
+export function initBalance(s, f = s.fund) {
+  const pr = profileOf(s);
+  const niQ = Math.max(1e-6, (f.quarters.at(-1)?.eps ?? f.consensus) * s.shares);
+  const ni = ttmEps(f) * s.shares > 0 ? ttmEps(f) * s.shares : niQ * 4;
+  const eq = ni / pr.roe;
+  let b;
+  if (pr.bank) {
+    b = { bank: true, eq, assets: eq / pr.eqT, eqT: pr.eqT, niQ: [ni / 4, ni / 4, ni / 4, ni / 4] };
+  } else {
+    // EBITDA = Gewinn vor Steuern + Zinsen + Abschreibungen; Zinsen hängen an den Schulden → kurz iterieren
+    const kd = 0.035;
+    let ebitda = ni * pr.ebitdaK, nd = 0, cash = 0, debt = 0, interest = 0;
+    for (let i = 0; i < 6; i++) {
+      nd = pr.lev * ebitda;
+      cash = Math.max(pr.cashK * ebitda, -nd + 0.05 * ebitda);
+      debt = Math.max(0, nd + cash);
+      interest = debt * kd;
+      const da = ebitda - ni / (1 - TAX) - interest;
+      if (da < 0.1 * ebitda) ebitda = (ni / (1 - TAX) + interest) / 0.9;
+    }
+    const da = ebitda - ni / (1 - TAX) - interest;
+    b = {
+      eq, nd, cash, debt, kd, levT: pr.lev, cashK: pr.cashK, daRate: da / Math.max(1, eq + Math.max(0, nd)),
+      ebitdaQ: [ebitda / 4, ebitda / 4, ebitda / 4, ebitda / 4], acqEbitda: 0, niQ: [ni / 4, ni / 4, ni / 4, ni / 4],
+    };
+  }
+  b.pbRef = null;            // übliches KBV – wird zu den ersten Zahlen festgelegt (ohne Kurssprung)
+  b.adj = pr.adj ?? 0;
+  f.bs = b;
+  const n = Math.min(N_CCC - 1, Math.round(scoreNotch(s, f)));
+  f.cr = { n, ref: n, val: scoreNotch(s, f), outlook: 'stabil', since: 0, hist: [] };
+  return b;
+}
+function ttmEps(f) { return f.quarters.slice(-4).reduce((a, q) => a + q.eps, 0); }
+
+// ---------------------------------------------------------------- Kennzahlen & Note
+/** Kennzahlen aus der Bilanz */
+export function metrics(s, f = s.fund) {
+  const b = f.bs;
+  const ni = ttm(b.niQ);
+  if (b.bank) {
+    const eqRatio = b.eq / Math.max(1, b.assets);
+    return { bank: true, eq: b.eq, assets: b.assets, debt: b.assets - b.eq, eqRatio, ni, roe: ni / Math.max(1, b.eq) };
+  }
+  const ebitda = ttm(b.ebitdaQ) + (b.acqEbitda ?? 0);
+  const interest = b.debt * b.kd;
+  return {
+    bank: false, eq: b.eq, debt: b.debt, cash: b.cash, nd: b.nd, ebitda, interest, ni,
+    lev: ebitda > 0 ? b.nd / ebitda : Infinity,
+    icr: interest > 1 ? ebitda / interest : Infinity,
+    de: b.eq > 0 ? b.debt / b.eq : Infinity,
+    roe: ni / Math.max(1, b.eq),
+  };
+}
+
+/** Stetige Note (0 = AAA … 20 = C) aus Verschuldung, Zinsdeckung, Gewinnstabilität und Größe */
+export function scoreNotch(s, f = s.fund) {
+  const m = metrics(s, f);
+  const b = f.bs;
+  // Gewinnstabilität: Schwankung des Geschäfts (Aktienvolatilität als Maß für das Geschäftsrisiko) und Streuung der Überraschungen
+  const sur = f.quarters.slice(-8).map((q) => q.surprise ?? 0);
+  const sdSur = sur.length > 2 ? Math.sqrt(sur.reduce((a, x) => a + x * x, 0) / sur.length) : 0.04;
+  const stab = 9 * ((s.vol ?? 0.3) - 0.3) + 12 * clamp(sdSur - 0.04, -0.03, 0.2);
+  const loss = m.ni < 0 ? 2.5 : 0;
+  let v;
+  if (m.bank) {
+    // Banken: Eigenkapitalquote im Verhältnis zum Ziel des Geschäftsmodells, Ertragskraft, Größe
+    const size = -1.2 * (Math.log10(Math.max(1e7, b.eq)) - 10);
+    v = 6.5 + 16 * Math.log(b.eqT / Math.max(0.005, m.eqRatio)) - 12 * clamp(m.roe - 0.08, -0.2, 0.1) + stab + loss + size;
+  } else {
+    const L = Number.isFinite(m.lev) ? clamp(m.lev, -1, 12) : 12;
+    const icr = Number.isFinite(m.icr) ? clamp(m.icr, 0.3, 40) : 40;
+    const size = -1.1 * (Math.log10(Math.max(1e7, m.ebitda)) - 9);
+    const cyc = 1.0 * ((SECTORS[s.sector]?.gdpSens ?? 1) - 1);        // konjunkturabhängige Branchen etwas schlechter
+    v = 8 + 1.1 * L - 1.8 * Math.log(icr / 6) + stab + loss + size + cyc + (m.ebitda <= 0 ? 4 : 0);
+  }
+  return clamp(v + (b.adj ?? 0), 0, N_C);
+}
+
+// ---------------------------------------------------------------- Laufzeit
+export class Credit {
+  constructor(g, saved) {
+    this.g = g;
+    this.history = saved?.history ?? [];        // Ratingänderungen und Ausfälle (neueste zuerst)
+    this.defaults = saved?.defaults ?? [];       // [{day, symbol, recovery}]
+    this.stats = saved?.stats ?? { up: 0, down: 0, defaults: 0 };
+  }
+  get cfg() { return this.g.cfg; }
+  snapshot() { return { history: this.history.slice(0, 60), defaults: this.defaults.slice(0, 30), stats: this.stats }; }
+  stocks() { return [...this.g.stocks.values()].filter((s) => s.kind === 'stock'); }
+  bonds(issuer = null) { return [...this.g.stocks.values()].filter((s) => s.kind === 'bond' && s.issuer && (!issuer || s.issuer === issuer)); }
+
+  /** ältere Spielstände: Bilanz und Rating beim Laden erzeugen */
+  ensure(s) { if (s.kind === 'stock' && s.fund && !s.fund.bs) initBalance(s, s.fund); }
+
+  notch(sym) { return this.g.stocks.get(sym)?.fund?.cr?.n ?? 8; }
+  ratingOf(sym) { const c = this.g.stocks.get(sym)?.fund?.cr; return c ? RATINGS[c.n] : null; }
+
+  /** Risikoaufschlag einer Unternehmensanleihe (Pp.): Note des Emittenten, in schlechter Stimmung breiter */
+  spread(b) {
+    const s = this.g.stocks.get(b.issuer);
+    const n = s?.fund?.cr?.n ?? 8;
+    if (n >= N_D) return spreadPp(N_C);
+    const m = this.g.macro;
+    const mood = clamp(1 - 0.35 * (m.sentiment ?? 0) + (isHighYield(n) ? 0.15 : 0.05) * Math.max(0, -(m.published?.gdp ?? 1)), 0.7, 1.7);
+    return spreadPp(n) * mood;
+  }
+
+  /** Breite der Market-Maker-Quotes einer Anleihe (Faktor): je schlechter die Note, desto weiter */
+  mmWiden(b) { return b.issuer ? 1 + this.spread(b) / 1.2 : 1; }
+
+  /** aktueller Marktzins für neue Schulden eines Emittenten (Staatsrendite 5 J. + Aufschlag) */
+  #marketKd(s) {
+    const a = this.g.assets;
+    const y5 = a ? a.yieldAt5() : 3;
+    return (y5 + spreadPp(s.fund.cr?.n ?? 8)) / 100;
+  }
+
+  // ------------------------------------------------ Fortschreibung
+  /** Quartalszahlen: Gewinn und Dividende ins Eigenkapital, Schulden, Zinsen, EBITDA; übliches KBV nachführen */
+  onEarnings(s, ev, ctx) {
+    const f = s.fund, b = f.bs;
+    if (!b) return;
+    const ni = ev.quarter.eps * s.shares;
+    const div = (ev.dividend ?? 0) * s.shares;
+    b.eq += ni - div;
+    b.niQ = [...(b.niQ ?? []), ni].slice(-4);
+    if (b.paid12) b.paid12 *= 0.75;                               // Gedächtnis für Sonderausschüttungen ≈ ein Jahr
+    if (b.bank) {
+      b.assets *= 1 + clamp((f.g ?? G_STAR) / 4, -0.02, 0.04);
+      // Banken steuern die Eigenkapitalquote langsam zum Ziel (Bilanz wächst oder schrumpft)
+      b.assets += (b.eq / b.eqT - b.assets) * 0.12;
+    } else {
+      const interestQ = (b.debt * b.kd) / 4;
+      const da = (b.daRate * (b.eq + Math.max(0, b.nd))) / 4;
+      const ebitda = (ni > 0 ? ni / (1 - TAX) : ni) + interestQ + Math.max(0, da);
+      b.ebitdaQ = [...(b.ebitdaQ ?? []), ebitda].slice(-4);
+      const e = ttm(b.ebitdaQ) + (b.acqEbitda ?? 0);
+      const target = b.levT * Math.max(0, e);
+      // Schuldenabbau aus dem freien Cashflow bzw. Investitionen auf Kredit: Halbwertszeit gut ein Jahr
+      b.nd += (target - b.nd) * 0.14;
+      if (ni < 0) b.nd += -ni * 0.5;                           // Verluste verbrennen Kasse
+      if (b.acqEbitda) b.acqEbitda *= 1 + G_STAR / 4;
+      b.cash = Math.max(b.cashK * Math.max(0, e), -b.nd + 0.05 * Math.max(0, e), 0);
+      b.debt = Math.max(0, b.nd + b.cash);
+      b.kd += (this.#marketKd(s) - b.kd) * 0.08;               // Refinanzierung: alte Kredite laufen aus, neue zum Marktzins
+    }
+    if (ctx) updatePbRef(s, coreValue(s, ctx));
+  }
+
+  /** Kapitalerhöhung: Erlös erhöht Eigenkapital und Kasse */
+  onCapitalIncrease(s, proceeds) {
+    const b = s.fund?.bs;
+    if (!b) return;
+    b.eq += proceeds;
+    if (b.bank) b.assets += proceeds;
+    else { b.cash += proceeds; b.nd -= proceeds; b.debt = Math.max(0, b.nd + b.cash); }
+  }
+  /** Rückkauf: Kasse (oder neue Schulden) gegen eigene Aktien */
+  onBuyback(s, cost) {
+    const b = s.fund?.bs;
+    if (!b) return;
+    b.eq -= cost;
+    b.paid12 = (b.paid12 ?? 0) + cost;
+    if (b.bank) { b.assets -= cost; return; }
+    b.nd += cost;
+    const use = Math.min(cost, Math.max(0, b.cash - b.cashK * Math.max(0, ttm(b.ebitdaQ))));
+    b.cash -= use;
+    b.debt = Math.max(0, b.nd + b.cash);
+  }
+  /** Sonderdividende: Eigenkapital sinkt, bezahlt aus Kasse bzw. Schulden */
+  onPayout(s, amount) {
+    const b = s.fund?.bs;
+    if (!b || !(amount > 0)) return;
+    b.eq -= amount;
+    b.paid12 = (b.paid12 ?? 0) + amount;
+    if (b.bank) { b.assets -= amount; return; }
+    b.nd += amount;
+    b.cash = Math.max(0, b.cash - amount);
+    b.debt = Math.max(0, b.nd + b.cash);
+  }
+
+  /**
+   * Wie viel die Bilanz für Rückkauf oder Sonderdividende hergibt (Anteil am Börsenwert): gut die Hälfte des Jahresgewinns,
+   * dazu überschüssige Kasse bzw. Spielraum bis zur Zielverschuldung (Banken: Eigenkapital über der Zielquote).
+   * Firmen mit schwacher Note (Hochzins) schütten nichts Zusätzliches aus.
+   */
+  payoutCapacity(s) {
+    const f = s.fund, b = f?.bs;
+    if (!b || !f.cr) return 0.05;
+    if (f.cr.n > N_BBB_MINUS + 1) return 0;
+    const m = metrics(s);
+    let room = 0.6 * Math.max(0, m.ni) - (b.paid12 ?? 0);      // was im letzten Jahr schon zusätzlich ausgeschüttet wurde, zählt mit
+    if (b.bank) room += Math.max(0, b.eq - b.eqT * 1.1 * b.assets);
+    else room += Math.max(0, b.levT * Math.max(0, m.ebitda) - b.nd) * 0.5;
+    const mcap = Math.max(1, s.last * s.shares);
+    return clamp(room / mcap, 0, 0.06);
+  }
+
+  /** Übernahme vollzogen: Kaufpreis zu großen Teilen auf Kredit, das EBITDA des Ziels zählt beim Käufer mit */
+  onAcquisition(bidder, target, price) {
+    const b = bidder.fund?.bs, t = target.fund?.bs;
+    if (!b) return;
+    const total = price * target.shares;
+    if (b.bank) { b.assets += total; return; }
+    b.nd += total;
+    b.debt = Math.max(0, b.nd + b.cash);
+    const te = t && !t.bank ? ttm(t.ebitdaQ) : (t ? ttm(t.niQ) / (1 - TAX) : 0);
+    b.acqEbitda = (b.acqEbitda ?? 0) + Math.max(0, te);
+  }
+
+  // ------------------------------------------------ Ratingüberprüfung
+  /** Note neu bestimmen (nach Zahlen oder Kapitalmaßnahme). Änderungen sind Ereignisse mit Kursreaktion. */
+  review(s, reason = 'Quartalszahlen') {
+    const f = s.fund, c = f?.cr;
+    if (!c || !f.bs) return null;
+    if (c.n >= N_D) return null;                                 // im Ausfall: neue Note erst nach der Sanierung
+    // Die Agentur glättet: halb neue Kennzahlen, halb bisherige Einschätzung (Ratings schwanken weniger als Quartalszahlen)
+    let v = 0.5 * scoreNotch(s, f) + 0.5 * (c.val ?? c.n);
+    c.val = v;
+    // Länderobergrenze: kaum besser als der Staat (Banken höchstens gleich gut)
+    const sov = SOV_NOTCH[this.g.gov?.budget?.rating] ?? 2;
+    v = Math.max(v, sov - (f.bs.bank ? 0 : 1));
+    let n = c.n;
+    if (Math.abs(v - n) >= 1) n = clamp(Math.round(v), c.n - 3, c.n + 3);
+    n = Math.min(N_C, n);
+    c.outlook = v < n - 0.25 ? 'positiv' : v > n + 0.25 ? 'negativ' : 'stabil';
+    if (n !== c.n) this.#change(s, n, reason);
+    // Ausfall: nur in akuter Not, mit Wahrscheinlichkeit je Überprüfung
+    if (c.n >= N_CCC && Math.random() < defaultProbQ(c.n)) this.default(s);
+    return c;
+  }
+
+  #change(s, n, reason) {
+    const g = this.g, c = s.fund.cr;
+    const from = c.n, up = n < from;
+    const fallen = from <= N_BBB_MINUS && n > N_BBB_MINUS, rising = from > N_BBB_MINUS && n <= N_BBB_MINUS;
+    g.causes?.set(`Rating: ${up ? 'Hochstufung' : 'Herabstufung'} auf ${RATINGS[n]}`);
+    g.econ.revalue(() => { c.n = n; c.since = g.day; });
+    g.econ.bumpVol(s, up ? 1.4 : 2);
+    for (const b of this.bonds(s.symbol)) g.econ.bumpVol(b, up ? 1.5 : 2.5);
+    c.hist = [{ day: g.day, from: RATINGS[from], to: RATINGS[n] }, ...(c.hist ?? [])].slice(0, 8);
+    this.stats[up ? 'up' : 'down']++;
+    const m = metrics(s);
+    const why = m.bank ? `Eigenkapitalquote ${nf(m.eqRatio * 100, 1)} %` : `Nettoschulden ${Number.isFinite(m.lev) ? `${nf(m.lev, 1)}× EBITDA` : 'bei negativem EBITDA'}, Zinsdeckung ${Number.isFinite(m.icr) ? `${nf(m.icr, 1)}×` : 'hoch'}`;
+    const extra = fallen ? ' – Verlust des Investment-Grade-Status' : rising ? ' – zurück im Investment Grade' : '';
+    const title = `${AGENCY} ${up ? 'hebt' : 'senkt'} das Rating von ${s.name} von ${RATINGS[from]} auf ${RATINGS[n]}${extra} (${why}; Anlass: ${reason}, Ausblick ${c.outlook})`;
+    this.#news(s, title, up ? 0.4 : -0.5, 'crate');
+    this.history.unshift({ ts: g.clock.now(), day: g.day, symbol: s.symbol, from: RATINGS[from], to: RATINGS[n], kind: up ? 'up' : 'down' });
+    if (this.history.length > 80) this.history.length = 80;
+    for (const p of g.players.values()) {
+      const held = (p.positions[s.symbol]?.qty ?? 0) !== 0 || this.bonds(s.symbol).some((b) => (p.positions[b.symbol]?.qty ?? 0) !== 0);
+      if (held && !p.rival) g.notify(p.id, { kind: 'corporate', title: `Rating ${s.symbol}: ${RATINGS[from]} → ${RATINGS[n]}`, text: title, action: { symbol: s.symbol } });
+    }
+  }
+
+  #news(s, title, sentiment, prefix) {
+    const g = this.g;
+    const affected = [s.symbol, ...this.bonds(s.symbol).map((b) => b.symbol)];
+    g.addNews({ id: `${prefix}-${g.clock.now()}-${s.symbol}`, title, source: AGENCY, real: false, sentiment, sectors: [s.sector], symbol: s.symbol, affected, ts: g.clock.now() }, false);
+    g.log('corporate', title, { symbol: s.symbol });
+    g.corp?.note?.(s, title);
+    g.metaDirty = true;
+  }
+
+  // ------------------------------------------------ Ausfall
+  /**
+   * Zahlungsausfall: Anleihen werden zum Restwert (20–50 % je nach Vermögensdeckung) abgewickelt, Spielerpositionen glattgestellt.
+   * Danach Sanierung: Schuldenschnitt, Gläubiger erhalten die große Mehrheit der Aktien (Verwässerung), neue Note.
+   */
+  default(s, recovery = null) {
+    const g = this.g, f = s.fund, b = f.bs;
+    if (!b) return null;
+    const m = metrics(s);
+    // Restwert: höher, wenn noch viel Eigenkapital/Vermögen hinter den Schulden steht
+    const cover = m.bank ? clamp(m.eqRatio / 0.05, 0, 1) : clamp((b.eq + b.debt) / Math.max(1, b.debt) - 1, 0, 1);
+    const R = recovery ?? r2(clamp(0.2 + 0.25 * cover + rnd(-0.05, 0.05), 0.2, 0.5));
+    g.causes?.set(`Insolvenz: ${s.name}`);
+    const settled = [];
+    for (const bond of this.bonds(s.symbol)) settled.push(this.#settleBond(bond, R));
+    // Sanierung: Gläubiger tauschen Forderungen in Aktien (Altaktionäre behalten ~8 %), Schulden sinken auf den Restwert
+    const keep = 0.08;
+    const oldShares = s.shares, prevN = Math.min(N_C, f.cr.n);
+    g.econ.revalue(() => {
+      f.cr.n = N_D; f.cr.since = g.day;
+      s.shares = Math.round(oldShares / keep);
+      f.consensus = r2(Math.max(0.01, f.consensus * keep * 1.2));
+      f.quarters = f.quarters.map((q) => ({ ...q, eps: r2(q.eps * keep), est: r2(q.est * keep) }));
+      f.lastDividend = 0; f.pendingDividend = 0; f.exDivDay = null;
+      if (b.bank) { const lost = (b.assets - b.eq) * (1 - R) * 0.15; b.eq += lost; }
+      else {
+        const cut = b.debt * (1 - R);
+        b.eq += cut; b.debt -= cut; b.nd -= cut;
+        b.kd = this.#marketKd(s);
+      }
+      f.streak = { yoy: 0, beat: 0, hit: 0 };
+      b.pbRef = null;
+    });
+    for (const o of s.book.removeWhere((o) => !String(o.ownerId).startsWith('bot:'), 'cancelled')) {
+      const acc = g.account(o.ownerId); if (acc) g.markDirty(acc);
+      g.notify(o.group, { kind: 'order', title: `Order ${s.symbol} gelöscht`, text: 'Wegen der Insolvenz wurden ruhende Orders in dieser Aktie gelöscht.' });
+    }
+    g.econ.bumpVol(s, 6);
+    // neue Note nach der Sanierung (meist B-Bereich)
+    const n = clamp(Math.round(scoreNotch(s)), 13, N_CCC - 1);
+    f.cr.n = n; f.cr.val = n; f.cr.outlook = 'stabil';
+    f.cr.hist = [{ day: g.day, from: 'D', to: RATINGS[n] }, { day: g.day, from: RATINGS[prevN], to: 'D' }, ...(f.cr.hist ?? [])].slice(0, 8);
+    f.cr.defaulted = g.day;
+    // Anleihen neu begeben (gleiche Laufzeit, Kupon zur neuen Note)
+    for (const bond of this.bonds(s.symbol)) this.#reissue(bond);
+    this.stats.defaults++;
+    this.defaults.unshift({ day: g.day, ts: g.clock.now(), symbol: s.symbol, recovery: R });
+    this.history.unshift({ ts: g.clock.now(), day: g.day, symbol: s.symbol, from: RATINGS[prevN], to: 'D', kind: 'default' });
+    const title = `Insolvenz: ${s.name} kann Zinsen nicht mehr bedienen – Anleihen werden zu ${nf(R * 100, 0)} % des Nennwerts abgewickelt, Gläubiger übernehmen ${nf((1 - keep) * 100, 0)} % der Aktien (Schuldenschnitt). Neue Note nach der Sanierung: ${RATINGS[n]}`;
+    this.#news(s, title, -1, 'default');
+    for (const p of g.players.values()) if ((p.positions[s.symbol]?.qty ?? 0) !== 0 && !p.rival) g.notify(p.id, { kind: 'corporate', title: `Insolvenz ${s.symbol}`, text: 'Deine Aktien bleiben im Depot, sind aber stark verwässert: Die Gläubiger übernehmen die Mehrheit.', action: { symbol: s.symbol } });
+    g.econ.cascade(s.sector, -0.01, `Insolvenz ${s.symbol}`);
+    return { recovery: R, settled };
+  }
+
+  /** Anleihe zum Restwert abwickeln: alle Positionen (auch Leerverkäufe) werden zum Restwert glattgestellt */
+  #settleBond(bond, R) {
+    const g = this.g;
+    const px = r2(R * 100);
+    let n = 0, paid = 0;
+    for (const o of bond.book.removeWhere((o) => !String(o.ownerId).startsWith('bot:'), 'cancelled')) {
+      const acc = g.account(o.ownerId); if (acc) g.markDirty(acc);
+      g.notify(o.group, { kind: 'order', title: `Order ${bond.symbol} gelöscht`, text: 'Die Anleihe ist ausgefallen und wurde abgewickelt.' });
+    }
+    g.ex.condOrders = g.ex.condOrders.filter((c) => {
+      if (c.symbol !== bond.symbol) return true;
+      const acc = g.account(c.accountId); if (acc) g.markDirty(acc);
+      return false;
+    });
+    for (const acc of g.allAccounts()) {
+      const q = acc.positions[bond.symbol]?.qty ?? 0;
+      if (!q) continue;
+      const realized = applyFill(acc, bond.symbol, -q, px, 0);
+      acc.trades -= 1;                                   // Abwicklung zählt nicht als Trade
+      const owner = g.ownerOf(acc);
+      g.recordFill({ ts: g.clock.now(), owner, account: acc.id, symbol: bond.symbol, side: q > 0 ? 'sell' : 'buy', qty: Math.abs(q), price: px, fee: 0, realized, kind: 'default' });
+      g.markDirty(acc);
+      n++; paid += q * px;
+      g.notify(owner, { kind: 'corporate', title: `Anleihe ${bond.symbol} ausgefallen`, text: `${Math.abs(q)} Stück zum Restwert von ${fmt(px)} € je 100 € Nennwert ${q > 0 ? 'ausgebucht' : 'eingedeckt'} (${fmt(Math.abs(q * px))} €).`, action: { symbol: bond.symbol } });
+    }
+    g.log('market', `${bond.symbol}: Ausfall – ${n} Depots zum Restwert ${fmt(px)} € abgewickelt`);
+    return { symbol: bond.symbol, price: px, accounts: n, paid };
+  }
+
+  /** Nach dem Ausfall: neue Anleihe gleicher Laufzeit mit Kupon zur neuen Note, Kurs neu bewertet */
+  #reissue(bond) {
+    const g = this.g;
+    const y = g.assets.yieldAtT(bond.maturity) + this.spread(bond);
+    bond.coupon = Math.round(y * 8) / 8;
+    bond.asset = { ...(bond.asset ?? {}), couponStart: g.day };
+    const v = r2(g.econ.fv(bond));
+    Object.assign(bond, { fair: v, last: v, prevClose: v, close: v, open: v, high: v, low: v, refAuction: v, fv: v, mis: 0, imp: 0, mmInv: 0 });
+    if (bond.mmState) bond.mmState.mid = 0;
+    bond.book.cancelAllOf(`bot:mm:${bond.symbol}`);
+  }
+
+  // ------------------------------------------------ Ansichten
+  /** Bilanzkarte für die Unternehmensansicht */
+  companyView(s) {
+    const f = s.fund, c = f?.cr;
+    if (!f?.bs || !c) return null;
+    const m = metrics(s);
+    const bv = bookPerShare(s);
+    const pr = profileOf(s);
+    const eps = epsTTM(f);
+    return {
+      profile: pr.label, bank: m.bank,
+      equity: m.eq, debt: m.debt, cash: m.bank ? null : m.cash, netDebt: m.bank ? null : m.nd, assets: m.bank ? m.assets : null,
+      bookPerShare: bv, pb: bv > 0 ? s.last / bv : null, roe: m.roe,
+      ebitda: m.bank ? null : m.ebitda, lev: m.bank ? null : (Number.isFinite(m.lev) ? m.lev : null), icr: m.bank ? null : (Number.isFinite(m.icr) ? Math.min(99, m.icr) : null),
+      debtEquity: m.bank ? null : (Number.isFinite(m.de) ? m.de : null), eqRatio: m.bank ? m.eqRatio : null, eqTarget: m.bank ? f.bs.eqT : null,
+      kd: m.bank ? null : f.bs.kd, rateSens: levRateEps(s),
+      rating: RATINGS[c.n], notch: c.n, outlook: c.outlook, highYield: isHighYield(c.n), since: c.since, hist: c.hist ?? [], defaulted: c.defaulted ?? null,
+      pe: eps > 0 ? s.last / eps : null,
+      bonds: this.bonds(s.symbol).map((b) => ({ symbol: b.symbol, name: b.name, last: b.last, coupon: b.coupon, maturity: b.maturity, yield: this.g.assets.info(b).yield, spread: this.spread(b) })),
+      streak: { yoy: f.streak?.yoy ?? 0, beat: f.streak?.beat ?? 0, len: streakLen(f), text: streakText(f), premium: streakPremium(f), hit: f.streak?.hit ?? 0, last: f.streak?.last ?? null },
+    };
+  }
+
+  /** Detail einer Unternehmensanleihe */
+  bondView(b) {
+    const s = this.g.stocks.get(b.issuer);
+    const c = s?.fund?.cr;
+    return {
+      issuer: b.issuer, issuerName: s?.name ?? b.issuer, rating: c ? RATINGS[c.n] : null, outlook: c?.outlook ?? null, highYield: c ? isHighYield(c.n) : false,
+      spread: this.spread(b), govYield: this.g.assets.yieldAtT(b.maturity), hist: c?.hist ?? [],
+      lastDefault: this.defaults.find((d) => d.symbol === b.issuer) ?? null,
+      metrics: s ? this.companyView(s) : null,
+    };
+  }
+
+  /** Ratingübersicht aller Firmen (für Ticker und Briefing) */
+  ratings() { return Object.fromEntries(this.stocks().filter((s) => s.fund?.cr).map((s) => [s.symbol, { rating: RATINGS[s.fund.cr.n], outlook: s.fund.cr.outlook }])); }
+
+  /** Kalender: Rating-Überprüfungen mit Ausblick ≠ stabil (zu den nächsten Zahlen) */
+  calendarItems(at) {
+    const g = this.g, out = [];
+    for (const s of this.stocks()) {
+      const c = s.fund?.cr;
+      if (!c || c.outlook === 'stabil') continue;
+      const k = s.fund.nextEarningsDay - g.day;
+      if (k < 0 || k > this.cfg.quarterDays) continue;
+      out.push({ ts: at(k), dayIn: k, kind: 'rating', symbol: s.symbol, title: `Rating-Überprüfung ${s.name}`, detail: `${AGENCY}: ${RATINGS[c.n]}, Ausblick ${c.outlook} – mit den Quartalszahlen` });
+    }
+    return out;
+  }
+}
+
+export { RATINGS };

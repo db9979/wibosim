@@ -111,7 +111,9 @@ export function genMark(sym, name = '') {
   return [color, `${shape}<text x="20" y="27.2" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="20" font-weight="800" fill="#fff">${ch}</text>`];
 }
 
-const keyOf = (sym) => ALIAS[sym] ?? sym;
+/** Unternehmensanleihen (z. B. NVLT5, HLIO10) tragen die Marke ihres Emittenten */
+const issuerOf = (sym) => { const m = /^([A-Z]{4})\d{1,2}$/.exec(String(sym)); return m && Object.hasOwn(MARKS, m[1]) ? m[1] : null; };
+const keyOf = (sym) => ALIAS[sym] ?? issuerOf(sym) ?? sym;
 /** Bekannte Bildmarke? (sonst Generator) */
 export const hasMark = (sym) => Object.hasOwn(MARKS, keyOf(sym));
 /** Vollständiges SVG-Innenleben (viewBox 0 0 40 40) einer Marke – auch für Übersicht und Tests */

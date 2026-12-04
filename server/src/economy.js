@@ -2,7 +2,9 @@
 // Preisprozess je Aktie (GARCH + Rückkehr zum Fundamentalwert × verborgener Fehlbewertung),
 // Quartalszahlen/Dividenden und Wirkung von Nachrichten.
 import { SECTORS, stepMacro, releaseMacro, councilVote, cbExpectation, TREND_GDP, INFL_TARGET } from './world.js';
-import { initFundamentals, dailyFundamentals, updateAnalysts, fundamentalValue } from './fundamentals.js';
+import { initFundamentals, dailyFundamentals, updateAnalysts, fundamentalValue, streakLog, streakText } from './fundamentals.js';
+import { initBalance } from './credit.js';
+import { computeOutlook, stepMoodAvg } from './outlook.js';
 import { startInstitutional } from './bots.js';
 import { runScript } from './scenarios.js';
 import { mentionsCrypto, mentionsGas } from './newsanalysis.js';
@@ -31,6 +33,8 @@ export class Economy {
     this.cbAt = 0;            // Zeitpunkt der Zinsentscheidung (Sitzungstag, Mitte des Handels)
     this.lastDecision = null;
     this.cascades = [];       // ausstehende Lieferketten-Effekte
+    this.outlook = null;      // Branchenausblick (outlook.js), wird beim Start still gesetzt und danach über revalue geändert
+    this.outlookF = {};       // eingepreister Faktor je Branche
   }
   get cfg() { return this.g.cfg; }
   get macro() { return this.g.macro; }
@@ -41,7 +45,7 @@ export class Economy {
     const rateEff = this.macro.rate + (this.cbExpect?.mean ?? 0);
     return {
       rateEff: rateEff + ext.risk * 0.5, baseRate: rateEff, risk: ext.risk, oil: ext.oil, gas: ext.gas ?? 0, usd: ext.usd,
-      expect: this.g.pol.expectFactors(),
+      expect: this.g.pol.expectFactors(), outlook: this.outlookF,
       day: this.g.day, quarterDays: this.cfg.quarterDays,
     };
   }
@@ -163,6 +167,8 @@ export class Economy {
       this.cbAt = st.openAt + (st.closeAt - st.openAt) * (g.clock.turbo ? 0.5 : 0.6);
     } else if (untilCb === 1) this.#forwardGuidance();
     if (!this.cbExpect || this.cbExpect.forDay < g.day) this.#expect();
+    stepMoodAvg(this.macro);
+    this.updateOutlook();
     this.refreshFv();
     for (const s of g.stocks.values()) if (s.kind === 'stock') updateAnalysts(s, s.fv);
   }
@@ -269,6 +275,7 @@ export class Economy {
     });
     if (Math.abs(surprise) > 0.1) for (const s of g.stocks.values()) bumpVol(s, 1.8);
     m.sentiment = clamp(m.sentiment - surprise * 0.5, -1, 1);
+    this.updateOutlook('Zinsentscheid');
     const verb = decision === 0 ? `belässt den Leitzins bei ${m.rate.toFixed(2)} %` : `${decision > 0 ? 'erhöht' : 'senkt'} den Leitzins um ${Math.abs(decision * 100)} Bp. auf ${m.rate.toFixed(2)} %`;
     const exp = Math.abs(surprise) < 0.05 ? 'wie erwartet' : `Markt hatte ${expected >= 0 ? '+' : ''}${Math.round(expected * 100)} Bp. erwartet – ${surprise > 0 ? 'falkenhafte' : 'taubenhafte'} Überraschung`;
     const txt = `Zentralbank ${verb} (${exp}; Rat ${votes.map((v) => (v > 0 ? '+' : v < 0 ? '−' : '0')).join('')})`;
@@ -296,12 +303,17 @@ export class Economy {
     const g = this.g;
     g.causes?.set('Quartalszahlen & Unternehmensdaten');
     const before = this.valueOf(s, this.ctx());
+    const sl0 = streakLog(s.fund);
+    let earned = null;
     for (const ev of dailyFundamentals(s, g.day, this.macro, this.cfg.quarterDays)) {
       if (ev.kind === 'earnings') {
         const q = ev.quarter;
+        earned = ev;
         bumpVol(s, 3);
         if (Math.abs(q.surprise) > 0.08) this.cascade(s.sector, q.surprise * 0.12, `Zahlen ${s.symbol}`);
-        const title = `${s.name}: Gewinn je Aktie ${fmt(q.eps)} € – Erwartung ${fmt(q.est)} € ${q.surprise >= 0 ? 'übertroffen' : 'verfehlt'} (${q.surprise >= 0 ? '+' : ''}${(q.surprise * 100).toFixed(1)} %), Ausblick ${ev.guidance >= 0.01 ? 'angehoben' : ev.guidance <= -0.01 ? 'gesenkt' : 'bestätigt'}${ev.dividend > 0 ? ` · Dividende ${fmt(ev.dividend)} €` : ''}`;
+        g.credit?.onEarnings(s, ev, this.ctx());
+        const st = ev.broke ? ` · Gewinnserie nach ${ev.broke.n} Quartalen gerissen` : streakText(s.fund) && ev.streak >= 3 ? ` · ${streakText(s.fund)}` : '';
+        const title = `${s.name}: Gewinn je Aktie ${fmt(q.eps)} € – Erwartung ${fmt(q.est)} € ${q.surprise >= 0 ? 'übertroffen' : 'verfehlt'} (${q.surprise >= 0 ? '+' : ''}${(q.surprise * 100).toFixed(1)} %), Ausblick ${ev.guidance >= 0.01 ? 'angehoben' : ev.guidance <= -0.01 ? 'gesenkt' : 'bestätigt'}${ev.dividend > 0 ? ` · Dividende ${fmt(ev.dividend)} €` : ''}${st}`;
         g.addNews({ id: `earn-${Date.now()}-${s.symbol}`, title, source: 'Unternehmensmeldung', real: false, sentiment: clamp(q.surprise * 4, -1, 1), sectors: [s.sector], symbol: s.symbol, affected: [s.symbol], ts: Date.now() }, false);
       } else if (ev.kind === 'warning') {
         bumpVol(s, 2.5);
@@ -317,11 +329,65 @@ export class Economy {
     const after = this.valueOf(s, this.ctx());
     // Ex-Tag: der Abschlag ist bereits gebucht – nur übrige Änderungen (z. B. Politikeffekte) wirken
     const move = s.fund.divAccStart === g.day ? (after + (s.fund.lastDividend ?? 0)) / before : after / before;
-    if (Math.abs(move - 1) > 1e-4) {
-      this.shiftFair(s, move);
-      if (Math.abs(move - 1) > 0.02) startInstitutional(s, move > 1 ? 'buy' : 'sell', clamp(Math.abs(move - 1) * 25, 0.5, 3));
+    // Gewinnserie (Aufgeld, Enttäuschungsabschlag) als eigene Ursache buchen, der Rest zählt zu den Zahlen
+    const sMove = Math.exp(streakLog(s.fund) - sl0);
+    const rest = move / sMove;
+    if (Math.abs(rest - 1) > 1e-4) this.shiftFair(s, rest);
+    if (Math.abs(sMove - 1) > 1e-4) {
+      const lbl = earned?.broke ? `Gewinnserie gerissen (nach ${earned.broke.n} Quartalen)` : earned ? `Gewinnserie: ${streakText(s.fund) || 'Aufgeld'}` : 'Gewinnserie: Enttäuschung klingt ab';
+      g.causes ? g.causes.with(lbl, () => this.shiftFair(s, sMove)) : this.shiftFair(s, sMove);
     }
+    if (Math.abs(move - 1) > 0.02) startInstitutional(s, move > 1 ? 'buy' : 'sell', clamp(Math.abs(move - 1) * 25, 0.5, 3));
     s.fv = after;
+    if (earned) g.credit?.review(s, 'Quartalszahlen');
+  }
+
+  // ================================================================ Branchenausblick
+  /** Eingaben für den Ausblick aus dem Spielzustand */
+  #outlookInput() {
+    const g = this.g, m = this.macro;
+    const policy = {};
+    for (const [k, v] of Object.entries(g.pol?.expectFactors() ?? {})) policy[k] = (policy[k] ?? 0) + Math.log(v);
+    // in den letzten zwei Quartalen in Kraft getretene Gesetze geben Rückenwind bzw. Gegenwind
+    for (const r of Object.values(g.pol?.inForce ?? {})) {
+      if (!(g.day - (r.day ?? 0) <= this.cfg.quarterDays * 2 && g.day >= (r.day ?? 0))) continue;
+      for (const [k, v] of Object.entries(r.effects ?? {})) policy[k] = (policy[k] ?? 0) + v;
+    }
+    const normal = {};
+    for (const k of Object.keys(SECTORS)) {
+      const xs = [...g.stocks.values()].filter((s) => s.kind === 'stock' && s.sector === k).map((s) => s.fund?.g ?? s.growth);
+      normal[k] = xs.length ? xs.reduce((a, x) => a + x, 0) / xs.length : 0.03;
+    }
+    m.moodAvg ??= { ...m.sectorMood };
+    return { macro: m, rateEff: m.rate + (this.cbExpect?.mean ?? 0), ext: m.ext ?? g.assets?.ext() ?? {}, policy, normal };
+  }
+
+  /** Ausblick still setzen (Start, Laden eines Spielstands): kein Kurssprung, der innere Wert enthält ihn sofort */
+  initOutlook() {
+    this.outlook = computeOutlook(this.#outlookInput());
+    for (const [k, o] of Object.entries(this.outlook)) this.outlookF[k] = o.factor;
+  }
+
+  /** Ausblick neu bestimmen; Änderungen werden je Branche über revalue eingepreist und als Ursache gebucht */
+  updateOutlook(trigger = null) {
+    const prev = this.outlook;
+    const next = computeOutlook(this.#outlookInput());
+    for (const [k, o] of Object.entries(next)) {
+      o.prev = prev?.[k]?.total ?? o.total;
+      o.day = this.g.day;
+      const f0 = this.outlookF[k] ?? 1;
+      if (Math.abs(o.factor / f0 - 1) < 2e-4) { o.factor = f0; continue; }
+      const why = o.reasons.filter((r) => r.priced)[0]?.label ?? trigger ?? 'Konjunktur';
+      this.g.causes?.set(`Branchenausblick ${o.name}: ${o.factor > f0 ? 'besser' : 'schwächer'} (${why})`);
+      this.revalue(() => { this.outlookF[k] = o.factor; });
+    }
+    this.outlook = next;
+  }
+
+  /** Öffentliche Sicht: Ausblick je Branche */
+  outlookView() {
+    if (!this.outlook) return null;
+    return Object.values(this.outlook).map((o) => ({ sector: o.sector, name: o.name, normal: o.normal, total: o.total, priced: o.priced, change: o.total - (o.prev ?? o.total), reasons: o.reasons }));
   }
 
   // ================================================================ Nachrichten
@@ -385,6 +451,13 @@ export class Economy {
     // Anleihen: höhere Zinsen/Inflation drücken den Kurs, Krisen treiben Anleger in sichere Staatsanleihen
     inst('WIB10', -0.008 * t('rates') - 0.006 * t('inflation') + 0.004 * t('risk') - 0.002 * t('growth'));
     inst('WIB2', -0.0025 * t('rates') - 0.0015 * t('inflation') + 0.001 * t('risk'));
+    // Unternehmensanleihen: Zinsen wie Staatsanleihen gleicher Laufzeit, Krisenangst weitet die Risikoaufschläge (Hochzins stärker)
+    for (const b of g.stocks.values()) {
+      if (b.kind !== 'bond' || !b.issuer) continue;
+      const hy = (g.stocks.get(b.issuer)?.fund?.cr?.n ?? 8) > 9;
+      const own = n.symbol === b.issuer ? (n.sentiment ?? 0) * (hy ? 0.012 : 0.004) : 0;
+      inst(b.symbol, (-0.0009 * t('rates') - 0.0006 * t('inflation')) * b.maturity - (hy ? 0.01 : 0.003) * t('risk') + (hy ? 0.003 : 0.001) * n.sentiment + own);
+    }
     // Krypto: eigenes Thema treibt den Hype (eine echte Bitcoin-Meldung bewegt den fiktiven WiboCoin um wenige Prozent,
     // höchstens ±6 %; die großen Sprünge bleiben den Krypto-Ereignissen vorbehalten), dazu schwach Börsenstimmung und Zinsen
     const wibc = g.stocks.get('WIBC');
@@ -420,7 +493,7 @@ export class Economy {
     return {
       rate: m.rate, inflation: pub.inflation, gdp: pub.gdp, unemployment: pub.unemployment,
       consensus: pub.consensus ?? null, surprise: pub.surprise ?? null, releasedAt: pub.ts ?? null,
-      sentiment: m.sentiment, sectorMood: m.sectorMood,
+      sentiment: m.sentiment, sectorMood: m.sectorMood, outlook: this.outlookView(),
       cb: this.cbExpect ? { probs: this.cbExpect.probs, mean: this.cbExpect.mean, day: this.cbExpect.forDay, hint: this.cbExpect.hint } : null,
       cbAt: this.cbAt || null, lastDecision: this.lastDecision,
       history: m.history.slice(-30),
@@ -431,5 +504,9 @@ export class Economy {
     };
   }
 
-  init(s, idx) { return initFundamentals(s, idx, this.g.day); }
+  init(s, idx) {
+    const f = initFundamentals(s, idx, this.g.day);
+    initBalance(s, f);
+    return f;
+  }
 }

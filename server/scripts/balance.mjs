@@ -108,6 +108,8 @@ function classify(n) {
   if (id.startsWith('mv-end-')) return t.includes('erfolgreich') ? 'Misstrauensvotum erfolgreich' : 'Misstrauensvotum gescheitert';
   if (id.startsWith('mv-')) return 'Misstrauensvotum beantragt';
   if (id.startsWith('rating-')) return t.includes(' hebt ') ? 'Rating hoch' : 'Rating runter';
+  if (id.startsWith('crate-')) return t.includes(' hebt ') ? 'Firmenrating hoch' : 'Firmenrating runter';
+  if (id.startsWith('default-')) return 'Firmenausfall';
   if (id.startsWith('budget-')) return t.includes('überwunden') ? 'Haushaltskrise vorbei' : 'Haushaltskrise';
   if (id.startsWith('scn-')) return 'Szenario-Ereignis';
   if (id.startsWith('bill-')) return t.includes(' beschließt') ? 'Gesetz: Parlament ja' : 'Gesetz: Parlament nein';
@@ -360,11 +362,16 @@ async function seasonJob(job, g, clock, { simulatedNews, settings }) {
   // Ereignisse mitschneiden
   const events = {};
   const earnDays = [];
+  let streakBreaks = 0;
+  // Bilanz, Rating, Gewinnserie, Branchenausblick (Stichproben je Handelstag)
+  const creditPath = { outlook: [], streak: [], pb: [], lev: [] };
+  const ratingStart = Object.fromEntries([...g.stocks.values()].filter((s) => s.fund?.cr).map((s) => [s.symbol, s.fund.cr.n]));
   const origAdd = g.addNews.bind(g);
   g.addNews = (n, apply = true) => {
     const k = classify(n);
     if (k) events[k] = (events[k] ?? 0) + 1;
     if (k === 'Quartalszahlen' && n.symbol) earnDays.push({ sym: n.symbol, day: g.day });
+    if (k === 'Quartalszahlen' && /Gewinnserie nach \d+ Quartalen gerissen/.test(n.title ?? '')) streakBreaks++;
     return origAdd(n, apply);
   };
   const origLog = g.log.bind(g);
@@ -420,6 +427,13 @@ async function seasonJob(job, g, clock, { simulatedNews, settings }) {
     const m = g.macro, b = g.gov.budget;
     macroPath.push({ day: g.day, rate: m.rate, infl: m.inflation, gdp: m.gdp, u: m.unemployment, regime: m.regime, sent: m.sentiment, oilFv: g.stocks.get('OEL').fv });
     budgetPath.push({ day: g.day, debt: b.debt, deficit: b.deficit, rating: b.rating, crisis: b.crisis, rp: g.gov.riskPremium() });
+    for (const o of g.econ.outlookView?.() ?? []) creditPath.outlook.push(o.priced);
+    for (const s of g.stocks.values()) {
+      if (s.kind !== 'stock' || !s.fund?.bs) continue;
+      creditPath.streak.push(Math.max(s.fund.streak?.yoy ?? 0, s.fund.streak?.beat ?? 0));
+      const bv = s.fund.bs.eq / s.shares;
+      if (bv > 0) creditPath.pb.push(s.last / bv);
+    }
     const gs = g.stocks.get('GAS');
     if (gs) {
       const gi = g.assets.gasInfo(0), mi = MONTH_IDX[gi.month], x = gasByMonth[mi];
@@ -496,6 +510,14 @@ async function seasonJob(job, g, clock, { simulatedNews, settings }) {
     macro: { first: macroPath[0], last: macroPath.at(-1), rateMin: Math.min(...macroPath.map((x) => x.rate)), rateMax: Math.max(...macroPath.map((x) => x.rate)), inflMax: Math.max(...macroPath.map((x) => x.infl)), inflMin: Math.min(...macroPath.map((x) => x.infl)), gdpMin: Math.min(...macroPath.map((x) => x.gdp)), gdpMax: Math.max(...macroPath.map((x) => x.gdp)), recessionDays: macroPath.filter((x) => x.regime === 'recession').length },
     budget: { first: budgetPath[0], last: budgetPath.at(-1), debtMax: Math.max(...budgetPath.map((x) => x.debt)), crisisDays: budgetPath.filter((x) => x.crisis).length, ratings: [...new Set(budgetPath.map((x) => x.rating))], worst: worstRating(budgetPath.map((x) => x.rating)), days: budgetPath.length },
     seasons: seasonsSeen.length + 1, gasByMonth,
+    credit: g.credit ? {
+      start: ratingStart, end: Object.fromEntries([...g.stocks.values()].filter((s) => s.fund?.cr).map((s) => [s.symbol, s.fund.cr.n])),
+      stats: { ...g.credit.stats }, defaults: g.credit.defaults.map((d) => ({ symbol: d.symbol, recovery: d.recovery, day: d.day })),
+      streakBreaks, streakMax: Math.max(0, ...creditPath.streak), streakP90: quant(creditPath.streak, 0.9),
+      outlookP05: quant(creditPath.outlook, 0.05), outlookP95: quant(creditPath.outlook, 0.95), outlookAbs: mean(creditPath.outlook.map(Math.abs)),
+      pbMed: quant(creditPath.pb, 0.5), pbP10: quant(creditPath.pb, 0.1), pbP90: quant(creditPath.pb, 0.9),
+      bonds: [...g.stocks.values()].filter((b) => b.issuer).map((b) => b.symbol),
+    } : null,
     tick: { open: tickStats(sortT(tickMs.open)), closed: tickStats(sortT(tickMs.closed)) },
     players: g.players.size,
   };
@@ -594,13 +616,13 @@ async function main() {
   console.log(`WiBoSim-Balancing: ${jobs.length} Läufe auf ${A.jobs} Prozessen …`);
   const res = await runPool(jobs, A.jobs, (m, n, tot) => { if (m.kind === 'season' && !m.fast) console.log(`  [${n}/${tot}] Echtzeit-Saison Seed ${m.seed} fertig (${m.ticks.toLocaleString('de-DE')} Takte)`); });
   const ok = res.filter((r) => !r.failed);
-  report(ok, A);
+  await report(ok, A);
   console.log(`\nGesamtdauer ${f((Date.now() - t0) / 60_000, 1)} min`);
   if (A.json) fs.writeFileSync(A.json, JSON.stringify(ok, null, 1));
 }
 
 // ---------------------------------------------------------------------- Bericht
-function report(res, A) {
+async function report(res, A) {
   const hy = res.filter((r) => r.kind === 'season' && !r.fast);
   const fastN = res.filter((r) => r.kind === 'season' && r.fast && !r.long && !r.stratRun && r.scenario === 'normal');
   const fastS = res.filter((r) => r.stratRun);
@@ -713,6 +735,35 @@ function report(res, A) {
     });
     const gv = gasRuns.map((r) => r.inst.GAS?.realVol).filter(Number.isFinite);
     console.log(`Ist-Volatilität GAS Ø ${pct(mean(gv), 0).replace('+', '')} (Ziel 60 %) · Kurs ggü. Jahresmittel: Saisonaufschlag + Speicher + Ereignisse + Zufall`);
+  }
+
+  // ---------------- 4e. Bilanz, Rating, Gewinnserien, Branchenausblick, Unternehmensanleihen
+  const crRuns = [...long, ...fastN, ...hy].filter((r) => r.credit);
+  if (crRuns.length) {
+    const { RATINGS } = await import('../src/ratings.js');
+    H(`4e. BILANZ, RATING & UNTERNEHMENSANLEIHEN (${crRuns.length} Läufe, zusammen ${f(crRuns.reduce((a, r) => a + r.tradingDays, 0) / 84, 1)} Spieljahre)`);
+    const yrs = crRuns.reduce((a, r) => a + r.tradingDays / 84, 0);
+    const up = crRuns.reduce((a, r) => a + r.credit.stats.up, 0), down = crRuns.reduce((a, r) => a + r.credit.stats.down, 0);
+    const defs = crRuns.flatMap((r) => r.credit.defaults);
+    console.log(`Ratingänderungen je Spieljahr: hoch ${f(up / yrs, 1)}, runter ${f(down / yrs, 1)} · Ausfälle ${defs.length} = ${f(defs.length / yrs, 2)} je Spieljahr (Ziel < 1)${defs.length ? ` – ${defs.map((d) => `${d.symbol} Restwert ${f(d.recovery * 100, 0)} %`).join(', ')}` : ''}`);
+    const ig = (n) => n <= 9;
+    const mig = crRuns.flatMap((r) => Object.keys(r.credit.start).map((k) => (r.credit.end[k] ?? r.credit.start[k]) - r.credit.start[k]));
+    const endIg = (r) => Object.keys(r.credit.start).filter((k) => ig(r.credit.end[k] ?? r.credit.start[k])).length;
+    console.log(`Notenwanderung je Firma und Lauf: Ø ${f(mean(mig), 2)} Stufen, |Δ| Ø ${f(mean(mig.map(Math.abs)), 2)}, max ${Math.max(...mig.map(Math.abs))} · Investment Grade Start ${f(mean(crRuns.map((r) => Object.values(r.credit.start).filter(ig).length)), 1)} → Ende ${f(mean(crRuns.map(endIg)), 1)} Firmen (ohne Börsengänge)`);
+    for (const r of long) {
+      const c = r.credit;
+      console.log(`  Seed ${r.seed}: ${Object.keys(c.start).map((k) => (c.end[k] !== undefined && c.end[k] !== c.start[k] ? `${k} ${RATINGS[c.start[k]]}→${RATINGS[c.end[k]]}` : null)).filter(Boolean).join(', ') || 'keine Änderung'}`);
+    }
+    console.log(`Gewinnserien: längste Ø ${f(mean(crRuns.map((r) => r.credit.streakMax)), 1)} Quartale (max ${Math.max(...crRuns.map((r) => r.credit.streakMax))}), 90 %-Quantil ${f(mean(crRuns.map((r) => r.credit.streakP90)), 1)}, gerissene Serien (≥ 3) je Spieljahr ${f(crRuns.reduce((a, r) => a + r.credit.streakBreaks, 0) / yrs, 1)}`);
+    console.log(`Branchenausblick (eingepreist, Pp.): 5 %–95 % ${f(mean(crRuns.map((r) => r.credit.outlookP05)), 2)} … ${f(mean(crRuns.map((r) => r.credit.outlookP95)), 2)}, |Ø| ${f(mean(crRuns.map((r) => r.credit.outlookAbs)), 2)} → Wertwirkung etwa ±${f(mean(crRuns.map((r) => Math.max(Math.abs(r.credit.outlookP05), Math.abs(r.credit.outlookP95)))), 1)} %`);
+    console.log(`KBV der Aktien: Median ${f(mean(crRuns.map((r) => r.credit.pbMed)), 2)}, 10 %–90 % ${f(mean(crRuns.map((r) => r.credit.pbP10)), 2)} … ${f(mean(crRuns.map((r) => r.credit.pbP90)), 2)}`);
+    const bsyms = crRuns[0].credit.bonds;
+    console.log(`${pad('Anleihe', 9)}${lpad('Kurs Ø', 11)}${lpad('Min', 8)}${lpad('Max', 8)}${lpad('Ist-Vol', 9)}${lpad('|Kurs/iW|', 10)}${lpad('Spread', 9)}  (Kurs relativ zum Start; ausgezahlte Kupons nicht enthalten)`);
+    for (const sym of bsyms) {
+      const xs = crRuns.map((r) => r.inst[sym]).filter(Boolean);
+      if (!xs.length) continue;
+      console.log(`${pad(sym, 9)}${lpad(pct(mean(xs.map((x) => x.ret))), 11)}${lpad(f(Math.min(...xs.map((x) => x.min)), 2), 8)}${lpad(f(Math.max(...xs.map((x) => x.max)), 2), 8)}${lpad(pct(mean(xs.map((x) => x.realVol)), 1).replace('+', ''), 9)}${lpad(pct(mean(xs.map((x) => x.devAbs))).replace('+', ''), 10)}${lpad(`${f(mean(xs.map((x) => x.spreadBp)), 0)} bp`, 9)}`);
+    }
   }
 
   // ---------------- 5. Leistung

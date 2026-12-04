@@ -33,7 +33,8 @@ export function marketMaker(g, s, volNow) {
   const id = `bot:mm:${s.symbol}`;
   s.mmInv ??= 0;
   const mid = mmMid(s);
-  const half = Math.max(TICK, mid * (0.0004 + volNow * 0.0012)) * (1 + 3 * (s.toxic ?? 0));
+  // Unternehmensanleihen: je schlechter das Rating, desto weiter die Quotes (credit.js)
+  const half = Math.max(TICK, mid * (0.0004 + volNow * 0.0012)) * (1 + 3 * (s.toxic ?? 0)) * (s.issuer ? g.credit?.mmWiden(s) ?? 1 : 1);
   const st = (s.mmState ??= { mid: 0, ticks: 0, half: 0 });
   st.ticks++;
   const live = s.book.countOf(id);
@@ -88,7 +89,7 @@ export function auctionLadder(g, s, volNow) {
   const id = `bot:mm:${s.symbol}`;
   s.book.cancelAllOf(id);
   const mid = mmMid(s);
-  const half = Math.max(TICK, mid * (0.0008 + volNow * 0.002));
+  const half = Math.max(TICK, mid * (0.0008 + volNow * 0.002)) * (s.issuer ? g.credit?.mmWiden(s) ?? 1 : 1);
   for (let i = 0; i < 6; i++) {
     const off = half * (1 + i * 0.8);
     const size = Math.round(lot(mid, rnd(200, 600)) * (1 + i * 0.5));
@@ -132,7 +133,10 @@ export function momentum(g, s) {
 export function value(g, s) {
   if (Math.random() > 0.15 * tickScale(g) || !s.fv) return;
   const gap = s.fv / s.last - 1;
-  if (Math.abs(gap) < 0.08) return;
+  // Bilanz: unter Buchwert mit solidem Rating greifen sie eher zu, bei Hochzins-Ratings sind sie vorsichtiger
+  const cr = s.fund?.cr, bv = s.fund?.bs ? s.fund.bs.eq / s.shares : 0;
+  const buyAt = !cr ? 0.08 : cr.n > 9 ? 0.11 : bv > 0 && s.last < bv ? 0.06 : 0.08;
+  if (gap > 0 ? gap < buyAt : -gap < 0.08) return;
   g.ex.botOrder(s, 'value', gap > 0 ? 'buy' : 'sell', lot(s.last, clamp(Math.abs(gap) * 900, 20, 160)));
 }
 

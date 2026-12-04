@@ -498,7 +498,7 @@ export class Rivals {
 
   #index(p, c, ctx) {
     const stocks = this.#universe(ctx);
-    const bonds = ctx.rules.symbols ? [] : this.#universe(ctx, ['bond']).slice(-1);
+    const bonds = ctx.rules.symbols ? [] : this.#universe(ctx, ['bond']).filter((b) => !b.issuer).slice(-1);
     const w = (0.85 / Math.max(1, stocks.length));
     // eine Abweichung pro Entscheidung ausgleichen – das reicht
     const all = [...stocks.map((s) => [s, w]), ...bonds.map((s) => [s, 0.1])];

@@ -3,6 +3,7 @@ import { S, sub, loggedIn } from './state.js';
 import { request, on } from './net.js';
 import { toast, gl } from './ui.js';
 import { newsList, gasHtml, paintGas } from './trade.js';
+import { outlookHtml, ratingBadge } from './credit.js';
 import { paint, lineChart, curveChart } from './charts.js';
 import { esc, $, int, num, eur, pct, chg, frac, dirCls, arrow, countdown, now, when, wdDate, time, ago, patch, player } from './util.js';
 import { icon } from './icons.js';
@@ -12,6 +13,7 @@ const KIND = {
   earnings: ['bars', 'Quartalszahlen'], exdiv: ['euro', 'Ex-Dividende'], macro: ['chart-up', 'Konjunktur'], cb: ['bank', 'Zentralbank'],
   bill: ['parliament', 'Parlament'], law: ['doc', 'Gesetz'], auction: ['bell', 'Auktion'], season: ['flag', 'Saison'],
   corporate: ['handshake', 'Unternehmen'], election: ['ballot', 'Wahl'], agm: ['ballot', 'Hauptversammlung'], ipo: ['rocket', 'Börsengang'],
+  rating: ['scales', 'Rating'],
 };
 let newsTab = 'news';
 
@@ -97,7 +99,8 @@ function macroHtml(m) {
     <p class="muted small">${gl('Risikoaufschlag')} ${num(cv.riskPremium, 2)}\u00a0Pp. · Auslandszins ${num(cv.foreignRate, 2)}\u00a0% · langfristiges Niveau ${num(cv.longNeutral, 2)}\u00a0%.
       <button type="button" class="linkish" data-act="sym" data-sym="WIB2">WIB2</button> · <button type="button" class="linkish" data-act="sym" data-sym="WIB10">WIB10</button></p>` : '<p class="muted">Keine Daten.</p>'}
   ${gasHtml(m.gas, { link: true, id: 'macroGasChart' })}
-  </div></div>`;
+  </div></div>
+  <div class="ol-wrap">${outlookHtml(m.outlook)}</div>`;
 }
 
 /** Diagramme in einer gerenderten Makro-Ansicht zeichnen */
@@ -109,6 +112,13 @@ function paintMacro(m) {
   paint($('#pmiChart'), lineChart([{ name: 'Einkaufsmanagerindex', points: h.map((x) => ({ x: x.day, y: x.pmi })) }], {
     hlines: [{ y: 50, label: '50 = Stagnation' }], yMin: 48, yMax: 52, yFmt: (v, st) => num(v, st < 1 ? 1 : 0), xFmt: (d) => `Tag ${d}`, empty: 'Noch kein Verlauf', hoverFmt: (p) => `Tag ${p.x}: ${num(p.y, 1)}`,
   }));
+}
+
+/** Kurzfassung: beste und schwächste Branche */
+function briefOutlook(list) {
+  const o = [...list].sort((a, b) => b.total - a.total);
+  const f = (x) => `${esc(x.name)} <span class="${dirCls(x.total)}">${x.total > 0 ? '+' : x.total < 0 ? '−' : '±'}${num(Math.abs(x.total), 1)}\u00a0Pp.</span>`;
+  return `<span class="small">· vorn ${f(o[0])} · hinten ${f(o.at(-1))}</span>`;
 }
 
 function briefingHtml(b) {
@@ -127,6 +137,8 @@ function briefingHtml(b) {
       : pa?.pipeline?.length ? `<h3 class="h4">Parlament</h3><p>${int(pa.pipeline.length)} Vorlage(n) im Verfahren, z. B. „${esc(pa.pipeline[0].bill.title)}“ (${esc(pa.pipeline[0].stageLabel)}). <button type="button" class="linkish" data-act="view" data-view="parlament">Zur Gesetzgebung</button></p>` : ''}
     ${b.curve ? `<h3 class="h4">Zinsen &amp; Märkte</h3><p class="small">Rendite 2 J. <b>${num(b.curve.y2, 2)}\u00a0%</b> · 10 J. <b>${num(b.curve.y10, 2)}\u00a0%</b>${b.curve.inverted ? ' <span class="badge-s halt">Kurve invertiert</span>' : ''}</p>
       ${b.assets?.length ? `<div class="chips">${b.assets.map((x) => `<button type="button" class="chip linkchip" data-act="sym" data-sym="${esc(x.symbol)}">${esc(x.symbol)} ${num(x.last)} ${chg(x.change)}</button>`).join('')}</div>` : ''}` : ''}
+    ${b.ratingChanges?.length ? `<h3 class="h4">${gl('Rating')}-Änderungen</h3><ul class="plain">${b.ratingChanges.map((r) => `<li><button type="button" class="linkish" data-act="sym" data-sym="${esc(r.symbol)}">${esc(r.name)}</button>: ${esc(r.from)} → ${ratingBadge(r.to)} <span class="${r.kind === 'up' ? 'up' : 'down'}">${r.kind === 'up' ? 'Hochstufung' : r.kind === 'default' ? 'Zahlungsausfall' : 'Herabstufung'}</span></li>`).join('')}</ul>` : ''}
+    ${b.macro?.outlook?.length ? `<details class="ol-brief"><summary><b>${gl('Branchenausblick')}</b> ${briefOutlook(b.macro.outlook)}</summary>${outlookHtml(b.macro.outlook, { title: false })}</details>` : ''}
     <h3 class="h4">Was seit Handelsschluss passiert ist</h3>${newsList(b.news, 'Keine neuen Meldungen seit dem letzten Handelsschluss.')}`;
 }
 

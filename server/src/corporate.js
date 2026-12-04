@@ -58,7 +58,7 @@ export class Corporate {
       const lastSurprise = f.quarters.at(-1)?.surprise ?? 0;
       const pBuy = (lastSurprise > 0.03 && g0 < 0.15 ? 0.15 : 0.04) / q;
       if (Math.random() < pCap) this.capitalIncrease(s);
-      else if (Math.random() < pBuy) this.buyback(s);
+      else if (Math.random() < pBuy && (this.g.credit?.payoutCapacity(s) ?? 1) >= 0.02) this.buyback(s);
       if (s.sector === 'pharma' && !this.trials.some((t) => t.symbol === s.symbol) && Math.random() < 0.8 / q) this.announceTrial(s);
     }
     // Übernahme: höchstens eine gleichzeitig; gezogen werden nur Ziele mit passendem Bieter (im Mittel knapp eine je Saison)
@@ -70,28 +70,35 @@ export class Corporate {
     const disc = rnd(0.05, 0.12);
     const d = 1 - disc;
     const dil = (1 + k * d) / (1 + k);                    // Verwässerung je Aktie
+    const proceeds = s.shares * k * s.last * d;
     this.g.econ.revalue(() => {
       s.shares = Math.round(s.shares * (1 + k));
       s.fund.consensus = r2(s.fund.consensus * dil);
+      this.g.credit?.onCapitalIncrease(s, proceeds);         // Erlös: Eigenkapital und Kasse steigen
     });
     this.g.econ.shiftFair(s, 1 - rnd(0.01, 0.03));         // Signalwirkung (vorübergehend)
     this.g.econ.bumpVol(s, 1.8);
     startInstitutional(s, 'sell', 0.8);
     const px = s.last * d;
     this.#news(s, `${s.name} beschließt Kapitalerhöhung: ${Math.round(k * 100)} % neue Aktien zu ${fmt(px)} € (Abschlag ${Math.round(disc * 100)} %)`, -0.4);
+    this.g.credit?.review(s, 'Kapitalerhöhung');
   }
 
   buyback(s, k = rnd(0.02, 0.05)) {
+    k = Math.min(k, Math.max(0.005, this.g.credit?.payoutCapacity(s) ?? k));   // nur so viel, wie die Bilanz trägt
     this.g.causes?.set('Aktienrückkauf');
     const prem = 1.02;
     const acc = (1 - k * prem) / (1 - k);
+    const cost = s.shares * k * s.last * prem;
     this.g.econ.revalue(() => {
       s.shares = Math.round(s.shares * (1 - k));
       s.fund.consensus = r2(s.fund.consensus * acc);
+      this.g.credit?.onBuyback(s, cost);                     // Kasse (oder neue Schulden) gegen eigene Aktien
     });
     this.g.econ.shiftFair(s, 1 + rnd(0.005, 0.02));
     startInstitutional(s, 'buy', 1.2);
     this.#news(s, `${s.name} kündigt Aktienrückkauf über ${Math.round(k * 100)} % des Grundkapitals an`, 0.4);
+    this.g.credit?.review(s, 'Aktienrückkauf');
   }
 
   announceTrial(s) {
@@ -202,7 +209,10 @@ export class Corporate {
     const reason = ok ? '' : (o.sameSector && Math.random() < 0.6 ? `${AUTHORITY} untersagt den Zusammenschluss` : 'Mindestannahmeschwelle verfehlt');
     g.econ.revalue(() => {
       this.offers = this.offers.filter((x) => x !== o);
-      if (ok) target.control = { by: o.bidder, floor: r2(o.price * 0.97), untilDay: g.day + this.cfg.quarterDays * 2 };
+      if (ok) {
+        target.control = { by: o.bidder, floor: r2(o.price * 0.97), untilDay: g.day + this.cfg.quarterDays * 2 };
+        g.credit?.onAcquisition(bidder, target, o.price);      // Kaufpreis überwiegend auf Kredit: Schulden des Käufers steigen
+      }
     });
     g.econ.bumpVol(target, 2.5);
     let paid = 0, n = 0;
@@ -226,6 +236,13 @@ export class Corporate {
       ? `Übernahme vollzogen: ${bidder.name} kontrolliert ${target.name} (${fmt(o.price)} € je Aktie${n ? `, ${n} Spieler haben angedient (${fmt(paid)} €)` : ''}). Abfindungsangebot für Minderheitsaktionäre ${fmt(target.control.floor)} €.`
       : `Übernahme gescheitert: ${reason} – ${bidder.name} zieht das Angebot für ${target.name} zurück.`;
     this.#news(target, title, ok ? 0.2 : -0.6, { affected: [bidder.symbol] });
+    if (ok) g.credit?.review(bidder, `Übernahme von ${target.name}`);
+  }
+
+  /** Ereignis aus einem anderen Modul (Rating, Insolvenz) in die Unternehmenschronik aufnehmen */
+  note(s, title) {
+    this.history.unshift({ ts: Date.now(), day: this.g.day, symbol: s.symbol, title });
+    if (this.history.length > 60) this.history.pop();
   }
 
   offerView(o, pid) {

@@ -3,6 +3,18 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.23.0', date: '2026-12-04', title: 'Bilanzen, Ratings und Unternehmensanleihen',
+    items: [
+      { type: 'neu', text: 'Jede Firma hat eine Bilanz: Eigenkapital, Schulden, Kasse, Buchwert je Aktie, KBV, Verschuldungsgrad und Zinsdeckung – im Reiter „Unternehmen“ unter „Bilanz & Bonität“. Die Bilanz lebt mit: Gewinne, Dividenden, Kapitalerhöhungen, Rückkäufe und Übernahmen verändern sie.' },
+      { type: 'neu', text: 'Hoch verschuldete Firmen reagieren stärker auf Zinserhöhungen und Rezessionen; wer zu viele Schulden hat, kann kaum noch Dividende zahlen.' },
+      { type: 'neu', text: 'Ratings von AAA bis D durch die (erfundene) Agentur Meridian, mit Ausblick. Hoch- und Herabstufungen bewegen Kurse, stehen im Kalender und werden Haltern gemeldet; das Rating steht auch in der Marktliste.' },
+      { type: 'neu', text: 'Sieben handelbare Unternehmensanleihen (z. B. NVLT5, HLIO10, Hochzinsanleihen RADL4 und GRNH5): Rendite = Staatsrendite plus Risikoaufschlag nach Rating. Im Ernstfall fällt eine Firma aus – die Anleihen werden zum Restwert abgerechnet.' },
+      { type: 'neu', text: 'Gewinnserien: Wer mehrere Quartale in Folge zulegt, bekommt am Markt ein Aufgeld – reißt die Serie, gibt es einen Enttäuschungsabschlag. Sichtbar in Quartalsmeldung, Kalender und „Warum bewegt sich der Kurs?“.' },
+      { type: 'neu', text: 'Branchenausblick: Welche Branchen Konjunktur, Inflation, Zinsen und Stimmung gerade begünstigen – unter Nachrichten → Wirtschaft, im Briefing und auf der Unternehmensseite.' },
+      { type: 'besser', text: 'Handbuch-Kapitel „Bilanz, Rating & Unternehmensanleihen“ mit Wirkungskette und acht neuen Begriffen; Value-Investoren und Market Maker achten jetzt auf Bilanz und Rating.' },
+    ],
+  },
+  {
     version: '0.22.0', date: '2026-12-04', title: 'Neues Aussehen: eigene Icons, Firmenlogos und Feinschliff für Handy und Desktop',
     items: [
       { type: 'neu', text: 'Eigene, gestochen scharfe Icons statt Emojis – überall im Spiel, in hellem und dunklem Design.' },

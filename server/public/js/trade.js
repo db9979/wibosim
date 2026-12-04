@@ -10,6 +10,7 @@ import { renderComments } from './social.js';
 import { firstTime } from './help.js';
 import { addPending, settlePending, pendingFor, pendingBadge } from './pending.js';
 import { playConfirm } from './sound.js';
+import { creditHtml, corpBondHtml, ratingBadge } from './credit.js';
 
 const ORDER_TYPES = {
   limit: { label: 'Limit', simple: true },
@@ -43,6 +44,7 @@ function statusBadges(t, { long = false } = {}) {
   else if (Number.isFinite(t.exDivIn) && t.exDivIn >= 0 && t.exDivIn <= 3) b.push(`<span class="badge-s div" title="Ex-Dividenden-Tag">${t.exDivIn === 0 ? 'Ex-Tag heute' : `Ex-Div. in ${t.exDivIn} T`}</span>`);
   if (t.corp === 'offer') b.push(`<span class="badge-s offer" title="Laufendes Übernahmeangebot">${long ? gl('Übernahmeangebot', 'Übernahme') : 'Übernahme'}</span>`);
   if (t.corp === 'trial') b.push('<span class="badge-s trial" title="Studienergebnis angekündigt">Studie</span>');
+  if (t.rating && (long || t.issuer)) b.push(ratingBadge(t.rating, null, { small: true }));
   return b.join('');
 }
 
@@ -465,6 +467,7 @@ function companyHtml(c) {
     ? `<h3 class="h4">Wirkung beschlossener Gesetze</h3><ul class="plain">${c.policy.map((p) => `<li>${esc(p.bill)}: <span class="${dirCls(p.pct)}">${pct(p.pct, 1)}</span> auf den Gewinn ab Tag ${int(p.startDay)}</li>`).join('')}</ul>` : '';
   return `
   ${corpHtml(c)}
+  ${creditHtml(c)}
   <div class="grid3">
     <div>
       <h3 class="h4">Profil</h3>
@@ -597,14 +600,14 @@ function instrumentHtml(c) {
         <p class="muted small">${cv.inverted ? 'Kurze Laufzeiten rentieren höher als lange – klassisches Rezessionssignal.' : 'Lange Laufzeiten rentieren höher als kurze.'} Leitzins ${num(c.rate, 2)} % · langfristiges Niveau ${num(cv.longNeutral, 2)} %.</p>
       </div>
     </div>
-    <h3 class="h4">Staatshaushalt Wiborien</h3>
+    ${c.credit ? corpBondHtml(c) : `<h3 class="h4">Staatshaushalt Wiborien</h3>
     <div class="kpis">
       <div><small>Schulden</small><b>${num(b.debt, 1)} %</b><small>des BIP</small></div>
       <div><small>Defizit</small><b>${num(b.deficit, 1)} %</b><small>des BIP</small></div>
       <div><small>${gl('Rating')}</small><b>${esc(b.rating ?? '–')}</b></div>
       <div><small>${gl('Risikoaufschlag')}</small><b>${num(b.riskPremium, 2)} Pp.</b></div>
     </div>
-    <p class="muted small">Hohe Schulden und Defizite treiben den Risikoaufschlag – er wächst mit der Laufzeit und drückt besonders lange Anleihen. <button type="button" class="linkish" data-act="polTab" data-tab="haushalt">Haushalt &amp; Politik ansehen</button></p>`;
+    <p class="muted small">Hohe Schulden und Defizite treiben den Risikoaufschlag – er wächst mit der Laufzeit und drückt besonders lange Anleihen. <button type="button" class="linkish" data-act="polTab" data-tab="haushalt">Haushalt &amp; Politik ansehen</button></p>`}`;
   }
   const fx = c.kind === 'fx';
   const diff = Number.isFinite(c.foreignRate) ? c.foreignRate - c.rate : null;

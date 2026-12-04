@@ -96,12 +96,14 @@ export class Agm {
       it.p = r2(clamp(0.5 + (it.inst - 0.5) * 2.2, 0.08, 0.92));   // Wahrscheinlichkeit der Annahme (Markterwartung)
       items.push(it);
     };
-    if (payout > 0) {
-      const amount = r2(Math.max(0.05, s.last * rnd(0.01, 0.03)));
+    // Ausschüttungen und Rückkäufe nur, soweit die Bilanz sie trägt (credit.js: Gewinn, überschüssige Kasse bzw. Eigenkapital)
+    const cap = this.g.credit?.payoutCapacity(s) ?? 0.05;
+    if (payout > 0 && cap >= 0.01) {
+      const amount = r2(Math.max(0.05, s.last * Math.min(cap, rnd(0.01, 0.03))));
       add('dividend', { amount, desc: `Einmalige Ausschüttung von ${fmt(amount)} € je Aktie aus den Rücklagen (zahlbar bei Annahme sofort).`, good: growth < 0.15 ? 1 : -0.2, impact: 0.004 });
     }
-    if (Math.random() < 0.55) {
-      const k = r2(rnd(0.02, 0.05));
+    if (Math.random() < 0.55 && cap >= 0.015) {
+      const k = r2(Math.min(cap, rnd(0.02, 0.05)));
       add('buyback', { k, desc: `Der Vorstand darf bis zu ${Math.round(k * 100)} % der Aktien zurückkaufen.`, good: growth < 0.2 ? 1 : 0.2, impact: 0.005 });
     }
     if (growth > 0.15 || Math.random() < 0.15) {
@@ -198,7 +200,7 @@ export class Agm {
       // Überraschung gegenüber der Erwartung
       factor *= Math.exp(it.impact * ((ok ? 1 : 0) - it.p));
       if (!s) continue;
-      if (ok && it.key === 'dividend') g.ex.exDividend(s, it.amount, 'Sonderdividende');
+      if (ok && it.key === 'dividend') { g.ex.exDividend(s, it.amount, 'Sonderdividende'); g.credit?.onPayout(s, it.amount * s.shares); }
       if (ok && it.key === 'buyback') g.corp.buyback(s, it.k);
       if (ok && it.key === 'capital') g.corp.capitalIncrease(s, it.k);
     }
