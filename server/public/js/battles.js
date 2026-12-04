@@ -1,6 +1,7 @@
 // Battles: Herausforderung, Einladungen, Schnell-Battle (Elo-Warteschlange / Index-Bot), laufendes Battle mit
 // Live-Kurve und Battle-Depot, Revanche, laufende Battles zum Zuschauen.
 import { emptyArt } from './art.js';
+import { avatar } from './avatar.js';
 import { S, sub, changed, loggedIn } from './state.js';
 import { request } from './net.js';
 import { LineChart } from './charts.js';
@@ -24,9 +25,9 @@ function seriesOf(bt) {
 function battleCard(bt, { mine = false } = {}) {
   const meA = mine && bt.aName === S.profile?.name;
   return `<div class="battle-card">
-    <div class="${meA ? 'me' : ''}">${player(bt.aName)}<div class="ret">${chg(bt.aReturn ?? 0)}</div></div>
+    <div class="${meA ? 'me' : ''}">${avatar(bt.aName, { size: 44, cls: 'bt-av' })}${player(bt.aName)}<div class="ret">${chg(bt.aReturn ?? 0)}</div></div>
     <div class="vs">VS<small class="block muted">${esc(bt.modeName)}</small></div>
-    <div class="${mine && !meA ? 'me' : ''}">${bt.bot ? `<b>${esc(bt.bName)}</b>` : player(bt.bName)}<div class="ret">${chg(bt.bReturn ?? 0)}</div></div>
+    <div class="${mine && !meA ? 'me' : ''}">${avatar(bt.bName, { size: 44, cls: 'bt-av', badge: bt.bot ? 'bot' : undefined })}${bt.bot ? `<b>${esc(bt.bName)}</b>` : player(bt.bName)}<div class="ret">${chg(bt.bReturn ?? 0)}</div></div>
   </div>
   <p class="center small">Endet ${when(bt.endsAt)} · noch <b><span class="cd" data-until="${bt.endsAt}">${countdown(bt.endsAt - now())}</span></b>${bt.rules?.symbols ? ` · nur ${bt.rules.symbols.map((s) => `<span class="sym-tag">${logo(s, { size: 18 })}${esc(s)}</span>`).join(', ')}` : ''}${bt.rules?.noShort ? ' · keine Leerverkäufe' : ''}${bt.tournament ? ` · ${icon('trophy')} ${esc(bt.tournament.name)}${bt.tournament.roundName ? ` – ${esc(bt.tournament.roundName)}` : ''}` : ''}</p>`;
 }
@@ -82,7 +83,7 @@ function render() {
   const outgoing = inv.filter((i) => i.fromName === S.profile.name);
   const bp = S.battlePortfolio ?? b?.account;
   patch($('#btMain'), `
-    ${incoming.map((i) => `<div class="card invite" role="alert"><div class="body"><b>${player(i.fromName)}</b> fordert dich heraus: ${esc(i.modeName)}, ${esc(durLabel(i.durationMin).replace(/\.$/, ''))}. <span class="muted small">gültig bis ${when(i.expiresAt)}</span>
+    ${incoming.map((i) => `<div class="card invite" role="alert"><div class="body"><b>${player(i.fromName, { av: 24 })}</b> fordert dich heraus: ${esc(i.modeName)}, ${esc(durLabel(i.durationMin).replace(/\.$/, ''))}. <span class="muted small">gültig bis ${when(i.expiresAt)}</span>
       <div class="row-actions"><button type="button" class="btn buy" data-act="respond" data-id="${esc(i.id)}" data-accept="1">Annehmen</button><button type="button" class="btn ghost" data-act="respond" data-id="${esc(i.id)}" data-accept="0">Ablehnen</button></div></div></div>`).join('')}
     ${bt ? `<div class="card"><h2 class="card-h">Laufendes Battle</h2><div class="body">${battleCard(bt, { mine: true })}
       ${bp ? `<div class="kpis"><div><small>Battle-Depot</small><b>${eur(bp.equity)}</b></div><div><small>Rendite</small><b>${chg(bp.returnPct)}</b></div><div><small>Kaufkraft</small><b>${eur(bp.available)}</b></div><div><small>Positionen</small><b>${int(bp.positions?.length ?? 0)}</b></div></div>
@@ -106,7 +107,7 @@ function render() {
         const meA = h.aName === S.profile.name;
         const opp = meA ? h.bName : h.aName;
         const res = h.status === 'done' ? (h.winner ? (h.winner === S.profile.name ? '<span class="up">Sieg</span>' : '<span class="down">Niederlage</span>') : 'Unentschieden') : esc(h.status === 'annulled' ? 'annulliert' : 'abgebrochen');
-        return `<tr><td>${h.bot ? esc(opp) : player(opp)}</td><td>${esc(h.modeName)}</td><td class="num">${res}<small class="block">${pct(meA ? h.aReturn : h.bReturn)} vs. ${pct(meA ? h.bReturn : h.aReturn)}</small></td><td>${when(h.endsAt)}</td><td>${bt ? '' : `<button type="button" class="btn ghost small" data-act="rematch" data-id="${esc(h.id)}">Revanche</button>`}</td></tr>`;
+        return `<tr><td>${h.bot ? `<span class="pl-static">${avatar(opp, { size: 22, badge: 'bot' })}<span>${esc(opp)}</span></span>` : player(opp, { av: 22 })}</td><td>${esc(h.modeName)}</td><td class="num">${res}<small class="block">${pct(meA ? h.aReturn : h.bReturn)} vs. ${pct(meA ? h.bReturn : h.aReturn)}</small></td><td>${when(h.endsAt)}</td><td>${bt ? '' : `<button type="button" class="btn ghost small" data-act="rematch" data-id="${esc(h.id)}">Revanche</button>`}</td></tr>`;
       }).join('')}</tbody></table>` : emptyArt('swords', 'Fordere oben einen Mitspieler heraus oder starte ein Schnell-Battle – auch gegen den Index-Bot.', { title: 'Noch keine Battles', size: 'sm' })}</div></div></div>`);
   renderLive();
   renderTournaments();

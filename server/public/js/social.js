@@ -1,5 +1,6 @@
 // Soziales: Kommentare (Aktien & Vorlagen), Posteingang, Freunde, öffentliche Profile, Community-Ansicht.
 import { emptyArt } from './art.js';
+import { avatar } from './avatar.js';
 import { S, sub, changed, loggedIn } from './state.js';
 import { request } from './net.js';
 import { toast, openModal, browserNotify } from './ui.js';
@@ -35,7 +36,7 @@ export async function renderComments(el, target) {
   if (!list) return;
   const items = threads.get(target);
   if (!items) return;
-  patch(list, items.length ? items.map((c) => `<li><div class="meta">${player(c.name)}<span>${ago(c.ts)}</span></div><p>${esc(c.text)}</p></li>`).join('') : '<li class="muted">Noch keine Kommentare – schreib den ersten.</li>');
+  patch(list, items.length ? items.map((c) => `<li><div class="meta">${player(c.name, { av: 20 })}<span>${ago(c.ts)}</span></div><p>${esc(c.text)}</p></li>`).join('') : '<li class="muted">Noch keine Kommentare – schreib den ersten.</li>');
 }
 
 function rerenderThreads(target) {
@@ -124,7 +125,7 @@ export async function openProfile(name) {
     const mix = Object.entries(p.sectorMix ?? {}).sort((a, b) => b[1] - a[1]);
     const bs = p.battleStats ?? { w: 0, l: 0, d: 0 };
     const { el, close } = openModal(`
-      <h2>${esc(p.name)} ${p.rival ? kiBadge : ''} ${p.rival ? '' : p.online ? '<span class="online" title="online">● online</span>' : '<span class="muted small">offline</span>'}</h2>
+      <h2 class="prof-h">${avatar(p.name, { size: 44, badge: p.rival ? 'bot' : null })}<span>${esc(p.name)}</span> ${p.rival ? kiBadge : ''} ${p.rival ? '' : p.online ? '<span class="online" title="online">● online</span>' : '<span class="muted small">offline</span>'}</h2>
       <div class="kpis">
         <div><small>Rendite (Saison)</small><b>${chg(p.returnPct)}</b></div>
         <div><small>Rang</small><b>${p.rank ? `${int(p.rank.rank)} / ${int(p.rank.of)}` : p.rival ? 'außer Konkurrenz' : 'nicht gewertet'}</b></div>
@@ -176,7 +177,7 @@ function renderCommunity() {
     <div class="col-stack"><div class="card"><h2 class="card-h">Freunde <span class="muted small">${int(fr.length)}</span></h2><div class="body">
       <form class="inline-form" id="followForm"><label class="sr" for="followName">Spielername</label><input id="followName" data-k="followName" placeholder="Spielername" autocomplete="off" minlength="3" maxlength="20"><button type="submit" class="btn">Folgen</button></form>
       ${fr.length ? `<div class="scroll-x"><table class="friends"><thead><tr><th>Spieler</th><th class="num">Rendite</th><th class="num">Elo</th><th class="num">Level</th><th><span class="sr">Aktionen</span></th></tr></thead><tbody>
-        ${fr.map((f) => `<tr><td><span class="${f.online ? 'online' : 'offline'}" aria-label="${f.online ? 'online' : 'offline'}">●</span> ${player(f.name)}${f.inBattle ? ' <span class="badge-s battle">im Battle</span>' : ''}<small class="muted block">${f.online ? 'online' : `zuletzt ${ago(f.lastSeen)}`}</small></td>
+        ${fr.map((f) => `<tr><td><span class="${f.online ? 'online' : 'offline'}" aria-label="${f.online ? 'online' : 'offline'}">●</span> ${player(f.name, { av: 28 })}${f.inBattle ? ' <span class="badge-s battle">im Battle</span>' : ''}<small class="muted block">${f.online ? 'online' : `zuletzt ${ago(f.lastSeen)}`}</small></td>
           <td class="num" data-l="Rendite">${chg(f.returnPct)}</td><td class="num" data-l="Elo">${int(f.elo)}</td><td class="num" data-l="Level">${int(f.level)}</td>
           <td class="row-actions"><button type="button" class="btn ghost small" data-act="challengeName" data-name="${esc(f.name)}">Battle</button><button type="button" class="btn ghost small" data-act="unfollow" data-name="${esc(f.name)}" data-k="unf-${esc(f.name)}">Entfolgen</button></td></tr>`).join('')}</tbody></table></div>`
         : emptyArt('users', 'Du folgst noch niemandem. Suche oben nach einem Namen oder klicke auf einen Spieler, z. B. in der Rangliste.', { size: 'sm' })}

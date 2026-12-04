@@ -372,6 +372,15 @@ const ART = {
     <rect x="21.5" y="24.5" width="9" height="6.5" rx="3" fill="#1d2448"/><rect x="33.5" y="24.5" width="9" height="6.5" rx="3" fill="#1d2448"/>
     <path d="M23.5 26.5l2.5-1" stroke="#7aa7ff" stroke-width="1.2" stroke-linecap="round"/><path d="M35.5 26.5l2.5-1" stroke="#7aa7ff" stroke-width="1.2" stroke-linecap="round"/>
     <path d="M27 35.5c2.8 2.4 7.2 2.4 10 0" fill="none" stroke="#b45309" stroke-width="2" stroke-linecap="round"/>`,
+
+  // Absicherung (Stop-Loss): Schild mit Haken und fallendem Pfeil, der abprallt
+  shield: (u) => `<defs>${lg(`${u}s`, '#6ad5ff', '#2f63d8')}</defs>
+    ${shadow(16)}
+    <path class="a-nudge" d="M50 9l-6 9m6-9l-7 1m7-1l1 7" fill="none" stroke="#ff5a6e" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M32 6l20 7v14c0 13-8.5 22-20 28C20.5 49 12 40 12 27V13z" fill="url(#${u}s)"/>
+    <path d="M32 6l20 7v14c0 13-8.5 22-20 28z" fill="#000" opacity=".12"/>
+    <path d="M18 17l14-5" stroke="#ffffff" stroke-opacity=".55" stroke-width="2.4" stroke-linecap="round"/>
+    <path class="a-tick" d="M23 30l6 6 12-12" fill="none" stroke="#ffffff" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>`,
 };
 
 export const ART_NAMES = Object.keys(ART);

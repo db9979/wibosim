@@ -1,0 +1,78 @@
+// Erzeugte Spieler-Avatare: runde Plakette mit Initiale(n), Farbe fest aus dem Namen abgeleitet.
+// Gleicher Name → gleiches Bild (auch nach dem Neuladen). Rein dekorativ (aria-hidden), der Name steht daneben.
+import { esc, rivalNames } from './util.js';
+
+/** FNV-1a-Hash über den Namen (deterministisch, unabhängig von Groß-/Kleinschreibung) */
+function hash(s) {
+  let h = 0x811c9dc5;
+  for (const ch of String(s ?? '').toLowerCase()) { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h >>> 0;
+}
+
+/** Initialen: zwei Wörter → je ein Buchstabe, sonst Großbuchstaben im Wort („MaxMuster“ → MM), sonst der erste Buchstabe */
+export function initials(name) {
+  const s = String(name ?? '').trim();
+  if (!s) return '?';
+  const words = s.split(/[\s._\-]+/).filter(Boolean);
+  const first = (w) => [...w].find((c) => /[\p{L}\p{N}]/u.test(c)) ?? '';
+  if (words.length >= 2) return (first(words[0]) + first(words[1])).toUpperCase() || '?';
+  const caps = [...s].filter((c) => /\p{Lu}/u.test(c));
+  if (caps.length >= 2 && /\p{Lu}/u.test([...s][0])) return caps.slice(0, 2).join('');
+  return first(s).toUpperCase() || '?';
+}
+
+// Gemeinsame Verläufe (Glanz oben, Schatten unten) – einmal ins Dokument, damit jedes Avatar-SVG
+// gleich bleibt und patch() nicht bei jedem Zeichnen alles neu setzt.
+function ensureDefs() {
+  if (typeof document === 'undefined' || document.getElementById('av-defs')) return;
+  const d = document.createElement('div');
+  d.innerHTML = `<svg id="av-defs" width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true" focusable="false"><defs>
+    <linearGradient id="av-shine" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".42"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    <linearGradient id="av-shade" x1="0" y1="0" x2="0" y2="1"><stop offset=".45" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".28"/></linearGradient>
+    <clipPath id="av-clip"><circle cx="20" cy="20" r="18"/></clipPath></defs></svg>`;
+  document.body.appendChild(d.firstChild);
+}
+
+// Muster für etwas Abwechslung (halbtransparent, im Kreis beschnitten)
+const MOTIFS = [
+  () => '<path d="M-4 30L30 -4h10L2 38z" fill="#fff" opacity=".13"/>',
+  () => '<circle cx="33" cy="9" r="11" fill="#fff" opacity=".13"/><circle cx="6" cy="34" r="7" fill="#fff" opacity=".09"/>',
+  () => '<path d="M0 27q10-7 20 0t20 0V40H0z" fill="#000" opacity=".12"/>',
+  () => '<g fill="#fff" opacity=".14"><circle cx="9" cy="9" r="2"/><circle cx="31" cy="12" r="1.6"/><circle cx="29" cy="31" r="2.2"/><circle cx="8" cy="29" r="1.4"/></g>',
+  () => '<path d="M20 2v36M2 20h36" stroke="#fff" stroke-width="5" opacity=".08"/>',
+];
+
+// Kleine Abzeichen unten rechts
+const BADGES = {
+  bot: { fill: '#7d8bb4', title: 'Computergesteuerter Rivale', glyph: '<rect x="30.2" y="30.4" width="5.6" height="4.6" rx="1.2" fill="#fff"/><circle cx="31.9" cy="32.6" r=".75" fill="#7d8bb4"/><circle cx="34.1" cy="32.6" r=".75" fill="#7d8bb4"/><path d="M33 30.4v-1.3" stroke="#fff" stroke-width=".9" stroke-linecap="round"/>' },
+  agent: { fill: '#3d63e0', title: 'Handelt über einen KI-Agenten', glyph: '<rect x="30.4" y="30.4" width="5.2" height="5.2" rx="1" fill="none" stroke="#fff" stroke-width="1.1"/><path d="M32 29.3v1.1M34 29.3v1.1M32 35.6v1.1M34 35.6v1.1" stroke="#fff" stroke-width=".9"/>' },
+  admin: { fill: '#e8a321', title: 'Spielleitung', glyph: '<path d="M33 29.6l1.05 2.1 2.3.33-1.67 1.62.4 2.3L33 34.9l-2.08 1.05.4-2.3-1.67-1.62 2.3-.33z" fill="#fff"/>' },
+};
+
+/** Grundfarbe aus dem Namen: Farbton aus dem Hash, Sättigung/Helligkeit so, dass weiße Schrift gut lesbar bleibt */
+export function avatarHue(name) { return hash(name) % 360; }
+
+/**
+ * Avatar-SVG für einen Spielernamen.
+ * @param {string} name
+ * @param {{size?: number, cls?: string, badge?: 'bot'|'agent'|'admin'|null, muted?: boolean, label?: string}} [o]
+ *   badge: kleines Abzeichen (Rivalen werden automatisch erkannt); muted: grau (z. B. gelöschtes Konto)
+ */
+export function avatar(name, { size = 28, cls = '', badge, muted = false, label } = {}) {
+  ensureDefs();
+  const h = hash(name);
+  const hue = h % 360;
+  const b = badge === undefined ? (rivalNames.has(name) ? 'bot' : null) : badge;
+  const base = muted ? '#7a8196' : `hsl(${hue} 62% 50%)`;
+  const ring = muted ? '#9aa1b5' : `hsl(${(hue + 28) % 360} 78% 68%)`;
+  const motif = MOTIFS[(h >>> 9) % MOTIFS.length]();
+  const ini = initials(name);
+  const fs = ini.length > 1 ? 14.5 : 18;
+  const bd = b && BADGES[b] ? `<g class="av-badge"><circle cx="33" cy="33" r="5.6" fill="${BADGES[b].fill}" stroke="var(--panel, #fff)" stroke-width="1.6"/>${BADGES[b].glyph}</g>` : '';
+  const a11y = label ? ` role="img" aria-label="${esc(label)}"` : ' aria-hidden="true"';
+  return `<svg class="avatar${cls ? ` ${cls}` : ''}${b ? ` av-${b}` : ''}" width="${size}" height="${size}" viewBox="0 0 40 40"${a11y} focusable="false">`
+    + `<circle cx="20" cy="20" r="19.4" fill="${ring}"/>`
+    + `<g clip-path="url(#av-clip)"><circle cx="20" cy="20" r="18" fill="${base}"/>${motif}<rect width="40" height="40" fill="url(#av-shade)"/><ellipse cx="20" cy="9" rx="15" ry="10" fill="url(#av-shine)"/></g>`
+    + `<text x="20" y="20" dy=".36em" text-anchor="middle" font-size="${fs}" font-weight="800" fill="#fff" style="font-family:inherit;letter-spacing:-.02em" paint-order="stroke" stroke="rgba(0,0,0,.18)" stroke-width="1.2">${esc(ini)}</text>`
+    + `${bd}${b && BADGES[b] ? `<title>${esc(BADGES[b].title)}</title>` : ''}</svg>`;
+}

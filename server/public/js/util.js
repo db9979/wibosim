@@ -1,4 +1,5 @@
 // Hilfsfunktionen: Escaping, Zahlen- und Zeitformate, DOM-Helfer.
+import { avatar } from './avatar.js';
 
 /** HTML-Escaping für alle Texte vom Server oder von Spielern */
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -93,7 +94,8 @@ export function ago(ts) {
 export const rivalNames = new Set();
 export function setRivals(list) { rivalNames.clear(); for (const n of list ?? []) rivalNames.add(n); }
 export const kiBadge = '<span class="ki-badge" title="Computergesteuerter Rivale">KI</span>';
-export const player = (name) => (name ? `<button type="button" class="plink" data-act="profile" data-name="${esc(name)}">${esc(name)}</button>${rivalNames.has(name) ? ` ${kiBadge}` : ''}` : '–');
+/** opt.av = Avatargröße in px (0 = ohne Avatar), opt.badge = Abzeichen für den Avatar (siehe avatar.js) */
+export const player = (name, { av = 0, badge } = {}) => (name ? `<button type="button" class="plink${av ? ' has-av' : ''}" data-act="profile" data-name="${esc(name)}">${av ? `${avatar(name, { size: av, badge })}<span class="pl-n">${esc(name)}</span>` : esc(name)}</button>${rivalNames.has(name) ? ` ${kiBadge}` : ''}` : '–');
 
 /** Fortschrittsbalken (0–1) mit ARIA */
 export function meter(v, { label = '', cls = '' } = {}) {

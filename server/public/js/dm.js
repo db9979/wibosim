@@ -6,6 +6,7 @@ import { S, changed } from './state.js';
 import { request, on } from './net.js';
 import { toast, ask, browserNotify } from './ui.js';
 import { esc, int, when, time } from './util.js';
+import { avatar } from './avatar.js';
 import { icon } from './icons.js';
 
 export const DM_MAX = 1000;
@@ -19,7 +20,6 @@ let current = () => null;          // aktuell geöffnete Unterhaltung (Name) lau
 export const convs = () => S.dms?.convs ?? [];
 export const convBy = (name) => convs().find((c) => c.with === name) ?? null;
 export const dmUnread = () => S.dms?.unread ?? 0;
-const initial = (n) => esc(String(n ?? '?').trim().charAt(0).toUpperCase() || '?');
 const shortTime = (ts) => { const d = new Date(ts), t = new Date(); return d.toDateString() === t.toDateString() ? time(ts) : d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }); };
 
 function setDms(dms) { if (dms) { S.dms = dms; changed('dms'); } }
@@ -30,7 +30,7 @@ export function convRowHtml(c, { sel = false } = {}) {
   return `<li class="ib-row ib-conv${c.unread ? ' unread' : ''}${sel ? ' sel' : ''}" data-id="${esc(id)}">
     <span class="ib-chk"></span>
     <button type="button" class="ib-star${c.star ? ' on' : ''}" data-dm="star" data-with="${esc(c.with)}" aria-pressed="${c.star}" aria-label="${c.star ? 'Markierung entfernen' : 'Markieren'}">${icon('star', { size: 16 })}</button>
-    <span class="ib-ic"><span class="dm-av${c.gone ? ' gone' : ''}" aria-hidden="true">${initial(c.with)}</span></span>
+    <span class="ib-ic"><span class="dm-av${c.gone ? ' gone' : ''}" aria-hidden="true">${avatar(c.with, { size: 30, muted: !!c.gone })}</span></span>
     <button type="button" class="ib-main" data-dm="open" data-with="${esc(c.with)}">
       <span class="ib-t">${c.unread ? '<i class="ib-dot" aria-label="ungelesen"></i>' : ''}${esc(c.with)}${c.blocked ? ' <span class="chip">blockiert</span>' : ''}</span>
       <span class="ib-p">${c.lastMine ? 'Du: ' : ''}${esc(c.last)}</span></button>
@@ -91,7 +91,7 @@ export function renderThreadPane(pane, name) {
   ].join('');
   const tEl = pane.querySelector('.dm-tools');
   if (tEl._html !== tools) { tEl.innerHTML = tools; tEl._html = tools; }
-  const head = `<div class="ib-rhead"><span class="ib-ic"><span class="dm-av big" aria-hidden="true">${initial(name)}</span></span><div><h2><button type="button" class="linkish" data-act="profile" data-name="${esc(name)}">${esc(name)}</button></h2>
+  const head = `<div class="ib-rhead"><span class="ib-ic"><span class="dm-av big" aria-hidden="true">${avatar(name, { size: 40, muted: !!c?.gone })}</span></span><div><h2><button type="button" class="linkish" data-act="profile" data-name="${esc(name)}">${esc(name)}</button></h2>
     <p class="muted small">${c?.gone ? 'Konto gelöscht' : 'Unterhaltung'}${thread.blocked ? ' · blockiert' : ''}</p></div></div>`;
   const hEl = pane.querySelector('.dm-head');
   if (hEl._html !== head) { hEl.innerHTML = head; hEl._html = head; }

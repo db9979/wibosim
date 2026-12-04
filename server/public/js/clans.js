@@ -43,7 +43,7 @@ function createHtml() {
 
 function clubHtml(c) {
   const founder = c.isFounder;
-  const members = c.members.map((m) => `<tr><td>${m.online ? '<span class="online" aria-label="online">●</span> ' : ''}${player(m.name)}${m.founder ? ' <span class="badge-s earn">Gründer</span>' : ''}<small class="muted block">seit ${dateY(m.joinedAt)} · Level ${int(m.level)}</small></td>
+  const members = c.members.map((m) => `<tr><td>${m.online ? '<span class="online" aria-label="online">●</span> ' : ''}${player(m.name, { av: 26 })}${m.founder ? ' <span class="badge-s earn">Gründer</span>' : ''}<small class="muted block">seit ${dateY(m.joinedAt)} · Level ${int(m.level)}</small></td>
     <td class="num">${chg(m.returnPct)}</td><td class="num">${int(m.trades)}${m.ranked ? '' : ' <span class="muted small" title="noch nicht gewertet">(–)</span>'}</td>
     <td>${founder && !m.founder ? `<button type="button" class="btn ghost small" data-act="clanKick" data-name="${esc(m.name)}">Entfernen</button>` : ''}</td></tr>`).join('');
   return `<div class="card"><h2 class="card-h"><span>[${esc(c.tag)}] ${esc(c.name)}</span><button type="button" class="btn ghost small" data-act="clanLeave">Clan verlassen</button></h2><div class="body">
@@ -163,7 +163,7 @@ async function showClanModal(id) {
         <div><small>Mitglieder</small><b>${int(c.members.length)} / ${int(c.maxMembers)}</b></div><div><small>Beitritt</small><b class="small">${c.open ? 'offen' : 'auf Einladung'}</b></div>
         ${c.fund ? `<div><small>Fonds-NAV</small><b>${num(c.fund.nav)}</b><small>${chg(c.fund.returnPct)}</small></div>` : ''}</div>
       <p class="muted small">Gegründet ${dateY(c.createdAt)} von ${esc(c.founder)}</p>
-      <ul class="plain">${c.members.map((m) => `<li>${player(m.name)} ${chg(m.returnPct)}${m.founder ? ' <span class="badge-s earn">Gründer</span>' : ''}</li>`).join('')}</ul>
+      <ul class="plain clan-mem">${c.members.map((m) => `<li>${player(m.name, { av: 22 })} ${chg(m.returnPct)}${m.founder ? ' <span class="badge-s earn">Gründer</span>' : ''}</li>`).join('')}</ul>
       ${loggedIn() && !mine && c.open && c.members.length < c.maxMembers ? `<div class="dlg-actions"><button type="button" class="btn" data-act="clanJoin" data-id="${esc(c.id)}">Beitreten</button></div>` : ''}`, { label: `Clan ${c.name}`, cls: 'clan-modal' });
   } catch (e) { toast(e.message, 'err'); }
 }
