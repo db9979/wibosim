@@ -30,6 +30,7 @@ import { initDerivs } from './js/derivs.js';
 import { initTicker } from './js/newsticker.js';
 import { initSplash, showSplash, splashAfterLogout } from './js/splash.js';
 import { initUserMenu, toggleUserMenu, closeUserMenu } from './js/usermenu.js';
+import { initTaby } from './js/taby.js';
 
 const PHASE_SHORT = { closed: 'Börse geschlossen', preopen: 'Vorbörse', opening: 'Eröffnungsauktion', continuous: 'Fortlaufender Handel', closing: 'Schlussauktion' };
 const VIEWS = ['heute', 'markt', 'handeln', 'depot', 'termine', 'parlament', 'battles', 'clans', 'fortschritt', 'community', 'news', 'hilfe', 'mehr'];
@@ -392,6 +393,7 @@ async function main() {
   initHuman();
   initHelp(go);
   initInvite();
+  initTaby();
   sub('tutorial', () => runTour());
   sub('profile', () => { renderUser(); if (S.view === 'mehr') renderMore(); });
   sub('inbox', () => { if (S.view === 'mehr') renderMore(); });

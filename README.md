@@ -391,6 +391,37 @@ Aufrufe bzw. Orders je Schlüssel und Minute, `MCP_ORIGINS` gibt Browser-Origins
 und Kommandozeile brauchen das nicht). Übersicht und Widerruf aller Schlüssel unter *Bot-Erkennung & Agenten*;
 Details in [docs/API.md](docs/API.md#ki-agenten-mcp).
 
+## Taby auf dem Mac anbinden (Erinnerungen, Notizen, Animationen)
+
+Taby ist eine Mac-App mit lokalem MCP-Server. WiBoSim kann
+von einem Browser aus Kursalarme und Termine als Erinnerung, ein Börsentagebuch als Notiz und Animationen bei
+ausgeführten Orders, Knock-outs und Rangaufstiegen an Taby schicken. Weil Taby Anfragen aus dem Browser (mit
+Origin-Header) ablehnt, läuft dazwischen die kleine Brücke `taby-bridge.py` (Python 3, nur Standardbibliothek).
+
+1. Brücke laden: `curl -fsSLO https://dein-server/tools/taby-bridge.py`
+2. Taby-Token einmalig in den Schlüsselbund legen (Eingabe verdeckt):
+   `security add-generic-password -U -s wibosim-taby -a taby -w`
+   (alternativ für einen Versuch: Umgebungsvariable `TABY_TOKEN`)
+3. Starten: `python3 taby-bridge.py` – die Brücke lauscht nur auf `127.0.0.1:43128` und zeigt einen **Kopplungscode**.
+   Läuft das Spiel unter einer anderen Adresse als den Standards (`https://wibosim.metaluna9.i234.me`,
+   `http://192.168.178.21:8080`): `--allow-origin https://deine-adresse` (oder `WIBOSIM_TABY_ORIGINS`, kommagetrennt).
+4. Im Spiel **Profil & Einstellungen → Taby (Mac)**: Kopplungscode eintragen, „Verbindung testen“, Funktionen wählen.
+   Die Einstellungen liegen nur im Browser dieses Geräts; das Token sieht das Spiel nie.
+5. Optional Autostart: `python3 taby-bridge.py --print-launchagent > ~/Library/LaunchAgents/de.wibosim.taby-bridge.plist`
+   und `launchctl load ~/Library/LaunchAgents/de.wibosim.taby-bridge.plist` (Protokoll unter `~/Library/Logs/`).
+
+Die Brücke reicht nur `initialize`, `ping`, `tools/list` (gefiltert) und `tools/call` für diese Werkzeuge durch:
+`reminders_create`, `schedule_create`, `notes_create`, `tasks_create`, `animations_list`, `animations_play`,
+`device_status`, `time_context`, `agenda_query` – Löschen, Blockieren oder Fokus-Steuerung sind gesperrt. Dazu
+CORS nur für freigegebene Seiten (inkl. Private Network Access), Kopplungscode im Header `X-Wibo-Pair`, höchstens
+30 Werkzeug-Aufrufe pro Minute, 64 KB je Anfrage. `GET /status` zeigt, ob Taby erreichbar ist; `--new-pair` erzeugt
+einen neuen Code (gespeichert in `~/.config/wibosim-taby/pair`, Rechte 600), `--help` listet alle Optionen.
+
+**Browser:** Chrome, Edge und Firefox erlauben einer https-Seite den Zugriff auf `http://127.0.0.1` (Chrome fragt
+ggf. nach „Geräten im lokalen Netzwerk“). Safari blockiert das als unsicheren Inhalt; dort WiBoSim über die
+http-Adresse im Heimnetz öffnen oder einen anderen Browser nutzen. Tests der Brücke: `python3 -m unittest discover -s server/test/taby`
+(laufen auch in `npm test`, sofern python3 vorhanden ist).
+
 ## Konfiguration
 
 Alle Werte lassen sich per `.env` (siehe [.env.example](.env.example)) **oder zur Laufzeit im Admin-Menü** ändern
@@ -437,7 +468,8 @@ server/src/
   botguard.js       Bot-Erkennung (Signale, Punkte, Menschen-Bestätigung)
   bugreport.js      Fehlerberichte (Speicherung, Schwärzung, E-Mail an Admins)
   bots.js, accounts.js, achievements.js, mailer.js, reports.js, settings.js, migrate.js
-server/public/      Browser-Client und Admin-Menü
+server/public/      Browser-Client und Admin-Menü (tools/taby-bridge.py: Brücke zur Mac-App Taby)
+server/test/taby/   Tests der Taby-Brücke (Python, gegen eine Taby-Nachbildung)
 server/scripts/     Balancing-Simulation
 scripts/            deploy-pi.sh, rollback.sh, auto-update.sh, install-autoupdate.sh
 .github/workflows/  CI: Tests + Multi-Arch-Image

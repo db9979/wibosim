@@ -7,6 +7,7 @@ import { soundOn, setSound, unlockSound, playConfirm } from './sound.js';
 import { themeChooser } from './theme.js';
 import { pendingInvite, inviteHeadHtml, afterRegister, inviteFieldsetHtml } from './invite.js';
 import { agentKeysFieldsetHtml, bindAgentKeys } from './agentkeys.js';
+import { tabyFieldsetHtml, bindTaby } from './taby.js';
 
 let onAuthed = async () => {};
 let onLoggedOut = () => {};
@@ -149,6 +150,7 @@ export function openSettings() {
       </fieldset>
       ${inviteFieldsetHtml()}
       ${agentKeysFieldsetHtml()}
+      ${tabyFieldsetHtml()}
       <details class="trail-box"><summary>Meine letzten Aktionen</summary>
         <p class="muted small">Was dieses Gerät in dieser Sitzung an den Server geschickt hat – mit Ergebnis. Hilft bei der Frage „Ist mein Befehl angekommen?“.</p>
         ${trailHtml()}
@@ -163,6 +165,7 @@ export function openSettings() {
       </div>
     </form>`, { label: 'Profil und Einstellungen' });
   bindAgentKeys(el);
+  bindTaby(el);
   el.querySelector('#sSound').addEventListener('change', (e) => {
     setSound(e.target.checked);
     if (e.target.checked) { unlockSound(); playConfirm({ force: true }); }

@@ -8,3 +8,4 @@ autoupdate.log
 .last-version
 .autoupdate-pause
 .autoupdate-busy
+__pycache__/
