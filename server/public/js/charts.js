@@ -90,7 +90,8 @@ export class CandleChart extends Base {
     if (hi - lo < hi * 0.002) { hi += hi * 0.002; lo -= lo * 0.002; }
     const padP = (hi - lo) * 0.06; hi += padP; lo -= padP;
     const y = (p) => padT + (hi - p) / (hi - lo) * priceH;
-    const slot = plotW / maxBars;
+    // Kerzen füllen die Breite (statt rechtsbündig mit Lücke links), höchstens 24 px je Kerze
+    const slot = Math.max(plotW / maxBars, Math.min(24, plotW / bars.length));
     const x0 = plotW - bars.length * slot;
     const bw = Math.max(1, Math.min(12, slot * 0.7));
 
