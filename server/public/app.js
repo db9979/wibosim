@@ -17,13 +17,13 @@ import { initAccount, openAuth, openSettings, setNovice } from './js/account.js'
 import { startTour } from './js/tutorial.js';
 import { initTheme, setTheme } from './js/theme.js';
 import { initVersion, mountVersion } from './js/version.js';
-import { initNextStep, renderNextStep } from './js/nextstep.js';
+import { initToday, showToday, paintCounts } from './js/today.js';
 import { initBug } from './js/bug.js';
 import { initHuman, announceClient } from './js/human.js';
 import { initHelp, showHandbook, hintsForView, firstTime } from './js/help.js';
 
 const PHASE_SHORT = { closed: 'Börse geschlossen', preopen: 'Vorbörse', opening: 'Eröffnungsauktion', continuous: 'Fortlaufender Handel', closing: 'Schlussauktion' };
-const VIEWS = ['markt', 'handeln', 'depot', 'termine', 'parlament', 'battles', 'clans', 'fortschritt', 'community', 'news', 'hilfe', 'mehr'];
+const VIEWS = ['heute', 'markt', 'handeln', 'depot', 'termine', 'parlament', 'battles', 'clans', 'fortschritt', 'community', 'news', 'hilfe', 'mehr'];
 const isMobile = () => matchMedia('(max-width: 760px)').matches;
 let tourRunning = false;
 
@@ -39,7 +39,8 @@ function go(view, opt = {}) {
     const on = b.dataset.view === navKey || (b.closest('#mainnav') && view === 'handeln' && b.dataset.view === 'markt');
     if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   }
-  if (view === 'markt' || view === 'handeln') { tradeHooks.renderMarketList(); tradeHooks.renderStock(); tradeHooks.renderBook(); tradeHooks.drawChart(); tradeHooks.renderStabs(); tradeHooks.updateTicket(); }
+  if (view === 'heute') showToday();
+  else if (view === 'markt' || view === 'handeln') { tradeHooks.renderMarketList(); tradeHooks.renderStock(); tradeHooks.renderBook(); tradeHooks.drawChart(); tradeHooks.renderStabs(); tradeHooks.updateTicket(); }
   else if (view === 'depot') showDepot();
   else if (view === 'termine') showTermine();
   else if (view === 'parlament') showParliament();
@@ -50,7 +51,6 @@ function go(view, opt = {}) {
   else if (view === 'news') showNews();
   else if (view === 'hilfe') showHandbook();
   else if (view === 'mehr') renderMore();
-  renderNextStep();
   if (!tourRunning) setTimeout(() => hintsForView(view, S), 1500);
   if (!opt.keepScroll && !tourRunning) window.scrollTo({ top: 0 });
 }
@@ -69,6 +69,7 @@ function renderMore() {
     <button type="button" class="more-item" data-act="bug"><span aria-hidden="true">🐞</span>Fehler melden</button>
     <button type="button" class="more-item" data-act="changelog"><span aria-hidden="true">🆕</span>Was ist neu?${S.version?.version ? ` <small class="muted">v${esc(S.version.version)}</small>` : ''}</button>
   </div></div>`;
+  paintCounts();
 }
 
 // ================================================================ Kopfzeile & Börsenuhr
@@ -179,17 +180,17 @@ function applyAuth(r) {
   S.portfolio = r.portfolio; S.battlePortfolio = r.battlePortfolio; S.battle = r.battle; S.fundPortfolio = r.fundPortfolio ?? null;
   if (r.parliament) mergeParliament(r.parliament, true);
   if (r.government) mergeGovernment(r.government, true);
-  S.battles = r.battles; S.quests = r.quests; S.inbox = r.inbox ?? { items: [], unread: 0 };
-  changed('profile', 'portfolio', 'battles', 'quests', 'inbox', 'parliament', 'government');
+  S.battles = r.battles; S.quests = r.quests; S.inbox = r.inbox ?? { items: [], unread: 0 }; S.todo = r.todo ?? null;
+  changed('profile', 'portfolio', 'battles', 'quests', 'inbox', 'parliament', 'government', 'todo');
   renderUser();
   go(S.view, { keepScroll: true });
 }
 
 function loggedOut() {
   S.profile = null; S.portfolio = null; S.battlePortfolio = null; S.battle = null; S.battles = null; S.quests = null; S.fundPortfolio = null; S.clan = null;
-  S.league = null; S.friends = null; S.journal = null; S.inbox = { items: [], unread: 0 }; S.account = 'main';
+  S.league = null; S.friends = null; S.journal = null; S.inbox = { items: [], unread: 0 }; S.account = 'main'; S.todo = null;
   if (S.government) S.government = { ...S.government, me: null };
-  changed('profile', 'portfolio', 'inbox', 'battles', 'quests', 'government');
+  changed('profile', 'portfolio', 'inbox', 'battles', 'quests', 'government', 'todo');
   renderUser();
   go(S.view, { keepScroll: true });
 }
@@ -351,7 +352,7 @@ async function main() {
   initClans(go);
   initProgress();
   initSocial(go);
-  initNextStep();
+  initToday(go);
   initBug();
   initHuman();
   initHelp(go);

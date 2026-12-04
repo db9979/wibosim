@@ -173,10 +173,8 @@ export function initBattles(nav) {
       } catch (err) { toast(err.message, 'err'); }
     }
   });
-  sub('battles portfolio', () => {
-    $('#navBattleDot').hidden = !(S.battles?.invites ?? []).some((i) => i.toName === S.profile?.name);
-    if (S.view === 'battles') render();
-  });
+  // offene Einladungen zählt „Mein Tag“ (Zahl am Menüpunkt Battles)
+  sub('battles portfolio', () => { if (S.view === 'battles') render(); });
 }
 
 export function showBattles(opt = {}) {

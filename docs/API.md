@@ -38,7 +38,7 @@ Schlüssel `__proto__`, `constructor` oder `prototype` (in jeder Tiefe) und mehr
 
 | type | Felder | Antwortdaten |
 |---|---|---|
-| `auth` | `token` | `{profile, portfolio, battlePortfolio, battle, parliament, battles, quests, inbox}` |
+| `auth` | `token` | `{profile, portfolio, battlePortfolio, battle, parliament, battles, quests, inbox, todo}` (`todo` siehe „Mein Tag“) |
 | `logout` | – | – |
 | `subscribe` | `symbol` | `{symbol, candles, depth, tape}`; danach kommen `book`-Nachrichten für dieses Symbol |
 | `spectate` | `battleId` (oder null zum Beenden) | `{battle}`; danach `spectate`-Nachrichten (nur angemeldet) |
@@ -365,3 +365,33 @@ Gruppe „KI-Auswertung“: `news.llmEnabled`, `news.llmUrl` (OpenAI-kompatibel,
   Ursachen „Konsumklima …“, „Streik: …“ in `company.causes`).
 - Einstellungen (Gruppe „Bevölkerung“): `popEnabled` (`POPULATION=off`), `popStrength`, `popProtests`, `popLlm`, `popLlmPerHour` (`POP_LLM_PER_HOUR`).
   Zustand `meta.pop`.
+
+## Mein Tag
+
+Zentrale Übersicht über alles, was für einen Spieler ansteht (Modul `server/src/todo.js`, Client `public/js/today.js`).
+
+- Client → Server (WebSocket bzw. `POST /api/action/<type>`):
+  - `todo` → `{todo}` (nur lesend)
+  - `todoHide {id}` → `{todo}` – Eintrag „für heute ausblenden“; gilt bis zum nächsten Handelstag (`player.todoHide = {day, ids[]}`)
+  - `todoUnhide` → `{todo}` – alle Ausblendungen des Tages aufheben
+  - `todoClaim {id}` → `{todo, claimed: {id, n?, xp?}}` – „Abholen“ quittiert erledigte Aufgaben (`quests`), neue Erfolge (`achievements`),
+    Saison- (`recap`) und Wochenrückblick (`weekRecap`). Erfahrungspunkte werden wie bisher beim Erledigen gutgeschrieben; Abholen
+    entfernt nur den Eintrag (`quest.claimed`, `player.achNew`, `player.recapSeen`, `player.weekRecapSeen`).
+- Server → Client: `todo {todo}` – nur wenn sich der Stand des Spielers geändert hat (Vergleich je Spieler). Geprüft werden Spieler
+  nach einer eigenen Aktion, einer Benachrichtigung oder einer Depotänderung im nächsten Takt, alle übrigen angemeldeten Spieler
+  etwa alle fünf Takte (Fristen, neue Abstimmungen, Einladungen).
+- **todo**: `{items[], total, groups{urgent, today, claim, watch, start}, views{<view>: n}, hidden, day, labels{group: Text}}`.
+  `total` und `views` zählen nur `urgent`, `today` und `claim` (Zähler „N zu tun“ im Kopf und an den Menüpunkten).
+- **item**: `{id, group, area, icon, title, detail, deadline? (ms), count?, claim?, btn?, target: {view?, tab?, symbol?, stab?, anchor?, act?}}`.
+  Gruppen in dieser Reihenfolge: `urgent` (Sofort handeln), `today` (Heute fällig), `claim` (Abholen), `watch` (Im Blick behalten),
+  `start` (Erste Schritte); innerhalb einer Gruppe nach Frist. `target.act`: `recap` (Saisonrückblick öffnen) oder `tutorial`.
+- Bereiche (`area`): `margin` (Auslastung ≥ 80 %, gesperrtes Depot), `recalls` (Rückruf einer Wertpapierleihe), `takeover`
+  (Übernahmeangebot für gehaltene Aktien, noch nicht angedient), `parliament` (Abstimmung, Misstrauensvotum, Wahl im Wahlkampf),
+  `agm` (Hauptversammlung gehaltener Aktien), `ipo` (Zeichnungsfrist; letzter Tag = heute fällig), `predict` (offene Tipps),
+  `battles` (Einladungen), `tournaments` (Anmeldung, Schluss innerhalb von zwei Tagen), `clans` (Einladungen), `quests`,
+  `achievements`, `recap`, `holdings` (Quartalszahlen heute/zum nächsten Handelstag, Ex-Dividende zum nächsten Handelstag),
+  `alerts` (heute ausgelöste Kursalarme, `player.alertHits`), `orders` (Orders, die zum Handelsschluss verfallen), `strikes`
+  (Streik in der Branche gehaltener Aktien), `start` (Einsteigertipps, früher die Leiste „Nächster Schritt“).
+- Neue Bereiche: `registerTodo(name, (g, player, ctx) => items[])` in `todo.js`; `ctx = {now, wall, closeAt, dayLen, dayStart(k)}`.
+- Morgenbriefing per E-Mail: Block „Heute für dich zu tun“ (`list` mit `icon`, `dot` = Gruppenfarbe, `meta` = Gruppe und Frist),
+  höchstens 8 Einträge, gleiche Reihenfolge (`reports.todoBlock`).

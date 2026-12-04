@@ -112,7 +112,6 @@ function renderBell() {
   c.hidden = !n;
   c.textContent = n > 99 ? '99+' : String(n);
   $('#bellBtn').setAttribute('aria-label', `Posteingang${n ? `, ${n} ungelesen` : ''}`);
-  $('#moreDot').hidden = !n;
   const body = document.querySelector('#inboxBody');
   if (body) patch(body, inboxHtml());
   if (S.view === 'community') renderCommunity();

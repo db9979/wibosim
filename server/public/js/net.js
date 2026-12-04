@@ -138,7 +138,7 @@ const WATCHED = new Set(['order', 'cancel', 'cancelAll', 'tender', 'ipoSubscribe
 // Reine Abfragen (wie READ_ONLY am Server) und Verbindungsverwaltung: binden sich nicht an Buttons
 const READS = new Set(['portfolio', 'journal', 'company', 'curve', 'candles', 'calendar', 'briefing', 'leaderboard', 'regulator',
   'parliament', 'government', 'battles', 'liveBattles', 'quests', 'league', 'inbox', 'profile', 'friends', 'comments', 'clans', 'clan',
-  'tournaments', 'me', 'ipoList', 'agmList', 'predictList', 'plan', 'analyses', 'population', 'auth', 'logout', 'subscribe', 'humanCheck', 'clientEnv', 'ping']);
+  'tournaments', 'me', 'ipoList', 'agmList', 'predictList', 'plan', 'analyses', 'population', 'todo', 'auth', 'logout', 'subscribe', 'humanCheck', 'clientEnv', 'ping']);
 const ORDERISH = new Set(['order', 'cancel', 'cancelAll']);
 
 /**

@@ -24,6 +24,7 @@ export class Social {
     p.inbox.unshift(item);
     if (p.inbox.length > INBOX_MAX) p.inbox.length = INBOX_MAX;
     this.g.markDirty(p);
+    this.g.todo?.touch(pid);
     this.g.sendTo(pid, { type: 'inbox', item, unread: this.unread(p) });
     if (n.email) mailNotify(p, n.email, n.title, n.text ?? '');
   }
