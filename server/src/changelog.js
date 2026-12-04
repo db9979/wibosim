@@ -3,6 +3,16 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.17.0', date: '2026-12-04', title: 'Erdgas: neuer Rohstoff mit Heizsaison und Gasspeicher',
+    items: [
+      { type: 'neu', text: 'Erdgas (GAS, 1 MWh) ist handelbar – zu den Börsenzeiten wie Rohöl. Gas schwankt deutlich stärker als Öl und folgt der Heizsaison: im Winter teurer, im Sommer günstiger.' },
+      { type: 'neu', text: 'Gasspeicher: Der Füllstand steht in der Wirtschaftsübersicht. Im Sommer wird eingespeichert, im Winter entnommen. Ist der Speicher vor dem Winter knapp, steigt der Gaspreis; die Netzagentur Wiborien meldet regelmäßig den Stand.' },
+      { type: 'neu', text: 'Nachrichten über Gaspreis, Speicher, Pipelines und Flüssiggas (LNG) bewegen jetzt Erdgas statt Rohöl. Teures Gas hilft Versorgern und Energieerzeugern, belastet Industrie, Autobauer und Konsum, treibt die Inflation und drückt über die Heizkosten auf die Stimmung der Bevölkerung – vor allem bei Rentnern und auf dem Land. Ein normaler Winter allein bewegt Wirtschaft und Aktien nicht.' },
+      { type: 'neu', text: 'Politik: zwei neue Gesetzesvorlagen – die Gaspreisbremse (entlastet Haushalte, dämpft die Inflation, kostet den Haushalt) und die Speicherpflicht (höherer Füllstand, weniger Versorgungsschocks).' },
+      { type: 'neu', text: 'Hilfe: Glossar zu Erdgas, Gasspeicher und Heizsaison sowie ein Handbuchkapitel „Energie: Öl & Erdgas“ mit Wirkungskette. Das Szenario „Energiekrise“ umfasst jetzt auch Gas.' },
+    ],
+  },
+  {
     version: '0.16.3', date: '2026-12-04', title: 'Ruhigere Kurse, treffendere Nachrichten',
     items: [
       { type: 'fix', text: 'Kursverlauf: WiboCoin und einige marktenge Werte (z. B. Gold) schwankten in einem fast gleichmäßigen Auf und Ab mit rund 30 Minuten Takt. Ursache war eine Rückkopplung der Trendfolger-Händler mit ihrem eigenen Kurseinfluss. Ihre Ordergröße richtet sich jetzt nach der Markttiefe – die Kurse bewegen sich wieder unregelmäßig, kräftige Tagesbewegungen bei WiboCoin bleiben.' },
