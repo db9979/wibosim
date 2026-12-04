@@ -32,6 +32,7 @@
 // Fondsauflösung, gelöschte Konten, Abspaltung, Fusion) = 0. Ein Aktiensplit skaliert alle drei Größen des Symbols
 // (Konten aus den split-Buchungen: qty = neuer Bestand, before = alter Bestand; Bots und Gegenbuchungen × Verhältnis). Zusätzlich: Long-Bestände der Spieler ≤ ausgegebene Aktien (s.shares).
 import assert from 'node:assert/strict';
+import { taxState } from '../public/js/taxcalc.js';
 
 /** reproduzierbarer Zufall (mulberry32) */
 export function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -70,6 +71,7 @@ export function instrument(g, { debug = false } = {}) {
     pos: new Map(),       // accId -> {sym: qty} aus den Fills
     dpos: new Map(),      // accId -> {productId: qty} aus den Hebelprodukt-Buchungen
     fees: new Map(),      // accId -> Summe Gebühren aus den Fills
+    tax: new Map(),       // accId -> Summe der Steuerbuchungen (Einbehalt − Erstattung) seit dem letzten Neuaufsetzen
     botNet: {},           // sym -> Nettobestand der Bots (aus den Trades des Orderbuchs)
     sink: {},             // sym -> Gegenbuchungen außerhalb des Orderbuchs und gelöschte Konten
     money: 0,             // erwartete Summe aller Kontostände
@@ -113,6 +115,7 @@ export function instrument(g, { debug = false } = {}) {
       if (!p[f.symbol]) delete p[f.symbol];
     }
     if (FEE_KINDS.has(f.kind) && (f.side === 'buy' || f.side === 'sell' || f.side === 'fee')) L.fees.set(f.account, (L.fees.get(f.account) ?? 0) + f.fee);
+    if (f.kind === 'tax') L.tax.set(f.account, (L.tax.get(f.account) ?? 0) - f.realized);
     const m = MONEY[f.kind];
     if (!m) { L.unknown.push(f.kind); return; }
     const v = m(f);
@@ -142,12 +145,13 @@ export function instrument(g, { debug = false } = {}) {
   const dropAcc = (acc, why) => {
     for (const [sym, p] of Object.entries(acc.positions ?? {})) L.sink[sym] = (L.sink[sym] ?? 0) + p.qty;
     flow(why, -acc.cash);
-    L.pos.delete(acc.id); L.dpos.delete(acc.id); L.fees.delete(acc.id);
+    L.pos.delete(acc.id); L.dpos.delete(acc.id); L.fees.delete(acc.id); L.tax.delete(acc.id);
   };
   const addAcc = (acc, why) => {
     flow(why, acc.cash);
     for (const [sym, p] of Object.entries(acc.positions ?? {})) { pos(L.pos, acc.id)[sym] = p.qty; L.sink[sym] = (L.sink[sym] ?? 0) - p.qty; }
     if (acc.fees) L.fees.set(acc.id, acc.fees);
+    if (acc.tax?.paid) L.tax.set(acc.id, acc.tax.paid);
   };
 
   /** an ein (neues) Game-Objekt anhängen */
@@ -210,6 +214,7 @@ export function instrument(g, { debug = false } = {}) {
       L.pos.set(acc.id, Object.fromEntries(Object.entries(acc.positions).map(([k, p]) => [k, p.qty])));
       L.dpos.set(acc.id, Object.fromEntries(Object.entries(acc.derivs ?? {}).map(([k, p]) => [k, p.qty])));
       L.fees.set(acc.id, acc.fees ?? 0);
+      L.tax.set(acc.id, acc.tax?.paid ?? 0);
     }
   };
 
@@ -381,6 +386,57 @@ export const CHECKS = [
     },
   },
   {
+    // Abgeltungsteuer: einbehalten ist immer genau die geschuldete Steuer aus den Töpfen (Rundung < 1 Cent), und die
+    // Summe der Steuerbuchungen des Kontos ergibt den Stand „gezahlt“. Steuer zahlen nur Hauptdepots.
+    name: 'Steuer-Töpfe',
+    run(g, L, where) {
+      const on = g.tax.active();
+      for (const a of g.allAccounts()) {
+        const t = a.tax;
+        const main = !a.owner && g.players.get(a.id) === a;
+        if (!main) { assert.ok(!(t?.paid), `${where}: steuerfreies Konto ${a.id} hat Steuer gezahlt (${t?.paid})`); continue; }
+        if (!t) continue;
+        for (const k of ['stock', 'other', 'paid', 'withheld', 'refunded']) fin(t[k] ?? 0, `${where}: Steuer ${a.id}.${k}`);
+        assert.ok(Math.abs((t.withheld ?? 0) - (t.refunded ?? 0) - t.paid) < 0.011, `${where}: Steuer ${a.id}: einbehalten ${t.withheld} − erstattet ${t.refunded} ≠ gezahlt ${t.paid}`);
+        assert.ok(Math.abs((L.tax.get(a.id) ?? 0) - t.paid) < 0.011, `${where}: Steuer ${a.id}: Buchungen ${L.tax.get(a.id)} ≠ gezahlt ${t.paid}`);
+        if (on) {
+          const due = taxState(t, g.tax.allowance, g.tax.rate).due;
+          assert.ok(t.paid >= -1e-9 && Math.abs(due - t.paid) < 0.011, `${where}: Steuer ${a.id}: geschuldet ${due} ≠ gezahlt ${t.paid}`);
+        }
+      }
+    },
+  },
+  {
+    // Margin und Leerverkauf: Short nur, wo erlaubt; Leihgebühren und Fondsgeld nie negativ; Hebelprodukte haben einen
+    // endlichen, nicht negativen Wert (Geld ≥ 0, Brief ≥ Geld) und belasten das Konto nie über den Einsatz hinaus.
+    name: 'Margin, Leihe, Hebelprodukte',
+    run(g, L, where) {
+      for (const a of g.allAccounts()) {
+        assert.ok((a.borrowAccrued ?? 0) >= -1e-9, `${where}: aufgelaufene Leihgebühr ${a.id} negativ (${a.borrowAccrued})`);
+        if (a.kind === 'fund') assert.ok(a.cash >= -0.01, `${where}: Fonds ${a.id} überzogen (${a.cash})`);
+        for (const [sym, p] of Object.entries(a.positions)) if (p.qty < 0) assert.ok(!g.stocks.get(sym)?.noShort, `${where}: Leerverkauf in ${sym} (nicht leihbar) bei ${a.id}`);
+        let v = 0;
+        for (const [id, pos] of Object.entries(a.derivs ?? {})) {
+          const pr = g.derivs.products.get(id);
+          if (!pr) continue;
+          const q = g.derivs.quote(pr);
+          fin(q.bid, `${where}: Geldkurs ${id}`); fin(q.ask, `${where}: Briefkurs ${id}`);
+          assert.ok(q.bid >= 0, `${where}: Geldkurs ${id} negativ (${q.bid})`);
+          if (q.bid > 0) assert.ok(q.ask >= q.bid, `${where}: ${id} Brief ${q.ask} < Geld ${q.bid}`);
+          assert.ok(pos.avgCost >= 0, `${where}: Einstand ${a.id} ${id} negativ`);
+          v += pos.qty * q.bid;
+        }
+        const dv = g.derivs.value(a);
+        fin(dv, `${where}: Wert der Hebelprodukte ${a.id}`);
+        assert.ok(dv >= 0 && Math.abs(dv - v) < 1e-6 * Math.max(1, v), `${where}: Wert der Hebelprodukte ${a.id} ${dv} ≠ ${v}`);
+      }
+      for (const pr of g.derivs.products.values()) {
+        if (pr.status === 'active') { fin(pr.strike, `${where}: Basispreis ${pr.id}`); assert.ok(pr.strike > 0 && pr.ratio > 0, `${where}: ${pr.id} Basispreis/Bezugsverhältnis ${pr.strike}/${pr.ratio}`); }
+        else assert.ok(Number.isFinite(pr.endDay), `${where}: beendetes Hebelprodukt ${pr.id} (${pr.status}) ohne Endtag – wird nie aufgeräumt`);
+      }
+    },
+  },
+  {
     name: 'Logo-Pool',
     run(g, L, where) {
       const seen = new Map();
@@ -426,7 +482,12 @@ export function accountsState(g) {
 /** relevante Teile des Spielstands (für den Neustart-Vergleich nach geordnetem Speichern) */
 export function gameState(g) {
   const stocks = {};
-  for (const s of g.stocks.values()) stocks[s.symbol] = { kind: s.kind, last: r6(s.last), shares: s.shares ?? null, delisted: s.delisted ?? null, fair: r6(s.fair), control: s.control ?? null };
+  for (const s of g.stocks.values()) {
+    stocks[s.symbol] = {
+      kind: s.kind, last: r6(s.last), shares: s.shares ?? null, delisted: s.delisted ?? null, fair: r6(s.fair), control: s.control ?? null,
+      refAuction: r6(s.refAuction), lend: s.lend ?? null, lastAuction: s.lastAuction ?? null,
+    };
+  }
   return norm({
     day: g.day, season: g.season.n, phase: g.market.phase,
     accounts: accountsState(g),

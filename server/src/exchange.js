@@ -23,6 +23,8 @@ export const publicOrder = (o) => ({
 });
 
 export class Exchange {
+  /** Zwischenspeicher: Werte mit wartenden Bracket-Beinen (#dropOrphans) */
+  #pend = null;
   constructor(g) {
     this.g = g;
     this.condOrders = [];
@@ -276,34 +278,55 @@ export class Exchange {
     return r;
   }
 
-  /** Risikoprüfung pro Teilausführung. Liefert true oder die Seite, deren Order nicht (mehr) gedeckt ist. */
+  /**
+   * Risikoprüfung pro Teilausführung. Liefert true oder die Seite, deren Order nicht (mehr) gedeckt ist.
+   * Abgerechnet wird erst nach dem Abgleich (submit/uncross) – deshalb merkt sich die Prüfung, was ein Konto in diesem
+   * Abgleich schon gekauft bzw. leerverkauft hat, sonst würde jede Teilausführung gegen denselben alten Kontostand
+   * geprüft (mehrere ruhende Orders eines Kontos, eine Order, die durch viele Preisstufen läuft). dry: nur prüfen.
+   */
   #canFill(s, force) {
     const g = this.g, cfg = this.cfg;
-    return (tk, mk, qty, px) => {
+    // je Konto {qty, spend, short} – erst bei der ersten Spielerausführung angelegt (Bot-Quotes laufen ohne)
+    let real = null, dryRun = null;
+    const lent = { real: 0, dry: 0 };
+    return (tk, mk, qty, px, dry = false) => {
+      const k = dry ? 'dry' : 'real';
       const buyer = tk.side === 'buy' ? tk : mk;
       const seller = tk.side === 'buy' ? mk : tk;
-      if (!isBot(buyer.ownerId) && !(buyer === tk && force)) {
-        const acc = g.account(buyer.ownerId);
-        if (!acc) return 'buy';
-        const pos = acc.positions[s.symbol]?.qty ?? 0;
+      let bAcc = null, sAcc = null, spend = 0, newShort = 0;
+      if (isBot(buyer.ownerId) && isBot(seller.ownerId)) return true;
+      const led = dry ? (dryRun ??= new Map()) : (real ??= new Map());
+      if (!isBot(buyer.ownerId)) {
+        bAcc = g.account(buyer.ownerId);
+        if (!bAcc) return 'buy';
+        const d = led.get(bAcc.id);
+        const pos = (bAcc.positions[s.symbol]?.qty ?? 0) + (d?.qty ?? 0);
         const cover = Math.min(qty, Math.max(0, -pos));
-        if (qty > cover) {
-          const m = g.margin(acc);
-          if ((qty - cover) * px * (1 + cfg.feeRate) > m.buyingPower + 1e-6) return 'buy';
-        } else if (acc.cash + 1e-6 < qty * px * (1 + cfg.feeRate)) return 'buy';
-      }
-      if (!isBot(seller.ownerId) && !(seller === tk && force)) {
-        const acc = g.account(seller.ownerId);
-        if (!acc) return 'sell';
-        const pos = acc.positions[s.symbol]?.qty ?? 0;
-        const newShort = Math.max(0, qty - Math.max(0, pos));
-        if (newShort > 0) {
-          if (!cfg.shortingEnabled || acc.rules?.noShort || acc.locked) return 'sell';
-          const m = g.margin(acc);
-          if (m.short + newShort * px > (Math.max(0, m.equity) / cfg.initialMargin) * 1.05) return 'sell';
-          if (newShort > this.lendAvailable(s)) return 'sell';
+        spend = qty * px * (1 + cfg.feeRate);
+        if (!(buyer === tk && force)) {
+          if (qty > cover) {
+            const m = g.margin(bAcc);
+            if ((qty - cover) * px * (1 + cfg.feeRate) > m.buyingPower - (d?.spend ?? 0) + 1e-6) return 'buy';
+          } else if (bAcc.cash - (d?.spend ?? 0) + 1e-6 < spend) return 'buy';
         }
       }
+      if (!isBot(seller.ownerId)) {
+        sAcc = g.account(seller.ownerId);
+        if (!sAcc) return 'sell';
+        const d = led.get(sAcc.id);
+        const pos = (sAcc.positions[s.symbol]?.qty ?? 0) + (d?.qty ?? 0);
+        newShort = Math.max(0, qty - Math.max(0, pos));
+        if (newShort > 0 && !(seller === tk && force)) {
+          if (!cfg.shortingEnabled || sAcc.rules?.noShort || sAcc.locked) return 'sell';
+          const m = g.margin(sAcc);
+          if (m.short + (d?.short ?? 0) + newShort * px > (Math.max(0, m.equity) / cfg.initialMargin) * 1.05) return 'sell';
+          if (newShort > this.lendAvailable(s) - lent[k]) return 'sell';
+        }
+      }
+      // vormerken (Käufe kosten Geld; Verkaufserlöse zählen erst nach der Abrechnung)
+      if (bAcc) { const d = led.get(bAcc.id) ?? { qty: 0, spend: 0, short: 0 }; d.qty += qty; d.spend += spend; led.set(bAcc.id, d); }
+      if (sAcc) { const d = led.get(sAcc.id) ?? { qty: 0, spend: 0, short: 0 }; d.qty -= qty; d.short += newShort * px; led.set(sAcc.id, d); }
+      lent[k] += newShort;
       return true;
     };
   }
@@ -376,7 +399,16 @@ export class Exchange {
 
   /** wartende Bracket-Beine, deren Mutter-Order nicht mehr im Buch liegt, entfernen */
   #dropOrphans(s) {
-    if (!this.condOrders.length) return;
+    // läuft bei jeder Order (auch jeder Bot-Quote): nur Werte mit wartenden Bracket-Beinen prüfen. Der Zwischenspeicher
+    // gilt, solange die Liste dieselbe ist und nicht wächst (neue wartende Beine kommen nur per push hinzu; aus
+    // „wartend“ wird höchstens „bedingt“ – dann wird unnötig, aber korrekt geprüft).
+    const list = this.condOrders;
+    if (this.#pend?.arr !== list || this.#pend.n !== list.length) {
+      const syms = new Set();
+      for (const c of list) if (c.status === 'pending' && c.parent) syms.add(c.symbol);
+      this.#pend = { arr: list, n: list.length, syms };
+    }
+    if (!this.#pend.syms.has(s.symbol)) return;
     const keep = this.condOrders.filter((c) => !(c.status === 'pending' && c.parent && c.symbol === s.symbol && !s.book.orders.has(c.parent)));
     if (keep.length === this.condOrders.length) return;
     for (const c of this.condOrders) if (!keep.includes(c)) { const acc = this.g.account(c.accountId); if (acc) this.g.markDirty(acc); }
@@ -621,6 +653,7 @@ export class Exchange {
     if (s.volaEndsAt || s.delisted) return;
     const turbo = this.g.clock.turbo;
     s.volaEndsAt = this.now() + this.cfg.volAuctionSec * 1000 * mult + rnd(0, turbo ? 5000 : 30_000);
+    this.g.metaDirty = true;   // mit dem nächsten Takt speichern (Neustart mitten in der Unterbrechung)
     s.book.cancelAllOf(`bot:mm:${s.symbol}`);
     s.instJob = null;
     const txt = `Volatilitätsunterbrechung ${s.symbol}: ${reason} – Auktion bis ca. ${new Date(s.volaEndsAt).toLocaleTimeString('de-DE', { timeZone: this.cfg.timezone })}`;
@@ -764,6 +797,7 @@ export class Exchange {
     const now = this.now();
     for (const acc of this.g.allAccounts()) {
       if (!acc.recalls?.length) continue;
+      const n = acc.recalls.length;
       acc.recalls = acc.recalls.filter((r) => {
         const q = -(acc.positions[r.symbol]?.qty ?? 0);
         if (q <= r.targetShort) return false;
@@ -774,7 +808,7 @@ export class Exchange {
         if (res.order.filled) this.g.notify(this.g.ownerOf(acc), { kind: 'margin', title: `Zwangseindeckung ${r.symbol}`, text: `${res.order.filled} Stück wegen Rückruf eingedeckt.` });
         return res.order.filled < q - r.targetShort;
       });
-      this.g.markDirty(acc);
+      if (acc.recalls.length !== n) this.g.markDirty(acc);   // nur speichern, wenn sich etwas geändert hat (Ausführungen markieren selbst)
     }
   }
 

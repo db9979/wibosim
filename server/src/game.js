@@ -234,6 +234,15 @@ export class Game {
       }
     }
 
+    // Volatilitätsunterbrechung bei einem Absturz verloren (Meta nicht gespeichert): Die in der Auktion gesammelten Orders
+    // (Market-Orders, gekreuzte Limits) dürfen nicht im fortlaufenden Handel liegen bleiben – sie blockieren sonst das
+    // Buch. Kurze Auktion nachholen, dann wird regulär ausgeglichen.
+    for (const s of this.stocks.values()) {
+      if (s.delisted || s.volaEndsAt || !(s.allDay || this.market.phase === 'continuous')) continue;
+      const b = s.book, bb = b.bestBid(), ba = b.bestAsk();
+      if (b.bids[0]?.type === 'market' || b.asks[0]?.type === 'market' || (bb && ba && bb >= ba)) s.volaEndsAt = this.clock.now() + 1000;
+    }
+
     // Admin-Einrichtung: solange es keinen Admin gibt, gilt ein Einrichtungscode aus dem Server-Log
     this.setupCode = null;
     if (![...this.players.values()].some((p) => p.isAdmin)) {
@@ -282,8 +291,10 @@ export class Game {
       stocks[s.symbol] = {
         fair: s.fair, last: s.last, prevClose: s.prevClose, close: s.close, open: s.open, high: s.high, low: s.low,
         volume: s.volume, turnover: s.turnover, turnoverAvg: s.turnoverAvg, hDay: s.hDay, mis: s.mis, imp: s.imp, mmInv: s.mmInv,
-        fund: s.fund, candles: s.delisted ? [] : s.candles.slice(-300),   // eingestellte Werte: Intraday-Kerzen nicht mehr mitschleppen (Tageskerzen liegen in der DB) refAuction: s.refAuction, lastAuction: s.lastAuction, lend: s.lend, flowPrev: s.flowPrev,
+        // eingestellte Werte: Intraday-Kerzen nicht mehr mitschleppen (Tageskerzen liegen in der DB)
+        fund: s.fund, candles: s.delisted ? [] : s.candles.slice(-300), refAuction: s.refAuction, lastAuction: s.lastAuction, lend: s.lend, flowPrev: s.flowPrev,
         shares: s.shares, asset: s.asset, control: s.control, delisted: s.delisted ?? null,
+        ...(s.volaEndsAt ? { volaEndsAt: s.volaEndsAt } : {}),   // laufende Volatilitätsunterbrechung (Auktion) übersteht einen Neustart
         ...(s.splitF && s.splitF !== 1 ? { splitF: s.splitF } : {}),
       };
     }
@@ -411,7 +422,7 @@ export class Game {
       candles: sv?.candles ?? [], book: new OrderBook(c.symbol), tape: [],
       flow: Object.fromEntries(Object.keys(ARCHETYPES).map((k) => [k, 0])), playerFlow: 0, flowPrev: sv?.flowPrev ?? null,
       instJob: null, mmInv: sv?.mmInv ?? 0, imp: sv?.imp ?? 0, toxic: 0, hDay: sv?.hDay ?? 1, mis: sv?.mis ?? 0,
-      fv: null, fund: sv?.fund ?? null, refAuction: sv?.refAuction ?? price, volaEndsAt: 0, indicative: null,
+      fv: null, fund: sv?.fund ?? null, refAuction: sv?.refAuction ?? price, volaEndsAt: sv?.volaEndsAt ?? 0, indicative: null,
       lastAuction: sv?.lastAuction ?? null, lend: sv?.lend ?? { recalled: 0 }, shortUsed: 0,
       shares: sv?.shares ?? c.shares, baseShares: c.shares * F, asset: sv?.asset ?? null, control: sv?.control ?? null, seeded: !!sv,
       delisted: sv?.delisted ?? null,   // von der Börse genommen (delist.js): bleibt für Journal und Historie auflösbar

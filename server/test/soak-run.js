@@ -158,6 +158,8 @@ export const EVENTS = [
     const s = heldStock(ctx, (x) => !g.spinoff.busy(x) && !g.splits.pendingOf(x.symbol));
     if (!s) return null;
     const d = g.merger.announce({ target: s.symbol, source: 'admin' });
+    // jede zweite Fusion gelingt sicher (Umtausch wird geprüft), die übrigen können scheitern – unabhängig vom Zufallsverlauf
+    if ((ctx.report.events.fusion ?? 0) % 2 === 0) Object.assign(d, { pHv: 1, pK: 1, p: 1 });
     return `${d.buyer} übernimmt ${d.target} (${d.ratio})`;
   } },
   { name: 'saisonende', every: 0, at: (ctx) => ctx.opts.seasonAt, phase: 'closed', run(ctx) {

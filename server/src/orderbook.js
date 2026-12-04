@@ -19,7 +19,8 @@ export const bumpOrderId = (n) => { if (n >= nextOrderId) nextOrderId = n + 1; }
  *   peak?:number|null, show?:number, meta?:any}} Order
  * @typedef {{id:number, symbol:string, price:number, qty:number, buyOrderId:number, sellOrderId:number, buyerId:string,
  *   sellerId:string, aggressor:'buy'|'sell'|null, ts:number, bo:Order, so:Order, auction?:boolean}} Trade
- * @typedef {(taker:Order, maker:Order, qty:number, px:number) => true|'buy'|'sell'} CanFill
+ * @typedef {(taker:Order, maker:Order, qty:number, px:number, dry?:boolean) => true|'buy'|'sell'} CanFill
+ *   Risikoprüfung je Teilausführung; mit dry = true nur prüfen, ohne die Menge als ausgeführt vorzumerken (Fill-or-Kill)
  */
 
 export class OrderBook {
@@ -66,7 +67,12 @@ export class OrderBook {
       let avail = 0;
       for (const r of book) {
         if (!crosses(r) || r.price < lo || r.price > hi) break;
-        if (r.group !== order.group) avail += r.qty - r.filled;
+        // nur, was auch ausgeführt würde: eigene Orders (Selbsthandel) und nicht mehr gedeckte ruhende Orders zählen nicht
+        if (r.group === order.group) continue;
+        const q = Math.min(r.qty - r.filled, order.qty - avail);
+        const ok = canFill(order, r, q, r.price, true);
+        if (ok === order.side) break;
+        if (ok === true) avail += q;
         if (avail >= order.qty) break;
       }
       if (avail < order.qty) { order.status = 'cancelled'; return { order, trades, stopped: false }; }

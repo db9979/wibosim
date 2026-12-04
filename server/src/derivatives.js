@@ -333,7 +333,7 @@ export class Derivs {
           // weit entfernte, von niemandem gehaltene Turbos vom Markt nehmen
           for (const p of list) {
             const lev = S / Math.abs(S - p.strike);
-            if (lev < 1.6 && !this.#held(p.id)) { p.status = 'delisted'; p.endedAt = g.clock.now(); this.g.metaDirty = true; }
+            if (lev < 1.6 && !this.#held(p.id)) { p.status = 'delisted'; p.endedAt = g.clock.now(); p.endDay = g.day; this.g.metaDirty = true; }
           }
           const live = list.filter((p) => p.status === 'active');
           for (const L of LEVERAGES) {
@@ -456,7 +456,9 @@ export class Derivs {
     const g = this.g;
     for (const [id, p] of this.products) {
       if (p.status === 'active') continue;
-      if ((p.endDay ?? g.day) < g.day - 2) this.products.delete(id);
+      // ältere Spielstände: vom Markt genommene Turbos hatten keinen Endtag und blieben für immer im Spielstand
+      if (p.endDay === undefined) { p.endDay = g.day; g.metaDirty = true; continue; }
+      if (p.endDay < g.day - 2) this.products.delete(id);
     }
   }
 
