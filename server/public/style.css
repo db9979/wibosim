@@ -738,3 +738,63 @@ span.tip-opt { cursor: default; }
 .pop-groups, .pop-imp { list-style: none; padding-left: 0; margin-left: 0; }
 .pop-imp li { grid-template-columns: 140px 1fr 110px; }
 .pop-imp li > span:last-child { white-space: nowrap; }
+
+/* ===== GUI-Aufräumen: Battles/Clans/Aufgaben/Community/Profil ===== */
+/* Kartenkopf: „?“ bleibt direkt am Titel, Zusätze und Knöpfe rechts; bei Platzmangel sauber umbrechen */
+:is(#v-battles, #v-clans, #v-fortschritt, #v-community) .card-h { flex-wrap: wrap; row-gap: 6px; }
+:is(#v-battles, #v-clans, #v-fortschritt, #v-community) .card-h > .help-q { margin-right: auto; margin-left: 4px; }
+:is(#v-battles, #v-clans, #v-fortschritt, #v-community) .card-h > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+:is(#v-battles, #v-clans, #v-fortschritt, #v-community) .card-h > .btn { flex: none; white-space: nowrap; margin-left: auto; }
+/* Tabellen ohne Innenabstand der Karte: erste/letzte Spalte bündig zum Kartentext */
+:is(#v-battles, #v-clans, #v-fortschritt, #v-community) .body.flush table :is(th, td):first-child { padding-left: 12px; }
+:is(#v-battles, #v-clans, #v-fortschritt, #v-community) .body.flush table :is(th, td):last-child { padding-right: 12px; }
+:is(#v-battles, #v-clans, #v-community) td .btn.small { white-space: nowrap; }
+/* Kennzahlen als Raster statt Flex – keine einzelne Kachel allein in der letzten Zeile, lange Namen gekürzt */
+:is(#v-clans, #v-battles) .kpis, .profile-modal .kpis, .clan-modal .kpis, .recap-modal .kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 10px 18px; }
+:is(#v-clans, #v-battles) .kpis > div, .profile-modal .kpis > div, .clan-modal .kpis > div, .recap-modal .kpis > div { min-width: 0; }
+:is(#v-clans, #v-battles) .kpis b, .profile-modal .kpis b, .clan-modal .kpis b, .recap-modal .kpis b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:is(#v-clans, .clan-modal) .kpis b.small { font-size: 14px; }
+#v-clans .kpis > div:last-child:has(> b.small) { grid-column: span 2; }   /* Gründername bekommt Platz */
+#v-clans .kpis b .muted, :is(#v-clans, .clan-modal) .kpis b.small { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-weight: 500; }
+/* Battle-Karte: beide Seiten gleich breit und gleich gerahmt, Rendite bleibt in einer Zeile */
+.battle-card { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+.battle-card > div { min-width: 0; }
+.battle-card .plink, .battle-card > div > b { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.battle-card > div:not(.vs) { border: 1px solid transparent; border-radius: 8px; padding: 6px; }
+.battle-card > div.me { border-color: var(--accent); }
+.battle-card .ret { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: clamp(15px, 4vw, 22px); }
+/* Aufgaben: XP-Wert nicht umbrechen */
+.q-top > span { min-width: 0; }
+.q-top > b { white-space: nowrap; flex: none; }
+/* Erfolge: gesperrte bleiben lesbar (Halbtransparenz war im hellen Theme zu blass) */
+.ach:not(.on) { opacity: 1; border: 1px dashed var(--line); }
+.ach:not(.on) .i { filter: grayscale(1); opacity: .5; }
+.ach:not(.on) b { color: var(--muted); }
+/* Freunde: Name nicht zerquetschen, Aktionen nebeneinander (Zelle bleibt Tabellenzelle) */
+table.friends td:first-child { min-width: 8em; }
+table.friends td.row-actions { display: table-cell; white-space: nowrap; text-align: right; }
+table.friends td.row-actions .btn + .btn { margin-left: 6px; }
+/* Battle-Verlauf: Ergebnis darf zweizeilig sein, die Renditen bleiben zusammen */
+#btLists td.num { white-space: normal; }
+#btLists td.num small.block { white-space: nowrap; }
+/* Häkchen-Zeilen mit mehrzeiligem Text: Kästchen an der ersten Zeile ausrichten */
+:is(#v-clans, #setForm) .check { align-items: flex-start; }
+:is(#v-clans, #setForm) .check input { margin-top: 2px; flex: none; }
+/* Einstellungen: Passwortfelder auf einer Linie, am Handy untereinander */
+#setForm .row2 { align-items: end; }
+/* Dialogtitel nicht unter den Schließen-Knopf laufen lassen */
+.modal h2 { padding-right: 42px; overflow-wrap: anywhere; }
+/* Saisonrückblick: Kollision mit .recap (Wochenrückblick) aufheben, Kennzahlen im 2er-Raster */
+.recap-modal .recap { border-left: 0; padding-left: 0; margin-bottom: 0; }
+.recap-modal .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 340px; margin: 0 auto 10px; }
+.recap-big { white-space: nowrap; }
+@media (max-width: 760px) {
+  #setForm .row2 { grid-template-columns: minmax(0, 1fr); }
+  /* Handy: Freunde ohne Level-Spalte, Knöpfe untereinander – passt ohne Querscrollen */
+  table.friends :is(th, td):nth-child(4) { display: none; }
+  table.friends td.row-actions .btn { display: flex; width: 100%; }
+  table.friends td.row-actions .btn + .btn { margin: 4px 0 0; }
+  /* Handy: Mitgliederliste ohne „(–)“-Hinweis (steht als „Gewertet“ in den Kennzahlen) */
+  #v-clans td.num > .muted.small { display: none; }
+  :is(#v-clans, #btLists) td .plink { display: inline-block; max-width: 8em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+}

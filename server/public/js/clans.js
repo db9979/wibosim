@@ -163,7 +163,7 @@ async function showClanModal(id) {
         ${c.fund ? `<div><small>Fonds-NAV</small><b>${num(c.fund.nav)}</b><small>${chg(c.fund.returnPct)}</small></div>` : ''}</div>
       <p class="muted small">Gegründet ${dateY(c.createdAt)} von ${esc(c.founder)}</p>
       <ul class="plain">${c.members.map((m) => `<li>${player(m.name)} ${chg(m.returnPct)}${m.founder ? ' <span class="badge-s earn">Gründer</span>' : ''}</li>`).join('')}</ul>
-      ${loggedIn() && !mine && c.open && c.members.length < c.maxMembers ? `<div class="dlg-actions"><button type="button" class="btn" data-act="clanJoin" data-id="${esc(c.id)}">Beitreten</button></div>` : ''}`, { label: `Clan ${c.name}` });
+      ${loggedIn() && !mine && c.open && c.members.length < c.maxMembers ? `<div class="dlg-actions"><button type="button" class="btn" data-act="clanJoin" data-id="${esc(c.id)}">Beitreten</button></div>` : ''}`, { label: `Clan ${c.name}`, cls: 'clan-modal' });
   } catch (e) { toast(e.message, 'err'); }
 }
 

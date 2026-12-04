@@ -35,8 +35,8 @@ function leagueHtml() {
   const n = l.table.length;
   return `<div class="tiers" aria-label="Ligastufen">${l.tiers.map((t, i) => `<span class="tier ${i === l.tierIndex ? 'on' : ''} t${i}">${esc(t)}</span>`).join('<span aria-hidden="true">›</span>')}</div>
     <p>Du spielst in <b>${esc(l.tier)}</b>, Gruppe ${int(l.group)}. Am Saisonende steigen die besten ${int(l.promote)} auf${l.relegate ? `, die letzten ${int(l.relegate)} ab` : ''}.</p>
-    <table class="league"><thead><tr><th class="num">#</th><th>Spieler</th><th class="num">Rendite</th><th class="num">Trades</th><th class="num">Level</th></tr></thead><tbody>
-    ${l.table.map((r) => { const zone = r.pos <= l.promote ? 'promo' : r.pos > n - l.relegate ? 'releg' : ''; return `<tr class="${zone} ${r.me ? 'me' : ''}"><td class="num">${int(r.pos)}${zone === 'promo' ? ' <span class="up" title="Aufstiegszone">▲</span>' : zone === 'releg' ? ' <span class="down" title="Abstiegszone">▼</span>' : ''}</td><td>${player(r.name)}${r.me ? ' <span class="chip">du</span>' : ''}</td><td class="num">${chg(r.returnPct)}</td><td class="num">${int(r.trades)}</td><td class="num">${int(r.level)}</td></tr>`; }).join('')}</tbody></table>
+    <div class="scroll-x"><table class="league"><thead><tr><th class="num">#</th><th>Spieler</th><th class="num">Rendite</th><th class="num">Trades</th><th class="num">Level</th></tr></thead><tbody>
+    ${l.table.map((r) => { const zone = r.pos <= l.promote ? 'promo' : r.pos > n - l.relegate ? 'releg' : ''; return `<tr class="${zone} ${r.me ? 'me' : ''}"><td class="num">${int(r.pos)}${zone === 'promo' ? ' <span class="up" title="Aufstiegszone">▲</span>' : zone === 'releg' ? ' <span class="down" title="Abstiegszone">▼</span>' : ''}</td><td>${player(r.name)}${r.me ? ' <span class="chip">du</span>' : ''}</td><td class="num">${chg(r.returnPct)}</td><td class="num">${int(r.trades)}</td><td class="num">${int(r.level)}</td></tr>`; }).join('')}</tbody></table></div>
     <p class="muted small"><span class="up">▲</span> Aufstiegszone · <span class="down">▼</span> Abstiegszone (ab 6 Spielern in der Gruppe)</p>`;
 }
 
@@ -49,11 +49,11 @@ function lbHtml() {
   const rowCls = (n) => (n === me ? 'me' : '');
   let body;
   if (lbTab === 'elo') {
-    body = b.elo.length ? `<table><thead><tr><th class="num">#</th><th>Spieler</th><th class="num">Elo</th><th class="num">S/N/U</th></tr></thead><tbody>${b.elo.map((r, i) => `<tr class="${rowCls(r.name)}"><td class="num">${i + 1}</td><td>${player(r.name)}</td><td class="num">${int(r.elo)}</td><td class="num">${int(r.w)}/${int(r.l)}/${int(r.d)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Noch keine Battles gespielt.</p>';
+    body = b.elo.length ? `<div class="scroll-x"><table><thead><tr><th class="num">#</th><th>Spieler</th><th class="num">Elo</th><th class="num">S/N/U</th></tr></thead><tbody>${b.elo.map((r, i) => `<tr class="${rowCls(r.name)}"><td class="num">${i + 1}</td><td>${player(r.name)}</td><td class="num">${int(r.elo)}</td><td class="num">${int(r.w)}/${int(r.l)}/${int(r.d)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Noch keine Battles gespielt.</p>';
   } else if (lbTab === 'clans') {
     const list = b.clans ?? [];
-    body = list.length ? `<table><thead><tr><th class="num">#</th><th>Clan</th><th class="num">Ø Rendite</th><th class="num">Gewertet</th><th class="num">Fonds-NAV</th></tr></thead><tbody>
-      ${list.map((c) => `<tr><td class="num">${int(c.rank)}</td><td><button type="button" class="plink" data-act="clanShow" data-id="${esc(c.id)}">[${esc(c.tag)}] ${esc(c.name)}</button></td><td class="num">${chg(c.returnPct)}</td><td class="num">${int(c.ranked)} / ${int(c.members)}</td><td class="num">${c.nav ? num(c.nav) : '–'}</td></tr>`).join('')}</tbody></table>
+    body = list.length ? `<div class="scroll-x"><table><thead><tr><th class="num">#</th><th>Clan</th><th class="num">Ø Rendite</th><th class="num">Gewertet</th><th class="num">Fonds-NAV</th></tr></thead><tbody>
+      ${list.map((c) => `<tr><td class="num">${int(c.rank)}</td><td><button type="button" class="plink" data-act="clanShow" data-id="${esc(c.id)}">[${esc(c.tag)}] ${esc(c.name)}</button></td><td class="num">${chg(c.returnPct)}</td><td class="num">${int(c.ranked)} / ${int(c.members)}</td><td class="num">${c.nav ? num(c.nav) : '–'}</td></tr>`).join('')}</tbody></table></div>
       <p class="muted small">Durchschnittliche Saisonrendite aller Mitglieder mit mind. ${int(b.minTrades)} Trades (Fondsanteile zählen zum Depotwert).</p>`
       : `<p class="muted">Noch kein Clan in der Wertung. <button type="button" class="linkish" data-act="view" data-view="clans">Clans &amp; Fonds öffnen</button></p>`;
   } else if (lbTab === 'hall') {
@@ -65,8 +65,8 @@ function lbHtml() {
     let pos = 0;
     const rankCell = (r) => (r.outside ? '<span class="muted small" title="Computergesteuerter Rivale – außer Konkurrenz">a. K.</span>' : int(++pos));
     const outside = list.some((r) => r.outside);
-    body = (outside ? '<p class="muted small">Rivalen mit „KI“ spielen außer Konkurrenz mit: Sie stehen in der Liste, nehmen aber keinen Rang weg.</p>' : '') + (list.length ? `<table><thead><tr><th class="num">#</th><th>Spieler</th><th class="num">${lbTab === 'sharpe' ? 'Sharpe' : 'Rendite'}</th><th class="num">Depotwert</th><th class="num">Trades</th><th>Liga</th></tr></thead><tbody>
-      ${list.map((r) => `<tr class="${rowCls(r.name)}${r.bot ? ' bot-row' : ''}"><td class="num">${rankCell(r)}</td><td>${player(r.name)} <small class="muted">L${int(r.level)}</small></td><td class="num">${lbTab === 'sharpe' ? num(r.sharpe, 2) : chg(r[key])}</td><td class="num">${eur(r.equity, 0)}</td><td class="num">${int(r.trades)}</td><td>${r.outside ? '–' : esc(r.tier)}</td></tr>`).join('')}</tbody></table>`
+    body = (outside ? '<p class="muted small">Rivalen mit „KI“ spielen außer Konkurrenz mit: Sie stehen in der Liste, nehmen aber keinen Rang weg.</p>' : '') + (list.length ? `<div class="scroll-x"><table><thead><tr><th class="num">#</th><th>Spieler</th><th class="num">${lbTab === 'sharpe' ? 'Sharpe' : 'Rendite'}</th><th class="num">Depotwert</th><th class="num">Trades</th><th>Liga</th></tr></thead><tbody>
+      ${list.map((r) => `<tr class="${rowCls(r.name)}${r.bot ? ' bot-row' : ''}"><td class="num">${rankCell(r)}</td><td>${player(r.name)} <small class="muted">L${int(r.level)}</small></td><td class="num">${lbTab === 'sharpe' ? num(r.sharpe, 2) : chg(r[key])}</td><td class="num">${eur(r.equity, 0)}</td><td class="num">${int(r.trades)}</td><td>${r.outside ? '–' : esc(r.tier)}</td></tr>`).join('')}</tbody></table></div>`
       : `<p class="muted">Noch niemand in der Wertung (mind. ${int(b.minTrades)} Trades${lbTab === 'sharpe' ? ', mind. 5 Handelstage' : ''}).</p>`);
   }
   return `<div class="tabs sub" role="tablist" aria-label="Ranglisten">${Object.entries(LB).map(([k, v]) => `<button type="button" role="tab" data-act="lbTab" data-tab="${k}" data-k="lb-${k}" aria-selected="${k === lbTab}">${esc(v)}</button>`).join('')}</div>

@@ -146,7 +146,7 @@ export async function openProfile(name) {
       ${!p.me && loggedIn() ? `<div class="dlg-actions">
         <button type="button" class="btn ghost" data-pf="${p.following ? 'unfollow' : 'follow'}">${p.following ? 'Nicht mehr folgen' : 'Folgen'}</button>
         <button type="button" class="btn" data-pf="challenge">Zum Battle herausfordern</button></div>` : ''}`,
-    { label: `Profil ${p.name}` });
+    { label: `Profil ${p.name}`, cls: 'profile-modal' });
     el.addEventListener('click', async (e) => {
       const b = e.target.closest('[data-pf]');
       if (!b) return;
@@ -174,10 +174,10 @@ function renderCommunity() {
   patch(el, `<div class="grid2 page">
     <div class="card"><h2 class="card-h">Freunde <span class="muted small">${int(fr.length)}</span></h2><div class="body">
       <form class="inline-form" id="followForm"><label class="sr" for="followName">Spielername</label><input id="followName" data-k="followName" placeholder="Spielername" autocomplete="off" minlength="3" maxlength="20"><button type="submit" class="btn">Folgen</button></form>
-      ${fr.length ? `<table><thead><tr><th>Spieler</th><th class="num">Rendite</th><th class="num">Elo</th><th class="num">Level</th><th><span class="sr">Aktionen</span></th></tr></thead><tbody>
+      ${fr.length ? `<div class="scroll-x"><table class="friends"><thead><tr><th>Spieler</th><th class="num">Rendite</th><th class="num">Elo</th><th class="num">Level</th><th><span class="sr">Aktionen</span></th></tr></thead><tbody>
         ${fr.map((f) => `<tr><td><span class="${f.online ? 'online' : 'offline'}" aria-label="${f.online ? 'online' : 'offline'}">●</span> ${player(f.name)}${f.inBattle ? ' <span class="badge-s battle">im Battle</span>' : ''}<small class="muted block">${f.online ? 'online' : `zuletzt ${ago(f.lastSeen)}`}</small></td>
           <td class="num">${chg(f.returnPct)}</td><td class="num">${int(f.elo)}</td><td class="num">${int(f.level)}</td>
-          <td class="row-actions"><button type="button" class="btn ghost small" data-act="challengeName" data-name="${esc(f.name)}">Battle</button><button type="button" class="btn ghost small" data-act="unfollow" data-name="${esc(f.name)}" data-k="unf-${esc(f.name)}">Entfolgen</button></td></tr>`).join('')}</tbody></table>`
+          <td class="row-actions"><button type="button" class="btn ghost small" data-act="challengeName" data-name="${esc(f.name)}">Battle</button><button type="button" class="btn ghost small" data-act="unfollow" data-name="${esc(f.name)}" data-k="unf-${esc(f.name)}">Entfolgen</button></td></tr>`).join('')}</tbody></table></div>`
         : '<p class="muted">Du folgst noch niemandem. Klicke auf einen Spielernamen (z. B. in der Rangliste), um sein Profil zu sehen.</p>'}
     </div></div>
     <div class="card"><h2 class="card-h">Posteingang <button type="button" class="btn ghost small" data-act="readAll">Alle gelesen</button></h2><div class="body scroll-y">${inboxHtml()}</div></div>
