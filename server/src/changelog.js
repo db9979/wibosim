@@ -3,6 +3,12 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.28.4', date: '2026-12-04', title: 'Orderticket und Orderbuch bleiben ruhig',
+    items: [
+      { type: 'fix', text: 'Lag dein Limit nahe am Brief- oder Geldkurs, erschien und verschwand im Orderticket bei jeder Kursbewegung der Hinweis „wartet im Orderbuch“ – Orderbuch und alles darunter hüpften auf und ab. Jetzt steht immer ein Hinweis da (sofort ausgeführt oder wartet im Buch), und Orderticket, Orderbuch und Kopf des Wertpapiers behalten ihre Höhe, solange du beim selben Wert bleibst.' },
+    ],
+  },
+  {
     version: '0.28.3', date: '2026-12-04', title: 'Seiten springen nicht mehr',
     items: [
       { type: 'fix', text: 'Kamen in einem Block weiter oben neue Zeilen hinzu (Umsätze, Nachrichten, Orderbuch, Mein Tag …), rutschte vor allem in Safari auf iPhone und Mac die ganze Seite nach unten – lesen war kaum möglich. Jetzt bleibt die Stelle, die du gerade liest, beim Aktualisieren fest stehen, in allen Browsern gleich.' },

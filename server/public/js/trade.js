@@ -3,7 +3,7 @@ import { S, sub, changed, loggedIn, activePortfolio } from './state.js';
 import { request, on } from './net.js';
 import { CandleChart, paint, curveChart, lineChart } from './charts.js';
 import { toast, ask, gl, coarse } from './ui.js';
-import { esc, $, $$, num, int, eur, compact, pct, frac, chg, dirCls, arrow, countdown, now, when, time, timeS, date, ago, patch, player, meter, safeUrl, store } from './util.js';
+import { esc, $, $$, num, int, eur, compact, pct, frac, chg, dirCls, arrow, countdown, now, when, time, timeS, date, ago, patch, player, meter, safeUrl, store, keepHeight } from './util.js';
 import { icon } from './icons.js';
 import { logo } from './logos.js';
 import { renderComments } from './social.js';
@@ -418,6 +418,7 @@ function renderStock() {
   }
   ban.hidden = !txt;
   patch(ban, txt);
+  keepHeight($('#sHead'), `${t.sym}|${innerWidth}`);   // Status-Abzeichen kommen und gehen – Kopf hält seine Höhe
   updateSticky();
 }
 
@@ -942,6 +943,7 @@ function renderBook() {
     : `<tr class="mid"><td colspan="4">${bb && ba ? `Spread ${num(ba - bb)} (${num(((ba - bb) / ((ba + bb) / 2)) * 100, 2)} %)` : 'kein Spread'}</td></tr>`;
   patch($('#book'), `<table class="book" aria-label="Orderbuch"><thead><tr><th class="num">Preis</th><th class="num">Stück</th><th class="num">Ord.</th><th><span class="sr">Tiefe</span></th></tr></thead><tbody>
     ${asks.map((l) => row(l, 'ask')).join('') || '<tr class="ask"><td colspan="4" class="muted">keine Verkaufsorders</td></tr>'}${mid}${bids.map((l) => row(l, 'bid')).join('') || '<tr class="bid"><td colspan="4" class="muted">keine Kauforders</td></tr>'}</tbody></table>`);
+  keepHeight($('#book'), `${t?.sym}|${innerWidth}`);
   $('#spread').textContent = bb && ba ? `Geld ${num(bb)} · Brief ${num(ba)}` : '';
   const tape = (S.book.tape ?? []).slice(0, 25).map((x) => `<tr class="${x.player ? 'me' : ''}"><td class="muted">${timeS(x.ts)}</td><td class="num ${x.side === 'buy' ? 'up' : 'down'}"><span aria-hidden="true">${x.side === 'buy' ? '▲' : '▼'}</span> ${num(x.price)}</td><td class="num">${int(x.qty)}</td><td>${x.auction ? '<span class="badge-s auction" title="Auktionsumsatz">A</span>' : ''}${x.player ? '<span class="badge-s battle" title="Spieler beteiligt">S</span>' : ''}</td></tr>`).join('');
   patch($('#tape'), tape || '<tr><td class="muted pad">Noch keine Umsätze</td></tr>');
@@ -1146,6 +1148,7 @@ function updateTicket() {
     fee = notional * (passive ? fees.maker : fees.taker) + fees.fixed;
     v('eFee').textContent = `${eur(fee)} (${passive ? 'Maker' : 'Taker'})`;
     if (passive) hints.push(`Dein Limit liegt ${side === 'buy' ? 'unter dem Briefkurs' : 'über dem Geldkurs'} – die Order wartet im ${gl('Orderbuch')}, bis jemand zu deinem Preis ${side === 'buy' ? 'verkauft' : 'kauft'} (dafür günstigere Maker-Gebühr).`);
+    else if (!eveOn(t) && type === 'limit' && lim > 0 && t?.status === 'continuous') hints.push(`Dein Limit ${side === 'buy' ? 'erreicht den Briefkurs' : 'erreicht den Geldkurs'} – die Order wird sofort ausgeführt, höchstens zu deinem Limit (Taker-Gebühr). Liegt es ${side === 'buy' ? 'darunter' : 'darüber'}, wartet sie im ${gl('Orderbuch')}.`);
   } else v('eFee').textContent = '–';
   v('eNotional').textContent = notional ? eur(notional) : '–';
   v('eTotalLbl').textContent = side === 'buy' ? 'Gesamt ca.' : 'Erlös ca.';
@@ -1206,6 +1209,7 @@ function updateTicket() {
     hints.push(`<span class="warn"><b>Interessenkonflikt:</b> Als ${esc(office.ministry)} darfst du ${esc(S.info?.sectors?.[t.sector]?.name ?? t.sector)}-Aktien nur abbauen – diese Order würde abgelehnt.</span>`);
   }
   patch(v('oHint'), hints.join('<br>'));
+  keepHeight(v('oHint'), [t?.sym, side, type, S.account, t?.status, eveOn(t), innerWidth].join('|'));
 
   const btn = v('oSubmit');
   // Rückmeldezustand (is-busy/is-ok/is-err aus feedback.js) beim Neuzeichnen erhalten

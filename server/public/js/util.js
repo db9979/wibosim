@@ -118,6 +118,19 @@ export function patch(el, html) {
   return true;
 }
 
+/**
+ * Höhe eines Bereichs halten, der sich laufend ändert (Hinweise, Orderbuch …): Er darf wachsen,
+ * schrumpft aber nicht zurück, solange `key` gleich bleibt – so hüpft darunter nichts mehr.
+ * Ein neuer key (anderes Wertpapier, andere Ordertyp …) setzt die Höhe zurück.
+ * @param {HTMLElement|null} el @param {string} key
+ */
+export function keepHeight(el, key) {
+  if (!el) return;
+  if (el._khKey !== key) { el._khKey = key; el._khMax = 0; el.style.minHeight = ''; }
+  const h = el.offsetHeight;
+  if (h > el._khMax) { el._khMax = h; el.style.minHeight = `${h}px`; }
+}
+
 export const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 
 export const store = {
