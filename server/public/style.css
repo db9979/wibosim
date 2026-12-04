@@ -38,7 +38,7 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; scroll-padding-top: calc(var(--hdr-h, 56px) + 8px); }
+html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; scroll-padding-top: calc(var(--top-h, var(--hdr-h, 56px)) + 8px); }
 html, body { margin: 0; background: var(--bg); color: var(--text); font: var(--fs-base)/1.45 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
 body { min-height: 100vh; min-height: 100dvh; }
 html.modal-open, html.modal-open body { overflow: hidden; }
@@ -142,7 +142,7 @@ body[data-view="news"] #v-news, body[data-view="hilfe"] #v-hilfe, body[data-view
 .page { max-width: 1300px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
 
 #v-trade { grid-template-columns: 290px minmax(0, 1fr) 340px; gap: 10px; align-items: start; }
-.market-col { position: sticky; top: 112px; max-height: calc(100vh - 124px); max-height: calc(100dvh - 124px); }
+.market-col { position: sticky; top: calc(var(--top-h, 104px) + 8px); max-height: calc(100vh - var(--top-h, 104px) - 20px); max-height: calc(100dvh - var(--top-h, 104px) - 20px); }
 .stock-col, .ticket-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .sticky-trade { display: none; }
 
@@ -810,7 +810,7 @@ span.tip-opt { cursor: default; }
 .term-chip { cursor: pointer; }
 .gl { cursor: help; }
 .hbook { display: grid; grid-template-columns: 260px 1fr; gap: 14px; align-items: start; }
-.book-toc { position: sticky; top: 70px; }
+.book-toc { position: sticky; top: calc(var(--top-h, 56px) + 14px); }
 .book-toc input { width: 100%; margin-bottom: 8px; }
 .toc-item { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 6px 8px; border-radius: 6px; color: inherit; cursor: pointer; font: inherit; }
 .toc-item:hover { background: rgba(127, 127, 127, .1); }
@@ -1072,7 +1072,7 @@ button.is-err::after { content: '✗'; }
 @keyframes fb-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-4px); } 40% { transform: translateX(4px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
 /* getrennte Verbindung: WebSocket-Aktionen sichtbar gesperrt (Klicks fängt feedback.js ab) */
 [data-wsoff] { opacity: .5; cursor: not-allowed; filter: grayscale(.4); }
-.conn-bar { position: sticky; top: var(--hdr-h, 56px); z-index: 29; display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; padding: 8px 14px; font-weight: 600; font-size: 13px;
+.conn-bar { position: sticky; top: var(--top-h, var(--hdr-h, 56px)); z-index: 29; display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; padding: 8px 14px; font-weight: 600; font-size: 13px;
   background: color-mix(in srgb, var(--gold) 22%, var(--panel)); color: var(--text); border-bottom: 2px solid var(--gold); text-align: center; }
 .conn-bar .conn-ic { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--gold); animation: fb-pulse 1.2s ease-in-out infinite; }
 .conn-bar .btn { min-height: 30px; padding: 4px 12px; font-size: 12px; }
@@ -1360,6 +1360,7 @@ ul.events .ic { flex: none; }
 /* Querformat am Handy: Kopf nicht kleben lassen (sonst bleibt kaum Inhalt sichtbar) */
 @media (max-height: 500px) and (pointer: coarse) {
   header.top { position: static; }
+  body:not(.admin) .mainnav { position: static; }
   .market-col { top: 8px; max-height: calc(100dvh - 16px); }
 }
 
@@ -1426,3 +1427,6 @@ ul.events .ic { flex: none; }
   .ol-list .ol-bar { grid-column: 1 / -1; grid-row: 2; }
   .credit-card .kpis div { min-width: 40%; }
 }
+
+/* Hauptnavigation am Desktop bleibt beim Scrollen unter dem Kopf stehen; --top-h = Kopf + Navigation (gemessen in app.js) */
+body:not(.admin) .mainnav { position: sticky; top: var(--hdr-h, 56px); z-index: 29; }

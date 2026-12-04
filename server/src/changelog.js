@@ -3,6 +3,12 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.23.1', date: '2026-12-04', title: 'Navigation bleibt sichtbar',
+    items: [
+      { type: 'fix', text: 'Am Desktop bleibt die Navigationsleiste (Mein Tag, Handel, Depot …) beim Herunterscrollen unter dem Kopf stehen. Die Marktliste schließt direkt darunter an – keine Lücke mehr über „Markt“.' },
+    ],
+  },
+  {
     version: '0.23.0', date: '2026-12-04', title: 'Bilanzen, Ratings und Unternehmensanleihen',
     items: [
       { type: 'neu', text: 'Jede Firma hat eine Bilanz: Eigenkapital, Schulden, Kasse, Buchwert je Aktie, KBV, Verschuldungsgrad und Zinsdeckung – im Reiter „Unternehmen“ unter „Bilanz & Bonität“. Die Bilanz lebt mit: Gewinne, Dividenden, Kapitalerhöhungen, Rückkäufe und Übernahmen verändern sie.' },

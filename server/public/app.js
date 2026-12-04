@@ -385,7 +385,18 @@ async function main() {
   initNavFit();
   // Kopfhöhe als CSS-Variable: Sprungziele (Reiter, Termine) landen nicht unter dem klebenden Kopf
   const hdr = $('header.top');
-  if (hdr && typeof ResizeObserver !== 'undefined') new ResizeObserver(() => document.documentElement.style.setProperty('--hdr-h', `${hdr.offsetHeight}px`)).observe(hdr);
+  const nav = $('#mainnav');
+  const measureTop = () => {
+    const h = hdr?.offsetHeight ?? 56;
+    const ns = nav ? getComputedStyle(nav) : null;
+    const n = ns && ns.display !== 'none' && ns.position === 'sticky' ? nav.offsetHeight : 0;
+    const st = hdr && getComputedStyle(hdr).position === 'sticky' ? h : 0;
+    document.documentElement.style.setProperty('--hdr-h', `${h}px`);
+    document.documentElement.style.setProperty('--top-h', `${st + n}px`);
+  };
+  measureTop();
+  if (typeof ResizeObserver !== 'undefined') { const ro = new ResizeObserver(measureTop); if (hdr) ro.observe(hdr); if (nav) ro.observe(nav); }
+  window.addEventListener('resize', measureTop, { passive: true });
   const startView = decodeURIComponent(location.hash.slice(1));
   go(VIEWS.includes(startView) ? startView : 'markt', { replace: true });
   window.addEventListener('popstate', (e) => {
