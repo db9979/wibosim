@@ -118,7 +118,7 @@ export function renderHandbook() {
         ${i < MANUAL.length - 1 ? `<button type="button" class="btn ghost small" data-book="${MANUAL[i + 1].id}">${esc(MANUAL[i + 1].title)} →</button>` : `<button type="button" class="btn ghost small" data-book="glossar">Begriffe A–Z →</button>`}</div>`;
   }
   const had = document.activeElement?.id === 'bookSearch';
-  el.innerHTML = `<div class="page book">
+  el.innerHTML = `<div class="page hbook">
     <aside class="card book-toc"><div class="body">
       <label class="sr" for="bookSearch">Im Handbuch suchen</label>
       <input id="bookSearch" type="search" placeholder="Suchen, z. B. Leerverkauf" value="${esc(bookQuery)}" autocomplete="off">

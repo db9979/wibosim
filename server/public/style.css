@@ -146,8 +146,9 @@ body[data-view="news"] #v-news, body[data-view="hilfe"] #v-hilfe, body[data-view
 .lead { font-size: 15px; }
 
 /* Marktliste */
-.mlist td { padding: 6px 6px; }
-.mlist td.num { font-size: 13px; }
+.mlist td { padding: 6px 4px; }
+.mlist td:first-child { padding-left: 6px; }
+.mlist td.num { font-size: 12.5px; letter-spacing: -.2px; }
 .mlist tr { cursor: pointer; }
 .mlist tr:hover td { background: var(--row-hover); }
 .mlist tr.sel td { background: var(--panel3); }
@@ -155,7 +156,7 @@ body[data-view="news"] #v-news, body[data-view="hilfe"] #v-hilfe, body[data-view
 .mlist tr.dim { opacity: .55; }
 .sym-btn { background: none; border: 0; padding: 0; text-align: left; display: block; }
 .sym-btn b { font-size: 14px; }
-.sym-btn small { display: block; color: var(--muted); font-size: 12px; max-width: 125px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sym-btn small { display: block; color: var(--muted); font-size: 12px; max-width: 112px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .badges { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 2px; }
 .ind { display: block; color: var(--gold); font-size: 12px; }
 .badge-s { display: inline-block; font-size: 12px; padding: 0 6px; border-radius: 8px; font-weight: 600; background: var(--panel3); color: var(--muted); line-height: 1.6; white-space: nowrap; }
@@ -171,7 +172,8 @@ body[data-view="news"] #v-news, body[data-view="hilfe"] #v-hilfe, body[data-view
 
 /* Aktienkopf & Chart */
 .stock-head { padding: 12px 14px 6px; }
-.sh-top { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
+.sh-top { display: flex; gap: 10px 18px; align-items: center; flex-wrap: wrap; position: relative; padding-right: 30px; }
+.sh-top > .help-q { position: absolute; top: 2px; right: 0; }
 .sh-top .sym { font-size: 22px; font-weight: 800; display: inline; margin-right: 8px; }
 .px-big { font-size: 22px; font-family: var(--mono); display: flex; gap: 10px; align-items: baseline; }
 .px-big .up, .px-big .down, .px-big .flat { font-size: 15px; }
@@ -674,7 +676,7 @@ span.tip-opt { cursor: default; }
 .help-lead { font-size: 1.02em; }
 .term-chip { cursor: pointer; }
 .gl { cursor: help; }
-.book { display: grid; grid-template-columns: 260px 1fr; gap: 14px; align-items: start; }
+.hbook { display: grid; grid-template-columns: 260px 1fr; gap: 14px; align-items: start; }
 .book-toc { position: sticky; top: 70px; }
 .book-toc input { width: 100%; margin-bottom: 8px; }
 .toc-item { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 6px 8px; border-radius: 6px; color: inherit; cursor: pointer; font: inherit; }
@@ -692,7 +694,7 @@ span.tip-opt { cursor: default; }
 .az { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .az a { padding: 2px 7px; border: 1px solid var(--line); border-radius: 6px; text-decoration: none; }
 @media (max-width: 760px) {
-  .book { grid-template-columns: 1fr; }
+  .hbook { grid-template-columns: 1fr; }
   .book-toc { position: static; }
   .gloss > div { grid-template-columns: 1fr; gap: 2px; }
   .chain .arrow { transform: rotate(90deg); width: 100%; text-align: center; }

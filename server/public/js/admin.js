@@ -568,6 +568,7 @@ async function botAction(a) {
 }
 
 async function render() {
+  if (!$(`#sec-${sec}`)) sec = 'overview';
   for (const s of $$('.asec')) s.hidden = s.id !== `sec-${sec}`;
   for (const b of $$('#aNav [data-sec]')) { if (b.dataset.sec === sec) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
   const el = $(`#sec-${sec}`);
@@ -585,7 +586,7 @@ async function render() {
 document.addEventListener('click', async (e) => {
   const th = e.target.closest('[data-act="theme"]');
   if (th) { setTheme(th.dataset.mode); return; }
-  const n = e.target.closest('[data-sec]');
+  const n = e.target.closest('#aNav [data-sec]');
   if (n) { sec = n.dataset.sec; if (sec === 'settings') set = null; render(); return; }
   const p = e.target.closest('[data-p]');
   if (p) { playerAction(p); return; }
