@@ -13,6 +13,7 @@ export const CHANGELOG = [
       { type: 'besser', text: 'Termine & Briefing, Nachrichten und Hilfe: kein unnötiger Leerraum mehr im Briefing, Frühindikatoren passen aufs Handy, Handbuch-Kapitel am Handy als Chips, Wirkungsketten übersichtlich.' },
       { type: 'fix', text: 'Zahlen und Einheiten („12,5 %“, „1.234 €“) und Countdowns werden nicht mehr auseinandergerissen.' },
       { type: 'fix', text: 'Journal: Auktionsausführungen heißen jetzt „Auktion“ statt „auction“.' },
+      { type: 'fix', text: 'Interessenregister: Wer eine Vorlage einbringt und selbst abstimmt, steht nur noch einmal darin.' },
     ],
   },
   {

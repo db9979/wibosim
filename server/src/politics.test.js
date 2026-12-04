@@ -113,3 +113,19 @@ test('Gesetze: alter Spielstand ohne Register – beschlossene Vorlagen gelten a
   ].sort((a, b) => b.ts - a.ts) });
   assert.deepEqual(Object.keys(pol.inForce).sort(), ['h2']);
 });
+
+test('Interessenregister: Antragsteller, der selbst abstimmt, steht nur einmal darin', async () => {
+  const { g } = setup();
+  const p = (await g.register({ name: 'Antragstellerin', password: 'geheim123' })).player;
+  g.pol.pipeline = [];
+  g.pol.newBill();
+  const e = g.pol.pipeline[0];
+  e.stage = 'abstimmung'; e.proposer = p.name; e.proposerId = p.id;
+  e.votes[p.id] = { yes: true, ts: Date.now(), name: p.name, conflict: 35, mp: false };
+  e.votes['p:andere'] = { yes: false, ts: Date.now(), name: 'Andere', conflict: 25, mp: false };
+  const reg = g.pol.view(p.id).register;
+  assert.equal(reg.filter((r) => r.name === p.name).length, 1, JSON.stringify(reg));
+  const me = reg.find((r) => r.name === p.name);
+  assert.ok(me.proposer && me.pct === 35);
+  assert.ok(reg.some((r) => r.name === 'Andere' && !r.proposer));
+});

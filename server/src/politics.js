@@ -253,6 +253,23 @@ export class Politics {
     return this.view(p.id);
   }
 
+  /** Interessenregister: Abstimmende mit Interessen/Mandat und Antragsteller – jede Person nur einmal */
+  #register(e, secret) {
+    const out = [];
+    const byId = new Map();
+    for (const [pid, v] of Object.entries(e.votes ?? {})) {
+      if (!v.conflict && !v.mp) continue;
+      const r = { name: v.name, pct: v.conflict, mp: !!v.mp, yes: secret ? null : v.yes };
+      byId.set(pid, r); out.push(r);
+    }
+    if (e.proposer) {
+      const known = e.proposerId && byId.get(e.proposerId);
+      if (known) known.proposer = true;
+      else out.push({ name: e.proposer, pct: this.#conflict(this.g.players.get(e.proposerId) ?? { positions: {}, cash: 1 }, e.bill), proposer: true, yes: true });
+    }
+    return out;
+  }
+
   #conflict(p, bill) {
     const eq = Math.max(1, this.g.equity(p));
     let exposure = 0;
@@ -494,10 +511,7 @@ export class Politics {
       endsAt: e.endsAt, secretFrom: e.secretFrom, secret,
       yes: secret ? null : votes.filter((v) => v.yes).length, no: secret ? null : votes.filter((v) => !v.yes).length,
       voters: votes.length, weight: this.#weight(votes.length),
-      register: [
-        ...votes.filter((v) => v.conflict || v.mp).map((v) => ({ name: v.name, pct: v.conflict, mp: !!v.mp, yes: secret ? null : v.yes })),
-        ...(e.proposer ? [{ name: e.proposer, pct: this.#conflict(this.g.players.get(e.proposerId) ?? { positions: {} , cash: 1 }, e.bill), proposer: true, yes: true }] : []),
-      ],
+      register: this.#register(e, secret),
       myVote: mine ? mine.yes : undefined, myConflict: mine?.conflict ?? 0,
     };
   }
