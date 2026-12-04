@@ -32,6 +32,9 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL);
 `;
 
+/** Namensteil der Sicherung vor dem Neuaufsetzen der Börse (eigene Rotation) */
+export const PROTECTED = 'vor-neuaufsetzen';
+
 export class Store {
   /** @param {string} dir Datenverzeichnis */
   constructor(dir, { backups = 7 } = {}) {
@@ -197,15 +200,77 @@ export class Store {
     } catch { return []; }
   }
 
-  /** Konsistente Sicherung (VACUUM INTO) mit Rotation */
+  /**
+   * Konsistente Sicherung (VACUUM INTO) mit Rotation. Sicherungen vor dem Neuaufsetzen der Börse (Name enthält
+   * „vor-neuaufsetzen“) zählen nicht zur täglichen Rotation – von ihnen bleiben die letzten drei.
+   */
   backup(label = new Date().toISOString().slice(0, 10)) {
     const name = `wibosim-${label}.db`;
     const target = path.join(this.backupDir, name);
     if (fs.existsSync(target)) fs.rmSync(target);
     this.db.exec(`VACUUM INTO '${target.replace(/'/g, "''")}'`);
-    for (const old of this.backups().slice(this.keep)) fs.rmSync(path.join(this.backupDir, old), { force: true });
+    const all = this.backups();
+    const kept = (f) => f.includes(PROTECTED);
+    for (const old of [...all.filter((f) => !kept(f)).slice(this.keep), ...all.filter(kept).slice(3)]) fs.rmSync(path.join(this.backupDir, old), { force: true });
     return name;
   }
+
+  /** Sicherungen mit Größe und Zeitpunkt (Admin-Menü) */
+  backupList() {
+    return this.backups().map((f) => {
+      try { const st = fs.statSync(path.join(this.backupDir, f)); return { name: f, size: st.size, ts: st.mtimeMs }; } catch { return null; }
+    }).filter(Boolean);
+  }
+
+  /** Pfad einer vorhandenen Sicherung – nur Dateinamen aus der Liste (kein Pfad von außen) */
+  backupPath(name) {
+    const n = String(name ?? '');
+    if (!/^wibosim-[A-Za-z0-9_.-]+\.db$/.test(n) || !this.backups().includes(n)) throw new Error('Sicherung nicht gefunden');
+    return path.join(this.backupDir, n);
+  }
+
+  /**
+   * Sicherung als aktuellen Spielstand einsetzen: Datenbank schließen, Datei ersetzen, neu öffnen.
+   * Danach muss der Spielstand neu geladen werden (Game.reload).
+   */
+  restore(name) {
+    const src = this.backupPath(name);
+    const tmp = `${this.file}.restore`;
+    fs.copyFileSync(src, tmp);
+    const probe = new DatabaseSync(tmp);
+    try {
+      const ok = probe.prepare('PRAGMA quick_check').get();
+      if (Object.values(ok ?? {})[0] !== 'ok') throw new Error('Sicherung ist beschädigt');
+    } finally { probe.close(); }
+    this.db.close();
+    for (const ext of ['-wal', '-shm']) fs.rmSync(this.file + ext, { force: true });
+    fs.renameSync(tmp, this.file);
+    this.db = this.#open();
+    this.#prepare();
+  }
+
+  /**
+   * Marktdaten eines neu aufgesetzten Spielstands übernehmen (prehistory.js), in EINER Transaktion: Meta-Einträge
+   * ersetzen, alle Tagesbalken durch die simulierten ersetzen, offene Orders löschen.
+   * @param {{meta: Record<string, any>, bars: {symbol: string, day: number, ts: number, o: number, h: number, l: number, c: number, v: number}[]}} w
+   */
+  replaceMarket({ meta, bars }) {
+    const q = this.q;
+    this.db.exec('BEGIN');
+    try {
+      for (const [k, v] of Object.entries(meta)) q.metaSet.run(k, JSON.stringify(v));
+      this.db.exec('DELETE FROM daily_bars');
+      for (const b of bars) q.bar.run(b.symbol, b.day, b.ts, b.o, b.h, b.l, b.c, b.v);
+      this.db.exec('DELETE FROM orders');
+      this.db.exec('COMMIT');
+    } catch (e) {
+      this.db.exec('ROLLBACK');
+      throw e;
+    }
+  }
+
+  /** alle Tagesbalken (zum Übernehmen aus der Simulationsdatenbank) */
+  allBars() { return this.db.prepare('SELECT symbol, day, ts, o, h, l, c, v FROM daily_bars ORDER BY symbol, day').all(); }
 
   close() { try { this.db.close(); } catch { /* egal */ } }
 }

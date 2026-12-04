@@ -736,6 +736,31 @@ ul.news .nwhy li { border: 0; padding: 1px 0; }
 .update-banner.restart { border-left-color: var(--gold); }
 .update-banner .ub-acts { display: flex; gap: 8px; margin-left: auto; }
 @media (max-width: 760px) { .update-banner { bottom: calc(74px + var(--safe-b)); } }
+.update-banner.maintenance { border-left-color: var(--gold); }
+
+/* Admin: Börse neu aufsetzen (Vorschau des simulierten Vorjahrs), Sicherungen */
+.ph-bar { height: 12px; border-radius: 6px; background: var(--panel3); overflow: hidden; margin: 8px 0; }
+.ph-bar > span { display: block; height: 100%; background: var(--accent-fill); transition: width .4s; }
+.ph-fig { margin: 8px 0 12px; }
+.ph-fig svg { width: 100%; height: auto; display: block; background: var(--panel2); border-radius: var(--radius); }
+.ph-grid { stroke: var(--line); stroke-width: 1; }
+.ph-grid.base { stroke: var(--muted); stroke-dasharray: 4 3; }
+.ph-ax { fill: var(--muted); font-size: 11px; font-family: var(--num-font); }
+.ph-line { fill: none; stroke-width: 1.4; stroke-linejoin: round; opacity: .8; }
+.ph-line.main { stroke-width: 2.6; opacity: 1; }
+.ph-l0 { stroke: var(--accent); background: var(--accent); } .ph-l1 { stroke: var(--gold); background: var(--gold); }
+.ph-l2 { stroke: var(--violet); background: var(--violet); } .ph-l3 { stroke: var(--up); background: var(--up); }
+.ph-key { display: inline-flex; align-items: center; gap: 4px; margin-right: 12px; white-space: nowrap; }
+.ph-key i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; }
+.ph-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 8px 0 12px; }
+.ph-stats .stat { background: var(--panel2); border-radius: var(--r-sm); padding: 8px 10px; }
+.ph-stats .stat span { font-size: 12px; color: var(--muted); }
+.ph-stats .stat span.up { color: var(--up); } .ph-stats .stat span.down { color: var(--down); }
+.ph-events { max-height: 320px; overflow-y: auto; font-size: 13px; }
+.ph-events li { display: flex; gap: 6px; align-items: baseline; padding: 3px 0; border-bottom: 1px solid var(--line); }
+.ph-events li > .muted { flex: none; min-width: 6.2em; }
+.bk-list li { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.bk-list .row-actions { margin-left: auto; }
 
 /* Rivalen (computergesteuerte Mitspieler) */
 .ki-badge { display: inline-block; font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.04em; line-height: 1; padding: 2px 5px; border-radius: 4px;
