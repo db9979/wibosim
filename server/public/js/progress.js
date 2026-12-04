@@ -7,6 +7,7 @@ import { icon } from './icons.js';
 import { art, emptyArt } from './art.js';
 import { avatar } from './avatar.js';
 import { achMedal, burstFrom } from './celebrate.js';
+import { openSeasonReview } from './seasonreview.js';
 
 let tab = 'quests';
 let lbTab = 'equity';
@@ -180,7 +181,7 @@ function render() {
   const root = $('#v-fortschritt');
   const html = `<div class="page"><div class="card">
     <div class="tabs" role="tablist" aria-label="Fortschritt">${Object.entries(tabs).map(([k, v]) => `<button type="button" role="tab" data-act="progTab" data-tab="${k}" data-k="pt-${k}" aria-selected="${k === tab}">${esc(v)}</button>`).join('')}
-      ${S.profile?.recap ? '<button type="button" class="btn ghost small push" data-act="recap">Saisonrückblick</button>' : ''}</div>
+      ${loggedIn() ? `<button type="button" class="btn ghost small push" data-act="recap">${icon('season', { size: 16 })} Saisonrückblick</button>` : ''}</div>
     <div class="body" role="tabpanel">${body}</div></div></div>`;
   // Bilder aus art.js bekommen bei jedem Aufruf neue ids – ohne echte Änderung nicht neu zeichnen,
   // sonst starten Ring-, Podest- und Abhak-Animationen bei jeder Aktualisierung von vorn.
@@ -201,33 +202,8 @@ async function load() {
   render();
 }
 
-/** Saisonrückblick als Karte */
-export function showRecap(rc) {
-  if (!rc) { toast('Noch kein Saisonrückblick vorhanden.', 'info'); return; }
-  const top = rc.rank && rc.rank <= 3;
-  const tiers = S.league?.tiers ?? ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant'];
-  const moved = rc.newTier && rc.newTier !== rc.tier ? (tiers.indexOf(rc.newTier) > tiers.indexOf(rc.tier) ? 'up' : 'down') : '';
-  const good = rc.returnPct > 0 || top || moved === 'up';
-  const { el } = openModal(`<div class="recap">
-    <div class="recap-pic">${art(top || rc.returnPct > 0 ? 'trophy' : 'flag', { cls: 'recap-art' })}</div>
-    <p class="muted small">WiBoSim · Saisonrückblick</p>
-    <h2>Saison ${int(rc.season)}</h2>
-    ${moved ? `<p class="recap-move ${moved}">${moved === 'up' ? `Aufstieg in die Liga ${esc(rc.newTier)}!` : `Abstieg in die Liga ${esc(rc.newTier)} – neue Saison, neue Chance.`}</p>` : ''}
-    <div class="recap-big ${rc.returnPct >= 0 ? 'up' : 'down'}">${chg(rc.returnPct)}</div>
-    <p>${rc.rank ? `Rang <b>${int(rc.rank)}</b> von ${int(rc.of)} – besser als ${int(Math.max(0, (rc.percentile ?? 0) - 1))} %` : 'Nicht in der Wertung'}</p>
-    <div class="kpis">
-      <div><small>Depotwert</small><b>${eur(rc.equity, 0)}</b></div>
-      <div><small>Trades</small><b>${int(rc.trades)}</b></div>
-      <div><small>Trefferquote</small><b>${frac(rc.winRate, 0)}</b></div>
-      <div><small>Bester Trade</small><b class="up">${eur(rc.bestTrade)}</b></div>
-      <div><small>Schlechtester</small><b class="down">${eur(rc.worstTrade)}</b></div>
-      <div><small>Sharpe</small><b>${rc.sharpe === null || rc.sharpe === undefined ? '–' : num(rc.sharpe, 2)}</b></div>
-      <div><small>Liga</small><b>${esc(rc.tier)}${rc.newTier && rc.newTier !== rc.tier ? ` → ${esc(rc.newTier)}` : ''}</b><small>${esc(rc.leagueChange ?? '')}</small></div>
-      <div><small>Level</small><b>${int(rc.level)}</b><small>${int(rc.xp)} XP</small></div>
-    </div>
-    <p class="muted small">Neue Saison, neues Glück: Alle starten wieder mit dem gleichen Kapital.</p></div>`, { label: 'Saisonrückblick', cls: 'recap-modal' });
-  if (good) setTimeout(() => burstFrom(el?.querySelector?.('.recap-pic'), 'confetti', { spread: 1.3 }), 250);
-}
+/** Saisonrückblick öffnen (eigene Ansicht in seasonreview.js); ohne Rückblick der letzten Saison: Zwischenstand */
+export function showRecap(rc) { openSeasonReview(rc?.season ?? null); }
 
 export function initProgress() {
   document.addEventListener('click', (e) => {

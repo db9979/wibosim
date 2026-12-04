@@ -232,7 +232,7 @@ setInterval(() => { const now = Date.now(); for (const [k, b] of playerBuckets) 
 /** Nur lesende Aktionen – alle anderen sind gegen doppelte Zustellung derselben reqId geschützt */
 const READ_ONLY = new Set(['portfolio', 'journal', 'company', 'chart', 'curve', 'candles', 'calendar', 'briefing', 'leaderboard', 'regulator',
   'parliament', 'government', 'battles', 'liveBattles', 'quests', 'league', 'inbox', 'profile', 'friends', 'comments', 'clans', 'clan',
-  'tournaments', 'me', 'ipoList', 'agmList', 'predictList', 'plan', 'analyses', 'population', 'todo', 'derivs', 'derivQuote', 'dmList', 'dmThread']);
+  'tournaments', 'me', 'ipoList', 'agmList', 'predictList', 'plan', 'analyses', 'population', 'todo', 'derivs', 'derivQuote', 'dmList', 'dmThread', 'seasonReview']);
 /** Während der Wartung (Neuaufsetzen der Börse) erlaubt: nur lesen, dazu An-/Abmelden und Prüfungen der Bot-Erkennung */
 const MAINT_OK = new Set(['clientEnv', 'humanCheck', 'read', 'todoHide', 'todoUnhide']);
 const maintBlocked = (name) => !!game.maintenance && !READ_ONLY.has(name) && !MAINT_OK.has(name);
@@ -262,6 +262,7 @@ const ACTIONS = {
   cancelAll: (p, m) => { const acc = game.resolveAccount(need(p), m.account); game.ex.cancelAll(acc.id); return {}; },
   portfolio: (p) => portfolioMsg(need(p)),
   journal: (p) => ({ journal: game.journal(need(p)) }),
+  seasonReview: (p, m) => game.seasonReview(need(p), m.season),
   // Markt & Information
   company: (p, m) => { const c = game.company(String(m.symbol), p?.id ?? null); if (p) game.prog.event(p, 'company'); return { company: { ...c, causes: game.causes.view(String(m.symbol)) } }; },
   chart: (p, m) => ({ chart: game.chartRange(String(m.symbol ?? ''), String(m.range ?? '1M')) }),

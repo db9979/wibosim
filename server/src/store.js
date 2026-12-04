@@ -42,6 +42,8 @@ const SCHEMA = `
   CREATE INDEX IF NOT EXISTS dms_recipient ON dms(recipient, id);
   CREATE TABLE IF NOT EXISTS dm_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, msg INTEGER NOT NULL,
     reporter TEXT NOT NULL, reason TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0, outcome TEXT);
+  CREATE TABLE IF NOT EXISTS season_reviews (player TEXT NOT NULL, season INTEGER NOT NULL, ts INTEGER NOT NULL, data TEXT NOT NULL,
+    PRIMARY KEY (player, season));
 `;
 
 /** Namensteil der Sicherung vor dem Neuaufsetzen der Börse (eigene Rotation) */
@@ -106,6 +108,8 @@ export class Store {
       keyUse: d.prepare('UPDATE api_keys SET last_used = ?, calls = ?, orders = ?, season_used = ? WHERE id = ?'),
       keyRevoke: d.prepare('UPDATE api_keys SET revoked = ? WHERE id = ?'),
       keyDelPlayer: d.prepare('DELETE FROM api_keys WHERE player = ?'),
+      reviewSet: d.prepare('INSERT OR REPLACE INTO season_reviews (player, season, ts, data) VALUES (?,?,?,?)'),
+      reviewDelPlayer: d.prepare('DELETE FROM season_reviews WHERE player = ?'),
     };
   }
 
@@ -136,7 +140,7 @@ export class Store {
     try {
       for (const [k, v] of Object.entries(w.meta ?? {})) q.metaSet.run(k, JSON.stringify(v));
       for (const p of w.players ?? []) q.playerSet.run(p.id, p.name, JSON.stringify(p));
-      for (const id of w.deletedPlayers ?? []) { q.playerDel.run(id); q.ordersDelAcc.run(id); q.sessDelPlayer.run(id); q.keyDelPlayer.run(id); }
+      for (const id of w.deletedPlayers ?? []) { q.playerDel.run(id); q.ordersDelAcc.run(id); q.sessDelPlayer.run(id); q.keyDelPlayer.run(id); q.reviewDelPlayer.run(id); }
       for (const a of w.accounts ?? []) q.accSet.run(a.id, a.owner, JSON.stringify(a));
       for (const id of w.deletedAccounts ?? []) { q.accDel.run(id); q.ordersDelAcc.run(id); }
       for (const [acc, list] of w.orders ?? []) {
@@ -172,6 +176,34 @@ export class Store {
 
   journal(owner, season, limit = 200) {
     return this.db.prepare('SELECT ts, account, symbol, side, qty, price, fee, realized, kind FROM fills WHERE owner = ? AND season = ? ORDER BY id DESC LIMIT ?').all(owner, season, limit);
+  }
+
+  /** alle Ausführungen eines Spielers in einer Saison, aufsteigend (Saisonrückblick) */
+  seasonFills(owner, season) {
+    return this.db.prepare('SELECT ts, account, symbol, side, qty, price, fee, realized, kind FROM fills WHERE owner = ? AND season = ? ORDER BY id').all(owner, season);
+  }
+
+  /** Saisonrückblicke speichern: rows [{player, season, data}] in einer Transaktion */
+  saveSeasonReviews(rows) {
+    this.db.exec('BEGIN');
+    try {
+      const ts = Date.now();
+      for (const r of rows) this.q.reviewSet.run(r.player, r.season, ts, JSON.stringify(r.data));
+      this.db.exec('COMMIT');
+    } catch (e) { this.db.exec('ROLLBACK'); throw e; }
+  }
+
+  seasonReview(player, season) {
+    const r = this.db.prepare('SELECT data FROM season_reviews WHERE player = ? AND season = ?').get(player, season);
+    return r ? JSON.parse(r.data) : null;
+  }
+
+  /** frühere Saisons eines Spielers (neueste zuerst) mit Kurzangaben für die Auswahl */
+  seasonReviewList(player) {
+    return this.db.prepare('SELECT season, ts, data FROM season_reviews WHERE player = ? ORDER BY season DESC LIMIT 100').all(player).map((r) => {
+      const d = JSON.parse(r.data);
+      return { season: r.season, ts: r.ts, returnPct: d.returnPct, rank: d.rank, of: d.of };
+    });
   }
 
   fillsSince(owner, ts) {

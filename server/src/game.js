@@ -17,6 +17,7 @@ import { SCENARIOS, applyScenario, pickScenario } from './scenarios.js';
 import { Ipo } from './ipo.js';
 import { MarkPool } from './markpool.js';
 import { Agm } from './agm.js';
+import { SeasonReview } from './seasonreview.js';
 import { Predict } from './predict.js';
 import { AfterHours } from './afterhours.js';
 import { Analyses } from './analyses.js';
@@ -171,6 +172,7 @@ export class Game {
     this.marks.migrate();
     this.delist = new Delist(this, meta.delist);
     this.agm = new Agm(this, meta.agm);
+    this.review = new SeasonReview(this, meta.review);
     this.predict = new Predict(this, meta.predict);
     this.after = new AfterHours(this, meta.after);
     this.analyses = new Analyses(this, meta.analyses);
@@ -279,7 +281,7 @@ export class Game {
       econ: { cbExpect: this.econ.cbExpect, cbAt: this.econ.cbAt, lastDecision: this.econ.lastDecision, cascades: this.econ.cascades },
       assets: { foreignRate: this.assets.foreignRate }, corp: this.corp.snapshot(), credit: this.credit.snapshot(), gov: this.gov.snapshot(),
       pol: this.pol.snapshot(), bat: this.bat.snapshot(), prog: this.prog.snapshot(),
-      clubs: this.clubs.snapshot(), tour: this.tour.snapshot(), rivals: this.rivals.snapshot(), ipo: this.ipo.snapshot(), delist: this.delist.snapshot(), marks: this.marks.snapshot(), agm: this.agm.snapshot(), predict: this.predict.snapshot(), after: this.after.snapshot(), analyses: this.analyses.snapshot(), causes: this.causes.snapshot(), pop: this.pop.snapshot(), energy: this.energy.snapshot(),
+      clubs: this.clubs.snapshot(), tour: this.tour.snapshot(), rivals: this.rivals.snapshot(), ipo: this.ipo.snapshot(), delist: this.delist.snapshot(), marks: this.marks.snapshot(), agm: this.agm.snapshot(), review: this.review.snapshot(), predict: this.predict.snapshot(), after: this.after.snapshot(), analyses: this.analyses.snapshot(), causes: this.causes.snapshot(), pop: this.pop.snapshot(), energy: this.energy.snapshot(),
       ex: { nextCondId: this.ex.nextCondId, marketHaltLevel: this.ex.marketHaltLevel }, derivs: this.derivs.snapshot(), indices: this.indices.snapshot(),
     };
   }
@@ -334,7 +336,7 @@ export class Game {
     return {
       cash: c, positions: {}, realized: 0, fees: 0, trades: 0, peakEquity: c, wasDown20: false, locked: false,
       recalls: [], borrowAccrued: 0, derivs: {}, dayStartEquity: c, weekStartEquity: c, eqHist: [], marginWarned: false, dayStats: null,
-      tax: freshTax(), stakes: {},   // Steuerjahr = Saison; gemeldete Beteiligungsschwellen
+      tax: freshTax(), stakes: {}, seasonOrders: 0, seasonTrack: null, seasonAch: null,   // Steuerjahr = Saison; gemeldete Beteiligungsschwellen
     };
   }
 
@@ -482,6 +484,8 @@ export class Game {
   unlock(p, id) {
     if (!p || !this.players.has(p.id) || p.achievements.includes(id) || !ACHIEVEMENTS[id]) return;
     p.achievements.push(id);
+    if (p.seasonAch?.n !== this.season.n) p.seasonAch = { n: this.season.n, ids: [] };
+    p.seasonAch.ids.push(id);   // Erfolge dieser Saison (Saisonrückblick)
     if (!p.rival) (p.achNew ??= []).push(id);   // für „Mein Tag“ (Abholen), bis der Spieler ihn quittiert
     const a = ACHIEVEMENTS[id];
     this.markDirty(p);
@@ -763,6 +767,7 @@ export class Game {
     this.market.lastCloseAt = now;
     this.#setPhase('closed');
     this.prog.dayClose();
+    try { this.review.dayClose(); } catch (e) { console.warn('[saisonrückblick]', e.message); }
     try { this.predict.onClose(); } catch (e) { console.warn('[tipps]', e.message); }
     try { this.analyses.onClose(); } catch (e) { console.warn('[analysen]', e.message); }
     try { this.after.onClose(); } catch (e) { console.warn('[wochenrückblick]', e.message); }
@@ -782,6 +787,7 @@ export class Game {
     this.agm.onSeason();
     this.analyses.onSeason();
     this.causes.onSeason();
+    this.review.onSeasonStart();
     this.metaDirty = true;
     this.log('season', `Saison ${this.season.n} gestartet – alle Depots zurückgesetzt`);
     try { applyScenario(this, pickScenario(this.cfg.scenario)); } catch (e) { console.warn('[szenario]', e.message); }
@@ -802,6 +808,7 @@ export class Game {
     this.derivs.liquidateAll('season');   // Hebelprodukte zum Geldkurs ausbuchen, bevor Depotwerte gewertet werden
     this.clubs.seasonEnd(reason);   // Fonds auflösen und auszahlen, bevor Rückblicke erstellt und Depots zurückgesetzt werden
     const recaps = ranked ? this.prog.seasonEnd() : new Map();
+    if (ranked) this.review.seasonEnd(recaps);   // Saisonrückblick-Snapshots: nach der Wertung, vor dem Zurücksetzen
     this.bat.cancelAllRunning();
     for (const p of this.players.values()) {
       this.ex.cancelAll(p.id);
@@ -1178,6 +1185,7 @@ export class Game {
     };
   }
 
+  seasonReview(p, season) { return this.review.view(p, season); }
   journal(p) { return { rows: this.store.journal(p.id, this.season.n), stats: this.store.journalStats(p.id, this.season.n) }; }
 
   // ================================================================ Admin

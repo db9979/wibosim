@@ -217,6 +217,7 @@ function render() {
         ${tile('repeat', 'info', 'Trades', int(p.trades))}
         ${rankTile(p)}
       </div>
+      ${p.kind === 'main' ? `<button type="button" class="sv-teaser" data-act="seasonReview">${icon('season', { size: 20 })}<span><b>Saisonrückblick</b><small>Zwischenstand: Rendite gegen den WIBO-10, bester Trade, Platz und deine Titel</small></span>${icon('go', { size: 16 })}</button>` : ''}
       ${marginHtml(p, usage)}
       ${p.rules?.symbols ? `<p class="muted">Battle-Regel: nur ${esc(p.rules.symbols.join(', '))} handelbar.</p>` : ''}${p.rules?.noShort ? '<p class="muted">Battle-Regel: keine Leerverkäufe.</p>' : ''}
       ${comp && (comp.cases || comp.fines) ? `<p class="muted small">Börsenaufsicht: ${int(comp.cases)} Verfahren · ${int(comp.warnings)} Verwarnung(en) · ${int(comp.fines)} Bußgeld(er), gesamt ${eur(comp.finedTotal)}</p>` : ''}

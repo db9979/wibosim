@@ -47,6 +47,7 @@ Schlüssel `__proto__`, `constructor` oder `prototype` (in jeder Tiefe) und mehr
 | `cancelAll` | `account?` ('main'/'battle'/'fund') | – |
 | `portfolio` | – | `{portfolio, battlePortfolio, battle, fundPortfolio}` (`fundPortfolio` nur für Fondsmanager, sonst null) |
 | `journal` | – | `{journal: {rows[], stats}}` |
+| `seasonReview` | `season?` (ohne: laufende Saison) | `{review, current, seasons[{season, ts, returnPct, rank, of}]}` – Saisonrückblick: laufende Saison als Zwischenstand (`review.live`), frühere Saisons aus dem beim Saisonwechsel gespeicherten Snapshot. `review`: `{season, live, returnPct, indexName, indexPct, alpha, rank, of, percentile, bestRank, tier, newTier, leagueChange, series[{d, e, i, r}], best, worst, top, orders, fills, closed, winRate, fees, taxes, dividends, divCount, maxDrawdown, days, achievements[], titles[{id, title, text, icon}]}`; `best`/`worst`: `{kind: realized|open, symbol, name, side, qty, pnl, pct, ts}` |
 | `company` | `symbol` | `{company}` |
 | `candles` | `symbol` | `{candles}` |
 | `chart` | `symbol, range ('1T'\|'1W'\|'1M'\|'1Q'\|'1J'\|'Max')` | `{chart}` – Kursverlauf für einen Zeitraum, siehe unten (nur lesend, ohne Anmeldung) |

@@ -229,6 +229,7 @@ export class Exchange {
   #countOrder(acc) {
     const st = this.#dayStats(acc);
     st.orders++;
+    acc.seasonOrders = (acc.seasonOrders ?? 0) + 1;   // Saisonrückblick
   }
 
   #dayStats(acc) {

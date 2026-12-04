@@ -16,7 +16,8 @@ import { initPolitics, showParliament, mergeParliament, mergeGovernment, setPolT
 import { initBattles, showBattles, loadBattles, onSpectate } from './js/battles.js';
 import { initClans, showClans, loadClan } from './js/clans.js';
 import { loadTournaments } from './js/tournaments.js';
-import { initProgress, showProgress, showRecap } from './js/progress.js';
+import { initProgress, showProgress } from './js/progress.js';
+import { initSeasonReview, announceSeasonEnd } from './js/seasonreview.js';
 import { initSocial, showCommunity, onComment, onCommentDeleted, onInboxItem, loadFriends, openInbox, markRead } from './js/social.js';
 import { initInbox, showInbox } from './js/inbox.js';
 import { initAccount, openAuth, openSettings, setNovice, logout } from './js/account.js';
@@ -431,7 +432,7 @@ function wire() {
   on('fund', (m) => { toast(m.text, 'info', { title: 'Clan-Fonds' }); if (S.view === 'clans') loadClan(); });
   on('tournament', () => { if (S.view === 'battles') loadTournaments(); });
   on('season', (m) => { S.market = { ...S.market, season: { n: m.season.n, endsAt: m.season.endsAt } }; renderHeader(); celebrate({ art: 'flag', kicker: 'Neue Saison', title: `Saison ${m.season.n} beginnt`, text: 'Alle Depots starten neu – gleiche Chancen für alle. Viel Erfolg!', burst: 'confetti' }); });
-  on('seasonRecap', (m) => { if (S.profile) S.profile.recap = m.recap; showRecap(m.recap); });
+  on('seasonRecap', (m) => { if (S.profile) S.profile.recap = m.recap; announceSeasonEnd(m.recap); });
   on('announcement', (m) => {
     const a = $('#announce');
     a.hidden = false;
@@ -497,6 +498,7 @@ async function main() {
   initBattles(go);
   initClans(go);
   initProgress();
+  initSeasonReview();
   initSocial(go);
   initInbox();
   // Kleine Bilder in der Hauptnavigation (Rechner)
