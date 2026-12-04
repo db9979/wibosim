@@ -84,7 +84,13 @@ async function deliver(to, subject, text, extra = {}) {
   const t = getTransport();
   if (!t) throw Object.assign(new Error('Kein SMTP-Server eingetragen'), { code: 'NOHOST' });
   const m = buildMail(subject, extra.mail ?? { blocks: [{ type: 'text', text }] });
-  await t.sendMail({ from: fromAddress(), to, subject: m.subject, text: m.text, html: m.html, attachments: extra.attachments });
+  await t.sendMail({ from: fromAddress(), to, subject: m.subject, text: m.text, html: m.html, attachments: extra.attachments, headers: extra.headers });
+}
+
+/** Wie sendMail, aber Fehler werden geworfen (für Erklärungen per explainMailError); protokolliert keine Empfängeradresse */
+export async function sendMailChecked(to, subject, text, extra = {}) {
+  await deliver(to, subject, text, extra);
+  return true;
 }
 
 export async function sendMail(to, subject, text, extra = {}) {

@@ -235,6 +235,13 @@ export const CARD_HELP = {
     effect: 'Rivalen handeln über dasselbe Orderbuch nach denselben Regeln und sehen nur, was du auch siehst. Sie stimmen im Parlament ab, zeichnen Börsengänge, tippen und nehmen Battles an.',
     tip: 'Rivalen reagieren auf Nachrichten berechenbar nach ihrem Charakter – wer sie kennt, kann ihre Orders vorhersehen.',
   },
+  einladen: {
+    match: ['Freunde einladen', 'Meine Einladungen', 'Einladung per E-Mail', 'Einladen per QR-Code'], title: 'Freunde einladen', chapter: 'wettbewerb', terms: ['Einladungscode', 'XP'],
+    what: 'Dein persönlicher Einladungslink mit Code. Wer darüber ein Konto anlegt, ist automatisch mit dir befreundet.',
+    how: ['„Einladen“ öffnet am Handy das Teilen-Menü (Nachrichten, Messenger …); sonst wird der Text mit Link kopiert.', '„QR-Code“ zeigt den Link zum Scannen – praktisch am Tisch oder im Büro.', '„Per E-Mail“ schickt eine gestaltete Einladung mit deiner persönlichen Nachricht (höchstens 5 am Tag, jede Adresse höchstens einmal pro Woche).', '„Meine Einladungen“ zeigt, wer sich registriert hat und wer schon handelt.'],
+    effect: 'Sobald ein eingeladener Spieler seinen ersten Handel macht, bekommt ihr beide XP; du erhältst den Erfolg „Netzwerker“ (Stufen bei 3 und 10 aktiven Freunden). Spielgeld gibt es dafür nicht.',
+    tip: 'Keine Zweitkonten: Einladungen vom selben Anschluss (gleiche IP) bringen keine XP – die Freundschaft entsteht trotzdem.',
+  },
   social: {
     match: ['Freunde', 'Posteingang', 'Pinnwand', 'Gesendete Einladungen'], title: 'Community', chapter: 'wettbewerb', terms: [],
     what: 'Freunde, Nachrichten, Einladungen und Pinnwände.',
@@ -303,6 +310,7 @@ export const TERMS = {
   Rivale: { short: 'Rivale: computergesteuerter Mitspieler mit Charakter. Handelt nach denselben Regeln.', long: 'Rivalen sind KI-Spieler mit festem Stil. Sie sehen nur öffentliche Informationen.', example: 'Max Momentum kauft nach guten Nachrichten aggressiv.', effect: 'Ihre Orders bewegen Kurse wie die anderer Spieler.', see: [] },
   Orderfluss: { short: 'Orderfluss: Wer hat am Vortag wie viel gehandelt? Anteile von Spielern und den einzelnen Bot-Arten am Umsatz eines Werts.', long: 'Im Reiter „Leihe & Orderfluss“ siehst du, welcher Anteil des Vortagsumsatzes auf Spieler und auf die Bot-Arten entfiel: Market Maker (stellen Kurse), Privatanleger (kleine Zufallsorders), Trendfolger, Value-Investoren, Panik & FOMO, Institutionelle (große Pakete in Tranchen) und Arbitrageure (nehmen veraltete Limits mit). Die Zahlen kommen absichtlich erst am nächsten Tag.', example: 'Arbitrageure 12 %: Viele Limits lagen nach Nachrichten noch auf alten Kursen und wurden sofort mitgenommen.', effect: 'Ein hoher Anteil von Institutionellen deutet auf große Umschichtungen hin; ein hoher Anteil von Arbitrageuren darauf, dass ruhende Orders oft zu spät angepasst wurden.', see: ['Arbitrageur', 'Market Maker', 'Orderbuch'] },
   Arbitrageur: { short: 'Arbitrageur: Bot, der den fairen Kurs kennt und Limit-Orders, die nach einer Kursbewegung auf veralteten Preisen liegen, sofort ausführt.', long: 'Springt der faire Kurs nach einer Nachricht, liegen manche Limit-Orders plötzlich zu günstig (Kauf) oder zu teuer (Verkauf) im Buch. Arbitrageure nehmen solche Orders mit, sobald der Vorteil eine kleine Schwelle übersteigt – so wie schnelle Händler an echten Börsen.', example: 'Du hast ein Verkaufslimit bei 50,00 € liegen, nach guten Zahlen ist die Aktie fair 51,00 € wert: Ein Arbitrageur kauft dir die Stücke sofort zu 50,00 € ab.', effect: 'Ruhende Limits nach Nachrichten prüfen und anpassen – sonst handelt jemand anderes zu deinem alten Preis.', see: ['Orderfluss', 'Limit', 'Innerer Wert'] },
+  Einladungscode: { short: 'Einladungscode: persönlicher Code im Einladungslink (8 Zeichen, ohne verwechselbare Zeichen wie 0/O oder 1/I).', long: 'Jeder Spieler hat einen festen Einladungscode; der Link /e/CODE trägt ihn bei der Registrierung automatisch ein. Die Spielleitung kann zusätzlich Codes für mehrere Personen erzeugen und widerrufen. Ist „Registrierung nur mit Einladung“ eingeschaltet, geht es ohne gültigen Code nicht.', example: 'Anna teilt ihren Link, Ben registriert sich darüber: Beide folgen einander, Ben bekommt den Vorschlag, Anna zum ersten Battle herauszufordern.', effect: 'Nach dem ersten Handel des neuen Kontos: XP für beide und der Erfolg „Netzwerker“ für den Einladenden – einmal je neuem Konto, nicht bei gleicher IP.', see: ['XP', 'Battle'] },
   Rückruf: { short: 'Rückruf: Der Verleiher fordert geliehene Aktien zurück – deine Short-Position muss eingedeckt werden.', long: 'Wird der Leihpool knapp, können Verleiher Aktien zurückrufen. Du bekommst eine Frist; danach wird zwangsweise eingedeckt.', example: 'Rückruf bei einer HTB-Aktie: Short muss innerhalb der Frist geschlossen werden.', effect: 'Erhöht das Risiko bei knappen Aktien.', see: ['HTB', 'Leerverkauf'] },
 };
 
@@ -407,6 +415,7 @@ export const MANUAL = [
     body: [
       '<b>Battles:</b> Duelle in eigenen Depots mit 50.000 €; wer mehr Rendite macht, gewinnt. Sie verändern deine Elo-Wertung, nicht dein Hauptdepot. <b>Turniere</b> sind K.-o.-Runden aus Battles.',
       '<b>Clans:</b> bis zu 12 Mitglieder mit gemeinsamem Fonds, Pinnwand, Rangliste und Wochenziel. Fondsanteile zählen zu deinem Depotwert.',
+      '<b>Freunde einladen:</b> Unter Community (und im Profil) findest du deinen persönlichen Link mit QR-Code. Wer sich darüber registriert, ist automatisch mit dir befreundet; nach seinem ersten Handel bekommt ihr beide XP, du den Erfolg „Netzwerker“. Einladungen per E-Mail speichern die Adresse nicht im Klartext, und Empfänger können sich mit einem Klick abmelden.',
       '<b>Rivalen:</b> computergesteuerte Mitspieler mit Charakter. Sie handeln im selben Orderbuch, machen Politik, zeichnen Börsengänge und tippen – und sehen nur, was du auch siehst.',
     ],
   },

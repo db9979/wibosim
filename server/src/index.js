@@ -361,8 +361,8 @@ app.get('/metrics', (req, res) => {
 });
 
 app.post('/api/register', authLimit, registerLimit, wrap(async (req) => {
-  const { player, token } = await game.register(req.body ?? {}, req.ip);
-  return { token, profile: game.profile(player) };
+  const { player, token, invite } = await game.register(req.body ?? {}, req.ip);
+  return { token, profile: game.profile(player), invite: invite ?? null };
 }));
 app.post('/api/login', authLimit, wrap(async (req) => {
   const { player, token } = await game.login(req.body?.name, req.body?.password, req.ip);
@@ -376,6 +376,7 @@ app.get('/api/info', wrap(() => ({
   version: { ...VERSION, label: versionLabel() }, rivals: game.rivals.names(),
   sectors: SECTORS, achievements: ACHIEVEMENTS, battleModes: BATTLE_MODES, timeModes: TIME_MODES, violations: VIOLATIONS,
   motd: settings.game.motd, startCash: settings.game.startCash, mailEnabled: mailEnabled(),
+  invites: { enabled: settings.game.invitesEnabled, inviteOnly: settings.game.inviteOnly, registrationOpen: settings.game.registrationOpen, setupOpen: !!game.setupCode },
   fees: { taker: settings.game.feeRate, maker: settings.game.makerFeeRate, fixed: settings.game.fixedFee },
   assetClasses: ASSET_CLASSES, scenarios: scenarioList(), ministries: MINISTRIES,
   billTemplates: Object.fromEntries(Object.entries(BILL_TEMPLATES).map(([k, v]) => [k, { label: v.label, title: v.title, axis: v.axis, eff: v.eff, cost: v.cost, legal: v.legal }])), sectorPhrase: SECTOR_PHRASE,
@@ -394,7 +395,43 @@ app.post('/api/action/:name', apiLimit, optAuth, wrap((req) => {
   return fn(req.player ?? null, req.body ?? {});
 }));
 
+// Freunde einladen (Link /e/CODE, Prüfung für die Willkommenskarte, eigene Einladungen, Einladung per E-Mail, Abmeldung)
+const originOf = (req) => `${req.protocol}://${req.get('host')}`;
+const inviteCheckLimit = rateLimit(30, 60_000, 'Zu viele Prüfungen – bitte kurz warten');
+const inviteMailLimit = rateLimit(20, 3_600_000, 'Zu viele Einladungen von diesem Anschluss – bitte später erneut versuchen');
+app.get('/e/:code', (req, res) => res.redirect(302, `/?einladung=${encodeURIComponent(String(req.params.code).slice(0, 40))}`));
+app.get('/api/invite/:code', inviteCheckLimit, wrap((req) => game.invites.publicCheck(req.params.code)));
+app.get('/api/invites', apiLimit, auth, wrap((req) => game.invites.mine(req.player, originOf(req))));
+app.post('/api/invites/mail', inviteMailLimit, auth, wrap(async (req) => {
+  if (!playerAllowed(req.player.id)) throw new Error('Zu viele Anfragen – bitte langsamer');
+  const r = await game.invites.sendInvite(req.player, { to: req.body?.to, message: req.body?.message }, originOf(req));
+  game.flush(true);
+  return r;
+}));
+const optoutPage = (title, body, form = '') => `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title} – WiBoSim</title><link rel="stylesheet" href="/style.css"></head>
+<body class="plain-page"><main class="card" style="max-width:520px;margin:12vh auto;padding:24px"><h1 style="margin-top:0">${title}</h1><p>${body}</p>${form}<p class="muted small">WiBoSim ist ein Börsenspiel mit Spielgeld – alle Unternehmen und Institutionen sind erfunden.</p></main></body></html>`;
+const optoutToken = (req) => String(req.query.t ?? req.body?.t ?? '').slice(0, 200);
+app.get('/einladung/abmelden', inviteCheckLimit, (req, res) => {
+  const t = optoutToken(req);
+  if (!game.invites.verifyOptout(t)) return res.status(400).type('html').send(optoutPage('Link ungültig', 'Dieser Abmeldelink ist unvollständig oder ungültig. Bitte den Link aus der Mail vollständig kopieren.'));
+  res.type('html').send(optoutPage('Keine Einladungen mehr?', 'Mit einem Klick bekommt diese Adresse nie wieder eine Einladung zu WiBoSim – egal von wem.',
+    `<form method="post" action="/einladung/abmelden?t=${encodeURIComponent(t)}"><button type="submit" class="btn">Keine Einladungen mehr an diese Adresse</button></form>`));
+});
+app.post('/einladung/abmelden', inviteCheckLimit, express.urlencoded({ extended: false, limit: '2kb' }), (req, res) => {
+  if (!game.invites.optout(optoutToken(req))) return res.status(400).type('html').send(optoutPage('Link ungültig', 'Dieser Abmeldelink ist ungültig.'));
+  store.audit('Einladungen', 'inviteOptout', {});
+  res.type('html').send(optoutPage('Abgemeldet', 'Erledigt: An diese Adresse werden keine Einladungen mehr verschickt. Die Adresse selbst wird dabei nicht gespeichert, nur ein nicht umkehrbarer Prüfwert.'));
+});
+
 // Admin
+app.get('/api/admin/invites', admin, wrap(() => ({ stats: game.invites.stats(), codes: game.invites.codes() })));
+app.post('/api/admin/invites', admin, wrap((req) => {
+  const op = String(req.body?.op ?? '');
+  if (op === 'create') game.invites.createCode(req.player, { uses: req.body?.uses, note: req.body?.note });
+  else if (op === 'revoke') game.invites.revokeCode(req.player, String(req.body?.code ?? ''));
+  else throw new Error('Unbekannte Aktion');
+  return { stats: game.invites.stats(), codes: game.invites.codes() };
+}));
 app.get('/api/admin/overview', admin, wrap(() => ({
   players: game.adminPlayers(), online: clients.size, season: game.season, day: game.day, phase: game.phaseView(),
   macro: game.econ.publicMacro(), cases: game.cases.slice(0, 100), symbols: [...game.stocks.keys()],
@@ -404,6 +441,7 @@ app.get('/api/admin/overview', admin, wrap(() => ({
   uptime: process.uptime(), memoryMb: Math.round(process.memoryUsage().rss / 1e6), backups: store.backups(),
   comments: store.recentComments(50), tickMs: metrics.tickMs, newsAnalysis: newsAnalysisStatus(),
   version: { ...VERSION, label: versionLabel() }, update: updateCheck.state, rivals: game.rivals.view(),
+  invites: game.invites.stats(),
 })));
 app.post('/api/admin/updatecheck', admin, wrap(() => updateCheck.check()));
 // Probeauswertung einer Schlagzeile (Regelwerk und – falls eingerichtet – Sprachmodell) zum Vergleich

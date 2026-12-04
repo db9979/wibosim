@@ -98,6 +98,9 @@ const GAME_SCHEMA = {
   scenario:        ['normal', { group: 'Wirtschaft & Szenarien', label: 'Szenario für die nächste Saison', enum: { normal: 'Normale Saison', zufall: 'Zufällig', zinswende: 'Zinswende', kiblase: 'KI-Blase', energiekrise: 'Energiekrise', rezession: 'Rezession', schuldenkrise: 'Schuldenkrise' } }],
   // Spieler & Saison
   registrationOpen:[true, { group: 'Spieler & Saison', label: 'Registrierung offen' }],
+  invitesEnabled:  [process.env.INVITES !== 'off', { group: 'Spieler & Saison', label: 'Einladungen aktiv (persönlicher Link, QR-Code, Einladung per E-Mail)' }],
+  inviteOnly:      [process.env.INVITE_ONLY === 'true', { group: 'Spieler & Saison', label: 'Registrierung nur mit Einladung (Einladungscode ist Pflicht)' }],
+  inviteDailyLimit:[num('INVITE_DAILY_LIMIT', 5), { group: 'Spieler & Saison', label: 'Einladungsmails je Spieler und Tag', unit: 'Mails', min: 0, max: 50 }],
   battleCash:      [num('BATTLE_CASH', 50_000), { group: 'Spieler & Saison', label: 'Startkapital Battle-Depot', unit: '€', min: 1000, max: 10_000_000 }],
   minTradesRanked: [5, { group: 'Spieler & Saison', label: 'Mindest-Trades für die Wertung', unit: 'Trades', min: 0, max: 1000 }],
   leagueSize:      [30, { group: 'Spieler & Saison', label: 'Spieler je Ligagruppe', unit: 'Spieler', min: 5, max: 200 }],

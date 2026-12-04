@@ -11,6 +11,7 @@ let ov = null;          // Übersicht
 let set = null;         // {values, schema, presets}
 let filter = '';
 let tours = null;       // Turniere (über die öffentliche Aktion „tournaments“)
+let inv = null;         // Einladungen: {stats, codes}
 const T_STATUS = { signup: 'Anmeldung', running: 'läuft', done: 'beendet', cancelled: 'abgesagt' };
 const SECTIONS = { game: 'Spiel', news: 'Nachrichten', smtp: 'E-Mail' };
 const PHASE = { closed: 'Börse geschlossen', preopen: 'Vorbörse', opening: 'Eröffnungsauktion', continuous: 'Fortlaufender Handel', closing: 'Schlussauktion' };
@@ -84,7 +85,43 @@ function overviewHtml() {
         <dt>Arbeitslosigkeit</dt><dd>${num(m.unemployment, 1)} %</dd><dt>Stimmung</dt><dd>${num(m.sentiment * 100, 0)}</dd>
         <dt>Szenario</dt><dd>${esc(ov.scenario?.title ?? '–')}</dd><dt>Rating</dt><dd>${esc(ov.government?.budget?.rating ?? '–')}</dd></dl></div></div>
       <div class="card"><h2 class="card-h">Letzte Aufsichtsfälle</h2><div class="body">${ov.cases.slice(0, 6).map((c) => `<p class="small">${when(c.ts)} – <b>${esc(c.name)}</b>: ${esc(c.text)} ${c.fine ? `(${eur(c.fine)})` : '(Verwarnung)'}</p>`).join('') || '<p class="muted">Keine.</p>'}</div></div>
+      ${inviteStatsHtml(ov.invites)}
     </div>`;
+}
+
+// ================================================================ Einladungen
+function inviteStatsHtml(st) {
+  if (!st) return '';
+  const mode = st.inviteOnly ? '<span class="badge-s halt">nur mit Einladung</span>' : st.enabled ? '<span class="badge-s div">aktiv</span>' : '<span class="badge-s">aus</span>';
+  return `<div class="card"><h2 class="card-h">Einladungen ${mode}</h2><div class="body"><div class="kpis">
+      <div><small>Mails verschickt</small><b>${int(st.mails)}</b>${st.mailRequests > st.mails ? `<small>${int(st.mailRequests)} Anfragen</small>` : ''}</div>
+      <div><small>Registrierungen</small><b>${int(st.registered)}</b><small>${int(st.viaPlayers)} Spieler · ${int(st.viaCodes)} Codes</small></div>
+      <div><small>Aktiv (erster Handel)</small><b>${int(st.active)}</b><small>${int(st.rewarded)} belohnt</small></div>
+      <div><small>Abmeldungen</small><b>${int(st.optouts)}</b></div>
+    </div><p class="small muted">Tageslimit ${int(st.dailyLimit)} Mails je Spieler. Codes verwalten unter <button type="button" class="linkish" data-a="goPlayers">Spieler</button>.</p></div></div>`;
+}
+
+async function loadInvites() {
+  try { inv = await api('/api/admin/invites'); } catch (e) { toast(e.message, 'err'); return; }
+  const el = $('#invAdmin');
+  if (el) el.outerHTML = invitesAdminHtml();
+}
+
+const INV_STATE = { aktiv: 'div', aufgebraucht: '', widerrufen: 'short' };
+function invitesAdminHtml() {
+  if (!inv) return '<div class="card" id="invAdmin"><h2 class="card-h">Einladungscodes</h2><div class="body"><p class="muted">Lade …</p></div></div>';
+  const st = inv.stats;
+  return `<div class="card" id="invAdmin"><h2 class="card-h">Einladungscodes <span class="muted small">${st.inviteOnly ? 'Registrierung nur mit Einladung' : 'Registrierung offen'}</span></h2><div class="body">
+    <p class="small muted">Codes für die ersten Spieler (oder eine Gruppe): einmalig oder für mehrere Registrierungen nutzbar. Spieler haben zusätzlich ihren eigenen Link. Das Konto über den Einrichtungscode ist immer möglich.</p>
+    <form class="inline-form" id="invCodeForm"><label class="sr" for="invUses">Anzahl Registrierungen</label><input id="invUses" type="number" min="1" max="1000" value="1" style="max-width:110px" title="Anzahl Registrierungen">
+      <label class="sr" for="invNote">Notiz</label><input id="invNote" maxlength="80" placeholder="Notiz, z. B. „Stammtisch“ (optional)"><button type="submit" class="btn">Code erzeugen</button></form>
+    ${inv.codes.length ? `<div class="scroll-x"><table class="inv-codes"><thead><tr><th>Code</th><th>Notiz</th><th class="num">Genutzt</th><th>Status</th><th>Erstellt</th><th>Registriert</th><th><span class="sr">Aktionen</span></th></tr></thead><tbody>
+      ${inv.codes.map((c) => `<tr><td><b class="code">${esc(c.code)}</b></td><td>${esc(c.note || '–')}</td><td class="num">${int(c.uses)} / ${int(c.max)}</td>
+        <td><span class="badge-s ${INV_STATE[c.state] ?? ''}">${esc(c.state)}</span></td><td class="small">${dateY(c.created)} · ${esc(c.by)}</td>
+        <td class="small">${esc(c.players.join(', ') || '–')}</td>
+        <td>${c.state === 'aktiv' ? `<button type="button" class="btn sell small" data-a="invRevoke" data-code="${esc(c.code)}">Widerrufen</button>` : ''}</td></tr>`).join('')}
+    </tbody></table></div>` : '<p class="muted">Noch keine Codes.</p>'}
+  </div></div>`;
 }
 
 // ================================================================ Einstellungen
@@ -598,7 +635,7 @@ async function render() {
   if (!ov) return;
   if (sec === 'overview') el.innerHTML = overviewHtml();
   else if (sec === 'settings') { if (!set) { el.innerHTML = '<p class="muted">Lade …</p>'; loadSettings(); return; } el.innerHTML = settingsHtml(); updatePresetHint(); }
-  else if (sec === 'players') { const had = document.activeElement?.id === 'pFilter'; el.innerHTML = playersHtml(); if (had) { const i = $('#pFilter'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
+  else if (sec === 'players') { const had = document.activeElement?.id === 'pFilter'; el.innerHTML = invitesAdminHtml() + playersHtml(); if (had) { const i = $('#pFilter'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); } if (!inv) loadInvites(); }
   else if (sec === 'control') { el.innerHTML = controlHtml(); loadTours(); }
   else if (sec === 'moderation') el.innerHTML = moderationHtml();
   else if (sec === 'log') el.innerHTML = await logHtml();
@@ -622,6 +659,11 @@ document.addEventListener('click', async (e) => {
   else if (act === 'botReload') loadBots();
   else if (['botOk', 'botWatch', 'botReset'].includes(act)) botAction(a);
   else if (act === 'bugShow') showBug(a.dataset.id);
+  else if (act === 'goPlayers') { sec = 'players'; render(); }
+  else if (act === 'invRevoke') {
+    if (!(await ask({ title: 'Code widerrufen?', text: `Mit ${a.dataset.code} kann sich danach niemand mehr registrieren. Bereits angelegte Konten bleiben.`, ok: 'Widerrufen', danger: true }))) return;
+    try { inv = await api('/api/admin/invites', { method: 'POST', body: { op: 'revoke', code: a.dataset.code } }); toast('Code widerrufen.', 'ok'); $('#invAdmin').outerHTML = invitesAdminHtml(); } catch (err) { toast(err.message, 'err'); }
+  }
   else if (act === 'mailPreset') {
     const p = MAIL_PRESETS[a.dataset.k];
     for (const [k, v] of Object.entries(p)) { const el = $(`#s-smtp-${k}`); if (el) { el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); } }
@@ -633,7 +675,16 @@ document.addEventListener('click', async (e) => {
   else if (act === 'deleteComment') { if (await ask({ title: 'Kommentar löschen?', text: `Kommentar von ${a.dataset.name} wird für alle entfernt.`, ok: 'Löschen', danger: true })) action('deleteComment', { value: Number(a.dataset.id) }, 'Kommentar gelöscht.'); }
   else controlAction(act);
 });
-document.addEventListener('submit', (e) => {
+document.addEventListener('submit', async (e) => {
+  if (e.target.id === 'invCodeForm') {
+    e.preventDefault();
+    try {
+      inv = await api('/api/admin/invites', { method: 'POST', body: { op: 'create', uses: Number($('#invUses').value), note: $('#invNote').value.trim() } });
+      toast(`Code ${inv.codes[0]?.code ?? ''} erzeugt.`, 'ok');
+      $('#invAdmin').outerHTML = invitesAdminHtml();
+    } catch (err) { toast(err.message, 'err'); }
+    return;
+  }
   if (e.target.id !== 'tourForm') return;
   e.preventDefault();
   const end = new Date($('#tEnd').value).getTime();

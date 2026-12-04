@@ -1032,3 +1032,32 @@ tr.ord-pending.err td { opacity: 1; font-style: normal; background: color-mix(in
   button.is-busy::after { content: '…'; border: 0; width: auto; height: auto; display: grid; place-items: center; color: var(--fb-c); -webkit-text-fill-color: var(--fb-c); font-weight: 800; font-size: 1.2em; }
   button.is-err { animation: none !important; }
 }
+
+/* ---------------------------------------------------------------- Freunde einladen */
+.col-stack { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.invite-hero { margin: 0 0 12px; padding: 14px 16px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--gold) 40%, transparent);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--gold) 14%, var(--panel)), var(--panel2)); }
+.invite-hero .kicker { font-size: 11px; letter-spacing: 1.6px; text-transform: uppercase; color: var(--gold); font-weight: 700; }
+.invite-hero h2 { margin: 4px 0 8px; font-size: 20px; line-height: 1.25; }
+.invite-points { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 5px; font-size: 14px; }
+.invite-points li { display: flex; gap: 8px; align-items: baseline; }
+.invite-link { display: flex; gap: 8px; margin: 10px 0 4px; }
+.invite-link input { flex: 1; min-width: 0; font-family: var(--mono); font-size: 13px; }
+.invite-actions { margin: 10px 0 12px; }
+.invite-kpis { margin: 4px 0 0; padding-top: 10px; border-top: 1px solid var(--line); }
+b.code, .code { font-family: var(--mono); letter-spacing: 1.5px; }
+.qr-box { display: grid; place-items: center; padding: 12px; margin: 8px 0; background: #fff; border-radius: 10px; }
+.qr-box canvas { display: block; image-rendering: pixelated; }
+.qr-link { text-align: center; word-break: break-all; margin: 6px 0; font-size: 13px; }
+.invite-list td { vertical-align: top; }
+.inv-steps { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.inv-step { font-size: 12px; padding: 1px 8px; border-radius: 10px; background: var(--panel3); color: var(--muted); white-space: nowrap; }
+.inv-step.on { background: color-mix(in srgb, var(--up) 16%, transparent); color: var(--up); font-weight: 600; }
+.inv-step .plink { font-size: 12px; }
+.inv-arrow { color: var(--muted); font-size: 11px; }
+.invite-fs .row-actions { margin-top: 6px; }
+.inv-codes td, .inv-codes th { white-space: nowrap; }
+@media (max-width: 760px) {
+  .invite-link { flex-direction: column; }
+  .invite-actions .btn { flex: 1 1 calc(50% - 6px); }
+}

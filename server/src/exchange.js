@@ -521,6 +521,7 @@ export class Exchange {
       const p = g.players.get(owner);
       if (p) {
         g.prog.event(p, 'trade');
+        if (p.invitedBy && !p.inviteActiveAt) g.invites?.onTrade(p);
         if (!taker) g.prog.event(p, 'makerfill');
         if (t.auction) g.prog.event(p, 'auction');
         if (realized > 0) g.prog.event(p, 'profit');
