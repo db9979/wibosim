@@ -52,6 +52,8 @@ test('Gesetze: geltendes Gesetz kommt nicht erneut, nur als Aufhebung – auch n
   assert.ok(e);
 
   // Viele neue Vorlagen: „chips“ kommt nie wieder, die Aufhebung schon
+  // Aufhebungen sind absichtlich selten – Thema in den Nachrichten macht sie wahrscheinlich genug für den Test
+  g.pol.salience.chips = 2;
   const seen = new Set();
   for (let i = 0; i < 400; i++) {
     g.pol.pipeline = [];
