@@ -14,7 +14,7 @@ import { initClans, showClans, loadClan } from './js/clans.js';
 import { loadTournaments } from './js/tournaments.js';
 import { initProgress, showProgress, showRecap } from './js/progress.js';
 import { initSocial, showCommunity, onComment, onCommentDeleted, onInboxItem, loadFriends, openInbox, markRead } from './js/social.js';
-import { initAccount, openAuth, openSettings, setNovice } from './js/account.js';
+import { initAccount, openAuth, openSettings, setNovice, logout } from './js/account.js';
 import { startTour } from './js/tutorial.js';
 import { initTheme, setTheme } from './js/theme.js';
 import { initVersion, mountVersion } from './js/version.js';
@@ -29,6 +29,7 @@ import { setLogoNames } from './js/logos.js';
 import { initDerivs } from './js/derivs.js';
 import { initTicker } from './js/newsticker.js';
 import { initSplash, showSplash, splashAfterLogout } from './js/splash.js';
+import { initUserMenu, toggleUserMenu, closeUserMenu } from './js/usermenu.js';
 
 const PHASE_SHORT = { closed: 'Börse geschlossen', preopen: 'Vorbörse', opening: 'Eröffnungsauktion', continuous: 'Fortlaufender Handel', closing: 'Schlussauktion' };
 const VIEWS = ['heute', 'markt', 'handeln', 'depot', 'termine', 'parlament', 'battles', 'clans', 'fortschritt', 'community', 'news', 'hilfe', 'mehr'];
@@ -83,7 +84,8 @@ function renderMore() {
     ${items.map(([v, i, t]) => `<button type="button" class="more-item" data-act="view" data-view="${v}">${icon(i, { cls: 'more-ic' })}${esc(t)}</button>`).join('')}
     ${loggedIn() ? `<button type="button" class="more-item" data-act="inbox">${icon('inbox', { cls: 'more-ic' })}Posteingang${S.inbox.unread ? ` (${int(S.inbox.unread)})` : ''}</button>
       <button type="button" class="more-item" data-act="user">${icon('gear', { cls: 'more-ic' })}Profil &amp; Einstellungen</button>
-      <button type="button" class="more-item" data-act="tutorial">${icon('cap', { cls: 'more-ic' })}Einführung</button>`
+      <button type="button" class="more-item" data-act="tutorial">${icon('cap', { cls: 'more-ic' })}Einführung</button>
+      <button type="button" class="more-item more-logout" data-act="logout">${icon('logout', { cls: 'more-ic' })}Abmelden</button>`
     : `<button type="button" class="more-item" data-act="login">${icon('key', { cls: 'more-ic' })}Anmelden / Registrieren</button>`}
     <button type="button" class="more-item" data-act="bug">${icon('bug', { cls: 'more-ic' })}Fehler melden</button>
     <button type="button" class="more-item" data-act="changelog">${icon('sparkles', { cls: 'more-ic' })}Was ist neu?${S.version?.version ? ` <small class="muted">v${esc(S.version.version)}</small>` : ''}</button>
@@ -352,7 +354,12 @@ document.addEventListener('click', (e) => {
   if (act === 'view') { closeAllModals(); go(a.dataset.view); }
   else if (act === 'indexView') { closeAllModals(); go('news'); showIndex(a.dataset.id || 'WIBOALL'); }
   else if (act === 'sym') { closeAllModals(); selectSymbol(a.dataset.sym, { go: true }); }
-  else if (act === 'user') { if (loggedIn()) openSettings(); else openAuth(); }
+  else if (act === 'user') {
+    if (!loggedIn()) openAuth();
+    else if (a.id === 'userBtn') toggleUserMenu(a);   // Name oben rechts: Kontomenü mit Abmelden
+    else { closeUserMenu(); openSettings(); }
+  }
+  else if (act === 'logout') { closeUserMenu(); logout(); }
   else if (act === 'login') { closeAllModals(); openAuth(); }
   else if (act === 'tutorial') { closeAllModals(); runTour(); }
   else if (act === 'reconnect') reconnectNow();
@@ -369,6 +376,7 @@ async function main() {
   mountVersion(document.getElementById('verNav'));
   initAccount({ authed: (isNew) => authWithToken(isNew), loggedOut });
   initSplash({ authed: (isNew) => authWithToken(isNew) });
+  initUserMenu();
   initTrade(go);
   initDepot();
   initDerivs();

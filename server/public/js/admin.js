@@ -1,6 +1,6 @@
 // Admin-Bereich: Übersicht, Einstellungen (aus dem Schema generiert), Spielerverwaltung, Spielsteuerung,
 // Moderation (Kommentare, Aufsichtsverfahren), Audit-Log, Sicherungen und Testmail.
-import { api, getToken } from './net.js';
+import { api, getToken, setToken } from './net.js';
 import { toast, ask, openModal } from './ui.js';
 import { initTheme, setTheme } from './theme.js';
 import { initVersion } from './version.js';
@@ -1119,6 +1119,12 @@ document.addEventListener('change', (e) => {
 
 initTheme();
 initVersion();
+// Abmelden direkt aus dem Admin-Bereich: Sitzung beenden, zurück zur Startseite
+$('#aLogout')?.addEventListener('click', async () => {
+  try { await api('/api/logout', { method: 'POST', feedback: false }); } catch { /* egal */ }
+  setToken(null);
+  location.href = '/';
+});
 async function main() {
   const gate = (html) => { $('#aGate').hidden = false; $('#aGateBody').innerHTML = html; for (const s of $$('.asec')) s.hidden = true; };
   if (!getToken()) { gate('<p>Bitte zuerst <a href="/">im Spiel anmelden</a>. Danach ist dieser Bereich für Admins erreichbar.</p>'); return; }

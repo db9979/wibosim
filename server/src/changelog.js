@@ -3,6 +3,13 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.26.1', date: '2026-12-04', title: 'Abmelden mit einem Klick',
+    items: [
+      { type: 'besser', text: 'Ein Klick auf deinen Namen oben rechts öffnet jetzt ein Kontomenü mit „Profil & Einstellungen“, „Abmelden“ und – für Admins – dem Admin-Bereich. Bisher war Abmelden nur ganz unten im Profil-Fenster zu finden.' },
+      { type: 'besser', text: 'Auf dem Handy gibt es unter „Mehr“ eine eigene Kachel „Abmelden“, und im Admin-Bereich steht oben ein Abmelden-Knopf.' },
+    ],
+  },
+  {
     version: '0.26.0', date: '2026-12-04', title: 'Börse neu aufsetzen – mit einem simulierten Vorjahr',
     items: [
       { type: 'neu', text: 'Im Admin-Menü (Spielsteuerung → Neu aufsetzen) lässt sich die Börse komplett neu starten – mit Vorgeschichte: Das letzte Jahr wird auf den echten Börsentagen samt Feiertagen im Zeitraffer durchgerechnet, mit Konjunktur, Zentralbank, Quartalszahlen, Dividenden, Hauptversammlungen, Börsengängen, Gesetzen und einer Wahl. Danach haben alle Aktien, Indizes, Bilanzen und Ratings von Anfang an ein Jahr Historie, und die Charts 1T bis Max zeigen echten Verlauf.' },
