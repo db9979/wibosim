@@ -1,5 +1,6 @@
 // WiBoSim – Browser-Client. Einstieg: Verbindung, Navigation, Kopfzeile, Server-Nachrichten.
 import { art } from './js/art.js';
+import { celebrate, burstFrom, achMedal, SOBER_ACH } from './js/celebrate.js';
 import { S, sub, changed, loggedIn } from './js/state.js';
 import { api, connect, on, request, getToken, setToken, conn, reconnectNow } from './js/net.js';
 import { toast, openModal, closeAllModals, browserNotify, afterHistory } from './js/ui.js';
@@ -236,7 +237,8 @@ function runTour() {
     const welcome = (S.inbox.items ?? []).filter((i) => i.kind === 'welcome' && !i.read).map((i) => i.id);
     if (done && welcome.length) markRead(welcome);
     go(isMobile() ? 'markt' : 'markt');
-    toast(done ? 'Einführung abgeschlossen – viel Erfolg! Die Begriffe mit gepunkteter Linie erklären sich per Klick.' : 'Einführung übersprungen. Du findest sie jederzeit in den Einstellungen.', 'info');
+    if (done) celebrate({ art: 'cap', kicker: 'Einführung abgeschlossen', title: 'Bereit für die Börse!', text: 'Viel Erfolg! Begriffe mit gepunkteter Linie erklären sich per Klick.', burst: 'confetti', action: { label: 'Ersten Kauf planen', run: () => go('handeln') } });
+    else toast('Einführung übersprungen. Du findest sie jederzeit in den Einstellungen.', 'info');
   });
 }
 
@@ -306,15 +308,27 @@ function wire() {
   on('commentDeleted', (m) => onCommentDeleted(m.id));
   // Ausführungen der gerade gesendeten Order fasst deren Bestätigung zusammen (kein doppelter Toast)
   on('fill', (m) => { if (consumeFill(m)) return; toast(fillText(m), 'ok', { title: 'Ausführung' }); playConfirm(); });
-  on('dividend', (m) => toast(`${m.symbol}: ${eur(m.amount)} gutgeschrieben${m.tax > 0.005 ? ` · Steuer ${eur(m.tax)} einbehalten` : m.tax < -0.005 ? ` · Steuererstattung ${eur(-m.tax)}` : ''}`, 'ok', { title: 'Dividende', logo: m.symbol }));
+  let coinAt = 0;
+  on('dividend', (m) => {
+    const t = toast(`${m.symbol}: ${eur(m.amount)} gutgeschrieben${m.tax > 0.005 ? ` · Steuer ${eur(m.tax)} einbehalten` : m.tax < -0.005 ? ` · Steuererstattung ${eur(-m.tax)}` : ''}`, 'ok', { title: 'Dividende', logo: m.symbol });
+    if (Date.now() - coinAt > 4000) { coinAt = Date.now(); burstFrom(t, 'coins', { n: 14 }); }
+  });
   on('condTriggered', (m) => toast(m.text, 'info', { title: 'Bedingte Order' }));
   on('marginWarning', (m) => { toast(`Margin-Auslastung ${num(m.usage * 100, 0)} %. Short-Positionen reduzieren, sonst droht ein Margin Call.`, 'warn', { title: 'Margin-Warnung', ms: 9000 }); browserNotify('Margin-Warnung', `Auslastung ${num(m.usage * 100, 0)} %`); });
   on('marginCall', (m) => { toast(m.text, 'err', { title: 'Margin Call', ms: 12000 }); browserNotify('Margin Call', m.text); });
   on('regulator', (m) => toast(m.text, 'err', { title: 'Börsenaufsicht (WiBaFin)', ms: 10000 }));
-  on('achievement', (m) => { toast(`${m.achievement.title} – ${m.achievement.desc}`, 'gold', { title: 'Erfolg freigeschaltet', icon: m.achievement.icon }); refreshMe(); });
-  on('levelUp', (m) => { toast(`Du hast Level ${m.level} erreicht!`, 'gold', { title: 'Level-Aufstieg' }); refreshMe(); });
+  on('achievement', (m) => {
+    const a = m.achievement;
+    const sober = SOBER_ACH.has(a.id);
+    celebrate({ artHtml: achMedal(a), kicker: sober ? 'Erfolg – mit Lehrgeld' : 'Erfolg freigeschaltet', title: a.title, text: a.id === 'first_trade' ? 'Dein erster Trade ist ausgeführt – willkommen an der Börse von Wiborien!' : a.desc, tone: sober ? 'calm' : 'gold', burst: sober ? null : 'confetti', action: { label: 'Alle Erfolge', run: () => go('fortschritt', { tab: 'achievements' }) } });
+    refreshMe();
+  });
+  on('levelUp', (m) => {
+    celebrate({ art: 'levelup', kicker: 'Level-Aufstieg', title: `Level ${m.level}`, text: 'Stark! Deine Erfahrung wächst – neue Aufgaben bringen dich weiter.', burst: 'sparks', action: { label: 'Zu den Aufgaben', run: () => go('fortschritt', { tab: 'quests' }) } });
+    refreshMe();
+  });
   on('quest', async (m) => {
-    toast(`${m.quest.text} (+${m.quest.xp} XP)`, 'gold', { title: 'Aufgabe erledigt' });
+    burstFrom(toast(`${m.quest.text} (+${m.quest.xp} XP)`, 'gold', { title: 'Aufgabe erledigt', art: 'check' }), 'sparks', { n: 26 });
     try { S.quests = (await request('quests')).quests; changed('quests'); } catch { /* egal */ }
   });
   on('battleInvite', (m) => { toast(`${m.invite.fromName} fordert dich heraus (${m.invite.modeName}).`, 'gold', { title: 'Battle-Einladung', ms: 9000 }); browserNotify('Battle-Einladung', `${m.invite.fromName} fordert dich heraus`); loadBattles(); });
@@ -326,13 +340,18 @@ function wire() {
     if (S.account === 'battle') S.account = 'main';
     const me = S.profile?.name;
     const res = b.status !== 'done' ? `annulliert${b.reason ? `: ${b.reason}` : ''}` : b.winner ? (b.winner === me ? 'Du hast gewonnen!' : `${b.winner} gewinnt.`) : 'Unentschieden.';
-    toast(`${b.aName} ${pct(b.aReturn ?? 0)} vs. ${b.bName} ${pct(b.bReturn ?? 0)} – ${res}`, b.winner === me ? 'gold' : 'info', { title: 'Battle beendet', ms: 9000 });
+    const score = `${b.aName} ${pct(b.aReturn ?? 0)} vs. ${b.bName} ${pct(b.bReturn ?? 0)}`;
+    const mine = b.aName === me || b.bName === me;
+    if (b.status !== 'done' || !mine) toast(`${score} – ${res}`, 'info', { title: 'Battle beendet', ms: 9000 });
+    else if (b.winner === me) celebrate({ art: 'trophy', kicker: 'Battle gewonnen', title: 'Du hast gewonnen!', text: score, burst: 'confetti', action: { label: 'Neues Battle', run: () => go('battles') } });
+    else if (b.winner) celebrate({ art: 'cloud', kicker: 'Battle verloren', title: 'Knapp daneben', text: `${score}. Nächstes Mal klappt es – Revanche?`, tone: 'calm', action: { label: 'Revanche planen', run: () => go('battles') } });
+    else celebrate({ art: 'swords', kicker: 'Battle beendet', title: 'Unentschieden', text: score, tone: 'calm' });
     loadBattles(); changed('battles', 'account');
   });
   on('spectate', onSpectate);
   on('fund', (m) => { toast(m.text, 'info', { title: 'Clan-Fonds' }); if (S.view === 'clans') loadClan(); });
   on('tournament', () => { if (S.view === 'battles') loadTournaments(); });
-  on('season', (m) => { S.market = { ...S.market, season: { n: m.season.n, endsAt: m.season.endsAt } }; renderHeader(); toast(`Saison ${m.season.n} hat begonnen – alle Depots starten neu.`, 'gold', { title: 'Neue Saison' }); });
+  on('season', (m) => { S.market = { ...S.market, season: { n: m.season.n, endsAt: m.season.endsAt } }; renderHeader(); celebrate({ art: 'flag', kicker: 'Neue Saison', title: `Saison ${m.season.n} beginnt`, text: 'Alle Depots starten neu – gleiche Chancen für alle. Viel Erfolg!', burst: 'confetti' }); });
   on('seasonRecap', (m) => { if (S.profile) S.profile.recap = m.recap; showRecap(m.recap); });
   on('announcement', (m) => {
     const a = $('#announce');

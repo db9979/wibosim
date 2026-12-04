@@ -2,6 +2,7 @@
 import { S, sub, changed, loggedIn } from './state.js';
 import { request } from './net.js';
 import { toast, openModal, browserNotify } from './ui.js';
+import { burstFrom } from './celebrate.js';
 import { esc, $, int, num, pct, chg, ago, when, dateY, patch, player, meter, kiBadge } from './util.js';
 import { icon } from './icons.js';
 import { logo } from './logos.js';
@@ -101,6 +102,8 @@ export function onInboxItem(m) {
   S.inbox.unread = m.unread;
   changed('inbox');
   browserNotify(m.item.title, m.item.text ?? '');
+  // Zuteilung bei einem Börsengang: kleiner Raketenstart
+  if (m.item.kind === 'ipo' && /^Zuteilung/.test(m.item.title ?? '')) burstFrom(toast(m.item.text ?? '', 'gold', { title: m.item.title, art: 'rocket', ms: 8000 }), 'sparks', { n: 30 });
 }
 
 function renderBell() {

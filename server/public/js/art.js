@@ -199,6 +199,73 @@ const ART = {
     ${twinkle(50, 46, 6, '#6ad5ff', 'a-twinkle', 1.1)}
     <circle class="a-twinkle" style="transform-origin:12px 12px;animation-delay:1.6s" cx="12" cy="12" r="2.2" fill="#b69cff"/>`,
 
+  // Level-Aufstieg: Stern mit Strahlen und Pfeil nach oben
+  levelup: (u) => `<defs>${lg(`${u}g`, '#fff0a8', '#f0a522')}${lg(`${u}a`, '#5ee0a0', '#12a56c')}</defs>
+    ${shadow(16)}
+    <g class="a-spin-slow" style="transform-origin:32px 30px" stroke="#ffd166" stroke-width="2.4" stroke-linecap="round" opacity=".7">
+      ${[0, 45, 90, 135, 180, 225, 270, 315].map((d) => `<path d="M32 4v5" transform="rotate(${d} 32 30)"/>`).join('')}</g>
+    <g class="a-bob"><path d="M32 11.5l5.6 11.4 12.6 1.8-9.1 8.9 2.1 12.5L32 40.2l-11.2 5.9 2.1-12.5-9.1-8.9 12.6-1.8z" fill="url(#${u}g)" stroke="#e39a1f" stroke-width="1.2" stroke-linejoin="round"/>
+    <path d="M27 25l3-6" stroke="#ffffff" stroke-opacity=".7" stroke-width="2" stroke-linecap="round"/></g>
+    <g class="a-nudge-up"><circle cx="49" cy="47" r="9" fill="url(#${u}a)" stroke="#ffffff" stroke-width="2"/>
+    <path d="M49 51.5v-9M45 46.5l4-4 4 4" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g>`,
+
+  // Medaille mit Band; opt.inner = Symbol (24er-SVG) in der Mitte
+  medal: (u, o) => `<defs>${lg(`${u}g`, o.c1 ?? '#ffe9a0', o.c2 ?? '#e39a1f')}${lg(`${u}r`, '#ff6b8a', '#c9304f')}${lg(`${u}b`, '#5b8cff', '#2f56c9')}</defs>
+    ${shadow(14)}
+    <path d="M20 3h9l6 17h-9z" fill="url(#${u}r)"/><path d="M44 3h-9l-6 17h9z" fill="url(#${u}b)"/>
+    <g class="a-medal" style="transform-origin:32px 38px">
+      <circle cx="32" cy="38" r="17" fill="url(#${u}g)"/>
+      <circle cx="32" cy="38" r="13" fill="none" stroke="#ffffff" stroke-opacity=".55" stroke-width="1.6"/>
+      <path d="M21 31a13 13 0 0 1 9-6" fill="none" stroke="#ffffff" stroke-opacity=".8" stroke-width="2.2" stroke-linecap="round"/>
+      <g class="art-inner" color="#5a3a08">${o.inner ?? ''}</g>
+    </g>
+    ${twinkle(51, 24, 4.5, '#fff6c4', 'a-twinkle', 0.4)}`,
+
+  // Niederlage: Wolke, hinter der die Sonne hervorkommt
+  cloud: (u) => `<defs>${lg(`${u}c`, '#e6ebf7', '#a9b4cf')}${lg(`${u}s`, '#ffe08a', '#f5a524')}</defs>
+    ${shadow(20)}
+    <g class="a-peek" style="transform-origin:42px 22px"><circle cx="42" cy="22" r="11" fill="url(#${u}s)"/>
+      <g stroke="#ffd166" stroke-width="2.4" stroke-linecap="round">${[0, 60, 120, 180, 240, 300].map((d) => `<path d="M42 5.5v3" transform="rotate(${d} 42 22)"/>`).join('')}</g></g>
+    <path d="M17 44a9 9 0 0 1-.5-18 12 12 0 0 1 22.5-3.5A9.5 9.5 0 0 1 49 33a5.5 5.5 0 0 1-.5 11z" fill="url(#${u}c)"/>
+    <g fill="#6ab8ff"><path class="a-rain" d="M22 48l-2 5a1.6 1.6 0 0 0 3 .8z"/><path class="a-rain" style="animation-delay:.4s" d="M31 48l-2 5a1.6 1.6 0 0 0 3 .8z"/><path class="a-rain" style="animation-delay:.8s" d="M40 48l-2 5a1.6 1.6 0 0 0 3 .8z"/></g>`,
+
+  // Neue Saison: Fahne am Mast
+  flag: (u) => `<defs>${lg(`${u}f`, '#5ee0a0', '#12a56c', 1, 0)}</defs>
+    ${shadow(14)}
+    <rect x="15" y="6" width="3.5" height="50" rx="1.75" fill="#aeb5d6"/><circle cx="16.75" cy="6" r="3" fill="#ffd166"/>
+    <g class="a-wave" style="transform-origin:18px 12px"><path d="M18.5 10c8-3 14 3 22 0s10-2 14-1v22c-4-1-6-2-14 1s-14-3-22 0z" fill="url(#${u}f)"/>
+    <path d="M33 16.5l1.6 3.3 3.6.5-2.6 2.5.6 3.6-3.2-1.7-3.2 1.7.6-3.6-2.6-2.5 3.6-.5z" fill="#ffffff"/></g>
+    <rect x="9" y="54" width="15.5" height="4" rx="2" fill="#7a83ad"/>`,
+
+  // Börsengang: Rakete mit flackernder Flamme
+  rocket: (u) => `<defs>${lg(`${u}b`, '#ffffff', '#c9d1ea', 1, 0)}${lg(`${u}f`, '#ffe08a', '#ff5a3c')}</defs>
+    ${shadow(12)}
+    <g class="a-bob">
+      <path class="a-flame" style="transform-origin:32px 46px" d="M26.5 46c0 6 3 10 5.5 13 2.5-3 5.5-7 5.5-13z" fill="url(#${u}f)"/>
+      <path d="M24 36l-7 7v6l7-3zM40 36l7 7v6l-7-3z" fill="#e0384f"/>
+      <path d="M32 4c7 5 10 13 10 22v20H22V26c0-9 3-17 10-22z" fill="url(#${u}b)"/>
+      <path d="M32 4c3 2.2 5.3 5 6.9 8.3H25.1C26.7 9 29 6.2 32 4z" fill="#e0384f"/>
+      <circle cx="32" cy="24" r="5.2" fill="#4a8bff" stroke="#26335f" stroke-width="2"/><circle cx="30.5" cy="22.5" r="1.5" fill="#ffffff" opacity=".8"/>
+      <rect x="28.5" y="40" width="7" height="6" rx="1.5" fill="#8d97bd"/>
+    </g>
+    ${twinkle(12, 14, 4, '#ffd166', 'a-twinkle', 0.3)}${twinkle(52, 20, 3, '#6ad5ff', 'a-twinkle', 1)}`,
+
+  // Aufgabe erledigt: Haken, der sich zeichnet
+  check: (u) => `<defs>${lg(`${u}g`, '#5ee0a0', '#0f9a63')}</defs>
+    ${shadow(16)}
+    <circle cx="32" cy="31" r="22" fill="url(#${u}g)"/>
+    <circle cx="32" cy="31" r="22" fill="none" stroke="#ffffff" stroke-opacity=".3" stroke-width="2"/>
+    <path class="a-tick" d="M21 31.5l7.5 7.5L44 23.5" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    ${twinkle(53, 12, 4, '#ffd166', 'a-twinkle', 0.5)}`,
+
+  // Dividende: Münzstapel, eine Münze fällt dazu
+  coins: (u) => `<defs>${lg(`${u}g`, '#ffe9a0', '#e39a1f')}</defs>
+    ${shadow(18)}
+    ${[50, 44, 38, 32].map((y) => `<ellipse cx="28" cy="${y + 3}" rx="15" ry="5" fill="#c9861a"/><ellipse cx="28" cy="${y}" rx="15" ry="5" fill="url(#${u}g)"/>`).join('')}
+    <ellipse cx="28" cy="32" rx="9" ry="2.6" fill="none" stroke="#ffffff" stroke-opacity=".5" stroke-width="1.2"/>
+    <g class="a-drop-coin"><circle cx="48" cy="18" r="9" fill="url(#${u}g)" stroke="#c9861a" stroke-width="1.6"/>
+    <path d="M51 14.5a5 5 0 1 0 0 7M43.5 17h6M43.5 19.5h5" fill="none" stroke="#8a5a0e" stroke-width="1.6" stroke-linecap="round"/></g>`,
+
   // Projekt unterstützen: Kaffeetasse mit Dampf
   coffee: (u) => `<defs>${lg(`${u}c`, '#ffffff', '#d9def0')}${lg(`${u}k`, '#a0663a', '#6b3d1c')}</defs>
     ${shadow(20)}
@@ -216,9 +283,9 @@ export const ART_NAMES = Object.keys(ART);
 /**
  * Illustriertes Bild-Icon. `cls` ergänzt Klassen (z. B. Größe), `label` macht es für Screenreader sichtbar.
  */
-export function art(name, { cls = '', label } = {}) {
+export function art(name, { cls = '', label, ...opt } = {}) {
   const fn = ART[name] ?? ART.sparkles;
   const u = `ar${(++seq).toString(36)}`;
   const a11y = label ? ` role="img" aria-label="${String(label).replace(/"/g, '&quot;')}"` : ' aria-hidden="true"';
-  return `<svg class="art art-${name}${cls ? ` ${cls}` : ''}" viewBox="0 0 64 64"${a11y} focusable="false">${fn(u)}</svg>`;
+  return `<svg class="art art-${name}${cls ? ` ${cls}` : ''}" viewBox="0 0 64 64"${a11y} focusable="false">${fn(u, opt)}</svg>`;
 }

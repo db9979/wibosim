@@ -3,6 +3,17 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.34.0', date: '2026-12-04', title: 'Erfolge werden gefeiert',
+    items: [
+      { type: 'neu', text: 'Große Momente bekommen eine eigene Feier-Karte mit Bild und Effekt: Level-Aufstieg (Stern mit Funkenregen), freigeschaltete Erfolge (Medaille mit Konfetti), gewonnene Battles (Pokal und Konfetti), der Start einer neuen Saison und das Ende der Einführung.' },
+      { type: 'neu', text: 'Auch Niederlagen sind freundlicher: Ein verlorenes Battle zeigt eine Wolke, hinter der schon die Sonne hervorkommt – mit Knopf zur Revanche. Erfolge, die eher Lehrgeld sind (z. B. Margin Call), kommen ohne Konfetti.' },
+      { type: 'neu', text: 'Kleine Momente: Erledigte Aufgaben funkeln, Dividenden lassen Münzen springen, eine Zuteilung beim Börsengang startet mit einer Rakete.' },
+      { type: 'besser', text: 'Der Saisonrückblick zeigt einen Pokal, meldet Auf- oder Abstieg deutlich und feiert eine gute Saison mit Konfetti.' },
+      { type: 'besser', text: 'Erfolge erscheinen als farbige Medaillen (noch gesperrte grau), die Ligastufen Bronze bis Diamant in ihren Metallfarben – die eigene Liga glänzt.' },
+      { type: 'besser', text: 'Feier-Karten schließen sich nach ein paar Sekunden selbst, kommen nacheinander statt übereinander und bleiben bei „Bewegung reduzieren“ ohne Effekte.' },
+    ],
+  },
+  {
     version: '0.33.0', date: '2026-12-04', title: 'Neue Bild-Icons im Menü',
     items: [
       { type: 'besser', text: 'Das Menü „Mehr“ hat neue, farbige Bild-Icons mit kleinen Animationen: der Kalender mit laufender Uhr, das Parlament mit wehender Fahne, klirrende Schwerter, ein glänzendes Clan-Wappen, ein Pokal mit Konfetti, Freunde beim Chatten, eine Zeitung mit wachsender Kurve, ein Buch, das umblättert, ein Brief, der in den Posteingang fällt, und mehr.' },

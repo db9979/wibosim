@@ -2294,3 +2294,76 @@ html, body { overflow-anchor: none; }
 .bnav button[aria-current="page"] .ico, .bnav button.on .ico { animation: bnav-pop .38s cubic-bezier(.2,.8,.3,1.5); }
 @keyframes bnav-pop { 0% { transform: scale(.8); } 60% { transform: scale(1.18) translateY(-1px); } 100% { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .bnav button .ico { animation: none !important; } }
+
+/* ---------------------------------------------------------------- Feiern (celebrate.js) */
+.fx-canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 120; }
+.cel { position: fixed; inset: 0; z-index: 110; display: flex; align-items: center; justify-content: center; padding: 20px;
+  background: rgba(5, 9, 20, .55); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); opacity: 0; transition: opacity .2s; }
+.cel.in { opacity: 1; } .cel.out { opacity: 0; }
+.cel-card { --glow: var(--gold); position: relative; width: min(380px, 100%); padding: 26px 22px 20px; text-align: center; border-radius: 22px;
+  background: radial-gradient(120% 70% at 50% 0%, color-mix(in srgb, var(--glow) 26%, transparent), transparent 70%), var(--panel);
+  border: 1px solid color-mix(in srgb, var(--glow) 45%, var(--line)); box-shadow: 0 24px 70px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.04) inset;
+  transform: translateY(16px) scale(.9); transition: transform .42s cubic-bezier(.2,.9,.3,1.35); }
+.cel.in .cel-card { transform: none; }
+.cel-calm .cel-card { --glow: #8fa2d4; }
+.cel-win .cel-card { --glow: var(--up); }
+.cel-pic { position: relative; width: 132px; height: 132px; margin: -4px auto 6px; display: grid; place-items: center; }
+.cel-rays { position: absolute; inset: -18px; border-radius: 50%; opacity: .55;
+  background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--glow) 55%, transparent) 0 10deg, transparent 10deg 30deg);
+  -webkit-mask: radial-gradient(circle, #000 25%, transparent 68%); mask: radial-gradient(circle, #000 25%, transparent 68%); animation: a-spin 18s linear infinite; }
+.cel-calm .cel-rays { opacity: .25; animation-duration: 40s; }
+.cel-art { position: relative; width: 118px; height: 118px; filter: drop-shadow(0 8px 18px rgba(0,0,0,.35)); animation: cel-pop .6s cubic-bezier(.2,.9,.3,1.5) .05s both; }
+.cel-kicker { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: color-mix(in srgb, var(--glow) 80%, var(--text)); }
+.cel-title { margin: 4px 0 6px; font-size: 26px; line-height: 1.15; }
+.cel-text { margin: 0 auto 16px; max-width: 30ch; color: var(--muted); }
+.cel-btns { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.cel-x { position: absolute; top: 10px; right: 10px; background: none; border: 0; color: var(--muted); padding: 6px; border-radius: 8px; }
+@keyframes cel-pop { from { transform: scale(.3) rotate(-12deg); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .cel, .cel-card { transition: none; } .cel-rays, .cel-art { animation: none; } }
+
+/* Bild-Icon in Meldungen */
+.toast .t-ic.t-art { width: 30px; height: 30px; left: 9px; top: 8px; }
+
+/* Zusätzliche Bewegungen für neue Bilder */
+.art .a-nudge-up { animation: a-nudge-up 2.6s ease-in-out infinite; }
+.art .a-medal { animation: a-medal 4.2s ease-in-out infinite; }
+.art .a-peek { animation: a-peek 4s ease-in-out infinite; }
+.art .a-rain { animation: a-rain 1.4s linear infinite; }
+.art .a-flame { animation: a-flame .35s ease-in-out infinite alternate; }
+.art .a-tick { stroke-dasharray: 36; animation: a-tick 3.5s ease-out infinite; }
+.art .a-drop-coin { animation: a-drop-coin 3s cubic-bezier(.5,0,.6,1) infinite; }
+@keyframes a-nudge-up { 0%, 50%, 100% { transform: translateY(0); } 70% { transform: translateY(-4px); } }
+@keyframes a-medal { 0%, 70%, 100% { transform: scaleX(1); } 80% { transform: scaleX(-1); } 90% { transform: scaleX(1); } }
+@keyframes a-peek { 0%, 100% { transform: translate(0, 3px); } 50% { transform: translate(-2px, -2px); } }
+@keyframes a-rain { 0% { transform: translateY(-3px); opacity: 0; } 30% { opacity: 1; } 100% { transform: translateY(6px); opacity: 0; } }
+@keyframes a-flame { from { transform: scaleY(.8); } to { transform: scaleY(1.15); } }
+@keyframes a-tick { 0% { stroke-dashoffset: 36; } 30%, 100% { stroke-dashoffset: 0; } }
+@keyframes a-drop-coin { 0% { transform: translate(0, -16px); opacity: 0; } 15% { opacity: 1; } 55% { transform: translate(-20px, 14px); opacity: 1; } 70%, 100% { transform: translate(-20px, 14px); opacity: 0; } }
+
+/* Erfolge als farbige Medaillen */
+.ach { align-items: flex-start; }
+.ach .ach-art { width: 46px; height: 46px; margin-bottom: 4px; }
+.ach:not(.on) .ach-art { filter: grayscale(1) brightness(.7); opacity: .55; }
+.ach:not(.on) .ach-art * { animation: none !important; }
+.ach.on { background: radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--gold) 14%, transparent), transparent 60%), var(--panel2); }
+.ach .i { filter: none !important; opacity: 1 !important; }
+
+/* Ligastufen in Metallfarben */
+.tier.t0 { background: linear-gradient(135deg, #e3a06a, #9c5a2b); color: #fff; }
+.tier.t1 { background: linear-gradient(135deg, #f1f4fa, #9aa6bf); color: #1d2448; }
+.tier.t2 { background: linear-gradient(135deg, #ffe9a0, #e3a01f); color: #3a2604; }
+.tier.t3 { background: linear-gradient(135deg, #d6fff6, #5fc4b5); color: #08362f; }
+.tier.t4 { background: linear-gradient(135deg, #c9e9ff, #9a7bff); color: #1b1046; }
+.tier { opacity: .55; font-weight: 600; }
+.tier.on { opacity: 1; font-weight: 800; color: inherit; box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px color-mix(in srgb, var(--gold) 70%, transparent), 0 6px 16px rgba(0,0,0,.3); position: relative; overflow: hidden; }
+.tier.t0.on, .tier.t4.on { color: #fff; } .tier.t1.on { color: #1d2448; } .tier.t2.on { color: #3a2604; } .tier.t3.on { color: #08362f; }
+.tier.on::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.55) 50%, transparent 70%); transform: translateX(-120%); animation: tier-shine 3.5s ease-in-out infinite; }
+@keyframes tier-shine { 0%, 60% { transform: translateX(-120%); } 90%, 100% { transform: translateX(120%); } }
+@media (prefers-reduced-motion: reduce) { .tier.on::after { animation: none; } }
+
+/* Saisonrückblick mit Bild */
+.recap-pic { display: flex; justify-content: center; margin: -6px 0 2px; }
+.recap-art { width: 96px; height: 96px; }
+.recap-move { display: inline-block; margin: 0 0 6px; padding: 4px 12px; border-radius: 999px; font-weight: 700; }
+.recap-move.up { background: var(--up-soft, rgba(34,197,94,.15)); color: var(--up); }
+.recap-move.down { background: var(--down-soft); color: var(--down); }

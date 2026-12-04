@@ -4,6 +4,8 @@ import { request } from './net.js';
 import { toast, openModal } from './ui.js';
 import { esc, $, int, num, eur, pct, chg, frac, dateY, patch, player, meter } from './util.js';
 import { icon } from './icons.js';
+import { art } from './art.js';
+import { achMedal, burstFrom } from './celebrate.js';
 
 let tab = 'quests';
 let lbTab = 'equity';
@@ -82,7 +84,7 @@ function achHtml() {
   const list = S.profile?.allAchievements;
   if (!list) return '<p>Bitte <button type="button" class="linkish" data-act="login">anmelden</button>.</p>';
   return `<p class="muted">${int(list.filter((a) => a.unlocked).length)} von ${int(list.length)} freigeschaltet – Erfolge bleiben über alle Saisons erhalten.</p>
-    <div class="ach-grid">${list.map((a) => `<div class="ach ${a.unlocked ? 'on' : ''}"><span class="i">${icon(a.icon, { size: 28 })}</span><b>${esc(a.title)}</b><small>${esc(a.desc)}</small><span class="sr">${a.unlocked ? 'freigeschaltet' : 'gesperrt'}</span></div>`).join('')}</div>`;
+    <div class="ach-grid">${list.map((a) => `<div class="ach ${a.unlocked ? 'on' : ''}"><span class="i">${achMedal(a, 'ach-art')}</span><b>${esc(a.title)}</b><small>${esc(a.desc)}</small><span class="sr">${a.unlocked ? 'freigeschaltet' : 'gesperrt'}</span></div>`).join('')}</div>`;
 }
 
 function render() {
@@ -107,9 +109,15 @@ async function load() {
 /** Saisonrückblick als Karte */
 export function showRecap(rc) {
   if (!rc) { toast('Noch kein Saisonrückblick vorhanden.', 'info'); return; }
-  openModal(`<div class="recap">
+  const top = rc.rank && rc.rank <= 3;
+  const tiers = S.league?.tiers ?? ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant'];
+  const moved = rc.newTier && rc.newTier !== rc.tier ? (tiers.indexOf(rc.newTier) > tiers.indexOf(rc.tier) ? 'up' : 'down') : '';
+  const good = rc.returnPct > 0 || top || moved === 'up';
+  const { el } = openModal(`<div class="recap">
+    <div class="recap-pic">${art(top || rc.returnPct > 0 ? 'trophy' : 'flag', { cls: 'recap-art' })}</div>
     <p class="muted small">WiBoSim · Saisonrückblick</p>
     <h2>Saison ${int(rc.season)}</h2>
+    ${moved ? `<p class="recap-move ${moved}">${moved === 'up' ? `Aufstieg in die Liga ${esc(rc.newTier)}!` : `Abstieg in die Liga ${esc(rc.newTier)} – neue Saison, neue Chance.`}</p>` : ''}
     <div class="recap-big ${rc.returnPct >= 0 ? 'up' : 'down'}">${chg(rc.returnPct)}</div>
     <p>${rc.rank ? `Rang <b>${int(rc.rank)}</b> von ${int(rc.of)} – besser als ${int(Math.max(0, (rc.percentile ?? 0) - 1))} %` : 'Nicht in der Wertung'}</p>
     <div class="kpis">
@@ -123,6 +131,7 @@ export function showRecap(rc) {
       <div><small>Level</small><b>${int(rc.level)}</b><small>${int(rc.xp)} XP</small></div>
     </div>
     <p class="muted small">Neue Saison, neues Glück: Alle starten wieder mit dem gleichen Kapital.</p></div>`, { label: 'Saisonrückblick', cls: 'recap-modal' });
+  if (good) setTimeout(() => burstFrom(el?.querySelector?.('.recap-pic'), 'confetti', { spread: 1.3 }), 250);
 }
 
 export function initProgress() {
