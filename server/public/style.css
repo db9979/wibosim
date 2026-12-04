@@ -2840,3 +2840,6 @@ ul.cal2.brief-today { margin-bottom: 6px; }
   .ib-row.unread .ib-ic .bdg, .toast.fill-toast .t-ic, #oSubmit.is-sent { animation: none; }
   #oSubmit.is-ok::after, #oSubmit.is-sent:not(.is-busy)::after { animation: none; clip-path: none; }
 }
+/* lange Kartentitel mit Abzeichen dürfen umbrechen (iPhone) */
+.card-h .ch-t { white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
+.card-h .ch-t > .bdg, .card-h .ch-t > svg { flex: none; }

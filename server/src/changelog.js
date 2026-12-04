@@ -3,6 +3,16 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.39.0', date: '2026-12-04', title: 'Termine als Kalenderblätter, farbige Meldungen, Ausführung mit Logo',
+    items: [
+      { type: 'besser', text: 'Termine & Briefing: Jeder Tag als Kalenderblatt (Wochentag, Tageszahl, Monat), Termine mit Uhrzeit, farbigem Chip je Art und Firmenlogo bei Quartalszahlen; „Heute“ und „Morgen“ hervorgehoben. Kartenköpfe mit kleinen Abzeichen.' },
+      { type: 'besser', text: 'Posteingang und Meldungen: runde, farbige Abzeichen je Art – Aufgabe, Spielernachricht, Warnung, Aufsicht, Kursalarm, Dividende, Battle, Clan, System – in Liste, Lesebereich, Vorschau und Einblendungen.' },
+      { type: 'neu', text: 'Kursalarme erscheinen jetzt auch als Einblendung im Spiel (Logo mit Glocke), nicht nur als Browser-Benachrichtigung.' },
+      { type: 'neu', text: 'Ausgeführte Orders melden sich mit Firmenlogo: „10 × NVLT gekauft zu 144,97 €“ (verkauft, eingedeckt, leer verkauft), grün oder rot getönt, mit Funken – bei Gewinn mit Münzen. Teilausführungen werden zusammengefasst.' },
+      { type: 'besser', text: 'Der Kaufen-/Verkaufen-Knopf bestätigt das Absenden mit einem gezeichneten Haken.' },
+    ],
+  },
+  {
     version: '0.38.0', date: '2026-12-04', title: 'Depot, Aufgaben und Ranglisten in neuem Look',
     items: [
       { type: 'besser', text: 'Depot: großer Depotwert mit Rendite- und Tages-Chip, Wertverlauf als Fläche und ein Ring mit der Aufteilung (Bargeld, Aktien, ETFs, Anleihen, Rohstoffe, Devisen, Krypto, Hebelprodukte, Short, Fondsanteile).' },
