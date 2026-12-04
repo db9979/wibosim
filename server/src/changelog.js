@@ -3,6 +3,16 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.29.0', date: '2026-12-04', title: 'Energielage: echte Strom- und Gasdaten',
+    items: [
+      { type: 'neu', text: 'Wiborien hat jetzt eine Energielage: Der Energieindex (100 = jahreszeitlich üblich) richtet sich nach echten, öffentlich verfügbaren Strom- und Gasdaten – Strompreis, Stromverbrauch, Ökostrom-Anteil, Gasverbrauch und Füllstand der Gasspeicher, jeweils verglichen mit derselben Jahreszeit der Vorjahre.' },
+      { type: 'neu', text: 'Spürbare Wirkung auf die Kurse: Ist Energie knapp oder teuer, geraten energiehungrige Branchen (etwa Chemie & Rohstoffe) unter Druck, Versorger und Erdgas profitieren – und umgekehrt. Die Wirkung baut sich über Tage auf, ist je Wert begrenzt und läuft wie alles andere über das Orderbuch.' },
+      { type: 'neu', text: 'Neuer Reiter Nachrichten → Energie: Index mit Einschätzung, Kennzahlen gegen „üblich“, Strommix der letzten 7 Tage, Strompreis je Tag, Gasverbrauch je Woche und welche Branchen gerade wie betroffen sind. Bei deutlichen Ausschlägen meldet die Netzagentur Wiborien das in den Nachrichten; die Energiekosten fließen auch in die Stimmung der Bevölkerung ein.' },
+      { type: 'neu', text: 'Admin: Einstellungen „Energiedaten“ (an/aus, Stärke leicht/spürbar/stark, Abrufintervall, Quellen einzeln, Meldungen) mit Statusanzeige je Quelle und Knopf „Jetzt abrufen“. Fällt eine Quelle aus, gilt der letzte gute Stand weiter.' },
+      { type: 'besser', text: 'Hilfe, Glossar („Energieindex“) und Handbuch erklären die Energielage; dort stehen auch die Datenquellen.' },
+    ],
+  },
+  {
     version: '0.28.4', date: '2026-12-04', title: 'Orderticket und Orderbuch bleiben ruhig',
     items: [
       { type: 'fix', text: 'Lag dein Limit nahe am Brief- oder Geldkurs, erschien und verschwand im Orderticket bei jeder Kursbewegung der Hinweis „wartet im Orderbuch“ – Orderbuch und alles darunter hüpften auf und ab. Jetzt steht immer ein Hinweis da (sofort ausgeführt oder wartet im Buch), und Orderticket, Orderbuch und Kopf des Wertpapiers behalten ihre Höhe, solange du beim selben Wert bleibst.' },
