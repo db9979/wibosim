@@ -23,7 +23,7 @@ Standardmäßig läuft das Spiel **in Echtzeit zu echten Börsenzeiten**: Man ka
   Battle-Absprachen, Handel nach eigener Stimmabgabe).
 
 **Wirtschaft & Politik**
-- 23 fiktive Aktiengesellschaften in 8 Sektoren, Index WIBO-10 (zehn Standardwerte), Händler-Archetypen als Gegenspieler.
+- 60 fiktive Aktiengesellschaften in 15 Branchen und drei Segmenten (Leitindex, Mid Caps, Small Caps), Indizes WIBO-10 (zehn Standardwerte), WIBO-Mid, WIBO-Small und WIBO-All-Share mit vierteljährlicher Überprüfung, Händler-Archetypen als Gegenspieler.
 - **Börsengänge**: Während der Saison gehen neue fiktive Unternehmen an die Börse – mit Preisspanne, Zeichnungsfrist,
   Zuteilung bei Überzeichnung und Erstnotiz in der Eröffnungsauktion. Echte Meldungen über Börsengänge lösen einen
   fiktiven Börsengang derselben Branche aus.

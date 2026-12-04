@@ -41,6 +41,7 @@ import { ACHIEVEMENTS, checkAchievements } from './achievements.js';
 import * as reports from './reports.js';
 import { Todos } from './todo.js';
 import { Derivs } from './derivatives.js';
+import { Indices } from './indices.js';
 import { rnd, clamp, fmt, uid, cleanText, safeUrl } from './util.js';
 
 const DAY = 86_400_000;
@@ -49,6 +50,8 @@ const NAME_RE = /^[\p{L}\p{N} _.-]{3,20}$/u;
 const MAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const IP_SALT = uid(8);
 const noop = () => {};
+/** Zahl für die Marktdaten runden (jeder Takt an alle Clients – lange Nachkommastellen kosten nur Bandbreite) */
+const rd = (x, d) => (typeof x === 'number' && Number.isFinite(x) ? Math.round(x * 10 ** d) / 10 ** d : x);
 const CLIENT_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const CLIENT_ID_TTL = 10 * 60_000;     // so lange erkennt der Server eine wiederholte Order (gleiche clientId) wieder
 const CLIENT_ID_KEEP = 50;             // höchstens so viele clientIds je Spieler
@@ -89,6 +92,8 @@ export class Game {
     this.cases = core.cases ?? [];
     this.market = core.market ?? { phase: 'closed', date: null, openUncrossAt: 0, closeUncrossAt: 0, lastCloseAt: 0 };
     this.macro = meta.macro ?? createMacro();
+    // ältere Spielstände: neue Branchen (ab 0.25) bekommen eine neutrale Stimmung
+    for (const k of Object.keys(SECTORS)) { this.macro.sectorMood[k] ??= 0; if (this.macro.moodAvg) this.macro.moodAvg[k] ??= 0; }
     this.tickCount = 0;
     /** @type {Map<string, Map<string, {ts: number, order: any}>>} clientId → Antwort je Spieler (nur im Speicher) */
     this.orderClientIds = new Map();
@@ -158,6 +163,9 @@ export class Game {
     // Hebelprodukte des Emittenten (alte Spielstände: werden beim Laden erzeugt)
     this.derivs = new Derivs(this, meta.derivs);
     this.derivs.init();
+    // Marktsegmente und Indizes (alte Spielstände: werden beim Laden eingeteilt, Historie aus Tageskerzen zurückgerechnet)
+    this.indices = new Indices(this, meta.indices);
+    this.indices.init();
 
     // Orders wiederherstellen (Buch + bedingte Orders)
     for (const o of data.orders) {
@@ -234,7 +242,7 @@ export class Game {
       assets: { foreignRate: this.assets.foreignRate }, corp: this.corp.snapshot(), credit: this.credit.snapshot(), gov: this.gov.snapshot(),
       pol: this.pol.snapshot(), bat: this.bat.snapshot(), prog: this.prog.snapshot(),
       clubs: this.clubs.snapshot(), tour: this.tour.snapshot(), rivals: this.rivals.snapshot(), ipo: this.ipo.snapshot(), agm: this.agm.snapshot(), predict: this.predict.snapshot(), after: this.after.snapshot(), analyses: this.analyses.snapshot(), causes: this.causes.snapshot(), pop: this.pop.snapshot(),
-      ex: { nextCondId: this.ex.nextCondId, marketHaltLevel: this.ex.marketHaltLevel }, derivs: this.derivs.snapshot(),
+      ex: { nextCondId: this.ex.nextCondId, marketHaltLevel: this.ex.marketHaltLevel }, derivs: this.derivs.snapshot(), indices: this.indices.snapshot(),
     };
   }
 
@@ -704,6 +712,7 @@ export class Game {
       try { this.store.recordBar({ symbol: s.symbol, day: this.day, ts: now, o: s.open, h: s.high, l: s.low, c: s.close, v: s.volume }); } catch (e) { console.warn('[store]', e.message); }
     }
     this.ex.onDayClose();
+    try { this.indices.onClose(); } catch (e) { console.warn('[indizes]', e.message); }
     try { this.derivs.onClose(); } catch (e) { console.warn('[hebel]', e.message); }
     this.market.lastCloseAt = now;
     this.#setPhase('closed');
@@ -848,11 +857,11 @@ export class Game {
         const info = this.assets.info(s);
         return {
           symbol: s.symbol, name: s.name, kind: s.kind, sector: s.kind, last: s.last, prevClose: s.prevClose, open: s.open,
-          change: (s.last / s.prevClose - 1) * 100, high: s.high, low: s.low, volume: s.volume,
-          bid: s.book.bestBid(), ask: s.book.bestAsk(), mcap: null, vol: this.econ.volNow(s), pe: null,
-          divYield: s.kind === 'bond' ? s.coupon / 100 / (s.last / 100) : null, yield: info.yield ?? null, duration: info.duration ?? null,
+          change: rd((s.last / s.prevClose - 1) * 100, 3), high: s.high, low: s.low, volume: s.volume,
+          bid: s.book.bestBid(), ask: s.book.bestAsk(), mcap: null, vol: rd(this.econ.volNow(s), 3), pe: null,
+          divYield: s.kind === 'bond' ? rd(s.coupon / 100 / (s.last / 100), 5) : null, yield: rd(info.yield ?? null, 3), duration: rd(info.duration ?? null, 2),
           status: st, volaEndsAt: s.volaEndsAt || 0, indicative: s.indicative ?? null,
-          htb: this.ex.lendUtil(s) > 0.9, borrowRate: this.ex.lendRate(s), earningsIn: null, exDivIn: s.kind === 'bond' ? info.nextCouponIn : null,
+          htb: this.ex.lendUtil(s) > 0.9, borrowRate: rd(this.ex.lendRate(s), 4), earningsIn: null, exDivIn: s.kind === 'bond' ? info.nextCouponIn : null,
           allDay: !!s.allDay, noShort: !!s.noShort, close: s.close ?? null, eve: this.ex.eveningQuote(s),
           issuer: s.issuer ?? null, rating: s.issuer ? this.credit.ratingOf(s.issuer) : null,
         };
@@ -862,13 +871,14 @@ export class Game {
       return {
         kind: 'stock', corp,
         symbol: s.symbol, name: s.name, sector: s.sector, last: s.last, prevClose: s.prevClose, open: s.open,
-        change: (s.last / s.prevClose - 1) * 100, high: s.high, low: s.low, volume: s.volume,
-        bid: s.book.bestBid(), ask: s.book.bestAsk(), mcap: s.last * s.shares, vol: this.econ.volNow(s),
-        pe: eps > 0 ? s.last / eps : null, divYield: (s.fund.lastDividend * 4) / s.last,
+        change: rd((s.last / s.prevClose - 1) * 100, 3), high: s.high, low: s.low, volume: s.volume,
+        bid: s.book.bestBid(), ask: s.book.bestAsk(), mcap: Math.round(s.last * s.shares), vol: rd(this.econ.volNow(s), 3),
+        pe: eps > 0 ? rd(s.last / eps, 2) : null, divYield: rd((s.fund.lastDividend * 4) / s.last, 5),
         status: st, volaEndsAt: s.volaEndsAt || 0, indicative: s.indicative ?? null,
-        htb: this.ex.lendUtil(s) > 0.9, borrowRate: this.ex.lendRate(s),
+        htb: this.ex.lendUtil(s) > 0.9, borrowRate: rd(this.ex.lendRate(s), 4),
         earningsIn: s.fund.nextEarningsDay - this.day, exDivIn: s.fund.exDivDay ? s.fund.exDivDay - this.day : null,
         ipoDay: s.ipo?.day ?? null, close: s.close ?? null, eve: this.ex.eveningQuote(s), rating: this.credit.ratingOf(s.symbol),
+        seg: this.indices.segOf(s.symbol), turnover: Math.round(s.turnover ?? 0),
       };
     });
   }
@@ -879,7 +889,7 @@ export class Game {
 
   marketView() {
     return {
-      day: this.day, ...this.phaseView(), index: this.index(), tickers: this.tickers(), macro: this.econ.publicMacro(),
+      day: this.day, ...this.phaseView(), index: this.index(), indices: this.indices.view(), tickers: this.tickers(), macro: this.econ.publicMacro(),
       marketHaltLevel: this.ex.marketHaltLevel, season: { n: this.season.n, endsAt: this.season.endsAt, scenario: this.season.scenario ? { id: this.season.scenario.id, title: this.season.scenario.title, desc: this.season.scenario.desc } : null },
       politics: { coalition: this.gov.coalition ? this.gov.coalition.parties.map((id) => this.gov.party(id)?.short) : [], rating: this.gov.budget.rating, electionAt: this.gov.election?.done ? null : this.gov.election?.at ?? null, noConfidence: !!this.gov.noConf },
       reportingSeason: this.reportingSeason(),
@@ -934,6 +944,7 @@ export class Game {
       kind: 'stock', corporate: this.corp.view(symbol, pid),
       oilSens: SECTORS[s.sector].oil, gasSens: s.gasSens ?? SECTORS[s.sector].gas ?? 0, fxSens: SECTORS[s.sector].fx,
       ministry: MINISTRIES.find((m) => m.sectors.includes(s.sector))?.name ?? null,
+      seg: this.indices.segOf(symbol), liq: s.liq ?? 1, indexWeights: this.indices.weightsOf(symbol),
       credit: this.credit.companyView(s), outlook: this.econ.outlookView()?.find((o) => o.sector === s.sector) ?? null,
     };
   }

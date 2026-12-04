@@ -45,14 +45,26 @@ const PROFILES = {
   machinery:  { roe: 0.15, ebitdaK: 1.8, lev: 0.6,  cashK: 0.4, label: 'Maschinenbau' },
   defense:    { roe: 0.18, ebitdaK: 1.7, lev: 0.6,  cashK: 0.4, label: 'Rüstung (Staatsaufträge)', adj: -0.5 },
   space:      { roe: 0.1,  ebitdaK: 2.0, lev: 1.8,  cashK: 0.4, label: 'Raumfahrt' },
+  // ab Version 0.25 (neue Branchen)
+  telecom:    { roe: 0.1,  ebitdaK: 3.4, lev: 2.8,  cashK: 0.2, label: 'Telekom (Netze auf Kredit, stabile Erträge)', adj: -1.5 },
+  reit:       { roe: 0.05, ebitdaK: 2.2, lev: 6.5,  cashK: 0.2, label: 'Immobilien (hoher Fremdkapitalanteil)', adj: -4 },
+  logistics:  { roe: 0.13, ebitdaK: 2.6, lev: 1.6,  cashK: 0.3, label: 'Logistik (Flotten, Leasing)' },
+  chemicals:  { roe: 0.11, ebitdaK: 2.4, lev: 1.5,  cashK: 0.4, label: 'Chemie/Rohstoffe (anlagenintensiv)' },
+  media:      { roe: 0.12, ebitdaK: 2.0, lev: 1.4,  cashK: 0.4, label: 'Medien' },
+  clinic:     { roe: 0.08, ebitdaK: 2.8, lev: 2.6,  cashK: 0.3, label: 'Kliniken/Pflege (Immobilien, Personal)', adj: -1 },
+  medtech:    { roe: 0.17, ebitdaK: 1.7, lev: 0.8,  cashK: 0.5, label: 'Medizintechnik' },
+  regionalbank: { bank: true, roe: 0.07, eqT: 0.07, label: 'Regionalbank (Eigenkapitalquote)' },
 };
 const BY_SYMBOL = {
   NVLT: 'chips', QBIT: 'software', HLIO: 'utility', VOLT: 'auto', RHBK: 'bank', MEDX: 'pharma', KRMA: 'retail', STHL: 'steel',
   AEGS: 'defense', GRNH: 'hydrogen', PIXL: 'software', SNSR: 'chips', NRDW: 'utility', RADL: 'emobility', ZULF: 'supplier',
   HNSA: 'insurer', FNTX: 'fintech', BIOV: 'biotech', VITA: 'generics', BRAU: 'brewery', BAUW: 'construction', ROBO: 'machinery', ORBT: 'space',
 };
-const BY_SECTOR = { tech: 'chips', energy: 'utility', auto: 'auto', banks: 'bank', pharma: 'pharma', consumer: 'retail', industry: 'machinery', defense: 'defense' };
-export function profileOf(s) { return PROFILES[BY_SYMBOL[s.symbol] ?? BY_SECTOR[s.sector] ?? 'machinery']; }
+const BY_SECTOR = {
+  tech: 'chips', energy: 'utility', auto: 'auto', banks: 'bank', pharma: 'pharma', consumer: 'retail', industry: 'machinery', defense: 'defense',
+  realestate: 'reit', utilities: 'utility', telecom: 'telecom', logistics: 'logistics', media: 'media', materials: 'chemicals', health: 'clinic',
+};
+export function profileOf(s) { return PROFILES[BY_SYMBOL[s.symbol] ?? s.profile ?? BY_SECTOR[s.sector] ?? 'machinery'] ?? PROFILES.machinery; }
 
 // ---------------------------------------------------------------- Unternehmensanleihen
 // Konstante Restlaufzeit wie bei WIB2/WIB10 (Kurs in € je 100 € Nennwert, Kupon vierteljährlich, Stückzinsen im Kurs).
@@ -65,9 +77,12 @@ export const CORP_BONDS = [
   { symbol: 'BAUW6', issuer: 'BAUW', maturity: 6, coupon: 5.875, shares: 8e7, vol: 0.06, desc: 'Anleihe der Baukraft Werke AG, Restlaufzeit konstant 6 Jahre. Knapp unter „Investment Grade“ – reagiert auf Zinsen, Bauaufträge und das Rating.' },
   { symbol: 'RADL4', issuer: 'RADL', maturity: 4, coupon: 8.5, shares: 5e7, vol: 0.09, desc: 'Hochzinsanleihe der Radler Mobility SE, Restlaufzeit konstant 4 Jahre. Hoher Kupon für hohes Ausfallrisiko.', highYield: true },
   { symbol: 'GRNH5', issuer: 'GRNH', maturity: 5, coupon: 9.0, shares: 5e7, vol: 0.1, desc: 'Hochzinsanleihe der Grünhain Wasserstoff, Restlaufzeit konstant 5 Jahre. Das Unternehmen ist noch kaum profitabel – hoher Kupon, hohes Risiko.', highYield: true },
+  // ab Version 0.25: Anleihen zweier Mid Caps
+  { symbol: 'WOHN7', issuer: 'WOHN', maturity: 7, coupon: 5.25, shares: 8e7, vol: 0.07, desc: 'Anleihe der Wohnwerk Immobilien SE, Restlaufzeit konstant 7 Jahre. Hoch verschuldeter Vermieter – lange Laufzeit, stark zinsabhängig.' },
+  { symbol: 'WBTK8', issuer: 'WBTK', maturity: 8, coupon: 4.5, shares: 1e8, vol: 0.06, desc: 'Anleihe der Weitblick Telekom AG, Restlaufzeit konstant 8 Jahre. Stabile Erträge aus dem Netz, hohe Schulden.' },
 ].map((b) => ({ kind: 'bond', price: 100, pullDays: 0.5, misSd: b.highYield ? 0.008 : 0.004, name: `${b.issuer}-Anleihe ${b.maturity} J.`, ...b }));
 // Anzeigenamen der Anleihen: „Novalith-Anleihe 5 J.“
-const ISSUER_SHORT = { NVLT: 'Novalith', RHBK: 'Rheinbank', HLIO: 'Helion', VOLT: 'Voltwerk', BAUW: 'Baukraft', RADL: 'Radler', GRNH: 'Grünhain' };
+const ISSUER_SHORT = { NVLT: 'Novalith', RHBK: 'Rheinbank', HLIO: 'Helion', VOLT: 'Voltwerk', BAUW: 'Baukraft', RADL: 'Radler', GRNH: 'Grünhain', WOHN: 'Wohnwerk', WBTK: 'Weitblick' };
 for (const b of CORP_BONDS) b.name = `${ISSUER_SHORT[b.issuer] ?? b.issuer}-Anleihe ${b.maturity} J.`;
 
 // ---------------------------------------------------------------- Bilanz anlegen

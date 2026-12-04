@@ -14,7 +14,8 @@ const TIFS = new Set(['day', 'gtc', 'gtd', 'ioc', 'fok']);
 export const COND_LABEL = { stop: 'Stop-Loss', stoplimit: 'Stop-Limit', takeprofit: 'Take-Profit', trailing: 'Trailing-Stop' };
 export const isBot = (id) => typeof id === 'string' && id.startsWith('bot:');
 /** Markttiefe in € als Maßstab für den Kursimpuls */
-export const depthNotional = (s) => Math.max(2e5, s.price * s.shares * 2e-5);
+// Markttiefe (€) für den Market Impact; Small Caps (s.liq < 1) sind dünner – dieselbe Order bewegt den Kurs stärker
+export const depthNotional = (s) => Math.max(2e5 * (s.liq ?? 1), s.price * s.shares * 2e-5);
 
 export const publicOrder = (o) => ({
   id: o.id, symbol: o.symbol, side: o.side, type: o.type, price: o.price, qty: o.qty, filled: o.filled, ts: o.ts,
@@ -163,9 +164,11 @@ export class Exchange {
     const after = this.g.afterHours();
     if (!after || s.allDay) return null;
     const mid = s.fair * Math.exp(s.eveImp ?? 0);
-    const half = this.cfg.eveningSpread * (1 + 2 * this.g.econ.volNow(s)) * (after === 'weekend' ? 1.5 : 1);
+    // Small Caps (s.liq < 1): breitere Spanne und kleinere Höchststückzahl beim Market Maker
+    const liq = s.liq ?? 1;
+    const half = this.cfg.eveningSpread * (1 + 2 * this.g.econ.volNow(s)) * (after === 'weekend' ? 1.5 : 1) / Math.sqrt(liq);
     const bid = roundTick(mid * (1 - half)), ask = Math.max(roundTick(mid * (1 + half)), bid + 0.01);
-    return { bid, ask, mid: roundTick(mid), maxQty: Math.max(1, Math.floor(this.cfg.eveningMaxOrder / ask)), venue: after };
+    return { bid, ask, mid: roundTick(mid), maxQty: Math.max(1, Math.floor((this.cfg.eveningMaxOrder * liq) / ask)), venue: after };
   }
 
   /** Order im Abendhandel: sofort gegen den Market Maker (oder gar nicht) */

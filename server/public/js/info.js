@@ -17,6 +17,36 @@ const KIND = {
   expiry: ['hourglass', 'Fälligkeit Optionsschein'],
 };
 let newsTab = 'news';
+let idxSel = 'WIBOALL', idxDet = null;
+
+/** Aktienindizes: Übersicht aller Indizes, Verlauf und Bestandteile des gewählten */
+function indicesHtml() {
+  const list = S.market?.indices ?? [];
+  const d = idxDet?.id === idxSel ? idxDet : null;
+  const live = list.find((x) => x.id === idxSel);
+  const segName = { WIBO10: 'Leitindex: die 10 größten Werte', WIBOMID: 'die 20 nächstgrößeren Aktien', WIBOSMALL: 'alle übrigen Aktien', WIBOALL: 'alle Aktien' };
+  return `<div class="scroll-x"><table class="idx-tbl"><thead><tr><th>${gl('Aktienindex')}</th><th class="idx-what">Umfasst</th><th class="num">Stand</th><th class="num">Heute</th></tr></thead><tbody>
+    ${list.map((x) => `<tr${x.id === idxSel ? ' class="sel"' : ''}><td><button type="button" class="linkish" data-act="idxSel" data-id="${esc(x.id)}" aria-pressed="${x.id === idxSel}">${esc(x.name)}</button></td><td class="muted small idx-what">${esc(segName[x.id] ?? '')}</td><td class="num"><b>${num(x.value, 2)}</b></td><td class="num">${chg(x.change ?? 0)}</td></tr>`).join('')}</tbody></table></div>
+    ${d ? `<h3 class="h4">${esc(d.name)} <span class="muted small">${num(live?.value ?? d.value, 2)} ${chg(live?.change ?? d.change ?? 0)}</span></h3>
+      <p class="small">${esc(d.desc ?? '')}${d.nextReviewIn !== null && d.nextReviewIn !== undefined ? ` Nächste ${gl('Indexüberprüfung')} in ${int(d.nextReviewIn)} ${d.nextReviewIn === 1 ? 'Handelstag' : 'Handelstagen'}.` : ''}</p>
+      <div class="chart-wrap mini"><canvas id="idxChart" role="img" aria-label="Verlauf ${esc(d.name)} (Tagesschlusskurse)"></canvas></div>
+      ${d.changes?.length && d.id !== 'WIBO10' ? `<p class="small muted">Letzte Wechsel: ${d.changes.map((c) => `Tag ${int(c.day)}: ${[...c.up.map((s) => `${esc(s)} in den WIBO-Mid`), ...c.down.map((s) => `${esc(s)} in den WIBO-Small`)].join(', ')}`).join(' · ')}</p>` : ''}
+      <h3 class="h4">Bestandteile (${int(d.members.length)})</h3>
+      <ul class="idx-members">${d.members.map((m) => `<li><button type="button" class="linkish sym-tag" data-act="sym" data-sym="${esc(m.symbol)}">${logo(m.symbol, { size: 18 })}${esc(m.symbol)}</button><span class="muted small ellip">${esc(m.name)}</span><b class="num">${num(m.weight * 100, 1)}\u00a0%</b></li>`).join('')}</ul>`
+    : '<p class="muted">Lade Index …</p>'}`;
+}
+async function loadIndex(id) {
+  idxSel = id;
+  try { idxDet = (await request('indexDetail', { id })).index; } catch (e) { toast(e.message, 'err'); }
+  if (S.view === 'news' && newsTab === 'indices') renderNews();
+}
+function paintIndex() {
+  const d = idxDet;
+  if (!d || d.id !== idxSel) return;
+  paint($('#idxChart'), lineChart([{ name: d.name, points: (d.hist ?? []).map((x) => ({ x: x.day, y: x.v })) }], {
+    xFmt: (x) => `Tag ${x}`, yFmt: (v) => num(v, 0), empty: 'Verlauf entsteht mit den nächsten Handelstagen', hoverFmt: (p) => `Tag ${p.x}: ${num(p.y, 2)}`,
+  }));
+}
 
 function calendarHtml(cal) {
   if (!cal) return '<p class="muted">Lade Kalender …</p>';
@@ -128,7 +158,7 @@ function briefingHtml(b) {
   const gvb = b.government;
   return `${scenarioHtml(b.scenario)}
     ${gvb ? `<p class="gov-line">${icon('parliament')} Regierung <b>${esc(gvb.coalition?.parties?.map((id) => S.government?.parties?.find((p) => p.id === id)?.short ?? id.toUpperCase()).join('/') ?? 'ohne Mehrheit')}</b>${gvb.coalition?.head ? ` (Regierungschef/in ${esc(gvb.coalition.head)})` : ''} · ${gl('Rating')} <b>${esc(gvb.rating ?? '–')}</b>${gvb.election ? ` · Wahl ${when(gvb.election)}` : ''}</p>` : ''}
-    <p class="lead">${esc(b.phaseText)} · WIBO-10 <b class="num">${num(b.index?.value, 0)}</b> ${chg(b.index?.change ?? 0)}${b.reportingSeason ? ' · <span class="badge-s earn">Berichtssaison</span>' : ''}</p>
+    <p class="lead">${esc(b.phaseText)} · WIBO-10 <b class="num">${num(b.index?.value, 0)}</b> ${chg(b.index?.change ?? 0)}${(S.market?.indices ?? []).filter((x) => x.id !== 'WIBO10').map((x) => ` · ${esc(x.name)} <b class="num">${num(x.value, 0)}</b> ${chg(x.change ?? 0)}`).join('')}${b.reportingSeason ? ' · <span class="badge-s earn">Berichtssaison</span>' : ''}</p>
     ${b.holdings?.length ? `<h3 class="h4">Deine Positionen</h3><div class="scroll-x"><table class="brief-pos"><thead><tr><th>Wert</th><th class="num">Stück</th><th class="num">Kurs</th><th class="num">Vortag</th><th class="num">Indikativ</th><th class="num">Änd.</th></tr></thead><tbody>
       ${b.holdings.map((h) => `<tr><td><button type="button" class="linkish sym-tag" data-act="sym" data-sym="${esc(h.symbol)}">${logo(h.symbol, { size: 18 })}${esc(h.symbol)}</button></td><td class="num">${int(h.qty)}</td><td class="num">${num(h.last)}</td><td class="num">${num(h.prevClose)}</td><td class="num">${h.indicative ? num(h.indicative) : '–'}</td><td class="num">${chg(h.indicative ? (h.indicative / h.prevClose - 1) * 100 : h.change)}</td></tr>`).join('')}</tbody></table></div>`
       : (loggedIn() ? '<p class="muted">Keine offenen Positionen.</p>' : '')}
@@ -300,16 +330,18 @@ function casesHtml() {
 }
 
 function renderNews() {
-  const tabs = { news: 'Nachrichten', events: 'Ereignisse', macro: 'Konjunktur & Zinsen', cases: 'Börsenaufsicht (WiBaFin)' };
+  const tabs = { news: 'Nachrichten', events: 'Ereignisse', indices: 'Aktienindizes', macro: 'Konjunktur & Zinsen', cases: 'Börsenaufsicht (WiBaFin)' };
   let body = '';
   if (newsTab === 'news') body = newsList(S.news, 'Noch keine Nachrichten.');
   else if (newsTab === 'events') body = eventsHtml();
   else if (newsTab === 'macro') body = macroHtml(S.market?.macro);
+  else if (newsTab === 'indices') body = indicesHtml();
   else body = casesHtml();
   patch($('#v-news'), `<div class="page"><div class="card">
     <div class="tabs" role="tablist" aria-label="Nachrichten">${Object.entries(tabs).map(([k, v]) => `<button type="button" role="tab" data-act="newsTab" data-tab="${k}" data-k="nt-${k}" aria-selected="${k === newsTab}">${esc(v)}</button>`).join('')}</div>
     <div class="body" role="tabpanel">${body}</div></div></div>`);
   if (newsTab === 'macro') paintMacro(S.market?.macro);
+  if (newsTab === 'indices') paintIndex();
 }
 
 export function initInfo() {
@@ -327,8 +359,10 @@ export function initInfo() {
       try { await request('predictTip', { id: a.dataset.id, choice: a.dataset.c }); toast(`Tipp abgegeben: „${label}“ – bis zum Stichtag änderbar.`, 'ok', { title: 'Tippspiel' }); } catch (err) { toast(err.message, 'err'); }
       loadPredict();
     }
+    else if (a.dataset.act === 'idxSel') loadIndex(a.dataset.id);
     else if (a.dataset.act === 'newsTab') {
       newsTab = a.dataset.tab;
+      if (newsTab === 'indices') loadIndex(idxSel);
       if (newsTab === 'cases') { try { S.cases = (await request('regulator')).cases; } catch (err) { toast(err.message, 'err'); } }
       renderNews();
     }
@@ -364,8 +398,10 @@ export function initInfo() {
     loadIpo();
   });
   sub('news events', () => { if (S.view === 'news' && newsTab !== 'macro') renderNews(); });
-  sub('market', () => { if (S.view === 'news' && newsTab === 'macro') renderNews(); });
+  sub('market', () => { if (S.view === 'news' && (newsTab === 'macro' || newsTab === 'indices')) renderNews(); });
 }
 export const showTermine = () => { renderTermine(); loadTermine(); };
 export const showNews = renderNews;
+/** Von außen (Marktliste) direkt die Indexansicht öffnen */
+export function showIndex(id) { newsTab = 'indices'; loadIndex(id); renderNews(); }
 export { macroHtml };

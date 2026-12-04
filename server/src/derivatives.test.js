@@ -318,7 +318,11 @@ test('Saisonende: alles zum Geldkurs ausgebucht, danach leeres Depot', async () 
   const { g } = ctx;
   const a = await player(g, 'Saisonschluss');
   toContinuous(ctx);
+  // WIBC läuft rund um die Uhr: bis zur Handelszeit können alle Short-Turbos ausgeknockt sein – dann wie beim
+  // nächsten Tageswechsel neue Turbos auflegen (vorher gelegentlich undefined → Test schlug zufällig fehl)
+  if (!prods(g, 'WIBC', 'short').length) g.derivs.issue({ warrants: false });
   const c = prods(g, IDX, 'call')[3], t = prods(g, 'WIBC', 'short')[0];
+  assert.ok(c && t, 'Optionsschein und Short-Turbo vorhanden');
   g.placeDeriv(a, { id: c.id, side: 'buy', qty: 300, ack: true });
   g.placeDeriv(a, { id: t.id, side: 'buy', qty: 100 });
   const expect = a.cash + 300 * g.derivs.quote(c).bid + 100 * g.derivs.quote(t).bid;

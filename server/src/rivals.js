@@ -385,7 +385,7 @@ export class Rivals {
   }
 
   #income(p, c, ctx) {
-    const stocks = this.#universe(ctx).filter((s) => ['pharma', 'consumer', 'banks', 'energy', 'industry'].includes(s.sector))
+    const stocks = this.#universe(ctx).filter((s) => ['pharma', 'consumer', 'banks', 'energy', 'industry', 'utilities', 'telecom', 'realestate'].includes(s.sector))
       .map((s) => ({ s, y: ((s.fund?.lastDividend ?? 0) * 4) / s.last })).sort((a, b) => b.y - a.y);
     const want = stocks.slice(0, 4);
     for (const { s } of want) if (!this.#posQty(ctx, s.symbol)) { this.#target(p, c, ctx, s, this.#sizeFor(ctx, s, c.weight)); return; }
@@ -497,7 +497,8 @@ export class Rivals {
   }
 
   #index(p, c, ctx) {
-    const stocks = this.#universe(ctx);
+    // Index-Rivale: Leitindex und Mid Caps gleich gewichtet (Small Caps sind ihm zu illiquide), im Battle alle erlaubten Werte
+    const stocks = this.#universe(ctx).filter((s) => ctx.rules.symbols || this.g.indices?.segOf(s.symbol) !== 'small');
     const bonds = ctx.rules.symbols ? [] : this.#universe(ctx, ['bond']).filter((b) => !b.issuer).slice(-1);
     const w = (0.85 / Math.max(1, stocks.length));
     // eine Abweichung pro Entscheidung ausgleichen – das reicht

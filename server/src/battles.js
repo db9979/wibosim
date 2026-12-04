@@ -1,12 +1,13 @@
 // Battles: Herausforderungen, Schnell-Battle per Elo-Warteschlange (mit Index-Bot als Ersatz),
 // Revanche, Live-Verlauf, Zuschauen. Modi: Hauptdepot, Arena, Nur Long, 3 Aktien.
 import { uid } from './util.js';
+import { pickThree } from './indices.js';
 
 export const BATTLE_MODES = {
   classic:  { name: 'Klassisch', desc: 'Prozentuale Entwicklung des Hauptdepots' },
   arena:    { name: 'Arena',     desc: 'Eigenes Battle-Depot mit gleichem Startkapital, alles erlaubt' },
   longonly: { name: 'Nur Long',  desc: 'Eigenes Battle-Depot, keine Leerverkäufe' },
-  picks:    { name: '3 Aktien',  desc: 'Eigenes Battle-Depot, nur drei zufällig gezogene Aktien handelbar' },
+  picks:    { name: '3 Aktien',  desc: 'Eigenes Battle-Depot, nur drei zufällig gezogene Aktien handelbar (je eine aus Leitindex, Mid und Small Caps)' },
 };
 const BOT_ID = 'bot:index';
 const BOT_NAME = 'Indexfonds-Bot';
@@ -150,7 +151,8 @@ export class Battles {
     } else {
       const rules = {};
       if (mode === 'longonly') rules.noShort = true;
-      if (mode === 'picks') rules.symbols = [...g.stocks.values()].filter((s) => s.kind === 'stock').map((s) => s.symbol).sort(() => Math.random() - 0.5).slice(0, 3);
+      // je eine Aktie aus Leitindex, Mid und Small Caps (indices.js)
+      if (mode === 'picks') rules.symbols = pickThree([...g.stocks.values()].filter((s) => s.kind === 'stock'), (sym) => g.indices?.segOf(sym) ?? 'large');
       for (const [pl, key] of [[a, 'aAcc'], [b, 'bAcc']]) {
         if (pl.id === BOT_ID) continue;
         const acc = {

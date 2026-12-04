@@ -41,11 +41,11 @@ test('Bilanz und Rating: jede Aktie hat Bilanz und Note, Branchenprofile sind pl
   assert.ok(Math.max(...energy) > 2.5, `Versorger hoch verschuldet (${energy.map((x) => x.toFixed(1))})`);
   const bank = stocks(g).find((s) => s.fund.bs.bank);
   assert.ok(bank && metrics(bank).eqRatio > 0.03 && metrics(bank).eqRatio < 0.12, 'Bank mit Eigenkapitalquote');
-  // Unternehmensanleihen: 6–8 Stück, davon 1–2 Hochzins
+  // Unternehmensanleihen: 6–10 Stück (ab 0.25 zwei mehr: Wohnwerk, Weitblick), davon 1–3 Hochzins
   const cb = corpBonds(g);
-  assert.ok(cb.length >= 6 && cb.length <= 8, `${cb.length} Unternehmensanleihen`);
+  assert.ok(cb.length >= 6 && cb.length <= 10, `${cb.length} Unternehmensanleihen`);
   const hy = cb.filter((b) => isHighYield(g.credit.notch(b.issuer)));
-  assert.ok(hy.length >= 1 && hy.length <= 3, `${hy.length} Hochzinsanleihen`);
+  assert.ok(hy.length >= 1 && hy.length <= 4, `${hy.length} Hochzinsanleihen`);
   assert.equal(cb.length, CORP_BONDS.length);
   for (const b of cb) {
     assert.ok(Math.abs(b.last - 100) < 12, `${b.symbol}: Startkurs nahe pari (${b.last})`);

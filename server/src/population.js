@@ -6,7 +6,7 @@
 //                                                          → Proteste und Streiks (Kursdruck in der Branche, Zugeständnisse)
 // Optional schätzt ein Sprachmodell bei Spielervorlagen, wen ein Gesetz trifft, und formuliert Bürgerstimmen.
 // Das Sprachmodell liefert nur Einschätzung und Text – alle Zahlen sind begrenzt und werden mit den Regeln gemischt.
-import { TREND_GDP } from './world.js';
+import { TREND_GDP, SECTORS } from './world.js';
 import { clamp, rnd, uid } from './util.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -45,9 +45,20 @@ const LAW_GROUPS = {
   gasstore: { land: 0.02, rente: 0.02, unter: -0.03 },
   export:  { arbeit: 0.06, unter: 0.08, land: 0.02 },
   wealth:  { arbeit: 0.1, jung: 0.08, unter: -0.25, rente: -0.02 },
+  rentcap: { jung: 0.2, arbeit: 0.12, rente: 0.06, unter: -0.12, land: -0.02 },
+  housing: { jung: 0.15, arbeit: 0.08, unter: 0.06, land: -0.04 },
+  fiber:   { land: 0.15, jung: 0.08, unter: 0.06 },
+  toll:    { jung: 0.06, land: -0.12, unter: -0.1, arbeit: -0.03 },
+  adban:   { rente: 0.04, unter: -0.06, jung: -0.04 },
+  chemreg: { jung: 0.1, land: 0.04, arbeit: -0.06, unter: -0.08 },
+  care:    { rente: 0.22, arbeit: 0.08, jung: 0.02 },
+  heatnet: { jung: 0.1, rente: -0.04, land: -0.06, unter: 0.02 },
 };
 /** Beschäftigungswirkung je Branche (wie stark Gewinne einer Branche Jobs bedeuten) */
-const JOBS = { industry: 1, auto: 1, consumer: 0.8, energy: 0.6, tech: 0.5, pharma: 0.4, defense: 0.4, banks: 0.3 };
+const JOBS = {
+  industry: 1, auto: 1, consumer: 0.8, energy: 0.6, tech: 0.5, pharma: 0.4, defense: 0.4, banks: 0.3,
+  logistics: 0.8, health: 0.7, materials: 0.6, utilities: 0.4, telecom: 0.4, media: 0.3, realestate: 0.2,
+};
 
 const CITIES = ['Wiborg', 'Nordhafen', 'Talheim', 'Brückstedt', 'Lindau am See', 'Oberwald', 'Kesselbach', 'Rotenmoor'];
 const VOICES = {
@@ -375,7 +386,7 @@ JSON: {"groups": {"arbeit": 0, "rente": 0, "unter": 0, "jung": 0, "land": 0}, "r
       const s = this.g.stocks.get(sym);
       if (s && JOBS[s.sector] >= 0.6 && eff < w) { w = eff; worst = s.sector; }
     }
-    return worst ?? pick(['industry', 'auto', 'consumer', 'energy']);
+    return worst ?? pick(['industry', 'auto', 'consumer', 'energy', 'logistics', 'health']);
   }
 
   #strikesEnd() {
@@ -427,4 +438,4 @@ JSON: {"groups": {"arbeit": 0, "rente": 0, "unter": 0, "jung": 0, "land": 0}, "r
   }
 }
 
-const SECTOR_NAMES = { tech: 'Technologie', energy: 'Energie', auto: 'Automobil', banks: 'Banken', pharma: 'Pharma', consumer: 'Konsum', industry: 'Industrie', defense: 'Verteidigung' };
+const SECTOR_NAMES = Object.fromEntries(Object.entries(SECTORS).map(([k, v]) => [k, v.name]));

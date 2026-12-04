@@ -58,6 +58,21 @@ export const SIM_TEMPLATES = [
   // Rüstung
   ['Verteidigungsbündnis beschließt höhere Rüstungsausgaben', 1, 'defense'],
   ['Abrüstungsabkommen: Regierungen kürzen Rüstungsausgaben', -1, 'defense'],
+  // ab Version 0.25: neue Branchen
+  ['Immobilienpreise ziehen wieder an – Vermieter melden Rekordnachfrage', 1, 'realestate'],
+  ['Immobilienpreise fallen weiter – Vermieter müssen Werte abschreiben', -1, 'realestate'],
+  ['Netzagentur erlaubt Stadtwerken höhere Netzentgelte', 1, 'utilities'],
+  ['Netzagentur kürzt Netzentgelte der Stadtwerke', -1, 'utilities'],
+  ['Mobilfunkanbieter gewinnen Millionen neue Kunden', 1, 'telecom'],
+  ['Mobilfunkanbieter verlieren Millionen Kunden', -1, 'telecom'],
+  ['Spediteure melden volle Auftragsbücher – Frachtmengen auf Rekordniveau', 1, 'logistics'],
+  ['Spediteure melden leere Lkw – Frachtmengen auf Tiefstand', -1, 'logistics'],
+  ['Werbemarkt boomt: Fernsehsender melden Rekordbuchungen', 1, 'media'],
+  ['Werbemarkt bricht ein: Fernsehsender melden Stornierungen', -1, 'media'],
+  ['Chemieindustrie hebt Prognose an – Anlagen wieder voll ausgelastet', 1, 'materials'],
+  ['Chemieindustrie senkt Prognose – Anlagen nur halb ausgelastet', -1, 'materials'],
+  ['Krankenkassen erhöhen Vergütung für Kliniken und Pflegeheime', 1, 'health'],
+  ['Krankenkassen kürzen Vergütung für Kliniken und Pflegeheime', -1, 'health'],
   // Gesamtwirtschaft
   ['Konjunktur: Wiborien-Klimaindex fällt den dritten Monat in Folge', -1, null],
   ['Konjunktur: Wiborien-Klimaindex steigt den dritten Monat in Folge', 1, null],

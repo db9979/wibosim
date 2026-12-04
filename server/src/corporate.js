@@ -10,7 +10,12 @@ import { rnd, clamp, fmt, uid, r2 } from './util.js';
 const AUTHORITY = 'Wettbewerbsamt Wiborien';
 // Wertschöpfungsketten für Übernahmen (wer kauft wen bevorzugt)
 const MIN_SIZE = 2;   // Bieter mindestens doppelt so groß (Börsenwert) wie das Ziel
-const ADJACENT = { auto: ['industry', 'tech'], industry: ['auto', 'energy', 'defense'], energy: ['industry'], tech: ['tech', 'industry'], pharma: ['pharma'], banks: ['banks'], consumer: ['consumer'], defense: ['industry', 'tech'] };
+export const ADJACENT = {
+  auto: ['industry', 'tech'], industry: ['auto', 'energy', 'defense', 'materials'], energy: ['industry', 'utilities'], tech: ['tech', 'industry', 'telecom'], pharma: ['pharma', 'health'],
+  banks: ['banks', 'realestate'], consumer: ['consumer', 'media'], defense: ['industry', 'tech'],
+  realestate: ['realestate'], utilities: ['utilities', 'energy'], telecom: ['telecom', 'media'], logistics: ['logistics', 'consumer'], media: ['media'],
+  materials: ['materials', 'energy'], health: ['health', 'pharma'],
+};
 
 export class Corporate {
   constructor(g, saved) {

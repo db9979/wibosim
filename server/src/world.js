@@ -17,6 +17,19 @@ export const SECTORS = {
   consumer: { name: 'Konsum',       rateEps: -0.01, gdpSens: 0.9, pe: 16, payout: 0.50, pricing: 0.5, cost: 0.7, oil: -0.08, gas: -0.03, fx: -0.10 },
   industry: { name: 'Industrie',    rateEps: -0.01, gdpSens: 1.3, pe: 14, payout: 0.45, pricing: 0.5, cost: 0.8, oil: -0.12, gas: -0.06, fx: 0.20 },
   defense:  { name: 'Verteidigung', rateEps: 0,     gdpSens: 0.2, pe: 22, payout: 0.35, pricing: 0.8, cost: 0.4, oil: 0, gas: 0,     fx: 0.05 },
+  // ab Version 0.25: weitere Branchen für Mid und Small Caps
+  // Immobilien: Mieten steigen mit der Inflation (Indexmieten), Zinsen drücken Bewertung und Finanzierung stark
+  realestate: { name: 'Immobilien',  rateEps: -0.05, gdpSens: 0.6, pe: 16, payout: 0.70, pricing: 0.7, cost: 0.4, oil: 0, gas: -0.01, fx: -0.02 },
+  // Versorger: Wasser, Wärme, Stadtwerke – regulierte, stabile Erträge, zinsabhängig wie Anleihen
+  utilities:  { name: 'Versorger',   rateEps: -0.02, gdpSens: 0.3, pe: 15, payout: 0.70, pricing: 0.8, cost: 0.5, oil: 0, gas: 0.02,  fx: -0.02 },
+  telecom:    { name: 'Telekommunikation', rateEps: -0.01, gdpSens: 0.4, pe: 15, payout: 0.65, pricing: 0.5, cost: 0.3, oil: 0, gas: -0.01, fx: 0 },
+  // Logistik: Treibstoff ist der größte Kostenblock, Welthandel und Konjunktur bestimmen die Mengen
+  logistics:  { name: 'Logistik & Transport', rateEps: -0.01, gdpSens: 1.3, pe: 13, payout: 0.40, pricing: 0.6, cost: 0.7, oil: -0.18, gas: -0.02, fx: 0.10 },
+  media:      { name: 'Medien & Unterhaltung', rateEps: 0, gdpSens: 1.1, pe: 18, payout: 0.40, pricing: 0.4, cost: 0.4, oil: 0, gas: 0, fx: 0 },
+  // Chemie & Rohstoffe: energieintensiv (Gas als Rohstoff und Energie), stark exportabhängig
+  materials:  { name: 'Chemie & Rohstoffe', rateEps: -0.01, gdpSens: 1.4, pe: 11, payout: 0.50, pricing: 0.7, cost: 0.8, oil: -0.08, gas: -0.12, fx: 0.20 },
+  // Gesundheit: Kliniken, Pflege, Medizintechnik und Labore – wenig konjunkturabhängig, Löhne als Kostenblock
+  health:     { name: 'Gesundheit',  rateEps: -0.01, gdpSens: 0.3, pe: 20, payout: 0.35, pricing: 0.6, cost: 0.5, oil: -0.01, gas: -0.01, fx: 0.08 },
 };
 
 export const COMPANIES = [
@@ -68,6 +81,82 @@ export const COMPANIES = [
     desc: 'Industrieroboter und Fabrikautomatisierung.', founded: 1986, hq: 'Augsburg', employees: 8800 },
   { symbol: 'ORBT', name: 'Orbitum Raumfahrt AG',   sector: 'defense',  price: 64.0,  shares: 1.4e8, vol: 0.40, growth: 0.16, payout: 0.1,
     desc: 'Satelliten, Trägerraketen und Bodenstationen für Staat und Wirtschaft.', founded: 2001, hq: 'Bremen', employees: 4200 },
+  // ab Version 0.25: Mid Caps · liq: Liquidität (Markttiefe und Spanne des Market Makers, 1 = Standardwert) · profile: Bilanzprofil (credit.js)
+  { symbol: 'WBTK', name: 'Weitblick Telekom AG',     sector: 'telecom',    price: 18.4,  shares: 7.0e8, vol: 0.21, growth: 0.03, payout: 0.75, liq: 0.95, profile: 'telecom',
+    desc: 'Mobilfunk- und Festnetzanbieter mit eigenem Glasfasernetz; verlässliche Dividende, hohe Schulden.', founded: 1995, hq: 'Bonn', employees: 24000 },
+  { symbol: 'WOHN', name: 'Wohnwerk Immobilien SE',   sector: 'realestate', price: 42.0,  shares: 2.8e8, vol: 0.25, growth: 0.03, payout: 0.75, liq: 0.9, profile: 'reit',
+    desc: 'Vermietet rund 160 000 Wohnungen in Ballungsräumen; Mieten steigen mit, Zinsen belasten.', founded: 2001, hq: 'Bochum', employees: 6800 },
+  { symbol: 'STWK', name: 'Stadtwerke Verbund AG',    sector: 'utilities',  price: 29.5,  shares: 3.6e8, vol: 0.17, growth: 0.025, payout: 0.75, liq: 0.9, profile: 'utility',
+    desc: 'Zusammenschluss kommunaler Versorger: Strom- und Wärmenetze, Wasser und Gaskraftwerke.', founded: 1999, hq: 'Hannover', employees: 15500 },
+  { symbol: 'FRHT', name: 'Frachtwerk Logistik AG',   sector: 'logistics',  price: 64.0,  shares: 1.6e8, vol: 0.29, growth: 0.05, liq: 0.85, profile: 'logistics',
+    desc: 'Kontraktlogistik, Lkw-Flotte und Containerterminals; spürt Welthandel und Dieselpreis sofort.', founded: 1953, hq: 'Hamburg', employees: 47000 },
+  { symbol: 'CHMX', name: 'Chemiepark Rheinau AG',    sector: 'materials',  price: 52.8,  shares: 2.2e8, vol: 0.28, growth: 0.03, gasSens: -0.18, liq: 0.85, profile: 'chemicals',
+    desc: 'Grundstoff- und Spezialchemie im Verbundstandort; Erdgas ist Rohstoff und größter Kostenblock.', founded: 1888, hq: 'Ludwigshafen', employees: 36000 },
+  { symbol: 'HLWK', name: 'Heilwerk Kliniken AG',     sector: 'health',     price: 38.2,  shares: 2.1e8, vol: 0.2,  growth: 0.05, payout: 0.4, liq: 0.85, profile: 'clinic',
+    desc: 'Betreibt 85 Krankenhäuser und Reha-Kliniken; Fallpauschalen und Personalkosten bestimmen die Marge.', founded: 1984, hq: 'Kassel', employees: 58000 },
+  { symbol: 'AURM', name: 'Aurum Medien Gruppe',      sector: 'media',      price: 24.6,  shares: 2.4e8, vol: 0.32, growth: 0.04, liq: 0.8, profile: 'media',
+    desc: 'Fernsehsender, Radio und Werbevermarktung; die Werbeumsätze folgen der Konjunktur.', founded: 1987, hq: 'Köln', employees: 9300 },
+  { symbol: 'FNMD', name: 'Feinmed Instrumente SE',   sector: 'health',     price: 118.0, shares: 6.5e7, vol: 0.26, growth: 0.09, payout: 0.3, liq: 0.8, profile: 'medtech',
+    desc: 'Medizintechnik: Operationsroboter, Endoskope und Einwegbesteck für Kliniken weltweit.', founded: 1962, hq: 'Tuttlingen', employees: 11200 },
+  { symbol: 'FLDK', name: 'Feldkraft Agrarchemie AG', sector: 'materials',  price: 33.0,  shares: 1.5e8, vol: 0.3,  growth: 0.04, gasSens: -0.12, liq: 0.8, profile: 'chemicals',
+    desc: 'Dünger, Saatgut und Pflanzenschutz; Dünger braucht viel Erdgas, die Ernte bestimmt die Nachfrage.', founded: 1921, hq: 'Halle (Saale)', employees: 8900 },
+  // ab Version 0.25: Small Caps – weniger liquide (breitere Spannen, dünneres Orderbuch), schwankungsfreudiger
+  { symbol: 'BSTX', name: 'Bastionix Sicherheitssoftware AG', sector: 'tech', price: 14.2, shares: 9.0e7, vol: 0.5, growth: 0.22, payout: 0, liq: 0.6, profile: 'software',
+    desc: 'Schutz vor Hackerangriffen für Mittelstand und Behörden; wächst schnell, verdient noch wenig.', founded: 2013, hq: 'Darmstadt', employees: 950 },
+  { symbol: 'PLTN', name: 'Platinenbau Erzgebirge AG', sector: 'tech',      price: 8.65,  shares: 1.1e8, vol: 0.46, growth: 0.12, payout: 0.1, liq: 0.55, profile: 'chips',
+    desc: 'Leiterplatten und Baugruppen für Autos, Maschinen und Medizingeräte – Auftragsfertiger mit dünnen Margen.', founded: 1991, hq: 'Chemnitz', employees: 3100 },
+  { symbol: 'WLLE', name: 'Wellenreich Funk AG',      sector: 'telecom',    price: 6.4,   shares: 2.3e8, vol: 0.28, growth: 0.04, payout: 0.6, liq: 0.6, profile: 'telecom',
+    desc: 'Regionaler Kabelnetzbetreiber: Internet, Fernsehen und Telefon für 1,8 Mio. Haushalte.', founded: 1997, hq: 'Kiel', employees: 2400 },
+  { symbol: 'GLSF', name: 'Glasfaser Hügelland AG',   sector: 'telecom',    price: 11.8,  shares: 1.4e8, vol: 0.37, growth: 0.14, payout: 0.1, liq: 0.55, profile: 'telecom',
+    desc: 'Baut Glasfaseranschlüsse auf dem Land; investiert viel auf Kredit, profitiert von Förderprogrammen.', founded: 2015, hq: 'Fulda', employees: 1300 },
+  { symbol: 'QRTR', name: 'Quartierbau Wohnen AG',    sector: 'realestate', price: 17.3,  shares: 8.0e7, vol: 0.33, growth: 0.03, payout: 0.7, liq: 0.55, profile: 'reit',
+    desc: 'Entwickelt und vermietet Stadtquartiere; Neubau lohnt nur bei niedrigen Bauzinsen.', founded: 2006, hq: 'Leipzig', employees: 720 },
+  { symbol: 'HALW', name: 'Hallenwert Logistikimmobilien AG', sector: 'realestate', price: 23.1, shares: 6.0e7, vol: 0.29, growth: 0.04, payout: 0.8, liq: 0.55, profile: 'reit',
+    desc: 'Besitzt Lager- und Verteilzentren an Autobahnknoten, vermietet an Paket- und Onlinehändler.', founded: 2010, hq: 'Kassel', employees: 210 },
+  { symbol: 'BRWK', name: 'Brunnwerk Wasser AG',      sector: 'utilities',  price: 41.5,  shares: 3.2e7, vol: 0.16, growth: 0.02, payout: 0.8, liq: 0.5, profile: 'utility',
+    desc: 'Trinkwasser und Abwasser für 40 Gemeinden; regulierte Gebühren, kaum Überraschungen.', founded: 1902, hq: 'Gotha', employees: 1600 },
+  { symbol: 'WMNT', name: 'Wärmenetz Süd AG',         sector: 'utilities',  price: 15.9,  shares: 9.0e7, vol: 0.22, growth: 0.03, payout: 0.7, gasSens: -0.06, liq: 0.55, profile: 'utility',
+    desc: 'Fernwärme aus Gas, Abwärme und Großwärmepumpen; teures Gas schmälert die Marge.', founded: 1974, hq: 'Augsburg', employees: 1900 },
+  { symbol: 'KRFT', name: 'Kanalfracht Binnenschiff AG', sector: 'logistics', price: 9.7, shares: 7.0e7, vol: 0.4, growth: 0.03, payout: 0.5, liq: 0.5, profile: 'logistics',
+    desc: 'Binnenschiffe für Kohle, Getreide und Container; Niedrigwasser und Dieselpreis schlagen voll durch.', founded: 1923, hq: 'Duisburg', employees: 1100 },
+  { symbol: 'LFTX', name: 'Luftfracht Ostkreuz AG',   sector: 'logistics',  price: 21.4,  shares: 6.5e7, vol: 0.42, growth: 0.06, liq: 0.55, profile: 'logistics',
+    desc: 'Frachtflugzeuge und Expressfracht; Kerosinpreis und Welthandel bestimmen das Ergebnis.', founded: 1992, hq: 'Leipzig', employees: 2700 },
+  { symbol: 'PKTB', name: 'Paketbote Wiborien AG',    sector: 'logistics',  price: 12.6,  shares: 1.2e8, vol: 0.37, growth: 0.1, payout: 0.2, liq: 0.6, profile: 'logistics',
+    desc: 'Paketzustellung auf der letzten Meile mit E-Transportern; wächst mit dem Onlinehandel.', founded: 2008, hq: 'Nürnberg', employees: 14000 },
+  { symbol: 'STRM', name: 'Streamwerk Medien AG',     sector: 'media',      price: 19.8,  shares: 7.5e7, vol: 0.5,  growth: 0.18, payout: 0, liq: 0.55, profile: 'software',
+    desc: 'Streamingdienst für Serien und Sport; jeder Abonnent zählt, Rechte sind teuer.', founded: 2014, hq: 'München', employees: 860 },
+  { symbol: 'ABST', name: 'Funkhaus Abendstern AG',   sector: 'media',      price: 7.3,   shares: 1.3e8, vol: 0.31, growth: 0.01, payout: 0.7, liq: 0.5, profile: 'media',
+    desc: 'Private Radiosender und Regionalfernsehen; Werbeflaute trifft sofort, Ausschüttung ist hoch.', founded: 1986, hq: 'Saarbrücken', employees: 1400 },
+  { symbol: 'VRLG', name: 'Verlagshaus Lindenblatt AG', sector: 'media',    price: 26.0,  shares: 3.0e7, vol: 0.27, growth: 0, payout: 0.7, liq: 0.45, profile: 'media',
+    desc: 'Tageszeitungen, Fachzeitschriften und Schulbücher; Print schrumpft, Digitalabos wachsen.', founded: 1849, hq: 'Stuttgart', employees: 3300 },
+  { symbol: 'LACK', name: 'Farbwerk Lackmann AG',     sector: 'materials',  price: 34.2,  shares: 4.0e7, vol: 0.29, growth: 0.03, payout: 0.5, gasSens: -0.1, liq: 0.55, profile: 'chemicals',
+    desc: 'Lacke und Beschichtungen für Autos, Häuser und Schiffe; hängt an Bau und Autoindustrie.', founded: 1911, hq: 'Wuppertal', employees: 4100 },
+  { symbol: 'KALI', name: 'Salzstock Kalimont AG',    sector: 'materials',  price: 18.9,  shares: 7.5e7, vol: 0.38, growth: 0.04, gasSens: -0.05, liq: 0.55, profile: 'chemicals',
+    desc: 'Bergbau auf Kali und Steinsalz: Dünger für die Landwirtschaft, Streusalz für den Winter.', founded: 1894, hq: 'Kassel', employees: 5200 },
+  { symbol: 'SLBR', name: 'Glashütte Silberau AG',    sector: 'materials',  price: 27.5,  shares: 5.0e7, vol: 0.33, growth: 0.05, gasSens: -0.15, liq: 0.5, profile: 'chemicals',
+    desc: 'Spezialglas für Solarmodule, Displays und Pharmafläschchen; Schmelzöfen brauchen viel Gas.', founded: 1884, hq: 'Jena', employees: 2900 },
+  { symbol: 'PFLG', name: 'Pflegewerk Seniorenheime AG', sector: 'health',  price: 13.4,  shares: 1.0e8, vol: 0.25, growth: 0.04, payout: 0.5, liq: 0.55, profile: 'clinic',
+    desc: 'Betreibt 240 Pflegeheime; Personalmangel und Pflegesätze entscheiden über den Gewinn.', founded: 1996, hq: 'Bielefeld', employees: 21000 },
+  { symbol: 'DIAG', name: 'Diagnostik Elbtal AG',     sector: 'health',     price: 31.0,  shares: 4.5e7, vol: 0.35, growth: 0.08, payout: 0.3, liq: 0.5, profile: 'medtech',
+    desc: 'Medizinische Labore und Schnelltests; Grippewellen bringen Sonderumsätze.', founded: 2002, hq: 'Dresden', employees: 3600 },
+  { symbol: 'OSTE', name: 'Osteon Implantate AG',     sector: 'health',     price: 44.6,  shares: 2.8e7, vol: 0.4,  growth: 0.12, payout: 0.1, liq: 0.5, profile: 'medtech',
+    desc: 'Künstliche Gelenke und Zahnimplantate aus dem 3D-Drucker; profitiert von einer alternden Bevölkerung.', founded: 2007, hq: 'Freiburg', employees: 1250 },
+  { symbol: 'ZLPF', name: 'Zellpfad Biotech AG',      sector: 'pharma',     price: 6.85,  shares: 1.2e8, vol: 0.66, growth: 0.3, payout: 0, liq: 0.45, profile: 'biotech',
+    desc: 'Zelltherapien gegen seltene Erkrankungen; ein Wirkstoff in der entscheidenden Studie.', founded: 2012, hq: 'Heidelberg', employees: 310 },
+  { symbol: 'SOLR', name: 'Solarfeld Brandenburg AG', sector: 'energy',     price: 8.9,   shares: 1.6e8, vol: 0.47, growth: 0.15, payout: 0.1, gasSens: 0.04, liq: 0.55, profile: 'hydrogen',
+    desc: 'Plant und betreibt Solarparks mit Batteriespeichern; kapitalintensiv und zinsempfindlich.', founded: 2011, hq: 'Cottbus', employees: 680 },
+  { symbol: 'MOEB', name: 'Möbelwerk Schwarzbach AG', sector: 'consumer',   price: 22.4,  shares: 5.5e7, vol: 0.31, growth: 0.03, payout: 0.5, liq: 0.5, profile: 'retail',
+    desc: 'Küchen und Wohnmöbel aus eigener Fertigung; Umzüge und Baukonjunktur treiben die Nachfrage.', founded: 1932, hq: 'Herford', employees: 4800 },
+  { symbol: 'GPFL', name: 'Gipfelstürmer Outdoor AG', sector: 'consumer',   price: 16.8,  shares: 8.0e7, vol: 0.35, growth: 0.08, payout: 0.3, liq: 0.55, profile: 'brewery',
+    desc: 'Wanderschuhe, Jacken und Zelte mit eigener Ladenkette; Wetter und Kauflaune entscheiden.', founded: 1979, hq: 'Kempten', employees: 2600 },
+  { symbol: 'VNTL', name: 'Ventilbau Odenwald AG',    sector: 'industry',   price: 38.7,  shares: 3.5e7, vol: 0.3,  growth: 0.04, payout: 0.4, gasSens: -0.03, liq: 0.5, profile: 'machinery',
+    desc: 'Industrieventile und Pumpen für Chemie, Wasser und Wasserstoffnetze; Weltmarktführer in der Nische.', founded: 1919, hq: 'Michelstadt', employees: 2100 },
+  { symbol: 'BDWF', name: 'Boddenwerft Marine AG',    sector: 'defense',    price: 14.6,  shares: 7.0e7, vol: 0.43, growth: 0.1, payout: 0.2, liq: 0.5, profile: 'space',
+    desc: 'Baut Korvetten, Patrouillenboote und Forschungsschiffe; volle Auftragsbücher, knappe Margen.', founded: 1946, hq: 'Stralsund', employees: 3400 },
+  { symbol: 'NRLN', name: 'Nordring Ladenetz AG',     sector: 'auto',       price: 5.4,   shares: 1.9e8, vol: 0.54, growth: 0.25, payout: 0, liq: 0.5, profile: 'emobility',
+    desc: 'Schnellladesäulen an Autobahnen und Supermärkten; wächst mit jedem neuen E-Auto, noch mit Verlust.', founded: 2017, hq: 'Hannover', employees: 540 },
+  { symbol: 'MSBK', name: 'Mittelstandsbank Talheim AG', sector: 'banks',   price: 27.3,  shares: 5.0e7, vol: 0.29, growth: 0.04, payout: 0.5, liq: 0.5, profile: 'regionalbank',
+    desc: 'Regionalbank für Handwerk und Mittelstand; lebt von der Zinsmarge und kennt ihre Kunden.', founded: 1872, hq: 'Talheim', employees: 2300 },
 ];
 /** die ursprünglichen zehn Werte bilden den Leitindex WIBO-10 */
 export const INDEX_SYMBOLS = new Set(['NVLT', 'QBIT', 'HLIO', 'VOLT', 'RHBK', 'MEDX', 'KRMA', 'STHL', 'AEGS', 'GRNH']);
@@ -188,13 +277,13 @@ export const BILLS = [
   { id: 'h2',      title: 'Wasserstoff-Strategie 2035',                axis: 'oeko',  cost: 0.3,  legal: 0,    effects: { energy: 0.06, industry: 0.02 }, macro: { gdp: 0.05 }, keywords: ['wasserstoff', 'hydrogen'] },
   { id: 'drugprc', title: 'Preisdeckel für Arzneimittel',              axis: 'staat', cost: -0.1, legal: 0.2,  effects: { pharma: -0.06, consumer: 0.01 }, macro: { inflation: -0.05 }, keywords: ['arzneimittel', 'medikament', 'drug price', 'pharma'] },
   { id: 'vat',     title: 'Mehrwertsteuer-Senkung auf 16 %',           axis: 'markt', cost: 0.9,  legal: 0,    effects: { consumer: 0.05, auto: 0.01 }, macro: { inflation: -0.2, gdp: 0.15 }, keywords: ['mehrwertsteuer', 'vat', 'konsum'] },
-  { id: 'tariff',  title: 'Strafzölle auf Industrieimporte',           axis: 'staat', cost: -0.2, legal: 0.1,  effects: { industry: 0.03, auto: -0.04, consumer: -0.02 }, macro: { inflation: 0.15, gdp: -0.1 }, keywords: ['zoll', 'zölle', 'tariff', 'handelskrieg'] },
+  { id: 'tariff',  title: 'Strafzölle auf Industrieimporte',           axis: 'staat', cost: -0.2, legal: 0.1,  effects: { industry: 0.03, auto: -0.04, consumer: -0.02, logistics: -0.02 }, macro: { inflation: 0.15, gdp: -0.1 }, keywords: ['zoll', 'zölle', 'tariff', 'handelskrieg'] },
   { id: 'debt',    title: 'Lockerung der Schuldenbremse',              axis: 'staat', cost: 1.0,  legal: 0.35, effects: { industry: 0.03, banks: 0.01, tech: 0.02 }, macro: { gdp: 0.2, inflation: 0.15 }, keywords: ['schuldenbremse', 'haushalt', 'budget', 'schulden'] },
   { id: 'aiact',   title: 'Strenge KI-Regulierung',                    axis: 'staat', cost: 0,    legal: 0.1,  effects: { tech: -0.05 }, macro: { gdp: -0.03 }, keywords: ['ki-', 'künstliche intelligenz', ' ai ', 'artificial intelligence'] },
   { id: 'bureau',  title: 'Bürokratieabbau-Gesetz',                    axis: 'markt', cost: -0.05, legal: 0,   effects: { industry: 0.02, consumer: 0.02, tech: 0.01 }, macro: { gdp: 0.1 }, keywords: ['bürokratie', 'regulierung'] },
-  { id: 'co2',     title: 'Höherer CO₂-Preis ab nächstem Jahr',        axis: 'oeko',  cost: -0.4, legal: 0,    effects: { energy: -0.03, auto: -0.03, industry: -0.03, tech: 0.01 }, macro: { inflation: 0.1 }, keywords: ['co2', 'klima', 'emission', 'climate'] },
+  { id: 'co2',     title: 'Höherer CO₂-Preis ab nächstem Jahr',        axis: 'oeko',  cost: -0.4, legal: 0,    effects: { energy: -0.03, auto: -0.03, industry: -0.03, materials: -0.03, logistics: -0.02, tech: 0.01 }, macro: { inflation: 0.1 }, keywords: ['co2', 'klima', 'emission', 'climate'] },
   { id: 'minwage', title: 'Anhebung des Mindestlohns',                 axis: 'staat', cost: -0.05, legal: 0,   effects: { consumer: -0.02, auto: -0.01 }, macro: { inflation: 0.1, unemployment: 0.1 }, keywords: ['mindestlohn', 'minimum wage', 'löhne'] },
-  { id: 'corptax', title: 'Senkung der Unternehmenssteuer',            axis: 'markt', cost: 0.6,  legal: 0,    effects: { tech: 0.03, industry: 0.03, banks: 0.03, consumer: 0.02, auto: 0.02 }, macro: { gdp: 0.1, inflation: 0.05 }, keywords: ['unternehmenssteuer', 'corporate tax', 'steuerreform'] },
+  { id: 'corptax', title: 'Senkung der Unternehmenssteuer',            axis: 'markt', cost: 0.6,  legal: 0,    effects: { tech: 0.03, industry: 0.03, banks: 0.03, consumer: 0.02, auto: 0.02, materials: 0.02, logistics: 0.02, media: 0.02 }, macro: { gdp: 0.1, inflation: 0.05 }, keywords: ['unternehmenssteuer', 'corporate tax', 'steuerreform'] },
   { id: 'bankreg', title: 'Lockerung der Eigenkapitalregeln für Banken', axis: 'markt', cost: 0, legal: 0.05, effects: { banks: 0.05 }, macro: { gdp: 0.05 }, keywords: ['eigenkapital', 'bankenaufsicht', 'basel'] },
   { id: 'gridexp', title: 'Beschleunigter Netzausbau',                 axis: 'oeko',  cost: 0.4,  legal: 0.05, effects: { energy: 0.03, industry: 0.03 }, macro: { gdp: 0.05 }, keywords: ['stromnetz', 'netzausbau', 'grid'] },
   { id: 'pharmrd', title: 'Forschungszulage für Pharma',               axis: 'markt', cost: 0.15, legal: 0,    effects: { pharma: 0.05 }, macro: {}, keywords: ['forschung', 'impfstoff', 'vaccine'] },
@@ -202,10 +291,19 @@ export const BILLS = [
   { id: 'oilres',  title: 'Strategische Ölreserve aufstocken',         axis: 'staat', cost: 0.2,  legal: 0,    effects: { energy: 0.02 }, macro: { inflation: 0.03 }, keywords: ['öl', 'oil', 'opec', 'erdöl'] },
   // Gas: Sonderwirkung in assets.js – die Bremse halbiert, was teures Gas bei Inflation und Bevölkerung anrichtet;
   // die Speicherpflicht hebt den Füllstand vor dem Winter und schließt Lücken schneller
-  { id: 'gasbrake', title: 'Gaspreisbremse für Haushalte und Betriebe', axis: 'staat', cost: 0.5, legal: 0.05, effects: { consumer: 0.02, industry: 0.015, energy: -0.01 }, macro: { inflation: -0.1 }, keywords: ['gaspreis', 'gaspreisbremse', 'heizkosten', 'gasumlage', 'energiepreis'] },
+  { id: 'gasbrake', title: 'Gaspreisbremse für Haushalte und Betriebe', axis: 'staat', cost: 0.5, legal: 0.05, effects: { consumer: 0.02, industry: 0.015, materials: 0.015, energy: -0.01 }, macro: { inflation: -0.1 }, keywords: ['gaspreis', 'gaspreisbremse', 'heizkosten', 'gasumlage', 'energiepreis'] },
   { id: 'gasstore', title: 'Gasspeicherpflicht: Mindestfüllstand vor dem Winter', axis: 'staat', cost: 0.1, legal: 0.05, effects: { energy: 0.01, industry: 0.005 }, macro: { inflation: 0.02 }, keywords: ['gasspeicher', 'speicherfüllstand', 'gasversorgung', 'flüssiggas', 'lng', 'erdgas'] },
-  { id: 'export',  title: 'Exportkreditgarantien ausweiten',           axis: 'markt', cost: 0.1,  legal: 0,    effects: { industry: 0.03, auto: 0.02, pharma: 0.01 }, macro: { gdp: 0.05 }, keywords: ['export', 'handel', 'trade'] },
+  { id: 'export',  title: 'Exportkreditgarantien ausweiten',           axis: 'markt', cost: 0.1,  legal: 0,    effects: { industry: 0.03, auto: 0.02, materials: 0.02, logistics: 0.01, pharma: 0.01 }, macro: { gdp: 0.05 }, keywords: ['export', 'handel', 'trade'] },
   { id: 'wealth',  title: 'Vermögensabgabe für Großvermögen',          axis: 'staat', cost: -0.5, legal: 0.4,  effects: { banks: -0.02, consumer: 0.01 }, macro: { gdp: -0.05 }, keywords: ['vermögensteuer', 'vermögen', 'wealth tax'] },
+  // ab Version 0.25: Vorlagen für die neuen Branchen
+  { id: 'rentcap', title: 'Schärfere Mietpreisbremse',                 axis: 'staat', cost: 0,    legal: 0.25, effects: { realestate: -0.06, consumer: 0.01 }, macro: { inflation: -0.05 }, keywords: ['mietpreisbremse', 'mietendeckel', 'mieten', 'mieterhöhung', 'wohnungsmarkt'] },
+  { id: 'housing', title: 'Wohnungsbau-Offensive',                     axis: 'staat', cost: 0.4,  legal: 0,    effects: { realestate: 0.04, industry: 0.02, materials: 0.01 }, macro: { gdp: 0.05, inflation: 0.03 }, keywords: ['wohnungsbau', 'neubau', 'baugenehmigung', 'sozialwohnung'] },
+  { id: 'fiber',   title: 'Glasfaser- und Mobilfunk-Ausbauprogramm',   axis: 'staat', cost: 0.3,  legal: 0,    effects: { telecom: 0.05, tech: 0.01 }, macro: { gdp: 0.03 }, keywords: ['glasfaser', 'breitband', 'mobilfunk', 'funkloch', '5g'] },
+  { id: 'toll',    title: 'Lkw-Maut auf allen Bundesstraßen',          axis: 'oeko',  cost: -0.2, legal: 0.05, effects: { logistics: -0.05, consumer: -0.005 }, macro: { inflation: 0.03 }, keywords: ['maut', 'lkw', 'spedition', 'güterverkehr'] },
+  { id: 'adban',   title: 'Werbeverbot für Süßwaren und Sportwetten',  axis: 'staat', cost: 0,    legal: 0.15, effects: { media: -0.04, consumer: -0.01 }, macro: {}, keywords: ['werbeverbot', 'werbung', 'sportwetten', 'rundfunk'] },
+  { id: 'chemreg', title: 'Strengere Zulassung für Chemikalien',       axis: 'oeko',  cost: 0,    legal: 0.05, effects: { materials: -0.04 }, macro: { gdp: -0.02 }, keywords: ['chemikalien', 'pfas', 'umweltgift', 'chemiebranche'] },
+  { id: 'care',    title: 'Pflege- und Klinikreform mit höheren Sätzen', axis: 'staat', cost: 0.3, legal: 0,    effects: { health: 0.04 }, macro: { inflation: 0.02 }, keywords: ['pflegereform', 'krankenhausreform', 'klinikreform', 'pflegekräfte', 'krankenhäuser'] },
+  { id: 'heatnet', title: 'Förderprogramm Fernwärme und Wärmepumpen',  axis: 'oeko',  cost: 0.25, legal: 0,    effects: { utilities: 0.04, realestate: -0.01 }, macro: { gdp: 0.02 }, keywords: ['fernwärme', 'wärmepumpe', 'heizungsgesetz', 'wärmeplanung'] },
 ];
 
 // ================================================================ Politische Landschaft (fiktiv)
@@ -224,11 +322,12 @@ export const PARTY_COLORS = ['#e67e22', '#16a085', '#c0392b', '#2980b9', '#8e44a
 
 // Ministerien: wer ein Ressort führt, darf Aktien aus den zugeordneten Sektoren nur noch abbauen (Interessenkonflikt)
 export const MINISTRIES = [
-  { id: 'fin',     name: 'Finanzministerium',                  sectors: ['banks'] },
-  { id: 'wirt',    name: 'Wirtschaftsministerium',             sectors: ['industry', 'auto'] },
-  { id: 'energie', name: 'Ministerium für Energie und Klima',  sectors: ['energy'] },
-  { id: 'gesund',  name: 'Gesundheitsministerium',             sectors: ['pharma'] },
-  { id: 'digital', name: 'Digitalministerium',                 sectors: ['tech'] },
+  // ab Version 0.25 kamen die neuen Branchen zu bestehenden Ressorts (das Kabinett bleibt bei sieben)
+  { id: 'fin',     name: 'Finanzministerium',                  sectors: ['banks', 'realestate'] },
+  { id: 'wirt',    name: 'Wirtschaftsministerium',             sectors: ['industry', 'auto', 'materials', 'logistics'] },
+  { id: 'energie', name: 'Ministerium für Energie und Klima',  sectors: ['energy', 'utilities'] },
+  { id: 'gesund',  name: 'Gesundheitsministerium',             sectors: ['pharma', 'health'] },
+  { id: 'digital', name: 'Digitalministerium',                 sectors: ['tech', 'telecom', 'media'] },
   { id: 'vert',    name: 'Verteidigungsministerium',           sectors: ['defense'] },
   { id: 'verbr',   name: 'Ministerium für Verbraucherschutz',  sectors: ['consumer'] },
 ];
@@ -239,6 +338,8 @@ export const NPC_LAST = ['Brenner', 'Okafor', 'Lindqvist', 'Haberland', 'Novak',
 export const SECTOR_PHRASE = {
   tech: 'für die Digitalwirtschaft', energy: 'für die Energiewirtschaft', auto: 'für die Automobilindustrie', banks: 'für Banken',
   pharma: 'für die Pharmabranche', consumer: 'für den Einzelhandel', industry: 'für die Industrie', defense: 'für die Rüstungsindustrie',
+  realestate: 'für die Immobilienwirtschaft', utilities: 'für Stadtwerke und Versorger', telecom: 'für die Telekommunikation', logistics: 'für Logistik und Transport',
+  media: 'für die Medienbranche', materials: 'für die Chemie- und Rohstoffindustrie', health: 'für Kliniken und Pflege',
 };
 export const BILL_TEMPLATES = {
   foerder: { label: 'Förderprogramm',          title: 'Förderprogramm',              axis: 'staat', eff: 0.04,  cost: 0.3,  legal: 0,    macro: { gdp: 0.05, inflation: 0.03 } },

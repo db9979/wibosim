@@ -130,7 +130,7 @@ const GAME_SCHEMA = {
   ipoEnabled:      [process.env.IPO !== 'off', { group: 'Börsengänge', label: 'Neue Unternehmen gehen während der Saison an die Börse' }],
   ipoEveryDays:    [num('IPO_EVERY_DAYS', 6), { group: 'Börsengänge', label: 'Ein Börsengang etwa alle', unit: 'Handelstage', min: 0, max: 100 }],
   ipoSignupDays:   [2, { group: 'Börsengänge', label: 'Zeichnungsfrist', unit: 'Handelstage', min: 1, max: 10 }],
-  ipoMaxStocks:    [num('IPO_MAX_STOCKS', 32), { group: 'Börsengänge', label: 'Höchstzahl Aktien insgesamt', unit: 'Aktien', min: 10, max: 80 }],
+  ipoMaxStocks:    [num('IPO_MAX_STOCKS', 72), { group: 'Börsengänge', label: 'Höchstzahl Aktien insgesamt', unit: 'Aktien', min: 10, max: 100 }],
   ipoFromNews:     [true, { group: 'Börsengänge', label: 'Echte Meldungen über Börsengänge lösen einen fiktiven Börsengang derselben Branche aus' }],
   rivalsEnabled:   [process.env.RIVALS !== 'off', { group: 'Rivalen', label: 'Computergesteuerte Rivalen mit eigenem Charakter' }],
   rivalsTarget:    [num('RIVALS_TARGET', 8), { group: 'Rivalen', label: 'Auffüllen bis Teilnehmerzahl (Menschen + Rivalen)', unit: 'Spieler', min: 0, max: 100 }],

@@ -11,6 +11,8 @@ process.env.TIME_MODE = 'turbo';
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-test-'));
 const { settings } = await import('./settings.js');
 const { Store } = await import('./store.js');
+const { ADJACENT } = await import('./corporate.js');
+const { SECTORS } = await import('./world.js');
 const { Game } = await import('./game.js');
 
 Object.assign(settings.game, { dayMs: 60_000, tickMs: 1000, staticCorridor: 0.5, dynamicCorridor: 0.3, marketHaltPct: 0.5, recallsEnabled: false });
@@ -47,7 +49,8 @@ test('Länderrisiko: steigender Risikoaufschlag belastet Banken stärker als den
 
 test('Übernahmen: nur plausible Ziele mit passendem, deutlich größerem Bieter; keine Anleihen, Devisen, Krypto oder frischen Börsengänge', () => {
   const { g } = setup();
-  const ADJ = { auto: ['industry', 'tech'], industry: ['auto', 'energy', 'defense'], energy: ['industry'], tech: ['tech', 'industry'], pharma: ['pharma'], banks: ['banks'], consumer: ['consumer'], defense: ['industry', 'tech'] };
+  const ADJ = ADJACENT; // gleiche Nachbarbranchen wie im Spiel (ab 0.25 mit den neuen Branchen)
+  for (const k of Object.keys(SECTORS)) assert.ok(Array.isArray(ADJ[k]), `Nachbarbranchen für ${k}`);
   // ein „frischer Börsengang“: am selben Tag notiert
   const fresh = g.stocks.get('BIOV');
   fresh.ipo = { day: g.day, price: fresh.last };
