@@ -143,14 +143,14 @@ test('Aktiensplit 4:1: Depotwerte, Orders, Alarme, Hebelprodukte, Indizes, ETFs 
 
   // Neustart: Faktor gespeichert, Index und Bestände bleiben
   g.flush(true);
-  const w10 = g.index().value, sh = s.shares;
+  const w10 = g.index().value, sh = s.shares, held = a.positions[sym].qty;   // umgerechnete Orders können beim Weiterhandeln ausgeführt worden sein
   const g2 = new Game({ store: new Store(ctx.dir), now: () => ctx.clock.t });
   const s2 = g2.stocks.get(sym);
   assert.equal(s2.splitF, 4);
   assert.equal(s2.baseShares, COMPANIES.find((c) => c.symbol === sym).shares * 4);
   assert.equal(s2.shares, sh);
   assert.ok(near(g2.index().value, w10, 1e-9), 'WIBO-10 nach Neustart gleich');
-  assert.equal(g2.players.get(a.id).positions[sym].qty, 400);
+  assert.equal(g2.players.get(a.id).positions[sym].qty, held);
   assert.ok(g2.chronicle.list(sym).some((e) => e.kind === 'split'));
   assert.equal(g2.splits.lastOf(sym).num, 4);
 });

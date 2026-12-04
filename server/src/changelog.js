@@ -2,6 +2,14 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.45.0', date: '2026-12-04', title: 'Abspaltung und Fusion', items: [
+    { type: 'neu', text: 'Abspaltung: Ein Konzern bringt eine Sparte als eigene Firma an die Börse. Zum Stichtag bekommen Aktionäre je N alten Aktien eine neue ins Depot, Bruchteile in bar; der Kurs der Mutter sinkt genau um den Wert der Tochter. Der Einstand wird steuerfrei nach Wertverhältnis aufgeteilt.' },
+    { type: 'neu', text: 'Fusion per Aktientausch: Ankündigung mit Umtauschverhältnis, dann Hauptversammlung und Kartellprüfung – beide können scheitern. Bei Vollzug werden Aktien des Ziels in Aktien des Käufers getauscht, das Ziel verlässt die Börse.' },
+    { type: 'neu', text: 'Auf der Aktienseite zeigt eine Karte laufende Abspaltungen und Fusionen mit Zeitleiste, Verhältnis, Umtauschwert, Spanne zum aktuellen Kurs und deinem Bestand. Marktliste und Kalender kennzeichnen die Termine.' },
+    { type: 'besser', text: 'Leerverkäufe werden mit umgestellt, Kursalarme und Merkliste wandern bei einer Fusion zum Käufer, Hebelprodukte und Indizes werden angepasst.' },
+    { type: 'besser', text: 'Die Prüf-Simulation deckt jetzt auch Split, Zusammenlegung, Abspaltung und Fusion ab.' },
+    { type: 'neu', text: 'Spielleitung: Abspaltung und Fusion von Hand ankündigen, Einstellungen unter „Abspaltung & Fusion“.' },
+  ] },
   { version: '0.44.0', date: '2026-12-04', title: 'Aktiensplit, Firmenchronik und Ehemalige Firmen', items: [
     { type: 'neu', text: 'Aktiensplit: Steht eine Aktie längere Zeit sehr hoch, kündigt die Firma einen Split an (2:1 bis 10:1), wirksam zum Handelsbeginn. Unter 1 € gibt es Zusammenlegungen; Bruchteile werden in bar ausgeglichen.' },
     { type: 'neu', text: 'Beim Split werden Bestände, Einstandskurse, offene und bedingte Orders, Kursalarme, Hebelprodukte, Indizes, ETFs und der ganze Kursverlauf automatisch umgerechnet. Der Depotwert bleibt gleich, das Journal zeigt „Aktiensplit 4:1“.' },
