@@ -1,7 +1,10 @@
 // Logos der fiktiven Firmen und Anlageklassen: je eine Bildmarke auf farbiger Platte (40er-Raster).
 // Die Symbole werden bei Bedarf einmal in ein verstecktes SVG-Sprite geschrieben und per <use> eingebunden –
-// so bleibt das Markup in Listen klein. Börsenneulinge (IPO) bekommen ein deterministisch erzeugtes Logo.
+// so bleibt das Markup in Listen klein. Börsenneulinge (IPO) bekommen eine Marke aus dem Logo-Pool ihrer Branche
+// (logopool.js, vergeben vom Server) oder – ist der Pool erschöpft – ein deterministisch erzeugtes Logo.
 // Alle Marken sind für WiBoSim erfunden.
+
+import { POOL, isPoolKey, SECTOR_COLORS, SECTOR_GLYPH } from './logopool.js';
 
 const W = '#fff';
 const plate = (c) => `<rect width="40" height="40" rx="10" fill="${c}"/>`;
@@ -194,36 +197,78 @@ const GEN_SHAPES = [
   `<path ${st(2.4, W, 0.28)} d="M4 30 30 4M10 36 36 10"/>`,
   `<circle cx="20" cy="20" r="13" ${fo(W, 0.16)}/>`,
 ];
-/** Deterministisches Logo aus Symbol (und Name): Farbe, Form und Monogramm */
-export function genMark(sym, name = '') {
+// Grundformen mit Branchensymbol: die Form liegt hinter dem Monogramm, das Symbol sitzt unten rechts in einer Plakette
+const GEN_SHAPES_SEC = [
+  `<circle cx="17" cy="17" r="12.5" ${st(2.2, W, 0.3)}/>`,
+  `<path ${fo(W, 0.15)} d="M17 3.5 30.5 17 17 30.5 3.5 17z"/>`,
+  `<path ${fo(W, 0.15)} d="M17 4.5l11.3 6.5v13L17 30.5 5.7 24V11z"/>`,
+  `<path ${fo(W, 0.13)} d="M0 0h26a14 14 0 0 1-14 14H0z"/>`,
+  `<path ${st(2.2, W, 0.24)} d="M-2 22 22-2M-2 32 32-2"/>`,
+  `<rect x="4.5" y="4.5" width="25" height="25" rx="7" ${fo(W, 0.15)}/>`,
+];
+const FONT = `font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif"`;
+const monogram = (sym, name) => (String(name || sym).normalize('NFD').replace(/[^A-Za-z0-9]/g, '')[0] ?? '?').toUpperCase();
+/**
+ * Deterministisches Logo aus Symbol (und Name, Branche): Farbe, Form und Monogramm.
+ * Mit bekannter Branche: Farbe aus der Branchenfamilie und das Branchensymbol in einer kleinen Plakette.
+ */
+export function genMark(sym, name = '', sector = '') {
+  const ch = monogram(sym, name);
+  const fam = SECTOR_COLORS[sector];
+  if (fam?.length && Object.hasOwn(SECTOR_GLYPH, sector)) {
+    const h = hash(`${sym}|${name}|${sector}`);
+    const color = fam[h % fam.length];
+    const shape = GEN_SHAPES_SEC[(h >>> 8) % GEN_SHAPES_SEC.length];
+    return [color, `${shape}<text x="17" y="24.2" text-anchor="middle" ${FONT} font-size="19" font-weight="800" fill="#fff">${ch}</text>`
+      + `<circle cx="29" cy="29" r="9" fill="#fff"/><circle cx="29" cy="29" r="7.4" fill="${color}"/><g transform="translate(23.2 23.2) scale(.29)">${SECTOR_GLYPH[sector]}</g>`];
+  }
   const h = hash(sym);
   const color = GEN_COLORS[h % GEN_COLORS.length];
   const shape = GEN_SHAPES[(h >>> 8) % GEN_SHAPES.length];
-  const ch = (String(name || sym).normalize('NFD').replace(/[^A-Za-z0-9]/g, '')[0] ?? '?').toUpperCase();
-  return [color, `${shape}<text x="20" y="27.2" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="20" font-weight="800" fill="#fff">${ch}</text>`];
+  return [color, `${shape}<text x="20" y="27.2" text-anchor="middle" ${FONT} font-size="20" font-weight="800" fill="#fff">${ch}</text>`];
 }
 
-/** Unternehmensanleihen (z. B. NVLT5, HLIO10) tragen die Marke ihres Emittenten */
-const issuerOf = (sym) => { const m = /^([A-Z]{4})\d{1,2}$/.exec(String(sym)); return m && Object.hasOwn(MARKS, m[1]) ? m[1] : null; };
+// ---------------------------------------------------------------- Zuordnung Symbol → Marke
+/** Herkunft der Angaben zu Börsenneulingen: (sym) → {name, sector, mark} (aus Ticker bzw. Börsengang) */
+let srcOf = () => null;
+let nameOf = () => '';
+const infoOf = (sym) => { const i = srcOf(sym) ?? {}; return { name: i.name ?? nameOf(sym) ?? '', sector: i.sector ?? '', mark: i.mark ?? null }; };
+/** Unternehmensanleihen (z. B. NVLT5, HLIO10) tragen die Marke ihres Emittenten – auch eine Pool-Marke */
+const issuerOf = (sym) => {
+  const m = /^([A-Z]{4})\d{1,2}$/.exec(String(sym));
+  if (!m) return null;
+  return Object.hasOwn(MARKS, m[1]) || isPoolKey(srcOf(m[1])?.mark) ? m[1] : null;
+};
 const keyOf = (sym) => ALIAS[sym] ?? issuerOf(sym) ?? sym;
-/** Bekannte Bildmarke? (sonst Generator) */
+/** Bekannte Bildmarke? (sonst Pool oder Generator) */
 export const hasMark = (sym) => Object.hasOwn(MARKS, keyOf(sym));
-/** Vollständiges SVG-Innenleben (viewBox 0 0 40 40) einer Marke – auch für Übersicht und Tests */
-export function markSvg(sym, name = '') {
+/**
+ * Plattenfarbe, Bildmarke, helle Platte – feste Marke, Pool-Marke (o.mark oder aus der Quelle) oder Generator.
+ * @param {{mark?: string|null, sector?: string}} [o]
+ */
+function resolve(sym, name = '', o = {}) {
   const k = keyOf(sym);
-  const [c, body, light] = Object.hasOwn(MARKS, k) ? MARKS[k] : genMark(sym, name);
+  if (Object.hasOwn(MARKS, k)) return MARKS[k];
+  const info = o.mark !== undefined || o.sector !== undefined ? { name, sector: o.sector ?? '', mark: o.mark ?? null } : { ...infoOf(k), ...(name ? { name } : {}) };
+  if (isPoolKey(info.mark)) return POOL[info.mark];
+  return genMark(k, info.name || name, info.sector);
+}
+/** Vollständiges SVG-Innenleben (viewBox 0 0 40 40) einer Marke – auch für Übersicht und Tests */
+export function markSvg(sym, name = '', o = {}) {
+  const [c, body, light] = resolve(sym, name, o);
   return plate(c) + body + edge(light);
 }
+/** Pool-Marke über ihren Schlüssel (für Admin-Übersicht und Vorschau) */
+export const poolSvg = (key) => (isPoolKey(key) ? plate(POOL[key][0]) + POOL[key][1] + edge(POOL[key][2]) : '');
 const hexRgb = (c) => c.replace('#', '').match(/../g).map((x) => parseInt(x, 16));
 /** Farbe c Richtung t mischen (f = 0…1) */
 export const mixColor = (c, t, f) => { const a = hexRgb(c), b = hexRgb(t); return `#${a.map((v, i) => Math.round(v + (b[i] - v) * f).toString(16).padStart(2, '0')).join('')}`; };
 /**
  * Marke mit Glanz: Platte mit Farbverlauf, Glanzlicht oben, leichter Schatten unter der Bildmarke.
- * u: eindeutiges Präfix für die Verweise im Dokument.
+ * u: eindeutiges Präfix für die Verweise im Dokument. o: {mark, sector} für Börsenneulinge (sonst aus der Quelle).
  */
-export function glossSvg(sym, name = '', u = 'g') {
-  const k = keyOf(sym);
-  const [c, body, light] = Object.hasOwn(MARKS, k) ? MARKS[k] : genMark(sym, name);
+export function glossSvg(sym, name = '', u = 'g', o = {}) {
+  const [c, body, light] = resolve(sym, name, o);
   return `<defs><linearGradient id="${u}-p" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${mixColor(c, '#ffffff', 0.26)}"/><stop offset=".55" stop-color="${c}"/><stop offset="1" stop-color="${mixColor(c, '#000000', 0.3)}"/></linearGradient>`
     + `<filter id="${u}-s" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="1.1" stdDeviation=".9" flood-color="#000" flood-opacity="${light ? '.18' : '.32'}"/></filter>`
     + `<clipPath id="${u}-c"><rect width="40" height="40" rx="10"/></clipPath></defs>`
@@ -232,12 +277,19 @@ export function glossSvg(sym, name = '', u = 'g') {
     + `<g filter="url(#${u}-s)">${body}</g>${edge(light)}`;
 }
 /** Markenfarbe (z. B. für Akzente) */
-export const markColor = (sym, name = '') => (Object.hasOwn(MARKS, keyOf(sym)) ? MARKS[keyOf(sym)][0] : genMark(sym, name)[0]);
+export const markColor = (sym, name = '', o = {}) => resolve(sym, name, o)[0];
 
 // ---------------------------------------------------------------- Sprite
 let sprite = null;
 const made = new Set();
-const idOf = (sym) => `lg-${String(sym).replace(/[^A-Za-z0-9_-]/g, '_')}`;
+const safe = (x) => String(x).replace(/[^A-Za-z0-9_-]/g, '_');
+/** Sprite-Kennung: bei Börsenneulingen mit Pool-Marke bzw. Branche, damit eine neue Zuordnung ein neues Symbol bekommt */
+function idOf(sym) {
+  const k = keyOf(sym);
+  if (Object.hasOwn(MARKS, k)) return `lg-${safe(k)}`;
+  const i = infoOf(k);
+  return isPoolKey(i.mark) ? `lg-${safe(i.mark)}` : `lg-${safe(sym)}${i.sector ? `-${safe(i.sector)}` : ''}`;
+}
 function ensure(sym, name) {
   const id = idOf(sym);
   if (made.has(id) || typeof document === 'undefined') return id;
@@ -252,9 +304,10 @@ function ensure(sym, name) {
   return id;
 }
 
-let nameOf = () => '';
 /** Namensquelle für Börsenneulinge (Monogramm aus dem Firmennamen) */
 export function setLogoNames(fn) { nameOf = fn; }
+/** Quelle für Börsenneulinge: (sym) → {name, sector, mark} – Pool-Marke bzw. Branche für den Generator */
+export function setLogoSource(fn) { srcOf = fn; }
 
 /** Ab dieser Größe erscheint das Logo als 3D-Kachel (dunkle Unterkante, Lichtstreifen) */
 const BIG = 32;
@@ -267,10 +320,10 @@ let l3dN = 0;
  */
 export function logo(sym, { size = 24, cls = '', name, label } = {}) {
   if (!sym) return '';
-  const id = ensure(sym, name ?? nameOf(sym));
+  const id = ensure(sym, name ?? infoOf(keyOf(sym)).name);
   const a11y = label ? ` role="img" aria-label="${String(label).replace(/[&<>"]/g, '')}"` : ' aria-hidden="true"';
   if (size >= BIG) {
-    const c = markColor(sym, name ?? nameOf(sym));
+    const c = markColor(sym, name ?? '');
     return `<svg class="tlogo l3d${cls ? ` ${cls}` : ''}" width="${size}" height="${Math.round(size * 43 / 40)}" viewBox="0 0 40 43"${a11y} focusable="false">`
       + `<rect y="3" width="40" height="40" rx="10" fill="${mixColor(c, '#000000', 0.5)}"/><use href="#${id}"/>`
       + `<clipPath id="${id}-k${++l3dN}"><rect width="40" height="40" rx="10"/></clipPath><g class="l3d-shine" clip-path="url(#${id}-k${l3dN})"><rect x="-14" y="-6" width="8" height="54" fill="#fff" opacity=".35"/></g></svg>`;
@@ -280,3 +333,4 @@ export function logo(sym, { size = 24, cls = '', name, label } = {}) {
 
 /** Alle festen Marken (für die Übersicht) */
 export const MARK_SYMBOLS = Object.keys(MARKS);
+export { POOL_KEYS, POOL_SECTORS, POOL_SECTOR, isPoolKey } from './logopool.js';

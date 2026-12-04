@@ -2975,3 +2975,26 @@ ul.events .ev-x { min-width: 0; }
   .dl-id { flex-direction: column; align-items: flex-start; gap: 6px; }
   .dl-title { font-size: 1.05rem; }
 }
+
+/* ---------- Logo-Pool (Admin: Spielsteuerung → Logos) */
+.mk-grid { list-style: none; margin: 6px 0 14px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.mk-tile { display: grid; grid-template-columns: 40px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 8px; align-items: center; padding: 6px 8px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--line); min-height: 52px; }
+.mk-tile .mk-pic { grid-row: 1 / span 3; display: block; }
+.mk-tile .mk-key { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mk-tile .mk-st { font-size: 11px; font-weight: 600; color: var(--muted); }
+.mk-tile small { grid-column: 2; font-size: 11px; color: var(--muted); line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.mk-tile.mk-used { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.mk-tile.mk-used .mk-st { color: var(--accent); }
+.mk-tile.mk-locked { opacity: .78; border-style: dashed; }
+.mk-tile.mk-locked .mk-st { color: var(--gold); }
+.mk-tile.mk-free .mk-st { color: var(--up); }
+.mk-firms td:first-child { width: 36px; }
+.mk-firms .mk-pic { display: block; }
+.mk-fixed summary { cursor: pointer; margin: 8px 0; }
+.mk-opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; margin: 6px 0 12px; }
+.mk-opt { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 4px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); color: inherit; cursor: pointer; font: inherit; }
+.mk-opt small { font-size: 10.5px; color: var(--muted); }
+.mk-opt:hover, .mk-opt:focus-visible { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel2)); }
+@media (max-width: 560px) {
+  .mk-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; }
+}

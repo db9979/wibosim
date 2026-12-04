@@ -15,6 +15,7 @@ import { NewsBudget, echoFactor } from './newsbudget.js';
 import { Government } from './government.js';
 import { SCENARIOS, applyScenario, pickScenario } from './scenarios.js';
 import { Ipo } from './ipo.js';
+import { MarkPool } from './markpool.js';
 import { Agm } from './agm.js';
 import { Predict } from './predict.js';
 import { AfterHours } from './afterhours.js';
@@ -165,6 +166,9 @@ export class Game {
     this.tour = new Tournaments(this, meta.tour);
     this.rivals = new Rivals(this, meta.rivals);
     this.ipo = new Ipo(this, meta.ipo);
+    // Logo-Pool für Börsenneulinge (alte Spielstände: gelistete Neulinge bekommen beim Laden einmalig eine Marke)
+    this.marks = new MarkPool(this, meta.marks);
+    this.marks.migrate();
     this.delist = new Delist(this, meta.delist);
     this.agm = new Agm(this, meta.agm);
     this.predict = new Predict(this, meta.predict);
@@ -275,7 +279,7 @@ export class Game {
       econ: { cbExpect: this.econ.cbExpect, cbAt: this.econ.cbAt, lastDecision: this.econ.lastDecision, cascades: this.econ.cascades },
       assets: { foreignRate: this.assets.foreignRate }, corp: this.corp.snapshot(), credit: this.credit.snapshot(), gov: this.gov.snapshot(),
       pol: this.pol.snapshot(), bat: this.bat.snapshot(), prog: this.prog.snapshot(),
-      clubs: this.clubs.snapshot(), tour: this.tour.snapshot(), rivals: this.rivals.snapshot(), ipo: this.ipo.snapshot(), delist: this.delist.snapshot(), agm: this.agm.snapshot(), predict: this.predict.snapshot(), after: this.after.snapshot(), analyses: this.analyses.snapshot(), causes: this.causes.snapshot(), pop: this.pop.snapshot(), energy: this.energy.snapshot(),
+      clubs: this.clubs.snapshot(), tour: this.tour.snapshot(), rivals: this.rivals.snapshot(), ipo: this.ipo.snapshot(), delist: this.delist.snapshot(), marks: this.marks.snapshot(), agm: this.agm.snapshot(), predict: this.predict.snapshot(), after: this.after.snapshot(), analyses: this.analyses.snapshot(), causes: this.causes.snapshot(), pop: this.pop.snapshot(), energy: this.energy.snapshot(),
       ex: { nextCondId: this.ex.nextCondId, marketHaltLevel: this.ex.marketHaltLevel }, derivs: this.derivs.snapshot(), indices: this.indices.snapshot(),
     };
   }
@@ -942,6 +946,7 @@ export class Game {
         earningsIn: s.fund.nextEarningsDay - this.day, exDivIn: s.fund.exDivDay ? s.fund.exDivDay - this.day : null,
         ipoDay: s.ipo?.day ?? null, close: s.close ?? null, eve: this.ex.eveningQuote(s), rating: this.credit.ratingOf(s.symbol),
         seg: this.indices.segOf(s.symbol), turnover: Math.round(s.turnover ?? 0),
+        ...(this.marks.of(s.symbol) ? { mark: this.marks.of(s.symbol) } : {}),
       };
     });
   }
@@ -988,7 +993,7 @@ export class Game {
     const fp = s.flowPrev;
     const total = fp ? Object.entries(fp).filter(([k]) => k !== 'day').reduce((a, [, v]) => a + v, 0) : 0;
     return {
-      symbol, name: s.name, sector: s.sector, sectorName: SECTORS[s.sector].name, desc: s.desc, founded: s.founded, hq: s.hq, employees: s.employees,
+      symbol, name: s.name, sector: s.sector, sectorName: SECTORS[s.sector].name, mark: this.marks.of(symbol), desc: s.desc, founded: s.founded, hq: s.hq, employees: s.employees,
       last: s.last, prevClose: s.prevClose, shares: s.shares, mcap: s.last * s.shares, vol: this.econ.volNow(s), baseVol: s.vol, growth: f.g ?? s.growth,
       epsTTM: eps, pe: eps > 0 ? s.last / eps : null, sectorPe: SECTORS[s.sector].pe,
       payout: payoutOf(s), lastDividend: f.lastDividend, divYield: (f.lastDividend * 4) / s.last,
@@ -1300,6 +1305,14 @@ export class Game {
         const v = typeof value === 'object' && value ? value : {};
         const x = this.ipo.announce({ sector: v.sector, name: v.name, source: 'admin' });
         detail = { ipo: x.id, name: x.name, symbol: x.symbol }; break;
+      }
+      case 'mark': {
+        // Logo-Pool: einem Börsenneuling eine andere freie Marke geben
+        const v = typeof value === 'object' && value ? value : {};
+        const sym = String(v.symbol ?? ''), key = String(v.key ?? '');
+        const old = this.marks.of(sym);
+        this.marks.reassign(sym, key);
+        detail = { symbol: sym, mark: key, before: old }; break;
       }
       case 'election': this.gov.holdNow(); detail = { seats: this.gov.seats }; break;
       case 'backup': detail = { file: this.store.backup(`manuell-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}`) }; break;

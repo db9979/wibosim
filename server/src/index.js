@@ -584,6 +584,8 @@ app.post('/api/admin/feedcheck', admin, wrap(async (req) => {
   try { return await checkFeeds(urls); } finally { feedCheckRunning = false; }
 }));
 // Energiedaten: Status je Quelle, Kennzahlen und Wirkung; „Jetzt abrufen“ (höchstens einmal je Minute)
+// Logo-Pool der Börsenneulinge: Übersicht (Umweisen läuft als Admin-Aktion „mark“ mit Audit-Eintrag)
+app.get('/api/admin/marks', admin, wrap(() => game.marks.view()));
 app.get('/api/admin/energy', admin, wrap(() => ({ energy: game.energy.adminView(), feed: energyFeed.statusView() })));
 let energyManualAt = 0;
 app.post('/api/admin/energy/fetch', admin, wrap(async (req) => {

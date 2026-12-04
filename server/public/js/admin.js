@@ -6,6 +6,7 @@ import { initTheme, setTheme } from './theme.js';
 import { initVersion } from './version.js';
 import { esc, $, $$, int, num, eur, frac, when, dateY, countdown, ago, chg } from './util.js';
 import { icon } from './icons.js';
+import { glossSvg, MARK_SYMBOLS, POOL_SECTORS } from './logos.js';
 
 let sec = 'overview';
 let ov = null;          // Übersicht
@@ -569,7 +570,7 @@ function setSubtab(group, id) {
   for (const p of $$(`[data-group-panel="${group}"]`)) p.hidden = p.dataset.panel !== id;
 }
 
-const CONTROL_TABS = [['events', 'Ereignisse & Meldungen', 'megaphone'], ['econ', 'Wirtschaft & Politik', 'scales'], ['rivals', 'Rivalen', 'swords'], ['tours', 'Turniere', 'trophy'], ['reset', 'Neu aufsetzen', 'refresh']];
+const CONTROL_TABS = [['events', 'Ereignisse & Meldungen', 'megaphone'], ['econ', 'Wirtschaft & Politik', 'scales'], ['rivals', 'Rivalen', 'swords'], ['tours', 'Turniere', 'trophy'], ['marks', 'Logos', 'image'], ['reset', 'Neu aufsetzen', 'refresh']];
 function controlHtml() {
   const sectors = Object.entries(ov.sectors ?? {});
   if (!CONTROL_TABS.some((t) => t[0] === subtab.control)) subtab.control = 'events';
@@ -600,6 +601,7 @@ function controlHtml() {
     ${panel('control', 'econ', econHtml())}
     ${panel('control', 'rivals', rivalsHtml() || '<p class="muted">Rivalen sind nicht verfügbar.</p>')}
     ${panel('control', 'tours', '<div class="card"><h2 class="card-h">Turniere (K.-o.-System)</h2><div class="body" id="tourAdmin"><p class="muted">Lade …</p></div></div>')}
+    ${panel('control', 'marks', `<div class="card"><h2 class="card-h">${icon('image')} Logo-Pool für Börsenneulinge</h2><div class="body" id="marksAdmin"><p class="muted">Lade …</p></div></div>`)}
     ${panel('control', 'reset', `<div class="card"><h2 class="card-h">${icon('refresh')} Börse neu aufsetzen (mit Vorgeschichte)</h2><div class="body" id="phAdmin">${phHtml()}</div></div>`)}`;
 }
 
@@ -714,6 +716,58 @@ async function loadTours() {
       ${tours.list.map((t) => `<tr><td><b>${esc(t.name)}</b><small class="block muted">${esc(t.modeName)} · ${esc(durLabel(t.durationMin))}${t.status === 'signup' ? ` · bis ${when(t.signupEndsAt)}` : ''}${t.winnerName ? ` · Sieger ${esc(t.winnerName)}` : ''}</small></td>
         <td>${esc(T_STATUS[t.status] ?? t.status)}${t.status === 'running' ? ` <small class="muted">(${esc(t.rounds[t.round]?.name ?? '')})</small>` : ''}</td><td class="num">${int(t.count)} / ${int(t.size)}</td>
         <td><div class="row-actions">${t.status === 'signup' ? `<button type="button" class="btn ghost small" data-a="tourStart" data-id="${esc(t.id)}" data-name="${esc(t.name)}">Jetzt starten</button>` : ''}${['signup', 'running'].includes(t.status) ? `<button type="button" class="btn sell small" data-a="tourCancel" data-id="${esc(t.id)}" data-name="${esc(t.name)}">Absagen</button>` : ''}</div></td></tr>`).join('')}</tbody></table>` : '<p class="muted">Noch keine Turniere.</p>'}</div></div>`;
+}
+
+// ================================================================ Logo-Pool
+let marks = null;       // Übersicht vom Server (markpool.js)
+let markN = 0;
+const MK_STATUS = { used: 'vergeben', locked: 'gesperrt', free: 'frei', fixed: 'fest' };
+/** Logo als Inline-SVG mit eigenem Verweis-Präfix (die Admin-Seite hat kein Logo-Sprite) */
+const markPic = (sym, o, size = 40, name = '') => `<svg class="mk-pic" width="${size}" height="${size}" viewBox="0 0 40 40" aria-hidden="true" focusable="false">${glossSvg(sym, name, `mk${++markN}`, o)}</svg>`;
+async function loadMarks() {
+  try { marks = await api('/api/admin/marks'); } catch (e) { toast(e.message, 'err'); return; }
+  const el = $('#marksAdmin');
+  if (el) el.innerHTML = marksHtml();
+}
+function marksHtml() {
+  const m = marks;
+  const used = m.pool.filter((x) => x.status === 'used').length, locked = m.pool.filter((x) => x.status === 'locked').length;
+  const firmRows = m.firms.map((f) => `<tr><td>${markPic(f.symbol, { mark: f.mark, sector: f.sector }, 28, f.name)}</td><td><b>${esc(f.name)}</b><small class="block muted">${esc(f.symbol)} · ${esc(f.sectorName)}${f.day ? ` · seit Tag ${int(f.day)}` : ''}</small></td>
+    <td>${f.mark ? `<code>${esc(f.mark)}</code>` : '<span class="badge-s">Generator</span>'}</td>
+    <td><button type="button" class="btn ghost small" data-a="markPick" data-sym="${esc(f.symbol)}">Andere Marke …</button></td></tr>`).join('');
+  const tile = (pic, label, status, sub, title = '') => `<li class="mk-tile mk-${status}"${title ? ` title="${esc(title)}"` : ''}>${pic}<span class="mk-key">${esc(label)}</span><span class="mk-st">${esc(MK_STATUS[status])}</span>${sub ? `<small>${sub}</small>` : ''}</li>`;
+  const bySec = POOL_SECTORS.map((sec) => {
+    const list = m.pool.filter((x) => x.sector === sec);
+    const info = m.sectors[sec];
+    return `<h3 class="h4">${esc(info?.name ?? sec)} <small class="muted">${int(info?.free ?? 0)} von ${int(info?.total ?? 0)} frei</small></h3><ul class="mk-grid">${list.map((x) => tile(markPic('X', { mark: x.key }), `Nr. ${x.key.split('-').pop()}`, x.status,
+      x.status === 'used' ? `an ${esc(x.name)} (${esc(x.symbol)})` : x.status === 'locked' ? `bis Tag ${int(x.until)}${x.lastName ? ` · zuletzt ${esc(x.lastName)}` : ''}` : x.lastName ? `zuletzt ${esc(x.lastName)}` : '')).join('')}</ul>`;
+  }).join('');
+  const fixed = MARK_SYMBOLS.map((sym) => tile(markPic(sym, {}), sym, 'fixed', '')).join('');
+  return `<p class="small">Jeder Börsenneuling bekommt eine freie Marke seiner Branche; zwei gelistete Firmen tragen nie dieselbe. Geht eine Firma von der Börse, ist ihre Marke
+      <b>${int(m.lockDays)} Handelstage</b> gesperrt (${goSet('market', 'Einstellungen → Börsengänge')}). Ist der Pool einer Branche leer, erzeugt das Spiel ein Logo aus Branchenfarbe, Branchensymbol und Anfangsbuchstabe.
+      Heute ist Tag ${int(m.day)} · ${int(used)} vergeben · ${int(locked)} gesperrt · ${int(m.pool.length - used - locked)} frei.</p>
+    <h3 class="h4">Börsenneulinge</h3>
+    ${m.firms.length ? `<div class="scroll-x"><table class="mk-firms"><thead><tr><th><span class="sr">Logo</span></th><th>Firma</th><th>Marke</th><th><span class="sr">Aktionen</span></th></tr></thead><tbody>${firmRows}</tbody></table></div>` : '<p class="muted">Noch keine Börsenneulinge.</p>'}
+    <h3 class="h4">Pool nach Branche</h3>${bySec}
+    <details class="mk-fixed"><summary class="small">Feste Marken der Startfirmen und Anlageklassen (${int(MARK_SYMBOLS.length)})</summary><ul class="mk-grid">${fixed}</ul></details>`;
+}
+/** Andere freie Marke für einen Börsenneuling wählen (eigene Branche zuerst) */
+function markPick(sym) {
+  const f = marks?.firms.find((x) => x.symbol === sym);
+  if (!f) return;
+  const free = marks.pool.filter((x) => x.status === 'free');
+  const own = free.filter((x) => x.sector === f.sector), other = free.filter((x) => x.sector !== f.sector);
+  const btn = (x) => `<button type="button" class="mk-opt" data-key="${esc(x.key)}" aria-label="Marke ${esc(x.key)} (${esc(marks.sectors[x.sector]?.name ?? x.sector)})">${markPic('X', { mark: x.key }, 44)}<small>${esc(x.key.replace(/^p-/, ''))}</small></button>`;
+  const { el, close } = openModal(`<h2>Marke für ${esc(f.name)}</h2>
+    <p class="small muted">Aktuell: ${f.mark ? esc(f.mark) : 'Generator-Logo'}. Die bisherige Marke wird sofort wieder frei.</p>
+    <h3 class="h4">${esc(f.sectorName)}</h3>${own.length ? `<div class="mk-opts">${own.map(btn).join('')}</div>` : '<p class="muted small">Keine freie Marke in dieser Branche.</p>'}
+    ${other.length ? `<details><summary class="small">Andere Branchen (${int(other.length)})</summary><div class="mk-opts">${other.map(btn).join('')}</div></details>` : ''}`, { wide: true, label: `Marke für ${f.name}` });
+  el.addEventListener('click', async (e) => {
+    const b = e.target.closest('.mk-opt');
+    if (!b) return;
+    close();
+    action('mark', { value: { symbol: sym, key: b.dataset.key } }, `${f.name} trägt jetzt ${b.dataset.key}.`);   // lädt Übersicht und Logos neu
+  });
 }
 
 // ================================================================ Börse neu aufsetzen (mit Vorgeschichte)
@@ -1122,7 +1176,7 @@ async function render() {
   if (sec === 'overview') el.innerHTML = overviewHtml();
   else if (sec === 'settings') { if (!set) { el.innerHTML = '<p class="muted">Lade …</p>'; loadSettings(); return; } el.innerHTML = settingsHtml(); applySetView(); updateCatCounts(); updatePresetHint(); loadEnergyStatus(); if (set.values.news?.llmUrl) loadLlmModels(true); }
   else if (sec === 'players') { const had = document.activeElement?.id === 'pFilter'; el.innerHTML = invitesAdminHtml() + playersHtml(); if (had) { const i = $('#pFilter'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); } if (!inv) loadInvites(); }
-  else if (sec === 'control') { el.innerHTML = controlHtml(); loadTours(); loadPrehistory(); }
+  else if (sec === 'control') { el.innerHTML = controlHtml(); loadTours(); loadPrehistory(); loadMarks(); }
   else if (sec === 'moderation') el.innerHTML = moderationHtml();
   else if (sec === 'log') el.innerHTML = await logHtml();
   else if (sec === 'bugs') { el.innerHTML = bugsHtml(); loadBugs(); }
@@ -1176,6 +1230,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'energyStatus') loadEnergyStatus();
   else if (act === 'testmail2') sendTestMail($('#testTo2'));
   else if (act === 'tourStart' || act === 'tourCancel') tourAction(act, a);
+  else if (act === 'markPick') markPick(a.dataset.sym);
   else if (['phStart', 'phReroll', 'phApply', 'phDiscard'].includes(act)) phAction(act);
   else if (act === 'bkDownload') downloadBackup(a.dataset.name);
   else if (act === 'bkRestore') restoreBackup(a.dataset.name);

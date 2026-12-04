@@ -153,6 +153,7 @@ const GAME_SCHEMA = {
   delistInsolvencyProb: [num('DELIST_PROB', process.env.NODE_ENV === 'test' ? 0 : 0.15), { group: 'Börsenrückzug', label: 'Sonst: Wahrscheinlichkeit, dass die Gläubiger eine Sanierung ablehnen', unit: 'Anteil', min: 0, max: 1 }],
   delistTakeover:       [process.env.NODE_ENV !== 'test', { group: 'Börsenrückzug', label: 'Squeeze-out: Nach einer Übernahme mit sehr hoher Annahmequote werden die restlichen Aktionäre abgefunden und die Aktie von der Börse genommen' }],
   squeezeOutPct:        [90, { group: 'Börsenrückzug', label: 'Squeeze-out ab Anteil des Bieters nach dem Angebot', unit: '%', min: 75, max: 100 }],
+  markLockDays:    [0, { group: 'Börsengänge', label: 'Sperrzeit, bevor das Logo einer von der Börse genommenen Firma neu vergeben wird (0 = eine Saison)', unit: 'Handelstage', min: 0, max: 365 }],
   rivalsEnabled:   [process.env.RIVALS !== 'off', { group: 'Rivalen', label: 'Computergesteuerte Rivalen mit eigenem Charakter' }],
   rivalsTarget:    [num('RIVALS_TARGET', 8), { group: 'Rivalen', label: 'Auffüllen bis Teilnehmerzahl (Menschen + Rivalen)', unit: 'Spieler', min: 0, max: 100 }],
   rivalsMin:       [num('RIVALS_MIN', 2), { group: 'Rivalen', label: 'Mindestens so viele Rivalen', unit: 'Rivalen', min: 0, max: 8 }],

@@ -99,6 +99,8 @@ export class Ipo {
     };
     ipo.offered = Math.round(ipo.totalShares * 0.25);
     this.pending.push(ipo);
+    // Logo aus dem Pool der Branche schon zur Zeichnung reservieren (bei Absage sofort wieder frei)
+    g.marks?.assign(symbol, sector);
     this.g.metaDirty = true;
     const txt = ipo.source === 'news'
       ? `Börsengang in Wiborien: ${name} (${SECTORS[sector].name}) will an die Börse – Zeichnung bis Handelstag ${ipo.closeDay}`
@@ -235,6 +237,7 @@ export class Ipo {
     x.orders = {};          // Reservierungen freigeben (vor der Zuteilung)
     if (ratio < 0.6) {
       x.status = 'cancelled';
+      g.marks?.release(x.symbol, { immediate: true });
       const txt = `Börsengang von ${x.name} abgesagt – zu wenig Nachfrage (${Math.round(ratio * 100)} % des Angebots gezeichnet)`;
       g.addNews({ id: `ipo-c-${x.id}`, title: txt, source: 'Börse', real: false, sentiment: -0.1, sectors: [x.sector], ts: Date.now() }, false);
       g.log('market', txt);
@@ -280,6 +283,7 @@ export class Ipo {
       ipo: { day: g.day, price: x.price, ratio: x.ratio, news: x.news },
     };
     const s = g.makeStock({ kind: 'stock', ...def });
+    g.marks?.assign(x.symbol, x.sector);   // Logo-Pool: Marke der Branche (meist schon bei der Ankündigung reserviert)
     s.fund = g.econ.init(s, g.stocks.size);
     // Ausgabepreis als Referenz; der faire Wert liegt irgendwo drumherum (Erstnotiz klärt es)
     Object.assign(s, { last: x.price, prevClose: x.price, close: x.price, open: x.price, high: x.price, low: x.price, refAuction: x.price, seeded: true });
@@ -308,7 +312,7 @@ export class Ipo {
       id: x.id, symbol: x.symbol, name: x.name, sector: x.sector, sectorName: SECTORS[x.sector]?.name, desc: x.desc, hq: x.hq, founded: x.founded, employees: x.employees,
       lo: x.lo, hi: x.hi, offered: x.offered, totalShares: x.totalShares, growth: x.growth, payout: x.payout, closeDay: x.closeDay, announcedDay: x.announcedDay,
       status: x.status, price: x.price ?? null, ratio: x.ratio ?? null, source: x.source, news: x.news,
-      subscribers: Object.keys(x.orders ?? {}).length, mine: viewer ? x.orders?.[viewer.id] ?? 0 : undefined,
+      subscribers: Object.keys(x.orders ?? {}).length, mine: viewer ? x.orders?.[viewer.id] ?? 0 : undefined, mark: this.g.marks?.of(x.symbol) ?? null,
     };
   }
   view(viewer) {

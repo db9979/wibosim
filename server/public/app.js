@@ -30,7 +30,7 @@ import { initHuman, announceClient } from './js/human.js';
 import { initHelp, showHandbook, hintsForView, firstTime } from './js/help.js';
 import { initInvite, inviteLanding } from './js/invite.js';
 import { icon } from './js/icons.js';
-import { setLogoNames } from './js/logos.js';
+import { setLogoSource } from './js/logos.js';
 import { initDerivs } from './js/derivs.js';
 import { initTicker } from './js/newsticker.js';
 import { initSplash, showSplash, splashAfterLogout } from './js/splash.js';
@@ -481,7 +481,8 @@ document.addEventListener('click', (e) => {
 // ================================================================ Start
 async function main() {
   initTheme();
-  setLogoNames((sym) => S.tickerMap.get(sym)?.name ?? S.ipo?.pending?.find((x) => x.symbol === sym)?.name ?? '');
+  // Börsenneulinge: Name (Monogramm), Branche und Pool-Marke aus Ticker bzw. laufendem Börsengang
+  setLogoSource((sym) => S.tickerMap.get(sym) ?? S.ipo?.pending?.find((x) => x.symbol === sym) ?? null);
   initVersion();
   mountVersion(document.getElementById('verNav'));
   initAccount({ authed: (isNew) => authWithToken(isNew), loggedOut });
