@@ -79,7 +79,7 @@ function render() {
   const outgoing = inv.filter((i) => i.fromName === S.profile.name);
   const bp = S.battlePortfolio ?? b?.account;
   patch($('#btMain'), `
-    ${incoming.map((i) => `<div class="card invite" role="alert"><div class="body"><b>${player(i.fromName)}</b> fordert dich heraus: ${esc(i.modeName)}, ${esc(durLabel(i.durationMin))}. <span class="muted small">gültig bis ${when(i.expiresAt)}</span>
+    ${incoming.map((i) => `<div class="card invite" role="alert"><div class="body"><b>${player(i.fromName)}</b> fordert dich heraus: ${esc(i.modeName)}, ${esc(durLabel(i.durationMin).replace(/\.$/, ''))}. <span class="muted small">gültig bis ${when(i.expiresAt)}</span>
       <div class="row-actions"><button type="button" class="btn buy" data-act="respond" data-id="${esc(i.id)}" data-accept="1">Annehmen</button><button type="button" class="btn ghost" data-act="respond" data-id="${esc(i.id)}" data-accept="0">Ablehnen</button></div></div></div>`).join('')}
     ${bt ? `<div class="card"><h2 class="card-h">Laufendes Battle</h2><div class="body">${battleCard(bt, { mine: true })}
       ${bp ? `<div class="kpis"><div><small>Battle-Depot</small><b>${eur(bp.equity)}</b></div><div><small>Rendite</small><b>${chg(bp.returnPct)}</b></div><div><small>Kaufkraft</small><b>${eur(bp.available)}</b></div><div><small>Positionen</small><b>${int(bp.positions?.length ?? 0)}</b></div></div>
