@@ -367,6 +367,30 @@ zwei gleichzeitige Anfragen, jede Antwort wird streng geprüft (nur bekannte Bra
 Links und HTML, gekürzt). Fällt das Modell aus, spielen die Rivalen nach Regeln weiter. Status, Budget und die letzten
 Gedanken stehen im Admin-Menü unter Spielsteuerung → Rivalen.
 
+## KI-Agenten anbinden (MCP)
+
+WiBoSim bietet unter `/mcp` eine MCP-Schnittstelle (Model Context Protocol, Streamable HTTP). Damit kann ein KI-Agent
+wie Claude Code für dich Kurse, Depot, Nachrichten und Termine lesen und – wenn du es erlaubst – Orders platzieren.
+Es gelten exakt dieselben Spielregeln wie im Browser.
+
+1. Im Spiel **Profil & Einstellungen → KI-Agenten (MCP)** öffnen, einen Namen vergeben und den Umfang wählen
+   („Nur lesen“ oder „Lesen + Handeln“), dann **Schlüssel erzeugen**. Der Schlüssel (`wbs_…`) wird nur einmal angezeigt.
+2. Den angezeigten Befehl im Terminal ausführen (der Dialog setzt Adresse und Schlüssel schon ein):
+
+   ```bash
+   claude mcp add --transport http --scope user wibosim https://dein-server/mcp --header "Authorization: Bearer <DEIN-SCHLÜSSEL>"
+   ```
+
+   Andere MCP-Clients bekommen im Dialog einen JSON-Schnipsel (`type: "http"`, `url`, `headers`).
+3. Schlüssel lassen sich dort jederzeit widerrufen (höchstens 5 je Spieler). Wer per Agent handelt, trägt in der
+   Rangliste das Kennzeichen „Agent“.
+
+Für Betreiber (auch im Admin-Menü unter *Einstellungen → Aufsicht & Sicherheit*): `MCP=off` schaltet die Schnittstelle
+ab, `MCP_TRADE=off` erlaubt nur Lesen, `MCP_RATE_LIMIT` (Standard 60) und `MCP_ORDER_LIMIT` (Standard 10) begrenzen
+Aufrufe bzw. Orders je Schlüssel und Minute, `MCP_ORIGINS` gibt Browser-Origins für CORS frei (Standard: keine – Programme
+und Kommandozeile brauchen das nicht). Übersicht und Widerruf aller Schlüssel unter *Bot-Erkennung & Agenten*;
+Details in [docs/API.md](docs/API.md#ki-agenten-mcp).
+
 ## Konfiguration
 
 Alle Werte lassen sich per `.env` (siehe [.env.example](.env.example)) **oder zur Laufzeit im Admin-Menü** ändern

@@ -30,6 +30,10 @@ const SCHEMA = `
     player TEXT NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0);
   CREATE INDEX IF NOT EXISTS comments_target ON comments(target, id);
   CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS api_keys (id TEXT PRIMARY KEY, player TEXT NOT NULL, hash TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
+    scope TEXT NOT NULL, prefix TEXT NOT NULL, created INTEGER NOT NULL, last_used INTEGER, calls INTEGER NOT NULL DEFAULT 0,
+    orders INTEGER NOT NULL DEFAULT 0, season_used INTEGER, revoked INTEGER);
+  CREATE INDEX IF NOT EXISTS api_keys_player ON api_keys(player);
 `;
 
 /** Namensteil der Sicherung vor dem Neuaufsetzen der Börse (eigene Rotation) */
@@ -90,6 +94,10 @@ export class Store {
       bar: d.prepare('INSERT OR REPLACE INTO daily_bars (symbol, day, ts, o, h, l, c, v) VALUES (?,?,?,?,?,?,?,?)'),
       comment: d.prepare('INSERT INTO comments (target, ts, player, name, text) VALUES (?,?,?,?,?)'),
       audit: d.prepare('INSERT INTO audit (ts, actor, action, detail) VALUES (?,?,?,?)'),
+      keyIns: d.prepare('INSERT INTO api_keys (id, player, hash, name, scope, prefix, created) VALUES (?,?,?,?,?,?,?)'),
+      keyUse: d.prepare('UPDATE api_keys SET last_used = ?, calls = ?, orders = ?, season_used = ? WHERE id = ?'),
+      keyRevoke: d.prepare('UPDATE api_keys SET revoked = ? WHERE id = ?'),
+      keyDelPlayer: d.prepare('DELETE FROM api_keys WHERE player = ?'),
     };
   }
 
@@ -120,7 +128,7 @@ export class Store {
     try {
       for (const [k, v] of Object.entries(w.meta ?? {})) q.metaSet.run(k, JSON.stringify(v));
       for (const p of w.players ?? []) q.playerSet.run(p.id, p.name, JSON.stringify(p));
-      for (const id of w.deletedPlayers ?? []) { q.playerDel.run(id); q.ordersDelAcc.run(id); q.sessDelPlayer.run(id); }
+      for (const id of w.deletedPlayers ?? []) { q.playerDel.run(id); q.ordersDelAcc.run(id); q.sessDelPlayer.run(id); q.keyDelPlayer.run(id); }
       for (const a of w.accounts ?? []) q.accSet.run(a.id, a.owner, JSON.stringify(a));
       for (const id of w.deletedAccounts ?? []) { q.accDel.run(id); q.ordersDelAcc.run(id); }
       for (const [acc, list] of w.orders ?? []) {
@@ -187,6 +195,18 @@ export class Store {
     return this.db.prepare('SELECT id, target, ts, player, name, text FROM comments WHERE deleted = 0 ORDER BY id DESC LIMIT ?').all(limit);
   }
   deleteComment(id) { this.db.prepare('UPDATE comments SET deleted = 1 WHERE id = ?').run(Number(id)); }
+
+  // Zugangsschlüssel für KI-Agenten (MCP, apikeys.js): gespeichert wird nur der SHA-256-Hash, nie der Schlüssel selbst
+  apiKeys() {
+    return this.db.prepare('SELECT id, player, hash, name, scope, prefix, created, last_used, calls, orders, season_used, revoked FROM api_keys').all()
+      .map((r) => ({ id: r.id, player: r.player, hash: r.hash, name: r.name, scope: r.scope, prefix: r.prefix, created: r.created,
+        lastUsed: r.last_used ?? null, calls: r.calls, orders: r.orders, seasonUsed: r.season_used ?? null, revoked: r.revoked ?? null }));
+  }
+  apiKeyInsert(k) { this.q.keyIns.run(k.id, k.player, k.hash, k.name, k.scope, k.prefix, k.created); }
+  apiKeyUsage(k) { this.q.keyUse.run(k.lastUsed, k.calls, k.orders, k.seasonUsed, k.id); }
+  apiKeyRevoke(id, ts) { this.q.keyRevoke.run(ts, id); }
+  /** widerrufene Schlüssel nach einer Frist endgültig entfernen */
+  apiKeyPurge(before) { this.db.prepare('DELETE FROM api_keys WHERE revoked IS NOT NULL AND revoked < ?').run(before); }
 
   audit(actor, action, detail) { this.q.audit.run(Date.now(), actor, action, typeof detail === 'string' ? detail : JSON.stringify(detail)); }
   auditLog(limit = 200) { return this.db.prepare('SELECT ts, actor, action, detail FROM audit ORDER BY id DESC LIMIT ?').all(limit); }

@@ -187,6 +187,9 @@ export class Progress {
     return sd > 1e-9 ? (mean / sd) * Math.sqrt(this.g.cfg.daysPerYear) : null;
   }
 
+  /** Kennzeichen „Agent“: in dieser Saison per MCP gehandelt oder aktiver, in dieser Saison benutzter Handelsschlüssel */
+  #agent(p) { return !p.rival && (p.mcpSeason === this.g.season.n || !!this.g.agentOf?.(p.id)); }
+
   refresh() {
     const g = this.g, cfg = g.cfg;
     // pausierte Rivalen tauchen nicht auf; aktive stehen mit Kennzeichen in den Ranglisten
@@ -200,6 +203,7 @@ export class Progress {
         sharpe: this.#sharpe(p), level: levelOf(p.xp ?? 0), tier: TIERS[p.league?.tier ?? 0], league: p.league,
         ranked: (p.trades ?? 0) >= cfg.minTradesRanked, achievements: p.achievements.length,
         ...(p.rival ? { bot: true, outside: !cfg.rivalsInLeagues } : {}),
+        ...(this.#agent(p) ? { agent: true } : {}),
       };
     });
     const ranked = rows.filter((r) => r.ranked).sort((a, b) => b.equity - a.equity);
@@ -241,7 +245,7 @@ export class Progress {
     return {
       tier: TIERS[lg.tier], tierIndex: lg.tier, group: lg.group, tiers: TIERS, size: this.g.cfg.leagueSize,
       promote: lg.tier < TIERS.length - 1 ? zone : 0, relegate: lg.tier > 0 ? zone : 0,
-      table: members.map((r, i) => ({ pos: i + 1, name: r.name, bot: !!r.bot, returnPct: r.returnPct, trades: r.trades, me: r.id === p.id, level: r.level })),
+      table: members.map((r, i) => ({ pos: i + 1, name: r.name, bot: !!r.bot, agent: !!r.agent, returnPct: r.returnPct, trades: r.trades, me: r.id === p.id, level: r.level })),
     };
   }
 

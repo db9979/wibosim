@@ -29,6 +29,8 @@ import { SEGMENTS, INDEX_DEFS } from './indices.js';
 import { clubActions } from './clubs.js';
 import { Prehistory } from './prehistory.js';
 import { tournamentActions } from './tournaments.js';
+import { ApiKeys, MAX_KEYS, SCOPES } from './apikeys.js';
+import { McpServer } from './mcp.js';
 
 const PORT = Number(process.env.PORT ?? 8086);
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
@@ -61,6 +63,9 @@ const kick = (pid, text) => {
 };
 
 const game = new Game({ store, broadcast, sendTo, isOnline, kick });
+// Zugangsschlüssel für KI-Agenten (MCP): Kennzeichen „Agent“ in der Rangliste (progress.js)
+const keys = new ApiKeys(store);
+game.agentOf = (pid) => keys.agentActive(pid, game.season.n);
 // Kopf jeder E-Mail: Laufband mit Index und größten Bewegern, Datum/Handelstag
 setMailContext(() => {
   const idx = game.index();
@@ -75,7 +80,7 @@ function shutdown(code) {
   shuttingDown = true;
   // Spieler vorwarnen: der Client zeigt „Server startet neu“ und verbindet sich danach selbst wieder (bei neuer Version: neu laden)
   try { game.broadcast({ type: 'restart', reason: code === 0 ? 'update' : 'error' }); } catch { /* egal */ }
-  try { game.flush(true); store.close(); console.log('[state] gespeichert, beende.'); } catch (e) { console.error('[state] Speichern fehlgeschlagen', e); }
+  try { keys.flush(); game.flush(true); store.close(); console.log('[state] gespeichert, beende.'); } catch (e) { console.error('[state] Speichern fehlgeschlagen', e); }
   // kurz warten, damit die Nachricht noch rausgeht (Spielstand ist bereits gespeichert)
   setTimeout(() => process.exit(code), 300);
 }
@@ -223,6 +228,20 @@ const MAINT_OK = new Set(['clientEnv', 'humanCheck', 'read', 'todoHide', 'todoUn
 const maintBlocked = (name) => !!game.maintenance && !READ_ONLY.has(name) && !MAINT_OK.has(name);
 const REPLAY_KEEP = 100;
 const MAX_CONN_PER_PLAYER = 10;
+
+/**
+ * Eine Aktion ausführen – gemeinsamer Weg für WebSocket, REST und MCP (KI-Agenten): Wartungssperre, Bot-Erkennung,
+ * Ausführung, „Mein Tag“ auffrischen. via: 'ws' | 'rest' | 'mcp' (MCP: erklärte Automatisierung, siehe botguard.js).
+ */
+function runAction(p, name, m, { via = 'ws' } = {}) {
+  const fn = Object.hasOwn(ACTIONS, name) ? ACTIONS[name] : null;
+  if (!fn) throw new Error(via === 'ws' ? 'Unbekannter Befehl' : 'Unbekannte Aktion');
+  if (maintBlocked(name)) throw new Error(game.maintenance.text);
+  if (p) guard.action(p, name, m, { rest: via === 'rest', agent: via === 'mcp' });
+  const r = fn(p, m) ?? {};
+  if (p && !READ_ONLY.has(name)) game.todo.touch(p.id);
+  return r;
+}
 /** @type {Record<string, (p: any, m: any) => any>} */
 const ACTIONS = {
   // Handel
@@ -416,15 +435,55 @@ app.get('/api/players/online', wrap(() => [...new Set([...clients.values()].map(
 
 // generischer Aufruf aller Aktionen per REST (z. B. für Skripte/Tests): POST /api/action/:name
 app.post('/api/action/:name', apiLimit, optAuth, wrap((req) => {
-  const fn = Object.hasOwn(ACTIONS, req.params.name) ? ACTIONS[req.params.name] : null;
-  if (!fn) throw new Error('Unbekannte Aktion');
+  if (!Object.hasOwn(ACTIONS, req.params.name)) throw new Error('Unbekannte Aktion');
   if (maintBlocked(req.params.name)) throw new Error(game.maintenance.text);
   if (req.player && !playerAllowed(req.player.id)) throw new Error('Zu viele Anfragen – bitte langsamer');
-  if (req.player) guard.action(req.player, req.params.name, req.body ?? {}, { rest: true });
-  const r = fn(req.player ?? null, req.body ?? {});
-  if (req.player && !READ_ONLY.has(req.params.name)) game.todo.touch(req.player.id);
-  return r;
+  return runAction(req.player ?? null, req.params.name, req.body ?? {}, { via: 'rest' });
 }));
+
+// ------------------------------------------------------------ KI-Agenten (MCP): Schlüssel im Profil, Endpunkt /mcp
+const keyView = (p) => ({
+  enabled: !!settings.game.mcpEnabled, trade: !!settings.game.mcpTrade, max: MAX_KEYS, scopes: SCOPES,
+  limits: { callsPerMin: settings.game.mcpRateLimit, ordersPerMin: settings.game.mcpOrderLimit },
+  keys: keys.active(p.id).map((k) => keys.view(k)),
+});
+app.get('/api/keys', apiLimit, auth, wrap((req) => keyView(req.player)));
+app.post('/api/keys', authLimit, auth, wrap((req) => {
+  if (!settings.game.mcpEnabled) throw new Error('Die MCP-Schnittstelle ist auf diesem Server abgeschaltet');
+  const scope = String(req.body?.scope ?? '');
+  if (scope === 'trade' && !settings.game.mcpTrade) throw new Error('Handeln über MCP ist abgeschaltet – derzeit nur Schlüssel „Nur lesen“ möglich');
+  const { key, view } = keys.create(req.player, { name: req.body?.name, scope });
+  store.audit(req.player.name, 'mcpKeyCreate', { id: view.id, name: view.name, scope: view.scope });
+  return { key, created: view, ...keyView(req.player) };
+}));
+app.delete('/api/keys/:id', apiLimit, auth, wrap((req) => {
+  const v = keys.revoke(req.player.id, req.params.id);
+  mcp.endKey(v.id);
+  store.audit(req.player.name, 'mcpKeyRevoke', { id: v.id, name: v.name, scope: v.scope });
+  return keyView(req.player);
+}));
+app.get('/api/admin/keys', admin, wrap(() => ({
+  enabled: !!settings.game.mcpEnabled, trade: !!settings.game.mcpTrade, rateLimit: settings.game.mcpRateLimit, orderLimit: settings.game.mcpOrderLimit,
+  origins: settings.game.mcpOrigins ?? [],
+  list: keys.adminList(game.players).map((k) => ({ ...k, sessions: mcp.sessionCount(k.id), agent: game.agentOf(k.playerId) || game.players.get(k.playerId)?.mcpSeason === game.season.n })),
+})));
+app.post('/api/admin/keys/:id/revoke', admin, wrap((req) => {
+  const v = keys.revoke(null, req.params.id);
+  const owner = keys.byId.get(v.id)?.player;
+  mcp.endKey(v.id);
+  store.audit(req.player.name, 'mcpKeyRevoke', { id: v.id, name: v.name, scope: v.scope, player: game.players.get(owner)?.name ?? owner, byAdmin: true });
+  if (owner) game.notify(owner, { kind: 'admin', title: 'Zugangsschlüssel widerrufen', text: `Die Spielleitung hat deinen MCP-Schlüssel „${v.name}“ widerrufen.` });
+  return { ok: true };
+}));
+const mcp = new McpServer({
+  game, keys, cfg: () => settings.game, version: VERSION.version, badKeys,
+  run: (p, name, m) => runAction(p, name, m, { via: 'mcp' }),
+  allowed: (pid) => playerAllowed(pid),
+  audit: (actor, action, detail) => store.audit(actor, action, detail),
+});
+const mcpIpLimit = rateLimit(600, 60_000, 'Zu viele Anfragen von diesem Anschluss');
+app.all('/mcp', mcpIpLimit, (req, res) => mcp.handle(req, res));
+setInterval(() => { try { keys.flush(); } catch (e) { console.error('[mcp] Schlüssel speichern', e.message); } mcp.cleanup(); }, 30_000).unref();
 
 // Freunde einladen (Link /e/CODE, Prüfung für die Willkommenskarte, eigene Einladungen, Einladung per E-Mail, Abmeldung)
 const originOf = (req) => `${req.protocol}://${req.get('host')}`;
@@ -542,6 +601,7 @@ app.post('/api/admin/backups/restore', admin, wrap((req) => {
   const before = store.backup(`vor-wiederherstellen-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}`);
   store.restore(name);
   game.reload();
+  keys.reload(); mcp.sessions.clear();
   game.rivals.mind.setLlm(llm); game.pop.setLlm(llm);
   store.audit(req.player.name, 'backupRestore', { file: name, before });
   game.broadcast({ type: 'reload', reason: 'restore', text: 'Die Spielleitung hat eine Sicherung wiederhergestellt.' });
@@ -593,6 +653,12 @@ app.post('/api/admin/bugs/:id/done', admin, wrap((req) => bugs.setDone(req.param
 app.delete('/api/admin/bugs/:id', admin, wrap((req) => { store.audit(req.player.name, 'deleteBug', { id: req.params.id }); return bugs.remove(req.params.id); }));
 app.get('/admin', (req, res) => res.sendFile('admin.html', { root: PUBLIC }));   // root: sonst 404, wenn ein Elternordner mit Punkt beginnt
 app.use('/api', (req, res) => res.status(404).json({ error: 'Nicht gefunden' }));
+// Fehler beim Einlesen des Bodys an /mcp (kaputtes JSON, zu groß): JSON-RPC-Fehler ohne Stacktrace
+app.use((err, req, res, next) => {
+  if (req.path !== '/mcp') return next(err);
+  const big = err?.type === 'entity.too.large';
+  res.status(big ? 413 : 400).set('Cache-Control', 'no-store').json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: big ? 'Anfrage zu groß (höchstens 64 KB)' : 'Ungültiges JSON' } });
+});
 
 // ------------------------------------------------------------ WebSocket
 const server = http.createServer(app);
@@ -684,12 +750,7 @@ wss.on('connection', (ws, req) => {
           return reply(true, { battle });
         }
         default: {
-          const fn = Object.hasOwn(ACTIONS, m.type) ? ACTIONS[m.type] : null;
-          if (!fn) throw new Error('Unbekannter Befehl');
-          if (maintBlocked(m.type)) throw new Error(game.maintenance.text);
-          if (p) guard.action(p, m.type, m);
-          const r = fn(p, m) ?? {};
-          if (p && !READ_ONLY.has(m.type)) game.todo.touch(p.id);
+          const r = runAction(p, m.type, m, { via: 'ws' });
           const { type: _t, ...rest } = r;
           return remember(true, rest);
         }

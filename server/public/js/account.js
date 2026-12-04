@@ -6,6 +6,7 @@ import { esc, $, int, num, store, timeS } from './util.js';
 import { soundOn, setSound, unlockSound, playConfirm } from './sound.js';
 import { themeChooser } from './theme.js';
 import { pendingInvite, inviteHeadHtml, afterRegister, inviteFieldsetHtml } from './invite.js';
+import { agentKeysFieldsetHtml, bindAgentKeys } from './agentkeys.js';
 
 let onAuthed = async () => {};
 let onLoggedOut = () => {};
@@ -147,6 +148,7 @@ export function openSettings() {
         <p class="muted small">Nach dem Wechsel werden alle anderen Sitzungen abgemeldet.</p>
       </fieldset>
       ${inviteFieldsetHtml()}
+      ${agentKeysFieldsetHtml()}
       <details class="trail-box"><summary>Meine letzten Aktionen</summary>
         <p class="muted small">Was dieses Gerät in dieser Sitzung an den Server geschickt hat – mit Ergebnis. Hilft bei der Frage „Ist mein Befehl angekommen?“.</p>
         ${trailHtml()}
@@ -160,6 +162,7 @@ export function openSettings() {
         <button type="submit" class="btn">Speichern</button>
       </div>
     </form>`, { label: 'Profil und Einstellungen' });
+  bindAgentKeys(el);
   el.querySelector('#sSound').addEventListener('change', (e) => {
     setSound(e.target.checked);
     if (e.target.checked) { unlockSound(); playConfirm({ force: true }); }

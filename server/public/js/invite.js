@@ -94,7 +94,7 @@ const linkOf = (v) => v?.link || (v?.code ? `${location.origin}/e/${v.code}` : l
 async function data() { return S.invites ?? (await loadInvites()); }
 
 // ---------------------------------------------------------------- Teilen & Kopieren
-async function copyText(text) {
+export async function copyText(text) {
   try {
     if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; }
   } catch { /* Rückfall unten */ }
