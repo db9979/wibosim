@@ -3,6 +3,7 @@
 // – Nach einem Update zeigt das Spiel einmalig „Was ist neu?“.
 // – Startet der Server neu (Update), verbindet sich der Client selbst wieder; läuft danach eine neue Version,
 //   lädt die Seite neu (sofort, wenn gerade nichts eingegeben wird – sonst nach Rückfrage).
+import { art } from './art.js';
 import { api, on } from './net.js';
 import { openModal, toast } from './ui.js';
 import { esc } from './util.js';
@@ -29,7 +30,7 @@ export async function showChangelog({ since = null, title = 'Was ist neu?' } = {
   try { data = await api('/api/changelog', { auth: false }); } catch (e) { toast(e.message, 'err'); return; }
   const v = data.version;
   const newer = (ver) => since && cmp(ver, since) > 0;
-  const html = `<h2>${esc(title)}</h2>
+  const html = `<div class="dlg-head">${art('sparkles', { cls: 'dlg-head-art' })}<h2>${esc(title)}</h2></div>
     <p class="muted small">Du spielst WiBoSim <b>${esc(v.version)}</b>${v.build && v.build !== 'dev' ? ` · Build ${esc(v.build)}` : ''}${v.builtAt ? ` · gebaut ${esc(new Date(v.builtAt).toLocaleString('de-DE'))}` : ''}.</p>
     ${supportNote()}
     <div class="changelog">${data.changelog.map((e) => `<section class="cl-entry${newer(e.version) ? ' cl-new' : ''}">
@@ -78,7 +79,7 @@ function showBanner(html, kind = 'info') {
   banner.hidden = false;
 }
 function hideBanner() { if (banner) banner.hidden = true; }
-function showMaintenance(mt) { showBanner(`<span><b>Wartung:</b> ${esc(mt.text ?? 'Der Handel ist kurz pausiert.')}</span>`, 'maintenance'); }
+function showMaintenance(mt) { showBanner(`${art('gear', { cls: 'ban-art' })}<span><b>Wartung:</b> ${esc(mt.text ?? 'Der Handel ist kurz pausiert.')}</span>`, 'maintenance'); }
 
 function onNewVersion(v) {
   clearTimeout(reloadTimer);

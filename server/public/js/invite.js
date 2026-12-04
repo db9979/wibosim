@@ -61,6 +61,7 @@ export function inviteHeadHtml(inv) {
   const who = inv.inviter;
   const cash = S.info?.startCash ? `${int(S.info.startCash)}\u00a0€` : '100.000\u00a0€';
   return `<div class="invite-hero">
+    <div class="dlg-art">${art('users', { cls: 'dlg-art-i' })}</div>
     <div class="kicker">Einladung</div>
     <h2>${who ? `${esc(who)} lädt dich zu WiBoSim ein` : 'Du bist zu WiBoSim eingeladen'}</h2>
     <ul class="invite-points">

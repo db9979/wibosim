@@ -312,6 +312,35 @@ const ART = {
     <rect x="22" y="26.5" width="20" height="3" rx="1.5" fill="#1d2b66"/>
     <path d="M24 43h16" stroke="#ffffff" stroke-opacity=".5" stroke-width="3" stroke-linecap="round"/>`,
 
+  // Börsenalltag: Kerzenchart mit steigender Linie
+  chart: (u) => `<defs>${lg(`${u}p`, '#2a3566', '#171d3d')}${lg(`${u}l`, '#6ad5ff', '#4a8bff', 1, 0)}</defs>
+    ${shadow(22)}
+    <rect x="6" y="8" width="52" height="46" rx="8" fill="url(#${u}p)"/>
+    <g stroke-width="1.6">${[[14, 34, 42, 30, 46, 1], [22, 30, 38, 26, 42, 0], [30, 26, 34, 22, 38, 1], [38, 28, 32, 24, 36, 1], [46, 18, 26, 14, 30, 1]].map(([x, t, b, w1, w2, up]) => `<path d="M${x} ${w1}v${w2 - w1}" stroke="${up ? '#3ddc97' : '#ff5a6e'}"/><rect x="${x - 2.5}" y="${t}" width="5" height="${b - t}" rx="1" fill="${up ? '#3ddc97' : '#ff5a6e'}"/>`).join('')}</g>
+    <polyline class="a-draw" points="11,44 19,40 27,36 35,32 43,25 52,16" fill="none" stroke="url(#${u}l)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle class="a-pulse" style="transform-origin:52px 16px" cx="52" cy="16" r="3" fill="#6ad5ff"/>`,
+
+  // Bot-Abfrage: freundlicher Roboter, der winkt
+  robot: (u) => `<defs>${lg(`${u}b`, '#e6ebf7', '#9fb0d6')}${lg(`${u}s`, '#7aa7ff', '#3d63e0')}</defs>
+    ${shadow(18)}
+    <path d="M32 4v7" stroke="#8d97bd" stroke-width="2.4" stroke-linecap="round"/><circle class="a-pulse" style="transform-origin:32px 4px" cx="32" cy="4" r="3" fill="#ff5a6e"/>
+    <rect x="14" y="11" width="36" height="25" rx="9" fill="url(#${u}b)"/>
+    <rect x="19" y="16" width="26" height="15" rx="6" fill="#1d2448"/>
+    <g class="a-blink" style="transform-origin:32px 23.5px"><circle cx="26" cy="23.5" r="2.8" fill="#6ad5ff"/><circle cx="38" cy="23.5" r="2.8" fill="#6ad5ff"/></g>
+    <path d="M27.5 28c2.5 1.6 6.5 1.6 9 0" fill="none" stroke="#6ad5ff" stroke-width="1.8" stroke-linecap="round"/>
+    <rect x="18" y="38" width="28" height="18" rx="7" fill="url(#${u}s)"/>
+    <circle cx="32" cy="47" r="3.4" fill="#ffd166"/>
+    <path d="M18 43l-6 6" stroke="#9fb0d6" stroke-width="4.2" stroke-linecap="round"/>
+    <g class="a-waveh" style="transform-origin:46px 42px"><path d="M46 42l7-9" stroke="#9fb0d6" stroke-width="4.2" stroke-linecap="round"/><circle cx="54" cy="31.5" r="3.6" fill="url(#${u}b)"/></g>`,
+
+  // Verbindung getrennt: Stecker und Buchse mit Funken
+  plug: (u) => `<defs>${lg(`${u}a`, '#c9d3ee', '#7d8bb4')}</defs>
+    <g class="a-plug-l"><path d="M2 38h12" stroke="#4a5590" stroke-width="5" stroke-linecap="round"/><rect x="12" y="28" width="14" height="20" rx="4" fill="url(#${u}a)"/>
+      <path d="M26 33h7M26 43h7" stroke="#ffd166" stroke-width="3" stroke-linecap="round"/></g>
+    <g class="a-plug-r"><rect x="38" y="28" width="14" height="20" rx="4" fill="url(#${u}a)"/><path d="M52 38h10" stroke="#4a5590" stroke-width="5" stroke-linecap="round"/>
+      <circle cx="42" cy="33" r="1.6" fill="#1d2448"/><circle cx="42" cy="43" r="1.6" fill="#1d2448"/></g>
+    <path class="a-flash" style="transform-origin:35.5px 24px" d="M35.5 14l2 6.5 5.5 2-5.5 2-2 6.5-2-6.5-5.5-2 5.5-2z" fill="#ffd166"/>`,
+
   // Projekt unterstützen: Kaffeetasse mit Dampf
   coffee: (u) => `<defs>${lg(`${u}c`, '#ffffff', '#d9def0')}${lg(`${u}k`, '#a0663a', '#6b3d1c')}</defs>
     ${shadow(20)}

@@ -1,4 +1,5 @@
 // Konto: Anmeldung/Registrierung, Profil-Einstellungen (E-Mail, Benachrichtigungen, Passwort), Abmelden, Admin-Einrichtung.
+import { art } from './art.js';
 import { S, changed, sub } from './state.js';
 import { POLICY_LABEL } from './dm.js';
 import { api, request, setToken, getToken, trail } from './net.js';
@@ -22,7 +23,7 @@ export function openAuth(mode = 'login', msg = '', opt = {}) {
   const only = !!inv.inviteOnly;
   const showCode = only || inv.enabled !== false;
   const code = opt.invite?.ok ? opt.invite.code : pendingInvite();
-  const head = opt.invite?.ok ? inviteHeadHtml(opt.invite) : `<h2>Willkommen bei WiBoSim</h2>
+  const head = opt.invite?.ok ? inviteHeadHtml(opt.invite) : `<div class="dlg-art">${art('key', { cls: 'dlg-art-i' })}</div><h2>Willkommen bei WiBoSim</h2>
     <p class="muted">Die Börsen- und Wirtschaftssimulation von Wiborien – mit Spielgeld, echten Auktionen und einem Parlament, in dem du mitstimmst.</p>
     ${opt.invite ? inviteHeadHtml(opt.invite) : ''}`;
   const { el, close } = openModal(`

@@ -3,6 +3,14 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.36.0', date: '2026-12-04', title: 'Bilder vom ersten Besuch bis zur Hilfe',
+    items: [
+      { type: 'besser', text: 'Die Startseite zeigt ihre drei Stärken mit eigenen Bildern (Kerzenchart, Parlament, Pokal), die Anmeldung einen Aktenkoffer, Begrüßung und Einladung haben ein Bild, und der erste Schritt der Einführung zeigt den Doktorhut.' },
+      { type: 'besser', text: '„Was ist neu?“ funkelt, „Fehler melden“ zeigt den Käfer, die Bot-Abfrage einen winkenden Roboter, eine getrennte Verbindung einen Stecker mit Funken und die Wartung ein Zahnrad.' },
+      { type: 'besser', text: 'Am breiten Bildschirm hat die obere Navigation kleine Bilder, die sich beim Darüberfahren bewegen. Im Handbuch sind die Kapitel-Symbole farbig, im Posteingang die Ordner.' },
+    ],
+  },
+  {
     version: '0.35.0', date: '2026-12-04', title: 'Bilder für leere Bereiche und Seitenköpfe',
     items: [
       { type: 'besser', text: 'Leere Bereiche zeigen statt „Keine.“ ein passendes Bild mit kurzem Hinweis und – wo sinnvoll – einem Knopf: leerer Aktenkoffer im Depot, Schwerter bei den Battles, Sprechblasen bei den Nachrichten, Wahlurne bei Hauptversammlungen und Vorlagen, Rakete bei Börsengängen, Pokal bei Turnieren und Ranglisten, Glocke bei den Kursalarmen und mehr.' },

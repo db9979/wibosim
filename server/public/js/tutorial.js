@@ -1,4 +1,5 @@
 // Einführung für neue Spieler: kurze Schritt-für-Schritt-Tour mit hervorgehobenen Bereichen (Coachmarks).
+import { art } from './art.js';
 import { S } from './state.js';
 import { esc, $, eur } from './util.js';
 import { GLOSSARY } from './ui.js';
@@ -35,7 +36,7 @@ function place() {
   const target = st.sel ? $(st.sel()) : null;
   const spot = box.querySelector('.tour-spot');
   const card = box.querySelector('.tour-card');
-  card.innerHTML = `<p class="muted small">Schritt ${idx + 1} von ${steps.length}</p><h2 id="tourTitle">${esc(st.title)}</h2><p>${esc(st.text)}</p>
+  card.innerHTML = `${idx === 0 ? `<div class="dlg-art">${art('cap', { cls: 'dlg-art-i' })}</div>` : ''}<p class="muted small">Schritt ${idx + 1} von ${steps.length}</p><h2 id="tourTitle">${esc(st.title)}</h2><p>${esc(st.text)}</p>
     <div class="dlg-actions"><button type="button" class="btn ghost" data-tour="skip">Überspringen</button>
     ${idx > 0 ? '<button type="button" class="btn ghost" data-tour="back">Zurück</button>' : ''}
     <button type="button" class="btn" data-tour="next">${idx === steps.length - 1 ? 'Los geht’s' : 'Weiter'}</button></div>`;

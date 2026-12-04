@@ -1,5 +1,6 @@
 // Startseite für Besucher ohne Anmeldung: bewegter Börsen-Hintergrund, Live-Indizes, Laufband und Anmeldekarte.
 // Erscheint beim Öffnen ohne Konto und nach dem Abmelden; „Erst mal nur zuschauen“ blendet sie für diese Sitzung aus.
+import { art } from './art.js';
 import { S, sub } from './state.js';
 import { api, setToken, getToken } from './net.js';
 import { esc, num, int, chg } from './util.js';
@@ -161,6 +162,7 @@ function cardHtml(invite) {
   const code = invite?.ok ? invite.code : pendingInvite();
   const cash = S.info?.startCash ? `${int(S.info.startCash)} €` : '100.000 €';
   return `${invite ? `<div class="spl-invite">${inviteHeadHtml(invite)}</div>` : ''}
+    <div class="spl-key">${art('briefcase', { cls: 'spl-key-art' })}</div>
     <h2 id="splH">Dein Depot wartet.</h2>
     <p class="spl-sub" id="splS">Konto in 20 Sekunden – kostenlos, nur Spielgeld.</p>
     <div class="spl-seg" role="tablist" aria-label="Registrieren oder anmelden">
@@ -243,9 +245,9 @@ export function showSplash(opt = {}) {
       <section class="spl-more">
         <div class="spl-idx" id="splIdx"></div>
         <div class="spl-feats">
-          <div class="spl-feat"><i>${icon('bars', { size: 20 })}</i><div><b>Echter Börsenalltag</b><span>Eröffnungsauktion, Limit-Orders, Leerverkauf, Abendhandel.</span></div></div>
-          <div class="spl-feat"><i>${icon('parliament', { size: 20 })}</i><div><b>Politik bewegt Kurse</b><span>Parteien, Abstimmungen, Haushalt – und Rivalen, die mitbieten.</span></div></div>
-          <div class="spl-feat"><i>${icon('trophy', { size: 20 })}</i><div><b>Battles &amp; Ligen</b><span>Duelle, Clans, Turniere und eine Saison-Rangliste.</span></div></div>
+          <div class="spl-feat"><i>${art('chart', { cls: 'spl-art' })}</i><div><b>Echter Börsenalltag</b><span>Eröffnungsauktion, Limit-Orders, Leerverkauf, Abendhandel.</span></div></div>
+          <div class="spl-feat"><i>${art('parliament', { cls: 'spl-art' })}</i><div><b>Politik bewegt Kurse</b><span>Parteien, Abstimmungen, Haushalt – und Rivalen, die mitbieten.</span></div></div>
+          <div class="spl-feat"><i>${art('trophy', { cls: 'spl-art' })}</i><div><b>Battles &amp; Ligen</b><span>Duelle, Clans, Turniere und eine Saison-Rangliste.</span></div></div>
         </div>
       </section>
       <aside class="spl-card" aria-label="Registrieren oder anmelden">${cardHtml(opt.invite)}</aside>

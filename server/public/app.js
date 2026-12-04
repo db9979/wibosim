@@ -206,7 +206,7 @@ function renderConn() {
   const mode = conn.state === 'closed' ? 'closed' : 'connecting';
   if (bar.hidden || bar.dataset.mode !== mode) {
     bar.dataset.mode = mode;
-    bar.innerHTML = `<span class="conn-ic" aria-hidden="true"></span><span>Verbindung getrennt – wird wiederhergestellt …</span>${mode === 'closed'
+    bar.innerHTML = `${art('plug', { cls: 'conn-art' })}<span>Verbindung getrennt – wird wiederhergestellt …</span>${mode === 'closed'
       ? '<span class="small" aria-hidden="true">neuer Versuch in <b id="connSecs"></b> s</span><button type="button" class="btn small" data-act="reconnect" data-nofeedback>Jetzt verbinden</button>'
       : '<span class="small">verbinde …</span>'}`;
     bar.hidden = false;
@@ -440,6 +440,9 @@ async function main() {
   initProgress();
   initSocial(go);
   initInbox();
+  // Kleine Bilder in der Hauptnavigation (Rechner)
+  const NAV_ART = { heute: 'check', markt: 'chart', depot: 'briefcase', termine: 'calendar', parlament: 'parliament', battles: 'swords', clans: 'clan', fortschritt: 'trophy', community: 'users', news: 'news', hilfe: 'book' };
+  for (const b of $$('#mainnav [data-view]')) if (NAV_ART[b.dataset.view] && !b.querySelector('.nav-art')) b.insertAdjacentHTML('afterbegin', art(NAV_ART[b.dataset.view], { cls: 'nav-art' }));
   initToday(go);
   initBug();
   initHuman();
