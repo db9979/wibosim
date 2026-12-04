@@ -3,6 +3,14 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.27.1', date: '2026-12-04', title: 'Neues Farbschema „Börse“ – jetzt Standard',
+    items: [
+      { type: 'neu', text: 'Farbschema „Börse“ im Look der Startseite: tiefes Nachtblau mit Raster und Lichthöfen, gläserne Kopfzeile und Navigation mit leuchtender Lichtkante, Karten mit Verlauf, Index-Kacheln mit grüner oder roter Lichtkante je nach Richtung, pulsierender Handelsstatus und Knöpfe mit Farbverlauf. „Börse“ ist ab jetzt der Standard für alle, die noch kein Farbschema gewählt haben. Wer lieber Hell, Dunkel oder System möchte, wechselt über den Farbschema-Knopf oben (System → Hell → Dunkel → Börse) oder unter Profil & Einstellungen → Darstellung; die Wahl bleibt gespeichert.' },
+      { type: 'fix', text: 'Ein Steuertest schlug wegen einer Cent-Rundung bei Teilausführungen gelegentlich fehl.' },
+      { type: 'besser', text: 'Auf dem Handy mit weniger Unschärfe, damit es flüssig bleibt; bei „Bewegung reduzieren“ pulsiert nichts, bei „Transparenz reduzieren“ sind Kopfzeile und Navigation deckend.' },
+    ],
+  },
+  {
     version: '0.27.0', date: '2026-12-04', title: 'Abgeltungsteuer, ETFs und Meldeschwellen',
     items: [
       { type: 'neu', text: 'Abgeltungsteuer: 25 % plus Solidaritätszuschlag (26,375 %) auf realisierte Gewinne, Dividenden, Kupons und Hebelprodukte – direkt beim Verkauf einbehalten, wie bei einer Bank. Mit Sparerpauschbetrag (1.000 € je Saison), Aktien-Verlusttopf und allgemeinem Verlusttopf; spätere Verluste in der Saison bringen eine Erstattung. Im Depot zeigt eine Steuerkarte alles auf einen Blick, das Orderticket sagt vorher „Verkauf löst ca. … € Steuer aus“. Battle-Depots bleiben steuerfrei. Der Admin kann die Steuer abschalten; neu eingeschaltet gilt sie ab der nächsten Saison.' },

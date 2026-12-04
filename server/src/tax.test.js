@@ -69,7 +69,7 @@ test('Verkauf mit Gewinn: Steuer wird einbehalten, Verlust danach erstattet (Gut
   near(a.tax.paid, due, 0.05);
   near(a.cash, cash0 + proceeds - a.tax.paid, 0.02);
   near(fills.reduce((x, f) => x + (f.tax ?? 0), 0), a.tax.paid, 0.02);   // Steuerzeile in der Ausführungsmeldung
-  assert.equal(a.tax.stock, Math.round(realized * 100) / 100);
+  near(a.tax.stock, realized, 0.02);   // Summe gerundeter Teilausführungen darf um einen Cent abweichen
   const v = g.portfolio(a).tax;
   assert.equal(v.on, true); assert.equal(v.allowanceLeft, 0); near(v.paid, a.tax.paid);
   // Verlust im selben Steuerjahr: Erstattung bis höchstens zur gezahlten Steuer

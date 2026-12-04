@@ -1,27 +1,32 @@
-// Farbschema: „Dunkel“, „Hell“ oder „System“ (folgt prefers-color-scheme).
+// Farbschema: „Dunkel“, „Hell“, „Börse“ (dunkler Terminal-Look wie die Startseite) oder „System“ (folgt prefers-color-scheme).
+// „Börse“ setzt data-theme="dark" plus data-look="boerse" – alle dunklen Regeln gelten, der Look legt sich darüber.
 // Die Wahl liegt in localStorage (wibo.theme); angewendet wird sie als data-theme="light"|"dark" auf <html>.
 // Den ersten Stand setzt js/theme-init.js bereits im <head>. Bei jedem Wechsel feuert document das Ereignis
 // „wibo:theme“ – die Canvas-Diagramme zeichnen sich daraufhin neu.
 import { store, $$ } from './util.js';
 import { icon } from './icons.js';
 
-export const THEMES = ['system', 'light', 'dark'];
-const LABEL = { system: 'System', light: 'Hell', dark: 'Dunkel' };
+export const THEMES = ['system', 'light', 'dark', 'boerse'];
+const LABEL = { system: 'System', light: 'Hell', dark: 'Dunkel', boerse: 'Börse' };
 // Symbole aus dem Icon-System (Halbkreis = System, Sonne = Hell, Mond = Dunkel)
-const ICON = { system: icon('contrast', { size: 20 }), light: icon('sun', { size: 20 }), dark: icon('moon', { size: 20 }) };
+const ICON = { system: icon('contrast', { size: 20 }), light: icon('sun', { size: 20 }), dark: icon('moon', { size: 20 }), boerse: icon('chart-up', { size: 20 }) };
 const mq = matchMedia('(prefers-color-scheme: light)');
 
-/** gespeicherte Wahl: 'system' | 'light' | 'dark' */
-export const themePref = () => { const v = store.get('theme', 'system'); return THEMES.includes(v) ? v : 'system'; };
+/** gespeicherte Wahl: 'system' | 'light' | 'dark' | 'boerse' */
+// Standard für alle ohne eigene Wahl: „Börse“. „System“ wird deshalb ausdrücklich gespeichert.
+export const DEFAULT_THEME = 'boerse';
+export const themePref = () => { const v = store.get('theme', DEFAULT_THEME); return THEMES.includes(v) ? v : DEFAULT_THEME; };
 /** tatsächlich angezeigtes Schema: 'light' | 'dark' */
-export const resolvedTheme = (pref = themePref()) => (pref === 'system' ? (mq.matches ? 'light' : 'dark') : pref);
+export const resolvedTheme = (pref = themePref()) => (pref === 'system' ? (mq.matches ? 'light' : 'dark') : pref === 'boerse' ? 'dark' : pref);
 
 function apply() {
   const pref = themePref();
   const t = resolvedTheme(pref);
   const root = document.documentElement;
-  const changedTheme = root.dataset.theme !== t;
+  const look = pref === 'boerse' ? 'boerse' : '';
+  const changedTheme = root.dataset.theme !== t || (root.dataset.look ?? '') !== look;
   root.dataset.theme = t;
+  if (look) root.dataset.look = look; else delete root.dataset.look;
   const bg = getComputedStyle(root).getPropertyValue('--bg').trim();
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta && bg) meta.setAttribute('content', bg);
@@ -41,10 +46,10 @@ export function syncButtons(pref = themePref()) {
   }
 }
 
-/** Farbschema festlegen; ohne Argument zum nächsten wechseln (System → Hell → Dunkel → System) */
+/** Farbschema festlegen; ohne Argument zum nächsten wechseln (System → Hell → Dunkel → Börse → System) */
 export function setTheme(pref) {
   const next = THEMES.includes(pref) ? pref : THEMES[(THEMES.indexOf(themePref()) + 1) % THEMES.length];
-  if (next === 'system') store.del('theme'); else store.set('theme', next);
+  store.set('theme', next);
   apply();
 }
 
