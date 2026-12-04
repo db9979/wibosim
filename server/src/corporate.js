@@ -139,6 +139,7 @@ export class Corporate {
     const g = this.g;
     if (s.kind !== 'stock' || s.allDay || s.delisted) return false;
     if (this.offers.some((o) => o.target === s.symbol || o.bidder === s.symbol)) return false;
+    if (g.merger?.dealOf?.(s.symbol) || g.spinoff?.badge?.(s.symbol)) return false;   // laufende Fusion oder Abspaltung
     if (s.control && g.day <= s.control.untilDay) return false;
     if (s.ipo && g.day - (s.ipo.day ?? 0) < this.cfg.quarterDays) return false;   // Haltefrist nach dem Börsengang
     return Number.isFinite(s.last) && s.last > 0 && s.shares > 0;
@@ -167,7 +168,7 @@ export class Corporate {
     if (target.kind !== 'stock') throw new Error('Übernahmeziel muss eine Aktie sein');
     if (target.delisted) throw new Error(this.g.delist.error(target));
     // Wer schon in einer Übernahme steckt (als Ziel oder Bieter) oder bereits kontrolliert wird, ist weder Ziel noch Bieter
-    const busy = (s) => this.offers.some((o) => o.target === s.symbol || o.bidder === s.symbol) || (s.control && g.day <= s.control.untilDay);
+    const busy = (s) => this.offers.some((o) => o.target === s.symbol || o.bidder === s.symbol) || (s.control && g.day <= s.control.untilDay) || !!g.merger?.dealOf?.(s.symbol) || !!g.spinoff?.badge?.(s.symbol);
     if (busy(target)) { if (targetSym) throw new Error(`${target.symbol} steckt bereits in einer Übernahme`); return null; }
     const mcap = (s) => s.last * s.shares;
     // Bieter: gleiche Branche bevorzugt, größere Firmen eher

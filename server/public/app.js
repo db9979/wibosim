@@ -482,7 +482,9 @@ document.addEventListener('click', (e) => {
 async function main() {
   initTheme();
   // Börsenneulinge: Name (Monogramm), Branche und Pool-Marke aus Ticker bzw. laufendem Börsengang
-  setLogoSource((sym) => S.tickerMap.get(sym) ?? S.ipo?.pending?.find((x) => x.symbol === sym) ?? null);
+  // Quelle für Logos von Börsenneulingen: Ticker, laufende Zeichnung oder angekündigte Abspaltung (Tochter noch nicht gelistet)
+  const spinSrc = (sym) => { const x = S.company?.corporate?.spinoff; return x?.child === sym ? { name: x.childName, sector: x.sector, mark: x.mark } : null; };
+  setLogoSource((sym) => S.tickerMap.get(sym) ?? S.ipo?.pending?.find((x) => x.symbol === sym) ?? spinSrc(sym));
   initVersion();
   mountVersion(document.getElementById('verNav'));
   initAccount({ authed: (isNew) => authWithToken(isNew), loggedOut });

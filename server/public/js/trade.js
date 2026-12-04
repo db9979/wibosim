@@ -19,6 +19,7 @@ import { taxDelta } from './taxcalc.js';
 import { openAlerts } from './alerts.js';
 import { dayLbl, dayAxis, dayHover } from './days.js';
 import { showDelisted } from './delisted.js';
+import { corpActionsHtml, corpActionBadge } from './corpactions.js';
 
 const ORDER_TYPES = {
   limit: { label: 'Limit', simple: true },
@@ -53,6 +54,7 @@ function statusBadges(t, { long = false } = {}) {
   else if (Number.isFinite(t.exDivIn) && t.exDivIn >= 0 && t.exDivIn <= 3) b.push(`<span class="badge-s div" title="Ex-Dividenden-Tag">${t.exDivIn === 0 ? 'Ex-Tag heute' : `Ex-Div. in ${t.exDivIn} T`}</span>`);
   if (t.corp === 'offer') b.push(`<span class="badge-s offer" title="Laufendes Übernahmeangebot">${long ? gl('Übernahmeangebot', 'Übernahme') : 'Übernahme'}</span>`);
   if (t.corp === 'trial') b.push('<span class="badge-s trial" title="Studienergebnis angekündigt">Studie</span>');
+  if (t.corp === 'spinoff' || t.corp === 'merger') b.push(corpActionBadge(t, long));
   if (t.rating && (long || t.issuer)) b.push(ratingBadge(t.rating, null, { small: true }));
   return b.join('');
 }
@@ -615,7 +617,7 @@ const symLink = (sym, label = sym) => `<button type="button" class="linkish" dat
 function corpHtml(c) {
   const k = c.corporate;
   if (!k) return '';
-  const out = [];
+  const out = [corpActionsHtml(c)];   // laufende Abspaltung / Fusion (corpactions.js)
   const o = k.offer;
   if (o) {
     const target = o.role === 'target';

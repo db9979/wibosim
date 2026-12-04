@@ -49,6 +49,8 @@ import { ETFS, Etfs } from './etf.js';
 import { Tax, freshTax } from './tax.js';
 import { Holdings } from './holdings.js';
 import { Delist } from './delist.js';
+import { Spinoff } from './spinoff.js';
+import { Merger } from './merger.js';
 import { rnd, clamp, fmt, uid, cleanText, safeUrl } from './util.js';
 
 const DAY = 86_400_000;
@@ -166,6 +168,9 @@ export class Game {
     this.tour = new Tournaments(this, meta.tour);
     this.rivals = new Rivals(this, meta.rivals);
     this.ipo = new Ipo(this, meta.ipo);
+    // Abspaltungen und Fusionen (vor dem Logo-Pool: angekündigte Töchter halten ihre Marke über einen Neustart)
+    this.spinoff = new Spinoff(this, meta.spinoff);
+    this.merger = new Merger(this, meta.merger);
     // Logo-Pool für Börsenneulinge (alte Spielstände: gelistete Neulinge bekommen beim Laden einmalig eine Marke)
     this.marks = new MarkPool(this, meta.marks);
     this.marks.migrate();
@@ -279,7 +284,7 @@ export class Game {
       econ: { cbExpect: this.econ.cbExpect, cbAt: this.econ.cbAt, lastDecision: this.econ.lastDecision, cascades: this.econ.cascades },
       assets: { foreignRate: this.assets.foreignRate }, corp: this.corp.snapshot(), credit: this.credit.snapshot(), gov: this.gov.snapshot(),
       pol: this.pol.snapshot(), bat: this.bat.snapshot(), prog: this.prog.snapshot(),
-      clubs: this.clubs.snapshot(), tour: this.tour.snapshot(), rivals: this.rivals.snapshot(), ipo: this.ipo.snapshot(), delist: this.delist.snapshot(), marks: this.marks.snapshot(), agm: this.agm.snapshot(), predict: this.predict.snapshot(), after: this.after.snapshot(), analyses: this.analyses.snapshot(), causes: this.causes.snapshot(), pop: this.pop.snapshot(), energy: this.energy.snapshot(),
+      clubs: this.clubs.snapshot(), tour: this.tour.snapshot(), rivals: this.rivals.snapshot(), ipo: this.ipo.snapshot(), delist: this.delist.snapshot(), spinoff: this.spinoff.snapshot(), merger: this.merger.snapshot(), marks: this.marks.snapshot(), agm: this.agm.snapshot(), predict: this.predict.snapshot(), after: this.after.snapshot(), analyses: this.analyses.snapshot(), causes: this.causes.snapshot(), pop: this.pop.snapshot(), energy: this.energy.snapshot(),
       ex: { nextCondId: this.ex.nextCondId, marketHaltLevel: this.ex.marketHaltLevel }, derivs: this.derivs.snapshot(), indices: this.indices.snapshot(),
     };
   }
@@ -626,6 +631,7 @@ export class Game {
     this.#phaseMachine(now);
     this.econ.step(dt, this.market.phase === 'continuous', this.afterHours());
     try { this.energy.tick(dt, this.market.phase === 'continuous'); } catch (e) { console.warn('[energie]', e.message); }
+    try { this.merger.tick(); } catch (e) { console.warn('[fusion]', e.message); }
     this.ex.tick(dt);
     try { this.derivs.tick(); } catch (e) { console.warn('[hebel]', e.message); }
     this.gov.tick();
@@ -725,6 +731,8 @@ export class Game {
     try { this.pop.newDay(); } catch (e) { console.warn('[bevoelkerung]', e.message); }
     this.prog.newDay();
     try { this.ipo.newDay(); } catch (e) { console.warn('[ipo]', e.message); }
+    try { this.spinoff.newDay(); } catch (e) { console.warn('[abspaltung]', e.message); }
+    try { this.merger.newDay(); } catch (e) { console.warn('[fusion]', e.message); }
     try { this.agm.newDay(); } catch (e) { console.warn('[hv]', e.message); }
     try { this.after.onNewDay(); } catch (e) { console.warn('[feierabend]', e.message); }
     this.metaDirty = true;
@@ -934,7 +942,7 @@ export class Game {
         };
       }
       const eps = epsTTM(s.fund);
-      const corp = this.corp.offers.find((o) => o.target === s.symbol) ? 'offer' : this.corp.trials.find((t) => t.symbol === s.symbol) ? 'trial' : null;
+      const corp = this.corp.offers.find((o) => o.target === s.symbol) ? 'offer' : this.merger.badge(s.symbol) ?? this.spinoff.badge(s.symbol) ?? (this.corp.trials.find((t) => t.symbol === s.symbol) ? 'trial' : null);
       return {
         kind: 'stock', corp,
         symbol: s.symbol, name: s.name, sector: s.sector, last: s.last, prevClose: s.prevClose, open: s.open,
@@ -1010,7 +1018,7 @@ export class Game {
       status: this.ex.status(s), volaEndsAt: s.volaEndsAt || 0, indicative: s.indicative, lastAuction: s.lastAuction,
       news: this.news.filter((n) => n.symbol === symbol || n.affected?.includes(symbol) || n.sectors?.includes(s.sector)).slice(0, 15),
       dailyBars: this.store.dailyBars(symbol, 120),
-      kind: 'stock', corporate: this.corp.view(symbol, pid),
+      kind: 'stock', corporate: { ...this.corp.view(symbol, pid), spinoff: this.spinoff.view(symbol, pid), merger: this.merger.view(symbol, pid) },
       oilSens: SECTORS[s.sector].oil, gasSens: s.gasSens ?? SECTORS[s.sector].gas ?? 0, fxSens: SECTORS[s.sector].fx,
       ministry: MINISTRIES.find((m) => m.sectors.includes(s.sector))?.name ?? null,
       seg: this.indices.segOf(symbol), liq: s.liq ?? 1, indexWeights: this.indices.weightsOf(symbol),
@@ -1127,6 +1135,7 @@ export class Game {
     items.push({ ts: cbTs, dayIn: kc, kind: 'cb', title: 'Zinsentscheid der Zentralbank', detail: e ? `Markt erwartet ${e.mean >= 0 ? '+' : ''}${Math.round(e.mean * 100)} Bp.` : '' });
     items.push(...this.pol.calendarItems());
     items.push(...this.corp.calendarItems(at));
+    items.push(...this.spinoff.calendarItems(at), ...this.merger.calendarItems(at));
     items.push(...this.credit.calendarItems(at));
     items.push(...this.agm.calendarItems());
     if (cfg.macroEveryDays >= 2) {
@@ -1300,6 +1309,18 @@ export class Game {
         if (!(px >= 0) || px > s.last * 3) throw new Error('Ungültiger Abfindungspreis');
         const r = this.delist.delist(s, { reason: 'admin', price: px, why: cleanText(v.why ?? '', 120) || 'durch die Spielleitung' });
         detail = { symbol: s.symbol, price: r.price, accounts: r.accounts, replacement: r.replacement }; break;
+      }
+      case 'spinoff': {
+        // Abspaltung ankündigen (Stichtag nach cfg.spinoffNoticeDays)
+        const v = typeof value === 'object' && value ? value : { symbol: value };
+        const x = this.spinoff.announce({ symbol: v.symbol || undefined, name: v.name || undefined, ratio: v.ratio, alpha: v.alpha, source: 'admin' });
+        detail = { parent: x.parent, child: x.symbol, name: x.name, ratio: x.ratio, alpha: x.alpha, recordDay: x.recordDay }; break;
+      }
+      case 'merger': {
+        // Fusion per Aktientausch ankündigen (Hauptversammlung, Kartellprüfung, Vollzug)
+        const v = typeof value === 'object' && value ? value : { target: value };
+        const d = this.merger.announce({ target: v.target || undefined, buyer: v.buyer || undefined, source: 'admin' });
+        detail = { target: d.target, buyer: d.buyer, ratio: d.ratio, premium: d.premium, endDay: d.endDay }; break;
       }
       case 'ipo': {
         const v = typeof value === 'object' && value ? value : {};

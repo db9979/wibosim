@@ -555,6 +555,37 @@ export class Derivs {
     return n;
   }
 
+  /**
+   * Kapitalmaßnahme im Basiswert (Abspaltung, spinoff.js): Der Kurs springt um den Faktor f, ohne dass sich der Wert für
+   * die Aktionäre ändert. Laufende Scheine und Turbos werden wie an der Terminbörse angepasst: Basispreis bzw.
+   * Knock-out-Schwelle × f, Bezugsverhältnis ÷ f. Innerer Wert und Abstand zur Schwelle bleiben gleich, niemand gewinnt
+   * oder verliert durch die Maßnahme. Liefert die Zahl der angepassten Produkte; Inhaber werden benachrichtigt.
+   */
+  adjustUnderlying(u, f, why = 'Kapitalmaßnahme') {
+    const g = this.g;
+    if (!(f > 0) || Math.abs(f - 1) < 1e-9) return 0;
+    let n = 0;
+    const told = new Set();
+    for (const p of this.products.values()) {
+      if (p.u !== u || p.status !== 'active') continue;
+      const before = this.name(p);
+      p.strike = r4(p.strike * f);
+      p.ratio = p.ratio / f;
+      p.adjusted = [...(p.adjusted ?? []), { day: g.day, f, why }].slice(-4);
+      n++;
+      for (const [acc] of [...this.#holders(p.id)]) {
+        const owner = g.ownerOf(acc);
+        const pl = g.players.get(owner);
+        if (!pl || pl.rival || told.has(`${owner}|${p.id}`)) continue;
+        told.add(`${owner}|${p.id}`);
+        g.notify(owner, { kind: 'deriv', title: `Angepasst: ${before}`, text: `${why}: Basispreis ${p.kind === 'long' || p.kind === 'short' ? '(Knock-out-Schwelle) ' : ''}jetzt ${fmt(p.strike)}, Bezugsverhältnis ${p.ratio.toLocaleString('de-DE', { maximumFractionDigits: 4 })}. Der Wert deines Scheins bleibt gleich.` });
+      }
+    }
+    if (this.vol[u]?.last > 0) this.vol[u].last *= f;   // realisierte Schwankung: der Sprung ist keine Kursbewegung
+    if (n) g.metaDirty = true;
+    return n;
+  }
+
   /** Saisonende: alle Hebelprodukte aller Konten zum Geldkurs ausbuchen */
   liquidateAll(reason = 'season') {
     for (const acc of this.g.allAccounts()) {

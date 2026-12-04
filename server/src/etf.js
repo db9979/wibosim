@@ -126,6 +126,27 @@ export class Etfs {
     }
   }
 
+  /**
+   * Abspaltung (spinoff.js): Fonds, die die Mutter halten, bekommen je Stück perShare Aktien der Tochter in den Korb –
+   * wie ein Aktionär. Der NAV bleibt gleich; Index-ETFs gleichen sich bei der nächsten Korbanpassung dem Index an.
+   */
+  onSpinoff(parentSym, childSym, perShare) {
+    for (const s of this.list()) {
+      const u = s.asset?.basket?.[parentSym];
+      if (u > 0) s.asset.basket[childSym] = (s.asset.basket[childSym] ?? 0) + u * perShare;
+    }
+  }
+
+  /** Fusion (merger.js): Bestand des Ziels im Korb in Aktien des Käufers umtauschen (je Ziel-Aktie ratio Käufer-Aktien) */
+  onMerger(targetSym, buyerSym, ratio) {
+    for (const s of this.list()) {
+      const u = s.asset?.basket?.[targetSym];
+      if (!(u > 0)) continue;
+      s.asset.basket[buyerSym] = (s.asset.basket[buyerSym] ?? 0) + u * ratio;
+      delete s.asset.basket[targetSym];
+    }
+  }
+
   /** Dividende einer enthaltenen Aktie (Ex-Tag, aus exchange.exDividend): dem Fonds gutschreiben */
   onDividend(stock, amount) {
     if (stock.kind !== 'stock' || !(amount > 0)) return;

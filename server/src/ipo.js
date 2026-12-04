@@ -15,6 +15,8 @@ import { rnd, clamp, uid, gauss, fmt, cleanText } from './util.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const r2 = (x) => Math.round(x * 100) / 100;
+/** Liquidität nach Börsenwert: kleine Werte haben ein dünneres Orderbuch (wie Small Caps) */
+export const liqFor = (mcap) => r2(Math.min(1, Math.max(0.45, (mcap / 1e10) ** 0.3)));
 
 // Namensbausteine je Branche (fiktiv)
 const NAMES = {
@@ -84,7 +86,7 @@ export class Ipo {
     const sector = Object.hasOwn(SECTORS, opts.sector ?? '') ? opts.sector : this.#quietSector();
     const name = opts.name ? cleanText(opts.name, 40) : this.#name(sector);
     if (!name || name.length < 3) throw new Error('Ungültiger Name');
-    if ([...g.stocks.values()].some((s) => s.name.toLowerCase() === name.toLowerCase()) || this.pending.some((x) => x.name === name)) throw new Error('Name ist bereits vergeben');
+    if (this.nameTaken(name)) throw new Error('Name ist bereits vergeben');
     const symbol = this.#symbol(name);
     const [vol, growth, payout] = PROFILE[sector];
     const mid = r2(rnd(12, 90));
@@ -136,13 +138,13 @@ export class Ipo {
   }
   #name(sector) {
     const [a, b] = NAMES[sector];
-    const taken = new Set([...this.g.stocks.values()].map((s) => s.name).concat(this.pending.map((x) => x.name)));
+    const taken = new Set([...this.g.stocks.values()].map((s) => s.name).concat(this.pending.map((x) => x.name), this.g.spinoff?.reservedNames?.() ?? []));
     for (let i = 0; i < 30; i++) { const n = `${pick(a)} ${pick(b)}`; if (!taken.has(n)) return n; }
     return `${pick(a)} ${Math.floor(rnd(2, 99))} AG`;
   }
   #symbol(name) {
     const letters = name.normalize('NFD').replace(/[^A-Za-z]/g, '').toUpperCase();
-    const used = new Set([...this.g.stocks.keys(), ...this.pending.map((x) => x.symbol)]);
+    const used = new Set([...this.g.stocks.keys(), ...this.pending.map((x) => x.symbol), ...(this.g.spinoff?.reservedSymbols?.() ?? [])]);
     const tries = [letters.slice(0, 4), letters.slice(0, 3) + letters.slice(-1), letters[0] + letters.slice(2, 5)];
     for (const t of tries) if (t.length === 4 && !used.has(t)) return t;
     for (let i = 0; i < 100; i++) { const t = letters.slice(0, 2) + String.fromCharCode(65 + Math.floor(Math.random() * 26), 65 + Math.floor(Math.random() * 26)); if (!used.has(t)) return t; }
@@ -278,23 +280,13 @@ export class Ipo {
     const def = {
       symbol: x.symbol, name: x.name, sector: x.sector, price: x.fair, shares: x.totalShares, vol: x.vol, growth: x.growth,
       // Liquidität nach Börsenwert: kleine Neulinge haben ein dünneres Orderbuch (wie Small Caps)
-      liq: r2(Math.min(1, Math.max(0.45, ((x.fair * x.totalShares) / 1e10) ** 0.3))),
+      liq: liqFor(x.fair * x.totalShares),
       ...(x.payout === 0 ? { payout: 0 } : {}), desc: x.desc, founded: x.founded, hq: x.hq, employees: x.employees,
       ipo: { day: g.day, price: x.price, ratio: x.ratio, news: x.news },
     };
-    const s = g.makeStock({ kind: 'stock', ...def });
-    g.marks?.assign(x.symbol, x.sector);   // Logo-Pool: Marke der Branche (meist schon bei der Ankündigung reserviert)
-    s.fund = g.econ.init(s, g.stocks.size);
     // Ausgabepreis als Referenz; der faire Wert liegt irgendwo drumherum (Erstnotiz klärt es)
-    Object.assign(s, { last: x.price, prevClose: x.price, close: x.price, open: x.price, high: x.price, low: x.price, refAuction: x.price, seeded: true });
-    g.stocks.set(s.symbol, s);
-    SECTOR_OF[s.symbol] = s.sector;
-    s.fv = g.econ.fv(s);
-    s.fair = x.price * Math.exp(Math.log(s.fv / x.price) * 0.6);
-    s.hDay = 2.5;          // erste Handelstage schwanken stärker
-    updateAnalysts(s, s.fv);
+    this.listStock(def, { price: x.price });
     x.status = 'listed';
-    this.state.listed.push(def);
     this.state.history.unshift({ ...this.#summary(x), ts: Date.now() });
     this.state.history = this.state.history.slice(0, 20);
     const txt = `Erstnotiz: ${x.name} (${x.symbol}) startet heute an der Börse – Ausgabepreis ${fmt(x.price)} €, ${x.ratio.toFixed(1).replace('.', ',')}-fach gezeichnet`;
@@ -303,6 +295,39 @@ export class Ipo {
     g.metaDirty = true;
     g.broadcast({ type: 'ipo', ipo: this.publicView(x), listed: true });
   }
+
+  /**
+   * Neue Aktie in den Handel aufnehmen – gemeinsamer Weg für Börsengänge und Abspaltungen (spinoff.js).
+   * def: Stammdaten (werden in state.listed gespeichert, damit die Aktie nach einem Neustart wieder angelegt wird).
+   * opts: price = erster Kurs (Referenz der Eröffnungsauktion); fund = fertige Unternehmenszahlen (sonst aus dem Kurs
+   * erzeugt); fair = fairer Kurs (sonst zwischen Kurs und innerem Wert); hDay = Schwankungsfaktor der ersten Tage.
+   */
+  listStock(def, { price, fund = null, fair = null, hDay = 2.5 } = {}) {
+    const g = this.g;
+    const s = g.makeStock({ kind: 'stock', ...def });
+    g.marks?.assign(def.symbol, def.sector);   // Logo-Pool: Marke der Branche (meist schon bei der Ankündigung reserviert)
+    s.fund = fund ?? g.econ.init(s, g.stocks.size);
+    Object.assign(s, { last: price, prevClose: price, close: price, open: price, high: price, low: price, refAuction: price, seeded: true });
+    g.stocks.set(s.symbol, s);
+    SECTOR_OF[s.symbol] = s.sector;
+    s.fv = g.econ.fv(s);
+    s.fair = fair ?? price * Math.exp(Math.log(s.fv / price) * 0.6);
+    s.hDay = hDay;          // erste Handelstage schwanken stärker
+    updateAnalysts(s, s.fv);
+    this.state.listed.push(def);
+    return s;
+  }
+
+  /** Freies Börsenkürzel für einen Namen (berücksichtigt laufende Börsengänge und angekündigte Abspaltungen) */
+  symbolFor(name) { return this.#symbol(name); }
+  /** Name schon vergeben (gelistet, Zeichnung oder angekündigte Abspaltung)? */
+  nameTaken(name) {
+    const n = String(name ?? '').toLowerCase();
+    return [...this.g.stocks.values()].some((s) => s.name.toLowerCase() === n) || this.pending.some((x) => x.name.toLowerCase() === n)
+      || (this.g.spinoff?.reservedNames?.() ?? []).some((x) => x.toLowerCase() === n);
+  }
+  /** Zufälliger fiktiver Firmenname der Branche (wie bei Börsengängen) */
+  nameFor(sector) { return this.#name(sector); }
 
   #summary(x) { return { id: x.id, name: x.name, symbol: x.symbol, sector: x.sector, status: x.status, price: x.price ?? null, lo: x.lo, hi: x.hi, ratio: x.ratio ?? null, source: x.source }; }
 

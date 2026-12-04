@@ -549,6 +549,7 @@ app.get('/api/admin/overview', admin, wrap(() => ({
   macro: game.econ.publicMacro(), cases: game.cases.slice(0, 100), symbols: game.listed().map((s) => s.symbol), delisted: game.delist.view().history,
   stockSymbols: [...game.stocks.values()].filter((s) => s.kind === 'stock' && !s.delisted).map((s) => s.symbol), scenarios: scenarioList(),
   scenario: game.season.scenario, government: game.gov.view(), corporate: { offers: game.corp.offers.map((o) => game.corp.offerView(o)), trials: game.corp.trials },
+  corpActions: { spinoff: game.spinoff.adminView(), merger: game.merger.adminView() },
   mailEnabled: mailEnabled(), sectors: Object.fromEntries(Object.entries(SECTORS).map(([k, v]) => [k, v.name])),
   uptime: process.uptime(), memoryMb: Math.round(process.memoryUsage().rss / 1e6), backups: store.backups(), backupList: store.backupList(),
   comments: store.recentComments(50), tickMs: metrics.tickMs, newsAnalysis: newsAnalysisStatus(),

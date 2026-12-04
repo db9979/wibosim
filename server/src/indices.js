@@ -147,6 +147,30 @@ export class Indices {
     return { replacement: replacement?.symbol ?? null, replacementName: replacement?.name ?? null, ups, before, after };
   }
 
+  /** Summe des WIBO-10 (Kurs × Ausgangsstückzahl) – für die Verkettung bei Kapitalmaßnahmen */
+  w10Sum() { return [...INDEX_SYMBOLS].reduce((a, x) => { const s = this.g.stocks.get(x); return a + (s && !s.delisted ? s.last * s.baseShares : 0); }, 0); }
+
+  /**
+   * Abspaltung (spinoff.js), nachdem der Kurs der Mutter angepasst wurde: Wie an echten Börsen kommt die Tochter mit
+   * dem Bezugsverhältnis in alle Indizes, in denen die Mutter steckt (je Mutter-Stück perShare Töchter) – der Stand
+   * springt nicht. Beim WIBO-10 (feste zehn Werte) wird stattdessen die Basis verkettet. Bei der nächsten Überprüfung
+   * werden die Gewichte wie üblich neu gesetzt. w10Before: Summe des WIBO-10 vor der Kursanpassung.
+   */
+  onSpinoff(parentSym, childSym, perShare, w10Before) {
+    const g = this.g;
+    if (INDEX_SYMBOLS.has(parentSym) && w10Before > 0) {
+      const now = this.w10Sum();
+      const base = this.w10Base();
+      this.st.w10 = { members: [...INDEX_SYMBOLS], base: now > 0 ? (base * now) / w10Before : base };
+    }
+    for (const def of INDEX_DEFS) {
+      const u = this.st.idx[def.id]?.units;
+      if (u?.[parentSym] > 0) u[childSym] = (u[childSym] ?? 0) + u[parentSym] * perShare;
+    }
+    this.st.seg[childSym] ??= 'small';
+    g.metaDirty = true;
+  }
+
   /** Beim Laden: alte Spielstände (ohne Indizes) bekommen Segmente, Gewichte und eine zurückgerechnete Historie */
   init() {
     const fresh = !this.st.idx.WIBOALL;

@@ -63,7 +63,8 @@ export class Economy {
   valueOf(s, ctx) {
     if (s.kind && s.kind !== 'stock') return this.g.assets.value(s, { ...ctx, rateEff: ctx.baseRate ?? ctx.rateEff });
     const v = fundamentalValue(s, ctx);
-    return this.g.corp ? this.g.corp.adjust(s, v) : v;
+    const w = this.g.corp ? this.g.corp.adjust(s, v) : v;
+    return this.g.merger ? this.g.merger.adjust(s, w) : w;   // Fusion per Aktientausch (merger.js)
   }
 
   fv(s, ctx = this.ctx()) { return this.valueOf(s, ctx); }

@@ -96,7 +96,7 @@ export class MarkPool {
     let n = 0;
     for (const [sym, k] of Object.entries(this.bySym)) {
       const s = this.g.stocks.get(sym);
-      if (!s && !this.g.ipo?.pending?.some((x) => x.symbol === sym && x.status === 'signup')) { delete this.bySym[sym]; this.last[k] = sym; this.g.metaDirty = true; }
+      if (!s && !this.g.ipo?.pending?.some((x) => x.symbol === sym && x.status === 'signup') && !this.g.spinoff?.reservedSymbols?.().includes(sym)) { delete this.bySym[sym]; this.last[k] = sym; this.g.metaDirty = true; }
       // von der Börse genommen, Marke aber noch nicht freigegeben: Sperrzeit ab dem Rückzug
       else if (s?.delisted) { this.release(sym); this.locked[k] = Math.max(this.day, (s.delisted.day ?? this.day) + this.lockDays); }
     }

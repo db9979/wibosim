@@ -21,7 +21,7 @@
 import { applyFill } from './accounts.js';
 import { fmt, r2, clamp, rnd } from './util.js';
 
-export const REASONS = { insolvency: 'Abwicklung nach Insolvenz', takeover: 'Übernahme (Squeeze-out)', admin: 'Entscheidung der Börse' };
+export const REASONS = { insolvency: 'Abwicklung nach Insolvenz', takeover: 'Übernahme (Squeeze-out)', admin: 'Entscheidung der Börse', merger: 'Fusion (Aktientausch)' };
 const pctTxt = (x) => `${(Math.round(x * 10) / 10).toLocaleString('de-DE')} %`;
 
 /** Annahmequote des übrigen Streubesitzes bei einem Übernahmeangebot: steigt mit dem Aufschlag (20–40 % → im Mittel 78–94 %) */
@@ -66,7 +66,9 @@ export class Delist {
   }
 
   /**
-   * Aktie von der Börse nehmen. opts: {reason: 'insolvency'|'takeover'|'admin', price: Abfindung je Aktie, why, by}
+   * Aktie von der Börse nehmen. opts: {reason: 'insolvency'|'takeover'|'admin'|'merger', price: Abfindung je Aktie, why, by}
+   * Bei 'merger' sind die Positionen schon umgetauscht (merger.js); price ist dann der Umtauschwert (eingefrorener Kurs
+   * für Indizes, ETFs und Historie) – gezahlt wird nichts, weil keine Positionen mehr übrig sind.
    * Liefert eine Zusammenfassung (Konten, Summen, Nachrücker im Index).
    */
   delist(s, { reason = 'admin', price = null, why = '', by = null } = {}) {
@@ -172,9 +174,11 @@ export class Delist {
     try { g.marks?.release?.(sym); } catch (e) { console.warn('[delist/marke]', e.message); }
 
     // ---- Meldung
+    // Fusion (merger.js): Die Positionen wurden vorher in Aktien des Käufers umgetauscht – keine Barabfindung
     const payTxt = reason === 'insolvency'
       ? 'Die Aktionäre gehen leer aus (0 € je Aktie), Leerverkäufe wurden zu 0 € eingedeckt'
-      : `Alle verbliebenen Aktionäre werden mit ${fmt(px)} € je Aktie abgefunden`;
+      : reason === 'merger' ? `Die Aktien wurden in Aktien des übernehmenden Unternehmens umgetauscht (Umtauschwert ${fmt(px)} € je Aktie, keine Barabfindung)`
+        : `Alle verbliebenen Aktionäre werden mit ${fmt(px)} € je Aktie abgefunden`;
     const idxTxt = idx?.replacement ? ` ${idx.replacementName} rückt in den WIBO-10 nach.` : '';
     const title = `Rückzug von der Börse: ${s.name} (${sym}) wird nicht mehr gehandelt – ${REASONS[reason]}${why ? ` (${why})` : ''}. ${payTxt}.${idxTxt}`;
     g.addNews({ id: `delist-${ts}-${sym}`, title, source: 'Börse Wiborien', real: false, sentiment: reason === 'insolvency' ? -0.6 : 0, sectors: [s.sector], symbol: sym, affected: [sym, ...(idx?.replacement ? [idx.replacement] : [])], ts }, false);

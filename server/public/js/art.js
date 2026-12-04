@@ -336,6 +336,36 @@ const ART = {
       <rect x="22" y="40" width="20" height="4.5" rx="2.25" fill="#ffffff"/>
     </g>`,
 
+  // Abspaltung: großer Konzernblock, aus dem sich eine Sparte (goldener Block) löst und abhebt
+  spinoff: (u) => `<defs>${lg(`${u}b`, '#7b93ff', '#3f50c9')}${lg(`${u}g`, '#ffe08a', '#e8a321')}${lg(`${u}w`, '#ffffff', '#dfe5ff')}</defs>
+    ${shadow(22)}
+    <path d="M6 54V22a6 6 0 0 1 6-6h18v12h12v26z" fill="url(#${u}b)"/>
+    <g fill="#ffffff" opacity=".28">${[24, 32, 40, 48].map((y) => [11, 18, 25, 32].map((x) => (x < 30 || y >= 32 ? `<rect x="${x}" y="${y}" width="4" height="4" rx="1"/>` : '')).join('')).join('')}</g>
+    <path d="M30 16v12h12" fill="none" stroke="#ffffff" stroke-opacity=".55" stroke-width="1.6" stroke-dasharray="2.5 2.5"/>
+    <g class="a-split" style="transform-origin:46px 18px">
+      <rect x="35" y="6" width="22" height="20" rx="5" fill="url(#${u}g)"/>
+      <rect x="35" y="6" width="22" height="6" rx="3" fill="#ffffff" opacity=".25"/>
+      <g fill="#7a4a00" opacity=".45"><rect x="40" y="15" width="4" height="4" rx="1"/><rect x="48" y="15" width="4" height="4" rx="1"/></g>
+    </g>
+    ${twinkle(56, 32, 3.2, '#ffe08a', 'a-twinkle', 0.4)}
+    <path d="M47 46a10 10 0 0 0 6-12" fill="none" stroke="url(#${u}w)" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M50.5 33.2l2.8 1.1 1.2-2.9" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`,
+
+  // Fusion: zwei Firmenblöcke schieben sich zusammen, dazwischen ein Funke; darunter die Umtauschpfeile
+  merger: (u) => `<defs>${lg(`${u}a`, '#7b93ff', '#3f50c9')}${lg(`${u}b`, '#5ee0b0', '#1f9e74')}${lg(`${u}c`, '#ffe08a', '#e8a321')}</defs>
+    ${shadow(22)}
+    <g class="a-merge-l" style="transform-origin:18px 30px">
+      <rect x="5" y="14" width="24" height="32" rx="6" fill="url(#${u}a)"/>
+      <g fill="#ffffff" opacity=".3">${[20, 27, 34].map((y) => `<rect x="10" y="${y}" width="4" height="4" rx="1"/><rect x="18" y="${y}" width="4" height="4" rx="1"/>`).join('')}</g>
+    </g>
+    <g class="a-merge-r" style="transform-origin:46px 30px">
+      <rect x="35" y="20" width="22" height="26" rx="6" fill="url(#${u}b)"/>
+      <g fill="#ffffff" opacity=".3">${[26, 33].map((y) => `<rect x="40" y="${y}" width="4" height="4" rx="1"/><rect x="48" y="${y}" width="4" height="4" rx="1"/>`).join('')}</g>
+    </g>
+    ${twinkle(32, 24, 5, `url(#${u}c)`, 'a-twinkle-big')}
+    <path d="M20 52h22" stroke="#cdd5f7" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M38 48.5l4 3.5-4 3.5" fill="none" stroke="#cdd5f7" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`,
+
   // Bot-Abfrage: freundlicher Roboter, der winkt
   robot: (u) => `<defs>${lg(`${u}b`, '#e6ebf7', '#9fb0d6')}${lg(`${u}s`, '#7aa7ff', '#3d63e0')}</defs>
     ${shadow(18)}

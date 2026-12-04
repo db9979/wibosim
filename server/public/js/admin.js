@@ -184,7 +184,7 @@ function fieldHtml(section, key, meta, value) {
 // damit „Änderungen speichern“ alles erfasst). Die Suche zeigt passende Felder aus allen Kategorien.
 const SET_CATS = [
   ['time', 'Zeit & Handelszeiten', 'timer', ['Zeit', 'Abend & Wochenende']],
-  ['market', 'Markt & Handel', 'chart-up', ['Markt', 'Gebühren & Orders', 'Leerverkauf & Margin', 'Steuern', 'Beteiligungen', 'Börsengänge', 'Börsenrückzug']],
+  ['market', 'Markt & Handel', 'chart-up', ['Markt', 'Gebühren & Orders', 'Leerverkauf & Margin', 'Steuern', 'Beteiligungen', 'Börsengänge', 'Abspaltung & Fusion', 'Börsenrückzug']],
   ['politics', 'Politik & Wirtschaft', 'scales', ['Politik', 'Wirtschaft & Szenarien', 'Bevölkerung']],
   ['players', 'Spieler & Gemeinschaft', 'users', ['Spieler & Saison', 'Clans & Fonds', 'Turniere']],
   ['rivals', 'Rivalen', 'swords', ['Rivalen']],
@@ -631,6 +631,17 @@ function rivalsHtml() {
   </div></div>`;
 }
 
+/** Laufende und letzte Abspaltungen/Fusionen (Übersicht) */
+function corpActionsAdmin(ca) {
+  const sp = ca.spinoff ?? {}, mg = ca.merger ?? {};
+  const rows = [
+    ...(sp.pending ?? []).map((x) => `Abspaltung ${esc(x.parent)} → ${esc(x.name)} (${esc(x.symbol)}), ${int(x.ratio)} : 1, Stichtag Tag ${int(x.recordDay)}`),
+    ...(mg.deals ?? []).map((d) => `Fusion ${esc(d.buyer)} ← ${esc(d.target)}, ${num(d.ratio, 3)} je Aktie, ${d.stage === 'vote' ? `HV Tag ${int(d.voteDay)}` : 'HV zugestimmt'}, Vollzug Tag ${int(d.endDay)} (Chance ${Math.round(d.p * 100)} %)`),
+  ];
+  const past = [...(sp.history ?? []).slice(0, 3).map((h) => `${esc(h.parent)} → ${esc(h.symbol)} (Tag ${int(h.day)}${h.status === 'done' ? '' : ', abgebrochen'})`), ...(mg.history ?? []).slice(0, 3).map((h) => `${esc(h.target)} → ${esc(h.buyer)} (Tag ${int(h.day)}, ${h.status === 'done' ? 'vollzogen' : 'gescheitert'})`)];
+  return `${rows.length ? `<ul class="plain small">${rows.map((r) => `<li>${r}</li>`).join('')}</ul>` : '<p class="muted small">Keine Abspaltung oder Fusion angekündigt.</p>'}${past.length ? `<p class="muted small">Zuletzt: ${past.join(' · ')}</p>` : ''}`;
+}
+
 // ================================================================ Wirtschaft & Politik
 function econHtml() {
   const scs = Object.entries(ov.scenarios ?? {});
@@ -652,13 +663,21 @@ function econHtml() {
       <div class="admin-actions"><label for="toTarget">Übernahme: Ziel</label><select id="toTarget">${opts(stocks)}</select>
         <label for="toBidder">Bieter</label><select id="toBidder"><option value="">automatisch</option>${opts(stocks)}</select>
         <button type="button" class="btn ghost" data-a="takeover">Angebot auslösen</button></div>
+      <div class="admin-actions"><label for="mgTarget">Fusion (Aktientausch): Ziel</label><select id="mgTarget"><option value="">automatisch</option>${opts(stocks)}</select>
+        <label for="mgBuyer">Käufer</label><select id="mgBuyer"><option value="">automatisch</option>${opts(stocks)}</select>
+        <button type="button" class="btn ghost" data-a="merger">Fusion ankündigen</button></div>
+      <div class="admin-actions"><label for="spSym">Abspaltung: Konzern</label><select id="spSym"><option value="">automatisch</option>${opts(stocks)}</select>
+        <label for="spName">Name der Tochter</label><input id="spName" maxlength="40" placeholder="automatisch">
+        <label for="spRatio">Verhältnis</label><select id="spRatio"><option value="">automatisch</option>${[1, 2, 3, 4, 5, 8, 10, 20].map((n) => `<option value="${n}">${n} : 1</option>`).join('')}</select>
+        <button type="button" class="btn ghost" data-a="spinoff">Abspaltung ankündigen</button></div>
+      ${ov.corpActions ? corpActionsAdmin(ov.corpActions) : ''}
       <div class="admin-actions"><label for="corpSym">Aktie</label><select id="corpSym">${opts(stocks)}</select>
         <button type="button" class="btn ghost" data-a="capitalIncrease">Kapitalerhöhung</button>
         <button type="button" class="btn ghost" data-a="buyback">Aktienrückkauf</button>
         <button type="button" class="btn ghost" data-a="trial">Studie ankündigen</button>
         <button type="button" class="btn ghost" data-a="agm">Hauptversammlung einberufen</button>
         <button type="button" class="btn sell" data-a="delist">Von der Börse nehmen …</button></div>
-      ${ov.delisted?.length ? `<p class="muted small">Zuletzt eingestellt: ${ov.delisted.slice(0, 5).map((d) => `${esc(d.symbol)} (Tag ${int(d.day)}, ${esc({ insolvency: 'Insolvenz', takeover: 'Squeeze-out', admin: 'Spielleitung' }[d.reason] ?? d.reason)}, ${eur(d.price)})`).join(' · ')}</p>` : ''}
+      ${ov.delisted?.length ? `<p class="muted small">Zuletzt eingestellt: ${ov.delisted.slice(0, 5).map((d) => `${esc(d.symbol)} (Tag ${int(d.day)}, ${esc({ insolvency: 'Insolvenz', takeover: 'Squeeze-out', admin: 'Spielleitung', merger: 'Fusion' }[d.reason] ?? d.reason)}, ${eur(d.price)})`).join(' · ')}</p>` : ''}
       <h3 class="h4">Rohstoffe</h3>
       <div class="field"><label for="oilSize">Ölschock: <b id="oilSizeV">+0,15</b> <small>(log. Größe, + = knapper/teurer, − = mehr Förderung)</small></label><input id="oilSize" type="range" min="-0.5" max="0.5" step="0.05" value="0.15"></div>
       <button type="button" class="btn ghost" data-a="oilShock">Ölschock auslösen</button>
@@ -946,6 +965,15 @@ async function controlAction(a) {
     const target = $('#toTarget').value, bidder = $('#toBidder').value;
     if (bidder && bidder === target) { toast('Ziel und Bieter müssen verschieden sein', 'err'); return; }
     if (await ask({ title: 'Übernahmeangebot auslösen?', text: `${bidder || 'Ein passender Bieter'} bietet für ${target}. Alle Spieler mit ${target}-Aktien werden benachrichtigt.`, ok: 'Auslösen' })) action('takeover', { value: { target, bidder: bidder || undefined } }, `Übernahmeangebot für ${target} veröffentlicht.`);
+  } else if (a === 'merger') {
+    const target = $('#mgTarget').value, buyer = $('#mgBuyer').value;
+    if (buyer && buyer === target) { toast('Ziel und Käufer müssen verschieden sein', 'err'); return; }
+    if (await ask({ title: 'Fusion ankündigen?', text: `${buyer || 'Ein passender Käufer'} übernimmt ${target || 'ein passendes Ziel'} per Aktientausch (mit Aufschlag). Hauptversammlung und Vollzug nach den Einstellungen „Abspaltung & Fusion“; die Fusion kann scheitern. Aktionäre beider Seiten werden benachrichtigt.`, ok: 'Ankündigen' })) action('merger', { value: { target: target || undefined, buyer: buyer || undefined } }, 'Fusion angekündigt.');
+  } else if (a === 'spinoff') {
+    const symbol = $('#spSym').value, name = $('#spName').value.trim(), ratio = Number($('#spRatio').value) || undefined;
+    if (await ask({ title: 'Abspaltung ankündigen?', text: `${symbol || 'Ein großer Konzern'} spaltet eine Sparte ab${name ? ` („${name}“)` : ''}. Am Stichtag bekommen alle Aktionäre Aktien der Tochter ins Depot, der Kurs der Mutter sinkt um deren Wert.`, ok: 'Ankündigen' })) {
+      if (await action('spinoff', { value: { symbol: symbol || undefined, name: name || undefined, ratio } }, 'Abspaltung angekündigt.')) $('#spName').value = '';
+    }
   } else if (a === 'capitalIncrease' || a === 'buyback' || a === 'trial') {
     const sym = $('#corpSym').value;
     const lbl = { capitalIncrease: 'Kapitalerhöhung', buyback: 'Aktienrückkauf', trial: 'Studienankündigung' }[a];

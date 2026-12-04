@@ -146,6 +146,14 @@ const GAME_SCHEMA = {
   ipoMaxStocks:    [num('IPO_MAX_STOCKS', 72), { group: 'Börsengänge', label: 'Höchstzahl Aktien insgesamt', unit: 'Aktien', min: 10, max: 100 }],
   ipoFromNews:     [true, { group: 'Börsengänge', label: 'Echte Meldungen über Börsengänge lösen einen fiktiven Börsengang derselben Branche aus' }],
   ipoTargetStocks: [num('IPO_TARGET_STOCKS', 60), { group: 'Börsengänge', label: 'Ziel-Anzahl gelisteter Aktien (darunter kommen Börsengänge häufiger, z. B. nach einem Börsenrückzug)', unit: 'Aktien', min: 0, max: 100 }],
+  // Abspaltung (spinoff.js) und Fusion per Aktientausch (merger.js); in Tests nur auf Anforderung
+  spinoffEnabled:    [process.env.NODE_ENV !== 'test', { group: 'Abspaltung & Fusion', label: 'Konzerne spalten Sparten als eigene Aktiengesellschaft ab (Abspaltung)' }],
+  spinoffEveryDays:  [40, { group: 'Abspaltung & Fusion', label: 'Eine Abspaltung etwa alle (0 = nie)', unit: 'Handelstage', min: 0, max: 500 }],
+  spinoffNoticeDays: [3, { group: 'Abspaltung & Fusion', label: 'Stichtag der Abspaltung nach der Ankündigung', unit: 'Handelstage', min: 1, max: 20 }],
+  mergerEnabled:     [process.env.NODE_ENV !== 'test', { group: 'Abspaltung & Fusion', label: 'Unternehmen fusionieren per Aktientausch (Fusion)' }],
+  mergerEveryDays:   [45, { group: 'Abspaltung & Fusion', label: 'Eine Fusion etwa alle (0 = nie)', unit: 'Handelstage', min: 0, max: 500 }],
+  mergerDays:        [6, { group: 'Abspaltung & Fusion', label: 'Dauer von der Ankündigung bis zum Vollzug (Hauptversammlung zur Hälfte)', unit: 'Handelstage', min: 2, max: 30 }],
+  mergerFailProb:    [0.15, { group: 'Abspaltung & Fusion', label: 'Wahrscheinlichkeit, dass eine Fusion scheitert (Hauptversammlung oder Kartellamt)', unit: 'Anteil', min: 0, max: 0.9 }],
   // Rückzug von der Börse (delist.js); in Tests ohne Zufall, damit Sanierung und Übernahme vorhersagbar bleiben
   delistInsolvency:     [true, { group: 'Börsenrückzug', label: 'Insolvenz kann zur Abwicklung und zum Rückzug von der Börse führen (sonst immer Sanierung)' }],
   delistMinRecovery:    [0.22, { group: 'Börsenrückzug', label: 'Abwicklung, wenn der Restwert der Anleihen höchstens so hoch ist (Vermögen deckt die Schulden kaum)', unit: 'Anteil', min: 0, max: 0.5 }],

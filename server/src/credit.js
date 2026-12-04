@@ -64,7 +64,9 @@ const BY_SECTOR = {
   tech: 'chips', energy: 'utility', auto: 'auto', banks: 'bank', pharma: 'pharma', consumer: 'retail', industry: 'machinery', defense: 'defense',
   realestate: 'reit', utilities: 'utility', telecom: 'telecom', logistics: 'logistics', media: 'media', materials: 'chemicals', health: 'clinic',
 };
-export function profileOf(s) { return PROFILES[BY_SYMBOL[s.symbol] ?? s.profile ?? BY_SECTOR[s.sector] ?? 'machinery'] ?? PROFILES.machinery; }
+/** Schlüssel des Bilanzprofils (z. B. für eine abgespaltene Tochter, die das Profil der Mutter übernimmt) */
+export function profileKeyOf(s) { return BY_SYMBOL[s.symbol] ?? s.profile ?? BY_SECTOR[s.sector] ?? 'machinery'; }
+export function profileOf(s) { return PROFILES[profileKeyOf(s)] ?? PROFILES.machinery; }
 
 // ---------------------------------------------------------------- Unternehmensanleihen
 // Konstante Restlaufzeit wie bei WIB2/WIB10 (Kurs in € je 100 € Nennwert, Kupon vierteljährlich, Stückzinsen im Kurs).

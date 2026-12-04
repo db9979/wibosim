@@ -12,7 +12,10 @@ import { taxState, taxDelta, bucketOf, fullRate } from '../public/js/taxcalc.js'
 import { fmt } from './util.js';
 
 /** Erträge, die versteuert werden (kind der Buchung → Art) */
-const GAIN_KINDS = new Set(['trade', 'auction', 'evening', 'tender', 'default', 'delist', 'deriv', 'derivExpiry', 'derivKO', 'derivSeason', 'derivClose', 'derivDelist', 'fund']);
+const GAIN_KINDS = new Set(['trade', 'auction', 'evening', 'tender', 'default', 'delist', 'deriv', 'derivExpiry', 'derivKO', 'derivSeason', 'derivClose', 'derivDelist', 'fund',
+  // Kapitalmaßnahmen (spinoff.js, merger.js): Einbuchung und Umtausch sind steuerneutral (realisiert 0 – der Einstand wird
+  // übertragen); Barausgleich für Bruchteile und das Verrechnen mit einem Leerverkauf im selben Wert realisieren dagegen
+  'spinoff', 'spinoffCash', 'merger', 'mergerCash']);
 const INCOME_KINDS = new Set(['dividend', 'coupon']);
 const c2 = (x) => Math.round(x * 100) / 100;
 
