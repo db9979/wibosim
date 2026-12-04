@@ -510,27 +510,80 @@ fieldset.dir { margin: 0 0 9px; padding: 4px 10px; display: flex; gap: 14px; fle
   .chart-wrap.hemi { height: 180px; }
 }
 
-/* ---------------------------------------------------------------- Admin */
-.admin-wrap { max-width: 1400px; margin: 0 auto; padding: 10px; display: flex; flex-direction: column; gap: 10px; }
-.asec:not([hidden]) { display: flex; flex-direction: column; gap: 10px; }
-.set-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 10px; }
-.set-row { display: grid; grid-template-columns: 1fr 170px; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--row-line); }
-.set-row label { font-size: 13px; }
+/* ===== GUI-Aufräumen: Admin ===== */
+/* Alle Regeln für admin.html in diesem Block. Grundsätze: Grid/Flex mit minmax(0, …), Tabellen scrollen waagrecht,
+   lange Texte und Auswahllisten bekommen die volle Breite statt abgeschnitten zu werden. */
+.admin-wrap { max-width: 1400px; margin: 0 auto; padding: 10px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.asec:not([hidden]) { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+
+/* Kopfzeile und Menü: Menü bricht in Zeilen um statt Einträge hinter dem Rand zu verstecken – auch am Handy sichtbar */
+body.admin header.top #aWho { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.admin .mainnav { flex-wrap: wrap; overflow-x: visible; }
+
+/* Karten-Kopf mit kleinem Knopf so hoch wie ohne (Raster nebeneinander bleibt bündig) */
+.admin-wrap .card-h .btn.small { min-height: 26px; padding-block: 2px; margin-block: -4px; text-transform: none; letter-spacing: 0; }
+
+/* Übersicht: Kennzahlen im gleichmäßigen Raster, Textwerte nicht in Monospace-Großschrift */
+.admin-wrap .kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: 12px 20px; }
+.admin-wrap .kpis div { min-width: 0; }
+.admin-wrap .kpis b { overflow-wrap: anywhere; }
+.admin-wrap .kpis b.small { font-family: inherit; font-size: 14px; }
+
+/* Einstellungen: Gruppen spaltenweise (kein Leerraum durch ungleich hohe Karten) */
+.set-groups { columns: 3 24rem; column-gap: 10px; }
+.set-groups > .card { display: flow-root; break-inside: avoid; -webkit-column-break-inside: avoid; page-break-inside: avoid; margin: 0 0 10px; }
+.set-row { display: grid; grid-template-columns: minmax(0, 1fr) 9.5rem; gap: 6px 12px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--row-line); }
+.set-row > label { font-size: 13px; min-width: 0; overflow-wrap: break-word; -webkit-hyphens: auto; hyphens: auto; }
 .set-row small { display: block; color: var(--muted); font-size: 12px; }
-.set-row.changed label { color: var(--gold); }
-.set-row.wide { grid-template-columns: 1fr; }
+.set-row.changed > label { color: var(--gold); }
+.card .body > .set-row:last-child { border-bottom: 0; }
+/* Textfelder, Auswahllisten und Listen: Beschriftung oben, Feld in voller Breite */
+.set-row.set-stack, .set-row.wide { grid-template-columns: minmax(0, 1fr); }
+.set-row.set-bool > .toggle { justify-self: start; }
 .set-row textarea { min-height: 120px; font-family: var(--mono); font-size: 12px; }
-.toggle { position: relative; display: inline-block; width: 46px; height: 26px; }
+#setErr:empty { display: none; }
+#sec-settings > .card:first-child .admin-actions { margin-bottom: 0; }
+@media (min-width: 761px) {
+  /* Speichern-Leiste bleibt beim Scrollen durch die lange Einstellungsseite sichtbar */
+  #sec-settings > .card:first-child { position: sticky; top: 57px; z-index: 6; box-shadow: 0 4px 14px var(--shadow); }
+}
+.toggle { position: relative; display: inline-block; width: 46px; height: 26px; flex: none; }
 .toggle input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; z-index: 1; min-height: 0; }
-.toggle span { position: absolute; inset: 0; background: var(--panel3); border-radius: 13px; border: 1px solid var(--line); }
-.toggle span::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--muted); transition: left .15s; }
+.toggle > span:not(.sr) { position: absolute; inset: 0; background: var(--panel3); border-radius: 13px; border: 1px solid var(--line); }
+.toggle > span:not(.sr)::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--muted); transition: left .15s; }
 .toggle input:checked + span { background: color-mix(in srgb, var(--up) 35%, transparent); }
 .toggle input:checked + span::after { left: 23px; background: var(--up); }
 .toggle input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
 .presets { font-size: 12px; color: var(--muted); }
+.presets .btn { margin: 2px 0; }
+
+/* Knopfleisten und Eingabezeilen: umbrechen statt quetschen */
 .admin-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
-.admin-actions input, .admin-actions select { width: auto; }
+.admin-actions input, .admin-actions select { width: auto; max-width: 100%; min-width: 0; }
+.admin-wrap .inline-form { flex-wrap: wrap; }
+.admin-wrap .inline-form input { flex: 1 1 15rem; min-width: 0; }
 .sector-picks { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+
+/* Tabellen: Zeitspalte ohne Umbruch, Text- und Aktionsspalten mit Mindestbreite (Rest scrollt waagrecht) */
+#sec-moderation td:first-child, #sec-bugs td:first-child, #sec-log td:first-child { white-space: nowrap; }
+#sec-players td:first-child { min-width: 12rem; }
+#sec-players .row-actions { min-width: 24rem; }
+#sec-bots .row-actions { min-width: 14rem; }
+#sec-moderation td:nth-child(4), #sec-bugs td:nth-child(4) { min-width: 16rem; }
+#sec-log td:last-child { min-width: 14rem; }
+
+@media (max-width: 1020px) {
+  .admin-wrap .grid2 { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  body.admin { padding-bottom: env(safe-area-inset-bottom); }
+  body.admin .mainnav { display: flex; padding: 0 4px; }
+  body.admin .mainnav button { padding: 7px 8px; font-size: 13px; }
+  body.admin header.top #aWho { display: none; }
+  .admin-wrap { padding: 8px; gap: 8px; }
+  .asec:not([hidden]) { gap: 8px; }
+  .set-row { grid-template-columns: minmax(0, 1fr) 8rem; }
+}
 
 /* ---------------------------------------------------------------- Clans & Fonds, Turniere */
 input.upper { text-transform: uppercase; }
