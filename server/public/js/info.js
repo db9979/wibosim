@@ -206,7 +206,7 @@ function paintMacro(m) {
   paintGas(m.gas, 'macroGasChart');
   const h = m.indicators?.history ?? [];
   paint($('#pmiChart'), lineChart([{ name: 'Einkaufsmanagerindex', points: h.map((x) => ({ x: x.day, y: x.pmi })) }], {
-    hlines: [{ y: 50, label: '50 = Stagnation' }], yMin: 48, yMax: 52, yFmt: (v, st) => num(v, st < 1 ? 1 : 0), xFmt: dayAxis, empty: 'Noch kein Verlauf', hoverFmt: (p) => `${dayHover(p.x)}: ${num(p.y, 1)}`,
+    hlines: [{ y: 50, label: '50 = Stagnation' }], yMin: 48, yMax: 52, endLabel: h.length > 1 && Number.isFinite(h.at(-1).pmi) ? num(h.at(-1).pmi, 1) : '', yFmt: (v, st) => num(v, st < 1 ? 1 : 0), xFmt: dayAxis, empty: 'Noch kein Verlauf', hoverFmt: (p) => `${dayHover(p.x)}: ${num(p.y, 1)}`,
   }));
 }
 
@@ -386,7 +386,7 @@ function renderTermine() {
 
 function eventsHtml() {
   const ICON = { market: 'bell', policy: 'parliament', politics: 'ballot', corporate: 'handshake', macro: 'chart-up', battle: 'swords', achievement: 'medal', regulator: 'scales', player: 'user', season: 'flag', admin: 'wrench' };
-  return S.events.length ? `<ul class="events">${S.events.slice(0, 80).map((e) => `<li><span class="ic">${icon(ICON[e.kind] ?? 'info', { size: 18 })}</span><span class="muted">${time(e.ts)}</span> ${esc(e.text)}</li>`).join('')}</ul>` : '<p class="muted">Noch keine Ereignisse.</p>';
+  return S.events.length ? `<ul class="events">${S.events.slice(0, 80).map((e) => `<li class="ev-${ICON[e.kind] ? esc(e.kind) : 'info'}"><span class="ic n-cat" aria-hidden="true">${icon(ICON[e.kind] ?? 'info', { size: 16 })}</span><span class="ev-t muted">${time(e.ts)}</span><span class="ev-x">${esc(e.text)}</span></li>`).join('')}</ul>` : '<p class="muted">Noch keine Ereignisse.</p>';
 }
 
 function casesHtml() {

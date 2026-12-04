@@ -6,6 +6,7 @@ import { toast, ask, gl, coarse } from './ui.js';
 import { esc, $, $$, num, int, eur, compact, pct, frac, chg, dirCls, arrow, countdown, now, when, time, timeS, date, ago, patch, player, meter, safeUrl, store, keepHeight } from './util.js';
 import { icon } from './icons.js';
 import { logo } from './logos.js';
+import { newsCat, NEWS_CATS } from './newscat.js';
 import { renderComments } from './social.js';
 import { firstTime } from './help.js';
 import { addPending, settlePending, pendingFor, pendingBadge } from './pending.js';
@@ -922,7 +923,13 @@ export function newsList(list, empty = 'Keine Meldungen.') {
     const s = n.sentiment ?? 0;
     const title = url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(n.title)}</a>` : esc(n.title);
     const strong = Math.abs(s) >= 0.6 && (n.analysis?.strength ?? 0) >= 0.7 && !n.analysis?.followUp;
-    return `<li class="${strong ? 'nstrong' : ''}${n.symbol ? ' n-sym' : ''}">${n.symbol ? logo(n.symbol, { size: 28, cls: 'n-logo' }) : ''}<div class="meta"><span>${esc(n.source ?? '')}</span><span>${ago(n.ts)}</span>${n.real === false ? '<span class="chip">Spielwelt</span>' : ''}${strong ? '<span class="chip gold-t">Eilmeldung</span>' : ''}${Math.abs(s) >= 0.2 ? `<span class="${dirCls(s)}">${arrow(s)} Stimmung ${s > 0 ? 'positiv' : 'negativ'}</span>` : ''}</div><div>${title}</div>${newsAnalysisHtml(n)}</li>`;
+    const ck = newsCat(n), cat = NEWS_CATS[ck];
+    // Stimmung als farbiger Streifen links (Deckkraft nach Stärke), Rubrik als Symbol bzw. Firmenlogo
+    const mood = s > 0 ? 'ns-up' : s < 0 ? 'ns-down' : 'ns-flat';
+    const badge = n.symbol ? logo(n.symbol, { size: 30, cls: 'n-logo' }) : `<span class="n-cat nc-${ck}" aria-hidden="true">${icon(cat.icon, { size: 18 })}</span>`;
+    const aff = [...new Set(n.affected ?? [])].filter((x) => x !== n.symbol);
+    const affHtml = aff.length ? `<div class="n-aff" aria-label="Betroffene Werte">${aff.slice(0, 6).map((x) => `<button type="button" class="n-affb" data-act="sym" data-sym="${esc(x)}" title="${esc(x)} öffnen">${logo(x, { size: 16 })}${esc(x)}</button>`).join('')}${aff.length > 6 ? `<span class="muted small">+${int(aff.length - 6)}</span>` : ''}</div>` : '';
+    return `<li class="n-it ${mood}${strong ? ' nstrong' : ''}" style="--ns:${Math.min(1, 0.45 + Math.abs(s) * 0.55).toFixed(2)}">${badge}<div class="meta"><span class="n-catl nc-${ck}" title="${n.real === true ? 'Echte Meldung aus einem Nachrichtenfeed' : 'Meldung aus der Spielwelt'}">${icon(cat.icon, { size: 13 })}${esc(cat.label)}</span><span>${esc(n.source ?? '')}</span><span>${ago(n.ts)}</span>${strong ? `<span class="chip gold-t n-eil">${icon('bolt', { size: 12 })}Eilmeldung</span>` : ''}${Math.abs(s) >= 0.2 ? `<span class="${dirCls(s)}">${arrow(s)} Stimmung ${s > 0 ? 'positiv' : 'negativ'}</span>` : `<span class="sr">Stimmung neutral</span>`}</div><div class="n-title">${title}</div>${affHtml}${newsAnalysisHtml(n)}</li>`;
   }).join('')}</ul>`;
 }
 

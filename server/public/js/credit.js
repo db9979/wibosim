@@ -94,6 +94,22 @@ function delta(cur, prev, { d = 1, better = 1, eps = 0.05 } = {}) {
   return `<small class="hd ${good ? 'up' : 'down'}" title="ggü. Vorquartal ${good ? 'besser' : 'schlechter'}"><span aria-hidden="true">${arrow(x)}</span> ${num(Math.abs(x), d)}</small>`;
 }
 
+let gradN = 0;
+/** Fläche unter einer Linie: Verlauf in Linienfarbe (CSS-Klasse bestimmt die Farbe), läuft nach unten aus */
+function areaSvg(d, xa, xb, cls) {
+  const id = `hg-${++gradN}`;
+  const base = (SVG_H - PB).toFixed(1);
+  return `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="hs0 ${cls}"/><stop offset=".65" class="hs1 ${cls}"/><stop offset="1" class="hs2 ${cls}"/></linearGradient></defs>`
+    + `<path d="${d} L${xb.toFixed(1)},${base} L${xa.toFixed(1)},${base} Z" fill="url(#${id})" class="ar"/>`;
+}
+/** Markierter aktueller Wert am Linienende: Punkt mit Ring und Wertschild */
+function endSvg(x, y, text, cls) {
+  const w = text.length * 6.2 + 10;
+  const bx = Math.max(PL + 2, x - w - 8), by = y - 9 < PT + 2 ? y + 6 : y - 21;
+  return `<g class="hend ${cls}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="6.5" class="halo"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.6" class="dot"/>`
+    + `<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${w.toFixed(1)}" height="15" rx="4" class="tag"/><text x="${(bx + w / 2).toFixed(1)}" y="${(by + 11).toFixed(1)}" text-anchor="middle" class="tagt">${esc(text)}</text></g>`;
+}
+
 /** Ratingverlauf als Stufenlinie (Inline-SVG), oben = besser */
 function ratingChart(hist, curRating, day, firstDay) {
   const asc = [...hist].reverse();
@@ -116,7 +132,8 @@ function ratingChart(hist, curRating, day, firstDay) {
   const ig = lo <= 9 && hi >= 10 ? `<line x1="${PL}" x2="${SVG_W - PR}" y1="${Y(9.5).toFixed(1)}" y2="${Y(9.5).toFixed(1)}" class="ig"/><text x="${SVG_W - PR}" y="${(Y(9.5) - 3).toFixed(1)}" text-anchor="end" class="igt">Investment Grade</text>` : '';
   const dots = pts.slice(1).map((p) => `<circle cx="${X(p.x).toFixed(1)}" cy="${Y(notchOf(p.r)).toFixed(1)}" r="3.2" class="${p.kind === 'up' || p.kind === 'restructure' ? 'up' : 'down'}"><title>${dayLbl(p.x, { wd: true })}: ${esc(p.r)}</title></circle>`).join('');
   const label = `Ratingverlauf von ${dayLbl(x0)} bis ${dayLbl(x1)}: ${pts.map((p) => p.r).join(', ')}`;
-  return `<figure class="hist-fig"><figcaption>Rating <small class="muted">oben = besser</small></figcaption><svg viewBox="0 0 ${SVG_W} ${SVG_H}" role="img" aria-label="${esc(label)}" class="hist-svg">${grid}${ig}<path d="${path}" class="ln"/>${dots}
+  const lastR = pts.at(-1).r, lastY = Y(notchOf(lastR));
+  return `<figure class="hist-fig"><figcaption>Rating <small class="muted">oben = besser</small></figcaption><svg viewBox="0 0 ${SVG_W} ${SVG_H}" role="img" aria-label="${esc(label)}" class="hist-svg">${grid}${areaSvg(path, X(pts[0].x), X(x1), 'inf')}${ig}<path d="${path}" class="ln"/>${dots}${endSvg(X(x1), lastY, lastR, 'inf')}
     <text x="${PL}" y="${SVG_H - 4}">${dayLbl(x0)}</text><text x="${SVG_W - PR}" y="${SVG_H - 4}" text-anchor="end">${dayAxis(x1)}</text></svg></figure>`;
 }
 
@@ -136,7 +153,7 @@ function leverageChart(rows, bank) {
   const d = pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.x).toFixed(1)},${Y(p.y).toFixed(1)}`).join(' ');
   const dots = pts.map((p) => `<circle cx="${X(p.x).toFixed(1)}" cy="${Y(p.y).toFixed(1)}" r="2.6" class="pt"><title>${esc(p.l)} (${dayLbl(p.x)}): ${num(p.y, bank ? 1 : 2)}${unit}</title></circle>`).join('');
   const what = bank ? 'Eigenkapitalquote' : 'Nettoschulden/EBITDA';
-  return `<figure class="hist-fig"><figcaption>${what} <small class="muted">${bank ? 'höher = solider' : 'niedriger = solider'}</small></figcaption><svg viewBox="0 0 ${SVG_W} ${SVG_H}" role="img" aria-label="${esc(`${what} je Quartal: ${pts.map((p) => num(p.y, 1)).join(', ')}`)}" class="hist-svg">${grid}<path d="${d}" class="ln acc"/>${dots}
+  return `<figure class="hist-fig"><figcaption>${what} <small class="muted">${bank ? 'höher = solider' : 'niedriger = solider'}</small></figcaption><svg viewBox="0 0 ${SVG_W} ${SVG_H}" role="img" aria-label="${esc(`${what} je Quartal: ${pts.map((p) => num(p.y, 1)).join(', ')}`)}" class="hist-svg">${grid}${areaSvg(d, X(pts[0].x), X(pts.at(-1).x), 'acc')}<path d="${d}" class="ln acc"/>${dots}${endSvg(X(pts.at(-1).x), Y(pts.at(-1).y), `${num(pts.at(-1).y, bank ? 1 : 2)}${unit}`, 'acc')}
     <text x="${PL}" y="${SVG_H - 4}">${dayLbl(x0)}</text><text x="${SVG_W - PR}" y="${SVG_H - 4}" text-anchor="end">${dayAxis(x1)}</text></svg></figure>`;
 }
 

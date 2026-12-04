@@ -104,6 +104,7 @@ export function paintEnergy(v) {
     const days = P?.days ?? [];
     paint(pc, lineChart([{ name: 'Strompreis', color: 'var(--gold)', points: days.map((d, i) => ({ x: i, y: d.price, d: d.date })) }], {
       hlines: P?.price?.normal ? [{ y: P.price.normal, label: `üblich ${int(P.price.normal)}` }] : [], yMin: 0,
+      endLabel: days.length > 1 && Number.isFinite(days.at(-1).price) ? `${int(days.at(-1).price)} €` : '',
       yFmt: (y) => int(Math.abs(y) < 0.5 ? 0 : y), xTicks: days.length ? [0, days.length - 1] : undefined, xFmt: (i) => dm(days[i]?.date),
       hoverFmt: (p) => `${dm(p.d)}: ${int(p.y)} €/MWh`, empty: 'Keine Strompreise',
     }));

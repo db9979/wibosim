@@ -277,7 +277,8 @@ export function paint(canvas, fn) {
 
 /**
  * XY-Linien: series [{name, color, dash?, points [{x, y}]}]
- * opt: {yFmt, xFmt, xTicks [x], xScale (x→x'), hlines [{y, label, color}], marks [{x, y, label, color}], endLabel (Wert am Linienende), minSpanRel, yMin, yMax, legend, empty}
+ * opt: {yFmt, xFmt, xTicks [x], xScale (x→x'), hlines [{y, label, color}], marks [{x, y, label, color}], endLabel (Wert am Linienende), minSpanRel, yMin, yMax, legend, empty,
+ *       area (Fläche unter der Linie, nach unten auslaufend; Standard: an bei genau einer Reihe, aus bei mehreren)}
  */
 export function lineChart(series, opt = {}) {
   return (ctx, w, h, col, hover) => {
@@ -319,9 +320,24 @@ export function lineChart(series, opt = {}) {
 
     }
     const palette = [col.accent, col.gold, col.up, col.down];
+    // Fläche unter der Linie: Verlauf in Linienfarbe, läuft zur Grundlinie hin aus (nur Einzelreihen, sonst unruhig)
+    const area = opt.area ?? series.length === 1;
+    if (area) {
+      series.forEach((s, i) => {
+        if (s.points.length < 2 || s.dash) return;
+        const c = paintColor(s.color, palette[i % palette.length]);
+        const top = Math.min(...s.points.map((p) => Y(p.y))), base = padT + plotH;
+        ctx.beginPath();
+        s.points.forEach((p, j) => (j ? ctx.lineTo(X(p.x), Y(p.y)) : ctx.moveTo(X(p.x), Y(p.y))));
+        ctx.lineTo(X(s.points[s.points.length - 1].x), base); ctx.lineTo(X(s.points[0].x), base); ctx.closePath();
+        const g = ctx.createLinearGradient(0, top, 0, base);
+        g.addColorStop(0, alpha(c, 0.28)); g.addColorStop(0.6, alpha(c, 0.08)); g.addColorStop(1, alpha(c, 0));
+        ctx.fillStyle = g; ctx.fill();
+      });
+    }
     series.forEach((s, i) => {
       const c = paintColor(s.color, palette[i % palette.length]);
-      ctx.strokeStyle = c; ctx.fillStyle = c; ctx.lineWidth = 2; ctx.setLineDash(s.dash ?? []);
+      ctx.strokeStyle = c; ctx.fillStyle = c; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.setLineDash(s.dash ?? []);
       ctx.beginPath();
       s.points.forEach((p, j) => (j ? ctx.lineTo(X(p.x), Y(p.y)) : ctx.moveTo(X(p.x), Y(p.y))));
       ctx.stroke(); ctx.setLineDash([]); ctx.lineWidth = 1;
