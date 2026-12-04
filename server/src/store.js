@@ -137,7 +137,7 @@ export class Store {
 
   /**
    * Eine Transaktion pro Takt.
-   * @param {{meta?: Record<string, any>, barScales?: {symbol: string, ts: number, f: number}[], players?: any[], deletedPlayers?: string[], accounts?: any[], deletedAccounts?: string[],
+   * @param {{meta?: Record<string, any>, barScales?: {symbol: string, ts: number, f: number, vf?: number}[], players?: any[], deletedPlayers?: string[], accounts?: any[], deletedAccounts?: string[],
    *   orders?: Map<string, any[]>, fills?: any[], sessions?: any[], deletedSessions?: string[], deletedSessionsOf?: string[]}} w
    */
   write(w) {
@@ -159,7 +159,7 @@ export class Store {
         q.ordersDelAcc.run(acc);
         for (const o of list) q.orderSet.run(String(o.id), acc, JSON.stringify(o));
       }
-      for (const b of w.barScales ?? []) q.barScale.run(b.f, b.f, b.f, b.f, b.f, b.symbol, b.ts);
+      for (const b of w.barScales ?? []) q.barScale.run(b.f, b.f, b.f, b.f, b.vf ?? b.f, b.symbol, b.ts);   // vf: Volumenfaktor (Abspaltung: 1)
       for (const f of w.fills ?? []) q.fill.run(f.ts, f.owner, f.account, f.season, f.symbol, f.side, f.qty, f.price, f.fee, f.realized, f.kind ?? 'trade');
       for (const s of w.sessions ?? []) q.sessSet.run(s.hash, s.player, s.created, s.expires);
       for (const h of w.deletedSessions ?? []) q.sessDel.run(h);

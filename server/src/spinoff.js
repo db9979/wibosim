@@ -26,7 +26,7 @@ import { SECTORS } from './world.js';
 import { updateAnalysts } from './fundamentals.js';
 import { liqFor } from './ipo.js';
 import { profileKeyOf } from './credit.js';
-import { scaleFund, scaleFundInPlace, freshBsHist, bookIn, cashFraction, whereTxt, cancelBook, adjustConds, adjustAlerts, eur, num } from './corpaction.js';
+import { scaleFund, scaleFundInPlace, freshBsHist, bookIn, cashFraction, whereTxt, cancelBook, adjustConds, adjustAlerts, battleSymbols, eur, num } from './corpaction.js';
 import { rnd, clamp, uid, r2, cleanText } from './util.js';
 
 // Sparten je Branche: Wort für den Namen der Tochter („Novalith Cloud AG“) und Beschreibung
@@ -49,6 +49,8 @@ const UNITS = {
 };
 // Bezugsverhältnisse: je N alte Aktien eine neue
 const RATIOS = [1, 2, 3, 4, 5, 8, 10, 20];
+// Historie: im Speicher und im Spielstand gleich lang (sonst ändert ein Neustart die Liste)
+const HIST_MAX = 30;
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
@@ -58,7 +60,7 @@ export class Spinoff {
     this.state = { pending: [], history: [], nextDay: null, ...(saved ?? {}) };
   }
   get cfg() { return this.g.cfg; }
-  snapshot() { return { ...this.state, history: this.state.history.slice(0, 30) }; }
+  snapshot() { return { ...this.state, history: this.state.history.slice(0, HIST_MAX) }; }
   get pending() { return this.state.pending; }
 
   /** Reservierte Kürzel und Namen angekündigter Töchter (für Börsengänge und den Logo-Pool) */
@@ -176,12 +178,40 @@ export class Spinoff {
     }
   }
 
+  /**
+   * Angekündigte Abspaltung absagen (Mutter eingestellt, Insolvenz mit Schuldenschnitt, technischer Fehler): Kürzel, Name
+   * und Logo werden frei; Meldung, Chronik und Hinweis an die Aktionäre der Mutter.
+   */
   #drop(x, why) {
     const g = this.g;
     this.state.pending = this.pending.filter((y) => y !== x);
     g.marks?.release?.(x.symbol, { immediate: true });
     this.state.history.unshift({ id: x.id, parent: x.parent, symbol: x.symbol, name: x.name, day: g.day, status: 'cancelled', why });
+    if (this.state.history.length > HIST_MAX) this.state.history.length = HIST_MAX;
     g.metaDirty = true;
+    const parent = g.stocks.get(x.parent);
+    if (!parent) return;
+    const title = `Abspaltung von ${x.name} abgesagt: ${why}`;
+    g.addNews({ id: `spin-c-${x.id}`, title, source: 'Unternehmensmeldung', real: false, sentiment: -0.1, sectors: [parent.sector], symbol: parent.symbol, affected: [parent.symbol], ts: Date.now() }, false);
+    g.log('corporate', title, { symbol: parent.symbol });
+    g.corp?.note?.(parent, title);
+    g.chronicle?.add?.(parent.symbol, { kind: 'spinoff', title: `Abspaltung abgesagt: ${x.name}`, text: title, day: g.day, data: { child: x.symbol } });
+    const told = new Set();
+    for (const acc of g.allAccounts()) {
+      if (!(acc.positions[parent.symbol]?.qty ?? 0)) continue;
+      const owner = g.ownerOf(acc), pl = g.players.get(owner);
+      if (!pl || pl.rival || told.has(owner)) continue;
+      told.add(owner);
+      g.notify(owner, { kind: 'corporate', title: `Abspaltung bei ${parent.symbol} abgesagt`, text: `${title}. Es werden keine ${x.symbol}-Aktien eingebucht.`, action: { symbol: parent.symbol } });
+    }
+    g.broadcast?.({ type: 'corpAction', kind: 'spinoff', symbol: parent.symbol, cancelled: true });
+  }
+
+  /** Alle angekündigten Abspaltungen einer Mutter absagen (Insolvenz, Rückzug von der Börse). Liefert die Anzahl. */
+  abort(sym, why) {
+    const xs = this.pending.filter((x) => x.parent === sym);
+    for (const x of xs) this.#drop(x, why);
+    return xs.length;
   }
 
   /**
@@ -218,6 +248,7 @@ export class Spinoff {
     parent.fair = Math.max(0.01, parent.fair);
     if (parent.mmState) parent.mmState.mid = 0;
     parent.indicative = null;
+    adjustHistory(g, parent, f);
 
     // ---- Tochter listen (wie ein Börsenneuling)
     const def = {
@@ -278,12 +309,14 @@ export class Spinoff {
     try { g.indices?.onSpinoff?.(parent.symbol, child.symbol, 1 / N, w10Before); } catch (e) { console.warn('[abspaltung/index]', e.message); }
     let derivs = 0;
     try { derivs = g.derivs?.adjustUnderlying?.(parent.symbol, f, why) ?? 0; } catch (e) { console.warn('[abspaltung/hebel]', e.message); }
+    // Battle „3 Aktien“: Wer die Mutter handeln darf, darf auch die eingebuchte Tochter verkaufen
+    battleSymbols(g, (list) => (list.includes(parent.symbol) && !list.includes(child.symbol) ? [...list, child.symbol] : null));
 
     // ---- Abschluss
     this.state.pending = this.pending.filter((y) => y !== x);
-    const rec = { id: x.id, parent: parent.symbol, parentName: parent.name, symbol: child.symbol, name: child.name, sector: child.sector, ratio: N, alpha: r2(alpha * 1000) / 1000, price: C, parentBefore: P, parentAfter: parent.last, factor: f, day: g.day, ts: Date.now(), accounts, delivered, derivs, status: 'done' };
+    const rec = { id: x.id, parent: parent.symbol, parentName: parent.name, symbol: child.symbol, name: child.name, sector: child.sector, ratio: N, alpha: r2(alpha * 1000) / 1000, price: C, parentBefore: P, parentAfter: parent.last, factor: f, day: g.day, ts: g.clock.now(), accounts, delivered, derivs, status: 'done' };
     this.state.history.unshift(rec);
-    if (this.state.history.length > 40) this.state.history.length = 40;
+    if (this.state.history.length > HIST_MAX) this.state.history.length = HIST_MAX;
     const title = `Abspaltung vollzogen: ${child.name} (${child.symbol}) startet heute an der Börse – Bezugsverhältnis ${N} : 1, Startkurs ${eur(C)}. ${parent.name} jetzt ${eur(parent.last)} (vorher ${eur(P)}).`;
     g.addNews({ id: `spin-d-${x.id}`, title, source: 'Börse Wiborien', real: false, sentiment: 0.05, sectors: [child.sector], symbol: child.symbol, affected: [child.symbol, parent.symbol], ts: Date.now() }, false);
     g.log('corporate', title, { symbol: parent.symbol });
@@ -328,4 +361,55 @@ export class Spinoff {
   badge(symbol) { return this.pending.some((x) => x.parent === symbol) ? 'spinoff' : null; }
 
   adminView() { return { pending: this.pending, history: this.state.history.slice(0, 10) }; }
+}
+
+/**
+ * Kursbezogene Daten der Mutter nach der Abspaltung bereinigen (Faktor f = Kurs danach ÷ Kurs davor), damit Charts,
+ * Mindestpreise und Kennzahlen nicht springen – wie beim Aktiensplit, nur ohne Änderung der Stückzahlen:
+ * Tagesbalken in SQLite (rückwirkend, Volumen bleibt), Intraday-Kerzen und Umsätze, Pflichtangebote (Preis und
+ * Mindestpreis-Grundlagen), Sonderdividende einer offenen Hauptversammlung, Kursziele der Analysten, Buchwert/Gewinn
+ * je Aktie der Bilanzhistorie, offene Analysen der Spieler und Einstiegskurse der Rivalen.
+ */
+function adjustHistory(g, s, f) {
+  const P = (x) => (Number.isFinite(x) ? x * f : x);
+  (g.pendingBarScales ??= []).push({ symbol: s.symbol, ts: g.clock.now(), f: 1 / f, vf: 1 });
+  s.candles = (s.candles ?? []).map((c) => ({ ...c, o: P(c.o), h: P(c.h), l: P(c.l), c: P(c.c) }));
+  s.tape = (s.tape ?? []).map((t) => ({ ...t, price: P(t.price) }));
+  if (s.lastAuction) s.lastAuction = { ...s.lastAuction, price: P(s.lastAuction.price) };
+  for (const o of g.corp?.offers ?? []) {
+    if (o.target !== s.symbol) continue;
+    o.price = r2(P(o.price));
+    if (o.basis) o.basis = { ...o.basis, maxPaid: P(o.basis.maxPaid ?? 0), vwap: P(o.basis.vwap ?? 0) };
+  }
+  for (const m of g.agm?.state?.meetings ?? []) {
+    if (m.symbol !== s.symbol || m.status !== 'open') continue;
+    for (const it of m.items ?? []) {
+      if (it.key !== 'dividend' || !Number.isFinite(it.amount)) continue;
+      it.amount = Math.max(0.01, r2(P(it.amount)));
+      it.desc = `Einmalige Ausschüttung von ${eur(it.amount)} je Aktie aus den Rücklagen (zahlbar bei Annahme sofort; nach der Abspaltung angepasst).`;
+    }
+  }
+  const fd = s.fund;
+  // Kursziele der Analysten auf den kleineren Konzern beziehen (neu bewertet wird wie üblich zur nächsten Vorbörse)
+  if (fd?.analysts) {
+    const a = fd.analysts;
+    fd.analysts = { ...a, target: r2(P(a.target)), low: r2(P(a.low)), high: r2(P(a.high)), ratings: (a.ratings ?? []).map((x) => ({ ...x, target: r2(P(x.target)) })) };
+  }
+  if (fd?.bsHist) {
+    fd.bsHist = fd.bsHist.map((h) => {
+      const x = { ...h };
+      for (const k of ['bvps', 'eps']) if (Number.isFinite(x[k])) x[k] = Math.round(x[k] * f * 1e4) / 1e4;
+      for (const k of ['eq', 'debt', 'nd', 'cash', 'ebitda', 'revenue']) if (Number.isFinite(x[k])) x[k] = Math.round(x[k] * f);
+      return x;
+    });
+  }
+  for (const a of g.analyses?.state?.list ?? []) {
+    if (a.symbol !== s.symbol || a.status !== 'open') continue;
+    a.start = P(a.start);
+    if (a.target !== null && a.target !== undefined) a.target = r2(P(a.target));
+  }
+  for (const p of g.players.values()) {
+    const e = p.rival?.mem?.entry?.[s.symbol];
+    if (e && Number.isFinite(e.px)) { e.px = P(e.px); g.markDirty(p); }
+  }
 }

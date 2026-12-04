@@ -108,7 +108,7 @@ export class MarkPool {
   /** Übersicht für den Admin: alle Pool-Marken mit Status, dazu die Börsenneulinge mit ihrer Marke */
   view() {
     const owners = this.#owners();
-    const name = (sym) => this.g.stocks.get(sym)?.name ?? this.g.ipo?.pending?.find((x) => x.symbol === sym)?.name ?? sym;
+    const name = (sym) => this.g.stocks.get(sym)?.name ?? this.g.ipo?.pending?.find((x) => x.symbol === sym)?.name ?? this.g.spinoff?.pending?.find((x) => x.symbol === sym)?.name ?? sym;
     const pool = Object.keys(POOL_SECTOR).map((key) => {
       const sym = owners[key];
       const until = this.locked[key] ?? 0;

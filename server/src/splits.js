@@ -79,11 +79,13 @@ export class Splits {
 
   /**
    * Faktor, um einen früheren Preis (Zeitpunkt ts) auf heutige Aktien umzurechnen: Preis ÷ adjust(sym, ts).
-   * Für Mindestpreise aus alten Ausführungen (Pflichtangebot) u. Ä.
+   * Für Mindestpreise aus alten Ausführungen (Pflichtangebot) u. Ä. Berücksichtigt auch Abspaltungen der Aktie.
    */
   adjust(sym, ts) {
     let f = 1;
     for (const h of this.st.history) if (h.symbol === sym && h.ts > ts) f *= h.num / h.den;
+    // Abspaltungen (spinoff.js): der Kurs der Mutter sank um den Wert der Tochter (Faktor < 1) – alte Preise ebenso
+    for (const h of this.g.spinoff?.state?.history ?? []) if (h.status === 'done' && h.parent === sym && h.ts > ts && h.factor > 0) f /= h.factor;
     return f;
   }
 
@@ -170,6 +172,16 @@ export class Splits {
     g.metaDirty = true;
     g.broadcast?.({ type: 'split', phase: 'announced', symbol: s.symbol, name: s.name, num: x.num, den: x.den, day: x.day });
     return x;
+  }
+
+  /** Angekündigten Split absagen (Aktie eingestellt): aus Kalender und Liste nehmen. Liefert true, wenn einer lief. */
+  abort(sym) {
+    const n = this.st.pending.length;
+    this.st.pending = this.st.pending.filter((x) => x.symbol !== sym);
+    delete this.st.watch[sym];
+    if (this.st.pending.length === n) return false;
+    this.g.metaDirty = true;
+    return true;
   }
 
   /** Vorbörse (game.#newDay, vor dem übrigen Tagesbeginn): fällige Splits vollziehen */
@@ -283,6 +295,7 @@ export class Splits {
       const qty = QI(o.qty), filled = QI(o.filled ?? 0);
       const acc = g.account(o.ownerId); if (acc) g.markDirty(acc);
       if (qty - filled <= 0) {
+        g.ex.dropChildrenOf?.([o]);   // wartende Bracket-Beine der gelöschten Order mit entfernen
         g.notify(o.group ?? o.ownerId, { kind: 'order', title: `Order ${sym} gelöscht`, text: `Nach der Zusammenlegung ${lbl} bliebe von deiner Order keine ganze Aktie übrig.` });
         continue;
       }

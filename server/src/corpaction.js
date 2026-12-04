@@ -99,7 +99,9 @@ export const whereTxt = (acc) => (acc.kind === 'fund' ? ' im Clan-Fonds' : acc.o
 export function cancelBook(g, s, title, text) {
   let n = 0;
   const told = new Set();
-  for (const o of s.book.removeWhere(() => true, 'cancelled')) {
+  const removed = s.book.removeWhere(() => true, 'cancelled');
+  g.ex.dropChildrenOf?.(removed);   // wartende Bracket-Beine (Stopp/Ziel) der gelöschten Orders mit entfernen
+  for (const o of removed) {
     if (String(o.ownerId).startsWith('bot:')) continue;
     n++;
     const acc = g.account(o.ownerId); if (acc) g.markDirty(acc);
@@ -137,6 +139,23 @@ export function adjustAlerts(g, sym, f, text, to = null) {
     g.markDirty(p);
     if (!p.rival) g.notify(p.id, { kind: 'alert', title: 'Kursalarm angepasst', text });
   }
+}
+
+/**
+ * Battle-Modus „3 Aktien“: erlaubte Werte anpassen (Fusion: Ziel → Käufer; Abspaltung: Tochter dazu). change(list)
+ * liefert die neue Liste oder null (unverändert). Betrifft laufende Battles und ihre Depots (nach einem Neustart sind
+ * das getrennte Objekte).
+ */
+export function battleSymbols(g, change) {
+  const upd = (rules) => {
+    if (!Array.isArray(rules?.symbols)) return false;
+    const next = change(rules.symbols);
+    if (!next) return false;
+    rules.symbols = next;
+    return true;
+  };
+  for (const acc of g.battleAccounts?.values?.() ?? []) if (upd(acc.rules)) g.markDirty(acc);
+  for (const bt of g.bat?.list ?? []) if (bt.status === 'running' && upd(bt.rules)) g.metaDirty = true;
 }
 
 export const eur = (x) => `${fmt(x)} €`;

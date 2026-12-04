@@ -266,6 +266,28 @@ export class Corporate {
     }
   }
 
+  /**
+   * Laufende Angebote zurückziehen, an denen die Aktie beteiligt ist (als Ziel; als Bieter nur Firmenangebote) – etwa
+   * nach einer Insolvenz mit Schuldenschnitt: Die Aktienzahl des Ziels verzwölffacht sich, der Angebotspreis je Aktie
+   * hätte keine Grundlage mehr. Angediente Aktien bleiben im Depot. Liefert die Zahl zurückgezogener Angebote.
+   */
+  withdraw(sym, why) {
+    const g = this.g;
+    const hit = this.offers.filter((o) => o.target === sym || (!o.mandatory && o.bidder === sym));
+    if (!hit.length) return 0;
+    g.econ.revalue(() => { this.offers = this.offers.filter((o) => !hit.includes(o)); });
+    for (const o of hit) {
+      const t = g.stocks.get(o.target);
+      const who = o.mandatory ? `Pflichtangebot von ${o.bidderName}` : `Übernahmeangebot von ${g.stocks.get(o.bidder)?.name ?? o.bidder}`;
+      const title = `${who} für ${t?.name ?? o.target} entfällt: ${why}`;
+      for (const pid of Object.keys(o.tenders ?? {})) g.notify(pid, { kind: 'corporate', title: `Angebot für ${o.target} entfällt`, text: `${why}. Deine Aktien bleiben im Depot.`, action: { symbol: o.target } });
+      if (o.mandatory) { const bp = g.players.get(o.bidderAcc ?? o.bidder); if (bp && !bp.rival) g.notify(bp.id, { kind: 'corporate', title: `Pflichtangebot ${o.target} entfällt`, text: title, action: { symbol: o.target } }); }
+      if (t) this.#news(t, title, -0.2, { affected: o.mandatory ? [] : [o.bidder], kind: o.mandatory ? 'mandatory' : 'takeover', short: `${o.mandatory ? 'Pflichtangebot' : 'Übernahmeangebot'} entfällt` });
+      if (!o.mandatory && o.bidder !== o.target) g.chronicle?.add?.(o.bidder, { kind: 'takeover', title: `Angebot für ${t?.name ?? o.target} zurückgezogen`, text: why });
+    }
+    return hit.length;
+  }
+
   /** Ereignis aus einem anderen Modul (Rating, Insolvenz) in die Unternehmenschronik aufnehmen */
   note(s, title, kind = null, short = null) {
     this.history.unshift({ ts: Date.now(), day: this.g.day, symbol: s.symbol, title });

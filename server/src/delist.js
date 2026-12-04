@@ -167,6 +167,12 @@ export class Delist {
       g.agm.state.meetings = g.agm.state.meetings.filter((x) => x.status === 'open');
     }
     for (const q of g.predict?.qs ?? []) if (q.symbol === sym && q.status !== 'done') Object.assign(q, { status: 'done', correct: null, void: true });
+    // angekündigte Kapitalmaßnahmen sofort absagen (nicht erst zum Stichtag): Fusion, Abspaltung (gibt Kürzel und Logo
+    // der Tochter frei), Aktiensplit – sonst stünden sie bis dahin im Kalender und hielten Reservierungen fest
+    const gone = `${s.name} wurde von der Börse genommen`;
+    try { g.merger?.abort?.(sym, gone); } catch (e) { console.warn('[delist/fusion]', e.message); }
+    try { g.spinoff?.abort?.(sym, gone); } catch (e) { console.warn('[delist/abspaltung]', e.message); }
+    try { g.splits?.abort?.(sym); } catch (e) { console.warn('[delist/split]', e.message); }
 
     // ---- Indizes (Nachrücker, Gewichte neu, verkettet) und ETFs (NAV bleibt, Korb ohne die Aktie)
     let idx = null;

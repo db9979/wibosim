@@ -97,7 +97,7 @@ export class Chronicle {
       }
       if (s.delisted) {
         const d = s.delisted;
-        const why = { insolvency: 'Abwicklung nach Insolvenz', takeover: 'Übernahme (Squeeze-out)', admin: 'Entscheidung der Börse' }[d.reason] ?? d.reason;
+        const why = { insolvency: 'Abwicklung nach Insolvenz', takeover: 'Übernahme (Squeeze-out)', admin: 'Entscheidung der Börse', merger: 'Fusion (Aktientausch)' }[d.reason] ?? d.reason;
         put(s.symbol, { kind: 'delist', day: d.day ?? 0, ts: d.ts ?? 0, title: `Rückzug von der Börse – ${why}`, text: d.why ?? '', data: { reason: d.reason, price: d.price } });
       }
     }

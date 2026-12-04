@@ -230,6 +230,22 @@ export class Agm {
     g.broadcast({ type: 'agm', agm: { id: m.id, symbol: m.symbol, status: 'done', results } });
   }
 
+  /**
+   * Offene Hauptversammlung einer Aktie absagen (z. B. Insolvenz mit Schuldenschnitt: Ausschüttungen, Rückkauf und
+   * Kapitalerhöhung wären auf die alte Aktienzahl berechnet). Abstimmende Spieler werden benachrichtigt.
+   */
+  cancel(sym, why) {
+    const g = this.g;
+    const hit = this.open.filter((m) => m.symbol === sym);
+    for (const m of hit) {
+      m.status = 'cancelled';
+      for (const pid of Object.keys(m.votes ?? {})) { const p = g.players.get(pid); if (p && !p.rival) g.notify(pid, { kind: 'agm', title: `Hauptversammlung ${m.name} abgesagt`, text: `${why}.` }); }
+      g.chronicle?.add?.(sym, { kind: 'agm', title: 'Hauptversammlung abgesagt', text: why });
+    }
+    if (hit.length) { this.state.meetings = this.state.meetings.filter((x) => x.status === 'open'); g.metaDirty = true; }
+    return hit.length;
+  }
+
   /** neue Saison: Zählung beginnt neu */
   onSeason() { this.state.meetings = []; }
 

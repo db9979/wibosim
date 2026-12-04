@@ -461,6 +461,9 @@ export class Credit {
       }
       f.streak = { yoy: 0, beat: 0, hit: 0 };
       b.pbRef = null;
+      // Abfindungsangebot eines beherrschenden Konzerns galt für die alte Aktienzahl – es entfällt mit dem Schuldenschnitt
+      // (sonst hielte die Untergrenze den fairen Kurs trotz 92 % Verwässerung oben)
+      if (s.control) s.control = null;
     });
     for (const o of s.book.removeWhere((o) => !String(o.ownerId).startsWith('bot:'), 'cancelled')) {
       g.ex.dropChildrenOf([o]);
@@ -468,6 +471,14 @@ export class Credit {
       g.notify(o.group, { kind: 'order', title: `Order ${s.symbol} gelöscht`, text: 'Wegen der Insolvenz wurden ruhende Orders in dieser Aktie gelöscht.' });
     }
     g.econ.bumpVol(s, 6);
+    // Gewinn und Buchwert je Aktie der Bilanzhistorie auf die neue Aktienzahl beziehen (wie die Quartalszahlen oben)
+    if (f.bsHist) f.bsHist = f.bsHist.map((h) => ({ ...h, bvps: Number.isFinite(h.bvps) ? r2(h.bvps * keep) : h.bvps, eps: Number.isFinite(h.eps) ? r2(h.eps * keep) : h.eps }));
+    // Laufende Kapitalmaßnahmen beziehen sich auf die alte Aktienzahl (×12,5 nach dem Tausch) – absagen
+    const stop = `Insolvenz von ${s.name} mit Schuldenschnitt`;
+    try { g.merger?.abort?.(s.symbol, stop); } catch (e) { console.warn('[insolvenz/fusion]', e.message); }
+    try { g.spinoff?.abort?.(s.symbol, stop); } catch (e) { console.warn('[insolvenz/abspaltung]', e.message); }
+    try { g.corp?.withdraw?.(s.symbol, stop); } catch (e) { console.warn('[insolvenz/angebot]', e.message); }
+    try { g.agm?.cancel?.(s.symbol, stop); } catch (e) { console.warn('[insolvenz/hv]', e.message); }
     // neue Note nach der Sanierung (meist B-Bereich)
     const n = clamp(Math.round(scoreNotch(s)), 13, N_CCC - 1);
     f.cr.n = n; f.cr.val = n; f.cr.outlook = 'stabil';

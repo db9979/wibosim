@@ -19,11 +19,13 @@
 // auf Vollzug). Der faire Kurs des Ziels läuft mit dem Käuferkurs mit (Gewicht = Anteil des Angebots am Wert). Die Spanne
 // zwischen Umtauschwert und Kurs ist die Prämie für das Risiko des Scheiterns – darauf kann man spekulieren.
 import { ADJACENT } from './corporate.js';
-import { bookIn, cashFraction, whereTxt, cancelBook, adjustConds, adjustAlerts, mergeFunds, eur, num } from './corpaction.js';
+import { bookIn, cashFraction, whereTxt, cancelBook, adjustConds, adjustAlerts, mergeFunds, battleSymbols, eur, num } from './corpaction.js';
 import { rnd, clamp, uid, r2 } from './util.js';
 
 const AUTHORITY = 'Wettbewerbsamt Wiborien';
 const MIN_SIZE = 1.5;   // Käufer mindestens anderthalbmal so groß (Börsenwert) wie das Ziel
+// Historie: im Speicher und im Spielstand gleich lang (sonst ändert ein Neustart die Liste)
+const HIST_MAX = 30;
 
 export class Merger {
   constructor(g, saved) {
@@ -31,7 +33,7 @@ export class Merger {
     this.state = { deals: [], history: [], nextDay: null, ...(saved ?? {}) };
   }
   get cfg() { return this.g.cfg; }
-  snapshot() { return { ...this.state, history: this.state.history.slice(0, 30) }; }
+  snapshot() { return { ...this.state, history: this.state.history.slice(0, HIST_MAX) }; }
   get deals() { return this.state.deals; }
 
   /** Laufende Fusion, an der die Aktie beteiligt ist (als Ziel oder Käufer) */
@@ -210,13 +212,24 @@ export class Merger {
     return true;
   }
 
+  /**
+   * Fusion abbrechen, weil ein Beteiligter in eine andere Maßnahme gerät, die das Umtauschverhältnis sinnlos macht
+   * (Insolvenz mit Schuldenschnitt – die Aktienzahl verzwölffacht sich –, Rückzug von der Börse). Liefert die Zahl
+   * abgebrochener Fusionen.
+   */
+  abort(sym, why) {
+    let n = 0;
+    for (const d of this.deals.filter((x) => x.target === sym || x.buyer === sym)) { this.#fail(d, why, { abort: true }); n++; }
+    return n;
+  }
+
   /** Testhilfe/Admin: Hauptversammlung bzw. Prüfung sofort entscheiden */
   decide(d, ok) {
     if (d.stage === 'vote') { if (!this.#vote(d, ok)) return false; }
     return this.#close(d, ok);
   }
 
-  #fail(d, why, { quiet = false } = {}) {
+  #fail(d, why, { quiet = false, abort = false } = {}) {
     const g = this.g;
     const t = g.stocks.get(d.target), b = g.stocks.get(d.buyer);
     g.causes?.set('Fusion gescheitert');
@@ -224,16 +237,18 @@ export class Merger {
     if (b && !b.delisted && !quiet) g.econ.shiftFair(b, 1.015);   // Käufer-Aktionäre atmen auf
     if (t && !t.delisted) g.econ.bumpVol(t, 2.5);
     this.state.history.unshift({ id: d.id, target: d.target, targetName: d.targetName, buyer: d.buyer, buyerName: d.buyerName, ratio: d.ratio, day: g.day, ts: Date.now(), status: 'failed', why });
-    if (this.state.history.length > 40) this.state.history.length = 40;
+    if (this.state.history.length > HIST_MAX) this.state.history.length = HIST_MAX;
     g.metaDirty = true;
     if (quiet || !t) return false;
-    const title = `Fusion gescheitert: ${why} – ${d.buyerName} und ${d.targetName} bleiben eigenständig`;
+    // abgebrochen, weil ein Beteiligter eingestellt wurde: „bleiben eigenständig“ stimmt dann nicht
+    const gone = !!(t.delisted || b?.delisted);
+    const title = gone || abort ? `Fusion ${d.buyerName} / ${d.targetName} abgesagt: ${why}` : `Fusion gescheitert: ${why} – ${d.buyerName} und ${d.targetName} bleiben eigenständig`;
     g.addNews({ id: `merger-f-${d.id}`, title, source: 'Unternehmensmeldung', real: false, sentiment: -0.5, sectors: [t.sector], symbol: d.target, affected: [d.target, d.buyer], ts: Date.now() }, false);
     g.log('corporate', title, { symbol: d.target });
     g.corp?.note?.(t, title);
     if (b) g.corp?.note?.(b, title);
-    for (const sym of [d.target, d.buyer]) g.chronicle?.add?.(sym, { kind: 'merger', title: 'Fusion gescheitert', text: title, day: g.day, data: { target: d.target, buyer: d.buyer } });
-    this.#tellHolders(d, () => `${why}. Deine Aktien bleiben unverändert im Depot.`, `Fusion ${d.buyer}/${d.target} gescheitert`);
+    for (const sym of [d.target, d.buyer]) g.chronicle?.add?.(sym, { kind: 'merger', title: gone || abort ? 'Fusion abgesagt' : 'Fusion gescheitert', text: title, day: g.day, data: { target: d.target, buyer: d.buyer } });
+    this.#tellHolders(d, (acc, q, sym) => `${why}. ${g.stocks.get(sym)?.delisted ? 'Der Wert wurde von der Börse genommen.' : 'Deine Aktien bleiben unverändert im Depot.'}`, `Fusion ${d.buyer}/${d.target} ${gone || abort ? 'abgesagt' : 'gescheitert'}`);
     g.broadcast?.({ type: 'corpAction', kind: 'merger', symbol: d.target, failed: true });
     return false;
   }
@@ -257,6 +272,8 @@ export class Merger {
       p.watch = [...new Set(p.watch.map((x) => (x === t.symbol ? b.symbol : x)))];
       g.markDirty(p);
     }
+    // Battle „3 Aktien“: Aus dem Ziel werden Käuferaktien – die müssen im Battle-Depot handelbar bleiben
+    battleSymbols(g, (list) => (list.includes(t.symbol) ? [...new Set(list.map((x) => (x === t.symbol ? b.symbol : x)))] : null));
 
     // ---- Bestände aller Konten umtauschen
     let accounts = 0, issuedToPlayers = 0;
@@ -320,7 +337,7 @@ export class Merger {
 
     const rec = { id: d.id, target: t.symbol, targetName: t.name, buyer: b.symbol, buyerName: b.name, ratio: r, price: px, buyerPrice: B, newShares, day: g.day, ts: Date.now(), accounts, issued: issuedToPlayers, status: 'done', replacement: dl?.replacement ?? null };
     this.state.history.unshift(rec);
-    if (this.state.history.length > 40) this.state.history.length = 40;
+    if (this.state.history.length > HIST_MAX) this.state.history.length = HIST_MAX;
     const title = `Fusion vollzogen: ${t.name} geht in ${b.name} auf – je ${t.symbol}-Aktie ${num(r)} ${b.symbol}-Aktien (${eur(px)}), ${newShares.toLocaleString('de-DE')} neue ${b.symbol}-Aktien`;
     g.addNews({ id: `merger-d-${d.id}`, title, source: 'Unternehmensmeldung', real: false, sentiment: 0.1, sectors: [b.sector], symbol: b.symbol, affected: [b.symbol, t.symbol], ts: Date.now() }, false);
     g.log('corporate', title, { symbol: b.symbol });
