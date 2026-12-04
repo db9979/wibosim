@@ -3,6 +3,15 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.16.3', date: '2026-12-04', title: 'Ruhigere Kurse, treffendere Nachrichten',
+    items: [
+      { type: 'fix', text: 'Kursverlauf: WiboCoin und einige marktenge Werte (z. B. Gold) schwankten in einem fast gleichmäßigen Auf und Ab mit rund 30 Minuten Takt. Ursache war eine Rückkopplung der Trendfolger-Händler mit ihrem eigenen Kurseinfluss. Ihre Ordergröße richtet sich jetzt nach der Markttiefe – die Kurse bewegen sich wieder unregelmäßig, kräftige Tagesbewegungen bei WiboCoin bleiben.' },
+      { type: 'fix', text: 'Nachrichten: Allgemeine Börsenberichte bewegen WiboCoin nicht mehr; Krypto reagiert nur auf Meldungen, die Krypto in der Überschrift nennen, und deutlich maßvoller als bisher.' },
+      { type: 'fix', text: 'Nachrichten: Wendungen wie „gerät ins Stocken“, „verpufft“ oder „kommt zum Erliegen“ werden erkannt – eine stockende Erholung gilt nicht mehr als gute Nachricht. Neu erkannt werden auch „Rally“, „Zinsangst“, „belastet“ und „unter Druck“.' },
+      { type: 'fix', text: 'Tageschart: Die Kerzen füllen die ganze Breite, links bleibt keine leere Fläche mehr.' },
+    ],
+  },
+  {
     version: '0.16.2', date: '2026-12-04', title: 'Feinschliff an Diagrammen und Orderticket',
     items: [
       { type: 'fix', text: 'Diagramme: Die Beschriftung von Hilfslinien (z. B. „Mehrheit“, „100“) steht rechts am Linienende über den Kurven und verdeckt keine Achsenwerte mehr. Legenden brechen bei wenig Platz in eine zweite Zeile um, statt abgeschnitten zu werden – etwa im Battle-Verlauf am Handy.' },
