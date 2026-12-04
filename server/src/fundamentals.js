@@ -2,6 +2,7 @@
 // Bewertung: Fundamentalwert = erwarteter Jahresgewinn × KGV (Wachstum, Zinsniveau über „Duration“)
 //            × dauerhafte Politikeffekte × eingepreiste Erwartungen + aufgelaufene Dividende.
 import { SECTORS, NEUTRAL_RATE, TREND_GDP, INFL_TARGET } from './world.js';
+import { equityPenalty } from './ratings.js';
 import { gauss, clamp, r2, rnd } from './util.js';
 
 const FIRMS = ['Bergmann & Co.', 'Nordbank Research', 'Alpenkapital', 'Hanse Securities', 'Main Equity', 'Isar Invest', 'Elbe Analytics', 'Rhein Capital'];
@@ -12,6 +13,14 @@ const ERP = 0.06;       // Aktienrisikoprämie
 const CYC_REVERT = 0.15;
 // Gewinnwarnung: nur wenn das (schon feststehende) Quartal deutlich unter der Erwartung liegt; Chance je Tag der letzten drei Tage
 const WARN_BELOW = -0.04, WARN_P = 0.5;
+// Gewinnserie: ab STREAK_MIN Quartalen in Folge (Gewinn über Vorjahresquartal oder über dem Konsens) zahlt der Markt ein
+// KGV-Aufgeld von STREAK_STEP je weiterem Quartal, höchstens STREAK_CAP. Reißt eine Serie, fällt das Aufgeld weg und es kommt
+// ein Enttäuschungsabschlag dazu (je länger die Serie, desto größer), der über etwa anderthalb Quartale abklingt.
+export const STREAK_MIN = 3;
+const STREAK_STEP = 0.008, STREAK_CAP = 0.05, HIT_BASE = 0.01, HIT_STEP = 0.004, HIT_CAP = 0.05, HIT_MAX = 0.07;
+const TAX = 0.25;
+// Gewicht des Buchwerts als Anker (log.): Banken werden stärker nach Buchwert bewertet
+const BOOK_W = 0.12, BOOK_W_BANK = 0.25;
 
 export function payoutOf(s) { return s.payout ?? SECTORS[s.sector].payout; }
 
@@ -38,15 +47,105 @@ export function accruedDividend(s, day, quarterDays) {
  */
 export function fundamentalValue(s, ctx) {
   const f = s.fund;
+  const core = coreValue(s, ctx);
+  return Math.max(0.5, core * bookAnchor(s, core) * Math.exp(streakLog(f) - creditLog(f))) + accruedDividend(s, ctx.day, ctx.quarterDays);
+}
+
+/**
+ * Ertragswert ohne Buchwert-Anker, Gewinnserie und Bonitätsabschlag: erwarteter Jahresgewinn × KGV × Politik × Erwartungen ×
+ * Rohstoffe/Dollar × Branchenausblick.
+ */
+export function coreValue(s, ctx) {
+  const f = s.fund;
   const sec = SECTORS[s.sector];
   // Zinsmarge hängt am Leitzins (inkl. erwarteter Änderung), nicht am Risikoaufschlag der Staatsanleihen:
-  // der Aufschlag erhöht nur den Diskontsatz (valuationPe) und belastet Halter von Staatsanleihen (sov)
-  const fwdEps = f.consensus * 4 * (1 + sec.rateEps * ((ctx.baseRate ?? ctx.rateEff) - NEUTRAL_RATE));
+  // der Aufschlag erhöht nur den Diskontsatz (valuationPe) und belastet Halter von Staatsanleihen (sov).
+  // Hoch verschuldete Firmen zahlen bei steigenden Zinsen mehr Zinsen (levRateEps): stärkerer Zinseffekt.
+  const dr = (ctx.baseRate ?? ctx.rateEff) - NEUTRAL_RATE;
+  const fwdEps = f.consensus * 4 * (1 + (sec.rateEps + levRateEps(s)) * dr);
   const policy = Math.exp((f.policy ?? []).reduce((a, p) => a + p.log, 0));
   const expect = ctx.expect?.[s.sector] ?? 1;
   // Öl, Gas und Dollar wirken auf die Gewinne (Kosten bzw. Exporterlöse), der Länderrisikoaufschlag auf Banken (Anleihebestände, Refinanzierung)
   const ext = Math.exp((sec.oil ?? 0) * (ctx.oil ?? 0) + (s.gasSens ?? sec.gas ?? 0) * (ctx.gas ?? 0) + (sec.fx ?? 0) * (ctx.usd ?? 0) + (sec.sov ?? 0) * Math.max(0, ctx.risk ?? 0));
-  return Math.max(0.5, fwdEps * valuationPe(s, ctx.rateEff) * policy * expect * ext) + accruedDividend(s, ctx.day, ctx.quarterDays);
+  const outlook = ctx.outlook?.[s.sector] ?? 1;
+  return Math.max(0.5, fwdEps * valuationPe(s, ctx.rateEff) * policy * expect * ext * outlook);
+}
+
+/**
+ * Zusätzliche Gewinnwirkung je Prozentpunkt Zins durch Schulden: Ein Teil der Finanzschulden wird in absehbarer Zeit zu neuen
+ * Zinsen refinanziert (Hälfte), nach Steuern, relativ zum Jahresgewinn. Netto-Kasse (Software) → kein Effekt.
+ */
+export function levRateEps(s) {
+  const b = s.fund?.bs;
+  if (!b || b.bank || !(b.nd > 0)) return 0;
+  const ni = Math.max(1e-9, s.fund.consensus * 4 * s.shares);
+  return clamp((-0.5 * (1 - TAX) * b.nd * 0.01) / ni, -0.08, 0);
+}
+
+/** Buchwert je Aktie (Eigenkapital / Aktien) */
+export function bookPerShare(s) { const b = s.fund?.bs; return b && s.shares > 0 ? b.eq / s.shares : 0; }
+
+/**
+ * Buchwert als Anker: Der Wert wird mit begrenztem Gewicht zum „üblichen“ Kurs-Buchwert-Verhältnis des Unternehmens gezogen.
+ * Das übliche KBV (pbRef) passt sich zu jedem Quartal langsam dem Ertragswert an – profitable, wachsende Firmen notieren
+ * dauerhaft hoch über Buchwert; bricht der Gewinn ein, stützt das Eigenkapital eine Zeit lang.
+ */
+export function bookAnchor(s, core) {
+  const b = s.fund?.bs;
+  const bv = bookPerShare(s);
+  if (!b?.pbRef || !(bv > 0) || !(core > 0)) return 1;
+  const w = b.bank ? BOOK_W_BANK : BOOK_W;
+  return Math.exp(w * clamp(Math.log((bv * b.pbRef) / core), -0.5, 0.5));
+}
+
+/** Übliches KBV nachführen (zu den Quartalszahlen) – beim ersten Mal ohne Sprung genau auf den Ertragswert */
+export function updatePbRef(s, core) {
+  const b = s.fund?.bs, bv = bookPerShare(s);
+  if (!b || !(bv > 0) || !(core > 0)) return;
+  const now = core / bv;
+  b.pbRef = b.pbRef > 0 ? b.pbRef ** 0.8 * now ** 0.2 : now;
+}
+
+/** Bonitätsabschlag (log.) relativ zur Note, die beim Start schon im Kurs steckte */
+export function creditLog(f) {
+  const c = f?.cr;
+  if (!c || c.n >= 21) return c ? equityPenalty(20) - equityPenalty(c.ref ?? 20) : 0;
+  return equityPenalty(c.n) - equityPenalty(c.ref ?? c.n);
+}
+
+/** Gewinnserie: Länge der laufenden Serie (die längere der beiden) */
+export function streakLen(f) { const st = f?.streak; return st ? Math.max(st.yoy ?? 0, st.beat ?? 0) : 0; }
+/** KGV-Aufgeld der laufenden Serie (log.) */
+export function streakPremium(f) { const n = streakLen(f); return n >= STREAK_MIN ? Math.min(STREAK_CAP, STREAK_STEP * (n - STREAK_MIN + 1)) : 0; }
+/** Aufgeld minus Enttäuschungsabschlag (log.) */
+export function streakLog(f) { return streakPremium(f) - (f?.streak?.hit ?? 0); }
+/** Abschlag beim Reißen einer Serie der Länge n (log.) */
+export function streakHit(n) { return n >= STREAK_MIN ? Math.min(HIT_CAP, HIT_BASE + HIT_STEP * n) : 0; }
+/** Text für Anzeige und Kalender, z. B. „7 Quartale in Folge gesteigert“ */
+export function streakText(f) {
+  const st = f?.streak;
+  if (!st) return '';
+  if ((st.yoy ?? 0) >= 2 && st.yoy >= (st.beat ?? 0)) return `${st.yoy} Quartale in Folge gesteigert`;
+  if ((st.beat ?? 0) >= 2) return `${st.beat} Quartale in Folge über den Erwartungen`;
+  return '';
+}
+
+/** Serien nach einem Quartalsbericht fortschreiben; liefert die gerissene Serie (oder null) */
+function updateStreak(f, q) {
+  const st = (f.streak ??= { yoy: 0, beat: 0, hit: 0 });
+  const yAgo = f.quarters.length >= 5 ? f.quarters.at(-5) : null;
+  const grew = !!yAgo && q.eps > 0 && q.eps > yAgo.eps;
+  const beat = q.surprise > 0.002;
+  let broke = null;
+  if (grew) st.yoy++;
+  else { if (st.yoy >= STREAK_MIN) broke = { kind: 'yoy', n: st.yoy, hit: streakHit(st.yoy) }; st.yoy = 0; }
+  if (beat) st.beat++;
+  else {
+    if (st.beat >= STREAK_MIN && (!broke || streakHit(st.beat) > broke.hit)) broke = { kind: 'beat', n: st.beat, hit: streakHit(st.beat) };
+    st.beat = 0;
+  }
+  if (broke) { st.hit = Math.min(HIT_MAX, (st.hit ?? 0) + broke.hit); st.last = { ...broke, day: q.day }; }
+  return broke;
 }
 
 /** Startwerte: vier Quartale Historie passend zum Startkurs. */
@@ -76,8 +175,17 @@ function drawQuarter(s, macro) {
   const sec = SECTORS[s.sector];
   const infl = macro.inflation - INFL_TARGET;
   const drift = sec.gdpSens * (macro.gdp - TREND_GDP) * 0.02 + (sec.pricing - sec.cost) * infl * 0.01
-    + (macro.sectorMood[s.sector] ?? 0) * 0.04 + (macro.regime === 'recession' ? -0.06 : 0);
+    + (macro.sectorMood[s.sector] ?? 0) * 0.04 + (macro.regime === 'recession' ? -0.06 * recessionLev(s) : 0);
   return { surprise: clamp(gauss() * 0.04 + drift + 0.005, -0.4, 0.4), drift, cutF: 1 };
+}
+
+/** Hoch verschuldete Firmen trifft eine Rezession härter (Mittel über alle Firmen ≈ 1) */
+export function recessionLev(s) {
+  const b = s.fund?.bs;
+  if (!b || b.bank) return 1;
+  const e = (b.ebitdaQ ?? []).reduce((a, x) => a + x, 0);
+  const L = e > 0 ? b.nd / e : 6;
+  return clamp(0.7 + 0.2 * L, 0.6, 1.6);
 }
 
 export function epsTTM(f) { return f.quarters.slice(-4).reduce((a, q) => a + q.eps, 0); }
@@ -122,6 +230,11 @@ export function dailyFundamentals(s, day, macro, quarterDays) {
     p.log -= part;
   }
   f.policy = f.policy.filter((p) => Math.abs(p.log) > 1e-4);
+  // Enttäuschungsabschlag nach einer gerissenen Gewinnserie klingt ab (Halbwertszeit anderthalb Quartale)
+  if (f.streak?.hit) {
+    f.streak.hit *= Math.exp(-Math.LN2 / (1.5 * quarterDays));
+    if (f.streak.hit < 1e-4) f.streak.hit = 0;
+  }
 
   // Ex-Dividende am Tag nach den Zahlen
   if (f.exDivDay === day && f.pendingDividend > 0) {
@@ -159,6 +272,7 @@ export function dailyFundamentals(s, day, macro, quarterDays) {
     const revenue = Math.round(((eps * s.shares) / 0.12 / 1e6) * (1 + gauss() * 0.02));
     const q = { label: `Q${(n % 4) + 1}/${Math.floor(n / 4) + 1}`, eps, est, surprise, revenue, day };
     f.quarters.push(q);
+    const broke = updateStreak(f, q);
     if (f.quarters.length > 12) f.quarters.shift();
     f.g = f.g - 0.1 * (f.g - G_STAR);                                  // Wachstum läuft langfristig zurück
     const outlook = sec.gdpSens * (macro.gdp - TREND_GDP) * 0.005 + (sec.pricing - sec.cost) * infl * 0.003;
@@ -175,7 +289,7 @@ export function dailyFundamentals(s, day, macro, quarterDays) {
     f.warningIssued = false;
     const div = r2(Math.max(0, eps) * payoutOf(s));
     if (div > 0) { f.pendingDividend = div; f.exDivDay = day + 1; }
-    out.push({ kind: 'earnings', quarter: q, guidance, dividend: div });
+    out.push({ kind: 'earnings', quarter: q, guidance, dividend: div, broke, streak: streakLen(f) });
   }
   return out;
 }

@@ -7,6 +7,8 @@ import { Clock, PHASE_LABELS } from './calendar.js';
 import { OrderBook, bumpOrderId } from './orderbook.js';
 import { COMPANIES, SECTORS, MINISTRIES, INDEX_SYMBOLS, SECTOR_OF, createMacro } from './world.js';
 import { INSTRUMENTS, ASSET_CLASSES, Assets, initAsset } from './assets.js';
+import { Credit } from './credit.js';
+import { streakText } from './fundamentals.js';
 import { Corporate } from './corporate.js';
 import { TOPICS, analyze as analyzeNews, fingerprint, similarity } from './newsanalysis.js';
 import { Government } from './government.js';
@@ -118,6 +120,7 @@ export class Game {
     this.econ = new Economy(this);
     Object.assign(this.econ, { cbExpect: meta.econ?.cbExpect ?? null, cbAt: meta.econ?.cbAt ?? 0, lastDecision: meta.econ?.lastDecision ?? null, cascades: meta.econ?.cascades ?? [] });
     this.corp = new Corporate(this, meta.corp);
+    this.credit = new Credit(this, meta.credit);
     this.gov = new Government(this, meta.gov);
     this.pol = new Politics(this, meta.pol);
     this.reg = new Regulator();
@@ -139,8 +142,10 @@ export class Game {
     this.todo = new Todos(this);
 
     [...this.stocks.values()].forEach((s, idx) => {
-      if (s.kind === 'stock') { if (!s.fund) s.fund = this.econ.init(s, idx); } else s.asset ??= initAsset(s, this.day);
+      // ältere Spielstände: Bilanz und Rating werden beim Laden erzeugt (credit.js)
+      if (s.kind === 'stock') { if (!s.fund) s.fund = this.econ.init(s, idx); else this.credit.ensure(s); } else s.asset ??= initAsset(s, this.day);
     });
+    this.econ.initOutlook();
     this.econ.refreshFv();
     this.assets.seed();
     for (const s of this.stocks.values()) if (s.kind === 'stock' && !s.fund.analysts) updateAnalysts(s, s.fv);
@@ -220,7 +225,7 @@ export class Game {
       },
       macro: this.macro, stocks,
       econ: { cbExpect: this.econ.cbExpect, cbAt: this.econ.cbAt, lastDecision: this.econ.lastDecision, cascades: this.econ.cascades },
-      assets: { foreignRate: this.assets.foreignRate }, corp: this.corp.snapshot(), gov: this.gov.snapshot(),
+      assets: { foreignRate: this.assets.foreignRate }, corp: this.corp.snapshot(), credit: this.credit.snapshot(), gov: this.gov.snapshot(),
       pol: this.pol.snapshot(), bat: this.bat.snapshot(), prog: this.prog.snapshot(),
       clubs: this.clubs.snapshot(), tour: this.tour.snapshot(), rivals: this.rivals.snapshot(), ipo: this.ipo.snapshot(), agm: this.agm.snapshot(), predict: this.predict.snapshot(), after: this.after.snapshot(), analyses: this.analyses.snapshot(), causes: this.causes.snapshot(), pop: this.pop.snapshot(),
       ex: { nextCondId: this.ex.nextCondId, marketHaltLevel: this.ex.marketHaltLevel },
@@ -802,6 +807,7 @@ export class Game {
           status: st, volaEndsAt: s.volaEndsAt || 0, indicative: s.indicative ?? null,
           htb: this.ex.lendUtil(s) > 0.9, borrowRate: this.ex.lendRate(s), earningsIn: null, exDivIn: s.kind === 'bond' ? info.nextCouponIn : null,
           allDay: !!s.allDay, noShort: !!s.noShort, close: s.close ?? null, eve: this.ex.eveningQuote(s),
+          issuer: s.issuer ?? null, rating: s.issuer ? this.credit.ratingOf(s.issuer) : null,
         };
       }
       const eps = epsTTM(s.fund);
@@ -815,7 +821,7 @@ export class Game {
         status: st, volaEndsAt: s.volaEndsAt || 0, indicative: s.indicative ?? null,
         htb: this.ex.lendUtil(s) > 0.9, borrowRate: this.ex.lendRate(s),
         earningsIn: s.fund.nextEarningsDay - this.day, exDivIn: s.fund.exDivDay ? s.fund.exDivDay - this.day : null,
-        ipoDay: s.ipo?.day ?? null, close: s.close ?? null, eve: this.ex.eveningQuote(s),
+        ipoDay: s.ipo?.day ?? null, close: s.close ?? null, eve: this.ex.eveningQuote(s), rating: this.credit.ratingOf(s.symbol),
       };
     });
   }
@@ -881,6 +887,7 @@ export class Game {
       kind: 'stock', corporate: this.corp.view(symbol, pid),
       oilSens: SECTORS[s.sector].oil, gasSens: s.gasSens ?? SECTORS[s.sector].gas ?? 0, fxSens: SECTORS[s.sector].fx,
       ministry: MINISTRIES.find((m) => m.sectors.includes(s.sector))?.name ?? null,
+      credit: this.credit.companyView(s), outlook: this.econ.outlookView()?.find((o) => o.sector === s.sector) ?? null,
     };
   }
 
@@ -902,7 +909,7 @@ export class Game {
       vol: this.econ.volNow(s), baseVol: s.vol, info: this.assets.info(s), curve: s.kind === 'bond' ? this.assets.curve() : null,
       budget: s.kind === 'bond' ? { debt: this.gov.budget.debt, deficit: this.gov.budget.deficit, rating: this.gov.budget.rating, riskPremium: this.gov.riskPremium() } : null,
       foreignRate: s.kind === 'fx' ? this.assets.foreignRate : null, rate: this.macro.rate,
-      gas: s.symbol === 'GAS' ? this.assets.gasInfo() : null,
+      gas: s.symbol === 'GAS' ? this.assets.gasInfo() : null, credit: s.issuer ? this.credit.bondView(s) : null,
       holders: holders.slice(0, 10), shortInterest, lending: this.ex.lendInfo(s),
       flowPrev: fp ? {
         day: fp.day,
@@ -931,7 +938,8 @@ export class Game {
       }
       if (s.kind !== 'stock') continue;
       const k = s.fund.nextEarningsDay - this.day;
-      if (k >= 0 && k <= cfg.quarterDays) items.push({ ts: at(k), dayIn: k, kind: 'earnings', symbol: s.symbol, title: `Quartalszahlen ${s.name}`, detail: `Konsens ${fmt(s.fund.consensus)} € je Aktie` });
+      const streak = streakText(s.fund);
+      if (k >= 0 && k <= cfg.quarterDays) items.push({ ts: at(k), dayIn: k, kind: 'earnings', symbol: s.symbol, title: `Quartalszahlen ${s.name}`, detail: `Konsens ${fmt(s.fund.consensus)} € je Aktie${streak ? ` · ${streak}` : ''}` });
       if (s.fund.exDivDay) {
         const kd = s.fund.exDivDay - this.day;
         items.push({ ts: at(kd), dayIn: kd, kind: 'exdiv', symbol: s.symbol, title: `${s.symbol} ex Dividende`, detail: `${fmt(s.fund.pendingDividend)} € je Aktie` });
@@ -949,6 +957,7 @@ export class Game {
     items.push({ ts: cbTs, dayIn: kc, kind: 'cb', title: 'Zinsentscheid der Zentralbank', detail: e ? `Markt erwartet ${e.mean >= 0 ? '+' : ''}${Math.round(e.mean * 100)} Bp.` : '' });
     items.push(...this.pol.calendarItems());
     items.push(...this.corp.calendarItems(at));
+    items.push(...this.credit.calendarItems(at));
     items.push(...this.agm.calendarItems());
     if (cfg.macroEveryDays >= 2) {
       const half = Math.floor(cfg.macroEveryDays / 2);
@@ -981,9 +990,10 @@ export class Game {
     return {
       phase: ph, phaseText: ph.label, news, today, holdings, macro: this.econ.publicMacro(),
       parliament: this.pol.view(p?.id), index: this.index(), reportingSeason: cal.reportingSeason,
-      curve: this.assets.curve(), assets: this.tickers().filter((t) => t.kind !== 'stock').map((t) => ({ symbol: t.symbol, name: t.name, kind: t.kind, last: t.last, change: t.change, yield: t.yield })),
+      curve: this.assets.curve(), assets: this.tickers().filter((t) => t.kind !== 'stock' && !t.issuer).map((t) => ({ symbol: t.symbol, name: t.name, kind: t.kind, last: t.last, change: t.change, yield: t.yield })),
       government: { coalition: this.gov.view().coalition, rating: this.gov.budget.rating, election: this.gov.election?.done ? null : this.gov.election?.at },
       scenario: this.season.scenario ?? null,
+      ratingChanges: this.credit.history.filter((h) => h.ts >= since).slice(0, 8).map((h) => ({ ...h, name: this.stocks.get(h.symbol)?.name ?? h.symbol })),
     };
   }
 

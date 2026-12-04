@@ -1100,6 +1100,7 @@ tr.ord-pending.err td { opacity: 1; font-style: normal; background: color-mix(in
   .td-head { font-size: 14px; }
   .td-item { grid-template-columns: 24px minmax(0, 1fr); padding: 10px; }
   .td-acts { grid-column: 2; justify-content: flex-start; }
+}
 
 /* ---------------------------------------------------------------- Freunde einladen */
 .col-stack { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
@@ -1128,4 +1129,40 @@ b.code, .code { font-family: var(--mono); letter-spacing: 1.5px; }
 @media (max-width: 760px) {
   .invite-link { flex-direction: column; }
   .invite-actions .btn { flex: 1 1 calc(50% - 6px); }
+}
+
+/* ================================================================ Bilanz, Rating, Gewinnserie, Branchenausblick */
+.credit-card { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; background: var(--panel2); }
+.credit-card .kpis { margin: 6px 0; gap: 8px 22px; }
+.credit-card .kpis div { min-width: 84px; }
+.cc-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.cc-head h3 { margin: 0; }
+.cc-rating { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.rt-badge { display: inline-block; font-family: var(--mono); font-weight: 700; font-size: 13px; padding: 0 7px; border-radius: 6px; line-height: 1.6; white-space: nowrap; }
+.rt-badge.sm { font-size: 11px; padding: 0 5px; line-height: 1.5; }
+.rt-aa { background: color-mix(in srgb, var(--up) 20%, transparent); color: var(--up); }
+.rt-a { background: color-mix(in srgb, var(--up) 12%, transparent); color: var(--up); }
+.rt-bbb { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--info); }
+.rt-bb { background: color-mix(in srgb, var(--gold) 18%, transparent); color: var(--gold); }
+.rt-b { background: color-mix(in srgb, var(--down) 16%, transparent); color: var(--down-soft); }
+.rt-d { background: var(--down); color: var(--on-signal); }
+.rt-ol { font-size: 10px; margin-left: 2px; }
+.streak { margin: 6px 0; padding: 4px 8px; border-left: 3px solid var(--line); font-size: 14px; }
+.streak.on { border-left-color: var(--up); }
+.streak.broke { border-left-color: var(--down); }
+.ol-own { margin: 6px 0; font-size: 14px; }
+.ol-list li { display: grid; grid-template-columns: minmax(90px, 140px) minmax(80px, 1fr) auto; align-items: center; gap: 2px 10px; padding: 4px 0; border-bottom: 1px solid var(--row-line); }
+.ol-list .ol-why { grid-column: 1 / -1; }
+.ol-name { font-weight: 600; }
+.ol-val { font-family: var(--mono); text-align: right; white-space: nowrap; }
+.ol-bar { position: relative; height: 8px; border-radius: 4px; background: var(--panel3); }
+.ol-bar::after { content: ''; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--muted); }
+.ol-bar i { position: absolute; top: 0; bottom: 0; border-radius: 4px; background: var(--up); }
+.ol-bar i.down { background: var(--down); }
+.ol-wrap { margin-top: 12px; }
+.ol-brief summary { cursor: pointer; margin: 10px 0 4px; }
+@media (max-width: 600px) {
+  .ol-list li { grid-template-columns: minmax(0, 1fr) auto; }
+  .ol-list .ol-bar { grid-column: 1 / -1; grid-row: 2; }
+  .credit-card .kpis div { min-width: 40%; }
 }

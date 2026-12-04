@@ -5,6 +5,7 @@
 // Umgekehrt wirken Öl, Gas und Dollar auf Inflation, Wachstum und Unternehmensgewinne; der Risikoaufschlag aus dem
 // Staatshaushalt verteuert Kredite.
 import { INFL_TARGET, TREND_GDP } from './world.js';
+import { CORP_BONDS } from './credit.js';
 import { gauss, clamp, rnd, fmt } from './util.js';
 
 export const ASSET_CLASSES = { stock: 'Aktien', bond: 'Anleihen', commodity: 'Rohstoffe', fx: 'Devisen', crypto: 'Krypto' };
@@ -29,6 +30,8 @@ export const INSTRUMENTS = [
   { symbol: 'WIBC',  kind: 'crypto', name: 'WiboCoin', price: 418.0, shares: 2.1e7, vol: 0.85, pullDays: 1.5, misSd: 0.1, corridorMult: 2.5, noShort: true, allDay: true,
     desc: 'Fiktive Kryptowährung mit begrenzter Menge (21 Mio. Coins). Rund um die Uhr handelbar, auch wenn die Börse geschlossen ist. Keine Zinsen, keine Dividende, keine Leerverkäufe – der Kurs lebt von Stimmung, Hype und Nachrichten und schwankt sehr stark.' },
 ];
+// Unternehmensanleihen (credit.js) stehen in der Liste direkt hinter den Staatsanleihen
+INSTRUMENTS.splice(2, 0, ...CORP_BONDS);
 const BASE = Object.fromEntries(INSTRUMENTS.map((i) => [i.symbol, i.price]));
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 // fiktive Krypto-Ereignisse (size: log. Hype-Schub)
@@ -122,7 +125,8 @@ export class Assets {
     const a = s.asset ?? {};
     const m = this.g.macro;
     if (s.kind === 'bond') {
-      const y = yieldAt(s.maturity, c);
+      // Unternehmensanleihen: Staatsrendite gleicher Laufzeit + Risikoaufschlag nach Rating des Emittenten
+      const y = yieldAt(s.maturity, c) + (s.issuer ? this.g.credit?.spread(s) ?? 0 : 0);
       const accrued = (s.coupon / 4) * clamp((this.g.day - (a.couponStart ?? this.g.day)) / ctx.quarterDays, 0, 1);
       return bondPrice(s.coupon, s.maturity, y) + accrued;
     }
@@ -312,6 +316,10 @@ export class Assets {
     g.log('macro', txt);
   }
 
+  /** Rendite der Staatsanleihe mit Laufzeit T (in %) beim aktuellen Stand */
+  yieldAtT(T) { const x = this.g.econ.ctx(); return yieldAt(T, this.curveCtx({ ...x, rateEff: x.baseRate ?? x.rateEff })); }
+  yieldAt5() { return this.yieldAtT(5); }
+
   /** Zinskurve für die Anzeige */
   curve() {
     const c = this.curveCtx(this.g.econ.ctx());
@@ -330,7 +338,7 @@ export class Assets {
       const accrued = (s.coupon / 4) * clamp((this.g.day - (s.asset?.couponStart ?? this.g.day)) / this.cfg.quarterDays, 0, 1);
       // Rendite aus dem Marktkurs (Newton), nicht aus dem inneren Wert
       const clean = s.last - accrued;
-      let y = yieldAt(s.maturity, c);
+      let y = yieldAt(s.maturity, c) + (s.issuer ? this.g.credit?.spread(s) ?? 0 : 0);
       for (let i = 0; i < 20; i++) {
         const p = bondPrice(s.coupon, s.maturity, y), d = (bondPrice(s.coupon, s.maturity, y + 0.01) - p) / 0.01;
         if (!d) break;
