@@ -46,13 +46,12 @@ document.addEventListener('submit', async (e) => {
   const ta = f.querySelector('textarea');
   const text = ta.value.trim();
   if (text.length < 2) { toast('Kommentar ist zu kurz', 'err'); return; }
-  const btn = f.querySelector('button[type=submit]');
-  btn.disabled = true;
   try {
     await request('comment', { target: f.dataset.target, text });
     ta.value = '';
     f.querySelector('[data-count]').textContent = '0 / 280';
-  } catch (err) { toast(err.message, 'err'); } finally { btn.disabled = false; }
+    toast('Kommentar veröffentlicht.', 'ok');
+  } catch (err) { toast(err.message, 'err'); }
 });
 
 export function onComment(c) {
@@ -91,11 +90,12 @@ export function openInbox() {
   el.dataset.inbox = '1';
 }
 
-export async function markRead(ids) {
+export async function markRead(ids, { confirm = false } = {}) {
   try {
-    const r = await request('read', ids ? { ids } : {});
+    const r = await request('read', ids ? { ids } : {}, { feedback: confirm });
     S.inbox = r.inbox;
     changed('inbox');
+    if (confirm && !ids) toast('Alle Meldungen als gelesen markiert.', 'ok');
   } catch (e) { toast(e.message, 'err'); }
 }
 
@@ -193,10 +193,10 @@ export function initSocial(nav) {
     const act = a.dataset.act;
     if (act === 'profile') openProfile(a.dataset.name);
     else if (act === 'inbox') { if (loggedIn()) openInbox(); }
-    else if (act === 'readAll') markRead(null);
-    else if (act === 'readOne') markRead([a.dataset.id]);
+    else if (act === 'readAll') markRead(null, { confirm: true });
+    else if (act === 'readOne') markRead([a.dataset.id], { confirm: true });
     else if (act === 'unfollow') {
-      try { S.friends = (await request('unfollow', { name: a.dataset.name })).friends; changed('friends'); } catch (err) { toast(err.message, 'err'); }
+      try { S.friends = (await request('unfollow', { name: a.dataset.name })).friends; changed('friends'); toast(`Du folgst ${a.dataset.name} nicht mehr.`, 'ok'); } catch (err) { toast(err.message, 'err'); }
     } else if (act === 'challengeName') navigate('battles', { challenge: a.dataset.name });
   });
   document.addEventListener('submit', async (e) => {

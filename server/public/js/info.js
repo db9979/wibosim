@@ -304,11 +304,12 @@ export function initInfo() {
     if (a.dataset.act === 'reloadTermine') loadTermine();
     else if (a.dataset.act === 'ipoCancel') ipoSubscribe(a.dataset.id, 0);
     else if (a.dataset.act === 'alertDel') {
-      try { await request('alertDel', { id: a.dataset.id }); } catch (err) { toast(err.message, 'err'); }
+      try { await request('alertDel', { id: a.dataset.id }); toast('Kursalarm gelöscht.', 'ok'); } catch (err) { toast(err.message, 'err'); }
       loadPlan();
     }
     else if (a.dataset.act === 'tip') {
-      try { await request('predictTip', { id: a.dataset.id, choice: a.dataset.c }); } catch (err) { toast(err.message, 'err'); }
+      const label = a.textContent.trim();
+      try { await request('predictTip', { id: a.dataset.id, choice: a.dataset.c }); toast(`Tipp abgegeben: „${label}“ – bis zum Stichtag änderbar.`, 'ok', { title: 'Tippspiel' }); } catch (err) { toast(err.message, 'err'); }
       loadPredict();
     }
     else if (a.dataset.act === 'newsTab') {
@@ -324,7 +325,8 @@ export function initInfo() {
     const choices = {};
     for (const r of f.querySelectorAll('input[type=radio]:checked')) choices[r.dataset.item] = r.value;
     if (!Object.keys(choices).length) { toast('Bitte mindestens einen Punkt abstimmen.', 'err'); return; }
-    try { await request('agmVote', { id: f.dataset.id, choices }); toast('Deine Stimmen sind abgegeben.', 'ok', { title: 'Hauptversammlung' }); } catch (err) { toast(err.message, 'err'); }
+    const n = Object.keys(choices).length;
+    try { await request('agmVote', { id: f.dataset.id, choices }); toast(`Stimme gezählt – ${int(n)} Tagesordnungspunkt${n === 1 ? '' : 'e'} abgestimmt.`, 'ok', { title: 'Hauptversammlung' }); } catch (err) { toast(err.message, 'err'); }
     loadAgm();
   });
   document.addEventListener('submit', (e) => {

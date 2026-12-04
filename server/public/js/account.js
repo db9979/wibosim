@@ -1,8 +1,9 @@
 // Konto: Anmeldung/Registrierung, Profil-Einstellungen (E-Mail, Benachrichtigungen, Passwort), Abmelden, Admin-Einrichtung.
 import { S, changed } from './state.js';
-import { api, request, setToken, getToken } from './net.js';
+import { api, request, setToken, getToken, trail } from './net.js';
 import { toast, openModal, closeAllModals } from './ui.js';
-import { esc, $, int, store } from './util.js';
+import { esc, $, int, num, store, timeS } from './util.js';
+import { soundOn, setSound, unlockSound, playConfirm } from './sound.js';
 import { themeChooser } from './theme.js';
 
 let onAuthed = async () => {};
@@ -48,25 +49,57 @@ export function openAuth(mode = 'login', msg = '') {
     err.textContent = '';
     if (name.length < 3) { err.textContent = 'Name: mindestens 3 Zeichen.'; return; }
     if (m === 'register' && password.length < 8) { err.textContent = 'Passwort: mindestens 8 Zeichen.'; return; }
-    const btn = el.querySelector('#authBtn');
-    btn.disabled = true;
     try {
       const body = m === 'register' ? { name, password, email: el.querySelector('#aMail').value.trim() || undefined } : { name, password };
       const r = await api(`/api/${m}`, { method: 'POST', body, auth: false });
       setToken(r.token);
       close();
       await onAuthed(m === 'register');
-    } catch (ex) { err.textContent = ex.message; } finally { btn.disabled = false; }
+    } catch (ex) { err.textContent = ex.message; }
   });
 }
 
 export async function logout() {
-  try { await api('/api/logout', { method: 'POST' }); } catch { /* egal */ }
+  try { await api('/api/logout', { method: 'POST', feedback: false }); } catch { /* egal */ }
   try { await request('logout'); } catch { /* egal */ }
   setToken(null);
   closeAllModals();
   onLoggedOut();
   toast('Du bist abgemeldet.', 'info');
+}
+
+// ---------------------------------------------------------------- Meine letzten Aktionen (aus dem Protokoll in net.js)
+const ACT_LABEL = {
+  order: 'Order', cancel: 'Order gestrichen', cancelAll: 'Alle Orders gestrichen', tender: 'Aktien angedient', ipoSubscribe: 'Börsengang gezeichnet',
+  agmVote: 'Stimme in der Hauptversammlung', predictTip: 'Tipp abgegeben', vote: 'Stimme im Parlament', electionVote: 'Wahlstimme', noConfidenceVote: 'Misstrauensvotum',
+  propose: 'Vorlage eingebracht', cosign: 'Vorlage mitgezeichnet', withdrawBill: 'Vorlage zurückgezogen', partyFound: 'Partei gegründet', partyJoin: 'Partei beigetreten',
+  partyLeave: 'Partei verlassen', lobby: 'Parteispende', challenge: 'Battle-Herausforderung', respond: 'Battle-Einladung beantwortet', rematch: 'Revanche angefragt',
+  queue: 'Battle-Suche gestartet', queueLeave: 'Battle-Suche beendet', spectate: 'Battle zuschauen', alertAdd: 'Kursalarm gesetzt', alertDel: 'Kursalarm gelöscht',
+  watch: 'Watchlist geändert', analysisPost: 'Analyse veröffentlicht', analysisLike: 'Analyse bewertet', comment: 'Kommentar geschrieben', follow: 'Spieler gefolgt',
+  unfollow: 'Spieler entfolgt', read: 'Meldungen gelesen', claimAdmin: 'Admin eingerichtet', clanCreate: 'Clan gegründet', clanJoin: 'Clan beigetreten',
+  clanDecline: 'Clan-Einladung abgelehnt', clanLeave: 'Clan verlassen', clanKick: 'Clan-Mitglied entfernt', clanInvite: 'Clan-Einladung gesendet',
+  clanSettings: 'Clan-Einstellungen geändert', fundOpen: 'Clan-Fonds aufgelegt', fundInvest: 'In den Clan-Fonds eingezahlt', fundRedeem: 'Fondsanteile zurückgegeben',
+  tourJoin: 'Zum Turnier angemeldet', tourLeave: 'Vom Turnier abgemeldet',
+  'POST /api/login': 'Anmeldung', 'POST /api/register': 'Registrierung', 'PUT /api/me': 'Einstellungen gespeichert', 'POST /api/bugreport': 'Fehlerbericht gesendet',
+  _conn: 'Verbindung zum Server unterbrochen',
+};
+const ORDER_T = { limit: 'Limit', market: 'Market', stop: 'Stop-Loss', stoplimit: 'Stop-Limit', takeprofit: 'Take-Profit', trailing: 'Trailing-Stop' };
+/** Klartext einer Protokollzeile – nur unkritische Angaben (Symbol, Seite, Stück, Preis); keine Texte, Namen oder Passwörter */
+export function trailText(e) {
+  const label = ACT_LABEL[e.act];
+  if (!label) return null;
+  const i = e.info ?? {};
+  if (e.act === 'order') {
+    const t = ORDER_T[i.orderType] ?? '';
+    return `${i.side === 'sell' ? 'Verkauf' : 'Kauf'} ${i.qty ? `${int(Number(i.qty))} ` : ''}${i.symbol ?? ''}${i.price ? ` · Limit ${num(Number(i.price))} €` : t ? ` · ${t}` : ''}`;
+  }
+  return `${label}${i.symbol ? ` · ${i.symbol}` : ''}`;
+}
+function trailHtml() {
+  const rows = trail.filter((e) => trailText(e)).slice(-25).reverse();
+  if (!rows.length) return '<p class="muted small">In dieser Sitzung noch keine Aktionen.</p>';
+  return `<ul class="trail-list">${rows.map((e) => `<li><span class="t">${timeS(e.ts)}</span>${e.ok ? '<span class="ok-i" aria-label="erfolgreich">✓</span>' : '<span class="err-i" aria-label="fehlgeschlagen">✗</span>'}
+    <span>${esc(trailText(e))}${!e.ok && e.err ? `<span class="why">${esc(e.err)}</span>` : ''}</span></li>`).join('')}</ul>`;
 }
 
 export function openSettings() {
@@ -86,6 +119,7 @@ export function openSettings() {
       <fieldset><legend>Im Browser</legend>
         <label class="check"><input type="checkbox" id="sBrowser" ${canNotify && store.get('browserNotify', false) && Notification.permission === 'granted' ? 'checked' : ''} ${canNotify ? '' : 'disabled'}> Browser-Benachrichtigungen, wenn WiBoSim im Hintergrund ist${canNotify ? '' : ' (nicht unterstützt)'}</label>
         <label class="check"><input type="checkbox" id="sSimple" ${S.simple ? 'checked' : ''}> Einsteiger-Modus (fortgeschrittene Orderarten ausblenden)</label>
+        <label class="check"><input type="checkbox" id="sSound" ${soundOn() ? 'checked' : ''}> Leiser Bestätigungston bei ausgeführter Order</label>
         <button type="button" class="btn ghost small" data-set="tutorial">Einführung erneut ansehen</button>
       </fieldset>
       <fieldset><legend>Darstellung</legend>
@@ -97,6 +131,10 @@ export function openSettings() {
         <div class="field"><label for="sNew">Neues Passwort (mind. 8 Zeichen)</label><input id="sNew" type="password" autocomplete="new-password" minlength="8"></div></div>
         <p class="muted small">Nach dem Wechsel werden alle anderen Sitzungen abgemeldet.</p>
       </fieldset>
+      <details class="trail-box"><summary>Meine letzten Aktionen</summary>
+        <p class="muted small">Was dieses Gerät in dieser Sitzung an den Server geschickt hat – mit Ergebnis. Hilft bei der Frage „Ist mein Befehl angekommen?“.</p>
+        ${trailHtml()}
+      </details>
       ${p.adminSetupOpen ? `<fieldset><legend>Admin einrichten</legend><p class="muted small">Es gibt noch keinen Admin. Den Einrichtungscode findest du im Server-Log.</p>
         <div class="inline-form"><label class="sr" for="sCode">Einrichtungscode</label><input id="sCode" autocomplete="off" placeholder="Einrichtungscode"><button type="button" class="btn ghost" data-set="claim">Admin werden</button></div></fieldset>` : ''}
       <p class="err-line" id="setErr" role="alert"></p>
@@ -106,6 +144,11 @@ export function openSettings() {
         <button type="submit" class="btn">Speichern</button>
       </div>
     </form>`, { label: 'Profil und Einstellungen' });
+  el.querySelector('#sSound').addEventListener('change', (e) => {
+    setSound(e.target.checked);
+    if (e.target.checked) { unlockSound(); playConfirm({ force: true }); }
+    toast(e.target.checked ? 'Bestätigungston eingeschaltet.' : 'Bestätigungston ausgeschaltet.', 'ok', { ms: 2500 });
+  });
   el.querySelector('#sSimple').addEventListener('change', (e) => { S.simple = e.target.checked; store.set('simple', S.simple); changed('simple'); });
   el.querySelector('#sBrowser')?.addEventListener('change', async (e) => {
     if (e.target.checked) {
@@ -150,5 +193,5 @@ export function openSettings() {
 /** novice-Flag am Server setzen (Tutorial beendet/übersprungen) */
 export async function setNovice(v) {
   if (!getToken()) return;
-  try { const r = await api('/api/me', { method: 'PUT', body: { novice: v } }); S.profile = { ...S.profile, ...r.profile }; changed('profile'); } catch { /* egal */ }
+  try { const r = await api('/api/me', { method: 'PUT', body: { novice: v }, feedback: false }); S.profile = { ...S.profile, ...r.profile }; changed('profile'); } catch { /* egal */ }
 }

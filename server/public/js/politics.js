@@ -480,23 +480,21 @@ async function onClick(e) {
   if (k === 'polSub') { setPolTab(a.dataset.tab); render(); $('#v-parlament .pol-tabs [aria-selected="true"]')?.focus(); refresh(); return; }
   if (k === 'vote') {
     if (!S.parliament?.id) return;
-    a.disabled = true;
-    await act('vote', { billId: S.parliament.id, yes: a.dataset.yes === '1' }, `Stimme abgegeben: ${a.dataset.yes === '1' ? 'Ja' : 'Nein'}`, applyPa);
-    a.disabled = false;
+    await act('vote', { billId: S.parliament.id, yes: a.dataset.yes === '1' }, `Stimme gezählt: ${a.dataset.yes === '1' ? 'Ja' : 'Nein'}`, applyPa);
   } else if (k === 'cosign') {
     const was = a.getAttribute('aria-pressed') === 'true';
     await act('cosign', { id: a.dataset.id }, was ? 'Mitzeichnung zurückgezogen.' : 'Vorlage mitgezeichnet.', applyPa);
   } else if (k === 'withdrawBill') {
     if (await ask({ title: 'Vorlage zurückziehen?', text: 'Die Vorlage und alle Mitzeichnungen werden gelöscht.', ok: 'Zurückziehen', danger: true })) await act('withdrawBill', { id: a.dataset.id }, 'Vorlage zurückgezogen.', applyPa);
   } else if (k === 'elVote') {
-    await act('electionVote', { partyId: a.dataset.id }, `Stimme für ${partyOf(a.dataset.id)?.short ?? ''} abgegeben – bis zur Wahl änderbar.`, applyGov);
+    await act('electionVote', { partyId: a.dataset.id }, `Stimme gezählt: ${partyOf(a.dataset.id)?.short ?? ''} – bis zur Wahl änderbar.`, applyGov);
   } else if (k === 'ncVote') {
-    await act('noConfidenceVote', { yes: a.dataset.yes === '1' }, 'Stimme zum Misstrauensvotum abgegeben.', applyGov);
+    await act('noConfidenceVote', { yes: a.dataset.yes === '1' }, `Stimme zum Misstrauensvotum gezählt: ${a.dataset.yes === '1' ? 'Ja' : 'Nein'}`, applyGov);
   } else if (k === 'partyJoin') {
-    if (await act('partyJoin', { partyId: a.dataset.id }, `Willkommen in der ${a.dataset.name}!`, applyGov)) refreshMe();
+    if (await act('partyJoin', { partyId: a.dataset.id }, `Partei beigetreten – willkommen in der ${a.dataset.name}!`, applyGov)) refreshMe();
   } else if (k === 'partyLeave') {
     if (!(await ask({ title: 'Aus der Partei austreten?', text: 'Ämter gehen verloren. Bist du das letzte Mitglied einer Spielerpartei, löst sie sich auf.', ok: 'Austreten', danger: true }))) return;
-    if (await act('partyLeave', {}, 'Du bist ausgetreten.', applyGov)) refreshMe();
+    if (await act('partyLeave', {}, 'Aus der Partei ausgetreten.', applyGov)) refreshMe();
   }
 }
 
@@ -531,7 +529,7 @@ async function onSubmit(e) {
         <p class="warn">Die Spende wird <b>öffentlich</b> mit deinem Namen im Lobbyregister eingetragen. Das Geld wird sofort aus deinem Hauptdepot abgebucht und ist weg – es gibt keine Rendite und keine Erstattung.</p>`,
     });
     if (!ok) return;
-    await act('lobby', { partyId, amount, sector, direction }, 'Spende eingetragen.', applyGov);
+    await act('lobby', { partyId, amount, sector, direction }, `Spende über ${eur(amount, 0)} an ${p?.short ?? p?.name ?? partyId} eingetragen.`, applyGov);
   }
 }
 

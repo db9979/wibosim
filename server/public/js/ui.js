@@ -1,6 +1,7 @@
 // UI-Bausteine: Toasts (aria-live), Dialoge mit Fokusführung, Bestätigungen, Glossar-Tooltips.
 import { esc, $ } from './util.js';
 import { logError } from './net.js';
+import { armedButton, rearm } from './feedback.js';
 
 // ---------------------------------------------------------------- Toasts
 const MAX_TOASTS = 3;
@@ -78,6 +79,8 @@ export const closeAllModals = () => { for (const m of [...stack]) m.close(); };
  * @param {{title: string, text?: string, html?: string, ok?: string, danger?: boolean, typed?: string, input?: {label: string, type?: string, value?: any, min?: number, max?: number, step?: any}}} o
  */
 export function ask(o) {
+  // Button, der den Dialog geöffnet hat: Die Anfrage nach „OK“ zeigt ihre Rückmeldung wieder dort (nicht am Dialog-Button)
+  const origin = armedButton();
   return new Promise((resolve) => {
     const inp = o.input;
     const { el, close } = openModal(`
@@ -92,6 +95,7 @@ export function ask(o) {
     typed?.addEventListener('input', () => { okBtn.disabled = typed.value.trim() !== o.typed; });
     const submit = () => {
       if (okBtn.disabled) return;
+      rearm(origin);
       close(inp ? el.querySelector('#askInput').value : true);
     };
     okBtn.addEventListener('click', submit);

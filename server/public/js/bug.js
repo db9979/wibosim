@@ -108,8 +108,6 @@ export async function openBugReport() {
   el.querySelector('#bugForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = e.target, fd = new FormData(f);
-    const btn = f.querySelector('[type="submit"]');
-    btn.disabled = true; btn.textContent = 'Wird gesendet …';
     try {
       const r = await api('/api/bugreport', {
         method: 'POST', body: {
@@ -122,7 +120,6 @@ export async function openBugReport() {
       const d = $('#bugDot'); if (d) d.hidden = true;
       toast(r.mailed ? 'Danke! Dein Bericht ist beim Admin angekommen.' : 'Danke! Dein Bericht ist gespeichert – der Admin sieht ihn im Admin-Menü.', 'ok', { title: 'Fehlerbericht', ms: 6000 });
     } catch (err) {
-      btn.disabled = false; btn.textContent = 'Bericht senden';
       toast(err.message, 'err');
     }
   });

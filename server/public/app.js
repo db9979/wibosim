@@ -3,7 +3,8 @@ import { S, sub, changed, loggedIn } from './js/state.js';
 import { api, connect, on, request, getToken, setToken, conn, reconnectNow } from './js/net.js';
 import { toast, openModal, closeAllModals, browserNotify } from './js/ui.js';
 import { esc, $, $$, num, int, eur, pct, chg, countdown, now, when, syncClock, store, setRivals } from './js/util.js';
-import { initTrade, selectSymbol, subscribe, loadCompany, tradeHooks } from './js/trade.js';
+import { initTrade, selectSymbol, subscribe, loadCompany, tradeHooks, consumeFill, fillText } from './js/trade.js';
+import { playConfirm } from './js/sound.js';
 import { initDepot, showDepot } from './js/depot.js';
 import { initInfo, showTermine, showNews } from './js/info.js';
 import { initPolitics, showParliament, mergeParliament, mergeGovernment, setPolTab } from './js/politics.js';
@@ -135,11 +136,26 @@ function renderUser() {
   if (S.portfolio) $('#hEquity').innerHTML = `${eur(S.portfolio.equity, 0)} <span class="small">${chg(S.portfolio.returnPct)}</span>`;
 }
 
+// Verbindungsstatus: kleiner Hinweis in der Kopfzeile beim ersten Verbinden, gut sichtbarer Balken nach einer Trennung
+let everOpen = false;
 function renderConn() {
-  const el = $('#conn');
-  if (conn.state === 'open') { el.hidden = true; return; }
-  el.hidden = false;
-  el.innerHTML = conn.state === 'connecting' ? 'Verbinde …' : `Offline – neuer Versuch in ${Math.max(0, Math.ceil((conn.retryAt - Date.now()) / 1000))} s <button type="button" class="linkish" data-act="reconnect">Jetzt verbinden</button>`;
+  const el = $('#conn'), bar = $('#connBar');
+  if (conn.state === 'open') { el.hidden = true; bar.hidden = true; everOpen = true; return; }
+  const secs = Math.max(0, Math.ceil((conn.retryAt - Date.now()) / 1000));
+  const showBar = everOpen || conn.state === 'closed';
+  el.hidden = showBar;
+  if (!showBar) { el.textContent = 'Verbinde …'; return; }
+  document.documentElement.style.setProperty('--hdr-h', `${$('header.top')?.offsetHeight ?? 56}px`);
+  const mode = conn.state === 'closed' ? 'closed' : 'connecting';
+  if (bar.hidden || bar.dataset.mode !== mode) {
+    bar.dataset.mode = mode;
+    bar.innerHTML = `<span class="conn-ic" aria-hidden="true"></span><span>Verbindung getrennt – wird wiederhergestellt …</span>${mode === 'closed'
+      ? '<span class="small" aria-hidden="true">neuer Versuch in <b id="connSecs"></b> s</span><button type="button" class="btn small" data-act="reconnect" data-nofeedback>Jetzt verbinden</button>'
+      : '<span class="small">verbinde …</span>'}`;
+    bar.hidden = false;
+  }
+  const s = $('#connSecs');
+  if (s) s.textContent = String(secs);
 }
 
 // ================================================================ Anmeldung
@@ -205,7 +221,6 @@ function applyMarket(market) {
   changed('market');
 }
 
-const fillText = (m) => `${m.side === 'buy' ? 'Kauf' : 'Verkauf'} ${int(m.qty)} × ${m.symbol} zu ${num(m.price)} €${m.auction ? ' (Auktion)' : ''} · Gebühr ${num(m.fee)} € (${m.maker ? 'Maker' : 'Taker'})${m.realized ? ` · realisiert ${m.realized > 0 ? '+' : ''}${num(m.realized)} €` : ''}${m.account === 'battle' ? ' · Battle-Depot' : m.account === 'fund' ? ' · Clan-Fonds' : ''}`;
 
 function wire() {
   on('_conn', () => { renderConn(); tickClock(); });
@@ -255,7 +270,8 @@ function wire() {
   on('inbox', onInboxItem);
   on('comment', (m) => onComment(m.comment));
   on('commentDeleted', (m) => onCommentDeleted(m.id));
-  on('fill', (m) => toast(fillText(m), 'ok', { title: 'Ausführung' }));
+  // Ausführungen der gerade gesendeten Order fasst deren Bestätigung zusammen (kein doppelter Toast)
+  on('fill', (m) => { if (consumeFill(m)) return; toast(fillText(m), 'ok', { title: 'Ausführung' }); playConfirm(); });
   on('dividend', (m) => toast(`${m.symbol}: ${eur(m.amount)} gutgeschrieben`, 'ok', { title: 'Dividende' }));
   on('condTriggered', (m) => toast(m.text, 'info', { title: 'Bedingte Order' }));
   on('marginWarning', (m) => { toast(`Margin-Auslastung ${num(m.usage * 100, 0)} %. Short-Positionen reduzieren, sonst droht ein Margin Call.`, 'warn', { title: 'Margin-Warnung', ms: 9000 }); browserNotify('Margin-Warnung', `Auslastung ${num(m.usage * 100, 0)} %`); });

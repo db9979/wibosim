@@ -42,6 +42,9 @@ const NAME_RE = /^[\p{L}\p{N} _.-]{3,20}$/u;
 const MAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const IP_SALT = uid(8);
 const noop = () => {};
+const CLIENT_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
+const CLIENT_ID_TTL = 10 * 60_000;     // so lange erkennt der Server eine wiederholte Order (gleiche clientId) wieder
+const CLIENT_ID_KEEP = 50;             // höchstens so viele clientIds je Spieler
 
 /** Auswertung einer Meldung bereinigen (kommt teils von außen bzw. aus dem Sprachmodell) */
 function cleanAnalysis(a) {
@@ -80,6 +83,8 @@ export class Game {
     this.market = core.market ?? { phase: 'closed', date: null, openUncrossAt: 0, closeUncrossAt: 0, lastCloseAt: 0 };
     this.macro = meta.macro ?? createMacro();
     this.tickCount = 0;
+    /** @type {Map<string, Map<string, {ts: number, order: any}>>} clientId → Antwort je Spieler (nur im Speicher) */
+    this.orderClientIds = new Map();
 
     // Dirty-Tracking für die Persistenz
     this.dirtyPlayers = new Set();
@@ -477,9 +482,25 @@ export class Game {
     };
   }
 
+  /**
+   * Order platzieren. Mit `clientId` (vom Client je Order erzeugt) wird eine Wiederholung derselben Order –
+   * z. B. nach Verbindungsabbruch ohne Antwort – erkannt: Statt erneut zu platzieren, kommt die gespeicherte
+   * Antwort (mit `duplicate: true`) zurück. Abgelehnte Orders werden nicht gespeichert und dürfen erneut versucht werden.
+   */
   placeOrder(p, o) {
     if (p.banned) throw new Error('Konto gesperrt');
-    return this.ex.place(p, o);
+    const cid = typeof o?.clientId === 'string' && CLIENT_ID_RE.test(o.clientId) ? o.clientId : null;
+    if (!cid) return this.ex.place(p, o);
+    const t = this.clock.now();
+    let seen = this.orderClientIds.get(p.id);
+    if (!seen) { seen = new Map(); this.orderClientIds.set(p.id, seen); }
+    for (const [k, e] of seen) { if (t - e.ts > CLIENT_ID_TTL) seen.delete(k); else break; }   // Einfügereihenfolge = zeitlich
+    const hit = seen.get(cid);
+    if (hit) return { ...hit.order, duplicate: true };
+    const order = this.ex.place(p, o);
+    seen.set(cid, { ts: t, order });
+    while (seen.size > CLIENT_ID_KEEP) seen.delete(seen.keys().next().value);
+    return order;
   }
 
   cancelOrder(p, id) { return this.ex.cancel(p, id); }
@@ -994,7 +1015,7 @@ export class Game {
         this.ex.cancelAll(p.id); this.bat.cancelFor(p.id, 'Spieler gelöscht'); this.sessions.revokeAll(p.id);
         this.kick(p.id, 'Dein Konto wurde gelöscht.');
         this.gov.dropPlayer(p.id); this.pol.dropPlayer(p.id); this.corp.dropPlayer(p.id);
-        this.players.delete(p.id); this.deletedPlayers.add(p.id);
+        this.players.delete(p.id); this.deletedPlayers.add(p.id); this.orderClientIds.delete(p.id);
         for (const q of this.players.values()) if (q.follows?.includes(p.id)) { q.follows = q.follows.filter((x) => x !== p.id); this.markDirty(q); }
         break;
       case 'deleteAnalysis': this.analyses.remove(value); detail = { analysis: String(value) }; break;
