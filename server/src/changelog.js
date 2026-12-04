@@ -3,6 +3,17 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.38.0', date: '2026-12-04', title: 'Depot, Aufgaben und Ranglisten in neuem Look',
+    items: [
+      { type: 'besser', text: 'Depot: großer Depotwert mit Rendite- und Tages-Chip, Wertverlauf als Fläche und ein Ring mit der Aufteilung (Bargeld, Aktien, ETFs, Anleihen, Rohstoffe, Devisen, Krypto, Hebelprodukte, Short, Fondsanteile).' },
+      { type: 'besser', text: 'Depot: Kennzahlen als Kacheln mit Symbol, Rang mit Pokal, Margin-Auslastung als Ampel-Balken; Positionen mit Gewinn/Verlust-Balken und Depotanteil, auf dem Handy als Karten.' },
+      { type: 'besser', text: 'Aufgaben: Level als Fortschrittsring, jede Aufgabe mit eigenem Bild, Erfahrungspunkte als Chip, farbige Fortschrittsbalken und ein Funkeln beim Erledigen.' },
+      { type: 'neu', text: 'Ranglisten mit Siegerpodest für die ersten drei (Krone, Gold-, Silber- und Bronzemedaille).' },
+      { type: 'neu', text: 'Spieler-Avatare: jede Spielerin und jeder Spieler bekommt eine eigene farbige Plakette mit Initialen – in Ranglisten, Liga, Freundesliste, Profil, Kommentaren, Nachrichten, Battles und Clans.' },
+      { type: 'besser', text: 'Die Hinweise zu Abendhandel, Wochenendhandel, geschlossener Börse und Vorbörse sind jetzt ein schmales Band mit Bild: eine Zeile, aufklappbar für Details und bis zur nächsten Phase ausblendbar.' },
+    ],
+  },
+  {
     version: '0.37.1', date: '2026-12-04', title: 'Datum statt Handelstag – überall',
     items: [
       { type: 'fix', text: 'Diagramme und Listen zeigen das Datum statt „Tag 123“: Bilanz- und Ratinghistorie, Ratingwechsel, Konjunktur (Einkaufsmanagerindex), Umfragen, Konsumklima, Staatsschulden und Defizit, Analystenstimmung, Unternehmensereignisse, ETF-Ausschüttungen, Kursursachen und Orderfluss.' },

@@ -2742,3 +2742,7 @@ table.lb-rest td:nth-child(2) { white-space: nowrap; }
 h2.prof-h { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 ul.clan-mem li { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 3px 0; }
 .pl-static { display: inline-flex; align-items: center; gap: 7px; }
+
+/* ---------- Phasen-Band: geschlossen / Vorbörse im Stil des Abendhandel-Bands */
+#marketBanner.ah.ah-closed:not([hidden]) { background: linear-gradient(90deg, color-mix(in srgb, #64748b 22%, var(--panel)), color-mix(in srgb, var(--accent) 8%, var(--panel))); border-bottom-color: color-mix(in srgb, #94a3b8 35%, transparent); }
+#marketBanner.ah.ah-pre:not([hidden]) { background: linear-gradient(90deg, color-mix(in srgb, var(--gold) 20%, var(--panel)), color-mix(in srgb, var(--accent) 10%, var(--panel))); border-bottom-color: color-mix(in srgb, var(--gold) 40%, transparent); }
