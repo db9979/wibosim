@@ -55,3 +55,64 @@ test('Simulierte Meldungen: Vorlagen sind je Branche und Thema ausgeglichen (kei
     assert.ok(own.some(([, v]) => v > 0) && own.some(([, v]) => v < 0), `Branche ${sec} einseitig`);
   }
 });
+
+test('Börsenschlagzeilen: Richtung, Stocken/Verpuffen und Krypto nur bei echtem Krypto-Bezug', async () => {
+  const { analyze } = await import('./newsanalysis.js');
+  const g = new Game({ store: new Store(fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-news-k-'))), now: () => Date.now() });
+  const w = g.stocks.get('WIBC');
+  const rnd = Math.random;
+  let id = 0;
+  /** Meldung einspielen; liefert Auswertung, Sprung des WiboCoin (log.) und die Ursachen-Buchung dafür */
+  const run = (title, desc = '', analysis = null) => {
+    const a = analysis ?? analyze(title, desc);
+    const f0 = new Map([...g.stocks.values()].map((s) => [s.symbol, s.fair]));
+    const sent0 = g.macro.sentiment, mood0 = { ...g.macro.sectorMood }, hype0 = w.asset.hype;
+    g.causes.state.bySym = {};
+    Math.random = () => 0.5;
+    try { g.addNews({ id: `k${id++}`, title, source: 'Test', real: true, sentiment: a.sentiment, sectors: a.sectors, ts: Date.now(), analysis: a }); } finally { Math.random = rnd; }
+    const wibc = Math.log(w.fair / f0.get('WIBC'));
+    const booked = g.causes.view('WIBC')[0]?.items.find((x) => x.label === `Nachricht: ${title}`)?.pct ?? 0;
+    for (const s of g.stocks.values()) s.fair = f0.get(s.symbol);
+    g.macro.sentiment = sent0; Object.assign(g.macro.sectorMood, mood0); w.asset.hype = hype0;
+    g.news = [];
+    return { a, wibc, booked };
+  };
+  // [Schlagzeile, Vorzeichen der Börsenstimmung, Krypto-Thema erwartet]
+  const cases = [
+    ['Marktbericht: DAX-Erholung gerät ins Stocken', -1, false],
+    ['DAX schließt im Minus', -1, false],
+    ['Anleger greifen bei Tech-Aktien zu', 1, false],
+    ['Ölpreis fällt deutlich', 1, false],
+    ['Erholung an den Börsen verpufft', -1, false],
+    ['Rally gerät ins Stocken', -1, false],
+    ['Erholung am Aktienmarkt kommt zum Erliegen', -1, false],
+    ['Zinsangst belastet Märkte', -1, false],
+    ['Bitcoin bricht ein', 0, true],
+    ['Kryptowährungen unter Druck', 0, true],
+    ['Bitcoin steigt auf Rekordhoch', 0, true],
+  ];
+  for (const [title, sign, crypto] of cases) {
+    const { a, wibc, booked } = run(title);
+    if (sign) assert.equal(Math.sign(a.sentiment), sign, `${title}: Stimmung ${a.sentiment}`);
+    assert.equal(a.topics.crypto !== undefined, crypto, `${title}: Krypto-Thema ${JSON.stringify(a.topics)}`);
+    // Ursachen-Anzeige bucht genau den Sprung des inneren Werts
+    assert.ok(Math.abs(booked - (Math.exp(wibc) - 1) * 100) < 0.01, `${title}: gebucht ${booked} %, Sprung ${(wibc * 100).toFixed(3)} %`);
+    if (!crypto) {
+      // reine Aktien-/Marktmeldung: WiboCoin höchstens schwach über die Stimmung, in dieselbe Richtung
+      assert.ok(Math.abs(wibc) < 0.005, `${title}: WIBC ${(wibc * 100).toFixed(2)} %`);
+      if (wibc) assert.equal(Math.sign(wibc), Math.sign(a.sentiment), `${title}: WIBC gegen die Stimmung`);
+    } else {
+      // echte Krypto-Meldung: spürbar, aber nicht mehr als einige Prozent; die Aktienbörse bleibt unberührt
+      assert.ok(Math.abs(wibc) > 0.015 && Math.abs(wibc) <= 0.06, `${title}: WIBC ${(wibc * 100).toFixed(2)} %`);
+      assert.equal(Math.sign(wibc), Math.sign(a.topics.crypto), `${title}: Richtung`);
+      assert.equal(a.sentiment, 0, `${title}: keine Wirkung auf die Börsenstimmung`);
+    }
+  }
+  // Marktbericht, der im Anrisstext nebenbei den Bitcoin erwähnt: kein Krypto-Thema
+  const teaser = run('Marktbericht: DAX-Erholung gerät ins Stocken', 'Die Erholung am deutschen Aktienmarkt ist vorerst gestoppt. Der Bitcoin legt dagegen zu.');
+  assert.equal(teaser.a.topics.crypto, undefined);
+  assert.ok(Math.abs(teaser.wibc) < 0.005, `Anrisstext: WIBC ${(teaser.wibc * 100).toFixed(2)} %`);
+  // auch wenn ein Sprachmodell dem Marktbericht ein Krypto-Thema zuschreibt, bleibt der Hype aus
+  const llm = run('Marktbericht: DAX-Erholung gerät ins Stocken', '', { by: 'llm', sentiment: 0, sectors: [], topics: { crypto: 0.8 }, strength: 0.7, reasons: [] });
+  assert.ok(Math.abs(llm.wibc) < 0.001, `Sprachmodell: WIBC ${(llm.wibc * 100).toFixed(2)} %`);
+});
