@@ -17,6 +17,7 @@ import { Predict } from './predict.js';
 import { AfterHours } from './afterhours.js';
 import { Analyses } from './analyses.js';
 import { Causes } from './causes.js';
+import { Population } from './population.js';
 import { epsTTM, payoutOf, updateAnalysts } from './fundamentals.js';
 import { ARCHETYPES } from './bots.js';
 import { equityOf, marginInfo } from './accounts.js';
@@ -124,6 +125,7 @@ export class Game {
     this.after = new AfterHours(this, meta.after);
     this.analyses = new Analyses(this, meta.analyses);
     this.causes = new Causes(this, meta.causes);
+    this.pop = new Population(this, meta.pop);
     this.sessions = new Sessions(data.sessions);
 
     [...this.stocks.values()].forEach((s, idx) => {
@@ -210,7 +212,7 @@ export class Game {
       econ: { cbExpect: this.econ.cbExpect, cbAt: this.econ.cbAt, lastDecision: this.econ.lastDecision, cascades: this.econ.cascades },
       assets: { foreignRate: this.assets.foreignRate }, corp: this.corp.snapshot(), gov: this.gov.snapshot(),
       pol: this.pol.snapshot(), bat: this.bat.snapshot(), prog: this.prog.snapshot(),
-      clubs: this.clubs.snapshot(), tour: this.tour.snapshot(), rivals: this.rivals.snapshot(), ipo: this.ipo.snapshot(), agm: this.agm.snapshot(), predict: this.predict.snapshot(), after: this.after.snapshot(), analyses: this.analyses.snapshot(), causes: this.causes.snapshot(),
+      clubs: this.clubs.snapshot(), tour: this.tour.snapshot(), rivals: this.rivals.snapshot(), ipo: this.ipo.snapshot(), agm: this.agm.snapshot(), predict: this.predict.snapshot(), after: this.after.snapshot(), analyses: this.analyses.snapshot(), causes: this.causes.snapshot(), pop: this.pop.snapshot(),
       ex: { nextCondId: this.ex.nextCondId, marketHaltLevel: this.ex.marketHaltLevel },
     };
   }
@@ -613,6 +615,7 @@ export class Game {
     this.econ.newDay();
     this.gov.newDay();
     this.pol.newDay();
+    try { this.pop.newDay(); } catch (e) { console.warn('[bevoelkerung]', e.message); }
     this.prog.newDay();
     try { this.ipo.newDay(); } catch (e) { console.warn('[ipo]', e.message); }
     try { this.agm.newDay(); } catch (e) { console.warn('[hv]', e.message); }

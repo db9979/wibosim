@@ -191,7 +191,7 @@ export class Government {
       const st = this.npc[p.id];
       const mean = Math.log(p.base);
       const k = 0.8;   // Rückkehr zum Stammwähleranteil (Spieljahre⁻¹)
-      st.latent += (k * (mean - st.latent) + (gov.has(p.id) ? econ : -econ * 0.3)) * dtYears + 0.12 * Math.sqrt(dtYears) * gauss();
+      st.latent += (k * (mean - st.latent) + (gov.has(p.id) ? econ : -econ * 0.3) + (this.g.pop?.pollDrift(p.id) ?? 0)) * dtYears + 0.12 * Math.sqrt(dtYears) * gauss();
       st.latent = clamp(st.latent, Math.log(0.02), Math.log(0.5));
     }
   }

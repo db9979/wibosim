@@ -2,7 +2,7 @@
 // Spielervorlagen mit Mitzeichnern, Parteien & Wahl (Sitze, Koalition, Umfragen, Stimmzettel, Parteigründung,
 // Ämter, Misstrauensvotum) sowie Haushalt & Lobbyregister.
 import { S, sub, changed, loggedIn } from './state.js';
-import { request } from './net.js';
+import { request, on } from './net.js';
 import { toast, gl, ask } from './ui.js';
 import { renderComments } from './social.js';
 import { paint, lineChart, hemicycle } from './charts.js';
@@ -17,7 +17,7 @@ const POS = {
 };
 const SOURCE = { agenda: 'Koalitionsvertrag', player: 'Spieler', news: 'Nachrichten', catalog: 'Katalog' };
 const STAGES = [['lesung', 'Lesung'], ['ausschuss', 'Ausschuss'], ['abstimmung', 'Abstimmung'], ['laenderkammer', 'Länderkammer'], ['gericht', 'Gericht']];
-const TABS = { gesetz: 'Gesetzgebung', vorlagen: 'Vorlagen', parteien: 'Parteien & Wahl', haushalt: 'Haushalt & Lobby' };
+const TABS = { gesetz: 'Gesetzgebung', volk: 'Bevölkerung', vorlagen: 'Vorlagen', parteien: 'Parteien & Wahl', haushalt: 'Haushalt & Lobby' };
 
 let tab = TABS[store.get('polTab', 'gesetz')] ? store.get('polTab', 'gesetz') : 'gesetz';
 let loadedGov = false;
@@ -79,9 +79,13 @@ function skeleton() {
   el._tab = tab;
   el._html = null;
   const body = {
-    gesetz: `<div class="grid-pa"><div class="pa-main"><div id="plVote"></div>${card('Gesetzgebungsverfahren', 'plPipe')}</div>
+    gesetz: `<div class="grid-pa"><div class="pa-main"><div id="plVote"></div>${card('Wer gewinnt, wer verliert?', 'plWin')}${card('Gesetzgebungsverfahren', 'plPipe')}</div>
         <div class="pa-side">${card('Debatte zur Abstimmung', 'paComments')}${card('Beschlossen, noch nicht in Kraft', 'plLaws')}</div></div>
         ${card('Letzte Entscheidungen', 'plHist', 'flush scroll-x')}`,
+    volk: `<div class="grid2">${card('Stimmung im Land', 'plMood')}
+          <div class="card"><h2 class="card-h"><span>${gl('Konsumklima')}</span> <span class="muted small" id="plClimMeta"></span></h2><div class="body">
+            <div class="chart-wrap mini"><canvas id="plClim" role="img" aria-label="Verlauf des Konsumklimas"></canvas></div><div id="plClimText"></div></div></div></div>
+        <div class="grid2">${card('Letztes Gesetz: Reaktionen', 'plLastLaw')}${card('Proteste, Streiks & Zugeständnisse', 'plEvents')}</div>`,
     vorlagen: `<div class="grid2">${card('Vorlage einbringen', 'plPropForm')}${card('Eingebrachte Vorlagen', 'plProps')}</div>`,
     parteien: `<div id="plNoConf"></div>
         <div class="grid2">
@@ -111,6 +115,7 @@ function render() {
   if (S.view !== 'parlament') return;
   skeleton();
   if (tab === 'gesetz') renderGesetz();
+  else if (tab === 'volk') renderVolk();
   else if (tab === 'vorlagen') renderVorlagen();
   else if (tab === 'parteien') renderParteien();
   else renderHaushalt();
@@ -217,11 +222,48 @@ function renderGesetz() {
   if (!pa) { patch($('#plVote'), '<div class="card"><div class="body"><p class="muted">Lade …</p></div></div>'); return; }
   patch($('#plVote'), voteHtml(pa));
   patch($('#plPipe'), pipelineHtml(pa));
+  const pv = S.population?.preview;
+  patch($('#plWin'), pv && pa.id ? `<p class="small muted">So reagieren die Bevölkerungsgruppen voraussichtlich auf „${esc(pv.title)}“ – das bewegt später Umfragen, ${gl('Konsumklima')} und womöglich Proteste.</p>${impactBars(pv.groups)}
+    <p class="small"><button type="button" class="linkish" data-act="polSub" data-tab="volk">Stimmung im Land ansehen →</button></p>` : '<p class="muted">Gerade läuft keine Abstimmung.</p>');
   patch($('#plLaws'), pa.laws?.length ? `<ul class="plain">${pa.laws.map((l) => `<li>📜 ${esc(l.title)} <span class="muted">– Handelstag ${int(l.inForceDay)}${S.market ? ` (in ${int(Math.max(0, l.inForceDay - S.market.day))} T)` : ''}${l.cost ? ` · Haushalt ${ppt(l.cost)} % BIP` : ''}</span></li>`).join('')}</ul>` : '<p class="muted">Keine.</p>');
   patch($('#plHist'), historyHtml(pa));
   const c = $('#paComments');
   if (pa.id) renderComments(c, `bill:${pa.id}`);
   else if (c._commentsTarget !== null) { c._commentsTarget = null; c._html = null; c.innerHTML = '<p class="muted">Die Debatte öffnet mit der nächsten Abstimmung.</p>'; }
+}
+
+// ================================================================ Bevölkerung
+const GROUP_NAMES = { arbeit: '👷 Beschäftigte', rente: '👵 Rentner', unter: '💼 Unternehmen', jung: '🎓 Junge Leute', land: '🚜 Land' };
+const moodWord = (m) => (m >= 70 ? 'sehr zufrieden' : m >= 57 ? 'zufrieden' : m > 43 ? 'gemischt' : m > 30 ? 'unzufrieden' : 'wütend');
+/** Balken −0,35 … +0,35 je Gruppe */
+function impactBars(groups) {
+  const rows = Object.entries(groups ?? {}).sort((a, b) => b[1] - a[1]);
+  return `<ul class="plain pop-imp">${rows.map(([k, v]) => `<li><span>${GROUP_NAMES[k] ?? esc(k)}</span>
+    <span class="pop-bar"><span class="${v >= 0 ? 'up' : 'down'}" style="width:${Math.min(50, (Math.abs(v) / 0.35) * 50).toFixed(0)}%;${v >= 0 ? 'left:50%' : `right:50%`}"></span></span>
+    <span class="${v > 0.02 ? 'up' : v < -0.02 ? 'down' : 'muted'}">${v > 0.02 ? 'gewinnt' : v < -0.02 ? 'verliert' : 'kaum betroffen'}</span></li>`).join('')}</ul>`;
+}
+function renderVolk() {
+  const pop = S.population;
+  if (!pop) { patch($('#plMood'), '<p class="muted">Lade …</p>'); return; }
+  if (!pop.on) { patch($('#plMood'), '<p class="muted">Die Stimmung der Bevölkerung ist in diesem Spiel ausgeschaltet.</p>'); return; }
+  patch($('#plMood'), `<p class="small muted">Zufriedenheit der Gruppen (0–100). Sie folgt Jobs, Preisen und Wachstum und reagiert auf Gesetze – mit Verzögerung und Gewöhnung.</p>
+    <ul class="plain pop-groups">${pop.groups.map((g) => `<li><div class="pop-g"><b>${esc(g.icon)} ${esc(g.name)}</b> <span class="muted small">${int(Math.round(g.share * 100))} % der Wähler</span>
+      <span class="pop-m ${g.mood >= 57 ? 'up' : g.mood <= 43 ? 'down' : ''}">${int(g.mood)} · ${moodWord(g.mood)}${g.trend ? ` <span class="small">${g.trend > 0 ? '▲' : '▼'}${int(Math.abs(g.trend))}</span>` : ''}</span></div>
+      ${meter(g.mood / 100, { label: `Stimmung ${g.name}`, cls: g.mood >= 57 ? 'ok' : g.mood <= 35 ? 'hi' : 'mid' })}
+      ${g.reasons.length ? `<p class="small muted">${g.reasons.map((r) => `${esc(r.label)} <span class="${r.amt >= 0 ? 'up' : 'down'}">${r.amt >= 0 ? '+' : '−'}${int(Math.round(Math.abs(r.amt) * 50))}</span>`).join(' · ')}</p>` : ''}</li>`).join('')}</ul>`);
+  const c = pop.climate;
+  patch($('#plClimMeta'), `${num(c, 1)} Punkte`);
+  patch($('#plClimText'), `<p class="small">${c >= 105 ? 'Die Leute geben gern Geld aus – gut für Konsum- und Autowerte.' : c <= 95 ? 'Die Leute halten ihr Geld zusammen – das drückt die Gewinne von Konsum und Automobil.' : 'Das Konsumklima ist ausgeglichen.'} Veränderungen wirken direkt auf die Gewinnerwartung dieser Branchen.</p>`);
+  paint($('#plClim'), lineChart([{ name: 'Konsumklima', color: 'var(--accent)', points: (pop.climateHist ?? []).map((x) => ({ x: x.day, y: x.v })) }], { yFmt: (v) => num(v, 0), xFmt: (d) => `Tag ${d}`, hlines: [{ y: 100, label: '100' }], empty: 'Verlauf ab dem nächsten Handelstag', hoverFmt: (p) => `Tag ${p.x}: ${num(p.y, 1)}` }));
+  const L = pop.lastLaw;
+  patch($('#plLastLaw'), L ? `<p><b>${esc(L.title)}</b> <span class="muted small">Handelstag ${int(L.day)} · Einschätzung ${L.by === 'llm' ? 'mit Sprachmodell' : 'nach Regeln'}</span></p>
+    ${impactBars(L.groups)}${L.reason ? `<p class="small">${esc(L.reason)}</p>` : ''}
+    ${(L.voices ?? []).map((v) => `<blockquote class="pop-voice">„${esc(v.text)}“<small class="block muted">– ${esc(v.who)}</small></blockquote>`).join('')}` : '<p class="muted">Noch kein Gesetz beschlossen.</p>');
+  const ev = pop.events ?? [];
+  const ICON = { strike: '✊', protest: '📢', concession: '🤝', strikeEnd: '✅', boom: '🎉' };
+  patch($('#plEvents'), `${pop.strikes?.length ? `<p class="small"><b>Laufende Streiks:</b> ${pop.strikes.map((s) => `${esc(s.name)} (bis Tag ${int(s.until)})`).join(', ')}</p>` : ''}
+    ${ev.length ? `<ul class="plain">${ev.map((e) => `<li>${ICON[e.kind] ?? '•'} ${esc(e.title)} <span class="muted small">Tag ${int(e.day)}</span></li>`).join('')}</ul>` : '<p class="muted">Ruhig im Land – keine Proteste.</p>'}
+    <p class="small muted">Sinkt die Stimmung einer Gruppe stark, kommt es zu Protesten; Beschäftigte streiken (Kursdruck in der Branche bis zur Einigung). Wiederholte Proteste zwingen die Regierung zu Zugeständnissen, die den Haushalt belasten.</p>`);
 }
 
 // ================================================================ Vorlagen
@@ -503,7 +545,8 @@ export function initPolitics() {
   document.addEventListener('submit', onSubmit);
   document.addEventListener('input', onInput);
   document.addEventListener('change', onInput);
-  sub('parliament government profile', () => { if (S.view === 'parlament') render(); });
+  sub('parliament government profile population', () => { if (S.view === 'parlament') render(); });
+  on('population', (m) => { S.population = m.population; changed('population'); });
   // Stufenwechsel ohne Broadcast abfangen: fällige Stufen neu laden
   let lastRefresh = 0;
   setInterval(() => {
@@ -524,7 +567,8 @@ async function refresh() {
 export async function showParliament() {
   render();
   try {
-    const [pa, gv] = await Promise.all([request('parliament'), loggedIn() || !loadedGov || !S.government ? request('government') : null]);
+    const [pa, gv, pop] = await Promise.all([request('parliament'), loggedIn() || !loadedGov || !S.government ? request('government') : null, request('population').catch(() => null)]);
+    if (pop?.population) { S.population = pop.population; changed('population'); }
     mergeParliament(pa.parliament, true);
     if (gv) { loadedGov = true; mergeGovernment(gv.government, true); }
   } catch { /* egal */ }

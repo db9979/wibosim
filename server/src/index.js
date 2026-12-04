@@ -85,6 +85,7 @@ function startNews() {
   feed?.stop();
   llm = makeLlm();
   game.rivals.mind.setLlm(llm);
+  game.pop.setLlm(llm);
   if (!settings.news.enabled || !settings.news.feeds.length) return;
   feed = new NewsFeed({ feeds: settings.news.feeds, intervalMs: settings.news.intervalMin * 60_000, onNews: (n) => game.addNews(n), llm });
   feed.start();
@@ -197,7 +198,7 @@ setInterval(() => { const now = Date.now(); for (const [k, b] of playerBuckets) 
 /** Nur lesende Aktionen – alle anderen sind gegen doppelte Zustellung derselben reqId geschützt */
 const READ_ONLY = new Set(['portfolio', 'journal', 'company', 'curve', 'candles', 'calendar', 'briefing', 'leaderboard', 'regulator',
   'parliament', 'government', 'battles', 'liveBattles', 'quests', 'league', 'inbox', 'profile', 'friends', 'comments', 'clans', 'clan',
-  'tournaments', 'me', 'ipoList', 'agmList', 'predictList', 'plan', 'analyses']);
+  'tournaments', 'me', 'ipoList', 'agmList', 'predictList', 'plan', 'analyses', 'population']);
 const REPLAY_KEEP = 100;
 const MAX_CONN_PER_PLAYER = 10;
 /** @type {Record<string, (p: any, m: any) => any>} */
@@ -225,6 +226,7 @@ const ACTIONS = {
   watch: (p, m) => game.after.toggleWatch(need(p), String(m.symbol ?? '')),
   alertAdd: (p, m) => game.after.addAlert(need(p), { symbol: m.symbol, price: m.price }),
   alertDel: (p, m) => game.after.delAlert(need(p), m.id),
+  population: () => ({ population: game.pop.view() }),
   analyses: (p, m) => ({ analyses: game.analyses.view(m.symbol ? String(m.symbol) : null, p) }),
   analysisPost: (p, m) => ({ analysis: game.analyses.post(need(p), { symbol: String(m.symbol ?? ''), dir: m.dir, target: m.target, text: m.text }) }),
   analysisLike: (p, m) => ({ analysis: game.analyses.like(need(p), m.id) }),

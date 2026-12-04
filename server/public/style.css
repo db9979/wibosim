@@ -716,3 +716,23 @@ span.tip-opt { cursor: default; }
 /* ===== Menschen-Bestätigung ===== */
 .hc-area { position: relative; height: 160px; margin: 12px 0; border: 1px dashed var(--line); border-radius: 8px; }
 .hc-btn { position: absolute; }
+
+/* ===== Bevölkerung ===== */
+.pop-groups { display: grid; gap: 10px; }
+.pop-g { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; justify-content: space-between; margin-bottom: 4px; }
+.pop-m { font-variant-numeric: tabular-nums; font-weight: 600; }
+.pop-m.up, .pop-imp .up { color: var(--up); }
+.pop-m.down, .pop-imp .down { color: var(--down); }
+.pop-imp { display: grid; gap: 4px; margin: 6px 0; }
+.pop-imp li { display: grid; grid-template-columns: 140px 1fr 90px; gap: 8px; align-items: center; font-size: .92em; }
+.pop-bar { position: relative; height: 10px; border-radius: 5px; background: rgba(127, 127, 127, .12); }
+.pop-bar::after { content: ''; position: absolute; left: 50%; top: -2px; bottom: -2px; border-left: 1px solid var(--line); }
+.pop-bar > span { position: absolute; top: 0; bottom: 0; border-radius: 5px; }
+.pop-bar > .up { background: var(--up); }
+.pop-bar > .down { background: var(--down); }
+.pop-voice { margin: 8px 0; padding: 6px 10px; border-left: 3px solid var(--accent); background: rgba(127, 127, 127, .06); border-radius: 6px; font-style: italic; }
+.pop-voice small { font-style: normal; }
+@media (max-width: 600px) { .pop-imp li { grid-template-columns: 110px 1fr; } .pop-imp li > span:last-child { display: none; } }
+.pop-groups, .pop-imp { list-style: none; padding-left: 0; margin-left: 0; }
+.pop-imp li { grid-template-columns: 140px 1fr 110px; }
+.pop-imp li > span:last-child { white-space: nowrap; }

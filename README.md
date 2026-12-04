@@ -48,6 +48,11 @@ Standardmäßig läuft das Spiel **in Echtzeit zu echten Börsenzeiten**: Man ka
   (5-%-Hürde, 200 Sitze), Koalitionsbildung mit Koalitionsvertrag, Ministerien. Spieler treten Parteien bei oder gründen
   eigene, bringen **eigene Gesetzesvorlagen** mit Mitzeichnern ein, spenden ins öffentliche **Lobbyregister** und
   stimmen über Misstrauensvoten ab. Wer ein Ministerium leitet, darf Aktien der zuständigen Branchen nur abbauen.
+- **Bevölkerung**: fünf Gruppen (Beschäftigte, Rentner, Unternehmen, junge Leute, Land) reagieren auf Arbeitslosigkeit,
+  Inflation, Wachstum, Haushaltskrisen und jedes beschlossene Gesetz (mit Gewöhnung; Aufhebungen wirken spiegelbildlich).
+  Ihre Stimmung bewegt die Umfragen, das **Konsumklima** (Konsum- und Autowerte) und führt bei Unmut zu **Protesten
+  und Streiks** bis hin zu Zugeständnissen der Regierung. „Wer gewinnt, wer verliert?“ schon während der Abstimmung,
+  Bürgerstimmen in den Nachrichten; optional schätzt ein Sprachmodell Spielervorlagen ein und formuliert die Stimmen.
 - **Staatshaushalt**: Schulden, Defizit, Rating und Risikoaufschlag; Gesetze kosten Geld, Haushaltskrisen bewegen Anleihen.
 - **Szenario-Saisons**: Zinswende, KI-Blase, Energiekrise, Rezession, Schuldenkrise (Admin-Menü).
 
@@ -329,6 +334,7 @@ server/src/
   newsanalysis.js   Auswertung von Meldungen (Regelwerk, optional Sprachmodell)
   version.js        Version, Build, Update-Prüfung · changelog.js  Änderungsprotokoll für Spieler
   causes.js         „Warum bewegt sich der Kurs?“ – Ursachen der Bewertungsänderungen
+  population.js     Bevölkerung: Stimmung der Gruppen, Konsumklima, Proteste, Bürgerstimmen
   botguard.js       Bot-Erkennung (Signale, Punkte, Menschen-Bestätigung)
   bugreport.js      Fehlerberichte (Speicherung, Schwärzung, E-Mail an Admins)
   bots.js, accounts.js, achievements.js, mailer.js, reports.js, settings.js, migrate.js

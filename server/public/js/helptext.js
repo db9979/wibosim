@@ -137,6 +137,27 @@ export const CARD_HELP = {
     effect: 'Kommt die Vorlage zur Abstimmung, preist der Markt sie wie jedes Gesetz ein. Wer gleichzeitig auf das Ergebnis wettet, riskiert ein Verfahren der Börsenaufsicht.',
     tip: 'Rechtlich heikle Vorlagen können vom Verfassungsgericht gekippt werden.',
   },
+  bevoelkerung: {
+    match: ['Stimmung im Land', 'Letztes Gesetz: Reaktionen', 'Wer gewinnt, wer verliert?'], title: 'Stimmung der Bevölkerung', chapter: 'politik', terms: ['Bevölkerungsgruppe', 'Konsumklima', 'Streik'],
+    what: 'Fünf Bevölkerungsgruppen – Beschäftigte, Rentner, Unternehmen, junge Leute und Landbevölkerung – sind mehr oder weniger zufrieden. Ihre Stimmung folgt der Wirtschaftslage und den Gesetzen.',
+    how: ['Arbeitslosigkeit, Inflation, Wachstum und Haushaltskrisen wirken je nach Gruppe unterschiedlich stark.', 'Jedes beschlossene Gesetz bringt Gewinner und Verlierer. Die Reaktion klingt mit der Zeit ab (Gewöhnung, Halbwertszeit etwa 12 Handelstage).', 'Wird ein Gesetz aufgehoben, reagieren die Gruppen spiegelbildlich.', '„Wer gewinnt, wer verliert?“ zeigt das schon während der Abstimmung.'],
+    effect: 'Zufriedene Gruppen stärken die Regierungsparteien in den Umfragen, unzufriedene treiben ihre Wähler zur Opposition – das kann Wahlen kippen und Misstrauensvoten auslösen. Die Gesamtstimmung ergibt das Konsumklima, das die Gewinne von Konsum- und Autowerten bewegt.',
+    tip: 'Ein Gesetz, das den Markt freut, kann die Wähler verärgern – und über die nächste Wahl wieder gekippt werden. Achte auf beide Seiten.',
+  },
+  konsumklima: {
+    match: ['Konsumklima'], title: 'Konsumklima', chapter: 'politik', terms: ['Konsumklima', 'Bevölkerungsgruppe'],
+    what: 'Wie gern die Menschen in Wiborien Geld ausgeben – berechnet aus der Stimmung aller Gruppen, gewichtet nach ihrem Anteil (100 = neutral).',
+    how: ['Steigt die Stimmung, steigt das Konsumklima und umgekehrt.', 'Der Verlauf zeigt die letzten 60 Handelstage.'],
+    effect: 'Jede Veränderung verschiebt die Gewinnerwartung von Konsumwerten (stark) und Autowerten (schwächer). Unter „Warum bewegt sich der Kurs?“ steht dann „Konsumklima“.',
+    tip: 'Ein populäres Entlastungsgesetz kann Konsumaktien doppelt helfen: direkt über die Gewinne und indirekt über bessere Stimmung.',
+  },
+  proteste: {
+    match: ['Proteste, Streiks'], title: 'Proteste, Streiks & Zugeständnisse', chapter: 'politik', terms: ['Streik', 'Bevölkerungsgruppe'],
+    what: 'Fällt die Stimmung einer Gruppe tief (unter etwa 25 von 100), gehen die Leute auf die Straße.',
+    how: ['Beschäftigte streiken in einer Branche – oft in der, die ein Gesetz zuletzt getroffen hat. Nach ein bis drei Tagen folgt eine Tarifeinigung.', 'Mittelstand und Landwirte protestieren mit Investitionsstopp-Drohungen bzw. Traktorblockaden; Rentner und junge Leute demonstrieren.', 'Protestiert eine Gruppe binnen zehn Tagen zweimal, lenkt die Regierung ein.'],
+    effect: 'Streiks drücken die Aktien der Branche, bis die Einigung kommt – dann erholen sie sich. Zugeständnisse beruhigen die Gruppe, belasten aber den Staatshaushalt (Defizit, Risikoaufschlag).',
+    tip: 'Ein Streik ist vorübergehend: Wer günstig kauft, profitiert oft von der Einigung – solange sich die Lage nicht weiter verschlechtert.',
+  },
   umfragen: {
     match: ['Umfragen'], title: 'Umfragen', chapter: 'politik', terms: ['Sperrklausel', 'Koalition'],
     what: 'Wie die Parteien in Wiborien gerade stehen – veröffentlicht von fiktiven Instituten.',
@@ -226,6 +247,9 @@ export const CARD_HELP = {
 // ================================================================ Glossar: kurz (Tooltip), lang, Beispiel, Wirkung, verwandt
 // Begriffe, die es schon in ui.js gibt, bekommen hier die ausführliche Fassung; neue Begriffe auch den Kurztext.
 export const TERMS = {
+  Bevölkerungsgruppe: { short: 'Teil der Wählerschaft mit eigenen Interessen', long: 'WiBoSim teilt die Bevölkerung in fünf Gruppen: Beschäftigte (42 %), Rentner (24 %), Selbstständige & Unternehmen (10 %), junge Leute (12 %) und Landbevölkerung (12 %). Jede Gruppe achtet auf andere Dinge und neigt anderen Parteien zu.', example: 'Ein höherer Mindestlohn freut Beschäftigte und junge Leute, ärgert aber Unternehmen. Ein höherer CO₂-Preis trifft vor allem das Land.', effect: 'Die Stimmung der Gruppen bewegt Umfragen, Konsumklima und – wenn sie kippt – Proteste und Streiks.', see: ['Konsumklima', 'Streik', 'Koalition'] },
+  Konsumklima: { short: 'Kauflaune der Bevölkerung, 100 = neutral', long: 'Das Konsumklima fasst die Stimmung aller Bevölkerungsgruppen zusammen, gewichtet nach ihrem Anteil. Über 100 geben die Leute gern Geld aus, unter 100 sparen sie.', example: 'Nach einer Mehrwertsteuer-Senkung steigt die Stimmung, das Konsumklima klettert von 100 auf 104.', effect: 'Veränderungen des Konsumklimas verschieben den inneren Wert von Konsumwerten (stark) und Autowerten (schwächer).', see: ['Bevölkerungsgruppe', 'Innerer Wert'] },
+  Streik: { short: 'Arbeitsniederlegung – drückt die Branche bis zur Einigung', long: 'Sind die Beschäftigten sehr unzufrieden, rufen Gewerkschaften zu Warnstreiks in einer Branche auf. Nach ein bis drei Handelstagen folgt eine Tarifeinigung.', example: 'Nach einer Sonderabgabe auf die Industrie streiken die Werke: Industrieaktien verlieren 1–2 %, nach der Einigung erholen sie sich.', effect: 'Vorübergehender Kursdruck in der bestreikten Branche. Wiederholte Proteste zwingen die Regierung zu Zugeständnissen, die den Haushalt belasten.', see: ['Bevölkerungsgruppe', 'Konsumklima'] },
   Limit: { long: 'Mit einer Limit-Order bestimmst du den schlechtesten Preis: beim Kauf den Höchstpreis, beim Verkauf den Mindestpreis. Ist das Limit sofort erreichbar, wird ausgeführt; sonst liegt die Order im Orderbuch, bis jemand zu deinem Preis handelt – oder sie verfällt.', example: 'Brief 50,20 €, du kaufst mit Limit 50,00 €: Deine Order liegt im Buch. Fällt der Brief auf 50,00 €, wirst du ausgeführt.', effect: 'Ruhende Limit-Orders sind Maker und zahlen 0,04 % statt 0,05 % Gebühr. Sie schützen vor Ausreißerpreisen bei dünnem Buch.', see: ['Market', 'Orderbuch', 'Maker/Taker'] },
   Market: { long: 'Eine Market-Order wird sofort gegen die besten verfügbaren Gegenorders ausgeführt. Ist das Buch dünn, „frisst“ sie sich durch mehrere Preisstufen.', example: '1.000 Stück kaufen, im Buch liegen 300 zu 50,00 € und 700 zu 50,40 €: Durchschnittspreis 50,28 €.', effect: 'Große Market-Orders verschieben den Kurs (Market Impact), der danach teilweise wieder zurückläuft.', see: ['Limit', 'Spread', 'Orderbuch'] },
   Spread: { long: 'Der Spread ist der Abstand zwischen dem höchsten Kaufgebot (Geld) und dem niedrigsten Verkaufsangebot (Brief). Wer sofort kauft und sofort wieder verkauft, verliert genau den Spread.', example: 'Geld 99,80 €, Brief 100,00 €: Spread 0,20 € = 0,2 %.', effect: 'Nach Nachrichten, bei Volatilität und im Abendhandel ist der Spread weiter – Handeln wird teurer.', see: ['Orderbuch', 'Market Maker', 'Abendhandel'] },
@@ -337,6 +361,7 @@ export const MANUAL = [
       'Gesetze treten nach 2 Handelstagen in Kraft und verändern Gewinne ganzer Branchen und die Konjunktur. Bereits während der Abstimmung preist der Markt die Wahrscheinlichkeit ein (<b>Markterwartung</b>). Im Echtzeitbetrieb enden Abstimmungen abends um 20 Uhr.',
       'Zur Saisonmitte wird <b>gewählt</b>. Im Wahlkampf gibt es mehr Umfragen, am Wochenende Kundgebungen, kurz vor der Wahl ein <b>TV-Duell</b>. Die neue Regierung bestimmt die Gesetze der zweiten Saisonhälfte.',
       'Der <b>Staatshaushalt</b> hängt an Konjunktur, Zinsen und teuren Gesetzen. Hohe Defizite erhöhen den Risikoaufschlag, verschlechtern das Rating und belasten Anleihen.',
+      'Die <b>Bevölkerung</b> reagiert mit: Fünf Gruppen (Beschäftigte, Rentner, Unternehmen, junge Leute, Land) werden durch Gesetze und Wirtschaftslage zufriedener oder unzufriedener. Das bewegt die <b>Umfragen</b>, das <b>Konsumklima</b> (Konsum- und Autowerte) und kann zu <b>Protesten und Streiks</b> führen. Unter Politik → Bevölkerung siehst du, wer gewinnt und wer verliert.',
     ],
     chain: [
       { t: 'Gesetzentwurf', d: 'z. B. Subvention für Windkraft' },

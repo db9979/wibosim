@@ -391,6 +391,7 @@ export class Politics {
     });
     if (rec) delete this.inForce[key];
     else this.inForce[key] = { key, billId: e.bill.id, title: e.bill.title, axis: e.bill.axis, since: this.g.clock.now(), day: inForceDay, effects: { ...e.bill.effects }, applied, macro: { ...(e.bill.macro ?? {}) }, cost: e.bill.cost ?? 0 };
+    try { this.g.pop?.onLaw(e.bill); } catch (err) { console.warn('[bevoelkerung]', err.message); }
     this.laws.push({ billId: e.bill.id, title: e.bill.title, passedAt: this.g.clock.now(), inForceDay, applied: false, macro: e.bill.macro, cost: e.bill.cost ?? 0, effects: applied });
     const coal = this.gov?.coalition;
     if (coal?.agenda.includes(e.bill.id)) (coal.done ??= []).push(e.bill.id);

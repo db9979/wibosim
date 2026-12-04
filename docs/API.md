@@ -338,3 +338,15 @@ Gruppe „KI-Auswertung“: `news.llmEnabled`, `news.llmUrl` (OpenAI-kompatibel,
   `POST /api/admin/bots/:id {action: 'botOk'|'botWatch'|'botReset'}` (im Audit-Log).
 - Einstellungen (Gruppe „Bot-Erkennung“): `botDetect` (`BOT_DETECT=off`), `botAction` (`BOT_ACTION`: melden|pruefen|bremsen|pausieren),
   `botThreshold`, `botBurst`, `botPerMin`, `botSlowPerMin`. Zustand je Spieler in `player.bot` und `player.botOk`.
+
+## Bevölkerung
+
+- Client → Server `population` → `{population}`; Server → Client `population {population}` (täglich und nach Einschätzungen des Sprachmodells).
+- **population**: `{on, groups[{id, name, icon, share, desc, mood (0–100), trend, reasons[{label, amt}]}], climate (Index, 100 = neutral),
+  climateHist[{day, v}], events[{id, day, ts, kind: 'protest'|'strike'|'strikeEnd'|'concession'|'boom', group, sector?, title}],
+  strikes[{sector, name, until}], lastLaw {title, day, groups{arbeit, rente, unter, jung, land: −0,35…+0,35}, reason, by: 'regeln'|'llm', voices[{group, who, text}]},
+  preview {title, groups} (laufende Abstimmung), llm}`.
+- Nachrichten mit Quelle „Bürgerstimmen“ bzw. „Wiborien Aktuell“ (ohne Nachrichtenwirkung; Streiks und Konsumklima wirken direkt,
+  Ursachen „Konsumklima …“, „Streik: …“ in `company.causes`).
+- Einstellungen (Gruppe „Bevölkerung“): `popEnabled` (`POPULATION=off`), `popStrength`, `popProtests`, `popLlm`, `popLlmPerHour` (`POP_LLM_PER_HOUR`).
+  Zustand `meta.pop`.

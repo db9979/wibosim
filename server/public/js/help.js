@@ -132,7 +132,7 @@ export const showHandbook = () => renderHandbook();
 
 // ---------------------------------------------------------------- „Neu für dich“ beim ersten Kontakt
 const SEEN_KEY = 'helpSeen';
-const seen = new Set(store.get(SEEN_KEY, []));
+const seen = new Set((() => { const v = store.get(SEEN_KEY, []); return Array.isArray(v) ? v : []; })());
 /** Einmaliger Hinweis zu einer Funktion (key = Hilfe-Schlüssel oder Begriff) */
 export function firstTime(id, title, text, { help, term } = {}) {
   if (seen.has(id) || document.querySelector('.tour')) return;

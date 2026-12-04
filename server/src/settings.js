@@ -138,6 +138,11 @@ const GAME_SCHEMA = {
   rivalsActivity:  [1, { group: 'Rivalen', label: 'Aktivität (1 = normal, 2 = doppelt so oft)', unit: '×', min: 0.2, max: 5 }],
   rivalsLlm:       [true, { group: 'Rivalen', label: 'Sprachmodell nutzen (Lagebild, Kommentare, Abstimmungen) – braucht die KI-Auswertung' }],
   rivalsLlmPerHour: [num('RIVALS_LLM_PER_HOUR', 60), { group: 'Rivalen', label: 'Höchstens so viele Anfragen ans Sprachmodell', unit: 'je Std.', min: 0, max: 2000 }],
+  popEnabled:      [process.env.POPULATION !== 'off', { group: 'Bevölkerung', label: 'Stimmung der Bevölkerung (reagiert auf Wirtschaft und Gesetze)' }],
+  popStrength:     [1, { group: 'Bevölkerung', label: 'Stärke der Wirkung (Umfragen, Konsumklima, Proteste)', unit: '×', min: 0, max: 3 }],
+  popProtests:     [true, { group: 'Bevölkerung', label: 'Proteste, Streiks und Zugeständnisse der Regierung' }],
+  popLlm:          [true, { group: 'Bevölkerung', label: 'Sprachmodell: Wirkung von Spielervorlagen einschätzen, Bürgerstimmen formulieren – braucht die KI-Auswertung' }],
+  popLlmPerHour:   [num('POP_LLM_PER_HOUR', 20), { group: 'Bevölkerung', label: 'Höchstens so viele Anfragen ans Sprachmodell', unit: 'je Std.', min: 0, max: 500 }],
   rivalsLlmViewMin: [num('RIVALS_LLM_VIEW_MIN', 45), { group: 'Rivalen', label: 'Lagebild je Rivale neu einschätzen alle', unit: 'min', min: 5, max: 1440 }],
 };
 

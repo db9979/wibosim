@@ -3,6 +3,17 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.15.0', date: '2026-12-04', title: 'Die Bevölkerung reagiert',
+    items: [
+      { type: 'neu', text: 'Stimmung im Land: Beschäftigte, Rentner, Unternehmen, junge Leute und Landbevölkerung reagieren auf Jobs, Preise, Wachstum – und auf jedes Gesetz. Unter Politik → Bevölkerung siehst du, wie zufrieden jede Gruppe ist und warum.' },
+      { type: 'neu', text: '„Wer gewinnt, wer verliert?“: Schon während einer Abstimmung zeigt das Spiel, welche Gruppen ein Gesetz freut oder ärgert. Nach dem Beschluss gibt es Bürgerstimmen in den Nachrichten.' },
+      { type: 'neu', text: 'Die Stimmung bewegt die Umfragen: Zufriedene Wähler stärken die Regierung, unzufriedene laufen zur Opposition über – das kann Wahlen und Misstrauensvoten entscheiden.' },
+      { type: 'neu', text: 'Konsumklima: Die Kauflaune der Bevölkerung wirkt auf die Gewinne von Konsum- und Autowerten.' },
+      { type: 'neu', text: 'Proteste und Streiks: Kippt die Stimmung, gehen Gruppen auf die Straße. Streiks drücken eine Branche bis zur Tarifeinigung, wiederholte Proteste zwingen die Regierung zu Zugeständnissen, die den Haushalt belasten.' },
+      { type: 'neu', text: 'Mit eingerichtetem Sprachmodell schätzt das Spiel bei Spielervorlagen genauer ein, wen sie treffen, und formuliert die Bürgerstimmen – begrenzt und gemischt mit festen Regeln.' },
+    ],
+  },
+  {
     version: '0.14.0', date: '2026-12-03', title: 'Alles erklärt: Hilfe, Handbuch und Fehlermeldungen',
     items: [
       { type: 'neu', text: 'Hilfe-„?“ an jeder Karte: Worum geht’s, so funktioniert’s, Wirkung im Spiel und ein Tipp – dazu die passenden Fachbegriffe zum Antippen.' },
