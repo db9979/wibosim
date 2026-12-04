@@ -3,6 +3,15 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.36.1', date: '2026-12-04', title: 'Index-Verlauf mit Datum und aktuellem Stand',
+    items: [
+      { type: 'fix', text: 'Der Verlauf der Aktienindizes zeigt auf der Zeitachse jetzt Datumsangaben statt fortlaufender Handelstage („Tag 1 … Tag 254“); im Turbo-Modus bleiben Handelstage.' },
+      { type: 'besser', text: 'Der aktuelle Indexstand ist am rechten Ende als Punkt mit Wert markiert, der laufende Handelstag ist als „Heute“ beschriftet und bewegt sich live mit.' },
+      { type: 'fix', text: 'Die letzte Beschriftung der Zeitachse wird nicht mehr am Rand abgeschnitten (betrifft alle Liniendiagramme).' },
+      { type: 'besser', text: 'Beim Antippen des Verlaufs erscheinen Wochentag und Datum; auch „Letzte Wechsel“ nennt das Datum.' },
+    ],
+  },
+  {
     version: '0.36.0', date: '2026-12-04', title: 'Bilder vom ersten Besuch bis zur Hilfe',
     items: [
       { type: 'besser', text: 'Die Startseite zeigt ihre drei Stärken mit eigenen Bildern (Kerzenchart, Parlament, Pokal), die Anmeldung einen Aktenkoffer, Begrüßung und Einladung haben ein Bild, und der erste Schritt der Einführung zeigt den Doktorhut.' },

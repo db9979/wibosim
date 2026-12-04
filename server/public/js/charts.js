@@ -277,7 +277,7 @@ export function paint(canvas, fn) {
 
 /**
  * XY-Linien: series [{name, color, dash?, points [{x, y}]}]
- * opt: {yFmt, xFmt, xTicks [x], xScale (x→x'), hlines [{y, label, color}], marks [{x, y, label, color}], yMin, yMax, legend, empty}
+ * opt: {yFmt, xFmt, xTicks [x], xScale (x→x'), hlines [{y, label, color}], marks [{x, y, label, color}], endLabel (Wert am Linienende), minSpanRel, yMin, yMax, legend, empty}
  */
 export function lineChart(series, opt = {}) {
   return (ctx, w, h, col, hover) => {
@@ -291,6 +291,8 @@ export function lineChart(series, opt = {}) {
     if (opt.yMin !== undefined) lo = Math.min(lo, opt.yMin);
     if (opt.yMax !== undefined) hi = Math.max(hi, opt.yMax);
     if (hi - lo < 1e-6) { hi += 0.5; lo -= 0.5; }
+    // Mindestspanne relativ zum Wert (z. B. Indizes: sonst zeigt die Achse winzige Schwankungen mit lauter gleichen Zahlen)
+    if (opt.minSpanRel && hi - lo < Math.abs(hi + lo) / 2 * opt.minSpanRel) { const m = (hi + lo) / 2, s = Math.abs(m) * opt.minSpanRel / 2; hi = m + s; lo = m - s; }
     const pad = (hi - lo) * 0.08; hi += pad; lo -= pad;
     const x0 = Math.min(...pts.map((p) => xs(p.x))), x1 = Math.max(...pts.map((p) => xs(p.x)));
     const X = (x) => axisW + (x1 === x0 ? plotW / 2 : ((xs(x) - x0) / (x1 - x0)) * plotW);
@@ -307,7 +309,8 @@ export function lineChart(series, opt = {}) {
     ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
     const xFmt = opt.xFmt ?? ((x) => String(x));
     const ticks = opt.xTicks ?? [pts[0].x, pts[pts.length - 1].x];
-    for (const t of ticks) ctx.fillText(xFmt(t), Math.min(w - 20, Math.max(axisW + 14, X(t))), h - 4);
+    // Achsenbeschriftung nie abschneiden: Text komplett innerhalb der Zeichenfläche halten
+    for (const t of ticks) { const s = xFmt(t), tw = ctx.measureText(s).width; ctx.fillText(s, Math.min(w - 2 - tw / 2, Math.max(axisW + tw / 2, X(t))), h - 4); }
     for (const l of opt.hlines ?? []) {
       const yy = Math.round(Y(l.y)) + 0.5;
       const lc = paintColor(l.color, col.text);
@@ -339,6 +342,22 @@ export function lineChart(series, opt = {}) {
       const ty = yy - 2 < padT + 12 ? yy + 14 : yy - 2;
       ctx.fillStyle = col.bg; ctx.fillRect(axisW + plotW - tw - 6, ty - 13, tw + 6, 14);
       ctx.fillStyle = paintColor(l.color, col.text); ctx.fillText(l.label, axisW + plotW - 3, ty);
+    }
+    // Aktueller Wert: Punkt am Linienende mit Beschriftung
+    if (opt.endLabel && series[0]?.points.length) {
+      const p = series[0].points[series[0].points.length - 1];
+      const xx = X(p.x), yy = Y(p.y);
+      const c = paintColor(series[0].color, col.accent);
+      ctx.fillStyle = c; ctx.strokeStyle = col.bg; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(xx, yy, 4.5, 0, 7); ctx.fill(); ctx.stroke(); ctx.lineWidth = 1;
+      ctx.font = '600 12px system-ui, sans-serif';
+      const tw = ctx.measureText(opt.endLabel).width;
+      const bx = Math.max(axisW + 2, Math.min(xx - tw - 18, w - tw - 14)), by = yy - 12 < padT + 10 ? yy + 12 : yy - 12;
+      ctx.fillStyle = col.bg; ctx.fillRect(bx, by - 9, tw + 10, 18);
+      ctx.fillStyle = c; ctx.globalAlpha = 0.25; ctx.fillRect(bx, by - 9, tw + 10, 18); ctx.globalAlpha = 1;
+      ctx.fillStyle = col.fg; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText(opt.endLabel, bx + 5, by + 0.5);
+      ctx.font = '12px system-ui, sans-serif';
     }
     for (const m of opt.marks ?? []) {
       const xx = X(m.x), yy = Y(m.y);

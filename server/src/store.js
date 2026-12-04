@@ -162,6 +162,9 @@ export class Store {
     return this.db.prepare('SELECT day, ts, o, h, l, c, v FROM daily_bars WHERE symbol = ? ORDER BY day DESC LIMIT ?').all(symbol, limit).reverse();
   }
 
+  /** Zeitpunkt je Handelstag (erster gespeicherter Tagesbalken) – für Datumsachsen */
+  dayTimes() { return this.db.prepare('SELECT day, MIN(ts) AS ts FROM daily_bars GROUP BY day').all(); }
+
   /** Tagesbalken ab einem Handelstag (für Zeiträume, ohne Mengenbegrenzung) */
   dailyBarsFrom(symbol, fromDay = 0) {
     return this.db.prepare('SELECT day, ts, o, h, l, c, v FROM daily_bars WHERE symbol = ? AND day >= ? ORDER BY day').all(symbol, fromDay);

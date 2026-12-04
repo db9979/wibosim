@@ -34,7 +34,7 @@ function indicesHtml() {
     ${d ? `<h3 class="h4">${esc(d.name)} <span class="muted small">${num(live?.value ?? d.value, 2)} ${chg(live?.change ?? d.change ?? 0)}</span></h3>
       <p class="small">${esc(d.desc ?? '')}${d.nextReviewIn !== null && d.nextReviewIn !== undefined ? ` Nächste ${gl('Indexüberprüfung')} in ${int(d.nextReviewIn)} ${d.nextReviewIn === 1 ? 'Handelstag' : 'Handelstagen'}.` : ''}</p>
       <div class="chart-wrap mini"><canvas id="idxChart" role="img" aria-label="Verlauf ${esc(d.name)} (Tagesschlusskurse)"></canvas></div>
-      ${d.changes?.length && d.id !== 'WIBO10' ? `<p class="small muted">Letzte Wechsel: ${d.changes.map((c) => `Tag ${int(c.day)}: ${[...c.up.map((s) => `${esc(s)} in den WIBO-Mid`), ...c.down.map((s) => `${esc(s)} in den WIBO-Small`)].join(', ')}`).join(' · ')}</p>` : ''}
+      ${d.changes?.length && d.id !== 'WIBO10' ? `<p class="small muted">Letzte Wechsel: ${d.changes.map((c) => `${idxDate(d, c.day) ? shortY(idxDate(d, c.day)) : `Tag ${int(c.day)}`}: ${[...c.up.map((s) => `${esc(s)} in den WIBO-Mid`), ...c.down.map((s) => `${esc(s)} in den WIBO-Small`)].join(', ')}`).join(' · ')}</p>` : ''}
       <h3 class="h4">Bestandteile (${int(d.members.length)})</h3>
       <ul class="idx-members">${d.members.map((m) => `<li><button type="button" class="linkish sym-tag" data-act="sym" data-sym="${esc(m.symbol)}">${logo(m.symbol, { size: 18 })}${esc(m.symbol)}</button><span class="muted small ellip">${esc(m.name)}</span><b class="num">${num(m.weight * 100, 1)}\u00a0%</b></li>`).join('')}</ul>`
     : '<p class="muted">Lade Index …</p>'}`;
@@ -44,11 +44,26 @@ async function loadIndex(id) {
   try { idxDet = (await request('indexDetail', { id })).index; } catch (e) { toast(e.message, 'err'); }
   if (S.view === 'news' && newsTab === 'indices') renderNews();
 }
+/** Datum je Handelstag (nur wenn das Spiel in echter Zeit läuft – im Turbo-Modus bleiben Handelstage) */
+const idxDate = (d, day) => (d?.dated ? d.hist?.find((x) => x.day === day)?.ts ?? null : null);
+const shortY = (ts) => { const t = new Date(ts); return `${String(t.getDate()).padStart(2, '0')}.${String(t.getMonth() + 1).padStart(2, '0')}.${String(t.getFullYear()).slice(2)}`; };
 function paintIndex() {
   const d = idxDet;
   if (!d || d.id !== idxSel) return;
-  paint($('#idxChart'), lineChart([{ name: d.name, points: (d.hist ?? []).map((x) => ({ x: x.day, y: x.v })) }], {
-    xFmt: (x) => `Tag ${x}`, yFmt: (v) => num(v, 0), empty: 'Verlauf entsteht mit den nächsten Handelstagen', hoverFmt: (p) => `Tag ${p.x}: ${num(p.y, 2)}`,
+  const pts = (d.hist ?? []).map((x) => ({ x: x.day, y: x.v, ts: x.ts }));
+  // Laufender Handelstag: aktueller Stand als letzter Punkt (gespeichert wird erst zum Handelsschluss)
+  const live = (S.market?.indices ?? []).find((x) => x.id === d.id)?.value;
+  const today = S.market?.day ?? d.day;
+  if (Number.isFinite(live) && today && (!pts.length || pts[pts.length - 1].x < today)) pts.push({ x: today, y: live, ts: now() });
+  else if (Number.isFinite(live) && pts.length && pts[pts.length - 1].x === today) pts[pts.length - 1].y = live;
+  const tsOf = new Map(pts.map((p) => [p.x, d.dated ? p.ts : null]));
+  const last = pts.at(-1)?.x;
+  const lbl = (x) => (x === last && x === today ? 'Heute' : tsOf.get(x) ? shortY(tsOf.get(x)) : `Tag ${x}`);
+  paint($('#idxChart'), lineChart([{ name: d.name, points: pts }], {
+    xFmt: lbl, yFmt: (v) => num(v, 0), minSpanRel: 0.01, empty: 'Verlauf entsteht mit den nächsten Handelstagen',
+    xTicks: pts.length > 2 ? [pts[0].x, pts[Math.floor(pts.length / 2)].x, last] : undefined,
+    endLabel: pts.length ? num(pts.at(-1).y, 2) : '',
+    hoverFmt: (p) => `${tsOf.get(p.x) ? `${wdDate(tsOf.get(p.x))}${String(new Date(tsOf.get(p.x)).getFullYear()).slice(2)}` : `Tag ${p.x}`}${p.x === today ? ' (heute)' : ''}: ${num(p.y, 2)}`,
   }));
 }
 

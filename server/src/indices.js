@@ -232,6 +232,16 @@ export class Indices {
     });
   }
 
+  /** Zeitpunkt eines Handelstags aus den gespeicherten Tagesbalken (zwischengespeichert je Handelstag) */
+  dayTs(day) {
+    if (this._dts?.day !== this.g.day) {
+      let rows = [];
+      try { rows = this.g.store?.dayTimes?.() ?? []; } catch { /* ohne Speicher: keine Daten */ }
+      this._dts = { day: this.g.day, map: new Map(rows.map((r) => [r.day, r.ts])) };
+    }
+    return this._dts.map.get(day) ?? null;
+  }
+
   /** Ausführliche Ansicht: Beschreibung, Bestandteile mit Gewicht, Verlauf, letzte Änderungen */
   detail(id) {
     const d = INDEX_DEFS.find((x) => x.id === id);
@@ -249,7 +259,9 @@ export class Indices {
     const q = this.g.cfg.quarterDays;
     return {
       id, name: d.name, desc: d.desc, value: v, change: v && p ? (v / p - 1) * 100 : 0, members,
-      hist: (this.st.hist[id] ?? []).map(([day, val]) => ({ day, v: val })),
+      dated: !this.g.clock?.turbo,
+      hist: (this.st.hist[id] ?? []).map(([day, val]) => ({ day, v: val, ts: this.dayTs(day) ?? (day === this.g.day ? Date.now() : null) })),
+      day: this.g.day,
       nextReviewIn: id === 'WIBO10' ? null : Math.max(0, (this.st.lastRebalanceDay ?? 0) + q - this.g.day),
       changes: (this.st.changes ?? []).slice(0, 4).map((c) => ({ day: c.day, up: c.up, down: c.down })),
     };
