@@ -137,6 +137,13 @@ export class Economy {
     const cfg = this.cfg, m = this.macro;
     const misK = (Math.LN2 / 15) * dtDays;
     const impDecay = Math.exp((-Math.LN2 * dtDays) / cfg.impactHalfLifeDays);
+    if (s.kind === 'etf') {
+      // Indexfonds: der faire Kurs ist der NAV des Korbs (etf.js) – ohne eigenes Rauschen; Market Impact klingt ab
+      s.fv = this.valueOf(s, ctx);
+      if (s.fv > 0) s.fair = s.fv;
+      s.imp = (s.imp ?? 0) * impDecay;
+      return;
+    }
     {
       // Volatilitäts-Clustering: relative Varianz kehrt zu 1 zurück (Halbwertszeit 2 Handelstage),
       // Sprünge, Nachrichten und Zahlen treiben sie nach oben; dazu fette Ränder

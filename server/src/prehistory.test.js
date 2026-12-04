@@ -128,6 +128,14 @@ test('Neu aufsetzen: ganzes Jahr simulieren, Spieler behalten, Depots zurück, S
   // Indizes und Bonitätshistorie haben Verlauf ab dem ersten Tag
   assert.ok(g.indices.detail('WIBO10').hist.length >= 240);
   assert.ok([...g.stocks.values()].some((s) => s.kind === 'stock' && (s.fund.bsHist?.length ?? 0) >= 2), 'Bilanzhistorie');
+  // ETFs haben Jahresverlauf, NAV und Kurs passen zusammen; Steuerjahr und Meldeschwellen starten frisch
+  for (const s of g.etfs.list()) {
+    assert.ok(g.chartRange(s.symbol, '1J').bars.length >= 20, `${s.symbol}: 1J-Verlauf`);
+    assert.ok(Math.abs(s.last / g.etfs.nav(s) - 1) < 0.05, `${s.symbol}: Kurs ${s.last} vs. NAV ${g.etfs.nav(s)}`);
+  }
+  for (const p of [a2, b2]) { assert.deepEqual(p.stakes, {}); assert.equal(p.tax.paid, 0); }
+  assert.equal(g.tax.active(), !!settings.game.taxEnabled, 'neue Saison: Steuer nach Einstellung');
+  assert.ok(!g.corp.offers.some((o) => o.mandatory), 'keine Pflichtangebote aus der Simulation');
   // neuer Spielstand ist gespeichert und lädt erneut
   const g2 = new Game({ store });
   assert.equal(g2.season.n, season0 + 1);

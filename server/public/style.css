@@ -1845,3 +1845,16 @@ html.splash-open, html.splash-open body { overflow: hidden; }
   .rh-list li { grid-template-columns: 1fr; }
   .rh-list .rh-why { grid-column: 1; }
 }
+
+/* ETF-Detailseite, Aktionärsstruktur */
+.etf-tbl td { vertical-align: middle; }
+.etf-tbl .etf-w { display: flex; align-items: center; gap: 8px; justify-content: flex-end; min-width: 130px; }
+.etf-tbl .etf-w .meter { flex: 1 1 70px; max-width: 110px; }
+.etf-tbl .etf-w span { min-width: 3.6em; }
+.etf-tbl .tlogo { vertical-align: middle; }
+.holders-box .holders-tbl { margin-bottom: 8px; }
+@media (max-width: 760px) {
+  .etf-tbl .etf-name { display: none; }
+  .etf-tbl .etf-w { min-width: 0; }
+  .etf-tbl .etf-w .meter { display: none; }
+}

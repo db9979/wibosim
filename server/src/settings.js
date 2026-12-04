@@ -73,6 +73,13 @@ const GAME_SCHEMA = {
   cancelFee:       [0.1, { group: 'Gebühren & Orders', label: 'Entgelt je übermäßigem Storno', unit: '€', min: 0, max: 10 }],
   maxOpenOrders:   [100, { group: 'Gebühren & Orders', label: 'Max. offene Orders je Depot', unit: 'Stück', min: 5, max: 1000 }],
   maxCondOrders:   [50, { group: 'Gebühren & Orders', label: 'Max. bedingte Orders je Spieler', unit: 'Stück', min: 1, max: 500 }],
+  // Steuern (tax.js): Einschalten wirkt ab der nächsten Saison, Ausschalten sofort
+  taxEnabled:      [process.env.TAX !== 'off', { group: 'Steuern', label: 'Abgeltungsteuer auf Kursgewinne, Dividenden und Zinsen (Einschalten wirkt ab der nächsten Saison)' }],
+  taxRate:         [0.25, { group: 'Steuern', label: 'Abgeltungsteuersatz (zzgl. 5,5 % Solidaritätszuschlag darauf)', unit: 'Anteil', min: 0, max: 0.5 }],
+  taxAllowance:    [1000, { group: 'Steuern', label: 'Sparerpauschbetrag je Saison (Steuerjahr)', unit: '€', min: 0, max: 1_000_000 }],
+  // Beteiligungen (holdings.js)
+  holdingsEnabled: [true, { group: 'Beteiligungen', label: 'Meldeschwellen 3–75 %: Stimmrechtsmitteilungen veröffentlichen' }],
+  mandatoryOffer:  [true, { group: 'Beteiligungen', label: 'Pflichtangebot ab 30 % (mit Finanzierungsnachweis)' }],
   // Leerverkauf
   shortingEnabled: [true, { group: 'Leerverkauf & Margin', label: 'Leerverkäufe erlaubt' }],
   initialMargin:   [num('INITIAL_MARGIN', 0.5), { group: 'Leerverkauf & Margin', label: 'Initial Margin', unit: 'Anteil', min: 0.1, max: 2 }],

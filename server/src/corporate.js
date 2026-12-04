@@ -31,7 +31,7 @@ export class Corporate {
 
   /** Aufschlag auf den Fundamentalwert durch laufende Angebote/Studien (Erwartungswert) */
   adjust(s, v) {
-    const o = this.offers.find((x) => x.target === s.symbol);
+    const o = this.offers.find((x) => x.target === s.symbol && !x.mandatory);   // Pflichtangebote (holdings.js) wirken nicht auf den Wert
     if (o) v = o.p * o.price + (1 - o.p) * v;
     const t = this.trials.find((x) => x.symbol === s.symbol);
     if (t) v *= t.p * (1 + t.up) + (1 - t.p) * (1 - t.down);
@@ -201,6 +201,7 @@ export class Corporate {
     qty = Math.floor(Number(qty));
     if (!(qty >= 0)) throw new Error('Ungültige Stückzahl');
     if (qty > have) throw new Error(`Du hältst nur ${have} Stück`);
+    if (o.mandatory && o.bidder === p.id) throw new Error('Du bist selbst der Bieter dieses Pflichtangebots');
     if (qty === 0) delete o.tenders[p.id]; else o.tenders[p.id] = qty;
     this.g.metaDirty = true;
     return this.offerView(o, p.id);
@@ -208,6 +209,7 @@ export class Corporate {
 
   #settleOffer(o) {
     const g = this.g;
+    if (o.mandatory) return g.holdings.settle(o);   // Pflichtangebot eines Spielers (holdings.js)
     g.causes?.set('Übernahmeangebot entschieden');
     const target = g.stocks.get(o.target), bidder = g.stocks.get(o.bidder);
     const ok = Math.random() < o.p;
@@ -253,7 +255,8 @@ export class Corporate {
   offerView(o, pid) {
     const t = this.g.stocks.get(o.target), b = this.g.stocks.get(o.bidder);
     return {
-      id: o.id, target: o.target, targetName: t.name, bidder: o.bidder, bidderName: b.name, price: o.price, premium: o.premium,
+      mandatory: !!o.mandatory, basis: o.basis ?? null, mine: !!o.mandatory && o.bidder === pid,
+      id: o.id, target: o.target, targetName: t.name, bidder: o.mandatory ? null : o.bidder, bidderName: o.mandatory ? o.bidderName : b.name, price: o.price, premium: o.premium,
       probability: o.p, endDay: o.endDay, daysLeft: o.endDay - this.g.day, authority: o.sameSector ? AUTHORITY : null,
       tenderedTotal: Object.values(o.tenders).reduce((a, x) => a + x, 0), myTender: pid ? o.tenders[pid] ?? 0 : undefined,
     };
@@ -276,7 +279,7 @@ export class Corporate {
   calendarItems(at) {
     const g = this.g;
     const out = [];
-    for (const o of this.offers) out.push({ ts: at(o.endDay - g.day), dayIn: o.endDay - g.day, kind: 'corporate', symbol: o.target, title: `Ende der Annahmefrist: ${g.stocks.get(o.bidder).name} → ${g.stocks.get(o.target).name}`, detail: `${fmt(o.price)} € je Aktie, Erfolgschance ${Math.round(o.p * 100)} %` });
+    for (const o of this.offers) out.push({ ts: at(o.endDay - g.day), dayIn: o.endDay - g.day, kind: 'corporate', symbol: o.target, title: `Ende der Annahmefrist: ${o.mandatory ? `Pflichtangebot ${o.bidderName}` : g.stocks.get(o.bidder).name} → ${g.stocks.get(o.target).name}`, detail: `${fmt(o.price)} € je Aktie${o.mandatory ? '' : `, Erfolgschance ${Math.round(o.p * 100)} %`}` });
     for (const t of this.trials) out.push({ ts: at(t.day - g.day), dayIn: t.day - g.day, kind: 'corporate', symbol: t.symbol, title: `Studienergebnis ${t.drug} (${g.stocks.get(t.symbol).name})`, detail: `Erfolgschance ${Math.round(t.p * 100)} %` });
     return out;
   }

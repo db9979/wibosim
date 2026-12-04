@@ -9,6 +9,7 @@ export const SEG_OPTIONS = [
   ['large', 'Leitindex'],
   ['mid', 'Mid Caps'],
   ['small', 'Small Caps'],
+  ['etf', 'ETFs (Indexfonds)'],
   ['other', 'Sonstige (Anleihen, Rohstoffe, Devisen, Krypto)'],
 ];
 export const SORT_OPTIONS = [
@@ -39,7 +40,8 @@ export function filterTickers(list, f = DEFAULT_FILTER, ctx = {}) {
       case 'watch': if (!watch.has(t.symbol)) return false; break;
       case 'stocks': if (!isStock(t)) return false; break;
       case 'large': case 'mid': case 'small': if (!isStock(t) || (t.seg ?? 'large') !== f.seg) return false; break;
-      case 'other': if (isStock(t)) return false; break;
+      case 'etf': if (t.kind !== 'etf') return false; break;
+      case 'other': if (isStock(t) || t.kind === 'etf') return false; break;
       default: break;
     }
     if (f.sector && t.sector !== f.sector) return false;

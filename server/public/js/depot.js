@@ -16,6 +16,31 @@ const STATUS = { open: 'offen', partial: 'teilausgeführt', queued: 'gesammelt (
 const TYPE = { limit: 'Limit', market: 'Market', stop: 'Stop-Loss', stoplimit: 'Stop-Limit', takeprofit: 'Take-Profit', trailing: 'Trailing-Stop' };
 const TIFL = { day: 'Tag', gtc: 'GTC', gtd: 'GTD', ioc: 'IOC', fok: 'FOK' };
 
+/** Steuer-Übersicht (Abgeltungsteuer): gezahlt, Töpfe, Freibetrag, latente Steuer */
+function taxHtml(p) {
+  const t = p.tax;
+  if (!t) return '';
+  const h = '<h2 class="card-h">Steuer</h2>';   // „?“ setzt help.js an die Überschrift
+  if (!t.on) {
+    const why = t.exempt === 'battle' ? 'Battle-Depots sind steuerfrei – im Duell zählt der reine Handelserfolg.'
+      : t.exempt === 'fund' ? 'Der Clan-Fonds selbst zahlt keine Steuer. Versteuert wird beim Anleger: Gibt ein Mitglied Anteile mit Gewinn zurück, wird der Gewinn in seinem Hauptdepot besteuert.'
+        : t.nextSeason ? 'Die Abgeltungsteuer ist eingeschaltet und gilt ab der nächsten Saison. In dieser Saison bleiben Gewinne steuerfrei.'
+          : 'In dieser Saison gibt es keine Steuer auf Gewinne.';
+    return `<div class="card">${h}<div class="body"><p class="muted small">${why}</p></div></div>`;
+  }
+  const rate = num(t.fullRate * 100, 3).replace(/0+$/, '').replace(/,$/, '');
+  return `<div class="card">${h}<div class="body">
+    <div class="kpis">
+      <div><small>Gezahlt (Saison)</small><b>${eur(t.paid)}</b><small>einbehalten ${eur(t.withheld)} · erstattet ${eur(t.refunded)}</small></div>
+      <div><small>${gl('Sparerpauschbetrag', 'Freibetrag')} übrig</small><b>${eur(t.allowanceLeft)}</b><small>von ${eur(t.allowance)}</small></div>
+      <div><small>Aktien-${gl('Verlustverrechnungstopf', 'Verlusttopf')}</small><b>${eur(t.stockLossPot)}</b><small>nur mit Aktiengewinnen</small></div>
+      <div><small>Allgemeiner Verlusttopf</small><b>${eur(t.generalLossPot)}</b><small>mit allen Erträgen</small></div>
+      <div><small>Latente Steuer</small><b>${eur(t.latent)}</b><small>falls du jetzt alles verkaufst</small></div>
+    </div>
+    <p class="muted small">${gl('Abgeltungsteuer')}: ${num(t.rate * 100, 0)} % plus Solidaritätszuschlag = ${rate} % auf realisierte Gewinne, Dividenden, Kupons und Hebelprodukte – direkt beim Verkauf einbehalten. Verluste später in der Saison werden mit gezahlter Steuer verrechnet und erstattet. Saldo Aktien ${eur(t.stock)} · übrige Erträge ${eur(t.other)}. Die Rangliste rechnet mit dem Depotwert nach Steuern; die latente Steuer ist nur eine Information.</p>
+  </div></div>`;
+}
+
 function render() {
   const el = $('#v-depot');
   if (!loggedIn()) { patch(el, '<div class="card page"><div class="body"><p>Bitte <button type="button" class="linkish" data-act="login">anmelden</button>, um dein Depot zu sehen. Jeder startet mit Spielgeld.</p></div></div>'); return; }
@@ -80,6 +105,7 @@ function render() {
         : `<div class="empty-cta pad"><p class="muted">Noch keine Positionen. Wähle im Markt einen Wert und kaufe deine ersten Stücke – außerhalb der Handelszeit wird die Order für die nächste Auktion gesammelt.${p.kind === 'main' ? ` Für die Rangliste brauchst du mindestens ${int(S.leaderboard?.minTrades ?? 5)} Trades.` : ''}</p>
           <div class="btn-row"><button type="button" class="btn small" data-act="view" data-view="handeln">Zum Handel</button><button type="button" class="btn ghost small" data-act="view" data-view="termine">Morgenbriefing lesen</button></div></div>`}
     </div></div>
+    ${taxHtml(p)}
     ${derivDepotHtml(p)}
     <div class="card"><h2 class="card-h">Offene Orders <span>${(p.orders?.length || p.cond?.length) ? '<button type="button" class="btn ghost small" data-act="cancelAll">Alle stornieren</button>' : ''}</span></h2><div class="body flush scroll-x">
       ${ordRows ? `<table><thead><tr><th>Wert</th><th>Seite</th><th>Typ</th><th class="num">Limit</th><th class="num">Ausgeführt</th><th>Gültig</th><th>Status</th><th><span class="sr">Aktion</span></th></tr></thead><tbody>${ordRows}</tbody></table>` : '<p class="muted pad">Keine offenen Orders.</p>'}
@@ -94,8 +120,8 @@ function journalHtml() {
   const j = S.journal;
   if (!j) return '<p class="muted">Lade Journal …</p>';
   const s = j.stats ?? {};
-  const KIND = { deriv: 'Hebelprodukt', derivExpiry: 'Fälligkeit', derivKO: 'Knock-out', derivSeason: 'Saisonende', trade: 'Trade', auction: 'Auktion', dividend: 'Dividende', fine: 'Bußgeld', borrow: 'Leihgebühr', admin: 'Spielleitung', liquidation: 'Zwangsglattstellung', fund: 'Clan-Fonds', fundfee: 'Fondsgebühr', fundclose: 'Fondsauflösung' };
-  const SIDE = { buy: '▲ Kauf', sell: '▼ Verkauf', fee: 'Gebühr', deposit: 'Einzahlung', withdraw: 'Belastung', invest: 'Fonds-Einzahlung', redeem: 'Fonds-Rückgabe' };
+  const KIND = { deriv: 'Hebelprodukt', derivExpiry: 'Fälligkeit', derivKO: 'Knock-out', derivSeason: 'Saisonende', trade: 'Trade', auction: 'Auktion', dividend: 'Dividende', fine: 'Bußgeld', borrow: 'Leihgebühr', admin: 'Spielleitung', liquidation: 'Zwangsglattstellung', fund: 'Clan-Fonds', fundfee: 'Fondsgebühr', fundclose: 'Fondsauflösung', tax: 'Steuer', tender: 'Andienung' };
+  const SIDE = { buy: '▲ Kauf', sell: '▼ Verkauf', fee: 'Gebühr', deposit: 'Einzahlung', withdraw: 'Belastung', invest: 'Fonds-Einzahlung', redeem: 'Fonds-Rückgabe', tax: 'Steuer einbehalten', taxrefund: 'Steuer erstattet' };
   return `<div class="kpis">
       <div><small>Geschlossene Trades</small><b>${int(s.closedTrades)}</b></div>
       <div><small>Trefferquote</small><b>${frac(s.winRate, 0)}</b></div>

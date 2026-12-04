@@ -85,11 +85,11 @@ registerTodo('takeover', (g, p, ctx) => {
   const out = [];
   for (const o of g.corp?.offers ?? []) {
     const qty = held(p, o.target);
-    if (qty <= 0 || (o.tenders?.[p.id] ?? 0) >= qty) continue;
+    if (qty <= 0 || (o.tenders?.[p.id] ?? 0) >= qty || (o.mandatory && o.bidder === p.id)) continue;
     const s = g.stocks.get(o.target), b = g.stocks.get(o.bidder);
     const left = o.endDay - g.day;
-    out.push({ id: `tender-${o.id}`, group: 'urgent', icon: 'handshake', title: `Übernahmeangebot für ${s?.name ?? o.target}: ${fmt(o.price)} € je Aktie`,
-      detail: `${b?.name ?? o.bidder} bietet für deine ${qty} Aktien. Andienen oder bewusst behalten – Annahmefrist ${left <= 0 ? 'endet heute' : `noch ${left} Handelstag${left === 1 ? '' : 'e'}`}.`,
+    out.push({ id: `tender-${o.id}`, group: 'urgent', icon: 'handshake', title: `${o.mandatory ? 'Pflichtangebot' : 'Übernahmeangebot'} für ${s?.name ?? o.target}: ${fmt(o.price)} € je Aktie`,
+      detail: `${o.mandatory ? o.bidderName : b?.name ?? o.bidder} bietet für deine ${qty} Aktien. Andienen oder bewusst behalten – Annahmefrist ${left <= 0 ? 'endet heute' : `noch ${left} Handelstag${left === 1 ? '' : 'e'}`}.`,
       deadline: ctx.dayStart(left), target: { view: 'handeln', symbol: o.target, stab: 'company', anchor: 'tenderQty' } });
   }
   return out;

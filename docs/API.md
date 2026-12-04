@@ -442,3 +442,21 @@ Zentrale Übersicht über alles, was für einen Spieler ansteht (Modul `server/s
 - Nach dem Übernehmen bzw. Wiederherstellen: `{type: 'reload', reason: 'prehistory'|'restore', text}` – der Client lädt die Seite neu.
 - `GET /api/admin/backups` → `[{name, size, ts}]`; `GET /api/admin/backups/:name` lädt eine Sicherung herunter (nur Namen aus der Liste);
   `POST /api/admin/backups/restore {name, confirm: 'WIEDERHERSTELLEN'}` → `{before, restored}` (sichert vorher den aktuellen Stand).
+
+## Steuer, ETFs und Beteiligungen
+
+- `portfolio.tax`: `{on, enabled, nextSeason, rate, fullRate, allowance, stock, other, paid, withheld, refunded,
+  allowanceLeft, allowanceUsed, stockLossPot, generalLossPot, taxable, latent}` bzw. `{on: false, exempt: 'battle'|'fund'}`.
+- `fill` und `dividend` (Server → Client) tragen `tax` (Einbehalt > 0, Erstattung < 0). Journal: `kind: 'tax'`,
+  `side: 'tax' | 'taxrefund'`, `realized` = Wirkung aufs Geld.
+- Ticker mit `kind: 'etf'`: zusätzlich `nav, premium, ter, divYield, exDivIn`. `company` für ETFs: `etf {issuer, index,
+  indexName, sectors[], nav, navPrev, premium, ter, accrued, lastDist, distYield, nextDistIn, distribution, dists[],
+  members[{symbol, name, sector, units, weight, change}], sectorWeights[], sinceStart {day, etf, index}, nextReviewIn}`.
+- `company` für Aktien: `structure {shares, major[{name, rival, pct, qty, fundPct, level}], majorPct, playersPct,
+  freeFloat, thresholds, offerAt, control}` und `stake {qty, pct, level, next, nextQty, offerQty, shares, offer, enabled,
+  mandatoryOn}` (eigener Anteil).
+- `order`: Erreicht die Order 30 %, antwortet der Server mit `needAck: 'offer'`; erneut senden mit `ackOffer: true`.
+  Ohne ausreichend freies Geld für das Pflichtangebot: Fehler „Finanzierung fehlt“.
+- `corporate.offer` bei Pflichtangeboten: `mandatory: true, bidderName, basis {maxPaid, vwap, pct}, mine`, `bidder: null`.
+- Einstellungen: `taxEnabled`, `taxRate`, `taxAllowance` (Gruppe Steuern), `holdingsEnabled`, `mandatoryOffer`
+  (Gruppe Beteiligungen).

@@ -8,7 +8,7 @@ import { INFL_TARGET, TREND_GDP } from './world.js';
 import { CORP_BONDS } from './credit.js';
 import { gauss, clamp, rnd, fmt } from './util.js';
 
-export const ASSET_CLASSES = { stock: 'Aktien', bond: 'Anleihen', commodity: 'Rohstoffe', fx: 'Devisen', crypto: 'Krypto' };
+export const ASSET_CLASSES = { stock: 'Aktien', etf: 'ETFs (Indexfonds)', bond: 'Anleihen', commodity: 'Rohstoffe', fx: 'Devisen', crypto: 'Krypto' };
 
 // price: Startkurs (Anleihen werden beim Start aus der Zinskurve bewertet) · shares: Größe für Markttiefe/Leihe
 // pullDays/misSd: wie eng der Kurs dem inneren Wert folgt · vol: Basisvolatilität p. a.
@@ -138,6 +138,7 @@ export class Assets {
 
   /** Innerer Wert eines Nicht-Aktien-Instruments */
   value(s, ctx) {
+    if (s.kind === 'etf') return this.g.etfs?.nav(s) ?? s.last;   // Indexfonds: Nettoinventarwert (etf.js)
     const c = this.curveCtx(ctx);
     const a = s.asset ?? {};
     const m = this.g.macro;
@@ -190,7 +191,7 @@ export class Assets {
       return x * Math.exp(-k * dtDays) + sd * Math.sqrt(2 * k * dtDays) * gauss();
     };
     {
-      if (s.kind === 'bond') return;
+      if (s.kind === 'bond' || s.kind === 'etf') return;
       const a = (s.asset ??= initAsset(s, this.g.day));
       const sd = { OEL: 0.12, GAS: 0.16, GOLD: 0.08, USD: 0.04 }[s.symbol] ?? (s.kind === 'crypto' ? 0.35 : 0.05);
       a.drift = ou(a.drift ?? 0, s.kind === 'crypto' ? 40 : 60, sd);
@@ -222,6 +223,8 @@ export class Assets {
     if (Math.random() < 2 / cfg.daysPerYear) this.oilShock(rnd(0.08, 0.22) * (Math.random() < 0.55 ? 1 : -1));
     // Krypto: etwa sechs große Ereignisse je Spieljahr
     if (Math.random() < 6 / cfg.daysPerYear) this.cryptoEvent();
+    // Indexfonds: laufende Kosten, Korb nachziehen, Ausschüttungen (etf.js)
+    try { g.etfs?.newDay(); } catch (e) { console.warn('[etf]', e.message); }
   }
 
   /** Krypto-Ereignis (fiktiv): Hype-Schub nach oben oder unten */
@@ -353,6 +356,7 @@ export class Assets {
 
   /** Kennzahlen je Instrument für Ticker/Detailansicht */
   info(s) {
+    if (s.kind === 'etf') return this.g.etfs?.info(s) ?? { kind: 'etf' };
     if (s.kind === 'bond') {
       const c = this.curveCtx(this.g.econ.ctx());
       const accrued = (s.coupon / 4) * clamp((this.g.day - (s.asset?.couponStart ?? this.g.day)) / this.cfg.quarterDays, 0, 1);

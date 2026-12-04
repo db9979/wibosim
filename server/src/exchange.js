@@ -66,6 +66,7 @@ export class Exchange {
       }
     }
     cash += this.g.ipo?.hold(acc) ?? 0;   // Zeichnungen für Börsengänge
+    cash += this.g.holdings?.hold(acc) ?? 0;   // reserviert für ein laufendes Pflichtangebot (holdings.js)
     return { cash, sellQty, shortNotional, count };
   }
 
@@ -131,6 +132,7 @@ export class Exchange {
     }
     this.#checkLock(acc, s, o.side);
     g.gov?.checkTrade(p, s, o.side, acc, qty);
+    g.holdings?.checkOrder(p, acc, s, o.side, qty, price ?? s.book.bestAsk() ?? s.last, o);   // 30 %: Pflichtangebot bestätigen
     if (COND_TYPES.has(type)) return this.#placeConditional(p, acc, s, { ...o, type, qty, price });
 
     const tif = TIFS.has(o.tif) ? o.tif : 'day';
@@ -193,6 +195,7 @@ export class Exchange {
     } else if (o.type && o.type !== 'market') throw new Error('Im Abendhandel nur Market- oder Limit-Orders');
     this.#checkLock(acc, s, o.side);
     g.gov?.checkTrade(p, s, o.side, acc, qty);
+    g.holdings?.checkOrder(p, acc, s, o.side, qty, px, o);
     this.#checkRisk(acc, s, { side: o.side, type: 'limit', qty, price: px }, this.reserved(acc));
     const ts = this.now();
     const mine = { id: `e${ts.toString(36)}${Math.floor(Math.random() * 1e4)}`, ownerId: acc.id, group: g.ownerOf(acc), side: o.side, type: 'evening', price: px, qty, filled: qty, meta: {} };
@@ -518,9 +521,10 @@ export class Exchange {
       const owner = g.ownerOf(acc);
       s.playerFlow += t.qty;
       this.#dayStats(acc).fills++;
-      g.recordFill({ ts: t.ts, owner, account: acc.id, symbol: s.symbol, side, qty: t.qty, price: t.price, fee, realized, kind: t.auction ? 'auction' : t.evening ? 'evening' : 'trade' });
+      const rec = { ts: t.ts, owner, account: acc.id, symbol: s.symbol, side, qty: t.qty, price: t.price, fee, realized, kind: t.auction ? 'auction' : t.evening ? 'evening' : 'trade' };
+      g.recordFill(rec);
       g.markDirty(acc);
-      g.sendTo(owner, { type: 'fill', side, symbol: s.symbol, qty: t.qty, price: t.price, account: acc.kind === 'fund' ? 'fund' : acc.owner ? 'battle' : 'main', realized, auction: !!t.auction, evening: !!t.evening, maker: !taker, fee });
+      g.sendTo(owner, { type: 'fill', side, symbol: s.symbol, qty: t.qty, price: t.price, account: acc.kind === 'fund' ? 'fund' : acc.owner ? 'battle' : 'main', realized, auction: !!t.auction, evening: !!t.evening, maker: !taker, fee, tax: rec.tax ?? 0 });
       const p = g.players.get(owner);
       if (p) {
         g.prog.event(p, 'trade');
@@ -759,6 +763,7 @@ export class Exchange {
     const coupon = label === 'Kupon';
     const g = this.g;
     let holders = 0;
+    if (!coupon) g.etfs?.onDividend(s, amount);   // ETFs sammeln die Dividenden ihrer Aktien bis zur Ausschüttung
     for (const acc of g.allAccounts()) {
       const pos = acc.positions[s.symbol];
       if (!pos || pos.qty === 0) continue;
@@ -766,9 +771,10 @@ export class Exchange {
       acc.cash += pay; acc.realized += pay;
       holders++;
       const owner = g.ownerOf(acc);
-      g.recordFill({ ts: this.now(), owner, account: acc.id, symbol: s.symbol, side: 'div', qty: pos.qty, price: amount, fee: 0, realized: pay, kind: coupon ? 'coupon' : 'dividend' });
+      const rec = { ts: this.now(), owner, account: acc.id, symbol: s.symbol, side: 'div', qty: pos.qty, price: amount, fee: 0, realized: pay, kind: coupon ? 'coupon' : 'dividend' };
+      g.recordFill(rec);
       g.markDirty(acc);
-      g.sendTo(owner, { type: 'dividend', symbol: s.symbol, amount: pay });
+      g.sendTo(owner, { type: 'dividend', symbol: s.symbol, amount: pay, tax: rec.tax ?? 0 });
       if (pay > 0 && !acc.owner && !coupon) {
         const p = g.players.get(owner);
         p.dividendCount = (p.dividendCount ?? 0) + 1;

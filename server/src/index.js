@@ -694,7 +694,7 @@ wss.on('connection', (ws, req) => {
       }
     } catch (e) {
       if (e.humanCheck) { if (p) sendTo(p.id, { type: 'humanCheck', nonce: e.humanCheck }); return reply(false, { error: e.message, humanCheck: e.humanCheck }); }
-      if (e.needAck) return reply(false, { error: e.message, needAck: true });
+      if (e.needAck) return reply(false, { error: e.message, needAck: e.needAck });
       (replayKey ? remember : reply)(false, { error: e.message });
     }
   });

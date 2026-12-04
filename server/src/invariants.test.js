@@ -55,6 +55,7 @@ function instrument(g) {
     else if (f.kind === 'tender' || f.kind === 'fundclose') L.money += -sgn * f.qty * f.price;
     else if (f.kind === 'dividend' || f.kind === 'coupon') L.money += f.realized;
     else if (['cancel', 'borrow', 'fine', 'party', 'lobby'].includes(f.kind)) L.money -= f.fee;
+    else if (f.kind === 'tax') L.money += f.realized;   // Abgeltungsteuer: Einbehalt (realized < 0) bzw. Erstattung
     return orig(f);
   };
   // Bot-Seite jeder Ausführung direkt am Orderbuch mitzählen

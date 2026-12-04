@@ -13,6 +13,7 @@ import { playConfirm } from './sound.js';
 import { creditHtml, corpBondHtml, ratingBadge } from './credit.js';
 import { renderDerivTab } from './derivs.js';
 import { SEG_OPTIONS, SORT_OPTIONS, filterTickers, sortTickers, filterActive, cleanFilter } from './marketfilter.js';
+import { taxDelta } from './taxcalc.js';
 
 const ORDER_TYPES = {
   limit: { label: 'Limit', simple: true },
@@ -51,14 +52,15 @@ function statusBadges(t, { long = false } = {}) {
 }
 
 // ================================================================ Anlageklassen & Einheiten
-const CLASS_ORDER = ['stock', 'bond', 'commodity', 'fx', 'crypto'];
-const CLASS_FALLBACK = { stock: 'Aktien', bond: 'Anleihen', commodity: 'Rohstoffe', fx: 'Devisen', crypto: 'Krypto' };
+const CLASS_ORDER = ['stock', 'etf', 'bond', 'commodity', 'fx', 'crypto'];
+const CLASS_FALLBACK = { stock: 'Aktien', etf: 'ETFs (Indexfonds)', bond: 'Anleihen', commodity: 'Rohstoffe', fx: 'Devisen', crypto: 'Krypto' };
 export const kindOf = (t) => t?.kind ?? 'stock';
 export const className = (k) => S.info?.assetClasses?.[k] ?? CLASS_FALLBACK[k] ?? k;
 /** Preiseinheit eines Instruments */
 export function unitOf(t) {
   if (!t) return '';
   if (kindOf(t) === 'bond') return 'je 100 € Nennwert';
+  if (kindOf(t) === 'etf') return 'je Anteil';
   return { OEL: 'je Barrel', GAS: 'je MWh', GOLD: 'je 10 g', USD: 'je 100 $', WIBC: 'je Coin' }[t.symbol] ?? (kindOf(t) === 'stock' ? 'je Aktie' : 'je Stück');
 }
 /** Was treibt den Preis (Rohstoffe/Devisen) */
@@ -82,7 +84,8 @@ function renderMarketList() {
     const blocked = rules?.symbols && !rules.symbols.includes(t.symbol);
     const ind = t.indicative && t.status !== 'continuous'
       ? `<small class="ind" title="Indikativer Auktionspreis und ausführbares Volumen">ind. ${num(t.indicative.price)} · ${compact(t.indicative.volume)} St.</small>` : '';
-    const extra = kindOf(t) === 'bond' ? `<small class="yl">Rendite ${num(t.yield, 2)} % · Dur. ${num(t.duration, 1)}</small>` : '';
+    const extra = kindOf(t) === 'bond' ? `<small class="yl">Rendite ${num(t.yield, 2)} % · Dur. ${num(t.duration, 1)}</small>`
+      : kindOf(t) === 'etf' ? `<small class="yl">NAV ${num(t.nav)} · Kosten ${num(t.ter * 100, 2)} % p. a.</small>` : '';
     const fav = wl.has(t.symbol);
     return `<tr class="${t.symbol === S.symbol ? 'sel' : ''} ${blocked ? 'dim' : ''}" data-sym="${esc(t.symbol)}">
       <td><button type="button" class="wl-btn${fav ? ' on' : ''}" data-act="wl" data-sym="${esc(t.symbol)}" data-k="wl-${esc(t.symbol)}" aria-pressed="${fav}" aria-label="${esc(t.symbol)} ${fav ? 'von der Merkliste entfernen' : 'auf die Merkliste'}" title="${fav ? 'Gemerkt' : 'Merken'}">${icon('star')}</button><button type="button" class="sym-btn has-logo" data-act="sym" data-sym="${esc(t.symbol)}" data-k="sym-${esc(t.symbol)}" aria-label="${esc(t.symbol)} ${esc(t.name)} anzeigen">${logo(t.symbol, { size: 28, name: t.name })}<span class="sym-txt"><b>${esc(t.symbol)}</b>${rules?.symbols?.includes(t.symbol) ? ' <span class="badge-s battle" title="Im Battle handelbar">Battle</span>' : ''}<small>${esc(t.name)}</small>${extra}</span></button><div class="badges">${statusBadges(t)}</div>${ind}</td>
@@ -118,7 +121,7 @@ function renderMarketList() {
 }
 
 // ---------------------------------------------------------------- Suche, Filter, Merkliste, Indizes
-const GROUP_ORDER = ['stock:large', 'stock:mid', 'stock:small', 'bond', 'commodity', 'fx', 'crypto'];
+const GROUP_ORDER = ['stock:large', 'stock:mid', 'stock:small', 'etf', 'bond', 'commodity', 'fx', 'crypto'];
 const SEG_SHORT = { large: 'Leitindex', mid: 'Mid Cap', small: 'Small Cap' };
 const SEG_GROUP = { large: 'Aktien · Leitindex (WIBO-10)', mid: 'Aktien · Mid Caps (WIBO-Mid)', small: 'Aktien · Small Caps (WIBO-Small)' };
 const groupName = (k) => (k.startsWith('stock:') ? SEG_GROUP[k.slice(6)] ?? className('stock') : className(k));
@@ -370,6 +373,12 @@ function renderStock() {
       <div><dt>${gl('Rendite')}</dt><dd class="num">${num(t.yield, 2)} %</dd></div>
       <div><dt>${gl('Duration')}</dt><dd class="num">${num(t.duration, 1)} J.</dd></div>
       <div><dt>${gl('Kupon')}</dt><dd class="num">${Number.isFinite(t.exDivIn) ? (t.exDivIn <= 0 ? 'heute' : `in ${int(t.exDivIn)} T`) : '–'}</dd></div>`;
+  } else if (kind === 'etf') {
+    kv = `${common}
+      <div><dt>${gl('NAV', 'Inventarwert (NAV)')}</dt><dd class="num">${num(t.nav)}</dd></div>
+      <div><dt>Abweichung</dt><dd class="num">${pct((t.premium ?? 0) * 100, 2)}</dd></div>
+      <div><dt>${gl('TER', 'Kosten p. a.')}</dt><dd class="num">${num(t.ter * 100, 2)} %</dd></div>
+      <div><dt>Ausschüttung</dt><dd class="num">${Number.isFinite(t.exDivIn) ? (t.exDivIn <= 0 ? 'heute' : `in ${int(t.exDivIn)} T`) : '–'}</dd></div>`;
   } else {
     kv = `${common}
       <div><dt>Volatilität p. a.</dt><dd class="num">${frac(t.vol, 0)}</dd></div>`;
@@ -383,7 +392,8 @@ function renderStock() {
       ${loggedIn() ? `<div class="sh-act"><button type="button" class="btn ghost small" data-act="watch" aria-pressed="${watching(t.symbol)}" title="${watching(t.symbol) ? 'Gemerkt' : 'Merken'}">${icon('star', { cls: watching(t.symbol) ? 'star-on' : '' })}<span class="sh-act-l">${watching(t.symbol) ? 'Gemerkt' : 'Merken'}</span></button>
         <button type="button" class="btn ghost small" data-act="alert" title="Kursalarm">${icon('bell')}<span class="sh-act-l">Kursalarm</span>${alertsOf(t.symbol).length ? `<span class="sh-act-n">(${alertsOf(t.symbol).length})</span>` : ''}</button></div>` : ''}
     </div>
-    ${kind !== 'stock' ? `<p class="muted small unit-line">Kurs = Preis in € ${esc(unitOf(t))} · ${t.allDay ? 'rund um die Uhr im Orderbuch handelbar, ohne Auktionen, keine Leerverkäufe' : 'gehandelt wie Aktien (Orderbuch, Auktionen, Leerverkauf möglich)'}</p>` : ''}
+    ${kind === 'etf' ? `<p class="muted small unit-line">Kurs = Preis in € ${esc(unitOf(t))} · gehandelt wie Aktien im Orderbuch; Market Maker stellen Kurse nahe am Inventarwert (NAV)</p>`
+      : kind !== 'stock' ? `<p class="muted small unit-line">Kurs = Preis in € ${esc(unitOf(t))} · ${t.allDay ? 'rund um die Uhr im Orderbuch handelbar, ohne Auktionen, keine Leerverkäufe' : 'gehandelt wie Aktien (Orderbuch, Auktionen, Leerverkauf möglich)'}</p>` : ''}
     <dl class="kv-row">${kv}
       <div><dt>Leihzins p. a.</dt><dd class="num">${frac(t.borrowRate, 1)}${t.htb ? ' <span class="badge-s short">HTB</span>' : ''}</dd></div>
     </dl>`);
@@ -476,7 +486,7 @@ function renderStabs() {
   for (const b of $$('#sTabs [data-stab]')) b.setAttribute('aria-selected', String(b.dataset.stab === stab));
   const t0 = $('#sTabs [data-stab="company"]');
   const k0 = kindOf(ticker());
-  const lbl = k0 === 'stock' ? 'Unternehmen' : k0 === 'bond' ? 'Anleihe' : k0 === 'fx' ? 'Devise' : k0 === 'crypto' ? 'Krypto' : 'Rohstoff';
+  const lbl = k0 === 'stock' ? 'Unternehmen' : k0 === 'etf' ? 'ETF' : k0 === 'bond' ? 'Anleihe' : k0 === 'fx' ? 'Devise' : k0 === 'crypto' ? 'Krypto' : 'Rohstoff';
   if (t0 && t0.textContent !== lbl) t0.textContent = lbl;
   const t1 = $('#sTabs [data-stab="holders"]');
   if (t1) t1.textContent = k0 === 'stock' ? 'Aktionäre' : 'Halter';
@@ -487,7 +497,8 @@ function renderStabs() {
   if (stab === 'derivs') { renderDerivTab(el); return; }
   if (!c || c.symbol !== S.symbol) { patch(el, '<p class="muted">Lade Daten …</p>'); return; }
   if (stab === 'company') {
-    if (c.kind && c.kind !== 'stock') { patch(el, causesHtml(c) + instrumentHtml(c)); paint($('#instCurve'), curveChart(c.curve)); paintGas(c.gas); }
+    if (c.kind === 'etf') patch(el, etfHtml(c));
+    else if (c.kind && c.kind !== 'stock') { patch(el, causesHtml(c) + instrumentHtml(c)); paint($('#instCurve'), curveChart(c.curve)); paintGas(c.gas); }
     else patch(el, causesHtml(c) + companyHtml(c));
   }
   else if (stab === 'lending') patch(el, lendingHtml(c));
@@ -613,7 +624,8 @@ function corpHtml(c) {
             : '<p class="muted small">Du hältst keine Aktien dieses Unternehmens im Hauptdepot.</p>'}
           <p class="muted small">Angedient wird aus dem Hauptdepot (höchstens dein Bestand, 0 = zurückziehen). Gelingt die Übernahme, werden die Aktien zum Angebotspreis gebührenfrei ausgebucht; scheitert sie, bleiben sie im Depot. Verkaufst du vorher, zählt nur der verbleibende Bestand.</p></div>`
         : '<p class="muted small">Zum Andienen bitte <button type="button" class="linkish" data-act="login">anmelden</button>.</p>';
-    out.push(`<div class="corp-box offer">
+    if (o.mandatory) out.push(mandatoryHtml(c, o, tender));
+    else out.push(`<div class="corp-box offer">
       <h3 class="h4">${gl('Übernahmeangebot')}${target ? '' : ' – als Bieter'}</h3>
       <p>${target ? `<b>${esc(o.bidderName)}</b> (${symLink(o.bidder)}) bietet` : `<b>${esc(c.name)}</b> bietet für <b>${esc(o.targetName)}</b> (${symLink(o.target)})`} <b class="num">${eur(o.price)}</b> je Aktie.</p>
       <div class="kpis">
@@ -647,6 +659,74 @@ function corpHtml(c) {
       <p>Abfindungsangebot für Minderheitsaktionäre: <b class="num">${eur(ctl.floor)}</b> je Aktie – noch ${int(ctl.daysLeft)} Handelstage. So lange dient es als Untergrenze für den Kurs.</p></div>`);
   }
   return out.join('');
+}
+
+/** Pflichtangebot eines Spielers (ab 30 %): kein Erfolgsrisiko, Mindestpreis nach Regel */
+function mandatoryHtml(c, o, tender) {
+  const b = o.basis ?? {};
+  return `<div class="corp-box offer">
+      <h3 class="h4">${gl('Pflichtangebot')}${o.mine ? ' – dein Angebot' : ''}</h3>
+      <p>${o.mine ? 'Du bietest' : `<b>${player(o.bidderName)}</b> hält ${num(b.pct ?? 30, 1)} % und bietet`} allen übrigen Aktionären <b class="num">${eur(o.price)}</b> je Aktie.</p>
+      <div class="kpis">
+        <div><small>Angebotspreis</small><b>${eur(o.price)}</b></div>
+        <div><small>Kurs → Angebot</small><b>${pct((o.price / c.last - 1) * 100, 1)}</b></div>
+        <div><small>Annahmefrist</small><b>${o.daysLeft <= 0 ? 'endet heute' : `${int(o.daysLeft)} Handelstage`}</b></div>
+        <div><small>Angedient (Spieler)</small><b>${int(o.tenderedTotal)} St.</b></div>
+      </div>
+      <p class="small">Mindestpreis: der höhere Wert aus dem höchsten Kaufpreis des Bieters der letzten ~6 Monate (${eur(b.maxPaid)}) und dem Durchschnittskurs der letzten ~3 Monate (${eur(b.vwap)}). Kein Kartellrisiko – das Angebot wird sicher abgewickelt.</p>
+      ${o.mine ? '<p class="muted small">Der Gegenwert aller Spieleraktien ist in deinem Hauptdepot reserviert. Reicht dein Geld bei Fristende nicht, wird anteilig zugeteilt.</p>' : tender}</div>`;
+}
+
+/** Detailansicht ETF: Korb mit Gewichten, Inventarwert (NAV), Abweichung, Kosten, Ausschüttungen, Vergleich mit dem Index */
+function etfHtml(c) {
+  const e = c.etf;
+  if (!e) return `<p>${esc(c.desc)}</p>`;
+  const t = ticker(c.symbol);
+  const last = t?.last ?? c.last;
+  const prem = e.nav > 0 ? last / e.nav - 1 : 0;
+  const what = e.indexName ? `Index <b>${esc(e.indexName)}</b>` : `Branche${e.sectors.length > 1 ? 'n' : ''} <b>${e.sectors.map(esc).join(' und ')}</b>`;
+  const since = e.sinceStart ?? {};
+  const dists = (e.dists ?? []).slice(0, 4);
+  const members = e.members.map((m) => `<tr><td>${logo(m.symbol, { size: 20, name: m.name })} ${symLink(m.symbol)}</td><td class="etf-name">${esc(m.name)}</td>
+    <td class="num etf-w">${meter(m.weight, { label: `Gewicht ${m.symbol}` })}<span>${num(m.weight * 100, 1)} %</span></td><td class="num">${chg(m.change)}</td></tr>`).join('');
+  const sectors = e.sectorWeights.length > 1 ? `<h3 class="h4">Branchen im Korb</h3>
+    ${e.sectorWeights.map((x) => `<div class="flow-row"><span>${esc(x.name)}</span>${meter(x.weight, { label: `Anteil ${x.name}` })}<span class="num">${num(x.weight * 100, 1)} %</span></div>`).join('')}` : '';
+  return `<p>${esc(c.desc)}</p>
+  <div class="grid2">
+    <div>
+      <h3 class="h4">Fonds <button type="button" class="help-q" data-help="etf" aria-label="Hilfe: ETF" title="Hilfe: ETF">?</button></h3>
+      <dl class="kv">
+        <dt>Anbieter</dt><dd>${esc(e.issuer)} (fiktiv)</dd>
+        <dt>Bildet ab</dt><dd>${what}</dd>
+        <dt>${gl('NAV', 'Inventarwert (NAV)')}</dt><dd><b>${eur(e.nav)}</b> je Anteil <small class="muted">(Vortag ${eur(e.navPrev)})</small></dd>
+        <dt>Börsenkurs</dt><dd>${eur(last)} · Abweichung <b class="${Math.abs(prem) > 0.005 ? dirCls(prem) : ''}">${pct(prem * 100, 2)}</b></dd>
+        <dt>${gl('TER', 'Laufende Kosten (TER)')}</dt><dd>${num(e.ter * 100, 2)} % pro Jahr <small class="muted">(täglich anteilig aus dem Fondsvermögen)</small></dd>
+        <dt>Ertragsverwendung</dt><dd>${esc(e.distribution)}</dd>
+        <dt>Gesammelte Dividenden</dt><dd>${num(e.accrued, 3)} € je Anteil <small class="muted">(im NAV enthalten)</small></dd>
+        <dt>Nächste Ausschüttung</dt><dd>${e.nextDistIn <= 0 ? 'heute' : `in ${int(e.nextDistIn)} Handelstagen`}${e.lastDist ? ` · zuletzt ${eur(e.lastDist)}` : ''}</dd>
+        <dt>${e.indexName ? 'Index-Anpassung' : 'Neugewichtung'}</dt><dd>${e.nextReviewIn <= 0 ? 'täglich' : `in ${int(e.nextReviewIn)} Handelstagen`}</dd>
+        ${c.lastAuction?.price ? `<dt>Letzte Auktion</dt><dd>${eur(c.lastAuction.price)} · ${int(c.lastAuction.volume)} St.</dd>` : ''}
+      </dl>
+      <h3 class="h4">Seit Auflage (Handelstag ${int(since.day ?? 1)})</h3>
+      <div class="kpis">
+        <div><small>ETF (NAV inkl. Ausschüttungen)</small><b class="${dirCls(since.etf)}">${pct((since.etf ?? 0) * 100, 2)}</b></div>
+        ${since.index !== null && since.index !== undefined ? `<div><small>${esc(e.indexName)} (Kursindex)</small><b class="${dirCls(since.index)}">${pct(since.index * 100, 2)}</b></div>` : ''}
+      </div>
+      ${dists.length ? `<p class="small">Ausschüttungen: ${dists.map((d) => `Tag ${int(d.day)}: ${eur(d.amount)}`).join(' · ')}</p>` : ''}
+    </div>
+    <div>${sectors}
+      <h3 class="h4">So funktioniert der ETF</h3>
+      <ul class="plain small">
+        <li>Ein Anteil enthält einen kleinen Korb aller Aktien unten – du kaufst mit einer Order den ganzen ${e.indexName ? 'Index' : 'Branchenkorb'}.</li>
+        <li>Der Inventarwert (NAV) ist der Wert dieses Korbs. Market Maker halten den Börsenkurs nah am NAV – große Abweichungen kaufen oder verkaufen sie weg.</li>
+        <li>Dividenden der Aktien sammelt der Fonds und schüttet sie vierteljährlich aus. Am Ex-Tag sinkt der Kurs um die Ausschüttung.</li>
+        <li>Die laufenden Kosten (TER) werden täglich vom Fondsvermögen abgezogen – deshalb liegt der ETF auf Dauer knapp unter dem Index.</li>
+        <li>Steuer: Gewinne und Ausschüttungen sind zu 30 % steuerfrei (Teilfreistellung für Aktienfonds).</li>
+      </ul>
+    </div>
+  </div>
+  <h3 class="h4">Bestandteile (${int(e.members.length)})</h3>
+  <div class="scroll-x"><table class="etf-tbl"><thead><tr><th>Wert</th><th class="etf-name">Name</th><th class="num">Gewicht</th><th class="num">Heute</th></tr></thead><tbody>${members}</tbody></table></div>`;
 }
 
 /** Detailansicht für Anleihen, Rohstoffe und Devisen */
@@ -775,9 +855,32 @@ function lendingHtml(c) {
 }
 
 function holdersHtml(c) {
-  if (!c.holders?.length) return `<p class="muted">Kein Spieler hält ${c.kind && c.kind !== 'stock' ? 'dieses Wertpapier' : 'diese Aktie'}.</p>`;
-  return `<table><thead><tr><th>Spieler</th><th class="num">Stück</th><th class="num">Anteil</th></tr></thead><tbody>
+  const head = c.structure ? structureHtml(c) + '<h3 class="h4">Spieler mit Aktien</h3>' : '';
+  if (!c.holders?.length) return `${head}<p class="muted">Kein Spieler hält ${c.kind && c.kind !== 'stock' ? 'dieses Wertpapier' : 'diese Aktie'}.</p>`;
+  return `${head}<table><thead><tr><th>Spieler</th><th class="num">Stück</th><th class="num">Anteil</th></tr></thead><tbody>
     ${c.holders.map((h) => `<tr><td>${player(h.name)}</td><td class="num">${int(h.qty)}</td><td class="num">${Number.isFinite(h.pct) ? `${num(h.pct, 4)} %` : '–'}</td></tr>`).join('')}</tbody></table>`;
+}
+
+/** Aktionärsstruktur: Großaktionäre ab 3 % (Stimmrechtsmitteilungen), Streubesitz, eigener Anteil mit nächster Schwelle */
+function structureHtml(c) {
+  const st = c.structure, me = c.stake;
+  const pc = (x) => `${num(x, x < 10 ? 2 : 1)} %`;
+  const rows = st.major.map((m) => `<tr><td>${player(m.name)}${m.rival ? ' <span class="badge-s">Rivale</span>' : ''}${m.fundPct > 0 ? ` <small class="muted">(davon ${pc(m.fundPct)} Clan-Fonds)</small>` : ''}</td>
+    <td class="num">${pc(m.pct)}</td><td class="num">${m.level >= st.offerAt ? `<b>${int(m.level)} %</b>` : `${int(m.level)} %`}</td></tr>`).join('');
+  const own = me && me.enabled ? `<p class="small">Dein Anteil: <b>${pc(me.pct)}</b> (${int(me.qty)} St. von ${compact(me.shares)}).
+      ${me.next ? `Nächste ${gl('Meldeschwelle')} ${int(me.next)} % ab ${int(me.nextQty)} weiteren Aktien.` : ''}
+      ${me.mandatoryOn && me.offerQty > 0 ? `${gl('Pflichtangebot')} ab ${int(st.offerAt)} % (noch ${int(me.offerQty)} St.).` : ''}
+      ${me.offer ? '<b>Dein Pflichtangebot läuft.</b>' : ''}</p>` : '';
+  return `<div class="corp-box holders-box">
+    <h3 class="h4">Aktionärsstruktur <button type="button" class="help-q" data-help="aktionaere" aria-label="Hilfe: Aktionärsstruktur" title="Hilfe: Aktionärsstruktur">?</button></h3>
+    ${st.control ? `<p class="small">Beherrscht von <b>${esc(st.control.name)}</b> (Übernahme).</p>` : ''}
+    ${st.major.length ? `<table class="holders-tbl"><thead><tr><th>Großaktionär (ab 3 %)</th><th class="num">Anteil</th><th class="num">Schwelle</th></tr></thead><tbody>${rows}</tbody></table>`
+      : '<p class="small muted">Kein Spieler oder Rivale hält 3 % oder mehr – es gibt keine meldepflichtigen Großaktionäre.</p>'}
+    <div class="flow-row"><span>${gl('Streubesitz')}</span>${meter(st.freeFloat / 100, { label: 'Streubesitz' })}<span class="num">${pc(st.freeFloat)}</span></div>
+    <div class="flow-row"><span>Alle Spieler zusammen</span>${meter(st.playersPct / 100, { label: 'Anteil aller Spieler' })}<span class="num">${pc(st.playersPct)}</span></div>
+    ${own}
+    <p class="muted small">Wer ${st.thresholds.slice(0, -1).join(', ')} oder ${st.thresholds.at(-1)} % der ${compact(st.shares)} Aktien über- oder unterschreitet, wird öffentlich mit Namen gemeldet (Stimmrechtsmitteilung). Ab ${int(st.offerAt)} % muss allen übrigen Aktionären ein Pflichtangebot gemacht werden. Auf der Hauptversammlung zählt jede Aktie eine Stimme.</p>
+  </div>`;
 }
 
 /** Nachrichtenliste (auch für andere Ansichten) */
@@ -1063,6 +1166,9 @@ function updateTicket() {
       hints.push(`<span class="warn">${gl('Leerverkauf')} von ${int(shortQty)} St.</span> Leihzins ${frac(t?.borrowRate, 1)} p. a.${t?.htb ? ' – <b>HTB</b>, Leihe knapp.' : ''} Short-Kapazität ${eur(p?.shortCapacity)}.`);
     }
   }
+  const cross = S.account === 'main' || S.account === 'battle' || S.account === 'fund' ? stakeCross(qty) : null;
+  if (cross?.offer) hints.push(`<span class="warn">Pflichtangebot:</span> Mit dieser Order erreichst du ${int(cross.offerAt)} % an ${esc(t.name)}. Dann musst du allen übrigen Aktionären ein ${gl('Pflichtangebot')} machen – der Gegenwert ihrer Aktien wird in deinem Hauptdepot reserviert. Du wirst vor dem Senden gefragt.`);
+  else if (cross) hints.push(`${gl('Meldeschwelle')} ${int(cross.level)} %: Diese Order ${cross.up ? 'überschreitet' : 'unterschreitet'} sie (danach ${num(cross.pctAfter, 2)} %). Dein Name wird öffentlich gemeldet (Stimmrechtsmitteilung).`);
   const plain = klartext({ t, type, qty, px, notional, fee, pos, p, cond });
   if (plain) hints.unshift(`<div class="klartext">${plain}</div>`);
   const band = limitBand(t);
@@ -1160,7 +1266,41 @@ function klartext({ t, type, qty, px, notional, fee, pos, p, cond }) {
     rows.push(['Danach', `${n(`${int(Math.max(0, pos) + qty)} St.`)} im Depot`]);
     rows.push(['Kaufkraft', p && notional ? `${n(eur(Math.max(0, p.available - notional - (fee ?? 0))))} <span class="muted">danach</span>` : '–']);
   } else rows.push(['Danach', pos > 0 && qty <= pos ? (qty === pos ? 'Position geschlossen' : `${n(`${int(pos - qty)} St.`)} im Depot`) : '–']);
+  const tx = taxEstimate({ t, qty, px, fee, pos, p });
+  if (tx) rows.push(['Steuer', tx.amount > 0.005 ? `${buy ? 'Eindeckung' : 'Verkauf'} löst ca. ${n(eur(tx.amount))} Steuer aus`
+    : tx.amount < -0.005 ? `ca. ${n(eur(-tx.amount))} Erstattung <span class="muted">(Verlust)</span>`
+      : tx.gain < 0 ? 'keine <span class="muted">(Verlust in den Topf)</span>' : 'keine <span class="muted">(Freibetrag/Verlusttopf)</span>']);
   return `<span class="klar-h">Klartext</span><dl class="klar-rows">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
+}
+
+/** Steuer, die ein Verkauf (oder eine Eindeckung) ungefähr auslöst: {amount, gain} – null, wenn nichts realisiert wird */
+function taxEstimate({ t, qty, px, fee, pos, p }) {
+  const tax = p?.tax;
+  if (!tax?.on || !(qty > 0) || !(px > 0)) return null;
+  const buy = side === 'buy';
+  const close = buy ? (pos < 0 ? Math.min(qty, -pos) : 0) : (pos > 0 ? Math.min(qty, pos) : 0);
+  if (!close) return null;
+  const avg = p.positions?.find((x) => x.symbol === t.symbol)?.avgCost;
+  if (!(avg > 0)) return null;
+  const gain = (buy ? avg - px : px - avg) * close - (fee ?? 0) * (close / qty);
+  const o = { kind: kindOf(t), allowance: tax.allowance, rate: tax.rate };
+  return { amount: taxDelta(tax, gain, o) - taxDelta(tax, 0, o), gain };
+}
+
+/** Meldeschwellen im Ticket: welche Schwelle würde die Order über- oder unterschreiten? */
+function stakeCross(qty) {
+  const c = S.company, t = ticker();
+  const st = c?.symbol === S.symbol ? c.stake : null;
+  if (!st?.enabled || kindOf(t) !== 'stock' || !(qty > 0) || !(st.shares > 0)) return null;
+  const th = c.structure?.thresholds ?? [3, 5, 10, 15, 20, 25, 30, 50, 75];
+  const offerAt = c.structure?.offerAt ?? 30;
+  const buy = side === 'buy';
+  const after = buy ? st.qty + qty : Math.max(0, st.qty - qty);
+  const pctAfter = (after / st.shares) * 100;
+  const lvl = (x) => th.filter((k) => x + 1e-9 >= k).pop() ?? 0;
+  const a = lvl(st.pct), b = lvl(pctAfter);
+  if (a === b) return null;
+  return { up: b > a, level: b > a ? b : th.find((k) => k > b), pctAfter, offer: buy && st.mandatoryOn && !st.offer && a < offerAt && b >= offerAt, offerAt };
 }
 
 function buildOrder() {
@@ -1226,7 +1366,17 @@ async function submitOrder(e) {
   const pos = position();
   const shortQty = o.side === 'sell' ? Math.max(0, o.qty - Math.max(0, pos)) : 0;
   const large = p && notional > Math.max(1, p.equity) * 0.25;
-  if (o.side === 'sell' || large) {
+  const cross = stakeCross(o.qty);
+  if (cross?.offer) {
+    const ok = await ask({ title: 'Pflichtangebot auslösen?', html: `<p>${esc(describe(o))}</p><p class="warn">Damit erreichst du <b>${int(cross.offerAt)} %</b> an ${esc(ticker()?.name ?? o.symbol)}. Du musst dann allen übrigen Aktionären ein <b>Pflichtangebot</b> machen.</p>
+      <p>Mindestpreis: dein höchster Kaufpreis der letzten ~6 Monate, mindestens der Durchschnittskurs der letzten ~3 Monate. Der Gegenwert aller übrigen Spieleraktien wird bis Fristende in deinem Hauptdepot reserviert – reicht dein freies Geld dafür nicht, lehnt die Börse die Order ab.</p>
+      <p class="muted small">Dein Name und dein Anteil werden öffentlich gemeldet.</p>`, ok: 'Verstanden – Order senden', danger: true });
+    if (!ok) return;
+    o.ackOffer = true;
+  } else if (cross) {
+    const ok = await ask({ title: `Meldeschwelle ${int(cross.level)} % ${cross.up ? 'überschreiten' : 'unterschreiten'}?`, html: `<p>${esc(describe(o))}</p><p>Danach hältst du ${num(cross.pctAfter, 2)} % an ${esc(ticker()?.name ?? o.symbol)}. Das wird als <b>Stimmrechtsmitteilung</b> mit deinem Namen veröffentlicht – alle Spieler sehen es.</p>`, ok: 'Order senden' });
+    if (!ok) return;
+  } else if (o.side === 'sell' || large) {
     const lines = [`<p>${esc(describe(o))}</p>`, `<p>Kurswert ca. <b>${eur(notional)}</b></p>`];
     if (shortQty > 0) lines.push(`<p class="warn">Das ist ein <b>Leerverkauf</b> über ${int(shortQty)} Stück. Steigt der Kurs, ist der Verlust nach oben offen; es fallen Leihgebühren an (${frac(ticker()?.borrowRate, 1)} p. a.).</p>`);
     else if (o.side === 'sell') lines.push(`<p>Du verkaufst ${int(o.qty)} von ${int(pos)} Stück.</p>`);
@@ -1243,7 +1393,14 @@ async function submitOrder(e) {
   const fills = [];
   inflight = { symbol: o.symbol, side: o.side, account: acc, fills };
   try {
-    const r = await request('order', { ...o, clientId: cid });
+    let r;
+    try { r = await request('order', { ...o, clientId: cid }); } catch (e1) {
+      if (e1.needAck !== 'offer') throw e1;
+      // Server meldet: Order erreicht 30 % (z. B. weil die Daten im Browser noch nicht aktuell waren)
+      if (!(await ask({ title: 'Pflichtangebot auslösen?', html: `<p>${esc(e1.message)}</p>`, ok: 'Verstanden – Order senden', danger: true }))) { unsure = null; settlePending(cid, false, { note: 'abgebrochen' }); return; }
+      o.ackOffer = true;
+      r = await request('order', { ...o, clientId: cid });
+    }
     unsure = null;
     const ord = r.order ?? {};
     const msg = orderResult(o, ord, fills);
@@ -1279,7 +1436,7 @@ export function consumeFill(m) {
   inflight.fills.push(m);
   return true;
 }
-export const fillText = (m) => `${m.side === 'buy' ? 'Kauf' : 'Verkauf'} ${int(m.qty)} ${m.symbol} ausgeführt zu ${eur(m.price)}${m.auction ? ' (Auktion)' : ''} · Gebühr ${eur(m.fee)} (${m.maker ? 'Maker' : 'Taker'})${m.realized ? ` · realisiert ${m.realized > 0 ? '+' : ''}${eur(m.realized)}` : ''}${m.account === 'battle' ? ' · Battle-Depot' : m.account === 'fund' ? ' · Clan-Fonds' : ''}`;
+export const fillText = (m) => `${m.side === 'buy' ? 'Kauf' : 'Verkauf'} ${int(m.qty)} ${m.symbol} ausgeführt zu ${eur(m.price)}${m.auction ? ' (Auktion)' : ''} · Gebühr ${eur(m.fee)} (${m.maker ? 'Maker' : 'Taker'})${m.realized ? ` · realisiert ${m.realized > 0 ? '+' : ''}${eur(m.realized)}` : ''}${m.tax > 0 ? ` · Steuer ${eur(m.tax)}` : m.tax < 0 ? ` · Steuererstattung ${eur(-m.tax)}` : ''}${m.account === 'battle' ? ' · Battle-Depot' : m.account === 'fund' ? ' · Clan-Fonds' : ''}`;
 
 /** Bestätigung mit echten Werten aus der Antwort und den Ausführungen: {title, text, kind, short, filled} */
 function orderResult(o, ord, fills) {
@@ -1288,9 +1445,10 @@ function orderResult(o, ord, fills) {
   const avg = fq ? fills.reduce((a, f) => a + f.qty * f.price, 0) / fq : null;
   const fee = fills.reduce((a, f) => a + (f.fee ?? 0), 0);
   const real = fills.reduce((a, f) => a + (f.realized ?? 0), 0);
+  const tax = fills.reduce((a, f) => a + (f.tax ?? 0), 0);
   const filled = Math.max(ord.filled ?? 0, fq);
   const px = avg ?? ord.price;
-  const extra = `${fee ? ` · Gebühr ${eur(fee)}` : ''}${real ? ` · realisiert ${real > 0 ? '+' : ''}${eur(real)}` : ''}${o.account === 'battle' ? ' · Battle-Depot' : o.account === 'fund' ? ' · Clan-Fonds' : ''}`;
+  const extra = `${fee ? ` · Gebühr ${eur(fee)}` : ''}${real ? ` · realisiert ${real > 0 ? '+' : ''}${eur(real)}` : ''}${tax > 0.005 ? ` · Steuer ${eur(tax)} einbehalten` : tax < -0.005 ? ` · Steuererstattung ${eur(-tax)}` : ''}${o.account === 'battle' ? ' · Battle-Depot' : o.account === 'fund' ? ' · Clan-Fonds' : ''}`;
   const dup = ord.duplicate ? ' (Wiederholung erkannt – nicht doppelt ausgeführt)' : '';
   const done = (title, text, kind, short, f = 0) => ({ title, text: text + dup, kind, short, filled: f > 0 });
   if (o.venue === 'evening') return done(`${eveOn(ticker()) && ticker()?.eve?.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'}: ausgeführt`, `${w} ${int(filled)} ${o.symbol} ausgeführt zu ${eur(px)}${extra}`, 'ok', 'ausgeführt', filled);
@@ -1364,12 +1522,12 @@ async function tender(btn) {
   if (!Number.isFinite(qty) || qty < 0) { toast('Bitte eine gültige Stückzahl eingeben', 'err'); return; }
   const o = S.company?.corporate?.offer;
   if (qty > 0 && o) {
-    const ok = await ask({ title: 'Aktien andienen?', html: `<p>${int(qty)} × ${esc(sym)} zum Angebotspreis von <b>${eur(o.price)}</b> (zusammen ${eur(qty * o.price)}) andienen.</p><p class="muted small">Gelingt die Übernahme (Erfolgschance ${frac(o.probability, 0)}), werden die Aktien in ${int(Math.max(0, o.daysLeft))} Handelstag(en) ausgebucht. Bis dahin kannst du die Andienung ändern oder zurückziehen.</p>`, ok: 'Andienen' });
+    const ok = await ask({ title: 'Aktien andienen?', html: `<p>${int(qty)} × ${esc(sym)} zum Angebotspreis von <b>${eur(o.price)}</b> (zusammen ${eur(qty * o.price)}) andienen.</p><p class="muted small">${o.mandatory ? `Pflichtangebot: Die Aktien werden in ${int(Math.max(0, o.daysLeft))} Handelstag(en) zum Angebotspreis ausgebucht (fehlt dem Bieter Geld, anteilig).` : `Gelingt die Übernahme (Erfolgschance ${frac(o.probability, 0)}), werden die Aktien in ${int(Math.max(0, o.daysLeft))} Handelstag(en) ausgebucht.`} Bis dahin kannst du die Andienung ändern oder zurückziehen.</p>`, ok: 'Andienen' });
     if (!ok) return;
   }
   try {
     const r = await request('tender', { symbol: sym, qty });
-    toast(qty ? `${int(r.offer?.myTender ?? qty)} ${sym} zu ${eur(o?.price)} angedient.` : `Andienung für ${sym} zurückgezogen.`, 'ok', { title: 'Übernahmeangebot' });
+    toast(qty ? `${int(r.offer?.myTender ?? qty)} ${sym} zu ${eur(o?.price)} angedient.` : `Andienung für ${sym} zurückgezogen.`, 'ok', { title: o?.mandatory ? 'Pflichtangebot' : 'Übernahmeangebot' });
     await loadCompany();
   } catch (err) { toast(err.message, 'err'); }
 }
