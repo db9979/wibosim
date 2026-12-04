@@ -3,6 +3,12 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.28.1', date: '2026-12-04', title: 'Index-Kacheln auf dem iPhone',
+    items: [
+      { type: 'fix', text: 'Auf dem iPhone überlagerten sich in den Index-Kacheln (WIBO-10, WIBO-Mid …) Punktestand und Tagesänderung. Wird es eng, steht die Änderung jetzt in einer eigenen Zeile darunter.' },
+    ],
+  },
+  {
     version: '0.28.0', date: '2026-12-04', title: 'KI-Agenten anbinden (MCP)',
     items: [
       { type: 'neu', text: 'WiBoSim hat jetzt eine MCP-Schnittstelle: Unter Profil & Einstellungen → KI-Agenten (MCP) erzeugst du einen persönlichen Schlüssel („Nur lesen“ oder „Lesen + Handeln“). Damit kann ein KI-Agent, etwa Claude Code, Kurse, Nachrichten, Unternehmen, Depot, Orders, Termine und Rangliste abfragen und – wenn erlaubt – Orders aufgeben und streichen. Der Befehl zum Einrichten steht zum Kopieren bereit.' },

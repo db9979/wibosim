@@ -1680,11 +1680,11 @@ input[type=number]::-webkit-outer-spin-button, input[type=number]::-webkit-inner
 }
 /* ---------------------------------------------------------------- Marktliste: Indizes, Suche, Filter, Merkliste (ab 0.25) */
 .idx-strip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 6px 6px 0; }
-.idx-chip { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: 6px; text-align: left;
+.idx-chip { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; column-gap: 6px; row-gap: 0; text-align: left;
   background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; color: var(--text); font-size: 12px; min-width: 0; }
-.idx-chip .idx-n { grid-column: 1 / -1; color: var(--muted); font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.idx-chip b { font-size: 13px; font-variant-numeric: tabular-nums; }
-.idx-chip > span:last-child { font-size: 12px; justify-self: end; }
+.idx-chip .idx-n { flex: 1 0 100%; min-width: 0; color: var(--muted); font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.idx-chip b { font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.idx-chip > span:last-child { font-size: 12px; white-space: nowrap; margin-left: auto; }
 .idx-chip.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--panel2)); }
 .mfilter { display: grid; gap: 4px; padding: 6px; border-bottom: 1px solid var(--line); }
 .mfilter input[type=search] { min-height: var(--ctl-h, 34px); padding: 4px 10px; width: 100%; box-sizing: border-box; }
