@@ -28,7 +28,7 @@ function calendarHtml(cal) {
   const label = (k, items) => {
     if (k === today || k === 'd0') return byDay ? `Heute · Handelstag ${int(S.market?.day ?? 0)}` : 'Heute';
     if (k === 'd1') return 'Nächster Handelstag';
-    if (k.startsWith('d')) return `In ${int(Number(k.slice(1)))} Handelstagen`;
+    if (k.startsWith('d')) return `In ${int(Number(k.slice(1)))}\u00a0Handelstagen`;
     return wdDate(items[0].ts);
   };
   return [...groups.entries()].map(([k, items]) => `<h3 class="h4">${esc(label(k, items))}</h3>
@@ -75,24 +75,24 @@ function macroHtml(m) {
   <div>
   <h3 class="h4">Konjunktur</h3>
   <dl class="kv">
-    <dt>Leitzins</dt><dd>${num(m.rate, 2)} %</dd>
-    <dt>Inflation</dt><dd>${num(m.inflation, 1)} % <span class="muted small">(Ziel ${num(m.targets?.inflation, 1)} %)</span></dd>
-    <dt>BIP-Wachstum</dt><dd>${num(m.gdp, 1)} %</dd>
-    <dt>Arbeitslosigkeit</dt><dd>${num(m.unemployment, 1)} %</dd>
+    <dt>Leitzins</dt><dd>${num(m.rate, 2)}\u00a0%</dd>
+    <dt>Inflation</dt><dd>${num(m.inflation, 1)}\u00a0% <span class="muted small">(Ziel ${num(m.targets?.inflation, 1)}\u00a0%)</span></dd>
+    <dt>BIP-Wachstum</dt><dd>${num(m.gdp, 1)}\u00a0%</dd>
+    <dt>Arbeitslosigkeit</dt><dd>${num(m.unemployment, 1)}\u00a0%</dd>
     <dt>Marktstimmung</dt><dd class="${dirCls(m.sentiment)}">${arrow(m.sentiment)} ${num(m.sentiment * 100, 0)}</dd>
     ${m.releasedAt ? `<dt>Letzte Daten</dt><dd>${when(m.releasedAt)}</dd>` : ''}
-    ${ld ? `<dt>Letzter Zinsentscheid</dt><dd>${ld.decision > 0 ? '+' : ''}${num(ld.decision * 100, 0)} Bp. → ${num(ld.rate, 2)} %</dd>` : ''}
+    ${ld ? `<dt>Letzter Zinsentscheid</dt><dd>${ld.decision > 0 ? '+' : ''}${num(ld.decision * 100, 0)}\u00a0Bp. → ${num(ld.rate, 2)}\u00a0%</dd>` : ''}
   </dl>
   ${probs.length ? `<h3 class="h4">Zentralbank – Markterwartung ${m.cbAt ? `(Sitzung ${when(m.cbAt)})` : ''}</h3>
-    <div class="probs">${probs.map(([k, v]) => `<div class="prob"><span>${k > 0 ? '+' : ''}${num(k * 100, 0)} Bp.</span><div class="meter"><div style="width:${(v * 100).toFixed(0)}%"></div></div><b class="num">${frac(v, 0)}</b></div>`).join('')}</div>` : ''}
+    <div class="probs">${probs.map(([k, v]) => `<div class="prob"><span>${k > 0 ? '+' : ''}${num(k * 100, 0)}\u00a0Bp.</span><div class="meter"><div style="width:${(v * 100).toFixed(0)}%"></div></div><b class="num">${frac(v, 0)}</b></div>`).join('')}</div>` : ''}
   <h3 class="h4">Frühindikatoren</h3>
   ${indicatorsHtml(m.indicators)}
   </div>
   <div>
   <h3 class="h4">${gl('Zinskurve')} Wiborien</h3>
   ${cv ? `<div class="chart-wrap mini"><canvas id="macroCurve" role="img" aria-label="Zinskurve: 2 Jahre ${num(cv.y2, 2)} Prozent, 10 Jahre ${num(cv.y10, 2)} Prozent"></canvas></div>
-    <p class="small">2 J. <b>${num(cv.y2, 2)} %</b> · 10 J. <b>${num(cv.y10, 2)} %</b> · Abstand <b>${num(cv.spread * 100, 0)} Bp.</b> ${cv.inverted ? '<span class="badge-s halt">invertiert – Rezessionssignal</span>' : '<span class="badge-s div">normal</span>'}</p>
-    <p class="muted small">${gl('Risikoaufschlag')} ${num(cv.riskPremium, 2)} Pp. · Auslandszins ${num(cv.foreignRate, 2)} % · langfristiges Niveau ${num(cv.longNeutral, 2)} %.
+    <p class="small">2 J. <b>${num(cv.y2, 2)}\u00a0%</b> · 10 J. <b>${num(cv.y10, 2)}\u00a0%</b> · Abstand <b>${num(cv.spread * 100, 0)}\u00a0Bp.</b> ${cv.inverted ? '<span class="badge-s halt">invertiert – Rezessionssignal</span>' : '<span class="badge-s div">normal</span>'}</p>
+    <p class="muted small">${gl('Risikoaufschlag')} ${num(cv.riskPremium, 2)}\u00a0Pp. · Auslandszins ${num(cv.foreignRate, 2)}\u00a0% · langfristiges Niveau ${num(cv.longNeutral, 2)}\u00a0%.
       <button type="button" class="linkish" data-act="sym" data-sym="WIB2">WIB2</button> · <button type="button" class="linkish" data-act="sym" data-sym="WIB10">WIB10</button></p>` : '<p class="muted">Keine Daten.</p>'}
   </div></div>`;
 }
@@ -121,7 +121,7 @@ function briefingHtml(b) {
     ${b.today?.length ? `<ul class="plain">${b.today.map((i) => `<li>${KIND[i.kind]?.[0] ?? '•'} ${time(i.ts)} – ${esc(i.title)}${i.detail ? ` <span class="muted">(${esc(i.detail)})</span>` : ''}</li>`).join('')}</ul>` : '<p class="muted">Keine Termine heute.</p>'}
     ${pa?.bill ? `<h3 class="h4">Parlament</h3><p>${esc(pa.bill.title)} – Markt erwartet <b>${frac(pa.probability, 0)}</b> für das Inkrafttreten, Abstimmung endet ${when(pa.endsAt)}. <button type="button" class="linkish" data-act="view" data-view="parlament">Zur Abstimmung</button></p>`
       : pa?.pipeline?.length ? `<h3 class="h4">Parlament</h3><p>${int(pa.pipeline.length)} Vorlage(n) im Verfahren, z. B. „${esc(pa.pipeline[0].bill.title)}“ (${esc(pa.pipeline[0].stageLabel)}). <button type="button" class="linkish" data-act="view" data-view="parlament">Zur Gesetzgebung</button></p>` : ''}
-    ${b.curve ? `<h3 class="h4">Zinsen &amp; Märkte</h3><p class="small">Rendite 2 J. <b>${num(b.curve.y2, 2)} %</b> · 10 J. <b>${num(b.curve.y10, 2)} %</b>${b.curve.inverted ? ' <span class="badge-s halt">Kurve invertiert</span>' : ''}</p>
+    ${b.curve ? `<h3 class="h4">Zinsen &amp; Märkte</h3><p class="small">Rendite 2 J. <b>${num(b.curve.y2, 2)}\u00a0%</b> · 10 J. <b>${num(b.curve.y10, 2)}\u00a0%</b>${b.curve.inverted ? ' <span class="badge-s halt">Kurve invertiert</span>' : ''}</p>
       ${b.assets?.length ? `<div class="chips">${b.assets.map((x) => `<button type="button" class="chip linkchip" data-act="sym" data-sym="${esc(x.symbol)}">${esc(x.symbol)} ${num(x.last)} ${chg(x.change)}</button>`).join('')}</div>` : ''}` : ''}
     <h3 class="h4">Was seit Handelsschluss passiert ist</h3>${newsList(b.news, 'Keine neuen Meldungen seit dem letzten Handelsschluss.')}`;
 }
@@ -135,7 +135,7 @@ function ipoHtml(v) {
       <p class="small">${esc(x.desc)} Sitz: ${esc(x.hq)}, gegründet ${esc(x.founded)}, ${int(x.employees)} Beschäftigte.</p>
       ${x.news ? `<p class="small muted">Anlass: eine echte Meldung – „${esc(x.news)}“. Das Unternehmen in Wiborien ist frei erfunden.</p>` : ''}
       <dl class="kv-row">
-        <div><dt>Preisspanne</dt><dd class="num">${num(x.lo)}–${num(x.hi)} €</dd></div>
+        <div><dt>Preisspanne</dt><dd class="num">${num(x.lo)}–${num(x.hi)}\u00a0€</dd></div>
         <div><dt>Angebot</dt><dd class="num">${int(x.offered)} St.</dd></div>
         <div><dt>Wachstum erwartet</dt><dd class="num">${frac(x.growth, 0)}</dd></div>
         <div><dt>Dividende</dt><dd>${x.payout > 0 ? 'geplant' : 'keine'}</dd></div>
@@ -150,7 +150,7 @@ function ipoHtml(v) {
     </article>`).join('');
   const hist = v.history.length ? `<h3 class="h4">Zuletzt</h3><ul class="plain">${v.history.map((h) => {
     const [cls, lbl] = IPO_STATUS[h.status] ?? ['badge-s', h.status];
-    return `<li><span class="${cls}">${lbl}</span> ${h.status === 'listed' ? `<button type="button" class="linkish" data-act="sym" data-sym="${esc(h.symbol)}">${esc(h.name)} (${esc(h.symbol)})</button> – Ausgabepreis ${num(h.price)} €` : esc(h.name)}${h.ratio !== null ? ` · ${num(h.ratio, 1)}-fach gezeichnet` : ''}</li>`;
+    return `<li><span class="${cls}">${lbl}</span> ${h.status === 'listed' ? `<button type="button" class="linkish" data-act="sym" data-sym="${esc(h.symbol)}">${esc(h.name)} (${esc(h.symbol)})</button> – Ausgabepreis ${num(h.price)}\u00a0€` : esc(h.name)}${h.ratio !== null ? ` · ${num(h.ratio, 1)}-fach gezeichnet` : ''}</li>`;
   }).join('')}</ul>` : '';
   return (open || '<p class="muted">Gerade läuft keine Zeichnung. Neue Börsengänge werden in den Nachrichten angekündigt – manchmal ausgelöst durch echte Meldungen.</p>') + hist;
 }
@@ -163,14 +163,14 @@ function planHtml(v) {
   const symBtn = (s) => `<button type="button" class="linkish" data-act="sym" data-sym="${esc(s)}">${esc(s)}</button>`;
   const r = v.recap;
   const recap = r ? `<div class="recap"><h3 class="h4">Wochenrückblick</h3>
-    <p><b class="${dirCls(r.pct)}">${r.pct >= 0 ? '+' : ''}${num(r.pct, 2)} %</b> · Platz ${int(r.rank)} von ${int(r.of)}${r.index !== null ? ` · WIBO-10 ${r.index >= 0 ? '+' : ''}${num(r.index, 2)} %` : ''}${r.rivals ? ` · ${int(r.rivalsBeaten)} von ${int(r.rivals)} Rivalen geschlagen` : ''}</p>
-    <p class="small">${r.best ? `Bester Trade: ${symBtn(r.best.symbol)} <span class="up">+${eur(r.best.realized)}</span>` : 'Kein Gewinntrade.'}${r.worst ? ` · Schlechtester: ${symBtn(r.worst.symbol)} <span class="down">${eur(r.worst.realized)}</span>` : ''}${r.topRival ? ` · Stärkster Rivale: ${esc(r.topRival.name)} (${num(r.topRival.pct, 1)} %)` : ''}</p></div>` : '';
-  const orders = v.orders.length ? `<ul class="plain small">${v.orders.map((o) => `<li>${symBtn(o.symbol)} ${SIDE[o.side] ?? esc(o.side)} ${int(o.qty)} St. · ${esc(o.type)}${o.price ? ` ${num(o.price)} €` : ''}${o.trigger ? ` · Auslöser ${num(o.trigger)} €` : ''}</li>`).join('')}</ul>` : '<p class="muted small">Keine offenen Orders. Limit-Orders, die du jetzt erfasst, gehen in die Eröffnungsauktion.</p>';
-  const watch = v.watch.length ? `<table class="small"><thead><tr><th>Wert</th><th class="num">Kurs</th><th class="num">Tag</th><th class="num">Abend</th></tr></thead><tbody>${v.watch.map((w) => `<tr><td>${symBtn(w.symbol)}${w.held ? ' <span class="badge-s" title="im Depot">Depot</span>' : ''}</td><td class="num">${num(w.last)}</td><td class="num ${dirCls(w.change)}">${num(w.change, 2)} %</td><td class="num ${w.eveChange === null ? '' : dirCls(w.eveChange)}">${w.eveChange === null ? '–' : `${num(w.eveChange, 2)} %`}</td></tr>`).join('')}</tbody></table>` : '<p class="muted small">Noch nichts gemerkt – „☆ Merken“ auf der Seite einer Aktie.</p>';
-  const alerts = v.alerts.length ? `<ul class="plain small">${v.alerts.map((a) => `<li>${symBtn(a.symbol)} ${a.dir === 'above' ? '≥' : '≤'} ${num(a.price)} € <button type="button" class="btn ghost small" data-act="alertDel" data-id="${esc(a.id)}" aria-label="Alarm ${esc(a.symbol)} löschen">✕</button></li>`).join('')}</ul>` : '<p class="muted small">Keine Kursalarme – „🔔 Kursalarm“ auf der Seite einer Aktie.</p>';
+    <p><b class="${dirCls(r.pct)}">${r.pct >= 0 ? '+' : ''}${num(r.pct, 2)}\u00a0%</b> · Platz ${int(r.rank)} von ${int(r.of)}${r.index !== null ? ` · WIBO-10 ${r.index >= 0 ? '+' : ''}${num(r.index, 2)}\u00a0%` : ''}${r.rivals ? ` · ${int(r.rivalsBeaten)} von ${int(r.rivals)} Rivalen geschlagen` : ''}</p>
+    <p class="small">${r.best ? `Bester Trade: ${symBtn(r.best.symbol)} <span class="up">+${eur(r.best.realized)}</span>` : 'Kein Gewinntrade.'}${r.worst ? ` · Schlechtester: ${symBtn(r.worst.symbol)} <span class="down">${eur(r.worst.realized)}</span>` : ''}${r.topRival ? ` · Stärkster Rivale: ${esc(r.topRival.name)} (${num(r.topRival.pct, 1)}\u00a0%)` : ''}</p></div>` : '';
+  const orders = v.orders.length ? `<ul class="plain small">${v.orders.map((o) => `<li>${symBtn(o.symbol)} ${SIDE[o.side] ?? esc(o.side)} ${int(o.qty)} St. · ${esc(o.type)}${o.price ? ` ${num(o.price)}\u00a0€` : ''}${o.trigger ? ` · Auslöser ${num(o.trigger)}\u00a0€` : ''}</li>`).join('')}</ul>` : '<p class="muted small">Keine offenen Orders. Limit-Orders, die du jetzt erfasst, gehen in die Eröffnungsauktion.</p>';
+  const watch = v.watch.length ? `<table class="small"><thead><tr><th>Wert</th><th class="num">Kurs</th><th class="num">Tag</th><th class="num">Abend</th></tr></thead><tbody>${v.watch.map((w) => `<tr><td>${symBtn(w.symbol)}${w.held ? ' <span class="badge-s" title="im Depot">Depot</span>' : ''}</td><td class="num">${num(w.last)}</td><td class="num ${dirCls(w.change)}">${num(w.change, 2)}\u00a0%</td><td class="num ${w.eveChange === null ? '' : dirCls(w.eveChange)}">${w.eveChange === null ? '–' : `${num(w.eveChange, 2)}\u00a0%`}</td></tr>`).join('')}</tbody></table>` : '<p class="muted small">Noch nichts gemerkt – „☆ Merken“ auf der Seite einer Aktie.</p>';
+  const alerts = v.alerts.length ? `<ul class="plain small">${v.alerts.map((a) => `<li>${symBtn(a.symbol)} ${a.dir === 'above' ? '≥' : '≤'} ${num(a.price)}\u00a0€ <button type="button" class="btn ghost small" data-act="alertDel" data-id="${esc(a.id)}" aria-label="Alarm ${esc(a.symbol)} löschen">✕</button></li>`).join('')}</ul>` : '<p class="muted small">Keine Kursalarme – „🔔 Kursalarm“ auf der Seite einer Aktie.</p>';
   const events = v.events.length ? `<ul class="plain small">${v.events.map((i) => `<li>${when(i.ts)} · ${esc(i.title)}</li>`).join('')}</ul>` : '<p class="muted small">Keine Termine zu deinen Werten.</p>';
   const c = v.clan;
-  const clan = c ? `<p class="small">Clan-Wochenziel <b>${esc(c.name)}</b>: ${int(c.pts)} / ${int(c.goal)} Punkte${c.done ? ' <span class="up">✓ erreicht</span>' : ''} · dein Beitrag ${int(c.mine)} <span class="muted">(${esc(c.rules)})</span></p>` : '';
+  const clan = c ? `<p class="small">Clan-Wochenziel <b>${esc(c.name)}</b>: ${int(c.pts)} / ${int(c.goal)}\u00a0Punkte${c.done ? ' <span class="up">✓ erreicht</span>' : ''} · dein Beitrag ${int(c.mine)} <span class="muted">(${esc(c.rules)})</span></p>` : '';
   return `${recap}<div class="plan-grid">
     <div><h3 class="h4">Orders für die Eröffnung</h3>${orders}</div>
     <div><h3 class="h4">Kursalarme</h3>${alerts}</div>
@@ -192,10 +192,10 @@ function predictHtml(v) {
     const right = q.correct === o.key;
     return `<span class="chip tip-opt ${on ? 'on' : ''} ${right ? 'right' : ''}">${right ? '✓ ' : ''}${esc(o.label)}${o.share !== null ? ` <small>${frac(o.share, 0)}</small>` : ''}</span>`;
   };
-  const qHtml = (q) => `<li class="tip-q"><div>${esc(q.text)} <span class="muted small">· ${int(q.pts)} Punkte${q.status === 'open' ? ` · Tipps bis ${when(q.lockAt)}` : ''}${q.tips ? ` · ${int(q.tips)} Tipps` : ''}</span></div>
+  const qHtml = (q) => `<li class="tip-q"><div>${esc(q.text)} <span class="muted small">· ${int(q.pts)}\u00a0Punkte${q.status === 'open' ? ` · Tipps bis ${when(q.lockAt)}` : ''}${q.tips ? ` · ${int(q.tips)} Tipps` : ''}</span></div>
     <div class="chips">${q.options.map((o) => opt(q, o)).join('')}</div>
     ${q.status === 'done' ? `<div class="small">${q.void ? '<span class="muted">Ohne Wertung.</span>' : q.mine ? (q.mine === q.correct ? '<span class="up">Richtig getippt!</span>' : '<span class="down">Daneben.</span>') : '<span class="muted">Nicht getippt.</span>'}${q.detail ? ` <span class="muted">${esc(q.detail)}</span>` : ''}</div>` : ''}</li>`;
-  const me = v.me ? `<p class="small">Deine Saison: <b>${int(v.me.pts)} Punkte</b> · ${int(v.me.hits)} von ${int(v.me.n)} richtig (${frac(v.me.rate, 0)}) · Serie ${int(v.me.streak)} (beste ${int(v.me.best)})</p>` : '';
+  const me = v.me ? `<p class="small">Deine Saison: <b>${int(v.me.pts)}\u00a0Punkte</b> · ${int(v.me.hits)} von ${int(v.me.n)} richtig (${frac(v.me.rate, 0)}) · Serie ${int(v.me.streak)} (beste ${int(v.me.best)})</p>` : '';
   const board = v.board.length ? `<details class="tip-board"><summary>Rangliste „Prognose-Profis“ (Saison ${int(v.season)})</summary><table><thead><tr><th>#</th><th>Spieler</th><th class="num">Punkte</th><th class="num">Treffer</th><th class="num">Serie</th></tr></thead><tbody>
     ${v.board.map((r, i) => `<tr><td>${i + 1}</td><td>${player(r.name)}${r.bot ? ' <span class="badge-s" title="Rivale">KI</span>' : ''}</td><td class="num">${int(r.pts)}</td><td class="num">${frac(r.rate, 0)}</td><td class="num">${int(r.best)}</td></tr>`).join('')}</tbody></table></details>` : '';
   return `${me}
@@ -231,7 +231,7 @@ function agmHtml(v) {
       <p class="muted small">${int(m.voters)} Aktionär(e) haben abgestimmt. ${can ? 'Gezählt wird dein Bestand bei Versammlungsende (höchstens so viel wie bei der Stimmabgabe).' : loggedIn() ? `Abstimmen können nur Aktionäre – kaufe ${esc(m.symbol)}-Aktien, auch abends über den Market Maker.` : 'Zum Abstimmen bitte anmelden.'}</p>
     </article>`;
   }).join('');
-  const hist = v.history.length ? `<h3 class="h4">Ergebnisse</h3><ul class="plain">${v.history.map((h) => `<li><b>${esc(h.name)}</b>: ${h.results.map((r) => `${esc(r.title)} <span class="${r.ok ? 'up' : 'down'}">${r.ok ? 'angenommen' : 'abgelehnt'}</span> (${num(r.share, 1)} %)${(r.ok ? 'yes' : 'no') !== r.advice ? ' <span class="badge-s halt" title="gegen die Empfehlung">Überraschung</span>' : ''}`).join(' · ')} <span class="muted small">· ${int(h.voters)} Spieler, ${int(h.playerVotes)} Spielerstimmen</span></li>`).join('')}</ul>` : '';
+  const hist = v.history.length ? `<h3 class="h4">Ergebnisse</h3><ul class="plain">${v.history.map((h) => `<li><b>${esc(h.name)}</b>: ${h.results.map((r) => `${esc(r.title)} <span class="${r.ok ? 'up' : 'down'}">${r.ok ? 'angenommen' : 'abgelehnt'}</span> (${num(r.share, 1)}\u00a0%)${(r.ok ? 'yes' : 'no') !== r.advice ? ' <span class="badge-s halt" title="gegen die Empfehlung">Überraschung</span>' : ''}`).join(' · ')} <span class="muted small">· ${int(h.voters)} Spieler, ${int(h.playerVotes)} Spielerstimmen</span></li>`).join('')}</ul>` : '';
   return (open || '<p class="muted">Gerade keine Hauptversammlung. Jede Aktie lädt einmal pro Saison ein – abgestimmt wird abends und am Wochenende.</p>') + hist;
 }
 async function loadAgm() {
@@ -335,7 +335,7 @@ export function initInfo() {
   });
   on('predict', () => { loadPredict(); });
   on('alert', () => { if (S.view === 'termine') loadPlan(); });
-  on('predictResult', (m) => toast(m.ok ? `Richtig getippt: +${m.pts} Punkte${m.streak > 1 ? ` (Serie ${m.streak})` : ''}` : 'Tipp daneben – beim nächsten Mal!', m.ok ? 'ok' : 'info', { title: 'Tippspiel', ms: 4500 }));
+  on('predictResult', (m) => toast(m.ok ? `Richtig getippt: +${m.pts}\u00a0Punkte${m.streak > 1 ? ` (Serie ${m.streak})` : ''}` : 'Tipp daneben – beim nächsten Mal!', m.ok ? 'ok' : 'info', { title: 'Tippspiel', ms: 4500 }));
   on('agm', (m) => {
     if (m.agm?.status === 'done') toast(`Hauptversammlung ${m.agm.symbol}: ${m.agm.results.map((r) => `${r.title} ${r.ok ? 'angenommen' : 'abgelehnt'}`).join(', ')}`, 'info', { title: 'Abstimmungsergebnis', ms: 7000 });
     loadAgm();

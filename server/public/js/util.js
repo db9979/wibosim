@@ -22,7 +22,7 @@ export const num = (x, d = 2) => (x === null || x === undefined || !Number.isFin
 /** Ganzzahl mit Tausenderpunkt */
 export const int = (x) => num(x, 0);
 /** Euro-Betrag */
-export const eur = (x, d = 2) => (x === null || x === undefined || !Number.isFinite(Number(x)) ? '–' : `${num(x, d)} €`);
+export const eur = (x, d = 2) => (x === null || x === undefined || !Number.isFinite(Number(x)) ? '–' : `${num(x, d)}\u00a0€`);
 /** Kompakte Beträge (Mio./Mrd.) */
 export function compact(x) {
   if (!Number.isFinite(x)) return '–';
@@ -33,17 +33,17 @@ export function compact(x) {
   return int(x);
 }
 /** Prozentwert (Eingabe bereits in Prozent) mit Vorzeichen */
-export const pct = (x, d = 2) => (Number.isFinite(x) ? `${x > 0 ? '+' : x < 0 ? '−' : '±'}${num(Math.abs(x), d)} %` : '–');
+export const pct = (x, d = 2) => (Number.isFinite(x) ? `${x > 0 ? '+' : x < 0 ? '−' : '±'}${num(Math.abs(x), d)}\u00a0%` : '–');
 /** Anteil (0–1) als Prozent ohne Vorzeichen */
-export const frac = (x, d = 1) => (Number.isFinite(x) ? `${num(x * 100, d)} %` : '–');
+export const frac = (x, d = 1) => (Number.isFinite(x) ? `${num(x * 100, d)}\u00a0%` : '–');
 
 /** Richtung als Klasse + Pfeil (nie nur Farbe) */
 export const dirCls = (x) => (x > 0 ? 'up' : x < 0 ? 'down' : 'flat');
 export const arrow = (x) => (x > 0 ? '▲' : x < 0 ? '▼' : '■');
 /** Prozentänderung mit Pfeil, Farbe und Vorzeichen */
-export const chg = (x, d = 2) => `<span class="${dirCls(x)}"><span aria-hidden="true">${arrow(x)}</span> ${pct(x, d)}</span>`;
+export const chg = (x, d = 2) => `<span class="${dirCls(x)}"><span aria-hidden="true">${arrow(x)}</span>\u00a0${pct(x, d)}</span>`;
 /** Betrag mit Pfeil */
-export const chgEur = (x) => `<span class="${dirCls(x)}"><span aria-hidden="true">${arrow(x)}</span> ${x > 0 ? '+' : ''}${eur(x)}</span>`;
+export const chgEur = (x) => `<span class="${dirCls(x)}"><span aria-hidden="true">${arrow(x)}</span>\u00a0${x > 0 ? '+' : ''}${eur(x)}</span>`;
 
 // ---------------------------------------------------------------- Zeit
 let clockOffset = 0;
