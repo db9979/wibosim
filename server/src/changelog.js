@@ -3,6 +3,17 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.21.0', date: '2026-12-04', title: 'Freunde einladen',
+    items: [
+      { type: 'neu', text: 'Jeder Spieler hat einen persönlichen Einladungslink (Community und Profil). Wer ihn öffnet, sieht „<Name> lädt dich zu WiBoSim ein“ und kann sich direkt anmelden – danach seid ihr automatisch befreundet, und der neue Spieler kann dich gleich zu einem ersten Battle herausfordern.' },
+      { type: 'neu', text: 'Teilen am Handy über das normale Teilen-Menü (WhatsApp, Nachrichten, Mail …), Link kopieren oder QR-Code zum Vorzeigen.' },
+      { type: 'neu', text: 'Einladung per E-Mail direkt aus dem Spiel – im Börsenbrief-Stil und mit persönlicher Nachricht. Höchstens 5 Einladungen pro Tag und eine pro Adresse und Woche; Empfänger können weitere Einladungen mit einem Klick abbestellen. Die Adresse deines Freundes wird nicht im Klartext gespeichert.' },
+      { type: 'neu', text: '„Meine Einladungen“ zeigt, wer eingeladen ist, wer sich angemeldet hat und wer schon handelt.' },
+      { type: 'neu', text: 'Belohnung beim ersten Handel deines Freundes: Erfahrungspunkte für euch beide und der Erfolg „Netzwerker“ (Stufen bei 1, 3 und 10 Freunden). Kein Spielgeld – die Rangliste bleibt fair.' },
+      { type: 'neu', text: 'Admin: Einladungen ein-/ausschalten, Tageslimit festlegen und optional „Registrierung nur mit Einladung“ – dann können nur eingeladene Spieler mitmachen. Für die ersten Spieler lassen sich im Admin-Menü Einladungscodes erzeugen und widerrufen.' },
+    ],
+  },
+  {
     version: '0.20.0', date: '2026-12-04', title: 'Mein Tag: alles, was auf dich wartet, auf einen Blick',
     items: [
       { type: 'neu', text: '„Mein Tag“ ist die neue erste Seite (am Handy in der unteren Leiste): Alles, was gerade auf dich wartet, steht in einer Liste – sortiert nach „Sofort handeln“, „Heute fällig“, „Abholen“ und „Im Blick behalten“, jeweils mit Frist und einem Knopf, der direkt an die richtige Stelle springt.' },
