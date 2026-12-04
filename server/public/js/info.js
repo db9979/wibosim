@@ -12,6 +12,7 @@ import { tickerToggleHtml } from './newsticker.js';
 import { logo } from './logos.js';
 import { openAlerts } from './alerts.js';
 import { loadEnergy, energyCached, energyHtml, paintEnergy } from './energy.js';
+import { dayAxis, dayHover } from './days.js';
 
 const KIND = {
   earnings: ['bars', 'Quartalszahlen'], exdiv: ['euro', 'Ex-Dividende'], macro: ['chart-up', 'Konjunktur'], cb: ['bank', 'Zentralbank'],
@@ -160,7 +161,7 @@ function paintMacro(m) {
   paintGas(m.gas, 'macroGasChart');
   const h = m.indicators?.history ?? [];
   paint($('#pmiChart'), lineChart([{ name: 'Einkaufsmanagerindex', points: h.map((x) => ({ x: x.day, y: x.pmi })) }], {
-    hlines: [{ y: 50, label: '50 = Stagnation' }], yMin: 48, yMax: 52, yFmt: (v, st) => num(v, st < 1 ? 1 : 0), xFmt: (d) => `Tag ${d}`, empty: 'Noch kein Verlauf', hoverFmt: (p) => `Tag ${p.x}: ${num(p.y, 1)}`,
+    hlines: [{ y: 50, label: '50 = Stagnation' }], yMin: 48, yMax: 52, yFmt: (v, st) => num(v, st < 1 ? 1 : 0), xFmt: dayAxis, empty: 'Noch kein Verlauf', hoverFmt: (p) => `${dayHover(p.x)}: ${num(p.y, 1)}`,
   }));
 }
 

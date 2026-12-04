@@ -1,6 +1,7 @@
 // Bilanz, Bonität, Gewinnserie, Branchenausblick und Unternehmensanleihen (Anzeige).
 import { gl } from './ui.js';
 import { esc, num, int, eur, compact, frac, pct, dirCls, arrow } from './util.js';
+import { dayLbl, dayAxis } from './days.js';
 
 const RCLS = (r) => (!r ? '' : r === 'D' ? 'rt-d' : /^(AAA|AA)/.test(r) ? 'rt-aa' : /^A/.test(r) ? 'rt-a' : /^BBB/.test(r) ? 'rt-bbb' : /^BB/.test(r) ? 'rt-bb' : 'rt-b');
 /** Ratingschild, z. B. „BBB+ · stabil“ */
@@ -113,10 +114,10 @@ function ratingChart(hist, curRating, day, firstDay) {
   let grid = '';
   for (let n = lo; n <= hi; n += step) grid += `<line x1="${PL}" x2="${SVG_W - PR}" y1="${Y(n).toFixed(1)}" y2="${Y(n).toFixed(1)}" class="g"/><text x="${PL - 5}" y="${(Y(n) + 3.5).toFixed(1)}" text-anchor="end">${RATING_ORDER[n]}</text>`;
   const ig = lo <= 9 && hi >= 10 ? `<line x1="${PL}" x2="${SVG_W - PR}" y1="${Y(9.5).toFixed(1)}" y2="${Y(9.5).toFixed(1)}" class="ig"/><text x="${SVG_W - PR}" y="${(Y(9.5) - 3).toFixed(1)}" text-anchor="end" class="igt">Investment Grade</text>` : '';
-  const dots = pts.slice(1).map((p) => `<circle cx="${X(p.x).toFixed(1)}" cy="${Y(notchOf(p.r)).toFixed(1)}" r="3.2" class="${p.kind === 'up' || p.kind === 'restructure' ? 'up' : 'down'}"><title>Tag ${p.x}: ${esc(p.r)}</title></circle>`).join('');
-  const label = `Ratingverlauf von Tag ${x0} bis Tag ${x1}: ${pts.map((p) => p.r).join(', ')}`;
+  const dots = pts.slice(1).map((p) => `<circle cx="${X(p.x).toFixed(1)}" cy="${Y(notchOf(p.r)).toFixed(1)}" r="3.2" class="${p.kind === 'up' || p.kind === 'restructure' ? 'up' : 'down'}"><title>${dayLbl(p.x, { wd: true })}: ${esc(p.r)}</title></circle>`).join('');
+  const label = `Ratingverlauf von ${dayLbl(x0)} bis ${dayLbl(x1)}: ${pts.map((p) => p.r).join(', ')}`;
   return `<figure class="hist-fig"><figcaption>Rating <small class="muted">oben = besser</small></figcaption><svg viewBox="0 0 ${SVG_W} ${SVG_H}" role="img" aria-label="${esc(label)}" class="hist-svg">${grid}${ig}<path d="${path}" class="ln"/>${dots}
-    <text x="${PL}" y="${SVG_H - 4}">Tag ${int(x0)}</text><text x="${SVG_W - PR}" y="${SVG_H - 4}" text-anchor="end">Tag ${int(x1)}</text></svg></figure>`;
+    <text x="${PL}" y="${SVG_H - 4}">${dayLbl(x0)}</text><text x="${SVG_W - PR}" y="${SVG_H - 4}" text-anchor="end">${dayAxis(x1)}</text></svg></figure>`;
 }
 
 /** Verschuldung je Bilanzstichtag (Linie mit Punkten); Banken: Eigenkapitalquote */
@@ -133,10 +134,10 @@ function leverageChart(rows, bank) {
   const unit = bank ? ' %' : '×';
   const grid = [lo, (lo + hi) / 2, hi].map((v) => `<line x1="${PL}" x2="${SVG_W - PR}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" class="g"/><text x="${PL - 5}" y="${(Y(v) + 3.5).toFixed(1)}" text-anchor="end">${num(v, 1)}${unit}</text>`).join('');
   const d = pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.x).toFixed(1)},${Y(p.y).toFixed(1)}`).join(' ');
-  const dots = pts.map((p) => `<circle cx="${X(p.x).toFixed(1)}" cy="${Y(p.y).toFixed(1)}" r="2.6" class="pt"><title>${esc(p.l)} (Tag ${p.x}): ${num(p.y, bank ? 1 : 2)}${unit}</title></circle>`).join('');
+  const dots = pts.map((p) => `<circle cx="${X(p.x).toFixed(1)}" cy="${Y(p.y).toFixed(1)}" r="2.6" class="pt"><title>${esc(p.l)} (${dayLbl(p.x)}): ${num(p.y, bank ? 1 : 2)}${unit}</title></circle>`).join('');
   const what = bank ? 'Eigenkapitalquote' : 'Nettoschulden/EBITDA';
   return `<figure class="hist-fig"><figcaption>${what} <small class="muted">${bank ? 'höher = solider' : 'niedriger = solider'}</small></figcaption><svg viewBox="0 0 ${SVG_W} ${SVG_H}" role="img" aria-label="${esc(`${what} je Quartal: ${pts.map((p) => num(p.y, 1)).join(', ')}`)}" class="hist-svg">${grid}<path d="${d}" class="ln acc"/>${dots}
-    <text x="${PL}" y="${SVG_H - 4}">Tag ${int(x0)}</text><text x="${SVG_W - PR}" y="${SVG_H - 4}" text-anchor="end">Tag ${int(x1)}</text></svg></figure>`;
+    <text x="${PL}" y="${SVG_H - 4}">${dayLbl(x0)}</text><text x="${SVG_W - PR}" y="${SVG_H - 4}" text-anchor="end">${dayAxis(x1)}</text></svg></figure>`;
 }
 
 /** Tabelle der letzten Bilanzstichtage mit Veränderung zum Vorquartal */
@@ -162,7 +163,7 @@ function quarterTable(rows, bank) {
     }
     if (!r.partial) bv = `${num(r.bvps)} ${delta(r.bvps, p ? p.bvps : NaN, { better: 1, d: 2, eps: 0.005 })}`;
     const eps = Number.isFinite(r.eps) ? `${num(r.eps)}${Number.isFinite(r.surprise) ? ` <small class="${dirCls(r.surprise)}" title="Überraschung ggü. Erwartung">${pct(r.surprise * 100, 0)}</small>` : ''}` : '<span class="muted">–</span>';
-    return `<tr${r.partial ? ' class="partial"' : ''}><th scope="row"><b>${esc(r.label)}</b> <small class="muted">Tag ${int(r.day)}</small></th>
+    return `<tr${r.partial ? ' class="partial"' : ''}><th scope="row"><b>${esc(r.label)}</b> <small class="muted">${dayLbl(r.day)}</small></th>
       <td class="rt-c">${r.rating ? ratingBadge(r.rating, null, { small: true }) : '–'}${ol} ${rDelta}</td>
       <td class="num">${c1}</td><td class="num">${c2}</td><td class="num">${c3}</td><td class="num">${bv}</td><td class="num">${eps}</td></tr>`;
   }).join('');
@@ -181,7 +182,7 @@ function ratingList(hist) {
     const good = kind === 'up' || kind === 'restructure';
     const ig = h.ig === 'lost' ? ' · <b class="down">Investment Grade verloren</b>' : h.ig === 'regained' ? ' · <b class="up">zurück im Investment Grade</b>' : '';
     const why = [h.reason ? `Anlass: ${esc(h.reason)}` : '', h.why ? esc(h.why) : '', h.outlook ? `Ausblick ${esc(h.outlook)}` : ''].filter(Boolean).join(' · ');
-    return `<li><span class="rh-day muted">Tag ${int(h.day)}</span>
+    return `<li><span class="rh-day muted">${dayLbl(h.day)}</span>
       <span class="rh-move"><span class="${good ? 'up' : 'down'}" aria-hidden="true">${good ? '▲' : '▼'}</span> ${ratingBadge(h.from, null, { small: true })} → ${ratingBadge(h.to, null, { small: true })} <span class="rh-kind">${KIND_WORD[kind] ?? ''}</span>${ig}</span>
       ${why ? `<small class="muted rh-why">${why}</small>` : ''}</li>`;
   }).join('')}</ol>`;

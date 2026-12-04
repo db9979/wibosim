@@ -4,6 +4,7 @@ import { S, loggedIn } from './state.js';
 import { request, on } from './net.js';
 import { toast, ask, openModal, gl, browserNotify } from './ui.js';
 import { esc, num, int, eur, chg, chgEur, patch, store } from './util.js';
+import { dayLbl } from './days.js';
 
 const KIND = { call: 'Call', put: 'Put', long: 'Turbo Long', short: 'Turbo Short' };
 const KIND_LONG = { call: 'Optionsschein (Call)', put: 'Optionsschein (Put)', long: 'Turbo-Zertifikat Long (Knock-out)', short: 'Turbo-Zertifikat Short (Knock-out)' };
@@ -39,7 +40,7 @@ async function load(force = false) {
   } catch (e) { if (!/Verbindung/.test(e.message)) toast(e.message, 'err'); }
 }
 
-const fmtExp = (x) => `Tag ${int(x.expDay)}`;
+const fmtExp = (x) => dayLbl(x.expDay);
 const levBand = (l) => (!Number.isFinite(l) ? 'all' : l <= 5 ? 'lo' : l <= 10 ? 'mid' : 'hi');
 
 function rowsOf(items) {

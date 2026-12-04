@@ -270,6 +270,7 @@ const ACTIONS = {
   candles: (p, m) => { const s = game.stocks.get(String(m.symbol)); if (!s) throw new Error('Unbekannt'); return { candles: s.candles }; },
   calendar: (p) => ({ calendar: game.calendar(p ?? null) }),
   indexDetail: (p, m) => ({ index: game.indices.detail(String(m.id ?? 'WIBO10')) }),
+  dayDates: () => ({ days: game.dayDates() }),
   // Hebelprodukte (Optionsscheine, Turbos) – Handel nur mit dem Emittenten
   derivs: (p, m) => ({ derivs: game.derivs.list(String(m.symbol ?? ''), p ?? null) }),
   derivQuote: (p, m) => ({ deriv: game.derivs.detail(m.id, p ?? null) }),
@@ -727,6 +728,7 @@ wss.on('connection', (ws, req) => {
     parliament: game.pol.view(), leaderboard: game.prog.leaderboard(), motd: settings.game.motd, sectors: SECTORS,
     battleModes: BATTLE_MODES, achievements: ACHIEVEMENTS, government: game.gov.view(), assetClasses: ASSET_CLASSES,
     version: { ...VERSION, label: versionLabel() }, rivals: game.rivals.names(), maintenance: game.maintenance,
+    dayDates: game.dayDates(),
   });
 
   ws.on('message', (raw, isBinary) => {

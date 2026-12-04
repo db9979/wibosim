@@ -15,6 +15,7 @@ import { renderDerivTab } from './derivs.js';
 import { SEG_OPTIONS, SORT_OPTIONS, filterTickers, sortTickers, filterActive, cleanFilter } from './marketfilter.js';
 import { taxDelta } from './taxcalc.js';
 import { openAlerts } from './alerts.js';
+import { dayLbl, dayAxis, dayHover } from './days.js';
 
 const ORDER_TYPES = {
   limit: { label: 'Limit', simple: true },
@@ -42,7 +43,7 @@ function statusBadges(t, { long = false } = {}) {
   if (t.status === 'call') b.push(`<span class="badge-s auction" title="Auktion: Orders werden gesammelt">${gl('Auktion', 'Auktion')}</span>`);
   if (t.status === 'vola') b.push(`<span class="badge-s halt" title="Volatilitätsunterbrechung">${long ? gl('Volatilitätsunterbrechung', 'Volatilitätsunterbrechung') : '<abbr title="Volatilitätsunterbrechung">VU</abbr>'} ${t.volaEndsAt ? `<span class="cd" data-until="${t.volaEndsAt}">${countdown(t.volaEndsAt - now())}</span>` : ''}</span>`);
   if (t.allDay) b.push('<span class="badge-s allday" title="Rund um die Uhr handelbar, auch wenn die Börse geschlossen ist">24/7</span>');
-  if (Number.isFinite(t.ipoDay) && (S.market?.day ?? 0) - t.ipoDay <= 5) b.push(`<span class="badge-s new" title="Börsengang an Handelstag ${t.ipoDay}">${long ? 'Neu an der Börse' : 'Neu'}</span>`);
+  if (Number.isFinite(t.ipoDay) && (S.market?.day ?? 0) - t.ipoDay <= 5) b.push(`<span class="badge-s new" title="Börsengang am ${dayLbl(t.ipoDay)}">${long ? 'Neu an der Börse' : 'Neu'}</span>`);
   if (t.htb) b.push(`<span class="badge-s short" title="Hard to borrow – Leihpool fast ausgeschöpft">HTB</span>`);
   if (Number.isFinite(t.earningsIn) && t.earningsIn >= 0 && t.earningsIn <= 3) b.push(`<span class="badge-s earn" title="Quartalszahlen">${t.earningsIn === 0 ? 'Zahlen heute' : `Zahlen in ${t.earningsIn} T`}</span>`);
   if (t.kind === 'bond' && Number.isFinite(t.exDivIn)) b.push(`<span class="badge-s div" title="Nächste Kuponzahlung (Handelstage)">${t.exDivIn <= 0 ? 'Kupon heute' : `Kupon in ${t.exDivIn} T`}</span>`);
@@ -119,7 +120,7 @@ function renderMarketList() {
   }
   patch($('#mlist'), rows + hiddenNote);
   const m = S.market;
-  if (m) $('#marketMeta').textContent = `Tag ${m.day}`;
+  if (m) $('#marketMeta').textContent = dayLbl(m.day, { wd: true, year: false });
 }
 
 // ---------------------------------------------------------------- Suche, Filter, Merkliste, Indizes
@@ -265,7 +266,7 @@ let cdLoading = '';
 let cdKey = '';             // Handelstag + laufender Handel → bei Wechsel neu laden
 let cdAt = 0;
 
-const dayLbl = (day, ts) => (cd?.dated && ts ? date(ts) : `T${day}`);
+const barLbl = (day, ts) => (cd?.dated && ts ? date(ts) : `T${day}`);
 const LEVEL_NOTE = {
   candle: { day: 'Tageskerzen', week: 'Wochenkerzen (je 5 Handelstage)', month: 'Monatskerzen', quarter: 'Quartalskerzen', year: 'Jahreskerzen' },
   line: { day: 'Tagesschlusskurse', week: 'Wochenschlusskurse (je 5 Handelstage)', month: 'Monatsschlusskurse', quarter: 'Quartalsschlusskurse', year: 'Jahresschlusskurse' },
@@ -335,10 +336,10 @@ function drawChart() {
   if (!bars) { chart.set([], { empty: 'Lade Kursverlauf …' }); note.textContent = ''; patch(stats, ''); return; }
   const minute = cd.level === 'minute';
   const multi = (b) => b.dayTo && b.dayTo !== b.day;
-  const span = (b) => (multi(b) ? `${dayLbl(b.day, b.ts)}–${dayLbl(b.dayTo, b.tsTo)}` : dayLbl(b.day, b.ts));
+  const span = (b) => (multi(b) ? `${barLbl(b.day, b.ts)}–${barLbl(b.dayTo, b.tsTo)}` : barLbl(b.day, b.ts));
   chart.set(bars, {
     style, fit: true, last: cd.live ? t?.last : undefined, daily: !cd.live, indicative: ind, base: cd.base,
-    xLabel: minute ? (b) => `${dayLbl(b.day, b.t)} ${time(b.t)}` : (b) => dayLbl(b.day, b.ts),
+    xLabel: minute ? (b) => `${barLbl(b.day, b.t)} ${time(b.t)}` : (b) => barLbl(b.day, b.ts),
     tipTitle: minute
       ? (b) => `${cd.dated ? date(b.t) : `Tag ${b.day}`} ${time(b.t)} Uhr`
       : (b) => `${cd.dated ? `${span(b)} · T${b.day}${multi(b) ? `–${b.dayTo}` : ''}` : `Tag ${b.day}${multi(b) ? `–${b.dayTo}` : ''}`}${b.live ? ' (läuft)' : ''}`,
@@ -348,10 +349,10 @@ function drawChart() {
   let hi = -Infinity, lo = Infinity;
   for (const b of bars) { hi = Math.max(hi, b.h); lo = Math.min(lo, b.l); }
   const ch = cd.base ? (bars[bars.length - 1].c / cd.base - 1) * 100 : 0;
-  patch(stats, statsHtml(ch, hi, lo, range === 'Max' ? `seit Tag ${cd.from}` : `in ${range}`));
+  patch(stats, statsHtml(ch, hi, lo, range === 'Max' ? `seit ${dayLbl(cd.from)}` : `in ${range}`));
   const parts = [];
-  if (cd.partial) parts.push(`Daten seit Tag ${cd.from}`);
-  parts.push(minute ? `${minuteWord(cd.unit * cd.candleMs)}kerzen der letzten 5 Handelstage` : `${LEVEL_NOTE[style][cd.level] ?? ''} · ${cd.from === cd.to ? `Tag ${cd.from}` : `Tag ${cd.from}–${cd.to}`}`);
+  if (cd.partial) parts.push(`Daten seit ${dayLbl(cd.from)}`);
+  parts.push(minute ? `${minuteWord(cd.unit * cd.candleMs)}kerzen der letzten 5 Handelstage` : `${LEVEL_NOTE[style][cd.level] ?? ''} · ${cd.from === cd.to ? dayLbl(cd.from) : `${dayLbl(cd.from)}–${dayLbl(cd.to)}`}`);
   note.textContent = parts.join(' · ');
 }
 
@@ -525,7 +526,7 @@ function causesHtml(c) {
   const older = days.filter((d) => d !== today).slice(0, 2);
   return `<details class="causes" data-k="causes" ${today ? 'open' : ''}><summary><b>Warum bewegt sich der Kurs?</b> <button type="button" class="help-q" data-term="Innerer Wert" aria-label="Erklärung: innerer Wert">?</button></summary>
     ${body}
-    ${older.map((d) => `<p class="small muted">Handelstag ${int(d.day)}:</p><ul class="plain cz">${rows(d.items)}</ul>`).join('')}
+    ${older.map((d) => `<p class="small muted">${dayLbl(d.day, { wd: true })}:</p><ul class="plain cz">${rows(d.items)}</ul>`).join('')}
     <p class="muted small">Ungefähre Beiträge zur Veränderung des inneren Werts. Der Kurs folgt mit Verzögerung; Überreaktionen durch große Orders laufen zurück.</p></details>`;
 }
 
@@ -598,7 +599,7 @@ function companyHtml(c) {
   <h3 class="h4">Quartale: Gewinn je Aktie <span class="muted small">(Balken grün = Erwartung übertroffen, rot = verfehlt)</span></h3>
   <div class="bars">${bars}</div>
   ${policy}
-  ${c.corporate?.history?.length ? `<h3 class="h4">Unternehmensereignisse</h3><ul class="plain">${c.corporate.history.map((h) => `<li><span class="muted">Tag ${int(h.day)} ·</span> ${esc(h.title)}</li>`).join('')}</ul>` : ''}`;
+  ${c.corporate?.history?.length ? `<h3 class="h4">Unternehmensereignisse</h3><ul class="plain">${c.corporate.history.map((h) => `<li><span class="muted">${dayLbl(h.day)} ·</span> ${esc(h.title)}</li>`).join('')}</ul>` : ''}`;
 }
 
 const symLink = (sym, label = sym) => `<button type="button" class="linkish" data-act="sym" data-sym="${esc(sym)}">${esc(label)}</button>`;
@@ -706,12 +707,12 @@ function etfHtml(c) {
         <dt>${e.indexName ? 'Index-Anpassung' : 'Neugewichtung'}</dt><dd>${e.nextReviewIn <= 0 ? 'täglich' : `in ${int(e.nextReviewIn)} Handelstagen`}</dd>
         ${c.lastAuction?.price ? `<dt>Letzte Auktion</dt><dd>${eur(c.lastAuction.price)} · ${int(c.lastAuction.volume)} St.</dd>` : ''}
       </dl>
-      <h3 class="h4">Seit Auflage (Handelstag ${int(since.day ?? 1)})</h3>
+      <h3 class="h4">Seit Auflage (${dayLbl(since.day ?? 1)})</h3>
       <div class="kpis">
         <div><small>ETF (NAV inkl. Ausschüttungen)</small><b class="${dirCls(since.etf)}">${pct((since.etf ?? 0) * 100, 2)}</b></div>
         ${since.index !== null && since.index !== undefined ? `<div><small>${esc(e.indexName)} (Kursindex)</small><b class="${dirCls(since.index)}">${pct(since.index * 100, 2)}</b></div>` : ''}
       </div>
-      ${dists.length ? `<p class="small">Ausschüttungen: ${dists.map((d) => `Tag ${int(d.day)}: ${eur(d.amount)}`).join(' · ')}</p>` : ''}
+      ${dists.length ? `<p class="small">Ausschüttungen: ${dists.map((d) => `${dayLbl(d.day)}: ${eur(d.amount)}`).join(' · ')}</p>` : ''}
     </div>
     <div>${sectors}
       <h3 class="h4">So funktioniert der ETF</h3>
@@ -821,7 +822,7 @@ export function paintGas(g, id = 'gasChart') {
   paint(el, lineChart([
     { name: 'Füllstand', points: h.map((x) => ({ x: x.day, y: x.fill * 100 })) },
     { name: 'üblich', points: h.map((x) => ({ x: x.day, y: x.norm * 100 })) },
-  ], { legend: true, yMin: 0, yMax: 100, yFmt: (v) => `${num(v, 0)} %`, xFmt: (d) => `Tag ${d}`, empty: 'Noch kein Verlauf', hoverFmt: (pt) => `Tag ${pt.x}: ${num(pt.y, 0)} %` }));
+  ], { legend: true, yMin: 0, yMax: 100, yFmt: (v) => `${num(v, 0)} %`, xFmt: dayAxis, empty: 'Noch kein Verlauf', hoverFmt: (pt) => `${dayHover(pt.x)}: ${num(pt.y, 0)} %` }));
 }
 
 function lendingHtml(c) {
@@ -846,7 +847,7 @@ function lendingHtml(c) {
       ${meter(l.util, { label: 'Auslastung des Leihpools', cls: l.util > 0.9 ? 'hi' : l.util > 0.6 ? 'mid' : '' })}
     </div>
     <div>
-      <h3 class="h4">${gl('Orderfluss')} Vortag${fp ? ` (Handelstag ${int(fp.day)})` : ''}</h3>
+      <h3 class="h4">${gl('Orderfluss')} Vortag${fp ? ` (${dayLbl(fp.day, { wd: true })})` : ''}</h3>
       <p class="muted small">Anteile am Umsatz des Vortags – absichtlich kein Echtzeitsignal.</p>
       ${flow}
     </div>

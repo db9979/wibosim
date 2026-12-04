@@ -9,6 +9,7 @@ import { renderComments } from './social.js';
 import { paint, lineChart, hemicycle } from './charts.js';
 import { esc, $, int, num, eur, pct, frac, arrow, countdown, now, when, patch, player, meter, store } from './util.js';
 import { icon } from './icons.js';
+import { dayLbl, dayAxis, dayHover } from './days.js';
 
 const MACRO = { gdp: 'BIP-Wachstum', inflation: 'Inflation', unemployment: 'Arbeitslosigkeit', rate: 'Zins' };
 const AXIS = { staat: 'Staat & Soziales', markt: 'Markt & Wirtschaft', oeko: 'Ökologie', sozial: 'Soziales', wirtschaft: 'Wirtschaft' };
@@ -228,7 +229,7 @@ function renderGesetz() {
   const pv = S.population?.preview;
   patch($('#plWin'), pv && pa.id ? `<p class="small muted">So reagieren die Bevölkerungsgruppen voraussichtlich auf „${esc(pv.title)}“ – das bewegt später Umfragen, ${gl('Konsumklima')} und womöglich Proteste.</p>${impactBars(pv.groups)}
     <p class="small"><button type="button" class="linkish" data-act="polSub" data-tab="volk">Stimmung im Land ansehen →</button></p>` : emptyArt('ballot', 'Gerade läuft keine Abstimmung.', { size: 'sm' }));
-  patch($('#plLaws'), pa.laws?.length ? `<ul class="plain">${pa.laws.map((l) => `<li>${icon('doc')} ${esc(l.title)} <span class="muted">– Handelstag ${int(l.inForceDay)}${S.market ? ` (in ${int(Math.max(0, l.inForceDay - S.market.day))}\u00a0T)` : ''}${l.cost ? ` · Haushalt ${ppt(l.cost)}\u00a0% BIP` : ''}</span></li>`).join('')}</ul>` : '<p class="muted">Keine.</p>');
+  patch($('#plLaws'), pa.laws?.length ? `<ul class="plain">${pa.laws.map((l) => `<li>${icon('doc')} ${esc(l.title)} <span class="muted">– ab ${dayLbl(l.inForceDay, { wd: true })}${S.market ? ` (in ${int(Math.max(0, l.inForceDay - S.market.day))}\u00a0T)` : ''}${l.cost ? ` · Haushalt ${ppt(l.cost)}\u00a0% BIP` : ''}</span></li>`).join('')}</ul>` : '<p class="muted">Keine.</p>');
   patch($('#plHist'), historyHtml(pa));
   const c = $('#paComments');
   if (pa.id) renderComments(c, `bill:${pa.id}`);
@@ -258,15 +259,15 @@ function renderVolk() {
   const c = pop.climate;
   patch($('#plClimMeta'), `${num(c, 1)}\u00a0Punkte`);
   patch($('#plClimText'), `<p class="small">${c >= 105 ? 'Die Leute geben gern Geld aus – gut für Konsum- und Autowerte.' : c <= 95 ? 'Die Leute halten ihr Geld zusammen – das drückt die Gewinne von Konsum und Automobil.' : 'Das Konsumklima ist ausgeglichen.'} Veränderungen wirken direkt auf die Gewinnerwartung dieser Branchen.</p>`);
-  paint($('#plClim'), lineChart([{ name: 'Konsumklima', color: 'var(--accent)', points: (pop.climateHist ?? []).map((x) => ({ x: x.day, y: x.v })) }], { yFmt: (v, s) => num(v, s < 0.1 ? 2 : s < 1 ? 1 : 0), xFmt: (d) => `Tag ${d}`, hlines: [{ y: 100, label: '100' }], empty: 'Verlauf ab dem nächsten Handelstag', hoverFmt: (p) => `Tag ${p.x}: ${num(p.y, 1)}` }));
+  paint($('#plClim'), lineChart([{ name: 'Konsumklima', color: 'var(--accent)', points: (pop.climateHist ?? []).map((x) => ({ x: x.day, y: x.v })) }], { yFmt: (v, s) => num(v, s < 0.1 ? 2 : s < 1 ? 1 : 0), xFmt: dayAxis, hlines: [{ y: 100, label: '100' }], empty: 'Verlauf ab dem nächsten Handelstag', hoverFmt: (p) => `${dayHover(p.x)}: ${num(p.y, 1)}` }));
   const L = pop.lastLaw;
-  patch($('#plLastLaw'), L ? `<p><b>${esc(L.title)}</b> <span class="muted small">Handelstag ${int(L.day)} · Einschätzung ${L.by === 'llm' ? 'mit Sprachmodell' : 'nach Regeln'}</span></p>
+  patch($('#plLastLaw'), L ? `<p><b>${esc(L.title)}</b> <span class="muted small">${dayLbl(L.day)} · Einschätzung ${L.by === 'llm' ? 'mit Sprachmodell' : 'nach Regeln'}</span></p>
     ${impactBars(L.groups)}${L.reason ? `<p class="small">${esc(L.reason)}</p>` : ''}
     ${(L.voices ?? []).map((v) => `<blockquote class="pop-voice">„${esc(v.text)}“<small class="block muted">– ${esc(v.who)}</small></blockquote>`).join('')}` : '<p class="muted">Noch kein Gesetz beschlossen.</p>');
   const ev = pop.events ?? [];
   const ICON = { strike: 'sign', protest: 'megaphone', concession: 'handshake', strikeEnd: 'check-circle', boom: 'party' };
-  patch($('#plEvents'), `${pop.strikes?.length ? `<p class="small"><b>Laufende Streiks:</b> ${pop.strikes.map((s) => `${esc(s.name)} (bis Tag ${int(s.until)})`).join(', ')}</p>` : ''}
-    ${ev.length ? `<ul class="plain">${ev.map((e) => `<li>${icon(ICON[e.kind] ?? 'info')} ${esc(e.title)} <span class="muted small">Tag ${int(e.day)}</span></li>`).join('')}</ul>` : '<p class="muted">Ruhig im Land – keine Proteste.</p>'}
+  patch($('#plEvents'), `${pop.strikes?.length ? `<p class="small"><b>Laufende Streiks:</b> ${pop.strikes.map((s) => `${esc(s.name)} (bis ${dayLbl(s.until, { wd: true })})`).join(', ')}</p>` : ''}
+    ${ev.length ? `<ul class="plain">${ev.map((e) => `<li>${icon(ICON[e.kind] ?? 'info')} ${esc(e.title)} <span class="muted small">${dayLbl(e.day)}</span></li>`).join('')}</ul>` : '<p class="muted">Ruhig im Land – keine Proteste.</p>'}
     <p class="small muted">Sinkt die Stimmung einer Gruppe stark, kommt es zu Protesten; Beschäftigte streiken (Kursdruck in der Branche bis zur Einigung). Wiederholte Proteste zwingen die Regierung zu Zugeständnissen, die den Haushalt belasten.</p>`);
 }
 
@@ -379,13 +380,13 @@ function renderParteien() {
   const last = polls[0];
   const pollRows = gv.parties.filter((p) => p.onBallot).map((p) => ({ p, v: last?.shares?.[p.id] ?? p.projected ?? 0 })).sort((a, b) => b.v - a.v);
   const maxV = Math.max(0.01, ...pollRows.map((r) => r.v));
-  patch($('#plPolls'), `<p class="small">${last ? `${esc(last.institute)} · Tag ${int(last.day)}` : 'Noch keine veröffentlichte Umfrage – Projektion'}</p>
+  patch($('#plPolls'), `<p class="small">${last ? `${esc(last.institute)} · ${dayLbl(last.day)}` : 'Noch keine veröffentlichte Umfrage – Projektion'}</p>
     ${pollRows.map(({ p, v }) => `<div class="poll-row"><span>${swatch(p.color)}${esc(p.short)}</span><span class="pollbar"><i style="width:${((v / maxV) * 100).toFixed(1)}%;background:${color(p.color)}"></i></span><span class="num">${frac(v, 1)}</span></div>`).join('')}`);
   const chron = [...polls].reverse();
   const shown = gv.parties.filter((p) => chron.some((x) => x.shares?.[p.id] !== undefined));
   paint($('#plPollChart'), lineChart(shown.map((p) => ({ name: p.short, color: color(p.color), points: chron.filter((x) => x.shares?.[p.id] !== undefined).map((x) => ({ x: x.day, y: x.shares[p.id] * 100 })) })), {
-    legend: true, yFmt: (v) => `${num(v, 0)}\u00a0%`, xFmt: (d) => `Tag ${d}`, hlines: [{ y: (gv.threshold ?? 0.05) * 100, label: '5-%-Hürde' }], yMin: 0,
-    empty: 'Der Verlauf erscheint nach den ersten Umfragen', hoverFmt: (pt) => `Tag ${pt.x}: ${num(pt.y, 1)}\u00a0%`,
+    legend: true, yFmt: (v) => `${num(v, 0)}\u00a0%`, xFmt: dayAxis, hlines: [{ y: (gv.threshold ?? 0.05) * 100, label: '5-%-Hürde' }], yMin: 0,
+    empty: 'Der Verlauf erscheint nach den ersten Umfragen', hoverFmt: (pt) => `${dayHover(pt.x)}: ${num(pt.y, 1)}\u00a0%`,
   }));
   // Parteien
   const me = gv.me;
@@ -438,8 +439,8 @@ function renderHaushalt() {
     </div>
     <p class="muted small">Beschlossene Gesetze verändern das strukturelle Defizit (Kosten in % BIP p. a.). Schulden über 80 % und Defizite über 3 % erhöhen den Risikoaufschlag auf Wiborien-Anleihen; über 1,2 Pp. gilt das Land als in der Haushaltskrise – das kostet die Regierung Zustimmung. <button type="button" class="linkish" data-act="sym" data-sym="WIB10">Zur 10-jährigen Anleihe</button></p>`);
   const hist = b.history ?? [];
-  paint($('#plDebt'), lineChart([{ name: 'Schulden', color: 'var(--gold)', points: hist.map((x) => ({ x: x.day, y: x.debt })) }], { yFmt: (v) => `${num(v, 0)}\u00a0%`, xFmt: (d) => `Tag ${d}`, hlines: [{ y: 80, label: '80 %' }], empty: 'Verlauf ab dem nächsten Handelstag', hoverFmt: (p) => `Tag ${p.x}: ${num(p.y, 1)}\u00a0%` }));
-  paint($('#plDef'), lineChart([{ name: 'Defizit', color: 'var(--down)', points: hist.map((x) => ({ x: x.day, y: x.deficit })) }], { yFmt: (v, s) => `${num(v, s < 1 ? 1 : 0)}\u00a0%`, xFmt: (d) => `Tag ${d}`, hlines: [{ y: 3, label: '3 %' }], empty: 'Verlauf ab dem nächsten Handelstag', hoverFmt: (p) => `Tag ${p.x}: ${num(p.y, 2)}\u00a0%` }));
+  paint($('#plDebt'), lineChart([{ name: 'Schulden', color: 'var(--gold)', points: hist.map((x) => ({ x: x.day, y: x.debt })) }], { yFmt: (v) => `${num(v, 0)}\u00a0%`, xFmt: dayAxis, hlines: [{ y: 80, label: '80 %' }], empty: 'Verlauf ab dem nächsten Handelstag', hoverFmt: (p) => `${dayHover(p.x)}: ${num(p.y, 1)}\u00a0%` }));
+  paint($('#plDef'), lineChart([{ name: 'Defizit', color: 'var(--down)', points: hist.map((x) => ({ x: x.day, y: x.deficit })) }], { yFmt: (v, s) => `${num(v, s < 1 ? 1 : 0)}\u00a0%`, xFmt: dayAxis, hlines: [{ y: 3, label: '3 %' }], empty: 'Verlauf ab dem nächsten Handelstag', hoverFmt: (p) => `${dayHover(p.x)}: ${num(p.y, 2)}\u00a0%` }));
   const lobby = gv.lobby ?? [];
   patch($('#plLobby'), lobby.length ? `<table><thead><tr><th>Zeit</th><th>Spender/in</th><th>Partei</th><th class="num">Betrag</th><th>Interesse</th></tr></thead><tbody>
     ${lobby.map((l) => `<tr><td>${when(l.ts)}</td><td>${player(l.name)}</td><td>${esc(l.party)}</td><td class="num">${eur(l.amount, 0)}</td><td>${esc(sectorName(l.sector))} <span class="${l.direction === 'Belastung' ? 'down' : 'up'}">${esc(l.direction)}</span></td></tr>`).join('')}</tbody></table>`

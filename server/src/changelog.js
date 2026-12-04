@@ -3,6 +3,15 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.37.1', date: '2026-12-04', title: 'Datum statt Handelstag – überall',
+    items: [
+      { type: 'fix', text: 'Diagramme und Listen zeigen das Datum statt „Tag 123“: Bilanz- und Ratinghistorie, Ratingwechsel, Konjunktur (Einkaufsmanagerindex), Umfragen, Konsumklima, Staatsschulden und Defizit, Analystenstimmung, Unternehmensereignisse, ETF-Ausschüttungen, Kursursachen und Orderfluss.' },
+      { type: 'besser', text: 'Termine in der Zukunft ebenfalls als Datum: Fälligkeit von Optionsscheinen und Turbos, Inkrafttreten von Gesetzen, Streikende.' },
+      { type: 'besser', text: 'Oben in der Marktliste steht der Wochentag mit Datum statt „Tag N“; die letzte Achsenbeschriftung heißt „Heute“, beim Antippen erscheinen Wochentag und Datum.' },
+      { type: 'besser', text: 'Im Turbo-Modus, in dem viele Handelstage an einem Kalendertag liegen, bleibt es bei Handelstagen.' },
+    ],
+  },
+  {
     version: '0.37.0', date: '2026-12-04', title: 'Markt & Handel aufgehübscht',
     items: [
       { type: 'besser', text: 'Firmenlogos mit Glanz: Farbverlauf auf der Platte, Glanzlicht und leichter Schatten unter der Bildmarke – überall in Listen, Depot und Nachrichten.' },

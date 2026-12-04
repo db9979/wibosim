@@ -3,7 +3,7 @@
 // und schreibt geänderte Daten pro Takt in EINER Transaktion in die Datenbank.
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { settings } from './settings.js';
-import { Clock, PHASE_LABELS } from './calendar.js';
+import { Clock, PHASE_LABELS, isTradingDate } from './calendar.js';
 import { OrderBook, bumpOrderId } from './orderbook.js';
 import { COMPANIES, SECTORS, MINISTRIES, INDEX_SYMBOLS, SECTOR_OF, createMacro } from './world.js';
 import { INSTRUMENTS, ASSET_CLASSES, Assets, initAsset } from './assets.js';
@@ -1029,6 +1029,35 @@ export class Game {
       news: this.news.filter((n) => n.symbol === s.symbol || n.affected?.includes(s.symbol)).slice(0, 15),
       dailyBars: this.store.dailyBars(s.symbol, 120),
     };
+  }
+
+  /**
+   * Datum je Handelstag (für Achsen und Listen statt „Tag 123“): vergangene Tage aus den gespeicherten Tagesbalken,
+   * Lücken rückwärts über den Börsenkalender, künftige Tage aus dem Kalender. Im Turbo-Modus gibt es keine Daten.
+   * Zwischengespeichert je Handelstag und Phase.
+   */
+  dayDates() {
+    if (this.clock.turbo) return { dated: false, day: this.day, map: {} };
+    const key = `${this.day}:${this.market.phase}`;
+    if (this._dayDates?.key === key) return this._dayDates.v;
+    const now = this.clock.now();
+    const st = this.phaseInfo ?? this.clock.state(now);
+    // geschlossen: die Uhr zeigt schon auf die nächste Sitzung, der Spieltag zählt erst zur Vorbörse hoch
+    const off = this.market.phase === 'closed' && (!this.market.date || st.date !== this.market.date) ? 1 : 0;
+    const map = {};
+    try { for (const r of this.store.dayTimes()) if (r.day <= this.day) map[r.day] = r.ts; } catch { /* ohne Speicher */ }
+    map[this.day] ??= now;
+    for (let k = 1; k <= 400; k++) map[this.day + k] = this.clock.tradingDayStart(Math.max(0, k - off), now);
+    // Lücken in der Vergangenheit: Handelstage rückwärts zählen (Wochenenden und Feiertage überspringen)
+    for (let d = this.day - 1; d >= 0; d--) {
+      if (map[d]) continue;
+      let t = map[d + 1] - 86_400_000;
+      for (let i = 0; i < 10; i++) { const x = new Date(t); if (isTradingDate(x.getUTCFullYear(), x.getUTCMonth() + 1, x.getUTCDate())) break; t -= 86_400_000; }
+      map[d] = t;
+    }
+    const v = { dated: true, day: this.day, map };
+    this._dayDates = { key, v };
+    return v;
   }
 
   /** Ereigniskalender: Zahlen, Ex-Tage, Konjunkturdaten, Zinsentscheid, Abstimmungsende, Saisonende */
