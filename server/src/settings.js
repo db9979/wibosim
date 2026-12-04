@@ -176,6 +176,20 @@ const NEWS_SCHEMA = {
   llmTimeoutSec:     [num('LLM_TIMEOUT_SEC', 25), { group: 'KI-Auswertung', label: 'Zeitlimit je Meldung', unit: 's', min: 3, max: 120 }],
 };
 
+// Echte Energiedaten (energydata.js, energy.js): Strom und Gas in Deutschland setzen langsam die Richtung für Energie-,
+// Versorger- und Industriewerte. Ein optionaler Schlüssel für AGSI+ kommt nur aus der Umgebung (GIE_API_KEY), nie aus dem Admin-Menü.
+const ENERGY_SCHEMA = {
+  enabled:      [process.env.ENERGY !== 'off', { group: 'Energiedaten', label: 'Echte Energiedaten (Strom und Gas) abrufen und im Spiel wirken lassen' }],
+  strength:     [['leicht', 'spuerbar', 'stark'].includes(process.env.ENERGY_STRENGTH) ? process.env.ENERGY_STRENGTH : 'spuerbar', { group: 'Energiedaten', label: 'Stärke der Wirkung auf Kurse, Gaspreis und Bevölkerung', enum: { leicht: 'Leicht', spuerbar: 'Spürbar (Standard)', stark: 'Stark' } }],
+  intervalMin:  [num('ENERGY_INTERVAL_MIN', 60), { group: 'Energiedaten', label: 'Abrufintervall', unit: 'min', min: 15, max: 1440 }],
+  historyYears: [3, { group: 'Energiedaten', label: 'Jahre für das saisonale Normal (dieselben Kalendertage früherer Jahre)', unit: 'Jahre', min: 1, max: 6 }],
+  power:        [true, { group: 'Energiedaten', label: 'Quelle Strom: Verbrauch, Erzeugung nach Energieträgern, Großhandelspreis' }],
+  gas:          [true, { group: 'Energiedaten', label: 'Quelle Gas: wöchentlicher Gasverbrauch' }],
+  storage:      [true, { group: 'Energiedaten', label: 'Quelle Gas: Füllstand der Gasspeicher' }],
+  news:         [true, { group: 'Energiedaten', label: 'Spielmeldungen bei deutlichen Abweichungen vom Normal' }],
+  newsGapHours: [12, { group: 'Energiedaten', label: 'Mindestabstand zwischen zwei Energie-Meldungen', unit: 'Std.', min: 1, max: 168 }],
+};
+
 const SMTP_SCHEMA = {
   host:    [process.env.SMTP_HOST ?? '', { group: 'E-Mail', label: 'SMTP-Server' }],
   port:    [num('SMTP_PORT', 587), { group: 'E-Mail', label: 'Port', min: 1, max: 65535 }],
@@ -188,11 +202,11 @@ const SMTP_SCHEMA = {
   baseUrl: [process.env.BASE_URL ?? 'http://192.168.178.21:8086', { group: 'E-Mail', label: 'Adresse des Spiels (für Links)', url: true }],
 };
 
-export const SCHEMA = { game: GAME_SCHEMA, news: NEWS_SCHEMA, smtp: SMTP_SCHEMA };
+export const SCHEMA = { game: GAME_SCHEMA, news: NEWS_SCHEMA, smtp: SMTP_SCHEMA, energy: ENERGY_SCHEMA };
 const defaultsOf = (schema) => Object.fromEntries(Object.entries(schema).map(([k, [d]]) => [k, Array.isArray(d) ? [...d] : d]));
 
 /** Live-Objekt – die Engine liest bei jedem Tick daraus. */
-export const settings = { game: defaultsOf(GAME_SCHEMA), news: defaultsOf(NEWS_SCHEMA), smtp: defaultsOf(SMTP_SCHEMA) };
+export const settings = { game: defaultsOf(GAME_SCHEMA), news: defaultsOf(NEWS_SCHEMA), smtp: defaultsOf(SMTP_SCHEMA), energy: defaultsOf(ENERGY_SCHEMA) };
 
 const MASK = '••••••';                     // Anzeige gespeicherter Geheimnisse im Admin-Menü
 const mask = (v) => (v ? MASK : '');

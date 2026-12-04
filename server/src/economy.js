@@ -54,7 +54,7 @@ export class Economy {
     const rateEff = this.macro.rate + (this.cbExpect?.mean ?? 0);
     return {
       rateEff: rateEff + ext.risk * 0.5, baseRate: rateEff, risk: ext.risk, oil: ext.oil, gas: ext.gas ?? 0, usd: ext.usd,
-      expect: this.g.pol.expectFactors(), outlook: this.outlookF,
+      expect: this.g.pol.expectFactors(), outlook: this.outlookF, energy: this.g.energy?.applied ?? null,
       day: this.g.day, quarterDays: this.cfg.quarterDays,
     };
   }

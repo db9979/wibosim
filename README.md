@@ -391,6 +391,33 @@ Aufrufe bzw. Orders je Schlüssel und Minute, `MCP_ORIGINS` gibt Browser-Origins
 und Kommandozeile brauchen das nicht). Übersicht und Widerruf aller Schlüssel unter *Bot-Erkennung & Agenten*;
 Details in [docs/API.md](docs/API.md#ki-agenten-mcp).
 
+## Energiedaten (Strom & Gas)
+
+Echte, öffentliche Energiedaten aus Deutschland bestimmen sanft die **Energielage Wiboriens** (Nachrichten → Energie).
+Im Spiel treten nur erfundene Institutionen auf (Netzagentur Wiborien); die Quellen stehen im Handbuch (Kapitel Energie).
+
+| Quelle | Inhalt | Abruf | Lizenz |
+|---|---|---|---|
+| SMARD (Bundesnetzagentur), `https://www.smard.de/app/chart_data/{filter}/DE/…` | Netzlast `410`, Day-Ahead-Preis DE/LU `4169`, Erzeugung: Wind an Land `4067`, Wind auf See `1225`, Photovoltaik `4068`, Biomasse `4066`, Wasserkraft `1226`, sonstige Erneuerbare `1228`, Erdgas `4071`, Braunkohle `1223`, Steinkohle `4069`, sonstige Konventionelle `1227`, Pumpspeicher `4070` | Stundenwerte der letzten zwei Wochen, Tageswerte der Vorjahre (einmal geladen, dann in SQLite) | CC BY 4.0 |
+| Bundesnetzagentur / Trading Hub Europe, CSV-Export `id=870330` | Gasverbrauch Deutschland je Kalenderwoche (GWh/Tag) mit Vorjahren | stündlich | Datenlizenz Deutschland – Namensnennung – 2.0 |
+| Bundesnetzagentur, CSV-Export `id=870304` | Füllstand der Gasspeicher (%) je Gasjahr | stündlich | Datenlizenz Deutschland – Namensnennung – 2.0 |
+| optional AGSI+ (GIE), nur mit `GIE_API_KEY` | Speicherfüllstand inkl. fünf Vorjahre | stündlich | AGSI-Nutzungsbedingungen |
+
+**Normal** = dieselben Kalendertage (Strom, Median über `historyYears` Jahre, Standard 3) bzw. Kalenderwochen (Gas,
+Mittel der Vorjahre) früherer Jahre; Speicher gegenüber dem Vorjahr. Aus den Abweichungen (Preis, Gasverbrauch, Last,
+Ökostrom-Anteil, Speicher – jede gedeckelt, veraltete Daten blenden aus) entsteht der **Energieindex** (100 = üblich).
+Er wirkt über die Bewertung (Ursache „Energielage (Strom & Gas)“): je Aktie höchstens ±5 % (spürbar; leicht ½, stark ×1,6,
+hart 8 %), Erdgas ±10 % (hart 12 %), angenähert mit höchstens 2 % je Handelstag und nur im fortlaufenden Handel – die
+Kurse entstehen weiter im Orderbuch innerhalb der Korridore. Dazu Energiekosten der Bevölkerung und, gedrosselt
+(Standard alle 12 Stunden, je Art seltener), Meldungen der Netzagentur Wiborien.
+
+Robust: Zeitlimit 15 s je Anfrage, höchstens 1 MB, jede Quelle einzeln abgesichert; bei Fehlern bleibt der letzte gute
+Stand (auch über Neustarts), ohne Daten wirkt der Index neutral. Die Vorgeschichte ruft nichts ab.
+Einstellungen und Status im Admin-Menü unter *Einstellungen → Energiedaten* (an/aus, Stärke, Intervall, Quellen,
+„Jetzt abrufen“). Umgebung: `ENERGY=off`, `ENERGY_STRENGTH=leicht|spuerbar|stark`, `GIE_API_KEY` (nur in der `.env`,
+nie im Repo); für Tests `SMARD_BASE`, `BNETZA_BASE`, `AGSI_BASE`. Benötigte Hosts: `www.smard.de`,
+`www.bundesnetzagentur.de`, optional `agsi.gie.eu`.
+
 ## Konfiguration
 
 Alle Werte lassen sich per `.env` (siehe [.env.example](.env.example)) **oder zur Laufzeit im Admin-Menü** ändern
@@ -434,6 +461,8 @@ server/src/
   version.js        Version, Build, Update-Prüfung · changelog.js  Änderungsprotokoll für Spieler
   causes.js         „Warum bewegt sich der Kurs?“ – Ursachen der Bewertungsänderungen
   population.js     Bevölkerung: Stimmung der Gruppen, Konsumklima, Proteste, Bürgerstimmen
+  energydata.js     Energiedaten abrufen (SMARD, Gasverbrauch, Gasspeicher), Normal aus Vorjahren
+  energy.js         Energieindex Wiborien: Wirkung auf Bewertung, Erdgas, Bevölkerung, Meldungen
   botguard.js       Bot-Erkennung (Signale, Punkte, Menschen-Bestätigung)
   bugreport.js      Fehlerberichte (Speicherung, Schwärzung, E-Mail an Admins)
   bots.js, accounts.js, achievements.js, mailer.js, reports.js, settings.js, migrate.js

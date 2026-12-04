@@ -179,7 +179,8 @@ export class Population {
   }
   /** Heizkosten: teures Gas (über dem saisonüblichen Preis, nach Gaspreisbremse) drückt die Stimmung, billiges hebt sie leicht */
   #energy(k) {
-    const e = clamp((this.g.assets?.ext().gasCpi ?? 0) / 0.5, -0.5, 1.5);
+    // dazu die Energielage aus echten Daten (energy.js): teurer Strom, hoher Gasverbrauch, knappe Speicher
+    const e = clamp((this.g.assets?.ext().gasCpi ?? 0) / 0.5 + (this.g.energy?.costPressure() ?? 0), -0.5, 1.5);
     return (GROUPS[k].sens.energy ?? 0) * e;
   }
   #lawPart(k) { return this.impulses.filter((x) => x.group === k).reduce((a, x) => a + x.amt * Math.pow(0.5, (this.g.day - x.day) / HALF_LIFE), 0); }

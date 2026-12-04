@@ -34,6 +34,7 @@ const SCHEMA = `
     scope TEXT NOT NULL, prefix TEXT NOT NULL, created INTEGER NOT NULL, last_used INTEGER, calls INTEGER NOT NULL DEFAULT 0,
     orders INTEGER NOT NULL DEFAULT 0, season_used INTEGER, revoked INTEGER);
   CREATE INDEX IF NOT EXISTS api_keys_player ON api_keys(player);
+  CREATE TABLE IF NOT EXISTS energy_cache (key TEXT PRIMARY KEY, ts INTEGER NOT NULL, body TEXT NOT NULL);
 `;
 
 /** Namensteil der Sicherung vor dem Neuaufsetzen der Börse (eigene Rotation) */
@@ -207,6 +208,10 @@ export class Store {
   apiKeyRevoke(id, ts) { this.q.keyRevoke.run(ts, id); }
   /** widerrufene Schlüssel nach einer Frist endgültig entfernen */
   apiKeyPurge(before) { this.db.prepare('DELETE FROM api_keys WHERE revoked IS NOT NULL AND revoked < ?').run(before); }
+
+  // Zwischenspeicher der Energiedaten (energydata.js): Jahresdateien früherer Jahre und letzter guter Stand
+  energyGet(key) { return this.db.prepare('SELECT body FROM energy_cache WHERE key = ?').get(String(key))?.body ?? null; }
+  energySet(key, body) { this.db.prepare('INSERT OR REPLACE INTO energy_cache (key, ts, body) VALUES (?, ?, ?)').run(String(key), Date.now(), String(body)); }
 
   audit(actor, action, detail) { this.q.audit.run(Date.now(), actor, action, typeof detail === 'string' ? detail : JSON.stringify(detail)); }
   auditLog(limit = 200) { return this.db.prepare('SELECT ts, actor, action, detail FROM audit ORDER BY id DESC LIMIT ?').all(limit); }

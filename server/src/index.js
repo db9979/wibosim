@@ -31,6 +31,7 @@ import { Prehistory } from './prehistory.js';
 import { tournamentActions } from './tournaments.js';
 import { ApiKeys, MAX_KEYS, SCOPES } from './apikeys.js';
 import { McpServer } from './mcp.js';
+import { EnergyFeed } from './energydata.js';
 
 const PORT = Number(process.env.PORT ?? 8086);
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
@@ -111,6 +112,15 @@ const newsAnalysisStatus = () => ({
   llm: llm ? { ...llm.stats } : null,
 });
 startNews();
+// ------------------------------------------------------------ Energiedaten (Strom & Gas, energydata.js → energy.js)
+// Abruf im Hauptprozess, nie im Spieltakt: Fehler und Zeitüberschreitungen landen nur im Status, der letzte gute Stand
+// bleibt (auch über Neustarts). Tests ohne eigene Datenquelle (SMARD_BASE) rufen nichts ab.
+const energyFeed = new EnergyFeed({ store });
+game.energyFeed = energyFeed;
+energyFeed.onData = (d) => { try { game.energy.onData(d); } catch (e) { console.warn('[energie]', e.message); } };
+if (process.env.NODE_ENV === 'test' && !process.env.SMARD_BASE) energyFeed.loadCached();
+else energyFeed.start();
+
 // Börse neu aufsetzen (mit Vorgeschichte): Simulation im Worker, danach Spielstand neu laden
 const prehistory = new Prehistory(game, { onReload: () => { game.rivals.mind.setLlm(llm); game.pop.setLlm(llm); } });
 const updateCheck = new UpdateCheck(process.env.WIBOSIM_REPO || 'db9979/wibosim');
@@ -428,6 +438,7 @@ app.get('/api/info', wrap(() => ({
   billTemplates: Object.fromEntries(Object.entries(BILL_TEMPLATES).map(([k, v]) => [k, { label: v.label, title: v.title, axis: v.axis, eff: v.eff, cost: v.cost, legal: v.legal }])), sectorPhrase: SECTOR_PHRASE,
 })));
 app.get('/api/market', wrap(() => game.marketView()));
+app.get('/api/energy', wrap(() => game.energy.publicView()));
 app.get('/api/index/:id', wrap((req) => game.indices.detail(String(req.params.id))));
 app.get('/api/news', wrap(() => game.news));
 app.get('/api/events', wrap(() => game.events.slice(0, 100)));
@@ -561,11 +572,24 @@ app.post('/api/admin/feedcheck', admin, wrap(async (req) => {
   feedCheckRunning = true;
   try { return await checkFeeds(urls); } finally { feedCheckRunning = false; }
 }));
+// Energiedaten: Status je Quelle, Kennzahlen und Wirkung; „Jetzt abrufen“ (höchstens einmal je Minute)
+app.get('/api/admin/energy', admin, wrap(() => ({ energy: game.energy.adminView(), feed: energyFeed.statusView() })));
+let energyManualAt = 0;
+app.post('/api/admin/energy/fetch', admin, wrap(async (req) => {
+  if (!settings.energy.enabled) throw new Error('Energiedaten sind abgeschaltet (Einstellungen → Energiedaten)');
+  if (Date.now() - energyManualAt < 60_000 && !energyFeed.pending) throw new Error('Bitte eine Minute bis zum nächsten Abruf warten');
+  energyManualAt = Date.now();
+  store.audit(req.player.name, 'energyFetch', {});
+  await energyFeed.poll();
+  game.flush(true);
+  return { energy: game.energy.adminView(), feed: energyFeed.statusView() };
+}));
 app.get('/api/admin/settings', admin, wrap(() => ({ ...publicSettings(), feedLive: feed?.statusView() ?? null })));
 app.put('/api/admin/settings', admin, wrap((req) => {
   const r = updateSettings(req.body ?? {});
   store.audit(req.player.name, 'settings', { changed: r.changed });
   if (r.changed.some((k) => k.startsWith('news.'))) startNews();
+  if (r.changed.some((k) => k.startsWith('energy.'))) energyFeed.restart();
   return { ...publicSettings(), feedLive: feed?.statusView() ?? null, changed: r.changed };
 }));
 app.get('/api/admin/audit', admin, wrap(() => store.auditLog(300)));

@@ -9,6 +9,7 @@ import { esc, $, int, num, eur, pct, chg, frac, dirCls, arrow, countdown, now, w
 import { icon } from './icons.js';
 import { tickerToggleHtml } from './newsticker.js';
 import { logo } from './logos.js';
+import { loadEnergy, energyCached, energyHtml, paintEnergy } from './energy.js';
 
 const KIND = {
   earnings: ['bars', 'Quartalszahlen'], exdiv: ['euro', 'Ex-Dividende'], macro: ['chart-up', 'Konjunktur'], cb: ['bank', 'Zentralbank'],
@@ -331,18 +332,20 @@ function casesHtml() {
 }
 
 function renderNews() {
-  const tabs = { news: 'Nachrichten', events: 'Ereignisse', indices: 'Aktienindizes', macro: 'Konjunktur & Zinsen', cases: 'Börsenaufsicht (WiBaFin)' };
+  const tabs = { news: 'Nachrichten', events: 'Ereignisse', indices: 'Aktienindizes', macro: 'Konjunktur & Zinsen', energy: 'Energie', cases: 'Börsenaufsicht (WiBaFin)' };
   let body = '';
   if (newsTab === 'news') body = newsList(S.news, 'Noch keine Nachrichten.');
   else if (newsTab === 'events') body = eventsHtml();
   else if (newsTab === 'macro') body = macroHtml(S.market?.macro);
   else if (newsTab === 'indices') body = indicesHtml();
+  else if (newsTab === 'energy') body = `<div class="en-card">${energyHtml(energyCached())}</div>`;
   else body = casesHtml();
   patch($('#v-news'), `<div class="page"><div class="card">
     <div class="tabs" role="tablist" aria-label="Nachrichten">${Object.entries(tabs).map(([k, v]) => `<button type="button" role="tab" data-act="newsTab" data-tab="${k}" data-k="nt-${k}" aria-selected="${k === newsTab}">${esc(v)}</button>`).join('')}</div>
     <div class="body" role="tabpanel">${newsTab === 'news' ? `<p class="tk-reopen">${tickerToggleHtml()}</p>` : ''}${body}</div></div></div>`);
   if (newsTab === 'macro') paintMacro(S.market?.macro);
   if (newsTab === 'indices') paintIndex();
+  if (newsTab === 'energy') { paintEnergy(energyCached()); loadEnergy(() => { if (S.view === 'news' && newsTab === 'energy') renderNews(); }); }
 }
 
 export function initInfo() {
@@ -399,7 +402,7 @@ export function initInfo() {
     loadIpo();
   });
   sub('news events', () => { if (S.view === 'news' && newsTab !== 'macro') renderNews(); });
-  sub('market', () => { if (S.view === 'news' && (newsTab === 'macro' || newsTab === 'indices')) renderNews(); });
+  sub('market', () => { if (S.view === 'news' && (newsTab === 'macro' || newsTab === 'indices' || newsTab === 'energy')) renderNews(); });
 }
 export const showTermine = () => { renderTermine(); loadTermine(); };
 export const showNews = renderNews;

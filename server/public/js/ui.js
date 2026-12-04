@@ -148,6 +148,7 @@ export function ask(o) {
 
 // ---------------------------------------------------------------- Glossar
 export const GLOSSARY = {
+  Energieindex: 'Energieindex Wiborien: zeigt, ob Strom und Gas gerade knapper oder teurer sind als jahreszeitlich üblich. 100 = üblich, darüber angespannt, darunter entspannt. Bewegt Versorger, Industrie und Haushaltsstimmung sanft.',
   Limit: 'Limit-Order: Du legst den schlechtesten Preis fest, zu dem gekauft bzw. verkauft werden darf. Wird nur zu diesem Preis oder besser ausgeführt und liegt sonst im Orderbuch.',
   Market: 'Market-Order: wird sofort zum besten verfügbaren Preis ausgeführt – schnell, aber ohne Preisgarantie.',
   Spread: 'Spread: Abstand zwischen dem besten Kaufgebot (Geld) und dem besten Verkaufsangebot (Brief). Je kleiner, desto günstiger der Handel.',
