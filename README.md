@@ -221,6 +221,8 @@ gespeichert; die Spieler sehen „Server wird aktualisiert“ und ihre Seite lä
 Version nicht gesund, geht es automatisch zurück auf die vorige. Nur nachts aktualisieren: `AUTOUPDATE_WINDOW=03-05`
 in `.env`. Protokoll: `autoupdate.log`. Ausschalten: `./scripts/install-autoupdate.sh --remove`.
 Ist mit `rollback.sh` eine feste Version gesetzt, pausiert das automatische Update, bis wieder `latest` gilt.
+Während „Börse neu aufsetzen“ läuft (Simulation, Vorschau oder Übernahme), wird das Update verschoben, damit nichts abbricht.
+Von Hand pausieren: `touch .autoupdate-pause` im Projektordner, fortsetzen mit `rm .autoupdate-pause`.
 Das Admin-Menü zeigt die laufende Version und ob auf GitHub schon eine neuere liegt.
 
 **Versionen**: Die Versionsnummer steht in `server/package.json`, das Änderungsprotokoll für Spieler in

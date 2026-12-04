@@ -49,6 +49,16 @@ CUR=$(docker inspect --format '{{.Image}}' wibosim 2>/dev/null || true)
 [ "$NEW" = "$CUR" ] && exit 0
 if [ -f .autoupdate-skip ] && [ "$(cat .autoupdate-skip)" = "$NEW" ]; then exit 0; fi
 
+# Läuft gerade „Börse neu aufsetzen“ (Simulation, Vorschau oder Übernahme) oder liegt .autoupdate-pause im
+# Projektordner, wird das Update verschoben – ein Neustart würde die laufende Simulation abbrechen.
+if [ -f .autoupdate-pause ]; then exit 0; fi
+if curl -fsS --max-time 5 http://127.0.0.1:8086/api/health 2>/dev/null | grep -q '"busy":"'; then
+  [ -f .autoupdate-busy ] || log "Update verschoben: Börse wird gerade neu aufgesetzt"
+  touch .autoupdate-busy
+  exit 0
+fi
+rm -f .autoupdate-busy
+
 NEWVER=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "$IMAGE:latest" 2>/dev/null | cut -c1-7)
 PREVVER=$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' wibosim 2>/dev/null || true)
 # als Image-Tag merken („sha-abc1234“, wie in der Registry), damit scripts/rollback.sh ihn direkt nutzen kann

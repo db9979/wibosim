@@ -75,6 +75,7 @@ test('WebSocket: kaputte Nachrichten bringen den Server nicht zu Fall', async ()
   ws.close();
   const h = await fetch(`${BASE}/api/health`);
   assert.equal(h.status, 200);
+  assert.equal((await h.json()).busy, null, 'kein Neuaufsetzen aktiv → Update darf laufen');
 });
 
 test('WebSocket: zu große Nachricht trennt die Verbindung, Flut wird gebremst', async () => {

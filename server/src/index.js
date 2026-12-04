@@ -362,6 +362,8 @@ app.get('/api/health', (req, res) => {
   res.status(stale ? 503 : 200).json({
     ok: !stale, lastTickAt, players: game.players.size, online: clients.size, day: game.day, season: game.season.n,
     phase: game.market.phase, timeMode: settings.game.timeMode, uptimeSec: Math.round(process.uptime()),
+    // Neuaufsetzen läuft (Simulation, Vorschau oder Übernahme): das automatische Update wartet, damit nichts abbricht
+    busy: ['running', 'ready', 'applying'].includes(prehistory?.state) ? 'neuaufsetzen' : null,
   });
 });
 

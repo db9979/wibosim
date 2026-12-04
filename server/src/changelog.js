@@ -3,6 +3,13 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.26.3', date: '2026-12-04', title: 'Kein automatisches Update während des Neuaufsetzens',
+    items: [
+      { type: 'fix', text: 'Das automatische Update auf dem Server wartet jetzt, solange „Börse neu aufsetzen“ läuft – während der Simulation, solange die Vorschau auf eine Entscheidung wartet und während der Übernahme. Vorher konnte ein Update mitten hinein den Server neu starten und die Simulation abbrechen.' },
+      { type: 'besser', text: 'Updates lassen sich auf dem Server auch von Hand anhalten: Datei .autoupdate-pause im Projektordner anlegen, zum Fortsetzen wieder löschen.' },
+    ],
+  },
+  {
     version: '0.26.2', date: '2026-12-04', title: 'Kein Handelsstopp während der Vorjahres-Vorschau',
     items: [
       { type: 'fix', text: 'Beim Neuaufsetzen der Börse blieb der Handel pausiert, solange die Vorschau auf eine Entscheidung wartete – bis zu einer Stunde. Jetzt läuft das Spiel während Rechnung und Vorschau normal weiter; der Wartungshinweis erscheint nur noch für die wenigen Sekunden der Übernahme.' },

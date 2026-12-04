@@ -6,3 +6,5 @@ autoupdate.log
 .autoupdate.lock
 .autoupdate-skip
 .last-version
+.autoupdate-pause
+.autoupdate-busy
