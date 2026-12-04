@@ -2,6 +2,16 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.46.0', date: '2026-12-04', title: 'Prüfung: Sicherheit und Handel', items: [
+    { type: 'fix', text: 'Mehrere ruhende Kauforders oder Auktionsteilnahmen konnten zusammen über die Kaufkraft hinaus ausgeführt werden (Konto im Minus). Jede Teilausführung prüft jetzt den laufenden Stand.' },
+    { type: 'fix', text: 'Fill-or-Kill-Orders werden nicht mehr teilweise ausgeführt, wenn eine Gegenorder beim Ausführen nicht mehr gedeckt ist.' },
+    { type: 'fix', text: 'Nach einem Neustart gingen Referenzkurs der Auktion, Leihdaten und Rückrufe verloren; ein Neustart während einer Volatilitätsunterbrechung konnte das Orderbuch bis Handelsschluss blockieren.' },
+    { type: 'fix', text: 'Ein Passwortwechsel meldet andere Geräte jetzt sofort ab. Falsche Passwörter sperren nur noch den Zugang von der betreffenden Adresse, nicht das Konto für alle.' },
+    { type: 'besser', text: 'Schutz gegen Überlastung: begrenzte Anzahl gleichzeitiger Verbindungen je Adresse; interne Fehlermeldungen und Serverpfade werden nicht mehr angezeigt; Fehler in Nebenaufgaben können den Server nicht mehr beenden.' },
+    { type: 'besser', text: 'Der Spieltakt ist rund 40 % schneller (wichtig für den Raspberry Pi).' },
+    { type: 'fix', text: 'Battle-Zuschauer werden beim Schließen der Seite abgemeldet; auslaufende Hebelprodukte bleiben nicht mehr ewig im Spielstand.' },
+    { type: 'besser', text: 'Die Prüf-Simulation prüft zusätzlich Steuer-Töpfe, Margin, Wertpapierleihe und Hebelprodukte.' },
+  ] },
   { version: '0.45.0', date: '2026-12-04', title: 'Abspaltung und Fusion', items: [
     { type: 'neu', text: 'Abspaltung: Ein Konzern bringt eine Sparte als eigene Firma an die Börse. Zum Stichtag bekommen Aktionäre je N alten Aktien eine neue ins Depot, Bruchteile in bar; der Kurs der Mutter sinkt genau um den Wert der Tochter. Der Einstand wird steuerfrei nach Wertverhältnis aufgeteilt.' },
     { type: 'neu', text: 'Fusion per Aktientausch: Ankündigung mit Umtauschverhältnis, dann Hauptversammlung und Kartellprüfung – beide können scheitern. Bei Vollzug werden Aktien des Ziels in Aktien des Käufers getauscht, das Ziel verlässt die Börse.' },
