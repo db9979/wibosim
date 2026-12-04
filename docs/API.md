@@ -540,3 +540,10 @@ Zentrale Übersicht über alles, was für einen Spieler ansteht (Modul `server/s
 - `corporate.offer` bei Pflichtangeboten: `mandatory: true, bidderName, basis {maxPaid, vwap, pct}, mine`, `bidder: null`.
 - Einstellungen: `taxEnabled`, `taxRate`, `taxAllowance` (Gruppe Steuern), `holdingsEnabled`, `mandatoryOffer`
   (Gruppe Beteiligungen).
+
+## Energiedaten
+
+- `GET /api/energy` (öffentlich): `{on, active, strength, index, pressure, z, labels, weights, power{load, price, ren, mix, days, dates, until}, gas{now, normal, dev, kw, weeks, …}, storage{now, ref, dev, refLabel, date}, effects[{sector, name, pct}], goals[…], gasPct, hist[{ts, index}], fetchedAt}` – `effects` ist eingepreist, `goals` das Ziel, dem sich die Wirkung nähert.
+- `GET /api/admin/energy` (Admin): `{energy: …wie oben + zRaw, top, lastNews, feed: {running, lastRun, lastOk, nextAt, requests, error, fromCache, agsi, sources{smard|gas|storage: {name, ok, at, okAt, error}}}}`.
+- `POST /api/admin/energy/fetch` (Admin): sofort abrufen (höchstens einmal je Minute, nicht bei abgeschalteten Energiedaten); Antwort wie oben.
+- Einstellungen: Bereich `energy` (Gruppe „Energiedaten“): `enabled`, `strength` (`leicht|spuerbar|stark`), `intervalMin`, `historyYears`, `power`, `gas`, `storage`, `news`, `newsGapHours`.

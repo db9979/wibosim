@@ -21,6 +21,7 @@ import { AfterHours } from './afterhours.js';
 import { Analyses } from './analyses.js';
 import { Causes } from './causes.js';
 import { Population } from './population.js';
+import { Energy } from './energy.js';
 import { buildRange, rangeDays } from './chartrange.js';
 import { epsTTM, payoutOf, updateAnalysts } from './fundamentals.js';
 import { ARCHETYPES } from './bots.js';
@@ -143,6 +144,8 @@ export class Game {
     this.assets = new Assets(this);
     if (meta.assets?.foreignRate) this.assets.foreignRate = meta.assets.foreignRate;
     this.econ = new Economy(this);
+    // Energielage aus echten Strom- und Gasdaten (energy.js); vor dem Bewerten anlegen – der innere Wert enthält ihre Wirkung
+    this.energy = new Energy(this, meta.energy);
     this.newsBudget = new NewsBudget();   // Bündelung und Sättigung echter Meldungen (nur im Speicher, 6–12 h Gedächtnis)
     Object.assign(this.econ, { cbExpect: meta.econ?.cbExpect ?? null, cbAt: meta.econ?.cbAt ?? 0, lastDecision: meta.econ?.lastDecision ?? null, cascades: meta.econ?.cascades ?? [] });
     this.corp = new Corporate(this, meta.corp);
@@ -266,7 +269,7 @@ export class Game {
       econ: { cbExpect: this.econ.cbExpect, cbAt: this.econ.cbAt, lastDecision: this.econ.lastDecision, cascades: this.econ.cascades },
       assets: { foreignRate: this.assets.foreignRate }, corp: this.corp.snapshot(), credit: this.credit.snapshot(), gov: this.gov.snapshot(),
       pol: this.pol.snapshot(), bat: this.bat.snapshot(), prog: this.prog.snapshot(),
-      clubs: this.clubs.snapshot(), tour: this.tour.snapshot(), rivals: this.rivals.snapshot(), ipo: this.ipo.snapshot(), agm: this.agm.snapshot(), predict: this.predict.snapshot(), after: this.after.snapshot(), analyses: this.analyses.snapshot(), causes: this.causes.snapshot(), pop: this.pop.snapshot(),
+      clubs: this.clubs.snapshot(), tour: this.tour.snapshot(), rivals: this.rivals.snapshot(), ipo: this.ipo.snapshot(), agm: this.agm.snapshot(), predict: this.predict.snapshot(), after: this.after.snapshot(), analyses: this.analyses.snapshot(), causes: this.causes.snapshot(), pop: this.pop.snapshot(), energy: this.energy.snapshot(),
       ex: { nextCondId: this.ex.nextCondId, marketHaltLevel: this.ex.marketHaltLevel }, derivs: this.derivs.snapshot(), indices: this.indices.snapshot(),
     };
   }
@@ -609,6 +612,7 @@ export class Game {
     this.causes.set(null);
     this.#phaseMachine(now);
     this.econ.step(dt, this.market.phase === 'continuous', this.afterHours());
+    try { this.energy.tick(dt, this.market.phase === 'continuous'); } catch (e) { console.warn('[energie]', e.message); }
     this.ex.tick(dt);
     try { this.derivs.tick(); } catch (e) { console.warn('[hebel]', e.message); }
     this.gov.tick();

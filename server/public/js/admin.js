@@ -189,6 +189,7 @@ const SET_CATS = [
   ['rivals', 'Rivalen', 'swords', ['Rivalen']],
   ['safety', 'Aufsicht & Sicherheit', 'shield', ['Börsenaufsicht', 'Bot-Erkennung', 'KI-Agenten (MCP)']],
   ['news', 'Nachrichten & KI', 'news', ['Nachrichten', 'KI-Auswertung']],
+  ['energy', 'Energiedaten', 'bolt', ['Energiedaten']],
   ['mail', 'E-Mail', 'mail', ['E-Mail']],
 ];
 let setCat = localStorage.getItem('wibo.admin.setCat') || 'time';
@@ -196,7 +197,52 @@ let setCat = localStorage.getItem('wibo.admin.setCat') || 'time';
 const goSet = (cat, label) => `<button type="button" class="link-btn" data-goto="settings" data-gocat="${cat}">${esc(label)}</button>`;
 let setQuery = '';
 
+// ---------------------------------------------------------------- Energiedaten: Status und „Jetzt abrufen“
+let enStatus = null, enErr = '';
+const enSign = (x, d = 0, unit = ' %') => (Number.isFinite(x) ? `${x > 0 ? '+' : x < 0 ? '−' : '±'}${num(Math.abs(x), d)}${unit}` : '–');
+function energyStatusHtml() {
+  return `<div class="en-status" id="enStatus">${energyStatusBody()}</div>`;
+}
+function energyStatusBody() {
+  const head = `<div class="admin-actions" style="margin-top:12px"><button type="button" class="btn ghost" data-a="energyFetch">${icon('refresh')} Jetzt abrufen</button><button type="button" class="btn ghost small" data-a="energyStatus">Status neu laden</button></div>`;
+  if (enErr) return `${head}<p class="err-line">${esc(enErr)}</p>`;
+  if (!enStatus) return `${head}<p class="muted small">Status wird geladen …</p>`;
+  const { energy: e, feed: f } = enStatus;
+  const src = Object.entries(f.sources ?? {}).map(([, x]) => `<tr><td>${esc(x.name)}</td><td>${x.ok === null || x.ok === undefined ? '<span class="muted">noch nicht abgerufen</span>' : x.ok ? '<span class="up">in Ordnung</span>' : '<span class="down">Fehler</span>'}</td><td class="num">${x.at ? when(x.at) : '–'}</td><td class="num">${x.okAt ? when(x.okAt) : '–'}</td><td class="en-err small">${x.error ? esc(x.error) : x.off ? 'abgeschaltet' : ''}</td></tr>`).join('');
+  const P = e.power, G = e.gas, St = e.storage;
+  const z = Object.entries(e.zRaw ?? {}).map(([k, v]) => `${esc(e.labels?.[k] ?? k)} ${num(v, 2)}${e.weights?.[k] !== undefined && e.weights[k] < 1 ? ` (Gewicht ${num(e.weights[k], 2)})` : ''}`).join(' · ');
+  return `${head}
+    <div class="kpis" style="margin-top:10px">
+      <div><small>Energieindex</small><b>${num(e.index, 1)}</b><small>${e.active ? 'wirkt' : 'neutral'}</small></div>
+      <div><small>Letzter Abruf</small><b>${f.lastRun ? when(f.lastRun) : '–'}</b><small>${f.running ? 'läuft gerade' : f.nextAt ? `nächster ${when(f.nextAt)}` : ''}</small></div>
+      <div><small>Letzter Erfolg</small><b>${f.lastOk ? when(f.lastOk) : '–'}</b><small>${int(f.requests ?? 0)} Anfragen${f.fromCache ? ' · aus Zwischenspeicher' : ''}</small></div>
+      <div><small>Gasspeicher-Quelle</small><b>${f.agsi ? 'AGSI+' : 'BNetzA'}</b><small>${f.agsi ? 'Schlüssel gesetzt' : 'ohne Schlüssel'}</small></div>
+    </div>
+    ${f.error ? `<p class="err-line">${esc(f.error)}</p>` : ''}
+    <div class="scroll-x"><table class="small"><thead><tr><th>Quelle</th><th>Zustand</th><th class="num">Versuch</th><th class="num">Erfolg</th><th>Meldung</th></tr></thead><tbody>${src}</tbody></table></div>
+    <dl class="kv">
+      ${P ? `<dt>Strompreis</dt><dd>${int(P.price?.now)} €/MWh (üblich ${int(P.price?.normal)})</dd><dt>Stromverbrauch</dt><dd>${num((P.load?.now ?? 0) / 1000, 1)} GW (${enSign((P.load?.dev ?? 0) * 100, 1)})</dd><dt>Ökostrom</dt><dd>${num((P.ren?.now ?? 0) * 100, 0)} % (${enSign(P.ren?.dev, 1, ' Pp.')})</dd>` : '<dt>Strom</dt><dd class="muted">keine Daten</dd>'}
+      ${G ? `<dt>Gasverbrauch KW ${int(G.kw)}</dt><dd>${int(G.now)} GWh/Tag (üblich ${int(G.normal)}, ${enSign(G.dev * 100)})</dd>` : '<dt>Gas</dt><dd class="muted">keine Daten</dd>'}
+      ${St ? `<dt>Gasspeicher</dt><dd>${num(St.now, 1)} % (${esc(St.refLabel ?? '')} ${num(St.ref, 1)}, ${enSign(St.dev, 1, ' Pp.')})</dd>` : '<dt>Speicher</dt><dd class="muted">keine Daten</dd>'}
+      <dt>Komponenten</dt><dd class="small">${z || '–'}</dd>
+      <dt>Stärkste Wirkung</dt><dd class="small">${e.top?.length ? e.top.map((t) => `${esc(t.symbol)} ${enSign(t.pct, 1)}`).join(' · ') : 'keine'}</dd>
+      <dt>Ziel je Branche</dt><dd class="small">${e.goals?.length ? e.goals.map((t) => `${esc(t.name)} ${enSign(t.pct, 1)}`).join(' · ') : 'neutral'}</dd>
+      ${e.lastNews ? `<dt>Letzte Meldung</dt><dd class="small">${e.lastNews.at ? when(e.lastNews.at) : '–'}</dd>` : ''}
+    </dl>`;
+}
+async function loadEnergyStatus() {
+  try { enStatus = await api('/api/admin/energy'); enErr = ''; } catch (err) { enErr = err.message; }
+  const el = $('#enStatus');
+  if (el) el.innerHTML = energyStatusBody();
+}
+async function energyFetch() {
+  try { enStatus = await api('/api/admin/energy/fetch', { method: 'POST' }); enErr = ''; toast('Energiedaten abgerufen.', 'ok'); } catch (err) { toast(err.message, 'err'); }
+  const el = $('#enStatus');
+  if (el) el.innerHTML = energyStatusBody();
+}
+
 function groupExtraHtml(g) {
+  if (g === 'Energiedaten') return energyStatusHtml();
   if (g !== 'E-Mail') return '';
   return `<div class="presets" style="margin-top:10px">Vorlage: ${Object.keys(MAIL_PRESETS).map((k) => `<button type="button" class="btn ghost small" data-a="mailPreset" data-k="${esc(k)}">${esc(k)}</button>`).join(' ')}
     <small class="block muted">Füllt Server, Port und Verschlüsselung aus. Benutzer, Passwort eintragen, dann speichern und testen.</small></div><div class="inline-form" style="margin-top:10px"><label class="sr" for="testTo">Test-Empfänger</label><input id="testTo" type="email" placeholder="Empfänger (leer = eigene Adresse)"><button type="button" class="btn ghost" data-a="testmail">Testmail senden</button></div>
@@ -1049,7 +1095,7 @@ async function render() {
   const el = $(`#sec-${sec}`);
   if (!ov) return;
   if (sec === 'overview') el.innerHTML = overviewHtml();
-  else if (sec === 'settings') { if (!set) { el.innerHTML = '<p class="muted">Lade …</p>'; loadSettings(); return; } el.innerHTML = settingsHtml(); applySetView(); updateCatCounts(); updatePresetHint(); if (set.values.news?.llmUrl) loadLlmModels(true); }
+  else if (sec === 'settings') { if (!set) { el.innerHTML = '<p class="muted">Lade …</p>'; loadSettings(); return; } el.innerHTML = settingsHtml(); applySetView(); updateCatCounts(); updatePresetHint(); loadEnergyStatus(); if (set.values.news?.llmUrl) loadLlmModels(true); }
   else if (sec === 'players') { const had = document.activeElement?.id === 'pFilter'; el.innerHTML = invitesAdminHtml() + playersHtml(); if (had) { const i = $('#pFilter'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); } if (!inv) loadInvites(); }
   else if (sec === 'control') { el.innerHTML = controlHtml(); loadTours(); loadPrehistory(); }
   else if (sec === 'moderation') el.innerHTML = moderationHtml();
@@ -1097,6 +1143,8 @@ document.addEventListener('click', async (e) => {
   else if (act === 'feedRemove') feedRemove(a.dataset.url);
   else if (act === 'feedRecommended') feedRecommended();
   else if (act === 'testmail') sendTestMail($('#testTo'), a.dataset.kind);
+  else if (act === 'energyFetch') energyFetch();
+  else if (act === 'energyStatus') loadEnergyStatus();
   else if (act === 'testmail2') sendTestMail($('#testTo2'));
   else if (act === 'tourStart' || act === 'tourCancel') tourAction(act, a);
   else if (['phStart', 'phReroll', 'phApply', 'phDiscard'].includes(act)) phAction(act);
