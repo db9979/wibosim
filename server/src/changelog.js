@@ -3,6 +3,14 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.24.6', date: '2026-12-04', title: 'Live-Laufband mit Nachrichten',
+    items: [
+      { type: 'neu', text: 'Laufband wie im Börsenfernsehen: Die aktuellen Nachrichten laufen mit Uhrzeit, Quelle und Stimmungspfeil durch, Eilmeldungen sind gelb markiert. Dazwischen stehen Indexstand sowie die größten Gewinner und Verlierer des Tages. Am Computer sitzt es am unteren Rand, auf dem Handy unter dem Kopf.' },
+      { type: 'neu', text: 'Kommt eine neue Meldung herein, blinkt das Live-Zeichen kurz auf („Neu“ bzw. „Eilmeldung“) und das Band beginnt mit der neuesten Meldung. Ein Klick auf eine Schlagzeile öffnet die Nachrichten, ein Klick auf ein Kürzel die Aktie.' },
+      { type: 'neu', text: 'Mit der Maus darüber hält das Band an (auf dem Handy: antippen), dazu gibt es einen Pause-Knopf. Das Kreuz blendet es aus; unter „Nachrichten“ lässt es sich wieder einblenden. Wer im System „Bewegung reduzieren“ eingestellt hat, sieht die Meldungen einzeln nacheinander statt laufend.' },
+    ],
+  },
+  {
     version: '0.24.5', date: '2026-12-04', title: 'Mehr Nachrichtenquellen aus aller Welt',
     items: [
       { type: 'neu', text: 'Katalog mit 31 RSS-Quellen (Wirtschaft, Finanzen, Ausland, Technik, Notenbanken & Statistik); 10 davon sind empfohlen. Im Admin-Menü (Einstellungen → Nachrichten & KI) lassen sich Quellen an- und abwählen, eigene Adressen ergänzen und mit „Feeds prüfen“ testen – mit Status, Anzahl Meldungen und Beispielen, was das Regelwerk daraus machen würde, ohne Kursimpulse auszulösen. Bestehende Installationen behalten ihre bisherigen Quellen.' },

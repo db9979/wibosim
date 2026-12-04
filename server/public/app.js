@@ -27,6 +27,7 @@ import { initInvite, inviteLanding } from './js/invite.js';
 import { icon } from './js/icons.js';
 import { setLogoNames } from './js/logos.js';
 import { initDerivs } from './js/derivs.js';
+import { initTicker } from './js/newsticker.js';
 
 const PHASE_SHORT = { closed: 'Börse geschlossen', preopen: 'Vorbörse', opening: 'Eröffnungsauktion', continuous: 'Fortlaufender Handel', closing: 'Schlussauktion' };
 const VIEWS = ['heute', 'markt', 'handeln', 'depot', 'termine', 'parlament', 'battles', 'clans', 'fortschritt', 'community', 'news', 'hilfe', 'mehr'];
@@ -368,6 +369,7 @@ async function main() {
   initDepot();
   initDerivs();
   initInfo();
+  initTicker();
   initPolitics();
   initBattles(go);
   initClans(go);

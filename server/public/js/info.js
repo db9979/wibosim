@@ -7,6 +7,7 @@ import { outlookHtml, ratingBadge } from './credit.js';
 import { paint, lineChart, curveChart } from './charts.js';
 import { esc, $, int, num, eur, pct, chg, frac, dirCls, arrow, countdown, now, when, wdDate, time, ago, patch, player } from './util.js';
 import { icon } from './icons.js';
+import { tickerToggleHtml } from './newsticker.js';
 import { logo } from './logos.js';
 
 const KIND = {
@@ -308,7 +309,7 @@ function renderNews() {
   else body = casesHtml();
   patch($('#v-news'), `<div class="page"><div class="card">
     <div class="tabs" role="tablist" aria-label="Nachrichten">${Object.entries(tabs).map(([k, v]) => `<button type="button" role="tab" data-act="newsTab" data-tab="${k}" data-k="nt-${k}" aria-selected="${k === newsTab}">${esc(v)}</button>`).join('')}</div>
-    <div class="body" role="tabpanel">${body}</div></div></div>`);
+    <div class="body" role="tabpanel">${newsTab === 'news' ? `<p class="tk-reopen">${tickerToggleHtml()}</p>` : ''}${body}</div></div></div>`);
   if (newsTab === 'macro') paintMacro(S.market?.macro);
 }
 
