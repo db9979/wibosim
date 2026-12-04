@@ -15,7 +15,7 @@ const T_STATUS = { signup: 'Anmeldung', running: 'läuft', done: 'beendet', canc
 const SECTIONS = { game: 'Spiel', news: 'Nachrichten', smtp: 'E-Mail' };
 const PHASE = { closed: 'Börse geschlossen', preopen: 'Vorbörse', opening: 'Eröffnungsauktion', continuous: 'Fortlaufender Handel', closing: 'Schlussauktion' };
 
-const TOPIC_NAMES = { oil: 'Ölpreis', rates: 'Zinsen', inflation: 'Inflation', usd: 'Dollar', gold: 'Gold', risk: 'Krisenrisiko', tariffs: 'Zölle', labor: 'Arbeitsmarkt', growth: 'Konjunktur' };
+const TOPIC_NAMES = { oil: 'Ölpreis', gas: 'Gaspreis', rates: 'Zinsen', inflation: 'Inflation', usd: 'Dollar', gold: 'Gold', risk: 'Krisenrisiko', tariffs: 'Zölle', labor: 'Arbeitsmarkt', growth: 'Konjunktur' };
 function updateHtml(u) {
   if (!u) return '';
   let txt;
@@ -336,6 +336,7 @@ function econHtml() {
       <h3 class="h4">Rohstoffe</h3>
       <div class="field"><label for="oilSize">Ölschock: <b id="oilSizeV">+0,15</b> <small>(log. Größe, + = knapper/teurer, − = mehr Förderung)</small></label><input id="oilSize" type="range" min="-0.5" max="0.5" step="0.05" value="0.15"></div>
       <button type="button" class="btn ghost" data-a="oilShock">Ölschock auslösen</button>
+      <button type="button" class="btn ghost" data-a="gasEvent">Gasmarkt-Ereignis (Erdgas) auslösen</button>
       <button type="button" class="btn ghost" data-a="cryptoEvent">Krypto-Ereignis (WiboCoin) auslösen</button>
       <h3 class="h4">Börsengang</h3>
       <div class="admin-actions"><label for="ipoSector">Branche</label><select id="ipoSector"><option value="">automatisch</option>${Object.entries(ov.sectors ?? {}).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join('')}</select>
@@ -426,6 +427,8 @@ async function controlAction(a) {
   } else if (a === 'agm') {
     const sym = $('#corpSym').value;
     if (await ask({ title: `Hauptversammlung ${sym} einberufen?`, text: 'Die Tagesordnung wird automatisch erstellt; abgestimmt wird bis zum Ende des nächsten Abend- oder Wochenendhandels.', ok: 'Einberufen' })) action('agm', { value: sym }, `Hauptversammlung ${sym} einberufen.`);
+  } else if (a === 'gasEvent') {
+    if (await ask({ title: 'Gasmarkt-Ereignis auslösen?', text: 'Ein zufälliges fiktives Ereignis (z. B. Kältewelle, Lieferstörung, neues Flüssiggas-Terminal) verschiebt Gaspreis und Speicherfüllstand.', ok: 'Auslösen' })) action('gasEvent', {}, 'Gasmarkt-Ereignis ausgelöst.');
   } else if (a === 'cryptoEvent') {
     if (await ask({ title: 'Krypto-Ereignis auslösen?', text: 'Ein zufälliges fiktives Ereignis (z. B. Hackerangriff, Zulassung, Verbotsdebatte) bewegt WiboCoin deutlich.', ok: 'Auslösen' })) action('cryptoEvent', {}, 'Krypto-Ereignis ausgelöst.');
   } else if (a === 'ipo') {

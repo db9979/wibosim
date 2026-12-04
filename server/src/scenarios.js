@@ -22,11 +22,11 @@ export const SCENARIOS = {
     ],
   },
   energiekrise: {
-    title: 'Energiekrise', desc: 'Lieferausfälle treiben den Ölpreis, die Inflation steigt, energieintensive Branchen leiden. Die Politik ringt um Entlastungen.',
-    macro: { inflation: 3.9, gdp: 0.3 }, oil: 0.35, sectorMood: { energy: 0.4, industry: -0.4, auto: -0.3 },
+    title: 'Energiekrise', desc: 'Lieferausfälle treiben Öl- und Gaspreis, die Inflation steigt, energieintensive Branchen leiden. Die Politik ringt um Entlastungen.',
+    macro: { inflation: 3.9, gdp: 0.3 }, oil: 0.35, gas: 0.2, gasGap: -0.06, sectorMood: { energy: 0.4, industry: -0.4, auto: -0.3 },
     script: [
-      { at: 0.3, oil: 0.2, news: 'Pipeline-Störung: Ölpreis klettert auf ein Mehrjahreshoch' },
-      { at: 0.7, oil: -0.3, news: 'Neue Förderquellen erschlossen – Energiepreise entspannen sich', sentiment: 0.3 },
+      { at: 0.3, oil: 0.2, gas: 0.12, news: 'Pipeline-Störung: Öl- und Gaspreis klettern auf ein Mehrjahreshoch' },
+      { at: 0.7, oil: -0.3, gas: -0.25, gasGap: 0.04, news: 'Neue Förderquellen und Flüssiggas-Terminals erschlossen – Energiepreise entspannen sich', sentiment: 0.3 },
     ],
   },
   rezession: {
@@ -84,6 +84,8 @@ function step(g, ev) {
   for (const [sec, v] of Object.entries(ev.mis ?? {})) for (const s of g.stocks.values()) if (s.sector === sec) s.mis = (s.mis ?? 0) + v;
   for (const [sec, v] of Object.entries(ev.shock ?? {})) for (const s of g.stocks.values()) if (s.sector === sec) { g.econ.shiftFair(s, 1 + v); g.econ.bumpVol(s, 2.5); }
   if (ev.oil) g.assets.oilShock(ev.oil, ev.news);
+  // Gas: eigene Meldung nur, wenn das Ereignis nicht schon als Ölschock gemeldet wurde
+  if (ev.gas) g.assets.gasShock(ev.gas, ev.news, ev.gasGap ?? 0, !ev.oil);
   if (ev.budget && g.gov) {
     const b = g.gov.budget;
     if (ev.budget.debt !== undefined) b.debt = ev.budget.debt;
@@ -101,7 +103,7 @@ export function runScript(g) {
     if (done.includes(i) || prog < ev.at) return;
     done.push(i);
     step(g, ev);
-    if (ev.news && !ev.oil) g.addNews({ id: `scn-${Date.now()}-${i}`, title: ev.news, source: 'Wirtschaftsredaktion', real: false, sentiment: ev.sentiment ?? 0, sectors: ev.sectors ?? [], ts: Date.now() }, !ev.shock);
+    if (ev.news && !ev.oil && !ev.gas) g.addNews({ id: `scn-${Date.now()}-${i}`, title: ev.news, source: 'Wirtschaftsredaktion', real: false, sentiment: ev.sentiment ?? 0, sectors: ev.sectors ?? [], ts: Date.now() }, !ev.shock);
     g.metaDirty = true;
   });
 }

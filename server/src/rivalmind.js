@@ -12,7 +12,7 @@ import { SECTORS } from './world.js';
 import { clamp } from './util.js';
 
 const MIN = 60_000;
-const ASSETS = ['OEL', 'GOLD', 'USD', 'WIB10', 'WIB2', 'WIBC'];
+const ASSETS = ['OEL', 'GAS', 'GOLD', 'USD', 'WIB10', 'WIB2', 'WIBC'];
 const MAX_INFLIGHT = 2;
 const SYSTEM = `Du spielst eine Figur in WiBoSim, einem Börsen- und Politikspiel im fiktiven Land Wiborien (Währung Euro).
 Bleib immer in deiner Rolle, schreib auf Deutsch, kurz und lebendig, ohne Beleidigungen, ohne echte Personen, ohne Links.
@@ -107,9 +107,9 @@ export class RivalMind {
     }).slice(0, 8).join(', ') || 'nur Bargeld';
     const idx = g.index();
     return `Leitindex ${Math.round(idx.value)} (${idx.change.toFixed(1)} % heute).
-Konjunktur (veröffentlicht): Leitzins ${m.rate?.toFixed?.(2)} %, Inflation ${m.inflation?.toFixed?.(1)} % (Ziel ${m.targets.inflation}), Wachstum ${m.gdp?.toFixed?.(1)} %, Arbeitslosigkeit ${m.unemployment?.toFixed?.(1)} %${m.indicators ? `, Einkaufsmanagerindex ${m.indicators.pmi?.toFixed?.(1)}` : ''}${m.cb?.hint ? `, Zentralbank: ${m.cb.hint}` : ''}.
+Konjunktur (veröffentlicht): Leitzins ${m.rate?.toFixed?.(2)} %, Inflation ${m.inflation?.toFixed?.(1)} % (Ziel ${m.targets.inflation}), Wachstum ${m.gdp?.toFixed?.(1)} %, Arbeitslosigkeit ${m.unemployment?.toFixed?.(1)} %${m.indicators ? `, Einkaufsmanagerindex ${m.indicators.pmi?.toFixed?.(1)}` : ''}${m.gas ? `, Gasspeicher ${Math.round(m.gas.storage * 100)} % (üblich ${Math.round(m.gas.norm * 100)} %, ${m.gas.month})` : ''}${m.cb?.hint ? `, Zentralbank: ${m.cb.hint}` : ''}.
 Branchen heute: ${sectors}.
-Anlagen: ${assets} (OEL Rohöl, GOLD, USD Dollar, WIB2/WIB10 Staatsanleihen, WIBC WiboCoin – Krypto).
+Anlagen: ${assets} (OEL Rohöl, GAS Erdgas, GOLD, USD Dollar, WIB2/WIB10 Staatsanleihen, WIBC WiboCoin – Krypto).
 Nachrichten (24 h):
 ${news}
 Gesetzgebung:
@@ -135,7 +135,7 @@ Dein Depot: ${pos}.`;
 Schätze die Lage aus Sicht deines Charakters ein. Antworte als JSON:
 {"mood": Zahl −1…+1 (Gesamtmarkt), "risk": Zahl 0…1 (wie viel Risiko du jetzt nimmst),
  "sectors": {Branchenschlüssel: Zahl −1…+1, nur wo du eine klare Meinung hast; Schlüssel: ${Object.keys(SECTORS).join(', ')}},
- "assets": {"OEL"|"GOLD"|"USD"|"WIB10"|"WIB2"|"WIBC": Zahl −1…+1, nur bei klarer Meinung},
+ "assets": {"OEL"|"GAS"|"GOLD"|"USD"|"WIB10"|"WIB2"|"WIBC": Zahl −1…+1, nur bei klarer Meinung},
  "note": "dein Lagebild in einem Satz, höchstens 160 Zeichen, in deinem Ton"}`, { temperature: 0.4, maxTokens: 350 });
       const v = validateView(out);
       if (!v) { if (out) { this.stats.failed++; this.stats.lastError = 'Lagebild unbrauchbar'; } return null; }

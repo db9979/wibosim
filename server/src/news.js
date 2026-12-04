@@ -28,6 +28,8 @@ export const SIM_TEMPLATES = [
   // Energie
   ['Ölpreis springt nach Förderkürzung des Petrolia-Kartells auf Jahreshoch', -1, 'energy'],
   ['Petrolia-Kartell weitet Fördermenge aus – Ölpreis fällt deutlich', 1, 'energy'],
+  ['Gasspeicher leeren sich schneller als erwartet – Gaspreis steigt kräftig', -1, 'energy'],
+  ['Gasspeicher randvoll – Gaspreis fällt deutlich', 1, 'energy'],
   ['Wasserstoff-Pipeline: Regierung sagt Milliardenförderung zu', 1, 'energy'],
   ['Wasserstoff-Pipeline gescheitert: Energieversorger schreiben Milliarden ab', -1, 'energy'],
   // Auto

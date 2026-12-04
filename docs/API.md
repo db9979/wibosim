@@ -174,7 +174,7 @@ Schlüssel `__proto__`, `constructor` oder `prototype` (in jeder Tiefe) und mehr
 | `curve` | – | `{curve}` |
 | `company` | `symbol` | `{company}` – bei Anleihen/Rohstoffen/Devisen die Instrumentansicht (siehe unten) |
 
-`order` funktioniert für alle Instrumente (Aktien, `WIB2`, `WIB10`, `OEL`, `GOLD`, `USD`); Leerverkauf ist überall möglich.
+`order` funktioniert für alle Instrumente (Aktien, `WIB2`, `WIB10`, `OEL`, `GAS`, `GOLD`, `USD`); Leerverkauf ist überall möglich.
 Wer ein Ministerium leitet, darf Aktien der zugeordneten Sektoren nur abbauen (Fehler „Interessenkonflikt“).
 
 ### Server → Client (zusätzlich)
@@ -190,13 +190,15 @@ Wer ein Ministerium leitet, darf Aktien der zugeordneten Sektoren nur abbauen (F
 ### Datenstrukturen
 
 **ticker** (zusätzlich): `kind ('stock'|'bond'|'commodity'|'fx'), corp ('offer'|'trial'|null)`; für Anleihen `yield` (in %), `duration`, `exDivIn` = Handelstage bis zum Kupon, `divYield` = laufende Verzinsung (Kupon/Kurs); `sector` = `kind` bei Nicht-Aktien; `mcap`, `pe`, `earningsIn` sind bei Nicht-Aktien `null`.
-Preiseinheiten: Anleihen in € je 100 € Nennwert, `OEL` je Barrel, `GOLD` je 10 g, `USD` je 100 $.
+Preiseinheiten: Anleihen in € je 100 € Nennwert, `OEL` je Barrel, `GAS` je MWh, `GOLD` je 10 g, `USD` je 100 $.
 
-**market** (zusätzlich): `season.scenario {id, title, desc}`, `politics {coalition[] (Kürzel), rating, electionAt, noConfidence}`; `macro.indicators {pmi, climate, consensus, surprise, ts, history[]}`, `macro.curve` (siehe curve).
+**market** (zusätzlich): `season.scenario {id, title, desc}`, `politics {coalition[] (Kürzel), rating, electionAt, noConfidence}`; `macro.indicators {pmi, climate, consensus, surprise, ts, history[]}`, `macro.curve` (siehe curve), `macro.gas` (siehe gas).
 
 **curve**: `{points[{T (Jahre), y (%)}], y2, y10, spread, inverted, foreignRate, riskPremium, longNeutral}`
 
-**company (Aktie, zusätzlich)**: `kind: 'stock', corporate {offer {target, targetName, bidder, bidderName, price, premium, probability, daysLeft, authority, tenderedTotal, myTender, role ('target'|'bidder')}|null, trial {drug, phase, daysLeft, probability, up, down}|null, control {by, floor, daysLeft}|null, history[]}, oilSens, fxSens, ministry`
+**gas** (Erdgas, `macro.gas` und `company.gas` bei `GAS`): `{storage (Füllstand 0…1), norm (üblicher Füllstand), gap, month (Spielmonat), heating (Heizsaison), filling (Speicher werden gefüllt), winterWeight, season (Saisonaufschlag, Anteil), storagePremium (Speicheraufschlag, Anteil), duty (Speicherpflicht gilt), brake (Gaspreisbremse gilt), history[{day, fill, norm}]}` – `macro.gas.history` die letzten 30, `company.gas.history` die letzten 60 Handelstage.
+
+**company (Aktie, zusätzlich)**: `kind: 'stock', corporate {offer {target, targetName, bidder, bidderName, price, premium, probability, daysLeft, authority, tenderedTotal, myTender, role ('target'|'bidder')}|null, trial {drug, phase, daysLeft, probability, up, down}|null, control {by, floor, daysLeft}|null, history[]}, oilSens, gasSens, fxSens, ministry`
 
 **company (Instrument)**: `{symbol, name, kind, kindName, desc, last, prevClose, vol, baseVol, info, curve (Anleihen), budget {debt, deficit, rating, riskPremium} (Anleihen), foreignRate (USD), rate, holders[], shortInterest, lending, flowPrev, status, volaEndsAt, indicative, lastAuction, news[], dailyBars[]}`;
 `info` bei Anleihen `{kind, maturity, coupon, yield, accrued, cleanPrice, duration, nextCouponIn}`, sonst `{kind, base, changeFromStart}`. `holders[].pct` ist bei Instrumenten `null`; es gibt keine Analysten-, Quartals- und Dividendenfelder.
@@ -210,12 +212,12 @@ Hinweise: Ohne laufende Abstimmung ist `source` der Name des Parlaments, sonst d
 
 **briefing** (zusätzlich): `curve, assets[{symbol, name, kind, last, change, yield}], government {coalition, rating, election (Zeitpunkt oder null)}, scenario`.
 
-**calendar.items.kind** (zusätzlich): `'corporate'` (Annahmefrist, Studienergebnis; mit `symbol`), `'election'`; Kuponzahlungen der Anleihen erscheinen als `'exdiv'`.
+**calendar.items.kind** (zusätzlich): `'corporate'` (Annahmefrist, Studienergebnis; mit `symbol`), `'election'`; Kuponzahlungen der Anleihen erscheinen als `'exdiv'`, der Gasspeicher-Bericht als `'macro'` mit `symbol: 'GAS'`.
 
 **profile** (zusätzlich): `party, office`.
 
 ### Admin-Aktionen (zusätzlich)
-`scenario` (value: Szenario-ID, sofort anwenden), `takeover` (value: `{target, bidder?}` oder Symbol), `capitalIncrease`, `buyback`, `trial` (value: Symbol), `oilShock` (value: −0,5…0,5, log. Größe), `election` (Wahl sofort abhalten).
+`scenario` (value: Szenario-ID, sofort anwenden), `takeover` (value: `{target, bidder?}` oder Symbol), `capitalIncrease`, `buyback`, `trial` (value: Symbol), `oilShock` (value: −0,5…0,5, log. Größe), `gasEvent` (zufälliges fiktives Gasmarkt-Ereignis), `election` (Wahl sofort abhalten).
 
 ### Einstellungen (zusätzlich)
 `billCosigners` (Politik), `corporateEvents`, `scenario` (Gruppe „Wirtschaft & Szenarien“; `zufall` wählt bei Saisonstart zufällig).
@@ -242,9 +244,9 @@ Hinweise: Ohne laufende Abstimmung ist `source` der Name des Parlaments, sonst d
 | `restart` | `{reason: 'update'|'error'}` – der Server beendet sich gleich (Spielstand ist gespeichert). Danach neu verbinden; meldet `hello` einen anderen `version.build`, die Seite neu laden. |
 
 ### news (zusätzlich)
-`analysis {by ('regeln'|'llm'), topics {oil, rates, inflation, usd, gold, risk, tariffs, labor, growth} (je −1…1, + = steigt/mehr),
+`analysis {by ('regeln'|'llm'), topics {oil, gas, rates, inflation, usd, gold, risk, tariffs, labor, growth, crypto} (je −1…1, + = steigt/mehr),
 sectorImpact {Branche: −1…1}, strength (0…1), reasons[] (kurze Begründungen), followUp (dieselbe Geschichte schon gemeldet), relevant}`.
-`affected` enthält jetzt auch `OEL`, `GOLD`, `USD`, `WIB2`, `WIB10`, wenn die Meldung sie bewegt hat.
+`affected` enthält jetzt auch `OEL`, `GAS`, `GOLD`, `USD`, `WIB2`, `WIB10`, wenn die Meldung sie bewegt hat.
 
 ### Einstellungen (zusätzlich)
 Gruppe „KI-Auswertung“: `news.llmEnabled`, `news.llmUrl` (OpenAI-kompatibel, endet meist auf `/v1`), `news.llmModel`,

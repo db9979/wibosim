@@ -1,7 +1,7 @@
 # Balancing – Messung und Abstimmung
 
 Stand: Dezember 2026 (Version 0.9.0, Logikkorrekturen in Abschnitt 6 mit Version 0.13, Langfrist-Drift in
-Abschnitt 7). Diese Datei beschreibt, wie die Spielbalance gemessen wird, was die Messung ergeben hat, welche Zahlen
+Abschnitt 7, Erdgas in Abschnitt 8). Diese Datei beschreibt, wie die Spielbalance gemessen wird, was die Messung ergeben hat, welche Zahlen
 deshalb geändert wurden und welche Probleme noch offen sind.
 
 ## 1. Methode
@@ -581,3 +581,76 @@ Tests in `balancing.test.js`:
   viele Jahre weit auseinanderlaufen. Das ist gewollt, macht aber auch den Index je Seed unterschiedlich.
 - **Rezessionsanteil:** Der Markov-Wechsel in `world.js` erzeugt je Seed 0–40 % Rezessionstage. Das wirkt jetzt nur
   noch vorübergehend auf die Kurse.
+
+## 8. Erdgas (GAS)
+
+### Modell
+
+`GAS` („Erdgas (1 MWh)“, Rohstoff, Startpreis 35 €, Ziel-Vol 60 %, `pullDays` 2, `misSd` 0,05) hat einen eigenen
+Preistreiber in `assets.js`:
+
+- **Saison:** Aufschlag `0,14 · cos(2π(Phase − 0,04))` im Logarithmus. Höchststand ist Mitte Januar, Tiefststand
+  Mitte Juli. Die Phase kommt aus dem Spieltag: `daysPerYear` Handelstage sind ein Spieljahr, Spieltag 1 liegt
+  Anfang April.
+- **Gasspeicher:** Der Füllstand ist der übliche Füllstand je Jahreszeit plus eine Abweichung `gap`. Üblich sind
+  ≈ 34 % im April (Tief) und ≈ 90 % im Oktober (Hoch).
+  - Die Abweichung folgt einem Ornstein-Uhlenbeck-Prozess mit einer Halbwertszeit von ¼ Spieljahr.
+  - Ein Speicher unter dem Üblichen treibt den Preis (`−1,2 · gap`).
+  - Dieser Effekt ist mit der Nähe zum Winter gewichtet und im Sommer fast 0.
+- **Kopplung:** 20 % der Öl-Abweichung vom Basispreis, 5 % der Konjunkturlücke.
+- **Ereignisse:**
+  - Sechs erfundene Gasmarkt-Ereignisse, im Mittel drei je Spieljahr: Kältewelle, milder Winter, Leitungswartung,
+    LNG-Terminal, Lieferdrohung, Verträge verlängert.
+  - Dazu alle `macroEveryDays` ein Speicherbericht der Netzagentur.
+- **Gesetze:**
+  - Die Gaspreisbremse halbiert die Weitergabe teurer Gaspreise an Inflation und Haushalte.
+  - Die Speicherpflicht hebt das Ziel des Speichers um 4 Punkte, verkürzt die Rückkehr und dämpft negative
+    Speicherschocks um 40 %.
+
+Nach außen wirkt nur die Abweichung **ohne** Saison (`ext.gas`). Das betrifft Inflation, BIP, Branchen und Stimmung.
+Ein normaler Winter verschiebt also weder die Inflation noch die Aktien.
+
+Teures Gas wirkt so:
+
+- Inflation `+0,8 · gas`, BIP-Druck `−0,4 · gas`
+- Energie profitiert, Industrie, Konsum und Auto leiden.
+- Die Bevölkerung wird über „Heizkosten“ unzufriedener, vor allem Rentner und Landbevölkerung.
+
+### Messung (`npm run balance -- --quick`, vorher → nachher)
+
+| Kennzahl | vorher | nachher |
+|---|---|---|
+| Inflation max.: normal / Zinswende / Energiekrise | 2,5 / 4,7 / 4,0 | 2,4 / 4,7 / 4,0 |
+| Index Saison Ø normal | +1,6 % | +3,9 % |
+| Index Langlauf 4 × normal (≈ 12 Spieljahre) | +181 / +53 / +93 / +115 % | +103 / +103 / +141 / +40 % |
+| Energiekrise: Index / Energie | +1,7 / +22,5 % | +1,1 / +15,8 % |
+| Rezession: Index / max. Rückgang | −3,5 % / 10,0 % | −4,7 % / 10,2 % |
+| Schuldenkrise: Rating / Krisentage | BBB / 66 % | BBB / 66 % |
+| Ist-Vol GAS (Zeitraffer / Langlauf) | – | 82 % / 92 % (Ziel 60 %) |
+| Ist-Vol OEL zum Vergleich (Ziel 34 %) | 89 % | 80 % |
+
+Die Unterschiede bei Index und Szenarien liegen im Rauschen, denn mit dem neuen Instrument verbrauchen die Läufe
+andere Zufallszahlen. Die Ist-Vol von GAS liegt bei ≈ 1,4 × Ziel und damit im gewollten Rahmen (OEL ≈ 2,4 ×).
+
+Saisonkurve (Abschnitt 4d des Berichts, 14 Langläufe):
+
+| Monat | Jan | Feb | Mär | Apr | Mai | Jun | Jul | Aug | Sep | Okt | Nov | Dez |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Kurs ggü. Jahresmittel | +12 % | +11 % | +11 % | +4 % | −4 % | −9 % | −9 % | −10 % | −8 % | −5 % | +3 % | +11 % |
+| Speicher Ø | 67 % | 52 % | 41 % | 37 % | 41 % | 51 % | 66 % | 80 % | 89 % | 93 % | 90 % | 80 % |
+
+Schlagzeilen:
+
+- „Gasspeicher leeren sich schneller als erwartet“: GAS +3,8 %, OEL +0,4 %, HLIO +0,8 %, STHL −0,4 %
+- „LNG-Lieferungen steigen deutlich“: GAS −3,7 %
+
+Gasmeldungen bewegen WiboCoin nicht.
+
+### Restrisiken
+
+- **Vorhersehbare Saison:** Ein neues Spiel beginnt im April. GAS fällt dann in der ersten Saison im Mittel um rund
+  10 %; mit Zufall liegt der Saison-Ø im Zeitraffer bei −19 %.
+  - Wer das weiß, kann GAS im Frühjahr leer verkaufen und im Herbst kaufen.
+  - Bei 80 % Vol ist das Verhältnis von Ertrag zu Risiko je Saison aber klein (≈ 0,3).
+- **Volatilitätsunterbrechungen:** Je Saison stiegen sie von 52 auf 62. Ein Teil davon kommt von GAS.
+- **Strompreis:** `strompreis` zählt jetzt zum Thema Gas statt Öl.

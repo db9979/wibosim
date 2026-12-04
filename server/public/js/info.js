@@ -2,7 +2,7 @@
 import { S, sub, loggedIn } from './state.js';
 import { request, on } from './net.js';
 import { toast, gl } from './ui.js';
-import { newsList } from './trade.js';
+import { newsList, gasHtml, paintGas } from './trade.js';
 import { paint, lineChart, curveChart } from './charts.js';
 import { esc, $, int, num, eur, pct, chg, frac, dirCls, arrow, countdown, now, when, wdDate, time, ago, patch, player } from './util.js';
 
@@ -94,6 +94,7 @@ function macroHtml(m) {
     <p class="small">2 J. <b>${num(cv.y2, 2)}\u00a0%</b> · 10 J. <b>${num(cv.y10, 2)}\u00a0%</b> · Abstand <b>${num(cv.spread * 100, 0)}\u00a0Bp.</b> ${cv.inverted ? '<span class="badge-s halt">invertiert – Rezessionssignal</span>' : '<span class="badge-s div">normal</span>'}</p>
     <p class="muted small">${gl('Risikoaufschlag')} ${num(cv.riskPremium, 2)}\u00a0Pp. · Auslandszins ${num(cv.foreignRate, 2)}\u00a0% · langfristiges Niveau ${num(cv.longNeutral, 2)}\u00a0%.
       <button type="button" class="linkish" data-act="sym" data-sym="WIB2">WIB2</button> · <button type="button" class="linkish" data-act="sym" data-sym="WIB10">WIB10</button></p>` : '<p class="muted">Keine Daten.</p>'}
+  ${gasHtml(m.gas, { link: true, id: 'macroGasChart' })}
   </div></div>`;
 }
 
@@ -101,6 +102,7 @@ function macroHtml(m) {
 function paintMacro(m) {
   if (!m) return;
   paint($('#macroCurve'), curveChart(m.curve));
+  paintGas(m.gas, 'macroGasChart');
   const h = m.indicators?.history ?? [];
   paint($('#pmiChart'), lineChart([{ name: 'Einkaufsmanagerindex', points: h.map((x) => ({ x: x.day, y: x.pmi })) }], {
     hlines: [{ y: 50, label: '50 = Stagnation' }], yMin: 48, yMax: 52, yFmt: (v, st) => num(v, st < 1 ? 1 : 0), xFmt: (d) => `Tag ${d}`, empty: 'Noch kein Verlauf', hoverFmt: (p) => `Tag ${p.x}: ${num(p.y, 1)}`,

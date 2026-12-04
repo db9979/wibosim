@@ -12,11 +12,11 @@ import { clamp, rnd, uid } from './util.js';
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 export const GROUPS = {
-  arbeit: { name: 'Beschäftigte', icon: '👷', share: 0.42, parties: { suw: 0.5, wvp: 0.3, bb: 0.2 }, sens: { unemp: -0.4, infl: -0.2, gdp: 0.1 }, desc: 'Angestellte und Arbeiter – ihnen geht es um sichere Jobs, Löhne und Preise.' },
-  rente:  { name: 'Rentnerinnen & Rentner', icon: '👵', share: 0.24, parties: { wvp: 0.45, bb: 0.3, suw: 0.25 }, sens: { unemp: -0.05, infl: -0.4, gdp: 0.05 }, desc: 'Feste Einkommen – Inflation und Rentenpolitik treffen sie direkt.' },
-  unter:  { name: 'Selbstständige & Unternehmen', icon: '💼', share: 0.10, parties: { lmp: 0.55, wvp: 0.45 }, sens: { unemp: -0.05, infl: -0.1, gdp: 0.35 }, desc: 'Steuern, Bürokratie und Konjunktur entscheiden über ihre Aufträge.' },
-  jung:   { name: 'Junge Leute & Studierende', icon: '🎓', share: 0.12, parties: { ga: 0.55, suw: 0.25, lmp: 0.2 }, sens: { unemp: -0.3, infl: -0.1, gdp: 0.1 }, desc: 'Berufseinstieg, Klima und Zukunftschancen.' },
-  land:   { name: 'Landbevölkerung', icon: '🚜', share: 0.12, parties: { bb: 0.5, wvp: 0.5 }, sens: { unemp: -0.15, infl: -0.3, gdp: 0.05 }, desc: 'Landwirtschaft, Pendeln und Energiepreise.' },
+  arbeit: { name: 'Beschäftigte', icon: '👷', share: 0.42, parties: { suw: 0.5, wvp: 0.3, bb: 0.2 }, sens: { unemp: -0.4, infl: -0.2, gdp: 0.1, energy: -0.08 }, desc: 'Angestellte und Arbeiter – ihnen geht es um sichere Jobs, Löhne und Preise.' },
+  rente:  { name: 'Rentnerinnen & Rentner', icon: '👵', share: 0.24, parties: { wvp: 0.45, bb: 0.3, suw: 0.25 }, sens: { unemp: -0.05, infl: -0.4, gdp: 0.05, energy: -0.12 }, desc: 'Feste Einkommen – Inflation und Rentenpolitik treffen sie direkt.' },
+  unter:  { name: 'Selbstständige & Unternehmen', icon: '💼', share: 0.10, parties: { lmp: 0.55, wvp: 0.45 }, sens: { unemp: -0.05, infl: -0.1, gdp: 0.35, energy: -0.06 }, desc: 'Steuern, Bürokratie und Konjunktur entscheiden über ihre Aufträge.' },
+  jung:   { name: 'Junge Leute & Studierende', icon: '🎓', share: 0.12, parties: { ga: 0.55, suw: 0.25, lmp: 0.2 }, sens: { unemp: -0.3, infl: -0.1, gdp: 0.1, energy: -0.04 }, desc: 'Berufseinstieg, Klima und Zukunftschancen.' },
+  land:   { name: 'Landbevölkerung', icon: '🚜', share: 0.12, parties: { bb: 0.5, wvp: 0.5 }, sens: { unemp: -0.15, infl: -0.3, gdp: 0.05, energy: -0.15 }, desc: 'Landwirtschaft, Pendeln und Energiepreise.' },
 };
 const GROUP_IDS = Object.keys(GROUPS);
 
@@ -41,6 +41,8 @@ const LAW_GROUPS = {
   pharmrd: { rente: 0.04, jung: 0.03 },
   retire:  { rente: -0.3, arbeit: -0.15, jung: 0.04, unter: 0.08 },
   oilres:  { land: 0.04, rente: 0.02 },
+  gasbrake: { rente: 0.12, land: 0.12, arbeit: 0.08, jung: 0.03, unter: 0.04 },
+  gasstore: { land: 0.02, rente: 0.02, unter: -0.03 },
   export:  { arbeit: 0.06, unter: 0.08, land: 0.02 },
   wealth:  { arbeit: 0.1, jung: 0.08, unter: -0.25, rente: -0.02 },
 };
@@ -162,7 +164,12 @@ export class Population {
     const u = clamp((pub.unemployment - 5.8) / 3, -1, 1.5);
     const i = clamp((pub.inflation - 2) / 4, -0.5, 1.5);
     const y = clamp((pub.gdp - TREND_GDP) / 2, -1.5, 1);
-    return s.unemp * u + s.infl * i + s.gdp * y - (this.g.gov?.budget?.crisis ? 0.15 : 0);
+    return s.unemp * u + s.infl * i + s.gdp * y + this.#energy(k) - (this.g.gov?.budget?.crisis ? 0.15 : 0);
+  }
+  /** Heizkosten: teures Gas (über dem saisonüblichen Preis, nach Gaspreisbremse) drückt die Stimmung, billiges hebt sie leicht */
+  #energy(k) {
+    const e = clamp((this.g.assets?.ext().gasCpi ?? 0) / 0.5, -0.5, 1.5);
+    return (GROUPS[k].sens.energy ?? 0) * e;
   }
   #lawPart(k) { return this.impulses.filter((x) => x.group === k).reduce((a, x) => a + x.amt * Math.pow(0.5, (this.g.day - x.day) / HALF_LIFE), 0); }
   /** Konsumklima −1 … +1 (gewichtete Stimmung) */
@@ -399,8 +406,9 @@ JSON: {"groups": {"arbeit": 0, "rente": 0, "unter": 0, "jung": 0, "land": 0}, "r
     const groups = GROUP_IDS.map((k) => {
       const G = GROUPS[k];
       const reasons = [];
-      const econ = this.#econ(k);
+      const energy = this.#energy(k), econ = this.#econ(k) - energy;
       if (Math.abs(econ) >= 0.03) reasons.push({ label: 'Wirtschaftslage (Jobs, Preise, Wachstum)', amt: r2(econ) });
+      if (Math.abs(energy) >= 0.02) reasons.push({ label: 'Heizkosten (Gaspreis)', amt: r2(energy) });
       const byLabel = {};
       for (const x of this.impulses.filter((y) => y.group === k)) byLabel[x.label] = (byLabel[x.label] ?? 0) + x.amt * Math.pow(0.5, (this.g.day - x.day) / HALF_LIFE);
       for (const [label, amt] of Object.entries(byLabel)) if (Math.abs(amt) >= 0.02) reasons.push({ label, amt: r2(amt) });

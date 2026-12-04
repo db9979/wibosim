@@ -70,7 +70,7 @@ test('Übernahmen: nur plausible Ziele mit passendem, deutlich größerem Bieter
   g.corp.offers = [];
   assert.ok(made >= 290, `nur ${made} von 300 Versuchen ergaben ein Angebot – Ziele ohne Bieter werden gezogen`);
   assert.ok(targets.size >= 6, 'verschiedene Ziele');
-  for (const sym of ['WIB10', 'WIB2', 'USD', 'OEL', 'GOLD', 'WIBC']) {
+  for (const sym of ['WIB10', 'WIB2', 'USD', 'OEL', 'GAS', 'GOLD', 'WIBC']) {
     if (!g.stocks.has(sym)) continue;
     assert.throws(() => g.corp.takeover(sym), /Aktie/);
     assert.ok(!targets.has(sym));

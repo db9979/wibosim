@@ -23,7 +23,7 @@ test('Simulierte Meldungen: Vorlagen sind je Branche und Thema ausgeglichen (kei
   const g = new Game({ store: new Store(fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-news-g-'))), now: () => Date.now() });
   const stocks = [...g.stocks.values()];
   const sectors = [...new Set(stocks.filter((s) => s.kind === 'stock').map((s) => s.sector))];
-  const keys = [...sectors, 'OEL', 'GOLD', 'USD'];
+  const keys = [...sectors, 'OEL', 'GAS', 'GOLD', 'USD'];
   const sum = Object.fromEntries(keys.map((k) => [k, 0])), abs = Object.fromEntries(keys.map((k) => [k, 0]));
   const rnd = Math.random;
   try {
@@ -31,7 +31,7 @@ test('Simulierte Meldungen: Vorlagen sind je Branche und Thema ausgeglichen (kei
       Math.random = () => 0.5;
       const n = simulatedNews(i);
       const f0 = new Map(stocks.map((s) => [s.symbol, s.fair]));
-      const mood0 = { ...g.macro.sectorMood }, sent0 = g.macro.sentiment, sup0 = g.stocks.get('OEL').asset.supply;
+      const mood0 = { ...g.macro.sectorMood }, sent0 = g.macro.sentiment, sup0 = g.stocks.get('OEL').asset.supply, gsup0 = g.stocks.get('GAS').asset.supply;
       g.econ.newsImpact(n);
       const move = {};
       for (const sec of sectors) {
@@ -39,10 +39,10 @@ test('Simulierte Meldungen: Vorlagen sind je Branche und Thema ausgeglichen (kei
         // Sofortsprung plus Branchenstimmung (treibt die Drift über den Tag)
         move[sec] = ss.reduce((a, s) => a + Math.log(s.fair / f0.get(s.symbol)), 0) / ss.length + (g.macro.sectorMood[sec] - mood0[sec]) * 0.02;
       }
-      for (const sym of ['OEL', 'GOLD', 'USD']) move[sym] = Math.log(g.stocks.get(sym).fair / f0.get(sym));
+      for (const sym of ['OEL', 'GAS', 'GOLD', 'USD']) move[sym] = Math.log(g.stocks.get(sym).fair / f0.get(sym));
       for (const k of keys) { sum[k] += move[k]; abs[k] += Math.abs(move[k]); }
       for (const s of stocks) s.fair = f0.get(s.symbol);
-      Object.assign(g.macro.sectorMood, mood0); g.macro.sentiment = sent0; g.stocks.get('OEL').asset.supply = sup0;
+      Object.assign(g.macro.sectorMood, mood0); g.macro.sentiment = sent0; g.stocks.get('OEL').asset.supply = sup0; g.stocks.get('GAS').asset.supply = gsup0;
     }
   } finally { Math.random = rnd; }
   for (const k of keys) {

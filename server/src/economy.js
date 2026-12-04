@@ -5,7 +5,7 @@ import { SECTORS, stepMacro, releaseMacro, councilVote, cbExpectation, TREND_GDP
 import { initFundamentals, dailyFundamentals, updateAnalysts, fundamentalValue } from './fundamentals.js';
 import { startInstitutional } from './bots.js';
 import { runScript } from './scenarios.js';
-import { mentionsCrypto } from './newsanalysis.js';
+import { mentionsCrypto, mentionsGas } from './newsanalysis.js';
 import { rnd, gauss, clamp, fmt } from './util.js';
 
 // Lieferketten: wer wen beliefert (Anteil, mit dem ein Schock beim Lieferanten bei den Abnehmern ankommt)
@@ -40,7 +40,7 @@ export class Economy {
     const ext = this.g.assets?.ext() ?? { oil: 0, usd: 0, risk: 0 };
     const rateEff = this.macro.rate + (this.cbExpect?.mean ?? 0);
     return {
-      rateEff: rateEff + ext.risk * 0.5, baseRate: rateEff, risk: ext.risk, oil: ext.oil, usd: ext.usd,
+      rateEff: rateEff + ext.risk * 0.5, baseRate: rateEff, risk: ext.risk, oil: ext.oil, gas: ext.gas ?? 0, usd: ext.usd,
       expect: this.g.pol.expectFactors(),
       day: this.g.day, quarterDays: this.cfg.quarterDays,
     };
@@ -328,7 +328,7 @@ export class Economy {
   /**
    * Nachricht einpreisen. Die Auswertung (Regelwerk oder Sprachmodell) liefert Stimmung, Branchen, Themen und Stärke.
    *  – Stimmung: kleiner Impuls auf alle Aktien, größerer auf die betroffenen Branchen (Branchen-Sonderwirkung beachtet)
-   *  – Themen: wirken direkt auf Öl, Gold, Dollar und Anleihen sowie auf die Branchen, die daran hängen
+   *  – Themen: wirken direkt auf Öl, Gas, Gold, Dollar und Anleihen sowie auf die Branchen, die daran hängen
    *  – Stärke und Neuheit (Folgemeldungen derselben Geschichte wirken schwächer) skalieren alles
    */
   newsImpact(n) {
@@ -342,9 +342,13 @@ export class Economy {
     const addSec = (sec, v) => { sectorEff[sec] = (sectorEff[sec] ?? 0) + v; };
     // Krypto direkt nur bei echtem Krypto-Bezug in der Überschrift (auch wenn ein Sprachmodell einem Marktbericht „crypto“ zuschreibt)
     const cryptoStory = n.symbol === 'WIBC' || mentionsCrypto(n.title);
-    const t = (x) => (x === 'crypto' && !cryptoStory ? 0 : topics[x] ?? 0);
+    // Gas: ein Sprachmodell, das einer Meldung ohne Gas-/Energiebezug in der Überschrift ein Gas-Thema zuschreibt, wirkt nur halb
+    const gasK = a.by === 'llm' && !mentionsGas(n.title) ? 0.5 : 1;
+    const t = (x) => (x === 'crypto' && !cryptoStory ? 0 : x === 'gas' ? (topics.gas ?? 0) * gasK : topics[x] ?? 0);
     // Themen → Branchen (klein, wirkt zusätzlich zur Stimmung)
     if (t('oil')) { addSec('energy', 0.012 * t('oil')); addSec('auto', -0.006 * t('oil')); addSec('industry', -0.004 * t('oil')); addSec('consumer', -0.003 * t('oil')); }
+    // teures Gas: Versorger profitieren, energieintensive Industrie und Verbraucher leiden (Firmenunterschiede über den inneren Wert)
+    if (t('gas')) { addSec('energy', 0.008 * t('gas')); addSec('industry', -0.005 * t('gas')); addSec('consumer', -0.003 * t('gas')); addSec('auto', -0.002 * t('gas')); }
     if (t('rates')) { addSec('banks', 0.006 * t('rates')); addSec('tech', -0.008 * t('rates')); addSec('consumer', -0.003 * t('rates')); }
     if (t('inflation')) { addSec('consumer', -0.005 * t('inflation')); addSec('tech', -0.003 * t('inflation')); }
     if (t('risk')) { addSec('defense', 0.012 * t('risk')); addSec('energy', 0.004 * t('risk')); }
@@ -373,7 +377,9 @@ export class Economy {
       affected.add(sym);
       if (Math.abs(imp) > 0.012 && Math.random() < 0.5) startInstitutional(s, imp > 0 ? 'buy' : 'sell', Math.abs(imp) * 30);
     };
-    inst('OEL', 0.04 * t('oil') + 0.012 * t('risk') + 0.006 * t('growth'));
+    // Öl und Gas hängen nur schwach aneinander
+    inst('OEL', 0.04 * t('oil') + 0.006 * t('gas') + 0.012 * t('risk') + 0.006 * t('growth'));
+    inst('GAS', 0.05 * t('gas') + 0.01 * t('oil') + 0.008 * t('risk'));
     inst('GOLD', 0.02 * t('gold') + 0.015 * t('risk') + 0.008 * t('inflation') - 0.006 * t('rates'));
     inst('USD', 0.012 * t('usd') + 0.004 * t('risk') + 0.002 * t('tariffs'));
     // Anleihen: höhere Zinsen/Inflation drücken den Kurs, Krisen treiben Anleger in sichere Staatsanleihen
@@ -383,10 +389,16 @@ export class Economy {
     // höchstens ±6 %; die großen Sprünge bleiben den Krypto-Ereignissen vorbehalten), dazu schwach Börsenstimmung und Zinsen
     const wibc = g.stocks.get('WIBC');
     if (wibc && t('crypto')) { g.assets.hype(wibc, clamp(0.05 * t('crypto') * scale / Math.max(0.001, k), -0.06, 0.06)); affected.add('WIBC'); }
-    inst('WIBC', 0.006 * n.sentiment - 0.01 * t('rates') - 0.004 * t('risk'));
+    // reine Rohstoffmeldungen (Öl, Gas) sagen nichts über den Krypto-Risikoappetit
+    const commodityOnly = Object.keys(topics).length > 0 && Object.keys(topics).every((x) => x === 'oil' || x === 'gas');
+    inst('WIBC', (commodityOnly ? 0 : 0.006 * n.sentiment) - 0.01 * t('rates') - 0.004 * t('risk'));
     if (Math.abs(t('oil')) >= 0.6 && (a.strength ?? 0) >= 0.6 && !a.followUp) {
       const s = g.stocks.get('OEL');
       if (s) this.revalue(() => { s.asset.supply = (s.asset.supply ?? 0) + 0.015 * t('oil') * k; });
+    }
+    if (Math.abs(t('gas')) >= 0.6 && (a.strength ?? 0) >= 0.6 && !a.followUp) {
+      const s = g.stocks.get('GAS');
+      if (s) this.revalue(() => { s.asset.supply = (s.asset.supply ?? 0) + 0.02 * t('gas') * k; });
     }
 
     for (const sec of n.sectors) {
@@ -415,6 +427,7 @@ export class Economy {
       targets: { inflation: INFL_TARGET, gdp: TREND_GDP },
       indicators: m.indicators ? { pmi: m.indicators.pmi, climate: m.indicators.climate, consensus: m.indicators.consensus, surprise: m.indicators.surprise, ts: m.indicators.ts, history: m.indicators.history.slice(-30) } : null,
       curve: this.g.assets?.curve() ?? null,
+      gas: this.g.assets?.gasInfo(30) ?? null,
     };
   }
 
