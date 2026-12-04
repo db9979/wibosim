@@ -120,7 +120,50 @@ export function initBalance(s, f = s.fund) {
   f.bs = b;
   const n = Math.min(N_CCC - 1, Math.round(scoreNotch(s, f)));
   f.cr = { n, ref: n, val: scoreNotch(s, f), outlook: 'stabil', since: 0, hist: [] };
+  f.bsHist = [balanceSnap(s, f, { day: 0, label: 'Start' })];
   return b;
+}
+
+// ---------------------------------------------------------------- Historie
+export const BS_HIST_MAX = 12;           // Bilanzstichtage (Quartale)
+export const RATING_HIST_MAX = 20;       // Ratingwechsel je Unternehmen
+const fin = (x, d = 3) => (Number.isFinite(x) ? Math.round(x * 10 ** d) / 10 ** d : null);
+
+/** Kennzahlen zum Bilanzstichtag (kompakt, für die Historie) */
+export function balanceSnap(s, f = s.fund, { day, label, q = null } = {}) {
+  const m = metrics(s, f), c = f.cr;
+  const bv = f.bs.eq / Math.max(1, s.shares);
+  return {
+    day, label, bank: m.bank,
+    eq: Math.round(m.eq), debt: Math.round(m.debt), nd: m.bank ? null : Math.round(m.nd), cash: m.bank ? null : Math.round(m.cash),
+    ebitda: m.bank ? null : Math.round(m.ebitda), lev: m.bank ? null : fin(m.lev, 2), icr: m.bank ? null : fin(Math.min(99, m.icr), 2),
+    de: m.bank ? null : fin(m.de, 2), eqRatio: m.bank ? fin(m.eqRatio, 4) : fin(m.eq / Math.max(1, m.eq + m.debt), 4), roe: fin(m.roe, 4),
+    bvps: fin(bv, 2), eps: q ? q.eps : null, revenue: q ? q.revenue ?? null : null, surprise: q ? fin(q.surprise ?? 0, 4) : null,
+    notch: c?.n ?? null, rating: c ? RATINGS[c.n] : null, outlook: c?.outlook ?? null,
+  };
+}
+
+/** Note zu einem früheren Spieltag aus der Ratinghistorie (neueste zuerst) zurückrechnen */
+export function notchAt(c, day) {
+  let r = RATINGS[c.n];
+  for (const h of c.hist ?? []) if (h.day > day) r = h.from;
+  return r;
+}
+
+/**
+ * Historie der Bilanzstichtage (neueste zuerst). Gespeicherte Stichtage sind vollständig; ältere Spielstände ohne
+ * gespeicherte Historie werden aus den Quartalszahlen rekonstruiert (Gewinn, Umsatz, Note aus der Ratinghistorie –
+ * Bilanzwerte gibt es dafür nicht, sie bleiben leer).
+ */
+export function quarterHistory(s, f = s.fund) {
+  const c = f.cr;
+  const saved = (f.bsHist ?? []).map((h) => ({ ...h, partial: false }));
+  const days = new Set(saved.map((h) => h.day));
+  const rebuilt = (f.quarters ?? []).filter((q) => q.day > 0 && !days.has(q.day)).map((q) => {
+    const rating = c ? notchAt(c, q.day) : null;
+    return { day: q.day, label: q.label, partial: true, eps: q.eps, revenue: q.revenue ?? null, surprise: fin(q.surprise ?? 0, 4), rating, notch: rating ? RATINGS.indexOf(rating) : null, outlook: null };
+  });
+  return [...saved, ...rebuilt].sort((a, b) => b.day - a.day).slice(0, BS_HIST_MAX);
 }
 function ttmEps(f) { return f.quarters.slice(-4).reduce((a, q) => a + q.eps, 0); }
 
@@ -182,7 +225,23 @@ export class Credit {
   bonds(issuer = null) { return [...this.g.stocks.values()].filter((s) => s.kind === 'bond' && s.issuer && (!issuer || s.issuer === issuer)); }
 
   /** ältere Spielstände: Bilanz und Rating beim Laden erzeugen */
-  ensure(s) { if (s.kind === 'stock' && s.fund && !s.fund.bs) initBalance(s, s.fund); }
+  ensure(s) {
+    if (s.kind !== 'stock' || !s.fund) return;
+    if (!s.fund.bs) initBalance(s, s.fund);
+    // Bilanzhistorie je Quartal: ältere Stände starten leer (Anzeige rekonstruiert aus den Quartalszahlen)
+    s.fund.bsHist ??= [];
+    s.fund.cr.hist ??= [];
+  }
+
+  /** Bilanzstichtag festhalten (nach Quartalszahlen und Ratingüberprüfung) */
+  recordQuarter(s, q = s.fund?.quarters?.at(-1)) {
+    const f = s.fund;
+    if (!f?.bs || !f.cr) return null;
+    const day = q?.day ?? this.g.day;
+    const snap = balanceSnap(s, f, { day, label: q?.label ?? `Tag ${day}`, q });
+    f.bsHist = [...(f.bsHist ?? []).filter((h) => h.day !== day), snap].sort((a, b) => a.day - b.day).slice(-BS_HIST_MAX);
+    return snap;
+  }
 
   notch(sym) { return this.g.stocks.get(sym)?.fund?.cr?.n ?? 8; }
   ratingOf(sym) { const c = this.g.stocks.get(sym)?.fund?.cr; return c ? RATINGS[c.n] : null; }
@@ -319,6 +378,7 @@ export class Credit {
     if (n !== c.n) this.#change(s, n, reason);
     // Ausfall: nur in akuter Not, mit Wahrscheinlichkeit je Überprüfung
     if (c.n >= N_CCC && Math.random() < defaultProbQ(c.n)) this.default(s);
+    if (reason === 'Quartalszahlen') this.recordQuarter(s);
     return c;
   }
 
@@ -330,10 +390,10 @@ export class Credit {
     g.econ.revalue(() => { c.n = n; c.since = g.day; });
     g.econ.bumpVol(s, up ? 1.4 : 2);
     for (const b of this.bonds(s.symbol)) g.econ.bumpVol(b, up ? 1.5 : 2.5);
-    c.hist = [{ day: g.day, from: RATINGS[from], to: RATINGS[n] }, ...(c.hist ?? [])].slice(0, 8);
     this.stats[up ? 'up' : 'down']++;
     const m = metrics(s);
     const why = m.bank ? `Eigenkapitalquote ${nf(m.eqRatio * 100, 1)} %` : `Nettoschulden ${Number.isFinite(m.lev) ? `${nf(m.lev, 1)}× EBITDA` : 'bei negativem EBITDA'}, Zinsdeckung ${Number.isFinite(m.icr) ? `${nf(m.icr, 1)}×` : 'hoch'}`;
+    c.hist = [{ day: g.day, ts: g.clock.now(), from: RATINGS[from], to: RATINGS[n], kind: up ? 'up' : 'down', reason, why, outlook: c.outlook, ig: fallen ? 'lost' : rising ? 'regained' : null }, ...(c.hist ?? [])].slice(0, RATING_HIST_MAX);
     const extra = fallen ? ' – Verlust des Investment-Grade-Status' : rising ? ' – zurück im Investment Grade' : '';
     const title = `${AGENCY} ${up ? 'hebt' : 'senkt'} das Rating von ${s.name} von ${RATINGS[from]} auf ${RATINGS[n]}${extra} (${why}; Anlass: ${reason}, Ausblick ${c.outlook})`;
     this.#news(s, title, up ? 0.4 : -0.5, 'crate');
@@ -395,7 +455,12 @@ export class Credit {
     // neue Note nach der Sanierung (meist B-Bereich)
     const n = clamp(Math.round(scoreNotch(s)), 13, N_CCC - 1);
     f.cr.n = n; f.cr.val = n; f.cr.outlook = 'stabil';
-    f.cr.hist = [{ day: g.day, from: 'D', to: RATINGS[n] }, { day: g.day, from: RATINGS[prevN], to: 'D' }, ...(f.cr.hist ?? [])].slice(0, 8);
+    const ts = g.clock.now();
+    f.cr.hist = [
+      { day: g.day, ts, from: 'D', to: RATINGS[n], kind: 'restructure', reason: 'Sanierung nach Schuldenschnitt', outlook: 'stabil' },
+      { day: g.day, ts, from: RATINGS[prevN], to: 'D', kind: 'default', reason: `Zahlungsausfall, Restwert der Anleihen ${nf(R * 100, 0)} %` },
+      ...(f.cr.hist ?? []),
+    ].slice(0, RATING_HIST_MAX);
     f.cr.defaulted = g.day;
     // Anleihen neu begeben (gleiche Laufzeit, Kupon zur neuen Note)
     for (const bond of this.bonds(s.symbol)) this.#reissue(bond);
@@ -467,6 +532,7 @@ export class Credit {
       debtEquity: m.bank ? null : (Number.isFinite(m.de) ? m.de : null), eqRatio: m.bank ? m.eqRatio : null, eqTarget: m.bank ? f.bs.eqT : null,
       kd: m.bank ? null : f.bs.kd, rateSens: levRateEps(s),
       rating: RATINGS[c.n], notch: c.n, outlook: c.outlook, highYield: isHighYield(c.n), since: c.since, hist: c.hist ?? [], defaulted: c.defaulted ?? null,
+      qhist: quarterHistory(s), day: this.g.day,
       pe: eps > 0 ? s.last / eps : null,
       bonds: this.bonds(s.symbol).map((b) => ({ symbol: b.symbol, name: b.name, last: b.last, coupon: b.coupon, maturity: b.maturity, yield: this.g.assets.info(b).yield, spread: this.spread(b) })),
       streak: { yoy: f.streak?.yoy ?? 0, beat: f.streak?.beat ?? 0, len: streakLen(f), text: streakText(f), premium: streakPremium(f), hit: f.streak?.hit ?? 0, last: f.streak?.last ?? null },

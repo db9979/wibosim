@@ -3,6 +3,16 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.25.2', date: '2026-12-04', title: 'Historie für Bilanz & Bonität',
+    items: [
+      { type: 'neu', text: 'Unter „Bilanz & Bonität“ lässt sich jetzt eine Historie aufklappen: der Ratingverlauf als Stufenlinie mit Investment-Grade-Grenze und markierten Hoch- und Herabstufungen, dazu der Verlauf der Verschuldung (Nettoschulden/EBITDA, bei Banken die Eigenkapitalquote).' },
+      { type: 'neu', text: 'Tabelle der letzten bis zu 12 Bilanzstichtage: Rating mit Ausblick, Verschuldung, Zinsdeckung, Nettoschulden, Buchwert und Gewinn je Aktie samt Überraschung – jeweils mit der Veränderung zum Vorquartal, grün für besser, rot für schlechter. Bei Banken stehen Eigenkapitalquote, Eigenkapitalrendite und Eigenkapital.' },
+      { type: 'neu', text: 'Liste aller Ratingwechsel mit Anlass, Kennzahlen-Begründung und Ausblick, inklusive Verlust oder Rückkehr ins Investment Grade. Dieselbe Historie steht auch im Detail jeder Unternehmensanleihe.' },
+      { type: 'besser', text: 'Bestehende Spielstände bekommen die Historie automatisch; für bereits gespielte Quartale sind Gewinn und Rating rekonstruiert, Bilanzwerte gibt es ab dem nächsten Quartal.' },
+      { type: 'fix', text: 'Nach dem 12. Quartal hieß jedes neue Quartal gleich („Q1/4“) – die Zählung läuft jetzt richtig weiter.' },
+    ],
+  },
+  {
     version: '0.25.1', date: '2026-12-04', title: 'Neue Startseite für Besucher',
     items: [
       { type: 'neu', text: 'Wer nicht angemeldet ist, landet auf einer eigenen Startseite im Börsenlook: laufende Kerzencharts im Hintergrund, die vier Indizes mit Verlauf, die aktuelle Handelsphase, wie viele gerade online sind, und unten ein Laufband mit Kursen und Nachrichten – alles live aus dem laufenden Spiel.' },

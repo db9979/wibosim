@@ -1780,3 +1780,43 @@ html.splash-open, html.splash-open body { overflow: hidden; }
   .spl-float { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .spl, .spl.spl-out, .spl-float, .spl-run, .spl-dot, .spl-lbl i { animation: none !important; } .spl-float { opacity: .25; } }
+/* ================================================================ Bilanz & Bonität: Historie (Quartale, Ratingwechsel, Verlauf) */
+.cc-hist { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 6px; }
+.cc-hist > summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+.cc-hist > summary small { font-weight: 400; margin-left: 4px; }
+.cc-hist h4 { margin: 10px 0 4px; }
+.hist-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px 16px; margin: 6px 0; }
+.hist-fig { margin: 0; min-width: 0; }
+.hist-fig figcaption { font-size: 13px; font-weight: 600; margin-bottom: 2px; }
+.hist-fig figcaption small { font-weight: 400; }
+.hist-svg { display: block; width: 100%; height: auto; max-height: 170px; overflow: visible; }
+.hist-svg text { font-size: 10px; fill: var(--muted); font-family: var(--num-font); }
+.hist-svg .g { stroke: var(--row-line, var(--line)); stroke-width: 1; }
+.hist-svg .ig { stroke: var(--gold); stroke-width: 1; stroke-dasharray: 4 3; }
+.hist-svg .igt { fill: var(--gold); }
+.hist-svg .ln { fill: none; stroke: var(--info, var(--accent)); stroke-width: 2; stroke-linejoin: round; }
+.hist-svg .ln.acc { stroke: var(--accent); }
+.hist-svg circle.pt { fill: var(--accent); }
+.hist-svg circle.up { fill: var(--up); stroke: var(--panel2); stroke-width: 1.5; }
+.hist-svg circle.down { fill: var(--down); stroke: var(--panel2); stroke-width: 1.5; }
+.hist-tw { -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+.hist-t { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+.hist-t th, .hist-t td { padding: 4px 6px; border-bottom: 1px solid var(--row-line, var(--line)); vertical-align: middle; white-space: nowrap; }
+.hist-t thead th { font-size: 12px; font-weight: 600; color: var(--muted); white-space: normal; line-height: 1.2; vertical-align: bottom; min-width: 4.5em; }
+.hist-t tbody th { text-align: left; font-weight: 400; }
+.hist-t tbody th small { display: block; font-size: 11px; }
+.hist-t th:first-child { position: sticky; left: 0; background: var(--panel2); z-index: 1; }
+.hist-t .hd { display: inline-block; min-width: 0; font-size: 11px; text-align: left; }
+.hist-t tr.partial td, .hist-t tr.partial th { opacity: .8; }
+.rh-list { margin: 2px 0 4px; padding-left: 0; list-style: none; }
+.rh-list li { display: grid; grid-template-columns: 4.5em 1fr; gap: 0 8px; padding: 4px 0; border-bottom: 1px solid var(--row-line, var(--line)); font-size: 14px; }
+.rh-list .rh-day { font-size: 13px; padding-top: 1px; }
+.rh-list .rh-why { grid-column: 2; font-size: 12px; }
+.rh-kind { font-size: 13px; }
+@media (max-width: 600px) {
+  .hist-t { font-size: 12px; }
+  .hist-t th, .hist-t td { padding: 4px 6px; }
+  .hist-t .hd { min-width: 0; display: block; text-align: right; }
+  .rh-list li { grid-template-columns: 1fr; }
+  .rh-list .rh-why { grid-column: 1; }
+}
