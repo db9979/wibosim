@@ -3,6 +3,12 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.30.5', date: '2026-12-04', title: 'Aufgeklappt bleibt aufgeklappt – auch nach dem Neuladen',
+    items: [
+      { type: 'besser', text: 'Ob „Warum bewegt sich der Kurs?“ und andere aufklappbare Blöcke offen oder zu sind, merkt sich das Spiel jetzt auch über das Neuladen der Seite hinaus (in diesem Browser).' },
+    ],
+  },
+  {
     version: '0.30.4', date: '2026-12-04', title: 'Aufklappbare Blöcke bleiben, wie du sie gelassen hast',
     items: [
       { type: 'fix', text: '„Warum bewegt sich der Kurs?“ klappte bei jeder Kursänderung wieder auf. Jetzt bleibt ein Block zu oder offen, so wie du ihn eingestellt hast – das gilt für alle aufklappbaren Blöcke, die sich laufend aktualisieren.' },

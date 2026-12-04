@@ -108,14 +108,27 @@ export function meter(v, { label = '', cls = '' } = {}) {
 // Aufklappbare Blöcke (<details>): Die Wahl des Spielers (auf/zu) überlebt das Neuzeichnen.
 // Erkannt wird ein Block an data-k, id oder Klasse + Position unter Blöcken gleicher Klasse.
 const detKey = (root, d) => d.dataset.k || d.id || `${d.className}:${[...root.querySelectorAll('details')].filter((x) => x.className === d.className).indexOf(d)}`;
+// Hat der Bereich eine id, wird die Wahl auch über das Neuladen hinaus gespeichert (localStorage „wibo.details“).
+const DET_STORE = 'details';
 function watchDetails(el) {
   if (el._det) return;
   el._det = new Map();
+  if (el.id) for (const [k, v] of Object.entries(store.get(DET_STORE, {}) ?? {})) if (k.startsWith(`${el.id}|`)) el._det.set(k.slice(el.id.length + 1), !!v);
   el.addEventListener('click', (e) => {
     const sum = e.target.closest?.('summary');
     if (!sum || !el.contains(sum) || e.target.closest('button, a, input, select')) return;
     const d = sum.parentElement;
-    if (d?.tagName === 'DETAILS') el._det.set(detKey(el, d), !d.open); // Zustand nach dem Umschalten
+    if (d?.tagName !== 'DETAILS') return;
+    const k = detKey(el, d), open = !d.open; // Zustand nach dem Umschalten
+    el._det.set(k, open);
+    if (el.id) {
+      const all = store.get(DET_STORE, {}) ?? {};
+      delete all[`${el.id}|${k}`];
+      all[`${el.id}|${k}`] = open;
+      const keys = Object.keys(all);
+      for (const x of keys.slice(0, Math.max(0, keys.length - 100))) delete all[x]; // höchstens 100 merken
+      store.set(DET_STORE, all);
+    }
   });
 }
 

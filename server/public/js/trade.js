@@ -512,7 +512,7 @@ function causesHtml(c) {
     body = `<p class="small">Heute ${t.change >= 0 ? '+' : ''}${num(t.change ?? 0, 2)} % – davon:</p><ul class="plain cz">${rows(items, t.change)}</ul>`;
   } else body = '<p class="muted small">Heute gab es noch kein Ereignis, das den inneren Wert verschoben hat – Bewegungen kommen aus Angebot und Nachfrage im Orderbuch.</p>';
   const older = days.filter((d) => d !== today).slice(0, 2);
-  return `<details class="causes" ${today ? 'open' : ''}><summary><b>Warum bewegt sich der Kurs?</b> <button type="button" class="help-q" data-term="Innerer Wert" aria-label="Erklärung: innerer Wert">?</button></summary>
+  return `<details class="causes" data-k="causes" ${today ? 'open' : ''}><summary><b>Warum bewegt sich der Kurs?</b> <button type="button" class="help-q" data-term="Innerer Wert" aria-label="Erklärung: innerer Wert">?</button></summary>
     ${body}
     ${older.map((d) => `<p class="small muted">Handelstag ${int(d.day)}:</p><ul class="plain cz">${rows(d.items)}</ul>`).join('')}
     <p class="muted small">Ungefähre Beiträge zur Veränderung des inneren Werts. Der Kurs folgt mit Verzögerung; Überreaktionen durch große Orders laufen zurück.</p></details>`;
