@@ -3,6 +3,23 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.22.0', date: '2026-12-04', title: 'Neues Aussehen: eigene Icons, Firmenlogos und Feinschliff für Handy und Desktop',
+    items: [
+      { type: 'neu', text: 'Eigene, gestochen scharfe Icons statt Emojis – überall im Spiel, in hellem und dunklem Design.' },
+      { type: 'neu', text: 'Jede Firma und jede Anlageklasse (Gold, Öl, Gas, WiboCoin, Dollar, Anleihen, WIBO-10) hat ein eigenes Logo – in der Marktliste, auf der Kursseite, im Ticket, im Depot, in Terminen und Nachrichten. Börsenneulinge bekommen automatisch ein passendes Logo.' },
+      { type: 'neu', text: 'App-Symbol für den Home-Bildschirm (iPhone und Android) und ein neues Signet.' },
+      { type: 'besser', text: 'Knopfgrößen passen sich an: am Desktop kompakter, am Handy mindestens 44 px große Tippflächen – auch für kleine ?-Knöpfe und Chips.' },
+      { type: 'fix', text: '„Steigt/Fällt“ bei Analysen, die Abstimmung bei Hauptversammlungen und die Art im Fehlerbericht sind jetzt saubere Umschalter statt riesiger Kreise.' },
+      { type: 'besser', text: 'iPhone: Kein Hineinzoomen mehr beim Antippen von Eingabefeldern, Rücksicht auf Notch und Home-Leiste, Dialoge als Blatt von unten ohne sofort aufspringende Tastatur.' },
+      { type: 'besser', text: 'Android: Die Zurück-Geste schließt den offenen Dialog bzw. führt zur vorigen Ansicht, statt das Spiel zu verlassen.' },
+      { type: 'besser', text: 'Preise mit Komma oder Punkt eingeben – beides geht.' },
+      { type: 'besser', text: 'Handy: Chart auf der Kursseite früher sichtbar, Kennzahlen als wischbare Zeile; die untere Kaufen-Leiste verschwindet, sobald das Orderticket zu sehen ist.' },
+      { type: 'fix', text: 'Desktop: Die Navigation läuft bei schmalen Fenstern nicht mehr über – was nicht passt, steht unter „Mehr“. Die Spalte „Änd.“ der Marktliste wird nicht mehr abgeschnitten.' },
+      { type: 'fix', text: '„Termine & Briefing“ scrollt am Handy nicht mehr seitlich; Mein Tag und die Zähler der unteren Leiste passen auch auf größere Handys.' },
+      { type: 'besser', text: 'Bessere Kontraste im dunklen Design, einheitlicher Fokusrahmen, Meldungen liegen nicht mehr über Dialogen.' },
+    ],
+  },
+  {
     version: '0.21.2', date: '2026-12-04', title: 'Spielmonat nach Kalender, Projekt unterstützen',
     items: [
       { type: 'fix', text: 'Im Echtzeitbetrieb folgt der Spielmonat (Heizsaison, Gasspeicher, Saisonaufschlag beim Gas) jetzt dem echten Kalender – im Dezember steht dort Dezember statt April. Nur im Turbo-Modus läuft das Jahr weiter im Zeitraffer über die Handelstage.' },
