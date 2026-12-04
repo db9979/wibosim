@@ -1,0 +1,85 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import net from 'node:net';
+import os from 'node:os';
+import fs from 'node:fs';
+import path from 'node:path';
+
+process.env.NODE_ENV = 'test';
+process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-mail-'));
+const { settings } = await import('./settings.js');
+const { tlsOptions, fromAddress, explainMailError, testMail } = await import('./mailer.js');
+
+/** Winziger SMTP-Server ohne Verschlüsselung (AUTH PLAIN/LOGIN, Passwort „richtig“) */
+function fakeSmtp() {
+  const mails = [];
+  const srv = net.createServer((c) => {
+    let buf = '', data = false, body = '', authLogin = 0, user = '';
+    const say = (s) => c.write(`${s}\r\n`);
+    say('220 fake ESMTP');
+    c.on('data', (d) => {
+      buf += d;
+      let i;
+      while ((i = buf.indexOf('\r\n')) >= 0) {
+        const line = buf.slice(0, i); buf = buf.slice(i + 2);
+        if (data) { if (line === '.') { data = false; mails.push(body); say('250 ok'); } else body += `${line}\n`; continue; }
+        if (authLogin === 1) { user = Buffer.from(line, 'base64').toString(); authLogin = 2; say('334 UGFzc3dvcmQ6'); continue; }
+        if (authLogin === 2) { authLogin = 0; say(Buffer.from(line, 'base64').toString() === 'richtig' ? '235 ok' : '535 5.7.8 Authentication failed'); continue; }
+        const cmd = line.slice(0, 4).toUpperCase();
+        if (cmd === 'EHLO') { c.write('250-fake\r\n250 AUTH PLAIN LOGIN\r\n'); }
+        else if (cmd === 'AUTH') {
+          const [, mech, arg] = line.split(' ');
+          if (mech === 'PLAIN') { const parts = Buffer.from(arg, 'base64').toString().split('\0'); user = parts[1]; say(parts[2] === 'richtig' ? '235 ok' : '535 5.7.8 Authentication failed'); }
+          else { authLogin = 1; say('334 VXNlcm5hbWU6'); }
+        }
+        else if (cmd === 'MAIL') say(/@fremd\.de/.test(line) ? '553 5.7.1 Sender address not owned by user' : '250 ok');
+        else if (cmd === 'RCPT') say('250 ok');
+        else if (cmd === 'DATA') { data = true; body = ''; say('354 go'); }
+        else if (cmd === 'QUIT') { say('221 bye'); c.end(); }
+        else if (cmd === 'RSET' || cmd === 'NOOP') say('250 ok');
+        else say('502 nope');
+      }
+    });
+  });
+  return new Promise((r) => srv.listen(0, '127.0.0.1', () => r({ srv, port: srv.address().port, mails })));
+}
+
+test('E-Mail: Verschlüsselung, Absender und verständliche Fehler', () => {
+  assert.deepEqual(tlsOptions({ tls: 'starttls', port: 587 }), { secure: false, requireTLS: true });
+  assert.deepEqual(tlsOptions({ tls: 'auto', port: 465 }), { secure: true });
+  assert.deepEqual(tlsOptions({ tls: 'ssl', port: 465 }), { secure: true });
+  assert.deepEqual(tlsOptions({ tls: 'none', port: 25 }), { secure: false, ignoreTLS: true });
+  assert.equal(fromAddress({ from: '', user: 'ich@icloud.com' }), 'WiBoSim <ich@icloud.com>');
+  assert.equal(fromAddress({ from: 'WiBoSim <noreply@wibosim.local>', user: 'ich@icloud.com' }), 'WiBoSim <ich@icloud.com>');
+  assert.equal(fromAddress({ from: 'Spiel <spiel@icloud.com>', user: 'ich@icloud.com' }), 'Spiel <spiel@icloud.com>');
+  assert.match(explainMailError({ code: 'EAUTH', responseCode: 535 }).hint, /app-spezifisches Passwort/);
+  assert.match(explainMailError({ code: 'ESOCKET', message: 'routines:ssl3_get_record:wrong version number' }).hint, /Port 587 = STARTTLS/);
+  assert.match(explainMailError({ code: 'ETIMEDOUT' }).hint, /nicht erreichbar/);
+  assert.match(explainMailError({ code: 'EENVELOPE', responseCode: 553, response: '553 Sender address not owned' }).hint, /Absender/);
+});
+
+test('E-Mail: Testmail prüft Anmeldung und Versand gegen einen SMTP-Server', async () => {
+  const { srv, port, mails } = await fakeSmtp();
+  try {
+    Object.assign(settings.smtp, { host: '127.0.0.1', port, tls: 'none', user: 'ich@icloud.com', pass: 'falsch', from: '' });
+    const bad = await testMail('du@example.com');
+    assert.equal(bad.ok, undefined);
+    assert.match(bad.hint, /Anmeldung abgelehnt/);
+    assert.ok(!bad.detail.includes('falsch'), 'Passwort taucht nicht in der Meldung auf');
+    settings.smtp.pass = 'richtig';
+    const good = await testMail('du@example.com');
+    assert.equal(good.ok, true, JSON.stringify(good));
+    assert.equal(good.from, 'WiBoSim <ich@icloud.com>');
+    assert.ok(mails.some((m) => /Testmail/.test(m) && /From: WiBoSim <ich@icloud\.com>/.test(m)));
+    settings.smtp.from = 'X <x@fremd.de>';
+    const rej = await testMail('du@example.com');
+    assert.match(rej.error, /Versand wurde abgelehnt/);
+    assert.match(rej.hint, /Absender/);
+    settings.smtp.port = 1;          // niemand hört zu
+    const off = await testMail('du@example.com');
+    assert.match(off.hint, /nicht erreichbar/);
+  } finally {
+    srv.close();
+    Object.assign(settings.smtp, { host: '', pass: '', user: '', from: '' });
+  }
+});

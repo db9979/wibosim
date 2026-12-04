@@ -12,7 +12,7 @@ import { NewsFeed, simulatedNews } from './news.js';
 import { LlmAnalyzer, analyze as analyzeNews } from './newsanalysis.js';
 import { VERSION, CHANGELOG, UpdateCheck, versionLabel } from './version.js';
 import { settings, updateSettings, publicSettings, DATA_DIR, TIME_MODES } from './settings.js';
-import { sendMail, mailEnabled } from './mailer.js';
+import { sendMail, mailEnabled, testMail } from './mailer.js';
 import { BugReports, hookServerLog } from './bugreport.js';
 import { BotGuard, BOT_SIGNALS } from './botguard.js';
 hookServerLog();
@@ -421,8 +421,8 @@ app.post('/api/admin/action', admin, wrap((req) => {
   return { ok: true, detail };
 }));
 app.post('/api/admin/testmail', admin, async (req, res) => {
-  const ok = await sendMail(req.body?.to || req.player.email, 'Testmail', 'Die SMTP-Einstellungen funktionieren.');
-  res.status(ok ? 200 : 400).json(ok ? { ok } : { error: 'Versand fehlgeschlagen – SMTP-Einstellungen und Server-Log prüfen' });
+  const to = String(req.body?.to || req.player.email || '').trim().slice(0, 200);
+  res.json({ ok: false, ...await testMail(to), to });
 });
 // Fehlerberichte („Käfer“): Ablage im Datenordner + E-Mail an den Admin
 const bugs = new BugReports({

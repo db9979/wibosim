@@ -161,10 +161,11 @@ const NEWS_SCHEMA = {
 const SMTP_SCHEMA = {
   host:    [process.env.SMTP_HOST ?? '', { group: 'E-Mail', label: 'SMTP-Server' }],
   port:    [num('SMTP_PORT', 587), { group: 'E-Mail', label: 'Port', min: 1, max: 65535 }],
-  secure:  [process.env.SMTP_SECURE === 'true', { group: 'E-Mail', label: 'TLS (Port 465)' }],
-  user:    [process.env.SMTP_USER ?? '', { group: 'E-Mail', label: 'Benutzer' }],
-  pass:    [process.env.SMTP_PASS ?? '', { group: 'E-Mail', label: 'Passwort', secret: true }],
-  from:    [process.env.SMTP_FROM ?? 'WiBoSim <noreply@wibosim.local>', { group: 'E-Mail', label: 'Absender' }],
+  tls:     [process.env.SMTP_TLS ?? (process.env.SMTP_SECURE === 'true' ? 'ssl' : 'auto'), { group: 'E-Mail', label: 'Verschlüsselung (iCloud, Gmail, GMX, web.de, Outlook: STARTTLS)', enum: {
+    auto: 'Automatisch', starttls: 'STARTTLS (Port 587)', ssl: 'SSL/TLS (Port 465)', none: 'Keine (nur Heimnetz)' } }],
+  user:    [process.env.SMTP_USER ?? '', { group: 'E-Mail', label: 'Benutzer (vollständige E-Mail-Adresse)' }],
+  pass:    [process.env.SMTP_PASS ?? '', { group: 'E-Mail', label: 'Passwort (bei iCloud/Gmail: app-spezifisches Passwort)', secret: true }],
+  from:    [process.env.SMTP_FROM ?? '', { group: 'E-Mail', label: 'Absender (leer = Benutzer; muss bei iCloud/Gmail deine Adresse oder ein Alias sein)' }],
   bugTo:   [process.env.ADMIN_EMAIL ?? '', { group: 'E-Mail', label: 'Fehlerberichte an (leer = alle Admins mit E-Mail-Adresse)' }],
   baseUrl: [process.env.BASE_URL ?? 'http://192.168.178.21:8086', { group: 'E-Mail', label: 'Adresse des Spiels (für Links)', url: true }],
 };
@@ -217,6 +218,9 @@ function persist() {
 // gespeicherte Werte laden (unbekannte/ungültige Einträge werden ignoriert)
 try {
   const saved = JSON.parse(fs.readFileSync(FILE, 'utf8'));
+  // ältere Speicherstände: Schalter „TLS (Port 465)“ → Verschlüsselung
+  if (saved.smtp && saved.smtp.tls === undefined && typeof saved.smtp.secure === 'boolean') saved.smtp.tls = saved.smtp.secure ? 'ssl' : 'auto';
+  if (saved.smtp?.from === 'WiBoSim <noreply@wibosim.local>') saved.smtp.from = '';
   for (const section of Object.keys(SCHEMA)) {
     for (const [k, v] of Object.entries(saved[section] ?? {})) {
       if (!Object.hasOwn(SCHEMA[section], k)) continue;

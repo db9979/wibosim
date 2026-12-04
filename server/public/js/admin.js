@@ -90,6 +90,13 @@ function overviewHtml() {
 // ================================================================ Einstellungen
 async function loadSettings() { set = await api('/api/admin/settings'); render(); }
 
+const MAIL_PRESETS = {
+  iCloud: { host: 'smtp.mail.me.com', port: 587, tls: 'starttls' },
+  Gmail: { host: 'smtp.gmail.com', port: 587, tls: 'starttls' },
+  GMX: { host: 'mail.gmx.net', port: 587, tls: 'starttls' },
+  'web.de': { host: 'smtp.web.de', port: 587, tls: 'starttls' },
+  Outlook: { host: 'smtp-mail.outlook.com', port: 587, tls: 'starttls' },
+};
 function fieldHtml(section, key, meta, value) {
   const id = `s-${section}-${key}`;
   const range = [meta.min !== null ? `min. ${num(meta.min, meta.min % 1 ? 4 : 0)}` : '', meta.max !== null ? `max. ${num(meta.max, meta.max % 1 ? 4 : 0)}` : ''].filter(Boolean).join(' · ');
@@ -123,7 +130,8 @@ function settingsHtml() {
     for (const [g, list] of groups) {
       out.push(`<div class="card"><h2 class="card-h">${esc(g)} <span class="muted small">${esc(SECTIONS[section] ?? section)}</span></h2><div class="body">
         ${list.map(([k, meta]) => fieldHtml(section, k, meta, set.values[section][k])).join('')}
-        ${section === 'smtp' && g === 'E-Mail' ? `<div class="inline-form" style="margin-top:10px"><label class="sr" for="testTo">Test-Empfänger</label><input id="testTo" type="email" placeholder="Test-Empfänger (leer = eigene Adresse)"><button type="button" class="btn ghost" data-a="testmail">Testmail senden</button></div>` : ''}
+        ${section === 'smtp' && g === 'E-Mail' ? `<div class="presets" style="margin-top:10px">Vorlage: ${Object.keys(MAIL_PRESETS).map((k) => `<button type="button" class="btn ghost small" data-a="mailPreset" data-k="${esc(k)}">${esc(k)}</button>`).join(' ')}
+          <small class="block muted">Füllt Server, Port und Verschlüsselung aus. Benutzer, Passwort eintragen, dann speichern und testen.</small></div><div class="inline-form" style="margin-top:10px"><label class="sr" for="testTo">Test-Empfänger</label><input id="testTo" type="email" placeholder="Test-Empfänger (leer = eigene Adresse)"><button type="button" class="btn ghost" data-a="testmail">Testmail senden</button></div>` : ''}
       </div></div>`);
     }
   }
@@ -476,7 +484,17 @@ async function logHtml() {
 }
 
 async function sendTestMail(input) {
-  try { await api('/api/admin/testmail', { method: 'POST', body: { to: input?.value.trim() || undefined } }); toast('Testmail versendet.', 'ok'); } catch (e) { toast(e.message, 'err'); }
+  if (set && Object.keys(diffSettings().patch.smtp ?? {}).length) { toast('Bitte zuerst die geänderten E-Mail-Einstellungen speichern – getestet werden die gespeicherten.', 'info'); return; }
+  toast('Teste Verbindung …', 'info');
+  try {
+    const r = await api('/api/admin/testmail', { method: 'POST', body: { to: input?.value.trim() || undefined } });
+    if (r.ok) { toast(`Testmail an ${r.to} versendet (Absender ${r.from}).`, 'ok'); return; }
+    const m = openModal(`<h2>Testmail fehlgeschlagen</h2><p><b>${esc(r.error)}</b></p><p>${esc(r.hint ?? '')}</p>
+      ${r.detail ? `<p class="small muted">Meldung des Servers: <code>${esc(r.detail)}</code></p>` : ''}
+      <p class="small muted">iCloud: Server smtp.mail.me.com, Port 587, Verschlüsselung STARTTLS, Benutzer = vollständige iCloud-Adresse, Passwort = app-spezifisches Passwort (account.apple.com → Anmelden und Sicherheit), Absender leer lassen.</p>
+      <div class="admin-actions"><button type="button" class="btn" data-close>OK</button></div>`, { label: 'Testmail fehlgeschlagen' });
+    m.el.querySelector('[data-close]')?.addEventListener('click', () => m.close());
+  } catch (e) { toast(e.message, 'err'); }
 }
 
 // ================================================================ Rendern & Navigation
@@ -599,6 +617,11 @@ document.addEventListener('click', async (e) => {
   else if (act === 'botReload') loadBots();
   else if (['botOk', 'botWatch', 'botReset'].includes(act)) botAction(a);
   else if (act === 'bugShow') showBug(a.dataset.id);
+  else if (act === 'mailPreset') {
+    const p = MAIL_PRESETS[a.dataset.k];
+    for (const [k, v] of Object.entries(p)) { const el = $(`#s-smtp-${k}`); if (el) { el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); } }
+    toast(`Vorlage ${a.dataset.k} eingetragen – Benutzer und Passwort ergänzen, dann speichern.`, 'info');
+  }
   else if (act === 'testmail') sendTestMail($('#testTo'));
   else if (act === 'testmail2') sendTestMail($('#testTo2'));
   else if (act === 'tourStart' || act === 'tourCancel') tourAction(act, a);

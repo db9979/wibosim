@@ -166,6 +166,12 @@ bzw. `ADMIN_EMAIL` eine Adresse eintragen (leer = alle Admins mit hinterlegter E
 die Berichte nur im Admin-Menü unter **Fehlerberichte** (dort mit Screenshot, als erledigt markieren oder löschen).
 Gespeichert wird in `DATA_DIR/bugreports/` (höchstens 200 Berichte); E-Mail-Adressen und Tokens werden vorher entfernt.
 
+**E-Mail einrichten (Beispiel iCloud):** Admin-Menü → Einstellungen → E-Mail → Vorlage „iCloud“ (Server `smtp.mail.me.com`,
+Port 587, Verschlüsselung STARTTLS). Benutzer = vollständige iCloud-Adresse, Passwort = **app-spezifisches Passwort**
+(account.apple.com → Anmelden und Sicherheit → App-spezifische Passwörter), Absender leer lassen. Speichern, dann
+„Testmail senden“ – schlägt sie fehl, erklärt das Admin-Menü die Ursache. Per `.env`: `SMTP_HOST`, `SMTP_PORT`,
+`SMTP_TLS` (`auto`/`starttls`/`ssl`/`none`), `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`.
+
 ### Update, Rollback, Sicherung
 
 Update von Hand (holt das neueste Image):

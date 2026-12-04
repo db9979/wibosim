@@ -13,6 +13,8 @@ export const CHANGELOG = [
       { type: 'neu', text: 'Mit eingerichtetem Sprachmodell schätzt das Spiel bei Spielervorlagen genauer ein, wen sie treffen, und formuliert die Bürgerstimmen – begrenzt und gemischt mit festen Regeln.' },
       { type: 'fix', text: 'Darstellung: Die Handelsseite ragt nicht mehr über den Bildschirmrand (Orderbuch), die Kursliste wird in Safari nicht mehr abgeschnitten, das „?“ im Aktienkopf rutscht nicht mehr in eine eigene Zeile.' },
       { type: 'fix', text: 'Adminbereich: Ein Klick in ein Einstellungsfeld (z. B. E-Mail/IMAP) leert nicht mehr die Seite.' },
+      { type: 'neu', text: 'E-Mail-Einstellungen: Verschlüsselung wählbar (STARTTLS für Port 587 wie bei iCloud, SSL/TLS für 465), Vorlagen für iCloud, Gmail, GMX, web.de und Outlook. Der Absender ist standardmäßig die eigene Adresse.' },
+      { type: 'fix', text: 'Testmail: prüft erst Verbindung und Anmeldung und erklärt Fehler verständlich (z. B. app-spezifisches Passwort, falscher Port, Absender abgelehnt).' },
     ],
   },
   {
