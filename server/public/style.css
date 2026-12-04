@@ -182,7 +182,11 @@ body[data-view="news"] #v-news, body[data-view="hilfe"] #v-hilfe, body[data-view
 .kv-row dt { color: var(--muted); font-size: 12px; }
 .kv-row dd { margin: 0; font-size: 13px; }
 .ind-line { display: inline-block; margin-left: 6px; }
-.chart-bar { display: flex; align-items: center; gap: 12px; padding: 0 14px 6px; flex-wrap: wrap; }
+.chart-bar { display: flex; align-items: center; gap: 8px 12px; padding: 0 14px 6px; flex-wrap: wrap; }
+.chart-bar .seg.ranges button { padding: 4px 8px; min-width: 36px; }
+.chart-stats { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.chart-stats .num { font-family: var(--mono); }
+.chart-note { flex-basis: 100%; }
 .chart-wrap { position: relative; height: 360px; margin: 0 6px 8px; }
 .chart-wrap.small { height: 220px; margin: 0; }
 .chart-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -412,6 +416,9 @@ ul.inbox p { margin: 2px 0 6px; }
   .sticky-trade .btn { min-height: 44px; flex-direction: column; gap: 0; line-height: 1.15; }
   .sticky-trade small { font-family: var(--mono); font-weight: 500; font-size: 12px; }
   .chart-wrap { height: 260px; }
+  .chart-bar { padding: 0 10px 6px; }
+  .chart-bar .seg.ranges button { min-width: 0; padding: 4px 7px; min-height: 32px; }
+  .chart-stats { white-space: normal; flex-basis: 100%; }
   .grid2, .grid3, .row3 { grid-template-columns: minmax(0, 1fr); }
   .kv-row { gap: 6px 14px; }
   .margin-line { grid-template-columns: auto 1fr auto; }

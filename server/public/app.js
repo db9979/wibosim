@@ -3,7 +3,7 @@ import { S, sub, changed, loggedIn } from './js/state.js';
 import { api, connect, on, request, getToken, setToken, conn, reconnectNow } from './js/net.js';
 import { toast, openModal, closeAllModals, browserNotify } from './js/ui.js';
 import { esc, $, $$, num, int, eur, pct, chg, countdown, now, when, syncClock, store, setRivals } from './js/util.js';
-import { initTrade, selectSymbol, subscribe, loadCompany, tradeHooks, consumeFill, fillText } from './js/trade.js';
+import { initTrade, selectSymbol, subscribe, loadCompany, loadChart, tradeHooks, consumeFill, fillText } from './js/trade.js';
 import { playConfirm } from './js/sound.js';
 import { initDepot, showDepot } from './js/depot.js';
 import { initInfo, showTermine, showNews } from './js/info.js';
@@ -228,6 +228,7 @@ function wire() {
     await authWithToken();
     subscribe();
     loadCompany();
+    loadChart();
     if (S.spectate) request('spectate', { battleId: S.spectate.id }).then((r) => onSpectate(r)).catch(() => { S.spectate = null; });
   });
   on('hello', (m) => {

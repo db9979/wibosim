@@ -204,7 +204,7 @@ function playerAllowed(pid) {
 setInterval(() => { const now = Date.now(); for (const [k, b] of playerBuckets) if (now - b.last > 60_000) playerBuckets.delete(k); }, 60_000);
 
 /** Nur lesende Aktionen – alle anderen sind gegen doppelte Zustellung derselben reqId geschützt */
-const READ_ONLY = new Set(['portfolio', 'journal', 'company', 'curve', 'candles', 'calendar', 'briefing', 'leaderboard', 'regulator',
+const READ_ONLY = new Set(['portfolio', 'journal', 'company', 'chart', 'curve', 'candles', 'calendar', 'briefing', 'leaderboard', 'regulator',
   'parliament', 'government', 'battles', 'liveBattles', 'quests', 'league', 'inbox', 'profile', 'friends', 'comments', 'clans', 'clan',
   'tournaments', 'me', 'ipoList', 'agmList', 'predictList', 'plan', 'analyses', 'population']);
 const REPLAY_KEEP = 100;
@@ -221,6 +221,7 @@ const ACTIONS = {
   journal: (p) => ({ journal: game.journal(need(p)) }),
   // Markt & Information
   company: (p, m) => { const c = game.company(String(m.symbol), p?.id ?? null); if (p) game.prog.event(p, 'company'); return { company: { ...c, causes: game.causes.view(String(m.symbol)) } }; },
+  chart: (p, m) => ({ chart: game.chartRange(String(m.symbol ?? ''), String(m.range ?? '1M')) }),
   curve: () => ({ curve: game.assets.curve() }),
   tender: (p, m) => ({ offer: game.corp.tender(need(p), String(m.symbol), m.qty) }),
   candles: (p, m) => { const s = game.stocks.get(String(m.symbol)); if (!s) throw new Error('Unbekannt'); return { candles: s.candles }; },

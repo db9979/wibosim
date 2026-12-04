@@ -18,6 +18,7 @@ import { AfterHours } from './afterhours.js';
 import { Analyses } from './analyses.js';
 import { Causes } from './causes.js';
 import { Population } from './population.js';
+import { buildRange, rangeDays } from './chartrange.js';
 import { epsTTM, payoutOf, updateAnalysts } from './fundamentals.js';
 import { ARCHETYPES } from './bots.js';
 import { equityOf, marginInfo } from './accounts.js';
@@ -822,6 +823,15 @@ export class Game {
       politics: { coalition: this.gov.coalition ? this.gov.coalition.parties.map((id) => this.gov.party(id)?.short) : [], rating: this.gov.budget.rating, electionAt: this.gov.election?.done ? null : this.gov.election?.at ?? null, noConfidence: !!this.gov.noConf },
       reportingSeason: this.reportingSeason(),
     };
+  }
+
+  /** Kursverlauf eines Wertpapiers für einen Zeitraum (1T · 1W · 1M · 1Q · 1J · Max), siehe chartrange.js */
+  chartRange(symbol, range = '1M') {
+    const s = this.stocks.get(symbol);
+    if (!s) throw new Error('Unbekanntes Wertpapier');
+    const n = rangeDays(range, this.cfg);
+    const stored = this.store.dailyBarsFrom(symbol, n === null ? 0 : Math.max(0, this.day - Math.max(n, 1) - 2));
+    return { symbol, ...buildRange({ range, cfg: this.cfg, day: this.day, phase: this.market.phase, stock: s, stored, now: this.clock.now() }) };
   }
 
   company(symbol, pid = null) {

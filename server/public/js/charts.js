@@ -1,4 +1,4 @@
-// Eigene Canvas-Diagramme (ohne Bibliotheken): Kerzenchart mit Volumen und Fadenkreuz, Linienchart für Battles.
+// Eigene Canvas-Diagramme (ohne Bibliotheken): Kurschart (Kerzen oder Linie) mit Volumen und Fadenkreuz, Linienchart für Battles.
 import { num, int, time, date } from './util.js';
 
 const css = (name, fb) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fb;
@@ -17,6 +17,12 @@ document.addEventListener('wibo:theme', () => {
   }
 });
 
+// Per Finger geöffnete Tooltips bleiben stehen, bis woanders hingetippt wird
+const touched = new Set();
+document.addEventListener('pointerdown', (e) => {
+  for (const ch of touched) if (e.target !== ch.c) { touched.delete(ch); ch.hover = null; ch.draw(); }
+}, { capture: true, passive: true });
+
 class Base {
   /** @param {HTMLCanvasElement} canvas */
   constructor(canvas) {
@@ -26,8 +32,15 @@ class Base {
     charts.add(this);
     this.ro = new ResizeObserver(() => this.draw());
     this.ro.observe(canvas.parentElement ?? canvas);
-    canvas.addEventListener('mousemove', (e) => { const r = canvas.getBoundingClientRect(); this.hover = { x: e.clientX - r.left, y: e.clientY - r.top }; this.draw(); });
-    canvas.addEventListener('mouseleave', () => { this.hover = null; this.draw(); });
+    // Fadenkreuz: Maus folgt dem Zeiger; Finger per Tippen oder waagerechtem Ziehen. „touch-action: pan-y“ lässt
+    // senkrechtes Wischen beim Browser (Seite scrollt weiter), der bricht dann den Zeiger ab (pointercancel).
+    canvas.style.touchAction = 'pan-y';
+    const at = (e) => { const r = canvas.getBoundingClientRect(); this.hover = { x: e.clientX - r.left, y: e.clientY - r.top }; this.draw(); };
+    canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' || this.drag) at(e); });
+    canvas.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') { this.drag = true; touched.add(this); at(e); } });
+    canvas.addEventListener('pointerup', () => { this.drag = false; });
+    canvas.addEventListener('pointercancel', () => { this.drag = false; this.hover = null; this.draw(); });
+    canvas.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { this.hover = null; this.draw(); } });
   }
   size() {
     const r = this.c.getBoundingClientRect();
@@ -63,76 +76,129 @@ function legendLayout(ctx, labels, x0, maxX, gap, mark = 16) {
   return { items, height: 16 + row * 16 };
 }
 
+/** Text auf mehrere Zeilen umbrechen (für Leertexte im Canvas) */
+function wrapText(ctx, text, maxW) {
+  const lines = [];
+  let cur = '';
+  for (const w of String(text).split(/\s+/)) {
+    const t = cur ? `${cur} ${w}` : w;
+    if (cur && ctx.measureText(t).width > maxW) { lines.push(cur); cur = w; } else cur = t;
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+function emptyText(ctx, col, text, w, h) {
+  ctx.fillStyle = col.text; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const lines = wrapText(ctx, text, Math.max(120, Math.min(460, w - 40)));
+  lines.forEach((l, i) => ctx.fillText(l, w / 2, h / 2 + (i - (lines.length - 1) / 2) * 17));
+}
+/** Farbe mit Deckkraft (#rgb, #rrggbb oder rgb()) */
+function alpha(c, a) {
+  const s = String(c).trim();
+  let m = /^#([0-9a-f]{3})$/i.exec(s);
+  if (m) return `rgba(${[...m[1]].map((x) => parseInt(x + x, 16)).join(',')},${a})`;
+  m = /^#([0-9a-f]{6})$/i.exec(s);
+  if (m) return `rgba(${[0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)).join(',')},${a})`;
+  m = /^rgba?\(([^)]+)\)$/i.exec(s);
+  if (m) return `rgba(${m[1].split(',').slice(0, 3).join(',')},${a})`;
+  return s;
+}
+
+/**
+ * Kurschart: Kerzen oder Linie mit Fläche, Volumen, Fadenkreuz mit Tooltip.
+ * opt: {style: 'candle'|'line', fit (alle Balken einpassen), last, indicative, prevClose (gestrichelt), base (Zeitraumbeginn → Linienfarbe, Tooltip),
+ *       xLabel(b), tipTitle(b), empty, daily (ohne Kursmarke, Beschriftung b.label)}
+ */
 export class CandleChart extends Base {
   constructor(canvas) { super(canvas); this.bars = []; this.opt = {}; }
-  /** @param {{t:number,o:number,h:number,l:number,c:number,v:number}[]} bars @param {{daily?: boolean, last?: number, indicative?: number|null, prevClose?: number, empty?: string}} opt */
+  /** @param {{t?:number,o:number,h:number,l:number,c:number,v:number}[]} bars */
   set(bars, opt = {}) { this.bars = bars ?? []; this.opt = opt; this.draw(); }
 
   draw() {
     const { w, h } = this.size();
-    const ctx = this.ctx, col = this.colors();
+    const ctx = this.ctx, col = this.colors(), o = this.opt;
     ctx.clearRect(0, 0, w, h);
     ctx.font = '12px system-ui, sans-serif';
     const axisW = 64, padT = 10, timeH = 18;
     const volH = Math.max(28, Math.round(h * 0.16));
     const plotW = w - axisW - 6, priceH = h - padT - timeH - volH - 6;
-    const maxBars = Math.max(10, Math.floor(plotW / 7));
+    const line = o.style === 'line' && this.bars.length > 1;   // ein einzelner Balken ist als Kerze aussagekräftiger
+    const fit = o.fit || line;
+    const maxBars = fit ? Math.max(1, this.bars.length) : Math.max(10, Math.floor(plotW / 7));
     const bars = this.bars.slice(-maxBars);
-    if (!bars.length) {
-      ctx.fillStyle = col.text;
-      ctx.textAlign = 'center';
-      ctx.fillText(this.opt.empty ?? 'Noch keine Kursdaten', w / 2, h / 2);
-      return;
-    }
+    if (!bars.length) { emptyText(ctx, col, o.empty ?? 'Noch keine Kursdaten', w, h); return; }
     let lo = Infinity, hi = -Infinity, vmax = 1;
-    for (const b of bars) { lo = Math.min(lo, b.l); hi = Math.max(hi, b.h); vmax = Math.max(vmax, b.v ?? 0); }
-    for (const extra of [this.opt.indicative, this.opt.prevClose]) if (Number.isFinite(extra)) { lo = Math.min(lo, extra); hi = Math.max(hi, extra); }
+    for (const b of bars) { lo = Math.min(lo, line ? b.c : b.l); hi = Math.max(hi, line ? b.c : b.h); vmax = Math.max(vmax, b.v ?? 0); }
+    for (const extra of [o.indicative, o.prevClose, line ? o.last : null]) if (Number.isFinite(extra)) { lo = Math.min(lo, extra); hi = Math.max(hi, extra); }
     if (hi - lo < hi * 0.002) { hi += hi * 0.002; lo -= lo * 0.002; }
     const padP = (hi - lo) * 0.06; hi += padP; lo -= padP;
     const y = (p) => padT + (hi - p) / (hi - lo) * priceH;
-    // Kerzen füllen die Breite (statt rechtsbündig mit Lücke links), höchstens 24 px je Kerze
-    const slot = Math.max(plotW / maxBars, Math.min(24, plotW / bars.length));
+    // fit: alle Balken einpassen; sonst füllen die Kerzen die Breite (keine Lücke links), höchstens 24 px je Kerze
+    const slot = fit ? plotW / Math.max(bars.length, 2) : Math.max(plotW / maxBars, Math.min(24, plotW / bars.length));
     const x0 = plotW - bars.length * slot;
     const bw = Math.max(1, Math.min(12, slot * 0.7));
+    const cxOf = (i) => x0 + i * slot + slot / 2;
+    const xLabel = o.xLabel ?? ((b) => (o.daily ? (b.label ?? date(b.t)) : time(b.t)));
+    const first = bars[0], lastBar = bars[bars.length - 1];
+    const base = Number.isFinite(o.base) && o.base > 0 ? o.base : first.o;
+    const trend = (o.last ?? lastBar.c) >= base ? col.up : col.down;
 
     // Raster + Preisachse
     ctx.strokeStyle = col.line; ctx.fillStyle = col.text; ctx.lineWidth = 1; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     const step = niceStep(hi - lo, 5);
-    const dec = step < 0.1 ? 2 : step < 1 ? 2 : step < 10 ? 1 : 0;
+    const dec = step < 1 ? 2 : step < 10 ? 1 : 0;
     for (let p = Math.ceil(lo / step) * step; p <= hi; p += step) {
       const yy = Math.round(y(p)) + 0.5;
       ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(plotW, yy); ctx.stroke();
       ctx.fillText(num(p, dec), plotW + 6, yy);
     }
     // Vortagesschluss
-    if (Number.isFinite(this.opt.prevClose) && !this.opt.daily) {
+    if (Number.isFinite(o.prevClose) && !o.daily) {
       ctx.setLineDash([2, 4]); ctx.strokeStyle = col.text;
-      const yy = Math.round(y(this.opt.prevClose)) + 0.5;
+      const yy = Math.round(y(o.prevClose)) + 0.5;
       ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(plotW, yy); ctx.stroke();
       ctx.setLineDash([]);
     }
-    // Kerzen + Volumen
+    // Volumen
     const volTop = padT + priceH + 6;
     bars.forEach((b, i) => {
-      const cx = x0 + i * slot + slot / 2;
-      const up = b.c >= b.o;
-      ctx.strokeStyle = ctx.fillStyle = up ? col.up : col.down;
-      ctx.beginPath(); ctx.moveTo(Math.round(cx) + 0.5, y(b.h)); ctx.lineTo(Math.round(cx) + 0.5, y(b.l)); ctx.stroke();
-      const top = y(Math.max(b.o, b.c)), bh = Math.max(1, Math.abs(y(b.o) - y(b.c)));
-      if (up) { ctx.lineWidth = 1; ctx.strokeRect(Math.round(cx - bw / 2) + 0.5, Math.round(top) + 0.5, Math.round(bw) - 1 || 1, Math.round(bh)); ctx.globalAlpha = 0.35; ctx.fillRect(Math.round(cx - bw / 2), Math.round(top), Math.round(bw), Math.round(bh)); ctx.globalAlpha = 1; }
-      else ctx.fillRect(Math.round(cx - bw / 2), Math.round(top), Math.round(bw), Math.round(bh));
       const vh = ((b.v ?? 0) / vmax) * volH;
-      ctx.globalAlpha = 0.45;
-      ctx.fillRect(Math.round(cx - bw / 2), volTop + volH - vh, Math.round(bw), vh);
+      ctx.fillStyle = line ? col.text : (b.c >= b.o ? col.up : col.down);
+      ctx.globalAlpha = line ? 0.35 : 0.45;
+      ctx.fillRect(Math.round(cxOf(i) - bw / 2), volTop + volH - vh, Math.max(1, Math.round(bw)), vh);
       ctx.globalAlpha = 1;
     });
-    // Zeitachse
+    if (line) {
+      // Linie mit dezenter Fläche, Farbe nach Vorzeichen im Zeitraum
+      const pts = bars.map((b, i) => [cxOf(i), y(b.c)]);
+      if (pts.length === 1) pts.unshift([Math.max(0, pts[0][0] - slot), pts[0][1]]);
+      ctx.beginPath();
+      pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
+      ctx.strokeStyle = trend; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.stroke(); ctx.lineWidth = 1;
+      ctx.lineTo(pts[pts.length - 1][0], padT + priceH); ctx.lineTo(pts[0][0], padT + priceH); ctx.closePath();
+      const g = ctx.createLinearGradient(0, padT, 0, padT + priceH);
+      g.addColorStop(0, alpha(trend, 0.22)); g.addColorStop(1, alpha(trend, 0.02));
+      ctx.fillStyle = g; ctx.fill();
+      if (bars.length <= 12) { ctx.fillStyle = trend; for (let i = 0; i < bars.length; i++) { ctx.beginPath(); ctx.arc(cxOf(i), y(bars[i].c), 2.5, 0, 7); ctx.fill(); } }
+    } else {
+      bars.forEach((b, i) => {
+        const cx = cxOf(i);
+        const up = b.c >= b.o;
+        ctx.strokeStyle = ctx.fillStyle = up ? col.up : col.down;
+        ctx.beginPath(); ctx.moveTo(Math.round(cx) + 0.5, y(b.h)); ctx.lineTo(Math.round(cx) + 0.5, y(b.l)); ctx.stroke();
+        const top = y(Math.max(b.o, b.c)), bh = Math.max(1, Math.abs(y(b.o) - y(b.c)));
+        if (up && bw >= 3) { ctx.lineWidth = 1; ctx.strokeRect(Math.round(cx - bw / 2) + 0.5, Math.round(top) + 0.5, Math.round(bw) - 1 || 1, Math.round(bh)); ctx.globalAlpha = 0.35; ctx.fillRect(Math.round(cx - bw / 2), Math.round(top), Math.round(bw), Math.round(bh)); ctx.globalAlpha = 1; }
+        else ctx.fillRect(Math.round(cx - bw / 2), Math.round(top), Math.max(1, Math.round(bw)), Math.round(bh));
+      });
+    }
+    // Zeitachse: Abstand nach Breite der Beschriftung
     ctx.fillStyle = col.text; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-    const every = Math.max(1, Math.ceil(80 / slot));
+    const lw = ctx.measureText(xLabel(lastBar)).width;
+    const every = Math.max(1, Math.ceil((lw + 24) / slot));
     for (let i = bars.length - 1; i >= 0; i -= every) {
-      const cx = x0 + i * slot + slot / 2;
-      if (cx < 24) break;
-      ctx.fillText(this.opt.daily ? (bars[i].label ?? date(bars[i].t)) : time(bars[i].t), cx, h - 4);
+      const cx = Math.min(plotW - lw / 2, cxOf(i));
+      if (cx < lw / 2 + 2) break;
+      ctx.fillText(xLabel(bars[i]), cx, h - 4);
     }
     // letzter Kurs / indikativer Preis
     const mark = (p, color, label) => {
@@ -144,27 +210,44 @@ export class CandleChart extends Base {
       ctx.fillStyle = col.onSignal; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
       ctx.fillText(label ?? num(p, 2), plotW + 5, yy);
     };
-    const lastBar = bars[bars.length - 1];
-    if (!this.opt.daily) mark(this.opt.last ?? lastBar.c, lastBar.c >= (bars[0].o) ? col.up : col.down);
-    if (Number.isFinite(this.opt.indicative)) mark(this.opt.indicative, col.gold, `≈${num(this.opt.indicative, 2)}`);
+    if (!o.daily) mark(o.last ?? lastBar.c, trend);
+    if (Number.isFinite(o.indicative)) mark(o.indicative, col.gold, `≈${num(o.indicative, 2)}`);
 
-    // Fadenkreuz mit OHLC
-    if (this.hover && this.hover.x < plotW) {
-      const i = Math.floor((this.hover.x - x0) / slot);
+    // Fadenkreuz mit Tooltip: Zeit/Datum, Kurs bzw. E/H/T/S, Veränderung seit Zeitraumbeginn, Volumen
+    if (this.hover && this.hover.x < plotW + 4 && this.hover.x >= x0 - slot / 2) {
+      const i = Math.max(0, Math.min(bars.length - 1, Math.floor((this.hover.x - x0) / slot)));
       const b = bars[i];
-      if (b) {
-        const cx = Math.round(x0 + i * slot + slot / 2) + 0.5;
-        ctx.strokeStyle = col.text; ctx.setLineDash([3, 3]);
-        ctx.beginPath(); ctx.moveTo(cx, padT); ctx.lineTo(cx, volTop + volH); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(0, Math.round(this.hover.y) + 0.5); ctx.lineTo(plotW, Math.round(this.hover.y) + 0.5); ctx.stroke();
-        ctx.setLineDash([]);
-        const txt = `${this.opt.daily ? (b.label ?? date(b.t)) : time(b.t)}  E ${num(b.o)}  H ${num(b.h)}  T ${num(b.l)}  S ${num(b.c)}  Vol ${int(b.v ?? 0)}`;
-        ctx.font = '12px ui-monospace, monospace';
-        const tw = ctx.measureText(txt).width + 12;
-        ctx.fillStyle = col.tip; ctx.globalAlpha = 0.9; ctx.fillRect(4, 2, tw, 18); ctx.globalAlpha = 1;
-        ctx.fillStyle = col.fg; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-        ctx.fillText(txt, 10, 11);
-      }
+      const cx = Math.round(cxOf(i)) + 0.5;
+      const yy = Math.round(line ? y(b.c) : Math.max(padT, Math.min(padT + priceH, this.hover.y))) + 0.5;
+      ctx.strokeStyle = col.text; ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(cx, padT); ctx.lineTo(cx, volTop + volH); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(plotW, yy); ctx.stroke();
+      ctx.setLineDash([]);
+      if (line) { ctx.fillStyle = trend; ctx.strokeStyle = col.bg; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, y(b.c), 4, 0, 7); ctx.fill(); ctx.stroke(); ctx.lineWidth = 1; }
+      const d = (b.c / base - 1) * 100;
+      const rows = [
+        { t: o.tipTitle ? o.tipTitle(b) : xLabel(b), bold: true },
+        ...(line ? [{ t: `Kurs ${num(b.c)} €` }] : [{ t: `E ${num(b.o)}  H ${num(b.h)}` }, { t: `T ${num(b.l)}  S ${num(b.c)}` }]),
+        { t: `${d >= 0 ? '+' : '−'}${num(Math.abs(d), 2)} % seit Beginn`, color: d >= 0 ? col.up : col.down },
+        { t: `Volumen ${int(b.v ?? 0)}` },
+      ];
+      const mono = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.font = `600 ${mono}`;
+      const tw = Math.max(...rows.map((r) => ctx.measureText(r.t).width)) + 16;
+      const th = rows.length * 16 + 8;
+      let bx = cx + 12;
+      if (bx + tw > plotW) bx = cx - 12 - tw;
+      bx = Math.max(2, bx);
+      const by = padT + 2;
+      ctx.fillStyle = col.tip; ctx.globalAlpha = 0.95; ctx.fillRect(bx, by, tw, th); ctx.globalAlpha = 1;
+      ctx.strokeStyle = col.line; ctx.strokeRect(bx + 0.5, by + 0.5, tw - 1, th - 1);
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      rows.forEach((r, k) => {
+        ctx.font = r.bold ? `600 ${mono}` : mono;
+        ctx.fillStyle = r.color ?? col.fg;
+        ctx.fillText(r.t, bx + 8, by + 12 + k * 16);
+      });
+      ctx.font = '12px system-ui, sans-serif';
     }
   }
 }
