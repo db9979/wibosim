@@ -26,6 +26,7 @@ import { initHelp, showHandbook, hintsForView, firstTime } from './js/help.js';
 import { initInvite, inviteLanding } from './js/invite.js';
 import { icon } from './js/icons.js';
 import { setLogoNames } from './js/logos.js';
+import { initDerivs } from './js/derivs.js';
 
 const PHASE_SHORT = { closed: 'Börse geschlossen', preopen: 'Vorbörse', opening: 'Eröffnungsauktion', continuous: 'Fortlaufender Handel', closing: 'Schlussauktion' };
 const VIEWS = ['heute', 'markt', 'handeln', 'depot', 'termine', 'parlament', 'battles', 'clans', 'fortschritt', 'community', 'news', 'hilfe', 'mehr'];
@@ -365,6 +366,7 @@ async function main() {
   initAccount({ authed: (isNew) => authWithToken(isNew), loggedOut });
   initTrade(go);
   initDepot();
+  initDerivs();
   initInfo();
   initPolitics();
   initBattles(go);

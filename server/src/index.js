@@ -211,7 +211,7 @@ setInterval(() => { const now = Date.now(); for (const [k, b] of playerBuckets) 
 /** Nur lesende Aktionen – alle anderen sind gegen doppelte Zustellung derselben reqId geschützt */
 const READ_ONLY = new Set(['portfolio', 'journal', 'company', 'chart', 'curve', 'candles', 'calendar', 'briefing', 'leaderboard', 'regulator',
   'parliament', 'government', 'battles', 'liveBattles', 'quests', 'league', 'inbox', 'profile', 'friends', 'comments', 'clans', 'clan',
-  'tournaments', 'me', 'ipoList', 'agmList', 'predictList', 'plan', 'analyses', 'population', 'todo']);
+  'tournaments', 'me', 'ipoList', 'agmList', 'predictList', 'plan', 'analyses', 'population', 'todo', 'derivs', 'derivQuote']);
 const REPLAY_KEEP = 100;
 const MAX_CONN_PER_PLAYER = 10;
 /** @type {Record<string, (p: any, m: any) => any>} */
@@ -230,7 +230,11 @@ const ACTIONS = {
   curve: () => ({ curve: game.assets.curve() }),
   tender: (p, m) => ({ offer: game.corp.tender(need(p), String(m.symbol), m.qty) }),
   candles: (p, m) => { const s = game.stocks.get(String(m.symbol)); if (!s) throw new Error('Unbekannt'); return { candles: s.candles }; },
-  calendar: () => ({ calendar: game.calendar() }),
+  calendar: (p) => ({ calendar: game.calendar(p ?? null) }),
+  // Hebelprodukte (Optionsscheine, Turbos) – Handel nur mit dem Emittenten
+  derivs: (p, m) => ({ derivs: game.derivs.list(String(m.symbol ?? ''), p ?? null) }),
+  derivQuote: (p, m) => ({ deriv: game.derivs.detail(m.id, p ?? null) }),
+  derivOrder: (p, m) => ({ order: game.placeDeriv(need(p), { id: m.id, side: m.side, qty: m.qty, account: m.account, limit: m.limit, ack: m.ack === true, clientId: m.clientId }) }),
   briefing: (p) => ({ briefing: game.briefing(p) }),
   leaderboard: () => ({ leaderboard: game.prog.leaderboard() }),
   ipoList: (p) => ({ ipo: game.ipo.view(p) }),
@@ -627,6 +631,7 @@ wss.on('connection', (ws, req) => {
       }
     } catch (e) {
       if (e.humanCheck) { if (p) sendTo(p.id, { type: 'humanCheck', nonce: e.humanCheck }); return reply(false, { error: e.message, humanCheck: e.humanCheck }); }
+      if (e.needAck) return reply(false, { error: e.message, needAck: true });
       (replayKey ? remember : reply)(false, { error: e.message });
     }
   });

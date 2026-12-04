@@ -39,6 +39,7 @@ import { Sessions, hashPw, checkPw } from './auth.js';
 import { ACHIEVEMENTS, checkAchievements } from './achievements.js';
 import * as reports from './reports.js';
 import { Todos } from './todo.js';
+import { Derivs } from './derivatives.js';
 import { rnd, clamp, fmt, uid, cleanText, safeUrl } from './util.js';
 
 const DAY = 86_400_000;
@@ -152,6 +153,9 @@ export class Game {
     if (!this.season.scenario) this.season.scenario = { id: 'normal', title: SCENARIOS.normal.title, desc: SCENARIOS.normal.desc, done: [] };
 
     for (const p of this.players.values()) this.#migratePlayer(p);
+    // Hebelprodukte des Emittenten (alte Spielstände: werden beim Laden erzeugt)
+    this.derivs = new Derivs(this, meta.derivs);
+    this.derivs.init();
 
     // Orders wiederherstellen (Buch + bedingte Orders)
     for (const o of data.orders) {
@@ -228,7 +232,7 @@ export class Game {
       assets: { foreignRate: this.assets.foreignRate }, corp: this.corp.snapshot(), credit: this.credit.snapshot(), gov: this.gov.snapshot(),
       pol: this.pol.snapshot(), bat: this.bat.snapshot(), prog: this.prog.snapshot(),
       clubs: this.clubs.snapshot(), tour: this.tour.snapshot(), rivals: this.rivals.snapshot(), ipo: this.ipo.snapshot(), agm: this.agm.snapshot(), predict: this.predict.snapshot(), after: this.after.snapshot(), analyses: this.analyses.snapshot(), causes: this.causes.snapshot(), pop: this.pop.snapshot(),
-      ex: { nextCondId: this.ex.nextCondId, marketHaltLevel: this.ex.marketHaltLevel },
+      ex: { nextCondId: this.ex.nextCondId, marketHaltLevel: this.ex.marketHaltLevel }, derivs: this.derivs.snapshot(),
     };
   }
 
@@ -281,7 +285,7 @@ export class Game {
     const c = this.cfg.startCash;
     return {
       cash: c, positions: {}, realized: 0, fees: 0, trades: 0, peakEquity: c, wasDown20: false, locked: false,
-      recalls: [], borrowAccrued: 0, dayStartEquity: c, weekStartEquity: c, eqHist: [], marginWarned: false, dayStats: null,
+      recalls: [], borrowAccrued: 0, derivs: {}, dayStartEquity: c, weekStartEquity: c, eqHist: [], marginWarned: false, dayStats: null,
     };
   }
 
@@ -445,8 +449,14 @@ export class Game {
   ownerOf(acc) { return acc.owner ?? acc.id; }
   allAccounts() { return [...this.players.values(), ...this.battleAccounts.values()]; }
   /** Depotwert; beim Hauptdepot zählen Clan-Fondsanteile mit (Ranglisten, Saisonrendite) – Margin nicht */
-  equity(acc) { return equityOf(acc, this.priceOf) + (acc.owner ? 0 : this.clubs?.unitsValue(acc.id) ?? 0); }
-  margin(acc) { return marginInfo(acc, this.priceOf, this.cfg); }
+  equity(acc) { return equityOf(acc, this.priceOf) + (this.derivs?.value(acc) ?? 0) + (acc.owner ? 0 : this.clubs?.unitsValue(acc.id) ?? 0); }
+  /** Margin: Hebelprodukte zählen zum Eigenkapital (zum Geldkurs), aber nicht als Sicherheit für Leerverkäufe */
+  margin(acc) {
+    const m = marginInfo(acc, this.priceOf, this.cfg);
+    const dv = acc.derivs && this.derivs ? this.derivs.value(acc) : 0;
+    if (dv) { m.equity += dv; m.derivValue = dv; }
+    return m;
+  }
   /** frei verfügbares Geld: Kaufkraft (ohne gebundene Leerverkaufserlöse) abzüglich offener Kauforders */
   freeCash(acc) { return this.margin(acc).buyingPower - this.ex.reserved(acc).cash; }
 
@@ -493,6 +503,7 @@ export class Game {
       positions, orders, cond, compliance: isMain ? acc.compliance : undefined,
       rank: isMain ? this.prog.rankOf(acc.id) : null, minTradesRanked: this.cfg.minTradesRanked,
       watch: isMain ? acc.watch ?? [] : undefined, alerts: isMain ? acc.alerts ?? [] : undefined,
+      derivs: this.derivs.positions(acc), derivValue: m.derivValue ?? 0,
     };
   }
 
@@ -501,17 +512,21 @@ export class Game {
    * z. B. nach Verbindungsabbruch ohne Antwort – erkannt: Statt erneut zu platzieren, kommt die gespeicherte
    * Antwort (mit `duplicate: true`) zurück. Abgelehnte Orders werden nicht gespeichert und dürfen erneut versucht werden.
    */
-  placeOrder(p, o) {
+  placeOrder(p, o) { return this.#dedup(p, o, () => this.ex.place(p, o)); }
+  /** Hebelprodukt beim Emittenten kaufen/verkaufen – mit derselben clientId-Erkennung wie Orders */
+  placeDeriv(p, o) { return this.#dedup(p, o, () => this.derivs.order(p, o), 'd:'); }
+
+  #dedup(p, o, run, ns = '') {
     if (p.banned) throw new Error('Konto gesperrt');
-    const cid = typeof o?.clientId === 'string' && CLIENT_ID_RE.test(o.clientId) ? o.clientId : null;
-    if (!cid) return this.ex.place(p, o);
+    const cid = typeof o?.clientId === 'string' && CLIENT_ID_RE.test(o.clientId) ? ns + o.clientId : null;
+    if (!cid) return run();
     const t = this.clock.now();
     let seen = this.orderClientIds.get(p.id);
     if (!seen) { seen = new Map(); this.orderClientIds.set(p.id, seen); }
     for (const [k, e] of seen) { if (t - e.ts > CLIENT_ID_TTL) seen.delete(k); else break; }   // Einfügereihenfolge = zeitlich
     const hit = seen.get(cid);
     if (hit) return { ...hit.order, duplicate: true };
-    const order = this.ex.place(p, o);
+    const order = run();
     seen.set(cid, { ts: t, order });
     while (seen.size > CLIENT_ID_KEEP) seen.delete(seen.keys().next().value);
     return order;
@@ -558,6 +573,7 @@ export class Game {
     this.#phaseMachine(now);
     this.econ.step(dt, this.market.phase === 'continuous', this.afterHours());
     this.ex.tick(dt);
+    try { this.derivs.tick(); } catch (e) { console.warn('[hebel]', e.message); }
     this.gov.tick();
     this.pol.tick();
     this.bat.tick();
@@ -648,6 +664,7 @@ export class Game {
     }
     this.ex.onNewDay();
     this.econ.newDay();
+    try { this.derivs.onNewDay(); } catch (e) { console.warn('[hebel]', e.message); }
     this.gov.newDay();
     this.pol.newDay();
     try { this.pop.newDay(); } catch (e) { console.warn('[bevoelkerung]', e.message); }
@@ -685,6 +702,7 @@ export class Game {
       try { this.store.recordBar({ symbol: s.symbol, day: this.day, ts: now, o: s.open, h: s.high, l: s.low, c: s.close, v: s.volume }); } catch (e) { console.warn('[store]', e.message); }
     }
     this.ex.onDayClose();
+    try { this.derivs.onClose(); } catch (e) { console.warn('[hebel]', e.message); }
     this.market.lastCloseAt = now;
     this.#setPhase('closed');
     this.prog.dayClose();
@@ -701,6 +719,7 @@ export class Game {
 
   // ================================================================ Saison
   endSeason() {
+    this.derivs.liquidateAll('season');   // Hebelprodukte zum Geldkurs ausbuchen, bevor Depotwerte gewertet werden
     this.clubs.seasonEnd();   // Fonds auflösen und auszahlen, bevor Rückblicke erstellt und Depots zurückgesetzt werden
     const recaps = this.prog.seasonEnd();
     this.bat.cancelAllRunning();
@@ -923,7 +942,7 @@ export class Game {
   }
 
   /** Ereigniskalender: Zahlen, Ex-Tage, Konjunkturdaten, Zinsentscheid, Abstimmungsende, Saisonende */
-  calendar() {
+  calendar(p = null) {
     const now = this.clock.now();
     const cfg = this.cfg;
     const items = [];
@@ -972,6 +991,17 @@ export class Game {
     if (['preopen', 'opening'].includes(this.market.phase)) items.push({ ts: st.openAt, kind: 'auction', title: 'Eröffnungsauktion' });
     if (['preopen', 'opening', 'continuous'].includes(this.market.phase)) items.push({ ts: st.closeAt, kind: 'auction', title: 'Schlussauktion' });
     items.push({ ts: this.season.endsAt, kind: 'season', title: `Ende Saison ${this.season.n}` });
+    if (p) {
+      // eigene Optionsscheine: Fälligkeit (Barausgleich zum Schlusskurs)
+      for (const acc of [p, ...[...this.battleAccounts.values()].filter((a) => a.owner === p.id)]) {
+        for (const [id, pos] of Object.entries(acc.derivs ?? {})) {
+          const d = this.derivs.products.get(id);
+          if (!d || d.status !== 'active' || !d.expDay || !(pos.qty > 0)) continue;
+          const k = d.expDay - this.day;
+          items.push({ ts: at(k), dayIn: k, kind: 'expiry', symbol: d.u === 'WIBO10' ? undefined : d.u, title: `Fälligkeit ${this.derivs.name(d)}`, detail: `${pos.qty} Stück${acc !== p ? ' (Battle-Depot)' : ''} · Barausgleich zum Schlusskurs` });
+        }
+      }
+    }
     items.sort((a, b) => a.ts - b.ts);
     return { items: items.filter((i) => i.ts >= now - 3_600_000).slice(0, 60), day: this.day, reportingSeason: this.reportingSeason(), now };
   }
@@ -980,7 +1010,7 @@ export class Game {
   briefing(p) {
     const since = this.market.lastCloseAt || Date.now() - DAY;
     const news = this.news.filter((n) => n.ts >= since).sort((a, b) => Math.abs(b.sentiment ?? 0) - Math.abs(a.sentiment ?? 0)).slice(0, 10);
-    const cal = this.calendar();
+    const cal = this.calendar(p);
     const today = cal.items.filter((i) => (i.dayIn ?? 0) <= 0 && i.ts < Date.now() + DAY);
     const holdings = p ? Object.entries(p.positions).filter(([, x]) => x.qty !== 0).map(([sym, x]) => {
       const s = this.stocks.get(sym);

@@ -14,6 +14,7 @@ const KIND = {
   bill: ['parliament', 'Parlament'], law: ['doc', 'Gesetz'], auction: ['bell', 'Auktion'], season: ['flag', 'Saison'],
   corporate: ['handshake', 'Unternehmen'], election: ['ballot', 'Wahl'], agm: ['ballot', 'Hauptversammlung'], ipo: ['rocket', 'Börsengang'],
   rating: ['scales', 'Rating'],
+  expiry: ['hourglass', 'Fälligkeit Optionsschein'],
 };
 let newsTab = 'news';
 

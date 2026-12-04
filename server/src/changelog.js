@@ -3,6 +3,17 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.24.0', date: '2026-12-04', title: 'Hebelprodukte: Optionsscheine und Turbos',
+    items: [
+      { type: 'neu', text: 'Neuer Reiter „Hebelprodukte“ auf der Wertpapierseite: Optionsscheine (Call/Put) und Turbo-Zertifikate (Long/Short) der (erfundenen) Wiborischen Handelsbank – auf liquide Aktien, den WIBO-10, Gold, Öl, Gas und WiboCoin. Du handelst direkt mit der Bank zu Geld- und Briefkurs.' },
+      { type: 'neu', text: 'Optionsscheine mit Laufzeiten von einem Monat, einem Quartal und einem Jahr, fair bewertet nach Volatilität, Zins und Dividende. Das Ticket zeigt Hebel, Delta, Aufgeld, Break-even, Zeitwertverlust je Tag und erklärt im Klartext, ab wann du verdienst. Am Fälligkeitstag wird automatisch abgerechnet.' },
+      { type: 'neu', text: 'Turbos ohne Laufzeitende mit Hebel 2 bis 20 und Knock-out-Schwelle: Berührt der Basiswert die Schwelle, ist der Turbo sofort wertlos – du bekommst sofort eine Meldung.' },
+      { type: 'neu', text: 'Eigene Gruppe im Depot mit Hebel und Abstand zum Knock-out bzw. Restlaufzeit; „Mein Tag“ und Kalender warnen vor Fälligkeiten und nahem Knock-out. Drei neue Erfolge.' },
+      { type: 'neu', text: 'Sicherheitsnetz: Im Einsteiger-Modus ausgeblendet, vor dem ersten Kauf musst du das Risiko bestätigen. Grenzen je Order und je Basiswert; im Clan-Fonds nicht erlaubt; zum Saisonende wird alles zum Geldkurs ausgebucht.' },
+      { type: 'besser', text: 'Handbuch-Kapitel „Hebelprodukte“ mit Rechenbeispielen und 16 neuen Begriffen.' },
+    ],
+  },
+  {
     version: '0.23.1', date: '2026-12-04', title: 'Navigation bleibt sichtbar',
     items: [
       { type: 'fix', text: 'Am Desktop bleibt die Navigationsleiste (Mein Tag, Handel, Depot …) beim Herunterscrollen unter dem Kopf stehen. Die Marktliste schließt direkt darunter an – keine Lücke mehr über „Markt“.' },

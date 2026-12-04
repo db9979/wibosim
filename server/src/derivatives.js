@@ -1,0 +1,719 @@
+// Hebelprodukte: Optionsscheine (Call/Put) und Turbo-Zertifikate mit Knock-out eines fiktiven Emittenten.
+//
+// Gehandelt wird nur mit dem Emittenten (kein Orderbuch zwischen Spielern, ähnlich dem Abendhandel mit dem Market Maker):
+// Er stellt laufend Geld- und Briefkurse, solange der Basiswert gehandelt wird. Der Emittent sichert sich nicht ab –
+// Käufe und Verkäufe von Scheinen bewegen den Basiswert nicht.
+//
+//  – Optionsscheine: europäisch, Barausgleich (innerer Wert × Bezugsverhältnis) zum Schlusskurs am Fälligkeitstag.
+//    Preis nach Black-Scholes mit Leitzins, erwarteten Dividenden (bis zur Fälligkeit, vom Kurs abgezogen) und einer
+//    Volatilität aus realisierter Schwankung und Grundvolatilität des Basiswerts. Nie unter dem inneren Wert.
+//    Laufzeiten in Handelstagen des Spielkalenders (1M/1Q/1J nach daysPerYear), rollierend neu aufgelegt.
+//  – Turbos: open end, Basispreis = Knock-out-Schwelle, täglich um Finanzierungskosten angepasst. Berührt der
+//    Basiswert die Schwelle, verfällt der Turbo sofort wertlos (Benachrichtigung, „Mein Tag“, Toast).
+//
+// Bewertung im Depot zum Geldkurs. Hebelprodukte belasten keine Margin (Verlust höchstens der Einsatz) und dienen
+// auch nicht als Sicherheit für Leerverkäufe.
+import { applyFill } from './accounts.js';
+import { INDEX_SYMBOLS, COMPANIES } from './world.js';
+import { registerTodo } from './todo.js';
+import { clamp, fmt, normCdf } from './util.js';
+
+export const ISSUER = 'Wiborische Handelsbank';
+export const IDX = 'WIBO10';
+export const KIND_LABEL = { call: 'Call', put: 'Put', long: 'Turbo Long', short: 'Turbo Short' };
+const INDEX_LIST = [...INDEX_SYMBOLS];
+/** Optionsscheine: die zehn Indexwerte (die liquidesten Aktien), der Index, Gold und Öl */
+export const WARRANT_UNDERLYINGS = [...INDEX_LIST, IDX, 'GOLD', 'OEL'];
+/** Turbos zusätzlich auf Erdgas und WiboCoin */
+export const TURBO_UNDERLYINGS = [IDX, 'GOLD', 'OEL', 'GAS', 'WIBC', ...INDEX_LIST];
+const LEVERAGES = [2, 3, 5, 8, 12, 20];      // Ziel-Hebel der Turbos (Abstand zur Schwelle = 1/Hebel)
+const STRIKE_SD = [-1, -0.5, 0, 0.5, 1];      // Basispreise in Standardabweichungen bis zur Fälligkeit
+const MAX_STRIKES = 11;                        // je Serie (Basiswert + Fälligkeit)
+const MAX_TURBOS = 14;                         // je Basiswert und Richtung
+export const DERIV = {
+  tick: 0.001,              // kleinste Preiseinheit
+  maxOrder: 25_000,         // höchstens € je Order
+  maxQty: 1_000_000,        // Stück je Order
+  maxPerUnderlying: 50_000, // Einsatz je Basiswert und Depot (Einstand)
+  perMinute: 20,            // Orders je Minute und Spieler
+  perDay: 300,              // Orders je Handelstag und Spieler
+  finSpread: 0.03,          // Finanzierungsaufschlag der Turbos p. a.
+  turboPremium: 0.001,      // Aufgeld der Turbos (Anteil des Basiswerts)
+  minKoDist: 0.005,         // so nah an der Schwelle stellt der Emittent keinen Briefkurs mehr
+  koNear: 0.03,             // „Mein Tag“: Knock-out-Nähe
+};
+export const RISK_TEXT = 'Totalverlust möglich, Zeitwert schmilzt täglich, Knock-out kann jederzeit eintreten.';
+
+const r3 = (x) => Math.round(x * 1000) / 1000;
+const floor3 = (x) => Math.floor(x * 1000 + 1e-7) / 1000;
+const ceil3 = (x) => Math.ceil(x * 1000 - 1e-7) / 1000;
+const r4 = (x) => Math.round(x * 1e4) / 1e4;
+const isWarrant = (k) => k === 'call' || k === 'put';
+
+/** „Runde“ Schrittweite (1, 2, 2,5, 5 × 10^n) höchstens x */
+export function niceStep(x) {
+  const e = 10 ** Math.floor(Math.log10(Math.max(1e-9, x)));
+  for (const m of [5, 2.5, 2, 1]) if (m * e <= x) return m * e;
+  return e;
+}
+/** Bezugsverhältnis so, dass Basiswert × Verhältnis etwa 3–30 € ergibt (Index: 0,01) */
+export const ratioFor = (spot) => (spot >= 2000 ? 10 ** (2 - Math.floor(Math.log10(spot))) : 10 ** (1 - Math.round(Math.log10(Math.max(0.01, spot)))));
+
+/**
+ * Black-Scholes (europäisch) mit diskreten Dividenden: S wird um den Barwert der Dividenden bis zur Fälligkeit (div)
+ * gekürzt. T in Jahren, r und sigma als Anteil p. a. Liefert Preis und Delta je Einheit des Basiswerts.
+ */
+export function blackScholes({ type, S, K, T, r, sigma, div = 0 }) {
+  const Sx = Math.max(1e-9, S - div);
+  const call = type === 'call';
+  if (!(T > 1e-9) || !(sigma > 1e-9)) {
+    const v = call ? Math.max(0, Sx - K) : Math.max(0, K - Sx);
+    return { price: v, delta: call ? (Sx > K ? 1 : 0) : (Sx < K ? -1 : 0) };
+  }
+  const sq = sigma * Math.sqrt(T);
+  const d1 = (Math.log(Sx / K) + (r + 0.5 * sigma * sigma) * T) / sq;
+  const d2 = d1 - sq;
+  const df = Math.exp(-r * T);
+  if (call) return { price: Sx * normCdf(d1) - K * df * normCdf(d2), delta: normCdf(d1) };
+  return { price: K * df * normCdf(-d2) - Sx * normCdf(-d1), delta: normCdf(d1) - 1 };
+}
+
+/**
+ * Untergrenze je Einheit: nie unter dem inneren Wert. Beim Put zusätzlich nicht unter K − (S − Dividenden): Im Spiel
+ * bringt Bargeld keine Zinsen – sonst ergäbe „Aktie + Put kaufen, Dividende kassieren“ einen sicheren Gewinn.
+ */
+export function floorValue(type, S, K, div = 0) {
+  return type === 'call' ? Math.max(0, S - K) : Math.max(0, K - S + Math.max(0, div));
+}
+
+/**
+ * Spanne (Brief − Geld) relativ zum Mittelkurs: breiter, je weiter aus dem Geld und je näher die Fälligkeit (1–15 %).
+ * otmSd: Abstand aus dem Geld in Standardabweichungen bis zur Fälligkeit · daysLeft: Handelstage bis zur Fälligkeit
+ */
+export function warrantSpread(otmSd, daysLeft) {
+  const near = clamp(1 - daysLeft / 3, 0, 1);
+  return clamp(0.01 + 0.035 * clamp(otmSd, 0, 2) + 0.05 * near, 0.01, 0.15);
+}
+/** Turbos: 1 % Grundspanne, bis 6 % kurz vor der Schwelle */
+export const turboSpread = (dist) => clamp(0.01 + 0.05 * clamp(1 - dist / 0.05, 0, 1), 0.01, 0.15);
+
+/** Geld/Brief aus Mittelkurs und relativer Spanne (Mindest-Geld 0,001 €; wertlos: Geld 0, Brief nicht) */
+export function quotePair(mid, spread, floor = 0) {
+  if (!(mid >= DERIV.tick)) return { bid: 0, ask: Math.max(DERIV.tick, ceil3(Math.max(mid, floor) * (1 + spread / 2))) };
+  const bid = Math.max(DERIV.tick, floor3(mid * (1 - spread / 2)));
+  const ask = Math.max(bid + DERIV.tick, ceil3(mid * (1 + spread / 2)), ceil3(floor));
+  return { bid: r3(bid), ask: r3(ask) };
+}
+
+export class Derivs {
+  constructor(g, saved) {
+    this.g = g;
+    this.products = new Map((saved?.products ?? []).map((x) => [x.id, x]));
+    this.seq = saved?.seq ?? 0;
+    this.vol = saved?.vol ?? {};          // Basiswert → { v: Varianz p. a. (EWMA), last: letzter Schluss }
+    this.lastFin = saved?.lastFin ?? null; // Spieltag der letzten Finanzierungsanpassung
+    this.lastKoTs = 0;
+    this.rate = new Map();                 // Spieler → Zeitstempel der letzten Orders (Massenhandel)
+  }
+  get cfg() { return this.g.cfg; }
+  snapshot() {
+    return { products: [...this.products.values()], seq: this.seq, vol: this.vol, lastFin: this.lastFin };
+  }
+
+  // ================================================================ Basiswerte
+  uName(u) { return u === IDX ? 'WIBO-10' : u; }
+  uLabel(u) { return u === IDX ? 'WIBO-10' : this.g.stocks.get(u)?.name ?? u; }
+  /** Aktueller Kurs des Basiswerts (Index: berechneter Stand) */
+  spot(u) {
+    if (u === IDX) return this.g.index().value;
+    return this.g.stocks.get(u)?.last ?? NaN;
+  }
+  /** Schlusskurs für den Barausgleich */
+  closeOf(u) {
+    if (u === IDX) return this.g.index().value;   // nach der Schlussauktion: Stand aus den Schlusskursen
+    const s = this.g.stocks.get(u);
+    return s?.close ?? s?.last ?? NaN;
+  }
+  #baseVol(u) {
+    const g = this.g;
+    if (u === IDX) {
+      const m = INDEX_LIST.map((x) => g.stocks.get(x)).filter(Boolean);
+      return 0.6 * (m.reduce((a, s) => a + g.econ.volNow(s), 0) / Math.max(1, m.length));
+    }
+    const s = g.stocks.get(u);
+    return s ? g.econ.volNow(s) : 0.3;
+  }
+  /** Volatilität für die Bewertung: Mischung aus realisierter (EWMA der Tagesrenditen) und Grundvolatilität */
+  sigma(u) {
+    const base = this.#baseVol(u);
+    const v = this.vol[u]?.v;
+    const mix = Number.isFinite(v) && v > 0 ? Math.sqrt(0.5 * v + 0.5 * base * base) : base;
+    return clamp(mix, 0.08, 1.6);
+  }
+  r() { return clamp((this.g.macro?.rate ?? 3) / 100, -0.02, 0.2); }
+  /** Erwartete Dividenden je Einheit des Basiswerts in den nächsten `days` Handelstagen */
+  divUntil(u, days) {
+    const g = this.g;
+    const one = (s) => {
+      const f = s?.fund;
+      if (!f || days <= 0) return 0;
+      const qd = Math.max(1, this.cfg.quarterDays);
+      const pend = f.exDivDay && f.exDivDay > g.day && f.exDivDay <= g.day + days && f.pendingDividend > 0 ? f.pendingDividend : 0;
+      const rest = Math.max(0, days / qd - (pend ? 1 : 0)) * Math.max(0, f.lastDividend ?? 0);
+      return pend + rest;
+    };
+    if (u === IDX) {
+      const base = COMPANIES.filter((c) => INDEX_SYMBOLS.has(c.symbol)).reduce((a, c) => a + c.price * c.shares, 0);
+      let d = 0;
+      for (const x of INDEX_LIST) { const s = g.stocks.get(x); if (s) d += one(s) * s.baseShares; }
+      return (d / base) * 10_000;
+    }
+    const s = g.stocks.get(u);
+    return s?.kind === 'stock' ? one(s) : 0;
+  }
+  /** Status des Basiswerts: null = handelbar, sonst Grund */
+  closedReason(u) {
+    const g = this.g;
+    if (u === IDX) {
+      if (g.afterHours()) return null;
+      if (g.market.phase !== 'continuous') return 'Der WIBO-10 wird gerade nicht fortlaufend berechnet (Auktion oder Börse geschlossen)';
+      if (INDEX_LIST.some((x) => g.stocks.get(x)?.volaEndsAt)) return 'Volatilitätsunterbrechung in einem Indexwert – der Emittent stellt keine Kurse';
+      return null;
+    }
+    const s = g.stocks.get(u);
+    if (!s) return 'Basiswert unbekannt';
+    const st = g.ex.status(s);
+    if (st === 'continuous') return null;
+    if (st === 'closed' && !s.allDay && g.ex.eveningQuote(s)) return null;   // Abend-/Wochenendhandel
+    return st === 'vola' ? 'Volatilitätsunterbrechung im Basiswert – der Emittent stellt keine Kurse'
+      : st === 'call' ? 'Im Basiswert läuft eine Auktion – Handel mit Hebelprodukten ruht' : 'Der Basiswert wird gerade nicht gehandelt';
+  }
+
+  // ================================================================ Zeit
+  /** Anteil des laufenden Handelstags, der noch vor der Schlussauktion liegt (1 vor Eröffnung, 0 nach Schluss) */
+  #todayLeft() {
+    const g = this.g;
+    const ph = g.market.phase;
+    if (ph === 'preopen' || ph === 'opening') return 1;
+    if (ph !== 'continuous') return 0;
+    const st = g.phaseInfo ?? g.clock.state();
+    const len = st.closeAt - st.openAt;
+    return len > 0 ? clamp((st.closeAt - g.clock.now()) / len, 0, 1) : 0;
+  }
+  /** Restlaufzeit in Handelstagen (mit Bruchteil des laufenden Tags) */
+  daysLeft(p) { return isWarrant(p.kind) ? Math.max(0, p.expDay - this.g.day) + this.#todayLeft() : null; }
+  /** Datum (Beginn) des Fälligkeitstags */
+  expTs(p) {
+    const g = this.g, now = g.clock.now();
+    const st = g.phaseInfo ?? g.clock.state(now);
+    const off = g.market.phase === 'closed' && g.market.date && st.date !== g.market.date ? 1 : 0;
+    return g.clock.tradingDayStart(Math.max(0, p.expDay - g.day - off), now);
+  }
+
+  // ================================================================ Bewertung
+  /**
+   * Kurse und Kennzahlen eines Produkts. spot/days überschreibbar (Tests, Theta).
+   * @returns {{bid:number, ask:number, mid:number, spread:number, spot:number, intrinsic:number, lev:number|null, omega?:number, delta:number,
+   *   theta?:number, premiumPct?:number, breakEven?:number, sigma?:number, daysLeft?:number, dist?:number}}
+   */
+  quote(p, { spot = this.spot(p.u), days = this.daysLeft(p), sigma = this.sigma(p.u), r = this.r() } = {}) {
+    if (p.status !== 'active') return { bid: 0, ask: 0, mid: 0, spread: 0, spot, intrinsic: 0, lev: null, delta: 0, value: p.settle ?? 0 };
+    const k = p.ratio;
+    if (isWarrant(p.kind)) {
+      const T = days / Math.max(1, this.cfg.daysPerYear);
+      const div = this.divUntil(p.u, days);
+      const bs = blackScholes({ type: p.kind, S: spot, K: p.strike, T, r, sigma, div });
+      const floor = floorValue(p.kind, spot, p.strike, div);
+      const unit = Math.max(bs.price, floor);
+      const mid = unit * k;
+      const intrinsic = Math.max(0, p.kind === 'call' ? spot - p.strike : p.strike - spot) * k;
+      const sdT = Math.max(0.03, sigma * Math.sqrt(Math.max(T, 1e-6)));
+      const otm = Math.max(0, p.kind === 'call' ? Math.log(p.strike / Math.max(1e-9, spot - div)) : Math.log(Math.max(1e-9, spot - div) / p.strike));
+      const spread = warrantSpread(otm / sdT, days);
+      const q = quotePair(mid, spread, floor * k);
+      // Zeitwertverlust: Wert morgen bei gleichem Kurs
+      const T1 = Math.max(0, days - 1) / Math.max(1, this.cfg.daysPerYear);
+      const div1 = this.divUntil(p.u, Math.max(0, days - 1));
+      const next = Math.max(blackScholes({ type: p.kind, S: spot, K: p.strike, T: T1, r, sigma, div: div1 }).price, floorValue(p.kind, spot, p.strike, div1)) * k;
+      const delta = unit > floor + 1e-12 || floor === 0 ? bs.delta : (p.kind === 'call' ? 1 : -1);
+      const ref = q.ask || mid;
+      const omega = ref > 0 ? Math.abs(delta) * spot * k / ref : null;
+      const breakEven = p.kind === 'call' ? p.strike + q.ask / k : p.strike - q.ask / k;
+      const premiumPct = (p.kind === 'call' ? breakEven / spot - 1 : 1 - breakEven / spot) * 100;
+      return { bid: q.bid, ask: q.ask, mid, spread, spot, intrinsic, lev: omega, omega, delta, theta: next - mid, premiumPct, breakEven, sigma, daysLeft: days, div };
+    }
+    const long = p.kind === 'long';
+    const inner = (long ? spot - p.strike : p.strike - spot);
+    const dist = inner / spot;
+    if (inner <= 0) return { bid: 0, ask: 0, mid: 0, spread: 0, spot, intrinsic: 0, lev: null, delta: 0, dist: 0, ko: true };
+    const mid = (inner + DERIV.turboPremium * spot) * k;
+    const spread = turboSpread(dist);
+    const q = quotePair(mid, spread, inner * k);
+    const lev = q.ask > 0 ? spot * k / q.ask : null;
+    const fin = this.finRate(p.kind);
+    return {
+      bid: q.bid, ask: q.ask, mid, spread, spot, intrinsic: inner * k, lev, delta: long ? 1 : -1, dist, ko: false,
+      theta: -(Math.abs(fin) * p.strike * k) / Math.max(1, this.cfg.daysPerYear), premiumPct: (DERIV.turboPremium * spot * k) / Math.max(1e-9, q.ask) * 100,
+      breakEven: long ? p.strike + q.ask / k : p.strike - q.ask / k,
+    };
+  }
+  /** Finanzierungssatz p. a. für die tägliche Anpassung des Basispreises (Long: steigt, Short: sinkt – nie zugunsten des Inhabers) */
+  finRate(kind) { return kind === 'long' ? Math.max(0, this.r() + DERIV.finSpread) : Math.min(0, this.r() - DERIV.finSpread); }
+
+  name(p) {
+    const strike = p.strike >= 1000 ? fmt(p.strike).replace(/,00$/, '') : fmt(p.strike);
+    return `${KIND_LABEL[p.kind]} ${this.uName(p.u)} ${strike}`;
+  }
+
+  /** Öffentliche Ansicht eines Produkts mit Kursen */
+  view(p, q = this.quote(p)) {
+    const w = isWarrant(p.kind);
+    return {
+      id: p.id, name: this.name(p), kind: p.kind, u: p.u, uName: this.uName(p.u), strike: p.strike, ratio: p.ratio, status: p.status,
+      tenor: p.tenor ?? null, expDay: p.expDay ?? null, daysLeft: w ? q.daysLeft ?? this.daysLeft(p) : null, expTs: w ? this.expTs(p) : null,
+      ko: w ? null : p.strike, dist: w ? null : q.dist ?? null,
+      bid: q.bid, ask: q.ask, spread: q.spread, spot: q.spot, intrinsic: q.intrinsic, lev: q.lev, delta: q.delta, theta: q.theta ?? null,
+      premiumPct: q.premiumPct ?? null, breakEven: q.breakEven ?? null, sigma: q.sigma ?? null, issuedDay: p.issuedDay,
+      settle: p.settle ?? null, endedAt: p.endedAt ?? null,
+    };
+  }
+
+  // ================================================================ Emission (rollierend)
+  #newId() { this.seq += 1; return `WH${this.seq.toString(36).toUpperCase().padStart(4, '0')}`; }
+  #add(p) { this.products.set(p.id, p); this.g.metaDirty = true; return p; }
+
+  tenors() {
+    const y = Math.max(8, this.cfg.daysPerYear);
+    return [{ key: '1M', d: Math.max(2, Math.round(y / 12)) }, { key: '1Q', d: Math.max(4, Math.round(y / 4)) }, { key: '1J', d: y }];
+  }
+
+  /** Fehlende Serien und Turbos auflegen (beim Laden, zu Handelsbeginn und regelmäßig) */
+  issue({ warrants = true, turbos = true } = {}) {
+    const g = this.g;
+    const active = [...this.products.values()].filter((p) => p.status === 'active');
+    if (warrants) {
+      for (const u of WARRANT_UNDERLYINGS) {
+        const S = this.spot(u);
+        if (!(S > 0)) continue;
+        const sigma = this.sigma(u);
+        for (const t of this.tenors()) {
+          const series = active.filter((p) => p.u === u && p.tenor === t.key && isWarrant(p.kind));
+          const maxExp = Math.max(-1, ...series.map((p) => p.expDay));
+          let expDay = maxExp;
+          if (!series.length || maxExp - g.day < t.d / 2) expDay = g.day + t.d;
+          // Basispreise um den aktuellen Kurs (fehlt ein Basispreis am Geld, wird nachgelegt)
+          const T = Math.max(1, expDay - g.day) / Math.max(1, this.cfg.daysPerYear);
+          const sd = Math.max(0.03, sigma * Math.sqrt(T));
+          const step = niceStep(S * 0.02);
+          const have = series.filter((p) => p.expDay === expDay);
+          const nearAtm = have.some((p) => Math.abs(Math.log(p.strike / S)) < 0.3 * sd);
+          if (have.length && nearAtm) continue;
+          const strikes = new Set(have.map((p) => p.strike));
+          let n = new Set(have.map((p) => p.strike)).size;
+          for (const z of STRIKE_SD) {
+            const K = Math.round((S * Math.exp(z * sd)) / step) * step;
+            const Kr = r4(K);
+            if (!(Kr > 0) || strikes.has(Kr) || n >= MAX_STRIKES) continue;
+            strikes.add(Kr); n++;
+            const ratio = ratioFor(S);
+            for (const kind of ['call', 'put']) this.#add({ id: this.#newId(), kind, u, strike: Kr, ratio, expDay, tenor: t.key, issuedDay: g.day, status: 'active' });
+          }
+        }
+      }
+    }
+    if (turbos) {
+      for (const u of TURBO_UNDERLYINGS) {
+        const S = this.spot(u);
+        if (!(S > 0)) continue;
+        const step = niceStep(S * 0.002);
+        for (const kind of ['long', 'short']) {
+          const list = active.filter((p) => p.u === u && p.kind === kind && p.status === 'active');
+          // weit entfernte, von niemandem gehaltene Turbos vom Markt nehmen
+          for (const p of list) {
+            const lev = S / Math.abs(S - p.strike);
+            if (lev < 1.6 && !this.#held(p.id)) { p.status = 'delisted'; p.endedAt = g.clock.now(); this.g.metaDirty = true; }
+          }
+          const live = list.filter((p) => p.status === 'active');
+          for (const L of LEVERAGES) {
+            if (live.length >= MAX_TURBOS) break;
+            if (live.some((p) => { const lev = S / Math.abs(S - p.strike); return lev >= L * 0.8 && lev <= L * 1.25; })) continue;
+            const K = r4(Math.round((kind === 'long' ? S * (1 - 1 / L) : S * (1 + 1 / L)) / step) * step);
+            if (!(K > 0) || live.some((p) => p.strike === K)) continue;
+            live.push(this.#add({ id: this.#newId(), kind, u, strike: K, ratio: ratioFor(S), issuedDay: g.day, status: 'active' }));
+          }
+        }
+      }
+    }
+  }
+
+  #held(id) {
+    for (const acc of this.g.allAccounts()) if (acc.derivs?.[id]?.qty > 0) return true;
+    return false;
+  }
+
+  // ================================================================ Laden & Takt
+  /** Nach dem Laden: Produkte erzeugen (auch für alte Spielstände ohne Hebelprodukte), verwaiste Positionen erstatten */
+  init() {
+    const g = this.g;
+    for (const u of new Set([...WARRANT_UNDERLYINGS, ...TURBO_UNDERLYINGS])) {
+      const S = this.spot(u);
+      if (!this.vol[u] && S > 0) this.vol[u] = { v: this.#baseVol(u) ** 2, last: S };
+    }
+    this.issue();
+    for (const acc of g.allAccounts()) {
+      for (const [id, pos] of Object.entries(acc.derivs ?? {})) {
+        if (this.products.has(id)) continue;
+        // Produkt fehlt (z. B. Spielstand ohne Emittentendaten): Einsatz zurück
+        acc.cash += pos.qty * pos.avgCost;
+        delete acc.derivs[id];
+        g.markDirty(acc);
+      }
+    }
+  }
+
+  /** Zu Beginn eines Handelstags: Finanzierungsanpassung der Turbos, Knock-outs prüfen, neue Serien auflegen */
+  onNewDay() {
+    const g = this.g;
+    if (this.lastFin !== g.day) {
+      this.lastFin = g.day;
+      const dpy = Math.max(1, this.cfg.daysPerYear);
+      for (const p of this.products.values()) {
+        if (p.status !== 'active' || isWarrant(p.kind)) continue;
+        p.strike = r4(p.strike * (1 + this.finRate(p.kind) / dpy));
+      }
+      g.metaDirty = true;
+    }
+    this.#checkKnockouts(true);
+    this.issue();
+    this.#prune();
+  }
+
+  /** Nach der Schlussauktion: Verfall mit Barausgleich, realisierte Volatilität fortschreiben */
+  onClose() {
+    const g = this.g;
+    for (const p of [...this.products.values()]) {
+      if (p.status === 'active' && isWarrant(p.kind) && p.expDay <= g.day) this.#expire(p, this.closeOf(p.u));
+    }
+    for (const u of new Set([...WARRANT_UNDERLYINGS, ...TURBO_UNDERLYINGS])) {
+      const c = this.closeOf(u);
+      const st = this.vol[u];
+      if (!(c > 0)) continue;
+      if (st?.last > 0) {
+        const ret = Math.log(c / st.last);
+        st.v = 0.92 * st.v + 0.08 * ret * ret * Math.max(1, this.cfg.daysPerYear);
+        st.last = c;
+      } else this.vol[u] = { v: this.#baseVol(u) ** 2, last: c };
+    }
+    g.metaDirty = true;
+  }
+
+  tick() {
+    const g = this.g;
+    this.#checkKnockouts(false);
+    // verpasster Verfall (z. B. Server war zum Handelsschluss aus)
+    for (const p of this.products.values()) if (p.status === 'active' && isWarrant(p.kind) && p.expDay < g.day) this.#expire(p, this.closeOf(p.u));
+    if (g.tickCount % 30 === 0) this.issue({ warrants: false });
+  }
+
+  /** Tiefst-/Höchstkurs je Basiswert seit der letzten Prüfung (aus den Umsätzen) */
+  #range(u, since) {
+    const S = this.spot(u);
+    let lo = S, hi = S;
+    if (u !== IDX) {
+      for (const t of this.g.stocks.get(u)?.tape ?? []) {
+        if (t.ts <= since) break;
+        if (t.price < lo) lo = t.price;
+        if (t.price > hi) hi = t.price;
+      }
+    }
+    return { lo, hi };
+  }
+
+  #checkKnockouts(spotOnly) {
+    const now = this.g.clock.now();
+    const since = this.lastKoTs || now;
+    this.lastKoTs = now;
+    const ranges = new Map();
+    for (const p of [...this.products.values()]) {
+      if (p.status !== 'active' || isWarrant(p.kind)) continue;
+      if (!ranges.has(p.u)) ranges.set(p.u, spotOnly ? { lo: this.spot(p.u), hi: this.spot(p.u) } : this.#range(p.u, since));
+      const { lo, hi } = ranges.get(p.u);
+      if (p.kind === 'long' ? lo <= p.strike : hi >= p.strike) this.#knockout(p, p.kind === 'long' ? Math.min(lo, p.strike) : Math.max(hi, p.strike));
+    }
+  }
+
+  /** Einzelprodukt sofort prüfen (vor jeder Order) */
+  checkKo(p) {
+    if (p.status !== 'active' || isWarrant(p.kind)) return false;
+    const S = this.spot(p.u);
+    if (p.kind === 'long' ? S <= p.strike : S >= p.strike) { this.#knockout(p, S); return true; }
+    return false;
+  }
+
+  #prune() {
+    const g = this.g;
+    for (const [id, p] of this.products) {
+      if (p.status === 'active') continue;
+      if ((p.endDay ?? g.day) < g.day - 2) this.products.delete(id);
+    }
+  }
+
+  /** Inhaber eines Produkts (alle Konten) */
+  *#holders(id) {
+    for (const acc of this.g.allAccounts()) {
+      const pos = acc.derivs?.[id];
+      if (pos?.qty > 0) yield [acc, pos];
+    }
+  }
+
+  /** Position ausbuchen (Verfall, Knock-out, Saisonende); liefert die Gutschrift */
+  #bookOut(acc, p, px, kind) {
+    const g = this.g;
+    const pos = acc.derivs?.[p.id];
+    if (!pos?.qty) return 0;
+    const qty = pos.qty;
+    const realized = qty * (px - pos.avgCost);
+    acc.cash += qty * px;
+    acc.realized = (acc.realized ?? 0) + realized;
+    delete acc.derivs[p.id];
+    g.recordFill({ ts: g.clock.now(), owner: g.ownerOf(acc), account: acc.id, symbol: p.id, side: 'sell', qty, price: px, fee: 0, realized, kind });
+    g.markDirty(acc);
+    g.todo?.touch(g.ownerOf(acc));
+    return { qty, realized, amount: qty * px };
+  }
+
+  #knockout(p, at) {
+    const g = this.g;
+    p.status = 'ko';
+    p.endedAt = g.clock.now();
+    p.endDay = g.day;
+    p.koSpot = at;
+    p.settle = 0;
+    g.metaDirty = true;
+    for (const [acc] of [...this.#holders(p.id)]) {
+      const r = this.#bookOut(acc, p, 0, 'derivKO');
+      const owner = g.ownerOf(acc);
+      const pl = g.players.get(owner);
+      const where = acc.kind === 'fund' ? ' (Clan-Fonds)' : acc.owner ? ' (Battle-Depot)' : '';
+      const text = `${this.uName(p.u)} hat die Knock-out-Schwelle von ${fmt(p.strike)} berührt (${fmt(at)}). Deine ${r.qty} Stück verfallen wertlos – Verlust ${fmt(-r.realized)} €${where}.`;
+      g.notify(owner, { kind: 'deriv', title: `Knock-out: ${this.name(p)}`, text, action: { symbol: p.u === IDX ? INDEX_LIST[0] : p.u } });
+      g.sendTo(owner, { type: 'derivKO', id: p.id, name: this.name(p), u: p.u, strike: p.strike, spot: at, qty: r.qty, loss: -r.realized, account: acc.kind === 'fund' ? 'fund' : acc.owner ? 'battle' : 'main' });
+      if (pl) {
+        pl.derivHits = [...(pl.derivHits ?? []).filter((x) => x.day === g.day), { id: p.id, name: this.name(p), u: p.u, qty: r.qty, loss: -r.realized, day: g.day, kind: 'ko' }].slice(-10);
+        g.unlock(pl, 'lever_ko');
+      }
+    }
+  }
+
+  #expire(p, close) {
+    const g = this.g;
+    const unit = Math.max(0, p.kind === 'call' ? close - p.strike : p.strike - close);
+    const px = r4(unit * p.ratio);
+    p.status = 'expired';
+    p.endedAt = g.clock.now();
+    p.endDay = g.day;
+    p.settle = px;
+    p.settleSpot = close;
+    g.metaDirty = true;
+    for (const [acc] of [...this.#holders(p.id)]) {
+      const r = this.#bookOut(acc, p, px, 'derivExpiry');
+      const owner = g.ownerOf(acc);
+      const pl = g.players.get(owner);
+      const text = px > 0
+        ? `Barausgleich zum Schlusskurs ${fmt(close)}: ${fmt(px)} € je Schein, zusammen ${fmt(r.amount)} € gutgeschrieben (${r.realized >= 0 ? '+' : '−'}${fmt(Math.abs(r.realized))} €).`
+        : `Schlusskurs ${fmt(close)} – der Schein ist wertlos verfallen (Verlust ${fmt(-r.realized)} €).`;
+      g.notify(owner, { kind: 'deriv', title: `Fällig: ${this.name(p)}`, text });
+      g.sendTo(owner, { type: 'derivExpiry', id: p.id, name: this.name(p), qty: r.qty, price: px, amount: r.amount, realized: r.realized });
+      if (pl) pl.derivHits = [...(pl.derivHits ?? []).filter((x) => x.day === g.day), { id: p.id, name: this.name(p), u: p.u, qty: r.qty, pnl: r.realized, day: g.day, kind: 'expiry' }].slice(-10);
+    }
+  }
+
+  /** Saisonende: alle Hebelprodukte aller Konten zum Geldkurs ausbuchen */
+  liquidateAll(reason = 'season') {
+    for (const acc of this.g.allAccounts()) {
+      for (const id of Object.keys(acc.derivs ?? {})) {
+        const p = this.products.get(id);
+        if (!p) { delete acc.derivs[id]; continue; }
+        const q = this.quote(p);
+        this.#bookOut(acc, p, q.bid ?? 0, reason === 'season' ? 'derivSeason' : 'derivClose');
+      }
+    }
+  }
+
+  // ================================================================ Depot
+  /** Wert aller Hebelprodukte eines Kontos zum Geldkurs */
+  value(acc) {
+    let v = 0;
+    for (const [id, pos] of Object.entries(acc.derivs ?? {})) {
+      const p = this.products.get(id);
+      if (!p || !(pos.qty > 0)) continue;
+      v += pos.qty * (this.quote(p).bid ?? 0);
+    }
+    return v;
+  }
+
+  positions(acc) {
+    const out = [];
+    for (const [id, pos] of Object.entries(acc.derivs ?? {})) {
+      const p = this.products.get(id);
+      if (!p || !(pos.qty > 0)) continue;
+      const q = this.quote(p);
+      const v = this.view(p, q);
+      out.push({ ...v, qty: pos.qty, avgCost: pos.avgCost, value: pos.qty * q.bid, pnl: pos.qty * (q.bid - pos.avgCost), pnlPct: pos.avgCost > 0 ? (q.bid / pos.avgCost - 1) * 100 : 0, cost: pos.qty * pos.avgCost });
+    }
+    return out.sort((a, b) => b.value - a.value);
+  }
+
+  /** Produktliste für den Reiter „Hebelprodukte“ */
+  list(u, p = null) {
+    const g = this.g;
+    u = u === 'WIBO-10' ? IDX : u;
+    if (u !== IDX && !g.stocks.has(u)) throw new Error('Unbekannter Basiswert');
+    const held = p?.derivs ?? {};
+    const items = [...this.products.values()].filter((x) => x.u === u && x.status === 'active').map((x) => ({ ...this.view(x), held: held[x.id]?.qty ?? 0 }));
+    const kindOrder = { call: 0, put: 1, long: 2, short: 3 };
+    items.sort((a, b) => kindOrder[a.kind] - kindOrder[b.kind] || (a.expDay ?? 0) - (b.expDay ?? 0) || a.strike - b.strike);
+    const hasW = WARRANT_UNDERLYINGS.includes(u), hasT = TURBO_UNDERLYINGS.includes(u);
+    return {
+      u, uName: this.uName(u), uLabel: this.uLabel(u), spot: this.spot(u), sigma: this.sigma(u), rate: this.r(), issuer: ISSUER,
+      closed: hasW || hasT ? this.closedReason(u) : null, warrants: hasW, turbos: hasT, items,
+      indexLink: INDEX_SYMBOLS.has(u), tenors: this.tenors(), limits: { maxOrder: DERIV.maxOrder, maxPerUnderlying: DERIV.maxPerUnderlying },
+      ack: !!p?.derivAck, day: g.day,
+    };
+  }
+
+  detail(id, p = null) {
+    const x = this.products.get(String(id ?? ''));
+    if (!x) throw new Error('Unbekanntes Produkt');
+    if (x.status === 'active') this.checkKo(x);
+    return { ...this.view(x), held: p?.derivs?.[x.id]?.qty ?? 0, closed: x.status === 'active' ? this.closedReason(x.u) : 'Produkt ist nicht mehr handelbar' };
+  }
+
+  // ================================================================ Handel mit dem Emittenten
+  #rateCheck(p) {
+    const now = this.g.clock.now();
+    const st = this.rate.get(p.id) ?? { times: [], day: this.g.day, n: 0 };
+    if (st.day !== this.g.day) { st.day = this.g.day; st.n = 0; }
+    st.times = st.times.filter((t) => now - t < 60_000);
+    if (st.times.length >= DERIV.perMinute) throw new Error(`Höchstens ${DERIV.perMinute} Orders in Hebelprodukten pro Minute – bitte kurz warten`);
+    if (st.n >= DERIV.perDay) throw new Error(`Höchstens ${DERIV.perDay} Orders in Hebelprodukten pro Handelstag`);
+    st.times.push(now); st.n++;
+    this.rate.set(p.id, st);
+    if (this.rate.size > 5000) this.rate.clear();
+  }
+
+  /**
+   * Kauf oder Verkauf beim Emittenten – sofort oder gar nicht. o: { id, side, qty, account?, limit?, ack? }
+   * limit: schlechtester akzeptierter Preis (sonst gilt der aktuelle Geld- bzw. Briefkurs).
+   */
+  order(pl, o = {}) {
+    const g = this.g, cfg = this.cfg;
+    const acc = g.resolveAccount(pl, o.account);
+    if (acc.kind === 'fund') throw new Error('Im Clan-Fonds sind Hebelprodukte nicht erlaubt – Fondsgeld der Mitglieder soll nicht mit Totalverlustrisiko gehebelt werden');
+    const p = this.products.get(String(o.id ?? ''));
+    if (!p) throw new Error('Unbekanntes Produkt');
+    const side = o.side;
+    if (side !== 'buy' && side !== 'sell') throw new Error('Ungültige Seite');
+    const qty = Math.floor(Number(o.qty));
+    if (!(qty >= 1 && qty <= DERIV.maxQty)) throw new Error('Ungültige Stückzahl');
+    if (p.status === 'active') this.checkKo(p);
+    if (p.status !== 'active') throw new Error(p.status === 'ko' ? 'Knock-out: Der Turbo ist verfallen' : 'Dieses Produkt ist nicht mehr handelbar');
+    if (side === 'buy') {
+      if (acc.locked) throw new Error('Depot gesperrt: Eigenkapital ist negativ – nur das Abbauen von Positionen ist erlaubt');
+      if (acc.rules?.symbols && !acc.rules.symbols.includes(p.u)) throw new Error(`Im Battle nur erlaubt: ${acc.rules.symbols.join(', ')}`);
+      if (acc.rules?.noShort && (p.kind === 'put' || p.kind === 'short')) throw new Error('In diesem Battle-Modus sind nur steigende Wetten erlaubt (Call, Turbo Long)');
+    }
+    const why = this.closedReason(p.u);
+    if (why) throw new Error(why);
+    const q = this.quote(p);
+    const owned = acc.derivs?.[p.id]?.qty ?? 0;
+    let px;
+    if (side === 'buy') {
+      if (!isWarrant(p.kind) && q.dist < DERIV.minKoDist) throw new Error('Zu nah an der Knock-out-Schwelle – der Emittent nimmt nur noch Verkäufe an');
+      px = q.ask;
+      if (!(px > 0)) throw new Error('Der Emittent stellt gerade keinen Briefkurs');
+    } else {
+      if (qty > owned) throw new Error(owned ? `Du hast nur ${owned} Stück – Leerverkauf von Hebelprodukten ist nicht möglich` : 'Nicht im Depot – Leerverkauf von Hebelprodukten ist nicht möglich');
+      px = q.bid;
+      if (!(px > 0)) throw new Error('Der Schein ist praktisch wertlos – der Emittent stellt keinen Geldkurs (Ausbuchung bei Fälligkeit)');
+    }
+    if (o.limit !== undefined && o.limit !== null && o.limit !== '') {
+      const lim = Number(o.limit);
+      if (!(lim > 0)) throw new Error('Ungültiges Limit');
+      if (side === 'buy' ? px > lim + 1e-9 : px < lim - 1e-9) throw new Error(`Der Kurs hat sich bewegt: Der Emittent ${side === 'buy' ? 'verkauft' : 'kauft'} jetzt zu ${fmt3(px)} € – dein Limit ${fmt3(lim)} € wird nicht erreicht`);
+    }
+    const notional = qty * px;
+    if (side === 'buy' && notional > DERIV.maxOrder) throw new Error(`Höchstens ${fmt(DERIV.maxOrder)} € je Order – bei ${fmt3(px)} € also ${Math.floor(DERIV.maxOrder / px)} Stück`);
+    const fee = notional * cfg.feeRate + cfg.fixedFee;
+    if (side === 'buy') {
+      if (notional + fee > g.freeCash(acc) + 1e-6) throw new Error('Nicht genug Kaufkraft');
+      const inU = Object.entries(acc.derivs ?? {}).reduce((a, [id, x]) => a + (this.products.get(id)?.u === p.u ? x.qty * x.avgCost : 0), 0);
+      if (inU + notional > DERIV.maxPerUnderlying) throw new Error(`Höchstens ${fmt(DERIV.maxPerUnderlying)} € Einsatz in Hebelprodukten je Basiswert und Depot (bisher ${fmt(inU)} €)`);
+      const owner = g.players.get(g.ownerOf(acc));
+      if (owner && !owner.derivAck) {
+        if (o.ack !== true) { const e = new Error(`Bitte bestätige zuerst den Risikohinweis: ${RISK_TEXT}`); e.needAck = true; throw e; }
+        owner.derivAck = true;
+        g.markDirty(owner);
+      }
+    } else if (notional - fee < 0) throw new Error('Der Erlös deckt die Gebühr nicht');
+    this.#rateCheck(pl);
+    // Buchung (Hebelprodukte liegen getrennt von Aktienpositionen in acc.derivs)
+    acc.derivs ??= {};
+    const avgBefore = acc.derivs[p.id]?.avgCost ?? 0;
+    const book = { positions: acc.derivs, cash: acc.cash, fees: acc.fees, realized: acc.realized, trades: acc.trades };
+    const gross = applyFill(book, p.id, side === 'buy' ? qty : -qty, px, fee);
+    Object.assign(acc, { cash: book.cash, fees: book.fees, realized: book.realized, trades: book.trades });
+    if (acc.derivs[p.id]) acc.derivs[p.id].ts ??= g.clock.now();
+    const realized = gross !== 0 ? gross - fee : 0;
+    const owner = g.ownerOf(acc);
+    g.recordFill({ ts: g.clock.now(), owner, account: acc.id, symbol: p.id, side, qty, price: px, fee, realized, kind: 'deriv' });
+    g.markDirty(acc);
+    g.todo?.touch(owner);
+    const pp = g.players.get(owner);
+    if (pp) {
+      g.prog.event(pp, 'trade');
+      if (side === 'buy') g.unlock(pp, 'lever_first');
+      if (side === 'sell' && avgBefore > 0 && px >= 2 * avgBefore) g.unlock(pp, 'lever_double');
+    }
+    return { id: `d${g.clock.now().toString(36)}`, product: p.id, name: this.name(p), side, qty, price: px, fee, realized, status: 'filled', notional };
+  }
+}
+const fmt3 = (x) => x.toLocaleString('de-DE', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+
+// ================================================================ „Mein Tag“
+registerTodo('derivs', (g, p, ctx) => {
+  const d = g.derivs;
+  if (!d) return [];
+  const out = [];
+  const accounts = [p, ...[...g.battleAccounts.values()].filter((a) => a.owner === p.id)];
+  for (const acc of accounts) {
+    const where = acc === p ? '' : ' (Battle-Depot)';
+    for (const [id, pos] of Object.entries(acc.derivs ?? {})) {
+      const x = d.products.get(id);
+      if (!x || x.status !== 'active' || !(pos.qty > 0)) continue;
+      const target = { view: 'handeln', symbol: x.u === IDX ? INDEX_LIST[0] : x.u, stab: 'derivs', deriv: x.id };
+      if (isWarrant(x.kind)) {
+        const k = x.expDay - g.day;
+        if (k <= 0) {
+          out.push({ id: `dexp-${id}`, group: 'today', icon: 'hourglass', title: `${d.name(x)} wird heute fällig${where}`,
+            detail: `${pos.qty} Stück – Barausgleich zum Schlusskurs von ${d.uName(x.u)}. Bis zur Schlussauktion kannst du noch verkaufen.`, deadline: ctx.closeAt, target });
+        } else if (k === 1) {
+          out.push({ id: `dexp-${id}`, group: 'watch', icon: 'hourglass', title: `${d.name(x)} wird morgen fällig${where}`,
+            detail: `${pos.qty} Stück – der Zeitwert schmilzt jetzt am schnellsten.`, deadline: ctx.dayStart(1), target });
+        }
+      } else {
+        const q = d.quote(x);
+        if (q.dist < DERIV.koNear) {
+          out.push({ id: `dko-${id}`, group: 'urgent', icon: 'warn', title: `Knock-out nah: ${d.name(x)}${where}`,
+            detail: `${d.uName(x.u)} steht nur noch ${fmt(q.dist * 100)} % von der Schwelle ${fmt(x.strike)} entfernt – bei Berührung verfällt der Turbo wertlos.`, target });
+        }
+      }
+    }
+  }
+  for (const h of (p.derivHits ?? []).filter((x) => x.day === g.day)) {
+    out.push(h.kind === 'ko'
+      ? { id: `dhit-${h.id}`, group: 'watch', icon: 'flame', title: `Knock-out: ${h.name}`, detail: `${h.qty} Stück wertlos verfallen (−${fmt(h.loss)} €).`, target: { view: 'depot' } }
+      : { id: `dhit-${h.id}`, group: 'watch', icon: 'doc', title: `Fällig: ${h.name}`, detail: `${h.qty} Stück abgerechnet (${h.pnl >= 0 ? '+' : '−'}${fmt(Math.abs(h.pnl))} €).`, target: { view: 'depot' } });
+  }
+  return out;
+});
