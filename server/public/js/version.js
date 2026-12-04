@@ -6,6 +6,7 @@
 import { api, on } from './net.js';
 import { openModal, toast } from './ui.js';
 import { esc } from './util.js';
+import { supportButton, supportNote } from './support.js';
 
 const SEEN_KEY = 'wibo.seenVersion';
 let loaded = null;      // Build, mit dem diese Seite geladen wurde
@@ -30,6 +31,7 @@ export async function showChangelog({ since = null, title = 'Was ist neu?' } = {
   const newer = (ver) => since && cmp(ver, since) > 0;
   const html = `<h2>${esc(title)}</h2>
     <p class="muted small">Du spielst WiBoSim <b>${esc(v.version)}</b>${v.build && v.build !== 'dev' ? ` · Build ${esc(v.build)}` : ''}${v.builtAt ? ` · gebaut ${esc(new Date(v.builtAt).toLocaleString('de-DE'))}` : ''}.</p>
+    ${supportNote()}
     <div class="changelog">${data.changelog.map((e) => `<section class="cl-entry${newer(e.version) ? ' cl-new' : ''}">
       <h3 class="h4">Version ${esc(e.version)} <span class="muted small">· ${dateDe(e.date)}</span>${newer(e.version) ? ' <span class="chip new">neu für dich</span>' : ''}</h3>
       <p class="cl-title">${esc(e.title)}</p>
@@ -48,7 +50,7 @@ function cmp(a, b) {
 /** Versionsknopf in ein Element einsetzen (z. B. unten im Menü) */
 export function mountVersion(el) {
   if (!el) return;
-  el.innerHTML = `<button type="button" class="ver-btn" data-act="changelog" title="Änderungsprotokoll anzeigen">${current ? `v${esc(current.version)}` : 'Version'}</button>`;
+  el.innerHTML = `${supportButton('Unterstützen')}<button type="button" class="ver-btn" data-act="changelog" title="Änderungsprotokoll anzeigen">${current ? `v${esc(current.version)}` : 'Version'}</button>`;
 }
 function refreshButtons() { for (const b of document.querySelectorAll('.ver-btn')) b.textContent = current ? `v${current.version}` : 'Version'; }
 

@@ -17,6 +17,7 @@ import { initAccount, openAuth, openSettings, setNovice } from './js/account.js'
 import { startTour } from './js/tutorial.js';
 import { initTheme, setTheme } from './js/theme.js';
 import { initVersion, mountVersion } from './js/version.js';
+import { supportTile } from './js/support.js';
 import { initToday, showToday, paintCounts } from './js/today.js';
 import { initBug } from './js/bug.js';
 import { initHuman, announceClient } from './js/human.js';
@@ -69,6 +70,7 @@ function renderMore() {
     : '<button type="button" class="more-item" data-act="login"><span aria-hidden="true">🔑</span>Anmelden / Registrieren</button>'}
     <button type="button" class="more-item" data-act="bug"><span aria-hidden="true">🐞</span>Fehler melden</button>
     <button type="button" class="more-item" data-act="changelog"><span aria-hidden="true">🆕</span>Was ist neu?${S.version?.version ? ` <small class="muted">v${esc(S.version.version)}</small>` : ''}</button>
+    ${supportTile()}
   </div></div>`;
   paintCounts();
 }

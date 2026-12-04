@@ -3,6 +3,14 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.21.2', date: '2026-12-04', title: 'Spielmonat nach Kalender, Projekt unterstützen',
+    items: [
+      { type: 'fix', text: 'Im Echtzeitbetrieb folgt der Spielmonat (Heizsaison, Gasspeicher, Saisonaufschlag beim Gas) jetzt dem echten Kalender – im Dezember steht dort Dezember statt April. Nur im Turbo-Modus läuft das Jahr weiter im Zeitraffer über die Handelstage.' },
+      { type: 'neu', text: 'Projekt unterstützen: Wer mag, kann WiBoSim einen Kaffee spendieren – Knopf oben rechts in der Leiste, Kachel unter „Mehr“ und Hinweis bei „Was ist neu?“. Freiwillig und ohne Vorteile im Spiel.' },
+      { type: 'fix', text: 'Die Gestaltung von „Freunde einladen“ fehlte auf Desktop und Tablet (eine nicht geschlossene Klammer im Stylesheet) – jetzt überall vollständig.' },
+    ],
+  },
+  {
     version: '0.21.1', date: '2026-12-04', title: 'Limit leichter setzen',
     items: [
       { type: 'besser', text: 'Bei Limit- und Stop-Limit-Orders steht unter dem Eingabefeld die erlaubte Spanne („erlaubt 114,01 – 170,99 €“, höchstens ±20 % vom Kurs).' },

@@ -56,8 +56,9 @@ export const FOREIGN_RATE = 3.5;     // Zinsniveau im Ausland (langfristiger Mit
 const CURVE_POINTS = [0.25, 1, 2, 3, 5, 7, 10, 20, 30];
 
 // ---------------------------------------------------------------- Erdgas: Heizsaison und Gasspeicher
-// Das Spieljahr (daysPerYear Handelstage) hat Jahreszeiten. Spieltag 1 liegt Anfang April: Die Speicher sind nach dem
-// Winter fast leer und werden über den Sommer gefüllt, im Winter wieder geleert.
+// Das Spieljahr hat Jahreszeiten. In Echtzeit (auch Hybrid) folgt es dem Kalender des Servers in der Spiel-Zeitzone.
+// Im Turbo-Modus läuft es über die Handelstage (daysPerYear je Jahr); Spieltag 1 liegt dann Anfang April. Die Speicher
+// sind nach dem Winter fast leer, werden über den Sommer gefüllt und im Winter wieder geleert.
 const GAS_PHASE0 = 0.25;
 export const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 const TAU = 2 * Math.PI;
@@ -65,6 +66,13 @@ const TAU = 2 * Math.PI;
 export function yearPhase(day, daysPerYear) {
   const y = Math.max(1, daysPerYear);
   return ((((day - 1) % y) + y) % y / y + GAS_PHASE0) % 1;
+}
+/** Stelle im Kalenderjahr für einen Zeitpunkt (Datum in der Zeitzone tz); der Monat ergibt sich exakt als floor(phase × 12) */
+export function calendarPhase(ts, tz) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: 'numeric', day: 'numeric' })
+    .formatToParts(new Date(ts)).filter((x) => x.type !== 'literal').map((x) => [x.type, Number(x.value)]));
+  const days = new Date(Date.UTC(p.year, p.month, 0)).getUTCDate();
+  return (p.month - 1 + (p.day - 0.5) / days) / 12;
 }
 /** Saisonaufschlag auf den Gaspreis (log.): Höchststand Mitte Januar (≈ +15 %), Tiefststand Mitte Juli (≈ −13 %) */
 export function gasSeason(phase) { return 0.14 * Math.cos(TAU * (phase - 0.04)); }
@@ -243,7 +251,10 @@ export class Assets {
   /** Zustand des Gasmarkts (im Makrozustand gespeichert; ältere Spielstände bekommen ihn beim ersten Zugriff) */
   gasState() { return (this.g.macro.gas ??= { gap: 0, day: this.g.day, history: [] }); }
   /** Stelle im Spieljahr, für die der Gaspreis zuletzt bewertet wurde */
-  gasPhase() { return yearPhase(this.gasState().day, this.cfg.daysPerYear); }
+  gasPhase() {
+    const clock = this.g.clock;
+    return clock && !clock.turbo ? calendarPhase(clock.now(), this.cfg.timezone || 'Europe/Berlin') : yearPhase(this.gasState().day, this.cfg.daysPerYear);
+  }
   /** Füllstand der Gasspeicher (0…1) */
   storage() { return clamp(storageNorm(this.gasPhase()) + this.gasState().gap, 0.02, 1); }
   /** Saison- und Speicheranteil des Gaspreises (log.) */

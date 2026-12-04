@@ -1,5 +1,7 @@
 # WiBoSim – Wirtschafts- & Börsensimulation
 
+[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-support-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/zquu1xu570)
+
 Ein Multiplayer-Browserspiel: alle Spieler handeln an **einer gemeinsamen Börse mit echtem Orderbuch**.
 Kurse entstehen aus Angebot und Nachfrage und werden von **echten Wirtschaftsnachrichten (RSS)**, einer
 **Zentralbank**, **Quartalszahlen** und **Gesetzen, über die die Spieler abstimmen**, bewegt.
@@ -363,3 +365,9 @@ Dockerfile, docker-compose.yml, Caddyfile
 ```
 
 Alle Unternehmen und Institutionen im Spiel sind frei erfunden. Kein echtes Geld, keine Anlageberatung.
+
+## Unterstützen
+
+WiBoSim ist kostenlos und werbefrei. Wer das Projekt unterstützen möchte, kann einen Kaffee spendieren:
+
+[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-support-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/zquu1xu570)

@@ -1103,6 +1103,7 @@ tr.ord-pending.err td { opacity: 1; font-style: normal; background: color-mix(in
   .td-head { font-size: 14px; }
   .td-item { grid-template-columns: 24px minmax(0, 1fr); padding: 10px; }
   .td-acts { grid-column: 2; justify-content: flex-start; }
+}
 
 /* ---------------------------------------------------------------- Freunde einladen */
 .col-stack { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
@@ -1132,3 +1133,19 @@ b.code, .code { font-family: var(--mono); letter-spacing: 1.5px; }
   .invite-link { flex-direction: column; }
   .invite-actions .btn { flex: 1 1 calc(50% - 6px); }
 }
+
+/* ---------- Projekt unterstützen (Buy me a coffee) ---------- */
+.coffee-ico { width: 18px; height: 18px; flex: none; }
+.bmc-btn { display: inline-flex; align-items: center; gap: 6px; background: #ffdd00; color: #1a1a1a; border-radius: 999px; padding: 5px 12px 5px 9px; font-size: 13px; font-weight: 700; text-decoration: none; white-space: nowrap; line-height: 1.2; box-shadow: 0 1px 0 rgba(0,0,0,.15); transition: transform .12s, box-shadow .12s; }
+.bmc-btn:hover, .bmc-btn:focus-visible { transform: translateY(-1px); box-shadow: 0 3px 10px rgba(255,221,0,.35); color: #1a1a1a; text-decoration: none; }
+.nav-ver .bmc-btn { margin-right: 4px; }
+.bmc-tile { color: var(--text); text-decoration: none; border-color: rgba(255,221,0,.55); }
+.bmc-tile .coffee-ico { width: 26px; height: 26px; color: #e6c200; }
+.bmc-tile small { font-weight: 400; }
+.bmc-note { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; align-items: start; border: 1px solid rgba(255,221,0,.55); background: rgba(255,221,0,.08); border-radius: var(--radius); padding: 12px 14px; margin: 8px 0 14px; }
+.bmc-note p { margin: 0; font-size: 14px; }
+.bmc-note .bmc-btn { grid-column: 2; justify-self: start; }
+.bmc-note-ico { color: #e6c200; }
+.bmc-note-ico .coffee-ico { width: 30px; height: 30px; }
+@media (max-width: 1379px) { .nav-ver .bmc-btn span { display: none; } .nav-ver .bmc-btn { padding: 5px 8px; } }
+@media (max-width: 1119px) { .nav-ver .bmc-btn { display: none; } }

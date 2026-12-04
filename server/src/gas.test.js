@@ -294,3 +294,19 @@ test('Alter Spielstand ohne Erdgas: GAS wird sauber ergänzt, Gasmarkt angelegt,
   assert.ok(g2.store.load().meta.stocks.GAS, 'GAS im Spielstand');
   assert.ok(g2.store.load().meta.macro.gas, 'Gasspeicher im Spielstand');
 });
+
+test('Erdgas: in Echtzeit folgt der Spielmonat dem Kalender', async () => {
+  const { calendarPhase, MONTHS: M } = await import('./assets.js');
+  const month = (iso) => M[Math.floor(calendarPhase(Date.parse(iso), 'Europe/Berlin') * 12)];
+  assert.equal(month('2026-12-04T10:00:00Z'), 'Dezember');
+  assert.equal(month('2026-04-01T08:00:00Z'), 'April');
+  assert.equal(month('2026-01-01T00:30:00+01:00'), 'Januar');
+  assert.equal(month('2026-12-31T23:30:00Z'), 'Januar', 'Zeitzone Berlin: schon 1. Januar');
+  assert.equal(month('2026-02-28T12:00:00Z'), 'Februar');
+  const g = { macro: {}, day: 5, clock: { turbo: false, now: () => Date.parse('2026-12-04T10:00:00Z') } };
+  const a = new (await import('./assets.js')).Assets(g);
+  Object.defineProperty(a, 'cfg', { value: { timezone: 'Europe/Berlin', daysPerYear: 250 } });
+  const info = a.gasInfo(0);
+  assert.equal(info.month, 'Dezember');
+  assert.equal(info.heating, true);
+});

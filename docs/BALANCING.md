@@ -690,8 +690,9 @@ bei −0,54 … −0,91, nachher bei −0,53 … +0,58 (Mittel ≈ −0,1).
 Preistreiber in `assets.js`:
 
 - **Saison:** Aufschlag `0,14 · cos(2π(Phase − 0,04))` im Logarithmus. Höchststand ist Mitte Januar, Tiefststand
-  Mitte Juli. Die Phase kommt aus dem Spieltag: `daysPerYear` Handelstage sind ein Spieljahr, Spieltag 1 liegt
-  Anfang April.
+  Mitte Juli. In Echtzeit und Hybrid kommt die Phase aus dem Kalenderdatum in der Spiel-Zeitzone (`calendarPhase`),
+  der Monat ist exakt `floor(Phase · 12)`. Im Turbo-Modus kommt sie aus dem Spieltag: `daysPerYear` Handelstage sind
+  ein Spieljahr, Spieltag 1 liegt Anfang April.
 - **Gasspeicher:** Der Füllstand ist der übliche Füllstand je Jahreszeit plus eine Abweichung `gap`. Üblich sind
   ≈ 34 % im April (Tief) und ≈ 90 % im Oktober (Hoch).
   - Die Abweichung folgt einem Ornstein-Uhlenbeck-Prozess mit einer Halbwertszeit von ¼ Spieljahr.
