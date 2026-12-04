@@ -100,7 +100,7 @@ const MAIL_PRESETS = {
 function fieldHtml(section, key, meta, value) {
   const id = `s-${section}-${key}`;
   const range = [meta.min !== null ? `min. ${num(meta.min, meta.min % 1 ? 4 : 0)}` : '', meta.max !== null ? `max. ${num(meta.max, meta.max % 1 ? 4 : 0)}` : ''].filter(Boolean).join(' · ');
-  const hint = [meta.unit ? `Einheit: ${meta.unit}` : '', range, meta.unit === 'Anteil' || meta.unit === 'Anteil Depot' ? `= ${num(Number(value) * 100, 2)} %` : ''].filter(Boolean).join(' · ');
+  const hint = [meta.unit ? `Einheit: ${meta.unit}` : '', range, meta.unit === 'Anteil' || meta.unit === 'Anteil Depot' ? `= ${num(Number(value) * 100, 2)}\u00a0%` : ''].filter(Boolean).join(' · ');
   const data = `data-sec="${section}" data-key="${esc(key)}" data-type="${esc(meta.type)}"`;
   let input;
   if (meta.type === 'boolean') {
@@ -115,7 +115,9 @@ function fieldHtml(section, key, meta, value) {
     input = `<input id="${id}" type="${meta.secret ? 'password' : 'text'}" ${data} value="${esc(value ?? '')}" autocomplete="off">`;
   }
   const extra = key === 'timeMode' && section === 'game' ? `<div class="presets" id="presetHint"></div>` : '';
-  return `<div class="set-row"><label for="${id}">${esc(meta.label)}${hint ? `<small>${esc(hint)}</small>` : ''}${extra}</label>${input}</div>`;
+  // Textfelder und Auswahllisten bekommen die volle Breite (Beschriftung darüber), Zahlen, Uhrzeiten und Schalter stehen daneben
+  const kind = meta.type === 'boolean' ? 'set-bool' : (meta.type === 'number' || meta.unit === 'Uhrzeit') && !meta.enum ? 'set-num' : 'set-stack';
+  return `<div class="set-row ${kind}"><label for="${id}">${esc(meta.label)}${hint ? `<small>${esc(hint)}</small>` : ''}${extra}</label>${input}</div>`;
 }
 
 function settingsHtml() {
@@ -131,7 +133,7 @@ function settingsHtml() {
       out.push(`<div class="card"><h2 class="card-h">${esc(g)} <span class="muted small">${esc(SECTIONS[section] ?? section)}</span></h2><div class="body">
         ${list.map(([k, meta]) => fieldHtml(section, k, meta, set.values[section][k])).join('')}
         ${section === 'smtp' && g === 'E-Mail' ? `<div class="presets" style="margin-top:10px">Vorlage: ${Object.keys(MAIL_PRESETS).map((k) => `<button type="button" class="btn ghost small" data-a="mailPreset" data-k="${esc(k)}">${esc(k)}</button>`).join(' ')}
-          <small class="block muted">Füllt Server, Port und Verschlüsselung aus. Benutzer, Passwort eintragen, dann speichern und testen.</small></div><div class="inline-form" style="margin-top:10px"><label class="sr" for="testTo">Test-Empfänger</label><input id="testTo" type="email" placeholder="Test-Empfänger (leer = eigene Adresse)"><button type="button" class="btn ghost" data-a="testmail">Testmail senden</button></div>
+          <small class="block muted">Füllt Server, Port und Verschlüsselung aus. Benutzer, Passwort eintragen, dann speichern und testen.</small></div><div class="inline-form" style="margin-top:10px"><label class="sr" for="testTo">Test-Empfänger</label><input id="testTo" type="email" placeholder="Empfänger (leer = eigene Adresse)"><button type="button" class="btn ghost" data-a="testmail">Testmail senden</button></div>
           <p class="small" style="margin-top:8px">Beispiel an dich: <button type="button" class="btn ghost small" data-a="testmail" data-kind="morning">Morgenbriefing</button> <button type="button" class="btn ghost small" data-a="testmail" data-kind="daily">Tagesbericht</button></p>` : ''}
       </div></div>`);
     }
