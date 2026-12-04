@@ -22,6 +22,13 @@ export class Battles {
     this.queue = new Map(); // pid -> { ts, mode, durationMin, elo }
     this.spectators = new Map(); // battleId -> Set<pid>
     this.endHooks = [];          // (bt) => void – nach Ende, Annullierung oder Abbruch (z. B. Turniere)
+    // Reparatur: Bis 0.16.0 galt jeder von der Bot-Erkennung erfasste Mensch (p.bot = deren Zustand) als Index-Bot.
+    // Solche laufenden Battles haben kein Depot für Spieler B und falsche Startwerte → annullieren.
+    for (const bt of this.list) {
+      if (!bt.bot || bt.b === BOT_ID) continue;
+      bt.bot = false;
+      if (bt.status === 'running') Object.assign(bt, { status: 'annulled', winner: null, aReturn: 0, bReturn: 0, reason: 'Technischer Fehler beim Start – Battle annulliert, bitte neu starten' });
+    }
     // Battle-Depots ohne laufendes Battle (z. B. Absturz zwischen Depot- und Metadaten-Speicherung) entfernen,
     // bevor die Orders wiederhergestellt werden – sonst lägen herrenlose Orders im Buch
     const live = new Set(this.list.filter((b) => b.status === 'running').flatMap((b) => [b.aAcc, b.bAcc]).filter(Boolean));
@@ -129,22 +136,23 @@ export class Battles {
     const g = this.g;
     if (!isBattleMode(mode)) throw new Error('Ungültiger Battle-Modus');
     if (!a || !b) throw new Error('Spieler nicht gefunden');
-    if (this.active(a.id) || (!b.bot && this.active(b.id))) throw new Error('Ein Spieler ist bereits in einem Battle');
+    const vsBot = b.id === BOT_ID;   // nicht p.bot – das ist der Zustand der Bot-Erkennung
+    if (this.active(a.id) || (!vsBot && this.active(b.id))) throw new Error('Ein Spieler ist bereits in einem Battle');
     const now = Date.now();
     const bt = {
       id: uid(5), a: a.id, b: b.id, aName: a.name, bName: b.name, mode, modeName: BATTLE_MODES[mode].name,
-      startedAt: now, endsAt: now + durationMin * 60_000, durationMin, status: 'running', bot: !!b.bot, series: [], ...meta,
+      startedAt: now, endsAt: now + durationMin * 60_000, durationMin, status: 'running', bot: vsBot, series: [], ...meta,
     };
-    if (b.bot) { bt.botIndex = g.index().value; bt.botBeta = +(0.9 + Math.random() * 0.2).toFixed(2); }
+    if (vsBot) { bt.botIndex = g.index().value; bt.botBeta = +(0.9 + Math.random() * 0.2).toFixed(2); }
     if (mode === 'classic') {
       bt.aStart = g.equity(a);
-      bt.bStart = b.bot ? 1 : g.equity(b);
+      bt.bStart = vsBot ? 1 : g.equity(b);
     } else {
       const rules = {};
       if (mode === 'longonly') rules.noShort = true;
       if (mode === 'picks') rules.symbols = [...g.stocks.values()].filter((s) => s.kind === 'stock').map((s) => s.symbol).sort(() => Math.random() - 0.5).slice(0, 3);
       for (const [pl, key] of [[a, 'aAcc'], [b, 'bAcc']]) {
-        if (pl.bot) continue;
+        if (pl.id === BOT_ID) continue;
         const acc = {
           id: `b:${bt.id}:${pl.id}`, owner: pl.id, battleId: bt.id, name: `${pl.name} (Battle)`,
           cash: g.cfg.battleCash, startCash: g.cfg.battleCash, positions: {}, realized: 0, fees: 0, trades: 0, rules,
@@ -154,7 +162,7 @@ export class Battles {
         bt[key] = acc.id;
       }
       bt.aStart = g.cfg.battleCash;
-      bt.bStart = b.bot ? 1 : g.cfg.battleCash;   // Index-Bot rechnet relativ (Start = 1)
+      bt.bStart = vsBot ? 1 : g.cfg.battleCash;   // Index-Bot rechnet relativ (Start = 1)
       bt.rules = rules;
     }
     this.list.unshift(bt);
@@ -164,7 +172,7 @@ export class Battles {
     g.log('battle', `Battle gestartet: ${a.name} vs. ${b.name} (${bt.modeName}, ${durationMin} Min.)${bt.tournament ? ` – ${bt.tournament.name}` : ''}`);
     for (const id of [a.id, b.id]) g.sendTo(id, { type: 'battle', battle: this.view(bt) });
     g.prog.event(a, 'battle_play');
-    if (!b.bot) g.prog.event(b, 'battle_play');
+    if (!vsBot) g.prog.event(b, 'battle_play');
     return bt;
   }
 

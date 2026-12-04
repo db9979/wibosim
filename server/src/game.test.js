@@ -244,6 +244,27 @@ test('Schnell-Battle gegen den Index-Bot', async () => {
   assert.equal(bt.status, 'done');
 });
 
+test('Battle zwischen Menschen: Zustand der Bot-Erkennung macht niemanden zum Index-Bot', async () => {
+  const ctx = setup();
+  const { g } = ctx;
+  const a = await player(g, 'Erste');
+  const b = await player(g, 'Zweite');
+  b.bot = { score: 0, signals: {}, level: 'ok', since: 0, notifiedAt: 0, checks: 0 };   // wie von der Bot-Erkennung angelegt
+  toContinuous(ctx);
+  const bt = g.bat.start(a, b, 'arena', 5);
+  assert.equal(bt.bot, false);
+  assert.ok(bt.bAcc, 'Battle-Depot für Spieler B');
+  assert.equal(bt.bStart, g.cfg.battleCash);
+  const v = g.bat.view(bt);
+  assert.ok(Math.abs(v.bReturn) < 1, `Rendite B plausibel: ${v.bReturn}`);
+  // alter Spielstand mit falsch markiertem Battle wird beim Laden annulliert
+  const { Battles } = await import('./battles.js');
+  const broken = { ...structuredClone(bt), id: 'kaputt', bot: true, bStart: 1, bAcc: undefined };
+  const again = new Battles(g, { list: [broken] });
+  assert.equal(again.list[0].status, 'annulled');
+  assert.equal(again.list[0].bot, false);
+});
+
 test('Aufsicht: Geschäft weit abseits des Marktes zwischen zwei Spielern', async () => {
   const ctx = setup();
   const { g } = ctx;

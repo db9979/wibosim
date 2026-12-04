@@ -34,7 +34,7 @@ function leagueHtml() {
   if (!l) return '<p class="muted">Lade …</p>';
   const n = l.table.length;
   return `<div class="tiers" aria-label="Ligastufen">${l.tiers.map((t, i) => `<span class="tier ${i === l.tierIndex ? 'on' : ''} t${i}">${esc(t)}</span>`).join('<span aria-hidden="true">›</span>')}</div>
-    <p>Du spielst in <b>${esc(l.tier)}</b>, Gruppe ${int(l.group)}. Am Saisonende steigen die besten ${int(l.promote)} auf${l.relegate ? `, die letzten ${int(l.relegate)} ab` : ''}.</p>
+    <p>Du spielst in <b>${esc(l.tier)}</b>, Gruppe ${int(l.group)}. ${l.promote || l.relegate ? `Am Saisonende ${[l.promote ? `steigen die besten ${int(l.promote)} auf` : '', l.relegate ? `${l.promote ? '' : 'steigen '}die letzten ${int(l.relegate)} ab` : ''].filter(Boolean).join(', ')}.` : 'Auf- und Abstieg gibt es ab sechs Spielern in der Gruppe.'}</p>
     <div class="scroll-x"><table class="league"><thead><tr><th class="num">#</th><th>Spieler</th><th class="num">Rendite</th><th class="num">Trades</th><th class="num">Level</th></tr></thead><tbody>
     ${l.table.map((r) => { const zone = r.pos <= l.promote ? 'promo' : r.pos > n - l.relegate ? 'releg' : ''; return `<tr class="${zone} ${r.me ? 'me' : ''}"><td class="num">${int(r.pos)}${zone === 'promo' ? ' <span class="up" title="Aufstiegszone">▲</span>' : zone === 'releg' ? ' <span class="down" title="Abstiegszone">▼</span>' : ''}</td><td>${player(r.name)}${r.me ? ' <span class="chip">du</span>' : ''}</td><td class="num">${chg(r.returnPct)}</td><td class="num">${int(r.trades)}</td><td class="num">${int(r.level)}</td></tr>`; }).join('')}</tbody></table></div>
     <p class="muted small"><span class="up">▲</span> Aufstiegszone · <span class="down">▼</span> Abstiegszone (ab 6 Spielern in der Gruppe)</p>`;
