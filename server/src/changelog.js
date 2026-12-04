@@ -3,6 +3,15 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.24.4', date: '2026-12-04', title: 'Admin-Menü neu geordnet',
+    items: [
+      { type: 'besser', text: 'Admin → Einstellungen: statt einer langen Kachelwand gibt es jetzt links acht Themen (Zeit & Handelszeiten, Markt & Handel, Politik & Wirtschaft, Spieler & Gemeinschaft, Rivalen, Aufsicht & Sicherheit, Nachrichten & KI, E-Mail), rechts nur die Einstellungen des gewählten Themas in einer gut lesbaren Spalte. Auf dem Handy liegen die Themen als wischbare Leiste oben.' },
+      { type: 'neu', text: 'Suchfeld in den Einstellungen: findet passende Felder in allen Themen. Ungespeicherte Änderungen werden je Thema mit einer Zahl markiert; die Speichern-Leiste zeigt nur noch die Anzahl (Details beim Darüberfahren).' },
+      { type: 'besser', text: 'Admin → Spielsteuerung ist in Reiter aufgeteilt: Ereignisse & Meldungen, Wirtschaft & Politik, Rivalen, Turniere. Der zuletzt gewählte Reiter bleibt erhalten.' },
+      { type: 'besser', text: 'Hinweise wie „Einstellungen → E-Mail“ oder „Einstellungen → Rivalen“ sind jetzt Links und springen direkt zum passenden Thema. Die Admin-Navigation ist auf dem Handy eine wischbare Zeile statt drei Zeilen.' },
+    ],
+  },
+  {
     version: '0.24.3', date: '2026-12-04', title: 'Admin: Sprachmodell aus Liste wählen',
     items: [
       { type: 'neu', text: 'Admin → Einstellungen → KI-Auswertung: „Modelle abfragen“ holt die verfügbaren Modelle direkt vom eingetragenen Server (Ollama oder OpenAI-kompatibel) und bietet sie zur Auswahl an. Endpunkt und Schlüssel dürfen dafür noch ungespeichert sein; ist schon ein Endpunkt gespeichert, wird die Liste beim Öffnen automatisch geladen.' },

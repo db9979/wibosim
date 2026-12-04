@@ -179,30 +179,102 @@ function fieldHtml(section, key, meta, value) {
   return `<div class="set-row ${kind}"><label for="${id}">${esc(meta.label)}${hint ? `<small>${esc(hint)}</small>` : ''}${extra}</label>${input}${after}</div>`;
 }
 
+// Einstellungen nach Themen: links die Kategorien, rechts nur die Gruppen der gewählten Kategorie (alle Felder bleiben im DOM,
+// damit „Änderungen speichern“ alles erfasst). Die Suche zeigt passende Felder aus allen Kategorien.
+const SET_CATS = [
+  ['time', 'Zeit & Handelszeiten', 'timer', ['Zeit', 'Abend & Wochenende']],
+  ['market', 'Markt & Handel', 'chart-up', ['Markt', 'Gebühren & Orders', 'Leerverkauf & Margin', 'Börsengänge']],
+  ['politics', 'Politik & Wirtschaft', 'scales', ['Politik', 'Wirtschaft & Szenarien', 'Bevölkerung']],
+  ['players', 'Spieler & Gemeinschaft', 'users', ['Spieler & Saison', 'Clans & Fonds', 'Turniere']],
+  ['rivals', 'Rivalen', 'swords', ['Rivalen']],
+  ['safety', 'Aufsicht & Sicherheit', 'shield', ['Börsenaufsicht', 'Bot-Erkennung']],
+  ['news', 'Nachrichten & KI', 'news', ['Nachrichten', 'KI-Auswertung']],
+  ['mail', 'E-Mail', 'mail', ['E-Mail']],
+];
+let setCat = localStorage.getItem('wibo.admin.setCat') || 'time';
+/** Querverweis als Link-Knopf, z. B. goSet('mail', 'Einstellungen → E-Mail') */
+const goSet = (cat, label) => `<button type="button" class="link-btn" data-goto="settings" data-gocat="${cat}">${esc(label)}</button>`;
+let setQuery = '';
+
+function groupExtraHtml(g) {
+  if (g !== 'E-Mail') return '';
+  return `<div class="presets" style="margin-top:10px">Vorlage: ${Object.keys(MAIL_PRESETS).map((k) => `<button type="button" class="btn ghost small" data-a="mailPreset" data-k="${esc(k)}">${esc(k)}</button>`).join(' ')}
+    <small class="block muted">Füllt Server, Port und Verschlüsselung aus. Benutzer, Passwort eintragen, dann speichern und testen.</small></div><div class="inline-form" style="margin-top:10px"><label class="sr" for="testTo">Test-Empfänger</label><input id="testTo" type="email" placeholder="Empfänger (leer = eigene Adresse)"><button type="button" class="btn ghost" data-a="testmail">Testmail senden</button></div>
+    <p class="small" style="margin-top:8px">Beispiel an dich: <button type="button" class="btn ghost small" data-a="testmail" data-kind="morning">Morgenbriefing</button> <button type="button" class="btn ghost small" data-a="testmail" data-kind="daily">Tagesbericht</button></p>`;
+}
+
 function settingsHtml() {
   if (!set) return '<p class="muted">Lade …</p>';
-  const out = [];
+  // Gruppen über alle Bereiche (Spiel, Nachrichten, E-Mail) einsammeln
+  const groups = new Map();
   for (const [section, entries] of Object.entries(set.schema)) {
-    const groups = new Map();
     for (const [k, meta] of Object.entries(entries)) {
       if (!groups.has(meta.group)) groups.set(meta.group, []);
-      groups.get(meta.group).push([k, meta]);
-    }
-    for (const [g, list] of groups) {
-      out.push(`<div class="card"><h2 class="card-h">${esc(g)} <span class="muted small">${esc(SECTIONS[section] ?? section)}</span></h2><div class="body">
-        ${list.map(([k, meta]) => fieldHtml(section, k, meta, set.values[section][k])).join('')}
-        ${section === 'smtp' && g === 'E-Mail' ? `<div class="presets" style="margin-top:10px">Vorlage: ${Object.keys(MAIL_PRESETS).map((k) => `<button type="button" class="btn ghost small" data-a="mailPreset" data-k="${esc(k)}">${esc(k)}</button>`).join(' ')}
-          <small class="block muted">Füllt Server, Port und Verschlüsselung aus. Benutzer, Passwort eintragen, dann speichern und testen.</small></div><div class="inline-form" style="margin-top:10px"><label class="sr" for="testTo">Test-Empfänger</label><input id="testTo" type="email" placeholder="Empfänger (leer = eigene Adresse)"><button type="button" class="btn ghost" data-a="testmail">Testmail senden</button></div>
-          <p class="small" style="margin-top:8px">Beispiel an dich: <button type="button" class="btn ghost small" data-a="testmail" data-kind="morning">Morgenbriefing</button> <button type="button" class="btn ghost small" data-a="testmail" data-kind="daily">Tagesbericht</button></p>` : ''}
-      </div></div>`);
+      groups.get(meta.group).push([section, k, meta]);
     }
   }
-  return `<div class="card"><div class="body admin-actions">
+  const known = new Set(SET_CATS.flatMap((c) => c[3]));
+  const cats = [...SET_CATS];
+  const rest = [...groups.keys()].filter((g) => !known.has(g));
+  if (rest.length) cats.push(['other', 'Sonstiges', 'gear', rest]);
+  if (!cats.some((c) => c[0] === setCat)) setCat = cats[0][0];
+  const nav = cats.map(([id, label, ic, gs]) => {
+    const n = gs.reduce((a, g) => a + (groups.get(g)?.length ?? 0), 0);
+    return `<button type="button" class="set-cat" data-setcat="${id}" ${id === setCat ? 'aria-current="true"' : ''}>${icon(ic)}<span class="set-cat-l">${esc(label)}</span><span class="set-cat-n" data-catn="${id}" title="Geänderte, noch nicht gespeicherte Felder"></span><small>${int(n)}</small></button>`;
+  }).join('');
+  const panes = cats.map(([id, label, , gs]) => `<div class="set-pane" data-pane="${id}" ${id === setCat ? '' : 'hidden'}>
+      <h2 class="set-pane-h">${esc(label)}</h2>
+      ${gs.filter((g) => groups.has(g)).map((g) => `<div class="card set-card"><h3 class="card-h">${esc(g)}</h3><div class="body">
+        ${groups.get(g).map(([section, k, meta]) => fieldHtml(section, k, meta, set.values[section][k])).join('')}
+        ${groupExtraHtml(g)}
+      </div></div>`).join('')}
+    </div>`).join('');
+  return `<div class="card set-bar"><div class="body admin-actions">
       <button type="button" class="btn" data-a="saveSettings">Änderungen speichern</button>
       <button type="button" class="btn ghost" data-a="resetSettings">Verwerfen</button>
-      <span class="muted small" id="setChanged">Keine Änderungen.</span></div>
+      <span class="muted small" id="setChanged">Keine Änderungen.</span>
+      <label class="sr" for="setSearch">Einstellung suchen</label><input id="setSearch" type="search" placeholder="Einstellung suchen …" value="${esc(setQuery)}" autocomplete="off"></div>
       <p class="err-line pad" id="setErr" role="alert"></p></div>
-    <div class="set-groups">${out.join('')}</div>`;
+    <div class="set-layout"><nav class="set-nav" aria-label="Kategorien der Einstellungen">${nav}</nav>
+      <div class="set-main"><p class="muted" id="setNoHit" hidden>Keine Einstellung gefunden.</p>${panes}</div></div>`;
+}
+
+// Kategorie wechseln bzw. Suchfilter anwenden (ohne Neuzeichnen, damit Eingaben erhalten bleiben)
+function applySetView() {
+  const q = setQuery.trim().toLowerCase();
+  for (const b of $$('#sec-settings [data-setcat]')) {
+    if (!q && b.dataset.setcat === setCat) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+  }
+  let hits = 0;
+  for (const pane of $$('#sec-settings [data-pane]')) {
+    if (!q) {
+      pane.hidden = pane.dataset.pane !== setCat;
+      for (const el of pane.querySelectorAll('.set-card, .set-row')) el.hidden = false;
+      continue;
+    }
+    let paneHit = false;
+    for (const card of pane.querySelectorAll('.set-card')) {
+      const groupHit = card.querySelector('.card-h').textContent.toLowerCase().includes(q);
+      let cardHit = false;
+      for (const row of card.querySelectorAll('.set-row')) {
+        const hit = groupHit || row.textContent.toLowerCase().includes(q);
+        row.hidden = !hit;
+        if (hit) { cardHit = true; hits++; }
+      }
+      card.hidden = !cardHit;
+      if (cardHit) paneHit = true;
+    }
+    pane.hidden = !paneHit;
+  }
+  const nohit = $('#setNoHit');
+  if (nohit) nohit.hidden = !q || hits > 0;
+}
+
+function updateCatCounts() {
+  for (const b of $$('#sec-settings [data-catn]')) {
+    const n = $(`#sec-settings [data-pane="${b.dataset.catn}"]`)?.querySelectorAll('.set-row.changed').length ?? 0;
+    b.textContent = n ? String(n) : '';
+  }
 }
 
 function readField(el) {
@@ -310,9 +382,24 @@ async function playerAction(b) {
 }
 
 // ================================================================ Spielsteuerung
+// Unter-Reiter (z. B. in der Spielsteuerung): alle Bereiche bleiben im DOM, nur der gewählte ist sichtbar
+const subtab = { control: localStorage.getItem('wibo.admin.sub.control') || 'events' };
+function subtabsHtml(group, tabs) {
+  return `<div class="subtabs" role="tablist" aria-label="Bereiche">${tabs.map(([id, label, ic]) => `<button type="button" role="tab" data-group="${group}" data-subtab="${id}" aria-selected="${id === subtab[group]}">${icon(ic)} ${esc(label)}</button>`).join('')}</div>`;
+}
+const panel = (group, id, html) => `<div class="subpanel" role="tabpanel" data-group-panel="${group}" data-panel="${id}" ${subtab[group] === id ? '' : 'hidden'}>${html}</div>`;
+function setSubtab(group, id) {
+  subtab[group] = id;
+  localStorage.setItem(`wibo.admin.sub.${group}`, id);
+  for (const b of $$(`[data-group="${group}"][data-subtab]`)) b.setAttribute('aria-selected', String(b.dataset.subtab === id));
+  for (const p of $$(`[data-group-panel="${group}"]`)) p.hidden = p.dataset.panel !== id;
+}
+
+const CONTROL_TABS = [['events', 'Ereignisse & Meldungen', 'megaphone'], ['econ', 'Wirtschaft & Politik', 'scales'], ['rivals', 'Rivalen', 'swords'], ['tours', 'Turniere', 'trophy']];
 function controlHtml() {
   const sectors = Object.entries(ov.sectors ?? {});
-  return `<div class="grid2">
+  if (!CONTROL_TABS.some((t) => t[0] === subtab.control)) subtab.control = 'events';
+  return `${subtabsHtml('control', CONTROL_TABS)}${panel('control', 'events', `<div class="grid2">
     <div class="card"><h2 class="card-h">Ereignisse auslösen</h2><div class="body">
       <div class="admin-actions"><button type="button" class="btn ghost" data-a="centralBank">Zentralbank jetzt tagen lassen</button>
         <button type="button" class="btn ghost" data-a="nextBill">Laufende Abstimmung beenden</button>
@@ -335,9 +422,10 @@ function controlHtml() {
       <h3 class="h4">Durchsage an alle Spieler</h3>
       <div class="inline-form"><label class="sr" for="bcText">Text der Durchsage</label><input id="bcText" maxlength="300" placeholder="Text der Durchsage"><button type="button" class="btn ghost" data-a="broadcast">Senden</button></div>
     </div></div></div>
-    ${econHtml()}
-    ${rivalsHtml()}
-    <div class="card"><h2 class="card-h">Turniere (K.-o.-System)</h2><div class="body" id="tourAdmin"><p class="muted">Lade …</p></div></div>`;
+    `)}
+    ${panel('control', 'econ', econHtml())}
+    ${panel('control', 'rivals', rivalsHtml() || '<p class="muted">Rivalen sind nicht verfügbar.</p>')}
+    ${panel('control', 'tours', '<div class="card"><h2 class="card-h">Turniere (K.-o.-System)</h2><div class="body" id="tourAdmin"><p class="muted">Lade …</p></div></div>')}`;
 }
 
 // ================================================================ Rivalen
@@ -356,7 +444,7 @@ function rivalsHtml() {
   if (!r) return '';
   return `<div class="card"><h2 class="card-h">Rivalen (computergesteuert)</h2><div class="body">
     <p class="small">Aktiv: <b>${int(r.list.filter((x) => x.active).length)}</b> · gewünscht: ${int(r.desired)} · Menschen (letzte 7 Tage): ${int(r.humans)}.
-      Anzahl, Auffüllen, Ligen und Verhalten stellst du unter <button type="button" class="btn ghost small" data-sec="settings">Einstellungen → Rivalen</button> ein.</p>
+      Anzahl, Auffüllen, Ligen und Verhalten stellst du unter <button type="button" class="btn ghost small" data-goto="settings" data-gocat="rivals">Einstellungen → Rivalen</button> ein.</p>
     ${r.list.length ? `<div class="scroll-x"><table><thead><tr><th>Rivale</th><th>Charakter</th><th>Status</th><th class="num">Rendite</th><th class="num">Trades</th><th>Partei</th></tr></thead><tbody>
       ${r.list.map((x) => `<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.title)}</td><td>${x.active ? (x.inBattle ? '<span class="badge-s earn">im Battle</span>' : '<span class="online">● aktiv</span>') : '<span class="muted">pausiert</span>'}</td>
         <td class="num">${chg(x.returnPct)}</td><td class="num">${int(x.trades)}</td><td>${esc(x.party ?? '–')}</td></tr>${x.view?.note ? `<tr class="sub-row"><td colspan="6" class="small muted">${icon('chat')} ${esc(x.view.note)} <span class="muted">· Stimmung ${num(x.view.mood, 1)} · Risiko ${num(x.view.risk, 1)}${Object.keys(x.view.sectors ?? {}).length ? ` · ${esc(Object.entries(x.view.sectors).map(([k, v]) => `${ov.sectors?.[k] ?? k} ${v > 0 ? '+' : ''}${num(v, 1)}`).join(', '))}` : ''}${Object.keys(x.view.assets ?? {}).length ? ` · ${esc(Object.entries(x.view.assets).map(([k, v]) => `${k} ${v > 0 ? '+' : ''}${num(v, 1)}`).join(', '))}` : ''}</span></td></tr>` : ''}`).join('')}</tbody></table></div>` : '<p class="muted">Noch keine Rivalen angelegt.</p>'}
@@ -443,7 +531,7 @@ async function loadTours() {
       <div class="field"><label for="tDur">Rundendauer</label><select id="tDur">${tours.durations.map((d, i) => `<option value="${d}" ${i === 1 ? 'selected' : ''}>${esc(durLabel(d))}</option>`).join('')}</select></div>
       <div class="field"><label for="tEnd">Anmeldeschluss</label><input id="tEnd" type="datetime-local" value="${localInput(Date.now() + 3_600_000)}"></div>
       <button type="submit" class="btn">Turnier anlegen</button>
-      <p class="muted small">Wöchentliche Turniere lassen sich unter Einstellungen → Turniere automatisch anlegen.</p>
+      <p class="muted small">Wöchentliche Turniere lassen sich unter ${goSet('players', 'Einstellungen → Turniere')} automatisch anlegen.</p>
     </form>
     <div><h3 class="h4">Turniere</h3>${tours.list.length ? `<table><thead><tr><th>Turnier</th><th>Status</th><th class="num">Spieler</th><th><span class="sr">Aktionen</span></th></tr></thead><tbody>
       ${tours.list.map((t) => `<tr><td><b>${esc(t.name)}</b><small class="block muted">${esc(t.modeName)} · ${esc(durLabel(t.durationMin))}${t.status === 'signup' ? ` · bis ${when(t.signupEndsAt)}` : ''}${t.winnerName ? ` · Sieger ${esc(t.winnerName)}` : ''}</small></td>
@@ -512,7 +600,7 @@ async function controlAction(a) {
     $('#ntOut').innerHTML = '<p class="muted small">Werte aus …</p>';
     try {
       const r = await api('/api/admin/newstest', { method: 'POST', body: { title } });
-      $('#ntOut').innerHTML = `<div class="grid2">${analysisBox('Regelwerk', r.rules)}${r.llm ? analysisBox(`Sprachmodell (${num(r.llmMs / 1000, 1)} s)`, r.llm) : r.llmError ? `<div><h4 class="h4">Sprachmodell</h4><p class="down small">Fehler: ${esc(r.llmError)} – im Spiel gilt dann das Regelwerk.</p></div>` : '<div><h4 class="h4">Sprachmodell</h4><p class="muted small">Nicht eingerichtet (Einstellungen → KI-Auswertung).</p></div>'}</div>`;
+      $('#ntOut').innerHTML = `<div class="grid2">${analysisBox('Regelwerk', r.rules)}${r.llm ? analysisBox(`Sprachmodell (${num(r.llmMs / 1000, 1)} s)`, r.llm) : r.llmError ? `<div><h4 class="h4">Sprachmodell</h4><p class="down small">Fehler: ${esc(r.llmError)} – im Spiel gilt dann das Regelwerk.</p></div>` : `<div><h4 class="h4">Sprachmodell</h4><p class="muted small">Nicht eingerichtet (${goSet('news', 'Einstellungen → KI-Auswertung')}).</p></div>`}</div>`;
     } catch (e) { $('#ntOut').innerHTML = ''; toast(e.message, 'err'); }
   } else if (a === 'broadcast') {
     const text = $('#bcText').value.trim();
@@ -572,8 +660,8 @@ async function loadBugs() {
 }
 function bugsHtml() {
   if (!bugs) return '<p class="muted">Lade …</p>';
-  const mail = bugs.mailEnabled ? '<p class="muted small">Neue Berichte werden zusätzlich per E-Mail verschickt (Empfänger: Einstellungen → E-Mail → „Fehlerberichte an“, sonst alle Admins mit E-Mail-Adresse).</p>'
-    : '<p class="small"><b>E-Mail ist nicht eingerichtet</b> – Berichte erscheinen nur hier. SMTP unter Einstellungen → E-Mail eintragen.</p>';
+  const mail = bugs.mailEnabled ? `<p class="muted small">Neue Berichte werden zusätzlich per E-Mail verschickt (Empfänger: ${goSet('mail', 'Einstellungen → E-Mail')} → „Fehlerberichte an“, sonst alle Admins mit E-Mail-Adresse).</p>`
+    : `<p class="small"><b>E-Mail ist nicht eingerichtet</b> – Berichte erscheinen nur hier. SMTP unter ${goSet('mail', 'Einstellungen → E-Mail')} eintragen.</p>`;
   return `<div class="card"><h2 class="card-h">Fehlerberichte <button type="button" class="btn ghost small" data-a="bugReload">Aktualisieren</button></h2><div class="body">${mail}
     ${bugs.list.length ? `<div class="scroll-x"><table><thead><tr><th>Zeit</th><th>Art</th><th>Von</th><th>Beschreibung</th><th class="num">Fehler</th><th>Status</th><th><span class="sr">Aktion</span></th></tr></thead><tbody>
       ${bugs.list.map((b) => `<tr class="${b.done ? 'muted' : ''}"><td>${when(b.ts)}</td><td>${esc(b.kindLabel)}</td><td>${esc(b.player ?? '–')}</td><td>${esc(b.text.slice(0, 120))}${b.text.length > 120 ? ' …' : ''}${b.screenshot ? ` ${icon('image', { label: 'mit Screenshot' })}` : ''}</td>
@@ -626,8 +714,8 @@ function botsHtml() {
   if (!bots) return '<p class="muted">Lade …</p>';
   const ACT = { melden: 'nur melden', pruefen: 'Menschen-Bestätigung verlangen', bremsen: 'bremsen', pausieren: 'Handel pausieren' };
   const head = bots.enabled
-    ? `<p class="small">Aktiv · Verdacht ab <b>${int(bots.threshold)}</b> Punkten · Maßnahme: <b>${esc(ACT[bots.action] ?? bots.action)}</b> (änderbar unter Einstellungen → Bot-Erkennung). Punkte klingen mit einer Halbwertszeit von 24 Stunden ab. Computergesteuerte Rivalen sind ausgenommen.</p>`
-    : '<p class="small"><b>Die Bot-Erkennung ist ausgeschaltet</b> (Einstellungen → Bot-Erkennung).</p>';
+    ? `<p class="small">Aktiv · Verdacht ab <b>${int(bots.threshold)}</b> Punkten · Maßnahme: <b>${esc(ACT[bots.action] ?? bots.action)}</b> (änderbar unter ${goSet('safety', 'Einstellungen → Bot-Erkennung')}). Punkte klingen mit einer Halbwertszeit von 24 Stunden ab. Computergesteuerte Rivalen sind ausgenommen.</p>`
+    : `<p class="small"><b>Die Bot-Erkennung ist ausgeschaltet</b> (${goSet('safety', 'Einstellungen → Bot-Erkennung')}).</p>`;
   const rows = bots.list.map((b) => `<tr><td><b>${esc(b.name)}</b>${b.banned ? ' <span class="badge-s short">gesperrt</span>' : ''}${b.online ? ' <span class="online">●</span>' : ''}</td>
     <td class="num">${int(b.score)}</td><td>${b.ok ? '<span class="badge-s earn">unbedenklich</span>' : BOT_LEVEL[b.level] ?? ''}</td>
     <td class="small">${(b.signals ?? []).map((s) => `${esc(s.label)} <span class="muted">(${int(s.pts)} P.${s.detail ? `, ${esc(s.detail)}` : ''})</span>`).join('<br>') || '–'}</td>
@@ -656,7 +744,7 @@ async function render() {
   const el = $(`#sec-${sec}`);
   if (!ov) return;
   if (sec === 'overview') el.innerHTML = overviewHtml();
-  else if (sec === 'settings') { if (!set) { el.innerHTML = '<p class="muted">Lade …</p>'; loadSettings(); return; } el.innerHTML = settingsHtml(); updatePresetHint(); if (set.values.news?.llmUrl) loadLlmModels(true); }
+  else if (sec === 'settings') { if (!set) { el.innerHTML = '<p class="muted">Lade …</p>'; loadSettings(); return; } el.innerHTML = settingsHtml(); applySetView(); updateCatCounts(); updatePresetHint(); if (set.values.news?.llmUrl) loadLlmModels(true); }
   else if (sec === 'players') { const had = document.activeElement?.id === 'pFilter'; el.innerHTML = invitesAdminHtml() + playersHtml(); if (had) { const i = $('#pFilter'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); } if (!inv) loadInvites(); }
   else if (sec === 'control') { el.innerHTML = controlHtml(); loadTours(); }
   else if (sec === 'moderation') el.innerHTML = moderationHtml();
@@ -670,6 +758,12 @@ document.addEventListener('click', async (e) => {
   if (th) { setTheme(th.dataset.mode); return; }
   const n = e.target.closest('#aNav [data-sec]');
   if (n) { sec = n.dataset.sec; if (sec === 'settings') set = null; render(); return; }
+  const go = e.target.closest('[data-goto]');   // Querverweis, z. B. „Einstellungen → Rivalen“
+  if (go) { sec = go.dataset.goto; if (go.dataset.gocat) { setCat = go.dataset.gocat; setQuery = ''; } if (sec === 'settings') set = null; render(); window.scrollTo(0, 0); return; }
+  const sc = e.target.closest('[data-setcat]');
+  if (sc) { setCat = sc.dataset.setcat; setQuery = ''; const q = $('#setSearch'); if (q) q.value = ''; localStorage.setItem('wibo.admin.setCat', setCat); applySetView(); if ($('.set-layout').getBoundingClientRect().top < 0) window.scrollTo(0, 0); return; }
+  const st = e.target.closest('[data-subtab]');
+  if (st) { setSubtab(st.dataset.group, st.dataset.subtab); return; }
   const p = e.target.closest('[data-p]');
   if (p) { playerAction(p); return; }
   const a = e.target.closest('[data-a]');
@@ -719,9 +813,14 @@ document.addEventListener('input', (e) => {
   else if (e.target.id === 'nSent') $('#nSentV').textContent = num(Number(e.target.value), 1);
   else if (e.target.id === 'oilSize') { const v = Number(e.target.value); $('#oilSizeV').textContent = `${v > 0 ? '+' : v < 0 ? '−' : '±'}${num(Math.abs(v), 2)}`; }
   else if (e.target.id === 'scSel') $('#scDesc').textContent = ov.scenarios?.[e.target.value]?.desc ?? '';
+  else if (e.target.id === 'setSearch') { setQuery = e.target.value; applySetView(); }
   else if (e.target.closest('#sec-settings [data-key]')) {
     const { changed } = diffSettings();
-    $('#setChanged').textContent = changed.length ? `Geändert: ${changed.join(', ')}` : 'Keine Änderungen.';
+    const lbl = $('#setChanged');
+    lbl.textContent = changed.length ? `${changed.length} ${changed.length === 1 ? 'Änderung' : 'Änderungen'} – noch nicht gespeichert` : 'Keine Änderungen.';
+    lbl.title = changed.join('\n');
+    lbl.classList.toggle('gold-t', changed.length > 0);
+    updateCatCounts();
     if (e.target.id === 's-game-timeMode') updatePresetHint();
   }
 });
