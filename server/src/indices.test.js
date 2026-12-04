@@ -275,3 +275,21 @@ test('Marktliste: Suche (auch ohne Umlaute), Segment-/Branchen-/Merklistenfilter
   assert.deepEqual(cleanFilter(null), DEFAULT_FILTER);
   assert.deepEqual(cleanFilter({ seg: 'kaputt', sort: 'egal', q: 'x'.repeat(100), sector: 5 }), { q: 'x'.repeat(40), seg: 'all', sector: '', sort: 'std' });
 });
+
+test('Index-Kacheln: Tagesverlauf ab Vortagesschluss, begrenzt und je Handelstag neu', () => {
+  const ctx = setup();
+  const { g } = ctx;
+  until(ctx, () => g.market.phase === 'continuous');
+  const day = g.day;
+  step(ctx, 30);
+  const v = g.indices.view();
+  for (const x of v) {
+    assert.ok(Array.isArray(x.spark) && x.spark.length >= 2, `${x.id}: Verlauf vorhanden`);
+    assert.ok(x.spark.length <= 49, `${x.id}: höchstens 48 Stützpunkte + Vortag`);
+    near(x.spark[0], g.indices.value(x.id, 'prevClose'), 0.01);
+    near(x.spark.at(-1), x.value, 0.01);
+  }
+  until(ctx, () => g.day > day && ['opening', 'continuous'].includes(g.market.phase), 2000);
+  const w = g.indices.view().find((x) => x.id === 'WIBO10');
+  assert.ok(w.spark.length <= 4, 'neuer Handelstag beginnt mit frischem Verlauf');
+});

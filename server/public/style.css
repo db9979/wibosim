@@ -2445,3 +2445,28 @@ html, body { overflow-anchor: none; }
 .mainnav button:hover .nav-art, .mainnav button[aria-current="page"] .nav-art { opacity: 1; transform: scale(1.12); }
 .mainnav button:hover .nav-art *, .mainnav button[aria-current="page"] .nav-art * { animation-play-state: running !important; }
 @media (max-width: 1479px) { .mainnav .nav-art { display: none; } .mainnav button { gap: 0; } }
+
+/* ---------- 0.37: Markt & Handel – Logos mit Glanz, 3D-Kachel, Index-Verlauf, farbige Knöpfe */
+.tlogo.l3d { box-shadow: none; border-radius: 0; overflow: visible; filter: drop-shadow(0 3px 5px rgba(0,0,0,.3)); transition: transform .2s cubic-bezier(.2,.8,.3,1.4); }
+.tlogo.l3d .l3d-shine rect { transform: skewX(-18deg); animation: l3dShine 4.5s ease-in-out 1s infinite; }
+@keyframes l3dShine { 0%, 60% { transform: skewX(-18deg) translateX(0); } 85%, 100% { transform: skewX(-18deg) translateX(72px); } }
+.sh-id:hover .tlogo.l3d, .with-logo:hover .tlogo.l3d { transform: translateY(-1px) scale(1.04); }
+.sh-id .sh-logo.l3d { border-radius: 0; }
+@media (max-width: 760px) { .sh-id .sh-logo.l3d { width: 42px; height: 45px; border-radius: 0; } }
+@media (prefers-reduced-motion: reduce) { .tlogo.l3d .l3d-shine { display: none; } }
+.idx-chip { position: relative; overflow: hidden; padding-bottom: 20px; }
+.idx-chip > span:last-of-type { position: relative; }
+.idx-spark { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 18px; pointer-events: none; color: var(--up); }
+.idx-spark.down { color: var(--down); }
+.idx-spark .a { fill: currentColor; fill-opacity: .14; }
+.idx-spark .l { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-opacity: .85; }
+.idx-chip .idx-n, .idx-chip b, .idx-chip > span { position: relative; z-index: 1; }
+.sh-act .ico-star { color: var(--gold); --icon-fill-o: .28; }
+.sh-act .ico-star.star-on { --icon-fill-o: 1; filter: drop-shadow(0 0 4px color-mix(in srgb, var(--gold) 55%, transparent)); }
+.sh-act .ico-bell { color: #7cb7ff; --icon-fill-o: .3; }
+.sh-act .ico-bell.bell-on { color: #ff9f43; --icon-fill-o: .9; }
+.sh-act .btn:hover .ico-bell { animation: bellRing .6s ease-in-out; transform-origin: 50% 15%; }
+.sh-act .btn:hover .ico-star { animation: starPop .45s cubic-bezier(.2,.8,.3,1.6); }
+@keyframes bellRing { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(14deg); } 55% { transform: rotate(-11deg); } 80% { transform: rotate(5deg); } }
+@keyframes starPop { 0% { transform: scale(1); } 50% { transform: scale(1.28) rotate(12deg); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .sh-act .btn:hover .ico-bell, .sh-act .btn:hover .ico-star { animation: none; } }

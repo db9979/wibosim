@@ -214,6 +214,23 @@ export function markSvg(sym, name = '') {
   const [c, body, light] = Object.hasOwn(MARKS, k) ? MARKS[k] : genMark(sym, name);
   return plate(c) + body + edge(light);
 }
+const hexRgb = (c) => c.replace('#', '').match(/../g).map((x) => parseInt(x, 16));
+/** Farbe c Richtung t mischen (f = 0…1) */
+export const mixColor = (c, t, f) => { const a = hexRgb(c), b = hexRgb(t); return `#${a.map((v, i) => Math.round(v + (b[i] - v) * f).toString(16).padStart(2, '0')).join('')}`; };
+/**
+ * Marke mit Glanz: Platte mit Farbverlauf, Glanzlicht oben, leichter Schatten unter der Bildmarke.
+ * u: eindeutiges Präfix für die Verweise im Dokument.
+ */
+export function glossSvg(sym, name = '', u = 'g') {
+  const k = keyOf(sym);
+  const [c, body, light] = Object.hasOwn(MARKS, k) ? MARKS[k] : genMark(sym, name);
+  return `<defs><linearGradient id="${u}-p" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${mixColor(c, '#ffffff', 0.26)}"/><stop offset=".55" stop-color="${c}"/><stop offset="1" stop-color="${mixColor(c, '#000000', 0.3)}"/></linearGradient>`
+    + `<filter id="${u}-s" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="1.1" stdDeviation=".9" flood-color="#000" flood-opacity="${light ? '.18' : '.32'}"/></filter>`
+    + `<clipPath id="${u}-c"><rect width="40" height="40" rx="10"/></clipPath></defs>`
+    + `<rect width="40" height="40" rx="10" fill="url(#${u}-p)"/>`
+    + `<ellipse cx="14" cy="2" rx="30" ry="14" fill="#fff" opacity="${light ? '.28' : '.15'}" clip-path="url(#${u}-c)"/>`
+    + `<g filter="url(#${u}-s)">${body}</g>${edge(light)}`;
+}
 /** Markenfarbe (z. B. für Akzente) */
 export const markColor = (sym, name = '') => (Object.hasOwn(MARKS, keyOf(sym)) ? MARKS[keyOf(sym)][0] : genMark(sym, name)[0]);
 
@@ -230,7 +247,7 @@ function ensure(sym, name) {
     sprite.setAttribute('aria-hidden', 'true');
     document.body.prepend(sprite);
   }
-  sprite.insertAdjacentHTML('beforeend', `<symbol id="${id}" viewBox="0 0 40 40">${markSvg(sym, name)}</symbol>`);
+  sprite.insertAdjacentHTML('beforeend', `<symbol id="${id}" viewBox="0 0 40 40">${glossSvg(sym, name, id)}</symbol>`);
   made.add(id);
   return id;
 }
@@ -239,8 +256,12 @@ let nameOf = () => '';
 /** Namensquelle für Börsenneulinge (Monogramm aus dem Firmennamen) */
 export function setLogoNames(fn) { nameOf = fn; }
 
+/** Ab dieser Größe erscheint das Logo als 3D-Kachel (dunkle Unterkante, Lichtstreifen) */
+const BIG = 32;
+let l3dN = 0;
+
 /**
- * Logo als kleines SVG (dekorativ – der Name steht daneben).
+ * Logo als kleines SVG (dekorativ – der Name steht daneben). Große Logos (ab 32 px) als 3D-Kachel.
  * @param {string} sym Symbol (z. B. NVLT, GOLD, WIBO-10)
  * @param {{size?: number, cls?: string, name?: string, label?: string}} [o]
  */
@@ -248,6 +269,12 @@ export function logo(sym, { size = 24, cls = '', name, label } = {}) {
   if (!sym) return '';
   const id = ensure(sym, name ?? nameOf(sym));
   const a11y = label ? ` role="img" aria-label="${String(label).replace(/[&<>"]/g, '')}"` : ' aria-hidden="true"';
+  if (size >= BIG) {
+    const c = markColor(sym, name ?? nameOf(sym));
+    return `<svg class="tlogo l3d${cls ? ` ${cls}` : ''}" width="${size}" height="${Math.round(size * 43 / 40)}" viewBox="0 0 40 43"${a11y} focusable="false">`
+      + `<rect y="3" width="40" height="40" rx="10" fill="${mixColor(c, '#000000', 0.5)}"/><use href="#${id}"/>`
+      + `<clipPath id="${id}-k${++l3dN}"><rect width="40" height="40" rx="10"/></clipPath><g class="l3d-shine" clip-path="url(#${id}-k${l3dN})"><rect x="-14" y="-6" width="8" height="54" fill="#fff" opacity=".35"/></g></svg>`;
+  }
   return `<svg class="tlogo${cls ? ` ${cls}` : ''}" width="${size}" height="${size}" viewBox="0 0 40 40"${a11y} focusable="false"><use href="#${id}"/></svg>`;
 }
 

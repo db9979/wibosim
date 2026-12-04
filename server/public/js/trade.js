@@ -135,6 +135,14 @@ const localWatch = () => new Set(store.get('watchLocal', []));
 const watchSet = () => (loggedIn() && S.portfolio ? new Set(S.portfolio.watch ?? []) : localWatch());
 const IDX_SEG = { WIBO10: 'large', WIBOMID: 'mid', WIBOSMALL: 'small', WIBOALL: 'stocks' };
 
+/** Mini-Verlauf (Fläche + Linie) am unteren Rand einer Index-Kachel */
+function sparkSvg(pts, change) {
+  if (!Array.isArray(pts) || pts.length < 2) return '';
+  const lo = Math.min(...pts), hi = Math.max(...pts), span = hi - lo || 1;
+  const d = pts.map((v, i) => `${i ? 'L' : 'M'}${((i / (pts.length - 1)) * 100).toFixed(1)} ${(2 + (1 - (v - lo) / span) * 24).toFixed(1)}`).join('');
+  return `<svg class="idx-spark ${change < 0 ? 'down' : 'up'}" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"><path class="a" d="${d}L100 28L0 28z"/><path class="l" d="${d}" vector-effect="non-scaling-stroke"/></svg>`;
+}
+
 function renderIdxStrip() {
   const el = $('#idxStrip');
   const list = S.market?.indices ?? (S.market?.index ? [{ id: 'WIBO10', name: 'WIBO-10', ...S.market.index }] : []);
@@ -142,7 +150,7 @@ function renderIdxStrip() {
   patch(el, list.map((x) => {
     const seg = IDX_SEG[x.id] ?? 'all';
     const on = mf.seg === seg;
-    return `<button type="button" class="idx-chip${on ? ' on' : ''}" data-act="mseg" data-seg="${esc(seg)}" data-k="idx-${esc(x.id)}" aria-pressed="${on}" title="${on ? 'Filter aufheben' : `Nur Werte aus ${esc(x.name)} zeigen`}"><span class="idx-n">${esc(x.name)}</span><b class="num">${num(x.value, 0)}</b>${chg(x.change)}</button>`;
+    return `<button type="button" class="idx-chip${on ? ' on' : ''}" data-act="mseg" data-seg="${esc(seg)}" data-k="idx-${esc(x.id)}" aria-pressed="${on}" title="${on ? 'Filter aufheben' : `Nur Werte aus ${esc(x.name)} zeigen`}"><span class="idx-n">${esc(x.name)}</span><b class="num">${num(x.value, 0)}</b>${chg(x.change)}${sparkSvg(x.spark, x.change)}</button>`;
   }).join('') + `<button type="button" class="linkish idx-more" data-act="indexView" data-id="${esc(IDX_ID[mf.seg] ?? 'WIBOALL')}" data-k="idx-more">Indizes im Detail</button>`);
 }
 const IDX_ID = Object.fromEntries(Object.entries(IDX_SEG).map(([k, v]) => [v, k]));
@@ -391,8 +399,8 @@ function renderStock() {
       <div class="px-big"><span class="num">${num(t.last)} €</span> ${chg(t.change)}</div>
       <div class="badges">${statusBadges(t, { long: true })}</div>
       <button type="button" class="help-q" data-help="aktie" aria-label="Hilfe: Wertpapier-Seite" title="Hilfe: Wertpapier-Seite">?</button>
-      ${loggedIn() ? `<div class="sh-act"><button type="button" class="btn ghost small" data-act="watch" aria-pressed="${watching(t.symbol)}" title="${watching(t.symbol) ? 'Gemerkt' : 'Merken'}">${icon('star', { cls: watching(t.symbol) ? 'star-on' : '' })}<span class="sh-act-l">${watching(t.symbol) ? 'Gemerkt' : 'Merken'}</span></button>
-        <button type="button" class="btn ghost small" data-act="alert" title="Kursalarm">${icon('bell')}<span class="sh-act-l">Kursalarm</span>${alertsOf(t.symbol).length ? `<span class="sh-act-n">(${alertsOf(t.symbol).length})</span>` : ''}</button></div>` : ''}
+      ${loggedIn() ? `<div class="sh-act"><button type="button" class="btn ghost small" data-act="watch" aria-pressed="${watching(t.symbol)}" title="${watching(t.symbol) ? 'Gemerkt' : 'Merken'}">${icon('star', { cls: `ico-star${watching(t.symbol) ? ' star-on' : ''}` })}<span class="sh-act-l">${watching(t.symbol) ? 'Gemerkt' : 'Merken'}</span></button>
+        <button type="button" class="btn ghost small" data-act="alert" title="Kursalarm">${icon('bell', { cls: `ico-bell${alertsOf(t.symbol).length ? ' bell-on' : ''}` })}<span class="sh-act-l">Kursalarm</span>${alertsOf(t.symbol).length ? `<span class="sh-act-n">(${alertsOf(t.symbol).length})</span>` : ''}</button></div>` : ''}
     </div>
     ${kind === 'etf' ? `<p class="muted small unit-line">Kurs = Preis in € ${esc(unitOf(t))} · gehandelt wie Aktien im Orderbuch; Market Maker stellen Kurse nahe am Inventarwert (NAV)</p>`
       : kind !== 'stock' ? `<p class="muted small unit-line">Kurs = Preis in € ${esc(unitOf(t))} · ${t.allDay ? 'rund um die Uhr im Orderbuch handelbar, ohne Auktionen, keine Leerverkäufe' : 'gehandelt wie Aktien (Orderbuch, Auktionen, Leerverkauf möglich)'}</p>` : ''}

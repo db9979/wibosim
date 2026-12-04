@@ -3,6 +3,15 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.37.0', date: '2026-12-04', title: 'Markt & Handel aufgehübscht',
+    items: [
+      { type: 'besser', text: 'Firmenlogos mit Glanz: Farbverlauf auf der Platte, Glanzlicht und leichter Schatten unter der Bildmarke – überall in Listen, Depot und Nachrichten.' },
+      { type: 'besser', text: 'Große Logos (Aktienseite, Firmenprofile) als 3D-Kachel mit dunkler Unterkante; ab und zu läuft ein Lichtstreifen darüber.' },
+      { type: 'neu', text: 'Index-Kacheln im Markt zeigen den Tagesverlauf als kleine Grafik ab dem Vortagesschluss – grün bei Plus, rot bei Minus; läuft auch im Abend- und Wochenendhandel mit.' },
+      { type: 'besser', text: '„Merken“ und „Kursalarm“ mit farbigem Stern und farbiger Glocke; gemerkte Werte leuchten golden, aktive Kursalarme orange.' },
+    ],
+  },
+  {
     version: '0.36.1', date: '2026-12-04', title: 'Index-Verlauf mit Datum und aktuellem Stand',
     items: [
       { type: 'fix', text: 'Der Verlauf der Aktienindizes zeigt auf der Zeitachse jetzt Datumsangaben statt fortlaufender Handelstage („Tag 1 … Tag 254“); im Turbo-Modus bleiben Handelstage.' },

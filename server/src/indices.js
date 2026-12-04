@@ -224,11 +224,45 @@ export class Indices {
     return out;
   }
 
+  /**
+   * Tagesverlauf für die Mini-Grafik der Index-Kacheln (nur im Speicher). Während des Handels kommt in festen
+   * Abständen ein Stützpunkt dazu, dazwischen wandert der letzte mit. Werden es mehr als SPARK_MAX, wird jeder
+   * zweite verworfen und der Abstand verdoppelt – so bleibt die Zeitachse gleichmäßig.
+   */
+  #spark(open) {
+    const g = this.g;
+    const now = g.clock?.now?.() ?? Date.now();
+    let sp = this.spark;
+    if (!sp || sp.day !== g.day) sp = this.spark = { day: g.day, at: 0, ms: Math.max(1000, Math.min(SPARK_MS, (g.cfg.dayMs || Infinity) / 40)), pts: {} };
+    if (!open) return sp;
+    const due = !sp.at || now - sp.at >= sp.ms;
+    if (due) sp.at = now;
+    let thin = false;
+    for (const d of INDEX_DEFS) {
+      const v = this.value(d.id);
+      if (!Number.isFinite(v)) continue;
+      const a = (sp.pts[d.id] ??= []);
+      if (due || !a.length) a.push(r2(v)); else a[a.length - 1] = r2(v);
+      if (a.length > SPARK_MAX) thin = true;
+    }
+    if (thin) {
+      for (const id in sp.pts) sp.pts[id] = sp.pts[id].filter((_, i, a) => i % 2 === 0 || i === a.length - 1);
+      sp.ms *= 2;
+    }
+    return sp;
+  }
+
   /** Kurzansicht für die Marktdaten (jeder Takt) */
   view() {
+    const sp = this.#spark(['opening', 'continuous', 'closing'].includes(this.g.market?.phase) || !!this.g.afterHours?.());
     return INDEX_DEFS.map((d) => {
       const v = this.value(d.id), p = this.value(d.id, 'prevClose');
-      return { id: d.id, name: d.name, value: Number.isFinite(v) ? r2(v) : null, change: v && p ? Math.round((v / p - 1) * 1e5) / 1e3 : 0 };
+      const pts = sp.pts[d.id] ?? [];
+      return {
+        id: d.id, name: d.name, value: Number.isFinite(v) ? r2(v) : null, change: v && p ? Math.round((v / p - 1) * 1e5) / 1e3 : 0,
+        // Tagesverlauf ab Vortagesschluss
+        spark: Number.isFinite(p) && p > 0 && pts.length ? [r2(p), ...pts] : [],
+      };
     });
   }
 
@@ -269,3 +303,4 @@ export class Indices {
 }
 
 const r2 = (x) => Math.round(x * 100) / 100;
+const SPARK_MAX = 48, SPARK_MS = 60_000;
