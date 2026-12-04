@@ -16,7 +16,8 @@ const POS = {
   oeko: ['Öko', '−1 Wachstum zuerst … +1 Klimaschutz zuerst'],
 };
 const SOURCE = { agenda: 'Koalitionsvertrag', player: 'Spieler', news: 'Nachrichten', catalog: 'Katalog' };
-const STAGES = [['lesung', 'Lesung'], ['ausschuss', 'Ausschuss'], ['abstimmung', 'Abstimmung'], ['laenderkammer', 'Länderkammer'], ['gericht', 'Gericht']];
+// Weiche Trennstellen (­), damit die Stufen auf schmalen Bildschirmen sauber umbrechen
+const STAGES = [['lesung', 'Lesung'], ['ausschuss', 'Aus­schuss'], ['abstimmung', 'Ab­stim­mung'], ['laenderkammer', 'Länder­kammer'], ['gericht', 'Gericht']];
 const TABS = { gesetz: 'Gesetzgebung', volk: 'Bevölkerung', vorlagen: 'Vorlagen', parteien: 'Parteien & Wahl', haushalt: 'Haushalt & Lobby' };
 
 let tab = TABS[store.get('polTab', 'gesetz')] ? store.get('polTab', 'gesetz') : 'gesetz';
@@ -28,7 +29,7 @@ export function setPolTab(t) { if (TABS[t]) { tab = t; store.set('polTab', t); }
 const color = (c) => (/^#[0-9a-f]{3,8}$/i.test(String(c ?? '')) ? c : '#888888');
 const swatch = (c) => `<span class="swatch" style="background:${color(c)}" aria-hidden="true"></span>`;
 const ppt = (x, d = 2) => `${x > 0 ? '+' : x < 0 ? '−' : '±'}${num(Math.abs(x ?? 0), d)}`;
-const costText = (c) => (c ? `${ppt(c)} % BIP p. a. <span class="muted small">(${c > 0 ? 'belastet' : 'entlastet'} den Haushalt)</span>` : '±0 <span class="muted small">(haushaltsneutral)</span>');
+const costText = (c) => (c ? `${ppt(c)}\u00a0% BIP p. a. <span class="muted small">(${c > 0 ? 'belastet' : 'entlastet'} den Haushalt)</span>` : '±0 <span class="muted small">(haushaltsneutral)</span>');
 const sectorName = (k) => S.info?.sectors?.[k]?.name ?? k;
 const ministryName = (id) => S.info?.ministries?.find((m) => m.id === id)?.name ?? id;
 const partyOf = (id) => S.government?.parties?.find((p) => p.id === id);
@@ -144,12 +145,12 @@ function voteHtml(pa) {
       ${pa.secret ? '<span class="badge-s halt">Verdeckte Schlussphase</span>' : secretIn > 0 ? `<span class="muted">Verdeckte Schlussphase ab ${when(pa.secretFrom)}.</span>` : ''}</p>
     <h2 class="h4">Erwartete Wirkung auf Unternehmensgewinne</h2>
     <div class="chips">${effectChips(pa.bill.effects, pa.sectors)}</div>
-    <p class="muted small">${macro.length ? `Makro: ${macro.map(([k, v]) => `${esc(MACRO[k] ?? k)} ${ppt(v)} Pkt.`).join(' · ')} · ` : ''}Haushalt: ${costText(pa.bill.cost)} · wirkt ${int(pa.inForceDays)} Handelstage nach Verkündung.</p>
+    <p class="muted small">${macro.length ? `Makro: ${macro.map(([k, v]) => `${esc(MACRO[k] ?? k)} ${ppt(v)}\u00a0Pkt.`).join(' · ')} · ` : ''}Haushalt: ${costText(pa.bill.cost)} · wirkt ${int(pa.inForceDays)}\u00a0Handelstage nach Verkündung.</p>
     <div class="grid2 tight">
       <div>
         <h2 class="h4">Markterwartung</h2>
         <div class="big-num">${frac(pa.probability, 0)}</div>
-        <p class="muted small">Wahrscheinlichkeit, dass das Gesetz am Ende in Kraft tritt (Parlament ${frac(pa.pParl, 0)} × ${gl('Länderkammer')} ${frac(pa.pChamber, 0)} × Gericht ${frac(pa.pCourt, 0)}). Ohne Spielerstimmen rechnet der Markt mit ${int(pa.baseline)} % Ja-Anteil der Fraktionen.</p>
+        <p class="muted small">Wahrscheinlichkeit, dass das Gesetz am Ende in Kraft tritt (Parlament ${frac(pa.pParl, 0)} × ${gl('Länderkammer')} ${frac(pa.pChamber, 0)} × Gericht ${frac(pa.pCourt, 0)}). Ohne Spielerstimmen rechnet der Markt mit ${int(pa.baseline)}\u00a0% Ja-Anteil der Fraktionen.</p>
       </div>
       <div>
         <h2 class="h4">Spielerstimmen</h2>
@@ -164,13 +165,13 @@ function voteHtml(pa) {
         <button type="button" class="btn buy" data-act="vote" data-yes="1" aria-pressed="${pa.myVote === true}">${pa.myVote === true ? '✓ ' : ''}Ja</button>
         <button type="button" class="btn sell" data-act="vote" data-yes="0" aria-pressed="${pa.myVote === false}">${pa.myVote === false ? '✓ ' : ''}Nein</button></div>
       <p class="muted small">${voted ? `Deine Stimme: <b>${pa.myVote ? 'Ja' : 'Nein'}</b> – du kannst sie bis zum Ende ändern.` : 'Du hast noch nicht abgestimmt.'}
-      ${pa.myConflict ? ` <span class="warn">Du stehst im Interessenregister (${int(pa.myConflict)} % deines Depots in betroffenen Sektoren).</span>` : ''}
+      ${pa.myConflict ? ` <span class="warn">Du stehst im Interessenregister (${int(pa.myConflict)}\u00a0% deines Depots in betroffenen Sektoren).</span>` : ''}
       Handel in betroffenen Werten nach deiner Stimmabgabe in der verdeckten Phase prüft die Börsenaufsicht.</p>`
       : '<p>Zum Abstimmen bitte <button type="button" class="linkish" data-act="login">anmelden</button>.</p>'}
     <h2 class="h4">Interessenregister</h2>
     ${pa.register?.length ? `<div class="scroll-x"><table><thead><tr><th>Spieler</th><th>Rolle</th><th class="num">Depotanteil betroffen</th><th>Stimme</th></tr></thead><tbody>${pa.register.map((r) => `<tr><td>${player(r.name)}</td>
         <td>${[r.proposer ? '<span class="badge-s earn">Antragsteller/in</span>' : '', r.mp ? '<span class="badge-s battle">Abgeordnete/r</span>' : '', r.pct ? '<span class="badge-s halt">Interessen</span>' : ''].join(' ') || '–'}</td>
-        <td class="num">${r.pct ? `${int(r.pct)} %` : '–'}</td><td>${r.yes === null || r.yes === undefined ? '<span class="muted">verdeckt</span>' : r.yes ? '<span class="up">Ja</span>' : '<span class="down">Nein</span>'}</td></tr>`).join('')}</tbody></table></div>`
+        <td class="num">${r.pct ? `${int(r.pct)}\u00a0%` : '–'}</td><td>${r.yes === null || r.yes === undefined ? '<span class="muted">verdeckt</span>' : r.yes ? '<span class="up">Ja</span>' : '<span class="down">Nein</span>'}</td></tr>`).join('')}</tbody></table></div>`
       : '<p class="muted small">Keine Einträge. Geführt werden Abgeordnete aus Spielerparteien, Antragsteller und wer mit mind. 20 % des Depots in betroffenen Sektoren abstimmt.</p>'}
   </div></div>`;
 }
@@ -201,7 +202,7 @@ function pipelineHtml(pa) {
       <span title="Gericht hält das Gesetz (bzw. keine Klage)">${gl('Normenkontrolle', 'Gericht')} <b>${frac(e.pCourt, 0)}</b></span><span aria-hidden="true">=</span>
       <span>Inkrafttreten <b class="big">${frac(e.probability, 0)}</b></span>
     </div>
-    <p class="small">Kosten: ${costText(e.bill.cost)} · Rechtsrisiko: <b>${frac(e.bill.legal ?? 0, 0)}</b> · Fraktionen ca. ${int(e.baseline)} % Ja</p>
+    <p class="small">Kosten: ${costText(e.bill.cost)} · Rechtsrisiko: <b>${frac(e.bill.legal ?? 0, 0)}</b> · Fraktionen ca. ${int(e.baseline)}\u00a0% Ja</p>
     <div class="chips">${effectChips(e.bill.effects, e.sectors)}</div>
   </li>`).join('')}</ul>
   <p class="muted small">Ablauf: Erste Lesung → Ausschuss (evtl. Kompromissfassung) → Abstimmung → ${gl('Länderkammer')} → bei rechtlich umstrittenen Gesetzen ggf. ${gl('Normenkontrolle')} beim Verfassungsgericht. Die Kurse preisen die Wahrscheinlichkeit des Inkrafttretens laufend ein.</p>`;
@@ -225,7 +226,7 @@ function renderGesetz() {
   const pv = S.population?.preview;
   patch($('#plWin'), pv && pa.id ? `<p class="small muted">So reagieren die Bevölkerungsgruppen voraussichtlich auf „${esc(pv.title)}“ – das bewegt später Umfragen, ${gl('Konsumklima')} und womöglich Proteste.</p>${impactBars(pv.groups)}
     <p class="small"><button type="button" class="linkish" data-act="polSub" data-tab="volk">Stimmung im Land ansehen →</button></p>` : '<p class="muted">Gerade läuft keine Abstimmung.</p>');
-  patch($('#plLaws'), pa.laws?.length ? `<ul class="plain">${pa.laws.map((l) => `<li>📜 ${esc(l.title)} <span class="muted">– Handelstag ${int(l.inForceDay)}${S.market ? ` (in ${int(Math.max(0, l.inForceDay - S.market.day))} T)` : ''}${l.cost ? ` · Haushalt ${ppt(l.cost)} % BIP` : ''}</span></li>`).join('')}</ul>` : '<p class="muted">Keine.</p>');
+  patch($('#plLaws'), pa.laws?.length ? `<ul class="plain">${pa.laws.map((l) => `<li>📜 ${esc(l.title)} <span class="muted">– Handelstag ${int(l.inForceDay)}${S.market ? ` (in ${int(Math.max(0, l.inForceDay - S.market.day))}\u00a0T)` : ''}${l.cost ? ` · Haushalt ${ppt(l.cost)}\u00a0% BIP` : ''}</span></li>`).join('')}</ul>` : '<p class="muted">Keine.</p>');
   patch($('#plHist'), historyHtml(pa));
   const c = $('#paComments');
   if (pa.id) renderComments(c, `bill:${pa.id}`);
@@ -247,14 +248,14 @@ function renderVolk() {
   if (!pop) { patch($('#plMood'), '<p class="muted">Lade …</p>'); return; }
   if (!pop.on) { patch($('#plMood'), '<p class="muted">Die Stimmung der Bevölkerung ist in diesem Spiel ausgeschaltet.</p>'); return; }
   patch($('#plMood'), `<p class="small muted">Zufriedenheit der Gruppen (0–100). Sie folgt Jobs, Preisen und Wachstum und reagiert auf Gesetze – mit Verzögerung und Gewöhnung.</p>
-    <ul class="plain pop-groups">${pop.groups.map((g) => `<li><div class="pop-g"><b>${esc(g.icon)} ${esc(g.name)}</b> <span class="muted small">${int(Math.round(g.share * 100))} % der Wähler</span>
+    <ul class="plain pop-groups">${pop.groups.map((g) => `<li><div class="pop-g"><b>${esc(g.icon)} ${esc(g.name)}</b> <span class="muted small">${int(Math.round(g.share * 100))}\u00a0% der Wähler</span>
       <span class="pop-m ${g.mood >= 57 ? 'up' : g.mood <= 43 ? 'down' : ''}">${int(g.mood)} · ${moodWord(g.mood)}${g.trend ? ` <span class="small">${g.trend > 0 ? '▲' : '▼'}${int(Math.abs(g.trend))}</span>` : ''}</span></div>
       ${meter(g.mood / 100, { label: `Stimmung ${g.name}`, cls: g.mood >= 57 ? 'ok' : g.mood <= 35 ? 'hi' : 'mid' })}
       ${g.reasons.length ? `<p class="small muted">${g.reasons.map((r) => `${esc(r.label)} <span class="${r.amt >= 0 ? 'up' : 'down'}">${r.amt >= 0 ? '+' : '−'}${int(Math.round(Math.abs(r.amt) * 50))}</span>`).join(' · ')}</p>` : ''}</li>`).join('')}</ul>`);
   const c = pop.climate;
-  patch($('#plClimMeta'), `${num(c, 1)} Punkte`);
+  patch($('#plClimMeta'), `${num(c, 1)}\u00a0Punkte`);
   patch($('#plClimText'), `<p class="small">${c >= 105 ? 'Die Leute geben gern Geld aus – gut für Konsum- und Autowerte.' : c <= 95 ? 'Die Leute halten ihr Geld zusammen – das drückt die Gewinne von Konsum und Automobil.' : 'Das Konsumklima ist ausgeglichen.'} Veränderungen wirken direkt auf die Gewinnerwartung dieser Branchen.</p>`);
-  paint($('#plClim'), lineChart([{ name: 'Konsumklima', color: 'var(--accent)', points: (pop.climateHist ?? []).map((x) => ({ x: x.day, y: x.v })) }], { yFmt: (v) => num(v, 0), xFmt: (d) => `Tag ${d}`, hlines: [{ y: 100, label: '100' }], empty: 'Verlauf ab dem nächsten Handelstag', hoverFmt: (p) => `Tag ${p.x}: ${num(p.y, 1)}` }));
+  paint($('#plClim'), lineChart([{ name: 'Konsumklima', color: 'var(--accent)', points: (pop.climateHist ?? []).map((x) => ({ x: x.day, y: x.v })) }], { yFmt: (v, s) => num(v, s < 0.1 ? 2 : s < 1 ? 1 : 0), xFmt: (d) => `Tag ${d}`, hlines: [{ y: 100, label: '100' }], empty: 'Verlauf ab dem nächsten Handelstag', hoverFmt: (p) => `Tag ${p.x}: ${num(p.y, 1)}` }));
   const L = pop.lastLaw;
   patch($('#plLastLaw'), L ? `<p><b>${esc(L.title)}</b> <span class="muted small">Handelstag ${int(L.day)} · Einschätzung ${L.by === 'llm' ? 'mit Sprachmodell' : 'nach Regeln'}</span></p>
     ${impactBars(L.groups)}${L.reason ? `<p class="small">${esc(L.reason)}</p>` : ''}
@@ -342,19 +343,19 @@ function renderParteien() {
   // Sitze
   const seated = gv.parties.filter((p) => p.seats > 0).sort((a, b) => (a.pos?.markt ?? 0) - (b.pos?.markt ?? 0));
   paint($('#plHemi'), hemicycle(seated.map((p) => ({ short: p.short, color: color(p.color), seats: p.seats, coalition: coal.has(p.id) })), gv.seatsTotal));
-  $('#plSeatsMeta').textContent = `${int(gv.seatsTotal)} Sitze`;
-  patch($('#plSeats'), `<ul class="seat-legend">${seated.map((p) => `<li>${swatch(p.color)}<b>${esc(p.short)}</b> <span class="muted">${esc(p.name)}</span><span class="num">${int(p.seats)}</span>${coal.has(p.id) ? '<span class="badge-s earn" title="Regierungspartei">Reg.</span>' : ''}</li>`).join('')}</ul>
+  $('#plSeatsMeta').textContent = `${int(gv.seatsTotal)}\u00a0Sitze`;
+  patch($('#plSeats'), `<ul class="seat-legend">${seated.map((p) => `<li>${swatch(p.color)}<b>${esc(p.short)}</b> <span class="muted" title="${esc(p.name)}">${esc(p.name)}</span><span class="num">${int(p.seats)}</span>${coal.has(p.id) ? '<span class="badge-s earn" title="Regierungspartei">Reg.</span>' : '<span></span>'}</li>`).join('')}</ul>
     <p class="muted small">Links staatsnah, rechts marktliberal. Umrandete Punkte: Regierungsparteien. ${gl('Sperrklausel')}: ${frac(gv.threshold, 0)}.</p>`);
   // Regierung
   const c = gv.coalition;
   const mins = gv.ministers ?? [];
-  patch($('#plGov'), c ? `<p>${c.parties.map(partyLabel).join(' + ')} · <b>${int(c.seats)}</b> von ${int(gv.seatsTotal)} Sitzen</p>
+  patch($('#plGov'), c ? `<p>${c.parties.map(partyLabel).join(' + ')} · <b>${int(c.seats)}</b> von ${int(gv.seatsTotal)}\u00a0Sitzen</p>
     <p>Regierungschef/in: <b>${esc(c.head)}</b> <span class="muted small">seit ${when(c.formedAt)}</span></p>
     <h3 class="h4">Koalitionsvertrag</h3>
     <ul class="agenda">${c.agenda.map((a) => `<li class="${a.done ? 'done' : ''}"><span aria-hidden="true">${a.done ? '✓' : '○'}</span> ${esc(a.title)}${a.done ? ' <span class="sr">(umgesetzt)</span>' : ''}</li>`).join('')}</ul>
     <h3 class="h4">Kabinett</h3>
-    <div class="scroll-x"><table class="mini-t"><thead><tr><th>Ressort</th><th>Leitung</th><th>Partei</th><th>Sektoren (nur Abbau)</th></tr></thead><tbody>
-    ${mins.map((m) => `<tr class="${m.player ? 'me' : ''}"><td>${esc(ministryName(m.id))}</td><td>${m.player ? `${player(m.name)} <span class="badge-s battle">Spieler</span>` : esc(m.name)}</td><td>${esc(m.party ?? '–')}</td><td class="small">${(m.sectors ?? []).map((s) => esc(sectorName(s))).join(', ')}</td></tr>`).join('')}</tbody></table></div>`
+    <div class="scroll-x"><table class="mini-t cab-t"><thead><tr><th>Ressort <span class="cab-hint">· Sektoren: nur Abbau</span></th><th>Leitung · Partei</th></tr></thead><tbody>
+    ${mins.map((m) => `<tr class="${m.player ? 'me' : ''}"><td>${esc(ministryName(m.id))}${m.sectors?.length ? `<small class="block muted">${m.sectors.map((s) => esc(sectorName(s))).join(', ')}</small>` : ''}</td><td>${m.player ? `${player(m.name)} <span class="badge-s battle">Spieler</span>` : esc(m.name)}<small class="block muted">${esc(m.party ?? '–')}</small></td></tr>`).join('')}</tbody></table></div>`
     : '<p class="warn">Keine Mehrheit – geschäftsführende Regierung.</p>');
   // Wahl
   const e = gv.election ?? {};
@@ -380,16 +381,16 @@ function renderParteien() {
   const chron = [...polls].reverse();
   const shown = gv.parties.filter((p) => chron.some((x) => x.shares?.[p.id] !== undefined));
   paint($('#plPollChart'), lineChart(shown.map((p) => ({ name: p.short, color: color(p.color), points: chron.filter((x) => x.shares?.[p.id] !== undefined).map((x) => ({ x: x.day, y: x.shares[p.id] * 100 })) })), {
-    legend: true, yFmt: (v) => `${num(v, 0)} %`, xFmt: (d) => `Tag ${d}`, hlines: [{ y: (gv.threshold ?? 0.05) * 100, label: '5-%-Hürde' }], yMin: 0,
-    empty: 'Der Verlauf erscheint nach den ersten Umfragen', hoverFmt: (pt) => `Tag ${pt.x}: ${num(pt.y, 1)} %`,
+    legend: true, yFmt: (v) => `${num(v, 0)}\u00a0%`, xFmt: (d) => `Tag ${d}`, hlines: [{ y: (gv.threshold ?? 0.05) * 100, label: '5-%-Hürde' }], yMin: 0,
+    empty: 'Der Verlauf erscheint nach den ersten Umfragen', hoverFmt: (pt) => `Tag ${pt.x}: ${num(pt.y, 1)}\u00a0%`,
   }));
   // Parteien
   const me = gv.me;
   patch($('#plParties'), `<table><thead><tr><th>Partei</th><th>Positionen</th><th class="num">Sitze</th><th class="num">Umfrage</th><th class="num">Mitglieder</th><th><span class="sr">Aktion</span></th></tr></thead><tbody>
     ${gv.parties.map((p) => `<tr class="${me?.party === p.id ? 'me' : ''}"><td>${swatch(p.color)}<b>${esc(p.short)}</b> ${esc(p.name)}${p.npc ? '' : ` <span class="badge-s battle">Spielerpartei</span>${p.onBallot ? '' : ` <span class="badge-s halt" title="Mindestens ${int(gv.minMembers)} Mitglieder nötig">nicht auf dem Stimmzettel</span>`}`}
         ${p.npc ? '' : `<small class="block muted">Gründer/in ${esc(p.founder ?? '–')}${p.memberNames?.length ? ` · ${p.memberNames.map((n) => esc(n)).join(', ')}` : ''}${p.funds ? ` · Kasse ${eur(p.funds, 0)}` : ''}</small>`}</td>
-      <td>${posBars(p.pos)}</td><td class="num">${int(p.seats)}</td><td class="num">${frac(p.poll ?? p.projected, 1)}</td><td class="num">${p.npc ? '–' : int(p.members)}</td>
-      <td>${!loggedIn() ? '' : me?.party === p.id ? '<button type="button" class="btn small sell" data-act="partyLeave">Austreten</button>' : me?.party ? '' : `<button type="button" class="btn small ghost" data-act="partyJoin" data-id="${esc(p.id)}" data-name="${esc(p.short)}">Beitreten</button>`}</td></tr>`).join('')}</tbody></table>
+      <td>${posBars(p.pos)}</td><td class="num" data-l="Sitze">${int(p.seats)}</td><td class="num" data-l="Umfrage">${frac(p.poll ?? p.projected, 1)}</td><td class="num" data-l="Mitglieder">${p.npc ? '–' : int(p.members)}</td>
+      <td class="pty-act">${!loggedIn() ? '' : me?.party === p.id ? '<button type="button" class="btn small sell" data-act="partyLeave">Austreten</button>' : me?.party ? '' : `<button type="button" class="btn small ghost" data-act="partyJoin" data-id="${esc(p.id)}" data-name="${esc(p.short)}">Beitreten</button>`}</td></tr>`).join('')}</tbody></table>
     <p class="muted small pad">Positionen von −1 bis +1: ${Object.values(POS).map(([l, h]) => `${esc(l)} (${esc(h)})`).join(' · ')}.</p>`);
   // Mein Amt
   let office;
@@ -425,17 +426,17 @@ function renderHaushalt() {
   if (!gv) { patch($('#plBudget'), '<p class="muted">Lade …</p>'); return; }
   const b = gv.budget ?? {};
   patch($('#plBudget'), `<div class="kpis big">
-      <div><small>Schulden</small><b>${num(b.debt, 1)} %</b><small>des BIP</small></div>
-      <div><small>Defizit</small><b>${num(b.deficit, 2)} %</b><small>des BIP</small></div>
-      <div><small>davon strukturell</small><b>${num(b.structural, 2)} %</b></div>
+      <div><small>Schulden</small><b>${num(b.debt, 1)}\u00a0%</b><small>des BIP</small></div>
+      <div><small>Defizit</small><b>${num(b.deficit, 2)}\u00a0%</b><small>des BIP</small></div>
+      <div><small>davon strukturell</small><b>${num(b.structural, 2)}\u00a0%</b></div>
       <div><small>${gl('Rating')}</small><b>${esc(b.rating ?? '–')}</b></div>
-      <div><small>${gl('Risikoaufschlag')}</small><b>${num(b.riskPremium, 2)} Pp.</b></div>
+      <div><small>${gl('Risikoaufschlag')}</small><b>${num(b.riskPremium, 2)}\u00a0Pp.</b></div>
       <div><small>Lage</small><b class="${b.crisis ? 'down' : 'up'}">${b.crisis ? '⚠ Haushaltskrise' : '✓ stabil'}</b></div>
     </div>
     <p class="muted small">Beschlossene Gesetze verändern das strukturelle Defizit (Kosten in % BIP p. a.). Schulden über 80 % und Defizite über 3 % erhöhen den Risikoaufschlag auf Wiborien-Anleihen; über 1,2 Pp. gilt das Land als in der Haushaltskrise – das kostet die Regierung Zustimmung. <button type="button" class="linkish" data-act="sym" data-sym="WIB10">Zur 10-jährigen Anleihe</button></p>`);
   const hist = b.history ?? [];
-  paint($('#plDebt'), lineChart([{ name: 'Schulden', color: 'var(--gold)', points: hist.map((x) => ({ x: x.day, y: x.debt })) }], { yFmt: (v) => `${num(v, 0)} %`, xFmt: (d) => `Tag ${d}`, hlines: [{ y: 80, label: '80 %' }], empty: 'Verlauf ab dem nächsten Handelstag', hoverFmt: (p) => `Tag ${p.x}: ${num(p.y, 1)} %` }));
-  paint($('#plDef'), lineChart([{ name: 'Defizit', color: 'var(--down)', points: hist.map((x) => ({ x: x.day, y: x.deficit })) }], { yFmt: (v, s) => `${num(v, s < 1 ? 1 : 0)} %`, xFmt: (d) => `Tag ${d}`, hlines: [{ y: 3, label: '3 %' }], empty: 'Verlauf ab dem nächsten Handelstag', hoverFmt: (p) => `Tag ${p.x}: ${num(p.y, 2)} %` }));
+  paint($('#plDebt'), lineChart([{ name: 'Schulden', color: 'var(--gold)', points: hist.map((x) => ({ x: x.day, y: x.debt })) }], { yFmt: (v) => `${num(v, 0)}\u00a0%`, xFmt: (d) => `Tag ${d}`, hlines: [{ y: 80, label: '80 %' }], empty: 'Verlauf ab dem nächsten Handelstag', hoverFmt: (p) => `Tag ${p.x}: ${num(p.y, 1)}\u00a0%` }));
+  paint($('#plDef'), lineChart([{ name: 'Defizit', color: 'var(--down)', points: hist.map((x) => ({ x: x.day, y: x.deficit })) }], { yFmt: (v, s) => `${num(v, s < 1 ? 1 : 0)}\u00a0%`, xFmt: (d) => `Tag ${d}`, hlines: [{ y: 3, label: '3 %' }], empty: 'Verlauf ab dem nächsten Handelstag', hoverFmt: (p) => `Tag ${p.x}: ${num(p.y, 2)}\u00a0%` }));
   const lobby = gv.lobby ?? [];
   patch($('#plLobby'), lobby.length ? `<table><thead><tr><th>Zeit</th><th>Spender/in</th><th>Partei</th><th class="num">Betrag</th><th>Interesse</th></tr></thead><tbody>
     ${lobby.map((l) => `<tr><td>${when(l.ts)}</td><td>${player(l.name)}</td><td>${esc(l.party)}</td><td class="num">${eur(l.amount, 0)}</td><td>${esc(sectorName(l.sector))} <span class="${l.direction === 'Belastung' ? 'down' : 'up'}">${esc(l.direction)}</span></td></tr>`).join('')}</tbody></table>`
