@@ -1,6 +1,7 @@
 // KI-Marktteilnehmer mit unterschiedlichem Verhalten. Alle handeln über das echte Orderbuch –
 // außer dem Market Maker nur mit marketable Limit-Orders (IOC, ±1 % Preisschutz).
 import { roundTick, TICK } from './orderbook.js';
+import { depthNotional } from './exchange.js';
 import { rnd, gauss, clamp } from './util.js';
 
 /** Stückzahl-Skalierung: teure Aktien → weniger Stück */
@@ -107,13 +108,24 @@ export function noiseTraders(g, s) {
   }
 }
 
-/** Trendfolger: Rendite der letzten ~6 Kerzen */
+/**
+ * Anteil der Markttiefe je Größeneinheit einer Trendfolger-Order (bei voller Größe 150 also 1,5 %, Kursimpuls ≤ 1,5 Bp.).
+ * Höher schaukeln sich Trendfolger und Market Impact in dünnen Werten (WIBC, GOLD, kleine Aktien) zu einer Welle mit
+ * 25–40 min Periode auf: Kauf → Impact → Trendsignal → mehr Käufe, bis der abklingende Impact das Signal umdreht.
+ */
+export const MOM_DEPTH = 1e-4;
+
+/** Trendfolger: Rendite der letzten ~6 Kerzen, Größe nach Signal und Markttiefe */
 export function momentum(g, s) {
   const c = s.candles;
   if (c.length < 8 || Math.random() > 0.35 * tickScale(g)) return;
   const ret = c[c.length - 1].c / c[c.length - 7].c - 1;
   if (Math.abs(ret) < 0.004) return;
-  g.ex.botOrder(s, 'momentum', ret > 0 ? 'buy' : 'sell', lot(s.last, clamp(Math.abs(ret) * 6000, 10, 150)));
+  const size = clamp(Math.abs(ret) * 6000, 10, 150);
+  // höchstens MOM_DEPTH × size der Markttiefe: sonst treibt der eigene (abklingende) Impact das Trendsignal und der
+  // Kurs schwingt periodisch (docs/BALANCING.md, Abschnitt 8)
+  const cap = (MOM_DEPTH * size * depthNotional(s)) / s.last;
+  g.ex.botOrder(s, 'momentum', ret > 0 ? 'buy' : 'sell', Math.min(lot(s.last, size), cap));
 }
 
 /** Value-Investor: handelt gegen große Abweichungen vom inneren Wert (geduldig) */

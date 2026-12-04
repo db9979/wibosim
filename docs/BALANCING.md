@@ -581,3 +581,103 @@ Tests in `balancing.test.js`:
   viele Jahre weit auseinanderlaufen. Das ist gewollt, macht aber auch den Index je Seed unterschiedlich.
 - **Rezessionsanteil:** Der Markov-Wechsel in `world.js` erzeugt je Seed 0–40 % Rezessionstage. Das wirkt jetzt nur
   noch vorübergehend auf die Kurse.
+
+## 8. Kurswellen aus Trendfolgern und Market Impact
+
+### Befund
+
+Im Hybrid zeigte WIBC nachts bei geschlossener Börse ein fast sinusförmiges Auf und Ab: rund 35 min Periode, ±5 %.
+Nachgestellt mit einem `Game` im Testmodus (Hybrid, Uhr per `now`, 10-s-Takt bei geschlossener Börse, 6–12 Seeds).
+Gemessen wurde die Abweichung log(Kurs / fairer Wert) im Minutenraster.
+
+| WIBC nachts | Wert |
+|---|---|
+| Autokorrelation bei 18 min (halbe Periode) | −0,74 |
+| Wiederkehr bei 35–38 min | +0,6 |
+| Periodogramm: Anteil der stärksten Periode | 19 % (Periode 31–39 min in allen Seeds) |
+| SD der Abweichung / von `imp` | 2,8 % / 2,6 % |
+| Stundenrendite (SD) gegenüber dem fairen Wert allein | 4,5 % zu 1,1 % |
+
+Während der Handelszeit (2-s-Takt) war es noch stärker und betraf alle dünnen Werte, mit etwa 25 min Periode:
+
+| Autokorrelation bei halber Periode | WIBC | BRAU | VITA | GOLD | QBIT | OEL | NVLT | RHBK |
+|---|---|---|---|---|---|---|---|---|
+| vorher | −0,83 | −0,90 | −0,92 | −0,90 | −0,56 | −0,13 | +0,04 | +0,09 |
+
+Die Reihenfolge folgt dem Kursimpuls einer Trendfolger-Order relativ zur Markttiefe (`depthNotional`): Er ist bei WIBC
+rund zehnmal so groß wie bei NVLT.
+
+### Ursache
+
+Werden die Komponenten einzeln abgeschaltet (WIBC nachts, Autokorrelation bei 18 min, 6 Seeds), verschwindet die Welle
+nur ohne Trendfolger (−0,73 → +0,47) oder ohne Market Impact (→ +0,25). Ohne Rückzug zum inneren Wert, ohne Drift/Hype,
+ohne Value-Investoren, Panik-Bots, Arbitrageure oder Lager-Skew des Market Makers bleibt sie unverändert (−0,70 … −0,76).
+Ohne Privatanleger wird sie unregelmäßig (+0,04), weil weniger Umsatz die Minutenkerzen füllt, aus denen die Trendfolger ihr
+Signal lesen.
+
+Mechanismus: Trendfolger kaufen auf die 6-Kerzen-Rendite. Ihr Kauf hebt `imp` und damit die Quotes. Das verstärkt
+das Signal, bis der abklingende Impact (nachts Halbwertszeit ≈ 7 min) die Rendite unter die Schwelle drückt. Dann
+verkaufen sie in den Rückgang hinein. Das ist eine verzögerte Rückkopplung mit Verstärkung über 1, also ein
+Kippschwinger. Die Periode ergibt sich aus Rückblick, Abklingzeit und Takt, die Amplitude aus der Ordergrößen-Grenze.
+Dieselbe Schleife hatte Abschnitt 2.1 schon einmal (damals mit längerer Abklingzeit des Impacts).
+
+### Änderung (`bots.js`)
+
+Eine Trendfolger-Order nutzt höchstens `MOM_DEPTH` (10⁻⁴) × Signalgröße der Markttiefe. Bei voller Größe sind das
+1,5 % der Markttiefe, also ≤ 1,5 Bp. Kursimpuls je Order. Die Begrenzung greift nur in dünnen Werten. In tiefen
+Werten (NVLT, RHBK, Anleihen, USD) bleibt die Order wie bisher.
+
+Andere Ansätze, gemessen:
+
+| Variante | WIBC nachts | WIBC Handelszeit | BRAU/GOLD Handelszeit |
+|---|---|---|---|
+| Rückblick 4–15 Kerzen und Schwelle 0,3–1,2 % zufällig | −0,73 | −0,86 | −0,90 |
+| Begrenzung nach Markttiefe | −0,04 | −0,06 | −0,13 / −0,08 |
+| beides | −0,02 | −0,23 | −0,25 / −0,15 |
+
+Zufälliges Timing verschiebt nur die Periode, denn die Verstärkung der Schleife bleibt über 1. Erst die kleinere
+Verstärkung beseitigt die Schwingung. Deshalb bleibt es bei der Begrenzung allein.
+
+### Ergebnis
+
+Minutenraster, Mittel über 12 Seeds (nachts 9,5 h, Handelszeit 8,5 h):
+
+| | vorher | nachher |
+|---|---|---|
+| WIBC nachts: Autokorrelation 18 min | −0,74 | +0,40 |
+| WIBC nachts: Anteil der stärksten Periode | 19 % | 5,5 % (wie Rauschen, keine feste Periode) |
+| WIBC nachts: Stundenrendite (SD) / fairer Wert allein | 4,5 % / 1,1 % | 1,5 % / 0,9 % |
+| WIBC nachts: Spanne in 9,5 h | 14,9 % | 7,1 % |
+| WIBC Handelszeit: Autokorrelation bei halber Periode / Spanne am Tag | −0,83 / 30 % | +0,08 / 13 % |
+| BRAU, GOLD, QBIT Handelszeit: Autokorrelation | −0,90 / −0,90 / −0,56 | −0,13 / −0,11 / −0,09 |
+| OEL, USD, NVLT, RHBK, WIB10 | unverändert | unverändert |
+
+Tagesschluss-Volatilität im echten Hybrid-Takt (2 s offen, 10 s zu; 8 Seeds × 10 Handelstage, ×√252, grob ±20 %):
+
+| Ist-Vol | WIBC | GOLD | OEL | USD | BRAU | VITA | ORBT | AEGS | NVLT | RHBK | GRNH |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Ziel | 85 % | 16 % | 34 % | 8 % | 18 % | 19 % | 40 % | 31 % | 38 % | 28 % | 55 % |
+| vorher | 299 % | 52 % | 62 % | 13 % | 86 % | 61 % | 97 % | 76 % | 54 % | 52 % | 65 % |
+| nachher | 249 % | 27 % | 39 % | 11 % | 43 % | 43 % | 62 % | 41 % | 61 % | 41 % | 90 % |
+
+Die Welle blähte die Schlusskurse dünner Werte auf; nachher liegen sie näher am Ziel. WIBC bleibt mit kräftigen
+Tagesbewegungen weit über der Basis von 85 %, denn Krypto läuft über Nacht und Wochenende weiter und hat Hype-Sprünge.
+Tiefe Werte (NVLT, USD, Anleihen) ändern sich nur im Rahmen des Rauschens; GRNH (+25 Punkte) liegt bei 72 Renditen
+noch darin.
+
+`npm run balance -- --quick` (Zeitraffer) vorher und nachher: Ist-Volatilität, Spreads, Abstand zum inneren Wert,
+Ereignisse, Szenarien und Haushalt bleiben im Rahmen des Rauschens. Im Langlauf (4c) lag der Index bei
++151 … +192 % (vorher) und +74 … +155 % (nachher), beides innerhalb der Spanne aus Abschnitt 7 (+47 … +188 %). Der
+faire Wert hängt nicht vom Impact ab, der Unterschied ist Pfadrauschen.
+
+Test in `waves.test.js` (≈ 3 s): WIBC 5 h nachts im 10-s-Takt, WIBC, GOLD und BRAU 3 h in der Handelszeit. Die
+Autokorrelation bei 8–25 min muss im Mittel über −0,45 und je Reihe über −0,65 liegen. Vorher lag sie in allen Läufen
+bei −0,54 … −0,91, nachher bei −0,53 … +0,58 (Mittel ≈ −0,1).
+
+### Restrisiken
+
+- Andere Bots mit Rückkopplung auf den Kurs (Panik/FOMO) sind nicht begrenzt. Sie handeln aber nur bei extremer
+  Stimmung und haben in der Messung keine Welle erzeugt.
+- Neue Instrumente mit sehr geringer Markttiefe (Börsengänge) werden über `depthNotional` automatisch mitbegrenzt.
+- Der Zeitraffer der Balance-Simulation (2-s-Kerzen) misst diese Mikrostruktur nur grob. Für Kurswellen ist das
+  Skript mit echtem Takt maßgeblich.
