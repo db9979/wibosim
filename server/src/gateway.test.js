@@ -218,3 +218,26 @@ test('Bot-Erkennung: Skript-Client ohne Browser wird markiert, um Bestätigung g
   const ok = await json(`/api/admin/bots/${encodeURIComponent(me.id)}`, { method: 'POST', body: JSON.stringify({ action: 'botOk' }), headers: { authorization: `Bearer ${login.body.token}` } });
   assert.equal(ok.status, 200);
 });
+
+test('WebSocket: Kursverlauf für einen Zeitraum (chart)', async () => {
+  const { ws, msgs } = await connect();
+  await waitFor(msgs, (m) => m.type === 'hello');
+  ws.send(JSON.stringify({ type: 'chart', symbol: 'NVLT', range: '1M', reqId: 41 }));
+  const r = await waitFor(msgs, (m) => m.type === 'reply' && m.reqId === 41);
+  assert.equal(r.ok, true, r.error);
+  const c = r.chart;
+  assert.equal(c.symbol, 'NVLT');
+  assert.equal(c.range, '1M');
+  assert.equal(c.days, 5, 'Turbo: 32 Tage/Jahr → 1M = 5 Tage');
+  assert.ok(['day', 'minute'].includes(c.level));
+  assert.ok(Array.isArray(c.bars));
+  assert.ok('from' in c && 'to' in c && 'wantFrom' in c);
+  ws.send(JSON.stringify({ type: 'chart', symbol: 'NVLT', range: '1T', reqId: 42 }));
+  const t = await waitFor(msgs, (m) => m.type === 'reply' && m.reqId === 42);
+  assert.equal(t.chart.level, 'minute');
+  ws.send(JSON.stringify({ type: 'chart', symbol: 'NVLT', range: '10J', reqId: 43 }));
+  const bad = await waitFor(msgs, (m) => m.type === 'reply' && m.reqId === 43);
+  assert.equal(bad.ok, false);
+  assert.match(bad.error, /Zeitraum/);
+  ws.close();
+});

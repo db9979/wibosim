@@ -67,12 +67,21 @@
       <div class="card">
         <div class="stock-head" id="sHead"></div>
         <div class="banner-in" id="sBanner" hidden></div>
-        <div class="chart-bar">
-          <div class="seg mini" role="group" aria-label="Zeitraum">
-            <button type="button" data-act="chartMode" data-mode="intraday" aria-pressed="true">Intraday</button>
-            <button type="button" data-act="chartMode" data-mode="daily" aria-pressed="false">Tageskerzen</button>
+        <div class="chart-bar" data-nofeedback>
+          <div class="seg mini ranges" role="group" aria-label="Zeitraum">
+            <button type="button" data-act="chartRange" data-range="1T" aria-pressed="true" title="Heute (Minutenkerzen)">1T</button>
+            <button type="button" data-act="chartRange" data-range="1W" aria-pressed="false" title="Eine Woche (5 Handelstage)">1W</button>
+            <button type="button" data-act="chartRange" data-range="1M" aria-pressed="false" title="Ein Monat">1M</button>
+            <button type="button" data-act="chartRange" data-range="1Q" aria-pressed="false" title="Ein Quartal">1Q</button>
+            <button type="button" data-act="chartRange" data-range="1J" aria-pressed="false" title="Ein Spieljahr">1J</button>
+            <button type="button" data-act="chartRange" data-range="Max" aria-pressed="false" title="Gesamter Verlauf">Max</button>
           </div>
-          <span class="muted small" id="chartNote"></span>
+          <div class="seg mini" role="group" aria-label="Darstellung">
+            <button type="button" data-act="chartStyle" data-style="line" aria-pressed="false">Linie</button>
+            <button type="button" data-act="chartStyle" data-style="candle" aria-pressed="true">Kerzen</button>
+          </div>
+          <span class="chart-stats small" id="chartStats" aria-live="polite"></span>
+          <span class="muted small chart-note" id="chartNote"></span>
         </div>
         <div class="chart-wrap"><canvas id="chart" role="img" aria-label="Kursverlauf"></canvas></div>
       </div>

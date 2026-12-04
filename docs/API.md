@@ -49,6 +49,7 @@ Schlüssel `__proto__`, `constructor` oder `prototype` (in jeder Tiefe) und mehr
 | `journal` | – | `{journal: {rows[], stats}}` |
 | `company` | `symbol` | `{company}` |
 | `candles` | `symbol` | `{candles}` |
+| `chart` | `symbol, range ('1T'\|'1W'\|'1M'\|'1Q'\|'1J'\|'Max')` | `{chart}` – Kursverlauf für einen Zeitraum, siehe unten (nur lesend, ohne Anmeldung) |
 | `calendar` | – | `{calendar: {items[], day, reportingSeason, now}}` |
 | `briefing` | – | `{briefing}` |
 | `leaderboard` | – | `{leaderboard}` |
@@ -131,6 +132,16 @@ Schlüssel `__proto__`, `constructor` oder `prototype` (in jeder Tiefe) und mehr
 **profile (eigenes)**: `{id, name, email, notify, isAdmin, elo, battleStats, achievements[], allAchievements[], joined, seasonsPlayed, bestReturn, compliance, xp, level, tier, league, novice, unread, recap, mutedUntil, adminSetupOpen}`
 
 **company**: Stammdaten, `last, prevClose, mcap, vol, growth, epsTTM, pe, sectorPe, payout, lastDividend, divYield, pendingDividend, exDivIn, consensus, earningsIn, quarters[], analysts {buy, hold, sell, target, low, high, ratings[]}, policy[], holders[], shortInterest, lending {pool, used, util, rate, hardToBorrow, recalled}, flowPrev {day, bots: {mm|noise|momentum|value|panic|inst: {name, desc, qty, pct}}, players}, status, volaEndsAt, indicative, lastAuction, news[], dailyBars[{day, ts, o, h, l, c, v}]` – **kein** Fundamentalwert.
+
+**chart** (Zeitraumwahl im Kurschart): `{symbol, range, days, day, dated, candleMs, level, unit, from, to, wantFrom, partial, base, live, since?, bars[]}`
+- `days`: Handelstage des Zeitraums – `1T` = 0 (heute), `1W` = 5, `1M` = `round(daysPerYear/12)` (mindestens 5), `1Q` = `quarterDays`, `1J` = `daysPerYear`, `Max` = `null` (alles). Hybrid: 7/21/84, Echtzeit: 21/63/252, Turbo: 5/8/32.
+- `level`: Aggregationsstufe der Balken – `minute` (Kerzen mit `t`), `day`, `week` (5 Handelstage), `month` (`round(daysPerYear/12)` Tage), `quarter`, `year`. Gewählt wird die feinste Stufe mit höchstens 150 Balken; `unit` = Handelstage je Balken (bei `minute`: Anzahl Grundkerzen à `candleMs` je Balken). Blockgrenzen hängen an der Tagesnummer (Tag 1–5, 6–10 …).
+- `bars[]`: Tagesstufen `{day, dayTo?, ts, tsTo?, o, h, l, c, v, n?, live?, vPrev?}` (`ts` = Zeitpunkt des Handelsschlusses; zusammengefasste Balken von `day`/`ts` bis `dayTo`/`tsTo`), Minutenstufe `{t, o, h, l, c, v, day?}`. Ein noch laufender Handelstag erscheint als letzter Balken mit `live: true` (`vPrev` = Volumen des Blocks ohne den laufenden Tag); der Client schreibt ihn mit dem aktuellen Kurs fort.
+- `from`/`to`: erster und letzter Handelstag mit Daten (`null` ohne Daten); `wantFrom`: gewünschter erster Tag (kann vor Tag 1 liegen); `partial: true`, wenn weniger Tage vorliegen als der Zeitraum umfasst („Daten seit Tag N“).
+- `base`: Bezugskurs für die Veränderung im Zeitraum – Schluss des Handelstags vor `from`, sonst Eröffnung des ersten Balkens; bei `1T` der Vortagesschluss.
+- `1T`: Minutenkerzen seit dem letzten Handelsschluss vor heute (`since`). `1W` nutzt Minutenkerzen (zusammengefasst auf ≤ 150), wenn die Intraday-Historie im Speicher (500 Kerzen) bis vor den Zeitraum zurückreicht – praktisch nur im Turbo-Modus –, sonst Tageskerzen.
+- `dated`: `false` im Turbo-Modus (mehrere Handelstage je Kalendertag) – dann beschriftet der Client mit „T12“ statt mit dem Datum aus `ts`.
+- Das 120-Tage-Limit von `company.dailyBars` gilt hier nicht.
 
 **parliament**: `{id, bill {id, title, effects, macro, axis}, endsAt, secretFrom, secret, yes, no (null in der verdeckten Phase), voters, quorum, weight, baseline, probability, register[{name, pct, yes}], myVote, myConflict, sectors, source, inForceDays, laws[], history[]}`
 

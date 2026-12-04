@@ -3,7 +3,7 @@ import { S, sub, changed, loggedIn, activePortfolio } from './state.js';
 import { request, on } from './net.js';
 import { CandleChart, paint, curveChart } from './charts.js';
 import { toast, ask, gl } from './ui.js';
-import { esc, $, $$, num, int, eur, compact, pct, frac, chg, dirCls, arrow, countdown, now, when, time, timeS, ago, patch, player, meter, safeUrl, store } from './util.js';
+import { esc, $, $$, num, int, eur, compact, pct, frac, chg, dirCls, arrow, countdown, now, when, time, timeS, date, ago, patch, player, meter, safeUrl, store } from './util.js';
 import { renderComments } from './social.js';
 import { firstTime } from './help.js';
 import { addPending, settlePending, pendingFor, pendingBadge } from './pending.js';
@@ -102,9 +102,10 @@ export function selectSymbol(sym, { go = false } = {}) {
     S.symbol = sym;
     store.set('symbol', sym);
     hintForSymbol(S.tickerMap.get(sym));
-    S.book = null; S.candles = []; S.company = null;
+    S.book = null; S.candles = []; S.company = null; cd = null;
     subscribe();
     loadCompany();
+    loadChart();
     renderMarketList();
     renderStock();
     renderBook();
@@ -131,7 +132,6 @@ export async function loadCompany() {
     if (sym !== S.symbol) return;
     S.company = r.company;
     renderStabs();
-    if (S.chartMode === 'daily') drawChart();
   } catch (e) { if (!/Verbindung/.test(e.message)) toast(e.message, 'err'); }
 }
 
@@ -145,21 +145,112 @@ function onBook(m) {
     else if (!last || m.candle.t > last.t) { c.push(m.candle); if (c.length > 500) c.shift(); }
   }
   renderBook();
-  if (S.chartMode === 'intraday') drawChart();
+  if (range === '1T') drawChart();
 }
+
+// ---------------------------------------------------------------- Kurschart mit Zeitraumwahl
+const RANGES = ['1T', '1W', '1M', '1Q', '1J', 'Max'];
+let range = RANGES.includes(store.get('chartRange')) ? store.get('chartRange') : '1T';
+const chartStyles = store.get('chartStyle', {});        // nur ausdrücklich gewählte Darstellungen je Zeitraum
+const styleOf = (r) => chartStyles[r] ?? (r === '1T' || r === '1W' ? 'candle' : 'line');
+let cd = null;              // Antwort von „chart“ für (S.symbol, range)
+let cdLoading = '';
+let cdKey = '';             // Handelstag + laufender Handel → bei Wechsel neu laden
+let cdAt = 0;
+
+const dayLbl = (day, ts) => (cd?.dated && ts ? date(ts) : `T${day}`);
+const LEVEL_NOTE = {
+  candle: { day: 'Tageskerzen', week: 'Wochenkerzen (je 5 Handelstage)', month: 'Monatskerzen', quarter: 'Quartalskerzen', year: 'Jahreskerzen' },
+  line: { day: 'Tagesschlusskurse', week: 'Wochenschlusskurse (je 5 Handelstage)', month: 'Monatsschlusskurse', quarter: 'Quartalsschlusskurse', year: 'Jahresschlusskurse' },
+};
+
+export async function loadChart() {
+  const sym = S.symbol, r = range, key = `${sym}|${r}`;
+  if (cdLoading === key) return;
+  cdLoading = key;
+  try {
+    const res = await request('chart', { symbol: sym, range: r });
+    if (sym === S.symbol && r === range) { cd = res.chart; cdAt = Date.now(); drawChart(); }
+  } catch (e) { if (!/Verbindung/.test(e.message)) toast(e.message, 'err'); }
+  finally { if (cdLoading === key) cdLoading = ''; }
+}
+
+/** Neu laden, wenn ein neuer Handelstag beginnt bzw. der fortlaufende Handel startet – sonst nur fortschreiben */
+function chartTick() {
+  const m = S.market;
+  const key = `${m?.day}|${['continuous', 'closing'].includes(m?.phase)}`;
+  if (key !== cdKey) { const first = !cdKey; cdKey = key; if (!first) { loadChart(); return; } }
+  // 1W aus Minutenkerzen: neuen Block erst nach Ablauf des letzten anfangen (höchstens alle 30 s)
+  if (cd?.level === 'minute' && range === '1W' && cd.live) {
+    const lb = cd.bars[cd.bars.length - 1];
+    if (lb && Date.now() > lb.t + cd.unit * cd.candleMs && Date.now() - cdAt > 30_000) loadChart();
+  }
+}
+
+/** Balken des Zeitraums, der laufende Balken mit dem aktuellen Kurs fortgeschrieben */
+function rangeBars() {
+  const t = ticker();
+  if (range === '1T') {
+    const since = cd && cd.range === '1T' && cd.symbol === S.symbol ? cd.since : 0;
+    return S.candles.filter((c) => c.t >= since);
+  }
+  if (!cd || cd.symbol !== S.symbol || cd.range !== range) return null;
+  const bars = cd.bars;
+  const lb = bars[bars.length - 1];
+  if (lb?.live && t && Number.isFinite(t.last)) {
+    lb.c = t.last;
+    lb.h = Math.max(lb.h, t.last, cd.level === 'day' ? t.high ?? 0 : 0);
+    lb.l = Math.min(lb.l, t.last, cd.level === 'day' && t.low > 0 ? t.low : Infinity);
+    if (cd.level === 'day') lb.v = t.volume ?? lb.v;
+    else if (cd.level !== 'minute') lb.v = (lb.vPrev ?? 0) + (t.volume ?? 0);
+  }
+  return bars;
+}
+
+const minuteWord = (ms) => (ms >= 60_000 ? `${Math.round(ms / 60_000)}-Minuten` : `${Math.round(ms / 1000)}-Sekunden`);
 
 function drawChart() {
   if (!chart) return;
   const t = ticker();
   const ind = t?.indicative && t.status !== 'continuous' ? t.indicative.price : null;
-  if (S.chartMode === 'daily') {
-    const bars = (S.company?.dailyBars ?? []).map((b) => ({ ...b, label: `T${b.day}` }));
-    chart.set(bars, { daily: true, empty: S.company ? 'Noch keine abgeschlossenen Handelstage' : 'Lade …' });
-    $('#chartNote').textContent = bars.length ? `${bars.length} Handelstage` : '';
-  } else {
-    chart.set(S.candles, { last: t?.last, indicative: ind, prevClose: t?.prevClose, empty: 'Noch keine Umsätze in diesem Zeitraum' });
-    $('#chartNote').textContent = S.candles.length ? `Kerzen seit ${time(S.candles[0].t)} · gestrichelt: Vortagesschluss` : '';
+  const style = styleOf(range);
+  for (const b of $$('[data-act="chartRange"]')) b.setAttribute('aria-pressed', String(b.dataset.range === range));
+  for (const b of $$('[data-act="chartStyle"]')) b.setAttribute('aria-pressed', String(b.dataset.style === style));
+  const bars = rangeBars();
+  const stats = $('#chartStats'), note = $('#chartNote');
+  if (range === '1T') {
+    chart.set(bars, { style, last: t?.last, indicative: ind, prevClose: t?.prevClose, base: t?.prevClose, fit: style === 'line',
+      tipTitle: (b) => `${time(b.t)} Uhr`, empty: 'Heute noch keine Umsätze – der Verlauf beginnt mit dem ersten Handel.' });
+    note.textContent = bars.length ? `${S.market?.turbo ? minuteWord(cd?.candleMs ?? 60_000) : 'Minuten'}kerzen seit ${time(bars[0].t)} · gestrichelt: Vortagesschluss` : '';
+    patch(stats, t ? statsHtml(t.change, t.high, t.low, 'heute') : '');
+    return;
   }
+  if (!bars) { chart.set([], { empty: 'Lade Kursverlauf …' }); note.textContent = ''; patch(stats, ''); return; }
+  const minute = cd.level === 'minute';
+  const multi = (b) => b.dayTo && b.dayTo !== b.day;
+  const span = (b) => (multi(b) ? `${dayLbl(b.day, b.ts)}–${dayLbl(b.dayTo, b.tsTo)}` : dayLbl(b.day, b.ts));
+  chart.set(bars, {
+    style, fit: true, last: cd.live ? t?.last : undefined, daily: !cd.live, indicative: ind, base: cd.base,
+    xLabel: minute ? (b) => `${dayLbl(b.day, b.t)} ${time(b.t)}` : (b) => dayLbl(b.day, b.ts),
+    tipTitle: minute
+      ? (b) => `${cd.dated ? date(b.t) : `Tag ${b.day}`} ${time(b.t)} Uhr`
+      : (b) => `${cd.dated ? `${span(b)} · T${b.day}${multi(b) ? `–${b.dayTo}` : ''}` : `Tag ${b.day}${multi(b) ? `–${b.dayTo}` : ''}`}${b.live ? ' (läuft)' : ''}`,
+    empty: cd.from === null ? 'Noch keine abgeschlossenen Handelstage – längere Zeiträume füllen sich ab dem ersten Handelsschluss. Mit 1T siehst du den heutigen Verlauf.' : 'Keine Kursdaten in diesem Zeitraum',
+  });
+  if (!bars.length) { note.textContent = ''; patch(stats, ''); return; }
+  let hi = -Infinity, lo = Infinity;
+  for (const b of bars) { hi = Math.max(hi, b.h); lo = Math.min(lo, b.l); }
+  const ch = cd.base ? (bars[bars.length - 1].c / cd.base - 1) * 100 : 0;
+  patch(stats, statsHtml(ch, hi, lo, range === 'Max' ? `seit Tag ${cd.from}` : `in ${range}`));
+  const parts = [];
+  if (cd.partial) parts.push(`Daten seit Tag ${cd.from}`);
+  parts.push(minute ? `${minuteWord(cd.unit * cd.candleMs)}kerzen der letzten 5 Handelstage` : `${LEVEL_NOTE[style][cd.level] ?? ''} · ${cd.from === cd.to ? `Tag ${cd.from}` : `Tag ${cd.from}–${cd.to}`}`);
+  note.textContent = parts.join(' · ');
+}
+
+function statsHtml(ch, hi, lo, what) {
+  if (!Number.isFinite(ch)) return '';
+  return `<b class="${dirCls(ch)}">${ch > 0 ? '+' : ch < 0 ? '−' : '±'}${num(Math.abs(ch), 1)} %</b> ${esc(what)} <span class="muted">· Hoch <span class="num">${num(hi)}</span> · Tief <span class="num">${num(lo)}</span></span>`;
 }
 
 function renderStock() {
@@ -1133,6 +1224,8 @@ export function initTrade(nav) {
   $('#ticketCard').innerHTML = ticketHtml();
   typeOptions();
   chart = new CandleChart($('#chart'));
+  drawChart();
+  loadChart();
   const form = v('ticket');
   form.addEventListener('submit', submitOrder);
   $('#sTabBody').addEventListener('submit', async (e) => {
@@ -1210,10 +1303,16 @@ export function initTrade(nav) {
       return;
     }
     if (act === 'bookPx') { if (v('oType').value !== 'limit' && v('oType').value !== 'stoplimit') v('oType').value = 'limit'; v('oPrice').value = Number(a.dataset.px).toFixed(2); v('oPrice')._auto = false; updateTicket(); }
-    else if (act === 'chartMode') {
-      S.chartMode = a.dataset.mode;
-      for (const b of $$('[data-act="chartMode"]')) b.setAttribute('aria-pressed', String(b.dataset.mode === S.chartMode));
-      if (S.chartMode === 'daily' && !S.company) loadCompany();
+    else if (act === 'chartRange') {
+      if (!RANGES.includes(a.dataset.range)) return;
+      range = a.dataset.range;
+      store.set('chartRange', range);
+      if (!cd || cd.range !== range || cd.symbol !== S.symbol) cd = null;
+      drawChart();
+      loadChart();
+    } else if (act === 'chartStyle') {
+      chartStyles[range] = a.dataset.style === 'line' ? 'line' : 'candle';
+      store.set('chartStyle', chartStyles);
       drawChart();
     } else if (act === 'quickSide') {
       setSide(a.dataset.side);
@@ -1229,7 +1328,7 @@ export function initTrade(nav) {
     if (n && (n.symbol === S.symbol || n.affected?.includes(S.symbol)) && n.id !== lastNewsId) { lastNewsId = n.id; loadCompany(); }
   });
   sub('market', () => { if (stab === 'company' && S.company?.kind && S.company.kind !== 'stock' && S.company.symbol === S.symbol) renderStabs(); });
-  sub('market', () => { renderMarketList(); renderStock(); updateTicket(); if (S.chartMode === 'intraday') drawChart(); if (!v('oPrice').value || v('oPrice')._auto) syncTicketDefaults(false); });
+  sub('market', () => { renderMarketList(); renderStock(); updateTicket(); chartTick(); drawChart(); if (!v('oPrice').value || v('oPrice')._auto) syncTicketDefaults(false); });
   sub('portfolio account profile government', () => { updateTicket(); renderMarketList(); });
   sub('pending', renderMyOrders);
   sub('simple', () => { typeOptions(); updateTicket(); });

@@ -35,7 +35,7 @@ export const CARD_HELP = {
   aktie: {
     match: [], title: 'Wertpapier-Seite', chapter: 'kurse', terms: ['KGV', 'Dividende', 'Volatilitätsunterbrechung', 'Innerer Wert'],
     what: 'Alles zu einem Wert: Kurs, Kennzahlen, Chart, Unternehmensdaten, Leihe, Aktionäre, Nachrichten, Analysen und Kommentare.',
-    how: ['„Merken“ setzt den Wert auf deine Watchlist (siehe „Dein Plan“ unter Termine).', '„Kursalarm“ benachrichtigt dich, sobald ein Kurs erreicht wird – auch im Abendhandel.', '„Warum bewegt sich der Kurs?“ zeigt die wichtigsten Ursachen der letzten Zeit.'],
+    how: ['„Merken“ setzt den Wert auf deine Watchlist (siehe „Dein Plan“ unter Termine).', '„Kursalarm“ benachrichtigt dich, sobald ein Kurs erreicht wird – auch im Abendhandel.', '„Warum bewegt sich der Kurs?“ zeigt die wichtigsten Ursachen der letzten Zeit.', 'Über dem Chart wählst du den Zeitraum: 1T (heute, Minutenkerzen), 1W (5 Handelstage), 1M, 1Q (ein Quartal), 1J (ein Spieljahr) oder Max. Lange Zeiträume werden zu Wochen- oder Monatskerzen zusammengefasst; „Linie/Kerzen“ wechselt die Darstellung. Fährst du über den Chart oder tippst ihn an, siehst du Kurs und Veränderung seit Beginn des Zeitraums.'],
     effect: 'Der Kurs pendelt um den inneren Wert. Nachrichten, Quartalszahlen, Zinsen und Gesetze verschieben diesen Wert; die Markt-Bots handeln dann in seine Richtung. Kurzfristige Ausschläge durch große Orders klingen wieder ab.',
     tip: 'Vergleiche das KGV mit anderen Werten derselben Branche und lies die Analystenstimmen – ein hohes KGV muss durch Wachstum gerechtfertigt werden.',
   },

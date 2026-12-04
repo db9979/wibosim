@@ -28,7 +28,6 @@ export const S = {
   account: 'main',         // Ticket/Depot: 'main' | 'battle' | 'fund'
   simple: store.get('simple', true),
   spectate: null,          // beobachtetes Battle
-  chartMode: 'intraday',
 };
 
 const subs = new Map();

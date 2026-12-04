@@ -143,6 +143,11 @@ export class Store {
     return this.db.prepare('SELECT day, ts, o, h, l, c, v FROM daily_bars WHERE symbol = ? ORDER BY day DESC LIMIT ?').all(symbol, limit).reverse();
   }
 
+  /** Tagesbalken ab einem Handelstag (für Zeiträume, ohne Mengenbegrenzung) */
+  dailyBarsFrom(symbol, fromDay = 0) {
+    return this.db.prepare('SELECT day, ts, o, h, l, c, v FROM daily_bars WHERE symbol = ? AND day >= ? ORDER BY day').all(symbol, fromDay);
+  }
+
   journal(owner, season, limit = 200) {
     return this.db.prepare('SELECT ts, account, symbol, side, qty, price, fee, realized, kind FROM fills WHERE owner = ? AND season = ? ORDER BY id DESC LIMIT ?').all(owner, season, limit);
   }
