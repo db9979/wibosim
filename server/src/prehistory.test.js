@@ -60,6 +60,7 @@ test('Neu aufsetzen: ganzes Jahr simulieren, Spieler behalten, Depots zurück, S
   const { g, store, admin, other, tokens } = await setup();
   const season0 = g.season.n;
   const ph = new Prehistory(g);
+  const t0 = Date.now();   // Planungszeitpunkt der Simulation (der Test kann über Mitternacht laufen)
   ph.start(admin, { confirm: CONFIRM_TEXT, mood: 'ruhig', seed: 7, full: 1 });
   assert.equal(ph.state, 'running');
   assert.equal(g.maintenance, null, 'Während der Simulation läuft der Handel weiter');
@@ -87,7 +88,9 @@ test('Neu aufsetzen: ganzes Jahr simulieren, Spieler behalten, Depots zurück, S
     assert.ok(bars[i].h >= Math.max(bars[i].o, bars[i].c) && bars[i].l <= Math.min(bars[i].o, bars[i].c));
   }
   const lastP = tzParts(bars[bars.length - 1].ts, tz);
-  assert.equal(`${lastP.y}-${String(lastP.m).padStart(2, '0')}-${String(lastP.d).padStart(2, '0')}`, plan[plan.length - 1].iso, 'letzter Balken = letzter Handelstag vor heute');
+  const lastIso = `${lastP.y}-${String(lastP.m).padStart(2, '0')}-${String(lastP.d).padStart(2, '0')}`;
+  const plan0 = planDays(t0, tz);
+  assert.ok([plan[plan.length - 1].iso, plan0[plan0.length - 1].iso].includes(lastIso), 'letzter Balken = letzter Handelstag vor heute');
   assert.ok(Date.now() - bars[0].ts > 350 * DAY, 'erster Balken vor rund einem Jahr');
 
   assert.throws(() => ph.apply(admin, { confirm: 'ja' }), /NEU AUFSETZEN/);
