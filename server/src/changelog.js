@@ -2,6 +2,17 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.88.0', date: '2026-12-05', title: 'Meine Firma neu geordnet', items: [
+    { type: 'neu', text: '„Meine Firma“ neu geordnet: Die Übersicht ist ein Cockpit mit „Jetzt entscheiden“, Kennzahlen, „Zuletzt passiert“, Coach und Terminen; die Bereiche Vorstand & Börse, Geschäft, Team, Geld und Berichte liegen in einer klebenden Leiste mit Zählern und eigenen Adressen (z. B. #gruender/geld), auch als Sprungziel aus Posteingang und Mein Tag.' },
+    { type: 'neu', text: 'Vorstandssitzung mit Knöpfen statt Auswahllisten, Vorher/Nachher und Bestätigung; Weg zur Börse als Checkliste mit Fortschritt, Erlös in der Rückfrage; „Firma auflösen“ und Börsenrückzug in einer abgesetzten Gefahrenzone; Krisen als Banner.' },
+    { type: 'neu', text: 'Gründung in drei Schritten mit Vorschau und wählbarem Hauptstandort.' },
+    { type: 'besser', text: 'Zahlen, denen man trauen kann: Quartalsergebnisse bleiben nach Börsengang und Nachschuss so stehen, wie sie berichtet wurden; ein eindeutiger Ergebnisbegriff; die Kasse erklärt, woher ihr Geld kommt; Firmenbeträge einheitlich in Mio. €, Beträge fürs eigene Depot als Depot-€.' },
+    { type: 'besser', text: 'Rückfragen nennen Betrag und Folge; Ad-hoc-Meldung ohne Vorauswahl und mit Warnung, wenn sie nicht gedeckt ist; Insiderinformationen, Porträt und Vorstandsbrief nur aus Spieldaten; Hauptversammlung mit Termin angekündigt; Gründer-Coach erkennt offene Entscheidungen und Rückschläge; verlorene Ausschreibungen zeigen Wertung und Platz.' },
+    { type: 'besser', text: 'Rangliste und Liste der Spielerfirmen stehen jetzt unter Aufgaben & Ligen → Unternehmer.' },
+    { type: 'besser', text: '„Meine Firma“ lädt deutlich weniger nach (im Leerlauf gar nicht mehr), springt beim Lesen nicht mehr und verliert keine Eingaben; auf dem iPhone ist die Seite etwa 60 % kürzer.' },
+    { type: 'fix', text: 'Gründung schlug nach einem Branchenwechsel mit „Logo nicht mehr frei“ fehl.' },
+    { type: 'fix', text: 'Ein fehlerhafter Stilblock ließ Teile der Gestaltung (u. a. die Karriere-Ansicht) nur auf schmalen Bildschirmen wirken.' },
+  ] },
   { version: '0.87.0', date: '2026-12-05', title: 'Karriere über alle Saisons', items: [
     { type: 'neu', text: 'Karriere über alle Saisons: Am Saisonende gibt es Karrierepunkte für Platzierung, Liga, Rendite gegen den WIBO-10, Saisonziele, Battles und Turniere sowie die eigene Firma – höchstens 150 je Saison, mit Erklärung je Baustein.' },
     { type: 'neu', text: 'Karriererang vom Praktikanten bis zur Börsenlegende (getrennt vom Level), Ranglisten „Ewig“ und „Jahr“ (vier Saisons) mit Ø-Perzentil; der Jahresmeister kommt in die Ruhmeshalle.' },
