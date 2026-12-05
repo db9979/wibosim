@@ -2,6 +2,14 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.83.0', date: '2026-12-05', title: 'Meine Firma bekommt Tiefe', items: [
+    { type: 'neu', text: 'Produkte mit Lebenszyklus (Anlauf, Wachstum, Reife, Rückgang): erfolgreiche Markteinführungen werden Produkte, höchstens 4 gleichzeitig; ein Relaunch verlängert die Reife (höchstens zweimal je Produkt). Bestehende Firmen werden übernommen.' },
+    { type: 'neu', text: 'Marktanteil in der Branche mit Verlauf je Quartal – abgeleitet aus den Umsätzen aller Firmen der Branche, sichtbar im Reiter Marke und im Porträt.' },
+    { type: 'neu', text: 'Bis zu drei Schlüsselpersonen (Technik, Finanzen, Vertrieb) aus einer Bewerberliste je Quartal; andere Firmen können sie abwerben – Gegenangebot oder Ablöse an die Firma (gedeckelt).' },
+    { type: 'neu', text: 'Meilensteine der Firma mit Abzeichen, Feier und bis zu 25 Punkten in der Unternehmer-Rangliste.' },
+    { type: 'neu', text: 'Zukäufe: Notierte Firmen können einmal je Saison ein Startup oder eine kleine Computerfirma kaufen – mit Zustimmung bzw. Aktionärsentscheid, Prüfung durch die Börsenaufsicht und Barauszahlung.' },
+    { type: 'neu', text: 'Spielleitung: Kachel „Firmenkauf prüfen/stoppen“, Fehlerkorrektur auch für Schlüsselpersonen, Einstellungsgruppe „Spielerfirmen: Tiefe“; neues MCP-Werkzeug player_firm_depth.' },
+  ] },
   { version: '0.82.3', date: '2026-12-05', title: 'Fehlerkorrektur auch für Standorte und Förderungen', items: [
     { type: 'neu', text: 'Spielleitung: Die Fehlerkorrektur nimmt jetzt auch Standorte zurück (Eröffnungskosten zurück, keine Abfindung, Kosten- und Wachstumswirkung wieder heraus; der Hauptsitz bleibt), laufende Förderungen (der Betrag geht an den Staat zurück, der Fördertopf der Saison wird wieder frei) und Rückforderungen (110 % zurück an die Firma, Ansehen wieder hergestellt). Danach kann der Gründer neu eröffnen bzw. neu beantragen.' },
   ] },
