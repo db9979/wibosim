@@ -2,6 +2,13 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.68.0', date: '2026-12-05', title: 'Kurschart zum Zoomen', items: [
+    { type: 'neu', text: 'Der Kurschart im Handel ist jetzt interaktiv: mit Mausrad oder zwei Fingern (Pinch) zoomen, mit Ziehen oder Wischen verschieben, Doppelklick bzw. Doppeltipp zeigt wieder alles. Senkrechtes Wischen scrollt weiter die Seite.' },
+    { type: 'neu', text: 'Fadenkreuz mit Preis und Uhrzeit (am Handy: lange drücken), oben links Eröffnung, Hoch, Tief, Schluss, Änderung und Volumen der Kerze.' },
+    { type: 'neu', text: 'Neue Darstellung „Fläche“, einblendbare Indikatoren: gleitende Durchschnitte 20 und 50, Bollinger-Bänder – die Auswahl wird gemerkt.' },
+    { type: 'neu', text: 'Vollbild für den Chart, am Handy auch quer. Schließen mit Esc, Knopf oder Zurück.' },
+    { type: 'besser', text: 'Schärfere Darstellung, ruhigere Achsen, aktueller Kurs und Vortagesschluss als Marken an der Preisachse. Neue Kerzen setzen einen gezoomten Ausschnitt nicht mehr zurück. Bedienbar auch per Tastatur (Pfeile, +/−, 0).' },
+  ] },
   { version: '0.67.0', date: '2026-12-05', title: 'Aufgeräumt unter der Haube', items: [
     { type: 'besser', text: 'Großer Umbau ohne sichtbare Änderung: Server und Admin-Menü sind in kleinere Module aufgeteilt. Das macht künftige Erweiterungen schneller und sicherer. Kurse, Takt und Datenmenge bleiben gleich (mit Simulation und Lasttest geprüft).' },
     { type: 'fix', text: 'Einladungslinks: Die Willkommensseite brach mit einem Skriptfehler ab und zeigte keine Karte.' },
