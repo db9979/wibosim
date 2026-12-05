@@ -275,7 +275,7 @@ export class Game {
     p.dividendCount ??= 0;
     p.votes ??= 0;
     p.notify ??= {};
-    for (const [k, v] of Object.entries({ battle: true, season: true, achievements: false, margin: true, morning: false, daily: false, messages: true })) p.notify[k] ??= v;
+    for (const [k, v] of Object.entries({ battle: true, season: true, achievements: false, margin: true, morning: false, daily: false, messages: true, paper: false })) p.notify[k] ??= v;
     p.battleStats ??= { w: 0, l: 0, d: 0 };
     p.achievements ??= [];
     p.elo ??= 1000;

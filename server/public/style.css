@@ -3797,3 +3797,8 @@ ul.events .ev-x { min-width: 0; }
   .np-link .btn { grid-column: 2; justify-self: start; }
 }
 @media (prefers-reduced-motion: reduce) { .np-tg > span::after { transition: none; } }
+
+/* Battle-Einladung: Text links, Knöpfe rechts in einer Zeile (schmal: darunter) */
+.invite-row { display: flex; align-items: center; gap: 12px 16px; flex-wrap: wrap; }
+.invite-row .invite-txt { margin: 0; flex: 1 1 320px; min-width: 0; }
+.invite-row .invite-btns { margin: 0; flex: none; display: flex; gap: 8px; }

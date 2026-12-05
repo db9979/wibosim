@@ -224,6 +224,7 @@ const GAME_SCHEMA = {
   pressPaperLlm:     [true, { group: 'KI-Funktionen', label: 'Börsenzeitung: Artikel vom Sprachmodell formulieren lassen – braucht die KI-Auswertung' }],
   pressPaperPerHour: [num('PRESS_PAPER_PER_HOUR', 12), { group: 'KI-Funktionen', label: 'Börsenzeitung: höchstens so viele Anfragen ans Sprachmodell (4 je Ausgabe)', unit: 'je Std.', min: 0, max: 200 }],
   pressPaperKeep:    [7, { group: 'KI-Funktionen', label: 'Börsenzeitung: Ausgaben im Archiv', unit: 'Ausgaben', min: 1, max: 30 }],
+  pressPaperMailWaitSec: [180, { group: 'KI-Funktionen', label: 'Börsenzeitung per E-Mail: höchstens so lange auf die Modelltexte warten', unit: 's', min: 0, max: 1800 }],
   // Team Einstieg: geführter Einstieg (onboarding.js) und Trade-Auswertung (tradejournal.js)
   onbEnabled:        [true, { group: 'Spieler & Saison', label: 'Geführter Einstieg: neue Spieler bekommen in der ersten Woche kleine Aufgaben mit Erfahrungspunkten' }],
   onbDays:           [7, { group: 'Spieler & Saison', label: 'Geführter Einstieg: Dauer ab Registrierung', unit: 'Tage', min: 1, max: 30 }],

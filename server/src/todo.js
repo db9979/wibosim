@@ -190,6 +190,15 @@ registerTodo('recap', (g, p) => {
 });
 
 // ------------------------------------------------------------------ Im Blick behalten
+// Börsenzeitung: neueste Ausgabe direkt aus „Mein Tag“ öffnen; ungelesen unter „Heute“, gelesen unter „Im Blick“
+registerTodo('paper', (g, p) => {
+  const x = g.press?.issues?.[0];
+  if (!x || g.press.cfg?.pressPaper === false) return [];
+  const seen = p.paperSeen === x.id;
+  return [{ id: `paper-${x.id}`, group: seen ? 'watch' : 'today', icon: 'news', title: `Die Schlussglocke Nr. ${x.nr}: ${x.lead?.title ?? 'Neue Ausgabe'}`,
+    detail: seen ? 'Aktuelle Ausgabe der Börsenzeitung – schon gelesen.' : 'Die neue Ausgabe der Börsenzeitung ist da.', target: { act: 'paper' }, btn: 'Lesen' }];
+});
+
 registerTodo('holdings', (g, p, ctx) => {
   const out = [];
   for (const [sym, pos] of Object.entries(p.positions ?? {})) {

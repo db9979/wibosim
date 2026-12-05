@@ -297,7 +297,7 @@ const ACTIONS = {
   indexDetail: (p, m) => ({ index: game.indices.detail(String(m.id ?? 'WIBO10')) }),
   formerList: () => ({ former: game.formerCompanies() }),
   // Börsenzeitung (press.js): neueste Ausgabe samt Archivliste bzw. eine Ausgabe aus dem Archiv
-  paper: (p, m) => { const r = { paper: m?.id ? game.press.issue(String(m.id)) : game.press.view() }; if (p && r.paper?.issue) game.onb.event(p, 'paper'); return r; },
+  paper: (p, m) => { const r = { paper: m?.id ? game.press.issue(String(m.id)) : game.press.view() }; if (p && r.paper?.issue) { game.onb.event(p, 'paper'); if (r.paper.issue.id === game.press.issues[0]?.id && p.paperSeen !== r.paper.issue.id) { p.paperSeen = r.paper.issue.id; game.markDirty?.(p); } } return r; },
   chronicle: (p, m) => ({ chronicle: game.chronicle.view(String(m.symbol ?? ''), Math.min(200, Math.max(1, Number(m.limit) || 60))) }),
   dayDates: () => ({ days: game.dayDates() }),
   // Hebelprodukte (Optionsscheine, Turbos) – Handel nur mit dem Emittenten
