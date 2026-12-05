@@ -4924,3 +4924,29 @@ html.cc-fs-open, html.cc-fs-open body { overflow: hidden; overscroll-behavior: n
 /* Formulare der Firmenseite: Felder bündig unten, auf schmalen Geräten untereinander (volle Breite, nichts abgeschnitten) */
 #v-gruender .firm-form .row2 { align-items: end; }
 @media (max-width: 560px) { #v-gruender .firm-form .row2 { grid-template-columns: minmax(0, 1fr); } }
+/* Spielerfirmen Schritt C: Reiter, Kacheln, Projektstufen, Krisenoptionen (firmctl.js) */
+#v-gruender .firm-tabs { margin: 0 0 10px; padding: 4px 0 0; }
+#v-gruender .firm-tabs .badge-s { margin-left: 4px; }
+.firm-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 0 0 10px; }
+.firm-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 10px 12px; min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; min-width: 0; }
+.firm-tile:hover { background: var(--panel2); }
+.firm-tile small, .firm-tile span { color: var(--muted); font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.firm-tile b { font-size: 17px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.firm-tile.alert { border-color: var(--down); background: color-mix(in srgb, var(--down) 8%, var(--panel)); }
+.firm-proj { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.firm-proj:last-of-type { border-bottom: 0; }
+.firm-proj p { margin: 3px 0; overflow-wrap: anywhere; }
+.firm-proj .inline-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.firm-stages { display: flex; gap: 4px; list-style: none; padding: 0; margin: 6px 0; flex-wrap: wrap; }
+.firm-stages li { flex: 1 1 0; min-width: 80px; font-size: 12px; text-align: center; padding: 4px 6px; border-radius: 6px; background: var(--panel3); color: var(--muted); }
+.firm-stages li.done { background: color-mix(in srgb, var(--up) 22%, var(--panel)); color: var(--text); }
+.firm-stages li.now { background: color-mix(in srgb, var(--accent) 28%, var(--panel)); color: var(--text); font-weight: 600; }
+.firm-opts { display: grid; gap: 8px; margin: 8px 0; }
+.firm-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); cursor: pointer; min-height: 44px; }
+.firm-opt:hover:not(:disabled) { border-color: var(--accent); }
+.firm-opt span, .firm-opt small { color: var(--muted); }
+.firm-opt.worst { border-style: dashed; }
+.firm-ctl-pub { margin-top: 6px; border-top: 1px dashed color-mix(in srgb, var(--gold) 30%, transparent); padding-top: 6px; }
+.firm-ctl-pub .inline-form { display: flex; gap: 6px; flex-wrap: wrap; }
+.firm-ctl-pub .inline-form input, .firm-proj .inline-form input { flex: 1 1 180px; min-width: 0; }
+@media (max-width: 560px) { .firm-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

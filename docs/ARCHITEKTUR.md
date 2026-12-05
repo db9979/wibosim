@@ -125,4 +125,24 @@ Startup-Takt und bietet die Aktionen (`firmActions`) an.
 | Rivalen als Gründer | `firmbot.rivalDay` (aus `newDay`): gründet höchstens `firmRivalMax` Firmen (Chance `firmRivalChance` je Tag) und führt sie mit den Strategien aus `firmbot.STRATS` – dieselben Regeln nutzt `scripts/firmsim.mjs`. |
 | Neuaufsetzen | `prehistory.carryFirms` übernimmt Firmen mit verschobenen Handelstagen und bewertet sie neu; mit `dissolveFirms` löst `dissolveAll` sie auf (Einlagen zurück). `afterRestart` schließt Firmen, deren Aktie fehlt. |
 
-Prüfen: `src/firm.test.js`, `src/firmgov.test.js` und die Mehrjahres-Simulation `node scripts/firmsim.mjs` (Ergebnisse in `docs/BALANCING.md`).
+### Schritt C (`firmrules.js`, `firmops.js`, `firmmarket.js`)
+
+`firmrules.js` enthält nur Regeln und Zahlen (Stufen, Krisen mit Optionen, Löhne, Regionen, Energiebedarf je Branche,
+Terminpreise, Förderprogramme, Ausschreibungen, Anleihen, Partner, Marke). Maßeinheit ist der Quartalsgewinn `E` der Firma,
+damit Entscheidungen für kleine und große Firmen gleich schwer wiegen. `firmops.js` (Projekte, Krisen, Personal, Standorte,
+Energie und Absicherung, Marke, Investorentag) und `firmmarket.js` (Förderung, Ausschreibungen, Anleihen, Partner, Wettbewerb,
+Aufsichtsrat, Finanzierung vor dem Börsengang) nehmen wie `firmgov.js` die `Firms`-Instanz als erstes Argument.
+
+| Thema | Umsetzung |
+|---|---|
+| Wirkung | Alles läuft über `book` (Firmenkasse, über `credit.onPayout`/`onCapitalIncrease`), `level` (Gewinnniveau = Konsens) und `pf.cg` / `siteG` (Wachstum in `#growth`). Bei notierten Firmen umschließt `mut` die Änderung mit `economy.revalue`, außer während des eigenen Quartalsberichts (`F.inRep`). Kein direkter Kurseingriff. |
+| Takt | `firmops.day` je Firma in `newDay` (Fristen, Krisenauslosung, Investorentag), `firmmarket.dayAll` (Ausschreibungen, Kupons, Fälligkeiten, Aufsichtsrat), `quarter` beider Module am Ende von `#afterReport` (Projektstufen, Streik, Absicherungen, Förderauflagen, Staatsaufträge, Lieferverträge, Ausschüttung vor dem Börsengang). |
+| Staat | Förderungen belasten den Haushalt (`gov.applyCost(…, 'subs')`), Streiks gehen als Impuls an `population.firmStrike`. Ausschreibungen sind öffentlich; Lobbyarbeit zur Branche führt mit 30 % zum Ausschluss durch die Vergabekammer. |
+| Anleihen | Symbol `KÜRZEL-ANL`, Kurs aus `fixedDirty` plus Aufschlag der Note. Bestände zählen über `bondHolders`/`bondValue` in `equityOf`; Saisonende rechnet sie zum Geldkurs ab (`bondsSeasonEnd` in `closeSeasonAccounts`), ein Firmenende über `onClose` mit Erlösquote. |
+| Partner und Kollusionsschutz | Joint Venture und Liefervertrag brauchen die Annahme der anderen Firma. Gleicher Anschluss (`sharedIp`): abgelehnt und Befund `multiaccount` für die Spielleitung; Freunde/Clan: Lieferpreis nur zum Marktpreis. Lieferverträge nur zwischen verschiedenen Branchen, Volumen gedeckelt. |
+| Aufsichtsrat | Die drei größten Mitspieler-Aktionäre über `firmBoardMinValue` (`boardMembers`). `boardGate` hält Großprojekt, Anleihe, Joint Venture und neuen Standort an, bis die Mehrheit entscheidet oder die Frist abläuft (`boardCheck`, dann `F.boardExec`). |
+| Finanzierung vor dem Börsengang | `preDividend` setzt `pf.levers.payout` (senkt das Wachstum über `boostOf`), `quarterPreDiv` zahlt beim Bericht mit Gewinn anteilig an alle Inhaber (Steuer über `recordFill` `dividend`). `topUp` gibt neue Aktien zum Buchwert aus (depotneutral). Sperren: `pf.lastPreDiv`, `pf.lastTopUp`, `pf.topUps`. |
+| Client | `public/js/firmctl.js`: Reiter und Kacheln in „Meine Firma“, öffentlicher Teil im Unternehmensreiter (`publicCtlHtml`), Anleihen-Dialog. Formulare haben feste IDs, damit `render()` während der Eingabe nicht neu zeichnet. |
+| Rivalen und Simulation | `firmbot.js` (`STRATS_C`) führt Rivalen-Firmen und die Strategien der Simulation, auch die Missbrauchsversuche. |
+
+Prüfen: `src/firm.test.js`, `src/firmgov.test.js`, `src/firmctl.test.js` und die Mehrjahres-Simulation `node scripts/firmsim.mjs` (Ergebnisse in `docs/BALANCING.md`).

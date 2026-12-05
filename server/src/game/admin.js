@@ -174,6 +174,18 @@ export function adminAction(g, actor, action, { id, value } = {}) {
       g.firm.adminClose(v.id);
       detail = { firm: String(v.id), name: pf?.name ?? null }; break;
     }
+    case 'firmCrisis': {
+      // Spielerfirma: Krise sofort auslösen (Schritt C, firmops.js); kind leer = nach den Gewichten der Firma
+      const v = typeof value === 'object' && value ? value : { id: value };
+      const pf = g.firm.get(v.id);
+      g.firm.adminCrisis(v.id, v.kind || null);
+      detail = { firm: String(v.id), name: pf?.name ?? null, kind: pf?.crisis?.kind ?? null }; break;
+    }
+    case 'firmTender': {
+      // Staatsauftrag sofort ausschreiben (firmmarket.js); sector leer = Branche einer Spielerfirma
+      const v = typeof value === 'object' && value ? value : {};
+      detail = g.firm.adminTender(v.sector || null); break;
+    }
     case 'story': {
       // Firmengeschichte neu schreiben (story.js): neue Vorlage sofort, KI-Fassung im Hintergrund
       const v = typeof value === 'object' && value ? value : { symbol: value };

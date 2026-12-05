@@ -44,6 +44,22 @@ const RO = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, o
 
 // ---------------------------------------------------------------- Werkzeuge
 /** @type {Array<{name: string, title: string, description: string, inputSchema: any, annotations: any, trade?: boolean, run: (ctx: any, a: any) => {text: string, data?: any}}>} */
+/** Spielerfirmen Schritt C: öffentliche Angaben als Textzeilen (list_player_firms) */
+function ctlLines(c) {
+  if (!c) return [];
+  return [
+    `Projekte: ${c.projects?.length ? c.projects.map((x) => `${x.name} (${x.stage}${x.jv ? ', Joint Venture' : ''})`).join(', ') : 'keine laufenden'}${c.launches ? ` · ${c.launches} Produkt(e) eingeführt` : ''}`,
+    c.crises?.length ? `Krisen: ${c.crises.map((x) => `Tag ${x.day} ${x.title}: ${x.choice}${x.auto ? ' (Frist verpasst)' : ''}`).join('; ')}` : '',
+    `Belegschaft: Stimmung ${c.staffMood}${c.strikes ? `, ${c.strikes} Streik(s)` : ''} · Standorte: ${(c.sites ?? []).join(', ')} · Marke ${c.brand} (${c.ads})`,
+    c.subsidy ? `Förderung: ${c.subsidy}` : '',
+    c.contracts?.length ? `Staatsauftrag: ${c.contracts.map((x) => `${x.title}, noch ${x.left} Quartal(e)`).join('; ')}` : '',
+    c.supply?.length ? `Lieferverträge: ${c.supply.map((x) => `${x.role === 'liefert' ? 'liefert an' : 'bezieht von'} ${x.partner}`).join('; ')}` : '',
+    c.board?.length ? `Aufsichtsrat: ${c.board.map((x) => `${x.name} (${num(x.pct * 100, 1)} %)`).join(', ')}${c.boardReq ? ` · offener Antrag: ${c.boardReq.label} (${c.boardReq.text})` : ''}` : '',
+    c.bonds?.length ? `Anleihen: ${c.bonds.map((x) => `${x.name} (${x.status === 'live' ? `fällig Tag ${x.matDay}` : x.status === 'default' ? `ausgefallen, Quote ${num((x.recovery ?? 0) * 100, 0)} %` : 'zurückgezahlt'})`).join('; ')}` : '',
+    c.iday ? `Investorentag Tag ${c.iday.day}: Aktionärsbrief (${c.iday.tone}) „${c.iday.letter}“${c.iday.report ? ` · Börsenzeitung: ${c.iday.report.text}` : ` · ${c.iday.questions.length} Frage(n)`}` : '',
+  ];
+}
+
 export const TOOLS = [
   {
     name: 'market_overview', title: 'Marktüberblick',
@@ -407,14 +423,14 @@ export const TOOLS = [
   },
   {
     name: 'list_player_firms', title: 'Spielerfirmen',
-    description: 'Von Spielern gegründete Firmen (nur lesen): Name, Kürzel, Branche, Stand (Startup, Zeichnung, an der Börse), Gründer. Mit symbol die öffentlichen Angaben einer Gründerfirma: Gründergruppe, Haltefrist, Strategie, Glaubwürdigkeit des Vorstands, gemeldete Eigengeschäfte (Directors\' Dealings), Ad-hoc-Meldungen, Hinweise der Börsenaufsicht, Lobbyregister, letzte Hauptversammlung, Analysten mit Kursziel und Platz in der Unternehmer-Rangliste.',
+    description: 'Von Spielern gegründete Firmen (nur lesen): Name, Kürzel, Branche, Stand (Startup, Zeichnung, an der Börse), Gründer. Mit symbol die öffentlichen Angaben einer Gründerfirma: Gründergruppe, Haltefrist, Strategie, Glaubwürdigkeit des Vorstands, gemeldete Eigengeschäfte (Directors\' Dealings), Ad-hoc-Meldungen, Hinweise der Börsenaufsicht, Lobbyregister, letzte Hauptversammlung, Analysten mit Kursziel und Platz in der Unternehmer-Rangliste; dazu Projekte, öffentliche Krisen, Belegschaft, Standorte, Marke, Förderung, Staatsauftrag, Lieferverträge, Aufsichtsrat, Anleihen und Investorentag.',
     inputSchema: obj({ symbol: { ...S.symbol, description: 'Kürzel einer Spielerfirma für die Detailangaben (optional)' } }),
     annotations: RO,
     run({ game, p }, a) {
       const STATUS = { startup: 'Startup', ipo: 'Zeichnung läuft', listed: 'an der Börse', closed: 'beendet' };
       const ADHOC_ST = { open: 'offen', covered: 'gedeckt', uncovered: 'nicht gedeckt', void: 'gegenstandslos' };
       if (a.symbol) {
-        const info = game.firm.publicInfo(sym(a.symbol));
+        const info = game.firm.publicInfo(sym(a.symbol), p ?? null);
         if (!info) throw new Error(`„${sym(a.symbol)}“ ist keine Spielerfirma`);
         const text = [
           `${info.name} · Gründer ${info.founder} · ${STATUS[info.status] ?? info.status}${Number.isFinite(info.groupPct) ? ` · Gründergruppe ${num(info.groupPct * 100, 1)} %` : ''}${info.lockUntil ? ` · Haltefrist bis Handelstag ${info.lockUntil}` : ''}`,
@@ -428,12 +444,29 @@ export const TOOLS = [
           info.coverage?.list?.length ? `Analysten: ${info.coverage.list.map((x) => `${x.by} ${x.rating} (Kursziel ${eur(x.target)})`).join('; ')}` : '',
           info.rank ? `Unternehmer-Rangliste: Platz ${info.rank.rank} von ${info.rank.of} (${info.rank.score} Punkte)` : '',
           info.ended ? `Beendet an Handelstag ${info.ended.day} (${info.ended.reason})` : '',
+          ...ctlLines(info.ctl),
         ].filter(Boolean).join('\n');
         return { text, data: info };
       }
       const list = game.firm.view(p).firms;
       const text = list.length ? list.map((x) => `${x.symbol} · ${x.name} · ${x.sectorName ?? x.sector} · ${STATUS[x.status] ?? x.status} · Gründer ${x.founder}`).join('\n') : 'Noch keine Spielerfirmen.';
       return { text, data: { items: list } };
+    },
+  },
+  {
+    name: 'player_firm_market', title: 'Staatsaufträge und Firmenanleihen',
+    description: 'Markt rund um die Spielerfirmen (nur lesen): offene Ausschreibungen des Beschaffungsamts Wiborien und die letzten Vergaben mit allen Angeboten (Marge, Wertung), dazu alle Firmenanleihen im Handel mit Kupon, Note, Geld- und Briefkurs, Rendite und freiem Volumen.',
+    inputSchema: obj({}),
+    annotations: RO,
+    run({ game, p }) {
+      const t = game.firm.tendersList();
+      const b = game.firm.bondsList(p ?? null);
+      const text = [
+        t.open.length ? `Offene Ausschreibungen: ${t.open.map((x) => `${x.title} (${x.sectorName}, ${num(x.volume / 1e6, 1)} Mio. €, Angebote bis Tag ${x.due})`).join('; ')}` : 'Keine offene Ausschreibung.',
+        t.done.length ? `Letzte Vergaben: ${t.done.map((x) => `${x.title} → ${x.winner?.name ?? 'niemand'} (${(Array.isArray(x.bids) ? x.bids : []).map((y) => `${y.name} ${num(y.m * 100, 0)} %${y.out ? ' ausgeschlossen' : ''}`).join(', ')})`).join('; ')}` : '',
+        b.length ? `Firmenanleihen: ${b.map((x) => `${x.name} · Note ${x.rating ?? '–'} · Geld ${num(x.bid)} / Brief ${num(x.ask)} · Rendite ${num(x.y)} % · frei ${eur(x.free)}${x.mine ? ` · du hältst ${eur(x.mine)}` : ''}`).join('; ')}` : 'Keine Firmenanleihe im Handel.',
+      ].filter(Boolean).join('\n');
+      return { text, data: { tenders: t, bonds: b } };
     },
   },
   {

@@ -371,8 +371,10 @@ function firmsHtml() {
     <td>${esc(F_STATUS[x.status] ?? x.status)}${x.ended ? `<small class="block muted">${esc(F_END[x.ended.reason] ?? x.ended.reason)} (${(dl(x.ended.day))})</small>` : ''}</td>
     <td class="num">${eur(x.paid, 0)}</td><td class="num">${eur(x.stake, 0)}</td><td class="num">${x.mcap != null ? mioA(x.mcap) : mioA(x.book)}</td><td>${esc(x.rating ?? '–')}</td>
     <td class="num">${int(x.reports)}</td><td class="num">${num(x.trust, 2)}${x.misses ? `<small class="block muted">${int(x.misses)} verfehlt</small>` : ''}</td><td class="num">${int(x.dd)}${x.adhoc || x.notices || x.scandals ? `<small class="block muted">${int(x.adhoc)} Ad-hoc · ${int(x.notices)} Hinweise${x.scandals ? ` · ${int(x.scandals)} Skandale` : ''}</small>` : ''}</td>
+    <td class="small">${x.ctl ? `${int(x.ctl.projects)} Proj. · ${int(x.ctl.launches)} eingef.${x.ctl.crisis ? ` · <b class="down">${esc(x.ctl.crisis)}</b>` : ''}<small class="block muted">Stimmung ${int(x.ctl.mood)} · Marke ${int(x.ctl.brand)} · ${int(x.ctl.sites)} Standort(e) · ${int(x.ctl.hedges)} Absich.${x.ctl.bonds ? ` · Anleihen ${eur(x.ctl.bonds, 0)}` : ''}${x.ctl.subsidy ? ` · Förderung ${esc(x.ctl.subsidy)}` : ''}${x.ctl.supply || x.ctl.jv ? ` · ${int(x.ctl.supply)} Lieferv. · ${int(x.ctl.jv)} JV` : ''} · Buchungen ${eur(x.ctl.ctlBook, 0)}</small>` : '–'}</td>
     <td>${x.status === 'startup' || x.status === 'listed' ? `<button type="button" class="btn sell small" data-a="firmClose" data-id="${esc(x.id)}" data-name="${esc(x.name)}" data-listed="${x.status === 'listed' ? '1' : ''}">Beenden …</button>` : ''}</td></tr>`).join('');
   const listed = f.firms.filter((x) => x.status === 'listed');
+  const active = f.firms.filter((x) => x.status === 'startup' || x.status === 'listed');
   const tiles = `<section class="adm-sec"><h3 class="adm-sec-h">Notierte Firmen &amp; Rivalen</h3><div class="adm-tiles adm-tiles-s">
       <div class="adm-tile"><h4>Notierte Firma beenden</h4>
         <div class="adm-f"><label for="fcPick">Firma</label><select id="fcPick">${listed.length ? listed.map((x) => `<option value="${esc(x.id)}" data-name="${esc(x.name)}">${esc(x.symbol)} – ${esc(x.name)}</option>`).join('') : '<option value="">keine notierte Firma</option>'}</select></div>
@@ -381,14 +383,31 @@ function firmsHtml() {
       <div class="adm-tile"><h4>Rivalen als Gründer</h4>
         <p class="small">${int(f.firms.filter((x) => x.rival && x.status !== 'closed').length)} von höchstens ${int(f.rivalMax)} Rivalen-Firmen aktiv.</p>
         <div class="adm-go">${goSet('corp', 'Grenze einstellen')}</div></div>
+      <div class="adm-tile"><h4>Krise auslösen</h4>
+        <div class="adm-f"><label for="fkPick">Firma</label><select id="fkPick">${active.length ? active.map((x) => `<option value="${esc(x.id)}">${esc(x.symbol)} – ${esc(x.name)}${x.ctl?.crisis ? ' (in Krise)' : ''}</option>`).join('') : '<option value="">keine aktive Firma</option>'}</select></div>
+        <div class="adm-f"><label for="fkKind">Art</label><select id="fkKind"><option value="">nach Lage der Firma</option>${(f.crisisKinds ?? []).map((k) => `<option value="${esc(k.id)}">${esc(k.title)}</option>`).join('')}</select></div>
+        <p class="muted small">Der Vorstand hat die eingestellte Frist zum Reagieren; sonst gilt automatisch die schlechteste Option.</p>
+        <div class="adm-go"><button type="button" class="btn ghost" data-a="firmCrisis"${active.length && f.ctlOn ? '' : ' disabled'}>Auslösen</button></div></div>
+      <div class="adm-tile"><h4>Staatsauftrag ausschreiben</h4>
+        <p class="small">${int(f.tenders?.open?.length ?? 0)} offen, ${int(f.tenders?.done?.length ?? 0)} vergeben.${f.tenders?.open?.length ? ` ${f.tenders.open.map((t) => `${esc(t.title)} (bis Tag ${int(t.due)})`).join(', ')}` : ''}</p>
+        <div class="adm-go"><button type="button" class="btn ghost" data-a="firmTender"${f.ctlOn && active.length ? '' : ' disabled'}>Jetzt ausschreiben</button> ${goSet('corp', 'Einstellungen')}</div></div>
       <div class="adm-tile"><h4>Ruhmeshalle</h4>
         ${f.fame?.length ? `<ul class="small">${f.fame.map((e) => `<li>Saison ${int(e.season)}: ${esc(e.top[0]?.founder ?? '–')} (${esc(e.top[0]?.name ?? '')})</li>`).join('')}</ul>` : '<p class="muted small">Noch keine abgeschlossene Saison mit notierten Spielerfirmen.</p>'}</div>
     </div></section>`;
   return `<p class="small">Spieler gründen ab der eingestellten Stufe eigene Firmen (${goSet('corp', 'Einstellungen → Spielerfirmen')}). Diese Saison ${int(f.seasonUsed)} von ${int(f.maxPerSeason)} Gründungen, höchstens ${int(f.maxActive)} aktive Firmen${f.enabled ? '' : ' · <b>Gründungen abgeschaltet</b>'}.
     Beteiligungswert = Anteile × Kurs (vor dem Börsengang Buchwert) ÷ Maßstab. Beenden zahlt vor dem Börsengang den Buchwert abzüglich 5 % aus; notierte Firmen nimmt die Börse zum letzten Kurs vom Markt, die Gründer erhalten ihren Beteiligungswert.</p>
     ${tiles}
-    ${f.firms.length ? `<div class="scroll-x"><table><thead><tr><th>Firma</th><th>Gründer</th><th>Stand</th><th class="num">Einlagen</th><th class="num">Beteiligungen</th><th class="num">Wert</th><th>Note</th><th class="num">Quartale</th><th class="num">Vertrauen</th><th class="num">Eigengesch.</th><th><span class="sr">Aktionen</span></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">Noch keine Spielerfirmen.</p>'}
+    ${f.firms.length ? `<div class="scroll-x"><table><thead><tr><th>Firma</th><th>Gründer</th><th>Stand</th><th class="num">Einlagen</th><th class="num">Beteiligungen</th><th class="num">Wert</th><th>Note</th><th class="num">Quartale</th><th class="num">Vertrauen</th><th class="num">Eigengesch.</th><th>Steuerung</th><th><span class="sr">Aktionen</span></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">Noch keine Spielerfirmen.</p>'}
     ${f.log.length ? `<h3 class="h4">Verlauf</h3><ul class="small">${f.log.map((l) => `<li>${(dl(l.day))}: ${esc(l.text)}</li>`).join('')}</ul>` : ''}`;
+}
+/** Schritt C: Krise auslösen bzw. Staatsauftrag ausschreiben */
+export async function firmCtlAction(act) {
+  if (act === 'firmCrisis') {
+    const id = $('#fkPick')?.value;
+    if (!id) return;
+    await action('firmCrisis', { value: { id, kind: $('#fkKind')?.value || null } }, 'Krise ausgelöst – der Vorstand ist benachrichtigt.');
+  } else if (act === 'firmTender') await action('firmTender', { value: {} }, 'Ausschreibung gestartet.');
+  loadFirmsAdmin();
 }
 export async function firmClose(a) {
   if (a.dataset.a === 'firmCloseListed') {

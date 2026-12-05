@@ -14,6 +14,7 @@ import { renderComments } from './social.js';
 import { firstTime } from './help.js';
 import { addPending, settlePending, pendingFor, pendingBadge } from './pending.js';
 import { playConfirm } from './sound.js';
+import { publicCtlHtml } from './firmctl.js';
 import { fillToast, sumFills } from './fills.js';
 import { creditHtml, corpBondHtml, ratingBadge } from './credit.js';
 import { renderDerivTab } from './derivs.js';
@@ -71,6 +72,7 @@ function firmHtml(c) {
     ${f.coverage?.list?.[0] ? `<p class="small">${esc(f.coverage.list[0].by)}: ${esc(f.coverage.list[0].rating)}, Kursziel ${num(f.coverage.list[0].target)} €${f.rank ? ` · Unternehmer-Rangliste Platz ${int(f.rank.rank)}` : ''}</p>` : ''}
     ${f.adhoc?.length ? `<p class="small">Ad-hoc-Meldungen: ${f.adhoc.slice(0, 3).map((a) => `${esc(a.label)} (Tag ${int(a.day)}${a.status === 'uncovered' ? ', nicht gedeckt' : a.status === 'covered' ? ', gedeckt' : ''})`).join(' · ')}</p>` : ''}
     ${f.notices?.length ? `<p class="small down">Börsenaufsicht: ${esc(f.notices[0].text)}</p>` : ''}
+    ${publicCtlHtml(f, c.symbol)}
   </div>`;
 }
 

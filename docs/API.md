@@ -778,3 +778,48 @@ Client `public/js/firm.js`, Ansicht „Meine Firma“ = `#gruender`).
 - Admin: `firmClose` beendet auch notierte Firmen (Börsenrückzug zum letzten Kurs, Auszahlung des Beteiligungswerts);
   `POST /api/admin/prehistory {op: 'apply', confirm, dissolveFirms?}` – ohne `dissolveFirms` werden Spielerfirmen übernommen und
   neu bewertet.
+
+### Spielerfirmen, Schritt C (`src/firmops.js`, `src/firmmarket.js`, Regeln `src/firmrules.js`)
+
+Alle Aktionen über `POST /api/action` (bzw. WebSocket), nur der Gründer, Antwort `{firm}` (eigene Firma), sofern nicht anders
+angegeben. Kosten und Erträge sind in Quartalsgewinnen der Firma bemessen und wirken nur über die Unternehmenszahlen.
+
+- `firmProject {op: 'start'|'budget'|'accel'|'stop', size?: 'klein'|'mittel'|'gross', budget?: 'knapp'|'normal'|'hoch', id?}`:
+  Produktprojekte (Stufen `std`: Forschung, Test, Markteinführung; Pharma: Phase I–III), höchstens `firmProjMax` gleichzeitig.
+  Großprojekte brauchen bei notierten Firmen den Aufsichtsrat.
+- `firmCrisis {option}`: Antwort auf die laufende Krise (`firm.ctl.crisis.options[]`); ohne Antwort bis zur Frist gilt die
+  Option mit `worst: true`.
+- `firmStaff {wage: 'niedrig'|'markt'|'hoch'}` (einmal je Quartal), `firmSite {open?: region, close?: region}`,
+  `firmHedge {inst: 'strom'|'gas'|'oel'|'usd', side: 'long'|'short', frac, quarters (1–4)}` (Nennwert höchstens
+  `firmHedgeMaxK` × Bezugsgröße), `firmBrand {ads: 'keins'|'wenig'|'viel'}`.
+- `firmIday {tone: 'nuechtern'|'zuversichtlich'|'selbstkritisch'}` (nur notiert, einmal je Saison), `firmQuestion {symbol, text}`
+  (jeder Aktionär; Antwort `{firmInfo}`), `firmAnswer {id, text}`. Freitexte laufen durch den Namens-/Textfilter.
+- `firmSubsidy {id: 'forschung'|'struktur'|'ausbildung'|'effizienz'}`: Förderprogramm (Auflage je Quartal geprüft, sonst
+  110 % Rückforderung; Karenzzeit nach Lobbyarbeit).
+- `firmBid {id, bid: 'knapp'|'mittel'|'hoch'}`: Angebot auf eine offene Ausschreibung der eigenen Branche.
+- `firmBond {op: 'issue', face, term}` (Gründer) bzw. `{op: 'buy'|'sell', id, face}` (jeder Spieler, Antwort `{firmBonds}`):
+  Firmenanleihen, Buchungen `kind: 'firmbond'` (Kauf/Verkauf, Symbol `KÜRZEL-ANL`), `coupon`, `default`.
+- `firmPartner {op: 'propose', kind: 'jv'|'supply', to, share?, size?, role?, price?, quarters?, vol?}`, `{op: 'accept'|'decline', id}`,
+  `{op: 'pricewar'}`, `{op: 'end', id}` (Vertragsstrafe), `{op: 'vote', symbol, yes}` (Mitglied des Aufsichtsrats, Antwort `{firmInfo}`).
+- `firmPreDiv {rate: 0|0.25|0.5}` und `firmTopUp {amount}`: Finanzierung vor dem Börsengang (siehe unten).
+- Nur lesend: `firmBonds` → `{firmBonds[]}` (alle Anleihen im Handel mit Geld/Brief, Rendite, `mine`), `firmTenders` →
+  `{firmTenders: {open[], done[]}}`.
+- `firm` (eigene Firma) zusätzlich: `ctlOn`, `ctl` (Projekte, Krise, Personal, Standorte, Energie, Absicherungen, Marke,
+  Investorentag; aus `firmops.view`), `mkt` (Förderung, Staatsaufträge, Anleihen, Partner, Wettbewerb, Aufsichtsrat; aus
+  `firmmarket.view`) und `fin` (nur Startup: `on, rate, rates, rateSet, why, hold, paidOut, topUpMin, topUpMax, topUpDone,
+  topUpBlocked, lastTopUp, bps`). `firmView` liefert zusätzlich `ctlCatalog` (Auswahllisten). `firmInfo`/`company.firm` enthalten
+  `ctl` (öffentlicher Teil: Projekte, öffentliche Krisen, Stimmung, Standorte, Marke, Förderung, Staatsaufträge, Lieferverträge,
+  Aufsichtsrat mit offenem Antrag, Anleihen, Investorentag).
+- Finanzierung vor dem Börsengang: `firmPreDiv` setzt die Ausschüttungsquote (einmal je Quartal, höchstens `firmPreDivMax`);
+  ausgezahlt wird beim nächsten Quartalsbericht mit Gewinn, anteilig an alle Inhaber als `kind: 'dividend', firm: true` (mit
+  Abgeltungsteuer). `firmTopUp` (Gründer und Mitgründer) bucht `kind: 'firm', side: 'join'` und gibt neue Aktien zum Buchwert je
+  Aktie aus; einmal je Quartal, mindestens `firmTopUpMin`, Summe der Einlagen höchstens `firmMaxCapitalPct` des Depotwerts,
+  nicht im Quartal einer Ausschüttung; danach ruht die Ausschüttung `firmPreDivHoldQ` Quartalsberichte.
+- Admin: Aktionen `firmCrisis {value: {id, kind?}}` (Krise sofort auslösen) und `firmTender {value: {sector?}}` (Ausschreibung
+  sofort); `GET /api/admin/firms` liefert zusätzlich `ctlOn`, `tenders`, `crisisKinds` und je Firma `ctl` (Kennzahlen).
+- MCP: `list_player_firms` enthält die öffentlichen Schritt-C-Angaben, neues Werkzeug `player_firm_market` (offene und vergebene
+  Ausschreibungen, Firmenanleihen im Handel), nur lesen.
+- Einstellungen: Gruppe „Spielerfirmen: Steuerung“ (`firmCtlEnabled`, `firmProjMax`, `firmCrisisRate`, `firmCrisisDays`,
+  `firmHedgeMaxK`, `firmSubsidies`, `firmSubsidyMax`, `firmSubsidyPerSeason`, `firmTenders`, `firmTenderEvery`, `firmBonds`,
+  `firmBondMaxPct`, `firmPartners`, `firmBoardMinValue`, `firmInvestorDay`, `firmCtlLlm`) und „Spielerfirmen: Finanzierung“
+  (`firmPreFinance`, `firmPreDivMax`, `firmPreDivHoldQ`, `firmTopUpMin`), beide in der Kategorie „Unternehmen“.

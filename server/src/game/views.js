@@ -198,7 +198,7 @@ export function company(g, symbol, pid = null) {
     structure: g.holdings.structure(s), stake: g.holdings.stakeView(pid, s),
     split: g.splits.view(symbol), chronicle: g.chronicle.view(symbol),
     credit: g.credit.companyView(s), outlook: g.econ.outlookView()?.find((o) => o.sector === s.sector) ?? null,
-    ...(s.firm ? { firm: g.firm?.publicInfo(symbol) ?? null } : {}),
+    ...(s.firm ? { firm: g.firm?.publicInfo(symbol, pid ? g.players.get(pid) ?? null : null) ?? null } : {}),
   };
 }
 

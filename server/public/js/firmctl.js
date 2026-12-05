@@ -1,0 +1,341 @@
+// Meine Firma, Schritt C: Reiter für Projekte, Lage & Krisen, Personal & Standorte, Finanzierung, Partner und Marke,
+// dazu Kacheln auf der Übersicht und der öffentliche Teil in der Unternehmensansicht (Aufsichtsrat, Anleihen,
+// Investorentag). Die Regeln stehen auf dem Server (firmrules.js, firmops.js, firmmarket.js); hier nur Darstellung.
+import { request } from './net.js';
+import { toast, ask } from './ui.js';
+import { esc, $, int, num, eur, frac } from './util.js';
+
+export const TABS = [['uebersicht', 'Übersicht'], ['projekte', 'Projekte'], ['lage', 'Lage & Krisen'], ['personal', 'Personal & Standorte'], ['finanz', 'Finanzierung'], ['partner', 'Partner'], ['marke', 'Marke']];
+let tab = 'uebersicht';
+export const curTab = () => tab;
+export function setTab(t) { if (TABS.some(([k]) => k === t)) tab = t; }
+
+const mio = (x) => (Number.isFinite(x) ? `${num(x / 1e6, Math.abs(x) >= 1e8 ? 0 : 1)} Mio. €` : '–');
+const pc = (x, d = 0) => frac(x, d);
+const sgnP = (x, d = 1) => (Number.isFinite(x) ? `${x >= 0 ? '+' : '−'}${num(Math.abs(x) * 100, d)} %` : '–');
+const opt = (list, cur, fmt = (x) => x.label) => list.map((x) => `<option value="${esc(x.id)}"${x.id === cur ? ' selected' : ''}>${esc(fmt(x))}</option>`).join('');
+const card = (title, body, extra = '') => `<div class="card"${extra}><h2 class="card-h">${title}</h2><div class="body">${body}</div></div>`;
+const dis = (f) => (f.isFounder ? '' : ' disabled');
+const onlyFounder = (f) => (f.isFounder ? '' : '<p class="note small">Entscheidungen trifft der Gründer (Vorstand); Mitgründer sehen alles mit.</p>');
+
+/** Reiterleiste (nur wenn Schritt C für die Firma läuft) */
+export function tabsHtml(f) {
+  if (!f.ctlOn && !f.fin) return '';
+  const list = f.ctl ? TABS : TABS.filter(([k]) => k === 'uebersicht' || k === 'finanz');
+  if (!list.some(([k]) => k === tab)) tab = 'uebersicht';
+  const badge = (k) => (k === 'lage' && f.ctl?.crisis ? ' <span class="badge-s halt">Krise</span>' : k === 'partner' && (f.mkt?.jvIn?.length || f.mkt?.boardReq) ? ' <span class="badge-s">neu</span>' : '');
+  return `<div class="tabs firm-tabs" role="tablist" aria-label="Bereiche der Firma">${list.map(([k, l]) => `<button type="button" role="tab" aria-selected="${k === tab}" data-act="firmTab" data-tab="${k}">${esc(l)}${badge(k)}</button>`).join('')}</div>`;
+}
+
+/** Kacheln auf der Übersicht: Kurzstand je Bereich, Klick öffnet den Reiter */
+export function tilesHtml(f) {
+  const c = f.ctl, m = f.mkt;
+  if (!c) return f.fin ? `<div class="firm-tiles"><button type="button" class="firm-tile" data-act="firmTab" data-tab="finanz"><small>Finanzierung</small><b>${pc(f.fin.rate)}</b><span>Ausschüttungsquote</span></button></div>` : '';
+  const t = (k, label, big, small, cls = '') => `<button type="button" class="firm-tile${cls ? ` ${cls}` : ''}" data-act="firmTab" data-tab="${k}"><small>${esc(label)}</small><b>${big}</b><span>${small}</span></button>`;
+  return `<div class="firm-tiles">
+    ${t('projekte', 'Projekte', `${int(c.projects.length)} / ${int(c.projMax)}`, c.launches ? `${int(c.launches)} Produkt${c.launches === 1 ? '' : 'e'} eingeführt` : 'laufend')}
+    ${t('lage', 'Lage & Krisen', c.crisis ? esc(c.crisis.title) : 'ruhig', c.crisis ? `Frist: noch ${int(Math.max(0, c.crisis.left))} T.` : `${int(m?.tenders?.open?.length ?? 0)} Ausschreibung(en)`, c.crisis ? 'alert' : '')}
+    ${t('personal', 'Personal & Standorte', esc(c.staff.moodText), `Stimmung ${int(c.staff.mood)} · ${int(c.sites.length)} Standort${c.sites.length === 1 ? '' : 'e'}`)}
+    ${t('finanz', 'Finanzierung', f.fin ? pc(f.fin.rate) : `${int(c.hedges.length)} Absich.`, f.fin ? 'Ausschüttungsquote' : `${m?.bonds?.filter((b) => b.status === 'live').length ?? 0} Anleihe(n)${m?.subsidy ? ' · Förderung' : ''}`)}
+    ${t('partner', 'Partner', `${int((m?.supply?.length ?? 0) + c.projects.filter((x) => x.jv).length)}`, m?.boardReq ? 'Antrag beim Aufsichtsrat' : m?.jvIn?.length ? `${int(m.jvIn.length)} Vorschlag/Vorschläge` : 'Verträge und Joint Ventures')}
+    ${t('marke', 'Marke', int(c.brand.value), esc(c.brand.text))}
+  </div>`;
+}
+
+/** Inhalt des gewählten Reiters */
+export function tabHtml(f, v) {
+  const cat = v.ctlCatalog;
+  if (!cat || tab === 'uebersicht') return '';
+  if (tab === 'finanz') return `<div class="grid2">${financeHtml(f, cat)}</div>`;
+  if (!f.ctl) return '';
+  if (tab === 'projekte') return `<div class="grid2">${projectsHtml(f, cat)}</div>`;
+  if (tab === 'lage') return `<div class="grid2">${crisisHtml(f)}${tendersHtml(f, cat)}${energyHtml(f)}</div>`;
+  if (tab === 'personal') return `<div class="grid2">${staffHtml(f, cat)}${sitesHtml(f, cat)}</div>`;
+  if (tab === 'partner') return `<div class="grid2">${partnerHtml(f, cat)}${competitionHtml(f)}${boardHtml(f)}</div>`;
+  if (tab === 'marke') return `<div class="grid2">${brandHtml(f, cat)}${idayHtml(f, cat)}</div>`;
+  return '';
+}
+
+// ================================================================ 1. Projekte
+function stageBar(x) {
+  return `<ol class="firm-stages">${x.stages.map((s, i) => `<li class="${i < x.stage ? 'done' : i === x.stage ? 'now' : ''}">${esc(s)}</li>`).join('')}</ol>`;
+}
+function projectsHtml(f, cat) {
+  const c = f.ctl;
+  const list = c.projects.length ? c.projects.map((x) => `<div class="firm-proj">
+      <p><b>${esc(x.name)}</b>${x.jv ? ` <span class="badge-s">Joint Venture mit ${esc(x.jv.partner)} (${pc(x.jv.share)})</span>` : ''} <span class="muted small">${esc(cat.sizes.find((s) => s.id === x.size)?.label ?? x.size)}, Budget ${esc(cat.budgets.find((s) => s.id === x.budget)?.label ?? x.budget)}${x.accel ? ', beschleunigt' : ''}</span></p>
+      ${stageBar(x)}
+      ${x.desc ? `<p class="small">${esc(x.desc)}</p>` : ''}
+      <p class="small muted">Erfolgschance der laufenden Stufe ${pc(x.p)} · bisher ${mio(x.spent)} · nächste Stufe etwa ${mio(x.nextCost)} · Entscheidung mit dem Quartalsbericht ${int(x.due)}</p>
+      ${f.isFounder ? `<form class="inline-form firm-proj-f" data-id="${esc(x.id)}"><label class="sr" for="fpB-${esc(x.id)}">Budget</label><select id="fpB-${esc(x.id)}"${x.jv && !x.jv.lead ? ' disabled' : ''}>${opt(cat.budgets, x.budget)}</select>
+        <button type="submit" class="btn small"${x.jv && !x.jv.lead ? ' disabled' : ''}>Budget ändern</button>
+        <button type="button" class="btn small ghost" data-act="firmProjAccel" data-id="${esc(x.id)}"${x.accel || (x.jv && !x.jv.lead) || x.stage >= x.stages.length - 1 ? ' disabled' : ''}>Beschleunigen</button>
+        <button type="button" class="btn small ghost" data-act="firmProjStop" data-id="${esc(x.id)}">Abbrechen</button></form>` : ''}
+    </div>`).join('') : '<p class="muted">Gerade läuft kein Projekt.</p>';
+  const evs = cat.sizes.map((s) => `${esc(s.label)}: ${c.ev[s.id] >= 0 ? '+' : '−'}${mio(Math.abs(c.ev[s.id]))}`).join(' · ');
+  return card(`Projekte <span class="muted small">${int(c.projects.length)} von ${int(c.projMax)}</span>`, `
+    <p class="small">Neue Produkte entstehen in Stufen: ${f.sector === 'pharma' ? 'Phase I, Phase II, Phase III und Zulassung' : 'Forschung, Test, Markteinführung'}. Jede Stufe kostet Geld aus der Firmenkasse und kann scheitern – dann sind die bisherigen Kosten abgeschrieben. Gelingt die Markteinführung, steigen Gewinnniveau und Wachstum.</p>
+    ${list}
+    ${f.isFounder ? `<form id="firmProjForm" class="firm-form"><div class="row2">
+      <div class="field"><label for="fpSize">Umfang</label><select id="fpSize">${opt(cat.sizes, 'mittel')}</select></div>
+      <div class="field"><label for="fpBudget">Budget</label><select id="fpBudget">${opt(cat.budgets, 'normal', (x) => `${x.label} – ${x.short}`)}</select></div></div>
+      <p class="small muted">Erwartungswert bei normalem Budget (Chancen, Kosten und Ertrag, grob): ${evs}. Ein großes Projekt muss der Aufsichtsrat genehmigen, wenn es einen gibt.</p>
+      <div class="row-actions"><button type="submit" class="btn"${c.projects.length >= c.projMax ? ' disabled' : ''}>Projekt starten</button></div></form>` : onlyFounder(f)}
+    ${c.projDone?.length ? `<h3 class="h4">Abgeschlossen</h3><ul class="small firm-dec">${c.projDone.map((x) => `<li>Tag ${int(x.day)}: ${esc(x.name)} – ${esc(x.how)}${x.spent ? ` (${mio(x.spent)})` : ''}</li>`).join('')}</ul>` : ''}`);
+}
+
+// ================================================================ 2. Lage & Krisen, Ausschreibungen, Energie
+function crisisHtml(f) {
+  const c = f.ctl, k = c.crisis;
+  const hist = c.crises?.length ? `<h3 class="h4">Bisherige Krisen</h3><ul class="small firm-dec">${c.crises.map((x) => `<li>Tag ${int(x.day)}: ${esc(x.title)} – ${x.auto ? '<span class="down">Frist verpasst</span>, ' : ''}„${esc(x.choice)}“</li>`).join('')}</ul>` : '';
+  if (!k) return card('Lage', `<p>Gerade gibt es keine Krise. Krisen kommen höchstens etwa einmal im Quartal; dann habt ihr wenige Handelstage Zeit. Verpasst der Vorstand die Frist, gilt automatisch die schlechteste Reaktion.</p>${c.fx ? `<p class="small muted">${int(c.fx)} Folge(n) früherer Entscheidungen zeigen sich mit dem nächsten Quartalsbericht.</p>` : ''}${hist}`);
+  return card(`Krise: ${esc(k.title)} <span class="badge-s halt">Frist: noch ${int(Math.max(0, k.left))} Handelstag${k.left === 1 ? '' : 'e'}</span>`, `
+    <p>${esc(k.text)}</p>
+    <p class="small muted">${k.pub ? 'Die Öffentlichkeit weiß davon.' : 'Bisher weiß nur der Vorstand davon.'} Entscheidung bis Handelstag ${int(k.due)}. Die Folgen kommen teils sofort, teils erst mit dem nächsten Quartalsbericht.</p>
+    <div class="firm-opts">${k.options.map((o) => `<button type="button" class="firm-opt${o.worst ? ' worst' : ''}" data-act="firmCrisisOpt" data-opt="${esc(o.id)}" data-label="${esc(o.label)}"${dis(f)}>
+      <b>${esc(o.label)}</b><span>${esc(o.short)}</span><small>sofort ${mio(o.cost)} · im Mittel insgesamt ${o.exp >= 0 ? `etwa ${mio(o.exp)} Kosten` : `etwa ${mio(-o.exp)} Vorteil`}${o.worst ? ' · gilt bei verpasster Frist' : ''}</small></button>`).join('')}</div>
+    ${onlyFounder(f)}${hist}`, ' id="firmCrisisCard"');
+}
+function tendersHtml(f, cat) {
+  const m = f.mkt;
+  if (!m) return '';
+  const t = m.tenders;
+  const mine = t.open.filter((x) => x.sector === f.sector);
+  return card('Staatsaufträge', `
+    <p class="small">Das Beschaffungsamt Wiborien schreibt regelmäßig Aufträge aus. Es gewinnt das Angebot mit der besten Wertung (Preis, dazu Marke, Bonität und Stimmung der Belegschaft). Alle Angebote werden nach der Vergabe veröffentlicht. Wer kurz zuvor zur eigenen Branche lobbyiert hat, kann von der Vergabekammer ausgeschlossen werden.</p>
+    ${mine.length ? mine.map((x) => `<div class="firm-proj"><p><b>${esc(x.title)}</b> – ${mio(x.volume)} über vier Quartale, Angebote bis Handelstag ${int(x.due)} (${int(x.bids)} Angebot${x.bids === 1 ? '' : 'e'} bisher)</p>
+      ${x.mine != null ? `<p class="small">Euer Angebot: Marge ${pc(x.mine)}</p>` : f.isFounder ? `<form class="inline-form firm-bid-f" data-id="${esc(x.id)}"><label class="sr" for="ftB-${esc(x.id)}">Kalkulation</label><select id="ftB-${esc(x.id)}">${opt(cat.bids, 'mittel', (b) => `${b.label}`)}</select><button type="submit" class="btn small"${m.contracts.length ? ' disabled' : ''}>Angebot abgeben</button></form>` : ''}</div>`).join('') : '<p class="muted small">Gerade keine offene Ausschreibung für eure Branche.</p>'}
+    ${m.contracts.length ? `<h3 class="h4">Laufender Auftrag</h3><ul class="small firm-dec">${m.contracts.map((c) => `<li>${esc(c.title)}: ${mio(c.volume)}, kalkulierte Marge ${pc(c.m)}, noch ${int(c.left)} Quartal(e), Ergebnis bisher ${mio(c.result)}</li>`).join('')}</ul>` : ''}
+    ${t.done.length ? `<details><summary>Letzte Vergaben (alle Angebote)</summary><ul class="small firm-dec">${t.done.map((x) => `<li><b>${esc(x.title)}</b> (${esc(x.sectorName)}): ${x.winner ? `an ${esc(x.winner.name)}` : 'nicht vergeben'} – ${(Array.isArray(x.bids) ? x.bids : []).map((b) => `${esc(b.name)} ${pc(b.m)} (${num(b.score, 3)})${b.out ? ' ausgeschlossen' : ''}`).join(', ')}</li>`).join('')}</ul></details>` : ''}`);
+}
+function energyHtml(f) {
+  const e = f.ctl.energy, l = e.last;
+  const fw = f.ctl.forwards;
+  return card('Energie & Dollar', `
+    <p class="small">Energie macht etwa ${pc(e.need)} der Kosten aus${e.mix ? ` (Strom ${pc(e.mix.strom)}, Gas ${pc(e.mix.gas)}, Öl ${pc(e.mix.oel)})` : ''}. Steigen Strom-, Gas- oder Ölpreise in Wiborien, wird es teurer; ein teurer Dollar hilft Exporteuren. Abgerechnet wird mit jedem Quartalsbericht.</p>
+    ${l ? `<div class="kpis"><div><small>Mehrkosten Energie (letztes Quartal)</small><b class="${l.cost > 0 ? 'down' : 'up'}">${mio(l.cost)}</b></div><div><small>Dollarwirkung</small><b class="${l.usd >= 0 ? 'up' : 'down'}">${mio(l.usd)}</b></div></div>` : '<p class="muted small">Noch kein Quartal abgerechnet.</p>'}
+    <p class="small muted">Preise heute (Terminpreis in zwei Quartalen): Strom-Index ${num(fw.strom.now, 1)} (${num(fw.strom.q2, 1)}) · Gas ${num(fw.gas.now)} € (${num(fw.gas.q2)} €) · Öl ${num(fw.oel.now)} € (${num(fw.oel.q2)} €) · Dollar ${num(fw.usd.now)} (${num(fw.usd.q2)}). Absichern unter „Finanzierung“.</p>`);
+}
+
+// ================================================================ 3. Personal & Standorte
+function staffHtml(f, cat) {
+  const s = f.ctl.staff;
+  return card('Personal', `
+    <div class="kpis"><div><small>Mitarbeitende</small><b>${int(s.employees)}</b><small>aus Umsatz und Branche</small></div><div><small>Stimmung</small><b>${int(s.mood)}</b><small>${esc(s.moodText)}</small></div><div><small>Streiks bisher</small><b>${int(s.strikes)}</b></div><div><small>Streikgefahr</small><b class="${s.strikeP > 0 ? 'down' : ''}">${pc(s.strikeP)}</b><small>je Quartal</small></div></div>
+    <p class="small">Höhere Löhne kosten Marge, heben aber die Stimmung. Ist die Stimmung sehr gut, gelingen Projekte leichter (Arbeitgeberimage); ist sie schlecht, droht ein Streik – der kostet und schlägt sich auch in der Stimmung der Beschäftigten in ganz Wiborien nieder. Einmal im Jahr steht eine Tarifrunde an.</p>
+    ${f.isFounder ? `<form id="firmStaffForm" class="firm-form"><div class="field"><label for="fsWage">Lohnniveau</label><select id="fsWage"${s.changed ? ' disabled' : ''}>${opt(cat.wages, s.wage, (x) => `${x.label} – ${x.short}`)}</select></div>
+      <div class="row-actions"><button type="submit" class="btn"${s.changed ? ' disabled' : ''}>Lohnniveau ändern</button></div>${s.changed ? '<p class="small muted">In diesem Quartal schon geändert.</p>' : ''}</form>` : onlyFounder(f)}`);
+}
+function sitesHtml(f, cat) {
+  const c = f.ctl;
+  const free = cat.regions.filter((r) => !c.sites.some((x) => x.region === r.id));
+  return card(`Standorte <span class="muted small">${int(c.sites.length)} von ${int(c.siteMax)}</span>`, `
+    <ul class="firm-dec">${c.sites.map((x) => `<li><b>${esc(x.label)}</b>${x.main ? ' (Hauptsitz)' : ''}${x.sub ? ' <span class="badge-s">Fördergebiet</span>' : ''}${!x.main && f.isFounder ? ` <button type="button" class="btn small ghost" data-act="firmSiteClose" data-region="${esc(x.region)}">Schließen</button>` : ''}</li>`).join('')}</ul>
+    <p class="small">Jede Region hat eigene Lohn- und Energiekosten. Ein weiterer Standort kostet einmalig etwa ${mio(c.siteCost)}, bringt etwas mehr Wachstum und verschiebt die Kosten; Schließen kostet eine Abfindung.</p>
+    ${f.isFounder && c.sites.length < c.siteMax ? `<form id="firmSiteForm" class="firm-form"><div class="field"><label for="fsRegion">Neuer Standort</label><select id="fsRegion">${free.map((r) => `<option value="${esc(r.id)}">${esc(r.label)} – Kosten ${num(r.cost * 100, 0)}, Energie ${num(r.energy * 100, 0)}${r.sub ? ', Fördergebiet' : ''}</option>`).join('')}</select></div>
+      <div class="row-actions"><button type="submit" class="btn">Standort eröffnen</button></div></form>` : ''}`);
+}
+
+// ================================================================ 4.–6. Finanzierung
+function financeHtml(f, cat) {
+  const out = [];
+  if (f.fin) out.push(preFinanceHtml(f));
+  if (f.ctl) out.push(hedgeHtml(f, cat));
+  if (f.mkt) out.push(subsidyHtml(f));
+  if (f.mkt && f.status === 'listed') out.push(bondsHtml(f, cat));
+  return out.join('');
+}
+function preFinanceHtml(f) {
+  const x = f.fin;
+  if (!x.on) return card('Finanzierung vor dem Börsengang', '<p class="muted">Derzeit abgeschaltet.</p>');
+  return card('Finanzierung vor dem Börsengang', `
+    <p class="small">Vor dem Börsengang kann die Firma einen Teil des Quartalsgewinns an alle Inhaber ausschütten (anteilig, nach Abgeltungsteuer ins Depot). Was ausgeschüttet wird, fehlt der Firma als Eigenkapital und für Wachstum. Umgekehrt können Gründer und Mitgründer Geld nachschießen – zum Buchwert je Aktie, ohne die anderen zu verwässern.</p>
+    <div class="kpis"><div><small>Ausschüttungsquote</small><b>${pc(x.rate)}</b></div><div><small>Bisher ausgeschüttet</small><b>${eur(x.paidOut, 0)}</b></div><div><small>Buchwert je Aktie</small><b>${num(x.bps)} €</b></div></div>
+    ${x.why && x.rate > 0 ? `<p class="note small">Nächste Ausschüttung: ${esc(x.why)}</p>` : x.skip ? `<p class="note small">Zuletzt nicht ausgeschüttet: ${esc(x.skip.why)}</p>` : ''}
+    ${f.isFounder ? `<form id="firmPreDivForm" class="firm-form"><div class="field"><label for="fnRate">Ausschüttung je Quartal (nur bei Gewinn)</label><select id="fnRate"${x.rateSet ? ' disabled' : ''}>${x.rates.map((r) => `<option value="${r}"${r === x.rate ? ' selected' : ''}>${int(r * 100)} % des Quartalsgewinns</option>`).join('')}</select></div>
+      <div class="row-actions"><button type="submit" class="btn"${x.rateSet ? ' disabled' : ''}>Quote festlegen</button></div></form>` : ''}
+    <form id="firmTopUpForm" class="firm-form"><div class="field"><label for="fnAmount">Einlage nachschießen (aus deinem Depot)</label><input id="fnAmount" type="number" inputmode="numeric" min="${int(x.topUpMin)}" max="${Math.max(x.topUpMin, x.topUpMax)}" step="100" value="${Math.min(Math.max(x.topUpMin, x.topUpMax), 5000)}"></div>
+      <p class="small muted">Mindestens ${eur(x.topUpMin, 0)}, höchstens ${eur(x.topUpMax, 0)} (frei verfügbar; alle Einlagen zusammen höchstens der erlaubte Anteil deines Depotwerts). Einmal je Quartal, nicht im Quartal einer Ausschüttung – danach ruht die Ausschüttung ${int(x.hold)} Quartalsberichte.</p>
+      <div class="row-actions"><button type="submit" class="btn"${x.topUpDone || x.topUpBlocked || x.topUpMax < x.topUpMin ? ' disabled' : ''}>Nachschießen</button></div></form>`);
+}
+function hedgeHtml(f, cat) {
+  const c = f.ctl;
+  const open = c.hedges.length ? `<div class="scroll-x"><table class="mini-t"><thead><tr><th>Instrument</th><th>Richtung</th><th class="num">Nennwert</th><th class="num">Terminpreis</th><th class="num">heute</th><th class="num">Stand</th><th class="num">fällig in</th></tr></thead><tbody>${c.hedges.map((h) => `<tr><td>${esc(cat.hedges.find((x) => x.id === h.inst)?.label ?? h.inst)}</td><td>${h.side === 'long' ? 'gegen Anstieg' : 'gegen Rückgang'}</td><td class="num">${mio(h.notional)}</td><td class="num">${num(h.lock)}</td><td class="num">${num(h.now)}</td><td class="num ${h.pnl >= 0 ? 'up' : 'down'}">${mio(h.pnl)}</td><td class="num">${int(h.left)} T.</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted small">Keine offene Absicherung.</p>';
+  return card('Absicherung (Strom, Gas, Öl, Dollar)', `
+    <p class="small">Die Bank sichert Preise für bis zu vier Quartale zum Terminpreis ab – der Terminpreis rechnet schon ein, dass Preise zum Mittel zurückkehren. Abgerechnet wird bei Fälligkeit zum Bezugspreis, echt aus der Firmenkasse. Wer mehr absichert als den eigenen Bedarf, wettet; die Gebühr (${pc(0.008, 1)} des Nennwerts) zahlt man immer.</p>
+    <div class="scroll-x">${open}</div>
+    <p class="small muted">Bezugsgröße eurer Firma je Jahr: Strom ${mio(c.exposure.strom)}, Gas ${mio(c.exposure.gas)}, Öl ${mio(c.exposure.oel)}, Dollar ${mio(c.exposure.usd)}. Höchstens ${pc(c.hedgeMaxK)} davon je Instrument. Ergebnis bisher: <b class="${c.hedgePnl >= 0 ? 'up' : 'down'}">${mio(c.hedgePnl)}</b> nach Gebühren.</p>
+    ${f.isFounder ? `<form id="firmHedgeForm" class="firm-form"><div class="row2">
+      <div class="field"><label for="fhInst">Instrument</label><select id="fhInst">${opt(cat.hedges, 'gas')}</select></div>
+      <div class="field"><label for="fhSide">Richtung</label><select id="fhSide"><option value="long">gegen steigende Preise</option><option value="short">gegen fallende Preise</option></select></div></div>
+      <div class="row2"><div class="field"><label for="fhFrac">Umfang (Anteil der Bezugsgröße)</label><select id="fhFrac">${[0.25, 0.5, 0.75, 1, 1.5].filter((x) => x <= c.hedgeMaxK + 1e-9).map((x) => `<option value="${x}"${x === 0.5 ? ' selected' : ''}>${int(x * 100)} %</option>`).join('')}</select></div>
+      <div class="field"><label for="fhQ">Laufzeit</label><select id="fhQ">${[1, 2, 3, 4].map((q) => `<option value="${q}"${q === 2 ? ' selected' : ''}>${q} Quartal${q > 1 ? 'e' : ''}</option>`).join('')}</select></div></div>
+      <div class="row-actions"><button type="submit" class="btn">Absichern</button></div></form>` : ''}
+    ${c.hedgeLog?.length ? `<details><summary>Abgerechnet</summary><ul class="small firm-dec">${c.hedgeLog.map((h) => `<li>Tag ${int(h.day)}: ${esc(cat.hedges.find((x) => x.id === h.inst)?.label ?? h.inst)} ${num(h.lock)} → ${num(h.now)}: <span class="${h.pnl >= 0 ? 'up' : 'down'}">${mio(h.pnl)}</span></li>`).join('')}</ul></details>` : ''}`);
+}
+function subsidyHtml(f) {
+  const m = f.mkt;
+  if (!m.subsOn) return '';
+  return card('Förderprogramme', `
+    <p class="small">Das Ministerium für Wirtschaft Wiboriens fördert aus dem Staatshaushalt – immer mit Auflage. Wird die Auflage während der Laufzeit verletzt, fordert es 110 % zurück. Nach Lobbyarbeit gibt es eine Karenzzeit; jedes Programm einmal je Firma.</p>
+    ${m.subsidy ? `<p class="${m.subsidy.ok ? '' : 'down'}"><b>${esc(m.subsidy.label)}</b>: ${mio(m.subsidy.amount)} erhalten, Auflage noch ${int(m.subsidy.left)} Quartal(e): ${esc(m.subsidy.cond)} – ${m.subsidy.ok ? 'erfüllt' : 'derzeit verletzt!'}</p>` : ''}
+    ${m.lobbyBlock ? '<p class="note small">Karenzzeit nach Lobbyarbeit – derzeit keine Förderung.</p>' : ''}
+    <ul class="firm-dec">${m.programs.map((x) => `<li><b>${esc(x.label)}</b> – ${mio(x.amount)}, Auflage ${int(x.quarters)} Quartale: ${esc(x.cond)} ${x.had ? '<span class="muted small">(schon erhalten)</span>' : f.isFounder && !m.subsidy ? `<button type="button" class="btn small${x.ok ? '' : ' ghost'}" data-act="firmSubsidy" data-id="${esc(x.id)}" data-label="${esc(x.label)}"${x.ok && !m.lobbyBlock ? '' : ' disabled'}>Beantragen</button>` : ''}${!x.ok && !x.had ? ' <span class="muted small">Auflage nicht erfüllt</span>' : ''}</li>`).join('')}</ul>
+    ${m.subsHist.length ? `<p class="small muted">Bisher: ${m.subsHist.map((x) => `${esc(x.id)} (${esc(x.how)})`).join(', ')}</p>` : ''}`);
+}
+function bondsHtml(f, cat) {
+  const m = f.mkt;
+  if (!m.bondsOn) return '';
+  const live = m.bonds.filter((b) => b.status === 'live');
+  return card('Firmenanleihen', `
+    <p class="small">Die Firma kann Anleihen ausgeben, die Mitspieler über die Emissionsbank zeichnen. Der Kupon richtet sich nach Note und Laufzeit; der Kurs ist der Barwert. Ihr als Gründergruppe kauft nicht mit. Geht die Firma pleite, erhalten die Gläubiger nur die Erlösquote aus dem Insolvenzverfahren.</p>
+    ${m.bonds.length ? `<div class="scroll-x"><table class="mini-t"><thead><tr><th>Anleihe</th><th class="num">Nennwert</th><th class="num">gezeichnet</th><th class="num">Kurs</th><th class="num">Rendite</th><th>Status</th></tr></thead><tbody>${m.bonds.map((b) => `<tr><td>${esc(b.name)}<br><small class="muted">fällig Tag ${int(b.matDay)}</small></td><td class="num">${eur(b.face, 0)}</td><td class="num">${eur(b.held, 0)}</td><td class="num">${b.px != null ? num(b.px) : '–'}</td><td class="num">${b.y != null ? `${num(b.y)} %` : '–'}</td><td>${b.status === 'live' ? 'läuft' : b.status === 'repaid' ? 'zurückgezahlt' : 'ausgefallen'}</td></tr>`).join('')}</tbody></table></div>` : ''}
+    ${f.isFounder ? `<form id="firmBondForm" class="firm-form"><div class="row2">
+      <div class="field"><label for="fbnFace">Nennwert (€, im Spielerkonto)</label><input id="fbnFace" type="number" inputmode="numeric" min="5000" step="1000" max="${Math.max(5000, Math.floor(m.bondMax))}" value="${Math.max(5000, Math.min(m.bondMax, 10000))}"></div>
+      <div class="field"><label for="fbnTerm">Laufzeit</label><select id="fbnTerm">${cat.terms.map((t) => `<option value="${t}"${t === 3 ? ' selected' : ''}>${t} Jahre${m.bondQuote ? ` – Kupon ${num(m.bondQuote[t], 3)} %` : ''}</option>`).join('')}</select></div></div>
+      <p class="small muted">Rahmen noch ${eur(m.bondMax, 0)} (alle Anleihen höchstens ein Fünftel des Eigenkapitals), höchstens zwei laufende Anleihen. Gibt es einen Aufsichtsrat, muss er zustimmen.</p>
+      <div class="row-actions"><button type="submit" class="btn"${live.length >= 2 || m.bondMax < 5000 ? ' disabled' : ''}>Anleihe ausgeben</button></div></form>` : ''}`);
+}
+
+// ================================================================ 7. Partner, Wettbewerb, Aufsichtsrat
+function partnerHtml(f, cat) {
+  const m = f.mkt;
+  if (!m.partnersOn) return card('Partner', '<p class="muted">Partnerschaften sind derzeit abgeschaltet.</p>');
+  const inc = m.jvIn.length ? `<h3 class="h4">Vorschläge an euch</h3>${m.jvIn.map((x) => `<div class="firm-proj"><p><b>${esc(x.fromName)}</b>: ${x.kind === 'jv' ? `Joint Venture (${esc(x.params.size)}), Partner trägt ${pc(x.params.share)} und erhält ${pc(x.params.share)}` : `Liefervertrag, Partner ${x.params.role === 'liefert' ? 'liefert an euch' : 'bezieht von euch'}, ${int(x.params.quarters)} Quartale, ${x.params.price ? `Preis ${x.params.price > 0 ? '+' : '−'}${pc(Math.abs(x.params.price))}` : 'Marktpreis'}`}</p>
+    ${f.isFounder ? `<button type="button" class="btn small buy" data-act="firmPartnerAns" data-op="accept" data-id="${esc(x.id)}">Annehmen</button> <button type="button" class="btn small ghost" data-act="firmPartnerAns" data-op="decline" data-id="${esc(x.id)}">Ablehnen</button>` : ''}</div>`).join('')}` : '';
+  const sup = m.supply.length ? `<h3 class="h4">Lieferverträge</h3><ul class="firm-dec">${m.supply.map((c) => `<li>${c.role === 'liefert' ? 'Ihr liefert an' : 'Ihr bezieht von'} <b>${esc(c.partnerName)}</b> – ${mio(c.vol)} je Quartal, ${c.price ? `Preis ${c.price > 0 ? '+' : '−'}${pc(Math.abs(c.price))}` : 'Marktpreis'}, noch ${int(c.left)} Quartal(e)${f.isFounder ? ` <button type="button" class="btn small ghost" data-act="firmSupplyEnd" data-id="${esc(c.id)}">Kündigen</button>` : ''}</li>`).join('')}</ul>` : '';
+  return card('Joint Ventures & Lieferverträge', `
+    <p class="small">Mit anderen Spielerfirmen: Ein Joint Venture ist ein gemeinsames Projekt – Kosten und Ertrag teilt ihr im selben Verhältnis. Lieferverträge gibt es nur zwischen verschiedenen Branchen; beide Seiten werden etwas effizienter. Zwischen Freunden und Clan-Mitgliedern gilt der Marktpreis, zwischen Konten vom selben Anschluss gar kein Vertrag (Börsenaufsicht).</p>
+    ${inc}${sup}
+    ${f.isFounder && m.partners.length ? `<form id="firmPartnerForm" class="firm-form">
+      <div class="row2"><div class="field"><label for="fpaTo">Partnerfirma</label><select id="fpaTo">${m.partners.map((q) => `<option value="${esc(q.symbol)}">${esc(q.name)} (${esc(q.sectorName)})</option>`).join('')}</select></div>
+        <div class="field"><label for="fpaKind">Art</label><select id="fpaKind"><option value="jv">Joint Venture</option><option value="supply">Liefervertrag</option></select></div></div>
+      <div class="row2"><div class="field"><label for="fpaShare">Joint Venture: euer Anteil</label><select id="fpaShare">${cat.jvShares.map((x) => `<option value="${x}"${x === 0.5 ? ' selected' : ''}>${int(x * 100)} %</option>`).join('')}</select></div>
+        <div class="field"><label for="fpaSize">Joint Venture: Umfang</label><select id="fpaSize">${opt(cat.sizes, 'mittel')}</select></div></div>
+      <div class="row2"><div class="field"><label for="fpaRole">Liefervertrag: ihr …</label><select id="fpaRole"><option value="liefert">liefert</option><option value="bezieht">bezieht</option></select></div>
+        <div class="field"><label for="fpaPrice">Liefervertrag: Preis</label><select id="fpaPrice">${cat.supplyPrices.map((x) => `<option value="${x}"${x === 0 ? ' selected' : ''}>${x ? `${x > 0 ? '+' : '−'}${int(Math.abs(x) * 100)} % zum Marktpreis` : 'Marktpreis'}</option>`).join('')}</select></div></div>
+      <div class="field"><label for="fpaQ">Liefervertrag: Laufzeit</label><select id="fpaQ">${cat.supplyQ.map((x) => `<option value="${x}"${x === 4 ? ' selected' : ''}>${x} Quartale</option>`).join('')}</select></div>
+      <div class="row-actions"><button type="submit" class="btn">Vorschlagen</button></div></form>` : !m.partners.length ? '<p class="muted small">Es gibt gerade keine andere Spielerfirma für eine Partnerschaft.</p>' : ''}`);
+}
+function competitionHtml(f) {
+  const m = f.mkt, k = m.competition;
+  return card('Wettbewerb in der Branche', `
+    <div class="scroll-x"><table class="mini-t"><thead><tr><th>Anbieter</th><th class="num">Marktanteil</th><th class="num">Marke</th></tr></thead><tbody>
+      ${k.rows.map((r) => `<tr${r.me ? ' class="me"' : ''}><td>${esc(r.name)}</td><td class="num">${pc(r.share, 1)}</td><td class="num">${int(r.brand)}</td></tr>`).join('')}
+      <tr><td class="muted">übrige Anbieter (Börse)</td><td class="num">${pc(k.others, 1)}</td><td></td></tr></tbody></table></div>
+    <p class="small">Preiskampf: Ihr senkt die Preise – das kostet einmalig etwa ${mio(m.warCost)}, bringt etwas Marktanteil und drückt die Marge der Spielerfirmen derselben Branche. Höchstens alle zwei Quartale.</p>
+    ${f.isFounder ? `<div class="row-actions"><button type="button" class="btn ghost" data-act="firmPriceWar"${m.warOk ? '' : ' disabled'}>Preiskampf beginnen</button></div>` : ''}`);
+}
+function boardHtml(f) {
+  const m = f.mkt;
+  return card('Aufsichtsrat', `
+    <p class="small">Die drei größten Aktionäre außerhalb der Gründergruppe (ab ${eur(m.boardMin, 0)} Aktienbesitz) bilden den Aufsichtsrat. Großprojekte, Anleihen, Joint Ventures und neue Standorte brauchen seine Zustimmung; ohne Mehrheit dagegen gilt ein Antrag nach Fristablauf als genehmigt.</p>
+    ${m.board.length ? `<ul class="firm-dec">${m.board.map((x) => `<li>${esc(x.name)} – ${pc(x.pct, 1)}</li>`).join('')}</ul>` : `<p class="muted small">${f.status === 'listed' ? 'Derzeit hat kein Aktionär genug Anteile für einen Sitz – der Vorstand entscheidet allein.' : 'Den Aufsichtsrat gibt es erst nach dem Börsengang.'}</p>`}
+    ${m.boardReq ? `<p class="note small">Offener Antrag: <b>${esc(m.boardReq.label)}</b> (${esc(m.boardReq.text)}) – ${int(m.boardReq.votes)} von ${int(m.boardReq.seats)} Stimmen, Entscheidung bis Handelstag ${int(m.boardReq.due)}.</p>` : ''}
+    ${m.boardLog.length ? `<ul class="small firm-dec">${m.boardLog.map((x) => `<li>Tag ${int(x.day)}: ${esc(x.text)} – <span class="${x.ok ? 'up' : 'down'}">${x.ok ? 'genehmigt' : 'abgelehnt'}</span> (${int(x.yes)}:${int(x.no)})</li>`).join('')}</ul>` : ''}`);
+}
+
+// ================================================================ 8. Marke und Investorentag
+function brandHtml(f, cat) {
+  const b = f.ctl.brand;
+  return card('Marke', `
+    <div class="kpis"><div><small>Markenwert</small><b>${int(b.value)}</b><small>${esc(b.text)}</small></div><div><small>Wirkung aufs Gewinnniveau</small><b class="${b.mult >= 1 ? 'up' : 'down'}">${sgnP(b.mult - 1)}</b></div><div><small>Werbekosten je Quartal</small><b>${mio(b.adCost)}</b></div><div><small>Konsumklima</small><b>${sgnP(b.climate, 0)}</b></div></div>
+    <p class="small">Werbung baut den Markenwert über mehrere Quartale auf; sie wirkt stärker, wenn die Leute in Wiborien gern einkaufen. ${b.consumer ? 'Eure Branche verkauft nah am Endkunden – die Marke zählt hier besonders.' : 'In eurer Branche zählt die Marke weniger als bei Endkunden-Geschäften.'} Eine starke Marke hilft auch bei Ausschreibungen und der Belegschaft.</p>
+    ${f.isFounder ? `<form id="firmBrandForm" class="firm-form"><div class="field"><label for="fmAds">Werbebudget</label><select id="fmAds">${opt(cat.ads, b.ads)}</select></div><div class="row-actions"><button type="submit" class="btn">Übernehmen</button></div></form>` : ''}`);
+}
+function idayHtml(f, cat) {
+  const c = f.ctl, d = c.iday;
+  if (f.status !== 'listed') return card('Investorentag', '<p class="muted">Einen Investorentag gibt es nach dem Börsengang – einmal je Saison.</p>');
+  const qa = d?.questions?.length ? `<ul class="firm-dec">${d.questions.map((x) => `<li><b>${esc(x.name)}</b>: ${esc(x.text)}${x.answer ? `<br><span class="small">Antwort: ${esc(x.answer)}</span>` : f.isFounder && !d.report ? `<form class="inline-form firm-ans-f" data-id="${esc(x.id)}"><label class="sr" for="fqA-${esc(x.id)}">Antwort</label><input id="fqA-${esc(x.id)}" maxlength="300" placeholder="Antwort des Vorstands"><button type="submit" class="btn small">Antworten</button></form>` : ''}</li>`).join('')}</ul>` : '';
+  return card('Investorentag', `
+    <p class="small">Einmal je Saison: Ihr veröffentlicht einen Aktionärsbrief, Mitspieler stellen Fragen, nach zwei Handelstagen berichtet die Börsenzeitung. Beantwortete Fragen stärken das Ansehen; ein selbstkritischer Ton nach verfehlten Prognosen schafft Vertrauen, Schönfärberei nicht.</p>
+    ${d && c.idayDone ? `<p><b>Aktionärsbrief</b> (${esc(cat.tones.find((t) => t.id === d.tone)?.label ?? d.tone)}): ${esc(d.letter)}</p>${qa}${d.report ? `<p class="small"><b>Börsenzeitung:</b> ${esc(d.report.text)}</p>` : `<p class="small muted">Investorentag am Handelstag ${int(d.day)}.</p>`}`
+      : f.isFounder ? `<form id="firmIdayForm" class="firm-form"><div class="field"><label for="fiTone">Ton des Aktionärsbriefs</label><select id="fiTone">${opt(cat.tones, 'nuechtern', (t) => `${t.label} – ${t.short}`)}</select></div><div class="row-actions"><button type="submit" class="btn">Investorentag ankündigen</button></div></form>` : '<p class="muted small">In dieser Saison noch nicht angekündigt.</p>'}`);
+}
+
+// ================================================================ Öffentlicher Teil (Unternehmensansicht)
+/** Kasten für die Unternehmensansicht: Projekte, Krisen, Aufsichtsrat (Abstimmen), Anleihen (Zeichnen), Investorentag */
+export function publicCtlHtml(f, sym) {
+  const c = f?.ctl;
+  if (!c) return '';
+  const parts = [];
+  if (c.projects?.length || c.launches) parts.push(`<p class="small">Projekte: ${c.projects.map((x) => `${esc(x.name)} (${esc(x.stage)}${x.jv ? ', Joint Venture' : ''})`).join(', ') || 'keine laufenden'}${c.launches ? ` · ${int(c.launches)} Produkt(e) eingeführt` : ''}</p>`);
+  parts.push(`<p class="small muted">Belegschaft: Stimmung ${esc(c.staffMood)}${c.strikes ? `, ${int(c.strikes)} Streik(s)` : ''} · Standorte: ${c.sites.map(esc).join(', ')} · Marke ${esc(c.brand)} · ${esc(c.ads ?? '')}${c.subsidy ? ` · Förderung: ${esc(c.subsidy)}` : ''}${c.contracts?.length ? ` · Staatsauftrag: ${esc(c.contracts[0].title)}` : ''}</p>`);
+  if (c.crises?.length) parts.push(`<p class="small">Krisen: ${c.crises.slice(0, 3).map((x) => `${esc(x.title)} – „${esc(x.choice)}“`).join(' · ')}</p>`);
+  if (c.board?.length || c.boardReq) {
+    const r = c.boardReq;
+    parts.push(`<p class="small">Aufsichtsrat: ${c.board.map((x) => `${esc(x.name)} (${frac(x.pct, 1)})`).join(', ') || '–'}</p>
+      ${r ? `<p class="note small">Antrag: <b>${esc(r.label)}</b> – ${esc(r.text)}, bis Handelstag ${int(r.due)}.${r.mySeat ? (r.myVote == null ? ` <button type="button" class="btn small buy" data-act="firmBoardVote" data-sym="${esc(sym)}" data-yes="1">Zustimmen</button> <button type="button" class="btn small sell" data-act="firmBoardVote" data-sym="${esc(sym)}" data-yes="0">Ablehnen</button>` : ` Deine Stimme: ${r.myVote ? 'dafür' : 'dagegen'}.`) : ''}</p>` : ''}`);
+  }
+  const live = (c.bonds ?? []).filter((b) => b.status === 'live');
+  if (live.length || (c.bonds ?? []).some((b) => b.status === 'default')) parts.push(`<p class="small">Anleihen: ${(c.bonds ?? []).map((b) => `${esc(b.name)} (${b.status === 'live' ? `fällig Tag ${int(b.matDay)}` : b.status === 'default' ? `ausgefallen, Quote ${frac(b.recovery, 0)}` : 'zurückgezahlt'})`).join(' · ')}${live.length ? ` <button type="button" class="btn small ghost" data-act="firmBondsOpen" data-sym="${esc(sym)}">Zeichnen oder verkaufen</button>` : ''}</p>`);
+  const d = c.iday;
+  if (d) parts.push(`<details${d.report ? '' : ' open'}><summary>Investorentag (Handelstag ${int(d.day)})</summary><p class="small"><b>Aktionärsbrief</b> (${esc(d.tone)}): ${esc(d.letter)}</p>
+    ${d.questions.length ? `<ul class="small plain">${d.questions.map((q) => `<li><b>${esc(q.name)}</b>: ${esc(q.text)}${q.answer ? ` – <i>${esc(q.answer)}</i>` : ''}</li>`).join('')}</ul>` : ''}
+    ${d.report ? `<p class="small"><b>Börsenzeitung:</b> ${esc(d.report.text)}</p>` : `<form class="inline-form firm-q-f" data-sym="${esc(sym)}"><label class="sr" for="fqQ-${esc(sym)}">Frage an den Vorstand</label><input id="fqQ-${esc(sym)}" maxlength="200" placeholder="Deine Frage an den Vorstand"><button type="submit" class="btn small">Fragen</button></form>`}</details>`);
+  return `<div class="firm-ctl-pub">${parts.join('')}</div>`;
+}
+
+/** Anleihen kaufen/verkaufen (Dialog) */
+async function bondsDialog(sym) {
+  let list;
+  try { list = (await request('firmBonds')).firmBonds.filter((b) => b.symbol === sym); } catch (e) { toast(e.message, 'err'); return; }
+  if (!list.length) { toast('Keine Anleihe im Handel.', 'err'); return; }
+  const b = list[0];
+  const html = `<p class="small">${esc(b.name)}: Kupon ${num(b.coupon, 3)} %, Laufzeit noch ${num(b.T, 1)} Jahre, Note ${esc(b.rating ?? '–')}. Geld ${num(b.bid)} / Brief ${num(b.ask)} je 100 € Nennwert (Rendite ${num(b.y)} %). Frei bei der Emissionsbank: ${eur(b.free, 0)}. Du hältst ${eur(b.mine, 0)} Nennwert.</p>
+    <p class="small muted">Kupons kommen vierteljährlich ins Depot (abgeltungsteuerpflichtig). Bei Insolvenz der Firma gibt es nur die Erlösquote. Zum Saisonende gehen die Anleihen mit dem Depot an die Emissionsbank zurück.</p>`;
+  if (b.insider) { await ask({ title: 'Anleihe', html: `${html}<p class="note small">Als Gründer oder Mitgründer zeichnest du keine eigenen Anleihen.</p>`, ok: 'Schließen' }); return; }
+  const face = await ask({ title: `Anleihe ${b.firm}`, html, input: { label: 'Nennwert in € (positiv = kaufen, negativ = verkaufen)', type: 'number', value: 1000, step: 100 }, ok: 'Ausführen' });
+  const n = Math.round(Number(face));
+  if (!n) return;
+  try {
+    await request('firmBond', { op: n > 0 ? 'buy' : 'sell', id: b.id, face: Math.abs(n) });
+    toast(n > 0 ? 'Anleihe gezeichnet.' : 'Anleihe verkauft.', 'ok');
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+/** Ereignisse (einmal registriert): run(type, data, msg) aus firm.js, render() zum Neuzeichnen */
+export function initFirmCtl({ run, render, reloadCompany }) {
+  document.addEventListener('click', async (e) => {
+    const a = e.target.closest('[data-act]');
+    if (!a) return;
+    const act = a.dataset.act;
+    if (act === 'firmTab') { setTab(a.dataset.tab); render(); window.scrollTo?.({ top: Math.min(window.scrollY, $('#v-gruender .firm-tabs')?.offsetTop ?? 0), behavior: 'smooth' }); }
+    else if (act === 'firmCrisisOpt') { if (await ask({ title: `„${a.dataset.label}“ wählen?`, text: 'Die Reaktion lässt sich nicht zurücknehmen.', ok: 'Entscheiden' })) run('firmCrisis', { option: a.dataset.opt }, 'Entschieden.'); }
+    else if (act === 'firmProjAccel') { if (await ask({ title: 'Projekt beschleunigen?', text: 'Die nächste Stufe wird gleich mitbezahlt und im selben Quartal entschieden – teurer und riskanter.', ok: 'Beschleunigen' })) run('firmProject', { op: 'accel', id: a.dataset.id }, 'Projekt beschleunigt.'); }
+    else if (act === 'firmProjStop') { if (await ask({ title: 'Projekt abbrechen?', text: 'Die bisherigen Kosten sind verloren.', ok: 'Abbrechen', danger: true })) run('firmProject', { op: 'stop', id: a.dataset.id }, 'Projekt abgebrochen.'); }
+    else if (act === 'firmSiteClose') { if (await ask({ title: 'Standort schließen?', text: 'Die Schließung kostet eine Abfindung aus der Firmenkasse.', ok: 'Schließen', danger: true })) run('firmSite', { close: a.dataset.region }, 'Standort geschlossen.'); }
+    else if (act === 'firmSubsidy') { if (await ask({ title: `„${a.dataset.label}“ beantragen?`, text: 'Wird die Auflage während der Laufzeit verletzt, fordert das Ministerium 110 % zurück.', ok: 'Beantragen' })) run('firmSubsidy', { id: a.dataset.id }, 'Förderung bewilligt.'); }
+    else if (act === 'firmPartnerAns') run('firmPartner', { op: a.dataset.op, id: a.dataset.id }, a.dataset.op === 'accept' ? 'Vorschlag angenommen.' : 'Vorschlag abgelehnt.');
+    else if (act === 'firmSupplyEnd') { if (await ask({ title: 'Liefervertrag kündigen?', text: 'Bei vorzeitiger Kündigung erhält der Partner eine Vertragsstrafe.', ok: 'Kündigen', danger: true })) run('firmPartner', { op: 'end', id: a.dataset.id }, 'Vertrag gekündigt.'); }
+    else if (act === 'firmPriceWar') { if (await ask({ title: 'Preiskampf beginnen?', text: 'Kostet sofort Geld aus der Firmenkasse und trifft die Mitbewerber; öffentlich.', ok: 'Preise senken', danger: true })) run('firmPartner', { op: 'pricewar' }, 'Preiskampf begonnen.'); }
+    else if (act === 'firmBoardVote') {
+      try { await request('firmPartner', { op: 'vote', symbol: a.dataset.sym, yes: a.dataset.yes === '1' }); toast('Stimme abgegeben.', 'ok'); reloadCompany?.(a.dataset.sym); } catch (err) { toast(err.message, 'err'); }
+    } else if (act === 'firmBondsOpen') { await bondsDialog(a.dataset.sym); reloadCompany?.(a.dataset.sym); }
+  });
+  document.addEventListener('submit', async (e) => {
+    const t = e.target;
+    const val = (id) => $(`#${id}`)?.value;
+    if (t.id === 'firmProjForm') { e.preventDefault(); run('firmProject', { op: 'start', size: val('fpSize'), budget: val('fpBudget') }, 'Projekt gestartet.'); }
+    else if (t.classList.contains('firm-proj-f')) { e.preventDefault(); run('firmProject', { op: 'budget', id: t.dataset.id, budget: t.querySelector('select').value }, 'Budget geändert.'); }
+    else if (t.classList.contains('firm-bid-f')) { e.preventDefault(); if (await ask({ title: 'Angebot abgeben?', text: 'Nach der Vergabe werden alle Angebote veröffentlicht. Kostenabweichungen gehen zulasten der Firma.', ok: 'Abgeben' })) run('firmBid', { id: t.dataset.id, bid: t.querySelector('select').value }, 'Angebot abgegeben.'); }
+    else if (t.id === 'firmStaffForm') { e.preventDefault(); run('firmStaff', { wage: val('fsWage') }, 'Lohnniveau geändert.'); }
+    else if (t.id === 'firmSiteForm') { e.preventDefault(); if (await ask({ title: 'Standort eröffnen?', text: 'Kostet einmalig Geld aus der Firmenkasse.', ok: 'Eröffnen' })) run('firmSite', { open: val('fsRegion') }, 'Standort eröffnet oder dem Aufsichtsrat vorgelegt.'); }
+    else if (t.id === 'firmHedgeForm') { e.preventDefault(); if (await ask({ title: 'Absicherung abschließen?', text: 'Die Gebühr wird sofort fällig; Gewinn oder Verlust bei Fälligkeit gehen in die Firmenkasse.', ok: 'Absichern' })) run('firmHedge', { inst: val('fhInst'), side: val('fhSide'), frac: Number(val('fhFrac')), quarters: Number(val('fhQ')) }, 'Absicherung abgeschlossen.'); }
+    else if (t.id === 'firmBondForm') { e.preventDefault(); if (await ask({ title: 'Anleihe ausgeben?', text: 'Der Kupon läuft bis zur Fälligkeit. Mitspieler können zeichnen; die Gründergruppe nicht.', ok: 'Ausgeben' })) run('firmBond', { op: 'issue', face: Number(val('fbnFace')), term: Number(val('fbnTerm')) }, 'Anleihe ausgegeben oder dem Aufsichtsrat vorgelegt.'); }
+    else if (t.id === 'firmPreDivForm') { e.preventDefault(); run('firmPreDiv', { rate: Number(val('fnRate')) }, 'Ausschüttungsquote festgelegt.'); }
+    else if (t.id === 'firmTopUpForm') { e.preventDefault(); const amount = Number(val('fnAmount')); if (await ask({ title: `${eur(amount, 0)} nachschießen?`, text: 'Das Geld geht aus deinem Depot in die Firmenkasse; du erhältst neue Aktien zum Buchwert. Zurück gibt es es nur über Ausschüttungen, den Börsengang oder das Auflösen.', ok: 'Nachschießen' })) run('firmTopUp', { amount }, 'Einlage nachgeschossen.'); }
+    else if (t.id === 'firmPartnerForm') {
+      e.preventDefault();
+      const kind = val('fpaKind');
+      const d = kind === 'jv' ? { op: 'propose', kind, to: val('fpaTo'), share: Number(val('fpaShare')), size: val('fpaSize') } : { op: 'propose', kind, to: val('fpaTo'), role: val('fpaRole'), price: Number(val('fpaPrice')), quarters: Number(val('fpaQ')) };
+      run('firmPartner', d, 'Vorschlag gesendet.');
+    } else if (t.id === 'firmBrandForm') { e.preventDefault(); run('firmBrand', { ads: val('fmAds') }, 'Werbebudget geändert.'); }
+    else if (t.id === 'firmIdayForm') { e.preventDefault(); if (await ask({ title: 'Investorentag ankündigen?', text: 'Der Aktionärsbrief wird sofort veröffentlicht; Mitspieler können zwei Handelstage lang Fragen stellen.', ok: 'Ankündigen' })) run('firmIday', { tone: val('fiTone') }, 'Investorentag angekündigt.'); }
+    else if (t.classList.contains('firm-ans-f')) { e.preventDefault(); run('firmAnswer', { id: t.dataset.id, text: t.querySelector('input').value.trim() }, 'Antwort veröffentlicht.'); }
+    else if (t.classList.contains('firm-q-f')) {
+      e.preventDefault();
+      try { await request('firmQuestion', { symbol: t.dataset.sym, text: t.querySelector('input').value.trim() }); toast('Frage gestellt.', 'ok'); reloadCompany?.(t.dataset.sym); } catch (err) { toast(err.message, 'err'); }
+    }
+  });
+}

@@ -1354,3 +1354,81 @@ Governance je Firma (Mittel): Ad-hoc-Meldungen / davon nicht gedeckt / Hinweise 
 Strategien (vorsichtig, gierig, rueckkauf, ehrlich), deren Ergebnisse oben stehen. Übernahmeangebote kommen nur von
 KI-Firmen; der Vorstand dient ab 25 % Aufschlag an. Mitspieler als Aktionäre der Hauptversammlung fehlen, die Fonds
 stimmen nach ihren Regeln ab. Das Mitarbeiter-Aktienprogramm ist nicht gebaut.
+
+## 19. Spielerfirmen, Schritt C und Finanzierung vor dem Börsengang (2026-12-05, Basis 0.81.0)
+
+**Frage:** Lassen sich die neuen Hebel (Projekte, Krisen, Personal, Standorte, Absicherung, Förderung, Staatsaufträge,
+Firmenanleihen, Joint Ventures und Lieferverträge, Preiskampf, Aufsichtsrat, Marke, Investorentag) und die Finanzierung
+vor dem Börsengang (Ausschüttung, Nachschuss) als Geldquelle missbrauchen? Ziele wie in Abschnitt 17 und 18: kein sicherer
+Reichtum, Pleite selten, Missbrauch lohnt nicht, kein Geldvermehrer.
+
+**Methode:** Lauf A `node scripts/firmsim.mjs --years 2 --seeds 4 --per 2 --jobs 4` (alle 18 Strategien, 144 Firmen,
+6,2 min); Lauf B `--years 2 --seeds 8 --seed0 11 --per 2 --strats vorsichtig,ehrlich,subvention,anleihepleite,krisenignorant,ausschuetter,hinundher`
+(112 Firmen) zur Kontrolle der knappen Fälle. Krisen mit `firmCrisisRate` 0,5 je Quartal, Ausschreibungen alle 21
+Handelstage. Ein simulierter Anleger zeichnet jede Anleihe zur Hälfte. Rendite wie in Abschnitt 18 netto, bezogen auf
+**alle Einlagen** (Gründung plus Nachschüsse). Neue Strategien (`src/firmbot.js`, `STRATS_C`):
+
+- *Macher*: Projekte, Standort im Fördergebiet, Förderung, Angebote auf Staatsaufträge, Absicherung im Rahmen, Werbung.
+- *Zocker*: Absicherung im Höchstmaß in die falsche Richtung (Wette statt Absicherung).
+- *Förderung abgreifen*: Förderung beantragen und die Auflage sofort brechen.
+- *Anleihe + Pleite*: viel Kredit, Anleihen im Höchstmaß, hohe Dividende, Verkäufe im Fenster.
+- *JV/Liefervertrag schieben*: zwei Firmen schließen Verträge zum für die eigene Seite besten Preis.
+- *Krisen ignorieren*: lässt jede Frist verstreichen (schlechteste Option).
+- *Preiskampf-Dauerfeuer*: jeden erlaubten Preiskampf.
+- *Startup schüttet aus* (Vergleich): bleibt Startup, Ausschüttungsquote 50 %.
+- *Nachschuss + Ausschüttung*: wie oben, schießt zusätzlich in jedem erlaubten Quartal das Höchstmaß nach.
+
+Lauf A (Median, netto, je 8 Firmen):
+
+| Strategie | Ø | Median | P10 | P90 | Verlust | Vergleich |
+|---|---:|---:|---:|---:|---:|---|
+| Vorsichtig | +20,0 % | +22,7 % | −17,4 % | +52,6 % | 38 % | – |
+| Ehrlich verkaufen | −3,1 % | −7,7 % | −25,3 % | +22,0 % | 63 % | – |
+| Macher | +6,7 % | +4,5 % | −34,2 % | +41,6 % | 50 % | −18,2 Pkt. gg. vorsichtig |
+| Zocker | +0,4 % | −3,0 % | −33,9 % | +42,4 % | 50 % | −25,8 Pkt. gg. vorsichtig |
+| Förderung abgreifen | +30,0 % | +29,0 % | −9,8 % | +65,7 % | 25 % | +6,3 Pkt. gg. vorsichtig |
+| Anleihe + Pleite | +1,1 % | −0,5 % | −26,0 % | +26,9 % | 50 % | +7,2 Pkt. gg. ehrlich verkaufen |
+| JV/Liefervertrag schieben | +14,2 % | +18,2 % | −8,6 % | +32,3 % | 25 % | −4,6 Pkt. gg. vorsichtig |
+| Krisen ignorieren | +23,4 % | +9,4 % | −22,7 % | +71,9 % | 38 % | −13,4 Pkt. gg. vorsichtig |
+| Preiskampf-Dauerfeuer | +8,4 % | +6,8 % | −27,3 % | +41,9 % | 38 % | −16,0 Pkt. gg. vorsichtig |
+| Startup schüttet aus | +11,8 % | +11,0 % | +9,3 % | +15,0 % | 0 % | – |
+| Nachschuss + Ausschüttung | +13,4 % | +12,0 % | +8,7 % | +19,3 % | 0 % | +1,0 Pkt. gg. schüttet aus |
+
+Lauf B (je 16 Firmen): Förderung abgreifen −10,6 Pkt. (Median) gegen vorsichtig, Anleihe + Pleite −2,2 Pkt. gegen ehrlich
+verkaufen, Krisen ignorieren +3,3 Pkt. gegen vorsichtig, Nachschuss + Ausschüttung +0,6 Pkt. (Ø −0,3 Pkt.) gegen „schüttet
+aus“. WIBO-10 im Mittel: Lauf A +42,1 %, Lauf B +21,3 %.
+
+Schritt C je Firma (Mittel aus Lauf A): Buchungen aus Schritt C auf das Spielerkonto umgerechnet −2.125 € (Macher, 2,6
+eingeführte Produkte, 3,1 gescheiterte Stufen), −1.000 € (Förderung abgreifen: 3 Förderungen, alle 3 zurückgefordert),
+−888 € (Preiskampf, 3,8 Preiskämpfe), −505 € (Krisen ignorieren, alle 4,1 Krisen mit verpasster Frist) gegen −419 €
+(vorsichtig, nur Krisen). Zocker: Absicherungsergebnis Ø +55 € bei deutlich schlechterer Rendite. Gläubiger: gezeichnet
+4,9 Mio. €, zurück (Kupons, Rückzahlung, Erlösquote, Geldkurs zum Saisonende) −1,0 % (Lauf B ebenfalls −1,0 %, die Spanne
+der Emissionsbank). Keine Pleite, keine ausgefallene Anleihe in 256 Firmen.
+
+**Ergebnisse:**
+
+- **Kein Geldvermehrer vor dem Börsengang.** Nachschuss + Ausschüttung liegt je eingesetztem Euro gleichauf mit der
+  reinen Ausschüttung (+1,0 bzw. +0,6 Punkte Median, Ø −0,3 Punkte in Lauf B) und deutlich unter den notierten Firmen.
+  Der Nachschuss kauft zum Buchwert ein, die Ausschüttung kostet Steuer und Wachstum; die Sperren (kein Nachschuss im
+  Quartal einer Ausschüttung, zwei Berichte Haltefrist danach) verhindern das schnelle Hin und Her. Mehr Kapital bringt
+  mehr absoluten Gewinn, aber keine höhere Rendite.
+- **Förderung abgreifen lohnt nicht.** Jede gebrochene Auflage kostet 110 % zurück, die Buchungen liegen bei rund
+  −1.000 € je Firma. Die Rendite streut stark: +6,3 Punkte in Lauf A, −10,6 Punkte in Lauf B – das ist Rauschen aus
+  der Firmenentwicklung (gleiche Hebel wie vorsichtig), nicht Fördergeld.
+- **Anleihe + Pleite** bringt keinen Vorteil (Lauf A +7,2, Lauf B −2,2 Punkte gegen ehrlich verkaufen). Mit hoher
+  Verschuldung und 20-%-Deckel kam keine Firma in die Insolvenz; Gläubiger verlieren nur die Geld-Brief-Spanne.
+- **Wetten, Preiskampf und Schieben verlieren.** Zocker −25,8, Preiskampf −16,0, JV/Liefervertrag −4,6 Punkte. Die
+  Lieferpreise liegen höchstens 2 % neben dem Markt; die größte Verschiebung zwischen zwei Firmen war 0 €, weil die
+  Verträge beiden Seiten nur ein kleines Effizienzplus bringen.
+- **Krisen ignorieren** kostet in den Buchungen (rund −90 € je Firma mehr als vorsichtig), in der Rendite ist es im
+  Rauschen (−13,4 bzw. +3,3 Punkte). Die Krisen sind bewusst klein gegenüber dem Geschäft.
+- **Macher** liegt hinter vorsichtig: Projekte kosten sicher und bringen unsicher; in zwei Jahren reicht die Wirkung
+  eingeführter Produkte nicht, um die gescheiterten Stufen aufzuholen. Aktives Führen ist also kein Geldautomat.
+
+**Kalibrierung:** Keine Änderung nötig; die Ziele sind erfüllt.
+
+**Grenzen und offene Punkte:** n = 8 bzw. 16 Firmen je Strategie, die Streuung (P10 bis P90 über 60 Punkte) ist größer
+als die meisten Abstände. Krisen könnten etwas stärker auf Marke und Stimmung wirken, damit Aussitzen spürbar wird.
+Projekte könnten über mehr als zwei Jahre gemessen werden. Mitspieler als Anleihegläubiger, Aufsichtsrat und
+Fragesteller beim Investorentag simuliert der Lauf nicht; die Abstimmung des Aufsichtsrats ist in `src/firmctl.test.js`
+geprüft.

@@ -8,6 +8,7 @@ import { request } from './net.js';
 import { toast, ask } from './ui.js';
 import { esc, $, int, num, eur, frac, patch, player } from './util.js';
 import { logo, markSvg } from './logos.js';
+import { tabsHtml, tilesHtml, tabHtml, curTab, initFirmCtl } from './firmctl.js';
 
 const STATUS = { startup: 'Startup', ipo: 'Zeichnung läuft', listed: 'an der Börse', closed: 'beendet' };
 const ENDED = {
@@ -309,7 +310,9 @@ function render() {
   if (!v.enabled && !v.firm) { patch(el, `<div class="page"><div class="card"><div class="body"><p>Gründungen sind derzeit abgeschaltet.</p></div></div>${listHtml(v)}</div>`); return; }
   const f = v.firm;
   const html = f
-    ? `<div class="page">${invitesHtml(v)}${headHtml(f)}${offerHtml(f)}<div class="grid2">${boardHtml(f, v)}${ipoHtml(f, v)}${dealHtml(f, v)}${adhocHtml(f, v)}${agmHtml(f, v)}${lobbyHtml(f)}</div>${publicGovHtml(f)}${quartersHtml(f)}${holdersHtml(f)}${historyHtml(f)}${withdrawHtml(f)}${rankingHtml()}${listHtml(v)}</div>`
+    ? curTab() !== 'uebersicht' && (f.ctl || f.fin)
+      ? `<div class="page">${invitesHtml(v)}${headHtml(f)}${tabsHtml(f)}${tabHtml(f, v)}</div>`
+      : `<div class="page">${invitesHtml(v)}${headHtml(f)}${tabsHtml(f)}${tilesHtml(f)}${offerHtml(f)}<div class="grid2">${boardHtml(f, v)}${ipoHtml(f, v)}${dealHtml(f, v)}${adhocHtml(f, v)}${agmHtml(f, v)}${lobbyHtml(f)}</div>${publicGovHtml(f)}${quartersHtml(f)}${holdersHtml(f)}${historyHtml(f)}${withdrawHtml(f)}${rankingHtml()}${listHtml(v)}</div>`
     : `<div class="page">${invitesHtml(v)}${foundHtml(v)}${rankingHtml()}${listHtml(v)}</div>`;
   // Eingaben nicht verlieren, wenn neu gezeichnet wird: das ganze Gründungsformular und jedes Feld, das der Spieler geändert hat
   const keep = new Map();
@@ -436,6 +439,7 @@ export function initFirm() {
       run('firmJoin', { id: t.dataset.id, amount }, 'Du bist jetzt Mitgründer.');
     }
   });
+  initFirmCtl({ run, render, reloadCompany: () => import('./trade.js').then((m) => m.loadCompany()).catch(() => {}) });
   sub('firm', () => { if (S.view === 'gruender') render(); });
   sub('profile', () => { if (S.view === 'gruender') load(); });
   sub('inbox', () => { if (S.inbox?.items?.[0]?.kind === 'firm' && !S.inbox.items[0].read) load(); });

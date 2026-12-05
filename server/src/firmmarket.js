@@ -746,5 +746,5 @@ export function publicView(F, pf, p = null) {
 }
 export function adminRow(pf) {
   ensure(pf);
-  return { bonds: pf.bonds.filter((b) => b.status === 'live').reduce((a, b) => a + b.face, 0), subsidy: pf.subsidy?.id ?? null, contracts: pf.contracts.length, supply: pf.supply.length, jv: pf.projects?.filter((x) => x.jv).length ?? 0 };
+  return { bonds: pf.bonds.filter((b) => b.status === 'live').reduce((a, b) => a + b.face, 0), subsidy: pf.subsidy ? (R.SUBSIDIES[pf.subsidy.id]?.label ?? pf.subsidy.id) : null, contracts: pf.contracts.length, supply: pf.supply.length, jv: pf.projects?.filter((x) => x.jv).length ?? 0 };
 }
