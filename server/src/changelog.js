@@ -2,6 +2,13 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.85.0', date: '2026-12-05', title: 'Ruhigere Wochenenden, spielbarer WiboCoin', items: [
+    { type: 'besser', text: 'Ruhigere Wochenenden: Nachrichten wirken bei geschlossener Börse nur halb, und bis zur nächsten Eröffnung bewegen sie einen Wert höchstens um 3 %.' },
+    { type: 'besser', text: 'WiboCoin schwankt spielbarer: Krypto-Ereignisse sind schwächer, Hype-Schübe haben ein Tagesbudget, und Panikkäufe bzw. -verkäufe gegen den Freitagsschluss gibt es nicht mehr. Typisch sind jetzt etwa 5–8 % am Tag, über 20 % nur selten.' },
+    { type: 'besser', text: 'Keine planbaren Kurslücken mehr am Zahlentag: Das erwartete Gewinnwachstum fließt zwischen den Quartalszahlen täglich in den Wert ein, am Zahlentag wirkt nur noch die Überraschung.' },
+    { type: 'besser', text: 'Nebenwerte reagieren weniger heftig auf einzelne Orders. Alle neuen Stellschrauben stehen in den Admin-Einstellungen (Markt, Märkte, Abend & Wochenende).' },
+    { type: 'fix', text: 'Zwei Tests hingen von der Uhrzeit bzw. von zufälligen Abwerbeangeboten ab.' },
+  ] },
   { version: '0.84.0', date: '2026-12-05', title: 'Meine Firma: Überblick, Berichte und Pressemitteilungen', items: [
     { type: 'neu', text: '„Als Nächstes“ in der Firmenübersicht: alle Fristen der eigenen Firma mit Warnfarben (Krise, Quartalszahlen, Projektstufen, Förderauflage, Absicherungen, Anleihen, Hauptversammlung, Handelsfenster …), auch in „Mein Tag“. Einmalige Benachrichtigung vor Krisenfristen, bei verletzter Förderauflage und fälliger Absicherung (abschaltbar: „Fristen deiner Firma“).' },
     { type: 'neu', text: 'Gründer-Coach: bis zu vier Hinweise aus euren eigenen Zahlen (Stimmung, Projektwert, Absicherung, Förderauflage, Kasse, Handelsfenster, Marke, Krise) mit „Erklären“.' },

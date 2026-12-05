@@ -201,12 +201,14 @@ test('Schlüsselpersonen: einstellen, Wirkung, Abwerben mit gedeckelter Ablöse,
   // Gegenangebot: A wirbt zurück (nächstes Quartal), B hält mit mehr Gehalt
   toReport(g, A.pf);
   const k2 = B.pf.keys[0];
+  k2.poach = null;   // ein zufälliges Rivalen-Angebot aus dem Quartalsbericht nicht mitzählen
   g.firm.keyPerson(A.p, { op: 'poach', to: B.pf.symbol, role: k2.role });
   const sal0 = k2.sal;
   g.firm.keyPerson(B.p, { op: 'counter', id: k2.id });
   assert.ok(k2.sal > sal0 && !k2.poach && B.pf.keys.length === 1);
   // Fristablauf ohne Antwort: Entscheidung nach Loyalität (hier: bleibt bei Zufall 0,99)
   toReport(g, A.pf);
+  k2.poach = null;   // ein zufälliges Rivalen-Angebot aus dem Quartalsbericht nicht mitzählen
   g.firm.keyPerson(A.p, { op: 'poach', to: B.pf.symbol, role: k2.role });
   withRandom(0.99, () => day(g, R.KEY_POACH.days + 1));
   assert.ok(!k2.poach && B.pf.keys.includes(k2));
