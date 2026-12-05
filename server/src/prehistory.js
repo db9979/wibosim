@@ -28,6 +28,7 @@ import { INDEX_DEFS } from './indices.js';
 import { simulatedNews } from './news.js';
 import { mergeStories } from './story.js';
 import { gauss, fmt } from './util.js';
+import { seasonMs } from './game/consts.js';
 
 export const CONFIRM_TEXT = 'NEU AUFSETZEN';
 export const COARSE_TICKS = 12;   // Takte im fortlaufenden Handel je grobem Tag
@@ -460,7 +461,7 @@ export class Prehistory {
     let simMeta, bars;
     try { simMeta = sim.load().meta; bars = sim.allBars(); } finally { sim.close(); }
     const now = Date.now();
-    const meta = mergeMeta({ ...live, story: g.story?.snapshot?.() }, simMeta, { season: liveSeason + 1, now, seasonDays: settings.game.seasonDays, retro: this.result.retro, actor: actor?.name });
+    const meta = mergeMeta({ ...live, story: g.story?.snapshot?.() }, simMeta, { season: liveSeason + 1, now, seasonDays: settings.game.seasonDays, seasonLen: seasonMs(settings.game), retro: this.result.retro, actor: actor?.name });
     g.store.replaceMarket({ meta, bars });
     g.reload();
     // Merklisten: Werte, die es nach dem Neuaufsetzen nicht mehr gibt, entfernen
@@ -490,7 +491,7 @@ export class Prehistory {
  * Meta zusammenführen: Markt, Wirtschaft, Politik und Unternehmen aus der Simulation; was Spielern gehört
  * (Clans, Rivalen, Ruhmeshalle, Battle-/Turnierhistorie, Spielerparteien, Analysten-Ruf, Tippspiel-Punkte) aus dem Live-Spiel.
  */
-export function mergeMeta(live, sim, { season, now, seasonDays, retro = [], actor = null }) {
+export function mergeMeta(live, sim, { season, now, seasonDays, seasonLen = seasonDays * DAY, retro = [], actor = null }) {
   const out = { ...sim };
   for (const k of ['bat', 'prog', 'clubs', 'tour', 'rivals']) if (live[k] !== undefined) out[k] = live[k];
   out.gov = { ...sim.gov, parties: live.gov?.parties ?? [] };
@@ -507,7 +508,7 @@ export function mergeMeta(live, sim, { season, now, seasonDays, retro = [], acto
   }));
   const ev = { kind: 'season', text: `Die Börse wurde neu aufgesetzt${actor ? ` (${actor})` : ''} – Saison ${season} beginnt, alle Depots starten mit Startkapital`, ts: now };
   out.core = {
-    ...sim.core, season: { n: season, startedAt: now, endsAt: now + seasonDays * DAY, scenario: { id: 'normal', title: sc.title, desc: sc.desc, done: [] } },
+    ...sim.core, season: { n: season, startedAt: now, endsAt: now + seasonLen, scenario: { id: 'normal', title: sc.title, desc: sc.desc, done: [] } },
     turboEpoch: live.core?.turboEpoch ?? now, news: [...news, ...(sim.core?.news ?? [])].slice(0, 60), events: [ev, ...(sim.core?.events ?? [])].slice(0, 100),
     cases: live.core?.cases ?? [],
   };

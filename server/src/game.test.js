@@ -479,6 +479,7 @@ test('Saisonende: Rückblick, Ruhmeshalle, Reset, Liga', async () => {
   g.endSeason();
   settings.game.minTradesRanked = 5;
   assert.equal(g.season.n, 2);
+  assert.equal(g.season.endsAt - g.season.startedAt, g.cfg.seasonDays * g.cfg.dayMs, 'Turbo: Saison in Handelstagen');
   assert.ok(g.prog.hallOfFame[0].top.length >= 6);
   for (const p of ps) {
     assert.equal(p.cash, settings.game.startCash);

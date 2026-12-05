@@ -59,7 +59,7 @@ import { Story } from '../story.js';
 import { Firms } from '../firm.js';
 import { MktBonds } from '../mktbonds.js';
 import { uid } from '../util.js';
-import { DAY } from './consts.js';
+import { seasonMs } from './consts.js';
 import { migratePlayer } from './players.js';
 
 /** Spielstand aus der Datenbank laden und alle Module neu erzeugen (Konstruktor und Game.reload) */
@@ -71,7 +71,7 @@ export function load(g) {
   // Turbo-Kalender: Anker und Tageslänge aus dem Spielstand (ältere Stände: nur turboEpoch, im Turbo gespeichert)
   g.clock.restore(core.clock ?? (core.turboEpoch ? { turboEpoch: core.turboEpoch, turbo: g.clock.turbo ? undefined : false } : null));
   g.day = core.day ?? 1;
-  g.season = core.season ?? { n: 1, startedAt: Date.now(), endsAt: Date.now() + g.cfg.seasonDays * DAY };
+  g.season = core.season ?? { n: 1, startedAt: Date.now(), endsAt: Date.now() + seasonMs(g.cfg) };
   g.events = core.events ?? [];
   g.news = core.news ?? [];
   g.cases = core.cases ?? [];

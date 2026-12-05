@@ -17,7 +17,7 @@ const FILE = path.join(DATA_DIR, 'settings.json');
 export const TIME_PRESETS = {
   hybrid:   { tickMs: 2000, candleMs: 60_000, daysPerYear: 84,  quarterDays: 21, cbEveryDays: 10, macroEveryDays: 5,  billVoteMin: 1440, seasonDays: 28, volAuctionSec: 120, impactHalfLifeDays: 0.005, pullHalfLifeDays: 10, battleInviteMin: 1440 },
   realtime: { tickMs: 2000, candleMs: 60_000, daysPerYear: 252, quarterDays: 63, cbEveryDays: 30, macroEveryDays: 21, billVoteMin: 2880, seasonDays: 91, volAuctionSec: 120, impactHalfLifeDays: 0.005, pullHalfLifeDays: 20, battleInviteMin: 1440 },
-  turbo:    { tickMs: 1000, candleMs: 10_000, daysPerYear: 32,  quarterDays: 8,  cbEveryDays: 4,  macroEveryDays: 2,  billVoteMin: 5,    seasonDays: 14, volAuctionSec: 60,  impactHalfLifeDays: 0.1,  pullHalfLifeDays: 10, battleInviteMin: 1440 },
+  turbo:    { tickMs: 1000, candleMs: 10_000, daysPerYear: 32,  quarterDays: 8,  cbEveryDays: 4,  macroEveryDays: 2,  billVoteMin: 5,    seasonDays: 20, volAuctionSec: 60,  impactHalfLifeDays: 0.1,  pullHalfLifeDays: 10, battleInviteMin: 1440 },
 };
 export const TIME_MODES = { hybrid: 'Echtzeit-Hybrid', realtime: 'Echtzeit pur', turbo: 'Turbo' };
 const MODE = TIME_PRESETS[process.env.TIME_MODE] ? process.env.TIME_MODE : 'hybrid';
@@ -54,7 +54,7 @@ const GAME_SCHEMA = {
   cbEveryDays:     [num('CB_EVERY_DAYS', P.cbEveryDays), { group: 'Zeit', label: 'Zentralbanksitzung alle', unit: 'Handelstage', min: 1, max: 60 }],
   macroEveryDays:  [num('MACRO_EVERY_DAYS', P.macroEveryDays), { group: 'Zeit', label: 'Konjunkturdaten alle', unit: 'Handelstage', min: 1, max: 30 }],
   billVoteMin:     [num('BILL_VOTE_MIN', P.billVoteMin), { group: 'Politik', label: 'Abstimmungsdauer je Vorlage', unit: 'min', min: 1, max: 10_080 }],
-  seasonDays:      [num('SEASON_DAYS', P.seasonDays), { group: 'Spieler & Saison', label: 'Saisonlänge', unit: 'Tage', min: 1, max: 365 }],
+  seasonDays:      [num('SEASON_DAYS', P.seasonDays), { group: 'Spieler & Saison', label: 'Saisonlänge (Turbo: Handelstage)', unit: 'Tage', min: 1, max: 365 }],
   battleInviteMin: [P.battleInviteMin, { group: 'Spieler & Saison', label: 'Gültigkeit von Battle-Einladungen', unit: 'min', min: 5, max: 10_080 }],
   // Markt & Preisbildung
   startCash:       [num('START_CASH', 100_000), { group: 'Spieler & Saison', label: 'Startkapital', unit: '€', min: 1000, max: 100_000_000 }],

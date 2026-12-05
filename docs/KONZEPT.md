@@ -38,7 +38,7 @@ realistisch funktionierenden Börse handeln, während Politik, Zentralbank und e
 
 ## 3. Wiederspielbarkeit & Motivation
 
-- **Saisons** (Standard 14 Tage): Am Ende wird die Top 10 in der **Ruhmeshalle** verewigt. Alle Depots werden auf
+- **Saisons** (Echtzeit-Hybrid 28 Kalendertage, Echtzeit 91, Turbo 20 Handelstage): Am Ende wird die Top 10 in der **Ruhmeshalle** verewigt. Alle Depots werden auf
   100.000 € zurückgesetzt, Elo und Erfolge bleiben. ✅
 - **Ranglisten**: Saison (Depotwert), Battle-Elo, Ruhmeshalle. ✅ Geplant: Wochen- und Tagesrangliste, Liga-System
   (Bronze → Diamant), Sektor-Spezialisten.

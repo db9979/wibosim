@@ -61,7 +61,7 @@ async function runJob(job) {
     const hybridNewsMin = settings.news.simulatedEveryMin;
     Object.assign(settings.game, {
       timeMode: 'turbo', dayMs: job.dayMs, tickMs: 1000, candleMs: 2000, volAuctionSec: 3,
-      billVoteMin: job.dayMs / 60_000 / 1.4, seasonDays: (job.seasonTradingDays * job.dayMs) / DAY,
+      billVoteMin: job.dayMs / 60_000 / 1.4, seasonDays: job.seasonTradingDays,   // Turbo: Saisonlänge in Handelstagen
     });
     // Ticker-Meldungen: gleich viele je Handelstag wie im Hybrid (dort rund um die Uhr, ein Handelstag ≈ 1,4 Kalendertage)
     settings.news.simulatedEveryMin = hybridNewsMin > 0 ? (job.dayMs / 60_000) / (((24 * 60) / hybridNewsMin) * 1.4) : 0;

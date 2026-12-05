@@ -5,7 +5,7 @@ import { applyScenario, pickScenario } from '../scenarios.js';
 import { checkAchievements } from '../achievements.js';
 import * as reports from '../reports.js';
 import { rnd, fmt } from '../util.js';
-import { DAY, OPEN_CALL_MS } from './consts.js';
+import { OPEN_CALL_MS, seasonMs } from './consts.js';
 import { freshAccount } from './players.js';
 
 /** alle zehn Takte: Erfolge prüfen, Höchststand des Depots merken, Fortschritt */
@@ -153,7 +153,7 @@ function closeDay(g) {
 export function endSeason(g) {
   closeSeasonAccounts(g, true);
   const now = Date.now();
-  g.season = { n: g.season.n + 1, startedAt: now, endsAt: now + g.cfg.seasonDays * DAY };
+  g.season = { n: g.season.n + 1, startedAt: now, endsAt: now + seasonMs(g.cfg) };
   g.agm.onSeason();
   try { g.firm.onSeason(); } catch (e) { console.warn('[firma]', e.message); }   // Beteiligungswert zum Saisonstart (Rangliste)
   g.analyses.onSeason();

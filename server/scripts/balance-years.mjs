@@ -20,7 +20,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const SELF = fileURLToPath(import.meta.url);
-const DAY = 86_400_000;
 
 function mulberry32(a) {
   return function () {
@@ -50,7 +49,7 @@ async function runJob(job) {
   const hybridNewsMin = settings.news.simulatedEveryMin;
   Object.assign(settings.game, {
     timeMode: 'turbo', dayMs, tickMs: 1000, candleMs: 2000, volAuctionSec: 3,
-    billVoteMin: dayMs / 60_000 / 1.4, seasonDays: (20 * dayMs) / DAY,
+    billVoteMin: dayMs / 60_000 / 1.4, seasonDays: 20,   // Turbo: Handelstage
     // Standardwerte des laufenden Servers (NODE_ENV=test schaltet sie sonst ab)
     spinoffEnabled: true, mergerEnabled: true, delistTakeover: true, delistInsolvencyProb: 0.15, splitProb: 0.3, creditDefaultScale: 1, fundIdioSd: 0.15,
     rivalsLlm: false, rivalsChat: false, popLlm: false,
