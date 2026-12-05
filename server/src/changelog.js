@@ -2,6 +2,14 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.89.0', date: '2026-12-05', title: 'Nur noch Echtzeit, Firmen-Takt mit eigenen Entscheidungstagen', items: [
+    { type: 'neu', text: 'Gespielt wird nur noch in Echtzeit: echte Handelszeiten Mo–Fr 9:00–17:35, Spieljahr 252 Handelstage, Quartal 63, Saison 91 Tage. Turbo und Hybrid gibt es nicht mehr; die laufende Welt wird beim ersten Start einmalig umgestellt (Fristen gestreckt, das Saisonende bleibt).' },
+    { type: 'neu', text: 'Meine Firma: Jede Projektstufe hat ihre eigene Laufzeit (Umfang, Budget, Branche, etwas Zufall) und entscheidet sich an ihrem eigenen Tag, mit Zwischenbericht zur Halbzeit – nicht mehr alle zusammen am Quartalsbericht.' },
+    { type: 'besser', text: 'Firmen-Takt für Echtzeit: Krisen höchstens alle zwei Monate, neue Bewerber und Abwerbeversuche jeden Firmenmonat, Börsengang schon nach dem ersten Quartal mit Zahlen.' },
+    { type: 'besser', text: 'Rivalen verkaufen ihre Firma nicht mehr pauschal ab 20 % Aufschlag: Der Mindestaufschlag liegt je nach Wachstum, Produkten, Projekten und Lage zwischen 10 und 50 %.' },
+    { type: 'besser', text: 'Ruhigere Kurse: Grundrauschen und Fehlbewertungen sind auf das Echtzeit-Spieljahr umgerechnet, Panik-Händler handeln höchstens einmal Markttiefe je Wert und Tag (Schwankung vorher fast doppelt so hoch wie geplant).' },
+    { type: 'fix', text: 'Zwei gelegentlich fehlschlagende automatische Prüfungen (Firmen-Prognose, Rivalen-Gründung) laufen jetzt zuverlässig.' },
+  ] },
   { version: '0.88.1', date: '2026-12-05', title: 'Profilbild und Firmenlogo: sichtbare Rückmeldung', items: [
     { type: 'fix', text: 'Profilbild hochladen: Erfolgs- und Fehlermeldungen waren hinter dem Einstellungsfenster versteckt. Meldungen liegen jetzt immer obenauf, und im Profilbild-Bereich steht zusätzlich, ob es geklappt hat und warum nicht.' },
     { type: 'fix', text: 'Firmenlogo: Neben „Logo ändern“ steht jetzt, ob das Hochladen geklappt hat oder warum nicht. Eigene Bilder der Spielleitung sind sofort sichtbar und müssen nicht mehr selbst freigegeben werden; bei allen anderen bleibt die Freigabe.' },

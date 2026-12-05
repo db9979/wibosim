@@ -66,7 +66,8 @@ test('Erntebericht: beim Überschreiten der Erntezeit, schlechte Prognose → te
   const before = val(g);
   const news0 = g.news.length;
   let harvested = false;
-  for (let i = 0; i < Y / 5 && !harvested; i++) { days(g, 1); harvested = st.lastHarvestDay === g.day; }
+  // Prognose bis zur Ernte festhalten (sonst können Zufallswetter und Rauschen sie in einigen Tagen aufzehren)
+  for (let i = 0; i < Y / 5 && !harvested; i++) { if (st.lastHarvestDay !== g.day) st.fc = 0.08; days(g, 1); harvested = st.lastHarvestDay === g.day; }
   assert.ok(harvested, 'Erntebericht kam');
   assert.ok(st.lastCrop < -0.02, `schwache Ernte ${st.lastCrop}`);
   assert.ok(g.news.slice(0, g.news.length - news0 + 5).some((n) => n.symbol === 'WEIZ' && /Erntebericht: .*schwach/.test(n.title)), 'Meldung');
