@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.59.0', date: '2026-12-05', title: 'Stufen: Funktionen Schritt für Schritt', items: [
+    { type: 'neu', text: 'Neue Konten starten mit den Grundlagen (Aktien, Depot, Zeitung, Mein Tag, Wählen) und schalten weitere Funktionen mit Stufe, Trades und Spieltagen frei – z. B. ETFs, Battles, Anleihen, erweiterte Ordertypen, Rohstoffe und Krypto, Clans, Leerverkauf, Politik, Optionsscheine und Turbos, Übernahmen.' },
+    { type: 'neu', text: 'Neuer Reiter „Stufen“ unter Aufgaben & Ligen: was schon frei ist, was als Nächstes kommt und was dafür noch fehlt. Beim Freischalten gibt es einen Hinweis mit Erklärung.' },
+    { type: 'besser', text: 'Gesperrte Funktionen bleiben sichtbar („ab Stufe X“), Zuschauen und Stöbern geht immer; Verkaufen, Streichen und Eindecken sind nie gesperrt.' },
+    { type: 'besser', text: 'Bestehende Spieler behalten alles. Erfahrene können im Profil alle Funktionen sofort freischalten. Die Schwellen sind im Admin einstellbar (Gruppe „Freischaltungen“), dort lässt sich die Stufung auch ganz abschalten.' },
+  ] },
   { version: '0.58.0', date: '2026-12-05', title: 'Datenschutz, Nutzungsstatistik und Umfrage', items: [
     { type: 'neu', text: 'Profil → Meine Daten: Du kannst dein Konto selbst löschen (mit Passwort und Namen bestätigt) und alle deine Daten als Datei herunterladen.' },
     { type: 'neu', text: 'Datenschutzhinweis unter /datenschutz – verlinkt in der Navigation, im Kontomenü und bei der Anmeldung. Er beschreibt ehrlich, was gespeichert wird und wie lange.' },
