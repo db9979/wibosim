@@ -344,7 +344,7 @@ export class Holdings {
     const pay = others * price;                       // Abfindung der übrigen Aktionäre
     const credit = s.shares * ownPrice;               // ganzes Unternehmen zum fairen Kurs
     const net = credit - pay;                         // Gutschrift auf das Hauptdepot (Rest des Pakets)
-    const leftDays = (g.season.endsAt - g.clock.now()) / DAY;
+    const leftDays = (g.season.endsAt - g.clock.now()) / (g.clock.turbo ? this.cfg.dayMs : DAY);   // Turbo: Saison in Handelstagen
     const guard = Math.max(0, cfg.squeezeOutSeasonGuardDays ?? 2);
     let why = null;
     if (!this.squeezeOn) why = 'Der Squeeze-out durch Spieler ist abgeschaltet.';

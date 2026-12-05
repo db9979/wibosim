@@ -39,6 +39,8 @@ export class SpecialEvents {
   }
 
   get cfg() { return this.g.cfg; }
+  /** Ein „Tag“ der Saison: Turbo ein Handelstag (dayMs), sonst ein Kalendertag – wie die Saisonlänge */
+  get dayLen() { return this.g.clock.turbo ? Math.max(60_000, this.cfg.dayMs) : DAY; }
   snapshot() {
     return { plan: this.plan.slice(0, 40), weekendKey: this.weekendKey, weekendN: this.weekendN, finale: this.finale, hall: this.hall.slice(0, 30), finaleHall: this.finaleHall.slice(0, 10) };
   }
@@ -199,7 +201,7 @@ export class SpecialEvents {
     const s = this.g.season;
     if (days <= 0 || !s?.endsAt) return null;
     const len = Math.max(0, s.endsAt - (s.startedAt ?? s.endsAt));
-    return s.endsAt - Math.min(days * DAY, len / 3);
+    return s.endsAt - Math.min(days * this.dayLen, len / 3);
   }
 
   finaleActive() { return !!this.finale && this.finale.season === this.g.season.n && !this.finale.final; }
@@ -214,7 +216,7 @@ export class SpecialEvents {
     this.finale = { season: g.season.n, startedAt: now, endsAt: g.season.endsAt, start, manual };
     this.cache = null;
     this.#dirty();
-    const days = Math.max(1, Math.round((g.season.endsAt - now) / DAY));
+    const days = Math.max(1, Math.round((g.season.endsAt - now) / this.dayLen));
     const text = `Die letzten ${days} Tag${days === 1 ? '' : 'e'} der Saison ${g.season.n} haben eine eigene Wertung: Es zählt die Rendite des Hauptdepots ab jetzt${this.cfg.evtFinaleMinTrades ? ` (mindestens ${this.cfg.evtFinaleMinTrades} Trades in der Finalwoche)` : ''}. Die besten drei bekommen XP und Erfolge.`;
     for (const p of this.#humans()) g.notify(p.id, { kind: 'season', title: 'Saisonfinale-Woche beginnt', text, action: { tab: 'battles' } });
     g.log('event', `Saisonfinale-Woche der Saison ${g.season.n} beginnt${manual ? ' (Spielleitung)' : ''}`);
@@ -353,7 +355,7 @@ export class SpecialEvents {
     }
     if (this.finaleActive()) {
       const rows = this.ranking().filter((r) => r.ok);
-      const daysLeft = Math.max(0, Math.ceil((g.season.endsAt - now) / DAY));
+      const daysLeft = Math.max(0, Math.ceil((g.season.endsAt - now) / this.dayLen));
       parts.push(rows.length
         ? `Saisonfinale-Woche: Vorne liegt ${rows[0].name} mit ${pctTxt(rows[0].ret)}${rows[1] ? `, dahinter ${rows[1].name} (${pctTxt(rows[1].ret)})` : ''}. Noch ${daysLeft} Tag${daysLeft === 1 ? '' : 'e'} bis zum Saisonende.`
         : `Die Saisonfinale-Woche läuft – noch hat niemand genug Trades für die Wertung. Noch ${daysLeft} Tag${daysLeft === 1 ? '' : 'e'} bis zum Saisonende.`);

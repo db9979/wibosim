@@ -74,12 +74,13 @@ export async function gameSim(dir, { seed = 11, days = 16 } = {}) {
   const { settings } = await imp(dir, 'settings.js');
   settings.news.enabled = false;
   settings.news.simulatedEveryMin = 0;
-  Object.assign(settings.game, { timeMode: 'turbo', dayMs: 30_000, tickMs: 1000, candleMs: 2000, volAuctionSec: 3 });
+  Object.assign(settings.game, { timeMode: 'turbo', dayMs: 30_000, tickMs: 1000, candleMs: 2000, volAuctionSec: 3, seasonDays: 14 });
   const { Store } = await imp(dir, 'store.js');
   const { Game } = await imp(dir, 'game.js');
   const store = new Store(process.env.DATA_DIR);
   store.backup = () => null;
   const g = new Game({ store, now: () => clock.t });
+  g.season.endsAt = g.season.startedAt + 14 * 86_400_000;   // Saison wie bei Erzeugung der Vergleichswerte (Turbo zählte damals Kalendertage)
   const start = g.day;
   const closes = {};
   let lastDay = g.day;

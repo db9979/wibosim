@@ -136,7 +136,9 @@ test('Squeeze-out: Hinderungsgründe (ohne Angebot, Schwelle, Battle-Depot, Sais
   delete acc.positions.MEDX;
   // letzte Tage der Saison
   const end0 = g.season.endsAt;
-  g.season.endsAt = clock.t + 86_400_000;
+  g.season.endsAt = clock.t + 86_400_000;   // Turbo: 1.440 Handelstage – kein Hindernis (Saison zählt Handelstage)
+  assert.doesNotMatch(String(g.holdings.squeezeQuote(a.id, 'MEDX').why), /letzten 2 Tagen der Saison/);
+  g.season.endsAt = clock.t + g.cfg.dayMs;   // noch ein Handelstag
   assert.match(g.holdings.squeezeQuote(a.id, 'MEDX').why, /letzten 2 Tagen der Saison/);
   g.season.endsAt = end0;
   // angekündigter Split

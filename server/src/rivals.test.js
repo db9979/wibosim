@@ -12,7 +12,7 @@ const { Store } = await import('./store.js');
 const { Game } = await import('./game.js');
 const { CHARACTERS, RIVAL_ORDER } = await import('./rivals.js');
 
-Object.assign(settings.game, { dayMs: 60_000, tickMs: 1000, rivalsEnabled: true, rivalsTarget: 8, rivalsMin: 2, rivalsMax: 8, rivalsInLeagues: false });
+Object.assign(settings.game, { dayMs: 60_000, tickMs: 1000, rivalsEnabled: true, rivalsTarget: 8, rivalsMin: 2, rivalsMax: 8, rivalsInLeagues: false, seasonDays: 365 });   // Turbo: Saison in Handelstagen – die Läufe dauern länger als 20 Tage
 settings.news.enabled = false;
 
 function setup() {
