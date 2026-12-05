@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.58.0', date: '2026-12-05', title: 'Datenschutz, Nutzungsstatistik und Umfrage', items: [
+    { type: 'neu', text: 'Profil → Meine Daten: Du kannst dein Konto selbst löschen (mit Passwort und Namen bestätigt) und alle deine Daten als Datei herunterladen.' },
+    { type: 'neu', text: 'Datenschutzhinweis unter /datenschutz – verlinkt in der Navigation, im Kontomenü und bei der Anmeldung. Er beschreibt ehrlich, was gespeichert wird und wie lange.' },
+    { type: 'neu', text: 'Umfrage am Saisonende: Im Saisonrückblick kannst du freiwillig drei kurze Fragen beantworten. Die Antworten werden ohne Bezug zu deinem Konto gespeichert.' },
+    { type: 'neu', text: 'Admin: Bereich „Daten & Datenschutz“ mit anonymer Nutzungsstatistik (welche Ansichten und Funktionen genutzt werden, wo neue Spieler aufhören), Auswertung der Umfrage und Löschanfragen. Es werden nur Tageszähler gespeichert, keine Verläufe einzelner Spieler.' },
+  ] },
   { version: '0.57.0', date: '2026-12-05', title: 'Wache: Wiederherstellungsprobe, Ausfall-Meldungen, Mehrfachkonten', items: [
     { type: 'neu', text: 'Admin: Einmal pro Woche (bei geschlossener Börse) wird die neueste Sicherung probeweise wiederhergestellt und geprüft – Prüfsumme, Datenbank-Integrität, Spielstand ladbar. Ergebnis in der Karte „Sicherung außer Haus“, mit Knopf „Jetzt prüfen“.' },
     { type: 'neu', text: 'Admin: Ausfall-Meldungen per Posteingang, E-Mail oder Taby bei fehlgeschlagener Sicherung, wenig Speicher, länger gestörtem Sprachmodell, Fehlern oder Stillstand im Spieltakt – mit Entprellung und Entwarnung. Testknopf im Protokoll.' },
