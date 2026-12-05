@@ -244,3 +244,16 @@ test('Gründer ändert die Kurzbeschreibung: ohne Kennzahlen, mit Sperrfrist, ö
   day(g, settings.game.firmDescDays ?? 5);
   assert.equal(g.firm.editDesc(p, `${neu} Neu.`).firm.desc, `${neu} Neu.`);
 });
+
+test('Admin: Geschichte einer Gründerfirma neu schreiben (vor dem Börsengang)', async () => {
+  const g = new Game({ store: new Store(dir()) });
+  const p = await player(g, 'Erzaehlerin');
+  const v = g.firm.found(p, FOUND);
+  const sym = v.firm.symbol;
+  const r = g.adminAction({ name: 'admin' }, 'story', { value: { symbol: sym } });
+  assert.equal(r.symbol ?? r.detail?.symbol ?? sym, sym);
+  const st = g.story.get(sym);
+  assert.ok(st && st.firm === v.firm.id, 'Vorlage der Spielerfirma');
+  assert.equal(st.short, FOUND.desc, 'Kurzbeschreibung des Gründers bleibt');
+  assert.ok((st.rev ?? 0) >= 1, 'neue Variante');
+});

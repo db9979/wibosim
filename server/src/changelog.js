@@ -2,6 +2,10 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.81.2', date: '2026-12-05', title: 'Firmengeschichte von Gründerfirmen', items: [
+    { type: 'fix', text: 'Verwaltung → Firmengeschichte „Geschichte neu schreiben“ meldete bei Gründerfirmen vor dem Börsengang „Unbekannte Firma“. Jetzt entsteht eine neue Vorlage mit der Kurzbeschreibung des Gründers, die KI-Fassung folgt im Hintergrund.' },
+    { type: 'besser', text: 'Ändert ein Gründer die Kurzbeschreibung, wird die Firmengeschichte dazu passend neu geschrieben.' },
+  ] },
   { version: '0.81.1', date: '2026-12-05', title: 'Wochenendhandel: Chartzeiten, Orderbuch und Orderticket', items: [
     { type: 'fix', text: 'Tageschart im Abend- und Wochenendhandel: Er zeigt den ganzen Handelstag einschließlich Wochenende. Reicht er über zwei Kalendertage, tragen Zeitachse und Fadenkreuz jetzt den Wochentag (z. B. „Fr 17:20“, „Sa 16:57“) – vorher sah es so aus, als lägen Freitagskerzen in der Zukunft.' },
     { type: 'besser', text: 'Das Orderbuch zeigt im Abend- und Wochenendhandel die Kurse des Market Makers (Brief, Geld, Stückgrenze) statt „keine Orders“.' },

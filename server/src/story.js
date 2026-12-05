@@ -436,10 +436,15 @@ export class Story {
     const ipo = g.ipo?.pending?.find((x) => x.symbol === sym && x.status === 'signup');
     const sp = g.spinoff?.pending?.find((x) => x.symbol === sym);
     const s = g.stocks.get(sym);
+    // Spielerfirma (vor oder nach dem Börsengang): Kurzbeschreibung des Gründers bleibt
+    const pf = (s?.firm ? g.firm?.get?.(s.firm) : null) ?? (g.firm?.active?.() ?? []).find((x) => x.symbol === sym) ?? null;
     let st;
-    if (ipo) st = this.#putIpo(ipo, rev);
+    if (ipo && !pf) st = this.#putIpo(ipo, rev);
     else if (sp) st = this.#putSpin(sp, rev);
-    else if (s && s.kind === 'stock') {
+    else if (pf) {
+      st = this.#putFirm(pf, rev);
+      if (cur?.prospectus) st.prospectus = cur.prospectus;
+    } else if (s && s.kind === 'stock') {
       st = templateStory({ ...this.#infoOfStock(s), rev });
       if (cur?.prospectus) st.prospectus = cur.prospectus;
       this.by[sym] = st;

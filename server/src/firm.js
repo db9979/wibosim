@@ -934,8 +934,12 @@ export class Firms {
     pf.descDay = g.day;
     const s = this.stockOf(pf);
     if (s) s.desc = desc;
-    const st = g.story?.by?.[pf.symbol];
-    if (st) { st.short = desc; g.story.saver?.mark?.(); }
+    // Firmengeschichte zur neuen Beschreibung: neue Vorlage sofort, KI-Fassung im Hintergrund (story.js)
+    try { g.story?.rewrite?.(pf.symbol); } catch (e) {
+      const st = g.story?.by?.[pf.symbol];
+      if (st) { st.short = desc; g.story.saver?.mark?.(); }
+      console.warn('[firma]', e.message);
+    }
     this.#decision(pf, { kind: 'desc', text: `Neue Kurzbeschreibung: ${desc}` });
     g.metaDirty = true;
     return this.view(p);
