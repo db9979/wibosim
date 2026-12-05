@@ -30,6 +30,7 @@ function battleCard(bt, { mine = false } = {}) {
     <div class="vs">VS<small class="block muted">${esc(bt.modeName)}</small></div>
     <div class="${mine && !meA ? 'me' : ''}">${avatar(bt.bName, { size: 44, cls: 'bt-av', badge: bt.bot ? 'bot' : undefined })}${bt.bot ? `<b>${esc(bt.bName)}</b>` : player(bt.bName)}<div class="ret">${chg(bt.bReturn ?? 0)}</div></div>
   </div>
+  ${bt.seasonCut ? `<p class="center small down" role="note">${icon('warn')} Endet nach dem Saisonende (${when(bt.seasonCut)}): Beim Saisonwechsel wird das Battle ohne Wertung abgebrochen – keine Elo, keine XP.</p>` : ''}
   <p class="center small">Endet ${when(bt.endsAt)} · noch <b><span class="cd" data-until="${bt.endsAt}">${countdown(bt.endsAt - now())}</span></b>${rulesHtml(bt)}${bt.tournament ? ` · ${icon('trophy')} ${esc(bt.tournament.name)}${bt.tournament.roundName ? ` – ${esc(bt.tournament.roundName)}` : ''}` : ''}</p>${swapsHtml(bt)}`;
 }
 
@@ -65,7 +66,11 @@ function formHtml(b) {
   const lb = S.leaderboard ?? {};
   const names = [...new Set([...(S.friends ?? []).map((f) => f.name), ...[lb.equity, lb.elo, lb.day].flatMap((l) => (l ?? []).map((r) => r.name))])].filter((n) => n && n !== S.profile?.name).slice(0, 50);
   const friends = names.map((n) => `<option value="${esc(n)}"></option>`).join('');
-  return `<div class="grid2">
+  // Saisonende in Sicht: längere Battles würden ohne Wertung abgebrochen
+  const left = b?.seasonEndsAt ? b.seasonEndsAt - now() : Infinity;
+  const cut = durs.filter((d) => d * 60_000 > left);
+  const seasonNote = cut.length ? `<p class="muted small" role="note">${icon('warn')} Die Saison endet ${when(b.seasonEndsAt)}. Battles ab ${esc(durLabel(cut[0]).replace(/\.$/, ''))} laufen darüber hinaus und werden beim Saisonwechsel ohne Wertung abgebrochen.</p>` : '';
+  return `${seasonNote}<div class="grid2">
     <div class="card"><h2 class="card-h">Herausfordern</h2><div class="body">
       <form id="challengeForm">
         <div class="field"><label for="chName">Gegner (Spielername)</label><input id="chName" list="friendList" autocomplete="off" required minlength="3" maxlength="20" value="${esc(prefillName)}"><datalist id="friendList">${friends}</datalist></div>

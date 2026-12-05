@@ -231,6 +231,37 @@ test('Battle Arena: eigenes Depot, Ende mit Elo-Wertung', async () => {
   assert.equal(g.battleAccounts.size, 0, 'Battle-Depots aufgeräumt');
 });
 
+test('Battle über das Saisonende: Hinweis in der Ansicht und einmalige Nachricht an beide, Abbruch ohne Wertung', async () => {
+  const ctx = setup();
+  const { g } = ctx;
+  const a = await player(g, 'Saisa');
+  const b = await player(g, 'Saisb');
+  toContinuous(ctx);
+  const dur = Math.max(...g.bat.durations());
+  g.season.endsAt = Date.now() + 60_000;   // Saison endet in einer Minute, das Battle liefe länger
+  assert.equal(g.bat.mine(a.id).seasonEndsAt, g.season.endsAt);
+  g.bat.challenge(a, 'Saisb', dur, 'arena');
+  const bt = g.bat.respond(b, g.bat.mine(b.id).invites[0].id, true);
+  assert.equal(g.bat.seasonCut(bt), true);
+  assert.equal(g.bat.view(bt).seasonCut, g.season.endsAt, 'Ansicht trägt das Saisonende');
+  const notes = (p) => p.inbox.filter((x) => x.title === 'Battle endet nach dem Saisonende');
+  assert.equal(notes(a).length, 1, 'beim Start im Vorlauf sofort gewarnt');
+  assert.equal(notes(b).length, 1);
+  assert.match(notes(a)[0].text, /ohne Wertung abgebrochen \(keine Elo, keine XP\)/);
+  step(ctx, 3);
+  assert.equal(notes(a).length, 1, 'nur einmal je Battle');
+  const elo = [a.elo, b.elo];
+  g.bat.cancelAllRunning();
+  assert.equal(bt.status, 'cancelled');
+  assert.deepEqual([a.elo, b.elo], elo, 'keine Elo-Änderung');
+  // Battle, das vor dem Saisonende endet: kein Hinweis
+  g.season.endsAt = Date.now() + 10 * 86_400_000;
+  g.bat.challenge(a, 'Saisb', g.bat.durations()[0], 'arena');
+  const bt2 = g.bat.respond(b, g.bat.mine(b.id).invites[0].id, true);
+  assert.equal(g.bat.seasonCut(bt2), false);
+  assert.equal(g.bat.view(bt2).seasonCut, undefined);
+});
+
 test('Schnell-Battle gegen den Index-Bot', async () => {
   const ctx = setup();
   const { g } = ctx;

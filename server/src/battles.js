@@ -201,6 +201,7 @@ export class Battles {
     this.queue.delete(a.id); this.queue.delete(b.id);
     g.log('battle', `Battle gestartet: ${a.name} vs. ${b.name} (${bt.modeName}, ${durationMin} Min.)${bt.tournament ? ` – ${bt.tournament.name}` : ''}`);
     for (const id of [a.id, b.id]) g.sendTo(id, { type: 'battle', battle: this.view(bt) });
+    if (Date.now() >= (g.season?.endsAt ?? 0) - this.#seasonLead()) this.#warnSeasonCut(bt);   // kurz vor Saisonende gestartet
     g.prog.event(a, 'battle_play');
     if (!vsBot) g.prog.event(b, 'battle_play');
     return bt;
@@ -215,7 +216,28 @@ export class Battles {
 
   view(bt) {
     if (bt.status !== 'running') return bt;
-    return { ...bt, aReturn: (this.#equity(bt, 'a') / bt.aStart - 1) * 100, bReturn: (this.#equity(bt, 'b') / bt.bStart - 1) * 100 };
+    return { ...bt, aReturn: (this.#equity(bt, 'a') / bt.aStart - 1) * 100, bReturn: (this.#equity(bt, 'b') / bt.bStart - 1) * 100, ...(this.seasonCut(bt) ? { seasonCut: this.g.season.endsAt } : {}) };
+  }
+
+  /** Läuft das Battle über das Saisonende hinaus? Dann wird es beim Saisonwechsel ohne Wertung abgebrochen */
+  seasonCut(bt) { const end = this.g.season?.endsAt; return bt.status === 'running' && end > 0 && bt.endsAt > end; }
+
+  /** Vorlauf für den Hinweis aufs Saisonende: ein Tag, bei sehr kurzen Saisons höchstens ein Viertel davon */
+  #seasonLead() {
+    const s = this.g.season ?? {};
+    return Math.min(86_400_000, Math.max(60_000, ((s.endsAt ?? 0) - (s.startedAt ?? 0)) / 4));
+  }
+
+  /** Hinweis an beide Seiten: das Battle wird beim Saisonwechsel ohne Wertung abgebrochen (einmal je Battle) */
+  #warnSeasonCut(bt) {
+    if (bt.seasonWarned || !this.seasonCut(bt)) return;
+    bt.seasonWarned = true;
+    this.g.metaDirty = true;
+    const end = new Date(this.g.season.endsAt).toLocaleString('de-DE', { timeZone: this.g.cfg.timezone, dateStyle: 'short', timeStyle: 'short' });
+    for (const id of [bt.a, bt.b]) {
+      if (id === BOT_ID) continue;
+      this.g.notify(id, { kind: 'battle', title: 'Battle endet nach dem Saisonende', text: `Die Saison endet ${end}. Dein Battle läuft länger und wird beim Saisonwechsel ohne Wertung abgebrochen (keine Elo, keine XP)${bt.tournament ? '; im Turnier zählt der Stand beim Abbruch' : ''}.`, action: { tab: 'battles' } });
+    }
   }
 
   mine(pid) {
@@ -229,7 +251,7 @@ export class Battles {
       invites: [...this.invites.values()].filter((i) => i.to === pid || i.from === pid),
       history: this.list.filter((x) => x.status !== 'running' && (x.a === pid || x.b === pid)).slice(0, 20).map(({ series, ...b }) => b),
       queue: q ? { ...q, waitingSec: Math.round((Date.now() - q.ts) / 1000) } : null,
-      modes: BATTLE_MODES, durations: this.durations(),
+      modes: BATTLE_MODES, durations: this.durations(), seasonEndsAt: g.season?.endsAt ?? null,
     };
   }
 
@@ -363,8 +385,10 @@ export class Battles {
     const now = Date.now();
     this.#matchmake();
     const every = g.clock.turbo ? 10_000 : 300_000;
+    const warn = now >= (g.season?.endsAt ?? Infinity) - this.#seasonLead();
     for (const bt of this.list) {
       if (bt.status !== 'running') continue;
+      if (warn) this.#warnSeasonCut(bt);
       if (!bt.series) bt.series = [];
       const last = bt.series[bt.series.length - 1];
       if (!last || now - last.t >= Math.max(every, (bt.endsAt - bt.startedAt) / 150)) {
