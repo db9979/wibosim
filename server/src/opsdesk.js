@@ -7,6 +7,7 @@
 // Das Modell formuliert nur; Kennzahlen, Hinweise und Ampelstufen kommen immer aus den Regeln hier.
 // Entwürfe werden nie automatisch verschickt – der Admin sendet sie selbst als Durchsage.
 import { cleanText } from './llmhub.js';
+import { KiSaver } from './kisave.js';
 
 const H24 = 86_400_000;
 
@@ -170,7 +171,7 @@ export class OpsDesk {
   /**
    * @param {object} o hub (LlmHub), cfg () => settings.game, facts () => Kennzahlen (collectFacts), now
    */
-  constructor({ hub, cfg = () => ({}), facts, now = Date.now }) {
+  constructor({ hub, cfg = () => ({}), facts, now = Date.now, store = null }) {
     this.hub = hub;
     this.cfg = cfg;
     this.facts = facts;
@@ -184,6 +185,40 @@ export class OpsDesk {
     const lim = (flag) => () => { const c = this.cfg() ?? {}; return c[flag] === false ? 0 : (c.opsLlmPerHour ?? 20); };
     hub.purpose('opsSummary', { label: 'Admin: Tageszusammenfassung', perHour: lim('opsSummaryLlm') });
     hub.purpose('opsDraft', { label: 'Admin: Ankündigungsentwürfe', perHour: lim('opsDraftLlm') });
+    // Probelauf im Leitstand: Beispielanfragen aus den aktuellen Kennzahlen (nichts wird gespeichert)
+    hub.sampler?.('opsSummary', () => { const f = this.#facts(); const t = summaryTemplate(f); return { ...this.#summaryReq(f, t.points), template: t.text }; });
+    hub.sampler?.('opsDraft', () => { const f = this.#facts(); const text = draftTemplate('markt', '', f); return { ...this.#draftReq('markt', '', f, text), template: text }; });
+    // Zusammenfassung und Entwürfe überstehen einen Neustart (Meta-Eintrag „kiOps“, nur nach Änderungen geschrieben)
+    this.saver = new KiSaver({ store, key: 'kiOps', snapshot: () => this.snapshot(), delayMs: 1000 });
+    this.#restore(this.saver.load());
+  }
+
+  // ---------------------------------------------------------------- Speichern über Neustarts
+  snapshot() {
+    this.#prune();
+    return { v: 1, seq: this.seq, lastAuto: this.lastAuto, summary: this.summary ? { ...this.summary, pending: false } : null, drafts: this.drafts.map((d) => ({ ...d, pending: false })) };
+  }
+
+  saveNow() { return this.saver.saveNow(); }
+  #dirty() { this.saver.mark(); }
+
+  #restore(sv) {
+    if (!sv || typeof sv !== 'object') return;
+    try {
+      this.seq = Math.max(0, Number(sv.seq) || 0);
+      this.lastAuto = Number(sv.lastAuto) || 0;
+      if (sv.summary?.text && Array.isArray(sv.summary.points)) this.summary = { ...sv.summary, pending: false };
+      if (Array.isArray(sv.drafts)) this.drafts = sv.drafts.filter((d) => d?.id && typeof d.text === 'string').slice(0, 8).map((d) => ({ ...d, pending: false }));
+      for (const x of [this.summary, ...this.drafts]) if (x?.id > this.seq) this.seq = x.id;
+      this.#prune();
+    } catch (e) { console.warn('[leitstand] gespeicherter Stand unlesbar', e.message); }
+  }
+
+  /** Aufräumen: Entwürfe älter als 14 Tage, Zusammenfassung älter als 7 Tage */
+  #prune() {
+    const now = this.now();
+    this.drafts = this.drafts.filter((d) => now - (d.at ?? 0) < 14 * H24);
+    if (this.summary && !(now - (this.summary.at ?? 0) < 7 * H24)) this.summary = null;
   }
 
   #facts() {
@@ -205,14 +240,33 @@ export class OpsDesk {
     const f = this.#facts();
     const s = { ...summaryTemplate(f), id: ++this.seq, auto };
     this.summary = s;
+    this.#dirty();
     if (this.hub.canAsk('opsSummary')) {
       s.pending = true;
-      this.hub.askText('opsSummary', `${RULES}\nFasse die Lage des Spieltages für den Admin sachlich in 3 bis 5 Sätzen zusammen. Beginne mit dem Wichtigsten (Warnungen zuerst), nenne konkrete Zahlen aus den Daten und schlage bei Warnungen einen nächsten Schritt im Admin-Bereich vor.`,
-        `Daten (JSON):\n${factsForPrompt(f, s.points)}`, { priority, minLen: 60, maxLen: 900, maxTokens: 450, temperature: 0.4, forbid: [/\bhttps?:/i] })
-        .then((t) => { if (this.summary?.id !== s.id) return; if (t) { s.text = t; s.by = 'ki'; } s.pending = false; s.doneAt = this.now(); })
+      const r = this.#summaryReq(f, s.points);
+      this.hub.askText('opsSummary', r.system, r.user, { ...r.o, priority, template: s.text })
+        .then((t) => { if (this.summary?.id !== s.id) return; if (t) { s.text = t; s.by = 'ki'; } s.pending = false; s.doneAt = this.now(); this.#dirty(); })
         .catch(() => { s.pending = false; });
     } else this.hub.noteFallback('opsSummary');
     return s;
+  }
+
+  #summaryReq(f, points) {
+    return {
+      system: `${RULES}\nFasse die Lage des Spieltages für den Admin sachlich in 3 bis 5 Sätzen zusammen. Beginne mit dem Wichtigsten (Warnungen zuerst), nenne konkrete Zahlen aus den Daten und schlage bei Warnungen einen nächsten Schritt im Admin-Bereich vor.`,
+      user: `Daten (JSON):\n${factsForPrompt(f, points)}`,
+      o: { priority: 'hoch', minLen: 60, maxLen: 900, maxTokens: 450, temperature: 0.4, forbid: [/\bhttps?:/i] },
+    };
+  }
+
+  #draftReq(kind, n, f, text) {
+    const data = { anlass: OPS_KINDS[kind], stichpunkteDerSpielleitung: n || null, saison: f.season, saisonEnde: f.seasonEndsAt ? dateDe(f.seasonEndsAt) : null, markt: kind === 'markt' ? { index: f.market.index, gewinner: f.market.gainers.slice(0, 2), verlierer: f.market.losers.slice(0, 2) } : undefined, vorlage: text };
+    return {
+      system: `${RULES}\nSchreibe eine kurze, freundliche Durchsage der Spielleitung an alle Spieler (Du-Form im Plural, „ihr“), höchstens 280 Zeichen, ein bis drei Sätze. Übernimm die Fakten aus den Daten, erfinde keine Termine.`,
+      user: `Daten (JSON):\n${JSON.stringify(data)}`,
+      // lenCap: eine Durchsage hat höchstens 300 Zeichen – auch bei Länge „lang“
+      o: { priority: 'hoch', minLen: 30, maxLen: 300, lenCap: 300, maxTokens: 220, temperature: 0.7, forbid: [/\bhttps?:/i] },
+    };
   }
 
   /** Entwurf für eine Ankündigung: Vorlage sofort, Modellformulierung im Hintergrund */
@@ -223,18 +277,18 @@ export class OpsDesk {
     const d = { id: ++this.seq, kind, kindLabel: OPS_KINDS[kind], note: n, text: draftTemplate(kind, n, f), by: 'vorlage', at: this.now(), pending: false };
     this.drafts.unshift(d);
     this.drafts.length = Math.min(this.drafts.length, 8);
+    this.#dirty();
     if (this.hub.canAsk('opsDraft')) {
       d.pending = true;
-      const data = { anlass: OPS_KINDS[kind], stichpunkteDerSpielleitung: n || null, saison: f.season, saisonEnde: f.seasonEndsAt ? dateDe(f.seasonEndsAt) : null, markt: kind === 'markt' ? { index: f.market.index, gewinner: f.market.gainers.slice(0, 2), verlierer: f.market.losers.slice(0, 2) } : undefined, vorlage: d.text };
-      this.hub.askText('opsDraft', `${RULES}\nSchreibe eine kurze, freundliche Durchsage der Spielleitung an alle Spieler (Du-Form im Plural, „ihr“), höchstens 280 Zeichen, ein bis drei Sätze. Übernimm die Fakten aus den Daten, erfinde keine Termine.`,
-        `Daten (JSON):\n${JSON.stringify(data)}`, { priority: 'hoch', minLen: 30, maxLen: 300, maxTokens: 220, temperature: 0.7, forbid: [/\bhttps?:/i] })
-        .then((t) => { if (t) { d.text = t; d.by = 'ki'; } d.pending = false; })
+      const r = this.#draftReq(kind, n, f, d.text);
+      this.hub.askText('opsDraft', r.system, r.user, { ...r.o, template: d.text })
+        .then((t) => { if (t) { d.text = t; d.by = 'ki'; } d.pending = false; this.#dirty(); })
         .catch(() => { d.pending = false; });
     } else this.hub.noteFallback('opsDraft');
     return d;
   }
 
-  removeDraft(id) { this.drafts = this.drafts.filter((d) => d.id !== Number(id)); }
+  removeDraft(id) { this.drafts = this.drafts.filter((d) => d.id !== Number(id)); this.#dirty(); }
 
   /**
    * Automatisch nach Handelsschluss vorbereiten (aus einem Zeitgeber, nicht aus dem Spieltakt; wartet nicht).

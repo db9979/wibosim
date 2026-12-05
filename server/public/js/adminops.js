@@ -10,6 +10,10 @@ import { art } from './art.js';
 let ops = null;          // Antwort von GET /api/admin/ops
 let testRes = null;      // letzter Verbindungstest
 let testing = false;
+const probes = new Map();   // Zweck → letztes Ergebnis des Probelaufs (neueste zuerst angezeigt)
+let probing = null;         // Zweck, der gerade geprüft wird
+let probeQueue = [];        // „Alle nacheinander“
+let styleDirty = false;     // Formular „Ton und Länge“ bearbeitet, noch nicht gespeichert
 let kind = 'wartung';
 let pollT = 0, pollN = 0, tickT = 0;
 let active = () => false;
@@ -24,13 +28,18 @@ const byBadge = (by, pending) => (pending
 export function initOps(isActive) { active = isActive; }
 
 export function opsHtml() {
+  styleDirty = false;   // Bereich wird neu aufgebaut: Formular „Ton und Länge“ zeigt wieder die gespeicherten Werte
   return `<div class="ops">
     <div class="card ops-status-card"><h2 class="card-h"><span class="ops-h-t">${icon('chip')} KI-Status</span><button type="button" class="btn ghost small" data-a="opsReload" aria-label="KI-Status aktualisieren">${icon('refresh')}<span>Aktualisieren</span></button></h2>
       <div class="body" id="opsStatus" aria-live="polite">${ops ? statusBody() : '<p class="muted">Lade …</p>'}</div></div>
     <div class="ops-cols">
       <div class="card"><h2 class="card-h"><span class="ops-h-t">${icon('today')} Tageszusammenfassung</span></h2><div class="body" id="opsSummary">${ops ? summaryBody() : ''}</div></div>
       <div class="card"><h2 class="card-h"><span class="ops-h-t">${icon('megaphone')} Ankündigung entwerfen</span></h2><div class="body">${draftForm()}<div id="opsDrafts" class="ops-drafts"></div></div></div>
-    </div></div>`;
+    </div>
+    <div class="card ops-probe-card"><h2 class="card-h"><span class="ops-h-t">${icon('target')} Probelauf</span></h2>
+      <div class="body" id="opsProbe">${ops ? probeBody() : ''}</div></div>
+    <div class="card ops-style-card"><h2 class="card-h"><span class="ops-h-t">${icon('wrench')} Ton und Länge</span></h2>
+      <div class="body" id="opsStyle"></div></div></div>`;
 }
 
 export async function loadOps() {
@@ -43,6 +52,8 @@ function draw() {
   patch($('#opsStatus'), statusBody());
   patch($('#opsSummary'), summaryBody());
   drawDrafts();
+  patch($('#opsProbe'), probeBody());
+  drawStyle();
   schedule();
 }
 
@@ -77,7 +88,9 @@ function statusBody() {
       <div class="ops-p-h"><b>${esc(p.label)}</b><span class="muted small">${p.perHour ? `${int(p.used)} / ${int(p.perHour)} je Std.` : 'aus (Budget 0)'}</span></div>
       <div class="ops-bar${share >= 1 ? ' full' : share >= 0.8 ? ' near' : ''}" role="meter" aria-label="Budget ${esc(p.label)}" aria-valuemin="0" aria-valuemax="${int(p.perHour)}" aria-valuenow="${int(p.used)}"><i style="width:${(share * 100).toFixed(1)}%"></i></div>
       <div class="ops-p-s small"><span class="up">${int(p.ok)} KI</span><span>${int(p.fallback)} Vorlage</span><span class="${p.failed ? 'down' : 'muted'}">${int(p.failed)} Fehler</span>
-        ${total ? `<span class="muted">${num((p.ok / total) * 100, 0)} % KI</span>` : ''}${p.lastMs ? `<span class="muted">zuletzt ${num(p.lastMs / 1000, 1)} s${p.lastAt ? `, ${ago(p.lastAt)}` : ''}</span>` : ''}</div></li>`;
+        ${total ? `<span class="muted">${num((p.ok / total) * 100, 0)} % KI</span>` : ''}${p.lastMs ? `<span class="muted">zuletzt ${num(p.lastMs / 1000, 1)} s${p.lastAt ? `, ${ago(p.lastAt)}` : ''}</span>` : ''}</div>
+      ${rejectsHtml(p)}
+      <div class="ops-p-f"><button type="button" class="btn ghost small" data-a="opsProbe" data-purpose="${esc(p.name)}" ${p.probe && !probing ? '' : 'disabled'} title="${p.probe ? 'Beispielanfrage an das Modell schicken und Vorlage, Antwort und Prüfung vergleichen' : 'Noch keine Beispieldaten für diesen Zweck'}">${icon('target')}<span>${probing === p.name ? 'Prüfe …' : 'Probelauf'}</span></button></div></li>`;
   }).join('');
   const canReset = st.configured && (st.breaker.open || st.breaker.fails > 0);
   return `<div class="ops-hero ${h.cls}">${art(h.pic, { cls: 'ops-hero-pic' })}<div><b class="ops-hero-t">${h.title}</b><p class="small">${h.text}</p></div></div>
@@ -96,6 +109,107 @@ function statusBody() {
     ${testHtml()}
     <h3 class="h4">Zwecke <span class="muted small">(Budget je Stunde, seit Serverstart)</span></h3>
     ${rows ? `<ul class="ops-plist">${rows}</ul>` : '<p class="muted small">Noch keine Zwecke angemeldet.</p>'}`;
+}
+
+/** Ablehnungsstatistik eines Zwecks: Gründe mit Anzahl und letztem Beispiel (aufklappbar) */
+function rejectsHtml(p) {
+  const list = p.rejects ?? [];
+  if (!list.length) return '';
+  const n = (k) => list.filter((r) => (r.kind ?? 'abgelehnt') === k).reduce((a, r) => a + r.n, 0);
+  const parts = Object.entries(REJ_KIND).map(([k, l]) => [n(k), l]).filter(([c]) => c).map(([c, l]) => `<span class="ops-rej-n num">${int(c)}</span> ${l}`);
+  return `<details class="ops-rej"><summary>${parts.join(' · ')} <span class="muted">– häufigster Grund: ${esc(list[0].reason)}</span></summary>
+    <ul>${list.map((r) => `<li><b class="num">${int(r.n)}×</b><span><span class="ops-rej-k k-${esc(r.kind ?? 'abgelehnt')}">${REJ_KIND[r.kind] ?? 'abgelehnt'}</span> ${esc(r.reason)}${r.example ? ` <span class="muted">– zuletzt ${esc(r.example)}</span>` : ''}</span></li>`).join('')}</ul></details>`;
+}
+/** getrennte Fälle der Statistik: Prüfung abgelehnt, Antwort unbrauchbar, Ausfall */
+const REJ_KIND = { abgelehnt: 'abgelehnt', unbrauchbar: 'unbrauchbar', ausfall: 'Ausfall' };
+
+// ---------------------------------------------------------------- Probelauf
+const SOURCE = { beispiel: 'Beispiel aus den aktuellen Spieldaten', letzte: 'letzte echte Anfrage dieses Zwecks' };
+function probeBody() {
+  const ps = ops.status.purposes;
+  const can = ps.filter((p) => p.probe);
+  const head = `<p class="small muted ops-probe-intro">Je Zweck geht eine Beispielanfrage direkt an das Modell – am Stundenbudget vorbei, ohne etwas im Spiel zu ändern. Nebeneinander stehen Vorlage, Rohantwort und das Ergebnis der Prüfung.</p>
+    <div class="admin-actions"><button type="button" class="btn" data-a="opsProbeAll" ${can.length && !probing ? '' : 'disabled'}>${icon('target')}<span>${probeQueue.length || probing ? `Prüfe … (${int(probeQueue.length + (probing ? 1 : 0))} offen)` : `Alle ${int(can.length)} Zwecke nacheinander prüfen`}</span></button>
+      ${probes.size ? '<button type="button" class="btn ghost small" data-a="opsProbeClear">Ergebnisse leeren</button>' : ''}</div>`;
+  if (!probes.size && !probing) return `${head}<p class="muted small ops-empty">${icon('info')} Noch kein Probelauf. Einzelne Zwecke startest du oben in der Liste unter KI-Status.</p>`;
+  const run = probing && !probes.has(probing) ? `<article class="ops-pr is-run" aria-busy="true"><div class="ops-pr-h"><b>${esc(ps.find((p) => p.name === probing)?.label ?? probing)}</b><span class="ops-by ops-pending"><span class="ops-dots" aria-hidden="true"><i></i><i></i><i></i></span>Modell antwortet …</span></div></article>` : '';
+  return `${head}<div class="ops-prs" aria-live="polite">${run}${[...probes.values()].map(probeHtml).join('')}</div>`;
+}
+
+function probeHtml(r) {
+  const state = r.busy ? 'off' : !r.configured || (!r.prompt && r.error) ? 'off' : r.ok ? 'ok' : 'bad';
+  const chip = r.busy ? 'Besetzt' : !r.prompt ? 'Keine Beispieldaten' : !r.configured ? 'Ohne Modell' : r.ok ? 'Geprüft – würde übernommen'
+    : r.kind === 'unbrauchbar' ? 'Unbrauchbar – Vorlage bleibt' : r.kind === 'abgelehnt' ? 'Prüfung abgelehnt – Vorlage bleibt' : 'Ausfall – Vorlage bleibt';
+  const meta = [r.ms != null ? `Dauer ${num(r.ms / 1000, 1)} s` : '', r.source ? SOURCE[r.source] ?? '' : '', r.at ? when(r.at) : ''].filter(Boolean).join(' · ');
+  const box = (title, body, cls = '') => `<section class="ops-pr-c ${cls}"><h4>${title}</h4>${body}</section>`;
+  const para = (t) => (t ? `<p>${esc(t)}</p>` : '<p class="muted">–</p>');
+  const result = r.ok ? box('Geprüfter Text', para(r.text), 'is-ok')
+    : r.reason ? box(r.kind === 'unbrauchbar' ? 'Unbrauchbar' : 'Ablehnungsgrund', `<p class="down"><b>${esc(r.reason)}</b></p><p class="muted small">Im Spiel bliebe die Vorlage stehen.</p>`, 'is-bad')
+      : box(r.configured ? 'Fehler' : 'Rückweg', `<p class="${r.configured ? 'down' : 'muted'}">${esc(r.error ?? 'keine Antwort')}</p>`, r.configured ? 'is-bad' : '');
+  const prompt = r.prompt ? `<details class="ops-pr-prompt"><summary>Prompt anzeigen <span class="muted small num">(${int(r.prompt.system.length + r.prompt.user.length)} Zeichen)</span></summary>
+      <h5>System</h5><pre>${esc(r.prompt.system)}</pre><h5>Anfrage</h5><pre>${esc(r.prompt.user)}</pre></details>` : '';
+  return `<article class="ops-pr is-${state}" id="opsPr-${esc(r.purpose)}">
+    <div class="ops-pr-h"><b>${esc(r.label ?? r.purpose)}</b><span class="ops-pr-chip">${chip}</span>${meta ? `<span class="muted small">${meta}</span>` : ''}</div>
+    ${r.prompt ? `<div class="ops-pr-grid">${box('Vorlage', para(r.template))}${box('Rohantwort', r.raw != null ? `<pre>${esc(r.raw)}</pre>` : '<p class="muted">–</p>')}${result}</div>` : `<p class="small muted">${esc(r.error ?? '')}</p>`}
+    ${prompt}</article>`;
+}
+
+async function runProbe(purpose) {
+  probing = purpose;
+  probes.delete(purpose);
+  draw();
+  let r;
+  try { r = await api('/api/admin/llm/probe', { method: 'POST', body: { purpose } }); if (r.status) ops.status = r.status; }
+  catch (e) { r = { purpose, ok: false, configured: true, error: e.message }; }
+  probing = null;
+  if (!r.busy) {
+    // neuestes Ergebnis zuerst
+    const rest = [...probes].filter(([k]) => k !== purpose);
+    probes.clear();
+    probes.set(purpose, r);
+    for (const [k, v] of rest) probes.set(k, v);
+  }
+  if (probeQueue.length) { runProbe(probeQueue.shift()); return; }
+  draw();
+}
+
+// ---------------------------------------------------------------- Ton und Länge
+function drawStyle(force = false) {
+  const el = $('#opsStyle');
+  if (!el || !ops.style || (styleDirty && !force)) return;
+  if (!force && el.dataset.sig === JSON.stringify(ops.style)) return;
+  el.dataset.sig = JSON.stringify(ops.style);
+  el.innerHTML = styleBody();
+}
+
+function styleBody() {
+  const s = ops.style;
+  const opt = (map, v) => Object.entries(map).map(([k, l]) => `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(l)}</option>`).join('');
+  const rows = s.funcs.map((f) => `<div class="ops-st-row" role="group" aria-label="${esc(f.label)}">
+      <b class="ops-st-l">${esc(f.label)}</b>
+      <label class="ops-st-f"><span class="small muted">Ton</span><select data-k="${esc(f.keys.tone)}" name="${esc(f.keys.tone)}">${opt(s.tones, f.tone)}</select></label>
+      <label class="ops-st-f"><span class="small muted">Länge</span><select data-k="${esc(f.keys.len)}" name="${esc(f.keys.len)}">${opt(s.lengths, f.len)}</select></label>
+      <label class="ops-st-f ops-st-hint"><span class="small muted">Stilwunsch (optional) <span class="num" data-hcount="${esc(f.keys.hint)}">${int(f.hint.length)} / ${int(s.hintMax)}</span></span>
+        <input data-k="${esc(f.keys.hint)}" name="${esc(f.keys.hint)}" maxlength="${int(s.hintMax)}" value="${esc(f.hint)}" placeholder="z. B. kurze Sätze, keine Fremdwörter" autocomplete="off"></label></div>`).join('');
+  return `<form id="opsStyleForm" class="ops-style">
+    <p class="small muted">Gilt nur für Texte vom Sprachmodell; Vorlagen ändern sich nicht. „Wie vorgesehen“ und „Mittel“ lassen den Prompt unverändert. Der Stilwunsch wird als solcher gekennzeichnet und ändert keine Regeln.</p>
+    <div class="ops-st-list">${rows}</div>
+    <div class="field ops-st-round"><label for="opsRound">Zahlenprüfung der Presse: gerundete Zahlen erlauben bis</label>
+      <span class="ops-st-num"><input id="opsRound" name="${esc(s.round.key)}" type="number" inputmode="decimal" min="${s.round.min}" max="${s.round.max}" step="0.5" value="${esc(String(s.round.value))}"><span>%</span></span>
+      <small class="muted">Beispiel: Bei 2 % ist „rund 10.000“ für 10.123 erlaubt, „10.200“ nicht (keine Rundung). 0 = nur exakte Zahlen.</small></div>
+    <div class="admin-actions"><button type="submit" class="btn">${icon('check')}<span>Speichern</span></button><button type="button" class="btn ghost" data-a="opsStyleReset" ${styleDirty ? '' : 'disabled'}>Änderungen verwerfen</button></div></form>`;
+}
+
+async function saveStyle(form) {
+  const game = {};
+  for (const el of form.querySelectorAll('select[name], input[name]')) game[el.name] = el.type === 'number' ? Number(el.value) : el.value;
+  try {
+    await api('/api/admin/settings', { method: 'PUT', body: { game } });
+    styleDirty = false;
+    toast('Ton und Länge gespeichert – gilt ab der nächsten Anfrage.', 'ok');
+    await loadOps();
+    drawStyle(true);
+  } catch (e) { toast(e.message, 'err'); }
 }
 
 function testHtml() {
@@ -174,6 +288,17 @@ async function runTest() {
 export async function opsClick(act, a) {
   if (act === 'opsReload') { testRes = null; await loadOps(); }
   else if (act === 'opsTest') runTest();
+  else if (act === 'opsProbe') {
+    if (probing) return;
+    await runProbe(a.dataset.purpose);
+    const el = document.getElementById(`opsPr-${a.dataset.purpose}`);
+    el?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  } else if (act === 'opsProbeAll') {
+    if (probing) return;
+    probeQueue = ops.status.purposes.filter((p) => p.probe).map((p) => p.name);
+    if (probeQueue.length) runProbe(probeQueue.shift());
+  } else if (act === 'opsProbeClear') { probes.clear(); draw(); }
+  else if (act === 'opsStyleReset') { styleDirty = false; drawStyle(true); }
   else if (act === 'opsReset') {
     try { ops.status = await api('/api/admin/llm/reset', { method: 'POST', body: {} }); toast('Sicherung zurückgesetzt – die nächste Anfrage geht wieder ans Modell.', 'ok'); draw(); } catch (e) { toast(e.message, 'err'); }
   } else if (act === 'opsSummary') {
@@ -193,6 +318,7 @@ export async function opsClick(act, a) {
 
 /** Formular „Entwurf erstellen“; synchron true/false, damit admin.js weiß, ob das Absenden erledigt ist */
 export function opsSubmit(e) {
+  if (e.target.id === 'opsStyleForm') { e.preventDefault(); saveStyle(e.target); return true; }
   if (e.target.id !== 'opsDraftForm') return false;
   e.preventDefault();
   kind = e.target.querySelector('input[name="opsKind"]:checked')?.value ?? 'frei';
@@ -204,6 +330,12 @@ export function opsSubmit(e) {
 }
 
 export function opsInput(e) {
+  if (e.target.closest?.('#opsStyleForm')) {
+    if (!styleDirty) { styleDirty = true; const b = document.querySelector('[data-a="opsStyleReset"]'); if (b) b.disabled = false; }
+    const hc = e.target.name && document.querySelector(`[data-hcount="${CSS.escape(e.target.name)}"]`);
+    if (hc) hc.textContent = `${int(e.target.value.length)} / ${int(ops?.style?.hintMax ?? 300)}`;
+    return true;
+  }
   const m = /^opsT(\d+)$/.exec(e.target.id ?? '');
   if (!m) return false;
   const c = document.querySelector(`[data-count="${m[1]}"]`);

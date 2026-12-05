@@ -10,6 +10,11 @@
 // - Vorrang: hoch (Spieler wartet, z. B. Hilfe-Chat) vor normal vor niedrig (Hintergrund-Texte).
 // - Budgets je Zweck und Stunde, kleiner Zwischenspeicher für gleiche Fragen.
 // - Das Modell entscheidet nie über Kurse, Aufträge oder Spielwerte – nur Texte und Einschätzungen.
+// - Werkstatt (optional, abwärtskompatibel): validate(obj, why) darf mit why('Grund: Detail') begründen, warum eine
+//   Antwort verworfen wird – die Gründe werden je Zweck gezählt (Ablehnungsstatistik). Module können je Zweck einen
+//   Beispiel-Erzeuger anmelden (sampler); probe() schickt dann eine Beispielanfrage am Budget vorbei ans Modell und
+//   liefert Vorlage, Rohantwort, geprüften Text bzw. Ablehnungsgrund, Dauer und Prompt. Ein optionaler styler(purpose)
+//   ergänzt Ton, Länge und Stilwunsch aus den Einstellungen (kistyle.js) im Systemprompt von askText.
 
 const PRIO = { hoch: 0, normal: 1, niedrig: 2 };
 const HOUR = 3_600_000;
@@ -48,6 +53,10 @@ export class LlmHub {
     this.purposes = new Map();   // name → {label, perHour, used, hourStart, ok, failed, fallback, lastMs}
     this.cache = new Map();      // key → {at, ttl, val}
     this.totals = { ok: 0, failed: 0, dropped: 0, rejected: 0, cached: 0 };
+    this.samplers = new Map();   // Zweck → () => Beispielanfrage {system, user, o, template} (Probelauf)
+    this.lastReq = new Map();    // Zweck → letzte echte Anfrage (Probelauf, wenn es keinen Beispiel-Erzeuger gibt)
+    this.styler = null;          // (purpose) => {text, len} | null – Ton und Länge aus den Einstellungen
+    this.probing = null;
   }
 
   /** Verbindung zum Modell setzen (LlmAnalyzer mit chat()) oder null = aus */
@@ -61,7 +70,7 @@ export class LlmHub {
   purpose(name, { label = name, perHour = 30 } = {}) {
     const p = this.purposes.get(name);
     if (p) { p.label = label; p.perHour = perHour; return p; }
-    const np = { label, perHour, used: 0, hourStart: this.now(), ok: 0, failed: 0, fallback: 0, lastMs: 0, lastAt: 0 };
+    const np = { label, perHour, used: 0, hourStart: this.now(), ok: 0, failed: 0, fallback: 0, lastMs: 0, lastAt: 0, rejects: new Map() };
     this.purposes.set(name, np);
     return np;
   }
@@ -91,6 +100,11 @@ export class LlmHub {
    *   maxWaitMs (so lange darf die Anfrage in der Warteschlange stehen)
    */
   ask(purpose, messages, o = {}) {
+    this.#remember(purpose, { messages, o });
+    return this.#enqueue(purpose, messages, o);
+  }
+
+  #enqueue(purpose, messages, o) {
     const p = this.purposes.get(purpose) ?? this.purpose(purpose);
     const fail = () => { p.fallback++; return Promise.resolve(null); };
     if (!this.backend) return fail();
@@ -126,19 +140,48 @@ export class LlmHub {
    * minLen/maxLen begrenzen, forbid: Liste verbotener Wörter/Muster (z. B. echte Firmennamen).
    */
   async askText(purpose, system, user, o = {}) {
-    const { minLen = 20, maxLen = 600, forbid = [] } = o;
-    return this.ask(purpose, [
-      { role: 'system', content: `${system}\nAntworte NUR mit einem JSON-Objekt {"text": "..."} auf Deutsch, ohne weiteren Text.` },
-      { role: 'user', content: user },
-    ], {
-      ...o,
-      validate: (obj) => {
-        const t = cleanText(obj?.text, maxLen);
-        if (t.length < minLen) return null;
-        for (const f of forbid) if (f instanceof RegExp ? f.test(t) : t.toLowerCase().includes(String(f).toLowerCase())) return null;
-        return o.validate ? o.validate(t) : t;
-      },
-    });
+    this.#remember(purpose, { system, user, o });
+    const r = this.#textReq(purpose, system, user, o);
+    return this.#enqueue(purpose, r.messages, r.o);
+  }
+
+  /**
+   * Anfrage merken, ohne sie zu stellen (z. B. wenn das Budget gerade leer ist) – damit der Probelauf im Leitstand
+   * auch für Zwecke ohne Beispiel-Erzeuger ein echtes Beispiel hat. o.template: Vorlagentext zum Vergleich.
+   */
+  remember(purpose, system, user, o = {}) { this.#remember(purpose, { system, user, o }); }
+
+  /** Beispiel-Erzeuger für den Probelauf anmelden: fn() → {system, user, o, template} oder null (keine Daten) */
+  sampler(purpose, fn) { this.samplers.set(purpose, fn); }
+
+  #remember(purpose, req) { this.lastReq.set(purpose, { ...req, at: this.now() }); }
+
+  /** Nachrichten und Prüfung für askText (Ton, Länge und Stilwunsch aus den Einstellungen eingerechnet) */
+  #textReq(purpose, system, user, o = {}) {
+    let st = null;
+    try { st = this.styler?.(purpose) ?? null; } catch { st = null; }
+    const k = Number(st?.len) > 0 ? Number(st.len) : 1;
+    const maxLen = Math.min(o.lenCap ?? Infinity, Math.round((o.maxLen ?? 600) * k));
+    const minLen = Math.round((o.minLen ?? 20) * Math.min(1, k));
+    const forbid = o.forbid ?? [];
+    const sys = st?.text ? `${system}\n${st.text}` : system;
+    const validate = (obj, why = () => null) => {
+      if (typeof obj?.text !== 'string') return why(obj && typeof obj === 'object' ? 'kein Feld „text“ in der Antwort' : 'keine JSON-Antwort');
+      const t = cleanText(obj.text, maxLen);
+      if (t.length < minLen) return why(`zu kurz: ${t.length} Zeichen, mindestens ${minLen}`);
+      for (const f of forbid) {
+        if (f instanceof RegExp) { const m = t.match(f); if (m) return why(`verbotenes Wort: „${cleanText(m[0], 40)}“`); }
+        else if (t.toLowerCase().includes(String(f).toLowerCase())) return why(`fremder Name: „${cleanText(f, 40)}“`);
+      }
+      return o.validate ? o.validate(t, why) : t;
+    };
+    return {
+      messages: [
+        { role: 'system', content: `${sys}\nAntworte NUR mit einem JSON-Objekt {"text": "..."} auf Deutsch, ohne weiteren Text.` },
+        { role: 'user', content: user },
+      ],
+      o: { ...o, maxTokens: o.maxTokens ? Math.round(o.maxTokens * Math.max(1, k)) : o.maxTokens, validate },
+    };
   }
 
   /** Kompatibel zu LlmAnalyzer.chat – damit bestehende Module (Rivalen, Bevölkerung) über die Sicherung laufen */
@@ -155,7 +198,7 @@ export class LlmHub {
     if (this.now() < this.breaker.openUntil) { this.totals.rejected++; return null; }
     const t0 = this.now();
     const r = await this.backend.analyze(title, desc);
-    if (r || this.backend.stats?.lastUnusable) this.#ok(this.now() - t0); else this.#fail(this.backend.stats?.lastError ?? 'Bewertung fehlgeschlagen');
+    if (r) this.#ok(this.now() - t0); else this.#fail(this.backend.stats?.lastError ?? 'Bewertung fehlgeschlagen');
     return r;
   }
 
@@ -173,8 +216,93 @@ export class LlmHub {
       configured: !!this.backend, available: this.available,
       breaker: { open: now < this.breaker.openUntil, until: this.breaker.openUntil || null, fails: this.breaker.fails, opened: this.breaker.opened, lastError: this.breaker.lastError },
       queue: this.queue.length, running: this.running, totals: { ...this.totals, unusable: this.unusable ?? 0 }, lastUnusable: this.lastUnusable ?? null,
-      purposes: [...this.purposes].map(([name, p]) => { this.#roll(p); return { name, label: p.label, perHour: this.#limit(p), used: p.used, ok: p.ok, failed: p.failed, fallback: p.fallback, lastMs: p.lastMs, lastAt: p.lastAt || null }; }),
+      purposes: [...this.purposes].map(([name, p]) => { this.#roll(p); return { name, label: p.label, perHour: this.#limit(p), used: p.used, ok: p.ok, failed: p.failed, fallback: p.fallback, lastMs: p.lastMs, lastAt: p.lastAt || null, rejects: this.rejects(name), probe: this.samplers.has(name) || this.lastReq.has(name) }; }),
     };
+  }
+
+  /** Ablehnungsgründe eines Zwecks, häufigste zuerst: [{kind, reason, n, example, at}] */
+  rejects(purpose) {
+    const p = this.purposes.get(purpose);
+    if (!p?.rejects) return [];
+    return [...p.rejects].map(([key, r]) => ({ kind: r.kind, reason: key.slice(key.indexOf('|') + 1), n: r.n, example: r.example, at: r.at })).sort((a, b) => b.n - a.n || b.at - a.at);
+  }
+
+  /**
+   * Grund zählen, warum eine Anfrage keinen Text brachte. reason „Kategorie: Detail“ – gezählt wird je Art und
+   * Kategorie, das Detail ist das letzte Beispiel. kind trennt die Fälle:
+   * 'abgelehnt' (Antwort da, Prüfung verworfen), 'unbrauchbar' (Antwort ohne verwertbares JSON), 'ausfall' (keine Antwort).
+   */
+  noteReject(purpose, reason, kind = 'abgelehnt') {
+    const p = this.purposes.get(purpose) ?? this.purpose(purpose);
+    const s = String(reason ?? 'Antwort unbrauchbar').slice(0, 200);
+    const i = s.indexOf(': ');
+    const key = `${kind}|${(i > 0 ? s.slice(0, i) : s).slice(0, 60)}`;
+    p.rejects ??= new Map();
+    let r = p.rejects.get(key);
+    if (!r) {
+      if (p.rejects.size >= 12) {   // sparsam: höchstens 12 Gründe je Zweck, der seltenste fliegt raus
+        const low = [...p.rejects].sort((a, b) => a[1].n - b[1].n || a[1].at - b[1].at)[0];
+        p.rejects.delete(low[0]);
+      }
+      r = { kind, n: 0, example: null, at: 0 };
+      p.rejects.set(key, r);
+    }
+    r.n++; r.example = i > 0 ? s.slice(i + 2) : null; r.at = this.now();
+  }
+
+  /**
+   * Probelauf (Leitstand): eine Beispielanfrage des Zwecks direkt ans Modell – an Warteschlange, Budget und Sicherung
+   * vorbei, ohne Statistik und ohne Zwischenspeicher. Nur ein Probelauf gleichzeitig. Wirft nie.
+   * Quelle: der Beispiel-Erzeuger des Zwecks (aktuelle Spieldaten), sonst die letzte echte Anfrage.
+   * @param {string} purpose
+   * @param {object} o backend (sonst das eingerichtete), timeoutMs
+   * @returns {Promise<object>} {purpose, label, source, template, prompt {system, user}, configured, ok, raw, parsed,
+   *   text, reason, error, ms}
+   */
+  probe(purpose, { backend = this.backend, timeoutMs = 30_000 } = {}) {
+    if (this.probing) return Promise.resolve({ purpose, ok: false, busy: true, error: 'Es läuft schon ein Probelauf – bitte kurz warten.' });
+    this.probing = this.#probe(purpose, backend, timeoutMs).catch((e) => ({ purpose, ok: false, error: String(e?.message ?? e).slice(0, 200) }))
+      .finally(() => { this.probing = null; });
+    return this.probing;
+  }
+
+  async #probe(purpose, backend, timeoutMs) {
+    const p = this.purposes.get(purpose);
+    const out = { purpose, label: p?.label ?? purpose, source: null, template: null, prompt: null, configured: !!backend?.chat, ok: false, raw: null, parsed: null, text: null, reason: null, error: null, ms: null, at: this.now() };
+    if (!p) return { ...out, error: 'Unbekannter Zweck' };
+    let req = null;
+    const smp = this.samplers.get(purpose);
+    if (smp) { try { req = smp(); if (req) out.source = 'beispiel'; } catch (e) { out.error = `Beispiel konnte nicht erzeugt werden (${String(e?.message ?? e).slice(0, 120)})`; } }
+    if (!req) { const r = this.lastReq.get(purpose); if (r) { req = r; out.source = 'letzte'; out.reqAt = r.at; out.error = null; } }
+    if (!req) return { ...out, error: out.error ?? 'Für diesen Zweck gibt es noch keine Beispieldaten – der Probelauf geht, sobald der Zweck einmal gebraucht wurde.' };
+    let messages, o;
+    if (req.messages) { messages = req.messages; o = req.o ?? {}; }
+    else ({ messages, o } = this.#textReq(purpose, req.system, req.user, req.o ?? {}));
+    let tpl = req.template ?? req.o?.template ?? null;
+    if (tpl != null && typeof tpl !== 'string') tpl = JSON.stringify(tpl);
+    out.template = tpl ? cleanText(tpl, 3000) : null;
+    out.prompt = { system: String(messages.find((m) => m.role === 'system')?.content ?? ''), user: String(messages.at(-1)?.content ?? '') };
+    if (!backend?.chat) return { ...out, kind: 'ohne', error: 'Kein Sprachmodell eingerichtet – im Spiel gilt die Vorlage.' };
+    const bucket = { ok: 0, failed: 0, lastError: null, lastMs: 0, lastAt: 0 };
+    let raw = null, timer, unusable = false;
+    const t0 = this.now();
+    const res = await Promise.race([
+      Promise.resolve().then(() => backend.chat(messages, { temperature: o.temperature ?? 0.7, maxTokens: o.maxTokens ?? 400, bucket, rethrow: true, onRaw: (t) => { raw = String(t ?? ''); } }))
+        .catch((e) => { bucket.lastError = String(e?.message ?? e).slice(0, 200); if (e?.unusable) unusable = true; return null; }),
+      new Promise((r) => { timer = setTimeout(() => { bucket.lastError = `keine Antwort nach ${Math.round(timeoutMs / 1000)} s`; r(null); }, timeoutMs); }),
+    ]);
+    clearTimeout(timer);
+    out.ms = this.now() - t0;
+    out.raw = raw != null ? raw.slice(0, 4000) : res != null ? JSON.stringify(res).slice(0, 4000) : null;
+    // drei getrennte Fälle wie in der Statistik: unbrauchbar (Antwort ohne verwertbares JSON), Ausfall, Prüfung abgelehnt
+    if (res == null && unusable) return { ...out, kind: 'unbrauchbar', reason: `Antwort unbrauchbar: ${bucket.lastError}`, error: bucket.lastError };
+    if (res == null) return { ...out, kind: 'ausfall', error: bucket.lastError ?? 'keine Antwort' };
+    out.parsed = res;
+    const reasons = [];
+    let val = null;
+    try { val = o.validate ? o.validate(res, (r) => { reasons.push(String(r)); return null; }) : res; } catch (e) { reasons.push(`Prüfung fehlgeschlagen: ${String(e?.message ?? e).slice(0, 120)}`); }
+    if (val == null) return { ...out, kind: 'abgelehnt', reason: reasons[0] ?? 'Antwort unbrauchbar' };
+    return { ...out, kind: 'ok', ok: true, text: typeof val === 'string' ? val : JSON.stringify(val) };
   }
 
   /** Sicherung von Hand zurücksetzen (Admin) */
@@ -217,16 +345,18 @@ export class LlmHub {
         if (!e?.unusable) throw e;
         out = undefined;
         this.unusable = (this.unusable ?? 0) + 1; this.lastUnusable = String(e.message).slice(0, 200);
+        this.noteReject(job.purpose, e.message, 'unbrauchbar');
       }
       if (out === undefined) { job.p.failed++; job.p.fallback++; this.totals.failed++; this.#ok(); job.resolve(null); return; }
       if (out == null) err = this.backend.stats?.lastError ?? 'keine Antwort';
       else {
-        try { val = job.o.validate ? job.o.validate(out) : out; } catch { val = null; }
-        if (val == null) { job.p.failed++; job.p.fallback++; this.totals.failed++; }   // Modell antwortet, aber unbrauchbar: keine Sicherung
+        let why = null;
+        try { val = job.o.validate ? job.o.validate(out, (r) => { why ??= String(r); return null; }) : out; } catch (e) { val = null; why = `Prüfung fehlgeschlagen: ${String(e?.message ?? e).slice(0, 120)}`; }
+        if (val == null) { job.p.failed++; job.p.fallback++; this.totals.failed++; this.noteReject(job.purpose, why ?? 'Antwort unbrauchbar'); }   // Prüfung abgelehnt: keine Sicherung
       }
     } catch (e) { err = String(e?.message ?? e).slice(0, 200); }
     const ms = this.now() - t0;
-    if (err) { job.p.failed++; job.p.fallback++; this.totals.failed++; this.#fail(err); job.resolve(null); return; }
+    if (err) { job.p.failed++; job.p.fallback++; this.totals.failed++; this.noteReject(job.purpose, err, 'ausfall'); this.#fail(err); job.resolve(null); return; }
     this.#ok(ms);
     if (val != null) {
       job.p.ok++; job.p.lastMs = ms; job.p.lastAt = this.now(); this.totals.ok++;

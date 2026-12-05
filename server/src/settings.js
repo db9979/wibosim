@@ -7,6 +7,7 @@ import { DEFAULT_FEEDS, LEGACY_FEEDS } from './news.js';
 import { FEED_CATALOG, FEED_CATEGORIES, RECOMMENDED_FEEDS, CUSTOM_WEIGHT } from './feeds.js';
 import { BATTLE_MODES } from './battles.js';
 import { BOT_ACTIONS } from './botguard.js';
+import { styleSchema } from './kistyle.js';
 
 export const DATA_DIR = process.env.DATA_DIR ?? path.resolve('data');
 const FILE = path.join(DATA_DIR, 'settings.json');
@@ -230,6 +231,8 @@ const GAME_SCHEMA = {
   onbDays:           [7, { group: 'Spieler & Saison', label: 'Geführter Einstieg: Dauer ab Registrierung', unit: 'Tage', min: 1, max: 30 }],
   journalEnabled:    [true, { group: 'Spieler & Saison', label: 'Trade-Auswertung im Depot (Trefferquote, Haltedauer, Branchen, Verhaltensmuster)' }],
   journalCoachLlm:   [true, { group: 'KI-Funktionen', label: 'Trade-Auswertung: Börsencoach erklärt sie mit dem Sprachmodell (sonst regelbasierte Vorlage; zählt zum Budget des Coaches)' }],
+  // Werkstatt (kistyle.js): Ton, Länge und Stilwunsch je KI-Funktion, Rundungs-Toleranz der Zahlenprüfung (Präfix ki…)
+  ...styleSchema(),
 };
 
 const NEWS_SCHEMA = {

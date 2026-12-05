@@ -45,6 +45,7 @@ export class Stage {
   ask(purpose, key, system, user, o, done) {
     const llm = this.g.llm;
     if (this.inflight.has(key)) return true;
+    llm.remember?.(purpose, `${STAGE_SYSTEM}\n${system}`, user, { forbid: FORBID, ...o });   // Beispiel für den Probelauf im Leitstand
     if (!llm.canAsk(purpose)) { if (llm.configured) llm.noteFallback(purpose); return false; }
     this.inflight.add(key);
     llm.askText(purpose, `${STAGE_SYSTEM}\n${system}`, user, { forbid: FORBID, ...o })
@@ -79,7 +80,7 @@ export class Stage {
 Partei des Sprechers: ${NPC_PARTIES.find((p) => p.id === sp.party)?.name ?? sp.short}
 
 Schreib den Redebeitrag in der Ich- bzw. Wir-Form, zwei bis vier Sätze, höchstens 420 Zeichen, ${side === 'pro' ? 'für' : 'gegen'} die Vorlage. Ohne Anrede und ohne Namen am Anfang.`,
-          { priority: 'niedrig', maxLen: 480, minLen: 40, temperature: 0.8, maxTokens: 300 },
+          { priority: 'niedrig', maxLen: 480, minLen: 40, temperature: 0.8, maxTokens: 300, template: sp.text },
           (text) => { sp.text = text; sp.by = 'ki'; g.metaDirty = true; this.#broadcastParliament(); });
       }
     }
@@ -97,7 +98,7 @@ Schreib den Redebeitrag in der Ich- bzw. Wir-Form, zwei bis vier Sätze, höchst
         `${declarationFacts(g)}
 
 Schreib die Regierungserklärung: drei bis fünf Sätze, höchstens 650 Zeichen, in der Wir-Form, nenne die Vorhaben des Koalitionsvertrags. Ohne Anrede.`,
-        { priority: 'niedrig', maxLen: 700, minLen: 80, temperature: 0.7, maxTokens: 450 },
+        { priority: 'niedrig', maxLen: 700, minLen: 80, temperature: 0.7, maxTokens: 450, template: decl.text },
         (text) => { decl.text = text; decl.by = 'ki'; g.metaDirty = true; this.#broadcastGovernment(); });
     }
     // Wahlkampf: Aussagen der Spitzenkandidaten (einmal je Wahl)
@@ -113,7 +114,7 @@ Schreib die Regierungserklärung: drei bis fünf Sätze, höchstens 650 Zeichen,
           `${pledgeFacts(g, party)}
 
 Schreib eine knappe, einprägsame Wahlkampfaussage: zwei bis drei Sätze, höchstens 260 Zeichen, passend zu den Positionen der Partei. Ohne Anrede.`,
-          { priority: 'niedrig', maxLen: 300, minLen: 30, temperature: 0.9, maxTokens: 200 },
+          { priority: 'niedrig', maxLen: 300, minLen: 30, temperature: 0.9, maxTokens: 200, template: pl.text },
           (text) => { pl.text = text; pl.by = 'ki'; g.metaDirty = true; this.#broadcastGovernment(); });
       }
       g.metaDirty = true;
@@ -180,7 +181,7 @@ Schreib eine knappe, einprägsame Wahlkampfaussage: zwei bis drei Sätze, höchs
         `${interviewFacts(g, p, it, top)}
 
 Beantworte die Frage im Ton deines Charakters: zwei bis drei Sätze, höchstens 300 Zeichen, in der Ich-Form. Keine Kauf- oder Verkaufsempfehlung an das Publikum.`,
-        { priority: 'niedrig', maxLen: 340, minLen: 25, temperature: 0.9, maxTokens: 220 },
+        { priority: 'niedrig', maxLen: 340, minLen: 25, temperature: 0.9, maxTokens: 220, template: it.a },
         (text) => { it.a = text; it.by = 'ki'; g.metaDirty = true; g.broadcast({ type: 'rivalInterview', interview: it, update: true }); });
     }
     return it;
@@ -216,7 +217,7 @@ Beantworte die Frage im Ton deines Charakters: zwei bis drei Sätze, höchstens 
       `${reviewFacts(review)}
 
 Schreib den Rückblick als zusammenhängenden Text: vier bis sechs Sätze, höchstens 700 Zeichen. Würdige Stärken, benenne Fehlgriffe freundlich, ${review.live ? 'die Saison läuft noch' : 'die Saison ist vorbei'}.`,
-      { priority, maxLen: 760, minLen: 80, temperature: 0.8, maxTokens: 500, cacheKey: key, ttlMs: review.live ? 6 * HOUR : 48 * HOUR },
+      { priority, maxLen: 760, minLen: 80, temperature: 0.8, maxTokens: 500, template: review.story?.text, cacheKey: key, ttlMs: review.live ? 6 * HOUR : 48 * HOUR },
       (text) => {
         const story = { text, by: 'ki' };
         this.stories.set(key, story);

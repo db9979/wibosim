@@ -35,6 +35,7 @@ import { EnergyFeed } from './energydata.js';
 import { Upkeep } from './upkeep.js';
 import { tokenHash } from './auth.js';
 import { OpsDesk, collectFacts } from './opsdesk.js';
+import { styleView, KI_STYLE_FUNCS } from './kistyle.js';
 
 const PORT = Number(process.env.PORT ?? 8086);
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
@@ -89,6 +90,7 @@ function shutdown(code) {
   shuttingDown = true;
   // Spieler vorwarnen: der Client zeigt „Server startet neu“ und verbindet sich danach selbst wieder (bei neuer Version: neu laden)
   try { game.broadcast({ type: 'restart', reason: code === 0 ? 'update' : 'error' }); } catch { /* egal */ }
+  try { ops.saveNow(); } catch { /* Leitstand noch nicht angelegt */ }
   try { keys.flush(); game.flush(true); store.close(); console.log('[state] gespeichert, beende.'); } catch (e) { console.error('[state] Speichern fehlgeschlagen', e); }
   // kurz warten, damit die Nachricht noch rausgeht (Spielstand ist bereits gespeichert)
   setTimeout(() => process.exit(code), 300);
@@ -768,9 +770,18 @@ app.delete('/api/admin/bugs/:id', admin, wrap((req) => { store.audit(req.player.
 const ops = new OpsDesk({
   hub: game.llm, cfg: () => settings.game,
   facts: () => collectFacts({ game, bugs, guard, metrics, memoryMb: process.memoryUsage().rss / 1e6 }),
+  store,   // Zusammenfassung und Entwürfe überstehen einen Neustart
 });
 every(60_000, 'leitstand', () => ops.auto(game.market.phase)).unref();
-const opsView = () => ({ ...ops.view(), status: game.llm.status(), model: llm ? settings.news.llmModel : null });
+const opsView = () => ({ ...ops.view(), status: game.llm.status(), model: llm ? settings.news.llmModel : null, style: styleView(settings.game) });
+// Probelauf: Beispielanfrage eines Zwecks direkt ans Modell (am Budget vorbei, ein Probelauf gleichzeitig, Audit llmProbe)
+app.post('/api/admin/llm/probe', admin, wrap(async (req) => {
+  const purpose = String(req.body?.purpose ?? '').slice(0, 40);
+  if (!game.llm.purposes.has(purpose)) throw new Error('Unbekannter Zweck');
+  const r = await game.llm.probe(purpose, { backend: llm ?? makeLlm(), timeoutMs: Math.min(90_000, settings.news.llmTimeoutSec * 1000 + 2000) });
+  if (!r.busy) store.audit(req.player.name, 'llmProbe', { purpose, ok: !!r.ok, ms: r.ms ?? null });
+  return { ...r, styled: Object.hasOwn(KI_STYLE_FUNCS, purpose), status: game.llm.status() };
+}));
 app.get('/api/admin/ops', admin, wrap(() => opsView()));
 app.post('/api/admin/ops/summary', admin, wrap(() => { ops.summarize({ priority: 'hoch' }); return opsView(); }));
 app.post('/api/admin/ops/draft', admin, wrap((req) => { const d = ops.draft({ kind: String(req.body?.kind ?? 'frei'), note: String(req.body?.note ?? '').slice(0, 400) }); return { ...opsView(), draft: d }; }));

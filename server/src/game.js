@@ -24,6 +24,7 @@ import { Stage } from './stage.js';
 import { Coach } from './coach.js';
 import { Onboarding } from './onboarding.js';
 import { TradeJournal } from './tradejournal.js';
+import { styleFor } from './kistyle.js';
 import { Predict } from './predict.js';
 import { AfterHours } from './afterhours.js';
 import { Analyses } from './analyses.js';
@@ -104,6 +105,7 @@ export class Game {
     this.maintenance = null;
     /** Sprachmodell (llmhub.js): Warteschlange, Sicherung, Budgets. Ohne Modell liefert jede Anfrage null → Vorlage */
     this.llm = new LlmHub(() => settings.news, () => Date.now());
+    this.llm.styler = (purpose) => styleFor(settings.game, purpose);   // Ton und Länge je KI-Funktion (kistyle.js)
     this.llm.purpose('rivalen', { label: 'Rivalen (Lagebild, Notizen)', perHour: () => settings.game.rivalsLlmPerHour ?? 60 });
     this.llm.purpose('bevoelkerung', { label: 'Bevölkerung (Gesetzesreaktionen)', perHour: () => settings.game.popLlmPerHour ?? 20 });
     this.#load();
@@ -357,6 +359,7 @@ export class Game {
       throw e;
     }
     if (withMeta) { this.metaDirty = false; this.lastMetaAt = now; }
+    if (force) this.coach?.saveNow?.();   // Coach-Notizen und -Antworten (eigener Meta-Eintrag, sonst verzögert gespeichert)
     this.dirtyPlayers.clear(); this.dirtyAccounts.clear(); this.deletedPlayers.clear(); this.deletedAccounts.clear();
   }
 

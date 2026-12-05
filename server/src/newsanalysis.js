@@ -614,12 +614,12 @@ export class LlmAnalyzer {
    * Allgemeine Anfrage mit JSON-Antwort (z. B. für die Rivalen). Liefert das geparste Objekt oder null;
    * Fehler landen in stats (eigene Zähler je Zweck über `bucket`).
    */
-  async chat(messages, { temperature = 0.7, maxTokens = 400, bucket = null, rethrow = false } = {}) {
+  async chat(messages, { temperature = 0.7, maxTokens = 400, bucket = null, rethrow = false, onRaw = null } = {}) {
     const st = bucket ?? this.stats;
     const t0 = Date.now();
-    if (rethrow) return this.#json(messages, temperature, maxTokens);
+    if (rethrow) return this.#json(messages, temperature, maxTokens, onRaw);
     try {
-      const out = await this.#json(messages, temperature, maxTokens);
+      const out = await this.#json(messages, temperature, maxTokens, onRaw);
       st.ok++; st.lastMs = Date.now() - t0; st.lastAt = Date.now();
       return out;
     } catch (e) {
@@ -628,7 +628,8 @@ export class LlmAnalyzer {
     }
   }
 
-  async #json(messages, temperature, maxTokens = 0) {
+  /** onRaw(text): optional, bekommt den Rohtext der Antwort (Probelauf im Leitstand) */
+  async #json(messages, temperature, maxTokens = 0, onRaw = null) {
     // Denkende Modelle (z. B. Qwen3) verbrauchen sonst das Tokenbudget mit <think>…</think> und liefern kein JSON:
     // Denken abschalten (Qwen-Schalter /no_think, chat_template_kwargs für vLLM/llama.cpp, think:false für Ollama)
     // und genug Platz für die Antwort lassen. Server, die die Zusatzfelder ablehnen, werden ohne sie erneut gefragt.
@@ -653,6 +654,7 @@ export class LlmAnalyzer {
     const data = await readJsonCapped(res);
     const msg = data?.choices?.[0]?.message ?? {};
     const raw = contentText(msg.content);
+    if (onRaw) { try { onRaw(raw); } catch { /* nur Anzeige */ } }
     let obj = extractJson(raw);
     // manche Server legen die Antwort bei Denkmodellen ins Feld reasoning_content/reasoning
     if (!obj) obj = extractJson(contentText(msg.reasoning_content ?? msg.reasoning));
