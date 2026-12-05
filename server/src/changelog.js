@@ -2,6 +2,17 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.62.0', date: '2026-12-05', title: 'Feinschliff: Freischaltungen, Hilfe, Profil aufgeräumt', items: [
+    { type: 'besser', text: 'Profil & Einstellungen: breiter und in zwei Spalten; selten gebrauchte Bereiche (KI-Agenten, Taby) zum Aufklappen.' },
+    { type: 'besser', text: 'Neue Spieler bekommen nur Aufgaben zu Funktionen, die schon freigeschaltet sind.' },
+    { type: 'neu', text: 'Gesperrte Bereiche (Battles, Clans & Fonds, Politik-Vorlagen) zeigen in der Navigation ein Schloss mit „ab Stufe X“ – Zuschauen geht trotzdem.' },
+    { type: 'neu', text: 'Hilfe und Handbuch: neue Begriffe und ein Kapitel „Werkzeuge: Absichern, Rechner & Alarme“.' },
+    { type: 'besser', text: 'Orderticket: Prozent-Knöpfe für den Auslöser in einer eigenen Reihe; am Handy steht „Trades“ neben Hoch/Tief.' },
+    { type: 'besser', text: 'Taby zeigt bei Prozent-Kursalarmen die Bewegung in Prozent statt eines Euro-Zielkurses.' },
+    { type: 'neu', text: 'Saisonrückblick-Bild mit den Saisonzielen („3 von 4 erreicht“).' },
+    { type: 'besser', text: '„Während du weg warst“ funktioniert auch nach einem Server-Absturz.' },
+    { type: 'fix', text: 'Leihe & Orderfluss: der unbeschriftete Balken unter der Liste steht jetzt als Auslastungsbalken direkt neben dem Prozentwert.' },
+  ] },
   { version: '0.61.2', date: '2026-12-05', title: '„Mehr“-Menü repariert', items: [
     { type: 'fix', text: 'Im „Mehr“-Menü der Navigation erschienen bei schmalerem Fenster riesige Bilder statt der Einträge. Jetzt stehen dort wieder kleine Symbole mit Namen.' },
   ] },

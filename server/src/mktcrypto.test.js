@@ -71,7 +71,10 @@ test('Ausführung: ruhende Kauforder, die die Grenze inzwischen überschreiten w
   const a = await player(g, 'Anna');
   const b = await player(g, 'Bernd');
   const s = g.stocks.get('WIBC');
-  const lim = Math.round(s.last * 0.985 * 100) / 100;   // im Preiskorridor, unter dem Briefkurs
+  // Market Maker aus dem Buch: sonst hängt es vom Zufallskurs ab, ob Annas Gebot gleich gegen sie läuft oder das Buch sich kreuzt
+  s.book.removeWhere((x) => String(x.ownerId).startsWith('bot:'), 'cancelled');
+  s.volaEndsAt = 0; s.refAuction = s.last;   // eine zufällig laufende Volatilitätsunterbrechung würde jede Ausführung verhindern
+  const lim = Math.round(s.last * 0.985 * 100) / 100;   // im Preiskorridor
   const qty = Math.floor(cryptoMaxQty(g, a, s, lim) * 0.9);
   const o = g.placeOrder(a, { symbol: 'WIBC', side: 'buy', type: 'limit', price: lim, qty });
   const oid = o.id ?? o.order?.id;

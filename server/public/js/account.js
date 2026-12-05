@@ -144,6 +144,7 @@ export function openSettings() {
     <h2>Profil &amp; Einstellungen</h2>
     <p class="muted small">${esc(p.name)} · Level ${int(p.level)} · Liga ${esc(p.tier)} · Elo ${int(p.elo)}${p.isAdmin ? ' · Admin' : ''}</p>
     <form id="setForm">
+      <div class="set-cols"><div class="set-col">
       <div class="field"><label for="sMail">E-Mail-Adresse</label><input id="sMail" type="email" value="${esc(p.email ?? '')}" autocomplete="email"></div>
       <p class="np-link">${art('bell', { cls: 'np-link-art' })}<span><b>Hinweise im Spiel</b><small class="muted">Welche Hinweise du bekommst – in der App, im Posteingang, per Push – und Ruhezeiten.</small></span><button type="button" class="btn ghost small" data-act="notifPrefs">Benachrichtigungen</button></p>
       <fieldset><legend>E-Mail-Benachrichtigungen ${S.info && !S.info.mailEnabled ? '<span class="muted small">(Mailversand derzeit nicht eingerichtet)</span>' : ''}</legend>
@@ -160,16 +161,19 @@ export function openSettings() {
         <p class="muted small">Farbschema („System“ folgt der Einstellung deines Geräts)</p>
         ${themeChooser()}
       </fieldset>
+      </div><div class="set-col">
       <fieldset><legend>Passwort ändern</legend>
         <div class="row2"><div class="field"><label for="sOld">Altes Passwort</label><input id="sOld" type="password" autocomplete="current-password"></div>
         <div class="field"><label for="sNew">Neues Passwort (mind. 8 Zeichen)</label><input id="sNew" type="password" autocomplete="new-password" minlength="8"></div></div>
         <p class="muted small">Nach dem Wechsel werden alle anderen Sitzungen abgemeldet.</p>
       </fieldset>
       ${inviteFieldsetHtml()}
-      ${agentKeysFieldsetHtml()}
-      ${tabyFieldsetHtml()}
-      ${privacyFieldsetHtml()}
       ${unlFieldsetHtml()}
+      ${privacyFieldsetHtml()}
+      </div></div>
+      <h3 class="set-more-h">Selten gebraucht</h3>
+      <details class="set-more" id="sMoreAgents"><summary>KI-Agenten (MCP) <small class="muted">eigene Programme mit deinem Depot verbinden</small></summary>${agentKeysFieldsetHtml()}</details>
+      <details class="set-more" id="sMoreTaby"><summary>Taby (Mac) <small class="muted">Erinnerungen und Animationen auf dem Mac</small></summary>${tabyFieldsetHtml()}</details>
       <details class="trail-box"><summary>Meine letzten Aktionen</summary>
         <p class="muted small">Was dieses Gerät in dieser Sitzung an den Server geschickt hat – mit Ergebnis. Hilft bei der Frage „Ist mein Befehl angekommen?“.</p>
         ${trailHtml()}
@@ -182,7 +186,7 @@ export function openSettings() {
         <button type="button" class="btn ghost" data-set="logout">Abmelden</button>
         <button type="submit" class="btn">Speichern</button>
       </div>
-    </form>`, { label: 'Profil und Einstellungen' });
+    </form>`, { label: 'Profil und Einstellungen', cls: 'modal-set' });
   bindAgentKeys(el);
   bindTaby(el);
   bindPrivacy(el, () => close());

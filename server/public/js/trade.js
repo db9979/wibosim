@@ -955,12 +955,11 @@ function lendingHtml(c) {
       <dl class="kv">
         <dt>Leihpool</dt><dd>${int(l.pool)} St.</dd>
         <dt>Verliehen</dt><dd>${int(l.used)} St.</dd>
-        <dt>Auslastung</dt><dd>${frac(l.util, 0)}</dd>
+        <dt>Auslastung</dt><dd class="lend-util"><span>${frac(l.util, 0)}</span>${meter(l.util, { label: 'Auslastung des Leihpools', cls: l.util > 0.9 ? 'hi' : l.util > 0.6 ? 'mid' : '' })}</dd>
         <dt>Leihgebühr p. a.</dt><dd>${frac(l.rate, 2)}</dd>
         <dt>Status</dt><dd>${l.hardToBorrow ? `<span class="badge-s short">${gl('HTB', 'Hard to borrow')}</span>` : 'leihbar'}${l.recalled ? ` · Rückruf ${frac(l.recalled, 0)} des Pools` : ''}</dd>
         <dt>Short-Position der Spieler</dt><dd>${int(c.shortInterest)} St.</dd>
       </dl>
-      ${meter(l.util, { label: 'Auslastung des Leihpools', cls: l.util > 0.9 ? 'hi' : l.util > 0.6 ? 'mid' : '' })}
     </div>
     <div>
       <h3 class="h4">${gl('Orderfluss')} Vortag${fp ? ` (${dayLbl(fp.day, { wd: true })})` : ''}</h3>

@@ -4361,3 +4361,18 @@ ul.pop-evs { list-style: none; padding-left: 0; }
   .chart-bar .trd-marks-btn { order: 4; flex: none; margin-left: 0; align-self: center; }
   .chart-bar .trd-marks-btn .tm-long { display: none; }
 }
+/* Leihe: Auslastungsbalken direkt neben dem Prozentwert statt als unbeschrifteter Balken unter der Liste */
+.kv dd.lend-util { display: flex; align-items: center; gap: 10px; }
+.kv dd.lend-util .meter { flex: 1; max-width: 120px; margin: 0; }
+/* Profil & Einstellungen: breiter, zwei Spalten auf großen Bildschirmen, Seltenes zum Aufklappen */
+.modal.modal-set { width: min(1040px, 100%); }
+.set-cols { display: grid; gap: 0 24px; }
+@media (min-width: 900px) { .set-cols { grid-template-columns: 1fr 1fr; align-items: start; } }
+.set-col { min-width: 0; }
+.set-more-h { margin: 18px 0 6px; font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.set-more { border: 1px solid var(--line); border-radius: var(--r-md); margin: 0 0 8px; background: var(--panel2); }
+.set-more > summary { cursor: pointer; padding: 10px 14px; font-weight: 600; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.set-more > summary small { font-weight: 400; }
+.set-more[open] > summary { border-bottom: 1px solid var(--line); }
+.set-more > fieldset { border: 0; margin: 0; padding: 10px 14px 14px; }
+.set-more > fieldset > legend { display: none; }
