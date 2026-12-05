@@ -16,6 +16,8 @@
 //  – Spieltakt: Abstand der „market“-Nachrichten bei den Clients sowie Dauer eines Takts laut /metrics
 //  – HTTP-Antwortzeit von /api/health (zeigt, ob die Ereignisschleife hängt)
 //  – CPU (Anteil eines Kerns) und RSS des Serverprozesses, Datenmenge je Client
+//  – Bytes je Nachrichtentyp (auch Antworten) und auf der Leitung (nach Kompression); Delta-Takt wie der Browser
+//    (--no-delta: alter Client mit voller Kursliste; --hidden 0.3: Anteil der Tabs im Hintergrund)
 //  – Größe von Datenbank, WAL und Sicherungen vorher/nachher, hochgerechnet je Stunde
 import fs from 'node:fs';
 import os from 'node:os';
@@ -24,6 +26,7 @@ import { spawn } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import WebSocket from 'ws';
+import { MarketSync, MK_PROTO } from '../public/js/mkdelta.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SERVER_DIR = path.resolve(HERE, '..');
@@ -155,8 +158,11 @@ export function formatReport(r, { piFactor = 4 } = {}) {
     const tot = Object.values(r.push).reduce((a, b) => a + b.bytes, 0);
     L.push(`  davon Push-Nachrichten: ${Object.entries(r.push).sort((a, b) => b[1].bytes - a[1].bytes).slice(0, 6).map(([k, v]) => `${k} ${Math.round((v.bytes / Math.max(1, tot)) * 100)} % (Ø ${(v.bytes / v.n / 1024).toFixed(1)} kB)`).join(', ')}`);
   }
+  if (r.wirePerClientSec != null) L.push(`Auf der Leitung (nach Kompression, mit Rahmen): ${(r.wirePerClientSec / 1024).toFixed(1)} kB/s je Client (alle ${((r.wirePerClientSec * (r.players + r.guests)) / 1024).toFixed(0)} kB/s)`);
+  if (r.types && Object.keys(r.types).length) L.push(typeTable(r));
+  if (r.delta != null) L.push(`Delta-Takt: ${r.delta ? 'an' : 'aus (alter Client)'}${r.hiddenClients ? `, ${r.hiddenClients} Tabs im Hintergrund` : ''}; Lücken/Schlüsselbild-Anforderungen ${r.gaps ?? 0}${r.net ? `; Server: ${r.net.delta} Deltas, ${r.net.key} Schlüsselbilder, ${r.net.skipped} ausgelassen (Hintergrund), Orderbuch unverändert ${r.net.bookSkipped}×, Rangliste unverändert ${r.net.lbSkipped}×, Depot unverändert ${r.net.pfSkipped ?? 0}×; letztes Delta ${(r.net.deltaBytes / 1024).toFixed(1)} kB, Schlüsselbild ${(r.net.keyBytes / 1024).toFixed(1)} kB` : ''}`);
   if (r.cpu) L.push(`CPU Server: Mittel ${r.cpu.avg.toFixed(0)} %, Spitze ${r.cpu.max.toFixed(0)} % eines Kerns (Lastgenerator selbst: ${r.loadgenCpu.toFixed(0)} %)`);
-  if (r.mem) L.push(`Speicher Server (RSS): Start ${mb(r.mem.start)}, Ende ${mb(r.mem.end)}, Spitze ${mb(r.mem.max)}`);
+  if (r.mem) L.push(`Speicher Server (RSS): Start ${mb(r.mem.start)}, Ende ${mb(r.mem.end)}, Spitze ${mb(r.mem.max)}${r.mem.heapMax ? `; JS-Heap belegt bis ${mb(r.mem.heapMax)} (Grenze ${mb(r.mem.heapLimit)})` : ''}`);
   if (r.disk) {
     const d = r.disk;
     L.push(`Datenbank: ${mb(d.before.total)} → ${mb(d.after.total)} (davon WAL ${mb(d.after.wal)}); Datei ohne WAL ${mb(d.before.db)} → ${mb(d.after.db)}, mit WAL hochgerechnet ${d.growthPerHour >= 0 ? '+' : ''}${mb(d.growthPerHour)} je Stunde; Sicherungen ${d.after.backupCount} (${mb(d.after.backups)})`);
@@ -169,9 +175,21 @@ export function formatReport(r, { piFactor = 4 } = {}) {
   return L.join('\n');
 }
 
+/** Bytes je Nachrichtentyp (alle Nachrichten vom Server, auch Antworten) als Tabelle; je Client und Sekunde */
+export function typeTable(r) {
+  const n = Math.max(1, r.players + r.guests), secs = Math.max(1, r.durationSec);
+  const rows = Object.entries(r.types).sort((a, b) => b[1].bytes - a[1].bytes);
+  const tot = rows.reduce((a, [, v]) => a + v.bytes, 0);
+  const L = ['  Nachrichtentyp            Anzahl   Ø Größe   kB/s je Client   Anteil'];
+  for (const [k, v] of rows.slice(0, 12)) {
+    L.push(`  ${k.padEnd(24)} ${String(v.n).padStart(7)} ${`${(v.bytes / v.n / 1024).toFixed(2)} kB`.padStart(10)} ${(v.bytes / n / secs / 1024).toFixed(2).padStart(16)} ${`${Math.round((v.bytes / Math.max(1, tot)) * 100)} %`.padStart(8)}`);
+  }
+  return L.join('\n');
+}
+
 // ------------------------------------------------------------------ Server starten (eigener Prozess)
 
-async function startServer({ data, port, mode, prof, dayMs }) {
+async function startServer({ data, port, mode, prof, dayMs, env = {} }) {
   // belegter Port: sonst würde unbemerkt ein fremder Server gemessen
   const busy = await fetch(`http://127.0.0.1:${port}/api/health`).then(() => true, () => false);
   if (busy) throw new Error(`Port ${port} ist belegt – bitte einen freien Port mit --port wählen`);
@@ -183,7 +201,7 @@ async function startServer({ data, port, mode, prof, dayMs }) {
   const log = fs.openSync(path.join(dir, 'server.log'), 'a');
   const proc = spawn(process.execPath, args, {
     // TRUST_PROXY=loopback: jeder simulierte Spieler bekommt per X-Forwarded-For eine eigene Adresse (Grenzen je Anschluss)
-    env: { ...process.env, PORT: String(port), DATA_DIR: dir, TIME_MODE: mode, TRUST_PROXY: 'loopback', NODE_ENV: 'production', ...(dayMs ? { DAY_MS: String(dayMs) } : {}) },
+    env: { ...process.env, PORT: String(port), DATA_DIR: dir, TIME_MODE: mode, TRUST_PROXY: 'loopback', NODE_ENV: 'production', ...(dayMs ? { DAY_MS: String(dayMs) } : {}), ...env },
     stdio: ['ignore', log, log],
   });
   const base = `http://127.0.0.1:${port}`;
@@ -218,12 +236,14 @@ class Client {
     this.lastMarket = 0;
     this.closed = false;
     this.ip = `10.77.${Math.floor(i / 250)}.${(i % 250) + 1}`;
+    this.sync = new MarketSync();
+    this.hidden = false;
   }
 
   connect() {
     const { base } = this.ctx;
     return new Promise((resolve, reject) => {
-      const ws = new WebSocket(`${base.replace(/^http/, 'ws')}/ws`, { headers: { origin: base, 'user-agent': UA, 'x-forwarded-for': this.ip } });
+      const ws = new WebSocket(`${base.replace(/^http/, 'ws')}/ws`, { headers: { origin: base, 'user-agent': UA, 'x-forwarded-for': this.ip }, perMessageDeflate: this.ctx.deflate !== false });
       this.ws = ws;
       let hello = false;
       ws.on('message', (raw) => {
@@ -231,7 +251,12 @@ class Client {
         this.lastSize = raw.length;
         let m;
         try { m = JSON.parse(raw.toString()); } catch { return; }
-        if (m.type === 'hello') { this.#market(m.market); if (!hello) { hello = true; resolve(); } return; }
+        if (this.ctx.measuring) { const b = (this.ctx.types[m.type] ??= { n: 0, bytes: 0 }); b.n++; b.bytes += raw.length; }
+        if (m.type === 'hello') {
+          this.#market(m.market);
+          if (!hello) { hello = true; if (this.ctx.delta) this.send('net', { v: MK_PROTO, hidden: this.hidden }, { record: false }); resolve(); }
+          return;
+        }
         if (this.ctx.measuring && m.type !== 'reply') { const b = (this.ctx.push[m.type] ??= { n: 0, bytes: 0 }); b.n++; b.bytes += raw.length; }
         this.#onMessage(m);
       });
@@ -254,11 +279,14 @@ class Client {
 
   #onMessage(m) {
     const ctx = this.ctx;
-    if (m.type === 'market') {
+    if (m.type === 'market' || m.type === 'mkd') {
       const now = performance.now();
-      if (this.lastMarket && ctx.measuring) ctx.intervals.push(now - this.lastMarket);
+      if (this.lastMarket && ctx.measuring && !this.hidden) ctx.intervals.push(now - this.lastMarket);
       this.lastMarket = now;
-      this.#market(m.market);
+      // wie der Browser (netsync.js): Schlüsselbild übernehmen, Delta anwenden, bei Lücke Schlüsselbild anfordern
+      const st = m.type === 'market' ? this.sync.key(m) : this.sync.delta(m);
+      if (st) this.#market(st);
+      else if (!this.asked || now - this.asked > 5000) { this.asked = now; ctx.gaps++; this.send('net', { key: true }, { record: false }); }
     } else if (m.type === 'portfolio') {
       this.#portfolio(m.portfolio);
     } else if (m.type === 'humanCheck') {
@@ -391,13 +419,14 @@ export async function run(o = {}) {
   if (!base) {
     // ohne --port: zufälliger Port, bei Belegung (oder Startfehler) ein anderer
     for (let i = 0; !srv; i++) {
-      try { srv = await startServer({ data: o.data, port: o.port ?? 22_000 + Math.floor(Math.random() * 3000), mode: o.mode ?? 'turbo', prof: o.prof, dayMs: o.dayMs }); }
+      try { srv = await startServer({ data: o.data, port: o.port ?? 22_000 + Math.floor(Math.random() * 3000), mode: o.mode ?? 'turbo', prof: o.prof, dayMs: o.dayMs, env: o.env }); }
       catch (e) { if (o.port || i >= 4) throw e; }
     }
     base = srv.base; pid = srv.proc.pid; dataDir = srv.dir;
     log(`Eigener Server gestartet: ${base} (PID ${pid}, Daten ${dataDir})`);
   }
-  const ctx = { base, bytes: 0, push: {}, lat: {}, errors: 0, timeouts: 0, errorTexts: {}, intervals: [], humanChecks: 0, disconnects: 0, measuring: false, stopping: false };
+  const ctx = { base, bytes: 0, push: {}, types: {}, lat: {}, errors: 0, timeouts: 0, errorTexts: {}, intervals: [], humanChecks: 0, disconnects: 0, gaps: 0, measuring: false, stopping: false,
+    delta: o.delta !== false, deflate: o.deflate !== false };
   const clients = [];
   const result = {};
   try {
@@ -407,6 +436,7 @@ export async function run(o = {}) {
     for (let i = 0; i < players + guests; i++) {
       const guest = i >= players;
       const c = new Client(ctx, i, { guest });
+      c.hidden = (o.hidden ?? 0) > 0 && i % Math.max(1, Math.round(1 / o.hidden)) === 0;   // Anteil der Tabs im Hintergrund
       if (!guest) c.token = await account(base, `${prefix}-${i}`, password, c.ip);
       await c.connect();
       if (!guest) await c.login();
@@ -418,14 +448,15 @@ export async function run(o = {}) {
     await sleep(warmup * 1000);
 
     // Messphase
-    const health = [], cpu = [], rss = [], phases = {};
+    const health = [], cpu = [], rss = [], heap = [], phases = {};
     const metricsOf = async () => { try { return parseMetrics(await (await fetch(`${base}/metrics`)).text()); } catch { return {}; } };
     const day = async () => { try { return (await (await fetch(`${base}/api/health`)).json()).day; } catch { return null; } };
     const m0 = await metricsOf();
     const day0 = await day();
     const disk0 = dataDir ? dataSizes(dataDir) : null;
     const lg0 = process.cpuUsage();
-    ctx.measuring = true; ctx.bytes = 0;
+    ctx.measuring = true; ctx.bytes = 0; ctx.gaps = 0;
+    const wire0 = clients.reduce((a, c) => a + (c.ws?._socket?.bytesRead ?? 0), 0);
     const t0 = performance.now();
     let prev = pid ? procSample(pid) : null;
     const memStart = prev?.rss ?? m0.wibosim_rss_bytes ?? null;
@@ -442,9 +473,12 @@ export async function run(o = {}) {
       const cur = pid ? procSample(pid) : null;
       if (cur && prev) cpu.push(((cur.ticks - prev.ticks) / hz) / ((cur.t - prev.t) / 1000) * 100);
       if (cur) { rss.push(cur.rss); prev = cur; } else if (m.wibosim_rss_bytes) rss.push(m.wibosim_rss_bytes);
+      if (m.wibosim_heap_used_bytes) heap.push(m.wibosim_heap_used_bytes);
     }
     const secs = (performance.now() - t0) / 1000;
     ctx.measuring = false;
+    const wire1 = clients.reduce((a, c) => a + (c.ws?._socket?.bytesRead ?? 0), 0);
+    const bytes = ctx.bytes;   // hier festhalten: bis alle Clients ihre letzte Anfrage beendet haben, kommen weitere Takte an
     const lg = process.cpuUsage(lg0);
     const m1 = await metricsOf();
     const day1 = await day();
@@ -467,10 +501,12 @@ export async function run(o = {}) {
         errors: m1.wibosim_tick_errors_total != null && m0.wibosim_tick_errors_total != null ? m1.wibosim_tick_errors_total - m0.wibosim_tick_errors_total : null,
       },
       health: stats(health),
-      bytesPerClientSec: ctx.bytes / secs / Math.max(1, clients.length), push: ctx.push,
+      bytesPerClientSec: bytes / secs / Math.max(1, clients.length), push: ctx.push, types: ctx.types,
+      wirePerClientSec: (wire1 - wire0) / secs / Math.max(1, clients.length), gaps: ctx.gaps, delta: ctx.delta, hiddenClients: clients.filter((c) => c.hidden).length,
+      net: (() => { const k = (n) => (m1[`wibosim_net_sent_total{kind="${n}"}`] ?? 0) - (m0[`wibosim_net_sent_total{kind="${n}"}`] ?? 0); return m1['wibosim_net_sent_total{kind="key"}'] != null ? { key: k('key'), delta: k('delta'), skipped: k('skipped'), bookSkipped: k('bookSkipped'), lbSkipped: k('lbSkipped'), pfSkipped: k('pfSkipped'), keyBytes: m1['wibosim_net_frame_bytes{kind="key"}'], deltaBytes: m1['wibosim_net_frame_bytes{kind="delta"}'] } : null; })(),
       cpu: cpu.length ? { avg: cpu.reduce((s, x) => s + x, 0) / cpu.length, max: Math.max(...cpu) } : null,
       loadgenCpu: ((lg.user + lg.system) / 1e6 / secs) * 100,
-      mem: rss.length ? { start: memStart, end: rss[rss.length - 1], max: Math.max(...rss) } : null,
+      mem: rss.length ? { start: memStart, end: rss[rss.length - 1], max: Math.max(...rss), heapMax: heap.length ? Math.max(...heap) : null, heapLimit: m1.wibosim_heap_limit_bytes ?? null } : null,
       disk: disk0 ? { before: disk0, after: disk1, growthPerHour: ((disk1.total - disk0.total) / secs) * 3600 } : null,
       days: day0 != null && day1 != null ? { from: day0, to: day1 } : null, phases,
     });
@@ -497,12 +533,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
       data: { type: 'string' }, port: { type: 'string' }, mode: { type: 'string', default: 'turbo' }, pid: { type: 'string' }, 'day-ms': { type: 'string' },
       prefix: { type: 'string' }, password: { type: 'string' }, json: { type: 'string' }, keep: { type: 'boolean', default: false },
       prof: { type: 'string' }, 'pi-factor': { type: 'string', default: '4' },
+      'no-delta': { type: 'boolean', default: false }, 'server-env': { type: 'string' }, 'no-deflate': { type: 'boolean', default: false }, hidden: { type: 'string' },
     },
   });
   const r = await run({
     players: Number(a.players), guests: a.guests !== undefined ? Number(a.guests) : undefined, duration: Number(a.duration), warmup: Number(a.warmup),
     think: Number(a.think), url: a.url, data: a.data, port: a.port ? Number(a.port) : undefined, mode: a.mode, pid: a.pid ? Number(a.pid) : undefined, dayMs: a['day-ms'] ? Number(a['day-ms']) : undefined,
     prefix: a.prefix, password: a.password, keep: a.keep, prof: a.prof, log: (s) => console.log(s),
+    delta: !a['no-delta'], env: Object.fromEntries((a['server-env'] ?? '').split(',').filter(Boolean).map((x) => x.split('='))), deflate: !a['no-deflate'], hidden: a.hidden ? Number(a.hidden) : 0,
   });
   console.log(`\n${formatReport(r, { piFactor: Number(a['pi-factor']) })}`);
   if (a.json) fs.writeFileSync(a.json, JSON.stringify(r, null, 2));

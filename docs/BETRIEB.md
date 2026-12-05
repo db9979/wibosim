@@ -220,7 +220,8 @@ node scripts/loadtest.mjs --url http://127.0.0.1:8086 --pid 1234 --data /data --
 ```
 
 Weitere Schalter: `--guests`, `--think` (ms), `--warmup`, `--mode turbo|hybrid`, `--port`, `--json datei`,
-`--prof ordner` (CPU-Profil des Servers), `--pi-factor`, `--keep`.
+`--prof ordner` (CPU-Profil des Servers), `--pi-factor`, `--keep`, `--no-delta` (alter Client), `--hidden 0.3`
+(Anteil der Tabs im Hintergrund), `--no-deflate`, `--server-env NAME=wert,…` (Umgebung des Testservers).
 
 Ohne `--url` startet das Skript einen eigenen Server auf einem freien Port und mit einer eigenen Datenkopie. Das
 Original wird nie verändert. CPU und RSS werden dann direkt aus `/proc` gelesen.
@@ -265,10 +266,8 @@ Das ist der Börsenschluss mit Tagesabschluss und Sicherung. RSS-Spitze 257 MB, 
 - Die Takt-Nachrichten (Marktdaten, Orderbuch, Rangliste) werden jetzt einmal kodiert und als derselbe Puffer an alle
   Clients geschickt, statt für jeden Client neu. Zusammen mit der ersten Korrektur sank die mittlere Taktdauer bei 50
   Spielern von 30 auf 26 ms (p95 von ≈ 78 auf ≈ 72 ms).
-- **Offen (größter Posten):** Die Marktdaten machen 87 % der Datenmenge aus, etwa 45 kB je Takt und Client. Davon sind
-  40 kB die vollständige Kursliste mit festen Feldern wie Name, Branche und Segment, dazu 4,5 kB Konjunkturdaten in
-  jedem Takt. Auf dem Pi kostet das Senden über das Netz den größten Teil der CPU-Zeit. Abhilfe wäre, nur geänderte
-  Felder zu senden, also Deltas. Das braucht eine Änderung im Client und war für diese Runde zu groß.
+- Die Marktdaten machten 87 % der Datenmenge aus, etwa 45 kB je Takt und Client. Seit dem Delta-Takt (siehe
+  „Datenmenge je Client“ unten) sind es etwa 6 kB.
 - Die Rangliste (alle 5 Takte) wächst mit der Spielerzahl: bei 50 Spielern 12–15 kB.
 
 ### Was das für den Raspberry Pi bedeutet (Schätzung)
@@ -283,8 +282,111 @@ Lasttest rechnet mit Faktor 4 (`--pi-factor`). Ein Pi 5 liegt eher bei Faktor 2.
 - **Speicher:** hängt nicht vom Prozessor ab. Mit etwa 250 MB RSS bei 50 Spielern (Spitze 257 MB) ist das Limit von
   384 MB in `docker-compose.yml` zu etwa zwei Dritteln belegt. Bis etwa 50 Spieler reicht das. Für deutlich mehr
   Spieler sollte das Limit steigen.
-- **Netz:** Im Hybridmodus kommen etwa 27 kB/s je Client, bei 50 Spielern also etwa 1,4 MB/s (≈ 11 Mbit/s). Im Heimnetz
-  ist das kein Problem. Über einen DSL-Upload nach außen wird es eng. Hier ist die Delta-Übertragung der wichtigste
-  nächste Schritt.
+- **Netz:** Vor dem Delta-Takt kamen im Hybridmodus etwa 25 kB/s je Client, bei 50 Spielern also etwa 1,4 MB/s. Jetzt
+  sind es etwa 4,5 kB/s je Client, bei 50 Spielern und 10 Gästen etwa 0,3 MB/s (≈ 2,2 Mbit/s). Das passt auch durch
+  einen DSL-Upload (siehe „Datenmenge je Client“).
 - **SD-Karte:** Die Datenbank wächst um einige 100 kB je Handelstag, je nach Handelsvolumen. Die Warnung im Admin
   meldet ungewöhnliches Wachstum.
+
+## Datenmenge je Client (Delta-Takt, Dezember 2026)
+
+Bis Version 0.53 schickte der Server in jedem Takt allen Clients die vollständige Kursliste mit allen festen Feldern
+(Name, Branche, Art, Segment …) und die kompletten Konjunkturdaten, etwa 45 kB je Takt. Jetzt gilt:
+
+- **Delta-Takt** (`server/src/netdelta.js`, Client `public/js/mkdelta.js` und `netsync.js`): Der Client meldet beim
+  Verbindungsaufbau, dass er Deltas versteht (Nachricht `net`, Protokoll 2). Er bekommt dann ein **Schlüsselbild**
+  (die gewohnte Nachricht `market` mit Sequenznummer) und danach je Takt nur die geänderten Felder (`mkd`, etwa 6 kB).
+  Häufige Feldnamen stehen dort als Nummer. Feste Felder und Konjunkturdaten erscheinen nur, wenn sie sich ändern.
+  Die Nachricht wird weiterhin **einmal für alle** kodiert. Fehlt ein Takt (Sequenznummer springt), fordert der Client
+  ein Schlüsselbild an. Bei Verbindung und Wiederverbindung gibt es sofort eines, auf Wunsch zusätzlich alle N Takte.
+  Alte Clients, etwa aus dem Browser-Cache, handeln nichts aus und bekommen weiter die volle Liste.
+- **Orderbuch** (`book`/`bkd`): ebenfalls als Delta und nur, wenn es sich ändert. Neue Umsätze werden vorne angefügt,
+  statt die ganze Umsatzliste neu zu schicken.
+- **Rangliste und Depot:** nur, wenn sie sich seit der letzten Sendung an diesen Client geändert haben.
+- **Anzeige-Rundung:** Marktstimmung, Branchenstimmung und Zinskurve werden auf vier Nachkommastellen gerundet. Sonst
+  zitterten sie in jedem Takt an der sechsten Stelle. Angezeigt werden höchstens zwei Stellen.
+- **Tab im Hintergrund:** Der Client meldet `document.visibilityState`. Im Hintergrund gibt es nur alle N Takte ein
+  Schlüsselbild, aber kein Orderbuch und keine Rangliste. Beim Zurückkehren schickt der Server sofort ein
+  Schlüsselbild.
+- **Statische Dateien:** Skripte, Stile, HTML und SVG werden beim ersten Abruf einmal mit Brotli bzw. gzip gepackt
+  und im Speicher gehalten (`server/src/staticzip.js`), mit ETag und 304. Die Cache-Regel bleibt `no-cache`: Nach
+  einem Update laden alle Clients sofort die neuen Dateien.
+
+Einstellungen im Admin-Menü, Gruppe **Netz**:
+
+| Einstellung | Standard | Bedeutung |
+|---|---|---|
+| `netDelta` | an | Delta-Takt für Clients, die es können (`NET_DELTA=off` schaltet ihn ab) |
+| `netKeyEvery` | 300 | zusätzlich alle … Takte ein Schlüsselbild an alle (0 = nur bei Bedarf) |
+| `netBgEvery` | 30 | Tab im Hintergrund: Marktdaten nur alle … Takte (0 = wie im Vordergrund) |
+| `netDeflate` | 0 (aus) | WebSocket-Kompression für Nachrichten ab … Bytes; wirkt nach einem Neustart |
+
+`/metrics` zählt gesendete Schlüsselbilder, Deltas und ausgelassene Nachrichten (`wibosim_net_sent_total`) und zeigt
+die Größe des letzten Schlüsselbilds und Deltas (`wibosim_net_frame_bytes`) sowie den JS-Heap
+(`wibosim_heap_used_bytes`, `wibosim_heap_limit_bytes`).
+
+### Messung vorher/nachher
+
+Gleicher Messrechner wie oben, Turbo mit 1 s Takt, frische Welt, 120 s Messzeit (CPU- und Taktwerte aus zwei
+abwechselnden Läufen mit je 90 s, weil der Rechner zeitweise stark ausgelastet war). Der Lasttest misst jetzt auch
+die Bytes je Nachrichtentyp und auf der Leitung. Er verhält sich wie der Browser: Er handelt den Delta-Takt aus,
+setzt die Deltas zusammen und fordert bei einer Lücke ein Schlüsselbild an. Mit `--no-delta` verhält er sich wie ein
+alter Client, mit `--hidden 0.3` liegt ein Drittel der Tabs im Hintergrund, mit `--server-env NET_DEFLATE=1024`
+läuft der Server mit Kompression.
+
+Korrektur: Bisher zählte der Lasttest auch Daten, die nach dem Ende der Messung ankamen. Die alten Werte von 54–56 kB/s
+lagen deshalb um etwa 10 % zu hoch. Richtig sind etwa 50 kB/s.
+
+| 50 Spieler + 10 Gäste | vorher (0.53.2) | nachher |
+|---|---|---|
+| Datenmenge je Client | 50 kB/s | **9,3 kB/s** (−82 %) |
+| Datenmenge gesamt | 3,0 MB/s | **0,56 MB/s** |
+| davon Marktdaten | 44 kB/s (45 kB je Takt) | 6,2 kB/s (6,4 kB je Takt) |
+| davon Orderbuch | 3,4 kB/s | 0,65 kB/s |
+| mit einem Drittel der Tabs im Hintergrund | – | 7,0 kB/s |
+| Taktdauer Mittel / p95 | 11 / ≈ 24 ms | 13–15 / ≈ 25–38 ms |
+| CPU Server (Mittel) | 3–4 % | 4 % |
+| RSS Spitze / JS-Heap | 252 MB / – | 248 MB / 70 MB |
+
+Mit 30 Spielern sank die Datenmenge von 50 auf 9,3 kB/s je Client, gesamt von 1,8 auf 0,33 MB/s.
+
+Der Delta-Takt kostet je Takt etwa 2–4 ms zusätzlich (Kodieren, Vergleich mit dem vorigen Stand). Über Loopback
+kostet das Senden kaum CPU. Über ein echtes Netz spart der Pi dagegen das Verschicken von rund 2,5 MB/s.
+
+**WebSocket-Kompression** (permessage-deflate, Stufe 1, gemessen vor dem Orderbuch-Delta):
+
+| 50 Spieler | ohne | mit (ab 1 kB) |
+|---|---|---|
+| Delta-Client: Leitung je Client | 11,8 kB/s | 3,7 kB/s |
+| alter Client: Leitung je Client | 49,5 kB/s | 11,6 kB/s |
+| CPU Server (Mittel) | 3 % | 6–7 % |
+| RSS Spitze | 251 MB | 321 MB |
+
+Jede Verbindung hat einen eigenen Kompressor. CPU und Speicher wachsen deshalb mit der Zahl der Clients, und eine
+gemeinsam kodierte Nachricht wird für jeden Client einzeln gepackt. Mit 321 MB liegt der Speicher nahe am Limit von
+384 MB. Deshalb ist die Kompression standardmäßig **aus**. Sinnvoll ist sie nur bei knapper Leitung, etwa beim Spielen
+über einen DSL-Upload, und dann mit höherem `mem_limit`.
+
+**Start der Seite** (iPhone-Größe, „langsames 4G“ mit 1,6 Mbit/s und 150 ms Latenz, CPU 4-fach gedrosselt, ohne Cache,
+Median aus drei Läufen):
+
+| | vorher | nachher |
+|---|---|---|
+| übertragenes JavaScript | 1175 kB | 432 kB |
+| übertragenes CSS | 316 kB | 58 kB |
+| erste Anzeige (First Contentful Paint) | 6,3 s | 1,0 s |
+| Kursliste sichtbar | 9,7 s | 5,3 s |
+
+### Raspberry Pi (Schätzung, Hybrid mit 2 s Takt, 50 Spieler + 10 Gäste)
+
+- **Netz:** etwa 4,5 kB/s je Client, gesamt etwa 0,3 MB/s statt 1,4 MB/s. Tabs im Hintergrund brauchen noch weniger.
+- **Takt:** etwa 10–15 ms mehr für das Kodieren, also im Mittel etwa 55–60 ms von 2000 ms. Dafür entfällt das
+  Verschicken von rund 1,2 MB/s über die Netzwerkkarte.
+- **Speicher:** unverändert etwa 250 MB RSS, davon etwa 70 MB JS-Heap. `docker-compose.yml` setzt jetzt
+  `NODE_OPTIONS=--max-old-space-size=192`. So räumt der Garbage Collector auf, bevor der Container an das Limit von
+  384 MB stößt. Ändern lässt sich das mit `WIBOSIM_NODE_OPTIONS` in `.env`.
+- **Datenbank:** Sie schreibt schon inkrementell, also nur geänderte Spieler und Orders, eine Transaktion je Takt,
+  Meta-Daten höchstens einmal je Minute oder bei Änderung. WAL mit `synchronous = NORMAL` und automatischem
+  Checkpoint alle 1000 Seiten (≈ 4 MB). Neu ist `journal_size_limit` mit 16 MB: Nach großen Transaktionen
+  (Tagesabschluss, Datenpflege) schrumpft die WAL-Datei beim nächsten Checkpoint wieder.
+

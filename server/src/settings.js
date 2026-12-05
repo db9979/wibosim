@@ -310,6 +310,11 @@ const GAME_SCHEMA = {
   mktBondReissue:     [0.6, { group: 'Märkte', label: 'Nach der Fälligkeit: Wahrscheinlichkeit, dass der Emittent eine neue Anleihe begibt', unit: 'Anteil', min: 0, max: 1 }],
   mktBondDebtShare:   [0.1, { group: 'Märkte', label: 'Bei Übernahmen auf Kredit: Anteil der neuen Schulden, der als handelbare Anleihe begeben wird (0 = nie)', unit: 'Anteil', min: 0, max: 0.5 }],
   mktWheatEvents:     [4, { group: 'Märkte', label: 'Weizen: Wetter- und Weltmarktereignisse je Spieljahr (Erntebericht kommt immer)', unit: 'je Jahr', min: 0, max: 12 }],
+  // Team Netz (netdelta.js): Datenmenge je Client – Delta-Takt, Schlüsselbilder, Tabs im Hintergrund, Kompression
+  netDelta:           [process.env.NET_DELTA !== 'off', { group: 'Netz', label: 'Delta-Takt: Clients, die es können, bekommen je Takt nur die geänderten Marktdaten (sonst die volle Kursliste)' }],
+  netKeyEvery:        [num('NET_KEY_EVERY', 300), { group: 'Netz', label: 'Delta-Takt: zur Sicherheit volle Kursliste (Schlüsselbild) an alle alle … Takte (0 = nur bei Verbindung, Lücke oder Anforderung)', unit: 'Takte', min: 0, max: 100_000 }],
+  netBgEvery:         [num('NET_BG_EVERY', 30), { group: 'Netz', label: 'Tab im Hintergrund: Marktdaten nur alle … Takte, ohne Orderbuch und Rangliste (0 = wie im Vordergrund)', unit: 'Takte', min: 0, max: 1000 }],
+  netDeflate:         [num('NET_DEFLATE', 0), { group: 'Netz', label: 'WebSocket-Kompression (permessage-deflate) für Nachrichten ab … Bytes (0 = aus; kostet CPU, wirkt nach Neustart)', unit: 'Bytes', min: 0, max: 1_000_000 }],
 };
 
 const NEWS_SCHEMA = {

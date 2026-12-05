@@ -2,6 +2,7 @@
 // Spieltakt, Nachrichtenabruf, Gesundheitsprüfung und Prometheus-Metriken.
 import path from 'node:path';
 import http from 'node:http';
+import { getHeapStatistics } from 'node:v8';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { WebSocketServer } from 'ws';
@@ -43,11 +44,15 @@ import { OpsDesk, collectFacts } from './opsdesk.js';
 import { styleView, KI_STYLE_FUNCS } from './kistyle.js';
 import { myTrades } from './tradeoverlay.js';
 import { installData } from './dataroutes.js';
+import { MarketFeed, BookFeed } from './netdelta.js';
+import { staticZip } from './staticzip.js';
+import { MK_PROTO } from '../public/js/mkdelta.js';
 
 const PORT = Number(process.env.PORT ?? 8086);
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 const startedAt = Date.now();
+const heapLimit = getHeapStatistics().heap_size_limit;   // Obergrenze des JS-Heaps (NODE_OPTIONS=--max-old-space-size, docker-compose.yml)
 
 // ------------------------------------------------------------ Zustand
 const store = new Store(DATA_DIR);
@@ -58,10 +63,11 @@ const clients = new Map();
 const metrics = { wsMessages: 0, wsRejected: 0, httpRequests: 0, tickMs: 0, ticks: 0, tickErrors: 0 };
 
 const sendRaw = (ws, str, essential = true) => {
-  if (ws.readyState !== 1) return;
-  if (!essential && ws.bufferedAmount > 1_000_000) return;  // langsamer Client: Marktdaten auslassen
+  if (ws.readyState !== 1) return false;
+  if (!essential && ws.bufferedAmount > 1_000_000) return false;  // langsamer Client: Marktdaten auslassen
   // Buffer: einmal kodierte Takt-Nachricht für alle Clients, als Textnachricht gesendet (spart je Client das Kodieren)
   if (typeof str === 'string') ws.send(str); else ws.send(str, { binary: false });
+  return true;
 };
 const send = (ws, msg, essential = true) => sendRaw(ws, JSON.stringify(msg), essential);
 const broadcast = (msg) => { const s = JSON.stringify(msg); for (const ws of clients.keys()) sendRaw(ws, s); };
@@ -175,6 +181,69 @@ function portfolioMsg(p) {
   return { type: 'portfolio', portfolio: game.portfolio(p), battlePortfolio: bacc ? game.portfolio(bacc) : null, battle: battleFor(p.id), fundPortfolio: game.clubs.fundPortfolioFor(p.id) };
 }
 
+// ------------------------------------------------------------ Netz (Team Netz): Delta-Takt, Hintergrund-Tabs, nur Änderungen
+const mkFeed = new MarketFeed();
+const netStats = { key: 0, delta: 0, skipped: 0, bookSkipped: 0, lbSkipped: 0, pfSkipped: 0 };
+/** Einstellungen eines Takts: Schlüsselbild für alle (alle netKeyEvery Takte), Hintergrund-Takt */
+function netTick(seq) {
+  const g = settings.game;
+  const keyAll = g.netKeyEvery > 0 && seq % g.netKeyEvery === 0;
+  const bgSend = !(g.netBgEvery > 0) || seq % g.netBgEvery === 0;
+  return {
+    keyAll,
+    skipHidden: (c) => { if (!c.hidden || bgSend) return false; c.needKey = true; netStats.skipped++; return true; },
+  };
+}
+/** Marktdaten an einen Client: Delta, wenn ausgehandelt und lückenlos; sonst Schlüsselbild (= volle Liste) */
+function sendMarket(ws, c, net) {
+  const useDelta = c.mkv >= MK_PROTO && settings.game.netDelta && !c.needKey && !net.keyAll && !c.hidden && mkFeed.deltaBuf;
+  if (useDelta) {
+    if (sendRaw(ws, mkFeed.deltaBuf, false)) netStats.delta++;
+    else c.needKey = true;                                 // ausgelassen → Lücke → nächstes Mal Schlüsselbild
+    return;
+  }
+  if (sendRaw(ws, mkFeed.key, false)) { c.needKey = false; netStats.key++; }
+}
+/**
+ * Orderbuch: je Wert ein Delta-Kodierer (BookFeed). Der Server weiß je Client, welchen Stand (Wert, seq) er hat:
+ * unverändert → nichts, genau ein Schritt weiter → Delta (wenn ausgehandelt), sonst Schlüsselbild (= volle Nachricht).
+ */
+const bookFeeds = new Map();
+function sendBook(ws, c, f) {
+  const sym = f.symbol;
+  if (c.bkSym === sym && c.bkSeq === f.seq) { netStats.bookSkipped++; return; }
+  const useDelta = c.mkv >= MK_PROTO && settings.game.netDelta && c.bkSym === sym && c.bkSeq === f.seq - 1 && f.deltaBuf;
+  const ok = sendRaw(ws, useDelta ? f.deltaBuf : f.key, false);
+  if (ok) { c.bkSym = sym; c.bkSeq = f.seq; } else c.bkSeq = null;   // ausgelassen → nächstes Mal Schlüsselbild
+}
+/** Depot nur, wenn es sich seit der letzten Sendung an diesen Client geändert hat */
+function sendPortfolio(ws, c, p) {
+  const s = JSON.stringify(portfolioMsg(p));
+  if (s === c.pfSent) { netStats.pfSkipped++; return; }
+  if (sendRaw(ws, s, false)) c.pfSent = s;
+}
+/** Rangliste kodieren; unverändert → dieselbe Zeichenkette wie zuvor (der Vergleich je Client ist dann ein ===) */
+let lbLast = null, lbLastStr = '';
+function netLeaderboard() {
+  const s = JSON.stringify({ type: 'leaderboard', leaderboard: game.prog.leaderboard() });
+  if (lbLastStr !== s) { lbLastStr = s; lbLast = Buffer.from(s); } else netStats.lbSkipped++;
+  return lbLast;
+}
+/** „net“-Nachricht des Clients: Fähigkeiten (Delta-Takt), Sichtbarkeit, Schlüsselbild anfordern */
+function netHello(ws, c, m) {
+  if (Number.isInteger(m.v)) c.mkv = Math.min(m.v, MK_PROTO);
+  if (m.bookKey === true || m.v !== undefined) c.bkSeq = null;           // Orderbuch: nächstes Mal Schlüsselbild
+  const wasHidden = !!c.hidden;
+  if (typeof m.hidden === 'boolean') c.hidden = m.hidden;
+  // gleich ein Schlüsselbild schicken: beim Aushandeln, auf Anforderung (Lücke) und beim Zurückkehren in den Vordergrund
+  if (c.mkv >= MK_PROTO && (m.key === true || m.v !== undefined || (wasHidden && !c.hidden))) {
+    c.needKey = true;
+    if (mkFeed.json && sendRaw(ws, mkFeed.key)) { c.needKey = false; netStats.key++; }
+    if (wasHidden && !c.hidden && lbLast && c.lbSent !== lbLast && sendRaw(ws, lbLast)) c.lbSent = lbLast;
+  }
+  return { v: c.mkv ?? 1, delta: !!settings.game.netDelta };
+}
+
 /** Takt-Dauern als Prometheus-Histogramm (kumulativ): der Lasttest (scripts/loadtest.mjs) bildet daraus Differenzen */
 const SYS_TICK_LE = [10, 25, 50, 100, 250, 500, 1000, 2500];
 const sysTick = { le: new Array(SYS_TICK_LE.length).fill(0), sum: 0, max: 0 };
@@ -183,24 +252,29 @@ const sysTick = { le: new Array(SYS_TICK_LE.length).fill(0), sum: 0, max: 0 };
   try {
     game.tick();
     // Marktdaten für alle Clients (die Liste der Einzelumsätze schickt der Client nicht mehr mit: kein Abnehmer, bei 60 Aktien ~20 KB je Takt)
-    const marketStr = Buffer.from(JSON.stringify({ type: 'market', market: game.marketView() }));
+    // Delta-Takt (netdelta.js): einmal kodiert; ausgehandelte Clients bekommen nur Änderungen, alte die volle Liste
+    mkFeed.next(game.marketView());
     game.ex.pendingTrades.length = 0;
     const books = new Map();
-    const bookStr = (sym) => {
+    const bookFeed = (sym) => {
       if (!books.has(sym)) {
         const s = game.stocks.get(sym);
-        books.set(sym, Buffer.from(JSON.stringify({ type: 'book', symbol: sym, depth: s.book.depth(12), tape: s.tape.slice(0, 25), candle: s.candles[s.candles.length - 1] ?? null, indicative: s.indicative, status: game.ex.status(s) })));
+        let f = bookFeeds.get(sym);
+        if (!f) { f = new BookFeed(sym); f.symbol = sym; bookFeeds.set(sym, f); }
+        books.set(sym, f.next({ depth: s.book.depth(12), tape: s.tape.slice(0, 25), candle: s.candles[s.candles.length - 1] ?? null, indicative: s.indicative, status: game.ex.status(s) }));
       }
       return books.get(sym);
     };
     const changed = new Set(game.drainChanged());
-    const lbStr = game.tickCount % 5 === 0 ? Buffer.from(JSON.stringify({ type: 'leaderboard', leaderboard: game.prog.leaderboard() })) : null;
+    const lbStr = game.tickCount % 5 === 0 ? netLeaderboard() : null;
+    const net = netTick(mkFeed.seq);
     for (const [ws, c] of clients) {
-      sendRaw(ws, marketStr, false);
-      if (c.symbol) sendRaw(ws, bookStr(c.symbol), false);
+      const bg = net.skipHidden(c);                        // Tab im Hintergrund: nur selten Marktdaten
+      if (!bg) sendMarket(ws, c, net);
+      if (c.symbol && !c.hidden) sendBook(ws, c, bookFeed(c.symbol));
       const p = c.playerId && game.players.get(c.playerId);
-      if (p && (changed.has(p.id) || game.tickCount % 3 === 0)) send(ws, portfolioMsg(p), false);
-      if (lbStr) sendRaw(ws, lbStr, false);
+      if (p && (changed.has(p.id) || (game.tickCount % 3 === 0 && !c.hidden))) sendPortfolio(ws, c, p);
+      if (lbStr && !c.hidden && c.lbSent !== lbStr) { if (sendRaw(ws, lbStr, false)) c.lbSent = lbStr; }
     }
     // „Mein Tag“: nur für angemeldete Spieler mit geändertem Stand (Hash je Spieler). Geprüft werden berührte Spieler
     // (Aktion, Benachrichtigung, Depot) in jedem Takt und alle übrigen etwa alle fünf Takte (Fristen, neue Abstimmungen).
@@ -272,6 +346,7 @@ READ_ONLY.add('popAskLast');     // letztes Ergebnis von „Frag das Volk“ (po
 for (const a of EXP_READ) READ_ONLY.add(a);   // Saisonziele, eigene Leserbriefe (experience.js)
 READ_ONLY.add('myTrades');       // eigene Trades im Kurschart (tradeoverlay.js)
 READ_ONLY.add('unlView');        // Freischaltungen (unlocks.js)
+READ_ONLY.add('net');            // Delta-Takt/Sichtbarkeit (Team Netz)
 /** Während der Wartung (Neuaufsetzen der Börse) erlaubt: nur lesen, dazu An-/Abmelden und Prüfungen der Bot-Erkennung */
 const MAINT_OK = new Set(['clientEnv', 'humanCheck', 'read', 'todoHide', 'todoUnhide']);
 const maintBlocked = (name) => !!game.maintenance && !READ_ONLY.has(name) && !MAINT_OK.has(name);
@@ -426,6 +501,7 @@ const jsonBug = express.json({ limit: '4mb' });   // Fehlerberichte mit Screensh
 app.use((req, res, next) => (req.path === '/api/bugreport' && req.method === 'POST' ? jsonBug : jsonSmall)(req, res, next));
 app.use('/api', (req, res, next) => (badKeys(req.body) ? res.status(400).json({ error: 'Ungültige Anfrage' }) : next()));
 // Kein langes Zwischenspeichern: nach einem Update sollen alle Clients sofort die neuen Dateien bekommen (ETag spart die Übertragung)
+app.use(staticZip(PUBLIC));   // Brotli/gzip, einmal gepackt und zwischengespeichert (Team Netz, staticzip.js)
 app.use(express.static(PUBLIC, { maxAge: 0, setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') }));
 
 // Ratenbegrenzung je IP (Fenster) – Maps werden regelmäßig aufgeräumt
@@ -485,7 +561,10 @@ function sysTickLines() {
     ...SYS_TICK_LE.map((le, i) => `wibosim_tick_duration_ms_bucket{le="${le}"} ${sysTick.le[i]}`),
     `wibosim_tick_duration_ms_bucket{le="+Inf"} ${metrics.ticks}`, `wibosim_tick_duration_ms_sum ${sysTick.sum.toFixed(1)}`, `wibosim_tick_duration_ms_count ${metrics.ticks}`,
     '# TYPE wibosim_tick_ms_max gauge', `wibosim_tick_ms_max ${sysTick.max.toFixed(2)}`,
-    '# TYPE wibosim_tick_target_ms gauge', `wibosim_tick_target_ms ${settings.game.tickMs}`];
+    '# TYPE wibosim_tick_target_ms gauge', `wibosim_tick_target_ms ${settings.game.tickMs}`,
+    // Delta-Takt (Team Netz): gesendete Schlüsselbilder/Deltas, ausgelassene Takte (Hintergrund), Größen des letzten Takts
+    '# TYPE wibosim_net_sent_total counter', ...['key', 'delta', 'skipped', 'bookSkipped', 'lbSkipped', 'pfSkipped'].map((k) => `wibosim_net_sent_total{kind="${k}"} ${netStats[k]}`),
+    '# TYPE wibosim_net_frame_bytes gauge', `wibosim_net_frame_bytes{kind="key"} ${mkFeed.stats.keyBytes}`, `wibosim_net_frame_bytes{kind="delta"} ${mkFeed.stats.deltaBytes}`];
 }
 app.get('/metrics', (req, res) => {
   const mem = process.memoryUsage();
@@ -501,6 +580,8 @@ app.get('/metrics', (req, res) => {
     '# TYPE wibosim_ws_rejected_total counter', `wibosim_ws_rejected_total ${metrics.wsRejected}`,
     '# TYPE wibosim_http_requests_total counter', `wibosim_http_requests_total ${metrics.httpRequests}`,
     '# TYPE wibosim_rss_bytes gauge', `wibosim_rss_bytes ${mem.rss}`,
+    '# TYPE wibosim_heap_used_bytes gauge', `wibosim_heap_used_bytes ${mem.heapUsed}`,
+    '# TYPE wibosim_heap_limit_bytes gauge', `wibosim_heap_limit_bytes ${heapLimit}`,
     '# TYPE wibosim_day gauge', `wibosim_day ${game.day}`,
     '# TYPE wibosim_index gauge', `wibosim_index ${game.index().value.toFixed(2)}`,
   ];
@@ -895,6 +976,9 @@ function wsAdmit(req, ip) {
 }
 const wss = new WebSocketServer({
   server, path: '/ws', maxPayload: 16 * 1024,
+  // Kompression (Team Netz, Einstellung netDeflate, wirkt nach Neustart): kostet je Client CPU, weil jede Verbindung
+  // ihren eigenen Kompressor hat – auf dem Pi nur, wenn die Leitung knapp ist (Messwerte in docs/BETRIEB.md)
+  perMessageDeflate: settings.game.netDeflate > 0 ? { threshold: settings.game.netDeflate, zlibDeflateOptions: { level: 1, memLevel: 8 }, serverMaxWindowBits: 13, concurrencyLimit: 4 } : false,
   verifyClient: ({ origin, req }, cb) => {
     let ok = !origin;                                           // ohne Origin: Nicht-Browser-Clients
     if (origin) {
@@ -993,6 +1077,7 @@ wss.on('connection', (ws, req) => {
           const s = game.stocks.get(m.symbol);
           return reply(true, { symbol: m.symbol, candles: s.candles, depth: s.book.depth(12), tape: s.tape.slice(0, 25) });
         }
+        case 'net': return reply(true, netHello(ws, c, m));
         case 'spectate': {
           const battle = game.bat.spectate(p?.id ?? `anon:${ip}`, m.battleId ?? null);
           c.spectate = m.battleId ?? null;

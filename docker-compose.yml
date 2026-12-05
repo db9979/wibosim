@@ -22,6 +22,9 @@ services:
     environment:
       TZ: Europe/Berlin
       BASE_URL: ${BASE_URL:-http://192.168.178.21:8086}
+      # JS-Heap passend zu mem_limit (Lasttest mit 50 Spielern: Heap ≈ 75 MB, RSS ≈ 250 MB, siehe docs/BETRIEB.md):
+      # der Garbage Collector räumt rechtzeitig auf, statt dass der Container an der Speichergrenze beendet wird
+      NODE_OPTIONS: ${WIBOSIM_NODE_OPTIONS:---max-old-space-size=192}
     stop_grace_period: 20s
     # Gesundheitsprüfung (Team Wache): /healthz antwortet 503, wenn der Spieltakt steht. „docker ps“ zeigt dann
     # „unhealthy“; ein externer Wächter (Cron auf Pi/NAS, siehe docs/BETRIEB.md) kann melden bzw. neu starten.

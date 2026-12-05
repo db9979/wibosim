@@ -9,6 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 const SCHEMA = `
   PRAGMA journal_mode = WAL;
   PRAGMA synchronous = NORMAL;
+  PRAGMA journal_size_limit = 16777216; -- WAL-Datei nach einem Checkpoint auf höchstens 16 MB kürzen (wächst sonst nach großen Transaktionen nie zurück)
   CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS players (id TEXT PRIMARY KEY, name TEXT NOT NULL, data TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS accounts (id TEXT PRIMARY KEY, owner TEXT NOT NULL, data TEXT NOT NULL);

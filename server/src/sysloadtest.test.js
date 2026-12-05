@@ -59,7 +59,8 @@ test('Lasttest: kurzer echter Lauf gegen einen eigenen Server', { timeout: 90_00
   assert.ok(r.tick.serverMs?.count >= 2, 'Takt-Histogramm aus /metrics');
   assert.equal(r.tickMs, 1000);
   assert.ok(r.bytesPerClientSec > 1000);
-  assert.ok(r.push.market?.n > 0);
+  assert.ok(r.push.market?.n > 0 || r.push.mkd?.n > 0, 'Marktdaten (volle Liste oder Delta-Takt)');
+  assert.equal(r.gaps, 0, 'Delta-Takt ohne Lücken');
   if (process.platform === 'linux') { assert.ok(r.cpu); assert.ok(r.mem.max > 0); }
   assert.ok(r.disk.after.total > 0);
   const text = formatReport(r);

@@ -214,7 +214,7 @@ const SET_CATS = [
   ['news', 'Nachrichten & KI', 'news', ['Nachrichten', 'KI-Auswertung', 'KI-Funktionen']],
   ['energy', 'Energiedaten', 'bolt', ['Energiedaten']],
   ['mail', 'E-Mail', 'mail', ['E-Mail']],
-  ['upkeep', 'Datenpflege', 'archive', ['Datenpflege', 'Sicherung außer Haus', 'Ausfall-Meldungen']],
+  ['upkeep', 'Datenpflege & Betrieb', 'archive', ['Datenpflege', 'Sicherung außer Haus', 'Ausfall-Meldungen', 'Netz']],
   ['privacy', 'Datenschutz & Statistik', 'lock', ['Datenschutz & Statistik', 'Umfrage am Saisonende']],
 ];
 let setCat = localStorage.getItem('wibo.admin.setCat') || 'time';

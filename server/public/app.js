@@ -3,6 +3,7 @@ import { art } from './js/art.js';
 import { celebrate, burstFrom, achMedal, SOBER_ACH } from './js/celebrate.js';
 import { S, sub, changed, loggedIn } from './js/state.js';
 import { api, connect, on, request, getToken, setToken, conn, reconnectNow } from './js/net.js';
+import { initNetSync } from './js/netsync.js';
 import { toast, openModal, closeAllModals, browserNotify, afterHistory } from './js/ui.js';
 import { initNavFit, navFitCurrent } from './js/navfit.js';
 import { esc, $, $$, num, int, eur, pct, chg, countdown, now, when, time, syncClock, store, setRivals, setText, patch } from './js/util.js';
@@ -367,7 +368,7 @@ function wire() {
     // Begrüßung nicht über einen offenen Dialog (z. B. Anmeldung) legen – sie kommt beim nächsten Besuch
     if (m.motd && store.get('motd') !== m.motd && !document.querySelector('.modal-bg')) { toast(m.motd, 'info', { title: 'Willkommen' }); store.set('motd', m.motd); }
   });
-  on('market', (m) => applyMarket(m.market));
+  initNetSync(applyMarket, (m) => tradeHooks.onBook(m));   // Markt und Orderbuch: Schlüsselbild + Deltas (netsync.js)
   on('phase', (m) => {
     const prev = S.market?.phase;
     S.market = { ...S.market, ...m.phase };
