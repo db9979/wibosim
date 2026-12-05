@@ -12,7 +12,7 @@
 //   node scripts/balance-years.mjs                        3 Spieljahre × 4 Seeds (~3 min auf 4 Kernen)
 //   node scripts/balance-years.mjs --years 2 --seeds 6 --jobs 4 --json out.json
 //   node scripts/balance-years.mjs --set '{"splitProb":0.1}'   Spieleinstellungen überschreiben
-// Ergebnisse: docs/BALANCING.md, Abschnitt 14.
+// Ergebnisse: docs/BALANCING.md, Abschnitte 14 und 15.
 import { fork } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -52,7 +52,7 @@ async function runJob(job) {
     timeMode: 'turbo', dayMs, tickMs: 1000, candleMs: 2000, volAuctionSec: 3,
     billVoteMin: dayMs / 60_000 / 1.4, seasonDays: (20 * dayMs) / DAY,
     // Standardwerte des laufenden Servers (NODE_ENV=test schaltet sie sonst ab)
-    spinoffEnabled: true, mergerEnabled: true, delistTakeover: true, delistInsolvencyProb: 0.15, splitProb: 0.3,
+    spinoffEnabled: true, mergerEnabled: true, delistTakeover: true, delistInsolvencyProb: 0.15, splitProb: 0.3, creditDefaultScale: 1, fundIdioSd: 0.15,
     rivalsLlm: false, rivalsChat: false, popLlm: false,
   });
   settings.news.simulatedEveryMin = hybridNewsMin > 0 ? (dayMs / 60_000) / (((24 * 60) / hybridNewsMin) * 1.4) : 0;
@@ -130,7 +130,7 @@ async function yearsJob(job, g, clock, { simulatedNews, settings, INDEX_SYMBOLS 
     if (ticks % 200 === 0) await new Promise((res) => setImmediate(res));   // Rivalen legen Konten asynchron an
     if (g.season.n !== nBefore || (!seasonStart && g.market.phase === 'continuous')) seasonStart = seasonSnap();
     if (g.market.phase === 'continuous') {
-      if (idxOpen === null) { idxOpen = g.index().value; for (const s of listedStocks()) opens[s.symbol] = s.last; }
+      if (idxOpen === null) { idxOpen = g.index().value; for (const s of listedStocks()) opens[s.symbol] = s.last * (s.splitF ?? 1); }
       idxLow = Math.min(idxLow, g.index().value);
       if (ticks % 5 === 0) for (const s of listedStocks()) {
         const b = s.book.bestBid(), a = s.book.bestAsk();
@@ -138,7 +138,9 @@ async function yearsJob(job, g, clock, { simulatedNews, settings, INDEX_SYMBOLS 
       }
     }
     if (g.day !== lastDay) {
-      // neuer Handelstag: prevClose = Schluss von gestern (dividenden- und splitbereinigt)
+      // neuer Handelstag: prevClose = Schluss von gestern (dividenden- und splitbereinigt). Eröffnung und Schluss werden mit
+      // dem kumulierten Splitfaktor (s.splitF) auf die Startaktien umgerechnet – sonst erschiene eine Zusammenlegung 1:10
+      // als Kurssprung um +900 % (Strategien, Tagesbewegung)
       lastDay = g.day;
       if (idxOpen === null) continue;
       const m = g.macro;
@@ -146,12 +148,13 @@ async function yearsJob(job, g, clock, { simulatedNews, settings, INDEX_SYMBOLS 
       for (const s of g.stocks.values()) {
         if (s.kind !== 'stock') continue;
         if (s.delisted && s.delisted.day < g.day - 1) continue;
-        px[s.symbol] = { o: opens[s.symbol] ?? null, c: s.delisted ? s.delisted.price : s.prevClose, seg: seg(s), vol: s.vol, del: s.delisted ? s.delisted.reason : null, w10: INDEX_SYMBOLS.has(s.symbol) };
+        px[s.symbol] = { o: opens[s.symbol] ?? null, c: (s.delisted ? s.delisted.price : s.prevClose) * (s.splitF ?? 1), seg: seg(s), vol: s.vol, del: s.delisted ? s.delisted.reason : null, w10: INDEX_SYMBOLS.has(s.symbol) };
       }
       const L = listedStocks();
       for (const s of L) volEur[seg(s)].push((s.turnoverAvg ?? 0));
       days.push({
         day: g.day - 1, idx: g.index().value, idxOpen, idxLow, nListed: L.length,
+        notch: mean(L.map((s) => s.fund?.cr?.n).filter((n) => Number.isFinite(n) && n < 21)), hy: L.filter((s) => (s.fund?.cr?.n ?? 0) >= 10).length, bLow: L.filter((s) => (s.fund?.cr?.n ?? 0) >= 13).length,
         penny: L.filter((s) => s.prevClose < 5).length, sub1: L.filter((s) => s.prevClose < 1).length, over400: L.filter((s) => s.prevClose > cfg.splitThreshold).length,
         rate: m.rate, infl: m.inflation, u: m.unemployment, gdp: m.gdp, px,
       });
@@ -269,7 +272,7 @@ function analyse(r) {
     seed: r.seed, years: years.length, idxYears, stockYears, strat, extremes,
     ev: Object.fromEntries(['ipo', 'split', 'reverse', 'spinoff', 'merger', 'mergerAnn', 'mergerFail', 'offer', 'takeoverDone', 'takeoverFail', 'capInc', 'buyback', 'ratingUp', 'ratingDown', 'default'].map((k) => [k, evYear(k)])),
     delist: Object.fromEntries(['insolvency', 'takeover', 'merger', 'admin'].map((k) => [k, evYear('delist', k)])),
-    listed: years.map((Y) => ({ start: Y[0].nListed, end: Y.at(-1).nListed, min: Math.min(...Y.map((d) => d.nListed)), max: Math.max(...Y.map((d) => d.nListed)), penny: mean(Y.map((d) => d.penny)), sub1: mean(Y.map((d) => d.sub1)), over400: mean(Y.map((d) => d.over400)) })),
+    listed: years.map((Y) => ({ start: Y[0].nListed, end: Y.at(-1).nListed, min: Math.min(...Y.map((d) => d.nListed)), max: Math.max(...Y.map((d) => d.nListed)), penny: mean(Y.map((d) => d.penny)), notch: Y.at(-1).notch, hy: Y.at(-1).hy, bLow: Y.at(-1).bLow, notch0: D[0].notch, sub1: mean(Y.map((d) => d.sub1)), over400: mean(Y.map((d) => d.over400)) })),
     macro: years.map((Y) => ({ rate: [Math.min(...Y.map((d) => d.rate)), Math.max(...Y.map((d) => d.rate))], infl: [Math.min(...Y.map((d) => d.infl)), Math.max(...Y.map((d) => d.infl))], u: [Math.min(...Y.map((d) => d.u)), Math.max(...Y.map((d) => d.u))], gdp: [Math.min(...Y.map((d) => d.gdp)), Math.max(...Y.map((d) => d.gdp))] })),
     rivals: r.rivalSeason, spreads: r.spreads, volEur: r.volEur, splitsAt: r.ev.filter((e) => e.kind === 'split' || e.kind === 'reverse').map((e) => `${e.kind === 'split' ? 'S' : 'Z'} ${e.sub}`),
     dailyAbsP99: quant(dailyAbs, 0.99), dailyAbsMax: Math.max(...dailyAbs),
@@ -299,6 +302,10 @@ function report(all, A) {
   console.log('\nGelistete Aktien (Jahresende je Lauf):');
   for (const r of all) console.log(`  Seed ${r.seed}: ${r.listed.map((l) => `${l.end} (${l.min}–${l.max})`).join(' → ')}   Pennystocks <5 € Ø ${r.listed.map((l) => f(l.penny, 1)).join('/')}, <1 € Ø ${r.listed.map((l) => f(l.sub1, 1)).join('/')}, >Split-Schwelle Ø ${r.listed.map((l) => f(l.over400, 1)).join('/')}`);
   console.log(`  Splits/Zusammenlegungen: ${all.map((r) => r.splitsAt.join(', ') || '–').join(' | ')}`);
+  console.log('\nRatings (Ø Note 0 = AAA … 20 = C, Start → Jahresende; Hochzins ≥ BB+ / ≥ B+ am Jahresende):');
+  for (const r of all) console.log(`  Seed ${r.seed}: ${f(r.listed[0].notch0, 2)} → ${r.listed.map((l) => f(l.notch, 2)).join(' → ')}   Hochzins ${r.listed.map((l) => `${l.hy}/${l.bLow}`).join(' → ')}`);
+  const dN = all.flatMap((r) => r.listed.map((l, i) => l.notch - (i ? r.listed[i - 1].notch : r.listed[0].notch0)));
+  console.log(`  Änderung der Ø-Note je Jahr: Ø ${f(mean(dN), 2)}  (${f(Math.min(...dN), 2)} … ${f(Math.max(...dN), 2)})`);
   console.log('\nMakro je Spieljahr (Spanne über alle Läufe):');
   const mm = all.flatMap((r) => r.macro);
   for (const k of ['rate', 'infl', 'u', 'gdp']) console.log(`  ${k.padEnd(5)} ${f(Math.min(...mm.map((x) => x[k][0])), 2)} … ${f(Math.max(...mm.map((x) => x[k][1])), 2)}  (Median Jahresmax ${f(quant(mm.map((x) => x[k][1]), 0.5), 2)}, Jahresmin ${f(quant(mm.map((x) => x[k][0]), 0.5), 2)})`);

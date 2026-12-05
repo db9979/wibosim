@@ -1,7 +1,8 @@
 // Aktiensplit und Zusammenlegung (Reverse Split).
 //
-// Regel: Schließt eine Aktie mehrere Handelstage in Folge über der Schwelle (cfg.splitThreshold, z. B. 400 €), kann das
-// Unternehmen einen Split ankündigen (Wahrscheinlichkeit cfg.splitProb je Handelstag, sobald die Bedingung erfüllt ist).
+// Regel: Schließt eine Aktie mehrere Handelstage in Folge über der Schwelle (cfg.splitThreshold, z. B. 400 €) – oder hat
+// sich ihr Kurs seit dem Börsengang bzw. dem letzten Split um cfg.splitRunUp vervielfacht und liegt über cfg.splitMinPrice –,
+// kann das Unternehmen einen Split ankündigen (Wahrscheinlichkeit cfg.splitProb je Handelstag, sobald die Bedingung erfüllt ist).
 // Verhältnis passend zur Höhe (2:1, 3:1, 4:1, 5:1, 10:1 – Ziel: ein „runder“ Kurs um ein Viertel der Schwelle).
 // Pennystocks (Schluss mehrere Tage unter cfg.reverseSplitBelow) legen ihre Aktien zusammen (1:5, 1:10, 1:20).
 // Wirksam wird die Maßnahme cfg.splitLeadDays Handelstage später zum Beginn eines Handelstags (Vorbörse, kein Handel).
@@ -39,6 +40,13 @@ export function splitRatioFor(price, threshold = 400) {
   for (const n of SPLIT_RATIOS) if (Math.abs(Math.log(price / n / target)) < Math.abs(Math.log(price / best / target))) best = n;
   return best;
 }
+/** Verhältnis für einen Split nach einem starken Kursanstieg: Kurs danach möglichst nah am Bezugskurs (mindestens 2:1) */
+export function runUpRatioFor(price, ref) {
+  let best = SPLIT_RATIOS[0];
+  if (!(ref > 0)) return best;
+  for (const n of SPLIT_RATIOS) if (Math.abs(Math.log(price / n / ref)) < Math.abs(Math.log(price / best / ref))) best = n;
+  return best;
+}
 /** Verhältnis für eine Zusammenlegung: Kurs danach etwa 10 € */
 export function reverseRatioFor(price) {
   let best = REVERSE_RATIOS[0];
@@ -63,7 +71,7 @@ export class Splits {
     this.st = { pending: [], history: [], watch: {}, ...(saved ?? {}) };
   }
   get cfg() { return this.g.cfg; }
-  snapshot() { return { pending: this.st.pending, history: this.st.history.slice(0, 60), watch: this.st.watch }; }
+  snapshot() { return { pending: this.st.pending, history: this.st.history.slice(0, 60), watch: this.st.watch, ref: this.st.ref ?? {} }; }
 
   pendingOf(sym) { return this.st.pending.find((x) => x.symbol === sym) ?? null; }
 
@@ -98,7 +106,11 @@ export class Splits {
     for (const s of g.listed()) {
       if (s.kind !== 'stock' || s.allDay) continue;
       const px = s.close ?? s.last;
-      const hi = (cfg.splitThreshold ?? 0) > 0 && px > cfg.splitThreshold;
+      const ref = this.refPrice(s, px);
+      const abs = (cfg.splitThreshold ?? 0) > 0 && px > cfg.splitThreshold;
+      // Kurs hat sich seit dem Börsengang bzw. dem letzten Split vervielfacht (und ist nicht mehr klein)
+      const run = (cfg.splitRunUp ?? 0) > 1 && px >= (cfg.splitMinPrice ?? 0) && px >= cfg.splitRunUp * ref;
+      const hi = abs || run;
       const lo = (cfg.reverseSplitBelow ?? 0) > 0 && px > 0 && px < cfg.reverseSplitBelow;
       const w = this.st.watch[s.symbol] ?? 0;
       const next = hi ? Math.max(1, w + 1) : lo ? Math.min(-1, w - 1) : 0;
@@ -106,10 +118,22 @@ export class Splits {
       if (Math.abs(next) < need || !this.#eligible(s)) continue;
       if (Math.random() >= (cfg.splitProb ?? 0)) continue;
       try {
-        if (next > 0) this.announce(s, { num: splitRatioFor(px, cfg.splitThreshold), den: 1 });
+        if (next > 0) this.announce(s, { num: abs ? splitRatioFor(px, cfg.splitThreshold) : runUpRatioFor(px, ref), den: 1 });
         else this.announce(s, { num: 1, den: reverseRatioFor(px) });
       } catch (e) { console.warn('[split]', e.message); }
     }
+  }
+
+  /**
+   * Bezugskurs für die Regel „Kurs vervielfacht“: Kurs beim ersten Schluss (Start, Börsengang) bzw. direkt nach dem letzten
+   * Split oder der letzten Zusammenlegung, auf heutige Aktien umgerechnet (auch Abspaltungen). Fehlt er (ältere
+   * Spielstände), gilt der heutige Schluss.
+   */
+  refPrice(s, px = s.close ?? s.last) {
+    const ref = (this.st.ref ??= {});
+    const r = ref[s.symbol];
+    if (!(r?.p > 0)) { ref[s.symbol] = { p: px, ts: this.g.clock.now() }; return px; }
+    return r.p / this.adjust(s.symbol, r.ts);
   }
 
   /** laufende Abspaltung (als Mutter) oder Fusion (als Ziel oder Käufer): Verhältnisse beziehen sich auf die alte Stückzahl */
@@ -375,6 +399,7 @@ export class Splits {
     const rec = { id: uid(3), symbol: sym, name: s.name, num: r.num, den: r.den, day: g.day, ts, by, accounts, alerts, derivs, price: s.last };
     this.st.history.unshift(rec);
     if (this.st.history.length > 60) this.st.history.length = 60;
+    (this.st.ref ??= {})[sym] = { p: s.last, ts: ts + 1 };
     const title = rev
       ? `${s.name}: Zusammenlegung ${lbl} ist wirksam – je ${r.den} Aktien wurden zu einer, Kurs jetzt ${fmt(s.last)} €`
       : `${s.name}: Aktiensplit ${lbl} ist wirksam – aus jeder Aktie wurden ${r.num}, Kurs jetzt ${fmt(s.last)} €`;

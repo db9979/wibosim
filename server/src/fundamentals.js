@@ -13,16 +13,30 @@ const ERP = 0.06;       // Aktienrisikoprämie
 const CYC_REVERT = 0.15;
 // Gewinnwarnung: nur wenn das (schon feststehende) Quartal deutlich unter der Erwartung liegt; Chance je Tag der letzten drei Tage
 const WARN_BELOW = -0.04, WARN_P = 0.5;
+// Firmeneigene, dauerhafte Gewinnentwicklung zwischen den Zahlen (Marktanteile, Produkte, Kosten): die Analysten passen
+// ihre Schätzungen täglich an – Zufallspfad ohne mittlere Drift, Streuung je Spieljahr. Ohne diesen Teil liefen alle Firmen
+// über Jahre fast gleich (nach drei Spieljahren hatte kaum eine Aktie ihren Kurs verdoppelt oder halbiert); Splits,
+// Herabstufungswellen einzelner Firmen und Insolvenzen kamen praktisch nicht vor (docs/BALANCING.md, Abschnitt 15).
+// Standardwert; der Server nimmt cfg.fundIdioSd (in Tests 0, damit Zufallsabläufe vorhersagbar bleiben).
+export const IDIO_SD = 0.15;
 // Gewinnserie: ab STREAK_MIN Quartalen in Folge (Gewinn über Vorjahresquartal oder über dem Konsens) zahlt der Markt ein
 // KGV-Aufgeld von STREAK_STEP je weiterem Quartal, höchstens STREAK_CAP. Reißt eine Serie, fällt das Aufgeld weg und es kommt
 // ein Enttäuschungsabschlag dazu (je länger die Serie, desto größer), der über etwa anderthalb Quartale abklingt.
 export const STREAK_MIN = 3;
 const STREAK_STEP = 0.008, STREAK_CAP = 0.05, HIT_BASE = 0.01, HIT_STEP = 0.004, HIT_CAP = 0.05, HIT_MAX = 0.07;
 const TAX = 0.25;
+const r4 = (x) => Math.round(x * 1e4) / 1e4;
 // Gewicht des Buchwerts als Anker (log.): Banken werden stärker nach Buchwert bewertet
 const BOOK_W = 0.12, BOOK_W_BANK = 0.25;
 
 export function payoutOf(s) { return s.payout ?? SECTORS[s.sector].payout; }
+
+// Ausschüttungspolitik nach Bonität: Firmen im Hochzinsbereich kürzen die Dividende und tilgen mit dem einbehaltenen
+// Gewinn Schulden (credit.onEarnings); ab CCC+ (akute Not) keine Dividende. Index = Note (0 = AAA … 20 = C).
+const PAYOUT_BY_NOTCH = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0.85, 0.75, 0.65, 0.5, 0.4, 0.3, 0, 0, 0, 0, 0];
+export function creditPayoutK(n) { return Number.isFinite(n) ? PAYOUT_BY_NOTCH[Math.max(0, Math.min(20, Math.round(n)))] ?? 0 : 1; }
+/** tatsächliche Ausschüttungsquote: Branchenüblich × Kürzung nach Bonität */
+export function payoutNow(s) { return payoutOf(s) * creditPayoutK(s.fund?.cr?.n); }
 
 /** KGV aus Sektor-Basis, Wachstum und Zinsniveau (Wachstumswerte reagieren stärker auf Zinsen) */
 export function valuationPe(s, rateEff) {
@@ -37,7 +51,7 @@ export function valuationPe(s, rateEff) {
 /** Aufgelaufene, noch nicht ausgeschüttete Dividende (fällt am Ex-Tag aus dem Wert heraus) */
 export function accruedDividend(s, day, quarterDays) {
   const f = s.fund;
-  const next = Math.max(0, f.consensus) * payoutOf(s);
+  const next = Math.max(0, f.consensus) * payoutNow(s);
   return next * clamp((day - (f.divAccStart ?? day)) / quarterDays, 0, 1);
 }
 
@@ -230,7 +244,7 @@ export function addPolicyEffect(s, effect, startDay, days, bill) {
  * Wird zu Beginn jedes Handelstags (Vorbörse) aufgerufen. Liefert Ereignisse für die Engine:
  * { kind: 'earnings'|'warning'|'exdiv', ... }
  */
-export function dailyFundamentals(s, day, macro, quarterDays) {
+export function dailyFundamentals(s, day, macro, quarterDays, idioSd = IDIO_SD) {
   const f = s.fund;
   const out = [];
   const sec = SECTORS[s.sector];
@@ -239,10 +253,13 @@ export function dailyFundamentals(s, day, macro, quarterDays) {
   for (const p of f.policy) {
     if (day < p.startDay) continue;
     const part = p.log / Math.max(1, p.days - (day - p.startDay));
-    f.consensus = r2(f.consensus * Math.exp(part));
+    f.consensus = r4(f.consensus * Math.exp(part));
     p.log -= part;
   }
   f.policy = f.policy.filter((p) => Math.abs(p.log) > 1e-4);
+  // Schätzungsänderungen (ohne Rundung auf Cent, sonst gingen kleine Schritte bei kleinen Gewinnen verloren)
+  const sdDay = (idioSd ?? IDIO_SD) / Math.sqrt(4 * quarterDays);
+  if (sdDay > 0) f.consensus = r4(f.consensus * Math.exp(sdDay * gauss() - (sdDay * sdDay) / 2));
   // Enttäuschungsabschlag nach einer gerissenen Gewinnserie klingt ab (Halbwertszeit anderthalb Quartale)
   if (f.streak?.hit) {
     f.streak.hit *= Math.exp(-Math.LN2 / (1.5 * quarterDays));
@@ -299,7 +316,7 @@ export function dailyFundamentals(s, day, macro, quarterDays) {
     f.consensus = r2(Math.max(0.01, full * Math.exp(-CYC_REVERT * cyc)));
     f.nextEarningsDay = day + quarterDays;
     f.warningIssued = false;
-    const div = r2(Math.max(0, eps) * payoutOf(s));
+    const div = r2(Math.max(0, eps) * payoutNow(s));
     if (div > 0) { f.pendingDividend = div; f.exDivDay = day + 1; }
     out.push({ kind: 'earnings', quarter: q, guidance, dividend: div, broke, streak: streakLen(f) });
   }

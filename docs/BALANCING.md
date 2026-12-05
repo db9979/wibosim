@@ -1125,3 +1125,82 @@ dritten Handelstag (über ~62 Werte verteilt). Index-, Makro- und Liquiditätske
   Splits öfter sehen will, senkt `splitThreshold` (z. B. 250 €).
 - **Insolvenzen kommen nicht vor** (0 in 72 Spieljahren) – die Insolvenzregeln greifen erst bei einem Ausfall.
 - Doris Dividende und Stefan Strippe liegen weiter leicht vor dem Index (+2 %), teils durch Dividenden (siehe Methode).
+
+## 15. Ratingdrift, Splits und Insolvenzen (2026-12-05, Stand 0.48.0)
+
+### Befund vorher
+
+Messung wie in Abschnitt 14 (`node scripts/balance-years.mjs --years 3 --seeds 8`, 24 Spieljahre); zusätzlich ein
+Diagnoselauf, der je Quartal die Bonitätskennzahlen aller Firmen mitschreibt.
+
+1. **Ratings driften nach unten** (3,5 Hochstufungen gegen 9,0 Herabstufungen je Jahr, im 2.–3. Jahr bis 22 runter).
+   Ursache ist nicht die Verschuldung (Nettoschulden/EBITDA im Median über drei Jahre stabil bei ≈ 1,8), sondern die
+   **Zinslast**: Alle Startbilanzen rechnen mit 3,5 % Kreditzins, die Refinanzierung lief aber auf den vollen Marktzins
+   (Staatsrendite 5 J. ≈ 3,1 % + Aufschlag der Note, bei BBB ≈ 4,8 %). Der Durchschnittszins stieg ohne jede
+   Zinsänderung von 3,5 % auf 4,8 %, die Zinsdeckung fiel von 15× auf 10,7×, die Kennzahlennote verschlechterte sich
+   um ≈ 0,4 Noten. Da die Hysterese (eine volle Note Abstand) symmetrisch ist, erzeugt jede gleichgerichtete Drift
+   fast nur Herabstufungen. Über den Schuldenabbau über dem Ziel entschied nur ein fester Anteil der Lücke (14 % je
+   Quartal), unabhängig vom freien Cashflow und von der Ausschüttung.
+2. **Splits und Insolvenzen kommen nicht vor** (0 Splits, ≈ 0 Ausfälle). Die Firmen laufen über Jahre fast gleich:
+   Schätzungen änderten sich nur zu den Zahlen (≈ 11 % je Spieljahr), Kursabweichungen kehren zum inneren Wert zurück.
+   Nach drei Spieljahren hatte keine Aktie ihren Kurs verdoppelt, der höchste Kurs blieb unter 240 € (Schwelle 400 €).
+   Ausfälle waren erst ab CCC+ möglich, dorthin kam kaum eine Firma; Verluste (Gewinn < 0) kommen im Modell nicht vor.
+
+### Änderungen
+
+| Stelle | vorher | nachher |
+|---|---|---|
+| `credit.js` Refinanzierung | Zins läuft auf Staatsrendite + Aufschlag | Vorteil des Altbestands zum Start (`b.kdAdj`, beim ersten Aufruf festgehalten) bleibt; Zins- und Notenänderungen wirken voll |
+| `credit.js` Schulden über dem Ziel | 14 % der Lücke je Quartal | Tilgung aus freiem Cashflow: 80 % von (Gewinn − Dividende + 20 % der Abschreibungen), mindestens 14 % der Lücke |
+| `fundamentals.payoutNow` | Ausschüttungsquote der Branche | Hochzinsbereich kürzt: BB+ 85 %, BB 75 %, BB− 65 %, B+ 50 %, B 40 %, B− 30 %, ab CCC+ 0 |
+| `ratings.js` Ausfall je Quartal | CCC+ 2 % … C 30 % | BB+ 0,15 %, BB 0,25 %, BB− 0,5 %, B+ 1 %, B 1,8 %, B− 3 %, CCC+ 4 %, CCC 7 %, CCC− 10 %, CC 18 %, C 30 % |
+| `credit.defaultProb` | – | × 3 in der Rezession, sonst × (1 + 0,5 · Wachstumslücke), × 1,5 bei Verlust; unterhalb CCC+ nur zur Quartalsüberprüfung; `creditDefaultScale` (Tests 0) |
+| `fundamentals.js` Schätzungen | ändern sich nur zu den Zahlen | zusätzlich täglicher Zufallspfad ohne mittlere Drift, 15 % je Spieljahr (`fundIdioSd`, Tests 0) |
+| `splits.js` Auslöser | nur Kurs > 400 € | zusätzlich Kurs ≥ 2× Bezugskurs (Start/Börsengang/letzter Split, bereinigt) und ≥ 50 € (`splitRunUp`, `splitMinPrice`); Verhältnis zurück auf etwa den Bezugskurs |
+| `balance-years.mjs` | Kurse unbereinigt | Eröffnung/Schluss mit `s.splitF` bereinigt (sonst erscheint eine Zusammenlegung als +900 %), Ratingverteilung je Jahr |
+
+Die Hysterese der Ratingagentur war bereits symmetrisch (eine volle Note Abstand nach oben wie nach unten); das ist jetzt
+durch einen Test festgeschrieben (`review-ratings.test.js`).
+
+### Messung vorher → nachher (8 Seeds × 3 Spieljahre)
+
+| Kennzahl | vorher | nachher |
+|---|---|---|
+| Ratings hoch / runter je Jahr | 3,5 / 9,0 (runter bis 22) | 5,7 / 5,0 (runter bis 13) |
+| Ø-Note Start → nach 3 Jahren (Spanne der Läufe) | 8,5 → 8,46 … 8,76 | 8,5 → 7,89 … 8,47 |
+| Hochzinsfirmen (≥ BB+) nach 3 Jahren | 17–20 | 10–19 |
+| Splits / Zusammenlegungen je Jahr | 0,0 / 0,0 | 1,5 (0–8) / 0,3 (nach Sanierungen) |
+| Firmenausfälle je Jahr | ≈ 0 (1 in 24 Jahren) | 0,3 (0–2; 7 in 24 Jahren, alle saniert) |
+| Rückzüge je Jahr (Fusion / Squeeze-out / Insolvenz) | 2,1 (1,6 / 0,5 / 0) | 2,0 (1,4 / 0,6 / 0) |
+| Gelistete Aktien nach 3 Jahren | 61–67 | 62–65 |
+| Einzelaktien Jahresrendite p10 / Median / p90 | −22 % / +4 % / +35 % | −28 % / +4 % / +46 % |
+| Einzelaktien Jahresvola Median | 28–32 % | 32–34 % |
+| Aktienjahre < −50 % / > +100 % | 1 / 2 von 1.447 | 11 / 15 von 1.454 |
+| WIBO-10 Jahresrendite Ø / Vola | +6,2 % / 13,2 % | +9,5 % / 14,4 % |
+| Pennystocks < 5 € (Ø gleichzeitig) | 0–1,2 | 0–2,6 |
+| Rivale Viktor Value / Stefan Strippe gegenüber Index | +3,3 % / +2,2 % | +2,1 % / +1,0 % |
+
+Strategien je Saison (20 Handelstage) nach Kosten, nachher (vorher in Klammern):
+
+| Strategie | Ø | SD | P(Verlust) |
+|---|---|---|---|
+| Kaufen & Halten WIBO-10 | +1,7 % (+1,4 %) | 6,2 % | 44 % |
+| Trendfolger Top 3 nach 5-Tage-Rendite | −5,6 % (−4,7 %) | 10,5 % | 68 % |
+| Daytrading Indexwerte Eröffnung → Schluss | −4,3 % (−4,1 %) | 4,5 % | 81 % |
+| Daytrading Eröffnungssprung Top 3 | −8,0 % (−10,8 %) | 8,2 % | 82 % |
+| Leerverkauf Index | −2,4 % (−2,0 %) | 6,2 % | 65 % |
+| Turbo Long 5× halten | +3,4 % (+1,5 %) | 31,1 % | 50 % |
+| Turbo Short 5× halten | −14,0 % (−12,7 %) | 31,3 % | 67 % |
+| Faktor 5× täglich neu | +4,9 % (+3,9 %) | 32,1 % | 52 % |
+
+Bewertung: Die Noten bewegen sich in beide Richtungen und bleiben im Mittel beim Start (leicht besser, weil Firmen über dem
+Ziel jetzt schneller tilgen). Splits kommen gelegentlich vor, meist nach einer Kursverdopplung; Ausfälle selten, vor allem
+bei B-Noten. Keine Strategie dominiert; die Unterschiede liegen in der Streuung (der Index lief in den Läufen nachher
+etwas besser, Hebel-Long profitiert entsprechend). Die Einzelaktien streuen über ein Jahr realistischer.
+
+### Restrisiken
+
+- Ausfälle hängen an wenigen B-Firmen (2–6 gleichzeitig) und an der Konjunktur; in Läufen ohne Rezession bleibt es bei
+  0–1 je Jahr. Abwicklungen (Rückzug wegen Insolvenz) gab es in der Messung keine (Wahrscheinlichkeit 15 % je Ausfall).
+- Splits ballen sich teils in einem Lauf (bis 8 in einem Spieljahr bei starkem Markt).
+- Verluste (negativer Gewinn) bildet das Modell weiter nicht ab; dadurch greifen die Verlust-Terme der Note kaum.

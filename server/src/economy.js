@@ -337,7 +337,7 @@ export class Economy {
     const before = this.valueOf(s, this.ctx());
     const sl0 = streakLog(s.fund);
     let earned = null;
-    for (const ev of dailyFundamentals(s, g.day, this.macro, this.cfg.quarterDays)) {
+    for (const ev of dailyFundamentals(s, g.day, this.macro, this.cfg.quarterDays, this.cfg.fundIdioSd)) {
       if (ev.kind === 'earnings') {
         const q = ev.quarter;
         earned = ev;

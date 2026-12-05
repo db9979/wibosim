@@ -10,7 +10,7 @@
 // Risikoaufschlag der Unternehmensanleihen. Herab- und Hochstufungen sind Ereignisse mit Meldung und Kursreaktion.
 // Im Extremfall (Note CCC und schlechter) droht der Ausfall: Anleihen werden zum Restwert abgewickelt, die Gläubiger
 // tauschen Forderungen gegen Aktien (Schuldenschnitt), der Aktienkurs stürzt.
-import { SECTORS } from './world.js';
+import { SECTORS, TREND_GDP } from './world.js';
 import { RATINGS, spreadPp, defaultProbQ, isHighYield, SOV_NOTCH, N_CCC, N_C, N_D, N_BBB_MINUS } from './ratings.js';
 import { coreValue, updatePbRef, epsTTM, bookPerShare, levRateEps, streakText, streakLen, streakPremium } from './fundamentals.js';
 import { applyFill } from './accounts.js';
@@ -20,6 +20,9 @@ const AGENCY = 'Ratingagentur Meridian';
 const nf = (x, d) => x.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
 const TAX = 0.25;
 const G_STAR = 0.03;
+// Schuldenabbau über dem Verschuldungsziel: Anteil des freien Cashflows, der in die Tilgung geht, und Anteil der
+// Abschreibungen, der nicht für Ersatzinvestitionen gebraucht wird
+const FCF_REPAY = 0.8, FCF_DA = 0.2;
 
 // ---------------------------------------------------------------- Bilanzprofile
 // roe: Eigenkapitalrendite beim Start (→ Eigenkapital = Gewinn / roe) · ebitdaK: EBITDA je € Gewinn · lev: Ziel-Nettoschulden/EBITDA
@@ -265,11 +268,23 @@ export class Credit {
   /** Breite der Market-Maker-Quotes einer Anleihe (Faktor): je schlechter die Note, desto weiter */
   mmWiden(b) { return b.issuer ? 1 + this.spread(b) / 1.2 : 1; }
 
-  /** aktueller Marktzins für neue Schulden eines Emittenten (Staatsrendite 5 J. + Aufschlag) */
-  #marketKd(s) {
+  /** Marktzins für neue Schulden eines Emittenten (Staatsrendite 5 J. + Aufschlag der Note) */
+  #rawKd(s) {
     const a = this.g.assets;
     const y5 = a ? a.yieldAt5() : 3;
     return (y5 + spreadPp(s.fund.cr?.n ?? 8)) / 100;
+  }
+  /**
+   * Zins, zu dem der Emittent neue Schulden aufnimmt. Die Startbilanzen rechnen mit 3,5 % (gemischter Altbestand aus
+   * langen Laufzeiten und besicherten Krediten); dieser Vorteil gegenüber dem Marktzins zum Start (b.kdAdj, beim ersten
+   * Aufruf festgehalten) bleibt erhalten. Früher lief jeder Kredit zum vollen Marktzins aus – die Zinslast stieg bei
+   * unverändertem Zinsniveau über Jahre, die Zinsdeckung sank und die Noten drifteten dauerhaft nach unten
+   * (docs/BALANCING.md, Abschnitt 15). Änderungen von Zinsniveau und Note wirken weiter voll.
+   */
+  #marketKd(s) {
+    const b = s.fund.bs, raw = this.#rawKd(s);
+    if (b && !b.bank && !Number.isFinite(b.kdAdj)) b.kdAdj = clamp(raw - b.kd, 0, 0.1);
+    return Math.max(0.005, raw - (b?.kdAdj ?? 0));
   }
 
   // ------------------------------------------------ Fortschreibung
@@ -293,8 +308,16 @@ export class Credit {
       b.ebitdaQ = [...(b.ebitdaQ ?? []), ebitda].slice(-4);
       const e = ttm(b.ebitdaQ) + (b.acqEbitda ?? 0);
       const target = b.levT * Math.max(0, e);
-      // Schuldenabbau aus dem freien Cashflow bzw. Investitionen auf Kredit: Halbwertszeit gut ein Jahr
-      b.nd += (target - b.nd) * 0.14;
+      if (b.nd > target) {
+        // Über dem Ziel (nach Rückkauf, Übernahme, Verlusten): Tilgung aus dem freien Cashflow – einbehaltener Gewinn nach
+        // Dividende (schwache Noten schütten weniger aus, siehe fundamentals.payoutNow) plus der Teil der Abschreibungen,
+        // der nicht reinvestiert werden muss; mindestens im bisherigen Tempo (Halbwertszeit gut ein Jahr)
+        const fcf = Math.max(0, ni - div) + FCF_DA * Math.max(0, da);
+        b.nd -= Math.min(b.nd - target, Math.max((b.nd - target) * 0.14, FCF_REPAY * fcf));
+      } else {
+        // unter dem Ziel: Investitionen und Ausschüttungen auf Kredit, Halbwertszeit gut ein Jahr
+        b.nd += (target - b.nd) * 0.14;
+      }
       if (ni < 0) b.nd += -ni * 0.5;                           // Verluste verbrennen Kasse
       if (b.acqEbitda) b.acqEbitda *= 1 + G_STAR / 4;
       b.cash = Math.max(b.cashK * Math.max(0, e), -b.nd + 0.05 * Math.max(0, e), 0);
@@ -382,10 +405,27 @@ export class Credit {
     n = Math.min(N_C, n);
     c.outlook = v < n - 0.25 ? 'positiv' : v > n + 0.25 ? 'negativ' : 'stabil';
     if (n !== c.n) this.#change(s, n, reason);
-    // Ausfall: nur in akuter Not, mit Wahrscheinlichkeit je Überprüfung
-    if (c.n >= N_CCC && Math.random() < defaultProbQ(c.n)) this.default(s);
+    // Ausfall mit Wahrscheinlichkeit je Quartalsüberprüfung: je Note (Hochzinsbereich), in Krisen und bei Verlusten höher
+    if (reason === 'Quartalszahlen' || c.n >= N_CCC) {
+      if (Math.random() < this.defaultProb(s)) this.default(s);
+    }
     if (reason === 'Quartalszahlen') this.recordQuarter(s);
     return c;
+  }
+
+  /**
+   * Ausfallwahrscheinlichkeit je Quartal: Tabelle je Note (ratings.defaultProbQ), mal Krisenfaktor (Rezession, schwaches
+   * Wachstum, Verluste). Unterhalb von CCC+ skaliert cfg.creditDefaultScale (in Tests 0, damit nichts zufällig ausfällt).
+   */
+  defaultProb(s) {
+    const c = s.fund?.cr;
+    if (!c || c.n >= N_D) return 0;
+    const m = this.g.macro ?? {};
+    const gdp = m.published?.gdp ?? m.gdp ?? TREND_GDP;
+    let k = m.regime === 'recession' ? 3 : 1 + 0.5 * clamp(TREND_GDP - gdp, 0, 2);
+    if (s.fund.bs && metrics(s).ni < 0) k *= 1.5;
+    const scale = c.n >= N_CCC ? 1 : (this.cfg.creditDefaultScale ?? 1);
+    return clamp(defaultProbQ(c.n) * k * scale, 0, 0.6);
   }
 
   #change(s, n, reason) {

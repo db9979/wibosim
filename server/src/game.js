@@ -32,7 +32,7 @@ import { Causes } from './causes.js';
 import { Population } from './population.js';
 import { Energy } from './energy.js';
 import { buildRange, rangeDays } from './chartrange.js';
-import { epsTTM, payoutOf, updateAnalysts } from './fundamentals.js';
+import { epsTTM, payoutNow, updateAnalysts } from './fundamentals.js';
 import { ARCHETYPES } from './bots.js';
 import { equityOf, marginInfo } from './accounts.js';
 import { Exchange, publicOrder, COND_LABEL } from './exchange.js';
@@ -1079,7 +1079,7 @@ export class Game {
       symbol, name: s.name, sector: s.sector, sectorName: SECTORS[s.sector].name, mark: this.marks.of(symbol), desc: s.desc, founded: s.founded, hq: s.hq, employees: s.employees,
       last: s.last, prevClose: s.prevClose, shares: s.shares, mcap: s.last * s.shares, vol: this.econ.volNow(s), baseVol: s.vol, growth: f.g ?? s.growth,
       epsTTM: eps, pe: eps > 0 ? s.last / eps : null, sectorPe: SECTORS[s.sector].pe,
-      payout: payoutOf(s), lastDividend: f.lastDividend, divYield: (f.lastDividend * 4) / s.last,
+      payout: payoutNow(s), lastDividend: f.lastDividend, divYield: (f.lastDividend * 4) / s.last,
       pendingDividend: f.pendingDividend, exDivDay: f.exDivDay, exDivIn: f.exDivDay ? f.exDivDay - this.day : null,
       consensus: f.consensus, nextEarningsDay: f.nextEarningsDay, earningsIn: f.nextEarningsDay - this.day, day: this.day, quarters: f.quarters.slice(-8),
       analysts: f.analysts ? { buy: f.analysts.buy, hold: f.analysts.hold, sell: f.analysts.sell, target: f.analysts.target, low: f.analysts.low, high: f.analysts.high, ratings: f.analysts.ratings } : null,

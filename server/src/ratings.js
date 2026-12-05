@@ -27,8 +27,10 @@ export function spreadPp(n) {
 const EQ_PEN = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.015, 0.025, 0.035, 0.05, 0.07, 0.095, 0.13, 0.17, 0.22, 0.3, 0.4];
 export function equityPenalty(n) { return EQ_PEN[Math.max(0, Math.min(N_C, Math.round(n)))]; }
 
-// Ausfallwahrscheinlichkeit je Ratingüberprüfung (einmal je Quartal) für die Noten CCC+ … C
-const PD_Q = { 16: 0.02, 17: 0.04, 18: 0.07, 19: 0.15, 20: 0.3 };
+// Ausfallwahrscheinlichkeit je Quartal (Ratingüberprüfung zu den Zahlen) für die Noten BB+ … C, in ruhiger Konjunktur.
+// Etwa die Ausfallquoten der Agenturen in schwächeren Jahren (je Jahr: BB 1 %, B+ 4 %, B 7 %, B− 11 %, CCC 25 %, C 75 %).
+// Früher erst ab CCC+ – dorthin kam kaum eine Firma, Insolvenzen gab es praktisch nie (docs/BALANCING.md, Abschnitt 15).
+const PD_Q = { 10: 0.0015, 11: 0.0025, 12: 0.005, 13: 0.01, 14: 0.018, 15: 0.03, 16: 0.04, 17: 0.07, 18: 0.1, 19: 0.18, 20: 0.3 };
 export function defaultProbQ(n) { return PD_Q[Math.round(n)] ?? 0; }
 
 /** Staatsrating (AAA, AA, A, BBB, BB, B) → Notenindex der Unternehmensskala */
