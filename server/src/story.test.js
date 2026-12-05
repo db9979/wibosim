@@ -144,6 +144,25 @@ test('Prüfung: echte Firmen, andere Spielfirmen, Geld- und Prozentzahlen, Empfe
   assert.ok(r && r.milestones[0].year === 2001 && r.products[0] === 'Eisvogel – Werkzeug');
 });
 
+test('Prüfung robust: Chancen als Fließtext, Hüllobjekt, große Schlüssel, Ergänzung aus der Vorlage', () => {
+  const ok = storyFrom([{ role: 'user', content: `Daten: ${JSON.stringify({ firma: 'Testwerk AG', sitz: 'Kassel', gruendungsjahr: 2001, mitarbeiter: '4.280', jahreErlaubt: `2001 bis ${YEAR}` })}` }]);
+  const ctx = { minYear: 2001, maxYear: YEAR, facts: JSON.stringify({ gruendungsjahr: 2001, mitarbeiter: '4.280' }), forbid: [] };
+  const r1 = checkStory({ ...ok, chancen: 'Neue Kunden im Norden kommen hinzu. Die Wartung bringt stetige Aufträge.' }, ctx);
+  assert.equal(r1?.chances.length, 2, 'zwei Sätze als zwei Chancen');
+  const { chancen, risiken, ...rest } = ok;
+  const r2 = checkStory({ firmengeschichte: { ...rest, Chancen: chancen, Risiken: risiken } }, ctx);
+  assert.ok(r2 && r2.risks.length === 2, 'Hüllobjekt und große Schlüssel');
+  const why = [];
+  assert.equal(checkStory({ ...rest, chancen: [chancen[0]] }, ctx, (x) => { why.push(x); return null; }), null);
+  assert.match(why[0], /Chancen und Risiken/);
+  const fb = { short: 'Testwerk AG baut robuste Pumpen für Stadtwerke.', chances: ['Vorlage-Chance eins für den Test.', 'Vorlage-Chance zwei für den Test.'], risks: ['Vorlage-Risiko eins für den Test.', 'Vorlage-Risiko zwei für den Test.'] };
+  const r3 = checkStory({ ...rest, kurz: '', chancen: [chancen[0]] }, { ...ctx, fallback: fb });
+  assert.ok(r3, 'mit Vorlage ergänzt');
+  assert.equal(r3.short, fb.short);
+  assert.deepEqual(r3.chances, [chancen[0], fb.chances[0]]);
+  assert.deepEqual(r3.risks, fb.risks);
+});
+
 test('Toleranz: gerundete Mitarbeiterzahl erlaubt, deutlich abweichende nicht', () => {
   const base = storyFrom([{ role: 'user', content: `Daten: ${JSON.stringify({ firma: 'Testwerk AG', sitz: 'Kassel', gruendungsjahr: 2001, mitarbeiter: '4.280', jahreErlaubt: `2001 bis ${YEAR}` })}` }]);
   const ctx = { minYear: 2001, maxYear: YEAR, facts: JSON.stringify({ gruendungsjahr: 2001, mitarbeiter: '4.280' }), forbid: [] };
