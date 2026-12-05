@@ -2,6 +2,17 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.82.0', date: '2026-12-05', title: 'Spielerfirmen werden zum Unternehmen, eigene Bilder', items: [
+    { type: 'neu', text: 'Meine Firma hat neue Reiter: Übersicht mit Kacheln, Projekte, Lage & Krisen, Personal & Standorte, Finanzierung, Partner und Marke.' },
+    { type: 'neu', text: 'Unternehmensführung: Produktprojekte, Krisen mit Frist, Lohn und Stimmung der Belegschaft, Standorte in den Regionen Wiboriens, Absicherung von Strom, Gas, Öl und Dollar.' },
+    { type: 'neu', text: 'Staat und Markt: Förderprogramme mit Auflagen (bei Verstoß 110 % zurück), Staatsaufträge des Beschaffungsamts, eigene Firmenanleihen zum Zeichnen, Joint Ventures und Lieferverträge, Preiskampf, Aufsichtsrat der Großaktionäre, Marke und Investorentag mit Fragen der Mitspieler.' },
+    { type: 'neu', text: 'Vor dem Börsengang kann ein Startup 0, 25 oder 50 % des Quartalsgewinns an alle Inhaber ausschütten (ins Depot, nach Abgeltungsteuer). Gründer und Mitgründer können einmal je Quartal Geld aus dem Depot nachschießen – zum Buchwert, ohne die anderen zu verwässern. Nach einem Nachschuss ruht die Ausschüttung zwei Quartalsberichte.' },
+    { type: 'neu', text: 'Eigenes Profilbild: Unter „Profil & Einstellungen“ ein Bild hochladen und den Ausschnitt wählen. Es erscheint in Ranglisten, Battles, Nachrichten, Clans und im Profil. Ortsangaben und andere Kameradaten werden entfernt; „Entfernen“ bringt die Initialen zurück.' },
+    { type: 'neu', text: 'Eigenes Firmenlogo für Gründer: im Gründungsformular oder später mit „Logo ändern“. Sichtbar nach Freigabe durch die Spielleitung, bis dahin gilt das bisherige Logo.' },
+    { type: 'neu', text: 'Unpassende Profilbilder lassen sich mit „Bild melden“ melden.' },
+    { type: 'neu', text: 'Spielleitung: Bereich „Bilder“ (Freigeben, Ablehnen mit Grund, Entfernen, Upload-Sperre), Kacheln „Krise auslösen“ und „Staatsauftrag ausschreiben“, Einstellungen für Finanzierung und eigene Bilder.' },
+    { type: 'fix', text: 'Ein Test zur Hauptversammlung schlug gelegentlich fehl, wenn die echte Versammlung die Entlastung schon verweigert hatte.' },
+  ] },
   { version: '0.81.4', date: '2026-12-05', title: 'Widersprüche aufgeräumt', items: [
     { type: 'fix', text: 'Coach-Tagesnotiz: Setzt oder löschst du nach der Notiz einen Stop, wird sie neu geschrieben – sie behauptet also nicht mehr „ohne Stop“, wenn längst einer gesetzt ist.' },
     { type: 'fix', text: 'Marktliste: Außerhalb der Börsenzeit steht neben dem Datum jetzt „Börse zu · letzter Handelstag“, „Abendhandel“ oder „Wochenendhandel“ – am Samstag wirkt „Fr 04.12.“ so nicht mehr falsch.' },

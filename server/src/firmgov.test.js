@@ -196,10 +196,10 @@ test('Hauptversammlung: Anträge, Gründergruppe stimmt, Interessenkonflikt, Ver
   assert.equal(pf.agmPlan, null);
   assert.throws(() => g.firm.agmPlan(p, { pay: 10, convene: true }), /schon getagt/);
   // verweigerte Entlastung kostet Glaubwürdigkeit
-  const t0 = pf.trust;
+  const t0 = pf.trust, r0 = pf.refused ?? 0;   // die echte HV kann die Entlastung schon verweigert haben
   g.firm.agmApply({ id: 'x', items: [] }, s, [{ key: 'discharge', title: 'Entlastung des Vorstands', ok: false, share: 30 }]);
   assert.ok(pf.trust < t0);
-  assert.equal(pf.refused, 1);
+  assert.equal(pf.refused, r0 + 1);
   settings.game.agmEnabled = false;
 });
 
