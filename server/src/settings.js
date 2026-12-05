@@ -261,6 +261,16 @@ const GAME_SCHEMA = {
   // Spielerfirmen: Kommunikation (firminfo.js) – Pressemitteilungen ohne Kurswirkung
   firmPress:         [true, { group: 'Spielerfirmen: Kommunikation', label: 'Gründer dürfen kurze Pressemitteilungen veröffentlichen (Titel und Text, ohne Kennzahlen, ohne Kurswirkung; Mitspieler können melden)' }],
   firmPressDays:     [5, { group: 'Spielerfirmen: Kommunikation', label: 'Pressemitteilung höchstens alle', unit: 'Handelstage', min: 0, max: 60 }],
+  // Spielerfirmen: KI-Texte (firmai.js) – je Punkt an/aus; ohne Sprachmodell gelten immer die Vorlagen
+  firmAiPerHour:     [20, { group: 'Spielerfirmen: KI-Texte', label: 'Anfragen je Punkt und Stunde höchstens (eigener Zweck je Punkt im Leitstand)', unit: 'Anfragen', min: 0, max: 200 }],
+  firmAiLetter:      [true, { group: 'Spielerfirmen: KI-Texte', label: 'Vorstandsbrief zum Quartalsbericht (Gewinnbrücke in Worten; notiert auch öffentlich aus den groben Zahlen)' }],
+  firmAiCoach:       [true, { group: 'Spielerfirmen: KI-Texte', label: 'Gründer-Coach: ein formulierter Satz je Hinweis (gespeichert je Hinweis und Datenlage)' }],
+  firmAiPaper:       [true, { group: 'Spielerfirmen: KI-Texte', label: 'Börsenzeitung: kurze Artikel zu Zukauf, Meilenstein, Abwerbung, Börsengang und Pressemitteilung (ohne Kurswirkung)' }],
+  firmAiIday:        [true, { group: 'Spielerfirmen: KI-Texte', label: 'Investorentag: Antwort des Vorstandsbüros auf Fragen, die der Gründer nicht selbst beantwortet hat' }],
+  firmAiCv:          [true, { group: 'Spielerfirmen: KI-Texte', label: 'Lebensläufe der Bewerber für Schlüsselpersonen' }],
+  firmAiCrisis:      [true, { group: 'Spielerfirmen: KI-Texte', label: 'Krisen: konkrete Lage passend zu Branche und Standort (Wirkung bleibt fest)' }],
+  firmAiProduct:     [true, { group: 'Spielerfirmen: KI-Texte', label: 'Produkte: Marktname und Kurzbeschreibung beim Markteintritt (Gründer kann umbenennen)' }],
+  firmAiPressCheck:  [true, { group: 'Spielerfirmen: KI-Texte', label: 'Vorprüfung der Pressemitteilungen: Hinweis in der Moderation (nie automatische Sperre)' }],
   rivalsEnabled:   [process.env.RIVALS !== 'off', { group: 'Rivalen', label: 'Computergesteuerte Rivalen mit eigenem Charakter' }],
   rivalsTarget:    [num('RIVALS_TARGET', 8), { group: 'Rivalen', label: 'Auffüllen bis Teilnehmerzahl (Menschen + Rivalen)', unit: 'Spieler', min: 0, max: 100 }],
   rivalsMin:       [num('RIVALS_MIN', 2), { group: 'Rivalen', label: 'Mindestens so viele Rivalen', unit: 'Rivalen', min: 0, max: 8 }],

@@ -22,6 +22,7 @@ import { INSTRUMENTS } from './assets.js';
 import { registerTodo } from './todo.js';
 import { checkFirmText, DESC_FIGURE_RE } from './firm.js';
 import { clamp, cleanText, r2, uid } from './util.js';
+import * as A from './firmai.js';   // KI-Texte: Vorstandsbrief, Coach, Börsenzeitung, Vorprüfung
 
 const mio = (x) => `${(x / 1e6).toLocaleString('de-DE', { maximumFractionDigits: Math.abs(x) >= 1e8 ? 0 : 1 })} Mio. €`;
 const pctS = (x, d = 0) => `${(x * 100).toLocaleString('de-DE', { maximumFractionDigits: d })} %`;
@@ -98,6 +99,8 @@ export function reportEnd(F, pf, s, q) {
   }
   const out = { label: q?.label ?? '–', prevLabel: prev.label, day: F.g.day, ...computeBridge({ prevOp: prev.op, prevBk: prev.bk ?? {}, op, bk: b.bk, lv: b.lvQ ?? {} }) };
   b.hist = [out, ...(b.hist ?? [])].slice(0, HIST);
+  // Vorstandsbrief: Brücke in Worten (vertraulich; notiert zusätzlich öffentlich aus der groben Brücke)
+  try { A.letter(F, pf, out, pf.status === 'listed' ? coarse(out) : null); } catch (e) { console.warn('[firma/ki]', e.message); }
   b.prev = { op, bk: Object.fromEntries(Object.entries(b.bk).map(([k, v]) => [k, Math.round(v)])), label: out.label };
   b.bk = {};
   b.lvQ = null;
@@ -106,11 +109,14 @@ export function reportEnd(F, pf, s, q) {
   return out;
 }
 /** öffentliche, grobe Fassung (Firmenporträt): Grundgeschäft und Sondereffekte */
+function coarse(x) {
+  const base = x.rows.find((r) => r.k === 'markt')?.v ?? 0;
+  return { label: x.label, prevLabel: x.prevLabel, day: x.day, from: x.from, to: x.to, rows: [{ k: 'markt', label: 'Grundgeschäft', v: base }, { k: 'sonder', label: 'Sondereffekte', v: x.to - x.from - base }] };
+}
 function bridgePublic(pf) {
   const x = pf.bridge?.hist?.[0];
   if (!x) return null;
-  const base = x.rows.find((r) => r.k === 'markt')?.v ?? 0;
-  return { label: x.label, prevLabel: x.prevLabel, day: x.day, from: x.from, to: x.to, rows: [{ k: 'markt', label: 'Grundgeschäft', v: base }, { k: 'sonder', label: 'Sondereffekte', v: x.to - x.from - base }] };
+  return { ...coarse(x), letter: x.pubLetter ?? null };
 }
 
 // ====================================================================== Zwischenstand (Monatszahlen)
@@ -186,7 +192,9 @@ export function calendar(F, pf, s) {
   for (const x of pf.projects ?? []) {
     const st = R.STAGES[x.kind]?.[x.stage];
     const lead = !x.jv || x.jv.lead;
-    add(repDay(F, pf, s, x.due), 'project', `Projekt ${x.name}: ${st?.label ?? 'Stufe'} entscheidet sich`, `${lead ? 'Mit dem Quartalsbericht' : 'Mit dem Bericht des Partners'}: Chance etwa ${pctS(R.stageP(x.kind, x.stage, { budget: x.budget, mood: pf.staff.mood, accel: x.accel }))}.`);
+    // Tag der Entscheidung nur aus dem Projekt (stageEnd, gesetzt von firmops.stageWindow)
+    if (!Number.isFinite(x.stageEnd)) C.stageWindow(F, pf, s, x);
+    add(Number.isFinite(x.stageEnd) ? x.stageEnd : null, 'project', `Projekt ${x.name}: ${st?.label ?? 'Stufe'} entscheidet sich`, `${lead ? 'Mit dem Quartalsbericht' : 'Mit dem Bericht des Partners'}: Chance etwa ${pctS(R.stageP(x.kind, x.stage, { budget: x.budget, mood: pf.staff.mood, accel: x.accel }))}.`);
   }
   for (const h of pf.hedges ?? []) add(h.due, 'hedge', `Absicherung ${R.HEDGE[h.inst]?.label ?? h.inst} fällig`, `Abrechnung zum dann gültigen Preis (Terminpreis ${r2(h.lock).toLocaleString('de-DE')}).`, h.due - g.day <= 1 ? 'hint' : null);
   if (pf.subsidy) {
@@ -384,8 +392,12 @@ export function press(F, p, o = {}) {
   const nid = `pm-${pf.id}-${id}`;
   g.addNews({ id: nid, title: `Pressemitteilung ${pf.name}: ${title}`, source: 'Pressemitteilung', real: false, sentiment: 0, sectors: [pf.sector], ...(listed ? { symbol: pf.symbol, affected: [pf.symbol] } : {}), ts: Date.now(), press: { text, by: 'firma' } }, false);
   const ch = listed ? g.chronicle?.add?.(pf.symbol, { kind: 'press', title: `Pressemitteilung: ${title}`, text }) : null;
-  pf.press = [{ id, day: g.day, ts: Date.now(), title, text, by: p.name, nid, ch: ch?.id ?? null, reports: [] }, ...(pf.press ?? [])].slice(0, 12);
+  const entry = { id, day: g.day, ts: Date.now(), title, text, by: p.name, nid, ch: ch?.id ?? null, reports: [] };
+  pf.press = [entry, ...(pf.press ?? [])].slice(0, 12);
   pf.pressDay = g.day;
+  // Vorprüfung (nur Hinweis für die Spielleitung, nie Sperre) und kurzer Artikel der Börsenzeitung aus Titel und Text
+  try { A.pressCheck(F, pf, entry); } catch (e) { console.warn('[firma/ki]', e.message); }
+  try { A.paper(F, pf, 'presse', { headline: `${pf.name} meldet: ${title}`, title, text }); } catch (e) { console.warn('[firma/ki]', e.message); }
   F.logDecision(pf, { kind: 'press', text: `Pressemitteilung: ${title}` });
   F.touch();
   return F.view(p);
@@ -434,9 +446,10 @@ const pressRow = (x) => ({ id: x.id, day: x.day, ts: x.ts, title: x.title, text:
 /** Spielleitung: alle Pressemitteilungen (gemeldete zuerst) */
 export function adminPress(F) {
   const out = [];
-  for (const pf of F.list) for (const x of pf.press ?? []) out.push({ ...pressRow(x), firm: pf.id, name: pf.name, symbol: pf.symbol, by: x.by, reports: x.reports?.length ?? 0, lock: !!pf.pressLock });
+  for (const pf of F.list) for (const x of pf.press ?? []) out.push({ ...pressRow(x), firm: pf.id, name: pf.name, symbol: pf.symbol, by: x.by, reports: x.reports?.length ?? 0, lock: !!pf.pressLock, ai: x.ai ?? null });
+  const flagged = (r) => (r.ai && r.ai.flag !== 'ok' ? 1 : 0);
   return {
-    list: out.sort((a, b) => b.reports - a.reports || b.ts - a.ts).slice(0, 40),
+    list: out.sort((a, b) => b.reports - a.reports || flagged(b) - flagged(a) || b.ts - a.ts).slice(0, 40),
     locked: F.list.filter((pf) => pf.pressLock && pf.status !== 'closed').map((pf) => ({ id: pf.id, name: pf.name, symbol: pf.symbol })),
     firms: F.active().map((pf) => ({ id: pf.id, name: pf.name, symbol: pf.symbol, lock: !!pf.pressLock })),
   };
@@ -451,7 +464,7 @@ export function view(F, pf, p) {
   const why = pressWhy(F, pf);
   return {
     cal: calendar(F, pf, s),
-    coach: pf.status === 'ipo' ? [] : coach(F, pf, s),
+    coach: pf.status === 'ipo' ? [] : A.coach(F, pf, coach(F, pf, s)),   // je Hinweis ggf. ein formulierter Satz (ai)
     monthly: monthlyView(F, pf, s),
     bridge: pf.bridge?.hist ?? [],
     press: { list: (pf.press ?? []).map((x) => ({ ...pressRow(x), reports: x.reports?.length ?? 0 })), why: isFounder ? why : 'Pressemitteilungen schreibt der Gründer (Vorstand)', every: pressEvery(F), title: PRESS_TITLE, text: PRESS_TEXT, lock: !!pf.pressLock },

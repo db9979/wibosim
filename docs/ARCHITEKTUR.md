@@ -173,11 +173,47 @@ und die `C.mut`-Aufrufe in `firmmarket.js` geben eine Ursache mit (`why`), `firm
 | Gewinnbrücke | `track` misst je `mut` die Buchung (`pf.ctlBook.real`) und die Änderung des erwarteten Gewinns (Konsens ohne `gbias` × Aktien) und schreibt sie der Ursache gut. Buchungen zählen zum Quartal, dessen Bericht sie abschließt; Niveauänderungen zum nächsten Bericht. `computeBridge` stellt Grundgeschäft als Rest der operativen Veränderung dar und legt Rundung auf „Sonstiges/Rundung“, damit die Summe exakt stimmt. Öffentlich nur zwei Teile (`bridgePublic`). |
 | Zwischenstand | `snapshot` etwa nach jedem Drittel des Quartals (`pf.monthly`, zwölf Einträge) aus bekanntem Konsens bzw. eigener Prognose und `pf.proj` – keine zusätzlichen Insiderinfos. |
 | Termine und Benachrichtigung | `calendar` sammelt Fristen aus `ctl`, Förderung, Absicherungen, Anleihen, Hauptversammlung und Handelsfenster; `day` schickt einmalig `firmdue` (Merker `pf.dueSent`), `registerTodo('firmdue')` speist „Mein Tag“. |
-| Coach | Feste Regeln (`coach`) mit Stufen `warn`/`hint`/`good` und `explain` aus den eigenen Zahlen; ohne KI. |
+| Coach | Feste Regeln (`coach`) mit Stufen `warn`/`hint`/`good` und `explain` aus den eigenen Zahlen; die KI formuliert höchstens den Satz (`firmai.coach`). |
 | Pressemitteilungen | `press` prüft mit `checkFirmText` und `DESC_FIGURE_RE`, Abstand `firmPressDays`, `g.addNews(…, false)` mit `sentiment: 0` (Nachrichten-ID `pm-…`, daher keine KI-Auswertung) und Chronik `kind: 'press'`. Moderation über `pressAdmin` (löschen samt Nachricht und Chronik, Meldungen verwerfen, Firma sperren). |
 | Client | `public/js/firminfo.js`: Kacheln auf der Übersicht, Reiter „Berichte“ (SVG-Wasserfall), Formular im Reiter „Marke“ (feste IDs `#firmPressForm`, `#fprTitle`, `#fprText`), öffentlicher Teil im Unternehmensreiter; Admin-Kachel in `admincontrol.js`. |
 
 Prüfen: `src/firminfo.test.js`.
+
+### Projekt-Zeitleiste und KI-Texte (`firmops.timeline`, `firmai.js`)
+
+`firmops.timeline` rechnet die Zeitleiste eines Projekts nur aus vorhandenen Daten: `project.stageStart` und
+`project.stageEnd` (Zeitfenster der laufenden Stufe; ältere Stände migriert `ensure`). Nur `firmops.stageWindow` setzt
+`stageEnd` – heute auf den nächsten Berichtstag der Firma bzw. des Joint-Venture-Partners (`endBy: 'bericht'`, im Tagestakt
+nachgeführt). Eigene Laufzeiten je Projekt ändern nur diese Funktion; Zeitleiste und Kalender (`firminfo.calendar`) lesen
+die Felder. Dazu kommen `project.paid[stufe]` (bezahlte Kosten je Stufe) und die Stufenchancen aus `firmrules.js`.
+Der erwartete Markteintritt ist das Quartal nach der letzten offenen Stufe. Abgeschlossene Projekte (`projDone`) behalten
+Stufe und Produkt-ID.
+
+`firmai.js` bündelt alle KI-Texte der Spielerfirmen. Jeder Punkt hat einen eigenen Zweck im `LlmHub` (Stundenlimit
+`firmAiPerHour`), eine Vorlage als Rückfall und speichert das Ergebnis am Zustand; die Anfrage läuft asynchron
+(`order`: keine doppelten Anfragen, nach einem Fehlschlag 30 Minuten Pause je Text). `validate` verwirft Texte mit Zahlen,
+die nicht in den übergebenen Fakten stehen (`newNumber`), und mit echten Marken oder Anlageempfehlungen. Kein KI-Text wirkt
+auf Kurs, Konsens oder Spielwerte; Artikel der Börsenzeitung haben `sentiment: 0` und laufen über `g.addNews(…, false)`.
+
+| Punkt | Zweck | Andockpunkt | Ergebnis |
+|---|---|---|---|
+| Vorstandsbrief | `firmbrief` | `firminfo.reportEnd` | `bridge[].letter`, öffentlich `pubLetter` nur aus der groben Brücke |
+| Gründer-Coach | `firmcoach` | `firminfo.view` | `coach[].ai`, Cache `pf.coachAi` (Schlüssel aus Hinweis und Inhalt) |
+| Börsenzeitung | `firmzeitung` | Zukauf, Meilenstein, Abwerbung, Börsengang, Pressemitteilung | Nachricht `firmz-…` mit `press` |
+| Investorentag | `firmantwort` | `firmops.holdIday` | `questions[].auto` für unbeantwortete Fragen |
+| Lebensläufe | `firmlebenslauf` | `firmdepth.cands` | `cands[].cv`, wird an die Schlüsselperson weitergegeben |
+| Krisenlage | `firmkrise` | `firmops.openCrisis` | `crisis.story` |
+| Produktname | `firmproduktname` | `firmdepth.launch` | `product.name/desc`; Umbenennen über `firmProduct rename` |
+| Vorprüfung Presse | `firmpressecheck` | `firminfo.press` | `press.ai` als Hinweis in der Moderation, nie Sperre |
+
+Ohne Modell oder bei abgeschaltetem Punkt (Gruppe „Spielerfirmen: KI-Texte“) bleibt die Vorlage. Prüfen: `src/firmai.test.js`.
+
+Projektnamen vergibt `firmops.projectNameFor` innerhalb der Firma eindeutig (bei Joint Ventures in beiden Firmen);
+`firmai.nameTaken` prüft auch KI-Produktnamen und das Umbenennen.
+
+Gehälter (`firmdepth.payView`, `candMoney`): Gehalt je Quartal = Gehaltsanteil × Gewinnniveau (`qE`), im Quartalstakt
+(`quarterKeys`) als `paidSal` mitgeschrieben; Bewerber netto = Wirkung aufs Gewinnniveau minus Gehalt, genau wie `addKey`
+bucht. Die Belegschaft hat keine eigene Lohnsumme im Modell; gezeigt wird die Wirkung des Lohnniveaus gegenüber Tarif.
 Prüfen: `src/firm.test.js`, `src/firmgov.test.js` und die Mehrjahres-Simulation `node scripts/firmsim.mjs` (Ergebnisse in `docs/BALANCING.md`).
 
 ## Eigene Bilder (`images.js`, `routes/images.js`, `public/js/imgupload.js`)

@@ -169,7 +169,9 @@ test('Pressemitteilungen: Prüfung wie die Beschreibung, Abstand, ohne Kurswirku
   const news0 = g.news.length;
   I.press(g.firm, p, ok);
   const n = g.news.find((x) => x.id.startsWith(`pm-${pf.id}-`));
-  assert.ok(n && g.news.length === news0 + 1);
+  assert.ok(n && g.news.length === news0 + 2, 'Pressemitteilung und kurzer Artikel der Börsenzeitung');
+  const art = g.news.find((x) => x.id.startsWith(`firmz-${pf.id}-presse-`));
+  assert.ok(art && art.sentiment === 0 && art.source === 'Börsenzeitung' && art.press.by === 'vorlage', 'Artikel ohne Kurswirkung, Vorlage ohne Modell');
   assert.equal(n.sentiment, 0, 'ohne Kurswirkung');
   assert.equal(n.source, 'Pressemitteilung');
   assert.equal(n.press.text, ok.text);

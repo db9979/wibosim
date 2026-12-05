@@ -43,6 +43,7 @@ import * as X from './firmmarket.js';
 import * as D from './firmdepth.js';
 import * as BUY from './firmbuy.js';
 import * as I from './firminfo.js';   // Überblick & Kommunikation: Termine, Gewinnbrücke, Zwischenstand, Coach, Pressemitteilungen
+import * as AI from './firmai.js';   // KI-Texte (Börsenzeitung zum Börsengang)
 import { clamp, cleanText, fmt, r2, rnd, uid } from './util.js';
 
 const RUDE_RE = /(arschl[oö]ch|vollidiot|idiot|wichser|wixer|hurens[oö]hn|\bhuren?\b|fotze|schlampe|spast|missgeburt|penner|trottel|bastard|drecks|mistkerl|pisser|nazi|kanake|schwuchtel|scheiß|scheiss|\bfick)/i;
@@ -878,6 +879,7 @@ export class Firms {
     this.#notifyHolders(pf, `${pf.name} ist an der Börse`, `Erstnotiz heute. Haltefrist für eure Anteile bis Handelstag ${pf.lockUntil}; danach Eigengeschäfte nur im Handelsfenster nach den Quartalszahlen.`);
     for (const pid of Object.keys(pf.holders)) { const p = g.players.get(pid); if (p && !p.rival) g.achievements?.onEvent?.(p, 'firmListed', { symbol: pf.symbol }); }   // Erfolg „Glockenläuten“
     this.#note(`${pf.name} notiert seit heute (Ausgabepreis ${fmt(x.price)} €)`, pf.id);
+    try { AI.paper(this, pf, 'boersengang', { headline: `${pf.name} läutet die Glocke`, ausgabepreis: `${fmt(x.price)} €`, gruender: pf.ownerName }); } catch (e) { console.warn('[firma/ki]', e.message); }
     this.#dirty();
   }
 
@@ -1462,7 +1464,7 @@ export function firmActions(game, need) {
     firmBonds: (p) => ({ firmBonds: game.firm.bondsList(p ?? null) }),
     firmTenders: () => ({ firmTenders: game.firm.tendersList() }),
     // Tiefe: Produktpflege, Schlüsselpersonen, Zukäufe
-    firmProduct: (p, m) => ({ firm: game.firm.product(need(p), { op: m.op, id: m.id }) }),
+    firmProduct: (p, m) => ({ firm: game.firm.product(need(p), { op: m.op, id: m.id, name: m.name }) }),
     firmKey: (p, m) => ({ firm: game.firm.keyPerson(need(p), { op: m.op, id: m.id, to: m.to, role: m.role }) }),
     firmBuy: (p, m) => ({ firm: game.firm.buyFirm(need(p), { op: m.op, target: m.target, prem: m.prem }) }),
     ...I.actions(game, need),   // Pressemitteilungen (firminfo.js)

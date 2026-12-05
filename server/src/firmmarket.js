@@ -524,7 +524,7 @@ export function partner(F, p, o = {}) {
       if (pf.projects.length >= (F.cfg.firmProjMax ?? R.PROJ_MAX) || a.projects.length >= (F.cfg.firmProjMax ?? R.PROJ_MAX)) throw new Error('Zu viele laufende Projekte');
       const E = 2 * Math.min(C.qE(s), C.qE(as));
       const id = uid(3);
-      const name = R.projectName(a.sector);
+      const name = C.projectNameFor(a, pf);   // in beiden Firmen eindeutig
       C.startProject(F, a, as, { size: x.params.size, budget: 'normal', id, name, jv: { partner: pf.id, share: x.params.share, lead: true, E } });
       C.startProject(F, pf, s, { size: x.params.size, budget: 'normal', id, name, jv: { partner: a.id, share: r2(1 - x.params.share), lead: false, E } });
       news(F, `Joint Venture: ${a.name} und ${pf.name} entwickeln gemeinsam ${name}`, 0.05, a);

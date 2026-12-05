@@ -13,6 +13,8 @@ import { STORY_BRANDS, STORY_REAL } from './story.js';
 import * as D from './firmdepth.js';
 import { clamp, cleanText, fmt, r2, uid } from './util.js';
 import * as I from './firminfo.js';   // Gewinnbrücke: Ursache je Buchung (track)
+import * as A from './firmai.js';     // KI-Texte: Krisenlage, Antworten am Investorentag
+import { nextQuarterLabel } from './fundamentals.js';
 
 const PAPER = 'Börsenzeitung';
 const BASE = Object.fromEntries(INSTRUMENTS.map((i) => [i.symbol, i.price]));
@@ -41,6 +43,13 @@ export function ensure(pf) {
   }
   pf.hedges ??= [];
   pf.brand ??= { ads: 'keins', value: 50, mult: 1 };
+  // Zeitleiste: Beginn der laufenden Stufe (ältere Stände: Start des Projekts bzw. letzter Quartalsbericht);
+  // stageEnd setzt stageWindow beim nächsten Tagestakt bzw. bei der Ansicht
+  for (const x of pf.projects) {
+    if (!Number.isFinite(x.stageStart)) x.stageStart = Number.isFinite(x.stageDay) ? x.stageDay : x.stage > 0 ? Math.max(x.day ?? 0, pf.lastReportDay ?? x.day ?? 0) : x.day ?? pf.lastReportDay ?? 0;
+    delete x.stageDay;
+    x.endBy ??= 'bericht';
+  }
   return pf;
 }
 
@@ -119,7 +128,7 @@ export function project(F, p, o = {}) {
     if (x.accel) throw new Error('Das Projekt läuft schon beschleunigt');
     if (x.stage >= R.STAGES[k].length - 1) throw new Error('Die letzte Stufe lässt sich nicht mehr beschleunigen');
     x.accel = true;
-    payStage(F, pf, s, x, R.stageCost(k, x.stage + 1, { size: x.size, budget: x.budget, accel: true }));
+    payStage(F, pf, s, x, R.stageCost(k, x.stage + 1, { size: x.size, budget: x.budget, accel: true }), x.stage + 1);
     decide(F, pf, 'project', `Projekt ${x.name}: beschleunigt (nächste Stufe gleich mit, höheres Risiko)`);
   } else if (op === 'stop') {
     endProject(F, pf, x, 'abgebrochen');
@@ -134,8 +143,9 @@ export function startProject(F, pf, s, { size = 'mittel', budget = 'normal', jv 
   const g = F.g;
   ensure(pf);
   const k = R.kindOf(pf.sector);
-  const x = { id: id ?? uid(3), name: name ?? R.projectName(pf.sector), kind: k, size, budget, stage: 0, due: pf.reports + 1, accel: false, spent: 0, day: g.day, desc: null, ...(jv ? { jv } : {}) };
+  const x = { id: id ?? uid(3), name: name ?? projectNameFor(pf), kind: k, size, budget, stage: 0, due: pf.reports + 1, accel: false, spent: 0, paid: {}, day: g.day, stageStart: g.day, stageEnd: null, endBy: 'bericht', desc: null, ...(jv ? { jv } : {}) };
   pf.projects.push(x);
+  stageWindow(F, pf, s, x);
   payStage(F, pf, s, x, R.stageCost(k, 0, { size, budget }));
   x.desc = `${x.name}: ${R.STAGES[k][0].label} gestartet (${R.PROJ_SIZE[size].label}, Budget ${R.PROJ_BUDGET[budget].label}).`;
   if (!jv || jv.lead) describe(F, pf, x);
@@ -144,12 +154,39 @@ export function startProject(F, pf, s, { size = 'mittel', budget = 'normal', jv 
   F.touch();
   return x;
 }
-/** Stufenkosten zahlen (Joint Venture: nur der eigene Anteil an der gemeinsamen Basis) */
-function payStage(F, pf, s, x, costE) {
+/**
+ * Projektname aus den Bausteinen der Branche, innerhalb der Firma(en) eindeutig (laufende, frühere Projekte, Produkte).
+ * others: weitere Firmen (Joint Venture: beide Partner).
+ */
+export function projectNameFor(pf, ...others) {
+  const firms = [pf, ...others].filter(Boolean);
+  const taken = (n) => firms.some((q) => A.nameTaken(q, n));
+  for (let i = 0; i < 24; i++) { const n = R.projectName(pf.sector); if (!taken(n)) return n; }
+  const base = R.projectName(pf.sector);
+  for (let i = 2; i < 50; i++) { const n = `${base} ${['II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][i - 2] ?? i}`; if (!taken(n)) return n; }
+  return `${base} ${uid(2)}`;
+}
+/**
+ * Zeitfenster der laufenden Stufe: stageStart (Tag) und stageEnd (Tag der Entscheidung). Oberfläche, Zeitleiste und
+ * Kalender lesen nur diese Felder. Heute entscheidet jede Stufe mit dem Quartalsbericht (endBy 'bericht'; beim fremd
+ * geführten Joint Venture mit dem des Partners) – eigene Laufzeiten je Projekt ändern nur diese Berechnung.
+ */
+export function stageWindow(F, pf, s, x) {
+  if (x.endBy && x.endBy !== 'bericht') return x;
+  const lead = x.jv && !x.jv.lead ? F.get(x.jv.partner) : null;
+  const rp = lead && lead.status !== 'closed' ? lead : pf;
+  const rs = rp === pf ? s : F.stockOf(rp);
+  const d = reportDay(F, rp, rs, x.due);
+  if (d != null) x.stageEnd = d;
+  return x;
+}
+/** Stufenkosten zahlen (Joint Venture: nur der eigene Anteil an der gemeinsamen Basis); idx: Stufe (Zeitleiste) */
+function payStage(F, pf, s, x, costE, idx = x.stage) {
   const base = x.jv ? x.jv.E * x.jv.share : qE(s);
   const real = costE * base;
   mut(F, pf, s, () => book(F, pf, s, -real), 'projekte');
   x.spent = r2(x.spent + real);
+  if (x.paid) x.paid[idx] = r2((x.paid[idx] ?? 0) + real);
 }
 function endProject(F, pf, x, how, { quiet = false } = {}) {
   pf.projects = pf.projects.filter((y) => y !== x);
@@ -182,10 +219,12 @@ function quarterProjects(F, pf, s) {
     if (ok && pf.projects.includes(x)) {
       x.accel = false;
       x.due = pf.reports + 1;
+      x.stageStart = F.g.day;
+      x.stageEnd = null;   // setzt stageWindow (nach dem Bericht steht der nächste Termin fest)
       const st = R.STAGES[x.kind][x.stage];
       payStage(F, pf, s, x, R.stageCost(x.kind, x.stage, { size: x.size, budget: x.budget }));
       x.desc = `${x.name}: ${R.STAGES[x.kind][x.stage - 1].label} bestanden, jetzt ${st.label}.`;
-      if (x.jv) partnerSync(F, x, (q, qs, y) => { y.stage = x.stage; y.due = x.due; y.desc = x.desc; payStage(F, q, qs, y, R.stageCost(y.kind, y.stage, { size: y.size, budget: y.budget })); });
+      if (x.jv) partnerSync(F, x, (q, qs, y) => { y.stage = x.stage; y.due = x.due; y.stageStart = x.stageStart; y.stageEnd = null; y.desc = x.desc; payStage(F, q, qs, y, R.stageCost(y.kind, y.stage, { size: y.size, budget: y.budget })); });
       F.tell(pf, `Projekt ${x.name}: Stufe geschafft`, `${R.STAGES[x.kind][x.stage - 1].label} bestanden – weiter mit ${st.label}.`);
     }
   }
@@ -216,16 +255,18 @@ function launch(F, pf, s, x) {
   const gainE = peakE * R.prodCurve(0).w;
   const apply = (q, qs, share) => {
     const eNow = qE(qs);
-    D.launch(F, q, qs, x, x.jv ? peakE * share * x.jv.E / eNow : peakE);
+    const prod = D.launch(F, q, qs, x, x.jv ? peakE * share * x.jv.E / eNow : peakE);
     F.regrow(q);
     q.lastLaunch = g.day;
     q.launches = (q.launches ?? 0) + 1;
+    return prod;
   };
-  apply(pf, s, x.jv?.share ?? 1);
+  const prod = apply(pf, s, x.jv?.share ?? 1);
   endProject(F, pf, x, 'erfolgreich eingeführt');
+  if (prod && pf.projDone?.[0]) pf.projDone[0].prod = prod.id;   // Zeitleiste: Verweis aufs Produkt
   news(F, pf, `${pf.name}: ${x.kind === 'pharma' ? `${x.name} erhält die Zulassung` : `Markteinführung von ${x.name} gelungen`}${rival ? ' – Wettbewerber drängen gleichzeitig auf den Markt' : ''}`, 0.3, { chronicle: 'board', short: `${x.name} eingeführt` });
   F.tell(pf, `Projekt ${x.name} erfolgreich`, `Die Markteinführung ist gelungen. Aus dem Projekt wird ein Produkt: Im Anlauf steigt das Gewinnniveau um etwa ${pctS(gainE * (x.jv?.share ?? 1), 1)}, in der Reife um bis zu ${pctS(peakE * (x.jv?.share ?? 1), 1)}${rival ? ' (weniger, weil ein Wettbewerber gleichzeitig startet)' : ''}. Den Lebenszyklus siehst du unter „Produkte“.`);
-  if (x.jv) partnerSync(F, x, (q, qs, y) => { apply(q, qs, y.jv.share); endProject(F, q, y, 'erfolgreich eingeführt'); F.tell(q, `Joint Venture ${x.name} erfolgreich`, 'Die Markteinführung ist gelungen.'); });
+  if (x.jv) partnerSync(F, x, (q, qs, y) => { const pr = apply(q, qs, y.jv.share); endProject(F, q, y, 'erfolgreich eingeführt'); if (pr && q.projDone?.[0]) q.projDone[0].prod = pr.id; F.tell(q, `Joint Venture ${x.name} erfolgreich`, 'Die Markteinführung ist gelungen.'); });
 }
 
 // ====================================================================== 2. Krisen
@@ -240,6 +281,7 @@ export function openCrisis(F, pf, kind = null) {
   const days = Math.max(1, Math.round(F.cfg.firmCrisisDays ?? 3));
   pf.crisis = { id: uid(3), kind: k, day: g.day, due: g.day + days };
   pf.lastCrisis = g.day;
+  try { A.crisis(F, pf); } catch (e) { console.warn('[firma/ki]', e.message); }   // Lage ausformuliert (Vorlage, Modell nach)
   F.tell(pf, `Krise: ${C.title} bei ${pf.name}`, `${C.text} Der Vorstand muss bis Handelstag ${pf.crisis.due} entscheiden – sonst gilt automatisch „${C.options.find((o) => o.worst).label}“.`);
   if (C.pub) news(F, pf, `${pf.name}: ${C.title} – ${C.text}`, -0.15, { chronicle: 'warning', short: C.title });
   F.adminNote(`${pf.name}: Krise „${C.title}“ (Frist Handelstag ${pf.crisis.due})`, pf.id);
@@ -519,6 +561,8 @@ function holdIday(F, pf, s) {
   if (d.tone === 'selbstkritisch' && hint) pf.trust = Math.min(1, (pf.trust ?? 0.8) + 0.05);
   if (d.tone === 'zuversichtlich' && hint) pf.trust = Math.max(0.2, (pf.trust ?? 0.8) - 0.03);
   pf.rep = clamp((pf.rep ?? 60) + Math.min(5, answered) - Math.min(3, open), 0, 100);
+  // offene Fragen: Antwort aus dem Vorstandsbüro im Ton des Briefs (zählt nicht als beantwortet, ändert kein Ansehen)
+  try { A.idayAnswers(F, pf, d); } catch (e) { console.warn('[firma/ki]', e.message); }
   const tpl = `Investorentag bei der ${pf.name}: ${pf.ownerName} stellte sich ${d.questions.length ? `${d.questions.length} Fragen der Aktionäre und beantwortete ${answered}` : 'den Aktionären, Fragen gab es keine'}. Der Aktionärsbrief war ${R.IDAY_TONES[d.tone].label}. ${pf.projects.length ? `Im Mittelpunkt standen die Projekte ${pf.projects.map((x) => x.name).join(', ')}.` : 'Neue Projekte wurden nicht vorgestellt.'}${hint && d.tone === 'zuversichtlich' ? ' Nach den verfehlten Erwartungen der letzten Zeit blieben die Analysten skeptisch.' : ''}`;
   d.report = { text: tpl, by: 'vorlage', day: g.day };
   const n = { id: `firm-iday-${pf.id}-${d.season}`, title: `${PAPER}: Bericht vom Investorentag der ${pf.name}`, source: PAPER, real: false, sentiment: 0, sectors: [pf.sector], symbol: pf.symbol, affected: [pf.symbol], ts: Date.now(), press: { text: tpl, by: 'vorlage' } };
@@ -542,6 +586,7 @@ export function day(F, pf) {
   const g = F.g;
   const s = F.stockOf(pf);
   if (!s?.fund) return;
+  for (const x of pf.projects) stageWindow(F, pf, s, x);
   if (pf.crisis && g.day >= pf.crisis.due) settleCrisis(F, pf, s, null, true);
   else if (!pf.crisis) {
     const rate = F.cfg.firmCrisisRate ?? 0.5;
@@ -568,8 +613,73 @@ export function shiftDays(pf, d) {
   for (const k of ['lastCrisis', 'lastLaunch']) if (Number.isFinite(pf[k])) pf[k] += d;
   if (pf.crisis) { pf.crisis.day += d; pf.crisis.due += d; }
   for (const x of [...(pf.projects ?? []), ...(pf.projDone ?? []), ...(pf.crises ?? []), ...(pf.sites ?? []), ...(pf.hedgeLog ?? [])]) if (Number.isFinite(x.day)) x.day += d;
+  for (const x of pf.projects ?? []) { if (Number.isFinite(x.stageStart)) x.stageStart += d; if (Number.isFinite(x.stageEnd)) x.stageEnd += d; }
   for (const h of pf.hedges ?? []) { h.day += d; h.due += d; }
   if (pf.iday) { pf.iday.day += d; if (Number.isFinite(pf.iday.announced)) pf.iday.announced += d; }
+}
+
+// ====================================================================== Zeitleiste der Projekte
+/** Handelstag des Quartalsberichts Nummer n einer Firma (pf.reports zählt die bisherigen) */
+function reportDay(F, pf, s, n) {
+  const f = s?.fund;
+  if (!f || !Number.isFinite(f.nextEarningsDay)) return null;
+  return f.nextEarningsDay + Math.max(0, n - (pf.reports ?? 0) - 1) * Math.max(1, F.cfg.quarterDays ?? 21);
+}
+/** Bezeichnung des Quartals, dessen Zahlen als Bericht Nummer n erscheinen („Q2/3“) */
+function reportLabel(pf, s, n) {
+  let qs = (s?.fund?.quarters ?? []).slice(-1);
+  let label = null;
+  for (let i = pf.reports ?? 0; i < n && i < (pf.reports ?? 0) + 40; i++) { label = nextQuarterLabel(qs); qs = [{ label }]; }
+  return label;
+}
+/**
+ * Zeitleiste eines laufenden Projekts – nur aus vorhandenen Daten: Beginn der Stufe, Tag der Entscheidung (Quartalsbericht
+ * der Firma bzw. beim fremd geführten Joint Venture des Partners), je Stufe Status, Kosten (bezahlt bzw. erwartet) und
+ * Erfolgschance, erwarteter Markteintritt, wenn alle Stufen gelingen.
+ */
+export function timeline(F, pf, s, x) {
+  const g = F.g;
+  const st = R.STAGES[x.kind] ?? [];
+  // fremd geführtes Joint Venture: Entscheidung mit dem Bericht des Partners (x.due zählt in dessen Berichten)
+  const lead = x.jv && !x.jv.lead ? F.get(x.jv.partner) : null;
+  const rp = lead && lead.status !== 'closed' ? lead : pf, rs = rp === pf ? s : F.stockOf(rp);
+  stageWindow(F, pf, s, x);
+  const decide = Number.isFinite(x.stageEnd) ? x.stageEnd : null;
+  const start = x.stageStart;
+  const total = decide != null ? Math.max(1, decide - start) : null;
+  const left = decide != null ? Math.max(0, decide - g.day) : null;
+  const base = x.jv ? x.jv.E * x.jv.share : qE(s);
+  const opt = { budget: x.budget, mood: pf.staff.mood, bonus: R.keyBonus(pf) };
+  const accelTo = x.accel ? Math.min(st.length - 1, x.stage + 1) : x.stage;
+  let reach = 1;
+  const stages = st.map((y, i) => {
+    const status = i < x.stage ? 'done' : i <= accelTo ? 'now' : 'open';
+    const paid = x.paid ? x.paid[i] ?? (status === 'open' ? null : 0) : null;
+    const exp = Math.round(R.stageCost(x.kind, i, { size: x.size, budget: x.budget }) * base);
+    const p = status === 'done' ? null : r2(R.stageP(x.kind, i, { ...opt, accel: x.accel && i <= accelTo }));
+    if (p != null) reach *= p;
+    return { label: y.label, status, cost: status === 'open' ? exp : paid != null ? Math.round(paid) : null, paid: status !== 'open' && paid != null, p, accel: x.accel && i === accelTo && i > x.stage };
+  });
+  // jede weitere Stufe braucht einen Quartalsbericht; beschleunigt zählt die laufende doppelt
+  const decisions = Math.max(1, st.length - x.stage - (x.accel ? 1 : 0));
+  const entryN = x.due + decisions - 1;
+  // weitere Stufen: je eine Quartalslänge nach dem Ende der laufenden (heute = Berichtstakt)
+  const entryDay = decide != null ? decide + (decisions - 1) * Math.max(1, F.cfg.quarterDays ?? 21) : null;
+  return {
+    start, decide, total, left, label: reportLabel(rp, rs, x.due), byPartner: !!lead,
+    stages, spentOld: x.paid ? null : Math.round(x.spent ?? 0),
+    entry: { n: entryN, day: entryDay, label: reportLabel(rp, rs, entryN), p: r2(reach), quarters: decisions },
+  };
+}
+/** abgeschlossene Projekte für die kompakte Leiste: Stufen, wo gescheitert bzw. abgebrochen, Verweis aufs Produkt */
+function doneView(pf) {
+  return (pf.projDone ?? []).map((x) => {
+    const kind = x.kind ?? R.kindOf(pf.sector);
+    const st = R.STAGES[kind] ?? [];
+    const ok = x.how === 'erfolgreich eingeführt';
+    const prod = ok ? (pf.products ?? []).find((p) => (x.prod && p.id === x.prod) || p.code === x.name || p.name === x.name) ?? null : null;
+    return { ...x, stages: st.map((y) => y.label), at: ok ? st.length : Math.min(st.length - 1, Math.max(0, x.stage ?? 0)), ok, product: prod ? { id: prod.id, name: prod.name } : null };
+  });
 }
 
 // ====================================================================== Ansichten
@@ -586,15 +696,15 @@ export function view(F, pf) {
     const st = R.STAGES[x.kind][x.stage];
     return { id: x.id, name: x.name, desc: x.desc, stage: x.stage, stages: R.STAGES[x.kind].map((y) => y.label), stageLabel: st?.label ?? '–', size: x.size, budget: x.budget, accel: x.accel, due: x.due, spent: x.spent,
       p: r2(R.stageP(x.kind, x.stage, { budget: x.budget, mood: pf.staff.mood, accel: x.accel, bonus: R.keyBonus(pf) })), nextCost: Math.round(R.stageCost(x.kind, Math.min(x.stage + 1, R.STAGES[x.kind].length - 1), { size: x.size, budget: x.budget }) * (x.jv ? x.jv.E * x.jv.share : E)),
-      jv: x.jv ? { partner: F.get(x.jv.partner)?.name ?? '–', share: x.jv.share, lead: !!x.jv.lead } : null };
+      jv: x.jv ? { partner: F.get(x.jv.partner)?.name ?? '–', share: x.jv.share, lead: !!x.jv.lead } : null, tl: timeline(F, pf, s, x), stageStart: x.stageStart, stageEnd: x.stageEnd ?? null };
   });
   const C = pf.crisis ? R.CRISES[pf.crisis.kind] : null;
   const exposure = Object.fromEntries(Object.keys(R.HEDGE).map((k) => [k, Math.round(R.exposure(pf.sector, k) * E)]));
   return {
     E: Math.round(E), vq: Math.round(vq),
-    projects, projMax: F.cfg.firmProjMax ?? R.PROJ_MAX, projDone: pf.projDone ?? [],
+    projects, projMax: F.cfg.firmProjMax ?? R.PROJ_MAX, projDone: doneView(pf),
     ev: Object.fromEntries(Object.keys(R.PROJ_SIZE).map((k) => [k, Math.round(R.projectEV(R.kindOf(pf.sector), { size: k, mood: pf.staff.mood, vq: Math.min(120, vq) }).ev * E)])),
-    crisis: C ? { id: pf.crisis.id, kind: pf.crisis.kind, title: C.title, text: C.text, day: pf.crisis.day, due: pf.crisis.due, left: pf.crisis.due - g.day, pub: !!C.pub,
+    crisis: C ? { id: pf.crisis.id, kind: pf.crisis.kind, title: C.title, text: C.text, story: pf.crisis.story ?? null, day: pf.crisis.day, due: pf.crisis.due, left: pf.crisis.due - g.day, pub: !!C.pub,
       options: C.options.map((o) => ({ id: o.id, label: o.label, short: o.short, cost: Math.round((o.cost ?? 0) * E), worst: !!o.worst, exp: Math.round(R.optionCost(o, Math.min(120, vq)) * E) })) } : null,
     crises: pf.crises, fx: pf.fx.length,
     staff: { wage: pf.staff.wage, mood: pf.staff.mood, moodText: moodText(pf.staff.mood), strikes: pf.staff.strikes ?? 0, employees: s?.employees ?? null, changed: pf.staff.changed === pf.reports, strikeP: r2(R.strikeP(pf.staff.mood, g.pop?.mood?.arbeit ?? 0)) },
@@ -616,7 +726,7 @@ export function publicView(F, pf) {
     crises: pf.crises.filter((x) => x.pub).slice(0, 4), staffMood: moodText(pf.staff.mood), strikes: pf.staff.strikes ?? 0,
     sites: pf.sites.map((x) => R.REGIONS[x.region]?.label ?? x.region), brand: brandText(pf.brand.value), ads: R.ADS[pf.brand.ads]?.label,
     hedges: pf.hedges.length,
-    iday: pf.iday ? { day: pf.iday.day, tone: R.IDAY_TONES[pf.iday.tone]?.label, letter: pf.iday.letter, questions: pf.iday.questions.map((x) => ({ id: x.id, name: x.name, text: x.text, answer: x.answer })), report: pf.iday.report } : null,
+    iday: pf.iday ? { day: pf.iday.day, tone: R.IDAY_TONES[pf.iday.tone]?.label, letter: pf.iday.letter, questions: pf.iday.questions.map((x) => ({ id: x.id, name: x.name, text: x.text, answer: x.answer, auto: x.answer ? null : x.auto ?? null })), report: pf.iday.report } : null,
   };
 }
 /** Spielleitung: Kennzahlen je Firma */
@@ -695,6 +805,7 @@ export function registerLlm(g) {
   const per = () => (g.cfg.firmCtlLlm === false ? 0 : 20);
   g.llm?.purpose?.(P_PROJ, { label: 'Spielerfirmen: Projekte', perHour: per });
   g.llm?.purpose?.(P_IDAY, { label: 'Spielerfirmen: Investorentag', perHour: per });
+  A.registerLlm(g);   // KI-Texte (firmai.js), je Punkt eigener Zweck
 }
 /** Krisenarten für die Spielleitung */
 export function crisisKinds() { return Object.entries(R.CRISES).map(([id, c]) => ({ id, title: c.title })); }

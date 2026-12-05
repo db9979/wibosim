@@ -9,7 +9,9 @@ import { paint, lineChart } from './charts.js';
 import { celebrate } from './celebrate.js';
 import { art } from './art.js';
 
-const mio = (x) => (Number.isFinite(x) ? `${num(x / 1e6, Math.abs(x) >= 1e8 ? 0 : 1)} Mio. €` : '–');
+/** Betrag: ab 1 Mio. € in Mio., darunter auf volle Euro (Gehälter, Antrittsgeld, Abfindung) */
+const mio = (x) => (!Number.isFinite(x) ? '–' : Math.abs(x) >= 1e6 ? `${num(x / 1e6, Math.abs(x) >= 1e8 ? 0 : 1)} Mio. €` : `${num(Math.round(x), 0)} €`);
+const sgnMio = (x) => (Number.isFinite(x) && x > 0 ? `+${mio(x)}` : x < 0 ? `−${mio(-x)}` : mio(x));
 const pc = (x, d = 1) => frac(x, d);
 const card = (title, body, extra = '') => `<div class="card"${extra}><h2 class="card-h">${title}</h2><div class="body">${body}</div></div>`;
 const onlyFounder = (f) => (f.isFounder ? '' : '<p class="note small">Entscheidungen trifft der Gründer (Vorstand); Mitgründer sehen alles mit.</p>');
@@ -54,11 +56,13 @@ export function inboundHtml(f) {
 // ================================================================ Reiter „Produkte“
 function productsCard(f) {
   const d = f.depth;
-  const row = (x) => `<li class="fd-prod ${PHASE_CLS[x.phase] ?? ''}">
+  const row = (x) => `<li class="fd-prod ${PHASE_CLS[x.phase] ?? ''}" id="fdProd-${esc(x.id)}">
       <div class="fd-prod-h"><b>${esc(x.name)}</b>${x.jv ? ' <span class="badge-s">Joint Venture</span>' : ''} <span class="fd-phase">${esc(x.phaseLabel)}</span></div>
+      ${x.desc || x.code ? `<p class="small fd-prod-desc">${x.desc ? esc(x.desc) : ''}${x.code ? ` <span class="muted">(aus dem Projekt ${esc(x.code)})</span>` : ''}</p>` : ''}
       <div class="fd-curve" role="img" aria-label="Lebenszyklus: ${esc(x.phaseLabel)}, ${int(x.age)} Quartale am Markt">${PHASE_ORDER.map((p) => `<span class="${p === x.phase ? 'on' : ''}">${esc(PHASE_LBL[p])}</span>`).join('')}</div>
       <p class="small muted">${int(x.age)} Quartal(e) am Markt · Wirkung jetzt ${num(x.cur * 100, 1)} % des Gewinnniveaus (Höchstwert ${num(x.peak * 100, 1)} %)${x.phase === 'reife' && x.left != null ? ` · Reife noch ${int(x.left)} Quartal(e)` : ''}${x.care ? ` · ${int(x.care)} Relaunch(es)` : ''}</p>
       ${f.isFounder && (x.phase === 'reife' || x.phase === 'rueckgang') ? `<button type="button" class="btn small${x.phase === 'rueckgang' ? '' : ' ghost'}" data-act="firmProdCare" data-id="${esc(x.id)}" data-name="${esc(x.name)}" data-cost="${esc(mio(x.careCost))}"${x.canCare ? '' : ' disabled'}>Relaunch (${mio(x.careCost)})</button>` : ''}
+      ${f.isFounder ? `<button type="button" class="btn small ghost" data-act="firmProdRename" data-id="${esc(x.id)}" data-name="${esc(x.name)}">Umbenennen …</button>` : ''}
     </li>`;
   return card(`Produkte <span class="muted small">${int(d.products.length)} von höchstens ${int(d.prodMax)}</span>`, `
     ${d.products.length ? `<ul class="fd-prods">${d.products.map(row).join('')}</ul>` : '<p class="muted">Noch kein Produkt am Markt. Ein erfolgreich abgeschlossenes Projekt (Reiter „Projekte“) wird zum Produkt.</p>'}
@@ -88,13 +92,13 @@ export function keysCardHtml(f) {
   if (!d) return '';
   if (!d.keysOn) return card('Schlüsselpersonen', '<p class="muted">Schlüsselpersonen sind derzeit abgeschaltet.</p>');
   const keys = d.keys.map((k) => `<li class="fd-key"><div><b>${esc(k.name)}</b> – ${esc(k.title)} <span class="fd-str" aria-label="Stärke ${int(k.str)} von 3">${'●'.repeat(k.str)}${'○'.repeat(3 - k.str)}</span></div>
-      <p class="small muted">${esc(k.past)}${k.from ? ` · von ${esc(k.from)}` : ''} · Gehalt ${mio(k.salary)} je Quartal · Loyalität <b class="${loyCls(k.loyal)}">${int(k.loyal)}</b> (${esc(k.loyalText)})</p>
+      <p class="small muted">${esc(k.past)}${k.from ? ` · von ${esc(k.from)}` : ''} · Gehalt ${mio(k.salary)} je Quartal · Loyalität <b class="${loyCls(k.loyal)}">${int(k.loyal)}</b> (${esc(k.loyalText)})</p>${k.cv ? `<details class="fd-cv-d"><summary class="small">Werdegang</summary><p class="small">${esc(k.cv)}</p></details>` : ''}
       <p class="small">${esc(k.effect)}</p>
       ${k.poach ? `<p class="note small"><b>${esc(k.poach.fromName)}</b> wirbt um ${esc(k.name)} – Entscheidung bis Handelstag ${int(k.poach.due)} (noch ${int(Math.max(0, k.poach.left))} T.). Ohne Gegenangebot geht die Person mit etwa ${pc(k.poach.leaveP, 0)} Wahrscheinlichkeit; die Ablöse (${mio(k.poach.abl)}) ginge in die Firmenkasse.</p>
         ${f.isFounder ? `<div class="row-actions"><button type="button" class="btn small buy" data-act="firmKeyCounter" data-id="${esc(k.id)}" data-name="${esc(k.name)}" data-cost="${esc(mio(k.poach.counter))}">Gegenangebot (+${mio(k.poach.counter)} je Quartal)</button> <button type="button" class="btn small ghost" data-act="firmKeyRelease" data-id="${esc(k.id)}" data-name="${esc(k.name)}">Ziehen lassen</button></div>` : ''}`
-      : f.isFounder ? `<button type="button" class="btn small ghost" data-act="firmKeyFire" data-id="${esc(k.id)}" data-name="${esc(k.name)}">Trennen …</button>` : ''}</li>`).join('');
-  const cands = d.cands.map((c) => `<li class="fd-cand"><div><b>${esc(c.name)}</b> – ${esc(c.title)} <span class="fd-str" aria-label="Stärke ${int(c.str)} von 3">${'●'.repeat(c.str)}${'○'.repeat(3 - c.str)}</span></div>
-      <p class="small muted">${esc(c.past)} · Antrittsgeld ${mio(c.fee)} · Gehalt ${mio(c.salary)} je Quartal</p><p class="small">${esc(c.effect)}</p>
+      : f.isFounder ? `<button type="button" class="btn small ghost" data-act="firmKeyFire" data-id="${esc(k.id)}" data-name="${esc(k.name)}" data-cost="${esc(mio(0.5 * (k.fee ?? 0)))}">Trennen …</button>` : ''}</li>`).join('');
+  const cands = d.cands.map((c) => `<li class="fd-cand" id="fdCand-${esc(c.id)}"><div><b>${esc(c.name)}</b> – ${esc(c.title)} <span class="fd-str" aria-label="Stärke ${int(c.str)} von 3">${'●'.repeat(c.str)}${'○'.repeat(3 - c.str)}</span></div>
+      ${c.cv?.text ? `<p class="small fd-cv">${esc(c.cv.text)}</p>` : ''}<p class="small muted">${esc(c.past)} · Antrittsgeld ${mio(c.fee)} · Gehalt ${mio(c.salary)} je Quartal</p><p class="small">${esc(c.effect)}</p>
       ${f.isFounder ? `<button type="button" class="btn small" data-act="firmKeyHire" data-id="${esc(c.id)}" data-name="${esc(c.name)}" data-fee="${esc(mio(c.fee))}"${c.free && d.keys.length < 3 ? '' : ' disabled'}>Einstellen</button>${c.free ? '' : ' <small class="muted">Stelle besetzt</small>'}` : ''}</li>`).join('');
   const targets = d.poachTargets.flatMap((q) => q.keys.filter((k) => !k.busy && k.free).map((k) => ({ v: `${q.symbol}|${k.role}`, l: `${k.name} – ${k.title} bei ${q.name} (Stärke ${k.str})` })));
   const out = d.poachOut ? `<p class="note small">Euer Angebot an <b>${esc(d.poachOut.name)}</b> (${esc(d.poachOut.toName)}) läuft bis Handelstag ${int(d.poachOut.due)}; Ablöse ${mio(d.poachOut.abl)}.</p>` : '';
@@ -107,6 +111,43 @@ export function keysCardHtml(f) {
       <div class="row-actions"><button type="submit" class="btn ghost"${targets.length && !d.poachUsed ? '' : ' disabled'}>Angebot machen</button></div>${d.poachUsed ? '<p class="small muted">In diesem Quartal schon versucht.</p>' : ''}</form>` : ''}
     ${d.keyLog.length ? `<details><summary class="small">Verlauf</summary><ul class="small firm-dec">${d.keyLog.map((x) => `<li>Tag ${int(x.day)}: ${esc(x.text)}</li>`).join('')}</ul></details>` : ''}
     ${onlyFounder(f)}`, ' id="firmKeysCard"');
+}
+/** Gehälter und Personalkosten (Reiter „Personal & Standorte“): Führungskräfte, Belegschaft, Bewerber im Vergleich */
+export function payCardHtml(f) {
+  const d = f.depth;
+  if (!d?.keysOn || !d.pay) return '';
+  const y = d.pay;
+  const stars = (n) => `<span class="fd-str" aria-label="Stärke ${int(n)} von 3">${'●'.repeat(n)}${'○'.repeat(3 - n)}</span>`;
+  const cv = (t) => (t ? `<details class="fd-cv-d"><summary class="small">Werdegang</summary><p class="small">${esc(t)}</p></details>` : '');
+  const raise = (k) => (k.raiseDay != null ? `Tag ${int(k.raiseDay)}${k.raises > 1 ? ` (${int(k.raises)}×)` : ''}` : k.raises ? `${int(k.raises)}× (vor der Erfassung)` : 'keine');
+  const keys = d.keys.length ? `<div class="scroll-x"><table class="mini-t fd-pay" id="fdPayKeys"><caption class="sr">Führungskräfte: Gehalt und Kosten</caption>
+      <thead><tr><th scope="col">Führungskraft</th><th scope="col" class="num">Gehalt je Quartal</th><th scope="col" class="num">bisher gezahlt</th><th scope="col" class="num">Antrittsgeld</th><th scope="col" class="num">Loyalität</th><th scope="col">letzte Erhöhung</th></tr></thead>
+      <tbody>${d.keys.map((k) => `<tr id="fdPay-${esc(k.id)}"><th scope="row"><b>${esc(k.name)}</b> <small class="muted">${esc(k.title)}</small> ${stars(k.str)}${cv(k.cv)}</th>
+        <td class="num" data-l="Gehalt je Quartal">${mio(k.salary)}</td>
+        <td class="num" data-l="bisher gezahlt">${mio(k.paid)}${k.paidSince > k.day ? `<small class="block muted">Gehalt erfasst ab Tag ${int(k.paidSince)}</small>` : ''}</td>
+        <td class="num" data-l="Antrittsgeld">${mio(k.fee)}</td>
+        <td class="num" data-l="Loyalität"><b class="${loyCls(k.loyal)}">${int(k.loyal)}</b> <small class="muted">${esc(k.loyalText)}</small></td>
+        <td data-l="letzte Erhöhung">${raise(k)}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><th scope="row">Summe Führung</th><td class="num" data-l="Gehalt je Quartal"><b>${mio(y.keys)}</b></td><td class="num" data-l="bisher gezahlt">${mio(y.paid)}</td><td colspan="3" class="fd-pay-empty"></td></tr></tfoot></table></div>`
+    : '<p class="muted small">Noch keine Führungskraft – keine Führungsgehälter.</p>';
+  const st = y.staff;
+  const wage = `<p class="small" id="fdPayStaff"><b>Belegschaft:</b> ${st.employees != null ? `${int(st.employees)} Beschäftigte, ` : ''}Lohnniveau <b>${esc(st.label)}</b> – ${st.extra ? `${st.extra > 0 ? 'kostet' : 'spart'} gegenüber Tarif etwa <b>${mio(Math.abs(st.extra))}</b> je Quartal` : 'keine Abweichung vom Tarif'}.</p>
+    <p class="muted small">Die Lohnsumme selbst führt das Spiel nicht getrennt; sie steckt im Gewinnniveau. Gezeigt wird, was das gewählte Lohnniveau gegenüber Tarif ausmacht.</p>`;
+  const kpi = `<div class="kpis fd-pay-kpis">
+      <div><small>Führungsgehälter je Quartal</small><b>${mio(y.keys)}</b><small>${y.shareE != null ? `${pc(y.shareE)} des Gewinnniveaus (${mio(y.E)})` : 'Gewinnniveau noch offen'}</small></div>
+      <div><small>Anteil am letzten Quartalsgewinn</small><b>${y.shareLast != null ? pc(y.shareLast) : '–'}</b><small>${y.lastE != null ? `${esc(y.lastLabel ?? '')}: ${sgnMio(y.lastE)}` : 'noch kein Quartalsbericht'}</small></div>
+      <div><small>Personalkosten über Tarif je Quartal</small><b>${sgnMio(y.total)}</b><small>Führung ${mio(y.keys)} ${y.staff.extra >= 0 ? '+' : '−'} Lohnniveau ${mio(Math.abs(y.staff.extra))}</small></div></div>`;
+  const cands = f.isFounder && d.cands.length ? `<h3 class="h4">Bewerber im Vergleich</h3>
+    <div class="scroll-x"><table class="mini-t fd-pay" id="fdPayCands"><caption class="sr">Bewerber: Kosten gegen Wirkung je Quartal</caption>
+      <thead><tr><th scope="col">Bewerbung</th><th scope="col" class="num">Gehalt je Quartal</th><th scope="col" class="num">Antrittsgeld</th><th scope="col" class="num">Wirkung je Quartal</th><th scope="col" class="num">netto je Quartal</th><th scope="col">Antrittsgeld herein</th></tr></thead>
+      <tbody>${d.cands.map((c) => `<tr id="fdPayCand-${esc(c.id)}"><th scope="row"><b>${esc(c.name)}</b> <small class="muted">${esc(c.title)}</small> ${stars(c.str)}${c.cv?.text ? `<small class="block fd-cv">${esc(c.cv.text)}</small>` : ''}</th>
+        <td class="num" data-l="Gehalt je Quartal">${mio(c.salary)}</td>
+        <td class="num" data-l="Antrittsgeld">${mio(c.fee)}</td>
+        <td class="num" data-l="Wirkung je Quartal">${c.gross ? sgnMio(c.gross) : '–'}<small class="block muted">${c.gross ? 'plus ' : ''}${esc(c.extra)}</small></td>
+        <td class="num ${c.net > 0 ? 'up' : c.net < 0 ? 'down' : ''}" data-l="netto je Quartal"><b>${sgnMio(c.net)}</b></td>
+        <td data-l="Antrittsgeld herein">${c.payback != null ? `nach etwa ${num(c.payback, c.payback < 10 ? 1 : 0)} Quartalen` : 'nicht über den Gewinn – nur über die Zusatzwirkung'}</td></tr>`).join('')}</tbody></table></div>
+    <p class="muted small">Wirkung und Netto in € beim heutigen Gewinnniveau: Gewinnzuwachs minus Gehalt, so wie es beim Einstellen verbucht wird. Projektchancen, Anleihekupon und Marke haben keinen festen €-Wert und stehen als Text dabei.</p>` : '';
+  return card('Gehälter und Personalkosten', `${kpi}${keys}${wage}${cands}`, ' id="firmPayCard"');
 }
 /** kompakte Marktanteils-Karte (Reiter „Marke“) */
 export function shareMiniHtml(f) { return f.depth ? shareCard(f, { chart: false }) : ''; }
@@ -203,8 +244,12 @@ export function initFirmDepth({ run }) {
     const act = a.dataset.act;
     const { id, name } = a.dataset;
     if (act === 'firmProdCare') { if (await ask({ title: `Relaunch von ${name}?`, text: `Kostet ${a.dataset.cost} aus der Firmenkasse und verlängert die Reife.`, ok: 'Relaunch' })) run('firmProduct', { op: 'care', id }, 'Relaunch gestartet.'); }
+    else if (act === 'firmProdRename') {
+      const v = await ask({ title: `${name} umbenennen`, text: '3 bis 40 Zeichen, ohne Zahlen, Links, echte Marken oder Orte. Der Name erscheint im Firmenporträt.', input: { label: 'Neuer Produktname', value: name }, ok: 'Umbenennen' });
+      if (v && String(v).trim() && String(v).trim() !== name) run('firmProduct', { op: 'rename', id, name: String(v).trim() }, 'Produkt umbenannt.');
+    }
     else if (act === 'firmKeyHire') { if (await ask({ title: `${name} einstellen?`, text: `Antrittsgeld ${a.dataset.fee} aus der Firmenkasse; das Gehalt mindert laufend das Gewinnniveau.`, ok: 'Einstellen' })) run('firmKey', { op: 'hire', id }, `${name} eingestellt.`); }
-    else if (act === 'firmKeyFire') { if (await ask({ title: `Von ${name} trennen?`, text: 'Die Abfindung (halbes Antrittsgeld) geht aus der Firmenkasse; die Wirkung entfällt.', ok: 'Trennen', danger: true })) run('firmKey', { op: 'fire', id }, 'Getrennt.'); }
+    else if (act === 'firmKeyFire') { if (await ask({ title: `Von ${name} trennen?`, text: `Die Abfindung (halbes Antrittsgeld${a.dataset.cost ? `: ${a.dataset.cost}` : ''}) geht aus der Firmenkasse; die Wirkung entfällt.`, ok: 'Trennen', danger: true })) run('firmKey', { op: 'fire', id }, 'Getrennt.'); }
     else if (act === 'firmKeyCounter') { if (await ask({ title: `Gegenangebot an ${name}?`, text: `Das Gehalt steigt um ${a.dataset.cost} je Quartal; die Loyalität steigt deutlich.`, ok: 'Gegenangebot' })) run('firmKey', { op: 'counter', id }, `${name} bleibt.`); }
     else if (act === 'firmKeyRelease') { if (await ask({ title: `${name} ziehen lassen?`, text: 'Die Person wechselt sofort; die Ablöse geht in die Firmenkasse, die Stelle ist wieder frei.', ok: 'Ziehen lassen', danger: true })) run('firmKey', { op: 'release', id }, 'Gewechselt.'); }
     else if (act === 'firmBuyAns') {

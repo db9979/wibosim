@@ -22,6 +22,7 @@ import { SECTORS } from './world.js';
 import { RATINGS } from './ratings.js';
 import { metrics } from './credit.js';
 import { clamp, fmt, r2, rnd, uid } from './util.js';
+import * as A from './firmai.js';   // Börsenzeitung: Artikel zum Zukauf
 
 const PAPER = 'Börsenzeitung';
 const N_MIN = RATINGS.indexOf('BB-');
@@ -315,7 +316,10 @@ function integrate(F, pf, s, x) {
   pf.buy = null;
   F.regrow(pf);
   const t = `${pf.name} übernimmt ${x.name} für ${mio(x.total)}${x.prem ? ` (${pctS(x.prem)} Aufschlag)` : ''} – Umsatz, Mitarbeitende${q ? ', Standorte und Produkte' : ''} gehen über, Integrationskosten ${mio(integ)}`;
-  g.addNews({ id: `firmbuy-done-${pf.id}-${g.day}`, title: t, source: PAPER, real: false, sentiment: 0.1, sectors: [pf.sector], ...(pf.status === 'listed' ? { symbol: pf.symbol, affected: [pf.symbol] } : {}), ts: Date.now(), press: { text: `${t}. Die Synergien zeigen sich erst in den nächsten Quartalen; die Analysten rechnen den Aufschlag gegen den fairen Wert von ${mio(x.fair)}.`, by: 'vorlage' } }, false);
+  const bn = { id: `firmbuy-done-${pf.id}-${g.day}`, title: t, source: PAPER, real: false, sentiment: 0.1, sectors: [pf.sector], ...(pf.status === 'listed' ? { symbol: pf.symbol, affected: [pf.symbol] } : {}), ts: Date.now(), press: { text: `${t}. Die Synergien zeigen sich erst in den nächsten Quartalen; die Analysten rechnen den Aufschlag gegen den fairen Wert von ${mio(x.fair)}.`, by: 'vorlage' } };
+  g.addNews(bn, false);
+  // Börsenzeitung: das Sprachmodell formuliert den Artikel aus den veröffentlichten Fakten nach (Wirkung wie bisher)
+  try { A.paper(F, pf, 'zukauf', { headline: t, ziel: x.name, preis: mio(x.total), fairerWert: mio(x.fair), integration: mio(integ) }, bn); } catch (e) { console.warn('[firma/ki]', e.message); }
   if (pf.status === 'listed') g.chronicle?.add?.(pf.symbol, { kind: 'takeover', title: `Zukauf: ${x.name}`, text: `Kaufpreis ${mio(x.total)}` });
   F.tell(pf, `Zukauf vollzogen: ${x.name}`, `Kaufpreis ${mio(x.total)} aus Kasse und Kredit. Integrationskosten ${mio(integ)}; die Synergien wirken über die nächsten ${R.BUY.synQ} Quartale.`);
   F.logDecision(pf, { kind: 'buy', text: `Zukauf vollzogen: ${x.name} (${mio(x.total)})` });

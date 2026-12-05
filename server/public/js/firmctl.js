@@ -4,8 +4,10 @@
 import { request } from './net.js';
 import { toast, ask } from './ui.js';
 import { esc, $, int, num, eur, frac } from './util.js';
-import { depthTilesHtml, productsTabHtml, keysCardHtml, shareMiniHtml, buyTabHtml } from './firmdepth.js';   // Tiefe: Produkte, Schlüsselpersonen, Zukäufe
+import { depthTilesHtml, productsTabHtml, keysCardHtml, payCardHtml, shareMiniHtml, buyTabHtml } from './firmdepth.js';   // Tiefe: Produkte, Schlüsselpersonen, Zukäufe
 import { reportsHtml, pressHtml, publicInfoHtml } from './firminfo.js';   // Berichte, Pressemitteilungen (Überblick & Kommunikation)
+import { icon } from './icons.js';
+import { dayLbl } from './days.js';
 
 export const TABS = [['uebersicht', 'Übersicht'], ['projekte', 'Projekte'], ['produkte', 'Produkte'], ['lage', 'Lage & Krisen'], ['personal', 'Personal & Standorte'], ['finanz', 'Finanzierung'], ['zukaeufe', 'Zukäufe'], ['partner', 'Partner'], ['marke', 'Marke'], ['berichte', 'Berichte']];
 let tab = 'uebersicht';
@@ -55,7 +57,7 @@ export function tabHtml(f, v) {
   if (tab === 'produkte') return productsTabHtml(f);
   if (tab === 'zukaeufe') return buyTabHtml(f);
   if (tab === 'lage') return `<div class="grid2">${crisisHtml(f)}${tendersHtml(f, cat)}${energyHtml(f)}</div>`;
-  if (tab === 'personal') return `<div class="grid2">${staffHtml(f, cat)}${sitesHtml(f, cat)}${keysCardHtml(f)}</div>`;
+  if (tab === 'personal') return `<div class="grid2">${staffHtml(f, cat)}${sitesHtml(f, cat)}${keysCardHtml(f)}${payCardHtml(f)}</div>`;
   if (tab === 'partner') return `<div class="grid2">${partnerHtml(f, cat)}${competitionHtml(f)}${boardHtml(f)}</div>`;
   if (tab === 'marke') return `<div class="grid2">${brandHtml(f, cat)}${shareMiniHtml(f)}${idayHtml(f, cat)}${pressHtml(f)}</div>`;
   if (tab === 'berichte') return reportsHtml(f);
@@ -66,13 +68,50 @@ export function tabHtml(f, v) {
 function stageBar(x) {
   return `<ol class="firm-stages">${x.stages.map((s, i) => `<li class="${i < x.stage ? 'done' : i === x.stage ? 'now' : ''}">${esc(s)}</li>`).join('')}</ol>`;
 }
+const TL_ST = { done: 'erledigt', now: 'läuft', open: 'offen' };
+/** Zeitbalken der laufenden Stufe: noch X von Y Handelstagen bis zur Entscheidung */
+function projBar(x) {
+  const t = x.tl;
+  if (!t || t.total == null) return '';
+  const gone = Math.max(0, Math.min(t.total, t.total - t.left));
+  const pct = Math.round((gone / t.total) * 100);
+  return `<div class="fpt-bar${t.left <= 1 ? ' soon' : ''}" id="fpBar-${esc(x.id)}">
+    <div class="fpt-bar-h">${icon('hourglass', { size: 15 })}<span>${t.left <= 0 ? '<b>Heute</b> fällt die Entscheidung' : `noch <b>${int(t.left)}</b> von ${int(t.total)} Handelstag${t.total === 1 ? '' : 'en'} bis zur Entscheidung`}</span></div>
+    <div class="fpt-track" role="progressbar" aria-valuemin="0" aria-valuemax="${int(t.total)}" aria-valuenow="${int(gone)}" aria-label="Laufende Stufe: ${int(gone)} von ${int(t.total)} Handelstagen vergangen"><i style="width:${pct}%"></i></div>
+    <small class="muted">Mit den Quartalszahlen ${esc(t.label ?? '')} am ${esc(dayLbl(t.decide, { wd: true, year: false }))}${t.byPartner ? ' (Bericht des Partners, der das Joint Venture führt)' : ''} · Stufe begann ${esc(dayLbl(t.start, { year: false }))}</small></div>`;
+}
+/** Zeitleiste über alle Stufen: Status, Kosten (bezahlt bzw. erwartet), Chance; dazu der erwartete Markteintritt */
+function projTimeline(x) {
+  const t = x.tl;
+  if (!t) return stageBar(x);
+  const cost = (s) => (s.cost == null ? (s.status === 'open' ? '–' : 'bezahlt') : `${s.paid ? 'bezahlt' : 'erwartet'} ${mio(s.cost)}`);
+  const e = t.entry;
+  return `<ol class="fpt-tl" id="fpTl-${esc(x.id)}" aria-label="Zeitleiste ${esc(x.name)}">${t.stages.map((s, i) => `<li class="fpt-st ${s.status}${s.accel ? ' accel' : ''}">
+      <span class="fpt-dot" aria-hidden="true">${s.status === 'done' ? icon('check', { size: 12 }) : int(i + 1)}</span>
+      <b>${esc(s.label)}</b>
+      <small class="fpt-s">${s.accel ? 'läuft mit (beschleunigt)' : TL_ST[s.status]}</small>
+      <small>${cost(s)}</small>
+      <small>${s.p == null ? 'bestanden' : `Chance ${pc(s.p)}`}</small></li>`).join('')}
+    <li class="fpt-st goal"><span class="fpt-dot" aria-hidden="true">${icon('rocket', { size: 13 })}</span><b>Markt</b><small class="fpt-s">${esc(e.label ?? '–')}</small><small>${e.day != null ? esc(dayLbl(e.day, { year: false })) : ''}</small><small>gesamt ${pc(e.p)}</small></li></ol>
+    <p class="small fpt-entry">${icon('rocket', { size: 14 })}<span>Erwarteter Markteintritt mit den Quartalszahlen <b>${esc(e.label ?? '–')}</b>${e.day != null ? ` (${esc(dayLbl(e.day, { wd: true, year: false }))})` : ''}, wenn alle Stufen gelingen – Chance insgesamt <b>${pc(e.p)}</b>.${x.accel ? ' Beschleunigt: die nächste Stufe wird mit dem laufenden Bericht entschieden – ein Quartal früher, aber riskanter.' : ''}${t.spentOld != null ? ` Bisher insgesamt ${mio(t.spentOld)} ausgegeben (Aufteilung je Stufe erst für neue Stufen).` : ''}</span></p>`;
+}
+/** abgeschlossene Projekte: kompakte Leiste, an welcher Stufe gescheitert bzw. eingeführt (mit Verweis aufs Produkt) */
+function projDoneHtml(c) {
+  if (!c.projDone?.length) return '';
+  const cls = (x, i) => (i < x.at ? 'done' : i === x.at && !x.ok ? (x.how === 'gescheitert' ? 'fail' : 'stop') : 'open');
+  return `<h3 class="h4">Abgeschlossen</h3><ul class="fpt-done plain" id="firmProjDone">${c.projDone.map((x, j) => `<li class="fpt-done-i ${x.ok ? 'ok' : x.how === 'gescheitert' ? 'fail' : 'stop'}" id="fpDone-${int(j)}">
+      <div class="fpt-done-h"><b>${esc(x.name)}</b> <span class="badge-s${x.ok ? ' up' : x.how === 'gescheitert' ? ' halt' : ''}">${esc(x.how)}</span> <small class="muted">${esc(dayLbl(x.day, { year: false }))}${x.spent ? ` · ${mio(x.spent)}` : ''}</small></div>
+      <ol class="fpt-mini" aria-label="${esc(x.ok ? `${x.name}: alle Stufen bestanden, eingeführt` : `${x.name}: ${x.how} in der Stufe ${x.stages[x.at] ?? ''}`)}">${x.stages.map((s, i) => `<li class="${cls(x, i)}"><span>${esc(s)}</span></li>`).join('')}${x.ok ? `<li class="launch"><span>${icon('rocket', { size: 11 })} Markt</span></li>` : ''}</ol>
+      ${x.product ? `<button type="button" class="btn small ghost fpt-prod" data-act="firmTab" data-tab="produkte">${icon('go', { size: 13 })} Zum Produkt ${esc(x.product.name)}</button>` : x.ok ? '<small class="muted">Produkt nicht mehr am Markt</small>' : ''}</li>`).join('')}</ul>`;
+}
 function projectsHtml(f, cat) {
   const c = f.ctl;
-  const list = c.projects.length ? c.projects.map((x) => `<div class="firm-proj">
+  const list = c.projects.length ? c.projects.map((x) => `<div class="firm-proj" id="fpProj-${esc(x.id)}">
       <p><b>${esc(x.name)}</b>${x.jv ? ` <span class="badge-s">Joint Venture mit ${esc(x.jv.partner)} (${pc(x.jv.share)})</span>` : ''} <span class="muted small">${esc(cat.sizes.find((s) => s.id === x.size)?.label ?? x.size)}, Budget ${esc(cat.budgets.find((s) => s.id === x.budget)?.label ?? x.budget)}${x.accel ? ', beschleunigt' : ''}</span></p>
-      ${stageBar(x)}
+      ${projBar(x)}
+      ${projTimeline(x)}
       ${x.desc ? `<p class="small">${esc(x.desc)}</p>` : ''}
-      <p class="small muted">Erfolgschance der laufenden Stufe ${pc(x.p)} · bisher ${mio(x.spent)} · nächste Stufe etwa ${mio(x.nextCost)} · Entscheidung mit dem Quartalsbericht ${int(x.due)}</p>
+      <p class="small muted">Erfolgschance der laufenden Stufe ${pc(x.p)} · bisher ${mio(x.spent)} · nächste Stufe etwa ${mio(x.nextCost)}</p>
       ${f.isFounder ? `<form class="inline-form firm-proj-f" data-id="${esc(x.id)}"><label class="small muted" for="fpB-${esc(x.id)}">Budget dieses Projekts</label><select id="fpB-${esc(x.id)}"${x.jv && !x.jv.lead ? ' disabled' : ''}>${opt(cat.budgets, x.budget)}</select>
         <button type="submit" class="btn small"${x.jv && !x.jv.lead ? ' disabled' : ''}>Budget ändern</button>
         <button type="button" class="btn small ghost" data-act="firmProjAccel" data-id="${esc(x.id)}"${x.accel || (x.jv && !x.jv.lead) || x.stage >= x.stages.length - 1 ? ' disabled' : ''}>Beschleunigen</button>
@@ -87,7 +126,7 @@ function projectsHtml(f, cat) {
       <div class="field"><label for="fpBudget">Budget</label><select id="fpBudget">${opt(cat.budgets, 'normal', (x) => `${x.label} – ${x.short}`)}</select></div></div>
       <p class="small muted">Rechnerischer Wert bei normalem Budget – möglicher Ertrag mal Erfolgschance aller Stufen, minus erwartete Kosten: ${evs}. Ein großes Projekt muss der Aufsichtsrat genehmigen, wenn es einen gibt.</p>
       <div class="row-actions"><button type="submit" class="btn"${c.projects.length >= c.projMax ? ' disabled' : ''}>Projekt starten</button></div></form>` : onlyFounder(f)}
-    ${c.projDone?.length ? `<h3 class="h4">Abgeschlossen</h3><ul class="small firm-dec">${c.projDone.map((x) => `<li>Tag ${int(x.day)}: ${esc(x.name)} – ${esc(x.how)}${x.spent ? ` (${mio(x.spent)})` : ''}</li>`).join('')}</ul>` : ''}`);
+    ${projDoneHtml(c)}`, ' id="firmProjCard"');
 }
 
 // ================================================================ 2. Lage & Krisen, Ausschreibungen, Energie
@@ -96,7 +135,7 @@ function crisisHtml(f) {
   const hist = c.crises?.length ? `<h3 class="h4">Bisherige Krisen</h3><ul class="small firm-dec">${c.crises.map((x) => `<li>Tag ${int(x.day)}: ${esc(x.title)} – ${x.auto ? '<span class="down">Frist verpasst</span>, ' : ''}„${esc(x.choice)}“</li>`).join('')}</ul>` : '';
   if (!k) return card('Lage', `<p>Gerade gibt es keine Krise. Krisen kommen höchstens etwa einmal im Quartal; dann habt ihr wenige Handelstage Zeit. Verpasst der Vorstand die Frist, gilt automatisch die schlechteste Reaktion.</p>${c.fx ? `<p class="small muted">${int(c.fx)} Folge(n) früherer Entscheidungen zeigen sich mit dem nächsten Quartalsbericht.</p>` : ''}${hist}`);
   return card(`Krise: ${esc(k.title)} <span class="badge-s halt">Frist: noch ${int(Math.max(0, k.left))} Handelstag${k.left === 1 ? '' : 'e'}</span>`, `
-    <p>${esc(k.text)}</p>
+    <p id="firmCrisisStory">${esc(k.story?.text ?? k.text)}</p>
     <p class="small muted">${k.pub ? 'Die Öffentlichkeit weiß davon.' : 'Bisher weiß nur der Vorstand davon.'} Entscheidung bis Handelstag ${int(k.due)}. Die Folgen kommen teils sofort, teils erst mit dem nächsten Quartalsbericht.</p>
     <div class="firm-opts">${k.options.map((o) => `<button type="button" class="firm-opt${o.worst ? ' worst' : ''}" data-act="firmCrisisOpt" data-opt="${esc(o.id)}" data-label="${esc(o.label)}"${dis(f)}>
       <b>${esc(o.label)}</b><span>${esc(o.short)}</span><small>sofort ${mio(o.cost)} · im Mittel insgesamt ${o.exp >= 0 ? `etwa ${mio(o.exp)} Kosten` : `etwa ${mio(-o.exp)} Vorteil`}${o.worst ? ' · gilt bei verpasster Frist' : ''}</small></button>`).join('')}</div>
@@ -252,7 +291,7 @@ function brandHtml(f, cat) {
 function idayHtml(f, cat) {
   const c = f.ctl, d = c.iday;
   if (f.status !== 'listed') return card('Investorentag', '<p class="muted">Einen Investorentag gibt es nach dem Börsengang – einmal je Saison.</p>');
-  const qa = d?.questions?.length ? `<ul class="firm-dec">${d.questions.map((x) => `<li><b>${esc(x.name)}</b>: ${esc(x.text)}${x.answer ? `<br><span class="small">Antwort: ${esc(x.answer)}</span>` : f.isFounder && !d.report ? `<form class="inline-form firm-ans-f" data-id="${esc(x.id)}"><label class="sr" for="fqA-${esc(x.id)}">Antwort</label><input id="fqA-${esc(x.id)}" maxlength="300" placeholder="Antwort des Vorstands"><button type="submit" class="btn small">Antworten</button></form>` : ''}</li>`).join('')}</ul>` : '';
+  const qa = d?.questions?.length ? `<ul class="firm-dec">${d.questions.map((x) => `<li><b>${esc(x.name)}</b>: ${esc(x.text)}${x.answer ? `<br><span class="small">Antwort: ${esc(x.answer)}</span>` : x.auto ? `<br><span class="small">Antwort aus dem Vorstandsbüro: ${esc(x.auto.text)}</span>` : f.isFounder && !d.report ? `<form class="inline-form firm-ans-f" data-id="${esc(x.id)}"><label class="sr" for="fqA-${esc(x.id)}">Antwort</label><input id="fqA-${esc(x.id)}" maxlength="300" placeholder="Antwort des Vorstands"><button type="submit" class="btn small">Antworten</button></form>` : ''}</li>`).join('')}</ul>` : '';
   return card('Investorentag', `
     <p class="small">Einmal je Saison: Ihr veröffentlicht einen Aktionärsbrief, Mitspieler stellen Fragen, nach zwei Handelstagen berichtet die Börsenzeitung. Beantwortete Fragen stärken das Ansehen; ein selbstkritischer Ton nach verfehlten Prognosen schafft Vertrauen, Schönfärberei nicht.</p>
     ${d && c.idayDone ? `<p><b>Aktionärsbrief</b> (${esc(cat.tones.find((t) => t.id === d.tone)?.label ?? d.tone)}): ${esc(d.letter)}</p>${qa}${d.report ? `<p class="small"><b>Börsenzeitung:</b> ${esc(d.report.text)}</p>` : `<p class="small muted">Investorentag am Handelstag ${int(d.day)}.</p>`}`
@@ -277,7 +316,7 @@ export function publicCtlHtml(f, sym) {
   if (live.length || (c.bonds ?? []).some((b) => b.status === 'default')) parts.push(`<p class="small">Anleihen: ${(c.bonds ?? []).map((b) => `${esc(b.name)} (${b.status === 'live' ? `fällig Tag ${int(b.matDay)}` : b.status === 'default' ? `ausgefallen, Quote ${frac(b.recovery, 0)}` : 'zurückgezahlt'})`).join(' · ')}${live.length ? ` <button type="button" class="btn small ghost" data-act="firmBondsOpen" data-sym="${esc(sym)}">Zeichnen oder verkaufen</button>` : ''}</p>`);
   const d = c.iday;
   if (d) parts.push(`<details${d.report ? '' : ' open'}><summary>Investorentag (Handelstag ${int(d.day)})</summary><p class="small"><b>Aktionärsbrief</b> (${esc(d.tone)}): ${esc(d.letter)}</p>
-    ${d.questions.length ? `<ul class="small plain">${d.questions.map((q) => `<li><b>${esc(q.name)}</b>: ${esc(q.text)}${q.answer ? ` – <i>${esc(q.answer)}</i>` : ''}</li>`).join('')}</ul>` : ''}
+    ${d.questions.length ? `<ul class="small plain">${d.questions.map((q) => `<li><b>${esc(q.name)}</b>: ${esc(q.text)}${q.answer ? ` – <i>${esc(q.answer)}</i>` : q.auto ? ` – <i>${esc(q.auto.text)}</i> <small class="muted">(Vorstandsbüro)</small>` : ''}</li>`).join('')}</ul>` : ''}
     ${d.report ? `<p class="small"><b>Börsenzeitung:</b> ${esc(d.report.text)}</p>` : `<form class="inline-form firm-q-f" data-sym="${esc(sym)}"><label class="sr" for="fqQ-${esc(sym)}">Frage an den Vorstand</label><input id="fqQ-${esc(sym)}" maxlength="200" placeholder="Deine Frage an den Vorstand"><button type="submit" class="btn small">Fragen</button></form>`}</details>`);
   parts.push(publicInfoHtml(f, sym));   // grobe Gewinnbrücke, Pressemitteilungen
   return `<div class="firm-ctl-pub">${parts.join('')}</div>`;

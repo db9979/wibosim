@@ -7,12 +7,14 @@
 // Quartalsbericht nachgeführt; Gehälter der Schlüsselpersonen sind ein laufender Abschlag aufs Gewinnniveau.
 import * as R from './firmrules.js';
 import * as C from './firmops.js';
+import * as A from './firmai.js';   // KI-Texte: Lebensläufe, Produktname, Börsenzeitung
 import { baseMargin } from './margins.js';
 import { clamp, r2, uid } from './util.js';
 
 const r4 = (x) => Math.round(x * 1e4) / 1e4;
 const r6 = (x) => Math.round(x * 1e6) / 1e6;
-const mio = (x) => `${(x / 1e6).toLocaleString('de-DE', { maximumFractionDigits: Math.abs(x) >= 1e8 ? 0 : 1 })} Mio. €`;
+/** Betrag: ab 1 Mio. € in Mio., darunter auf volle Euro (sonst stünde ein Gehalt als „0,0 Mio. €“ da) */
+const mio = (x) => (Math.abs(x) >= 1e6 ? `${(x / 1e6).toLocaleString('de-DE', { maximumFractionDigits: Math.abs(x) >= 1e8 ? 0 : 1 })} Mio. €` : `${Math.round(x).toLocaleString('de-DE')} €`);
 const pctS = (x, d = 1) => `${(x * 100).toLocaleString('de-DE', { maximumFractionDigits: d })} %`;
 /** fester Zufall aus einem Text (Bewerberliste bleibt im Quartal gleich) */
 function seeded(str) {
@@ -36,6 +38,8 @@ export function ensure(pf, F = null) {
   pf.prodOld ??= [];
   pf.shareHist ??= [];
   pf.keys ??= [];
+  // Gehälter: erst ab jetzt erfasst, wenn die Person schon vorher da war (nichts nachrechnen)
+  for (const k of pf.keys) { k.paidSal ??= 0; k.paidSince ??= F?.g?.day ?? k.day; }
   pf.keyLog ??= [];
   pf.miles ??= {};
   return pf;
@@ -81,8 +85,10 @@ function step(F, pf, s, x, w) {
  */
 export function launch(F, pf, s, x, rel) {
   ensure(pf, F);
-  const p = { id: uid(3), name: x.name, kind: x.kind, size: x.size, peak: r4(clamp(rel, 0, 0.4)), r0: pf.reports, day: F.g.day, care: 0, careR: null, cur: 0, phase: 'anlauf', jv: !!x.jv, desc: x.desc ?? null };
+  const p = { id: uid(3), name: x.name, code: x.name, kind: x.kind, size: x.size, peak: r4(clamp(rel, 0, 0.4)), r0: pf.reports, day: F.g.day, care: 0, careR: null, cur: 0, phase: 'anlauf', jv: !!x.jv, desc: null };
   pf.products.push(p);
+  // Name und Kurzbeschreibung: Vorlage sofort, das Sprachmodell schlägt einen Marktnamen vor (Gründer kann umbenennen)
+  try { A.product(F, pf, p); } catch (e) { console.warn('[firma/ki]', e.message); }
   step(F, pf, s, p, R.prodCurve(0).w);
   // Höchstzahl: das älteste Produkt läuft aus (seine Restwirkung bleibt)
   while (pf.products.length > R.PROD_MAX) retire(F, pf, pf.products.reduce((a, y) => (y.r0 < a.r0 ? y : a), pf.products[0]), 'vom Markt genommen (Platz für neue Produkte)');
@@ -98,6 +104,18 @@ export function product(F, p, o = {}) {
   const op = String(o.op ?? '');
   const x = pf.products.find((y) => y.id === String(o.id ?? ''));
   if (!x) throw new Error('Unbekanntes Produkt');
+  if (op === 'rename') {
+    // Umbenennen: Prüfung wie Firmentexte (keine Links, Marken, Orte, Beleidigungen), ohne Zahlen
+    const name = A.checkProdName(F, o.name);
+    const own = [x.name, x.code].map((v) => String(v ?? '').toLowerCase());
+    if (!own.includes(name.toLowerCase()) && A.nameTaken(pf, name, x)) throw new Error('So heißt schon ein anderes Produkt oder Projekt der Firma');
+    const old = x.name;
+    x.name = name;
+    x.named = true;
+    decide(F, pf, `Produkt umbenannt: ${old} → ${name}`);
+    F.touch();
+    return F.view(p);
+  }
   if (op !== 'care') throw new Error('Unbekannte Aktion');
   const age = pf.reports - x.r0;
   const c = R.prodCurve(age, x.care);
@@ -184,9 +202,9 @@ function quarterShare(F, pf) {
 }
 
 // ====================================================================== 7. Schlüsselpersonen
-/** Bewerberliste des Quartals (je Rolle eine Person, Stärke 1–3; fest für das Quartal) */
-function cands(pf) {
-  if (pf.cands?.r === pf.reports && Array.isArray(pf.cands.list)) return pf.cands.list;
+/** Bewerberliste des Quartals (je Rolle eine Person, Stärke 1–3; fest für das Quartal); F: Lebensläufe (KI-Texte) */
+function cands(pf, F = null) {
+  if (pf.cands?.r === pf.reports && Array.isArray(pf.cands.list)) { if (F) A.cvs(F, pf, pf.cands.list); return pf.cands.list; }
   const rnd = seeded(`${pf.id}:${pf.reports}`);
   const roles = Object.keys(R.KEY_ROLES);
   const base = Math.floor(rnd() * roles.length);
@@ -198,6 +216,8 @@ function cands(pf) {
     list.push({ id: `${pf.reports}-${i}`, role: roles[(base + i) % roles.length], name, past, str });
   }
   pf.cands = { r: pf.reports, list };
+  // Werdegang in ein bis zwei Sätzen: Vorlage sofort, das Sprachmodell formuliert nach (gespeichert an der Person)
+  if (F) A.cvs(F, pf, list);
   return list;
 }
 const netOf = (role, str, sal) => (1 + R.keyLevel(role, str)) * (1 - sal) - 1;
@@ -205,7 +225,7 @@ const netOf = (role, str, sal) => (1 + R.keyLevel(role, str)) * (1 - sal) - 1;
 function addKey(F, pf, s, c, { fee, sal, from = null }) {
   const net = netOf(c.role, c.str, sal);
   C.mut(F, pf, s, () => { if (fee > 0) C.book(F, pf, s, -fee); C.level(s, net); }, 'fuehrung');
-  const k = { id: uid(3), role: c.role, name: c.name, past: c.past ?? '', str: c.str, sal: r6(sal), applied: r6(net), fee: Math.round(fee), loyal: clamp(55 + (pf.staff?.mood >= 60 ? 5 : 0), 0, 100), day: F.g.day, raises: 0, from, poach: null };
+  const k = { id: uid(3), role: c.role, name: c.name, past: c.past ?? '', str: c.str, sal: r6(sal), applied: r6(net), fee: Math.round(fee), loyal: clamp(55 + (pf.staff?.mood >= 60 ? 5 : 0), 0, 100), day: F.g.day, raises: 0, raiseDay: null, paidSal: 0, paidSince: F.g.day, from, poach: null, cv: c.cv?.text ?? c.cvText ?? null };
   pf.keys.push(k);
   if (pf.status === 'listed') news(F, pf, `${k.name} wird ${R.KEY_ROLES[k.role].title} der ${pf.name}${from ? ` (bisher ${from})` : ''}`, 0.03, { title: `${R.KEY_ROLES[k.role].title}: ${k.name}` });
   return k;
@@ -229,7 +249,7 @@ export function key(F, p, o = {}) {
   const op = String(o.op ?? '');
   const E = C.qE(s);
   if (op === 'hire') {
-    const c = cands(pf).find((x) => x.id === String(o.id ?? ''));
+    const c = cands(pf, F).find((x) => x.id === String(o.id ?? ''));
     if (!c) throw new Error('Diese Bewerbung liegt nicht mehr vor');
     if (R.keyOf(pf, c.role)) throw new Error(`Die Stelle ${R.KEY_ROLES[c.role].title} ist schon besetzt`);
     if (pf.keys.length >= R.KEY_MAX) throw new Error(`Höchstens ${R.KEY_MAX} Schlüsselpersonen`);
@@ -258,6 +278,7 @@ export function key(F, p, o = {}) {
     k.applied = r6((1 + k.applied) * (1 - extra) - 1);
     k.loyal = clamp(k.loyal + 20, 0, 100);
     k.raises = (k.raises ?? 0) + 1;
+    k.raiseDay = g.day;
     const from = k.poach.from ? F.get(k.poach.from) : null;
     if (from) { F.tell(from, `${k.name} bleibt bei ${pf.name}`, 'Die Firma hat ein Gegenangebot gemacht.'); from.poachOut = null; }
     decide(F, pf, `Gegenangebot an ${k.name}: Gehalt +${Math.round(R.KEY_POACH.raise * 100)} % – bleibt`);
@@ -326,7 +347,7 @@ function settlePoach(F, pf, s, k, release = false) {
   if (to) {
     const ts = F.stockOf(to);
     if (po.abl > 0) C.mut(F, to, ts, () => C.book(F, to, ts, -po.abl), 'fuehrung');
-    const nk = addKey(F, to, ts, { role: k.role, name: k.name, past: `zuvor bei ${pf.name}`, str: k.str }, { fee: 0, sal: k.sal * (1 + R.KEY_POACH.raise), from: pf.name });
+    const nk = addKey(F, to, ts, { role: k.role, name: k.name, past: `zuvor bei ${pf.name}`, str: k.str, cvText: k.cv ?? null }, { fee: 0, sal: k.sal * (1 + R.KEY_POACH.raise), from: pf.name });
     nk.fee = po.abl;
     to.keyWon = (to.keyWon ?? 0) + 1;
     F.tell(to, `${k.name} wechselt zu euch`, `Neue Stelle: ${R.KEY_ROLES[k.role].title}. Ablöse an ${pf.name}: ${mio(po.abl)}.`);
@@ -336,6 +357,8 @@ function settlePoach(F, pf, s, k, release = false) {
   F.tell(pf, `${k.name} verlässt ${pf.name}`, `${k.name} wechselt zu ${po.fromName}. Die Ablöse (${mio(po.abl)}) geht in die Firmenkasse; die Stelle ist wieder frei.`);
   logKey(pf, g.day, `${k.name} zu ${po.fromName} gewechselt`);
   if (pf.status === 'listed') news(F, pf, `${k.name} verlässt die ${pf.name} und wechselt zu ${po.fromName}`, -0.05, { kind: 'warning', title: `${R.KEY_ROLES[k.role].title} geht` });
+  // Börsenzeitung (nur öffentliche Fakten, ohne Kurswirkung)
+  try { A.paper(F, pf, 'abwerbung', { headline: `${k.name} wechselt von ${pf.name} zu ${po.fromName}`, person: k.name, role: R.KEY_ROLES[k.role]?.title ?? k.role, from: pf.name, to: po.fromName }); } catch (e) { console.warn('[firma/ki]', e.message); }
   return true;
 }
 /** Quartal: Loyalität, Abwerbeversuche der Computerfirmen */
@@ -344,6 +367,9 @@ function quarterKeys(F, pf, s) {
   const f = s.fund;
   const q = f?.quarters ?? [];
   const growing = q.length >= 2 && q.at(-1).eps > q.at(-2).eps;
+  // gezahlte Gehälter mitschreiben (Gehalt je Quartal = Anteil × Gewinnniveau, wie in der Ansicht)
+  const E = C.qE(s);
+  for (const k of pf.keys) k.paidSal = Math.round((k.paidSal ?? 0) + k.sal * E);
   for (const k of pf.keys) {
     const t = R.loyalTarget({ mood: pf.staff?.mood ?? 60, raises: k.raises ?? 0, growing });
     k.loyal = Math.round(clamp(k.loyal + 0.35 * (t - k.loyal), 0, 100));
@@ -391,6 +417,8 @@ export function checkMiles(F, pf) {
     F.tell(pf, `Meilenstein: ${m.label}`, `${m.text} Abzeichen im Firmenporträt, +${m.pts} Punkte in der Unternehmer-Rangliste (höchstens ${R.MILE_RANK_CAP} aus Meilensteinen).`);
     if (pf.status === 'listed') g.chronicle?.add?.(pf.symbol, { kind: 'founder', title: `Meilenstein: ${m.label}`, text: m.text });
     decide(F, pf, `Meilenstein erreicht: ${m.label}`);
+    // Börsenzeitung: kurzer Artikel (der Börsengang hat seinen eigenen, firm.js onListed)
+    if (m.id !== 'boerse') { try { A.paper(F, pf, 'meilenstein', { headline: `${pf.name}: ${m.label}`, label: m.label, text: m.text }); } catch (e) { console.warn('[firma/ki]', e.message); } }
   }
   if (out.length) F.touch();
   return out;
@@ -433,6 +461,7 @@ export function shiftDays(pf, d) {
   for (const x of [...(pf.products ?? []), ...(pf.prodOld ?? []), ...(pf.keys ?? []), ...(pf.keyLog ?? []), ...(pf.shareHist ?? [])]) if (Number.isFinite(x.day)) x.day += d;
   for (const x of pf.prodOld ?? []) if (Number.isFinite(x.launched)) x.launched += d;
   for (const k of pf.keys ?? []) if (k.poach) { k.poach.day += d; k.poach.due += d; }
+  for (const k of pf.keys ?? []) { if (Number.isFinite(k.paidSince)) k.paidSince += d; if (Number.isFinite(k.raiseDay)) k.raiseDay += d; }
   if (pf.poachOut && Number.isFinite(pf.poachOut.due)) pf.poachOut.due += d;
   for (const m of Object.values(pf.miles ?? {})) if (Number.isFinite(m.day)) m.day += d;
 }
@@ -457,6 +486,35 @@ function shareView(F, pf) {
     top: x.rows.slice(0, 6).map((r) => ({ name: r.name, symbol: r.symbol, share: r.share, me: r.id === pf.id, player: r.player })),
   };
 }
+/**
+ * Bewerber in € je Quartal: Wirkung aufs Gewinnniveau (brutto), Gehalt, Netto (wie beim Einstellen verbucht) und
+ * nach wie vielen Quartalen das Antrittsgeld wieder herein ist. Wirkungen ohne €-Wert (Projektchancen, Kupon, Marke) nur als Text.
+ */
+function candMoney(c, E) {
+  const sal = R.keySalary(c.str);
+  const gross = R.keyLevel(c.role, c.str) * E;
+  const net = netOf(c.role, c.str, sal) * E;
+  const fee = R.keyFee(c.str) * E;
+  return {
+    gross: Math.round(gross), net: Math.round(net), payback: net > 0 ? r2(fee / net) : null,
+    extra: c.role === 'technik' ? 'bessere Projektchancen' : c.role === 'finanzen' ? 'günstigere Anleihen und Absicherung' : 'Marke und Absatz',
+  };
+}
+/** Personalkosten je Quartal: Führungsgehälter, Anteil am Gewinnniveau bzw. am letzten Quartalsgewinn, Lohnniveau der Belegschaft gegenüber Tarif */
+function payView(F, pf, s, E, keys) {
+  const sum = keys.reduce((a, k) => a + k.salary, 0);
+  const lastQ = s?.fund?.quarters?.at(-1);
+  const lastE = lastQ && Number.isFinite(lastQ.eps) ? Math.round(lastQ.eps * s.shares) : null;
+  const w = R.WAGES[pf.staff?.wage] ?? R.WAGES.markt;
+  // Das Lohnniveau wirkt als Faktor (1 + margin) aufs Gewinnniveau: über Tarif kostet, unter Tarif spart
+  const wageExtra = Math.round(-w.margin * E);
+  return {
+    keys: sum, E: Math.round(E), shareE: E > 0 ? Math.round(sum / E * 1e4) / 1e4 : null, lastE, lastLabel: lastQ?.label ?? null, shareLast: lastE > 0 ? Math.round(sum / lastE * 1e4) / 1e4 : null,
+    paid: keys.reduce((a, k) => a + k.paid, 0),
+    staff: { wage: pf.staff?.wage ?? 'markt', label: w.label, employees: s?.employees ?? null, extra: wageExtra, mood: pf.staff?.mood ?? null },
+    total: sum + wageExtra,
+  };
+}
 /** vertrauliche Ansicht für die Gründergruppe */
 export function view(F, pf, p) {
   ensure(pf, F);
@@ -467,10 +525,11 @@ export function view(F, pf, p) {
   const products = pf.products.map((x) => {
     const age = pf.reports - x.r0;
     const c = R.prodCurve(age, x.care);
-    return { id: x.id, name: x.name, kind: x.kind, size: x.size, phase: x.phase ?? c.phase, phaseLabel: R.PHASES[x.phase ?? c.phase], w: c.w, age, care: x.care, left: c.left ?? null, cur: x.cur, peak: x.peak, day: x.day, jv: !!x.jv, desc: x.desc ?? null,
+    return { id: x.id, name: x.name, kind: x.kind, size: x.size, phase: x.phase ?? c.phase, phaseLabel: R.PHASES[x.phase ?? c.phase], w: c.w, age, care: x.care, left: c.left ?? null, cur: x.cur, peak: x.peak, day: x.day, jv: !!x.jv, desc: x.desc ?? null, code: x.code && x.code !== x.name ? x.code : null, named: !!x.named, descBy: x.descBy ?? null,
       careCost: Math.round(careCost(pf, s, x)), canCare: (c.phase === 'reife' || c.phase === 'rueckgang') && x.care < R.PROD_CARE.max && x.careR !== pf.reports };
   });
-  const keys = pf.keys.map((k) => ({ id: k.id, role: k.role, title: R.KEY_ROLES[k.role]?.title ?? k.role, name: k.name, past: k.past, str: k.str, salary: Math.round(k.sal * E), loyal: k.loyal, loyalText: loyalText(k.loyal), fee: k.fee, day: k.day, effect: keyEffect(k.role, k.str), from: k.from ?? null,
+  const keys = pf.keys.map((k) => ({ id: k.id, role: k.role, title: R.KEY_ROLES[k.role]?.title ?? k.role, name: k.name, past: k.past, str: k.str, salary: Math.round(k.sal * E), loyal: k.loyal, loyalText: loyalText(k.loyal), fee: k.fee, day: k.day, effect: keyEffect(k.role, k.str), from: k.from ?? null, cv: k.cv ?? null,
+    paid: Math.round((k.fee ?? 0) + (k.paidSal ?? 0)), paidSal: Math.round(k.paidSal ?? 0), paidSince: k.paidSince ?? k.day, raises: k.raises ?? 0, raiseDay: k.raiseDay ?? null, net: Math.round((k.applied ?? 0) * E),
     poach: k.poach ? { fromName: k.poach.fromName, due: k.poach.due, left: k.poach.due - g.day, abl: k.poach.abl, leaveP: r2(R.leaveP(k.loyal)), counter: Math.round(k.sal * R.KEY_POACH.raise * E) } : null }));
   const free = (role) => !R.keyOf(pf, role);
   return {
@@ -478,7 +537,8 @@ export function view(F, pf, p) {
     products, prodOld: pf.prodOld.slice(0, 6), prodMax: R.PROD_MAX,
     share: shareView(F, pf),
     keysOn: keysOn(F), poachOn: F.cfg.firmKeyPoach !== false, keys,
-    cands: keysOn(F) ? cands(pf).map((c) => ({ ...c, title: R.KEY_ROLES[c.role].title, fee: Math.round(R.keyFee(c.str) * E), salary: Math.round(R.keySalary(c.str) * E), effect: keyEffect(c.role, c.str), free: free(c.role) })) : [],
+    cands: keysOn(F) ? cands(pf, F).map((c) => ({ ...c, title: R.KEY_ROLES[c.role].title, fee: Math.round(R.keyFee(c.str) * E), salary: Math.round(R.keySalary(c.str) * E), effect: keyEffect(c.role, c.str), free: free(c.role), ...candMoney(c, E) })) : [],
+    pay: payView(F, pf, s, E, keys),
     poachTargets: keysOn(F) && founderP ? F.active().filter((q) => q !== pf && q.owner !== pf.owner && q.status !== 'ipo' && (q.keys ?? []).length).map((q) => ({ symbol: q.symbol, name: q.name, keys: q.keys.map((k) => ({ role: k.role, title: R.KEY_ROLES[k.role]?.title, name: k.name, str: k.str, busy: !!k.poach, free: free(k.role) })) })) : [],
     poachOut: pf.poachOut ?? null, poachUsed: pf.poachR === pf.reports, keyLog: pf.keyLog.slice(0, 6),
     miles: milesView(pf), milePts: R.milePoints(pf.miles),

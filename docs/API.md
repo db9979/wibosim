@@ -879,6 +879,46 @@ Aktionen wie oben über `POST /api/action` (bzw. WebSocket), nur der Gründer, A
   `GET /api/admin/firms` liefert `press = {list[], locked[], firms[]}` (gemeldete zuerst).
 - MCP: `list_player_firms` nennt die letzten Pressemitteilungen und die grobe Gewinnbrücke.
 - Einstellungen: Gruppe „Spielerfirmen: Kommunikation“ (`firmPress`, `firmPressDays`) in der Kategorie „Unternehmen“.
+### Spielerfirmen: Projekt-Zeitleiste und KI-Texte (`src/firmops.js` `timeline`, `src/firmai.js`)
+
+- `firm.ctl.projects[].stageStart` / `stageEnd`: Zeitfenster der laufenden Stufe (Handelstag Beginn bzw. Entscheidung).
+  Zeitleiste und Kalender lesen nur diese Felder; `stageEnd` ist vorerst der Tag des nächsten Quartalsberichts (beim fremd
+  geführten Joint Venture der des Partners), berechnet in `firmops.stageWindow`.
+- `firm.ctl.projects[].tl` (eigene Firma) = `{start, decide, total, left, label, byPartner, stages[], spentOld, entry}`:
+  `start` = `stageStart` (ältere Stände beim Laden: Projektstart bzw. letzter Quartalsbericht), `decide` = `stageEnd`
+  (`byPartner: true`: Entscheidung mit dem Bericht des Partners), `total`/`left` = Handelstage gesamt bzw. noch, `label` = Quartal („Q2/3“).
+  `stages[] = {label, status: 'done'|'now'|'open', cost, paid, p, accel}` (`cost` bezahlt bzw. erwartet in €, `p` Erfolgschance,
+  `null` = bestanden; `accel`: beschleunigt mitlaufende Stufe). `entry = {n, day, label, p, quarters}`: erwarteter
+  Markteintritt, wenn alle Stufen gelingen (`p` = Produkt der Stufenchancen). `spentOld`: bisherige Kosten gesamt bei
+  Projekten ohne Aufteilung je Stufe (`project.paid`).
+- `firm.ctl.projDone[]` zusätzlich `{stages[], at, ok, product: {id, name} | null}` (`at` = Stufe, in der das Projekt endete).
+- `firm.ctl.crisis.story = {text, by: 'ki'|'vorlage'}` (konkrete Lage; Optionen und Wirkung unverändert).
+- `firm.info.coach[].ai` (optional): formulierter Satz zum Hinweis; die Vorlage bleibt in `text`.
+- `firm.info.bridge[].letter = {text, by}` (Vorstandsbrief, Gründergruppe) und bei notierten Firmen `pubLetter`;
+  `firmInfo.info.bridge.letter` = öffentliche Fassung (nur aus Grundgeschäft und Sondereffekten).
+- `firm.depth.cands[].cv = {text, by}` (Werdegang), `keys[].cv`; `products[]` zusätzlich `desc`, `descBy`, `code` (Projektname,
+  wenn der Marktname abweicht), `named` (vom Gründer umbenannt).
+- `firmProduct {op: 'rename', id, name}` → `{firm}`: Produkt umbenennen (3–40 Zeichen, ohne Zahlen, Prüfung wie Firmentexte); der Name muss in der Firma frei sein (Produkte und Projekte).
+- Projektnamen sind innerhalb der Firma eindeutig (laufende und frühere Projekte, Produkte; beim Joint Venture in beiden
+  Firmen); ein KI-Produktname, der schon vergeben ist, wird verworfen.
+- Gehälter (`firm.depth`): Beträge unter 1 Mio. € in € statt „0,0 Mio. €“. `keys[]` zusätzlich `paid` (Antrittsgeld plus
+  gezahlte Gehälter), `paidSal`, `paidSince` (ab diesem Tag erfasst), `raises`, `raiseDay`, `net` (Wirkung minus Gehalt je
+  Quartal in €). `cands[]` zusätzlich `gross` (Wirkung aufs Gewinnniveau je Quartal in €), `net` (abzüglich Gehalt),
+  `payback` (Quartale, bis das Antrittsgeld herein ist, oder `null`), `extra` (Wirkung ohne €-Wert).
+  `pay = {keys, E, shareE, lastE, lastLabel, shareLast, paid, staff: {wage, label, employees, extra, mood}, total}`:
+  Führungsgehälter je Quartal, Anteil am Gewinnniveau bzw. am letzten Quartalsgewinn, Lohnniveau der Belegschaft gegenüber
+  Tarif in € je Quartal (eine absolute Lohnsumme führt das Spiel nicht), `total` = Führung + Lohnniveau.
+- Investorentag: `ctl.iday.questions[].auto = {text, by}` – Antwort des Vorstandsbüros auf Fragen, die der Gründer bis zum
+  Investorentag nicht selbst beantwortet hat (zählt nicht als beantwortet).
+- Börsenzeitung: Nachrichten `id: firmz-<Firma>-<Art>-…`, `source: 'Börsenzeitung'`, `sentiment: 0`, ohne Kurswirkung,
+  `press: {text, by}` zu Meilenstein, Abwerbung, Börsengang und Pressemitteilung; beim Zukauf wird der vorhandene Artikel
+  nachformuliert. Nachgereichte Texte kommen als `newsText {id, press}`.
+- Admin: `GET /api/admin/firms` → `press.list[].ai = {flag: 'ok'|'kursaussage'|'prognose'|'unpassend', label, why, day}`
+  (KI-Vorprüfung, nur Hinweis, nie Sperre; Hinweise ≠ ok stehen nach den gemeldeten oben).
+- KI-Zwecke im Leitstand (eigenes Stundenlimit `firmAiPerHour`): `firmbrief`, `firmcoach`, `firmzeitung`, `firmantwort`,
+  `firmlebenslauf`, `firmkrise`, `firmproduktname`, `firmpressecheck`. Ohne Modell gelten überall Vorlagen.
+- Einstellungen: Gruppe „Spielerfirmen: KI-Texte“ (`firmAiPerHour`, `firmAiLetter`, `firmAiCoach`, `firmAiPaper`, `firmAiIday`,
+  `firmAiCv`, `firmAiCrisis`, `firmAiProduct`, `firmAiPressCheck`) in der Kategorie „Unternehmen“.
 ## Eigene Bilder: Avatar und Firmenlogo (`src/images.js`, `src/routes/images.js`)
 
 | Route | Zweck |

@@ -8,7 +8,7 @@ import { toast, ask } from './ui.js';
 import { esc, $, int, num, frac } from './util.js';
 import { icon } from './icons.js';
 import { dayLbl } from './days.js';
-import { emptyArt } from './art.js';
+import { art, emptyArt } from './art.js';
 
 const mio = (x) => (!Number.isFinite(x) ? '–' : Math.abs(x) < 5e4 && x !== 0 ? `${num(x / 1e3, 0)} Tsd. €` : `${num(x / 1e6, Math.abs(x) >= 1e8 ? 0 : 1)} Mio. €`);
 const sMio = (x) => (Number.isFinite(x) ? `${x > 0 ? '+' : x < 0 ? '−' : '±'}${mio(Math.abs(x))}` : '–');
@@ -46,10 +46,10 @@ function coachHtml(x) {
   return card(`Gründer-Coach <span class="muted small">aus euren Zahlen</span>`, `
     <ul class="fi-coach plain">${shown.map((c) => `<li class="fi-coach-i fi-${esc(c.level)}">
       <span class="fi-coach-ic">${icon(LV_ICON[c.level] ?? 'info', { size: 18, label: LV_TEXT[c.level] ?? '' })}</span>
-      <div><b>${esc(c.title)}</b><p class="small">${esc(c.text)}</p>
-      ${c.explain?.filter(Boolean).length ? `<details class="fi-explain"><summary>Erklären</summary><ul class="small">${c.explain.filter(Boolean).map((l) => `<li>${esc(l)}</li>`).join('')}</ul></details>` : ''}</div></li>`).join('')}</ul>
+      <div><b>${esc(c.title)}</b><p class="small">${esc(c.ai ?? c.text)}</p>
+      ${c.explain?.filter(Boolean).length || c.ai ? `<details class="fi-explain"><summary>Erklären</summary><ul class="small">${c.ai ? `<li>${esc(c.text)}</li>` : ''}${(c.explain ?? []).filter(Boolean).map((l) => `<li>${esc(l)}</li>`).join('')}</ul></details>` : ''}</div></li>`).join('')}</ul>
     ${more > 0 ? `<p class="muted small">Dazu ${int(more)} weitere${more === 1 ? 'r Hinweis' : ' Hinweise'} niedrigerer Stufe.</p>` : ''}
-    <p class="muted small">Der Coach rechnet nur mit euren eigenen Zahlen – er sagt nichts über den Kurs voraus.</p>`, ' id="firmCoachCard"');
+    <p class="muted small">Der Coach rechnet nur mit euren eigenen Zahlen – er sagt nichts über den Kurs voraus.${shown.some((c) => c.ai) ? ' Einzelne Sätze formuliert das Sprachmodell; die Zahlen stehen unter „Erklären“.' : ''}</p>`, ' id="firmCoachCard"');
 }
 
 /** kleine Verlaufslinie (SVG) */
@@ -127,8 +127,20 @@ export function reportsHtml(f) {
     ${waterfallHtml(b)}
     <div class="kpis fi-kpis"><div><small>Operativer Gewinn</small><b>${mio(b.op)}</b><small>Vorquartal ${mio(b.prevOp)}</small></div><div><small>Sondereffekte</small><b class="${b.special >= 0 ? 'up' : 'down'}">${sMio(b.special)}</b><small>Vorquartal ${sMio(b.prevSpecial)}</small></div><div><small>Veränderung</small><b class="${b.to >= b.from ? 'up' : 'down'}">${sMio(b.to - b.from)}</b></div></div>
     <p class="muted small">Ergebnis = operativer Gewinn plus Sondereffekte aus der Steuerung (Projektkosten, Energie, Absicherungen, Förderung …). Je Ursache steht, wie viel sie gegenüber dem Vorquartal verändert hat; „Grundgeschäft und Markt“ sind Wachstum, Konjunktur, Strategie und die Überraschung in den Zahlen. Die Teile ergeben zusammen genau die Veränderung.</p>`, ' id="firmBridgeCard"')}
+    ${letterHtml(b)}
     ${card('Was am meisten zählte', `<ol class="fi-big">${big.slice(0, 6).map((r) => `<li><span>${esc(r.label)}</span><b class="num ${r.v >= 0 ? 'up' : 'down'}">${sMio(r.v)}</b></li>`).join('') || '<li class="muted">Keine Veränderung.</li>'}</ol>
       <p class="muted small">Öffentlich sehen Mitspieler nur zwei Teile: Grundgeschäft und Sondereffekte.</p>`)}</div>`;
+}
+
+const BY = { ki: 'formuliert vom Sprachmodell aus euren Zahlen', vorlage: 'aus der Vorlage' };
+/** Vorstandsbrief zum Quartal (vertraulich; notiert zusätzlich die öffentliche Fassung aus der groben Brücke) */
+function letterHtml(b) {
+  if (!b.letter) return '';
+  return card(`Vorstandsbrief <span class="muted small">${esc(b.label)}</span>`, `
+    <div class="fi-letter" id="firmLetter">${art('book', { cls: 'fi-letter-art', label: 'Brief' })}
+      <blockquote class="fi-letter-t"><p>${esc(b.letter.text)}</p><footer class="muted small">Der Vorstand · ${esc(BY[b.letter.by] ?? '')}</footer></blockquote></div>
+    ${b.pubLetter ? `<details class="fi-letter-pub" id="firmLetterPub"><summary>Öffentliche Fassung (Firmenporträt)</summary><p class="small">${esc(b.pubLetter.text)}</p><p class="muted small">Nur Grundgeschäft und Sondereffekte – keine Einzelheiten aus der Steuerung.</p></details>` : '<p class="muted small">Nur für die Gründergruppe. Nach dem Börsengang erscheint zusätzlich eine öffentliche Fassung aus den groben Zahlen.</p>'}
+    <p class="muted small">Der Brief fasst die Gewinnbrücke in Worte und nennt nur Zahlen, die oben stehen.</p>`, ' id="firmLetterCard"');
 }
 
 // ================================================================ Marke: Pressemitteilungen
@@ -151,7 +163,7 @@ export function publicInfoHtml(f, sym) {
   if (!x) return '';
   const mine = S.firmView?.firm?.symbol === sym;
   const parts = [];
-  if (x.bridge) parts.push(`<details class="fi-pub-bridge"><summary>Gewinnbrücke ${esc(x.bridge.prevLabel)} → ${esc(x.bridge.label)}</summary>${waterfallHtml(x.bridge, { coarse: true })}<p class="muted small">Grundgeschäft: Wachstum, Konjunktur und Überraschung. Sondereffekte: Entscheidungen des Vorstands (Projekte, Energie, Förderung …), grob zusammengefasst.</p></details>`);
+  if (x.bridge) parts.push(`<details class="fi-pub-bridge"><summary>Gewinnbrücke ${esc(x.bridge.prevLabel)} → ${esc(x.bridge.label)}</summary>${x.bridge.letter ? `<blockquote class="fi-pub-letter"><p class="small">${esc(x.bridge.letter.text)}</p><footer class="muted small">Brief des Vorstands zum Quartal</footer></blockquote>` : ''}${waterfallHtml(x.bridge, { coarse: true })}<p class="muted small">Grundgeschäft: Wachstum, Konjunktur und Überraschung. Sondereffekte: Entscheidungen des Vorstands (Projekte, Energie, Förderung …), grob zusammengefasst.</p></details>`);
   if (x.press?.length) {
     parts.push(`<h4 class="h4">Pressemitteilungen</h4><ul class="fi-press plain">${x.press.map((p) => `<li><b>${esc(p.title)}</b> <span class="muted small">${esc(dayLbl(p.day, { year: false }))}</span><p class="small">${esc(p.text)}</p>
       ${mine ? '' : p.mine ? '<span class="muted small">Gemeldet – danke.</span>' : `<button type="button" class="btn ghost small" data-act="firmPressReport" data-sym="${esc(sym)}" data-id="${esc(p.id)}">${icon('flag', { size: 13 })} Melden</button>`}</li>`).join('')}</ul>

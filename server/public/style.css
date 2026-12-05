@@ -5088,3 +5088,99 @@ ul.fi-press { margin: 10px 0 0; padding: 0; list-style: none; display: flex; fle
   .fi-kpis > div { min-width: 44%; flex-basis: 44%; }
   .fi-bq button { min-height: 36px; }
 }
+
+/* ---------- Meine Firma: Projekt-Zeitleiste und KI-Texte (firmctl.js, firminfo.js, firmdepth.js) */
+.fpt-bar { margin: 8px 0 6px; display: flex; flex-direction: column; gap: 4px; }
+.fpt-bar-h { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.fpt-bar-h .ico { color: var(--accent); flex: none; }
+.fpt-track { position: relative; height: 8px; border-radius: 99px; background: var(--panel3); overflow: hidden; }
+.fpt-track i { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 70%, var(--panel)), var(--accent)); transition: width .4s ease; }
+.fpt-bar.soon .fpt-track i { background: linear-gradient(90deg, color-mix(in srgb, var(--gold) 65%, var(--panel)), var(--gold)); }
+.fpt-bar.soon .fpt-bar-h .ico { color: var(--gold); }
+.fpt-bar > small { font-size: 12px; }
+ol.fpt-tl { list-style: none; margin: 10px 0 4px; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; position: relative; }
+.fpt-st { position: relative; display: flex; flex-direction: column; gap: 1px; padding: 24px 6px 6px; border-radius: 8px; background: var(--panel2); font-size: 12px; min-width: 0; overflow-wrap: anywhere; border: 1px solid transparent; }
+.fpt-st b { font-size: 12.5px; }
+.fpt-st small { color: var(--muted); font-size: 11.5px; line-height: 1.35; }
+.fpt-st::before { content: ''; position: absolute; top: 13px; left: -7px; width: 8px; height: 2px; background: var(--line); }
+.fpt-st:first-child::before { display: none; }
+.fpt-dot { position: absolute; top: 5px; left: 6px; width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; font-weight: 700; background: var(--panel3); color: var(--muted); }
+.fpt-dot .ico { width: 11px; height: 11px; }
+.fpt-st.done { background: color-mix(in srgb, var(--up) 12%, var(--panel2)); }
+.fpt-st.done .fpt-dot { background: var(--up); color: var(--panel); }
+.fpt-st.done::before, .fpt-st.now::before { background: var(--up); }
+.fpt-st.now { border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 10%, var(--panel2)); }
+.fpt-st.now .fpt-dot { background: var(--accent); color: var(--panel); animation: fptPulse 2.4s ease-in-out infinite; }
+.fpt-st.now .fpt-s { color: var(--accent); font-weight: 600; }
+.fpt-st.accel { border-style: dashed; }
+.fpt-st.goal { background: color-mix(in srgb, var(--gold) 10%, var(--panel2)); }
+.fpt-st.goal .fpt-dot { background: color-mix(in srgb, var(--gold) 30%, var(--panel3)); color: var(--gold); }
+.fpt-st.goal .fpt-s { color: var(--gold); font-weight: 600; }
+@keyframes fptPulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); } 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 0%, transparent); } }
+.fpt-entry { display: flex; gap: 6px; align-items: flex-start; margin: 6px 0 4px; }
+.fpt-entry .ico { color: var(--gold); flex: none; margin-top: 2px; }
+ul.fpt-done { margin: 6px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.fpt-done-i { padding: 8px 10px; border-radius: 8px; background: var(--panel2); border-left: 3px solid var(--line); }
+.fpt-done-i.ok { border-left-color: var(--up); }
+.fpt-done-i.fail { border-left-color: var(--down); }
+.fpt-done-i.stop { border-left-color: var(--muted); }
+.fpt-done-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.badge-s.up { background: color-mix(in srgb, var(--up) 16%, transparent); color: var(--up); }
+ol.fpt-mini { list-style: none; margin: 6px 0 2px; padding: 0; display: flex; gap: 3px; }
+.fpt-mini li { flex: 1 1 0; min-width: 0; font-size: 11px; text-align: center; padding: 2px 4px; border-radius: 4px; background: var(--panel3); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fpt-mini li.done { background: color-mix(in srgb, var(--up) 22%, var(--panel)); color: var(--text); }
+.fpt-mini li.fail { background: color-mix(in srgb, var(--down) 28%, var(--panel)); color: var(--text); font-weight: 600; }
+.fpt-mini li.stop { background: color-mix(in srgb, var(--muted) 25%, var(--panel)); color: var(--text); }
+.fpt-mini li.launch { flex: 0 0 auto; background: color-mix(in srgb, var(--gold) 22%, var(--panel)); color: var(--text); }
+.fpt-mini li.launch .ico { width: 10px; height: 10px; vertical-align: -1px; }
+.fpt-prod { margin-top: 4px; }
+.fi-letter { display: flex; gap: 12px; align-items: flex-start; }
+.fi-letter-art { width: 56px; height: 56px; flex: none; }
+blockquote.fi-letter-t { margin: 0; padding: 4px 0 4px 12px; border-left: 3px solid color-mix(in srgb, var(--accent) 60%, transparent); }
+blockquote.fi-letter-t p { margin: 0 0 6px; line-height: 1.5; }
+.fi-letter-pub { margin-top: 10px; }
+blockquote.fi-pub-letter { margin: 6px 0 8px; padding: 2px 0 2px 10px; border-left: 3px solid var(--line); }
+blockquote.fi-pub-letter p { margin: 0 0 2px; }
+.fd-cv { margin: 4px 0 2px; font-style: italic; }
+.fd-cv-d summary { cursor: pointer; color: var(--muted); }
+.fd-prod-desc { margin: 2px 0 4px; }
+.adm-ai-hint { margin-top: 3px; padding: 2px 6px; border-radius: 6px; background: color-mix(in srgb, var(--gold) 14%, transparent); color: var(--text); }
+@media (max-width: 600px) {
+  ol.fpt-tl { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: 1fr; gap: 4px; }
+  .fpt-st { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; column-gap: 8px; row-gap: 0; padding: 6px 8px; align-items: center; }
+  .fpt-st::before { top: -5px; left: 16px; width: 2px; height: 5px; }
+  .fpt-dot { position: static; grid-row: 1 / span 3; }
+  .fpt-st b { grid-column: 2; grid-row: 1; }
+  .fpt-st .fpt-s { grid-column: 3; grid-row: 1; text-align: right; }
+  .fpt-st small:not(.fpt-s) { grid-column: 2 / span 2; }
+  .fi-letter-art { width: 44px; height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fpt-st.now .fpt-dot { animation: none; }
+  .fpt-track i { transition: none; }
+}
+
+/* ---------- Meine Firma: Gehälter und Personalkosten (firmdepth.js payCardHtml) */
+#firmPayCard { grid-column: 1 / -1; }
+.fd-pay-kpis > div { min-width: 12rem; }
+table.fd-pay { width: 100%; border-collapse: collapse; }
+table.fd-pay th, table.fd-pay td { vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+table.fd-pay thead th { font-size: 12px; color: var(--muted); font-weight: 600; white-space: nowrap; }
+table.fd-pay tbody th, table.fd-pay tfoot th { text-align: left; font-weight: 400; min-width: 14rem; position: static; color: var(--text); font-size: 13px; background: none; }
+table.fd-pay tfoot th, table.fd-pay tfoot td { border-bottom: 0; border-top: 2px solid var(--line); }
+table.fd-pay small.block { display: block; }
+table.fd-pay .fd-cv { font-style: italic; margin-top: 2px; color: var(--muted); max-width: 32rem; }
+table.fd-pay .fd-cv-d { margin-top: 2px; }
+@media (max-width: 600px) {
+  table.fd-pay thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  table.fd-pay, table.fd-pay tbody, table.fd-pay tfoot, table.fd-pay tr { display: block; width: 100%; }
+  table.fd-pay tr { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  table.fd-pay tbody th, table.fd-pay tfoot th { grid-column: 1 / -1; min-width: 0; padding: 0 0 4px; border: 0; position: static; background: none; }
+  table.fd-pay td { display: block; padding: 0; border: 0; text-align: left; }
+  table.fd-pay td[data-l]::before { content: attr(data-l); display: block; font-size: 11.5px; color: var(--muted); }
+  table.fd-pay td.fd-pay-empty { display: none; }
+  table.fd-pay tbody td:last-child { grid-column: 1 / -1; }
+  table.fd-pay tfoot tr { border-bottom: 0; border-top: 2px solid var(--line); }
+  table.fd-pay tfoot th, table.fd-pay tfoot td { border-top: 0; }
+  .fd-pay-kpis { display: grid; grid-template-columns: 1fr; gap: 8px; }
+}
