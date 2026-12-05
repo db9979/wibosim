@@ -42,6 +42,7 @@ import * as C from './firmops.js';
 import * as X from './firmmarket.js';
 import * as D from './firmdepth.js';
 import * as BUY from './firmbuy.js';
+import { REGIONS, MILESTONES as R_MILES } from './firmrules.js';
 import * as I from './firminfo.js';   // Überblick & Kommunikation: Termine, Gewinnbrücke, Zwischenstand, Coach, Pressemitteilungen
 import * as AI from './firmai.js';   // KI-Texte (Börsenzeitung zum Börsengang)
 import { clamp, cleanText, fmt, r2, rnd, uid } from './util.js';
@@ -49,6 +50,8 @@ import { clamp, cleanText, fmt, r2, rnd, uid } from './util.js';
 const RUDE_RE = /(arschl[oö]ch|vollidiot|idiot|wichser|wixer|hurens[oö]hn|\bhuren?\b|fotze|schlampe|spast|missgeburt|penner|trottel|bastard|drecks|mistkerl|pisser|nazi|kanake|schwuchtel|scheiß|scheiss|\bfick)/i;
 const NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} &.'-]{1,26}[\p{L}\p{N}.]$/u;
 export const LEGAL_FORMS = ['AG', 'SE', 'Holding AG', 'Gruppe AG'];
+/** Rechtsformen bei der Gründung: ein frisches Startup ist keine Holding und keine Gruppe */
+export const FOUND_FORMS = ['AG', 'SE'];
 export const HQS = [...new Set([...COMPANIES.map((c) => c.hq).filter(Boolean), 'Rostock', 'Potsdam', 'Würzburg', 'Regensburg', 'Magdeburg', 'Erfurt', 'Osnabrück', 'Heilbronn', 'Paderborn'])].sort((a, b) => a.localeCompare(b, 'de'));
 const NOMINAL = 10;                 // Ausgabepreis je Aktie bei der Gründung (Buchwert)
 const START_CASH = 0.6;             // Anteil des Gründungskapitals in der Kasse (der Rest steckt in Anlagen und Vorräten)
@@ -148,6 +151,9 @@ export class Firms {
   adminNote(text, firm = null) { this.#note(text, firm); }
   logDecision(pf, d) { this.#decision(pf, d); }
   tell(pf, title, text) { this.#notifyHolders(pf, title, text); }
+  /** Geldfluss der Firmenkasse merken (Quartalsbericht „Kasse“) und Quartalszahlen vor Änderungen der Aktienzahl festschreiben */
+  cashNote(pf, key, amount) { I.cashNote(pf, key, amount); }
+  freezeQuarters(s) { I.freezeQuarters(s); }
   founderFirm(p) { return this.#mine(p, { founder: true }); }
   unitPrice(pf) { return this.#unitPrice(pf); }
   /** Firma beenden (Übernahme, Fusion, Rückzug, Insolvenz, Spielleitung). opts.pay: Spieler → € (sonst nach Grund) */
@@ -281,7 +287,9 @@ export class Firms {
     if (why.length) throw new Error(why[0]);
     const sector = String(o.sector ?? '');
     if (!SECTORS[sector] || !PROFILE[sector]) throw new Error('Bitte eine Branche wählen');
-    const name = this.checkName(o.name, String(o.legal ?? 'AG'));
+    const legal = String(o.legal ?? 'AG');
+    if (!FOUND_FORMS.includes(legal)) throw new Error('Bei der Gründung bitte AG oder SE wählen');
+    const name = this.checkName(o.name, legal);
     const hq = String(o.hq ?? '');
     if (!HQS.includes(hq)) throw new Error('Bitte einen Sitz in Wiborien wählen');
     const desc = checkFirmDesc(o.desc);
@@ -313,8 +321,14 @@ export class Firms {
       def: { kind: 'stock', symbol, name, sector, price: NOMINAL, shares, vol: M.volOf(baseVol, levers), baseVol, growth: pf.gBase, payout: 0, desc, hq, founded: pf.founded, employees: 0, gasSens: sens.gas, firm: id },
       fund: null,
     };
+    // Hauptstandort (Region) wahlweise bei der Gründung; sonst wählt die Steuerung ihn aus dem Sitz
+    if (o.region != null && o.region !== '') {
+      if (!REGIONS[o.region]) throw new Error('Bitte einen Hauptstandort aus der Liste wählen');
+      pf.region = String(o.region);
+    }
     const s = this.#makeShadow(pf, { fresh: true, real });
     pf.shadow.def.employees = s.employees;
+    I.cashStart(pf, s);
     // Geld: Einlage verlässt das Depot (gebunden bis zum Börsengang)
     p.cash -= capital;
     g.recordFill({ ts: g.clock.now(), owner: p.id, account: p.id, symbol, side: 'found', qty: 0, price: 0, fee: 0, realized: 0, kind: 'firm', cash: -capital });
@@ -424,8 +438,10 @@ export class Firms {
     // neue Aktien zum Buchwert: Eigenkapital und Kasse wachsen, Gewinnkraft wächst mit dem Kapital
     const k = real / Math.max(1, s.fund.bs.eq);
     s.fund.consensus = r2(s.fund.consensus * (1 + k) * (s.shares / (s.shares + n)));
+    I.freezeQuarters(s);
     s.shares += n;
     this.g.credit.onCapitalIncrease(s, real);
+    I.cashNote(pf, 'kapital', real);
     p.cash -= amount;
     g.recordFill({ ts: g.clock.now(), owner: p.id, account: p.id, symbol: pf.symbol, side: 'join', qty: 0, price: 0, fee: 0, realized: 0, kind: 'firm', cash: -amount });
     g.markDirty(p);
@@ -563,17 +579,21 @@ export class Firms {
     const prem = 1.02;
     const acc = (1 - k * prem) / (1 - k);
     const cost = s.shares * k * s.last * prem;
+    I.freezeQuarters(s);
     s.shares = Math.round(s.shares * (1 - k));
     s.fund.consensus = r2(s.fund.consensus * acc);
     this.g.credit.onBuyback(s, cost);
+    I.cashNote(pf, 'rueckkauf', -cost);
   }
   #capitalIncrease(pf, s, k = M.CI_K) {
     const d = 1 - M.CI_DISC;
     const dil = (1 + k * d) / (1 + k);
     const proceeds = s.shares * k * s.last * d;
+    I.freezeQuarters(s);
     s.shares = Math.round(s.shares * (1 + k));
     s.fund.consensus = r2(s.fund.consensus * dil);
     this.g.credit.onCapitalIncrease(s, proceeds);
+    I.cashNote(pf, 'kapital', proceeds);
   }
 
   /** Note einer Schattenaktie still neu bestimmen (keine Meldung, kein Markt) */
@@ -692,6 +712,30 @@ export class Firms {
     // Schritt C: Anleihen, Aufsichtsrat, Ausschreibungen
     try { X.dayAll(this); } catch (e) { console.warn('[firma/markt]', e.message); }
     try { D.dayAll(this); BUY.dayAll(this); } catch (e) { console.warn('[firma/tiefe]', e.message); }
+    this.pushRev();
+  }
+  /** Gründergruppen benachrichtigen: „Meine Firma“ hat sich geändert (die Oberfläche lädt dann neu statt im Takt zu fragen) */
+  pushRev() {
+    const g = this.g;
+    if (typeof g.sendTo !== 'function') return;
+    for (const pf of this.active()) for (const pid of Object.keys(pf.holders)) { try { g.sendTo(pid, { type: 'firmRev', day: g.day }); } catch { /* offline */ } }
+  }
+  /**
+   * Hauptversammlung einer Spielerfirma mit Vorlauf (agm.js fragt vor der Einladung): Beim ersten Mal in der Saison wird
+   * ein Termin angesetzt – frühestens ein Quartal nach der Erstnotiz und mit einem Drittel Quartal Vorlauf. Bis dahin
+   * kann der Vorstand Anträge stellen oder früher einberufen. Andere Aktien: immer bereit.
+   */
+  agmReady(s) {
+    const pf = s?.firm ? this.bySymbol(s.symbol) : null;
+    if (!pf || pf.status !== 'listed') return true;
+    const g = this.g, qd = Math.max(3, this.cfg.quarterDays ?? 21);
+    if (pf.agmDueSeason !== g.season.n || !Number.isFinite(pf.agmDue)) {
+      pf.agmDue = Math.max(g.day + Math.max(3, Math.round(qd / 3)), (pf.ipoDay ?? 0) + qd);
+      pf.agmDueSeason = g.season.n;
+      this.#notifyHolders(pf, `Hauptversammlung ${pf.name} angesetzt`, `Termin: Handelstag ${pf.agmDue}. Bis dahin kann der Vorstand unter „Vorstand & Börse“ Anträge stellen (Sonderdividende, Kapitalerhöhung, Split, Vergütung) oder die Versammlung früher einberufen.`);
+      this.#dirty();
+    }
+    return g.day >= pf.agmDue;
   }
 
   #startupDay(pf) {
@@ -819,13 +863,29 @@ export class Firms {
     return this.view(p);
   }
 
+  /** Porträt einer Spielerfirma (story.js view): Produkte, Meilensteine und Beschäftigte nur aus dem Spielstand */
+  storyFacts(sym) {
+    const pf = this.list.find((x) => x.symbol === sym && x.status !== 'closed');
+    if (!pf) return null;
+    const s = this.stockOf(pf);
+    const yr = pf.founded;
+    const ms = [{ day: pf.foundedDay, text: `Gründung in ${pf.hq} durch ${pf.ownerName}` }];
+    for (const x of pf.projDone ?? []) if (/erfolgreich/.test(x.how ?? '')) ms.push({ day: x.day, text: `Markteinführung: ${x.name}` });
+    for (const m of R_MILES) if (pf.miles?.[m.id]) ms.push({ day: pf.miles[m.id].day, text: m.label });
+    if (pf.ipoDay != null) ms.push({ day: pf.ipoDay, text: `Börsengang zu ${fmt(pf.ipoPrice ?? 0)} € je Aktie` });
+    const seen = new Set();
+    const milestones = ms.filter((m) => Number.isFinite(m.day) && !seen.has(m.text) && seen.add(m.text)).sort((a, b) => a.day - b.day).slice(-8).map((m) => ({ year: yr, day: m.day, text: m.text }));
+    const products = (pf.products ?? []).map((x) => (x.desc ? `${x.name} – ${x.desc}` : x.name)).slice(0, 6);
+    return { products, milestones, employees: s?.employees ?? 0 };
+  }
+
   /** Prospekt-Zahlen (nur aus dem Spiel) für ipo.js / story.js */
   prospectusFacts(pf) {
     const s = this.sh.get(pf.id);
     if (!s) return null;
     const q = s.fund.quarters.slice(-4);
     return {
-      quarters: q.map((x) => ({ label: x.label, revenue: x.revenue ?? null, profit: Math.round((x.eps * s.shares) / 1e5) / 10 })),
+      quarters: q.map((x) => ({ label: x.label, revenue: x.revenue ?? null, profit: Math.round(this.quarterOp(pf, s, x) / 1e5) / 10 })),
       rating: RATINGS[s.fund.cr.n], equity: Math.round(s.fund.bs.eq / 1e6), cash: Math.round((s.fund.bs.cash ?? 0) / 1e6), debt: Math.round((s.fund.bs.debt ?? 0) / 1e6),
       founder: pf.ownerName, cofounders: Object.values(pf.holders).filter((h) => h.role === 'cofounder').map((h) => h.name),
       strategy: this.#leverText(pf.levers),
@@ -846,8 +906,10 @@ export class Firms {
     const proceeds = x.offered * x.price;
     const vpre = (x.fvPre ?? x.price) * s.shares;
     s.fund.consensus = r2(s.fund.consensus * ((vpre + proceeds) / vpre) * (s.shares / (s.shares + x.offered)));
+    I.freezeQuarters(s);
     s.shares += x.offered;
     this.g.credit.onCapitalIncrease(s, proceeds);
+    I.cashNote(pf, 'ipo', proceeds);
     s.fund.divAccStart = this.g.day;
     pf.proceeds = proceeds;
     return s.fund;
@@ -1160,7 +1222,9 @@ export class Firms {
     return { ok: true, id: t.id };
   }
   /** Rangliste und Ruhmeshalle (öffentlich) */
-  rankingView() { return { day: this.g.day, season: this.g.season.n, rows: this.ranking(), fame: this.fame.slice(0, 12) }; }
+  /** Kurzliste aller aktiven Spielerfirmen (Meine Firma, Aufgaben & Ligen → Unternehmer) */
+  firmsBrief() { return this.list.filter((x) => x.status !== 'closed').map((x) => ({ id: x.id, name: x.name, symbol: x.symbol, sector: x.sector, sectorName: SECTORS[x.sector]?.name, status: x.status, founder: x.ownerName, mark: x.mark, foundedDay: x.foundedDay })); }
+  rankingView() { return { day: this.g.day, season: this.g.season.n, rows: this.ranking(), fame: this.fame.slice(0, 12), firms: this.firmsBrief() }; }
 
   // ================================================================ Texte
   #leverText(l) {
@@ -1182,7 +1246,16 @@ export class Firms {
     if (pf.decisions.length > MAX_DEC) pf.decisions.length = MAX_DEC;
   }
   #notifyHolders(pf, title, text) {
-    for (const pid of Object.keys(pf.holders)) this.g.notify(pid, { kind: 'firm', title, text, action: { view: 'gruender' } });
+    const r = I.noteRecent(this, pf, title, text);
+    const action = { view: 'gruender', ...(r?.area ? { area: r.area } : {}) };
+    for (const pid of Object.keys(pf.holders)) this.g.notify(pid, { kind: 'firm', title, text, action });
+  }
+  /** operatives Quartalsergebnis in € (festgeschrieben; ältere Stände mit den Aktien vor dem Börsengang) */
+  quarterOp(pf, s, q) {
+    if (Number.isFinite(q.op)) return q.op;
+    let n = s?.shares ?? 0;
+    if (pf.ipoDay != null && Number.isFinite(q.day) && q.day < pf.ipoDay) n -= pf.ipo?.offered ?? pf.ipoOffered ?? 0;
+    return Math.round(q.eps * Math.max(0, n));
   }
 
   // ================================================================ Ansichten
@@ -1255,10 +1328,17 @@ export class Firms {
       canFound: p ? this.canFound(p) : ['Bitte anmelden'], early: !!p?.firmEarly, maxCapital: p ? Math.floor(this.#maxCapital(p)) : 0,
       level: p ? levelOfXp(p.xp ?? 0) : 1,
       sectors: Object.entries(SECTORS).filter(([k]) => PROFILE[k]).map(([k, v]) => ({ id: k, name: v.name, freeMarks: this.freeMarks(k), neighbors: M.neighbors(k) })),
-      hqs: HQS, legalForms: LEGAL_FORMS, invites,
-      firms: this.list.filter((x) => x.status !== 'closed').map((x) => ({ id: x.id, name: x.name, symbol: x.symbol, sector: x.sector, sectorName: SECTORS[x.sector]?.name, status: x.status, founder: x.ownerName, mark: x.mark, foundedDay: x.foundedDay })),
+      hqs: HQS, legalForms: FOUND_FORMS, invites,
+      firms: this.firmsBrief(),
       firm: pf ? this.#detail(pf, p) : null,
     };
+    return out;
+  }
+
+  /** feste Kataloge für „Meine Firma“ (Hebel, Steuerung, Sitze, Rechtsformen, Branchen) – ändern sich selten */
+  catalogView() {
+    const out = { catalog: M.leverCatalog(), ctlCatalog: C.on(this) ? C.catalog() : null, hqs: HQS, legalForms: FOUND_FORMS };
+    out.rev = viewRev(out);
     return out;
   }
 
@@ -1270,7 +1350,13 @@ export class Firms {
     const me = pf.holders[p.id];
     const val = !listed ? this.valuation(pf) : null;
     const m = f?.bs ? metrics(s, f) : null;
-    const quarters = (f?.quarters ?? []).slice(-8).map((q) => ({ label: q.label, eps: q.eps, est: q.est, surprise: q.surprise, revenue: q.revenue ?? null, profit: q.eps * (s?.shares ?? 0), day: q.day, dps: q.dps ?? 0 }));
+    // Ergebnis je Quartal: festgeschrieben beim Bericht (q.op operativ, q.sp Sondereffekte). Ältere Stände ohne q.op
+    // rechnen mit den Aktien vor dem Börsengang – sonst „wachsen“ alte Gewinne mit den neuen Aktien (Gewinn je Aktie bleibt)
+    const quarters = (f?.quarters ?? []).slice(-8).map((q) => {
+      const op = this.quarterOp(pf, s, q);
+      const sp = Number.isFinite(q.sp) ? q.sp : null;
+      return { label: q.label, eps: q.eps, est: q.est, surprise: q.surprise, revenue: q.revenue ?? null, op, sp, profit: op + (sp ?? 0), day: q.day, dps: q.dps ?? 0 };
+    });
     const window = listed ? this.windowWhy(pf) : 'Eigengeschäfte erst nach dem Börsengang';
     const used = pf.dealt?.report === pf.reports ? pf.dealt.by?.[p.id] ?? 0 : 0;
     return {
@@ -1419,12 +1505,13 @@ export class Firms {
 }
 
 /** Spieler-Aktionen (server/actions.js) */
-export const FIRM_READ = ['firmView', 'firmInfo', 'firmRanking', 'firmBonds', 'firmTenders'];
+export const FIRM_READ = ['firmView', 'firmCatalog', 'firmInfo', 'firmRanking', 'firmBonds', 'firmTenders'];
 export function firmActions(game, need) {
-  return {
+  const acts = {
     firmView: (p) => ({ firm: game.firm.view(p ?? null) }),
+    firmCatalog: (p) => ({ firmCatalog: game.firm.catalogView(p ?? null) }),
     firmInfo: (p, m) => ({ firmInfo: game.firm.publicInfo(String(m.symbol ?? ''), p ?? null) }),
-    firmFound: (p, m) => ({ firm: game.firm.found(need(p), { name: m.name, legal: m.legal, sector: m.sector, hq: m.hq, desc: m.desc, mark: m.mark, capital: m.capital, levers: m.levers }) }),
+    firmFound: (p, m) => ({ firm: game.firm.found(need(p), { name: m.name, legal: m.legal, sector: m.sector, hq: m.hq, region: m.region, desc: m.desc, mark: m.mark, capital: m.capital, levers: m.levers }) }),
     firmInvite: (p, m) => ({ firm: game.firm.invite(need(p), m.name) }),
     firmJoin: (p, m) => ({ firm: game.firm.join(need(p), m.id, m.amount) }),
     firmDecline: (p, m) => ({ firm: game.firm.decline(need(p), m.id) }),
@@ -1469,4 +1556,34 @@ export function firmActions(game, need) {
     firmBuy: (p, m) => ({ firm: game.firm.buyFirm(need(p), { op: m.op, target: m.target, prem: m.prem }) }),
     ...I.actions(game, need),   // Pressemitteilungen (firminfo.js)
   };
+  // Schlanke Antworten: Mit {lite: true} lässt die Antwort die festen Kataloge weg (eigene Aktion firmCatalog, wird im
+  // Browser zwischengespeichert); mit {rev} und unveränderter Ansicht kommt nur {same: true, rev} zurück.
+  for (const [k, fn] of Object.entries(acts)) {
+    acts[k] = (p, m) => {
+      const r = fn(p, m);
+      if (m?.lite && r?.firm && typeof r.firm === 'object') r.firm = liteView(r.firm, m.rev);
+      return r;
+    };
+  }
+  return acts;
+}
+/** Kataloge, die sich im Spiel nicht ändern (firmCatalog) */
+const CATALOG_KEYS = ['catalog', 'ctlCatalog', 'hqs', 'legalForms'];
+/** Prüfsumme einer Ansicht (FNV-1a über das JSON) – erkennt „nichts geändert“ */
+export function viewRev(o) {
+  const t = JSON.stringify(o);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return `${h.toString(36)}${t.length.toString(36)}`;
+}
+export function liteView(v, rev = null) {
+  const out = { ...v };
+  for (const k of CATALOG_KEYS) delete out[k];
+  if (out.firm) delete out.sectors;           // Branchenliste und freie Logos nur für die Gründung
+  delete out.day;                             // der Tag allein zählt nicht als Änderung
+  const r = viewRev(out);
+  if (rev && rev === r) return { same: true, rev: r };
+  out.rev = r;
+  out.day = v.day;
+  return out;
 }

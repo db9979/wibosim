@@ -9,9 +9,9 @@ import { paint, lineChart } from './charts.js';
 import { celebrate } from './celebrate.js';
 import { art } from './art.js';
 
-/** Betrag: ab 1 Mio. € in Mio., darunter auf volle Euro (Gehälter, Antrittsgeld, Abfindung) */
-const mio = (x) => (!Number.isFinite(x) ? '–' : Math.abs(x) >= 1e6 ? `${num(x / 1e6, Math.abs(x) >= 1e8 ? 0 : 1)} Mio. €` : `${num(Math.round(x), 0)} €`);
-const sgnMio = (x) => (Number.isFinite(x) && x > 0 ? `+${mio(x)}` : x < 0 ? `−${mio(-x)}` : mio(x));
+/** Beträge: gemeinsame Skala (firmfmt.js) – ab 50 Tsd. € in Mio. €, darunter Tsd. € bzw. € */
+import { mio } from './firmfmt.js';   // eine Skala für alle Firmenbeträge
+const sgnMio = (x) => (Number.isFinite(x) && x > 0 ? `+${mio(x)}` : mio(x));
 const pc = (x, d = 1) => frac(x, d);
 const card = (title, body, extra = '') => `<div class="card"${extra}><h2 class="card-h">${title}</h2><div class="body">${body}</div></div>`;
 const onlyFounder = (f) => (f.isFounder ? '' : '<p class="note small">Entscheidungen trifft der Gründer (Vorstand); Mitgründer sehen alles mit.</p>');

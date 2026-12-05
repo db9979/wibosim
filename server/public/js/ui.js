@@ -150,7 +150,7 @@ export const closeAllModals = () => { for (const m of [...stack]) m.close(); };
 /**
  * Bestätigungsdialog. Mit `typed` muss der Text exakt eingetippt werden (destruktive Aktionen).
  * Mit `input` wird ein Eingabewert abgefragt. Liefert false/null bei Abbruch, sonst true bzw. den Wert.
- * @param {{title: string, text?: string, html?: string, ok?: string, danger?: boolean, typed?: string, input?: {label: string, type?: string, value?: any, min?: number, max?: number, step?: any}}} o
+ * @param {{title: string, text?: string, html?: string, ok?: string, cancel?: string, danger?: boolean, typed?: string, input?: {label: string, type?: string, value?: any, min?: number, max?: number, step?: any}}} o
  */
 export function ask(o) {
   // Button, der den Dialog geöffnet hat: Die Anfrage nach „OK“ zeigt ihre Rückmeldung wieder dort (nicht am Dialog-Button)
@@ -162,7 +162,7 @@ export function ask(o) {
       ${o.html ?? (o.text ? `<p>${esc(o.text)}</p>` : '')}
       ${o.typed ? `<div class="field"><label for="askTyped">Zur Bestätigung <b>${esc(o.typed)}</b> eintippen</label><input id="askTyped" autocomplete="off" autofocus></div>` : ''}
       ${inp ? `<div class="field"><label for="askInput">${esc(inp.label)}</label><input id="askInput" type="${esc(inp.type ?? 'text')}" value="${esc(inp.value ?? '')}" ${inp.min !== undefined ? `min="${inp.min}"` : ''} ${inp.max !== undefined ? `max="${inp.max}"` : ''} ${inp.step !== undefined ? `step="${inp.step}"` : ''} autofocus></div>` : ''}
-      <div class="dlg-actions"><button type="button" class="btn ghost" data-r="no">Abbrechen</button><button type="button" class="btn ${o.danger ? 'sell' : ''}" data-r="ok" ${o.typed ? 'disabled' : ''}>${esc(o.ok ?? 'Bestätigen')}</button></div>`,
+      <div class="dlg-actions"><button type="button" class="btn ghost" data-r="no">${esc(o.cancel ?? 'Abbrechen')}</button><button type="button" class="btn ${o.danger ? 'sell' : ''}" data-r="ok" ${o.typed ? 'disabled' : ''}>${esc(o.ok ?? 'Bestätigen')}</button></div>`,
     { label: o.title, onClose: (v) => resolve(v ?? (inp ? null : false)) });
     const okBtn = el.querySelector('[data-r="ok"]');
     const typed = el.querySelector('#askTyped');

@@ -38,7 +38,7 @@ export function ensure(pf) {
     const keys = Object.keys(R.REGIONS);
     let h = 0;
     for (const ch of String(pf.hq ?? '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-    pf.sites = [{ region: keys[h % keys.length], main: true, day: pf.foundedDay ?? 0 }];
+    pf.sites = [{ region: R.REGIONS[pf.region] ? pf.region : keys[h % keys.length], main: true, day: pf.foundedDay ?? 0 }];
     pf.siteM = R.siteMargin(pf.sites).margin;      // Ausgangslage (schon in den Startzahlen enthalten)
   }
   pf.hedges ??= [];

@@ -18,6 +18,8 @@
 import * as R from './firmrules.js';
 import * as C from './firmops.js';
 import * as X from './firmmarket.js';
+import * as M from './firmmodel.js';
+import * as G from './firmgov.js';
 import { INSTRUMENTS } from './assets.js';
 import { registerTodo } from './todo.js';
 import { checkFirmText, DESC_FIGURE_RE } from './firm.js';
@@ -54,8 +56,48 @@ export function expE(s) {
 export function noteBridge(pf, key, booked = 0, level = 0) {
   const k = KEYS.has(key) && key !== 'markt' ? key : 'sonst';
   const b = bstate(pf);
-  if (Number.isFinite(booked) && booked) b.bk[k] = (b.bk[k] ?? 0) + booked;
+  if (Number.isFinite(booked) && booked) { b.bk[k] = (b.bk[k] ?? 0) + booked; cashNote(pf, k, booked); }
   if (Number.isFinite(level) && level) b.lv[k] = (b.lv[k] ?? 0) + level;
+}
+
+// ====================================================================== Kasse: Geldfluss je Quartal
+// Die Kasse einer Firma ist ein Bilanzwert (credit.js): Sie folgt dem Gewinn, den Buchungen der Steuerung und dem
+// Verschuldungsziel (Hebel „Verschuldung“). Zwischen zwei Berichten merken wir, was die Kasse bewegt hat – Buchungen je
+// Ursache, Einlagen, Ausschüttungen, Börsengang. Was übrig bleibt, ist ehrlich als „Kredite, Investitionen und
+// Abschreibungen“ ausgewiesen: die Anpassung an das Verschuldungsziel. Nichts davon wird erfunden.
+const CASH_LBL = {
+  ...Object.fromEntries(BRIDGE), kapital: 'Einlagen und Kapitalerhöhungen', ipo: 'Erlös aus dem Börsengang',
+  ausschuettung: 'Ausschüttungen an die Inhaber', rueckkauf: 'Aktienrückkauf', anleihe: 'Anleihen (Ausgabe, Rückzahlung)',
+  verguetung: 'Vergütung des Vorstands', lobby: 'Lobbyarbeit',
+};
+const cashOf = (s) => (s?.fund?.bs && !s.fund.bs.bank ? s.fund.bs.cash ?? 0 : null);
+/** Geldbewegung zwischen zwei Berichten merken (amount in €, positiv = in die Kasse) */
+export function cashNote(pf, key, amount) {
+  if (!pf || !Number.isFinite(amount) || !amount) return;
+  pf.cashFlow ??= { start: null, items: {} };
+  pf.cashFlow.items[key] = (pf.cashFlow.items[key] ?? 0) + amount;
+}
+/** Anfangsstand der Kasse festhalten (Gründung, ältere Stände beim ersten Tagestakt) */
+export function cashStart(pf, s) {
+  const c = cashOf(s);
+  pf.cashFlow = { start: c, items: pf.cashFlow?.start == null ? {} : pf.cashFlow.items ?? {} };
+}
+/** Gebuchte Quartalszahlen festschreiben, bevor sich die Zahl der Aktien ändert (Börsengang, Einlage, Kapitalerhöhung) */
+export function freezeQuarters(s) {
+  for (const q of s?.fund?.quarters ?? []) if (!Number.isFinite(q.op) && Number.isFinite(q.eps)) q.op = Math.round(q.eps * (s.shares ?? 0));
+}
+function cashFlowEnd(pf, s, op) {
+  const to = cashOf(s);
+  const cf = pf.cashFlow;
+  let out = null;
+  if (cf && cf.start != null && to != null) {
+    const rows = Object.entries(cf.items ?? {}).map(([k, v]) => ({ k, label: CASH_LBL[k] ?? 'Sonstiges', v: Math.round(v) })).filter((r) => r.v).sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
+    const known = Math.round(op) + rows.reduce((a, r) => a + r.v, 0);
+    out = { from: Math.round(cf.start), to: Math.round(to), op: Math.round(op), rows };
+    out.rest = out.to - out.from - known;
+  }
+  pf.cashFlow = { start: to, items: {} };
+  return out;
 }
 /** Änderung an den Zahlen ausführen und ihre Wirkung der Ursache zuschreiben (firmops.mut) */
 export function track(pf, s, fn, why) {
@@ -95,9 +137,17 @@ export function reportEnd(F, pf, s, q) {
   if (!prev) {
     const qs = s?.fund?.quarters ?? [];
     const pq = qs.length >= 2 ? qs.at(-2) : null;
-    prev = pq ? { op: pq.eps * s.shares, bk: {}, label: pq.label } : { op: 0, bk: {}, label: 'Gründung' };
+    prev = pq ? { op: Number.isFinite(pq.op) ? pq.op : pq.eps * s.shares, bk: {}, label: pq.label } : { op: 0, bk: {}, label: 'Gründung' };
   }
   const out = { label: q?.label ?? '–', prevLabel: prev.label, day: F.g.day, ...computeBridge({ prevOp: prev.op, prevBk: prev.bk ?? {}, op, bk: b.bk, lv: b.lvQ ?? {} }) };
+  // Sondereffekte dieses Quartals je Ursache (absolut) und die des Vorquartals: der Brief nennt erst die Einmaleffekte,
+  // dann die Veränderungen
+  out.bk = Object.fromEntries(Object.entries(b.bk).map(([k, v]) => [k, Math.round(v)]).filter(([, v]) => v));
+  out.prevBk = prev.bk ?? {};
+  // Quartalszahlen festschreiben: operativer Gewinn und Sondereffekte zum Zeitpunkt des Berichts (ändern sich später
+  // nicht mehr, auch wenn neue Aktien hinzukommen)
+  if (q) { q.op = Math.round(op); q.sp = out.special; }
+  try { out.cash = cashFlowEnd(pf, s, op); } catch (e) { console.warn('[firma/kasse]', e.message); }
   b.hist = [out, ...(b.hist ?? [])].slice(0, HIST);
   // Vorstandsbrief: Brücke in Worten (vertraulich; notiert zusätzlich öffentlich aus der groben Brücke)
   try { A.letter(F, pf, out, pf.status === 'listed' ? coarse(out) : null); } catch (e) { console.warn('[firma/ki]', e.message); }
@@ -213,6 +263,7 @@ export function calendar(F, pf, s) {
   }
   const agm = g.agm?.open?.find((m) => m.symbol === pf.symbol);
   if (agm) add(g.day, 'agm', 'Hauptversammlung läuft', 'Abstimmung bis zum Ende des Abendhandels.', 'hint');
+  else if (listed && Number.isFinite(pf.agmDue) && pf.agmDueSeason === g.season?.n && g.agm?.state?.held?.[pf.symbol] !== g.season?.n) add(pf.agmDue, 'agm', 'Hauptversammlung', pf.agmPlan ? 'Die Anträge des Vorstands stehen – die Einladung geht an diesem Tag hinaus.' : 'Anträge des Vorstands sind bis dahin möglich (Vorstand & Börse).', pf.agmDue - g.day <= 2 ? 'hint' : null);
   if (pf.iday && !pf.iday.report) {
     const open = (pf.iday.questions ?? []).filter((x) => !x.answer).length;
     add(pf.iday.day, 'iday', 'Investorentag', open ? `${open} Frage(n) noch unbeantwortet.` : 'Fragen der Aktionäre beantworten.', open ? 'hint' : null);
@@ -247,7 +298,7 @@ function sendDue(F, pf, key, title, text) {
   pf.dueSent ??= {};
   if (pf.dueSent[key] != null) return false;
   pf.dueSent[key] = F.g.day;
-  for (const pid of Object.keys(pf.holders ?? {})) F.g.notify(pid, { kind: 'firmdue', title, text, action: { view: 'gruender' } });
+  for (const pid of Object.keys(pf.holders ?? {})) F.g.notify(pid, { kind: 'firmdue', title, text, action: { view: 'gruender', ...(areaOf(title) ? { area: areaOf(title) } : {}) } });
   F.touch();
   return true;
 }
@@ -258,6 +309,7 @@ export function day(F, pf) {
   const s = F.stockOf(pf);
   if (!s?.fund) return;
   C.ensure(pf); X.ensure(pf);
+  if (!pf.cashFlow) cashStart(pf, s);   // ältere Stände: Geldfluss ab heute
   if (pf.crisis && pf.crisis.due - g.day <= 1) {
     const t = R.CRISES[pf.crisis.kind]?.title ?? 'Krise';
     sendDue(F, pf, `k${pf.crisis.id}`, `Krisenfrist ${pf.crisis.due - g.day <= 0 ? 'heute' : 'morgen'}: ${t}`, `${pf.name}: Der Vorstand muss bis Handelstag ${pf.crisis.due} reagieren – sonst gilt automatisch die schlechteste Reaktion.`);
@@ -283,10 +335,84 @@ export function day(F, pf) {
   }
 }
 
+// ====================================================================== Zuletzt passiert
+// Jede Meldung an die Gründergruppe (firm.js #notifyHolders) landet auch hier – mit Tonlage (gut/schlecht/neutral) und
+// dem Bereich, in dem man reagieren kann. Die Oberfläche zeigt daraus „Zuletzt passiert“ und einen Hinweis beim Öffnen.
+const RECENT_MAX = 12;
+const TONE_BAD = /gescheitert|kein zuschlag|streik|verpasst|zurückgefordert|ausschluss|abgelehnt|börsenaufsicht|abgesagt|^krise|nicht möglich|verletzt|abgeworben/i;
+const TONE_GOOD = /erfolgreich|geschafft|^zuschlag|genehmigt|ist an der börse|abgeschlossen|angenommen|ergebnis der hauptversammlung/i;
+/** Bereich der Oberfläche zu einer Meldung (für Sprungziele) */
+export function areaOf(title) {
+  const t = String(title ?? '');
+  if (/Krise|Frist verpasst|Folgen:|Ausschreibung|Zuschlag|Staatsauftrag/.test(t)) return 'geschaeft/lage';
+  if (/Projekt|Joint Venture/.test(t)) return 'geschaeft/projekte';
+  if (/Liefervertrag|Vorschlag|Preiskampf|Partner/.test(t)) return 'geschaeft/partner';
+  if (/Investorentag|Marke/.test(t)) return 'geschaeft/marke';
+  if (/Streik|Abwerb|Führungskraft|Standort/.test(t)) return 'team';
+  if (/Absicherung|Förderung|Rückforderung|Nachschuss|Anleihe|Kaufangebot/.test(t)) return 'geld';
+  if (/Quartalszahlen/.test(t)) return 'berichte';
+  if (/Hauptversammlung|Ad-hoc|Börsenaufsicht|Insider|Hochrechnung|Aufsichtsrat|Börsengang|Börse|Vorstand|Übernahme/.test(t)) return 'vorstand';
+  return null;
+}
+export function noteRecent(F, pf, title, text) {
+  if (!pf) return null;
+  const tone = TONE_BAD.test(title) ? 'bad' : TONE_GOOD.test(title) ? 'good' : 'info';
+  const r = { id: uid(3), day: F.g.day, ts: Date.now(), title: String(title).slice(0, 140), text: String(text ?? '').slice(0, 400), tone, area: areaOf(title) };
+  pf.recent = [r, ...(pf.recent ?? [])].slice(0, RECENT_MAX);
+  return r;
+}
+
+// ====================================================================== Jetzt entscheiden
+// Offene Entscheidungen der Firma, nach Dringlichkeit: {id, level: warn|hint|idea, title, text, due (Handelstag oder
+// null), area (Bereich/Unterbereich der Oberfläche), founder (nur der Vorstand kann entscheiden)}. Nur aus dem Spielstand.
+const TODO_RANK = { warn: 0, hint: 1, idea: 2 };
+export function todo(F, pf, s, p = null) {
+  const g = F.g, f = s?.fund;
+  if (!f || pf.status === 'closed' || pf.status === 'ipo') return [];
+  C.ensure(pf); X.ensure(pf);
+  const out = [];
+  const add = (id, level, title, text, due, area, founder = true) => out.push({ id, level, title, text, due: Number.isFinite(due) ? due : null, area, founder });
+  const listed = pf.status === 'listed';
+  if (pf.crisis) {
+    const C0 = R.CRISES[pf.crisis.kind];
+    add(`crisis-${pf.crisis.id}`, 'warn', `Krise: ${C0?.title ?? 'Krise'}`, `Ohne Entscheidung gilt „${C0?.options?.find((o) => o.worst)?.label ?? 'die schlechteste Reaktion'}“.`, pf.crisis.due, 'geschaeft/lage');
+  }
+  if (listed) {
+    const pend = G.insidePending(pf);
+    if (pend.length) add('inside', 'warn', 'Insiderinformation veröffentlichen', `${pend.length} unveröffentlichte Insiderinformation${pend.length === 1 ? '' : 'en'} – Eigengeschäfte sind gesperrt, bis eine passende Ad-hoc-Meldung erscheint.`, f.nextEarningsDay, 'vorstand');
+    const warned = (pf.adhoc ?? []).some((a) => a.report === pf.reports && a.claim < 0);
+    if (pf.preDay != null && (pf.proj ?? 0) <= M.LATE_WARN && !warned) add('duty', 'warn', 'Gewinnwarnung fällig', 'Die Hochrechnung liegt deutlich unter der Erwartung – ohne Ad-hoc-Meldung vor den Zahlen meldet sich die Börsenaufsicht.', f.nextEarningsDay, 'vorstand');
+    const agm = g.agm?.open?.find((m) => m.symbol === pf.symbol);
+    if (agm && p && !agm.votes?.[p.id]) add('agm-vote', 'hint', 'Hauptversammlung: abstimmen', 'Die Abstimmung läuft bis zum Ende des Abendhandels.', g.day, 'vorstand', false);
+    else if (!agm && Number.isFinite(pf.agmDue) && pf.agmDueSeason === g.season?.n && g.agm?.state?.held?.[pf.symbol] !== g.season?.n && !pf.agmPlan) add('agm-plan', 'hint', 'Anträge für die Hauptversammlung', `Die Hauptversammlung ist für Handelstag ${pf.agmDue} angesetzt – bis dahin kann der Vorstand Anträge stellen.`, pf.agmDue, 'vorstand');
+    let deal = null, isOffer = false;
+    try { const r = G.dealFor(F, pf); deal = r.o ?? r.d; isOffer = !!r.o; } catch { deal = null; }
+    if (deal && pf.offerRec?.id !== deal.id) add(`offer-${deal.id}`, 'warn', isOffer ? 'Übernahmeangebot: Empfehlung abgeben' : 'Fusionsangebot: Empfehlung abgeben', 'Der Vorstand empfiehlt den Aktionären Annahme oder Ablehnung.', deal.endDay ?? deal.voteDay, 'vorstand');
+  }
+  if (F.boardOpen(pf)) add('board', 'hint', 'Vorstandssitzung offen', 'Strategie für das neue Quartal festlegen (oder unverändert bestätigen).', f.nextEarningsDay, 'vorstand');
+  if (pf.buyIn) add('buyin', 'warn', `Kaufangebot von ${pf.buyIn.fromName ?? pf.buyIn.name ?? 'einer Firma'}`, 'Annehmen oder ablehnen.', pf.buyIn.due, 'geld');
+  for (const k of (pf.keys ?? []).filter((x) => x.poach)) add(`poach-${k.id}`, 'warn', `Abwerbeversuch: ${k.name ?? 'Führungskraft'}`, 'Halten (Gehalt erhöhen) oder gehen lassen.', k.poach?.due, 'team');
+  for (const x of pf.jvIn ?? []) add(`jv-${x.id}`, 'hint', `Vorschlag von ${x.fromName}`, x.kind === 'jv' ? 'Joint Venture annehmen oder ablehnen.' : 'Liefervertrag annehmen oder ablehnen.', x.day + 5, 'geschaeft/partner');
+  if (pf.boardReq && p && pf.boardReq.seats?.includes(p.id) && pf.boardReq.votes?.[p.id] == null) add('boardreq', 'hint', `Aufsichtsrat: ${R.BOARD_ITEMS[pf.boardReq.kind] ?? 'Antrag'}`, 'Zustimmen oder ablehnen – ohne Mehrheit dagegen gilt der Antrag als genehmigt.', pf.boardReq.due, 'geschaeft/partner', false);
+  if (pf.iday && !pf.iday.report) {
+    const n = (pf.iday.questions ?? []).filter((x) => !x.answer).length;
+    if (n) add('iday', 'hint', 'Investorentag: Fragen beantworten', `${n} Frage(n) der Aktionäre offen.`, pf.iday.day, 'geschaeft/marke');
+  }
+  if (!(pf.contracts ?? []).length) {
+    for (const t of F.tenders?.open ?? []) {
+      if (t.sector !== pf.sector || t.bids?.some((x) => x.firm === pf.id)) continue;
+      add(`tender-${t.id}`, 'hint', `Ausschreibung „${t.title}“`, `${mio(t.volume)} – noch kein Angebot abgegeben.`, t.due, 'geschaeft/lage');
+    }
+  }
+  if (pf.status === 'startup' && !pf.ipo && F.ipoCheck(pf).length === 0) add('ipo', 'idea', 'Börsengang möglich', 'Alle Voraussetzungen sind erfüllt – Prospekt prüfen und Zeichnung starten.', null, 'vorstand');
+  if (C.on(F) && (pf.projects?.length ?? 0) === 0 && !pf.crisis) add('proj', 'idea', 'Kein Projekt in Arbeit', 'Ohne Projekte entstehen keine neuen Produkte.', null, 'geschaeft/projekte');
+  return out.sort((a, b) => TODO_RANK[a.level] - TODO_RANK[b.level] || (a.due ?? Infinity) - (b.due ?? Infinity));
+}
+
 // ====================================================================== Gründer-Coach
 const LEVEL = { warn: 0, hint: 1, good: 2 };
 /** Hinweise aus den Firmendaten: {id, level: good|hint|warn, title, text, explain: [Zeilen mit Zahlen]} */
-export function coach(F, pf, s) {
+export function coach(F, pf, s, open = null) {
   C.ensure(pf); X.ensure(pf);
   const g = F.g, f = s?.fund;
   if (!f || pf.status === 'closed' || pf.status === 'ipo') return [];
@@ -350,6 +476,17 @@ export function coach(F, pf, s) {
   const climate = g.pop?.on ? g.pop.climateNow?.() ?? 0 : 0;
   const bt = R.brandTarget(pf.brand.ads, climate);
   if (bt < pf.brand.value - 3) add('brand', 'hint', 'Marke sinkt', `Ohne mehr Werbung fällt der Markenwert von ${Math.round(pf.brand.value)} Richtung ${Math.round(bt)}.`, [`Werbung: ${R.ADS[pf.brand.ads]?.label ?? pf.brand.ads}`, `Konsumklima ${climate.toLocaleString('de-DE', { maximumFractionDigits: 2 })}`, R.CONSUMER_FACING.has(pf.sector) ? 'In eurer Branche wirkt die Marke stark auf den Gewinn.' : 'In eurer Branche wirkt die Marke nur schwach auf den Gewinn.']);
+  // Was zuletzt schiefging: gescheitertes Projekt, Hinweis der Börsenaufsicht, angekratzte Glaubwürdigkeit
+  const since = g.day - qdOf(F);
+  const failed = (pf.projDone ?? []).find((x) => x.day >= since && /gescheitert/.test(x.how ?? ''));
+  if (failed) add(`failed-${failed.name}`, 'hint', `Projekt ${failed.name} gescheitert`, `Die Stufe ist nicht bestanden; ${mio(failed.spent ?? 0)} Entwicklungskosten sind abgeschrieben.`, ['Abgeschriebene Kosten sind ein Sondereffekt – sie belasten nur das Quartal, in dem sie anfallen.', 'Mehr Budget und bessere Stimmung erhöhen beim nächsten Projekt die Chance je Stufe.']);
+  const rebuke = (pf.notices ?? []).find((n) => n.day >= since);
+  if (rebuke) add('rebuke', 'warn', 'Rüge der Börsenaufsicht', rebuke.text, [rebuke.fine ? `Bußgeld ${mio(rebuke.fine)}` : 'Kein Bußgeld', 'Wiederholte Hinweise kosten Glaubwürdigkeit und gefährden die Entlastung auf der Hauptversammlung.']);
+  if ((pf.credLog ?? 0) > 0.005) add('cred', (pf.credLog ?? 0) > 0.03 ? 'warn' : 'hint', 'Glaubwürdigkeit angekratzt', 'Verfehlte Prognosen: Analysten rechnen einen Abschlag auf den Kurs ein.', ['Eine realistische Prognose in der Vorstandssitzung lässt den Abschlag langsam abklingen.', `Verfehlte Prognosen bisher: ${pf.misses ?? 0}`]);
+  if (F.boardOpen(pf)) add('board', 'hint', 'Vorstandssitzung offen', 'Die Strategie für dieses Quartal ist noch nicht festgelegt – auch „unverändert“ ist eine Entscheidung.', [`Nächste Zahlen an Handelstag ${f.nextEarningsDay}`]);
+  // „Alles im Plan“ nur, wenn auch keine Entscheidung offen ist
+  const pending = (open ?? []).filter((x) => x.level !== 'idea' && !out.some((y) => y.id === x.id));
+  if (pending.length) add('open', 'hint', `${pending.length} Entscheidung${pending.length === 1 ? '' : 'en'} offen`, pending.slice(0, 3).map((x) => x.title).join(' · '), pending.map((x) => `${x.title}${x.due != null ? ` (bis Handelstag ${x.due})` : ''}`));
   if (!out.some((x) => x.level !== 'good')) add('calm', 'good', 'Alles im Plan', 'Gerade drängt nichts – ein guter Moment, die nächste Vorstandssitzung in Ruhe vorzubereiten.', [`Nächste Zahlen an Handelstag ${f.nextEarningsDay}`]);
   return out.sort((a, b2) => LEVEL[a.level] - LEVEL[b2.level]);
 }
@@ -462,14 +599,26 @@ export function view(F, pf, p) {
   if (!s?.fund || pf.status === 'closed') return null;
   const isFounder = pf.owner === p?.id;
   const why = pressWhy(F, pf);
+  const open = todo(F, pf, s, p);
   return {
     cal: calendar(F, pf, s),
-    coach: pf.status === 'ipo' ? [] : A.coach(F, pf, coach(F, pf, s)),   // je Hinweis ggf. ein formulierter Satz (ai)
+    todo: open,
+    recent: (pf.recent ?? []).slice(0, 8),
+    cash: cashView(pf, s),
+    coach: pf.status === 'ipo' ? [] : A.coach(F, pf, coach(F, pf, s, open)),   // je Hinweis ggf. ein formulierter Satz (ai)
     monthly: monthlyView(F, pf, s),
     bridge: pf.bridge?.hist ?? [],
     press: { list: (pf.press ?? []).map((x) => ({ ...pressRow(x), reports: x.reports?.length ?? 0 })), why: isFounder ? why : 'Pressemitteilungen schreibt der Gründer (Vorstand)', every: pressEvery(F), title: PRESS_TITLE, text: PRESS_TEXT, lock: !!pf.pressLock },
     day: F.g.day,
   };
+}
+/** Kasse jetzt und Geldfluss seit dem letzten Bericht (aus den gemerkten Bewegungen) */
+function cashView(pf, s) {
+  const now = cashOf(s);
+  if (now == null) return null;
+  const cf = pf.cashFlow;
+  const rows = Object.entries(cf?.items ?? {}).map(([k, v]) => ({ k, label: CASH_LBL[k] ?? 'Sonstiges', v: Math.round(v) })).filter((r) => r.v).sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
+  return { now: Math.round(now), since: cf?.start != null ? Math.round(cf.start) : null, rows };
 }
 /** öffentliche Angaben (Unternehmensansicht, Firmenporträt, MCP): grobe Brücke nur notiert, Pressemitteilungen */
 export function publicView(F, pf, p = null) {
@@ -498,18 +647,18 @@ registerTodo('firmdue', (g, p, ctx) => {
   if (pf.crisis) {
     const left = pf.crisis.due - g.day;
     out.push({ id: `firm-crisis-${pf.crisis.id}`, group: 'urgent', icon: 'warn', title: `${pf.name}: Krise „${R.CRISES[pf.crisis.kind]?.title ?? 'Krise'}“ entscheiden`,
-      detail: left <= 0 ? 'Frist endet heute – sonst gilt die schlechteste Reaktion.' : `Noch ${left} Handelstag${left === 1 ? '' : 'e'} Zeit.`, deadline: ctx.dayStart(Math.max(0, left)), target });
+      detail: left <= 0 ? 'Frist endet heute – sonst gilt die schlechteste Reaktion.' : `Noch ${left} Handelstag${left === 1 ? '' : 'e'} Zeit.`, deadline: ctx.dayStart(Math.max(0, left)), target: { ...target, area: 'geschaeft/lage' } });
   }
   if (pf.subsidy && !X.condOk(pf, pf.subsidy.id)) {
     out.push({ id: `firm-subsidy-${pf.subsidy.id}`, group: 'today', icon: 'alarm', title: `${pf.name}: Förderauflage verletzt`,
-      detail: `${R.SUBSIDIES[pf.subsidy.id]?.cond ?? ''} – sonst Rückforderung beim nächsten Quartalsbericht.`, deadline: ctx.dayStart(Math.max(0, s.fund.nextEarningsDay - g.day)), target });
+      detail: `${R.SUBSIDIES[pf.subsidy.id]?.cond ?? ''} – sonst Rückforderung beim nächsten Quartalsbericht.`, deadline: ctx.dayStart(Math.max(0, s.fund.nextEarningsDay - g.day)), target: { ...target, area: 'geld' } });
   }
   for (const h of pf.hedges ?? []) {
-    if (h.due - g.day <= 1) out.push({ id: `firm-hedge-${h.id}`, group: 'watch', icon: 'timer', title: `${pf.name}: Absicherung ${R.HEDGE[h.inst]?.label ?? h.inst} wird fällig`, detail: 'Abrechnung zum dann gültigen Preis.', target });
+    if (h.due - g.day <= 1) out.push({ id: `firm-hedge-${h.id}`, group: 'watch', icon: 'timer', title: `${pf.name}: Absicherung ${R.HEDGE[h.inst]?.label ?? h.inst} wird fällig`, detail: 'Abrechnung zum dann gültigen Preis.', target: { ...target, area: 'geld' } });
   }
   if (pf.owner === p.id && pf.status === 'listed' && !F.windowWhy(pf)) {
     const left = pf.lastReportDay + (F.cfg.firmWindowDays ?? 5) - g.day;
-    if (left <= 1) out.push({ id: `firm-window-${pf.reports}`, group: 'watch', icon: 'briefcase', title: `${pf.name}: Handelsfenster schließt ${left <= 0 ? 'heute' : 'morgen'}`, detail: 'Eigengeschäfte nur bis dahin oder bis zur Vorstandssitzung.', target });
+    if (left <= 1) out.push({ id: `firm-window-${pf.reports}`, group: 'watch', icon: 'briefcase', title: `${pf.name}: Handelsfenster schließt ${left <= 0 ? 'heute' : 'morgen'}`, detail: 'Eigengeschäfte nur bis dahin oder bis zur Vorstandssitzung.', target: { ...target, area: 'vorstand' } });
   }
   return out;
 });
@@ -517,6 +666,8 @@ registerTodo('firmdue', (g, p, ctx) => {
 /** Neuaufsetzen der Börse: Handelstage verschieben */
 export function shiftDays(pf, d) {
   if (Number.isFinite(pf.pressDay)) pf.pressDay += d;
+  if (Number.isFinite(pf.agmDue)) pf.agmDue += d;
+  for (const x of pf.recent ?? []) if (Number.isFinite(x.day)) x.day += d;
   for (const x of [...(pf.press ?? []), ...(pf.monthly ?? []), ...(pf.bridge?.hist ?? [])]) if (Number.isFinite(x.day)) x.day += d;
   if (pf.dueSent) for (const k of Object.keys(pf.dueSent)) if (Number.isFinite(pf.dueSent[k])) pf.dueSent[k] += d;
 }

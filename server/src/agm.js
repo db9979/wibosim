@@ -45,7 +45,8 @@ export class Agm {
     const g = this.g, cfg = this.cfg;
     if (!cfg.agmEnabled) return;
     const n = g.season.n;
-    const todo = [...g.stocks.values()].filter((s) => s.kind === 'stock' && !s.delisted && this.state.held[s.symbol] !== n && !this.open.some((m) => m.symbol === s.symbol));
+    // Spielerfirmen mit angekündigtem Termin (firm.js agmReady): erst ab dem Tag, den die Gründergruppe kennt
+    const todo = [...g.stocks.values()].filter((s) => s.kind === 'stock' && !s.delisted && this.state.held[s.symbol] !== n && !this.open.some((m) => m.symbol === s.symbol) && (!s.firm || g.firm?.agmReady?.(s) !== false));
     if (!todo.length) return;
     const perDay = Math.max(1, Math.ceil([...g.stocks.values()].filter((s) => s.kind === 'stock' && !s.delisted).length / Math.max(1, cfg.seasonDays * 0.7)));
     const slots = Math.max(0, cfg.agmMaxOpen - this.open.length);

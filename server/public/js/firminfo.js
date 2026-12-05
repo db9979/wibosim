@@ -10,8 +10,7 @@ import { icon } from './icons.js';
 import { dayLbl } from './days.js';
 import { art, emptyArt } from './art.js';
 
-const mio = (x) => (!Number.isFinite(x) ? '–' : Math.abs(x) < 5e4 && x !== 0 ? `${num(x / 1e3, 0)} Tsd. €` : `${num(x / 1e6, Math.abs(x) >= 1e8 ? 0 : 1)} Mio. €`);
-const sMio = (x) => (Number.isFinite(x) ? `${x > 0 ? '+' : x < 0 ? '−' : '±'}${mio(Math.abs(x))}` : '–');
+import { mio, sMio } from './firmfmt.js';   // eine Skala für alle Firmenbeträge
 const card = (title, body, extra = '') => `<div class="card"${extra}><h2 class="card-h">${title}</h2><div class="body">${body}</div></div>`;
 const inDays = (n) => (n <= 0 ? 'heute' : n === 1 ? 'morgen' : `in ${int(n)} T.`);
 const COACH_MAX = 4;
@@ -27,19 +26,20 @@ export function overviewInfoHtml(f) {
   return `<div class="grid2 fi-grid">${calendarHtml(x)}${coachHtml(x)}</div>${monthlyHtml(f)}`;
 }
 
-function calendarHtml(x) {
+const CAL_AREA = { crisis: 'geschaeft/lage', tender: 'geschaeft/lage', project: 'geschaeft/projekte', hedge: 'geld', subsidy: 'geld', bond: 'geld', agm: 'vorstand', window: 'vorstand', ipo: 'vorstand', board: 'geschaeft/partner', report: 'berichte', supply: 'geschaeft/partner', iday: 'geschaeft/marke' };
+export function calendarHtml(x, max = 6) {
   const list = x.cal ?? [];
   if (!list.length) return card('Als Nächstes', emptyArt('calendar', 'Gerade stehen keine Fristen an.', { size: 'sm' }), ' id="firmCalCard"');
   const row = (c) => `<li class="fi-cal-i${c.level ? ` fi-${c.level}` : ''}">
       <span class="fi-cal-d"><b>${esc(inDays(c.in))}</b><small>${esc(dayLbl(c.day, { wd: true, year: false }))}</small></span>
-      <span class="fi-cal-t">${c.level ? icon(c.level === 'warn' ? 'warn' : 'alarm', { size: 14, label: c.level === 'warn' ? 'Warnung' : 'Hinweis' }) : ''}<b>${esc(c.title)}</b>${c.detail ? `<small>${esc(c.detail)}</small>` : ''}</span></li>`;
-  const first = list.slice(0, 6), rest = list.slice(6);
+      <span class="fi-cal-t">${CAL_AREA[c.kind] ? `<button type="button" class="fi-cal-go" data-act="firmGo" data-area="${CAL_AREA[c.kind]}" aria-label="${esc(`${c.title}: öffnen`)}">${icon('go', { size: 14 })}</button>` : ''}${c.level ? icon(c.level === 'warn' ? 'warn' : 'alarm', { size: 14, label: c.level === 'warn' ? 'Warnung' : 'Hinweis' }) : ''}<b>${esc(c.title)}</b>${c.detail ? `<small>${esc(c.detail)}</small>` : ''}</span></li>`;
+  const first = list.slice(0, max), rest = list.slice(max);
   return card(`Als Nächstes <span class="muted small">${int(list.length)} Termin${list.length === 1 ? '' : 'e'}</span>`, `
     <ol class="fi-cal plain">${first.map(row).join('')}</ol>
     ${rest.length ? `<details class="fi-more"><summary>${int(rest.length)} weitere Termine</summary><ol class="fi-cal plain">${rest.map(row).join('')}</ol></details>` : ''}`, ' id="firmCalCard"');
 }
 
-function coachHtml(x) {
+export function coachHtml(x) {
   const list = x.coach ?? [];
   if (!list.length) return '';
   const shown = list.slice(0, COACH_MAX), more = list.length - shown.length;
@@ -62,7 +62,7 @@ function spark(vals, label) {
   return `<svg class="fi-spark ${up ? 'up' : 'down'}" viewBox="0 0 100 24" preserveAspectRatio="none" role="img" aria-label="${esc(label)}: Verlauf"><polyline points="${pts}" fill="none" vector-effect="non-scaling-stroke"/></svg>`;
 }
 
-function monthlyHtml(f) {
+export function monthlyHtml(f) {
   const m = f.info?.monthly;
   if (!m) return '';
   const list = m.list ?? [];
@@ -90,7 +90,7 @@ function monthlyHtml(f) {
 // ================================================================ Berichte: Gewinnbrücke
 /** Wasserfall als SVG-Balken je Zeile (Beschriftung als Text daneben, damit es auch schmal lesbar bleibt) */
 export function waterfallHtml(b, { coarse = false } = {}) {
-  const rows = [{ k: 'start', label: `Ergebnis ${b.prevLabel}`, v: b.from, total: true }, ...b.rows, { k: 'end', label: `Ergebnis ${b.label}`, v: b.to, total: true }];
+  const rows = [{ k: 'start', label: `Quartalsergebnis ${b.prevLabel}`, v: b.from, total: true }, ...b.rows, { k: 'end', label: `Quartalsergebnis ${b.label}`, v: b.to, total: true }];
   let cum = 0;
   const seg = rows.map((r) => {
     if (r.total) { cum = r.v; return { ...r, a: 0, b: r.v }; }
@@ -126,10 +126,23 @@ export function reportsHtml(f) {
     ${pick}
     ${waterfallHtml(b)}
     <div class="kpis fi-kpis"><div><small>Operativer Gewinn</small><b>${mio(b.op)}</b><small>Vorquartal ${mio(b.prevOp)}</small></div><div><small>Sondereffekte</small><b class="${b.special >= 0 ? 'up' : 'down'}">${sMio(b.special)}</b><small>Vorquartal ${sMio(b.prevSpecial)}</small></div><div><small>Veränderung</small><b class="${b.to >= b.from ? 'up' : 'down'}">${sMio(b.to - b.from)}</b></div></div>
-    <p class="muted small">Ergebnis = operativer Gewinn plus Sondereffekte aus der Steuerung (Projektkosten, Energie, Absicherungen, Förderung …). Je Ursache steht, wie viel sie gegenüber dem Vorquartal verändert hat; „Grundgeschäft und Markt“ sind Wachstum, Konjunktur, Strategie und die Überraschung in den Zahlen. Die Teile ergeben zusammen genau die Veränderung.</p>`, ' id="firmBridgeCard"')}
+    <p class="muted small">Quartalsergebnis = operativer Gewinn plus Sondereffekte aus der Steuerung (Projektkosten, Energie, Absicherungen, Förderung …). Je Ursache steht, wie viel sie gegenüber dem Vorquartal verändert hat; „Grundgeschäft und Markt“ sind Wachstum, Konjunktur, Strategie und die Überraschung in den Zahlen. Die Teile ergeben zusammen genau die Veränderung.</p>`, ' id="firmBridgeCard"')}
     ${letterHtml(b)}
-    ${card('Was am meisten zählte', `<ol class="fi-big">${big.slice(0, 6).map((r) => `<li><span>${esc(r.label)}</span><b class="num ${r.v >= 0 ? 'up' : 'down'}">${sMio(r.v)}</b></li>`).join('') || '<li class="muted">Keine Veränderung.</li>'}</ol>
-      <p class="muted small">Öffentlich sehen Mitspieler nur zwei Teile: Grundgeschäft und Sondereffekte.</p>`)}</div>`;
+    ${b.bk ? card(`Sondereffekte <span class="muted small">${esc(b.label)}, einmalig</span>`, `<ol class="fi-big">${Object.entries(b.bk).sort((x, y) => Math.abs(y[1]) - Math.abs(x[1])).map(([k, v]) => `<li><span>${esc(BR_LBL[k] ?? k)}</span><b class="num ${v >= 0 ? 'up' : 'down'}">${sMio(v)}</b></li>`).join('') || '<li class="muted">Keine Sondereffekte in diesem Quartal.</li>'}</ol>
+      <p class="muted small">Einmalige Buchungen der Steuerung in diesem Quartal (absolut) – sie wiederholen sich nicht von selbst.</p>`, ' id="firmSpecialCard"') : ''}
+    ${card(`Veränderung gegenüber ${esc(b.prevLabel)}`, `<ol class="fi-big">${big.slice(0, 6).map((r) => `<li><span>${esc(r.label)}</span><b class="num ${r.v >= 0 ? 'up' : 'down'}">${sMio(r.v)}</b></li>`).join('') || '<li class="muted">Keine Veränderung.</li>'}</ol>
+      <p class="muted small">Ein Plus kann auch heißen, dass eine Belastung des Vorquartals weggefallen ist. Öffentlich sehen Mitspieler nur Grundgeschäft und Sondereffekte.</p>`, ' id="firmChangeCard"')}
+    ${b.cash ? cashFlowHtml(b) : ''}</div>`;
+}
+const BR_LBL = { projekte: 'Projekte', produkte: 'Produkte', energie: 'Energie und Dollar', absicherung: 'Absicherungen', personal: 'Löhne und Personal', standorte: 'Standorte', krisen: 'Krisen', marke: 'Marke und Werbung', foerderung: 'Förderung', staat: 'Staatsaufträge', preiskampf: 'Preiskampf', partner: 'Lieferverträge und Joint Ventures', zinsen: 'Zinsen und Anleihen', fuehrung: 'Führungskräfte', zukauf: 'Zukäufe', sonst: 'Sonstiges' };
+/** Geldfluss der Kasse im Quartal (aus den gemerkten Bewegungen; Rest = Kredite, Investitionen, Abschreibungen) */
+export function cashFlowHtml(b) {
+  const c = b.cash;
+  const rows = [{ label: 'Operativer Gewinn', v: c.op }, ...c.rows.map((r) => ({ label: r.label, v: r.v })), { label: 'Kredite, Investitionen und Abschreibungen (Verschuldungsziel)', v: c.rest }].filter((r) => Math.abs(r.v) >= 1);
+  return card(`Kasse im Quartal <span class="muted small">${esc(b.label)}</span>`, `<dl class="fi-cash"><div class="tot"><dt>Kasse vorher</dt><dd class="num">${mio(c.from)}</dd></div>
+    ${rows.map((r) => `<div><dt>${esc(r.label)}</dt><dd class="num ${r.v >= 0 ? 'up' : 'down'}">${sMio(r.v)}</dd></div>`).join('')}
+    <div class="tot"><dt>Kasse nachher</dt><dd class="num">${mio(c.to)}</dd></div></dl>
+    <p class="muted small">Die Kasse folgt dem Gewinn, den Buchungen der Steuerung, Einlagen und Ausschüttungen. Den Rest steuert die Verschuldung aus der Vorstandssitzung: Die Firma nimmt Kredite auf oder tilgt, investiert und schreibt ab.</p>`, ' id="firmCashCard"');
 }
 
 const BY = { ki: 'formuliert vom Sprachmodell aus euren Zahlen', vorlage: 'aus der Vorlage' };
@@ -148,7 +161,7 @@ export function pressHtml(f) {
   const p = f.info?.press;
   if (!p) return '';
   const list = p.list.length ? `<ul class="fi-press plain">${p.list.map((x) => `<li><b>${esc(x.title)}</b> <span class="muted small">${esc(dayLbl(x.day, { year: false }))}${x.reports ? ` · <span class="down">${int(x.reports)}× gemeldet</span>` : ''}</span><p class="small">${esc(x.text)}</p></li>`).join('')}</ul>` : '<p class="muted small">Noch keine Pressemitteilung.</p>';
-  const form = f.isFounder && !p.why ? `<form id="firmPressForm" class="firm-form">
+  const form = f.isFounder && !p.why ? `<form id="firmPressForm" class="firm-form" data-draft>
       <div class="field"><label for="fprTitle">Titel (${int(p.title[0])}–${int(p.title[1])} Zeichen)</label><input id="fprTitle" minlength="${int(p.title[0])}" maxlength="${int(p.title[1])}" autocomplete="off" required></div>
       <div class="field"><label for="fprText">Text (${int(p.text[0])}–${int(p.text[1])} Zeichen)</label><textarea id="fprText" rows="3" minlength="${int(p.text[0])}" maxlength="${int(p.text[1])}" required></textarea><small class="muted" id="fprCount" aria-live="polite">0 / ${int(p.text[1])}</small></div>
       <div class="row-actions"><button type="submit" class="btn">Veröffentlichen</button></div></form>` : `<p class="note small">${esc(p.why ?? '')}</p>`;
@@ -194,7 +207,7 @@ export function initFirmInfo({ run, render, reloadCompany }) {
     // Werte vor der Rückfrage lesen – ein Neuzeichnen im Hintergrund darf nichts zurücksetzen
     const title = $('#fprTitle')?.value.trim() ?? '', text = $('#fprText')?.value.trim() ?? '';
     if (!(await ask({ title: 'Pressemitteilung veröffentlichen?', text: `„${title}“ erscheint sofort im Nachrichtenticker und lässt sich nur von der Spielleitung entfernen.`, ok: 'Veröffentlichen' }))) return;
-    const r = await run('firmPress', { title, text }, 'Pressemitteilung veröffentlicht.');
+    const r = await run('firmPress', { title, text }, 'Pressemitteilung veröffentlicht.', t);
     if (r) { const a = $('#fprTitle'), b = $('#fprText'); if (a) a.value = ''; if (b) b.value = ''; }
   });
 }

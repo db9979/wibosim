@@ -158,6 +158,9 @@ export function insiderDay(F, pf, s) {
   const qd = Math.max(1, cfg.quarterDays ?? 21);
   if (cfg.firmInsideEvents !== false && f.nextEarningsDay - g.day > 3 && Math.random() < M.INSIDE_P_DAY * (21 / qd)) {
     const e = M.drawInside();
+    // nur Ereignisse, die zur Firma passen: „Produkt früher marktreif“ braucht ein laufendes Projekt (sonst ein
+    // Großauftrag – gleiches Vorzeichen, gleiche Größe, das Mittel bleibt null)
+    if (e.kind === 'produkt' && !(pf.projects ?? []).some((x) => !x.jv || x.jv.lead)) e.kind = 'grossauftrag';
     f.gbias = (1 + (f.gbias ?? 0)) / (1 + e.x) - 1;      // nur die Wahrheit ändert sich, der Konsens nicht
     pf.inside = [...(pf.inside ?? []), { id: uid(3), day: g.day, report: pf.reports, kind: e.kind, x: e.x, published: false }].slice(-6);
     const I = M.INSIDE[e.kind];
@@ -184,7 +187,7 @@ export function agmPlan(F, p, o = {}) {
   const plan = { dividend: pick(o.dividend, M.AGM_DIV, 'Sonderdividende'), capital: pick(o.capital, M.AGM_CAP, 'Kapitalerhöhung'), split: pick(o.split, M.AGM_SPLITS, 'Aktiensplit'), pay: Math.floor(Number(o.pay ?? 0)) };
   const cap = payCap(F, pf, s);
   if (!(plan.pay >= 0)) throw new Error('Ungültige Vergütung');
-  if (plan.pay > cap) throw new Error(`Vergütung höchstens ${fmt(cap)} € je Hauptversammlung (1 % des Eigenkapitals im Maßstab, Obergrenze ${fmt(F.cfg.firmPayMax ?? 1000)} €)`);
+  if (plan.pay > cap) throw new Error(`Vergütung höchstens ${fmt(cap)} Depot-€ je Hauptversammlung – das sind ${((cap * pf.scale) / 1e6).toLocaleString('de-DE', { maximumFractionDigits: 2 })} Mio. € aus der Firmenkasse (1 % des Eigenkapitals, Obergrenze ${fmt(F.cfg.firmPayMax ?? 1000)} Depot-€)`);
   const open = g.agm.open.find((m) => m.symbol === pf.symbol);
   if (open) throw new Error('Die Hauptversammlung läuft bereits – die Tagesordnung steht fest');
   pf.agmPlan = plan;
@@ -274,6 +277,7 @@ export function agmApply(F, m, s, results) {
     const a = it('dividend').amount;
     g.ex.exDividend(s, a, 'Sonderdividende');
     g.econ.revalue(() => g.credit?.onPayout(s, a * s.shares));
+    F.cashNote?.(pf, 'ausschuettung', -a * s.shares);
     F.onDividend(s, a, { special: true });
   }
   if (ok('capital')) {
@@ -288,6 +292,7 @@ export function agmApply(F, m, s, results) {
     const founder = g.players.get(pf.owner);
     if (founder && pay > 0) {
       g.econ.revalue(() => g.credit?.onPayout(s, pay * pf.scale));
+      F.cashNote?.(pf, 'verguetung', -pay * pf.scale);
       founder.cash += pay;
       g.recordFill({ ts: g.clock.now(), owner: founder.id, account: founder.id, symbol: pf.symbol, side: 'pay', qty: 0, price: 0, fee: 0, realized: pay, kind: 'firm', cash: pay });
       g.markDirty(founder);
@@ -321,7 +326,7 @@ export function lobbyPay(F, pf, { title, dir, sector }) {
   const s = F.stockOf(pf);
   if (!s?.fund?.bs) throw new Error('Firma nicht gefunden');
   const cost = Math.max(0, M.LOBBY_COST * Math.max(0, s.fund.bs.eq));
-  const pay = () => g.credit?.onPayout(s, cost);
+  const pay = () => { g.credit?.onPayout(s, cost); F.cashNote?.(pf, 'lobby', -cost); };
   if (pf.status === 'listed') g.econ.revalue(pay); else pay();
   pf.rep = clamp((pf.rep ?? 60) - 5, 0, 100);
   const entry = { day: g.day, ts: Date.now(), firm: pf.id, name: pf.name, symbol: pf.symbol, founder: pf.ownerName, title, dir, sector, cost: Math.round(cost), costPlayer: r2(cost / pf.scale) };

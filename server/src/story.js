@@ -124,6 +124,7 @@ export function templateStory(info, year = nowYear()) {
     st.milestones = steps.map((t) => ({ year: Math.max(fy, Math.min(year, fy)), text: fill(t, fv) }));
     st.chances = d.pickN(sec.chances, 2, 'ch').map((x) => fill(x, v));
     st.risks = [fill('Als junges Unternehmen hängt {name} an wenigen Kunden und muss sich erst beweisen.', v), fill(d.pick(sec.risks, 'ri'), v)];
+    st.products = [];   // Produkte entstehen erst aus Projekten (live aus dem Spielstand, story.view)
     return st;
   }
   const grow = d.pickN(GROWTH, 2, 'grow');
@@ -397,6 +398,16 @@ export class Story {
     const st = this.by[String(sym ?? '')];
     if (!st) return null;
     const { failedAt, at, v, rev, bg, ...pub } = st;
+    // Spielerfirma: Produkte, Meilensteine und Beschäftigte nur aus dem Spielstand (nichts Erfundenes)
+    const live = this.g.firm?.storyFacts?.(String(sym ?? ''));
+    if (live) {
+      pub.products = live.products;
+      pub.milestones = live.milestones;
+      const emp = intDe(live.employees ?? 0);
+      const fix = (t) => (typeof t === 'string' ? t.replace(/\b(rund|etwa|gut|knapp)\s+[\d.]+\s+(Menschen|Beschäftigte|Mitarbeitende|Mitarbeiter(?:innen)?)/gi, `$1 ${emp} $2`) : t);
+      pub.founding = fix(pub.founding);
+      pub.short = fix(pub.short);
+    }
     return { ...pub, pending: this.pending.has(String(sym)) };
   }
   /** Kurzbeschreibung (für Stammdaten beim Listen) */
@@ -522,7 +533,7 @@ export class Story {
       kurzbeschreibungBisher: st.kind === 'start' && s?.desc ? s.desc : st.short,
       jahreErlaubt: `${minYear} bis ${year}`,
     };
-    if (pf) Object.assign(facts, { art: `junge Gründerfirma eines Spielers (gegründet ${pf.founded})`, kurzbeschreibungBisher: pf.desc });
+    if (pf) Object.assign(facts, { art: `junge Gründerfirma eines Spielers (gegründet ${pf.founded})`, kurzbeschreibungBisher: pf.desc, produkte: g.firm?.storyFacts?.(sym)?.products?.join('; ') || 'noch keine – Produkte entstehen erst aus Projekten; keine Produkte oder Marken erfinden' });
     if (st.kind === 'spinoff') Object.assign(facts, { mutter: st.parent?.name ?? parent?.name ?? parentSym, mutterGegruendet: parent?.founded ?? null, sparte: st.parent?.unit ?? sp?.unit ?? null, abspaltungsjahr: founded });
     const keep = new Set([sym, parentSym].filter(Boolean));
     const forbid = [];

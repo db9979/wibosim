@@ -44,19 +44,20 @@ export const FIRM_STORY = {
   open: [
     '{name} ist ein junges Unternehmen aus {hq}, gegründet {year} mit einer klaren Idee und eigenem Kapital der Gründer.',
     'Gegründet {year} in {hq}, gehört {name} zu den jüngsten Unternehmen Wiboriens.',
-    '{name} entstand {year} in {hq} – aus einer Geschäftsidee, eigenem Kapital der Gründer und Förderkrediten der Wiborischen Gründerbank.',
+    '{name} entstand {year} in {hq} – aus einer Geschäftsidee und dem eigenen Kapital der Gründer.',
   ],
   grow: [
     'Die ersten Monate gehören dem Aufbau: erste Kunden gewinnen, Abläufe einrichten, ein kleines Team zusammenstellen.',
-    'Das Startkapital stammt aus den Einlagen der Gründer, ergänzt durch Förderkredite und stille Beteiligungen der Wiborischen Gründerbank.',
+    'Das Startkapital stammt aus den Einlagen der Gründer.',
     'Noch ist vieles im Aufbau – jedes Quartal zeigt, ob das Geschäftsmodell trägt.',
-    'Erste Aufträge aus {hq} und dem Umland sollen dem jungen Unternehmen eine sichere Grundlage geben.',
+    'Aufträge aus {hq} und dem Umland sollen dem jungen Unternehmen eine sichere Grundlage geben.',
   ],
   close: [
     'Derzeit arbeiten rund {emp} Menschen für {name}.',
     'Rund {emp} Beschäftigte bauen das Unternehmen in {hq} auf.',
   ],
-  steps: ['Gründung in {hq}', 'Eintragung ins Handelsregister von Wiborien', 'Förderzusage der Wiborischen Gründerbank', 'Erste Aufträge aus {hq} und dem Umland', 'Einführung der Marke {prod}'],
+  // Spielerfirmen: Meilensteine und Produkte kommen live aus dem Spielstand (firm.js storyFacts); hier nur Neutrales
+  steps: ['Gründung in {hq}', 'Eintragung ins Handelsregister von Wiborien'],
 };
 
 /** Allgemeine Meilensteine (zusätzlich zu den Branchenschritten) */

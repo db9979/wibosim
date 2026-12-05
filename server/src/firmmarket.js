@@ -154,11 +154,24 @@ function award(F, t) {
     if (pf && pf.status !== 'closed') {
       ensure(pf);
       pf.contracts.push({ id: t.id, title: t.title, volume: t.volume, m: win.m, left: R.TENDER_Q, day: g.day, result: 0 });
-      F.tell(pf, `Zuschlag: ${t.title}`, `${mio(t.volume)} über ${R.TENDER_Q} Quartale, kalkulierte Marge ${pctS(win.m)}. Kostenabweichungen gehen zulasten der Firma.`);
+      F.tell(pf, `Zuschlag: ${t.title}`, `${mio(t.volume)} über ${R.TENDER_Q} Quartale, kalkulierte Marge ${pctS(win.m)}. ${scoreText(win, valid)} Kostenabweichungen gehen zulasten der Firma.`);
       F.logDecision(pf, { kind: 'tender', text: `Zuschlag für „${t.title}“ (${mio(t.volume)})` });
     }
   }
-  for (const b of t.bids.filter((x) => x.firm && x !== win)) { const q = F.get(b.firm); if (q) F.tell(q, `Kein Zuschlag: ${t.title}`, `Der Auftrag ging an ${win?.name ?? 'niemanden'}.`); }
+  for (const b of t.bids.filter((x) => x.firm && x !== win && !x.out)) {
+    const q = F.get(b.firm);
+    if (!q) continue;
+    F.tell(q, `Kein Zuschlag: ${t.title}`, `Der Auftrag ging an ${win?.name ?? 'niemanden'}${win ? ` (Wertung ${scoreNum(win.score)}, Marge ${pctS(win.m)})` : ''}. ${scoreText(b, valid)}`);
+    F.logDecision(q, { kind: 'tender', text: `Kein Zuschlag für „${t.title}“: Wertung ${scoreNum(b.score)}, Platz ${valid.indexOf(b) + 1} von ${valid.length}` });
+  }
+}
+const scoreNum = (x) => (Math.round(x * 1000) / 1000).toLocaleString('de-DE', { maximumFractionDigits: 3 });
+/** Wertung erklären: Die Vergabestelle vergleicht den Preis (1 + Marge), gemindert um Qualität (Marke, Bonität, Stimmung) – die niedrigste Wertung gewinnt */
+export function scoreText(b, valid) {
+  const i = valid.indexOf(b);
+  const pre = `Eure Wertung ${scoreNum(b.score)} (Platz ${i + 1} von ${valid.length}; die niedrigste Wertung gewinnt – sie ist der Angebotspreis 1 + Marge, gemindert um Qualität aus Marke, Bonität und Stimmung).`;
+  if (i === 0) return valid[1] ? `${pre} Abstand zum Zweiten ${scoreNum(valid[1].score - b.score)}.` : pre;
+  return `${pre} Abstand zum Gewinner ${scoreNum(b.score - valid[0].score)}.`;
 }
 function quarterContracts(F, pf, s) {
   for (const c of [...pf.contracts]) {
@@ -201,8 +214,9 @@ export function bond(F, p, o = {}) {
   const live = pf.bonds.filter((b) => b.status === 'live');
   if (live.length >= R.BOND_MAX_LIVE) throw new Error(`Höchstens ${R.BOND_MAX_LIVE} laufende Anleihen`);
   const max = Math.floor((Math.max(0, s.fund.bs.eq) / pf.scale) * (F.cfg.firmBondMaxPct ?? 20) / 100) - live.reduce((a, b) => a + b.face, 0);
-  if (!(face >= R.BOND_MIN)) throw new Error(`Mindestens ${fmt(R.BOND_MIN)} €`);
-  if (face > max) throw new Error(`Höchstens ${fmt(Math.max(0, max))} € (alle Anleihen zusammen höchstens ${F.cfg.firmBondMaxPct ?? 20} % des Eigenkapitals im Maßstab)`);
+  // Nennwert in Depot-€ (Mitspieler zeichnen aus dem Depot); Meldungen nennen zuerst den Betrag im Firmenmaßstab
+  if (!(face >= R.BOND_MIN)) throw new Error(`Mindestens ${mio(R.BOND_MIN * pf.scale)} (${fmt(R.BOND_MIN)} Depot-€)`);
+  if (face > max) throw new Error(`Höchstens ${mio(Math.max(0, max) * pf.scale)} (${fmt(Math.max(0, max))} Depot-€) – alle Anleihen zusammen höchstens ${F.cfg.firmBondMaxPct ?? 20} % des Eigenkapitals`);
   if (s.fund.cr.n >= 16) throw new Error('Mit dieser Bonität findet sich keine Emissionsbank');
   if (!o.approved && F.boardGate(pf, 'bond', { face, term }, p)) return F.view(p);
   issueBond(F, pf, s, face, term);
@@ -383,6 +397,7 @@ function quarterPreDiv(F, pf, s) {
   if (!(amount > 1)) { pf.preDivSkip = { report: pf.reports, why: 'Eigenkapital oder Kasse zu knapp' }; return; }
   const eq0 = f.bs.eq;
   g.credit.onPayout(s, amount);
+  F.cashNote?.(pf, 'ausschuettung', -amount);
   f.consensus = Math.max(0.01, f.consensus * (1 - amount / Math.max(1, eq0)));   // weniger Kapital, weniger Gewinnkraft
   let total = 0;
   for (const [pid, h] of Object.entries(pf.holders)) {
@@ -425,8 +440,10 @@ export function topUp(F, p, o = {}) {
   // wie beim Einstieg eines Mitgründers: Kapital und Gewinnkraft wachsen, die anderen werden nicht verwässert
   const k = real / Math.max(1, s.fund.bs.eq);
   s.fund.consensus = r2(s.fund.consensus * (1 + k) * (s.shares / (s.shares + n)));
+  F.freezeQuarters?.(s);
   s.shares += n;
   g.credit.onCapitalIncrease(s, real);
+  F.cashNote?.(pf, 'kapital', real);
   s.last = s.prevClose = s.close = Math.max(0.01, s.fund.bs.eq / s.shares);
   p.cash -= amount;
   g.recordFill({ ts: g.clock.now(), owner: p.id, account: p.id, symbol: pf.symbol, side: 'join', qty: 0, price: 0, fee: 0, realized: 0, kind: 'firm', cash: -amount });

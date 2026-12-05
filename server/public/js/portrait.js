@@ -8,7 +8,7 @@ import { api } from './net.js';
 import { S } from './state.js';
 import { esc, num, int, eur, pct, compact, frac, dirCls, dateY } from './util.js';
 import { toast, closeAllModals } from './ui.js';
-import { logo } from './logos.js';
+import { logo, noteMark } from './logos.js';
 import { icon } from './icons.js';
 import { art } from './art.js';
 import { dayLbl, datedDays } from './days.js';
@@ -226,6 +226,7 @@ const kv = (items) => `<dl class="prt-kv">${items.filter(Boolean).map(([k, v]) =
 
 function headHtml(d) {
   const h = d.head;
+  if (h.mark) noteMark(h.symbol, h.mark, h.sector);   // dasselbe Pool-Logo wie unter „Meine Firma“
   const status = h.listed ? '' : `<p class="prt-gone">${icon('archive')} <b>Nicht mehr notiert</b> – ${esc(h.delisted?.reasonText ?? 'von der Börse genommen')} am ${esc(h.delisted?.day !== undefined ? dayLbl(h.delisted.day) : '')}${Number.isFinite(h.delisted?.price) ? `, ${h.delisted.reason === 'merger' ? 'Umtauschwert' : 'Abfindung'} ${eur(h.delisted.price)} je Aktie` : ''}${h.delisted?.byName ? ` (${esc(h.delisted.byName)})` : ''}.</p>`;
   return `<header class="prt-head">
     <div class="prt-id">${logo(h.symbol, { size: 64, name: h.name, cls: 'prt-logo' })}

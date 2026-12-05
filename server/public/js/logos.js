@@ -237,7 +237,11 @@ export function genMark(sym, name = '', sector = '') {
 /** Herkunft der Angaben zu Börsenneulingen: (sym) → {name, sector, mark} (aus Ticker bzw. Börsengang) */
 let srcOf = () => null;
 let nameOf = () => '';
-const infoOf = (sym) => { const i = srcOf(sym) ?? {}; return { name: i.name ?? nameOf(sym) ?? '', sector: i.sector ?? '', mark: i.mark ?? null }; };
+// Pool-Marken, die eine Ansicht sicher kennt (Spielerfirma: eigene Firma, Porträt) – gehen der allgemeinen Quelle vor,
+// damit Kopf, Porträt und Listen überall dasselbe Logo zeigen
+const NOTED = new Map();
+export function noteMark(sym, mark, sector = '') { if (sym && mark) NOTED.set(keyOf(sym), { mark, sector }); }
+const infoOf = (sym) => { const i = srcOf(sym) ?? {}; const n = NOTED.get(sym); return { name: i.name ?? nameOf(sym) ?? '', sector: n?.sector || i.sector || '', mark: n?.mark ?? i.mark ?? null }; };
 /** Unternehmensanleihen (z. B. NVLT5, HLIO10) tragen die Marke ihres Emittenten – auch eine Pool-Marke */
 const issuerOf = (sym) => {
   const m = /^([A-Z]{4})\d{1,2}$/.exec(String(sym));

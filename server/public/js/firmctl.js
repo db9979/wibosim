@@ -1,4 +1,4 @@
-// Meine Firma, Schritt C: Reiter für Projekte, Lage & Krisen, Personal & Standorte, Finanzierung, Partner und Marke,
+// Meine Firma, Schritt C: Bereiche Geschäft (Projekte, Produkte, Lage & Krisen, Partner, Marke), Team und Geld,
 // dazu Kacheln auf der Übersicht und der öffentliche Teil in der Unternehmensansicht (Aufsichtsrat, Anleihen,
 // Investorentag). Die Regeln stehen auf dem Server (firmrules.js, firmops.js, firmmarket.js); hier nur Darstellung.
 import { request } from './net.js';
@@ -8,13 +8,29 @@ import { depthTilesHtml, productsTabHtml, keysCardHtml, payCardHtml, shareMiniHt
 import { reportsHtml, pressHtml, publicInfoHtml } from './firminfo.js';   // Berichte, Pressemitteilungen (Überblick & Kommunikation)
 import { icon } from './icons.js';
 import { dayLbl } from './days.js';
+import { mio } from './firmfmt.js';   // eine Skala für alle Firmenbeträge
 
-export const TABS = [['uebersicht', 'Übersicht'], ['projekte', 'Projekte'], ['produkte', 'Produkte'], ['lage', 'Lage & Krisen'], ['personal', 'Personal & Standorte'], ['finanz', 'Finanzierung'], ['zukaeufe', 'Zukäufe'], ['partner', 'Partner'], ['marke', 'Marke'], ['berichte', 'Berichte']];
+// Bereiche (Cockpit + Bereiche): Übersicht ist das Cockpit; die übrigen Bereiche bündeln die früheren Reiter. Alte
+// Reiter-Schlüssel (Posteingang, Lesezeichen) bleiben als Aliase gültig.
+export const AREAS = [['uebersicht', 'Übersicht'], ['vorstand', 'Vorstand & Börse'], ['geschaeft', 'Geschäft'], ['team', 'Team'], ['geld', 'Geld'], ['berichte', 'Berichte']];
+export const SUBS = { geschaeft: [['projekte', 'Projekte'], ['produkte', 'Produkte'], ['lage', 'Lage & Krisen'], ['partner', 'Partner'], ['marke', 'Marke']] };
+const ALIAS = { projekte: 'geschaeft/projekte', produkte: 'geschaeft/produkte', lage: 'geschaeft/lage', partner: 'geschaeft/partner', marke: 'geschaeft/marke', personal: 'team', finanz: 'geld', zukaeufe: 'geld', kasse: 'geld' };
+export const TABS = AREAS;   // ältere Aufrufer
 let tab = 'uebersicht';
+let sub = { geschaeft: 'projekte' };
 export const curTab = () => tab;
-export function setTab(t) { if (TABS.some(([k]) => k === t)) tab = t; }
+export const curSub = () => sub[tab] ?? null;
+/** Bereich (und Unterbereich) setzen: 'geld', 'geschaeft/lage' oder ein alter Reiter-Schlüssel */
+export function setTab(t) {
+  const [a, b] = String(ALIAS[t] ?? t ?? '').split('/');
+  if (!AREAS.some(([k]) => k === a)) return false;
+  tab = a;
+  if (b && SUBS[a]?.some(([k]) => k === b)) sub[a] = b;
+  return true;
+}
+/** Pfad für die Adresszeile (#gruender/<bereich>[/<unterbereich>]) */
+export const tabPath = () => (tab === 'uebersicht' ? '' : SUBS[tab] ? `${tab}/${sub[tab]}` : tab);
 
-const mio = (x) => (Number.isFinite(x) ? `${num(x / 1e6, Math.abs(x) >= 1e8 ? 0 : 1)} Mio. €` : '–');
 const pc = (x, d = 0) => frac(x, d);
 const sgnP = (x, d = 1) => (Number.isFinite(x) ? `${x >= 0 ? '+' : '−'}${num(Math.abs(x) * 100, d)} %` : '–');
 const opt = (list, cur, fmt = (x) => x.label) => list.map((x) => `<option value="${esc(x.id)}"${x.id === cur ? ' selected' : ''}>${esc(fmt(x))}</option>`).join('');
@@ -22,47 +38,61 @@ const card = (title, body, extra = '') => `<div class="card"${extra}><h2 class="
 const dis = (f) => (f.isFounder ? '' : ' disabled');
 const onlyFounder = (f) => (f.isFounder ? '' : '<p class="note small">Entscheidungen trifft der Gründer (Vorstand); Mitgründer sehen alles mit.</p>');
 
-/** Reiterleiste (nur wenn Schritt C für die Firma läuft) */
+/** offene Entscheidungen je Bereich (Badges) */
+function openBy(f) {
+  const out = {};
+  for (const x of f.info?.todo ?? []) {
+    if (x.level === 'idea') continue;
+    const a = String(x.area ?? '').split('/')[0];
+    out[a] = (out[a] ?? 0) + 1;
+    if (x.area?.includes('/')) out[x.area] = (out[x.area] ?? 0) + 1;
+  }
+  return out;
+}
+/** Bereichsleiste (klebt unter dem Firmenkopf), dazu die Unterreiter des Bereichs */
 export function tabsHtml(f) {
-  if (!f.ctlOn && !f.fin) return '';
-  const list = f.ctl ? TABS : TABS.filter(([k]) => k === 'uebersicht' || k === 'finanz');
+  const list = f.ctl ? AREAS : AREAS.filter(([k]) => ['uebersicht', 'vorstand', 'geld', 'berichte'].includes(k));
   if (!list.some(([k]) => k === tab)) tab = 'uebersicht';
-  const badge = (k) => (k === 'lage' && f.ctl?.crisis ? ' <span class="badge-s halt">Krise</span>' : k === 'partner' && (f.mkt?.jvIn?.length || f.mkt?.boardReq) ? ' <span class="badge-s">neu</span>' : k === 'zukaeufe' && f.buy?.inbound ? ' <span class="badge-s halt">Angebot</span>' : k === 'personal' && f.depth?.keys?.some((x) => x.poach) ? ' <span class="badge-s halt">Abwerbung</span>' : '');
-  return `<div class="tabs firm-tabs" role="tablist" aria-label="Bereiche der Firma">${list.map(([k, l]) => `<button type="button" role="tab" aria-selected="${k === tab}" data-act="firmTab" data-tab="${k}">${esc(l)}${badge(k)}</button>`).join('')}</div>`;
+  const n = openBy(f);
+  const crisis = !!f.ctl?.crisis;
+  const badge = (k) => (k === 'geschaeft' && crisis ? ' <span class="badge-s halt">Krise</span>' : n[k] ? ` <span class="badge-s halt" aria-label="${int(n[k])} offen">${int(n[k])}</span>` : '');
+  const subs = SUBS[tab] && f.ctl ? `<div class="firm-subtabs" role="tablist" aria-label="Unterbereiche">${SUBS[tab].map(([k, l]) => `<button type="button" role="tab" aria-selected="${sub[tab] === k}" data-act="firmTab" data-tab="${tab}/${k}">${esc(l)}${n[`${tab}/${k}`] ? ` <span class="badge-s halt">${int(n[`${tab}/${k}`])}</span>` : k === 'lage' && crisis ? ' <span class="badge-s halt">Krise</span>' : ''}</button>`).join('')}</div>` : '';
+  return `<nav class="firm-nav" id="firmNav" aria-label="Bereiche der Firma"><div class="tabs firm-tabs" role="tablist">${list.map(([k, l]) => `<button type="button" role="tab" aria-selected="${k === tab}" data-act="firmTab" data-tab="${k}">${esc(l)}${badge(k)}</button>`).join('')}</div>${subs}</nav>`;
 }
 
-/** Kacheln auf der Übersicht: Kurzstand je Bereich, Klick öffnet den Reiter */
+/** Kacheln im Cockpit: Kurzstand je Bereich, Klick öffnet ihn */
 export function tilesHtml(f) {
   const c = f.ctl, m = f.mkt;
-  if (!c) return f.fin ? `<div class="firm-tiles"><button type="button" class="firm-tile" data-act="firmTab" data-tab="finanz"><small>Finanzierung</small><b>${pc(f.fin.rate)}</b><span>Ausschüttungsquote</span></button></div>` : '';
+  if (!c) return f.fin ? `<div class="firm-tiles" id="firmTiles"><button type="button" class="firm-tile" data-act="firmTab" data-tab="geld"><small>Geld</small><b>${pc(f.fin.rate)}</b><span>Ausschüttungsquote</span></button></div>` : '';
   const t = (k, label, big, small, cls = '') => `<button type="button" class="firm-tile${cls ? ` ${cls}` : ''}" data-act="firmTab" data-tab="${k}"><small>${esc(label)}</small><b>${big}</b><span>${small}</span></button>`;
-  return `<div class="firm-tiles">
-    ${t('projekte', 'Projekte', `${int(c.projects.length)} / ${int(c.projMax)}`, c.launches ? `${int(c.launches)} Produkt${c.launches === 1 ? '' : 'e'} eingeführt` : 'laufend')}
-    ${t('lage', 'Lage & Krisen', c.crisis ? esc(c.crisis.title) : 'ruhig', c.crisis ? `Frist: noch ${int(Math.max(0, c.crisis.left))} T.` : `${int(m?.tenders?.open?.length ?? 0)} Ausschreibung(en)`, c.crisis ? 'alert' : '')}
-    ${t('personal', 'Personal & Standorte', esc(c.staff.moodText), `Stimmung ${int(c.staff.mood)} · ${int(c.sites.length)} Standort${c.sites.length === 1 ? '' : 'e'}`)}
-    ${t('finanz', 'Finanzierung', f.fin ? pc(f.fin.rate) : `${int(c.hedges.length)} Absich.`, f.fin ? 'Ausschüttungsquote' : `${m?.bonds?.filter((b) => b.status === 'live').length ?? 0} Anleihe(n)${m?.subsidy ? ' · Förderung' : ''}`)}
-    ${t('partner', 'Partner', `${int((m?.supply?.length ?? 0) + c.projects.filter((x) => x.jv).length)}`, m?.boardReq ? 'Antrag beim Aufsichtsrat' : m?.jvIn?.length ? `${int(m.jvIn.length)} Vorschlag/Vorschläge` : 'Verträge und Joint Ventures')}
-    ${t('marke', 'Marke', int(c.brand.value), esc(c.brand.text))}
+  return `<div class="firm-tiles" id="firmTiles">
+    ${t('geschaeft/projekte', 'Projekte', `${int(c.projects.length)} / ${int(c.projMax)}`, c.launches ? `${int(c.launches)} Produkt${c.launches === 1 ? '' : 'e'} eingeführt` : c.projects.length ? 'laufend' : 'keins in Arbeit')}
+    ${t('geschaeft/lage', 'Lage & Krisen', c.crisis ? esc(c.crisis.title) : 'ruhig', c.crisis ? `Frist: noch ${int(Math.max(0, c.crisis.left))} T.` : `${int(m?.tenders?.open?.length ?? 0)} Ausschreibung(en)`, c.crisis ? 'alert' : '')}
+    ${t('team', 'Team', esc(c.staff.moodText), `Stimmung ${int(c.staff.mood)} · ${int(c.sites.length)} Standort${c.sites.length === 1 ? '' : 'e'}`)}
+    ${t('geld', 'Geld', f.fin ? pc(f.fin.rate) : `${int(c.hedges.length)} Absich.`, f.fin ? 'Ausschüttungsquote' : `${m?.bonds?.filter((b) => b.status === 'live').length ?? 0} Anleihe(n)${m?.subsidy ? ' · Förderung' : ''}`)}
+    ${t('geschaeft/partner', 'Partner', `${int((m?.supply?.length ?? 0) + c.projects.filter((x) => x.jv).length)}`, m?.boardReq ? 'Antrag beim Aufsichtsrat' : m?.jvIn?.length ? `${int(m.jvIn.length)} Vorschlag/Vorschläge` : 'Verträge und Joint Ventures')}
+    ${t('geschaeft/marke', 'Marke', int(c.brand.value), esc(c.brand.text))}
     ${depthTilesHtml(f)}
   </div>`;
 }
 
-/** Inhalt des gewählten Reiters */
-export function tabHtml(f, v) {
+/** Inhalt der Bereiche Geschäft, Team und Geld (Teil Steuerung); Vorstand, Übersicht und Berichte baut firm.js */
+export function tabHtml(f, v, part = null) {
   const cat = v.ctlCatalog;
-  if (!cat || tab === 'uebersicht') return '';
-  if (tab === 'finanz') return `<div class="grid2">${financeHtml(f, cat)}</div>`;
+  if (!cat) return '';
+  if (tab === 'geld') return `${part ?? ''}<div class="grid2">${financeHtml(f, cat)}</div>${f.ctl ? buyTabHtml(f) : ''}`;
   if (!f.ctl) return '';
-  if (tab === 'projekte') return `<div class="grid2">${projectsHtml(f, cat)}</div>`;
-  if (tab === 'produkte') return productsTabHtml(f);
-  if (tab === 'zukaeufe') return buyTabHtml(f);
-  if (tab === 'lage') return `<div class="grid2">${crisisHtml(f)}${tendersHtml(f, cat)}${energyHtml(f)}</div>`;
-  if (tab === 'personal') return `<div class="grid2">${staffHtml(f, cat)}${sitesHtml(f, cat)}${keysCardHtml(f)}${payCardHtml(f)}</div>`;
-  if (tab === 'partner') return `<div class="grid2">${partnerHtml(f, cat)}${competitionHtml(f)}${boardHtml(f)}</div>`;
-  if (tab === 'marke') return `<div class="grid2">${brandHtml(f, cat)}${shareMiniHtml(f)}${idayHtml(f, cat)}${pressHtml(f)}</div>`;
-  if (tab === 'berichte') return reportsHtml(f);
+  if (tab === 'team') return `<div class="grid2">${staffHtml(f, cat)}${sitesHtml(f, cat)}${keysCardHtml(f)}${payCardHtml(f)}</div>`;
+  if (tab !== 'geschaeft') return '';
+  const k = sub.geschaeft;
+  if (k === 'projekte') return `<div class="grid2">${projectsHtml(f, cat)}</div>`;
+  if (k === 'produkte') return productsTabHtml(f);
+  if (k === 'lage') return `<div class="grid2">${crisisHtml(f)}${tendersHtml(f, cat)}${energyHtml(f)}</div>`;
+  if (k === 'partner') return `<div class="grid2">${partnerHtml(f, cat)}${competitionHtml(f)}${boardHtml(f)}</div>`;
+  if (k === 'marke') return `<div class="grid2">${brandHtml(f, cat)}${shareMiniHtml(f)}${idayHtml(f, cat)}${pressHtml(f)}</div>`;
   return '';
 }
+export { reportsHtml };
 
 // ================================================================ 1. Projekte
 function stageBar(x) {
@@ -115,7 +145,7 @@ function projectsHtml(f, cat) {
       ${f.isFounder ? `<form class="inline-form firm-proj-f" data-id="${esc(x.id)}"><label class="small muted" for="fpB-${esc(x.id)}">Budget dieses Projekts</label><select id="fpB-${esc(x.id)}"${x.jv && !x.jv.lead ? ' disabled' : ''}>${opt(cat.budgets, x.budget)}</select>
         <button type="submit" class="btn small"${x.jv && !x.jv.lead ? ' disabled' : ''}>Budget ändern</button>
         <button type="button" class="btn small ghost" data-act="firmProjAccel" data-id="${esc(x.id)}"${x.accel || (x.jv && !x.jv.lead) || x.stage >= x.stages.length - 1 ? ' disabled' : ''}>Beschleunigen</button>
-        <button type="button" class="btn small ghost" data-act="firmProjStop" data-id="${esc(x.id)}">Abbrechen</button></form>` : ''}
+        <button type="button" class="btn small ghost" data-act="firmProjStop" data-id="${esc(x.id)}" data-spent="${esc(mio(x.spent))}">Projekt abbrechen</button></form>` : ''}
     </div>`).join('') : '<p class="muted">Gerade läuft kein Projekt.</p>';
   const evs = cat.sizes.map((s) => `${esc(s.label)}: ${c.ev[s.id] >= 0 ? '+' : '−'}${mio(Math.abs(c.ev[s.id]))}`).join(' · ');
   return card(`Projekte <span class="muted small">${int(c.projects.length)} von ${int(c.projMax)}</span>`, `
@@ -137,7 +167,7 @@ function crisisHtml(f) {
   return card(`Krise: ${esc(k.title)} <span class="badge-s halt">Frist: noch ${int(Math.max(0, k.left))} Handelstag${k.left === 1 ? '' : 'e'}</span>`, `
     <p id="firmCrisisStory">${esc(k.story?.text ?? k.text)}</p>
     <p class="small muted">${k.pub ? 'Die Öffentlichkeit weiß davon.' : 'Bisher weiß nur der Vorstand davon.'} Entscheidung bis Handelstag ${int(k.due)}. Die Folgen kommen teils sofort, teils erst mit dem nächsten Quartalsbericht.</p>
-    <div class="firm-opts">${k.options.map((o) => `<button type="button" class="firm-opt${o.worst ? ' worst' : ''}" data-act="firmCrisisOpt" data-opt="${esc(o.id)}" data-label="${esc(o.label)}"${dis(f)}>
+    <div class="firm-opts">${k.options.map((o) => `<button type="button" class="firm-opt${o.worst ? ' worst' : ''}" data-act="firmCrisisOpt" data-opt="${esc(o.id)}" data-label="${esc(o.label)}" data-cost="${esc(mio(o.cost))}"${dis(f)}>
       <b>${esc(o.label)}</b><span>${esc(o.short)}</span><small>sofort ${mio(o.cost)} · im Mittel insgesamt ${o.exp >= 0 ? `etwa ${mio(o.exp)} Kosten` : `etwa ${mio(-o.exp)} Vorteil`}${o.worst ? ' · gilt bei verpasster Frist' : ''}</small></button>`).join('')}</div>
     ${onlyFounder(f)}${hist}`, ' id="firmCrisisCard"');
 }
@@ -195,12 +225,12 @@ function preFinanceHtml(f) {
   if (!x.on) return card('Finanzierung vor dem Börsengang', '<p class="muted">Derzeit abgeschaltet.</p>');
   return card('Finanzierung vor dem Börsengang', `
     <p class="small">Vor dem Börsengang kann die Firma einen Teil des Quartalsgewinns an alle Inhaber ausschütten (anteilig, nach Abgeltungsteuer ins Depot). Was ausgeschüttet wird, fehlt der Firma als Eigenkapital und für Wachstum. Umgekehrt können Gründer und Mitgründer Geld nachschießen – zum Buchwert je Aktie, ohne die anderen zu verwässern.</p>
-    <div class="kpis"><div><small>Ausschüttungsquote</small><b>${pc(x.rate)}</b></div><div><small>Bisher ausgeschüttet</small><b>${eur(x.paidOut, 0)}</b></div><div><small>Buchwert je Aktie</small><b>${num(x.bps)} €</b></div></div>
+    <div class="kpis"><div><small>Ausschüttungsquote</small><b>${pc(x.rate)}</b></div><div><small>Bisher ausgeschüttet</small><b>${int(x.paidOut)} Depot-€</b><small>an alle Inhaber</small></div><div><small>Buchwert je Aktie</small><b>${num(x.bps)} €</b></div></div>
     ${x.why && x.rate > 0 ? `<p class="note small">Nächste Ausschüttung: ${esc(x.why)}</p>` : x.skip ? `<p class="note small">Zuletzt nicht ausgeschüttet: ${esc(x.skip.why)}</p>` : ''}
     ${f.isFounder ? `<form id="firmPreDivForm" class="firm-form"><div class="field"><label for="fnRate">Ausschüttung je Quartal (nur bei Gewinn)</label><select id="fnRate"${x.rateSet ? ' disabled' : ''}>${x.rates.map((r) => `<option value="${r}"${r === x.rate ? ' selected' : ''}>${int(r * 100)} % des Quartalsgewinns</option>`).join('')}</select></div>
       <div class="row-actions"><button type="submit" class="btn"${x.rateSet ? ' disabled' : ''}>Quote festlegen</button></div></form>` : ''}
-    <form id="firmTopUpForm" class="firm-form"><div class="field"><label for="fnAmount">Einlage nachschießen (aus deinem Depot)</label><input id="fnAmount" type="number" inputmode="numeric" min="${int(x.topUpMin)}" max="${Math.max(x.topUpMin, x.topUpMax)}" step="100" value="${Math.min(Math.max(x.topUpMin, x.topUpMax), 5000)}"></div>
-      <p class="small muted">Mindestens ${eur(x.topUpMin, 0)}, höchstens ${eur(x.topUpMax, 0)} (frei verfügbar; alle Einlagen zusammen höchstens der erlaubte Anteil deines Depotwerts). Einmal je Quartal, nicht im Quartal einer Ausschüttung – danach ruht die Ausschüttung ${int(x.hold)} Quartalsberichte.</p>
+    <form id="firmTopUpForm" class="firm-form"><div class="field"><label for="fnAmount">Einlage nachschießen (Depot-€, Maßstab 1 : ${int(f.scale)})</label><input id="fnAmount" type="number" inputmode="numeric" min="${int(x.topUpMin)}" max="${Math.max(x.topUpMin, x.topUpMax)}" step="100" value="${Math.min(Math.max(x.topUpMin, x.topUpMax), 5000)}"></div>
+      <p class="small muted">Mindestens ${int(x.topUpMin)}, höchstens ${int(x.topUpMax)} Depot-€ – das sind ${mio(x.topUpMin * f.scale)} bis ${mio(x.topUpMax * f.scale)} in der Firmenkasse (frei verfügbar; alle Einlagen zusammen höchstens der erlaubte Anteil deines Depotwerts). Einmal je Quartal, nicht im Quartal einer Ausschüttung – danach ruht die Ausschüttung ${int(x.hold)} Quartalsberichte.</p>
       <div class="row-actions"><button type="submit" class="btn"${x.topUpDone || x.topUpBlocked || x.topUpMax < x.topUpMin ? ' disabled' : ''}>Nachschießen</button></div></form>`);
 }
 function hedgeHtml(f, cat) {
@@ -234,11 +264,11 @@ function bondsHtml(f, cat) {
   const live = m.bonds.filter((b) => b.status === 'live');
   return card('Firmenanleihen', `
     <p class="small">Die Firma kann Anleihen ausgeben, die Mitspieler über die Emissionsbank zeichnen. Der Kupon richtet sich nach Note und Laufzeit; der Kurs ist der Barwert. Ihr als Gründergruppe kauft nicht mit. Geht die Firma pleite, erhalten die Gläubiger nur die Erlösquote aus dem Insolvenzverfahren.</p>
-    ${m.bonds.length ? `<div class="scroll-x"><table class="mini-t"><thead><tr><th>Anleihe</th><th class="num">Nennwert</th><th class="num">gezeichnet</th><th class="num">Kurs</th><th class="num">Rendite</th><th>Status</th></tr></thead><tbody>${m.bonds.map((b) => `<tr><td>${esc(b.name)}<br><small class="muted">fällig Tag ${int(b.matDay)}</small></td><td class="num">${eur(b.face, 0)}</td><td class="num">${eur(b.held, 0)}</td><td class="num">${b.px != null ? num(b.px) : '–'}</td><td class="num">${b.y != null ? `${num(b.y)} %` : '–'}</td><td>${b.status === 'live' ? 'läuft' : b.status === 'repaid' ? 'zurückgezahlt' : 'ausgefallen'}</td></tr>`).join('')}</tbody></table></div>` : ''}
+    ${m.bonds.length ? `<div class="scroll-x"><table class="mini-t"><thead><tr><th>Anleihe</th><th class="num">Nennwert</th><th class="num">gezeichnet</th><th class="num">Kurs</th><th class="num">Rendite</th><th>Status</th></tr></thead><tbody>${m.bonds.map((b) => `<tr><td>${esc(b.name)}<br><small class="muted">fällig Tag ${int(b.matDay)}</small></td><td class="num">${mio(b.face * f.scale)}</td><td class="num">${mio(b.held * f.scale)}</td><td class="num">${b.px != null ? num(b.px) : '–'}</td><td class="num">${b.y != null ? `${num(b.y)} %` : '–'}</td><td>${b.status === 'live' ? 'läuft' : b.status === 'repaid' ? 'zurückgezahlt' : 'ausgefallen'}</td></tr>`).join('')}</tbody></table></div>` : ''}
     ${f.isFounder ? `<form id="firmBondForm" class="firm-form"><div class="row2">
-      <div class="field"><label for="fbnFace">Nennwert (€, im Spielerkonto)</label><input id="fbnFace" type="number" inputmode="numeric" min="5000" step="1000" max="${Math.max(5000, Math.floor(m.bondMax))}" value="${Math.max(5000, Math.min(m.bondMax, 10000))}"></div>
+      <div class="field"><label for="fbnFace">Nennwert (Mio. €)</label><input id="fbnFace" type="number" inputmode="decimal" min="${(5000 * f.scale) / 1e6}" step="0.5" max="${Math.max(5000, Math.floor(m.bondMax)) * f.scale / 1e6}" value="${(Math.max(5000, Math.min(m.bondMax, 10000)) * f.scale) / 1e6}" data-scale="${int(f.scale)}"></div>
       <div class="field"><label for="fbnTerm">Laufzeit</label><select id="fbnTerm">${cat.terms.map((t) => `<option value="${t}"${t === 3 ? ' selected' : ''}>${t} Jahre${m.bondQuote ? ` – Kupon ${num(m.bondQuote[t], 3)} %` : ''}</option>`).join('')}</select></div></div>
-      <p class="small muted">Rahmen noch ${eur(m.bondMax, 0)} (alle Anleihen höchstens ein Fünftel des Eigenkapitals), höchstens zwei laufende Anleihen. Gibt es einen Aufsichtsrat, muss er zustimmen.</p>
+      <p class="small muted">Rahmen noch ${mio(m.bondMax * f.scale)} (alle Anleihen höchstens ein Fünftel des Eigenkapitals), höchstens zwei laufende Anleihen. Mitspieler zeichnen in Depot-€ (Maßstab 1 : ${int(f.scale)}). Gibt es einen Aufsichtsrat, muss er zustimmen.</p>
       <div class="row-actions"><button type="submit" class="btn"${live.length >= 2 || m.bondMax < 5000 ? ' disabled' : ''}>Anleihe ausgeben</button></div></form>` : ''}`);
 }
 
@@ -295,7 +325,7 @@ function idayHtml(f, cat) {
   return card('Investorentag', `
     <p class="small">Einmal je Saison: Ihr veröffentlicht einen Aktionärsbrief, Mitspieler stellen Fragen, nach zwei Handelstagen berichtet die Börsenzeitung. Beantwortete Fragen stärken das Ansehen; ein selbstkritischer Ton nach verfehlten Prognosen schafft Vertrauen, Schönfärberei nicht.</p>
     ${d && c.idayDone ? `<p><b>Aktionärsbrief</b> (${esc(cat.tones.find((t) => t.id === d.tone)?.label ?? d.tone)}): ${esc(d.letter)}</p>${qa}${d.report ? `<p class="small"><b>Börsenzeitung:</b> ${esc(d.report.text)}</p>` : `<p class="small muted">Investorentag am Handelstag ${int(d.day)}.</p>`}`
-      : f.isFounder ? `<form id="firmIdayForm" class="firm-form"><div class="field"><label for="fiTone">Ton des Aktionärsbriefs</label><select id="fiTone">${opt(cat.tones, 'nuechtern', (t) => `${t.label} – ${t.short}`)}</select></div><div class="row-actions"><button type="submit" class="btn">Investorentag ankündigen</button></div></form>` : '<p class="muted small">In dieser Saison noch nicht angekündigt.</p>'}`);
+      : f.isFounder ? `<form id="firmIdayForm" class="firm-form" data-draft><div class="field"><label for="fiTone">Ton des Aktionärsbriefs</label><select id="fiTone">${opt(cat.tones, 'nuechtern', (t) => `${t.label} – ${t.short}`)}</select></div><div class="row-actions"><button type="submit" class="btn">Investorentag ankündigen</button></div></form>` : '<p class="muted small">In dieser Saison noch nicht angekündigt.</p>'}`);
 }
 
 // ================================================================ Öffentlicher Teil (Unternehmensansicht)
@@ -341,16 +371,16 @@ async function bondsDialog(sym) {
 }
 
 /** Ereignisse (einmal registriert): run(type, data, msg) aus firm.js, render() zum Neuzeichnen */
-export function initFirmCtl({ run, render, reloadCompany }) {
+export function initFirmCtl({ run, render, reloadCompany, goArea }) {
   document.addEventListener('click', async (e) => {
     const a = e.target.closest('[data-act]');
     if (!a) return;
     const act = a.dataset.act;
-    if (act === 'firmTab') { setTab(a.dataset.tab); render(); window.scrollTo?.({ top: Math.min(window.scrollY, $('#v-gruender .firm-tabs')?.offsetTop ?? 0), behavior: 'smooth' }); }
-    else if (act === 'firmCrisisOpt') { if (await ask({ title: `„${a.dataset.label}“ wählen?`, text: 'Die Reaktion lässt sich nicht zurücknehmen.', ok: 'Entscheiden' })) run('firmCrisis', { option: a.dataset.opt }, 'Entschieden.'); }
+    if (act === 'firmTab') goArea(a.dataset.tab);
+    else if (act === 'firmCrisisOpt') { if (await ask({ title: `„${a.dataset.label}“ wählen?`, text: `Sofort ${a.dataset.cost} aus der Firmenkasse, der Rest zeigt sich mit den nächsten Zahlen. Die Reaktion lässt sich nicht zurücknehmen.`, ok: `„${a.dataset.label}“ wählen`, cancel: 'Noch überlegen' })) run('firmCrisis', { option: a.dataset.opt }, `Krise: „${a.dataset.label}“ gewählt – sofort ${a.dataset.cost}, der Rest mit den nächsten Zahlen.`); }
     else if (act === 'firmProjAccel') { if (await ask({ title: 'Projekt beschleunigen?', text: 'Die nächste Stufe wird gleich mitbezahlt und im selben Quartal entschieden – teurer und riskanter.', ok: 'Beschleunigen' })) run('firmProject', { op: 'accel', id: a.dataset.id }, 'Projekt beschleunigt.'); }
-    else if (act === 'firmProjStop') { if (await ask({ title: 'Projekt abbrechen?', text: 'Die bisherigen Kosten sind verloren.', ok: 'Abbrechen', danger: true })) run('firmProject', { op: 'stop', id: a.dataset.id }, 'Projekt abgebrochen.'); }
-    else if (act === 'firmSiteClose') { if (await ask({ title: 'Standort schließen?', text: 'Die Schließung kostet eine Abfindung aus der Firmenkasse.', ok: 'Schließen', danger: true })) run('firmSite', { close: a.dataset.region }, 'Standort geschlossen.'); }
+    else if (act === 'firmProjStop') { if (await ask({ title: 'Projekt abbrechen?', text: `Die bisherigen Kosten${a.dataset.spent ? ` (${a.dataset.spent})` : ''} sind verloren; es entstehen keine weiteren.`, ok: 'Projekt abbrechen', cancel: 'Weiterlaufen lassen', danger: true })) run('firmProject', { op: 'stop', id: a.dataset.id }, 'Projekt abgebrochen.'); }
+    else if (act === 'firmSiteClose') { if (await ask({ title: 'Standort schließen?', text: 'Die Schließung kostet eine Abfindung aus der Firmenkasse.', ok: 'Standort schließen', cancel: 'Behalten', danger: true })) run('firmSite', { close: a.dataset.region }, 'Standort geschlossen.'); }
     else if (act === 'firmSubsidy') { if (await ask({ title: `„${a.dataset.label}“ beantragen?`, text: 'Wird die Auflage während der Laufzeit verletzt, fordert das Ministerium 110 % zurück.', ok: 'Beantragen' })) run('firmSubsidy', { id: a.dataset.id }, 'Förderung bewilligt.'); }
     else if (act === 'firmPartnerAns') run('firmPartner', { op: a.dataset.op, id: a.dataset.id }, a.dataset.op === 'accept' ? 'Vorschlag angenommen.' : 'Vorschlag abgelehnt.');
     else if (act === 'firmSupplyEnd') { if (await ask({ title: 'Liefervertrag kündigen?', text: 'Bei vorzeitiger Kündigung erhält der Partner eine Vertragsstrafe.', ok: 'Kündigen', danger: true })) run('firmPartner', { op: 'end', id: a.dataset.id }, 'Vertrag gekündigt.'); }
@@ -370,16 +400,21 @@ export function initFirmCtl({ run, render, reloadCompany }) {
     else if (t.id === 'firmStaffForm') { e.preventDefault(); run('firmStaff', { wage: val('fsWage') }, 'Lohnniveau geändert.'); }
     else if (t.id === 'firmSiteForm') { e.preventDefault(); if (await ask({ title: 'Standort eröffnen?', text: 'Kostet einmalig Geld aus der Firmenkasse.', ok: 'Eröffnen' })) run('firmSite', { open: val('fsRegion') }, 'Standort eröffnet oder dem Aufsichtsrat vorgelegt.'); }
     else if (t.id === 'firmHedgeForm') { e.preventDefault(); if (await ask({ title: 'Absicherung abschließen?', text: 'Die Gebühr wird sofort fällig; Gewinn oder Verlust bei Fälligkeit gehen in die Firmenkasse.', ok: 'Absichern' })) run('firmHedge', { inst: val('fhInst'), side: val('fhSide'), frac: Number(val('fhFrac')), quarters: Number(val('fhQ')) }, 'Absicherung abgeschlossen.'); }
-    else if (t.id === 'firmBondForm') { e.preventDefault(); if (await ask({ title: 'Anleihe ausgeben?', text: 'Der Kupon läuft bis zur Fälligkeit. Mitspieler können zeichnen; die Gründergruppe nicht.', ok: 'Ausgeben' })) run('firmBond', { op: 'issue', face: Number(val('fbnFace')), term: Number(val('fbnTerm')) }, 'Anleihe ausgegeben oder dem Aufsichtsrat vorgelegt.'); }
+    else if (t.id === 'firmBondForm') {
+      e.preventDefault();
+      const scale = Number($('#fbnFace')?.dataset.scale) || 1, m = Number(String(val('fbnFace')).replace(',', '.'));
+      const face = Math.round((m * 1e6) / scale), term = Number(val('fbnTerm'));
+      if (await ask({ title: `Anleihe über ${mio(face * scale)} ausgeben?`, text: `Laufzeit ${term} Jahre; der Kupon läuft bis zur Fälligkeit. Mitspieler zeichnen ${int(face)} Depot-€ Nennwert; die Gründergruppe nicht.`, ok: 'Anleihe ausgeben', cancel: 'Zurück' })) run('firmBond', { op: 'issue', face, term }, 'Anleihe ausgegeben oder dem Aufsichtsrat vorgelegt.');
+    }
     else if (t.id === 'firmPreDivForm') { e.preventDefault(); run('firmPreDiv', { rate: Number(val('fnRate')) }, 'Ausschüttungsquote festgelegt.'); }
-    else if (t.id === 'firmTopUpForm') { e.preventDefault(); const amount = Number(val('fnAmount')); if (await ask({ title: `${eur(amount, 0)} nachschießen?`, text: 'Das Geld geht aus deinem Depot in die Firmenkasse; du erhältst neue Aktien zum Buchwert. Zurück gibt es es nur über Ausschüttungen, den Börsengang oder das Auflösen.', ok: 'Nachschießen' })) run('firmTopUp', { amount }, 'Einlage nachgeschossen.'); }
+    else if (t.id === 'firmTopUpForm') { e.preventDefault(); const amount = Number(val('fnAmount')); if (await ask({ title: `${int(amount)} Depot-€ nachschießen?`, cancel: 'Zurück', text: 'Das Geld geht aus deinem Depot in die Firmenkasse; du erhältst neue Aktien zum Buchwert. Zurück gibt es es nur über Ausschüttungen, den Börsengang oder das Auflösen.', ok: 'Nachschießen' })) run('firmTopUp', { amount }, 'Einlage nachgeschossen.'); }
     else if (t.id === 'firmPartnerForm') {
       e.preventDefault();
       const kind = val('fpaKind');
       const d = kind === 'jv' ? { op: 'propose', kind, to: val('fpaTo'), share: Number(val('fpaShare')), size: val('fpaSize') } : { op: 'propose', kind, to: val('fpaTo'), role: val('fpaRole'), price: Number(val('fpaPrice')), quarters: Number(val('fpaQ')) };
       run('firmPartner', d, 'Vorschlag gesendet.');
     } else if (t.id === 'firmBrandForm') { e.preventDefault(); run('firmBrand', { ads: val('fmAds') }, 'Werbebudget geändert.'); }
-    else if (t.id === 'firmIdayForm') { e.preventDefault(); if (await ask({ title: 'Investorentag ankündigen?', text: 'Der Aktionärsbrief wird sofort veröffentlicht; Mitspieler können zwei Handelstage lang Fragen stellen.', ok: 'Ankündigen' })) run('firmIday', { tone: val('fiTone') }, 'Investorentag angekündigt.'); }
+    else if (t.id === 'firmIdayForm') { e.preventDefault(); if (await ask({ title: 'Investorentag ankündigen?', text: 'Der Aktionärsbrief wird sofort veröffentlicht; Mitspieler können zwei Handelstage lang Fragen stellen.', ok: 'Ankündigen' })) run('firmIday', { tone: val('fiTone') }, 'Investorentag angekündigt.', t); }
     else if (t.classList.contains('firm-ans-f')) { e.preventDefault(); run('firmAnswer', { id: t.dataset.id, text: t.querySelector('input').value.trim() }, 'Antwort veröffentlicht.'); }
     else if (t.classList.contains('firm-q-f')) {
       e.preventDefault();
