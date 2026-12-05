@@ -2,6 +2,14 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.53.0', date: '2026-12-05', title: 'Zeitung mit Spielerteil und Politikbericht, Sicherung außer Haus, Lasttest', items: [
+    { type: 'neu', text: 'Die Schlussglocke hat einen neuen Teil „Vom Parkett“: Tagessieger unter den Spielern, wer an der Spitze der Gesamtwertung steht (mit Hinweis bei einem Wechsel) und der stärkste Clan.' },
+    { type: 'besser', text: 'Der Politikteil der Zeitung berichtet jetzt über Beschlüsse und gescheiterte Vorlagen seit der letzten Ausgabe (mit Namen der Spieler, die sie eingebracht haben), laufende Gesetzesvorlagen mit ihrer Stufe und Spieler in Regierungsämtern.' },
+    { type: 'besser', text: 'Die Zeitung per E-Mail enthält jetzt auch den Spielerteil und die Turniere.' },
+    { type: 'neu', text: 'Admin: Sicherung außer Haus. Die tägliche Sicherung wird in einen einstellbaren Ordner kopiert (z. B. NAS oder USB-Stick), mit Prüfsumme und Aufbewahrung; Status unter Protokoll. Anleitung in docs/BETRIEB.md.' },
+    { type: 'neu', text: 'Admin: Warnungen bei wenig freiem Speicher, stark wachsender Datenbank oder zu alter bzw. fehlgeschlagener Kopie.' },
+    { type: 'besser', text: 'Schnellerer Server: Zahlen werden schneller formatiert und Takt-Nachrichten nur noch einmal für alle Spieler erzeugt. Lasttest mit 50 Spielern ohne Fehler.' },
+  ] },
   { version: '0.52.0', date: '2026-12-05', title: 'Ruhigeres Depot, Barrierefreiheit, Balancing der Bonität', items: [
     { type: 'fix', text: 'Das Depot wurde etwa alle 3 Sekunden komplett neu gezeichnet (Flackern, Akku, Scrollen). Jetzt ändern sich nur noch die Zahlen, die sich wirklich geändert haben; ebenso im Orderticket und in der Kopfzeile.' },
     { type: 'fix', text: 'Kein Text läuft mehr über seinen Kasten: lange Kurse in der Marktliste, Hoch/Tief, Branchennamen, Schilder bei Energie, Kartentitel auf dem iPhone.' },

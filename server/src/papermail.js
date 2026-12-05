@@ -29,6 +29,8 @@ export function paperMailContent(issue, player = null) {
         rows: [...(x.movers.up ?? []).map((m) => mv(m, true)), ...(x.movers.down ?? []).map((m) => mv(m, false))] } : null,
       x.briefs?.length ? { type: 'list', title: 'Aus den Unternehmen', items: x.briefs.map((b) => plain(b.title)) } : null,
       sec(x.politics),
+      x.players ? sec(x.players) : null,
+      x.events ? sec(x.events) : null,
       x.comment?.text ? { type: 'note', title: `Kommentar: ${plain(x.comment.title)}`, text: plain(x.comment.text) } : null,
     ].filter(Boolean),
     cta: { label: 'Ganze Ausgabe im Spiel lesen', url: settings.smtp.baseUrl },
