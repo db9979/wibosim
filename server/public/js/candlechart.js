@@ -1,12 +1,16 @@
 // Interaktiver Kurschart (Canvas, ohne Bibliotheken): Kerzen, Linie oder Fläche, Volumen, Fadenkreuz mit Infozeile,
 // Zoom und Verschieben (chartzoom.js), gleitende Durchschnitte und Bollinger-Bänder, eigene Trades und Order-Linien.
-// Gezeichnet wird nur der sichtbare Ausschnitt, gebündelt in einem requestAnimationFrame.
+// Gezeichnet wird nur der sichtbare Ausschnitt, gebündelt in einem requestAnimationFrame. Neue Kurse gleiten in ~300 ms
+// zum Ziel (laufende Kerze, Linienende, Preisschild); ein dezent pulsierender Punkt (CSS) markiert den letzten Kurs.
+// Bei „Bewegung reduzieren“ springt alles, und ohne Sichtbarkeit (anderer Tab, weggescrollt) wird nicht gezeichnet.
 import { num, time, date, compact } from './util.js';
 import { ZoomCtl } from './chartzoom.js';
 import {
   visibleRange, indexAt, xOf, aggregate, bucketSize, priceRange, scaleRange, niceStep, stepDecimals,
-  timeTicks, tickEvery, smaInto, bollingerInto, recalcFrom, headKeys, droppedFront, isFull,
+  timeTicks, tickEvery, smaInto, bollingerInto, recalcFrom, headKeys, droppedFront, isFull, barKey, glideAt, glideTo,
 } from './chartview.js';
+
+const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------------------------------------------------------------- Farben (aus CSS-Variablen, je Farbschema einmal aufgelöst)
 let colCache = null;
@@ -87,6 +91,9 @@ export class CandleChart {
     this.hoverPt = null;
     this.yk = 1;               // senkrechte Streckung (Ziehen an der Preisachse)
     this.raf = 0;
+    this.gl = null;            // Gleiten des laufenden Kurses {from, to, t0, bk} (chartview.js glideTo)
+    this.visible = true;       // im Bild (IntersectionObserver); sonst wird erst beim Einblenden gezeichnet
+    this.dirty = false;
     this.layout = { w: 100, axis: 60 };
     this.ind = { ma20: { a: [], from: 0 }, ma50: { a: [], from: 0 }, bb: { a: { mid: [], up: [], lo: [] }, from: 0 } };
     charts.add(this);
@@ -123,6 +130,24 @@ export class CandleChart {
     }
     this.ro = new ResizeObserver(() => this.redraw());
     this.ro.observe(wrap ?? canvas);
+    // pulsierender Punkt am letzten Kurs (Linie/Fläche): CSS-Animation, kostet kein Zeichnen je Bild
+    this.pulse = null;
+    if (wrap) {
+      this.pulse = document.createElement('span');
+      this.pulse.className = 'cc-pulse';
+      this.pulse.setAttribute('aria-hidden', 'true');
+      wrap.appendChild(this.pulse);
+    }
+    if (typeof IntersectionObserver === 'function') {
+      this.io = new IntersectionObserver((es) => {
+        const vis = es.some((e) => e.isIntersecting);
+        if (vis === this.visible) return;
+        this.visible = vis;
+        if (vis && this.dirty) this.redraw();
+        if (!vis) this.pulse?.classList.remove('on');
+      });
+      this.io.observe(canvas);
+    }
   }
 
   /** @param {object[]} bars @param {object} opt */
@@ -131,7 +156,7 @@ export class CandleChart {
     const key = opt.viewKey ?? '';
     const n = bars.length;
     const fit = !!(opt.fit || opt.style !== 'candle');
-    let rf;
+    let rf, same = false;
     if (key !== this.key) {
       this.key = key; this.yk = 1; this.zoom.restart(fit); rf = 0;
     } else {
@@ -139,14 +164,31 @@ export class CandleChart {
       this.zoom.fit = fit;
       this.zoom.data(this.n0, n, dropped);
       rf = recalcFrom(dropped >= 0, this.n0, dropped);
+      same = dropped >= 0;
     }
     for (const k of Object.keys(this.ind)) this.ind[k].from = Math.min(this.ind[k].from, rf);
     this.bars = bars; this.opt = opt; this.n0 = n; this.head = headKeys(bars);
+    this.retarget(same);
     this.redraw();
+  }
+
+  /** Ziel des Gleitens neu setzen: laufende (letzte) Kerze und letzter Kurs; same = gleiche Daten wie zuvor */
+  retarget(same) {
+    const n = this.bars.length;
+    if (!n) { this.gl = null; return; }
+    const lb = this.bars[n - 1], o = this.opt;
+    const p = Number.isFinite(o.last) && !o.daily ? o.last : lb.c;
+    const to = { c: lb.c, h: lb.h, l: lb.l, v: lb.v ?? 0, p };
+    const prev = this.gl;
+    if (prev && same && Object.keys(to).every((k) => prev.to[k] === to[k]) && prev.bk === barKey(lb)) return;
+    const jump = !same || reduced() || !this.visible || (typeof document !== 'undefined' && document.hidden);
+    this.gl = glideTo(prev, to, barKey(lb), performance.now(), { jump });
   }
 
   redraw() {
     if (this.raf) return;
+    if (!this.visible) { this.dirty = true; return; }   // weggescrollt: erst beim Einblenden zeichnen
+    this.dirty = false;
     this.raf = requestAnimationFrame(() => { this.raf = 0; try { this.draw(); } catch (e) { console.error('[chart]', e); } });
   }
 
@@ -171,7 +213,7 @@ export class CandleChart {
 
   draw() {
     const c = this.c;
-    if (!c.isConnected) { this.ro.disconnect(); this.zoom.destroy(); charts.delete(this); return; }
+    if (!c.isConnected) { this.ro.disconnect(); this.io?.disconnect(); this.zoom.destroy(); charts.delete(this); return; }
     const r = c.getBoundingClientRect();
     if (r.width < 2 || r.height < 2) return;   // ausgeblendet – ResizeObserver zeichnet beim Einblenden
     const dpr = Math.min(3, window.devicePixelRatio || 1);
@@ -181,7 +223,17 @@ export class CandleChart {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
     ctx.font = FONT; ctx.setLineDash([]); ctx.lineWidth = 1;
-    const col = colors(), o = this.opt, all = this.bars, n = all.length;
+    const col = colors(), o = this.opt, real = this.bars, n = real.length;
+    // Gleiten: laufende Kerze und Kurs zwischen altem und neuem Wert (Texte zeigen immer die echten Werte)
+    const gv = this.gl && n ? glideAt(this.gl, performance.now()) : null;
+    let all = real;
+    if (gv && !gv.done) {
+      const lb = real[n - 1], g = gv.v;
+      all = real.slice(0, n - 1);
+      all.push({ ...lb, c: g.c, h: Math.max(g.h, lb.o, g.c), l: Math.min(g.l, lb.o, g.c), v: g.v });
+    }
+    const realLast = o.last ?? real[n - 1]?.c;
+    const lastP = gv && !gv.done && !o.daily ? gv.v.p : realLast;
     // scharfe Haarlinien: auf Gerätepixel ausrichten
     const hair = Math.max(1, Math.round(dpr)) / dpr;
     const snap = (v) => (Math.round(v * dpr) + (Math.max(1, Math.round(dpr)) % 2) / 2) / dpr;
@@ -189,6 +241,7 @@ export class CandleChart {
     if (!n) {
       this.layout = { w: w - 56, axis: w - 56 };
       wrap?.classList.remove('cc-zoomed');
+      this.pulse?.classList.remove('on');
       ctx.fillStyle = col.text; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       const lines = wrapText(ctx, o.empty ?? 'Noch keine Kursdaten', Math.max(120, Math.min(460, w - 40)));
       lines.forEach((l, i) => ctx.fillText(l, w / 2, h / 2 + (i - (lines.length - 1) / 2) * 17));
@@ -213,14 +266,14 @@ export class CandleChart {
     const groups = aggregate(all, from, to, k);
     const extras = [];
     const rightEdge = v.b >= n - 0.5;
-    if (line && rightEdge && Number.isFinite(o.last)) extras.push(o.last);
+    if (line && rightEdge && Number.isFinite(o.last)) extras.push(lastP);
     for (const m of o.marks ?? []) if (m.i >= from && m.i < to) for (const x of [m.buy?.px, m.sell?.px]) if (Number.isFinite(x)) extras.push(x);
     const pushInd = (arr) => { for (let i = from; i < to; i += k) if (Number.isFinite(arr[i])) extras.push(arr[i]); };
     if (on.ma20) pushInd(I.ma20.a);
     if (on.ma50) pushInd(I.ma50.a);
     if (on.bb) { pushInd(I.bb.a.up); pushInd(I.bb.a.lo); }
     const levels = (o.levels ?? []).filter((l) => Number.isFinite(l.p) && l.p > 0);
-    const near = [...levels.map((l) => l.p), o.indicative, rightEdge ? o.prevClose : NaN, rightEdge && !line ? o.last : NaN];
+    const near = [...levels.map((l) => l.p), o.indicative, rightEdge ? o.prevClose : NaN, rightEdge && !line ? (Number.isFinite(o.last) ? lastP : NaN) : NaN];
     const pr = scaleRange(priceRange(all, from, to, { line, extras, near, pad: 0.08 }), this.yk);
     const { lo, hi, vmax } = pr;
     const infoRows = plotW < 430 ? 2 : 1;
@@ -233,7 +286,7 @@ export class CandleChart {
     const xl = this.xLabel();
     const first = all[0], lastBar = all[n - 1];
     const base = Number.isFinite(o.base) && o.base > 0 ? o.base : first.o;
-    const trend = (o.last ?? lastBar.c) >= base ? col.up : col.down;
+    const trend = realLast >= base ? col.up : col.down;
 
     // ---- Gitter und Preisachse
     const step = niceStep(hi - lo, Math.max(3, Math.round((priceBot - padT) / 52)));
@@ -372,7 +425,7 @@ export class CandleChart {
     ctx.strokeStyle = col.line; ctx.lineWidth = hair;
     ctx.beginPath(); ctx.moveTo(snap(plotW), 0); ctx.lineTo(snap(plotW), plotH); ctx.moveTo(0, snap(plotH)); ctx.lineTo(w, snap(plotH)); ctx.stroke();
     // Achsenwerte nicht unter den farbigen Marken (letzter Kurs, Vortag, indikativ) zeigen
-    const tagY = [o.daily ? NaN : (o.last ?? lastBar.c), o.daily ? NaN : o.prevClose, o.indicative].filter(Number.isFinite).map((p) => Math.max(padT - 2, Math.min(priceBot + 2, y(p))));
+    const tagY = [o.daily ? NaN : lastP, o.daily ? NaN : o.prevClose, o.indicative].filter(Number.isFinite).map((p) => Math.max(padT - 2, Math.min(priceBot + 2, y(p))));
     ctx.fillStyle = col.text; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     for (const [p, yy] of yTicks) if (!tagY.some((t) => Math.abs(t - yy) < 15)) ctx.fillText(num(p, dec), plotW + 7, yy);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -392,14 +445,13 @@ export class CandleChart {
       ctx.fillText(label ?? num(p, 2), plotW + 6, yy + 0.5);
       ctx.font = FONT;
     };
-    const lastP = o.last ?? lastBar.c;
     if (!o.daily && Number.isFinite(lastP)) {
       const yy = y(lastP);
       if (yy > 0 && yy < plotH) { ctx.strokeStyle = trend; ctx.lineWidth = hair; ctx.setLineDash([1, 3]); ctx.beginPath(); ctx.moveTo(0, snap(yy)); ctx.lineTo(plotW, snap(yy)); ctx.stroke(); ctx.setLineDash([]); }
     }
     if (Number.isFinite(o.prevClose) && !o.daily) { const yy = y(o.prevClose); if (yy > padT - 4 && yy < priceBot + 4) tag(o.prevClose, col.text, col.bg, undefined, true); }
     if (Number.isFinite(o.indicative)) tag(o.indicative, col.gold, col.onSignal, `≈${num(o.indicative, 2)}`);
-    if (!o.daily) tag(lastP, trend, col.onSignal);
+    if (!o.daily) tag(lastP, trend, col.onSignal, Number.isFinite(realLast) ? num(realLast, 2) : undefined);
 
     // ---- Fadenkreuz mit Preis- und Zeitmarke
     const hp = this.hoverPt;
@@ -407,14 +459,14 @@ export class CandleChart {
     if (hp && hp.x >= 0 && hp.x < plotW) {
       const i = indexAt(v, hp.x, plotW, n);
       hi_ = Math.max(from, Math.min(to - 1, i));
-      const b = all[hi_];
+      const b = real[hi_];
       const cx = snap(X(hi_));
-      const yy = Math.max(0, Math.min(plotH, line ? y(b.c) : hp.y));
+      const yy = Math.max(0, Math.min(plotH, line ? y(all[hi_].c) : hp.y));
       ctx.strokeStyle = col.text; ctx.lineWidth = hair; ctx.setLineDash([4, 4]);
       ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, plotH); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(0, snap(yy)); ctx.lineTo(plotW, snap(yy)); ctx.stroke();
       ctx.setLineDash([]);
-      if (line) { ctx.fillStyle = trend; ctx.strokeStyle = col.bg; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, y(b.c), 4, 0, 7); ctx.fill(); ctx.stroke(); ctx.lineWidth = 1; }
+      if (line) { ctx.fillStyle = trend; ctx.strokeStyle = col.bg; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, y(all[hi_].c), 4, 0, 7); ctx.fill(); ctx.stroke(); ctx.lineWidth = 1; }
       tag(line ? b.c : pAt(yy), col.crossBg, col.crossFg, num(line ? b.c : pAt(yy), Math.max(2, dec)));
       const tt = o.tipTitle ? o.tipTitle(b) : xl(b);
       ctx.font = `600 ${FONT}`;
@@ -445,8 +497,8 @@ export class CandleChart {
 
     // ---- Infozeile oben links: E/H/T/S, Änderung, Volumen der Kerze (bzw. der neuesten sichtbaren) und Indikatoren
     if (hi_ >= 0) {
-      const b = all[hi_];
-      const prev = hi_ > 0 ? all[hi_ - 1].c : (Number.isFinite(o.base) ? o.base : b.o);
+      const b = real[hi_];
+      const prev = hi_ > 0 ? real[hi_ - 1].c : (Number.isFinite(o.base) ? o.base : b.o);
       const d = prev ? (b.c / prev - 1) * 100 : 0;
       const dc = b.c >= b.o ? col.up : col.down;
       const pd = Math.max(2, dec);
@@ -477,6 +529,15 @@ export class CandleChart {
       });
       ctx.font = FONT;
     }
+
+    // ---- pulsierender Punkt am Linienende (nur Linie/Fläche mit laufendem Kurs, rechter Rand im Bild)
+    if (this.pulse) {
+      const px = X(n - 1), py = y(all[n - 1].c);
+      const on = line && !o.daily && rightEdge && Number.isFinite(o.last) && px >= 0 && px <= plotW && py >= padT - 2 && py <= priceBot + 2;
+      this.pulse.classList.toggle('on', on);
+      if (on) { this.pulse.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px)`; this.pulse.style.setProperty('--cc-pulse', trend); }
+    }
+    if (gv && !gv.done) this.redraw();   // Gleiten läuft: nächstes Bild
   }
 }
 

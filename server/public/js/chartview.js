@@ -218,6 +218,39 @@ export function bollingerInto(bars, p, k, out = { mid: [], up: [], lo: [] }, sta
 /** Ab welchem Index müssen Indikatoren neu gerechnet werden? (gleiche Daten: nur der letzte alte Balken und neue) */
 export const recalcFrom = (sameData, oldN, removed) => (sameData && removed === 0 ? Math.max(0, oldN - 1) : 0);
 
+// ---------------------------------------------------------------- Gleiten des laufenden Kurses
+/** Dauer, in der laufende Kerze, Kurslinie und Preisschild zum neuen Wert gleiten */
+export const GLIDE_MS = 300;
+
+/** Ease-out (kubisch): schnell los, sanft ankommen; t in 0 … 1 */
+export const easeOut = (t) => 1 - (1 - clamp(Number.isFinite(t) ? t : 1, 0, 1)) ** 3;
+
+/**
+ * Stand eines Gleitvorgangs gl = {from, to, t0} zur Zeit now: Werte je Schlüssel (from → to) und done.
+ * Fehlende oder ungültige Startwerte springen sofort auf den Zielwert.
+ */
+export function glideAt(gl, now, dur = GLIDE_MS) {
+  const e = dur > 0 ? easeOut((now - gl.t0) / dur) : 1;
+  const v = {};
+  for (const k of Object.keys(gl.to)) {
+    const a = gl.from?.[k], b = gl.to[k];
+    v[k] = Number.isFinite(a) && Number.isFinite(b) ? a + (b - a) * e : b;
+  }
+  return { v, done: e >= 1 };
+}
+
+/**
+ * Neues Ziel für das Gleiten: startet beim gerade gezeigten Stand (prev zur Zeit now). Ist die laufende Kerze eine andere
+ * (bk = Schlüssel der Kerze), beginnen ihre Werte ohne Gleiten; nur der Kurs (p) gleitet weiter. jump: ohne Gleiten
+ * (anderer Wert/Zeitraum, „Bewegung reduzieren“, Chart nicht sichtbar).
+ */
+export function glideTo(prev, to, bk, now, { jump = false, dur = GLIDE_MS } = {}) {
+  if (jump || !prev) return { from: to, to, t0: now, bk };
+  const cur = glideAt(prev, now, dur).v;
+  const from = bk === prev.bk ? cur : { ...to, p: cur.p };
+  return { from, to, t0: now, bk };
+}
+
 /** Indikator-Einstellungen bereinigen (aus localStorage) */
 export function cleanInd(x) {
   const o = x && typeof x === 'object' ? x : {};
