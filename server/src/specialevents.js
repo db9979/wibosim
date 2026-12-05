@@ -1,13 +1,15 @@
 // Sonderereignisse: (1) Sonderturniere am Wochenende – K.-o.-Turniere (tournaments.js) in einem Sondermodus der
-// Battles: „Nur Nebenwerte“, „Ohne Hebel“, „Branchen-Duell“ (battles.js). Der Server legt zum Wochenende eines an
-// (Art im Wechsel oder fest), die Spielleitung kann weitere im Voraus planen (Ankündigung zu einem Zeitpunkt).
+// Battles: Wochenend-Modi „Krypto“, „Montags-Tipp“, „Wochenend-Portfolio“ (Standard – passen zur geschlossenen Börse)
+// oder die Sondermodi „Nur Nebenwerte“, „Ohne Hebel“, „Branchen-Duell“ (battles.js). Der Server legt zum Wochenende
+// eines an (Art im Wechsel oder fest, Einstellung evtWeekendSet/evtWeekendType), die Spielleitung kann weitere im
+// Voraus planen (Ankündigung zu einem Zeitpunkt).
 // (2) Saisonfinale-Woche: In den letzten Tagen einer Saison gibt es eine eigene Wertung (Rendite seit Beginn der
 // Finalwoche, Mindest-Trades), mit Ankündigung an alle, Erfolgen und XP für das Podest am Saisonende.
 // (3) Kleine Schnittstelle zur Börsenzeitung (press.js): pressSection() liefert einen Abschnitt aus Spieldaten.
 //
 // Uhren: Turniere und Battles rechnen mit der Wanduhr (Date.now), Wochen und Saison mit der Spieluhr (g.clock).
 // Sparsam: Zustand im Meta-Stand (wenige Einträge), Wertung mit kurzem Zwischenspeicher, nichts im Takt, was teuer ist.
-import { BATTLE_MODES, isSpecialMode } from './battles.js';
+import { BATTLE_MODES, weekendKind } from './battles.js';
 import { TOURNAMENT_SIZES, roundName, turboSignupMs } from './tournaments.js';
 import { tzParts, zonedTs } from './calendar.js';
 import { cleanText, uid } from './util.js';
@@ -18,8 +20,16 @@ export const SPECIAL_TYPES = {
   smallcaps:  { title: 'Nebenwerte-Pokal', short: 'Nur Nebenwerte', art: 'rocket', blurb: 'Gehandelt werden nur die kleinen Werte – hier zählt der Blick in die zweite Reihe.' },
   nolever:    { title: 'Ohne-Hebel-Cup',   short: 'Ohne Hebel',     art: 'briefcase', blurb: 'Keine Turbos, keine Optionsscheine, keine Leerverkäufe – nur echte Aktien.' },
   sectorduel: { title: 'Branchen-Duell',   short: 'Branchen-Duell', art: 'swords', blurb: 'Jede Seite bekommt eine Branche zugelost – Branche gegen Branche.' },
+  crypto:     { title: 'Krypto-Nacht',     short: 'Krypto',         art: 'coins', blurb: 'Nur WiboCoin & Co. – die Battle-Uhr läuft rund um die Uhr, auch wenn die Börse zu hat.' },
+  montip:     { title: 'Montags-Orakel',   short: 'Montags-Tipp',   art: 'calendar', blurb: 'Tippe bis Sonntagabend die Eröffnungskurse am Montag – wer näher dran liegt, kommt weiter.' },
+  wkpf:       { title: 'Wochenend-Depot-Cup', short: 'Wochenend-Portfolio', art: 'weekend', blurb: 'Stell bis Sonntagabend ein Musterdepot zusammen – gewertet wird bis Montag 12 Uhr.' },
 };
-export const ROTATION = ['smallcaps', 'nolever', 'sectorduel'];
+/** Arten im Wechsel: Wochenend-Modi (Standard) bzw. die Sondermodi mit Handel */
+export const ROTATION = ['crypto', 'montip', 'wkpf'];
+export const CLASSIC_ROTATION = ['smallcaps', 'nolever', 'sectorduel'];
+export const isEvtType = (t) => typeof t === 'string' && Object.hasOwn(SPECIAL_TYPES, t);
+/** Arten im Wechsel nach Einstellung evtWeekendSet */
+export const rotationFor = (cfg) => (cfg?.evtWeekendSet === 'classic' ? CLASSIC_ROTATION : cfg?.evtWeekendSet === 'all' ? [...ROTATION, ...CLASSIC_ROTATION] : ROTATION);
 const r2 = (x) => Math.round((Number(x) || 0) * 100) / 100;
 const pctTxt = (x) => `${x >= 0 ? '+' : '−'}${Math.abs(x).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} %`;
 const sizeFor = (n) => (Number(n) <= 5 ? 4 : Number(n) <= 11 ? 8 : 16);
@@ -50,7 +60,8 @@ export class SpecialEvents {
   /** Art des nächsten automatischen Sonderturniers */
   nextType() {
     const t = this.cfg.evtWeekendType;
-    return isSpecialMode(t) ? t : ROTATION[this.weekendN % ROTATION.length];
+    const rot = rotationFor(this.cfg);
+    return isEvtType(t) ? t : rot[this.weekendN % rot.length];
   }
 
   /**
@@ -58,7 +69,7 @@ export class SpecialEvents {
    * zum Beginn des Wochenendhandels (ohne Wochenendhandel: Montag zur Eröffnung). Zeitraffer: am letzten Tag jeder
    * Spielwoche (5 Handelstage), Anmeldefrist aus den Einstellungen. Liefert {key, signupEndsAt} oder null.
    */
-  weekendWindow(now = this.g.clock.now()) {
+  weekendWindow(now = this.g.clock.now(), type = this.nextType()) {
     const g = this.g, cfg = this.cfg, clock = g.clock;
     const ld = clock.localDay(now);
     if (clock.turbo) {
@@ -73,7 +84,9 @@ export class SpecialEvents {
     const wd = (new Date(Date.UTC(p.y, p.m - 1, p.d)).getUTCDay() + 6) % 7;   // Montag = 0
     if (wd < 4 || (wd === 4 && p.hh < (Number(cfg.evtWeekendAnnounceHour) || 0))) return null;
     const sat = new Date(Date.UTC(p.y, p.m - 1, p.d) + (5 - wd) * DAY);
-    const [hm, plus] = cfg.weekendTrading ? [cfg.weekendStart ?? '10:00', 0] : [cfg.openTime ?? '09:00', 2];
+    // Wochenend-Modi brauchen keinen Wochenendhandel: Anmeldeschluss immer Samstag (Tipp/Portfolio vor dem Abgabeschluss)
+    const wkType = ROTATION.includes(type);
+    const [hm, plus] = cfg.weekendTrading || wkType ? [cfg.weekendStart ?? '10:00', 0] : [cfg.openTime ?? '09:00', 2];
     const [h, m] = String(hm).split(':').map(Number);
     const at = new Date(sat.getTime() + plus * DAY);
     let signupEndsAt = zonedTs(at.getUTCFullYear(), at.getUTCMonth() + 1, at.getUTCDate(), h || 0, m || 0, tz);
@@ -102,7 +115,7 @@ export class SpecialEvents {
   /** Sonderturnier anlegen (Wochenende, Plan oder Spielleitung) */
   createSpecial(type, { name, size, durationMin, signupEndsAt, actor = null, kind = 'weekend', auto = true } = {}) {
     const g = this.g, cfg = this.cfg;
-    if (!isSpecialMode(type)) throw new Error('Unbekannte Art von Sonderturnier');
+    if (!isEvtType(type)) throw new Error('Unbekannte Art von Sonderturnier');
     const info = SPECIAL_TYPES[type];
     const durs = g.bat.durations();
     const want = Number(durationMin) || Number(cfg.evtWeekendRoundMin) || 240;
@@ -133,8 +146,13 @@ export class SpecialEvents {
         try { this.g.tour.cancel(t, 'Ersetzt durch das Sonderturnier der neuen Spielwoche'); } catch { /* schon beendet */ }
       }
     }
-    const type = this.nextType();
+    let type = this.nextType();
     this.weekendN++;
+    // Tipp/Portfolio: Anmeldung muss deutlich vor dem Abgabeschluss enden – sonst (spät am Wochenende) Krypto
+    if (weekendKind(type) && !this.g.clock.turbo) {
+      const win = this.g.bat.wk.window(now);
+      if (!win || win.lockAt - this.g.clock.now() - (w.signupEndsAt - Date.now()) < 2 * HOUR) type = 'crypto';
+    }
     try {
       this.createSpecial(type, { name: `${SPECIAL_TYPES[type].title} ${this.#weekLabel(w.key)}`, signupEndsAt: w.signupEndsAt, kind: 'weekend' });
     } catch (e) { console.warn('[sonderturnier]', e.message); }
@@ -171,7 +189,7 @@ export class SpecialEvents {
     const g = this.g;
     const now = g.clock.now();
     const type = String(v.type ?? '');
-    if (!isSpecialMode(type)) throw new Error('Unbekannte Art von Sonderturnier');
+    if (!isEvtType(type)) throw new Error('Unbekannte Art von Sonderturnier');
     const announceAt = v.announceAt ? Number(v.announceAt) : now;
     const signupEndsAt = Number(v.signupEndsAt);
     if (!Number.isFinite(announceAt) || announceAt < now - 60_000 || announceAt > now + 60 * DAY) throw new Error('Ankündigung: höchstens 60 Tage im Voraus');
@@ -297,7 +315,7 @@ export class SpecialEvents {
 
   // ================================================================ Turnier-Ende (tournaments.js)
   onTournamentEnd(t) {
-    if (!isSpecialMode(t?.mode)) return;
+    if (!isEvtType(t?.mode)) return;
     const g = this.g;
     for (const s of t.seeds ?? []) { const p = g.players.get(s.id); if (p && !p.rival) g.unlock(p, 'evt_special_play'); }
     const w = t.winner && g.players.get(t.winner);
@@ -306,7 +324,7 @@ export class SpecialEvents {
       if (xp) g.prog.addXp(w, xp);
       g.unlock(w, 'evt_special_win');
       w.evtWins = { ...(w.evtWins ?? {}), [t.mode]: (w.evtWins?.[t.mode] ?? 0) + 1 };
-      if (ROTATION.every((k) => w.evtWins[k] > 0)) g.unlock(w, 'evt_special_all');
+      if ([ROTATION, CLASSIC_ROTATION].some((set) => set.every((k) => w.evtWins[k] > 0))) g.unlock(w, 'evt_special_all');   // alle Arten einer Reihe gewonnen
       g.markDirty(w);
     }
     // Ruhmeshalle nur mit Sieger (ein Turnier ohne Sieger gehört nicht hinein)
@@ -397,7 +415,7 @@ export class SpecialEvents {
       planned: this.plan.filter((x) => x.status === 'planned').slice(0, 5).map((x) => ({ id: x.id, type: x.type, name: x.name, announceAt: x.announceAt, signupEndsAt: x.signupEndsAt, modeName: BATTLE_MODES[x.type].name })),
       hall: this.hall.slice(0, 8).map((h) => ({ ...h, modeName: BATTLE_MODES[h.type]?.name ?? h.type })),
       finaleHall: this.finaleHall.slice(0, 3),
-      types: Object.fromEntries(ROTATION.map((k) => [k, { ...SPECIAL_TYPES[k], modeName: BATTLE_MODES[k].name, desc: BATTLE_MODES[k].desc }])),
+      types: Object.fromEntries(Object.keys(SPECIAL_TYPES).map((k) => [k, { ...SPECIAL_TYPES[k], modeName: BATTLE_MODES[k].name, desc: BATTLE_MODES[k].desc }])),
     };
   }
 
@@ -426,8 +444,8 @@ export class SpecialEvents {
       return { unplanned: x.name };
     }
     if (v.op === 'weekendNow') {
-      const type = isSpecialMode(v.type) ? v.type : this.nextType();
-      if (!isSpecialMode(v.type)) this.weekendN++;
+      const type = isEvtType(v.type) ? v.type : this.nextType();
+      if (!isEvtType(v.type)) this.weekendN++;
       const w = this.weekendWindow();
       if (w) { this.weekendKey = w.key; this.#dirty(); }
       const t = this.createSpecial(type, { actor, kind: 'weekend', signupEndsAt: w?.signupEndsAt ?? Date.now() + Math.max(0.1, Number(this.cfg.evtWeekendSignupHours) || 6) * HOUR });

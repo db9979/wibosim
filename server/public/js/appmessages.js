@@ -126,14 +126,15 @@ export function wireMessages(h) {
   });
   on('battleInvite', (m) => { if (chOk(m)) toast(`${m.invite.fromName} fordert dich heraus (${m.invite.modeName}).`, 'gold', { title: 'Battle-Einladung', ms: 9000 }); if (chOk(m, 'push')) browserNotify('Battle-Einladung', `${m.invite.fromName} fordert dich heraus`); loadBattles(); });
   on('battleDeclined', (m) => { if (chOk(m)) toast(`${m.by} hat deine Einladung abgelehnt.`, 'info', { title: 'Battle' }); loadBattles(); });
-  on('battle', (m) => { S.battle = m.battle; if (chOk(m)) toast(`${m.battle.aName} vs. ${m.battle.bName} (${m.battle.modeName}) läuft!`, 'gold', { title: 'Battle gestartet' }); loadBattles(); changed('battles'); });
+  // update: Battle-Uhr pausiert/läuft weiter, Nachrücker – kein neuer Start; intro: ein Satz, worauf es im Modus ankommt
+  on('battle', (m) => { S.battle = m.battle; if (!m.update && chOk(m)) toast(`${m.battle.aName} vs. ${m.battle.bName} (${m.battle.modeName}) läuft!${m.intro ? ` ${m.intro}` : ''}`, 'gold', { title: 'Battle gestartet', ms: m.intro ? 12_000 : undefined }); loadBattles(); changed('battles'); });
   on('battleEnd', (m) => {
     const b = m.battle;
     S.battle = null;
     if (S.account === 'battle') S.account = 'main';
     const me = S.profile?.name;
     const res = b.status !== 'done' ? `annulliert${b.reason ? `: ${b.reason}` : ''}` : b.winner ? (b.winner === me ? 'Du hast gewonnen!' : `${b.winner} gewinnt.`) : 'Unentschieden.';
-    const score = `${b.aName} ${pct(b.aReturn ?? 0)} vs. ${b.bName} ${pct(b.bReturn ?? 0)}`;
+    const score = b.wkKind === 'tip' ? `Ø Abweichung ${b.aName} ${num(-(b.aReturn ?? 0))} % vs. ${b.bName} ${num(-(b.bReturn ?? 0))} %` : `${b.aName} ${pct(b.aReturn ?? 0)} vs. ${b.bName} ${pct(b.bReturn ?? 0)}`;
     const mine = b.aName === me || b.bName === me;
     if (!chOk(m)) { /* Hinweis abbestellt */ } else if (b.status !== 'done' || !mine) toast(`${score} – ${res}`, 'info', { title: 'Battle beendet', ms: 9000 });
     else if (b.winner === me) celebrate({ art: 'trophy', kicker: 'Battle gewonnen', title: 'Du hast gewonnen!', text: score, burst: 'confetti', action: { label: 'Neues Battle', run: () => go('battles') } });

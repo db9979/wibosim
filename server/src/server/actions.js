@@ -131,6 +131,7 @@ export function createActions({ game, guard }) {
     rematch: (p, m) => { game.bat.rematch(need(p), m.battleId); return { battles: game.bat.mine(p.id) }; },
     queue: (p, m) => { game.bat.queueJoin(need(p), m.mode, m.durationMin, !!m.bot); return { battles: game.bat.mine(p.id) }; },
     queueLeave: (p) => { game.bat.queueLeave(need(p)); return { battles: game.bat.mine(p.id) }; },
+    wkEntry: (p, m) => { game.bat.wkEntry(need(p), { tip: m.tip, pf: m.pf }); return { battles: game.bat.mine(p.id) }; },   // Montags-Tipp / Wochenend-Portfolio
     liveBattles: () => ({ live: game.bat.live() }),
     // Fortschritt
     quests: (p) => ({ quests: game.prog.quests(need(p)) }),

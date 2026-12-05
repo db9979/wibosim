@@ -8,7 +8,7 @@ import { toast } from './ui.js';
 import { esc, $, int, pct, countdown, now, when, patch } from './util.js';
 import { icon } from './icons.js';
 
-const TYPE_ART = { smallcaps: 'rocket', nolever: 'briefcase', sectorduel: 'swords' };
+const TYPE_ART = { smallcaps: 'rocket', nolever: 'briefcase', sectorduel: 'swords', crypto: 'coins', montip: 'calendar', wkpf: 'weekend' };
 const pics = {};
 /** Bild je Motiv nur einmal erzeugen – sonst ändern sich die Verweis-IDs und die Karte würde ständig neu gezeichnet */
 const pic = (name, cls) => (pics[`${name}|${cls}`] ??= art(name, { cls }));

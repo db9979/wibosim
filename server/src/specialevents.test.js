@@ -13,7 +13,7 @@ const { settings } = await import('./settings.js');
 const { Store } = await import('./store.js');
 const { Game } = await import('./game.js');
 const { smallCapSymbols, duelSectors, BATTLE_MODES } = await import('./battles.js');
-const { ROTATION } = await import('./specialevents.js');
+const { ROTATION, CLASSIC_ROTATION } = await import('./specialevents.js');
 
 Object.assign(settings.game, { dayMs: 60_000, tickMs: 1000, staticCorridor: 0.5, dynamicCorridor: 0.3, marketHaltPct: 0.5, recallsEnabled: false });
 settings.news.enabled = false;
@@ -118,7 +118,7 @@ test('Sonderturnier: Erfolge, XP, Ruhmeshalle; alle drei Arten gewonnen → Allr
   const ctx = setup();
   const { g } = ctx;
   const ps = [await player(g, 'Erika', 1300), await player(g, 'Fritz', 1100)];
-  for (const type of ROTATION) {
+  for (const type of CLASSIC_ROTATION) {
     const t = g.evt.createSpecial(type, { signupEndsAt: ctx.clock.t + 60_000, durationMin: g.bat.durations()[0], size: 4 });
     for (const p of ps) g.tour.join(p, t.id);
     t.signupEndsAt = Date.now() - 1;   // Turniere rechnen mit der echten Uhr
@@ -246,6 +246,10 @@ test('Echtzeit: Wochenend-Fenster ab Freitag, Anmeldeschluss Samstag zum Wochene
   assert.equal(sa.key, '2026-11-30', 'gleiche Woche: nur ein Turnier');
   assert.equal(sa.signupEndsAt, at('2026-12-05T17:00:00+01:00'), 'zu spät: kurze Anmeldung');
   cfg.weekendTrading = false;
+  // Wochenend-Modi (Standard) brauchen keinen Wochenendhandel: Anmeldeschluss bleibt Samstag
+  assert.equal(ev.weekendWindow(at('2026-12-04T13:00:00+01:00'), 'montip').signupEndsAt, at('2026-12-05T10:00:00+01:00'));
+  assert.equal(ev.weekendWindow(at('2026-12-04T13:00:00+01:00'), 'nolever').signupEndsAt, at('2026-12-07T09:00:00+01:00'));
+  cfg.evtWeekendSet = 'classic';
   assert.equal(ev.weekendWindow(at('2026-12-04T13:00:00+01:00')).signupEndsAt, at('2026-12-07T09:00:00+01:00'));
   t = at('2026-12-02T12:00:00+01:00');
   assert.equal(ev.nextWeekendAt(t), at('2026-12-04T12:00:00+01:00'));

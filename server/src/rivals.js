@@ -279,8 +279,8 @@ export class Rivals {
     // Börse zu: nur wer gerade ein Battle im eigenen Battle-Depot spielt, handelt im Abend-/Wochenendhandel
     // (Market Maker) – sonst stünde ein Wochenend-Battle gegen eine KI bei ±0,00 %.
     const after = g.market.phase !== 'continuous';
-    if (after && !(ctx.which === 'battle' && g.afterHours())) return;
-    this.eveOk = after;
+    if (after && !(ctx.which === 'battle' && (g.afterHours() || ctx.rules.allDay))) return;   // Krypto-Battle: rund um die Uhr
+    this.eveOk = after && !ctx.rules.allDay;
     try {
       this.#riskExits(p, c, ctx);
       const style = { momentum: this.#momentum, income: this.#income, news: this.#newsExits, contra: this.#contra, macro: this.#macro, politics: this.#politicsTrades, value: this.#value, index: this.#index }[c.style];
@@ -302,7 +302,7 @@ export class Rivals {
   }
 
   /** handelbare Instrumente (im Battle ggf. eingeschränkt) */
-  #universe(ctx, kinds = ['stock']) {
+  #universe(ctx, kinds = ctx.rules.kinds ?? ['stock']) {   // Krypto-Battle: rules.kinds = ['crypto']
     return [...this.g.stocks.values()].filter((s) => kinds.includes(s.kind) && (this.g.ex.isContinuous(s) || (this.eveOk && this.g.ex.eveningQuote(s))) && (!ctx.rules.symbols || ctx.rules.symbols.includes(s.symbol)));
   }
   #posQty(ctx, sym) { return ctx.acc.positions?.[sym]?.qty ?? 0; }
@@ -640,7 +640,8 @@ export class Rivals {
 
   /** Ab und zu fordert ein Rivale einen Spieler heraus, der gerade online ist */
   #maybeChallenge(act) {
-    if (!this.cfg.rivalsBattles || this.g.market.phase !== 'continuous') return;
+    const wkOpen = this.g.market.phase === 'closed' && !!this.g.bat.wk?.window();   // Wochenende: Wochenend-Modi
+    if (!this.cfg.rivalsBattles || (this.g.market.phase !== 'continuous' && !wkOpen)) return;
     const g = this.g, bat = g.bat;
     const gap = (g.clock.turbo ? 1 : 12) * HOUR;
     const humans = [...g.players.values()].filter((h) => !h.rival && !h.banned && g.isOnline(h.id) && !bat.active(h.id)
@@ -655,7 +656,7 @@ export class Rivals {
     const c = CHARACTERS[p.rival.char];
     const durations = bat.durations();
     try {
-      bat.challenge(p, h.name, durations[Math.min(1, durations.length - 1)], c.battle.mode);
+      bat.challenge(p, h.name, durations[Math.min(1, durations.length - 1)], wkOpen ? pick(['crypto', 'montip', 'wkpf']) : c.battle.mode);
       this.state.lastChallenge[h.id] = Date.now();
       g.metaDirty = true;
     } catch { /* z. B. inzwischen im Battle */ }

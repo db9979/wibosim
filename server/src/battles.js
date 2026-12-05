@@ -1,14 +1,24 @@
 // Battles: Herausforderungen, Schnell-Battle per Elo-Warteschlange (mit Index-Bot als Ersatz),
-// Revanche, Live-Verlauf, Zuschauen. Modi: Hauptdepot, Arena, Nur Long, 3 Aktien.
+// Revanche, Live-Verlauf, Zuschauen. Modi: Hauptdepot, Arena, Nur Long, 3 Aktien, Krypto; Wochenend-Modi ohne Handel
+// (Montags-Tipp, Wochenend-Portfolio, battleweekend.js); Sondermodi nur in Sonderturnieren.
+// Battle-Uhr (battleclock.js): Aktien-Battles zählen nur Zeit, in der gehandelt werden kann – endsAt ist der Zähler
+// (verschiebt sich während einer Pause), die Ansicht zeigt das voraussichtliche Ende samt künftiger Pausen.
+// Krypto-Battles laufen durchgehend, Wochenend-Modi enden mit ihrer Wertung (fester Termin).
 import { uid } from './util.js';
 import { pickThree } from './indices.js';
 import { SECTORS } from './world.js';
+import { activeBetween, projectEnd, resumeAt } from './battleclock.js';
+import { WeekendSlots } from './battleweekend.js';
 
 export const BATTLE_MODES = {
   classic:  { name: 'Klassisch', desc: 'Prozentuale Entwicklung des Hauptdepots' },
   arena:    { name: 'Arena',     desc: 'Eigenes Battle-Depot mit gleichem Startkapital, alles erlaubt' },
   longonly: { name: 'Nur Long',  desc: 'Eigenes Battle-Depot, keine Leerverkäufe' },
   picks:    { name: '3 Aktien',  desc: 'Eigenes Battle-Depot, nur drei zufällig gezogene Aktien handelbar (je eine aus Leitindex, Mid und Small Caps)' },
+  crypto:   { name: 'Krypto',    desc: 'Eigenes Battle-Depot, nur WiboCoin und andere rund um die Uhr gehandelte Werte – die Battle-Uhr läuft durchgehend, auch nachts und am Wochenende', clock: 'always' },
+  // Wochenend-Modi (ohne Handel): nur zwischen Handelsschluss vor einem freien Tag und dem Abgabeschluss am Vorabend
+  montip:   { name: 'Montags-Tipp', desc: 'Kein Handel: Beide tippen bis zum Vorabend die Eröffnungskurse ausgewählter Aktien am nächsten Handelstag – gewinnt, wer nach der Eröffnungsauktion im Schnitt näher dran liegt', weekend: 'tip' },
+  wkpf:     { name: 'Wochenend-Portfolio', desc: 'Kein Handel: Bis zum Vorabend ein Musterdepot mit Zielgewichten zusammenstellen – gewertet wird die Entwicklung bis 12 Uhr am nächsten Handelstag', weekend: 'pf' },
   // Sondermodi (nur in Sonderturnieren, specialevents.js) – nicht für Einladungen und Schnell-Battles
   smallcaps:  { name: 'Nur Nebenwerte', desc: 'Eigenes Battle-Depot, nur Aktien aus dem Segment der Nebenwerte (Small Caps) handelbar', special: true },
   nolever:    { name: 'Ohne Hebel',     desc: 'Eigenes Battle-Depot, keine Hebelprodukte und keine Leerverkäufe – nur echte Aktien', special: true },
@@ -21,6 +31,18 @@ const eloExpected = (a, b) => 1 / (1 + 10 ** ((b - a) / 400));
 export const isBattleMode = (mode) => typeof mode === 'string' && Object.hasOwn(BATTLE_MODES, mode);
 /** Sondermodus (nur in Sonderturnieren) */
 export const isSpecialMode = (mode) => isBattleMode(mode) && !!BATTLE_MODES[mode].special;
+/** Wochenend-Modus ohne Handel ('tip' | 'pf') oder null */
+export const weekendKind = (mode) => (isBattleMode(mode) ? BATTLE_MODES[mode].weekend ?? null : null);
+/** Uhr eines Modus: 'market' (ruht ohne Handel), 'always' (Krypto), 'fixed' (Wochenend-Modi: Termin der Wertung) */
+export const clockOf = (mode) => (weekendKind(mode) ? 'fixed' : BATTLE_MODES[mode]?.clock ?? 'market');
+/** Ein Satz Erklärung zum Start eines Battles (Nachricht an beide Seiten) */
+export function battleIntro(bt, cash) {
+  if (bt.mode === 'classic') return 'Es zählt die Entwicklung deines Hauptdepots – handle wie gewohnt.';
+  if (bt.wkKind === 'tip') return 'Tippe bis zum Abgabeschluss die Eröffnungskurse der ausgewählten Aktien. Gewertet wird nach der Eröffnungsauktion.';
+  if (bt.wkKind === 'pf') return 'Stelle bis zum Abgabeschluss dein Wochenend-Portfolio mit Zielgewichten zusammen. Handeln musst du nicht.';
+  const clock = bt.clock === 'always' ? 'Die Battle-Uhr läuft rund um die Uhr.' : 'Die Battle-Uhr läuft nur, solange gehandelt werden kann.';
+  return `Du startest mit ${Number(cash).toLocaleString('de-DE')} € Bargeld im Battle-Depot. Kaufe dort Werte – im Battle zählt nur dieses Depot. ${clock}`;
+}
 
 export class Battles {
   constructor(g, saved) {
@@ -30,6 +52,13 @@ export class Battles {
     this.queue = new Map(); // pid -> { ts, mode, durationMin, elo }
     this.spectators = new Map(); // battleId -> Set<pid>
     this.endHooks = [];          // (bt) => void – nach Ende, Annullierung oder Abbruch (z. B. Turniere)
+    this.wk = new WeekendSlots(g, saved?.wk);
+    this.projCache = null;       // voraussichtliches Ende je Dauer (Formular), kurz zwischengespeichert
+    // Battle-Uhr: laufende Battles übernehmen – bisher gelaufene Zeit zählt, Pausen gelten ab jetzt
+    for (const bt of this.list) {
+      if (bt.status !== 'running' || bt.clock) continue;
+      Object.assign(bt, { clock: clockOf(bt.mode), lastTick: Date.now(), pausedMs: 0, paused: false });
+    }
     // Reparatur: Bis 0.16.0 galt jeder von der Bot-Erkennung erfasste Mensch (p.bot = deren Zustand) als Index-Bot.
     // Solche laufenden Battles haben kein Depot für Spieler B und falsche Startwerte → annullieren.
     for (const bt of this.list) {
@@ -49,7 +78,10 @@ export class Battles {
   #emitEnd(bt) {
     for (const fn of this.endHooks) { try { fn(bt); } catch (e) { console.warn('[battle-hook]', e.message); } }
   }
-  snapshot() { return { list: this.list.slice(0, 300), invites: Object.fromEntries(this.invites) }; }
+  snapshot() {
+    const keep = new Set(this.list.filter((b) => b.status === 'running' && b.wkSlot).map((b) => b.wkSlot));
+    return { list: this.list.slice(0, 300), invites: Object.fromEntries(this.invites), wk: this.wk.snapshot(keep) };
+  }
 
   durations() { return this.g.clock.turbo ? [5, 15, 30, 60, 240, 1440] : [60, 240, 1440, 2880, 7200, 10080]; }
   active(pid) { return this.list.find((x) => x.status === 'running' && (x.a === pid || x.b === pid)); }
@@ -63,12 +95,27 @@ export class Battles {
   }
 
   #validate(durationMin, mode) {
-    durationMin = Math.round(Number(durationMin));
-    if (!this.durations().includes(durationMin)) throw new Error('Ungültige Dauer');
     if (!isBattleMode(mode)) throw new Error('Ungültiger Battle-Modus');
     if (isSpecialMode(mode)) throw new Error('Diesen Modus gibt es nur in Sonderturnieren');
+    if (weekendKind(mode)) {   // feste Dauer bis zur Wertung am nächsten Handelstag
+      if (!this.wk.window()) throw new Error(this.#wkClosedMsg(mode));
+      return 0;
+    }
+    durationMin = Math.round(Number(durationMin));
+    if (!this.durations().includes(durationMin)) throw new Error('Ungültige Dauer');
     return durationMin;
   }
+
+  #wkClosedMsg(mode) {
+    return `„${BATTLE_MODES[mode].name}“ gibt es nur vom Handelsschluss vor einem freien Tag (z. B. Freitag) bis zum Abgabeschluss am Vorabend des nächsten Handelstags (${this.g.cfg.battleWkLock ?? '20:00'} Uhr)`;
+  }
+
+  /** Battle-Zeit kann laufen (Börse offen, Auktionen, Abend- oder Wochenendhandel)? */
+  #tradable() {
+    const ph = this.g.market?.phase;
+    return ph === 'opening' || ph === 'continuous' || ph === 'closing' || !!this.g.afterHours?.();
+  }
+  get #pauseOn() { return this.g.cfg.battlePauseClosed !== false; }
 
   challenge(p, opponentName, durationMin, mode = 'classic') {
     const g = this.g;
@@ -83,7 +130,7 @@ export class Battles {
     const inv = { id: uid(5), from: p.id, to: o.id, fromName: p.name, toName: o.name, durationMin, mode, modeName: BATTLE_MODES[mode].name, ts: Date.now(), expiresAt: Date.now() + g.cfg.battleInviteMin * 60_000 };
     this.invites.set(inv.id, inv);
     g.sendTo(o.id, { type: 'battleInvite', invite: inv });
-    g.notify(o.id, { kind: 'battle', title: `${p.name} fordert dich heraus!`, text: `${BATTLE_MODES[mode].name}, ${durationMin} Minuten. Annehmen unter „Battles“.`, email: 'battle', action: { tab: 'battles' } });
+    g.notify(o.id, { kind: 'battle', title: `${p.name} fordert dich heraus!`, text: `${BATTLE_MODES[mode].name}, ${durationMin ? `${durationMin} Minuten Battle-Zeit` : 'bis zur Wertung am nächsten Handelstag'}. Annehmen unter „Battles“.`, email: 'battle', action: { tab: 'battles' } });
     return inv;
   }
 
@@ -159,12 +206,24 @@ export class Battles {
     const vsBot = b.id === BOT_ID;   // nicht p.bot – das ist der Zustand der Bot-Erkennung
     if (this.active(a.id) || (!vsBot && this.active(b.id))) throw new Error('Ein Spieler ist bereits in einem Battle');
     const now = Date.now();
+    const wkKind = weekendKind(mode);
+    let slot = null;
+    if (wkKind) {
+      // Turnierrunden nach der ersten nutzen dasselbe Fenster (Abgabe gilt weiter, Wertung sofort)
+      const sib = meta.tournament ? this.list.find((x) => x.tournament?.id === meta.tournament.id && x.wkSlot)?.wkSlot : null;
+      slot = this.wk.forStart(sib);
+      if (!slot) throw new Error(this.#wkClosedMsg(mode));
+      durationMin = Math.max(1, Math.round((this.wk.wall(this.wk.evalAt(slot, wkKind)) - now) / 60_000));
+    }
+    const clock = clockOf(mode);
     const bt = {
       id: uid(5), a: a.id, b: b.id, aName: a.name, bName: b.name, mode, modeName: BATTLE_MODES[mode].name,
-      startedAt: now, endsAt: now + durationMin * 60_000, durationMin, status: 'running', bot: vsBot, series: [], ...meta,
+      startedAt: now, endsAt: now + durationMin * 60_000, durationMin, status: 'running', bot: vsBot, series: [],
+      clock, lastTick: now, pausedMs: 0, paused: false, ...meta,
     };
+    if (slot) Object.assign(bt, { wkSlot: slot.key, wkKind, endsAt: this.wk.wall(this.wk.evalAt(slot, wkKind)), aStart: 1, bStart: 1, rules: {} });
     if (vsBot) { bt.botIndex = g.index().value; bt.botBeta = +(0.9 + Math.random() * 0.2).toFixed(2); }
-    if (mode === 'classic') {
+    if (slot) { /* kein Depot: Abgabe statt Handel */ } else if (mode === 'classic') {
       bt.aStart = g.equity(a);
       bt.bStart = vsBot ? 1 : g.equity(b);
     } else {
@@ -175,6 +234,12 @@ export class Battles {
       if (mode === 'picks') rules.symbols = pickThree([...g.stocks.values()].filter((s) => s.kind === 'stock' && !s.delisted), (sym) => g.indices?.segOf(sym) ?? 'large');
       if (mode === 'smallcaps') { rules.symbols = smallCapSymbols(g); rules.label = 'Nebenwerte (Small Caps)'; }
       if (mode === 'nolever') { rules.noShort = true; rules.noLever = true; }
+      if (mode === 'crypto') {
+        rules.symbols = [...g.stocks.values()].filter((s) => s.allDay && !s.delisted).map((s) => s.symbol).sort();
+        if (!rules.symbols.length) throw new Error('Gerade gibt es keinen rund um die Uhr gehandelten Wert');
+        Object.assign(rules, { label: 'Krypto (rund um die Uhr)', kinds: ['crypto'], allDay: true });
+        if (vsBot) { bt.botSym = rules.symbols.includes('WIBC') ? 'WIBC' : rules.symbols[0]; bt.botIndex = g.stocks.get(bt.botSym).last; }
+      }
       if (mode === 'sectorduel') {
         const [x, y] = duelSectors(g, meta.sectors);
         rules.duel = { a: { key: x.key, name: x.name }, b: { key: y.key, name: y.name } };
@@ -199,8 +264,11 @@ export class Battles {
     if (this.list.length > 500) this.list.pop();
     g.metaDirty = true;   // Battle-Liste im selben Takt wie die neuen Battle-Depots speichern
     this.queue.delete(a.id); this.queue.delete(b.id);
-    g.log('battle', `Battle gestartet: ${a.name} vs. ${b.name} (${bt.modeName}, ${durationMin} Min.)${bt.tournament ? ` – ${bt.tournament.name}` : ''}`);
-    for (const id of [a.id, b.id]) g.sendTo(id, { type: 'battle', battle: this.view(bt) });
+    if (clock === 'market' && this.#pauseOn && !this.#tradable()) this.#setPaused(bt, true, false);
+    if (slot) for (const pl of [a, b]) if (pl.rival) this.wk.autoEntry(pl, bt);
+    g.log('battle', `Battle gestartet: ${a.name} vs. ${b.name} (${bt.modeName}, ${slot ? `Wertung ${new Date(bt.endsAt).toLocaleString('de-DE', { timeZone: g.cfg.timezone })}` : `${durationMin} Min.`})${bt.tournament ? ` – ${bt.tournament.name}` : ''}`);
+    const intro = battleIntro(bt, g.cfg.battleCash);
+    for (const id of [a.id, b.id]) g.sendTo(id, { type: 'battle', battle: this.view(bt, id), intro });
     if (Date.now() >= (g.season?.endsAt ?? 0) - this.#seasonLead()) this.#warnSeasonCut(bt);   // kurz vor Saisonende gestartet
     g.prog.event(a, 'battle_play');
     if (!vsBot) g.prog.event(b, 'battle_play');
@@ -209,18 +277,85 @@ export class Battles {
 
   #equity(bt, side) {
     const g = this.g;
-    if (bt[side] === BOT_ID) return 1 + ((g.index().value / bt.botIndex) - 1) * bt.botBeta;
+    if (bt[side] === BOT_ID) return 1 + (((bt.botSym ? g.stocks.get(bt.botSym)?.last ?? bt.botIndex : g.index().value) / bt.botIndex) - 1) * bt.botBeta;
     const acc = bt.mode === 'classic' ? g.players.get(bt[side]) : g.battleAccounts.get(bt[`${side}Acc`]);
     return acc ? g.equity(acc) : bt[`${side}Start`];
   }
 
-  view(bt) {
+  /** Rendite (bzw. Wertung der Wochenend-Modi) beider Seiten */
+  #returns(bt) {
+    if (bt.wkKind) return { aReturn: this.wk.score(bt, bt.a), bReturn: this.wk.score(bt, bt.b, bt.b === BOT_ID) };
+    return { aReturn: (this.#equity(bt, 'a') / bt.aStart - 1) * 100, bReturn: (this.#equity(bt, 'b') / bt.bStart - 1) * 100 };
+  }
+
+  /**
+   * Ansicht eines laufenden Battles. endsAt = voraussichtliches Ende (mit künftigen Pausen der Battle-Uhr), remainMs =
+   * restliche Battle-Zeit, paused/resumeAt = Uhr ruht bis …; wk = Wochenend-Modus (eigene Abgabe nur für pid).
+   */
+  view(bt, pid = null) {
     if (bt.status !== 'running') return bt;
-    return { ...bt, aReturn: (this.#equity(bt, 'a') / bt.aStart - 1) * 100, bReturn: (this.#equity(bt, 'b') / bt.bStart - 1) * 100, ...(this.seasonCut(bt) ? { seasonCut: this.g.season.endsAt } : {}) };
+    const { proj, ...rest } = bt;
+    const v = { ...rest, ...this.#returns(bt), endsAt: this.projEnd(bt), remainMs: Math.max(0, bt.endsAt - Date.now()) };
+    if (bt.wkSlot) v.wk = this.wk.view(bt, pid);
+    if (this.seasonCut(bt)) v.seasonCut = this.g.season.endsAt;
+    return v;
+  }
+
+  /** Voraussichtliches Ende (Wanduhr): Restzeit über den Börsenkalender verteilt; kurz zwischengespeichert */
+  projEnd(bt) {
+    if (bt.clock !== 'market' || !this.#pauseOn) return bt.endsAt;
+    const now = Date.now();
+    const ttl = this.g.clock.turbo ? Math.max(1000, Math.min(60_000, (Number(this.g.cfg.dayMs) || 60_000) / 30)) : 60_000;
+    const c = bt.proj;
+    if (c && c.at <= now && now - c.at < ttl && c.base === bt.endsAt) return c.end;
+    const off = now - this.g.clock.now();
+    let end;
+    try { end = Math.round(projectEnd(this.g.clock, now - off, Math.max(0, bt.endsAt - now)) + off); } catch { end = bt.endsAt; }
+    bt.proj = { at: now, base: bt.endsAt, end: Math.max(end, bt.endsAt) };
+    return bt.proj.end;
+  }
+
+  /** Voraussichtliches Ende eines jetzt gestarteten Battles je Dauer (für das Formular) */
+  projByDuration() {
+    const now = Date.now();
+    if (this.projCache && now - this.projCache.at < 60_000) return this.projCache.map;
+    const off = now - this.g.clock.now();
+    const map = {};
+    for (const d of this.durations()) {
+      try { map[d] = this.#pauseOn ? Math.round(projectEnd(this.g.clock, now - off, d * 60_000) + off) : now + d * 60_000; } catch { map[d] = now + d * 60_000; }
+    }
+    this.projCache = { at: now, map };
+    return map;
   }
 
   /** Läuft das Battle über das Saisonende hinaus? Dann wird es beim Saisonwechsel ohne Wertung abgebrochen */
-  seasonCut(bt) { const end = this.g.season?.endsAt; return bt.status === 'running' && end > 0 && bt.endsAt > end; }
+  seasonCut(bt) { const end = this.g.season?.endsAt; return bt.status === 'running' && end > 0 && this.projEnd(bt) > end; }
+
+  /** Battle-Uhr anhalten bzw. weiterlaufen lassen (mit Nachricht an Spieler und Zuschauer) */
+  #setPaused(bt, paused, notify = true) {
+    const g = this.g;
+    bt.paused = paused;
+    bt.proj = null;
+    if (paused) {
+      const off = Date.now() - g.clock.now();
+      let at = null;
+      try { at = resumeAt(g.clock, g.clock.now()); } catch { /* Kalender nicht lesbar */ }
+      bt.resumeAt = at === null ? null : Math.round(at + off);
+    } else bt.resumeAt = null;
+    g.metaDirty = true;
+    if (!notify) return;
+    for (const id of [bt.a, bt.b]) if (id !== BOT_ID) g.sendTo(id, { type: 'battle', battle: this.view(bt, id), update: true });
+    const specs = this.spectators.get(bt.id);
+    if (specs?.size) { const { aAcc, bAcc, wk, ...pub } = this.view(bt); for (const pid of specs) g.sendTo(pid, { type: 'spectate', battle: pub }); }
+  }
+
+  /** Abgabe im Wochenend-Modus (Montags-Tipp: {tip}, Wochenend-Portfolio: {pf}) */
+  wkEntry(p, data = {}) {
+    const bt = this.active(p.id);
+    if (!bt?.wkSlot) throw new Error('Du spielst gerade kein Montags-Tipp- oder Wochenend-Portfolio-Battle');
+    this.wk.submit(p, bt, data);
+    return this.view(bt, p.id);
+  }
 
   /** Vorlauf für den Hinweis aufs Saisonende: ein Tag, bei sehr kurzen Saisons höchstens ein Viertel davon */
   #seasonLead() {
@@ -236,7 +371,7 @@ export class Battles {
     const end = new Date(this.g.season.endsAt).toLocaleString('de-DE', { timeZone: this.g.cfg.timezone, dateStyle: 'short', timeStyle: 'short' });
     for (const id of [bt.a, bt.b]) {
       if (id === BOT_ID) continue;
-      this.g.notify(id, { kind: 'battle', title: 'Battle endet nach dem Saisonende', text: `Die Saison endet ${end}. Dein Battle läuft länger und wird beim Saisonwechsel ohne Wertung abgebrochen (keine Elo, keine XP)${bt.tournament ? '; im Turnier zählt der Stand beim Abbruch' : ''}.`, action: { tab: 'battles' } });
+      this.g.notify(id, { kind: 'battle', title: 'Battle endet nach dem Saisonende', text: `Die Saison endet ${end}. Dein Battle läuft länger${bt.clock === 'market' && this.#pauseOn ? ' (die Battle-Uhr ruht, solange nicht gehandelt werden kann)' : ''} und wird beim Saisonwechsel ohne Wertung abgebrochen (keine Elo, keine XP)${bt.tournament ? '; im Turnier zählt der Stand beim Abbruch' : ''}.`, action: { tab: 'battles' } });
     }
   }
 
@@ -245,13 +380,16 @@ export class Battles {
     const active = this.active(pid);
     const accId = active && active.mode !== 'classic' ? (active.a === pid ? active.aAcc : active.bAcc) : null;
     const q = this.queue.get(pid);
+    const win = this.wk.window();
     return {
-      active: active ? this.view(active) : null,
+      active: active ? this.view(active, pid) : null,
       account: accId && g.battleAccounts.get(accId) ? g.portfolio(g.battleAccounts.get(accId)) : null,
       invites: [...this.invites.values()].filter((i) => i.to === pid || i.from === pid),
       history: this.list.filter((x) => x.status !== 'running' && (x.a === pid || x.b === pid)).slice(0, 20).map(({ series, ...b }) => b),
       queue: q ? { ...q, waitingSec: Math.round((Date.now() - q.ts) / 1000) } : null,
       modes: BATTLE_MODES, durations: this.durations(), seasonEndsAt: g.season?.endsAt ?? null,
+      clockPause: this.#pauseOn, projEnds: this.projByDuration(),
+      wkWindow: win ? { key: win.key, lockAt: this.wk.wall(win.lockAt), tipAt: this.wk.wall(win.tipAt), pfEvalAt: this.wk.wall(win.pfEvalAt) } : null,
     };
   }
 
@@ -259,7 +397,7 @@ export class Battles {
   live() {
     return this.list.filter((b) => b.status === 'running').slice(0, 30).map((b) => {
       const v = this.view(b);
-      return { id: b.id, aName: b.aName, bName: b.bName, modeName: b.modeName, endsAt: b.endsAt, aReturn: v.aReturn, bReturn: v.bReturn, spectators: this.spectators.get(b.id)?.size ?? 0, tournament: b.tournament?.name ?? null };
+      return { id: b.id, aName: b.aName, bName: b.bName, modeName: b.modeName, endsAt: v.endsAt, paused: !!b.paused, resumeAt: b.resumeAt ?? null, wkKind: b.wkKind ?? null, aReturn: v.aReturn, bReturn: v.bReturn, spectators: this.spectators.get(b.id)?.size ?? 0, tournament: b.tournament?.name ?? null };
     });
   }
 
@@ -286,7 +424,7 @@ export class Battles {
     const g = this.g;
     let n = 0;
     for (const bt of this.list) {
-      if (bt.status !== 'running' || !Array.isArray(bt.rules?.symbols)) continue;
+      if (bt.status !== 'running' || !Array.isArray(bt.rules?.symbols) || bt.rules.allDay) continue;
       const list = bt.rules.symbols;
       const want = bt.picksN ?? 3;
       if (!list.includes(sym) && list.length >= want) continue;
@@ -311,7 +449,7 @@ export class Battles {
         if (id === BOT_ID) continue;
         const pl = g.players.get(id);
         if (pl && !pl.rival) g.notify(id, { kind: 'battle', title: repl ? `Battle: ${repl} rückt nach` : 'Battle: Auswahl geändert', text, action: { tab: 'battles' } });
-        g.sendTo(id, { type: 'battle', battle: this.view(bt) });
+        g.sendTo(id, { type: 'battle', battle: this.view(bt, id), update: true });
       }
       g.log('battle', `Battle ${bt.aName} vs. ${bt.bName}: ${sw.from ?? '–'} → ${repl ?? '–'} (${sw.reason})`);
     }
@@ -386,12 +524,16 @@ export class Battles {
     this.#matchmake();
     const every = g.clock.turbo ? 10_000 : 300_000;
     const warn = now >= (g.season?.endsAt ?? Infinity) - this.#seasonLead();
+    try { this.wk.tick(); } catch (e) { console.warn('[wochenende]', e.message); }
+    const open = this.#tradable(), pauseOn = this.#pauseOn;
     for (const bt of this.list) {
       if (bt.status !== 'running') continue;
+      this.#clockTick(bt, now, open, pauseOn);
       if (warn) this.#warnSeasonCut(bt);
       if (!bt.series) bt.series = [];
       const last = bt.series[bt.series.length - 1];
-      if (!last || now - last.t >= Math.max(every, (bt.endsAt - bt.startedAt) / 150)) {
+      const span = bt.clock === 'fixed' ? bt.endsAt - bt.startedAt : (bt.durationMin || 1) * 60_000;
+      if (!last || (!bt.paused && now - last.t >= Math.max(every, span / 150))) {
         const v = this.view(bt);
         bt.series.push({ t: now, a: +v.aReturn.toFixed(3), b: +v.bReturn.toFixed(3) });
         if (bt.series.length > 200) bt.series.shift();
@@ -401,15 +543,38 @@ export class Battles {
           for (const pid of specs) g.sendTo(pid, { type: 'spectate', battle: pub });
         }
       }
-      if (now >= bt.endsAt) this.#finish(bt);
+      if (bt.clock === 'fixed') {
+        if (this.wk.ready(bt)) this.#finish(bt);
+        else if (now > bt.endsAt + 3 * 86_400_000) this.annul(bt, 'Die Wertung am Handelstag kam nicht zustande');
+      } else if (now >= bt.endsAt) this.#finish(bt);
     }
     for (const [id, inv] of this.invites) if (now > inv.expiresAt) this.invites.delete(id);
+  }
+
+  /**
+   * Battle-Uhr eines Aktien-Battles: Ohne Handel verschiebt sich das Ende um die vergangene Zeit. Längere Lücken
+   * (Server aus) nach Kalender aufteilen. Wechsel zwischen laufend und pausiert wird den Spielern gemeldet.
+   */
+  #clockTick(bt, now, open, pauseOn) {
+    const dt = Math.max(0, now - (bt.lastTick ?? now));
+    bt.lastTick = now;
+    if (bt.clock !== 'market' || !pauseOn) { if (bt.paused) this.#setPaused(bt, false); return; }
+    let pausedDt = 0;
+    if (dt > 120_000) {
+      const off = now - this.g.clock.now();
+      try { pausedDt = Math.max(0, dt - activeBetween(this.g.clock, now - dt - off, now - off)); } catch { pausedDt = open ? 0 : dt; }
+    } else if (!open) pausedDt = dt;
+    if (pausedDt > 0) { bt.endsAt += pausedDt; bt.pausedMs = (bt.pausedMs ?? 0) + pausedDt; }
+    if (!open !== !!bt.paused) this.#setPaused(bt, !open);
   }
 
   #finish(bt) {
     const g = this.g;
     const v = this.view(bt);
     bt.aReturn = v.aReturn; bt.bReturn = v.bReturn; bt.status = 'done';
+    bt.endedAt = Date.now();
+    delete bt.proj;
+    if (bt.wkSlot) bt.wkResult = this.wk.view(bt);   // Abgaben und Kurse für den Verlauf
     this.#closeAccounts(bt);
     this.spectators.delete(bt.id);
     const a = g.players.get(bt.a);
@@ -438,7 +603,8 @@ export class Battles {
         if (pl.elo >= 1200) g.unlock(pl, 'elo_1200');
         g.markDirty(pl);
         g.sendTo(pl.id, { type: 'battleEnd', battle: bt });
-        g.notify(pl.id, { kind: 'battle', title: 'Battle beendet', text: `${bt.aName} ${bt.aReturn.toFixed(2)} % vs. ${bt.bName} ${bt.bReturn.toFixed(2)} % – ${bt.winner ? `Sieger: ${bt.winner}` : 'Unentschieden'}`, email: 'battle', action: { tab: 'battles' } });
+        const res = bt.wkKind === 'tip' ? `Ø Abweichung ${bt.aName} ${(-bt.aReturn).toFixed(2)} % vs. ${bt.bName} ${(-bt.bReturn).toFixed(2)} %` : `${bt.aName} ${bt.aReturn.toFixed(2)} % vs. ${bt.bName} ${bt.bReturn.toFixed(2)} %`;
+        g.notify(pl.id, { kind: 'battle', title: 'Battle beendet', text: `${res} – ${bt.winner ? `Sieger: ${bt.winner}` : 'Unentschieden'}`, email: 'battle', action: { tab: 'battles' } });
       }
     }
     g.log('battle', `Battle beendet (${bt.modeName}): ${bt.aName} (${bt.aReturn.toFixed(2)} %) vs. ${bt.bName} (${bt.bReturn.toFixed(2)} %) – ${bt.winner ? `Sieger: ${bt.winner}` : 'Unentschieden'}`);

@@ -358,6 +358,15 @@ ul.cal time { font-variant-numeric: tabular-nums; color: var(--muted); }
 .battle-card .vs { font-weight: 800; color: var(--gold); }
 .battle-card .ret { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .battle-card .me { border: 1px solid var(--accent); border-radius: 8px; padding: 6px; }
+/* Battle-Uhr und Wochenend-Modi (battlewk.js) */
+.bt-paused { display: inline-flex; align-items: center; gap: 4px; color: var(--gold); font-weight: 600; }
+.bt-empty { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; margin-top: 12px; font-size: 14px; }
+.bt-empty p { margin: 0; flex: 1 1 260px; }
+.bt-durhint { margin: -4px 0 10px; }
+.bt-durhint .icon { vertical-align: -2px; }
+#wkForm input[type="number"] { width: 7.5em; text-align: right; }
+.wk-pf input:not([type="number"]) { width: 8em; text-transform: uppercase; }
+.battle-card .ret small { font-size: 11px; font-weight: 400; }
 .invite { border-color: var(--gold); }
 
 /* Fortschritt */

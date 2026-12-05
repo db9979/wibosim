@@ -50,7 +50,7 @@ export const ACHIEVEMENTS = {
   // ---- Sonderereignisse (specialevents.js): Sonderturniere am Wochenende, Saisonfinale-Woche
   evt_special_play: { icon: 'ticket', title: 'Sonderschicht',    desc: 'Spiele in einem Sonderturnier mit (Nebenwerte, ohne Hebel oder Branchen-Duell)' },
   evt_special_win:  { icon: 'trophy', title: 'Sonderpokal',      desc: 'Gewinne ein Sonderturnier' },
-  evt_special_all:  { icon: 'crown',  title: 'Allrounder',       desc: 'Gewinne alle drei Arten von Sonderturnieren' },
+  evt_special_all:  { icon: 'crown',  title: 'Allrounder',       desc: 'Gewinne alle drei Wochenend-Arten (Krypto, Montags-Tipp, Wochenend-Portfolio) oder alle drei Sondermodi' },
   evt_final_podium: { icon: 'flag',   title: 'Endspurt',         desc: 'Platz 1 bis 3 in der Wertung der Saisonfinale-Woche' },
   evt_final_win:    { icon: 'medal-1', title: 'Finalsieger',     desc: 'Gewinne die Wertung der Saisonfinale-Woche' },
   // ---- Saisonziele (seasongoals.js)

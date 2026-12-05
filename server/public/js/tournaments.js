@@ -24,7 +24,7 @@ function bracketHtml(t) {
   if (!t.rounds.length) return '';
   return `<div class="bracket" role="list" aria-label="Turnierbaum">${t.rounds.map((r) => `<div class="round" role="listitem"><h4>${esc(r.name)}</h4>
     ${r.matches.map((m) => `<div class="match ${m.me ? 'me' : ''} ${m.status}">${side(m, 'a')}${side(m, 'b')}
-      ${m.status === 'running' ? `<div class="m-foot"><span class="small">noch <span class="cd" data-until="${m.endsAt ?? 0}">${countdown((m.endsAt ?? 0) - now())}</span></span><button type="button" class="btn ghost small" data-act="spectate" data-id="${esc(m.battleId)}">${S.spectate?.id === m.battleId ? 'Beobachtet' : 'Zuschauen'}</button></div>` : ''}
+      ${m.status === 'running' ? `<div class="m-foot"><span class="small">${m.paused ? `${icon('hourglass', { size: 14 })} pausiert${m.resumeAt ? ` bis ${when(m.resumeAt)}` : ''}` : `noch <span class="cd" data-until="${m.endsAt ?? 0}">${countdown((m.endsAt ?? 0) - now())}</span>`}</span><button type="button" class="btn ghost small" data-act="spectate" data-id="${esc(m.battleId)}">${S.spectate?.id === m.battleId ? 'Beobachtet' : 'Zuschauen'}</button></div>` : ''}
       ${m.note ? `<div class="note">${esc(m.note)}</div>` : ''}</div>`).join('')}</div>`).join('')}
     ${t.totalRounds > t.rounds.length ? Array.from({ length: t.totalRounds - t.rounds.length }, (_, i) => `<div class="round" role="listitem"><h4>${esc(roundTitle(t.rounds.length + i, t.totalRounds))}</h4><div class="match pending"><div class="pl"><span class="muted">offen</span></div></div></div>`).join('') : ''}</div>`;
 }

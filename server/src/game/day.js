@@ -114,6 +114,7 @@ function openMarket(g) {
   }
   setPhase(g, 'continuous');
   try { g.predict.onOpen(); } catch (e) { console.warn('[tipps]', e.message); }
+  try { g.bat.wk.onOpen(); } catch (e) { console.warn('[montags-tipp]', e.message); }   // Eröffnungskurse für den Montags-Tipp
   g.log('market', `Eröffnungsauktion beendet – fortlaufender Handel (${vol.toLocaleString('de-DE')} Stück in der Auktion)`);
 }
 

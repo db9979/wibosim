@@ -13,6 +13,7 @@ import { coachCardHtml } from './coach.js';
 import { tradeJournalCardHtml, initTradeJournal } from './tradejournal.js';
 import { onbBannerHtml } from './onboarding.js';
 import { protectBtnHtml, stopChipHtml, initProtect } from './protect.js';
+import { emptyDepotHint } from './battlewk.js';
 
 const ACCS = ['main', 'battle', 'fund'];
 // Gewähltes Depot (auch nach dem Neuladen). Ist es gerade nicht da (Battle/Fonds noch nicht geladen
@@ -203,6 +204,7 @@ function render() {
     ${p.kind === 'fund' ? `<p class="muted small">Clan-Fonds: NAV ${num(p.nav)} € je Anteil (${chg(p.returnPct)} seit Auflage) · ${num(p.totalUnits, 2)} Anteile im Umlauf. Nur Long-Positionen.</p>` : ''}
     ${warn.join('')}
     ${p.kind === 'main' ? onbBannerHtml() : ''}
+    ${depotAcc === 'battle' ? emptyDepotHint(p, S.battle ?? S.battles?.active) : ''}
     <div class="card dp-hero"><div class="body">
       <div class="dp-hero-main">
         <small class="dp-eq-l">Depotwert · ${ACC_LABEL[depotAcc]}</small>

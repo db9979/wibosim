@@ -347,7 +347,7 @@ export class Tournaments {
       const bt = g.bat.list.find((b) => b.id === m.battleId && b.status === 'running');
       if (!bt) return {};
       const v = g.bat.view(bt);
-      return { aReturn: v.aReturn, bReturn: v.bReturn, endsAt: bt.endsAt };
+      return { aReturn: v.aReturn, bReturn: v.bReturn, endsAt: v.endsAt, paused: !!bt.paused, resumeAt: bt.resumeAt ?? null, wkKind: bt.wkKind ?? null };
     };
     return {
       id: t.id, name: t.name, size: t.size, mode: t.mode, modeName: t.modeName, durationMin: t.durationMin, auto: !!t.auto, special: !!t.special, evt: t.evt ?? null,

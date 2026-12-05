@@ -71,7 +71,7 @@ const SET_CATS = [
   ['market', 'Markt & Handel', 'chart-up', ['Markt', 'Märkte', 'Zwischenkurse für die Anzeige', 'Gebühren & Orders', 'Leerverkauf & Margin', 'Steuern']],
   ['corp', 'Unternehmen', 'briefcase', ['Börsengänge', 'Spielerfirmen', 'Abspaltung & Fusion', 'Aktiensplit', 'Hauptversammlungen', 'Beteiligungen', 'Börsenrückzug']],
   ['politics', 'Politik & Wirtschaft', 'scales', ['Politik', 'Wirtschaft & Szenarien', 'Bevölkerung']],
-  ['players', 'Spieler & Gemeinschaft', 'users', ['Spieler & Saison', 'Analysen & Tippspiel', 'Clans & Fonds', 'Turniere']],
+  ['players', 'Spieler & Gemeinschaft', 'users', ['Spieler & Saison', 'Analysen & Tippspiel', 'Clans & Fonds', 'Battles', 'Turniere']],
   ['unlock', 'Freischaltungen', 'key', ['Freischaltungen']],
   ['rivals', 'Rivalen', 'swords', ['Rivalen']],
   ['safety', 'Aufsicht & Sicherheit', 'shield', ['Börsenaufsicht', 'Bot-Erkennung', 'KI-Agenten (MCP)', 'Mehrfachkonten']],

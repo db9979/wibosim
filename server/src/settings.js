@@ -122,6 +122,10 @@ const GAME_SCHEMA = {
   inviteOnly:      [process.env.INVITE_ONLY === 'true', { group: 'Spieler & Saison', label: 'Registrierung nur mit Einladung (Einladungscode ist Pflicht)' }],
   inviteDailyLimit:[num('INVITE_DAILY_LIMIT', 5), { group: 'Spieler & Saison', label: 'Einladungsmails je Spieler und Tag', unit: 'Mails', min: 0, max: 50 }],
   battleCash:      [num('BATTLE_CASH', 50_000), { group: 'Spieler & Saison', label: 'Startkapital Battle-Depot', unit: '€', min: 1000, max: 10_000_000 }],
+  // Battle-Uhr und Wochenend-Modi (battles.js, battleclock.js, battleweekend.js)
+  battlePauseClosed: [true, { group: 'Battles', label: 'Battle-Uhr hält an, solange nicht gehandelt werden kann (nachts, Wochenende ohne Wochenendhandel); Krypto-Battles laufen durchgehend' }],
+  battleWkLock:    ['20:00', { group: 'Battles', label: 'Montags-Tipp und Wochenend-Portfolio: Abgabeschluss am Vorabend des Handelstags', unit: 'Uhrzeit', pattern: /^\d{2}:\d{2}$/ }],
+  battleWkPfEval:  ['12:00', { group: 'Battles', label: 'Wochenend-Portfolio: Wertung am Handelstag um', unit: 'Uhrzeit', pattern: /^\d{2}:\d{2}$/ }],
   minTradesRanked: [5, { group: 'Spieler & Saison', label: 'Mindest-Trades für die Wertung', unit: 'Trades', min: 0, max: 1000 }],
   leagueSize:      [30, { group: 'Spieler & Saison', label: 'Spieler je Ligagruppe', unit: 'Spieler', min: 5, max: 200 }],
   motd:            ['Willkommen bei WiBoSim – viel Erfolg an der Börse!', { group: 'Spieler & Saison', label: 'Begrüßungstext', maxLen: 300 }],
@@ -133,7 +137,7 @@ const GAME_SCHEMA = {
   // Turniere
   tournamentWeekly:      [false, { group: 'Turniere', label: 'Wöchentliches Turnier automatisch anlegen' }],
   tournamentWeeklySize:  [8, { group: 'Turniere', label: 'Teilnehmer Wochenturnier (4, 8 oder 16)', unit: 'Spieler', min: 4, max: 16 }],
-  tournamentWeeklyMode:  ['arena', { group: 'Turniere', label: 'Battle-Modus Wochenturnier', enum: Object.fromEntries(Object.entries(BATTLE_MODES).map(([k, v]) => [k, v.name])) }],
+  tournamentWeeklyMode:  ['arena', { group: 'Turniere', label: 'Battle-Modus Wochenturnier', enum: Object.fromEntries(Object.entries(BATTLE_MODES).filter(([, v]) => !v.weekend).map(([k, v]) => [k, v.name])) }],
   tournamentWeeklyRoundMin: [240, { group: 'Turniere', label: 'Rundendauer Wochenturnier (nächste erlaubte Battle-Dauer)', unit: 'min', min: 5, max: 10_080 }],
   tournamentSignupHours: [24, { group: 'Turniere', label: 'Anmeldefrist Wochenturnier', unit: 'Std.', min: 0.1, max: 168 }],
   tournamentWinXp:       [300, { group: 'Turniere', label: 'XP für den Turniersieg (Finalist: die Hälfte)', unit: 'XP', min: 0, max: 10_000 }],
@@ -264,8 +268,9 @@ const GAME_SCHEMA = {
   // Werkstatt (kistyle.js): Ton, Länge und Stilwunsch je KI-Funktion, Rundungs-Toleranz der Zahlenprüfung (Präfix ki…)
   ...styleSchema(),
   // Sonderereignisse (specialevents.js): Sonderturniere am Wochenende, Saisonfinale-Woche, Abschnitt in der Zeitung
-  evtWeekendTour:     [true, { group: 'Turniere', label: 'Sonderturnier zum Wochenende automatisch anlegen (Nur Nebenwerte, Ohne Hebel, Branchen-Duell)' }],
-  evtWeekendType:     ['rotate', { group: 'Turniere', label: 'Art des Wochenend-Sonderturniers', enum: { rotate: 'im Wechsel', smallcaps: 'Nur Nebenwerte', nolever: 'Ohne Hebel', sectorduel: 'Branchen-Duell' } }],
+  evtWeekendTour:     [true, { group: 'Turniere', label: 'Sonderturnier zum Wochenende automatisch anlegen' }],
+  evtWeekendSet:      ['weekend', { group: 'Turniere', label: 'Wochenend-Sonderturnier: Arten im Wechsel', enum: { weekend: 'Wochenend-Modi (Krypto, Montags-Tipp, Wochenend-Portfolio)', classic: 'Sondermodi (Nur Nebenwerte, Ohne Hebel, Branchen-Duell)', all: 'alle sechs im Wechsel' } }],
+  evtWeekendType:     ['rotate', { group: 'Turniere', label: 'Art des Wochenend-Sonderturniers', enum: { rotate: 'im Wechsel (siehe oben)', crypto: 'Krypto', montip: 'Montags-Tipp', wkpf: 'Wochenend-Portfolio', smallcaps: 'Nur Nebenwerte', nolever: 'Ohne Hebel', sectorduel: 'Branchen-Duell' } }],
   evtWeekendSize:     [8, { group: 'Turniere', label: 'Teilnehmer Sonderturnier (4, 8 oder 16)', unit: 'Spieler', min: 4, max: 16 }],
   evtWeekendRoundMin: [240, { group: 'Turniere', label: 'Rundendauer Sonderturnier (nächste erlaubte Battle-Dauer)', unit: 'min', min: 5, max: 10_080 }],
   evtWeekendAnnounceHour: [12, { group: 'Turniere', label: 'Sonderturnier: Ankündigung freitags ab (Echtzeit; Anmeldeschluss Samstag zum Beginn des Wochenendhandels)', unit: 'Uhr', min: 0, max: 23 }],

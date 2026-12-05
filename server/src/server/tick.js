@@ -9,7 +9,7 @@ import { DisplayTicks } from '../displayticks.js';
 function battleFor(game, pid) {
   const bt = game.bat.active(pid);
   if (!bt) return null;
-  const { aAcc, bAcc, ...pub } = game.bat.view(bt);
+  const { aAcc, bAcc, ...pub } = game.bat.view(bt, pid);   // mit pid: eigene Wochenend-Abgabe
   return pub;
 }
 /** Depot-Nachricht eines Spielers (Hauptdepot, ggf. Battle-Depot und verwalteter Fonds) */
