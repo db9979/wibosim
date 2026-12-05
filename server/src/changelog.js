@@ -2,6 +2,14 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.76.0', date: '2026-12-05', title: 'Stabiler Lauf: Befunde aus dem Saison-Zeitraffer', items: [
+    { type: 'fix', text: 'Kursaussetzer bei WiboCoin und ETFs beendet: Volatilitätsunterbrechungen enden jetzt zuverlässig mit einer Auktion, auch über den Tageswechsel; bei Unterbrechungen kurz hintereinander wird der Korridor schrittweise weiter.' },
+    { type: 'besser', text: 'Viel weniger Schreiblast auf der SD-Karte (im Turbo etwa 66 → 5 MB je Minute): Kerzen in eigener Tabelle, der Spielstand wird gebündelt gespeichert. Die tägliche Sicherung läuft im Hintergrund und bremst den Takt nicht mehr.' },
+    { type: 'fix', text: 'Turniere: kein kampfloses Ausscheiden mehr durch parallele Battles – wer im Turnier ist, kann keine anderen Battles starten; Turnierspiele warten kurz auf beschäftigte Spieler. Keine Turniere ohne Sieger in der Ruhmeshalle.' },
+    { type: 'besser', text: 'Battles, die über das Saisonende laufen würden, werden vorher angekündigt (Hinweis, Nachricht, Hilfetext).' },
+    { type: 'fix', text: 'Turbo: Saison zählt in Handelstagen (Voreinstellung 20), Sonderturniere stapeln sich nicht mehr, der Abendhandel ist erreichbar, der Kalender springt nicht beim Ändern der Tageslänge.' },
+    { type: 'fix', text: 'Sauberes Beenden: Firmengeschichte, Porträt und Spielstand werden vor dem Schließen vollständig gespeichert.' },
+  ] },
   { version: '0.75.0', date: '2026-12-05', title: 'Meine Firma: eigene Aktiengesellschaft gründen', items: [
     { type: 'neu', text: 'Meine Firma: Ab Stufe 5 gründest du deine eigene Aktiengesellschaft in Wiborien – mit Steckbrief, Logo aus dem Logo-Pool, Firmengeschichte und Mitgründern aus Freunden oder Clan.' },
     { type: 'neu', text: 'Startup-Phase: Du führst die Firma Quartal für Quartal über Preis, Investitionen, Ausrichtung und Kredit und bringst sie nach zwei Quartalen mit Zahlen über einen echten Börsengang an die Börse – Mitspieler und Rivalen zeichnen, der Erlös geht in die Firmenkasse.' },
