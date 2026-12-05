@@ -222,6 +222,19 @@ export class Clock {
     return { day: isoDate(p.y, p.m, p.d), week: monday };
   }
 
+  /**
+   * Spieltakt außerhalb des Handels (ms). Im Turbo höchstens ein Fünftel des Abendfensters (bzw. der Vorbörse): bei
+   * kurzen Turbo-Tagen dauert der Abendhandel nur wenige Sekunden – mit dem festen Takt von 10 s fiel er sonst aus.
+   */
+  closedTickMs() {
+    const c = this.cfg();
+    const closed = Number(c.tickClosedMs) || 10_000;
+    if (!this.turbo) return closed;
+    const eve = c.eveningTrading ? Math.min(0.4, Math.max(0, c.turboEvening ?? 0)) : 0;
+    const win = eve > 0 ? c.dayMs * eve : Math.min(15_000, c.dayMs * 0.05);   // ohne Abendhandel: Vorbörse
+    return Math.max(Number(c.tickMs) || 1000, Math.min(closed, win / 5));
+  }
+
   /** Anteil eines Handelstags, den ein Tick ausmacht (für Volatilität/Drift) */
   dayFraction(ms) {
     const c = this.cfg();

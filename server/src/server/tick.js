@@ -141,7 +141,7 @@ export function createNet({ game, hub }) {
     sysTick.sum += dt;
     if (metrics.ticks > 3) sysTick.max = Math.max(sysTick.max, dt);   // ohne die ersten Takte (Anlauf)
     const open = ['opening', 'continuous', 'closing'].includes(game.market.phase);
-    if (!stopped) timer = setTimeout(loop, open ? settings.game.tickMs : settings.game.tickClosedMs);
+    if (!stopped) timer = setTimeout(loop, open ? settings.game.tickMs : game.clock.closedTickMs());
   }
   function start() { loop(); }
 

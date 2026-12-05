@@ -83,3 +83,15 @@ test('Turbo-Kalender: Neustart übernimmt Anker; Tageslänge ändern und Moduswe
   c4.restore({ ...c2.snapshot(), turbo: false });
   assert.equal(c4.localDay().day, 'T7');
 });
+
+test('Turbo: Takt bei geschlossener Börse höchstens ein Fünftel des Abendfensters (Abendhandel erreichbar)', () => {
+  const conf = { ...cfg, timeMode: 'turbo', dayMs: 60_000, tickMs: 1000, tickClosedMs: 10_000, eveningTrading: true, turboEvening: 0.15 };
+  const c = new Clock(() => conf, () => 0);
+  assert.equal(c.closedTickMs(), 1800, '1-Minuten-Tag: Abend 9 s → Takt 1,8 s (vorher 10 s, Abend verpasst)');
+  conf.dayMs = 15 * 60_000;
+  assert.equal(c.closedTickMs(), 10_000, '15-Minuten-Tag: Abend 135 s → eingestellte 10 s reichen');
+  conf.dayMs = 60_000; conf.eveningTrading = false;
+  assert.equal(c.closedTickMs(), 1000, 'ohne Abendhandel: Vorbörse (3 s) → mindestens der normale Takt');
+  conf.timeMode = 'hybrid';
+  assert.equal(c.closedTickMs(), 10_000, 'Echtzeit unverändert');
+});
