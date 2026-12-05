@@ -98,6 +98,8 @@ export class Game {
     this.maintenance = null;
     /** Sprachmodell (llmhub.js): Warteschlange, Sicherung, Budgets. Ohne Modell liefert jede Anfrage null → Vorlage */
     this.llm = new LlmHub(() => settings.news, () => Date.now());
+    this.llm.purpose('rivalen', { label: 'Rivalen (Lagebild, Notizen)', perHour: () => settings.game.rivalsLlmPerHour ?? 60 });
+    this.llm.purpose('bevoelkerung', { label: 'Bevölkerung (Gesetzesreaktionen)', perHour: () => settings.game.popLlmPerHour ?? 20 });
     this.#load();
   }
 
