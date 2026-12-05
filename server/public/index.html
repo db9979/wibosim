@@ -7,10 +7,18 @@
   <title>WiBoSim – Wirtschafts- & Börsensimulation</title>
   <script src="js/theme-init.js"></script>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="pwa.css"><!-- Team App -->
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="manifest" href="manifest.json">
+  <!-- Team App: als App auf dem Home-Bildschirm (iOS/Android), Service Worker und Push: js/pwa.js -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="WiBoSim">
+  <meta name="application-name" content="WiBoSim">
   <script type="module" src="app.js"></script>
+  <script type="module" src="js/pwa.js"></script>
 </head>
 <body data-view="markt">
 <a class="skip" href="#main">Zum Inhalt springen</a>

@@ -9,6 +9,7 @@ import { icon } from './icons.js';
 import { art } from './art.js';
 import { burstFrom } from './celebrate.js';
 import { openSettings } from './account.js';
+import { pushDeviceHtml } from './pwa.js';   // Team App
 import { NOTIF_CATS, NOTIF_CHANNELS, INTERVIEW_SCOPES, RELATED_HINT, normPrefs, defaultPrefs, route, inQuiet } from './notifycore.js';
 
 /** Arten mit eigenem Live-Hinweis (Feierkarte, Battle-Toast): die Posteingangs-Meldung zeigt dann keinen zweiten Toast */
@@ -46,7 +47,6 @@ export function showNotice(item, ch) {
 
 // ---------------------------------------------------------------- Einstellungsseite
 const tabyOn = () => !!store.get('taby', null)?.paired;
-const pushState = () => (!('Notification' in window) ? 'none' : Notification.permission === 'granted' && store.get('browserNotify', false) ? 'on' : Notification.permission === 'denied' ? 'denied' : 'off');
 
 function cellHtml(cat, ch, v) {
   if (!cat.ch.includes(ch.k)) return `<span class="np-cell np-na" role="cell"><span aria-hidden="true">–</span><span class="sr">${esc(ch.label)}: nicht verfügbar</span></span>`;
@@ -57,16 +57,13 @@ function cellHtml(cat, ch, v) {
 
 function pageHtml(pr) {
   const chans = NOTIF_CHANNELS.filter((c) => c.k !== 'taby' || tabyOn());
-  const ps = pushState();
   const q = pr.quiet;
   const quietNow = inQuiet({ ...q, on: true }, Date.now(), devTz());
   return `<div class="np">
     <div class="np-head">${art('bell', { cls: 'np-art' })}<div><h2>Benachrichtigungen</h2>
       <p class="muted small">Wähle je Thema, ob und auf welchem Weg du Hinweise bekommst. Orders, Margin, Börsenaufsicht und Nachrichten der Spielleitung kommen immer an.</p></div></div>
     <ul class="np-legend" aria-label="Wege">${chans.map((c) => `<li>${icon(CH_IC[c.k], { size: 15 })}<span><b>${esc(c.label)}</b> <span class="muted">${esc(c.hint)}</span></span></li>`).join('')}</ul>
-    ${ps === 'on' ? '' : `<p class="np-note">${icon('phone', { size: 15 })}<span>${ps === 'none' ? 'Dieser Browser kann keine Push-Benachrichtigungen anzeigen – die Einstellung gilt für deine anderen Geräte.'
-      : ps === 'denied' ? 'Push ist in diesem Browser blockiert. Du kannst es in den Website-Einstellungen des Browsers wieder erlauben.'
-        : 'Push ist auf diesem Gerät noch aus.'}</span>${ps === 'off' ? '<button type="button" class="btn ghost small" data-npact="push">Push erlauben</button>' : ''}</p>`}
+    ${pushDeviceHtml() /* Team App: Abschnitt „Auf diesem Gerät“ (Web Push, pwa.js) ersetzt den alten Push-Hinweis */}
     <div class="np-grid" role="table" aria-label="Hinweise je Thema und Weg" style="--np-n:${chans.length}">
       <div class="np-row np-th" role="row"><span role="columnheader">Thema</span>${chans.map((c) => `<span role="columnheader" class="np-chh">${icon(CH_IC[c.k], { size: 14 })}<span>${esc(c.label)}</span></span>`).join('')}</div>
       ${NOTIF_CATS.map((cat) => `<div class="np-row" role="row">

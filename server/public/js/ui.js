@@ -266,6 +266,7 @@ export function browserNotify(title, body) {
   try {
     if (!('Notification' in window) || Notification.permission !== 'granted' || document.documentElement.dataset.testInst) return;   // Test-Instanz: kein Push
     if (localStorage.getItem('wibo.browserNotify') !== 'true' || !document.hidden) return;
+    if (localStorage.getItem('wibo.webpush') === 'true') return;   // Team App: Web Push aktiv – der Server pusht selbst (sonst doppelt)
     new Notification(title, { body, tag: 'wibosim', icon: '/favicon.svg' });
   } catch { /* egal */ }
 }

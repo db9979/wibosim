@@ -325,6 +325,10 @@ const GAME_SCHEMA = {
   styLlm:             [true, { group: 'KI-Funktionen', label: 'Firmengeschichte: vom Sprachmodell schreiben lassen (sonst abwechslungsreiche Vorlage aus Bausteinen)' }],
   styPerHour:         [num('STY_PER_HOUR', 12), { group: 'KI-Funktionen', label: 'Firmengeschichte: höchstens so viele Anfragen ans Sprachmodell', unit: 'je Std.', min: 0, max: 200 }],
   styEverySec:        [60, { group: 'KI-Funktionen', label: 'Firmengeschichte: im Hintergrund höchstens eine bestehende Firma je … nachschreiben', unit: 's', min: 10, max: 3600 }],
+  // Team App: Web Push aufs Gerät (webpush.js, Präfix push…)
+  pushEnabled:        [process.env.WEB_PUSH !== 'off', { group: 'Push-Benachrichtigungen', label: 'Web Push: Spieler können Benachrichtigungen aufs Gerät bekommen, auch wenn WiBoSim geschlossen ist (nur über HTTPS)' }],
+  pushPerHour:        [num('PUSH_PER_HOUR', 12), { group: 'Push-Benachrichtigungen', label: 'Höchstens so viele Pushes je Spieler (weitere Meldungen nur im Posteingang)', unit: 'je Std.', min: 0, max: 120 }],
+  pushSubject:        ['', { group: 'Push-Benachrichtigungen', label: 'Kontakt für die Push-Dienste (VAPID „subject“): https-Adresse des Servers oder mailto:-Adresse; leer = „Adresse des Spiels“ (E-Mail), falls https', maxLen: 200, pattern: /^$|^(mailto:|https:\/\/)\S+$/ }],
 };
 
 const NEWS_SCHEMA = {

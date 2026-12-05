@@ -25,6 +25,7 @@ export class Social {
     const ch = routeFor(this.g, p, n);   // zentrale Prüfung der Benachrichtigungs-Einstellungen (notifyprefs.js)
     if (!anyChannel(ch)) return false;
     const item = { id: uid(4), ts: Date.now(), kind: n.kind ?? 'info', title: cleanText(n.title, 120), text: cleanText(n.text, 500), action: n.action ?? null, read: false };
+    if (ch.push) { try { this.g.webPush?.notice(p, item, ch)?.catch?.(() => {}); } catch (e) { console.warn('[push]', e.message); } }   // Team App: Web Push (webpush.js) – Weg „push“ aus den Einstellungen
     if (!ch.inbox) { this.g.sendTo(pid, { type: 'notice', item, ch }); return true; }   // nur Hinweis, nicht im Posteingang
     p.inbox ??= [];
     p.inbox.unshift(item);

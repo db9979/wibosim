@@ -76,7 +76,7 @@ const SET_CATS = [
   ['news', 'Nachrichten & KI', 'news', ['Nachrichten', 'KI-Auswertung', 'KI-Funktionen']],
   ['energy', 'Energiedaten', 'bolt', ['Energiedaten']],
   ['mail', 'E-Mail', 'mail', ['E-Mail']],
-  ['upkeep', 'Datenpflege & Betrieb', 'archive', ['Datenpflege', 'Sicherung außer Haus', 'Ausfall-Meldungen', 'Netz', 'Update-Fenster']],
+  ['upkeep', 'Datenpflege & Betrieb', 'archive', ['Datenpflege', 'Sicherung außer Haus', 'Ausfall-Meldungen', 'Netz', 'Update-Fenster', 'Push-Benachrichtigungen' /* Team App */]],
   ['privacy', 'Datenschutz & Statistik', 'lock', ['Datenschutz & Statistik', 'Umfrage am Saisonende']],
 ];
 

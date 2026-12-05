@@ -4,6 +4,7 @@
 import express from 'express';
 import { staticZip } from '../staticzip.js';
 import { badKeys } from '../server/security.js';
+import { pwaStatic } from '../webpush.js';   // Team App
 
 /** Express-App mit allem, was vor den Routen kommt */
 export function createApp({ metrics, PUBLIC }) {
@@ -23,6 +24,7 @@ export function createApp({ metrics, PUBLIC }) {
   app.use((req, res, next) => (req.path === '/api/bugreport' && req.method === 'POST' ? jsonBug : jsonSmall)(req, res, next));
   app.use('/api', (req, res, next) => (badKeys(req.body) ? res.status(400).json({ error: 'Ungültige Anfrage' }) : next()));
   // Kein langes Zwischenspeichern: nach einem Update sollen alle Clients sofort die neuen Dateien bekommen (ETag spart die Übertragung)
+  app.use(pwaStatic(PUBLIC));   // Team App: /sw.js (Service-Worker-Allowed, no-cache) und /manifest.json – vor staticZip
   app.use(staticZip(PUBLIC));   // Brotli/gzip, einmal gepackt und zwischengespeichert (Team Netz, staticzip.js)
   app.use(express.static(PUBLIC, { maxAge: 0, setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') }));
   return app;

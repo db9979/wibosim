@@ -1,4 +1,4 @@
-# Betrieb: Updates im Update-Fenster, Test-Instanz, Sicherung außer Haus, Speicherwarnungen, Wiederherstellungsprobe, Ausfall-Meldungen, Mehrfachkonten, Smoketest, Lasttest
+# Betrieb: Updates im Update-Fenster, WiBoSim als App und Push, Test-Instanz, Sicherung außer Haus, Speicherwarnungen, Wiederherstellungsprobe, Ausfall-Meldungen, Mehrfachkonten, Smoketest, Lasttest
 
 ## Sicherung außer Haus (NAS oder USB-Stick)
 
@@ -274,6 +274,57 @@ kommt noch nach der alten Regel (sofort); ab dann gilt das Fenster. Einmal von H
   `docker image prune`, alte Sicherungen löschen. Danach versucht es der nächste Lauf erneut.
 - **… alles hängt?** `docker compose logs --tail 200`, `cat autoupdate.log`, notfalls `touch .autoupdate-pause` und
   von Hand `./scripts/rollback.sh`.
+
+## WiBoSim als App und Push-Benachrichtigungen
+
+Spieler können WiBoSim auf iPhone, iPad, Android und am Computer als App auf den Home-Bildschirm legen und bekommen
+echte Push-Benachrichtigungen, auch wenn die App zu ist (`server/src/webpush.js`, `server/public/sw.js`,
+`server/public/js/pwa.js`). Es gibt keine neue Abhängigkeit: Verschlüsselung (RFC 8291) und Anmeldung beim Push-Dienst
+(VAPID, RFC 8292) macht der Server mit `node:crypto`.
+
+**Was auf dem Pi nötig ist**
+
+- **HTTPS ist Pflicht.** Service Worker und Push gibt es nur über HTTPS, und das Zertifikat muss das Gerät als gültig
+  ansehen. Caddy (`docker compose --profile https up -d`) liefert HTTPS. Mit `tls internal` (Caddyfile) stammt das
+  Zertifikat von Caddys eigener Stelle: deren Stammzertifikat (`/data/caddy/pki/authorities/local/root.crt` im Volume
+  `caddy-data`) muss auf jedem Gerät installiert **und** vertraut sein (iPhone: Profil installieren, dann Einstellungen →
+  Allgemein → Info → Zertifikatsvertrauenseinstellungen → „Volles Vertrauen“). Ohne das meldet der Browser keinen
+  Service Worker an und der Abschnitt „Auf diesem Gerät“ zeigt „nicht unterstützt“. Einfacher für viele Spieler: ein
+  öffentlicher Name mit echtem Zertifikat (Caddy holt es selbst, wenn der Name auf den Pi zeigt).
+- **Ausgehend** muss der Pi die Push-Dienste erreichen: `web.push.apple.com` (bzw. `*.push.apple.com`),
+  `fcm.googleapis.com`, `updates.push.services.mozilla.com`, `*.notify.windows.com` (alle über Port 443). Andere Ziele
+  nimmt der Server nicht an (Schutz davor, dass ein Abo auf Rechner im Heimnetz zeigt).
+- **Adresse des Spiels:** Unter Admin → Einstellungen → E-Mail „Adresse des Spiels“ die https-Adresse eintragen (oder
+  unter „Push-Benachrichtigungen“ den Kontakt). Sie geht als VAPID-Kontakt (`sub`) an Apple, Google usw. Steht dort
+  `https://localhost`, lehnen manche Dienste ab. Keine private E-Mail-Adresse nötig.
+- **Schlüssel:** Beim ersten Start legt der Server `vapid.json` im Datenverzeichnis an (`/data/vapid.json`, nur für den
+  Server-Benutzer lesbar). Er gehört nicht ins Repository. Die täglichen Sicherungen enthalten nur die Datenbank – die
+  Datei daher **einmal von Hand sichern** (sie ändert sich nie): `docker cp wibosim:/data/vapid.json ~/wibosim-vapid.json`.
+  Geht sie verloren, entsteht ein neues Schlüsselpaar und alle Spieler müssen Push neu einschalten (die Abos in der
+  Datenbank werden ungültig und beim ersten Versuch entfernt). Alternativ die Schlüssel in `.env` setzen:
+  `VAPID_PUBLIC_KEY=…` und `VAPID_PRIVATE_KEY=…` (base64url, Rohschlüssel; die Umgebung hat Vorrang vor der Datei).
+- **Einstellungen** (Admin → Einstellungen → Datenpflege & Betrieb → Push-Benachrichtigungen): an/aus
+  (`WEB_PUSH=off` schaltet die Vorgabe ab), höchstens N Pushes je Spieler und Stunde (Standard 12, `PUSH_PER_HOUR`),
+  Kontakt (`VAPID_SUBJECT`). Die Test-Instanz pusht nie.
+- **Admin → Protokoll & Sicherungen → Push-Benachrichtigungen:** Zahl der Abos, gesendete und fehlgeschlagene Pushes
+  seit dem Start, letzter Fehler, „Test-Push an mich“ (vorher auf dem eigenen Gerät Push einschalten).
+
+**Wann gepusht wird:** Nur Meldungen, die der Spieler in Einstellungen → Benachrichtigungen in der Spalte „Push“
+eingeschaltet hat; Ruhezeiten gelten. Hat der Spieler WiBoSim gerade sichtbar offen (irgendein Gerät, Tab im
+Vordergrund – das meldet der Client ohnehin für den Delta-Takt), kommt kein Push, der Hinweis erscheint im Spiel.
+Antwortet der Push-Dienst mit 404 oder 410, ist das Abo abgelaufen und wird entfernt.
+
+**Service Worker und Updates:** Der Service Worker (`/sw.js`, `Cache-Control: no-cache`, `Service-Worker-Allowed: /`)
+speichert bewusst keine App-Dateien – nur eine kleine Offline-Seite und das Symbol. Nach einem Update holt der Browser
+alles wie bisher frisch vom Server; eine neue `sw.js` übernimmt sofort (skipWaiting, clients.claim).
+
+**Was tun, wenn …**
+
+- **… im Abschnitt „Auf diesem Gerät“ „nicht unterstützt“ steht?** Meist kein gültiges HTTPS (siehe oben) oder ein alter
+  Browser. Auf dem iPhone: nur als Home-Bildschirm-App und ab iOS 16.4.
+- **… der Test-Push nicht ankommt?** Admin-Karte „Letzter Fehler“ ansehen. Antwort 403: Kontakt/Schlüssel prüfen;
+  keine Verbindung: Pi erreicht den Push-Dienst nicht (Firewall, DNS). Auf dem Gerät: Mitteilungen für WiBoSim erlaubt?
+  Fokus/Nicht stören aus?
 
 ## Test-Instanz auf dem Pi
 

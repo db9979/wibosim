@@ -13,6 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { checkPw } from './auth.js';
+import { pushPolicyLi } from './webpush.js';   // Team App: Absatz zu Push-Benachrichtigungen
 
 /** Betreiber-Angabe: Komma (wie im Admin beschrieben) oder Zeilenumbruch trennt die Zeilen */
 export function operatorLines(v) {
@@ -256,6 +257,7 @@ ${sec('2. Was gespeichert wird', `<ul class="dat-list">
   <li><b>Inhalte von dir:</b> Kommentare, Analysen, private Nachrichten an andere Spieler, Fehlerberichte (auf Wunsch mit Bildschirmfoto).</li>
   <li><b>Sicherheit:</b> gekürzte, gesalzene Hashes deiner letzten IP-Adressen (die Adresse selbst wird nicht gespeichert); für die Erkennung von Mehrfachkonten und Bots ebenfalls nur Hashes von Verbindungs- und Gerätemerkmalen. Sitzungen werden als Hash des Anmelde-Tokens gespeichert.</li>
   <li><b>Im Browser</b> (Local Storage, keine Cookies): dein Anmelde-Token und Anzeige-Einstellungen. Löschen kannst du sie jederzeit durch Abmelden bzw. in den Browser-Einstellungen.</li>
+  ${pushPolicyLi(g) /* Team App */}
   </ul>`)}
 ${sec('3. Nutzungsstatistik', `<p>${g.datStats === false ? 'Die Nutzungsstatistik ist derzeit <b>abgeschaltet</b>.' : 'Damit die Spielleitung sieht, welche Teile des Spiels genutzt werden, zählt der Server <b>anonym je Tag</b>: geöffnete Ansichten und Reiter, genutzte Funktionen, Anzahl aktiver Spieler, Sitzungsdauer in groben Klassen und den Gerätetyp (Handy oder Desktop). Gespeichert werden nur Tageszähler – nie, wer etwas getan hat. Für den Einstiegs-Trichter (Registrierung → erste Order → wiedergekommen → Einstieg abgeschlossen) trägt dein Konto ein kleines Merkfeld, damit jeder Schritt nur einmal zählt.'} Tageszähler werden nach ${days(g.datStatsKeepDays)} gelöscht.</p>`)}
 ${sec('4. Umfrage am Saisonende', `<p>Freiwillig und höchstens einmal je Saison. Deine Antworten werden <b>ohne Bezug zu deinem Konto</b> gespeichert (nur Saison und Monat). Damit niemand doppelt teilnimmt, wird getrennt davon ein Hash aus Konto und Saison abgelegt, der sich nicht mit den Antworten verbinden lässt. E-Mail-Adressen, Links und Telefonnummern in Freitexten werden automatisch unkenntlich gemacht. Antworten werden nach ${days(g.datSurveyKeepDays)} gelöscht.</p>`)}
