@@ -1,6 +1,7 @@
 // Taby-Anbindung ohne Oberfläche: MCP-Client über die lokale Brücke (taby-bridge.py), Texte für Erinnerungen und
 // das Börsentagebuch, Dubletten-Gedächtnis, Drosselung und Zuordnung der Animationen. Kein DOM – auch in Node testbar.
 import { num, int, eur, pct } from './util.js';
+import { isPctAlert, alertLabel, fmtPct } from './pctalertcore.js';
 
 export const DEFAULT_URL = 'http://127.0.0.1:43128';
 export const PROTOCOL = '2025-06-18';
@@ -294,6 +295,14 @@ export function shortWhen(ts, tz = null) {
 const px = (x) => `${num(x)} €`;
 export function alertReminder(m) {
   const up = m.dir === 'above';
+  // Prozent-Alarm: Marke in Prozent nennen („±8 % seit Kauf“, „Tagesbewegung über 5 %“), nicht den errechneten Euro-Kurs
+  if (isPctAlert(m) && Number.isFinite(Number(m.pct))) {
+    const label = alertLabel({ mode: m.mode, pct: Number(m.pct), dir: m.pdir ?? 'both' });
+    const mv = Number.isFinite(Number(m.move)) ? `${m.move >= 0 ? '+' : '−'}${fmtPct(Math.round(Math.abs(m.move) * 10) / 10)} %` : null;
+    const what = m.mode === 'day' ? (mv ? `${mv} heute` : 'Tagesbewegung') : (mv ? `${mv} seit Kauf` : 'seit Kauf');
+    return { id: `alert:${m.symbol}:${m.mode}:${m.pct}:${m.dir}`, title: `WiBoSim: ${m.symbol} ${what} – jetzt ${px(m.price)}`,
+      text: `Kursalarm ausgelöst (${label}): ${m.symbol} steht ${what} (aktuell ${px(m.price)}).${m.note ? ` Notiz: ${String(m.note).slice(0, 120)}` : ''}` };
+  }
   return { id: `alert:${m.symbol}:${m.target}:${m.dir}`, title: `WiBoSim: ${m.symbol} ${up ? '≥' : '≤'} ${px(m.target)} – jetzt ${px(m.price)}`,
     text: `Kursalarm ausgelöst: ${m.symbol} ist ${up ? 'über' : 'unter'} ${px(m.target)} ${up ? 'gestiegen' : 'gefallen'} (aktuell ${px(m.price)}).${m.note ? ` Notiz: ${String(m.note).slice(0, 120)}` : ''}` };
 }

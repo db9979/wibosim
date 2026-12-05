@@ -1114,7 +1114,7 @@ function ticketHtml() {
       <div class="trig-tools" id="trigTools" role="group" aria-label="Auslöser in Prozent zum Kurs" hidden>
         <label for="oTrigPct" id="oTrigPctLbl">Abstand zum Kurs</label>
         <span class="trig-pct"><input id="oTrigPct" type="text" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" autocomplete="off" aria-describedby="oTrigPctHint"><span aria-hidden="true">%</span></span>
-        ${[2, 5, 10, 15, 20].map((n) => `<button type="button" class="btn ghost small" data-trigpct="${n}">${n} %</button>`).join('')}
+        <span class="trig-btns">${[2, 5, 10, 15, 20].map((n) => `<button type="button" class="btn ghost small" data-trigpct="${n}" aria-label="${n} Prozent">${n}&#8239;%</button>`).join('')}</span>
         <small class="muted" id="oTrigPctHint"></small>
       </div>
       <div class="lim-tools" id="limTools" role="group" aria-label="Limit schnell setzen">
@@ -1792,7 +1792,7 @@ export function initTrade(nav) {
   }
   typeOptions();
   chart = new CandleChart($('#chart'));
-  $('#chartNote')?.insertAdjacentHTML('beforebegin', '<button type="button" class="btn ghost small trd-marks-btn" id="trdMarksBtn" data-act="trdMarks" aria-pressed="true" title="Eigene Käufe und Verkäufe sowie aktive Stops, Limits und Take-Profit im Chart zeigen" hidden>Meine Trades</button>');
+  $('#chartNote')?.insertAdjacentHTML('beforebegin', '<button type="button" class="btn ghost small trd-marks-btn" id="trdMarksBtn" data-act="trdMarks" aria-pressed="true" title="Eigene Käufe und Verkäufe sowie aktive Stops, Limits und Take-Profit im Chart zeigen" aria-label="Meine Trades" hidden><span class="tm-long">Meine </span>Trades</button>');
   on('fill', (m) => { if (m.symbol === myTr.sym) { clearTimeout(trTimer); trTimer = setTimeout(() => loadMyTrades(m.symbol), 800); } });
   drawChart();
   loadChart();

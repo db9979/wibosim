@@ -35,3 +35,22 @@ export function storyLines(text, measure, maxW, maxLines) {
   return out.map((l) => fit(l, measure, maxW));
 }
 const fit = (l, measure, maxW) => { let t = l; while (t.length > 1 && measure(t) > maxW) t = `${t.slice(0, -2)}…`; return t; };
+
+/**
+ * Saisonziele für die Teilen-Karte: Kopfzeile und je Ziel eine kurze Zeile mit erreicht/nicht erreicht.
+ * goals = review.goals vom Server ({final, hits, list[{title, state: ok|open|failed}]}); null, wenn keine Ziele gewählt.
+ * Zwischenstand (laufende Saison): „auf Kurs“ / „offen“ / „nicht erreicht“.
+ * @returns {null | {head: string, lines: {title: string, status: string, tone: 'ok'|'bad'|'open'}[]}}
+ */
+export function goalShareLines(goals, max = 3) {
+  const list = Array.isArray(goals?.list) ? goals.list.filter((x) => x?.title) : [];
+  if (!list.length) return null;
+  const fin = !!goals.final;
+  const hits = list.filter((x) => x.state === 'ok').length;
+  const lines = list.slice(0, max).map((x) => {
+    const tone = x.state === 'ok' ? 'ok' : x.state === 'failed' || fin ? 'bad' : 'open';
+    const status = x.state === 'ok' ? (fin ? 'erreicht' : 'auf Kurs') : tone === 'bad' ? 'nicht erreicht' : 'offen';
+    return { title: String(x.title), status, tone };
+  });
+  return { head: fin ? `Saisonziele: ${hits} von ${list.length} erreicht` : 'Saisonziele · Zwischenstand', lines };
+}

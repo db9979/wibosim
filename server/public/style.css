@@ -4335,3 +4335,29 @@ ul.pop-evs { list-style: none; padding-left: 0; }
 .nav-pop .nav-art { width: 20px; height: 20px; flex: none; opacity: .85; }
 .nav-pop .nav-art .art-sh { display: none; }
 .nav-pop .nav-art * { animation-play-state: paused !important; }
+
+
+/* ---------- Feinschliff 2: Schloss an gesperrten Bereichen (Navigation, „Mehr“-Kacheln) */
+.nav-lock { display: inline-flex; align-items: center; gap: 3px; margin-left: 5px; color: var(--muted); opacity: .85; vertical-align: -1px; }
+.nav-lock .ico { width: 12px; height: 12px; }
+.more-item .nav-lock.nav-lock-tile { position: absolute; top: 10px; right: 10px; margin: 0; padding: 2px 8px 2px 6px; border-radius: 999px; font-size: 11.5px; font-weight: 600; line-height: 1.4;
+  color: var(--muted); background: color-mix(in srgb, var(--panel2) 85%, transparent); border: 1px solid var(--line); opacity: 1; z-index: 1; }
+.more-item .nav-lock.nav-lock-tile b { font-size: inherit; font-weight: 600; }
+.more-item .nav-lock.nav-lock-tile .ico { width: 13px; height: 13px; }
+.more-item:has(> .nav-count) .nav-lock.nav-lock-tile { top: 36px; }
+
+
+/* ---------- Feinschliff 2: Prozent-Schnellwahl für den Auslöser einzeilig, „Meine Trades“ platzsparend */
+.trig-tools { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; row-gap: 6px; align-items: center; }
+.trig-tools > label { grid-column: 1; flex-basis: auto; min-width: 0; }
+.trig-tools .trig-pct { grid-column: 2; justify-self: end; }
+.trig-tools .trig-pct input { width: 4.8em; }
+.trig-tools .trig-btns { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
+.trig-tools .trig-btns .btn { white-space: nowrap; padding: 4px 2px; min-width: 0; font-variant-numeric: tabular-nums; }
+.trig-tools > small { grid-column: 1 / -1; }
+@media (max-width: 760px) {
+  /* Handy: „Meine Trades“ teilt sich die Zeile mit Tagesveränderung, Hoch und Tief statt eine eigene Zeile zu belegen */
+  .chart-bar .chart-stats { flex: 1 1 calc(100% - 96px); min-width: 0; order: 3; }
+  .chart-bar .trd-marks-btn { order: 4; flex: none; margin-left: 0; align-self: center; }
+  .chart-bar .trd-marks-btn .tm-long { display: none; }
+}

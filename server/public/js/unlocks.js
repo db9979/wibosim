@@ -18,11 +18,12 @@ export const UNL_FREE = [
  * Freischaltbare Funktionen in empfohlener Reihenfolge.
  * level/trades/days: Vorgaben (Admin-Einstellung unl<Id>Lvl / …Trades / …Days), onb: Aufgabe des geführten Einstiegs,
  * die ebenfalls freischaltet. help/term: wohin „Mehr erfahren“ führt. views: Bereiche, in denen ein Hinweis erscheint.
+ * navLock: der Bereich ist ohne die Funktion komplett gesperrt (nur Zuschauen) – Schloss in Navigation und „Mehr“-Kacheln.
  */
 export const UNL_FEATURES = [
   { id: 'etf', title: 'ETFs (Indexfonds)', icon: 'pie', level: 2, trades: 1, days: 0, onb: 'spread', help: 'etf',
     text: 'Mit einem ETF kaufst du einen ganzen Index oder eine Branche in einer einzigen Order – breit gestreut, mit kleinen laufenden Kosten.' },
-  { id: 'battles', title: 'Battles und Turniere', icon: 'swords', level: 2, trades: 1, days: 0, help: 'schnellBattle', views: ['battles'],
+  { id: 'battles', title: 'Battles und Turniere', icon: 'swords', level: 2, trades: 1, days: 0, help: 'schnellBattle', views: ['battles'], navLock: true,
     text: 'Duelle gegen andere Spieler oder den Index-Bot mit eigenem Battle-Depot – wer in der Zeit mehr Rendite macht, gewinnt Elo und Erfahrung.' },
   { id: 'bond', title: 'Anleihen', icon: 'bank', level: 2, trades: 3, days: 1, term: 'Kupon',
     text: 'Staatsanleihen zahlen einen festen Kupon. Ihr Kurs schwankt mit dem Leitzins – steigen die Zinsen, fallen die Kurse.' },
@@ -30,7 +31,7 @@ export const UNL_FEATURES = [
     text: 'Orders, die mitlaufen oder sich gegenseitig aufheben: Gewinne sichern, Verluste begrenzen, ohne ständig hinzusehen.' },
   { id: 'commodity', title: 'Rohstoffe, Devisen und Krypto', icon: 'flame', level: 3, trades: 5, days: 2, term: 'Kryptowährung',
     text: 'Öl, Gas, Gold, Dollar und WiboCoin schwanken stärker als die meisten Aktien und reagieren auf Weltlage, Energie und Stimmung.' },
-  { id: 'clans', title: 'Clans und Fonds', icon: 'clan', level: 3, trades: 5, days: 2, help: 'clans', views: ['clans'],
+  { id: 'clans', title: 'Clans und Fonds', icon: 'clan', level: 3, trades: 5, days: 2, help: 'clans', views: ['clans'], navLock: true,
     text: 'Gemeinsam anlegen: einen Clan gründen oder beitreten, Wochenziele erfüllen und Geld in den Clan-Fonds einzahlen.' },
   { id: 'short', title: 'Leerverkauf und Margin', icon: 'bear', level: 4, trades: 10, days: 3, term: 'Leerverkauf',
     text: 'Auf fallende Kurse setzen: geliehene Aktien verkaufen und später günstiger zurückkaufen. Das bindet Sicherheiten (Margin), kostet Leihzins und kann zum Margin Call führen.' },
@@ -106,3 +107,18 @@ export function unlKindFeature(kind) {
 
 /** Ordertypen, die erst mit „advorders“ frei sind (Stop-Loss, Limit und Market sind immer frei) */
 export const UNL_ADV_TYPES = new Set(['stoplimit', 'takeprofit', 'trailing']);
+
+/**
+ * Bereiche mit Schloss in der Navigation: {view: {id, text}} für komplett gesperrte Bereiche (navLock), sonst leer.
+ * st = Stand vom Server (profile.unl); Bestandsspieler und alle mit „alles frei“ (st.on = false) bekommen nie ein Schloss.
+ */
+export function unlNavLocks(st) {
+  const out = {};
+  if (!st?.on) return out;
+  for (const x of st.features ?? []) {
+    const f = UNL_BY_ID[x.id];
+    if (!f?.navLock || x.open || !x.req) continue;
+    for (const v of f.views ?? []) out[v] = { id: f.id, text: `ab Stufe ${x.req.level}` };
+  }
+  return out;
+}

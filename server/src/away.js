@@ -3,7 +3,9 @@
 // eigenen Werten, beschlossene Gesetze, Rangveränderung, neue Nachrichten/Einladungen und verpasste Zeitungsausgaben.
 //
 // Sparsam: Beim Verlassen (letzte Verbindung geschlossen) merkt sich das Modul einmal Depotwert, Rang und gehaltene
-// Werte (p.awaySnap). Nichts läuft im Takt. Ausgelöste Stopps und mit Handelsschluss verfallene Tagesorders werden
+// Werte (p.awaySnap). Nichts läuft im Takt. Damit ein Absturz (ohne Abschied) nichts verliert, merkt mark() etwa alle
+// 10 Minuten für verbundene Spieler einen Zwischenstand (p.awayLive); beim Start wird er zum Abschied.
+// Ausgelöste Stopps und mit Handelsschluss verfallene Tagesorders werden
 // nirgends gespeichert – sie kommen als Live-Hinweis (condTriggered); solange ein Spieler weg ist, zählt das Modul
 // diese Hinweise mit (Hülle um g.sendTo, nur ein Typvergleich je Nachricht).
 // Alles andere kommt aus vorhandenen Daten: Journal (Ausführungen, Dividenden), Posteingang (abgelaufene Orders),
@@ -82,6 +84,43 @@ export class Away {
       if (m?.type === 'condTriggered') { try { this.#observe(pid, m); } catch { /* egal */ } }
       return send(pid, m);
     };
+    this.#recover();
+  }
+
+  /** Ausgangswerte eines Spielers (für Abschied und Zwischenstand) */
+  #snap(p, now) {
+    const rk = this.g.prog?.rankOf?.(p.id);
+    return {
+      ts: now, season: this.g.season?.n ?? 1, eq: r2(this.g.equity(p)), rank: rk?.rank ?? null, of: rk?.of ?? null,
+      pos: Object.entries(p.positions ?? {}).filter(([, x]) => x?.qty).map(([s]) => s).slice(0, 60),
+    };
+  }
+
+  /**
+   * Zwischenstand für verbundene Spieler (selten, etwa alle 10 Minuten aus game.js): Stürzt der Server ab oder wird er
+   * beendet, ohne dass ein Abschied gemerkt wurde, dient dieser Stand beim nächsten Start als Abschied.
+   * @returns {number} Anzahl gemerkter Spieler
+   */
+  mark(now = Date.now()) {
+    const g = this.g;
+    if (this.cfg.expAway === false || !g.isOnline) return 0;
+    let n = 0;
+    for (const p of g.players.values()) {
+      if (p.rival || p.banned || !g.isOnline(p.id)) continue;
+      try { p.awayLive = this.#snap(p, now); g.markDirty(p); n++; } catch { /* nächster Durchlauf */ }
+    }
+    return n;
+  }
+
+  /** Start: Wer beim letzten gespeicherten Stand verbunden war und keinen Abschied hat, bekommt ihn aus dem Zwischenstand */
+  #recover() {
+    for (const p of this.g.players?.values?.() ?? []) {
+      if (!p.awayLive) continue;
+      const live = p.awayLive;
+      delete p.awayLive;
+      if (!p.awaySnap && !p.rival && live.ts > 0) p.awaySnap = { ...live, ev: { stops: [], stopN: 0, expired: 0 }, restored: true };
+      this.g.markDirty(p);
+    }
   }
 
   get cfg() { return settings.game; }
@@ -92,12 +131,8 @@ export class Away {
     const g = this.g;
     const p = g.players.get(pid);
     if (!p || p.rival || p.banned || this.cfg.expAway === false) return null;
-    const rk = g.prog?.rankOf?.(p.id);
-    p.awaySnap = {
-      ts: now, season: g.season?.n ?? 1, eq: r2(g.equity(p)), rank: rk?.rank ?? null, of: rk?.of ?? null,
-      pos: Object.entries(p.positions ?? {}).filter(([, x]) => x?.qty).map(([s]) => s).slice(0, 60),
-      ev: { stops: [], stopN: 0, expired: 0 },
-    };
+    p.awaySnap = { ...this.#snap(p, now), ev: { stops: [], stopN: 0, expired: 0 } };
+    delete p.awayLive;   // Abschied gemerkt: Zwischenstand nicht mehr nötig
     g.markDirty(p);
     return p.awaySnap;
   }

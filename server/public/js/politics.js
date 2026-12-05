@@ -15,6 +15,7 @@ import { sectorIcon, sectorHue } from './sectoricons.js';
 import { debateHtml, declarationHtml, pledgesHtml } from './stage.js';
 import { noticeOk } from './notifyprefs.js';
 import { renderPopVoice, renderAsk, initPopVoice, kiTag as popKi } from './popvoice.js';
+import { unlTabLockHtml } from './unlockui.js';
 
 const MACRO = { gdp: 'BIP-Wachstum', inflation: 'Inflation', unemployment: 'Arbeitslosigkeit', rate: 'Zins' };
 const AXIS = { staat: 'Staat & Soziales', markt: 'Markt & Wirtschaft', oeko: 'Ökologie', sozial: 'Soziales', wirtschaft: 'Wirtschaft' };
@@ -121,7 +122,7 @@ function skeleton() {
         ${card(gl('Länderkammer'), 'plChamber')}`,
   }[tab];
   el.innerHTML = `<div class="page">
-    <div class="tabs pol-tabs" role="tablist" aria-label="Politik">${Object.entries(TABS).map(([k, v]) => `<button type="button" role="tab" data-act="polSub" data-tab="${k}" aria-selected="${k === tab}">${esc(v)}</button>`).join('')}</div>
+    <div class="tabs pol-tabs" role="tablist" aria-label="Politik">${Object.entries(TABS).map(([k, v]) => `<button type="button" role="tab" data-act="polSub" data-tab="${k}" aria-selected="${k === tab}">${esc(v)}${k === 'vorlagen' ? unlTabLockHtml('politics') : ''}</button>`).join('')}</div>
     <div class="pol-body" role="tabpanel" aria-label="${esc(TABS[tab])}">${body}</div></div>`;
 }
 

@@ -11,7 +11,7 @@ import { art } from './art.js';
 import { burstFrom } from './celebrate.js';
 import { chOk } from './notifyprefs.js';
 import { CARD_HELP } from './helptext.js';
-import { UNL_FEATURES, UNL_FREE, UNL_BY_ID, UNL_ADV_TYPES, UNL_ONB_TITLE, unlReqText, unlMissText, unlKindFeature } from './unlocks.js';
+import { UNL_FEATURES, UNL_FREE, UNL_BY_ID, UNL_ADV_TYPES, UNL_ONB_TITLE, unlReqText, unlMissText, unlKindFeature, unlNavLocks } from './unlocks.js';
 
 let go = () => {};
 
@@ -182,6 +182,37 @@ function paintViewBar() {
   bar.hidden = false;
 }
 
+// ================================================================ Schloss in Navigation und „Mehr“-Kacheln
+/** Schloss-Markierung für einen Bereich (rein, testbar): Inhalt und Tooltip; Kacheln zeigen „ab Stufe X“ sichtbar */
+export function navLockHtml(lk, tile = false) {
+  const tip = `Noch gesperrt – ${lk.text}. Zuschauen geht schon.`;
+  return { tip, html: `${icon('lock', { size: tile ? 13 : 12 })}${tile ? `<b>${esc(lk.text)}</b>` : ''}<span class="sr">, noch gesperrt – ${esc(lk.text)}, Zuschauen geht</span>` };
+}
+/** Schloss an einem Unterreiter, der ganz an einer gesperrten Funktion hängt (z. B. Politik → Vorlagen); leer, wenn frei */
+export function unlTabLockHtml(id) {
+  const lk = unlLock(id);
+  if (!lk) return '';
+  const { tip, html } = navLockHtml({ id, text: `ab Stufe ${lk.req.level}` });
+  return `<span class="nav-lock" title="${esc(tip)}">${html}</span>`;
+}
+const NAV_SEL = '#mainnav > button[data-view], #v-mehr .more-item[data-view]';
+function paintNavLocks() {
+  const locks = unlNavLocks(unlState());
+  for (const b of document.querySelectorAll(NAV_SEL)) {
+    const lk = locks[b.dataset.view];
+    let el = b.querySelector(':scope > .nav-lock');
+    if (!lk) {
+      if (el) { el.remove(); if (b.dataset.lockTip === b.title) b.removeAttribute('title'); delete b.dataset.lockTip; }
+      continue;
+    }
+    const tile = b.classList.contains('more-item');
+    const { tip, html } = navLockHtml(lk, tile);
+    if (!el) { el = document.createElement('span'); el.className = `nav-lock${tile ? ' nav-lock-tile' : ''}`; b.append(el); }
+    if (el.dataset.k !== lk.text) { el.innerHTML = html; el.dataset.k = lk.text; }
+    if (b.title !== tip) { b.title = tip; b.dataset.lockTip = tip; }
+  }
+}
+
 // ================================================================ Start
 export function initUnlocks(nav) {
   go = nav;
@@ -200,6 +231,10 @@ export function initUnlocks(nav) {
       'gold', { title: `Neu freigeschaltet: ${fs.map((f) => f.short ?? f.title).join(', ')}`, html: true, art: 'key', ms: 9000 });
     if (el) burstFrom(el, 'sparks', { n: 22 });
   });
-  sub('profile', () => { paintViewBar(); unlTicket(); });
+  sub('profile', () => { paintViewBar(); unlTicket(); paintNavLocks(); });
+  // „Mehr“-Kacheln werden neu aufgebaut (app.js) – Schloss danach wieder setzen
+  const more = document.getElementById('v-mehr');
+  if (more) new MutationObserver(() => paintNavLocks()).observe(more, { childList: true });
+  paintNavLocks();
   new MutationObserver(() => paintViewBar()).observe(document.body, { attributes: true, attributeFilter: ['data-view'] });
 }

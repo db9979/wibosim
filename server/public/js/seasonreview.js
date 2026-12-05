@@ -13,7 +13,7 @@ import { logo } from './logos.js';
 import { paint, lineChart } from './charts.js';
 import { achMedal, burstFrom, celebrate } from './celebrate.js';
 import { dayLbl, dayHover } from './days.js';
-import { storyLines } from './sharetext.js';
+import { storyLines, goalShareLines } from './sharetext.js';
 import { goalsReviewHtml } from './exp.js';
 import { mountSurvey } from './survey.js';
 
@@ -207,9 +207,11 @@ export function drawShareCard(r, canvas = document.createElement('canvas')) {
     c.fillStyle = col.muted; c.font = font(500, 32); c.fillText(`von ${r.of}`, W - pad, 262); c.textAlign = 'left';
   }
   // Erzähltext (gekürzt) – dafür werden Diagramm und Titelliste etwas kleiner
-  const story = r.story?.text ? storyLines(r.story.text, (t) => { c.font = font(500, 30); return c.measureText(t).width; }, W - 2 * pad - 96, 4) : [];
+  // Saisonziele (je Ziel eine Zeile) – mit Zielen werden Erzähltext und Diagramm etwas knapper
+  const goals = goalShareLines(r.goals);
+  const story = r.story?.text ? storyLines(r.story.text, (t) => { c.font = font(500, 30); return c.measureText(t).width; }, W - 2 * pad - 96, goals ? 3 : 4) : [];
   // Diagramm
-  const cx = pad, cy = 520, cw = W - 2 * pad, ch = story.length ? 230 : 300;
+  const cx = pad, cy = 520, cw = W - 2 * pad, ch = story.length ? (goals ? 190 : 230) : (goals ? 240 : 300);
   roundRect(c, cx, cy, cw, ch, 28); c.fillStyle = col.panel2; c.globalAlpha = 0.75; c.fill(); c.globalAlpha = 1;
   const s = r.series ?? [];
   const e0 = s[0]?.e || r.startCash, i0 = s.find((x) => x.i)?.i;
@@ -239,8 +241,21 @@ export function drawShareCard(r, canvas = document.createElement('canvas')) {
     if (r.story.by === 'ki') { c.textAlign = 'right'; c.fillStyle = col.muted; c.font = font(700, 18); c.fillText('KI', W - pad - 22, y + bh - 16); c.textAlign = 'left'; }
     y += bh + 22;
   }
+  if (goals) {
+    const lh = 40, gh = 26 + 34 + goals.lines.length * lh + 14;
+    roundRect(c, pad, y, W - 2 * pad, gh, 28); c.fillStyle = col.panel2; c.globalAlpha = 0.75; c.fill(); c.globalAlpha = 1;
+    c.fillStyle = col.gold; c.font = font(700, 26); c.fillText(goals.head.toUpperCase(), pad + 32, y + 50);
+    goals.lines.forEach((l, i) => {
+      const ly = y + 60 + (i + 1) * lh - 8;
+      const tc = l.tone === 'ok' ? col.up : l.tone === 'bad' ? col.down : col.muted;
+      c.fillStyle = tc; c.beginPath(); c.arc(pad + 42, ly - 9, 9, 0, 7); c.fill();
+      c.font = font(700, 24); c.textAlign = 'right'; const sw = c.measureText(l.status).width; c.fillText(l.status, W - pad - 32, ly); c.textAlign = 'left';
+      c.fillStyle = col.text; c.font = font(600, 28); c.fillText(clip(c, l.title, W - 2 * pad - 110 - sw), pad + 66, ly);
+    });
+    y += gh + 22;
+  }
   // Titel (so viele, wie über den Kennzahlen Platz haben)
-  for (const t of r.titles.slice(0, story.length ? Math.max(0, Math.min(3, Math.floor((H - 170 - y) / 108))) : 3)) {
+  for (const t of r.titles.slice(0, story.length || goals ? Math.max(0, Math.min(3, Math.floor((H - 170 - y) / 108))) : 3)) {
     roundRect(c, pad, y, W - 2 * pad, 96, 30); c.fillStyle = col.gold; c.globalAlpha = 0.13; c.fill(); c.globalAlpha = 1;
     c.fillStyle = col.gold; c.font = font(800, 34); c.fillText(t.title, pad + 32, y + 44);
     c.fillStyle = col.muted; c.font = font(500, 23); c.fillText(clip(c, t.text, W - 2 * pad - 64), pad + 32, y + 78);

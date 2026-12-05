@@ -120,7 +120,7 @@ export class AfterHours {
     const where = g.afterHours() && !s.allDay ? ' (Abendkurs)' : '';
     const msg = pctAlertText(a, s, hit, { short: (pos?.qty ?? 0) < 0 });
     g.notify(p.id, { kind: 'alert', title: msg.title + where, text: `${msg.text}${a.note ? ` Deine Notiz: ${a.note}` : ''}`, action: { symbol: s.symbol } });
-    g.sendTo(p.id, { type: 'alert', symbol: s.symbol, price: s.last, target: hit.target, dir: hit.dir, mode: a.mode, pct: a.pct, move: Math.round(hit.move * 100) / 100, ...(a.note ? { note: a.note } : {}) });
+    g.sendTo(p.id, { type: 'alert', symbol: s.symbol, price: s.last, target: hit.target, dir: hit.dir, mode: a.mode, pct: a.pct, ...(a.dir ? { pdir: a.dir } : {}), move: Math.round(hit.move * 100) / 100, ...(a.note ? { note: a.note } : {}) });
     p.alertHits = [...(p.alertHits ?? []).filter((x) => x.day === g.day), { id: a.mode === 'day' ? `${a.id}-${g.day}` : a.id, symbol: s.symbol, price: s.last, target: hit.target, dir: hit.dir, day: g.day, text: msg.text }].slice(-10);
     if (a.mode === 'day') { a.firedDay = g.day; g.markDirty(p); }
     return true;

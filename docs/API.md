@@ -638,7 +638,9 @@ stammen aus dem Spiel. Alle Aktionen nur angemeldet, über WebSocket oder `POST 
 ## Erlebnis: Während du weg warst, Leserbriefe, Saisonziele
 
 - „Während du weg warst“ (`away.js`): Beim Schließen der letzten Verbindung merkt sich der Server Depotwert, Rang und gehaltene
-  Werte. Client → Server nach der Anmeldung: `away` → `{away: null | {since, at, hours, depot {before, now, diff, pct} | {seasonChanged, now},
+  Werte. Damit ein Absturz nichts verliert, schreibt der Server etwa alle 300 Takte für verbundene Spieler einen Zwischenstand
+  (Spielerfeld `awayLive`); fehlt beim Start ein Abschied, wird er daraus rekonstruiert (`awaySnap.restored = true`).
+  Client → Server nach der Anmeldung: `away` → `{away: null | {since, at, hours, depot {before, now, diff, pct} | {seasonChanged, now},
   rank {before, now, of}, orders {filled, buys, sells, realized, list[], stops, stopList[], expired}, dividends {n, sum},
   corp[{id, symbol, kind, title, ts, s}], laws[{title, ts}], social {dms, inbox, invites}, papers[{id, nr, day, headline}],
   line {text, by: ki|vorlage}, empty}}` (nur nach mindestens `expAwayHours` Abwesenheit). `awayAck` bestätigt (danach `null`).
@@ -655,3 +657,26 @@ stammen aus dem Spiel. Alle Aktionen nur angemeldet, über WebSocket oder `POST 
   Abzeichen `goal_first`, `goal_double`, `goal_five`; „Mein Tag“: `target.act = 'seasonGoals'`.
 - Einstellungen (Bereich `game`): `expAway`, `expAwayHours`, `expLetters`, `expLetterMax`, `expLettersPerIssue`, `expGoals`,
   `expGoalsPickDays`, `expGoalsMax`, `expGoalXp`; KI-Funktionen: `expAwayLlm`, `expLettersLlm`, `expLlmPerHour`.
+
+## Stufen, Kursalarme in Prozent und weitere Befehle
+
+- Stufen (`unlocks.js`, Tabelle `public/js/unlocks.js`): `unlView` → `{unl}`; `unlOptOut {confirm: true}` → `{unl}` (alles sofort frei,
+  nicht umkehrbar). `profile.unl = {on, all, legacy, optOut, allOpen, level, xp, levelXp, nextXp, trades, days,
+  features[{id, req {level, trades, days, onb}, open, at, miss {level?, trades?, days?}}], next}`. Gesperrte Befehle antworten mit
+  einer deutschen Fehlermeldung („… wird ab Stufe X freigeschaltet …“). Server → Client: `unlock {ids[], unl}`.
+  Navigation: Bereiche mit `navLock` (Battles, Clans) tragen ein Schloss „ab Stufe X“, solange die Funktion gesperrt ist.
+- Aufgaben (`quests`): Einträge können `feat` tragen (benötigte Funktion). Gestufte Spieler bekommen keine Aufgaben gesperrter
+  Funktionen; vergebene ohne Fortschritt werden einmal je Tag durch freie ersetzt, begonnene bleiben gültig. `text` ist bei
+  gestuften Spielern ggf. die vereinfachte Fassung (z. B. Stopp-Aufgabe nur mit Stop-Loss).
+- Kursalarme: `alertAdd {symbol, price?, note?, mode?: price|cost|day, pct?, dir?: above|below|both}` – `cost` = ±`pct` % gegenüber dem
+  Einstand (nur mit Position, einmalig), `day` = Tagesbewegung über `pct` % (höchstens einmal je Handelstag), `pct` 0,5–50.
+  `alertEdit {id, price?, note?, pct?, dir?}` → `{alerts[]}`. Server → Client: `alert {symbol, price, target, dir, mode?, pct?, pdir?, move?, note?}`
+  (`pdir` = Richtung der Marke, `move` = Bewegung in %).
+- Kurschart: `myTrades {symbol}` → `{trades}` – eigene Käufe und Verkäufe des Werts in der laufenden Saison („Meine Trades“).
+- Einstieg und Journal: `onbSkip` → `{onb}`; `tradeJournal` → `{tradeJournal}`.
+- Indizes und Kalender: `indexDetail {id}` → `{index}`; `dayDates` → `{days}` (Handelstag → Datum).
+- Hebelprodukte: `derivs {symbol}` → `{derivs}`; `derivQuote {id}` → `{deriv}`; `derivOrder {id, side, qty, account?, limit?, ack?, clientId?}` → `{order}`.
+- Direktnachrichten: `dmList` → `{dms}`; `dmThread {with}` → `{thread}`; `dmSend {to, text}` → `{…, dms}`;
+  `dmAct {with, op: read|unread|star|unstar|archive|unarchive|delete}`, `dmBlock {with}`, `dmUnblock {with}`,
+  `dmPolicy {policy: all|friends|none}` → `{dms}`; `dmReport {id, reason?}`.
+- Posteingang: `inboxAct {ids[], op: read|unread|star|unstar|archive|unarchive|delete}` → `{inbox {items, unread}, n}`.

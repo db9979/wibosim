@@ -7,7 +7,7 @@ export const TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant'];
 export const QUESTS = {
   daily: [
     { id: 'd_trade3',  kind: 'trade',     n: 3, xp: 30, text: 'Führe 3 Trades aus' },
-    { id: 'd_stop',    kind: 'stop',      n: 1, xp: 30, text: 'Sichere eine Position mit Stop-Loss, Trailing-Stop oder OCO ab' },
+    { id: 'd_stop',    kind: 'stop',      n: 1, xp: 30, text: 'Sichere eine Position mit Stop-Loss, Trailing-Stop oder OCO ab', alt: { feat: 'advorders', text: 'Sichere eine Position mit einem Stop-Loss ab' } },
     { id: 'd_vote',    kind: 'vote',      n: 1, xp: 25, text: 'Stimme im Parlament ab' },
     { id: 'd_maker',   kind: 'makerfill', n: 1, xp: 35, text: 'Lass eine Limit-Order im Buch ausführen (Maker)' },
     { id: 'd_company', kind: 'company',   n: 2, xp: 20, text: 'Sieh dir 2 Unternehmensprofile an' },
@@ -20,8 +20,8 @@ export const QUESTS = {
   weekly: [
     { id: 'w_trade25', kind: 'trade',        n: 25, xp: 120, text: 'Führe 25 Trades aus' },
     { id: 'w_sectors', kind: 'hold_sectors', n: 4,  xp: 100, text: 'Halte gleichzeitig Aktien aus 4 Sektoren', state: true },
-    { id: 'w_battle',  kind: 'battle_play',  n: 2,  xp: 100, text: 'Spiele 2 Battles' },
-    { id: 'w_win',     kind: 'battle_win',   n: 1,  xp: 120, text: 'Gewinne ein Battle' },
+    { id: 'w_battle',  kind: 'battle_play',  n: 2,  xp: 100, text: 'Spiele 2 Battles', feat: 'battles' },
+    { id: 'w_win',     kind: 'battle_win',   n: 1,  xp: 120, text: 'Gewinne ein Battle', feat: 'battles' },
     { id: 'w_div',     kind: 'dividend',     n: 1,  xp: 80,  text: 'Kassiere eine Dividende' },
     { id: 'w_return',  kind: 'week_return',  n: 1,  xp: 150, text: 'Erziele +1 % Wochenrendite im Hauptdepot', state: true },
     { id: 'w_vote',    kind: 'vote',         n: 3,  xp: 90,  text: 'Stimme bei 3 Vorlagen ab' },
@@ -30,6 +30,33 @@ export const QUESTS = {
   ],
 };
 const QUEST_BY_ID = Object.fromEntries([...QUESTS.daily, ...QUESTS.weekly].map((q) => [q.id, q]));
+// feat: Aufgabe braucht eine freischaltbare Funktion (unlocks.js) – gestufte Spieler bekommen sie erst, wenn sie frei ist.
+// alt: Text für gestufte Spieler, solange die genannte Funktion noch gesperrt ist (die Aufgabe selbst bleibt machbar).
+
+/**
+ * Aufgaben an die Freischaltungen anpassen (rein, testbar).
+ * - pool: für eine neue Auswahl nur Aufgaben ohne gesperrte Funktion
+ * - fair(): bereits vergebene Aufgaben einer gesperrten Funktion ohne Fortschritt durch eine freie ersetzen
+ *   (gleiche Liste, nicht doppelt, deterministisch); begonnene oder erledigte Aufgaben bleiben gültig.
+ * @param {(feat: string) => boolean} locked
+ */
+export function questPool(list, locked) { return list.filter((q) => !q.feat || !locked(q.feat)); }
+export function questFair(entries, list, locked, seed = '') {
+  let changed = false;
+  const have = new Set(entries.map((e) => e.id));
+  const free = pick(questPool(list, locked).filter((q) => !have.has(q.id)), list.length, `${seed}|fair`);
+  for (const e of entries) {
+    const def = QUEST_BY_ID[e.id];
+    if (!def?.feat || e.done || e.progress > 0 || !locked(def.feat)) continue;
+    const nx = free.shift();
+    if (!nx) break;
+    e.id = nx.id; e.progress = 0; e.done = false;
+    changed = true;
+  }
+  return changed;
+}
+/** Anzeigetext einer Aufgabe (gestufte Spieler: ohne noch gesperrte Orderarten) */
+export const questText = (def, locked) => (def.alt && locked(def.alt.feat) ? def.alt.text : def.text);
 
 export const levelOf = (xp) => Math.floor(Math.sqrt(Math.max(0, xp) / 100)) + 1;
 export const xpForLevel = (lvl) => (lvl - 1) ** 2 * 100;
@@ -75,17 +102,31 @@ export class Progress {
     return { tier, group };
   }
 
+  /** Funktion für gestufte Spieler noch gesperrt? (Bestandsspieler ohne p.unl: nie – hier wird kein Stand angelegt) */
+  #locker(p) {
+    const st = p.unl;
+    if (!st || st.all || p.rival || !this.g.unl) return () => false;
+    return (feat) => { try { return !!this.g.unl.lockOf(p, feat); } catch { return false; } };
+  }
+
   #rotate(p) {
     const { day, week } = this.g.clock.localDay();
     const q = (p.quests ??= { day: null, week: null, daily: [], weekly: [] });
+    const gated = !!p.unl && !p.unl.all;
+    const locked = gated ? this.#locker(p) : null;
     if (q.day !== day) {
       q.day = day;
-      q.daily = pick(QUESTS.daily, 3, `${day}|${p.id}`).map((x) => ({ id: x.id, progress: 0, done: false }));
+      q.daily = pick(locked ? questPool(QUESTS.daily, locked) : QUESTS.daily, 3, `${day}|${p.id}`).map((x) => ({ id: x.id, progress: 0, done: false }));
     }
     if (q.week !== week) {
       q.week = week;
-      q.weekly = pick(QUESTS.weekly, 3, `${week}|${p.id}`).map((x) => ({ id: x.id, progress: 0, done: false }));
+      q.weekly = pick(locked ? questPool(QUESTS.weekly, locked) : QUESTS.weekly, 3, `${week}|${p.id}`).map((x) => ({ id: x.id, progress: 0, done: false }));
       p.weekStartEquity = this.g.equity(p);
+    }
+    // einmal je Tag (und direkt nach der Registrierung): vergebene Aufgaben gesperrter Funktionen fair ersetzen
+    if (gated && q.fair !== q.day) {
+      q.fair = q.day;
+      if (questFair(q.daily, QUESTS.daily, locked, `${q.day}|${p.id}`) | questFair(q.weekly, QUESTS.weekly, locked, `${q.week}|${p.id}`)) this.g.markDirty(p);
     }
   }
 
@@ -105,8 +146,9 @@ export class Progress {
     const def = QUEST_BY_ID[entry.id];
     entry.done = true;
     this.addXp(p, def.xp);
-    this.g.sendTo(p.id, { type: 'quest', quest: { ...def, ...entry } });
-    this.g.notify(p.id, { kind: 'quest', title: 'Aufgabe erledigt', text: `${def.text} (+${def.xp} XP)`, action: { tab: 'quests' } });
+    const text = questText(def, this.#locker(p));
+    this.g.sendTo(p.id, { type: 'quest', quest: { ...def, alt: undefined, text, ...entry } });
+    this.g.notify(p.id, { kind: 'quest', title: 'Aufgabe erledigt', text: `${text} (+${def.xp} XP)`, action: { tab: 'quests' } });
   }
 
   /** Ereignis zählt für passende Aufgaben */
@@ -141,7 +183,8 @@ export class Progress {
 
   quests(p) {
     this.#rotate(p);
-    const map = (list) => list.map((e) => ({ ...QUEST_BY_ID[e.id], ...e }));
+    const locked = p.unl && !p.unl.all ? this.#locker(p) : () => false;
+    const map = (list) => list.map((e) => { const def = QUEST_BY_ID[e.id]; const { alt, ...rest } = def; return { ...rest, text: questText(def, locked), ...e }; });
     const lvl = levelOf(p.xp ?? 0);
     return {
       daily: map(p.quests.daily), weekly: map(p.quests.weekly), day: p.quests.day, week: p.quests.week,

@@ -724,6 +724,7 @@ export class Game {
     if (this.tickCount % 10 === 0) this.#periodic();
     if (this.tickCount % 5 === 0) this.prog.refresh();
     if (this.tickCount % 30 === 0) this.reg.cleanup();
+    if (this.tickCount % 300 === 0) this.exp?.away?.mark();   // „Während du weg warst“: Zwischenstand gegen Absturz (away.js)
     this.holdings.flush();
     if (this.market.phase === 'closed' && now >= this.season.endsAt) this.endSeason();
     this.flush();
