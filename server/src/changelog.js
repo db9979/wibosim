@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.72.0', date: '2026-12-05', title: '375 neue Firmenlogos', items: [
+    { type: 'neu', text: 'Der Logo-Pool hat jetzt 32 statt 7 Bildmarken je Branche (insgesamt 480) – mehr Vielfalt für neue Börsenwerte und später für eigene Firmen. Alle Marken sind für WiBoSim neu gezeichnet und auch klein gut lesbar.' },
+  ] },
   { version: '0.71.0', date: '2026-12-05', title: 'Nur noch mit Konto', items: [
     { type: 'besser', text: 'Zuschauen ohne Konto gibt es nicht mehr: Wer nicht angemeldet ist, sieht die Startseite mit Registrieren und Anmelden – sie lässt sich nicht mehr wegklicken.' },
     { type: 'besser', text: 'Einladungslinks von Freunden öffnen direkt das Registrierformular mit eingetragenem Code; auf dem Handy steht es ganz oben.' },
