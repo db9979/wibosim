@@ -68,7 +68,8 @@ export function load(g) {
   const data = store.load();
   const meta = data.meta;
   const core = meta.core ?? {};
-  if (core.turboEpoch && g.clock.turbo) g.clock.turboEpoch = core.turboEpoch;
+  // Turbo-Kalender: Anker und Tageslänge aus dem Spielstand (ältere Stände: nur turboEpoch, im Turbo gespeichert)
+  g.clock.restore(core.clock ?? (core.turboEpoch ? { turboEpoch: core.turboEpoch, turbo: g.clock.turbo ? undefined : false } : null));
   g.day = core.day ?? 1;
   g.season = core.season ?? { n: 1, startedAt: Date.now(), endsAt: Date.now() + g.cfg.seasonDays * DAY };
   g.events = core.events ?? [];
@@ -255,7 +256,7 @@ export function metaSnapshot(g, { split = false } = {}) {
   return {
     core: {
       day: g.day, season: g.season, events: g.events.slice(0, 100), news: g.news.slice(0, 60),
-      cases: g.cases.slice(0, 300), market: g.market, turboEpoch: g.clock.turboEpoch,
+      cases: g.cases.slice(0, 300), market: g.market, turboEpoch: g.clock.turboEpoch, clock: g.clock.snapshot(),
     },
     macro: g.macro, stocks, ...(split ? { stockFund } : {}),
     econ: { cbExpect: g.econ.cbExpect, cbAt: g.econ.cbAt, lastDecision: g.econ.lastDecision, cascades: g.econ.cascades },

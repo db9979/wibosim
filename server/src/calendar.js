@@ -81,9 +81,56 @@ export class Clock {
     this.cfg = cfg;
     this.now = now;
     this.turboEpoch = now();
+    /** Tageslänge, mit der turboEpoch verankert ist (Änderung zur Laufzeit: Kalender läuft ohne Sprung weiter) */
+    this.epochDayMs = Number(cfg().dayMs) || 0;
+    /** zuletzt gesehener Turbo-Tag (Wechsel Echtzeit → Turbo: Zählung geht dort weiter, statt bei 0 neu) */
+    this.lastIdx = null;
+    this.wasTurbo = this.turbo;
   }
 
   get turbo() { return this.cfg().timeMode === 'turbo'; }
+
+  /**
+   * Turbo-Kalender stabil halten: Wird die Tageslänge zur Laufzeit geändert, bleibt der aktuelle Tag samt Anteil
+   * erhalten (vorher sprang der Kalender, z. B. von Tag 4 auf Tag 60). Beim Umschalten auf Turbo beginnt der nächste
+   * Tag nach dem zuletzt gesehenen statt eines Tags aus der Startzeit des Servers.
+   */
+  #syncTurbo() {
+    if (!this.turbo) { this.wasTurbo = false; return; }
+    const dayMs = Number(this.cfg().dayMs);
+    if (!(dayMs > 0)) return;
+    const now = this.now();
+    if (!this.wasTurbo) {
+      this.wasTurbo = true;
+      if (this.lastIdx !== null) this.turboEpoch = now - (this.lastIdx + 1) * dayMs;
+      this.epochDayMs = dayMs;
+    } else if (this.epochDayMs !== dayMs) {
+      const pos = this.epochDayMs > 0 ? (now - this.turboEpoch) / this.epochDayMs : 0;
+      this.turboEpoch = now - pos * dayMs;
+      this.epochDayMs = dayMs;
+    }
+    this.lastIdx = Math.floor((now - this.turboEpoch) / dayMs);
+  }
+
+  /** Zustand für den Spielstand (core.clock) */
+  snapshot() {
+    return { turboEpoch: this.turboEpoch, epochDayMs: this.epochDayMs, lastIdx: this.lastIdx, turbo: this.turbo };
+  }
+
+  /**
+   * Gespeicherten Zustand übernehmen (beim Laden). Ältere Spielstände kennen nur turboEpoch. Wurde der Stand nicht im
+   * Turbo gespeichert, zählt der Turbo-Kalender ab dem gespeicherten Tag weiter.
+   * @param {{turboEpoch?: number, epochDayMs?: number, lastIdx?: number|null, turbo?: boolean}} sv
+   */
+  restore(sv) {
+    if (!sv?.turboEpoch) return;
+    if (Number.isFinite(sv.lastIdx)) this.lastIdx = sv.lastIdx;
+    if (sv.turbo === false) { this.wasTurbo = false; this.#syncTurbo(); return; }
+    this.turboEpoch = sv.turboEpoch;
+    this.epochDayMs = Number(sv.epochDayMs) || Number(this.cfg().dayMs) || 0;
+    this.wasTurbo = true;
+    this.#syncTurbo();
+  }
 
   /**
    * Aktueller Abschnitt laut Kalender.
@@ -91,6 +138,7 @@ export class Clock {
    */
   state(t = this.now()) {
     const c = this.cfg();
+    this.#syncTurbo();
     if (this.turbo) {
       const idx = Math.floor((t - this.turboEpoch) / c.dayMs);
       const start = this.turboEpoch + idx * c.dayMs;
@@ -138,7 +186,7 @@ export class Clock {
    */
   tradingDayStart(k, t = this.now()) {
     const c = this.cfg();
-    const st = this.state(t);
+    const st = this.state(t);   // gleicht den Turbo-Kalender ab (#syncTurbo)
     if (this.turbo) {
       const idx = Math.floor((t - this.turboEpoch) / c.dayMs);
       return this.turboEpoch + (idx + k) * c.dayMs;
@@ -162,6 +210,7 @@ export class Clock {
 
   /** Lokales Datum (YYYY-MM-DD) und Wochenschlüssel für Tages-/Wochenaufgaben */
   localDay(t = this.now()) {
+    this.#syncTurbo();
     if (this.turbo) {
       const idx = Math.floor((t - this.turboEpoch) / this.cfg().dayMs);
       return { day: `T${idx}`, week: `W${Math.floor(idx / 5)}` };

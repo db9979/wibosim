@@ -48,3 +48,38 @@ test('Turbo: kurze Handelstage ohne Nachtpause', () => {
   t += 2_000;
   assert.equal(c.state().date, 'T1');
 });
+
+test('Turbo-Kalender: Neustart übernimmt Anker; Tageslänge ändern und Moduswechsel ohne Sprung', () => {
+  let t = 5_000_000;
+  const conf = { ...cfg, timeMode: 'turbo', dayMs: 15 * 60_000 };
+  const c = new Clock(() => conf, () => t);
+  t += 4.5 * conf.dayMs;                                   // Tag 4, Mitte
+  assert.equal(c.localDay().day, 'T4');
+  const saved = JSON.parse(JSON.stringify(c.snapshot()));
+  // Neustart 2 s später: Server-Startzeit ist nicht mehr der Anker
+  t += 2000;
+  const c2 = new Clock(() => conf, () => t);
+  assert.equal(c2.localDay().day, 'T0', 'ohne gespeicherten Stand begänne der Kalender neu');
+  c2.restore(saved);
+  assert.equal(c2.localDay().day, 'T4', 'gespeicherter Anker gilt');
+  // ältere Spielstände: nur turboEpoch
+  const c3 = new Clock(() => conf, () => t);
+  c3.restore({ turboEpoch: saved.turboEpoch });
+  assert.equal(c3.localDay().day, 'T4');
+  // Tageslänge zur Laufzeit von 15 auf 1 Minute: bleibt Tag 4 (vorher sprang der Kalender auf Tag 67)
+  conf.dayMs = 60_000;
+  assert.equal(c2.localDay().day, 'T4');
+  t += 60_000;
+  assert.equal(c2.localDay().day, 'T5', 'danach im neuen Takt weiter');
+  // Echtzeit und zurück auf Turbo: Zählung geht nach dem letzten Turbo-Tag weiter
+  conf.timeMode = 'hybrid';
+  c2.state();
+  t += 3 * 86_400_000;
+  conf.timeMode = 'turbo';
+  assert.equal(c2.localDay().day, 'T6');
+  assert.equal(c2.state().phase, 'preopen', 'neuer Tag beginnt');
+  // im Echtzeitmodus gespeichert, im Turbo geladen: ebenfalls nach dem letzten Turbo-Tag
+  const c4 = new Clock(() => conf, () => t);
+  c4.restore({ ...c2.snapshot(), turbo: false });
+  assert.equal(c4.localDay().day, 'T7');
+});
