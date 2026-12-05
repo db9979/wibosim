@@ -130,7 +130,7 @@ function boardHtml(f, v) {
   const why = !f.isFounder ? 'Entscheidungen trifft der Gründer (Vorstand).' : !f.board.open ? 'Der Vorstand hat in diesem Quartal schon entschieden – die nächste Sitzung ist nach den nächsten Quartalszahlen.' : '';
   return `<div class="card"><h2 class="card-h">Vorstandssitzung <span class="muted small">einmal je Quartal</span></h2><div class="body">
     <p class="small">Jede Entscheidung wirkt über die Unternehmenszahlen – verzögert und mit Zufall. Es gibt keinen direkten Kurshebel. ${listed ? 'Beschlüsse sind öffentlich und schließen das Handelsfenster für Eigengeschäfte bis zu den nächsten Zahlen.' : ''}</p>
-    ${why ? `<p class="note">${esc(why)}</p>` : ''}
+    ${why ? `<p class="note small">${esc(why)}</p>` : ''}
     <form id="firmBoardForm" class="firm-form">
       <div class="row2"><div class="field"><label for="fbInvest">Investieren oder Gewinn mitnehmen</label><select id="fbInvest"${open ? '' : ' disabled'}>${opts(c.invest, l.invest)}</select></div>
         <div class="field"><label for="fbFocus">Ausrichtung</label><select id="fbFocus"${open ? '' : ' disabled'}>${opts(c.focus, l.focus)}</select></div></div>
@@ -291,9 +291,15 @@ function rankingHtml() {
 }
 
 // ================================================================ Darstellung
+/** Ein Formularfeld der Seite ist gerade in Bearbeitung (offene Auswahlliste, Cursor im Feld)? */
+const editing = (el) => { const a = document.activeElement; return !!a && el.contains(a) && /^(SELECT|INPUT|TEXTAREA)$/.test(a.tagName) && a.type !== 'submit' && a.type !== 'button'; };
+
 function render() {
   const el = $('#v-gruender');
   if (!el) return;
+  // nicht mitten in eine Eingabe hinein neu zeichnen (schließt sonst offene Auswahllisten) – nach dem Verlassen nachholen
+  if (el._html && editing(el)) { el._later = true; return; }
+  el._later = false;
   if (!loggedIn()) { patch(el, '<div class="page"><div class="card"><div class="body"><p>Bitte anmelden, um eine Firma zu gründen.</p></div></div></div>'); return; }
   const v = S.firmView;
   if (!v) { patch(el, '<div class="page"><div class="card"><div class="body"><p class="muted">Lade …</p></div></div></div>'); return; }
@@ -302,11 +308,24 @@ function render() {
   const html = f
     ? `<div class="page">${invitesHtml(v)}${headHtml(f)}${offerHtml(f)}<div class="grid2">${boardHtml(f, v)}${ipoHtml(f, v)}${dealHtml(f, v)}${adhocHtml(f, v)}${agmHtml(f, v)}${lobbyHtml(f)}</div>${publicGovHtml(f)}${quartersHtml(f)}${holdersHtml(f)}${historyHtml(f)}${withdrawHtml(f)}${rankingHtml()}${listHtml(v)}</div>`
     : `<div class="page">${invitesHtml(v)}${foundHtml(v)}${rankingHtml()}${listHtml(v)}</div>`;
-  // Eingaben im Gründungsformular nicht verlieren, wenn neu gezeichnet wird
+  // Eingaben nicht verlieren, wenn neu gezeichnet wird: das ganze Gründungsformular und jedes Feld, das der Spieler geändert hat
   const keep = new Map();
   for (const i of el.querySelectorAll('#firmFoundForm input:not([type=radio]), #firmFoundForm select, #firmFoundForm textarea')) keep.set(i.id, i.value);
+  for (const id of el._dirty ?? []) { const i = el.querySelector(`#${CSS.escape(id)}`); if (i) keep.set(id, i.value); }
   patch(el, html);
-  for (const [id, val] of keep) { const i = el.querySelector(`#${id}`); if (i && id !== 'ffSector') i.value = val; }
+  for (const [id, val] of keep) { const i = el.querySelector(`#${CSS.escape(id)}`); if (i && id !== 'ffSector' && !i.disabled) i.value = val; }
+}
+
+/** geänderte Felder merken; beim Absenden eines Formulars gilt wieder der Stand vom Server */
+function trackEdits(el) {
+  if (!el || el._track) return;
+  el._track = true;
+  el._dirty = new Set();
+  const mark = (e) => { const t = e.target; if (t?.id && /^(SELECT|INPUT|TEXTAREA)$/.test(t.tagName) && t.type !== 'radio') el._dirty.add(t.id); };
+  el.addEventListener('input', mark);
+  el.addEventListener('change', mark);
+  el.addEventListener('submit', (e) => { for (const c of e.target.elements ?? []) if (c.id) el._dirty.delete(c.id); }, true);
+  el.addEventListener('focusout', () => setTimeout(() => { if (el._later && !editing(el)) render(); }, 250));
 }
 
 async function load() {
@@ -414,6 +433,7 @@ export function initFirm() {
 }
 
 export function showFirm() {
+  trackEdits($('#v-gruender'));
   render();
   load();
 }

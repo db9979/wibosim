@@ -2,6 +2,10 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.80.1', date: '2026-12-05', title: 'Meine Firma: Formulare bleiben beim Ausfüllen stehen', items: [
+    { type: 'fix', text: 'Auf der Seite „Meine Firma“ schlossen sich Auswahllisten und gingen Eingaben verloren, wenn die Seite im Hintergrund aktualisiert wurde. Während du ein Feld bearbeitest, wird jetzt nicht neu gezeichnet, und geänderte Felder behalten ihren Wert bis zum Absenden.' },
+    { type: 'besser', text: 'Formularfelder stehen bündig nebeneinander; auf dem Handy untereinander in voller Breite, damit die Auswahl lesbar bleibt.' },
+  ] },
   { version: '0.80.0', date: '2026-12-05', title: 'Battles am Wochenende: Uhr ruht, neue Modi', items: [
     { type: 'neu', text: 'Die Battle-Uhr läuft nur, solange gehandelt werden kann (Auktionen, Handelszeit, Abend- und Wochenendhandel, wenn geöffnet). Die Karte zeigt „pausiert bis …“, die Restzeit und das voraussichtliche Ende. Krypto-Battles laufen rund um die Uhr.' },
     { type: 'neu', text: 'Neue Wochenend-Modi: Krypto-Battle, Montags-Tipp (Eröffnungskurse tippen) und Wochenend-Portfolio (Gewichte bis Sonntagabend, Wertung Montag 12:00) – auch gegen Rivalen und den Index-Bot.' },

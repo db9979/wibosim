@@ -4920,3 +4920,7 @@ html.cc-fs-open, html.cc-fs-open body { overflow: hidden; overscroll-behavior: n
 .cc-pulse.on::after { animation: cc-pulse 2.2s ease-out infinite; }
 @keyframes cc-pulse { 0% { transform: scale(1); opacity: .45; } 70%, 100% { transform: scale(3); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .cc-pulse.on::after { animation: none; } }
+
+/* Formulare der Firmenseite: Felder bündig unten, auf schmalen Geräten untereinander (volle Breite, nichts abgeschnitten) */
+#v-gruender .firm-form .row2 { align-items: end; }
+@media (max-width: 560px) { #v-gruender .firm-form .row2 { grid-template-columns: minmax(0, 1fr); } }
