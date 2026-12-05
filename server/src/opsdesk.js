@@ -102,13 +102,13 @@ export function summaryPoints(f) {
   if (m.index) {
     const big = Math.abs(m.index.change) >= 3;
     const top = m.gainers[0], low = m.losers[0];
-    add(big ? 'warn' : 'info', 'Markt', `WIBO-10 bei ${de(m.index.value, 0)} Punkten (${pct(m.index.change)})${top ? `; stärkster Wert ${top.name} ${pct(top.change)}` : ''}${low ? `, schwächster ${low.name} ${pct(low.change)}` : ''}.`);
+    add(big ? 'warn' : 'info', 'Markt', `WIBO-10 bei ${de(m.index.value, 0)} Punkten (${pct(m.index.change)})${top ? `; stärkster Wert ${top.name} ${pct(top.change)}` : ''}${low ? `, schwächster ${low.name} ${pct(low.change)}` : ''}.${big ? ' Grund für den Hinweis: Der Leitindex hat sich um 3 % oder mehr bewegt – prüfen, ob Meldungen oder ein Szenario dahinterstehen.' : ''}`);
   }
   // Wirtschaft
   const mc = f.macro;
   if (Number.isFinite(mc.inflation)) {
     const hot = mc.inflation > 6 || mc.unemployment > 9 || mc.gdp < -1;
-    add(hot ? 'warn' : 'info', 'Wirtschaft', `Leitzins ${de(mc.rate, 2)} %, Inflation ${de(mc.inflation)} %, Wachstum ${de(mc.gdp)} %, Arbeitslosigkeit ${de(mc.unemployment)} %${f.scenario ? `; Szenario „${f.scenario}“` : ''}.`);
+    add(hot ? 'warn' : 'info', 'Wirtschaft', `Leitzins ${de(mc.rate, 2)} %, Inflation ${de(mc.inflation)} %, Wachstum ${de(mc.gdp)} %, Arbeitslosigkeit ${de(mc.unemployment)} %${f.scenario ? `; Szenario „${f.scenario}“` : ''}.${hot ? ' Grund für den Hinweis: Inflation über 6 %, Arbeitslosigkeit über 9 % oder Wachstum unter −1 %.' : ''}`);
   }
   // Technik
   const t = f.tech;
@@ -123,12 +123,13 @@ export function summaryPoints(f) {
   return pts;
 }
 
+const TONE_DE = { alert: 'Alarm', warn: 'Achtung', info: 'Info', ok: 'In Ordnung' };
 const TONE_RANK = { alert: 0, warn: 1, info: 2, ok: 3 };
 /** Vorlage: Titel und Fließtext aus den Hinweisen */
 export function summaryTemplate(f) {
   const points = summaryPoints(f);
   const bad = points.filter((p) => p.tone === 'alert' || p.tone === 'warn');
-  const title = bad.length ? `${bad.length} ${bad.length === 1 ? 'Punkt braucht' : 'Punkte brauchen'} Aufmerksamkeit` : 'Ruhiger Tag – nichts Auffälliges';
+  const title = bad.length ? `${bad.length} ${bad.length === 1 ? 'Punkt braucht' : 'Punkte brauchen'} Aufmerksamkeit: ${[...new Set(bad.map((p) => p.area))].join(', ')}` : 'Ruhiger Tag – nichts Auffälliges';
   const sorted = [...points].sort((a, b) => TONE_RANK[a.tone] - TONE_RANK[b.tone]);
   const text = sorted.slice(0, 4).map((p) => p.text).join(' ');
   return { by: 'vorlage', at: f.at, day: f.day, title, text, points, pending: false };
@@ -160,10 +161,10 @@ function factsForPrompt(f, points) {
   return JSON.stringify({
     handelstag: f.day, saison: f.season, phase: f.phase,
     spieler: f.players, markt: { index: f.market.index, gewinner: f.market.gainers.map((g) => ({ ...g, name: nm(g.name) })), verlierer: f.market.losers.map((g) => ({ ...g, name: nm(g.name) })) },
-    wirtschaft: f.macro, szenario: f.scenario,
+    wirtschaft: { leitzinsPct: f.macro.rate, inflationPct: f.macro.inflation, wachstumPct: f.macro.gdp, arbeitslosigkeitPct: f.macro.unemployment }, szenario: f.scenario,
     botVerdacht: f.bots.suspects.map((s) => ({ name: nm(s.name), punkte: s.score })), fehlerberichte: f.bugs, aufsicht: f.cases,
     technik: { taktMs: f.tech.tickMs, taktFehler: f.tech.tickErrors, speicherMb: f.tech.memoryMb, sicherungAusgeloest: !!f.tech.llm?.breakerOpen },
-    hinweise: points.map((p) => `${p.tone}: ${p.text}`),
+    hinweise: points.map((p) => `${TONE_DE[p.tone] ?? 'Info'} (${p.area}): ${p.text}`),
   });
 }
 
@@ -253,7 +254,7 @@ export class OpsDesk {
 
   #summaryReq(f, points) {
     return {
-      system: `${RULES}\nFasse die Lage des Spieltages für den Admin sachlich in 3 bis 5 Sätzen zusammen. Beginne mit dem Wichtigsten (Warnungen zuerst), nenne konkrete Zahlen aus den Daten und schlage bei Warnungen einen nächsten Schritt im Admin-Bereich vor.`,
+      system: `${RULES}\nFasse die Lage des Spieltages für den Admin sachlich in 3 bis 5 Sätzen zusammen. Beginne mit dem Wichtigsten (Warnungen zuerst), nenne konkrete Zahlen aus den Daten und schlage bei Warnungen einen konkreten nächsten Schritt im Admin-Bereich vor. Schreibe durchgehend auf Deutsch (keine englischen Fachbegriffe wie GDP oder Sentiment) und schlage nie vor, Spieler oder Kurse zu beeinflussen.`,
       user: `Daten (JSON):\n${factsForPrompt(f, points)}`,
       o: { priority: 'hoch', minLen: 60, maxLen: 900, maxTokens: 450, temperature: 0.4, forbid: [/\bhttps?:/i] },
     };

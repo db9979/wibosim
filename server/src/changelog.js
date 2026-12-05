@@ -2,6 +2,10 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.53.3', date: '2026-12-05', title: 'Klarere Tageszusammenfassung im Admin', items: [
+    { type: 'besser', text: 'KI-Leitstand: Die Überschrift der Tageszusammenfassung nennt jetzt, welche Bereiche Aufmerksamkeit brauchen (z. B. „1 Punkt braucht Aufmerksamkeit: Markt“), und die betroffene Zeile sagt, warum (z. B. Leitindex um 3 % oder mehr bewegt).' },
+    { type: 'fix', text: 'Der KI-Text der Tageszusammenfassung verwendet keine englischen Begriffe wie „GDP“ oder „Sentiment“ mehr und schlägt nicht mehr vor, die Stimmung der Spieler zu steuern.' },
+  ] },
   { version: '0.53.2', date: '2026-12-05', title: 'Stabilerer Testlauf', items: [
     { type: 'fix', text: 'Ein Test zum Squeeze-out schlug gelegentlich fehl, wenn am simulierten Folgetag zufällig ein Aktienrückkauf stattfand. Das Spiel selbst war nicht betroffen.' },
   ] },
