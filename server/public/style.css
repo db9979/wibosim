@@ -3454,6 +3454,7 @@ ul.events .ev-x { min-width: 0; }
   .stage-debate-g { grid-template-columns: 1fr; }
   .stage-iv header { gap: .6rem; }
   .sv-story { padding: .7rem .8rem; }
+}
 /* ---------- Börsencoach und Hilfe-Chat (coach.js) */
 .coach-card .body { display: grid; gap: 12px; }
 .coach-note { display: flex; gap: 14px; align-items: center; padding: 12px 14px; border-radius: var(--r-md);
