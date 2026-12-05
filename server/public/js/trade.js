@@ -1,7 +1,9 @@
 // Handel: Marktliste, Aktienansicht (Kopf, Chart, Detail-Tabs), Orderticket, Orderbuch und Umsätze.
 import { S, sub, changed, loggedIn, activePortfolio } from './state.js';
 import { request, on } from './net.js';
-import { CandleChart, paint, curveChart, lineChart } from './charts.js';
+import { paint, curveChart, lineChart } from './charts.js';
+import { CandleChart, fullscreen } from './candlechart.js';   // interaktiver Kurschart (Zoom, Fadenkreuz, Indikatoren)
+import { cleanInd } from './chartview.js';
 import { toast, ask, gl, coarse } from './ui.js';
 import { esc, $, $$, num, int, eur, compact, pct, frac, chg, dirCls, arrow, countdown, now, time, timeS, date, ago, patch, patchRows, player, meter, safeUrl, store, keepHeight, setText } from './util.js';
 import { icon } from './icons.js';
@@ -285,7 +287,10 @@ function onBook(m) {
 const RANGES = ['1T', '1W', '1M', '1Q', '1J', 'Max'];
 let range = RANGES.includes(store.get('chartRange')) ? store.get('chartRange') : '1T';
 const chartStyles = store.get('chartStyle', {});        // nur ausdrücklich gewählte Darstellungen je Zeitraum
-const styleOf = (r) => chartStyles[r] ?? (r === '1T' || r === '1W' ? 'candle' : 'line');
+const CHART_STYLES = ['line', 'candle', 'area'];
+const styleOf = (r) => (CHART_STYLES.includes(chartStyles[r]) ? chartStyles[r] : (r === '1T' || r === '1W' ? 'candle' : 'area'));
+const chartInd = cleanInd(store.get('chartInd'));      // eingeblendete Indikatoren (MA 20, MA 50, Bollinger)
+let chartFs = null;         // Vollbild-Ansicht des Charts
 let cd = null;              // Antwort von „chart“ für (S.symbol, range)
 let cdLoading = '';
 let cdKey = '';             // Handelstag + laufender Handel → bei Wechsel neu laden
@@ -374,6 +379,15 @@ function syncMarksBtn() {
   b.setAttribute('aria-pressed', String(marksOn));
 }
 
+/** Auswahl der Indikatoren auf- und zuklappen */
+function indMenu(open) {
+  const b = $('#ccIndBtn'), pop = $('#ccIndPop');
+  if (!b || !pop || (b.getAttribute('aria-expanded') === 'true') === open) return;
+  b.setAttribute('aria-expanded', String(open));
+  pop.hidden = !open;
+  if (open) pop.querySelector('button')?.focus();
+}
+
 const minuteWord = (ms) => (ms >= 60_000 ? `${Math.round(ms / 60_000)}-Minuten` : `${Math.round(ms / 1000)}-Sekunden`);
 
 function drawChart() {
@@ -383,6 +397,10 @@ function drawChart() {
   const style = styleOf(range);
   for (const b of $$('[data-act="chartRange"]')) b.setAttribute('aria-pressed', String(b.dataset.range === range));
   for (const b of $$('[data-act="chartStyle"]')) b.setAttribute('aria-pressed', String(b.dataset.style === style));
+  for (const b of $$('[data-act="chartInd"]')) b.setAttribute('aria-pressed', String(!!chartInd[b.dataset.ind]));
+  const nInd = Object.values(chartInd).filter(Boolean).length;
+  setText($('#ccIndN'), nInd ? String(nInd) : '');
+  const viewKey = `${S.symbol}|${range}`;
   const bars = rangeBars();
   const stats = $('#chartStats'), note = $('#chartNote');
   syncMarksBtn();
@@ -390,19 +408,19 @@ function drawChart() {
   ovText = ov?.text ?? '';
   const ovOpt = ov ? { marks: ov.marks, levels: ov.levels } : {};
   if (range === '1T') {
-    chart.set(bars, { ...ovOpt, style, last: t?.last, indicative: ind, prevClose: t?.prevClose, base: t?.prevClose, fit: style === 'line',
+    chart.set(bars, { ...ovOpt, style, viewKey, ind: chartInd, last: t?.last, indicative: ind, prevClose: t?.prevClose, base: t?.prevClose, fit: style !== 'candle',
       tipTitle: (b) => `${time(b.t)} Uhr`, empty: 'Heute noch keine Umsätze – der Verlauf beginnt mit dem ersten Handel.' });
     note.textContent = bars.length ? `${S.market?.turbo ? minuteWord(cd?.candleMs ?? 60_000) : 'Minuten'}kerzen seit ${time(bars[0].t)} · gestrichelt: Vortagesschluss` : '';
     patch(stats, t ? statsHtml(t.change, t.high, t.low, 'heute') : '');
     chartLabel(t, t?.change, t?.high, t?.low, 'heute');
     return;
   }
-  if (!bars) { chart.set([], { empty: 'Lade Kursverlauf …' }); note.textContent = ''; patch(stats, ''); chartLabel(t, NaN); return; }
+  if (!bars) { chart.set([], { viewKey, empty: 'Lade Kursverlauf …' }); note.textContent = ''; patch(stats, ''); chartLabel(t, NaN); return; }
   const minute = cd.level === 'minute';
   const multi = (b) => b.dayTo && b.dayTo !== b.day;
   const span = (b) => (multi(b) ? `${barLbl(b.day, b.ts)}–${barLbl(b.dayTo, b.tsTo)}` : barLbl(b.day, b.ts));
   chart.set(bars, {
-    ...ovOpt, style, fit: true, last: cd.live ? t?.last : undefined, daily: !cd.live, indicative: ind, base: cd.base,
+    ...ovOpt, style, viewKey, ind: chartInd, fit: true, last: cd.live ? t?.last : undefined, daily: !cd.live, indicative: ind, base: cd.base,
     xLabel: minute ? (b) => `${barLbl(b.day, b.t)} ${time(b.t)}` : (b) => barLbl(b.day, b.ts),
     tipTitle: minute
       ? (b) => `${cd.dated ? date(b.t) : `Tag ${b.day}`} ${time(b.t)} Uhr`
@@ -1794,6 +1812,18 @@ export function initTrade(nav) {
   }
   typeOptions();
   chart = new CandleChart($('#chart'));
+  // Vollbild: die ganze Chart-Karte (Zeitraum, Darstellung, Chart) über die Seite legen
+  const fsCard = $('#chart').closest('.card');
+  chartFs = fullscreen(fsCard, {
+    onChange: (on) => {
+      const b = $('#ccFsBtn');
+      if (b) { b.setAttribute('aria-pressed', String(on)); b.setAttribute('aria-label', on ? 'Vollbild beenden' : 'Vollbild'); b.title = on ? 'Vollbild beenden (Esc)' : 'Chart im Vollbild zeigen'; }
+      if (on) $('#chart').focus({ preventScroll: true }); else b?.focus({ preventScroll: true });
+      chart.redraw();
+    },
+  });
+  document.addEventListener('pointerdown', (e) => { if (!e.target.closest?.('.cc-tools')) indMenu(false); }, { capture: true, passive: true });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#ccIndBtn')?.getAttribute('aria-expanded') === 'true') { e.preventDefault(); indMenu(false); $('#ccIndBtn').focus(); } }, true);
   $('#chartNote')?.insertAdjacentHTML('beforebegin', '<button type="button" class="btn ghost small trd-marks-btn" id="trdMarksBtn" data-act="trdMarks" aria-pressed="true" title="Eigene Käufe und Verkäufe sowie aktive Stops, Limits und Take-Profit im Chart zeigen" aria-label="Meine Trades" hidden><span class="tm-long">Meine </span>Trades</button>');
   on('fill', (m) => { if (m.symbol === myTr.sym) { clearTimeout(trTimer); trTimer = setTimeout(() => loadMyTrades(m.symbol), 800); } });
   drawChart();
@@ -1920,9 +1950,19 @@ export function initTrade(nav) {
       ovl.key = '';
       drawChart();
     } else if (act === 'chartStyle') {
-      chartStyles[range] = a.dataset.style === 'line' ? 'line' : 'candle';
+      chartStyles[range] = CHART_STYLES.includes(a.dataset.style) ? a.dataset.style : 'candle';
       store.set('chartStyle', chartStyles);
       drawChart();
+    } else if (act === 'chartInd') {
+      const k = a.dataset.ind;
+      if (!(k in chartInd)) return;
+      chartInd[k] = !chartInd[k];
+      store.set('chartInd', chartInd);
+      drawChart();
+    } else if (act === 'chartIndMenu') {
+      indMenu(a.getAttribute('aria-expanded') !== 'true');
+    } else if (act === 'chartFs') {
+      chartFs?.toggle();
     } else if (act === 'quickSide') {
       setSide(a.dataset.side);
       v('ticket').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });

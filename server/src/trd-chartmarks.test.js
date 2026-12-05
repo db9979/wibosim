@@ -88,7 +88,7 @@ test('Client: Markierungen abschaltbar, sparsam (Schlüssel), Textalternative, L
   assert.match(tr, /if \(key !== ovl\.key\)/, 'nur bei Änderung neu berechnen');
   assert.match(tr, /const full = ovText && t \? `\$\{txt\}\. \$\{ovText\}` : txt;/);
   assert.match(tr, /on\('fill', \(m\) => \{ if \(m\.symbol === myTr\.sym\)/);
-  const ch = readFileSync(new URL('../public/js/charts.js', import.meta.url), 'utf8');
+  const ch = readFileSync(new URL('../public/js/candlechart.js', import.meta.url), 'utf8');
   assert.match(ch, /marks \[\{i \(Index in bars\)/);
   const idx = readFileSync(new URL('./server/actions.js', import.meta.url), 'utf8');
   assert.match(idx, /READ_ONLY\.add\('myTrades'\)/);
