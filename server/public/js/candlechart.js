@@ -9,7 +9,7 @@ import { tickDec } from './ticksize.js';   // Nachkommastellen nach Kursraster
 import {
   visibleRange, indexAt, xOf, aggregate, bucketSize, priceRange, scaleRange, niceStep, stepDecimals,
   timeTicks, tickEvery, smaInto, bollingerInto, recalcFrom, headKeys, droppedFront, isFull, barKey, glideAt, glideTo,
-  MIN_BARS, pickRes, remapView, timeAtIndex, indexAtTime,
+  MIN_BARS, RES_MIN, pickRes, remapView, timeAtIndex, indexAtTime, monoCurve,
 } from './chartview.js';
 
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -315,7 +315,7 @@ export class CandleChart {
     const R = o.res;
     if (R?.onRes && R.levels?.length > 1 && !this.resWin) {
       const tA = timeAtIndex(real, v.a, R.ms), tB = timeAtIndex(real, v.b, R.ms);
-      const want = pickRes(R.ms, R.levels, span, (ms) => !(R.from?.[ms] > tA + R.ms));
+      const want = pickRes(R.ms, R.levels, span, (ms) => !(R.from?.[ms] > tA + R.ms), o.minBars ?? RES_MIN, isFull(v, n));
       if (want !== R.ms) this.wantRes(want, { a: tA, b: tB });
     }
     const k = bucketSize(slot, line ? 1 : 2);
@@ -366,7 +366,8 @@ export class CandleChart {
       if (vh <= 0) continue;
       const cx = X(g.i + (g.k - 1) / 2);
       ctx.fillStyle = g.c >= g.o ? col.up : col.down;
-      ctx.globalAlpha = 0.28;
+      // laufende Kerze kräftiger: ihr Volumenbalken wächst sichtbar mit (gleitet wie die Kerze)
+      ctx.globalAlpha = o.liveBar && g.i + g.k >= n ? 0.55 : 0.28;
       ctx.fillRect(Math.round((cx - bw / 2) * dpr) / dpr, plotH - vh, Math.max(hair, Math.round(bw * dpr) / dpr), vh);
     }
     ctx.globalAlpha = 1;
@@ -403,7 +404,9 @@ export class CandleChart {
       if (from > 0) pts.unshift([X(from - 1), y(all[from - 1].c)]);
       if (to < n) pts.push([X(to), y(all[to].c)]);
       ctx.beginPath();
-      pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
+      // geglättet, aber monoton zwischen den Punkten (kein Überschwingen über Hoch/Tief hinaus, chartview.monoCurve)
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (const c of monoCurve(pts)) ctx.bezierCurveTo(c[0], c[1], c[2], c[3], c[4], c[5]);
       ctx.strokeStyle = trend; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.stroke(); ctx.lineWidth = 1;
       if (style === 'area') {
         ctx.lineTo(pts[pts.length - 1][0], priceBot + 6); ctx.lineTo(pts[0][0], priceBot + 6); ctx.closePath();

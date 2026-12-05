@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { GLIDE_MS, easeOut, glideAt, glideTo } from '../public/js/chartview.js';
+import { GLIDE_MS, easeOut, glideAt, glideTo, monoCurve } from '../public/js/chartview.js';
 
 const read = (p) => readFileSync(new URL(`../public/${p}`, import.meta.url), 'utf8');
 const near = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) <= eps, `${a} ≈ ${b}`);
@@ -70,4 +70,50 @@ test('Chart: Gleiten per requestAnimationFrame, Punkt per CSS, Bewegung reduzier
   const css = read('style.css');
   assert.match(css, /@keyframes cc-pulse/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \.cc-pulse\.on::after \{ animation: none; \} \}/);
+});
+
+// ---------------------------------------------------------------- Kleinigkeiten: geglättete Linie, Volumen der laufenden Kerze
+const bez = (a, b, c, d, t) => { const u = 1 - t; return u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d; };
+
+test('Geglättete Linie: geht durch alle Punkte, schwingt nie über Hoch/Tief hinaus, x läuft vorwärts', () => {
+  let seed = 3;
+  const R = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  let worst = 0;
+  for (let k = 0; k < 3000; k++) {
+    const pts = [];
+    let x = 0;
+    const n = 2 + Math.floor(R() * 40);
+    for (let i = 0; i < n; i++) {
+      x += 0.2 + R() * 25;
+      const prev = pts.at(-1)?.[1] ?? 50;
+      pts.push([x, R() < 0.25 ? prev : R() < 0.1 ? prev + 80 * (R() - 0.5) : prev + 4 * (R() - 0.5)]);
+    }
+    const segs = monoCurve(pts);
+    assert.equal(segs.length, n - 1);
+    segs.forEach((c, i) => {
+      const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
+      assert.equal(c[4], x1); assert.equal(c[5], y1);
+      const lo = Math.min(y0, y1), hi = Math.max(y0, y1);
+      let px = x0;
+      for (let t = 0; t <= 1.0001; t += 0.01) {
+        const y = bez(y0, c[1], c[3], y1, t), xx = bez(x0, c[0], c[2], x1, t);
+        worst = Math.max(worst, lo - y, y - hi);
+        assert.ok(xx >= px - 1e-9, 'x läuft rückwärts');
+        px = xx;
+      }
+    });
+  }
+  assert.ok(worst <= 1e-9, `Überschwingen ${worst}`);
+  // flache Stücke bleiben flach, an Wendepunkten waagerecht
+  const flat = monoCurve([[0, 10], [10, 10], [20, 15], [30, 15]]);
+  assert.equal(flat[0][1], 10); assert.equal(flat[0][3], 10);
+  assert.equal(flat[2][1], 15); assert.equal(flat[2][3], 15);
+  assert.deepEqual(monoCurve([[0, 1]]), []);
+});
+
+test('Linie/Fläche nutzen die monotone Kurve; Volumenbalken der laufenden Kerze hervorgehoben und gleitend', () => {
+  const c = read('js/candlechart.js');
+  assert.match(c, /for \(const c of monoCurve\(pts\)\) ctx\.bezierCurveTo\(/);
+  assert.match(c, /ctx\.globalAlpha = o\.liveBar && g\.i \+ g\.k >= n \? 0\.55 : 0\.28;/);
+  assert.match(c, /v: g\.v \}\);/, 'Volumen der laufenden Kerze kommt aus dem Gleiten');
 });

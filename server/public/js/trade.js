@@ -4,7 +4,7 @@ import { request, on } from './net.js';
 import { paint, curveChart, lineChart } from './charts.js';
 import { CandleChart, fullscreen } from './candlechart.js';   // interaktiver Kurschart (Zoom, Fadenkreuz, Indikatoren)
 import { cleanInd, bucketBars, RES_MIN } from './chartview.js';
-import { roundTick, ceilTick, floorTick, onTick, tickError, tickInput, tickOf, tickText } from './ticksize.js';   // Kursraster nach Preis
+import { roundTick, ceilTick, floorTick, onTick, tickError, tickInput, tickOf, tickText, tickDec } from './ticksize.js';   // Kursraster nach Preis
 import { toast, ask, gl, coarse } from './ui.js';
 import { esc, $, $$, num, kurs, int, eur, compact, pct, frac, chg, dirCls, arrow, countdown, now, time, timeS, date, ago, patch, patchRows, player, meter, safeUrl, store, keepHeight, setText } from './util.js';
 import { icon } from './icons.js';
@@ -1169,7 +1169,7 @@ function renderBook() {
   const st = S.book?.status ?? t?.status;
   const mid = ind && st !== 'continuous'
     ? `<tr class="mid"><td colspan="4">Auktion · indikativ <b class="num">${kurs(ind.price)}</b> · ${int(ind.volume)} St.${ind.surplus ? ` · Überhang ${int(ind.surplus)}` : ''}</td></tr>`
-    : `<tr class="mid"><td colspan="4">${bb && ba ? `Spread ${num(ba - bb)} (${num(((ba - bb) / ((ba + bb) / 2)) * 100, 2)} %)` : 'kein Spread'}</td></tr>`;
+    : `<tr class="mid"><td colspan="4">${bb && ba ? `Spread ${num(ba - bb, tickDec(bb))} (${num(((ba - bb) / ((ba + bb) / 2)) * 100, 2)} %)` : 'kein Spread'}</td></tr>`;
   patch($('#book'), `<table class="book" aria-label="Orderbuch"><thead><tr><th class="num">Preis</th><th class="num">Stück</th><th class="num">Ord.</th><th><span class="sr">Tiefe</span></th></tr></thead><tbody>
     ${asks.map((l) => row(l, 'ask')).join('') || '<tr class="ask"><td colspan="4" class="muted">keine Verkaufsorders</td></tr>'}${mid}${bids.map((l) => row(l, 'bid')).join('') || '<tr class="bid"><td colspan="4" class="muted">keine Kauforders</td></tr>'}</tbody></table>`);
   keepHeight($('#book'), `${t?.sym}|${innerWidth}`);

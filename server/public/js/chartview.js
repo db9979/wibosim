@@ -275,14 +275,16 @@ export function remapView(v, from, to, win = null) {
 /**
  * Passende Auflösung für den Ausschnitt: levels von grob nach fein (ms), cur = aktuelle, span = sichtbare Balken.
  * Am Zoom-Anschlag (span ≤ min) geht es eine Stufe feiner – wenn ok(ms) sie erlaubt (Daten vorhanden) –,
- * ab min × RES_UP Balken in der gröberen Stufe wieder eine Stufe gröber.
+ * ab min × RES_UP Balken in der gröberen Stufe wieder eine Stufe gröber. Zeigt der Ausschnitt schon alles (full),
+ * reicht mehr als min Balken in der gröberen Stufe – sonst bliebe man früh am Tag in der feinen Stufe hängen.
  */
-export function pickRes(cur, levels, span, ok = () => true, min = RES_MIN) {
+export function pickRes(cur, levels, span, ok = () => true, min = RES_MIN, full = false) {
   const i = levels.indexOf(cur);
   if (i < 0) return levels[0] ?? cur;
   const finer = levels[i + 1], coarser = levels[i - 1];
   if (finer && span <= min + 1e-6 && ok(finer)) return finer;
-  if (coarser && (span * cur) / coarser >= min * RES_UP) return coarser;
+  const up = coarser ? (span * cur) / coarser : 0;
+  if (coarser && (up >= min * RES_UP || (full && up > min + 1e-6))) return coarser;
   return cur;
 }
 
@@ -323,4 +325,33 @@ export function glideTo(prev, to, bk, now, { jump = false, dur = GLIDE_MS } = {}
 export function cleanInd(x) {
   const o = x && typeof x === 'object' ? x : {};
   return { ma20: o.ma20 === true, ma50: o.ma50 === true, bb: o.bb === true };
+}
+
+/**
+ * Geglättete Kurslinie ohne Überschwingen (monotone kubische Interpolation nach Steffen): Zwischen zwei Punkten
+ * bleibt die Kurve immer zwischen deren Kursen – kein erfundenes Hoch oder Tief. Liefert je Abschnitt die
+ * Bezier-Stützpunkte [c1x, c1y, c2x, c2y, x, y] (Start ist pts[0]); x muss aufsteigen.
+ */
+export function monoCurve(pts) {
+  const n = pts.length;
+  if (n < 2) return [];
+  const h = [], d = [];
+  for (let i = 0; i < n - 1; i++) {
+    h[i] = pts[i + 1][0] - pts[i][0];
+    d[i] = h[i] > 0 ? (pts[i + 1][1] - pts[i][1]) / h[i] : 0;
+  }
+  const m = new Array(n);
+  m[0] = d[0]; m[n - 1] = d[n - 2];
+  for (let i = 1; i < n - 1; i++) {
+    const a = d[i - 1], b = d[i];
+    if (a * b <= 0 || !(h[i - 1] > 0 && h[i] > 0)) { m[i] = 0; continue; }   // Wendepunkt oder Stufe: waagerecht
+    const p = (a * h[i] + b * h[i - 1]) / (h[i - 1] + h[i]);
+    m[i] = 2 * Math.sign(a) * Math.min(Math.abs(a), Math.abs(b), 0.5 * Math.abs(p));
+  }
+  const out = [];
+  for (let i = 0; i < n - 1; i++) {
+    const [x0, y0] = pts[i], [x1, y1] = pts[i + 1], t = h[i] / 3;
+    out.push([x0 + t, y0 + m[i] * t, x1 - t, y1 - m[i + 1] * t, x1, y1]);
+  }
+  return out;
 }

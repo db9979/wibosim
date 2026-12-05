@@ -129,6 +129,7 @@ test('Client und Server prüfen gleich und melden die Schrittweite; Anzeige mit 
   const tr = readFileSync(new URL('../public/js/trade.js', import.meta.url), 'utf8');
   assert.match(tr, /if \(!onTick\(o\.price\)\) throw new Error\(tickError\(o\.price\)\);/);
   assert.match(tr, /data-lim="grid"/);
+  assert.match(tr, /Spread \$\{num\(ba - bb, tickDec\(bb\)\)\}/, 'Spanne im Orderbuch mit Raster-Stellen');
   assert.match(tr, /Schritt \$\{tickText\(/);
   assert.doesNotMatch(tr, /toFixed\(2\)\.replace\('\.', ','\)/, 'keine festen zwei Stellen im Ticket');
   const ex = readFileSync(new URL('./exchange.js', import.meta.url), 'utf8');

@@ -147,6 +147,11 @@ test('Auflösung: am Zoom-Anschlag feiner, weit draußen gröber – mit Abstand
   assert.equal(pickRes(5_000, L, 3 * RES_MIN * RES_UP - 1), 5_000);
   assert.equal(pickRes(5_000, L, 3 * RES_MIN * RES_UP), 15_000);
   assert.equal(pickRes(30_000, L, 2 * RES_MIN * RES_UP), 60_000);
+  // ganz herausgezoomt (alles sichtbar): schon ab mehr als RES_MIN gröberen Balken zurück – früh am Tag gibt es nur wenige
+  assert.equal(pickRes(30_000, L, 47, () => true, RES_MIN, false), 30_000, 'Ausschnitt: noch zu wenige Minutenkerzen');
+  assert.equal(pickRes(30_000, L, 47, () => true, RES_MIN, true), 60_000, 'alles sichtbar: 23,5 Minutenkerzen reichen');
+  assert.equal(pickRes(30_000, L, 40, () => true, RES_MIN, true), 30_000, 'genau 20 Minutenkerzen: bliebe am Anschlag → kein Wechsel');
+  assert.equal(pickRes(60_000, L, 23.5, () => true, RES_MIN, true), 60_000, 'danach stabil in Minuten');
   // nach jedem Wechsel ist die neue Stufe stabil (kein sofortiges Zurück)
   for (const [i, ms] of L.entries()) {
     if (i + 1 < L.length) { const span = (RES_MIN * ms) / L[i + 1]; assert.equal(pickRes(L[i + 1], L, span), L[i + 1], `nach feiner ${L[i + 1]}`); }
