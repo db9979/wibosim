@@ -45,6 +45,10 @@ html.modal-open, html.modal-open body { overflow: hidden; }
 button, .btn, [role=tab] { touch-action: manipulation; }
 button, .btn { -webkit-user-select: none; user-select: none; }
 .scroll, .scroll-x, .scroll-y, .modal, .bracket { overscroll-behavior: contain; }
+/* Mausrad: Seite weiterscrollen, wenn der Mauszeiger über einer breiten Tabelle (.scroll-x) oder einer Liste am Ende steht –
+   „contain“ hätte das Rad sonst geschluckt. Am Handy (Wischen) bleiben innere Listen abgeschlossen. */
+.scroll-x { overscroll-behavior-y: auto; }
+@media (pointer: fine) { .scroll, .scroll-y, .bracket { overscroll-behavior-y: auto; } }
 h1, h2, h3 { margin: 0; }
 p { margin: 6px 0; }
 a { color: var(--link); }

@@ -2,6 +2,13 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.60.0', date: '2026-12-05', title: 'Unternehmensanleihen, Weizen und Krypto-Grenze', items: [
+    { type: 'neu', text: 'Unternehmensanleihen: Sechs Firmen mit unterschiedlicher Bonität haben handelbare Anleihen mit Kupon und Fälligkeit. Die Rendite ergibt sich aus der Staatsanleihe plus Risikoaufschlag nach Rating; Herab- und Heraufstufungen bewegen den Kurs. Zinsen werden ausgezahlt, zur Fälligkeit gibt es 100 zurück – bei einem Zahlungsausfall nur die Rückzahlungsquote, aber vor den Aktionären.' },
+    { type: 'neu', text: 'Weizen (WEIZ): neuer Rohstoff mit Saisonmuster, Ernteberichten, Wetter- und Weltmarktereignissen. Zwei neue Gesetzesvorlagen (Exportstopp, Getreidereserve); Weizen wirkt auf Inflation, einige Branchen und die Stimmung der Landbevölkerung.' },
+    { type: 'neu', text: 'Krypto-Grenze: Höchstens 25 % des Depotwerts dürfen in Krypto gekauft werden (einstellbar). Das Orderticket zeigt, wie viele Stück noch erlaubt sind. Kursgewinne über die Grenze führen zu keinem Zwangsverkauf.' },
+    { type: 'besser', text: 'Die Marktliste trennt jetzt Staatsanleihen und Unternehmensanleihen; Anleihen zeigen Restlaufzeit und Rückzahlung.' },
+    { type: 'fix', text: 'Das Mausrad blieb manchmal hängen, wenn der Mauszeiger über einer breiten Tabelle oder einer Liste stand (z. B. der Marktliste an ihrem Ende) – erst nach Ziehen der Bildlaufleiste ging es wieder. Jetzt scrollt die Seite in diesen Fällen normal weiter.' },
+  ] },
   { version: '0.59.0', date: '2026-12-05', title: 'Stufen: Funktionen Schritt für Schritt', items: [
     { type: 'neu', text: 'Neue Konten starten mit den Grundlagen (Aktien, Depot, Zeitung, Mein Tag, Wählen) und schalten weitere Funktionen mit Stufe, Trades und Spieltagen frei – z. B. ETFs, Battles, Anleihen, erweiterte Ordertypen, Rohstoffe und Krypto, Clans, Leerverkauf, Politik, Optionsscheine und Turbos, Übernahmen.' },
     { type: 'neu', text: 'Neuer Reiter „Stufen“ unter Aufgaben & Ligen: was schon frei ist, was als Nächstes kommt und was dafür noch fehlt. Beim Freischalten gibt es einen Hinweis mit Erklärung.' },
