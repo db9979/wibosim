@@ -42,6 +42,7 @@ import * as C from './firmops.js';
 import * as X from './firmmarket.js';
 import * as D from './firmdepth.js';
 import * as BUY from './firmbuy.js';
+import * as I from './firminfo.js';   // Überblick & Kommunikation: Termine, Gewinnbrücke, Zwischenstand, Coach, Pressemitteilungen
 import { clamp, cleanText, fmt, r2, rnd, uid } from './util.js';
 
 const RUDE_RE = /(arschl[oö]ch|vollidiot|idiot|wichser|wixer|hurens[oö]hn|\bhuren?\b|fotze|schlampe|spast|missgeburt|penner|trottel|bastard|drecks|mistkerl|pisser|nazi|kanake|schwuchtel|scheiß|scheiss|\bfick)/i;
@@ -77,7 +78,7 @@ export function checkFirmText(t, what = 'Text') {
 }
 
 /** Kennzahlen im Freitext („500 Mitarbeiter“, „3 Mio. Umsatz“) – die setzt das Spiel selbst, sonst widerspricht die Beschreibung den Zahlen */
-const DESC_FIGURE_RE = /\d[\d.,]*\s*(?:mitarbeit|beschäftigt|angestellt|personen|leute|köpfe|mio|mrd|million|milliard|tsd|tausend|€|euro|%|prozent|standort|filiale|werke\b|kunden|länder|niederlass)/i;
+export const DESC_FIGURE_RE = /\d[\d.,]*\s*(?:mitarbeit|beschäftigt|angestellt|personen|leute|köpfe|mio|mrd|million|milliard|tsd|tausend|€|euro|%|prozent|standort|filiale|werke\b|kunden|länder|niederlass)/i;
 export function checkFirmDesc(t) {
   const desc = cleanText(String(t ?? '').replace(/\s+/g, ' '), 240).trim();
   if (desc.length < 20) throw new Error('Kurzbeschreibung: mindestens 20 Zeichen');
@@ -135,6 +136,7 @@ export class Firms {
       }
       C.shiftDays(pf, d);
       D.shiftDays(pf, d); BUY.shiftDays(pf, d);
+      I.shiftDays(pf, d);
     }
     X.shiftDays(this, d);
   }
@@ -587,6 +589,7 @@ export class Firms {
   /** Gemeinsamer Teil nach jedem Quartalsbericht (Startup und notiert): Wachstum, Forschung, Prognose, Glaubwürdigkeit */
   #afterReport(pf, s, q) {
     const f = s.fund;
+    I.reportStart(pf, s, q);   // Gewinnbrücke: Gewinnniveau bis hierher gehört zu diesem Quartal
     pf.reports++;
     pf.lastReportDay = this.g.day;
     // vorübergehende Kosten des Quartals laufen aus
@@ -620,6 +623,7 @@ export class Firms {
     try { X.quarter(this, pf, s); } catch (e) { console.warn('[firma/markt]', pf.id, e.message); }
     // Tiefe: Produkte, Schlüsselpersonen, Marktanteil, Meilensteine, Synergien aus Zukäufen (firmdepth.js, firmbuy.js)
     try { D.quarter(this, pf, s); BUY.quarter(this, pf, s); } catch (e) { console.warn('[firma/tiefe]', pf.id, e.message); }
+    try { I.reportEnd(this, pf, s, q); } catch (e) { console.warn('[firma/info]', pf.id, e.message); }
     return cred;
   }
 
@@ -675,6 +679,7 @@ export class Firms {
         if (pf.status === 'startup' || pf.status === 'ipo') this.#startupDay(pf);
         else if (pf.status === 'listed') this.#listedDay(pf);
         if (pf.status !== 'closed') C.day(this, pf);
+        if (pf.status !== 'closed') I.day(this, pf);   // Fristen melden, Zwischenstand
       } catch (e) { console.warn('[firma]', pf.id, e.message); }
       // Einladungen verfallen nach einem Quartal
       const before = pf.invites.length;
@@ -1145,6 +1150,8 @@ export class Firms {
     this.#note(`Spielleitung: ${r.label} bei ${pf.name} zurückgenommen (Fehlerkorrektur)`, pf.id);
     return r;
   }
+  /** Spielleitung: Pressemitteilungen moderieren (firminfo.js) */
+  adminPress(o) { return I.pressAdmin(this, o); }
   adminTender(sector = null) {
     const t = X.openTender(this, sector);
     this.#note(`Spielleitung: Ausschreibung „${t.title}“ gestartet`);
@@ -1201,6 +1208,7 @@ export class Firms {
       ...this.#govPublic(pf, s),
       ctl: C.on(this) ? { ...C.publicView(this, pf), ...X.publicView(this, pf, p) } : null,
       depth: C.on(this) && pf.status !== 'ipo' && pf.status !== 'closed' ? { ...D.publicView(this, pf), buy: BUY.publicView(this, pf) } : null,
+      info: I.publicView(this, pf, p),
     };
   }
   /** öffentlicher Teil von Schritt B: Ad-hoc-Meldungen, Hinweise der Aufsicht, Lobbyregister, Hauptversammlung, Analysten, Rang */
@@ -1289,6 +1297,7 @@ export class Firms {
       fin: pf.status === 'startup' && s?.fund ? X.financeView(this, pf, p) : null,
       depth: C.on(this) && s?.fund && pf.status !== 'ipo' && pf.status !== 'closed' ? D.view(this, pf, p) : null,
       buy: C.on(this) && s?.fund && pf.status !== 'ipo' && pf.status !== 'closed' ? BUY.view(this, pf, p) : null,
+      info: I.view(this, pf, p),
       lobbyBills: pf.owner === p.id && (pf.status === 'startup' || listed) ? this.#lobbyBills(pf) : [],
     };
   }
@@ -1339,7 +1348,7 @@ export class Firms {
       }),
       rivalMax: this.cfg.firmRivalMax ?? 1, fame: this.fame.slice(0, 5),
       ctlOn: C.on(this), tenders: X.tendersView(this), crisisKinds: C.crisisKinds(), buys: BUY.adminList(this),
-      log: this.log.slice(0, 30), day: g.day,
+      log: this.log.slice(0, 30), day: g.day, press: I.adminPress(this),
     };
   }
 
@@ -1456,5 +1465,6 @@ export function firmActions(game, need) {
     firmProduct: (p, m) => ({ firm: game.firm.product(need(p), { op: m.op, id: m.id }) }),
     firmKey: (p, m) => ({ firm: game.firm.keyPerson(need(p), { op: m.op, id: m.id, to: m.to, role: m.role }) }),
     firmBuy: (p, m) => ({ firm: game.firm.buyFirm(need(p), { op: m.op, target: m.target, prem: m.prem }) }),
+    ...I.actions(game, need),   // Pressemitteilungen (firminfo.js)
   };
 }

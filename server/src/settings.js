@@ -250,6 +250,9 @@ const GAME_SCHEMA = {
   firmBuyMaxLev:     [3.5, { group: 'Spielerfirmen: Tiefe', label: 'Verschuldung nach dem Kauf höchstens (Nettoschulden je EBITDA)', unit: '×', min: 0.5, max: 8 }],
   firmBuyPerSeason:  [1, { group: 'Spielerfirmen: Tiefe', label: 'Zukäufe je Firma und Saison höchstens', unit: 'Käufe', min: 0, max: 5 }],
   firmBuyReviewDays: [2, { group: 'Spielerfirmen: Tiefe', label: 'Prüfung durch die Börsenaufsicht vor dem Vollzug eines Startup-Kaufs', unit: 'Handelstage', min: 0, max: 20 }],
+  // Spielerfirmen: Kommunikation (firminfo.js) – Pressemitteilungen ohne Kurswirkung
+  firmPress:         [true, { group: 'Spielerfirmen: Kommunikation', label: 'Gründer dürfen kurze Pressemitteilungen veröffentlichen (Titel und Text, ohne Kennzahlen, ohne Kurswirkung; Mitspieler können melden)' }],
+  firmPressDays:     [5, { group: 'Spielerfirmen: Kommunikation', label: 'Pressemitteilung höchstens alle', unit: 'Handelstage', min: 0, max: 60 }],
   rivalsEnabled:   [process.env.RIVALS !== 'off', { group: 'Rivalen', label: 'Computergesteuerte Rivalen mit eigenem Charakter' }],
   rivalsTarget:    [num('RIVALS_TARGET', 8), { group: 'Rivalen', label: 'Auffüllen bis Teilnehmerzahl (Menschen + Rivalen)', unit: 'Spieler', min: 0, max: 100 }],
   rivalsMin:       [num('RIVALS_MIN', 2), { group: 'Rivalen', label: 'Mindestens so viele Rivalen', unit: 'Rivalen', min: 0, max: 8 }],

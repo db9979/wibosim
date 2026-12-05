@@ -21,6 +21,8 @@ export const NOTIF_CATS = [
     kinds: ['alert'], ch: ['toast', 'inbox', 'push', 'taby'], def: { toast: true, inbox: true, push: true, taby: true } },
   { k: 'corporate', label: 'Firmenmeldungen zu deinem Depot', desc: 'Splits, Übernahmen, Hauptversammlungen, Ratings, Abspaltungen und Börsengänge deiner Werte, dazu deine eigene Firma.', ic: 'handshake', art: 'briefcase',
     kinds: ['corporate', 'agm', 'ipo', 'firm'], ch: ['toast', 'inbox', 'push'], def: { toast: true, inbox: true, push: true } },
+  { k: 'firmdue', label: 'Fristen deiner Firma', desc: 'Krisenfrist morgen, verletzte Förderauflage, fällige Absicherung – einmal je Ereignis, für die Gründergruppe.', ic: 'alarm', art: 'calendar',
+    kinds: ['firmdue'], ch: ['toast', 'inbox', 'push'], def: { toast: true, inbox: true, push: true } },
   { k: 'interview', label: 'Interviews', desc: 'Ein Rivale gibt einem Wirtschaftsmedium ein Interview.', ic: 'chat', art: 'chat',
     kinds: ['interview'], ch: ['toast', 'inbox', 'push'], def: { toast: true, inbox: false, push: false }, scope: true },
   { k: 'paper', label: 'Zeitung', desc: 'Eine neue Ausgabe der „Schlussglocke“ ist erschienen.', ic: 'news', art: 'news',

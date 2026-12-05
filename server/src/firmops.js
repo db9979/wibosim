@@ -12,6 +12,7 @@ import { INSTRUMENTS, gasSeason } from './assets.js';
 import { STORY_BRANDS, STORY_REAL } from './story.js';
 import * as D from './firmdepth.js';
 import { clamp, cleanText, fmt, r2, uid } from './util.js';
+import * as I from './firminfo.js';   // Gewinnbrücke: Ursache je Buchung (track)
 
 const PAPER = 'Börsenzeitung';
 const BASE = Object.fromEntries(INSTRUMENTS.map((i) => [i.symbol, i.price]));
@@ -55,9 +56,11 @@ export function valueOf(pf, s) {
   if (pf.status === 'listed') return Math.max(1, (s.fv > 0 ? s.fv : s.last) * s.shares);
   return Math.max(1, s.fund?.bs?.eq ?? 1);
 }
-/** Änderung an den Zahlen: notiert über die Neubewertung (außer während der eigenen Quartalszahlen), sonst direkt */
-export function mut(F, pf, s, fn) {
-  if (pf.status === 'listed' && s && !s.delisted && F.inRep !== pf.symbol) F.g.econ.revalue(fn); else fn();
+/** Änderung an den Zahlen: notiert über die Neubewertung (außer während der eigenen Quartalszahlen), sonst direkt.
+ *  why: Ursache für die Gewinnbrücke (firminfo.js BRIDGE), z. B. 'projekte', 'energie' */
+export function mut(F, pf, s, fn, why = 'sonst') {
+  const run = () => I.track(pf, s, fn, why);
+  if (pf.status === 'listed' && s && !s.delisted && F.inRep !== pf.symbol) F.g.econ.revalue(run); else run();
 }
 /** Buchung in der Firmenkasse (real € Firmenkapital): Kosten < 0, Ertrag > 0 – notiert auch im Gewinnniveau */
 export function book(F, pf, s, real) {
@@ -145,7 +148,7 @@ export function startProject(F, pf, s, { size = 'mittel', budget = 'normal', jv 
 function payStage(F, pf, s, x, costE) {
   const base = x.jv ? x.jv.E * x.jv.share : qE(s);
   const real = costE * base;
-  mut(F, pf, s, () => book(F, pf, s, -real));
+  mut(F, pf, s, () => book(F, pf, s, -real), 'projekte');
   x.spent = r2(x.spent + real);
 }
 function endProject(F, pf, x, how, { quiet = false } = {}) {
@@ -255,7 +258,7 @@ function settleCrisis(F, pf, s, optId, auto) {
   const opt = auto ? C.options.find((x) => x.worst) : C.options.find((x) => x.id === optId);
   if (!opt) throw new Error('Bitte eine Reaktion wählen');
   const E = qE(s);
-  if (opt.cost) mut(F, pf, s, () => book(F, pf, s, -opt.cost * E));
+  if (opt.cost) mut(F, pf, s, () => book(F, pf, s, -opt.cost * E), 'krisen');
   if (opt.later && (opt.later.p ?? 0) > 0) pf.fx.push({ due: pf.reports + 1, kind: pf.crisis.kind, label: opt.label, ...opt.later, E });
   pf.crises = [{ kind: pf.crisis.kind, title: C.title, day: F.g.day, choice: opt.label, auto, pub: !!C.pub }, ...pf.crises].slice(0, 8);
   decide(F, pf, 'crisis', `${C.title}: ${auto ? 'Frist verpasst – automatisch ' : ''}„${opt.label}“`);
@@ -271,8 +274,8 @@ function quarterEffects(F, pf, s) {
   for (const x of due) {
     if (Math.random() >= (x.p ?? 1)) continue;
     const E = qE(s);
-    if (x.cost) mut(F, pf, s, () => book(F, pf, s, -x.cost * E));
-    if (x.level) mut(F, pf, s, () => level(s, x.level));
+    if (x.cost) mut(F, pf, s, () => book(F, pf, s, -x.cost * E), 'krisen');
+    if (x.level) mut(F, pf, s, () => level(s, x.level), 'krisen');
     if (x.brand) pf.brand.value = clamp(pf.brand.value + x.brand, 0, 100);
     if (x.rep) pf.rep = clamp((pf.rep ?? 60) + x.rep, 0, 100);
     if (x.mood) pf.staff.mood = clamp(pf.staff.mood + x.mood, 0, 100);
@@ -290,7 +293,7 @@ export function staff(F, p, o = {}) {
   if (!R.WAGES[wage] || wage === pf.staff.wage) throw new Error('Bitte ein anderes Lohnniveau wählen');
   if (pf.staff.changed === pf.reports) throw new Error('Das Lohnniveau ändert sich höchstens einmal je Quartal');
   const k = (1 + R.WAGES[wage].margin) / (1 + R.WAGES[pf.staff.wage].margin) - 1;
-  mut(F, pf, s, () => level(s, k));
+  mut(F, pf, s, () => level(s, k), 'personal');
   pf.staff.mood = clamp(pf.staff.mood + (R.WAGES[wage].mood - R.WAGES[pf.staff.wage].mood) * 0.4, 0, 100);
   decide(F, pf, 'staff', `Lohnniveau ${R.WAGES[wage].label} (bisher ${R.WAGES[pf.staff.wage].label})`);
   pf.staff.wage = wage;
@@ -305,7 +308,7 @@ function quarterStaff(F, pf, s) {
   pf.staff.mood = Math.round(clamp(pf.staff.mood + 0.35 * (t - pf.staff.mood), 0, 100));
   const ps = R.strikeP(pf.staff.mood, popWork);
   if (ps > 0 && Math.random() < ps) {
-    mut(F, pf, s, () => book(F, pf, s, -R.STRIKE_HIT * qE(s)));
+    mut(F, pf, s, () => book(F, pf, s, -R.STRIKE_HIT * qE(s)), 'personal');
     pf.staff.strikes = (pf.staff.strikes ?? 0) + 1;
     pf.staff.mood = Math.min(100, pf.staff.mood + 10);   // nach dem Streik: Einigung
     const title = `Streik bei ${pf.name}: Die Belegschaft legt die Arbeit nieder`;
@@ -334,7 +337,7 @@ export function site(F, p, o = {}) {
     const old = R.siteMargin(pf.sites).margin;
     const E = qE(s);
     pf.sites = pf.sites.filter((y) => y !== x);
-    mut(F, pf, s, () => { book(F, pf, s, -R.SITE_CLOSE * E); level(s, R.siteMargin(pf.sites).margin / old - 1); });
+    mut(F, pf, s, () => { book(F, pf, s, -R.SITE_CLOSE * E); level(s, R.siteMargin(pf.sites).margin / old - 1); }, 'standorte');
     F.regrow(pf);
     decide(F, pf, 'site', `Standort ${R.REGIONS[x.region].label} geschlossen`);
     if (pf.status === 'listed') news(F, pf, `${pf.name} schließt den Standort ${R.REGIONS[x.region].label}`, -0.05);
@@ -346,7 +349,7 @@ export function openSite(F, pf, s, r) {
   const old = R.siteMargin(pf.sites).margin;
   const E = qE(s);
   pf.sites.push({ region: r, main: false, day: F.g.day, cost: Math.round(R.SITE_OPEN * E) });   // cost: für die Fehlerkorrektur
-  mut(F, pf, s, () => { book(F, pf, s, -R.SITE_OPEN * E); level(s, R.siteMargin(pf.sites).margin / old - 1); });
+  mut(F, pf, s, () => { book(F, pf, s, -R.SITE_OPEN * E); level(s, R.siteMargin(pf.sites).margin / old - 1); }, 'standorte');
   F.regrow(pf);
   decide(F, pf, 'site', `Neuer Standort: ${R.REGIONS[r].label} (${mio(R.SITE_OPEN * E)})`);
   if (pf.status === 'listed') news(F, pf, `${pf.name} eröffnet einen Standort: ${R.REGIONS[r].label}`, 0.05, { chronicle: 'board', short: `Neuer Standort ${R.REGIONS[r].label}` });
@@ -394,7 +397,7 @@ export function hedge(F, p, o = {}) {
   const days = qn * (F.cfg.quarterDays ?? 21);
   const lock = hedgeForward(F, inst, days);
   const fee = R.HEDGE_FEE * notional * R.keyHedge(pf);   // Finanzvorstand senkt die Bankgebühr
-  mut(F, pf, s, () => book(F, pf, s, -fee));
+  mut(F, pf, s, () => book(F, pf, s, -fee), 'absicherung');
   const h = { id: uid(3), inst, side, frac, notional: Math.round(notional), lock, day: F.g.day, due: F.g.day + days, fee: Math.round(fee) };
   pf.hedges.push(h);
   decide(F, pf, 'hedge', `Absicherung ${R.HEDGE[inst].label} ${side === 'long' ? 'gegen steigende' : 'gegen fallende'} Preise: ${pctS(frac)} der Bezugsgröße (${mio(notional)}), ${qn} Quartal${qn > 1 ? 'e' : ''}, Terminpreis ${fmt(lock)}`);
@@ -407,7 +410,7 @@ function settleHedges(F, pf, s) {
   for (const h of pf.hedges.filter((x) => x.due <= g.day)) {
     const now = refPrice(F, h.inst);
     const pnl = R.hedgePnl(h.side, h.lock, now) * h.notional;
-    mut(F, pf, s, () => book(F, pf, s, pnl));
+    mut(F, pf, s, () => book(F, pf, s, pnl), 'absicherung');
     pf.hedges = pf.hedges.filter((x) => x !== h);
     pf.hedgeLog = [{ inst: h.inst, side: h.side, notional: h.notional, lock: h.lock, now: r2(now), pnl: Math.round(pnl), day: g.day }, ...(pf.hedgeLog ?? [])].slice(0, 8);
     pf.hedgePnl = Math.round((pf.hedgePnl ?? 0) + pnl - h.fee);
@@ -423,7 +426,7 @@ function quarterEnergy(F, pf, s) {
   const usdE = R.usdGain(pf.sector, dev.usd);
   const E = qE(s);
   const net = (usdE - costE) * E;
-  if (Math.abs(net) > 1) mut(F, pf, s, () => book(F, pf, s, net));
+  if (Math.abs(net) > 1) mut(F, pf, s, () => book(F, pf, s, net), 'energie');
   pf.energyQ = { day: F.g.day, cost: Math.round(costE * E), usd: Math.round(usdE * E), dev: { strom: r2(dev.strom), gas: r2(dev.gas), oel: r2(dev.oel), usd: r2(dev.usd) } };
 }
 
@@ -442,12 +445,12 @@ function quarterBrand(F, pf, s) {
   const climate = g.pop?.on ? g.pop.climateNow?.() ?? 0 : 0;
   const E = qE(s);
   const ad = R.ADS[pf.brand.ads] ?? R.ADS.keins;
-  if (ad.cost) mut(F, pf, s, () => book(F, pf, s, -ad.cost * E));
+  if (ad.cost) mut(F, pf, s, () => book(F, pf, s, -ad.cost * E), 'marke');
   const t = clamp(R.brandTarget(pf.brand.ads, climate) + R.keyBrand(pf), 10, 95);   // Vertriebsvorstand stärkt die Marke
   pf.brand.value = Math.round(clamp(pf.brand.value + 0.3 * (t - pf.brand.value), 0, 100) * 10) / 10;
   const m = R.brandMult(pf.brand.value, pf.sector);
   const k = m / (pf.brand.mult ?? 1) - 1;
-  if (Math.abs(k) > 1e-6) mut(F, pf, s, () => level(s, k));
+  if (Math.abs(k) > 1e-6) mut(F, pf, s, () => level(s, k), 'marke');
   pf.brand.mult = m;
 }
 

@@ -403,6 +403,7 @@ function firmsHtml() {
         <p class="muted small">Nur nach einem gemeldeten Spielfehler: nimmt eine Absicherung, ein Projekt, einen Standort, eine Schlüsselperson, eine Förderung oder eine Rückforderung zurück und gleicht die Firmenkasse aus (eine Förderung geht zurück an den Staat). Der Gründer wird benachrichtigt und kann die Aktion neu ausführen. Steht im Verlauf und im Audit-Log.</p>
         <div class="adm-go"><button type="button" class="btn ghost adm-danger" data-a="firmUndo"${items.length ? '' : ' disabled'}>Zurücknehmen …</button></div>`;
         })()}</div>
+      ${pressAdmHtml(f.press)}
       <div class="adm-tile"><h4>Ruhmeshalle</h4>
         ${f.fame?.length ? `<ul class="small">${f.fame.map((e) => `<li>Saison ${int(e.season)}: ${esc(e.top[0]?.founder ?? '–')} (${esc(e.top[0]?.name ?? '')})</li>`).join('')}</ul>` : '<p class="muted small">Noch keine abgeschlossene Saison mit notierten Spielerfirmen.</p>'}</div>
     </div></section>`;
@@ -411,6 +412,27 @@ function firmsHtml() {
     ${tiles}
     ${f.firms.length ? `<div class="scroll-x"><table><thead><tr><th>Firma</th><th>Gründer</th><th>Stand</th><th class="num">Einlagen</th><th class="num">Beteiligungen</th><th class="num">Wert</th><th>Note</th><th class="num">Quartale</th><th class="num">Vertrauen</th><th class="num">Eigengesch.</th><th>Steuerung</th><th><span class="sr">Aktionen</span></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">Noch keine Spielerfirmen.</p>'}
     ${f.log.length ? `<h3 class="h4">Verlauf</h3><ul class="small">${f.log.map((l) => `<li>${(dl(l.day))}: ${esc(l.text)}</li>`).join('')}</ul>` : ''}`;
+}
+/** Pressemitteilungen der Spielerfirmen moderieren (firminfo.js): gemeldete zuerst, löschen, Meldungen verwerfen, Firma sperren */
+function pressAdmHtml(pr) {
+  if (!pr) return '';
+  const list = pr.list.slice(0, 8);
+  return `<div class="adm-tile adm-press"><h4>Pressemitteilungen</h4>
+    ${list.length ? `<ul class="small plain">${list.map((x) => `<li><b>${esc(x.symbol)}</b> ${esc(x.title)}${x.reports ? ` <span class="badge-s halt">${int(x.reports)}× gemeldet</span>` : ''}<small class="block muted">${esc(x.text)}</small>
+      <span class="row-actions"><button type="button" class="btn sell small" data-a="firmPressAdm" data-op="delete" data-id="${esc(x.firm)}" data-pm="${esc(x.id)}" data-label="${esc(x.title)}">Löschen</button>${x.reports ? `<button type="button" class="btn ghost small" data-a="firmPressAdm" data-op="dismiss" data-id="${esc(x.firm)}" data-pm="${esc(x.id)}">Unbedenklich</button>` : ''}</span></li>`).join('')}</ul>` : '<p class="muted small">Noch keine Pressemitteilungen.</p>'}
+    <div class="adm-f"><label for="fpLock">Firma sperren</label><select id="fpLock">${pr.firms.length ? pr.firms.map((x) => `<option value="${esc(x.id)}">${esc(x.symbol)} – ${esc(x.name)}${x.lock ? ' (gesperrt)' : ''}</option>`).join('') : '<option value="">keine aktive Firma</option>'}</select></div>
+    <p class="muted small">Keine Kurswirkung. Mitspieler können melden; gesperrte Firmen veröffentlichen nichts mehr. ${goSet('corp', 'Abstand einstellen')}</p>
+    <div class="adm-go"><button type="button" class="btn ghost" data-a="firmPressAdm" data-op="lock"${pr.firms.length ? '' : ' disabled'}>Sperren</button> <button type="button" class="btn ghost" data-a="firmPressAdm" data-op="unlock"${pr.firms.length ? '' : ' disabled'}>Entsperren</button></div></div>`;
+}
+export async function firmPressAction(a) {
+  const op = a.dataset.op;
+  let id = a.dataset.id;
+  const pm = a.dataset.pm;
+  if (op === 'lock' || op === 'unlock') { id = $('#fpLock')?.value; if (!id) return; }
+  if (op === 'delete' && !(await ask({ title: 'Pressemitteilung löschen?', text: `„${a.dataset.label ?? ''}“ verschwindet aus Ticker, Chronik und Firmenporträt. Der Gründer wird benachrichtigt.`, ok: 'Löschen', danger: true }))) return;
+  const msg = { delete: 'Pressemitteilung gelöscht.', dismiss: 'Meldungen verworfen.', lock: 'Pressemitteilungen der Firma gesperrt.', unlock: 'Pressemitteilungen wieder erlaubt.' }[op];
+  await action('firmPress', { value: { op, id, pm } }, msg);
+  loadFirmsAdmin();
 }
 /** Schritt C: Krise auslösen bzw. Staatsauftrag ausschreiben */
 export async function firmCtlAction(act) {

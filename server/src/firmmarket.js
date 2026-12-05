@@ -66,7 +66,7 @@ export function subsidy(F, p, o = {}) {
   const used = (F.subsSeason?.season === g.season.n ? F.subsSeason.n : 0);
   if (used >= (F.cfg.firmSubsidyPerSeason ?? 6)) throw new Error('Der Fördertopf dieser Saison ist ausgeschöpft');
   const real = Math.min(P.amount * C.qE(s), (F.cfg.firmSubsidyMax ?? 2000) * pf.scale);
-  C.mut(F, pf, s, () => C.book(F, pf, s, real));
+  C.mut(F, pf, s, () => C.book(F, pf, s, real), 'foerderung');
   // Staatshaushalt: einmalige Ausgabe (government.applyCost rechnet in % des BIP p. a.; strukturelle Lasten klingen mit Rate 6 ab)
   try {
     const gdp = (g.gov?.budget?.hh?.gdpNom ?? BIP_START) * 1e9;
@@ -85,7 +85,7 @@ function quarterSubsidy(F, pf, s) {
   const P = R.SUBSIDIES[x.id];
   if (!condOk(pf, x.id)) {
     const back = x.amount * R.SUB_CLAWBACK;
-    C.mut(F, pf, s, () => C.book(F, pf, s, -back));
+    C.mut(F, pf, s, () => C.book(F, pf, s, -back), 'foerderung');
     pf.rep = clamp((pf.rep ?? 60) - 10, 0, 100);
     pf.subsHist.unshift({ id: x.id, day: F.g.day, how: 'zurückgefordert', amount: x.amount });
     pf.subsidy = null;
@@ -164,7 +164,7 @@ function quarterContracts(F, pf, s) {
   for (const c of [...pf.contracts]) {
     const x = c.m + R.TENDER_OVERRUN.mean + gauss() * R.TENDER_OVERRUN.sd;
     const real = (c.volume / R.TENDER_Q) * x;
-    C.mut(F, pf, s, () => C.book(F, pf, s, real));
+    C.mut(F, pf, s, () => C.book(F, pf, s, real), 'staat');
     c.result = Math.round(c.result + real);
     c.left--;
     if (c.left <= 0) {
@@ -266,7 +266,7 @@ function bondDay(F, pf) {
       for (const [pid, h] of Object.entries(b.holders)) pay(F, pid, pf, (h.face * b.coupon * frac) / 400, 'coupon', `Kupon ${b.name}`);
       // Firma: Kupon statt Bankzins – nur der Unterschied zum laufenden Kreditzins kostet bzw. spart
       const kd = s?.fund?.bs?.kd ?? 0.04;
-      if (s?.fund) C.mut(F, pf, s, () => C.book(F, pf, s, -((b.face * pf.scale) * (b.coupon / 100 - kd) * frac) / 4));
+      if (s?.fund) C.mut(F, pf, s, () => C.book(F, pf, s, -((b.face * pf.scale) * (b.coupon / 100 - kd) * frac) / 4), 'zinsen');
     }
     if (g.day >= b.matDay) {
       for (const [pid, h] of Object.entries(b.holders)) pay(F, pid, pf, h.face, 'firmbond', `Rückzahlung ${b.name}`, h.face - h.cost);
@@ -536,7 +536,7 @@ export function partner(F, p, o = {}) {
       const buy = sup === a ? pf : a;
       sup.supply.push({ id, partner: buy.id, partnerName: buy.name, role: 'liefert', vol, price: x.params.price, left: x.params.quarters, day: g.day });
       buy.supply.push({ id, partner: sup.id, partnerName: sup.name, role: 'bezieht', vol, price: x.params.price, left: x.params.quarters, day: g.day });
-      for (const q of [sup, buy]) { const qs = F.stockOf(q); C.mut(F, q, qs, () => C.level(qs, R.SUPPLY_LEVEL)); }
+      for (const q of [sup, buy]) { const qs = F.stockOf(q); C.mut(F, q, qs, () => C.level(qs, R.SUPPLY_LEVEL), 'partner'); }
       news(F, `Liefervertrag: ${sup.name} beliefert ${buy.name} (${x.params.quarters} Quartale, ${mio(vol)} je Quartal${x.params.price ? `, Preis ${x.params.price > 0 ? '+' : '−'}${pctS(Math.abs(x.params.price))}` : ''})`, 0.05, sup);
     }
     F.tell(a, 'Vorschlag angenommen', `${pf.name} ist einverstanden.`);
@@ -544,8 +544,8 @@ export function partner(F, p, o = {}) {
     if (pf.lastWar != null && pf.reports - pf.lastWar < R.PRICEWAR.gapQ) throw new Error(`Preiskampf höchstens alle ${R.PRICEWAR.gapQ} Quartale`);
     const rivals = F.active().filter((q) => q !== pf && q.sector === pf.sector && q.status !== 'ipo');
     const E = C.qE(s);
-    C.mut(F, pf, s, () => { C.book(F, pf, s, -R.PRICEWAR.cost * E); C.level(s, R.PRICEWAR.gain); });
-    for (const q of rivals) { const qs = F.stockOf(q); if (qs?.fund) { C.mut(F, q, qs, () => C.level(qs, -R.PRICEWAR.hit)); F.tell(q, `Preiskampf: ${pf.name} senkt die Preise`, 'Eure Marge leidet etwas – ihr könnt im nächsten Quartal reagieren.'); } }
+    C.mut(F, pf, s, () => { C.book(F, pf, s, -R.PRICEWAR.cost * E); C.level(s, R.PRICEWAR.gain); }, 'preiskampf');
+    for (const q of rivals) { const qs = F.stockOf(q); if (qs?.fund) { C.mut(F, q, qs, () => C.level(qs, -R.PRICEWAR.hit), 'preiskampf'); F.tell(q, `Preiskampf: ${pf.name} senkt die Preise`, 'Eure Marge leidet etwas – ihr könnt im nächsten Quartal reagieren.'); } }
     pf.lastWar = pf.reports;
     pf.wars = (pf.wars ?? 0) + 1;
     news(F, `Preiskampf in der Branche ${SECTORS[pf.sector]?.name ?? pf.sector}: ${pf.name} senkt die Preise`, -0.05, pf);
@@ -556,8 +556,8 @@ export function partner(F, p, o = {}) {
     // vorzeitige Kündigung: eine Quartalsrate Vertragsstrafe an den Partner
     const q = F.get(c.partner);
     const pen = c.vol * 0.05;
-    C.mut(F, pf, s, () => C.book(F, pf, s, -pen));
-    if (q) { const qs = F.stockOf(q); if (qs?.fund) C.mut(F, q, qs, () => C.book(F, q, qs, pen)); }
+    C.mut(F, pf, s, () => C.book(F, pf, s, -pen), 'partner');
+    if (q) { const qs = F.stockOf(q); if (qs?.fund) C.mut(F, q, qs, () => C.book(F, q, qs, pen), 'partner'); }
     endSupply(F, pf, c, 'gekündigt');
   } else throw new Error('Unbekannte Aktion');
   F.touch();
@@ -568,7 +568,7 @@ function endSupply(F, pf, c, why) {
     if (!a || !x) continue;
     a.supply = a.supply.filter((y) => y !== x);
     const s = F.stockOf(a);
-    if (s?.fund && a.status !== 'closed') C.mut(F, a, s, () => C.level(s, 1 / (1 + R.SUPPLY_LEVEL) - 1));
+    if (s?.fund && a.status !== 'closed') C.mut(F, a, s, () => C.level(s, 1 / (1 + R.SUPPLY_LEVEL) - 1), 'partner');
     F.tell(a, `Liefervertrag beendet`, `Vertrag mit ${x.partnerName}: ${why}.`);
   }
 }
@@ -578,9 +578,9 @@ function quarterSupply(F, pf, s) {
     const q = F.get(c.partner);
     if (c.price && q) {
       const t = c.vol * c.price;
-      C.mut(F, pf, s, () => C.book(F, pf, s, t));
+      C.mut(F, pf, s, () => C.book(F, pf, s, t), 'partner');
       const qs = F.stockOf(q);
-      if (qs?.fund) C.mut(F, q, qs, () => C.book(F, q, qs, -t));
+      if (qs?.fund) C.mut(F, q, qs, () => C.book(F, q, qs, -t), 'partner');
       // Auf-/Abschlag zwischen den Firmen (Spielerkonto): für Spielleitung und Simulation
       pf.supplyNet = r2((pf.supplyNet ?? 0) + t / pf.scale);
       q.supplyNet = r2((q.supplyNet ?? 0) - t / q.scale);
@@ -757,7 +757,7 @@ export function adminUndo(F, pf, kind, id) {
     const x = pf.subsidy;
     if (!x || x.id !== String(id)) throw new Error('Diese Förderung läuft nicht (mehr)');
     const P = R.SUBSIDIES[x.id];
-    C.mut(F, pf, s, () => C.book(F, pf, s, -x.amount));
+    C.mut(F, pf, s, () => C.book(F, pf, s, -x.amount), 'foerderung');
     gov(-x.amount);
     pf.subsidy = null;
     if (F.subsSeason?.season === g.season.n && (x.season ?? g.season.n) === g.season.n) F.subsSeason.n = Math.max(0, F.subsSeason.n - 1);
@@ -772,7 +772,7 @@ export function adminUndo(F, pf, kind, id) {
     if (!x || x.how !== 'zurückgefordert') throw new Error('Diese Rückforderung gibt es nicht (mehr)');
     const P = R.SUBSIDIES[x.id];
     const back = x.amount * R.SUB_CLAWBACK;
-    C.mut(F, pf, s, () => C.book(F, pf, s, back));
+    C.mut(F, pf, s, () => C.book(F, pf, s, back), 'foerderung');
     pf.rep = clamp((pf.rep ?? 60) + 10, 0, 100);
     pf.subsHist.splice(i, 1);   // Programm wieder frei
     F.logDecision(pf, { kind: 'subsidy', text: `Spielleitung: Rückforderung ${P?.label ?? x.id} zurückgenommen (Fehlerkorrektur), ${mio(back)} erstattet` });

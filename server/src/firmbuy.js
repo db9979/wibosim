@@ -285,14 +285,14 @@ function integrate(F, pf, s, x) {
       b.debt = Math.max(0, b.nd + b.cash);
     } else if (b) b.assets += x.total;
     f.consensus = Math.max(0.01, f.consensus + x.E / Math.max(1, s.shares));
-  });
+  }, 'zukauf');
   // Bewertung: nur fairer Wert minus Kaufpreis wirkt (kein Gewinn aus unterschiedlichen Bewertungen)
   const V1 = C.valueOf(pf, s);
   const want = Math.max(V0 * 0.3, V0 + x.fair - x.total);
-  if (V1 > 0) C.mut(F, pf, s, () => C.level(s, clamp(want / V1 - 1, -0.6, 0.6)));
+  if (V1 > 0) C.mut(F, pf, s, () => C.level(s, clamp(want / V1 - 1, -0.6, 0.6)), 'zukauf');
   const Eb = C.qE(s);
   const integ = R.BUY.integK * x.E;
-  if (integ > 0) C.mut(F, pf, s, () => C.book(F, pf, s, -integ));
+  if (integ > 0) C.mut(F, pf, s, () => C.book(F, pf, s, -integ), 'zukauf');
   const syn = x.sector === pf.sector ? rnd(...R.BUY.synSame) : rnd(...R.BUY.synNear);
   pf.integ = { left: R.BUY.synQ, k: Math.round((syn * x.E / Math.max(1, Eb) / R.BUY.synQ) * 1e6) / 1e6, name: x.name, syn: Math.round(syn * 1000) / 1000 };
   s.employees = Math.round((s.employees ?? 0) + (x.employees ?? 0));
@@ -346,7 +346,7 @@ export function dayAll(F) {
 export function quarter(F, pf, s) {
   const x = pf.integ;
   if (!x || !(x.left > 0)) return;
-  if (x.k) C.mut(F, pf, s, () => C.level(s, x.k));
+  if (x.k) C.mut(F, pf, s, () => C.level(s, x.k), 'zukauf');
   x.left--;
   if (x.left <= 0) {
     F.tell(pf, `Integration von ${x.name} abgeschlossen`, `Synergien insgesamt etwa ${x.syn >= 0 ? '+' : ''}${pctS(x.syn, 0)} des übernommenen Gewinns.`);

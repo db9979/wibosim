@@ -853,6 +853,32 @@ Aktionen wie oben über `POST /api/action` (bzw. WebSocket), nur der Gründer, A
   Meilensteine, Zukäufe), nur lesen.
 - Einstellungen: Gruppe „Spielerfirmen: Tiefe“ (Kategorie „Unternehmen“): `firmKeyPeople`, `firmKeyPoach`, `firmBuy`,
   `firmBuyMaxMcap` (Mio. €), `firmBuyMaxPct`, `firmBuyMaxLev`, `firmBuyPerSeason`, `firmBuyReviewDays`.
+### Spielerfirmen: Termine, Coach, Gewinnbrücke, Zwischenstand, Pressemitteilungen (`src/firminfo.js`)
+
+- `firm.info` (eigene Firma, Gründergruppe) = `{cal[], coach[], monthly, bridge[], press, day}`:
+  - `cal[]`: `{day, in, kind, title, detail, level: 'warn'|'hint'|null}` nach Tagen sortiert (Krisenfrist, Quartalszahlen, Förderauflage,
+    Absicherung, Ausschreibung, Aufsichtsrat, Anleihe, Liefervertrag, Investorentag, Hauptversammlung, Handelsfenster, Zeichnung).
+  - `coach[]`: `{id, level: 'warn'|'hint'|'good', title, text, explain[]}`, wichtigste zuerst (der Client zeigt höchstens vier).
+  - `monthly`: `{list[], step, next, insider}`; Einträge `{day, kind: 'z'|'q', report, revenue, revQ, E, proj, cash, eq, mood, brand,
+    projCost, projects}` (`z` = Zwischenstand etwa nach jedem Drittel des Quartals, `q` = Quartalszahlen). Rechnet nur mit dem
+    bekannten Konsens bzw. der eigenen Prognose, nicht mit der späteren Überraschung.
+  - `bridge[]` (neueste zuerst, höchstens vier): `{label, prevLabel, day, from, to, op, special, prevOp, prevSpecial, rows[]}` mit
+    `rows[] = {k, label, v}` (`k`: `markt, projekte, energie, absicherung, personal, standorte, krisen, marke, foerderung, staat,
+    preiskampf, partner, zinsen, sonst`). Ergebnis = operativer Gewinn + Sondereffekte; `from + Σ v = to` exakt in €.
+  - `press`: `{list[], why, every, title: [min, max], text: [min, max], lock}`.
+- `firmInfo`/`company.firm` zusätzlich `info = {bridge, press[]}`: `bridge` nur notierte Firmen und grob (`rows` Grundgeschäft und
+  Sondereffekte), `press[]` die letzten sechs (`mine`: selbst gemeldet).
+- `firmPress {title, text}` → `{firm}`: Pressemitteilung (Titel 5–80, Text 20–280 Zeichen, Prüfung wie Firmenbeschreibung, dazu keine
+  Kennzahlen, Prognosen oder Empfehlungen), höchstens eine je `firmPressDays` Handelstage. Erscheint als Nachricht
+  (`source: 'Pressemitteilung'`, `sentiment: 0`, `press: {text, by: 'firma'}`, ohne Kurswirkung) und bei notierten Firmen in der
+  Chronik (`kind: 'press'`).
+- `firmPressReport {symbol | firm, id}` → `{ok}`: Mitspieler meldet eine Pressemitteilung (einmal je Spieler, nicht die eigene Firma).
+- Benachrichtigung `kind: 'firmdue'` (Kategorie „Fristen deiner Firma“, abschaltbar): einmalig einen Tag vor einer Krisenfrist,
+  bei verletzter Förderauflage und bei fälliger Absicherung. „Mein Tag“ zeigt dieselben Fristen (`firmdue`).
+- Admin: Aktion `firmPress {value: {op: 'delete'|'dismiss'|'lock'|'unlock', id, pm?}}` (`id` = Firma, `pm` = Pressemitteilung);
+  `GET /api/admin/firms` liefert `press = {list[], locked[], firms[]}` (gemeldete zuerst).
+- MCP: `list_player_firms` nennt die letzten Pressemitteilungen und die grobe Gewinnbrücke.
+- Einstellungen: Gruppe „Spielerfirmen: Kommunikation“ (`firmPress`, `firmPressDays`) in der Kategorie „Unternehmen“.
 ## Eigene Bilder: Avatar und Firmenlogo (`src/images.js`, `src/routes/images.js`)
 
 | Route | Zweck |

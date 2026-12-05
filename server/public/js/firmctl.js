@@ -5,8 +5,9 @@ import { request } from './net.js';
 import { toast, ask } from './ui.js';
 import { esc, $, int, num, eur, frac } from './util.js';
 import { depthTilesHtml, productsTabHtml, keysCardHtml, shareMiniHtml, buyTabHtml } from './firmdepth.js';   // Tiefe: Produkte, Schlüsselpersonen, Zukäufe
+import { reportsHtml, pressHtml, publicInfoHtml } from './firminfo.js';   // Berichte, Pressemitteilungen (Überblick & Kommunikation)
 
-export const TABS = [['uebersicht', 'Übersicht'], ['projekte', 'Projekte'], ['produkte', 'Produkte'], ['lage', 'Lage & Krisen'], ['personal', 'Personal & Standorte'], ['finanz', 'Finanzierung'], ['zukaeufe', 'Zukäufe'], ['partner', 'Partner'], ['marke', 'Marke']];
+export const TABS = [['uebersicht', 'Übersicht'], ['projekte', 'Projekte'], ['produkte', 'Produkte'], ['lage', 'Lage & Krisen'], ['personal', 'Personal & Standorte'], ['finanz', 'Finanzierung'], ['zukaeufe', 'Zukäufe'], ['partner', 'Partner'], ['marke', 'Marke'], ['berichte', 'Berichte']];
 let tab = 'uebersicht';
 export const curTab = () => tab;
 export function setTab(t) { if (TABS.some(([k]) => k === t)) tab = t; }
@@ -56,7 +57,8 @@ export function tabHtml(f, v) {
   if (tab === 'lage') return `<div class="grid2">${crisisHtml(f)}${tendersHtml(f, cat)}${energyHtml(f)}</div>`;
   if (tab === 'personal') return `<div class="grid2">${staffHtml(f, cat)}${sitesHtml(f, cat)}${keysCardHtml(f)}</div>`;
   if (tab === 'partner') return `<div class="grid2">${partnerHtml(f, cat)}${competitionHtml(f)}${boardHtml(f)}</div>`;
-  if (tab === 'marke') return `<div class="grid2">${brandHtml(f, cat)}${shareMiniHtml(f)}${idayHtml(f, cat)}</div>`;
+  if (tab === 'marke') return `<div class="grid2">${brandHtml(f, cat)}${shareMiniHtml(f)}${idayHtml(f, cat)}${pressHtml(f)}</div>`;
+  if (tab === 'berichte') return reportsHtml(f);
   return '';
 }
 
@@ -277,6 +279,7 @@ export function publicCtlHtml(f, sym) {
   if (d) parts.push(`<details${d.report ? '' : ' open'}><summary>Investorentag (Handelstag ${int(d.day)})</summary><p class="small"><b>Aktionärsbrief</b> (${esc(d.tone)}): ${esc(d.letter)}</p>
     ${d.questions.length ? `<ul class="small plain">${d.questions.map((q) => `<li><b>${esc(q.name)}</b>: ${esc(q.text)}${q.answer ? ` – <i>${esc(q.answer)}</i>` : ''}</li>`).join('')}</ul>` : ''}
     ${d.report ? `<p class="small"><b>Börsenzeitung:</b> ${esc(d.report.text)}</p>` : `<form class="inline-form firm-q-f" data-sym="${esc(sym)}"><label class="sr" for="fqQ-${esc(sym)}">Frage an den Vorstand</label><input id="fqQ-${esc(sym)}" maxlength="200" placeholder="Deine Frage an den Vorstand"><button type="submit" class="btn small">Fragen</button></form>`}</details>`);
+  parts.push(publicInfoHtml(f, sym));   // grobe Gewinnbrücke, Pressemitteilungen
   return `<div class="firm-ctl-pub">${parts.join('')}</div>`;
 }
 

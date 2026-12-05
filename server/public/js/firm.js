@@ -11,6 +11,7 @@ import { logo, markSvg } from './logos.js';
 import { tabsHtml, tilesHtml, tabHtml, curTab, initFirmCtl } from './firmctl.js';
 import { inboundHtml, milesCardHtml, afterRender as depthAfter, initFirmDepth } from './firmdepth.js';   // Tiefe (Produkte, Meilensteine, Zukäufe)
 import { foundLogoHtml, uploadFoundLogo, firmLogoCtlHtml } from './imgupload.js';   // eigenes Firmenlogo
+import { overviewInfoHtml, initFirmInfo } from './firminfo.js';   // Termine, Coach, Zwischenstand, Gewinnbrücke, Pressemitteilungen
 
 const STATUS = { startup: 'Startup', ipo: 'Zeichnung läuft', listed: 'an der Börse', closed: 'beendet' };
 const ENDED = {
@@ -316,7 +317,7 @@ function render() {
   const html = f
     ? curTab() !== 'uebersicht' && (f.ctl || f.fin)
       ? `<div class="page">${invitesHtml(v)}${headHtml(f)}${tabsHtml(f)}${tabHtml(f, v)}</div>`
-      : `<div class="page">${invitesHtml(v)}${headHtml(f)}${tabsHtml(f)}${tilesHtml(f)}${inboundHtml(f)}${offerHtml(f)}<div class="grid2">${boardHtml(f, v)}${ipoHtml(f, v)}${dealHtml(f, v)}${adhocHtml(f, v)}${agmHtml(f, v)}${lobbyHtml(f)}${milesCardHtml(f)}</div>${publicGovHtml(f)}${quartersHtml(f)}${holdersHtml(f)}${historyHtml(f)}${withdrawHtml(f)}${rankingHtml()}${listHtml(v)}</div>`
+      : `<div class="page">${invitesHtml(v)}${headHtml(f)}${tabsHtml(f)}${tilesHtml(f)}${overviewInfoHtml(f)}${inboundHtml(f)}${offerHtml(f)}<div class="grid2">${boardHtml(f, v)}${ipoHtml(f, v)}${dealHtml(f, v)}${adhocHtml(f, v)}${agmHtml(f, v)}${lobbyHtml(f)}${milesCardHtml(f)}</div>${publicGovHtml(f)}${quartersHtml(f)}${holdersHtml(f)}${historyHtml(f)}${withdrawHtml(f)}${rankingHtml()}${listHtml(v)}</div>`
     : `<div class="page">${invitesHtml(v)}${foundHtml(v)}${rankingHtml()}${listHtml(v)}</div>`;
   // Eingaben nicht verlieren, wenn neu gezeichnet wird: das ganze Gründungsformular und jedes Feld, das der Spieler geändert hat
   const keep = new Map();
@@ -448,9 +449,10 @@ export function initFirm() {
   });
   initFirmCtl({ run, render, reloadCompany: () => import('./trade.js').then((m) => m.loadCompany()).catch(() => {}) });
   initFirmDepth({ run });
+  initFirmInfo({ run, render, reloadCompany: () => import('./trade.js').then((m) => m.loadCompany()).catch(() => {}) });
   sub('firm', () => { if (S.view === 'gruender') render(); });
   sub('profile', () => { if (S.view === 'gruender') load(); });
-  sub('inbox', () => { if (S.inbox?.items?.[0]?.kind === 'firm' && !S.inbox.items[0].read) load(); });
+  sub('inbox', () => { if (['firm', 'firmdue'].includes(S.inbox?.items?.[0]?.kind) && !S.inbox.items[0].read) load(); });
   setInterval(() => { if (S.view === 'gruender' && document.visibilityState === 'visible') load(); }, 20_000);
 }
 

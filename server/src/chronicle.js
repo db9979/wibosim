@@ -21,7 +21,7 @@ export const KINDS = {
   earnings: 'Quartalszahlen', warning: 'Gewinnwarnung', trial: 'Studie', mandatory: 'Pflichtangebot', corporate: 'Unternehmensmeldung',
   bond: 'Anleihe',   // Team Märkte: neue Anleihe mit fester Fälligkeit (mktbonds.js)
   // Spielerfirmen (firm.js, firmgov.js)
-  founder: 'Gründerfirma', board: 'Vorstandssitzung', dealing: 'Eigengeschäft', adhoc: 'Ad-hoc-Meldung', lobby: 'Lobbyregister', notice: 'Hinweis der Aufsicht',
+  founder: 'Gründerfirma', board: 'Vorstandssitzung', dealing: 'Eigengeschäft', adhoc: 'Ad-hoc-Meldung', lobby: 'Lobbyregister', notice: 'Hinweis der Aufsicht', press: 'Pressemitteilung',
 };
 
 const clean = (x, n) => String(x ?? '').replace(/\s+/g, ' ').trim().slice(0, n);

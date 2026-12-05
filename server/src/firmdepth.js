@@ -72,7 +72,7 @@ function news(F, pf, title, sentiment = 0, chron = null) {
 function step(F, pf, s, x, w) {
   const t = x.peak * w;
   const k = (1 + t) / (1 + (x.cur ?? 0)) - 1;
-  if (Math.abs(k) > 1e-7 && s?.fund) C.mut(F, pf, s, () => C.level(s, k));
+  if (Math.abs(k) > 1e-7 && s?.fund) C.mut(F, pf, s, () => C.level(s, k), 'produkte');
   x.cur = r6(t);
 }
 /**
@@ -105,7 +105,7 @@ export function product(F, p, o = {}) {
   if (x.care >= R.PROD_CARE.max) throw new Error(`Höchstens ${R.PROD_CARE.max} Relaunches je Produkt`);
   if (x.careR === pf.reports) throw new Error('In diesem Quartal wurde das Produkt schon gepflegt');
   const cost = careCost(pf, s, x);
-  C.mut(F, pf, s, () => C.book(F, pf, s, -cost));
+  C.mut(F, pf, s, () => C.book(F, pf, s, -cost), 'produkte');
   x.care++;
   x.careR = pf.reports;
   pf.cares = (pf.cares ?? 0) + 1;
@@ -204,7 +204,7 @@ const netOf = (role, str, sal) => (1 + R.keyLevel(role, str)) * (1 - sal) - 1;
 /** Person in die Firma aufnehmen: Wirkung minus Gehalt aufs Gewinnniveau */
 function addKey(F, pf, s, c, { fee, sal, from = null }) {
   const net = netOf(c.role, c.str, sal);
-  C.mut(F, pf, s, () => { if (fee > 0) C.book(F, pf, s, -fee); C.level(s, net); });
+  C.mut(F, pf, s, () => { if (fee > 0) C.book(F, pf, s, -fee); C.level(s, net); }, 'fuehrung');
   const k = { id: uid(3), role: c.role, name: c.name, past: c.past ?? '', str: c.str, sal: r6(sal), applied: r6(net), fee: Math.round(fee), loyal: clamp(55 + (pf.staff?.mood >= 60 ? 5 : 0), 0, 100), day: F.g.day, raises: 0, from, poach: null };
   pf.keys.push(k);
   if (pf.status === 'listed') news(F, pf, `${k.name} wird ${R.KEY_ROLES[k.role].title} der ${pf.name}${from ? ` (bisher ${from})` : ''}`, 0.03, { title: `${R.KEY_ROLES[k.role].title}: ${k.name}` });
@@ -213,7 +213,7 @@ function addKey(F, pf, s, c, { fee, sal, from = null }) {
 /** Person verlässt die Firma: Wirkung und Gehalt fallen weg */
 function dropKey(F, pf, s, k) {
   pf.keys = pf.keys.filter((y) => y !== k);
-  if (s?.fund && pf.status !== 'closed') C.mut(F, pf, s, () => C.level(s, 1 / (1 + (k.applied ?? 0)) - 1));
+  if (s?.fund && pf.status !== 'closed') C.mut(F, pf, s, () => C.level(s, 1 / (1 + (k.applied ?? 0)) - 1), 'fuehrung');
 }
 function logKey(pf, day, text) { pf.keyLog = [{ day, text }, ...pf.keyLog].slice(0, 10); }
 /** Partnerfirma (Kürzel oder Name) für die Abwerbung */
@@ -242,7 +242,7 @@ export function key(F, p, o = {}) {
     const k = pf.keys.find((y) => y.id === String(o.id ?? ''));
     if (!k) throw new Error('Unbekannte Person');
     const pay = 0.5 * (k.fee ?? 0);
-    if (pay > 0) C.mut(F, pf, s, () => C.book(F, pf, s, -pay));
+    if (pay > 0) C.mut(F, pf, s, () => C.book(F, pf, s, -pay), 'fuehrung');
     if (k.poach) clearPoach(F, k);
     dropKey(F, pf, s, k);
     decide(F, pf, `${k.name} (${R.KEY_ROLES[k.role].title}) verlässt die Firma – Abfindung ${mio(pay)}`);
@@ -253,7 +253,7 @@ export function key(F, p, o = {}) {
     if (op === 'release') { settlePoach(F, pf, s, k, true); F.touch(); return F.view(p); }
     // Gegenangebot: Gehalt +25 %, Loyalität steigt – die Person bleibt
     const extra = k.sal * R.KEY_POACH.raise;
-    C.mut(F, pf, s, () => C.level(s, -extra));
+    C.mut(F, pf, s, () => C.level(s, -extra), 'fuehrung');
     k.sal = r6(k.sal + extra);
     k.applied = r6((1 + k.applied) * (1 - extra) - 1);
     k.loyal = clamp(k.loyal + 20, 0, 100);
@@ -322,10 +322,10 @@ function settlePoach(F, pf, s, k, release = false) {
     return false;
   }
   dropKey(F, pf, s, k);
-  if (po.abl > 0) C.mut(F, pf, s, () => C.book(F, pf, s, po.abl));
+  if (po.abl > 0) C.mut(F, pf, s, () => C.book(F, pf, s, po.abl), 'fuehrung');
   if (to) {
     const ts = F.stockOf(to);
-    if (po.abl > 0) C.mut(F, to, ts, () => C.book(F, to, ts, -po.abl));
+    if (po.abl > 0) C.mut(F, to, ts, () => C.book(F, to, ts, -po.abl), 'fuehrung');
     const nk = addKey(F, to, ts, { role: k.role, name: k.name, past: `zuvor bei ${pf.name}`, str: k.str }, { fee: 0, sal: k.sal * (1 + R.KEY_POACH.raise), from: pf.name });
     nk.fee = po.abl;
     to.keyWon = (to.keyWon ?? 0) + 1;
@@ -513,7 +513,7 @@ export function adminUndo(F, pf, kind, id) {
   if (!k) throw new Error('Diese Person ist nicht mehr in der Firma');
   if (k.poach) clearPoach(F, k);
   dropKey(F, pf, s, k);
-  if ((k.fee ?? 0) > 0) C.mut(F, pf, s, () => C.book(F, pf, s, k.fee));
+  if ((k.fee ?? 0) > 0) C.mut(F, pf, s, () => C.book(F, pf, s, k.fee), 'fuehrung');
   const what = `Schlüsselperson ${k.name} (${R.KEY_ROLES[k.role]?.title ?? k.role})`;
   F.logDecision(pf, { kind: 'depth', text: `Spielleitung: ${what} zurückgenommen (Fehlerkorrektur), ${mio(k.fee ?? 0)} erstattet` });
   F.tell(pf, 'Einstellung zurückgenommen', `Die Spielleitung hat die Einstellung von ${k.name} wegen eines Fehlers zurückgenommen und das Antrittsgeld (${mio(k.fee ?? 0)}) der Firmenkasse erstattet.`);

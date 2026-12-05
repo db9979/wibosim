@@ -161,6 +161,23 @@ nehmen die `Firms`-Instanz als erstes Argument und wirken nur über `firmops.boo
 | Rivalen und Simulation | `firmbot.js` (`STRATS_C`) führt Rivalen-Firmen und die Strategien der Simulation, auch die Missbrauchsversuche. |
 
 Prüfen: `src/firm.test.js`, `src/firmgov.test.js`, `src/firmctl.test.js` und die Mehrjahres-Simulation `node scripts/firmsim.mjs` (Ergebnisse in `docs/BALANCING.md`).
+
+### Überblick und Kommunikation (`firminfo.js`, `public/js/firminfo.js`)
+
+Terminkalender „Als Nächstes“, Gründer-Coach, Zwischenstand, Gewinnbrücke und Pressemitteilungen. Andockpunkte: `firmops.mut`
+und die `C.mut`-Aufrufe in `firmmarket.js` geben eine Ursache mit (`why`), `firm.js` ruft `reportStart`/`reportEnd` in
+`#afterReport`, `day` in `newDay` und hängt `view`/`publicView` an Firmenansicht und `publicInfo`.
+
+| Thema | Umsetzung |
+|---|---|
+| Gewinnbrücke | `track` misst je `mut` die Buchung (`pf.ctlBook.real`) und die Änderung des erwarteten Gewinns (Konsens ohne `gbias` × Aktien) und schreibt sie der Ursache gut. Buchungen zählen zum Quartal, dessen Bericht sie abschließt; Niveauänderungen zum nächsten Bericht. `computeBridge` stellt Grundgeschäft als Rest der operativen Veränderung dar und legt Rundung auf „Sonstiges/Rundung“, damit die Summe exakt stimmt. Öffentlich nur zwei Teile (`bridgePublic`). |
+| Zwischenstand | `snapshot` etwa nach jedem Drittel des Quartals (`pf.monthly`, zwölf Einträge) aus bekanntem Konsens bzw. eigener Prognose und `pf.proj` – keine zusätzlichen Insiderinfos. |
+| Termine und Benachrichtigung | `calendar` sammelt Fristen aus `ctl`, Förderung, Absicherungen, Anleihen, Hauptversammlung und Handelsfenster; `day` schickt einmalig `firmdue` (Merker `pf.dueSent`), `registerTodo('firmdue')` speist „Mein Tag“. |
+| Coach | Feste Regeln (`coach`) mit Stufen `warn`/`hint`/`good` und `explain` aus den eigenen Zahlen; ohne KI. |
+| Pressemitteilungen | `press` prüft mit `checkFirmText` und `DESC_FIGURE_RE`, Abstand `firmPressDays`, `g.addNews(…, false)` mit `sentiment: 0` (Nachrichten-ID `pm-…`, daher keine KI-Auswertung) und Chronik `kind: 'press'`. Moderation über `pressAdmin` (löschen samt Nachricht und Chronik, Meldungen verwerfen, Firma sperren). |
+| Client | `public/js/firminfo.js`: Kacheln auf der Übersicht, Reiter „Berichte“ (SVG-Wasserfall), Formular im Reiter „Marke“ (feste IDs `#firmPressForm`, `#fprTitle`, `#fprText`), öffentlicher Teil im Unternehmensreiter; Admin-Kachel in `admincontrol.js`. |
+
+Prüfen: `src/firminfo.test.js`.
 Prüfen: `src/firm.test.js`, `src/firmgov.test.js` und die Mehrjahres-Simulation `node scripts/firmsim.mjs` (Ergebnisse in `docs/BALANCING.md`).
 
 ## Eigene Bilder (`images.js`, `routes/images.js`, `public/js/imgupload.js`)

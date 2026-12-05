@@ -188,6 +188,11 @@ export function adminAction(g, actor, action, { id, value } = {}) {
       const r = g.firm.adminUndo(v.id, v.kind, v.item);
       detail = { firm: String(v.id), name: pf?.name ?? null, kind: r.kind, item: String(v.item ?? ''), label: r.label, refund: r.refund }; break;
     }
+    case 'firmPress': {
+      // Pressemitteilungen einer Spielerfirma moderieren: löschen, Meldungen verwerfen, Firma sperren/entsperren (firminfo.js)
+      const v = typeof value === 'object' && value ? value : {};
+      detail = g.firm.adminPress({ op: String(v.op ?? ''), id: v.id, pm: v.pm }); break;
+    }
     case 'firmTender': {
       // Staatsauftrag sofort ausschreiben (firmmarket.js); sector leer = Branche einer Spielerfirma
       const v = typeof value === 'object' && value ? value : {};

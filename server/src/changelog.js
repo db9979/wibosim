@@ -2,6 +2,13 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.84.0', date: '2026-12-05', title: 'Meine Firma: Überblick, Berichte und Pressemitteilungen', items: [
+    { type: 'neu', text: '„Als Nächstes“ in der Firmenübersicht: alle Fristen der eigenen Firma mit Warnfarben (Krise, Quartalszahlen, Projektstufen, Förderauflage, Absicherungen, Anleihen, Hauptversammlung, Handelsfenster …), auch in „Mein Tag“. Einmalige Benachrichtigung vor Krisenfristen, bei verletzter Förderauflage und fälliger Absicherung (abschaltbar: „Fristen deiner Firma“).' },
+    { type: 'neu', text: 'Gründer-Coach: bis zu vier Hinweise aus euren eigenen Zahlen (Stimmung, Projektwert, Absicherung, Förderauflage, Kasse, Handelsfenster, Marke, Krise) mit „Erklären“.' },
+    { type: 'neu', text: 'Zwischenstand etwa nach jedem Drittel des Quartals: Umsatz, erwarteter Gewinn, Kasse, Stimmung, Marke und Projektkosten mit Verlauf – ohne zusätzliches Insiderwissen.' },
+    { type: 'neu', text: 'Neuer Reiter „Berichte“ mit Gewinnbrücke: Wasserfall vom Vorquartal zum aktuellen Gewinn, nach Ursachen zerlegt (auch Produkte, Führungskräfte und Zukäufe). Öffentlich nur grob (Grundgeschäft, Sondereffekte).' },
+    { type: 'neu', text: 'Pressemitteilungen: Gründer veröffentlichen kurze Texte im Ticker, in der Chronik und im Porträt – ohne Kurswirkung und ohne Kennzahlen; Mitspieler können melden, die Spielleitung löschen oder sperren.' },
+  ] },
   { version: '0.83.0', date: '2026-12-05', title: 'Meine Firma bekommt Tiefe', items: [
     { type: 'neu', text: 'Produkte mit Lebenszyklus (Anlauf, Wachstum, Reife, Rückgang): erfolgreiche Markteinführungen werden Produkte, höchstens 4 gleichzeitig; ein Relaunch verlängert die Reife (höchstens zweimal je Produkt). Bestehende Firmen werden übernommen.' },
     { type: 'neu', text: 'Marktanteil in der Branche mit Verlauf je Quartal – abgeleitet aus den Umsätzen aller Firmen der Branche, sichtbar im Reiter Marke und im Porträt.' },

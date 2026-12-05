@@ -19,7 +19,7 @@ import { A, action, render, setRender } from './adminbase.js';
 import { loadOverview, overviewHtml } from './adminoverview.js';
 import { MAIL_PRESETS, applySetView, diffSettings, energyFetch, feedAdd, feedCheck, feedRecommended, feedRemove, loadEnergyStatus, loadLlmModels, loadSettings, loadUpkeep, saveSettings, settingsHtml, updateCatCounts, updatePresetHint, upkeepRun } from './adminsettings.js';
 import { botAction, botsHtml, invitesAdminHtml, keyRevoke, loadBots, loadInvites, playerAction, playersHtml } from './adminplayers.js';
-import { controlAction, controlHtml, firmClose, firmCtlAction, loadFirmsAdmin, loadMarks, loadPrehistory, loadTours, markPick, phAction, setMarkFilter, setSubtab, tourAction } from './admincontrol.js';
+import { controlAction, controlHtml, firmClose, firmCtlAction, firmPressAction, loadFirmsAdmin, loadMarks, loadPrehistory, loadTours, markPick, phAction, setMarkFilter, setSubtab, tourAction } from './admincontrol.js';
 import { bugsHtml, downloadBackup, loadBugs, loadDmReports, logHtml, moderationHtml, restoreBackup, sendTestMail, showBug } from './adminmod.js';
 
 async function renderSection() {
@@ -98,6 +98,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'mkFilter') setMarkFilter(a.dataset.f);
   else if (act === 'firmClose' || act === 'firmCloseListed') firmClose(a);
   else if (act === 'firmCrisis' || act === 'firmTender' || act === 'firmUndo' || act === 'firmBuyStop') firmCtlAction(act);
+  else if (act === 'firmPressAdm') firmPressAction(a);
   else if (['phStart', 'phReroll', 'phApply', 'phDiscard'].includes(act)) phAction(act);
   else if (act === 'bkDownload') downloadBackup(a.dataset.name);
   else if (act === 'bkRestore') restoreBackup(a.dataset.name);

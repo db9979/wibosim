@@ -44,6 +44,15 @@ const RO = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, o
 
 // ---------------------------------------------------------------- Werkzeuge
 /** @type {Array<{name: string, title: string, description: string, inputSchema: any, annotations: any, trade?: boolean, run: (ctx: any, a: any) => {text: string, data?: any}}>} */
+/** Spielerfirmen: grobe Gewinnbrücke und Pressemitteilungen (firminfo.publicView) */
+function infoLines(x) {
+  if (!x) return [];
+  const mio = (v) => `${v >= 0 ? '+' : '−'}${num(Math.abs(v) / 1e6, 1)} Mio. €`;
+  return [
+    x.bridge ? `Gewinnbrücke ${x.bridge.prevLabel} → ${x.bridge.label}: ${num(x.bridge.from / 1e6, 1)} → ${num(x.bridge.to / 1e6, 1)} Mio. € (${x.bridge.rows.map((r) => `${r.label} ${mio(r.v)}`).join(', ')})` : '',
+    x.press?.length ? `Pressemitteilungen (ohne Kurswirkung): ${x.press.slice(0, 3).map((m) => `Tag ${m.day} „${m.title}“`).join('; ')}` : '',
+  ];
+}
 /** Spielerfirmen Schritt C: öffentliche Angaben als Textzeilen (list_player_firms) */
 function ctlLines(c) {
   if (!c) return [];
@@ -423,7 +432,7 @@ export const TOOLS = [
   },
   {
     name: 'list_player_firms', title: 'Spielerfirmen',
-    description: 'Von Spielern gegründete Firmen (nur lesen): Name, Kürzel, Branche, Stand (Startup, Zeichnung, an der Börse), Gründer. Mit symbol die öffentlichen Angaben einer Gründerfirma: Gründergruppe, Haltefrist, Strategie, Glaubwürdigkeit des Vorstands, gemeldete Eigengeschäfte (Directors\' Dealings), Ad-hoc-Meldungen, Hinweise der Börsenaufsicht, Lobbyregister, letzte Hauptversammlung, Analysten mit Kursziel und Platz in der Unternehmer-Rangliste; dazu Projekte, öffentliche Krisen, Belegschaft, Standorte, Marke, Förderung, Staatsauftrag, Lieferverträge, Aufsichtsrat, Anleihen und Investorentag.',
+    description: 'Von Spielern gegründete Firmen (nur lesen): Name, Kürzel, Branche, Stand (Startup, Zeichnung, an der Börse), Gründer. Mit symbol die öffentlichen Angaben einer Gründerfirma: Gründergruppe, Haltefrist, Strategie, Glaubwürdigkeit des Vorstands, gemeldete Eigengeschäfte (Directors\' Dealings), Ad-hoc-Meldungen, Hinweise der Börsenaufsicht, Lobbyregister, letzte Hauptversammlung, Analysten mit Kursziel und Platz in der Unternehmer-Rangliste; dazu Projekte, öffentliche Krisen, Belegschaft, Standorte, Marke, Förderung, Staatsauftrag, Lieferverträge, Aufsichtsrat, Anleihen und Investorentag, grobe Gewinnbrücke (Grundgeschäft und Sondereffekte) und Pressemitteilungen.',
     inputSchema: obj({ symbol: { ...S.symbol, description: 'Kürzel einer Spielerfirma für die Detailangaben (optional)' } }),
     annotations: RO,
     run({ game, p }, a) {
@@ -445,6 +454,7 @@ export const TOOLS = [
           info.rank ? `Unternehmer-Rangliste: Platz ${info.rank.rank} von ${info.rank.of} (${info.rank.score} Punkte)` : '',
           info.ended ? `Beendet an Handelstag ${info.ended.day} (${info.ended.reason})` : '',
           ...ctlLines(info.ctl),
+          ...infoLines(info.info),
         ].filter(Boolean).join('\n');
         return { text, data: info };
       }
