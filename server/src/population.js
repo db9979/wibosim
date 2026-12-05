@@ -44,6 +44,8 @@ const LAW_GROUPS = {
   oilres:  { land: 0.04, rente: 0.02 },
   gasbrake: { rente: 0.12, land: 0.12, arbeit: 0.08, jung: 0.03, unter: 0.04 },
   gasstore: { land: 0.02, rente: 0.02, unter: -0.03 },
+  grainexp: { land: -0.2, rente: 0.04, arbeit: 0.03 },   // Team Märkte (Weizen)
+  grainres: { land: 0.08, rente: 0.02 },                 // Team Märkte (Weizen)
   export:  { arbeit: 0.06, unter: 0.08, land: 0.02 },
   wealth:  { arbeit: 0.1, jung: 0.08, unter: -0.25, rente: -0.02 },
   rentcap: { jung: 0.2, arbeit: 0.12, rente: 0.06, unter: -0.12, land: -0.02 },
@@ -177,7 +179,8 @@ export class Population {
     const u = clamp((pub.unemployment - 5.8) / 3, -1, 1.5);
     const i = clamp((pub.inflation - 2) / 4, -0.5, 1.5);
     const y = clamp((pub.gdp - TREND_GDP) / 2, -1.5, 1);
-    return s.unemp * u + s.infl * i + s.gdp * y + this.#energy(k) - (this.g.gov?.budget?.crisis ? 0.15 : 0);
+    return s.unemp * u + s.infl * i + s.gdp * y + this.#energy(k) - (this.g.gov?.budget?.crisis ? 0.15 : 0)
+      + (k === 'land' ? this.g.assets?.wheat?.landMood?.() ?? 0 : 0);   // Team Märkte: Erzeugerpreise für Weizen (wheat.js), höchstens ±0,08
   }
   /** Heizkosten: teures Gas (über dem saisonüblichen Preis, nach Gaspreisbremse) drückt die Stimmung, billiges hebt sie leicht */
   #energy(k) {

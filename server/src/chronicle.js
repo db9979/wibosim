@@ -19,6 +19,7 @@ export const KINDS = {
   delist: 'Rückzug von der Börse', capitalIncrease: 'Kapitalerhöhung', buyback: 'Aktienrückkauf', rating: 'Rating',
   default: 'Zahlungsausfall', restructure: 'Sanierung', takeover: 'Übernahme', agm: 'Hauptversammlung', dividend: 'Dividende',
   earnings: 'Quartalszahlen', warning: 'Gewinnwarnung', trial: 'Studie', mandatory: 'Pflichtangebot', corporate: 'Unternehmensmeldung',
+  bond: 'Anleihe',   // Team Märkte: neue Anleihe mit fester Fälligkeit (mktbonds.js)
 };
 
 const clean = (x, n) => String(x ?? '').replace(/\s+/g, ' ').trim().slice(0, n);

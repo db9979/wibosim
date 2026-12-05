@@ -19,7 +19,7 @@ settings.news.enabled = false;
 
 const newGame = (dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-credit-g-'))) => ({ g: new Game({ store: new Store(dir), now: () => Date.now() }), dir });
 const stocks = (g) => [...g.stocks.values()].filter((s) => s.kind === 'stock');
-const corpBonds = (g) => [...g.stocks.values()].filter((s) => s.kind === 'bond' && s.issuer);
+const corpBonds = (g) => [...g.stocks.values()].filter((s) => s.kind === 'bond' && s.issuer && !s.matDay);   // ohne feste Fälligkeit (mktbonds.js)
 
 test('Bilanz und Rating: jede Aktie hat Bilanz und Note, Branchenprofile sind plausibel', () => {
   const { g } = newGame();

@@ -386,6 +386,8 @@ export class Credit {
     b.debt = Math.max(0, b.nd + b.cash);
     const te = t && !t.bank ? ttm(t.ebitdaQ) : (t ? ttm(t.niQ) / (1 - TAX) : 0);
     b.acqEbitda = (b.acqEbitda ?? 0) + Math.max(0, te);
+    // ein Teil der neuen Schulden als handelbare Anleihe (mktbonds.js; nur Abbild, die Bilanz bleibt wie oben)
+    try { this.g.mktBonds?.onBorrow(bidder, total); } catch (e) { console.warn('[anleihen]', e.message); }
   }
 
   // ------------------------------------------------ Ratingüberprüfung
@@ -483,6 +485,7 @@ export class Credit {
         : g.delist?.insolvencyRule(s, { recovery: R, bank: !!b.bank, equity: b.eq, prevDefaultDay: f.cr.defaulted ?? null }) ?? null;
     const settled = [];
     for (const bond of this.bonds(s.symbol)) settled.push(this.#settleBond(bond, R));
+    try { g.mktBonds?.onDefault(s, R); } catch (e) { console.warn('[anleihen]', e.message); }   // feste Fälligkeit: beendet
     if (why && g.delist) return this.#liquidate(s, R, settled, why);
     // Sanierung: Gläubiger tauschen Forderungen in Aktien (Altaktionäre behalten ~8 %), Schulden sinken auf den Restwert
     const keep = 0.08;

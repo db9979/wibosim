@@ -65,6 +65,8 @@ import { Spinoff } from './spinoff.js';
 import { Merger } from './merger.js';
 import { Splits, parseRatio, splitRatioFor, reverseRatioFor } from './splits.js';
 import { Chronicle } from './chronicle.js';
+import { cryptoView } from './cryptocap.js';   // Team Märkte: Krypto-Grenze
+import { MktBonds } from './mktbonds.js';      // Team Märkte: Unternehmensanleihen mit fester Fälligkeit
 import { rnd, clamp, fmt, uid, cleanText, safeUrl } from './util.js';
 
 const DAY = 86_400_000;
@@ -157,7 +159,7 @@ export class Game {
 
     this.stocks = new Map();
     // Börsengänge früherer Saisons/Tage (ipo.js) kommen nach den festen Werten
-    for (const c of [...COMPANIES.map((x) => ({ kind: 'stock', ...x })), ...INSTRUMENTS, ...ETFS, ...(meta.ipo?.listed ?? []).map((x) => ({ kind: 'stock', ...x }))]) {
+    for (const c of [...COMPANIES.map((x) => ({ kind: 'stock', ...x })), ...INSTRUMENTS, ...ETFS, ...(meta.ipo?.listed ?? []).map((x) => ({ kind: 'stock', ...x })), ...MktBonds.defs(meta.mktBonds)]) {
       if (this.stocks.has(c.symbol)) continue;
       if (c.kind === 'stock') SECTOR_OF[c.symbol] = c.sector;
       this.stocks.set(c.symbol, this.makeStock(c, meta.stocks?.[c.symbol]));
@@ -175,6 +177,7 @@ export class Game {
     Object.assign(this.econ, { cbExpect: meta.econ?.cbExpect ?? null, cbAt: meta.econ?.cbAt ?? 0, lastDecision: meta.econ?.lastDecision ?? null, cascades: meta.econ?.cascades ?? [] });
     this.corp = new Corporate(this, meta.corp);
     this.credit = new Credit(this, meta.credit);
+    this.mktBonds = new MktBonds(this, meta.mktBonds);
     this.gov = new Government(this, meta.gov);
     this.pol = new Politics(this, meta.pol);
     this.reg = new Regulator();
@@ -238,6 +241,8 @@ export class Game {
     // Indexfonds (Korb aus den Indizes), Abgeltungsteuer, Meldeschwellen & Pflichtangebot (etf.js, tax.js, holdings.js)
     this.etfs = new Etfs(this);
     this.etfs.init();
+    // Unternehmensanleihen mit fester Fälligkeit: neuer Spielstand oder ältere Stände bekommen die Plätze beim Laden
+    try { this.mktBonds.init(); } catch (e) { console.warn('[anleihen]', e.message); }
     this.tax = new Tax(this);
     this.holdings = new Holdings(this);
     // alte Spielstände: Firmenchronik einmalig aus vorhandenen Daten zurückfüllen
@@ -338,6 +343,7 @@ export class Game {
       clubs: this.clubs.snapshot(), tour: this.tour.snapshot(), evt: this.evt.snapshot(), rivals: this.rivals.snapshot(), ipo: this.ipo.snapshot(), delist: this.delist.snapshot(), splits: this.splits.snapshot(), chronicle: this.chronicle.snapshot(), spinoff: this.spinoff.snapshot(), merger: this.merger.snapshot(), marks: this.marks.snapshot(), agm: this.agm.snapshot(), review: this.review.snapshot(), predict: this.predict.snapshot(), after: this.after.snapshot(), analyses: this.analyses.snapshot(), causes: this.causes.snapshot(), pop: this.pop.snapshot(), energy: this.energy.snapshot(), press: this.press.snapshot(),
       ex: { nextCondId: this.ex.nextCondId, marketHaltLevel: this.ex.marketHaltLevel }, derivs: this.derivs.snapshot(), indices: this.indices.snapshot(),
       exp: this.exp.snapshot(),   // Leserbriefe (letters.js)
+      mktBonds: this.mktBonds.snapshot(),
     };
   }
 
@@ -628,6 +634,7 @@ export class Game {
       rank: isMain ? this.prog.rankOf(acc.id) : null, minTradesRanked: this.cfg.minTradesRanked,
       watch: isMain ? acc.watch ?? [] : undefined, alerts: isMain ? acc.alerts ?? [] : undefined,
       derivs: this.derivs.positions(acc), derivValue: m.derivValue ?? 0, tax: this.tax.view(acc),
+      crypto: cryptoView(this, acc),   // Krypto-Grenze (cryptocap.js): Anteil, Spielraum
       // Depotwert-Verlauf (ein Punkt je Handelsschluss) für die Kurve im Depot – nur Hauptdepot, gekürzt und auf Euro gerundet
       eqHist: isMain ? (acc.eqHist ?? []).slice(-EQ_HIST_SEND).map((v) => Math.round(v)) : undefined,
     };
@@ -1023,6 +1030,7 @@ export class Game {
           htb: this.ex.lendUtil(s) > 0.9, borrowRate: rd(this.ex.lendRate(s), 4), earningsIn: null, exDivIn: s.kind === 'bond' ? info.nextCouponIn : null,
           allDay: !!s.allDay, noShort: !!s.noShort, close: s.close ?? null, eve: this.ex.eveningQuote(s),
           issuer: s.issuer ?? null, rating: s.issuer ? this.credit.ratingOf(s.issuer) : null,
+          ...(s.matDay ? { matIn: info.matIn } : {}),   // feste Fälligkeit (mktbonds.js): Handelstage bis zur Rückzahlung
           ...(s.kind === 'etf' ? { nav: rd(info.nav, 3), premium: rd(info.premium, 5), ter: info.ter, divYield: rd(info.distYield, 5), exDivIn: info.nextDistIn } : {}),
         };
       }
@@ -1170,6 +1178,7 @@ export class Game {
       budget: s.kind === 'bond' ? { debt: this.gov.budget.debt, deficit: this.gov.budget.deficit, rating: this.gov.budget.rating, riskPremium: this.gov.riskPremium() } : null,
       foreignRate: s.kind === 'fx' ? this.assets.foreignRate : null, rate: this.macro.rate,
       gas: s.symbol === 'GAS' ? this.assets.gasInfo() : null, credit: s.issuer ? this.credit.bondView(s) : null,
+      wheat: s.symbol === 'WEIZ' ? this.assets.wheat.info() : null, fixedBond: s.matDay ? this.mktBonds.view(s) : null,   // Team Märkte
       etf: s.kind === 'etf' ? this.etfs.detail(s) : null,
       holders: holders.slice(0, 10), shortInterest, lending: this.ex.lendInfo(s),
       flowPrev: fp ? {

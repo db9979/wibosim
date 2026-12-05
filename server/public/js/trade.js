@@ -26,6 +26,7 @@ import { newsTextHtml } from './press.js';
 import { tradeMarks, orderLevels, levelsKey, overlayText } from './chartmarks.js';
 import { psHtml, psUpdate, psApply, psInput } from './possizeui.js';
 import { unlTicket } from './unlockui.js';
+import { isCorpBond, CORP_GROUP, CORP_GROUP_NAME, maturityHtml, fixedBondHtml, wheatHtml, cryptoHint } from './mkt.js';   // Team Märkte
 
 const ORDER_TYPES = {
   limit: { label: 'Limit', simple: true },
@@ -80,7 +81,7 @@ export function unitOf(t) {
   if (!t) return '';
   if (kindOf(t) === 'bond') return 'je 100 € Nennwert';
   if (kindOf(t) === 'etf') return 'je Anteil';
-  return { OEL: 'je Barrel', GAS: 'je MWh', GOLD: 'je 10 g', USD: 'je 100 $', WIBC: 'je Coin' }[t.symbol] ?? (kindOf(t) === 'stock' ? 'je Aktie' : 'je Stück');
+  return { OEL: 'je Barrel', GAS: 'je MWh', GOLD: 'je 10 g', USD: 'je 100 $', WIBC: 'je Coin', WEIZ: 'je Tonne' }[t.symbol] ?? (kindOf(t) === 'stock' ? 'je Aktie' : 'je Stück');
 }
 /** Was treibt den Preis (Rohstoffe/Devisen) */
 const DRIVERS = {
@@ -88,6 +89,7 @@ const DRIVERS = {
   GAS: ['Heizsaison: im Winter teurer, im Sommer billiger (etwa ±15 % um den Jahresdurchschnitt)', 'Füllstand der Gasspeicher: Sind sie vor oder im Winter knapper gefüllt als üblich, steigt der Preis deutlich', 'Lieferungen und Ereignisse: Pipelines, Flüssiggas-Terminals, Kältewellen, Gaspreis-Meldungen (auch echte)', 'Schwach an Öl und Konjunktur gekoppelt', 'Wirkt zurück: teures Gas erhöht die Inflation, belastet Haushalte, energieintensive Industrie und Handel – Versorger profitieren'],
   GOLD: ['Realzins (Leitzins minus Inflation): fallende Realzinsen machen Gold attraktiver', 'Angst: schlechte Stimmung treibt den sicheren Hafen', 'Risikoaufschlag auf Wiborien-Anleihen (Zweifel an den Staatsfinanzen)'],
   WIBC: ['Stimmung und Hype: Krypto-Meldungen (auch echte) und Ereignisse wie Börsenzulassungen, Hackerangriffe oder Verbotsdebatten', 'Risikoappetit: gute Marktstimmung treibt, Angst belastet stark', 'Zinsen: steigende Leitzinsen machen den zinslosen Coin unattraktiver', 'Handel rund um die Uhr – auch nachts und am Wochenende, ohne Auktionen; deutlich weiterer Preiskorridor, keine Leerverkäufe'],
+  WEIZ: ['Saison: nach der Ernte im Sommer billig, bis zum Frühsommer teurer (Lagerkosten)', 'Ernte: Wetter in der Wachstumszeit verschiebt die Ernteprognose, der Erntebericht legt sie fest', 'Weltmarkt: Ausfuhrstopps, Rekordernten und Schädlinge in anderen Ländern (fiktiv)', 'Agrarpolitik: Exportstopp senkt den Inlandspreis, eine Getreidereserve dämpft Schocks', 'Energie: teures Öl und Gas verteuern Dünger und Diesel', 'Wirkt zurück: teurer Weizen erhöht die Lebensmittelpreise, belastet Konsumwerte leicht und hebt die Stimmung der Landbevölkerung'],
   USD: ['Zinsdifferenz: Auslandszins minus Leitzins – sinkt der Leitzins relativ, wird der Dollar teurer', 'Risikoaufschlag Wiboriens (Kapitalflucht schwächt den Euro)', 'Wirkt zurück: teurer Dollar hilft Exporteuren und erhöht die Inflation'],
 };
 const groupClosed = new Set(store.get('mgrpClosed', []));
@@ -103,7 +105,7 @@ function renderMarketList() {
     const blocked = rules?.symbols && !rules.symbols.includes(t.symbol);
     const ind = t.indicative && t.status !== 'continuous'
       ? `<small class="ind" title="Indikativer Auktionspreis und ausführbares Volumen">ind. ${num(t.indicative.price)} · ${compact(t.indicative.volume)} St.</small>` : '';
-    const extra = kindOf(t) === 'bond' ? `<small class="yl">Rendite ${num(t.yield, 2)} % · Dur. ${num(t.duration, 1)}</small>`
+    const extra = kindOf(t) === 'bond' ? `<small class="yl">Rendite ${num(t.yield, 2)} % · Dur. ${num(t.duration, 1)}${Number.isFinite(t.matIn) ? ` · fällig in ${int(t.matIn)} T` : ''}</small>`
       : kindOf(t) === 'etf' ? `<small class="yl">NAV ${num(t.nav)} · Kosten ${num(t.ter * 100, 2)} % p. a.</small>` : '';
     const fav = wl.has(t.symbol);
     // Kopf (Logo, Name, Hinweise) und Kurszellen getrennt: ändern sich nur Kurse, ersetzt patchRows nur diese Zellen
@@ -123,7 +125,7 @@ function renderMarketList() {
       : [one('_none', `<tr class="dim"><td colspan="3"><p class="small">${mf.seg === 'watch' && !watchSet().size ? 'Deine Merkliste ist noch leer – tippe in der Liste auf den Stern neben einem Wert.' : 'Keine Treffer.'} <button type="button" class="linkish" data-act="mfReset">Filter zurücksetzen</button></p></td></tr>`)];
   } else {
     // Standard: Gruppen nach Anlageklasse, Aktien nach Segment (Leitindex, Mid, Small), einklappbar
-    const groupKey = (t) => (kindOf(t) === 'stock' ? `stock:${t.seg ?? 'large'}` : kindOf(t));
+    const groupKey = (t) => (kindOf(t) === 'stock' ? `stock:${t.seg ?? 'large'}` : isCorpBond(t) ? CORP_GROUP : kindOf(t));
     const keys = [...new Set([...GROUP_ORDER, ...visible.map(groupKey)])];
     const multi = keys.filter((k) => visible.some((t) => groupKey(t) === k)).length > 1;
     rows = keys.flatMap((k) => {
@@ -141,10 +143,10 @@ function renderMarketList() {
 }
 
 // ---------------------------------------------------------------- Suche, Filter, Merkliste, Indizes
-const GROUP_ORDER = ['stock:large', 'stock:mid', 'stock:small', 'etf', 'bond', 'commodity', 'fx', 'crypto'];
+const GROUP_ORDER = ['stock:large', 'stock:mid', 'stock:small', 'etf', 'bond', CORP_GROUP, 'commodity', 'fx', 'crypto'];
 const SEG_SHORT = { large: 'Leitindex', mid: 'Mid Cap', small: 'Small Cap' };
 const SEG_GROUP = { large: 'Aktien · Leitindex (WIBO-10)', mid: 'Aktien · Mid Caps (WIBO-Mid)', small: 'Aktien · Small Caps (WIBO-Small)' };
-const groupName = (k) => (k.startsWith('stock:') ? SEG_GROUP[k.slice(6)] ?? className('stock') : className(k));
+const groupName = (k) => (k.startsWith('stock:') ? SEG_GROUP[k.slice(6)] ?? className('stock') : k === CORP_GROUP ? CORP_GROUP_NAME : k === 'bond' ? 'Staatsanleihen' : className(k));
 const sectorName = (k) => S.info?.sectors?.[k]?.name ?? '';
 const mf = cleanFilter({ ...store.get('mfilter', {}), q: '' });
 const saveFilter = () => store.set('mfilter', { seg: mf.seg, sector: mf.sector, sort: mf.sort });
@@ -858,7 +860,7 @@ function instrumentHtml(c) {
       <div>
         <h3 class="h4">Anleihe</h3>
         <dl class="kv">
-          <dt>Restlaufzeit</dt><dd>${int(i.maturity)} Jahre (konstant)</dd>
+          <dt>Restlaufzeit</dt><dd>${maturityHtml(i)}</dd>
           <dt>${gl('Kupon')}</dt><dd>${num(i.coupon, 2)} % p. a., vierteljährlich</dd>
           <dt>${gl('Rendite')}</dt><dd><b>${num(i.yield, 2)} %</b></dd>
           <dt>${gl('Duration')}</dt><dd>${num(i.duration, 2)} Jahre <small class="muted">(Rendite +1 Pp. ≈ Kurs −${num(i.duration, 1)} %)</small></dd>
@@ -878,7 +880,7 @@ function instrumentHtml(c) {
         <p class="muted small">${cv.inverted ? 'Kurze Laufzeiten rentieren höher als lange – klassisches Rezessionssignal.' : 'Lange Laufzeiten rentieren höher als kurze.'} Leitzins ${num(c.rate, 2)} % · langfristiges Niveau ${num(cv.longNeutral, 2)} %.</p>
       </div>
     </div>
-    ${c.credit ? corpBondHtml(c) : `<h3 class="h4">Staatshaushalt Wiborien</h3>
+    ${c.fixedBond ? fixedBondHtml(c) : ''}${c.credit ? corpBondHtml(c) : `<h3 class="h4">Staatshaushalt Wiborien</h3>
     <div class="kpis">
       <div><small>Schulden</small><b>${num(b.debt, 1)} %</b><small>des BIP</small></div>
       <div><small>Defizit</small><b>${num(b.deficit, 1)} %</b><small>des BIP</small></div>
@@ -909,7 +911,7 @@ function instrumentHtml(c) {
       <ul class="plain">${(DRIVERS[c.symbol] ?? ['Angebot und Nachfrage im Orderbuch', 'Konjunktur und Marktstimmung']).map((d) => `<li>${esc(d)}</li>`).join('')}</ul>
       ${fx ? '<p class="muted small">Steigt der Kurs, bekommst du für 100 $ mehr Euro – der Euro ist schwächer geworden.</p>' : ''}
     </div>
-  </div>${c.gas ? gasHtml(c.gas) : ''}`;
+  </div>${c.gas ? gasHtml(c.gas) : ''}${c.wheat ? wheatHtml(c.wheat) : ''}`;
 }
 
 /** Erdgas: Heizsaison und Gasspeicher (auch in der Wirtschaftslage) */
@@ -1336,6 +1338,8 @@ function updateTicket() {
     setText(v('eAvail'), p ? eur(p.available) : '–');
     if (p && notional && pos >= 0 && notional + fee > p.available) hints.push('<span class="warn">Kaufkraft reicht voraussichtlich nicht.</span>');
     if (pos < 0) hints.push(`Kauf deckt bis zu ${int(-pos)} St. deiner Short-Position ein.`);
+    const ch = cryptoHint(t, p, qty, px);   // Krypto-Grenze (Team Märkte)
+    if (ch) hints.push(ch);
   } else {
     setText(v('eAvailLbl'), 'Bestand'); v('eAvailLbl')._k = 'sell';
     setText(v('eAvail'), p ? `${int(pos)} St.` : '–');

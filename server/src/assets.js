@@ -6,6 +6,7 @@
 // Staatshaushalt verteuert Kredite.
 import { INFL_TARGET, TREND_GDP } from './world.js';
 import { CORP_BONDS } from './credit.js';
+import { Wheat, WHEAT_BASE } from './wheat.js';
 import { gauss, clamp, rnd, fmt } from './util.js';
 
 export const ASSET_CLASSES = { stock: 'Aktien', etf: 'ETFs (Indexfonds)', bond: 'Anleihen', commodity: 'Rohstoffe', fx: 'Devisen', crypto: 'Krypto' };
@@ -23,6 +24,9 @@ export const INSTRUMENTS = [
     desc: 'Erdgas-Kontrakt, Preis in € je Megawattstunde. Im Winter teurer als im Sommer, dazu entscheidet der Füllstand der Gasspeicher: Sind sie vor oder im Winter knapp gefüllt, steigt der Preis. Teures Gas treibt die Inflation, belastet Haushalte, Industrie und Handel – Versorger profitieren.' },
   { symbol: 'GOLD',  kind: 'commodity', name: 'Gold (10 g)', price: 742.0, shares: 6e7, vol: 0.16, pullDays: 3, misSd: 0.03,
     desc: 'Gold, Preis in € je 10 Gramm. Sicherer Hafen: steigt bei Angst, fallenden Realzinsen und Zweifeln an den Staatsfinanzen.' },
+  // Weizen (wheat.js): Saison, Ernte, Wetter, Weltmarkt und Agrarpolitik
+  { symbol: 'WEIZ',  kind: 'commodity', name: 'Weizen (1 Tonne)', price: WHEAT_BASE, shares: 3e8, vol: 0.24, pullDays: 2, misSd: 0.035,
+    desc: 'Weizen-Kontrakt, Preis in € je Tonne. Nach der Ernte im Sommer reichlich und billiger, bis zum Frühsommer teurer. Wetter in der Wachstumszeit, der Erntebericht, Ausfuhrstopps auf dem Weltmarkt und die Agrarpolitik Wiboriens bewegen den Preis. Teurer Weizen treibt die Lebensmittelpreise und belastet Konsumwerte – die Landbevölkerung freut sich über gute Erzeugerpreise.' },
   { symbol: 'USD',   kind: 'fx', name: 'US-Dollar (100 $)', price: 92.5, shares: 5e8, vol: 0.08, pullDays: 3, misSd: 0.015,
     desc: 'Preis von 100 US-Dollar in Euro. Steigt, wenn der Euro schwächer wird – etwa bei sinkender Zinsdifferenz. Ein teurer Dollar hilft Exporteuren und erhöht die Inflation.' },
   // Krypto: rund um die Uhr handelbar (auch nachts und am Wochenende), keine Auktionen, keine Leerverkäufe, kein innerer Wert
@@ -120,7 +124,7 @@ export function bondPrice(coupon, T, y) {
 }
 
 export class Assets {
-  constructor(g) { this.g = g; this.foreignRate = FOREIGN_RATE; }
+  constructor(g) { this.g = g; this.foreignRate = FOREIGN_RATE; this.wheat = new Wheat(g); }
   get cfg() { return this.g.cfg; }
   list() { return [...this.g.stocks.values()].filter((s) => s.kind !== 'stock' && !s.delisted); }   // ohne eingestellte Anleihen
   get(sym) { return this.g.stocks.get(sym); }
@@ -143,6 +147,7 @@ export class Assets {
     const a = s.asset ?? {};
     const m = this.g.macro;
     if (s.kind === 'bond') {
+      if (s.matDay) return this.g.mktBonds?.value(s, c) ?? s.last;   // feste Fälligkeit (mktbonds.js)
       // Unternehmensanleihen: Staatsrendite gleicher Laufzeit + Risikoaufschlag nach Rating des Emittenten
       const y = yieldAt(s.maturity, c) + (s.issuer ? this.g.credit?.spread(s) ?? 0 : 0);
       const accrued = (s.coupon / 4) * clamp((this.g.day - (a.couponStart ?? this.g.day)) / ctx.quarterDays, 0, 1);
@@ -157,6 +162,7 @@ export class Assets {
       // dazu die Energielage aus echten Daten (energy.js: Gasverbrauch, Speicher, Strompreis – begrenzt, langsam eingepreist)
       ln += this.gasTerm() + 0.05 * (m.gdp - TREND_GDP) + 0.2 * (o?.fv ? clamp(Math.log(o.fv / BASE.OEL), -1, 1) : 0) + (a.supply ?? 0) + (this.g.energy?.logOf('GAS') ?? 0);
     }
+    else if (s.symbol === 'WEIZ') ln += this.wheat.term(this.ext());
     else if (s.symbol === 'GOLD') ln += -0.08 * (realRate - 0.5) - 0.05 * m.sentiment + 0.1 * c.risk;
     else if (s.symbol === 'USD') ln += 0.04 * (this.foreignRate - c.rateEff - (FOREIGN_RATE - 2.5)) + 0.05 * c.risk;
     else if (s.kind === 'crypto') ln += (a.hype ?? 0) + 0.3 * m.sentiment - 0.06 * (c.rateEff - 2.5) + 0.15 * c.risk;
@@ -174,6 +180,7 @@ export class Assets {
       gas, gasCpi: gas > 0 && this.lawActive('gasbrake') ? gas * 0.5 : gas,
       usd: u?.fv ? clamp(Math.log(u.fv / BASE.USD), -0.5, 0.5) : 0,
       risk: this.g.gov?.riskPremium() ?? 0,
+      wheat: this.wheat.dev(),   // Weizen: Abweichung vom saisonüblichen Preis (Lebensmittel)
     };
   }
 
@@ -194,7 +201,7 @@ export class Assets {
     {
       if (s.kind === 'bond' || s.kind === 'etf') return;
       const a = (s.asset ??= initAsset(s, this.g.day));
-      const sd = { OEL: 0.12, GAS: 0.16, GOLD: 0.08, USD: 0.04 }[s.symbol] ?? (s.kind === 'crypto' ? 0.35 : 0.05);
+      const sd = { OEL: 0.12, GAS: 0.16, GOLD: 0.08, USD: 0.04, WEIZ: 0.07 }[s.symbol] ?? (s.kind === 'crypto' ? 0.35 : 0.05);
       a.drift = ou(a.drift ?? 0, s.kind === 'crypto' ? 40 : 60, sd);
       if (a.supply) a.supply *= Math.exp((-Math.LN2 * dtDays) / 30);
       if (a.hype) a.hype *= Math.exp((-Math.LN2 * dtDays) / 6);      // Hype verfliegt (Halbwertszeit ~6 Handelstage)
@@ -215,10 +222,15 @@ export class Assets {
     }
     // Erdgas: Heizsaison und Speicher rücken einen Tag weiter; zu jedem Konjunkturtermin ein Speicherbericht
     g.causes?.set('Erdgas: Heizsaison & Gasspeicher');
+    // Unternehmensanleihen mit fester Fälligkeit: Rückzahlung, Kündigung, neue Emissionen (nach den Kupons)
+    try { g.mktBonds?.newDay(); } catch (e) { console.warn('[anleihen]', e.message); }
     g.econ.revalue(() => this.stepGas());
     if (g.day % cfg.macroEveryDays === 0) this.gasReport();
     // Gasmarkt: etwa drei größere Ereignisse je Spieljahr
     if (Math.random() < 3 / cfg.daysPerYear) this.gasEvent();
+    // Weizen: Saison, Erntebericht, Wetter und Weltmarkt (wheat.js)
+    g.causes?.set('Weizen: Saison & Ernte');
+    try { this.wheat.newDay(); } catch (e) { console.warn('[weizen]', e.message); }
     g.causes?.set('Rohstoffe & Devisen: Marktlage');
     // Ölkartell: im Mittel etwa zwei Entscheidungen je Spieljahr
     if (Math.random() < 2 / cfg.daysPerYear) this.oilShock(rnd(0.08, 0.22) * (Math.random() < 0.55 ? 1 : -1));
@@ -264,6 +276,11 @@ export class Assets {
   lawActive(key) {
     const r = this.g.pol?.inForce?.[key];
     return !!r && this.g.day >= (r.day ?? 0);
+  }
+  /** Stelle im Jahr: in Echtzeit der Kalender der Börse, im Turbo der Handelstag (day) */
+  phaseAt(day = null) {
+    const clock = this.g.clock;
+    return clock && !clock.turbo ? calendarPhase(clock.now(), this.cfg.timezone || 'Europe/Berlin') : yearPhase(day ?? this.g.day, this.cfg.daysPerYear);
   }
   /** Zustand des Gasmarkts (im Makrozustand gespeichert; ältere Spielstände bekommen ihn beim ersten Zugriff) */
   gasState() { return (this.g.macro.gas ??= { gap: 0, day: this.g.day, history: [] }); }
@@ -359,6 +376,7 @@ export class Assets {
   info(s) {
     if (s.kind === 'etf') return this.g.etfs?.info(s) ?? { kind: 'etf' };
     if (s.kind === 'bond') {
+      if (s.matDay && this.g.mktBonds) return this.g.mktBonds.info(s);   // feste Fälligkeit (mktbonds.js)
       const c = this.curveCtx(this.g.econ.ctx());
       const accrued = (s.coupon / 4) * clamp((this.g.day - (s.asset?.couponStart ?? this.g.day)) / this.cfg.quarterDays, 0, 1);
       // Rendite aus dem Marktkurs (Newton), nicht aus dem inneren Wert
@@ -383,7 +401,7 @@ export class Assets {
    *  bzw. wenn ein älterer Spielstand den Wert noch nicht kennt */
   seed() {
     for (const s of this.list()) {
-      if ((s.kind !== 'bond' && s.symbol !== 'GAS') || s.seeded) continue;
+      if ((s.kind !== 'bond' && s.symbol !== 'GAS' && s.symbol !== 'WEIZ') || s.seeded) continue;
       const v = Math.round(this.value(s, this.g.econ.ctx()) * 100) / 100;
       Object.assign(s, { fair: v, last: v, prevClose: v, close: v, open: v, high: v, low: v, refAuction: v, seeded: true });
     }

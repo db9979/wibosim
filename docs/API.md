@@ -402,6 +402,7 @@ Methoden: `initialize`, `ping`, `tools/list`, `tools/call`; alles andere → `-3
 | `list_instruments` | read | Wertpapiere, filterbar nach Art, Branche, Segment, Suchtext |
 | `get_quote` | read | Kurs, Geld/Brief, Tagesspanne, Handelsart (fortlaufend/Auktion) |
 | `get_company` | read | Kennzahlen, Dividende, Termine, Fonds-/ETF-Daten |
+| `list_bonds` | read | Unternehmensanleihen: Rating, Kupon, Rendite, Risikoaufschlag, Fälligkeit, letzte Emissionen/Ausfälle |
 | `get_chart` | read | Kursverlauf (verdichtet) |
 | `get_news` | read | Nachrichten, optional je Symbol |
 | `get_portfolio` | read | Bargeld, Positionen, Margin, Steuer, Depotwert |

@@ -4314,3 +4314,15 @@ ul.pop-evs { list-style: none; padding-left: 0; }
   .unl-fi { width: 32px; height: 32px; }
   .unl-fs { grid-column: 2; flex-direction: row; align-items: center; justify-content: space-between; text-align: left; }
 }
+
+/* ---------- Team Märkte: Anleihen mit Fälligkeit, Weizen, Krypto-Grenze */
+.mkt-fixed, .mkt-wheat { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; }
+.mkt-fixed .kpis div, .mkt-wheat .kpis div { min-width: 104px; }
+.mkt-fixed p, .mkt-wheat p { margin: 6px 0; }
+.mkt-hist { margin-top: 6px; }
+.mkt-hist summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+.mkt-hist ul { margin: 6px 0 0; padding-left: 18px; }
+.mkt-hist li { margin: 2px 0; overflow-wrap: anywhere; }
+.meter.mkt-cycle { margin: 4px 0 8px; }
+.meter.mkt-cycle div { background: linear-gradient(90deg, var(--gold), var(--up)); }
+@media (max-width: 560px) { .mkt-fixed .kpis div, .mkt-wheat .kpis div { min-width: 42%; } }

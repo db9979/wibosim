@@ -41,7 +41,7 @@ const sgnOf = (f) => (f.side === 'buy' ? 1 : f.side === 'sell' ? -1 : 0);
 const xfer = (f) => -sgnOf(f) * f.qty * f.price - (f.fee ?? 0);
 /** Geldwirkung je Buchungsart (siehe Kopfkommentar) */
 export const MONEY = {
-  trade: xfer, auction: xfer, evening: xfer, ipo: xfer, tender: xfer, fundclose: xfer, delist: xfer, default: xfer,
+  trade: xfer, auction: xfer, evening: xfer, ipo: xfer, tender: xfer, fundclose: xfer, delist: xfer, default: xfer, maturity: xfer,
   deriv: xfer, derivExpiry: xfer, derivKO: xfer, derivSeason: xfer, derivClose: xfer, derivDelist: xfer,
   dividend: (f) => f.realized, coupon: (f) => f.realized, tax: (f) => f.realized,
   cancel: (f) => -f.fee, borrow: (f) => -f.fee, fine: (f) => -f.fee, party: (f) => -f.fee, lobby: (f) => -f.fee,
@@ -51,9 +51,9 @@ export const MONEY = {
   spinoff: () => 0, merger: () => 0, spinoffCash: (f) => f.cash, mergerCash: (f) => f.cash,
 };
 /** Buchungen, die Aktien-/Anleihebestände (acc.positions) bewegen */
-export const POS_KINDS = new Set(['trade', 'auction', 'evening', 'ipo', 'tender', 'fundclose', 'delist', 'default', 'spinoff', 'merger']);
+export const POS_KINDS = new Set(['trade', 'auction', 'evening', 'ipo', 'tender', 'fundclose', 'delist', 'default', 'maturity', 'spinoff', 'merger']);
 /** davon ohne Orderbuch (Gegenbuchung außerhalb: Unternehmen, Market Maker, Abfindung) */
-export const EXT_KINDS = new Set(['evening', 'ipo', 'tender', 'fundclose', 'delist', 'default', 'spinoff', 'merger']);
+export const EXT_KINDS = new Set(['evening', 'ipo', 'tender', 'fundclose', 'delist', 'default', 'maturity', 'spinoff', 'merger']);
 /** Buchungen, die Hebelprodukt-Bestände (acc.derivs) bewegen */
 export const DERIV_KINDS = new Set(['deriv', 'derivExpiry', 'derivKO', 'derivSeason', 'derivClose', 'derivDelist']);
 /** Buchungen, deren Gebühr in acc.fees landet */

@@ -6,6 +6,7 @@ import { applyFill } from './accounts.js';
 import { rnd, clamp, fmt, pushFront } from './util.js';
 import { runBots, auctionLadder } from './bots.js';
 import { VIOLATIONS } from './regulator.js';
+import { checkCryptoBuy, cryptoFillOk } from './cryptocap.js';
 
 const DAY = 86_400_000;
 const ORDER_TYPES = new Set(['limit', 'market', 'stop', 'stoplimit', 'takeprofit', 'trailing']);
@@ -93,6 +94,7 @@ export class Exchange {
       const need = (qty - cover) * px * 1.02 * (1 + cfg.feeRate) + cover * px * cfg.feeRate + cfg.fixedFee;
       if (qty > cover && need > m.buyingPower - res.cash + 1e-6) throw new Error('Nicht genug Kaufkraft (Leerverkaufserlöse sind als Sicherheit gebunden)');
       if (qty === cover && cover * px > acc.cash - res.cash + 1e-6) throw new Error('Nicht genug Guthaben zum Eindecken');
+      checkCryptoBuy(g, acc, s, qty - cover, px);   // Krypto-Grenze (cryptocap.js)
     } else {
       const tendered = acc.owner ? 0 : g.corp?.offers.find((x) => x.target === s.symbol)?.tenders?.[acc.id] ?? 0;   // angediente Aktien sind gesperrt
       const have = Math.max(0, pos) - (res.sellQty[s.symbol] ?? 0) - tendered;
@@ -315,6 +317,11 @@ export class Exchange {
             if ((qty - cover) * px * (1 + cfg.feeRate) > m.buyingPower - (d?.bp ?? 0) + 1e-6) return 'buy';
           } else if (bAcc.cash - (d?.spend ?? 0) + 1e-6 < spend) return 'buy';
         }
+        // Krypto-Grenze auch bei der Ausführung (ruhende Kauf-Limits, ausgelöste Stopps): sonst wird die Order gestrichen
+        if (qty > cover && s.kind === 'crypto' && !cryptoFillOk(g, bAcc, s, qty - cover, px, d?.qty ?? 0)) {
+          if (!dry) this.#cryptoCancelNote(buyer, s);
+          return 'buy';
+        }
       }
       if (!isBot(seller.ownerId)) {
         sAcc = g.account(seller.ownerId);
@@ -335,6 +342,15 @@ export class Exchange {
       lent[k] += newShort;
       return true;
     };
+  }
+
+  /** Hinweis, wenn eine ruhende Krypto-Kauforder an der Positionsgrenze scheitert und gestrichen wird */
+  #cryptoNoted = new Set();
+  #cryptoCancelNote(o, s) {
+    if (this.#cryptoNoted.has(o.id)) return;
+    if (this.#cryptoNoted.size > 500) this.#cryptoNoted.clear();
+    this.#cryptoNoted.add(o.id);
+    this.g.notify(o.group, { kind: 'order', title: `Order ${s.symbol} gestrichen`, text: `Krypto-Grenze: Die Ausführung deiner Kauforder (${o.qty - o.filled} Stück) hätte den erlaubten Krypto-Anteil am Depotwert überschritten. Das Orderticket zeigt, wie viele Stück noch erlaubt sind.`, action: { symbol: s.symbol } });
   }
 
   /** Bot-Order: marketable Limit (±1 % oder fester Grenzpreis) mit IOC – nie ungeschützte Market-Orders */

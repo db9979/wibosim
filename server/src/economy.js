@@ -60,7 +60,7 @@ export class Economy {
     const ext = this.g.assets?.ext() ?? { oil: 0, usd: 0, risk: 0 };
     const rateEff = this.macro.rate + (this.cbExpect?.mean ?? 0);
     return {
-      rateEff: rateEff + ext.risk * 0.5, baseRate: rateEff, risk: ext.risk, oil: ext.oil, gas: ext.gas ?? 0, usd: ext.usd,
+      rateEff: rateEff + ext.risk * 0.5, baseRate: rateEff, risk: ext.risk, oil: ext.oil, gas: ext.gas ?? 0, usd: ext.usd, wheat: ext.wheat ?? 0,
       expect: this.g.pol.expectFactors(), outlook: this.outlookF, energy: this.g.energy?.applied ?? null,
       day: this.g.day, quarterDays: this.cfg.quarterDays,
     };

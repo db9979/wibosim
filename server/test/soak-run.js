@@ -99,7 +99,7 @@ export const EVENTS = [
     if (g.corp.offers.length) return null;
     const o = g.corp.takeover();
     if (!o) return null;
-    o.p = ctx.R() < 0.8 ? 1 : 0;   // meist erfolgreich → Squeeze-out
+    o.p = (ctx.report.events.uebernahme ?? 0) % 2 === 0 || ctx.R() < 0.8 ? 1 : 0;   // meist erfolgreich → Squeeze-out (jedes zweite sicher, unabhängig vom Zufallsstrom)
     o.accept = 0.95;
     return `Angebot ${o.bidder} → ${o.target}`;
   } },
@@ -155,7 +155,7 @@ export const EVENTS = [
   { name: 'fusion', every: 4, from: 1, phase: 'continuous', run(ctx) {
     // Aktientausch: Hauptversammlung und Kartellprüfung können scheitern (mergerFailProb), sonst Umtausch und Rückzug des Ziels
     const { g } = ctx;
-    const s = heldStock(ctx, (x) => !g.spinoff.busy(x) && !g.splits.pendingOf(x.symbol));
+    const s = heldStock(ctx, (x) => !g.spinoff.busy(x) && !g.splits.pendingOf(x.symbol) && g.merger.buyers(x).length > 0);   // nur Ziele mit passendem Käufer
     if (!s) return null;
     const d = g.merger.announce({ target: s.symbol, source: 'admin' });
     // jede zweite Fusion gelingt sicher (Umtausch wird geprüft), die übrigen können scheitern – unabhängig vom Zufallsverlauf

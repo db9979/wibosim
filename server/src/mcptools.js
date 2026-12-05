@@ -162,9 +162,20 @@ export const TOOLS = [
       }
       if (s.kind !== 'stock') {
         const info = c.info ?? {};
-        const text = [`${c.name} (${c.symbol}) – ${c.kindName}`, c.desc ? String(c.desc).slice(0, 300) : '', `Kurs ${eur(c.last)} · Vortag ${eur(c.prevClose)}${Number.isFinite(info.yield) ? ` · Rendite ${num(info.yield * 100, 2)} %` : ''}${Number.isFinite(info.duration) ? ` · Duration ${num(info.duration, 1)}` : ''}`,
-          c.credit ? `Emittent: ${c.credit.issuerName ?? c.credit.issuer ?? ''} · Rating ${c.credit.rating ?? '–'}` : ''].filter(Boolean).join('\n');
-        return { text, data: { symbol: c.symbol, name: c.name, kind: c.kind, last: c.last, prevClose: c.prevClose, yield: info.yield ?? null, duration: info.duration ?? null } };
+        const fb = c.fixedBond, w = c.wheat;   // Team Märkte: Anleihe mit fester Fälligkeit, Weizen
+        const text = [`${c.name} (${c.symbol}) – ${c.kindName}`, c.desc ? String(c.desc).slice(0, 300) : '', `Kurs ${eur(c.last)} · Vortag ${eur(c.prevClose)}${Number.isFinite(info.yield) ? ` · Rendite ${num(info.yield, 2)} %` : ''}${Number.isFinite(info.duration) ? ` · Duration ${num(info.duration, 1)}` : ''}`,
+          c.credit ? `Emittent: ${c.credit.issuerName ?? c.credit.issuer ?? ''} · Rating ${c.credit.rating ?? '–'} · Risikoaufschlag ${num((c.credit.spread ?? 0) * 100, 0)} Bp. ggü. Staatsanleihen` : '',
+          Number.isFinite(info.coupon) && info.kind === 'bond' ? `Kupon ${num(info.coupon, 3)} % p. a. · Restlaufzeit ${num(info.maturity, 2)} Jahre${fb ? ` · fällig in ${days(fb.matIn)} (Rückzahlung zu 100 €) · Status ${fb.status}` : ' (konstant)'}` : '',
+          w ? `Weizen: ${w.month} (${w.stage}) · Saisonanteil ${pct(w.season * 100, 1)} · Ernteprognose ${pct(w.forecast * 100, 1)} ggü. Mittel · Weltmarkt ${pct(w.world * 100, 1)} · nächster Erntebericht in ${days(w.nextHarvestIn)}${w.exportStop ? ' · Exportstopp gilt' : ''}${w.reserve ? ' · Getreidereserve gilt' : ''}` : ''].filter(Boolean).join('\n');
+        return {
+          text,
+          data: {
+            symbol: c.symbol, name: c.name, kind: c.kind, last: c.last, prevClose: c.prevClose, yield: info.yield ?? null, duration: info.duration ?? null,
+            ...(info.kind === 'bond' ? { coupon: info.coupon ?? null, maturity: r(info.maturity, 3), fixed: !!info.fixed, matIn: fb?.matIn ?? null, status: fb?.status ?? null } : {}),
+            ...(c.credit ? { issuer: c.credit.issuer, rating: c.credit.rating ?? null, spread: r(c.credit.spread, 3), govYield: r(fb?.govYield ?? c.credit.govYield, 3) } : {}),
+            ...(w ? { wheat: { month: w.month, stage: w.stage, season: r(w.season, 4), forecast: r(w.forecast, 4), world: r(w.world, 4), nextHarvestIn: w.nextHarvestIn, exportStop: w.exportStop, reserve: w.reserve } } : {}),
+          },
+        };
       }
       const cr = c.credit;
       const bsHist = (cr?.qhist ?? []).slice(0, 8).map((h) => ({ day: h.day, label: h.label, eps: h.eps ?? null, revenue: h.revenue ?? null, equity: h.eq ?? null, debt: h.debt ?? null, netDebt: h.nd ?? null, roe: h.roe ?? null, leverage: h.lev ?? null, rating: h.rating ?? null }));
@@ -194,6 +205,22 @@ export const TOOLS = [
           stake: c.stake ? { qty: c.stake.qty, pct: r(c.stake.pct, 4), next: c.stake.next, nextQty: c.stake.nextQty, offerQty: c.stake.offerQty } : null,
         },
       };
+    },
+  },
+  {
+    name: 'list_bonds', title: 'Unternehmensanleihen',
+    description: 'Alle handelbaren Unternehmensanleihen mit Emittent, Rating, Kupon, Rendite, Risikoaufschlag gegenüber Staatsanleihen und Restlaufzeit (konstant oder mit festem Fälligkeitstag), dazu die letzten Emissionen, Rückzahlungen und Ausfälle.',
+    inputSchema: obj({}),
+    annotations: RO,
+    run({ game }) {
+      const list = game.mktBonds?.overview() ?? [];
+      const hist = game.mktBonds?.history?.slice(0, 8) ?? [];
+      const lines = [
+        list.length ? `${list.length} Unternehmensanleihen (nach Risikoaufschlag sortiert):` : 'Keine Unternehmensanleihen im Handel.',
+        ...list.map((b) => `${b.symbol} ${b.name} · ${b.rating ?? '–'} · Kurs ${eur(b.last)} · Kupon ${num(b.coupon, 3)} % · Rendite ${num(b.yield, 2)} % · Aufschlag ${num(b.spread * 100, 0)} Bp. · ${b.fixed ? `fällig in ${days(b.matIn)}` : `Laufzeit ${num(b.maturity, 0)} Jahre (konstant)`}`),
+        hist.length ? `Zuletzt: ${hist.map((h) => h.text).join(' | ')}` : '',
+      ].filter(Boolean);
+      return { text: lines.join('\n'), data: { bonds: list.map((b) => ({ ...b, yield: r(b.yield, 3), spread: r(b.spread, 3), maturity: r(b.maturity, 3) })), history: hist } };
     },
   },
   {
@@ -258,6 +285,7 @@ export const TOOLS = [
         `Depotwert ${eur(pf.equity)} · Rendite ${pct(pf.returnPct)} (Start ${eur(pf.startCash, 0)}) · heute ${eur(pf.dayPnL)} (${pct(pf.dayPnLPct)})`,
         `Bargeld ${eur(pf.cash)} · verfügbar ${eur(pf.available)} · Trades ${pf.trades}${pf.rank ? ` · Rang ${pf.rank.rank} von ${pf.rank.of}` : ''}`,
         `Margin: Long ${eur(pf.longValue)} · Short ${eur(pf.shortValue)} · Auslastung ${num(Number.isFinite(pf.marginUsage) ? pf.marginUsage * 100 : NaN, 1)} %${pf.locked ? ' · GESPERRT (Margin Call)' : ''}`,
+        pf.crypto?.on ? `Krypto-Grenze: höchstens ${num(pf.crypto.pct, 0)} % des Depotwerts (${eur(pf.crypto.cap)}) · gehalten ${eur(pf.crypto.held)} · offene Kauforders ${eur(pf.crypto.pending)} · Spielraum ${eur(pf.crypto.room)}` : '',
         tx.on ? `Steuer: gezahlt ${eur(tx.paid)} · Freibetrag übrig ${eur(tx.allowanceLeft)} · Verlusttopf Aktien ${eur(tx.stockLossPot)} / allgemein ${eur(tx.generalLossPot)} · latent ${eur(tx.latent)}` : `Steuer: ${tx.exempt ? 'dieses Depot ist steuerfrei' : tx.nextSeason ? 'ab nächster Saison aktiv' : 'aus'}`,
         pos.length ? 'Positionen:' : 'Keine Positionen.',
         ...pos.map((x) => `${x.symbol}: ${num(x.qty, 0)} Stück${x.short ? ' (leerverkauft)' : ''} · Einstand ${eur(x.avgCost)} · Kurs ${eur(x.last)} · Wert ${eur(x.value)} · G/V ${eur(x.pnl)} (${pct(x.pnlPct)})`),
@@ -270,6 +298,7 @@ export const TOOLS = [
           rank: pf.rank, margin: { long: r(pf.longValue), short: r(pf.shortValue), shortCapacity: r(pf.shortCapacity), usage: r(pf.marginUsage, 4), locked: pf.locked },
           tax: tx.on ? { paid: r(tx.paid), allowanceLeft: r(tx.allowanceLeft), stockLossPot: r(tx.stockLossPot), generalLossPot: r(tx.generalLossPot), latent: r(tx.latent), rate: tx.fullRate ?? tx.rate } : { on: false },
           positions: pos, openOrders: pf.orders.length + pf.cond.length,
+          crypto: pf.crypto?.on ? { maxPct: pf.crypto.pct, cap: r(pf.crypto.cap), held: r(pf.crypto.held), pending: r(pf.crypto.pending), room: r(pf.crypto.room) } : { on: false },
         },
       };
     },

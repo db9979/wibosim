@@ -304,6 +304,12 @@ const GAME_SCHEMA = {
   datSurveyKeepDays:  [730, { group: 'Umfrage am Saisonende', label: 'Antworten aufbewahren (0 = unbegrenzt)', unit: 'Tage', min: 0, max: 3650 }],
   // Team Stufen: Funktionen schrittweise freischalten (unlocks.js, Präfix unl…)
   ...unlSchema(),
+  // Team Märkte: Unternehmensanleihen mit fester Fälligkeit (mktbonds.js), Weizen (wheat.js), Krypto-Grenze (cryptocap.js)
+  mktCryptoMaxPct:    [25, { group: 'Märkte', label: 'Krypto: höchstens dieser Anteil des Depotwerts als Long-Bestand (0 = keine Grenze; gilt auch für Battle-Depots, Clan-Fonds und Rivalen)', unit: '%', min: 0, max: 100 }],
+  mktBondCount:       [6, { group: 'Märkte', label: 'Unternehmensanleihen mit fester Fälligkeit: so viele Emittenten (verschiedene Bonität; 0 = keine neuen)', unit: 'Anleihen', min: 0, max: 12 }],
+  mktBondReissue:     [0.6, { group: 'Märkte', label: 'Nach der Fälligkeit: Wahrscheinlichkeit, dass der Emittent eine neue Anleihe begibt', unit: 'Anteil', min: 0, max: 1 }],
+  mktBondDebtShare:   [0.1, { group: 'Märkte', label: 'Bei Übernahmen auf Kredit: Anteil der neuen Schulden, der als handelbare Anleihe begeben wird (0 = nie)', unit: 'Anteil', min: 0, max: 0.5 }],
+  mktWheatEvents:     [4, { group: 'Märkte', label: 'Weizen: Wetter- und Weltmarktereignisse je Spieljahr (Erntebericht kommt immer)', unit: 'je Jahr', min: 0, max: 12 }],
 };
 
 const NEWS_SCHEMA = {

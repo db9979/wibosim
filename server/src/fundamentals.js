@@ -80,7 +80,8 @@ export function coreValue(s, ctx) {
   const policy = Math.exp((f.policy ?? []).reduce((a, p) => a + p.log, 0));
   const expect = ctx.expect?.[s.sector] ?? 1;
   // Öl, Gas und Dollar wirken auf die Gewinne (Kosten bzw. Exporterlöse), der Länderrisikoaufschlag auf Banken (Anleihebestände, Refinanzierung)
-  const ext = Math.exp((sec.oil ?? 0) * (ctx.oil ?? 0) + (s.gasSens ?? sec.gas ?? 0) * (ctx.gas ?? 0) + (sec.fx ?? 0) * (ctx.usd ?? 0) + (sec.sov ?? 0) * Math.max(0, ctx.risk ?? 0));
+  const ext = Math.exp((sec.oil ?? 0) * (ctx.oil ?? 0) + (s.gasSens ?? sec.gas ?? 0) * (ctx.gas ?? 0) + (sec.fx ?? 0) * (ctx.usd ?? 0) + (sec.sov ?? 0) * Math.max(0, ctx.risk ?? 0)
+    + (s.wheatSens ?? sec.wheat ?? 0) * (ctx.wheat ?? 0));   // Weizen: Lebensmittel-/Getreidekosten (wheat.js, begrenzt)
   const outlook = ctx.outlook?.[s.sector] ?? 1;
   // Energielage aus echten Strom- und Gasdaten (energy.js): log. Aufschlag je Wert, begrenzt und langsam eingepreist
   const energy = Math.exp(ctx.energy?.[s.symbol] ?? 0);

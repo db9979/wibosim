@@ -14,7 +14,7 @@ export const SECTORS = {
   auto:     { name: 'Automobil',    rateEps: -0.02, gdpSens: 1.5, pe: 8,  payout: 0.40, pricing: 0.4, cost: 0.8, oil: -0.15, gas: -0.02, fx: 0.25 },
   banks:    { name: 'Banken',       rateEps: 0.08,  gdpSens: 1.1, pe: 10, payout: 0.50, pricing: 0.5, cost: 0.3, oil: 0, gas: 0,     fx: 0.02, sov: -0.08 },
   pharma:   { name: 'Pharma',       rateEps: 0,     gdpSens: 0.3, pe: 18, payout: 0.45, pricing: 0.7, cost: 0.4, oil: -0.03, gas: -0.01, fx: 0.15 },
-  consumer: { name: 'Konsum',       rateEps: -0.01, gdpSens: 0.9, pe: 16, payout: 0.50, pricing: 0.5, cost: 0.7, oil: -0.08, gas: -0.03, fx: -0.10 },
+  consumer: { name: 'Konsum',       rateEps: -0.01, gdpSens: 0.9, pe: 16, payout: 0.50, pricing: 0.5, cost: 0.7, oil: -0.08, gas: -0.03, fx: -0.10, wheat: -0.04 },
   industry: { name: 'Industrie',    rateEps: -0.01, gdpSens: 1.3, pe: 14, payout: 0.45, pricing: 0.5, cost: 0.8, oil: -0.12, gas: -0.06, fx: 0.20 },
   defense:  { name: 'Verteidigung', rateEps: 0,     gdpSens: 0.2, pe: 22, payout: 0.35, pricing: 0.8, cost: 0.4, oil: 0, gas: 0,     fx: 0.05 },
   // ab Version 0.25: weitere Branchen für Mid und Small Caps
@@ -73,7 +73,7 @@ export const COMPANIES = [
     desc: 'Biotech mit zwei Wirkstoffen in der Zulassungsstudie – alles hängt an den Daten.', founded: 2010, hq: 'Martinsried', employees: 480 },
   { symbol: 'VITA', name: 'Vitalis Generika AG',    sector: 'pharma',   price: 56.2,  shares: 2.0e8, vol: 0.19, growth: 0.03, payout: 0.55,
     desc: 'Nachahmerpräparate und rezeptfreie Arzneien; stabil, wenig Fantasie.', founded: 1949, hq: 'Ulm', employees: 12500 },
-  { symbol: 'BRAU', name: 'Kronquell Brauerei AG',  sector: 'consumer', price: 73.5,  shares: 1.1e8, vol: 0.18, growth: 0.02, gasSens: -0.05, payout: 0.7,
+  { symbol: 'BRAU', name: 'Kronquell Brauerei AG',  sector: 'consumer', price: 73.5,  shares: 1.1e8, vol: 0.18, growth: 0.02, gasSens: -0.05, wheatSens: -0.08, payout: 0.7,
     desc: 'Bier, Limonaden und Mineralwasser; treue Kundschaft, hohe Ausschüttung.', founded: 1812, hq: 'Bamberg', employees: 6900 },
   { symbol: 'BAUW', name: 'Baukraft Werke AG',      sector: 'industry', price: 31.9,  shares: 4.1e8, vol: 0.32, growth: 0.04, gasSens: -0.04,
     desc: 'Hoch- und Tiefbau, Brücken und Schienen; profitiert von staatlichen Aufträgen.', founded: 1902, hq: 'Dortmund', employees: 39000 },
@@ -98,7 +98,7 @@ export const COMPANIES = [
     desc: 'Fernsehsender, Radio und Werbevermarktung; die Werbeumsätze folgen der Konjunktur.', founded: 1987, hq: 'Köln', employees: 9300 },
   { symbol: 'FNMD', name: 'Feinmed Instrumente SE',   sector: 'health',     price: 118.0, shares: 6.5e7, vol: 0.26, growth: 0.09, payout: 0.3, liq: 0.8, profile: 'medtech',
     desc: 'Medizintechnik: Operationsroboter, Endoskope und Einwegbesteck für Kliniken weltweit.', founded: 1962, hq: 'Tuttlingen', employees: 11200 },
-  { symbol: 'FLDK', name: 'Feldkraft Agrarchemie AG', sector: 'materials',  price: 33.0,  shares: 1.5e8, vol: 0.3,  growth: 0.04, gasSens: -0.12, liq: 0.8, profile: 'chemicals',
+  { symbol: 'FLDK', name: 'Feldkraft Agrarchemie AG', sector: 'materials',  price: 33.0,  shares: 1.5e8, vol: 0.3,  growth: 0.04, gasSens: -0.12, wheatSens: 0.05, liq: 0.8, profile: 'chemicals',
     desc: 'Dünger, Saatgut und Pflanzenschutz; Dünger braucht viel Erdgas, die Ernte bestimmt die Nachfrage.', founded: 1921, hq: 'Halle (Saale)', employees: 8900 },
   // ab Version 0.25: Small Caps – weniger liquide (breitere Spannen, dünneres Orderbuch), schwankungsfreudiger
   { symbol: 'BSTX', name: 'Bastionix Sicherheitssoftware AG', sector: 'tech', price: 14.2, shares: 9.0e7, vol: 0.5, growth: 0.22, payout: 0, liq: 0.6, profile: 'software',
@@ -199,7 +199,8 @@ export function stepMacro(m, dtYears, sentimentHalfLifeYears) {
   const gdpEq = trend - realGap * 0.4 + m.sentiment * 0.6 + m.eqShift.gdp - ext.oil * 1.2 - gas * 0.4 + ext.usd * 0.5 - ext.risk * 0.4;
   m.gdpEq = gdpEq;
   m.gdp += 1.5 * (gdpEq - m.gdp) * dtYears + 0.9 * sq * gauss();
-  const inflEq = INFL_TARGET + 0.2 - realGap * 0.3 + (m.gdp - TREND_GDP) * 0.3 + m.eqShift.inflation + ext.oil * 2 + gas * 0.8 + ext.usd * 1;
+  // Weizen: Abweichung vom saisonüblichen Preis als Lebensmittelkomponente (wheat.js)
+  const inflEq = INFL_TARGET + 0.2 - realGap * 0.3 + (m.gdp - TREND_GDP) * 0.3 + m.eqShift.inflation + ext.oil * 2 + gas * 0.8 + ext.usd * 1 + (ext.wheat ?? 0) * 0.5;
   m.inflation += 1.0 * (inflEq - m.inflation) * dtYears + 0.5 * sq * gauss();
   const uEq = 5.8 - (m.gdp - TREND_GDP) * 0.5 + m.eqShift.unemployment;
   m.unemployment += 0.8 * (uEq - m.unemployment) * dtYears + 0.2 * sq * gauss();
@@ -293,6 +294,9 @@ export const BILLS = [
   // die Speicherpflicht hebt den Füllstand vor dem Winter und schließt Lücken schneller
   { id: 'gasbrake', title: 'Gaspreisbremse für Haushalte und Betriebe', axis: 'staat', cost: 0.5, legal: 0.05, effects: { consumer: 0.02, industry: 0.015, materials: 0.015, energy: -0.01 }, macro: { inflation: -0.1 }, keywords: ['gaspreis', 'gaspreisbremse', 'heizkosten', 'gasumlage', 'energiepreis'] },
   { id: 'gasstore', title: 'Gasspeicherpflicht: Mindestfüllstand vor dem Winter', axis: 'staat', cost: 0.1, legal: 0.05, effects: { energy: 0.01, industry: 0.005 }, macro: { inflation: 0.02 }, keywords: ['gasspeicher', 'speicherfüllstand', 'gasversorgung', 'flüssiggas', 'lng', 'erdgas'] },
+  // Agrarpolitik (Team Märkte, wheat.js): Exportstopp senkt den Inlandspreis für Weizen, die Reserve dämpft Ernteschocks
+  { id: 'grainexp', title: 'Exportstopp für Weizen', axis: 'staat', cost: 0, legal: 0.15, effects: { consumer: 0.01, logistics: -0.01 }, macro: { inflation: -0.05 }, keywords: ['weizen', 'getreide', 'exportverbot', 'ausfuhrstopp', 'lebensmittelpreise', 'brotpreis'] },
+  { id: 'grainres', title: 'Staatliche Getreidereserve aufbauen', axis: 'staat', cost: 0.1, legal: 0, effects: { consumer: 0.005 }, macro: { inflation: -0.02 }, keywords: ['getreide', 'ernte', 'dürre', 'landwirtschaft', 'bauern', 'agrar'] },
   { id: 'export',  title: 'Exportkreditgarantien ausweiten',           axis: 'markt', cost: 0.1,  legal: 0,    effects: { industry: 0.03, auto: 0.02, materials: 0.02, logistics: 0.01, pharma: 0.01 }, macro: { gdp: 0.05 }, keywords: ['export', 'handel', 'trade'] },
   { id: 'wealth',  title: 'Vermögensabgabe für Großvermögen',          axis: 'staat', cost: -0.5, legal: 0.4,  effects: { banks: -0.02, consumer: 0.01 }, macro: { gdp: -0.05 }, keywords: ['vermögensteuer', 'vermögen', 'wealth tax'] },
   // ab Version 0.25: Vorlagen für die neuen Branchen

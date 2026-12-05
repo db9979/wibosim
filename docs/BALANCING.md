@@ -1204,3 +1204,35 @@ etwas besser, Hebel-Long profitiert entsprechend). Die Einzelaktien streuen übe
   0–1 je Jahr. Abwicklungen (Rückzug wegen Insolvenz) gab es in der Messung keine (Wahrscheinlichkeit 15 % je Ausfall).
 - Splits ballen sich teils in einem Lauf (bis 8 in einem Spieljahr bei starkem Markt).
 - Verluste (negativer Gewinn) bildet das Modell weiter nicht ab; dadurch greifen die Verlust-Terme der Note kaum.
+
+## 16. Unternehmensanleihen mit Fälligkeit, Weizen und Krypto-Grenze (2026-12-05, Team Märkte)
+
+Messung: 5 Läufe über je 10 Spieljahre im Hybridmodus (84 Tage je Jahr, Saison am Spieltag, Ausfälle eingeschaltet),
+dazu `npm run soak -- --days 30 --seed 7` („Alle Invarianten erfüllt“).
+
+**Anleihen mit fester Fälligkeit** (`mktbonds.js`, Standard 6 Plätze quer über die Bonität):
+
+| Rating | Rendite (min–max) | Aufschlag Ø |
+|---|---|---|
+| AA- | 3,1–3,8 % | 75 Bp. |
+| A+ / A | 3,3–4,1 % | 90–105 Bp. |
+| BBB+ / BBB | 4,0–5,0 % | 160–195 Bp. |
+| BBB- | 5,0–5,5 % | 230 Bp. |
+| BB+ | 5,5–6,7 % | 325 Bp. |
+| B- | 10,2–11,1 % | 780 Bp. |
+
+Staatsrendite (3 Jahre) im Mittel 2,8 %. Gehalten bis zur Fälligkeit brachten Investment-Grade-Anleihen 4,0–4,5 % p. a.
+bei 0,5–0,7 % Volatilität, Hochzins im Mittel 6,0 % p. a. – aber mit großer Streuung: In 2 von 5 Läufen fiel ein
+Hochzins-Emittent aus (Lauf-Mittel dann 3,2 % bzw. 5,5 % p. a. bei 6–7 % Volatilität). Ausfälle insgesamt
+(alle Firmen) 0,2–0,5 je Spieljahr, bei Anleihen mit Fälligkeit 0,04 je Jahr. Der Aufschlag deckt bei B- etwa den
+erwarteten Verlust (Ausfall rund 12 % je Jahr × 65 % Verlust) – keine risikolose Geldmaschine; Investment Grade bringt
+nur 1–2 Prozentpunkte über dem Staat. Kurs = Barwert, Zug zu 100 zur Fälligkeit, Kupon versteuert wie Dividenden,
+Rückzahlungsgewinn wie Kursgewinn.
+
+**Weizen** (`wheat.js`): Volatilität 18–26 % p. a. (Öl 21–24 %, Gas 28 %), Abweichung vom Startniveau kehrt mit
+30–60 Tagen Halbwertszeit zurück, Drift über 10 Jahre −1,5 … +2,2 % p. a. (keine Einbahnstraße), Kursspanne
+157–304 € bei 218 € Basis. Saison ±3,5 % (Jahresmittel 0), Missernte (−4 %) hebt den Preis um rund 10 %. Rückwirkung
+begrenzt: Inflation +0,5 × Abweichung (höchstens +0,3 Pp.), Landbevölkerung höchstens ±0,08 Stimmung.
+
+**Krypto-Grenze** (`cryptocap.js`): höchstens 25 % des Depotwerts in Krypto (Einstellung `mktCryptoMaxPct`, 0 = aus),
+offene Kauforders zählen mit, Prüfung auch bei der Ausführung (2 % Toleranz), kein Zwangsverkauf.

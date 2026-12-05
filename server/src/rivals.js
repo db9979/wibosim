@@ -7,6 +7,7 @@
 // Wie viele Rivalen mitspielen, regelt das Admin-Menü: Auffüllen bis zu einer Teilnehmerzahl (Menschen + Rivalen),
 // mit Mindest- und Höchstzahl. Nicht benötigte Rivalen pausieren (handeln nicht, erscheinen nicht in Ranglisten).
 import { roundTick } from './orderbook.js';
+import { cryptoMaxQty } from './cryptocap.js';
 import { BILL_TEMPLATES, SECTORS, NPC_PARTIES, INFL_TARGET, TREND_GDP } from './world.js';
 import { hashPw } from './auth.js';
 import { rnd, clamp, uid } from './util.js';
@@ -341,6 +342,8 @@ export class Rivals {
       const afford = Math.floor((this.g.freeCash(ctx.acc) * 0.97) / (s.last * 1.004));
       if (afford < 1) return false;
       diff = Math.min(diff, afford);
+      // Krypto-Grenze (cryptocap.js): Rivalen kaufen höchstens, was noch erlaubt ist
+      if (s.kind === 'crypto') { const room = cryptoMaxQty(this.g, ctx.acc, s, s.last * 1.004); if (room < 1) return false; diff = Math.min(diff, room); }
     }
     const qty = Math.min(Math.abs(diff), eve ? eve.maxQty : 1_000_000);
     const price = roundTick(s.last * (side === 'buy' ? 1.004 : 0.996));
