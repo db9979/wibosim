@@ -2,6 +2,13 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.65.0', date: '2026-12-05', title: 'Firmengeschichten', items: [
+    { type: 'neu', text: 'Jede Firma hat jetzt eine eigene Geschichte: Kurzbeschreibung, Geschäftsmodell, Produkte und Marken, Gründung, Meilensteine sowie Chancen und Risiken – im Firmenporträt unter „Geschichte & Geschäftsmodell“, auch im Druck.' },
+    { type: 'neu', text: 'Börsengänge bringen einen Kurzprospekt mit: wofür das Geld verwendet wird und wie groß die Emission ist.' },
+    { type: 'neu', text: 'Abspaltungen erzählen ihre Herkunft aus der Mutterfirma.' },
+    { type: 'besser', text: 'Neue Firmen haben keine gleichlautenden Branchenbeschreibungen mehr. Mit Sprachmodell entstehen die Texte individuell, ohne Modell aus abwechslungsreichen Bausteinen; alle Namen sind frei erfunden.' },
+    { type: 'neu', text: 'Admin: Probelauf im KI-Leitstand und „Geschichte neu schreiben“ je Firma.' },
+  ] },
   { version: '0.64.2', date: '2026-12-05', title: 'Stabilere Prüfungen', items: [
     { type: 'fix', text: 'Eine interne Prüfung der Verbindungsgrenze schlug auf langsamen Rechnern zufällig fehl, dadurch wurde 0.64.0 nicht ausgeliefert. Keine Änderung am Spiel.' },
   ] },
