@@ -76,8 +76,9 @@ function heldStock(ctx, filter = () => true) {
 
 export const EVENTS = [
   { name: 'insolvenz', every: 4, from: 3, phase: 'continuous', run(ctx) {
-    // Abwicklung (delistInsolvencyProb = 1) – die Listenaktie bleibt erhalten, wenn zu wenige übrig sind
-    const s = heldStock(ctx);
+    // Abwicklung (delistInsolvencyProb = 1) – die Listenaktie bleibt erhalten, wenn zu wenige übrig sind; nicht das Ziel
+    // eines laufenden Übernahmeangebots (sonst prüft der Lauf je nach Zufall keinen Rückzug nach Übernahme)
+    const s = heldStock(ctx, (x) => !ctx.g.corp.offers.some((o) => o.target === x.symbol));
     if (!s || listedStocks(ctx.g).length < 25) return null;
     const r = ctx.g.credit.default(s);
     return `${s.symbol} ${r?.delisted ? 'abgewickelt' : 'saniert'}`;
