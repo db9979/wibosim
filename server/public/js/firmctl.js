@@ -67,7 +67,7 @@ function projectsHtml(f, cat) {
       ${stageBar(x)}
       ${x.desc ? `<p class="small">${esc(x.desc)}</p>` : ''}
       <p class="small muted">Erfolgschance der laufenden Stufe ${pc(x.p)} · bisher ${mio(x.spent)} · nächste Stufe etwa ${mio(x.nextCost)} · Entscheidung mit dem Quartalsbericht ${int(x.due)}</p>
-      ${f.isFounder ? `<form class="inline-form firm-proj-f" data-id="${esc(x.id)}"><label class="sr" for="fpB-${esc(x.id)}">Budget</label><select id="fpB-${esc(x.id)}"${x.jv && !x.jv.lead ? ' disabled' : ''}>${opt(cat.budgets, x.budget)}</select>
+      ${f.isFounder ? `<form class="inline-form firm-proj-f" data-id="${esc(x.id)}"><label class="small muted" for="fpB-${esc(x.id)}">Budget dieses Projekts</label><select id="fpB-${esc(x.id)}"${x.jv && !x.jv.lead ? ' disabled' : ''}>${opt(cat.budgets, x.budget)}</select>
         <button type="submit" class="btn small"${x.jv && !x.jv.lead ? ' disabled' : ''}>Budget ändern</button>
         <button type="button" class="btn small ghost" data-act="firmProjAccel" data-id="${esc(x.id)}"${x.accel || (x.jv && !x.jv.lead) || x.stage >= x.stages.length - 1 ? ' disabled' : ''}>Beschleunigen</button>
         <button type="button" class="btn small ghost" data-act="firmProjStop" data-id="${esc(x.id)}">Abbrechen</button></form>` : ''}
@@ -76,10 +76,10 @@ function projectsHtml(f, cat) {
   return card(`Projekte <span class="muted small">${int(c.projects.length)} von ${int(c.projMax)}</span>`, `
     <p class="small">Neue Produkte entstehen in Stufen: ${f.sector === 'pharma' ? 'Phase I, Phase II, Phase III und Zulassung' : 'Forschung, Test, Markteinführung'}. Jede Stufe kostet Geld aus der Firmenkasse und kann scheitern – dann sind die bisherigen Kosten abgeschrieben. Gelingt die Markteinführung, steigen Gewinnniveau und Wachstum.</p>
     ${list}
-    ${f.isFounder ? `<form id="firmProjForm" class="firm-form"><div class="row2">
+    ${f.isFounder ? `<h3 class="h4 firm-proj-new">Neues Projekt starten</h3><form id="firmProjForm" class="firm-form"><div class="row2">
       <div class="field"><label for="fpSize">Umfang</label><select id="fpSize">${opt(cat.sizes, 'mittel')}</select></div>
       <div class="field"><label for="fpBudget">Budget</label><select id="fpBudget">${opt(cat.budgets, 'normal', (x) => `${x.label} – ${x.short}`)}</select></div></div>
-      <p class="small muted">Erwartungswert bei normalem Budget (Chancen, Kosten und Ertrag, grob): ${evs}. Ein großes Projekt muss der Aufsichtsrat genehmigen, wenn es einen gibt.</p>
+      <p class="small muted">Rechnerischer Wert bei normalem Budget – möglicher Ertrag mal Erfolgschance aller Stufen, minus erwartete Kosten: ${evs}. Ein großes Projekt muss der Aufsichtsrat genehmigen, wenn es einen gibt.</p>
       <div class="row-actions"><button type="submit" class="btn"${c.projects.length >= c.projMax ? ' disabled' : ''}>Projekt starten</button></div></form>` : onlyFounder(f)}
     ${c.projDone?.length ? `<h3 class="h4">Abgeschlossen</h3><ul class="small firm-dec">${c.projDone.map((x) => `<li>Tag ${int(x.day)}: ${esc(x.name)} – ${esc(x.how)}${x.spent ? ` (${mio(x.spent)})` : ''}</li>`).join('')}</ul>` : ''}`);
 }
@@ -315,10 +315,12 @@ export function initFirmCtl({ run, render, reloadCompany }) {
   });
   document.addEventListener('submit', async (e) => {
     const t = e.target;
-    const val = (id) => $(`#${id}`)?.value;
+    // Werte sofort festhalten: Während der Rückfrage kann die Seite im Hintergrund neu zeichnen und die Auswahl zurücksetzen
+    const snap = Object.fromEntries([...(t.elements ?? [])].filter((x) => x.id).map((x) => [x.id, x.value]));
+    const val = (id) => (id in snap ? snap[id] : $(`#${id}`)?.value);
     if (t.id === 'firmProjForm') { e.preventDefault(); run('firmProject', { op: 'start', size: val('fpSize'), budget: val('fpBudget') }, 'Projekt gestartet.'); }
     else if (t.classList.contains('firm-proj-f')) { e.preventDefault(); run('firmProject', { op: 'budget', id: t.dataset.id, budget: t.querySelector('select').value }, 'Budget geändert.'); }
-    else if (t.classList.contains('firm-bid-f')) { e.preventDefault(); if (await ask({ title: 'Angebot abgeben?', text: 'Nach der Vergabe werden alle Angebote veröffentlicht. Kostenabweichungen gehen zulasten der Firma.', ok: 'Abgeben' })) run('firmBid', { id: t.dataset.id, bid: t.querySelector('select').value }, 'Angebot abgegeben.'); }
+    else if (t.classList.contains('firm-bid-f')) { e.preventDefault(); const bid = t.querySelector('select').value; if (await ask({ title: 'Angebot abgeben?', text: 'Nach der Vergabe werden alle Angebote veröffentlicht. Kostenabweichungen gehen zulasten der Firma.', ok: 'Abgeben' })) run('firmBid', { id: t.dataset.id, bid }, 'Angebot abgegeben.'); }
     else if (t.id === 'firmStaffForm') { e.preventDefault(); run('firmStaff', { wage: val('fsWage') }, 'Lohnniveau geändert.'); }
     else if (t.id === 'firmSiteForm') { e.preventDefault(); if (await ask({ title: 'Standort eröffnen?', text: 'Kostet einmalig Geld aus der Firmenkasse.', ok: 'Eröffnen' })) run('firmSite', { open: val('fsRegion') }, 'Standort eröffnet oder dem Aufsichtsrat vorgelegt.'); }
     else if (t.id === 'firmHedgeForm') { e.preventDefault(); if (await ask({ title: 'Absicherung abschließen?', text: 'Die Gebühr wird sofort fällig; Gewinn oder Verlust bei Fälligkeit gehen in die Firmenkasse.', ok: 'Absichern' })) run('firmHedge', { inst: val('fhInst'), side: val('fhSide'), frac: Number(val('fhFrac')), quarters: Number(val('fhQ')) }, 'Absicherung abgeschlossen.'); }

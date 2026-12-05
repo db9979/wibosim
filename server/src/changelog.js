@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.82.1', date: '2026-12-05', title: 'Meine Firma: Auswahl bleibt, Projekte ehrlich bewertet', items: [
+    { type: 'fix', text: 'Absicherung: Wer Strom, Öl oder Dollar wählte, bekam Erdgas. Während der Rückfrage zeichnete die Seite neu und setzte die Auswahl zurück. Jetzt gilt, was beim Klick ausgewählt war – auch bei Standort, Anleihe, Ausschreibung, Investorentag und Gründung.' },
+    { type: 'fix', text: 'Projekte: Der angezeigte Wert lässt das zusätzliche Wachstum nach einer Markteinführung nicht mehr weg und war deshalb zu niedrig, meist sogar negativ.' },
+    { type: 'besser', text: 'Projekte: Laufende Projekte und „Neues Projekt starten“ sind klar getrennt, das Budget eines laufenden Projekts ist beschriftet und schmaler.' },
+  ] },
   { version: '0.82.0', date: '2026-12-05', title: 'Spielerfirmen werden zum Unternehmen, eigene Bilder', items: [
     { type: 'neu', text: 'Meine Firma hat neue Reiter: Übersicht mit Kacheln, Projekte, Lage & Krisen, Personal & Standorte, Finanzierung, Partner und Marke.' },
     { type: 'neu', text: 'Unternehmensführung: Produktprojekte, Krisen mit Frist, Lohn und Stimmung der Belegschaft, Standorte in den Regionen Wiboriens, Absicherung von Strom, Gas, Öl und Dollar.' },

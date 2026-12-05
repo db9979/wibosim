@@ -78,7 +78,8 @@ export function stageCost(kind, stage, { size = 'mittel', budget = 'normal', acc
 export function projectEV(kind, { size = 'mittel', budget = 'normal', mood = 60, vq = 60 } = {}) {
   let reach = 1, cost = 0;
   STAGES[kind].forEach((_, i) => { cost += reach * stageCost(kind, i, { size, budget }); reach *= stageP(kind, i, { budget, mood }); });
-  const gain = reach * PROJ_GAIN[kind] * (PROJ_SIZE[size]?.k ?? 1) * vq;
+  // Ertrag: höheres Gewinnniveau plus das zusätzliche Wachstum, das Quartal für Quartal abklingt (Summe g ÷ (1 − Abklingen))
+  const gain = reach * (PROJ_GAIN[kind] + PROJ_G / (1 - PROJ_G_DECAY)) * (PROJ_SIZE[size]?.k ?? 1) * vq;
   return { p: reach, cost, gain, ev: gain - cost };
 }
 

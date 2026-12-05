@@ -398,11 +398,13 @@ export function initFirm() {
       e.preventDefault();
       const mark = t.querySelector('input[name=firmMark]:checked')?.value ?? null;
       const name = $('#ffName').value.trim(), legal = $('#ffLegal').value;
-      if (!(await ask({ title: `${name} ${legal} gründen?`, text: `${eur(Number($('#ffCap').value), 0)} gehen aus deinem Depot in die Firma. Bis zum Börsengang kommst du nur durch Auflösen (5 % Abwicklungskosten) wieder an das Geld.`, ok: 'Gründen' }))) return;
-      const r = await run('firmFound', {
+      // alle Angaben vor der Rückfrage lesen – ein Neuzeichnen im Hintergrund darf nichts zurücksetzen
+      const data = {
         name, legal, sector: $('#ffSector').value, hq: $('#ffHq').value, desc: $('#ffDesc').value.trim(), mark, capital: Number($('#ffCap').value),
         levers: { price: $('#ffPrice').value, invest: $('#ffInvest').value, focus: $('#ffFocus').value, debt: $('#ffDebt').value },
-      }, (x) => `${x.firm?.firm?.name ?? 'Firma'} gegründet – willkommen im Handelsregister!`);
+      };
+      if (!(await ask({ title: `${name} ${legal} gründen?`, text: `${eur(data.capital, 0)} gehen aus deinem Depot in die Firma. Bis zum Börsengang kommst du nur durch Auflösen (5 % Abwicklungskosten) wieder an das Geld.`, ok: 'Gründen' }))) return;
+      const r = await run('firmFound', data, (x) => `${x.firm?.firm?.name ?? 'Firma'} gegründet – willkommen im Handelsregister!`);
       if (r) { draft = { sector: null, mark: null }; uploadFoundLogo(); }
     } else if (t.id === 'firmDescForm') {
       e.preventDefault();
