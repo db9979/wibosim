@@ -330,6 +330,9 @@ const GAME_SCHEMA = {
   netDelta:           [process.env.NET_DELTA !== 'off', { group: 'Netz', label: 'Delta-Takt: Clients, die es können, bekommen je Takt nur die geänderten Marktdaten (sonst die volle Kursliste)' }],
   netKeyEvery:        [num('NET_KEY_EVERY', 300), { group: 'Netz', label: 'Delta-Takt: zur Sicherheit volle Kursliste (Schlüsselbild) an alle alle … Takte (0 = nur bei Verbindung, Lücke oder Anforderung)', unit: 'Takte', min: 0, max: 100_000 }],
   netBgEvery:         [num('NET_BG_EVERY', 30), { group: 'Netz', label: 'Tab im Hintergrund: Marktdaten nur alle … Takte, ohne Orderbuch und Rangliste (0 = wie im Vordergrund)', unit: 'Takte', min: 0, max: 1000 }],
+  // Kursfluss (displayticks.js): Zwischenkurse zwischen den Spieltakten, NUR für die Anzeige im Kurschart
+  displayTicks:       [process.env.DISPLAY_TICKS !== 'off', { group: 'Zwischenkurse für die Anzeige', label: 'Zwischenkurse zwischen den Spieltakten an den Kurschart schicken (kleine Bewegungen innerhalb von Geld und Brief; nur Anzeige – ohne Wirkung auf Orders, Ausführungen, Stopps, Kursalarme, Hebelprodukte, Rangliste und Kurshistorie; aus = nur echte Kurse)' }],
+  displayTickMs:      [num('DISPLAY_TICK_MS', 500), { group: 'Zwischenkurse für die Anzeige', label: 'Takt der Zwischenkurse (nur für Werte, die gerade jemand im Chart offen hat)', unit: 'ms', min: 200, max: 5000 }],
   netDeflate:         [num('NET_DEFLATE', 0), { group: 'Netz', label: 'WebSocket-Kompression (permessage-deflate) für Nachrichten ab … Bytes (0 = aus; kostet CPU, wirkt nach Neustart)', unit: 'Bytes', min: 0, max: 1_000_000 }],
   // Team Porträt: Firmenporträt (portrait.js, Präfix prt…)
   prtFazit:           [true, { group: 'KI-Funktionen', label: 'Firmenporträt: Analystenfazit zeigen (aus = Abschnitt entfällt)' }],

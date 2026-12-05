@@ -81,7 +81,7 @@ function roundRect(ctx, x, y, w, h, r) {
  *       daily (ohne Kursmarke, Beschriftung b.label), ind {ma20, ma50, bb},
  *       marks [{i (Index in bars), buy {qty, px}|null, sell {qty, px}|null, tip [Text]}] eigene Trades (chartmarks.js),
  *       levels [{p, kind: 'stop'|'tp'|'limit', side, label, tip}] aktive eigene Orders als Linien,
- *       minBars (Mindestanzahl sichtbarer Balken), res {ms, levels [ms grob → fein], from {ms: erste Zeit}, onRes(ms, win)}:
+ *       liveBar (letzte Kerze läuft noch: Anzeige-Zwischenkurse bewegen auch sie), minBars (Mindestanzahl sichtbarer Balken), res {ms, levels [ms grob → fein], from {ms: erste Zeit}, onRes(ms, win)}:
  *       Kerzenlänge der Balken und mögliche Auflösungen; beim Zoomen bittet der Chart per onRes um eine andere,
  *       der Aufrufer liefert dann mit set() die Balken dieser Auflösung (gleicher Zeitbereich bleibt im Bild)}
  */
@@ -185,6 +185,7 @@ export class CandleChart {
     }
     for (const k of Object.keys(this.ind)) this.ind[k].from = Math.min(this.ind[k].from, rf);
     this.bars = bars; this.opt = opt; this.n0 = n; this.head = headKeys(bars); this.resMs = ms;
+    this.disp = null;          // echter Kurs: ein Anzeige-Zwischenstand gilt nur bis zum nächsten echten Takt
     this.retarget(same);
     this.redraw();
   }
@@ -199,13 +200,28 @@ export class CandleChart {
     queueMicrotask(() => R.onRes(ms, win));
   }
 
+  /**
+   * Anzeige-Zwischenkurs (Server: displayticks.js) – nur Darstellung: Linienende, Kurslinie, Preisschild und, wenn die
+   * letzte Kerze noch läuft (opt.liveBar), auch sie. Texte zeigen weiter den echten Kurs; set() ersetzt den Stand.
+   */
+  live(p) {
+    const o = this.opt;
+    if (!Number.isFinite(p) || !(p > 0) || !this.bars.length || !Number.isFinite(o.last) || o.daily) return;
+    this.disp = p;
+    this.retarget(true);
+    this.redraw();
+  }
+
   /** Ziel des Gleitens neu setzen: laufende (letzte) Kerze und letzter Kurs; same = gleiche Daten wie zuvor */
   retarget(same) {
     const n = this.bars.length;
     if (!n) { this.gl = null; return; }
     const lb = this.bars[n - 1], o = this.opt;
-    const p = Number.isFinite(o.last) && !o.daily ? o.last : lb.c;
-    const to = { c: lb.c, h: lb.h, l: lb.l, v: lb.v ?? 0, p };
+    const d = this.disp ?? null;
+    const p = d ?? (Number.isFinite(o.last) && !o.daily ? o.last : lb.c);
+    const to = d !== null && o.liveBar
+      ? { c: d, h: Math.max(lb.h, d), l: Math.min(lb.l, d), v: lb.v ?? 0, p }
+      : { c: lb.c, h: lb.h, l: lb.l, v: lb.v ?? 0, p };
     const prev = this.gl;
     if (prev && same && Object.keys(to).every((k) => prev.to[k] === to[k]) && prev.bk === barKey(lb)) return;
     const jump = !same || reduced() || !this.visible || (typeof document !== 'undefined' && document.hidden);
@@ -259,13 +275,13 @@ export class CandleChart {
     // Gleiten: laufende Kerze und Kurs zwischen altem und neuem Wert (Texte zeigen immer die echten Werte)
     const gv = this.gl && n ? glideAt(this.gl, performance.now()) : null;
     let all = real;
-    if (gv && !gv.done) {
+    if (gv) {   // auch nach dem Gleiten: Ziel kann ein Anzeige-Zwischenkurs sein
       const lb = real[n - 1], g = gv.v;
       all = real.slice(0, n - 1);
       all.push({ ...lb, c: g.c, h: Math.max(g.h, lb.o, g.c), l: Math.min(g.l, lb.o, g.c), v: g.v });
     }
     const realLast = o.last ?? real[n - 1]?.c;
-    const lastP = gv && !gv.done && !o.daily ? gv.v.p : realLast;
+    const lastP = gv && !o.daily && Number.isFinite(gv.v.p) ? gv.v.p : realLast;
     // scharfe Haarlinien: auf Gerätepixel ausrichten
     const hair = Math.max(1, Math.round(dpr)) / dpr;
     const snap = (v) => (Math.round(v * dpr) + (Math.max(1, Math.round(dpr)) % 2) / 2) / dpr;

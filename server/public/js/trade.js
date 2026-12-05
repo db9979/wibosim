@@ -474,7 +474,7 @@ function drawChart() {
     const since = cd && cd.range === '1T' && cd.symbol === S.symbol ? cd.since : 0;
     const ms = shownRes(), sec = ms < 60_000;
     chart.set(bars, { ...ovOpt, style, viewKey, ind: chartInd, last: t?.last, indicative: ind, prevClose: t?.prevClose, base: t?.prevClose, fit: style !== 'candle',
-      minBars: RES_MIN, res: resOpt(since), xLabel: sec ? (b) => timeS(b.t) : undefined,
+      minBars: RES_MIN, res: resOpt(since), xLabel: sec ? (b) => timeS(b.t) : undefined, liveBar: !!bars.length && now() < bars[bars.length - 1].t + ms,
       tipTitle: (b) => `${(sec ? timeS : time)(b.t)} Uhr`, empty: 'Heute noch keine Umsätze – der Verlauf beginnt mit dem ersten Handel.' });
     const what = ms < baseMs() ? `${minuteWord(ms)}-Kerzen` : `${S.market?.turbo ? minuteWord(baseMs()) : 'Minuten'}kerzen`;
     note.textContent = bars.length ? `${what} seit ${time(bars[0].t)} · gestrichelt: Vortagesschluss` : '';
@@ -487,7 +487,7 @@ function drawChart() {
   const multi = (b) => b.dayTo && b.dayTo !== b.day;
   const span = (b) => (multi(b) ? `${barLbl(b.day, b.ts)}–${barLbl(b.dayTo, b.tsTo)}` : barLbl(b.day, b.ts));
   chart.set(bars, {
-    ...ovOpt, style, viewKey, ind: chartInd, fit: true, last: cd.live ? t?.last : undefined, daily: !cd.live, indicative: ind, base: cd.base,
+    ...ovOpt, style, viewKey, ind: chartInd, fit: true, last: cd.live ? t?.last : undefined, daily: !cd.live, indicative: ind, base: cd.base, liveBar: !!bars[bars.length - 1]?.live,
     xLabel: minute ? (b) => `${barLbl(b.day, b.t)} ${time(b.t)}` : (b) => barLbl(b.day, b.ts),
     tipTitle: minute
       ? (b) => `${cd.dated ? date(b.t) : `Tag ${b.day}`} ${time(b.t)} Uhr`
@@ -1893,6 +1893,8 @@ export function initTrade(nav) {
   document.addEventListener('pointerdown', (e) => { if (!e.target.closest?.('.cc-tools')) indMenu(false); }, { capture: true, passive: true });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#ccIndBtn')?.getAttribute('aria-expanded') === 'true') { e.preventDefault(); indMenu(false); $('#ccIndBtn').focus(); } }, true);
   $('#chartNote')?.insertAdjacentHTML('beforebegin', '<button type="button" class="btn ghost small trd-marks-btn" id="trdMarksBtn" data-act="trdMarks" aria-pressed="true" title="Eigene Käufe und Verkäufe sowie aktive Stops, Limits und Take-Profit im Chart zeigen" aria-label="Meine Trades" hidden><span class="tm-long">Meine </span>Trades</button>');
+  // Anzeige-Zwischenkurse (Server: displayticks.js) – nur der Kurschart bewegt sich damit, alles andere zeigt echte Kurse
+  on('px', (m) => { if (chart && m.s === S.symbol && stockShown()) chart.live(m.p); });
   on('fill', (m) => { if (m.symbol === myTr.sym) { clearTimeout(trTimer); trTimer = setTimeout(() => loadMyTrades(m.symbol), 800); } });
   drawChart();
   loadChart();

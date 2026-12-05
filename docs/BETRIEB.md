@@ -1,4 +1,4 @@
-# Betrieb: Proxy und Grenzen, Updates im Update-Fenster, WiBoSim als App und Push, Test-Instanz, Sicherung außer Haus, Speicherwarnungen, Wiederherstellungsprobe, Ausfall-Meldungen, Mehrfachkonten, Smoketest, Lasttest
+# Betrieb: Proxy und Grenzen, Updates im Update-Fenster, WiBoSim als App und Push, Test-Instanz, Sicherung außer Haus, Speicherwarnungen, Wiederherstellungsprobe, Ausfall-Meldungen, Mehrfachkonten, Smoketest, Lasttest, Zwischenkurse
 
 ## Sicherung außer Haus (NAS oder USB-Stick)
 
@@ -715,3 +715,51 @@ Sicherung von heute schon und ist sie jünger als eine Stunde, wird sie überspr
 dadurch nichts, im Turbo entsteht höchstens eine Sicherung je Stunde. Fehler stehen im Server-Log
 (`[backup] Tägliche Sicherung fehlgeschlagen: …`) und in der Admin-Übersicht (`dailyBackup`). Während die Sicherung
 läuft, wartet die Datenpflege wie bisher.
+## Zwischenkurse für die Anzeige (Kursfluss, Dezember 2026)
+
+Zwischen zwei echten Spieltakten bekommt der Kurschart etwa alle 0,5 s einen Zwischenkurs. Er schwankt zufällig und
+kehrt zum echten Kurs zurück (`server/src/displayticks.js`) und bleibt immer innerhalb von Geld und Brief. Er ist **nur
+Anzeige**: Orders, Ausführungen, Stopps, Kursalarme, Hebelprodukte, Rangliste und Kurshistorie sehen ihn nie. Der
+Server schreibt nichts in den Spielstand und zieht keinen Zufall aus dem Spiel; ein Test vergleicht zwei gleich
+gesetzte Spielläufe mit und ohne Zwischenkurse.
+
+Einstellung in der Verwaltung unter **Markt & Handel → „Zwischenkurse für die Anzeige“**: an/aus und Takt (Standard 500 ms,
+200–5000 ms). Aus = altes Verhalten. Für den Start ohne Verwaltung gibt es `DISPLAY_TICKS=off` und
+`DISPLAY_TICK_MS=…` in der `.env`.
+
+Versand: Der Zwischenkurs wird je Takt einmal je Wert berechnet und geht nur an Clients im Vordergrund, die diesen
+Wert geöffnet haben, und nur wenn er sich geändert hat. Eine Nachricht ist etwa 35 Byte groß
+(`{"type":"px","s":"ABC","p":12.345}`). `/metrics` zählt `wibosim_display_ticks_total{kind="sent|steps"}` und zeigt
+neu auch die Verzögerung der Ereignisschleife (`wibosim_eventloop_delay_ms{q="p50|p99|max"}`, 10-s-Fenster) und den
+Speicher der feinen Kerzen (`wibosim_fine_candles_bytes`).
+
+### Lastmessung vorher/nachher
+
+Gleicher Messrechner (4 Kerne), Turbo mit 2 s Takt und Minutenkerzen wie im Hybrid-Betrieb, frische Welt, 20 s
+Anlauf und 150 s Messzeit. „Vorher“ = `DISPLAY_TICKS=off`, „nachher“ = an mit 500 ms. Alle Clients haben einen Wert
+geöffnet und liegen im Vordergrund (ungünstigster Fall).
+
+| | 60 Clients aus | 60 Clients an | 100 Clients aus | 100 Clients an |
+|---|---|---|---|---|
+| CPU Server Mittel / Spitze | 3,7 % / 10 % | 3,8 % / 8 % | 3,7 % / 7 % | 4,3 % / 14 % |
+| Ereignisschleife p99 (Ø der 10-s-Fenster / höchstens) | 12,0 / 13,5 ms | 11,9 / 13,5 ms | 14,9 / 21 ms | 13,3 / 15 ms |
+| Ereignisschleife längste Verzögerung | 93 ms | 56 ms | 98 ms | 101 ms |
+| Taktdauer Mittel / p95 | 22 / 49 ms | 19 / 43 ms | 41 / 90 ms | 30 / 73 ms |
+| Datenmenge je Client | 6,7 kB/s | 6,7 kB/s | 7,2 kB/s | 7,3 kB/s |
+| davon Zwischenkurse | – | 0,03 kB/s (0,94 Nachrichten/s) | – | 0,03 kB/s (0,91 Nachrichten/s) |
+| RSS Spitze | 262 MB | 262 MB | 281 MB | 289 MB |
+
+Der p50 der Ereignisschleife liegt in allen Läufen bei 10 ms; das ist die Messauflösung von
+`monitorEventLoopDelay`, nicht eine echte Wartezeit. Die Unterschiede bei Taktdauer und längster Verzögerung liegen im
+Rauschen (die Läufe „an“ waren teils schneller als „aus“). Messbar ist nur die Datenmenge: rund 30 Byte/s je Client,
+also unter 0,5 % des bisherigen Verkehrs. Weniger als 2 Nachrichten je Sekunde kommen an, weil der Zwischenstand nach
+dem Runden aufs Kursraster oft gleich bleibt und dann nicht gesendet wird.
+
+**Raspberry Pi 4 (Schätzung, Faktor 4):** Ein Zwischenschritt kostet je geöffnetem Wert eine Zufallszahl und je
+Client ein `send` von 35 Byte. Bei 100 Clients sind das etwa 200 kleine Sendungen je Sekunde, auf dem Pi grob 1–2 %
+eines Kerns, und etwa 3 kB/s auf der Leitung. Das passt. Eine Drosselung ist nicht nötig. Wird es doch eng (viele
+Clients über eine langsame Leitung), hilft zuerst ein längerer Takt (z. B. 1000 ms), sonst ausschalten.
+
+Reproduzieren: `node scripts/loadtest.mjs --players 50 --guests 10 --duration 150 --warmup 20 --mode turbo
+--day-ms 5400000 --server-env "TICK_MS=2000,CANDLE_MS=60000,DISPLAY_TICKS=on"` (bzw. `=off`).
+

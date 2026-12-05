@@ -14,7 +14,9 @@
 // Gemessen wird:
 //  – Antwortzeit je Befehl (Anfrage → „reply“ mit derselben reqId), p50/p95/p99/max, Fehler mit häufigstem Text
 //  – Spieltakt: Abstand der „market“-Nachrichten bei den Clients sowie Dauer eines Takts laut /metrics
-//  – HTTP-Antwortzeit von /api/health (zeigt, ob die Ereignisschleife hängt)
+//  – HTTP-Antwortzeit von /api/health (zeigt, ob die Ereignisschleife hängt) und die Verzögerung der Ereignisschleife
+//    laut /metrics (wibosim_eventloop_delay_ms, Fenster von 10 s)
+//  – Zwischenkurse für die Anzeige (Nachricht „px“, displayticks.js): Anzahl und Bytes je Client
 //  – CPU (Anteil eines Kerns) und RSS des Serverprozesses, Datenmenge je Client
 //  – Bytes je Nachrichtentyp (auch Antworten) und auf der Leitung (nach Kompression); Delta-Takt wie der Browser
 //    (--no-delta: alter Client mit voller Kursliste; --hidden 0.3: Anteil der Tabs im Hintergrund)
@@ -153,6 +155,8 @@ export function formatReport(r, { piFactor = 4 } = {}) {
   const sm = r.tick.serverMs;
   if (sm) L.push(`Dauer eines Takts laut Server: Mittel ${ms(sm.avg)}, p50 ≈ ${ms(sm.p50)}, p95 ≈ ${ms(sm.p95)}, längster seit Start ${ms(sm.max)}; über 100 ms: ${sm.over?.[100] ?? '?'} von ${sm.count} Takten, ${r.tick.errors ?? 0} Fehler`);
   L.push(`HTTP /api/health: p50 ${ms(r.health.p50)}, p95 ${ms(r.health.p95)}, max ${ms(r.health.max)}`);
+  if (r.eld) L.push(`Ereignisschleife (Verzögerung je 10-s-Fenster): p50 Ø ${ms(r.eld.p50)}, p99 Ø ${ms(r.eld.p99)}, p99 höchstens ${ms(r.eld.p99max)}, längste ${ms(r.eld.max)}`);
+  if (r.display) L.push(`Zwischenkurse (Anzeige): ${r.display.on ? `an, Takt ${r.display.ms} ms` : 'aus'}; ${r.display.sent} Nachrichten „px“ in ${r.display.steps} Schritten (${(r.display.perClientSec ?? 0).toFixed(2)} je Client und s, ${((r.display.bytesPerClientSec ?? 0) / 1024).toFixed(2)} kB/s je Client)`);
   L.push(`Datenmenge je Client: ${(r.bytesPerClientSec / 1024).toFixed(1)} kB/s (alle ${((r.bytesPerClientSec * (r.players + r.guests)) / 1024).toFixed(0)} kB/s)`);
   if (r.push && Object.keys(r.push).length) {
     const tot = Object.values(r.push).reduce((a, b) => a + b.bytes, 0);
@@ -448,7 +452,7 @@ export async function run(o = {}) {
     await sleep(warmup * 1000);
 
     // Messphase
-    const health = [], cpu = [], rss = [], heap = [], phases = {};
+    const health = [], cpu = [], rss = [], heap = [], phases = {}, eld = { p50: [], p99: [], max: [] };
     const metricsOf = async () => { try { return parseMetrics(await (await fetch(`${base}/metrics`, { headers: process.env.OPS_TOKEN ? { 'x-ops-token': process.env.OPS_TOKEN } : {} })).text()); } catch { return {}; } };
     const day = async () => { try { return (await (await fetch(`${base}/api/health`)).json()).day; } catch { return null; } };
     const m0 = await metricsOf();
@@ -474,6 +478,7 @@ export async function run(o = {}) {
       if (cur && prev) cpu.push(((cur.ticks - prev.ticks) / hz) / ((cur.t - prev.t) / 1000) * 100);
       if (cur) { rss.push(cur.rss); prev = cur; } else if (m.wibosim_rss_bytes) rss.push(m.wibosim_rss_bytes);
       if (m.wibosim_heap_used_bytes) heap.push(m.wibosim_heap_used_bytes);
+      for (const q of ['p50', 'p99', 'max']) { const x = m[`wibosim_eventloop_delay_ms{q="${q}"}`]; if (Number.isFinite(x) && x > 0) eld[q].push(x); }
     }
     const secs = (performance.now() - t0) / 1000;
     ctx.measuring = false;
@@ -509,6 +514,12 @@ export async function run(o = {}) {
       mem: rss.length ? { start: memStart, end: rss[rss.length - 1], max: Math.max(...rss), heapMax: heap.length ? Math.max(...heap) : null, heapLimit: m1.wibosim_heap_limit_bytes ?? null } : null,
       disk: disk0 ? { before: disk0, after: disk1, growthPerHour: ((disk1.total - disk0.total) / secs) * 3600 } : null,
       days: day0 != null && day1 != null ? { from: day0, to: day1 } : null, phases,
+      eld: eld.p99.length ? { p50: stats(eld.p50).avg, p99: stats(eld.p99).avg, p99max: Math.max(...eld.p99), max: Math.max(...eld.max) } : null,
+      display: m1['wibosim_display_ticks_total{kind="sent"}'] != null ? (() => {
+        const k = (n) => (m1[`wibosim_display_ticks_total{kind="${n}"}`] ?? 0) - (m0[`wibosim_display_ticks_total{kind="${n}"}`] ?? 0);
+        const nC = Math.max(1, clients.length), px = ctx.types.px;
+        return { on: k('steps') > 0, ms: o.env?.DISPLAY_TICK_MS ? Number(o.env.DISPLAY_TICK_MS) : 500, sent: k('sent'), steps: k('steps'), perClientSec: k('sent') / secs / nC, bytesPerClientSec: (px?.bytes ?? 0) / secs / nC };
+      })() : null,
     });
     if (m1.wibosim_tick_target_ms) result.tickMs = m1.wibosim_tick_target_ms;
   } finally {

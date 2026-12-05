@@ -3,6 +3,8 @@
 import { settings } from '../settings.js';
 import { MarketFeed, BookFeed } from '../netdelta.js';
 import { MK_PROTO } from '../../public/js/mkdelta.js';
+import { monitorEventLoopDelay } from 'node:perf_hooks';
+import { DisplayTicks } from '../displayticks.js';
 
 function battleFor(game, pid) {
   const bt = game.bat.active(pid);
@@ -29,12 +31,12 @@ export function createNet({ game, hub }) {
   const { clients, metrics, sendRaw, sendTo } = hub;
   let stopped = false, timer = null;
   /** Takt anhalten (Beenden: danach wird nichts mehr geschrieben) */
-  function stop() { stopped = true; clearTimeout(timer); }
+  function stop() { stopped = true; clearTimeout(timer); for (const t of dispTimers) clearTimeout(t); }
   const net = { lastTickAt: 0, start, stop, netHello, sysTickLines, portfolioMsg: (p) => portfolioMsg(game, p) };
 
   // ------------------------------------------------------------ Netz (Team Netz): Delta-Takt, Hintergrund-Tabs, nur Änderungen
   const mkFeed = new MarketFeed();
-  const netStats = { key: 0, delta: 0, skipped: 0, bookSkipped: 0, lbSkipped: 0, pfSkipped: 0 };
+  const netStats = { key: 0, delta: 0, skipped: 0, bookSkipped: 0, lbSkipped: 0, pfSkipped: 0, px: 0, pxSteps: 0 };
   /** Einstellungen eines Takts: Schlüsselbild für alle (alle netKeyEvery Takte), Hintergrund-Takt */
   function netTick(seq) {
     const g = settings.game;
@@ -95,6 +97,51 @@ export function createNet({ game, hub }) {
     return { v: c.mkv ?? 1, delta: !!settings.game.netDelta };
   }
 
+  // ------------------------------------------------------------ Zwischenkurse NUR für die Anzeige (displayticks.js)
+  // Zwischen zwei Spieltakten etwa alle displayTickMs ein Anzeige-Zwischenstand – nur für den Wert, den ein Client
+  // gerade offen hat (c.symbol, Tab im Vordergrund), nur wenn er sich geändert hat, kompakt: {"type":"px","s":…,"p":…}.
+  const disp = new DisplayTicks();
+  const dispTimers = [];
+  function displayStep() {
+    try { displaySend(); } catch (e) { console.error('[px]', e); }
+  }
+  function displaySend() {
+    netStats.pxSteps++;
+    const out = new Map();     // Wert → {p, buf} bzw. null; je Wert einmal berechnet und kodiert
+    for (const [ws, c] of clients) {
+      const sym = c.symbol;
+      if (!sym || c.hidden) continue;
+      let e = out.get(sym);
+      if (e === undefined) {
+        const s = game.stocks.get(sym);
+        const p = s ? disp.next(s, game.ex.status(s)) : null;
+        e = p === null ? null : { p, buf: Buffer.from(`{"type":"px","s":${JSON.stringify(sym)},"p":${p}}`) };
+        out.set(sym, e);
+      }
+      if (!e || (c.pxSym === sym && c.pxSent === e.p)) continue;
+      if (sendRaw(ws, e.buf, false)) { c.pxSym = sym; c.pxSent = e.p; netStats.px++; }
+    }
+    disp.keep(new Set(out.keys()));
+  }
+  /** nach einem echten Takt: Zwischenstände bis kurz vor den nächsten Takt einplanen */
+  function scheduleDisplay(tickMs) {
+    for (const t of dispTimers) clearTimeout(t);
+    dispTimers.length = 0;
+    const g = settings.game, step = g.displayTickMs;
+    if (!g.displayTicks || !(step > 0) || !(tickMs > 0)) return;
+    for (let k = 1; k * step < tickMs - step / 2; k++) dispTimers.push(setTimeout(displayStep, k * step));
+  }
+  // Verzögerung der Ereignisschleife (für /metrics und den Lasttest): Fenster von 10 s, dazu Höchstwert seit dem Start
+  const eld = monitorEventLoopDelay({ resolution: 10 });
+  eld.enable();
+  const eldWin = { p50: 0, p99: 0, max: 0, maxAll: 0 };
+  setInterval(() => {
+    const ms = (x) => x / 1e6;
+    Object.assign(eldWin, { p50: ms(eld.percentile(50)), p99: ms(eld.percentile(99)), max: ms(eld.max) });
+    eldWin.maxAll = Math.max(eldWin.maxAll, eldWin.max);
+    eld.reset();
+  }, 10_000).unref();
+
   // ------------------------------------------------------------ Spieltakt
   const sysTick = { le: new Array(SYS_TICK_LE.length).fill(0), sum: 0, max: 0 };
   function loop() {
@@ -120,6 +167,7 @@ export function createNet({ game, hub }) {
       const lbStr = game.tickCount % 5 === 0 ? netLeaderboard() : null;
       const tk = netTick(mkFeed.seq);
       for (const [ws, c] of clients) {
+        c.pxSent = null;                                     // echter Kurs kommt mit diesem Takt: Zwischenstand neu
         const bg = tk.skipHidden(c);                         // Tab im Hintergrund: nur selten Marktdaten
         if (!bg) sendMarket(ws, c, tk);
         if (c.symbol && !c.hidden) sendBook(ws, c, bookFeed(c.symbol));
@@ -141,7 +189,9 @@ export function createNet({ game, hub }) {
     sysTick.sum += dt;
     if (metrics.ticks > 3) sysTick.max = Math.max(sysTick.max, dt);   // ohne die ersten Takte (Anlauf)
     const open = ['opening', 'continuous', 'closing'].includes(game.market.phase);
-    if (!stopped) timer = setTimeout(loop, open ? settings.game.tickMs : game.clock.closedTickMs());
+    const wait = open ? settings.game.tickMs : game.clock.closedTickMs();
+    scheduleDisplay(wait);    // auch nachts: Krypto handelt rund um die Uhr (displayStep prüft den Handelsstatus je Wert)
+    if (!stopped) timer = setTimeout(loop, wait);
   }
   function start() { loop(); }
 
@@ -154,7 +204,12 @@ export function createNet({ game, hub }) {
       '# TYPE wibosim_tick_target_ms gauge', `wibosim_tick_target_ms ${settings.game.tickMs}`,
       // Delta-Takt (Team Netz): gesendete Schlüsselbilder/Deltas, ausgelassene Takte (Hintergrund), Größen des letzten Takts
       '# TYPE wibosim_net_sent_total counter', ...['key', 'delta', 'skipped', 'bookSkipped', 'lbSkipped', 'pfSkipped'].map((k) => `wibosim_net_sent_total{kind="${k}"} ${netStats[k]}`),
-      '# TYPE wibosim_net_frame_bytes gauge', `wibosim_net_frame_bytes{kind="key"} ${mkFeed.stats.keyBytes}`, `wibosim_net_frame_bytes{kind="delta"} ${mkFeed.stats.deltaBytes}`];
+      '# TYPE wibosim_net_frame_bytes gauge', `wibosim_net_frame_bytes{kind="key"} ${mkFeed.stats.keyBytes}`, `wibosim_net_frame_bytes{kind="delta"} ${mkFeed.stats.deltaBytes}`,
+      // Zwischenkurse für die Anzeige: gesendete Nachrichten und Rechenschritte; feine Kerzen im Speicher
+      '# TYPE wibosim_display_ticks_total counter', `wibosim_display_ticks_total{kind="sent"} ${netStats.px}`, `wibosim_display_ticks_total{kind="steps"} ${netStats.pxSteps}`,
+      '# TYPE wibosim_fine_candles_bytes gauge', `wibosim_fine_candles_bytes ${game.fine?.bytes() ?? 0}`,
+      // Ereignisschleife: Verzögerung im letzten 10-s-Fenster (p50, p99, max) und Höchstwert seit dem Start
+      '# TYPE wibosim_eventloop_delay_ms gauge', ...['p50', 'p99', 'max', 'maxAll'].map((k) => `wibosim_eventloop_delay_ms{q="${k}"} ${eldWin[k].toFixed(2)}`)];
   }
   return net;
 }

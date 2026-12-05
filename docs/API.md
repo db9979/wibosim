@@ -102,6 +102,7 @@ Schlüssel `__proto__`, `constructor` oder `prototype` (in jeder Tiefe) und mehr
 | `hello` | `{market, news[], events[], parliament, leaderboard, motd, sectors, battleModes, achievements}` |
 | `market` | jede Taktung: `{market}` – `market.indices[{id, name, value, change}]` (WIBO-10, WIBO-Mid, WIBO-Small, WIBO-All-Share), Ticker mit `seg` (large/mid/small) und `turnover` (bis 0.24: zusätzlich `trades[]`, ungenutzt) |
 | `book` | `{symbol, depth: {bids[{price,qty,count}], asks[]}, tape[], candle, fc, indicative, status}` – `fc`: laufende 5-Sekunden-Kerze `{t, o, h, l, c, v}` (oder `null`) |
+| `px` | `{s, p}` – Zwischenkurs NUR für die Anzeige (Einstellung „Zwischenkurse für die Anzeige“, Standard alle 500 ms): nur an Clients im Vordergrund mit abonniertem Symbol `s`, nur bei Änderung, immer innerhalb von Geld/Brief. Kein Handelskurs – Orders, Stopps, Alarme, Hebelprodukte, Rangliste und Kerzen nutzen ihn nicht; der nächste echte Takt ersetzt ihn |
 | `portfolio` | `{portfolio, battlePortfolio, battle, fundPortfolio}` bei Änderungen bzw. alle 3 Takte |
 | `leaderboard` | alle 5 Takte |
 | `phase` | `{phase}` (Phasenwechsel) |
