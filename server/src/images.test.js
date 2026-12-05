@@ -255,6 +255,19 @@ test('Firmenlogo: nur Gründer, erst nach Freigabe sichtbar, altes bleibt bis da
   assert.equal(g.store.db.prepare("SELECT COUNT(*) AS n FROM images WHERE kind = 'logo' AND status != 'rejected'").get().n, 0);
 });
 
+test('Firmenlogo der Spielleitung: sofort sichtbar, ohne Selbstfreigabe', async () => {
+  const { g, images } = setup();
+  const adm = await reg(g, 'Admina'); g.claimAdmin(adm, g.setupCode);
+  const pf = { id: 'F2', symbol: 'ADMW', name: 'Admina Werke', status: 'startup', owner: adm.id };
+  g.firm.list.push(pf);
+  const orig = g.firm.founderFirm.bind(g.firm);
+  g.firm.founderFirm = (p) => (p.id === adm.id ? pf : orig(p));
+  const r = images.upload(adm, 'logo', webp(128, 128));
+  assert.ok(!r.logo.pending);
+  assert.ok(images.publicMap().logo.ADMW);
+  assert.equal(images.adminList('pending').counts.pending, 0);
+});
+
 test('Datenexport enthält die eigenen Bilder, Kontolöschung entfernt sie', async () => {
   const { g, images } = setup();
   const v = await reg(g, 'Viktor');

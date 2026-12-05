@@ -239,7 +239,8 @@ export class Images {
     if (next > now) throw new Error(`Bildwechsel erst wieder ab ${new Date(next).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} möglich`);
     const log = (p.imgLog ?? []).filter((t) => now - t < DAY);
     if (log.length >= c.dailyMax) throw new Error('Tageskontingent für Bilder erreicht – bitte morgen erneut versuchen');
-    const review = kind === 'logo' || c.avatarReview;
+    // Die Spielleitung müsste eigene Bilder nur selbst freigeben – sie sind sofort sichtbar.
+    const review = !p.isAdmin && (kind === 'logo' || c.avatarReview);
     if (review && (this.#get("SELECT COUNT(*) AS n FROM images WHERE status = 'pending'")?.n ?? 0) >= c.queueMax) throw new Error('Gerade warten zu viele Bilder auf Freigabe – bitte später erneut versuchen');
     const info = inspectImage(buf, { px: KINDS[kind].px });
     const data = info.data;   // bereinigt (ohne Metadaten)

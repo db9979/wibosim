@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.88.1', date: '2026-12-05', title: 'Profilbild und Firmenlogo: sichtbare Rückmeldung', items: [
+    { type: 'fix', text: 'Profilbild hochladen: Erfolgs- und Fehlermeldungen waren hinter dem Einstellungsfenster versteckt. Meldungen liegen jetzt immer obenauf, und im Profilbild-Bereich steht zusätzlich, ob es geklappt hat und warum nicht.' },
+    { type: 'fix', text: 'Firmenlogo: Neben „Logo ändern“ steht jetzt, ob das Hochladen geklappt hat oder warum nicht. Eigene Bilder der Spielleitung sind sofort sichtbar und müssen nicht mehr selbst freigegeben werden; bei allen anderen bleibt die Freigabe.' },
+    { type: 'besser', text: 'iPhone-/Mac-Fotos im HEIC-Format werden geöffnet, wenn der Browser das kann (z. B. Safari), sonst gibt es einen klaren Hinweis, das Foto als JPEG zu speichern.' },
+  ] },
   { version: '0.88.0', date: '2026-12-05', title: 'Meine Firma neu geordnet', items: [
     { type: 'neu', text: '„Meine Firma“ neu geordnet: Die Übersicht ist ein Cockpit mit „Jetzt entscheiden“, Kennzahlen, „Zuletzt passiert“, Coach und Terminen; die Bereiche Vorstand & Börse, Geschäft, Team, Geld und Berichte liegen in einer klebenden Leiste mit Zählern und eigenen Adressen (z. B. #gruender/geld), auch als Sprungziel aus Posteingang und Mein Tag.' },
     { type: 'neu', text: 'Vorstandssitzung mit Knöpfen statt Auswahllisten, Vorher/Nachher und Bestätigung; Weg zur Börse als Checkliste mit Fortschritt, Erlös in der Rückfrage; „Firma auflösen“ und Börsenrückzug in einer abgesetzten Gefahrenzone; Krisen als Banner.' },

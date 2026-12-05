@@ -15,7 +15,10 @@ import { setLogoImages, logoImage } from './logos.js';
 export const IMG_PX = { avatar: 256, logo: 128 };
 const MAX_BYTES = 100 * 1024;
 const MAX_INPUT = 25 * 1024 * 1024;   // größere Dateien gar nicht erst einlesen
-const ACCEPT = 'image/png,image/jpeg,image/webp';
+const ACCEPT = 'image/png,image/jpeg,image/webp,image/heic,image/heif';
+/** Letzte Rückmeldung im Profilbild-Bereich (auch sichtbar, wenn ein Dialog darüber liegt). */
+let avMsg = null;
+let logoMsg = null;   // dasselbe für „Logo ändern“ auf der Firmenseite
 export const IMG_HINT = 'Nur eigene Bilder oder solche, die du verwenden darfst: keine echten Marken, Logos oder erkennbaren Personen ohne deren Erlaubnis, nichts Anstößiges. Die Spielleitung kann Bilder entfernen.';
 
 // ---------------------------------------------------------------- Zuordnung vom Server
@@ -67,11 +70,13 @@ function pickFile() {
 }
 /** Datei → zeichenbares Bild (Ausrichtung aus EXIF wird dabei angewandt). Ohne blob:-Adressen (CSP). */
 async function decode(file) {
-  if (!/^image\/(png|jpeg|webp)$/.test(file.type)) throw new Error('Bitte ein PNG-, JPEG- oder WebP-Bild wählen (kein SVG, GIF oder HEIC).');
+  const heic = /^image\/hei[cf]$/.test(file.type) || /\.hei[cf]$/i.test(file.name ?? '');
+  if (!heic && !/^image\/(png|jpeg|webp)$/.test(file.type)) throw new Error('Dieses Dateiformat geht nicht. Bitte ein PNG-, JPEG- oder WebP-Bild wählen (kein SVG oder GIF).');
   if (file.size > MAX_INPUT) throw new Error('Die Datei ist zu groß (höchstens 25 MB).');
   if (typeof createImageBitmap === 'function') {
     try { return await createImageBitmap(file); } catch { /* weiter mit dem Fallback */ }
   }
+  if (heic) throw new Error('Dein Browser kann HEIC-Fotos (iPhone/Mac) nicht öffnen. Bitte das Foto als JPEG speichern oder ein Bildschirmfoto davon hochladen.');
   const url = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => rej(new Error('Datei nicht lesbar')); fr.readAsDataURL(file); });
   return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('Das Bild lässt sich nicht öffnen.')); im.src = url; });
 }
@@ -241,12 +246,13 @@ function avatarBodyHtml() {
         ${m.banned ? '<p class="small down">Die Spielleitung hat das Hochladen von Bildern für dein Konto gesperrt.</p>' : `<div class="row-actions">
           <button type="button" class="btn ghost small" data-img="avUp">${icon('image')} ${a.ok || a.pending ? 'Neues Bild hochladen' : 'Bild hochladen'}</button>
           ${a.ok || a.pending ? `<button type="button" class="btn ghost small" data-img="avDel">${icon('trash')} Entfernen</button>` : ''}</div>`}
-        ${st}${waitLine(a)}
+        ${st}${waitLine(a)}${avMsg ? `<p class="small img-msg ${avMsg.ok ? 'up' : 'down'}" role="status">${esc(avMsg.text)}</p>` : ''}
       </div></div>
     <p class="muted small">Quadratischer Ausschnitt, ${IMG_PX.avatar}×${IMG_PX.avatar} Pixel, höchstens 100 KB (PNG, JPEG oder WebP). ${m.avatarReview ? 'Neue Bilder sind erst nach Freigabe sichtbar.' : 'Sofort für alle sichtbar.'} Wechsel ${m.changeHours > 0 ? `höchstens alle ${m.changeHours} Stunden` : 'jederzeit'}. ${IMG_HINT}</p>`;
 }
 /** Abschnitt „Profilbild“ für Profil & Einstellungen */
 export function avatarFieldsetHtml() {
+  avMsg = null;
   setTimeout(() => loadMine(), 0);
   return `<fieldset id="sImg" class="img-set"><legend>Profilbild</legend>${avatarBodyHtml()}</fieldset>`;
 }
@@ -267,7 +273,7 @@ export function firmLogoCtlHtml(f) {
   if (m.banned) return '<p class="small muted img-logo-ctl">Bilder-Upload gesperrt.</p>';
   const st = l.pending ? `<span class="small img-wait">${thumb(l.pending.file, 24, 'img-mini sq')} Eigenes Logo <b>wartet auf Freigabe</b> – bis dahin gilt das bisherige.</span>`
     : l.rejected ? `<span class="small down">Logo nicht freigegeben: ${esc(l.rejected.reason)}</span>` : '';
-  return `<div class="img-logo-ctl"><button type="button" class="btn ghost small" data-img="logoUp">${icon('image')} Logo ändern</button>${l.ok || l.pending ? ` <button type="button" class="btn ghost small" data-img="logoDel">Eigenes Logo entfernen</button>` : ''} ${st}${l.nextAt && l.nextAt > Date.now() ? ` <span class="muted small">Nächster Wechsel ab ${esc(fmtAt(l.nextAt))}.</span>` : ''}</div>`;
+  return `<div class="img-logo-ctl"><button type="button" class="btn ghost small" data-img="logoUp">${icon('image')} Logo ändern</button>${l.ok || l.pending ? ` <button type="button" class="btn ghost small" data-img="logoDel">Eigenes Logo entfernen</button>` : ''} ${st}${l.nextAt && l.nextAt > Date.now() ? ` <span class="muted small">Nächster Wechsel ab ${esc(fmtAt(l.nextAt))}.</span>` : ''}${logoMsg ? ` <span class="small img-msg ${logoMsg.ok ? 'up' : 'down'}" role="status">${esc(logoMsg.text)}</span>` : ''}</div>`;
 }
 
 // Gründungsformular: optionales eigenes Logo, wird nach der Gründung hochgeladen
@@ -294,12 +300,15 @@ async function act(a) {
       const kind = op === 'avUp' ? 'avatar' : 'logo';
       const blob = await chooseImage(kind);
       if (!blob) return;
-      const r = await upload(kind, blob);
-      toast(r[kind].pending ? 'Hochgeladen – das Bild wartet auf die Freigabe durch die Spielleitung.' : 'Profilbild gespeichert.', 'ok');
+      const r = await upload(kind, blob).catch((e) => { throw new Error(`Bild nicht hochgeladen: ${e.message}`); });
+      const msg = r[kind].pending ? 'Hochgeladen – das Bild wartet auf die Freigabe durch die Spielleitung.' : (kind === 'logo' ? 'Logo gespeichert.' : 'Profilbild gespeichert.');
+      if (kind === 'avatar') note(true, msg); else { logoMsg = { ok: true, text: r.logo.pending ? 'Hochgeladen – sichtbar, sobald die Spielleitung es freigibt.' : msg }; changed('firm'); }
+      toast(msg, 'ok');
     } else if (op === 'avDel' || op === 'logoDel') {
       const kind = op === 'avDel' ? 'avatar' : 'logo';
       if (!(await ask({ title: kind === 'logo' ? 'Eigenes Logo entfernen?' : 'Profilbild entfernen?', text: kind === 'logo' ? 'Die Firma zeigt wieder ihr Pool-Logo.' : 'Du bekommst wieder das erzeugte Bild mit deinen Initialen.', ok: 'Entfernen', danger: true }))) return;
       S.imgMine = await call(`/api/img/${kind}`, { method: 'DELETE' });
+      avMsg = null;
       refresh();
       toast('Entfernt.', 'ok');
     } else if (op === 'report') {
@@ -314,8 +323,13 @@ async function act(a) {
       found = { blob, url };
       changed('firm');
     } else if (op === 'foundClear') { found = null; changed('firm'); }
-  } catch (e) { toast(e.message, 'err'); }
+  } catch (e) {
+    if (op === 'avUp' || op === 'avDel') note(false, e.message);
+    else if (op === 'logoUp' || op === 'logoDel') { logoMsg = { ok: false, text: e.message }; changed('firm'); }
+    toast(e.message, 'err');
+  }
 }
+function note(ok, text) { avMsg = { ok, text }; refresh(); }
 
 /** Einmal beim Start: Klicks auf [data-img] überall im Spiel */
 export function initImgUpload() {

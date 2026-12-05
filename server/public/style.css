@@ -427,7 +427,8 @@ ul.inbox p { margin: 2px 0 6px; }
 .dlg-actions.top { margin: -4px 0 8px; justify-content: flex-start; }
 .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .empty-cta p { margin: 0; }
-.toasts { position: fixed; right: max(16px, var(--safe-r)); bottom: max(16px, var(--safe-b)); display: flex; flex-direction: column; gap: 8px; z-index: 80; width: min(380px, calc(100vw - 32px)); pointer-events: none; }
+.img-msg { margin: 6px 0 0; }
+.toasts { position: fixed; right: max(16px, var(--safe-r)); bottom: max(16px, var(--safe-b)); display: flex; flex-direction: column; gap: 8px; z-index: 95; width: min(380px, calc(100vw - 32px)); pointer-events: none; }
 /* Handelsseite: Meldungen links unten, damit sie das Orderticket (rechts) nicht verdecken */
 @media (min-width: 761px) { body[data-view="markt"] .toasts, body[data-view="handeln"] .toasts { right: auto; left: 16px; } }
 .toast { pointer-events: auto; position: relative; background: var(--panel2); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 10px 36px 10px 14px; box-shadow: 0 8px 24px var(--shadow); animation: tin .25s; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
