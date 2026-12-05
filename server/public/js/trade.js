@@ -477,11 +477,14 @@ function drawChart() {
   if (range === '1T') {
     const since = cd && cd.range === '1T' && cd.symbol === S.symbol ? cd.since : 0;
     const ms = shownRes(), sec = ms < 60_000;
+    const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+    const multiDay = bars.length > 1 && new Date(bars[0].t).toDateString() !== new Date(bars[bars.length - 1].t).toDateString();
+    const wd = (ts) => (multiDay ? `${WD[new Date(ts).getDay()]} ` : '');
     chart.set(bars, { ...ovOpt, style, viewKey, ind: chartInd, last: t?.last, indicative: ind, prevClose: t?.prevClose, base: t?.prevClose, fit: style !== 'candle',
-      minBars: RES_MIN, res: resOpt(since), xLabel: sec ? (b) => timeS(b.t) : undefined, liveBar: !!bars.length && now() < bars[bars.length - 1].t + ms,
-      tipTitle: (b) => `${(sec ? timeS : time)(b.t)} Uhr`, empty: 'Heute noch keine Umsätze – der Verlauf beginnt mit dem ersten Handel.' });
+      minBars: RES_MIN, res: resOpt(since), xLabel: sec ? (b) => `${wd(b.t)}${timeS(b.t)}` : multiDay ? (b) => `${wd(b.t)}${time(b.t)}` : undefined, liveBar: !!bars.length && now() < bars[bars.length - 1].t + ms,
+      tipTitle: (b) => `${multiDay ? `${WD[new Date(b.t).getDay()]} ${date(b.t)} ` : ''}${(sec ? timeS : time)(b.t)} Uhr`, empty: 'Heute noch keine Umsätze – der Verlauf beginnt mit dem ersten Handel.' });
     const what = ms < baseMs() ? `${minuteWord(ms)}-Kerzen` : `${S.market?.turbo ? minuteWord(baseMs()) : 'Minuten'}kerzen`;
-    note.textContent = bars.length ? `${what} seit ${time(bars[0].t)} · gestrichelt: Vortagesschluss` : '';
+    note.textContent = bars.length ? `${what} seit ${wd(bars[0].t)}${time(bars[0].t)}${multiDay ? ' · Handelstag mit Abend- und Wochenendhandel' : ''} · gestrichelt: Vortagesschluss` : '';
     patch(stats, t ? statsHtml(t.change, t.high, t.low, 'heute') : '');
     chartLabel(t, t?.change, t?.high, t?.low, 'heute');
     return;
@@ -587,7 +590,7 @@ function renderStock() {
   } else if (t.status === 'call') {
     txt = `<b>${esc(S.market?.label ?? 'Auktion')}</b> – Orders werden gesammelt und zu einem Preis ausgeführt.`;
   } else if (t.eve) {
-    txt = `<b>${t.eve.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'}</b> – der Market Maker stellt Kurse (Geld ${kurs(t.eve.bid)} € / Brief ${kurs(t.eve.ask)} €). Abendkurs ${chg(t.close ? (t.last / t.close - 1) * 100 : 0)} ggü. Schlusskurs ${kurs(t.close)} €. Normale Orders werden für die Eröffnungsauktion gesammelt.`;
+    txt = `<b>${t.eve.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'}</b> – der Market Maker stellt Kurse (Geld ${kurs(t.eve.bid)} € / Brief ${kurs(t.eve.ask)} €). Abendkurs ${chg(t.close ? (t.last / t.close - 1) * 100 : 0)} ggü. Schlusskurs ${kurs(t.close)} €. Im Orderticket gehen Orders mit „${t.eve.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'} – sofort“ direkt an den Market Maker, mit „Für Eröffnung vormerken“ in die Eröffnungsauktion.`;
   } else if (t.allDay && ph !== 'continuous') {
     txt = `<b>${esc(t.name)} handelt rund um die Uhr</b> – auch jetzt, während die Börse geschlossen ist. Achtung: nachts ist das Orderbuch dünner.`;
   } else if (ph === 'closed' || ph === 'preopen') {
@@ -1173,7 +1176,8 @@ function renderBook() {
   const mid = ind && st !== 'continuous'
     ? `<tr class="mid"><td colspan="4">Auktion · indikativ <b class="num">${kurs(ind.price)}</b> · ${int(ind.volume)} St.${ind.surplus ? ` · Überhang ${int(ind.surplus)}` : ''}</td></tr>`
     : `<tr class="mid"><td colspan="4">${bb && ba ? `Spread ${num(ba - bb, tickDec(bb))} (${num(((ba - bb) / ((ba + bb) / 2)) * 100, 2)} %)` : 'kein Spread'}</td></tr>`;
-  patch($('#book'), `<table class="book" aria-label="Orderbuch"><thead><tr><th class="num">Preis</th><th class="num">Stück</th><th class="num">Ord.</th><th><span class="sr">Tiefe</span></th></tr></thead><tbody>
+  const mm = t?.eve ? `<tr class="mid"><td colspan="4">Market Maker (${t.eve.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'}): Brief <b class="num">${kurs(t.eve.ask)}</b> · Geld <b class="num">${kurs(t.eve.bid)}</b> · bis ${int(t.eve.maxQty)} St. je Order</td></tr>` : '';
+  patch($('#book'), `${mm ? `<table class="book" aria-label="Market Maker"><tbody>${mm}</tbody></table>` : ''}<table class="book" aria-label="Orderbuch"><thead><tr><th class="num">Preis</th><th class="num">Stück</th><th class="num">Ord.</th><th><span class="sr">Tiefe</span></th></tr></thead><tbody>
     ${asks.map((l) => row(l, 'ask')).join('') || '<tr class="ask"><td colspan="4" class="muted">keine Verkaufsorders</td></tr>'}${mid}${bids.map((l) => row(l, 'bid')).join('') || '<tr class="bid"><td colspan="4" class="muted">keine Kauforders</td></tr>'}</tbody></table>`);
   keepHeight($('#book'), `${t?.sym}|${innerWidth}`);
   setText($('#spread'), bb && ba ? `Geld ${num(bb)} · Brief ${num(ba)}` : '');
@@ -1394,6 +1398,7 @@ function updateTicket() {
   const eve = t?.eve ?? null;
   v('venueSeg').hidden = !eve;
   for (const b of $$('#venueSeg [data-venue]')) b.setAttribute('aria-pressed', String(b.dataset.venue === venue));
+  { const eb = $('#venueSeg [data-venue="evening"]'); if (eb && t?.eve) setText(eb, `${t.eve.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'} – sofort`); }
   v('eveInfo').hidden = !eveOn(t);
   if (eveOn(t)) patch(v('eveInfo'), `<b>${eve.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'}</b> mit dem Market Maker: er kauft zu <b class="num">${kurs(eve.bid)} €</b> und verkauft zu <b class="num">${kurs(eve.ask)} €</b> · höchstens ${int(eve.maxQty)} St. je Order. Ausführung sofort – oder gar nicht.`);
 
@@ -1493,13 +1498,14 @@ function updateTicket() {
   const fb = [...btn.classList].filter((c) => c.startsWith('is-'));
   btn.className = ['btn', 'wide', side === 'buy' ? 'buy' : 'sell', ...fb].join(' ');
   const verb = side === 'buy' ? (pos < 0 ? 'Kaufen / Eindecken' : 'Kaufen') : (pos > 0 ? 'Verkaufen' : 'Leerverkaufen');
-  const label = limOut !== null ? 'Limit außerhalb ±20 %' : `${verb}${qty > 0 ? ` ${int(qty)} × ${S.symbol}` : ''}`;
+  const overEve = eveOn(t) && qty > (eve?.maxQty ?? Infinity);
+  const label = limOut !== null ? 'Limit außerhalb ±20 %' : overEve ? `Höchstens ${int(eve.maxQty)} Stück je Order` : `${verb}${qty > 0 ? ` ${int(qty)} × ${S.symbol}` : ''}`;
   if (btn.textContent !== label) btn.textContent = label;
   // Textfassung der ganzen Order für Screenreader (am Absende-Knopf): Art, Limit/Auslöser, Gesamtbetrag oder was noch fehlt
   let sum;
   try { sum = `${describe(buildOrder())}.${notional ? ` ${side === 'buy' ? 'Gesamt' : 'Erlös'} ca. ${eur(side === 'buy' ? notional + fee : notional - fee)}.` : ''}`; } catch (e) { sum = `Noch nicht vollständig: ${e.message}.`; }
   setText(v('oSummary'), S.symbol ? sum : '');
-  if (btn.getAttribute('aria-busy') !== 'true') btn.disabled = !loggedIn() || limOut !== null;
+  if (btn.getAttribute('aria-busy') !== 'true') btn.disabled = !loggedIn() || limOut !== null || overEve;
   v('oLogin').hidden = loggedIn();
   renderMyOrders();
   psRefresh(type, t, p, pos);
@@ -1566,7 +1572,8 @@ function klartext({ t, type, qty, px, notional, fee, pos, p, cond }) {
     rows.push(['Leerverkauf', `${n(`${int(shortQty)} St.`)} geliehen`], ['Leihzins', `ca. ${n(eur((sn * (t.borrowRate ?? 0.01)) / 365))} pro Tag`], ['Sicherheit', n(eur(sn * 0.5))]);
   } else if (buy) {
     rows.push(['Danach', `${n(`${int(Math.max(0, pos) + qty)} St.`)} im Depot`]);
-    rows.push(['Kaufkraft', p && notional ? `${n(eur(Math.max(0, p.available - notional - (fee ?? 0))))} <span class="muted">danach</span>` : '–']);
+    const rest = p && notional ? p.available - notional - (fee ?? 0) : null;
+    rows.push(['Kaufkraft', rest == null ? '–' : rest >= 0 ? `${n(eur(rest))} <span class="muted">danach</span>` : `<span class="warn">es fehlen ${n(eur(-rest))}</span>`]);
   } else rows.push(['Danach', pos > 0 && qty <= pos ? (qty === pos ? 'Position geschlossen' : `${n(`${int(pos - qty)} St.`)} im Depot`) : '–']);
   const tx = taxEstimate({ t, qty, px, fee, pos, p });
   if (tx) rows.push(['Steuer', tx.amount > 0.005 ? `${buy ? 'Eindeckung' : 'Verkauf'} löst ca. ${n(eur(tx.amount))} Steuer aus`
@@ -1831,6 +1838,7 @@ function quickQty(f) {
     const fees = S.info?.fees ?? { taker: 0.0005, fixed: 0.9 };
     q = Math.floor(((side === 'buy' ? p.available : p.shortCapacity) * f - fees.fixed) / (px * (1 + fees.taker) * (side === 'buy' ? 1.02 : 1)));
   }
+  if (eveOn(t) && t.eve.maxQty > 0) q = Math.min(q, t.eve.maxQty);
   v('oQty').value = String(Math.max(1, q));
   updateTicket();
 }

@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.81.1', date: '2026-12-05', title: 'Wochenendhandel: Chartzeiten, Orderbuch und Orderticket', items: [
+    { type: 'fix', text: 'Tageschart im Abend- und Wochenendhandel: Er zeigt den ganzen Handelstag einschließlich Wochenende. Reicht er über zwei Kalendertage, tragen Zeitachse und Fadenkreuz jetzt den Wochentag (z. B. „Fr 17:20“, „Sa 16:57“) – vorher sah es so aus, als lägen Freitagskerzen in der Zukunft.' },
+    { type: 'besser', text: 'Das Orderbuch zeigt im Abend- und Wochenendhandel die Kurse des Market Makers (Brief, Geld, Stückgrenze) statt „keine Orders“.' },
+    { type: 'fix', text: 'Orderticket: Über der Stückgrenze des Market Makers ist der Knopf gesperrt („Höchstens … Stück je Order“), die Schnellwahl 10–100 % hält die Grenze ein, und der Klartext nennt bei zu wenig Kaufkraft den Fehlbetrag statt „0,00 € danach“.' },
+    { type: 'fix', text: 'Hinweise im Wochenendhandel: „Wochenendhandel – sofort“ statt „Abendhandel“, und der Hinweis über dem Chart erklärt, welche Orders sofort ausgeführt und welche für die Eröffnung gesammelt werden.' },
+  ] },
   { version: '0.81.0', date: '2026-12-05', title: 'Meine Firma: Beschreibung ändern', items: [
     { type: 'neu', text: 'Gründer können die Kurzbeschreibung ihrer Firma ändern („Beschreibung ändern“ im Firmenkopf), höchstens alle 5 Handelstage (einstellbar). Die Änderung steht öffentlich im Beschlussverlauf; während der Zeichnung eines Börsengangs bleibt der Prospekttext.' },
     { type: 'besser', text: 'Beschreibungen dürfen keine Kennzahlen wie Mitarbeiterzahl, Umsatz oder Standorte enthalten – die ergeben sich im Spiel aus den Unternehmenszahlen und würden sonst widersprechen.' },
