@@ -11,6 +11,11 @@ export const TOURNAMENT_SIZES = [4, 8, 16];
 const DAY = 86_400_000;
 const r4 = (x) => Math.round((Number(x) || 0) * 1e4) / 1e4;
 
+/** Anmeldefrist im Zeitraffer (Wanduhr): eingestellte Stunden, höchstens 4 Handelstage (eine Spielwoche hat 5) */
+export function turboSignupMs(cfg, hours, def) {
+  return Math.min(Math.max(0.1, Number(hours) || def) * 3_600_000, 4 * (Number(cfg.dayMs) || 15 * 60_000));
+}
+
 /** Setzliste für eine Bracket-Größe (Zweierpotenz): [1, 8, 4, 5, 2, 7, 3, 6] → Paarungen (1,8) (4,5) (2,7) (3,6) */
 export function seedOrder(n) {
   let arr = [1, 2];
@@ -290,7 +295,9 @@ export class Tournaments {
         const durs = g.bat.durations();
         const durationMin = durs.reduce((best, d) => (Math.abs(d - cfg.tournamentWeeklyRoundMin) < Math.abs(best - cfg.tournamentWeeklyRoundMin) ? d : best), durs[0]);
         try {
-          this.create(null, { name: weeklyName(wk), size, mode: cfg.tournamentWeeklyMode, durationMin, signupMin: cfg.tournamentSignupHours * 60 }, true);
+          // Zeitraffer: Frist höchstens 4 Handelstage, sonst stapeln sich Wochenturniere in der Anmeldung
+          const signupMin = g.clock.turbo ? turboSignupMs(cfg, cfg.tournamentSignupHours, 24) / 60_000 : cfg.tournamentSignupHours * 60;
+          this.create(null, { name: weeklyName(wk), size, mode: cfg.tournamentWeeklyMode, durationMin, signupMin }, true);
         } catch (e) { console.warn('[turnier]', e.message); }
       }
     }

@@ -8,7 +8,7 @@
 // Uhren: Turniere und Battles rechnen mit der Wanduhr (Date.now), Wochen und Saison mit der Spieluhr (g.clock).
 // Sparsam: Zustand im Meta-Stand (wenige Einträge), Wertung mit kurzem Zwischenspeicher, nichts im Takt, was teuer ist.
 import { BATTLE_MODES, isSpecialMode } from './battles.js';
-import { TOURNAMENT_SIZES, roundName } from './tournaments.js';
+import { TOURNAMENT_SIZES, roundName, turboSignupMs } from './tournaments.js';
 import { tzParts, zonedTs } from './calendar.js';
 import { cleanText, uid } from './util.js';
 
@@ -62,7 +62,9 @@ export class SpecialEvents {
     if (clock.turbo) {
       const idx = Number(String(ld.day).slice(1));
       if (!Number.isFinite(idx) || idx % 5 !== 4) return null;
-      return { key: ld.week, signupEndsAt: Date.now() + Math.max(0.1, Number(cfg.evtWeekendSignupHours) || 6) * HOUR };   // Turniere rechnen mit der Wanduhr
+      // Turniere rechnen mit der Wanduhr. Die Frist endet spätestens nach 4 Handelstagen – sonst stapelten sich bei
+      // kurzen Turbo-Tagen (15 min) mehrere Sonderturniere in der Anmeldung (6 h Frist, alle 75 min ein neues)
+      return { key: ld.week, signupEndsAt: Date.now() + turboSignupMs(cfg, cfg.evtWeekendSignupHours, 6) };
     }
     const tz = cfg.timezone;
     const p = tzParts(now, tz);
@@ -123,6 +125,12 @@ export class SpecialEvents {
     // Hat die Spielleitung für dieses Wochenende schon ein Sonderturnier geplant, entfällt das automatische
     const planned = this.plan.some((x) => x.status !== 'cancelled' && x.weekendKey === w.key);
     if (planned) return;
+    // Ein automatisches Sonderturnier der Vorwoche, das noch auf Anmeldungen wartet, wird ersetzt (nie zwei zugleich)
+    for (const t of this.g.tour.list) {
+      if (t.status === 'signup' && t.special && t.auto && t.evt?.kind === 'weekend') {
+        try { this.g.tour.cancel(t, 'Ersetzt durch das Sonderturnier der neuen Spielwoche'); } catch { /* schon beendet */ }
+      }
+    }
     const type = this.nextType();
     this.weekendN++;
     try {

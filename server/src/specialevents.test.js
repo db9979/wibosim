@@ -250,3 +250,23 @@ test('Echtzeit: Wochenend-Fenster ab Freitag, Anmeldeschluss Samstag zum Wochene
   t = at('2026-12-02T12:00:00+01:00');
   assert.equal(ev.nextWeekendAt(t), at('2026-12-04T12:00:00+01:00'));
 });
+
+test('Zeitraffer: Anmeldefrist höchstens 4 Handelstage, nie zwei automatische Sonderturniere zugleich in der Anmeldung', async () => {
+  const ctx = setup();
+  const { g } = ctx;
+  const old = settings.game.evtWeekendSignupHours;
+  settings.game.evtWeekendSignupHours = 6;   // 6 h Wanduhr – bei 1-Minuten-Tagen früher dutzende Turniere zugleich offen
+  try {
+    toDay(ctx, 4);
+    g.evt.tick();
+    const t1 = g.tour.list.find((t) => t.special);
+    assert.ok(t1.signupEndsAt - Date.now() <= 4 * settings.game.dayMs + 1000, 'Frist in Handelstagen begrenzt');
+    // nächste Spielwoche, ohne dass die Anmeldung abgelaufen ist (Wanduhr steht im Test): Vorgänger wird ersetzt
+    toDay(ctx, 9);
+    g.evt.tick();
+    const open = g.tour.list.filter((t) => t.special && t.status === 'signup');
+    assert.equal(open.length, 1, 'nur ein Sonderturnier in der Anmeldung');
+    assert.equal(t1.status, 'cancelled');
+    assert.match(t1.reason, /Ersetzt/);
+  } finally { settings.game.evtWeekendSignupHours = old; }
+});
