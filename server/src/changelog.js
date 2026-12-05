@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.81.0', date: '2026-12-05', title: 'Meine Firma: Beschreibung ändern', items: [
+    { type: 'neu', text: 'Gründer können die Kurzbeschreibung ihrer Firma ändern („Beschreibung ändern“ im Firmenkopf), höchstens alle 5 Handelstage (einstellbar). Die Änderung steht öffentlich im Beschlussverlauf; während der Zeichnung eines Börsengangs bleibt der Prospekttext.' },
+    { type: 'besser', text: 'Beschreibungen dürfen keine Kennzahlen wie Mitarbeiterzahl, Umsatz oder Standorte enthalten – die ergeben sich im Spiel aus den Unternehmenszahlen und würden sonst widersprechen.' },
+    { type: 'fix', text: 'Zwei Tests hingen von der Uhrzeit bzw. von Zufallskursen ab.' },
+  ] },
   { version: '0.80.1', date: '2026-12-05', title: 'Meine Firma: Formulare bleiben beim Ausfüllen stehen', items: [
     { type: 'fix', text: 'Auf der Seite „Meine Firma“ schlossen sich Auswahllisten und gingen Eingaben verloren, wenn die Seite im Hintergrund aktualisiert wurde. Während du ein Feld bearbeitest, wird jetzt nicht neu gezeichnet, und geänderte Felder behalten ihren Wert bis zum Absenden.' },
     { type: 'besser', text: 'Formularfelder stehen bündig nebeneinander; auf dem Handy untereinander in voller Breite, damit die Auswahl lesbar bleibt.' },

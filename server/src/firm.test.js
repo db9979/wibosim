@@ -223,3 +223,24 @@ test('Geschäftsmodell (firmmodel): Hebel, Prognose, Glaubwürdigkeit', () => {
   assert.ok(c2.credLog < c.credLog && c2.trust > c.trust);
   assert.ok(M.neighbors('tech').length > 0);
 });
+
+test('Gründer ändert die Kurzbeschreibung: ohne Kennzahlen, mit Sperrfrist, öffentlich', async () => {
+  const g = new Game({ store: new Store(dir()) });
+  const p = await player(g, 'Beschreiberin');
+  const other = await player(g, 'Fremde');
+  assert.throws(() => g.firm.found(p, { ...FOUND, desc: 'Klebstoffe für die Industrie mit 500 Mitarbeitern in Wiborien.' }), /Kennzahlen/);
+  const v = g.firm.found(p, FOUND);
+  const sym = v.firm.symbol;
+  assert.throws(() => g.firm.editDesc(other, 'Ganz andere Beschreibung für diese Firma hier.'), /führst keine Firma/);
+  assert.throws(() => g.firm.editDesc(p, 'Sparsame Chips mit 3 Mio. Umsatz im Jahr in Wiborien.'), /Kennzahlen/);
+  assert.throws(() => g.firm.editDesc(p, 'kurz'), /20 Zeichen/);
+  const neu = 'Wir entwickeln leise Steuerchips für Wärmepumpen und Lüftungen in Wiborien.';
+  const r = g.firm.editDesc(p, neu);
+  assert.equal(r.firm.desc, neu);
+  assert.equal(g.firm.stockOf(g.firm.firmOf(p.id)).desc, neu);
+  if (g.story.get(sym)) assert.equal(g.story.get(sym).short, neu);
+  assert.ok(r.firm.decisions.some((d) => d.kind === 'desc'), 'im Beschlussverlauf');
+  assert.throws(() => g.firm.editDesc(p, `${neu} Neu.`), /Handelstage/);
+  day(g, settings.game.firmDescDays ?? 5);
+  assert.equal(g.firm.editDesc(p, `${neu} Neu.`).firm.desc, `${neu} Neu.`);
+});

@@ -72,6 +72,16 @@ export function checkFirmText(t, what = 'Text') {
   return s;
 }
 
+/** Kennzahlen im Freitext („500 Mitarbeiter“, „3 Mio. Umsatz“) – die setzt das Spiel selbst, sonst widerspricht die Beschreibung den Zahlen */
+const DESC_FIGURE_RE = /\d[\d.,]*\s*(?:mitarbeit|beschäftigt|angestellt|personen|leute|köpfe|mio|mrd|million|milliard|tsd|tausend|€|euro|%|prozent|standort|filiale|werke\b|kunden|länder|niederlass)/i;
+export function checkFirmDesc(t) {
+  const desc = cleanText(String(t ?? '').replace(/\s+/g, ' '), 240).trim();
+  if (desc.length < 20) throw new Error('Kurzbeschreibung: mindestens 20 Zeichen');
+  checkFirmText(desc, 'Beschreibung');
+  if (DESC_FIGURE_RE.test(desc)) throw new Error('Beschreibung: bitte ohne Kennzahlen wie Mitarbeiterzahl, Umsatz oder Standorte – die ergeben sich im Spiel aus den Unternehmenszahlen');
+  return desc;
+}
+
 export class Firms {
   constructor(g, saved) {
     this.g = g;
@@ -230,9 +240,7 @@ export class Firms {
     const name = this.checkName(o.name, String(o.legal ?? 'AG'));
     const hq = String(o.hq ?? '');
     if (!HQS.includes(hq)) throw new Error('Bitte einen Sitz in Wiborien wählen');
-    const desc = cleanText(String(o.desc ?? '').replace(/\s+/g, ' '), 240).trim();
-    if (desc.length < 20) throw new Error('Kurzbeschreibung: mindestens 20 Zeichen');
-    checkFirmText(desc, 'Beschreibung');
+    const desc = checkFirmDesc(o.desc);
     const capital = Math.floor(Number(o.capital));
     const max = this.#maxCapital(p);
     if (!(capital >= (cfg.firmMinCapital ?? 25_000))) throw new Error(`Mindestkapital ${fmt(cfg.firmMinCapital ?? 25_000)} €`);
@@ -911,6 +919,28 @@ export class Firms {
 
   // ================================================================ Ende
   /** Firma vor dem Börsengang auflösen: Buchwert abzüglich Abwicklungskosten an alle Inhaber */
+  /** Kurzbeschreibung ändern (nur der Gründer; höchstens alle firmDescDays Handelstage, öffentlich im Beschlussverlauf) */
+  editDesc(p, text) {
+    const g = this.g;
+    const pf = this.firmOf(p.id);
+    if (!pf || pf.status === 'closed') throw new Error('Du führst keine Firma');
+    if (pf.owner !== p.id) throw new Error('Die Beschreibung ändert der Gründer (Vorstand)');
+    if (pf.status === 'ipo') throw new Error('Während der Zeichnung des Börsengangs bleibt die Beschreibung wie im Prospekt');
+    const desc = checkFirmDesc(text);
+    if (desc === pf.desc) throw new Error('Die Beschreibung ist unverändert');
+    const every = Math.max(0, this.cfg.firmDescDays ?? 5);
+    if (pf.descDay != null && g.day - pf.descDay < every) throw new Error(`Die Beschreibung lässt sich alle ${every} Handelstage ändern – wieder ab Handelstag ${pf.descDay + every}`);
+    pf.desc = desc;
+    pf.descDay = g.day;
+    const s = this.stockOf(pf);
+    if (s) s.desc = desc;
+    const st = g.story?.by?.[pf.symbol];
+    if (st) { st.short = desc; g.story.saver?.mark?.(); }
+    this.#decision(pf, { kind: 'desc', text: `Neue Kurzbeschreibung: ${desc}` });
+    g.metaDirty = true;
+    return this.view(p);
+  }
+
   dissolve(p, { confirm = false } = {}) {
     const pf = this.#mine(p, { founder: true });
     if (pf.status !== 'startup') throw new Error(pf.status === 'ipo' ? 'Während der Zeichnung nicht möglich' : 'Nach dem Börsengang geht das nur über den Rückzug von der Börse');
@@ -1270,6 +1300,7 @@ export function firmActions(game, need) {
     firmDecide: (p, m) => ({ firm: game.firm.decide(need(p), { price: m.price, invest: m.invest, focus: m.focus, debt: m.debt, payout: m.payout, guidance: m.guidance, capital: m.capital, expand: m.expand }) }),
     firmIpo: (p, m) => ({ firm: game.firm.applyIpo(need(p), { float: m.float, payout: m.payout }) }),
     firmDeal: (p, m) => ({ firm: game.firm.deal(need(p), { side: m.side, qty: m.qty }) }),
+    firmDesc: (p, m) => ({ firm: game.firm.editDesc(need(p), m.desc) }),
     firmDissolve: (p, m) => ({ firm: game.firm.dissolve(need(p), { confirm: m.confirm === true }) }),
     firmRanking: () => ({ firmRanking: game.firm.rankingView() }),
     firmAdhoc: (p, m) => ({ firm: game.firm.adhoc(need(p), { kind: m.kind, size: m.size }) }),

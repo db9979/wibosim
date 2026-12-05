@@ -83,6 +83,7 @@ function listHtml(v) {
 }
 
 // ================================================================ eigene Firma
+let descOpen = false;   // Formular „Beschreibung ändern“ offen (übersteht das Neuzeichnen)
 function headHtml(f) {
   const listed = f.status === 'listed';
   const li = f.listedInfo;
@@ -91,7 +92,9 @@ function headHtml(f) {
     <div class="firm-title">${markTile(f.symbol, f.name, { mark: f.mark, sector: f.sector }, 56)}
       <div><h2 class="firm-name">${esc(f.name)} <span class="muted small">${esc(f.symbol)}</span></h2>
       <p class="muted small">${esc(f.sectorName)} · Sitz ${esc(f.hq)} · gegründet an Handelstag ${int(f.foundedDay)} · <span class="badge-s founder-badge">Gründer: ${esc(f.founder)}</span> <span class="badge-s${listed ? ' earn' : ''}">${esc(st)}</span></p>
-      <p>${esc(f.desc)}</p>
+      <p>${esc(f.desc)}${f.isFounder && f.status !== 'ipo' && f.status !== 'closed' && !f.ended ? ' <button type="button" class="btn ghost small" data-act="firmDescEdit">Beschreibung ändern</button>' : ''}</p>
+      ${f.isFounder ? `<form id="firmDescForm" class="firm-form"${descOpen ? '' : ' hidden'}><div class="field"><label for="fdDesc">Kurzbeschreibung (20–240 Zeichen, ohne Kennzahlen wie Mitarbeiterzahl oder Umsatz – die setzt das Spiel)</label><textarea id="fdDesc" rows="2" maxlength="240">${esc(f.desc)}</textarea></div>
+        <div class="row-actions"><button type="submit" class="btn buy small">Speichern</button><button type="button" class="btn ghost small" data-act="firmDescCancel">Abbrechen</button></div></form>` : ''}
       ${listed ? `<button type="button" class="btn small" data-act="sym" data-sym="${esc(f.symbol)}">Zur Aktie ${esc(f.symbol)}</button> <button type="button" class="btn ghost small" data-prt="${esc(f.symbol)}">Firmenporträt</button>` : ''}</div></div>
     <div class="kpis big">
       <div><small>Dein Beteiligungswert</small><b>${eur(f.mine?.value, 0)}</b><small>Einlage ${eur(f.mine?.paid, 0)}</small></div>
@@ -362,7 +365,11 @@ export function initFirm() {
   document.addEventListener('click', async (e) => {
     const a = e.target.closest('[data-act]');
     if (!a) return;
-    if (a.dataset.act === 'firmDecline') run('firmDecline', { id: a.dataset.id }, 'Einladung abgelehnt.');
+    if (a.dataset.act === 'firmDescEdit' || a.dataset.act === 'firmDescCancel') {
+      descOpen = a.dataset.act === 'firmDescEdit';
+      const fm = $('#firmDescForm');
+      if (fm) { fm.hidden = !descOpen; if (descOpen) $('#fdDesc')?.focus(); }
+    } else if (a.dataset.act === 'firmDecline') run('firmDecline', { id: a.dataset.id }, 'Einladung abgelehnt.');
     else if (a.dataset.act === 'firmRec') {
       const rec = a.dataset.rec;
       if (await ask({ title: rec === 'annehmen' ? 'Annahme empfehlen?' : 'Ablehnung empfehlen?', text: 'Die Empfehlung des Vorstands wird veröffentlicht und lässt sich nicht mehr ändern.', ok: 'Empfehlen' })) run('firmOffer', { rec }, 'Empfehlung veröffentlicht.');
@@ -391,6 +398,9 @@ export function initFirm() {
         levers: { price: $('#ffPrice').value, invest: $('#ffInvest').value, focus: $('#ffFocus').value, debt: $('#ffDebt').value },
       }, (x) => `${x.firm?.firm?.name ?? 'Firma'} gegründet – willkommen im Handelsregister!`);
       if (r) draft = { sector: null, mark: null };
+    } else if (t.id === 'firmDescForm') {
+      e.preventDefault();
+      if (await run('firmDesc', { desc: $('#fdDesc').value.trim() }, 'Beschreibung geändert.')) { descOpen = false; render(); }
     } else if (t.id === 'firmBoardForm') {
       e.preventDefault();
       const d = { price: $('#fbPrice').value, invest: $('#fbInvest').value, focus: $('#fbFocus').value, debt: $('#fbDebt').value };

@@ -15,7 +15,7 @@ function setup(over = {}) {
   let f = okFacts();
   const sent = [];
   const al = new SysAlerts({ store, cfg: () => cfg, now: () => now, facts: () => f, deliver: async (m) => { sent.push(m); return { mail: '1 von 1 Empfänger(n)' }; } });
-  return { al, sent, cfg, audits, meta, store, set: (x) => { f = { ...okFacts(), ...x }; }, tick: (ms) => { now += ms; } };
+  return { al, sent, cfg, audits, meta, store, now: () => now, set: (x) => { f = { ...okFacts(), ...x }; }, tick: (ms) => { now += ms; } };
 }
 
 test('Ausfall-Meldung: alles in Ordnung → keine Meldung', async () => {
@@ -119,7 +119,7 @@ test('Ausfall-Meldung: Zustand übersteht einen Neustart (keine doppelte Meldung
   a.set({ backupProblem: 'Zielordner /backup-nas nicht erreichbar' });
   await a.al.check();
   assert.equal(a.sent.length, 1);
-  const b = new SysAlerts({ store: a.store, cfg: () => baseCfg, facts: () => ({ ...okFacts(), backupProblem: 'Zielordner /backup-nas nicht erreichbar' }), deliver: async (m) => { a.sent.push(m); return {}; } });
+  const b = new SysAlerts({ store: a.store, cfg: () => baseCfg, now: a.now, facts: () => ({ ...okFacts(), backupProblem: 'Zielordner /backup-nas nicht erreichbar' }), deliver: async (m) => { a.sent.push(m); return {}; } });
   await b.check();
   assert.equal(a.sent.length, 1);
 });

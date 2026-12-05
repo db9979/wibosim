@@ -190,6 +190,7 @@ const GAME_SCHEMA = {
   // Spielerfirmen (firm.js): Gründung, Börsengang, Vorstand, Fairness-Regeln
   firmEnabled:       [process.env.FIRMS !== 'off', { group: 'Spielerfirmen', label: 'Spieler dürfen eigene Firmen gründen und an die Börse bringen' }],
   firmMinLevel:      [5, { group: 'Spielerfirmen', label: 'Gründen ab Spielerstufe', unit: 'Stufe', min: 1, max: 50 }],
+  firmDescDays:      [5, { group: 'Spielerfirmen', label: 'Beschreibung ändern höchstens alle', unit: 'Handelstage', min: 0, max: 60 }],
   firmMinCapital:    [25_000, { group: 'Spielerfirmen', label: 'Mindestkapital der Gründung (aus dem Depot)', unit: '€', min: 1000, max: 1_000_000 }],
   firmMaxCapitalPct: [50, { group: 'Spielerfirmen', label: 'Höchstens dieser Anteil des Depotwerts darf in die Firma', unit: '%', min: 5, max: 100 }],
   firmScale:         [2000, { group: 'Spielerfirmen', label: 'Maßstab: 1 € Einlage entspricht so vielen € Firmenkapital (Förderkredite und stille Beteiligungen der Gründerbank)', unit: '×', min: 100, max: 100_000 }],

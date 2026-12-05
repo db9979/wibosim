@@ -179,7 +179,10 @@ test('Server: Limit außerhalb des Rasters wird mit Schrittweite abgelehnt, fein
     assert.throws(() => g.placeOrder(p, { symbol: s.symbol, side: 'buy', type: 'stoplimit', qty: 1, price: bad, trigger: s.last * 1.02 }), /Kursraster/);
   }
   // auf dem feinen Raster: angenommen, exakt so im Buch
-  const okA = roundTick(below(a, 3)), okB = roundTick(below(b, 1));
+  // ein Limit, das nicht zufällig auf einem ganzen Cent liegt (sonst zeigt String() nur zwei Stellen)
+  let ka = 3;
+  while (Math.round(roundTick(below(a, ka)) * 1000) % 10 === 0) ka++;
+  const okA = roundTick(below(a, ka)), okB = roundTick(below(b, 1));
   assert.equal(String(okA).split('.')[1]?.length ?? 0, 3, 'drei Nachkommastellen');
   const oa = g.placeOrder(p, { symbol: a.symbol, side: 'buy', type: 'limit', qty: 2, price: okA, tif: 'gtc' });
   const ob = g.placeOrder(p, { symbol: b.symbol, side: 'buy', type: 'limit', qty: 2, price: okB + 1e-12, tif: 'gtc' });
