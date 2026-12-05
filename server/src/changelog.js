@@ -2,6 +2,13 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.57.0', date: '2026-12-05', title: 'Wache: Wiederherstellungsprobe, Ausfall-Meldungen, Mehrfachkonten', items: [
+    { type: 'neu', text: 'Admin: Einmal pro Woche (bei geschlossener Börse) wird die neueste Sicherung probeweise wiederhergestellt und geprüft – Prüfsumme, Datenbank-Integrität, Spielstand ladbar. Ergebnis in der Karte „Sicherung außer Haus“, mit Knopf „Jetzt prüfen“.' },
+    { type: 'neu', text: 'Admin: Ausfall-Meldungen per Posteingang, E-Mail oder Taby bei fehlgeschlagener Sicherung, wenig Speicher, länger gestörtem Sprachmodell, Fehlern oder Stillstand im Spieltakt – mit Entprellung und Entwarnung. Testknopf im Protokoll.' },
+    { type: 'neu', text: 'Betrieb: Neuer Gesundheits-Endpunkt /healthz mit Docker-Healthcheck; docs/BETRIEB.md beschreibt einen einfachen externen Wächter für den Pi oder das NAS.' },
+    { type: 'neu', text: 'Admin: Hinweise auf mögliche Mehrfachkonten (gleiches Gerät oder gleicher Anschluss, Werte-Verschiebung über Orders, Fonds oder Battles, gekoppelte Anmeldungen) mit Begründung – es wird nie automatisch gesperrt. Gespeichert werden nur Hashes, standardmäßig 30 Tage.' },
+    { type: 'besser', text: 'Bei jeder neuen Version prüft ein automatischer Browser-Test die wichtigsten Ansichten auf Desktop und Handy.' },
+  ] },
   { version: '0.56.0', date: '2026-12-05', title: 'Absichern, Positionsgröße, Trades im Chart, Prozent-Alarme', items: [
     { type: 'neu', text: 'Depot: Knopf „Absichern“ an jeder Position – Stop-Loss mit 5, 10 oder 15 % Abstand (auf Wunsch als Trailing-Stop) für die ganze Stückzahl, mit Klartext zu Auslösekurs und möglichem Ergebnis. Gibt es schon einen Stop, heißt der Knopf „Stop ändern“; die Position ist dabei nie ungeschützt.' },
     { type: 'neu', text: 'Orderticket: Positionsgrößen-Rechner – gib an, wie viel du riskieren willst (in % vom Depot oder in €), und das Spiel schlägt die Stückzahl passend zum Stop-Abstand vor, inklusive Gebühren und Kaufkraft.' },
