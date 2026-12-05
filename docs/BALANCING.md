@@ -1578,7 +1578,7 @@ Regeln mit festen Werten.
 | Echtzeit (65 Handelstage) | 8 × 1 Jahr, 24 Saisons | +4,5 % (8,4 %, 33 %) | +4,5 % (5,8 %, 21 %) |
 | Turbo (20 Handelstage) | 24 × 1,375 Jahre, 48 Saisons | +6,8 % (8,6 %, 21 %) | +6,1 % (9,0 %, 31 %) |
 | Turbo, echter Takt (Tag = 15 min) | 18 × 0,65 Jahre | +9,2 % | +10,1 % |
-| Hybrid, echter 2-s-Takt (`balance.mjs --only season`) | 3 Saisons | +1,8 % (−5,7 … +8,1 %) | +3,5 % (+1,8 … +5,1 %) |
+| Hybrid, echter 2-s-Takt (`balance.mjs --only season`) | 3 Saisons | +1,8 % (−5,7 … +8,1 %) | +1,9 % (−3,1 … +5,7 %); Zwischenstand ohne die Krypto-Änderungen +3,5 % (+1,8 … +5,1 %) |
 
 Die Unterschiede liegen im Rauschen: Dieselben Seeds laufen nach jeder Änderung anders (Konjunktur, Rezessionen), daher
 der Vergleich mit frischen Seeds mit und ohne `growthAccrual` (Hybrid, Seeds 9–16: Jahresrendite +11,6 % ohne,
@@ -1594,7 +1594,7 @@ Börsenwert-Drittel):
 | Echtzeit, Zeitraffer | 86 % → 90 % | 86 % → 88 % | 89 % → 93 % | 4,2 → 4,0 |
 | Turbo, Zeitraffer | 78 % → 79 % | 78 % → 80 % | 84 % → 85 % | 27,3 → 28,9 |
 | Turbo, echter Takt (18 Läufe) | 74 % → 76 % | 77 % → 79 % | 83 % → 85 % | 35,3 → 28,4 (> 15 %: 16,1 → 12,8) |
-| Hybrid, echter 2-s-Takt (3 Saisons, Nebenwerte = liq < 1) | 88 % → 90 % | – | 90 % → 93 % | Zahlentag Ø \|Δ\| 8,0 % → 6,7 % (große Werte 5,7 % → 6,7 %); Ist-/Zielvolatilität 2,5 → 2,0 (große 2,1 → 2,1) |
+| Hybrid, echter 2-s-Takt (3 Saisons, Nebenwerte = liq < 1; zwei Läufe nachher) | 88 % → 90 % / 94 % | – | 90 % → 93 % / 90 % | Zahlentag Ø \|Δ\| 8,0 % → 6,7 % / 6,3 % (große Werte 5,7 % → 6,7 % / 5,8 %); Ist-/Zielvolatilität 2,5 → 2,0 / 2,3 (große 2,1 → 2,1 / 2,2) |
 
 Im Zeitraffer hat die Markttiefe kaum Gewicht, dort ändert sich wenig. Im echten Takt springen Nebenwerte mit dem
 gedämpften Impuls rund 20 % seltener über 12 % und nähern sich den großen Werten an. Zahlentage bleiben spürbar: Die
@@ -1631,6 +1631,10 @@ der Woche davor) zu erreichen, nicht mehr mit Meldungen allein.
 | Tage über 20 % | 30 von 126 | 2 von 126 | 7 von 30 | 2 von 30 |
 | schlechtester / bester Tag | −47,9 % / +89,5 % | −16,5 % / +22,0 % | −30,3 % / +35,0 % | −13,3 % / +28,0 % |
 | Spanne Hoch/Tief eines Tages (Median) | 19,2 % | 13,7 % | 29,4 % | 17,8 % |
+
+Im Saisonlauf mit echtem 2-s-Takt (`balance.mjs --only season`, 3 Saisons; „Tag“ = Handelstag, der Montag enthält also
+das ganze Wochenende) sank die Ist-Volatilität von WiboCoin von 151–305 % auf 122–187 %, der größte Handelstag von
+20–55 % auf 13–32 %.
 
 Krypto bleibt der unruhigste Wert im Spiel (Tages-SD rund 8 %, Aktien 2–3 %); Tage über 20 % kommen etwa einmal im
 Monat vor, statt mehrmals je Woche.
