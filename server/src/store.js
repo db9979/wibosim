@@ -5,6 +5,22 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { Worker } from 'node:worker_threads';
+
+/** Sicherung in einem eigenen Thread (eigene Leseverbindung, VACUUM INTO): blockiert den Spieltakt nicht */
+const BACKUP_WORKER = `
+const { DatabaseSync } = require('node:sqlite');
+const { workerData, parentPort } = require('node:worker_threads');
+const t0 = Date.now();
+try {
+  const db = new DatabaseSync(workerData.file, { readOnly: true });
+  try { db.exec("VACUUM INTO '" + workerData.target.replace(/'/g, "''") + "'"); } finally { db.close(); }
+  parentPort.postMessage({ ok: true, ms: Date.now() - t0 });
+} catch (e) { parentPort.postMessage({ ok: false, error: e.message }); }
+`;
+
+/** Tägliche Sicherung höchstens so oft neu schreiben (Turbo: viele Handelstage am selben Kalendertag) */
+export const DAILY_BACKUP_MIN_AGE_MS = 3_600_000;
 
 const SCHEMA = `
   PRAGMA journal_mode = WAL;
@@ -401,14 +417,64 @@ export class Store {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(label)) for (let i = 2; fs.existsSync(path.join(this.backupDir, name)); i++) name = `wibosim-${label}-${i}.db`;
     const target = path.join(this.backupDir, name);
     if (fs.existsSync(target)) fs.rmSync(target);
+    const prevBusy = this.busy;   // eine laufende tägliche Sicherung im Thread bleibt „beschäftigt“
     this.busy = 'backup';
-    try { this.db.exec(`VACUUM INTO '${target.replace(/'/g, "''")}'`); } finally { this.busy = null; }
+    try { this.db.exec(`VACUUM INTO '${target.replace(/'/g, "''")}'`); } finally { this.busy = prevBusy; }
+    this.#rotate();
+    return name;
+  }
+
+  #rotate() {
     const all = this.backups();
     // eigene Rotation: vor dem Neuaufsetzen (3) und vor Updates (updgate.js, Einstellung updKeep)
     const groups = [[PROTECTED, 3], ['vor-update', this.updKeep ?? 5]];
     const kept = (f) => groups.some(([t]) => f.includes(t));
     for (const old of [...all.filter((f) => !kept(f)).slice(this.keep), ...groups.flatMap(([t, n]) => all.filter((f) => f.includes(t)).slice(n))]) fs.rmSync(path.join(this.backupDir, old), { force: true });
-    return name;
+  }
+
+  /**
+   * Tägliche Sicherung nach Handelsschluss – außerhalb des Spieltakts in einem eigenen Thread. Übersprungen, wenn die
+   * heutige Sicherung schon existiert und jünger als DAILY_BACKUP_MIN_AGE_MS ist (im Turbo schloss früher jeder
+   * Handelstag mit einer neuen Sicherung, bis zu 300 ms Stillstand). Ergebnis in this.lastDaily, Fehler im Server-Log.
+   * @returns {Promise<{skipped?: boolean, name?: string, ms?: number, error?: string}>}
+   */
+  dailyBackup(label = new Date().toISOString().slice(0, 10), { now = Date.now() } = {}) {
+    const name = `wibosim-${label}.db`;
+    // Simulationen und Messskripte schalten Sicherungen mit „store.backup = () => null“ ab – das gilt auch hier
+    if (this.backup !== Store.prototype.backup) return Promise.resolve({ skipped: true, name });
+    const target = path.join(this.backupDir, name);
+    try {
+      if (now - fs.statSync(target).mtimeMs < DAILY_BACKUP_MIN_AGE_MS) return Promise.resolve({ skipped: true, name });
+    } catch { /* noch keine Sicherung von heute */ }
+    if (this.busy) return Promise.resolve({ skipped: true, name, error: `Datenbank beschäftigt (${this.busy})` });
+    if (this.dailyRunning) return Promise.resolve({ skipped: true, name, error: 'Sicherung läuft bereits' });
+    const tmp = `${target}.tmp`;
+    fs.rmSync(tmp, { force: true });
+    this.busy = 'backup';
+    const done = (res) => {
+      this.busy = this.busy === 'backup' ? null : this.busy;
+      this.dailyRunning = null;
+      if (res.ok) {
+        try {
+          fs.renameSync(tmp, target);
+          this.#rotate();
+        } catch (e) { res = { ok: false, error: e.message }; }
+      }
+      if (!res.ok) { fs.rmSync(tmp, { force: true }); console.error(`[backup] Tägliche Sicherung fehlgeschlagen: ${res.error}`); }
+      this.lastDaily = { ts: Date.now(), name, ok: !!res.ok, ms: res.ms ?? null, error: res.ok ? null : res.error };
+      return { name, ms: res.ms, ...(res.ok ? {} : { error: res.error }) };
+    };
+    this.dailyRunning = new Promise((resolve) => {
+      let w;
+      try { w = new Worker(BACKUP_WORKER, { eval: true, workerData: { file: this.file, target: tmp } }); } catch (e) { resolve(done({ ok: false, error: e.message })); return; }
+      w.unref();   // Beenden des Servers wartet nicht auf die Sicherung (unfertige .tmp-Datei wird nie verwendet)
+      let fin = false;
+      const end = (r) => { if (!fin) { fin = true; resolve(done(r)); } };
+      w.once('message', end);
+      w.once('error', (e) => end({ ok: false, error: e.message }));
+      w.once('exit', (code) => end({ ok: false, error: `Sicherungs-Thread beendet (${code})` }));
+    });
+    return this.dailyRunning;
   }
 
   /** Sicherungen mit Größe und Zeitpunkt (Admin-Menü) */

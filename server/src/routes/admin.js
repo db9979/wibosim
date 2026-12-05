@@ -42,7 +42,7 @@ export function installAdmin(app, ctx) {
     scenario: game.season.scenario, government: game.gov.view(), corporate: { offers: game.corp.offers.map((o) => game.corp.offerView(o)), trials: game.corp.trials },
     corpActions: { spinoff: game.spinoff.adminView(), merger: game.merger.adminView() },
     mailEnabled: mailEnabled(), sectors: Object.fromEntries(Object.entries(SECTORS).map(([k, v]) => [k, v.name])),
-    uptime: process.uptime(), memoryMb: Math.round(process.memoryUsage().rss / 1e6), backups: store.backups(), backupList: store.backupList(),
+    uptime: process.uptime(), memoryMb: Math.round(process.memoryUsage().rss / 1e6), backups: store.backups(), backupList: store.backupList(), dailyBackup: store.lastDaily ?? null,
     comments: store.recentComments(50), tickMs: metrics.tickMs, newsAnalysis: news.status(),
     version: { ...VERSION, label: versionLabel() }, update: updateCheck.state, rivals: game.rivals.view(),
     invites: game.invites.stats(), dayDates: game.dayDates(), sysWarnings: backupSync.warnings(),

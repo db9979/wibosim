@@ -145,7 +145,8 @@ function closeDay(g) {
   g.log('market', `Handelsschluss Tag ${g.day}: WIBO-10 ${fmt(idx.value)} (${idx.change >= 0 ? '+' : ''}${idx.change.toFixed(2)} %)`);
   try { reports.daily(g); } catch (e) { console.warn('[report]', e.message); }
   g.flush(true);
-  try { g.store.backup(); } catch (e) { console.warn('[backup]', e.message); }
+  // Tägliche Sicherung im eigenen Thread (blockiert den Takt nicht), höchstens stündlich neu (Turbo: viele Tage je Datum)
+  try { g.store.dailyBackup?.(); } catch (e) { console.warn('[backup]', e.message); }
   if (now >= g.season.endsAt) g.endSeason();
 }
 
