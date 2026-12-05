@@ -12,6 +12,7 @@ import { icon } from './icons.js';
 import { dayLbl, dayAxis, dayHover } from './days.js';
 import { partyMark } from './partymark.js';
 import { sectorIcon, sectorHue } from './sectoricons.js';
+import { debateHtml, declarationHtml, pledgesHtml } from './stage.js';
 
 const MACRO = { gdp: 'BIP-Wachstum', inflation: 'Inflation', unemployment: 'Arbeitslosigkeit', rate: 'Zins' };
 const AXIS = { staat: 'Staat & Soziales', markt: 'Markt & Wirtschaft', oeko: 'Ökologie', sozial: 'Soziales', wirtschaft: 'Wirtschaft' };
@@ -163,6 +164,7 @@ function voteHtml(pa) {
     <p>Abstimmung endet ${when(pa.endsAt)} – noch <b><span class="cd" data-until="${pa.endsAt}">${countdown(left)}</span></b>.
       ${pa.secret ? '<span class="badge-s halt">Verdeckte Schlussphase</span>' : secretIn > 0 ? `<span class="muted">Verdeckte Schlussphase ab ${when(pa.secretFrom)}.</span>` : ''}</p>
     <p class="muted small">Erwartete Wirkung auf Unternehmensgewinne: siehe „Wer gewinnt, wer verliert?“ ·${macro.length ? `Makro: ${macro.map(([k, v]) => `${esc(MACRO[k] ?? k)} ${ppt(v)}\u00a0Pkt.`).join(' · ')} · ` : ''}Haushalt: ${costText(pa.bill.cost)} · wirkt ${int(pa.inForceDays)}\u00a0Handelstage nach Verkündung.</p>
+    ${debateHtml(pa.debate)}
     <div class="grid2 tight">
       <div>
         <h2 class="h4">Markterwartung</h2>
@@ -222,6 +224,7 @@ function pipelineHtml(pa) {
     </div>
     <p class="small">Kosten: ${costText(e.bill.cost)} · Rechtsrisiko: <b>${frac(e.bill.legal ?? 0, 0)}</b> · Fraktionen ca. ${int(e.baseline)}\u00a0% Ja</p>
     ${sectorBars(e.bill.effects, e.sectors, { compact: true })}
+    ${e.debate && e.stage !== 'abstimmung' ? `<details class="stage-more"><summary>${icon('megaphone', { size: 14 })} Debatte: Rede und Gegenrede</summary>${debateHtml(e.debate, { title: 'Debatte zur Vorlage' })}</details>` : ''}
   </li>`).join('')}</ul>
   <p class="muted small">Ablauf: Erste Lesung → Ausschuss (evtl. Kompromissfassung) → Abstimmung → ${gl('Länderkammer')} → bei rechtlich umstrittenen Gesetzen ggf. ${gl('Normenkontrolle')} beim Verfassungsgericht. Die Kurse preisen die Wahrscheinlichkeit des Inkrafttretens laufend ein.</p>`;
 }
@@ -372,6 +375,7 @@ function renderParteien() {
   const mins = gv.ministers ?? [];
   patch($('#plGov'), c ? `<p>${c.parties.map((id) => partyLabel(id, 26)).join('<span class="coal-plus" aria-hidden="true">+</span><span class="sr">und</span>')} · <b>${int(c.seats)}</b> von ${int(gv.seatsTotal)}\u00a0Sitzen</p>
     <p>Regierungschef/in: <b>${esc(c.head)}</b> <span class="muted small">seit ${when(c.formedAt)}</span></p>
+    ${declarationHtml(c.declaration)}
     <h3 class="h4">Koalitionsvertrag</h3>
     <ul class="agenda">${c.agenda.map((a) => `<li class="${a.done ? 'done' : ''}"><span aria-hidden="true">${a.done ? '✓' : '○'}</span> ${esc(a.title)}${a.done ? ' <span class="sr">(umgesetzt)</span>' : ''}</li>`).join('')}</ul>
     <h3 class="h4">Kabinett</h3>
@@ -388,6 +392,7 @@ function renderParteien() {
     ${!e.done && loggedIn() ? `<h3 class="h4">Stimmzettel</h3><div class="ballot" role="group" aria-label="Stimmzettel">${ballot.map((p) => `<button type="button" class="ballot-btn" data-act="elVote" data-id="${esc(p.id)}" aria-pressed="${e.myVote === p.id}">${pmark(p, 26)}<b>${esc(p.short)}</b> <span>${esc(p.name)}</span>${e.myVote === p.id ? ' <span class="up">✓</span>' : ''}</button>`).join('')}</div>
       <p class="muted small">${e.myVote ? `Deine Stimme: <b>${esc(partyOf(e.myVote)?.short ?? e.myVote)}</b> – bis zur Wahl änderbar.` : 'Du hast noch nicht gewählt.'} Spielerparteien stehen ab ${int(gv.minMembers)} Mitgliedern auf dem Stimmzettel.</p>`
       : !e.done ? '<p>Zum Wählen bitte <button type="button" class="linkish" data-act="login">anmelden</button>.</p>' : ''}
+    ${!e.done ? pledgesHtml(e.pledges) : ''}
     ${lr ? `<h3 class="h4">${lr.initial ? 'Ausgangslage der Legislatur' : 'Letztes Wahlergebnis'}</h3>
       <table class="mini-t"><thead><tr><th>Partei</th><th class="num">Stimmen</th><th class="num">Sitze</th></tr></thead><tbody>
       ${Object.entries(lr.shares ?? {}).sort((a, b) => b[1] - a[1]).map(([id, v]) => `<tr><td>${partyLabel(id)}</td><td class="num">${frac(v, 1)}</td><td class="num">${int(lr.seats?.[id] ?? 0)}</td></tr>`).join('')}</tbody></table>

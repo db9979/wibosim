@@ -199,6 +199,16 @@ const GAME_SCHEMA = {
   opsAutoSummary:  [true, { group: 'KI-Funktionen', label: 'Admin: Tageszusammenfassung nach Handelsschluss automatisch vorbereiten' }],
   opsDraftLlm:     [true, { group: 'KI-Funktionen', label: 'Admin: Entwürfe für Ankündigungen vom Sprachmodell formulieren lassen (sonst Vorlage)' }],
   opsLlmPerHour:   [num('OPS_LLM_PER_HOUR', 20), { group: 'KI-Funktionen', label: 'Admin-Helfer: höchstens so viele Anfragen je Zweck', unit: 'je Std.', min: 0, max: 200 }],
+  // Team Bühne (stage.js): ohne Sprachmodell gelten immer die regelbasierten Vorlagen
+  stageReviewLlm:        [true, { group: 'KI-Funktionen', label: 'Saisonrückblick: persönlichen Erzähltext vom Sprachmodell formulieren lassen' }],
+  stageReviewPerHour:    [num('STAGE_REVIEW_PER_HOUR', 30), { group: 'KI-Funktionen', label: 'Saisonrückblick: höchstens so viele Anfragen', unit: 'je Std.', min: 0, max: 1000 }],
+  stagePoliticsLlm:      [true, { group: 'KI-Funktionen', label: 'Politik-Texte (Debatte zu Vorlagen, Regierungserklärung, Wahlkampf) vom Sprachmodell formulieren lassen' }],
+  stagePoliticsPerHour:  [num('STAGE_POLITICS_PER_HOUR', 20), { group: 'KI-Funktionen', label: 'Politik-Texte: höchstens so viele Anfragen', unit: 'je Std.', min: 0, max: 500 }],
+  stageInterviews:       [true, { group: 'KI-Funktionen', label: 'Rivalen geben nach großen Tagesgewinnen oder -verlusten Interviews' }],
+  stageInterviewLlm:     [true, { group: 'KI-Funktionen', label: 'Rivalen-Interviews: Antworten vom Sprachmodell formulieren lassen' }],
+  stageInterviewPerHour: [num('STAGE_INTERVIEW_PER_HOUR', 12), { group: 'KI-Funktionen', label: 'Rivalen-Interviews: höchstens so viele Anfragen', unit: 'je Std.', min: 0, max: 200 }],
+  stageInterviewMovePct: [3, { group: 'KI-Funktionen', label: 'Rivalen-Interviews: ab dieser Tagesveränderung des Depots', unit: '%', min: 0.5, max: 50 }],
+  stageInterviewsPerDay: [4, { group: 'KI-Funktionen', label: 'Rivalen-Interviews: höchstens so viele je Handelstag', min: 0, max: 20 }],
 };
 
 const NEWS_SCHEMA = {

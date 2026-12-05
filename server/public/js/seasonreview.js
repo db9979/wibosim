@@ -3,7 +3,8 @@
 // Laufende Saison als „Zwischenstand“, frühere Saisons aus den gespeicherten Snapshots. „Als Bild speichern“ zeichnet
 // die Karte auf ein Canvas und lädt sie als PNG herunter.
 import { S, loggedIn } from './state.js';
-import { request } from './net.js';
+import { request, on } from './net.js';
+import { kiTag, paras } from './stage.js';
 import { toast, openModal } from './ui.js';
 import { esc, int, num, eur, pct, chg, frac, dateY, patch } from './util.js';
 import { icon } from './icons.js';
@@ -112,6 +113,7 @@ function render() {
         ${r.leagueChange ? `<p class="sv-league ${moved}">${moved === 'up' ? icon('chart-up', { size: 14 }) : moved === 'down' ? icon('chart-down', { size: 14 }) : icon('shield-check', { size: 14 })}${esc(r.leagueChange)} · Liga ${esc(r.newTier ?? r.tier ?? '')}</p>` : ''}
       </div>
     </section>
+    ${r.story?.text ? `<section class="sv-story" aria-label="Deine Saison in Worten"><p class="sv-lbl">${icon('book', { size: 16 })} Deine Saison in Worten ${kiTag(r.story.by)}</p>${paras(r.story.text)}</section>` : ''}
     <ul class="sv-titles" aria-label="Deine Titel der Saison">${r.titles.map((x, i) => `<li class="sv-title t${i}"><span class="sv-title-i">${icon(x.icon, { size: 20 })}</span><span><b>${esc(x.title)}</b><small>${esc(x.text)}</small></span></li>`).join('')}</ul>
     <section class="sv-charts">
       <div class="sv-chart"><h3>Depot gegen ${esc(r.indexName)} <small class="muted">Start = 100</small></h3><div class="sv-canvas"><canvas id="svEq" aria-label="Verlauf: Depotwert gegen Leitindex, beide auf 100 zum Start" role="img"></canvas></div></div>
@@ -260,6 +262,13 @@ function savePng() {
 }
 
 export function initSeasonReview() {
+  // Erzähltext vom Sprachmodell kommt nach (stage.js auf dem Server) – nur übernehmen, wenn dieselbe Saison offen ist
+  on('reviewStory', (m) => {
+    const r = modal?.data?.review;
+    if (!r || r.season !== m.season || !!r.live !== !!m.live || !m.story?.text) return;
+    r.story = m.story;
+    render();
+  });
   document.addEventListener('click', (e) => {
     const a = e.target.closest('[data-act="seasonReview"]');
     if (a) { openSeasonReview(a.dataset.season ? Number(a.dataset.season) : null); return; }

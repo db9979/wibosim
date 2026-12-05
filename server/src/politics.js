@@ -482,7 +482,7 @@ export class Politics {
       id: e.id, stage: e.stage, stageLabel: STAGES[e.stage].label, stageEndsAt: e.stageEndsAt,
       bill: { id: e.bill.id, title: e.bill.title, effects: e.bill.effects, macro: e.bill.macro, axis: e.bill.axis, cost: e.bill.cost, legal: e.bill.legal },
       probability: e.p, pParl: e.pParl, pChamber: this.#pChamber(e), pCourt: this.#pCourt(e), baseline: Math.round(e.baseline * 100),
-      source: e.source, proposer: e.proposer, compromise: !!e.compromise,
+      source: e.source, proposer: e.proposer, compromise: !!e.compromise, debate: e.debate ?? null,
       sectors: Object.fromEntries(Object.keys(e.bill.effects).map((k) => [k, SECTORS[k]?.name ?? k])),
     };
   }

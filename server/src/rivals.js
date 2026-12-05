@@ -140,7 +140,7 @@ export class Rivals {
     const c = CHARACTERS[p?.rival?.char];
     if (!c) return null;
     const v = this.mind.view(p);
-    return { char: p.rival.char, title: c.title, desc: c.desc, style: c.style, active: !!p.rival.active, view: v ? { note: v.note, mood: v.mood, at: v.at } : null };
+    return { char: p.rival.char, title: c.title, desc: c.desc, style: c.style, active: !!p.rival.active, view: v ? { note: v.note, mood: v.mood, at: v.at } : null, interviews: this.g.stage?.interviewList(p.name, 3) ?? [] };
   }
 
   humans() {

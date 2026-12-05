@@ -245,7 +245,7 @@ every(60_000, 'ratenbegrenzung', () => { const now = Date.now(); for (const [k, 
 /** Nur lesende Aktionen – alle anderen sind gegen doppelte Zustellung derselben reqId geschützt */
 const READ_ONLY = new Set(['portfolio', 'journal', 'company', 'chart', 'curve', 'candles', 'calendar', 'briefing', 'leaderboard', 'regulator',
   'parliament', 'government', 'battles', 'liveBattles', 'quests', 'league', 'inbox', 'profile', 'friends', 'comments', 'clans', 'clan',
-  'tournaments', 'me', 'ipoList', 'formerList', 'chronicle', 'agmList', 'predictList', 'plan', 'analyses', 'population', 'todo', 'derivs', 'derivQuote', 'dmList', 'dmThread', 'seasonReview']);
+  'tournaments', 'me', 'ipoList', 'formerList', 'chronicle', 'agmList', 'predictList', 'plan', 'analyses', 'population', 'todo', 'derivs', 'derivQuote', 'dmList', 'dmThread', 'seasonReview', 'rivalInterviews']);
 /** Während der Wartung (Neuaufsetzen der Börse) erlaubt: nur lesen, dazu An-/Abmelden und Prüfungen der Bot-Erkennung */
 const MAINT_OK = new Set(['clientEnv', 'humanCheck', 'read', 'todoHide', 'todoUnhide']);
 const maintBlocked = (name) => !!game.maintenance && !READ_ONLY.has(name) && !MAINT_OK.has(name);
@@ -276,6 +276,7 @@ const ACTIONS = {
   portfolio: (p) => portfolioMsg(need(p)),
   journal: (p) => ({ journal: game.journal(need(p)) }),
   seasonReview: (p, m) => game.seasonReview(need(p), m.season),
+  rivalInterviews: (p, m) => ({ interviews: game.stage.interviewList(m.name ? String(m.name).slice(0, 40) : null, 12) }),   // Interviews der Rivalen (stage.js)
   // Markt & Information
   company: (p, m) => { const c = game.company(String(m.symbol), p?.id ?? null); if (p) game.prog.event(p, 'company'); return { company: { ...c, causes: game.causes.view(String(m.symbol)) } }; },
   chart: (p, m) => ({ chart: game.chartRange(String(m.symbol ?? ''), String(m.range ?? '1M')) }),

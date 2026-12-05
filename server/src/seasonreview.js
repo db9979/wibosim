@@ -13,6 +13,7 @@
 // das Depot zum Saisonende auf das Startkapital zurückgesetzt wird: Der Buchgewinn einer gehaltenen Position zählte in
 // der Endwertung genauso wie ein realisierter – sonst käme ein „Kaufen und Liegenlassen“-Volltreffer nie vor.
 import { ACHIEVEMENTS } from './achievements.js';
+import { reviewStoryTemplate } from './stagereview.js';
 
 const TRACK_MAX = 400;
 const TRADE_KINDS = new Set(['trade', 'auction', 'evening', 'tender', 'default']);
@@ -249,10 +250,15 @@ export class SeasonReview {
     const rows = [];
     for (const p of g.players.values()) {
       if (p.banned || p.rival) continue;
-      try { rows.push({ player: p.id, season: g.season.n, data: this.build(p, { recap: recaps.get(p.id) ?? null, live: false }) }); }
+      try {
+        const data = this.build(p, { recap: recaps.get(p.id) ?? null, live: false });
+        data.story = { text: reviewStoryTemplate(data), by: 'vorlage' };   // Erzähltext (stage.js tauscht ihn ggf. aus)
+        rows.push({ player: p.id, season: g.season.n, data });
+      }
       catch (e) { console.warn('[saisonrückblick]', p.name, e.message); }
     }
     try { g.store.saveSeasonReviews(rows); } catch (e) { console.warn('[saisonrückblick] speichern', e.message); }
+    try { g.stage?.seasonEnd(rows); } catch (e) { console.warn('[saisonrückblick] erzähltext', e.message); }
     return rows;
   }
 
@@ -267,6 +273,8 @@ export class SeasonReview {
     if (n === cur) review = this.build(p, { live: true });
     else if (Number.isFinite(n)) { try { review = g.store.seasonReview(p.id, n); } catch { review = null; } }
     if (!review) throw new Error('Für diese Saison gibt es keinen Rückblick.');
+    // Erzähltext: sofort Vorlage (oder gespeicherter Text), das Sprachmodell liefert ggf. per „reviewStory“ nach
+    try { g.stage?.attachStory(p, review); } catch (e) { review.story ??= { text: reviewStoryTemplate(review), by: 'vorlage' }; }
     return { review, current: cur, seasons: list };
   }
 }

@@ -19,6 +19,7 @@ import { Ipo } from './ipo.js';
 import { MarkPool } from './markpool.js';
 import { Agm } from './agm.js';
 import { SeasonReview } from './seasonreview.js';
+import { Stage } from './stage.js';
 import { Predict } from './predict.js';
 import { AfterHours } from './afterhours.js';
 import { Analyses } from './analyses.js';
@@ -188,6 +189,7 @@ export class Game {
     this.pendingBarScales = [];                             // Tagesbalken, die mit dem nächsten Speichern bereinigt werden (Split)
     this.agm = new Agm(this, meta.agm);
     this.review = new SeasonReview(this, meta.review);
+    this.stage = new Stage(this);   // Erzähltexte: Rückblick, Politik-Texte, Rivalen-Interviews (stage.js)
     this.predict = new Predict(this, meta.predict);
     this.after = new AfterHours(this, meta.after);
     this.analyses = new Analyses(this, meta.analyses);
@@ -685,6 +687,7 @@ export class Game {
     this.clubs.tick();
     this.tour.tick();
     this.rivals.tick();
+    this.stage.tick();
     if (this.tickCount % 10 === 0) this.#periodic();
     if (this.tickCount % 5 === 0) this.prog.refresh();
     if (this.tickCount % 30 === 0) this.reg.cleanup();

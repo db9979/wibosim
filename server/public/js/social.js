@@ -10,6 +10,7 @@ import { icon } from './icons.js';
 import { itemBadge } from './badges.js';
 import { inviteCardHtml, loadInvites } from './invite.js';
 import { openDmWith } from './inbox.js';
+import { interviewsCardHtml, profileInterviewsHtml, loadInterviews } from './stage.js';
 
 let navigate = () => {};
 const threads = new Map(); // target -> comments[]
@@ -137,7 +138,7 @@ export async function openProfile(name) {
         <div><small>Trades</small><b>${int(p.trades)}</b></div>
         <div><small>Follower</small><b>${int(p.followers)}</b></div>
       </div>
-      ${p.rival ? `<div class="rival-card"><b>${esc(p.rival.title)}</b> · computergesteuerter Rivale${p.rival.active ? '' : ' (pausiert)'}<p>${esc(p.rival.desc)}</p>${p.rival.view?.note ? `<p><span class="muted small">Aktuelles Lagebild:</span> ${icon('chat')} „${esc(p.rival.view.note)}“</p>` : ''}<p class="muted small">Rivalen sehen nur, was du auch siehst, und handeln nach denselben Regeln (Gebühren, Margin, Börsenaufsicht).</p></div>` : ''}
+      ${p.rival ? `<div class="rival-card"><b>${esc(p.rival.title)}</b> · computergesteuerter Rivale${p.rival.active ? '' : ' (pausiert)'}<p>${esc(p.rival.desc)}</p>${p.rival.view?.note ? `<p><span class="muted small">Aktuelles Lagebild:</span> ${icon('chat')} „${esc(p.rival.view.note)}“</p>` : ''}${profileInterviewsHtml(p.rival.interviews)}<p class="muted small">Rivalen sehen nur, was du auch siehst, und handeln nach denselben Regeln (Gebühren, Margin, Börsenaufsicht).</p></div>` : ''}
       <p class="muted small">Dabei seit ${dateY(p.joined)} · ${int(p.seasonsPlayed)} Saison(s) · beste Saisonrendite ${pct(p.bestReturn)}</p>
       <h3 class="h4">Sektor-Mix <span class="muted small">(grob, ohne Positionen)</span></h3>
       ${mix.length ? mix.map(([k, v]) => `<div class="flow-row"><span>${esc(S.info?.sectors?.[k]?.name ?? k)}</span>${meter(v / 100)}<span class="num">${int(v)} %</span></div>`).join('') : '<p class="muted">Keine Aktien im Depot.</p>'}
@@ -184,7 +185,8 @@ function renderCommunity() {
         : emptyArt('users', 'Du folgst noch niemandem. Suche oben nach einem Namen oder klicke auf einen Spieler, z. B. in der Rangliste.', { size: 'sm' })}
     </div></div>
     ${inviteCardHtml()}</div>
-    <div class="card"><h2 class="card-h">Posteingang</h2><div class="body scroll-y">${inboxHtml()}</div></div>
+    <div class="col-stack"><div class="card"><h2 class="card-h">Posteingang</h2><div class="body scroll-y">${inboxHtml()}</div></div>
+    ${interviewsCardHtml()}</div>
   </div>`);
 }
 
@@ -211,7 +213,7 @@ export function initSocial(nav) {
     try { S.friends = (await request('follow', { name })).friends; changed('friends'); toast(`Du folgst jetzt ${name}.`, 'ok'); } catch (err) { toast(err.message, 'err'); }
   });
   sub('inbox profile dms', renderBell);
-  sub('friends invites', () => { if (S.view === 'community') renderCommunity(); });
+  sub('friends invites interviews', () => { if (S.view === 'community') renderCommunity(); });
 }
 
-export const showCommunity = () => { renderCommunity(); loadFriends(); loadInvites(); };
+export const showCommunity = () => { renderCommunity(); loadFriends(); loadInvites(); loadInterviews(); };

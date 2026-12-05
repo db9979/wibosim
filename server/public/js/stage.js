@@ -1,0 +1,119 @@
+// Team Bühne: Darstellung der erzählenden Texte – Debatte zu Gesetzesvorlagen, Regierungserklärung, Wahlkampfaussagen
+// und Interviews der Rivalen. Texte vom Sprachmodell tragen by: 'ki' und ein kleines „KI“-Kürzel; Vorlagen nicht.
+// Alles wird escaped – auch Modelltexte sind nur Daten.
+import { S, changed, loggedIn } from './state.js';
+import { request, on } from './net.js';
+import { toast, openModal } from './ui.js';
+import { esc, ago, patch } from './util.js';
+import { icon } from './icons.js';
+import { avatar } from './avatar.js';
+import { partyMark } from './partymark.js';
+import { emptyArt } from './art.js';
+
+/** kleines Kürzel für Texte vom Sprachmodell */
+export const kiTag = (by) => (by === 'ki' ? '<span class="stage-ki" title="Vom Sprachmodell formuliert – die Fakten stammen aus dem Spiel">KI</span>' : '');
+
+/** Absätze aus einem (bereits gesäuberten) Text */
+export const paras = (t) => String(t ?? '').split(/\n{2,}/).map((x) => `<p>${esc(x.trim())}</p>`).join('');
+
+const partyOf = (id) => S.government?.parties?.find((p) => p.id === id || p.short === id);
+const pmark = (id, size = 22) => { const p = partyOf(id); return p ? partyMark({ short: p.short, color: /^#[0-9a-f]{3,8}$/i.test(p.color ?? '') ? p.color : '#888888' }, { size }) : ''; };
+
+/** Redebeitrag mit Sprecher (Fraktion/Ministerium) */
+export function speechHtml(sp, { side = '', cls = '' } = {}) {
+  if (!sp?.text) return '';
+  const lbl = side === 'pro' ? 'Dafür' : side === 'contra' ? 'Dagegen' : '';
+  return `<figure class="stage-speech ${side ? `st-${side}` : ''} ${cls}">
+    <figcaption>${pmark(sp.party, 24)}<span class="stage-who"><b>${esc(sp.name)}</b><small>${esc(sp.role ?? '')}</small></span>${lbl ? `<span class="stage-side">${lbl}</span>` : ''}</figcaption>
+    <blockquote>${paras(sp.text)}</blockquote>${kiTag(sp.by)}</figure>`;
+}
+
+/** Debatte zu einer Vorlage: Rede und Gegenrede nebeneinander (mobil untereinander) */
+export function debateHtml(d, { title = 'Debatte im Parlament' } = {}) {
+  if (!d?.pro && !d?.contra) return '';
+  return `<section class="stage-debate" aria-label="${esc(title)}"><h2 class="h4">${icon('megaphone', { size: 16 })} ${esc(title)}</h2>
+    <div class="stage-debate-g">${speechHtml(d.pro, { side: 'pro' })}${speechHtml(d.contra, { side: 'contra' })}</div></section>`;
+}
+
+/** Regierungserklärung (Karte „Regierung“) */
+export function declarationHtml(decl) {
+  if (!decl?.text) return '';
+  return `<details class="stage-decl" open><summary>${icon('parliament', { size: 16 })} <b>Regierungserklärung</b></summary>${speechHtml(decl, { cls: 'flat' })}</details>`;
+}
+
+/** Wahlkampfaussagen der Spitzenkandidaten */
+export function pledgesHtml(pledges) {
+  const list = Object.values(pledges ?? {}).filter((x) => x?.text);
+  if (!list.length) return '';
+  return `<h3 class="h4">${icon('megaphone', { size: 16 })} Wahlkampf: Das sagen die Spitzenkandidaten</h3>
+    <ul class="stage-pledges">${list.map((x) => `<li>${pmark(x.party, 26)}<div><p class="stage-pl-who"><b>${esc(x.short ?? '')}</b> · ${esc(x.name)}</p><p class="stage-pl-t">„${esc(x.text)}“${kiTag(x.by)}</p></div></li>`).join('')}</ul>`;
+}
+
+// ================================================================ Rivalen-Interviews
+const ivName = (name) => `<button type="button" class="plink" data-act="profile" data-name="${esc(name)}">${esc(name)}</button>`;
+
+/** ein Interview (kompakt: Liste; sonst: ausführlich) */
+export function interviewHtml(it, { compact = false } = {}) {
+  const up = it.dir === 'gain';
+  const badge = `<span class="stage-move ${up ? 'up' : 'down'}">${icon(up ? 'chart-up' : 'chart-down', { size: 14 })}${up ? '+' : '−'}${esc(String(it.pct).replace('.', ','))} %</span>`;
+  if (compact) {
+    return `<li class="stage-iv-row"><button type="button" class="stage-iv-open" data-act="stageInterview" data-id="${esc(it.id)}" aria-label="Interview mit ${esc(it.name)} lesen">
+      ${avatar(it.name, { size: 36, badge: 'bot' })}<span class="stage-iv-txt"><b>${esc(it.name)}</b> ${badge}<small>${esc(it.outlet)} · ${ago(it.ts)}</small><span class="stage-iv-q">${esc(it.q)}</span></span></button></li>`;
+  }
+  return `<article class="stage-iv ${up ? 'gain' : 'loss'}">
+    <header>${avatar(it.name, { size: 52, badge: 'bot' })}<div><p class="stage-iv-out">${icon('chat', { size: 14 })} ${esc(it.outlet)} · ${ago(it.ts)}</p>
+      <h2>${ivName(it.name)} ${badge}</h2><small class="muted">${esc(it.title ?? '')} · computergesteuerter Rivale</small></div></header>
+    <p class="stage-iv-qa"><span class="stage-iv-l">Frage</span>${esc(it.q)}</p>
+    <div class="stage-iv-qa ans"><span class="stage-iv-l">${esc(it.name.split(' ')[0])}</span>${paras(it.a)}${kiTag(it.by)}</div>
+    <p class="muted small">Ein Interview im Spiel – keine Anlageberatung.</p></article>`;
+}
+
+let ivModal = null;   // { el, close, id }
+function openInterview(id) {
+  const it = (S.interviews ?? []).find((x) => x.id === id);
+  if (!it) return;
+  ivModal?.close();
+  const m = openModal(`<div class="stage-iv-wrap">${interviewHtml(it)}</div>`, { cls: 'stage-iv-modal', label: `Interview mit ${it.name}`, onClose: () => { ivModal = null; } });
+  ivModal = { ...m, id };
+}
+
+/** Karte „Interviews vom Parkett“ (Community) */
+export function interviewsCardHtml() {
+  const list = S.interviews ?? [];
+  return `<div class="card stage-iv-card"><h2 class="card-h"><span>${icon('chat', { size: 18 })} Interviews vom Parkett</span></h2><div class="body">
+    ${list.length ? `<ul class="stage-iv-list">${list.slice(0, 6).map((x) => interviewHtml(x, { compact: true })).join('')}</ul>`
+      : emptyArt('chat', 'Noch keine Interviews. Nach großen Gewinnen oder Verlusten stehen die Rivalen den Wirtschaftsmedien Rede und Antwort.', { size: 'sm' })}
+  </div></div>`;
+}
+
+/** Interviews eines Rivalen im Profil */
+export function profileInterviewsHtml(list) {
+  if (!list?.length) return '';
+  for (const it of list) if (!(S.interviews ?? []).some((x) => x.id === it.id)) S.interviews = [...(S.interviews ?? []), it];
+  return `<div class="stage-prof"><p class="muted small">${icon('chat', { size: 14 })} Zuletzt im Interview</p><ul class="stage-iv-list">${list.map((x) => interviewHtml(x, { compact: true })).join('')}</ul></div>`;
+}
+
+export async function loadInterviews() {
+  try { S.interviews = (await request('rivalInterviews', {}, { feedback: false })).interviews ?? []; changed('interviews'); } catch { /* egal */ }
+}
+
+function onInterview(m) {
+  const it = m.interview;
+  if (!it?.id) return;
+  const known = (S.interviews ?? []).some((x) => x.id === it.id);
+  S.interviews = [it, ...(S.interviews ?? []).filter((x) => x.id !== it.id)].sort((a, b) => b.ts - a.ts).slice(0, 30);
+  changed('interviews');
+  if (ivModal?.id === it.id) patch(ivModal.el.querySelector('.stage-iv-wrap'), interviewHtml(it));
+  if (!known && !m.update && loggedIn() && S.profile?.notify?.rivalInterviews !== false) {
+    toast(`${esc(it.headline)} <button type="button" class="linkish" data-act="stageInterview" data-id="${esc(it.id)}">Interview lesen</button>`, 'info', { title: it.outlet, html: true, art: 'chat', ms: 9000 });
+  }
+}
+
+on('rivalInterview', onInterview);
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('[data-act="stageInterview"]');
+  if (!a) return;
+  e.preventDefault();
+  a.closest('.toast')?.remove();
+  openInterview(a.dataset.id);
+});

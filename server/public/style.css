@@ -3387,3 +3387,71 @@ ul.events .ev-x { min-width: 0; }
   .ops-draft-f .btn { flex: 1 1 auto; justify-content: center; }
 }
 @media (prefers-reduced-motion: reduce) { .ops-dots i { animation: none; opacity: .7; } .ops-bar i { transition: none; } }
+/* ---------- Bühne: Erzähltexte (Debatte, Regierungserklärung, Wahlkampf, Rivalen-Interviews, Saisonrückblick) */
+.stage-ki { display: inline-flex; align-items: center; margin-left: .35rem; padding: 1px 5px; border-radius: 4px; font-size: var(--fs-xs); font-weight: 700; font-style: normal; letter-spacing: .04em; line-height: 1.2;
+  color: color-mix(in srgb, var(--accent) 80%, var(--text)); border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line)); background: color-mix(in srgb, var(--accent) 8%, transparent); vertical-align: 1px; cursor: help; }
+.stage-debate { margin: .9rem 0 .4rem; }
+.stage-debate > .h4 { display: flex; align-items: center; gap: .4rem; margin: 0 0 .5rem; }
+.stage-debate-g { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: .6rem; }
+.stage-speech { position: relative; margin: 0; padding: .65rem .75rem .6rem; border: 1px solid var(--line); border-radius: var(--radius); background: color-mix(in srgb, var(--panel2) 85%, transparent); }
+.stage-speech.st-pro { border-left: 3px solid var(--up); }
+.stage-speech.st-contra { border-left: 3px solid var(--down); }
+.stage-speech.flat { background: transparent; border: 0; padding: .3rem 0 0; }
+.stage-speech figcaption { display: flex; align-items: center; gap: .5rem; margin-bottom: .35rem; }
+.stage-speech figcaption .pmark { flex: none; }
+.stage-who { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.stage-who small { color: var(--muted); font-size: var(--fs-sm); }
+.stage-side { margin-left: auto; font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: .05em; padding: 2px 6px; border-radius: 999px; }
+.st-pro .stage-side { color: var(--up); background: color-mix(in srgb, var(--up) 12%, transparent); }
+.st-contra .stage-side { color: var(--down); background: color-mix(in srgb, var(--down) 12%, transparent); }
+.stage-speech blockquote { margin: 0; font-style: italic; line-height: 1.5; display: inline; }
+.stage-speech blockquote p { margin: 0; display: inline; }
+.stage-speech blockquote p::before { content: '„'; }
+.stage-speech blockquote p::after { content: '“'; }
+.stage-more { margin-top: .45rem; }
+.stage-more > summary { cursor: pointer; display: inline-flex; align-items: center; gap: .35rem; font-size: var(--fs-sm); color: var(--accent); padding: .2rem 0; }
+.stage-more .stage-debate { margin-top: .4rem; }
+.stage-more .stage-debate > .h4 { display: none; }
+.stage-decl { margin: .5rem 0 .7rem; padding: .55rem .75rem; border-radius: var(--radius); border: 1px solid color-mix(in srgb, var(--gold) 35%, var(--line)); background: color-mix(in srgb, var(--gold) 6%, var(--panel2)); }
+.stage-decl > summary { cursor: pointer; display: flex; align-items: center; gap: .4rem; }
+.stage-pledges { list-style: none; margin: .3rem 0 .8rem; padding: 0; display: grid; gap: .45rem; }
+.stage-pledges li { display: grid; grid-template-columns: auto 1fr; gap: .6rem; align-items: start; padding: .45rem .6rem; border-radius: var(--radius); background: color-mix(in srgb, var(--panel2) 80%, transparent); border: 1px solid var(--line); }
+.stage-pledges p { margin: 0; }
+.stage-pl-who { font-size: var(--fs-sm); color: var(--muted); }
+.stage-pl-t { font-style: italic; line-height: 1.45; }
+/* Interviews */
+.stage-iv-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+.stage-iv-open { all: unset; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: auto 1fr; gap: .6rem; align-items: start; padding: .5rem .55rem; border-radius: var(--radius); cursor: pointer;
+  border: 1px solid var(--line); background: color-mix(in srgb, var(--panel2) 70%, transparent); transition: border-color .15s, background .15s; }
+.stage-iv-open:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); background: color-mix(in srgb, var(--accent) 6%, var(--panel2)); }
+.stage-iv-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.stage-iv-txt { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .4rem; min-width: 0; }
+.stage-iv-txt small { flex-basis: 100%; color: var(--muted); font-size: var(--fs-sm); }
+.stage-iv-q { flex-basis: 100%; font-size: var(--fs-sm); line-height: 1.35; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.stage-move { display: inline-flex; align-items: center; gap: 2px; font-size: var(--fs-sm); font-weight: 700; padding: 1px 6px; border-radius: 999px; }
+.stage-move.up { color: var(--up); background: color-mix(in srgb, var(--up) 12%, transparent); }
+.stage-move.down { color: var(--down); background: color-mix(in srgb, var(--down) 12%, transparent); }
+.stage-iv { padding: .2rem .2rem .1rem; }
+.stage-iv header { display: grid; grid-template-columns: auto 1fr; gap: .8rem; align-items: center; margin-bottom: .8rem; padding-right: 2rem; }
+.stage-iv header h2 { margin: .1rem 0; font-size: var(--fs-lg); display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.stage-iv-out { margin: 0; font-size: var(--fs-sm); color: var(--muted); display: flex; align-items: center; gap: .3rem; }
+.stage-iv-qa { margin: 0 0 .7rem; padding: .6rem .75rem; border-radius: var(--radius); background: var(--panel2); line-height: 1.5; }
+.stage-iv-qa.ans { border-left: 3px solid var(--accent); }
+.stage-iv.gain .stage-iv-qa.ans { border-left-color: var(--up); background: color-mix(in srgb, var(--up) 6%, var(--panel2)); }
+.stage-iv.loss .stage-iv-qa.ans { border-left-color: var(--down); background: color-mix(in srgb, var(--down) 6%, var(--panel2)); }
+.stage-iv-qa p { margin: 0; display: inline; }
+.stage-iv-l { display: block; font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: .15rem; }
+.stage-iv-modal { max-width: 560px; }
+.stage-prof { margin-top: .6rem; }
+.stage-prof > p { margin: 0 0 .3rem; display: flex; align-items: center; gap: .3rem; }
+/* Saisonrückblick: Erzähltext */
+.sv-story { margin: .2rem 0 1rem; padding: .8rem 1rem; border-radius: var(--radius); line-height: 1.55;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--gold) 9%, var(--panel2)), var(--panel2)); border: 1px solid color-mix(in srgb, var(--gold) 30%, var(--line)); }
+.sv-story .sv-lbl { display: flex; align-items: center; gap: .35rem; margin: 0 0 .35rem; }
+.sv-story p:not(.sv-lbl) { margin: 0 0 .4rem; }
+.sv-story p:last-child { margin-bottom: 0; }
+@media (max-width: 520px) {
+  .stage-debate-g { grid-template-columns: 1fr; }
+  .stage-iv header { gap: .6rem; }
+  .sv-story { padding: .7rem .8rem; }
+}
