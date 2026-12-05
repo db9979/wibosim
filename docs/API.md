@@ -187,6 +187,7 @@ Schlüssel `__proto__`, `constructor` oder `prototype` (in jeder Tiefe) und mehr
 | `cosign` | `id` (Vorlage; erneut = zurückziehen) | `{parliament}` |
 | `withdrawBill` | `id` | `{parliament}` |
 | `tender` | `symbol, qty` (0 = Andienung zurückziehen) | `{offer}` – Andienung aus dem Hauptdepot bei laufendem Übernahmeangebot |
+| `squeezeOut` | `symbol, ack` | Squeeze-out durch den Hauptaktionär nach einem Pflichtangebot; ohne `ack` Rückfrage `{needAck: 'squeeze', cost, price, …}`, mit `ack` `{ok, price, cost}`. Konditionen im Firmenabruf unter `stake.squeeze` |
 | `curve` | – | `{curve}` |
 | `company` | `symbol` | `{company}` – bei Anleihen/Rohstoffen/Devisen die Instrumentansicht (siehe unten) |
 
@@ -251,6 +252,8 @@ Hinweise: Ohne laufende Abstimmung ist `source` der Name des Parlaments, sonst d
 | GET | `/api/admin/marks` | Logo-Pool (Admin): `{day, lockDays, pool[{key, sector, status ('free'\|'used'\|'locked'), symbol, name, until, last, lastName}], firms[{symbol, name, sector, sectorName, mark, day}], sectors{Branche: {name, total, free}}}` |
 | GET | `/api/admin/upkeep` | Datenpflege (Admin): Datenbank-/WAL-/Sicherungsgröße, größte Tabellen, letzter Lauf, Einstellungen |
 | POST | `/api/admin/upkeep/run` | Wartung jetzt (Admin, Audit) → `{run, view}` |
+| GET | `/api/admin/llm/status` | Sprachmodell-Baustein: `{configured, available, breaker {open, until, fails, opened, lastError}, queue, running, totals, purposes[]}` |
+| POST | `/api/admin/llm/reset` | Sicherung des Sprachmodells zurücksetzen (Audit) → Status |
 
 `GET /api/info` und die `hello`-Nachricht enthalten zusätzlich `version`. Die Admin-Übersicht enthält
 `version`, `update {latest, latestDate, latestMessage, available, checkedAt, error}` und
@@ -347,7 +350,7 @@ Gruppe „KI-Auswertung“: `news.llmEnabled`, `news.llmUrl` (OpenAI-kompatibel,
 
 ## Bot-Erkennung
 
-- Bewertete Befehle (`WATCHED` in `botguard.js`): `order, cancel, cancelAll, tender, ipoSubscribe, agmVote, predictTip, vote,
+- Bewertete Befehle (`WATCHED` in `botguard.js`): `order, cancel, cancelAll, tender, squeezeOut, ipoSubscribe, agmVote, predictTip, vote,
   electionVote, challenge, respond, rematch, queue, alertAdd, analysisPost, analysisLike, comment, follow, lobby`.
   Der offizielle Client hängt `hi` an (Anzahl echter Maus-/Tastatur-/Touch-Eingaben seit dem letzten solchen Befehl).
 - Client → Server: `clientEnv {wd}` (nach `auth`; `wd` = `navigator.webdriver`) → `{check}`;

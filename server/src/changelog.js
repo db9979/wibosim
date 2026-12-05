@@ -2,6 +2,15 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.49.0', date: '2026-12-05', title: 'Squeeze-out, Battle-Nachrücker und KI-Grundlage', items: [
+    { type: 'neu', text: 'Squeeze-out durch Spieler: Wer nach einem Pflichtangebot genug Aktien im Hauptdepot hält, kann die übrigen Aktionäre gegen eine Abfindung herausdrängen. Die Abfindung ist der höchste Wert aus Angebotspreis, Durchschnittskurs, eigenem höchsten Kaufpreis und letztem Kurs; die Aktie wird danach von der Börse genommen. Neuer Erfolg „Alleineigentümer“.' },
+    { type: 'neu', text: 'Battles „3 Aktien“: Wird eine Aktie während des Battles von der Börse genommen, rückt ein vergleichbarer Wert aus Segment und Branche nach; beide Teilnehmer werden benachrichtigt.' },
+    { type: 'besser', text: 'Solange eine Abspaltung, Fusion oder ein Split angekündigt ist, kann kein Pflichtangebot starten.' },
+    { type: 'neu', text: 'Grundlage für mehr KI im Spiel: Alle Anfragen an das Sprachmodell laufen über eine Warteschlange mit Vorrang, Budgets und einer Sicherung. Ist das Modell nicht erreichbar, schaltet das Spiel automatisch auf Vorlagen um und versucht es später erneut.' },
+    { type: 'fix', text: 'Einladungslinks verwenden nur noch die eingestellte Spieladresse; zu große Antworten des Sprachmodells werden abgewiesen.' },
+    { type: 'fix', text: 'Abendkurse und die Schutzfrist bei Hebelprodukten überstehen einen Neustart; nach einer Fusion zeigt die Bilanzhistorie die zusammengeführten Werte.' },
+    { type: 'besser', text: 'Kleinere Verbesserungen in der App: Datumsangaben im Admin, ruhigere Animationen, bessere Scroll-Darstellung.' },
+  ] },
   { version: '0.48.0', date: '2026-12-05', title: 'Prüfung: Hebel-Schutz und Balancing', items: [
     { type: 'fix', text: 'Hebelprodukte ließen sich risikolos ausnutzen, indem man den Kurs der Aktie mit einer eigenen Order kurz verschob. Wer gerade selbst im Basiswert gehandelt hat, bekommt vom Emittenten für eine Weile den ungünstigeren Kurs; außerdem ist das Emissionsvolumen je Basiswert an die Markttiefe gekoppelt.' },
     { type: 'fix', text: 'Eindecken eines Leerverkaufs mit anschließendem Kauf wurde doppelt gegen die Kaufkraft gerechnet; nicht mehr gedeckte Orders verfallen jetzt sauber statt im Orderbuch liegen zu bleiben.' },
