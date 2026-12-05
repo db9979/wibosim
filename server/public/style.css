@@ -5183,6 +5183,7 @@ table.fd-pay .fd-cv-d { margin-top: 2px; }
   table.fd-pay tfoot tr { border-bottom: 0; border-top: 2px solid var(--line); }
   table.fd-pay tfoot th, table.fd-pay tfoot td { border-top: 0; }
   .fd-pay-kpis { display: grid; grid-template-columns: 1fr; gap: 8px; }
+}
 /* ---------- Karriere (Team Karriere): Karriererang, Punkte je Baustein, Trophäenregal, Archiv, Rahmen, Ranglisten */
 .car-hero { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 14px 22px; align-items: center; padding: 16px 18px; margin-bottom: 14px; border-radius: 16px; border: 1px solid var(--line);
   background: radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--gold) 16%, transparent), transparent 60%), linear-gradient(135deg, color-mix(in srgb, var(--accent) 12%, var(--panel)), var(--panel2)); }
@@ -5287,4 +5288,133 @@ table.fd-pay .fd-cv-d { margin-top: 2px; }
   table.car-arch td { display: block; border: 0; padding: 0; text-align: left; white-space: normal; min-width: 0; }
   table.car-arch td[data-l]::before { content: attr(data-l); display: block; font-size: 11px; color: var(--muted); }
   table.car-arch td[data-l="Trophäe"], table.car-arch td[data-l="Firma"] { grid-column: span 3; }
+}
+
+/* ---------- Meine Firma (Umbau: Cockpit + Bereiche) */
+body.firm-own[data-view="gruender"] #vhead { display: none; }
+#v-gruender .firm-top { position: sticky; top: var(--top-h, 56px); z-index: 12; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius, 12px); margin: 0 0 10px; padding: 8px 10px 0; box-shadow: 0 6px 14px -10px var(--shadow, rgba(0,0,0,.4)); }
+.firm-top-id { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.firm-top-n { display: flex; flex-direction: column; min-width: 0; flex: 1 1 140px; }
+.firm-top-n .firm-name { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.firm-top-n small { font-size: 12px; }
+.firm-top-k { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.15; }
+.firm-top-k small { font-size: 11px; color: var(--muted); }
+.firm-top-k b { font-size: 14px; font-variant-numeric: tabular-nums; }
+#v-gruender .firm-top .firm-tabs { margin: 6px -10px 0; padding: 0 6px; border-bottom: 0; border-top: 1px solid var(--line); scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
+#v-gruender .firm-top .firm-tabs::-webkit-scrollbar { display: none; }
+#v-gruender .firm-tabs button { min-height: 40px; }
+.firm-subtabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 6px 10px 8px; border-top: 1px solid var(--line); margin: 0 -10px; }
+.firm-subtabs::-webkit-scrollbar { display: none; }
+.firm-subtabs button { flex: none; border: 1px solid var(--line); background: var(--panel2); color: var(--muted); border-radius: 999px; padding: 0 12px; min-height: 32px; font-weight: 600; white-space: nowrap; }
+.firm-subtabs button[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 16%, var(--panel)); color: var(--text); border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.firm-area { scroll-margin-top: calc(var(--top-h, 56px) + 120px); }
+#v-gruender .grid2 { align-items: start; }
+#v-gruender .card { scroll-margin-top: calc(var(--top-h, 56px) + 130px); }
+
+/* Krise, Entscheidungen, Zuletzt passiert */
+.firm-crisis { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 10px; padding: 12px 14px; border-radius: var(--radius, 12px);
+  border: 1px solid color-mix(in srgb, var(--down) 55%, var(--line)); background: color-mix(in srgb, var(--down) 12%, var(--panel)); color: var(--text); }
+.firm-crisis > .ico { color: var(--down); flex: none; }
+.firm-crisis > div { display: flex; flex-direction: column; flex: 1 1 220px; min-width: 0; }
+.firm-crisis small { color: var(--text); opacity: .85; }
+.firm-todo, .firm-recent { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+.firm-todo li, .firm-recent li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--line); }
+.firm-todo li > div, .firm-recent li > div { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.firm-todo small, .firm-recent small { color: var(--muted); }
+.firm-todo-ic, .firm-recent-ic { flex: none; display: inline-flex; color: var(--accent); }
+.firm-todo li.fi-warn { border-color: color-mix(in srgb, var(--down) 45%, var(--line)); }
+.firm-todo li.fi-warn .firm-todo-ic { color: var(--down); }
+.firm-todo li.fi-hint .firm-todo-ic { color: var(--gold); }
+.firm-recent li { background: none; }
+.firm-recent li.tone-good .firm-recent-ic { color: var(--up); }
+.firm-recent li.tone-bad .firm-recent-ic { color: var(--down); }
+
+/* Weg zur Börse, Checklisten */
+.firm-prog { height: 8px; border-radius: 999px; background: var(--panel3); overflow: hidden; margin: 6px 0 10px; }
+.firm-prog i { display: block; height: 100%; background: var(--accent); border-radius: inherit; transition: width .4s ease; }
+.firm-check { display: flex; flex-direction: column; gap: 6px; margin: 0 0 10px; }
+.firm-check li { display: grid; grid-template-columns: 18px 1fr; column-gap: 8px; align-items: start; color: var(--muted); }
+.firm-check li .ico { margin-top: 2px; }
+.firm-check li > small { grid-column: 2; }
+.firm-check li.ok { color: var(--text); }
+.firm-check li.ok > .ico { color: var(--up); }
+.firm-ipo-dlg { display: flex; flex-direction: column; gap: 10px; align-items: stretch; }
+.firm-ipo-dlg .firm-ipo-art { width: 64px; height: 64px; align-self: center; }
+
+/* Aufsichtsrat und Strategie: Segmente, Änderungen */
+#v-gruender .seg { display: flex; flex-wrap: wrap; grid-auto-flow: unset; }
+#v-gruender .seg .seg-radio { flex: 1 1 auto; }
+.firm-diff { margin: 8px 0; }
+.firm-diff-l { margin: 4px 0 0; padding-left: 18px; }
+.firm-diff-l s { color: var(--muted); }
+.firm-adhoc-warn { margin: 6px 0; }
+.firm-adhoc-warn.warn { padding: 8px 10px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--gold) 55%, var(--line)); background: color-mix(in srgb, var(--gold) 10%, var(--panel)); }
+
+/* Gefahrenzone */
+.card.firm-danger { border-color: color-mix(in srgb, var(--down) 45%, var(--line)); }
+.card.firm-danger .card-h { color: var(--down); }
+
+/* Hilfe-„?“ */
+.firm-help { display: block; margin: 0 0 8px; }
+.firm-help > summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; min-height: 28px; color: var(--muted); font-size: 13px; cursor: pointer; }
+.firm-help > summary::-webkit-details-marker { display: none; }
+.firm-help-q { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--line); font-size: 12px; font-weight: 700; }
+.firm-help[open] > summary, .firm-help > summary:hover { color: var(--text); }
+.firm-help[open] .firm-help-q { border-color: var(--accent); }
+.firm-help > p { margin: 6px 0; padding: 8px 10px; border-radius: 8px; background: var(--panel2); border: 1px solid var(--line); font-weight: 400; max-width: 46ch; }
+
+/* Kasse */
+.fi-cash { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 10px; }
+.fi-cash > div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px dashed var(--line); }
+.fi-cash dt { color: var(--muted); }
+.fi-cash dd { margin: 0; font-variant-numeric: tabular-nums; }
+.fi-cash > div.tot { border-bottom: 1px solid var(--line); font-weight: 700; }
+.fi-cash > div.tot dt { color: var(--text); }
+.dep { white-space: nowrap; text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
+.fi-cal-go { border: 0; background: none; color: var(--accent); padding: 0 4px 0 0; min-width: 24px; min-height: 24px; display: inline-flex; align-items: center; cursor: pointer; }
+
+/* Gründung in Schritten */
+.firm-steps { display: flex; gap: 6px; flex-wrap: wrap; list-style: none; margin: 0 0 12px; padding: 0; }
+.firm-steps { flex-wrap: nowrap; }
+.firm-steps li { flex: 1 1 0; min-width: 0; border-bottom: 3px solid var(--line); padding-bottom: 4px; }
+.firm-steps li .linkish { text-align: left; font-size: 13px; }
+.firm-steps li .linkish { color: var(--muted); font-weight: 600; min-height: 32px; }
+.firm-steps li.done { border-color: color-mix(in srgb, var(--up) 60%, var(--line)); }
+.firm-steps li.now { border-color: var(--accent); }
+.firm-steps li.now .linkish { color: var(--text); }
+.firm-step { border: 0; margin: 0; padding: 0; min-width: 0; }
+.firm-step-h { font-weight: 700; margin: 0 0 8px; padding: 0; display: flex; align-items: center; gap: 8px; }
+.firm-step-n { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 13px; }
+.field-err { display: block; color: var(--down); font-size: 12px; margin-top: 3px; }
+.field-err:empty { display: none; }
+#v-gruender input[aria-invalid="true"], #v-gruender select[aria-invalid="true"] { border-color: var(--down); }
+.firm-preview { margin: 8px 0; }
+.firm-prev-card { display: flex; align-items: center; gap: 10px; padding: 10px; border: 1px dashed var(--line); border-radius: 10px; background: var(--panel2); }
+.firm-teaser .body { display: flex; flex-direction: column; gap: 8px; }
+.firm-teaser-row { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* Tabellen der Firma: auf schmalen Schirmen als Karten mit Beschriftung */
+.firm-t td, .firm-t th { white-space: nowrap; }
+@media (max-width: 560px) {
+  table.firm-t thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  table.firm-t, table.firm-t tbody { display: block; }
+  table.firm-t tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; padding: 8px 2px; border-top: 1px solid var(--line); }
+  table.firm-t td { display: block; border: 0; padding: 0; text-align: left; white-space: normal; min-width: 0; }
+  table.firm-t td[data-l]::before { content: attr(data-l); display: block; font-size: 11px; color: var(--muted); }
+  table.firm-t td[data-l="Firma"], table.firm-t td[data-l="Quartal"] { grid-column: 1 / -1; }
+  #v-gruender .firm-top { padding: 6px 8px 0; }
+  .firm-top-k { display: none; }
+  #v-gruender .firm-top .firm-tabs, .firm-subtabs { margin-left: -8px; margin-right: -8px; }
+}
+
+/* Bedienung mit dem Finger: Ziele mindestens 44 px */
+@media (pointer: coarse) {
+  #v-gruender .firm-tabs button, .firm-subtabs button, #v-gruender .btn, #v-gruender .seg-radio, .firm-steps li .linkish, .fi-cal-go { min-height: 44px; }
+  .fi-cal-go { min-width: 44px; justify-content: center; }
+  .firm-help > summary { min-height: 44px; }
+  #v-gruender .firm-tile { min-height: 64px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .firm-prog i { transition: none; }
 }

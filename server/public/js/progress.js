@@ -1,4 +1,5 @@
 // Fortschritt: Aufgaben (täglich/wöchentlich), XP & Level, Liga mit Auf-/Abstiegszonen, Ranglisten, Erfolge, Saisonrückblick.
+import { firmLeagueHtml, loadFirmLeague } from './firmleague.js';
 import { S, sub, loggedIn } from './state.js';
 import { request } from './net.js';
 import { toast } from './ui.js';
@@ -183,8 +184,8 @@ function achHtml() {
 }
 
 function render() {
-  const tabs = { quests: 'Aufgaben', league: 'Liga', leaderboard: 'Ranglisten', career: 'Karriere', achievements: 'Erfolge', unlocks: 'Stufen' };
-  const body = tab === 'quests' ? questsHtml() : tab === 'league' ? leagueHtml() : tab === 'leaderboard' ? lbHtml() : tab === 'career' ? careerTabHtml() : tab === 'unlocks' ? unlocksHtml() : achHtml();
+  const tabs = { quests: 'Aufgaben', league: 'Liga', leaderboard: 'Ranglisten', firmen: 'Unternehmer', career: 'Karriere', achievements: 'Erfolge', unlocks: 'Stufen' };
+  const body = tab === 'quests' ? questsHtml() : tab === 'league' ? leagueHtml() : tab === 'leaderboard' ? lbHtml() : tab === 'firmen' ? firmLeagueHtml() : tab === 'career' ? careerTabHtml() : tab === 'unlocks' ? unlocksHtml() : achHtml();
   const root = $('#v-fortschritt');
   const html = `<div class="page"><div class="card"><h2 class="sr">${esc(tabs[tab] ?? 'Fortschritt')}</h2>
     <div class="tabs"><div class="ui-tabgroup" role="tablist" aria-label="Fortschritt">${Object.entries(tabs).map(([k, v]) => `<button type="button" role="tab" data-act="progTab" data-tab="${k}" data-k="pt-${k}" aria-selected="${k === tab}">${esc(v)}</button>`).join('')}</div>
@@ -206,6 +207,7 @@ async function load() {
     else if (tab === 'league') S.league = (await request('league')).league;
     else if (tab === 'leaderboard') { S.leaderboard = (await request('leaderboard')).leaderboard; if (lbTab === 'career' || lbTab === 'year') loadCareerBoard(); }
     else if (tab === 'career') await loadCareer();
+    else if (tab === 'firmen') await loadFirmLeague();
   } catch (e) { toast(e.message, 'err'); }
   render();
 }

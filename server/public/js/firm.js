@@ -1,17 +1,25 @@
-// Meine Firma (Spielerfirmen): Gründungsassistent mit Logo aus dem Pool, Startup-Übersicht mit Quartalszahlen,
-// Vorstandssitzung je Quartal, Börsengang-Antrag, Mitgründer, Eigengeschäfte (Directors' Dealings), Liste aller
-// Spielerfirmen; Schritt B: Ad-hoc-Meldungen aus Bausteinen, Insiderinformationen und Hochrechnung, Hauptversammlung,
-// Lobbyarbeit, Übernahmeangebote und Fusionen, Rückzug von der Börse, Analysten, Unternehmer-Rangliste und Ruhmeshalle.
-// Die Regeln stehen auf dem Server (firm.js, firmgov.js, firmmodel.js); hier nur Darstellung und Formulare.
+// Meine Firma (Spielerfirmen): Gründung in drei Schritten (Logo aus dem Pool, Entwurf bleibt in der Sitzung erhalten),
+// danach „Cockpit + Bereiche“: ein kompakter Firmenkopf mit Bereichsleiste (klebt oben), das Cockpit (Kennzahlen mit
+// Trend, „Jetzt entscheiden“, „Zuletzt passiert“, Zwischenstand und Coach, Termine) und die Bereiche Vorstand & Börse,
+// Geschäft, Team, Geld und Berichte. Bereich und Unterbereich stehen in der Adresse (#gruender/<bereich>[/<unter>]).
+// Die Regeln stehen auf dem Server (firm.js, firmgov.js, firmmodel.js, firminfo.js); hier nur Darstellung und Formulare.
+//
+// Technik: Neuzeichnen per Abgleich (patch … {morph}) mit festen Karten-ids – keine Sprünge, keine verlorenen Eingaben.
+// Laden: schlanke Ansicht ({lite, rev}: unverändert → nur {same}), Kataloge einmal je Sitzung (firmCatalog), Anstoß per
+// Server-Nachricht „firmRev“ bzw. neuer Firmenmeldung im Posteingang; nur eine Anfrage gleichzeitig.
 import { S, sub, changed, loggedIn } from './state.js';
-import { request } from './net.js';
+import { request, on } from './net.js';
 import { toast, ask } from './ui.js';
-import { esc, $, int, num, eur, frac, patch, player } from './util.js';
-import { logo, markSvg } from './logos.js';
-import { tabsHtml, tilesHtml, tabHtml, curTab, initFirmCtl } from './firmctl.js';
+import { esc, $, int, num, patch, player, store } from './util.js';
+import { logo, markSvg, noteMark } from './logos.js';
+import { icon } from './icons.js';
+import { art, emptyArt } from './art.js';
+import { dayLbl } from './days.js';
+import { mio, sMio, dep, pct, sPct, pct1, n as nm, opts, card, help } from './firmfmt.js';
+import { tabsHtml, tilesHtml, tabHtml, curTab, setTab, tabPath, initFirmCtl } from './firmctl.js';
 import { inboundHtml, milesCardHtml, afterRender as depthAfter, initFirmDepth } from './firmdepth.js';   // Tiefe (Produkte, Meilensteine, Zukäufe)
 import { foundLogoHtml, uploadFoundLogo, firmLogoCtlHtml } from './imgupload.js';   // eigenes Firmenlogo
-import { overviewInfoHtml, initFirmInfo } from './firminfo.js';   // Termine, Coach, Zwischenstand, Gewinnbrücke, Pressemitteilungen
+import { reportsHtml, cashFlowHtml, calendarHtml, coachHtml, monthlyHtml, initFirmInfo } from './firminfo.js';
 
 const STATUS = { startup: 'Startup', ipo: 'Zeichnung läuft', listed: 'an der Börse', closed: 'beendet' };
 const ENDED = {
@@ -19,341 +27,600 @@ const ENDED = {
   uebernahme: 'übernommen', fusion: 'in einer Fusion aufgegangen', rueckzug: 'von der Börse zurückgezogen', neustart: 'beim Neuaufsetzen aufgelöst',
 };
 const ADHOC_ST = { open: ['offen – die Zahlen entscheiden', ''], covered: ['von den Zahlen gedeckt', 'up'], uncovered: ['nicht gedeckt', 'down'], void: ['gegenstandslos', ''] };
-const sgn = (x, d = 1) => (Number.isFinite(x) ? `${x >= 0 ? '+' : '−'}${num(Math.abs(x) * 100, d)} %` : '–');
-const mio = (x) => (Number.isFinite(x) ? `${num(x / 1e6, Math.abs(x) >= 1e8 ? 0 : 1)} Mio. €` : '–');
-const pct1 = (x) => frac(x, 1);
-let draft = { sector: null, mark: null };
+const inDays = (d) => (d == null ? '' : d <= 0 ? 'heute' : d === 1 ? 'morgen' : `in ${int(d)} T.`);
 
 /** Logo-Kachel (SVG) einer Firma aus dem Pool – auch bevor sie an der Börse ist */
 const markTile = (sym, name, o, size = 40) => `<svg class="tlogo firm-logo" width="${size}" height="${size}" viewBox="0 0 40 40" aria-hidden="true" focusable="false">${markSvg(sym, name, o)}</svg>`;
-const opts = (list, cur) => list.map((x) => `<option value="${esc(x.id)}"${x.id === cur ? ' selected' : ''}>${esc(x.label)}${x.short ? ` – ${esc(x.short)}` : ''}</option>`).join('');
 
-// ================================================================ ohne Firma
-function invitesHtml(v) {
-  if (!v.invites?.length) return '';
-  return v.invites.map((i) => `<div class="card invite" role="alert"><div class="body">
-    <p><b>${esc(i.founder)}</b> lädt dich ein, Mitgründer der <b>${esc(i.name)}</b> (${esc(i.sectorName ?? i.sector)}) zu werden.</p>
-    <form class="inline-form firm-join" data-id="${esc(i.id)}"><label for="fj-${esc(i.id)}">Einlage in €</label>
-      <input id="fj-${esc(i.id)}" type="number" min="${v.rules.minJoin}" step="500" value="${v.rules.minJoin}" required>
-      <button type="submit" class="btn buy">Einsteigen</button><button type="button" class="btn ghost" data-act="firmDecline" data-id="${esc(i.id)}">Ablehnen</button></form>
-    <p class="muted small">Mindestens ${eur(v.rules.minJoin, 0)}, höchstens ${eur(Math.min(v.maxCapital, i.founderPaid ?? Infinity), 0)} (frei verfügbar, höchstens ${int(v.rules.maxCapitalPct)} % deines Depotwerts, nicht mehr als die Gründereinlage). Du steigst zum Buchwert je Aktie ein.</p>
-  </div></div>`).join('');
+// ================================================================ Entwürfe (sessionStorage)
+// Formulare mit data-draft behalten ihre Eingaben in der Sitzung (Gründung, Hauptversammlung, Pressemitteilung …).
+const DRAFT = 'wibo.firmDraft.';
+const draftGet = (id) => { try { return JSON.parse(sessionStorage.getItem(DRAFT + id) ?? 'null'); } catch { return null; } };
+const draftSet = (id, v) => { try { sessionStorage.setItem(DRAFT + id, JSON.stringify(v)); } catch { /* voll oder gesperrt */ } };
+const draftDrop = (id) => { try { sessionStorage.removeItem(DRAFT + id); } catch { /* egal */ } };
+function draftSave(form) {
+  if (!form?.id || !form.hasAttribute('data-draft')) return;
+  const o = {};
+  for (const x of form.elements) {
+    if (!x.name && !x.id) continue;
+    if (x.type === 'radio') { if (x.checked) o[`r:${x.name}`] = x.value; } else if (x.type !== 'submit' && x.type !== 'button' && x.type !== 'file' && x.id) o[x.id] = x.value;
+  }
+  draftSet(form.id, o);
+}
+function draftRestore(root) {
+  for (const form of root.querySelectorAll('form[data-draft]')) {
+    const o = draftGet(form.id);
+    if (!o) continue;
+    for (const [k, v] of Object.entries(o)) {
+      if (k.startsWith('r:')) { const r = [...form.querySelectorAll(`input[type=radio][name="${CSS.escape(k.slice(2))}"]`)].find((x) => x.value === v); if (r && !r.disabled) r.checked = true; continue; }
+      const x = form.querySelector(`#${CSS.escape(k)}`);
+      if (x && !x.disabled && document.activeElement !== x && x.value !== v && (x.tagName !== 'SELECT' || [...x.options].some((op) => op.value === v))) x.value = v;
+    }
+  }
 }
 
+// ================================================================ ohne Firma: Einladungen und Gründung in drei Schritten
+function invitesHtml(v) {
+  if (!v.invites?.length) return '';
+  return v.invites.map((i) => `<section class="card invite" id="firmInvite-${esc(i.id)}" role="alert"><div class="body">
+    <p><b>${esc(i.founder)}</b> lädt dich ein, Mitgründer der <b>${esc(i.name)}</b> (${esc(i.sectorName ?? i.sector)}) zu werden.</p>
+    <form class="inline-form firm-join" data-id="${esc(i.id)}"><label for="fj-${esc(i.id)}">Einlage in Depot-€</label>
+      <input id="fj-${esc(i.id)}" type="number" min="${v.rules.minJoin}" step="500" value="${v.rules.minJoin}" required>
+      <button type="submit" class="btn buy">Einsteigen</button><button type="button" class="btn ghost" data-act="firmDecline" data-id="${esc(i.id)}">Ablehnen</button></form>
+    <p class="muted small">Mindestens ${dep(v.rules.minJoin)}, höchstens ${dep(Math.min(v.maxCapital, i.founderPaid ?? Infinity))} (frei verfügbar, höchstens ${int(v.rules.maxCapitalPct)} % deines Depotwerts, nicht mehr als die Gründereinlage). Du steigst zum Buchwert je Aktie ein; in der Firma zählt jeder Depot-€ ${int(v.rules.scale)}-fach.</p>
+  </div></section>`).join('');
+}
+
+let fstep = 1;   // Schritt der Gründung (1 Steckbrief, 2 Sitz und Strategie, 3 Einlage)
+let draft = { sector: null, mark: null };
 function foundHtml(v) {
-  const r = v.rules;
+  const r = v.rules, c = v.catalog;
   const why = v.canFound ?? [];
   const sectors = v.sectors ?? [];
+  const d0 = draftGet('firmFoundForm') ?? {};
+  if (!draft.sector && d0.ffSector) draft.sector = d0.ffSector;
+  if (!draft.mark && d0['r:firmMark']) draft.mark = d0['r:firmMark'];
   const sec = sectors.find((s) => s.id === draft.sector) ?? sectors[0];
   if (sec && draft.sector !== sec.id) { draft.sector = sec.id; draft.mark = null; }
   const marks = sec?.freeMarks ?? [];
   if (draft.mark && !marks.includes(draft.mark)) draft.mark = null;
+  const cur = draft.mark ?? marks[0] ?? null;
+  // Logos hängen an der Branche: Schlüssel je Branche, damit beim Wechsel neue Kacheln entstehen
   const markPick = marks.length
-    ? `<div class="firm-marks" role="radiogroup" aria-label="Logo aus dem Pool">${marks.slice(0, 12).map((k, i) => `<label class="firm-mark"><input type="radio" name="firmMark" value="${esc(k)}"${(draft.mark ?? marks[0]) === k || (!draft.mark && i === 0) ? ' checked' : ''}><span class="sr">Logo ${i + 1}</span>${markTile(`NEU${i}`, '', { mark: k, sector: sec.id }, 44)}</label>`).join('')}</div>`
+    ? `<div class="firm-marks" role="radiogroup" aria-label="Logo aus dem Pool" data-sector="${esc(sec.id)}">${marks.slice(0, 12).map((k, i) => `<label class="firm-mark" data-k="mk-${esc(sec.id)}-${esc(k)}"><input type="radio" name="firmMark" value="${esc(k)}"${cur === k ? ' checked' : ''}><span class="sr">Logo ${i + 1}</span>${markTile(`NEU${i}`, '', { mark: k, sector: sec.id }, 44)}</label>`).join('')}</div>`
     : '<p class="muted small">Für diese Branche ist gerade kein Pool-Logo frei – deine Firma bekommt ein Monogramm.</p>';
-  const c = v.catalog;
-  return `<div class="card"><h2 class="card-h">Firma gründen</h2><div class="body">
-    <p>Gründe deine eigene Aktiengesellschaft in Wiborien: Steckbrief anlegen, Geschäftsmodell wählen, Quartal für Quartal wachsen und nach ${int(r.ipoMinQuarters)} Quartalen an die Börse gehen. Deine Einlage wird im Verhältnis 1 : ${int(r.scale)} durch Förderkredite und stille Beteiligungen der Wiborischen Gründerbank ergänzt – dein Beteiligungswert folgt der Firma im selben Verhältnis und zählt in die Rangliste.</p>
-    <ul class="firm-rules small">
-      <li>${v.early ? `von der Spielleitung vorzeitig freigegeben (sonst ab Stufe ${int(r.minLevel)})` : `ab Stufe ${int(r.minLevel)} (du: Stufe ${int(v.level)})`}, Einlage ${eur(r.minCapital, 0)} bis ${eur(Math.max(r.minCapital, v.maxCapital), 0)} aus dem Depot</li>
-      <li>eine Firma je Spieler; diese Saison ${int(r.seasonUsed)} von ${int(r.maxPerSeason)} Gründungen, ${int(r.active)} von ${int(r.maxActive)} Firmen aktiv</li>
-      <li>nach dem Börsengang: Haltefrist ${int(r.lockDays)} Handelstage, danach Eigengeschäfte nur im Handelsfenster nach den Quartalszahlen</li>
-    </ul>
+  const regions = v.ctlCatalog?.regions ?? [];
+  const step = (k, title, body) => `<fieldset class="firm-step" data-step="${k}"${fstep === k ? '' : ' hidden'}><legend class="firm-step-h"><span class="firm-step-n">${k}</span> ${title}</legend>${body}</fieldset>`;
+  const nav = `<ol class="firm-steps" aria-label="Schritte der Gründung">${['Steckbrief', 'Sitz und Strategie', 'Einlage'].map((t, i) => `<li class="${fstep === i + 1 ? 'now' : fstep > i + 1 ? 'done' : ''}"${fstep === i + 1 ? ' aria-current="step"' : ''}><button type="button" class="linkish" data-act="firmStep" data-step="${i + 1}">${i + 1}. ${t}</button></li>`).join('')}</ol>`;
+  return `<section class="card firm-found" id="firmFoundCard"><h2 class="card-h">${art('rocket', { cls: 'firm-found-art', label: '' })} Firma gründen</h2><div class="body">
+    <p>Gründe deine eigene Aktiengesellschaft in Wiborien und führe sie Quartal für Quartal – nach ${int(r.ipoMinQuarters)} Quartalen mit Zahlen kann sie an die Börse.</p>
+    ${help(`Deine Einlage zählt im Verhältnis 1 : ${int(r.scale)}: Aus 25.000 Depot-€ werden ${mio(25_000 * r.scale)} Firmenkapital (ergänzt durch Förderkredite und stille Beteiligungen der Wiborischen Gründerbank). Alle Firmenbeträge stehen in diesem Maßstab; dein Beteiligungswert folgt der Firma zurück in Depot-€. ${v.early ? 'Von der Spielleitung vorzeitig freigegeben.' : `Gründen ab Stufe ${int(r.minLevel)} (du: Stufe ${int(v.level)}).`} Eine Firma je Spieler; diese Saison ${int(r.seasonUsed)} von ${int(r.maxPerSeason)} Gründungen, ${int(r.active)} von ${int(r.maxActive)} Firmen aktiv. Nach dem Börsengang gilt eine Haltefrist von ${int(r.lockDays)} Handelstagen, danach Eigengeschäfte nur im Handelsfenster nach den Quartalszahlen.`, 'Wie funktioniert das?')}
     ${why.length ? `<div class="note warn" role="status"><b>Noch nicht möglich:</b> ${why.map(esc).join(' · ')}</div>` : ''}
-    <form id="firmFoundForm" class="firm-form"${why.length ? ' aria-disabled="true"' : ''}>
-      <div class="row2"><div class="field"><label for="ffName">Name (ohne Rechtsform)</label><input id="ffName" required minlength="3" maxlength="28" autocomplete="off" placeholder="z. B. Nordlicht Werke"></div>
-        <div class="field"><label for="ffLegal">Rechtsform</label><select id="ffLegal">${(v.legalForms ?? []).map((x) => `<option>${esc(x)}</option>`).join('')}</select></div></div>
-      <div class="row2"><div class="field"><label for="ffSector">Branche</label><select id="ffSector">${sectors.map((s) => `<option value="${esc(s.id)}"${s.id === sec?.id ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select></div>
-        <div class="field"><label for="ffHq">Sitz in Wiborien</label><select id="ffHq">${(v.hqs ?? []).map((x) => `<option>${esc(x)}</option>`).join('')}</select></div></div>
-      <div class="field"><label for="ffDesc">Kurzbeschreibung (20–240 Zeichen)</label><textarea id="ffDesc" required minlength="20" maxlength="240" rows="2" placeholder="Was macht deine Firma? Keine echten Marken, Orte oder Links."></textarea></div>
-      <fieldset class="field"><legend>Logo aus dem Pool</legend>${markPick}</fieldset>
-      ${foundLogoHtml()}
-      <div class="row2"><div class="field"><label for="ffPrice">Preisstrategie</label><select id="ffPrice">${opts(c.price, 'premium')}</select></div>
-        <div class="field"><label for="ffInvest">Investitionen</label><select id="ffInvest">${opts(c.invest, 'normal')}</select></div></div>
-      <div class="row2"><div class="field"><label for="ffFocus">Ausrichtung</label><select id="ffFocus">${opts(c.focus, 'ausgewogen')}</select></div>
-        <div class="field"><label for="ffDebt">Verschuldung</label><select id="ffDebt">${opts(c.debt, 'niedrig')}</select></div></div>
-      <div class="field"><label for="ffCap">Einlage in €</label><input id="ffCap" type="number" min="${r.minCapital}" max="${Math.max(r.minCapital, v.maxCapital)}" step="1000" value="${r.minCapital}" required></div>
-      <div class="row-actions"><button type="submit" class="btn"${why.length ? ' disabled' : ''}>Firma gründen</button></div>
-      <p class="muted small">Die Firmengeschichte schreibt der Wirtschaftsredakteur (KI) im Hintergrund – bis dahin steht eine Vorlage mit deiner Kurzbeschreibung im Porträt.</p>
-    </form></div></div>`;
+    ${nav}
+    <form id="firmFoundForm" class="firm-form" data-draft novalidate${why.length ? ' aria-disabled="true"' : ''}>
+      ${step(1, 'Steckbrief', `<div class="row2"><div class="field"><label for="ffName">Name (ohne Rechtsform)</label><input id="ffName" required minlength="3" maxlength="28" autocomplete="off" placeholder="z. B. Nordlicht Werke"><small class="field-err" id="ffNameErr" role="alert"></small></div>
+        <div class="field"><label for="ffLegal">Rechtsform</label><select id="ffLegal">${(v.legalForms ?? ['AG', 'SE']).map((x) => `<option>${esc(x)}</option>`).join('')}</select></div></div>
+        <div class="field"><label for="ffSector">Branche</label><select id="ffSector">${sectors.map((s) => `<option value="${esc(s.id)}"${s.id === sec?.id ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select></div>
+        <fieldset class="field"><legend>Logo aus dem Pool</legend>${markPick}</fieldset>
+        ${foundLogoHtml()}
+        <div class="row-actions"><button type="button" class="btn" data-act="firmStep" data-step="2">Weiter</button></div>`)}
+      ${step(2, 'Sitz und Strategie', `<div class="row2"><div class="field"><label for="ffHq">Sitz in Wiborien</label><select id="ffHq">${(v.hqs ?? []).map((x) => `<option>${esc(x)}</option>`).join('')}</select></div>
+        ${regions.length ? `<div class="field"><label for="ffRegion">Hauptstandort (Region)</label><select id="ffRegion">${regions.map((x) => `<option value="${esc(x.id)}">${esc(x.label)}</option>`).join('')}</select></div>` : ''}</div>
+        <div class="field"><label for="ffDesc">Kurzbeschreibung (20–240 Zeichen)</label><textarea id="ffDesc" required minlength="20" maxlength="240" rows="2" placeholder="Was macht deine Firma? Keine echten Marken, Orte oder Links."></textarea><small class="field-err" id="ffDescErr" role="alert"></small></div>
+        <div class="row2"><div class="field"><label for="ffPrice">Preisstrategie</label><select id="ffPrice">${opts(c?.price, 'premium')}</select></div>
+          <div class="field"><label for="ffInvest">Investitionen</label><select id="ffInvest">${opts(c?.invest, 'normal')}</select></div></div>
+        <div class="row2"><div class="field"><label for="ffFocus">Ausrichtung</label><select id="ffFocus">${opts(c?.focus, 'ausgewogen')}</select></div>
+          <div class="field"><label for="ffDebt">Verschuldung</label><select id="ffDebt">${opts(c?.debt, 'niedrig')}</select></div></div>
+        <div class="row-actions"><button type="button" class="btn ghost" data-act="firmStep" data-step="1">Zurück</button><button type="button" class="btn" data-act="firmStep" data-step="3">Weiter</button></div>`)}
+      ${step(3, 'Einlage', `<div class="field"><label for="ffCap">Einlage in Depot-€</label><input id="ffCap" type="number" min="${r.minCapital}" max="${Math.max(r.minCapital, v.maxCapital)}" step="1000" value="${r.minCapital}" required><small class="muted" id="ffCapHint">${dep(r.minCapital)} = ${mio(r.minCapital * r.scale)} Firmenkapital (Maßstab 1 : ${int(r.scale)})</small><small class="field-err" id="ffCapErr" role="alert"></small></div>
+        <p class="muted small">Möglich: ${dep(r.minCapital)} bis ${dep(Math.max(r.minCapital, v.maxCapital))} aus dem Depot. Bis zum Börsengang kommst du nur durch Auflösen (5 % Abwicklungskosten) wieder an das Geld.</p>
+        <div class="firm-preview" id="ffPreview" aria-live="polite"></div>
+        <div class="row-actions"><button type="button" class="btn ghost" data-act="firmStep" data-step="2">Zurück</button><button type="submit" class="btn"${why.length ? ' disabled' : ''}>Firma gründen</button></div>
+        <p class="muted small">Die Firmengeschichte schreibt der Wirtschaftsredakteur (KI) im Hintergrund – bis dahin steht eine Vorlage mit deiner Kurzbeschreibung im Porträt. Produkte entstehen erst aus euren Projekten.</p>`)}
+    </form></div></section>`;
 }
-
-function listHtml(v) {
+/** Vorschau der Gründung (Schritt 3), ohne Neuzeichnen der Seite */
+function previewFound() {
+  const box = $('#ffPreview');
+  const v = withCat(S.firmView);
+  if (!box || !v) return;
+  const name = $('#ffName')?.value.trim() || 'Deine Firma', legal = $('#ffLegal')?.value ?? 'AG';
+  const cap = Number($('#ffCap')?.value) || 0;
+  const sec = (v.sectors ?? []).find((s) => s.id === $('#ffSector')?.value);
+  const mark = document.querySelector('#firmFoundForm input[name=firmMark]:checked')?.value ?? null;
+  const hint = $('#ffCapHint');
+  if (hint) hint.textContent = `${dep(cap)} = ${mio(cap * (v.rules?.scale ?? 1))} Firmenkapital (Maßstab 1 : ${int(v.rules?.scale)})`;
+  box.innerHTML = `<div class="firm-prev-card">${markTile('NEU', name, { mark, sector: sec?.id }, 48)}<div><b>${esc(`${name} ${legal}`)}</b><small class="muted">${esc(sec?.name ?? '')} · Sitz ${esc($('#ffHq')?.value ?? '')}${$('#ffRegion') ? ` · Hauptstandort ${esc($('#ffRegion').selectedOptions[0]?.textContent ?? '')}` : ''}</small><small>${esc($('#ffDesc')?.value.trim() ?? '')}</small></div></div>`;
+}
+/** Teaser für Spieler ohne Firma: Spielerfirmen und Rangliste stehen unter „Aufgaben, Ligen & Ranglisten“ */
+function teaserHtml(v) {
   const L = v.firms ?? [];
-  if (!L.length) return '<div class="card"><h2 class="card-h">Spielerfirmen</h2><div class="body"><p class="muted">Noch keine Spielerfirma – sei die erste Gründerin oder der erste Gründer!</p></div></div>';
-  return `<div class="card"><h2 class="card-h">Spielerfirmen <span class="muted small">${int(L.length)} aktiv</span></h2><div class="body flush scroll-x"><table><thead><tr><th>Firma</th><th>Branche</th><th>Stand</th><th>Gründer</th></tr></thead><tbody>
-    ${L.map((x) => `<tr><td>${x.status === 'listed' ? `<button type="button" class="sym-btn has-logo" data-act="sym" data-sym="${esc(x.symbol)}">${logo(x.symbol, { size: 24, name: x.name })}<b>${esc(x.name)}</b></button>` : `<span class="has-logo">${markTile(x.symbol, x.name, { mark: x.mark, sector: x.sector }, 24)} <b>${esc(x.name)}</b></span>`}</td>
-      <td>${esc(x.sectorName ?? x.sector)}</td><td><span class="badge-s${x.status === 'listed' ? ' earn' : ''}">${esc(STATUS[x.status] ?? x.status)}</span></td><td>${player(x.founder)}</td></tr>`).join('')}
-  </tbody></table></div></div>`;
+  return `<section class="card firm-teaser" id="firmTeaser"><div class="body"><div class="firm-teaser-row">${L.slice(0, 5).map((x) => markTile(x.symbol, x.name, { mark: x.mark, sector: x.sector }, 28)).join('')}</div>
+    <p class="small">${L.length ? `${int(L.length)} Spielerfirma${L.length === 1 ? '' : 'en'} aktiv – wer führt die Unternehmer-Rangliste an?` : 'Noch keine Spielerfirma – sei die erste Gründerin oder der erste Gründer!'}</p>
+    <button type="button" class="btn ghost small" data-act="view" data-view="fortschritt" data-tab="firmen">${icon('trophy', { size: 15 })} Spielerfirmen und Rangliste</button></div></section>`;
 }
 
-// ================================================================ eigene Firma
-let descOpen = false;   // Formular „Beschreibung ändern“ offen (übersteht das Neuzeichnen)
+// ================================================================ Firmenkopf (kompakt, klebt mit der Bereichsleiste oben)
+let descOpen = false;
 function headHtml(f) {
   const listed = f.status === 'listed';
-  const li = f.listedInfo;
   const st = f.ended ? `beendet: ${ENDED[f.ended.reason] ?? f.ended.reason}` : STATUS[f.status];
-  return `<div class="card firm-head"><div class="body">
-    <div class="firm-title">${markTile(f.symbol, f.name, { mark: f.mark, sector: f.sector }, 56)}
-      <div><h2 class="firm-name">${esc(f.name)} <span class="muted small">${esc(f.symbol)}</span></h2>
-      <p class="muted small">${esc(f.sectorName)} · Sitz ${esc(f.hq)} · gegründet an Handelstag ${int(f.foundedDay)} · <span class="badge-s founder-badge">Gründer: ${esc(f.founder)}</span> <span class="badge-s${listed ? ' earn' : ''}">${esc(st)}</span></p>
-      <p>${esc(f.desc)}${f.isFounder && f.status !== 'ipo' && f.status !== 'closed' && !f.ended ? ' <button type="button" class="btn ghost small" data-act="firmDescEdit">Beschreibung ändern</button>' : ''}</p>
-      ${f.isFounder ? `<form id="firmDescForm" class="firm-form"${descOpen ? '' : ' hidden'}><div class="field"><label for="fdDesc">Kurzbeschreibung (20–240 Zeichen, ohne Kennzahlen wie Mitarbeiterzahl oder Umsatz – die setzt das Spiel)</label><textarea id="fdDesc" rows="2" maxlength="240">${esc(f.desc)}</textarea></div>
-        <div class="row-actions"><button type="submit" class="btn buy small">Speichern</button><button type="button" class="btn ghost small" data-act="firmDescCancel">Abbrechen</button></div></form>` : ''}
-      ${firmLogoCtlHtml(f)}
-      ${listed ? `<button type="button" class="btn small" data-act="sym" data-sym="${esc(f.symbol)}">Zur Aktie ${esc(f.symbol)}</button> <button type="button" class="btn ghost small" data-prt="${esc(f.symbol)}">Firmenporträt</button>` : ''}</div></div>
-    <div class="kpis big">
-      <div><small>Dein Beteiligungswert</small><b>${eur(f.mine?.value, 0)}</b><small>Einlage ${eur(f.mine?.paid, 0)}</small></div>
-      ${listed ? `<div><small>Kurs</small><b>${num(li.last)} €</b><small>Ausgabe ${num(li.ipoPrice)} €</small></div><div><small>Börsenwert</small><b>${mio(li.mcap)}</b></div><div><small>Gründergruppe</small><b>${pct1(li.groupPct)}</b></div>`
-        : `<div><small>Buchwert je Aktie</small><b>${num(f.valuation?.bps)} €</b></div><div><small>Innerer Wert je Aktie</small><b>${num(f.valuation?.fv)} €</b><small>so sähe es der Markt</small></div>`}
-      <div><small>Bonität</small><b>${esc(f.rating ?? '–')}</b><small>${esc(f.outlook ?? '')}</small></div>
-      <div><small>Wachstum (Erwartung)</small><b>${pct1(f.growth)}</b></div>
-      <div><small>Nächste Zahlen</small><b>${f.nextReportIn != null ? `in ${int(f.nextReportIn)} T.` : '–'}</b></div>
-      <div><small>Mitarbeitende</small><b>${int(f.employees)}</b></div>
-      ${f.mine?.divs ? `<div><small>Dividenden erhalten</small><b>${eur(f.mine.divs, 0)}</b></div>` : ''}
+  noteMark(f.symbol, f.mark, f.sector);
+  return `<header class="firm-top" id="firmTop">
+    <div class="firm-top-id">${listed ? logo(f.symbol, { size: 30, name: f.name }) : markTile(f.symbol, f.name, { mark: f.mark, sector: f.sector }, 30)}
+      <div class="firm-top-n"><b class="firm-name">${esc(f.name)}</b><small class="muted">${esc(f.symbol)} · ${esc(f.sectorName)}</small></div>
+      <span class="badge-s${listed ? ' earn' : f.status === 'ipo' ? ' warn' : ''}">${esc(st)}</span>
+      <span class="firm-top-k"><small>Kasse</small><b>${mio(f.balance?.cash)}</b></span>
+      <span class="firm-top-k"><small>Zahlen</small><b>${f.nextReportIn != null ? inDays(f.nextReportIn) : '–'}</b></span>
     </div>
-    <p class="muted small">Maßstab 1 : ${int(f.scale)} – Beteiligungswert = deine Aktien × ${listed ? 'Kurs (ohne Prognose-Aufschlag)' : 'Buchwert je Aktie'} ÷ ${int(f.scale)}. ${listed ? `Haltefrist bis Handelstag ${int(li.lockUntil)}.` : ''}</p>
-  </div></div>`;
+    ${tabsHtml(f)}
+  </header>`;
 }
 
-function holdersHtml(f) {
-  return `<div class="card"><h2 class="card-h">Gründer &amp; Mitgründer</h2><div class="body flush scroll-x"><table><thead><tr><th>Name</th><th>Rolle</th><th class="num">Aktien</th><th class="num">Anteil</th><th class="num">Wert</th></tr></thead><tbody>
-    ${f.holders.map((h) => `<tr${h.me ? ' class="me"' : ''}><td>${player(h.name)}</td><td>${esc(h.role)}</td><td class="num">${int(h.shares)}</td><td class="num">${pct1(h.pct)}</td><td class="num">${eur(h.value, 0)}</td></tr>`).join('')}
-  </tbody></table></div>
-  ${f.isFounder && f.status === 'startup' ? `<div class="body"><form class="inline-form" id="firmInviteForm"><label class="sr" for="fiName">Mitgründer einladen</label><input id="fiName" placeholder="Freund oder Clan-Mitglied einladen" autocomplete="off" minlength="3" maxlength="20"><button type="submit" class="btn">Einladen</button></form>
-    ${f.invites.length ? `<p class="small muted">Offene Einladungen: ${f.invites.map((i) => esc(i.name)).join(', ')}</p>` : ''}<p class="muted small">Mitgründer steigen vor dem Börsengang zum Buchwert je Aktie ein und unterliegen denselben Insiderregeln.</p></div>` : ''}</div>`;
+// ================================================================ Cockpit (Übersicht)
+/** Trend aus zwei Werten: Pfeil und Veränderung */
+function trend(cur, prev, fmt = sMio) {
+  if (!Number.isFinite(cur) || !Number.isFinite(prev)) return '';
+  const d = cur - prev;
+  if (Math.abs(d) < 1e-9) return '<small class="muted">unverändert</small>';
+  return `<small class="${d > 0 ? 'up' : 'down'}">${icon(d > 0 ? 'chart-up' : 'chart-down', { size: 12, label: d > 0 ? 'gestiegen' : 'gesunken' })} ${fmt(d)}</small>`;
+}
+function kpisHtml(f) {
+  const listed = f.status === 'listed', li = f.listedInfo;
+  const q = f.quarters ?? [], a = q.at(-1), b = q.at(-2);
+  const cash = f.info?.cash;
+  const k = (label, val, small = '') => `<div><small>${esc(label)}</small><b>${val}</b>${small}</div>`;
+  return card('firmKpis', 'Kennzahlen', `<div class="kpis firm-kpis">
+    ${k('Dein Beteiligungswert', dep(f.mine?.value), `<small class="muted">Einlage ${dep(f.mine?.paid)}</small>`)}
+    ${listed ? k('Kurs', `${num(li.last)} €`, `<small class="muted">Ausgabe ${num(li.ipoPrice)} € · Börsenwert ${mio(li.mcap)}</small>`) : k('Buchwert je Aktie', `${num(f.valuation?.bps)} €`, `<small class="muted">innerer Wert ${num(f.valuation?.fv)} €</small>`)}
+    ${k(`Quartalsergebnis${a ? ` ${a.label}` : ''}`, a ? mio(a.profit) : '–', a && b ? trend(a.profit, b.profit) : '<small class="muted">operativ und Sondereffekte</small>')}
+    ${k('Umsatz', a?.revenue != null ? `${num(a.revenue, 0)} Mio. €` : '–', a && b && a.revenue != null && b.revenue != null ? trend(a.revenue * 1e6, b.revenue * 1e6) : '')}
+    ${k('Kasse', mio(f.balance?.cash), cash?.since != null ? trend(cash.now, cash.since) : '')}
+    ${k('Bonität', esc(f.rating ?? '–'), `<small class="muted">${esc(f.outlook ?? '')}</small>`)}
+    ${k('Mitarbeitende', int(f.employees), f.growth != null ? `<small class="muted">Wachstum erwartet ${pct1(f.growth)}</small>` : '')}
+    ${f.mine?.divs ? k('Dividenden erhalten', dep(f.mine.divs)) : ''}
+  </div>`);
+}
+function crisisBanner(f) {
+  const c = f.ctl?.crisis;
+  if (!c) return '';
+  return `<section class="firm-crisis" id="firmCrisisBanner" role="alert">${icon('warn', { size: 22, label: 'Krise' })}
+    <div><b>Krise: ${esc(c.title)}</b><small>${c.left <= 0 ? 'Frist endet heute' : `noch ${int(c.left)} Handelstag${c.left === 1 ? '' : 'e'}`} – ohne Entscheidung gilt die schlechteste Reaktion.</small></div>
+    <button type="button" class="btn sell" data-act="firmGo" data-area="geschaeft/lage">Jetzt entscheiden</button></section>`;
+}
+const TODO_IC = { warn: 'warn', hint: 'alarm', idea: 'bulb' };
+function todoHtml(f) {
+  const list = (f.info?.todo ?? []).filter((x) => !(x.id.startsWith('crisis') && f.ctl?.crisis));
+  const top = list.slice(0, 3);
+  const day = f.info?.cal?.[0] ? f.info.cal[0].day - f.info.cal[0].in : null;
+  const body = top.length ? `<ul class="firm-todo plain">${top.map((x) => `<li class="fi-${esc(x.level)}"><span class="firm-todo-ic">${icon(TODO_IC[x.level] ?? 'info', { size: 16 })}</span>
+      <div><b>${esc(x.title)}</b><small>${esc(x.text)}${x.due != null && day != null ? ` · <b>${inDays(x.due - day)}</b>` : ''}${x.founder && !f.isFounder ? ' · entscheidet der Gründer' : ''}</small></div>
+      <button type="button" class="btn small${x.level === 'warn' ? ' sell' : ''}" data-act="firmGo" data-area="${esc(x.area ?? 'uebersicht')}">Öffnen</button></li>`).join('')}</ul>
+      ${list.length > 3 ? `<p class="muted small">Dazu ${int(list.length - 3)} weitere Punkte in den Bereichen.</p>` : ''}`
+    : emptyArt('check', 'Gerade wartet keine Entscheidung auf dich.', { size: 'sm' });
+  return card('firmTodo', `Jetzt entscheiden${list.length ? ` <span class="badge-s halt">${int(list.length)}</span>` : ''}`, body);
+}
+const TONE_IC = { good: ['check', 'gut'], bad: ['warn', 'schlecht'], info: ['info', 'Hinweis'] };
+function recentHtml(f) {
+  const list = (f.info?.recent ?? []).slice(0, 5);
+  if (!list.length) return '';
+  return card('firmRecent', 'Zuletzt passiert', `<ul class="firm-recent plain">${list.map((r) => `<li class="tone-${esc(r.tone)}"><span class="firm-recent-ic">${icon(TONE_IC[r.tone]?.[0] ?? 'info', { size: 15, label: TONE_IC[r.tone]?.[1] ?? '' })}</span>
+    <div><b>${esc(r.title)}</b><small>${esc(r.text)}</small><small class="muted">${esc(dayLbl(r.day, { year: false }))}</small></div>
+    ${r.area ? `<button type="button" class="btn small ghost" data-act="firmGo" data-area="${esc(r.area)}" aria-label="${esc(`${r.title}: öffnen`)}">${icon('go', { size: 14 })}</button>` : ''}</li>`).join('')}</ul>`);
+}
+/** Weg zur Börse: Voraussetzungen als Checkliste mit Fortschritt */
+function ipoSteps(f, v) {
+  const r = v.rules, q = f.quarters ?? [], last = q.at(-1);
+  const why = f.ipoCheck ?? [];
+  const steps = [
+    [`${int(r.ipoMinQuarters)} Quartale mit Zahlen`, f.reports >= r.ipoMinQuarters, `bisher ${int(f.reports)}`],
+    [`Mindestens ${num(r.ipoMinRevenue, 0)} Mio. € Umsatz im letzten Quartal`, (last?.revenue ?? 0) >= r.ipoMinRevenue, last ? `zuletzt ${num(last.revenue ?? 0, 0)} Mio. €` : 'noch keine Zahlen'],
+    ['Gewinn im letzten Quartal', (last?.eps ?? 0) > 0, last ? `zuletzt ${mio(last.profit)}` : 'noch keine Zahlen'],
+    ['Bonität besser als CCC', !why.some((w) => /Bonität/.test(w)), `Note ${f.rating ?? '–'}`],
+  ];
+  const other = why.filter((w) => !/Quartale|Mindestumsatz|Gewinn|Bonität/.test(w));
+  return { steps, done: steps.filter((s) => s[1]).length, other };
+}
+function roadHtml(f, v) {
+  if (f.status !== 'startup') return '';
+  const { steps, done, other } = ipoSteps(f, v);
+  return card('firmRoad', `Weg zur Börse <span class="muted small">${int(done)} von ${int(steps.length)}</span>`, `
+    <div class="firm-prog" role="progressbar" aria-valuemin="0" aria-valuemax="${steps.length}" aria-valuenow="${done}" aria-label="Voraussetzungen erfüllt"><i style="width:${Math.round((done / steps.length) * 100)}%"></i></div>
+    <ul class="firm-check plain">${steps.map(([t, ok, d]) => `<li class="${ok ? 'ok' : ''}">${icon(ok ? 'check-circle' : 'circle', { size: 15, label: ok ? 'erfüllt' : 'offen' })}<span>${esc(t)}</span><small class="muted">${esc(d)}</small></li>`).join('')}</ul>
+    ${other.map((w) => `<p class="note small">${esc(w)}</p>`).join('')}
+    <button type="button" class="btn${done === steps.length && !other.length ? '' : ' ghost'} small" data-act="firmGo" data-area="vorstand">${done === steps.length && !other.length ? 'Börsengang vorbereiten' : 'Zum Börsengang'}</button>`);
+}
+function cockpitHtml(f, v) {
+  const x = f.info ?? {};
+  return `${crisisBanner(f)}
+    <div class="grid2 firm-cockpit">${todoHtml(f)}${kpisHtml(f)}</div>
+    <div class="grid2">${recentHtml(f)}${roadHtml(f, v)}${coachHtml(x)}${calendarHtml(x, 3)}</div>
+    ${monthlyHtml(f)}
+    ${inboundHtml(f)}
+    ${tilesHtml(f)}`;
 }
 
-function quartersHtml(f) {
-  if (!f.quarters.length) return `<div class="card"><h2 class="card-h">Quartalszahlen</h2><div class="body"><p class="muted">Die ersten Zahlen kommen in ${int(f.nextReportIn ?? 0)} Handelstagen.</p></div></div>`;
-  return `<div class="card"><h2 class="card-h">Quartalszahlen</h2><div class="body flush scroll-x"><table><thead><tr><th>Quartal</th><th class="num">Umsatz</th><th class="num">Ergebnis</th><th class="num">je Aktie</th><th class="num">Erwartung</th><th class="num">Überraschung</th></tr></thead><tbody>
-    ${[...f.quarters].reverse().map((q) => `<tr><td>${esc(q.label)}</td><td class="num">${q.revenue != null ? `${num(q.revenue, 0)} Mio. €` : '–'}</td><td class="num">${mio(q.profit)}</td><td class="num">${num(q.eps)} €</td><td class="num">${num(q.est)} €</td><td class="num">${pct1(q.surprise)}</td></tr>`).join('')}
-  </tbody></table></div>
-  ${f.balance ? `<div class="body"><div class="kpis"><div><small>Eigenkapital</small><b>${mio(f.balance.equity)}</b></div><div><small>Kasse</small><b>${mio(f.balance.cash)}</b></div><div><small>Schulden</small><b>${mio(f.balance.debt)}</b></div><div><small>Verschuldung</small><b>${f.balance.lev != null ? `${num(f.balance.lev, 1)} × EBITDA` : '–'}</b></div><div><small>Forschungserfolg</small><b>${num(f.rd, 2)}</b></div></div></div>` : ''}</div>`;
-}
-
+// ================================================================ Vorstand & Börse
+/** Segmentknöpfe (Radio) statt Auswahlliste */
+const seg = (name, list, cur, { disabled = false, fmt = (x) => x.label, val = (x) => x.id } = {}) => `<div class="seg" role="radiogroup">${list.map((x) => `<label class="seg-radio"><input type="radio" name="${esc(name)}" value="${esc(String(val(x)))}"${String(val(x)) === String(cur) ? ' checked' : ''}${disabled ? ' disabled' : ''}><span>${esc(fmt(x))}</span></label>`).join('')}</div>`;
+const BOARD_F = [['price', 'Preisstrategie'], ['invest', 'Investieren oder Gewinn mitnehmen'], ['focus', 'Ausrichtung'], ['debt', 'Verschuldung']];
 function boardHtml(f, v) {
   const c = v.catalog, l = f.levers, listed = f.status === 'listed';
-  if (f.status === 'ipo' || f.status === 'closed') return '';
+  if (f.status === 'ipo' || f.status === 'closed' || !c) return '';
   const open = f.board.open && f.isFounder;
   const why = !f.isFounder ? 'Entscheidungen trifft der Gründer (Vorstand).' : !f.board.open ? 'Der Vorstand hat in diesem Quartal schon entschieden – die nächste Sitzung ist nach den nächsten Quartalszahlen.' : '';
-  return `<div class="card"><h2 class="card-h">Vorstandssitzung <span class="muted small">einmal je Quartal</span></h2><div class="body">
-    <p class="small">Jede Entscheidung wirkt über die Unternehmenszahlen – verzögert und mit Zufall. Es gibt keinen direkten Kurshebel. ${listed ? 'Beschlüsse sind öffentlich und schließen das Handelsfenster für Eigengeschäfte bis zu den nächsten Zahlen.' : ''}</p>
+  const sectors = v.sectors ?? S.firmCatalog?.sectors ?? [];
+  const secName = (id) => sectors.find((s) => s.id === id)?.name ?? id;
+  return card('firmBoard', `Vorstandssitzung ${f.board.open ? '<span class="badge-s halt">offen</span>' : '<span class="muted small">einmal je Quartal</span>'}`, `
+    ${help(`Jede Entscheidung wirkt über die Unternehmenszahlen – verzögert und mit Zufall. Es gibt keinen direkten Kurshebel.${listed ? ' Beschlüsse sind öffentlich und schließen das Handelsfenster für Eigengeschäfte bis zu den nächsten Zahlen.' : ''}${listed ? ` Bei schwacher Bonität kürzt die Firma die Dividende automatisch. Rückkauf: höchstens 3 % je Quartal, nur was die Bilanz hergibt, und die Gründergruppe bleibt unter ${int(v.rules.maxStakePct)} %.` : ''}`)}
     ${why ? `<p class="note small">${esc(why)}</p>` : ''}
-    <form id="firmBoardForm" class="firm-form">
-      <div class="row2"><div class="field"><label for="fbInvest">Investieren oder Gewinn mitnehmen</label><select id="fbInvest"${open ? '' : ' disabled'}>${opts(c.invest, l.invest)}</select></div>
-        <div class="field"><label for="fbFocus">Ausrichtung</label><select id="fbFocus"${open ? '' : ' disabled'}>${opts(c.focus, l.focus)}</select></div></div>
-      <div class="row2"><div class="field"><label for="fbPrice">Preisstrategie</label><select id="fbPrice"${open ? '' : ' disabled'}>${opts(c.price, l.price)}</select></div>
-        <div class="field"><label for="fbDebt">Kredit aufnehmen oder tilgen</label><select id="fbDebt"${open ? '' : ' disabled'}>${opts(c.debt, l.debt)}</select></div></div>
-      ${!f.expanded && f.neighbors?.length ? `<div class="field"><label for="fbExpand">Expansion in eine Nachbarbranche (einmalig, Ergebnis nach zwei Quartalen)</label><select id="fbExpand"${open ? '' : ' disabled'}><option value="">keine</option>${f.neighbors.map((n) => `<option value="${esc(n)}">${esc(v.sectors.find((s) => s.id === n)?.name ?? n)}</option>`).join('')}</select></div>` : f.expanded ? `<p class="small muted">Expandiert in: ${esc(v.sectors.find((s) => s.id === f.expanded)?.name ?? f.expanded)}</p>` : ''}
-      ${listed ? `<div class="row2"><div class="field"><label for="fbPayout">Dividendenquote</label><select id="fbPayout"${open ? '' : ' disabled'}>${c.payouts.map((p) => `<option value="${p}"${p === l.payout ? ' selected' : ''}>${int(p * 100)} % des Gewinns</option>`).join('')}</select></div>
-        <div class="field"><label for="fbGuide">Prognose für das nächste Quartal</label><select id="fbGuide"${open ? '' : ' disabled'}>${opts(c.guidance, l.guidance)}</select></div></div>
-      <div class="field"><label for="fbCapital">Kapitalmaßnahme</label><select id="fbCapital"${open ? '' : ' disabled'}>${opts(c.capital, 'keine')}</select></div>
-      <p class="muted small">Bei schwacher Bonität kürzt die Firma die Dividende automatisch. Rückkauf: höchstens 3 % je Quartal, nur was die Bilanz hergibt, und die Gründergruppe bleibt unter ${int(v.rules.maxStakePct)} %.</p>` : ''}
-      <div class="row-actions"><button type="submit" class="btn"${open ? '' : ' disabled'}>Beschließen</button></div>
+    <form id="firmBoardForm" class="firm-form firm-board">
+      ${BOARD_F.map(([k, t]) => `<fieldset class="field"><legend>${esc(t)}</legend>${seg(`fb_${k}`, c[k], l[k], { disabled: !open })}</fieldset>`).join('')}
+      ${!f.expanded && f.neighbors?.length ? `<fieldset class="field"><legend>Expansion in eine Nachbarbranche <small class="muted">(einmalig, Ergebnis nach zwei Quartalen)</small></legend>${seg('fb_expand', [{ id: '', label: 'keine' }, ...f.neighbors.map((x) => ({ id: x, label: secName(x) }))], '', { disabled: !open })}</fieldset>` : f.expanded ? `<p class="small muted">Expandiert in: ${esc(secName(f.expanded))}</p>` : ''}
+      ${listed ? `<fieldset class="field"><legend>Dividendenquote</legend>${seg('fb_payout', c.payouts.map((p) => ({ id: p, label: `${int(p * 100)} %` })), l.payout, { disabled: !open })}</fieldset>
+        <fieldset class="field"><legend>Prognose für das nächste Quartal</legend>${seg('fb_guidance', c.guidance, l.guidance, { disabled: !open })}</fieldset>
+        <fieldset class="field"><legend>Kapitalmaßnahme</legend>${seg('fb_capital', c.capital, 'keine', { disabled: !open })}</fieldset>` : ''}
+      <div class="firm-diff" id="fbDiff" aria-live="polite">${open ? '<p class="muted small">Noch keine Änderung – „Unverändert beschließen“ bestätigt den bisherigen Kurs.</p>' : ''}</div>
+      <div class="row-actions"><button type="submit" class="btn" id="fbSubmit"${open ? '' : ' disabled'}>Unverändert beschließen</button></div>
     </form>
-    ${listed ? `<p class="small">Glaubwürdigkeit des Vorstands: <b>${esc(f.credibility.text)}</b>${f.credibility.misses ? ` (${int(f.credibility.misses)} verfehlte Prognose${f.credibility.misses === 1 ? '' : 'n'})` : ''}</p>` : ''}
-  </div></div>`;
+    ${listed ? `<p class="small">Glaubwürdigkeit des Vorstands: <b>${esc(f.credibility.text)}</b>${f.credibility.misses ? ` (${int(f.credibility.misses)} verfehlte Prognose${f.credibility.misses === 1 ? '' : 'n'})` : ''}</p>` : ''}`);
+}
+/** Vorher/Nachher der Vorstandssitzung (ohne Neuzeichnen) */
+function boardDiff() {
+  const form = $('#firmBoardForm');
+  const v = withCat(S.firmView), f = v?.firm;
+  if (!form || !f) return [];
+  const c = v.catalog ?? {}, l = f.levers;
+  const out = [];
+  const lbl = (k, id) => (k === 'payout' ? `${int(Number(id) * 100)} %` : c[k === 'expand' ? 'x' : k]?.find?.((x) => String(x.id) === String(id))?.label ?? id);
+  for (const [k, t] of [...BOARD_F, ['payout', 'Dividendenquote'], ['guidance', 'Prognose'], ['capital', 'Kapitalmaßnahme'], ['expand', 'Expansion']]) {
+    const x = form.elements[`fb_${k}`]?.value;
+    if (x == null || x === '') continue;
+    const before = k === 'capital' ? 'keine' : k === 'expand' ? '' : l[k];
+    if (String(x) !== String(before)) out.push({ k, t, from: k === 'capital' ? 'keine' : lbl(k, before), to: k === 'expand' ? ((v.sectors ?? S.firmCatalog?.sectors ?? []).find((s) => s.id === x)?.name ?? x) : lbl(k, x) });
+  }
+  const box = $('#fbDiff'), btn = $('#fbSubmit');
+  if (box) box.innerHTML = out.length ? `<p class="small"><b>Änderungen:</b></p><ul class="small firm-diff-l">${out.map((d) => `<li>${esc(d.t)}: <s>${esc(d.from || '–')}</s> → <b>${esc(d.to)}</b></li>`).join('')}</ul>` : '<p class="muted small">Noch keine Änderung – „Unverändert beschließen“ bestätigt den bisherigen Kurs.</p>';
+  if (btn && !btn.disabled) btn.textContent = out.length ? `${out.length} Änderung${out.length === 1 ? '' : 'en'} beschließen` : 'Unverändert beschließen';
+  return out;
 }
 
 function ipoHtml(f, v) {
-  if (f.status === 'ipo') return `<div class="card"><h2 class="card-h">Börsengang</h2><div class="body"><p>Die Zeichnung läuft: Preisspanne ${num(f.ipo?.lo)}–${num(f.ipo?.hi)} €, ${pct1(f.ipo?.float)} Streubesitz. Gründer und Mitgründer zeichnen nicht mit. Den Prospekt sehen alle unter „Termine → Börsengänge“.</p></div></div>`;
+  if (f.status === 'ipo') return card('firmIpo', 'Börsengang', `<div class="firm-ipo-live">${art('bell', { cls: 'firm-ipo-art', label: '' })}<p>Die Zeichnung läuft: Preisspanne ${num(f.ipo?.lo)}–${num(f.ipo?.hi)} €, ${pct1(f.ipo?.float)} Streubesitz. Gründer und Mitgründer zeichnen nicht mit. Den Prospekt sehen alle unter „Termine → Börsengänge“.</p></div>`, { cls: 'firm-ipo' });
   if (f.status !== 'startup') return '';
-  const why = f.ipoCheck ?? [];
-  return `<div class="card"><h2 class="card-h">Börsengang</h2><div class="body">
-    <p class="small">Voraussetzungen: ${int(v.rules.ipoMinQuarters)} Quartale mit Zahlen, mindestens ${num(v.rules.ipoMinRevenue, 0)} Mio. € Umsatz und Gewinn im letzten Quartal, Bonität besser als CCC. Der Erlös der neuen Aktien fließt in die Firmenkasse; ihr behaltet eure Anteile.</p>
-    ${why.length ? `<ul class="small firm-why">${why.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
+  const { steps, done, other } = ipoSteps(f, v);
+  const ready = done === steps.length && !other.length;
+  return card('firmIpo', `Börsengang <span class="muted small">${int(done)} von ${int(steps.length)} Voraussetzungen</span>`, `
+    <div class="firm-prog" role="progressbar" aria-valuemin="0" aria-valuemax="${steps.length}" aria-valuenow="${done}" aria-label="Voraussetzungen erfüllt"><i style="width:${Math.round((done / steps.length) * 100)}%"></i></div>
+    <ul class="firm-check plain">${steps.map(([t, ok, d]) => `<li class="${ok ? 'ok' : ''}">${icon(ok ? 'check-circle' : 'circle', { size: 15, label: ok ? 'erfüllt' : 'offen' })}<span>${esc(t)}</span><small class="muted">${esc(d)}</small></li>`).join('')}</ul>
+    ${other.map((w) => `<p class="note small">${esc(w)}</p>`).join('')}
+    ${help('Der Erlös der neuen Aktien fließt in die Firmenkasse; ihr behaltet eure Anteile. Der Prospekt nennt nur Zahlen aus dem Spiel. Die Preisspanne liegt etwas unter dem inneren Wert, damit die Zeichnung gelingt.')}
     ${f.isFounder ? `<form id="firmIpoForm" class="firm-form"><div class="row2">
       <div class="field"><label for="fiFloat">Streubesitz (neue Aktien)</label><select id="fiFloat">${[0.25, 0.3, 0.35, 0.4, 0.45, 0.5].map((x) => `<option value="${x}"${x === 0.3 ? ' selected' : ''}>${int(x * 100)} %</option>`).join('')}</select></div>
-      <div class="field"><label for="fiPayout">Dividendenquote danach</label><select id="fiPayout">${v.catalog.payouts.map((p) => `<option value="${p}">${int(p * 100)} %</option>`).join('')}</select></div></div>
-      <div class="row-actions"><button type="submit" class="btn"${why.length ? ' disabled' : ''}>Börsengang beantragen</button>
-      <button type="button" class="btn ghost" data-act="firmDissolve">Firma auflösen</button></div>
-      <p class="muted small">Der Prospekt nennt nur Zahlen aus dem Spiel. Innerer Wert heute: ${num(f.valuation?.fv)} € je Aktie – die Preisspanne liegt etwas darunter, damit die Zeichnung gelingt.</p></form>` : ''}
-  </div></div>`;
+      <div class="field"><label for="fiPayout">Dividendenquote danach</label><select id="fiPayout">${(v.catalog?.payouts ?? [0]).map((p) => `<option value="${p}">${int(p * 100)} %</option>`).join('')}</select></div></div>
+      <div class="row-actions"><button type="submit" class="btn${ready ? ' firm-ipo-go' : ''}"${ready ? '' : ' disabled'}>${icon('bell', { size: 16 })} Börsengang beantragen</button></div></form>` : ''}`, { cls: `firm-ipo${ready ? ' ready' : ''}` });
+}
+/** Schätzung zum Börsengang (Rückfrage): Spanne, Erlös, Bewertung, Anteil danach */
+function ipoEstimate(f, float) {
+  const fv = f.valuation?.fv ?? 0, sh = f.shares ?? 0;
+  const offered = Math.round((sh * float) / (1 - float));
+  const lo = fv * 0.88 * 0.92, hi = fv * 0.95 * 1.08;
+  const mine = f.mine?.shares ?? 0;
+  return { offered, lo, hi, procLo: offered * lo, procHi: offered * hi, vLo: (sh + offered) * lo, vHi: (sh + offered) * hi, minePct: sh + offered > 0 ? mine / (sh + offered) : 0 };
 }
 
 function dealHtml(f, v) {
   if (f.status !== 'listed') return '';
   const w = f.window;
-  return `<div class="card"><h2 class="card-h">Eigengeschäfte <span class="muted small">Directors' Dealings</span></h2><div class="body">
-    <p class="small">Als Gründer handelst du die eigene Aktie nie über das Orderbuch. Eigengeschäfte laufen über das Gründerregister: nach der Haltefrist, im Handelsfenster (${int(v.rules.windowDays)} Handelstage ab dem Tag nach den Quartalszahlen, nur vor der Vorstandssitzung), höchstens ${num(v.rules.dealMaxPct, 1)} % des Grundkapitals je Fenster, ${num(2, 0)} % Ab- bzw. Aufschlag auf den Kurs. Jedes Geschäft wird mit Name und Stückzahl veröffentlicht.</p>
+  return card('firmDeal', 'Eigengeschäfte <span class="muted small">Directors\' Dealings</span>', `
+    ${help(`Als Gründer handelst du die eigene Aktie nie über das Orderbuch. Eigengeschäfte laufen über das Gründerregister: nach der Haltefrist, im Handelsfenster (${int(v.rules.windowDays)} Handelstage ab dem Tag nach den Quartalszahlen, nur vor der Vorstandssitzung), höchstens ${num(v.rules.dealMaxPct, 1)} % des Grundkapitals je Fenster, 2 % Ab- bzw. Aufschlag auf den Kurs. Jedes Geschäft wird mit Name und Stückzahl veröffentlicht.`)}
     ${w.open ? `<form id="firmDealForm" class="inline-form"><label for="fdQty">Stück</label><input id="fdQty" type="number" min="1" max="${Math.max(1, w.max - w.used)}" step="1" value="${Math.min(1000, Math.max(1, w.max - w.used))}">
       <button type="submit" class="btn sell" data-side="sell">Verkaufen (${num(w.sellPx)} €)</button><button type="submit" class="btn buy" data-side="buy">Zukaufen (${num(w.buyPx)} €)</button></form>
-      <p class="muted small">In diesem Fenster noch ${int(Math.max(0, w.max - w.used))} Stück. Wert im Maßstab 1 : ${int(f.scale)}: 1.000 Aktien ≈ ${eur((1000 * w.sellPx) / f.scale, 0)}.</p>`
+      <p class="muted small">In diesem Fenster noch ${int(Math.max(0, w.max - w.used))} Stück. Im Maßstab 1 : ${int(f.scale)}: 1.000 Aktien ≈ ${dep((1000 * w.sellPx) / f.scale)}.</p>`
       : `<p class="note">${esc(w.why ?? 'Gerade geschlossen')}</p>`}
-    ${f.dd.length ? `<h3 class="small">Letzte Eigengeschäfte</h3><ul class="small firm-dd">${f.dd.map((d) => `<li>Tag ${int(d.day)}: ${esc(d.name)} (${esc(d.role)}) ${d.side === 'sell' ? 'verkauft' : 'kauft'} ${int(d.qty)} Aktien zu ${num(d.price)} €</li>`).join('')}</ul>` : ''}
-  </div></div>`;
+    ${f.dd.length ? `<details class="fi-more"><summary>Letzte Eigengeschäfte (${int(f.dd.length)})</summary><ul class="small firm-dd">${f.dd.map((d) => `<li>${esc(dayLbl(d.day, { year: false }))}: ${esc(d.name)} (${esc(d.role)}) ${d.side === 'sell' ? 'verkauft' : 'kauft'} ${int(d.qty)} Aktien zu ${num(d.price)} €</li>`).join('')}</ul></details>` : ''}`);
 }
 
-function historyHtml(f) {
-  if (!f.decisions.length) return '';
-  return `<div class="card"><h2 class="card-h">Beschlüsse &amp; Verlauf</h2><div class="body"><ul class="small firm-dec">${f.decisions.map((d) => `<li><span class="muted">Tag ${int(d.day)}</span> ${esc(d.text)}</li>`).join('')}</ul></div></div>`;
-}
-
-// ================================================================ Schritt B: Vorstand und Aufsicht nach dem Börsengang
-/** Ad-hoc-Meldungen: nur Bausteine; dazu vertrauliche Insiderinformationen und die Hochrechnung des Quartals */
+/** Ad-hoc-Meldungen: nur Bausteine, ohne Vorauswahl; Warnung, wenn die Größe nicht zur Hochrechnung passt */
 function adhocHtml(f, v) {
   if (f.status !== 'listed' || !f.gov) return '';
   const g = f.gov, c = v.catalog;
-  const ins = g.inside.length ? `<div class="firm-box"><p class="small"><b>Vertraulich – Insiderinformation:</b></p><ul class="small firm-dd">${g.inside.map((i) => `<li>${esc(i.text)} (etwa ${sgn(i.x, 0)} auf das Quartalsergebnis). Vorschlag: „${esc(c.adhoc.find((a) => a.id === i.adhoc)?.label ?? i.adhoc)}“, ${esc(c.adhocSize.find((z) => z.id === i.size)?.label ?? i.size)}.</li>`).join('')}</ul><p class="muted small">Bis zur Veröffentlichung sind Eigengeschäfte gesperrt.</p></div>` : '';
-  const proj = g.proj ? `<div class="firm-box"><p class="small"><b>Vertraulich – Hochrechnung:</b> Das Quartal steht fest, Ergebnis etwa ${sgn(g.proj.rel)} gegenüber der Erwartung ohne eure Prognose und Meldungen.${g.proj.duty ? ' <b>Pflicht zur Gewinnwarnung</b> vor den Zahlen – sonst meldet sich die Börsenaufsicht.' : ''}</p></div>` : '';
-  const list = f.adhoc.length ? `<ul class="small firm-dec">${f.adhoc.map((a) => `<li><span class="muted">Tag ${int(a.day)}</span> ${esc(a.label)} (${esc(a.sizeLabel)}) – <span class="${ADHOC_ST[a.status]?.[1] ?? ''}">${esc(ADHOC_ST[a.status]?.[0] ?? a.status)}</span>${a.rel != null ? ` <span class="muted">(Zahlen ${sgn(a.rel)})</span>` : ''}</li>`).join('')}</ul>` : '';
-  return `<div class="card"><h2 class="card-h">Ad-hoc-Meldung <span class="muted small">kursrelevante Nachricht</span></h2><div class="body">
-    <p class="small">Meldungen bestehen nur aus festen Bausteinen. Sie verschieben die Erwartung der Analysten – so weit der Markt dem Vorstand vertraut. Die nächsten Quartalszahlen müssen sie decken; sonst sinkt die Glaubwürdigkeit, und die Börsenaufsicht verhängt auf passende Eigengeschäfte ein Bußgeld.</p>
+  const ins = g.inside.length ? `<div class="firm-box"><p class="small"><b>Vertraulich – Insiderinformation:</b></p><ul class="small firm-dd">${g.inside.map((i) => `<li>${esc(i.text)} (etwa ${sPct(i.x, 0)} auf das Quartalsergebnis). Passender Baustein: „${esc(c.adhoc.find((a) => a.id === i.adhoc)?.label ?? i.adhoc)}“, ${esc(c.adhocSize.find((z) => z.id === i.size)?.label ?? i.size)}.</li>`).join('')}</ul><p class="muted small">Bis zur Veröffentlichung sind Eigengeschäfte gesperrt.</p></div>` : '';
+  const proj = g.proj ? `<div class="firm-box"><p class="small"><b>Vertraulich – Hochrechnung:</b> Das Quartal steht fest, Ergebnis etwa ${sPct(g.proj.rel)} gegenüber der Erwartung ohne eure Prognose und Meldungen.${g.proj.duty ? ' <b>Pflicht zur Gewinnwarnung</b> vor den Zahlen – sonst meldet sich die Börsenaufsicht.' : ''}</p></div>` : '';
+  const list = f.adhoc.length ? `<details class="fi-more"><summary>Bisherige Meldungen (${int(f.adhoc.length)})</summary><ul class="small firm-dec">${f.adhoc.map((a) => `<li><span class="muted">${esc(dayLbl(a.day, { year: false }))}</span> ${esc(a.label)} (${esc(a.sizeLabel)}) – <span class="${ADHOC_ST[a.status]?.[1] ?? ''}">${esc(ADHOC_ST[a.status]?.[0] ?? a.status)}</span>${a.rel != null ? ` <span class="muted">(Zahlen ${sPct(a.rel)})</span>` : ''}</li>`).join('')}</ul></details>` : '';
+  const none = '<option value="" selected disabled>bitte wählen</option>';
+  return card('firmAdhoc', `Ad-hoc-Meldung ${g.inside.length || g.proj?.duty ? '<span class="badge-s halt">Pflicht prüfen</span>' : '<span class="muted small">kursrelevante Nachricht</span>'}`, `
+    ${help('Meldungen bestehen nur aus festen Bausteinen. Sie verschieben die Erwartung der Analysten – so weit der Markt dem Vorstand vertraut. Die nächsten Quartalszahlen müssen sie decken; sonst sinkt die Glaubwürdigkeit, und die Börsenaufsicht verhängt auf passende Eigengeschäfte ein Bußgeld.')}
     ${ins}${proj}
     ${f.isFounder ? `<form id="firmAdhocForm" class="firm-form"><div class="row2">
-      <div class="field"><label for="faKind">Baustein</label><select id="faKind">${opts(c.adhoc, g.inside[0]?.adhoc ?? (g.proj?.duty ? 'warnung' : 'grossauftrag'))}</select></div>
-      <div class="field"><label for="faSize">Auswirkung auf das Quartalsergebnis</label><select id="faSize">${opts(c.adhocSize, g.inside[0]?.size ?? 'leicht')}</select></div></div>
+      <div class="field"><label for="faKind">Baustein</label><select id="faKind" required>${none}${opts(c.adhoc, null)}</select></div>
+      <div class="field"><label for="faSize">Auswirkung auf das Quartalsergebnis</label><select id="faSize" required>${none}${opts(c.adhocSize, null)}</select></div></div>
+      <p class="small firm-adhoc-warn" id="faWarn" aria-live="polite"></p>
       <div class="row-actions"><button type="submit" class="btn"${g.adhocLeft ? '' : ' disabled'}>Veröffentlichen</button><span class="muted small">noch ${int(g.adhocLeft)} in diesem Quartal</span></div></form>` : '<p class="muted small">Meldungen veröffentlicht der Gründer (Vorstand).</p>'}
-    ${list}
-  </div></div>`;
+    ${list}`);
+}
+/** Passt die gewählte Meldung zur Hochrechnung? (Text oder leer) */
+function adhocCheck() {
+  const f = S.firmView?.firm, g = f?.gov;
+  const kind = $('#faKind')?.value, size = $('#faSize')?.value;
+  const box = $('#faWarn');
+  if (!box || !g) return;
+  const c = withCat(S.firmView).catalog;
+  if (!c?.adhoc) return;
+  const k = c.adhoc.find((x) => x.id === kind), z = c.adhocSize.find((x) => x.id === size);
+  let t = '';
+  if (k && z && g.proj) {
+    const rel = g.proj.rel;
+    const sign = Number(k.sign ?? (/warn|runter|verlust/.test(kind) ? -1 : 1));
+    const lo = Number(z.lo ?? { leicht: 0.03, deutlich: 0.075, stark: 0.15 }[size] ?? 0);
+    if (sign * rel < lo * 0.8) t = `Achtung: Die Hochrechnung (${sPct(rel)}) deckt „${k.label}, ${z.label}“ nicht – die Zahlen müssten die Meldung bestätigen.`;
+  } else if (k && z && !g.proj && !g.inside.length) t = 'Ohne Insiderinformation oder Hochrechnung ist die Meldung eine Prognose – die nächsten Zahlen müssen sie decken.';
+  box.textContent = t;
+  box.classList.toggle('warn', !!t);
 }
 
-/** Hauptversammlung: Anträge des Vorstands */
+/** Hauptversammlung: Termin mit Vorlauf, Anträge des Vorstands */
 function agmHtml(f, v) {
   if (f.status !== 'listed' || !f.gov) return '';
   const g = f.gov, c = v.catalog, plan = g.agmPlan ?? {};
-  const sel = (id, list, cur, fmtx) => `<select id="${id}"${f.isFounder && !g.agmOpen ? '' : ' disabled'}><option value="0">kein Antrag</option>${list.map((x) => `<option value="${x}"${x === cur ? ' selected' : ''}>${esc(fmtx(x))}</option>`).join('')}</select>`;
-  const last = f.lastAgm ? `<p class="small">Letzte Hauptversammlung (Tag ${int(f.lastAgm.day)}): ${f.lastAgm.results.map((r) => `${esc(r.title)} <span class="${r.ok ? 'up' : 'down'}">${r.ok ? 'angenommen' : 'abgelehnt'}</span> (${num(r.share, 1)} %)`).join(' · ')}</p>` : '';
-  return `<div class="card"><h2 class="card-h">Hauptversammlung <span class="muted small">einmal je Saison</span></h2><div class="body">
-    <p class="small">Die Gründergruppe stimmt mit ihren Anteilen, Mitspieler mit Aktien im Depot und die Fonds stimmen mit. Bei Vergütung und Entlastung stimmt der Gründer nicht mit. Unter 50 % kann der Vorstand verlieren – eine verweigerte Entlastung kostet Glaubwürdigkeit.</p>
-    ${g.agmOpen ? `<p class="note">Die Hauptversammlung läuft: ${g.agmOpen.items.map((i) => esc(i.title)).join(', ')}. Abstimmen unter „Termine → Hauptversammlungen“.</p>` : ''}
+  const cal = (f.info?.cal ?? []).find((x) => x.kind === 'agm');
+  const locked = !f.isFounder || !!g.agmOpen;
+  const sel = (id, list, cur, fmtx) => `<select id="${id}"${locked ? ' disabled' : ''}><option value="0">kein Antrag</option>${list.map((x) => `<option value="${x}"${x === cur ? ' selected' : ''}>${esc(fmtx(x))}</option>`).join('')}</select>`;
+  const last = f.lastAgm ? `<p class="small">Letzte Hauptversammlung (${esc(dayLbl(f.lastAgm.day, { year: false }))}): ${f.lastAgm.results.map((r) => `${esc(r.title)} <span class="${r.ok ? 'up' : 'down'}">${r.ok ? 'angenommen' : 'abgelehnt'}</span> (${num(r.share, 1)} %)`).join(' · ')}</p>` : '';
+  const when = g.agmOpen ? `<p class="note">Die Hauptversammlung läuft: ${g.agmOpen.items.map((i) => esc(i.title)).join(', ')}. Abstimmen unter „Termine → Hauptversammlungen“.</p>`
+    : g.agmHeld ? '<p class="small muted">In dieser Saison hat die Hauptversammlung schon getagt – neue Anträge gelten für die nächste Saison.</p>'
+      : cal ? `<p class="small"><b>Angesetzt: ${esc(dayLbl(cal.day, { wd: true, year: false }))}</b> (${inDays(cal.in)}). Bis dahin kann der Vorstand Anträge stellen; mit „Jetzt einberufen“ findet sie früher statt.</p>`
+        : '<p class="small muted">Den Termin setzt die Börse rechtzeitig an – frühestens ein Quartal nach der Erstnotiz, mit Vorlauf.</p>';
+  return card('firmAgm', 'Hauptversammlung <span class="muted small">einmal je Saison</span>', `
+    ${when}
     ${!g.agmEnabled ? '<p class="note">Hauptversammlungen sind derzeit abgeschaltet.</p>' : ''}
-    <form id="firmAgmForm" class="firm-form">
+    ${help('Die Gründergruppe stimmt mit ihren Anteilen, Mitspieler mit Aktien im Depot und die Fonds stimmen mit. Bei Vergütung und Entlastung stimmt der Gründer nicht mit. Unter 50 % kann der Vorstand verlieren – eine verweigerte Entlastung kostet Glaubwürdigkeit. Die Vergütung kommt aus der Firmenkasse in dein Depot und wird veröffentlicht. Entlastung des Vorstands steht immer auf der Tagesordnung.')}
+    <form id="firmAgmForm" class="firm-form" data-draft>
       <div class="row2"><div class="field"><label for="fgDiv">Sonderdividende</label>${sel('fgDiv', c.agmDiv, plan.dividend, (x) => `${int(x * 100)} % des Kurses`)}</div>
         <div class="field"><label for="fgCap">Kapitalerhöhung</label>${sel('fgCap', c.agmCap, plan.capital, (x) => `${int(x * 100)} % neue Aktien`)}</div></div>
       <div class="row2"><div class="field"><label for="fgSplit">Aktiensplit</label>${sel('fgSplit', c.agmSplits, plan.split, (x) => `${x}:1`)}</div>
-        <div class="field"><label for="fgPay">Vergütung des Vorstands (€, höchstens ${eur(g.payCap, 0)})</label><input id="fgPay" type="number" min="0" max="${int(g.payCap)}" step="50" value="${int(plan.pay ?? 0)}"${f.isFounder && !g.agmOpen ? '' : ' disabled'}></div></div>
-      <p class="muted small">Die Vergütung kommt aus der Firmenkasse in dein Depot und wird veröffentlicht. Entlastung des Vorstands steht immer auf der Tagesordnung.</p>
-      ${f.isFounder ? `<div class="row-actions"><button type="submit" class="btn ghost" data-convene="0"${g.agmOpen ? ' disabled' : ''}>Anträge speichern</button><button type="submit" class="btn" data-convene="1"${g.agmOpen || g.agmHeld || !g.agmEnabled ? ' disabled' : ''}>Jetzt einberufen</button>${g.agmHeld ? '<span class="muted small">In dieser Saison schon getagt</span>' : ''}</div>` : ''}
-    </form>${last}
-  </div></div>`;
+        <div class="field"><label for="fgPay">Vergütung des Vorstands (Depot-€, höchstens ${int(g.payCap)})</label><input id="fgPay" type="number" min="0" max="${int(g.payCap)}" step="50" value="${int(plan.pay ?? 0)}"${locked ? ' disabled' : ''}><small class="muted">aus der Firmenkasse: ${mio((plan.pay ?? 0) * f.scale)} je ${int(plan.pay ?? 0)} Depot-€</small></div></div>
+      ${f.isFounder ? `<div class="row-actions"><button type="submit" class="btn ghost" data-convene="0"${g.agmOpen ? ' disabled' : ''}>Anträge speichern</button><button type="submit" class="btn" data-convene="1"${g.agmOpen || g.agmHeld || !g.agmEnabled ? ' disabled' : ''}>Jetzt einberufen</button></div>` : ''}
+    </form>${last}`);
 }
 
 /** Übernahmeangebot oder Fusion für die eigene Firma */
 function offerHtml(f) {
   const o = f.gov?.offer;
   if (!o) return '';
-  const what = o.kind === 'fusion' ? `Fusion: ${esc(o.bidder)} will die ${esc(f.name)} per Aktientausch übernehmen (${num(o.ratio, 3)} Aktien je Aktie, Aufschlag ${sgn(o.premium ?? 0, 0)}). Die Hauptversammlung entscheidet am Handelstag ${int(o.voteDay ?? 0)}; die Gründergruppe stimmt nach der Empfehlung des Vorstands.`
-    : `Übernahmeangebot: ${esc(o.bidder)} bietet ${num(o.price)} € je Aktie (Aufschlag ${sgn(o.premium ?? 0, 0)}), Annahmefrist bis Handelstag ${int(o.endDay ?? 0)}. Ohne eure Anteile kommt das Angebot nur zustande, wenn ihr weniger als die Hälfte haltet. Wer nicht andient, wird bei Erfolg mit 97 % des Angebotspreises abgefunden.`;
-  return `<div class="card firm-offer"><h2 class="card-h">${o.kind === 'fusion' ? 'Fusion angekündigt' : 'Übernahmeangebot'}</h2><div class="body">
+  const what = o.kind === 'fusion' ? `Fusion: ${esc(o.bidder)} will die ${esc(f.name)} per Aktientausch übernehmen (${num(o.ratio, 3)} Aktien je Aktie, Aufschlag ${sPct(o.premium ?? 0, 0)}). Die Hauptversammlung entscheidet am Handelstag ${int(o.voteDay ?? 0)}; die Gründergruppe stimmt nach der Empfehlung des Vorstands.`
+    : `Übernahmeangebot: ${esc(o.bidder)} bietet ${num(o.price)} € je Aktie (Aufschlag ${sPct(o.premium ?? 0, 0)}), Annahmefrist bis Handelstag ${int(o.endDay ?? 0)}. Ohne eure Anteile kommt das Angebot nur zustande, wenn ihr weniger als die Hälfte haltet. Wer nicht andient, wird bei Erfolg mit 97 % des Angebotspreises abgefunden.`;
+  return card('firmOffer', o.kind === 'fusion' ? 'Fusion angekündigt' : 'Übernahmeangebot', `
     <p>${what}</p>
     ${o.rec ? `<p class="small">Empfehlung des Vorstands: <b>${o.rec === 'annehmen' ? 'annehmen' : 'ablehnen'}</b></p>` : ''}
     <div class="row-actions">
       ${f.isFounder && !o.rec ? '<button type="button" class="btn buy" data-act="firmRec" data-rec="annehmen">Annahme empfehlen</button><button type="button" class="btn sell" data-act="firmRec" data-rec="ablehnen">Ablehnung empfehlen</button>' : ''}
       ${o.kind !== 'fusion' ? `<button type="button" class="btn${o.tendered ? ' ghost' : ''}" data-act="firmTender" data-on="${o.tendered ? '0' : '1'}">${o.tendered ? 'Andienung zurückziehen' : 'Meine Anteile andienen'}</button>` : ''}
     </div>
-    ${o.kind !== 'fusion' && o.p != null ? `<p class="muted small">Erfolgsaussicht nach heutigem Stand: ${int(Math.round((o.p ?? 0) * 100))} %.</p>` : ''}
-  </div></div>`;
+    ${o.kind !== 'fusion' && o.p != null ? `<p class="muted small">Erfolgsaussicht nach heutigem Stand: ${int(Math.round((o.p ?? 0) * 100))} %.</p>` : ''}`, { cls: 'firm-offer' });
 }
 
 /** Lobbyarbeit (Gründer): Vorlagen, die die Branche betreffen */
 function lobbyHtml(f) {
   if (!f.isFounder || !(f.status === 'startup' || f.status === 'listed')) return '';
-  const bills = f.lobbyBills ?? [];
-  const mine = f.lobby ?? [];
-  return `<div class="card"><h2 class="card-h">Lobbyarbeit <span class="muted small">Lobbyregister des Parlaments</span></h2><div class="body">
-    <p class="small">Werben für oder gegen ein Gesetz, das eure Branche betrifft: Kostet 0,4 % des Eigenkapitals aus der Firmenkasse und Ansehen, steht öffentlich im Lobbyregister und kann einen Skandal auslösen. Wirkung nur für eure Firma und gedeckelt – an der Abstimmung ändert sie nichts.</p>
-    ${bills.length ? `<ul class="small firm-dec">${bills.map((b) => `<li><b>${esc(b.title)}</b> <span class="${b.eff > 0 ? 'up' : 'down'}">(${sgn(b.eff)} für die Branche)</span>${b.mine ? ` – eingetragen: ${b.mine > 0 ? 'dafür' : 'dagegen'}` : ` <button type="button" class="btn small ghost" data-act="firmLobby" data-id="${esc(b.id)}" data-dir="${b.eff > 0 ? 1 : -1}">${b.eff > 0 ? 'Dafür werben' : 'Ausnahme erwirken'}</button>`}</li>`).join('')}</ul>` : '<p class="muted small">Im Parlament liegt gerade keine Vorlage, die eure Branche betrifft.</p>'}
+  const bills = f.lobbyBills ?? [], mine = f.lobby ?? [];
+  const cost = f.gov?.lobbyCost;
+  return card('firmLobby', 'Lobbyarbeit <span class="muted small">Lobbyregister des Parlaments</span>', `
+    ${help(`Werben für oder gegen ein Gesetz, das eure Branche betrifft: Kostet 0,4 % des Eigenkapitals aus der Firmenkasse${cost ? ` (derzeit ${mio(cost)})` : ''} und Ansehen, steht öffentlich im Lobbyregister und kann einen Skandal auslösen. Wirkung nur für eure Firma und gedeckelt – an der Abstimmung ändert sie nichts.`)}
+    ${bills.length ? `<ul class="small firm-dec">${bills.map((b) => `<li><b>${esc(b.title)}</b> <span class="${b.eff > 0 ? 'up' : 'down'}">(${sPct(b.eff)} für die Branche)</span>${b.mine ? ` – eingetragen: ${b.mine > 0 ? 'dafür' : 'dagegen'}` : ` <button type="button" class="btn small ghost" data-act="firmLobby" data-id="${esc(b.id)}" data-dir="${b.eff > 0 ? 1 : -1}">${b.eff > 0 ? 'Dafür werben' : 'Ausnahme erwirken'}</button>`}</li>`).join('')}</ul>` : '<p class="muted small">Im Parlament liegt gerade keine Vorlage, die eure Branche betrifft.</p>'}
     ${mine.length ? `<p class="small">Bisherige Einträge: ${mine.map((l) => `${esc(l.title)} (${l.dir > 0 ? 'dafür' : 'dagegen'})`).join(' · ')}</p>` : ''}
-    <p class="muted small">Ansehen: ${int(f.reputation ?? 60)} von 100${f.scandals ? ` · ${int(f.scandals)} Skandal${f.scandals === 1 ? '' : 'e'}` : ''}</p>
-  </div></div>`;
-}
-
-/** Rückzug von der Börse (Gründer) */
-function withdrawHtml(f) {
-  const w = f.gov?.withdraw;
-  if (!f.isFounder || f.status !== 'listed' || !w) return '';
-  return `<div class="card"><h2 class="card-h">Rückzug von der Börse</h2><div class="body">
-    <p class="small">Der Streubesitz wird mit ${num(w.px)} € je Aktie abgefunden (10 % über dem Kurs). Den Aufschlag (${eur(w.prem, 0)}) und 5 % Verfahrenskosten trägt die Gründergruppe; euch bleiben etwa ${eur(w.net, 0)} (alle Gründer zusammen). Nur im Handelsfenster und wenn keine Ad-hoc-Meldung offen ist.</p>
-    ${w.why ? `<p class="note">${esc(w.why)}</p>` : ''}
-    <div class="row-actions"><button type="button" class="btn sell" data-act="firmWithdraw"${w.why ? ' disabled' : ''}>Rückzug beantragen</button></div>
-  </div></div>`;
+    <p class="muted small">Ansehen: ${int(f.reputation ?? 60)} von 100${f.scandals ? ` · ${int(f.scandals)} Skandal${f.scandals === 1 ? '' : 'e'}` : ''}</p>`);
 }
 
 /** Öffentliche Angaben: Analysten, Rang, Hinweise der Aufsicht */
 function publicGovHtml(f) {
   if (f.status !== 'listed') return '';
   const cov = f.coverage;
-  const ana = cov?.list?.length ? `<table><thead><tr><th>Haus</th><th>Urteil</th><th class="num">Kursziel</th><th class="num">Potenzial</th></tr></thead><tbody>${cov.list.map((a) => `<tr><td>${a.kind === 'rivale' ? player(a.by) : esc(a.by)}</td><td class="${a.rating === 'Kaufen' ? 'up' : a.rating === 'Verkaufen' ? 'down' : ''}">${esc(a.rating)}</td><td class="num">${num(a.target)} €</td><td class="num">${sgn(a.up, 0)}</td></tr>`).join('')}</tbody></table>` : '';
-  const why = cov?.list?.length ? (cov.why?.length ? `<p class="muted small">Begründung der Analysten: ${esc(cov.why.join(', '))}</p>` : '') : '<p class="muted small">Die Analysten melden sich nach den nächsten Quartalszahlen.</p>';
-  const notes = f.notices?.length ? `<h3 class="small">Hinweise der Börsenaufsicht</h3><ul class="small firm-dec">${f.notices.map((n) => `<li><span class="muted">Tag ${int(n.day)}</span> <span class="down">${esc(n.text)}</span>${n.fine ? ` (Bußgeld ${eur(n.fine, 0)})` : ''}</li>`).join('')}</ul>` : '';
-  return `<div class="card"><h2 class="card-h">Analysten &amp; Ansehen</h2>${ana ? `<div class="body flush scroll-x">${ana}</div>` : ''}<div class="body">${why}
+  const ana = cov?.list?.length ? `<div class="scroll-x"><table class="firm-t"><thead><tr><th>Haus</th><th>Urteil</th><th class="num">Kursziel</th><th class="num">Potenzial</th></tr></thead><tbody>${cov.list.map((a) => `<tr><td data-l="Haus">${a.kind === 'rivale' ? player(a.by) : esc(a.by)}</td><td data-l="Urteil" class="${a.rating === 'Kaufen' ? 'up' : a.rating === 'Verkaufen' ? 'down' : ''}">${esc(a.rating)}</td><td data-l="Kursziel" class="num">${num(a.target)} €</td><td data-l="Potenzial" class="num">${sPct(a.up, 0)}</td></tr>`).join('')}</tbody></table></div>` : '';
+  const why = cov?.list?.length ? (cov.why?.length ? `<p class="muted small">Begründung der Analysten: ${esc(cov.why.join(', '))}</p>` : '') : emptyArt('chart', 'Die Analysten melden sich nach den nächsten Quartalszahlen.', { size: 'sm' });
+  const notes = f.notices?.length ? `<h3 class="small">Hinweise der Börsenaufsicht</h3><ul class="small firm-dec">${f.notices.map((x) => `<li><span class="muted">${esc(dayLbl(x.day, { year: false }))}</span> <span class="down">${esc(x.text)}</span>${x.fine ? ` (Bußgeld ${mio(x.fine)})` : ''}</li>`).join('')}</ul>` : '';
+  return card('firmAnalysts', 'Analysten &amp; Ansehen', `${ana}${why}
     <div class="kpis"><div><small>Unternehmer-Rangliste</small><b>${f.rank ? `Platz ${int(f.rank.rank)} von ${int(f.rank.of)}` : '–'}</b><small>${f.rank ? `${int(f.rank.score)} Punkte` : ''}</small></div>
-      <div><small>Wertsteigerung seit Börsengang</small><b>${sgn(f.tsr ?? 0)}</b><small>mit Dividenden</small></div>
+      <div><small>Wertsteigerung seit Börsengang</small><b>${sPct(f.tsr ?? 0)}</b><small>mit Dividenden</small></div>
       <div><small>Ansehen</small><b>${int(f.reputation ?? 60)}</b><small>von 100</small></div>
       <div><small>Glaubwürdigkeit</small><b>${esc(f.credibility?.text?.split(' – ')[0] ?? '–')}</b></div></div>
-    ${notes}</div></div>`;
+    ${notes}
+    <button type="button" class="btn ghost small" data-act="view" data-view="fortschritt" data-tab="firmen">${icon('trophy', { size: 15 })} Zur Unternehmer-Rangliste</button>`);
 }
 
-/** Unternehmer der Saison: Rangliste der notierten Spielerfirmen und Ruhmeshalle */
-function rankingHtml() {
-  const r = S.firmRanking;
-  if (!r || (!r.rows.length && !r.fame.length)) return '';
-  const rows = r.rows.slice(0, 10);
-  return `<div class="card"><h2 class="card-h">Unternehmer der Saison <span class="muted small">nach Punkten</span></h2>
-    ${rows.length ? `<div class="body flush scroll-x"><table><thead><tr><th class="num">#</th><th>Firma</th><th>Gründer</th><th class="num">Wert</th><th class="num">Dividenden</th><th>Rating</th><th class="num">Punkte</th></tr></thead><tbody>
-      ${rows.map((x) => `<tr><td class="num">${int(x.rank)}</td><td><button type="button" class="sym-btn has-logo" data-act="sym" data-sym="${esc(x.symbol)}">${logo(x.symbol, { size: 20, name: x.name })}<b>${esc(x.name)}</b></button></td><td>${player(x.founder)}${x.rival ? ' <span class="badge-s">Rivale</span>' : ''}</td><td class="num">${sgn(x.tsr, 0)}</td><td class="num">${int(x.dividends)}</td><td>${esc(x.rating ?? '–')}</td><td class="num"><b>${int(x.score)}</b></td></tr>`).join('')}
-    </tbody></table></div><div class="body"><p class="muted small">Punkte aus Wertsteigerung je Aktie seit dem Börsengang (mit Dividenden), Zahl der Ausschüttungen, Rating und Meilensteinen (höchstens 25). Zum Saisonende kommen die drei Besten in die Ruhmeshalle.</p></div>` : '<div class="body"><p class="muted small">Noch keine Spielerfirma an der Börse.</p></div>'}
-    ${r.fame.length ? `<div class="body"><h3 class="small">Ruhmeshalle</h3><ul class="small firm-dec">${r.fame.map((e) => `<li><b>Saison ${int(e.season)}:</b> ${e.top.map((t) => `${int(t.rank)}. ${esc(t.founder)} (${esc(t.name)}, ${int(t.score)} Punkte)`).join(' · ')}</li>`).join('')}</ul></div>` : ''}
-  </div>`;
+/** Steckbrief: Beschreibung, Logo, Porträt, Inhaber */
+function profileHtml(f) {
+  const listed = f.status === 'listed';
+  const canEdit = f.isFounder && f.status !== 'ipo' && f.status !== 'closed' && !f.ended;
+  return card('firmProfile', 'Steckbrief &amp; Inhaber', `
+    <div class="firm-title">${listed ? logo(f.symbol, { size: 48, name: f.name }) : markTile(f.symbol, f.name, { mark: f.mark, sector: f.sector }, 48)}
+      <div><p class="muted small">${esc(f.sectorName)} · Sitz ${esc(f.hq)} · gegründet ${esc(dayLbl(f.foundedDay, { year: false }))} · <span class="badge-s founder-badge">Gründer: ${esc(f.founder)}</span></p>
+      <p>${esc(f.desc)}${canEdit ? ' <button type="button" class="btn ghost small" data-act="firmDescEdit">Beschreibung ändern</button>' : ''}</p>
+      ${f.isFounder ? `<form id="firmDescForm" class="firm-form" data-draft${descOpen ? '' : ' hidden'}><div class="field"><label for="fdDesc">Kurzbeschreibung (20–240 Zeichen, ohne Kennzahlen – die setzt das Spiel)</label><textarea id="fdDesc" rows="2" maxlength="240">${esc(f.desc)}</textarea></div>
+        <div class="row-actions"><button type="submit" class="btn buy small">Speichern</button><button type="button" class="btn ghost small" data-act="firmDescCancel">Verwerfen</button></div></form>` : ''}
+      ${firmLogoCtlHtml(f)}
+      ${listed ? `<button type="button" class="btn small" data-act="sym" data-sym="${esc(f.symbol)}">Zur Aktie ${esc(f.symbol)}</button> <button type="button" class="btn ghost small" data-prt="${esc(f.symbol)}">Firmenporträt</button>` : ''}</div></div>
+    <div class="scroll-x"><table class="firm-t"><thead><tr><th>Name</th><th>Rolle</th><th class="num">Aktien</th><th class="num">Anteil</th><th class="num">Wert</th></tr></thead><tbody>
+      ${f.holders.map((h) => `<tr${h.me ? ' class="me"' : ''}><td data-l="Name">${player(h.name)}</td><td data-l="Rolle">${esc(h.role)}</td><td data-l="Aktien" class="num">${int(h.shares)}</td><td data-l="Anteil" class="num">${pct1(h.pct)}</td><td data-l="Wert" class="num">${dep(h.value)}</td></tr>`).join('')}
+    </tbody></table></div>
+    ${f.isFounder && f.status === 'startup' ? `<form class="inline-form" id="firmInviteForm"><label class="sr" for="fiName">Mitgründer einladen</label><input id="fiName" placeholder="Freund oder Clan-Mitglied einladen" autocomplete="off" minlength="3" maxlength="20"><button type="submit" class="btn">Einladen</button></form>
+      ${f.invites.length ? `<p class="small muted">Offene Einladungen: ${f.invites.map((i) => esc(i.name)).join(', ')}</p>` : ''}<p class="muted small">Mitgründer steigen vor dem Börsengang zum Buchwert je Aktie ein und unterliegen denselben Insiderregeln.</p>` : ''}
+    <p class="muted small">Maßstab 1 : ${int(f.scale)} – Beteiligungswert = deine Aktien × ${listed ? 'Kurs (ohne Prognose-Aufschlag)' : 'Buchwert je Aktie'} ÷ ${int(f.scale)}.${listed ? ` Haltefrist bis ${esc(dayLbl(f.listedInfo.lockUntil, { year: false }))}.` : ''}</p>`);
+}
+
+/** Gefahrenzone: Auflösen (Startup) bzw. Rückzug von der Börse – getrennt von allem anderen */
+function dangerHtml(f) {
+  if (!f.isFounder || f.ended) return '';
+  const w = f.gov?.withdraw;
+  if (f.status === 'startup') {
+    const back = (f.mine?.value ?? 0) * 0.95;
+    return card('firmDanger', 'Gefahrenzone', `<p class="small">Firma auflösen: Alle Inhaber erhalten den Buchwert ihrer Anteile abzüglich 5 % Abwicklungskosten (für dich etwa ${dep(back)}). Kürzel und Logo werden frei. Das lässt sich nicht rückgängig machen.</p>
+      <div class="row-actions"><button type="button" class="btn sell" data-act="firmDissolve">Firma auflösen …</button></div>`, { cls: 'firm-danger' });
+  }
+  if (f.status === 'listed' && w) {
+    return card('firmDanger', 'Gefahrenzone', `<p class="small">Rückzug von der Börse: Der Streubesitz wird mit ${num(w.px)} € je Aktie abgefunden (10 % über dem Kurs). Den Aufschlag und 5 % Verfahrenskosten trägt die Gründergruppe; euch bleiben etwa ${dep(w.net)} (alle Gründer zusammen). Nur im Handelsfenster und wenn keine Ad-hoc-Meldung offen ist.</p>
+      ${w.why ? `<p class="note small">${esc(w.why)}</p>` : ''}
+      <div class="row-actions"><button type="button" class="btn sell" data-act="firmWithdraw"${w.why ? ' disabled' : ''}>Rückzug beantragen …</button></div>`, { cls: 'firm-danger' });
+  }
+  return '';
+}
+
+function vorstandHtml(f, v) {
+  const listed = f.status === 'listed';
+  return `${offerHtml(f)}
+    <div class="grid2">${boardHtml(f, v)}${ipoHtml(f, v)}${listed ? adhocHtml(f, v) : ''}${listed ? agmHtml(f, v) : ''}${dealHtml(f, v)}${lobbyHtml(f)}</div>
+    ${publicGovHtml(f)}
+    ${profileHtml(f)}
+    ${dangerHtml(f)}`;
+}
+
+// ================================================================ Geld und Berichte
+function cashHtml(f) {
+  const c = f.info?.cash, b = f.balance;
+  if (!b) return '';
+  const last = (f.info?.bridge ?? [])[0];
+  const lev = b.lev;
+  return `${card('firmCash', 'Kasse &amp; Bilanz', `<div class="kpis"><div><small>Kasse</small><b>${mio(b.cash)}</b>${c?.since != null ? trend(c.now, c.since) : ''}</div>
+      <div><small>Eigenkapital</small><b>${mio(b.equity)}</b></div><div><small>Schulden</small><b>${mio(b.debt)}</b></div>
+      <div><small>${(b.netDebt ?? 0) < 0 ? 'Nettokasse' : 'Nettoschulden'}</small><b>${mio(Math.abs(b.netDebt ?? 0))}</b>${lev != null && (b.netDebt ?? 0) > 0 ? `<small class="muted">${nm(lev, 1)} × EBITDA</small>` : ''}</div></div>
+    ${c?.rows?.length ? `<h3 class="small">Seit dem letzten Bericht</h3><dl class="fi-cash">${c.rows.map((r) => `<div><dt>${esc(r.label)}</dt><dd class="num ${r.v >= 0 ? 'up' : 'down'}">${sMio(r.v)}</dd></div>`).join('')}</dl>` : '<p class="muted small">Seit dem letzten Bericht keine Buchungen der Steuerung.</p>'}
+    ${help('Gewinn und Verschuldungsziel wirken mit dem Quartalsbericht; Buchungen der Steuerung (Projekte, Standorte, Absicherungen …) sofort. Die ganze Rechnung je Quartal steht unter Berichte.')}`)}
+    ${last?.cash ? cashFlowHtml(last) : ''}`;
+}
+function quartersHtml(f) {
+  if (!f.quarters.length) return card('firmQuarters', 'Quartalszahlen', emptyArt('chart', `Die ersten Zahlen kommen ${inDays(f.nextReportIn ?? 0)}.`, { size: 'sm' }));
+  return card('firmQuarters', 'Quartalszahlen', `<div class="scroll-x"><table class="firm-t firm-q"><thead><tr><th>Quartal</th><th class="num">Umsatz</th><th class="num">Operativ</th><th class="num">Sondereffekte</th><th class="num">Quartalsergebnis</th><th class="num">je Aktie</th><th class="num">Überraschung</th></tr></thead><tbody>
+    ${[...f.quarters].reverse().map((q) => `<tr><td data-l="Quartal">${esc(q.label)}</td><td data-l="Umsatz" class="num">${q.revenue != null ? `${num(q.revenue, 0)} Mio. €` : '–'}</td><td data-l="Operativ" class="num">${mio(q.op)}</td><td data-l="Sondereffekte" class="num">${q.sp != null ? sMio(q.sp) : '–'}</td><td data-l="Quartalsergebnis" class="num"><b>${mio(q.profit)}</b></td><td data-l="je Aktie" class="num">${nm(q.eps)} €</td><td data-l="Überraschung" class="num">${sPct(q.surprise)}</td></tr>`).join('')}
+  </tbody></table></div>
+  ${help('Quartalsergebnis = operativer Gewinn plus Sondereffekte (einmalige Buchungen der Steuerung). Die Beträge stehen fest, wie sie berichtet wurden – neue Aktien (Börsengang, Nachschuss) ändern alte Quartale nicht; „je Aktie“ ist der Gewinn je Aktie zum Zeitpunkt des Berichts. Bei älteren Quartalen ohne festgeschriebene Sondereffekte steht „–“.')}`);
+}
+function historyHtml(f) {
+  if (!f.decisions.length) return '';
+  return card('firmHistory', 'Beschlüsse &amp; Verlauf', `<ul class="small firm-dec">${f.decisions.map((d) => `<li><span class="muted">${esc(dayLbl(d.day, { year: false }))}</span> ${esc(d.text)}</li>`).join('')}</ul>`);
 }
 
 // ================================================================ Darstellung
+function areaHtml(f, v) {
+  const a = curTab();
+  if (a === 'uebersicht' || (!f.ctl && !f.fin && a !== 'vorstand' && a !== 'berichte')) return cockpitHtml(f, v);
+  if (a === 'vorstand') return vorstandHtml(f, v);
+  if (a === 'berichte') return `${quartersHtml(f)}${reportsHtml(f)}<div class="grid2">${milesCardHtml(f)}${historyHtml(f)}</div>`;
+  if (a === 'geld') return tabHtml(f, v, `${inboundHtml(f)}${cashHtml(f)}`) || cashHtml(f);
+  return tabHtml(f, v);
+}
 /** Ein Formularfeld der Seite ist gerade in Bearbeitung (offene Auswahlliste, Cursor im Feld)? */
-const editing = (el) => { const a = document.activeElement; return !!a && el.contains(a) && /^(SELECT|INPUT|TEXTAREA)$/.test(a.tagName) && a.type !== 'submit' && a.type !== 'button'; };
+const editing = (el) => { const a = document.activeElement; return !!a && el.contains(a) && /^(SELECT|INPUT|TEXTAREA)$/.test(a.tagName) && a.type !== 'submit' && a.type !== 'button' && a.type !== 'radio'; };
 
-function render() {
+/** Ansicht mit Katalogen (lite-Antworten bekommen sie aus dem Zwischenspeicher) */
+const withCat = (v) => (v && S.firmCatalog ? { ...S.firmCatalog, ...v, sectors: v.sectors ?? S.firmCatalog.sectors } : v);
+
+function render(force = false) {
   const el = $('#v-gruender');
   if (!el) return;
   // nicht mitten in eine Eingabe hinein neu zeichnen (schließt sonst offene Auswahllisten) – nach dem Verlassen nachholen
-  if (el._html && editing(el)) { el._later = true; return; }
+  if (!force && el._html && editing(el)) { el._later = true; return; }
   el._later = false;
+  document.body.classList.toggle('firm-own', !!S.firmView?.firm);
   if (!loggedIn()) { patch(el, '<div class="page"><div class="card"><div class="body"><p>Bitte anmelden, um eine Firma zu gründen.</p></div></div></div>'); return; }
-  const v = S.firmView;
-  if (!v) { patch(el, '<div class="page"><div class="card"><div class="body"><p class="muted">Lade …</p></div></div></div>'); return; }
-  if (!v.enabled && !v.firm) { patch(el, `<div class="page"><div class="card"><div class="body"><p>Gründungen sind derzeit abgeschaltet.</p></div></div>${listHtml(v)}</div>`); return; }
+  const v = withCat(S.firmView);
+  if (!v || !v.catalog) { patch(el, '<div class="page"><div class="card"><div class="body"><p class="muted">Lade …</p></div></div></div>'); return; }
+  if (!v.enabled && !v.firm) { patch(el, `<div class="page"><div class="card"><div class="body"><p>Gründungen sind derzeit abgeschaltet.</p></div></div>${teaserHtml(v)}</div>`); return; }
   const f = v.firm;
   const html = f
-    ? curTab() !== 'uebersicht' && (f.ctl || f.fin)
-      ? `<div class="page">${invitesHtml(v)}${headHtml(f)}${tabsHtml(f)}${tabHtml(f, v)}</div>`
-      : `<div class="page">${invitesHtml(v)}${headHtml(f)}${tabsHtml(f)}${tilesHtml(f)}${overviewInfoHtml(f)}${inboundHtml(f)}${offerHtml(f)}<div class="grid2">${boardHtml(f, v)}${ipoHtml(f, v)}${dealHtml(f, v)}${adhocHtml(f, v)}${agmHtml(f, v)}${lobbyHtml(f)}${milesCardHtml(f)}</div>${publicGovHtml(f)}${quartersHtml(f)}${holdersHtml(f)}${historyHtml(f)}${withdrawHtml(f)}${rankingHtml()}${listHtml(v)}</div>`
-    : `<div class="page">${invitesHtml(v)}${foundHtml(v)}${rankingHtml()}${listHtml(v)}</div>`;
-  // Eingaben nicht verlieren, wenn neu gezeichnet wird: das ganze Gründungsformular und jedes Feld, das der Spieler geändert hat
+    ? `<div class="page firm-page" data-area="${esc(curTab())}">${headHtml(f)}${invitesHtml(v)}<div class="firm-area" id="firmArea-${esc(curTab())}">${areaHtml(f, v)}</div></div>`
+    : `<div class="page">${invitesHtml(v)}${foundHtml(v)}${teaserHtml(v)}</div>`;
+  // geänderte Felder merken (morph lässt getippte Werte stehen; Auswahllisten setzen wir zurück)
   const keep = new Map();
-  for (const i of el.querySelectorAll('#firmFoundForm input:not([type=radio]), #firmFoundForm select, #firmFoundForm textarea')) keep.set(i.id, i.value);
   for (const id of el._dirty ?? []) { const i = el.querySelector(`#${CSS.escape(id)}`); if (i) keep.set(id, i.value); }
-  patch(el, html);
+  patch(el, html, { morph: true });
   if (f) depthAfter(f);
-  for (const [id, val] of keep) { const i = el.querySelector(`#${CSS.escape(id)}`); if (i && id !== 'ffSector' && !i.disabled) i.value = val; }
+  for (const [id, val] of keep) { const i = el.querySelector(`#${CSS.escape(id)}`); if (i && id !== 'ffSector' && !i.disabled && i.value !== val) i.value = val; }
+  draftRestore(el);
+  if (!f) previewFound();
+  if (f && curTab() === 'vorstand') { boardDiff(); adhocCheck(); }
+  toastRecent(f);
 }
 
-/** geänderte Felder merken; beim Absenden eines Formulars gilt wieder der Stand vom Server */
+/** Neue Ereignisse („Zuletzt passiert“) einmal als Hinweis zeigen */
+function toastRecent(f) {
+  const r = f?.info?.recent?.[0];
+  if (!r) return;
+  const seen = store.get('firmSeen', null);
+  if (seen == null) { store.set('firmSeen', r.id); return; }
+  if (seen === r.id) return;
+  store.set('firmSeen', r.id);
+  const fresh = [];
+  for (const x of f.info.recent) { if (x.id === seen) break; fresh.push(x); }
+  for (const x of fresh.slice(0, 2).reverse()) toast(`${x.title}: ${x.text}`, x.tone === 'bad' ? 'err' : 'ok');
+}
+
+/** geänderte Felder merken; erst nach erfolgreichem Absenden gilt wieder der Stand vom Server */
 function trackEdits(el) {
   if (!el || el._track) return;
   el._track = true;
   el._dirty = new Set();
-  const mark = (e) => { const t = e.target; if (t?.id && /^(SELECT|INPUT|TEXTAREA)$/.test(t.tagName) && t.type !== 'radio') el._dirty.add(t.id); };
+  const mark = (e) => {
+    const t = e.target;
+    if (t?.id && /^(SELECT|INPUT|TEXTAREA)$/.test(t.tagName) && t.type !== 'radio') el._dirty.add(t.id);
+    const form = t?.closest?.('form');
+    if (form?.hasAttribute('data-draft')) draftSave(form);
+    if (form?.id === 'firmFoundForm') { previewFound(); t.closest('.field')?.querySelector('.field-err')?.replaceChildren(); }
+    if (form?.id === 'firmBoardForm') boardDiff();
+    if (form?.id === 'firmAdhocForm') adhocCheck();
+  };
   el.addEventListener('input', mark);
   el.addEventListener('change', mark);
-  el.addEventListener('submit', (e) => { for (const c of e.target.elements ?? []) if (c.id) el._dirty.delete(c.id); }, true);
   el.addEventListener('focusout', () => setTimeout(() => { if (el._later && !editing(el)) render(); }, 250));
 }
-
-async function load() {
-  if (!loggedIn()) { render(); return; }
-  try {
-    const [r, k] = await Promise.all([request('firmView'), request('firmRanking').catch(() => null)]);
-    S.firmView = r.firm;
-    if (k?.firmRanking) S.firmRanking = k.firmRanking;
-    changed('firm');
-  } catch (e) { toast(e.message, 'err'); }
+/** Formular erfolgreich: Merker und Entwurf zurücksetzen */
+function formDone(form) {
+  const el = $('#v-gruender');
+  if (!form) return;
+  for (const c of form.elements ?? []) if (c.id) el?._dirty?.delete(c.id);
+  if (form.id) draftDrop(form.id);
+}
+/** Fehler am Feld zeigen (statt nur als Hinweis oben) */
+function fieldError(id, msg) {
+  const x = $(`#${id}`), box = $(`#${id}Err`);
+  if (box) box.textContent = msg;
+  x?.setAttribute('aria-invalid', 'true');
+  x?.focus();
 }
 
-async function run(type, data, msg) {
+// ================================================================ Laden (nur eine Anfrage gleichzeitig, schlanke Antworten)
+let busy = null, again = false, lastLoad = 0;
+async function loadCatalog() {
+  if (S.firmCatalog) return;
+  const c = store.get('firmCatalog', null);
+  if (c?.rev && c.v === 2) S.firmCatalog = c;
   try {
-    const r = await request(type, data);
-    if (r.firm) { S.firmView = r.firm; changed('firm'); }
+    const r = await request('firmCatalog');
+    if (r.firmCatalog && r.firmCatalog.rev !== S.firmCatalog?.rev) { S.firmCatalog = { ...r.firmCatalog, v: 2 }; store.set('firmCatalog', S.firmCatalog); }
+  } catch { /* alte Fassung bleibt */ }
+}
+async function load() {
+  if (!loggedIn()) { render(); return; }
+  if (busy) { again = true; return busy; }
+  busy = (async () => {
+    try {
+      await loadCatalog();
+      const r = await request('firmView', { lite: true, rev: S.firmView?.rev ?? null });
+      lastLoad = Date.now();
+      if (!r.firm?.same) { S.firmView = r.firm; changed('firm'); }
+    } catch (e) { toast(e.message, 'err'); }
+  })();
+  await busy;
+  busy = null;
+  if (again) { again = false; return load(); }
+}
+const loadSoon = (() => { let t = null; return () => { clearTimeout(t); t = setTimeout(() => { if (S.view === 'gruender') load(); }, 300); }; })();
+
+async function run(type, data, msg, form = null) {
+  try {
+    const r = await request(type, { ...data, lite: true });
+    if (r.firm && !r.firm.same) { S.firmView = r.firm; }
+    if (form) formDone(form);
+    changed('firm');
     if (msg) toast(typeof msg === 'function' ? msg(r) : msg, 'ok');
     request('portfolio').then((p) => { S.portfolio = p.portfolio; changed('portfolio'); }).catch(() => {});
     return r;
@@ -362,102 +629,180 @@ async function run(type, data, msg) {
 
 /** Quelle für das Logo eines Startups (noch nicht in der Marktliste) */
 export function firmLogoSource(sym) {
-  const x = S.firmView?.firms?.find((f) => f.symbol === sym);
+  const x = S.firmView?.firms?.find((f) => f.symbol === sym) ?? S.firmRanking?.firms?.find((f) => f.symbol === sym);
   return x ? { name: x.name, sector: x.sector, mark: x.mark } : null;
 }
 
+/** Bereich öffnen (Adresse mitführen, ohne Sprung nach oben) */
+function goArea(area, { push = true } = {}) {
+  if (area && !setTab(area)) setTab('uebersicht');
+  if (!area) setTab('uebersicht');
+  const p = tabPath();
+  const h = `#gruender${p ? `/${p}` : ''}`;
+  if (push && location.hash !== h) history.pushState({ ...(history.state ?? {}), view: 'gruender', area: p }, '', h);
+  render(true);
+  const top = $('#v-gruender .firm-area');
+  const nav = $('#firmTop');
+  if (top && nav) {
+    const y = top.getBoundingClientRect().top + window.scrollY - nav.offsetHeight - 8;
+    if (window.scrollY > y) window.scrollTo?.({ top: Math.max(0, y), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
+}
+export function firmArea(area) { if (area != null) setTab(area || 'uebersicht'); }
+
+// ================================================================ Ereignisse (Tabelle statt if/else-Ketten)
+const CLICK = {
+  firmGo: (a) => goArea(a.dataset.area),
+  firmStep: (a) => {
+    const to = Number(a.dataset.step);
+    if (to > fstep) {
+      if (fstep === 1 && ($('#ffName')?.value.trim().length ?? 0) < 3) { fieldError('ffName', 'Bitte einen Namen mit mindestens 3 Zeichen.'); return; }
+      if (fstep === 2 && to === 3 && ($('#ffDesc')?.value.trim().length ?? 0) < 20) { fieldError('ffDesc', 'Bitte mindestens 20 Zeichen beschreiben.'); return; }
+    }
+    fstep = Math.max(1, Math.min(3, to));
+    const form = $('#firmFoundForm');
+    if (form) { const d = draftGet(form.id) ?? {}; d._step = fstep; draftSet(form.id, d); }
+    render(true);
+    $(`#firmFoundForm [data-step="${fstep}"] input, #firmFoundForm [data-step="${fstep}"] select, #firmFoundForm [data-step="${fstep}"] textarea`)?.focus();
+  },
+  firmDescEdit: () => { descOpen = true; const fm = $('#firmDescForm'); if (fm) { fm.hidden = false; $('#fdDesc')?.focus(); } },
+  firmDescCancel: () => { descOpen = false; draftDrop('firmDescForm'); const fm = $('#firmDescForm'); if (fm) fm.hidden = true; },
+  firmDecline: (a) => run('firmDecline', { id: a.dataset.id }, 'Einladung abgelehnt.'),
+  firmRec: async (a) => {
+    const rec = a.dataset.rec;
+    if (await ask({ title: rec === 'annehmen' ? 'Annahme empfehlen?' : 'Ablehnung empfehlen?', text: 'Die Empfehlung des Vorstands wird veröffentlicht und lässt sich nicht mehr ändern.', ok: rec === 'annehmen' ? 'Annahme empfehlen' : 'Ablehnung empfehlen', cancel: 'Noch nicht' })) run('firmOffer', { rec }, 'Empfehlung veröffentlicht.');
+  },
+  firmTender: (a) => { const on = a.dataset.on === '1'; run('firmOffer', { tender: on }, on ? 'Anteile angedient – bei Erfolg erhältst du den Angebotspreis.' : 'Andienung zurückgezogen.'); },
+  firmLobby: async (a) => {
+    const cost = S.firmView?.firm?.gov?.lobbyCost;
+    if (await ask({ title: 'Lobbyarbeit eintragen?', text: `Kostet ${cost ? mio(cost) : '0,4 % des Eigenkapitals'} aus der Firmenkasse und Ansehen, steht öffentlich im Lobbyregister und kann einen Skandal auslösen.`, ok: 'Eintragen', cancel: 'Lieber nicht' })) run('firmLobby', { id: a.dataset.id, dir: Number(a.dataset.dir) }, 'Im Lobbyregister eingetragen.');
+  },
+  firmWithdraw: async () => {
+    const w = S.firmView?.firm?.gov?.withdraw;
+    if (w && await ask({ title: 'Rückzug von der Börse?', text: `Der Streubesitz wird mit ${num(w.px)} € je Aktie abgefunden; der Gründergruppe bleiben etwa ${dep(w.net)}. Die Firma endet damit.`, ok: 'Rückzug beantragen', cancel: 'An der Börse bleiben', danger: true, typed: 'RÜCKZUG' })) run('firmWithdraw', { confirm: true }, 'Rückzug vollzogen – die Auszahlung liegt im Depot.');
+  },
+  firmDissolve: async () => {
+    const f = S.firmView?.firm;
+    if (await ask({ title: 'Firma auflösen?', text: `Alle Inhaber erhalten den Buchwert ihrer Anteile abzüglich 5 % Abwicklungskosten – für dich etwa ${dep((f?.mine?.value ?? 0) * 0.95)}. Kürzel und Logo werden frei.`, ok: 'Endgültig auflösen', cancel: 'Firma behalten', danger: true, typed: 'AUFLÖSEN' })) run('firmDissolve', { confirm: true }, 'Firma aufgelöst – die Auszahlung liegt im Depot.');
+  },
+};
+const SUBMIT = {
+  firmFoundForm: async (t) => {
+    const mark = t.querySelector('input[name=firmMark]:checked')?.value ?? null;
+    // alle Angaben vor der Rückfrage lesen – ein Neuzeichnen im Hintergrund darf nichts zurücksetzen
+    const data = {
+      name: $('#ffName').value.trim(), legal: $('#ffLegal').value, sector: $('#ffSector').value, hq: $('#ffHq').value, region: $('#ffRegion')?.value ?? null,
+      desc: $('#ffDesc').value.trim(), mark, capital: Number($('#ffCap').value),
+      levers: { price: $('#ffPrice').value, invest: $('#ffInvest').value, focus: $('#ffFocus').value, debt: $('#ffDebt').value },
+    };
+    if (data.name.length < 3) { fstep = 1; render(true); fieldError('ffName', 'Bitte einen Namen mit mindestens 3 Zeichen.'); return; }
+    if (data.desc.length < 20) { fstep = 2; render(true); fieldError('ffDesc', 'Bitte mindestens 20 Zeichen beschreiben.'); return; }
+    const scale = S.firmView?.rules?.scale ?? 1;
+    if (!(await ask({ title: `${data.name} ${data.legal} gründen?`, text: `${dep(data.capital)} gehen aus deinem Depot in die Firma (${mio(data.capital * scale)} Firmenkapital). Bis zum Börsengang kommst du nur durch Auflösen (5 % Abwicklungskosten) wieder an das Geld.`, ok: 'Firma gründen', cancel: 'Zurück zum Formular' }))) return;
+    try {
+      const r = await request('firmFound', { ...data, lite: true });
+      S.firmView = r.firm; formDone(t); draft = { sector: null, mark: null }; fstep = 1; setTab('uebersicht');
+      changed('firm'); toast(`${r.firm?.firm?.name ?? 'Firma'} gegründet – willkommen im Handelsregister!`, 'ok'); uploadFoundLogo();
+    } catch (e) {
+      const m = e.message;
+      if (/Name/.test(m)) { fstep = 1; render(true); fieldError('ffName', m); } else if (/Beschreibung|Kurzbeschreibung|Text/.test(m)) { fstep = 2; render(true); fieldError('ffDesc', m); } else if (/€|Einlage|Mindestkapital|Höchstens/.test(m)) { fstep = 3; render(true); fieldError('ffCap', m); } else toast(m, 'err');
+    }
+  },
+  firmDescForm: async (t) => { if (await run('firmDesc', { desc: $('#fdDesc').value.trim() }, 'Beschreibung geändert.', t)) { descOpen = false; render(true); } },
+  firmBoardForm: async (t) => {
+    const el = t.elements;
+    const d = { price: el.fb_price?.value, invest: el.fb_invest?.value, focus: el.fb_focus?.value, debt: el.fb_debt?.value };
+    if (el.fb_expand?.value) d.expand = el.fb_expand.value;
+    if (el.fb_payout) { d.payout = Number(el.fb_payout.value); d.guidance = el.fb_guidance.value; d.capital = el.fb_capital.value; }
+    const diff = boardDiff();
+    const listed = S.firmView?.firm?.status === 'listed';
+    const html = `${diff.length ? `<ul class="small">${diff.map((x) => `<li>${esc(x.t)}: ${esc(x.from || '–')} → <b>${esc(x.to)}</b></li>`).join('')}</ul>` : '<p>Der bisherige Kurs bleibt unverändert.</p>'}<p class="small muted">Die Wirkung zeigt sich verzögert in den nächsten Quartalszahlen.${listed ? ' Der Beschluss ist öffentlich und schließt das Handelsfenster für Eigengeschäfte bis zu den nächsten Zahlen.' : ''}</p>`;
+    if (await ask({ title: diff.length ? `${diff.length} Änderung${diff.length === 1 ? '' : 'en'} beschließen?` : 'Kurs unverändert beschließen?', html, ok: 'Beschließen', cancel: 'Weiter überlegen' })) run('firmDecide', d, 'Beschlossen – die Wirkung zeigt sich in den nächsten Quartalszahlen.', t);
+  },
+  firmIpoForm: async (t) => {
+    const float = Number($('#fiFloat').value), payout = Number($('#fiPayout').value);
+    const f = S.firmView?.firm;
+    const e = ipoEstimate(f, float);
+    const html = `<div class="firm-ipo-dlg">${art('bell', { cls: 'firm-ipo-art', label: '' })}<dl class="fi-cash">
+      <div><dt>Neue Aktien (Streubesitz ${int(float * 100)} %)</dt><dd class="num">${int(e.offered)}</dd></div>
+      <div><dt>Erwartete Preisspanne</dt><dd class="num">etwa ${num(e.lo)}–${num(e.hi)} €</dd></div>
+      <div><dt>Erlös für die Firmenkasse</dt><dd class="num">etwa ${mio(e.procLo)}–${mio(e.procHi)}</dd></div>
+      <div><dt>Börsenwert danach</dt><dd class="num">etwa ${mio(e.vLo)}–${mio(e.vHi)}</dd></div>
+      <div><dt>Dein Anteil danach</dt><dd class="num">${pct1(e.minePct)}</dd></div></dl></div>
+      <p class="small muted">Die genaue Spanne legt die Emissionsbank fest. Danach gelten für euch eine Haltefrist (${int(S.firmView?.rules?.lockDays)} Handelstage) und die Insiderregeln; die Dividendenquote danach: ${int(payout * 100)} %.</p>`;
+    if (await ask({ title: 'Börsengang beantragen?', html, ok: 'Börsengang beantragen', cancel: 'Noch warten' })) run('firmIpo', { float, payout }, 'Börsengang angekündigt – die Zeichnung läuft.', t);
+  },
+  firmDealForm: async (t, e) => {
+    const side = e.submitter?.dataset.side ?? 'sell';
+    const qty = Number($('#fdQty').value);
+    const w = S.firmView?.firm?.window, sc = S.firmView?.firm?.scale ?? 1;
+    const px = side === 'sell' ? w?.sellPx : w?.buyPx;
+    if (await ask({ title: side === 'sell' ? 'Anteile verkaufen?' : 'Anteile zukaufen?', text: `${int(qty)} Aktien zu ${num(px)} € – etwa ${dep((qty * px) / sc)}. Das Geschäft wird als Directors' Dealing mit deinem Namen veröffentlicht.`, ok: side === 'sell' ? 'Verkaufen' : 'Zukaufen', cancel: 'Zurück' })) run('firmDeal', { side, qty }, 'Eigengeschäft ausgeführt und veröffentlicht.', t);
+  },
+  firmAdhocForm: async (t) => {
+    const kind = $('#faKind').value, size = $('#faSize').value;
+    if (!kind) { fieldError('faKind', 'Bitte einen Baustein wählen.'); return; }
+    if (!size) { fieldError('faSize', 'Bitte die Auswirkung wählen.'); return; }
+    const c = S.firmView?.catalog ?? S.firmCatalog?.catalog;
+    const lbl = c?.adhoc?.find((x) => x.id === kind)?.label ?? kind, sz = c?.adhocSize?.find((x) => x.id === size)?.label ?? size;
+    const warn = $('#faWarn')?.textContent;
+    if (await ask({ title: `Ad-hoc-Meldung „${lbl}, ${sz}“ veröffentlichen?`, text: `${warn ? `${warn} ` : ''}Die Meldung ist sofort öffentlich. Decken die nächsten Quartalszahlen sie nicht, sinkt die Glaubwürdigkeit und die Börsenaufsicht meldet sich.`, ok: 'Veröffentlichen', cancel: 'Nicht melden', danger: !!warn })) run('firmAdhoc', { kind, size }, 'Ad-hoc-Meldung veröffentlicht.', t);
+  },
+  firmAgmForm: async (t, e) => {
+    const convene = e.submitter?.dataset.convene === '1';
+    const d = { dividend: Number($('#fgDiv').value), capital: Number($('#fgCap').value), split: Number($('#fgSplit').value), pay: Number($('#fgPay').value) || 0, convene };
+    const sc = S.firmView?.firm?.scale ?? 1;
+    if (!convene || await ask({ title: 'Hauptversammlung jetzt einberufen?', text: `Die Tagesordnung wird sofort veröffentlicht; abgestimmt wird zum Ende des nächsten Abendhandels.${d.pay ? ` Vergütung: ${dep(d.pay)} (${mio(d.pay * sc)} aus der Firmenkasse).` : ''}`, ok: 'Jetzt einberufen', cancel: 'Termin abwarten' })) run('firmAgm', d, convene ? 'Hauptversammlung einberufen.' : 'Anträge gespeichert – sie stehen auf der nächsten Hauptversammlung.', t);
+  },
+  firmInviteForm: async (t) => { const name = $('#fiName').value.trim(); if (name && await run('firmInvite', { name }, `Einladung an ${name} gesendet.`, t)) $('#fiName').value = ''; },
+};
+
 export function initFirm() {
   document.addEventListener('change', (e) => {
-    if (e.target.id === 'ffSector') { draft.sector = e.target.value; draft.mark = null; render(); }
-    else if (e.target.name === 'firmMark') draft.mark = e.target.value;
+    if (e.target.id === 'ffSector') { draft.sector = e.target.value; draft.mark = null; draftSave(e.target.form); render(true); previewFound(); }
+    else if (e.target.name === 'firmMark') { draft.mark = e.target.value; previewFound(); }
   });
-  document.addEventListener('click', async (e) => {
+  document.addEventListener('click', (e) => {
     const a = e.target.closest('[data-act]');
-    if (!a) return;
-    if (a.dataset.act === 'firmDescEdit' || a.dataset.act === 'firmDescCancel') {
-      descOpen = a.dataset.act === 'firmDescEdit';
-      const fm = $('#firmDescForm');
-      if (fm) { fm.hidden = !descOpen; if (descOpen) $('#fdDesc')?.focus(); }
-    } else if (a.dataset.act === 'firmDecline') run('firmDecline', { id: a.dataset.id }, 'Einladung abgelehnt.');
-    else if (a.dataset.act === 'firmRec') {
-      const rec = a.dataset.rec;
-      if (await ask({ title: rec === 'annehmen' ? 'Annahme empfehlen?' : 'Ablehnung empfehlen?', text: 'Die Empfehlung des Vorstands wird veröffentlicht und lässt sich nicht mehr ändern.', ok: 'Empfehlen' })) run('firmOffer', { rec }, 'Empfehlung veröffentlicht.');
-    } else if (a.dataset.act === 'firmTender') {
-      const on = a.dataset.on === '1';
-      run('firmOffer', { tender: on }, on ? 'Anteile angedient – bei Erfolg erhältst du den Angebotspreis.' : 'Andienung zurückgezogen.');
-    } else if (a.dataset.act === 'firmLobby') {
-      const dir = Number(a.dataset.dir);
-      if (await ask({ title: 'Lobbyarbeit eintragen?', text: 'Kostet 0,4 % des Eigenkapitals aus der Firmenkasse und Ansehen, steht öffentlich im Lobbyregister und kann einen Skandal auslösen.', ok: 'Eintragen' })) run('firmLobby', { id: a.dataset.id, dir }, 'Im Lobbyregister eingetragen.');
-    } else if (a.dataset.act === 'firmWithdraw') {
-      const w = S.firmView?.firm?.gov?.withdraw;
-      if (w && await ask({ title: 'Rückzug von der Börse?', text: `Der Streubesitz wird mit ${num(w.px)} € je Aktie abgefunden; der Gründergruppe bleiben etwa ${eur(w.net, 0)}. Die Firma endet damit.`, ok: 'Rückzug beantragen', danger: true, typed: 'RÜCKZUG' })) run('firmWithdraw', { confirm: true }, 'Rückzug vollzogen – die Auszahlung liegt im Depot.');
-    } else if (a.dataset.act === 'firmDissolve') {
-      if (await ask({ title: 'Firma auflösen?', text: 'Alle Inhaber erhalten den Buchwert ihrer Anteile abzüglich 5 % Abwicklungskosten. Kürzel und Logo werden frei.', ok: 'Auflösen', danger: true, typed: 'AUFLÖSEN' })) run('firmDissolve', { confirm: true }, 'Firma aufgelöst – die Auszahlung liegt im Depot.');
-    }
+    const fn = a && CLICK[a.dataset.act];
+    if (fn) fn(a, e);
   });
   document.addEventListener('submit', async (e) => {
     const t = e.target;
-    if (t.id === 'firmFoundForm') {
-      e.preventDefault();
-      const mark = t.querySelector('input[name=firmMark]:checked')?.value ?? null;
-      const name = $('#ffName').value.trim(), legal = $('#ffLegal').value;
-      // alle Angaben vor der Rückfrage lesen – ein Neuzeichnen im Hintergrund darf nichts zurücksetzen
-      const data = {
-        name, legal, sector: $('#ffSector').value, hq: $('#ffHq').value, desc: $('#ffDesc').value.trim(), mark, capital: Number($('#ffCap').value),
-        levers: { price: $('#ffPrice').value, invest: $('#ffInvest').value, focus: $('#ffFocus').value, debt: $('#ffDebt').value },
-      };
-      if (!(await ask({ title: `${name} ${legal} gründen?`, text: `${eur(data.capital, 0)} gehen aus deinem Depot in die Firma. Bis zum Börsengang kommst du nur durch Auflösen (5 % Abwicklungskosten) wieder an das Geld.`, ok: 'Gründen' }))) return;
-      const r = await run('firmFound', data, (x) => `${x.firm?.firm?.name ?? 'Firma'} gegründet – willkommen im Handelsregister!`);
-      if (r) { draft = { sector: null, mark: null }; uploadFoundLogo(); }
-    } else if (t.id === 'firmDescForm') {
-      e.preventDefault();
-      if (await run('firmDesc', { desc: $('#fdDesc').value.trim() }, 'Beschreibung geändert.')) { descOpen = false; render(); }
-    } else if (t.id === 'firmBoardForm') {
-      e.preventDefault();
-      const d = { price: $('#fbPrice').value, invest: $('#fbInvest').value, focus: $('#fbFocus').value, debt: $('#fbDebt').value };
-      if ($('#fbExpand')?.value) d.expand = $('#fbExpand').value;
-      if ($('#fbPayout')) { d.payout = Number($('#fbPayout').value); d.guidance = $('#fbGuide').value; d.capital = $('#fbCapital').value; }
-      run('firmDecide', d, 'Beschlossen – die Wirkung zeigt sich in den nächsten Quartalszahlen.');
-    } else if (t.id === 'firmIpoForm') {
-      e.preventDefault();
-      const float = Number($('#fiFloat').value), payout = Number($('#fiPayout').value);
-      if (await ask({ title: 'Börsengang beantragen?', text: `${int(float * 100)} % Streubesitz über neue Aktien; der Erlös fließt in die Firmenkasse. Danach gilt für euch eine Haltefrist und die Insiderregel.`, ok: 'Beantragen' })) run('firmIpo', { float, payout }, 'Börsengang angekündigt – die Zeichnung läuft.');
-    } else if (t.id === 'firmDealForm') {
-      e.preventDefault();
-      const side = e.submitter?.dataset.side ?? 'sell';
-      const qty = Number($('#fdQty').value);
-      if (await ask({ title: side === 'sell' ? 'Anteile verkaufen?' : 'Anteile zukaufen?', text: `${int(qty)} Aktien – das Geschäft wird als Directors' Dealing mit deinem Namen veröffentlicht.`, ok: side === 'sell' ? 'Verkaufen' : 'Zukaufen' })) run('firmDeal', { side, qty }, 'Eigengeschäft ausgeführt und veröffentlicht.');
-    } else if (t.id === 'firmAdhocForm') {
-      e.preventDefault();
-      const kind = $('#faKind').value, size = $('#faSize').value;
-      const lbl = S.firmView?.catalog?.adhoc?.find((x) => x.id === kind)?.label ?? kind;
-      if (await ask({ title: `Ad-hoc-Meldung „${lbl}“ veröffentlichen?`, text: 'Die Meldung ist sofort öffentlich. Decken die nächsten Quartalszahlen sie nicht, sinkt die Glaubwürdigkeit und die Börsenaufsicht meldet sich.', ok: 'Veröffentlichen' })) run('firmAdhoc', { kind, size }, 'Ad-hoc-Meldung veröffentlicht.');
-    } else if (t.id === 'firmAgmForm') {
-      e.preventDefault();
-      const convene = e.submitter?.dataset.convene === '1';
-      const d = { dividend: Number($('#fgDiv').value), capital: Number($('#fgCap').value), split: Number($('#fgSplit').value), pay: Number($('#fgPay').value) || 0, convene };
-      if (!convene || await ask({ title: 'Hauptversammlung einberufen?', text: 'Die Tagesordnung wird veröffentlicht; abgestimmt wird zum Ende des nächsten Abendhandels.', ok: 'Einberufen' })) run('firmAgm', d, convene ? 'Hauptversammlung einberufen.' : 'Anträge gespeichert – sie gelten für die nächste Hauptversammlung.');
-    } else if (t.id === 'firmInviteForm') {
-      e.preventDefault();
-      const name = $('#fiName').value.trim();
-      if (name && await run('firmInvite', { name }, `Einladung an ${name} gesendet.`)) $('#fiName').value = '';
-    } else if (t.classList.contains('firm-join')) {
+    if (t.classList.contains('firm-join')) {
       e.preventDefault();
       const amount = Number(t.querySelector('input').value);
-      run('firmJoin', { id: t.dataset.id, amount }, 'Du bist jetzt Mitgründer.');
+      run('firmJoin', { id: t.dataset.id, amount }, 'Du bist jetzt Mitgründer.', t);
+      return;
     }
+    const fn = SUBMIT[t.id];
+    if (!fn) return;
+    e.preventDefault();
+    await fn(t, e);
   });
-  initFirmCtl({ run, render, reloadCompany: () => import('./trade.js').then((m) => m.loadCompany()).catch(() => {}) });
+  const reloadCompany = () => import('./trade.js').then((m) => m.loadCompany()).catch(() => {});
+  initFirmCtl({ run, render, reloadCompany, goArea });
   initFirmDepth({ run });
-  initFirmInfo({ run, render, reloadCompany: () => import('./trade.js').then((m) => m.loadCompany()).catch(() => {}) });
+  initFirmInfo({ run, render, reloadCompany });
   sub('firm', () => { if (S.view === 'gruender') render(); });
-  sub('profile', () => { if (S.view === 'gruender') load(); });
-  sub('inbox', () => { if (['firm', 'firmdue'].includes(S.inbox?.items?.[0]?.kind) && !S.inbox.items[0].read) load(); });
-  setInterval(() => { if (S.view === 'gruender' && document.visibilityState === 'visible') load(); }, 20_000);
+  sub('profile', () => { if (S.view === 'gruender') loadSoon(); });
+  // Anstöße: neue Firmenmeldung im Posteingang (nur eine neue, nicht jede Änderung) und die Server-Nachricht „firmRev“
+  let topId = null;
+  sub('inbox', () => {
+    const it = S.inbox?.items?.[0];
+    if (!it || it.id === topId) return;
+    topId = it.id;
+    if (['firm', 'firmdue'].includes(it.kind) && !it.read) loadSoon();
+  });
+  on('firmRev', () => loadSoon());
+  // Rückfall, falls eine Nachricht verloren geht: selten nachfragen (die Antwort ist meist {same})
+  setInterval(() => { if (S.view === 'gruender' && document.visibilityState === 'visible' && Date.now() - lastLoad > 55_000) load(); }, 60_000);
+  try { const d = draftGet('firmFoundForm'); if (d?._step) fstep = d._step; } catch { /* egal */ }
 }
 
-export function showFirm() {
+export function showFirm(area = null) {
+  if (area != null) setTab(area || 'uebersicht');
   trackEdits($('#v-gruender'));
-  render();
+  render(true);
   load();
 }
