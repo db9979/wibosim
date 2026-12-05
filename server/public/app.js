@@ -62,8 +62,11 @@ function go(view, opt = {}) {
   if (!opt.fromPop) {
     afterHistory(() => {
       try {
-        if (opt.replace || !history.state?.view) history.replaceState({ view }, '', `#${view}`);
-        else if (history.state.view !== view && prevView !== view) history.pushState({ view }, '', `#${view}`);
+        // Meine Firma: Bereich in der Adresse (#gruender/<bereich>[/<unterbereich>])
+        const area = view === 'gruender' && opt.area ? String(opt.area) : '';
+        const h = area ? `#gruender/${area}` : `#${view}`;
+        if (opt.replace || !history.state?.view) history.replaceState({ view, ...(area ? { area } : {}) }, '', h);
+        else if ((history.state.view !== view && prevView !== view) || (area && history.state.area !== area)) history.pushState({ view, ...(area ? { area } : {}) }, '', h);
       } catch { /* egal */ }
     });
   }
@@ -80,7 +83,7 @@ function go(view, opt = {}) {
   else if (view === 'parlament') showParliament();
   else if (view === 'battles') showBattles(opt);
   else if (view === 'clans') showClans();
-  else if (view === 'gruender') showFirm();
+  else if (view === 'gruender') showFirm(opt.area ?? null);
   else if (view === 'fortschritt') showProgress(opt.tab);
   else if (view === 'community') showCommunity();
   else if (view === 'post') showInbox();
@@ -338,7 +341,7 @@ document.addEventListener('click', (e) => {
   const a = e.target.closest('[data-act]');
   if (!a) return;
   const act = a.dataset.act;
-  if (act === 'view') { closeAllModals(); go(a.dataset.view); }
+  if (act === 'view') { closeAllModals(); go(a.dataset.view, { ...(a.dataset.tab ? { tab: a.dataset.tab } : {}), ...(a.dataset.area ? { area: a.dataset.area } : {}) }); }
   else if (act === 'indexView') { closeAllModals(); go('news'); showIndex(a.dataset.id || 'WIBOALL'); }
   else if (act === 'paperView') { closeAllModals(); a.closest('.toast')?.remove(); go('news'); showPaper(); }
   else if (act === 'sym') { closeAllModals(); selectSymbol(a.dataset.sym, { go: true }); }
@@ -420,13 +423,14 @@ async function main() {
   if (typeof ResizeObserver !== 'undefined') { const ro = new ResizeObserver(measureTop); if (hdr) ro.observe(hdr); if (nav) ro.observe(nav); }
   window.addEventListener('resize', measureTop, { passive: true });
   const startView = decodeURIComponent(location.hash.slice(1));
-  go(VIEWS.includes(startView) ? startView : 'markt', { replace: true });
+  const startArea = /^gruender\/([a-z]{3,12}(?:\/[a-z]{3,12})?)$/.exec(startView)?.[1] ?? null;   // Meine Firma: Bereich
+  go(startArea ? 'gruender' : VIEWS.includes(startView) ? startView : 'markt', { replace: true, ...(startArea ? { area: startArea } : {}) });
   if (getToken()) portraitStart(`#${startView}`);   // Adresse #firma/SYM öffnet das Firmenporträt (portrait.js); ohne Konto erst die Startseite
   window.addEventListener('popstate', (e) => {
     const v = e.state?.view;
     if (!v || !VIEWS.includes(v)) return;
     closeAllModals();
-    go(v, { fromPop: true });
+    go(v, { fromPop: true, ...(v === 'gruender' ? { area: e.state?.area ?? '' } : {}) });
   });
   connect();
   let n = 0;

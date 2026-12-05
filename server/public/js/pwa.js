@@ -45,16 +45,17 @@ export async function goTo(url) {
     m.openDmWith(t.dm, view);
     return;
   }
-  view(t.view);
+  view(t.view, t.area ? { area: t.area } : {});
 }
 
 /** Bereich wechseln – gleiche Navigation wie die Menüknöpfe (app.js) */
-function view(v) {
+function view(v, o = {}) {
   const b = document.createElement('button');
   b.type = 'button';
   b.hidden = true;
   b.dataset.act = 'view';
   b.dataset.view = v;
+  if (o.area) b.dataset.area = o.area;   // Meine Firma: Bereich
   document.body.append(b);
   b.click();
   b.remove();

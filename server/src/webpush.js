@@ -44,6 +44,7 @@ export function pushUrl(item) {
   const a = item?.action ?? {};
   if (['alert', 'corporate', 'agm', 'ipo'].includes(item?.kind) && symOk(a.symbol)) return `/#firma/${a.symbol}`;
   if (typeof a.tab === 'string' && /^[a-z]{2,20}$/.test(a.tab)) return `/#${a.tab}`;
+  if (a.view === 'gruender' && typeof a.area === 'string' && /^[a-z]{3,12}(\/[a-z]{3,12})?$/.test(a.area)) return `/#gruender/${a.area}`;   // Meine Firma: Bereich
   const v = KIND_VIEW[item?.kind];
   return v ? `/#${v}` : '/#post';
 }

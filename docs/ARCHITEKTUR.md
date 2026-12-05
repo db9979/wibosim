@@ -179,6 +179,19 @@ und die `C.mut`-Aufrufe in `firmmarket.js` geben eine Ursache mit (`why`), `firm
 
 Prüfen: `src/firminfo.test.js`.
 
+### Ansicht „Meine Firma“: Cockpit und Bereiche (`public/js/firm.js`, `firmfmt.js`, `firmleague.js`)
+
+| Thema | Umsetzung |
+|---|---|
+| Aufbau | Klebender Firmenkopf (`#firmTop`) mit Bereichsleiste (`firmctl.AREAS`, Unterbereiche `SUBS.geschaeft`, alte Reiter-Schlüssel als `ALIAS`). Übersicht = Cockpit (Krise, „Jetzt entscheiden“ aus `info.todo`, Kennzahlen, „Zuletzt passiert“ aus `info.recent`, Coach, Termine, Kacheln). Rangliste und Firmenliste liegen in Aufgaben & Ligen → „Unternehmer“ (`firmleague.js`). |
+| Adresse | `goArea` schreibt `#gruender/<bereich>` per `pushState`; `app.js` liest den Bereich beim Start und bei `popstate`, `pwacore.navTarget`, `inbox`, `today` und `webpush.pushUrl` geben ihn weiter. |
+| Neuzeichnen | `patch(el, html, {morph: true})` mit stabilen Karten-IDs (`firmfmt.card(id, …)`); getippte Werte bleiben stehen. Formulare mit `data-draft` sichern Eingaben in `sessionStorage` (`wibo.firmDraft.<id>`), `formDone` löscht den Entwurf nach Erfolg. |
+| Laden | Eine Anfrage gleichzeitig (`load`), schlank mit `rev`; Kataloge einmal über `firmCatalog`. Anstoß durch den Push `firmRev` (Server `Firms.pushRev` nach `newDay`), eine neue oberste Posteingangsmeldung oder höchstens alle 60 s als Rückfall – nicht mehr bei jeder Posteingangsänderung. |
+| Zahlen | `firmfmt.js`: `mio` (Firmenmaßstab, Mio./Tsd. €), `dep` (Depot-€), `help` („?“ zum Aufklappen). Server: `quarterOp` und `freezeQuarters` schreiben operativen Gewinn und Sondereffekte je Quartal fest (`q.op`, `q.sp`), damit spätere Kapitalmaßnahmen alte Quartale nicht verändern; `cashNote` merkt Buchungen für den Geldfluss der Kasse (`cashFlowEnd`, Rest = Verschuldungsziel). |
+| Aktionen | Tabellen `CLICK`/`SUBMIT` in `firm.js`; Rückfragen nennen Betrag und Folge, Knöpfe sagen, was passiert („Projekt abbrechen“ / „Weiterlaufen lassen“). |
+
+Prüfen: `src/firmux.test.js`.
+
 ### Projekt-Zeitleiste und KI-Texte (`firmops.timeline`, `firmai.js`)
 
 `firmops.timeline` rechnet die Zeitleiste eines Projekts nur aus vorhandenen Daten: `project.stageStart` und

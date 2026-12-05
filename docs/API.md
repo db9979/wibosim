@@ -770,7 +770,21 @@ Client `public/js/firm.js`, Ansicht „Meine Firma“ = `#gruender`).
   Fusion; `tender` dient die eigenen Anteile an (nur Übernahmeangebot).
 - `firmWithdraw {confirm: true}` → `{firm}`: Rückzug von der Börse (Grund `withdrawal` in `delist.js`).
 - `firmLobby {id, dir: 1|-1}` → `{firm}`: Lobbyarbeit zu einer Vorlage im Parlament (`parliament.lobbyReg[]`, `pipeline[].lobby`).
-- `firmRanking` (nur lesend) → `{firmRanking: {day, season, rows[], fame[]}}`.
+- `firmRanking` (nur lesend) → `{firmRanking: {day, season, rows[], fame[], firms[]}}` (`firms[]` = alle aktiven Spielerfirmen wie in
+  `firmView`; Client: Aufgaben & Ligen → „Unternehmer“).
+- `firmView {lite?, rev?}`: Mit `lite: true` ohne Kataloge (`catalog`, `ctlCatalog`, `hqs`, `legalForms`; mit eigener Firma auch
+  ohne `sectors`) und mit Prüfsumme `rev`; stimmt `rev` mit dem übergebenen überein, kommt nur `{same: true, rev}`. Alle
+  Firmenaktionen nehmen `lite: true` an und antworten dann ebenso schlank.
+- `firmCatalog` (nur lesend) → `{firmCatalog: {rev, catalog, ctlCatalog, hqs, legalForms, sectors}}` – einmal je Sitzung laden
+  (Client: `localStorage` `wibo.firmCatalog`).
+- `firmFound` nimmt zusätzlich `region` (Hauptstandort, Schlüssel aus `ctlCatalog`-Regionen); `legal` nur `AG` oder `SE`.
+- Push `{type: 'firmRev'}` an alle Inhaber nach jedem Firmentag – der Client lädt dann (schlank, mit `rev`) nach.
+- `firm.info` (eigene Firma) zusätzlich: `todo[] {id, level: warn|hint|idea, title, text, due, area, founder}` („Jetzt
+  entscheiden“), `recent[] {day, title, text, tone: good|bad|info, area}` („Zuletzt passiert“, höchstens 12), `cash {from, to, op,
+  rows[{key, label, v}], rest}` (Geldfluss seit dem letzten Bericht). `info.reports[]` haben `bk`/`prevBk` (Sondereffekte) und
+  `cash`. `quarters[]` liefern `op` (operativ), `sp` (Sondereffekte) und `profit = op + sp`, festgeschrieben beim Bericht.
+- Bereiche in der Adresse: `#gruender/<bereich>[/<unterbereich>]` mit `uebersicht, vorstand, geschaeft/{projekte, produkte, lage,
+  partner, marke}, team, geld, berichte`. Benachrichtigungen (`action: {view: 'gruender', area}`) und Web-Push öffnen den Bereich.
 - `firm` (eigene Firma) zusätzlich: `adhoc[], notices[], lobby[], scandals, reputation, refused, payTotal, lastAgm, coverage, rank, tsr,
   rival, lobbyBills[]` und `gov` (nur notiert, vertraulich): `adhocLeft, adhocOpen, inside[], proj, agmPlan, payCap, agmOpen, agmHeld,
   agmEnabled, offer, withdraw, lobbyCost`. `firmInfo`/`company.firm` enthalten den öffentlichen Teil.

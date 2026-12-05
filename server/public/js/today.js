@@ -201,7 +201,7 @@ function openTarget(it) {
     if (t.deriv) setTimeout(() => openDerivTicket(t.deriv), 60);
   } else if (t.view) {
     if (t.view === 'parlament' && t.tab) setPolTab(t.tab);
-    go(t.view, t.tab ? { tab: t.tab } : {});
+    go(t.view, t.tab ? { tab: t.tab } : t.area ? { area: t.area } : {});
   }
   if (t.anchor) setTimeout(() => flash(t.anchor), 120);
 }

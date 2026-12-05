@@ -45,6 +45,8 @@ export function navTarget(url, origin) {
   try { h = decodeURIComponent(u.hash.slice(1)); } catch { return null; }
   const m = /^firma\/([A-Z0-9.-]{1,16})$/.exec(h);
   if (m) return { symbol: m[1] };
+  const fa = /^gruender\/([a-z]{3,12}(?:\/[a-z]{3,12})?)$/.exec(h);   // Meine Firma: Bereich und Unterbereich
+  if (fa) return { view: 'gruender', area: fa[1] };
   const d = /^post\/nachrichten\/([^\0-\x1f/<>"'`]{1,40})$/u.exec(h);
   if (d) return { dm: d[1] };
   return VIEWS.has(h) ? { view: h } : null;
