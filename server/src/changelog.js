@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.55.0', date: '2026-12-05', title: 'Willkommen zurück, Leserbriefe und Saisonziele', items: [
+    { type: 'neu', text: '„Während du weg warst“: Nach längerer Pause (ab 12 Stunden) fasst das Spiel einmal zusammen, was passiert ist – Depot und Rang, ausgeführte Orders und ausgelöste Stops, Dividenden und Meldungen zu deinen Werten, beschlossene Gesetze, neue Nachrichten und verpasste Zeitungen.' },
+    { type: 'neu', text: 'Leserbriefe: Zur aktuellen Ausgabe der Schlussglocke kannst du einen kurzen Leserbrief schreiben (höchstens 400 Zeichen, einer pro Tag). Die Spielleitung wählt aus; veröffentlichte Briefe erscheinen in der nächsten Ausgabe mit deinem Namen.' },
+    { type: 'neu', text: 'Saisonziele: Zu Saisonbeginn wählst du bis zu zwei persönliche Ziele – z. B. den WIBO-10 schlagen, höchstens 15 % Rückgang zwischendurch, mindestens vier Branchen, ohne Hebel oder eine Trefferquote über 50 %. Fortschritt in „Mein Tag“, Auswertung mit Erfahrungspunkten und Abzeichen im Saisonrückblick.' },
+  ] },
   { version: '0.54.0', date: '2026-12-05', title: 'Die Stimme des Volkes', items: [
     { type: 'neu', text: 'Stimmungsbericht der Woche: In Politik → Bevölkerung steht einmal pro Woche ein kurzer Bericht, warum welche Gruppe zufrieden oder unzufrieden ist – mit den echten Zahlen. Am Berichtstag auch in der Zeitung.' },
     { type: 'neu', text: 'Bürgerstimmen gibt es jetzt auch zu Inflationssprüngen, steigender Arbeitslosigkeit, Haushaltskrisen, Energiepreis-Schocks und dem Beginn von Protesten – selten, höchstens zwei am Tag.' },
