@@ -1,4 +1,11 @@
 /* WiBoSim – Handelsoberfläche in Dunkel (Standard) und Hell (data-theme="light" auf <html>, gesetzt von js/theme-init.js bzw. js/theme.js). Keine externen Schriften/Bibliotheken. */
+/* Aufbau dieser Datei (Reihenfolge = Kaskade; spätere Regeln gewinnen bei gleicher Spezifität):
+   1. Grundlagen: Farben/Variablen, Schaltflächen, Kopfzeile, Ansichten, Responsiv
+   2. Spielbereiche in der Reihenfolge ihres Entstehens (Politik, Clans, Börsengänge, Abendhandel, Hilfe, Mein Tag, Posteingang …)
+   3. Querschnitt: Icons, Feinschliff 0.22, Farbschema „Börse“, Feiern
+   4. Jüngere Bereiche je eigener Abschnitt mit Überschrift „---------- Bereich (Team …): …“
+   Admin-Abschnitte tragen „Admin“ in der Überschrift. Neue Regeln: in den passenden Abschnitt, sonst als neuen Abschnitt
+   ans Ende. Bereiche nur verschieben, wenn keine Regel dazwischen dieselben Elemente trifft (siehe docs/ARCHITEKTUR.md). */
 :root {
   --bg: #0b0f17; --panel: #121826; --panel2: #182033; --panel3: #1e2840; --line: #26314a; --text: #e3e9f5; --muted: #95a1b8;
   --up: #2bd36b; --down: #ff5c5c; --accent: #4c8dff; --gold: #f5b942; --focus: #ffd166;
@@ -3633,7 +3640,7 @@ ul.events .ev-x { min-width: 0; }
 /* Werte in Balkenzeilen nie über den Rand schieben */
 .flow-row > .num { white-space: nowrap; text-align: right; }
 
-/* ---------- Team Einstieg: geführter Einstieg (onboarding.js) und Trade-Auswertung (tradejournal.js) */
+/* ---------- Einstieg & Lernen (Team Einstieg): geführter Einstieg (onboarding.js) und Trade-Auswertung (tradejournal.js) */
 .onb-card { --onb: var(--accent); border-left: 4px solid var(--onb); overflow: hidden;
   background: linear-gradient(160deg, color-mix(in srgb, var(--onb) 9%, var(--panel)) 0%, var(--panel) 55%); }
 .onb-head { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 14px; align-items: center; padding: 14px 16px 10px; }
@@ -3937,17 +3944,39 @@ ul.events .ev-x { min-width: 0; }
 .sys-bk .kpis div { max-width: 340px; }
 @media (max-width: 560px) { .sys-bk .kpis div { min-width: 42%; } }
 
-/* Orderticket: Auslöser in Prozent zum Kurs */
-.trig-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -2px 0 8px; }
-.trig-tools[hidden] { display: none; }
-.trig-tools > label { flex-basis: 100%; font-size: .85rem; color: var(--muted); }
-.trig-tools .trig-pct { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; }
-.trig-tools .trig-pct input { width: 5.5em; text-align: right; }
-.trig-tools .btn { flex: 1 1 0; min-width: 0; padding-left: 4px; padding-right: 4px; }
-.trig-tools .btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
-.trig-tools > small { flex-basis: 100%; font-variant-numeric: tabular-nums; }
+/* ---------- Admin · Betrieb (Team Wache): Wiederherstellungsprobe, Ausfall-Meldungen, Mehrfachkonten (Admin) */
+.sys-probe { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.sys-probe-h { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 14px; margin: 0 0 8px; }
+.sys-probe-kpis { margin-top: 6px; }
+.sys-probe-kpis small { overflow-wrap: anywhere; }
+.sys-al .admin-actions { margin-top: 0; }
+.sys-al-ok { display: flex; align-items: center; gap: 6px; color: var(--up); font-weight: 600; margin: 8px 0; }
+.sys-al-active { list-style: none; margin: 8px 0; padding: 8px 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--down) 45%, var(--line)); background: color-mix(in srgb, var(--down) 8%, var(--panel)); }
+.sys-al-active li { margin: 4px 0; font-size: 13px; overflow-wrap: anywhere; }
+.sys-al-more summary { cursor: pointer; font-size: 13px; margin: 6px 0; }
+.sys-al-log li { padding: 6px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.sys-al-log li:last-child { border-bottom: 0; }
+.mu-title { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+#multiAdmin .mu-list { display: grid; gap: 10px; margin: 10px 0; padding: 0; list-style: none; }
+.mu-pair { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--panel2); }
+.mu-pair.is-okay { opacity: .72; }
+.mu-top { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.mu-names { flex: 1 1 12em; min-width: 0; overflow-wrap: anywhere; }
+.mu-score { flex: 0 0 auto; display: inline-grid; place-items: center; min-width: 2.6em; height: 2.6em; border-radius: 50%; font-weight: 700; font-variant-numeric: tabular-nums;
+  border: 2px solid var(--muted); color: var(--muted); }
+.mu-score.mid { border-color: var(--gold); color: var(--gold); background: color-mix(in srgb, var(--gold) 10%, transparent); }
+.mu-score.hi { border-color: var(--down); color: var(--down); background: color-mix(in srgb, var(--down) 12%, transparent); }
+.mu-sig { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 3px; }
+.mu-sig li { overflow-wrap: anywhere; }
+.mu-pts { display: inline-block; min-width: 2.6em; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent); }
+.mu-pair .row-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.mu-how summary { cursor: pointer; }
+@media (max-width: 600px) {
+  .mu-pair { padding: 10px; }
+  .mu-pair .row-actions .btn { flex: 1 1 auto; }
+}
 
-/* ---------- Team Volk: Stimmungsbericht, Umfrage-Kommentar, Protesttexte, Frag das Volk (popvoice.js) */
+/* ---------- Politik & Bevölkerung (Team Volk): Stimmungsbericht, Umfrage-Kommentar, Protesttexte, Frag das Volk (popvoice.js) */
 .pv-meta { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; }
 ul.pv-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; padding-left: 0; list-style: none; }
 ul.pv-chips li { margin: 0; }
@@ -4086,7 +4115,7 @@ ul.pop-evs { list-style: none; padding-left: 0; }
   .xa-foot .btn { flex: 1 1 auto; }
 }
 
-/* ---------- Team Handel: Absichern, Positionsgröße, eigene Trades im Chart, Prozent-Kursalarme */
+/* ---------- Handel & Depot (Team Handel): Absichern, Positionsgröße, eigene Trades im Chart, Prozent-Kursalarme */
 .pr-modal .seg button { min-width: 4.2em; }
 .pr-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 10px 0 6px; }
 .pr-pick .pr-lbl { color: var(--muted); font-size: 13px; }
@@ -4130,39 +4159,17 @@ ul.pop-evs { list-style: none; padding-left: 0; }
   .al-mode button { flex: 1 1 auto; font-size: 13px; padding-left: 6px; padding-right: 6px; }
 }
 
-/* ---------- Team Wache: Wiederherstellungsprobe, Ausfall-Meldungen, Mehrfachkonten (Admin) */
-.sys-probe { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
-.sys-probe-h { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 14px; margin: 0 0 8px; }
-.sys-probe-kpis { margin-top: 6px; }
-.sys-probe-kpis small { overflow-wrap: anywhere; }
-.sys-al .admin-actions { margin-top: 0; }
-.sys-al-ok { display: flex; align-items: center; gap: 6px; color: var(--up); font-weight: 600; margin: 8px 0; }
-.sys-al-active { list-style: none; margin: 8px 0; padding: 8px 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--down) 45%, var(--line)); background: color-mix(in srgb, var(--down) 8%, var(--panel)); }
-.sys-al-active li { margin: 4px 0; font-size: 13px; overflow-wrap: anywhere; }
-.sys-al-more summary { cursor: pointer; font-size: 13px; margin: 6px 0; }
-.sys-al-log li { padding: 6px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
-.sys-al-log li:last-child { border-bottom: 0; }
-.mu-title { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
-#multiAdmin .mu-list { display: grid; gap: 10px; margin: 10px 0; padding: 0; list-style: none; }
-.mu-pair { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--panel2); }
-.mu-pair.is-okay { opacity: .72; }
-.mu-top { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.mu-names { flex: 1 1 12em; min-width: 0; overflow-wrap: anywhere; }
-.mu-score { flex: 0 0 auto; display: inline-grid; place-items: center; min-width: 2.6em; height: 2.6em; border-radius: 50%; font-weight: 700; font-variant-numeric: tabular-nums;
-  border: 2px solid var(--muted); color: var(--muted); }
-.mu-score.mid { border-color: var(--gold); color: var(--gold); background: color-mix(in srgb, var(--gold) 10%, transparent); }
-.mu-score.hi { border-color: var(--down); color: var(--down); background: color-mix(in srgb, var(--down) 12%, transparent); }
-.mu-sig { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 3px; }
-.mu-sig li { overflow-wrap: anywhere; }
-.mu-pts { display: inline-block; min-width: 2.6em; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent); }
-.mu-pair .row-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.mu-how summary { cursor: pointer; }
-@media (max-width: 600px) {
-  .mu-pair { padding: 10px; }
-  .mu-pair .row-actions .btn { flex: 1 1 auto; }
-}
+/* Orderticket: Auslöser in Prozent zum Kurs (verfeinert unten unter „Feinschliff 2: Prozent-Schnellwahl“) */
+.trig-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -2px 0 8px; }
+.trig-tools[hidden] { display: none; }
+.trig-tools > label { flex-basis: 100%; font-size: .85rem; color: var(--muted); }
+.trig-tools .trig-pct { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+.trig-tools .trig-pct input { width: 5.5em; text-align: right; }
+.trig-tools .btn { flex: 1 1 0; min-width: 0; padding-left: 4px; padding-right: 4px; }
+.trig-tools .btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.trig-tools > small { flex-basis: 100%; font-variant-numeric: tabular-nums; }
 
-/* ---------- Team Daten: Nutzungsstatistik, Umfrage am Saisonende, Datenschutz (privacy.js, survey.js, admindata.js) */
+/* ---------- Admin · Daten & Datenschutz (Team Daten): Nutzungsstatistik, Umfrage am Saisonende, Datenschutz (privacy.js, survey.js, admindata.js) */
 .dat-link { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
 .nav-ver .dat-navlink { font-size: 12px; color: var(--muted); text-decoration: none; margin: 0 8px; white-space: nowrap; }
 .nav-ver .dat-navlink:hover, .nav-ver .dat-navlink:focus-visible { color: var(--accent); text-decoration: underline; }
@@ -4319,7 +4326,7 @@ ul.pop-evs { list-style: none; padding-left: 0; }
   .unl-fs { grid-column: 2; flex-direction: row; align-items: center; justify-content: space-between; text-align: left; }
 }
 
-/* ---------- Team Märkte: Anleihen mit Fälligkeit, Weizen, Krypto-Grenze */
+/* ---------- Märkte & Anlageklassen (Team Märkte): Anleihen mit Fälligkeit, Weizen, Krypto-Grenze */
 .mkt-fixed, .mkt-wheat { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; }
 .mkt-fixed .kpis div, .mkt-wheat .kpis div { min-width: 104px; }
 .mkt-fixed p, .mkt-wheat p { margin: 6px 0; }
@@ -4526,7 +4533,7 @@ body.prt-open { overflow: hidden; }
   .prt-page .chr-more { display: none; }
 }
 
-/* ---------- Team Betrieb 2: Update-Fenster (Admin), Update-Hinweis, „Was ist neu“ gebündelt, TESTINSTANZ */
+/* ---------- Admin · Betrieb und Kopfzeile (Team Betrieb 2): Update-Fenster (Admin), Update-Hinweis, „Was ist neu“ gebündelt, TESTINSTANZ */
 .upd-acts { margin-top: 12px; }
 .upd-state { display: flex; gap: 12px; align-items: flex-start; margin: 12px 0; padding: 10px 12px; border-radius: var(--r-md, 10px);
   border: 1px solid var(--line); background: var(--panel2); }
