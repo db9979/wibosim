@@ -245,6 +245,10 @@ Im Admin-Menü unter **Protokoll → Sicherungen** lässt sich jede Sicherung he
 „WIEDERHERSTELLEN“ – im laufenden Betrieb wiederherstellen (der aktuelle Stand wird vorher selbst gesichert, alle Spieler
 laden die Seite neu).
 
+Zusätzlich kann jede tägliche Sicherung **außer Haus** kopiert werden (NAS oder USB-Stick, mit SHA-256-Prüfung und
+Aufbewahrung); das Admin-Menü warnt bei wenig freiem Speicher und starkem Datenbankwachstum. Einrichtung und
+Lasttest: [docs/BETRIEB.md](docs/BETRIEB.md).
+
 ### Börse neu aufsetzen (mit Vorgeschichte)
 
 Admin-Menü → **Spielsteuerung → Neu aufsetzen**. Für einen frischen Start, der sich trotzdem wie eine Börse mit

@@ -10,8 +10,11 @@ export const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.co
 export const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 /** Auf Cent runden @param {number} x */
 export const r2 = (x) => Math.round(x * 100) / 100;
+// Ein Formatierer für alle Aufrufe: toLocaleString mit Optionen baut ihn jedes Mal neu (rund 40-mal langsamer; der
+// Kalender formatiert je Aufruf über hundert Beträge – im Lasttest ein spürbarer Anteil der CPU).
+const FMT2 = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 /** @param {number} x */
-export const fmt = (x) => x.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const fmt = (x) => (typeof x === 'number' ? FMT2.format(x) : x.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 /** @param {number} [n] */
 export const uid = (n = 6) => randomBytes(n).toString('hex');
 /** Normalverteilungsfunktion Φ(x) @param {number} x */

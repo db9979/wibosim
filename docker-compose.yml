@@ -13,6 +13,9 @@ services:
       - "8086:8086"
     volumes:
       - wibosim-data:/data
+      # Sicherung außer Haus (siehe docs/BETRIEB.md): NAS bzw. USB-Stick auf dem Pi einhängen, z. B. unter
+      # /mnt/wibosim-backup, und hier einbinden; im Admin-Menü als Zielordner /backup-nas eintragen.
+      # - /mnt/wibosim-backup:/backup-nas
     env_file:
       - path: .env
         required: false

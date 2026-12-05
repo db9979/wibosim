@@ -12,6 +12,7 @@ import { dayLbl, setDayDates } from './days.js';
 import { glossSvg, MARK_SYMBOLS, POOL_SECTORS } from './logos.js';
 import { initOps, opsHtml, loadOps, opsClick, opsSubmit, opsInput } from './adminops.js';
 import { initEvtAdmin, evtAdminCard, loadEvtAdmin } from './adminevt.js';
+import { sysWarnHtml, sysBackupHtml, loadSysBackup, sysBackupAction } from './sysbackup.js';
 
 let sec = 'overview';
 let ov = null;          // Übersicht
@@ -75,7 +76,7 @@ async function loadOverview() {
 function overviewHtml() {
   const m = ov.macro;
   const online = ov.players.filter((p) => p.online).length;
-  return `<div class="card"><h2 class="card-h">Server</h2><div class="body"><div class="kpis big">
+  return `${sysWarnHtml(ov.sysWarnings)}<div class="card"><h2 class="card-h">Server</h2><div class="body"><div class="kpis big">
       <div><small>Spieler</small><b>${int(ov.players.length)}</b></div>
       <div><small>Verbindungen</small><b>${int(ov.online)}</b><small>${int(online)} Spieler online</small></div>
       <div><small>Saison</small><b>${int(ov.season.n)}</b><small>endet ${when(ov.season.endsAt)}</small></div>
@@ -210,7 +211,7 @@ const SET_CATS = [
   ['news', 'Nachrichten & KI', 'news', ['Nachrichten', 'KI-Auswertung', 'KI-Funktionen']],
   ['energy', 'Energiedaten', 'bolt', ['Energiedaten']],
   ['mail', 'E-Mail', 'mail', ['E-Mail']],
-  ['upkeep', 'Datenpflege', 'archive', ['Datenpflege']],
+  ['upkeep', 'Datenpflege', 'archive', ['Datenpflege', 'Sicherung außer Haus']],
 ];
 let setCat = localStorage.getItem('wibo.admin.setCat') || 'time';
 /** Querverweis als Link-Knopf, z. B. goSet('mail', 'Einstellungen → E-Mail') */
@@ -314,6 +315,7 @@ async function upkeepRun() {
 function groupExtraHtml(g) {
   if (g === 'Energiedaten') return energyStatusHtml();
   if (g === 'Datenpflege') return upkeepHtml();
+  if (g === 'Sicherung außer Haus') return sysBackupHtml();
   if (g === 'KI-Funktionen') return '<p class="small muted" style="margin-top:8px">Status, Verbindungstest und Admin-Helfer: <button type="button" class="link-btn" data-goto="ki">KI-Leitstand</button>. Ohne Sprachmodell laufen alle Funktionen mit Vorlagen.</p>';
   if (g !== 'E-Mail') return '';
   return `<div class="presets" style="margin-top:10px">Vorlage: ${Object.keys(MAIL_PRESETS).map((k) => `<button type="button" class="btn ghost small" data-a="mailPreset" data-k="${esc(k)}">${esc(k)}</button>`).join(' ')}
@@ -1145,6 +1147,7 @@ async function logHtml() {
       <p class="muted small">Sicherungen liegen im Datenverzeichnis des Servers (Ordner „backups“). Automatisch nach jedem Handelsschluss (die letzten sieben); Sicherungen vor dem Neuaufsetzen der Börse werden getrennt aufbewahrt (die letzten drei).</p></div></div>
     <div class="card"><h2 class="card-h">Testmail</h2><div class="body"><div class="inline-form"><label class="sr" for="testTo2">Empfänger</label><input id="testTo2" type="email" placeholder="Empfänger (leer = eigene Adresse)"><button type="button" class="btn ghost" data-a="testmail2">Senden</button></div>
       <p class="muted small">E-Mail-Versand ist ${ov.mailEnabled ? 'eingerichtet' : 'nicht eingerichtet (SMTP unter Einstellungen)'}.</p></div></div></div>
+    <div class="card"><h2 class="card-h">Sicherung außer Haus ${goSet('upkeep', 'Einstellungen')}</h2><div class="body">${sysBackupHtml()}</div></div>
     <div class="card"><h2 class="card-h">Datenpflege ${goSet('upkeep', 'Einstellungen')}</h2><div class="body">${upkeepHtml()}</div></div>
     <div class="card"><h2 class="card-h">Audit-Log</h2><div class="body flush scroll-x">
       ${audit.length ? `<table><thead><tr><th>Zeit</th><th>Wer</th><th>Aktion</th><th>Details</th></tr></thead><tbody>${audit.map((a) => `<tr><td>${when(a.ts)}</td><td>${esc(a.actor)}</td><td>${esc(a.action)}</td><td class="small">${esc(fmtDetail(a.detail))}</td></tr>`).join('')}</tbody></table>` : '<p class="muted pad">Leer.</p>'}
@@ -1282,11 +1285,11 @@ async function render() {
   const el = $(`#sec-${sec}`);
   if (!ov) return;
   if (sec === 'overview') el.innerHTML = overviewHtml();
-  else if (sec === 'settings') { if (!set) { el.innerHTML = '<p class="muted">Lade …</p>'; loadSettings(); return; } el.innerHTML = settingsHtml(); applySetView(); updateCatCounts(); updatePresetHint(); loadEnergyStatus(); loadUpkeep(); if (set.values.news?.llmUrl) loadLlmModels(true); }
+  else if (sec === 'settings') { if (!set) { el.innerHTML = '<p class="muted">Lade …</p>'; loadSettings(); return; } el.innerHTML = settingsHtml(); applySetView(); updateCatCounts(); updatePresetHint(); loadEnergyStatus(); loadUpkeep(); loadSysBackup(); if (set.values.news?.llmUrl) loadLlmModels(true); }
   else if (sec === 'players') { const had = document.activeElement?.id === 'pFilter'; el.innerHTML = invitesAdminHtml() + playersHtml(); if (had) { const i = $('#pFilter'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); } if (!inv) loadInvites(); }
   else if (sec === 'control') { el.innerHTML = controlHtml(); loadTours(); loadEvtAdmin(); loadPrehistory(); loadMarks(); }
   else if (sec === 'moderation') el.innerHTML = moderationHtml();
-  else if (sec === 'log') { el.innerHTML = await logHtml(); loadUpkeep(); }
+  else if (sec === 'log') { el.innerHTML = await logHtml(); loadUpkeep(); loadSysBackup(); }
   else if (sec === 'bugs') { el.innerHTML = bugsHtml(); loadBugs(); }
   else if (sec === 'bots') { el.innerHTML = botsHtml(); loadBots(); }
   else if (sec === 'ki') { el.innerHTML = opsHtml(); loadOps(); }
@@ -1340,6 +1343,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'energyStatus') loadEnergyStatus();
   else if (act === 'upkeepRun') upkeepRun();
   else if (act === 'upkeepStatus') loadUpkeep();
+  else if (act.startsWith('sysBk')) sysBackupAction(act);
   else if (act === 'testmail2') sendTestMail($('#testTo2'));
   else if (act === 'tourStart' || act === 'tourCancel') tourAction(act, a);
   else if (act === 'markPick') markPick(a.dataset.sym);

@@ -34,6 +34,7 @@ import { ApiKeys, MAX_KEYS, SCOPES } from './apikeys.js';
 import { McpServer } from './mcp.js';
 import { EnergyFeed } from './energydata.js';
 import { Upkeep } from './upkeep.js';
+import { BackupSync } from './backupsync.js';
 import { tokenHash } from './auth.js';
 import { OpsDesk, collectFacts } from './opsdesk.js';
 import { styleView, KI_STYLE_FUNCS } from './kistyle.js';
@@ -54,7 +55,8 @@ const metrics = { wsMessages: 0, wsRejected: 0, httpRequests: 0, tickMs: 0, tick
 const sendRaw = (ws, str, essential = true) => {
   if (ws.readyState !== 1) return;
   if (!essential && ws.bufferedAmount > 1_000_000) return;  // langsamer Client: Marktdaten auslassen
-  ws.send(str);
+  // Buffer: einmal kodierte Takt-Nachricht für alle Clients, als Textnachricht gesendet (spart je Client das Kodieren)
+  if (typeof str === 'string') ws.send(str); else ws.send(str, { binary: false });
 };
 const send = (ws, msg, essential = true) => sendRaw(ws, JSON.stringify(msg), essential);
 const broadcast = (msg) => { const s = JSON.stringify(msg); for (const ws of clients.keys()) sendRaw(ws, s); };
@@ -74,6 +76,9 @@ const upkeep = new Upkeep(game);
 setInterval(() => {
   try { const r = upkeep.maybeRun(); if (r) console.log(`[datenpflege] ${Object.entries(r.removed).map(([k, n]) => `${k}: ${n}`).join(', ') || 'nichts zu tun'}${r.vacuum ? ` · ${r.vacuum}` : ''} · ${r.ms} ms`); } catch (e) { console.warn('[datenpflege]', e.message); }
 }, 60_000).unref();
+// Sicherung außer Haus (backupsync.js): neueste tägliche Sicherung in den eingestellten Zielordner (NAS/USB) kopieren
+const backupSync = new BackupSync({ store, cfg: () => settings.upkeep, dataDir: DATA_DIR });
+setInterval(() => { try { backupSync.maybeRun(); } catch (e) { console.warn('[sicherung-extern]', e.message); } }, 60_000).unref();
 // Zugangsschlüssel für KI-Agenten (MCP): Kennzeichen „Agent“ in der Rangliste (progress.js)
 const keys = new ApiKeys(store);
 game.agentOf = (pid) => keys.agentActive(pid, game.season.n);
@@ -163,23 +168,26 @@ function portfolioMsg(p) {
   return { type: 'portfolio', portfolio: game.portfolio(p), battlePortfolio: bacc ? game.portfolio(bacc) : null, battle: battleFor(p.id), fundPortfolio: game.clubs.fundPortfolioFor(p.id) };
 }
 
+/** Takt-Dauern als Prometheus-Histogramm (kumulativ): der Lasttest (scripts/loadtest.mjs) bildet daraus Differenzen */
+const SYS_TICK_LE = [10, 25, 50, 100, 250, 500, 1000, 2500];
+const sysTick = { le: new Array(SYS_TICK_LE.length).fill(0), sum: 0, max: 0 };
 (function loop() {
   const t0 = performance.now();
   try {
     game.tick();
     // Marktdaten für alle Clients (die Liste der Einzelumsätze schickt der Client nicht mehr mit: kein Abnehmer, bei 60 Aktien ~20 KB je Takt)
-    const marketStr = JSON.stringify({ type: 'market', market: game.marketView() });
+    const marketStr = Buffer.from(JSON.stringify({ type: 'market', market: game.marketView() }));
     game.ex.pendingTrades.length = 0;
     const books = new Map();
     const bookStr = (sym) => {
       if (!books.has(sym)) {
         const s = game.stocks.get(sym);
-        books.set(sym, JSON.stringify({ type: 'book', symbol: sym, depth: s.book.depth(12), tape: s.tape.slice(0, 25), candle: s.candles[s.candles.length - 1] ?? null, indicative: s.indicative, status: game.ex.status(s) }));
+        books.set(sym, Buffer.from(JSON.stringify({ type: 'book', symbol: sym, depth: s.book.depth(12), tape: s.tape.slice(0, 25), candle: s.candles[s.candles.length - 1] ?? null, indicative: s.indicative, status: game.ex.status(s) })));
       }
       return books.get(sym);
     };
     const changed = new Set(game.drainChanged());
-    const lbStr = game.tickCount % 5 === 0 ? JSON.stringify({ type: 'leaderboard', leaderboard: game.prog.leaderboard() }) : null;
+    const lbStr = game.tickCount % 5 === 0 ? Buffer.from(JSON.stringify({ type: 'leaderboard', leaderboard: game.prog.leaderboard() })) : null;
     for (const [ws, c] of clients) {
       sendRaw(ws, marketStr, false);
       if (c.symbol) sendRaw(ws, bookStr(c.symbol), false);
@@ -197,6 +205,9 @@ function portfolioMsg(p) {
   const dt = performance.now() - t0;
   metrics.tickMs = metrics.tickMs * 0.9 + dt * 0.1;
   metrics.ticks++;
+  for (let i = 0; i < SYS_TICK_LE.length; i++) if (dt <= SYS_TICK_LE[i]) sysTick.le[i]++;
+  sysTick.sum += dt;
+  if (metrics.ticks > 3) sysTick.max = Math.max(sysTick.max, dt);   // ohne die ersten Takte (Anlauf)
   const open = ['opening', 'continuous', 'closing'].includes(game.market.phase);
   setTimeout(loop, open ? settings.game.tickMs : settings.game.tickClosedMs);
 })();
@@ -451,6 +462,14 @@ app.get('/api/health', (req, res) => {
   });
 });
 
+/** Histogramm der Takt-Dauer, längster Takt seit dem Start (ohne die ersten Takte) und Soll-Takt */
+function sysTickLines() {
+  return ['# TYPE wibosim_tick_duration_ms histogram',
+    ...SYS_TICK_LE.map((le, i) => `wibosim_tick_duration_ms_bucket{le="${le}"} ${sysTick.le[i]}`),
+    `wibosim_tick_duration_ms_bucket{le="+Inf"} ${metrics.ticks}`, `wibosim_tick_duration_ms_sum ${sysTick.sum.toFixed(1)}`, `wibosim_tick_duration_ms_count ${metrics.ticks}`,
+    '# TYPE wibosim_tick_ms_max gauge', `wibosim_tick_ms_max ${sysTick.max.toFixed(2)}`,
+    '# TYPE wibosim_tick_target_ms gauge', `wibosim_tick_target_ms ${settings.game.tickMs}`];
+}
 app.get('/metrics', (req, res) => {
   const mem = process.memoryUsage();
   const lines = [
@@ -459,6 +478,7 @@ app.get('/metrics', (req, res) => {
     '# TYPE wibosim_online gauge', `wibosim_online ${clients.size}`,
     '# TYPE wibosim_tick_ms gauge', `wibosim_tick_ms ${metrics.tickMs.toFixed(2)}`,
     '# TYPE wibosim_ticks_total counter', `wibosim_ticks_total ${metrics.ticks}`,
+    ...sysTickLines(),
     '# TYPE wibosim_tick_errors_total counter', `wibosim_tick_errors_total ${metrics.tickErrors}`,
     '# TYPE wibosim_ws_messages_total counter', `wibosim_ws_messages_total ${metrics.wsMessages}`,
     '# TYPE wibosim_ws_rejected_total counter', `wibosim_ws_rejected_total ${metrics.wsRejected}`,
@@ -614,7 +634,7 @@ app.get('/api/admin/overview', admin, wrap(() => ({
   uptime: process.uptime(), memoryMb: Math.round(process.memoryUsage().rss / 1e6), backups: store.backups(), backupList: store.backupList(),
   comments: store.recentComments(50), tickMs: metrics.tickMs, newsAnalysis: newsAnalysisStatus(),
   version: { ...VERSION, label: versionLabel() }, update: updateCheck.state, rivals: game.rivals.view(),
-  invites: game.invites.stats(), dayDates: game.dayDates(),
+  invites: game.invites.stats(), dayDates: game.dayDates(), sysWarnings: backupSync.warnings(),
 })));
 app.post('/api/admin/updatecheck', admin, wrap(() => updateCheck.check()));
 // Probeauswertung einer Schlagzeile (Regelwerk und – falls eingerichtet – Sprachmodell) zum Vergleich
@@ -701,6 +721,10 @@ app.post('/api/admin/upkeep/run', admin, wrap((req) => {
   const r = upkeep.run({ by: req.player.name, force: true });
   return { run: r, view: upkeep.view() };
 }));
+// Sicherung außer Haus: Status, jetzt kopieren, Kopien gegen ihre Prüfsummen prüfen
+app.get('/api/admin/backupsync', admin, wrap(() => backupSync.view()));
+app.post('/api/admin/backupsync/run', admin, wrap(async (req) => ({ run: await backupSync.run({ by: req.player.name }), view: backupSync.view() })));
+app.post('/api/admin/backupsync/verify', admin, wrap(async () => ({ verify: await backupSync.verify(), view: backupSync.view() })));
 app.get('/api/admin/backups/:name', admin, (req, res) => {
   let file;
   try { file = store.backupPath(req.params.name); } catch (e) { return res.status(404).json({ error: e.message }); }
@@ -717,6 +741,7 @@ app.post('/api/admin/backups/restore', admin, wrap((req) => {
   store.restore(name);
   game.reload();
   upkeep.reload();
+  backupSync.reload();
   keys.reload(); mcp.sessions.clear();
   wireLlm();
   store.audit(req.player.name, 'backupRestore', { file: name, before });

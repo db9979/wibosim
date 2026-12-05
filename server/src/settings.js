@@ -309,6 +309,14 @@ const UPKEEP_SCHEMA = {
   rivalFillSeasons:   [2, { group: 'Datenpflege', label: 'Journal der Rivalen: nur die letzten … Saisons behalten (0 = alles; Spieler-Journale bleiben immer)', unit: 'Saisons', min: 0, max: 100 }],
   orphanFills:        [true, { group: 'Datenpflege', label: 'Journal gelöschter Konten entfernen' }],
   vacuumDays:         [30, { group: 'Datenpflege', label: 'Datenbank vollständig neu schreiben (VACUUM) höchstens alle (0 = nie; frei gewordener Platz wird sonst täglich schrittweise zurückgegeben)', unit: 'Tage', min: 0, max: 365 }],
+  // Team Betrieb (backupsync.js): Sicherungen außer Haus und Warnungen zu Speicherplatz und Wachstum
+  sysBackupDir:       [process.env.BACKUP_DIR ?? '', { group: 'Sicherung außer Haus', label: 'Zielordner für Kopien der täglichen Sicherung (absoluter Pfad im Container, z. B. /backup-nas; leer = aus)', pattern: /^$|^\/(?!(?:.*\/)?\.\.(?:\/|$))[^\0]*$/, maxLen: 300 }],
+  sysBackupKeep:      [num('BACKUP_KEEP', 14), { group: 'Sicherung außer Haus', label: 'Im Zielordner so viele Kopien behalten (die ältesten werden gelöscht)', unit: 'Kopien', min: 1, max: 365 }],
+  sysBackupSameDisk:  [false, { group: 'Sicherung außer Haus', label: 'Auch kopieren, wenn der Zielordner auf demselben Datenträger wie die Spieldaten liegt (sonst Warnung: NAS/USB nicht eingehängt?)' }],
+  sysBackupMaxAgeH:   [48, { group: 'Sicherung außer Haus', label: 'Warnen, wenn die letzte erfolgreiche Kopie älter ist als (0 = nie)', unit: 'Std.', min: 0, max: 720 }],
+  sysWarnFreeMb:      [1024, { group: 'Sicherung außer Haus', label: 'Warnen, wenn auf SD-Karte oder Ziel weniger frei ist als', unit: 'MB', min: 0, max: 1_000_000 }],
+  sysWarnFreePct:     [10, { group: 'Sicherung außer Haus', label: 'Warnen, wenn auf SD-Karte oder Ziel weniger frei ist als (Anteil)', unit: '%', min: 0, max: 90 }],
+  sysWarnGrowthMb:    [20, { group: 'Sicherung außer Haus', label: 'Warnen, wenn die Datenbank im Schnitt der letzten 7 Tage stärker wächst als (0 = nie)', unit: 'MB/Tag', min: 0, max: 10_000 }],
 };
 
 export const SCHEMA = { game: GAME_SCHEMA, news: NEWS_SCHEMA, smtp: SMTP_SCHEMA, energy: ENERGY_SCHEMA, upkeep: UPKEEP_SCHEMA };

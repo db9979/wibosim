@@ -3921,3 +3921,14 @@ ul.events .ev-x { min-width: 0; }
 .chip { max-width: 100%; overflow-wrap: anywhere; }
 .chip:not(.num) { white-space: normal; }
 .en-card .chips .chip { white-space: normal; }
+
+/* ---------- Betrieb: Sicherung außer Haus und Warnungen (Admin) */
+.sys-warn { border: 1px solid color-mix(in srgb, var(--gold) 55%, var(--line)); background: color-mix(in srgb, var(--gold) 10%, var(--panel)); border-radius: 12px; padding: 10px 14px; margin: 0 0 14px; }
+.sys-warn-h { display: flex; align-items: center; gap: 8px; font-size: 14px; margin: 0 0 6px; }
+.sys-warn ul { margin: 0; padding-left: 20px; }
+.sys-warn li { font-size: 13px; margin: 2px 0; }
+.sys-warn li.sys-warn-bad { color: var(--down); font-weight: 600; }
+.sys-bk .sys-path { word-break: break-all; font-weight: 600; }
+.sys-bk .sys-sha { font-size: 12px; }
+.sys-bk .kpis div { max-width: 340px; }
+@media (max-width: 560px) { .sys-bk .kpis div { min-width: 42%; } }
