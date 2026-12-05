@@ -32,8 +32,8 @@ export function invitesAdminHtml() {
   const st = A.inv.stats;
   return `<div class="card" id="invAdmin"><h2 class="card-h">Einladungscodes <span class="muted small">${st.inviteOnly ? 'Registrierung nur mit Einladung' : 'Registrierung offen'}</span></h2><div class="body">
     <p class="small muted">Codes für die ersten Spieler (oder eine Gruppe): einmalig oder für mehrere Registrierungen nutzbar. Spieler haben zusätzlich ihren eigenen Link. Das Konto über den Einrichtungscode ist immer möglich.</p>
-    <form class="inline-form" id="invCodeForm"><label class="sr" for="invUses">Anzahl Registrierungen</label><input id="invUses" type="number" min="1" max="1000" value="1" style="max-width:110px" title="Anzahl Registrierungen">
-      <label class="sr" for="invNote">Notiz</label><input id="invNote" maxlength="80" placeholder="Notiz, z. B. „Stammtisch“ (optional)"><button type="submit" class="btn">Code erzeugen</button></form>
+    <form class="inv-form" id="invCodeForm"><div class="adm-f inv-uses"><label for="invUses">Registrierungen je Code</label><input id="invUses" type="number" min="1" max="1000" value="1"></div>
+      <div class="adm-f"><label for="invNote">Notiz (optional)</label><input id="invNote" maxlength="80" placeholder="z. B. „Stammtisch“"></div><button type="submit" class="btn">Code erzeugen</button></form>
     ${A.inv.codes.length ? `<div class="scroll-x"><table class="inv-codes"><thead><tr><th>Code</th><th>Notiz</th><th class="num">Genutzt</th><th>Status</th><th>Erstellt</th><th>Registriert</th><th><span class="sr">Aktionen</span></th></tr></thead><tbody>
       ${A.inv.codes.map((c) => `<tr><td><b class="code">${esc(c.code)}</b></td><td>${esc(c.note || '–')}</td><td class="num">${int(c.uses)} / ${int(c.max)}</td>
         <td><span class="badge-s ${INV_STATE[c.state] ?? ''}">${esc(c.state)}</span></td><td class="small">${dateY(c.created)} · ${esc(c.by)}</td>
@@ -47,21 +47,24 @@ export function invitesAdminHtml() {
 export function playersHtml() {
   const f = A.filter.toLowerCase();
   const list = A.ov.players.filter((p) => !f || p.name.toLowerCase().includes(f) || (p.email ?? '').toLowerCase().includes(f)).sort((a, b) => b.equity - a.equity);
+  // Tabelle mit zwei Knopfgruppen je Spieler: oben harmlose Aktionen, darunter abgesetzt die folgenschweren
+  // (Depot zurücksetzen, Sperren, Löschen). Auf dem Handy wird jede Zeile zur Karte (CSS .pl-table).
   return `<div class="card"><div class="body admin-actions"><label class="sr" for="pFilter">Spieler filtern</label><input id="pFilter" placeholder="Name oder E-Mail filtern" value="${esc(A.filter)}"><span class="muted small">${int(list.length)} von ${int(A.ov.players.length)}</span></div>
-    <div class="body flush scroll-x"><table><thead><tr><th>Spieler</th><th class="num">Depot</th><th class="num">Trades</th><th class="num">Level</th><th class="num">Elo</th><th>Aufsicht</th><th>Status</th><th>Aktionen</th></tr></thead><tbody>
+    <div class="body flush scroll-x"><table class="pl-table"><thead><tr><th>Spieler</th><th class="num">Depot</th><th class="num">Trades</th><th class="num">Level</th><th class="num">Elo</th><th>Aufsicht</th><th>Status</th><th>Aktionen</th></tr></thead><tbody>
     ${list.map((p) => {
       const muted = p.mutedUntil > Date.now();
       const st = [p.online ? '<span class="online">● online</span>' : `<span class="muted">${p.lastSeen ? ago(p.lastSeen) : '–'}</span>`, p.isAdmin ? '<span class="badge-s earn">Admin</span>' : '', p.banned ? '<span class="badge-s short">gesperrt</span>' : '', p.locked ? '<span class="badge-s halt">Depot gesperrt</span>' : '', muted ? `<span class="badge-s halt">stumm bis ${when(p.mutedUntil)}</span>` : ''].filter(Boolean).join(' ');
       const c = p.compliance ?? {};
       const d = `data-id="${esc(p.id)}" data-name="${esc(p.name)}"`;
-      return `<tr><td><b>${esc(p.name)}</b>${p.rival ? ` <span class="ki-badge" title="Computergesteuerter Rivale">KI</span>${p.rival.active ? '' : ' <span class="muted small">pausiert</span>'}` : ''}<small class="block muted">${p.rival ? 'computergesteuert' : esc(p.email || 'keine E-Mail')} · seit ${dateY(p.joined)}</small></td>
-        <td class="num">${eur(p.equity, 0)}${p.shortValue ? `<small class="block muted">Short ${eur(p.shortValue, 0)}</small>` : ''}</td><td class="num">${int(p.trades)}</td><td class="num">${int(p.level)}</td><td class="num">${int(p.elo)}</td>
-        <td class="small">${int(c.cases)} Fälle · ${int(c.fines)} Bußgelder${c.finedTotal ? ` (${eur(c.finedTotal, 0)})` : ''}</td><td>${st}</td>
-        <td><div class="row-actions">
+      return `<tr><td class="pl-name"><b>${esc(p.name)}</b>${p.rival ? ` <span class="ki-badge" title="Computergesteuerter Rivale">KI</span>${p.rival.active ? '' : ' <span class="muted small">pausiert</span>'}` : ''}<small class="block muted">${p.rival ? 'computergesteuert' : esc(p.email || 'keine E-Mail')} · seit ${dateY(p.joined)}</small></td>
+        <td class="num" data-l="Depot">${eur(p.equity, 0)}${p.shortValue ? `<small class="block muted">Short ${eur(p.shortValue, 0)}</small>` : ''}</td><td class="num" data-l="Trades">${int(p.trades)}</td><td class="num" data-l="Level">${int(p.level)}</td><td class="num" data-l="Elo">${int(p.elo)}</td>
+        <td class="small" data-l="Aufsicht">${int(c.cases)} Fälle · ${int(c.fines)} Bußgelder${c.finedTotal ? ` (${eur(c.finedTotal, 0)})` : ''}</td><td data-l="Status">${st}</td>
+        <td class="pl-acts"><div class="row-actions">
           <button type="button" class="btn ghost small" data-p="cash" ${d}>Geld / Nachschuss</button>
           ${p.rival ? '' : `<button type="button" class="btn ghost small" data-p="${muted ? 'unmute' : 'mute'}" ${d}>${muted ? 'Stumm aufheben' : 'Stummschalten'}</button>`}
           ${c.cases ? `<button type="button" class="btn ghost small" data-p="clearCompliance" ${d}>Aufsicht zurücksetzen</button>` : ''}
           ${p.rival ? '' : `<button type="button" class="btn ghost small" data-p="admin" data-v="${p.isAdmin ? '0' : '1'}" ${d}>${p.isAdmin ? 'Admin entziehen' : 'Zum Admin machen'}</button>`}
+        </div><div class="row-actions pl-danger">
           <button type="button" class="btn ghost small" data-p="reset" ${d}>Depot zurücksetzen</button>
           <button type="button" class="btn ${p.banned ? 'ghost' : 'sell'} small" data-p="${p.banned ? 'unban' : 'ban'}" ${d}>${p.banned ? 'Entsperren' : 'Sperren'}</button>
           <button type="button" class="btn sell small" data-p="delete" ${d}>Löschen</button>
@@ -124,11 +127,11 @@ export function botsHtml() {
     </div></td></tr>`).join('');
   return `${agentKeysHtml()}<div class="card"><h2 class="card-h">Bot-Erkennung <button type="button" class="btn ghost small" data-a="botReload">Aktualisieren</button></h2><div class="body">${head}
     ${bots.list.length ? `<div class="scroll-x"><table><thead><tr><th>Spieler</th><th class="num">Punkte</th><th>Stufe</th><th>Auffälligkeiten</th><th>Aktionen</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">Keine auffälligen Konten.</p>'}
+    <h3 class="h4">Letzte Meldungen</h3>${(bots.log ?? []).map((e) => `<p class="small">${when(e.ts)} – <b>${esc(e.name)}</b> (${int(e.score)} P.): ${esc(e.signals.join(' · '))}</p>`).join('') || '<p class="muted small">Keine.</p>'}
+    <details class="adm-help"><summary>Woran Bots erkannt werden</summary><ul class="small">${Object.values(bots.signals ?? {}).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
+    <p class="muted small">Einzelne Signale reichen nicht für einen Verdacht – erst mehrere zusammen. Wer die Menschen-Bestätigung besteht, verliert den Großteil der Punkte.</p></details>
     </div></div>
-    ${multiHtml()}
-    <div class="card"><h2 class="card-h">Letzte Meldungen</h2><div class="body">${(bots.log ?? []).map((e) => `<p class="small">${when(e.ts)} – <b>${esc(e.name)}</b> (${int(e.score)} P.): ${esc(e.signals.join(' · '))}</p>`).join('') || '<p class="muted">Keine.</p>'}</div></div>
-    <div class="card"><h2 class="card-h">Woran Bots erkannt werden</h2><div class="body small"><ul>${Object.values(bots.signals ?? {}).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
-    <p class="muted">Einzelne Signale reichen nicht für einen Verdacht – erst mehrere zusammen. Wer die Menschen-Bestätigung besteht, verliert den Großteil der Punkte.</p></div></div>`;
+    ${multiHtml()}`;
 }
 /** KI-Agenten (MCP): aktive Zugangsschlüssel aller Spieler, Widerrufen */
 function agentKeysHtml() {

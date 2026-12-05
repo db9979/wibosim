@@ -46,9 +46,9 @@ function body() {
   const dis = busy ? 'disabled aria-busy="true"' : '';
   const head = (s) => `<div class="admin-actions upd-acts">
     <button type="button" class="btn" data-a="updNow" ${dis} ${s?.pending ? '' : 'disabled'}>${icon('bolt')} Jetzt einspielen</button>
-    <button type="button" class="btn ghost" data-a="updRollback" ${dis}>${icon('back')} Zurücksetzen …</button>
     ${s?.force || s?.rollback ? `<button type="button" class="btn ghost small" data-a="updCancel" ${dis}>Anforderung zurücknehmen</button>` : ''}
-    <button type="button" class="btn ghost small" data-a="updStatus">Status neu laden</button></div>`;
+    <button type="button" class="btn ghost small" data-a="updStatus">Status neu laden</button>
+    <span class="adm-end"><button type="button" class="btn ghost" data-a="updRollback" ${dis}>${icon('back')} Zurücksetzen …</button></span></div>`;
   if (err) return `${head(null)}<p class="err-line">${esc(err)}</p>`;
   if (!st) return `${head(null)}<p class="muted small">Status wird geladen …</p>`;
   const s = st, w = s.window;

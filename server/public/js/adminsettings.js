@@ -68,12 +68,14 @@ function fieldHtml(section, key, meta, value) {
 // damit „Änderungen speichern“ alles erfasst). Die Suche zeigt passende Felder aus allen Kategorien.
 const SET_CATS = [
   ['time', 'Zeit & Handelszeiten', 'timer', ['Zeit', 'Abend & Wochenende']],
-  ['market', 'Markt & Handel', 'chart-up', ['Markt', 'Gebühren & Orders', 'Leerverkauf & Margin', 'Steuern', 'Beteiligungen', 'Börsengänge', 'Abspaltung & Fusion', 'Börsenrückzug']],
+  ['market', 'Markt & Handel', 'chart-up', ['Markt', 'Märkte', 'Gebühren & Orders', 'Leerverkauf & Margin', 'Steuern']],
+  ['corp', 'Unternehmen', 'briefcase', ['Börsengänge', 'Abspaltung & Fusion', 'Aktiensplit', 'Hauptversammlungen', 'Beteiligungen', 'Börsenrückzug']],
   ['politics', 'Politik & Wirtschaft', 'scales', ['Politik', 'Wirtschaft & Szenarien', 'Bevölkerung']],
-  ['players', 'Spieler & Gemeinschaft', 'users', ['Spieler & Saison', 'Clans & Fonds', 'Turniere']],
+  ['players', 'Spieler & Gemeinschaft', 'users', ['Spieler & Saison', 'Analysen & Tippspiel', 'Clans & Fonds', 'Turniere']],
+  ['unlock', 'Freischaltungen', 'key', ['Freischaltungen']],
   ['rivals', 'Rivalen', 'swords', ['Rivalen']],
   ['safety', 'Aufsicht & Sicherheit', 'shield', ['Börsenaufsicht', 'Bot-Erkennung', 'KI-Agenten (MCP)', 'Mehrfachkonten']],
-  ['news', 'Nachrichten & KI', 'news', ['Nachrichten', 'KI-Auswertung', 'KI-Funktionen']],
+  ['news', 'Nachrichten & KI', 'news', ['Nachrichten', 'KI-Auswertung', 'KI-Funktionen', 'KI-Stil']],
   ['energy', 'Energiedaten', 'bolt', ['Energiedaten']],
   ['mail', 'E-Mail', 'mail', ['E-Mail']],
   ['upkeep', 'Datenpflege & Betrieb', 'archive', ['Datenpflege', 'Sicherung außer Haus', 'Ausfall-Meldungen', 'Netz', 'Update-Fenster', 'Push-Benachrichtigungen' /* Team App */]],
@@ -185,6 +187,7 @@ function groupExtraHtml(g) {
   if (g === 'Update-Fenster') return updHtml();
   if (g === 'Mehrfachkonten') return '<p class="small muted" style="margin-top:8px">Auffällige Kontenpaare: <button type="button" class="link-btn" data-goto="bots">Bot-Erkennung &amp; Agenten → Mehrfachkonten</button>.</p>';
   if (g === 'KI-Funktionen') return '<p class="small muted" style="margin-top:8px">Status, Verbindungstest und Admin-Helfer: <button type="button" class="link-btn" data-goto="ki">KI-Leitstand</button>. Ohne Sprachmodell laufen alle Funktionen mit Vorlagen.</p>';
+  if (g === 'KI-Stil') return '<p class="small muted" style="margin-top:8px">Übersichtlicher als Tabelle je Textart: <button type="button" class="link-btn" data-goto="ki">KI-Leitstand → Ton und Länge</button>.</p>';
   if (g !== 'E-Mail') return '';
   return `<div class="presets" style="margin-top:10px">Vorlage: ${Object.keys(MAIL_PRESETS).map((k) => `<button type="button" class="btn ghost small" data-a="mailPreset" data-k="${esc(k)}">${esc(k)}</button>`).join(' ')}
     <small class="block muted">Füllt Server, Port und Verschlüsselung aus. Benutzer, Passwort eintragen, dann speichern und testen.</small></div><div class="inline-form" style="margin-top:10px"><label class="sr" for="testTo">Test-Empfänger</label><input id="testTo" type="email" placeholder="Empfänger (leer = eigene Adresse)"><button type="button" class="btn ghost" data-a="testmail">Testmail senden</button></div>

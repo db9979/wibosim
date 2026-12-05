@@ -35,10 +35,13 @@ function analysisBox(label, r) {
 // ================================================================ Spielsteuerung
 // Unter-Reiter (z. B. in der Spielsteuerung): alle Bereiche bleiben im DOM, nur der gewählte ist sichtbar
 const subtab = { control: localStorage.getItem('wibo.admin.sub.control') || 'events' };
-function subtabsHtml(group, tabs) {
+/** Unter-Reiter für einen Bereich; gemerkte Auswahl je Gruppe, ungültige fällt auf den ersten Reiter zurück */
+export function subtabsHtml(group, tabs) {
+  subtab[group] ??= localStorage.getItem(`wibo.admin.sub.${group}`) || tabs[0][0];
+  if (!tabs.some((t) => t[0] === subtab[group])) subtab[group] = tabs[0][0];
   return `<div class="subtabs" role="tablist" aria-label="Bereiche">${tabs.map(([id, label, ic]) => `<button type="button" role="tab" data-group="${group}" data-subtab="${id}" aria-selected="${id === subtab[group]}">${icon(ic)} ${esc(label)}</button>`).join('')}</div>`;
 }
-const panel = (group, id, html) => `<div class="subpanel" role="tabpanel" data-group-panel="${group}" data-panel="${id}" ${subtab[group] === id ? '' : 'hidden'}>${html}</div>`;
+export const panel = (group, id, html) => `<div class="subpanel" role="tabpanel" data-group-panel="${group}" data-panel="${id}" ${subtab[group] === id ? '' : 'hidden'}>${html}</div>`;
 export function setSubtab(group, id) {
   subtab[group] = id;
   localStorage.setItem(`wibo.admin.sub.${group}`, id);
@@ -48,37 +51,65 @@ export function setSubtab(group, id) {
 
 const CONTROL_TABS = [['events', 'Ereignisse & Meldungen', 'megaphone'], ['econ', 'Wirtschaft & Politik', 'scales'], ['rivals', 'Rivalen', 'swords'], ['tours', 'Turniere', 'trophy'], ['marks', 'Logos', 'image'], ['reset', 'Neu aufsetzen', 'refresh']];
 export function controlHtml() {
-  const sectors = Object.entries(A.ov.sectors ?? {});
   if (!CONTROL_TABS.some((t) => t[0] === subtab.control)) subtab.control = 'events';
-  return `${subtabsHtml('control', CONTROL_TABS)}${panel('control', 'events', `<div class="grid2">
-    <div class="card"><h2 class="card-h">Ereignisse auslösen</h2><div class="body">
-      <div class="admin-actions"><button type="button" class="btn ghost" data-a="centralBank">Zentralbank jetzt tagen lassen</button>
-        <button type="button" class="btn ghost" data-a="nextBill">Laufende Abstimmung beenden</button>
-        <button type="button" class="btn ghost" data-a="backup">Sicherung erstellen</button></div>
-      <div class="admin-actions"><label for="earnSym">Quartalszahlen für</label><select id="earnSym">${A.ov.symbols.map((s) => `<option>${esc(s)}</option>`).join('')}</select><button type="button" class="btn ghost" data-a="earnings">zum nächsten Handelstag</button></div>
-      <h3 class="h4">Saison</h3>
-      <p class="small">Saison ${int(A.ov.season.n)} endet regulär ${when(A.ov.season.endsAt)}. Vorzeitiges Beenden setzt alle Depots zurück und erstellt Rückblicke.</p>
-      <button type="button" class="btn sell" data-a="endSeason">Saison jetzt beenden …</button>
-    </div></div>
-    <div class="card"><h2 class="card-h">Meldungen</h2><div class="body">
-      <h3 class="h4">Eilmeldung in die Spielwelt</h3>
-      <div class="field"><label for="nTitle">Schlagzeile (fiktiv, mind. 5 Zeichen)</label><input id="nTitle" maxlength="200" placeholder="z. B. Wiborien beschließt Konjunkturpaket" title="Beispiel: Regierung von Wiborien beschließt Konjunkturpaket"></div>
-      <div class="field"><label for="nSent">Stimmung: <b id="nSentV">0,5</b> (−1 negativ … +1 positiv)</label><input id="nSent" type="range" min="-1" max="1" step="0.1" value="0.5"></div>
-      <fieldset><legend>Betroffene Sektoren</legend><div class="sector-picks">${sectors.map(([k, v]) => `<label class="check"><input type="checkbox" data-sector="${esc(k)}"> ${esc(v)}</label>`).join('')}</div></fieldset>
-      <button type="button" class="btn" data-a="news">Meldung senden</button>
-      <h3 class="h4">Nachrichten-Auswertung testen</h3>
-      ${newsStatusHtml(A.ov.newsAnalysis)}
-      <div class="inline-form"><label class="sr" for="ntTitle">Schlagzeile zum Testen</label><input id="ntTitle" maxlength="300" placeholder="z. B. Ölpreis steigt kräftig" title="Beispiel: Ölpreis steigt nach Förderkürzung kräftig"><button type="button" class="btn ghost" data-a="newsTest">Auswerten</button></div>
-      <div id="ntOut" aria-live="polite"></div>
-      <h3 class="h4">Durchsage an alle Spieler</h3>
-      <div class="inline-form"><label class="sr" for="bcText">Text der Durchsage</label><input id="bcText" maxlength="300" placeholder="Text der Durchsage"><button type="button" class="btn ghost" data-a="broadcast">Senden</button></div>
-    </div></div></div>
-    `)}
+  return `${subtabsHtml('control', CONTROL_TABS)}${panel('control', 'events', eventsHtml())}
     ${panel('control', 'econ', econHtml())}
     ${panel('control', 'rivals', rivalsHtml() || '<p class="muted">Rivalen sind nicht verfügbar.</p>')}
     ${panel('control', 'tours', `<div class="card"><h2 class="card-h">Turniere (K.-o.-System)</h2><div class="body" id="tourAdmin"><p class="muted">Lade …</p></div></div>${evtAdminCard}`)}
     ${panel('control', 'marks', `<div class="card"><h2 class="card-h">${icon('image')} Logo-Pool für Börsenneulinge</h2><div class="body" id="marksAdmin"><p class="muted">Lade …</p></div></div>`)}
     ${panel('control', 'reset', `<div class="card"><h2 class="card-h">${icon('refresh')} Börse neu aufsetzen (mit Vorgeschichte)</h2><div class="body" id="phAdmin">${phHtml()}</div></div>`)}`;
+}
+
+// ================================================================ Ereignisse & Meldungen
+// Aufbau wie „Wirtschaft & Politik“: je Aktion eine Kachel, gefährliche Aktion (Saisonende) abgesetzt, Lage rechts (nur lesen)
+function eventsHtml() {
+  const sectors = Object.entries(A.ov.sectors ?? {});
+  const m = A.ov.macro ?? {};
+  return `<div class="adm-econ">
+    <div class="card"><h2 class="card-h">Ereignisse &amp; Meldungen</h2><div class="body">
+      <section class="adm-sec"><h3 class="adm-sec-h">Ereignisse auslösen</h3><div class="adm-tiles adm-tiles-s">
+        <div class="adm-tile"><h4>Zentralbank</h4><p class="muted small">Zinsentscheid sofort statt zum nächsten Termin.</p>
+          <div class="adm-go"><button type="button" class="btn ghost" data-a="centralBank">Jetzt tagen lassen</button></div></div>
+        <div class="adm-tile"><h4>Parlament</h4><p class="muted small">Die laufende Abstimmung wird sofort ausgezählt, eine neue Vorlage startet.</p>
+          <div class="adm-go"><button type="button" class="btn ghost" data-a="nextBill">Abstimmung beenden</button></div></div>
+        <div class="adm-tile"><h4>Quartalszahlen</h4>
+          <div class="adm-f"><label for="earnSym">Aktie</label><select id="earnSym">${A.ov.symbols.map((s) => `<option>${esc(s)}</option>`).join('')}</select></div>
+          <p class="muted small">Veröffentlichung zum nächsten Handelstag.</p>
+          <div class="adm-go"><button type="button" class="btn ghost" data-a="earnings">Zahlen ansetzen</button></div></div>
+        <div class="adm-tile"><h4>Sicherung</h4><p class="muted small">Spielstand sofort sichern (Liste unter Protokoll &amp; Sicherungen).</p>
+          <div class="adm-go"><button type="button" class="btn ghost" data-a="backup">Sicherung erstellen</button></div></div>
+      </div></section>
+      <section class="adm-sec"><h3 class="adm-sec-h">Meldungen</h3><div class="adm-tiles">
+        <div class="adm-tile wide tall"><h4>Eilmeldung in die Spielwelt</h4>
+          <div class="adm-f"><label for="nTitle">Schlagzeile (fiktiv, mind. 5 Zeichen)</label><input id="nTitle" maxlength="200" placeholder="z. B. Wiborien beschließt Konjunkturpaket" title="Beispiel: Regierung von Wiborien beschließt Konjunkturpaket"></div>
+          <div class="adm-f"><label for="nSent">Stimmung: <b id="nSentV">0,5</b> (−1 negativ … +1 positiv)</label><input id="nSent" type="range" min="-1" max="1" step="0.1" value="0.5"></div>
+          <fieldset class="adm-fs"><legend>Betroffene Sektoren</legend><div class="sector-picks">${sectors.map(([k, v]) => `<label class="check"><input type="checkbox" data-sector="${esc(k)}"> ${esc(v)}</label>`).join('')}</div></fieldset>
+          <div class="adm-go"><button type="button" class="btn" data-a="news">Meldung senden</button></div></div>
+        <div class="adm-tile"><h4>Durchsage an alle Spieler</h4>
+          <div class="adm-f"><label for="bcText">Text der Durchsage</label><input id="bcText" maxlength="300" placeholder="z. B. Heute 20 Uhr kurze Wartung"></div>
+          <p class="muted small">Erscheint sofort bei allen Spielern, die online sind.</p>
+          <div class="adm-go"><button type="button" class="btn ghost" data-a="broadcast">Senden</button></div></div>
+        <div class="adm-tile"><h4>Nachrichten-Auswertung testen</h4>
+          ${newsStatusHtml(A.ov.newsAnalysis)}
+          <div class="adm-f"><label for="ntTitle">Schlagzeile zum Testen</label><input id="ntTitle" maxlength="300" placeholder="z. B. Ölpreis steigt kräftig" title="Beispiel: Ölpreis steigt nach Förderkürzung kräftig"></div>
+          <div class="adm-go"><button type="button" class="btn ghost" data-a="newsTest">Auswerten</button></div>
+          <div id="ntOut" aria-live="polite"></div></div>
+      </div></section>
+      <section class="adm-sec"><h3 class="adm-sec-h">Saison</h3><div class="adm-tiles">
+        <div class="adm-tile wide"><h4>Saison vorzeitig beenden</h4>
+          <p class="small">Saison ${int(A.ov.season.n)} endet regulär ${when(A.ov.season.endsAt)}. Vorzeitiges Beenden setzt alle Depots zurück und erstellt Rückblicke.</p>
+          <div class="adm-danger"><button type="button" class="btn sell" data-a="endSeason">Saison jetzt beenden …</button></div></div>
+      </div></section>
+    </div></div>
+    <div class="card"><h2 class="card-h">Lage <span class="muted small">nur lesen</span></h2><div class="body"><dl class="kv">
+      <dt>Saison</dt><dd>${int(A.ov.season.n)} · endet ${when(A.ov.season.endsAt)}</dd>
+      <dt>Handelstag</dt><dd>${int(A.ov.day)}</dd>
+      <dt>Leitzins</dt><dd>${num(m.rate, 2)} %</dd>
+      <dt>Inflation</dt><dd>${num(m.inflation, 1)} %</dd>
+      <dt>Stimmung</dt><dd>${num((m.sentiment ?? 0) * 100, 0)}</dd>
+      <dt>Szenario</dt><dd>${esc(A.ov.scenario?.title ?? '–')}</dd>
+      <dt>Auswertung</dt><dd>${A.ov.newsAnalysis?.mode === 'llm' ? 'Sprachmodell + Regelwerk' : 'Regelwerk'}</dd>
+    </dl></div></div></div>`;
 }
 
 // ================================================================ Rivalen
@@ -217,21 +248,26 @@ export async function loadTours() {
   const el = $('#tourAdmin');
   if (!el) return;
   const modes = Object.entries(A.tours.modes ?? {});
-  el.innerHTML = `<div class="grid2">
-    <form id="tourForm">
-      <h3 class="h4">Neues Turnier</h3>
-      <div class="field"><label for="tName">Name</label><input id="tName" maxlength="40" required minlength="3" placeholder="z. B. Herbstpokal"></div>
-      <div class="field"><label for="tSize">Teilnehmer</label><select id="tSize">${A.tours.sizes.map((n) => `<option value="${n}" ${n === 8 ? 'selected' : ''}>${n} Spieler</option>`).join('')}</select></div>
-      <div class="field"><label for="tMode">Battle-Modus</label><select id="tMode">${modes.map(([k, m]) => `<option value="${esc(k)}" title="${esc(m.desc)}" ${k === 'arena' ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select><small class="muted block">${modes.map(([, m]) => `<b>${esc(m.name)}</b>: ${esc(m.desc)}`).join(' · ')}</small></div>
-      <div class="field"><label for="tDur">Rundendauer</label><select id="tDur">${A.tours.durations.map((d, i) => `<option value="${d}" ${i === 1 ? 'selected' : ''}>${esc(durLabel(d))}</option>`).join('')}</select></div>
-      <div class="field"><label for="tEnd">Anmeldeschluss</label><input id="tEnd" type="datetime-local" value="${localInput(Date.now() + 3_600_000)}"></div>
-      <button type="submit" class="btn">Turnier anlegen</button>
-      <p class="muted small">Wöchentliche Turniere lassen sich unter ${goSet('players', 'Einstellungen → Turniere')} automatisch anlegen.</p>
-    </form>
-    <div><h3 class="h4">Turniere</h3>${A.tours.list.length ? `<table><thead><tr><th>Turnier</th><th>Status</th><th class="num">Spieler</th><th><span class="sr">Aktionen</span></th></tr></thead><tbody>
+  const list = A.tours.list.length ? `<div class="scroll-x"><table><thead><tr><th>Turnier</th><th>Status</th><th class="num">Spieler</th><th><span class="sr">Aktionen</span></th></tr></thead><tbody>
       ${A.tours.list.map((t) => `<tr><td><b>${esc(t.name)}</b><small class="block muted">${esc(t.modeName)} · ${esc(durLabel(t.durationMin))}${t.status === 'signup' ? ` · bis ${when(t.signupEndsAt)}` : ''}${t.winnerName ? ` · Sieger ${esc(t.winnerName)}` : ''}</small></td>
         <td>${esc(T_STATUS[t.status] ?? t.status)}${t.status === 'running' ? ` <small class="muted">(${esc(t.rounds[t.round]?.name ?? '')})</small>` : ''}</td><td class="num">${int(t.count)} / ${int(t.size)}</td>
-        <td><div class="row-actions">${t.status === 'signup' ? `<button type="button" class="btn ghost small" data-a="tourStart" data-id="${esc(t.id)}" data-name="${esc(t.name)}">Jetzt starten</button>` : ''}${['signup', 'running'].includes(t.status) ? `<button type="button" class="btn sell small" data-a="tourCancel" data-id="${esc(t.id)}" data-name="${esc(t.name)}">Absagen</button>` : ''}</div></td></tr>`).join('')}</tbody></table>` : '<p class="muted">Noch keine Turniere.</p>'}</div></div>`;
+        <td><div class="row-actions">${t.status === 'signup' ? `<button type="button" class="btn ghost small" data-a="tourStart" data-id="${esc(t.id)}" data-name="${esc(t.name)}">Jetzt starten</button>` : ''}${['signup', 'running'].includes(t.status) ? `<button type="button" class="btn sell small" data-a="tourCancel" data-id="${esc(t.id)}" data-name="${esc(t.name)}">Absagen</button>` : ''}</div></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Noch keine Turniere.</p>';
+  // Liste oben (Status zuerst), darunter das Formular als Kachel: Felder mit Beschriftung oben, kurze Felder nebeneinander
+  el.innerHTML = `<section class="adm-sec"><h3 class="adm-sec-h">Turniere</h3>${list}</section>
+    <section class="adm-sec"><h3 class="adm-sec-h">Neues Turnier</h3>
+    <form id="tourForm" class="adm-tile adm-form">
+      <div class="adm-row">
+        <div class="adm-f"><label for="tName">Name</label><input id="tName" maxlength="40" required minlength="3" placeholder="z. B. Herbstpokal"></div>
+        <div class="adm-f"><label for="tMode">Battle-Modus</label><select id="tMode">${modes.map(([k, m]) => `<option value="${esc(k)}" title="${esc(m.desc)}" ${k === 'arena' ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></div>
+      </div>
+      <div class="adm-row">
+        <div class="adm-f"><label for="tSize">Teilnehmer</label><select id="tSize">${A.tours.sizes.map((n) => `<option value="${n}" ${n === 8 ? 'selected' : ''}>${n} Spieler</option>`).join('')}</select></div>
+        <div class="adm-f"><label for="tDur">Rundendauer</label><select id="tDur">${A.tours.durations.map((d, i) => `<option value="${d}" ${i === 1 ? 'selected' : ''}>${esc(durLabel(d))}</option>`).join('')}</select></div>
+        <div class="adm-f"><label for="tEnd">Anmeldeschluss</label><input id="tEnd" type="datetime-local" value="${localInput(Date.now() + 3_600_000)}"></div>
+      </div>
+      <details class="adm-help"><summary>Die Battle-Modi im Überblick</summary><ul class="plain small">${modes.map(([, m]) => `<li><b>${esc(m.name)}</b>: ${esc(m.desc)}</li>`).join('')}</ul></details>
+      <div class="adm-go"><span class="muted small adm-go-note">Wöchentliche Turniere lassen sich unter ${goSet('players', 'Einstellungen → Turniere')} automatisch anlegen.</span><button type="submit" class="btn">Turnier anlegen</button></div>
+    </form></section>`;
 }
 
 // ================================================================ Logo-Pool
@@ -240,32 +276,60 @@ let markN = 0;
 const MK_STATUS = { used: 'vergeben', locked: 'gesperrt', free: 'frei', fixed: 'fest' };
 /** Logo als Inline-SVG mit eigenem Verweis-Präfix (die Admin-Seite hat kein Logo-Sprite) */
 const markPic = (sym, o, size = 40, name = '') => `<svg class="mk-pic" width="${size}" height="${size}" viewBox="0 0 40 40" aria-hidden="true" focusable="false">${glossSvg(sym, name, `mk_g${++markN}_`, o)}</svg>`;
+let markFilter = 'all';  // Filter im Pool: all | free | used | locked
+const MK_FILTERS = [['all', 'Alle'], ['free', 'Frei'], ['used', 'Vergeben'], ['locked', 'Gesperrt']];
 export async function loadMarks() {
   try { marks = await api('/api/admin/marks'); } catch (e) { toast(e.message, 'err'); return; }
-  const el = $('#marksAdmin');
-  if (el) el.innerHTML = marksHtml();
+  drawMarks();
 }
-function marksHtml() {
+/** Neu zeichnen und dabei aufgeklappte Branchen offen lassen */
+function drawMarks(focusFilter = false) {
+  const el = $('#marksAdmin');
+  if (!el || !marks) return;
+  const open = new Set([...el.querySelectorAll('details.mk-sec[open]')].map((d) => d.dataset.sec));
+  el.innerHTML = marksHtml(open);
+  if (focusFilter) el.querySelector(`[data-a="mkFilter"][data-f="${markFilter}"]`)?.focus();
+}
+export function setMarkFilter(f) {
+  if (!MK_FILTERS.some(([k]) => k === f)) return;
+  markFilter = f;
+  drawMarks(true);
+}
+function marksHtml(open = new Set()) {
   const m = marks;
   const used = m.pool.filter((x) => x.status === 'used').length, locked = m.pool.filter((x) => x.status === 'locked').length;
+  const cnt = { all: m.pool.length, free: m.pool.length - used - locked, used, locked };
   const firmRows = m.firms.map((f) => `<tr><td>${markPic(f.symbol, { mark: f.mark, sector: f.sector }, 28, f.name)}</td><td><b>${esc(f.name)}</b><small class="block muted">${esc(f.symbol)} · ${esc(f.sectorName)}${f.day ? ` · seit ${dl(f.day)}` : ''}</small></td>
     <td>${f.mark ? `<code>${esc(f.mark)}</code>` : '<span class="badge-s">Generator</span>'}</td>
     <td><button type="button" class="btn ghost small" data-a="markPick" data-sym="${esc(f.symbol)}">Andere Marke …</button></td></tr>`).join('');
   const tile = (pic, label, status, sub, title = '') => `<li class="mk-tile mk-${status}"${title ? ` title="${esc(title)}"` : ''}>${pic}<span class="mk-key">${esc(label)}</span><span class="mk-st">${esc(MK_STATUS[status])}</span>${sub ? `<small>${sub}</small>` : ''}</li>`;
+  // Je Branche einklappbar: Kopf mit Zählern und Füllbalken; mit Filter nur passende Marken, Branchen ohne Treffer entfallen
   const bySec = POOL_SECTORS.map((sec) => {
-    const list = m.pool.filter((x) => x.sector === sec);
+    const all = m.pool.filter((x) => x.sector === sec);
+    const list = markFilter === 'all' ? all : all.filter((x) => x.status === markFilter);
+    if (!list.length && markFilter !== 'all') return '';
     const info = m.sectors[sec];
-    return `<h3 class="h4">${esc(info?.name ?? sec)} <small class="muted">${int(info?.free ?? 0)} von ${int(info?.total ?? 0)} frei</small></h3><ul class="mk-grid">${list.map((x) => tile(markPic('X', { mark: x.key }), `Nr. ${x.key.split('-').pop()}`, x.status,
-      x.status === 'used' ? `an ${esc(x.name)} (${esc(x.symbol)})` : x.status === 'locked' ? `bis ${dl(x.until)}${x.lastName ? ` · zuletzt ${esc(x.lastName)}` : ''}` : x.lastName ? `zuletzt ${esc(x.lastName)}` : '')).join('')}</ul>`;
+    const nUsed = all.filter((x) => x.status === 'used').length, nLocked = all.filter((x) => x.status === 'locked').length;
+    const total = Math.max(1, info?.total ?? all.length);
+    const isOpen = markFilter !== 'all' || open.has(sec);
+    return `<details class="mk-sec" data-sec="${esc(sec)}" ${isOpen ? 'open' : ''}><summary><span class="mk-sec-n">${esc(info?.name ?? sec)}</span>
+        <span class="mk-sec-c small"><span class="up">${int(info?.free ?? 0)} frei</span>${nUsed ? ` · <span class="mk-c-used">${int(nUsed)} vergeben</span>` : ''}${nLocked ? ` · <span class="gold-t">${int(nLocked)} gesperrt</span>` : ''} <span class="muted">von ${int(info?.total ?? all.length)}</span></span>
+        <span class="mk-sec-bar" aria-hidden="true"><i class="u" style="width:${((nUsed / total) * 100).toFixed(1)}%"></i><i class="l" style="width:${((nLocked / total) * 100).toFixed(1)}%"></i></span></summary>
+      <ul class="mk-grid">${list.map((x) => tile(markPic('X', { mark: x.key }, 32), `Nr. ${x.key.split('-').pop()}`, x.status,
+        x.status === 'used' ? `an ${esc(x.name)} (${esc(x.symbol)})` : x.status === 'locked' ? `bis ${dl(x.until)}${x.lastName ? ` · zuletzt ${esc(x.lastName)}` : ''}` : x.lastName ? `zuletzt ${esc(x.lastName)}` : '')).join('')}</ul></details>`;
   }).join('');
-  const fixed = MARK_SYMBOLS.map((sym) => tile(markPic(sym, {}), sym, 'fixed', '')).join('');
-  return `<p class="small">Jeder Börsenneuling bekommt eine freie Marke seiner Branche; zwei gelistete Firmen tragen nie dieselbe. Geht eine Firma von der Börse, ist ihre Marke
-      <b>${int(m.lockDays)} Handelstage</b> gesperrt (${goSet('market', 'Einstellungen → Börsengänge')}). Ist der Pool einer Branche leer, erzeugt das Spiel ein Logo aus Branchenfarbe, Branchensymbol und Anfangsbuchstabe.
-      Heute ist ${esc(dayLbl(m.day, { wd: true }))} · ${int(used)} vergeben · ${int(locked)} gesperrt · ${int(m.pool.length - used - locked)} frei.</p>
-    <h3 class="h4">Börsenneulinge</h3>
-    ${m.firms.length ? `<div class="scroll-x"><table class="mk-firms"><thead><tr><th><span class="sr">Logo</span></th><th>Firma</th><th>Marke</th><th><span class="sr">Aktionen</span></th></tr></thead><tbody>${firmRows}</tbody></table></div>` : '<p class="muted">Noch keine Börsenneulinge.</p>'}
-    <h3 class="h4">Pool nach Branche</h3>${bySec}
-    <details class="mk-fixed"><summary class="small">Feste Marken der Startfirmen und Anlageklassen (${int(MARK_SYMBOLS.length)})</summary><ul class="mk-grid">${fixed}</ul></details>`;
+  const fixed = MARK_SYMBOLS.map((sym) => tile(markPic(sym, {}, 32), sym, 'fixed', '')).join('');
+  const filters = MK_FILTERS.map(([k, l]) => `<button type="button" class="btn ghost small" data-a="mkFilter" data-f="${k}" aria-pressed="${k === markFilter}">${esc(l)} <span class="muted">${int(cnt[k])}</span></button>`).join('');
+  return `<div class="adm-status"><p class="small">Heute ist ${esc(dayLbl(m.day, { wd: true }))} · <b>${int(cnt.free)}</b> frei · <b>${int(used)}</b> vergeben · <b>${int(locked)}</b> gesperrt (von ${int(m.pool.length)} Marken).</p>
+      <details class="adm-help"><summary>So funktioniert der Pool</summary><p class="small">Jeder Börsenneuling bekommt eine freie Marke seiner Branche; zwei gelistete Firmen tragen nie dieselbe. Geht eine Firma von der Börse, ist ihre Marke
+      <b>${int(m.lockDays)} Handelstage</b> gesperrt (${goSet('corp', 'Einstellungen → Börsengänge')}). Ist der Pool einer Branche leer, erzeugt das Spiel ein Logo aus Branchenfarbe, Branchensymbol und Anfangsbuchstabe.</p></details></div>
+    <section class="adm-sec"><h3 class="adm-sec-h">Börsenneulinge</h3>
+    ${m.firms.length ? `<div class="scroll-x"><table class="mk-firms"><thead><tr><th><span class="sr">Logo</span></th><th>Firma</th><th>Marke</th><th><span class="sr">Aktionen</span></th></tr></thead><tbody>${firmRows}</tbody></table></div>` : '<p class="muted">Noch keine Börsenneulinge.</p>'}</section>
+    <section class="adm-sec"><h3 class="adm-sec-h">Pool nach Branche</h3>
+      <div class="mk-filter" role="group" aria-label="Marken filtern">${filters}</div>
+      <p class="muted small">${markFilter === 'all' ? 'Branche anklicken, um ihre Marken zu sehen.' : `Nur ${esc(MK_FILTERS.find(([k]) => k === markFilter)[1].toLowerCase())}e Marken.`}</p>
+      ${bySec || '<p class="muted">Keine Marken mit diesem Status.</p>'}
+    <details class="mk-fixed"><summary class="small">Feste Marken der Startfirmen und Anlageklassen (${int(MARK_SYMBOLS.length)})</summary><ul class="mk-grid">${fixed}</ul></details></section>`;
 }
 /** Andere freie Marke für einen Börsenneuling wählen (eigene Branche zuerst) */
 export function markPick(sym) {

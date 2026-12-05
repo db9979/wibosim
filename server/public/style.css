@@ -669,6 +669,38 @@ body.admin .mainnav { flex-wrap: wrap; overflow-x: visible; }
 .adm-go.start { justify-content: flex-start; margin-top: 0; }
 .adm-danger { display: flex; justify-content: flex-end; margin-top: auto; padding-top: 8px; border-top: 1px dashed var(--line); }
 .adm-status:not(:empty) { margin-bottom: 10px; }
+/* Admin, übrige Bereiche im selben Stil (Ereignisse, Turniere, Logos, Spieler, Protokoll) */
+.adm-tiles-s { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+.adm-tile.tall { grid-row: span 2; }
+@media (max-width: 620px) { .adm-tile.tall { grid-row: auto; } }
+.adm-tile .grid2 { grid-template-columns: minmax(0, 1fr); }
+.adm-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.5rem), 1fr)); gap: 8px; }
+.adm-tile fieldset.adm-fs { margin: 0; }
+.adm-help > summary { font-size: var(--fs-sm); margin: 2px 0; width: max-content; max-width: 100%; }
+.adm-help[open] > summary { margin-bottom: 6px; }
+.adm-help ul { margin: 4px 0; }
+.adm-help li + li { margin-top: 3px; }
+.adm-go-note { margin-right: auto; align-self: center; }
+.adm-end { margin-left: auto; padding-left: 10px; border-left: 1px dashed var(--line); }
+.subpanel > .card + .grid2, .subpanel > .grid2 + .grid2 { margin-top: 10px; }
+.subpanel > .adm-econ + .card { margin-top: 10px; }
+/* Spieler: harmlose Aktionen oben, folgenschwere abgesetzt darunter */
+.pl-acts { min-width: 300px; }
+.pl-acts .pl-danger { margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--line); }
+@media (max-width: 760px) {
+  /* Handy: jede Spielerzeile als Karte – Name oben, Kennzahlen im Zweierraster, Aktionen in voller Breite */
+  .pl-table, .pl-table tbody { display: block; }
+  .pl-table thead { display: none; }
+  .pl-table tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 10px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  .pl-table td { display: block; padding: 0; border: 0; text-align: left; min-width: 0; }
+  .pl-table td[data-l]::before { content: attr(data-l); display: block; font-size: var(--fs-xs); color: var(--muted); }
+  .pl-table td.pl-name, .pl-table td.pl-acts, .pl-table td[data-l="Status"] { grid-column: 1 / -1; }
+  .pl-table td[data-l="Depot"] { grid-column: span 2; }
+  .pl-table td[data-l="Aufsicht"] { grid-column: span 3; }
+  .pl-table td.pl-acts { min-width: 0; margin-top: 4px; }
+}
+.inv-form { display: grid; grid-template-columns: 10rem minmax(0, 1fr) auto; gap: 8px; align-items: end; margin: 8px 0 10px; }
+@media (max-width: 560px) { .inv-form { grid-template-columns: minmax(0, 1fr); } .inv-form .btn { justify-self: end; } }
 .admin-wrap .inline-form { flex-wrap: wrap; }
 .admin-wrap .inline-form input { flex: 1 1 15rem; min-width: 0; }
 .sector-picks { display: flex; flex-wrap: wrap; gap: 4px 12px; }
@@ -3026,6 +3058,25 @@ ul.events .ev-x { min-width: 0; }
 .mk-opt:hover, .mk-opt:focus-visible { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel2)); }
 @media (max-width: 560px) {
   .mk-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; }
+}
+/* Pool je Branche einklappbar, Filter frei/vergeben/gesperrt, dichteres Raster */
+.mk-filter { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; }
+.mk-filter .btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.mk-sec { border: 1px solid var(--line); border-radius: 10px; margin: 6px 0; }
+.mk-sec > summary { display: grid; grid-template-columns: minmax(0, 13rem) minmax(0, 1fr) minmax(60px, 180px); align-items: center; gap: 4px 12px; margin: 0; padding: 8px 12px; color: var(--text); }
+.mk-sec[open] > summary { border-bottom: 1px solid var(--line); }
+.mk-sec-n { font-weight: 600; }
+.mk-sec-c .mk-c-used { color: var(--accent); }
+.mk-sec-bar { display: flex; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--up) 30%, var(--panel3)); overflow: hidden; }
+.mk-sec-bar i { display: block; height: 100%; }
+.mk-sec-bar i.u { background: var(--accent); }
+.mk-sec-bar i.l { background: var(--gold); }
+.mk-sec .mk-grid { margin: 8px; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; }
+.mk-sec .mk-tile, .mk-fixed .mk-tile { grid-template-columns: 32px minmax(0, 1fr); min-height: 44px; padding: 4px 6px; column-gap: 6px; }
+@media (max-width: 560px) {
+  .mk-sec > summary { grid-template-columns: minmax(0, 1fr) 70px; }
+  .mk-sec-c { grid-column: 1 / -1; grid-row: 2; }
+  .mk-sec .mk-grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
 }
 /* ---------- Saisonrückblick (seasonreview.js) */
 .modal.sv-modal { width: min(880px, 100%); padding: 0; background: linear-gradient(165deg, var(--recap-from), var(--panel) 46%); }

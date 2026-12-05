@@ -11,7 +11,8 @@ import { updHtml } from './adminupd.js';
 import { A } from './adminbase.js';
 import { loadOverview } from './adminoverview.js';
 import { diffSettings, goSet, upkeepHtml } from './adminsettings.js';
-import { pushAdminHtml } from './adminpush.js';   // Team App: Karte „Push-Benachrichtigungen“ (Betrieb)
+import { pushAdminHtml } from './adminpush.js';
+import { panel, subtabsHtml } from './admincontrol.js';   // Team App: Karte „Push-Benachrichtigungen“ (Betrieb)
 
 // ---------------------------------------------------------------- Sicherungen herunterladen / wiederherstellen
 export async function downloadBackup(name) {
@@ -71,21 +72,25 @@ export async function logHtml() {
   let audit = [];
   try { audit = await api('/api/admin/audit'); } catch (e) { toast(e.message, 'err'); }
   const fmtDetail = (d) => { try { const o = JSON.parse(d); return Object.entries(o).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · '); } catch { return d; } };
-  return `<div class="grid2">
+  // Drei Unter-Reiter statt einer langen Seite: Sicherungen, Betrieb (Update, Meldungen, Datenpflege, Push, Testmail), Audit-Log
+  const LOG_TABS = [['backup', 'Sicherungen', 'archive'], ['ops', 'Betrieb', 'wrench'], ['audit', 'Audit-Log', 'doc']];
+  return `${subtabsHtml('log', LOG_TABS)}${panel('log', 'backup', `
     <div class="card"><h2 class="card-h">Sicherungen <button type="button" class="btn ghost small" data-a="backup">Jetzt sichern</button></h2><div class="body">
       ${(A.ov.backupList ?? []).length ? `<ul class="plain bk-list">${A.ov.backupList.map((b) => `<li><span class="num">${esc(b.name)}</span> <span class="muted small">${when(b.ts)} · ${num(b.size / 1e6, 1)} MB</span>
         <span class="row-actions"><button type="button" class="btn ghost small" data-a="bkDownload" data-name="${esc(b.name)}">${icon('doc')} Herunterladen</button><button type="button" class="btn sell small" data-a="bkRestore" data-name="${esc(b.name)}">Wiederherstellen …</button></span></li>`).join('')}</ul>` : '<p class="muted">Noch keine Sicherungen.</p>'}
-      <p class="muted small">Sicherungen liegen im Datenverzeichnis des Servers (Ordner „backups“). Automatisch nach jedem Handelsschluss (die letzten sieben); Sicherungen vor dem Neuaufsetzen der Börse werden getrennt aufbewahrt (die letzten drei), ebenso die Sicherungen unmittelbar vor Updates („vor-update“, siehe Karte „Update“).</p></div></div>
-    <div class="card"><h2 class="card-h">Testmail</h2><div class="body"><div class="inline-form"><label class="sr" for="testTo2">Empfänger</label><input id="testTo2" type="email" placeholder="Empfänger (leer = eigene Adresse)"><button type="button" class="btn ghost" data-a="testmail2">Senden</button></div>
-      <p class="muted small">E-Mail-Versand ist ${A.ov.mailEnabled ? 'eingerichtet' : 'nicht eingerichtet (SMTP unter Einstellungen)'}.</p></div></div></div>
+      <p class="muted small">Sicherungen liegen im Datenverzeichnis des Servers (Ordner „backups“). Automatisch nach jedem Handelsschluss (die letzten sieben); Sicherungen vor dem Neuaufsetzen der Börse werden getrennt aufbewahrt (die letzten drei), ebenso die Sicherungen unmittelbar vor Updates („vor-update“, siehe Reiter „Betrieb“ → Update).</p></div></div>
+    <div class="card"><h2 class="card-h">Sicherung außer Haus ${goSet('upkeep', 'Einstellungen')}</h2><div class="body">${sysBackupHtml()}</div></div>`)}
+    ${panel('log', 'ops', `
     <div class="card"><h2 class="card-h">Update ${goSet('upkeep', 'Einstellungen')}</h2><div class="body">${updHtml()}</div></div>
-    <div class="card"><h2 class="card-h">Sicherung außer Haus ${goSet('upkeep', 'Einstellungen')}</h2><div class="body">${sysBackupHtml()}</div></div>
     <div class="card"><h2 class="card-h">Ausfall-Meldungen ${goSet('upkeep', 'Einstellungen')}</h2><div class="body">${sysAlertsHtml()}</div></div>
     <div class="card"><h2 class="card-h">Datenpflege ${goSet('upkeep', 'Einstellungen')}</h2><div class="body">${upkeepHtml()}</div></div>
-    <div class="card"><h2 class="card-h">Push-Benachrichtigungen ${goSet('upkeep', 'Einstellungen')}</h2><div class="body">${pushAdminHtml() /* Team App */}</div></div>
-    <div class="card"><h2 class="card-h">Audit-Log</h2><div class="body flush scroll-x">
+    <div class="grid2">
+      <div class="card"><h2 class="card-h">Push-Benachrichtigungen ${goSet('upkeep', 'Einstellungen')}</h2><div class="body">${pushAdminHtml() /* Team App */}</div></div>
+      <div class="card"><h2 class="card-h">Testmail</h2><div class="body"><div class="inline-form"><label class="sr" for="testTo2">Empfänger</label><input id="testTo2" type="email" placeholder="Empfänger (leer = eigene Adresse)"><button type="button" class="btn ghost" data-a="testmail2">Senden</button></div>
+        <p class="muted small">E-Mail-Versand ist ${A.ov.mailEnabled ? 'eingerichtet' : 'nicht eingerichtet (SMTP unter Einstellungen)'}.</p></div></div></div>`)}
+    ${panel('log', 'audit', `<div class="card"><h2 class="card-h">Audit-Log</h2><div class="body flush scroll-x">
       ${audit.length ? `<table><thead><tr><th>Zeit</th><th>Wer</th><th>Aktion</th><th>Details</th></tr></thead><tbody>${audit.map((a) => `<tr><td>${when(a.ts)}</td><td>${esc(a.actor)}</td><td>${esc(a.action)}</td><td class="small">${esc(fmtDetail(a.detail))}</td></tr>`).join('')}</tbody></table>` : '<p class="muted pad">Leer.</p>'}
-    </div></div>`;
+    </div></div>`)}`;
 }
 
 export async function sendTestMail(input, kind) {

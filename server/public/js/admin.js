@@ -18,7 +18,7 @@ import { A, action, render, setRender } from './adminbase.js';
 import { loadOverview, overviewHtml } from './adminoverview.js';
 import { MAIL_PRESETS, applySetView, diffSettings, energyFetch, feedAdd, feedCheck, feedRecommended, feedRemove, loadEnergyStatus, loadLlmModels, loadSettings, loadUpkeep, saveSettings, settingsHtml, updateCatCounts, updatePresetHint, upkeepRun } from './adminsettings.js';
 import { botAction, botsHtml, invitesAdminHtml, keyRevoke, loadBots, loadInvites, playerAction, playersHtml } from './adminplayers.js';
-import { controlAction, controlHtml, loadMarks, loadPrehistory, loadTours, markPick, phAction, setSubtab, tourAction } from './admincontrol.js';
+import { controlAction, controlHtml, loadMarks, loadPrehistory, loadTours, markPick, phAction, setMarkFilter, setSubtab, tourAction } from './admincontrol.js';
 import { bugsHtml, downloadBackup, loadBugs, loadDmReports, logHtml, moderationHtml, restoreBackup, sendTestMail, showBug } from './adminmod.js';
 
 async function renderSection() {
@@ -94,6 +94,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'testmail2') sendTestMail($('#testTo2'));
   else if (act === 'tourStart' || act === 'tourCancel') tourAction(act, a);
   else if (act === 'markPick') markPick(a.dataset.sym);
+  else if (act === 'mkFilter') setMarkFilter(a.dataset.f);
   else if (['phStart', 'phReroll', 'phApply', 'phDiscard'].includes(act)) phAction(act);
   else if (act === 'bkDownload') downloadBackup(a.dataset.name);
   else if (act === 'bkRestore') restoreBackup(a.dataset.name);
