@@ -259,7 +259,9 @@ export class Exchange {
   }
 
   #corridor(s) {
-    const c = this.cfg, k = s.corridorMult ?? 1;
+    // Folgeunterbrechungen kurz hintereinander: Korridor schrittweise weiter (bis 4-fach), damit der Kurs zum fairen Wert
+    // aufschließen kann, statt nach jeder Auktion sofort wieder anzuschlagen
+    const c = this.cfg, k = (s.corridorMult ?? 1) * Math.min(4, 1 + 0.75 * (s.volaStreak ?? 0));
     const ref = s.refAuction ?? s.last;
     return {
       lo: Math.max(ref * (1 - c.staticCorridor * k), s.last * (1 - c.dynamicCorridor * k)),
@@ -678,8 +680,14 @@ export class Exchange {
 
   startVola(s, reason, mult = 1) {
     if (s.volaEndsAt || s.delisted) return;
-    const turbo = this.g.clock.turbo;
-    s.volaEndsAt = this.now() + this.cfg.volAuctionSec * 1000 * mult + rnd(0, turbo ? 5000 : 30_000);
+    const turbo = this.g.clock.turbo, now = this.now();
+    // Folge-Unterbrechung (kurz nach dem Ende der letzten): Zähler für den breiteren Korridor
+    s.volaStreak = s.volaEndedAt && now - s.volaEndedAt < 10_000 ? Math.min(4, (s.volaStreak ?? 0) + 1) : 0;
+    let dur = this.cfg.volAuctionSec * 1000 * mult, jitter = turbo ? 5000 : 30_000;
+    // Turbo mit kurzen Tagen: Auktion höchstens ~8 % des Handelstags, sonst steht ein Wert den ganzen Tag still
+    const cap = turbo ? Math.max(10_000, this.cfg.dayMs * 0.08) * mult : Infinity;
+    if (dur > cap) { dur = cap; jitter = Math.min(jitter, dur / 4); }
+    s.volaEndsAt = now + dur + rnd(0, jitter);
     this.g.metaDirty = true;   // mit dem nächsten Takt speichern (Neustart mitten in der Unterbrechung)
     s.book.cancelAllOf(`bot:mm:${s.symbol}`);
     s.instJob = null;
@@ -688,10 +696,11 @@ export class Exchange {
     this.g.addNews({ id: `halt-${this.now()}-${s.symbol}`, title: txt, source: 'Börse', real: false, sentiment: 0, sectors: [], symbol: s.symbol, ts: this.now() }, false);
   }
 
-  #endVolas() {
-    for (const s of this.g.stocks.values()) {
+  #endVolas(list = this.g.stocks.values()) {
+    for (const s of list) {
       if (!s.volaEndsAt || this.now() < s.volaEndsAt) continue;
       s.volaEndsAt = 0;
+      s.volaEndedAt = this.now();
       const r = this.uncross(s, 'vola');
       this.g.log('halt', `${s.symbol}: Handel fortgesetzt${r.price ? ` zu ${fmt(r.price)} € (${r.volume} Stück in der Auktion)` : ''}`);
     }
@@ -890,8 +899,16 @@ export class Exchange {
     this.marketHaltLevel = 0;
     const now = this.now();
     for (const s of this.g.stocks.values()) {
-      s.volaEndsAt = 0;
-      s.refAuction = s.close ?? s.last;
+      if (s.allDay) {
+        // Krypto läuft durch: eine laufende Unterbrechung endet regulär mit ihrer Auktion (früher hier ohne Auktion
+        // abgebrochen – Kurs und Referenz blieben stehen, der nächste Abschluss am fairen Wert löste sofort die nächste
+        // Unterbrechung aus, im Turbo mit kurzen Tagen tagelang)
+        if (!s.volaEndsAt) s.refAuction = s.last;
+      } else {
+        s.volaEndsAt = 0;
+        s.refAuction = s.close ?? s.last;
+        s.volaStreak = 0;
+      }
       for (const o of s.book.removeWhere((o) => !isBot(o.ownerId) && o.expireAt && o.expireAt < now)) {
         this.#dropChildren(o.id);
         const acc = this.g.account(o.ownerId); if (acc) this.g.markDirty(acc);
@@ -946,7 +963,7 @@ export class Exchange {
     }
     if (g.market.phase !== 'continuous' && this.allDay().length) {
       // Börse zu: Krypto läuft weiter (Volatilitätsunterbrechungen, Stopps & Co. nur dort)
-      this.#endVolas();
+      this.#endVolas(this.allDay());
       this.#processConditional();
     }
     this.#accrueBorrow(dtMs);
