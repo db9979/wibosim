@@ -338,7 +338,11 @@ export class Store {
    * Updates („vor-update“, die letzten updKeep).
    */
   backup(label = new Date().toISOString().slice(0, 10)) {
-    const name = `wibosim-${label}.db`;
+    // Nur die tägliche Sicherung (Label = Datum) ersetzt eine gleichnamige Datei. Alle anderen bekommen bei gleichem Namen
+    // einen Zusatz – sonst überschrieb z. B. „vor-wiederherstellen-<Minute>“ beim Rückgängigmachen in derselben Minute
+    // genau die Sicherung, die gerade zurückgespielt werden sollte.
+    let name = `wibosim-${label}.db`;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(label)) for (let i = 2; fs.existsSync(path.join(this.backupDir, name)); i++) name = `wibosim-${label}-${i}.db`;
     const target = path.join(this.backupDir, name);
     if (fs.existsSync(target)) fs.rmSync(target);
     this.busy = 'backup';

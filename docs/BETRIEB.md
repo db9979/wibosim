@@ -113,6 +113,23 @@ geprüft. Ergebnis, Zeit und Kennzahlen stehen in der Karte **Protokoll → Sich
 Knopf **„Jetzt prüfen“**. Jede Probe steht im Audit-Log (`restoreProbe`). Schlägt sie fehl, erscheint eine Warnung in der
 Übersicht und es geht eine Ausfall-Meldung raus (siehe unten).
 
+## Rücksicherungsübung (5. Dezember 2026)
+
+Geübt mit einem echten Server (Zeitraffer), zwei Spielern mit Käufen und Verkäufen, einer manuellen Sicherung und weiteren
+Trades danach. Ergebnis nach dem Fix in 0.65.3: alle 21 Prüfungen bestanden.
+
+| Weg | Vorgehen | Ergebnis |
+|---|---|---|
+| Admin-Menü | Protokoll → Sicherungen → „Wiederherstellen …“ (Bestätigungswort `WIEDERHERSTELLEN`) | Stand der Sicherung exakt wieder da (Bargeld, Positionen, Spieler), Dauer unter 0,1 s; ohne Bestätigungswort abgelehnt |
+| Rückgängig | die automatisch angelegte Sicherung `vor-wiederherstellen-…` zurückspielen | Stand von vorher wieder da. **Fehler gefunden und behoben (0.65.3):** in derselben Minute überschrieb die neue `vor-wiederherstellen`-Sicherung genau die Datei, die zurückgespielt werden sollte. Jetzt bekommt eine gleichnamige Sicherung einen Zusatz (`-2`, `-3` …); nur die tägliche Sicherung ersetzt sich selbst |
+| Totalverlust | Datenverzeichnis weg, nur die Kopie „außer Haus“ übrig: Datei nach `/data/backups/` legen, `./scripts/rollback.sh --restore <datei>` (Befehl ohne Docker nachgestellt) | Server startet mit dem gesicherten Stand, Anmeldung klappt, bestehende Sitzungen gelten weiter |
+| Defekte Datenbank | `wibosim.db` beim Start unlesbar | wird als `wibosim.db.defekt-<Zeit>` beiseitegelegt, die neueste Sicherung automatisch eingesetzt (Meldung im Log `[store]`) |
+
+Hinweise: Beim Zurückspielen geht alles verloren, was nach der Sicherung gespielt wurde (auch neu registrierte Spieler).
+Die automatische Rückfalllösung nimmt die **neueste** Datei in `/data/backups` – das kann auch eine `vor-update`- oder
+`vor-wiederherstellen`-Sicherung sein. Die Übung einmal im Quartal wiederholen; die wöchentliche Wiederherstellungsprobe
+prüft nur, ob die neueste Sicherung lesbar ist, nicht den ganzen Weg zurück.
+
 ## Ausfall-Meldungen an die Spielleitung
 
 Der Server prüft jede Minute, ob im Betrieb etwas klemmt (`server/src/sysalerts.js`), und meldet es:

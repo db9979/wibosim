@@ -2,6 +2,10 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.65.3', date: '2026-12-05', title: 'Rücksicherung geübt', items: [
+    { type: 'fix', text: 'Sicherungen: Wer eine Wiederherstellung in derselben Minute rückgängig machen wollte, bekam den falschen Stand – die automatische Sicherung „vor dem Wiederherstellen“ überschrieb die Datei, die zurückgespielt werden sollte. Gleichnamige Sicherungen bekommen jetzt einen Zusatz.' },
+    { type: 'besser', text: 'Rücksicherung komplett geübt (Admin-Menü, Rückgängig, Totalverlust mit Kopie außer Haus, defekte Datenbank) und in der Betriebsanleitung festgehalten.' },
+  ] },
   { version: '0.65.2', date: '2026-12-05', title: 'Neue Bilder auf der Projektseite', items: [
     { type: 'besser', text: 'Die Projektseite auf GitHub hat eine neue Einleitung und aktuelle Bilder: Handel, Depot, Politik, Firmenporträt, Nachrichten, Mein Tag und die Handy-Ansicht.' },
   ] },
