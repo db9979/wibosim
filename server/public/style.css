@@ -3932,3 +3932,13 @@ ul.events .ev-x { min-width: 0; }
 .sys-bk .sys-sha { font-size: 12px; }
 .sys-bk .kpis div { max-width: 340px; }
 @media (max-width: 560px) { .sys-bk .kpis div { min-width: 42%; } }
+
+/* Orderticket: Auslöser in Prozent zum Kurs */
+.trig-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -2px 0 8px; }
+.trig-tools[hidden] { display: none; }
+.trig-tools > label { flex-basis: 100%; font-size: .85rem; color: var(--muted); }
+.trig-tools .trig-pct { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+.trig-tools .trig-pct input { width: 5.5em; text-align: right; }
+.trig-tools .btn { flex: 1 1 0; min-width: 0; padding-left: 4px; padding-right: 4px; }
+.trig-tools .btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.trig-tools > small { flex-basis: 100%; font-variant-numeric: tabular-nums; }

@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.53.1', date: '2026-12-05', title: 'Stop-Loss in Prozent', items: [
+    { type: 'neu', text: 'Orderticket: Stop-Loss, Stop-Limit und Take-Profit lassen sich jetzt in Prozent zum Kurs einstellen – eigenes Feld „Abstand unter/über dem Kurs“ und Schnellwahl 2, 5, 10, 15 und 20 %. Der Auslösekurs in € wird daraus berechnet und folgt dem Kurs, bis du einen Betrag selbst eintippst.' },
+  ] },
   { version: '0.53.0', date: '2026-12-05', title: 'Zeitung mit Spielerteil und Politikbericht, Sicherung außer Haus, Lasttest', items: [
     { type: 'neu', text: 'Die Schlussglocke hat einen neuen Teil „Vom Parkett“: Tagessieger unter den Spielern, wer an der Spitze der Gesamtwertung steht (mit Hinweis bei einem Wechsel) und der stärkste Clan.' },
     { type: 'besser', text: 'Der Politikteil der Zeitung berichtet jetzt über Beschlüsse und gescheiterte Vorlagen seit der letzten Ausgabe (mit Namen der Spieler, die sie eingebracht haben), laufende Gesetzesvorlagen mit ihrer Stufe und Spieler in Regierungsämtern.' },

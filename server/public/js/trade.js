@@ -1067,6 +1067,12 @@ function ticketHtml() {
         <div class="field" id="fTrigger" hidden><label for="oTrigger">Auslösekurs (€)</label><input id="oTrigger" type="text" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" autocomplete="off" step="0.01" min="0.01"></div>
         <div class="field" id="fTrail" hidden><label for="oTrail">Abstand (%)</label><input id="oTrail" type="text" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" autocomplete="off" step="0.5" min="0.5" max="30" value="5"></div>
       </div>
+      <div class="trig-tools" id="trigTools" role="group" aria-label="Auslöser in Prozent zum Kurs" hidden>
+        <label for="oTrigPct" id="oTrigPctLbl">Abstand zum Kurs</label>
+        <span class="trig-pct"><input id="oTrigPct" type="text" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" autocomplete="off" aria-describedby="oTrigPctHint"><span aria-hidden="true">%</span></span>
+        ${[2, 5, 10, 15, 20].map((n) => `<button type="button" class="btn ghost small" data-trigpct="${n}">${n} %</button>`).join('')}
+        <small class="muted" id="oTrigPctHint"></small>
+      </div>
       <div class="lim-tools" id="limTools" role="group" aria-label="Limit schnell setzen">
         <button type="button" class="btn ghost small" data-lim="lo" title="Untere Grenze: 20 % unter dem Kurs">−20 %</button><button type="button" class="btn ghost small" data-lim="bid" title="Höchstes Kaufgebot im Orderbuch">Geld</button><button type="button" class="btn ghost small" data-lim="mid" title="Mitte zwischen Geld und Brief">Mitte</button><button type="button" class="btn ghost small" data-lim="ask" title="Niedrigstes Verkaufsangebot im Orderbuch">Brief</button><button type="button" class="btn ghost small" data-lim="hi" title="Obere Grenze: 20 % über dem Kurs">+20 %</button>
         <small class="muted lim-band" id="limBand"></small>
@@ -1161,9 +1167,12 @@ function syncTicketDefaults(force) {
   if (force || !pe.value || (pe._auto && document.activeElement !== pe)) { pe.value = dec(ref); pe._auto = true; }
   const type = v('oType').value;
   const below = (side === 'sell') === (type !== 'takeprofit');
-  if (force || !v('oTrigger').value || v('oTrigger')._auto) {
-    v('oTrigger').value = dec(t.last * (below ? 0.95 : 1.05));
-    v('oTrigger')._auto = true;
+  const te = v('oTrigger');
+  if (force || !te.value || te._auto) {
+    // Vorbelegung bzw. per Prozent gesetzter Auslöser folgt dem Kurs, bis der Spieler einen Betrag in € eintippt
+    const pc = (te._pct ?? 5) / 100;
+    te.value = dec(t.last * (below ? 1 - pc : 1 + pc));
+    te._auto = true;
   }
   patch($('#tSym'), `${logo(t.symbol, { size: 22, name: t.name })}${esc(t.symbol)}`);
 }
@@ -1190,6 +1199,31 @@ function estPrice(type) {
   return val('oTrigger');
 }
 
+/** Auslöser in Prozent: Stop-Loss (Verkauf) liegt unter, Take-Profit über dem Kurs; beim Kauf umgekehrt */
+function trigBelow(type) { return (side === 'sell') === (type !== 'takeprofit'); }
+function syncTrigPct(type, t) {
+  const box = v('trigTools');
+  if (!box) return;
+  box.hidden = !(type === 'stop' || type === 'stoplimit' || type === 'takeprofit') || !t?.last;
+  if (box.hidden) return;
+  const below = trigBelow(type);
+  setText(v('oTrigPctLbl'), below ? 'Abstand unter dem Kurs' : 'Abstand über dem Kurs');
+  const tr = val('oTrigger');
+  const pc = tr > 0 ? (below ? 1 - tr / t.last : tr / t.last - 1) * 100 : null;
+  const pe = v('oTrigPct');
+  if (document.activeElement !== pe) pe.value = pc === null ? '' : String(Math.round(pc * 100) / 100).replace('.', ',');
+  setText(v('oTrigPctHint'), pc !== null && pc <= 0 ? `Der Auslöser muss ${below ? 'unter' : 'über'} dem Kurs liegen.` : `Kurs ${num(t.last)} €`);
+  for (const b of box.querySelectorAll('[data-trigpct]')) b.setAttribute('aria-pressed', String(pc !== null && Math.abs(pc - Number(b.dataset.trigpct)) < 0.005));
+}
+function setTrigPct(pc) {
+  const t = ticker();
+  if (!t?.last || !(pc > 0 && pc < 100)) return;
+  const te = v('oTrigger');
+  te._pct = pc; te._auto = true;
+  te.value = dec(t.last * (trigBelow(v('oType').value) ? 1 - pc / 100 : 1 + pc / 100));
+  updateTicket();
+}
+
 function updateTicket() {
   const form = v('ticket');
   if (!form) return;
@@ -1200,6 +1234,7 @@ function updateTicket() {
   v('fTrigger').hidden = !(type === 'stop' || type === 'stoplimit' || type === 'takeprofit');
   v('fTrail').hidden = type !== 'trailing';
   setText($('#fTrigger label'), type === 'takeprofit' ? 'Zielkurs (€)' : 'Auslösekurs (€)');
+  syncTrigPct(type, t);
   v('adv').hidden = S.simple;
   v('fTif').hidden = cond;
   v('fDate').hidden = cond || v('oTif').value !== 'gtd';
@@ -1715,7 +1750,8 @@ export function initTrade(nav) {
   // Einsteiger-Modus schon beim input-Ereignis übernehmen – sonst setzt updateTicket() den Schalter vor dem change-Ereignis zurück
   form.addEventListener('input', (e) => {
     if (e.target.id === 'simpleToggle') { S.simple = e.target.checked; store.set('simple', S.simple); changed('simple'); return; }
-    if (e.target.id === 'oTrigger') e.target._auto = false;
+    if (e.target.id === 'oTrigger') { e.target._auto = false; e.target._pct = null; }
+    if (e.target.id === 'oTrigPct') { setTrigPct(val('oTrigPct')); return; }
     if (e.target.id === 'oPrice') e.target._auto = false;
     updateTicket();
   });
@@ -1733,6 +1769,8 @@ export function initTrade(nav) {
     if (acc) { S.account = acc.dataset.acc; changed('account'); return; }
     const lb = e.target.closest('[data-lim]');
     if (lb) { setLimit(lb.dataset.lim); return; }
+    const tp = e.target.closest('[data-trigpct]');
+    if (tp) { setTrigPct(Number(tp.dataset.trigpct)); return; }
     const qf = e.target.closest('[data-qf]');
     if (qf) quickQty(Number(qf.dataset.qf));
   });
