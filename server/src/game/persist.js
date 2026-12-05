@@ -1,0 +1,283 @@
+// Spielstand laden und speichern: alle Module aus der Datenbank aufbauen (load, auch nach Neuaufsetzen oder
+// Wiederherstellen), den Meta-Stand für die Datenbank zusammenstellen (metaSnapshot) und die Änderungen eines Takts
+// in EINER Transaktion schreiben (flush). Neue Module mit eigenem Zustand: in load anlegen und in metaSnapshot eintragen.
+import { Press } from '../press.js';
+import { Experience } from '../experience.js';
+import { bumpOrderId } from '../orderbook.js';
+import { COMPANIES, SECTORS, SECTOR_OF, createMacro } from '../world.js';
+import { INSTRUMENTS, Assets, initAsset } from '../assets.js';
+import { Credit } from '../credit.js';
+import { updateAnalysts } from '../fundamentals.js';
+import { upgradeRevenue } from '../margins.js';
+import { Corporate } from '../corporate.js';
+import { NewsBudget } from '../newsbudget.js';
+import { Government } from '../government.js';
+import { SCENARIOS } from '../scenarios.js';
+import { Ipo } from '../ipo.js';
+import { MarkPool } from '../markpool.js';
+import { Agm } from '../agm.js';
+import { SeasonReview } from '../seasonreview.js';
+import { Stage } from '../stage.js';
+import { Coach } from '../coach.js';
+import { Onboarding } from '../onboarding.js';
+import { Unlocks } from '../unlocks.js';
+import { TradeJournal } from '../tradejournal.js';
+import { Portrait } from '../portrait.js';
+import { Predict } from '../predict.js';
+import { AfterHours } from '../afterhours.js';
+import { Analyses } from '../analyses.js';
+import { Causes } from '../causes.js';
+import { Population } from '../population.js';
+import { Energy } from '../energy.js';
+import { Exchange } from '../exchange.js';
+import { Economy } from '../economy.js';
+import { Politics } from '../politics.js';
+import { Regulator } from '../regulator.js';
+import { Battles } from '../battles.js';
+import { Progress } from '../progress.js';
+import { Social } from '../social.js';
+import { Messages } from '../messages.js';
+import { Invites } from '../invites.js';
+import { Clubs } from '../clubs.js';
+import { Tournaments } from '../tournaments.js';
+import { SpecialEvents } from '../specialevents.js';
+import { Rivals } from '../rivals.js';
+import { Sessions } from '../auth.js';
+import { AchievementHooks } from '../achievements.js';
+import { Todos } from '../todo.js';
+import { Derivs } from '../derivatives.js';
+import { Indices } from '../indices.js';
+import { ETFS, Etfs } from '../etf.js';
+import { Tax } from '../tax.js';
+import { Holdings } from '../holdings.js';
+import { Delist } from '../delist.js';
+import { Spinoff } from '../spinoff.js';
+import { Merger } from '../merger.js';
+import { Splits } from '../splits.js';
+import { Chronicle } from '../chronicle.js';
+import { Story } from '../story.js';
+import { MktBonds } from '../mktbonds.js';
+import { uid } from '../util.js';
+import { DAY } from './consts.js';
+import { migratePlayer } from './players.js';
+
+/** Spielstand aus der Datenbank laden und alle Module neu erzeugen (Konstruktor und Game.reload) */
+export function load(g) {
+  const store = g.store;
+  const data = store.load();
+  const meta = data.meta;
+  const core = meta.core ?? {};
+  if (core.turboEpoch && g.clock.turbo) g.clock.turboEpoch = core.turboEpoch;
+  g.day = core.day ?? 1;
+  g.season = core.season ?? { n: 1, startedAt: Date.now(), endsAt: Date.now() + g.cfg.seasonDays * DAY };
+  g.events = core.events ?? [];
+  g.news = core.news ?? [];
+  g.cases = core.cases ?? [];
+  g.market = core.market ?? { phase: 'closed', date: null, openUncrossAt: 0, closeUncrossAt: 0, lastCloseAt: 0 };
+  g.macro = meta.macro ?? createMacro();
+  // ältere Spielstände: neue Branchen (ab 0.25) bekommen eine neutrale Stimmung
+  for (const k of Object.keys(SECTORS)) { g.macro.sectorMood[k] ??= 0; if (g.macro.moodAvg) g.macro.moodAvg[k] ??= 0; }
+  g.tickCount = 0;
+  /** @type {Map<string, Map<string, {ts: number, order: any}>>} clientId → Antwort je Spieler (nur im Speicher) */
+  g.orderClientIds = new Map();
+
+  // Dirty-Tracking für die Persistenz
+  g.dirtyPlayers = new Set();
+  g.dirtyAccounts = new Set();
+  g.deletedPlayers = new Set();
+  g.deletedAccounts = new Set();
+  g.pendingFills = [];
+  g.changedOwners = new Set();   // für das Gateway: wessen Depot hat sich geändert
+  g.metaDirty = false;
+  g.lastMetaAt = 0;
+
+  g.players = new Map(data.players.map((p) => [p.id, p]));
+  g.battleAccounts = new Map(data.accounts.map((a) => [a.id, a]));
+
+  g.stocks = new Map();
+  // Börsengänge früherer Saisons/Tage (ipo.js) kommen nach den festen Werten
+  for (const c of [...COMPANIES.map((x) => ({ kind: 'stock', ...x })), ...INSTRUMENTS, ...ETFS, ...(meta.ipo?.listed ?? []).map((x) => ({ kind: 'stock', ...x })), ...MktBonds.defs(meta.mktBonds)]) {
+    if (g.stocks.has(c.symbol)) continue;
+    if (c.kind === 'stock') SECTOR_OF[c.symbol] = c.sector;
+    g.stocks.set(c.symbol, g.makeStock(c, meta.stocks?.[c.symbol]));
+  }
+
+  g.ex = new Exchange(g);
+  g.ex.nextCondId = meta.ex?.nextCondId ?? 1;
+  g.ex.marketHaltLevel = meta.ex?.marketHaltLevel ?? 0;
+  g.assets = new Assets(g);
+  if (meta.assets?.foreignRate) g.assets.foreignRate = meta.assets.foreignRate;
+  g.econ = new Economy(g);
+  // Energielage aus echten Strom- und Gasdaten (energy.js); vor dem Bewerten anlegen – der innere Wert enthält ihre Wirkung
+  g.energy = new Energy(g, meta.energy);
+  g.newsBudget = new NewsBudget();   // Bündelung und Sättigung echter Meldungen (nur im Speicher, 6–12 h Gedächtnis)
+  Object.assign(g.econ, { cbExpect: meta.econ?.cbExpect ?? null, cbAt: meta.econ?.cbAt ?? 0, lastDecision: meta.econ?.lastDecision ?? null, cascades: meta.econ?.cascades ?? [] });
+  g.corp = new Corporate(g, meta.corp);
+  g.credit = new Credit(g, meta.credit);
+  g.mktBonds = new MktBonds(g, meta.mktBonds);
+  g.gov = new Government(g, meta.gov);
+  g.pol = new Politics(g, meta.pol);
+  g.reg = new Regulator();
+  g.bat = new Battles(g, meta.bat);
+  g.prog = new Progress(g, meta.prog);
+  g.social = new Social(g);
+  g.msgs = new Messages(g);
+  g.invites = new Invites(g);
+  g.clubs = new Clubs(g, meta.clubs);
+  g.tour = new Tournaments(g, meta.tour);
+  g.evt = new SpecialEvents(g, meta.evt);   // Sonderturniere am Wochenende, Saisonfinale-Woche (specialevents.js)
+  g.rivals = new Rivals(g, meta.rivals);
+  g.ipo = new Ipo(g, meta.ipo);
+  // Abspaltungen und Fusionen (vor dem Logo-Pool: angekündigte Töchter halten ihre Marke über einen Neustart)
+  g.spinoff = new Spinoff(g, meta.spinoff);
+  g.merger = new Merger(g, meta.merger);
+  // Logo-Pool für Börsenneulinge (alte Spielstände: gelistete Neulinge bekommen beim Laden einmalig eine Marke)
+  g.marks = new MarkPool(g, meta.marks);
+  g.marks.migrate();
+  g.delist = new Delist(g, meta.delist);
+  g.chronicle = new Chronicle(g, meta.chronicle);   // Firmenchronik (chronicle.js)
+  g.splits = new Splits(g, meta.splits);            // Aktiensplit / Zusammenlegung (splits.js)
+  g.pendingBarScales = [];                             // Tagesbalken, die mit dem nächsten Speichern bereinigt werden (Split)
+  g.agm = new Agm(g, meta.agm);
+  g.review = new SeasonReview(g, meta.review);
+  g.stage = new Stage(g);   // Erzähltexte: Rückblick, Politik-Texte, Rivalen-Interviews (stage.js)
+  g.coach = new Coach(g);                           // Börsencoach und Hilfe-Chat (coach.js)
+  g.onb = new Onboarding(g);                        // geführter Einstieg für neue Spieler (onboarding.js)
+  g.unl = new Unlocks(g);                           // Funktionen schrittweise freischalten (unlocks.js)
+  g.tradeJournal = new TradeJournal(g);             // Auswertung der eigenen Trades (tradejournal.js)
+  g.predict = new Predict(g, meta.predict);
+  g.after = new AfterHours(g, meta.after);
+  g.analyses = new Analyses(g, meta.analyses);
+  g.causes = new Causes(g, meta.causes);
+  g.pop = new Population(g, meta.pop);
+  g.press = new Press(g, meta.press);   // Firmenmeldungen und Börsenzeitung (press.js)
+  g.exp = new Experience(g, meta.exp);  // Rückkehr-Zusammenfassung, Leserbriefe, Saisonziele (experience.js)
+  g.sessions = new Sessions(data.sessions);
+  g.todo = new Todos(g);
+  // Ereignis-Haken für Erfolge aus dem Firmenleben (Börsengang, Split, Abspaltung, Fusion, Rückzug, Insolvenz)
+  g.achievements = new AchievementHooks(g);
+
+  [...g.stocks.values()].forEach((s, idx) => {
+    // ältere Spielstände: Bilanz und Rating werden beim Laden erzeugt (credit.js)
+    if (s.kind === 'stock') { if (!s.fund) s.fund = g.econ.init(s, idx); else { g.credit.ensure(s); upgradeRevenue(s); } } else s.asset ??= initAsset(s, g.day);
+  });
+  g.econ.initOutlook();
+  g.econ.refreshFv();
+  g.assets.seed();
+  for (const s of g.stocks.values()) if (s.kind === 'stock' && !s.fund.analysts) updateAnalysts(s, s.fv);
+  if (!g.season.scenario) g.season.scenario = { id: 'normal', title: SCENARIOS.normal.title, desc: SCENARIOS.normal.desc, done: [] };
+
+  for (const p of g.players.values()) migratePlayer(g, p);
+  // Indizes vor den Hebelprodukten anlegen: stellt die WIBO-10-Zusammensetzung (Nachrücker nach Börsenrückzügen) wieder her
+  g.indices = new Indices(g, meta.indices);
+  // Hebelprodukte des Emittenten (alte Spielstände: werden beim Laden erzeugt)
+  g.derivs = new Derivs(g, meta.derivs);
+  g.derivs.init();
+  // Marktsegmente und Indizes (alte Spielstände: werden beim Laden eingeteilt, Historie aus Tageskerzen zurückgerechnet)
+  g.indices.init();
+  // Indexfonds (Korb aus den Indizes), Abgeltungsteuer, Meldeschwellen & Pflichtangebot (etf.js, tax.js, holdings.js)
+  g.etfs = new Etfs(g);
+  g.etfs.init();
+  // Unternehmensanleihen mit fester Fälligkeit: neuer Spielstand oder ältere Stände bekommen die Plätze beim Laden
+  try { g.mktBonds.init(); } catch (e) { console.warn('[anleihen]', e.message); }
+  g.tax = new Tax(g);
+  g.holdings = new Holdings(g);
+  g.portrait = new Portrait(g);   // Firmenporträt (portrait.js)
+  g.story = new Story(g);         // Firmengeschichte (story.js): fehlende bekommen sofort eine Vorlage
+  // alte Spielstände: Firmenchronik einmalig aus vorhandenen Daten zurückfüllen
+  try { g.chronicle.backfill(); } catch (e) { console.warn('[chronik]', e.message); }
+
+  // Orders wiederherstellen (Buch + bedingte Orders)
+  for (const o of data.orders) {
+    const { kind, ...rest } = o;
+    if (kind === 'book') {
+      const s = g.stocks.get(rest.symbol);
+      if (!s || !g.account(rest.ownerId)) continue;
+      s.book.addResting(rest);
+      bumpOrderId(Number(rest.id));
+    } else if (kind === 'cond' && g.account(rest.accountId)) {
+      g.ex.condOrders.push(rest);
+      const n = Number(String(rest.id).replace(/\D/g, ''));
+      if (n >= g.ex.nextCondId) g.ex.nextCondId = n + 1;
+    }
+  }
+
+  // Volatilitätsunterbrechung bei einem Absturz verloren (Meta nicht gespeichert): Die in der Auktion gesammelten Orders
+  // (Market-Orders, gekreuzte Limits) dürfen nicht im fortlaufenden Handel liegen bleiben – sie blockieren sonst das
+  // Buch. Kurze Auktion nachholen, dann wird regulär ausgeglichen.
+  for (const s of g.stocks.values()) {
+    if (s.delisted || s.volaEndsAt || !(s.allDay || g.market.phase === 'continuous')) continue;
+    const b = s.book, bb = b.bestBid(), ba = b.bestAsk();
+    if (b.bids[0]?.type === 'market' || b.asks[0]?.type === 'market' || (bb && ba && bb >= ba)) s.volaEndsAt = g.clock.now() + 1000;
+  }
+
+  // Admin-Einrichtung: solange es keinen Admin gibt, gilt ein Einrichtungscode aus dem Server-Log
+  g.setupCode = null;
+  if (![...g.players.values()].some((p) => p.isAdmin)) {
+    g.setupCode = process.env.ADMIN_SETUP_CODE || uid(4);
+    if (process.env.NODE_ENV !== 'test') console.log(`[admin] Noch kein Admin. Einrichtungscode: ${g.setupCode}  (im Spiel unter Profil → „Admin einrichten“ eingeben)`);
+  }
+  g.prog.refresh();
+}
+
+export function metaSnapshot(g) {
+  const stocks = {};
+  for (const s of g.stocks.values()) {
+    stocks[s.symbol] = {
+      fair: s.fair, last: s.last, prevClose: s.prevClose, close: s.close, open: s.open, high: s.high, low: s.low,
+      volume: s.volume, turnover: s.turnover, turnoverAvg: s.turnoverAvg, hDay: s.hDay, mis: s.mis, imp: s.imp, mmInv: s.mmInv,
+      // eingestellte Werte: Intraday-Kerzen nicht mehr mitschleppen (Tageskerzen liegen in der DB)
+      fund: s.fund, candles: s.delisted ? [] : s.candles.slice(-300), refAuction: s.refAuction, lastAuction: s.lastAuction, lend: s.lend, flowPrev: s.flowPrev,
+      shares: s.shares, asset: s.asset, control: s.control, delisted: s.delisted ?? null,
+      ...(s.volaEndsAt ? { volaEndsAt: s.volaEndsAt } : {}),   // laufende Volatilitätsunterbrechung (Auktion) übersteht einen Neustart
+      ...(s.splitF && s.splitF !== 1 ? { splitF: s.splitF } : {}),
+      // Abend-/Wochenendhandel: Druck auf den Market-Maker-Kurs und Stand der Quotes überstehen einen Neustart
+      ...(s.eveImp ? { eveImp: Math.round(s.eveImp * 1e6) / 1e6 } : {}),
+      ...(s.mmState?.mid ? { mmState: { mid: s.mmState.mid, half: s.mmState.half ?? 0 } } : {}),
+    };
+  }
+  return {
+    core: {
+      day: g.day, season: g.season, events: g.events.slice(0, 100), news: g.news.slice(0, 60),
+      cases: g.cases.slice(0, 300), market: g.market, turboEpoch: g.clock.turboEpoch,
+    },
+    macro: g.macro, stocks,
+    econ: { cbExpect: g.econ.cbExpect, cbAt: g.econ.cbAt, lastDecision: g.econ.lastDecision, cascades: g.econ.cascades },
+    assets: { foreignRate: g.assets.foreignRate }, corp: g.corp.snapshot(), credit: g.credit.snapshot(), gov: g.gov.snapshot(),
+    pol: g.pol.snapshot(), bat: g.bat.snapshot(), prog: g.prog.snapshot(),
+    clubs: g.clubs.snapshot(), tour: g.tour.snapshot(), evt: g.evt.snapshot(), rivals: g.rivals.snapshot(), ipo: g.ipo.snapshot(), delist: g.delist.snapshot(), splits: g.splits.snapshot(), chronicle: g.chronicle.snapshot(), spinoff: g.spinoff.snapshot(), merger: g.merger.snapshot(), marks: g.marks.snapshot(), agm: g.agm.snapshot(), review: g.review.snapshot(), predict: g.predict.snapshot(), after: g.after.snapshot(), analyses: g.analyses.snapshot(), causes: g.causes.snapshot(), pop: g.pop.snapshot(), energy: g.energy.snapshot(), press: g.press.snapshot(),
+    ex: { nextCondId: g.ex.nextCondId, marketHaltLevel: g.ex.marketHaltLevel }, derivs: g.derivs.snapshot(), indices: g.indices.snapshot(),
+    exp: g.exp.snapshot(),   // Leserbriefe (letters.js)
+    mktBonds: g.mktBonds.snapshot(),
+  };
+}
+
+/** Eine Transaktion mit allen Änderungen seit dem letzten Takt */
+export function flush(g, force = false) {
+  const w = g.sessions.drain();
+  for (const id of g.deletedAccounts) g.dirtyAccounts.delete(id);
+  for (const id of g.deletedPlayers) g.dirtyPlayers.delete(id);
+  w.players = [...g.dirtyPlayers].map((id) => g.players.get(id)).filter(Boolean);
+  w.accounts = [...g.dirtyAccounts].map((id) => g.battleAccounts.get(id)).filter(Boolean);
+  w.orders = new Map([...g.dirtyPlayers, ...g.dirtyAccounts].map((id) => [id, g.ex.ordersOf(id)]));
+  w.fills = g.pendingFills.splice(0);
+  w.deletedPlayers = [...g.deletedPlayers];
+  w.deletedAccounts = [...g.deletedAccounts];
+  w.barScales = g.pendingBarScales.splice(0);   // Split: Tagesbalken bereinigen – in derselben Transaktion wie der Meta-Stand
+  const now = Date.now();
+  const withMeta = force || g.metaDirty || w.barScales.length > 0 || now - g.lastMetaAt > 60_000;
+  if (withMeta) w.meta = g.metaSnapshot();
+  try {
+    g.store.write(w);
+  } catch (e) {
+    // Transaktion zurückgerollt: nichts verwerfen, der nächste Takt schreibt alles erneut
+    g.pendingFills.unshift(...w.fills);
+    g.pendingBarScales.unshift(...w.barScales);
+    g.sessions.pendingSet.unshift(...w.sessions); g.sessions.pendingDel.unshift(...w.deletedSessions); g.sessions.pendingDelPlayers.unshift(...w.deletedSessionsOf);
+    if (withMeta) g.metaDirty = true;
+    throw e;
+  }
+  if (withMeta) { g.metaDirty = false; g.lastMetaAt = now; }
+  if (force) g.coach?.saveNow?.();   // Coach-Notizen und -Antworten (eigener Meta-Eintrag, sonst verzögert gespeichert)
+  g.dirtyPlayers.clear(); g.dirtyAccounts.clear(); g.deletedPlayers.clear(); g.deletedAccounts.clear();
+}

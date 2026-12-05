@@ -1,0 +1,204 @@
+// Ablauf des Handelstags und der Saison: Phasen (Vorbörse → Eröffnungsauktion → fortlaufender Handel →
+// Schlussauktion → geschlossen, dazu Abend-/Wochenendhandel), Tagesbeginn (newDay), Tagesabschluss (closeDay),
+// Saisonende und Zurücksetzen der Depots. Neue Tages- oder Saisonhaken der Module gehören hierher.
+import { applyScenario, pickScenario } from '../scenarios.js';
+import { checkAchievements } from '../achievements.js';
+import * as reports from '../reports.js';
+import { rnd, fmt } from '../util.js';
+import { DAY, OPEN_CALL_MS } from './consts.js';
+import { freshAccount } from './players.js';
+
+/** alle zehn Takte: Erfolge prüfen, Höchststand des Depots merken, Fortschritt */
+export function periodic(g) {
+  for (const p of g.players.values()) {
+    if (p.banned) continue;
+    const eq = g.equity(p);
+    for (const id of checkAchievements(p, eq, g.cfg.startCash)) g.unlock(p, id);
+    try { g.achievements.periodic(p); } catch (e) { console.warn('[erfolge]', e.message); }
+    if (eq > (p.peakEquity ?? 0)) p.peakEquity = eq;
+  }
+  g.prog.periodic();
+}
+
+function setPhase(g, phase) {
+  if (g.market.phase === phase) return;
+  g.market.phase = phase;
+  g.metaDirty = true;
+  if (phase === 'closing') for (const s of g.stocks.values()) if (!s.allDay) s.volaEndsAt = 0;  // Volatilitätsauktion geht in der Schlussauktion auf
+  g.broadcast({ type: 'phase', phase: g.phaseView() });
+}
+
+/** in jedem Takt: Phase nach Uhr und Kalender weiterschalten, Auktionen auslösen, Tag beginnen/abschließen */
+export function phaseMachine(g, now) {
+  const st = g.clock.state(now);
+  g.phaseInfo = st;
+  const m = g.market;
+  const active = ['preopen', 'opening', 'continuous', 'closing'].includes(m.phase);
+  // Handelstag ist vorbei (oder Server war während des Schlusses aus) → Schlussauktion nachholen
+  if (active && m.date && (st.date !== m.date || st.phase === 'closed')) {
+    if (m.phase === 'preopen' || m.phase === 'opening') openMarket(g);
+    closeDay(g);
+  }
+  if (st.phase === 'closed') {
+    setPhase(g, 'closed');
+    const after = g.afterHours();
+    if ((m.after ?? null) !== after) {
+      const was = m.after;
+      m.after = after;
+      g.metaDirty = true;
+      if (after) {
+        for (const s of g.stocks.values()) s.eveImp = 0;
+        g.log('market', after === 'weekend' ? 'Wochenendhandel geöffnet – der Market Maker stellt Kurse (breitere Spannen, begrenzte Stückzahl)' : 'Abendhandel geöffnet – bis zum Ende handelst du direkt mit dem Market Maker');
+      } else if (was) g.log('market', was === 'weekend' ? 'Wochenendhandel beendet' : 'Abendhandel beendet – Orders werden für die Eröffnungsauktion gesammelt');
+      g.broadcast({ type: 'phase', phase: g.phaseView() });
+    }
+    return;
+  }
+  if (g.market.after) { g.market.after = null; }
+  if (m.date !== st.date) newDay(g, st);
+  if (st.phase === 'preopen') {
+    setPhase(g, g.clock.turbo || now >= st.openAt - OPEN_CALL_MS ? 'opening' : 'preopen');
+  } else if (st.phase === 'continuous') {
+    if (m.phase === 'preopen') setPhase(g, 'opening');
+    if (m.phase === 'opening' && now >= m.openUncrossAt) openMarket(g);
+  } else if (st.phase === 'closing') {
+    if (m.phase === 'preopen' || m.phase === 'opening') openMarket(g);
+    if (m.phase === 'continuous') {
+      const dur = st.phaseEndsAt - st.closeAt;
+      m.closeUncrossAt = st.phaseEndsAt - rnd(0, Math.min(30_000, dur * 0.25));  // zufälliges Auktionsende
+      setPhase(g, 'closing');
+    }
+    if (m.phase === 'closing' && now >= m.closeUncrossAt) closeDay(g);
+  }
+}
+
+function newDay(g, st) {
+  const m = g.market;
+  if (m.date) g.day++;
+  m.date = st.date;
+  m.openUncrossAt = st.openAt + rnd(0, g.clock.turbo ? 3000 : 30_000);
+  for (const s of g.stocks.values()) {
+    s.prevClose = s.close ?? s.last;
+    s.open = s.high = s.low = s.last;
+    s.volume = 0; s.turnover = 0; s.playerFlow = 0;
+    for (const k of Object.keys(s.flow)) s.flow[k] = 0;
+  }
+  // fällige Aktiensplits zum Handelsbeginn (vor Orders, Fundamentaldaten und Hebelprodukten des Tages)
+  try { g.splits.newDay(); } catch (e) { console.warn('[split]', e.message); }
+  g.ex.onNewDay();
+  g.econ.newDay();
+  try { g.derivs.onNewDay(); } catch (e) { console.warn('[hebel]', e.message); }
+  g.gov.newDay();
+  g.pol.newDay();
+  try { g.pop.newDay(); } catch (e) { console.warn('[bevoelkerung]', e.message); }
+  g.prog.newDay();
+  try { g.ipo.newDay(); } catch (e) { console.warn('[ipo]', e.message); }
+  try { g.spinoff.newDay(); } catch (e) { console.warn('[abspaltung]', e.message); }
+  try { g.merger.newDay(); } catch (e) { console.warn('[fusion]', e.message); }
+  try { g.agm.newDay(); } catch (e) { console.warn('[hv]', e.message); }
+  try { g.after.onNewDay(); } catch (e) { console.warn('[feierabend]', e.message); }
+  g.metaDirty = true;
+  setPhase(g, 'preopen');
+  g.log('market', `Handelstag ${g.day} beginnt – Vorbörse, Eröffnungsauktion um ${new Date(st.openAt).toLocaleTimeString('de-DE', { timeZone: g.cfg.timezone, hour: '2-digit', minute: '2-digit' })}`);
+  try { reports.morning(g); } catch (e) { console.warn('[report]', e.message); }
+}
+
+function openMarket(g) {
+  let vol = 0;
+  for (const s of g.stocks.values()) {
+    if (s.allDay || s.delisted) continue;   // Krypto handelt durchgehend, keine Auktion; eingestellte Werte gar nicht
+    const r = g.ex.uncross(s, 'open');
+    vol += r.volume ?? 0;
+    s.open = s.high = s.low = s.last;
+  }
+  setPhase(g, 'continuous');
+  try { g.predict.onOpen(); } catch (e) { console.warn('[tipps]', e.message); }
+  g.log('market', `Eröffnungsauktion beendet – fortlaufender Handel (${vol.toLocaleString('de-DE')} Stück in der Auktion)`);
+}
+
+function closeDay(g) {
+  const now = g.clock.now();
+  if (g.market.phase !== 'closing') setPhase(g, 'closing');
+  for (const s of g.stocks.values()) {
+    if (s.delisted) continue;
+    if (!s.allDay) g.ex.uncross(s, 'close');
+    s.close = s.last;
+    s.turnoverAvg = 0.8 * (s.turnoverAvg ?? s.turnover) + 0.2 * s.turnover;
+    s.flowPrev = { ...s.flow, players: s.playerFlow, day: g.day };
+    try { g.store.recordBar({ symbol: s.symbol, day: g.day, ts: now, o: s.open, h: s.high, l: s.low, c: s.close, v: s.volume }); } catch (e) { console.warn('[store]', e.message); }
+  }
+  g.ex.onDayClose();
+  try { g.indices.onClose(); } catch (e) { console.warn('[indizes]', e.message); }
+  try { g.splits.onClose(); } catch (e) { console.warn('[split]', e.message); }
+  try { g.derivs.onClose(); } catch (e) { console.warn('[hebel]', e.message); }
+  g.market.lastCloseAt = now;
+  setPhase(g, 'closed');
+  g.prog.dayClose();
+  try { g.review.dayClose(); } catch (e) { console.warn('[saisonrückblick]', e.message); }
+  try { g.coach.dayClose(); } catch (e) { console.warn('[coach]', e.message); }
+  try { g.predict.onClose(); } catch (e) { console.warn('[tipps]', e.message); }
+  try { g.analyses.onClose(); } catch (e) { console.warn('[analysen]', e.message); }
+  try { g.after.onClose(); } catch (e) { console.warn('[wochenrückblick]', e.message); }
+  try { g.press.onClose(); } catch (e) { console.warn('[presse]', e.message); }
+  const idx = g.index();
+  g.log('market', `Handelsschluss Tag ${g.day}: WIBO-10 ${fmt(idx.value)} (${idx.change >= 0 ? '+' : ''}${idx.change.toFixed(2)} %)`);
+  try { reports.daily(g); } catch (e) { console.warn('[report]', e.message); }
+  g.flush(true);
+  try { g.store.backup(); } catch (e) { console.warn('[backup]', e.message); }
+  if (now >= g.season.endsAt) g.endSeason();
+}
+
+export function endSeason(g) {
+  closeSeasonAccounts(g, true);
+  const now = Date.now();
+  g.season = { n: g.season.n + 1, startedAt: now, endsAt: now + g.cfg.seasonDays * DAY };
+  g.agm.onSeason();
+  g.analyses.onSeason();
+  g.causes.onSeason();
+  g.review.onSeasonStart();
+  g.metaDirty = true;
+  g.log('season', `Saison ${g.season.n} gestartet – alle Depots zurückgesetzt`);
+  try { applyScenario(g, pickScenario(g.cfg.scenario)); } catch (e) { console.warn('[szenario]', e.message); }
+  g.prog.refresh();
+  g.broadcast({ type: 'season', season: g.season });
+}
+
+/**
+ * Neuaufsetzen der Börse (prehistory.js): alle Depots wie zu einem Saisonstart zurücksetzen – Hebelprodukte und
+ * Clan-Fonds ausbuchen, Orders und Battles beenden –, aber ohne Rückblick und Ligawertung der abgebrochenen Saison.
+ */
+export function resetAccountsForRestart(g) {
+  closeSeasonAccounts(g, false, 'Neuaufsetzen der Börse');
+}
+
+/** Depots aller Spieler auf Startkapital; ranked = Saisonwertung (Rückblick, Ligen, Ruhmeshalle) */
+function closeSeasonAccounts(g, ranked, reason = null) {
+  // Saisonfinale-Woche werten (vor dem Ausbuchen; Depotwerte sind gleich) bzw. beim Neuaufsetzen verwerfen
+  try { if (ranked) g.evt.seasonEnd(); else if (g.evt.finaleActive()) g.evt.finale = null; } catch (e) { console.warn('[saisonfinale]', e.message); }
+  g.derivs.liquidateAll('season');   // Hebelprodukte zum Geldkurs ausbuchen, bevor Depotwerte gewertet werden
+  g.clubs.seasonEnd(reason);   // Fonds auflösen und auszahlen, bevor Rückblicke erstellt und Depots zurückgesetzt werden
+  g.ipo.dropOrders(reason ?? 'Saisonende');   // Zeichnungen reservieren Kaufkraft des alten Depots
+  const recaps = ranked ? g.prog.seasonEnd() : new Map();
+  if (ranked) { try { g.exp.goals.seasonEnd(); } catch (e) { console.warn('[saisonziele]', e.message); } }   // vor dem Rückblick: Ergebnis steht darin
+  if (ranked) g.review.seasonEnd(recaps);   // Saisonrückblick-Snapshots: nach der Wertung, vor dem Zurücksetzen
+  g.bat.cancelAllRunning();
+  for (const p of g.players.values()) {
+    g.ex.cancelAll(p.id);
+    const rc = recaps.get(p.id);
+    if (rc) p.bestReturn = Math.max(p.bestReturn ?? 0, rc.returnPct);
+    Object.assign(p, freshAccount(g));
+    p.seasonsPlayed = (p.seasonsPlayed ?? 1) + 1;
+    if (ranked) p.recap = rc ?? null;
+    p.alerts = []; p.weekRecap = null;
+    g.markDirty(p);
+    if (rc) {
+      g.sendTo(p.id, { type: 'seasonRecap', recap: rc });
+      g.social.notify(p.id, {
+        kind: 'season', title: `Saison ${rc.season} beendet: ${rc.returnPct >= 0 ? '+' : ''}${rc.returnPct.toFixed(2)} %`,
+        text: `${rc.rank ? `Rang ${rc.rank} von ${rc.of} (besser als ${Math.max(0, rc.percentile - 1)} %)` : 'Nicht in der Wertung'} · Liga: ${rc.leagueChange ?? '–'} (${rc.newTier ?? rc.tier}). Neue Saison: alle starten mit ${fmt(g.cfg.startCash)} €.`,
+        email: 'season', action: { recap: true },
+      });
+    }
+  }
+  return recaps;
+}

@@ -1,0 +1,390 @@
+// Ansichten für Client und Admin-Menü: Profil, Depot, Marktdaten je Takt (tickers/marketView), Kursverlauf,
+// Unternehmensseite, eingestellte Werte, Termine, Morgenbriefing und Spielerliste. Nur lesen – kein Zustand ändern.
+import { PHASE_LABELS, isTradingDate } from '../calendar.js';
+import { SECTORS, MINISTRIES } from '../world.js';
+import { ASSET_CLASSES } from '../assets.js';
+import { streakText, epsTTM, payoutNow } from '../fundamentals.js';
+import { buildRange, rangeDays } from '../chartrange.js';
+import { ARCHETYPES } from '../bots.js';
+import { publicOrder, COND_LABEL } from '../exchange.js';
+import { levelOf, TIERS } from '../progress.js';
+import { prefsOf as notifyPrefsOf } from '../notifyprefs.js';
+import { ACHIEVEMENTS } from '../achievements.js';
+import { cryptoView } from '../cryptocap.js';
+import { fmt } from '../util.js';
+import { DAY, OPEN_CALL_MS } from './consts.js';
+
+const EQ_HIST_SEND = 120;             // so viele Punkte Depotwert-Verlauf gehen mit dem Depot an den Client
+/** Zahl für die Marktdaten runden (jeder Takt an alle Clients – lange Nachkommastellen kosten nur Bandbreite) */
+const rd = (x, d) => (typeof x === 'number' && Number.isFinite(x) ? Math.round(x * 10 ** d) / 10 ** d : x);
+
+export function profile(g, p) {
+  const lvl = levelOf(p.xp ?? 0);
+  return {
+    id: p.id, name: p.name, email: p.email, notify: p.notify, notifyPrefs: notifyPrefsOf(p), isAdmin: p.isAdmin, elo: Math.round(p.elo),
+    battleStats: p.battleStats, achievements: p.achievements.map((id) => ({ id, ...ACHIEVEMENTS[id] })),
+    allAchievements: Object.entries(ACHIEVEMENTS).map(([id, a]) => ({ id, ...a, unlocked: p.achievements.includes(id) })),
+    joined: p.joined, seasonsPlayed: p.seasonsPlayed, bestReturn: p.bestReturn, compliance: p.compliance,
+    xp: p.xp ?? 0, level: lvl, tier: TIERS[p.league?.tier ?? 0], league: p.league, novice: p.novice,
+    unread: g.social.unread(p), recap: p.recap ?? null, mutedUntil: p.mutedUntil ?? 0,
+    adminSetupOpen: !!g.setupCode,
+    party: p.party ?? null, office: g.gov.officeOf(p.id),
+    unl: g.unl?.view(p) ?? null,   // Freischaltungen (unlocks.js)
+  };
+}
+
+export function portfolio(g, acc) {
+  const res = g.ex.reserved(acc);
+  const m = g.margin(acc);
+  const fundValue = acc.owner ? 0 : g.clubs?.unitsValue(acc.id) ?? 0;   // Fondsanteile (nur Hauptdepot)
+  const eqAll = m.equity + fundValue;
+  const positions = Object.entries(acc.positions).filter(([, pos]) => pos.qty !== 0).map(([sym, pos]) => {
+    const s = g.stocks.get(sym);
+    return {
+      symbol: sym, qty: pos.qty, avgCost: pos.avgCost, last: s.last, value: pos.qty * s.last,
+      pnl: (s.last - pos.avgCost) * pos.qty, pnlPct: pos.avgCost ? (s.last / pos.avgCost - 1) * 100 * Math.sign(pos.qty) : 0,
+      dayChange: (s.last / s.prevClose - 1) * 100, short: pos.qty < 0, borrowRate: pos.qty < 0 ? g.ex.lendRate(s) : null,
+      ...(g.splits.recent(sym) ? { split: g.splits.recent(sym) } : {}),
+    };
+  });
+  const orders = [];
+  for (const s of g.stocks.values()) {
+    const queued = !g.ex.isContinuous(s);
+    for (const o of s.book.openOrdersOf(acc.id)) orders.push({ ...publicOrder(o), status: queued ? 'queued' : o.status, bracket: !!o.meta?.bracket });
+  }
+  const cond = g.ex.condOrders.filter((c) => c.accountId === acc.id).map((c) => ({ ...c, trigger: g.ex.condTrigger(c), label: COND_LABEL[c.type] }));
+  const start = acc.startCash ?? g.cfg.startCash;
+  const isMain = !acc.owner;
+  const dayStart = acc.dayStartEquity ?? start;
+  return {
+    accountId: acc.id, kind: acc.kind ?? (isMain ? 'main' : 'battle'), rules: acc.rules ?? null, name: acc.name ?? acc.name,
+    cash: acc.cash, available: m.buyingPower - res.cash, equity: eqAll, fundValue, startCash: start,
+    returnPct: (eqAll / start - 1) * 100, realized: acc.realized, fees: acc.fees, trades: acc.trades ?? 0,
+    dayPnL: eqAll - dayStart, dayPnLPct: (eqAll / Math.max(1, dayStart) - 1) * 100,
+    longValue: m.long, shortValue: m.short, shortCapacity: m.shortCapacity, marginUsage: m.usage,
+    locked: !!acc.locked, recalls: acc.recalls ?? [], borrowAccrued: acc.borrowAccrued ?? 0,
+    positions, orders, cond, compliance: isMain ? acc.compliance : undefined,
+    rank: isMain ? g.prog.rankOf(acc.id) : null, minTradesRanked: g.cfg.minTradesRanked,
+    watch: isMain ? acc.watch ?? [] : undefined, alerts: isMain ? acc.alerts ?? [] : undefined,
+    derivs: g.derivs.positions(acc), derivValue: m.derivValue ?? 0, tax: g.tax.view(acc),
+    crypto: cryptoView(g, acc),   // Krypto-Grenze (cryptocap.js): Anteil, Spielraum
+    // Depotwert-Verlauf (ein Punkt je Handelsschluss) für die Kurve im Depot – nur Hauptdepot, gekürzt und auf Euro gerundet
+    eqHist: isMain ? (acc.eqHist ?? []).slice(-EQ_HIST_SEND).map((v) => Math.round(v)) : undefined,
+  };
+}
+
+export function phaseView(g) {
+  const st = g.phaseInfo ?? g.clock.state();
+  const ph = g.market.phase;
+  const after = g.afterHours();
+  const endsAt = { preopen: st.openAt - OPEN_CALL_MS, opening: g.market.openUncrossAt || st.openAt, continuous: st.closeAt, closing: st.phaseEndsAt, closed: st.nextPreOpen }[ph];
+  return {
+    phase: ph, label: after ? (after === 'weekend' ? 'Wochenendhandel' : 'Abendhandel') : PHASE_LABELS[ph], endsAt: after ? st.afterEndsAt : endsAt,
+    after, afterEndsAt: after ? st.afterEndsAt : null, randomEnd: ph === 'opening' || ph === 'closing',
+    openAt: st.openAt, closeAt: st.closeAt, nextPreOpen: st.nextPreOpen, date: g.market.date,
+    timeMode: g.cfg.timeMode, turbo: g.clock.turbo, timezone: g.cfg.timezone, serverTime: g.clock.now(),
+  };
+}
+
+export function tickers(g) {
+  return g.listed().map((s) => {
+    const st = g.ex.status(s);
+    if (s.kind !== 'stock') {
+      const info = g.assets.info(s);
+      return {
+        symbol: s.symbol, name: s.name, kind: s.kind, sector: s.kind, last: s.last, prevClose: s.prevClose, open: s.open,
+        change: rd((s.last / s.prevClose - 1) * 100, 3), high: s.high, low: s.low, volume: s.volume,
+        bid: s.book.bestBid(), ask: s.book.bestAsk(), mcap: null, vol: rd(g.econ.volNow(s), 3), pe: null,
+        divYield: s.kind === 'bond' ? rd(s.coupon / 100 / (s.last / 100), 5) : null, yield: rd(info.yield ?? null, 3), duration: rd(info.duration ?? null, 2),
+        status: st, volaEndsAt: s.volaEndsAt || 0, indicative: s.indicative ?? null,
+        htb: g.ex.lendUtil(s) > 0.9, borrowRate: rd(g.ex.lendRate(s), 4), earningsIn: null, exDivIn: s.kind === 'bond' ? info.nextCouponIn : null,
+        allDay: !!s.allDay, noShort: !!s.noShort, close: s.close ?? null, eve: g.ex.eveningQuote(s),
+        issuer: s.issuer ?? null, rating: s.issuer ? g.credit.ratingOf(s.issuer) : null,
+        ...(s.matDay ? { matIn: info.matIn } : {}),   // feste Fälligkeit (mktbonds.js): Handelstage bis zur Rückzahlung
+        ...(s.kind === 'etf' ? { nav: rd(info.nav, 3), premium: rd(info.premium, 5), ter: info.ter, divYield: rd(info.distYield, 5), exDivIn: info.nextDistIn } : {}),
+      };
+    }
+    const eps = epsTTM(s.fund);
+    const corp = g.corp.offers.find((o) => o.target === s.symbol) ? 'offer' : g.merger.badge(s.symbol) ?? g.spinoff.badge(s.symbol) ?? (g.corp.trials.find((t) => t.symbol === s.symbol) ? 'trial' : null);
+    return {
+      kind: 'stock', corp,
+      symbol: s.symbol, name: s.name, sector: s.sector, last: s.last, prevClose: s.prevClose, open: s.open,
+      change: rd((s.last / s.prevClose - 1) * 100, 3), high: s.high, low: s.low, volume: s.volume,
+      bid: s.book.bestBid(), ask: s.book.bestAsk(), mcap: Math.round(s.last * s.shares), vol: rd(g.econ.volNow(s), 3),
+      pe: eps > 0 ? rd(s.last / eps, 2) : null, divYield: rd((s.fund.lastDividend * 4) / s.last, 5),
+      status: st, volaEndsAt: s.volaEndsAt || 0, indicative: s.indicative ?? null,
+      htb: g.ex.lendUtil(s) > 0.9, borrowRate: rd(g.ex.lendRate(s), 4),
+      earningsIn: s.fund.nextEarningsDay - g.day, exDivIn: s.fund.exDivDay ? s.fund.exDivDay - g.day : null,
+      ipoDay: s.ipo?.day ?? null, close: s.close ?? null, eve: g.ex.eveningQuote(s), rating: g.credit.ratingOf(s.symbol),
+      seg: g.indices.segOf(s.symbol), turnover: Math.round(s.turnover ?? 0),
+      ...(g.marks.of(s.symbol) ? { mark: g.marks.of(s.symbol) } : {}),
+    };
+  });
+}
+
+export function reportingSeason(g) {
+  return g.listed().filter((s) => { if (s.kind !== 'stock') return false; const k = s.fund.nextEarningsDay - g.day; return k >= 0 && k <= 3; }).length >= 3;
+}
+
+export function marketView(g) {
+  return {
+    day: g.day, ...g.phaseView(), index: g.index(), indices: g.indices.view(), tickers: g.tickers(), macro: g.econ.publicMacro(),
+    marketHaltLevel: g.ex.marketHaltLevel, season: { n: g.season.n, endsAt: g.season.endsAt, scenario: g.season.scenario ? { id: g.season.scenario.id, title: g.season.scenario.title, desc: g.season.scenario.desc } : null },
+    politics: { coalition: g.gov.coalition ? g.gov.coalition.parties.map((id) => g.gov.party(id)?.short) : [], rating: g.gov.budget.rating, electionAt: g.gov.election?.done ? null : g.gov.election?.at ?? null, noConfidence: !!g.gov.noConf },
+    reportingSeason: g.reportingSeason(),
+  };
+}
+
+/** Kursverlauf eines Wertpapiers für einen Zeitraum (1T · 1W · 1M · 1Q · 1J · Max), siehe chartrange.js */
+export function chartRange(g, symbol, range = '1M') {
+  const s = g.stocks.get(symbol);
+  if (!s) throw new Error('Unbekanntes Wertpapier');
+  const n = rangeDays(range, g.cfg);
+  const stored = g.store.dailyBarsFrom(symbol, n === null ? 0 : Math.max(0, g.day - Math.max(n, 1) - 2));
+  return { symbol, ...buildRange({ range, cfg: g.cfg, day: g.day, phase: g.market.phase, stock: s, stored, now: g.clock.now() }) };
+}
+
+export function company(g, symbol, pid = null) {
+  const s = g.stocks.get(symbol);
+  if (!s) throw new Error('Unbekanntes Wertpapier');
+  if (s.delisted) return delistedView(g, s);
+  if (s.kind !== 'stock') return instrument(g, s);
+  const f = s.fund;
+  const eps = epsTTM(f);
+  const holders = [];
+  let shortInterest = 0;
+  for (const p of g.players.values()) {
+    if (p.banned) continue;
+    const q = p.positions[symbol]?.qty ?? 0;
+    if (q > 0) holders.push({ name: p.name, qty: q, pct: (q / s.shares) * 100 });
+    if (q < 0) shortInterest += -q;
+  }
+  holders.sort((a, b) => b.qty - a.qty);
+  // Orderfluss nur vom Vortag (T+1) – kein Echtzeit-Signal
+  const fp = s.flowPrev;
+  const total = fp ? Object.entries(fp).filter(([k]) => k !== 'day').reduce((a, [, v]) => a + v, 0) : 0;
+  return {
+    symbol, name: s.name, sector: s.sector, sectorName: SECTORS[s.sector].name, mark: g.marks.of(symbol), desc: s.desc, founded: s.founded, hq: s.hq, employees: s.employees,
+    story: g.story.view(symbol),
+    last: s.last, prevClose: s.prevClose, shares: s.shares, mcap: s.last * s.shares, vol: g.econ.volNow(s), baseVol: s.vol, growth: f.g ?? s.growth,
+    epsTTM: eps, pe: eps > 0 ? s.last / eps : null, sectorPe: SECTORS[s.sector].pe,
+    payout: payoutNow(s), lastDividend: f.lastDividend, divYield: (f.lastDividend * 4) / s.last,
+    pendingDividend: f.pendingDividend, exDivDay: f.exDivDay, exDivIn: f.exDivDay ? f.exDivDay - g.day : null,
+    consensus: f.consensus, nextEarningsDay: f.nextEarningsDay, earningsIn: f.nextEarningsDay - g.day, day: g.day, quarters: f.quarters.slice(-8),
+    analysts: f.analysts ? { buy: f.analysts.buy, hold: f.analysts.hold, sell: f.analysts.sell, target: f.analysts.target, low: f.analysts.low, high: f.analysts.high, ratings: f.analysts.ratings } : null,
+    policy: (f.policy ?? []).map((x) => ({ bill: x.bill, pct: (Math.exp(x.log) - 1) * 100, startDay: x.startDay })),
+    holders: holders.slice(0, 10), shortInterest, lending: g.ex.lendInfo(s),
+    flowPrev: fp ? {
+      day: fp.day,
+      bots: Object.fromEntries(Object.keys(ARCHETYPES).map((k) => [k, { ...ARCHETYPES[k], qty: fp[k] ?? 0, pct: total ? (fp[k] ?? 0) / total : 0 }])),
+      players: { qty: fp.players ?? 0, pct: total ? (fp.players ?? 0) / total : 0 },
+    } : null,
+    status: g.ex.status(s), volaEndsAt: s.volaEndsAt || 0, indicative: s.indicative, lastAuction: s.lastAuction,
+    news: g.news.filter((n) => n.symbol === symbol || n.affected?.includes(symbol) || n.sectors?.includes(s.sector)).slice(0, 15),
+    dailyBars: g.store.dailyBars(symbol, 120),
+    kind: 'stock', corporate: { ...g.corp.view(symbol, pid), spinoff: g.spinoff.view(symbol, pid), merger: g.merger.view(symbol, pid) },
+    oilSens: SECTORS[s.sector].oil, gasSens: s.gasSens ?? SECTORS[s.sector].gas ?? 0, fxSens: SECTORS[s.sector].fx,
+    ministry: MINISTRIES.find((m) => m.sectors.includes(s.sector))?.name ?? null,
+    seg: g.indices.segOf(symbol), liq: s.liq ?? 1, indexWeights: g.indices.weightsOf(symbol),
+    structure: g.holdings.structure(s), stake: g.holdings.stakeView(pid, s),
+    split: g.splits.view(symbol), chronicle: g.chronicle.view(symbol),
+    credit: g.credit.companyView(s), outlook: g.econ.outlookView()?.find((o) => o.sector === s.sector) ?? null,
+  };
+}
+
+/** Eingestellte Aktie/Anleihe (alter Link, Journal): Hinweis statt Handelsmaske */
+function delistedView(g, s) {
+  return {
+    symbol: s.symbol, name: s.name, kind: s.kind, sector: s.sector ?? null, sectorName: SECTORS[s.sector]?.name ?? null, desc: s.desc ?? '',
+    founded: s.founded ?? null, hq: s.hq ?? null, last: s.last, prevClose: s.prevClose, shares: s.shares ?? null, day: g.day,
+    delisted: g.delist.info(s),
+    news: g.news.filter((n) => n.symbol === s.symbol || n.affected?.includes(s.symbol)).slice(0, 10),
+    dailyBars: g.store.dailyBars(s.symbol, 120),
+    corporate: s.kind === 'stock' ? { history: g.corp.history.filter((h) => h.symbol === s.symbol).slice(0, 8) } : null,
+    chronicle: g.chronicle.view(s.symbol), mark: g.marks.of(s.symbol) ?? null, story: g.story.view(s.symbol),
+  };
+}
+
+/**
+ * „Ehemalige Firmen“: alle von der Börse genommenen Aktien (neueste zuerst) mit Grund, Abfindung, letztem Kurs,
+ * Kurs beim Börsengang bzw. Ausgangskurs (beide splitbereinigt) und einer kleinen Verlaufslinie der letzten Tagesschlüsse.
+ */
+export function formerCompanies(g) {
+  const list = [];
+  for (const s of g.stocks.values()) {
+    if (s.kind !== 'stock' || !s.delisted) continue;
+    const d = g.delist.info(s);
+    let bars = [];
+    try { bars = g.store.dailyBars(s.symbol, 40); } catch { /* ohne Speicher */ }
+    const ipo = s.ipo?.price ?? null;
+    list.push({
+      symbol: s.symbol, name: s.name, sector: s.sector, sectorName: SECTORS[s.sector]?.name ?? s.sector, mark: g.marks.of(s.symbol) ?? null,
+      founded: s.founded ?? null, hq: s.hq ?? null, desc: s.desc ?? '',
+      day: d.day, ts: d.ts, reason: d.reason, reasonText: d.reasonText, why: d.why, price: d.price, last: d.last, byName: d.byName,
+      startPrice: ipo ?? s.price ?? null, startKind: ipo ? 'ipo' : 'start', ipoDay: s.ipo?.day ?? null,
+      spark: bars.map((b) => b.c).filter((x) => Number.isFinite(x)),
+      events: g.chronicle.count(s.symbol),
+    });
+  }
+  list.sort((a, b) => (b.ts ?? 0) - (a.ts ?? 0) || (b.day ?? 0) - (a.day ?? 0));
+  return { list, day: g.day };
+}
+
+/** Detailansicht für Anleihen, Rohstoffe, Devisen */
+function instrument(g, s) {
+  const holders = [];
+  let shortInterest = 0;
+  for (const p of g.players.values()) {
+    if (p.banned) continue;
+    const q = p.positions[s.symbol]?.qty ?? 0;
+    if (q > 0) holders.push({ name: p.name, qty: q, pct: null });
+    if (q < 0) shortInterest += -q;
+  }
+  holders.sort((a, b) => b.qty - a.qty);
+  const fp = s.flowPrev;
+  const total = fp ? Object.entries(fp).filter(([k]) => k !== 'day').reduce((a, [, v]) => a + v, 0) : 0;
+  return {
+    symbol: s.symbol, name: s.name, kind: s.kind, kindName: ASSET_CLASSES[s.kind], desc: s.desc, last: s.last, prevClose: s.prevClose,
+    vol: g.econ.volNow(s), baseVol: s.vol, info: g.assets.info(s), curve: s.kind === 'bond' ? g.assets.curve() : null,
+    budget: s.kind === 'bond' ? { debt: g.gov.budget.debt, deficit: g.gov.budget.deficit, rating: g.gov.budget.rating, riskPremium: g.gov.riskPremium() } : null,
+    foreignRate: s.kind === 'fx' ? g.assets.foreignRate : null, rate: g.macro.rate,
+    gas: s.symbol === 'GAS' ? g.assets.gasInfo() : null, credit: s.issuer ? g.credit.bondView(s) : null,
+    wheat: s.symbol === 'WEIZ' ? g.assets.wheat.info() : null, fixedBond: s.matDay ? g.mktBonds.view(s) : null,   // Team Märkte
+    etf: s.kind === 'etf' ? g.etfs.detail(s) : null,
+    holders: holders.slice(0, 10), shortInterest, lending: g.ex.lendInfo(s),
+    flowPrev: fp ? {
+      day: fp.day,
+      bots: Object.fromEntries(Object.keys(ARCHETYPES).map((k) => [k, { ...ARCHETYPES[k], qty: fp[k] ?? 0, pct: total ? (fp[k] ?? 0) / total : 0 }])),
+      players: { qty: fp.players ?? 0, pct: total ? (fp.players ?? 0) / total : 0 },
+    } : null,
+    status: g.ex.status(s), volaEndsAt: s.volaEndsAt || 0, indicative: s.indicative, lastAuction: s.lastAuction,
+    news: g.news.filter((n) => n.symbol === s.symbol || n.affected?.includes(s.symbol)).slice(0, 15),
+    dailyBars: g.store.dailyBars(s.symbol, 120),
+  };
+}
+
+/**
+ * Datum je Handelstag (für Achsen und Listen statt „Tag 123“): vergangene Tage aus den gespeicherten Tagesbalken,
+ * Lücken rückwärts über den Börsenkalender, künftige Tage aus dem Kalender. Im Turbo-Modus gibt es keine Daten.
+ * Zwischengespeichert je Handelstag und Phase.
+ */
+export function dayDates(g) {
+  if (g.clock.turbo) return { dated: false, day: g.day, map: {} };
+  const key = `${g.day}:${g.market.phase}`;
+  if (g._dayDates?.key === key) return g._dayDates.v;
+  const now = g.clock.now();
+  const st = g.phaseInfo ?? g.clock.state(now);
+  // geschlossen: die Uhr zeigt schon auf die nächste Sitzung, der Spieltag zählt erst zur Vorbörse hoch
+  const off = g.market.phase === 'closed' && (!g.market.date || st.date !== g.market.date) ? 1 : 0;
+  const map = {};
+  try { for (const r of g.store.dayTimes()) if (r.day <= g.day) map[r.day] = r.ts; } catch { /* ohne Speicher */ }
+  map[g.day] ??= now;
+  for (let k = 1; k <= 400; k++) map[g.day + k] = g.clock.tradingDayStart(Math.max(0, k - off), now);
+  // Lücken in der Vergangenheit: Handelstage rückwärts zählen (Wochenenden und Feiertage überspringen)
+  for (let d = g.day - 1; d >= 0; d--) {
+    if (map[d]) continue;
+    let t = map[d + 1] - 86_400_000;
+    for (let i = 0; i < 10; i++) { const x = new Date(t); if (isTradingDate(x.getUTCFullYear(), x.getUTCMonth() + 1, x.getUTCDate())) break; t -= 86_400_000; }
+    map[d] = t;
+  }
+  const v = { dated: true, day: g.day, map };
+  g._dayDates = { key, v };
+  return v;
+}
+
+/** Ereigniskalender: Zahlen, Ex-Tage, Konjunkturdaten, Zinsentscheid, Abstimmungsende, Saisonende */
+export function calendar(g, p = null) {
+  const now = g.clock.now();
+  const cfg = g.cfg;
+  const items = [];
+  const st = g.phaseInfo ?? g.clock.state(now);
+  // nach Handelsschluss zeigt die Uhr schon auf den nächsten Handelstag, der Spieltag zählt aber erst zur Vorbörse hoch
+  const off = g.market.phase === 'closed' && g.market.date && st.date !== g.market.date ? 1 : 0;
+  const at = (k) => g.clock.tradingDayStart(Math.max(0, k - off), now);
+  for (const s of g.listed()) {
+    if (s.kind === 'bond') {
+      const kc = Math.max(0, cfg.quarterDays - (g.day - (s.asset?.couponStart ?? g.day)));
+      items.push({ ts: at(kc), dayIn: kc, kind: 'exdiv', symbol: s.symbol, title: `${s.symbol} Kuponzahlung`, detail: `${fmt(s.coupon / 4)} € je 100 € Nennwert` });
+    }
+    if (s.kind !== 'stock') continue;
+    const k = s.fund.nextEarningsDay - g.day;
+    const streak = streakText(s.fund);
+    if (k >= 0 && k <= cfg.quarterDays) items.push({ ts: at(k), dayIn: k, kind: 'earnings', symbol: s.symbol, title: `Quartalszahlen ${s.name}`, detail: `Konsens ${fmt(s.fund.consensus)} € je Aktie${streak ? ` · ${streak}` : ''}` });
+    if (s.fund.exDivDay) {
+      const kd = s.fund.exDivDay - g.day;
+      items.push({ ts: at(kd), dayIn: kd, kind: 'exdiv', symbol: s.symbol, title: `${s.symbol} ex Dividende`, detail: `${fmt(s.fund.pendingDividend)} € je Aktie` });
+    }
+  }
+  const km = cfg.macroEveryDays - (g.day % cfg.macroEveryDays);
+  items.push({ ts: at(km), dayIn: km, kind: 'macro', title: 'Konjunkturdaten (Inflation, Wachstum, Arbeitslosigkeit)', detail: 'Statistikamt, zur Vorbörse' });
+  items.push({ ts: at(km), dayIn: km, kind: 'macro', symbol: 'GAS', title: 'Gasspeicher-Bericht (Füllstand)', detail: 'Netzagentur Wiborien, zur Vorbörse' });
+  const cbDay = g.econ.nextCbDay();
+  const kc = cbDay - g.day;
+  const hm = (t) => { const [h, m] = t.split(':').map(Number); return (h * 60 + m) * 60_000; };
+  const cbOffset = g.clock.turbo ? cfg.dayMs * 0.5 : hm(cfg.openTime) - hm(cfg.preOpenTime) + (hm(cfg.closeTime) - hm(cfg.openTime)) * 0.6;
+  const cbTs = kc === 0 && g.econ.cbAt ? g.econ.cbAt : at(kc) + cbOffset;
+  const e = g.econ.cbExpect;
+  items.push({ ts: cbTs, dayIn: kc, kind: 'cb', title: 'Zinsentscheid der Zentralbank', detail: e ? `Markt erwartet ${e.mean >= 0 ? '+' : ''}${Math.round(e.mean * 100)} Bp.` : '' });
+  items.push(...g.pol.calendarItems());
+  items.push(...g.corp.calendarItems(at));
+  items.push(...g.spinoff.calendarItems(at), ...g.merger.calendarItems(at));
+  items.push(...g.credit.calendarItems(at));
+  items.push(...g.agm.calendarItems());
+  items.push(...g.splits.calendarItems(at));
+  if (cfg.macroEveryDays >= 2) {
+    const half = Math.floor(cfg.macroEveryDays / 2);
+    let ki = (half - (g.day % cfg.macroEveryDays) + cfg.macroEveryDays) % cfg.macroEveryDays;
+    if (ki === 0 && g.market.phase !== 'closed') ki = cfg.macroEveryDays;
+    items.push({ ts: at(ki), dayIn: ki, kind: 'macro', title: 'Frühindikatoren (Einkaufsmanagerindex, Klimaindex)', detail: 'zur Vorbörse' });
+  }
+  const el = g.gov.election;
+  if (el && !el.done) items.push({ ts: el.at, kind: 'election', title: 'Parlamentswahl in Wiborien', detail: `${Object.keys(el.votes).length} Spielerstimmen abgegeben` });
+  if (g.gov.noConf) items.push({ ts: g.gov.noConf.endsAt, kind: 'bill', title: 'Abstimmung über das Misstrauensvotum' });
+  for (const l of g.pol.laws.filter((x) => !x.applied)) items.push({ ts: at(Math.max(0, l.inForceDay - g.day)), dayIn: l.inForceDay - g.day, kind: 'law', title: `Inkrafttreten: ${l.title}` });
+  if (['preopen', 'opening'].includes(g.market.phase)) items.push({ ts: st.openAt, kind: 'auction', title: 'Eröffnungsauktion' });
+  if (['preopen', 'opening', 'continuous'].includes(g.market.phase)) items.push({ ts: st.closeAt, kind: 'auction', title: 'Schlussauktion' });
+  items.push({ ts: g.season.endsAt, kind: 'season', title: `Ende Saison ${g.season.n}` });
+  if (p) {
+    // eigene Optionsscheine: Fälligkeit (Barausgleich zum Schlusskurs)
+    for (const acc of [p, ...[...g.battleAccounts.values()].filter((a) => a.owner === p.id)]) {
+      for (const [id, pos] of Object.entries(acc.derivs ?? {})) {
+        const d = g.derivs.products.get(id);
+        if (!d || d.status !== 'active' || !d.expDay || !(pos.qty > 0)) continue;
+        const k = d.expDay - g.day;
+        items.push({ ts: at(k), dayIn: k, kind: 'expiry', symbol: d.u === 'WIBO10' ? undefined : d.u, title: `Fälligkeit ${g.derivs.name(d)}`, detail: `${pos.qty} Stück${acc !== p ? ' (Battle-Depot)' : ''} · Barausgleich zum Schlusskurs` });
+      }
+    }
+  }
+  items.sort((a, b) => a.ts - b.ts);
+  return { items: items.filter((i) => i.ts >= now - 3_600_000).slice(0, 60), day: g.day, reportingSeason: g.reportingSeason(), now };
+}
+
+/** Morgenbriefing: Nachrichten seit Handelsschluss, Termine des Tages, Lage der eigenen Positionen */
+export function briefing(g, p) {
+  const since = g.market.lastCloseAt || Date.now() - DAY;
+  const news = g.news.filter((n) => n.ts >= since).sort((a, b) => Math.abs(b.sentiment ?? 0) - Math.abs(a.sentiment ?? 0)).slice(0, 10);
+  const cal = g.calendar(p);
+  const today = cal.items.filter((i) => (i.dayIn ?? 0) <= 0 && i.ts < Date.now() + DAY);
+  const holdings = p ? Object.entries(p.positions).filter(([, x]) => x.qty !== 0).map(([sym, x]) => {
+    const s = g.stocks.get(sym);
+    return { symbol: sym, qty: x.qty, last: s.last, prevClose: s.prevClose, indicative: s.indicative?.price ?? null, change: (s.last / s.prevClose - 1) * 100 };
+  }) : [];
+  const ph = g.phaseView();
+  return {
+    phase: ph, phaseText: ph.label, news, today, holdings, macro: g.econ.publicMacro(),
+    parliament: g.pol.view(p?.id), index: g.index(), reportingSeason: cal.reportingSeason,
+    curve: g.assets.curve(), assets: g.tickers().filter((t) => t.kind !== 'stock' && !t.issuer).map((t) => ({ symbol: t.symbol, name: t.name, kind: t.kind, last: t.last, change: t.change, yield: t.yield })),
+    government: { coalition: g.gov.view().coalition, rating: g.gov.budget.rating, election: g.gov.election?.done ? null : g.gov.election?.at },
+    scenario: g.season.scenario ?? null,
+    ratingChanges: g.credit.history.filter((h) => h.ts >= since).slice(0, 8).map((h) => ({ ...h, name: g.stocks.get(h.symbol)?.name ?? h.symbol })),
+  };
+}
+
+export function adminPlayers(g) {
+  return [...g.players.values()].map((p) => ({
+    id: p.id, name: p.name, email: p.email, isAdmin: p.isAdmin, banned: p.banned, joined: p.joined, lastSeen: p.lastSeen,
+    equity: g.equity(p), trades: p.trades, elo: Math.round(p.elo), achievements: p.achievements.length, level: levelOf(p.xp ?? 0),
+    shortValue: g.margin(p).short, compliance: p.compliance, locked: !!p.locked, mutedUntil: p.mutedUntil ?? 0, online: g.isOnline(p.id),
+    rival: p.rival ? { char: p.rival.char, active: !!p.rival.active } : undefined,
+  }));
+}
