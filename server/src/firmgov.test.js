@@ -115,7 +115,8 @@ test('Ad-hoc-Missbrauch: nicht gedeckt → Hinweis, Glaubwürdigkeit, Bußgeld a
   assert.ok(p.cash < cash, 'Bußgeld abgebucht');
   assert.ok(g.news.some((x) => x.source === G.AUTHORITY), 'öffentlicher Hinweis');
   assert.ok((p.compliance?.fines ?? 0) >= 1);
-  assert.equal(g.firm.publicInfo(pf.symbol).notices.length, 1);
+  // weitere Hinweise (z. B. zufällige Insiderinformation, verspätete Meldung) sind hier nicht Gegenstand
+  assert.equal(g.firm.publicInfo(pf.symbol).notices.filter((x) => x.kind === 'adhoc').length, 1);
 });
 
 test('Gewinnwarnung: Pflicht bei schlechter Hochrechnung, verspätet → Hinweis; rechtzeitig → kein Hinweis', async () => {

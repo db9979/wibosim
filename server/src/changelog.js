@@ -2,6 +2,13 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.81.4', date: '2026-12-05', title: 'Widersprüche aufgeräumt', items: [
+    { type: 'fix', text: 'Coach-Tagesnotiz: Setzt oder löschst du nach der Notiz einen Stop, wird sie neu geschrieben – sie behauptet also nicht mehr „ohne Stop“, wenn längst einer gesetzt ist.' },
+    { type: 'fix', text: 'Marktliste: Außerhalb der Börsenzeit steht neben dem Datum jetzt „Börse zu · letzter Handelstag“, „Abendhandel“ oder „Wochenendhandel“ – am Samstag wirkt „Fr 04.12.“ so nicht mehr falsch.' },
+    { type: 'fix', text: 'Turnierbaum: Bei Montags-Tipp-Runden steht die mittlere Abweichung („Ø 1,2 % Abw.“) statt einer negativen Prozentzahl.' },
+    { type: 'fix', text: 'Battles: Bei Wochenend-Modi zeigt das gesperrte Dauerfeld „fest – bis zur Wertung am Montag“ statt einer Stundenzahl.' },
+    { type: 'fix', text: 'Ein weiterer Test zur Spielerfirma schlug gelegentlich wegen einer zufälligen Insiderinformation fehl.' },
+  ] },
   { version: '0.81.3', date: '2026-12-05', title: 'Stop löschen, ehrliche Stop-Meldung', items: [
     { type: 'neu', text: 'Im Depot unter „Absichern“ gibt es jetzt „Stop löschen“ (bei mehreren Stops „Alle Stops löschen“) – mit Rückfrage, weil die Position danach ungeschützt ist.' },
     { type: 'fix', text: 'Der Coach meldete bei einem ausgelösten Stop immer „ausgeführt“, auch wenn im Orderbuch kein Gegenüber war und die Aktien noch im Depot lagen. Er sagt jetzt, wie viele Stück wirklich verkauft wurden; bei keiner oder nur teilweiser Ausführung kommt zusätzlich eine Mitteilung, dass der Rest ohne Stop ist.' },

@@ -78,7 +78,9 @@ function formHtml(b) {
   const modes = Object.entries(b?.modes ?? S.info?.battleModes ?? {}).filter(([, m]) => !m.special && (!m.weekend || b?.wkWindow));
   const durs = b?.durations ?? [];
   const modeOpts = (sel) => modes.map(([k, m]) => `<option value="${esc(k)}" ${k === sel ? 'selected' : ''} data-wk="${esc(m.weekend ?? '')}" data-clock="${esc(m.clock ?? 'market')}">${esc(m.name)} – ${esc(m.desc)}</option>`).join('');
-  const durOpts = durs.map((d, i) => `<option value="${d}" ${i === 1 ? 'selected' : ''}>${esc(durLabel(d))}</option>`).join('');
+  // Wochenend-Modi haben eine feste Dauer (bis zur Wertung) – dann zeigt das gesperrte Feld diese Zeile statt einer Stundenzahl
+  const durOpts = durs.map((d, i) => `<option value="${d}" ${i === 1 ? 'selected' : ''}>${esc(durLabel(d))}</option>`).join('')
+    + `<option value="${durs[1] ?? durs[0] ?? 0}" data-wkopt="1" hidden>fest – bis zur Wertung am Montag</option>`;
   const durHint = (id, mode) => `<p class="muted small bt-durhint" id="${id}" aria-live="polite">${durHintText(b, mode, durs[1])}</p>`;
   // Vorschläge: Freunde und Spieler aus den Ranglisten
   const lb = S.leaderboard ?? {};
@@ -229,7 +231,12 @@ export function initBattles(nav) {
     const k = id[0] === 'c' ? 'ch' : 'q';
     const mode = $(`#${k}Mode`)?.value, dur = $(`#${k}Dur`);
     const wk = !!S.battles?.modes?.[mode]?.weekend;
-    if (dur) dur.disabled = wk;
+    if (dur) {
+      dur.disabled = wk;
+      const wkOpt = dur.querySelector('[data-wkopt]');
+      if (wk && wkOpt) wkOpt.selected = true;
+      else if (!wk && dur.selectedOptions[0]?.dataset.wkopt) dur.selectedIndex = Math.min(1, dur.options.length - 2);
+    }
     const hint = $(`#${k}Hint`);
     if (hint) hint.innerHTML = durHintText(S.battles, mode, Number(dur?.value));
   });

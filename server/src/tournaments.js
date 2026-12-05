@@ -224,6 +224,7 @@ export class Tournaments {
     if (!t || t.status !== 'running' || !m || m.battleId !== bt.id || m.status !== 'running') return;
     m.aReturn = bt.aReturn ?? 0;
     m.bReturn = bt.bReturn ?? 0;
+    if (bt.wkKind) m.wkKind = bt.wkKind;   // Montags-Tipp: Wert ist die negative mittlere Abweichung, keine Rendite
     let side, note = '';
     if (bt.status === 'annulled') {
       side = bt.forfeit ? (bt.forfeit === m.a ? 'b' : 'a') : null;

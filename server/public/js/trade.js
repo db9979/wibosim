@@ -159,7 +159,13 @@ function renderMarketList() {
   }
   patchRows($('#mlist'), [...rows, ...hiddenNote]);
   const m = S.market;
-  if (m) setText($('#marketMeta'), dayLbl(m.day, { wd: true, year: false }));
+  if (m) {
+    // außerhalb der Börsenzeit steht hier der letzte Handelstag – das sagen, sonst wirkt „Fr“ am Samstag falsch
+    const d = dayLbl(m.day, { wd: true, year: false });
+    const off = m.phase === 'closed';
+    const lbl = !off ? d : m.after === 'weekend' ? `Wochenendhandel · letzter Handelstag ${d}` : m.after ? `Abendhandel · Handelstag ${d}` : `Börse zu · letzter Handelstag ${d}`;
+    setText($('#marketMeta'), lbl);
+  }
 }
 
 // ---------------------------------------------------------------- Suche, Filter, Merkliste, Indizes

@@ -17,7 +17,7 @@ function side(m, k) {
   const ret = m[`${k}Return`];
   const won = m.status === 'done' && m.winnerName && m.winnerName === name;
   const out = m.status === 'done' && name && !won;
-  return `<div class="pl ${won ? 'win' : ''} ${out ? 'out' : ''}"><span>${seed ? `<small class="muted">${int(seed)}</small> ` : ''}${name ? esc(name) : '<span class="muted">Freilos</span>'}</span>${Number.isFinite(ret) ? `<span class="num">${pct(ret)}</span>` : ''}</div>`;
+  return `<div class="pl ${won ? 'win' : ''} ${out ? 'out' : ''}"><span>${seed ? `<small class="muted">${int(seed)}</small> ` : ''}${name ? esc(name) : '<span class="muted">Freilos</span>'}</span>${Number.isFinite(ret) ? `<span class="num"${m.wkKind === 'tip' ? ' title="Montags-Tipp: mittlere Abweichung der Tipps vom Schlusskurs – weniger ist besser"' : ''}>${m.wkKind === 'tip' ? (ret ? `Ø ${num(-ret)} % Abw.` : '–') : pct(ret)}</span>` : ''}</div>`;
 }
 
 function bracketHtml(t) {

@@ -20,6 +20,12 @@ const Q_MAX = 300;                 // Länge einer Frage
 const KEEP_ANSWERS = 8;            // gespeicherte Antworten je Spieler (zum Nachladen)
 const KEEP_TRIGGERS = 8;
 
+/** Fingerabdruck der Absicherung: welche Positionen einen Stop haben (für veraltete Tagesnotizen) */
+function guardKey(f) {
+  const set = new Set((f.cond ?? []).filter((c) => ['stop', 'trailing', 'stoplimit'].includes(c.type)).map((c) => `${c.symbol}:${c.side}`));
+  return (f.pos ?? []).map((x) => `${x.symbol}${set.has(`${x.symbol}:${x.short ? 'buy' : 'sell'}`) ? '+' : '-'}`).sort().join(',');
+}
+
 /** Was aus der ausgelösten Order wurde – ältere Einträge ohne Angabe gelten als ausgeführt */
 function fillText(t) {
   const de0 = (x) => Number(x).toLocaleString('de-DE');
@@ -540,10 +546,14 @@ Regeln: Schreibe auf Deutsch in der Du-Form, freundlich und sachlich, ohne Aufz�
     const g = this.g;
     const cur = this.notes.get(p.id);
     const validFrom = g.market?.lastCloseAt ?? 0;
-    if (cur && !fresh && cur.at >= validFrom) return cur;
     const f = this.facts(p);
+    // Stops seit der Notiz gesetzt oder gelöscht? Dann passt ihr Absicherungs-Hinweis nicht mehr – neu schreiben
+    const guard = guardKey(f);
+    const moved = cur && cur.guard != null && cur.guard !== guard;
+    if (cur && !fresh && !moved && cur.at >= validFrom) return cur;
+    if (moved && !fresh) priority = 'niedrig';
     const tips = this.tips(p, f);
-    const n = { at: g.clock.now(), day: g.day, text: this.#noteTemplate(p, f, tips), by: 'vorlage', pending: false };
+    const n = { at: g.clock.now(), day: g.day, text: this.#noteTemplate(p, f, tips), by: 'vorlage', pending: false, guard };
     this.notes.set(p.id, n);
     this.#dirty();
     if (this.#canLlm('coach')) {
