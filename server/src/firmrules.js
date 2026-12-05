@@ -1,0 +1,331 @@
+// Spielerfirmen, Schritt C – reine Regeln und Zahlen (ohne Spielzustand): Projekte, Krisen, Personal, Standorte, Energie
+// und Absicherung, Förderprogramme, Staatsaufträge, Firmenanleihen, Partner (Joint Venture, Lieferverträge, Wettbewerb,
+// Aufsichtsrat), Marke und Investorentag. Genutzt von firmops.js, firmmarket.js, firmbot.js, Tests und der Simulation.
+//
+// Maßeinheit für Kosten und Erträge ist der Quartalsgewinn E der Firma (Konsens × Aktien, mindestens 0,4 % des
+// Eigenkapitals). So bleiben die Entscheidungen für kleine und große Firmen gleich gewichtig. Alles wirkt über die
+// Unternehmenszahlen (Kasse, Gewinnniveau, Wachstum) – nie direkt auf den Kurs.
+import { clamp } from './util.js';
+
+/** Branchen, die nahe am Endkunden verkaufen (Marke wirkt stärker) */
+export const CONSUMER_FACING = new Set(['consumer', 'auto', 'media', 'telecom', 'tech', 'health']);
+
+// ====================================================================== 1. Produkte & Projekte
+export const PROJ_MAX = 3;
+/** Stufen je Art: cost = Kosten in Quartalsgewinnen (× Umfang), p = Erfolgschance der Stufe */
+export const STAGES = {
+  std: [
+    { id: 'forschung', label: 'Forschung', cost: 0.2, p: 0.68 },
+    { id: 'test', label: 'Test', cost: 0.3, p: 0.72 },
+    { id: 'markt', label: 'Markteinführung', cost: 0.4, p: 0.8 },
+  ],
+  // Pharma lehnt sich an die Studienphasen an (corporate.js: Phase-III-Studien der Startfirmen)
+  pharma: [
+    { id: 'phase1', label: 'Phase I', cost: 0.18, p: 0.62 },
+    { id: 'phase2', label: 'Phase II', cost: 0.32, p: 0.5 },
+    { id: 'phase3', label: 'Phase III und Zulassung', cost: 0.5, p: 0.62 },
+  ],
+};
+/** Gewinnniveau nach erfolgreicher Markteinführung (× Umfang) und zusätzliches Wachstum (× Umfang, klingt ab) */
+export const PROJ_GAIN = { std: 0.03, pharma: 0.075 };
+export const PROJ_G = 0.003;
+export const PROJ_G_DECAY = 0.85;           // je Quartal
+export const PROJ_SIZE = { klein: { label: 'klein', k: 0.5 }, mittel: { label: 'mittel', k: 1 }, gross: { label: 'groß', k: 1.6 } };
+export const PROJ_BUDGET = {
+  knapp: { label: 'knapp', short: 'günstiger, geringere Erfolgschance', cost: 0.7, dp: -0.08 },
+  normal: { label: 'normal', short: 'wie geplant', cost: 1, dp: 0 },
+  hoch: { label: 'erhöht', short: 'teurer, höhere Erfolgschance', cost: 1.4, dp: 0.07 },
+};
+/** Beschleunigen: aktuelle und nächste Stufe in einem Quartal – teurer und riskanter */
+export const ACCEL = { cost: 1.2, dp: -0.08 };
+/** Wettbewerb: bringt eine andere Spielerfirma derselben Branche im selben Quartal ein Produkt, sinkt der Ertrag */
+export const PROJ_RIVAL_K = 0.7;
+/** Namensbausteine (erfunden) */
+const NAME_A = {
+  tech: ['Nova', 'Kern', 'Lumen', 'Quant', 'Faden', 'Pixel'], energy: ['Glut', 'Wind', 'Strom', 'Welle'], auto: ['Pfeil', 'Strecke', 'Volt', 'Rad'],
+  banks: ['Taler', 'Konto', 'Brücke'], consumer: ['Frisch', 'Heim', 'Korb', 'Sonne'], industry: ['Stahl', 'Werk', 'Zahn', 'Hebel'],
+  defense: ['Schild', 'Wacht', 'Falke'], realestate: ['Quartier', 'Hof', 'Giebel'], utilities: ['Netz', 'Quelle', 'Leitung'],
+  telecom: ['Funk', 'Faser', 'Welle'], logistics: ['Fracht', 'Hafen', 'Kette'], media: ['Bühne', 'Kanal', 'Echo'],
+  materials: ['Erz', 'Harz', 'Kristall'], health: ['Puls', 'Herz', 'Vital'],
+};
+const NAME_B = {
+  tech: ['Plattform', 'Chip', 'Cloud', 'Sensor'], energy: ['Speicher', 'Kraftwerk', 'Netzmodul'], auto: ['Antrieb', 'Fahrwerk', 'Ladesäule'],
+  banks: ['Konto', 'Zahlung', 'Kreditprüfung'], consumer: ['Linie', 'Marke', 'Box'], industry: ['Anlage', 'Roboter', 'Getriebe'],
+  defense: ['System', 'Radar'], realestate: ['Siedlung', 'Bauweise'], utilities: ['Zähler', 'Leitwarte'], telecom: ['Tarif', 'Antenne'],
+  logistics: ['Lager', 'Route', 'Drohne'], media: ['Serie', 'App', 'Format'], materials: ['Werkstoff', 'Legierung', 'Beschichtung'], health: ['Gerät', 'Praxisnetz', 'Diagnostik'],
+};
+export function kindOf(sector) { return sector === 'pharma' ? 'pharma' : 'std'; }
+/** Projektname aus Bausteinen der Branche (Pharma: Wirkstoffkürzel wie bei den Studien der Startfirmen) */
+export function projectName(sector, rnd = Math.random) {
+  if (sector === 'pharma') return `Wirkstoff ${['WX', 'MD', 'ON', 'KR', 'TL'][Math.floor(rnd() * 5)]}-${100 + Math.floor(rnd() * 900)}`;
+  const a = NAME_A[sector] ?? NAME_A.industry, b = NAME_B[sector] ?? NAME_B.industry;
+  return `${a[Math.floor(rnd() * a.length)]}${b[Math.floor(rnd() * b.length)].toLowerCase()}`;
+}
+/** Erfolgschance einer Stufe: Grundwert + Budget + Arbeitgeberimage (+ Beschleunigung) */
+export function stageP(kind, stage, { budget = 'normal', mood = 60, accel = false } = {}) {
+  const st = STAGES[kind]?.[stage];
+  if (!st) return 0;
+  const img = mood >= 70 ? 0.04 : mood < 35 ? -0.04 : 0;
+  return clamp(st.p + (PROJ_BUDGET[budget]?.dp ?? 0) + img + (accel ? ACCEL.dp : 0), 0.05, 0.95);
+}
+/** Kosten einer Stufe in Quartalsgewinnen */
+export function stageCost(kind, stage, { size = 'mittel', budget = 'normal', accel = false } = {}) {
+  const st = STAGES[kind]?.[stage];
+  if (!st) return 0;
+  return st.cost * (PROJ_SIZE[size]?.k ?? 1) * (PROJ_BUDGET[budget]?.cost ?? 1) * (accel ? ACCEL.cost : 1);
+}
+/** Erwartungswert eines Projekts (in Quartalsgewinnen) bei einem Kurs-Gewinn-Verhältnis je Quartal vq (Wert ÷ E) */
+export function projectEV(kind, { size = 'mittel', budget = 'normal', mood = 60, vq = 60 } = {}) {
+  let reach = 1, cost = 0;
+  STAGES[kind].forEach((_, i) => { cost += reach * stageCost(kind, i, { size, budget }); reach *= stageP(kind, i, { budget, mood }); });
+  const gain = reach * PROJ_GAIN[kind] * (PROJ_SIZE[size]?.k ?? 1) * vq;
+  return { p: reach, cost, gain, ev: gain - cost };
+}
+
+// ====================================================================== 2. Krisen & Entscheidungen
+/**
+ * Krisen mit Frist. Jede Option: cost (sofort, Quartalsgewinne), later {p, cost, level, brand, rep, mood} – verzögerte
+ * Folgen beim nächsten Quartalsbericht mit Wahrscheinlichkeit p; level: dauerhafte Änderung des Gewinnniveaus.
+ * worst: wird bei verpasster Frist automatisch gewählt. pub: öffentlich (Meldung), sonst nur der Vorstand weiß davon.
+ */
+export const CRISES = {
+  rueckruf: {
+    title: 'Produktrückruf', pub: true, text: 'In einer Lieferung ist ein Fehler aufgetaucht, Kunden melden Mängel.',
+    options: [
+      { id: 'sofort', label: 'Sofort alles zurückrufen', short: 'teuer, aber die Kundschaft bleibt', cost: 0.35, later: { p: 1, brand: 3, rep: 3 } },
+      { id: 'gezielt', label: 'Gezielter Austausch', short: 'mittlere Kosten, etwas Restrisiko', cost: 0.15, later: { p: 0.3, cost: 0.4, brand: -6 } },
+      { id: 'abwarten', label: 'Abwarten und prüfen', short: 'kostet nichts – solange nichts passiert', cost: 0, later: { p: 0.55, cost: 0.8, brand: -14, rep: -10 }, worst: true },
+    ],
+  },
+  datenleck: {
+    title: 'Datenleck', pub: true, text: 'Unbekannte haben Kundendaten aus einem Firmensystem abgegriffen.',
+    options: [
+      { id: 'offen', label: 'Offen informieren und entschädigen', short: 'kostet, schützt das Vertrauen', cost: 0.3, later: { p: 1, brand: 2, rep: 4 } },
+      { id: 'technik', label: 'Nur die Technik nachrüsten', short: 'günstiger, Ärger möglich', cost: 0.15, later: { p: 0.35, cost: 0.35, brand: -8 } },
+      { id: 'schweigen', label: 'Schweigen', short: 'riskant: kommt es heraus, wird es teuer', cost: 0, later: { p: 0.6, cost: 0.75, brand: -15, rep: -15 }, worst: true },
+    ],
+  },
+  streik: {
+    title: 'Streikdrohung', pub: true, text: 'Die Belegschaft droht mit Streik und fordert mehr Lohn.',
+    options: [
+      { id: 'erfuellen', label: 'Forderungen erfüllen', short: 'dauerhaft etwas weniger Marge, Ruhe im Betrieb', cost: 0, later: { p: 1, level: -0.006, mood: 15 } },
+      { id: 'kompromiss', label: 'Kompromiss anbieten', short: 'Einmalzahlung, Streik unwahrscheinlicher', cost: 0.12, later: { p: 0.25, cost: 0.3, mood: 5 } },
+      { id: 'hart', label: 'Hart bleiben', short: 'kostet nichts – wenn nicht gestreikt wird', cost: 0, later: { p: 0.6, cost: 0.5, mood: -15, rep: -5 }, worst: true },
+    ],
+  },
+  grosskunde: {
+    title: 'Großkunde springt ab', pub: false, text: 'Ein wichtiger Kunde kündigt den Rahmenvertrag zum Quartalsende.',
+    options: [
+      { id: 'vertrieb', label: 'Vertrieb verstärken', short: 'kostet, holt den Umsatz wahrscheinlich zurück', cost: 0.25, later: { p: 0.5, level: -0.015 } },
+      { id: 'rabatt', label: 'Mit Rabatt halten', short: 'der Kunde bleibt, die Marge sinkt etwas', cost: 0, later: { p: 1, level: -0.012 } },
+      { id: 'hinnehmen', label: 'Hinnehmen', short: 'dauerhaft weniger Umsatz', cost: 0, later: { p: 1, level: -0.025 }, worst: true },
+    ],
+  },
+  abwerbung: {
+    title: 'Abwerbung', pub: false, text: 'Ein Wettbewerber wirbt die Leiterin der Entwicklung und ihr Team ab.',
+    options: [
+      { id: 'halten', label: 'Mit Bonus halten', short: 'kostet, das Team bleibt', cost: 0.15, later: { p: 1, mood: 3 } },
+      { id: 'ersetzen', label: 'Neu besetzen', short: 'günstig, Projekte verlieren etwas Tempo', cost: 0.05, later: { p: 1, delay: 1 } },
+      { id: 'ziehen', label: 'Ziehen lassen', short: 'kostet nichts – Projekte können zurückfallen', cost: 0, later: { p: 0.7, delay: 1, mood: -8, cost: 0.15 }, worst: true },
+    ],
+  },
+  lieferengpass: {
+    title: 'Lieferengpass', pub: false, text: 'Ein Zulieferer kann wichtige Teile nicht rechtzeitig liefern.',
+    options: [
+      { id: 'teuer', label: 'Teuer anderswo einkaufen', short: 'Produktion läuft, kostet Marge', cost: 0.25, later: { p: 0 } },
+      { id: 'drosseln', label: 'Produktion drosseln', short: 'weniger Umsatz in diesem Quartal', cost: 0, later: { p: 1, cost: 0.3 } },
+      { id: 'warten', label: 'Auf den Zulieferer warten', short: 'kostet nichts – wenn er bald liefert', cost: 0, later: { p: 0.6, cost: 0.6, brand: -4 }, worst: true },
+    ],
+  },
+  tarif: {
+    title: 'Tarifrunde', pub: true, text: 'Die jährliche Tarifrunde steht an. Die Gewerkschaft legt ihre Forderung vor.',
+    options: [
+      { id: 'hoch', label: 'Großzügiger Abschluss', short: 'Stimmung steigt, Marge sinkt etwas', cost: 0, later: { p: 1, level: -0.008, mood: 12 } },
+      { id: 'mittel', label: 'Abschluss in der Mitte', short: 'üblicher Abschluss', cost: 0, later: { p: 1, level: -0.004, mood: 4 } },
+      { id: 'null', label: 'Nullrunde', short: 'spart Geld, kann Streik auslösen', cost: 0, later: { p: 0.5, cost: 0.4, mood: -12 }, worst: true },
+    ],
+  },
+};
+/** Erwartete Kosten einer Option in Quartalsgewinnen (Niveau mit vq bewertet, ohne Marke und Stimmung) */
+export function optionCost(o, vq = 60) {
+  const l = o.later ?? {};
+  return (o.cost ?? 0) + (l.p ?? 0) * ((l.cost ?? 0) - (l.level ?? 0) * vq);
+}
+/** Krisen je Quartal (ohne Tarifrunde) und Mindestabstand in Handelstagen */
+export const CRISIS_GAP = 10;
+/** Gewichte der Krisenarten nach Firma (Branche, Preisstrategie, Stimmung, Lieferverträge) */
+export function crisisWeights({ sector, price = 'masse', mood = 60, supplied = false, supplier = false } = {}) {
+  return {
+    rueckruf: (['consumer', 'auto', 'pharma', 'health', 'industry'].includes(sector) ? 1.4 : 0.7) * (price === 'masse' ? 1.2 : 0.9),
+    datenleck: ['tech', 'telecom', 'banks', 'media', 'health'].includes(sector) ? 1.4 : 0.6,
+    streik: mood < 45 ? 1.6 : mood > 70 ? 0.4 : 0.9,
+    grosskunde: supplier ? 0.5 : 1,
+    abwerbung: mood < 45 ? 1.4 : mood > 70 ? 0.5 : 1,
+    lieferengpass: supplied ? 0.4 : (['industry', 'auto', 'materials', 'logistics', 'consumer'].includes(sector) ? 1.3 : 0.7),
+  };
+}
+export function drawCrisis(w, rnd = Math.random) {
+  const keys = Object.keys(w).filter((k) => w[k] > 0);
+  const sum = keys.reduce((a, k) => a + w[k], 0);
+  let x = rnd() * sum;
+  for (const k of keys) { x -= w[k]; if (x <= 0) return k; }
+  return keys.at(-1);
+}
+
+// ====================================================================== 3. Personal & Belegschaft
+export const WAGES = {
+  niedrig: { label: 'unter Tarif', short: 'spart Kosten, schlechte Stimmung', mood: -15, margin: 0.012 },
+  markt: { label: 'Tarif', short: 'üblicher Lohn', mood: 0, margin: 0 },
+  hoch: { label: 'über Tarif', short: 'teurer, gutes Arbeitgeberimage', mood: 15, margin: -0.015 },
+};
+/** Zielstimmung (0–100): Lohn, Stimmung der Beschäftigten im Land, Sparprogramm, Marke */
+export function moodTarget({ wage = 'markt', popWork = 0, focus = 'ausgewogen', brand = 50 } = {}) {
+  return clamp(58 + (WAGES[wage]?.mood ?? 0) + 18 * clamp(popWork, -1, 1) + (focus === 'effizienz' ? -10 : 0) + 0.1 * (brand - 50), 5, 95);
+}
+/** Streikrisiko je Quartal bei schlechter Stimmung (verstärkt, wenn die Beschäftigten im Land unzufrieden sind) */
+export function strikeP(mood, popWork = 0) { return mood >= 35 ? 0 : clamp(((35 - mood) / 50) * (1 + Math.max(0, -popWork)), 0, 0.8); }
+export const STRIKE_HIT = 0.35;           // Kosten eines Streiks (Quartalsgewinne)
+
+// ====================================================================== 4. Standorte, Energie & Absicherung
+/** Regionen Wiboriens: cost = Lohn- und Mietniveau, energy = Netzentgelte und Energiepreise, sub = Fördergebiet */
+export const REGIONS = {
+  wiborg: { label: 'Hauptstadtregion Wiborg', cost: 1.06, energy: 1.0, sub: false },
+  nordhafen: { label: 'Nordhafen (Küste)', cost: 1.0, energy: 0.9, sub: false },
+  talheim: { label: 'Talheimer Mittelland', cost: 0.98, energy: 1.0, sub: false },
+  kesselbach: { label: 'Kesselbacher Industriegürtel', cost: 0.96, energy: 0.95, sub: false },
+  oberwald: { label: 'Oberwälder Bergland', cost: 0.93, energy: 1.08, sub: true },
+  rotenmoor: { label: 'Rotenmoor-Ebene', cost: 0.92, energy: 1.05, sub: true },
+};
+export const SITE_MAX = 3;
+export const SITE_OPEN = 0.6, SITE_CLOSE = 0.3, SITE_G = 0.004;
+/** Gewinnniveau aus den Standortkosten (Mittel der Regionen, schwach gewichtet) */
+export function siteMargin(sites) {
+  const list = (sites ?? []).filter((x) => REGIONS[x.region]);
+  if (!list.length) return { margin: 1, energy: 1 };
+  const c = list.reduce((a, x) => a + REGIONS[x.region].cost, 0) / list.length;
+  const e = list.reduce((a, x) => a + REGIONS[x.region].energy, 0) / list.length;
+  return { margin: 1 - 0.15 * (c - 1), energy: e };
+}
+/** Energiebedarf (Anteil an den Kosten) und Mischung Strom/Gas/Öl, Dollar-Anteil (Ein- und Verkauf in Dollar) */
+export const ENERGY = {
+  materials: { need: 0.14, strom: 0.5, gas: 0.5, oel: 0, usd: 0.25 }, utilities: { need: 0.12, strom: 0.3, gas: 0.7, oel: 0, usd: 0.05 },
+  industry: { need: 0.1, strom: 0.6, gas: 0.4, oel: 0, usd: 0.25 }, energy: { need: 0.1, strom: 0.2, gas: 0.3, oel: 0.5, usd: 0.3 },
+  logistics: { need: 0.1, strom: 0.1, gas: 0, oel: 0.9, usd: 0.1 }, auto: { need: 0.08, strom: 0.6, gas: 0.4, oel: 0, usd: 0.3 },
+  consumer: { need: 0.06, strom: 0.6, gas: 0.4, oel: 0, usd: 0.15 }, defense: { need: 0.06, strom: 0.7, gas: 0.3, oel: 0, usd: 0.2 },
+  pharma: { need: 0.05, strom: 0.6, gas: 0.4, oel: 0, usd: 0.25 }, telecom: { need: 0.05, strom: 1, gas: 0, oel: 0, usd: 0.05 },
+  tech: { need: 0.04, strom: 1, gas: 0, oel: 0, usd: 0.3 }, health: { need: 0.04, strom: 0.7, gas: 0.3, oel: 0, usd: 0.1 },
+  realestate: { need: 0.04, strom: 0.4, gas: 0.6, oel: 0, usd: 0 }, media: { need: 0.02, strom: 1, gas: 0, oel: 0, usd: 0.05 },
+  banks: { need: 0.01, strom: 1, gas: 0, oel: 0, usd: 0.05 },
+};
+/** Kostenbasis je Quartal in Quartalsgewinnen (Umsatz minus Gewinn) */
+export const COST_BASE = 3;
+/** Mehr- oder Minderkosten für Energie im Quartal (Quartalsgewinne): Bedarf × Kostenbasis × Preisabweichung × Region */
+export function energyCost(sector, dev, regionK = 1) {
+  const e = ENERGY[sector] ?? ENERGY.industry;
+  const mix = e.strom * (dev.strom ?? 0) + e.gas * (dev.gas ?? 0) + e.oel * (dev.oel ?? 0);
+  return clamp(e.need * COST_BASE * mix * regionK, -0.5, 0.5);
+}
+/** Dollar: Exporteure gewinnen bei teurem Dollar (positiv = Ertrag) */
+export function usdGain(sector, devUsd) { return clamp((ENERGY[sector]?.usd ?? 0.1) * COST_BASE * 0.3 * devUsd, -0.3, 0.3); }
+/** Absicherung: Instrumente, Bezugsgröße und Rückkehr zum Mittel (Halbwertszeit in Handelstagen) */
+export const HEDGE = {
+  strom: { label: 'Strom', half: 20 }, gas: { label: 'Erdgas', half: 45 }, oel: { label: 'Rohöl', half: 45 }, usd: { label: 'US-Dollar', half: 60 },
+};
+export const HEDGE_FEE = 0.008;              // Gebühr der Bank (Anteil am Nennwert)
+export const HEDGE_MAX_Q = 4;                // Laufzeit höchstens 4 Quartale
+export const HEDGE_PNL_CAP = 0.5;            // Gewinn/Verlust höchstens 50 % des Nennwerts
+/** Terminpreis = erwarteter Preis bei Fälligkeit (Rückkehr zum Mittel und Jahreszeit), damit es keine sichere Wette gibt */
+export function forward(ref, base, days, half, season = 0) {
+  const w = 0.5 ** (Math.max(0, days) / Math.max(1, half));
+  return base ** (1 - w) * ref ** w * Math.exp(season);
+}
+/** Gewinn/Verlust einer Absicherung (Anteil am Nennwert): long = gegen steigende Preise */
+export function hedgePnl(side, lock, now) {
+  if (!(lock > 0) || !(now > 0)) return 0;
+  const x = side === 'long' ? now / lock - 1 : 1 - now / lock;
+  return clamp(x, -HEDGE_PNL_CAP, HEDGE_PNL_CAP);
+}
+/** Jährliche Bezugsgröße je Instrument (Quartalsgewinne × 4): wie viel Absicherung zur Firma passt */
+export function exposure(sector, inst) {
+  const e = ENERGY[sector] ?? ENERGY.industry;
+  const share = inst === 'usd' ? e.usd * 0.3 : e.need * (e[inst] ?? 0);
+  return Math.max(0.02, share) * COST_BASE * 4;
+}
+
+// ====================================================================== 5. Staat & Politik
+/** Förderprogramme (Wiborisches Ministerium für Wirtschaft): amount in Quartalsgewinnen, Auflage für so viele Quartale */
+export const SUBSIDIES = {
+  forschung: { label: 'Forschungszulage', amount: 0.6, quarters: 4, cond: 'Mindestens normal investieren und ein laufendes Projekt' },
+  struktur: { label: 'Strukturhilfe Bergland und Ebene', amount: 0.8, quarters: 6, cond: 'Ein Standort im Oberwälder Bergland oder in der Rotenmoor-Ebene bleibt bestehen' },
+  ausbildung: { label: 'Ausbildungsprämie', amount: 0.4, quarters: 4, cond: 'Lohn mindestens nach Tarif und kein Sparprogramm' },
+  effizienz: { label: 'Effizienzprogramm Energie', amount: 0.5, quarters: 4, cond: 'Keine Absicherung als Wette (höchstens die eigene Bezugsgröße) und mindestens normal investieren' },
+};
+export const SUB_CLAWBACK = 1.1;            // Rückforderung bei verletzter Auflage (110 %)
+export const SUB_LOBBY_DAYS_Q = 2;          // Karenzzeit nach Lobbyarbeit (Quartale)
+/** Ausschreibungen: Bezeichnungen je Branche (Beschaffungsamt Wiborien) */
+export const TENDERS = {
+  industry: 'Sanierung der Talbrücken', tech: 'Digitales Bürgeramt', health: 'Ausstattung der Kreiskliniken', defense: 'Küstenwache: Patrouillenboote',
+  logistics: 'Postlogistik der Landesverwaltung', telecom: 'Glasfaser für den ländlichen Raum', utilities: 'Netzausbau Nordküste', materials: 'Schutzbeton für Deiche',
+  auto: 'Elektrobusse für Wiborg', pharma: 'Impfstoffreserve des Landes', media: 'Kampagne zur Energiesparwoche', consumer: 'Kantinenversorgung der Behörden',
+  energy: 'Speicherkraftwerk Oberwald', realestate: 'Neubau von drei Schulen', banks: 'Abwicklung der Förderkredite',
+};
+export const BIDS = { knapp: { label: 'knapp kalkuliert', m: 0.03 }, mittel: { label: 'solide kalkuliert', m: 0.06 }, hoch: { label: 'mit Puffer', m: 0.1 } };
+/** Wertungspunkte eines Angebots (niedriger = besser): Preis, abzüglich Qualität (Marke, Bonität, Belegschaft) */
+export function bidScore(m, { brand = 50, notch = 9, mood = 60 } = {}) {
+  const q = clamp(0.4 * (brand - 50) / 50 + 0.3 * (9 - notch) / 9 + 0.3 * (mood - 60) / 40, -1, 1);
+  return Math.round((1 + m) * (1 - 0.04 * q) * 10000) / 10000;
+}
+/** Ausführung je Quartal: Marge + Kostenabweichung (Mittel −1 %) */
+export const TENDER_Q = 4;
+export const TENDER_OVERRUN = { mean: -0.01, sd: 0.025 };
+
+// ====================================================================== 6. Firmenanleihen
+export const BOND_TERMS = [2, 3, 4, 5];       // Laufzeit in Spieljahren
+export const BOND_MIN = 5000;                 // Mindestvolumen (€ Spielerkonto)
+export const BOND_SPREAD_BA = 0.005;          // Geld/Brief der Emissionsbank (je Seite)
+export const BOND_MAX_LIVE = 2;
+/** Kupon bei Ausgabe: Staatsrendite der Laufzeit + Aufschlag der Note, auf 1/8 gerundet */
+export function bondCoupon(yGov, spread) { return Math.max(0.125, Math.round((yGov + spread) * 8) / 8); }
+/** Erlösquote im Insolvenzverfahren: höher, wenn noch Eigenkapital hinter den Schulden steht */
+export function bondRecovery(eq, debt) { return Math.round(clamp(0.2 + 0.3 * clamp((eq + debt) / Math.max(1, debt) - 1, 0, 1), 0.15, 0.5) * 100) / 100; }
+
+// ====================================================================== 7. Partner
+export const JV_SHARE = [0.3, 0.4, 0.5, 0.6, 0.7];
+export const SUPPLY_PRICE = [-0.02, 0, 0.02];    // Auf-/Abschlag gegenüber dem Marktpreis (zwischen Freunden nur 0)
+export const SUPPLY_Q = [2, 4, 6];
+export const SUPPLY_VOL = 0.5;                   // Volumen je Quartal höchstens so viele Quartalsgewinne der kleineren Firma
+export const SUPPLY_LEVEL = 0.004;               // Effizienz: Gewinnniveau beider Seiten für die Laufzeit
+export const PARTNER_MAX = 2;
+export const PRICEWAR = { cost: 0.3, gain: 0.005, hit: 0.005, gapQ: 2 };
+export const BOARD_SEATS = 3;
+export const BOARD_DAYS = 2;
+/** Was der Aufsichtsrat genehmigen muss */
+export const BOARD_ITEMS = { project: 'Großprojekt', bond: 'Anleihe', jv: 'Joint Venture', site: 'Neuer Standort' };
+
+// ====================================================================== 8. Marke & Kommunikation
+export const ADS = {
+  keins: { label: 'keine Werbung', cost: 0, lift: 0 },
+  wenig: { label: 'wenig Werbung', cost: 0.06, lift: 10 },
+  viel: { label: 'viel Werbung', cost: 0.16, lift: 22 },
+};
+/** Markenwert-Ziel: Werbung wirkt stärker, wenn die Leute gern einkaufen (Konsumklima −1 … +1) */
+export function brandTarget(ads, climate = 0) { return clamp(50 + (ADS[ads]?.lift ?? 0) * (1 + 0.5 * clamp(climate, -1, 1)) + 10 * clamp(climate, -1, 1), 10, 95); }
+/** Gewinnniveau aus dem Markenwert (50 = neutral) */
+export function brandMult(brand, sector) { return 1 + (CONSUMER_FACING.has(sector) ? 1.5 : 0.6) * 0.08 * (clamp(brand, 0, 100) - 50) / 50; }
+export const IDAY_TONES = {
+  nuechtern: { label: 'nüchtern', short: 'Zahlen und Pläne, ohne Schönfärberei' },
+  zuversichtlich: { label: 'zuversichtlich', short: 'Chancen betonen' },
+  selbstkritisch: { label: 'selbstkritisch', short: 'Fehler einräumen, Kurs erklären' },
+};
+export const IDAY_DAYS = 2;            // Fragen sammeln, dann Bericht
+export const IDAY_Q_MAX = 12;
+
+/** Anzeigeliste für den Client */
+export function ctlCatalog() {
+  const list = (t) => Object.entries(t).map(([id, v]) => ({ id, label: v.label, short: v.short ?? '' }));
+  return {
+    sizes: list(PROJ_SIZE), budgets: list(PROJ_BUDGET), wages: list(WAGES), regions: Object.entries(REGIONS).map(([id, v]) => ({ id, label: v.label, cost: v.cost, energy: v.energy, sub: v.sub })),
+    hedges: list(HEDGE), subsidies: Object.entries(SUBSIDIES).map(([id, v]) => ({ id, label: v.label, cond: v.cond, quarters: v.quarters })), bids: list(BIDS),
+    terms: BOND_TERMS, jvShares: JV_SHARE, supplyPrices: SUPPLY_PRICE, supplyQ: SUPPLY_Q, ads: list(ADS), tones: list(IDAY_TONES),
+  };
+}

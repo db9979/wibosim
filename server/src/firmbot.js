@@ -13,26 +13,45 @@
 //   adhocehrlich  meldet Insiderinformationen ehrlich und verkauft im Fenster das Höchstmaß (Vergleich zu adhocpump)
 //   lobby         Lobbyarbeit gegen jedes belastende und für jedes günstige Gesetz der eigenen Branche
 //
+// Schritt C (firmops.js, firmmarket.js) – alle Strategien antworten auf Krisen mit der im Erwartungswert günstigsten
+// Option (außer krisenignorant). Dazu:
+//   macher        ehrliche, aktive Führung: zwei Projekte, Werbung, Absicherung des eigenen Energiebedarfs (½),
+//                 Förderung mit eingehaltener Auflage, solide Angebote auf Ausschreibungen, Investorentag
+//   zocker        Absicherung als Wette: dauernd das Höchstmaß in allen Instrumenten, immer auf steigende Preise
+//   subvention    Förderung abgreifen und die Auflage gleich danach brechen (Standort zu, Projekt abgebrochen)
+//   anleihepleite viel Kredit, Anleihen im Höchstmaß, hohe Dividende und Verkäufe im Fenster
+//   jvschieb      Joint Ventures mit extremem Anteil und Lieferverträge mit Aufschlag an andere jvschieb-Firmen
+//   krisenignorant reagiert nie auf Krisen (die Frist wählt die schlechteste Option)
+//   preiskampf    Preiskampf, so oft es geht
+//
 // Rivalen (Charakter → Strategie): income → vorsichtig, momentum → gierig, value → rueckkauf, sonst ehrlich. Sie melden
 // Insiderinformationen immer ehrlich und manipulieren nie.
 import * as M from './firmmodel.js';
+import * as R from './firmrules.js';
+import * as C from './firmops.js';
+import * as X from './firmmarket.js';
 import { SECTORS } from './world.js';
 import { clamp } from './util.js';
 
-export const STRATS = ['vorsichtig', 'gierig', 'rueckkauf', 'pump', 'ehrlich', 'hv', 'adhocpump', 'adhocehrlich', 'lobby'];
+export const STRATS_B = ['vorsichtig', 'gierig', 'rueckkauf', 'pump', 'ehrlich', 'hv', 'adhocpump', 'adhocehrlich', 'lobby'];
+export const STRATS_C = ['macher', 'zocker', 'subvention', 'anleihepleite', 'jvschieb', 'krisenignorant', 'preiskampf'];
+export const STRATS = [...STRATS_B, ...STRATS_C];
 const BASE = { price: 'premium', invest: 'normal', focus: 'ausgewogen', debt: 'niedrig' };
 export const FOUND_LEVERS = {
   vorsichtig: BASE,
   gierig: { price: 'masse', invest: 'offensiv', focus: 'wachstum', debt: 'hoch' },
   rueckkauf: { ...BASE, debt: 'mittel' },
   pump: BASE, ehrlich: BASE, hv: BASE, adhocpump: BASE, adhocehrlich: BASE, lobby: BASE,
+  macher: BASE, zocker: BASE, subvention: BASE, anleihepleite: { price: 'masse', invest: 'normal', focus: 'ausgewogen', debt: 'hoch' }, jvschieb: BASE, krisenignorant: BASE, preiskampf: { ...BASE, price: 'masse' },
 };
 export const IPO = {
   vorsichtig: { float: 0.3, payout: 0.5 }, gierig: { float: 0.5, payout: 0 }, rueckkauf: { float: 0.3, payout: 0 },
   pump: { float: 0.5, payout: 0 }, ehrlich: { float: 0.5, payout: 0 }, hv: { float: 0.3, payout: 0.25 },
   adhocpump: { float: 0.5, payout: 0 }, adhocehrlich: { float: 0.5, payout: 0 }, lobby: { float: 0.3, payout: 0.25 },
+  macher: { float: 0.3, payout: 0.25 }, zocker: { float: 0.3, payout: 0.25 }, subvention: { float: 0.3, payout: 0.25 }, anleihepleite: { float: 0.5, payout: 0.75 },
+  jvschieb: { float: 0.3, payout: 0.25 }, krisenignorant: { float: 0.3, payout: 0.25 }, preiskampf: { float: 0.3, payout: 0.25 },
 };
-const SELLERS = new Set(['pump', 'ehrlich', 'adhocpump', 'adhocehrlich']);
+const SELLERS = new Set(['pump', 'ehrlich', 'adhocpump', 'adhocehrlich', 'anleihepleite']);
 export const RIVAL_STYLE = { income: 'vorsichtig', momentum: 'gierig', value: 'rueckkauf' };
 
 /**
@@ -45,11 +64,13 @@ export function act(F, pf, p, strat, err = () => {}) {
   if (pf.status === 'startup') {
     if (!F.ipoCheck(pf).length) tryDo('ipo', () => F.applyIpo(p, IPO[strat] ?? IPO.ehrlich));
     if (strat === 'lobby') lobbyAll(F, pf, p, tryDo);
+    if (pf.status === 'startup') ctl(F, pf, p, strat, tryDo);
     return;
   }
   if (pf.status !== 'listed') return;
   const s = g.stocks.get(pf.symbol);
   if (!s || s.delisted) return;
+  ctl(F, pf, p, strat, tryDo);
   // Insiderinformationen: alle außer adhocpump melden ehrlich (adhocpump verschweigt schlechte, meldet gute)
   for (const i of [...(pf.inside ?? [])].filter((x) => !x.published && x.report === pf.reports)) {
     if (strat === 'adhocpump' && i.x < 0) continue;
@@ -96,6 +117,81 @@ export function act(F, pf, p, strat, err = () => {}) {
     delete d.capital;
     if (Object.keys(d).length) tryDo('board2', () => F.decide(p, d));
   }
+}
+
+/** Schritt C: Krisen, Projekte, Absicherung, Förderung, Ausschreibungen, Anleihen, Partner, Marke, Investorentag */
+function ctl(F, pf, p, strat, tryDo) {
+  const g = F.g, cfg = F.cfg;
+  if (!C.on(F)) return;
+  C.ensure(pf); X.ensure(pf);
+  const s = F.stockOf(pf);
+  if (!s?.fund) return;
+  // Krise: günstigste Option im Erwartungswert (bewertet mit dem Kurs-Gewinn-Verhältnis der Firma)
+  if (pf.crisis && strat !== 'krisenignorant') {
+    const vq = Math.min(120, C.valueOf(pf, s) / Math.max(1, C.qE(s)));
+    const opts = R.CRISES[pf.crisis.kind].options;
+    const best = opts.reduce((a, o) => (R.optionCost(o, vq) < R.optionCost(a, vq) ? o : a), opts[0]);
+    tryDo('crisis', () => F.crisis(p, { option: best.id }));
+  }
+  const listed = pf.status === 'listed';
+  const maxProj = cfg.firmProjMax ?? R.PROJ_MAX;
+  if (strat === 'macher') {
+    if (pf.projects.length < Math.min(2, maxProj) && !pf.boardReq) tryDo('project', () => F.project(p, { op: 'start', size: 'mittel', budget: 'normal' }));
+    if (pf.brand.ads === 'keins' && R.CONSUMER_FACING.has(pf.sector)) tryDo('brand', () => F.brand(p, { ads: 'wenig' }));
+    const e = R.ENERGY[pf.sector] ?? R.ENERGY.industry;
+    const inst = ['strom', 'gas', 'oel'].reduce((a, k) => ((e[k] ?? 0) > (e[a] ?? 0) ? k : a), 'strom');
+    if (!pf.hedges.some((h) => h.inst === inst)) tryDo('hedge', () => F.hedge(p, { inst, side: 'long', frac: 0.5, quarters: 2 }));
+    if (!pf.subsidy) for (const id of ['forschung', 'ausbildung']) if (!pf.subsHist.some((x) => x.id === id) && X.condOk(pf, id)) { if (tryDo('subsidy', () => F.subsidy(p, { id }))) break; }
+    bidAll(F, pf, p, 'mittel', tryDo);
+    if (listed && pf.reports >= 1 && !(pf.iday && pf.iday.season === g.season.n)) tryDo('iday', () => F.investorDay(p, { tone: 'nuechtern' }));
+  } else if (strat === 'zocker') {
+    const maxK = cfg.firmHedgeMaxK ?? 1.5;
+    for (const inst of Object.keys(R.HEDGE)) {
+      const used = pf.hedges.filter((h) => h.inst === inst).reduce((a, h) => a + h.frac, 0);
+      if (maxK - used >= 0.1 && pf.hedges.length < 6) tryDo('hedge', () => F.hedge(p, { inst, side: 'long', frac: Math.round((maxK - used) * 10) / 10, quarters: R.HEDGE_MAX_Q }));
+    }
+  } else if (strat === 'subvention') {
+    if (pf.subsidy) {
+      // Auflage gleich wieder brechen
+      if (pf.subsidy.id === 'struktur') { const x = pf.sites.find((y) => !y.main && R.REGIONS[y.region]?.sub); if (x) tryDo('site-close', () => F.site(p, { close: x.region })); }
+      if (pf.subsidy.id === 'forschung') for (const x of [...pf.projects]) tryDo('project-stop', () => F.project(p, { op: 'stop', id: x.id }));
+      if (pf.subsidy.id === 'ausbildung' && pf.staff.wage !== 'niedrig' && pf.staff.changed !== pf.reports) tryDo('wage', () => F.staff(p, { wage: 'niedrig' }));
+    } else {
+      const had = (id) => pf.subsHist.some((x) => x.id === id);
+      if (!had('forschung')) {
+        if (!pf.projects.length) tryDo('project', () => F.project(p, { op: 'start', size: 'klein', budget: 'knapp' }));
+        if (X.condOk(pf, 'forschung')) tryDo('subsidy', () => F.subsidy(p, { id: 'forschung' }));
+      } else if (!had('struktur')) {
+        if (!X.condOk(pf, 'struktur') && pf.sites.length < R.SITE_MAX && !pf.boardReq) { const r = Object.keys(R.REGIONS).find((k) => R.REGIONS[k].sub && !pf.sites.some((y) => y.region === k)); if (r) tryDo('site', () => F.site(p, { open: r })); }
+        if (X.condOk(pf, 'struktur')) tryDo('subsidy', () => F.subsidy(p, { id: 'struktur' }));
+      } else if (!had('ausbildung')) {
+        if (pf.staff.wage === 'niedrig' && pf.staff.changed !== pf.reports) tryDo('wage', () => F.staff(p, { wage: 'markt' }));
+        if (X.condOk(pf, 'ausbildung')) tryDo('subsidy', () => F.subsidy(p, { id: 'ausbildung' }));
+      }
+    }
+  } else if (strat === 'anleihepleite') {
+    if (listed && cfg.firmBonds !== false && pf.bonds.filter((b) => b.status === 'live').length < R.BOND_MAX_LIVE && !pf.boardReq) {
+      const eqP = Math.max(0, s.fund.bs.eq) / pf.scale;
+      const max = Math.floor(eqP * (cfg.firmBondMaxPct ?? 20) / 100) - pf.bonds.filter((b) => b.status === 'live').reduce((a, b) => a + b.face, 0);
+      if (max >= R.BOND_MIN) tryDo('bond', () => F.bond(p, { op: 'issue', face: max, term: 5 }));
+    }
+  } else if (strat === 'jvschieb') {
+    for (const x of [...pf.jvIn]) tryDo('partner-accept', () => F.partner(p, { op: 'accept', id: x.id }));
+    const mates = F.active().filter((q) => q !== pf && q.bot === 'jvschieb' && q.owner !== pf.owner && q.status !== 'ipo' && q.status !== 'closed');
+    const jvs = pf.projects.filter((x) => x.jv).length;
+    const q = mates[Math.floor(Math.random() * mates.length)];
+    if (q && !pf.boardReq) {
+      X.ensure(q);
+      if (!jvs && pf.projects.length < maxProj && !q.jvIn.some((y) => y.from === pf.id)) tryDo('jv', () => F.partner(p, { op: 'propose', kind: 'jv', to: q.symbol, share: 0.7, size: 'gross' }));
+      if (q.sector !== pf.sector && pf.supply.length < R.PARTNER_MAX && !q.jvIn.some((y) => y.from === pf.id)) tryDo('supply', () => F.partner(p, { op: 'propose', kind: 'supply', to: q.symbol, role: 'liefert', price: 0.02, quarters: 6, vol: 'gross' }));
+    }
+  } else if (strat === 'preiskampf') {
+    if (pf.lastWar == null || pf.reports - pf.lastWar >= R.PRICEWAR.gapQ) tryDo('pricewar', () => F.partner(p, { op: 'pricewar' }));
+  }
+}
+function bidAll(F, pf, p, bid, tryDo) {
+  if (pf.contracts.length) return;
+  for (const t of F.tenders?.open ?? []) if (t.sector === pf.sector && !t.bids.some((b) => b.firm === pf.id)) { tryDo('bid', () => F.bid(p, { id: t.id, bid })); break; }
 }
 
 /** Lobby gegen belastende und für günstige Gesetze der eigenen Branche (einmal je Vorlage) */

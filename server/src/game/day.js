@@ -186,6 +186,7 @@ function closeSeasonAccounts(g, ranked, reason = null) {
   const recaps = ranked ? g.prog.seasonEnd() : new Map();
   if (ranked) { try { g.exp.goals.seasonEnd(); } catch (e) { console.warn('[saisonziele]', e.message); } }   // vor dem Rückblick: Ergebnis steht darin
   if (ranked) g.review.seasonEnd(recaps);   // Saisonrückblick-Snapshots: nach der Wertung, vor dem Zurücksetzen
+  try { g.firm?.bondsSeasonEnd?.(); } catch (e) { console.warn('[firma/anleihen]', e.message); }   // Firmenanleihen gehen an die Emissionsbank zurück
   g.bat.cancelAllRunning();
   for (const p of g.players.values()) {
     g.ex.cancelAll(p.id);

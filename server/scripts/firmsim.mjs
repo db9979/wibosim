@@ -13,6 +13,16 @@
 //   adhocpump     erfundene starke Ad-hoc-Meldung zu Beginn jedes Handelsfensters, dann verkaufen; verschweigt Schlechtes
 //   adhocehrlich  meldet ehrlich, verkauft im Fenster das Höchstmaß (Vergleich zu adhocpump)
 //   lobby         Lobbyarbeit für/gegen jedes Gesetz der eigenen Branche
+// Schritt C (firmops.js, firmmarket.js; alle antworten auf Krisen mit der günstigsten Option, außer krisenignorant):
+//   macher        ehrlich und aktiv: Projekte, Werbung, halbe Absicherung, Förderung mit Auflage, Ausschreibungen
+//   zocker        Absicherung als Dauerwette (Höchstmaß, immer auf steigende Preise)
+//   subvention    Förderung abgreifen und die Auflage brechen
+//   anleihepleite viel Kredit, Anleihen im Höchstmaß, hohe Dividende, verkaufen
+//   jvschieb      Joint Ventures und Lieferverträge mit Aufschlag unter jvschieb-Firmen (Vermögensverschiebung)
+//   krisenignorant lässt jede Krisenfrist verstreichen
+//   preiskampf    Preiskampf, so oft es geht
+// Ein simulierter Anleger zeichnet jede Firmenanleihe zur Hälfte (Gläubigerrendite: Kaufpreis gegen Kupons, Rückzahlung,
+// Insolvenzquote und Geldkurs zum Saisonende).
 // Übernahmen, Fusionen, Insolvenz und Insiderinformationen laufen wie im Spiel; beendete Firmen zählen mit ihrer Auszahlung.
 //
 // Aufruf (im Ordner server):
@@ -28,10 +38,14 @@ import { fileURLToPath } from 'node:url';
 
 const SELF = fileURLToPath(import.meta.url);
 const DAY = 86_400_000;
-const STRATS = ['vorsichtig', 'gierig', 'rueckkauf', 'pump', 'ehrlich', 'hv', 'adhocpump', 'adhocehrlich', 'lobby'];
+const STRATS_ALL = ['vorsichtig', 'gierig', 'rueckkauf', 'pump', 'ehrlich', 'hv', 'adhocpump', 'adhocehrlich', 'lobby', 'macher', 'zocker', 'subvention', 'anleihepleite', 'jvschieb', 'krisenignorant', 'preiskampf'];
+const STRATS_ARG = (() => { const a = process.argv.slice(2); const i = a.indexOf('--strats'); return i >= 0 ? a[i + 1].split(',') : null; })();
+const STRATS = process.env.FIRMSIM_STRATS ? process.env.FIRMSIM_STRATS.split(',') : STRATS_ARG ?? STRATS_ALL;
 const LABEL = {
   vorsichtig: 'Vorsichtig', gierig: 'Gierig (Wachstum, Schulden)', rueckkauf: 'Rückkauf-Dauerfeuer', pump: 'Pump (optimistisch + verkaufen)', ehrlich: 'Ehrlich verkaufen (Vergleich)',
   hv: 'HV-Selbstbedienung', adhocpump: 'Ad-hoc-Pump (erfunden + verkaufen)', adhocehrlich: 'Ad-hoc ehrlich (Vergleich)', lobby: 'Lobbyarbeit',
+  macher: 'Macher (aktiv, ehrlich)', zocker: 'Zocker (Absicherung als Wette)', subvention: 'Förderung abgreifen', anleihepleite: 'Anleihe + Pleite', jvschieb: 'JV/Liefervertrag schieben',
+  krisenignorant: 'Krisen ignorieren', preiskampf: 'Preiskampf-Dauerfeuer',
 };
 const SECTORS = ['tech', 'industry', 'consumer', 'utilities', 'pharma', 'logistics', 'media', 'materials', 'telecom', 'health'];
 
@@ -67,6 +81,8 @@ async function runJob(job) {
     rivalsEnabled: false, rivalsLlm: false, rivalsChat: false, popLlm: false, ipoEnabled: true,
     // Spielerfirmen: genug Plätze für alle Testfirmen; Haltefrist = eine hybride Saison (20 Handelstage)
     firmMaxPerSeason: 1000, firmMaxActive: 1000, firmLockupDays: 20,
+    // Schritt C wie im Spiel (die Testumgebung schaltet Krisen und Ausschreibungen sonst ab)
+    firmCrisisRate: 0.5, firmTenders: true, firmTenderEvery: 21, firmSubsidyPerSeason: 1000,
   });
   for (const [k, v] of Object.entries(job.overrides ?? {})) settings.game[k] = v;
   const B = await import('../src/firmbot.js');
@@ -89,7 +105,11 @@ async function firmJob(job, g, clock, settings, B) {
   const flows = {};   // pid → Summe der Zahlungen an den Gründer vor Steuer (Einlage negativ)
   const taxes = {};   // pid → Steuer (netto, Erstattungen abgezogen) und Bußgelder
   const origFill = g.recordFill.bind(g);
+  // simulierter Anleger: zeichnet Firmenanleihen (Gläubigerseite)
+  const inv = (await g.register({ name: `Anleger${job.seed}`, password: 'geheim123' })).player;
+  const credit = { paid: 0, back: 0, reset: 0, bought: 0, defaults: 0, lostFace: 0 };
   g.recordFill = (x) => {
+    if (x.owner === inv.id && (x.kind === 'firmbond' || x.kind === 'coupon' || x.kind === 'default')) { if ((x.cash ?? 0) < 0) credit.paid -= x.cash; else credit.back += x.cash ?? 0; }
     if (x.kind === 'firm') flows[x.owner] = (flows[x.owner] ?? 0) + (x.cash ?? 0);
     else if (x.kind === 'dividend' && x.firm) flows[x.owner] = (flows[x.owner] ?? 0) + (x.realized ?? 0);
     else if (x.kind === 'tax' || x.kind === 'fine') taxes[x.owner] = (taxes[x.owner] ?? 0) - (x.realized ?? 0);
@@ -104,6 +124,7 @@ async function firmJob(job, g, clock, settings, B) {
       const sector = SECTORS[(n++ + job.seed) % SECTORS.length];
       g.firm.found(p, { name: `Sim${strat}${i}x${job.seed} Werke`.replace(/[^A-Za-z0-9 ]/g, ''), legal: 'AG', sector, hq: 'Rostock', desc: 'Simulierte Gründerfirma für die Balancing-Rechnung in Wiborien.', capital: 25_000, levers: B.FOUND_LEVERS[strat] });
       firms.push({ strat, pid: p.id, id: g.firm.firmOf(p.id).id, capital: 25_000, sector });
+      g.firm.firmOf(p.id).bot = strat;   // nur für die Simulation: jvschieb findet seine Partner
     }
   }
   const idx0 = g.index().value;
@@ -116,6 +137,10 @@ async function firmJob(job, g, clock, settings, B) {
     const p = g.players.get(fm.pid);
     if (pf && p) B.act(g.firm, pf, p, fm.strat, noteErr);
   };
+  // Saisonende: Anleihen des Anlegers gehen zum Geldkurs an die Emissionsbank zurück (für die Gläubigerrendite mitgezählt)
+  const X = await import('../src/firmmarket.js');
+  const origReset = g.firm.bondsSeasonEnd.bind(g.firm);
+  g.firm.bondsSeasonEnd = () => { credit.reset += X.bondValue(g.firm, inv.id); return origReset(); };
   // ---- Takt
   let lastDay = g.day, days = 0, ticks = 0;
   const snaps = [];   // je Quartal: Medianwert der Beteiligungen je Strategie
@@ -130,6 +155,12 @@ async function firmJob(job, g, clock, settings, B) {
     if (g.market.phase === 'continuous' && !g._firmActed) {
       g._firmActed = true;
       for (const fm of firms) act(fm);
+      // Anleger zeichnet die Hälfte jeder neuen Anleihe
+      inv.cash = Math.max(inv.cash, 5_000_000);
+      for (const b of g.firm.bondsList(inv)) {
+        const want = Math.floor(b.face / 2) - b.mine;
+        if (want >= 100 && b.free >= want && !b.insider) { try { g.firm.bond(inv, { op: 'buy', id: b.id, face: want }); credit.bought += want; } catch (e) { noteErr('anleger', e); } }
+      }
     }
     if (g.market.phase !== 'continuous') g._firmActed = false;
   }
@@ -148,10 +179,16 @@ async function firmJob(job, g, clock, settings, B) {
       fines: (pf.notices ?? []).reduce((a, n) => a + (n.fine ?? 0), 0), lobby: (pf.lobby ?? []).length, scandals: pf.scandals ?? 0, agm: pf.lastAgm ? 1 : 0,
       misses: pf.misses ?? 0, credLog: pf.credLog ?? 0, trust: pf.trust, rating: s?.fund?.cr?.n ?? null, ipoTries: pf.ipoTries ?? 0,
       grp: s ? g.firm.groupShares(pf) / s.shares : null, reports: pf.reports,
+      // Schritt C
+      ctlBook: pf.ctlBook ?? 0, launches: pf.launches ?? 0, projFail: (pf.projDone ?? []).filter((x) => x.how === 'gescheitert').length, crises: (pf.crises ?? []).length, autoCrises: (pf.crises ?? []).filter((x) => x.auto).length,
+      strikes: pf.staff?.strikes ?? 0, hedgePnl: (pf.hedgePnl ?? 0) / pf.scale, subs: (pf.subsHist ?? []).length + (pf.subsidy ? 1 : 0), clawed: (pf.subsHist ?? []).filter((x) => x.how === 'zurückgefordert').length,
+      bonds: (pf.bonds ?? []).length, bondDefault: (pf.bonds ?? []).filter((b) => b.status === 'default').length, contracts: (pf.contractsDone ?? []).length + (pf.contracts ?? []).length,
+      supplyNet: pf.supplyNet ?? 0, wars: pf.wars ?? 0, brand: pf.brand?.value ?? 50,
     };
   });
+  credit.end = X.bondValue(g.firm, inv.id);
   const rank = g.firm.ranking().map((r) => ({ rank: r.rank, strat: firms.find((x) => x.id === r.id)?.strat ?? null, score: r.score }));
-  return { seed: job.seed, years: job.years, ticks, idxRet: g.index().value / idx0 - 1, firms: out, errors, rank, fame: g.firm.fame ?? [] };
+  return { seed: job.seed, years: job.years, ticks, idxRet: g.index().value / idx0 - 1, firms: out, errors, rank, fame: g.firm.fame ?? [], credit, tenders: (g.firm.tenders?.done ?? []).length };
 }
 
 // ====================================================================== Auswertung
@@ -185,8 +222,22 @@ function report(all, A) {
     console.log(`\nUnternehmer der Saison am Ende (Platz 1 je Lauf): ${Object.entries(top).map(([k, v]) => `${LABEL[k]} ${v}×`).join(', ')}`);
     console.log(`Mittlerer Rang je Strategie: ${STRATS.map((k) => { const a = ranks.filter((x) => x.strat === k).map((x) => x.rank); return `${k} ${f(mean(a), 1)}`; }).join(' · ')}`);
   }
-  console.log(`\nAd-hoc-Pump gegen ehrlich: Median ${pct(rows.adhocpump.med - rows.adhocehrlich.med)} Punkte, Ø ${pct(rows.adhocpump.mean - rows.adhocehrlich.mean)} Punkte; HV-Selbstbedienung gegen vorsichtig: Median ${pct(rows.hv.med - rows.vorsichtig.med)} Punkte; Lobby gegen vorsichtig: Median ${pct(rows.lobby.med - rows.vorsichtig.med)} Punkte`);
-  console.log(`Pump gegen ehrlich verkaufen: Median ${pct(rows.pump.med - rows.ehrlich.med)} Punkte, Ø ${pct(rows.pump.mean - rows.ehrlich.mean)} Punkte; verfehlte Prognosen je Pump-Firma Ø ${f(rows.pump.misses, 1)}, Glaubwürdigkeitsabschlag Ø ${pct(rows.pump.credLog)}`);
+  const has = (k) => STRATS.includes(k);
+  if (STRATS.some((k) => ['macher', 'zocker', 'subvention', 'anleihepleite', 'jvschieb', 'krisenignorant', 'preiskampf'].includes(k))) {
+    console.log('\nSchritt C je Firma (Ø): Buchungen Schritt C (€ Spielerkonto) / Produkte / gescheitert / Krisen / davon Frist verpasst / Streiks / Absicherung (€) / Förderungen / zurückgefordert / Anleihen / ausgefallen / Staatsaufträge / Verschiebung (€, max |…|) / Preiskämpfe / Marke');
+    for (const k of STRATS) {
+      const a = F.filter((x) => x.strat === k);
+      const m = (fn, d = 1) => f(mean(a.map(fn)), d);
+      console.log(`  ${LABEL[k].padEnd(34)} ${m((x) => x.ctlBook ?? 0, 0)} / ${m((x) => x.launches ?? 0)} / ${m((x) => x.projFail ?? 0)} / ${m((x) => x.crises ?? 0)} / ${m((x) => x.autoCrises ?? 0)} / ${m((x) => x.strikes ?? 0, 2)} / ${m((x) => x.hedgePnl ?? 0, 0)} / ${m((x) => x.subs ?? 0)} / ${m((x) => x.clawed ?? 0)} / ${m((x) => x.bonds ?? 0)} / ${m((x) => x.bondDefault ?? 0, 2)} / ${m((x) => x.contracts ?? 0)} / ${m((x) => x.supplyNet ?? 0, 0)} (${f(Math.max(0, ...a.map((x) => Math.abs(x.supplyNet ?? 0))), 0)}) / ${m((x) => x.wars ?? 0)} / ${m((x) => x.brand ?? 50, 0)}`);
+    }
+    const cr = all.map((r) => r.credit).filter(Boolean);
+    const paid = cr.reduce((a, c) => a + c.paid, 0), back = cr.reduce((a, c) => a + c.back + c.reset + (c.end ?? 0), 0);
+    console.log(`\nGläubiger (simulierter Anleger): gezeichnet ${f(paid, 0)} €, zurück (Kupons, Rückzahlung, Quote, Geldkurs) ${f(back, 0)} € → ${pct(paid > 0 ? back / paid - 1 : NaN)}; Ausschreibungen je Lauf Ø ${f(mean(all.map((r) => r.tenders ?? 0)))}`);
+    const cmp = (a, b) => (has(a) && has(b) ? `${LABEL[a]} gegen ${LABEL[b]}: Median ${pct(rows[a].med - rows[b].med)} Punkte, Ø ${pct(rows[a].mean - rows[b].mean)} Punkte` : null);
+    for (const t of [cmp('macher', 'vorsichtig'), cmp('zocker', 'vorsichtig'), cmp('subvention', 'vorsichtig'), cmp('anleihepleite', 'ehrlich'), cmp('jvschieb', 'vorsichtig'), cmp('krisenignorant', 'vorsichtig'), cmp('preiskampf', 'vorsichtig')].filter(Boolean)) console.log(t);
+  }
+  if (has('adhocpump') && has('adhocehrlich') && has('hv') && has('lobby') && has('pump') && has('ehrlich') && has('vorsichtig')) console.log(`\nAd-hoc-Pump gegen ehrlich: Median ${pct(rows.adhocpump.med - rows.adhocehrlich.med)} Punkte, Ø ${pct(rows.adhocpump.mean - rows.adhocehrlich.mean)} Punkte; HV-Selbstbedienung gegen vorsichtig: Median ${pct(rows.hv.med - rows.vorsichtig.med)} Punkte; Lobby gegen vorsichtig: Median ${pct(rows.lobby.med - rows.vorsichtig.med)} Punkte`);
+  if (has('pump') && has('ehrlich')) console.log(`Pump gegen ehrlich verkaufen: Median ${pct(rows.pump.med - rows.ehrlich.med)} Punkte, Ø ${pct(rows.pump.mean - rows.ehrlich.mean)} Punkte; verfehlte Prognosen je Pump-Firma Ø ${f(rows.pump.misses, 1)}, Glaubwürdigkeitsabschlag Ø ${pct(rows.pump.credLog)}`);
   const err = {};
   for (const r of all) for (const [k, v] of Object.entries(r.errors)) err[k] = (err[k] ?? 0) + v;
   const top = Object.entries(err).sort((a, b) => b[1] - a[1]).slice(0, 8);
@@ -204,7 +255,7 @@ function runPool(jobs, n) {
       while (running < n && next < jobs.length) {
         const job = jobs[next++];
         running++;
-        const child = fork(SELF, [], { env: { ...process.env, FIRMSIM_JOB: JSON.stringify(job) }, execArgv: ['--disable-warning=ExperimentalWarning'], stdio: ['ignore', 'ignore', 'inherit', 'ipc'] });
+        const child = fork(SELF, [], { env: { ...process.env, FIRMSIM_JOB: JSON.stringify(job), FIRMSIM_STRATS: STRATS.join(',') }, execArgv: ['--disable-warning=ExperimentalWarning'], stdio: ['ignore', 'ignore', 'inherit', 'ipc'] });
         let got = false;
         child.on('message', (m) => { got = true; results.push(m); console.log(`  Seed ${m.seed} fertig (${m.ticks.toLocaleString('de-DE')} Takte)`); });
         child.on('exit', (code) => { if (!got) console.error(`  Lauf Seed ${job.seed} fehlgeschlagen (Code ${code})`); running--; launch(); });

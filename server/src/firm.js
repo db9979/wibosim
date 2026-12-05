@@ -38,6 +38,8 @@ import { PROFILE } from './ipo.js';
 import * as M from './firmmodel.js';
 import * as G from './firmgov.js';
 import * as B from './firmbot.js';
+import * as C from './firmops.js';
+import * as X from './firmmarket.js';
 import { clamp, cleanText, fmt, r2, rnd, uid } from './util.js';
 
 const RUDE_RE = /(arschl[oö]ch|vollidiot|idiot|wichser|wixer|hurens[oö]hn|\bhuren?\b|fotze|schlampe|spast|missgeburt|penner|trottel|bastard|drecks|mistkerl|pisser|nazi|kanake|schwuchtel|scheiß|scheiss|\bfick)/i;
@@ -93,6 +95,12 @@ export class Firms {
     this.fame = Array.isArray(st.fame) ? st.fame : [];      // Ruhmeshalle „Unternehmer der Saison“ (neueste zuerst)
     /** Schattenaktien der Startups (nur im Speicher): Firmen-ID → Aktienobjekt */
     this.sh = new Map();
+    /** Staatsaufträge (Schritt C, firmmarket.js) */
+    this.tenders = st.tenders && typeof st.tenders === 'object' ? st.tenders : { open: [], done: [], next: 0 };
+    this.subsSeason = st.subsSeason ?? null;
+    /** Symbol der Firma, deren Quartalszahlen gerade laufen (die Neubewertung übernimmt dann economy.js) */
+    this.inRep = null;
+    try { C.registerLlm(g); } catch { /* ohne Sprachmodell */ }
     // Neuaufsetzen der Börse (prehistory.js): Handelstage der übernommenen Firmen auf den neuen Kalender verschieben
     if (Number.isFinite(st.dayShift) && st.dayShift) this.#shiftDays(st.dayShift);
     for (const pf of this.list) {
@@ -108,7 +116,7 @@ export class Firms {
       const s = this.sh.get(pf.id);
       if (s) pf.shadow = { ...pf.shadow, fund: s.fund, shares: s.shares, last: s.last, vol: s.vol };
     }
-    return { list: this.list, seasonCount: this.seasonCount, log: this.log.slice(0, MAX_HIST), fame: this.fame };
+    return { list: this.list, seasonCount: this.seasonCount, log: this.log.slice(0, MAX_HIST), fame: this.fame, tenders: this.tenders, subsSeason: this.subsSeason };
   }
   #shiftDays(d) {
     for (const pf of this.list) {
@@ -123,7 +131,9 @@ export class Firms {
         for (const k of ['nextEarningsDay', 'divAccStart', 'exDivDay']) if (Number.isFinite(f[k])) f[k] += d;
         for (const q of f.quarters ?? []) if (Number.isFinite(q.day)) q.day += d;
       }
+      C.shiftDays(pf, d);
     }
+    X.shiftDays(this, d);
   }
   #dirty() { this.g.metaDirty = true; }
   #note(text, firm = null) { this.log.unshift({ ts: Date.now(), day: this.g.day, firm, text }); if (this.log.length > MAX_HIST) this.log.length = MAX_HIST; }
@@ -143,6 +153,26 @@ export class Firms {
   }
   /** Kapitalerhöhung um k (Hauptversammlung; Abschlag wie in der Vorstandssitzung) */
   capIncrease(pf, s, k) { this.#capitalIncrease(pf, s, k); }
+  // ---- Brücken für firmops.js / firmmarket.js (Schritt C)
+  /** Wachstum neu rechnen: Grundpfad, Hebel, Produkte (Schritt C) und weitere Standorte */
+  regrow(pf) { const s = this.stockOf(pf); if (s?.fund) s.fund.g = this.#growth(pf, pf.levers); }
+  checkText(t, what) { return checkFirmText(t, what); }
+  /** Saisonende (game/day.js): Firmenanleihen der Spieler gehen mit dem Depot an die Emissionsbank zurück */
+  bondsSeasonEnd() { X.seasonReset(this); }
+  boardGate(pf, kind, params, p) { return X.boardGate(this, pf, kind, params, p); }
+  /** genehmigte Maßnahme des Aufsichtsrats ausführen */
+  boardExec(pf, r) {
+    const p = this.g.players.get(pf.owner);
+    if (!p || pf.status === 'closed') return;
+    const o = { ...r.params, approved: true };
+    if (r.kind === 'project') C.project(this, p, { op: 'start', ...o });
+    else if (r.kind === 'site') C.site(this, p, o);
+    else if (r.kind === 'bond') X.bond(this, p, { op: 'issue', ...o });
+    else if (r.kind === 'jv') X.partner(this, p, { ...o, op: 'propose', kind: 'jv' });
+  }
+  #growth(pf, levers) {
+    return clamp(pf.gBase + M.boostOf(levers, { rd: pf.rd, expanded: !!pf.expanded }) + (pf.cg ?? 0) + C.siteG(pf), -0.05, 0.4);
+  }
 
   // ================================================================ Abfragen
   get(id) { return this.list.find((x) => x.id === String(id ?? '')) ?? null; }
@@ -162,6 +192,12 @@ export class Firms {
     /** Spieler → [Firma] (nur aktive) für die schnelle Depotwert-Rechnung */
     this.byHolder = new Map();
     for (const pf of this.active()) for (const pid of Object.keys(pf.holders)) this.byHolder.set(pid, [...(this.byHolder.get(pid) ?? []), pf]);
+    this.reindexBonds();
+  }
+  /** Spieler mit Firmenanleihen (Depotwert) */
+  reindexBonds() {
+    this.bondHolders = new Set();
+    for (const pf of this.list) for (const b of pf.bonds ?? []) if (b.status === 'live') for (const pid of Object.keys(b.holders)) this.bondHolders.add(pid);
   }
 
   /** Preis je Aktie für den Beteiligungswert: notiert = Kurs ohne Prognose-Aufschlag, sonst Buchwert */
@@ -184,6 +220,8 @@ export class Firms {
     // beendete Beteiligung: ihr Stand zum Saisonbeginn bleibt bis Saisonende abgezogen (die Auszahlung liegt im Depot)
     const fb = this.g.players.get(pid)?.firmBase;
     if (fb?.season === n) v -= fb.v;
+    // Firmenanleihen anderer Spielerfirmen (Geldkurs der Emissionsbank)
+    if (this.bondHolders?.has(pid)) v += X.bondValue(this, pid);
     return v;
   }
   /** Gründeranteil am Grundkapital (Gruppe: Gründer + Mitgründer) */
@@ -317,7 +355,7 @@ export class Firms {
       const n = Math.min(N_CCC - 1, Math.round(scoreNotch(s, f)));
       f.cr = { n, ref: n, val: scoreNotch(s, f), outlook: 'stabil', since: 0, hist: [] };
       f.consensus = r2(f.consensus * M.levelOf(pf.levers));
-      f.g = pf.gBase + M.boostOf(pf.levers, { rd: pf.rd, expanded: !!pf.expanded });
+      f.g = this.#growth(pf, pf.levers);
       s.fund = f;
       s.employees = this.#employees(s);
       f.bsHist = [balanceSnap(s, f, { day: g.day, label: 'Gründung' })];
@@ -452,7 +490,7 @@ export class Firms {
       if (listed && next.guidance !== prev.guidance) this.#setBias(pf, f, M.biasOf(next.guidance, pf.trust));
       // Wachstum, Empfindlichkeiten, Volatilität, Ausschüttung, Verschuldungsziel
       pf.levers = next;
-      f.g = clamp(pf.gBase + M.boostOf(next, { rd: pf.rd, expanded: !!pf.expanded }), -0.05, 0.4);
+      f.g = this.#growth(pf, next);
       s.sens = M.sensOf(pf.sector, next, pf.expanded);
       s.gasSens = s.sens.gas;
       s.vol = M.volOf(pf.shadow?.def?.baseVol ?? s.vol, next);
@@ -557,7 +595,7 @@ export class Firms {
     if (pf.levers.invest !== 'gewinn') { const r = M.drawResearch(); pf.pipe.push({ due: pf.reports + r.due, s: Math.round(r.s * 1000) / 1000 }); }
     // Wachstum: Grundpfad läuft wie bei allen Firmen zurück, dazu der Aufschlag der Hebel
     pf.gBase = pf.gBase - 0.1 * (pf.gBase - M.G_STAR);
-    f.g = clamp(pf.gBase + M.boostOf(pf.levers, { rd: pf.rd, expanded: !!pf.expanded }), -0.05, 0.4);
+    f.g = this.#growth(pf, pf.levers);
     // Glaubwürdigkeit und Prognose (nur nach dem Börsengang)
     let cred = null;
     if (pf.status === 'listed') {
@@ -574,6 +612,9 @@ export class Firms {
       f.gbias = (1 + (f.gbias ?? 0)) / (1 + x) - 1;
       pf.expandDue = null;
     }
+    // Schritt C: Projekte, Krisenfolgen, Personal, Energie, Marke, Förderung, Staatsaufträge, Lieferverträge
+    try { C.quarter(this, pf, s); } catch (e) { console.warn('[firma/betrieb]', pf.id, e.message); }
+    try { X.quarter(this, pf, s); } catch (e) { console.warn('[firma/markt]', pf.id, e.message); }
     return cred;
   }
 
@@ -583,7 +624,9 @@ export class Firms {
     if (!pf || pf.status !== 'listed') return;
     const q = ev.quarter;
     try { G.onReport(this, pf, s, q); } catch (e) { console.warn('[firma/adhoc]', e.message); }
-    const cred = this.#afterReport(pf, s, q);
+    this.inRep = pf.symbol;
+    let cred;
+    try { cred = this.#afterReport(pf, s, q); } finally { this.inRep = null; }
     try { G.coverage(this, pf, s); } catch (e) { console.warn('[firma/analysten]', e.message); }
     if (cred?.missed) {
       const title = `${pf.name} verfehlt die eigene optimistische Prognose – Analysten senken das Vertrauen in den Vorstand`;
@@ -626,6 +669,7 @@ export class Firms {
       try {
         if (pf.status === 'startup' || pf.status === 'ipo') this.#startupDay(pf);
         else if (pf.status === 'listed') this.#listedDay(pf);
+        if (pf.status !== 'closed') C.day(this, pf);
       } catch (e) { console.warn('[firma]', pf.id, e.message); }
       // Einladungen verfallen nach einem Quartal
       const before = pf.invites.length;
@@ -634,6 +678,8 @@ export class Firms {
     }
     // Rivalen als Gründer (firmbot.js): gelegentlich gründen, täglich nach ihrer Strategie führen
     try { B.rivalDay(this); } catch (e) { console.warn('[firma/rivale]', e.message); }
+    // Schritt C: Anleihen, Aufsichtsrat, Ausschreibungen
+    try { X.dayAll(this); } catch (e) { console.warn('[firma/markt]', e.message); }
   }
 
   #startupDay(pf) {
@@ -994,6 +1040,9 @@ export class Firms {
     pf.ended = { day: g.day, reason, season: g.season.n, paid: r2(total), ...(opts.why ? { why: String(opts.why) } : {}) };
     pf.invites = [];
     pf.agmPlan = null;
+    // Schritt C: Anleihegläubiger (Insolvenzverfahren), Partnerverträge, offene Krise und Absicherungen
+    try { X.onClose(this, pf, reason); } catch (e) { console.warn('[firma/ende]', e.message); }
+    pf.crisis = null; pf.hedges = []; pf.projects = [];
     if (this.sh.has(pf.id)) {
       // Startup: Kürzel, Logo und Geschichte werden frei
       this.sh.delete(pf.id);
@@ -1044,6 +1093,37 @@ export class Firms {
   lobbyPay(pf, o) { return G.lobbyPay(this, pf, o); }
   lobbyEffect(eff, dir) { return M.lobbyEffect(eff, dir); }
   ranking() { return G.ranking(this); }
+
+  // ================================================================ Schritt C (Regeln in firmrules.js, Logik in firmops.js/firmmarket.js)
+  project(p, o) { return C.project(this, p, o); }
+  crisis(p, o) { return C.respondCrisis(this, p, o); }
+  staff(p, o) { return C.staff(this, p, o); }
+  site(p, o) { return C.site(this, p, o); }
+  hedge(p, o) { return C.hedge(this, p, o); }
+  brand(p, o) { return C.brand(this, p, o); }
+  investorDay(p, o) { return C.investorDay(this, p, o); }
+  question(p, o) { return C.question(this, p, o); }
+  answer(p, o) { return C.answer(this, p, o); }
+  subsidy(p, o) { return X.subsidy(this, p, o); }
+  bid(p, o) { return X.bid(this, p, o); }
+  bond(p, o) { return X.bond(this, p, o); }
+  partner(p, o) { return X.partner(this, p, o); }
+  bondsList(p) { return X.bondsView(this, p); }
+  tendersList() { return X.tendersView(this); }
+  /** Spielleitung: Krise auslösen bzw. Ausschreibung starten */
+  adminCrisis(id, kind = null) {
+    const pf = this.get(id);
+    if (!pf || pf.status === 'closed' || pf.status === 'ipo') throw new Error('Unbekannte oder nicht aktive Firma');
+    if (pf.crisis) throw new Error('Die Firma steckt schon in einer Krise');
+    const c = C.openCrisis(this, pf, kind);
+    this.#note(`Spielleitung: Krise bei ${pf.name} ausgelöst`, pf.id);
+    return { ok: !!c };
+  }
+  adminTender(sector = null) {
+    const t = X.openTender(this, sector);
+    this.#note(`Spielleitung: Ausschreibung „${t.title}“ gestartet`);
+    return { ok: true, id: t.id };
+  }
   /** Rangliste und Ruhmeshalle (öffentlich) */
   rankingView() { return { day: this.g.day, season: this.g.season.n, rows: this.ranking(), fame: this.fame.slice(0, 12) }; }
 
@@ -1079,7 +1159,7 @@ export class Firms {
   }
 
   /** Öffentliche Angaben einer notierten Spielerfirma (Unternehmensansicht, Porträt, MCP) */
-  publicInfo(sym) {
+  publicInfo(sym, p = null) {
     const pf = this.bySymbol(sym) ?? this.list.find((x) => x.symbol === sym && x.status === 'closed');
     if (!pf) return null;
     const s = this.stockOf(pf);
@@ -1093,6 +1173,7 @@ export class Firms {
       window: pf.status === 'listed' ? { open: this.#windowOpen(pf), why: this.windowWhy(pf) } : null,
       ended: pf.ended ?? null,
       ...this.#govPublic(pf, s),
+      ctl: C.on(this) ? { ...C.publicView(this, pf), ...X.publicView(this, pf, p) } : null,
     };
   }
   /** öffentlicher Teil von Schritt B: Ad-hoc-Meldungen, Hinweise der Aufsicht, Lobbyregister, Hauptversammlung, Analysten, Rang */
@@ -1133,7 +1214,7 @@ export class Firms {
       dealMaxPct: cfg.firmDealMaxPct ?? 2, maxStakePct: cfg.firmMaxStakePct ?? 75, minJoin: cfg.firmMinJoin ?? 5000, quarterDays: cfg.quarterDays,
     };
     const out = {
-      day: g.day, enabled: this.on, rules, catalog: M.leverCatalog(),
+      day: g.day, enabled: this.on, rules, catalog: M.leverCatalog(), ctlCatalog: C.on(this) ? C.catalog() : null,
       canFound: p ? this.canFound(p) : ['Bitte anmelden'], early: !!p?.firmEarly, maxCapital: p ? Math.floor(this.#maxCapital(p)) : 0,
       level: p ? levelOfXp(p.xp ?? 0) : 1,
       sectors: Object.entries(SECTORS).filter(([k]) => PROFILE[k]).map(([k, v]) => ({ id: k, name: v.name, freeMarks: this.freeMarks(k), neighbors: M.neighbors(k) })),
@@ -1175,6 +1256,9 @@ export class Firms {
       ended: pf.ended ?? null,
       ...this.#govPublic(pf, s),
       gov: listed ? this.#govPrivate(pf, s, p) : null,
+      ctlOn: C.on(this) && pf.status !== 'ipo' && pf.status !== 'closed',
+      ctl: C.on(this) && s?.fund && pf.status !== 'ipo' && pf.status !== 'closed' ? C.view(this, pf) : null,
+      mkt: C.on(this) && s?.fund && pf.status !== 'ipo' && pf.status !== 'closed' ? X.view(this, pf, p) : null,
       lobbyBills: pf.owner === p.id && (pf.status === 'startup' || listed) ? this.#lobbyBills(pf) : [],
     };
   }
@@ -1220,9 +1304,11 @@ export class Firms {
           reports: pf.reports, trust: pf.trust, credLog: pf.credLog ?? 0, misses: pf.misses ?? 0, dd: pf.dd.length, foundedDay: pf.foundedDay, ipoDay: pf.ipoDay ?? null,
           ended: pf.ended ?? null, levers: this.#publicLevers(pf.levers, pf.status === 'listed'),
           rival: !!g.players.get(pf.owner)?.rival, bot: pf.bot ?? null, notices: (pf.notices ?? []).length, adhoc: (pf.adhoc ?? []).length, scandals: pf.scandals ?? 0,
+          ctl: pf.status !== 'closed' ? { ...C.adminRow(pf), ...X.adminRow(pf) } : null,
         };
       }),
       rivalMax: this.cfg.firmRivalMax ?? 1, fame: this.fame.slice(0, 5),
+      ctlOn: C.on(this), tenders: X.tendersView(this), crisisKinds: C.crisisKinds(),
       log: this.log.slice(0, 30), day: g.day,
     };
   }
@@ -1292,11 +1378,11 @@ export class Firms {
 }
 
 /** Spieler-Aktionen (server/actions.js) */
-export const FIRM_READ = ['firmView', 'firmInfo', 'firmRanking'];
+export const FIRM_READ = ['firmView', 'firmInfo', 'firmRanking', 'firmBonds', 'firmTenders'];
 export function firmActions(game, need) {
   return {
     firmView: (p) => ({ firm: game.firm.view(p ?? null) }),
-    firmInfo: (p, m) => ({ firmInfo: game.firm.publicInfo(String(m.symbol ?? '')) }),
+    firmInfo: (p, m) => ({ firmInfo: game.firm.publicInfo(String(m.symbol ?? ''), p ?? null) }),
     firmFound: (p, m) => ({ firm: game.firm.found(need(p), { name: m.name, legal: m.legal, sector: m.sector, hq: m.hq, desc: m.desc, mark: m.mark, capital: m.capital, levers: m.levers }) }),
     firmInvite: (p, m) => ({ firm: game.firm.invite(need(p), m.name) }),
     firmJoin: (p, m) => ({ firm: game.firm.join(need(p), m.id, m.amount) }),
@@ -1312,5 +1398,27 @@ export function firmActions(game, need) {
     firmOffer: (p, m) => ({ firm: game.firm.respond(need(p), { rec: m.rec, tender: m.tender }) }),
     firmWithdraw: (p, m) => ({ firm: game.firm.withdraw(need(p), { confirm: m.confirm === true }) }),
     firmLobby: (p, m) => ({ firm: (game.pol.lobby(need(p), m.id, Number(m.dir)), game.firm.view(p)) }),
+    // Schritt C
+    firmProject: (p, m) => ({ firm: game.firm.project(need(p), { op: m.op, size: m.size, budget: m.budget, id: m.id }) }),
+    firmCrisis: (p, m) => ({ firm: game.firm.crisis(need(p), { option: m.option }) }),
+    firmStaff: (p, m) => ({ firm: game.firm.staff(need(p), { wage: m.wage }) }),
+    firmSite: (p, m) => ({ firm: game.firm.site(need(p), { open: m.open, close: m.close }) }),
+    firmHedge: (p, m) => ({ firm: game.firm.hedge(need(p), { inst: m.inst, side: m.side, frac: m.frac, quarters: m.quarters }) }),
+    firmBrand: (p, m) => ({ firm: game.firm.brand(need(p), { ads: m.ads }) }),
+    firmIday: (p, m) => ({ firm: game.firm.investorDay(need(p), { tone: m.tone }) }),
+    firmQuestion: (p, m) => (game.firm.question(need(p), { symbol: m.symbol, text: m.text }), { firmInfo: game.firm.publicInfo(String(m.symbol ?? ''), p) }),
+    firmAnswer: (p, m) => ({ firm: game.firm.answer(need(p), { id: m.id, text: m.text }) }),
+    firmSubsidy: (p, m) => ({ firm: game.firm.subsidy(need(p), { id: m.id }) }),
+    firmBid: (p, m) => ({ firm: game.firm.bid(need(p), { id: m.id, bid: m.bid }) }),
+    firmBond: (p, m) => {
+      const r = game.firm.bond(need(p), { op: m.op, face: m.face, term: m.term, id: m.id });
+      return r?.firmBonds ? r : { firm: r };
+    },
+    firmPartner: (p, m) => {
+      const r = game.firm.partner(need(p), { op: m.op, kind: m.kind, to: m.to, share: m.share, size: m.size, role: m.role, price: m.price, quarters: m.quarters, vol: m.vol, id: m.id, symbol: m.symbol, yes: m.yes });
+      return r?.firmInfo ? r : { firm: r };
+    },
+    firmBonds: (p) => ({ firmBonds: game.firm.bondsList(p ?? null) }),
+    firmTenders: () => ({ firmTenders: game.firm.tendersList() }),
   };
 }

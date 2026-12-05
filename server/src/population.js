@@ -240,6 +240,19 @@ export class Population {
     return ev;
   }
 
+  /**
+   * Streik in einer Spielerfirma (firmops.js): Ereignis in der Bevölkerungsansicht, die Stimmung der Arbeitnehmer
+   * sinkt leicht (Streiks stecken an). Keine Kurswirkung auf andere Firmen – die trägt die Firma selbst.
+   */
+  firmStrike({ title, sector = null } = {}) {
+    if (!this.on || !title) return null;
+    this.impulses.push({ group: 'arbeit', amt: -0.03 * (this.cfg.popStrength ?? 1), label: 'Streik in einer Spielerfirma', day: this.g.day });
+    this.#trim();
+    const ev = this.#event({ kind: 'strike', group: 'arbeit', sector, title: String(title).slice(0, 200), firm: true });
+    this.g.metaDirty = true;
+    return ev;
+  }
+
   #trim() { const min = this.g.day - HALF_LIFE * 5; this.impulses = this.impulses.filter((x) => x.day >= min).slice(-80); }
 
   #ruleVoices(groups) {
