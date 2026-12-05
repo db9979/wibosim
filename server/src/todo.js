@@ -225,7 +225,7 @@ registerTodo('holdings', (g, p, ctx) => {
 
 registerTodo('alerts', (g, p) => (p.alertHits ?? []).filter((a) => a.day === g.day)
   .map((a) => ({ id: `alert-${a.id}`, group: 'watch', icon: 'bell', title: `Kursalarm ${a.symbol}: ${fmt(a.price)} €`,
-    detail: `${a.dir === 'above' ? 'Über' : 'Unter'} deine Marke von ${fmt(a.target)} € ${a.dir === 'above' ? 'gestiegen' : 'gefallen'}.`, target: { view: 'handeln', symbol: a.symbol } })));
+    detail: a.text ?? `${a.dir === 'above' ? 'Über' : 'Unter'} deine Marke von ${fmt(a.target)} € ${a.dir === 'above' ? 'gestiegen' : 'gefallen'}.`, target: { view: 'handeln', symbol: a.symbol } })));
 
 registerTodo('orders', (g, p, ctx) => {
   let n = 0;

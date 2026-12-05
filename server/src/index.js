@@ -39,6 +39,7 @@ import { BackupSync } from './backupsync.js';
 import { tokenHash } from './auth.js';
 import { OpsDesk, collectFacts } from './opsdesk.js';
 import { styleView, KI_STYLE_FUNCS } from './kistyle.js';
+import { myTrades } from './tradeoverlay.js';
 
 const PORT = Number(process.env.PORT ?? 8086);
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
@@ -264,6 +265,7 @@ const READ_ONLY = new Set(['portfolio', 'journal', 'company', 'chart', 'curve', 
 READ_ONLY.add('tradeJournal');   // Trade-Auswertung (tradejournal.js)
 READ_ONLY.add('popAskLast');     // letztes Ergebnis von „Frag das Volk“ (popvoice.js)
 for (const a of EXP_READ) READ_ONLY.add(a);   // Saisonziele, eigene Leserbriefe (experience.js)
+READ_ONLY.add('myTrades');       // eigene Trades im Kurschart (tradeoverlay.js)
 /** Während der Wartung (Neuaufsetzen der Börse) erlaubt: nur lesen, dazu An-/Abmelden und Prüfungen der Bot-Erkennung */
 const MAINT_OK = new Set(['clientEnv', 'humanCheck', 'read', 'todoHide', 'todoUnhide']);
 const maintBlocked = (name) => !!game.maintenance && !READ_ONLY.has(name) && !MAINT_OK.has(name);
@@ -328,8 +330,9 @@ const ACTIONS = {
   predictList: (p) => ({ predict: game.predict.view(p) }),
   plan: (p) => ({ plan: game.after.plan(need(p)) }),
   watch: (p, m) => game.after.toggleWatch(need(p), String(m.symbol ?? '')),
-  alertAdd: (p, m) => game.after.addAlert(need(p), { symbol: m.symbol, price: m.price, note: m.note }),
-  alertEdit: (p, m) => game.after.editAlert(need(p), { id: m.id, price: m.price, note: m.note }),
+  alertAdd: (p, m) => game.after.addAlert(need(p), { symbol: m.symbol, price: m.price, note: m.note, mode: m.mode, pct: m.pct, dir: m.dir }),
+  alertEdit: (p, m) => game.after.editAlert(need(p), { id: m.id, price: m.price, note: m.note, pct: m.pct, dir: m.dir }),
+  myTrades: (p, m) => ({ trades: myTrades(game, need(p), m.symbol) }),   // eigene Käufe/Verkäufe eines Werts für den Kurschart (tradeoverlay.js)
   alertDel: (p, m) => game.after.delAlert(need(p), m.id),
   population: () => ({ population: game.pop.view() }),
   analyses: (p, m) => ({ analyses: game.analyses.view(m.symbol ? String(m.symbol) : null, p) }),

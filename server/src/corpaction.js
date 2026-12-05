@@ -135,7 +135,7 @@ export function adjustConds(g, s, f, title, text) {
 export function adjustAlerts(g, sym, f, text, to = null) {
   for (const p of g.players.values()) {
     if (!p.alerts?.some((a) => a.symbol === sym)) continue;
-    for (const a of p.alerts) if (a.symbol === sym) { a.price = r2(a.price * f); if (to) a.symbol = to; }
+    for (const a of p.alerts) if (a.symbol === sym) { if (a.price) a.price = r2(a.price * f); if (to) a.symbol = to; }   // Prozent-Alarme ohne €-Marke
     g.markDirty(p);
     if (!p.rival) g.notify(p.id, { kind: 'alert', title: 'Kursalarm angepasst', text });
   }

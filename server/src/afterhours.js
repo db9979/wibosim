@@ -6,6 +6,7 @@
 //  – Clan-Wochenziel „Feierabend“: Tipps, HV-Stimmen und Abendtrades der Mitglieder zählen gemeinsam
 //  – Krypto-Wochenende: am Wochenende ist bei WiboCoin mehr los
 import { uid, fmt, rnd } from './util.js';
+import { isPctAlert, makePctAlert, parsePct, pctAlertHit, pctAlertText, COST_DIRS } from '../public/js/pctalertcore.js';
 
 const MAX_ALERTS = 20, MAX_WATCH = 30, MAX_NOTE = 120;
 /** Notiz zu einem Kursalarm: eine Zeile, ohne Steuerzeichen, höchstens 120 Zeichen */
@@ -46,14 +47,16 @@ export class AfterHours {
     return price;
   }
 
-  addAlert(p, { symbol, price, note } = {}) {
+  addAlert(p, { symbol, price, note, mode, pct, dir } = {}) {
     const s = this.g.stocks.get(String(symbol ?? ''));
     if (!s) throw new Error('Unbekanntes Wertpapier');
     if (s.delisted) throw new Error(this.g.delist.error(s));
-    price = this.#alertPrice(s, price);
+    // Prozent-Alarm (seit Kauf / Tagesbewegung, pctalertcore.js) oder klassischer €-Alarm
+    const pa = mode && mode !== 'price' ? makePctAlert({ mode, pct, dir }, p.positions?.[s.symbol]) : null;
+    if (!pa) price = this.#alertPrice(s, price);
     p.alerts ??= [];
     if (p.alerts.length >= MAX_ALERTS) throw new Error(`Höchstens ${MAX_ALERTS} Kursalarme`);
-    const a = { id: uid(3), symbol: s.symbol, price, dir: price > s.last ? 'above' : 'below', ts: this.g.clock.now() };
+    const a = pa ? { id: uid(3), symbol: s.symbol, ...pa, ts: this.g.clock.now() } : { id: uid(3), symbol: s.symbol, price, dir: price > s.last ? 'above' : 'below', ts: this.g.clock.now() };
     const n = alertNote(note);
     if (n) a.note = n;
     p.alerts.push(a);
@@ -62,12 +65,15 @@ export class AfterHours {
   }
 
   /** Alarm ändern: neuer Kurs (Richtung ergibt sich neu aus dem aktuellen Kurs) und/oder Notiz */
-  editAlert(p, { id, price, note } = {}) {
+  editAlert(p, { id, price, note, pct, dir } = {}) {
     const a = (p.alerts ?? []).find((x) => x.id === String(id ?? ''));
     if (!a) throw new Error('Diesen Kursalarm gibt es nicht mehr – vielleicht hat er gerade ausgelöst');
     const s = this.g.stocks.get(a.symbol);
     if (!s) throw new Error('Unbekanntes Wertpapier');
-    if (price !== undefined && price !== null && price !== '') {
+    if (isPctAlert(a)) {
+      if (pct !== undefined && pct !== null && pct !== '') { a.pct = parsePct(pct); delete a.firedDay; }
+      if (a.mode === 'cost' && COST_DIRS.includes(dir)) a.dir = dir;
+    } else if (price !== undefined && price !== null && price !== '') {
       const v = this.#alertPrice(s, price);
       a.price = v;
       a.dir = v > s.last ? 'above' : 'below';
@@ -92,6 +98,7 @@ export class AfterHours {
       for (const a of p.alerts) {
         const s = g.stocks.get(a.symbol);
         if (!s) continue;
+        if (isPctAlert(a)) { if (!this.#pctHit(p, a, s) || a.mode === 'day') keep.push(a); continue; }
         const hit = a.dir === 'above' ? s.last >= a.price : s.last <= a.price;
         if (!hit) { keep.push(a); continue; }
         const where = g.afterHours() && !s.allDay ? ' (Abendkurs)' : '';
@@ -102,6 +109,21 @@ export class AfterHours {
       }
       if (keep.length !== p.alerts.length) { p.alerts = keep; g.markDirty(p); }
     }
+  }
+
+  /** Prozent-Alarm prüfen und melden (gleiche Wege wie der €-Alarm: notify → Hinweis-Einstellungen, Kategorie Kursalarme) */
+  #pctHit(p, a, s) {
+    const g = this.g;
+    const pos = p.positions?.[s.symbol] ?? null;
+    const hit = pctAlertHit(a, s, pos, g.day);
+    if (!hit) return false;
+    const where = g.afterHours() && !s.allDay ? ' (Abendkurs)' : '';
+    const msg = pctAlertText(a, s, hit, { short: (pos?.qty ?? 0) < 0 });
+    g.notify(p.id, { kind: 'alert', title: msg.title + where, text: `${msg.text}${a.note ? ` Deine Notiz: ${a.note}` : ''}`, action: { symbol: s.symbol } });
+    g.sendTo(p.id, { type: 'alert', symbol: s.symbol, price: s.last, target: hit.target, dir: hit.dir, mode: a.mode, pct: a.pct, move: Math.round(hit.move * 100) / 100, ...(a.note ? { note: a.note } : {}) });
+    p.alertHits = [...(p.alertHits ?? []).filter((x) => x.day === g.day), { id: a.mode === 'day' ? `${a.id}-${g.day}` : a.id, symbol: s.symbol, price: s.last, target: hit.target, dir: hit.dir, day: g.day, text: msg.text }].slice(-10);
+    if (a.mode === 'day') { a.firedDay = g.day; g.markDirty(p); }
+    return true;
   }
 
   // ================================================================ Plan für den nächsten Handelstag

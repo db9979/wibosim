@@ -4081,3 +4081,47 @@ ul.pop-evs { list-style: none; padding-left: 0; }
   .xa-kpis .xa-kpi:first-child { grid-column: 1 / -1; }
   .xa-foot .btn { flex: 1 1 auto; }
 }
+
+/* ---------- Team Handel: Absichern, Positionsgröße, eigene Trades im Chart, Prozent-Kursalarme */
+.pr-modal .seg button { min-width: 4.2em; }
+.pr-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 10px 0 6px; }
+.pr-pick .pr-lbl { color: var(--muted); font-size: 13px; }
+.pr-trail { margin: 6px 0 10px; }
+.pr-old { margin: 0 0 8px; }
+.pr-klar .klar-rows > div { grid-template-columns: 7.5em minmax(0, 1fr); }
+.pr-klar .klar-rows dd { white-space: normal; overflow: visible; }
+.pr-btn.has-stop { border-color: color-mix(in srgb, var(--down) 55%, var(--line)); }
+.pr-chip { background: color-mix(in srgb, var(--down) 14%, transparent); color: var(--text); border: 1px solid color-mix(in srgb, var(--down) 45%, transparent); font-variant-numeric: tabular-nums; }
+.dp-pc-bot .row-actions { flex-wrap: wrap; justify-content: flex-end; }
+
+.ps-calc { margin: 8px 0 4px; border: 1px solid var(--line); border-radius: 8px; background: color-mix(in srgb, var(--panel2) 60%, transparent); }
+.ps-calc > summary { cursor: pointer; padding: 7px 10px; font-weight: 600; font-size: 13px; list-style-position: inside; }
+.ps-calc > summary small { font-weight: 400; }
+.ps-calc[open] > summary { border-bottom: 1px solid var(--line); }
+.ps-body { padding: 8px 10px 10px; }
+.ps-intro { margin: 0 0 6px; }
+.ps-in { display: flex; gap: 6px; }
+.ps-in input { flex: 1 1 3em; min-width: 2.5em; text-align: right; }
+.ps-in select { flex: 0 0 auto; }
+.ps-src { display: block; margin-top: 2px; }
+.ps-out { margin: 6px 0 8px; min-height: 2.5em; }
+.ps-rows { margin: 0; display: grid; gap: 2px; font-size: 13px; }
+.ps-rows > div { display: grid; grid-template-columns: 8.5em minmax(0, 1fr); gap: 8px; align-items: baseline; }
+.ps-rows dt { color: var(--muted); }
+.ps-rows dd { margin: 0; min-width: 0; }
+.ps-rows .num { font-variant-numeric: tabular-nums; }
+
+.trd-marks-btn { padding: 2px 8px; min-height: 0; font-size: 12px; }
+.trd-marks-btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+
+.al-mode { margin: 4px 0 8px; flex-wrap: wrap; }
+.al-mode button[disabled] { opacity: .5; cursor: not-allowed; }
+.al-pct-info { min-height: 2.6em; }
+@media (max-width: 760px) {
+  /* Handy: Zeitraum und Darstellung behalten die erste Zeile, der Schalter rückt ans Ende */
+  .chart-bar .trd-marks-btn { order: 9; margin-left: auto; }
+}
+@media (max-width: 520px) {
+  .ps-rows > div, .pr-klar .klar-rows > div { grid-template-columns: 6.8em minmax(0, 1fr); }
+  .al-mode button { flex: 1 1 auto; font-size: 13px; padding-left: 6px; padding-right: 6px; }
+}

@@ -18,6 +18,7 @@ import { formerHtml } from './chronicle.js';
 import { showDelisted } from './delisted.js';
 import { paperHtml, initPress, loadPaper } from './press.js';
 import { noticeOk } from './notifyprefs.js';
+import { isPctAlert, alertLabel } from './pctalertcore.js';
 
 const KIND = {
   earnings: ['bars', 'Quartalszahlen'], exdiv: ['euro', 'Ex-Dividende'], macro: ['chart-up', 'Konjunktur'], cb: ['bank', 'Zentralbank'],
@@ -283,8 +284,8 @@ function planHtml(v) {
     <p class="small">${r.best ? `Bester Trade: ${symBtn(r.best.symbol)} <span class="up">+${eur(r.best.realized)}</span>` : 'Kein Gewinntrade.'}${r.worst ? ` · Schlechtester: ${symBtn(r.worst.symbol)} <span class="down">${eur(r.worst.realized)}</span>` : ''}${r.topRival ? ` · Stärkster Rivale: ${esc(r.topRival.name)} (${num(r.topRival.pct, 1)}\u00a0%)` : ''}</p></div>` : '';
   const orders = v.orders.length ? `<ul class="plain small">${v.orders.map((o) => `<li>${symBtn(o.symbol)} ${SIDE[o.side] ?? esc(o.side)} ${int(o.qty)} St. · ${esc(o.type)}${o.price ? ` ${num(o.price)}\u00a0€` : ''}${o.trigger ? ` · Auslöser ${num(o.trigger)}\u00a0€` : ''}</li>`).join('')}</ul>` : '<p class="muted small">Keine offenen Orders. Limit-Orders, die du jetzt erfasst, gehen in die Eröffnungsauktion.</p>';
   const watch = v.watch.length ? `<table class="small"><thead><tr><th>Wert</th><th class="num">Kurs</th><th class="num">Tag</th><th class="num">Abend</th></tr></thead><tbody>${v.watch.map((w) => `<tr><td>${symBtn(w.symbol)}${w.held ? ' <span class="badge-s" title="im Depot">Depot</span>' : ''}</td><td class="num">${num(w.last)}</td><td class="num ${dirCls(w.change)}">${num(w.change, 2)}\u00a0%</td><td class="num ${w.eveChange === null ? '' : dirCls(w.eveChange)}">${w.eveChange === null ? '–' : `${num(w.eveChange, 2)}\u00a0%`}</td></tr>`).join('')}</tbody></table>` : '<p class="muted small">Noch nichts gemerkt – „☆ Merken“ auf der Seite einer Aktie.</p>';
-  const dist = (a) => { const t = S.tickerMap?.get(a.symbol); return t?.last ? (a.price / t.last - 1) * 100 : null; };
-  const alerts = v.alerts.length ? `<ul class="plain small al-plan">${v.alerts.map((a) => { const d = dist(a); return `<li>${symBtn(a.symbol)} ${a.dir === 'above' ? '≥' : '≤'} ${num(a.price)}\u00a0€${d !== null ? ` <span class="muted">(${d > 0 ? '+' : '−'}${num(Math.abs(d), 1)}\u00a0%)</span>` : ''}${a.note ? `<br><span class="muted al-plan-note">${esc(a.note)}</span>` : ''}</li>`; }).join('')}</ul>
+  const dist = (a) => { const t = S.tickerMap?.get(a.symbol); return t?.last && a.price > 0 ? (a.price / t.last - 1) * 100 : null; };
+  const alerts = v.alerts.length ? `<ul class="plain small al-plan">${v.alerts.map((a) => { const d = dist(a); return `<li>${symBtn(a.symbol)} ${isPctAlert(a) ? esc(alertLabel(a)) : `${a.dir === 'above' ? '≥' : '≤'} ${num(a.price)}\u00a0€`}${d !== null ? ` <span class="muted">(${d > 0 ? '+' : '−'}${num(Math.abs(d), 1)}\u00a0%)</span>` : ''}${a.note ? `<br><span class="muted al-plan-note">${esc(a.note)}</span>` : ''}</li>`; }).join('')}</ul>
     <button type="button" class="btn ghost small" data-act="alertsEdit">Alarme bearbeiten</button>` : '<p class="muted small">Keine Kursalarme – „Kursalarm“ auf der Seite einer Aktie.</p>';
   const events = v.events.length ? calList(v.events, { compact: true }) : '<p class="muted small">Keine Termine zu deinen Werten.</p>';
   const c = v.clan;

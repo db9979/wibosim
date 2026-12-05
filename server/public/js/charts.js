@@ -107,7 +107,9 @@ function alpha(c, a) {
 /**
  * Kurschart: Kerzen oder Linie mit Fläche, Volumen, Fadenkreuz mit Tooltip.
  * opt: {style: 'candle'|'line', fit (alle Balken einpassen), last, indicative, prevClose (gestrichelt), base (Zeitraumbeginn → Linienfarbe, Tooltip),
- *       xLabel(b), tipTitle(b), empty, daily (ohne Kursmarke, Beschriftung b.label)}
+ *       xLabel(b), tipTitle(b), empty, daily (ohne Kursmarke, Beschriftung b.label),
+ *       marks [{i (Index in bars), buy {qty, px}|null, sell {qty, px}|null, tip [Text]}] eigene Trades (chartmarks.js),
+ *       levels [{p, kind: 'stop'|'tp'|'limit', side, label, tip}] aktive eigene Orders als Linien}
  */
 export class CandleChart extends Base {
   constructor(canvas) { super(canvas); this.bars = []; this.opt = {}; }
@@ -130,6 +132,12 @@ export class CandleChart extends Base {
     let lo = Infinity, hi = -Infinity, vmax = 1;
     for (const b of bars) { lo = Math.min(lo, line ? b.c : b.l); hi = Math.max(hi, line ? b.c : b.h); vmax = Math.max(vmax, b.v ?? 0); }
     for (const extra of [o.indicative, o.prevClose, line ? o.last : null]) if (Number.isFinite(extra)) { lo = Math.min(lo, extra); hi = Math.max(hi, extra); }
+    // Eigene Trades und Order-Linien: nahe Marken in den Bereich nehmen, weit entfernte nur am Rand andeuten
+    const off = this.bars.length - bars.length;
+    const marks = (o.marks ?? []).filter((m) => m.i >= off && m.i < this.bars.length);
+    for (const m of marks) for (const x of [m.buy?.px, m.sell?.px]) if (Number.isFinite(x)) { lo = Math.min(lo, x); hi = Math.max(hi, x); }
+    const levels = (o.levels ?? []).filter((l) => Number.isFinite(l.p) && l.p > 0);
+    { const sp = Math.max(hi - lo, hi * 0.01); for (const l of levels) if (l.p > lo - sp * 0.6 && l.p < hi + sp * 0.6) { lo = Math.min(lo, l.p); hi = Math.max(hi, l.p); } }
     if (hi - lo < hi * 0.002) { hi += hi * 0.002; lo -= lo * 0.002; }
     const padP = (hi - lo) * 0.06; hi += padP; lo -= padP;
     const y = (p) => padT + (hi - p) / (hi - lo) * priceH;
@@ -191,6 +199,37 @@ export class CandleChart extends Base {
         else ctx.fillRect(Math.round(cx - bw / 2), Math.round(top), Math.max(1, Math.round(bw)), Math.round(bh));
       });
     }
+    // Order-Linien (gestrichelt, Beschriftung links) und eigene Trades (Dreiecke am Ausführungskurs)
+    const lvColor = (l) => (l.kind === 'stop' ? col.down : l.kind === 'tp' ? col.up : l.side === 'buy' ? col.accent : col.gold);
+    const lvY = [];
+    if (levels.length) {
+      ctx.font = '600 11px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      let prevY = -Infinity;
+      for (const l of levels) {   // absteigend nach Kurs sortiert → Beschriftungen von oben nach unten
+        const out = l.p > hi ? 1 : l.p < lo ? -1 : 0;
+        const yy = Math.round(out > 0 ? padT + 1 : out < 0 ? padT + priceH - 1 : y(l.p)) + 0.5;
+        const c = lvColor(l);
+        lvY.push({ l, yy });
+        if (!out) { ctx.strokeStyle = c; ctx.lineWidth = 1.25; ctx.setLineDash([6, 3]); ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(plotW, yy); ctx.stroke(); ctx.setLineDash([]); ctx.lineWidth = 1; }
+        const txt = `${l.label} ${num(l.p, 2)}${out > 0 ? ' ↑' : out < 0 ? ' ↓' : ''}`;
+        const tw = ctx.measureText(txt).width + 10;
+        const ty = Math.min(padT + priceH - 8, Math.max(padT + 8, Math.max(yy - 9, prevY + 16)));
+        prevY = ty;
+        ctx.fillStyle = col.bg; ctx.globalAlpha = 0.92; ctx.fillRect(4, ty - 8, tw, 16); ctx.globalAlpha = 1;
+        ctx.strokeStyle = c; ctx.strokeRect(4.5, ty - 7.5, tw - 1, 15);
+        ctx.fillStyle = c; ctx.fillText(txt, 9, ty + 0.5);
+      }
+      ctx.font = '12px system-ui, sans-serif';
+    }
+    for (const m of marks) {
+      const cx = cxOf(m.i - off);
+      for (const [k, d] of [['buy', 1], ['sell', -1]]) {
+        if (!m[k]) continue;
+        const py = Math.max(padT, Math.min(padT + priceH, y(m[k].px)));
+        ctx.beginPath(); ctx.moveTo(cx, py + 2 * d); ctx.lineTo(cx - 6, py + 12 * d); ctx.lineTo(cx + 6, py + 12 * d); ctx.closePath();
+        ctx.fillStyle = k === 'buy' ? col.up : col.down; ctx.strokeStyle = col.bg; ctx.lineWidth = 1.5; ctx.fill(); ctx.stroke(); ctx.lineWidth = 1;
+      }
+    }
     // Zeitachse: Abstand nach Breite der Beschriftung
     ctx.fillStyle = col.text; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
     const lw = ctx.measureText(xLabel(lastBar)).width;
@@ -230,6 +269,8 @@ export class CandleChart extends Base {
         ...(line ? [{ t: `Kurs ${num(b.c)} €` }] : [{ t: `E ${num(b.o)}  H ${num(b.h)}` }, { t: `T ${num(b.l)}  S ${num(b.c)}` }]),
         { t: `${d >= 0 ? '+' : '−'}${num(Math.abs(d), 2)} % seit Beginn`, color: d >= 0 ? col.up : col.down },
         { t: `Volumen ${int(b.v ?? 0)}` },
+        ...(marks.find((m) => m.i - off === i)?.tip ?? []).map((t) => ({ t, color: t.startsWith('Dein Kauf') ? col.up : t.startsWith('Dein Verkauf') ? col.down : undefined })),
+        ...lvY.filter((z) => Math.abs(z.yy - this.hover.y) <= 7).map((z) => ({ t: z.l.tip, color: lvColor(z.l) })),
       ];
       const mono = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
       ctx.font = `600 ${mono}`;

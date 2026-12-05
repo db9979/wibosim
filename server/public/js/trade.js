@@ -23,6 +23,8 @@ import { corpActionsHtml, corpActionBadge } from './corpactions.js';
 import { chronicleHtml } from './chronicle.js';
 import { art } from './art.js';
 import { newsTextHtml } from './press.js';
+import { tradeMarks, orderLevels, levelsKey, overlayText } from './chartmarks.js';
+import { psHtml, psUpdate, psApply, psInput } from './possizeui.js';
 
 const ORDER_TYPES = {
   limit: { label: 'Limit', simple: true },
@@ -334,6 +336,40 @@ function rangeBars() {
   return bars;
 }
 
+// ---------------------------------------------------------------- Eigene Trades und Orders im Chart (chartmarks.js)
+let marksOn = store.get('trdChartMarks', true) !== false;
+const myTr = { sym: null, list: [], ver: 0, loading: '' };
+let ovl = { key: '', marks: [], levels: [], text: '' };
+let ovText = '';
+let trTimer = 0;
+async function loadMyTrades(sym = S.symbol) {
+  if (!loggedIn() || !sym || myTr.loading === sym) return;
+  myTr.loading = sym;
+  try {
+    const r = await request('myTrades', { symbol: sym });
+    if (sym === S.symbol) { myTr.sym = sym; myTr.list = r.trades ?? []; myTr.ver++; drawChart(); }
+  } catch { /* ohne Markierungen weiter */ } finally { if (myTr.loading === sym) myTr.loading = ''; }
+}
+/** Markierungen und Linien für die gezeigten Balken – nur neu berechnet, wenn sich Balken, Trades oder Orders ändern */
+function overlayFor(bars, minute) {
+  if (!marksOn || !loggedIn() || !bars?.length) return null;
+  if (myTr.sym !== S.symbol) loadMyTrades();
+  const levels = orderLevels([{ acc: 'main', p: S.portfolio }, { acc: 'battle', p: S.battlePortfolio }, { acc: 'fund', p: S.fundPortfolio }], S.symbol);
+  const f = bars[0], l = bars[bars.length - 1];
+  const key = [S.symbol, range, minute, bars.length, f.t ?? f.ts, l.t ?? l.tsTo ?? l.ts, myTr.sym === S.symbol ? myTr.ver : -1, levelsKey(levels)].join('/');
+  if (key !== ovl.key) {
+    const marks = myTr.sym === S.symbol ? tradeMarks(myTr.list, bars, { minute }) : [];
+    ovl = { key, marks, levels, text: overlayText(marks, levels) };
+  }
+  return ovl;
+}
+function syncMarksBtn() {
+  const b = $('#trdMarksBtn');
+  if (!b) return;
+  b.hidden = !loggedIn();
+  b.setAttribute('aria-pressed', String(marksOn));
+}
+
 const minuteWord = (ms) => (ms >= 60_000 ? `${Math.round(ms / 60_000)}-Minuten` : `${Math.round(ms / 1000)}-Sekunden`);
 
 function drawChart() {
@@ -345,8 +381,12 @@ function drawChart() {
   for (const b of $$('[data-act="chartStyle"]')) b.setAttribute('aria-pressed', String(b.dataset.style === style));
   const bars = rangeBars();
   const stats = $('#chartStats'), note = $('#chartNote');
+  syncMarksBtn();
+  const ov = overlayFor(bars, range === '1T' || cd?.level === 'minute');
+  ovText = ov?.text ?? '';
+  const ovOpt = ov ? { marks: ov.marks, levels: ov.levels } : {};
   if (range === '1T') {
-    chart.set(bars, { style, last: t?.last, indicative: ind, prevClose: t?.prevClose, base: t?.prevClose, fit: style === 'line',
+    chart.set(bars, { ...ovOpt, style, last: t?.last, indicative: ind, prevClose: t?.prevClose, base: t?.prevClose, fit: style === 'line',
       tipTitle: (b) => `${time(b.t)} Uhr`, empty: 'Heute noch keine Umsätze – der Verlauf beginnt mit dem ersten Handel.' });
     note.textContent = bars.length ? `${S.market?.turbo ? minuteWord(cd?.candleMs ?? 60_000) : 'Minuten'}kerzen seit ${time(bars[0].t)} · gestrichelt: Vortagesschluss` : '';
     patch(stats, t ? statsHtml(t.change, t.high, t.low, 'heute') : '');
@@ -358,7 +398,7 @@ function drawChart() {
   const multi = (b) => b.dayTo && b.dayTo !== b.day;
   const span = (b) => (multi(b) ? `${barLbl(b.day, b.ts)}–${barLbl(b.dayTo, b.tsTo)}` : barLbl(b.day, b.ts));
   chart.set(bars, {
-    style, fit: true, last: cd.live ? t?.last : undefined, daily: !cd.live, indicative: ind, base: cd.base,
+    ...ovOpt, style, fit: true, last: cd.live ? t?.last : undefined, daily: !cd.live, indicative: ind, base: cd.base,
     xLabel: minute ? (b) => `${barLbl(b.day, b.t)} ${time(b.t)}` : (b) => barLbl(b.day, b.ts),
     tipTitle: minute
       ? (b) => `${cd.dated ? date(b.t) : `Tag ${b.day}`} ${time(b.t)} Uhr`
@@ -377,7 +417,7 @@ function drawChart() {
   setText(note, parts.join(' · '));
 }
 
-/** Textalternative des Kurscharts (Screenreader): Wert, Veränderung, Hoch und Tief des gezeigten Zeitraums */
+/** Textalternative des Kurscharts (Screenreader): Wert, Veränderung, Hoch und Tief des gezeigten Zeitraums, dazu eigene Trades/Orders */
 function chartLabel(t, ch, hi, lo, what = '') {
   const c = $('#chart');
   if (!c) return;
@@ -385,7 +425,8 @@ function chartLabel(t, ch, hi, lo, what = '') {
   const txt = !t ? 'Kursverlauf'
     : !Number.isFinite(ch) ? `Kursverlauf ${name}: keine Kursdaten im gewählten Zeitraum`
       : `Kursverlauf ${name} ${what}: ${ch > 0 ? 'plus' : ch < 0 ? 'minus' : ''} ${num(Math.abs(ch), 1)} Prozent, Hoch ${num(hi)}, Tief ${num(lo)}, zuletzt ${num(t.last)} Euro`.replace(/\s+/g, ' ');
-  if (c.getAttribute('aria-label') !== txt) c.setAttribute('aria-label', txt);
+  const full = ovText && t ? `${txt}. ${ovText}` : txt;
+  if (c.getAttribute('aria-label') !== full) c.setAttribute('aria-label', full);
 }
 
 // Kursspalte der Marktliste ist schmal (feste Tabellenbreiten): lange Kurse kleiner setzen, sehr lange umbrechen statt überlappen
@@ -1080,6 +1121,7 @@ function ticketHtml() {
       <div class="qty-quick" role="group" aria-label="Schnellauswahl Menge">
         <button type="button" class="btn ghost small" data-qf="0.1">10 %</button><button type="button" class="btn ghost small" data-qf="0.25">25 %</button><button type="button" class="btn ghost small" data-qf="0.5">50 %</button><button type="button" class="btn ghost small" data-qf="1">Max</button>
       </div>
+      ${psHtml()}
       <details id="adv" class="adv"><summary>Erweitert: Gültigkeit, Iceberg, Bracket, OCO</summary>
         <div class="adv-grid">
           <div class="field adv-wide" id="fTif"><label for="oTif">${gl('TIF', 'Gültigkeit')}</label><select id="oTif">${Object.entries(TIF).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></div>
@@ -1359,6 +1401,22 @@ function updateTicket() {
   if (btn.getAttribute('aria-busy') !== 'true') btn.disabled = !loggedIn() || limOut !== null;
   v('oLogin').hidden = loggedIn();
   renderMyOrders();
+  psRefresh(type, t, p, pos);
+}
+
+/** Positionsgrößen-Rechner (possizeui.js) mit den Werten des Tickets füttern – nur wenn aufgeklappt */
+function psRefresh(type = v('oType').value, t = ticker(), p = activePortfolio(), pos = position()) {
+  if (!v('psCalc')?.open) return;
+  const last = t?.last;
+  const entry = estPrice(type) || last;
+  let auto = null;
+  if (!S.simple && !COND.has(type) && v('oBracket').checked && val('oBStop') > 0) {
+    auto = v('oBKind').value === 'trailing' ? { pct: val('oBStop'), src: 'dem Bracket (Trailing)' } : { pct: Math.abs(1 - val('oBStop') / entry) * 100, src: 'dem Bracket-Stop' };
+  } else if (type === 'trailing') auto = { pct: val('oTrail') ?? 5, src: 'dem Trailing-Abstand' };
+  else if ((type === 'stop' || type === 'stoplimit' || type === 'takeprofit') && val('oTrigger') > 0 && last) auto = { pct: Math.abs(val('oTrigger') / last - 1) * 100, src: 'dem Auslöser' };
+  const rules = S.account === 'battle' ? S.battlePortfolio?.rules : null;
+  psUpdate({ price: entry, side, equity: p?.equity, available: p?.available, shortCapacity: p?.shortCapacity, pos,
+    noShort: !!(t?.noShort || rules?.noShort || S.account === 'fund' || kindOf(t) === 'crypto'), fees: S.info?.fees, maxQty: eveOn(t) ? t.eve.maxQty : null, auto });
 }
 
 function hintForSymbol(t) {
@@ -1728,6 +1786,8 @@ export function initTrade(nav) {
   }
   typeOptions();
   chart = new CandleChart($('#chart'));
+  $('#chartNote')?.insertAdjacentHTML('beforebegin', '<button type="button" class="btn ghost small trd-marks-btn" id="trdMarksBtn" data-act="trdMarks" aria-pressed="true" title="Eigene Käufe und Verkäufe sowie aktive Stops, Limits und Take-Profit im Chart zeigen" hidden>Meine Trades</button>');
+  on('fill', (m) => { if (m.symbol === myTr.sym) { clearTimeout(trTimer); trTimer = setTimeout(() => loadMyTrades(m.symbol), 800); } });
   drawChart();
   loadChart();
   const form = v('ticket');
@@ -1749,6 +1809,7 @@ export function initTrade(nav) {
   on('_open', () => { if (anaCache?.failed) { anaCache = null; if (stab === 'comments') renderStabs(); } });
   // Einsteiger-Modus schon beim input-Ereignis übernehmen – sonst setzt updateTicket() den Schalter vor dem change-Ereignis zurück
   form.addEventListener('input', (e) => {
+    if (e.target.closest('#psCalc')) { psInput(e.target); psRefresh(); return; }
     if (e.target.id === 'simpleToggle') { S.simple = e.target.checked; store.set('simple', S.simple); changed('simple'); return; }
     if (e.target.id === 'oTrigger') { e.target._auto = false; e.target._pct = null; }
     if (e.target.id === 'oTrigPct') { setTrigPct(val('oTrigPct')); return; }
@@ -1757,6 +1818,7 @@ export function initTrade(nav) {
   });
   form.addEventListener('change', (e) => {
     if (e.target.id === 'simpleToggle') return;
+    if (e.target.closest('#psCalc')) { psInput(e.target); psRefresh(); return; }
     if (e.target.id === 'oType') { syncTicketDefaults(false); if (v('oTrigger')._auto) syncTicketDefaults(false); }
     updateTicket();
   });
@@ -1772,8 +1834,13 @@ export function initTrade(nav) {
     const tp = e.target.closest('[data-trigpct]');
     if (tp) { setTrigPct(Number(tp.dataset.trigpct)); return; }
     const qf = e.target.closest('[data-qf]');
-    if (qf) quickQty(Number(qf.dataset.qf));
+    if (qf) { quickQty(Number(qf.dataset.qf)); return; }
+    if (e.target.closest('[data-ps="apply"]')) {
+      const q = psApply();
+      if (q) { v('oQty').value = String(q); updateTicket(); toast(`${int(q)} Stück übernommen – Ordertyp und Stop prüfen.`, 'ok'); }
+    }
   });
+  v('psCalc').addEventListener('toggle', () => psRefresh());
   $('#sTabs').addEventListener('click', (e) => {
     const b = e.target.closest('[data-stab]');
     if (!b) return;
@@ -1839,6 +1906,11 @@ export function initTrade(nav) {
       if (!cd || cd.range !== range || cd.symbol !== S.symbol) cd = null;
       drawChart();
       loadChart();
+    } else if (act === 'trdMarks') {
+      marksOn = !marksOn;
+      store.set('trdChartMarks', marksOn);
+      ovl.key = '';
+      drawChart();
     } else if (act === 'chartStyle') {
       chartStyles[range] = a.dataset.style === 'line' ? 'line' : 'candle';
       store.set('chartStyle', chartStyles);
