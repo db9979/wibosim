@@ -2,6 +2,14 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.48.0', date: '2026-12-05', title: 'Prüfung: Hebel-Schutz und Balancing', items: [
+    { type: 'fix', text: 'Hebelprodukte ließen sich risikolos ausnutzen, indem man den Kurs der Aktie mit einer eigenen Order kurz verschob. Wer gerade selbst im Basiswert gehandelt hat, bekommt vom Emittenten für eine Weile den ungünstigeren Kurs; außerdem ist das Emissionsvolumen je Basiswert an die Markttiefe gekoppelt.' },
+    { type: 'fix', text: 'Eindecken eines Leerverkaufs mit anschließendem Kauf wurde doppelt gegen die Kaufkraft gerechnet; nicht mehr gedeckte Orders verfallen jetzt sauber statt im Orderbuch liegen zu bleiben.' },
+    { type: 'fix', text: 'Zeichnungen für Börsengänge werden beim Saisonende verworfen und blockieren kein neues Startkapital mehr. Fondsanteile gelöschter Spieler gehen nicht mehr verloren.' },
+    { type: 'besser', text: 'Balancing: Analysten-Kursziele verraten den inneren Wert nicht mehr fast eins zu eins und werden gestaffelt revidiert – „unter Kursziel kaufen“ ist keine sichere Masche mehr.' },
+    { type: 'besser', text: 'Balancing: Börsengänge kommen seltener, sobald genug Aktien gelistet sind (Markt bleibt um die Zielgröße statt ständig zu wachsen); Aktienrückkäufe sind seltener.' },
+    { type: 'besser', text: 'Mehrere Tests laufen jetzt unabhängig vom Zufall stabil.' },
+  ] },
   { version: '0.47.0', date: '2026-12-05', title: 'Prüfung: Konzernereignisse und App-Tempo', items: [
     { type: 'fix', text: 'Gerät eine Firma während einer laufenden Fusion, Abspaltung, Hauptversammlung oder eines Übernahmeangebots in die Sanierung, wird die Maßnahme jetzt abgesagt (mit Meldung). Vorher hätte die Verwässerung beim Vollzug falsche Stückzahlen und Preise ergeben.' },
     { type: 'fix', text: 'Wird eine Aktie von der Börse genommen, werden angekündigte Splits, Abspaltungen und Fusionen sofort abgesagt und aus dem Kalender genommen.' },

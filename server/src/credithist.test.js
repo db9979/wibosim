@@ -67,7 +67,8 @@ test('Ratingwechsel: Anlass, Begründung, Ausblick und Art werden festgehalten (
   const s = stocks(g).filter((x) => !x.fund.bs.bank).sort((a, b) => a.fund.cr.n - b.fund.cr.n)[3];
   const m = metrics(s);
   s.fund.bs.nd = m.ebitda * 6.5; s.fund.bs.debt = s.fund.bs.nd + s.fund.bs.cash;
-  for (let i = 0; i < 4; i++) g.credit.review(s, 'Kapitalerhöhung');
+  const rnd = Math.random; Math.random = () => 0.999;   // kein zufälliger Ausfall bei CCC während der Prüfung
+  try { for (let i = 0; i < 4; i++) g.credit.review(s, 'Kapitalerhöhung'); } finally { Math.random = rnd; }
   const h = s.fund.cr.hist[0];
   assert.equal(h.kind, 'down');
   assert.equal(h.reason, 'Kapitalerhöhung');
