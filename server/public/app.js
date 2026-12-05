@@ -29,6 +29,7 @@ import { initToday, showToday, paintCounts } from './js/today.js';
 import { initBug } from './js/bug.js';
 import { initHuman, announceClient } from './js/human.js';
 import { initHelp, showHandbook, hintsForView, firstTime } from './js/help.js';
+import { initCoach } from './js/coach.js';
 import { initInvite, inviteLanding } from './js/invite.js';
 import { icon } from './js/icons.js';
 import { setLogoSource } from './js/logos.js';
@@ -121,6 +122,7 @@ function renderMore() {
     ${items.map(([v, a, t, sub]) => tile(`data-act="view" data-view="${v}"`, a, esc(t), esc(sub))).join('')}
     ${loggedIn() ? `${tile('data-act="inbox"', 'inbox', 'Posteingang', n ? `${int(n)} ungelesen` : 'Meldungen und Nachrichten')}
       ${tile('data-act="user"', 'gear', 'Profil &amp; Einstellungen', 'Konto, Benachrichtigungen')}
+      ${tile('data-act="helpChat"', 'chat', 'Hilfe-Chat', 'Fragen zum Spiel stellen')}
       ${tile('data-act="tutorial"', 'cap', 'Einführung', 'Kurze Tour durchs Spiel')}
       ${tile('data-act="logout"', 'logout', 'Abmelden', '', ' more-logout')}`
     : tile('data-act="login"', 'key', 'Anmelden / Registrieren', 'Kostenlos mitspielen')}
@@ -493,6 +495,7 @@ async function main() {
   initUserMenu();
   initTrade(go);
   initDepot();
+  initCoach();
   initDerivs();
   initInfo();
   initTicker();

@@ -123,6 +123,7 @@ export function renderHandbook() {
     <aside class="card book-toc"><div class="body">
       <label class="sr" for="bookSearch">Im Handbuch suchen</label>
       <input id="bookSearch" type="search" placeholder="Suchen, z. B. Leerverkauf" value="${esc(bookQuery)}" autocomplete="off">
+      <button type="button" class="btn small coach-ask-btn" data-act="helpChat">${icon('chat')} Frage stellen</button>
       <nav aria-label="Kapitel"><ul class="plain">${toc.map(([id, ic, t]) => `<li><button type="button" class="toc-item" data-book="${id}" ${!q && id === bookChapter ? 'aria-current="page"' : ''}>${icon(ic)} ${esc(t)}</button></li>`).join('')}</ul></nav>
       <p class="muted small">Etwas unklar oder kaputt? <button type="button" class="linkish" data-act="bug">${icon('bug')} Melden</button></p>
     </div></aside>

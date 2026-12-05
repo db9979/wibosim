@@ -501,6 +501,7 @@ export class Exchange {
       }
       try {
         const o = this.#placeNow(acc, s, { side: c.side, type: c.type === 'stoplimit' ? 'limit' : 'market', qty, price: c.limit, tif: 'day', meta: {} });
+        this.g.coach?.noteTrigger(c, { trig, qty, price: s.last });
         this.g.sendTo(c.owner, { type: 'condTriggered', text: `${label} ausgelöst: ${c.side === 'buy' ? 'Kauf' : 'Verkauf'} ${qty} × ${c.symbol} (Auslöser ${fmt(trig)} €)`, order: { status: o.status, filled: o.filled } });
         if ((c.type === 'stop' || c.type === 'trailing') && c.side === 'sell') this.g.unlock(this.g.players.get(c.owner), 'risk_manager');
       } catch (e) {

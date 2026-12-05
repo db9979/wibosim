@@ -9,6 +9,7 @@ import { derivDepotHtml } from './derivs.js';
 import { esc, $, int, num, eur, pct, chg, chgEur, frac, dirCls, countdown, now, when, dateY, time, patch, store } from './util.js';
 import { logo } from './logos.js';
 import { icon } from './icons.js';
+import { coachCardHtml } from './coach.js';
 
 const ACCS = ['main', 'battle', 'fund'];
 // Gewähltes Depot (auch nach dem Neuladen). Ist es gerade nicht da (Battle/Fonds noch nicht geladen
@@ -223,6 +224,7 @@ function render() {
       ${p.rules?.symbols ? `<p class="muted">Battle-Regel: nur ${esc(p.rules.symbols.join(', '))} handelbar.</p>` : ''}${p.rules?.noShort ? '<p class="muted">Battle-Regel: keine Leerverkäufe.</p>' : ''}
       ${comp && (comp.cases || comp.fines) ? `<p class="muted small">Börsenaufsicht: ${int(comp.cases)} Verfahren · ${int(comp.warnings)} Verwarnung(en) · ${int(comp.fines)} Bußgeld(er), gesamt ${eur(comp.finedTotal)}</p>` : ''}
     </div></div>
+    ${p.kind === 'main' ? coachCardHtml() : ''}
     <div class="card"><h2 class="card-h">Positionen <span class="muted small">${int(pos.length)}</span></h2><div class="body flush scroll-x">
       ${pos.length ? `<ul class="dp-cards" aria-label="Positionen">${posCards}</ul><table class="dp-ptable"><thead><tr><th>Wert</th><th class="num">Stück</th><th class="num">Ø Einstand</th><th class="num">Kurs</th><th class="num">Wert</th><th class="num">G/V</th><th class="num">Heute</th><th class="num">Leihzins</th><th><span class="sr">Aktionen</span></th></tr></thead><tbody>${posRows}</tbody></table>`
         : emptyArt('briefcase', `Wähle im Markt einen Wert und kaufe deine ersten Stücke – außerhalb der Handelszeit wird die Order für die nächste Auktion gesammelt.${p.kind === 'main' ? ` Für die Rangliste brauchst du mindestens ${int(S.leaderboard?.minTrades ?? 5)} Trades.` : ''}`, { title: 'Dein Depot ist noch leer', btn: '<button type="button" class="btn small" data-act="view" data-view="handeln">Zum Handel</button><button type="button" class="btn ghost small" data-act="view" data-view="termine">Morgenbriefing lesen</button>' })}
@@ -287,6 +289,6 @@ export function initDepot() {
       toast('Ticket vorbelegt – Limit prüfen und absenden. Du wirst vor dem Senden noch einmal gefragt.', 'info');
     } else if (act === 'journal') { journalOpen = true; S.journal = S.journal ?? null; render(); loadJournal(); }
   });
-  sub('portfolio profile pending', () => { if (S.view === 'depot') render(); });
+  sub('portfolio profile pending coach', () => { if (S.view === 'depot') render(); });
 }
 export const showDepot = render;

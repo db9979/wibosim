@@ -3454,4 +3454,91 @@ ul.events .ev-x { min-width: 0; }
   .stage-debate-g { grid-template-columns: 1fr; }
   .stage-iv header { gap: .6rem; }
   .sv-story { padding: .7rem .8rem; }
+/* ---------- Börsencoach und Hilfe-Chat (coach.js) */
+.coach-card .body { display: grid; gap: 12px; }
+.coach-note { display: flex; gap: 14px; align-items: center; padding: 12px 14px; border-radius: var(--r-md);
+  background: linear-gradient(120deg, color-mix(in srgb, var(--accent) 12%, var(--panel2)), color-mix(in srgb, var(--violet) 8%, var(--panel2)));
+  border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--line)); }
+.coach-art { width: 58px; height: 58px; flex: none; }
+.coach-note-b { min-width: 0; }
+.coach-note-b p { margin: 4px 0 0; line-height: 1.5; }
+.coach-kicker { color: var(--muted); font-size: var(--fs-xs); font-weight: 600; letter-spacing: .02em; text-transform: uppercase; display: inline-flex; gap: 6px; align-items: center; }
+.coach-ki { text-transform: none; letter-spacing: .04em; color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); background: color-mix(in srgb, var(--accent) 10%, var(--panel3)); }
+.coach-note.is-pending .coach-note-b p { opacity: .85; }
+.coach-tips { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.coach-tip { --lv: var(--accent); display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; padding: 9px 10px;
+  border-radius: var(--r-sm); background: var(--panel2); border-left: 3px solid var(--lv); }
+.coach-tip.lv-warn { --lv: var(--gold); }
+.coach-tip.lv-good { --lv: var(--up); }
+.coach-lv { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--lv); background: color-mix(in srgb, var(--lv) 16%, transparent); }
+.coach-tip-b { min-width: 0; display: grid; gap: 2px; }
+.coach-tip-b span { color: var(--muted); font-size: var(--fs-sm); line-height: 1.45; }
+.coach-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.coach-acts .btn { display: inline-flex; gap: 6px; align-items: center; }
+.coach-disc { margin-left: auto; }
+.coach-off { margin: 0 0 4px; }
+.coach-ask-btn { display: inline-flex; gap: 6px; align-items: center; justify-content: center; width: 100%; margin: 8px 0 4px; }
+
+/* Chat-Fenster */
+.modal.coach-modal { width: min(600px, 100%); display: flex; flex-direction: column; gap: 10px; }
+.coach-head { display: flex; gap: 12px; align-items: center; }
+.coach-head h2 { margin: 0; }
+.coach-head p { margin: 2px 0 0; }
+.coach-head-art { width: 48px; height: 48px; flex: none; }
+.coach-modes { margin: 0; }
+.coach-log { display: flex; flex-direction: column; gap: 10px; min-height: 140px; max-height: min(52vh, 520px); max-height: min(52dvh, 520px); overflow-y: auto;
+  padding: 10px; border-radius: var(--r-md); background: var(--bg); border: 1px solid var(--line); overscroll-behavior: contain; }
+.coach-empty { display: flex; gap: 12px; align-items: center; margin: auto 0; }
+.coach-empty-art { width: 52px; height: 52px; flex: none; }
+.coach-empty p { margin: 0; }
+.coach-msg { max-width: 88%; padding: 9px 12px; border-radius: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.coach-msg p { margin: 0; }
+.coach-msg p + p { margin-top: 8px; }
+.coach-msg.me { align-self: flex-end; background: var(--accent-fill); color: #fff; border-bottom-right-radius: 4px; }
+.coach-msg.bot { align-self: flex-start; background: var(--panel2); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+.coach-msg-h { display: flex; gap: 6px; align-items: center; font-size: var(--fs-xs); font-weight: 700; color: var(--muted); margin-bottom: 4px; }
+.coach-msg.is-pending .coach-msg-t { opacity: .8; }
+.coach-typing { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: var(--fs-sm); margin-top: 6px !important; }
+.coach-typing .dots { display: inline-flex; gap: 3px; }
+.coach-typing .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); opacity: .35; animation: coach-dot 1.2s infinite ease-in-out; }
+.coach-typing .dots i:nth-child(2) { animation-delay: .15s; }
+.coach-typing .dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes coach-dot { 0%, 80%, 100% { opacity: .3; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .coach-typing .dots i { animation: none; opacity: .7; } }
+.coach-src { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.coach-src-b { display: flex; gap: 8px; align-items: flex-start; width: 100%; text-align: left; padding: 8px 10px; border-radius: var(--r-sm); cursor: pointer;
+  border: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; }
+.coach-src-b:hover, .coach-src-b:focus-visible { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); background: color-mix(in srgb, var(--accent) 6%, var(--panel)); }
+.coach-src-b > svg { flex: none; margin-top: 2px; color: var(--accent); }
+.coach-src-b > span { display: grid; gap: 2px; min-width: 0; }
+.coach-src-b b { font-size: var(--fs-sm); }
+.coach-src-b small { font-size: var(--fs-xs); }
+.coach-src-t { font-size: var(--fs-sm); color: var(--muted); line-height: 1.45; }
+.coach-sugg { display: flex; flex-wrap: wrap; gap: 6px; }
+.coach-sugg .chip { border: 1px solid var(--line); cursor: pointer; font: inherit; font-size: var(--fs-sm); padding: 4px 10px; color: var(--text); }
+.coach-sugg .chip:hover, .coach-sugg .chip:focus-visible { border-color: var(--accent); }
+.coach-form { display: flex; gap: 8px; }
+.coach-form input { flex: 1; min-width: 0; }
+.coach-send { flex: none; display: inline-grid; place-items: center; min-width: 44px; }
+.coach-foot { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: space-between; margin: 0; }
+@media (max-width: 760px) {
+  .coach-note { align-items: flex-start; padding: 10px 12px; }
+  .coach-art { width: 46px; height: 46px; }
+  .coach-tip { grid-template-columns: auto 1fr; }
+  .coach-tip .btn { grid-column: 2; justify-self: start; }
+  .coach-disc { margin-left: 0; width: 100%; }
+  .coach-log { max-height: 54dvh; }
+  .coach-msg { max-width: 94%; }
+  .coach-form input { font-size: 16px; }   /* kein Zoom beim Tippen am iPhone */
+}
+.coach-log { position: relative; }
+.coach-src-c { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0 0 !important; }
+.coach-src-c .chip { border: 1px solid var(--line); cursor: pointer; font: inherit; font-size: var(--fs-xs); padding: 2px 8px; color: var(--text); }
+.coach-src-c .chip:hover, .coach-src-c .chip:focus-visible { border-color: var(--accent); }
+.coach-sugg:empty { display: none; }
+/* Die Depotansicht wird oft neu gezeichnet: Bewegung im Kartenbild würde jedes Mal neu anlaufen */
+.coach-card .coach-art * { animation: none !important; }
+@media (max-width: 760px) {
+  .coach-sugg { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .coach-sugg .chip { flex: none; }
 }

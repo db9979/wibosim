@@ -291,6 +291,13 @@ export const CARD_HELP = {
     effect: 'Soziale Funktionen beeinflussen keine Kurse – aber Absprachen im Clan schon (z. B. bei Hauptversammlungen).',
     tip: 'Bitte freundlich bleiben – Moderation und Stummschaltung gibt es auch in Wiborien.',
   },
+  coach: {
+    match: ['Börsencoach'], title: 'Börsencoach', chapter: 'start', terms: ['Stop-Loss', 'Klumpenrisiko'],
+    what: 'Der Coach schaut sich dein Hauptdepot an: Wie groß sind einzelne Positionen und Branchen, was kosten dich die Gebühren, wie riskant sind Hebelprodukte und Leerverkäufe, welche Stopps haben zuletzt ausgelöst? Daraus entstehen eine kurze Tagesnotiz und eine Liste von Hinweisen.',
+    how: ['Die Tagesnotiz entsteht zum Handelsschluss neu und gilt bis zum nächsten.', '„Erklären“ an einem Hinweis zeigt die ausführliche Begründung mit deinen Zahlen.', '„Frag den Coach“ öffnet ein Fenster für eigene Fragen, etwa „Warum hat mein Stopp ausgelöst?“. Der Hilfe-Chat daneben beantwortet Fragen zu Regeln und Begriffen aus Handbuch und Glossar.', 'Ist ein Sprachmodell eingerichtet, formuliert es die Antworten (Kennzeichen „KI“); sonst kommen sie direkt aus der Regelanalyse bzw. der Hilfe.'],
+    effect: 'Der Coach handelt nie selbst und verändert nichts an deinem Depot – er erklärt nur. Alle Zahlen stammen aus dem Spiel.',
+    tip: 'Die Hinweise gelten nur für das Spiel und sind keine Anlageberatung für echtes Geld.',
+  },
 };
 
 // ================================================================ Glossar: kurz (Tooltip), lang, Beispiel, Wirkung, verwandt
@@ -393,6 +400,7 @@ export const TERMS = {
   Turbo: { short: 'Turbo (Knock-out-Zertifikat): folgt dem Basiswert mit festem Hebel, ohne Laufzeitende – verfällt aber sofort, wenn die Knock-out-Schwelle berührt wird.', long: 'Ein Turbo Long ist (Kurs − Basispreis) × Bezugsverhältnis wert, ein Turbo Short (Basispreis − Kurs) × Bezugsverhältnis, jeweils plus ein kleines Aufgeld. Basispreis und Knock-out-Schwelle sind gleich. Zeitwert und Volatilität spielen kaum eine Rolle, dafür steigen die Finanzierungskosten mit der Haltedauer.', example: 'NVLT 142,50 €, Turbo Long mit Schwelle 130,75 €, Bezugsverhältnis 0,1: Preis ≈ 1,19 €, Hebel ≈ 12.', effect: 'Fällt NVLT auf 130,75 €, ist der Turbo sofort wertlos – auch wenn der Kurs danach wieder steigt.', see: ['Knock-out', 'Finanzierungskosten', 'Hebel'] },
   'Knock-out': { short: 'Knock-out: Berührt der Basiswert die Schwelle eines Turbos, verfällt dieser sofort wertlos.', long: 'Die Schwelle gilt jederzeit, solange der Basiswert gehandelt wird – auch in Auktionen, abends und (bei WiboCoin) am Wochenende. Schon ein einzelner Umsatz auf oder jenseits der Schwelle reicht. Du bekommst eine Benachrichtigung, einen Eintrag in „Mein Tag“ und eine Meldung im Spiel.', example: 'Turbo Short WIBC mit Schwelle 439: WiboCoin springt nachts kurz auf 440 – Knock-out, der Einsatz ist weg.', effect: 'Unter 3 % Abstand warnt „Mein Tag“. Unter 0,5 % Abstand verkauft der Emittent keine Turbos mehr.', see: ['Turbo'] },
   Finanzierungskosten: { short: 'Finanzierungskosten: Der Emittent verschiebt die Knock-out-Schwelle eines Turbos täglich (Long nach oben, Short nach unten).', long: 'Mit einem Turbo leihst du dir gewissermaßen den Großteil des Geldes beim Emittenten. Dafür steigt beim Long der Basispreis jeden Handelstag um (Leitzins + 3 %) ÷ Handelstage pro Jahr; beim Short sinkt er um (3 % − Leitzins) – nie zu deinen Gunsten. So rückt die Schwelle mit der Zeit näher an den Kurs.', example: 'Leitzins 2,5 %, Schwelle 130,75 €, 84 Handelstage pro Jahr: +0,086 € pro Tag.', effect: 'Turbos eignen sich für kurze Wetten; lange Haltedauer kostet und erhöht das Knock-out-Risiko.', see: ['Turbo', 'Leitzins'] },
+  Klumpenrisiko: { short: 'Klumpenrisiko: ein großer Teil des Depots hängt an einem Wert oder einer Branche', long: 'Von Klumpenrisiko spricht man, wenn ein einzelner Wert oder eine einzelne Branche einen großen Teil des Depots ausmacht. Eine schlechte Meldung trifft dann das ganze Depot. Wer über mehrere Werte und Branchen streut, die unterschiedlich auf Zinsen, Gesetze und Rohstoffpreise reagieren, schwankt weniger.', example: 'Eine Aktie macht 50 % deines Depots aus und fällt nach Quartalszahlen um 12 % – dein ganzes Depot verliert 6 %.', effect: 'Der Börsencoach im Depot warnt ab etwa 25 % in einem Wert und ab etwa 45 % in einer Branche.', see: ['Stop-Loss'] },
 };
 
 // ================================================================ Handbuch
@@ -405,6 +413,7 @@ export const MANUAL = [
       'So fängst du an: <b>1.</b> Einen Wert in der Marktliste anklicken. <b>2.</b> Im Orderticket Kaufen wählen, Stückzahl eingeben, Limit knapp über dem Briefkurs. <b>3.</b> Absenden – im Depot siehst du deine Position.',
       'Was gerade ansteht, zeigt <b>Mein Tag</b> (erster Menüpunkt, am Handy unten links): Abstimmungen, Hauptversammlungen, Tipps, Einladungen, Belohnungen und Warnungen – sortiert nach Dringlichkeit, mit Frist und einem Knopf, der direkt hinführt. Die Zahl „N zu tun“ im Kopf führt ebenfalls dorthin.',
       'Der <b>Einsteiger-Modus</b> im Orderticket blendet fortgeschrittene Ordertypen aus. Die <b>Einführung</b> (Menü „Mehr“) zeigt in zwei Minuten die wichtigsten Stellen. Jedes „?“ an einer Überschrift erklärt den Bereich, jeder <span class="gl-demo">unterstrichene Begriff</span> öffnet seine Erklärung.',
+      'Der <b>Börsencoach</b> im Depot fasst in einer Tagesnotiz zusammen, wie dein Depot dasteht, und weist auf Klumpenrisiken, hohe Gebühren, riskante Hebelprodukte und ausgelöste Stopps hin. Fragen zum Spiel beantwortet der <b>Hilfe-Chat</b> (Handbuch oder Menü „Mehr“) aus den Texten dieses Handbuchs.',
       'Ein Handelstag läuft so ab: <b>Vorbörse</b> (Orders sammeln) → <b>Eröffnungsauktion</b> → <b>fortlaufender Handel</b> → <b>Schlussauktion</b> → <b>Abendhandel</b> bis 22 Uhr. Am Wochenende gibt es von 10 bis 18 Uhr Wochenendhandel. Im Turbo-Modus dauert ein Tag nur wenige Minuten.',
     ],
   },

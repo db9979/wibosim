@@ -209,6 +209,14 @@ const GAME_SCHEMA = {
   stageInterviewPerHour: [num('STAGE_INTERVIEW_PER_HOUR', 12), { group: 'KI-Funktionen', label: 'Rivalen-Interviews: höchstens so viele Anfragen', unit: 'je Std.', min: 0, max: 200 }],
   stageInterviewMovePct: [3, { group: 'KI-Funktionen', label: 'Rivalen-Interviews: ab dieser Tagesveränderung des Depots', unit: '%', min: 0.5, max: 50 }],
   stageInterviewsPerDay: [4, { group: 'KI-Funktionen', label: 'Rivalen-Interviews: höchstens so viele je Handelstag', min: 0, max: 20 }],
+  // KI-Funktionen – Börsencoach und Hilfe-Chat (coach.js); ohne Sprachmodell antworten beide mit Vorlagen
+  coachEnabled:       [true, { group: 'KI-Funktionen', label: 'Börsencoach: Hinweise zum eigenen Depot, Tagesnotiz und Fragen an den Coach' }],
+  coachLlm:           [true, { group: 'KI-Funktionen', label: 'Börsencoach: Sprachmodell formuliert Tagesnotiz und Antworten (sonst regelbasierte Vorlage)' }],
+  coachLlmPerHour:    [num('COACH_LLM_PER_HOUR', 40), { group: 'KI-Funktionen', label: 'Börsencoach: höchstens so viele Anfragen ans Sprachmodell', unit: 'je Std.', min: 0, max: 2000 }],
+  coachHelpEnabled:   [true, { group: 'KI-Funktionen', label: 'Hilfe-Chat: Fragen zum Spiel, beantwortet aus Handbuch, Glossar und Bereichshilfen' }],
+  coachHelpLlm:       [true, { group: 'KI-Funktionen', label: 'Hilfe-Chat: Sprachmodell formuliert die Antwort (sonst Liste der besten Treffer)' }],
+  coachHelpLlmPerHour:[num('COACH_HELP_LLM_PER_HOUR', 60), { group: 'KI-Funktionen', label: 'Hilfe-Chat: höchstens so viele Anfragen ans Sprachmodell', unit: 'je Std.', min: 0, max: 2000 }],
+  coachAskPerPlayer:  [10, { group: 'KI-Funktionen', label: 'Fragen an Coach und Hilfe-Chat je Spieler mit Sprachmodell (darüber: Antwort aus der Vorlage)', unit: 'je Std.', min: 0, max: 200 }],
 };
 
 const NEWS_SCHEMA = {

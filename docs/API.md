@@ -583,3 +583,23 @@ der Client fragt per `GET /api/admin/ops` nach. Entwürfe werden nie automatisch
 - `GET /api/admin/energy` (Admin): `{energy: …wie oben + zRaw, top, lastNews, feed: {running, lastRun, lastOk, nextAt, requests, error, fromCache, agsi, sources{smard|gas|storage: {name, ok, at, okAt, error}}}}`.
 - `POST /api/admin/energy/fetch` (Admin): sofort abrufen (höchstens einmal je Minute, nicht bei abgeschalteten Energiedaten); Antwort wie oben.
 - Einstellungen: Bereich `energy` (Gruppe „Energiedaten“): `enabled`, `strength` (`leicht|spuerbar|stark`), `intervalMin`, `historyYears`, `power`, `gas`, `storage`, `news`, `newsGapHours`.
+
+## Börsencoach und Hilfe-Chat (KI-Funktionen)
+
+Beide antworten sofort mit einer Vorlage (`by: 'vorlage'`). Ist ein Sprachmodell eingerichtet, frei und im Budget,
+steht in der Antwort `pending: true`; der Modelltext kommt danach als Nachricht `coachAnswer` (`by: 'ki'`). Scheitert
+das Modell, kommt dieselbe Nachricht mit `pending: false` und der Vorlage. Das Modell formuliert nur, alle Zahlen
+stammen aus dem Spiel. Alle Aktionen nur angemeldet, über WebSocket oder `POST /api/action/<name>`.
+
+- `coach` (nur lesend): `{coach: {enabled, helpEnabled, day, llm, note {at, day, text, by, pending}, tips[{id, level:
+  warn|hint|good, topic, title, text, symbol?}], quota {left, perHour, ok, llm}, answers[]}}`. Die Tagesnotiz gilt bis
+  zum nächsten Handelsschluss; zum Handelsschluss wird sie für aktive Spieler vorab erzeugt.
+- `coachAsk` `{q}` oder `{tip}`: Frage zum eigenen Depot bzw. „Erklären“ zu einem Hinweis →
+  `{answer {id, kind: 'coach', q, text, by, pending, tip, limited?}, quota}`.
+- `coachHelp` `{q}`: Frage zum Spiel, beantwortet aus Handbuch, Glossar und Bereichshilfen (Stichwortsuche) →
+  `{answer {id, kind: 'help', q, text, items[{title, kind, text, ref {term|help|book}}], by, pending, limited?}, quota}`.
+- `coachResult` `{id}` (nur lesend): gespeicherte Antwort nachladen (`{answer}` oder `{answer: null}`).
+- Server → Client: `coachAnswer {answer}` (ersetzt die Antwort mit gleicher `id`), `coachNote {note}` (neue Tagesnotiz).
+- `limited: true`: Fragenkontingent des Spielers für das Modell aufgebraucht, Antwort aus der Vorlage.
+- Einstellungen (Gruppe „KI-Funktionen“): `coachEnabled`, `coachLlm`, `coachLlmPerHour`, `coachHelpEnabled`,
+  `coachHelpLlm`, `coachHelpLlmPerHour`, `coachAskPerPlayer`. Zwecke im KI-Status: `coach`, `coachHilfe`.

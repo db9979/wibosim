@@ -20,6 +20,7 @@ import { MarkPool } from './markpool.js';
 import { Agm } from './agm.js';
 import { SeasonReview } from './seasonreview.js';
 import { Stage } from './stage.js';
+import { Coach } from './coach.js';
 import { Predict } from './predict.js';
 import { AfterHours } from './afterhours.js';
 import { Analyses } from './analyses.js';
@@ -190,6 +191,7 @@ export class Game {
     this.agm = new Agm(this, meta.agm);
     this.review = new SeasonReview(this, meta.review);
     this.stage = new Stage(this);   // Erzähltexte: Rückblick, Politik-Texte, Rivalen-Interviews (stage.js)
+    this.coach = new Coach(this);                           // Börsencoach und Hilfe-Chat (coach.js)
     this.predict = new Predict(this, meta.predict);
     this.after = new AfterHours(this, meta.after);
     this.analyses = new Analyses(this, meta.analyses);
@@ -821,6 +823,7 @@ export class Game {
     this.#setPhase('closed');
     this.prog.dayClose();
     try { this.review.dayClose(); } catch (e) { console.warn('[saisonrückblick]', e.message); }
+    try { this.coach.dayClose(); } catch (e) { console.warn('[coach]', e.message); }
     try { this.predict.onClose(); } catch (e) { console.warn('[tipps]', e.message); }
     try { this.analyses.onClose(); } catch (e) { console.warn('[analysen]', e.message); }
     try { this.after.onClose(); } catch (e) { console.warn('[wochenrückblick]', e.message); }
