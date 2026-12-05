@@ -275,12 +275,18 @@ export class Rivals {
   #act(p, c) {
     const g = this.g;
     if (this.cfg.rivalsPolitics && Math.random() < c.politics * 0.5) this.#politics(p, c);
-    if (g.market.phase !== 'continuous') return;
     const ctx = this.#account(p);
-    this.#riskExits(p, c, ctx);
-    const style = { momentum: this.#momentum, income: this.#income, news: this.#newsExits, contra: this.#contra, macro: this.#macro, politics: this.#politicsTrades, value: this.#value, index: this.#index }[c.style];
-    style.call(this, p, c, ctx);
-    if (c.style !== 'index' && Math.random() < 0.35) this.#conviction(p, c, ctx);
+    // Börse zu: nur wer gerade ein Battle im eigenen Battle-Depot spielt, handelt im Abend-/Wochenendhandel
+    // (Market Maker) – sonst stünde ein Wochenend-Battle gegen eine KI bei ±0,00 %.
+    const after = g.market.phase !== 'continuous';
+    if (after && !(ctx.which === 'battle' && g.afterHours())) return;
+    this.eveOk = after;
+    try {
+      this.#riskExits(p, c, ctx);
+      const style = { momentum: this.#momentum, income: this.#income, news: this.#newsExits, contra: this.#contra, macro: this.#macro, politics: this.#politicsTrades, value: this.#value, index: this.#index }[c.style];
+      style.call(this, p, c, ctx);
+      if (c.style !== 'index' && Math.random() < 0.35) this.#conviction(p, c, ctx);
+    } finally { this.eveOk = false; }
   }
 
   /** Lagebild (Sprachmodell): bei klarer Überzeugung eine Position im stärksten Thema eröffnen */

@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.65.1', date: '2026-12-05', title: 'Wochenend-Battles mit Leben', items: [
+    { type: 'fix', text: 'KI-Rivalen handeln in einem laufenden Battle jetzt auch im Abend- und Wochenendhandel über den Market Maker. Bisher warteten sie auf den fortlaufenden Handel – ein Sonderturnier am Samstag zwischen zwei Rivalen stand deshalb bei ±0,00 %.' },
+  ] },
   { version: '0.65.0', date: '2026-12-05', title: 'Firmengeschichten', items: [
     { type: 'neu', text: 'Jede Firma hat jetzt eine eigene Geschichte: Kurzbeschreibung, Geschäftsmodell, Produkte und Marken, Gründung, Meilensteine sowie Chancen und Risiken – im Firmenporträt unter „Geschichte & Geschäftsmodell“, auch im Druck.' },
     { type: 'neu', text: 'Börsengänge bringen einen Kurzprospekt mit: wofür das Geld verwendet wird und wie groß die Emission ist.' },
