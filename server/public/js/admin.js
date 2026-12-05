@@ -10,6 +10,7 @@ const dl = (d) => (Number.isFinite(Number(d)) ? esc(dayLbl(Number(d))) : '–');
 import { icon } from './icons.js';
 import { dayLbl, setDayDates } from './days.js';
 import { glossSvg, MARK_SYMBOLS, POOL_SECTORS } from './logos.js';
+import { initOps, opsHtml, loadOps, opsClick, opsSubmit, opsInput } from './adminops.js';
 
 let sec = 'overview';
 let ov = null;          // Übersicht
@@ -92,7 +93,19 @@ function overviewHtml() {
         <dt>Szenario</dt><dd>${esc(ov.scenario?.title ?? '–')}</dd><dt>Rating</dt><dd>${esc(ov.government?.budget?.rating ?? '–')}</dd></dl></div></div>
       <div class="card"><h2 class="card-h">Letzte Aufsichtsfälle</h2><div class="body">${ov.cases.slice(0, 6).map((c) => `<p class="small">${when(c.ts)} – <b>${esc(c.name)}</b>: ${esc(c.text)} ${c.fine ? `(${eur(c.fine)})` : '(Verwarnung)'}</p>`).join('') || '<p class="muted">Keine.</p>'}</div></div>
       ${inviteStatsHtml(ov.invites)}
+      ${kiStatusHtml(ov.newsAnalysis?.hub)}
     </div>`;
+}
+
+/** Kurzstatus des Sprachmodells in der Übersicht, Einzelheiten im KI-Leitstand */
+function kiStatusHtml(h) {
+  if (!h) return '';
+  const st = !h.configured ? '<span class="badge-s">nicht eingerichtet</span>' : h.breaker.open ? '<span class="badge-s short">Sicherung ausgelöst</span>' : '<span class="badge-s div">bereit</span>';
+  const fb = h.purposes.reduce((a, p) => a + p.fallback, 0);
+  return `<div class="card"><h2 class="card-h">Sprachmodell ${st}</h2><div class="body"><div class="kpis">
+      <div><small>Antworten</small><b>${int(h.totals.ok)}</b></div><div><small>Vorlagen</small><b>${int(fb)}</b></div>
+      <div><small>Warteschlange</small><b>${int(h.queue)}</b></div><div><small>Fehler</small><b class="${h.totals.failed ? 'down' : ''}">${int(h.totals.failed)}</b></div></div>
+    <p class="small muted">${h.configured ? 'Fällt das Modell aus, laufen alle Texte mit Vorlagen weiter.' : 'Alle KI-Funktionen laufen mit Vorlagen.'} <button type="button" class="link-btn" data-goto="ki">KI-Leitstand öffnen</button></p></div></div>`;
 }
 
 // ================================================================ Einladungen
@@ -193,7 +206,7 @@ const SET_CATS = [
   ['players', 'Spieler & Gemeinschaft', 'users', ['Spieler & Saison', 'Clans & Fonds', 'Turniere']],
   ['rivals', 'Rivalen', 'swords', ['Rivalen']],
   ['safety', 'Aufsicht & Sicherheit', 'shield', ['Börsenaufsicht', 'Bot-Erkennung', 'KI-Agenten (MCP)']],
-  ['news', 'Nachrichten & KI', 'news', ['Nachrichten', 'KI-Auswertung']],
+  ['news', 'Nachrichten & KI', 'news', ['Nachrichten', 'KI-Auswertung', 'KI-Funktionen']],
   ['energy', 'Energiedaten', 'bolt', ['Energiedaten']],
   ['mail', 'E-Mail', 'mail', ['E-Mail']],
   ['upkeep', 'Datenpflege', 'archive', ['Datenpflege']],
@@ -300,6 +313,7 @@ async function upkeepRun() {
 function groupExtraHtml(g) {
   if (g === 'Energiedaten') return energyStatusHtml();
   if (g === 'Datenpflege') return upkeepHtml();
+  if (g === 'KI-Funktionen') return '<p class="small muted" style="margin-top:8px">Status, Verbindungstest und Admin-Helfer: <button type="button" class="link-btn" data-goto="ki">KI-Leitstand</button>. Ohne Sprachmodell laufen alle Funktionen mit Vorlagen.</p>';
   if (g !== 'E-Mail') return '';
   return `<div class="presets" style="margin-top:10px">Vorlage: ${Object.keys(MAIL_PRESETS).map((k) => `<button type="button" class="btn ghost small" data-a="mailPreset" data-k="${esc(k)}">${esc(k)}</button>`).join(' ')}
     <small class="block muted">Füllt Server, Port und Verschlüsselung aus. Benutzer, Passwort eintragen, dann speichern und testen.</small></div><div class="inline-form" style="margin-top:10px"><label class="sr" for="testTo">Test-Empfänger</label><input id="testTo" type="email" placeholder="Empfänger (leer = eigene Adresse)"><button type="button" class="btn ghost" data-a="testmail">Testmail senden</button></div>
@@ -1274,6 +1288,7 @@ async function render() {
   else if (sec === 'log') { el.innerHTML = await logHtml(); loadUpkeep(); }
   else if (sec === 'bugs') { el.innerHTML = bugsHtml(); loadBugs(); }
   else if (sec === 'bots') { el.innerHTML = botsHtml(); loadBots(); }
+  else if (sec === 'ki') { el.innerHTML = opsHtml(); loadOps(); }
 }
 
 document.addEventListener('click', async (e) => {
@@ -1292,6 +1307,7 @@ document.addEventListener('click', async (e) => {
   const a = e.target.closest('[data-a]');
   if (!a) return;
   const act = a.dataset.a;
+  if (act.startsWith('ops')) { opsClick(act, a); return; }
   if (act === 'saveSettings') saveSettings();
   else if (act === 'resetSettings') render();
   else if (act === 'bugReload') loadBugs();
@@ -1333,6 +1349,7 @@ document.addEventListener('click', async (e) => {
   else controlAction(act);
 });
 document.addEventListener('submit', async (e) => {
+  if (opsSubmit(e)) return;
   if (e.target.id === 'invCodeForm') {
     e.preventDefault();
     try {
@@ -1349,6 +1366,7 @@ document.addEventListener('submit', async (e) => {
   action('tournament', { value: { op: 'create', name: $('#tName').value.trim(), size: Number($('#tSize').value), mode: $('#tMode').value, durationMin: Number($('#tDur').value), signupEndsAt: end } }, 'Turnier angelegt.');
 });
 document.addEventListener('input', (e) => {
+  if (opsInput(e)) return;
   if (e.target.id === 'pFilter') { filter = e.target.value; render(); }
   else if (e.target.id === 'nSent') $('#nSentV').textContent = num(Number(e.target.value), 1);
   else if (e.target.id === 'oilSize') { const v = Number(e.target.value); $('#oilSizeV').textContent = `${v > 0 ? '+' : v < 0 ? '−' : '±'}${num(Math.abs(v), 2)}`; }
@@ -1370,6 +1388,7 @@ document.addEventListener('change', (e) => {
 
 initTheme();
 initVersion();
+initOps(() => sec === 'ki');
 // Abmelden direkt aus dem Admin-Bereich: Sitzung beenden, zurück zur Startseite
 $('#aLogout')?.addEventListener('click', async () => {
   try { await api('/api/logout', { method: 'POST', feedback: false }); } catch { /* egal */ }

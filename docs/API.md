@@ -532,6 +532,33 @@ Zentrale Übersicht über alles, was für einen Spieler ansteht (Modul `server/s
 - `GET /api/admin/backups` → `[{name, size, ts}]`; `GET /api/admin/backups/:name` lädt eine Sicherung herunter (nur Namen aus der Liste);
   `POST /api/admin/backups/restore {name, confirm: 'WIEDERHERSTELLEN'}` → `{before, restored}` (sichert vorher den aktuellen Stand).
 
+### KI-Leitstand (Admin, `opsdesk.js`)
+
+Zentrale Sprachmodell-Anbindung (`llmhub.js`) und Admin-Helfer. Ohne Sprachmodell, bei ausgelöster Sicherung, vollem
+Budget oder Ausfall kommen Zusammenfassung und Entwürfe sofort als Vorlage aus den Kennzahlen (`by: 'vorlage'`).
+Ist ein Modell verfügbar, wird der Text asynchron angefragt und ersetzt (`by: 'ki'`, solange offen `pending: true`);
+der Client fragt per `GET /api/admin/ops` nach. Entwürfe werden nie automatisch verschickt.
+
+| Methode | Pfad | Antwort |
+|---|---|---|
+| GET | `/api/admin/llm/status` | `status` = `{configured, available, breaker {open, until, fails, opened, lastError}, queue, running, totals {ok, failed, dropped, rejected, cached}, purposes[{name, label, perHour, used, ok, failed, fallback, lastMs, lastAt}]}` |
+| POST | `/api/admin/llm/reset` | Sicherung zurücksetzen (Audit `llmReset`) → `status` |
+| POST | `/api/admin/llm/test` | Verbindungstest direkt am Modell (an Warteschlange und Sicherung vorbei, ein Test gleichzeitig, Audit `llmTest`) → `{ok, configured, ms, reply?, json?, error?, model, saved, status}`; ohne eingerichtetes Modell `{ok: false, configured: false, error}` |
+| GET | `/api/admin/ops` | `{summary, drafts[], kinds {wartung, saison, markt, neuerung, frei}, pending, llm {summary, drafts, auto, perHour}, status, model}`; ohne erstellte Zusammenfassung ist `summary` eine Vorschau (`preview: true`, ohne Modell) |
+| POST | `/api/admin/ops/summary` | Tageszusammenfassung neu erstellen → wie `GET /api/admin/ops` |
+| POST | `/api/admin/ops/draft` | Body `{kind, note? (≤ 200 Zeichen)}` → wie `GET /api/admin/ops` + `draft`; unbekannter `kind` → 400 |
+| DELETE | `/api/admin/ops/draft/:id` | Entwurf verwerfen → wie `GET /api/admin/ops` |
+
+- `summary`: `{id, by, pending, at, doneAt?, day, auto, title, text, points[{tone ('ok'|'info'|'warn'|'alert'), area, text}]}`.
+  Die Hinweise (`points`) sind immer regelbasiert (Spieler, Bot-Verdacht, Fehlerberichte, Börsenaufsicht, Markt,
+  Wirtschaft, Technik, Sprachmodell); das Modell formuliert nur `text`.
+- `drafts[]`: `{id, kind, kindLabel, note, text (≤ 300 Zeichen), by, pending, at}` – höchstens 8, neueste zuerst; senden
+  über die Admin-Aktion `broadcast`.
+- Nach Handelsschluss wird die Zusammenfassung automatisch vorbereitet (höchstens alle 10 Minuten, Vorrang „niedrig“).
+- Einstellungen (Gruppe „KI-Funktionen“): `opsSummaryLlm`, `opsAutoSummary`, `opsDraftLlm`, `opsLlmPerHour`
+  (Budget je Zweck und Stunde, 0 = nur Vorlagen; Vorbelegung `OPS_LLM_PER_HOUR`). Zwecke: `opsSummary`, `opsDraft`.
+- Die Admin-Übersicht enthält zusätzlich `newsAnalysis.hub` (= `status`).
+
 ## Steuer, ETFs und Beteiligungen
 
 - `portfolio.tax`: `{on, enabled, nextSeason, rate, fullRate, allowance, stock, other, paid, withheld, refunded,

@@ -194,6 +194,11 @@ const GAME_SCHEMA = {
   popLlm:          [true, { group: 'Bevölkerung', label: 'Sprachmodell: Wirkung von Spielervorlagen einschätzen, Bürgerstimmen formulieren – braucht die KI-Auswertung' }],
   popLlmPerHour:   [num('POP_LLM_PER_HOUR', 20), { group: 'Bevölkerung', label: 'Höchstens so viele Anfragen ans Sprachmodell', unit: 'je Std.', min: 0, max: 500 }],
   rivalsLlmViewMin: [num('RIVALS_LLM_VIEW_MIN', 45), { group: 'Rivalen', label: 'Lagebild je Rivale neu einschätzen alle', unit: 'min', min: 5, max: 1440 }],
+  // Leitstand (opsdesk.js): ohne Modell kommen Zusammenfassung und Entwürfe aus Vorlagen
+  opsSummaryLlm:   [true, { group: 'KI-Funktionen', label: 'Admin: Tageszusammenfassung vom Sprachmodell formulieren lassen (sonst Kennzahlenliste)' }],
+  opsAutoSummary:  [true, { group: 'KI-Funktionen', label: 'Admin: Tageszusammenfassung nach Handelsschluss automatisch vorbereiten' }],
+  opsDraftLlm:     [true, { group: 'KI-Funktionen', label: 'Admin: Entwürfe für Ankündigungen vom Sprachmodell formulieren lassen (sonst Vorlage)' }],
+  opsLlmPerHour:   [num('OPS_LLM_PER_HOUR', 20), { group: 'KI-Funktionen', label: 'Admin-Helfer: höchstens so viele Anfragen je Zweck', unit: 'je Std.', min: 0, max: 200 }],
 };
 
 const NEWS_SCHEMA = {
