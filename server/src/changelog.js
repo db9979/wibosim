@@ -2,6 +2,13 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.75.0', date: '2026-12-05', title: 'Meine Firma: eigene Aktiengesellschaft gründen', items: [
+    { type: 'neu', text: 'Meine Firma: Ab Stufe 5 gründest du deine eigene Aktiengesellschaft in Wiborien – mit Steckbrief, Logo aus dem Logo-Pool, Firmengeschichte und Mitgründern aus Freunden oder Clan.' },
+    { type: 'neu', text: 'Startup-Phase: Du führst die Firma Quartal für Quartal über Preis, Investitionen, Ausrichtung und Kredit und bringst sie nach zwei Quartalen mit Zahlen über einen echten Börsengang an die Börse – Mitspieler und Rivalen zeichnen, der Erlös geht in die Firmenkasse.' },
+    { type: 'neu', text: 'Vorstandssitzung je Quartal: Dividende, Rückkauf, Kapitalerhöhung, Kredit, Expansion und Prognose. Alles wirkt verzögert über die Unternehmenszahlen, nie direkt auf den Kurs.' },
+    { type: 'neu', text: 'Faire Regeln: Haltefrist nach dem Börsengang, Eigengeschäfte nur im Handelsfenster nach den Zahlen und öffentlich als Directors’ Dealings, geschönte Prognosen kosten dauerhaft Glaubwürdigkeit, die Gründergruppe hält höchstens 75 %. Dein Beteiligungswert zählt in der Rangliste.' },
+    { type: 'neu', text: 'Admin: Reiter „Spielerfirmen“ unter Spielsteuerung und alle Grenzen unter Einstellungen → Unternehmen → Spielerfirmen.' },
+  ] },
   { version: '0.74.0', date: '2026-12-05', title: 'Admin aufgeräumt', items: [
     { type: 'besser', text: 'Admin: „Ereignisse & Meldungen“ und „Turniere“ sind jetzt Kacheln wie „Wirtschaft & Politik“ – eine Aktion je Kachel, gefährliche Aktionen abgesetzt, rechts eine Lage-Spalte zum Lesen.' },
     { type: 'besser', text: 'Logo-Pool im Admin kompakt: jede Branche einklappbar mit Zählern (frei, vergeben, gesperrt) und Filter.' },
