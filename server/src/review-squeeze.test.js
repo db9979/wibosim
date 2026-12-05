@@ -33,7 +33,9 @@ function offerDone(g, a, s, tender = null) {
   assert.ok(o, 'Pflichtangebot angelegt');
   if (tender) g.corp.tender(tender[0], s.symbol, tender[1]);
   o.endDay = g.day;
-  g.corp.newDay();
+  // zufällige Kapitalmaßnahmen am Folgetag ausschließen (ein Rückkauf änderte sonst gelegentlich die Aktienzahl)
+  g.corp.capitalIncrease = g.corp.buyback = () => {};
+  try { g.corp.newDay(); } finally { delete g.corp.capitalIncrease; delete g.corp.buyback; }
   assert.ok(!g.corp.offers.includes(o));
   assert.ok(a.bids?.[s.symbol], 'eigenes Angebot gemerkt');
   return o;

@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.53.2', date: '2026-12-05', title: 'Stabilerer Testlauf', items: [
+    { type: 'fix', text: 'Ein Test zum Squeeze-out schlug gelegentlich fehl, wenn am simulierten Folgetag zufällig ein Aktienrückkauf stattfand. Das Spiel selbst war nicht betroffen.' },
+  ] },
   { version: '0.53.1', date: '2026-12-05', title: 'Stop-Loss in Prozent', items: [
     { type: 'neu', text: 'Orderticket: Stop-Loss, Stop-Limit und Take-Profit lassen sich jetzt in Prozent zum Kurs einstellen – eigenes Feld „Abstand unter/über dem Kurs“ und Schnellwahl 2, 5, 10, 15 und 20 %. Der Auslösekurs in € wird daraus berechnet und folgt dem Kurs, bis du einen Betrag selbst eintippst.' },
   ] },
