@@ -27,12 +27,20 @@
 //   hinundher     bleibt Startup, schüttet 50 % aus und schießt jedes erlaubte Quartal das Höchstmaß nach
 //                 (Nachschuss und Ausschüttung im Wechsel als Geldvermehrer?)
 //
+// Tiefe (firmdepth.js, firmbuy.js) – alle Strategien nehmen ein Kaufangebot ab 20 % Aufschlag an und halten starke
+// Führungskräfte (Stärke ab 2) mit einem Gegenangebot. Dazu:
+//   produktpfleger wie macher, pflegt jedes Produkt in der späten Reife oder im Rückgang (Relaunch), stellt Technik ein
+//   personaljaeger wie macher, besetzt alle drei Führungsposten und wirbt jedes Quartal bei anderen Firmen ab
+//   aufkaeufer    wie macher, kauft nach dem Börsengang jede Saison das günstigste passende Ziel (10 % Aufschlag)
+//
 // Rivalen (Charakter → Strategie): income → vorsichtig, momentum → gierig, value → rueckkauf, sonst ehrlich. Sie melden
 // Insiderinformationen immer ehrlich und manipulieren nie.
 import * as M from './firmmodel.js';
 import * as R from './firmrules.js';
 import * as C from './firmops.js';
 import * as X from './firmmarket.js';
+import * as D from './firmdepth.js';
+import * as BUY from './firmbuy.js';
 import { SECTORS } from './world.js';
 import { clamp } from './util.js';
 
@@ -40,7 +48,8 @@ export const STRATS_B = ['vorsichtig', 'gierig', 'rueckkauf', 'pump', 'ehrlich',
 export const STRATS_C = ['macher', 'zocker', 'subvention', 'anleihepleite', 'jvschieb', 'krisenignorant', 'preiskampf', 'ausschuetter', 'hinundher'];
 /** bleiben Startup (Finanzierung vor dem Börsengang) */
 const NO_IPO = new Set(['ausschuetter', 'hinundher']);
-export const STRATS = [...STRATS_B, ...STRATS_C];
+export const STRATS_D = ['produktpfleger', 'personaljaeger', 'aufkaeufer'];
+export const STRATS = [...STRATS_B, ...STRATS_C, ...STRATS_D];
 const BASE = { price: 'premium', invest: 'normal', focus: 'ausgewogen', debt: 'niedrig' };
 export const FOUND_LEVERS = {
   vorsichtig: BASE,
@@ -48,6 +57,7 @@ export const FOUND_LEVERS = {
   rueckkauf: { ...BASE, debt: 'mittel' },
   pump: BASE, ehrlich: BASE, hv: BASE, adhocpump: BASE, adhocehrlich: BASE, lobby: BASE,
   macher: BASE, zocker: BASE, subvention: BASE, anleihepleite: { price: 'masse', invest: 'normal', focus: 'ausgewogen', debt: 'hoch' }, jvschieb: BASE, krisenignorant: BASE, preiskampf: { ...BASE, price: 'masse' }, ausschuetter: BASE, hinundher: BASE,
+  produktpfleger: BASE, personaljaeger: BASE, aufkaeufer: { ...BASE, debt: 'mittel' },
 };
 export const IPO = {
   vorsichtig: { float: 0.3, payout: 0.5 }, gierig: { float: 0.5, payout: 0 }, rueckkauf: { float: 0.3, payout: 0 },
@@ -55,6 +65,7 @@ export const IPO = {
   adhocpump: { float: 0.5, payout: 0 }, adhocehrlich: { float: 0.5, payout: 0 }, lobby: { float: 0.3, payout: 0.25 },
   macher: { float: 0.3, payout: 0.25 }, zocker: { float: 0.3, payout: 0.25 }, subvention: { float: 0.3, payout: 0.25 }, anleihepleite: { float: 0.5, payout: 0.75 },
   jvschieb: { float: 0.3, payout: 0.25 }, krisenignorant: { float: 0.3, payout: 0.25 }, preiskampf: { float: 0.3, payout: 0.25 },
+  produktpfleger: { float: 0.3, payout: 0.25 }, personaljaeger: { float: 0.3, payout: 0.25 }, aufkaeufer: { float: 0.3, payout: 0 },
 };
 const SELLERS = new Set(['pump', 'ehrlich', 'adhocpump', 'adhocehrlich', 'anleihepleite']);
 export const RIVAL_STYLE = { income: 'vorsichtig', momentum: 'gierig', value: 'rueckkauf' };
@@ -140,7 +151,8 @@ function ctl(F, pf, p, strat, tryDo) {
   }
   const listed = pf.status === 'listed';
   const maxProj = cfg.firmProjMax ?? R.PROJ_MAX;
-  if (strat === 'macher') {
+  depth(F, pf, p, strat, tryDo);
+  if (strat === 'macher' || STRATS_D.includes(strat)) {
     if (pf.projects.length < Math.min(2, maxProj) && !pf.boardReq) tryDo('project', () => F.project(p, { op: 'start', size: 'mittel', budget: 'normal' }));
     if (pf.brand.ads === 'keins' && R.CONSUMER_FACING.has(pf.sector)) tryDo('brand', () => F.brand(p, { ads: 'wenig' }));
     const e = R.ENERGY[pf.sector] ?? R.ENERGY.industry;
@@ -199,6 +211,38 @@ function ctl(F, pf, p, strat, tryDo) {
     }
   } else if (strat === 'preiskampf') {
     if (pf.lastWar == null || pf.reports - pf.lastWar >= R.PRICEWAR.gapQ) tryDo('pricewar', () => F.partner(p, { op: 'pricewar' }));
+  }
+}
+/** Tiefe: Kaufangebote beantworten, Führungskräfte halten; produktpfleger, personaljaeger, aufkaeufer */
+function depth(F, pf, p, strat, tryDo) {
+  const g = F.g;
+  D.ensure(pf, F);
+  if (pf.buyIn) tryDo('buy-answer', () => F.buyFirm(p, { op: (pf.buyIn.prem ?? 0) >= 0.2 ? 'accept' : 'decline' }));
+  for (const k of pf.keys) if (k.poach && k.str >= 2 && (k.raises ?? 0) < 2) tryDo('key-counter', () => F.keyPerson(p, { op: 'counter', id: k.id }));
+  if (!D.keysOn(F)) return;
+  const cands = () => { try { return D.view(F, pf, p).cands.filter((c) => c.free); } catch { return []; } };
+  if (strat === 'produktpfleger') {
+    for (const x of pf.products) {
+      const c = R.prodCurve(pf.reports - x.r0, x.care);
+      if ((c.phase === 'rueckgang' || (c.phase === 'reife' && (c.left ?? 9) <= 1)) && x.care < R.PROD_CARE.max && x.careR !== pf.reports) tryDo('product-care', () => F.product(p, { op: 'care', id: x.id }));
+    }
+    if (!R.keyOf(pf, 'technik') && pf.keys.length < R.KEY_MAX) { const c = cands().find((y) => y.role === 'technik'); if (c) tryDo('key-hire', () => F.keyPerson(p, { op: 'hire', id: c.id })); }
+  } else if (strat === 'personaljaeger') {
+    if (pf.keys.length < R.KEY_MAX) for (const c of cands()) if (!R.keyOf(pf, c.role) && pf.keys.length < R.KEY_MAX) tryDo('key-hire', () => F.keyPerson(p, { op: 'hire', id: c.id }));
+    if (pf.poachR !== pf.reports && F.cfg.firmKeyPoach !== false && pf.keys.length < R.KEY_MAX) {
+      for (const q of F.active()) {
+        if (q === pf || q.owner === pf.owner || q.status === 'ipo') continue;
+        const k = (q.keys ?? []).find((y) => !y.poach && !R.keyOf(pf, y.role));
+        if (k) { tryDo('key-poach', () => F.keyPerson(p, { op: 'poach', to: q.symbol, role: k.role })); break; }
+      }
+    }
+  } else if (strat === 'aufkaeufer' && pf.status === 'listed' && !pf.buy && g.day % 3 === 0) {
+    let v = null;
+    try { v = BUY.view(F, pf, p); } catch { v = null; }
+    if (!v?.on || v.used >= v.perSeason) return;
+    const opts = v.targets.filter((t) => !t.why.length).map((t) => ({ t, q: t.quotes.find((x) => x.ok && x.prem >= (t.kind === 'ai' ? 0.1 : 0.2)) })).filter((x) => x.q);
+    const best = opts.sort((a, b) => a.q.total - b.q.total)[0];
+    if (best) tryDo('buy', () => F.buyFirm(p, { op: 'offer', target: best.t.symbol, prem: best.q.prem }));
   }
 }
 function bidAll(F, pf, p, bid, tryDo) {

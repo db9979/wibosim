@@ -193,6 +193,13 @@ export function adminAction(g, actor, action, { id, value } = {}) {
       const v = typeof value === 'object' && value ? value : {};
       detail = g.firm.adminTender(v.sector || null); break;
     }
+    case 'firmBuyStop': {
+      // Firmenkauf einer Spielerfirma stoppen (Börsenaufsicht, firmbuy.js)
+      const v = typeof value === 'object' && value ? value : { id: value };
+      const pf = g.firm.get(v.id);
+      const r = g.firm.adminBuyStop(v.id);
+      detail = { firm: String(v.id), name: pf?.name ?? null, label: r.label }; break;
+    }
     case 'story': {
       // Firmengeschichte neu schreiben (story.js): neue Vorlage sofort, KI-Fassung im Hintergrund
       const v = typeof value === 'object' && value ? value : { symbol: value };

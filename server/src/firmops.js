@@ -10,6 +10,7 @@ import * as R from './firmrules.js';
 import { SECTORS } from './world.js';
 import { INSTRUMENTS, gasSeason } from './assets.js';
 import { STORY_BRANDS, STORY_REAL } from './story.js';
+import * as D from './firmdepth.js';
 import { clamp, cleanText, fmt, r2, uid } from './util.js';
 
 const PAPER = 'Börsenzeitung';
@@ -170,7 +171,7 @@ function quarterProjects(F, pf, s) {
     let ok = true;
     for (let i = 0; i < steps && ok; i++) {
       const st = R.STAGES[x.kind][x.stage];
-      ok = Math.random() < R.stageP(x.kind, x.stage, { budget: x.budget, mood: pf.staff.mood, accel: x.accel });
+      ok = Math.random() < R.stageP(x.kind, x.stage, { budget: x.budget, mood: pf.staff.mood, accel: x.accel, bonus: R.keyBonus(pf) });
       if (!ok) { fail(F, pf, x, st); break; }
       x.stage++;
       if (x.stage >= R.STAGES[x.kind].length) { launch(F, pf, s, x); ok = false; break; }
@@ -207,12 +208,12 @@ function launch(F, pf, s, x) {
   const rival = F.active().some((q) => q !== pf && q.sector === pf.sector && q.lastLaunch != null && g.day - q.lastLaunch <= (F.cfg.quarterDays ?? 21) && (!x.jv || q.id !== x.jv.partner));
   const kRival = rival ? R.PROJ_RIVAL_K : 1;
   const k = R.PROJ_SIZE[x.size]?.k ?? 1;
-  const gainE = R.PROJ_GAIN[x.kind] * k * kRival;
+  // Tiefe (firmdepth.js): aus dem Projekt wird ein Produkt mit Lebenszyklus – Anlauf sofort, volle Wirkung in der Reife
+  const peakE = R.PROD_PEAK[x.kind] * k * kRival;
+  const gainE = peakE * R.prodCurve(0).w;
   const apply = (q, qs, share) => {
     const eNow = qE(qs);
-    const rel = x.jv ? gainE * share * x.jv.E / eNow : gainE;
-    mut(F, q, qs, () => level(qs, clamp(rel, 0, 0.3)));
-    q.cg = clamp((q.cg ?? 0) + R.PROJ_G * k * (x.jv ? share * x.jv.E / eNow : 1), 0, 0.03);
+    D.launch(F, q, qs, x, x.jv ? peakE * share * x.jv.E / eNow : peakE);
     F.regrow(q);
     q.lastLaunch = g.day;
     q.launches = (q.launches ?? 0) + 1;
@@ -220,7 +221,7 @@ function launch(F, pf, s, x) {
   apply(pf, s, x.jv?.share ?? 1);
   endProject(F, pf, x, 'erfolgreich eingeführt');
   news(F, pf, `${pf.name}: ${x.kind === 'pharma' ? `${x.name} erhält die Zulassung` : `Markteinführung von ${x.name} gelungen`}${rival ? ' – Wettbewerber drängen gleichzeitig auf den Markt' : ''}`, 0.3, { chronicle: 'board', short: `${x.name} eingeführt` });
-  F.tell(pf, `Projekt ${x.name} erfolgreich`, `Die Markteinführung ist gelungen. Das Gewinnniveau steigt um etwa ${pctS(gainE * (x.jv?.share ?? 1), 1)}${rival ? ' (weniger, weil ein Wettbewerber gleichzeitig startet)' : ''}.`);
+  F.tell(pf, `Projekt ${x.name} erfolgreich`, `Die Markteinführung ist gelungen. Aus dem Projekt wird ein Produkt: Im Anlauf steigt das Gewinnniveau um etwa ${pctS(gainE * (x.jv?.share ?? 1), 1)}, in der Reife um bis zu ${pctS(peakE * (x.jv?.share ?? 1), 1)}${rival ? ' (weniger, weil ein Wettbewerber gleichzeitig startet)' : ''}. Den Lebenszyklus siehst du unter „Produkte“.`);
   if (x.jv) partnerSync(F, x, (q, qs, y) => { apply(q, qs, y.jv.share); endProject(F, q, y, 'erfolgreich eingeführt'); F.tell(q, `Joint Venture ${x.name} erfolgreich`, 'Die Markteinführung ist gelungen.'); });
 }
 
@@ -392,7 +393,7 @@ export function hedge(F, p, o = {}) {
   const notional = frac * R.exposure(pf.sector, inst) * E;
   const days = qn * (F.cfg.quarterDays ?? 21);
   const lock = hedgeForward(F, inst, days);
-  const fee = R.HEDGE_FEE * notional;
+  const fee = R.HEDGE_FEE * notional * R.keyHedge(pf);   // Finanzvorstand senkt die Bankgebühr
   mut(F, pf, s, () => book(F, pf, s, -fee));
   const h = { id: uid(3), inst, side, frac, notional: Math.round(notional), lock, day: F.g.day, due: F.g.day + days, fee: Math.round(fee) };
   pf.hedges.push(h);
@@ -442,7 +443,7 @@ function quarterBrand(F, pf, s) {
   const E = qE(s);
   const ad = R.ADS[pf.brand.ads] ?? R.ADS.keins;
   if (ad.cost) mut(F, pf, s, () => book(F, pf, s, -ad.cost * E));
-  const t = R.brandTarget(pf.brand.ads, climate);
+  const t = clamp(R.brandTarget(pf.brand.ads, climate) + R.keyBrand(pf), 10, 95);   // Vertriebsvorstand stärkt die Marke
   pf.brand.value = Math.round(clamp(pf.brand.value + 0.3 * (t - pf.brand.value), 0, 100) * 10) / 10;
   const m = R.brandMult(pf.brand.value, pf.sector);
   const k = m / (pf.brand.mult ?? 1) - 1;
@@ -581,7 +582,7 @@ export function view(F, pf) {
   const projects = pf.projects.map((x) => {
     const st = R.STAGES[x.kind][x.stage];
     return { id: x.id, name: x.name, desc: x.desc, stage: x.stage, stages: R.STAGES[x.kind].map((y) => y.label), stageLabel: st?.label ?? '–', size: x.size, budget: x.budget, accel: x.accel, due: x.due, spent: x.spent,
-      p: r2(R.stageP(x.kind, x.stage, { budget: x.budget, mood: pf.staff.mood, accel: x.accel })), nextCost: Math.round(R.stageCost(x.kind, Math.min(x.stage + 1, R.STAGES[x.kind].length - 1), { size: x.size, budget: x.budget }) * (x.jv ? x.jv.E * x.jv.share : E)),
+      p: r2(R.stageP(x.kind, x.stage, { budget: x.budget, mood: pf.staff.mood, accel: x.accel, bonus: R.keyBonus(pf) })), nextCost: Math.round(R.stageCost(x.kind, Math.min(x.stage + 1, R.STAGES[x.kind].length - 1), { size: x.size, budget: x.budget }) * (x.jv ? x.jv.E * x.jv.share : E)),
       jv: x.jv ? { partner: F.get(x.jv.partner)?.name ?? '–', share: x.jv.share, lead: !!x.jv.lead } : null };
   });
   const C = pf.crisis ? R.CRISES[pf.crisis.kind] : null;

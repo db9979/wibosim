@@ -823,6 +823,36 @@ angegeben. Kosten und Erträge sind in Quartalsgewinnen der Firma bemessen und w
   `firmHedgeMaxK`, `firmSubsidies`, `firmSubsidyMax`, `firmSubsidyPerSeason`, `firmTenders`, `firmTenderEvery`, `firmBonds`,
   `firmBondMaxPct`, `firmPartners`, `firmBoardMinValue`, `firmInvestorDay`, `firmCtlLlm`) und „Spielerfirmen: Finanzierung“
   (`firmPreFinance`, `firmPreDivMax`, `firmPreDivHoldQ`, `firmTopUpMin`), beide in der Kategorie „Unternehmen“.
+
+### Spielerfirmen, Tiefe (`src/firmdepth.js`, `src/firmbuy.js`, Regeln `src/firmrules.js` Abschnitt 9)
+
+Aktionen wie oben über `POST /api/action` (bzw. WebSocket), nur der Gründer, Antwort `{firm}`.
+
+- `firmProduct {op: 'care', id}`: Relaunch eines Produkts in Reife oder Rückgang (Kosten aus der Firmenkasse, höchstens
+  zweimal je Produkt, einmal je Quartal).
+- `firmKey {op: 'hire', id}` (Bewerbung aus `firm.depth.cands`), `{op: 'fire', id}` (Abfindung), `{op: 'poach', to, role}`
+  (Abwerbeangebot an eine Person einer anderen Spielerfirma, `to` = Kürzel oder Name, einmal je Quartal; gleicher Anschluss
+  verboten), `{op: 'counter'|'release', id}` (Antwort auf ein Abwerbeangebot an die eigene Person).
+- `firmBuy {op: 'offer', target, prem}` (nur notierte Firmen; `target` = Kürzel eines Startups oder einer kleinen
+  Computerfirma, `prem` 0–0,5 in Zehnerschritten), `{op: 'cancel'}`; `{op: 'accept'|'decline'}` beantwortet als Gründer eines
+  Startups ein eingehendes Angebot. Computerfirmen: Das Angebot steht in `corporate.offers` mit `firmBuy: <Firmen-ID>`
+  (Andienen wie bei jedem Übernahmeangebot); bei Erfolg nimmt die Börse die Aktie zum Angebotspreis vom Markt
+  (`delist`, Grund `takeover`). Startups: nach Annahme und Prüffrist endet das Startup mit `ended.reason: 'uebernahme'`, die
+  Inhaber erhalten Bargeld (`kind: 'firm', side: 'payout'`).
+- `firm` (eigene Firma) zusätzlich: `depth` (`products[]` mit `phase`, `phaseLabel`, `cur`, `peak`, `careCost`, `canCare`;
+  `prodOld[]`, `share {now, rank, n, rev, total, hist[], delta, top[]}`, `keysOn`, `poachOn`, `keys[]` mit `poach`, `cands[]`,
+  `poachTargets[]`, `poachOut`, `miles[]`, `milePts`) und `buy` (`on, listed, perSeason, used, maxMcap, maxPct, maxLev, rating,
+  pending, inbound, done[], integ, targets[]` mit `quotes[] {prem, price, total, ok, why, p}`). `firmInfo`/`company.firm` und
+  `portrait.firmDepth` enthalten den öffentlichen Teil (`products[] {name, phase}`, `share`, `keys[]`, `miles[]`, `milePts`,
+  `buy {pending, done[]}`).
+- Rangliste: `firmRanking.rows[].parts.miles` (Meilensteinpunkte, höchstens 25) zählt in `score` mit.
+- Admin: Aktion `firmBuyStop {value: {id}}` (laufenden Kauf der Firma stoppen), `firmUndo` zusätzlich mit `kind: 'key'`
+  (Einstellung einer Schlüsselperson zurücknehmen, Antrittsgeld zurück); `GET /api/admin/firms` liefert `buys[]` und je Firma
+  `ctl.depth` (Produkte, Schlüsselpersonen, Meilensteine, Marktanteil).
+- MCP: Werkzeug `player_firm_depth {symbol}` (Produkte mit Phase, Marktanteil mit Verlauf und größten Anbietern, Führung,
+  Meilensteine, Zukäufe), nur lesen.
+- Einstellungen: Gruppe „Spielerfirmen: Tiefe“ (Kategorie „Unternehmen“): `firmKeyPeople`, `firmKeyPoach`, `firmBuy`,
+  `firmBuyMaxMcap` (Mio. €), `firmBuyMaxPct`, `firmBuyMaxLev`, `firmBuyPerSeason`, `firmBuyReviewDays`.
 ## Eigene Bilder: Avatar und Firmenlogo (`src/images.js`, `src/routes/images.js`)
 
 | Route | Zweck |

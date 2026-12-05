@@ -9,6 +9,7 @@ import { toast, ask } from './ui.js';
 import { esc, $, int, num, eur, frac, patch, player } from './util.js';
 import { logo, markSvg } from './logos.js';
 import { tabsHtml, tilesHtml, tabHtml, curTab, initFirmCtl } from './firmctl.js';
+import { inboundHtml, milesCardHtml, afterRender as depthAfter, initFirmDepth } from './firmdepth.js';   // Tiefe (Produkte, Meilensteine, Zukäufe)
 import { foundLogoHtml, uploadFoundLogo, firmLogoCtlHtml } from './imgupload.js';   // eigenes Firmenlogo
 
 const STATUS = { startup: 'Startup', ipo: 'Zeichnung läuft', listed: 'an der Börse', closed: 'beendet' };
@@ -292,7 +293,7 @@ function rankingHtml() {
   return `<div class="card"><h2 class="card-h">Unternehmer der Saison <span class="muted small">nach Punkten</span></h2>
     ${rows.length ? `<div class="body flush scroll-x"><table><thead><tr><th class="num">#</th><th>Firma</th><th>Gründer</th><th class="num">Wert</th><th class="num">Dividenden</th><th>Rating</th><th class="num">Punkte</th></tr></thead><tbody>
       ${rows.map((x) => `<tr><td class="num">${int(x.rank)}</td><td><button type="button" class="sym-btn has-logo" data-act="sym" data-sym="${esc(x.symbol)}">${logo(x.symbol, { size: 20, name: x.name })}<b>${esc(x.name)}</b></button></td><td>${player(x.founder)}${x.rival ? ' <span class="badge-s">Rivale</span>' : ''}</td><td class="num">${sgn(x.tsr, 0)}</td><td class="num">${int(x.dividends)}</td><td>${esc(x.rating ?? '–')}</td><td class="num"><b>${int(x.score)}</b></td></tr>`).join('')}
-    </tbody></table></div><div class="body"><p class="muted small">Punkte aus Wertsteigerung je Aktie seit dem Börsengang (mit Dividenden), Zahl der Ausschüttungen und Rating. Zum Saisonende kommen die drei Besten in die Ruhmeshalle.</p></div>` : '<div class="body"><p class="muted small">Noch keine Spielerfirma an der Börse.</p></div>'}
+    </tbody></table></div><div class="body"><p class="muted small">Punkte aus Wertsteigerung je Aktie seit dem Börsengang (mit Dividenden), Zahl der Ausschüttungen, Rating und Meilensteinen (höchstens 25). Zum Saisonende kommen die drei Besten in die Ruhmeshalle.</p></div>` : '<div class="body"><p class="muted small">Noch keine Spielerfirma an der Börse.</p></div>'}
     ${r.fame.length ? `<div class="body"><h3 class="small">Ruhmeshalle</h3><ul class="small firm-dec">${r.fame.map((e) => `<li><b>Saison ${int(e.season)}:</b> ${e.top.map((t) => `${int(t.rank)}. ${esc(t.founder)} (${esc(t.name)}, ${int(t.score)} Punkte)`).join(' · ')}</li>`).join('')}</ul></div>` : ''}
   </div>`;
 }
@@ -315,13 +316,14 @@ function render() {
   const html = f
     ? curTab() !== 'uebersicht' && (f.ctl || f.fin)
       ? `<div class="page">${invitesHtml(v)}${headHtml(f)}${tabsHtml(f)}${tabHtml(f, v)}</div>`
-      : `<div class="page">${invitesHtml(v)}${headHtml(f)}${tabsHtml(f)}${tilesHtml(f)}${offerHtml(f)}<div class="grid2">${boardHtml(f, v)}${ipoHtml(f, v)}${dealHtml(f, v)}${adhocHtml(f, v)}${agmHtml(f, v)}${lobbyHtml(f)}</div>${publicGovHtml(f)}${quartersHtml(f)}${holdersHtml(f)}${historyHtml(f)}${withdrawHtml(f)}${rankingHtml()}${listHtml(v)}</div>`
+      : `<div class="page">${invitesHtml(v)}${headHtml(f)}${tabsHtml(f)}${tilesHtml(f)}${inboundHtml(f)}${offerHtml(f)}<div class="grid2">${boardHtml(f, v)}${ipoHtml(f, v)}${dealHtml(f, v)}${adhocHtml(f, v)}${agmHtml(f, v)}${lobbyHtml(f)}${milesCardHtml(f)}</div>${publicGovHtml(f)}${quartersHtml(f)}${holdersHtml(f)}${historyHtml(f)}${withdrawHtml(f)}${rankingHtml()}${listHtml(v)}</div>`
     : `<div class="page">${invitesHtml(v)}${foundHtml(v)}${rankingHtml()}${listHtml(v)}</div>`;
   // Eingaben nicht verlieren, wenn neu gezeichnet wird: das ganze Gründungsformular und jedes Feld, das der Spieler geändert hat
   const keep = new Map();
   for (const i of el.querySelectorAll('#firmFoundForm input:not([type=radio]), #firmFoundForm select, #firmFoundForm textarea')) keep.set(i.id, i.value);
   for (const id of el._dirty ?? []) { const i = el.querySelector(`#${CSS.escape(id)}`); if (i) keep.set(id, i.value); }
   patch(el, html);
+  if (f) depthAfter(f);
   for (const [id, val] of keep) { const i = el.querySelector(`#${CSS.escape(id)}`); if (i && id !== 'ffSector' && !i.disabled) i.value = val; }
 }
 
@@ -445,6 +447,7 @@ export function initFirm() {
     }
   });
   initFirmCtl({ run, render, reloadCompany: () => import('./trade.js').then((m) => m.loadCompany()).catch(() => {}) });
+  initFirmDepth({ run });
   sub('firm', () => { if (S.view === 'gruender') render(); });
   sub('profile', () => { if (S.view === 'gruender') load(); });
   sub('inbox', () => { if (S.inbox?.items?.[0]?.kind === 'firm' && !S.inbox.items[0].read) load(); });

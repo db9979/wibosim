@@ -4986,3 +4986,41 @@ html.cc-fs-open, html.cc-fs-open body { overflow: hidden; overscroll-behavior: n
 .aimg-tabs button { white-space: nowrap; }
 .aimg-ban .inline-form { max-width: 440px; }
 .aimg-ban { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+
+/* ---------- Meine Firma: Tiefe (Produkte, Marktanteil, Schlüsselpersonen, Meilensteine, Zukäufe) */
+.fd-prods, .fd-keys, .fd-miles, .fd-badges { list-style: none; margin: 0 0 10px; padding: 0; }
+.fd-prod, .fd-key, .fd-cand { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.fd-prod:last-child, .fd-key:last-child, .fd-cand:last-child { border-bottom: 0; }
+.fd-prod p, .fd-key p, .fd-cand p { margin: 4px 0; }
+.fd-prod-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.fd-phase { margin-left: auto; font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.fd-prod.ph-a .fd-phase { color: var(--accent); border-color: var(--accent); }
+.fd-prod.ph-w .fd-phase { color: var(--up); border-color: var(--up); }
+.fd-prod.ph-r .fd-phase { color: var(--gold); border-color: var(--gold); }
+.fd-prod.ph-d .fd-phase { color: var(--down); border-color: var(--down); }
+.fd-curve { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; margin: 6px 0 2px; }
+.fd-curve span { font-size: 11px; text-align: center; padding: 3px 2px; border-radius: 4px; background: var(--panel2); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fd-curve span.on { background: color-mix(in srgb, var(--accent) 22%, var(--panel2)); color: var(--text); font-weight: 600; }
+.chart-wrap.fd-chart { height: 170px; margin: 8px 0; }
+.fd-str { color: var(--gold); letter-spacing: 1px; font-size: 12px; }
+.fd-miles { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.fd-mile { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; padding: 8px 6px; border-radius: 10px; border: 1px dashed var(--line); color: var(--muted); min-width: 0; }
+.fd-mile b { font-size: 12px; line-height: 1.25; }
+.fd-mile small { font-size: 11px; }
+.fd-mile .fd-mile-art { width: 40px; height: 40px; filter: grayscale(1); opacity: .45; }
+.fd-mile.done { border-style: solid; border-color: color-mix(in srgb, var(--gold) 55%, var(--line)); background: color-mix(in srgb, var(--gold) 7%, var(--panel)); color: var(--text); }
+.fd-mile.done .fd-mile-art { filter: none; opacity: 1; }
+.fd-badges { display: flex; flex-wrap: wrap; gap: 6px; }
+.fd-badges li { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 2px 8px 2px 2px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--line)); }
+.fd-badge-art { width: 22px; height: 22px; }
+.fd-inbound { border-color: var(--gold); }
+.fd-targets td { vertical-align: top; }
+.fd-targets td.small span { white-space: nowrap; }
+.fd-pub { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 6px; }
+.adm-buys { margin: 0 0 8px; padding-left: 18px; }
+@media (max-width: 560px) {
+  .fd-miles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fd-curve span { font-size: 10px; }
+  .fd-phase { margin-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .fd-mile .fd-mile-art * { animation: none !important; } }

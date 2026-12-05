@@ -15,6 +15,7 @@ import { dayLbl, datedDays } from './days.js';
 import { chronicleHtml } from './chronicle.js';
 import { SOURCE, HASH_RE, portraitSym, portraitUrl, barsSvg, lineSvg, norm } from './portraitcore.js';
 import { storySectionHtml, storyShortHtml } from './story.js';
+import { firmDepthSecHtml } from './firmdepth.js';   // Spielerfirma: Produkte, Marktanteil, Meilensteine
 
 export { portraitSym, portraitUrl, portraitBtn } from './portraitcore.js';
 
@@ -209,6 +210,7 @@ function docHtml(d) {
     ${headHtml(d)}
     ${storySectionHtml(d.story)}
     ${kpiHtml(d)}
+    ${firmDepthSecHtml(d, sec)}
     ${priceHtml(d)}
     ${ownersHtml(d)}
     ${chronHtml(d)}

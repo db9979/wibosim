@@ -4,8 +4,9 @@
 import { request } from './net.js';
 import { toast, ask } from './ui.js';
 import { esc, $, int, num, eur, frac } from './util.js';
+import { depthTilesHtml, productsTabHtml, keysCardHtml, shareMiniHtml, buyTabHtml } from './firmdepth.js';   // Tiefe: Produkte, Schlüsselpersonen, Zukäufe
 
-export const TABS = [['uebersicht', 'Übersicht'], ['projekte', 'Projekte'], ['lage', 'Lage & Krisen'], ['personal', 'Personal & Standorte'], ['finanz', 'Finanzierung'], ['partner', 'Partner'], ['marke', 'Marke']];
+export const TABS = [['uebersicht', 'Übersicht'], ['projekte', 'Projekte'], ['produkte', 'Produkte'], ['lage', 'Lage & Krisen'], ['personal', 'Personal & Standorte'], ['finanz', 'Finanzierung'], ['zukaeufe', 'Zukäufe'], ['partner', 'Partner'], ['marke', 'Marke']];
 let tab = 'uebersicht';
 export const curTab = () => tab;
 export function setTab(t) { if (TABS.some(([k]) => k === t)) tab = t; }
@@ -23,7 +24,7 @@ export function tabsHtml(f) {
   if (!f.ctlOn && !f.fin) return '';
   const list = f.ctl ? TABS : TABS.filter(([k]) => k === 'uebersicht' || k === 'finanz');
   if (!list.some(([k]) => k === tab)) tab = 'uebersicht';
-  const badge = (k) => (k === 'lage' && f.ctl?.crisis ? ' <span class="badge-s halt">Krise</span>' : k === 'partner' && (f.mkt?.jvIn?.length || f.mkt?.boardReq) ? ' <span class="badge-s">neu</span>' : '');
+  const badge = (k) => (k === 'lage' && f.ctl?.crisis ? ' <span class="badge-s halt">Krise</span>' : k === 'partner' && (f.mkt?.jvIn?.length || f.mkt?.boardReq) ? ' <span class="badge-s">neu</span>' : k === 'zukaeufe' && f.buy?.inbound ? ' <span class="badge-s halt">Angebot</span>' : k === 'personal' && f.depth?.keys?.some((x) => x.poach) ? ' <span class="badge-s halt">Abwerbung</span>' : '');
   return `<div class="tabs firm-tabs" role="tablist" aria-label="Bereiche der Firma">${list.map(([k, l]) => `<button type="button" role="tab" aria-selected="${k === tab}" data-act="firmTab" data-tab="${k}">${esc(l)}${badge(k)}</button>`).join('')}</div>`;
 }
 
@@ -39,6 +40,7 @@ export function tilesHtml(f) {
     ${t('finanz', 'Finanzierung', f.fin ? pc(f.fin.rate) : `${int(c.hedges.length)} Absich.`, f.fin ? 'Ausschüttungsquote' : `${m?.bonds?.filter((b) => b.status === 'live').length ?? 0} Anleihe(n)${m?.subsidy ? ' · Förderung' : ''}`)}
     ${t('partner', 'Partner', `${int((m?.supply?.length ?? 0) + c.projects.filter((x) => x.jv).length)}`, m?.boardReq ? 'Antrag beim Aufsichtsrat' : m?.jvIn?.length ? `${int(m.jvIn.length)} Vorschlag/Vorschläge` : 'Verträge und Joint Ventures')}
     ${t('marke', 'Marke', int(c.brand.value), esc(c.brand.text))}
+    ${depthTilesHtml(f)}
   </div>`;
 }
 
@@ -49,10 +51,12 @@ export function tabHtml(f, v) {
   if (tab === 'finanz') return `<div class="grid2">${financeHtml(f, cat)}</div>`;
   if (!f.ctl) return '';
   if (tab === 'projekte') return `<div class="grid2">${projectsHtml(f, cat)}</div>`;
+  if (tab === 'produkte') return productsTabHtml(f);
+  if (tab === 'zukaeufe') return buyTabHtml(f);
   if (tab === 'lage') return `<div class="grid2">${crisisHtml(f)}${tendersHtml(f, cat)}${energyHtml(f)}</div>`;
-  if (tab === 'personal') return `<div class="grid2">${staffHtml(f, cat)}${sitesHtml(f, cat)}</div>`;
+  if (tab === 'personal') return `<div class="grid2">${staffHtml(f, cat)}${sitesHtml(f, cat)}${keysCardHtml(f)}</div>`;
   if (tab === 'partner') return `<div class="grid2">${partnerHtml(f, cat)}${competitionHtml(f)}${boardHtml(f)}</div>`;
-  if (tab === 'marke') return `<div class="grid2">${brandHtml(f, cat)}${idayHtml(f, cat)}</div>`;
+  if (tab === 'marke') return `<div class="grid2">${brandHtml(f, cat)}${shareMiniHtml(f)}${idayHtml(f, cat)}</div>`;
   return '';
 }
 

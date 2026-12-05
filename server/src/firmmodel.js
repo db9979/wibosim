@@ -265,12 +265,14 @@ export function lobbyEffect(eff, dir) {
   return eff;
 }
 
-/** Punkte der Unternehmer-Rangliste: Wertsteigerung je Aktie seit dem Börsengang (mit Dividenden), Ausschüttungen, Rating */
-export function rankScore({ tsr = 0, dividends = 0, notch = 9 } = {}) {
+/** Punkte der Unternehmer-Rangliste: Wertsteigerung je Aktie seit dem Börsengang (mit Dividenden), Ausschüttungen, Rating,
+ *  Meilensteine (firmdepth.js; schon gedeckelt, hier zur Sicherheit höchstens 25) */
+export function rankScore({ tsr = 0, dividends = 0, notch = 9, miles = 0 } = {}) {
   const value = Math.round(clamp(tsr, -1, 5) * 100);
   const divs = Math.min(30, 5 * (dividends ?? 0));
   const rating = Math.round(clamp(9 - (notch ?? 9), -12, 9) * 2);
-  return { value, divs, rating, total: value + divs + rating };
+  const mile = Math.round(clamp(Number(miles) || 0, 0, 25));
+  return { value, divs, rating, miles: mile, total: value + divs + rating + mile };
 }
 
 /** Analysten-Einschätzung (Kursziel, Empfehlung) aus innerem Wert, Hausmeinung und Streuung */

@@ -1,0 +1,523 @@
+// Spielerfirmen, Tiefe: Produktportfolio mit Lebenszyklus, Marktanteil in der Branche, Schlüsselpersonen (mit Abwerbung)
+// und Meilensteine. Regeln und Zahlen in firmrules.js (Abschnitt 9), Zustand an der Firma (pf), Firmenkauf in firmbuy.js.
+//
+// Wie firmops.js nehmen alle Funktionen die Firms-Instanz F als erstes Argument. Kosten und Wirkungen laufen über die
+// Firmenkasse (C.book) und das Gewinnniveau (C.level), bei notierten Firmen mit Neubewertung (C.mut) – nie direkt auf den
+// Kurs. Die Wirkung eines Produkts folgt seiner Kurve (Anlauf → Wachstum → Reife → Rückgang) und wird mit jedem
+// Quartalsbericht nachgeführt; Gehälter der Schlüsselpersonen sind ein laufender Abschlag aufs Gewinnniveau.
+import * as R from './firmrules.js';
+import * as C from './firmops.js';
+import { baseMargin } from './margins.js';
+import { clamp, r2, uid } from './util.js';
+
+const r4 = (x) => Math.round(x * 1e4) / 1e4;
+const r6 = (x) => Math.round(x * 1e6) / 1e6;
+const mio = (x) => `${(x / 1e6).toLocaleString('de-DE', { maximumFractionDigits: Math.abs(x) >= 1e8 ? 0 : 1 })} Mio. €`;
+const pctS = (x, d = 1) => `${(x * 100).toLocaleString('de-DE', { maximumFractionDigits: d })} %`;
+/** fester Zufall aus einem Text (Bewerberliste bleibt im Quartal gleich) */
+function seeded(str) {
+  let a = 0;
+  for (const ch of String(str)) a = (Math.imul(a, 31) + ch.charCodeAt(0)) | 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// ====================================================================== Grundlagen
+/** Schlüsselpersonen an? (Produkte, Marktanteil und Meilensteine laufen immer mit Schritt C) */
+export function keysOn(F) { return C.on(F) && F.cfg.firmKeyPeople !== false; }
+
+/** Zustand an der Firma anlegen; Firmen aus älteren Versionen übernehmen ihre eingeführten Produkte */
+export function ensure(pf, F = null) {
+  if (!Array.isArray(pf.products)) pf.products = migrate(pf, F);
+  pf.prodOld ??= [];
+  pf.shareHist ??= [];
+  pf.keys ??= [];
+  pf.keyLog ??= [];
+  pf.miles ??= {};
+  return pf;
+}
+/** frühere Markteinführungen: Wirkung steckt schon im Gewinnniveau (einmaliger Sprung), sie folgt ab jetzt der Kurve */
+function migrate(pf, F) {
+  const qd = Math.max(1, F?.cfg?.quarterDays ?? 21);
+  const day = F?.g?.day ?? 0;
+  return (pf.projDone ?? []).filter((x) => x.how === 'erfolgreich eingeführt').slice(0, R.PROD_MAX).map((x) => {
+    const kind = x.kind ?? R.kindOf(pf.sector);
+    const ageQ = Math.max(0, Math.round((day - (x.day ?? day)) / qd));
+    return { id: uid(3), name: x.name, kind, size: 'mittel', peak: R.PROD_PEAK[kind] ?? 0.05, r0: (pf.reports ?? 0) - ageQ, day: x.day ?? day, care: 0, cur: R.PROJ_GAIN[kind] ?? 0.03, phase: R.prodCurve(ageQ).phase, migrated: true };
+  });
+}
+function founder(F, p, what = 'Diese Steuerung') {
+  const pf = F.founderFirm(p);
+  if (pf.status === 'ipo' || pf.status === 'closed') throw new Error(pf.status === 'ipo' ? 'Während der Zeichnungsfrist ruht der Betrieb der Vorstandsentscheidungen' : 'Die Firma ist beendet');
+  if (!C.on(F)) throw new Error(`${what} ist derzeit abgeschaltet`);
+  C.ensure(pf); ensure(pf, F);
+  const s = F.stockOf(pf);
+  if (!s?.fund) throw new Error('Firma nicht gefunden');
+  return { pf, s };
+}
+function decide(F, pf, text) { F.logDecision(pf, { kind: 'depth', text }); }
+function news(F, pf, title, sentiment = 0, chron = null) {
+  const g = F.g;
+  const listed = pf.status === 'listed';
+  g.addNews({ id: `firmd-${pf.id}-${uid(3)}`, title, source: 'Unternehmensmeldung', real: false, sentiment, sectors: [pf.sector], ...(listed ? { symbol: pf.symbol, affected: [pf.symbol] } : {}), ts: Date.now() }, false);
+  if (listed && chron) g.chronicle?.add?.(pf.symbol, { kind: chron.kind ?? 'board', title: chron.title });
+}
+
+// ====================================================================== 5. Produkte
+/** relative Wirkung eines Produkts auf den Zielanteil w der Höchstwirkung nachführen */
+function step(F, pf, s, x, w) {
+  const t = x.peak * w;
+  const k = (1 + t) / (1 + (x.cur ?? 0)) - 1;
+  if (Math.abs(k) > 1e-7 && s?.fund) C.mut(F, pf, s, () => C.level(s, k));
+  x.cur = r6(t);
+}
+/**
+ * Markteinführung (aus firmops.launch): aus dem Projekt wird ein Produkt. rel = Höchstwirkung relativ zum Gewinnniveau
+ * dieser Firma (Umfang, Wettbewerb und Joint-Venture-Anteil schon eingerechnet). Der Anlauf wirkt sofort.
+ */
+export function launch(F, pf, s, x, rel) {
+  ensure(pf, F);
+  const p = { id: uid(3), name: x.name, kind: x.kind, size: x.size, peak: r4(clamp(rel, 0, 0.4)), r0: pf.reports, day: F.g.day, care: 0, careR: null, cur: 0, phase: 'anlauf', jv: !!x.jv, desc: x.desc ?? null };
+  pf.products.push(p);
+  step(F, pf, s, p, R.prodCurve(0).w);
+  // Höchstzahl: das älteste Produkt läuft aus (seine Restwirkung bleibt)
+  while (pf.products.length > R.PROD_MAX) retire(F, pf, pf.products.reduce((a, y) => (y.r0 < a.r0 ? y : a), pf.products[0]), 'vom Markt genommen (Platz für neue Produkte)');
+  return p;
+}
+function retire(F, pf, x, how) {
+  pf.products = pf.products.filter((y) => y !== x);
+  pf.prodOld = [{ name: x.name, day: F.g.day, launched: x.day, how, cur: x.cur }, ...pf.prodOld].slice(0, 8);
+}
+/** Relaunch/Pflege: kostet, verlängert die Reife (im Rückgang: zurück in die Reife), höchstens PROD_CARE.max je Produkt */
+export function product(F, p, o = {}) {
+  const { pf, s } = founder(F, p, 'Die Produktpflege');
+  const op = String(o.op ?? '');
+  const x = pf.products.find((y) => y.id === String(o.id ?? ''));
+  if (!x) throw new Error('Unbekanntes Produkt');
+  if (op !== 'care') throw new Error('Unbekannte Aktion');
+  const age = pf.reports - x.r0;
+  const c = R.prodCurve(age, x.care);
+  if (c.phase !== 'reife' && c.phase !== 'rueckgang') throw new Error('Ein Relaunch lohnt sich erst in der Reife oder im Rückgang');
+  if (x.care >= R.PROD_CARE.max) throw new Error(`Höchstens ${R.PROD_CARE.max} Relaunches je Produkt`);
+  if (x.careR === pf.reports) throw new Error('In diesem Quartal wurde das Produkt schon gepflegt');
+  const cost = careCost(pf, s, x);
+  C.mut(F, pf, s, () => C.book(F, pf, s, -cost));
+  x.care++;
+  x.careR = pf.reports;
+  pf.cares = (pf.cares ?? 0) + 1;
+  // im Rückgang: zurück an den Anfang der verlängerten Reife (Wirkung mit dem nächsten Quartalsbericht)
+  const end = R.PROD_MATURE + R.PROD_CARE.ext * x.care;
+  if (c.phase === 'rueckgang') x.r0 = pf.reports - (end - R.PROD_CARE.ext);
+  x.spent = r2((x.spent ?? 0) + cost);
+  decide(F, pf, `Relaunch von ${x.name} (${mio(cost)}) – die Reife verlängert sich um ${R.PROD_CARE.ext} Quartale`);
+  if (pf.status === 'listed') news(F, pf, `${pf.name} bringt eine überarbeitete Fassung von ${x.name} auf den Markt`, 0.05, { title: `Relaunch ${x.name}` });
+  F.touch();
+  return F.view(p);
+}
+function careCost(pf, s, x) { return R.PROD_CARE.cost * (R.PROJ_SIZE[x.size]?.k ?? 1) * C.qE(s); }
+/** Quartal: Kurve nachführen, ausgelaufene Produkte in die Liste der früheren Produkte */
+function quarterProducts(F, pf, s) {
+  for (const x of [...pf.products]) {
+    const age = pf.reports - x.r0;
+    const c = R.prodCurve(age, x.care);
+    const was = x.phase;
+    step(F, pf, s, x, c.w);
+    x.phase = c.phase;
+    if (c.phase !== was) {
+      if (c.phase === 'rueckgang') F.tell(pf, `${x.name}: Die Nachfrage lässt nach`, `Das Produkt ist im Rückgang. Ein Relaunch (${R.PROD_CARE.max - x.care} möglich) bringt es zurück in die Reife; sonst sinkt seine Wirkung Quartal für Quartal.`);
+      else if (c.phase === 'reife') F.tell(pf, `${x.name} hat die Reife erreicht`, 'Das Produkt bringt jetzt seine volle Wirkung.');
+    }
+    if (R.prodOver(age, x.care)) retire(F, pf, x, 'ausgelaufen');
+  }
+}
+
+// ====================================================================== 6. Marktanteil
+/** Umsatz je Jahr (€) wie in den Quartalszahlen: erwarteter Gewinn ÷ Marge der Firma */
+function revenue(s) {
+  const f = s?.fund;
+  if (!f) return 0;
+  let m = 0.08;
+  try { m = baseMargin(s); } catch { /* Standard */ }
+  return (Math.max(0, f.consensus) * s.shares * 4) / Math.max(0.01, m);
+}
+/** alle Anbieter einer Branche: Computerfirmen an der Börse, notierte Spielerfirmen, Startups (Schattenaktien) */
+export function shareRows(F, sector) {
+  const g = F.g;
+  const rows = [];
+  for (const s of g.stocks.values()) {
+    if (s.kind !== 'stock' || s.delisted || s.sector !== sector || !s.fund) continue;
+    const pf = s.firm ? F.get(s.firm) : null;
+    rows.push({ s, pf: pf && pf.status !== 'closed' ? pf : null });
+  }
+  for (const pf of F.active()) if (pf.sector === sector && pf.status !== 'listed') { const s = F.stockOf(pf); if (s?.fund) rows.push({ s, pf }); }
+  let tot = 0;
+  for (const r of rows) {
+    const pf = r.pf;
+    const w = pf ? R.salesWeight({ price: pf.levers?.price, brand: pf.brand?.value ?? 50, sales: R.keySales(pf), war: pf.lastWar != null && pf.reports - pf.lastWar <= 1 }) : 1;
+    r.rev = revenue(r.s) * w;
+    tot += r.rev;
+  }
+  const out = rows.map((r) => ({ name: r.pf?.name ?? r.s.name, symbol: r.s.symbol, id: r.pf?.id ?? null, player: !!r.pf, brand: r.pf?.brand?.value ?? null, rev: Math.round(r.rev), share: tot > 0 ? r6(r.rev / tot) : 0 }));
+  out.sort((a, b) => b.share - a.share);
+  out.forEach((r, i) => { r.rank = i + 1; });
+  return { rows: out, total: Math.round(tot) };
+}
+/** Anteil einer Firma jetzt */
+export function shareNow(F, pf) {
+  const { rows, total } = shareRows(F, pf.sector);
+  const me = rows.find((r) => r.id === pf.id);
+  return { share: me?.share ?? 0, rank: me?.rank ?? null, n: rows.length, rev: me?.rev ?? 0, total, rows };
+}
+/** Wettbewerb (Reiter „Partner“, firmmarket.competition): Spielerfirmen der Branche einzeln, übrige Anbieter zusammen */
+export function competition(F, pf) {
+  const { rows } = shareRows(F, pf.sector);
+  const mine = rows.filter((r) => r.player);
+  return { rows: mine.map((r) => ({ name: r.name, me: r.id === pf.id, share: r4(r.share), brand: r.brand ?? 50 })), others: r4(rows.filter((r) => !r.player).reduce((a, r) => a + r.share, 0)) };
+}
+function quarterShare(F, pf) {
+  const x = shareNow(F, pf);
+  pf.shareHist = [...pf.shareHist, { r: pf.reports, day: F.g.day, share: x.share, rank: x.rank, n: x.n }].slice(-R.SHARE_HIST);
+}
+
+// ====================================================================== 7. Schlüsselpersonen
+/** Bewerberliste des Quartals (je Rolle eine Person, Stärke 1–3; fest für das Quartal) */
+function cands(pf) {
+  if (pf.cands?.r === pf.reports && Array.isArray(pf.cands.list)) return pf.cands.list;
+  const rnd = seeded(`${pf.id}:${pf.reports}`);
+  const roles = Object.keys(R.KEY_ROLES);
+  const base = Math.floor(rnd() * roles.length);
+  const list = [];
+  for (let i = 0; i < R.KEY_CANDS; i++) {
+    const u = rnd();
+    const str = u < 0.45 ? 1 : u < 0.8 ? 2 : 3;
+    const { name, past } = R.keyName(rnd);
+    list.push({ id: `${pf.reports}-${i}`, role: roles[(base + i) % roles.length], name, past, str });
+  }
+  pf.cands = { r: pf.reports, list };
+  return list;
+}
+const netOf = (role, str, sal) => (1 + R.keyLevel(role, str)) * (1 - sal) - 1;
+/** Person in die Firma aufnehmen: Wirkung minus Gehalt aufs Gewinnniveau */
+function addKey(F, pf, s, c, { fee, sal, from = null }) {
+  const net = netOf(c.role, c.str, sal);
+  C.mut(F, pf, s, () => { if (fee > 0) C.book(F, pf, s, -fee); C.level(s, net); });
+  const k = { id: uid(3), role: c.role, name: c.name, past: c.past ?? '', str: c.str, sal: r6(sal), applied: r6(net), fee: Math.round(fee), loyal: clamp(55 + (pf.staff?.mood >= 60 ? 5 : 0), 0, 100), day: F.g.day, raises: 0, from, poach: null };
+  pf.keys.push(k);
+  if (pf.status === 'listed') news(F, pf, `${k.name} wird ${R.KEY_ROLES[k.role].title} der ${pf.name}${from ? ` (bisher ${from})` : ''}`, 0.03, { title: `${R.KEY_ROLES[k.role].title}: ${k.name}` });
+  return k;
+}
+/** Person verlässt die Firma: Wirkung und Gehalt fallen weg */
+function dropKey(F, pf, s, k) {
+  pf.keys = pf.keys.filter((y) => y !== k);
+  if (s?.fund && pf.status !== 'closed') C.mut(F, pf, s, () => C.level(s, 1 / (1 + (k.applied ?? 0)) - 1));
+}
+function logKey(pf, day, text) { pf.keyLog = [{ day, text }, ...pf.keyLog].slice(0, 10); }
+/** Partnerfirma (Kürzel oder Name) für die Abwerbung */
+function firmBy(F, to) {
+  const t = String(to ?? '').trim().toLowerCase();
+  return F.active().find((x) => x.symbol.toLowerCase() === t || x.name.toLowerCase() === t) ?? null;
+}
+/** Schlüsselpersonen: op hire | fire | counter | release | poach */
+export function key(F, p, o = {}) {
+  const { pf, s } = founder(F, p, 'Die Personalsuche');
+  if (!keysOn(F)) throw new Error('Schlüsselpersonen sind derzeit abgeschaltet');
+  const g = F.g;
+  const op = String(o.op ?? '');
+  const E = C.qE(s);
+  if (op === 'hire') {
+    const c = cands(pf).find((x) => x.id === String(o.id ?? ''));
+    if (!c) throw new Error('Diese Bewerbung liegt nicht mehr vor');
+    if (R.keyOf(pf, c.role)) throw new Error(`Die Stelle ${R.KEY_ROLES[c.role].title} ist schon besetzt`);
+    if (pf.keys.length >= R.KEY_MAX) throw new Error(`Höchstens ${R.KEY_MAX} Schlüsselpersonen`);
+    const fee = R.keyFee(c.str) * E;
+    const k = addKey(F, pf, s, c, { fee, sal: R.keySalary(c.str) });
+    pf.cands.list = pf.cands.list.filter((x) => x !== c);
+    decide(F, pf, `${k.name} eingestellt als ${R.KEY_ROLES[k.role].title} (Stärke ${k.str}, Antrittsgeld ${mio(fee)})`);
+    logKey(pf, g.day, `${k.name} eingestellt (${R.KEY_ROLES[k.role].label})`);
+  } else if (op === 'fire') {
+    const k = pf.keys.find((y) => y.id === String(o.id ?? ''));
+    if (!k) throw new Error('Unbekannte Person');
+    const pay = 0.5 * (k.fee ?? 0);
+    if (pay > 0) C.mut(F, pf, s, () => C.book(F, pf, s, -pay));
+    if (k.poach) clearPoach(F, k);
+    dropKey(F, pf, s, k);
+    decide(F, pf, `${k.name} (${R.KEY_ROLES[k.role].title}) verlässt die Firma – Abfindung ${mio(pay)}`);
+    logKey(pf, g.day, `${k.name} entlassen`);
+  } else if (op === 'counter' || op === 'release') {
+    const k = pf.keys.find((y) => y.id === String(o.id ?? ''));
+    if (!k?.poach) throw new Error('Für diese Person liegt kein Abwerbeangebot vor');
+    if (op === 'release') { settlePoach(F, pf, s, k, true); F.touch(); return F.view(p); }
+    // Gegenangebot: Gehalt +25 %, Loyalität steigt – die Person bleibt
+    const extra = k.sal * R.KEY_POACH.raise;
+    C.mut(F, pf, s, () => C.level(s, -extra));
+    k.sal = r6(k.sal + extra);
+    k.applied = r6((1 + k.applied) * (1 - extra) - 1);
+    k.loyal = clamp(k.loyal + 20, 0, 100);
+    k.raises = (k.raises ?? 0) + 1;
+    const from = k.poach.from ? F.get(k.poach.from) : null;
+    if (from) { F.tell(from, `${k.name} bleibt bei ${pf.name}`, 'Die Firma hat ein Gegenangebot gemacht.'); from.poachOut = null; }
+    decide(F, pf, `Gegenangebot an ${k.name}: Gehalt +${Math.round(R.KEY_POACH.raise * 100)} % – bleibt`);
+    logKey(pf, g.day, `${k.name}: Gegenangebot, bleibt`);
+    k.poach = null;
+  } else if (op === 'poach') {
+    if (F.cfg.firmKeyPoach === false) throw new Error('Abwerbung ist derzeit abgeschaltet');
+    const q = firmBy(F, o.to);
+    if (!q || q === pf || q.status === 'ipo') throw new Error('Unbekannte Spielerfirma');
+    if (q.owner === pf.owner) throw new Error('Mit der eigenen Firma geht das nicht');
+    ensure(q, F);
+    const role = String(o.role ?? '');
+    const k = R.keyOf(q, role);
+    if (!k) throw new Error('Diese Stelle ist bei der anderen Firma nicht besetzt');
+    if (R.keyOf(pf, role)) throw new Error(`Eure Stelle ${R.KEY_ROLES[role].title} ist schon besetzt`);
+    if (pf.keys.length >= R.KEY_MAX) throw new Error(`Höchstens ${R.KEY_MAX} Schlüsselpersonen`);
+    if (pf.poachR === pf.reports) throw new Error('Höchstens ein Abwerbeversuch je Quartal');
+    if (k.poach) throw new Error('Um diese Person wirbt gerade schon jemand');
+    const near = closeTo(F, pf, q);
+    if (near.ip) {
+      g.findings?.([{ owner: pf.owner, kind: 'multiaccount', detail: `Abwerbung ${pf.name} → ${q.name} vom selben Anschluss` }]);
+      throw new Error('Börsenaufsicht: Zwischen Konten vom selben Anschluss ist keine Abwerbung erlaubt');
+    }
+    // Ablöse für die abgebende Firma: höchstens das, was sie selbst gezahlt hat, und gedeckelt nach der kleineren Firma
+    const qs = F.stockOf(q);
+    const abl = Math.round(Math.min(k.fee ?? 0, R.KEY_POACH.capE * k.str * Math.min(E, C.qE(qs))));
+    k.poach = { from: pf.id, fromName: pf.name, abl, day: g.day, due: g.day + R.KEY_POACH.days };
+    pf.poachR = pf.reports;
+    pf.poachOut = { to: q.id, toName: q.name, role, name: k.name, due: k.poach.due, abl };
+    F.tell(q, `${pf.name} wirbt um ${k.name}`, `${k.name} (${R.KEY_ROLES[role].title}) hat ein Angebot von ${pf.name}. Ohne Gegenangebot bis Handelstag ${k.poach.due} geht die Person wahrscheinlich (Loyalität ${Math.round(k.loyal)}). Ablöse für eure Firma: ${mio(abl)}.`);
+    decide(F, pf, `Abwerbeangebot an ${k.name} (${R.KEY_ROLES[role].title} der ${q.name}), Ablöse ${mio(abl)}`);
+  } else throw new Error('Unbekannte Aktion');
+  F.touch();
+  return F.view(p);
+}
+/** Nähe der Gründer wie bei Partnerverträgen (firmmarket.js): gleicher Anschluss, Freunde, Clan */
+export function closeTo(F, a, b) {
+  const g = F.g, pa = g.players.get(a.owner), pb = g.players.get(b.owner);
+  const ip = !!g.sharedIp?.(a.owner, b.owner);
+  const friends = !!pa && !!pb && ((pa.follows ?? []).includes(pb.id) || (pb.follows ?? []).includes(pa.id));
+  const c = g.clubs?.clubOf?.(a.owner);
+  return { ip, near: friends || (!!c && !!g.clubs?.isMember?.(b.owner, c.id)) };
+}
+function clearPoach(F, k) {
+  const from = k.poach?.from ? F.get(k.poach.from) : null;
+  if (from) from.poachOut = null;
+  k.poach = null;
+}
+/** Frist abgelaufen (oder „ziehen lassen“): die Person entscheidet nach ihrer Loyalität */
+function settlePoach(F, pf, s, k, release = false) {
+  const g = F.g;
+  const po = k.poach;
+  const to = po.from ? F.get(po.from) : null;
+  const toOk = !po.from || (to && to.status !== 'closed' && to.status !== 'ipo' && !R.keyOf(to, k.role) && (to.keys?.length ?? 0) < R.KEY_MAX);
+  const leaves = toOk && (release || Math.random() < R.leaveP(k.loyal));
+  clearPoach(F, k);
+  if (!leaves) {
+    k.loyal = clamp(k.loyal + 3, 0, 100);
+    if (to) F.tell(to, `${k.name} bleibt bei ${pf.name}`, 'Die Person hat euer Angebot abgelehnt.');
+    F.tell(pf, `${k.name} bleibt`, `${k.name} hat das Angebot von ${po.fromName} abgelehnt.`);
+    logKey(pf, g.day, `${k.name}: Angebot von ${po.fromName} abgelehnt`);
+    return false;
+  }
+  dropKey(F, pf, s, k);
+  if (po.abl > 0) C.mut(F, pf, s, () => C.book(F, pf, s, po.abl));
+  if (to) {
+    const ts = F.stockOf(to);
+    if (po.abl > 0) C.mut(F, to, ts, () => C.book(F, to, ts, -po.abl));
+    const nk = addKey(F, to, ts, { role: k.role, name: k.name, past: `zuvor bei ${pf.name}`, str: k.str }, { fee: 0, sal: k.sal * (1 + R.KEY_POACH.raise), from: pf.name });
+    nk.fee = po.abl;
+    to.keyWon = (to.keyWon ?? 0) + 1;
+    F.tell(to, `${k.name} wechselt zu euch`, `Neue Stelle: ${R.KEY_ROLES[k.role].title}. Ablöse an ${pf.name}: ${mio(po.abl)}.`);
+    logKey(to, g.day, `${k.name} von ${pf.name} abgeworben`);
+  }
+  pf.keyLost = (pf.keyLost ?? 0) + 1;
+  F.tell(pf, `${k.name} verlässt ${pf.name}`, `${k.name} wechselt zu ${po.fromName}. Die Ablöse (${mio(po.abl)}) geht in die Firmenkasse; die Stelle ist wieder frei.`);
+  logKey(pf, g.day, `${k.name} zu ${po.fromName} gewechselt`);
+  if (pf.status === 'listed') news(F, pf, `${k.name} verlässt die ${pf.name} und wechselt zu ${po.fromName}`, -0.05, { kind: 'warning', title: `${R.KEY_ROLES[k.role].title} geht` });
+  return true;
+}
+/** Quartal: Loyalität, Abwerbeversuche der Computerfirmen */
+function quarterKeys(F, pf, s) {
+  if (!pf.keys.length) return;
+  const f = s.fund;
+  const q = f?.quarters ?? [];
+  const growing = q.length >= 2 && q.at(-1).eps > q.at(-2).eps;
+  for (const k of pf.keys) {
+    const t = R.loyalTarget({ mood: pf.staff?.mood ?? 60, raises: k.raises ?? 0, growing });
+    k.loyal = Math.round(clamp(k.loyal + 0.35 * (t - k.loyal), 0, 100));
+  }
+  if (!keysOn(F) || F.cfg.firmKeyPoach === false) return;
+  // Computerfirmen der Branche werben gelegentlich ab (Ablöse höchstens das Antrittsgeld: kein Gewinn für die Firma)
+  for (const k of pf.keys) {
+    if (k.poach || Math.random() >= R.KEY_POACH.aiP * (100 - k.loyal) / 50) continue;
+    const rivals = [...F.g.stocks.values()].filter((x) => x.kind === 'stock' && !x.delisted && !x.firm && x.sector === pf.sector);
+    const by = rivals.length ? rivals[Math.floor(Math.random() * rivals.length)].name : 'Ein Wettbewerber';
+    const abl = Math.round(Math.min(k.fee ?? 0, R.KEY_POACH.capE * k.str * C.qE(s)));
+    k.poach = { from: null, fromName: by, abl, day: F.g.day, due: F.g.day + R.KEY_POACH.days };
+    F.tell(pf, `${by} wirbt um ${k.name}`, `${k.name} (${R.KEY_ROLES[k.role].title}) hat ein Angebot. Ohne Gegenangebot bis Handelstag ${k.poach.due} geht die Person wahrscheinlich (Loyalität ${Math.round(k.loyal)}).`);
+  }
+}
+
+// ====================================================================== 9. Meilensteine
+function mileOk(F, pf, id) {
+  const s = F.stockOf(pf);
+  const f = s?.fund;
+  switch (id) {
+    case 'produkt': return (pf.launches ?? 0) > 0 || pf.products.length > 0;
+    case 'dividende': return (pf.dividends ?? 0) > 0 || (pf.preDivs ?? 0) > 0;
+    case 'staat': return (pf.contracts?.length ?? 0) + (pf.contractsDone?.length ?? 0) > 0;
+    case 'boerse': return pf.status === 'listed';
+    case 'wert100': return pf.status === 'listed' && !!s && !s.delisted && s.last * s.shares >= 1e8;
+    case 'serie4': { const q = (f?.quarters ?? []).slice(-5); return q.length === 5 && q.every((x, i) => i === 0 || x.eps > q[i - 1].eps); }
+    case 'marke70': return (pf.brand?.value ?? 0) > 70;
+    case 'krisenfest': { const c = pf.crises ?? []; return c.length >= 3 && !c.some((x) => x.auto); }
+    case 'portfolio': return pf.products.length >= 3;
+    case 'team': return pf.keys.length >= R.KEY_MAX;
+    case 'zukauf': return (pf.buysDone?.length ?? 0) > 0;
+    default: return false;
+  }
+}
+/** Meilensteine prüfen (täglich und nach den Quartalszahlen); neue melden */
+export function checkMiles(F, pf) {
+  ensure(pf, F);
+  const g = F.g;
+  const out = [];
+  for (const m of R.MILESTONES) {
+    if (pf.miles[m.id] || !mileOk(F, pf, m.id)) continue;
+    pf.miles[m.id] = { day: g.day, season: g.season?.n ?? 1 };
+    out.push(m);
+    F.tell(pf, `Meilenstein: ${m.label}`, `${m.text} Abzeichen im Firmenporträt, +${m.pts} Punkte in der Unternehmer-Rangliste (höchstens ${R.MILE_RANK_CAP} aus Meilensteinen).`);
+    if (pf.status === 'listed') g.chronicle?.add?.(pf.symbol, { kind: 'founder', title: `Meilenstein: ${m.label}`, text: m.text });
+    decide(F, pf, `Meilenstein erreicht: ${m.label}`);
+  }
+  if (out.length) F.touch();
+  return out;
+}
+
+// ====================================================================== Takt
+/** nach jedem Quartalsbericht (firm.js #afterReport) */
+export function quarter(F, pf, s) {
+  if (!C.on(F)) return;
+  ensure(pf, F);
+  quarterProducts(F, pf, s);
+  quarterKeys(F, pf, s);
+  try { quarterShare(F, pf); } catch (e) { console.warn('[firma/anteil]', e.message); }
+  checkMiles(F, pf);
+}
+/** täglich für alle aktiven Firmen (firm.js newDay): Abwerbefristen, Meilensteine */
+export function dayAll(F) {
+  if (!C.on(F)) return;
+  const g = F.g;
+  for (const pf of F.active()) {
+    if (pf.status === 'ipo') continue;
+    ensure(pf, F);
+    for (const k of [...pf.keys]) {
+      if (!k.poach || g.day < k.poach.due) continue;
+      const s = F.stockOf(pf);
+      try { settlePoach(F, pf, s, k); } catch (e) { console.warn('[firma/abwerbung]', e.message); k.poach = null; }
+      F.touch();
+    }
+    if (pf.poachOut && g.day > pf.poachOut.due + 1) pf.poachOut = null;
+    checkMiles(F, pf);
+  }
+}
+/** Firma endet: offene Abwerbungen anderer Firmen um ihre Leute bzw. durch sie lösen */
+export function onClose(F, pf) {
+  for (const q of F.list) for (const k of q.keys ?? []) if (k.poach?.from === pf.id) k.poach = null;
+  for (const k of pf.keys ?? []) if (k.poach) clearPoach(F, k);
+}
+/** Neuaufsetzen der Börse: Handelstage verschieben */
+export function shiftDays(pf, d) {
+  for (const x of [...(pf.products ?? []), ...(pf.prodOld ?? []), ...(pf.keys ?? []), ...(pf.keyLog ?? []), ...(pf.shareHist ?? [])]) if (Number.isFinite(x.day)) x.day += d;
+  for (const x of pf.prodOld ?? []) if (Number.isFinite(x.launched)) x.launched += d;
+  for (const k of pf.keys ?? []) if (k.poach) { k.poach.day += d; k.poach.due += d; }
+  if (pf.poachOut && Number.isFinite(pf.poachOut.due)) pf.poachOut.due += d;
+  for (const m of Object.values(pf.miles ?? {})) if (Number.isFinite(m.day)) m.day += d;
+}
+
+// ====================================================================== Ansichten
+const loyalText = (l) => (l >= 75 ? 'sehr treu' : l >= 55 ? 'zufrieden' : l >= 35 ? 'unruhig' : 'auf dem Sprung');
+function keyEffect(role, str) {
+  if (role === 'technik') return `Projektstufen +${Math.round(R.keyStageBonus(str) * 100)} Prozentpunkte Erfolgschance`;
+  if (role === 'finanzen') return `Gewinnniveau +${pctS(R.keyLevel(role, str))}, Anleihekupon −${String(R.keyCouponCut(str)).replace('.', ',')} Punkte, Absicherungsgebühr −${Math.round((1 - R.keyHedgeK(str)) * 100)} %`;
+  return `Gewinnniveau +${pctS(R.keyLevel(role, str))}, Marke +${R.keyBrandLift(str)}, Absatz +${Math.round(3 * str)} %`;
+}
+function milesView(pf) {
+  return R.MILESTONES.map((m) => ({ id: m.id, label: m.label, text: m.text, pts: m.pts, art: m.art, done: !!pf.miles[m.id], day: pf.miles[m.id]?.day ?? null }));
+}
+function shareView(F, pf) {
+  const x = shareNow(F, pf);
+  const last = pf.shareHist.at(-1);
+  return {
+    now: x.share, rank: x.rank, n: x.n, rev: x.rev, total: x.total,
+    hist: pf.shareHist.map((h) => ({ r: h.r, day: h.day, share: h.share, rank: h.rank })),
+    delta: last ? r6(x.share - last.share) : null,
+    top: x.rows.slice(0, 6).map((r) => ({ name: r.name, symbol: r.symbol, share: r.share, me: r.id === pf.id, player: r.player })),
+  };
+}
+/** vertrauliche Ansicht für die Gründergruppe */
+export function view(F, pf, p) {
+  ensure(pf, F);
+  const g = F.g;
+  const s = F.stockOf(pf);
+  const E = C.qE(s);
+  const founderP = pf.owner === p?.id;
+  const products = pf.products.map((x) => {
+    const age = pf.reports - x.r0;
+    const c = R.prodCurve(age, x.care);
+    return { id: x.id, name: x.name, kind: x.kind, size: x.size, phase: x.phase ?? c.phase, phaseLabel: R.PHASES[x.phase ?? c.phase], w: c.w, age, care: x.care, left: c.left ?? null, cur: x.cur, peak: x.peak, day: x.day, jv: !!x.jv, desc: x.desc ?? null,
+      careCost: Math.round(careCost(pf, s, x)), canCare: (c.phase === 'reife' || c.phase === 'rueckgang') && x.care < R.PROD_CARE.max && x.careR !== pf.reports };
+  });
+  const keys = pf.keys.map((k) => ({ id: k.id, role: k.role, title: R.KEY_ROLES[k.role]?.title ?? k.role, name: k.name, past: k.past, str: k.str, salary: Math.round(k.sal * E), loyal: k.loyal, loyalText: loyalText(k.loyal), fee: k.fee, day: k.day, effect: keyEffect(k.role, k.str), from: k.from ?? null,
+    poach: k.poach ? { fromName: k.poach.fromName, due: k.poach.due, left: k.poach.due - g.day, abl: k.poach.abl, leaveP: r2(R.leaveP(k.loyal)), counter: Math.round(k.sal * R.KEY_POACH.raise * E) } : null }));
+  const free = (role) => !R.keyOf(pf, role);
+  return {
+    E: Math.round(E),
+    products, prodOld: pf.prodOld.slice(0, 6), prodMax: R.PROD_MAX,
+    share: shareView(F, pf),
+    keysOn: keysOn(F), poachOn: F.cfg.firmKeyPoach !== false, keys,
+    cands: keysOn(F) ? cands(pf).map((c) => ({ ...c, title: R.KEY_ROLES[c.role].title, fee: Math.round(R.keyFee(c.str) * E), salary: Math.round(R.keySalary(c.str) * E), effect: keyEffect(c.role, c.str), free: free(c.role) })) : [],
+    poachTargets: keysOn(F) && founderP ? F.active().filter((q) => q !== pf && q.owner !== pf.owner && q.status !== 'ipo' && (q.keys ?? []).length).map((q) => ({ symbol: q.symbol, name: q.name, keys: q.keys.map((k) => ({ role: k.role, title: R.KEY_ROLES[k.role]?.title, name: k.name, str: k.str, busy: !!k.poach, free: free(k.role) })) })) : [],
+    poachOut: pf.poachOut ?? null, poachUsed: pf.poachR === pf.reports, keyLog: pf.keyLog.slice(0, 6),
+    miles: milesView(pf), milePts: R.milePoints(pf.miles),
+  };
+}
+/** öffentliche Angaben (Unternehmensansicht, Firmenporträt, MCP) */
+export function publicView(F, pf) {
+  ensure(pf, F);
+  let share = null;
+  try { const x = shareNow(F, pf); share = { now: x.share, rank: x.rank, n: x.n, hist: pf.shareHist.map((h) => ({ day: h.day, share: h.share })) }; } catch { share = null; }
+  return {
+    products: pf.products.map((x) => ({ name: x.name, phase: R.PHASES[x.phase] ?? x.phase })), prodOld: pf.prodOld.slice(0, 4).map((x) => ({ name: x.name, how: x.how })),
+    share, keys: pf.keys.map((k) => ({ title: R.KEY_ROLES[k.role]?.title ?? k.role, name: k.name, str: k.str })),
+    miles: R.MILESTONES.filter((m) => pf.miles[m.id]).map((m) => ({ id: m.id, label: m.label, art: m.art, pts: m.pts, day: pf.miles[m.id].day })), milePts: R.milePoints(pf.miles),
+  };
+}
+/** Spielleitung: Kennzahlen je Firma */
+export function adminRow(F, pf) {
+  ensure(pf, F);
+  return { products: pf.products.length, keys: pf.keys.length, miles: Object.keys(pf.miles).length, share: pf.shareHist.at(-1)?.share ?? null };
+}
+/** Fehlerkorrektur der Spielleitung: eingestellte Schlüsselpersonen (Antrittsgeld zurück, Wirkung heraus) */
+export function undoItems(pf) {
+  return (pf.keys ?? []).map((k) => ({ kind: 'key', id: k.id, label: `Schlüsselperson ${k.name} (${R.KEY_ROLES[k.role]?.title ?? k.role}, Tag ${k.day})`, amount: k.fee ?? 0 }));
+}
+export function adminUndo(F, pf, kind, id) {
+  ensure(pf, F);
+  const s = F.stockOf(pf);
+  if (!s?.fund) throw new Error('Firma nicht gefunden');
+  if (kind !== 'key') throw new Error('Unbekannte Art');
+  const k = pf.keys.find((y) => y.id === String(id));
+  if (!k) throw new Error('Diese Person ist nicht mehr in der Firma');
+  if (k.poach) clearPoach(F, k);
+  dropKey(F, pf, s, k);
+  if ((k.fee ?? 0) > 0) C.mut(F, pf, s, () => C.book(F, pf, s, k.fee));
+  const what = `Schlüsselperson ${k.name} (${R.KEY_ROLES[k.role]?.title ?? k.role})`;
+  F.logDecision(pf, { kind: 'depth', text: `Spielleitung: ${what} zurückgenommen (Fehlerkorrektur), ${mio(k.fee ?? 0)} erstattet` });
+  F.tell(pf, 'Einstellung zurückgenommen', `Die Spielleitung hat die Einstellung von ${k.name} wegen eines Fehlers zurückgenommen und das Antrittsgeld (${mio(k.fee ?? 0)}) der Firmenkasse erstattet.`);
+  F.touch();
+  return { kind, label: what, refund: Math.round(k.fee ?? 0) };
+}
+export function catalog() { return R.depthCatalog(); }

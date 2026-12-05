@@ -264,6 +264,8 @@ export class Portrait {
     return {
       symbol: sym, day: g.day, generatedAt: g.clock.now(), dated: !g.clock.turbo,
       head, kpi, quarters, years,
+      // Spielerfirma (firmdepth.js): Produkte mit Phase, Marktanteil, Schlüsselpersonen, Meilenstein-Abzeichen
+      firmDepth: s.firm ? safe(() => g.firm.publicInfo(sym)?.depth) ?? null : null,
       price: {
         series: bars.map((b) => [b[0], b[1]]), index: idxHist.filter((p) => p[0] >= firstDay), sector: sectorLine,
         year: hiLo(yearBars), season: hiLo(seasonBars), vola: fin(volaOf(closes.slice(-yearDays - 1), yearDays), 4), volaNow: delisted ? null : fin(safe(() => g.econ.volNow(s)), 4),

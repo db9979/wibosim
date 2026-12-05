@@ -483,6 +483,29 @@ export const TOOLS = [
       return { text, data: v };
     },
   },
+  {
+    name: 'player_firm_depth', title: 'Spielerfirma: Produkte, Marktanteil, Meilensteine',
+    description: 'Öffentliche Tiefe einer Spielerfirma (nur lesen): Produkte mit Phase im Lebenszyklus (Anlauf, Wachstum, Reife, Rückgang), Marktanteil in der Branche mit Verlauf je Quartal und den größten Anbietern, Führungskräfte (Schlüsselpersonen), erreichte Meilensteine mit Ranglistenpunkten sowie laufende und frühere Zukäufe.',
+    inputSchema: obj({ symbol: { ...S.symbol, description: 'Kürzel der Spielerfirma' } }, ['symbol']),
+    annotations: RO,
+    run({ game, p }, a) {
+      const info = game.firm.publicInfo(sym(a.symbol), p ?? null);
+      if (!info) throw new Error(`„${sym(a.symbol)}“ ist keine Spielerfirma`);
+      const d = info.depth;
+      if (!d) return { text: `${info.name}: keine Angaben (Steuerung abgeschaltet oder Zeichnungsfrist).`, data: null };
+      const top = (() => { try { return game.firm.shareRows(game.firm.bySymbol(sym(a.symbol))?.sector).rows.slice(0, 6); } catch { return []; } })();
+      const text = [
+        `${info.name} · Produkte: ${d.products.length ? d.products.map((x) => `${x.name} (${x.phase})`).join(', ') : 'keine'}${d.prodOld.length ? ` · früher: ${d.prodOld.map((x) => `${x.name} (${x.how})`).join(', ')}` : ''}`,
+        d.share ? `Marktanteil: ${num(d.share.now * 100, 2)} %${d.share.rank ? `, Platz ${d.share.rank} von ${d.share.n}` : ''}${d.share.hist.length ? ` · Verlauf: ${d.share.hist.map((h) => `Tag ${h.day} ${num(h.share * 100, 1)} %`).join(', ')}` : ''}` : '',
+        top.length ? `Größte Anbieter der Branche: ${top.map((r) => `${r.name} ${num(r.share * 100, 1)} %${r.player ? ' (Spielerfirma)' : ''}`).join(', ')}` : '',
+        d.keys.length ? `Führung: ${d.keys.map((k) => `${k.name} (${k.title}, Stärke ${k.str})`).join(', ')}` : 'Keine Schlüsselpersonen.',
+        d.miles.length ? `Meilensteine: ${d.miles.map((m) => `${m.label} (Tag ${m.day})`).join(', ')} · ${d.milePts} Ranglistenpunkte` : 'Noch keine Meilensteine.',
+        d.buy?.pending ? `Laufender Zukauf: ${d.buy.pending.name} für ${num(d.buy.pending.total / 1e6, 1)} Mio. € (${d.buy.pending.status})` : '',
+        d.buy?.done?.length ? `Zukäufe: ${d.buy.done.map((x) => `${x.name} (Tag ${x.day}, ${num(x.total / 1e6, 1)} Mio. €)`).join(', ')}` : '',
+      ].filter(Boolean).join('\n');
+      return { text, data: { ...d, sectorTop: top } };
+    },
+  },
   // ---------------------------------------------------------------- Handeln
   {
     name: 'place_order', title: 'Order platzieren', trade: true,

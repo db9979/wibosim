@@ -11,6 +11,7 @@
 //    Ende immer über Firms.end (→ #close: Auszahlung, Rangliste, Meldung).
 //  – Analysten (Börsenzeitung, Rivalen) mit Kursziel; Unternehmer-Rangliste und Ruhmeshalle.
 import * as M from './firmmodel.js';
+import { milePoints } from './firmrules.js';
 import { SECTORS } from './world.js';
 import { RATINGS } from './ratings.js';
 import { clamp, fmt, gauss, r2, rnd, uid } from './util.js';
@@ -538,7 +539,7 @@ export function ranking(F) {
     const s = g.stocks.get(pf.symbol);
     if (!s || s.delisted || !(pf.ipoPrice > 0)) continue;
     const tsr = tsrOf(pf, s);
-    const sc = M.rankScore({ tsr, dividends: pf.dividends ?? 0, notch: s.fund?.cr?.n ?? 9 });
+    const sc = M.rankScore({ tsr, dividends: pf.dividends ?? 0, notch: s.fund?.cr?.n ?? 9, miles: milePoints(pf.miles) });
     rows.push({
       id: pf.id, name: pf.name, symbol: pf.symbol, founder: pf.ownerName, rival: !!g.players.get(pf.owner)?.rival, sector: SECTORS[pf.sector]?.name ?? pf.sector,
       tsr: r4(tsr), dividends: pf.dividends ?? 0, rating: s.fund?.cr ? RATINGS[s.fund.cr.n] : null, score: sc.total, parts: sc, ipoDay: pf.ipoDay ?? null,

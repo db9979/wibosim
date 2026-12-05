@@ -119,8 +119,10 @@ test('Projekte: Kosten über Kasse und Gewinnniveau, Erfolg hebt Niveau und Wach
   const c0 = s.fund.consensus;
   withRandom(0, () => { for (let i = 0; i < 3; i++) toReport(g, pf); });
   assert.ok((pf.launches ?? 0) >= 1, 'Markteinführung');
-  assert.ok(pf.cg > 0, 'Produkte heben das Wachstum');
-  assert.ok(s.fund.g >= pf.gBase + pf.cg - 0.2, 'Wachstum enthält den Produktaufschlag');
+  // Tiefe (firmdepth.js): Markteinführung wird ein Produkt mit Lebenszyklus statt eines Wachstumsaufschlags
+  assert.ok(pf.products.length >= 1, 'Produkt im Portfolio');
+  assert.equal(pf.products[0].phase, 'anlauf');
+  assert.ok(pf.products[0].cur > 0, 'Produkt hebt das Gewinnniveau (Anlauf)');
   // Scheitern: Zufall 0,99 → Stufe misslingt, Projekt fällt weg
   g.firm.project(p, { op: 'start', size: 'mittel' });
   const y = pf.projects.at(-1);

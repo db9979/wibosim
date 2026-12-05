@@ -1432,3 +1432,70 @@ als die meisten Abstände. Krisen könnten etwas stärker auf Marke und Stimmung
 Projekte könnten über mehr als zwei Jahre gemessen werden. Mitspieler als Anleihegläubiger, Aufsichtsrat und
 Fragesteller beim Investorentag simuliert der Lauf nicht; die Abstimmung des Aufsichtsrats ist in `src/firmctl.test.js`
 geprüft.
+
+## 20. Spielerfirmen, Tiefe: Produkte, Marktanteil, Schlüsselpersonen, Meilensteine, Zukäufe (2026-12-05, Basis 0.82.3)
+
+**Ziel:** Mehr Tiefe bei wenigen Minuten je Quartal, ohne neuen Geldautomaten. Alles wirkt verzögert über
+Unternehmenszahlen (`firmops.book`/`level`), nie auf den Kurs; zwischen Mitspielern lässt sich kein Vermögen verschieben.
+
+**Regeln (firmrules.js, Abschnitt 9):**
+
+- **Produkte:** Eine Markteinführung hebt das Gewinnniveau nicht mehr einmalig um `PROJ_GAIN` und das Wachstum um `cg`,
+  sondern startet ein Produkt mit Höchstwirkung `PROD_PEAK` (Standard 5 %, Pharma 11 % des Gewinnniveaus, × Umfang,
+  × `PROD_EV_K` 0,8, × Wettbewerb). Kurve: Anlauf 40/55 %, Wachstum 75/90/100 %, Reife bis Quartal 10 (+4 je Relaunch),
+  danach Rückgang um 15 Punkte je Quartal bis auf 25 % Rest. Relaunch: 0,3 Quartalsgewinne × Umfang, höchstens zweimal.
+  Höchstens 4 Produkte. Der Erwartungswert eines Standardprojekts liegt damit weiter unter seinen sicheren Kosten plus
+  Risiko (Gesamtchance unter 50 %). Alte Spielstände: eingeführte Projekte werden Produkte mit der damaligen Wirkung.
+- **Marktanteil:** Umsatz = Konsens × Aktien × 4 ÷ Marge; Spielerfirmen gewichtet mit Preisstrategie (Masse 1,12,
+  Premium 0,92), Marke (±15 %), Vertrieb und Preiskampf. Reine Anzeige, keine Rückwirkung auf den Gewinn.
+- **Schlüsselpersonen:** Gehalt 0,2 % + 0,3 % × Stärke des Quartalsgewinns (als Abschlag aufs Niveau), Antrittsgeld
+  8 % × Stärke. Wirkung: Technik +2,5 Pp. je Stärke auf jede Projektstufe; Finanzen +0,35 % Niveau je Stärke, Kupon
+  −0,125 Pp., Absicherungsgebühr −15 %; Vertrieb +0,3 % Niveau, Marke +2, Absatzgewicht. Netto über die Laufzeit knapp
+  positiv bis neutral. Abwerben: Ablöse ≤ gezahltes Antrittsgeld und ≤ 6 % × Stärke × kleinerer Quartalsgewinn,
+  Firmenkasse zu Firmenkasse; Wechsel nur gegen 25 % mehr Gehalt; gleicher Anschluss verboten.
+- **Meilensteine:** 11 Stück mit 2–5 Punkten, in der Rangliste zusammen höchstens 25 (Wertsteigerung zählt 100 Punkte je
+  +100 %).
+- **Zukauf:** Aufschlag 0–50 % in Zehnerschritten auf den fairen Wert (Startup) bzw. Kurs (Computerfirma, mindestens 10 %,
+  Preis höchstens 50 % über dem fairen Wert). Freunde/Clan höchstens 10 %. Bonität mindestens BB−, Kaufpreis höchstens
+  `firmBuyMaxPct` (100 %) des eigenen Werts, Nettoschulden danach höchstens `firmBuyMaxLev` (3,5) × EBITDA, Computerfirma bis
+  `firmBuyMaxMcap` (800 Mio. €), ein Kauf je Saison. Nach dem Kauf: Wert der Käuferin = vorher + fairer Wert des Ziels −
+  Kaufpreis, dazu Integrationskosten 0,5 Quartalsgewinne des Ziels und Synergien (gleiche Branche +2 bis +12 %, benachbart
+  −4 bis +8 % des übernommenen Gewinns) über zwei Quartale. Der Aufschlag ist also bezahlter Firmenwert und senkt den
+  eigenen Wert; der Verkäufer erhält ihn in bar, aber nur bis 10 % zwischen Freunden und nie vom selben Anschluss.
+  Kalibrierung: Der Deckel von zunächst 60 % des eigenen Werts verhinderte in der Simulation jeden Kauf, weil frisch
+  notierte Firmen kaum größer sind als Startups; daher 100 %.
+
+**Messung:** `node scripts/firmsim.mjs --years 2 --seeds 4 --per 3 --jobs 2 --strats
+vorsichtig,macher,produktpfleger,personaljaeger,aufkaeufer,ausschuetter,hinundher` (12 Firmen je Strategie, WIBO-10 +39,8 %
+im Mittel über zwei Jahre). Neue Strategien in `firmbot.js`: produktpfleger (wie macher, Relaunch in später Reife oder
+Rückgang, Technikleitung), personaljaeger (wie macher, alle drei Posten, wirbt ab), aufkaeufer (wie macher, ein Zukauf je
+Saison zum günstigsten Ziel). Alle Strategien nehmen Kaufangebote ab 20 % Aufschlag an und halten starke Leute.
+
+| Strategie | Ø | Median | P10 | P90 | Verlust | Produkte | Schlüsselp. | Zukäufe | Meilensteine |
+|---|---|---|---|---|---|---|---|---|---|
+| Vorsichtig | +26,5 % | +13,8 % | −4,2 % | +68,5 % | 25 % | 0,0 | 0,0 | 0 | 3,4 |
+| Macher | +17,2 % | +9,2 % | −28,3 % | +68,1 % | 50 % | 1,8 | 0,0 | 0 | 4,6 |
+| Produktpfleger | +23,1 % | +4,4 % | −26,5 % | +90,8 % | 42 % | 2,3 | 1,0 | 0 | 4,9 |
+| Personaljäger | +2,9 % | −3,9 % | −14,1 % | +25,8 % | 58 % | 2,6 | 3,0 | 0 | 6,1 |
+| Aufkäufer | +12,3 % | +8,6 % | −32,5 % | +64,8 % | 33 % | 1,5 | 0,0 | 0,08 | 3,2 |
+| Startup schüttet aus | +10,9 % | +11,6 % | +6,3 % | +16,8 % | 8 % | – | – | – | 1,7 |
+| Nachschuss + Ausschüttung | +11,8 % | +12,0 % | +8,1 % | +15,3 % | 0 % | – | – | – | 1,9 |
+
+**Ergebnisse:**
+
+- **Keine Tiefen-Strategie schlägt die einfache Führung.** Produktpfleger −4,8, Personaljäger −13,1, Aufkäufer −0,6 Punkte
+  Median gegen Macher; alle liegen unter „vorsichtig“. Mehr Aktivität bringt mehr Streuung (P90 Produktpfleger +91 %),
+  aber keinen sicheren Vorsprung.
+- **Schlüsselpersonen sind kein Geldautomat:** drei Leute kosten Gehalt und Antrittsgeld; die Wirkung (vor allem bessere
+  Projektchancen) holt das in zwei Jahren nicht auf. Personaljäger führen bei den Meilensteinen (volle Mannschaft), was
+  in der Rangliste höchstens 25 Punkte bringt.
+- **Zukäufe sind selten** (1 Kauf in 12 Aufkäufer-Firmen über zwei Jahre): Es braucht ein Startup in derselben oder einer
+  benachbarten Branche, dessen Gründer annimmt, und genug Bonität. Der bezahlte Aufschlag (Ø 344 € je Firma im
+  Spielermaßstab) drückt den Wert der Käuferin, wie vorgesehen.
+- **Relaunches** fielen in zwei Jahren nicht an: Produkte erreichen frühestens nach etwa acht Quartalen die späte Reife.
+- **Verkaufte Startups:** Die Gründer erhalten den Kaufpreis in bar; Missbrauch zwischen Freunden ist auf 10 % Aufschlag
+  begrenzt, vom selben Anschluss blockiert (Befund für die Spielleitung).
+
+**Grenzen:** n = 12 je Strategie, Streuung größer als die Abstände. Abwerben zwischen Mitspielern und der Kauf von
+Computerfirmen (kleinste notierte über 600 Mio. €) kommen in der Simulation kaum vor; beides ist in
+`src/firmdepth.test.js` geprüft. Ein Lauf über vier Jahre würde Relaunch und Rückgang messen.

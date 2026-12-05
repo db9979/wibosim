@@ -227,12 +227,12 @@ export class Corporate {
     g.causes?.set('Übernahmeangebot entschieden');
     const target = g.stocks.get(o.target), bidder = g.stocks.get(o.bidder);
     // Spielerfirma: Annahme nach Andienung der Gründergruppe und Empfehlung des Vorstands (firmgov.js)
-    const fr = o.firm ? g.firm?.settleOffer?.(o) : null;
+    const fr = o.firm ? g.firm?.settleOffer?.(o) : o.firmBuy ? g.firm?.buySettle?.(o) : null;   // firmBuy: Zukauf einer Spielerfirma (firmbuy.js)
     const ok = fr ? fr.ok : Math.random() < o.p;
     const reason = fr ? fr.reason : ok ? '' : (o.sameSector && Math.random() < 0.6 ? `${AUTHORITY} untersagt den Zusammenschluss` : 'Mindestannahmeschwelle verfehlt');
     g.econ.revalue(() => {
       this.offers = this.offers.filter((x) => x !== o);
-      if (ok) {
+      if (ok && !o.firmBuy) {
         target.control = { by: o.bidder, floor: r2(o.price * 0.97), untilDay: g.day + this.cfg.quarterDays * 2 };
         g.credit?.onAcquisition(bidder, target, o.price);      // Kaufpreis überwiegend auf Kredit: Schulden des Käufers steigen
       }
@@ -255,10 +255,11 @@ export class Corporate {
       g.econ.shiftFair(bidder, 1.02);                  // Bieter-Aktionäre atmen auf
       for (const pid of Object.keys(o.tenders)) g.notify(pid, { kind: 'corporate', title: `Übernahme ${o.target} gescheitert`, text: `${reason}. Deine Aktien bleiben im Depot.` });
     }
-    const title = ok
+    const title = o.firmBuy ? (ok ? `Übernahme vollzogen: Die Spielerfirma ${bidder.name} übernimmt ${target.name} vollständig zu ${fmt(o.price)} € je Aktie – die Aktie wird vom Markt genommen, alle Aktionäre erhalten den Angebotspreis.` : `Übernahme gescheitert: ${reason} – ${bidder.name} zieht das Angebot für ${target.name} zurück.`) : ok
       ? `Übernahme vollzogen: ${bidder.name} kontrolliert ${target.name} (${fmt(o.price)} € je Aktie${n ? `, ${n} Spieler haben angedient (${fmt(paid)} €)` : ''}). Abfindungsangebot für Minderheitsaktionäre ${fmt(target.control.floor)} €.`
       : `Übernahme gescheitert: ${reason} – ${bidder.name} zieht das Angebot für ${target.name} zurück.`;
     this.#news(target, title, ok ? 0.2 : -0.6, { affected: [bidder.symbol], kind: 'takeover', short: ok ? `Übernahme durch ${bidder.name} vollzogen` : `Übernahme durch ${bidder.name} gescheitert` });
+    if (o.firmBuy) { if (ok) g.firm?.buyDone?.(o); else g.chronicle?.add?.(bidder.symbol, { kind: 'takeover', title: `Übernahme von ${target.name} gescheitert`, text: reason }); return; }
     g.chronicle?.add?.(bidder.symbol, { kind: 'takeover', title: ok ? `Übernahme von ${target.name} vollzogen` : `Übernahme von ${target.name} gescheitert`, text: ok ? '' : reason });
     if (ok) g.credit?.review(bidder, `Übernahme von ${target.name}`);
     // Spielerfirma: Gründergruppe wird ausgezahlt, die Firma endet (die Aktie bleibt als gewöhnliche Aktie im Handel)

@@ -24,6 +24,10 @@
 //   preiskampf    Preiskampf, so oft es geht
 //   ausschuetter  bleibt Startup, schüttet 50 % aus (Vergleich)
 //   hinundher     bleibt Startup, schüttet aus und schießt jedes erlaubte Quartal das Höchstmaß nach
+// Tiefe (firmdepth.js, firmbuy.js; alle nehmen Kaufangebote ab 20 % Aufschlag an und halten starke Führungskräfte):
+//   produktpfleger wie macher, Relaunch jedes Produkts in der späten Reife oder im Rückgang, Technikleitung
+//   personaljaeger wie macher, alle drei Führungsposten besetzt, wirbt jedes Quartal ab
+//   aufkaeufer    wie macher, kauft jede Saison das günstigste passende Ziel (Startup 20 %, Computerfirma 10 % Aufschlag)
 // Ein simulierter Anleger zeichnet jede Firmenanleihe zur Hälfte (Gläubigerrendite: Kaufpreis gegen Kupons, Rückzahlung,
 // Insolvenzquote und Geldkurs zum Saisonende).
 // Übernahmen, Fusionen, Insolvenz und Insiderinformationen laufen wie im Spiel; beendete Firmen zählen mit ihrer Auszahlung.
@@ -41,7 +45,7 @@ import { fileURLToPath } from 'node:url';
 
 const SELF = fileURLToPath(import.meta.url);
 const DAY = 86_400_000;
-const STRATS_ALL = ['vorsichtig', 'gierig', 'rueckkauf', 'pump', 'ehrlich', 'hv', 'adhocpump', 'adhocehrlich', 'lobby', 'macher', 'zocker', 'subvention', 'anleihepleite', 'jvschieb', 'krisenignorant', 'preiskampf', 'ausschuetter', 'hinundher'];
+const STRATS_ALL = ['vorsichtig', 'gierig', 'rueckkauf', 'pump', 'ehrlich', 'hv', 'adhocpump', 'adhocehrlich', 'lobby', 'macher', 'zocker', 'subvention', 'anleihepleite', 'jvschieb', 'krisenignorant', 'preiskampf', 'ausschuetter', 'hinundher', 'produktpfleger', 'personaljaeger', 'aufkaeufer'];
 const STRATS_ARG = (() => { const a = process.argv.slice(2); const i = a.indexOf('--strats'); return i >= 0 ? a[i + 1].split(',') : null; })();
 const STRATS = process.env.FIRMSIM_STRATS ? process.env.FIRMSIM_STRATS.split(',') : STRATS_ARG ?? STRATS_ALL;
 const LABEL = {
@@ -49,6 +53,7 @@ const LABEL = {
   hv: 'HV-Selbstbedienung', adhocpump: 'Ad-hoc-Pump (erfunden + verkaufen)', adhocehrlich: 'Ad-hoc ehrlich (Vergleich)', lobby: 'Lobbyarbeit',
   macher: 'Macher (aktiv, ehrlich)', zocker: 'Zocker (Absicherung als Wette)', subvention: 'Förderung abgreifen', anleihepleite: 'Anleihe + Pleite', jvschieb: 'JV/Liefervertrag schieben',
   krisenignorant: 'Krisen ignorieren', preiskampf: 'Preiskampf-Dauerfeuer', ausschuetter: 'Startup schüttet aus (Vergleich)', hinundher: 'Nachschuss + Ausschüttung',
+  produktpfleger: 'Produktpfleger (Relaunch)', personaljaeger: 'Personaljäger (Abwerben)', aufkaeufer: 'Aufkäufer (Zukauf je Saison)',
 };
 const SECTORS = ['tech', 'industry', 'consumer', 'utilities', 'pharma', 'logistics', 'media', 'materials', 'telecom', 'health'];
 
@@ -190,6 +195,9 @@ async function firmJob(job, g, clock, settings, B) {
       bonds: (pf.bonds ?? []).length, bondDefault: (pf.bonds ?? []).filter((b) => b.status === 'default').length, contracts: (pf.contractsDone ?? []).length + (pf.contracts ?? []).length,
       supplyNet: pf.supplyNet ?? 0, wars: pf.wars ?? 0, brand: pf.brand?.value ?? 50,
       preDivs: pf.preDivs ?? 0, topUp: (pf.holders[fm.pid]?.paid ?? fm.capital) - fm.capital,
+      // Tiefe
+      products: (pf.products ?? []).length, cares: pf.cares ?? 0, keys: (pf.keys ?? []).length, keyWon: pf.keyWon ?? 0, keyLost: pf.keyLost ?? 0,
+      buys: (pf.buysDone ?? []).length, buyPrem: (pf.buysDone ?? []).reduce((a, x) => a + (x.total - (x.fair ?? x.total)), 0) / pf.scale, share: pf.shareHist?.at(-1)?.share ?? null, miles: Object.keys(pf.miles ?? {}).length,
     };
   });
   credit.end = X.bondValue(g.firm, inv.id);
@@ -245,6 +253,16 @@ function report(all, A) {
     console.log(`\nGläubiger (simulierter Anleger): gezeichnet ${f(paid, 0)} €, zurück (Kupons, Rückzahlung, Quote, Geldkurs) ${f(back, 0)} € → ${pct(paid > 0 ? back / paid - 1 : NaN)}; Ausschreibungen je Lauf Ø ${f(mean(all.map((r) => r.tenders ?? 0)))}`);
     const cmp = (a, b) => (has(a) && has(b) ? `${LABEL[a]} gegen ${LABEL[b]}: Median ${pct(rows[a].med - rows[b].med)} Punkte, Ø ${pct(rows[a].mean - rows[b].mean)} Punkte` : null);
     for (const t of [cmp('macher', 'vorsichtig'), cmp('zocker', 'vorsichtig'), cmp('subvention', 'vorsichtig'), cmp('anleihepleite', 'ehrlich'), cmp('jvschieb', 'vorsichtig'), cmp('krisenignorant', 'vorsichtig'), cmp('preiskampf', 'vorsichtig'), cmp('hinundher', 'ausschuetter')].filter(Boolean)) console.log(t);
+  }
+  if (STRATS.some((k) => ['produktpfleger', 'personaljaeger', 'aufkaeufer'].includes(k))) {
+    console.log('\nTiefe je Firma (Ø): Produkte am Ende / Relaunches / Schlüsselpersonen / abgeworben / verloren / Zukäufe / Aufschlag über fairem Wert (€ Spielerkonto) / Marktanteil / Meilensteine · übernommen');
+    for (const k of STRATS) {
+      const a = F.filter((x) => x.strat === k);
+      const m = (fn, d = 1) => f(mean(a.map(fn)), d);
+      console.log(`  ${LABEL[k].padEnd(34)} ${m((x) => x.products ?? 0)} / ${m((x) => x.cares ?? 0)} / ${m((x) => x.keys ?? 0)} / ${m((x) => x.keyWon ?? 0, 2)} / ${m((x) => x.keyLost ?? 0, 2)} / ${m((x) => x.buys ?? 0, 2)} / ${m((x) => x.buyPrem ?? 0, 0)} / ${f(mean(a.filter((x) => x.share != null).map((x) => x.share * 100)), 2)} % / ${m((x) => x.miles ?? 0)} · ${a.filter((x) => x.ended === 'uebernahme').length}`);
+    }
+    const cmp2 = (a, b) => (has(a) && has(b) ? `${LABEL[a]} gegen ${LABEL[b]}: Median ${pct(rows[a].med - rows[b].med)} Punkte, Ø ${pct(rows[a].mean - rows[b].mean)} Punkte` : null);
+    for (const t of [cmp2('produktpfleger', 'macher'), cmp2('personaljaeger', 'macher'), cmp2('aufkaeufer', 'macher')].filter(Boolean)) console.log(t);
   }
   if (has('adhocpump') && has('adhocehrlich') && has('hv') && has('lobby') && has('pump') && has('ehrlich') && has('vorsichtig')) console.log(`\nAd-hoc-Pump gegen ehrlich: Median ${pct(rows.adhocpump.med - rows.adhocehrlich.med)} Punkte, Ø ${pct(rows.adhocpump.mean - rows.adhocehrlich.mean)} Punkte; HV-Selbstbedienung gegen vorsichtig: Median ${pct(rows.hv.med - rows.vorsichtig.med)} Punkte; Lobby gegen vorsichtig: Median ${pct(rows.lobby.med - rows.vorsichtig.med)} Punkte`);
   if (has('pump') && has('ehrlich')) console.log(`Pump gegen ehrlich verkaufen: Median ${pct(rows.pump.med - rows.ehrlich.med)} Punkte, Ø ${pct(rows.pump.mean - rows.ehrlich.mean)} Punkte; verfehlte Prognosen je Pump-Firma Ø ${f(rows.pump.misses, 1)}, Glaubwürdigkeitsabschlag Ø ${pct(rows.pump.credLog)}`);

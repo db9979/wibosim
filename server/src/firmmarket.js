@@ -11,6 +11,7 @@
 //    Freunden, Clan-Mitgliedern und Konten vom selben Anschluss gar keiner bzw. gar nicht (Börsenaufsicht).
 import * as R from './firmrules.js';
 import * as C from './firmops.js';
+import * as D from './firmdepth.js';
 import { SECTORS } from './world.js';
 import { RATINGS, spreadPp } from './ratings.js';
 import { fixedDirty } from './mktbonds.js';
@@ -209,7 +210,7 @@ export function bond(F, p, o = {}) {
 }
 export function issueBond(F, pf, s, face, term) {
   const g = F.g;
-  const y = (g.assets?.yieldAtT?.(term) ?? 3) + spreadPp(s.fund.cr.n);
+  const y = (g.assets?.yieldAtT?.(term) ?? 3) + spreadPp(s.fund.cr.n) - R.keyCoupon(pf);   // Finanzvorstand: günstigerer Kupon
   const coupon = R.bondCoupon(y, 0);
   const n = pf.bonds.length + 1;
   const b = { id: uid(3), name: `${pf.name.replace(/\s+(AG|SE|Holding AG|Gruppe AG)$/, '')} ${String(coupon).replace('.', ',')} %-Anleihe ${n}`, face, coupon, term, issueDay: g.day, matDay: g.day + Math.round(term * Y(F)), lastCoupon: g.day, holders: {}, status: 'live', rating: RATINGS[s.fund.cr.n] };
@@ -590,15 +591,8 @@ function quarterSupply(F, pf, s) {
     if (c.left <= 0) endSupply(F, pf, c, 'Laufzeit erfüllt');
   }
 }
-/** Marktanteile in der Branche: Spielerfirmen und übrige Anbieter (KI-Firmen an der Börse) */
-export function competition(F, pf) {
-  const g = F.g;
-  const w = (x, brand, price) => x * (1 + 0.3 * (brand - 50) / 50) * (price === 'masse' ? 1.1 : 0.9);
-  const rows = F.active().filter((q) => q.sector === pf.sector && q.status !== 'ipo').map((q) => { C.ensure(q); const qs = F.stockOf(q); return { name: q.name, me: q === pf, w: w(C.qE(qs) * 4, q.brand.value, q.levers?.price), brand: q.brand.value }; });
-  const others = [...g.stocks.values()].filter((x) => x.kind === 'stock' && !x.delisted && !x.firm && x.sector === pf.sector).reduce((a, x) => a + Math.max(0, x.fund?.consensus ?? 0) * x.shares * 4, 0);
-  const tot = rows.reduce((a, r) => a + r.w, 0) + others;
-  return { rows: rows.map((r) => ({ ...r, share: tot > 0 ? r4(r.w / tot) : 0 })), others: tot > 0 ? r4(others / tot) : 0 };
-}
+/** Marktanteile in der Branche: Spielerfirmen und übrige Anbieter (aus den Umsätzen, firmdepth.js) */
+export function competition(F, pf) { return D.competition(F, pf); }
 const r4 = (x) => Math.round(x * 1e4) / 1e4;
 
 // ====================================================================== Aufsichtsrat
@@ -723,7 +717,7 @@ export function view(F, pf, p) {
     tenders: tendersView(F, pf), contracts: pf.contracts, contractsDone: pf.contractsDone ?? [],
     bonds: pf.bonds.map((b) => ({ id: b.id, name: b.name, face: b.face, coupon: b.coupon, term: b.term, matDay: b.matDay, status: b.status, held: bondHeld(b), holders: Object.values(b.holders).map((h) => ({ name: h.name, face: h.face })), ...(b.status === 'live' ? bondPrice(F, pf, b) : {}) })),
     bondMax: Math.max(0, Math.floor((Math.max(0, s?.fund?.bs?.eq ?? 0) / pf.scale) * (F.cfg.firmBondMaxPct ?? 20) / 100) - pf.bonds.filter((b) => b.status === 'live').reduce((a, b) => a + b.face, 0)),
-    bondQuote: pf.status === 'listed' && s?.fund ? Object.fromEntries(R.BOND_TERMS.map((t) => [t, R.bondCoupon((g.assets?.yieldAtT?.(t) ?? 3) + spreadPp(s.fund.cr.n), 0)])) : null,
+    bondQuote: pf.status === 'listed' && s?.fund ? Object.fromEntries(R.BOND_TERMS.map((t) => [t, R.bondCoupon((g.assets?.yieldAtT?.(t) ?? 3) + spreadPp(s.fund.cr.n) - R.keyCoupon(pf), 0)])) : null,
     bondsOn: F.cfg.firmBonds !== false,
     jvIn: pf.jvIn.map((x) => ({ id: x.id, kind: x.kind, fromName: x.fromName, params: x.params, day: x.day })),
     supply: pf.supply, partnersOn: F.cfg.firmPartners !== false,

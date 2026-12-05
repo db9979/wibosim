@@ -27,6 +27,7 @@ export const STAGES = {
   ],
 };
 /** Gewinnniveau nach erfolgreicher Markteinführung (× Umfang) und zusätzliches Wachstum (× Umfang, klingt ab) */
+// PROJ_GAIN/PROJ_G: einmaliger Sprung und abklingendes Wachstum (bis 0.82) – heute nur noch für übernommene alte Produkte
 export const PROJ_GAIN = { std: 0.03, pharma: 0.075 };
 export const PROJ_G = 0.003;
 export const PROJ_G_DECAY = 0.85;           // je Quartal
@@ -62,11 +63,12 @@ export function projectName(sector, rnd = Math.random) {
   return `${a[Math.floor(rnd() * a.length)]}${b[Math.floor(rnd() * b.length)].toLowerCase()}`;
 }
 /** Erfolgschance einer Stufe: Grundwert + Budget + Arbeitgeberimage (+ Beschleunigung) */
-export function stageP(kind, stage, { budget = 'normal', mood = 60, accel = false } = {}) {
+export function stageP(kind, stage, { budget = 'normal', mood = 60, accel = false, bonus = 0 } = {}) {
   const st = STAGES[kind]?.[stage];
   if (!st) return 0;
   const img = mood >= 70 ? 0.04 : mood < 35 ? -0.04 : 0;
-  return clamp(st.p + (PROJ_BUDGET[budget]?.dp ?? 0) + img + (accel ? ACCEL.dp : 0), 0.05, 0.95);
+  // bonus: Technikvorstand (Schlüsselperson, Abschnitt 9 unten)
+  return clamp(st.p + (PROJ_BUDGET[budget]?.dp ?? 0) + img + (accel ? ACCEL.dp : 0) + (Number(bonus) || 0), 0.05, 0.95);
 }
 /** Kosten einer Stufe in Quartalsgewinnen */
 export function stageCost(kind, stage, { size = 'mittel', budget = 'normal', accel = false } = {}) {
@@ -78,8 +80,8 @@ export function stageCost(kind, stage, { size = 'mittel', budget = 'normal', acc
 export function projectEV(kind, { size = 'mittel', budget = 'normal', mood = 60, vq = 60 } = {}) {
   let reach = 1, cost = 0;
   STAGES[kind].forEach((_, i) => { cost += reach * stageCost(kind, i, { size, budget }); reach *= stageP(kind, i, { budget, mood }); });
-  // Ertrag: höheres Gewinnniveau plus das zusätzliche Wachstum, das Quartal für Quartal abklingt (Summe g ÷ (1 − Abklingen))
-  const gain = reach * (PROJ_GAIN[kind] + PROJ_G / (1 - PROJ_G_DECAY)) * (PROJ_SIZE[size]?.k ?? 1) * vq;
+  // Ertrag: das eingeführte Produkt folgt seinem Lebenszyklus (Abschnitt 9) – bewertet mit 80 % der Höchstwirkung
+  const gain = reach * PROD_PEAK[kind] * PROD_EV_K * (PROJ_SIZE[size]?.k ?? 1) * vq;
   return { p: reach, cost, gain, ev: gain - cost };
 }
 
@@ -328,5 +330,116 @@ export function ctlCatalog() {
     sizes: list(PROJ_SIZE), budgets: list(PROJ_BUDGET), wages: list(WAGES), regions: Object.entries(REGIONS).map(([id, v]) => ({ id, label: v.label, cost: v.cost, energy: v.energy, sub: v.sub })),
     hedges: list(HEDGE), subsidies: Object.entries(SUBSIDIES).map(([id, v]) => ({ id, label: v.label, cond: v.cond, quarters: v.quarters })), bids: list(BIDS),
     terms: BOND_TERMS, jvShares: JV_SHARE, supplyPrices: SUPPLY_PRICE, supplyQ: SUPPLY_Q, ads: list(ADS), tones: list(IDAY_TONES),
+  };
+}
+
+// ====================================================================== 9. Tiefe: Produkte, Marktanteil, Schlüsselpersonen, Meilensteine, Firmenkauf
+// (Logik in firmdepth.js und firmbuy.js). Maßeinheit wie oben: Quartalsgewinn E der Firma bzw. relative Änderung des
+// Gewinnniveaus. Alles wirkt über die Unternehmenszahlen, nie direkt auf den Kurs.
+
+/** Produkte: Höchstwirkung aufs Gewinnniveau je Art (× Umfang). Ersetzt den einmaligen Sprung plus abklingendes Wachstum. */
+export const PROD_PEAK = { std: 0.05, pharma: 0.11 };
+export const PROD_EV_K = 0.8;               // mittlere Wirkung über den Lebenszyklus (Anteil an der Höchstwirkung) für den Erwartungswert
+export const PROD_MAX = 4;                   // aktive Produkte je Firma (das schwächste läuft beim fünften aus)
+export const PROD_MATURE = 10;               // Reife endet nach so vielen Quartalen seit der Einführung (ohne Pflege)
+export const PROD_DECLINE = 0.15;            // Rückgang je Quartal (Anteil an der Höchstwirkung)
+export const PROD_RESIDUAL = 0.25;           // bleibt nach dem Auslaufen dauerhaft (Stammkundschaft)
+/** Relaunch/Pflege: Kosten in Quartalsgewinnen (× Umfang), Verlängerung der Reife, höchstens so oft je Produkt */
+export const PROD_CARE = { cost: 0.3, ext: 4, max: 2 };
+export const PHASES = { anlauf: 'Anlauf', wachstum: 'Wachstum', reife: 'Reife', rueckgang: 'Rückgang' };
+/** Lebenszyklus: Phase und Anteil an der Höchstwirkung nach age Quartalen (care = Zahl der Relaunches) */
+export function prodCurve(age, care = 0) {
+  const a = Math.max(0, Math.floor(age));
+  const end = PROD_MATURE + PROD_CARE.ext * Math.max(0, care);
+  if (a <= 1) return { phase: 'anlauf', w: a === 0 ? 0.4 : 0.55, left: null };
+  if (a <= 4) return { phase: 'wachstum', w: [0.75, 0.9, 1][a - 2], left: null };
+  if (a <= end) return { phase: 'reife', w: 1, left: end - a };
+  return { phase: 'rueckgang', w: Math.max(PROD_RESIDUAL, 1 - PROD_DECLINE * (a - end)), left: null };
+}
+/** ausgelaufen: der Rückgang hat den dauerhaften Rest erreicht */
+export function prodOver(age, care = 0) { const c = prodCurve(age, care); return c.phase === 'rueckgang' && c.w <= PROD_RESIDUAL + 1e-9; }
+
+/** Marktanteil: Umsatz (wie in den Quartalszahlen abgeleitet), bei Spielerfirmen gewichtet mit dem Absatz */
+export const SHARE_PRICE = { masse: 1.12, premium: 0.92 };
+export const SHARE_HIST = 16;
+export function salesWeight({ price = null, brand = 50, sales = 0, war = false } = {}) {
+  return (SHARE_PRICE[price] ?? 1) * (1 + 0.15 * (clamp(brand, 0, 100) - 50) / 50) * (1 + 0.03 * sales) * (war ? 1.08 : 1);
+}
+
+/** Schlüsselpersonen (erfundene Namen aus Bausteinen) */
+export const KEY_ROLES = {
+  technik: { label: 'Technik', title: 'Technikvorstand', short: 'Projektstufen gelingen eher' },
+  finanzen: { label: 'Finanzen', title: 'Finanzvorstand', short: 'günstigere Finanzierung: Zinsen, Kupon, Absicherung' },
+  vertrieb: { label: 'Vertrieb', title: 'Vertriebsvorstand', short: 'mehr Absatz und eine stärkere Marke' },
+};
+export const KEY_MAX = 3;
+export const KEY_CANDS = 3;
+/** laufendes Gehalt als Abschlag aufs Gewinnniveau, Antrittsgeld in Quartalsgewinnen */
+export function keySalary(str) { return 0.002 + 0.003 * str; }
+export function keyFee(str) { return 0.08 * str; }
+/** dauerhafte Wirkung aufs Gewinnniveau (ohne Gehalt) */
+export function keyLevel(role, str) { return role === 'vertrieb' ? 0.003 * str : role === 'finanzen' ? 0.0035 * str : 0; }
+export const keyStageBonus = (str) => 0.025 * str;
+export const keyBrandLift = (str) => 2 * str;
+export const keyCouponCut = (str) => 0.125 * str;          // Prozentpunkte weniger Kupon bei neuen Anleihen
+export const keyHedgeK = (str) => 1 - 0.15 * str;           // Faktor auf die Bankgebühr der Absicherung
+/** Abwerbung: Frist für das Gegenangebot (Handelstage), Gehaltsaufschlag, Ablöse höchstens capE × Stärke × E der kleineren Firma */
+export const KEY_POACH = { days: 2, raise: 0.25, capE: 0.06, aiP: 0.06 };
+/** Ziel der Loyalität: Stimmung der Belegschaft, Gehaltserhöhungen (Gegenangebote), Erfolg der Firma */
+export function loyalTarget({ mood = 60, raises = 0, growing = false } = {}) { return clamp(45 + 0.5 * (mood - 55) + 8 * raises + (growing ? 8 : 0), 5, 95); }
+/** Wahrscheinlichkeit, dass eine Person ohne Gegenangebot geht */
+export function leaveP(loyal) { return clamp(0.85 - loyal / 100, 0.1, 0.75); }
+export function keyOf(pf, role) { return (pf?.keys ?? []).find((k) => k.role === role) ?? null; }
+export function keyBonus(pf) { const k = keyOf(pf, 'technik'); return k ? keyStageBonus(k.str) : 0; }
+export function keyBrand(pf) { const k = keyOf(pf, 'vertrieb'); return k ? keyBrandLift(k.str) : 0; }
+export function keySales(pf) { return keyOf(pf, 'vertrieb')?.str ?? 0; }
+export function keyCoupon(pf) { const k = keyOf(pf, 'finanzen'); return k ? keyCouponCut(k.str) : 0; }
+export function keyHedge(pf) { const k = keyOf(pf, 'finanzen'); return k ? keyHedgeK(k.str) : 1; }
+const FIRST = ['Anna', 'Jonas', 'Lea', 'Felix', 'Mira', 'Paul', 'Ida', 'Ben', 'Nora', 'Emil', 'Greta', 'Theo', 'Lina', 'Oskar', 'Frida', 'Moritz', 'Hanna', 'Karl', 'Ella', 'Jakob', 'Wiebke', 'Till'];
+const LAST_A = ['Brem', 'Hall', 'Lind', 'Ost', 'Wend', 'Kalt', 'Rau', 'Sten', 'Grau', 'Hol', 'Mar', 'Fren', 'Tal', 'Wil', 'Dorn', 'Kess', 'Ulm', 'Ried'];
+const LAST_B = ['inger', 'hagen', 'berg', 'dorf', 'eck', 'wald', 'hausen', 'loh', 'stein', 'feld', 'au', 'brink', 'mann', 'rode'];
+const PAST = ['aus dem Mittelstand', 'aus einem Konzern', 'aus der Forschung', 'aus einem Startup', 'aus der Beratung', 'aus dem Ausland zurück', 'aus der Verwaltung'];
+/** erfundener Name aus Bausteinen (keine realen Personen) und Werdegang */
+export function keyName(rnd = Math.random) {
+  const pick = (a) => a[Math.floor(rnd() * a.length) % a.length];
+  return { name: `${pick(FIRST)} ${pick(LAST_A)}${pick(LAST_B)}`, past: pick(PAST) };
+}
+
+/** Meilensteine: Abzeichen im Firmenporträt, Punkte in der Unternehmer-Rangliste (gedeckelt) */
+export const MILESTONES = [
+  { id: 'produkt', label: 'Erstes Produkt', text: 'Das erste eigene Produkt ist am Markt.', pts: 3, art: 'rocket' },
+  { id: 'dividende', label: 'Erste Dividende', text: 'Die Firma hat zum ersten Mal Gewinn ausgeschüttet.', pts: 3, art: 'coins' },
+  { id: 'staat', label: 'Erster Staatsauftrag', text: 'Das Beschaffungsamt Wiborien hat der Firma einen Auftrag erteilt.', pts: 3, art: 'parliament' },
+  { id: 'boerse', label: 'Börsengang', text: 'Die Aktie ist an der Börse Wiborien notiert.', pts: 4, art: 'bell' },
+  { id: 'wert100', label: 'Börsenwert über 100 Mio. €', text: 'Der Börsenwert hat 100 Mio. € überschritten.', pts: 4, art: 'chart' },
+  { id: 'serie4', label: 'Vier Quartale Gewinnsteigerung', text: 'Vier Quartale in Folge mehr Gewinn je Aktie.', pts: 5, art: 'levelup' },
+  { id: 'marke70', label: 'Starke Marke', text: 'Der Markenwert liegt über 70.', pts: 3, art: 'star' },
+  { id: 'krisenfest', label: 'Krisenfest', text: 'Drei Krisen gemeistert, keine Frist verpasst.', pts: 4, art: 'check' },
+  { id: 'portfolio', label: 'Drei Produkte am Markt', text: 'Drei eigene Produkte gleichzeitig im Verkauf.', pts: 3, art: 'sparkles' },
+  { id: 'team', label: 'Volle Führungsmannschaft', text: 'Technik, Finanzen und Vertrieb sind besetzt.', pts: 2, art: 'users' },
+  { id: 'zukauf', label: 'Erster Firmenkauf', text: 'Die Firma hat ein anderes Unternehmen übernommen.', pts: 3, art: 'briefcase' },
+];
+export const MILE_RANK_CAP = 25;
+export function milePoints(miles) { return Math.min(MILE_RANK_CAP, MILESTONES.reduce((a, m) => a + (miles?.[m.id] ? m.pts : 0), 0)); }
+
+/** Firmenkauf: Aufschläge, Grenzen, Integration */
+export const BUY = {
+  prems: [0, 0.1, 0.2, 0.3, 0.4, 0.5],   // Aufschlag auf den fairen Wert (Startup) bzw. den Kurs (Computerfirma)
+  aiMin: 0.1,                            // Computerfirma: mindestens 10 % über dem Kurs
+  friendMax: 0.1,                        // Freunde/Clan: höchstens 10 % (keine Fantasiepreise)
+  days: 3,                               // Frist für die Antwort eines Gründers
+  integK: 0.5,                           // Integrationskosten in Quartalsgewinnen der Zielfirma
+  synSame: [0.02, 0.12], synNear: [-0.04, 0.08],   // Synergien (Anteil am Gewinn der Zielfirma), verteilt auf synQ Quartale
+  synQ: 2,
+};
+/** Annahme durch die Aktionäre einer Computerfirma: höher bei mehr Aufschlag */
+export function buyAcceptP(prem) { return Math.round(clamp(0.35 + prem, 0.3, 0.85) * 100) / 100; }
+
+/** Anzeigeliste für den Client (Tiefe) */
+export function depthCatalog() {
+  return {
+    roles: Object.entries(KEY_ROLES).map(([id, v]) => ({ id, label: v.label, title: v.title, short: v.short })),
+    phases: PHASES, prodMax: PROD_MAX, keyMax: KEY_MAX, prems: BUY.prems, careMax: PROD_CARE.max,
+    milestones: MILESTONES.map((m) => ({ id: m.id, label: m.label, text: m.text, pts: m.pts, art: m.art })), mileCap: MILE_RANK_CAP,
   };
 }
