@@ -7,6 +7,7 @@ import { request, on } from './net.js';
 import { openModal, toast } from './ui.js';
 import { esc, int } from './util.js';
 import { icon } from './icons.js';
+import { dayLbl } from './days.js';
 import { openBook, openHelp, openTerm } from './help.js';
 
 const STALE_MS = 90_000;
@@ -33,6 +34,17 @@ const kiBadge = (by) => (by === 'ki' ? '<span class="ki-badge coach-ki" title="F
 const paras = (t) => String(t ?? '').split(/\n{2,}/).map((x) => `<p>${esc(x)}</p>`).join('');
 
 /** Coach-Daten laden (höchstens alle 90 s automatisch) */
+/** Kopfzeile der Tagesnotiz: Datum mit Wochentag, Handelstag und – bei älterer Notiz – wann sie geschrieben wurde */
+export function noteWhen(note, c) {
+  const day = note?.day ?? c?.day;
+  const d0 = dayLbl(day, { wd: true });
+  const lbl = d0.startsWith('Tag ') ? `Handelstag ${int(day)}` : `${d0} · Handelstag ${int(day)}`;   // ohne Kalenderdatum (Turbo) nur der Handelstag
+  if (!note?.at || note.day === S.market?.day) return lbl;
+  const d = new Date(note.at);
+  const t = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return `${lbl} · <span title="Die Notiz entsteht zum Handelsschluss; spätere Orders sind darin noch nicht enthalten – die Hinweise darunter sind aktuell.">Stand ${esc(t)} Uhr</span>`;
+}
+
 export function loadCoach(force = false) {
   if (!loggedIn() || loading || (!force && S.coach && Date.now() - loadedAt < STALE_MS)) return;
   loading = true;
@@ -54,7 +66,7 @@ export function coachCardHtml() {
   return `<div class="card coach-card"><h2 class="card-h">Börsencoach</h2><div class="body">
     <div class="coach-note${note?.pending ? ' is-pending' : ''}">
       ${robot()}
-      <div class="coach-note-b"><small class="coach-kicker">Tagesnotiz · Handelstag ${int(note?.day ?? c.day)} ${kiBadge(note?.by)}</small>
+      <div class="coach-note-b"><small class="coach-kicker">Tagesnotiz · ${noteWhen(note, c)} ${kiBadge(note?.by)}</small>
         <p>${esc(note?.text ?? '')}</p></div>
     </div>
     <ul class="coach-tips" aria-label="Hinweise des Coaches">${tips.map((t) => {

@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.62.1', date: '2026-12-05', title: 'Coach-Notiz mit Datum', items: [
+    { type: 'fix', text: 'Die Tagesnotiz des Börsencoaches zeigt jetzt Wochentag und Datum (z. B. „Fr 04.12.26 · Handelstag 254“). Stammt sie vom letzten Handelsschluss, steht dabei, wann sie geschrieben wurde – spätere Orders sind darin noch nicht enthalten, die Hinweise darunter sind aktuell.' },
+  ] },
   { version: '0.62.0', date: '2026-12-05', title: 'Feinschliff: Freischaltungen, Hilfe, Profil aufgeräumt', items: [
     { type: 'besser', text: 'Profil & Einstellungen: breiter und in zwei Spalten; selten gebrauchte Bereiche (KI-Agenten, Taby) zum Aufklappen.' },
     { type: 'besser', text: 'Neue Spieler bekommen nur Aufgaben zu Funktionen, die schon freigeschaltet sind.' },
