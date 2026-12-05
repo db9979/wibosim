@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.65.2', date: '2026-12-05', title: 'Neue Bilder auf der Projektseite', items: [
+    { type: 'besser', text: 'Die Projektseite auf GitHub hat eine neue Einleitung und aktuelle Bilder: Handel, Depot, Politik, Firmenporträt, Nachrichten, Mein Tag und die Handy-Ansicht.' },
+  ] },
   { version: '0.65.1', date: '2026-12-05', title: 'Wochenend-Battles mit Leben', items: [
     { type: 'fix', text: 'KI-Rivalen handeln in einem laufenden Battle jetzt auch im Abend- und Wochenendhandel über den Market Maker. Bisher warteten sie auf den fortlaufenden Handel – ein Sonderturnier am Samstag zwischen zwei Rivalen stand deshalb bei ±0,00 %.' },
   ] },

@@ -2,12 +2,30 @@
 
 [![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-support-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/zquu1xu570)
 
-Ein Multiplayer-Browserspiel: alle Spieler handeln an **einer gemeinsamen Börse mit echtem Orderbuch**.
-Kurse entstehen aus Angebot und Nachfrage und werden von **echten Wirtschaftsnachrichten (RSS)**, einer
-**Zentralbank**, **Quartalszahlen** und **Gesetzen, über die die Spieler abstimmen**, bewegt.
-Standardmäßig läuft das Spiel **in Echtzeit zu echten Börsenzeiten**: Man kann es „in Ruhe“ nebenbei spielen.
+**Du hast 100.000 € Startkapital, eine Börse voller Mitspieler – und das Parlament stimmt heute Abend über die Gaspreisbremse ab.**
 
-![Handelsterminal](docs/screenshots/client/desktop-trade.png)
+WiBoSim ist ein Multiplayer-Börsenspiel im Browser. Alle handeln an **einer gemeinsamen Börse mit echtem Orderbuch**:
+Jede Order, die du abschickst, bewegt den Kurs für alle anderen. Dazu kommt eine lebendige Wirtschaft im fiktiven
+Land Wiborien. Die Zentralbank dreht an den Zinsen, Firmen melden Quartalszahlen, Gesetze verändern ganze Branchen,
+und echte Wirtschaftsnachrichten aus dem Netz sorgen für Überraschungen.
+
+Kaufen, leerverkaufen, mit Stopps absichern – oder im Parlament mitstimmen und schauen, was das mit deinen Aktien macht.
+Fordere Freunde zum **Battle** heraus, gründe einen **Clan**, steig in den **Ligen** auf und schnapp dir den
+**Wochenturnier**-Pokal. Wer abends noch Lust hat, handelt mit dem Market Maker im **Abend- und Wochenendhandel**.
+
+Das Spiel läuft **in Echtzeit zu Börsenzeiten**: einmal morgens die Tagesnotiz lesen, mittags eine Order setzen,
+abends sehen, wer vorne liegt. Für Neue gibt es einen Einsteiger-Modus mit Klartext zu jeder Order, eine
+geführte erste Woche und einen Börsencoach. Alle Firmen, Personen und Institutionen sind frei erfunden.
+
+<p align="center">
+  <img src="docs/screenshots/2026-12/handel.jpg" alt="Handel: Kurs, Orderbuch, Order-Ticket mit Klartext" width="100%">
+</p>
+
+| | |
+|:---:|:---:|
+| <img src="docs/screenshots/2026-12/depot.jpg" alt="Depot" width="100%"><br>**Depot** – Positionen, Rendite, Margin auf einen Blick | <img src="docs/screenshots/2026-12/politik.jpg" alt="Politik und Parlament" width="100%"><br>**Politik** – Abstimmungen, Debatte, Markterwartung |
+| <img src="docs/screenshots/2026-12/firmenportraet.jpg" alt="Firmenporträt" width="100%"><br>**Firmenporträt** – Geschichte, Produkte, Kennzahlen, Chancen & Risiken | <img src="docs/screenshots/2026-12/nachrichten.jpg" alt="Nachrichten" width="100%"><br>**Nachrichten** – Meldungen, Jahresrückblick, betroffene Aktien |
+| <img src="docs/screenshots/2026-12/mein-tag.jpg" alt="Mein Tag" width="100%"><br>**Mein Tag** – geführter Einstieg mit Aufgaben und XP | <img src="docs/screenshots/2026-12/iphone-markt.jpg" alt="iPhone: Markt" width="40%"> <img src="docs/screenshots/2026-12/iphone-depot.jpg" alt="iPhone: Depot" width="40%"><br>**Unterwegs** – voll spielbar auf dem Handy |
 
 ## Was das Spiel kann
 
