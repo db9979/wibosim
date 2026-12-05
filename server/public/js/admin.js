@@ -14,6 +14,7 @@ import { initOps, opsHtml, loadOps, opsClick, opsSubmit, opsInput } from './admi
 import { initEvtAdmin, evtAdminCard, loadEvtAdmin } from './adminevt.js';
 import { initLettersAdmin, lettersAdminCard, loadLettersAdmin } from './adminexp.js';
 import { sysWarnHtml, sysBackupHtml, loadSysBackup, sysBackupAction } from './sysbackup.js';
+import { sysAlertsHtml, loadSysAlerts, sysAlertsAction, multiHtml, loadMulti, multiAction } from './syswatch.js';
 
 let sec = 'overview';
 let ov = null;          // Übersicht
@@ -208,11 +209,11 @@ const SET_CATS = [
   ['politics', 'Politik & Wirtschaft', 'scales', ['Politik', 'Wirtschaft & Szenarien', 'Bevölkerung']],
   ['players', 'Spieler & Gemeinschaft', 'users', ['Spieler & Saison', 'Clans & Fonds', 'Turniere']],
   ['rivals', 'Rivalen', 'swords', ['Rivalen']],
-  ['safety', 'Aufsicht & Sicherheit', 'shield', ['Börsenaufsicht', 'Bot-Erkennung', 'KI-Agenten (MCP)']],
+  ['safety', 'Aufsicht & Sicherheit', 'shield', ['Börsenaufsicht', 'Bot-Erkennung', 'KI-Agenten (MCP)', 'Mehrfachkonten']],
   ['news', 'Nachrichten & KI', 'news', ['Nachrichten', 'KI-Auswertung', 'KI-Funktionen']],
   ['energy', 'Energiedaten', 'bolt', ['Energiedaten']],
   ['mail', 'E-Mail', 'mail', ['E-Mail']],
-  ['upkeep', 'Datenpflege', 'archive', ['Datenpflege', 'Sicherung außer Haus']],
+  ['upkeep', 'Datenpflege', 'archive', ['Datenpflege', 'Sicherung außer Haus', 'Ausfall-Meldungen']],
 ];
 let setCat = localStorage.getItem('wibo.admin.setCat') || 'time';
 /** Querverweis als Link-Knopf, z. B. goSet('mail', 'Einstellungen → E-Mail') */
@@ -317,6 +318,8 @@ function groupExtraHtml(g) {
   if (g === 'Energiedaten') return energyStatusHtml();
   if (g === 'Datenpflege') return upkeepHtml();
   if (g === 'Sicherung außer Haus') return sysBackupHtml();
+  if (g === 'Ausfall-Meldungen') return sysAlertsHtml();
+  if (g === 'Mehrfachkonten') return '<p class="small muted" style="margin-top:8px">Auffällige Kontenpaare: <button type="button" class="link-btn" data-goto="bots">Bot-Erkennung &amp; Agenten → Mehrfachkonten</button>.</p>';
   if (g === 'KI-Funktionen') return '<p class="small muted" style="margin-top:8px">Status, Verbindungstest und Admin-Helfer: <button type="button" class="link-btn" data-goto="ki">KI-Leitstand</button>. Ohne Sprachmodell laufen alle Funktionen mit Vorlagen.</p>';
   if (g !== 'E-Mail') return '';
   return `<div class="presets" style="margin-top:10px">Vorlage: ${Object.keys(MAIL_PRESETS).map((k) => `<button type="button" class="btn ghost small" data-a="mailPreset" data-k="${esc(k)}">${esc(k)}</button>`).join(' ')}
@@ -1150,6 +1153,7 @@ async function logHtml() {
     <div class="card"><h2 class="card-h">Testmail</h2><div class="body"><div class="inline-form"><label class="sr" for="testTo2">Empfänger</label><input id="testTo2" type="email" placeholder="Empfänger (leer = eigene Adresse)"><button type="button" class="btn ghost" data-a="testmail2">Senden</button></div>
       <p class="muted small">E-Mail-Versand ist ${ov.mailEnabled ? 'eingerichtet' : 'nicht eingerichtet (SMTP unter Einstellungen)'}.</p></div></div></div>
     <div class="card"><h2 class="card-h">Sicherung außer Haus ${goSet('upkeep', 'Einstellungen')}</h2><div class="body">${sysBackupHtml()}</div></div>
+    <div class="card"><h2 class="card-h">Ausfall-Meldungen ${goSet('upkeep', 'Einstellungen')}</h2><div class="body">${sysAlertsHtml()}</div></div>
     <div class="card"><h2 class="card-h">Datenpflege ${goSet('upkeep', 'Einstellungen')}</h2><div class="body">${upkeepHtml()}</div></div>
     <div class="card"><h2 class="card-h">Audit-Log</h2><div class="body flush scroll-x">
       ${audit.length ? `<table><thead><tr><th>Zeit</th><th>Wer</th><th>Aktion</th><th>Details</th></tr></thead><tbody>${audit.map((a) => `<tr><td>${when(a.ts)}</td><td>${esc(a.actor)}</td><td>${esc(a.action)}</td><td class="small">${esc(fmtDetail(a.detail))}</td></tr>`).join('')}</tbody></table>` : '<p class="muted pad">Leer.</p>'}
@@ -1249,6 +1253,7 @@ function botsHtml() {
   return `${agentKeysHtml()}<div class="card"><h2 class="card-h">Bot-Erkennung <button type="button" class="btn ghost small" data-a="botReload">Aktualisieren</button></h2><div class="body">${head}
     ${bots.list.length ? `<div class="scroll-x"><table><thead><tr><th>Spieler</th><th class="num">Punkte</th><th>Stufe</th><th>Auffälligkeiten</th><th>Aktionen</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">Keine auffälligen Konten.</p>'}
     </div></div>
+    ${multiHtml()}
     <div class="card"><h2 class="card-h">Letzte Meldungen</h2><div class="body">${(bots.log ?? []).map((e) => `<p class="small">${when(e.ts)} – <b>${esc(e.name)}</b> (${int(e.score)} P.): ${esc(e.signals.join(' · '))}</p>`).join('') || '<p class="muted">Keine.</p>'}</div></div>
     <div class="card"><h2 class="card-h">Woran Bots erkannt werden</h2><div class="body small"><ul>${Object.values(bots.signals ?? {}).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
     <p class="muted">Einzelne Signale reichen nicht für einen Verdacht – erst mehrere zusammen. Wer die Menschen-Bestätigung besteht, verliert den Großteil der Punkte.</p></div></div>`;
@@ -1287,13 +1292,13 @@ async function render() {
   const el = $(`#sec-${sec}`);
   if (!ov) return;
   if (sec === 'overview') el.innerHTML = overviewHtml();
-  else if (sec === 'settings') { if (!set) { el.innerHTML = '<p class="muted">Lade …</p>'; loadSettings(); return; } el.innerHTML = settingsHtml(); applySetView(); updateCatCounts(); updatePresetHint(); loadEnergyStatus(); loadUpkeep(); loadSysBackup(); if (set.values.news?.llmUrl) loadLlmModels(true); }
+  else if (sec === 'settings') { if (!set) { el.innerHTML = '<p class="muted">Lade …</p>'; loadSettings(); return; } el.innerHTML = settingsHtml(); applySetView(); updateCatCounts(); updatePresetHint(); loadEnergyStatus(); loadUpkeep(); loadSysBackup(); loadSysAlerts(); if (set.values.news?.llmUrl) loadLlmModels(true); }
   else if (sec === 'players') { const had = document.activeElement?.id === 'pFilter'; el.innerHTML = invitesAdminHtml() + playersHtml(); if (had) { const i = $('#pFilter'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); } if (!inv) loadInvites(); }
   else if (sec === 'control') { el.innerHTML = controlHtml(); loadTours(); loadEvtAdmin(); loadPrehistory(); loadMarks(); }
   else if (sec === 'moderation') el.innerHTML = moderationHtml();
-  else if (sec === 'log') { el.innerHTML = await logHtml(); loadUpkeep(); loadSysBackup(); }
+  else if (sec === 'log') { el.innerHTML = await logHtml(); loadUpkeep(); loadSysBackup(); loadSysAlerts(); }
   else if (sec === 'bugs') { el.innerHTML = bugsHtml(); loadBugs(); }
-  else if (sec === 'bots') { el.innerHTML = botsHtml(); loadBots(); }
+  else if (sec === 'bots') { el.innerHTML = botsHtml(); loadBots(); loadMulti(); }
   else if (sec === 'ki') { el.innerHTML = opsHtml(); loadOps(); }
 }
 
@@ -1346,6 +1351,8 @@ document.addEventListener('click', async (e) => {
   else if (act === 'upkeepRun') upkeepRun();
   else if (act === 'upkeepStatus') loadUpkeep();
   else if (act.startsWith('sysBk')) sysBackupAction(act);
+  else if (act.startsWith('sysAl')) sysAlertsAction(act);
+  else if (act.startsWith('guard')) multiAction(act, a);
   else if (act === 'testmail2') sendTestMail($('#testTo2'));
   else if (act === 'tourStart' || act === 'tourCancel') tourAction(act, a);
   else if (act === 'markPick') markPick(a.dataset.sym);

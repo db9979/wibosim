@@ -380,6 +380,7 @@ export class Game {
     p.ips = [h, ...(p.ips ?? []).filter((x) => x !== h)].slice(0, 5);
     p.lastSeen = Date.now();
     this.markDirty(p);
+    this.multi?.noteIp(p, ip);   // Mehrfachkonten (multiacct.js): Hash mit eigenem, dauerhaftem Salz
   }
 
   sharedIp(a, b) {

@@ -4125,3 +4125,35 @@ ul.pop-evs { list-style: none; padding-left: 0; }
   .ps-rows > div, .pr-klar .klar-rows > div { grid-template-columns: 6.8em minmax(0, 1fr); }
   .al-mode button { flex: 1 1 auto; font-size: 13px; padding-left: 6px; padding-right: 6px; }
 }
+
+/* ---------- Team Wache: Wiederherstellungsprobe, Ausfall-Meldungen, Mehrfachkonten (Admin) */
+.sys-probe { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.sys-probe-h { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 14px; margin: 0 0 8px; }
+.sys-probe-kpis { margin-top: 6px; }
+.sys-probe-kpis small { overflow-wrap: anywhere; }
+.sys-al .admin-actions { margin-top: 0; }
+.sys-al-ok { display: flex; align-items: center; gap: 6px; color: var(--up); font-weight: 600; margin: 8px 0; }
+.sys-al-active { list-style: none; margin: 8px 0; padding: 8px 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--down) 45%, var(--line)); background: color-mix(in srgb, var(--down) 8%, var(--panel)); }
+.sys-al-active li { margin: 4px 0; font-size: 13px; overflow-wrap: anywhere; }
+.sys-al-more summary { cursor: pointer; font-size: 13px; margin: 6px 0; }
+.sys-al-log li { padding: 6px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.sys-al-log li:last-child { border-bottom: 0; }
+.mu-title { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+#multiAdmin .mu-list { display: grid; gap: 10px; margin: 10px 0; padding: 0; list-style: none; }
+.mu-pair { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--panel2); }
+.mu-pair.is-okay { opacity: .72; }
+.mu-top { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.mu-names { flex: 1 1 12em; min-width: 0; overflow-wrap: anywhere; }
+.mu-score { flex: 0 0 auto; display: inline-grid; place-items: center; min-width: 2.6em; height: 2.6em; border-radius: 50%; font-weight: 700; font-variant-numeric: tabular-nums;
+  border: 2px solid var(--muted); color: var(--muted); }
+.mu-score.mid { border-color: var(--gold); color: var(--gold); background: color-mix(in srgb, var(--gold) 10%, transparent); }
+.mu-score.hi { border-color: var(--down); color: var(--down); background: color-mix(in srgb, var(--down) 12%, transparent); }
+.mu-sig { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 3px; }
+.mu-sig li { overflow-wrap: anywhere; }
+.mu-pts { display: inline-block; min-width: 2.6em; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent); }
+.mu-pair .row-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.mu-how summary { cursor: pointer; }
+@media (max-width: 600px) {
+  .mu-pair { padding: 10px; }
+  .mu-pair .row-actions .btn { flex: 1 1 auto; }
+}

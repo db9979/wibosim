@@ -72,7 +72,7 @@ export class BackupSync {
     return { last: null, lastOk: null, history: [], sizes: [], ...(st ?? {}) };
   }
   #save() { try { this.store.metaPut?.(META_KEY, this.state); } catch (e) { console.warn('[sicherung-extern]', e.message); } }
-  reload() { this.state = this.#load(); }
+  reload() { this.state = this.#load(); this.probe?.reload(); }
 
   get target() { try { return validTarget(this.cfg().sysBackupDir); } catch { return null; } }
 
@@ -244,6 +244,8 @@ export class BackupSync {
         out.push({ level: 'warn', text: ok ? `Letzte erfolgreiche Kopie außer Haus ist älter als ${c.sysBackupMaxAgeH} Std.` : 'Noch keine Kopie außer Haus' });
       }
     }
+    // Wiederherstellungsprobe (restoreprobe.js, Team Wache) hängt sich hier an
+    if (this.probe) out.push(...this.probe.warnings(now));
     return out;
   }
 
@@ -258,6 +260,7 @@ export class BackupSync {
       disk: { data: diskSpace(this.dataDir), target: dir ? diskSpace(dir) : null, sameDisk: dir ? this.sameDisk(dir) : null },
       db: { size: this.dbSize(), growthPerDay: growthPerDay(this.state.sizes) },
       warnings: this.warnings(),
+      probe: this.probe?.view() ?? null,
     };
   }
 }

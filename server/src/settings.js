@@ -280,6 +280,11 @@ const GAME_SCHEMA = {
   expAwayLlm:         [true, { group: 'KI-Funktionen', label: '„Während du weg warst“: Einleitungssatz vom Sprachmodell formulieren lassen (sonst Vorlage)' }],
   expLettersLlm:      [true, { group: 'KI-Funktionen', label: 'Leserbriefe: Vorauswahl für die Spielleitung vom Sprachmodell vorschlagen lassen (sonst Regeln)' }],
   expLlmPerHour:      [20, { group: 'KI-Funktionen', label: 'Erlebnis (Rückkehr, Leserbriefe): höchstens so viele Anfragen je Zweck', unit: 'je Std.', min: 0, max: 500 }],
+  // Team Wache (multiacct.js): Hinweise auf Mehrfachkonten – nie automatische Sperre
+  guardMulti:         [process.env.MULTI_DETECT !== 'off', { group: 'Mehrfachkonten', label: 'Hinweise auf Mehrfachkonten sammeln (Geräte-/Anschluss-Kennung nur als Hash, Werte-Verschiebung, Battle-Absprachen, gekoppelte Anmeldungen)' }],
+  guardMinScore:      [30, { group: 'Mehrfachkonten', label: 'Kontenpaare im Admin zeigen ab', unit: 'Punkte', min: 5, max: 100 }],
+  guardKeepDays:      [30, { group: 'Mehrfachkonten', label: 'Kennungen und Zeitpunkte aufbewahren (danach gelöscht)', unit: 'Tage', min: 1, max: 180 }],
+  guardLoginGapMin:   [3, { group: 'Mehrfachkonten', label: 'Anmeldungen gelten als gekoppelt, wenn sie so dicht beieinander liegen', unit: 'min', min: 1, max: 60 }],
 };
 
 const NEWS_SCHEMA = {
@@ -348,6 +353,17 @@ const UPKEEP_SCHEMA = {
   sysWarnFreeMb:      [1024, { group: 'Sicherung außer Haus', label: 'Warnen, wenn auf SD-Karte oder Ziel weniger frei ist als', unit: 'MB', min: 0, max: 1_000_000 }],
   sysWarnFreePct:     [10, { group: 'Sicherung außer Haus', label: 'Warnen, wenn auf SD-Karte oder Ziel weniger frei ist als (Anteil)', unit: '%', min: 0, max: 90 }],
   sysWarnGrowthMb:    [20, { group: 'Sicherung außer Haus', label: 'Warnen, wenn die Datenbank im Schnitt der letzten 7 Tage stärker wächst als (0 = nie)', unit: 'MB/Tag', min: 0, max: 10_000 }],
+  // Team Wache (restoreprobe.js, sysalerts.js): Wiederherstellungsprobe und Ausfall-Meldungen an die Spielleitung
+  sysProbeEnabled:    [process.env.RESTORE_PROBE !== 'off', { group: 'Sicherung außer Haus', label: 'Wiederherstellungsprobe: neueste Sicherung regelmäßig probeweise öffnen und prüfen (nur bei geschlossener Börse, im Hintergrund)' }],
+  sysProbeEveryDays:  [7, { group: 'Sicherung außer Haus', label: 'Wiederherstellungsprobe alle', unit: 'Tage', min: 1, max: 90 }],
+  sysAlertEnabled:    [true, { group: 'Ausfall-Meldungen', label: 'Störungen an die Spielleitung melden (Sicherung, Wiederherstellungsprobe, Speicher, Sprachmodell, Spieltakt)' }],
+  sysAlertMail:       [true, { group: 'Ausfall-Meldungen', label: 'Per E-Mail (an die Adresse für Fehlerberichte bzw. alle Admins mit E-Mail-Adresse)' }],
+  sysAlertTaby:       [true, { group: 'Ausfall-Meldungen', label: 'Als Taby-Erinnerung bei Admins, die Taby verbunden haben (kommt an, solange das Spiel im Browser offen ist)' }],
+  sysAlertRepeatH:    [6, { group: 'Ausfall-Meldungen', label: 'Dieselbe Meldung höchstens alle', unit: 'Std.', min: 1, max: 168 }],
+  sysAlertRecovery:   [true, { group: 'Ausfall-Meldungen', label: 'Entwarnung schicken, wenn es wieder läuft' }],
+  sysAlertLlmMin:     [30, { group: 'Ausfall-Meldungen', label: 'Melden, wenn das Sprachmodell länger nicht erreichbar ist als (0 = nie)', unit: 'min', min: 0, max: 1440 }],
+  sysAlertTickErrors: [5, { group: 'Ausfall-Meldungen', label: 'Melden ab so vielen Fehlern im Spieltakt in 10 Minuten (0 = nie)', unit: 'Fehler', min: 0, max: 1000 }],
+  sysAlertTickMs:     [2500, { group: 'Ausfall-Meldungen', label: 'Melden, wenn ein Spieltakt im Schnitt länger dauert als (0 = nie; ohne Takt seit dem Zehnfachen, mindestens 1 min: ebenfalls)', unit: 'ms', min: 0, max: 60_000 }],
 };
 
 export const SCHEMA = { game: GAME_SCHEMA, news: NEWS_SCHEMA, smtp: SMTP_SCHEMA, energy: ENERGY_SCHEMA, upkeep: UPKEEP_SCHEMA };

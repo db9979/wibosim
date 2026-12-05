@@ -27,9 +27,45 @@ jobs:
       - run: npm ci
       - run: npm test
 
+  smoke:
+    # Browser-Smoketest (scripts/smoke.mjs): eigener Job, läuft parallel zu „test“ und bremst ihn nicht.
+    # Playwright ist kein Teil der Abhängigkeiten – hier nur für diesen Lauf installiert, Chromium wird zwischengespeichert.
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    defaults:
+      run:
+        working-directory: server
+    env:
+      PLAYWRIGHT_VERSION: 1.63.0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+      - run: npm install --no-save --no-audit --no-fund playwright@${{ env.PLAYWRIGHT_VERSION }}
+      - id: pwcache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ env.PLAYWRIGHT_VERSION }}-chromium-shell
+      - if: steps.pwcache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps --only-shell chromium
+      - if: steps.pwcache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+      - run: node scripts/smoke.mjs --shots smoke-shots
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-screenshots
+          path: server/smoke-shots
+          retention-days: 7
+
   image:
-    # Multi-Arch-Image (amd64 + arm64 für den Raspberry Pi) nach ghcr.io – nur nach erfolgreichen Tests auf main/Tags
-    needs: test
+    # Multi-Arch-Image (amd64 + arm64 für den Raspberry Pi) nach ghcr.io – nur nach erfolgreichen Tests und Smoketest auf main/Tags
+    needs: [test, smoke]
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:

@@ -35,10 +35,27 @@ export function initHuman() {
   on('humanCheck', (m) => { if (m.nonce) showHumanCheck(m.nonce); });
 }
 
+/**
+ * Zufällige Geräte-Kennung dieses Browsers (nur für Hinweise auf Mehrfachkonten; der Server speichert nur einen Hash).
+ * Kein Fingerabdruck: wer den Speicher des Browsers leert, bekommt eine neue.
+ */
+function deviceId() {
+  try {
+    let d = localStorage.getItem('wibo.dev');
+    if (!d || !/^[A-Za-z0-9_-]{8,64}$/.test(d)) {
+      const b = new Uint8Array(12);
+      crypto.getRandomValues(b);
+      d = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+      localStorage.setItem('wibo.dev', d);
+    }
+    return d;
+  } catch { return undefined; }
+}
+
 /** Nach der Anmeldung: Client meldet sich, ggf. steht schon eine Bestätigung aus */
 export async function announceClient(authReply) {
   try {
-    const r = await request('clientEnv', { wd: navigator.webdriver === true });
+    const r = await request('clientEnv', { wd: navigator.webdriver === true, dev: deviceId() });
     showHumanCheck(authReply?.humanCheck || r?.check);
   } catch { /* egal */ }
 }

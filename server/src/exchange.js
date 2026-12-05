@@ -621,6 +621,8 @@ export class Exchange {
         buyerFund: buyer.kind === 'fund', sellerFund: seller.kind === 'fund',
       }));
     }
+    // Mehrfachkonten (multiacct.js): Werte-Verschiebung zwischen zwei Spielern über das Orderbuch
+    if (buyer && seller) g.multi?.noteTrade({ buyerOwner: g.ownerOf(buyer), sellerOwner: g.ownerOf(seller), price: t.price, qty: t.qty, mid: t.auction ? t.price : (s.midBefore ?? s.last) });
   }
 
   #candle(s, px, qty, ts) {

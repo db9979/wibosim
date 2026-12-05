@@ -15,7 +15,7 @@ RUN rm -f src/*.test.js && mkdir -p /data && chown node:node /data
 USER node
 EXPOSE 8086
 VOLUME ["/data"]
-HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 CMD wget -qO- http://127.0.0.1:8086/api/health || exit 1
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 CMD wget -qO- http://127.0.0.1:8086/healthz || exit 1
 # Node beendet sich bei SIGTERM sauber (Spielstand wird geschrieben); genügend Zeit lassen
 STOPSIGNAL SIGTERM
 CMD ["node", "--disable-warning=ExperimentalWarning", "src/index.js"]

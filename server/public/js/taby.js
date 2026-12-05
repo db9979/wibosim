@@ -153,6 +153,8 @@ function wire() {
   on('derivKO', () => { if (active('anim')) run(() => play('ko')); });
   on('alert', (m) => { if (active('alerts') && m.ch?.taby !== false) { const r = alertReminder(m); r.id += `:${day()}`; run(() => remind(r)); } });
   on('marginWarning', (m) => { if (active('alerts')) run(() => remind(marginReminder(m, day()))); });
+  // Ausfall-Meldungen an die Spielleitung (nur Admins bekommen sie; Server: src/sysalerts.js)
+  on('sysAlert', (m) => { if (active('alerts') && m.id) run(() => remind({ id: `sys:${m.id}`, title: String(m.title ?? 'WiBoSim: Betrieb').slice(0, 120), text: String(m.text ?? '').slice(0, 400) })); });
   on('marginCall', (m) => { if (active('alerts')) run(() => remind(marginReminder(m, day(), true))); });
   on('phase', (m) => {
     const ph = m.phase?.phase;

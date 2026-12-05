@@ -1,4 +1,4 @@
-# Betrieb: Sicherung außer Haus, Speicherwarnungen, Lasttest
+# Betrieb: Sicherung außer Haus, Speicherwarnungen, Wiederherstellungsprobe, Ausfall-Meldungen, Mehrfachkonten, Smoketest, Lasttest
 
 ## Sicherung außer Haus (NAS oder USB-Stick)
 
@@ -88,6 +88,120 @@ Sobald das NAS wieder da ist (Automount), wird die fehlende Kopie spätestens ei
 **Wiederherstellen von einer Kopie:** Die Datei in `/data/backups` des Containers legen, zum Beispiel mit
 `docker cp wibosim-2026-12-03.db wibosim:/data/backups/`. Danach im Admin-Menü unter **Protokoll → Sicherungen**
 „Wiederherstellen …“ wählen oder `./scripts/rollback.sh --restore wibosim-2026-12-03.db` ausführen.
+
+## Wiederherstellungsprobe
+
+Eine Sicherung ist erst etwas wert, wenn sie sich zurückspielen lässt. Deshalb prüft der Server regelmäßig, ob die
+neueste Sicherung wirklich lesbar ist (`server/src/restoreprobe.js`):
+
+1. Die neueste **Kopie außer Haus** (sonst die neueste lokale Sicherung) wird in einen temporären Ordner im
+   Datenverzeichnis kopiert (`/data/.probe-…`, nicht `/tmp`: das liegt auf dem Pi oft im Arbeitsspeicher).
+2. Die Prüfsumme wird verglichen: Kopie außer Haus gegen ihre `.sha256`-Datei, lokale Sicherung gegen die Quelle.
+3. Die Kopie wird mit `node:sqlite` geöffnet, `PRAGMA integrity_check` muss `ok` liefern.
+4. Kerntabellen werden gezählt (Spieler, Depots, Orders, Journal, Tagesbalken, Audit-Log, Spielzustand) und der
+   Spielstand wird probeweise geladen, genau wie beim Serverstart, aber ohne ihn zu übernehmen. Geprüft wird, ob der
+   Spielzustand mit Handelstag vorhanden ist, jeder Spieler Kennung und Namen hat und alle Depots zu Spielern gehören.
+5. Der temporäre Ordner wird gelöscht.
+
+Die Probe läuft nur bei **geschlossener Börse** und nur, wenn gerade keine Sicherung, Datenpflege oder Kopie läuft.
+Die Datenbankprüfung läuft in einem eigenen Worker-Thread mit niedriger Priorität, damit der Spieltakt nicht wartet. Die
+laufende Datenbank wird nie geöffnet.
+
+Einstellungen unter **Einstellungen → Datenpflege → Sicherung außer Haus**: Probe an/aus (Standard an, abschaltbar
+auch mit `RESTORE_PROBE=off`) und Abstand (Standard 7 Tage). Nach einem Fehlschlag wird am nächsten Tag erneut
+geprüft. Ergebnis, Zeit und Kennzahlen stehen in der Karte **Protokoll → Sicherung außer Haus**, dort gibt es auch den
+Knopf **„Jetzt prüfen“**. Jede Probe steht im Audit-Log (`restoreProbe`). Schlägt sie fehl, erscheint eine Warnung in der
+Übersicht und es geht eine Ausfall-Meldung raus (siehe unten).
+
+## Ausfall-Meldungen an die Spielleitung
+
+Der Server prüft jede Minute, ob im Betrieb etwas klemmt (`server/src/sysalerts.js`), und meldet es:
+
+| Was | Wann |
+|---|---|
+| Sicherung außer Haus | letzte Kopie fehlgeschlagen oder Zielordner nicht bereit (NAS nicht eingehängt …) |
+| Wiederherstellungsprobe | letzte Probe fehlgeschlagen |
+| Speicherplatz | gleiche Schwellen wie die Speicherwarnungen (SD-Karte und Ziel), zwei Prüfungen in Folge |
+| Sprachmodell | länger als X Minuten nicht erreichbar (Sicherung im KI-Leitstand offen bzw. Fehlschläge in Folge), Standard 30 min |
+| Fehler im Spieltakt | mindestens N Fehler in 10 Minuten (Standard 5) |
+| Spieltakt | Takt dauert im Schnitt länger als die Schwelle (Standard 2500 ms) oder es kommt gar kein Takt mehr |
+
+Wege: **Posteingang** aller Admins (immer), **E-Mail** über den vorhandenen Mailversand (an die Adresse für
+Fehlerberichte, sonst an alle Admins mit E-Mail-Adresse) und **Taby**: Die Meldung geht an die Browser der
+angemeldeten Admins; wer dort Taby verbunden hat, bekommt eine Taby-Erinnerung. Der Server selbst kennt keine
+Taby-Zugangsdaten, und es wird nichts davon gespeichert oder protokolliert.
+
+Entprellung: Dieselbe Meldung kommt höchstens alle N Stunden erneut (Standard 6), solange die Störung anhält. Läuft es
+wieder, kommt eine **Entwarnung**, aber nur, wenn vorher gemeldet wurde. Alles einstellbar unter **Einstellungen →
+Datenpflege → Ausfall-Meldungen**. Die Karte **Protokoll → Ausfall-Meldungen** zeigt aktuelle Störungen, die letzten
+Meldungen mit Ergebnis je Weg und hat den Knopf **„Testmeldung senden“** (Audit-Log: `sysAlertTest`).
+
+### Wenn der ganze Server ausfällt
+
+Ein abgestürzter oder hängender Server kann sich nicht selbst melden. Dafür gibt es den Endpunkt **`/healthz`**: Er
+antwortet ohne Anmeldung mit `200 ok`, solange der Spieltakt läuft, und mit `503`, wenn er steht. Ausführlichere Werte
+liefert weiterhin `/api/health` (JSON).
+
+1. **Docker-Healthcheck** (ist in `docker-compose.yml` und im Image eingetragen): `docker ps` zeigt `healthy` bzw.
+   `unhealthy`. `restart: unless-stopped` startet den Container neu, wenn der Prozess endet.
+2. **Externer Wächter per Cron** auf dem Pi selbst (fängt Hänger ab) oder besser auf einem zweiten Gerät, etwa dem NAS
+   (fängt auch einen ausgefallenen Pi ab). Ein Einzeiler für `crontab -e`, der alle 5 Minuten prüft und bei Ausfall eine
+   Nachricht über einen Push-Dienst wie ntfy schickt (Thema frei wählen, z. B. selbst gehostet):
+
+   ```
+   */5 * * * * curl -fsS -m 10 http://192.168.178.21:8086/healthz >/dev/null || curl -fsS -m 10 -d "WiBoSim antwortet nicht" https://ntfy.sh/mein-geheimes-wibosim-thema >/dev/null
+   ```
+
+   Ohne Push-Dienst geht auch eine Mail über das Mailprogramm des NAS, oder auf dem Pi ein Neustart bei Hänger:
+
+   ```
+   */5 * * * * curl -fsS -m 10 http://127.0.0.1:8086/healthz >/dev/null || docker restart wibosim
+   ```
+
+   Damit das nicht direkt nach einem Update zuschlägt, prüft der Docker-Healthcheck erst nach 60 Sekunden Anlaufzeit;
+   beim Cron reicht der Abstand von 5 Minuten.
+
+## Mehrfachkonten
+
+Unter **Bot-Erkennung & Agenten → Mehrfachkonten** stehen Kontenpaare, die auffällig zusammenhängen
+(`server/src/multiacct.js`). Es wird **nie automatisch gesperrt**. Je Paar gibt es einen Punktwert (bis 100) mit
+Begründung:
+
+| Signal | Punkte (höchstens) |
+|---|---|
+| gleiche Geräte-Kennung (zufällige Kennung im Browser) | 50 |
+| gleicher Anschluss (IP), mehrere gemeinsame Anschlüsse zählen mehr | 40 |
+| Werte-Verschiebung: gegenseitige Orders abseits des Mittelkurses, netto ab 1.000 € in eine Richtung | 45 |
+| auffällig häufiger Handel miteinander (ab 6 Geschäften an mehreren Tagen) | 10 |
+| Einzahlungen in den Clan-Fonds des anderen (ab 5.000 €), Verluste beim Auszahlen | 30 |
+| Battle-Absprachen: mindestens 3 Battles, fast immer derselbe Sieger; mehrfach abgebrochen | 35 |
+| zeitlich gekoppelte Anmeldungen (beide innerhalb weniger Minuten, in mindestens 3 verschiedenen Stunden) | 25 |
+
+Sind an einem Anschluss mehr als acht Konten (Schule, Firma, Mobilfunk), zählt er nicht. Der Admin markiert ein Paar als
+„gesehen“ oder „okay“ (z. B. Geschwister); ein „okay“-Paar erscheint erst wieder, wenn sein Punktwert um 20 steigt.
+Markierungen stehen im Audit-Log (`multiMark`).
+
+**Datenschutz:** Gespeichert werden nur Hashes der Kennungen (mit einem geheimen, zufälligen Salz je Installation) und
+Zeitpunkte, höchstens 60 je Konto und höchstens so lange wie eingestellt (Standard 30 Tage, dann gelöscht). Keine
+IP-Adressen, keine Browser-Kennungen im Klartext. Rivalen sind ausgenommen. Einstellungen unter **Einstellungen →
+Aufsicht & Sicherheit → Mehrfachkonten** (abschaltbar, auch mit `MULTI_DETECT=off`).
+
+## Browser-Smoketest
+
+`server/scripts/smoke.mjs` startet einen eigenen Server mit frischen Testdaten im Turbo-Modus (freier Port, temporärer
+Datenordner), registriert einen Spieler, öffnet alle Hauptansichten auf Desktop (1440 px) und iPhone-Größe, gibt eine
+Order über das Orderticket auf und öffnet die Admin-Hauptseiten. Jeder Seitenfehler und jede Fehlermeldung in der
+Browser-Konsole lässt ihn scheitern.
+
+```bash
+cd server
+node scripts/smoke.mjs                      # beide Größen
+node scripts/smoke.mjs --only phone --shots /tmp/smoke   # nur iPhone, mit Bildschirmfotos
+```
+
+Braucht Playwright mit Chromium (`npm i --no-save playwright && npx playwright install chromium`). In der CI läuft er
+als eigener Job `smoke` parallel zu den Unit-Tests (Chromium wird zwischengespeichert); das Image wird nur gebaut, wenn
+beide grün sind. Bei einem Fehlschlag liegen die Bildschirmfotos als Artefakt `smoke-screenshots` am Lauf.
 
 ## Lasttest
 

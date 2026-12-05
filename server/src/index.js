@@ -36,6 +36,7 @@ import { McpServer } from './mcp.js';
 import { EnergyFeed } from './energydata.js';
 import { Upkeep } from './upkeep.js';
 import { BackupSync } from './backupsync.js';
+import { mountWatch } from './syswatch.js';
 import { tokenHash } from './auth.js';
 import { OpsDesk, collectFacts } from './opsdesk.js';
 import { styleView, KI_STYLE_FUNCS } from './kistyle.js';
@@ -99,6 +100,7 @@ function shutdown(code) {
   // Spieler vorwarnen: der Client zeigt „Server startet neu“ und verbindet sich danach selbst wieder (bei neuer Version: neu laden)
   try { game.broadcast({ type: 'restart', reason: code === 0 ? 'update' : 'error' }); } catch { /* egal */ }
   try { ops.saveNow(); } catch { /* Leitstand noch nicht angelegt */ }
+  try { watch.flush(); } catch { /* Wache noch nicht angelegt */ }
   try { keys.flush(); game.flush(true); store.close(); console.log('[state] gespeichert, beende.'); } catch (e) { console.error('[state] Speichern fehlgeschlagen', e); }
   // kurz warten, damit die Nachricht noch rausgeht (Spielstand ist bereits gespeichert)
   setTimeout(() => process.exit(code), 300);
@@ -288,7 +290,7 @@ function runAction(p, name, m, { via = 'ws' } = {}) {
 /** @type {Record<string, (p: any, m: any) => any>} */
 const ACTIONS = {
   // Handel
-  clientEnv: (p, m) => guard.clientEnv(need(p), { wd: m.wd === true }),
+  clientEnv: (p, m) => { game.multi?.noteDevice(need(p), m.dev); return guard.clientEnv(need(p), { wd: m.wd === true }); },
   humanCheck: (p, m) => guard.humanCheck(need(p), { nonce: String(m.nonce ?? ''), ms: Number(m.ms), trusted: m.trusted === true }),
   order: (p, m) => ({ order: game.placeOrder(need(p), { ...m, type: m.orderType ?? m.type }) }),
   cancel: (p, m) => { game.cancelOrder(need(p), m.orderId); return {}; },
@@ -735,6 +737,11 @@ app.post('/api/admin/upkeep/run', admin, wrap((req) => {
 app.get('/api/admin/backupsync', admin, wrap(() => backupSync.view()));
 app.post('/api/admin/backupsync/run', admin, wrap(async (req) => ({ run: await backupSync.run({ by: req.player.name }), view: backupSync.view() })));
 app.post('/api/admin/backupsync/verify', admin, wrap(async () => ({ verify: await backupSync.verify(), view: backupSync.view() })));
+// Team Wache (syswatch.js): Wiederherstellungsprobe, Ausfall-Meldungen, Mehrfachkonten, /healthz
+const watch = mountWatch({
+  app, admin, wrap, game, store, backupSync, settings, dataDir: DATA_DIR, sendTo, sendMail, mailEnabled, adminMails,
+  tick: () => ({ lastTickAt, tickMs: metrics.tickMs, tickErrors: metrics.tickErrors }), staleAfterMs: () => Math.max(30_000, settings.game.tickClosedMs * 3),
+});
 app.get('/api/admin/backups/:name', admin, (req, res) => {
   let file;
   try { file = store.backupPath(req.params.name); } catch (e) { return res.status(404).json({ error: e.message }); }

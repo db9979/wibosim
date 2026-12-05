@@ -24,6 +24,7 @@ function body() {
   const head = `<div class="admin-actions" style="margin-top:12px">
     <button type="button" class="btn ghost" data-a="sysBkRun" ${dis}>${icon('refresh')} ${busy === 'run' ? 'Kopiere …' : 'Jetzt kopieren'}</button>
     <button type="button" class="btn ghost small" data-a="sysBkVerify" ${dis}>${busy === 'verify' ? 'Prüfe …' : 'Kopien prüfen'}</button>
+    <button type="button" class="btn ghost small" data-a="sysBkProbe" ${dis}>${busy === 'probe' ? 'Probe läuft …' : 'Jetzt prüfen'}</button>
     <button type="button" class="btn ghost small" data-a="sysBkStatus">Status neu laden</button></div>`;
   if (err) return `${head}<p class="err-line">${esc(err)}</p>`;
   if (!st) return `${head}<p class="muted small">Status wird geladen …</p>`;
@@ -43,7 +44,31 @@ function body() {
     ${l && !l.ok ? `<p class="muted small">Letzter Versuch ${when(l.ts)} ohne Erfolg (Grund siehe Warnung oben).</p>` : ''}
     ${st.copies.length ? `<div class="scroll-x"><table class="small"><caption class="sr">Kopien im Zielordner</caption><thead><tr><th>Kopie</th><th class="num">Größe</th><th class="num">Zeit</th><th>SHA-256</th><th><span class="sr">Prüfung</span></th></tr></thead><tbody>
       ${st.copies.map((c) => `<tr><td class="num">${esc(c.name)}</td><td class="num">${mb(c.size)}</td><td class="num">${when(c.ts)}</td><td><code class="sys-sha" title="${esc(c.sha256 ?? '')}">${c.sha256 ? esc(c.sha256.slice(0, 12)) : '–'}</code></td><td>${verTxt(c.name)}</td></tr>`).join('')}</tbody></table></div>` : st.dir ? '<p class="muted small">Noch keine Kopien im Zielordner.</p>' : ''}
+    ${probeHtml(st.probe)}
     <p class="muted small">Nach jeder täglichen Sicherung wird die neueste Datei in den Zielordner kopiert, vom Ziel zurückgelesen und mit SHA-256 geprüft (Datei „….sha256“ daneben, prüfbar mit <code>sha256sum -c</code>). Es bleiben die letzten ${int(st.keep)} Kopien. Einbinden eines NAS im Docker-Container: siehe docs/BETRIEB.md.</p>`;
+}
+
+// ---------------------------------------------------------------- Wiederherstellungsprobe (Team Wache, src/restoreprobe.js)
+const SRC = { extern: 'Kopie außer Haus', lokal: 'lokale Sicherung' };
+const CNT = [['orders', 'Orders'], ['fills', 'Journal'], ['daily_bars', 'Tagesbalken']];
+function probeHtml(p) {
+  if (!p) return '';
+  const l = p.last, ok = p.lastOk;
+  const state = !p.enabled ? '<span class="badge-s">aus</span>' : p.running ? '<span class="badge-s halt">läuft</span>'
+    : !l ? '<span class="badge-s">noch nie</span>' : l.ok ? '<span class="badge-s earn">bestanden</span>' : '<span class="badge-s short">fehlgeschlagen</span>';
+  const r = l?.ok ? l : ok;
+  const next = !p.enabled ? 'ausgeschaltet' : typeof p.next === 'number' ? `nächste ${when(p.next)}` : (p.next ?? '');
+  return `<section class="sys-probe" aria-label="Wiederherstellungsprobe">
+    <h3 class="sys-probe-h">${icon('shield-check')} Wiederherstellungsprobe ${state}</h3>
+    ${l && !l.ok ? `<p class="err-line small">${when(l.ts)}: ${esc(l.error ?? 'Fehler')}</p>` : ''}
+    ${r ? `<div class="kpis sys-probe-kpis">
+      <div><small>Geprüft</small><b>${when(r.ts)}</b><small>${esc(SRC[r.source] ?? r.source ?? '')} · ${esc(r.file ?? '')}</small></div>
+      <div><small>Integrität</small><b class="${r.integrity === 'ok' ? 'up' : 'down'}">${r.integrity === 'ok' ? 'in Ordnung' : esc(r.integrity ?? '–')}</b><small>Prüfsumme ${r.steps?.checksum ? 'stimmt' : '–'} · ${int(r.ms)} ms</small></div>
+      <div><small>Spielstand</small><b>${r.game?.day ? `Tag ${int(r.game.day)}` : '–'}</b><small>${r.game?.season ? `Saison ${int(r.game.season)} · ` : ''}${int(r.game?.humans ?? 0)} Spieler, ${int(r.game?.stocks ?? 0)} Werte</small></div>
+      <div><small>Tabellen</small><b>${int(r.counts?.players ?? 0)} Konten</b><small>${CNT.map(([k, n]) => `${int(r.counts?.[k] ?? 0)} ${n}`).join(' · ')}</small></div>
+    </div>` : '<p class="muted small">Noch keine Probe gelaufen.</p>'}
+    <p class="muted small">Alle ${int(p.everyDays)} Tage bei geschlossener Börse (${esc(next)}): ${p.source ? `${esc(SRC[p.source.kind])} ${esc(p.source.name)}` : 'neueste Sicherung'} in einen temporären Ordner kopieren, Prüfsumme vergleichen, mit SQLite öffnen, Integrität prüfen, Tabellen zählen und den Spielstand probeweise laden – der laufende Server bleibt unberührt.</p>
+  </section>`;
 }
 
 function paint() { for (const el of $$('.sys-bk')) el.innerHTML = body(); }
@@ -57,10 +82,15 @@ export async function loadSysBackup() {
 export async function sysBackupAction(act) {
   if (act === 'sysBkStatus') return loadSysBackup();
   if (busy) return;
-  busy = act === 'sysBkRun' ? 'run' : 'verify';
+  busy = act === 'sysBkRun' ? 'run' : act === 'sysBkProbe' ? 'probe' : 'verify';
   paint();
   try {
-    if (act === 'sysBkRun') {
+    if (act === 'sysBkProbe') {
+      const r = await api('/api/admin/restoreprobe/run', { method: 'POST' });
+      st = r.view;
+      if (r.run.ok) toast(`${r.run.file}: Integrität in Ordnung, ${int(r.run.counts?.players ?? 0)} Konten, Tag ${int(r.run.game?.day ?? 0)} (${int(r.run.ms)} ms).`, 'ok', { title: 'Wiederherstellungsprobe bestanden' });
+      else toast(r.run.error, 'err', { title: 'Wiederherstellungsprobe fehlgeschlagen' });
+    } else if (act === 'sysBkRun') {
       const r = await api('/api/admin/backupsync/run', { method: 'POST' });
       st = r.view;
       if (r.run.ok) toast(`${r.run.file} kopiert und geprüft (${mb(r.run.size)}).`, 'ok', { title: 'Sicherung außer Haus' });

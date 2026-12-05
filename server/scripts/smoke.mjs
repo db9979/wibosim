@@ -1,0 +1,186 @@
+// Browser-Smoketest (Team Wache): startet einen eigenen Server mit frischen Testdaten im Turbo-Modus, registriert einen
+// Spieler, öffnet alle Hauptansichten auf Desktop (1440 px) und iPhone-Größe, gibt eine Order über das Orderticket auf
+// und öffnet die Admin-Hauptseiten. Jeder Seitenfehler (pageerror) und jede Konsolen-Fehlermeldung lässt den Test
+// scheitern (Exit-Code 1).
+//
+//   node scripts/smoke.mjs [--shots ordner] [--only desk|phone] [--keep]
+//
+// Braucht Playwright mit Chromium (Entwicklungswerkzeug, nicht Teil der Abhängigkeiten). In der CI installiert der Job
+// „smoke“ beides (.github/workflows/ci.yml). Der Server läuft auf einem freien Port in einem temporären Datenordner und
+// wird am Ende beendet; der laufende Spielserver wird nicht berührt.
+import { parseArgs } from 'node:util';
+import { createRequire } from 'node:module';
+import { spawn } from 'node:child_process';
+import net from 'node:net';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const { values: a } = parseArgs({ options: {
+  shots: { type: 'string', default: '' }, only: { type: 'string', default: '' }, keep: { type: 'boolean', default: false },
+  timeout: { type: 'string', default: '170' },
+} });
+
+let pw;
+try { pw = createRequire(import.meta.url)('playwright'); } catch {
+  try { pw = await import('playwright'); } catch { console.error('Playwright fehlt (npm i --no-save playwright && npx playwright install chromium).'); process.exit(2); }
+}
+const { chromium, devices } = pw;
+
+const T0 = Date.now();
+const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const GAME_VIEWS = ['heute', 'markt', 'handeln', 'depot', 'termine', 'parlament', 'battles', 'clans', 'fortschritt', 'community', 'post', 'news', 'hilfe', 'mehr'];
+const ADMIN_SECS = ['overview', 'settings', 'players', 'control', 'moderation', 'bots', 'ki', 'bugs', 'log'];
+const DEVS = [['desk', { viewport: { width: 1440, height: 900 } }], ['phone', { ...devices['iPhone 13'] }]].filter(([k]) => !a.only || a.only === k);
+// Meldungen, die nichts mit dem Spiel zu tun haben (Testserver ohne Internet)
+const IGNORE = [/favicon/i];
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const log = (s) => console.log(`[smoke ${((Date.now() - T0) / 1000).toFixed(1).padStart(5)} s] ${s}`);
+const freePort = () => new Promise((res, rej) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); s.on('error', rej); });
+
+const port = await freePort();
+const BASE = `http://127.0.0.1:${port}`;
+const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-smoke-'));
+const srvLog = path.join(dataDir, 'server.log');
+const out = fs.openSync(srvLog, 'a');
+const srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(ROOT, 'src', 'index.js')], {
+  // BOT_DETECT=off: der ferngesteuerte Browser würde sonst (richtig) als Automatisierung erkannt
+  env: { ...process.env, PORT: String(port), DATA_DIR: dataDir, TIME_MODE: 'turbo', NODE_ENV: 'test', ADMIN_SETUP_CODE: 'smoketest', BOT_DETECT: 'off',
+    NEWS_FEEDS: `${BASE}/keine-feeds`, UPDATE_CHECK: 'off', ENERGY: 'off', LLM_URL: '' },
+  stdio: ['ignore', out, out],
+});
+let failed = false;
+const errors = [];
+const finish = async (code) => {
+  try { srv.kill('SIGTERM'); } catch { /* schon beendet */ }
+  await Promise.race([new Promise((r) => srv.once('exit', r)), sleep(3000)]);
+  if (code && fs.existsSync(srvLog)) console.log(`--- Server-Protokoll (Ende) ---\n${fs.readFileSync(srvLog, 'utf8').split('\n').slice(-40).join('\n')}`);
+  if (!a.keep) fs.rmSync(dataDir, { recursive: true, force: true });
+  process.exit(code);
+};
+const deadline = setTimeout(() => { console.error(`Zeitlimit von ${a.timeout} s überschritten`); finish(1); }, Number(a.timeout) * 1000);
+deadline.unref();
+process.on('SIGINT', () => finish(130));
+
+try {
+  // ---------------------------------------------------------------- Server und Spieler
+  for (let i = 0; ; i++) {
+    try { if ((await fetch(`${BASE}/healthz`)).ok) break; } catch { /* startet noch */ }
+    if (i > 300) throw new Error('Server startet nicht');
+    await sleep(100);
+  }
+  log(`Server läuft auf Port ${port}`);
+  const post = async (url, body, token) => {
+    const r = await fetch(BASE + url, { method: 'POST', headers: { 'content-type': 'application/json', origin: BASE, ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(`${url}: ${j.error ?? r.status}`);
+    return j;
+  };
+  const { token } = await post('/api/register', { name: 'Smoketest', password: 'smoketest123', email: '' });
+  await post('/api/action/claimAdmin', { code: 'smoketest' }, token);
+  log('Spieler registriert und als Admin eingerichtet');
+
+  const browser = await chromium.launch();
+  for (const [dk, dopt] of DEVS) {
+    const ctx = await browser.newContext({ ...dopt });
+    await ctx.addInitScript((t) => { localStorage.setItem('wibo.token', t); localStorage.setItem('wibo.visited', '1'); localStorage.setItem('wibo.simpleChosen', '1'); }, token);
+    const page = await ctx.newPage();
+    let where = `${dk}/start`;
+    page.on('pageerror', (e) => errors.push(`[${where}] Seitenfehler: ${e.message}`));
+    page.on('console', (m) => { if (m.type() === 'error' && !IGNORE.some((re) => re.test(m.text()))) errors.push(`[${where}] Konsole: ${m.text().slice(0, 300)}`); });
+    const shot = async (name) => { if (a.shots) { fs.mkdirSync(a.shots, { recursive: true }); await page.screenshot({ path: path.join(a.shots, `${dk}-${name}.png`) }).catch(() => {}); } };
+    const clean = () => page.evaluate(() => document.querySelectorAll('.modal-bg, .tour, #splash, .cel-wrap').forEach((m) => m.remove())).catch(() => {});
+
+    await page.goto(`${BASE}/`);
+    await page.waitForSelector('[data-act="view"]', { state: 'attached', timeout: 15_000 });
+    await page.waitForFunction(() => !!document.getElementById('hEquity') && document.getElementById('hEquity').textContent.trim() !== '–', null, { timeout: 10_000 }).catch(() => {});
+    await page.waitForTimeout(500);
+    await clean();
+    // ---------------------------------------------------------------- Hauptansichten
+    let opened = 0;
+    for (const v of GAME_VIEWS) {
+      where = `${dk}/${v}`;
+      const ok = await page.evaluate((v) => {
+        const b = [...document.querySelectorAll(`[data-act="view"][data-view="${v}"]`)].find((x) => x.offsetParent !== null) ?? document.querySelector(`[data-act="view"][data-view="${v}"]`);
+        if (b) b.click();
+        return !!b;
+      }, v);
+      if (!ok) continue;
+      await page.waitForTimeout(500);
+      await clean();
+      const shown = await page.evaluate((v) => { const s = document.getElementById(`v-${v}`); return !s || !s.hidden; }, v);
+      if (!shown) errors.push(`[${where}] Ansicht wird nicht angezeigt`);
+      opened++;
+      await shot(v);
+    }
+    log(`${dk}: ${opened} Ansichten geöffnet`);
+    if (opened < 8) errors.push(`[${dk}] nur ${opened} Ansichten gefunden`);
+
+    // ---------------------------------------------------------------- Order über das Orderticket
+    where = `${dk}/order`;
+    await page.evaluate(() => {
+      const vis = (v) => [...document.querySelectorAll(`[data-act="view"][data-view="${v}"]`)].find((x) => x.offsetParent !== null);
+      (vis('handeln') ?? vis('markt'))?.click();   // Handy: „Handeln“ in der unteren Leiste, Desktop: „Handel“
+    });
+    await page.waitForSelector('#ticket #oSubmit', { state: 'attached', timeout: 10_000 });
+    await page.waitForTimeout(800);
+    await clean();
+    await page.evaluate(() => { for (const t of document.querySelectorAll('#toasts .toast')) t.dataset.smokeOld = '1'; });
+    await page.evaluate(() => {
+      const t = document.getElementById('oType');
+      if (t && [...t.options].some((o) => o.value === 'limit')) { t.value = 'limit'; t.dispatchEvent(new Event('change', { bubbles: true })); }
+      const q = document.getElementById('oQty'); q.value = '1'; q.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await page.waitForTimeout(300);
+    // am Handy steckt das Ticket hinter der Leiste „Kaufen / Verkaufen“
+    if (!(await page.locator('#oSubmit').isVisible())) {
+      await page.locator('[data-act="quickSide"][data-side="buy"]').click();
+      await page.waitForTimeout(500);
+      await page.evaluate(() => { const q = document.getElementById('oQty'); q.value = '1'; q.dispatchEvent(new Event('input', { bubbles: true })); });
+    }
+    await page.locator('#oSubmit').click({ timeout: 10_000 });
+    const res = await page.waitForFunction(() => {
+      const ts = [...document.querySelectorAll('#toasts .toast:not([data-smoke-old])')];
+      // Rückmeldung des Orderickets (Titel) oder Ausführungsmeldung; andere Hinweise (Einstieg, Erfolge) zählen nicht
+      const hit = ts.find((t) => t.classList.contains('fill-toast') || /^(Order|Limit-Order|Bedingte Order|Teilweise)/.test(t.querySelector('b')?.textContent ?? ''));
+      return hit ? { err: hit.classList.contains('err'), text: hit.textContent.trim().slice(0, 200) } : null;
+    }, null, { timeout: 10_000, polling: 100 }).then((h) => h.jsonValue()).catch(() => null);
+    if (!res) errors.push(`[${where}] keine Rückmeldung auf die Order`);
+    else if (res.err) errors.push(`[${where}] Order abgelehnt: ${res.text}`);
+    else log(`${dk}: Order aufgegeben – ${res.text.replace(/\s+/g, ' ').slice(0, 90)}`);
+    await shot('order');
+
+    // ---------------------------------------------------------------- Admin
+    where = `${dk}/admin`;
+    await page.goto(`${BASE}/admin.html`);
+    await page.waitForSelector('#aNav [data-sec]', { timeout: 10_000 });
+    await page.waitForTimeout(1000);
+    let secs = 0;
+    for (const s of ADMIN_SECS) {
+      where = `${dk}/admin/${s}`;
+      const ok = await page.evaluate((s) => { const b = document.querySelector(`#aNav [data-sec="${s}"]`); if (b) b.click(); return !!b; }, s);
+      if (!ok) { errors.push(`[${where}] Bereich fehlt`); continue; }
+      await page.waitForTimeout(700);
+      const empty = await page.evaluate((s) => !(document.getElementById(`sec-${s}`)?.textContent.trim()), s);
+      if (empty) errors.push(`[${where}] Bereich bleibt leer`);
+      secs++;
+      await shot(`admin-${s}`);
+    }
+    log(`${dk}: ${secs} Admin-Bereiche geöffnet`);
+    await ctx.close();
+  }
+  await browser.close();
+} catch (e) {
+  errors.push(`Abbruch: ${e.message}`);
+}
+
+if (errors.length) {
+  failed = true;
+  console.error(`\n${errors.length} Fehler:`);
+  for (const e of [...new Set(errors)]) console.error(`  ${e}`);
+}
+log(failed ? 'FEHLGESCHLAGEN' : 'alles in Ordnung');
+clearTimeout(deadline);
+await finish(failed ? 1 : 0);
