@@ -15,7 +15,7 @@ const BS_ARRAYS = ['ebitdaQ', 'niQ'];
  */
 export function scaleFund(f, perShare, total) {
   const x = structuredClone(f);
-  for (const q of x.quarters ?? []) { q.eps *= perShare; q.est *= perShare; if (Number.isFinite(q.revenue)) q.revenue = Math.round(q.revenue * total); }
+  for (const q of x.quarters ?? []) { q.eps *= perShare; q.est *= perShare; if (Number.isFinite(q.dps)) q.dps *= perShare; if (Number.isFinite(q.revenue)) q.revenue = Math.round(q.revenue * total); }
   x.consensus *= perShare;
   x.lastDividend = (x.lastDividend ?? 0) * perShare;
   const b = x.bs;
@@ -44,6 +44,8 @@ export function mergeFunds(fb, bSh, ft, tSh, newSh) {
     const a = qb[qb.length - i], b = qt[qt.length - i];
     a.eps = per(a.eps, b?.eps ?? 0); a.est = per(a.est, b?.est ?? 0);
     if (Number.isFinite(a.revenue)) a.revenue = Math.round(a.revenue + (b?.revenue ?? 0));
+    // Dividende je Aktie pro forma wie der Gewinn; fehlt sie beim Ziel (älterer Spielstand), bleibt sie geschätzt
+    if (Number.isFinite(a.dps)) { const bd = b ? b.dps : 0; if (Number.isFinite(bd)) a.dps = per(a.dps, bd); else delete a.dps; }
   }
   fb.consensus = per(fb.consensus, ft.consensus);
   fb.lastDividend = per(fb.lastDividend ?? 0, ft.lastDividend ?? 0);

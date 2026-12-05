@@ -12,7 +12,7 @@
 // tauschen Forderungen gegen Aktien (Schuldenschnitt), der Aktienkurs stürzt.
 import { SECTORS, TREND_GDP } from './world.js';
 import { RATINGS, spreadPp, defaultProbQ, isHighYield, SOV_NOTCH, N_CCC, N_C, N_D, N_BBB_MINUS } from './ratings.js';
-import { coreValue, updatePbRef, epsTTM, bookPerShare, levRateEps, streakText, streakLen, streakPremium } from './fundamentals.js';
+import { coreValue, updatePbRef, epsTTM, bookPerShare, levRateEps, streakText, streakLen, streakPremium, cancelPendingDividend } from './fundamentals.js';
 import { applyFill } from './accounts.js';
 import { clamp, rnd, fmt, r2 } from './util.js';
 
@@ -494,8 +494,9 @@ export class Credit {
       f.cr.n = N_D; f.cr.since = g.day;
       s.shares = Math.round(oldShares / keep);
       f.consensus = r2(Math.max(0.01, f.consensus * keep * 1.2));
-      f.quarters = f.quarters.map((q) => ({ ...q, eps: r2(q.eps * keep), est: r2(q.est * keep) }));
-      f.lastDividend = 0; f.pendingDividend = 0; f.exDivDay = null;
+      cancelPendingDividend(f);
+      f.quarters = f.quarters.map((q) => ({ ...q, eps: r2(q.eps * keep), est: r2(q.est * keep), ...(Number.isFinite(q.dps) ? { dps: Math.round(q.dps * keep * 1e4) / 1e4 } : {}) }));
+      f.lastDividend = 0;
       if (b.bank) { const lost = (b.assets - b.eq) * (1 - R) * 0.15; b.eq += lost; }
       else {
         const cut = b.debt * (1 - R);
@@ -559,7 +560,8 @@ export class Credit {
       ...(f.cr.hist ?? []),
     ].slice(0, RATING_HIST_MAX);
     f.cr.defaulted = g.day;
-    f.lastDividend = 0; f.pendingDividend = 0; f.exDivDay = null;
+    cancelPendingDividend(f);
+    f.lastDividend = 0;
     this.stats.defaults++;
     this.defaults.unshift({ day: g.day, ts, symbol: s.symbol, recovery: R, liquidated: true });
     this.history.unshift({ ts, day: g.day, symbol: s.symbol, from: RATINGS[prevN], to: 'D', kind: 'default' });

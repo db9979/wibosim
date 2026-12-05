@@ -268,7 +268,7 @@ export class Splits {
     // ---- Fundamentaldaten je Aktie
     const fd = s.fund;
     if (fd) {
-      fd.quarters = (fd.quarters ?? []).map((q) => ({ ...q, eps: r4(P(q.eps)), est: r4(P(q.est)) }));
+      fd.quarters = (fd.quarters ?? []).map((q) => ({ ...q, eps: r4(P(q.eps)), est: r4(P(q.est)), ...(Number.isFinite(q.dps) ? { dps: r4(P(q.dps)) } : {}) }));
       fd.consensus = r4(P(fd.consensus));
       fd.lastDividend = r4(P(fd.lastDividend ?? 0));
       fd.pendingDividend = r4(P(fd.pendingDividend ?? 0));

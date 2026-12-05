@@ -43,7 +43,7 @@ import { initUserMenu, toggleUserMenu, closeUserMenu } from './js/usermenu.js';
 import { initTaby } from './js/taby.js';
 import { initUsage, mountPrivacyLink } from './js/privacy.js';
 import { initUnlocks } from './js/unlockui.js';
-import { initPortrait, portraitStart } from './js/portrait.js';
+import { initPortrait, portraitStart, afterPortrait } from './js/portrait.js';
 
 const PHASE_SHORT = { closed: 'Börse geschlossen', preopen: 'Vorbörse', opening: 'Eröffnungsauktion', continuous: 'Fortlaufender Handel', closing: 'Schlussauktion' };
 const VIEWS = ['heute', 'markt', 'handeln', 'depot', 'termine', 'parlament', 'battles', 'clans', 'fortschritt', 'community', 'post', 'news', 'hilfe', 'mehr'];
@@ -286,7 +286,8 @@ async function authWithToken(isNew = false) {
     announceClient(r);
     loadFriends();
     if (isNew) toast(`Willkommen, ${r.profile.name}!`, 'ok');
-    if (r.profile.novice && !tourRunning) runTour();
+    // Direktaufruf /firma/SYM: Einführung erst nach dem Schließen des Porträts
+    if (r.profile.novice && !tourRunning) afterPortrait(() => { if (!tourRunning && S.profile?.novice) runTour(); });
   } catch (e) {
     if (/Sitzung|anmelden/i.test(e.message)) { setToken(null); S.profile = null; changed('profile'); openAuth('login', e.message); }
   }
@@ -367,7 +368,8 @@ function wire() {
     applyMarket(m.market);
     changed('news', 'events', 'leaderboard');
     // Begrüßung nicht über einen offenen Dialog (z. B. Anmeldung) legen – sie kommt beim nächsten Besuch
-    if (m.motd && store.get('motd') !== m.motd && !document.querySelector('.modal-bg')) { toast(m.motd, 'info', { title: 'Willkommen' }); store.set('motd', m.motd); }
+    // (und nicht über das Firmenporträt – dann erst nach dessen Schließen)
+    if (m.motd && store.get('motd') !== m.motd && !document.querySelector('.modal-bg')) afterPortrait(() => { if (store.get('motd') === m.motd) return; toast(m.motd, 'info', { title: 'Willkommen' }); store.set('motd', m.motd); });
   });
   initNetSync(applyMarket, (m) => tradeHooks.onBook(m));   // Markt und Orderbuch: Schlüsselbild + Deltas (netsync.js)
   on('phase', (m) => {
@@ -573,7 +575,8 @@ async function main() {
   matchMedia('(max-width: 760px)').addEventListener('change', () => go(S.view === 'mehr' ? 'markt' : S.view, { keepScroll: true }));
   // Ohne Anmeldung: Startseite (Einladungslink: mit Willkommenskarte und eingetragenem Code)
   if (await inviteLanding((invite) => showSplash({ invite }))) store.set('visited', true);
-  else if (!getToken()) { store.set('visited', true); showSplash(); }
+  // geteilter Link /firma/SYM: erst das Porträt, die Startseite nach dessen Schließen
+  else if (!getToken()) { store.set('visited', true); afterPortrait(() => { if (!getToken()) showSplash(); }); }
 }
 
 main();

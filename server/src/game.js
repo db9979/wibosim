@@ -12,6 +12,7 @@ import { COMPANIES, SECTORS, MINISTRIES, INDEX_SYMBOLS, SECTOR_OF, createMacro }
 import { INSTRUMENTS, ASSET_CLASSES, Assets, initAsset } from './assets.js';
 import { Credit } from './credit.js';
 import { streakText } from './fundamentals.js';
+import { upgradeRevenue } from './margins.js';
 import { Corporate } from './corporate.js';
 import { TOPICS, analyze as analyzeNews, fingerprint, similarity } from './newsanalysis.js';
 import { NewsBudget, echoFactor } from './newsbudget.js';
@@ -223,7 +224,7 @@ export class Game {
 
     [...this.stocks.values()].forEach((s, idx) => {
       // ältere Spielstände: Bilanz und Rating werden beim Laden erzeugt (credit.js)
-      if (s.kind === 'stock') { if (!s.fund) s.fund = this.econ.init(s, idx); else this.credit.ensure(s); } else s.asset ??= initAsset(s, this.day);
+      if (s.kind === 'stock') { if (!s.fund) s.fund = this.econ.init(s, idx); else { this.credit.ensure(s); upgradeRevenue(s); } } else s.asset ??= initAsset(s, this.day);
     });
     this.econ.initOutlook();
     this.econ.refreshFv();

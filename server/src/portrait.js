@@ -19,11 +19,15 @@ import { metrics, RATINGS } from './credit.js';
 import { cleanText } from './llmhub.js';
 import { factsCheck } from './press.js';
 import { KiSaver } from './kisave.js';
+import { revenueKind, REVENUE_LABEL } from './margins.js';
 
 export const P_FAZIT = 'prtFazit';
 const SAVE_KEY = 'prtFazit';
 const CACHE_MAX = 40;          // Pakete im Speicher (je Symbol eines)
 const FAZIT_KEEP = 160;        // gespeicherte Fazits (alle Firmen, letzte Handelstage)
+export const FAZIT_RETRY_MS = 30 * 60_000;   // nach Ablehnung (Empfehlung, falsche Zahl) oder Ausfall frühestens wieder nach 30 min
+/** Rundungstoleranz der Zahlenprüfung im Fazit (in %): „12 %“ oder „12,0 %“ bei 12,04 % in den Daten ist korrekt gerundet */
+export const FAZIT_TOL_PCT = 2;
 
 /** Empfehlungen, Kursziele, Handlungsaufforderungen – im Fazit verboten */
 export const ADVICE_RE = /\b(kauf(en|t|e|empfehlung\w*|chance\w*|signal\w*|gelegenheit\w*)|zukauf\w*|nachkauf\w*|verkauf(en|t|e|sempfehlung\w*|ssignal\w*)|halteempfehlung\w*|kursziel\w*|zielkurs\w*|preisziel\w*|fairer? wert\w*|übergewicht\w*|untergewicht\w*|outperform\w*|underperform\w*|einsteig\w*|einstieg\w*|aussteig\w*|ausstieg\w*|aufstock\w*|zugreifen|empfehl\w*|anlageempfehlung\w*|strong buy|buy|sell|hold|long gehen|short gehen)\b/i;
@@ -64,6 +68,7 @@ export class Portrait {
     this.cache = new Map();     // Symbol → {key, v}
     this.fazits = new Map();    // `${Symbol}|${Tag}` → {text, by, at}
     this.pending = new Set();   // laufende Modellanfragen (Schlüssel wie fazits)
+    this.failed = new Map();    // Schlüssel → Zeitpunkt einer abgelehnten/gescheiterten Anfrage (keine Wiederholung bei jedem Aufruf)
     this.stats = { built: 0, hits: 0 };
     g.llm?.purpose?.(P_FAZIT, { label: 'Firmenporträt: Analystenfazit', perHour: () => (this.cfg.prtFazit !== false && this.cfg.prtFazitLlm !== false ? this.cfg.prtFazitPerHour ?? 20 : 0) });
     g.llm?.sampler?.(P_FAZIT, () => this.#sample());
@@ -167,6 +172,7 @@ export class Portrait {
     const eps = f ? epsTTM(f) : null;
     const revTTM = quarters.slice(-4).reduce((a, q) => a + (q.revenue ?? 0), 0);
     const niTTM = Number.isFinite(eps) ? eps * s.shares : null;
+    const revKind = f ? revenueKind(s) : 'umsatz';
 
     // ---------------- Kopf
     const change = !delisted && s.prevClose > 0 ? (s.last / s.prevClose - 1) * 100 : null;
@@ -188,6 +194,7 @@ export class Portrait {
       pendingDividend: fin(f.pendingDividend ?? 0), consensus: fin(f.consensus), nextEarningsIn: delisted ? null : (f.nextEarningsDay ?? g.day) - g.day,
       equity: cr?.equity ?? null, debt: cr?.debt ?? null, netDebt: cr?.netDebt ?? null, lev: cr?.lev ?? null, icr: cr?.icr ?? null, eqRatio: cr ? cr.eqRatio ?? (cr.equity > 0 ? fin(cr.equity / (cr.equity + (cr.debt ?? 0)), 4) : null) : null,
       pb: cr?.pb ?? null, roe: cr?.roe ?? null, bank: !!cr?.bank, streak: cr?.streak?.text ?? null,
+      revKind, revLabel: REVENUE_LABEL[revKind], divEst: quarters.some((q) => q.divEst),
     } : null;
 
     // ---------------- Aktionäre und Leihe
@@ -282,8 +289,10 @@ export class Portrait {
     if (Number.isFinite(k.sectorPe)) f.branchenKgv = nf(k.sectorPe, 0);
     if (Number.isFinite(k.margin)) f.nettomarge = `${nf(k.margin * 100, 1)} %`;
     if (Number.isFinite(k.revenueTTM) && k.revenueTTM > 0) f.umsatz4Quartale = bn(k.revenueTTM * 1e6);
+    if (k.revKind && k.revKind !== 'umsatz') f.umsatzArt = `${k.revLabel} (statt Umsatz)`;
     const yy = pkg.years;
     if (yy.length >= 2 && yy[1].revenue > 0) f.umsatzwachstum = pctTxt((yy[0].revenue / yy[1].revenue - 1) * 100, 1);
+    if (Number.isFinite(k.lastDividend) && k.lastDividend > 0) f.dividendeJeQuartal = eurTxt(k.lastDividend);
     if (yy.length >= 2 && yy[1].eps > 0) f.gewinnwachstum = pctTxt((yy[0].eps / yy[1].eps - 1) * 100, 1);
     if (Number.isFinite(k.lev) && !k.bank) f.nettoschuldenZuEbitda = k.lev <= 0.05 ? 'keine Nettoschulden' : nf(k.lev, 1);
     if (Number.isFinite(k.eqRatio)) f.eigenkapitalquote = `${nf(k.eqRatio * 100, 1)} %`;
@@ -320,7 +329,7 @@ export class Portrait {
     const yy = pkg.years;
     if (yy.length >= 2 && yy[1].revenue > 0) {
       const gr = (yy[0].revenue / yy[1].revenue - 1) * 100;
-      out.push(`Der Umsatz der letzten vier Quartale liegt ${Math.abs(gr) < 1 ? 'etwa auf dem Niveau' : `${nf(Math.abs(gr), 1)} % ${gr > 0 ? 'über' : 'unter'} dem`} der vier Quartale davor${Number.isFinite(k.margin) ? `, die Nettomarge beträgt ${nf(k.margin * 100, 1)} %` : ''}.`);
+      out.push(`${k.revKind === 'ertraege' ? 'Die Erträge' : k.revKind === 'beitraege' ? 'Die Beitragseinnahmen' : 'Der Umsatz'} der letzten vier Quartale ${k.revKind && k.revKind !== 'umsatz' ? 'liegen' : 'liegt'} ${Math.abs(gr) < 1 ? 'etwa auf dem Niveau' : `${nf(Math.abs(gr), 1)} % ${gr > 0 ? 'über' : 'unter'} dem`} der vier Quartale davor${Number.isFinite(k.margin) ? `, die Nettomarge beträgt ${nf(k.margin * 100, 1)} %` : ''}.`);
     } else if (Number.isFinite(k.margin)) out.push(`Die Nettomarge der letzten vier Quartale beträgt ${nf(k.margin * 100, 1)} %.`);
     if (h.rating) {
       const lev = !Number.isFinite(k.lev) || k.bank ? '' : k.lev <= 0.05 ? ', die Barmittel decken die Schulden' : ` bei Nettoschulden vom ${nf(k.lev, 1)}-Fachen des operativen Ergebnisses`;
@@ -358,13 +367,21 @@ export class Portrait {
   #order(pkg, key, template) {
     const llm = this.g.llm;
     if (this.pending.has(key)) return true;
+    // Ein abgelehntes Fazit nicht bei jedem Aufruf neu bestellen: die Vorlage gilt, bis die Sperrzeit um ist
+    const failedAt = this.failed.get(key);
+    if (failedAt && Date.now() - failedAt < FAZIT_RETRY_MS) return false;
     if (!llm || this.cfg.prtFazitLlm === false) return false;
     if (!llm.canAsk(P_FAZIT)) { if (llm.configured) llm.noteFallback(P_FAZIT); return false; }
     const r = this.request(pkg, template);
     this.pending.add(key);
     Promise.resolve(llm.askText(P_FAZIT, r.system, r.user, r.o))
       .then((t) => {
-        if (!t) return;
+        if (!t) {
+          this.failed.set(key, Date.now());
+          while (this.failed.size > FAZIT_KEEP) this.failed.delete(this.failed.keys().next().value);
+          return;
+        }
+        this.failed.delete(key);
         this.fazits.delete(key);
         this.fazits.set(key, { text: t, by: 'ki', at: Date.now() });
         while (this.fazits.size > FAZIT_KEEP) this.fazits.delete(this.fazits.keys().next().value);
@@ -412,7 +429,8 @@ export function checkFazit(t, data, why = () => null) {
   if (m) return why(`Empfehlung: „${m[0]}“`);
   const k = text.match(TARGET_RE);
   if (k) return why(`Kursprognose: „${cleanText(k[0], 40)}“`);
-  const c = factsCheck(text, typeof data === 'string' ? data : JSON.stringify(data ?? {}));
+  // Fakten stehen in Seitenform (deutsch gerundet, Anteile in Prozent); korrekt gerundete Zahlen sind erlaubt
+  const c = factsCheck(text, typeof data === 'string' ? data : JSON.stringify(data ?? {}), FAZIT_TOL_PCT);
   if (!c.ok) return why(`Zahl nicht in den Daten: „${c.bad}“`);
   return text;
 }
@@ -444,6 +462,8 @@ function quarterRows(s, f, series) {
   const pxAt = (day) => { let v = null; for (const [d, c] of series) { if (d <= day) v = c; else break; } return v; };
   const payout = payoutNow(s);
   return qs.map((q, i) => {
+    // Dividende: tatsächlich erklärt (q.dps, ab 0.63.x); ältere Quartale nur geschätzt (Gewinn × heutige Quote)
+    const divEst = !Number.isFinite(q.dps);
     const ttm = i >= 3 ? qs.slice(i - 3, i + 1).reduce((a, x) => a + x.eps, 0) : null;
     const px = q.day > 0 ? pxAt(q.day) : null;
     const bs = q.day > 0 ? bsBy.get(q.day) : null;
@@ -452,7 +472,7 @@ function quarterRows(s, f, series) {
       label: q.label, day: q.day ?? 0, revenue: Number.isFinite(q.revenue) ? q.revenue : null, netIncome: fin(ni, 1),
       margin: q.revenue > 0 && Number.isFinite(ni) ? fin(ni / q.revenue, 4) : null,
       eps: fin(q.eps), est: fin(q.est), surprise: fin(q.surprise, 4),
-      pe: ttm > 0 && px > 0 ? fin(px / ttm, 1) : null, div: fin(Math.max(0, q.eps ?? 0) * payout, 2),
+      pe: ttm > 0 && px > 0 ? fin(px / ttm, 1) : null, div: fin(divEst ? Math.max(0, q.eps ?? 0) * payout : q.dps, 2), divEst,
       debt: bs?.debt ?? null, netDebt: bs?.nd ?? null, lev: bs?.lev ?? null, eqRatio: bs?.eqRatio ?? null, rating: bs?.rating ?? null,
     };
   });
@@ -467,7 +487,7 @@ function yearRows(quarters) {
     const ni = part.reduce((a, q) => a + (q.netIncome ?? 0), 0);
     out.push({
       label: `${part[0].label} – ${part[3].label}`, revenue, netIncome: fin(ni, 1), margin: revenue > 0 ? fin(ni / revenue, 4) : null,
-      eps: fin(part.reduce((a, q) => a + (q.eps ?? 0), 0)), div: fin(part.reduce((a, q) => a + (q.div ?? 0), 0)),
+      eps: fin(part.reduce((a, q) => a + (q.eps ?? 0), 0)), div: fin(part.reduce((a, q) => a + (q.div ?? 0), 0)), divEst: part.some((q) => q.divEst),
       netDebt: part[3].netDebt ?? null, lev: part[3].lev ?? null,
     });
   }
@@ -486,7 +506,7 @@ function peerRow(g, x, bars, fromDay) {
   return {
     symbol: x.symbol, name: x.name, last: fin(px), change: !x.delisted && x.prevClose > 0 ? fin((x.last / x.prevClose - 1) * 100, 2) : null,
     mcap: px * (x.shares ?? 0), pe: eps > 0 && px > 0 ? fin(px / eps, 1) : null, epsTTM: fin(eps),
-    revenue: rev || null, margin: rev > 0 && Number.isFinite(ni) ? fin(ni / (rev * 1e6), 4) : null,
+    revenue: rev || null, margin: rev > 0 && Number.isFinite(ni) ? fin(ni / (rev * 1e6), 4) : null, revKind: f ? revenueKind(x) : 'umsatz',
     divYield: px > 0 && f ? fin(((f.lastDividend ?? 0) * 4) / px, 4) : null, growth: fin(f?.g ?? x.growth, 4),
     rating: f?.cr ? RATINGS[f.cr.n] : null, lev, perfQ: fin(perfSince(bars, fromDay, x.delisted ? null : x.last)),
   };

@@ -21,6 +21,16 @@ let cur = null;          // {sym, data, pushed, polls, timer}
 let el = null;
 let lastFocus = null;
 let baseTitle = null;
+let later = [];          // Hinweise/Einführung, die erst nach dem Schließen erscheinen (Direktaufruf /firma/SYM)
+
+/**
+ * fn sofort ausführen – oder, solange ein Firmenporträt offen ist, erst nach dessen Schließen. So legen sich Begrüßung,
+ * Einführung und Willkommenshinweis beim Direktaufruf einer Porträt-Adresse nicht über die Seite.
+ */
+export function afterPortrait(fn) {
+  if (!cur) { fn(); return; }
+  later.push(fn);
+}
 
 // ================================================================ Öffnen / Schließen / Verlauf
 export async function openPortrait(sym, { push = true } = {}) {
@@ -74,12 +84,16 @@ async function load(sym, { quiet = false } = {}) {
     if (box) box.outerHTML = fazitHtml(d);
   } else {
     cur.data = d;
+    // Handeln nur bei notierten Werten (eingestellte Firmen haben keine Handelsseite mehr)
+    const tb = el.querySelector('[data-prt-act="trade"]');
+    if (tb) tb.hidden = !d.head?.listed;
     el.querySelector('.prt-doc').outerHTML = docHtml(d);
     drawCharts();
     setPageStyle(d);
     document.title = `${d.head.name} (${d.symbol}) – Firmenporträt · WiBoSim`;
   }
   if (d.fazit?.pending && cur.polls < 4) { cur.polls++; cur.timer = setTimeout(() => load(sym, { quiet: true }), 7000); }
+  else if (d.fazit?.pending) el.querySelector('#prtFazit .prt-wait')?.remove();   // nicht ewig „wird formuliert“ zeigen
 }
 
 export function closePortrait({ fromPop = false } = {}) {
@@ -98,6 +112,9 @@ export function closePortrait({ fromPop = false } = {}) {
     } catch { /* egal */ }
   }
   try { lastFocus?.focus?.({ preventScroll: true }); } catch { /* egal */ }
+  const run = later;
+  later = [];
+  if (run.length) setTimeout(() => { for (const fn of run) { try { fn(); } catch { /* egal */ } } }, 250);
 }
 
 export const portraitOpen = () => !!cur;
@@ -231,8 +248,12 @@ function kpiHtml(d) {
   const k = d.kpi;
   const qs = d.quarters ?? [];
   if (!k) return sec('kpi', 'Kennzahlen', '<p class="muted">Für diese Firma liegen keine Kennzahlen vor.</p>');
+  const rl = esc(k.revLabel ?? 'Umsatz');
+  // Dividende: echte Ausschüttung je Quartal; nur ältere Quartale (Spielstände vor der Erfassung) sind geschätzt („≈“)
+  const dv = (x) => `${x.divEst ? '<span class="prt-est" title="geschätzt: Gewinn je Aktie × heutige Ausschüttungsquote">≈\u00a0</span>' : ''}${eur(x.div)}`;
+  const anyEst = qs.some((q) => q.divEst);
   const minis = [
-    ['Umsatz (Mio. €)', qs.map((q) => q.revenue), (v) => mio(v)],
+    [`${k.revLabel ?? 'Umsatz'} (Mio. €)`, qs.map((q) => q.revenue), (v) => mio(v)],
     ['Gewinn (Mio. €)', qs.map((q) => q.netIncome), (v) => mio(v, 1)],
     ['Nettomarge', qs.map((q) => (Number.isFinite(q.margin) ? q.margin * 100 : null)), (v) => `${num(v, 1)}\u00a0%`],
     ['Gewinn je Aktie', qs.map((q) => q.eps), (v) => eur(v)],
@@ -240,7 +261,7 @@ function kpiHtml(d) {
   const now = kv([
     ['Gewinn je Aktie (4 Q.)', eur(k.epsTTM)],
     ['KGV / Branche', `${Number.isFinite(k.pe) ? num(k.pe, 1) : 'n. a.'} / ${num(k.sectorPe, 0)}`],
-    ['Umsatz (4 Q.)', `${mio(k.revenueTTM)}\u00a0€`],
+    [`${k.revLabel ?? 'Umsatz'} (4 Q.)`, `${mio(k.revenueTTM)}\u00a0€`],
     ['Nettomarge', frac(k.margin, 1)],
     ['Erw. Wachstum', frac(k.growth, 1)],
     ['Dividende', `${eur(k.lastDividend)} je Quartal · ${frac(k.divYield, 2)} p. a.`],
@@ -256,20 +277,20 @@ function kpiHtml(d) {
   const rows = [...qs].reverse().map((q) => `<tr><th scope="row">${esc(q.label)}${q.day ? `<small class="muted">${esc(dayLbl(q.day))}</small>` : ''}</th>
     <td class="num">${mio(q.revenue)}</td><td class="num">${mio(q.netIncome, 1)}</td><td class="num">${frac(q.margin, 1)}</td>
     <td class="num">${eur(q.eps)}</td><td class="num">${signed(Number.isFinite(q.surprise) ? q.surprise * 100 : null, 1)}</td>
-    <td class="num">${Number.isFinite(q.pe) ? num(q.pe, 1) : dash}</td><td class="num">${eur(q.div)}</td>
+    <td class="num">${Number.isFinite(q.pe) ? num(q.pe, 1) : dash}</td><td class="num">${dv(q)}</td>
     <td class="num">${Number.isFinite(q.netDebt) ? compact(q.netDebt) : dash}</td><td class="num">${Number.isFinite(q.lev) ? `${num(q.lev, 2)}×` : dash}</td>
     <td>${q.rating ? esc(q.rating) : dash}</td></tr>`).join('');
   const years = (d.years ?? []).length ? `<h3 class="prt-h3">Jahreswerte (je vier Quartale)</h3>
-    <div class="scroll-x prt-tw"><table class="prt-t"><thead><tr><th scope="col">Zeitraum</th><th scope="col" class="num">Umsatz €</th><th scope="col" class="num">Gewinn €</th><th scope="col" class="num">Marge</th><th scope="col" class="num">Gewinn je Aktie</th><th scope="col" class="num">Dividende*</th><th scope="col" class="num">Nettoschulden / EBITDA</th></tr></thead>
-    <tbody>${d.years.map((y) => `<tr><th scope="row">${esc(y.label)}</th><td class="num">${mio(y.revenue)}</td><td class="num">${mio(y.netIncome, 1)}</td><td class="num">${frac(y.margin, 1)}</td><td class="num">${eur(y.eps)}</td><td class="num">${eur(y.div)}</td><td class="num">${Number.isFinite(y.lev) ? `${num(y.lev, 2)}×` : dash}</td></tr>`).join('')}</tbody></table></div>` : '';
+    <div class="scroll-x prt-tw"><table class="prt-t"><thead><tr><th scope="col">Zeitraum</th><th scope="col" class="num">${rl} €</th><th scope="col" class="num">Gewinn €</th><th scope="col" class="num">Marge</th><th scope="col" class="num">Gewinn je Aktie</th><th scope="col" class="num">Dividende${anyEst ? '*' : ''}</th><th scope="col" class="num">Nettoschulden / EBITDA</th></tr></thead>
+    <tbody>${d.years.map((y) => `<tr><th scope="row">${esc(y.label)}</th><td class="num">${mio(y.revenue)}</td><td class="num">${mio(y.netIncome, 1)}</td><td class="num">${frac(y.margin, 1)}</td><td class="num">${eur(y.eps)}</td><td class="num">${dv(y)}</td><td class="num">${Number.isFinite(y.lev) ? `${num(y.lev, 2)}×` : dash}</td></tr>`).join('')}</tbody></table></div>` : '';
   return sec('kpi', 'Kennzahlen über die Zeit', `
     <div class="prt-minis">${minis}</div>
     ${now}
     <h3 class="prt-h3">Quartale</h3>
-    <div class="scroll-x prt-tw"><table class="prt-t"><thead><tr><th scope="col">Quartal</th><th scope="col" class="num">Umsatz €</th><th scope="col" class="num">Gewinn €</th><th scope="col" class="num">Marge</th><th scope="col" class="num">Gewinn je Aktie</th><th scope="col" class="num">ggü. Erwartung</th><th scope="col" class="num">KGV</th><th scope="col" class="num">Dividende*</th><th scope="col" class="num">Nettoschulden €</th><th scope="col" class="num">ND / EBITDA</th><th scope="col">Rating</th></tr></thead>
+    <div class="scroll-x prt-tw"><table class="prt-t"><thead><tr><th scope="col">Quartal</th><th scope="col" class="num">${rl} €</th><th scope="col" class="num">Gewinn €</th><th scope="col" class="num">Marge</th><th scope="col" class="num">Gewinn je Aktie</th><th scope="col" class="num">ggü. Erwartung</th><th scope="col" class="num">KGV</th><th scope="col" class="num">Dividende${anyEst ? '*' : ''}</th><th scope="col" class="num">Nettoschulden €</th><th scope="col" class="num">ND / EBITDA</th><th scope="col">Rating</th></tr></thead>
     <tbody>${rows || '<tr><td colspan="11" class="muted">Noch keine Quartalszahlen.</td></tr>'}</tbody></table></div>
     ${years}
-    <p class="muted small">* Dividende rechnerisch: Gewinn je Aktie × heutige Ausschüttungsquote. KGV am Tag der Zahlen (Schlusskurs / Gewinn der letzten vier Quartale). Bilanzwerte gibt es erst für Stichtage im Spiel.</p>`);
+    <p class="muted small">${anyEst ? '* Mit „≈“ markierte Dividenden sind geschätzt (Gewinn je Aktie × heutige Ausschüttungsquote) – für diese älteren Quartale ist die tatsächliche Ausschüttung nicht gespeichert. ' : 'Dividende: je Aktie für das Quartal erklärt und am Ex-Tag ausgezahlt. '}${k.revKind === 'ertraege' ? 'Bei Banken und Zahlungsdiensten stehen statt Umsatz die Erträge (Zins- und Provisionsüberschuss); die Marge bezieht sich darauf. ' : k.revKind === 'beitraege' ? 'Bei Versicherungen stehen statt Umsatz die Beitragseinnahmen; die Marge bezieht sich darauf. ' : ''}KGV am Tag der Zahlen (Schlusskurs / Gewinn der letzten vier Quartale). Bilanzwerte gibt es erst für Stichtage im Spiel.</p>`);
 }
 
 // ---------------------------------------------------------------- Kurs
@@ -398,13 +419,13 @@ function peersHtml(d) {
   const mark = (r, k, hi = true) => (Number.isFinite(r[k]) && r[k] === best(k, hi) ? ' prt-best' : '');
   const tr = (r, self) => `<tr class="${self ? 'prt-self' : ''}"><th scope="row"><span class="prt-peer">${logo(r.symbol, { size: 20, name: r.name })}<span><b>${esc(r.symbol)}</b> <small class="muted">${esc(r.name)}</small></span></span></th>
     <td class="num">${eur(r.last)}</td><td class="num">${compact(r.mcap)}</td><td class="num${mark(r, 'pe', false)}">${Number.isFinite(r.pe) ? num(r.pe, 1) : 'n. a.'}</td>
-    <td class="num">${mio(r.revenue)}</td><td class="num${mark(r, 'margin')}">${frac(r.margin, 1)}</td><td class="num${mark(r, 'growth')}">${frac(r.growth, 1)}</td>
+    <td class="num">${mio(r.revenue)}${r.revKind && r.revKind !== 'umsatz' ? `<sup class="prt-rk" title="${r.revKind === 'beitraege' ? 'Beitragseinnahmen' : 'Erträge (Zins- und Provisionsüberschuss)'}">${r.revKind === 'beitraege' ? 'B' : 'E'}</sup>` : ''}</td><td class="num${mark(r, 'margin')}">${frac(r.margin, 1)}</td><td class="num${mark(r, 'growth')}">${frac(r.growth, 1)}</td>
     <td class="num${mark(r, 'divYield')}">${frac(r.divYield, 2)}</td><td class="num${mark(r, 'lev', false)}">${Number.isFinite(r.lev) ? `${num(r.lev, 2)}×` : dash}</td>
     <td>${r.rating ? esc(r.rating) : dash}</td><td class="num">${signed(r.perfQ, 1)}</td></tr>`;
   return sec('peers', 'Wettbewerber der Branche', `
     <div class="scroll-x prt-tw"><table class="prt-t prt-peers"><thead><tr><th scope="col">Firma</th><th scope="col" class="num">Kurs</th><th scope="col" class="num">Börsenwert €</th><th scope="col" class="num">KGV</th><th scope="col" class="num">Umsatz € (4 Q.)</th><th scope="col" class="num">Marge</th><th scope="col" class="num">Wachstum</th><th scope="col" class="num">Div.-Rendite</th><th scope="col" class="num">ND / EBITDA</th><th scope="col">Rating</th><th scope="col" class="num">Quartal</th></tr></thead>
     <tbody>${tr(d.self, true)}${d.peers.map((r) => tr(r, false)).join('')}</tbody></table></div>
-    <p class="muted small">Hervorgehoben: jeweils bester Wert der Gruppe (niedrigstes KGV und geringste Verschuldung, sonst höchster Wert).</p>`, { cls: 'prt-keep' });
+    <p class="muted small">Hervorgehoben: jeweils bester Wert der Gruppe (niedrigstes KGV und geringste Verschuldung, sonst höchster Wert).${rows.some((r) => r.revKind && r.revKind !== 'umsatz') ? ' E = Erträge (Banken), B = Beitragseinnahmen (Versicherungen) statt Umsatz.' : ''}</p>`, { cls: 'prt-keep' });
 }
 
 // ---------------------------------------------------------------- Analystenfazit

@@ -4,6 +4,7 @@
 import { SECTORS, NEUTRAL_RATE, TREND_GDP, INFL_TARGET } from './world.js';
 import { equityPenalty } from './ratings.js';
 import { gauss, clamp, r2, rnd } from './util.js';
+import { deriveRevenue, REV_VERSION } from './margins.js';
 
 const FIRMS = ['Bergmann & Co.', 'Nordbank Research', 'Alpenkapital', 'Hanse Securities', 'Main Equity', 'Isar Invest', 'Elbe Analytics', 'Rhein Capital'];
 const G_STAR = 0.03;    // langfristiges nominales Gewinnwachstum, auf das alle Firmen zulaufen
@@ -170,16 +171,20 @@ export function initFundamentals(s, idx, day) {
   const annualEps = s.price / (SECTORS[s.sector].pe * clamp(1 + (s.growth - 0.05) * 2, 0.6, 1.8));
   const q = annualEps / 4;
   const quarters = [];
+  const lastDividend = r2(q * payoutOf(s));
   for (let i = 4; i >= 1; i--) {
     const eps = (q / (1 + s.growth) ** (i / 4)) * (1 + gauss() * 0.03);
     const est = eps * (1 - gauss() * 0.03);
-    quarters.push({ label: `Q-${i}`, eps: r2(eps), est: r2(est), surprise: eps / est - 1, revenue: Math.round((eps * s.shares) / 0.12 / 1e6), day: 0 });
+    const label = `Q-${i}`;
+    // Umsatz aus Erwartung und branchentypischer Marge (margins.js, ohne Zufall); Dividende je Aktie wie ausgeschüttet –
+    // das letzte Vorlaufquartal trägt genau die zuletzt gezahlte Dividende
+    quarters.push({ label, eps: r2(eps), est: r2(est), surprise: eps / est - 1, revenue: deriveRevenue(s, est, eps, label), dps: i === 1 ? lastDividend : r2(Math.max(0, eps) * payoutOf(s)), day: 0 });
   }
   return {
-    quarters, g: s.growth,
+    quarters, g: s.growth, revV: REV_VERSION,
     consensus: r2(q * (1 + s.growth / 4)),
     nextEarningsDay: day + 2 + (idx % 5),          // Berichtssaison: Firmen gestaffelt über eine Woche
-    exDivDay: null, pendingDividend: 0, lastDividend: r2(q * payoutOf(s)), divAccStart: day,
+    exDivDay: null, pendingDividend: 0, lastDividend, divAccStart: day,
     cyc: 0,                                          // konjunkturbedingte Abweichung des Gewinns vom Normalniveau (log)
     pre: null,                                       // kurz vor den Zahlen feststehendes Quartalsergebnis (für Gewinnwarnungen)
     policy: [],                                      // [{log, startDay, days, bill}] dauerhafte Politikeffekte
@@ -214,6 +219,16 @@ export function nextQuarterLabel(quarters) {
   if (!m) { const n = (quarters ?? []).filter((q) => /^Q[1-4]\//.test(q.label ?? '')).length; return `Q${(n % 4) + 1}/${Math.floor(n / 4) + 1}`; }
   const q = Number(m[1]), y = Number(m[2]);
   return q === 4 ? `Q1/${y + 1}` : `Q${q + 1}/${y}`;
+}
+
+/**
+ * Angekündigte, noch nicht ausgeschüttete Dividende streichen (Zahlungsausfall, Sanierung): auch am Quartalseintrag,
+ * damit das Porträt keine Ausschüttung zeigt, die nie gezahlt wurde.
+ */
+export function cancelPendingDividend(f) {
+  const q = f.quarters?.at(-1);
+  if (q && f.pendingDividend > 0 && f.exDivDay !== null && f.exDivDay !== undefined && Number.isFinite(q.dps)) q.dps = 0;
+  f.pendingDividend = 0; f.exDivDay = null;
 }
 
 export function epsTTM(f) { return f.quarters.slice(-4).reduce((a, q) => a + q.eps, 0); }
@@ -299,8 +314,11 @@ export function dailyFundamentals(s, day, macro, quarterDays, idioSd = IDIO_SD) 
     const est = f.consensus;
     const eps = r2((est / (pre.cutF ?? 1)) * (1 + pre.surprise));
     const surprise = est > 0 ? eps / est - 1 : 0;
-    const revenue = Math.round(((eps * s.shares) / 0.12 / 1e6) * (1 + gauss() * 0.02));
-    const q = { label: nextQuarterLabel(f.quarters), eps, est, surprise, revenue, day };
+    // Umsatz: erwarteter Gewinn / Marge (Branche, Firma, Jahreszeit, Konjunktur und Energie). Das Rauschen nutzt den
+    // gauss()-Wert, der schon immer an dieser Stelle gezogen wurde – die Zufallsfolge und damit Gewinne und Kurse bleiben gleich.
+    const label = nextQuarterLabel(f.quarters);
+    const revenue = deriveRevenue(s, est / (pre.cutF ?? 1), eps, label, { noise: gauss(), macro });
+    const q = { label, eps, est, surprise, revenue, day };
     f.quarters.push(q);
     const broke = updateStreak(f, q);
     if (f.quarters.length > 12) f.quarters.shift();
@@ -318,6 +336,7 @@ export function dailyFundamentals(s, day, macro, quarterDays, idioSd = IDIO_SD) 
     f.nextEarningsDay = day + quarterDays;
     f.warningIssued = false;
     const div = r2(Math.max(0, eps) * payoutNow(s));
+    q.dps = div;                                                       // tatsächlich erklärte Dividende je Aktie (Porträt)
     if (div > 0) { f.pendingDividend = div; f.exDivDay = day + 1; }
     out.push({ kind: 'earnings', quarter: q, guidance, dividend: div, broke, streak: streakLen(f) });
   }

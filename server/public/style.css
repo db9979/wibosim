@@ -4579,3 +4579,9 @@ body.prt-open { overflow: hidden; }
   :root[data-test-inst] header.top .logo-t { display: none; }
   .test-inst { font-size: 11px; padding: 3px 7px; letter-spacing: .04em; }
 }
+
+/* ---------- Firmenporträt 2 (geschätzte Dividenden, Erträge/Beiträge, Handeln nur bei notierten Werten) */
+.prt-bar [hidden] { display: none !important; }
+.prt-est { color: var(--muted); cursor: help; }
+.prt-rk { margin-left: 2px; font-size: 0.7em; color: var(--muted); cursor: help; }
+@media print { .prt-est, .prt-rk { color: #556; } }
