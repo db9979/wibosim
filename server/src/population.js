@@ -8,6 +8,7 @@
 // Das Sprachmodell liefert nur Einschätzung und Text – alle Zahlen sind begrenzt und werden mit den Regeln gemischt.
 import { TREND_GDP, SECTORS } from './world.js';
 import { clamp, rnd, uid } from './util.js';
+import { PopVoice } from './popvoice.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
@@ -60,8 +61,8 @@ const JOBS = {
   logistics: 0.8, health: 0.7, materials: 0.6, utilities: 0.4, telecom: 0.4, media: 0.3, realestate: 0.2,
 };
 
-const CITIES = ['Wiborg', 'Nordhafen', 'Talheim', 'Brückstedt', 'Lindau am See', 'Oberwald', 'Kesselbach', 'Rotenmoor'];
-const VOICES = {
+export const CITIES = ['Wiborg', 'Nordhafen', 'Talheim', 'Brückstedt', 'Lindau am See', 'Oberwald', 'Kesselbach', 'Rotenmoor'];
+export const VOICES = {
   arbeit: { pos: ['Endlich denkt mal jemand an die, die jeden Morgen zur Schicht gehen.', 'Das sichert Jobs bei uns im Werk – gut so.', 'Am Ende des Monats bleibt hoffentlich mehr übrig.'],
     neg: ['Wir zahlen wieder die Zeche, nicht die da oben.', 'Bei uns im Betrieb wird schon von Kurzarbeit geredet.', 'Die Preise steigen, der Lohn nicht.'], who: ['Schichtarbeiterin', 'Lagerist', 'Pflegekraft', 'Busfahrer'] },
   rente: { pos: ['Das hilft uns Älteren wirklich im Alltag.', 'Endlich wieder etwas Luft bei den Ausgaben.'], neg: ['Von meiner Rente kann ich mir das bald nicht mehr leisten.', 'Wir haben ein Leben lang eingezahlt – und jetzt das.'], who: ['Rentnerin', 'Rentner', 'ehemalige Lehrerin'] },
@@ -160,12 +161,13 @@ export class Population {
     this.llm = null;
     this.hour = { start: 0, used: 0 };
     this.stats = { ok: 0, failed: 0, lastError: null, lastMs: 0, lastAt: 0 };
+    this.voice = new PopVoice(this, sv.voice);   // KI-Texte: Wochenbericht, Bürgerstimmen, Protesttexte, Umfrage-Kommentar, Frag das Volk (popvoice.js)
   }
   get cfg() { return this.g.cfg; }
   get on() { return this.cfg.popEnabled !== false; }
   setLlm(llm) { this.llm = llm ?? null; }
   snapshot() {
-    return { mood: this.mood, impulses: this.impulses.slice(-60), climate: this.climate, history: this.history.slice(-60), events: this.events.slice(0, 40), strikes: this.strikes, cool: this.cool, lastLaw: this.lastLaw, lawImpacts: this.lawImpacts };
+    return { mood: this.mood, impulses: this.impulses.slice(-60), climate: this.climate, history: this.history.slice(-60), events: this.events.slice(0, 40), strikes: this.strikes, cool: this.cool, lastLaw: this.lastLaw, lawImpacts: this.lawImpacts, voice: this.voice.snapshot() };
   }
 
   // ---------------------------------------------------------------- Kennzahlen
@@ -309,14 +311,17 @@ JSON: {"groups": {"arbeit": 0, "rente": 0, "unter": 0, "jung": 0, "land": 0}, "r
     if (this.history.length > 60) this.history.shift();
     this.#strikesEnd();
     if (this.cfg.popProtests !== false) this.#protests();
+    try { this.voice.onDay(); } catch (e) { console.warn('[volk]', e.message); }
     this.#trim();
     g.metaDirty = true;
     this.#push();
   }
 
   #event(e) {
-    this.events.unshift({ id: uid(5), day: this.g.day, ts: Date.now(), ...e });
+    const ev = { id: uid(5), day: this.g.day, ts: Date.now(), ...e };
+    this.events.unshift(ev);
     if (this.events.length > 40) this.events.pop();
+    return ev;
   }
 
   #protests() {
@@ -350,8 +355,10 @@ JSON: {"groups": {"arbeit": 0, "rente": 0, "unter": 0, "jung": 0, "land": 0}, "r
       g.causes?.set(null);
       this.strikes.push({ sector: sec, until: g.day + 1 + Math.floor(rnd(0, 3)), size });
       const title = P.title(SECTOR_NAMES[sec] ?? sec);
-      this.#news(title, -0.5, [sec]);
-      this.#event({ kind: 'strike', group: k, sector: sec, title });
+      const d = this.voice.protestText(k, { sector: sec });   // nur Text: Forderungen, Sprecher, Ort
+      const n = this.#news(title, -0.5, [sec], d.text);
+      const ev = this.#event({ kind: 'strike', group: k, sector: sec, title, text: d.text, by: 'vorlage' });
+      this.voice.improveProtest(k, n.id, ev, d, sec);
     } else {
       const title = P.title();
       if (k === 'unter') {
@@ -365,8 +372,10 @@ JSON: {"groups": {"arbeit": 0, "rente": 0, "unter": 0, "jung": 0, "land": 0}, "r
         g.causes?.set(null);
         this.strikes.push({ sector: 'consumer', until: g.day + 2, size: 0.003 * strength, silent: true });
       }
-      this.#news(title, -0.3, k === 'unter' ? ['industry'] : k === 'land' ? ['consumer'] : []);
-      this.#event({ kind: 'protest', group: k, title });
+      const d = this.voice.protestText(k);
+      const n = this.#news(title, -0.3, k === 'unter' ? ['industry'] : k === 'land' ? ['consumer'] : [], d.text);
+      const ev = this.#event({ kind: 'protest', group: k, title, text: d.text, by: 'vorlage' });
+      this.voice.improveProtest(k, n.id, ev, d, null);
     }
     // Wiederholte Proteste: Die Regierung macht Zugeständnisse (kostet den Haushalt, beruhigt die Gruppe)
     const recent = this.events.filter((e) => e.group === k && (e.kind === 'protest' || e.kind === 'strike') && g.day - e.day <= 10).length;
@@ -406,11 +415,20 @@ JSON: {"groups": {"arbeit": 0, "rente": 0, "unter": 0, "jung": 0, "land": 0}, "r
     }
   }
 
-  #news(title, sentiment, sectors) {
-    this.g.addNews({ id: `pop-${uid(6)}`, title, source: 'Wiborien Aktuell', url: null, real: false, sentiment, sectors, ts: Date.now(), analysis: { by: 'regeln', topics: {}, sectorImpact: {}, strength: 0, reasons: [] } }, false);
+  #news(title, sentiment, sectors, text = null) {
+    const n = { id: `pop-${uid(6)}`, title, source: 'Wiborien Aktuell', url: null, real: false, sentiment, sectors, ts: Date.now(), analysis: { by: 'regeln', topics: {}, sectorImpact: {}, strength: 0, reasons: [] } };
+    if (text) n.press = { text, by: 'vorlage' };   // ausformulierter Meldungstext (popvoice.js)
+    this.g.addNews(n, false);
+    return n;
   }
 
   #push() { this.g.broadcast?.({ type: 'population', population: this.view() }); }
+  /** Ansicht an alle senden (auch für nachgereichte KI-Texte aus popvoice.js) */
+  push() { this.#push(); }
+  /** Abschnitt „Stimmung im Land“ für die Börsenzeitung – nur am Tag des Wochenberichts (press.js) */
+  pressSection() { return this.on ? this.voice.pressSection() : null; }
+  /** Frag das Volk (popvoice.js) */
+  askPeople(p, o) { return this.voice.askPeople(p, o); }
 
   // ---------------------------------------------------------------- Ansicht
   view() {
@@ -435,6 +453,7 @@ JSON: {"groups": {"arbeit": 0, "rente": 0, "unter": 0, "jung": 0, "land": 0}, "r
       lastLaw: this.lastLaw,
       preview: cur?.bill ? { title: cur.bill.title, groups: ruleImpact(cur.bill) } : null,
       llm: this.llm && this.cfg.popLlm ? { ok: this.stats.ok, failed: this.stats.failed } : null,
+      ...this.voice.view(),
     };
   }
 }

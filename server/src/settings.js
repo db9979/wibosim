@@ -249,6 +249,24 @@ const GAME_SCHEMA = {
   evtFinaleMinTrades: [3, { group: 'Turniere', label: 'Saisonfinale-Woche: Mindest-Trades für die Wertung', unit: 'Trades', min: 0, max: 100 }],
   evtFinaleXp:        [500, { group: 'Turniere', label: 'Saisonfinale-Woche: XP für Platz 1 (Platz 2: 60 %, Platz 3: 30 %)', unit: 'XP', min: 0, max: 10_000 }],
   evtPress:           [true, { group: 'Turniere', label: 'Sonderereignisse in der Börsenzeitung kommentieren' }],
+  // Team Volk (popvoice.js): Texte zur Bevölkerung – Zahlen bleiben regelbasiert, ohne Modell erscheinen Vorlagen (Präfix pop…)
+  popWeekReport:     [true, { group: 'KI-Funktionen', label: 'Bevölkerung: Stimmungsbericht der Woche (alle fünf Handelstage; am Tag des Berichts auch in der Börsenzeitung)' }],
+  popWeekLlm:        [true, { group: 'KI-Funktionen', label: 'Stimmungsbericht: vom Sprachmodell formulieren lassen (sonst Vorlage aus den Zahlen)' }],
+  popWeekPerHour:    [num('POP_WEEK_PER_HOUR', 4), { group: 'KI-Funktionen', label: 'Stimmungsbericht: höchstens so viele Anfragen ans Sprachmodell', unit: 'je Std.', min: 0, max: 100 }],
+  popVoicesEvents:   [true, { group: 'KI-Funktionen', label: 'Bürgerstimmen auch zu Inflationssprung, steigender Arbeitslosigkeit, Haushaltskrise, Energiepreis-Schock und Streik-/Protestbeginn' }],
+  popVoicesLlm:      [true, { group: 'KI-Funktionen', label: 'Bürgerstimmen zur Konjunktur: vom Sprachmodell formulieren lassen' }],
+  popVoicesPerHour:  [num('POP_VOICES_PER_HOUR', 10), { group: 'KI-Funktionen', label: 'Bürgerstimmen zur Konjunktur: höchstens so viele Anfragen', unit: 'je Std.', min: 0, max: 200 }],
+  popVoicesPerDay:   [2, { group: 'KI-Funktionen', label: 'Bürgerstimmen zur Konjunktur: höchstens so viele Meldungen je Handelstag', min: 0, max: 10 }],
+  popVoicesCoolDays: [5, { group: 'KI-Funktionen', label: 'Bürgerstimmen zur Konjunktur: Abkühlzeit je Anlass', unit: 'Handelstage', min: 1, max: 60 }],
+  popProtestLlm:     [true, { group: 'KI-Funktionen', label: 'Protest- und Streikmeldungen vom Sprachmodell ausformulieren lassen (Auslöser, Stärke und Kurswirkung bleiben regelbasiert)' }],
+  popProtestPerHour: [num('POP_PROTEST_PER_HOUR', 10), { group: 'KI-Funktionen', label: 'Protest- und Streikmeldungen: höchstens so viele Anfragen', unit: 'je Std.', min: 0, max: 200 }],
+  popPollNotes:      [true, { group: 'KI-Funktionen', label: 'Umfrage-Kommentar zur Wählerwanderung (zum Wahlkampfauftakt und kurz vor der Wahl)' }],
+  popPollLlm:        [true, { group: 'KI-Funktionen', label: 'Umfrage-Kommentar: vom Sprachmodell formulieren lassen' }],
+  popPollPerHour:    [num('POP_POLL_PER_HOUR', 4), { group: 'KI-Funktionen', label: 'Umfrage-Kommentar: höchstens so viele Anfragen', unit: 'je Std.', min: 0, max: 100 }],
+  popAskEnabled:     [true, { group: 'KI-Funktionen', label: '„Frag das Volk“: Parteimitglieder testen eine Vorlage vor dem Einbringen (1-mal je Spieler und Handelstag)' }],
+  popAskLlm:         [true, { group: 'KI-Funktionen', label: '„Frag das Volk“: Sprachmodell ergänzt Einschätzung und Bürgerstimmen (nur als Hinweis)' }],
+  popAskPerHour:     [num('POP_ASK_PER_HOUR', 30), { group: 'KI-Funktionen', label: '„Frag das Volk“: höchstens so viele Anfragen ans Sprachmodell', unit: 'je Std.', min: 0, max: 1000 }],
+  popAskCost:        [500, { group: 'KI-Funktionen', label: '„Frag das Volk“: Kosten je Umfrage (Spielgeld aus dem Hauptdepot)', unit: '€', min: 0, max: 1_000_000 }],
 };
 
 const NEWS_SCHEMA = {

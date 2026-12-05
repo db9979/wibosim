@@ -261,6 +261,7 @@ const READ_ONLY = new Set(['portfolio', 'journal', 'company', 'chart', 'curve', 
   'parliament', 'government', 'battles', 'liveBattles', 'quests', 'league', 'inbox', 'profile', 'friends', 'comments', 'clans', 'clan',
   'tournaments', 'me', 'ipoList', 'formerList', 'chronicle', 'agmList', 'predictList', 'plan', 'analyses', 'population', 'todo', 'derivs', 'derivQuote', 'dmList', 'dmThread', 'seasonReview', 'rivalInterviews', 'coach', 'coachResult', 'paper', 'evtView']);
 READ_ONLY.add('tradeJournal');   // Trade-Auswertung (tradejournal.js)
+READ_ONLY.add('popAskLast');     // letztes Ergebnis von „Frag das Volk“ (popvoice.js)
 /** Während der Wartung (Neuaufsetzen der Börse) erlaubt: nur lesen, dazu An-/Abmelden und Prüfungen der Bot-Erkennung */
 const MAINT_OK = new Set(['clientEnv', 'humanCheck', 'read', 'todoHide', 'todoUnhide']);
 const maintBlocked = (name) => !!game.maintenance && !READ_ONLY.has(name) && !MAINT_OK.has(name);
@@ -340,6 +341,8 @@ const ACTIONS = {
   parliament: (p) => ({ parliament: game.pol.view(p?.id) }),
   vote: (p, m) => ({ parliament: game.pol.vote(need(p), m.billId, !!m.yes) }),
   propose: (p, m) => ({ parliament: game.pol.propose(need(p), { template: m.template, sector: m.sector }) }),
+  popAsk: (p, m) => game.pop.askPeople(need(p), { template: String(m.template ?? ''), sector: String(m.sector ?? '') }),   // Frag das Volk (popvoice.js): kostet Spielgeld
+  popAskLast: (p) => ({ popAsk: game.pop.voice.lastAsk(need(p)) }),
   cosign: (p, m) => ({ parliament: game.pol.cosign(need(p), String(m.id)) }),
   withdrawBill: (p, m) => ({ parliament: game.pol.withdraw(need(p), String(m.id)) }),
   // Regierung, Parteien, Wahlen, Lobby

@@ -345,6 +345,9 @@ export class Press {
     // ---- Sonderereignisse: Abschnitt aus game.evt (Turniere, Saisonfinale-Woche) – nur, wenn es etwas zu berichten gibt
     let evt = null;
     try { evt = g.evt?.pressSection?.() ?? null; } catch (e) { console.warn('[presse]', e.message); }
+    // ---- Bevölkerung: Stimmungsbericht der Woche (popvoice.js) – nur am Tag des Berichts
+    let popSec = null;
+    try { popSec = g.pop?.pressSection?.() ?? null; } catch (e) { console.warn('[presse]', e.message); }
 
     // ---- Kommentar (Meinung, regelbasiert nach Lage)
     const mood = idxChg >= 1 ? 'hoch' : idxChg <= -1 ? 'tief' : 'ruhig';
@@ -367,6 +370,7 @@ export class Press {
       briefs: corp.slice(0, 5).map((n) => ({ symbol: n.symbol, title: cleanText(n.title, 220), id: n.id, s: Math.sign(n.sentiment ?? 0) })),
       politics, comment, players, leaderId: plx?.leaderId ?? null,
       events: evt ? { title: evt.title, text: evt.text, by: 'vorlage' } : null,   // Sonderereignisse (specialevents.js)
+      pop: popSec ? { title: popSec.title, text: popSec.text, by: popSec.by === 'ki' ? 'ki' : 'vorlage' } : null,   // Stimmung im Land (popvoice.js)
       macro: Number.isFinite(macro.inflation) ? { rate: macro.rate ?? null, inflation: macro.inflation ?? null, gdp: macro.gdp ?? null, unemployment: macro.unemployment ?? null } : null,
     };
     // Fakten für das Modell: genau die Zahlen und Namen dieser Ausgabe
@@ -384,6 +388,7 @@ export class Press {
     };
     if (plx) facts.spieler = plx.facts;
     if (evt) facts.sonderereignisse = { text: evt.text, ...evt.facts };
+    if (popSec) facts.bevoelkerung = popSec.facts;
     return { issue, facts };
   }
 

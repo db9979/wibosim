@@ -14,6 +14,7 @@ import { partyMark } from './partymark.js';
 import { sectorIcon, sectorHue } from './sectoricons.js';
 import { debateHtml, declarationHtml, pledgesHtml } from './stage.js';
 import { noticeOk } from './notifyprefs.js';
+import { renderPopVoice, renderAsk, initPopVoice, kiTag as popKi } from './popvoice.js';
 
 const MACRO = { gdp: 'BIP-Wachstum', inflation: 'Inflation', unemployment: 'Arbeitslosigkeit', rate: 'Zins' };
 const AXIS = { staat: 'Staat & Soziales', markt: 'Markt & Wirtschaft', oeko: 'Ökologie', sozial: 'Soziales', wirtschaft: 'Wirtschaft' };
@@ -94,7 +95,8 @@ function skeleton() {
     gesetz: `<div class="grid-pa"><div class="pa-main"><div id="plVote"></div>${card('Wer gewinnt, wer verliert?', 'plWin')}${card('Gesetzgebungsverfahren', 'plPipe')}</div>
         <div class="pa-side">${card('Debatte zur Abstimmung', 'paComments')}${card('Beschlossen, noch nicht in Kraft', 'plLaws')}</div></div>
         ${card('Letzte Entscheidungen', 'plHist', 'flush scroll-x')}`,
-    volk: `<div class="grid2">${card('Stimmung im Land', 'plMood')}
+    volk: `<div class="grid2">${card('Stimmungsbericht der Woche', 'plWeek')}${card('Umfrage-Kommentar: Wählerwanderung', 'plPollNote')}</div>
+        <div class="grid2">${card('Stimmung im Land', 'plMood')}
           <div class="card"><h2 class="card-h"><span>${gl('Konsumklima')}</span> <span class="muted small" id="plClimMeta"></span></h2><div class="body">
             <div class="chart-wrap mini"><canvas id="plClim" role="img" aria-label="Verlauf des Konsumklimas"></canvas></div><div id="plClimText"></div></div></div></div>
         <div class="grid2">${card('Letztes Gesetz: Reaktionen', 'plLastLaw')}${card('Proteste, Streiks & Zugeständnisse', 'plEvents')}</div>`,
@@ -288,8 +290,9 @@ function renderVolk() {
   const ev = pop.events ?? [];
   const ICON = { strike: 'sign', protest: 'megaphone', concession: 'handshake', strikeEnd: 'check-circle', boom: 'party' };
   patch($('#plEvents'), `${pop.strikes?.length ? `<p class="small"><b>Laufende Streiks:</b> ${pop.strikes.map((s) => `${esc(s.name)} (bis ${dayLbl(s.until, { wd: true })})`).join(', ')}</p>` : ''}
-    ${ev.length ? `<ul class="plain">${ev.map((e) => `<li>${icon(ICON[e.kind] ?? 'info')} ${esc(e.title)} <span class="muted small">${dayLbl(e.day)}</span></li>`).join('')}</ul>` : '<p class="muted">Ruhig im Land – keine Proteste.</p>'}
+    ${ev.length ? `<ul class="plain pop-evs">${ev.map((e) => `<li>${icon(ICON[e.kind] ?? 'info')} ${esc(e.title)} <span class="muted small">${dayLbl(e.day)}</span>${e.text ? `<p class="small pop-ev-t">${esc(e.text)}${popKi(e.by)}</p>` : ''}</li>`).join('')}</ul>` : '<p class="muted">Ruhig im Land – keine Proteste.</p>'}
     <p class="small muted">Sinkt die Stimmung einer Gruppe stark, kommt es zu Protesten; Beschäftigte streiken (Kursdruck in der Branche bis zur Einigung). Wiederholte Proteste zwingen die Regierung zu Zugeständnissen, die den Haushalt belasten.</p>`);
+  renderPopVoice(pop);
 }
 
 // ================================================================ Vorlagen
@@ -325,9 +328,10 @@ function renderVorlagen() {
       <div class="field"><label for="propTpl">Baustein</label><select id="propTpl">${tpls.map(([k, t]) => `<option value="${esc(k)}">${esc(t.label)}</option>`).join('')}</select></div>
       <div class="field"><label for="propSector">Branche</label><select id="propSector">${secs.map((k) => `<option value="${esc(k)}">${esc(sectorName(k))}</option>`).join('')}</select></div>
       <div id="propPreview" class="prop-prev" aria-live="polite"></div>
-      <button type="submit" class="btn">Vorlage einbringen</button></form>${explain}`;
+      <button type="submit" class="btn">Vorlage einbringen</button></form><div id="popAskBox" class="pv-box"></div>${explain}`;
   }
   if (patchOnce($('#plPropForm'), key, form)) propPreview();
+  renderAsk();   // „Frag das Volk“ (popvoice.js)
   const props = pa?.proposals ?? [];
   patch($('#plProps'), props.length ? `<ul class="prop-list">${props.map((x) => `<li>
       <div class="pipe-h"><b>${esc(x.title)}</b>${x.byGov ? ' <span class="badge-s earn" title="Von einem Regierungsmitglied – braucht keine Mitzeichner">Regierung</span>' : ''}${x.mine ? ' <span class="badge-s battle">deine</span>' : ''}</div>
@@ -571,6 +575,7 @@ export function initPolitics() {
   document.addEventListener('submit', onSubmit);
   document.addEventListener('input', onInput);
   document.addEventListener('change', onInput);
+  initPopVoice();
   sub('parliament government profile population', () => { if (S.view === 'parlament') render(); });
   on('population', (m) => { S.population = m.population; changed('population'); });
   // Stufenwechsel ohne Broadcast abfangen: fällige Stufen neu laden

@@ -3942,3 +3942,37 @@ ul.events .ev-x { min-width: 0; }
 .trig-tools .btn { flex: 1 1 0; min-width: 0; padding-left: 4px; padding-right: 4px; }
 .trig-tools .btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 .trig-tools > small { flex-basis: 100%; font-variant-numeric: tabular-nums; }
+
+/* ---------- Team Volk: Stimmungsbericht, Umfrage-Kommentar, Protesttexte, Frag das Volk (popvoice.js) */
+.pv-meta { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; }
+ul.pv-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; padding-left: 0; list-style: none; }
+ul.pv-chips li { margin: 0; }
+ul.pop-evs { list-style: none; padding-left: 0; }
+.pv-chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 999px; font-size: var(--fs-s, .9em);
+  background: color-mix(in srgb, var(--panel2) 80%, transparent); border: 1px solid var(--line); }
+.pv-chip b { font-variant-numeric: tabular-nums; }
+.pv-chip .up, .pv-chip .down { display: inline-flex; align-items: center; gap: 1px; }
+.pv-chip b.up, .pv-chip .up { color: var(--up); }
+.pv-chip b.down, .pv-chip .down { color: var(--down); }
+.pv-text { margin: 0; line-height: 1.55; }
+.pop-evs > li + li { margin-top: 8px; }
+.pop-ev-t { margin: 3px 0 0 22px; color: var(--muted); line-height: 1.45; }
+.pv-box:empty { display: none; }
+.pv-box { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--line); }
+.pv-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.pv-ask p { flex: 1 1 220px; margin: 0; }
+.pv-ask-btn { display: inline-flex; align-items: center; gap: 6px; }
+.pv-res { margin-top: 12px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--accent) 6%, var(--panel)); }
+.pv-res-h { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0 0 4px; }
+.pv-res .pop-voice { margin: 6px 0; }
+.pv-hint { margin: 8px 0; }
+.pv-hint summary { cursor: pointer; font-size: var(--fs-s, .9em); color: var(--muted); }
+.pv-wait { animation: pv-pulse 1.6s ease-in-out infinite; }
+@keyframes pv-pulse { 50% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .pv-wait { animation: none; } }
+@media (max-width: 600px) {
+  .pop-imp.pv-imp li { grid-template-columns: minmax(0, 116px) minmax(0, 1fr) 7.2em; gap: 6px; }
+  .pop-imp.pv-imp li > span:last-child { display: inline; font-size: .92em; }
+  .pv-ask-btn { width: 100%; justify-content: center; }
+}
