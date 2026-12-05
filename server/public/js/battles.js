@@ -29,7 +29,17 @@ function battleCard(bt, { mine = false } = {}) {
     <div class="vs">VS<small class="block muted">${esc(bt.modeName)}</small></div>
     <div class="${mine && !meA ? 'me' : ''}">${avatar(bt.bName, { size: 44, cls: 'bt-av', badge: bt.bot ? 'bot' : undefined })}${bt.bot ? `<b>${esc(bt.bName)}</b>` : player(bt.bName)}<div class="ret">${chg(bt.bReturn ?? 0)}</div></div>
   </div>
-  <p class="center small">Endet ${when(bt.endsAt)} · noch <b><span class="cd" data-until="${bt.endsAt}">${countdown(bt.endsAt - now())}</span></b>${bt.rules?.symbols ? ` · nur ${bt.rules.symbols.map((s) => `<span class="sym-tag">${logo(s, { size: 18 })}${esc(s)}</span>`).join(', ')}` : ''}${bt.rules?.noShort ? ' · keine Leerverkäufe' : ''}${bt.tournament ? ` · ${icon('trophy')} ${esc(bt.tournament.name)}${bt.tournament.roundName ? ` – ${esc(bt.tournament.roundName)}` : ''}` : ''}</p>`;
+  <p class="center small">Endet ${when(bt.endsAt)} · noch <b><span class="cd" data-until="${bt.endsAt}">${countdown(bt.endsAt - now())}</span></b>${bt.rules?.symbols ? ` · nur ${bt.rules.symbols.map((s) => `<span class="sym-tag">${logo(s, { size: 18 })}${esc(s)}</span>`).join(', ')}` : ''}${bt.rules?.noShort ? ' · keine Leerverkäufe' : ''}${bt.tournament ? ` · ${icon('trophy')} ${esc(bt.tournament.name)}${bt.tournament.roundName ? ` – ${esc(bt.tournament.roundName)}` : ''}` : ''}</p>${swapsHtml(bt)}`;
+}
+
+/** Nachrücker im Battle „3 Aktien“ (eine Aktie wurde von der Börse genommen) – für beide Seiten gleich */
+function swapsHtml(bt) {
+  const sw = (bt.swaps ?? []).slice(-3);
+  if (!sw.length) return '';
+  const tag = (s) => `<span class="sym-tag">${logo(s, { size: 18 })}${esc(s)}</span>`;
+  return `<ul class="bt-swaps" aria-label="Wechsel in der Aktienauswahl">${sw.map((x) => `<li>${icon('refresh', { size: 14 })}
+    ${x.from ? `<s title="${esc(x.fromName ?? x.from)} von der Börse genommen">${esc(x.from)}</s>` : 'Doppelter Wert'} ${x.to ? `→ ${tag(x.to)} <span class="muted">rückt nach</span>` : '<span class="muted">ohne Nachrücker</span>'}
+    <small class="muted block">${esc(x.reason ?? '')} · für beide Seiten gleich, Positionen zum Rückzugspreis abgerechnet</small></li>`).join('')}</ul>`;
 }
 
 function formHtml(b) {

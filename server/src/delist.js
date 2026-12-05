@@ -10,6 +10,8 @@
 //    20–50 % – für die Eigentümer bleibt nichts (Rangfolge wie im echten Insolvenzrecht). Leerverkäufer decken zu 0 € ein.
 //  – Übernahme (corporate.js): Hält der Bieter nach dem Angebot mindestens cfg.squeezeOutPct % der Aktien, werden die
 //    übrigen Aktionäre zum Angebotspreis abgefunden (Squeeze-out) und die Aktie wird eingestellt.
+//  – Squeeze-out durch einen Spieler (holdings.js): Nach einem eigenen Angebot hält er mindestens cfg.squeezeOutPct %
+//    im Hauptdepot und drängt die übrigen Aktionäre hinaus (Abfindungspreis siehe holdings.js, Grund 'squeeze').
 //  – Admin (Spielleitung, mit Audit): Abfindung zum letzten Kurs.
 //
 // Ablauf: Kurs einfrieren (s.delisted = {day, ts, reason, price}; die Aktie bleibt in game.stocks, damit Journal,
@@ -17,11 +19,13 @@
 // Fonds- und Rivalen-Depots; Bots haben keine Depots) zum Abfindungspreis glattstellen und über recordFill buchen
 // (Journal, Steuer, Rangliste), Hebelprodukte abrechnen, Merklisten/Kursalarme bereinigen, laufende Angebote,
 // Hauptversammlungen und Tippfragen beenden, Indizes verkettet neu zusammensetzen (Nachrücker im WIBO-10), ETFs
-// umschichten (NAV bleibt), Marke freigeben, Meldung.
+// umschichten (NAV bleibt), Battles „3 Aktien“ bekommen einen Nachrücker (battles.js), Marke freigeben, Meldung.
 import { applyFill } from './accounts.js';
 import { fmt, r2, clamp, rnd } from './util.js';
 
-export const REASONS = { insolvency: 'Abwicklung nach Insolvenz', takeover: 'Übernahme (Squeeze-out)', admin: 'Entscheidung der Börse', merger: 'Fusion (Aktientausch)' };
+export const REASONS = { insolvency: 'Abwicklung nach Insolvenz', takeover: 'Übernahme (Squeeze-out)', admin: 'Entscheidung der Börse', merger: 'Fusion (Aktientausch)', squeeze: 'Squeeze-out' };
+/** Grund als Text; beim Squeeze-out durch einen Spieler mit Namen („Squeeze-out durch Anna“) */
+export const reasonText = (reason, byName = null) => (reason === 'squeeze' && byName ? `Squeeze-out durch ${byName}` : REASONS[reason] ?? reason);
 /** so viele Rückzüge merkt sich die Börse (im Speicher und im Spielstand gleich viele – sonst ändert ein Neustart die Liste) */
 const HISTORY_MAX = 60;
 const pctTxt = (x) => `${(Math.round(x * 10) / 10).toLocaleString('de-DE')} %`;
@@ -68,12 +72,12 @@ export class Delist {
   }
 
   /**
-   * Aktie von der Börse nehmen. opts: {reason: 'insolvency'|'takeover'|'admin'|'merger', price: Abfindung je Aktie, why, by}
+   * Aktie von der Börse nehmen. opts: {reason: 'insolvency'|'takeover'|'admin'|'merger'|'squeeze', price: Abfindung je Aktie, why, by, byName}
    * Bei 'merger' sind die Positionen schon umgetauscht (merger.js); price ist dann der Umtauschwert (eingefrorener Kurs
    * für Indizes, ETFs und Historie) – gezahlt wird nichts, weil keine Positionen mehr übrig sind.
    * Liefert eine Zusammenfassung (Konten, Summen, Nachrücker im Index).
    */
-  delist(s, { reason = 'admin', price = null, why = '', by = null } = {}) {
+  delist(s, { reason = 'admin', price = null, why = '', by = null, byName = null } = {}) {
     const g = this.g;
     if (!s || s.kind !== 'stock') throw new Error('Unbekannte Aktie');
     if (s.delisted) throw new Error(`${s.symbol} ist bereits von der Börse genommen`);
@@ -83,7 +87,9 @@ export class Delist {
     g.causes?.set(`Börsenrückzug: ${s.name}`);
     const ts = g.clock.now();
     const lastTraded = s.last;
-    s.delisted = { day: g.day, ts, reason, price: px, why: String(why ?? ''), by, last: lastTraded };
+    const seg = g.indices?.segOf?.(sym) ?? null;   // Segment vor dem Index-Umbau (Nachrücker im Battle)
+    const rText = reasonText(reason, byName);
+    s.delisted = { day: g.day, ts, reason, price: px, why: String(why ?? ''), by, last: lastTraded, ...(byName ? { byName: String(byName) } : {}) };
     // Kurs einfrieren: letzter „Kurs“ ist die Abfindung
     Object.assign(s, { last: px, close: px, fair: px, high: Math.max(s.high ?? px, px), low: Math.min(s.low ?? px, px), refAuction: px, volaEndsAt: 0, indicative: null, instJob: null, mis: 0, imp: 0, eveImp: 0 });
     if (s.mmState) s.mmState.mid = 0;
@@ -125,7 +131,7 @@ export class Delist {
         const what = q > 0
           ? `${Math.abs(q)} Stück${where} ${px > 0 ? `zu ${fmt(px)} € abgefunden (${fmt(q * px)} € gutgeschrieben)` : 'ausgebucht – die Aktionäre gehen leer aus'}`
           : `Leerverkauf über ${Math.abs(q)} Stück${where} zu ${fmt(px)} € eingedeckt`;
-        g.notify(owner, { kind: 'corporate', title: `${sym} von der Börse genommen`, text: `${s.name}: ${REASONS[reason]}${why ? ` (${why})` : ''}. ${what}; Ergebnis ${realized >= 0 ? '+' : '−'}${fmt(Math.abs(realized))} €.`, action: { symbol: sym } });
+        g.notify(owner, { kind: 'corporate', title: `${sym} von der Börse genommen`, text: `${s.name}: ${rText}${why ? ` (${why})` : ''}. ${what}; Ergebnis ${realized >= 0 ? '+' : '−'}${fmt(Math.abs(realized))} €.`, action: { symbol: sym } });
       }
     }
     s.shortUsed = 0;
@@ -142,7 +148,7 @@ export class Delist {
       if (w) p.watch = p.watch.filter((x) => x !== sym);
       if (a) p.alerts = p.alerts.filter((x) => x.symbol !== sym);
       g.markDirty(p);
-      if (!touched.has(p.id) && !p.rival) g.notify(p.id, { kind: 'corporate', title: `${sym} von der Börse genommen`, text: `${s.name}: ${REASONS[reason]}. Der Wert wurde von deiner Merkliste und aus deinen Kursalarmen entfernt.` });
+      if (!touched.has(p.id) && !p.rival) g.notify(p.id, { kind: 'corporate', title: `${sym} von der Börse genommen`, text: `${s.name}: ${rText}. Der Wert wurde von deiner Merkliste und aus deinen Kursalarmen entfernt.` });
     }
 
     // ---- laufende Angebote (auch Pflichtangebote), Studien, Hauptversammlungen, Tippfragen
@@ -179,6 +185,10 @@ export class Delist {
     try { idx = g.indices?.onDelist?.(sym) ?? null; } catch (e) { console.warn('[delist/index]', e.message); }
     try { g.etfs?.onDelist?.(sym); } catch (e) { console.warn('[delist/etf]', e.message); }
 
+    // ---- Battles „3 Aktien“: Nachrücker aus demselben Segment (beide Seiten gleich)
+    let battles = 0;
+    try { battles = g.bat?.onDelist?.(sym, { seg, sector: s.sector, mcap: lastTraded * s.shares, reason: rText }) ?? 0; } catch (e) { console.warn('[delist/battle]', e.message); }
+
     // ---- Marke freigeben (Logo-Pool), wenn vorhanden
     try { g.marks?.release?.(sym); } catch (e) { console.warn('[delist/marke]', e.message); }
 
@@ -189,12 +199,12 @@ export class Delist {
       : reason === 'merger' ? `Die Aktien wurden in Aktien des übernehmenden Unternehmens umgetauscht (Umtauschwert ${fmt(px)} € je Aktie, keine Barabfindung)`
         : `Alle verbliebenen Aktionäre werden mit ${fmt(px)} € je Aktie abgefunden`;
     const idxTxt = idx?.replacement ? ` ${idx.replacementName} rückt in den WIBO-10 nach.` : '';
-    const title = `Rückzug von der Börse: ${s.name} (${sym}) wird nicht mehr gehandelt – ${REASONS[reason]}${why ? ` (${why})` : ''}. ${payTxt}.${idxTxt}`;
+    const title = `Rückzug von der Börse: ${s.name} (${sym}) wird nicht mehr gehandelt – ${rText}${why ? ` (${why})` : ''}. ${payTxt}.${idxTxt}`;
     g.addNews({ id: `delist-${ts}-${sym}`, title, source: 'Börse Wiborien', real: false, sentiment: reason === 'insolvency' ? -0.6 : 0, sectors: [s.sector], symbol: sym, affected: [sym, ...(idx?.replacement ? [idx.replacement] : [])], ts }, false);
     g.log('corporate', title, { symbol: sym });
     corp?.note?.(s, title);
-    g.chronicle?.add?.(sym, { kind: 'delist', title: `Rückzug von der Börse – ${REASONS[reason]}`, text: `${why ? `${why}. ` : ''}${payTxt}.${idxTxt}`, ts, data: { reason, price: px, by } });
-    const rec = { day: g.day, ts, symbol: sym, name: s.name, sector: s.sector, reason, price: px, why: s.delisted.why, by, accounts, paid: r2(paid), replacement: idx?.replacement ?? null };
+    g.chronicle?.add?.(sym, { kind: 'delist', title: `Rückzug von der Börse – ${rText}`, text: `${why ? `${why}. ` : ''}${payTxt}.${idxTxt}`, ts, data: { reason, price: px, by, ...(byName ? { byName } : {}) } });
+    const rec = { day: g.day, ts, symbol: sym, name: s.name, sector: s.sector, reason, price: px, why: s.delisted.why, by, ...(byName ? { byName: String(byName) } : {}), accounts, paid: r2(paid), replacement: idx?.replacement ?? null, battles };
     this.history.unshift(rec);
     if (this.history.length > HISTORY_MAX) this.history.length = HISTORY_MAX;
     g.metaDirty = true;
@@ -223,13 +233,14 @@ export class Delist {
   info(s) {
     const d = s?.delisted;
     if (!d) return null;
-    return { day: d.day, ts: d.ts, reason: d.reason, reasonText: REASONS[d.reason] ?? d.reason, price: d.price, why: d.why ?? '', by: d.by ?? null, byName: d.by ? this.g.stocks.get(d.by)?.name ?? d.by : null, last: d.last ?? null };
+    const byName = d.byName ?? (d.by ? this.g.stocks.get(d.by)?.name ?? this.g.players.get(d.by)?.name ?? d.by : null);
+    return { day: d.day, ts: d.ts, reason: d.reason, reasonText: reasonText(d.reason, byName), price: d.price, why: d.why ?? '', by: d.by ?? null, byName, last: d.last ?? null };
   }
 
   /** Klare Fehlermeldung für Orders und Aktionen auf eine eingestellte Aktie */
   error(s) {
     const d = s.delisted;
-    return `${s.name} (${s.symbol}) wurde am Handelstag ${d.day} von der Börse genommen (${REASONS[d.reason] ?? d.reason}) – kein Handel mehr möglich.`;
+    return `${s.name} (${s.symbol}) wurde am Handelstag ${d.day} von der Börse genommen (${reasonText(d.reason, d.byName)}) – kein Handel mehr möglich.`;
   }
 
   /** Liste für Ansichten (z. B. Unternehmenschronik, Admin) */

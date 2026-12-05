@@ -36,6 +36,7 @@ export const ACHIEVEMENTS = {
   merger_converted:{ icon: 'handshake', title: 'Ja-Wort',       desc: 'Deine Aktien wurden bei einer Fusion in den neuen Konzern umgetauscht', group: 'corp' },
   delist_paid:   { icon: 'archive', title: 'Abgefunden',           desc: 'Erhalte eine Abfindung, wenn eine Aktie von der Börse genommen wird', group: 'corp' },
   squeeze_profit:{ icon: 'moneybag', title: 'Zitronenpresse',     desc: 'Lass dich beim Squeeze-out mit Gewinn hinausdrängen', group: 'corp' },
+  squeeze_out:   { icon: 'crown', title: 'Alleineigentümer',     desc: 'Übernimm ein Unternehmen ganz: Squeeze-out nach deinem Angebot – die Aktie geht von der Börse', group: 'corp' },
   delist_zero:   { icon: 'trash', title: 'Wertpapier-Tapete',    desc: 'Halte Aktien bis zur Abwicklung – ausgebucht zu 0 €. Schön gerahmt immerhin.', group: 'corp' },
   sold_before_default:{ icon: 'alarm', title: 'Rettungsboot',   desc: 'Steige höchstens fünf Handelstage vor einer Insolvenz aus – mit Gewinn oder höchstens 10 % Verlust', group: 'corp' },
   short_default: { icon: 'bear', title: 'Pleitegeier',          desc: 'Halte einen Leerverkauf, bis die Firma abgewickelt wird – eingedeckt zu 0 €', group: 'corp' },
@@ -84,6 +85,7 @@ export function checkAchievements(p, equity, startCash) {
  *  splitHeld       {symbol, ratio}                Aktie über einen Split gehalten
  *  spinoffReceived {symbol, from, qty}            Aktien aus einer Abspaltung erhalten
  *  mergerConverted {from, to, qty}                Aktien bei einer Fusion umgetauscht
+ *  squeezeOut      {symbol, price, pct, pay}      Squeeze-out als Hauptaktionär verlangt (holdings.js)
  */
 export class AchievementHooks {
   constructor(g) {
@@ -121,12 +123,13 @@ export class AchievementHooks {
       case 'delistPaid': {
         const qty = Number(data.qty ?? 0), px = Number(data.price ?? 0), pnl = Number(data.pnl ?? 0);
         if (qty > 0 && px > 0) give('delist_paid');
-        if (qty > 0 && px > 0 && data.reason === 'takeover' && pnl > 0) give('squeeze_profit');
+        if (qty > 0 && px > 0 && (data.reason === 'takeover' || data.reason === 'squeeze') && pnl > 0) give('squeeze_profit');
         if (qty > 0 && px <= 0) give('delist_zero');
         if (qty < 0 && data.reason === 'insolvency' && px <= 0) give('short_default');
         break;
       }
       case 'soldBeforeDefault': give('sold_before_default'); break;
+      case 'squeezeOut': give('squeeze_out'); break;
       case 'splitHeld': give('split_held'); break;
       case 'spinoffReceived': give('spinoff_received'); break;
       case 'mergerConverted': give('merger_converted'); break;

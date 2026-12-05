@@ -224,6 +224,72 @@ export class Battles {
     return pub;
   }
 
+  /**
+   * Eine Aktie wurde von der Börse genommen (delist.js: Insolvenz, Squeeze-out, Spielleitung, Fusion). Laufende Battles
+   * „3 Aktien“ mit dieser Aktie bekommen einen Nachrücker: gelistet, noch nicht in der Auswahl, aus demselben Segment
+   * (Leitindex/Mid/Small) und möglichst derselben Branche, am nächsten am Börsenwert der eingestellten Aktie – für beide
+   * Seiten derselbe (Regeln des Battles und beider Battle-Depots). Die Positionen in der eingestellten Aktie hat delist.js
+   * schon zum Rückzugspreis abgerechnet. Nach einer Fusion steht dort schon der Käufer; ist die Auswahl dadurch auf zwei
+   * Werte geschrumpft (Käufer war schon dabei), wird ebenfalls aufgefüllt. Liefert die Zahl betroffener Battles.
+   */
+  onDelist(sym, { seg = null, sector = null, mcap = 0, reason = '' } = {}) {
+    const g = this.g;
+    let n = 0;
+    for (const bt of this.list) {
+      if (bt.status !== 'running' || !Array.isArray(bt.rules?.symbols)) continue;
+      const list = bt.rules.symbols;
+      const want = bt.picksN ?? 3;
+      if (!list.includes(sym) && list.length >= want) continue;
+      const repl = this.#replacement(list.filter((x) => x !== sym), seg, sector, mcap);
+      const next = repl ? [...new Set(list.map((x) => (x === sym ? repl : x)))] : list.filter((x) => x !== sym);
+      if (repl && !next.includes(repl)) next.push(repl);
+      if (next.length === list.length && next.every((x, i) => x === list[i])) continue;
+      bt.rules = { ...bt.rules, symbols: next };
+      for (const k of ['aAcc', 'bAcc']) {
+        const acc = bt[k] ? g.battleAccounts.get(bt[k]) : null;
+        if (acc) { acc.rules = { ...(acc.rules ?? {}), symbols: [...next] }; g.markDirty(acc); }
+      }
+      const name = (x) => g.stocks.get(x)?.name ?? x;
+      const sw = { ts: Date.now(), from: list.includes(sym) ? sym : null, fromName: list.includes(sym) ? name(sym) : null, to: repl, toName: repl ? name(repl) : null, reason: String(reason || 'Rückzug von der Börse') };
+      (bt.swaps ??= []).push(sw);
+      if (bt.swaps.length > 10) bt.swaps.shift();
+      g.metaDirty = true;
+      n++;
+      const what = sw.from ? `${sw.fromName} (${sw.from}) wurde von der Börse genommen (${sw.reason})` : `Nach der Fusion war ein Wert doppelt (${sw.reason})`;
+      const text = `${what}. ${repl ? `Nachrücker für beide Seiten: ${sw.toName} (${repl}).` : 'Es gibt keinen passenden Nachrücker – ihr handelt mit den übrigen Werten weiter.'}${sw.from ? ' Deine Position wurde zum Rückzugspreis abgerechnet.' : ''}`;
+      for (const id of [bt.a, bt.b]) {
+        if (id === BOT_ID) continue;
+        const pl = g.players.get(id);
+        if (pl && !pl.rival) g.notify(id, { kind: 'battle', title: repl ? `Battle: ${repl} rückt nach` : 'Battle: Auswahl geändert', text, action: { tab: 'battles' } });
+        g.sendTo(id, { type: 'battle', battle: this.view(bt) });
+      }
+      g.log('battle', `Battle ${bt.aName} vs. ${bt.bName}: ${sw.from ?? '–'} → ${repl ?? '–'} (${sw.reason})`);
+    }
+    return n;
+  }
+
+  /** Nachrücker: gleiches Segment + gleiche Branche, sonst gleiches Segment, sonst gleiche Branche, sonst irgendeine; nächster Börsenwert */
+  #replacement(keep, seg, sector, mcap) {
+    const g = this.g;
+    const busy = (s) => !!g.merger?.dealOf?.(s.symbol) || !!g.spinoff?.badge?.(s.symbol) || !!g.corp?.offers?.some((o) => o.target === s.symbol);
+    const pool = [...g.stocks.values()].filter((s) => s.kind === 'stock' && !s.delisted && !s.allDay && s.last > 0 && !keep.includes(s.symbol));
+    const segOf = (s) => g.indices?.segOf?.(s.symbol) ?? null;
+    const dist = (s) => Math.abs(Math.log(Math.max(1, s.last * s.shares) / Math.max(1, mcap || s.last * s.shares)));
+    const tiers = [
+      (s) => segOf(s) === seg && s.sector === sector,
+      (s) => segOf(s) === seg,
+      (s) => s.sector === sector,
+      () => true,
+    ];
+    for (const free of [true, false]) {
+      for (const f of tiers) {
+        const c = pool.filter((s) => f(s) && (!free || !busy(s)));
+        if (c.length) return c.sort((a, b) => dist(a) - dist(b) || a.symbol.localeCompare(b.symbol))[0].symbol;
+      }
+    }
+    return null;
+  }
+
   #closeAccounts(bt) {
     this.g.metaDirty = true;   // Status im selben Takt wie das Löschen der Depots speichern
     for (const k of ['aAcc', 'bAcc']) {

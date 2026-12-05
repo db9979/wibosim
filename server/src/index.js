@@ -277,6 +277,7 @@ const ACTIONS = {
   chart: (p, m) => ({ chart: game.chartRange(String(m.symbol ?? ''), String(m.range ?? '1M')) }),
   curve: () => ({ curve: game.assets.curve() }),
   tender: (p, m) => ({ offer: game.corp.tender(need(p), String(m.symbol), m.qty) }),
+  squeezeOut: (p, m) => ({ squeeze: game.holdings.squeezeOut(need(p), String(m.symbol), { ack: m.ack === true }) }),   // Squeeze-out als Hauptaktionär (holdings.js)
   candles: (p, m) => { const s = game.stocks.get(String(m.symbol)); if (!s) throw new Error('Unbekannt'); return { candles: s.candles }; },
   calendar: (p) => ({ calendar: game.calendar(p ?? null) }),
   indexDetail: (p, m) => ({ index: game.indices.detail(String(m.id ?? 'WIBO10')) }),

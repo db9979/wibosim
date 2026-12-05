@@ -3278,3 +3278,27 @@ ul.events .ev-x { min-width: 0; }
 }
 /* Kopfbilder der Ansichten und Kacheln unter „Mehr“ stehen lange im Bild: wie beim Phasenhinweis nur ein paar Runden */
 .vh-art *, .more-art * { animation-iteration-count: 3 !important; }
+/* ---------- Squeeze-out (Hauptaktionär) und Nachrücker im Battle */
+.sq-box { margin: .6rem 0; padding: .65rem .75rem; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--panel2) 80%, transparent); }
+.sq-box.sq-ready { border-color: color-mix(in srgb, var(--gold) 55%, var(--line)); background: color-mix(in srgb, var(--gold) 8%, var(--panel2)); }
+.sq-head { display: flex; gap: .6rem; align-items: flex-start; }
+.sq-head .h5 { margin: 0 0 .2rem; font-size: .95rem; }
+.sq-head p { margin: 0; }
+.sq-art { width: 40px; height: 40px; }
+.sq-box .btn { margin-top: .5rem; }
+.sq-why { margin: .4rem 0 0; display: flex; gap: .35rem; align-items: flex-start; }
+.sq-dlg-art { width: 56px; height: 56px; float: right; margin: 0 0 .4rem .6rem; }
+.sq-dlg .warn { font-size: 1rem; }
+.sq-rows { display: grid; gap: .35rem; margin: .6rem 0; clear: both; }
+.sq-rows > div { display: grid; grid-template-columns: minmax(9rem, 1fr) 1.4fr; gap: .5rem; padding: .35rem 0; border-top: 1px solid var(--line); }
+.sq-rows dt { font-weight: 600; }
+.sq-rows dd { margin: 0; text-align: right; }
+.sq-rows dd small { display: block; font-size: .78rem; line-height: 1.3; }
+@media (max-width: 520px) {
+  .sq-rows > div { grid-template-columns: 1fr; gap: .1rem; }
+  .sq-rows dd { text-align: left; }
+  .sq-dlg-art { width: 44px; height: 44px; }
+}
+.bt-swaps { list-style: none; margin: .3rem auto 0; padding: .45rem .7rem; max-width: 34rem; font-size: .85rem; border-radius: 8px; background: color-mix(in srgb, var(--accent) 8%, var(--panel2)); border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line)); }
+.bt-swaps li + li { margin-top: .35rem; }
+.bt-swaps s { color: var(--muted); }

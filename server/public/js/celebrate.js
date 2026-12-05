@@ -170,7 +170,7 @@ const ACH_TONE = {
   tournament_win: 'gold', networker: 'green', networker_3: 'blue', networker_10: 'violet', lever_first: 'violet', lever_double: 'gold', lever_ko: 'red',
   // Firmenleben
   ipo_first: 'green', ipo_5: 'blue', ipo_rocket: 'gold', split_held: 'green', spinoff_received: 'green', merger_converted: 'blue',
-  delist_paid: 'silver', squeeze_profit: 'gold', delist_zero: 'red', sold_before_default: 'blue', short_default: 'violet', corp_chronicler: 'bronze',
+  delist_paid: 'silver', squeeze_profit: 'gold', squeeze_out: 'gold', delist_zero: 'red', sold_before_default: 'blue', short_default: 'violet', corp_chronicler: 'bronze',
 };
 /** Erfolge, die eher Lehrgeld sind – ohne Konfetti */
 export const SOBER_ACH = new Set(['drawdown', 'margin_call', 'lever_ko', 'delist_zero']);

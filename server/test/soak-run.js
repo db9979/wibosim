@@ -162,6 +162,42 @@ export const EVENTS = [
     if ((ctx.report.events.fusion ?? 0) % 2 === 0) Object.assign(d, { pHv: 1, pK: 1, p: 1 });
     return `${d.buyer} übernimmt ${d.target} (${d.ratio})`;
   } },
+  { name: 'squeezeOutSpieler', every: 5, from: 3, phase: 'continuous', run(ctx) {
+    // Squeeze-out durch Spieler: kleinste freie Aktie, Paket bis 92 % als Andienung einbuchen (Gegenbuchung außerhalb,
+    // Geld per Nachschuss), Pflichtangebot sofort beenden, Mindestfrist überspringen, Squeeze-out mit Bestätigung
+    const { g } = ctx;
+    const p = g.players.get(ctx.players[Math.max(1, ctx.players.length - 2)]?.id);
+    if (!p || p.banned || listedStocks(g).length < 25) return null;
+    const free = (s) => !g.corp.offers.some((o) => o.target === s.symbol || o.bidder === s.symbol) && !g.holdings.corpAction(s.symbol) && !(s.control && g.day <= s.control.untilDay);
+    const s = listedStocks(g, free).sort((a, b) => a.last * a.shares - b.last * b.shares)[0];
+    if (!s) return null;
+    if ((p.positions[s.symbol]?.qty ?? 0) < 0) return null;   // Leerverkauf im Hauptdepot: nicht umbuchen
+    const long = g.allAccounts().reduce((a, x) => a + Math.max(0, x.positions[s.symbol]?.qty ?? 0), 0);
+    const have = Math.max(0, p.positions[s.symbol]?.qty ?? 0);
+    const qty = Math.ceil(s.shares * 0.92) - have;
+    if (qty <= 0 || long + qty > s.shares) return null;
+    const cost = qty * s.last;
+    if (cost > 40e9) return null;
+    for (let left = cost * 1.01 + 1e5; left > 0; left -= 1e9) ctx.g.adminAction(ctx.admin, 'cash', { id: p.id, value: Math.min(1e9, Math.ceil(left)) });
+    p.positions[s.symbol] ??= { qty: 0, avgCost: 0 };
+    const pos = p.positions[s.symbol];
+    pos.avgCost = (pos.qty * pos.avgCost + qty * s.last) / (pos.qty + qty);
+    pos.qty += qty;
+    p.cash -= cost;
+    g.recordFill({ ts: g.clock.now(), owner: p.id, account: p.id, symbol: s.symbol, side: 'buy', qty, price: s.last, fee: 0, realized: 0, kind: 'tender' });
+    g.markDirty(p);
+    g.holdings.flush();
+    const o = g.holdings.offerOf(p.id, s.symbol) ?? g.holdings.mandatory(p, s, ((have + qty) / s.shares) * 100);
+    if (!o) return `${s.symbol}: kein Pflichtangebot`;
+    g.holdings.settle(o);
+    p.bids[s.symbol].day -= g.cfg.squeezeOutWaitDays ?? 2;
+    const q = g.holdings.squeezeQuote(p.id, s.symbol);
+    if (!q?.ok) return `${s.symbol}: kein Squeeze-out (${q?.why ?? '–'})`;
+    g.holdings.squeezeOut(p, s.symbol, { ack: true });
+    if (!s.delisted || s.delisted.reason !== 'squeeze') ctx.report.fail(`Squeeze-out ${s.symbol}: Aktie nicht eingestellt`);
+    if (p.positions[s.symbol]) ctx.report.fail(`Squeeze-out ${s.symbol}: Hauptaktionär hält noch Aktien`);
+    return `${s.symbol} durch ${p.name} (${Math.round(q.pct)} %, ${q.price} €)`;
+  } },
   { name: 'saisonende', every: 0, at: (ctx) => ctx.opts.seasonAt, phase: 'closed', run(ctx) {
     ctx.g.adminAction(ctx.admin, 'endSeason'); ctx.seasonCheck = true; return `Saison ${ctx.g.season.n}`;
   } },

@@ -737,7 +737,7 @@ function econHtml() {
         <label for="splitMode">Zeitpunkt</label><select id="splitMode"><option value="now">sofort (sonst zum nächsten Handelsbeginn)</option><option value="announce">ankündigen (Vorlauf laut Einstellungen)</option></select>
         <button type="button" class="btn ghost" data-a="split">Split jetzt …</button></div>
       ${ov.splits?.pending?.length ? `<p class="muted small">Angekündigte Splits: ${ov.splits.pending.map((x) => `${esc(x.symbol)} ${int(x.num)}:${int(x.den)} (${dl(x.day)})`).join(' · ')}</p>` : ''}
-      ${ov.delisted?.length ? `<p class="muted small">Zuletzt eingestellt: ${ov.delisted.slice(0, 5).map((d) => `${esc(d.symbol)} (${dl(d.day)}, ${esc({ insolvency: 'Insolvenz', takeover: 'Squeeze-out', admin: 'Spielleitung', merger: 'Fusion' }[d.reason] ?? d.reason)}, ${eur(d.price)})`).join(' · ')}</p>` : ''}
+      ${ov.delisted?.length ? `<p class="muted small">Zuletzt eingestellt: ${ov.delisted.slice(0, 5).map((d) => `${esc(d.symbol)} (${dl(d.day)}, ${esc({ insolvency: 'Insolvenz', takeover: 'Squeeze-out', squeeze: 'Squeeze-out (Spieler)', admin: 'Spielleitung', merger: 'Fusion' }[d.reason] ?? d.reason)}, ${eur(d.price)})`).join(' · ')}</p>` : ''}
       <h3 class="h4">Rohstoffe</h3>
       <div class="field"><label for="oilSize">Ölschock: <b id="oilSizeV">+0,15</b> <small>(log. Größe, + = knapper/teurer, − = mehr Förderung)</small></label><input id="oilSize" type="range" min="-0.5" max="0.5" step="0.05" value="0.15"></div>
       <button type="button" class="btn ghost" data-a="oilShock">Ölschock auslösen</button>

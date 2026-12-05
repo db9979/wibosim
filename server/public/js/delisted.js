@@ -12,6 +12,7 @@ const REASON_TEXT = {
   insolvency: 'Das Unternehmen war zahlungsunfähig und wurde nicht saniert, sondern abgewickelt. Bei einer Abwicklung werden zuerst die Gläubiger bedient – für die Aktionäre blieb nichts übrig.',
   takeover: 'Nach einer Übernahme hielt der Bieter fast alle Aktien. Die übrigen Aktionäre wurden zum Angebotspreis abgefunden (Squeeze-out), danach wurde die Notierung eingestellt.',
   admin: 'Die Spielleitung hat die Notierung eingestellt. Alle Aktionäre wurden zum angegebenen Preis abgefunden.',
+  squeeze: 'Ein Spieler hielt nach seinem Pflichtangebot fast alle Aktien und hat die übrigen Aktionäre hinausgedrängt (Squeeze-out). Alle anderen wurden zum Abfindungspreis abgefunden – mindestens Angebotspreis und Durchschnittskurs –, danach wurde die Notierung eingestellt.',
   merger: 'Das Unternehmen ist durch eine Fusion im übernehmenden Unternehmen aufgegangen. Die Aktionäre haben statt Geld Aktien des Käufers bekommen (Aktientausch).',
 };
 

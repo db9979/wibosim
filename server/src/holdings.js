@@ -18,6 +18,23 @@
 // zum geschätzten Mindestpreis zu kaufen. Ab der Ankündigung wird dieser Betrag im Hauptdepot reserviert (Kaufkraft sinkt).
 // Fehlt bei Fristende trotzdem Geld, wird anteilig zugeteilt. Das Angebot verschiebt den inneren Wert NICHT (sonst könnte
 // der Bieter mit hohen eigenen Käufen den Wert seines Pakets hochschreiben).
+//
+// Squeeze-out durch einen Spieler: Wer nach einem eigenen Angebot (Pflichtangebot) im Hauptdepot mindestens
+// cfg.squeezeOutPct % des Grundkapitals hält, darf die übrigen Aktionäre hinausdrängen. Abfindung je Aktie (für alle
+// übrigen Konten, auch Battle-Depots, Clan-Fonds und Rivalen; Leerverkäufer decken zum selben Preis ein) =
+// höchster Wert aus Angebotspreis, Durchschnittskurs der letzten N Handelstage (cfg.squeezeOutAvgDays, 0 = ~3 Monate),
+// höchstem eigenem Kaufpreis der letzten ~6 Monate (wie beim Pflichtangebot) und letztem Kurs. Danach Rückzug von der
+// Börse (delist.js, Grund 'squeeze').
+// Der Hauptaktionär selbst: Er übernimmt das ganze Unternehmen und bekommt dessen Wert zum fairen Kurs gutgeschrieben –
+// min(Durchschnittskurs, letzter Kurs) je Aktie auf ALLE Aktien –, bezahlt aber die Abfindung der übrigen Aktionäre.
+// Netto zahlt er also genau den Aufschlag, den die Minderheit über dem fairen Kurs bekommt. So verschwindet sein
+// Depotwert nicht (sonst würde ein Squeeze-out ~10 % des Firmenwerts vernichten und keiner nutzte ihn), und er kann
+// nichts gewinnen: Wer den Kurs mit eigenen Käufen hochtreibt, erhöht nur die Abfindung der anderen, nicht seine
+// Gutschrift (die nimmt den niedrigeren der beiden Werte). Gebucht wird das als eine Abfindungsbuchung seines Pakets.
+// Missbrauchsschutz: nur Hauptdepot (Bestände in eigenen Battle-Depots oder einem selbst verwalteten Clan-Fonds müssen
+// vorher aufgelöst sein – sonst flösse Geld vom Hauptdepot ins Battle-Depot), Mindestfrist nach dem Angebotsende
+// (cfg.squeezeOutWaitDays), höchstens zwei Quartale danach, nicht in den letzten cfg.squeezeOutSeasonGuardDays Tagen
+// der Saison, nicht während eines Angebots, einer Fusion, Abspaltung oder eines Aktiensplits.
 import { applyFill } from './accounts.js';
 import { fmt, uid, r2 } from './util.js';
 
@@ -125,10 +142,10 @@ export class Holdings {
     return max;
   }
 
-  /** volumengewichteter Durchschnittskurs der letzten ~3 Monate (Tagesschlusskurse × Umsatz, heute eingeschlossen) */
-  vwap(sym) {
+  /** volumengewichteter Durchschnittskurs der letzten ~3 Monate bzw. `days` Handelstage (Tagesschlusskurse × Umsatz, heute eingeschlossen) */
+  vwap(sym, days = null) {
     const g = this.g, s = g.stocks.get(sym);
-    const bars = g.store?.dailyBarsFrom?.(sym, Math.max(0, g.day - this.#span(3))) ?? [];
+    const bars = g.store?.dailyBarsFrom?.(sym, Math.max(0, g.day - (days > 0 ? days : this.#span(3)))) ?? [];
     let pv = 0, v = 0;
     for (const b of bars) { pv += b.c * b.v; v += b.v; }
     if (s?.volume > 0 && s.turnover > 0) { pv += s.turnover; v += s.volume; }
@@ -223,6 +240,7 @@ export class Holdings {
       g.notify(p.id, { kind: 'corporate', title: `Andienung ${o.target} ausgeführt`, text: `${q} Stück zu ${fmt(o.price)} € (${fmt(q * o.price)} €) aus dem Pflichtangebot von ${bidder.name}${q < q0 ? ` – anteilig zugeteilt (${Math.round(ratio * 100)} %), dem Bieter fehlte Geld` : ''}.` });
       paid += q * o.price; n++;
     }
+    this.noteOffer(bidder, o.target, o.price, 'mandatory');
     g.markDirty(bidder);
     const title = `Pflichtangebot für ${s.name} beendet: ${n ? `${n} Aktionär${n === 1 ? '' : 'e'} haben angedient, ${bidder.name} zahlt ${fmt(paid)} €` : 'keine Aktien angedient'}${ratio < 1 ? ` (anteilig ${Math.round(ratio * 100)} % – dem Bieter fehlte Geld)` : ''}.`;
     g.addNews({ id: `mandend-${Date.now()}-${s.symbol}`, title, source: 'Pflichtangebot', real: false, sentiment: 0, sectors: [s.sector], symbol: s.symbol, affected: [s.symbol], ts: Date.now() }, false);
@@ -253,6 +271,8 @@ export class Holdings {
     for (const a of this.accountsOf(pid)) for (const ord of s.book.openOrdersOf(a.id)) if (ord.side === 'buy') openBuys += ord.qty - ord.filled;
     const limit = (s.shares * OFFER_AT) / 100;
     if (cur >= limit || cur + openBuys + qty < limit) return;
+    const corpAct = this.corpAction(s.symbol);
+    if (corpAct) throw new Error(`Mit dieser Order erreichst du ${OFFER_AT} % an ${s.name}. Solange für ${s.symbol} ${corpAct} ist, kann kein Pflichtangebot starten – die Order ist erst nach dem Stichtag möglich (oder kaufe weniger als ${OFFER_AT} %).`);
     const mp = this.minPrice(pid, s.symbol);
     const price = Math.max(mp.price, px ?? 0);
     const cost = price * this.othersQty(pid, s.symbol);
@@ -264,6 +284,118 @@ export class Holdings {
     }
     const free = g.freeCash(main) - (acc === main ? qty * (px ?? s.last) : 0);
     if (cost > free + 1e-6) throw new Error(`Finanzierung fehlt: Für das Pflichtangebot müssen ${fmt(cost)} € frei verfügbar sein (nach dieser Order ${fmt(Math.max(0, free))} €).`);
+  }
+
+  /** angekündigte Kapitalmaßnahme der Aktie (Text) oder null: Abspaltung, Fusion, Aktiensplit */
+  corpAction(sym) {
+    const g = this.g;
+    if (g.spinoff?.badge?.(sym)) return 'eine Abspaltung angekündigt';
+    if (g.merger?.dealOf?.(sym)) return 'eine Fusion angekündigt';
+    if (g.splits?.pendingOf?.(sym)) return 'ein Aktiensplit angekündigt';
+    return null;
+  }
+
+  // ================================================================ Squeeze-out durch einen Spieler
+  get squeezeOn() { return this.on && this.cfg.squeezeOutPlayer !== false; }
+
+  /** abgeschlossenes eigenes Angebot merken (Grundlage für einen Squeeze-out) */
+  noteOffer(p, sym, price, kind = 'mandatory') {
+    if (!p || p.rival) return;
+    p.bids ??= {};
+    p.bids[sym] = { day: this.g.day, price: r2(price), kind, season: this.g.season.n };
+    this.g.markDirty(p);
+  }
+
+  /** gültiges eigenes Angebot dieser Saison für die Aktie (oder null) */
+  #bid(p, sym) {
+    const b = p?.bids?.[sym];
+    return b && b.season === this.g.season.n ? b : null;
+  }
+
+  /** Bestände der Person außerhalb des Hauptdepots (Battle-Depots, Clan-Fonds), long oder short */
+  #sideQty(pid, sym) {
+    let n = 0;
+    for (const a of this.accountsOf(pid)) if (a.id !== pid) n += Math.abs(a.positions?.[sym]?.qty ?? 0);
+    return n;
+  }
+
+  /**
+   * Konditionen und Hinderungsgründe eines Squeeze-outs. Liefert null, wenn das Thema für die Person nicht ansteht
+   * (kein eigenes Angebot in dieser Saison und unter der Schwelle), sonst
+   * {ok, why, pct, needPct, price, ownPrice, qty, others, pay, credit, net, basis, fromDay, untilDay}.
+   */
+  squeezeQuote(pid, sym) {
+    const g = this.g, cfg = this.cfg, p = g.players.get(pid), s = g.stocks.get(sym);
+    if (!p || p.rival || s?.kind !== 'stock' || !(s.shares > 0) || s.delisted) return null;
+    const qty = Math.max(0, p.positions?.[sym]?.qty ?? 0);
+    const pct = (qty / s.shares) * 100;
+    const needPct = cfg.squeezeOutPct ?? 90;
+    const bid = this.#bid(p, sym);
+    if (!bid && pct + 1e-9 < needPct) return null;
+    const wait = Math.max(0, Math.round(cfg.squeezeOutWaitDays ?? 2));
+    const fromDay = bid ? bid.day + wait : null, untilDay = bid ? bid.day + 2 * cfg.quarterDays : null;
+    const avgDays = Math.max(0, Math.round(cfg.squeezeOutAvgDays ?? 0));
+    const vw = this.vwap(sym, avgDays || null);
+    const mp = this.maxPaid(pid, sym);
+    const last = s.last;
+    const price = Math.ceil(Math.max(bid?.price ?? 0, vw, mp, last) * 100) / 100;
+    const ownPrice = Math.floor(Math.min(vw, last) * 100) / 100;
+    const others = Math.max(0, s.shares - qty);
+    const pay = others * price;                       // Abfindung der übrigen Aktionäre
+    const credit = s.shares * ownPrice;               // ganzes Unternehmen zum fairen Kurs
+    const net = credit - pay;                         // Gutschrift auf das Hauptdepot (Rest des Pakets)
+    const leftDays = (g.season.endsAt - g.clock.now()) / DAY;
+    const guard = Math.max(0, cfg.squeezeOutSeasonGuardDays ?? 2);
+    let why = null;
+    if (!this.squeezeOn) why = 'Der Squeeze-out durch Spieler ist abgeschaltet.';
+    else if (!bid) why = 'Ein Squeeze-out ist nur nach einem eigenen Angebot (Pflichtangebot) in dieser Saison möglich.';
+    else if (pct + 1e-9 < needPct) why = `Dafür brauchst du mindestens ${pctTxt(needPct)} der Aktien im Hauptdepot (du hast ${pctTxt(pct)}).`;
+    else if (g.day < fromDay) why = `Mindestfrist nach dem Angebot: frühestens ab Handelstag ${fromDay} (noch ${fromDay - g.day} Handelstag${fromDay - g.day === 1 ? '' : 'e'}).`;
+    else if (g.day > untilDay) why = `Die Frist ist abgelaufen: Ein Squeeze-out ist bis zu zwei Quartale nach dem Angebot möglich (bis Handelstag ${untilDay}).`;
+    else if (leftDays < guard) why = `In den letzten ${guard.toLocaleString('de-DE')} Tagen der Saison ist kein Squeeze-out mehr möglich.`;
+    else if (g.corp?.offers?.some((o) => o.target === sym || o.bidder === sym)) why = `Für ${s.name} läuft gerade ein Angebot.`;
+    else if (this.corpAction(sym)) why = `Für ${s.name} ist ${this.corpAction(sym)} – erst nach dem Stichtag möglich.`;
+    else if (this.#sideQty(pid, sym)) why = `Squeeze-out nur aus dem Hauptdepot: Löse zuerst deine ${sym}-Position im Battle-Depot bzw. im Clan-Fonds auf.`;
+    else if (!(ownPrice > 0)) why = 'Kein gültiger Kurs.';
+    else if (!(net > 0)) why = `Zu teuer: Die Abfindung der übrigen Aktionäre (${fmt(pay)} €) übersteigt den Wert des Unternehmens zum fairen Kurs (${fmt(credit)} €).`;
+    return {
+      ok: !why, why, pct, needPct, price, ownPrice, qty, others, shares: s.shares, pay: r2(pay), credit: r2(credit), net: r2(net),
+      basis: { offer: bid?.price ?? null, vwap: r2(vw), maxPaid: r2(mp), last: r2(last), avgDays: avgDays || this.#span(3) },
+      fromDay, untilDay, day: g.day,
+    };
+  }
+
+  /**
+   * Squeeze-out ausführen (Hauptdepot der Person). Ohne ack: Fehler mit needAck='squeeze' und den Kosten im Text.
+   * Liefert die Zusammenfassung des Rückzugs und die Buchung des Hauptaktionärs.
+   */
+  squeezeOut(p, sym, { ack = false } = {}) {
+    const g = this.g, s = g.stocks.get(sym);
+    if (!p || !s) throw new Error('Unbekannte Aktie');
+    if (s.delisted) throw new Error(g.delist.error(s));
+    const q = this.squeezeQuote(p.id, sym);
+    if (!q) throw new Error(`Ein Squeeze-out ist nur nach einem eigenen Angebot und ab ${pctTxt(this.cfg.squeezeOutPct ?? 90)} der Aktien im Hauptdepot möglich.`);
+    if (!q.ok) throw new Error(q.why);
+    if (ack !== true) {
+      const e = new Error(`Squeeze-out ${s.name}: Alle übrigen Aktionäre (${q.others.toLocaleString('de-DE')} Aktien) werden mit ${fmt(q.price)} € je Aktie abgefunden – das kostet dich ${fmt(q.pay)} €. Dafür bekommst du das ganze Unternehmen zu ${fmt(q.ownPrice)} € je Aktie gutgeschrieben (${fmt(q.credit)} €); netto ${q.net >= 0 ? '+' : '−'}${fmt(Math.abs(q.net))} €. Danach wird die Aktie von der Börse genommen. Bitte bestätigen.`);
+      e.needAck = 'squeeze';
+      throw e;
+    }
+    g.causes?.set(`Squeeze-out ${sym}`);
+    // eigenes Paket: eine Abfindungsbuchung zum Nettopreis je Aktie (Gutschrift des Unternehmens minus Abfindung der anderen)
+    const eff = q.net / q.qty;
+    const ts = g.clock.now();
+    const realized = applyFill(p, sym, -q.qty, eff, 0);
+    p.trades -= 1;
+    g.recordFill({ ts, owner: p.id, account: p.id, symbol: sym, side: 'sell', qty: q.qty, price: eff, fee: 0, realized, kind: 'delist' });
+    delete p.bids?.[sym];
+    g.markDirty(p);
+    const why = `${p.name} hält ${pctTxt(q.pct)} der Aktien`;
+    const r = g.delist.delist(s, { reason: 'squeeze', price: q.price, by: p.id, byName: p.name, why });
+    g.notify(p.id, { kind: 'corporate', title: `Squeeze-out ${sym} vollzogen`, text: `${s.name} gehört jetzt ganz dir und wurde von der Börse genommen. Gutschrift ${fmt(q.credit)} € (${fmt(q.ownPrice)} € je Aktie), Abfindung der übrigen Aktionäre ${fmt(q.pay)} € (${fmt(q.price)} € je Aktie) – netto ${q.net >= 0 ? '+' : '−'}${fmt(Math.abs(q.net))} €, Ergebnis ${realized >= 0 ? '+' : '−'}${fmt(Math.abs(realized))} €.`, action: { symbol: sym } });
+    g.log('corporate', `Squeeze-out ${sym} durch ${p.name}: ${fmt(q.price)} € je Aktie für ${q.others} Aktien`, { symbol: sym });
+    g.achievements?.onEvent?.(p, 'squeezeOut', { symbol: sym, price: q.price, pct: q.pct, pay: q.pay });
+    return { ...r, own: { qty: q.qty, price: r2(eff), realized: r2(realized), credit: q.credit, pay: q.pay, net: q.net } };
   }
 
   // ================================================================ Ansichten
@@ -307,6 +439,7 @@ export class Holdings {
       qty: st.qty, pct, level: levelOf(pct), next, nextQty: next ? Math.max(0, Math.ceil((s.shares * next) / 100) - st.qty) : null,
       offerQty: Math.max(0, Math.ceil((s.shares * OFFER_AT) / 100) - st.qty), shares: s.shares,
       offer: !!this.offerOf(pid, s.symbol), enabled: this.on, mandatoryOn: this.cfg.mandatoryOffer !== false,
+      squeeze: this.squeezeOn ? this.squeezeQuote(pid, s.symbol) : null,
     };
   }
 }

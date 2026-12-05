@@ -78,7 +78,7 @@ export function sparkSvg(vals, { w = 120, h = 34, label = '' } = {}) {
 }
 
 const REASON_SHORT = { insolvency: 'Abwicklung nach Insolvenz', takeover: 'Übernahme (Squeeze-out)', admin: 'Entscheidung der Börse' };
-const REASON_ICON = { insolvency: 'bandage', takeover: 'handshake', admin: 'scales' };
+const REASON_ICON = { insolvency: 'bandage', takeover: 'handshake', admin: 'scales', squeeze: 'crown' };
 
 function formerCard(x) {
   const when = x.ts && datedDays() ? dateY(x.ts) : `Handelstag ${int(x.day)}`;

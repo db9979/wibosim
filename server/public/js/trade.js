@@ -21,6 +21,7 @@ import { dayLbl, dayAxis, dayHover } from './days.js';
 import { showDelisted } from './delisted.js';
 import { corpActionsHtml, corpActionBadge } from './corpactions.js';
 import { chronicleHtml } from './chronicle.js';
+import { art } from './art.js';
 
 const ORDER_TYPES = {
   limit: { label: 'Limit', simple: true },
@@ -923,7 +924,7 @@ function structureHtml(c) {
   const own = me && me.enabled ? `<p class="small">Dein Anteil: <b>${pc(me.pct)}</b> (${int(me.qty)} St. von ${compact(me.shares)}).
       ${me.next ? `Nächste ${gl('Meldeschwelle')} ${int(me.next)} % ab ${int(me.nextQty)} weiteren Aktien.` : ''}
       ${me.mandatoryOn && me.offerQty > 0 ? `${gl('Pflichtangebot')} ab ${int(st.offerAt)} % (noch ${int(me.offerQty)} St.).` : ''}
-      ${me.offer ? '<b>Dein Pflichtangebot läuft.</b>' : ''}</p>` : '';
+      ${me.offer ? '<b>Dein Pflichtangebot läuft.</b>' : ''}</p>${squeezeHtml(c, me.squeeze)}` : '';
   return `<div class="corp-box holders-box">
     <h3 class="h4">Aktionärsstruktur <button type="button" class="help-q" data-help="aktionaere" aria-label="Hilfe: Aktionärsstruktur" title="Hilfe: Aktionärsstruktur">?</button></h3>
     ${st.control ? `<p class="small">Beherrscht von <b>${esc(st.control.name)}</b> (Übernahme).</p>` : ''}
@@ -933,6 +934,18 @@ function structureHtml(c) {
     <div class="flow-row"><span>Alle Spieler zusammen</span>${meter(st.playersPct / 100, { label: 'Anteil aller Spieler' })}<span class="num">${pc(st.playersPct)}</span></div>
     ${own}
     <p class="muted small">Wer ${st.thresholds.slice(0, -1).join(', ')} oder ${st.thresholds.at(-1)} % der ${compact(st.shares)} Aktien über- oder unterschreitet, wird öffentlich mit Namen gemeldet (Stimmrechtsmitteilung). Ab ${int(st.offerAt)} % muss allen übrigen Aktionären ein Pflichtangebot gemacht werden. Auf der Hauptversammlung zählt jede Aktie eine Stimme.</p>
+  </div>`;
+}
+
+/** Squeeze-out als Hauptaktionär (holdings.js): Konditionen, Hinderungsgrund oder Knopf */
+function squeezeHtml(c, q) {
+  if (!q) return '';
+  const pc = (x) => `${num(x, x < 10 ? 2 : 1)} %`;
+  return `<div class="sq-box${q.ok ? ' sq-ready' : ''}" role="group" aria-label="Squeeze-out">
+    <div class="sq-head">${art('briefcase', { cls: 'sq-art', label: '' })}<div><h4 class="h5">${gl('Squeeze-out')}</h4>
+      <p class="small">Du hältst <b>${pc(q.pct)}</b> im Hauptdepot (nötig: ${pc(q.needPct)}). Die übrigen Aktionäre würden mit <b>${eur(q.price)}</b> je Aktie abgefunden, danach geht ${esc(c.name)} von der Börse.</p></div></div>
+    ${q.ok ? `<button type="button" class="btn sell small" data-act="squeeze" data-sym="${esc(c.symbol)}">Squeeze-out verlangen …</button>`
+      : `<p class="small muted sq-why">${icon('hourglass', { size: 14 })} ${esc(q.why)}</p>`}
   </div>`;
 }
 
@@ -1607,6 +1620,30 @@ async function tender(btn) {
   } catch (err) { toast(err.message, 'err'); }
 }
 
+async function squeeze(btn) {
+  const sym = btn.dataset.sym;
+  const c = S.company;
+  const q = c?.stake?.squeeze;
+  if (!q?.ok) return;
+  const b = q.basis ?? {};
+  const rows = [
+    ['Abfindung je Aktie', eur(q.price), `höchster Wert aus Angebotspreis${b.offer ? ` (${eur(b.offer)})` : ''}, Durchschnittskurs ${int(b.avgDays)} Handelstage (${eur(b.vwap)}), deinem höchsten Kaufpreis (${eur(b.maxPaid)}) und letztem Kurs (${eur(b.last)})`],
+    ['Du zahlst an die übrigen Aktionäre', `<b class="down">−${eur(q.pay)}</b>`, `${int(q.others)} Aktien – auch Battle-Depots, Clan-Fonds und Rivalen; Leerverkäufer decken zum selben Preis ein`],
+    ['Du bekommst gutgeschrieben', `<b class="up">+${eur(q.credit)}</b>`, `das ganze Unternehmen (${compact(q.shares)} Aktien) zum fairen Kurs von ${eur(q.ownPrice)}`],
+    ['Netto auf dein Hauptdepot', `<b>${q.net >= 0 ? '+' : '−'}${eur(Math.abs(q.net))}</b>`, `deine ${int(q.qty)} Aktien werden damit ausgebucht`],
+  ];
+  const html = `<div class="sq-dlg">${art('coins', { cls: 'sq-dlg-art', label: '' })}
+    <p class="warn"><b>Das kostet dich ${eur(q.pay)}</b> für die Abfindung der übrigen Aktionäre. Gegenüber dem fairen Kurs zahlst du einen Aufschlag von <b>${eur(Math.max(0, q.pay - q.others * q.ownPrice))}</b>.</p>
+    <dl class="sq-rows">${rows.map(([k, v, d]) => `<div><dt>${esc(k)}</dt><dd>${v}<small class="muted">${esc(d)}</small></dd></div>`).join('')}</dl>
+    <p class="small">${esc(c.name)} (${esc(sym)}) wird danach <b>endgültig von der Börse genommen</b> – Rückzug mit dem Grund „Squeeze-out durch dich“, öffentliche Meldung und Eintrag in der Firmenchronik. Das lässt sich nicht rückgängig machen.</p></div>`;
+  if (!(await ask({ title: `Squeeze-out ${sym} verlangen?`, html, ok: 'Squeeze-out verlangen', danger: true, typed: sym }))) return;
+  try {
+    const r = await request('squeezeOut', { symbol: sym, ack: true });
+    toast(`${c.name} gehört jetzt ganz dir und wurde von der Börse genommen. Netto ${r.squeeze?.own?.net >= 0 ? '+' : '−'}${eur(Math.abs(r.squeeze?.own?.net ?? 0))}.`, 'ok', { title: 'Squeeze-out vollzogen', art: 'trophy' });
+    await loadCompany();
+  } catch (err) { toast(err.message, 'err'); }
+}
+
 function updateSticky() {
   const t = ticker();
   if (!t) return;
@@ -1713,6 +1750,7 @@ export function initTrade(nav) {
       return;
     }
     if (act === 'tender') { tender(a); return; }
+    if (act === 'squeeze') { squeeze(a); return; }
     if (act === 'sym' && a.dataset.sym) { selectSymbol(a.dataset.sym, { go: true }); return; }
     if (act === 'watch') { toggleWatchSym(S.symbol); return; }
     if (act === 'wl') { toggleWatchSym(a.dataset.sym); return; }

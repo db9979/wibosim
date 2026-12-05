@@ -163,6 +163,10 @@ const GAME_SCHEMA = {
   delistInsolvencyProb: [num('DELIST_PROB', process.env.NODE_ENV === 'test' ? 0 : 0.15), { group: 'Börsenrückzug', label: 'Sonst: Wahrscheinlichkeit, dass die Gläubiger eine Sanierung ablehnen', unit: 'Anteil', min: 0, max: 1 }],
   delistTakeover:       [process.env.NODE_ENV !== 'test', { group: 'Börsenrückzug', label: 'Squeeze-out: Nach einer Übernahme mit sehr hoher Annahmequote werden die restlichen Aktionäre abgefunden und die Aktie von der Börse genommen' }],
   squeezeOutPct:        [90, { group: 'Börsenrückzug', label: 'Squeeze-out ab Anteil des Bieters nach dem Angebot', unit: '%', min: 75, max: 100 }],
+  squeezeOutPlayer:     [true, { group: 'Börsenrückzug', label: 'Squeeze-out durch Spieler: Wer nach dem eigenen Pflichtangebot den Squeeze-out-Anteil im Hauptdepot hält, darf die übrigen Aktionäre abfinden und die Aktie von der Börse nehmen' }],
+  squeezeOutWaitDays:   [2, { group: 'Börsenrückzug', label: 'Squeeze-out durch Spieler frühestens nach dem Ende des Angebots', unit: 'Handelstage', min: 0, max: 60 }],
+  squeezeOutAvgDays:    [0, { group: 'Börsenrückzug', label: 'Squeeze-out durch Spieler: Abfindung mindestens Durchschnittskurs dieser Handelstage (0 = etwa 3 Monate)', unit: 'Handelstage', min: 0, max: 250 }],
+  squeezeOutSeasonGuardDays: [2, { group: 'Börsenrückzug', label: 'Kein Squeeze-out durch Spieler in den letzten Tagen der Saison', unit: 'Tage', min: 0, max: 30 }],
   // Aktiensplit und Zusammenlegung (splits.js); in Tests ohne Zufall
   splitsEnabled:        [true, { group: 'Aktiensplit', label: 'Unternehmen mit sehr hohem Kurs teilen ihre Aktien (Split), Pennystocks legen sie zusammen' }],
   splitThreshold:       [400, { group: 'Aktiensplit', label: 'Split möglich, wenn der Schlusskurs über dieser Schwelle liegt', unit: '€', min: 50, max: 100_000 }],
