@@ -292,6 +292,25 @@ const ART = {
     ${twinkle(54, 12, 4, '#ffffff', 'a-twinkle', 0.6)}${twinkle(10, 46, 3, '#ffd166', 'a-twinkle', 1.2)}`,
 
   // Kursalarm: klingelnde Glocke
+  // Börsenzeitung „Die Schlussglocke“: gefaltete Abendzeitung mit Kopfleiste, Kurve und schwingender Glocke
+  paper: (u) => `<defs>${lg(`${u}p`, '#3b4a7a', '#1f2a4f')}${lg(`${u}g`, '#ffe08a', '#eda52a')}</defs>
+    ${shadow(21)}
+    <path d="M14 13h34a4 4 0 0 1 4 4v33a5 5 0 0 1-5 5H14z" fill="#d3dbf0" transform="rotate(-5 33 34)"/>
+    <rect x="8" y="12" width="40" height="44" rx="4" fill="#fbfcff"/>
+    <rect x="8" y="12" width="40" height="10" rx="4" fill="url(#${u}p)"/>
+    <rect x="8" y="18" width="40" height="4" fill="url(#${u}p)"/>
+    <rect x="13" y="15.6" width="22" height="2.8" rx="1.4" fill="#ffffff" opacity=".9"/>
+    <rect x="13" y="26" width="30" height="3.6" rx="1.4" fill="#26335f"/>
+    <g fill="#cbd2e6"><rect x="13" y="32" width="13" height="2" rx="1"/><rect x="13" y="36" width="13" height="2" rx="1"/><rect x="13" y="40" width="13" height="2" rx="1"/><rect x="13" y="44" width="10" height="2" rx="1"/><rect x="13" y="50" width="30" height="2" rx="1"/></g>
+    <rect x="29" y="32" width="14" height="14" rx="2.2" fill="#eef1fb"/>
+    <polyline class="a-draw" points="30.5,43.5 33.5,39.5 36,41 38.5,36 41.5,34.5" fill="none" stroke="#e5484d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <g class="a-ring" style="transform-origin:51px 6px">
+      <path d="M43.5 21v-6.5a7.5 7.5 0 0 1 15 0V21l2.2 2.8H41.3z" fill="url(#${u}g)" stroke="#ffffff" stroke-width="1.4" stroke-linejoin="round"/>
+      <path d="M46.5 14a4.6 4.6 0 0 1 3-4" fill="none" stroke="#ffffff" stroke-opacity=".7" stroke-width="1.6" stroke-linecap="round"/>
+      <circle cx="51" cy="5.6" r="1.8" fill="#e39a1f"/>
+      <circle class="a-clapper" style="transform-origin:51px 24px" cx="51" cy="26" r="2.4" fill="#c9861a"/>
+    </g>`,
+
   bell: (u) => `<defs>${lg(`${u}g`, '#ffe08a', '#eda52a')}</defs>
     ${shadow(16)}
     <g class="a-ring" style="transform-origin:32px 8px">

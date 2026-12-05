@@ -2,6 +2,7 @@
 // Soziales), steuert den Handelstag (Vorbörse → Eröffnungsauktion → fortlaufender Handel → Schlussauktion)
 // und schreibt geänderte Daten pro Takt in EINER Transaktion in die Datenbank.
 import { LlmHub } from './llmhub.js';
+import { Press } from './press.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { settings } from './settings.js';
 import { Clock, PHASE_LABELS, isTradingDate } from './calendar.js';
@@ -197,6 +198,7 @@ export class Game {
     this.analyses = new Analyses(this, meta.analyses);
     this.causes = new Causes(this, meta.causes);
     this.pop = new Population(this, meta.pop);
+    this.press = new Press(this, meta.press);   // Firmenmeldungen und Börsenzeitung (press.js)
     this.sessions = new Sessions(data.sessions);
     this.todo = new Todos(this);
     // Ereignis-Haken für Erfolge aus dem Firmenleben (Börsengang, Split, Abspaltung, Fusion, Rückzug, Insolvenz)
@@ -319,7 +321,7 @@ export class Game {
       econ: { cbExpect: this.econ.cbExpect, cbAt: this.econ.cbAt, lastDecision: this.econ.lastDecision, cascades: this.econ.cascades },
       assets: { foreignRate: this.assets.foreignRate }, corp: this.corp.snapshot(), credit: this.credit.snapshot(), gov: this.gov.snapshot(),
       pol: this.pol.snapshot(), bat: this.bat.snapshot(), prog: this.prog.snapshot(),
-      clubs: this.clubs.snapshot(), tour: this.tour.snapshot(), rivals: this.rivals.snapshot(), ipo: this.ipo.snapshot(), delist: this.delist.snapshot(), splits: this.splits.snapshot(), chronicle: this.chronicle.snapshot(), spinoff: this.spinoff.snapshot(), merger: this.merger.snapshot(), marks: this.marks.snapshot(), agm: this.agm.snapshot(), review: this.review.snapshot(), predict: this.predict.snapshot(), after: this.after.snapshot(), analyses: this.analyses.snapshot(), causes: this.causes.snapshot(), pop: this.pop.snapshot(), energy: this.energy.snapshot(),
+      clubs: this.clubs.snapshot(), tour: this.tour.snapshot(), rivals: this.rivals.snapshot(), ipo: this.ipo.snapshot(), delist: this.delist.snapshot(), splits: this.splits.snapshot(), chronicle: this.chronicle.snapshot(), spinoff: this.spinoff.snapshot(), merger: this.merger.snapshot(), marks: this.marks.snapshot(), agm: this.agm.snapshot(), review: this.review.snapshot(), predict: this.predict.snapshot(), after: this.after.snapshot(), analyses: this.analyses.snapshot(), causes: this.causes.snapshot(), pop: this.pop.snapshot(), energy: this.energy.snapshot(), press: this.press.snapshot(),
       ex: { nextCondId: this.ex.nextCondId, marketHaltLevel: this.ex.marketHaltLevel }, derivs: this.derivs.snapshot(), indices: this.indices.snapshot(),
     };
   }
@@ -827,6 +829,7 @@ export class Game {
     try { this.predict.onClose(); } catch (e) { console.warn('[tipps]', e.message); }
     try { this.analyses.onClose(); } catch (e) { console.warn('[analysen]', e.message); }
     try { this.after.onClose(); } catch (e) { console.warn('[wochenrückblick]', e.message); }
+    try { this.press.onClose(); } catch (e) { console.warn('[presse]', e.message); }
     const idx = this.index();
     this.log('market', `Handelsschluss Tag ${this.day}: WIBO-10 ${fmt(idx.value)} (${idx.change >= 0 ? '+' : ''}${idx.change.toFixed(2)} %)`);
     try { reports.daily(this); } catch (e) { console.warn('[report]', e.message); }
@@ -919,6 +922,7 @@ export class Game {
     this.broadcast({ type: 'news', news: n });
     this.rivals.onNews(n);
     this.ipo?.onNews(n);
+    try { this.press?.onNews(n); } catch (e) { console.warn('[presse]', e.message); }
   }
 
   /** Last einer echten Meldung je Kanal buchen und Dämpfung bestimmen (newsbudget.js) */

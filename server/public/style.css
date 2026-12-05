@@ -3543,3 +3543,85 @@ ul.events .ev-x { min-width: 0; }
   .coach-sugg { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
   .coach-sugg .chip { flex: none; }
 }
+/* ---------- Presse: Meldungstexte und Börsenzeitung „Die Schlussglocke“ */
+.pr-ki { display: inline-block; font-size: .66rem; font-weight: 700; letter-spacing: .05em; line-height: 1; padding: 2px 4px; margin-left: 2px; border-radius: 4px;
+  text-decoration: none; cursor: help; vertical-align: 1px; color: var(--muted); border: 1px solid var(--line); background: var(--panel3); }
+.n-body { margin: 3px 0 2px; font-size: var(--fs-sm); line-height: 1.45; color: color-mix(in srgb, var(--text) 82%, var(--muted)); max-width: 72ch; }
+.pr-paper { --pr-ink: color-mix(in srgb, var(--text) 92%, var(--accent)); --pr-rule: color-mix(in srgb, var(--text) 28%, var(--line)); --pr-serif: Georgia, 'Iowan Old Style', 'Palatino Linotype', 'Times New Roman', serif;
+  max-width: 1080px; margin: 0 auto; padding: 4px 2px 8px; }
+.pr-mast { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 14px; padding-bottom: 8px; border-bottom: 3px double var(--pr-rule); }
+.pr-mast-art { width: 64px; height: 64px; }
+.pr-name { margin: 0; font-family: var(--pr-serif); font-size: clamp(1.7rem, 4.2vw, 2.6rem); font-weight: 700; letter-spacing: .01em; line-height: 1.05; color: var(--pr-ink); }
+.pr-claim { margin: 2px 0 0; font-family: var(--pr-serif); font-style: italic; color: var(--muted); font-size: var(--fs-sm); }
+.pr-line { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 10px 0 0; padding-top: 6px; border-top: 1px solid var(--pr-rule);
+  font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.pr-line-ix { margin-left: auto; text-transform: none; letter-spacing: 0; font-size: var(--fs-sm); color: var(--text); }
+.pr-old { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 10px 0 0; padding: 6px 10px; border-radius: var(--r-sm, 8px); font-size: var(--fs-sm);
+  background: color-mix(in srgb, var(--gold) 10%, var(--panel2)); border: 1px solid color-mix(in srgb, var(--gold) 35%, var(--line)); }
+.pr-lead { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; align-items: start; padding: 16px 0 14px; border-bottom: 1px solid var(--pr-rule); }
+.pr-lead:not(:has(.pr-lead-logo)) { grid-template-columns: minmax(0, 1fr); }
+.pr-lead-logo { padding: 0; border: 0; background: none; cursor: pointer; border-radius: 14px; }
+.pr-lead-logo:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+.pr-kicker { margin: 0 0 4px; font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--gold); }
+.pr-lead-h { margin: 0 0 8px; font-family: var(--pr-serif); font-size: clamp(1.35rem, 3vw, 2rem); line-height: 1.15; color: var(--pr-ink); text-wrap: balance; }
+.pr-lead-t { margin: 0; font-size: var(--fs-md, 1.05rem); line-height: 1.55; max-width: 70ch; }
+.pr-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 0 26px; padding-top: 12px; }
+.pr-col + .pr-col { border-left: 1px solid var(--pr-rule); padding-left: 26px; }
+.pr-art { margin: 0 0 14px; }
+.pr-h { margin: 0 0 6px; font-family: var(--pr-serif); font-size: 1.2rem; line-height: 1.25; color: var(--pr-ink); }
+.pr-txt { margin: 0; line-height: 1.55; }
+.pr-sub { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
+.pr-breadth { display: flex; height: 8px; border-radius: 99px; overflow: hidden; gap: 2px; margin: 4px 0; background: var(--panel3); }
+.pr-breadth i { min-width: 0; }
+.pr-breadth .up { background: var(--up); }
+.pr-breadth .down { background: var(--down); }
+.pr-breadth .flat { background: color-mix(in srgb, var(--muted) 45%, transparent); }
+.pr-breadth-l { display: flex; justify-content: space-between; gap: 8px; margin: 0 0 12px; }
+.pr-movers { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.pr-movers ul, .pr-briefs ul, .pr-archive ul { list-style: none; margin: 0; padding: 0; }
+.pr-mv { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; grid-template-areas: 'l n c' 'l p c'; column-gap: 8px; align-items: center; width: 100%; padding: 5px 4px;
+  border: 0; border-bottom: 1px solid var(--line); background: none; color: inherit; text-align: left; cursor: pointer; border-radius: 6px; font: inherit; }
+.pr-mv:hover { background: var(--row-hover); }
+.pr-mv:focus-visible, .pr-brief:focus-visible, .pr-arch:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.pr-mv > :first-child { grid-area: l; }
+.pr-mv-n { grid-area: n; font-weight: 600; font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-mv-p { grid-area: p; font-size: var(--fs-xs); color: var(--muted); }
+.pr-mv-c { grid-area: c; font-size: var(--fs-sm); font-weight: 650; }
+.pr-sec { margin: 10px 0 0; }
+.pr-brief { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 8px; align-items: start; width: 100%; padding: 6px 4px 6px 8px; border: 0; border-bottom: 1px dotted var(--pr-rule);
+  background: none; color: inherit; text-align: left; font: inherit; font-size: var(--fs-sm); line-height: 1.4; cursor: pointer; border-radius: 6px; }
+.pr-brief:hover { background: var(--row-hover); }
+.pr-briefs li.pos .pr-brief { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--up) 70%, transparent); }
+.pr-briefs li.neg .pr-brief { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--down) 70%, transparent); }
+.pr-macro { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 4px 0 14px; }
+.pr-macro > div { padding: 6px 8px; border-radius: 8px; background: var(--panel2); border: 1px solid var(--line); }
+.pr-macro dt { font-size: var(--fs-xs); color: var(--muted); }
+.pr-macro dd { margin: 0; font-weight: 650; }
+.pr-comment { position: relative; margin: 6px 0 12px; padding: 14px 16px 14px 20px; border-radius: 10px;
+  background: color-mix(in srgb, var(--gold) 7%, var(--panel2)); border: 1px solid color-mix(in srgb, var(--gold) 28%, var(--line)); }
+.pr-comment::before { content: ''; position: absolute; left: 0; top: 12px; bottom: 12px; width: 4px; border-radius: 0 4px 4px 0; background: var(--gold); }
+.pr-comment .pr-txt { font-family: var(--pr-serif); font-style: italic; font-size: 1.02rem; }
+.pr-foot { padding-top: 8px; border-top: 1px solid var(--line); }
+.pr-archive { margin-top: 14px; }
+.pr-archive ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+.pr-arch { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; width: 100%; height: 100%; padding: 8px 10px; text-align: left; font: inherit; color: inherit; cursor: pointer;
+  border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); }
+.pr-arch:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.pr-arch.on { border-color: color-mix(in srgb, var(--gold) 60%, var(--line)); background: color-mix(in srgb, var(--gold) 9%, var(--panel2)); }
+.pr-arch-nr { font-weight: 700; font-size: var(--fs-xs); }
+.pr-arch-d { font-size: var(--fs-xs); color: var(--muted); text-align: right; }
+.pr-arch-h { grid-column: 1 / -1; font-family: var(--pr-serif); font-size: var(--fs-sm); line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pr-loading { opacity: .75; }
+.pr-off { margin: 14px 0; }
+@media (max-width: 760px) {
+  .pr-mast { column-gap: 10px; }
+  .pr-mast-art { width: 48px; height: 48px; }
+  .pr-line-ix { margin-left: 0; width: 100%; }
+  .pr-lead { grid-template-columns: 40px minmax(0, 1fr); gap: 4px 12px; padding-top: 12px; }
+  .pr-lead-logo .tlogo { width: 40px; height: 43px; }
+  .pr-grid { grid-template-columns: minmax(0, 1fr); }
+  .pr-col + .pr-col { border-left: 0; padding-left: 0; border-top: 1px solid var(--pr-rule); padding-top: 12px; }
+  .pr-macro { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pr-archive ul { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 420px) { .pr-movers { grid-template-columns: minmax(0, 1fr); } }

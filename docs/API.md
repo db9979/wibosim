@@ -603,3 +603,20 @@ stammen aus dem Spiel. Alle Aktionen nur angemeldet, über WebSocket oder `POST 
 - `limited: true`: Fragenkontingent des Spielers für das Modell aufgebraucht, Antwort aus der Vorlage.
 - Einstellungen (Gruppe „KI-Funktionen“): `coachEnabled`, `coachLlm`, `coachLlmPerHour`, `coachHelpEnabled`,
   `coachHelpLlm`, `coachHelpLlmPerHour`, `coachAskPerPlayer`. Zwecke im KI-Status: `coach`, `coachHilfe`.
+## Presse: Firmenmeldungen und Börsenzeitung
+
+- Firmenmeldungen: Zu Unternehmensmeldungen (Zahlen, Gewinnwarnung, Rating, Kapitalmaßnahmen, Fusion, Abspaltung, Split,
+  Rückzug, Pflichtangebot, Börsengang) formuliert das Sprachmodell nachträglich einen kurzen Meldungstext. Die Meldung erhält
+  dann `press {text, by: 'ki'}`; ohne Modell bleibt es beim Titel (Vorlage). Server → Client: `newsText {id, press}`.
+- Börsenzeitung „Die Schlussglocke“: Nach jedem Handelsschluss erscheint eine Ausgabe (sofort aus Spieldaten; das Modell
+  ersetzt Aufmacher, Marktbericht, Politik und Kommentar, sobald geprüfte Texte da sind). Jede Zahl im Modelltext muss in
+  den Spieldaten vorkommen, sonst bleibt die Vorlage.
+- Client → Server: `paper` (`id?`) → `{paper: {name, claim, enabled, issue, archive[{id, nr, day, season, ts, headline, by}]}}`.
+  Ohne `id` die neueste Ausgabe (gibt es noch keine, entsteht eine Vorabausgabe aus dem aktuellen Stand).
+  `issue`: `{id, nr, day, season, ts, kind: abend|vorab, name, by: ki|vorlage, index {value, change}, breadth {up, down, flat},
+  lead {kicker, title, text, by, symbol?}, market {title, text, by}, movers {up[], down[]} ({symbol, name, last, change}),
+  sectors[{name, change}], briefs[{symbol, title, id, s}], politics {title, text, by}, comment {title, text, by},
+  macro {rate, inflation, gdp, unemployment} | null}`.
+- Server → Client: `paper {id, nr, day, headline, update?}` – neue Ausgabe bzw. Modelltexte nachgereicht.
+- Einstellungen (Bereich `game`, Gruppe „KI-Funktionen“): `pressNewsLlm`, `pressNewsPerHour`, `pressPaper`, `pressPaperLlm`,
+  `pressPaperPerHour`, `pressPaperKeep`.

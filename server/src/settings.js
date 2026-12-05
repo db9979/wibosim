@@ -217,6 +217,13 @@ const GAME_SCHEMA = {
   coachHelpLlm:       [true, { group: 'KI-Funktionen', label: 'Hilfe-Chat: Sprachmodell formuliert die Antwort (sonst Liste der besten Treffer)' }],
   coachHelpLlmPerHour:[num('COACH_HELP_LLM_PER_HOUR', 60), { group: 'KI-Funktionen', label: 'Hilfe-Chat: höchstens so viele Anfragen ans Sprachmodell', unit: 'je Std.', min: 0, max: 2000 }],
   coachAskPerPlayer:  [10, { group: 'KI-Funktionen', label: 'Fragen an Coach und Hilfe-Chat je Spieler mit Sprachmodell (darüber: Antwort aus der Vorlage)', unit: 'je Std.', min: 0, max: 200 }],
+  // Presse (press.js): Firmenmeldungen und Börsenzeitung – ohne Modell bleiben die regelbasierten Texte
+  pressNewsLlm:      [true, { group: 'KI-Funktionen', label: 'Firmenmeldungen: Meldungstext vom Sprachmodell ausformulieren lassen (Fakten bleiben aus dem Spiel) – braucht die KI-Auswertung' }],
+  pressNewsPerHour:  [num('PRESS_NEWS_PER_HOUR', 30), { group: 'KI-Funktionen', label: 'Firmenmeldungen: höchstens so viele Anfragen ans Sprachmodell', unit: 'je Std.', min: 0, max: 500 }],
+  pressPaper:        [true, { group: 'KI-Funktionen', label: 'Börsenzeitung „Die Schlussglocke“ nach jedem Handelsschluss erscheinen lassen' }],
+  pressPaperLlm:     [true, { group: 'KI-Funktionen', label: 'Börsenzeitung: Artikel vom Sprachmodell formulieren lassen – braucht die KI-Auswertung' }],
+  pressPaperPerHour: [num('PRESS_PAPER_PER_HOUR', 12), { group: 'KI-Funktionen', label: 'Börsenzeitung: höchstens so viele Anfragen ans Sprachmodell (4 je Ausgabe)', unit: 'je Std.', min: 0, max: 200 }],
+  pressPaperKeep:    [7, { group: 'KI-Funktionen', label: 'Börsenzeitung: Ausgaben im Archiv', unit: 'Ausgaben', min: 1, max: 30 }],
 };
 
 const NEWS_SCHEMA = {

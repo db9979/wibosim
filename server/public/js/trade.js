@@ -22,6 +22,7 @@ import { showDelisted } from './delisted.js';
 import { corpActionsHtml, corpActionBadge } from './corpactions.js';
 import { chronicleHtml } from './chronicle.js';
 import { art } from './art.js';
+import { newsTextHtml } from './press.js';
 
 const ORDER_TYPES = {
   limit: { label: 'Limit', simple: true },
@@ -1000,7 +1001,7 @@ export function newsList(list, empty = 'Keine Meldungen.') {
     const badge = n.symbol ? logo(n.symbol, { size: 30, cls: 'n-logo' }) : `<span class="n-cat nc-${ck}" aria-hidden="true">${icon(cat.icon, { size: 18 })}</span>`;
     const aff = [...new Set(n.affected ?? [])].filter((x) => x !== n.symbol);
     const affHtml = aff.length ? `<div class="n-aff" aria-label="Betroffene Werte">${aff.slice(0, 6).map((x) => `<button type="button" class="n-affb" data-act="sym" data-sym="${esc(x)}" title="${esc(x)} öffnen">${logo(x, { size: 16 })}${esc(x)}</button>`).join('')}${aff.length > 6 ? `<span class="muted small">+${int(aff.length - 6)}</span>` : ''}</div>` : '';
-    return `<li class="n-it ${mood}${strong ? ' nstrong' : ''}" style="--ns:${Math.min(1, 0.45 + Math.abs(s) * 0.55).toFixed(2)}">${badge}<div class="meta"><span class="n-catl nc-${ck}" title="${n.real === true ? 'Echte Meldung aus einem Nachrichtenfeed' : 'Meldung aus der Spielwelt'}">${icon(cat.icon, { size: 13 })}${esc(cat.label)}</span><span>${esc(n.source ?? '')}</span><span>${ago(n.ts)}</span>${strong ? `<span class="chip gold-t n-eil">${icon('bolt', { size: 12 })}Eilmeldung</span>` : ''}${Math.abs(s) >= 0.2 ? `<span class="${dirCls(s)}">${arrow(s)} Stimmung ${s > 0 ? 'positiv' : 'negativ'}</span>` : `<span class="sr">Stimmung neutral</span>`}</div><div class="n-title">${title}</div>${affHtml}${newsAnalysisHtml(n)}</li>`;
+    return `<li class="n-it ${mood}${strong ? ' nstrong' : ''}" style="--ns:${Math.min(1, 0.45 + Math.abs(s) * 0.55).toFixed(2)}">${badge}<div class="meta"><span class="n-catl nc-${ck}" title="${n.real === true ? 'Echte Meldung aus einem Nachrichtenfeed' : 'Meldung aus der Spielwelt'}">${icon(cat.icon, { size: 13 })}${esc(cat.label)}</span><span>${esc(n.source ?? '')}</span><span>${ago(n.ts)}</span>${strong ? `<span class="chip gold-t n-eil">${icon('bolt', { size: 12 })}Eilmeldung</span>` : ''}${Math.abs(s) >= 0.2 ? `<span class="${dirCls(s)}">${arrow(s)} Stimmung ${s > 0 ? 'positiv' : 'negativ'}</span>` : `<span class="sr">Stimmung neutral</span>`}</div><div class="n-title">${title}</div>${newsTextHtml(n)}${affHtml}${newsAnalysisHtml(n)}</li>`;
   }).join('')}</ul>`;
 }
 

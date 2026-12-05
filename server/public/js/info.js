@@ -16,6 +16,7 @@ import { loadEnergy, energyCached, energyHtml, paintEnergy } from './energy.js';
 import { dayAxis, dayHover, dayLbl } from './days.js';
 import { formerHtml } from './chronicle.js';
 import { showDelisted } from './delisted.js';
+import { paperHtml, initPress, loadPaper } from './press.js';
 
 const KIND = {
   earnings: ['bars', 'Quartalszahlen'], exdiv: ['euro', 'Ex-Dividende'], macro: ['chart-up', 'Konjunktur'], cb: ['bank', 'Zentralbank'],
@@ -399,9 +400,10 @@ function casesHtml() {
 }
 
 function renderNews() {
-  const tabs = { news: 'Nachrichten', events: 'Ereignisse', indices: 'Aktienindizes', macro: 'Konjunktur & Zinsen', energy: 'Energie', former: 'Ehemalige Firmen', cases: 'Börsenaufsicht (WiBaFin)' };
+  const tabs = { news: 'Nachrichten', paper: 'Zeitung', events: 'Ereignisse', indices: 'Aktienindizes', macro: 'Konjunktur & Zinsen', energy: 'Energie', former: 'Ehemalige Firmen', cases: 'Börsenaufsicht (WiBaFin)' };
   let body = '';
   if (newsTab === 'news') body = newsList(S.news, 'Noch keine Nachrichten.');
+  else if (newsTab === 'paper') body = paperHtml();
   else if (newsTab === 'events') body = eventsHtml();
   else if (newsTab === 'macro') body = macroHtml(S.market?.macro);
   else if (newsTab === 'indices') body = indicesHtml();
@@ -439,6 +441,7 @@ export function initInfo() {
       if (newsTab === 'indices') loadIndex(idxSel);
       if (newsTab === 'cases') { try { S.cases = (await request('regulator')).cases; } catch (err) { toast(err.message, 'err'); } }
       if (newsTab === 'former') loadFormer();
+      if (newsTab === 'paper') loadPaper();
       renderNews();
     }
   });
@@ -474,7 +477,8 @@ export function initInfo() {
     if (m.ipo?.status === 'signup' && !S.ipo?.pending?.some((x) => x.id === m.ipo.id)) toast(`${m.ipo.name} geht an die Börse – Zeichnung bis ${dayLbl(m.ipo.closeDay)}.`, 'gold', { title: 'Neuer Börsengang' });
     loadIpo();
   });
-  sub('news events', () => { if (S.view === 'news' && newsTab !== 'macro') renderNews(); });
+  sub('news events', () => { if (S.view === 'news' && newsTab !== 'macro' && newsTab !== 'paper') renderNews(); });
+  initPress({ render: renderNews, isOpen: () => S.view === 'news' && newsTab === 'paper' });
   sub('market', () => { if (S.view === 'news' && (newsTab === 'macro' || newsTab === 'indices' || newsTab === 'energy')) renderNews(); });
 }
 /** Ehemalige Firmen laden (beim Öffnen des Reiters und nach einem Rückzug von der Börse) */
@@ -487,5 +491,7 @@ export function showFormer() { newsTab = 'former'; renderNews(); loadFormer(); }
 export const showTermine = () => { renderTermine(); loadTermine(); };
 export const showNews = renderNews;
 /** Von außen (Marktliste) direkt die Indexansicht öffnen */
+/** Von außen direkt die Börsenzeitung öffnen */
+export function showPaper() { newsTab = 'paper'; renderNews(); loadPaper(); }
 export function showIndex(id) { newsTab = 'indices'; loadIndex(id); renderNews(); }
 export { macroHtml };
