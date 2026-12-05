@@ -5,7 +5,10 @@ import { toast, ask, openModal } from './ui.js';
 import { initTheme, setTheme } from './theme.js';
 import { initVersion } from './version.js';
 import { esc, $, $$, int, num, eur, frac, when, dateY, countdown, ago, chg } from './util.js';
+/** Handelstag als Datum (im Turbo-Modus „Tag N“) */
+const dl = (d) => (Number.isFinite(Number(d)) ? esc(dayLbl(Number(d))) : '–');
 import { icon } from './icons.js';
+import { dayLbl, setDayDates } from './days.js';
 import { glossSvg, MARK_SYMBOLS, POOL_SECTORS } from './logos.js';
 
 let sec = 'overview';
@@ -62,7 +65,8 @@ async function loadOverview() {
   const ph = ov.phase;
   $('#aPhase').dataset.phase = ph.phase;
   $('#aPhaseLbl').textContent = PHASE[ph.phase] ?? ph.label;
-  $('#aPhaseSub').textContent = `Tag ${ov.day} · ${{ turbo: 'Turbo', hybrid: 'Echtzeit-Hybrid', realtime: 'Echtzeit pur' }[ph.timeMode] ?? ph.timeMode}`;
+  setDayDates(ov.dayDates);
+  $('#aPhaseSub').textContent = `${dayLbl(ov.day, { wd: true })} · ${{ turbo: 'Turbo', hybrid: 'Echtzeit-Hybrid', realtime: 'Echtzeit pur' }[ph.timeMode] ?? ph.timeMode}`;
   render();
 }
 
@@ -100,7 +104,7 @@ function inviteStatsHtml(st) {
       <div><small>Registrierungen</small><b>${int(st.registered)}</b><small>${int(st.viaPlayers)} Spieler · ${int(st.viaCodes)} Codes</small></div>
       <div><small>Aktiv (erster Handel)</small><b>${int(st.active)}</b><small>${int(st.rewarded)} belohnt</small></div>
       <div><small>Abmeldungen</small><b>${int(st.optouts)}</b></div>
-    </div><p class="small muted">Tageslimit ${int(st.dailyLimit)} Mails je Spieler. Codes verwalten unter <button type="button" class="linkish" data-a="goPlayers">Spieler</button>.</p></div></div>`;
+    </div>${st.mailLinkMissing ? '<p class="small warn"><b>Einladungsmails sind gesperrt:</b> In den Einstellungen (E-Mail) fehlt die „Adresse des Spiels (für Links)“. Ohne sie werden keine Einladungsmails verschickt, damit Links nie aus der Anfrage übernommen werden.</p>' : ''}<p class="small muted">Tageslimit ${int(st.dailyLimit)} Mails je Spieler. Codes verwalten unter <button type="button" class="linkish" data-a="goPlayers">Spieler</button>.</p></div></div>`;
 }
 
 async function loadInvites() {
@@ -687,10 +691,10 @@ function rivalsHtml() {
 function corpActionsAdmin(ca) {
   const sp = ca.spinoff ?? {}, mg = ca.merger ?? {};
   const rows = [
-    ...(sp.pending ?? []).map((x) => `Abspaltung ${esc(x.parent)} → ${esc(x.name)} (${esc(x.symbol)}), ${int(x.ratio)} : 1, Stichtag Tag ${int(x.recordDay)}`),
-    ...(mg.deals ?? []).map((d) => `Fusion ${esc(d.buyer)} ← ${esc(d.target)}, ${num(d.ratio, 3)} je Aktie, ${d.stage === 'vote' ? `HV Tag ${int(d.voteDay)}` : 'HV zugestimmt'}, Vollzug Tag ${int(d.endDay)} (Chance ${Math.round(d.p * 100)} %)`),
+    ...(sp.pending ?? []).map((x) => `Abspaltung ${esc(x.parent)} → ${esc(x.name)} (${esc(x.symbol)}), ${int(x.ratio)} : 1, Stichtag ${dl(x.recordDay)}`),
+    ...(mg.deals ?? []).map((d) => `Fusion ${esc(d.buyer)} ← ${esc(d.target)}, ${num(d.ratio, 3)} je Aktie, ${d.stage === 'vote' ? `HV ${dl(d.voteDay)}` : 'HV zugestimmt'}, Vollzug ${dl(d.endDay)} (Chance ${Math.round(d.p * 100)} %)`),
   ];
-  const past = [...(sp.history ?? []).slice(0, 3).map((h) => `${esc(h.parent)} → ${esc(h.symbol)} (Tag ${int(h.day)}${h.status === 'done' ? '' : ', abgebrochen'})`), ...(mg.history ?? []).slice(0, 3).map((h) => `${esc(h.target)} → ${esc(h.buyer)} (Tag ${int(h.day)}, ${h.status === 'done' ? 'vollzogen' : 'gescheitert'})`)];
+  const past = [...(sp.history ?? []).slice(0, 3).map((h) => `${esc(h.parent)} → ${esc(h.symbol)} (${dl(h.day)}${h.status === 'done' ? '' : ', abgebrochen'})`), ...(mg.history ?? []).slice(0, 3).map((h) => `${esc(h.target)} → ${esc(h.buyer)} (${dl(h.day)}, ${h.status === 'done' ? 'vollzogen' : 'gescheitert'})`)];
   return `${rows.length ? `<ul class="plain small">${rows.map((r) => `<li>${r}</li>`).join('')}</ul>` : '<p class="muted small">Keine Abspaltung oder Fusion angekündigt.</p>'}${past.length ? `<p class="muted small">Zuletzt: ${past.join(' · ')}</p>` : ''}`;
 }
 
@@ -732,8 +736,8 @@ function econHtml() {
       <div class="admin-actions"><label for="splitRatio">Aktiensplit</label><select id="splitRatio"><option value="auto">automatisch (nach Kurs)</option>${['2:1', '3:1', '4:1', '5:1', '10:1', '1:5', '1:10', '1:20'].map((r) => `<option value="${r}">${r}${r.startsWith('1:') ? ' (Zusammenlegung)' : ''}</option>`).join('')}</select>
         <label for="splitMode">Zeitpunkt</label><select id="splitMode"><option value="now">sofort (sonst zum nächsten Handelsbeginn)</option><option value="announce">ankündigen (Vorlauf laut Einstellungen)</option></select>
         <button type="button" class="btn ghost" data-a="split">Split jetzt …</button></div>
-      ${ov.splits?.pending?.length ? `<p class="muted small">Angekündigte Splits: ${ov.splits.pending.map((x) => `${esc(x.symbol)} ${int(x.num)}:${int(x.den)} (Tag ${int(x.day)})`).join(' · ')}</p>` : ''}
-      ${ov.delisted?.length ? `<p class="muted small">Zuletzt eingestellt: ${ov.delisted.slice(0, 5).map((d) => `${esc(d.symbol)} (Tag ${int(d.day)}, ${esc({ insolvency: 'Insolvenz', takeover: 'Squeeze-out', admin: 'Spielleitung', merger: 'Fusion' }[d.reason] ?? d.reason)}, ${eur(d.price)})`).join(' · ')}</p>` : ''}
+      ${ov.splits?.pending?.length ? `<p class="muted small">Angekündigte Splits: ${ov.splits.pending.map((x) => `${esc(x.symbol)} ${int(x.num)}:${int(x.den)} (${dl(x.day)})`).join(' · ')}</p>` : ''}
+      ${ov.delisted?.length ? `<p class="muted small">Zuletzt eingestellt: ${ov.delisted.slice(0, 5).map((d) => `${esc(d.symbol)} (${dl(d.day)}, ${esc({ insolvency: 'Insolvenz', takeover: 'Squeeze-out', admin: 'Spielleitung', merger: 'Fusion' }[d.reason] ?? d.reason)}, ${eur(d.price)})`).join(' · ')}</p>` : ''}
       <h3 class="h4">Rohstoffe</h3>
       <div class="field"><label for="oilSize">Ölschock: <b id="oilSizeV">+0,15</b> <small>(log. Größe, + = knapper/teurer, − = mehr Förderung)</small></label><input id="oilSize" type="range" min="-0.5" max="0.5" step="0.05" value="0.15"></div>
       <button type="button" class="btn ghost" data-a="oilShock">Ölschock auslösen</button>
@@ -763,7 +767,7 @@ function econHtml() {
       </dl>` : '<p class="muted">Keine Daten.</p>'}
       <h3 class="h4">Laufende Unternehmensereignisse</h3>
       ${offers.length || trials.length ? `<ul class="plain">${offers.map((o) => `<li>Übernahme ${esc(o.bidder)} → ${esc(o.target)}: ${eur(o.price)} (${frac(o.probability, 0)}, noch ${int(o.daysLeft)} T, ${int(o.tenderedTotal)} St. angedient)</li>`).join('')}
-        ${trials.map((t) => `<li>Studie ${esc(t.drug)} (${esc(t.symbol)}): Tag ${int(t.day)}, ${frac(t.p, 0)}</li>`).join('')}</ul>` : '<p class="muted small">Keine.</p>'}
+        ${trials.map((t) => `<li>Studie ${esc(t.drug)} (${esc(t.symbol)}): ${dl(t.day)}, ${frac(t.p, 0)}</li>`).join('')}</ul>` : '<p class="muted small">Keine.</p>'}
     </div></div></div>`;
 }
 
@@ -807,7 +811,7 @@ async function loadMarks() {
 function marksHtml() {
   const m = marks;
   const used = m.pool.filter((x) => x.status === 'used').length, locked = m.pool.filter((x) => x.status === 'locked').length;
-  const firmRows = m.firms.map((f) => `<tr><td>${markPic(f.symbol, { mark: f.mark, sector: f.sector }, 28, f.name)}</td><td><b>${esc(f.name)}</b><small class="block muted">${esc(f.symbol)} · ${esc(f.sectorName)}${f.day ? ` · seit Tag ${int(f.day)}` : ''}</small></td>
+  const firmRows = m.firms.map((f) => `<tr><td>${markPic(f.symbol, { mark: f.mark, sector: f.sector }, 28, f.name)}</td><td><b>${esc(f.name)}</b><small class="block muted">${esc(f.symbol)} · ${esc(f.sectorName)}${f.day ? ` · seit ${dl(f.day)}` : ''}</small></td>
     <td>${f.mark ? `<code>${esc(f.mark)}</code>` : '<span class="badge-s">Generator</span>'}</td>
     <td><button type="button" class="btn ghost small" data-a="markPick" data-sym="${esc(f.symbol)}">Andere Marke …</button></td></tr>`).join('');
   const tile = (pic, label, status, sub, title = '') => `<li class="mk-tile mk-${status}"${title ? ` title="${esc(title)}"` : ''}>${pic}<span class="mk-key">${esc(label)}</span><span class="mk-st">${esc(MK_STATUS[status])}</span>${sub ? `<small>${sub}</small>` : ''}</li>`;
@@ -815,12 +819,12 @@ function marksHtml() {
     const list = m.pool.filter((x) => x.sector === sec);
     const info = m.sectors[sec];
     return `<h3 class="h4">${esc(info?.name ?? sec)} <small class="muted">${int(info?.free ?? 0)} von ${int(info?.total ?? 0)} frei</small></h3><ul class="mk-grid">${list.map((x) => tile(markPic('X', { mark: x.key }), `Nr. ${x.key.split('-').pop()}`, x.status,
-      x.status === 'used' ? `an ${esc(x.name)} (${esc(x.symbol)})` : x.status === 'locked' ? `bis Tag ${int(x.until)}${x.lastName ? ` · zuletzt ${esc(x.lastName)}` : ''}` : x.lastName ? `zuletzt ${esc(x.lastName)}` : '')).join('')}</ul>`;
+      x.status === 'used' ? `an ${esc(x.name)} (${esc(x.symbol)})` : x.status === 'locked' ? `bis ${dl(x.until)}${x.lastName ? ` · zuletzt ${esc(x.lastName)}` : ''}` : x.lastName ? `zuletzt ${esc(x.lastName)}` : '')).join('')}</ul>`;
   }).join('');
   const fixed = MARK_SYMBOLS.map((sym) => tile(markPic(sym, {}), sym, 'fixed', '')).join('');
   return `<p class="small">Jeder Börsenneuling bekommt eine freie Marke seiner Branche; zwei gelistete Firmen tragen nie dieselbe. Geht eine Firma von der Börse, ist ihre Marke
       <b>${int(m.lockDays)} Handelstage</b> gesperrt (${goSet('market', 'Einstellungen → Börsengänge')}). Ist der Pool einer Branche leer, erzeugt das Spiel ein Logo aus Branchenfarbe, Branchensymbol und Anfangsbuchstabe.
-      Heute ist Tag ${int(m.day)} · ${int(used)} vergeben · ${int(locked)} gesperrt · ${int(m.pool.length - used - locked)} frei.</p>
+      Heute ist ${esc(dayLbl(m.day, { wd: true }))} · ${int(used)} vergeben · ${int(locked)} gesperrt · ${int(m.pool.length - used - locked)} frei.</p>
     <h3 class="h4">Börsenneulinge</h3>
     ${m.firms.length ? `<div class="scroll-x"><table class="mk-firms"><thead><tr><th><span class="sr">Logo</span></th><th>Firma</th><th>Marke</th><th><span class="sr">Aktionen</span></th></tr></thead><tbody>${firmRows}</tbody></table></div>` : '<p class="muted">Noch keine Börsenneulinge.</p>'}
     <h3 class="h4">Pool nach Branche</h3>${bySec}

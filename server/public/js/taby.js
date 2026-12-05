@@ -9,6 +9,7 @@ import { toast } from './ui.js';
 import { esc, $, store, now, timeS } from './util.js';
 import { icon } from './icons.js';
 import { copyText } from './invite.js';
+import { dayTs, datedDays } from './days.js';
 import {
   DEFAULT_URL, FEATURES, ANIM_KINDS, ANIM_GAP_MS, McpClient, normPair, normUrl, fitArgs, resultData, resultText, animationList, pickAnimations,
   createThrottle, createSentSet, zoneOf, isoInZone, alertReminder, koNear, koNearReminder, marginReminder, pickDates, dateReminder, journalNote,
@@ -140,7 +141,8 @@ function maybeJournal(phase = S.market?.phase) {
       const { journal } = await request('journal');
       fills = (journal?.rows ?? []).filter((r) => r.ts >= since && r.side && r.qty && !/^[bf]:/.test(String(r.account ?? ''))).sort((a, b) => a.ts - b.ts);
     } catch { /* ohne Orderliste */ }
-    const n = journalNote({ player: S.profile.name, day: S.market.day, season: S.market.season?.n, portfolio: S.portfolio, fills });
+    const n = journalNote({ player: S.profile.name, day: S.market.day, season: S.market.season?.n, portfolio: S.portfolio, fills,
+      date: dayTs(S.market.day) ?? Date.now(), turbo: !!S.market?.turbo || !datedDays() });
     await callTool('notes_create', { title: n.title, text: n.text });
     sent.add(key);
   });

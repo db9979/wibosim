@@ -212,7 +212,7 @@ test('Börsentagebuch: Markdown mit Kennzahlen, Positionen, Rang und Orders', ()
   const p = { equity: 102345.5, dayPnL: 1234.5, dayPnLPct: 1.22, returnPct: 2.35, rank: { rank: 5, of: 40 },
     positions: [{ symbol: 'NVLT', qty: 10, dayChange: 4.2, pnl: 300 }, { symbol: 'BRAU', qty: -5, short: true, dayChange: -2.5, pnl: -40 }, { symbol: 'GOLD', qty: 1, dayChange: 0.3, pnl: 1 }] };
   const fills = [{ ts: Date.UTC(2026, 11, 4, 9, 15), side: 'buy', qty: 10, symbol: 'NVLT', price: 142.5 }, { ts: Date.UTC(2026, 11, 4, 14, 0), side: 'sell', qty: 5, symbol: 'BRAU', price: 20, realized: -12 }];
-  const n = journalNote({ player: 'Testspieler', day: 42, season: 3, portfolio: p, fills, date: Date.UTC(2026, 11, 4, 18) });
+  const n = journalNote({ player: 'Testspieler', day: 42, season: 3, portfolio: p, fills, date: Date.UTC(2026, 11, 4, 18), turbo: true });
   assert.equal(n.title, 'WiBoSim Börsentagebuch – Tag 42');
   assert.match(n.text, /^# Börsentagebuch – Handelstag 42 \(Saison 3\)/);
   assert.match(n.text, /\| Depotwert \| 102\.345,50 € \|/);

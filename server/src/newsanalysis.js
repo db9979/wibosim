@@ -15,6 +15,7 @@
 // mehr Störungen der Lieferketten).
 
 import { SECTORS } from './world.js';
+import { readJsonCapped } from './llmmodels.js';
 
 export const TOPICS = {
   oil: 'Ölpreis', gas: 'Gaspreis', rates: 'Zinsen', inflation: 'Inflation', usd: 'Dollar', gold: 'Goldpreis',
@@ -634,8 +635,8 @@ export class LlmAnalyzer {
       this.jsonMode = false; delete body.response_format;
       res = await fetch(`${this.url}/chat/completions`, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(this.timeoutMs), redirect: 'error' });
     }
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
+    if (!res.ok) { try { await res.body?.cancel(); } catch { /* egal */ } throw new Error(`HTTP ${res.status}`); }
+    const data = await readJsonCapped(res);
     const text = String(data?.choices?.[0]?.message?.content ?? '');
     const m = text.replace(/<think>[\s\S]*?<\/think>/g, '').match(/\{[\s\S]*\}/);
     if (!m) throw new Error('kein JSON in der Antwort');

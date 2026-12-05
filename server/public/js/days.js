@@ -13,6 +13,8 @@ function set(v) {
   changed('days');
 }
 on('hello', (m) => set(m.dayDates));
+/** Tabelle direkt setzen (Admin-Seite: kommt mit der Übersicht statt per WebSocket) */
+export const setDayDates = (v) => set(v);
 sub('market', () => {
   const day = S.market?.day;
   if (day === undefined || day === D.day || loading) return;

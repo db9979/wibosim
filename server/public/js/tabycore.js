@@ -343,10 +343,11 @@ export function dateReminder(item, { skew = 0, tz = null, now = Date.now(), turb
 // ---------------------------------------------------------------- Börsentagebuch
 const ORDER_SIDE = { buy: 'Kauf', sell: 'Verkauf' };
 /**
- * Markdown-Notiz für den Handelstag.
- * @param {{player: string, day: number|string, season?: number, portfolio: any, fills?: any[], date?: number}} o
+ * Markdown-Notiz für den Handelstag. Titel mit Datum des Handelstags; im Turbo-Modus (viele Handelstage je
+ * Kalendertag) bleibt es bei „Tag N“.
+ * @param {{player: string, day: number|string, season?: number, portfolio: any, fills?: any[], date?: number, turbo?: boolean}} o
  */
-export function journalNote({ player, day, season, portfolio: p, fills = [], date = Date.now() }) {
+export function journalNote({ player, day, season, portfolio: p, fills = [], date = Date.now(), turbo = false }) {
   const pos = [...(p?.positions ?? [])].filter((x) => Number.isFinite(x.dayChange));
   pos.sort((a, b) => b.dayChange - a.dayChange);
   const best = pos[0], worst = pos.length > 1 ? pos[pos.length - 1] : null;
@@ -355,8 +356,10 @@ export function journalNote({ player, day, season, portfolio: p, fills = [], dat
   const money = (x) => `${sign(x)}${eur(Math.abs(x))}`.replace(/ /g, ' ');
   const posLine = (x) => `**${x.symbol}** ${pct(x.dayChange).replace(/ /g, ' ')} heute · ${int(Math.abs(x.qty))} Stück${x.short ? ' (short)' : ''} · G/V gesamt ${money(x.pnl ?? 0)}`;
   const d = new Date(date);
+  const dateStr = `${two(d.getDate())}.${two(d.getMonth() + 1)}.${d.getFullYear()}`;
   const lines = [
-    `# Börsentagebuch – Handelstag ${day}${season ? ` (Saison ${season})` : ''}`,
+    turbo ? `# Börsentagebuch – Handelstag ${day}${season ? ` (Saison ${season})` : ''}`
+      : `# Börsentagebuch – ${WD[d.getDay()]} ${dateStr}${season ? ` (Saison ${season})` : ''}`,
     '',
     `${WD[d.getDay()]} ${two(d.getDate())}.${two(d.getMonth() + 1)}.${d.getFullYear()} · Spieler: ${player}`,
     '',
@@ -377,5 +380,5 @@ export function journalNote({ player, day, season, portfolio: p, fills = [], dat
     '',
     '_Automatisch erstellt von WiBoSim (Spielgeld, fiktive Börse)._',
   ];
-  return { title: `WiBoSim Börsentagebuch – Tag ${day}`, text: lines.join('\n') };
+  return { title: turbo ? `WiBoSim Börsentagebuch – Tag ${day}` : `WiBoSim Börsentagebuch – ${dateStr}`, text: lines.join('\n') };
 }

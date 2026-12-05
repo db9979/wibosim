@@ -446,8 +446,30 @@ function renderStock() {
   }
   ban.hidden = !txt;
   patch(ban, txt);
+  kvEdges($('#sHead .kv-row'), t.symbol);
   keepHeight($('#sHead'), `${t.sym}|${innerWidth}`);   // Status-Abzeichen kommen und gehen – Kopf hält seine Höhe
   updateSticky();
+}
+
+/**
+ * Kennzahlenzeile am Handy (waagrecht scrollbar): Verlauf am Rand zeigt, dass es weitergeht (Klassen more-l/more-r).
+ * Die Zeile wird bei Kursänderungen neu gezeichnet – die Scrollposition je Wert bleibt dabei erhalten.
+ */
+let kvPos = { sym: null, x: 0 };
+function kvEdges(el, sym) {
+  if (!el) return;
+  const upd = () => {
+    const max = el.scrollWidth - el.clientWidth;
+    el.classList.toggle('more-r', max > 2 && el.scrollLeft < max - 2);
+    el.classList.toggle('more-l', max > 2 && el.scrollLeft > 2);
+  };
+  if (!el._kvEdges) {
+    el._kvEdges = true;
+    if (kvPos.sym === sym && kvPos.x > 0) el.scrollLeft = kvPos.x;
+    el.addEventListener('scroll', () => { kvPos = { sym, x: el.scrollLeft }; upd(); }, { passive: true });
+  }
+  if (kvPos.sym !== sym) kvPos = { sym, x: 0 };
+  upd();
 }
 
 // ---------------------------------------------------------------- Watchlist, Kursalarm, Analysen

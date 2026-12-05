@@ -4,13 +4,38 @@
 
 const clean = (u) => String(u ?? '').trim().replace(/\/+$/, '');
 
+/** Höchstgröße einer Antwort des Sprachmodell-Servers (Modelllisten und Chat-Antworten sind klein) */
+export const LLM_MAX_BYTES = 1_000_000;
+
+/**
+ * JSON-Antwort begrenzt lesen: mehr als maxBytes → Abbruch mit Fehler (statt den ganzen Körper in den Speicher zu laden).
+ * Das Zeitlimit des Abrufs (AbortSignal am fetch) gilt auch fürs Lesen des Körpers.
+ */
+export async function readJsonCapped(res, maxBytes = LLM_MAX_BYTES) {
+  const len = Number(res.headers?.get?.('content-length'));
+  if (Number.isFinite(len) && len > maxBytes) { try { await res.body?.cancel(); } catch { /* egal */ } throw new Error('Antwort zu groß'); }
+  if (!res.body) return JSON.parse('');
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let n = 0, text = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    n += value.length;
+    if (n > maxBytes) { try { await reader.cancel(); } catch { /* egal */ } throw new Error('Antwort zu groß'); }
+    text += dec.decode(value, { stream: true });
+  }
+  text += dec.decode();
+  return JSON.parse(text);
+}
+
 async function getJson(url, apiKey, timeoutMs) {
   const res = await fetch(url, {
-    signal: AbortSignal.timeout(timeoutMs),
+    signal: AbortSignal.timeout(timeoutMs), redirect: 'error',
     headers: { accept: 'application/json', ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}) },
   });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
+  if (!res.ok) { try { await res.body?.cancel(); } catch { /* egal */ } throw new Error(`HTTP ${res.status}`); }
+  return readJsonCapped(res);
 }
 
 /** Modellnamen aus den Antworten der beiden Schnittstellen (sortiert, ohne Doppelte) */

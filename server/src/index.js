@@ -541,7 +541,13 @@ app.all('/mcp', mcpIpLimit, (req, res) => mcp.handle(req, res));
 setInterval(() => { try { keys.flush(); } catch (e) { console.error('[mcp] Schlüssel speichern', e.message); } mcp.cleanup(); }, 30_000).unref();
 
 // Freunde einladen (Link /e/CODE, Prüfung für die Willkommenskarte, eigene Einladungen, Einladung per E-Mail, Abmeldung)
-const originOf = (req) => `${req.protocol}://${req.get('host')}`;
+// nur für die Anzeige im eigenen Client (Mails nutzen ausschließlich die eingestellte Adresse des Spiels, siehe invites.mailBase)
+const originOf = (req) => {
+  const own = `${req.protocol}://${req.get('host')}`;
+  const o = req.get('origin');
+  if (!o) return own;
+  try { return ALLOWED_ORIGINS.includes(o) || new URL(o).host === req.get('host') ? o : own; } catch { return own; }
+};
 const inviteCheckLimit = rateLimit(30, 60_000, 'Zu viele Prüfungen – bitte kurz warten');
 const inviteMailLimit = rateLimit(20, 3_600_000, 'Zu viele Einladungen von diesem Anschluss – bitte später erneut versuchen');
 app.get('/e/:code', (req, res) => res.redirect(302, `/?einladung=${encodeURIComponent(String(req.params.code).slice(0, 40))}`));
@@ -587,7 +593,7 @@ app.get('/api/admin/overview', admin, wrap(() => ({
   uptime: process.uptime(), memoryMb: Math.round(process.memoryUsage().rss / 1e6), backups: store.backups(), backupList: store.backupList(),
   comments: store.recentComments(50), tickMs: metrics.tickMs, newsAnalysis: newsAnalysisStatus(),
   version: { ...VERSION, label: versionLabel() }, update: updateCheck.state, rivals: game.rivals.view(),
-  invites: game.invites.stats(),
+  invites: game.invites.stats(), dayDates: game.dayDates(),
 })));
 app.post('/api/admin/updatecheck', admin, wrap(() => updateCheck.check()));
 // Probeauswertung einer Schlagzeile (Regelwerk und – falls eingerichtet – Sprachmodell) zum Vergleich

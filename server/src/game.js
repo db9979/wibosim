@@ -296,6 +296,9 @@ export class Game {
         shares: s.shares, asset: s.asset, control: s.control, delisted: s.delisted ?? null,
         ...(s.volaEndsAt ? { volaEndsAt: s.volaEndsAt } : {}),   // laufende Volatilitätsunterbrechung (Auktion) übersteht einen Neustart
         ...(s.splitF && s.splitF !== 1 ? { splitF: s.splitF } : {}),
+        // Abend-/Wochenendhandel: Druck auf den Market-Maker-Kurs und Stand der Quotes überstehen einen Neustart
+        ...(s.eveImp ? { eveImp: Math.round(s.eveImp * 1e6) / 1e6 } : {}),
+        ...(s.mmState?.mid ? { mmState: { mid: s.mmState.mid, half: s.mmState.half ?? 0 } } : {}),
       };
     }
     return {
@@ -425,6 +428,8 @@ export class Game {
       fv: null, fund: sv?.fund ?? null, refAuction: sv?.refAuction ?? price, volaEndsAt: sv?.volaEndsAt ?? 0, indicative: null,
       lastAuction: sv?.lastAuction ?? null, lend: sv?.lend ?? { recalled: 0 }, shortUsed: 0,
       shares: sv?.shares ?? c.shares, baseShares: c.shares * F, asset: sv?.asset ?? null, control: sv?.control ?? null, seeded: !!sv,
+      eveImp: Number.isFinite(sv?.eveImp) ? sv.eveImp : 0,
+      ...(sv?.mmState?.mid > 0 ? { mmState: { mid: sv.mmState.mid, half: sv.mmState.half ?? 0, ticks: 0 } } : {}),
       delisted: sv?.delisted ?? null,   // von der Börse genommen (delist.js): bleibt für Journal und Historie auflösbar
     };
   }

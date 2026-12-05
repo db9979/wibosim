@@ -112,9 +112,17 @@ export class Invites {
     return p.inviteCode;
   }
 
-  /** Basisadresse für Links: Einstellung „Adresse des Spiels“, sonst der Origin der Anfrage */
+  /** Basisadresse für Links in der eigenen Ansicht: Einstellung „Adresse des Spiels“, sonst der (geprüfte) Origin der Anfrage */
   base(origin) { return String(settings.smtp.baseUrl || origin || '').replace(/\/+$/, ''); }
   linkFor(p, origin) { return `${this.base(origin)}/e/${this.codeOf(p)}`; }
+  /**
+   * Basisadresse für Links in E-Mails: NUR die eingestellte Adresse des Spiels – nie der Host-/Origin-Header der Anfrage,
+   * sonst könnte ein manipulierter Host-Header fremde Links in echte Einladungsmails schleusen. Leer → null.
+   */
+  mailBase() {
+    const b = String(settings.smtp.baseUrl ?? '').trim().replace(/\/+$/, '');
+    return /^https?:\/\/[^\s/]+/i.test(b) ? b : null;
+  }
 
   /**
    * Prüft einen eingegebenen Code. Liefert {ok, kind:'player'|'admin'|'setup', inviter?, entry?, code} oder {ok:false, error}.
@@ -240,7 +248,7 @@ export class Invites {
     const limit = this.cfg.inviteDailyLimit;
     return {
       enabled: !!this.cfg.invitesEnabled, code: this.codeOf(p), link: this.linkFor(p, origin),
-      mail: { enabled: !!this.cfg.invitesEnabled && mailEnabled() && limit > 0, limit, left: Math.max(0, limit - used) },
+      mail: { enabled: !!this.cfg.invitesEnabled && mailEnabled() && !!this.mailBase() && limit > 0, limit, left: Math.max(0, limit - used) },
       counts: {
         sent: list.filter((x) => x.channel === 'mail').length,
         registered: list.filter((x) => x.status !== 'verschickt').length,
@@ -303,6 +311,10 @@ export class Invites {
   async sendInvite(p, { to, message } = {}, origin = '') {
     if (!this.cfg.invitesEnabled) throw new Error('Einladungen sind derzeit abgeschaltet');
     if (!mailEnabled()) throw new Error('Mailversand ist auf diesem Server nicht eingerichtet – teile stattdessen deinen Link oder QR-Code');
+    if (!this.mailBase()) {
+      console.warn('[invite] Einladungsmail abgelehnt: „Adresse des Spiels (für Links)“ in den E-Mail-Einstellungen ist leer');
+      throw new Error('Einladungsmails sind gerade nicht möglich (die Spielleitung muss die Adresse des Spiels eintragen) – teile stattdessen deinen Link oder QR-Code');
+    }
     if (p.rival) throw new Error('Nicht möglich');
     if (p.mutedUntil && p.mutedUntil > Date.now()) throw new Error('Während einer Stummschaltung kannst du keine Einladungen verschicken');
     const addr = normMail(to);
@@ -323,9 +335,9 @@ export class Invites {
     if (suppressed) {
       await new Promise((r) => setTimeout(r, 150 + randomInt(450)));   // ähnliche Antwortzeit wie ein echter Versand
     } else {
-      const base = this.base(origin);
+      const base = this.mailBase();
       const optoutUrl = `${base}/einladung/abmelden?t=${this.optoutToken(h)}`;
-      const content = this.mailContent(p, { link: this.linkFor(p, origin), message: msg, optoutUrl });
+      const content = this.mailContent(p, { link: `${base}/e/${this.codeOf(p)}`, message: msg, optoutUrl });
       try {
         await sendMailChecked(addr, `${p.name} lädt dich zu WiBoSim ein`, '', {
           mail: content, headers: { 'List-Unsubscribe': `<${optoutUrl}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
@@ -384,6 +396,7 @@ export class Invites {
       rewarded: players.filter((p) => p.inviteRewarded === true).length,
       optouts: one('SELECT COUNT(*) AS n FROM invite_optout'),
       enabled: !!this.cfg.invitesEnabled, inviteOnly: !!this.cfg.inviteOnly, dailyLimit: this.cfg.inviteDailyLimit,
+      mailLinkMissing: !!this.cfg.invitesEnabled && mailEnabled() && !this.mailBase(),
     };
   }
 }

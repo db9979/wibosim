@@ -180,7 +180,8 @@ function quarterTable(rows, bank) {
     }
     if (!r.partial) bv = `${num(r.bvps)} ${delta(r.bvps, p ? p.bvps : NaN, { better: 1, d: 2, eps: 0.005 })}`;
     const eps = Number.isFinite(r.eps) ? `${num(r.eps)}${Number.isFinite(r.surprise) ? ` <small class="${dirCls(r.surprise)}" title="Überraschung ggü. Erwartung">${pct(r.surprise * 100, 0)}</small>` : ''}` : '<span class="muted">–</span>';
-    return `<tr${r.partial ? ' class="partial"' : ''}><th scope="row"><b>${esc(r.label)}</b> <small class="muted">${dayLbl(r.day)}</small></th>
+    const pf = r.pf ? ' <small class="pf-tag" title="Pro forma: Zahlen von Käufer und übernommenem Unternehmen zusammengerechnet">pro forma</small>' : '';
+    return `<tr${r.partial ? ' class="partial"' : r.merger ? ' class="merger-row"' : ''}><th scope="row"><b>${esc(r.label)}</b>${pf} <small class="muted">${dayLbl(r.day)}</small></th>
       <td class="rt-c">${r.rating ? ratingBadge(r.rating, null, { small: true }) : '–'}${ol} ${rDelta}</td>
       <td class="num">${c1}</td><td class="num">${c2}</td><td class="num">${c3}</td><td class="num">${bv}</td><td class="num">${eps}</td></tr>`;
   }).join('');
@@ -188,6 +189,7 @@ function quarterTable(rows, bank) {
   return `<div class="scroll-x hist-tw"><table class="hist-t" aria-label="Bilanzkennzahlen der letzten Quartale">
     <thead><tr><th scope="col">Quartal</th><th scope="col">Rating</th>${hd.map((h) => `<th scope="col" class="num">${h}</th>`).join('')}<th scope="col" class="num">Buchwert/ Aktie</th><th scope="col" class="num">Gewinn/ Aktie</th></tr></thead>
     <tbody>${body}</tbody></table></div>
+    ${rows.some((r) => r.pf) ? '<p class="muted small">Pro forma: Stichtage vor der Fusion sind mit den Zahlen des übernommenen Unternehmens zusammengerechnet (je Aktie auf die neue Aktienzahl), damit sie mit den Zahlen danach vergleichbar sind. Die Note ist die damalige.</p>' : ''}
     ${rows.some((r) => r.partial) ? '<p class="muted small">· Für diese älteren Quartale wurden keine Bilanzwerte gespeichert; Gewinn und Rating sind aus den Quartalszahlen und der Ratinghistorie rekonstruiert.</p>' : ''}`;
 }
 

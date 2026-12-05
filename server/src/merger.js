@@ -21,11 +21,51 @@
 import { ADJACENT } from './corporate.js';
 import { bookIn, cashFraction, whereTxt, cancelBook, adjustConds, adjustAlerts, mergeFunds, battleSymbols, eur, num } from './corpaction.js';
 import { rnd, clamp, uid, r2 } from './util.js';
+import { balanceSnap, BS_HIST_MAX } from './credit.js';
 
 const AUTHORITY = 'Wettbewerbsamt Wiborien';
 const MIN_SIZE = 1.5;   // Käufer mindestens anderthalbmal so groß (Börsenwert) wie das Ziel
 // Historie: im Speicher und im Spielstand gleich lang (sonst ändert ein Neustart die Liste)
 const HIST_MAX = 30;
+
+/**
+ * Bilanzhistorie des Käufers pro forma mit der des Ziels zusammenführen (wie die Quartalszahlen in mergeFunds): sonst
+ * springen Gewinn und Buchwert je Aktie in der Quartalstabelle am Fusionstag. Stichtage werden – wie die Quartale –
+ * von hinten paarweise zugeordnet. Summen werden addiert, Werte je Aktie nach Aktienzahl gewichtet, Kennzahlen aus den
+ * Summen neu berechnet; Note und Ausblick bleiben die des Käufers (das war seine damalige Note). Markierung pf: true.
+ */
+export function mergeBsHist(fb, bSh, ft, tSh, newSh) {
+  const hb = fb?.bsHist, ht = ft?.bsHist ?? [];
+  if (!Array.isArray(hb) || !hb.length) return;
+  const per = (a, b) => (Number.isFinite(a) ? (a * bSh + (Number.isFinite(b) ? b : 0) * tSh) / newSh : a);
+  const add = (a, b) => (Number.isFinite(a) ? Math.round(a + (Number.isFinite(b) ? b : 0)) : a);
+  const fin = (x, d) => (Number.isFinite(x) ? Math.round(x * 10 ** d) / 10 ** d : null);
+  fb.bsHist = hb.map((a, i) => {
+    const b = ht[ht.length - (hb.length - i)];
+    if (!b || !!a.bank !== !!b.bank) return { ...a, pf: true };
+    const x = { ...a, pf: true };
+    for (const k of ['eq', 'debt', 'nd', 'cash', 'ebitda', 'revenue']) x[k] = add(a[k], b[k]);
+    x.bvps = fin(per(a.bvps, b.bvps), 2);
+    if (Number.isFinite(a.eps)) x.eps = fin(per(a.eps, b.eps), 4);
+    // Eigenkapitalrendite gewichtet nach Eigenkapital
+    if (Number.isFinite(a.roe) && x.eq > 0) x.roe = fin(((a.roe ?? 0) * (a.eq ?? 0) + (b.roe ?? 0) * (b.eq ?? 0)) / x.eq, 4);
+    if (a.bank) {
+      // Bilanzsumme aus EK-Quote zurückrechnen
+      const assets = (r) => (r.eqRatio > 0 ? r.eq / r.eqRatio : 0);
+      const A = assets(a) + assets(b);
+      if (A > 0) x.eqRatio = fin(x.eq / A, 4);
+    } else {
+      if (Number.isFinite(x.ebitda) && x.ebitda > 0 && Number.isFinite(x.nd)) x.lev = fin(x.nd / x.ebitda, 2);
+      // Zinsaufwand je Seite aus EBITDA/Zinsdeckung zurückrechnen
+      const intr = (r) => (r.icr > 0 && Number.isFinite(r.ebitda) ? Math.max(0, r.ebitda) / r.icr : 0);
+      const I = intr(a) + intr(b);
+      if (I > 1 && Number.isFinite(x.ebitda)) x.icr = fin(Math.min(99, x.ebitda / I), 2);
+      if (x.eq > 0 && Number.isFinite(x.debt)) x.de = fin(x.debt / x.eq, 2);
+      if (Number.isFinite(x.eq) && Number.isFinite(x.debt) && x.eq + x.debt > 0) x.eqRatio = fin(x.eq / (x.eq + x.debt), 4);
+    }
+    return x;
+  });
+}
 
 export class Merger {
   constructor(g, saved) {
@@ -326,11 +366,19 @@ export class Merger {
     const newShares = Math.round(t.shares * r);
     g.econ.revalue(() => {
       mergeFunds(b.fund, b.shares, t.fund, t.shares, b.shares + newShares);
+      mergeBsHist(b.fund, b.shares, t.fund, t.shares, b.shares + newShares);
       b.shares += newShares;
       b.employees = (b.employees ?? 0) + (t.employees ?? 0);
       this.state.deals = this.deals.filter((x) => x !== d);
     });
     g.credit?.review?.(b, `Fusion mit ${t.name}`);
+    // Stichtag „Fusion“ in der Bilanzhistorie: ab hier gelten die Zahlen des vereinten Konzerns
+    if (b.fund?.bs && b.fund.cr) {
+      const same = (b.fund.bsHist ?? []).find((h) => h.day === g.day);   // Quartalszahlen am selben Tag: deren Gewinn behalten
+      const snap = { ...balanceSnap(b, b.fund, { day: g.day, label: 'Fusion' }), merger: t.symbol,
+        ...(same ? { label: `${same.label} · Fusion`, eps: same.eps, revenue: same.revenue, surprise: same.surprise } : {}) };
+      b.fund.bsHist = [...(b.fund.bsHist ?? []).filter((h) => h.day !== g.day), snap].sort((x, y) => x.day - y.day).slice(-BS_HIST_MAX);
+    }
 
     // ---- Ziel einstellen (keine Barabfindung: Positionen sind schon umgetauscht)
     const dl = g.delist.delist(t, { reason: 'merger', price: px, by: b.symbol, why: `${num(r)} ${b.symbol}-Aktien je Aktie` });

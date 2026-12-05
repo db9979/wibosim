@@ -107,6 +107,9 @@ export function quotePair(mid, spread, floor = 0) {
   return { bid: r3(bid), ask: r3(ask) };
 }
 
+/** höchstens so viele laufende Schutzfristen im Spielstand (je Person und Basiswert ein Eintrag) */
+const TOUCH_SAVE_MAX = 2000;
+
 export class Derivs {
   constructor(g, saved) {
     this.g = g;
@@ -116,11 +119,17 @@ export class Derivs {
     this.lastFin = saved?.lastFin ?? null; // Spieltag der letzten Finanzierungsanpassung
     this.lastKoTs = 0;
     this.rate = new Map();                 // Spieler → Zeitstempel der letzten Orders (Massenhandel)
-    this.touches = new Map();              // "Person\tBasiswert" → {t, ref}: eigener Handel im Basiswert (nur im Speicher)
+    // "Person\tBasiswert" → {t, ref}: eigener Handel im Basiswert; laufende Schutzfristen werden kompakt mitgespeichert
+    this.touches = new Map((Array.isArray(saved?.touches) ? saved.touches : [])
+      .filter((x) => Array.isArray(x) && typeof x[0] === 'string' && Number.isFinite(x[1]) && x[2] > 0)
+      .map(([k, t, ref]) => [k, { t, ref }]));
   }
   get cfg() { return this.g.cfg; }
   snapshot() {
-    return { products: [...this.products.values()], seq: this.seq, vol: this.vol, lastFin: this.lastFin };
+    const now = this.g.clock.now();
+    const touches = [];
+    for (const [k, e] of this.touches) if (this.#active(e, now) && touches.length < TOUCH_SAVE_MAX) touches.push([k, e.t, e.ref]);
+    return { products: [...this.products.values()], seq: this.seq, vol: this.vol, lastFin: this.lastFin, ...(touches.length ? { touches } : {}) };
   }
 
   // ================================================================ Basiswerte

@@ -3268,3 +3268,13 @@ ul.events .ev-x { min-width: 0; }
   .ib-star, .n-affb { position: relative; }
   :is(.ib-star, .n-affb)::before { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 40px); transform: translate(-50%, -50%); }
 }
+
+/* ---------- Restposten (Agent R): Scroll-Hinweis Kennzahlen am Handy, Kopfbilder nur ein paar Runden animiert */
+@media (max-width: 760px) {
+  /* waagrecht scrollende Kennzahlen: weicher Verlauf am Rand, solange es in diese Richtung weitergeht */
+  .kv-row.more-r { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent); }
+  .kv-row.more-l { -webkit-mask-image: linear-gradient(90deg, transparent, #000 28px); mask-image: linear-gradient(90deg, transparent, #000 28px); }
+  .kv-row.more-l.more-r { -webkit-mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 40px), transparent); }
+}
+/* Kopfbilder der Ansichten und Kacheln unter „Mehr“ stehen lange im Bild: wie beim Phasenhinweis nur ein paar Runden */
+.vh-art *, .more-art * { animation-iteration-count: 3 !important; }
