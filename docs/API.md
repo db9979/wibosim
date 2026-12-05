@@ -823,3 +823,21 @@ angegeben. Kosten und Erträge sind in Quartalsgewinnen der Firma bemessen und w
   `firmHedgeMaxK`, `firmSubsidies`, `firmSubsidyMax`, `firmSubsidyPerSeason`, `firmTenders`, `firmTenderEvery`, `firmBonds`,
   `firmBondMaxPct`, `firmPartners`, `firmBoardMinValue`, `firmInvestorDay`, `firmCtlLlm`) und „Spielerfirmen: Finanzierung“
   (`firmPreFinance`, `firmPreDivMax`, `firmPreDivHoldQ`, `firmTopUpMin`), beide in der Kategorie „Unternehmen“.
+## Eigene Bilder: Avatar und Firmenlogo (`src/images.js`, `src/routes/images.js`)
+
+| Route | Zweck |
+|---|---|
+| `GET /img/<sha256>.<webp\|png\|jpg>` | Bild ausliefern: nur sichtbare (`ok`) und wartende (`pending`, Vorschau) Bilder. Fester `Content-Type`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`; sichtbare `Cache-Control: public, max-age=31536000, immutable` (Inhalt hängt am Hash), wartende `private, no-store`. |
+| `GET /api/img/me` | eigener Stand `{enabled, banned, avatarReview, changeHours, maxKb, avatar: {ok, pending, rejected, nextAt}, logo: {…, firm}}` |
+| `POST /api/img/avatar` · `POST /api/img/logo` | Rohdaten (`application/octet-stream`), höchstens 100 KB. Avatar genau 256×256, Logo 128×128 (nur Gründer). PNG, JPEG oder WebP. Ratenbegrenzung 12 je Stunde und Anschluss. |
+| `DELETE /api/img/avatar` · `DELETE /api/img/logo` | eigenes Bild entfernen (zurück zum erzeugten Bild bzw. Pool-Logo) |
+| `POST /api/img/report` | Avatar melden `{name, reason}` |
+| `GET /api/admin/images?list=pending\|reported\|ok\|rejected` | Liste mit Vorschau, Zählern und gesperrten Spielern |
+| `POST /api/admin/images/:id` | `{op: approve\|reject\|remove\|dismiss, reason}` (Grund bei reject/remove Pflicht) |
+| `POST /api/admin/images-ban` | Upload-Sperre `{name, ban}` |
+
+Prüfung am Server (`inspectImage`): Signatur, Aufbau (PNG: nur Bildblöcke, CRC, nichts hinter `IEND`; JPEG: keine Kommentare/EXIF/XMP, Ende `FFD9`;
+WebP: RIFF-Länge = Dateilänge, keine Animation, keine Metadaten), Abmessungen aus dem Kopf, keine HTML-/SVG-Zeichenfolgen (Polyglot).
+
+WebSocket: `hello.imgs` und Rundruf `{type: 'imgs', imgs: {av: {Spielername: Datei}, logo: {Symbol: Datei}}}`, sobald sich sichtbare Bilder ändern.
+Einstellungen (Gruppe „Eigene Bilder“): `imgEnabled`, `imgAvatarReview`, `imgChangeHours`, `imgDailyMax`, `imgQueueMax`.

@@ -4950,3 +4950,36 @@ html.cc-fs-open, html.cc-fs-open body { overflow: hidden; overscroll-behavior: n
 .firm-ctl-pub .inline-form { display: flex; gap: 6px; flex-wrap: wrap; }
 .firm-ctl-pub .inline-form input, .firm-proj .inline-form input { flex: 1 1 180px; min-width: 0; }
 @media (max-width: 560px) { .firm-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ---------- Eigene Bilder: Avatar-Bild, Zuschnitt, Profilbild in den Einstellungen, Firmenlogo, Admin „Bilder“ */
+.avatar.av-img { position: relative; display: inline-block; flex: none; vertical-align: middle; border-radius: 50%; }
+.avatar.av-img > img { display: block; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; background: var(--panel2); box-shadow: 0 0 0 1.5px var(--logo-ring, rgba(127,127,127,.35)); }
+.avatar.av-img > .av-badge-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.ic-modal { max-width: 420px; }
+.ic-stage { position: relative; width: min(300px, 76vw); aspect-ratio: 1; margin: 6px auto 10px; border-radius: 14px; overflow: hidden; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; background: repeating-conic-gradient(var(--panel2) 0 25%, var(--bg) 0 50%) 0 0 / 16px 16px; }
+.ic-stage:active { cursor: grabbing; }
+.ic-stage:focus-visible { outline: 2px solid var(--link); outline-offset: 3px; }
+.ic-canvas { display: block; width: 100%; height: 100%; }
+.ic-mask { position: absolute; inset: 0; pointer-events: none; }
+.ic-round .ic-mask { border-radius: 50%; box-shadow: 0 0 0 999px rgba(0,0,0,.45); outline: 2px solid rgba(255,255,255,.85); outline-offset: -2px; }
+.ic-square .ic-mask { border-radius: 25%; box-shadow: 0 0 0 999px rgba(0,0,0,.35); outline: 2px solid rgba(255,255,255,.85); outline-offset: -2px; }
+.ic-zoom input[type=range] { width: 100%; }
+.img-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.img-ctl { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1 1 200px; }
+.img-ctl p { margin: 0; }
+.img-mini { display: inline-block; width: 24px; height: 24px; border-radius: 50%; object-fit: cover; vertical-align: middle; }
+.img-mini.sq { border-radius: 25%; }
+.img-found-prev { width: 56px; height: 56px; border-radius: 25%; object-fit: cover; flex: none; box-shadow: 0 0 0 1px var(--logo-ring); }
+.img-logo-ctl { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.img-wait { display: inline-flex; align-items: center; gap: 6px; }
+.prof-img { margin: 4px 0 8px; }
+.aimg-head { display: flex; gap: 12px; align-items: flex-start; }
+.aimg-pic { width: 96px; height: 96px; flex: none; object-fit: cover; background: repeating-conic-gradient(var(--panel) 0 25%, var(--bg) 0 50%) 0 0 / 12px 12px; }
+.aimg-pic.round { border-radius: 50%; }
+.aimg-pic.sq { border-radius: 25%; }
+.aimg-gone { display: inline-flex; align-items: center; justify-content: center; border-radius: 12px; color: var(--muted); font-size: 12px; border: 1px dashed var(--line); }
+.aimg-rep { margin: 0; padding: 0; }
+.aimg-tabs { max-width: 560px; }
+.aimg-tabs button { white-space: nowrap; }
+.aimg-ban .inline-form { max-width: 440px; }
+.aimg-ban { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }

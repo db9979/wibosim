@@ -7,6 +7,7 @@ import { on, request, setToken } from './net.js';
 import { initNetSync } from './netsync.js';
 import { toast, openModal, closeAllModals, browserNotify } from './ui.js';
 import { esc, $, num, eur, pct, syncClock, store, setRivals } from './util.js';
+import { applyImgs } from './imgupload.js';
 import { subscribe, loadCompany, loadChart, tradeHooks, consumeFill } from './trade.js';
 import { queueFill } from './fills.js';
 import { showDelisted } from './delisted.js';
@@ -56,9 +57,11 @@ export function wireMessages(h) {
     loadChart();
     if (S.spectate) request('spectate', { battleId: S.spectate.id }).then((r) => onSpectate(r)).catch(() => { S.spectate = null; });
   });
+  on('imgs', (m) => applyImgs(m.imgs));   // eigene Bilder freigegeben, ersetzt oder entfernt
   on('hello', (m) => {
     if (m.version) S.version = m.version;
     setRivals(m.rivals);
+    applyImgs(m.imgs, { redraw: false });
     S.news = m.news ?? []; S.events = m.events ?? []; S.leaderboard = m.leaderboard; S.motd = m.motd;
     if (S.info) { S.info.battleModes ??= m.battleModes; S.info.sectors ??= m.sectors; S.info.assetClasses ??= m.assetClasses; }
     if (m.parliament) mergeParliament(m.parliament);

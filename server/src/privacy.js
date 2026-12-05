@@ -77,6 +77,8 @@ function scrubDb(db, pid, placeholder) {
     run('fills', 'DELETE FROM fills WHERE owner = ?', pid);
     run('dms', 'DELETE FROM dms WHERE sender = ? OR recipient = ?', pid, pid);
     run('dmReports', "UPDATE dm_reports SET reporter = 'geloescht' WHERE reporter = ?", pid);
+    run('images', 'DELETE FROM images WHERE owner = ?', pid);
+    run('imageReports', "UPDATE image_reports SET reporter = 'geloescht' WHERE reporter = ?", pid);
     run('comments', "UPDATE comments SET player = 'geloescht', name = ? WHERE player = ?", placeholder, pid);
     run('reviews', 'DELETE FROM season_reviews WHERE player = ?', pid);
     run('keys', 'DELETE FROM api_keys WHERE player = ?', pid);
@@ -168,6 +170,7 @@ export function scrubAfterDelete(game, { pid, name, placeholder = DELETED_NAME, 
   game.metaDirty = true;
   // Datenbank
   Object.assign(removed, scrubDb(game.store.db, pid, placeholder));
+  try { game.images?.touch(); } catch { /* egal */ }   // eigene Bilder: Zuordnung ohne das gelöschte Konto verteilen
   // Audit: Löschung festhalten, aber ohne Namen
   try {
     game.store.db.prepare("UPDATE audit SET detail = ? WHERE id = (SELECT MAX(id) FROM audit WHERE action = 'delete')").run(JSON.stringify({ player: placeholder, self }));
@@ -213,6 +216,7 @@ export function exportData(game, p, { bugDir = null } = {}) {
     saisonrueckblicke: all('SELECT season, ts, data FROM season_reviews WHERE player = ? ORDER BY season', pid).map((r) => ({ season: r.season, ts: r.ts, data: JSON.parse(r.data) })),
     zugangsschluessel: all('SELECT id, name, scope, prefix, created, last_used, calls, orders, revoked FROM api_keys WHERE player = ?', pid),
     coach: { notiz: game.coach?.notes?.get(pid) ?? null, antworten: game.coach?.answers?.get(pid) ?? [] },
+    bilder: (() => { try { return game.images?.exportFor(pid) ?? []; } catch { return []; } })(),
     fehlerberichte: bugs,
     umfrage: { teilgenommenLetzteSaison: surveyDone },
   };
@@ -255,6 +259,7 @@ ${sec('2. Was gespeichert wird', `<ul class="dat-list">
   <li><b>E-Mail-Adresse</b> – nur, wenn du sie angibst; genutzt für die von dir gewählten Berichte und Benachrichtigungen${mailHost ? ` (Versand über den Mailserver ${mailHost})` : ''}.</li>
   <li><b>Spielstand:</b> Depot, Orders, Journal (alle Ausführungen), Battles, Clan-, Fonds- und Parteimitgliedschaft, Erfolge, Saisonrückblicke.</li>
   <li><b>Inhalte von dir:</b> Kommentare, Analysen, private Nachrichten an andere Spieler, Fehlerberichte (auf Wunsch mit Bildschirmfoto).</li>
+  <li><b>Eigene Bilder</b> – nur, wenn du sie hochlädst: dein Profilbild und als Gründer das Firmenlogo. Dein Browser schneidet das Bild zu und speichert es neu (256×256 bzw. 128×128 Pixel); dabei fallen Kameradaten wie Ort und Aufnahmezeit weg. Gespeichert werden das Bild, wann du es hochgeladen hast und die Entscheidung der Spielleitung. Firmenlogos sind erst nach Freigabe sichtbar${g.imgAvatarReview ? ', Profilbilder ebenfalls' : ', Profilbilder sofort; andere Spieler können sie melden'}. Ersetzte Bilder werden gelöscht, abgelehnte sofort unkenntlich gemacht und nach 30 Tagen ganz entfernt. Beim Entfernen oder bei der Kontolöschung verschwinden deine Bilder.</li>
   <li><b>Sicherheit:</b> gekürzte, gesalzene Hashes deiner letzten IP-Adressen (die Adresse selbst wird nicht gespeichert); für die Erkennung von Mehrfachkonten und Bots ebenfalls nur Hashes von Verbindungs- und Gerätemerkmalen. Sitzungen werden als Hash des Anmelde-Tokens gespeichert.</li>
   <li><b>Im Browser</b> (Local Storage, keine Cookies): dein Anmelde-Token und Anzeige-Einstellungen. Löschen kannst du sie jederzeit durch Abmelden bzw. in den Browser-Einstellungen.</li>
   ${pushPolicyLi(g) /* Team App */}
@@ -275,7 +280,7 @@ ${sec('6. Protokolle und Sicherungen', `<ul class="dat-list">
 ${sec('7. Deine Rechte', `<ul class="dat-list">
   <li><b>Auskunft und Mitnahme:</b> Unter <i>Profil &amp; Einstellungen → Meine Daten</i> lädst du alle Daten zu deinem Konto als JSON-Datei herunter.</li>
   <li><b>Berichtigung:</b> E-Mail-Adresse und Einstellungen änderst du selbst im Profil.</li>
-  <li><b>Löschung:</b> ${g.datSelfDelete === false ? 'Schreib der Spielleitung (Kontakt oben) – sie löscht dein Konto.' : 'Unter <i>Profil &amp; Einstellungen → Meine Daten → Konto löschen</i> (mit Passwort). Alternativ löscht die Spielleitung auf Anfrage.'} Dabei werden offene Orders storniert, laufende Battles beendet, Clan-, Fonds- und Parteimitgliedschaften abgewickelt; Journal, private Nachrichten und Coach-Notizen werden gelöscht. Kommentare und Analysen bleiben als „${escH(g.datDeletedName || DELETED_NAME)}“ stehen, in Ranglisten und Chroniken ersetzt dieser Platzhalter deinen Namen.</li>
+  <li><b>Löschung:</b> ${g.datSelfDelete === false ? 'Schreib der Spielleitung (Kontakt oben) – sie löscht dein Konto.' : 'Unter <i>Profil &amp; Einstellungen → Meine Daten → Konto löschen</i> (mit Passwort). Alternativ löscht die Spielleitung auf Anfrage.'} Dabei werden offene Orders storniert, laufende Battles beendet, Clan-, Fonds- und Parteimitgliedschaften abgewickelt; Journal, private Nachrichten, eigene Bilder und Coach-Notizen werden gelöscht. Kommentare und Analysen bleiben als „${escH(g.datDeletedName || DELETED_NAME)}“ stehen, in Ranglisten und Chroniken ersetzt dieser Platzhalter deinen Namen.</li>
   <li><b>Widerspruch und Beschwerde:</b> Du kannst dich jederzeit an die Spielleitung oder an eine Datenschutz-Aufsichtsbehörde wenden.</li>
   </ul>`)}
 ${String(g.datPolicyExtra ?? '').trim() ? sec('8. Weitere Hinweise des Betreibers', `<p>${escH(g.datPolicyExtra).replace(/\n/g, '<br>')}</p>`) : ''}

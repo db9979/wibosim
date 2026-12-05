@@ -74,7 +74,7 @@ const SET_CATS = [
   ['players', 'Spieler & Gemeinschaft', 'users', ['Spieler & Saison', 'Analysen & Tippspiel', 'Clans & Fonds', 'Battles', 'Turniere']],
   ['unlock', 'Freischaltungen', 'key', ['Freischaltungen']],
   ['rivals', 'Rivalen', 'swords', ['Rivalen']],
-  ['safety', 'Aufsicht & Sicherheit', 'shield', ['Börsenaufsicht', 'Bot-Erkennung', 'KI-Agenten (MCP)', 'Mehrfachkonten']],
+  ['safety', 'Aufsicht & Sicherheit', 'shield', ['Börsenaufsicht', 'Bot-Erkennung', 'KI-Agenten (MCP)', 'Mehrfachkonten', 'Eigene Bilder']],
   ['news', 'Nachrichten & KI', 'news', ['Nachrichten', 'KI-Auswertung', 'KI-Funktionen', 'KI-Stil']],
   ['energy', 'Energiedaten', 'bolt', ['Energiedaten']],
   ['mail', 'E-Mail', 'mail', ['E-Mail']],

@@ -49,6 +49,13 @@ const BADGES = {
   admin: { fill: '#e8a321', title: 'Spielleitung', glyph: '<path d="M33 29.6l1.05 2.1 2.3.33-1.67 1.62.4 2.3L33 34.9l-2.08 1.05.4-2.3-1.67-1.62 2.3-.33z" fill="#fff"/>' },
 };
 
+// Eigene Bilder (images.js am Server): Spielername → Datei unter /img/. Fehlt ein Eintrag, gilt das erzeugte Bild.
+const IMG = new Map();
+/** Zuordnung der hochgeladenen Avatare setzen ({Name: Datei}) */
+export function setAvatarImages(map) { IMG.clear(); for (const [k, v] of Object.entries(map ?? {})) if (/^[0-9a-f]{64}\.(webp|png|jpg)$/.test(v)) IMG.set(k, v); }
+/** Datei des eigenen Avatars (oder null) */
+export const avatarImage = (name) => IMG.get(name) ?? null;
+
 /** Grundfarbe aus dem Namen: Farbton aus dem Hash, Sättigung/Helligkeit so, dass weiße Schrift gut lesbar bleibt */
 export function avatarHue(name) { return hash(name) % 360; }
 
@@ -63,6 +70,13 @@ export function avatar(name, { size = 28, cls = '', badge, muted = false, label 
   const h = hash(name);
   const hue = h % 360;
   const b = badge === undefined ? (rivalNames.has(name) ? 'bot' : null) : badge;
+  const file = !muted && b !== 'bot' ? IMG.get(name) : null;
+  if (file) {
+    // eigenes Bild: feste Größe (kein Springen beim Laden), erst bei Sichtbarkeit laden
+    const a11yI = label ? ` role="img" aria-label="${esc(label)}"` : ' aria-hidden="true"';
+    const bdI = b && BADGES[b] ? `<svg class="av-badge-svg" viewBox="0 0 40 40" width="${size}" height="${size}" aria-hidden="true" focusable="false"><g class="av-badge"><circle cx="33" cy="33" r="5.6" fill="${BADGES[b].fill}" stroke="var(--panel, #fff)" stroke-width="1.6"/>${BADGES[b].glyph}</g><title>${esc(BADGES[b].title)}</title></svg>` : '';
+    return `<span class="avatar av-img${cls ? ` ${cls}` : ''}${b ? ` av-${b}` : ''}" style="width:${size}px;height:${size}px"${a11yI}><img src="/img/${file}" width="${size}" height="${size}" alt="" loading="lazy" decoding="async">${bdI}</span>`;
+  }
   const base = muted ? '#7a8196' : `hsl(${hue} 62% 50%)`;
   const ring = muted ? '#9aa1b5' : `hsl(${(hue + 28) % 360} 78% 68%)`;
   const motif = MOTIFS[(h >>> 9) % MOTIFS.length]();

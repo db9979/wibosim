@@ -64,6 +64,14 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS candles (symbol TEXT NOT NULL, t INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (symbol, t));
   CREATE TABLE IF NOT EXISTS season_reviews (player TEXT NOT NULL, season INTEGER NOT NULL, ts INTEGER NOT NULL, data TEXT NOT NULL,
     PRIMARY KEY (player, season));
+  -- Eigene Bilder (images.js): Avatare und Firmenlogos, geprüft und neu kodiert im Browser, mit Freigabe durch die Spielleitung
+  CREATE TABLE IF NOT EXISTS images (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, owner TEXT NOT NULL, target TEXT,
+    sha256 TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, bytes BLOB, status TEXT NOT NULL, reason TEXT,
+    created INTEGER NOT NULL, reviewed INTEGER, reviewedBy TEXT);
+  CREATE INDEX IF NOT EXISTS images_owner ON images(owner, kind);
+  CREATE INDEX IF NOT EXISTS images_sha ON images(sha256);
+  CREATE TABLE IF NOT EXISTS image_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, image INTEGER NOT NULL,
+    reporter TEXT NOT NULL, reason TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0);
 `;
 
 /** Kerzen je Wert aus der eigenen Tabelle (leer bzw. fehlend bei alten Spielständen: dann gelten die Kerzen im Meta) */

@@ -9,6 +9,7 @@ import { toast, ask } from './ui.js';
 import { esc, $, int, num, eur, frac, patch, player } from './util.js';
 import { logo, markSvg } from './logos.js';
 import { tabsHtml, tilesHtml, tabHtml, curTab, initFirmCtl } from './firmctl.js';
+import { foundLogoHtml, uploadFoundLogo, firmLogoCtlHtml } from './imgupload.js';   // eigenes Firmenlogo
 
 const STATUS = { startup: 'Startup', ipo: 'Zeichnung läuft', listed: 'an der Börse', closed: 'beendet' };
 const ENDED = {
@@ -64,6 +65,7 @@ function foundHtml(v) {
         <div class="field"><label for="ffHq">Sitz in Wiborien</label><select id="ffHq">${(v.hqs ?? []).map((x) => `<option>${esc(x)}</option>`).join('')}</select></div></div>
       <div class="field"><label for="ffDesc">Kurzbeschreibung (20–240 Zeichen)</label><textarea id="ffDesc" required minlength="20" maxlength="240" rows="2" placeholder="Was macht deine Firma? Keine echten Marken, Orte oder Links."></textarea></div>
       <fieldset class="field"><legend>Logo aus dem Pool</legend>${markPick}</fieldset>
+      ${foundLogoHtml()}
       <div class="row2"><div class="field"><label for="ffPrice">Preisstrategie</label><select id="ffPrice">${opts(c.price, 'premium')}</select></div>
         <div class="field"><label for="ffInvest">Investitionen</label><select id="ffInvest">${opts(c.invest, 'normal')}</select></div></div>
       <div class="row2"><div class="field"><label for="ffFocus">Ausrichtung</label><select id="ffFocus">${opts(c.focus, 'ausgewogen')}</select></div>
@@ -96,6 +98,7 @@ function headHtml(f) {
       <p>${esc(f.desc)}${f.isFounder && f.status !== 'ipo' && f.status !== 'closed' && !f.ended ? ' <button type="button" class="btn ghost small" data-act="firmDescEdit">Beschreibung ändern</button>' : ''}</p>
       ${f.isFounder ? `<form id="firmDescForm" class="firm-form"${descOpen ? '' : ' hidden'}><div class="field"><label for="fdDesc">Kurzbeschreibung (20–240 Zeichen, ohne Kennzahlen wie Mitarbeiterzahl oder Umsatz – die setzt das Spiel)</label><textarea id="fdDesc" rows="2" maxlength="240">${esc(f.desc)}</textarea></div>
         <div class="row-actions"><button type="submit" class="btn buy small">Speichern</button><button type="button" class="btn ghost small" data-act="firmDescCancel">Abbrechen</button></div></form>` : ''}
+      ${firmLogoCtlHtml(f)}
       ${listed ? `<button type="button" class="btn small" data-act="sym" data-sym="${esc(f.symbol)}">Zur Aktie ${esc(f.symbol)}</button> <button type="button" class="btn ghost small" data-prt="${esc(f.symbol)}">Firmenporträt</button>` : ''}</div></div>
     <div class="kpis big">
       <div><small>Dein Beteiligungswert</small><b>${eur(f.mine?.value, 0)}</b><small>Einlage ${eur(f.mine?.paid, 0)}</small></div>
@@ -400,7 +403,7 @@ export function initFirm() {
         name, legal, sector: $('#ffSector').value, hq: $('#ffHq').value, desc: $('#ffDesc').value.trim(), mark, capital: Number($('#ffCap').value),
         levers: { price: $('#ffPrice').value, invest: $('#ffInvest').value, focus: $('#ffFocus').value, debt: $('#ffDebt').value },
       }, (x) => `${x.firm?.firm?.name ?? 'Firma'} gegründet – willkommen im Handelsregister!`);
-      if (r) draft = { sector: null, mark: null };
+      if (r) { draft = { sector: null, mark: null }; uploadFoundLogo(); }
     } else if (t.id === 'firmDescForm') {
       e.preventDefault();
       if (await run('firmDesc', { desc: $('#fdDesc').value.trim() }, 'Beschreibung geändert.')) { descOpen = false; render(); }

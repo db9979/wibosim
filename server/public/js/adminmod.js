@@ -12,7 +12,8 @@ import { A } from './adminbase.js';
 import { loadOverview } from './adminoverview.js';
 import { diffSettings, goSet, upkeepHtml } from './adminsettings.js';
 import { pushAdminHtml } from './adminpush.js';
-import { panel, subtabsHtml } from './admincontrol.js';   // Team App: Karte „Push-Benachrichtigungen“ (Betrieb)
+import { panel, subtabsHtml } from './admincontrol.js';
+import { imagesAdminCard } from './adminimg.js';   // eigene Bilder der Spieler   // Team App: Karte „Push-Benachrichtigungen“ (Betrieb)
 
 // ---------------------------------------------------------------- Sicherungen herunterladen / wiederherstellen
 export async function downloadBackup(name) {
@@ -57,7 +58,7 @@ function dmReportsHtml() {
 export function moderationHtml() {
   if (!A.dmReports) setTimeout(loadDmReports, 0);
   setTimeout(loadLettersAdmin, 0);
-  return `${lettersAdminCard}<div class="card"><h2 class="card-h">Gemeldete Nachrichten <button type="button" class="btn ghost small" data-a="dmrReload">Neu laden</button></h2><div class="body" id="dmReports">${dmReportsHtml()}</div></div>
+  return `${imagesAdminCard()}${lettersAdminCard}<div class="card"><h2 class="card-h">Gemeldete Nachrichten <button type="button" class="btn ghost small" data-a="dmrReload">Neu laden</button></h2><div class="body" id="dmReports">${dmReportsHtml()}</div></div>
   <div class="card"><h2 class="card-h">Neueste Kommentare</h2><div class="body flush scroll-x">
     ${A.ov.comments.length ? `<table><thead><tr><th>Zeit</th><th>Spieler</th><th>Thema</th><th>Text</th><th><span class="sr">Aktion</span></th></tr></thead><tbody>
       ${A.ov.comments.map((c) => `<tr><td>${when(c.ts)}</td><td>${esc(c.name)}</td><td>${esc(c.target)}</td><td>${esc(c.text)}</td><td><button type="button" class="btn sell small" data-a="deleteComment" data-id="${esc(c.id)}" data-name="${esc(c.name)}">Löschen</button></td></tr>`).join('')}</tbody></table>` : '<p class="muted pad">Keine Kommentare.</p>'}

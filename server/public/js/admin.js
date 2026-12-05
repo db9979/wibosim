@@ -10,6 +10,7 @@ import { esc, $, $$, num } from './util.js';
 import { initOps, opsHtml, loadOps, opsClick, opsSubmit, opsInput } from './adminops.js';
 import { initEvtAdmin, loadEvtAdmin } from './adminevt.js';
 import { initLettersAdmin } from './adminexp.js';
+import { initImagesAdmin } from './adminimg.js';
 import { loadSysBackup, sysBackupAction } from './sysbackup.js';
 import { loadSysAlerts, sysAlertsAction, loadMulti, multiAction } from './syswatch.js';
 import { initDataAdmin, dataHtml, loadData } from './admindata.js';
@@ -148,6 +149,7 @@ initOps(() => A.sec === 'ki');
 initDataAdmin();
 initEvtAdmin();
 initLettersAdmin();
+initImagesAdmin();
 // Abmelden direkt aus dem Admin-Bereich: Sitzung beenden, zurück zur Startseite
 $('#aLogout')?.addEventListener('click', async () => {
   try { await api('/api/logout', { method: 'POST', feedback: false }); } catch { /* egal */ }

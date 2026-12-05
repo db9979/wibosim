@@ -180,6 +180,8 @@ export function ask(o) {
 
 // ---------------------------------------------------------------- Glossar
 export const GLOSSARY = {
+  Profilbild: 'Profilbild (Avatar): eigenes Bild in Ranglisten, Battles, Nachrichten, Clans und im Profil. Ohne eigenes Bild zeigt das Spiel ein erzeugtes Bild mit deinen Initialen. Hochladen unter Profil & Einstellungen.',
+  Firmenlogo: 'Firmenlogo: Bildmarke einer Spielerfirma – aus dem Logo-Pool oder, nach Freigabe durch die Spielleitung, ein eigenes Logo des Gründers.',
   Energieindex: 'Energieindex Wiborien: zeigt, ob Strom und Gas gerade knapper oder teurer sind als jahreszeitlich üblich. 100 = üblich, darüber angespannt, darunter entspannt. Bewegt Versorger, Industrie und Haushaltsstimmung sanft.',
   Limit: 'Limit-Order: Du legst den schlechtesten Preis fest, zu dem gekauft bzw. verkauft werden darf. Wird nur zu diesem Preis oder besser ausgeführt und liegt sonst im Orderbuch.',
   Market: 'Market-Order: wird sofort zum besten verfügbaren Preis ausgeführt – schnell, aber ohne Preisgarantie.',

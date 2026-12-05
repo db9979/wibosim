@@ -245,6 +245,14 @@ const issuerOf = (sym) => {
   return Object.hasOwn(MARKS, m[1]) || isPoolKey(srcOf(m[1])?.mark) ? m[1] : null;
 };
 const keyOf = (sym) => ALIAS[sym] ?? issuerOf(sym) ?? sym;
+// Eigene Firmenlogos (images.js am Server, nach Freigabe): Symbol → Datei unter /img/. Vorrang vor Pool und Generator.
+const IMG = new Map();
+/** Zuordnung der freigegebenen Firmenlogos setzen ({Symbol: Datei}) */
+export function setLogoImages(map) { IMG.clear(); for (const [k, v] of Object.entries(map ?? {})) if (/^[0-9a-f]{64}\.(webp|png|jpg)$/.test(v)) IMG.set(k, v); }
+/** Datei des eigenen Logos eines Symbols (oder null) */
+export const logoImage = (sym) => IMG.get(keyOf(sym)) ?? null;
+/** Bildmarke aus einer hochgeladenen Datei: füllt die Kachel, Ecken wie die Platte */
+const imgBody = (file) => `<image href="/img/${file}" x="0" y="0" width="40" height="40" preserveAspectRatio="xMidYMid slice" clip-path="inset(0 round 10px)"/>`;
 /** Bekannte Bildmarke? (sonst Pool oder Generator) */
 export const hasMark = (sym) => Object.hasOwn(MARKS, keyOf(sym));
 /**
@@ -254,6 +262,7 @@ export const hasMark = (sym) => Object.hasOwn(MARKS, keyOf(sym));
 function resolve(sym, name = '', o = {}) {
   const k = keyOf(sym);
   if (Object.hasOwn(MARKS, k)) return MARKS[k];
+  if (IMG.has(k) && !o.noImg) return ['#5b6478', imgBody(IMG.get(k)), true];
   const info = o.mark !== undefined || o.sector !== undefined ? { name, sector: o.sector ?? '', mark: o.mark ?? null } : { ...infoOf(k), ...(name ? { name } : {}) };
   if (isPoolKey(info.mark)) return POOL[info.mark];
   return genMark(k, info.name || name, info.sector);
@@ -290,6 +299,7 @@ const safe = (x) => String(x).replace(/[^A-Za-z0-9_-]/g, '_');
 function idOf(sym) {
   const k = keyOf(sym);
   if (Object.hasOwn(MARKS, k)) return `lg-${safe(k)}`;
+  if (IMG.has(k)) return `lg-i${IMG.get(k).slice(0, 16)}`;
   const i = infoOf(k);
   return isPoolKey(i.mark) ? `lg-${safe(i.mark)}` : `lg-${safe(sym)}${i.sector ? `-${safe(i.sector)}` : ''}`;
 }

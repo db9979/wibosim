@@ -108,7 +108,7 @@ export function installWs(server, app, ctx) {
       parliament: game.pol.view(), leaderboard: game.prog.leaderboard(), motd: settings.game.motd, sectors: SECTORS,
       battleModes: BATTLE_MODES, achievements: ACHIEVEMENTS, government: game.gov.view(), assetClasses: ASSET_CLASSES,
       version: { ...VERSION, label: versionLabel() }, rivals: game.rivals.names(), maintenance: game.maintenance,
-      dayDates: game.dayDates(), updSoon: upd.soon(),
+      dayDates: game.dayDates(), updSoon: upd.soon(), imgs: game.images?.publicMap() ?? null,
     });
     } catch (e) { console.error('[ws] Begrüßung', e); }
 

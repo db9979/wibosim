@@ -43,6 +43,7 @@ import { installBackups } from './routes/backups.js';
 import { installBugs } from './routes/bugs.js';
 import { installOpsDesk } from './routes/opsdesk.js';
 import { installPush } from './routes/push.js';   // Team App: Web Push (/api/push/*, /api/admin/push)
+import { installImages } from './routes/images.js';   // eigene Bilder: Avatare und Firmenlogos (/img/*, /api/img/*)
 hookServerLog();
 
 applyTestMode(settings);
@@ -156,6 +157,7 @@ const { ACTIONS, READ_ONLY, MAINT_OK } = actions;
 ctx.dat = installData({ app, game, store, auth, admin, wrap, ACTIONS, READ_ONLY, MAINT_OK, every, bugDir: bugs.dir,
   onlineIds: () => [...clients.values()].map((c) => c.playerId), limits: { auth: ctx.limits.authLimit, api: ctx.limits.apiLimit } });
 installPush(app, ctx);       // Team App: Web Push (Abos, Test-Push, Admin-Karte)
+installImages(app, ctx);     // eigene Bilder: Hochladen, Auslieferung, Moderation
 finishApp(app, ctx);         // /admin, 404 für /api, Fehlerbehandlung
 
 // ------------------------------------------------------------ WebSocket

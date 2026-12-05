@@ -126,6 +126,12 @@ const GAME_SCHEMA = {
   battlePauseClosed: [true, { group: 'Battles', label: 'Battle-Uhr hält an, solange nicht gehandelt werden kann (nachts, Wochenende ohne Wochenendhandel); Krypto-Battles laufen durchgehend' }],
   battleWkLock:    ['20:00', { group: 'Battles', label: 'Montags-Tipp und Wochenend-Portfolio: Abgabeschluss am Vorabend des Handelstags', unit: 'Uhrzeit', pattern: /^\d{2}:\d{2}$/ }],
   battleWkPfEval:  ['12:00', { group: 'Battles', label: 'Wochenend-Portfolio: Wertung am Handelstag um', unit: 'Uhrzeit', pattern: /^\d{2}:\d{2}$/ }],
+  // Eigene Bilder (images.js): Avatare und Firmenlogos
+  imgEnabled:      [true, { group: 'Eigene Bilder', label: 'Spieler dürfen eigene Bilder hochladen (Avatar, Firmenlogo für Gründer)' }],
+  imgAvatarReview: [false, { group: 'Eigene Bilder', label: 'Avatare erst nach Freigabe sichtbar (Firmenlogos brauchen immer eine Freigabe)' }],
+  imgChangeHours:  [24, { group: 'Eigene Bilder', label: 'Bildwechsel höchstens alle … Stunden (je Bildart, 0 = ohne Pause)', unit: 'h', min: 0, max: 720 }],
+  imgDailyMax:     [6, { group: 'Eigene Bilder', label: 'Uploads je Spieler und Tag (Kontingent)', unit: 'Bilder', min: 1, max: 50 }],
+  imgQueueMax:     [200, { group: 'Eigene Bilder', label: 'Höchstens so viele Bilder gleichzeitig in der Warteschlange', unit: 'Bilder', min: 10, max: 5000 }],
   minTradesRanked: [5, { group: 'Spieler & Saison', label: 'Mindest-Trades für die Wertung', unit: 'Trades', min: 0, max: 1000 }],
   leagueSize:      [30, { group: 'Spieler & Saison', label: 'Spieler je Ligagruppe', unit: 'Spieler', min: 5, max: 200 }],
   motd:            ['Willkommen bei WiBoSim – viel Erfolg an der Börse!', { group: 'Spieler & Saison', label: 'Begrüßungstext', maxLen: 300 }],

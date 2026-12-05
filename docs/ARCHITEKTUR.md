@@ -146,3 +146,20 @@ Aufsichtsrat, Finanzierung vor dem Börsengang) nehmen wie `firmgov.js` die `Fir
 | Rivalen und Simulation | `firmbot.js` (`STRATS_C`) führt Rivalen-Firmen und die Strategien der Simulation, auch die Missbrauchsversuche. |
 
 Prüfen: `src/firm.test.js`, `src/firmgov.test.js`, `src/firmctl.test.js` und die Mehrjahres-Simulation `node scripts/firmsim.mjs` (Ergebnisse in `docs/BALANCING.md`).
+Prüfen: `src/firm.test.js`, `src/firmgov.test.js` und die Mehrjahres-Simulation `node scripts/firmsim.mjs` (Ergebnisse in `docs/BALANCING.md`).
+
+## Eigene Bilder (`images.js`, `routes/images.js`, `public/js/imgupload.js`)
+
+Spieler laden ein Profilbild hoch, Gründer ein Firmenlogo. Der Browser schneidet zu und kodiert neu (`imgupload.js`), der
+Server prüft die Datei selbst (`inspectImage`) und speichert sie in der Tabelle `images` (mit den Bytes, also in jeder
+Sicherung). Ausgeliefert wird nur über `/img/<sha256>.<endung>`.
+
+- Anzeige: `avatar()` (`avatar.js`) und `logo()`/`markSvg()` (`logos.js`) sehen zuerst in die Zuordnung, die der Server mit
+  `hello.imgs` bzw. dem Rundruf `imgs` schickt (`setAvatarImages`, `setLogoImages`); fehlt ein Eintrag, bleibt es beim
+  erzeugten Bild. Neue Stellen mit Avataren oder Logos nutzen deshalb immer diese beiden Funktionen.
+- Firmenlogos hängen an der Firma (`target` = Firmen-ID), nicht am Spieler. `firm.js` (Client) bindet nur drei Bausteine aus
+  `imgupload.js` ein (`foundLogoHtml`, `uploadFoundLogo`, `firmLogoCtlHtml`).
+- Moderation im Admin-Bereich „Moderation & Aufsicht“ → Karte „Bilder“ (`adminimg.js`). Datenexport und Kontolöschung
+  (`privacy.js`) nehmen die Bilder mit; `images.cleanup()` räumt stündlich abgelehnte (nach 30 Tagen), verwaiste und
+  Logos beendeter Firmen auf.
+- Prüfen: `src/images.test.js`, `src/imgroutes.test.js`, Anzeige in `src/avatar.test.js`.
