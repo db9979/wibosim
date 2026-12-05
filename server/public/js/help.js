@@ -64,6 +64,7 @@ function decorate() {
     b.type = 'button';
     b.className = 'help-q';
     b.dataset.help = key;
+    b.dataset.inj = '';   // eingesetzt: patch(…, {morph}) lässt ihn stehen
     b.setAttribute('aria-label', `Hilfe: ${CARD_HELP[key].title}`);
     b.title = `Hilfe: ${CARD_HELP[key].title}`;
     b.textContent = '?';

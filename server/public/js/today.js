@@ -6,7 +6,7 @@ import { art } from './art.js';
 import { S, sub, changed, loggedIn } from './state.js';
 import { request, on } from './net.js';
 import { toast } from './ui.js';
-import { esc, $, $$, int, chg, countdown, now, when, patch } from './util.js';
+import { esc, $, $$, int, chg, countdown, now, when, patch, setText } from './util.js';
 import { selectSymbol } from './trade.js';
 import { openDerivTicket } from './derivs.js';
 import { setPolTab } from './politics.js';
@@ -57,7 +57,7 @@ function setBadge(btn, c, label) {
   let el = btn.querySelector(':scope > .nav-count');
   if (!c?.n) { el?.remove(); return; }
   if (!el) { el = document.createElement('span'); el.className = 'nav-count'; btn.append(el); }
-  el.textContent = c.n > 99 ? '99+' : String(c.n);
+  setText(el, c.n > 99 ? '99+' : String(c.n));
   el.classList.toggle('urgent', !!c.urgent);
   el.setAttribute('aria-label', `${c.n} ${label}`);
 }
@@ -72,8 +72,8 @@ export function paintCounts() {
     btn.hidden = !loggedIn() || !S.todo;
     btn.classList.toggle('urgent', total.urgent);
     btn.classList.toggle('none', !total.n);
-    $('#todoN').textContent = total.n ? String(total.n) : '✓';
-    $('#todoL').textContent = total.n ? 'zu tun' : 'erledigt';
+    setText($('#todoN'), total.n ? String(total.n) : '✓');
+    setText($('#todoL'), total.n ? 'zu tun' : 'erledigt');
     btn.setAttribute('aria-label', total.n ? `Mein Tag: ${total.n} zu tun${total.urgent ? ', davon dringend' : ''}` : 'Mein Tag: alles erledigt');
   }
   for (const b of $$('#mainnav [data-view]')) {

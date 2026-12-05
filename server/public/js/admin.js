@@ -817,7 +817,7 @@ let marks = null;       // Übersicht vom Server (markpool.js)
 let markN = 0;
 const MK_STATUS = { used: 'vergeben', locked: 'gesperrt', free: 'frei', fixed: 'fest' };
 /** Logo als Inline-SVG mit eigenem Verweis-Präfix (die Admin-Seite hat kein Logo-Sprite) */
-const markPic = (sym, o, size = 40, name = '') => `<svg class="mk-pic" width="${size}" height="${size}" viewBox="0 0 40 40" aria-hidden="true" focusable="false">${glossSvg(sym, name, `mk${++markN}`, o)}</svg>`;
+const markPic = (sym, o, size = 40, name = '') => `<svg class="mk-pic" width="${size}" height="${size}" viewBox="0 0 40 40" aria-hidden="true" focusable="false">${glossSvg(sym, name, `mk_g${++markN}_`, o)}</svg>`;
 async function loadMarks() {
   try { marks = await api('/api/admin/marks'); } catch (e) { toast(e.message, 'err'); return; }
   const el = $('#marksAdmin');

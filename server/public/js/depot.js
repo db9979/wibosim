@@ -6,7 +6,7 @@ import { toast, ask, gl } from './ui.js';
 import { prefill } from './trade.js';
 import { pendingFor, pendingRowDepot } from './pending.js';
 import { derivDepotHtml } from './derivs.js';
-import { esc, $, int, num, eur, pct, chg, chgEur, frac, dirCls, countdown, now, when, dateY, time, patch, store } from './util.js';
+import { esc, $, int, num, eur, pct, chg, chgEur, frac, dirCls, countdown, now, when, dateY, time, patch, store, uid } from './util.js';
 import { logo } from './logos.js';
 import { icon } from './icons.js';
 import { coachCardHtml } from './coach.js';
@@ -51,7 +51,6 @@ function taxHtml(p) {
 }
 
 // ---------------------------------------------------------------- Grafik: Kopfbereich, Aufteilung, Kacheln
-let gid = 0;
 const KIND_LABEL = { stock: 'Aktien', etf: 'ETFs', bond: 'Anleihen', commodity: 'Rohstoffe', fx: 'Devisen', crypto: 'Krypto' };
 const SEG_ORDER = ['cash', 'stock', 'etf', 'bond', 'commodity', 'fx', 'crypto', 'deriv', 'fund', 'short'];
 const SEG_LABEL = { cash: 'Bargeld', ...KIND_LABEL, deriv: 'Hebelprodukte', fund: 'Fondsanteile', short: 'Short' };
@@ -110,7 +109,7 @@ function sparkHtml(p) {
   const Y = (v) => pad + (1 - (v - lo) / (hi - lo)) * (H - 2 * pad);
   const pts = vals.map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`);
   const up = vals.at(-1) >= vals[0];
-  const id = `dpg${++gid}`;
+  const id = uid('dpg');
   const base = p.startCash >= lo && p.startCash <= hi ? `<path class="dp-spark-base" d="M0 ${Y(p.startCash).toFixed(1)}H${W}"/>` : '';
   const label = `Depotwert-Verlauf über ${int(vals.length - 1)} Handelstage: von ${eur(vals[0], 0)} auf ${eur(vals.at(-1), 0)}`;
   return `<figure class="dp-spark ${up ? 'up' : 'down'}">
@@ -241,7 +240,7 @@ function render() {
     </div></div>
     ${p.kind === 'main' ? tradeJournalCardHtml() : ''}
     ${p.kind === 'main' ? `<div class="card"><h2 class="card-h">Journal <button type="button" class="btn ghost small" data-act="journal" aria-expanded="${journalOpen}">${journalOpen ? 'Aktualisieren' : 'Anzeigen'}</button></h2><div class="body" id="journalBody">${journalOpen ? journalHtml() : '<p class="muted">Alle Ausführungen, Gebühren und Kennzahlen dieser Saison.</p>'}</div></div>` : ''}
-  </div>`);
+  </div>`, { morph: true }); // laufende Kurse: nur geänderte Zahlen nachziehen, nicht die ganze Seite
 }
 
 function journalHtml() {

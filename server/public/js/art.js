@@ -471,7 +471,7 @@ export const ART_NAMES = Object.keys(ART);
  */
 export function art(name, { cls = '', label, ...opt } = {}) {
   const fn = ART[name] ?? ART.sparkles;
-  const u = `ar${(++seq).toString(36)}`;
+  const u = `ar_g${(++seq).toString(36)}_`; // Form „_g…_“: patch() blendet sie beim Vergleich aus
   const a11y = label ? ` role="img" aria-label="${String(label).replace(/"/g, '&quot;')}"` : ' aria-hidden="true"';
   return `<svg class="art art-${name}${cls ? ` ${cls}` : ''}" viewBox="0 0 64 64"${a11y} focusable="false">${fn(u, opt)}</svg>`;
 }

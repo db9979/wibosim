@@ -1,6 +1,6 @@
 // Bilanz, Bonität, Gewinnserie, Branchenausblick und Unternehmensanleihen (Anzeige).
 import { gl } from './ui.js';
-import { esc, num, int, eur, compact, frac, pct, dirCls, arrow } from './util.js';
+import { esc, num, int, eur, compact, frac, pct, dirCls, arrow, uid } from './util.js';
 import { dayLbl, dayAxis } from './days.js';
 
 const RCLS = (r) => (!r ? '' : r === 'D' ? 'rt-d' : /^(AAA|AA)/.test(r) ? 'rt-aa' : /^A/.test(r) ? 'rt-a' : /^BBB/.test(r) ? 'rt-bbb' : /^BB/.test(r) ? 'rt-bb' : 'rt-b');
@@ -94,10 +94,9 @@ function delta(cur, prev, { d = 1, better = 1, eps = 0.05 } = {}) {
   return `<small class="hd ${good ? 'up' : 'down'}" title="ggü. Vorquartal ${good ? 'besser' : 'schlechter'}"><span aria-hidden="true">${arrow(x)}</span> ${num(Math.abs(x), d)}</small>`;
 }
 
-let gradN = 0;
 /** Fläche unter einer Linie: Verlauf in Linienfarbe (CSS-Klasse bestimmt die Farbe), läuft nach unten aus */
 function areaSvg(d, xa, xb, cls) {
-  const id = `hg-${++gradN}`;
+  const id = uid('hg');
   const base = (SVG_H - PB).toFixed(1);
   return `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="hs0 ${cls}"/><stop offset=".65" class="hs1 ${cls}"/><stop offset="1" class="hs2 ${cls}"/></linearGradient></defs>`
     + `<path d="${d} L${xb.toFixed(1)},${base} L${xa.toFixed(1)},${base} Z" fill="url(#${id})" class="ar"/>`;

@@ -3,7 +3,7 @@ import { S, sub, changed, loggedIn, activePortfolio } from './state.js';
 import { request, on } from './net.js';
 import { CandleChart, paint, curveChart, lineChart } from './charts.js';
 import { toast, ask, gl, coarse } from './ui.js';
-import { esc, $, $$, num, int, eur, compact, pct, frac, chg, dirCls, arrow, countdown, now, when, time, timeS, date, ago, patch, patchRows, player, meter, safeUrl, store, keepHeight } from './util.js';
+import { esc, $, $$, num, int, eur, compact, pct, frac, chg, dirCls, arrow, countdown, now, when, time, timeS, date, ago, patch, patchRows, player, meter, safeUrl, store, keepHeight, setText } from './util.js';
 import { icon } from './icons.js';
 import { logo } from './logos.js';
 import { newsCat, NEWS_CATS } from './newscat.js';
@@ -134,7 +134,7 @@ function renderMarketList() {
   }
   patchRows($('#mlist'), [...rows, ...hiddenNote]);
   const m = S.market;
-  if (m) $('#marketMeta').textContent = dayLbl(m.day, { wd: true, year: false });
+  if (m) setText($('#marketMeta'), dayLbl(m.day, { wd: true, year: false }));
 }
 
 // ---------------------------------------------------------------- Suche, Filter, Merkliste, Indizes
@@ -372,7 +372,7 @@ function drawChart() {
   const parts = [];
   if (cd.partial) parts.push(`Daten seit ${dayLbl(cd.from)}`);
   parts.push(minute ? `${minuteWord(cd.unit * cd.candleMs)}kerzen der letzten 5 Handelstage` : `${LEVEL_NOTE[style][cd.level] ?? ''} · ${cd.from === cd.to ? dayLbl(cd.from) : `${dayLbl(cd.from)}–${dayLbl(cd.to)}`}`);
-  note.textContent = parts.join(' · ');
+  setText(note, parts.join(' · '));
 }
 
 function statsHtml(ch, hi, lo, what) {
@@ -1023,7 +1023,7 @@ function renderBook() {
   patch($('#book'), `<table class="book" aria-label="Orderbuch"><thead><tr><th class="num">Preis</th><th class="num">Stück</th><th class="num">Ord.</th><th><span class="sr">Tiefe</span></th></tr></thead><tbody>
     ${asks.map((l) => row(l, 'ask')).join('') || '<tr class="ask"><td colspan="4" class="muted">keine Verkaufsorders</td></tr>'}${mid}${bids.map((l) => row(l, 'bid')).join('') || '<tr class="bid"><td colspan="4" class="muted">keine Kauforders</td></tr>'}</tbody></table>`);
   keepHeight($('#book'), `${t?.sym}|${innerWidth}`);
-  $('#spread').textContent = bb && ba ? `Geld ${num(bb)} · Brief ${num(ba)}` : '';
+  setText($('#spread'), bb && ba ? `Geld ${num(bb)} · Brief ${num(ba)}` : '');
   const tape = (S.book.tape ?? []).slice(0, 25).map((x) => `<tr class="${x.player ? 'me' : ''}"><td class="muted">${timeS(x.ts)}</td><td class="num ${x.side === 'buy' ? 'up' : 'down'}"><span aria-hidden="true">${x.side === 'buy' ? '▲' : '▼'}</span> ${num(x.price)}</td><td class="num">${int(x.qty)}</td><td>${x.auction ? '<span class="badge-s auction" title="Auktionsumsatz">A</span>' : ''}${x.player ? '<span class="badge-s battle" title="Spieler beteiligt">S</span>' : ''}</td></tr>`).join('');
   patch($('#tape'), tape || '<tr><td class="muted pad">Noch keine Umsätze</td></tr>');
 }
@@ -1098,7 +1098,9 @@ const dec = (x) => x.toFixed(2).replace('.', ',');
 function typeOptions() {
   const sel = v('oType');
   const cur = sel.value || 'limit';
-  sel.innerHTML = Object.entries(ORDER_TYPES).filter(([, t]) => !S.simple || t.simple).map(([k, t]) => `<option value="${k}">${esc(t.label)}</option>`).join('');
+  const html = Object.entries(ORDER_TYPES).filter(([, t]) => !S.simple || t.simple).map(([k, t]) => `<option value="${k}">${esc(t.label)}</option>`).join('');
+  if (sel._html === html) return;   // unverändert: Auswahlliste nicht neu aufbauen (geöffnete Liste bliebe sonst hängen)
+  sel.innerHTML = html; sel._html = html;
   sel.value = [...sel.options].some((o) => o.value === cur) ? cur : 'limit';
 }
 
@@ -1179,17 +1181,17 @@ function updateTicket() {
   v('fPrice').hidden = !(type === 'limit' || type === 'stoplimit');
   v('fTrigger').hidden = !(type === 'stop' || type === 'stoplimit' || type === 'takeprofit');
   v('fTrail').hidden = type !== 'trailing';
-  $('#fTrigger label').textContent = type === 'takeprofit' ? 'Zielkurs (€)' : 'Auslösekurs (€)';
+  setText($('#fTrigger label'), type === 'takeprofit' ? 'Zielkurs (€)' : 'Auslösekurs (€)');
   v('adv').hidden = S.simple;
   v('fTif').hidden = cond;
   v('fDate').hidden = cond || v('oTif').value !== 'gtd';
   v('fPeak').hidden = type !== 'limit';
   v('fBracket').hidden = cond;
   v('bracketF').hidden = !v('oBracket').checked;
-  v('oBStopLbl').textContent = v('oBKind').value === 'trailing' ? 'Abstand (%)' : 'Stop (€)';
+  setText(v('oBStopLbl'), v('oBKind').value === 'trailing' ? 'Abstand (%)' : 'Stop (€)');
   v('fOco').hidden = !(type === 'stop' || type === 'takeprofit');
   v('ocoF').hidden = !v('oOco').checked;
-  v('oOcoLbl').textContent = type === 'takeprofit' ? 'Stop-Loss (€)' : 'Take-Profit (€)';
+  setText(v('oOcoLbl'), type === 'takeprofit' ? 'Stop-Loss (€)' : 'Take-Profit (€)');
   v('simpleToggle').checked = S.simple;
   const qLbl = $('label[for="oQty"]');
   const qTxt = kindOf(t) === 'bond' ? 'Stück (à 100 € nominal)' : 'Stück';
@@ -1225,22 +1227,22 @@ function updateTicket() {
     const passive = !eveOn(t) && type === 'limit' && lim > 0 && t?.status === 'continuous'
       && (side === 'buy' ? !(t.ask > 0 && lim >= t.ask) : !(t.bid > 0 && lim <= t.bid));
     fee = notional * (passive ? fees.maker : fees.taker) + fees.fixed;
-    v('eFee').textContent = `${eur(fee)} (${passive ? 'Maker' : 'Taker'})`;
+    setText(v('eFee'), `${eur(fee)} (${passive ? 'Maker' : 'Taker'})`);
     if (passive) hints.push(`Dein Limit liegt ${side === 'buy' ? 'unter dem Briefkurs' : 'über dem Geldkurs'} – die Order wartet im ${gl('Orderbuch')}, bis jemand zu deinem Preis ${side === 'buy' ? 'verkauft' : 'kauft'} (dafür günstigere Maker-Gebühr).`);
     else if (!eveOn(t) && type === 'limit' && lim > 0 && t?.status === 'continuous') hints.push(`Dein Limit ${side === 'buy' ? 'erreicht den Briefkurs' : 'erreicht den Geldkurs'} – die Order wird sofort ausgeführt, höchstens zu deinem Limit (Taker-Gebühr). Liegt es ${side === 'buy' ? 'darunter' : 'darüber'}, wartet sie im ${gl('Orderbuch')}.`);
-  } else v('eFee').textContent = '–';
-  v('eNotional').textContent = notional ? eur(notional) : '–';
-  v('eTotalLbl').textContent = side === 'buy' ? 'Gesamt ca.' : 'Erlös ca.';
-  v('eTotal').textContent = notional ? eur(side === 'buy' ? notional + fee : notional - fee) : '–';
+  } else setText(v('eFee'), '–');
+  setText(v('eNotional'), notional ? eur(notional) : '–');
+  setText(v('eTotalLbl'), side === 'buy' ? 'Gesamt ca.' : 'Erlös ca.');
+  setText(v('eTotal'), notional ? eur(side === 'buy' ? notional + fee : notional - fee) : '–');
   const pos = position();
   if (side === 'buy') {
-    v('eAvailLbl').innerHTML = gl('Kaufkraft');
-    v('eAvail').textContent = p ? eur(p.available) : '–';
+    if (v('eAvailLbl')._k !== 'buy') { v('eAvailLbl').innerHTML = gl('Kaufkraft'); v('eAvailLbl')._k = 'buy'; }
+    setText(v('eAvail'), p ? eur(p.available) : '–');
     if (p && notional && pos >= 0 && notional + fee > p.available) hints.push('<span class="warn">Kaufkraft reicht voraussichtlich nicht.</span>');
     if (pos < 0) hints.push(`Kauf deckt bis zu ${int(-pos)} St. deiner Short-Position ein.`);
   } else {
-    v('eAvailLbl').textContent = 'Bestand';
-    v('eAvail').textContent = p ? `${int(pos)} St.` : '–';
+    setText(v('eAvailLbl'), 'Bestand'); v('eAvailLbl')._k = 'sell';
+    setText(v('eAvail'), p ? `${int(pos)} St.` : '–');
     const shortQty = Math.max(0, qty - Math.max(0, pos));
     if (shortQty > 0 && qty > 0 && t?.noShort) {
       hints.push(`<span class="warn">Leerverkäufe sind bei ${esc(t.name)} nicht möglich</span> – du kannst höchstens ${int(Math.max(0, pos))} verkaufen.`);
@@ -1258,7 +1260,7 @@ function updateTicket() {
   v('limTools').hidden = !limOn || !band;
   let limOut = null;
   if (limOn && band) {
-    v('limBand').textContent = `erlaubt ${num(band.lo)} – ${num(band.hi)} €`;
+    setText(v('limBand'), `erlaubt ${num(band.lo)} – ${num(band.hi)} €`);
     v('oPrice').min = band.lo.toFixed(2); v('oPrice').max = band.hi.toFixed(2);
     const lim = val('oPrice');
     if (lim > 0 && (lim < band.lo || lim > band.hi)) limOut = lim < band.lo ? band.lo : band.hi;
@@ -1655,8 +1657,8 @@ async function squeeze(btn) {
 function updateSticky() {
   const t = ticker();
   if (!t) return;
-  $('#stBuy').textContent = t.ask ? num(t.ask) : num(t.last);
-  $('#stSell').textContent = t.bid ? num(t.bid) : num(t.last);
+  setText($('#stBuy'), t.ask ? num(t.ask) : num(t.last));
+  setText($('#stSell'), t.bid ? num(t.bid) : num(t.last));
 }
 
 // ================================================================ Init

@@ -5,6 +5,9 @@ import { S, sub, changed, loggedIn } from './state.js';
 import { request } from './net.js';
 import { toast, openModal } from './ui.js';
 import { esc, $, int, num, pct, chg, ago, when, dateY, patch, player, meter, kiBadge } from './util.js';
+import { toast, openModal, browserNotify } from './ui.js';
+import { burstFrom } from './celebrate.js';
+import { esc, $, int, num, pct, chg, ago, when, dateY, patch, player, meter, kiBadge, setText } from './util.js';
 import { icon } from './icons.js';
 import { itemBadge } from './badges.js';
 import { inviteCardHtml, loadInvites } from './invite.js';
@@ -110,7 +113,7 @@ function renderBell() {
   const n = (S.inbox.unread ?? 0) + (S.dms?.unread ?? 0);
   const c = $('#bellCount');
   c.hidden = !n;
-  c.textContent = n > 99 ? '99+' : String(n);
+  setText(c, n > 99 ? '99+' : String(n));
   $('#bellBtn').setAttribute('aria-label', `Posteingang${n ? `, ${n} ungelesen` : ''}`);
   if (S.view === 'community') renderCommunity();
 }

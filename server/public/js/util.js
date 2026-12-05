@@ -103,6 +103,16 @@ export function meter(v, { label = '', cls = '' } = {}) {
   return `<div class="meter ${cls}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(p * 100)}"${label ? ` aria-label="${esc(label)}"` : ''}><div style="width:${(p * 100).toFixed(1)}%"></div></div>`;
 }
 
+// Laufende Kennungen für SVG-Verläufe, Masken und Beschnitte: Jedes Zeichnen braucht neue, damit sie im
+// Dokument eindeutig bleiben. Sie haben die feste Form „_g<zahl>_“ und werden beim Vergleich in patch()
+// ausgeblendet – sonst sähe jedes Neuzeichnen wie eine Änderung aus und der ganze Bereich würde ersetzt.
+let uidN = 0;
+const UID_RE = /_g[0-9a-z]+_/g;
+/** Neue, im Dokument eindeutige Kennung (Präfix wählbar), z. B. `ar_g1f_` */
+export const uid = (prefix = '') => `${prefix}_g${(++uidN).toString(36)}_`;
+/** HTML ohne die laufenden Kennungen aus uid() – Vergleichsschlüssel für patch() */
+export const idFree = (html) => (html.includes('_g') ? html.replace(UID_RE, '_g_') : html);
+
 /**
  * Inhalt nur ersetzen, wenn er sich geändert hat; Fokus (per data-k oder id) bleibt erhalten.
  * @param {Element|null} el @param {string} html
@@ -134,13 +144,56 @@ function watchDetails(el) {
   });
 }
 
-export function patch(el, html) {
-  if (!el || el._html === html) return false;
+/**
+ * Kinder von `from` an die von `to` angleichen, ohne Unverändertes anzufassen: Gleiche Knoten (gleicher Typ
+ * und Name an gleicher Stelle) bleiben erhalten, nur Texte und Attribute werden nachgezogen; Abweichendes
+ * wird ersetzt. So laufen Animationen weiter, Bilder blinken nicht und Fokus/Markierung bleiben stehen.
+ * Der Zustand „aufgeklappt“ von <details>, eingesetzte Fremdknoten (data-inj) und Eingaben, in denen gerade getippt wird, bleiben unberührt.
+ * @param {Node} from lebender Knoten @param {Node} to frisch erzeugter Knoten (wird dabei geleert)
+ * @returns {number} Zahl der geänderten Stellen
+ */
+// Von anderen Bausteinen nachträglich eingesetzte Knoten (data-inj, z. B. die „?“-Hilfeknöpfe an Überschriften)
+// und deren Merker-Attribute überspringt morph(), sonst würden sie bei jedem Abgleich entfernt und neu gesetzt.
+const KEEP_ATTR = new Set(['data-hq']);
+export function morph(from, to) {
+  let n = 0;
+  const a = [...from.childNodes].filter((x) => !(x.nodeType === 1 && x.hasAttribute('data-inj'))), b = [...to.childNodes];
+  for (let i = 0; i < b.length; i++) {
+    const x = a[i], y = b[i];
+    if (!x) { from.appendChild(y); n++; continue; }
+    if (x.nodeType !== y.nodeType || x.nodeName !== y.nodeName) { x.replaceWith(y); n++; continue; }
+    if (x.nodeType !== 1) { if (x.data !== y.data) { x.data = y.data; n++; } continue; }
+    const typing = (x.nodeName === 'INPUT' || x.nodeName === 'TEXTAREA' || x.nodeName === 'SELECT') && x.ownerDocument?.activeElement === x;
+    for (const { name, value } of [...y.attributes]) {
+      if (x.getAttribute(name) !== value && !(typing && name === 'value')) { x.setAttribute(name, value); n++; }
+    }
+    for (const { name } of [...x.attributes]) {
+      if (!y.hasAttribute(name) && !KEEP_ATTR.has(name) && !(name === 'open' && x.nodeName === 'DETAILS')) { x.removeAttribute(name); n++; }
+    }
+    n += morph(x, y);
+  }
+  for (let i = b.length; i < a.length; i++) { a[i].remove(); n++; }
+  return n;
+}
+
+/**
+ * @param {Element|null} el @param {string} html
+ * @param {{morph?: boolean}} [o] morph: nur Geändertes im vorhandenen DOM nachziehen (für Ansichten, die
+ *   laufend mit neuen Kursen gezeichnet werden), statt den ganzen Bereich zu ersetzen
+ */
+export function patch(el, html, { morph: soft = false } = {}) {
+  if (!el) return false;
+  const same = idFree(html);
+  if (el._html === same) return false;
   watchDetails(el);
   const a = document.activeElement;
   const key = a && el.contains(a) ? (a.dataset?.k ?? (a.id ? `#${a.id}` : null)) : null;
-  el.innerHTML = html;
-  el._html = html;
+  if (soft && el._html) {
+    const t = document.createElement('template');
+    t.innerHTML = html;
+    morph(el, t.content);
+  } else el.innerHTML = html;
+  el._html = same;
   if (el._det.size) for (const d of el.querySelectorAll('details')) { const o = el._det.get(detKey(el, d)); if (o !== undefined) d.open = o; }
   if (key) {
     const t = key.startsWith('#') ? el.querySelector(key) : el.querySelector(`[data-k="${CSS.escape(key)}"]`);
@@ -191,7 +244,7 @@ export function patchRows(el, items) {
     tr.append(...cells(items[i].tail));
   }
   el._rows = items;
-  el._html = html;
+  el._html = idFree(html);
   return true;
 }
 

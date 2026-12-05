@@ -5,7 +5,7 @@ import { S, sub, changed, loggedIn } from './js/state.js';
 import { api, connect, on, request, getToken, setToken, conn, reconnectNow } from './js/net.js';
 import { toast, openModal, closeAllModals, browserNotify, afterHistory } from './js/ui.js';
 import { initNavFit, navFitCurrent } from './js/navfit.js';
-import { esc, $, $$, num, int, eur, pct, chg, countdown, now, when, time, syncClock, store, setRivals, setText } from './js/util.js';
+import { esc, $, $$, num, int, eur, pct, chg, countdown, now, when, time, syncClock, store, setRivals, setText, patch } from './js/util.js';
 import { initTrade, selectSymbol, subscribe, loadCompany, loadChart, tradeHooks, consumeFill } from './js/trade.js';
 import { queueFill } from './js/fills.js';
 import { showDelisted } from './js/delisted.js';
@@ -238,11 +238,11 @@ function tickClock() {
 
 function renderUser() {
   const p = S.profile;
-  $('#userBtn').textContent = p ? p.name : 'Anmelden';
+  setText($('#userBtn'), p ? p.name : 'Anmelden');
   $('#userBtn').setAttribute('aria-label', p ? `Profil und Einstellungen von ${p.name}` : 'Anmelden oder registrieren');
   $('#bellBtn').hidden = !p;
   $('#eqBtn').hidden = !p || !S.portfolio;
-  if (S.portfolio) $('#hEquity').innerHTML = `${eur(S.portfolio.equity, 0)} <span class="small">${chg(S.portfolio.returnPct)}</span>`;
+  if (S.portfolio) patch($('#hEquity'), `${eur(S.portfolio.equity, 0)} <span class="small">${chg(S.portfolio.returnPct)}</span>`);
 }
 
 // Verbindungsstatus: kleiner Hinweis in der Kopfzeile beim ersten Verbinden, gut sichtbarer Balken nach einer Trennung

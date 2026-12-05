@@ -297,6 +297,9 @@ function ensure(sym, name) {
     sprite = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     sprite.setAttribute('class', 'logo-sprite');
     sprite.setAttribute('aria-hidden', 'true');
+    // Gemeinsamer Beschnitt für den Lichtstreifen der 3D-Kacheln (eine feste Kennung statt einer je Logo,
+    // sonst ändert jedes Zeichnen das HTML und ganze Listen würden neu aufgebaut)
+    sprite.innerHTML = '<defs><clipPath id="lg-k3d"><rect width="40" height="40" rx="10"/></clipPath></defs>';
     document.body.prepend(sprite);
   }
   sprite.insertAdjacentHTML('beforeend', `<symbol id="${id}" viewBox="0 0 40 40">${glossSvg(sym, name, id)}</symbol>`);
@@ -311,7 +314,6 @@ export function setLogoSource(fn) { srcOf = fn; }
 
 /** Ab dieser Größe erscheint das Logo als 3D-Kachel (dunkle Unterkante, Lichtstreifen) */
 const BIG = 32;
-let l3dN = 0;
 
 /**
  * Logo als kleines SVG (dekorativ – der Name steht daneben). Große Logos (ab 32 px) als 3D-Kachel.
@@ -326,7 +328,7 @@ export function logo(sym, { size = 24, cls = '', name, label } = {}) {
     const c = markColor(sym, name ?? '');
     return `<svg class="tlogo l3d${cls ? ` ${cls}` : ''}" width="${size}" height="${Math.round(size * 43 / 40)}" viewBox="0 0 40 43"${a11y} focusable="false">`
       + `<rect y="3" width="40" height="40" rx="10" fill="${mixColor(c, '#000000', 0.5)}"/><use href="#${id}"/>`
-      + `<clipPath id="${id}-k${++l3dN}"><rect width="40" height="40" rx="10"/></clipPath><g class="l3d-shine" clip-path="url(#${id}-k${l3dN})"><rect x="-14" y="-6" width="8" height="54" fill="#fff" opacity=".35"/></g></svg>`;
+      + `<g class="l3d-shine" clip-path="url(#lg-k3d)"><rect x="-14" y="-6" width="8" height="54" fill="#fff" opacity=".35"/></g></svg>`;
   }
   return `<svg class="tlogo${cls ? ` ${cls}` : ''}" width="${size}" height="${size}" viewBox="0 0 40 40"${a11y} focusable="false"><use href="#${id}"/></svg>`;
 }
