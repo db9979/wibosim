@@ -70,6 +70,7 @@ export class Tax {
     acc.cash -= delta;
     t.paid = c2(t.paid + delta);
     if (delta > 0) t.withheld = c2(t.withheld + delta); else t.refunded = c2(t.refunded - delta);
+    try { this.g.gov?.notePlayerTax?.(delta); } catch { /* nur Haushaltsübersicht */ }   // fließt in die Einnahmen Wiboriens (budget.js)
     f.tax = delta;
     this.g.recordFill({ ts: f.ts, owner: f.owner, account: f.account, symbol: f.symbol, side: delta > 0 ? 'tax' : 'taxrefund', qty: 0, price: 0, fee: 0, realized: -delta, kind: 'tax' });
     this.g.markDirty(acc);

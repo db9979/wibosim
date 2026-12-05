@@ -4641,3 +4641,82 @@ body.prt-open { overflow: hidden; }
   .sty-pro { break-inside: avoid; background: #fff; }
   .sty-lead { font-size: 10.5pt; }
 }
+
+/* ---------- Team Haushalt: Staatshaushalt (Politik → Haushalt & Lobby), Haushaltswirkung von Vorlagen */
+/* Farben der Posten: aus den Grundfarben gemischt, damit alle Looks und das helle Thema passen */
+.hh-c-rev-inc { --hh: var(--accent); }
+.hh-c-rev-corp { --hh: color-mix(in srgb, var(--accent) 55%, var(--up)); }
+.hh-c-rev-vat { --hh: var(--up); }
+.hh-c-rev-nrg { --hh: var(--gold); }
+.hh-c-rev-oth { --hh: color-mix(in srgb, var(--muted) 75%, var(--accent)); }
+.hh-c-exp-social { --hh: var(--accent); }
+.hh-c-exp-interest { --hh: var(--down); }
+.hh-c-exp-edu { --hh: color-mix(in srgb, var(--accent) 50%, var(--up)); }
+.hh-c-exp-def { --hh: color-mix(in srgb, var(--accent) 40%, var(--muted)); }
+.hh-c-exp-infra { --hh: var(--gold); }
+.hh-c-exp-energy { --hh: var(--up); }
+.hh-c-exp-subs { --hh: color-mix(in srgb, var(--gold) 55%, var(--down)); }
+.hh-c-exp-other { --hh: color-mix(in srgb, var(--muted) 80%, var(--panel)); }
+.hh-meta { margin: 0 0 10px; }
+.hh-bal { display: grid; gap: 8px; margin: 4px 0 12px; }
+.hh-bal-row { display: grid; grid-template-columns: 5.6rem minmax(0, 1fr) 6.6rem; align-items: center; gap: 10px; }
+.hh-bal-l { font-size: 13px; color: var(--muted); font-weight: 600; }
+.hh-bal-row > b { text-align: right; font-size: 14px; white-space: nowrap; }
+.hh-bar { display: flex; height: 22px; border-radius: 7px; overflow: hidden; background: color-mix(in srgb, var(--muted) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line) 70%, transparent); }
+.hh-bar > i { display: block; height: 100%; background: var(--hh, var(--muted)); box-shadow: inset -1px 0 0 color-mix(in srgb, var(--panel) 70%, transparent); transition: width .4s ease; }
+.hh-bar > i.hh-gap, .hh-bar > i.hh-surplus { position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.hh-bar > i.hh-gap { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--down) 55%, transparent) 0 5px, color-mix(in srgb, var(--down) 18%, transparent) 5px 10px); }
+.hh-bar > i.hh-surplus { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--up) 55%, transparent) 0 5px, color-mix(in srgb, var(--up) 18%, transparent) 5px 10px); }
+.hh-bar > i > span { font-size: 10px; font-weight: 700; font-style: normal; color: var(--text); text-shadow: 0 0 3px var(--panel); white-space: nowrap; }
+.hh-saldo { display: flex; gap: 14px 20px; align-items: center; padding: 10px 12px; margin-bottom: 12px; border-radius: 10px; border-left: 4px solid var(--down); background: color-mix(in srgb, var(--down) 7%, transparent); }
+.hh-saldo.pos { border-left-color: var(--up); background: color-mix(in srgb, var(--up) 7%, transparent); }
+.hh-saldo > div { display: flex; flex-direction: column; min-width: 8.5rem; }
+.hh-saldo small { color: var(--muted); font-size: 12px; }
+.hh-saldo b.hh-saldo-v { font-family: var(--num-font); font-size: var(--fs-lg, 20px); font-weight: 700; }
+.hh-saldo.neg b.hh-saldo-v { color: var(--down); }
+.hh-saldo.pos b.hh-saldo-v { color: var(--up); }
+.hh-saldo p { margin: 0; }
+.hh-sides { gap: 18px; }
+.hh-t { width: 100%; border-collapse: collapse; font-size: 13px; }
+.hh-t th, .hh-t td { padding: 5px 4px; border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent); vertical-align: middle; }
+.hh-t thead th { font-size: 11px; color: var(--muted); font-weight: 600; text-align: left; }
+.hh-t th.num, .hh-t td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hh-t tfoot th { border-bottom: 0; font-weight: 700; text-align: left; }
+.hh-t tfoot th.num { text-align: right; }
+.hh-t td:first-child { width: 58%; }
+.hh-t abbr { text-decoration: none; cursor: help; }
+.hh-lbl { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.hh-sw { flex: 0 0 auto; width: 10px; height: 10px; border-radius: 3px; background: var(--hh, var(--muted)); }
+.hh-row-bar { display: block; height: 5px; margin: 4px 0 0 16px; border-radius: 99px; background: color-mix(in srgb, var(--muted) 12%, transparent); overflow: hidden; }
+.hh-row-bar i { display: block; height: 100%; border-radius: inherit; background: var(--hh, var(--muted)); }
+.hh-ptax { display: flex; gap: 14px; align-items: flex-start; }
+.hh-ptax .hh-ptax-art { flex: 0 0 auto; width: 64px; height: 64px; }
+.hh-ptax .kpis { margin-bottom: 6px; }
+.hh-ptax p { margin: 4px 0; }
+.hh-laws li, .hh-pend li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; padding: 5px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); font-size: 13px; }
+.hh-pend li { display: block; }
+.hh-years { width: 100%; font-size: 13px; }
+.hh-years td.num, .hh-years th.num { text-align: right; white-space: nowrap; }
+.hh-bill { display: inline-flex; align-items: center; gap: 4px; }
+.hh-bill.cost { color: var(--down); }
+.hh-bill.gain { color: var(--up); }
+.hh-bill.neutral { color: var(--muted); }
+.hh-bill .ico { flex: 0 0 auto; }
+.hh-area { white-space: nowrap; }
+.bill-budget { margin: 2px 0 8px; padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, var(--panel2) 80%, transparent); border: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
+.pr-budget { padding: 10px 12px; border-radius: 10px; border-left: 4px solid var(--gold); background: color-mix(in srgb, var(--gold) 7%, transparent); }
+@media (max-width: 760px) {
+  .hh-sides { grid-template-columns: minmax(0, 1fr); }
+  .hh-bal-row { grid-template-columns: 4.6rem minmax(0, 1fr); }
+  .hh-bal-row > b { grid-column: 2; text-align: left; font-size: 12px; margin-top: -4px; }
+  .hh-saldo { flex-direction: column; align-items: flex-start; gap: 6px; }
+  .hh-t td:first-child { width: auto; }
+  .hh-ptax .hh-ptax-art { width: 48px; height: 48px; }
+  .hh-area { white-space: normal; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hh-bar > i { transition: none; }
+}
+@media (max-width: 760px) {
+  .hh-bar > i > span { display: none; }
+}

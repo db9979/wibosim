@@ -31,6 +31,7 @@ export function paperMailContent(issue, player = null) {
       sec(x.politics),
       x.players ? sec(x.players) : null,
       x.events ? sec(x.events) : null,
+      x.budget ? sec(x.budget) : null,
       x.letters?.length ? { type: 'list', title: 'Leserbriefe', items: x.letters.map((l) => `${plain(l.text)} – ${plain(l.name)}`) } : null,
       x.comment?.text ? { type: 'note', title: `Kommentar: ${plain(x.comment.title)}`, text: plain(x.comment.text) } : null,
     ].filter(Boolean),

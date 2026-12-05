@@ -418,6 +418,7 @@ Methoden: `initialize`, `ping`, `tools/list`, `tools/call`; alles andere → `-3
 | `list_orders` | read | offene Orders |
 | `get_leaderboard` | read | Rangliste |
 | `get_calendar` | read | Termine (Zahlen, Hauptversammlungen, Zinsentscheide, Wahlen) |
+| `get_budget` | read | Staatshaushalt: Schulden, Defizit, Rating, Einnahmen nach Art und Ausgaben nach Bereich (Mrd. € und % des BIP), Vorjahr, Abgeltungsteuer der Spieler |
 | `get_profile` | read | eigenes Profil, Liga, Saison |
 | `get_company_portrait` | read | Firmenporträt (auch nicht mehr notierte Firmen): Quartale, Kursvergleich, Aktionäre, Chronik, Wettbewerber, Fazit ohne Empfehlung |
 | `place_order` | trade | `{symbol, side: buy\|sell\|short\|cover, type, qty, limit?, trigger?, trail_pct?, tif?, expire_date?, account?, venue?, ack?, client_id?}` |

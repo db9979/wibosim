@@ -102,6 +102,7 @@ export function paperHtml() {
         ${x.players ? article(x.players, { cls: 'pr-players' }) : ''}
         ${x.events ? article(x.events, { cls: 'pr-evt' }) : ''}
         ${x.pop ? article(x.pop, { cls: 'pr-pop' }) : ''}
+        ${x.budget ? article(x.budget, { cls: 'pr-budget' }) : ''}
         ${x.macro ? `<dl class="pr-macro"><div><dt>Leitzins</dt><dd class="num">${num(x.macro.rate)} %</dd></div><div><dt>Inflation</dt><dd class="num">${num(x.macro.inflation, 1)} %</dd></div><div><dt>Wachstum</dt><dd class="num">${num(x.macro.gdp, 1)} %</dd></div><div><dt>Arbeitslose</dt><dd class="num">${num(x.macro.unemployment, 1)} %</dd></div></dl>` : ''}
       </div>
     </div>

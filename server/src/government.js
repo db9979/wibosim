@@ -3,6 +3,7 @@
 // Die Legislatur entspricht einer Saison; gewählt wird zur Saisonmitte.
 import { NPC_PARTIES, OTHERS_SHARE, SEATS, THRESHOLD, PARTY_COLORS, MINISTRIES, NPC_FIRST, NPC_LAST, SECTORS, BILLS, TREND_GDP } from './world.js';
 import { rnd, gauss, clamp, fmt, uid, cleanText, normCdf } from './util.js';
+import { noteLawCost, notePlayerTax, afterStep, budgetView } from './budget.js';
 
 const AXES = ['markt', 'staat', 'oeko'];
 const INSTITUTES = ['Meinungsinstitut Nordlicht', 'Demoskop Wiborien', 'Institut Wahlpuls'];
@@ -441,8 +442,17 @@ export class Government {
     return Math.max(0, (b.debt - 80) * 0.025) + Math.max(0, (b.deficit - 3) * 0.15) + (b.crisis ? 0.3 : 0);
   }
 
-  /** Gesetz tritt in Kraft: Haushaltswirkung (in % des BIP p. a.) */
-  applyCost(cost) { if (Number.isFinite(cost)) this.budget.structural += cost; this.g.metaDirty = true; }
+  /** Gesetz tritt in Kraft: Haushaltswirkung (in % des BIP p. a.); area: Haushaltsbereich (budgetcore.js) nur für die Aufschlüsselung */
+  applyCost(cost, area = null) {
+    if (Number.isFinite(cost)) { this.budget.structural += cost; noteLawCost(this.budget, cost, area); }
+    this.g.metaDirty = true;
+  }
+
+  /** Abgeltungsteuer der Spieler (tax.js) für die Haushaltsübersicht mitzählen – ändert nichts an Defizit oder Schulden */
+  notePlayerTax(delta) { notePlayerTax(this.budget, delta, this.g); }
+
+  /** Aufgeschlüsselter Haushalt (budget.js) */
+  budgetView() { return budgetView(this); }
 
   #stepBudget(dtYears) {
     const b = this.budget, m = this.g.macro;
@@ -453,7 +463,8 @@ export class Government {
     b.history ??= [];
     const y10 = fin(this.g.assets?.curve().y10, 3);
     const interest = b.debt * (0.7 * 2.4 + 0.3 * y10) / 100;      // Altschulden mit Altzins, Neuschulden zu Marktzins
-    b.deficit = fin(b.structural + 0.5 * (TREND_GDP - pub.gdp) + 0.25 * (pub.unemployment - 5.8) + interest, b.deficit);
+    const s0 = b.structural, cyc = 0.5 * (TREND_GDP - pub.gdp), un = 0.25 * (pub.unemployment - 5.8);
+    b.deficit = fin(s0 + cyc + un + interest, b.deficit);
     const nominal = fin((pub.gdp + pub.inflation) / 100, 0.03);
     b.debt = clamp(fin(b.debt + (b.deficit - b.debt * nominal) * dtYears, b.debt), 10, 250);
     b.structural += (-1 - b.structural) * 6 * dtYears;              // Konsolidierung Richtung Primärüberschuss: neue Lasten werden binnen etwa einer Saison gegenfinanziert
@@ -472,8 +483,10 @@ export class Government {
       this.g.addNews({ id: `rating-${this.g.clock.now()}`, title: txt, source: 'Ratingagentur Meridian', real: false, sentiment: up ? 0.3 : -0.4, sectors: ['banks'], ts: this.g.clock.now() }, false);
       for (const s of this.g.stocks.values()) if (s.kind === 'bond') this.g.econ.bumpVol(s, 2);
     }
-    b.history.push({ day: this.g.day, debt: +b.debt.toFixed(2), deficit: +b.deficit.toFixed(2), rp: +rp.toFixed(3) });
+    b.history.push({ day: this.g.day, debt: +b.debt.toFixed(2), deficit: +b.deficit.toFixed(2), rp: +rp.toFixed(3), i: Number.isFinite(interest) ? +interest.toFixed(3) : null });
     if (b.history.length > 120) b.history.shift();
+    // Aufschlüsselung (budget.js): nur mitschreiben, nichts von oben wird verändert
+    try { afterStep(this, { s: s0, cyc, un, i: interest, dt: dtYears, nominal }); } catch (e) { console.warn('[haushalt]', e.message); }
   }
 
   // ================================================================ Misstrauensvotum
@@ -607,6 +620,8 @@ export class Government {
     return tot ? yes / tot : 0.5;
   }
 
+  #budgetViewSafe() { try { return budgetView(this); } catch (e) { console.warn('[haushalt]', e.message); return null; } }
+
   view(p) {
     this.#ensureElection();
     const proj = this.projected();
@@ -632,7 +647,7 @@ export class Government {
       election: { at: e.at, done: e.done, voters: Object.keys(e.votes).length, myVote: p ? e.votes[p.id] ?? null : undefined, weight: proj.weight, pledges: e.done ? null : e.pledges ?? null },
       lastResult: this.lastResult,
       chamber: this.chamber,
-      budget: { ...this.budget, history: this.budget.history.slice(-60), riskPremium: this.riskPremium() },
+      budget: { ...this.budget, hh: undefined, history: this.budget.history.slice(-60), riskPremium: this.riskPremium(), breakdown: this.#budgetViewSafe() },
       lobby: this.lobby.slice(0, 50).map(({ pid, ...x }) => x),
       noConfidence: nc ? { id: nc.id, endsAt: nc.endsAt, alt: nc.alt.parties.map((id) => this.party(id)?.short), voters: Object.keys(nc.votes).length, myVote: p ? nc.votes[p.id] : undefined } : null,
       history: this.history.slice(0, 10),

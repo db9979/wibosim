@@ -348,6 +348,27 @@ export const TOOLS = [
     },
   },
   {
+    name: 'get_budget', title: 'Staatshaushalt',
+    description: 'Staatshaushalt Wiboriens (nur lesen): Schulden, Defizit, Rating, Risikoaufschlag, Einnahmen nach Art und Ausgaben nach Bereich in % des BIP und Mrd. €, Vergleich zum Vorjahr und die Abgeltungsteuer, die alle Spieler zusammen gezahlt haben.',
+    inputSchema: obj(),
+    annotations: RO,
+    run({ game }) {
+      const gv = game.gov;
+      const bv = gv.budgetView();
+      const b = gv.budget;
+      const mrd = (x) => `${num(x, x >= 10 ? 0 : 1)} Mrd. €`;
+      const line = (x) => `${x.label}: ${num(x.pct, 2)} % (${mrd(x.mrd)})${Number.isFinite(x.prev) ? ` · Vorjahr ${num(x.prev, 2)} %` : ''}`;
+      const text = [
+        `Haushaltsjahr ${bv.year} · nominales BIP ${num(bv.gdpNom, 0)} Mrd. € · Schulden ${num(b.debt, 1)} % (${num(bv.debtMrd, 0)} Mrd. €) · Defizit ${num(b.deficit, 2)} % (${mrd(bv.deficitMrd)}) · Rating ${b.rating} · Risikoaufschlag ${num(gv.riskPremium(), 2)} Pp.`,
+        `Einnahmen ${num(bv.totalRev, 2)} % des BIP:`, ...bv.rev.map((x) => `  ${line(x)}`),
+        `Ausgaben ${num(bv.totalExp, 2)} % des BIP:`, ...bv.exp.map((x) => `  ${line(x)}`),
+        `Defizit = strukturell ${num(bv.split.structural, 2)} + konjunkturell ${num(bv.split.cyclical, 2)} + Zinsen ${num(bv.split.interest, 2)} (Prozentpunkte)`,
+        `Abgeltungsteuer der Spieler: ${eur(bv.playerTax.season)} in dieser Saison, ${eur(bv.playerTax.total)} insgesamt`,
+      ].join('\n');
+      return { text, data: { debt: r(b.debt, 2), deficit: r(b.deficit, 3), rating: b.rating, riskPremium: r(gv.riskPremium(), 3), crisis: !!b.crisis, ...bv } };
+    },
+  },
+  {
     name: 'get_profile', title: 'Eigenes Profil',
     description: 'Eigener Spieler: Name, Level, Liga, Battle-Elo, Erfolge, Aufsichtsstatus und die Rechte des verwendeten Schlüssels.',
     inputSchema: obj(),

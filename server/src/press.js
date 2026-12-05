@@ -16,6 +16,7 @@ import { noticeAll } from './notifyprefs.js';
 import { mailPaper } from './papermail.js';
 import { ROUND_KEY } from './kistyle.js';
 import { STAGE_LABELS } from './politics.js';
+import { pressSection as budgetSection } from './budget.js';
 
 export const PAPER_NAME = 'Die Schlussglocke';
 export const PAPER_CLAIM = 'Abendblatt für Börse und Wirtschaft in Wiborien';
@@ -350,6 +351,10 @@ export class Press {
     let popSec = null;
     try { popSec = g.pop?.pressSection?.() ?? null; } catch (e) { console.warn('[presse]', e.message); }
 
+    // ---- Haushaltsabschluss: einmal im Spieljahr, in der ersten Ausgabe nach dem Abschluss (budget.js)
+    let budSec = null;
+    try { budSec = g.gov ? budgetSection(g.gov, since) : null; } catch (e) { console.warn('[presse]', e.message); }
+
     // ---- Leserbriefe: von der Spielleitung freigegebene Briefe (letters.js) – Spielertexte gehen nicht an das Modell
     let letters = null;
     try { letters = g.exp?.letters?.pressSection?.(`${g.season?.n ?? 1}-${day}`) ?? null; } catch (e) { console.warn('[presse]', e.message); }
@@ -376,6 +381,7 @@ export class Press {
       politics, comment, players, leaderId: plx?.leaderId ?? null,
       events: evt ? { title: evt.title, text: evt.text, by: 'vorlage' } : null,   // Sonderereignisse (specialevents.js)
       pop: popSec ? { title: popSec.title, text: popSec.text, by: popSec.by === 'ki' ? 'ki' : 'vorlage' } : null,   // Stimmung im Land (popvoice.js)
+      budget: budSec ? { title: budSec.title, text: budSec.text, by: 'vorlage' } : null,   // Haushaltsabschluss (budget.js)
       letters,   // Leserbriefe (letters.js): [{id, name, text}] oder null
       macro: Number.isFinite(macro.inflation) ? { rate: macro.rate ?? null, inflation: macro.inflation ?? null, gdp: macro.gdp ?? null, unemployment: macro.unemployment ?? null } : null,
     };
@@ -395,6 +401,7 @@ export class Press {
     if (plx) facts.spieler = plx.facts;
     if (evt) facts.sonderereignisse = { text: evt.text, ...evt.facts };
     if (popSec) facts.bevoelkerung = popSec.facts;
+    if (budSec) facts.haushalt = budSec.facts;
     return { issue, facts };
   }
 

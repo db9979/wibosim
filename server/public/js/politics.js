@@ -16,6 +16,8 @@ import { debateHtml, declarationHtml, pledgesHtml } from './stage.js';
 import { noticeOk } from './notifyprefs.js';
 import { renderPopVoice, renderAsk, initPopVoice, kiTag as popKi } from './popvoice.js';
 import { unlTabLockHtml } from './unlockui.js';
+import { billBudgetHtml, budgetBreakdownHtml, playerTaxHtml, lawsBudgetHtml, yearsHtml, gdpNom } from './budget.js';
+import { TEMPLATE_AREA, toMrd, fmtMrd } from './budgetcore.js';
 
 const MACRO = { gdp: 'BIP-Wachstum', inflation: 'Inflation', unemployment: 'Arbeitslosigkeit', rate: 'Zins' };
 const AXIS = { staat: 'Staat & Soziales', markt: 'Markt & Wirtschaft', oeko: 'Ökologie', sozial: 'Soziales', wirtschaft: 'Wirtschaft' };
@@ -40,7 +42,8 @@ const color = (c) => (/^#[0-9a-f]{3,8}$/i.test(String(c ?? '')) ? c : '#888888')
 /** Letzter Wert einer Verlaufsreihe als Beschriftung am Linienende (leer ohne Verlauf) */
 const lastY = (rows, k, d, unit = '') => (rows?.length > 1 && Number.isFinite(rows.at(-1)[k]) ? `${num(rows.at(-1)[k], d)}${unit}` : '');
 const ppt = (x, d = 2) => `${x > 0 ? '+' : x < 0 ? '−' : '±'}${num(Math.abs(x ?? 0), d)}`;
-const costText = (c) => (c ? `${ppt(c)}\u00a0% BIP p. a. <span class="muted small">(${c > 0 ? 'belastet' : 'entlastet'} den Haushalt)</span>` : '±0 <span class="muted small">(haushaltsneutral)</span>');
+/** Haushaltswirkung einer Vorlage: Mrd. € pro Jahr, Bereich und % des BIP (budget.js) */
+const costText = (c, area = null) => billBudgetHtml(c, area);
 const sectorName = (k) => S.info?.sectors?.[k]?.name ?? k;
 const ministryName = (id) => S.info?.ministries?.find((m) => m.id === id)?.name ?? id;
 const partyOf = (id) => S.government?.parties?.find((p) => p.id === id);
@@ -118,6 +121,9 @@ function skeleton() {
     haushalt: `<div class="card"><h2 class="card-h">Staatshaushalt</h2><div class="body"><div id="plBudget"></div>
           <div class="grid2"><div><h3 class="h4">Schulden in % des BIP</h3><div class="chart-wrap mini"><canvas id="plDebt" role="img" aria-label="Verlauf der Staatsschulden"></canvas></div></div>
           <div><h3 class="h4">Defizit in % des BIP</h3><div class="chart-wrap mini"><canvas id="plDef" role="img" aria-label="Verlauf des Defizits"></canvas></div></div></div></div></div>
+        ${card('Einnahmen & Ausgaben', 'plBudgetSplit', 'hh-body')}
+        <div class="grid2">${card('Spielersteuer im Haushalt', 'plBudgetTax')}${card('Gesetze im Haushalt', 'plBudgetLaws')}</div>
+        ${card('Haushaltsabschlüsse', 'plBudgetYears', 'flush scroll-x')}
         <div class="grid2">${card(gl('Lobbyregister'), 'plLobby', 'flush scroll-x')}${card('Spenden', 'plDonate')}</div>
         ${card(gl('Länderkammer'), 'plChamber')}`,
   }[tab];
@@ -167,7 +173,8 @@ function voteHtml(pa) {
     <h1 class="bill-title">${esc(pa.bill.title)}</h1>
     <p>Abstimmung endet ${when(pa.endsAt)} – noch <b><span class="cd" data-until="${pa.endsAt}">${countdown(left)}</span></b>.
       ${pa.secret ? '<span class="badge-s halt">Verdeckte Schlussphase</span>' : secretIn > 0 ? `<span class="muted">Verdeckte Schlussphase ab ${when(pa.secretFrom)}.</span>` : ''}</p>
-    <p class="muted small">Erwartete Wirkung auf Unternehmensgewinne: siehe „Wer gewinnt, wer verliert?“ ·${macro.length ? `Makro: ${macro.map(([k, v]) => `${esc(MACRO[k] ?? k)} ${ppt(v)}\u00a0Pkt.`).join(' · ')} · ` : ''}Haushalt: ${costText(pa.bill.cost)} · wirkt ${int(pa.inForceDays)}\u00a0Handelstage nach Verkündung.</p>
+    <p class="muted small">Erwartete Wirkung auf Unternehmensgewinne: siehe „Wer gewinnt, wer verliert?“ ·${macro.length ? `Makro: ${macro.map(([k, v]) => `${esc(MACRO[k] ?? k)} ${ppt(v)}\u00a0Pkt.`).join(' · ')} · ` : ''}wirkt ${int(pa.inForceDays)}\u00a0Handelstage nach Verkündung.</p>
+    <p class="bill-budget"><span class="muted small">Haushalt:</span> ${costText(pa.bill.cost, pa.bill.area)}</p>
     ${debateHtml(pa.debate)}
     <div class="grid2 tight">
       <div>
@@ -226,7 +233,7 @@ function pipelineHtml(pa) {
       <span title="Gericht hält das Gesetz (bzw. keine Klage)">${gl('Normenkontrolle', 'Gericht')} <b>${frac(e.pCourt, 0)}</b></span><span aria-hidden="true">=</span>
       <span>Inkrafttreten <b class="big">${frac(e.probability, 0)}</b></span>
     </div>
-    <p class="small">Kosten: ${costText(e.bill.cost)} · Rechtsrisiko: <b>${frac(e.bill.legal ?? 0, 0)}</b> · Fraktionen ca. ${int(e.baseline)}\u00a0% Ja</p>
+    <p class="small">Haushalt: ${costText(e.bill.cost, e.bill.area)}<br>Rechtsrisiko: <b>${frac(e.bill.legal ?? 0, 0)}</b> · Fraktionen ca. ${int(e.baseline)}\u00a0% Ja</p>
     ${sectorBars(e.bill.effects, e.sectors, { compact: true })}
     ${e.debate && e.stage !== 'abstimmung' ? `<details class="stage-more"><summary>${icon('megaphone', { size: 14 })} Debatte: Rede und Gegenrede</summary>${debateHtml(e.debate, { title: 'Debatte zur Vorlage' })}</details>` : ''}
   </li>`).join('')}</ul>
@@ -253,7 +260,7 @@ function renderGesetz() {
   patch($('#plWin'), (pv || secs) && pa.id ? `${secs ? `<h3 class="h5 win-h">${icon('briefcase', { size: 16 })} Branchen <small class="muted">Gewinnwirkung</small></h3>${secs}` : ''}
     ${pv ? `<h3 class="h5 win-h">${icon('users', { size: 16 })} Bevölkerung</h3><p class="small muted">So reagieren die Bevölkerungsgruppen voraussichtlich auf „${esc(pv.title)}“ – das bewegt später Umfragen, ${gl('Konsumklima')} und womöglich Proteste.</p>${impactBars(pv.groups)}` : ''}
     <p class="small"><button type="button" class="linkish" data-act="polSub" data-tab="volk">Stimmung im Land ansehen →</button></p>` : emptyArt('ballot', 'Gerade läuft keine Abstimmung.', { size: 'sm' }));
-  patch($('#plLaws'), pa.laws?.length ? `<ul class="plain">${pa.laws.map((l) => `<li>${icon('doc')} ${esc(l.title)} <span class="muted">– ab ${dayLbl(l.inForceDay, { wd: true })}${S.market ? ` (in ${int(Math.max(0, l.inForceDay - S.market.day))}\u00a0T)` : ''}${l.cost ? ` · Haushalt ${ppt(l.cost)}\u00a0% BIP` : ''}</span></li>`).join('')}</ul>` : '<p class="muted">Keine.</p>');
+  patch($('#plLaws'), pa.laws?.length ? `<ul class="plain">${pa.laws.map((l) => `<li>${icon('doc')} ${esc(l.title)} <span class="muted">– ab ${dayLbl(l.inForceDay, { wd: true })}${S.market ? ` (in ${int(Math.max(0, l.inForceDay - S.market.day))}\u00a0T)` : ''}${l.cost ? ` · ${l.cost > 0 ? 'kostet' : 'bringt'} ${fmtMrd(toMrd(Math.abs(l.cost), gdpNom()))} pro Jahr` : ''}</span></li>`).join('')}</ul>` : '<p class="muted">Keine.</p>');
   patch($('#plHist'), historyHtml(pa));
   const c = $('#paComments');
   if (pa.id) renderComments(c, `bill:${pa.id}`);
@@ -306,7 +313,7 @@ function propPreview() {
   const title = `${t.title ?? t.label} ${S.info?.sectorPhrase?.[sec] ?? ''}`.trim();
   box.innerHTML = `<p class="prop-title">„${esc(title)}“</p>
     <dl class="kv"><dt>Wirkung auf Gewinne</dt><dd><span class="chip ${t.eff > 0 ? 'pos' : 'neg'}">${arrow(t.eff)} ${esc(sectorName(sec))} ${pct(t.eff * 100, 1)}</span></dd>
-    <dt>Haushalt</dt><dd>${costText(t.cost)}</dd>
+    <dt>Haushalt</dt><dd>${costText(t.cost, TEMPLATE_AREA[tk] ?? null)}</dd>
     <dt>Rechtsrisiko</dt><dd>${frac(t.legal ?? 0, 0)}${t.legal ? ' <span class="muted small">(mögliche Normenkontrolle)</span>' : ''}</dd>
     <dt>Politische Richtung</dt><dd>${esc(AXIS[t.axis] ?? t.axis)}</dd></dl>`;
 }
@@ -338,7 +345,7 @@ function renderVorlagen() {
       <div class="pipe-h"><b>${esc(x.title)}</b>${x.byGov ? ' <span class="badge-s earn" title="Von einem Regierungsmitglied – braucht keine Mitzeichner">Regierung</span>' : ''}${x.mine ? ' <span class="badge-s battle">deine</span>' : ''}</div>
       <p class="small muted">von ${player(x.by)}${x.party ? ` (${esc(x.party)})` : ''} · ${when(x.ts)} · ${esc(AXIS[x.axis] ?? x.axis ?? '')}</p>
       ${sectorBars(x.effects, null, { compact: true })}
-      <p class="small">Haushalt: ${costText(x.cost)}</p>
+      <p class="small">Haushalt: ${costText(x.cost, x.area)}</p>
       <div class="cosign">${meter((x.cosigners + 1) / Math.max(1, x.needed), { label: 'Unterstützer', cls: x.cosigners + 1 >= x.needed ? 'ok' : '' })}<span class="small">${int(x.cosigners + 1)} / ${int(x.needed)} Unterstützer</span>
         ${loggedIn() && !x.mine ? `<button type="button" class="btn small ${x.signed ? '' : 'ghost'}" data-act="cosign" data-id="${esc(x.id)}" aria-pressed="${!!x.signed}">${x.signed ? '✓ Mitgezeichnet' : 'Mitzeichnen'}</button>` : ''}
         ${x.mine ? `<button type="button" class="btn small sell" data-act="withdrawBill" data-id="${esc(x.id)}">Zurückziehen</button>` : ''}</div>
@@ -458,14 +465,18 @@ function renderHaushalt() {
   if (!gv) { patch($('#plBudget'), '<p class="muted">Lade …</p>'); return; }
   const b = gv.budget ?? {};
   patch($('#plBudget'), `<div class="kpis big">
-      <div><small>Schulden</small><b>${num(b.debt, 1)}\u00a0%</b><small>des BIP</small></div>
-      <div><small>Defizit</small><b>${num(b.deficit, 2)}\u00a0%</b><small>des BIP</small></div>
+      <div><small>Schulden</small><b>${num(b.debt, 1)}\u00a0%</b><small>des BIP${b.breakdown ? ` · ${fmtMrd(b.breakdown.debtMrd)}` : ''}</small></div>
+      <div><small>Defizit</small><b>${num(b.deficit, 2)}\u00a0%</b><small>des BIP${b.breakdown ? ` · ${fmtMrd(Math.abs(b.breakdown.deficitMrd))}` : ''}</small></div>
       <div><small>davon strukturell</small><b>${num(b.structural, 2)}\u00a0%</b></div>
       <div><small>${gl('Rating')}</small><b>${esc(b.rating ?? '–')}</b></div>
       <div><small>${gl('Risikoaufschlag')}</small><b>${num(b.riskPremium, 2)}\u00a0Pp.</b></div>
       <div><small>Lage</small><b class="${b.crisis ? 'down' : 'up'}">${b.crisis ? `${icon('warn')} Haushaltskrise` : `${icon('check')} stabil`}</b></div>
     </div>
     <p class="muted small">Beschlossene Gesetze verändern das strukturelle Defizit (Kosten in % BIP p. a.). Schulden über 80 % und Defizite über 3 % erhöhen den Risikoaufschlag auf Wiborien-Anleihen; über 1,2 Pp. gilt das Land als in der Haushaltskrise – das kostet die Regierung Zustimmung. <button type="button" class="linkish" data-act="sym" data-sym="WIB10">Zur 10-jährigen Anleihe</button></p>`);
+  patch($('#plBudgetSplit'), budgetBreakdownHtml(b));
+  patch($('#plBudgetTax'), playerTaxHtml(b) || '<p class="muted">Lade …</p>');
+  patch($('#plBudgetLaws'), lawsBudgetHtml(b, S.parliament?.laws ?? []) || '<p class="muted">Lade …</p>');
+  patch($('#plBudgetYears'), yearsHtml(b));
   const hist = b.history ?? [];
   paint($('#plDebt'), lineChart([{ name: 'Schulden', color: 'var(--gold)', points: hist.map((x) => ({ x: x.day, y: x.debt })) }], { yFmt: (v) => `${num(v, 0)}\u00a0%`, xFmt: dayAxis, hlines: [{ y: 80, label: '80 %' }], endLabel: lastY(hist, 'debt', 1, '\u00a0%'), empty: 'Verlauf ab dem nächsten Handelstag', hoverFmt: (p) => `${dayHover(p.x)}: ${num(p.y, 1)}\u00a0%` }));
   paint($('#plDef'), lineChart([{ name: 'Defizit', color: 'var(--down)', points: hist.map((x) => ({ x: x.day, y: x.deficit })) }], { yFmt: (v, s) => `${num(v, s < 1 ? 1 : 0)}\u00a0%`, xFmt: dayAxis, hlines: [{ y: 3, label: '3 %' }], endLabel: lastY(hist, 'deficit', 2, '\u00a0%'), empty: 'Verlauf ab dem nächsten Handelstag', hoverFmt: (p) => `${dayHover(p.x)}: ${num(p.y, 2)}\u00a0%` }));

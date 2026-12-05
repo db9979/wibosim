@@ -6,6 +6,7 @@
 //                                                          → Proteste und Streiks (Kursdruck in der Branche, Zugeständnisse)
 // Optional schätzt ein Sprachmodell bei Spielervorlagen, wen ein Gesetz trifft, und formuliert Bürgerstimmen.
 // Das Sprachmodell liefert nur Einschätzung und Text – alle Zahlen sind begrenzt und werden mit den Regeln gemischt.
+import { noteLawCost } from './budget.js';
 import { TREND_GDP, SECTORS } from './world.js';
 import { clamp, rnd, uid } from './util.js';
 import { PopVoice } from './popvoice.js';
@@ -385,7 +386,10 @@ JSON: {"groups": {"arbeit": 0, "rente": 0, "unter": 0, "jung": 0, "land": 0}, "r
     if (recent >= 2 && g.gov?.coalition) {
       const what = P.concede;
       this.impulses.push({ group: k, amt: 0.25, label: `Zugeständnis: ${what}`, day: g.day });
-      if (g.gov.budget) { g.gov.budget.structural = (g.gov.budget.structural ?? 0) + 0.05; }
+      if (g.gov.budget) {
+        g.gov.budget.structural = (g.gov.budget.structural ?? 0) + 0.05;
+        try { noteLawCost(g.gov.budget, 0.05, 'social'); } catch { /* nur Aufschlüsselung */ }   // Haushaltsübersicht: Zugeständnisse → Soziales
+      }
       const title = `Regierung lenkt ein: ${what} für ${GROUPS[k].name} – Haushalt wird belastet`;
       this.#news(title, 0.1, []);
       this.#event({ kind: 'concession', group: k, title });

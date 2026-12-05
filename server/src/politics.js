@@ -8,6 +8,7 @@ import { tokenize } from './newsanalysis.js';
 import { BILLS, SECTORS, BILL_TEMPLATES, SECTOR_PHRASE } from './world.js';
 import { addPolicyEffect } from './fundamentals.js';
 import { rnd, gauss, clamp, normCdf, uid, fmt } from './util.js';
+import { areaOf } from '../public/js/budgetcore.js';
 
 const NPC_SD = 0.04;
 const SOURCE = 'Parlament von Wiborien';
@@ -409,7 +410,7 @@ export class Politics {
     if (rec) delete this.inForce[key];
     else this.inForce[key] = { key, billId: e.bill.id, title: e.bill.title, axis: e.bill.axis, since: this.g.clock.now(), day: inForceDay, effects: { ...e.bill.effects }, applied, macro: { ...(e.bill.macro ?? {}) }, cost: e.bill.cost ?? 0 };
     try { this.g.pop?.onLaw(e.bill); } catch (err) { console.warn('[bevoelkerung]', err.message); }
-    this.laws.push({ billId: e.bill.id, title: e.bill.title, passedAt: this.g.clock.now(), inForceDay, applied: false, macro: e.bill.macro, cost: e.bill.cost ?? 0, effects: applied });
+    this.laws.push({ billId: e.bill.id, key, title: e.bill.title, passedAt: this.g.clock.now(), inForceDay, applied: false, macro: e.bill.macro, cost: e.bill.cost ?? 0, effects: applied });
     const coal = this.gov?.coalition;
     if (coal?.agenda.includes(e.bill.id)) (coal.done ??= []).push(e.bill.id);
     this.#record(e, true, `in Kraft ab Handelstag ${inForceDay}`, e.share);
@@ -443,7 +444,7 @@ export class Politics {
       if (law.applied || this.g.day < law.inForceDay) continue;
       law.applied = true;
       for (const [k, d] of Object.entries(law.macro ?? {})) if (k in this.g.macro.eqShift) this.g.macro.eqShift[k] += d * 0.6;
-      this.gov?.applyCost(law.cost);
+      this.gov?.applyCost(law.cost, areaOf(law.key ?? law.billId));
       this.g.log('policy', `In Kraft getreten: ${law.title}${law.cost ? ` (Haushalt ${law.cost > 0 ? '+' : ''}${law.cost.toFixed(2)} % des BIP p. a.)` : ''}`);
     }
     this.laws = this.laws.filter((l) => !l.applied || this.g.day - l.inForceDay < 30);
@@ -480,7 +481,7 @@ export class Politics {
   #entryView(e) {
     return {
       id: e.id, stage: e.stage, stageLabel: STAGES[e.stage].label, stageEndsAt: e.stageEndsAt,
-      bill: { id: e.bill.id, title: e.bill.title, effects: e.bill.effects, macro: e.bill.macro, axis: e.bill.axis, cost: e.bill.cost, legal: e.bill.legal },
+      bill: { id: e.bill.id, title: e.bill.title, effects: e.bill.effects, macro: e.bill.macro, axis: e.bill.axis, cost: e.bill.cost, legal: e.bill.legal, area: areaOf(Politics.keyOf(e.bill)) },
       probability: e.p, pParl: e.pParl, pChamber: this.#pChamber(e), pCourt: this.#pCourt(e), baseline: Math.round(e.baseline * 100),
       source: e.source, proposer: e.proposer, compromise: !!e.compromise, debate: e.debate ?? null,
       sectors: Object.fromEntries(Object.keys(e.bill.effects).map((k) => [k, SECTORS[k]?.name ?? k])),
@@ -496,12 +497,12 @@ export class Politics {
       pipeline: this.pipeline.map((x) => this.#entryView(x)),
       proposals: this.proposals.map((x) => ({
         id: x.id, title: x.bill.title, by: x.byName, party: this.gov?.party(x.party)?.short ?? null, cosigners: x.cosigners.length,
-        needed: this.cfg.billCosigners, byGov: x.byGov, ts: x.ts, effects: x.bill.effects, cost: x.bill.cost, axis: x.bill.axis,
+        needed: this.cfg.billCosigners, byGov: x.byGov, ts: x.ts, effects: x.bill.effects, cost: x.bill.cost, axis: x.bill.axis, area: areaOf(Politics.keyOf(x.bill)),
         mine: x.by === pid, signed: pid ? x.cosigners.includes(pid) : false,
       })),
       templates: Object.fromEntries(Object.entries(BILL_TEMPLATES).map(([k, v]) => [k, { label: v.label, title: v.title, axis: v.axis, eff: v.eff, cost: v.cost, legal: v.legal }])),
       stages: STAGE_LABELS, source: SOURCE, inForceDays: this.cfg.inForceDays, quorum: this.cfg.quorum,
-      laws: this.laws.filter((l) => !l.applied).map((l) => ({ title: l.title, inForceDay: l.inForceDay, cost: l.cost })),
+      laws: this.laws.filter((l) => !l.applied).map((l) => ({ title: l.title, inForceDay: l.inForceDay, cost: l.cost, area: areaOf(l.key ?? l.billId) })),
       inForce: Object.values(this.inForce).map((r) => ({ title: r.title, since: r.since, effects: r.effects })),
       history: this.history.slice(0, 12),
     };

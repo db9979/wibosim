@@ -175,6 +175,7 @@ function listHtml() {
 function actionButtons(i) {
   const a = i.action ?? {}, out = [];
   if (a.tab) out.push(`<button type="button" class="btn small" data-act="view" data-view="${esc({ battles: 'battles', quests: 'fortschritt', clans: 'clans' }[a.tab] ?? 'markt')}">Öffnen</button>`);
+  if (a.polTab) out.push(`<button type="button" class="btn small" data-act="polTab" data-tab="${esc(a.polTab)}">Ansehen</button>`);   // Team Haushalt: Unterseite der Politik
   if (a.view) out.push(`<button type="button" class="btn small" data-act="view" data-view="${esc(a.view)}">Öffnen</button>`);
   if (a.challenge) out.push(`<button type="button" class="btn small" data-act="challengeName" data-name="${esc(a.challenge)}">Zum Battle herausfordern</button>`);
   if (a.profile) out.push(`<button type="button" class="btn ghost small" data-act="profile" data-name="${esc(a.profile)}">Profil ansehen</button>`);
