@@ -7,9 +7,11 @@
 //   host.hover(pt|null)     Fadenkreuz an Punkt {x, y} bzw. aus
 //   host.yScale(f) / host.yReset()   senkrechte Streckung (Ziehen an der Preisachse)
 //   host.announce(text)     optional: Text für Screenreader nach Tastaturbedienung
+//   host.minBars()          optional: Mindestanzahl sichtbarer Balken (sonst MIN_BARS)
+//   host.onReset()          optional: „Alles“ gewählt (z. B. zurück zur gröbsten Auflösung)
 // Seite scrollt weiter, wenn senkrecht gewischt wird („touch-action: pan-y“); waagerechtes Wischen verschiebt,
 // zwei Finger zoomen um ihre Mitte, langes Drücken zeigt das Fadenkreuz, doppeltes Tippen zeigt wieder alles.
-import { clampView, zoomAt, panBy, pinchView, fullView, isFull, followData, defaultView } from './chartview.js';
+import { MIN_BARS, clampView, zoomAt, panBy, pinchView, fullView, isFull, followData, defaultView } from './chartview.js';
 
 const LONG_MS = 420;       // langes Drücken → Fadenkreuz
 const MOVE_PX = 7;         // ab dieser Bewegung ist es kein Tippen mehr
@@ -57,19 +59,32 @@ export class ZoomCtl {
 
   // ---------------------------------------------------------------- Ausschnitt
   n() { return Math.max(0, this.host.count()); }
+  mb() { return this.host.minBars?.() ?? MIN_BARS; }
   /** Aktueller Ausschnitt (Standardansicht, solange der Spieler nichts verändert hat) */
   get() {
     if (this.mode === 'auto') this.view = defaultView(this.n(), this.host.plot().w, { fit: this.fit });
     return this.view;
   }
-  set(v) { this.view = clampView(v, this.n()); this.mode = 'user'; this.host.redraw(); }
+  set(v) { this.view = clampView(v, this.n(), this.mb()); this.mode = 'user'; this.host.redraw(); }
   zoomed() { return this.mode === 'user' && !isFull(this.view, this.n()); }
-  reset() { this.stop(); this.view = fullView(this.n()); this.mode = 'user'; this.host.yReset(); this.host.redraw(); }
+  reset() { this.stop(); this.view = fullView(this.n()); this.mode = 'user'; this.host.onReset?.(); this.host.yReset(); this.host.redraw(); }
   /** Neue Daten: Ausschnitt fortschreiben (dropped = vorn weggefallene Balken, -1 = andere Daten → Standardansicht) */
   data(oldN, newN, dropped) {
     if (this.mode === 'auto') return;
     if (dropped < 0) { this.mode = 'auto'; this.stop(); return; }
-    this.view = followData(this.view, oldN, newN, dropped);
+    this.view = followData(this.view, oldN, newN, dropped, this.mb());
+  }
+  /**
+   * Andere Balken für denselben Zeitraum (Wechsel der Auflösung): neuer Ausschnitt v, map(x) überträgt Balkenpositionen
+   * (laufende Geste: Startausschnitt und Messpunkte). Trägheit endet.
+   */
+  remap(v, map) {
+    this.stop();
+    this.view = clampView(v, this.n(), this.mb());
+    this.mode = 'user';
+    const g = this.g;
+    if (g?.v0) g.v0 = { a: map(g.v0.a), b: map(g.v0.b) };
+    if (g?.samples) g.samples = g.samples.map(([t, a]) => [t, map(a)]);
   }
   /** Andere Daten (Wertpapier/Zeitraum): zurück zur Standardansicht */
   restart(fit = this.fit) { this.fit = fit; this.mode = 'auto'; this.stop(); }
@@ -127,7 +142,7 @@ export class ZoomCtl {
     }
     if (g.kind === 'pan') {
       const span = g.v0.b - g.v0.a;
-      this.view = panBy(g.v0, -((p.x - g.x0) / w) * span, n);
+      this.view = panBy(g.v0, -((p.x - g.x0) / w) * span, n, this.mb());
       this.mode = 'user';
       const t = performance.now();
       g.samples.push([t, this.view.a]);
@@ -139,7 +154,7 @@ export class ZoomCtl {
     } else if (g.kind === 'pinch' && this.pts.size >= 2) {
       const [a, b] = [...this.pts.values()];
       const d = Math.hypot(a.x - b.x, a.y - b.y), m = (a.x + b.x) / 2;
-      this.view = pinchView(g.v0, g.d0, d, g.m0, m, w, n);
+      this.view = pinchView(g.v0, g.d0, d, g.m0, m, w, n, this.mb());
       this.mode = 'user';
       this.host.redraw();
     } else if (g.kind === 'yscale') {
@@ -189,7 +204,7 @@ export class ZoomCtl {
     const step = (t) => {
       const dt = Math.min(48, t - last); last = t;
       const before = this.view.a;
-      this.view = panBy(this.view, vel * dt, this.n());
+      this.view = panBy(this.view, vel * dt, this.n(), this.mb());
       vel *= Math.exp(-dt * 0.0045);
       this.host.redraw();
       if (Math.abs(vel * pxPerBar) < 0.02 || this.view.a === before) { this.inertia = 0; return; }
@@ -211,11 +226,11 @@ export class ZoomCtl {
     const v = this.get();
     if (!e.ctrlKey && (Math.abs(dx) > Math.abs(dy) || e.shiftKey)) {
       const d = Math.abs(dx) > Math.abs(dy) ? dx : dy;
-      this.view = panBy(v, (d / Math.max(1, w)) * (v.b - v.a), n);
+      this.view = panBy(v, (d / Math.max(1, w)) * (v.b - v.a), n, this.mb());
     } else {
       // Mausrad: ein Raster ≈ 12 % Zoom; Trackpad (Strg + Pinch) feiner
       const k = e.ctrlKey ? 0.01 : 0.0012;
-      this.view = zoomAt(v, Math.exp(Math.max(-0.5, Math.min(0.5, dy * k))), p.x / Math.max(1, w), n);
+      this.view = zoomAt(v, Math.exp(Math.max(-0.5, Math.min(0.5, dy * k))), p.x / Math.max(1, w), n, this.mb());
     }
     this.mode = 'user';
     this.host.hover(p.x < this.host.plot().axis ? p : null);
@@ -228,12 +243,12 @@ export class ZoomCtl {
     const v = this.get(), span = v.b - v.a;
     let next = null, msg = '';
     switch (e.key) {
-      case 'ArrowLeft': next = panBy(v, -Math.max(1, span * (e.shiftKey ? 0.5 : 0.1)), n); msg = 'verschoben'; break;
-      case 'ArrowRight': next = panBy(v, Math.max(1, span * (e.shiftKey ? 0.5 : 0.1)), n); msg = 'verschoben'; break;
-      case '+': case '=': next = zoomAt(v, 0.8, 0.5, n); msg = 'vergrößert'; break;
-      case '-': case '_': next = zoomAt(v, 1.25, 0.5, n); msg = 'verkleinert'; break;
-      case 'End': next = panBy(v, n, n); msg = 'neueste Kurse'; break;
-      case 'Home': next = panBy(v, -n, n); msg = 'älteste Kurse'; break;
+      case 'ArrowLeft': next = panBy(v, -Math.max(1, span * (e.shiftKey ? 0.5 : 0.1)), n, this.mb()); msg = 'verschoben'; break;
+      case 'ArrowRight': next = panBy(v, Math.max(1, span * (e.shiftKey ? 0.5 : 0.1)), n, this.mb()); msg = 'verschoben'; break;
+      case '+': case '=': next = zoomAt(v, 0.8, 0.5, n, this.mb()); msg = 'vergrößert'; break;
+      case '-': case '_': next = zoomAt(v, 1.25, 0.5, n, this.mb()); msg = 'verkleinert'; break;
+      case 'End': next = panBy(v, n, n, this.mb()); msg = 'neueste Kurse'; break;
+      case 'Home': next = panBy(v, -n, n, this.mb()); msg = 'älteste Kurse'; break;
       case '0': this.reset(); this.host.announce?.('Ganzer Zeitraum'); e.preventDefault(); return;
       default: return;
     }

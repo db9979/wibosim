@@ -646,6 +646,7 @@ export class Exchange {
   }
 
   #candle(s, px, qty, ts) {
+    this.g.fine?.add(s.symbol, ts, px, qty);   // 5-Sekunden-Kerzen für den Zoom im Tageschart (finecandles.js)
     const ms = this.cfg.candleMs;
     const t = Math.floor(ts / ms) * ms;
     const c = s.candles[s.candles.length - 1];

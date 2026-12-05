@@ -218,6 +218,74 @@ export function bollingerInto(bars, p, k, out = { mid: [], up: [], lo: [] }, sta
 /** Ab welchem Index müssen Indikatoren neu gerechnet werden? (gleiche Daten: nur der letzte alte Balken und neue) */
 export const recalcFrom = (sameData, oldN, removed) => (sameData && removed === 0 ? Math.max(0, oldN - 1) : 0);
 
+// ---------------------------------------------------------------- Auflösung beim Zoomen (Kerzenlänge)
+/** Mindestanzahl sichtbarer Kerzen im Tageschart (1T); tiefer zoomen wechselt in die nächstfeinere Auflösung */
+export const RES_MIN = 20;
+/** Zurück zur gröberen Auflösung erst ab RES_MIN × RES_UP Kerzen in der gröberen (Abstand gegen Hin- und Herspringen) */
+export const RES_UP = 1.3;
+
+/**
+ * Kerzen der Länge ms aus feineren Kerzen bilden (Gruppen nach Zeit: Beginn = Vielfaches von ms).
+ * Eröffnung der ersten, Schluss der letzten, Hoch/Tief/Volumen gesamt. bars aufsteigend nach t.
+ */
+export function bucketBars(bars, ms) {
+  const out = [];
+  let cur = null;
+  for (const b of bars ?? []) {
+    const t = Math.floor(b.t / ms) * ms;
+    if (cur && cur.t === t) { if (b.h > cur.h) cur.h = b.h; if (b.l < cur.l) cur.l = b.l; cur.c = b.c; cur.v += b.v ?? 0; }
+    else { cur = { t, o: b.o, h: b.h, l: b.l, c: b.c, v: b.v ?? 0 }; out.push(cur); }
+  }
+  return out;
+}
+
+/** Zeitpunkt an der (gebrochenen) Balkenposition x; Balken i deckt [t_i, t_i + ms) ab */
+export function timeAtIndex(bars, x, ms) {
+  const n = bars.length;
+  if (!n) return NaN;
+  const i = clamp(Math.floor(x), 0, n - 1);
+  return bars[i].t + (x - i) * ms;
+}
+
+/** Balkenposition zum Zeitpunkt t (Gegenstück zu timeAtIndex); Zeiten in Lücken fallen auf den Beginn des nächsten Balkens */
+export function indexAtTime(bars, t, ms) {
+  const n = bars.length;
+  if (!n || !Number.isFinite(t)) return 0;
+  if (t <= bars[0].t) return 0;
+  let lo = 0, hi = n - 1;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (bars[m].t <= t) lo = m; else hi = m - 1; }
+  return lo + Math.min(1, (t - bars[lo].t) / ms);
+}
+
+/**
+ * Ausschnitt bei einem Wechsel der Auflösung übertragen: gleicher Zeitbereich in den neuen Balken. War der rechte
+ * (linke) Rand im Bild, bleibt er es; win = 'full' zeigt alles.
+ */
+export function remapView(v, from, to, win = null) {
+  const n = to.bars.length;
+  if (win === 'full' || !from.bars.length || !n) return fullView(n);
+  const w = win ?? { a: timeAtIndex(from.bars, v.a, from.ms), b: timeAtIndex(from.bars, v.b, from.ms) };
+  let a = indexAtTime(to.bars, w.a, to.ms), b = indexAtTime(to.bars, w.b, to.ms);
+  if (!win && atRightEdge(v, from.bars.length)) { const span = b - a; b = n; a = Math.max(0, n - span); }
+  if (!win && v.a <= 1e-6) a = 0;
+  if (b - a < 1e-6) b = a + 1;
+  return { a, b };
+}
+
+/**
+ * Passende Auflösung für den Ausschnitt: levels von grob nach fein (ms), cur = aktuelle, span = sichtbare Balken.
+ * Am Zoom-Anschlag (span ≤ min) geht es eine Stufe feiner – wenn ok(ms) sie erlaubt (Daten vorhanden) –,
+ * ab min × RES_UP Balken in der gröberen Stufe wieder eine Stufe gröber.
+ */
+export function pickRes(cur, levels, span, ok = () => true, min = RES_MIN) {
+  const i = levels.indexOf(cur);
+  if (i < 0) return levels[0] ?? cur;
+  const finer = levels[i + 1], coarser = levels[i - 1];
+  if (finer && span <= min + 1e-6 && ok(finer)) return finer;
+  if (coarser && (span * cur) / coarser >= min * RES_UP) return coarser;
+  return cur;
+}
+
 // ---------------------------------------------------------------- Gleiten des laufenden Kurses
 /** Dauer, in der laufende Kerze, Kurslinie und Preisschild zum neuen Wert gleiten */
 export const GLIDE_MS = 300;

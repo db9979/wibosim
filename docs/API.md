@@ -54,7 +54,7 @@ Schlüssel `__proto__`, `constructor` oder `prototype` (in jeder Tiefe) und mehr
 | `chronicle` | `symbol, limit? (1–200, Standard 60)` | `{chronicle}` – Firmenchronik (Einträge `{kind, title, text, day, ts, data?}`, neueste zuerst) |
 | `company` | `symbol` | `{company}` |
 | `candles` | `symbol` | `{candles}` |
-| `chart` | `symbol, range ('1T'\|'1W'\|'1M'\|'1Q'\|'1J'\|'Max')` | `{chart}` – Kursverlauf für einen Zeitraum, siehe unten (nur lesend, ohne Anmeldung) |
+| `chart` | `symbol, range ('1T'\|'1W'\|'1M'\|'1Q'\|'1J'\|'Max'), fine?` | `{chart}` – Kursverlauf für einen Zeitraum, siehe unten (nur lesend, ohne Anmeldung); `fine: true` (nur `1T`) liefert zusätzlich die 5-Sekunden-Kerzen |
 | `calendar` | – | `{calendar: {items[], day, reportingSeason, now}}` |
 | `briefing` | – | `{briefing}` |
 | `leaderboard` | – | `{leaderboard}` |
@@ -101,7 +101,7 @@ Schlüssel `__proto__`, `constructor` oder `prototype` (in jeder Tiefe) und mehr
 |---|---|
 | `hello` | `{market, news[], events[], parliament, leaderboard, motd, sectors, battleModes, achievements}` |
 | `market` | jede Taktung: `{market}` – `market.indices[{id, name, value, change}]` (WIBO-10, WIBO-Mid, WIBO-Small, WIBO-All-Share), Ticker mit `seg` (large/mid/small) und `turnover` (bis 0.24: zusätzlich `trades[]`, ungenutzt) |
-| `book` | `{symbol, depth: {bids[{price,qty,count}], asks[]}, tape[], candle, indicative, status}` |
+| `book` | `{symbol, depth: {bids[{price,qty,count}], asks[]}, tape[], candle, fc, indicative, status}` – `fc`: laufende 5-Sekunden-Kerze `{t, o, h, l, c, v}` (oder `null`) |
 | `portfolio` | `{portfolio, battlePortfolio, battle, fundPortfolio}` bei Änderungen bzw. alle 3 Takte |
 | `leaderboard` | alle 5 Takte |
 | `phase` | `{phase}` (Phasenwechsel) |
@@ -149,6 +149,7 @@ Schlüssel `__proto__`, `constructor` oder `prototype` (in jeder Tiefe) und mehr
 - `1T`: Minutenkerzen seit dem letzten Handelsschluss vor heute (`since`). `1W` nutzt Minutenkerzen (zusammengefasst auf ≤ 150), wenn die Intraday-Historie im Speicher (500 Kerzen) bis vor den Zeitraum zurückreicht – praktisch nur im Turbo-Modus –, sonst Tageskerzen.
 - `dated`: `false` im Turbo-Modus (mehrere Handelstage je Kalendertag) – dann beschriftet der Client mit „T12“ statt mit dem Datum aus `ts`.
 - Das 120-Tage-Limit von `company.dailyBars` gilt hier nicht.
+- `1T` zusätzlich: `fineLevels` – feinere Kerzenlängen für den Zoom (ms, von grob nach fein; bei `candleMs` 60 000: 30 000, 15 000, 5 000; Turbo: 5 000). Mit `fine: true` außerdem `fine: {ms, t0, rows: [[k, o, h, l, c, v], …]}` – 5-Sekunden-Kerzen seit `since` aus dem Speicher des Servers (letzte Stunde Handel, nach einem Neustart leer), Zeit `t = t0 + k × ms`. Gröbere Stufen (15 s, 30 s) bildet der Client daraus.
 
 **parliament**: `{id, bill {id, title, effects, macro, axis}, endsAt, secretFrom, secret, yes, no (null in der verdeckten Phase), voters, quorum, weight, baseline, probability, register[{name, pct, yes}], myVote, myConflict, sectors, source, inForceDays, laws[], history[]}`
 

@@ -25,6 +25,7 @@ import { migratePlayer, freshAccount } from './game/players.js';
 import * as dayFlow from './game/day.js';         // Handelstag, Tagesabschluss, Saison
 import * as views from './game/views.js';         // Ansichten für Client und Admin
 import * as adminOps from './game/admin.js';      // Admin-Aktionen
+import { FineCandles } from './finecandles.js';     // 5-Sekunden-Kerzen der letzten Stunde (nur im Speicher)
 
 const NAME_RE = /^[\p{L}\p{N} _.-]{3,20}$/u;
 const MAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -65,6 +66,7 @@ export class Game {
     this.llm.styler = (purpose) => styleFor(settings.game, purpose);   // Ton und Länge je KI-Funktion (kistyle.js)
     this.llm.purpose('rivalen', { label: 'Rivalen (Lagebild, Notizen)', perHour: () => settings.game.rivalsLlmPerHour ?? 60 });
     this.llm.purpose('bevoelkerung', { label: 'Bevölkerung (Gesetzesreaktionen)', perHour: () => settings.game.popLlmPerHour ?? 20 });
+    this.fine = new FineCandles();
     loadSave.load(this);
   }
 
@@ -73,6 +75,7 @@ export class Game {
    * bleibt dasselbe (Gateway, Aktionen und Bot-Erkennung halten Verweise darauf), alle Module werden neu erzeugt.
    */
   reload() {
+    this.fine = new FineCandles();
     loadSave.load(this);
     this.phaseInfo = null;
   }
@@ -491,7 +494,7 @@ export class Game {
   marketView() { return views.marketView(this); }
 
   /** Kursverlauf eines Wertpapiers für einen Zeitraum (1T · 1W · 1M · 1Q · 1J · Max), siehe chartrange.js */
-  chartRange(symbol, range = '1M') { return views.chartRange(this, symbol, range); }
+  chartRange(symbol, range = '1M', opt = {}) { return views.chartRange(this, symbol, range, opt); }
 
   company(symbol, pid = null) { return views.company(this, symbol, pid); }
 

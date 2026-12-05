@@ -261,6 +261,7 @@ export class Splits {
     s.playerFlow = Math.round(Q(s.playerFlow ?? 0));
     s.shortUsed = Q(s.shortUsed ?? 0);
     s.candles = (s.candles ?? []).map((c) => ({ ...c, o: P(c.o), h: P(c.h), l: P(c.l), c: P(c.c), v: Math.round(Q(c.v ?? 0)) }));
+    g.fine?.clear(s.symbol);   // feine Kerzen (finecandles.js) nicht umrechnen, sondern neu sammeln
     s.tape = (s.tape ?? []).map((t) => ({ ...t, price: P(t.price), qty: Math.round(Q(t.qty ?? 0)) }));
     if (s.control) s.control = { ...s.control, floor: r4(P(s.control.floor)) };
     if (s.ipo) s.ipo = { ...s.ipo, price: P(s.ipo.price), rawPrice: s.ipo.rawPrice ?? s.ipo.price };

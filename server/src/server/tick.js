@@ -112,7 +112,7 @@ export function createNet({ game, hub }) {
           const s = game.stocks.get(sym);
           let f = bookFeeds.get(sym);
           if (!f) { f = new BookFeed(sym); f.symbol = sym; bookFeeds.set(sym, f); }
-          books.set(sym, f.next({ depth: s.book.depth(12), tape: s.tape.slice(0, 25), candle: s.candles[s.candles.length - 1] ?? null, indicative: s.indicative, status: game.ex.status(s) }));
+          books.set(sym, f.next({ depth: s.book.depth(12), tape: s.tape.slice(0, 25), candle: s.candles[s.candles.length - 1] ?? null, fc: game.fine?.last(sym) ?? null, indicative: s.indicative, status: game.ex.status(s) }));
         }
         return books.get(sym);
       };

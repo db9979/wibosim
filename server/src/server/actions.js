@@ -72,7 +72,7 @@ export function createActions({ game, guard }) {
     coachResult: (p, m) => ({ answer: game.coach.result(need(p), m.id) }),
     // Markt & Information
     company: (p, m) => { const c = game.company(String(m.symbol), p?.id ?? null); if (p) game.prog.event(p, 'company'); return { company: { ...c, causes: game.causes.view(String(m.symbol)) } }; },
-    chart: (p, m) => ({ chart: game.chartRange(String(m.symbol ?? ''), String(m.range ?? '1M')) }),
+    chart: (p, m) => ({ chart: game.chartRange(String(m.symbol ?? ''), String(m.range ?? '1M'), { fine: m.fine === true }) }),
     curve: () => ({ curve: game.assets.curve() }),
     tender: (p, m) => ({ offer: game.corp.tender(need(p), String(m.symbol), m.qty) }),
     squeezeOut: (p, m) => ({ squeeze: game.holdings.squeezeOut(need(p), String(m.symbol), { ack: m.ack === true }) }),   // Squeeze-out als Hauptaktionär (holdings.js)

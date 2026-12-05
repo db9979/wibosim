@@ -8,6 +8,7 @@ import { ZoomCtl } from './chartzoom.js';
 import {
   visibleRange, indexAt, xOf, aggregate, bucketSize, priceRange, scaleRange, niceStep, stepDecimals,
   timeTicks, tickEvery, smaInto, bollingerInto, recalcFrom, headKeys, droppedFront, isFull, barKey, glideAt, glideTo,
+  MIN_BARS, pickRes, remapView, timeAtIndex, indexAtTime,
 } from './chartview.js';
 
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -79,7 +80,10 @@ function roundRect(ctx, x, y, w, h, r) {
  *       last, indicative, prevClose (gestrichelt), base (Zeitraumbeginn → Farbe), xLabel(b), tipTitle(b), empty,
  *       daily (ohne Kursmarke, Beschriftung b.label), ind {ma20, ma50, bb},
  *       marks [{i (Index in bars), buy {qty, px}|null, sell {qty, px}|null, tip [Text]}] eigene Trades (chartmarks.js),
- *       levels [{p, kind: 'stop'|'tp'|'limit', side, label, tip}] aktive eigene Orders als Linien}
+ *       levels [{p, kind: 'stop'|'tp'|'limit', side, label, tip}] aktive eigene Orders als Linien,
+ *       minBars (Mindestanzahl sichtbarer Balken), res {ms, levels [ms grob → fein], from {ms: erste Zeit}, onRes(ms, win)}:
+ *       Kerzenlänge der Balken und mögliche Auflösungen; beim Zoomen bittet der Chart per onRes um eine andere,
+ *       der Aufrufer liefert dann mit set() die Balken dieser Auflösung (gleicher Zeitbereich bleibt im Bild)}
  */
 export class CandleChart {
   /** @param {HTMLCanvasElement} canvas */
@@ -106,7 +110,11 @@ export class CandleChart {
       yScale: (f) => { this.yk = Math.max(0.25, Math.min(8, this.yk * f)); this.redraw(); },
       yReset: () => { this.yk = 1; this.redraw(); },
       announce: (msg) => this.announce(msg),
+      minBars: () => this.opt.minBars ?? MIN_BARS,
+      onReset: () => this.wantRes('full'),
     });
+    this.resMs = 0;            // Kerzenlänge der gezeigten Balken (opt.res.ms)
+    this.resWin = null;        // erbetener Zeitbereich für den Wechsel der Auflösung
     // Tastatur und Screenreader: fokussierbar, Bedienhinweis und Ansage nach Tastaturbedienung
     const wrap = canvas.parentElement;
     if (!canvas.hasAttribute('tabindex')) canvas.tabIndex = 0;
@@ -125,7 +133,7 @@ export class CandleChart {
         if (!b) return;
         const z = this.zoom, n = this.bars.length, v = z.get();
         if (b.dataset.cc === 'reset') z.reset();
-        else z.set({ ...v, ...zoomed(v, b.dataset.cc === 'in' ? 0.7 : 1 / 0.7, n) });
+        else z.set({ ...v, ...zoomed(v, b.dataset.cc === 'in' ? 0.7 : 1 / 0.7, n, this.opt.minBars ?? MIN_BARS) });
       });
     }
     this.ro = new ResizeObserver(() => this.redraw());
@@ -157,9 +165,18 @@ export class CandleChart {
     const n = bars.length;
     const fit = !!(opt.fit || opt.style !== 'candle');
     let rf, same = false;
+    const ms = opt.res?.ms ?? 0;
     if (key !== this.key) {
-      this.key = key; this.yk = 1; this.zoom.restart(fit); rf = 0;
+      this.key = key; this.yk = 1; this.zoom.restart(fit); rf = 0; this.resWin = null;
+    } else if (ms !== this.resMs && this.resMs && ms) {
+      // andere Auflösung für denselben Wert: gleicher Zeitbereich in den neuen Balken
+      const from = { bars: this.bars, ms: this.resMs }, to = { bars, ms };
+      const v = remapView(this.zoom.get(), from, to, this.resWin);
+      this.bars = bars;          // vor remap: der Ausschnitt wird an den neuen Balken begrenzt
+      this.zoom.remap(v, (x) => indexAtTime(bars, timeAtIndex(from.bars, x, from.ms), ms));
+      this.resWin = null; rf = 0;
     } else {
+      this.resWin = null;
       const dropped = this.n0 ? droppedFront(this.head, bars) : -1;
       this.zoom.fit = fit;
       this.zoom.data(this.n0, n, dropped);
@@ -167,9 +184,19 @@ export class CandleChart {
       same = dropped >= 0;
     }
     for (const k of Object.keys(this.ind)) this.ind[k].from = Math.min(this.ind[k].from, rf);
-    this.bars = bars; this.opt = opt; this.n0 = n; this.head = headKeys(bars);
+    this.bars = bars; this.opt = opt; this.n0 = n; this.head = headKeys(bars); this.resMs = ms;
     this.retarget(same);
     this.redraw();
+  }
+
+  /** Um eine andere Auflösung bitten (ms oder 'full' = gröbste mit allem); der Aufrufer antwortet mit set() */
+  wantRes(ms, win = null) {
+    const R = this.opt.res;
+    if (!R?.onRes) return;
+    if (ms === 'full') { if (R.ms === R.levels[0]) return; ms = R.levels[0]; win = 'full'; }
+    if (ms === R.ms) return;
+    this.resWin = win;
+    queueMicrotask(() => R.onRes(ms, win));
   }
 
   /** Ziel des Gleitens neu setzen: laufende (letzte) Kerze und letzter Kurs; same = gleiche Daten wie zuvor */
@@ -195,10 +222,15 @@ export class CandleChart {
   announce(msg) {
     const live = this.c.parentElement?.querySelector('.cc-live');
     if (!live || !this.bars.length) return;
-    const { from, to } = visibleRange(this.zoom.get(), this.bars.length);
-    const xl = this.xLabel();
     clearTimeout(this.annT);
-    this.annT = setTimeout(() => { live.textContent = `${msg}: ${xl(this.bars[from])} bis ${xl(this.bars[to - 1])}, ${to - from} von ${this.bars.length} Balken`; }, 250);
+    // erst nach der Geste lesen: inzwischen kann die Auflösung (und damit die Balken) gewechselt haben
+    this.annT = setTimeout(() => {
+      const n = this.bars.length;
+      if (!n) return;
+      const { from, to } = visibleRange(this.zoom.get(), n);
+      const xl = this.xLabel();
+      live.textContent = `${msg}: ${xl(this.bars[from])} bis ${xl(this.bars[Math.max(from, to - 1)])}, ${to - from} von ${n} Balken`;
+    }, 250);
   }
 
   xLabel() { const o = this.opt; return o.xLabel ?? ((b) => (o.daily ? (b.label ?? date(b.t)) : time(b.t))); }
@@ -262,6 +294,13 @@ export class CandleChart {
     wrap?.classList.toggle('cc-zoomed', !isFull(v, n));
     const { from, to } = visibleRange(v, n);
     const span = v.b - v.a, slot = plotW / span;
+    // Auflösung passend zum Zoom: am Anschlag feiner, weit herausgezoomt gröber (nicht während des Gleitens der Daten)
+    const R = o.res;
+    if (R?.onRes && R.levels?.length > 1 && !this.resWin) {
+      const tA = timeAtIndex(real, v.a, R.ms), tB = timeAtIndex(real, v.b, R.ms);
+      const want = pickRes(R.ms, R.levels, span, (ms) => !(R.from?.[ms] > tA + R.ms));
+      if (want !== R.ms) this.wantRes(want, { a: tA, b: tB });
+    }
     const k = bucketSize(slot, line ? 1 : 2);
     const groups = aggregate(all, from, to, k);
     const extras = [];
@@ -542,9 +581,9 @@ export class CandleChart {
 }
 
 /** Zoomstufe um die Mitte (für die Knöpfe) */
-function zoomed(v, f, n) {
+function zoomed(v, f, n, minBars = MIN_BARS) {
   const span = v.b - v.a, m = (v.a + v.b) / 2;
-  const next = Math.max(Math.min(5, n), Math.min(n, span * f));
+  const next = Math.max(Math.min(minBars, n), Math.min(n, span * f));
   return { a: m - next / 2, b: m + next / 2 };
 }
 

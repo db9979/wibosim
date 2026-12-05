@@ -5,6 +5,7 @@ import { SECTORS, MINISTRIES } from '../world.js';
 import { ASSET_CLASSES } from '../assets.js';
 import { streakText, epsTTM, payoutNow } from '../fundamentals.js';
 import { buildRange, rangeDays } from '../chartrange.js';
+import { fineLevels } from '../finecandles.js';
 import { ARCHETYPES } from '../bots.js';
 import { publicOrder, COND_LABEL } from '../exchange.js';
 import { levelOf, TIERS } from '../progress.js';
@@ -137,13 +138,19 @@ export function marketView(g) {
   };
 }
 
-/** Kursverlauf eines Wertpapiers für einen Zeitraum (1T · 1W · 1M · 1Q · 1J · Max), siehe chartrange.js */
-export function chartRange(g, symbol, range = '1M') {
+/**
+ * Kursverlauf eines Wertpapiers für einen Zeitraum (1T · 1W · 1M · 1Q · 1J · Max), siehe chartrange.js.
+ * opt.fine (nur 1T): dazu die 5-Sekunden-Kerzen seit Handelsbeginn (finecandles.js) für den Zoom.
+ */
+export function chartRange(g, symbol, range = '1M', opt = {}) {
   const s = g.stocks.get(symbol);
   if (!s) throw new Error('Unbekanntes Wertpapier');
   const n = rangeDays(range, g.cfg);
   const stored = g.store.dailyBarsFrom(symbol, n === null ? 0 : Math.max(0, g.day - Math.max(n, 1) - 2));
-  return { symbol, ...buildRange({ range, cfg: g.cfg, day: g.day, phase: g.market.phase, stock: s, stored, now: g.clock.now() }) };
+  const out = { symbol, ...buildRange({ range, cfg: g.cfg, day: g.day, phase: g.market.phase, stock: s, stored, now: g.clock.now() }) };
+  if (n === 0) out.fineLevels = fineLevels(g.cfg.candleMs);
+  if (n === 0 && opt.fine && g.fine) out.fine = g.fine.packed(symbol, out.since);
+  return out;
 }
 
 export function company(g, symbol, pid = null) {

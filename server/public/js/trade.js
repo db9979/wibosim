@@ -3,7 +3,7 @@ import { S, sub, changed, loggedIn, activePortfolio } from './state.js';
 import { request, on } from './net.js';
 import { paint, curveChart, lineChart } from './charts.js';
 import { CandleChart, fullscreen } from './candlechart.js';   // interaktiver Kurschart (Zoom, Fadenkreuz, Indikatoren)
-import { cleanInd } from './chartview.js';
+import { cleanInd, bucketBars, RES_MIN } from './chartview.js';
 import { toast, ask, gl, coarse } from './ui.js';
 import { esc, $, $$, num, int, eur, compact, pct, frac, chg, dirCls, arrow, countdown, now, time, timeS, date, ago, patch, patchRows, player, meter, safeUrl, store, keepHeight, setText } from './util.js';
 import { icon } from './icons.js';
@@ -250,6 +250,7 @@ export function selectSymbol(sym, { go = false } = {}) {
     store.set('symbol', sym);
     hintForSymbol(S.tickerMap.get(sym));
     S.book = null; S.candles = []; S.company = null; cd = null;
+    resetFine();
     subscribe();
     loadCompany();
     loadChart();
@@ -266,6 +267,7 @@ export async function subscribe() {
     const r = await request('subscribe', { symbol: S.symbol });
     if (r.symbol !== S.symbol) return;
     S.candles = r.candles ?? [];
+    if (fine.sym === r.symbol) { fine.sym = null; fine.bars = []; }   // neu verbunden: feine Kerzen bei Bedarf frisch laden
     S.book = { ...(S.book ?? {}), depth: r.depth, tape: r.tape ?? [] };
     drawChart();
     renderBook();
@@ -290,6 +292,11 @@ function onBook(m) {
     const last = c[c.length - 1];
     if (last && last.t === m.candle.t) c[c.length - 1] = m.candle;
     else if (!last || m.candle.t > last.t) { c.push(m.candle); if (c.length > 500) c.shift(); }
+  }
+  if (m.fc && fine.sym === m.symbol) {   // laufende 5-Sekunden-Kerze (finecandles.js)
+    const f = fine.bars, last = f[f.length - 1];
+    if (last && last.t === m.fc.t) f[f.length - 1] = m.fc;
+    else if (!last || m.fc.t > last.t) { f.push(m.fc); if (f.length > 800) f.shift(); }
   }
   if (!stockShown()) return;   // Daten sind gemerkt, go() zeichnet beim Wechsel in den Handel
   renderBook();
@@ -330,7 +337,7 @@ export async function loadChart() {
 function chartTick() {
   const m = S.market;
   const key = `${m?.day}|${['continuous', 'closing'].includes(m?.phase)}`;
-  if (key !== cdKey) { const first = !cdKey; cdKey = key; if (!first) { loadChart(); return; } }
+  if (key !== cdKey) { const first = !cdKey; cdKey = key; if (!first) { fine.sym = null; fine.bars = []; loadChart(); return; } }
   // 1W aus Minutenkerzen: neuen Block erst nach Ablauf des letzten anfangen (höchstens alle 30 s)
   if (cd?.level === 'minute' && range === '1W' && cd.live) {
     const lb = cd.bars[cd.bars.length - 1];
@@ -343,6 +350,8 @@ function rangeBars() {
   const t = ticker();
   if (range === '1T') {
     const since = cd && cd.range === '1T' && cd.symbol === S.symbol ? cd.since : 0;
+    const ms = shownRes();
+    if (ms < baseMs()) return bucketBars(fine.bars.filter((c) => c.t >= since), ms);
     return S.candles.filter((c) => c.t >= since);
   }
   if (!cd || cd.symbol !== S.symbol || cd.range !== range) return null;
@@ -378,7 +387,7 @@ function overlayFor(bars, minute) {
   if (myTr.sym !== S.symbol) loadMyTrades();
   const levels = orderLevels([{ acc: 'main', p: S.portfolio }, { acc: 'battle', p: S.battlePortfolio }, { acc: 'fund', p: S.fundPortfolio }], S.symbol);
   const f = bars[0], l = bars[bars.length - 1];
-  const key = [S.symbol, range, minute, bars.length, f.t ?? f.ts, l.t ?? l.tsTo ?? l.ts, myTr.sym === S.symbol ? myTr.ver : -1, levelsKey(levels)].join('/');
+  const key = [S.symbol, range, minute, shownRes(), bars.length, f.t ?? f.ts, l.t ?? l.tsTo ?? l.ts, myTr.sym === S.symbol ? myTr.ver : -1, levelsKey(levels)].join('/');
   if (key !== ovl.key) {
     const marks = myTr.sym === S.symbol ? tradeMarks(myTr.list, bars, { minute }) : [];
     ovl = { key, marks, levels, text: overlayText(marks, levels) };
@@ -403,6 +412,47 @@ function indMenu(open) {
 
 const minuteWord = (ms) => (ms >= 60_000 ? `${Math.round(ms / 60_000)}-Minuten` : `${Math.round(ms / 1000)}-Sekunden`);
 
+// ---------------------------------------------------------------- Feinere Kerzen beim Zoomen im Tageschart (1T)
+// Der Server hält die 5-Sekunden-Kerzen der letzten Stunde (finecandles.js) und liefert sie auf Anfrage mit „chart“
+// (fine: true). Zoomt man über ~20 Kerzen hinaus hinein, bittet der Chart um die nächstfeinere Stufe (30 s, 15 s, 5 s),
+// beim Herauszoomen um die gröbere; 15 und 30 s entstehen hier aus den 5-Sekunden-Kerzen.
+const fine = { sym: null, bars: [], loading: '' };
+let res = 0;               // gewählte Kerzenlänge im 1T (0 = Kerzenlänge des Spiels)
+function resetFine() { fine.sym = null; fine.bars = []; res = 0; }
+const baseMs = () => cd?.candleMs ?? (S.market?.turbo ? 10_000 : 60_000);
+/** Tatsächlich gezeigte Kerzenlänge: feine Stufe nur, wenn ihre Daten für den Wert geladen sind */
+const shownRes = () => (range === '1T' && res && res < baseMs() && fine.sym === S.symbol ? res : baseMs());
+async function loadFine() {
+  const sym = S.symbol;
+  if (fine.loading === sym) return;
+  fine.loading = sym;
+  try {
+    const r = await request('chart', { symbol: sym, range: '1T', fine: true });
+    const f = r.chart?.fine;
+    if (sym !== S.symbol || !f) return;
+    fine.sym = sym;
+    fine.bars = (f.rows ?? []).map(([k, o, h, l, c, v]) => ({ t: f.t0 + k * f.ms, o, h, l, c, v }));
+  } catch { /* ohne feine Kerzen weiter */ } finally { if (fine.loading === sym) fine.loading = ''; }
+}
+/** Bitte des Charts um eine andere Auflösung (candlechart.js res.onRes) */
+function chartRes(ms) {
+  if (range !== '1T') return;
+  if (ms >= baseMs()) { res = 0; drawChart(); return; }
+  if (fine.sym === S.symbol) { res = ms; drawChart(); return; }
+  // erst laden; danach entscheidet der Chart mit bekannter Abdeckung erneut
+  loadFine().then(() => { if (fine.sym === S.symbol) drawChart(); });
+}
+/** Auflösungen für den Chart: Spiel-Kerzenlänge und feine Stufen, je mit ihrem ältesten Zeitpunkt (Abdeckung) */
+function resOpt(since) {
+  const levels = [baseMs(), ...(cd?.fineLevels ?? [])];
+  const from = {};
+  if (fine.sym === S.symbol) {
+    const first = fine.bars.find((b) => b.t >= since);
+    for (const ms of levels.slice(1)) from[ms] = first ? first.t : Infinity;
+  }
+  return { ms: shownRes(), levels, from, onRes: chartRes };
+}
+
 function drawChart() {
   if (!chart) return;
   const t = ticker();
@@ -421,9 +471,13 @@ function drawChart() {
   ovText = ov?.text ?? '';
   const ovOpt = ov ? { marks: ov.marks, levels: ov.levels } : {};
   if (range === '1T') {
+    const since = cd && cd.range === '1T' && cd.symbol === S.symbol ? cd.since : 0;
+    const ms = shownRes(), sec = ms < 60_000;
     chart.set(bars, { ...ovOpt, style, viewKey, ind: chartInd, last: t?.last, indicative: ind, prevClose: t?.prevClose, base: t?.prevClose, fit: style !== 'candle',
-      tipTitle: (b) => `${time(b.t)} Uhr`, empty: 'Heute noch keine Umsätze – der Verlauf beginnt mit dem ersten Handel.' });
-    note.textContent = bars.length ? `${S.market?.turbo ? minuteWord(cd?.candleMs ?? 60_000) : 'Minuten'}kerzen seit ${time(bars[0].t)} · gestrichelt: Vortagesschluss` : '';
+      minBars: RES_MIN, res: resOpt(since), xLabel: sec ? (b) => timeS(b.t) : undefined,
+      tipTitle: (b) => `${(sec ? timeS : time)(b.t)} Uhr`, empty: 'Heute noch keine Umsätze – der Verlauf beginnt mit dem ersten Handel.' });
+    const what = ms < baseMs() ? `${minuteWord(ms)}-Kerzen` : `${S.market?.turbo ? minuteWord(baseMs()) : 'Minuten'}kerzen`;
+    note.textContent = bars.length ? `${what} seit ${time(bars[0].t)} · gestrichelt: Vortagesschluss` : '';
     patch(stats, t ? statsHtml(t.change, t.high, t.low, 'heute') : '');
     chartLabel(t, t?.change, t?.high, t?.low, 'heute');
     return;
@@ -1954,6 +2008,7 @@ export function initTrade(nav) {
     else if (act === 'chartRange') {
       if (!RANGES.includes(a.dataset.range)) return;
       range = a.dataset.range;
+      res = 0;
       store.set('chartRange', range);
       if (!cd || cd.range !== range || cd.symbol !== S.symbol) cd = null;
       drawChart();
@@ -1990,7 +2045,7 @@ export function initTrade(nav) {
     const rev = m.num < m.den, lbl = `${m.num}:${m.den}`;
     if (m.phase === 'announced') toast(`${esc(m.name)} kündigt ${rev ? 'eine Zusammenlegung' : 'einen Aktiensplit'} ${lbl} an.`, 'info', { title: rev ? 'Zusammenlegung' : 'Aktiensplit', html: true });
     else toast(`${logo(m.symbol, { size: 22 })} ${esc(m.name)}: ${rev ? 'Zusammenlegung' : 'Aktiensplit'} ${lbl} ist wirksam. Neuer Kurs etwa ${eur(m.price)}.`, 'info', { title: rev ? 'Zusammenlegung' : 'Aktiensplit', html: true, ms: 6000 });
-    if (m.symbol === S.symbol) { loadCompany(); if (m.phase === 'done') { S.candles = []; cd = null; loadChart(); } }
+    if (m.symbol === S.symbol) { loadCompany(); if (m.phase === 'done') { S.candles = []; cd = null; resetFine(); loadChart(); } }
   });
   let lastDay = null;
   sub('market', () => { if (S.market?.day !== lastDay) { if (lastDay !== null) loadCompany(); lastDay = S.market?.day; } });
