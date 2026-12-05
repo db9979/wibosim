@@ -65,6 +65,15 @@ const SCHEMA = `
     PRIMARY KEY (player, season));
 `;
 
+/** Kerzen je Wert aus der eigenen Tabelle (leer bzw. fehlend bei alten Spielständen: dann gelten die Kerzen im Meta) */
+function loadCandles(db) {
+  const out = {};
+  let rows = [];
+  try { rows = db.prepare('SELECT symbol, data FROM candles ORDER BY symbol, t').all(); } catch { /* ältere Sicherung ohne Tabelle */ }
+  for (const r of rows) (out[r.symbol] ??= []).push(JSON.parse(r.data));
+  return out;
+}
+
 /** Namensteil der Sicherung vor dem Neuaufsetzen der Börse (eigene Rotation) */
 export const PROTECTED = 'vor-neuaufsetzen';
 
@@ -153,7 +162,7 @@ export class Store {
     // Laufend gespeichert stehen Bilanzdaten („stockFund“) und Kerzen (Tabelle candles) getrennt vom Eintrag „stocks“
     // (schont die SD-Karte). Hier wieder zusammengeführt: Aufrufer sehen wie früher alles unter meta.stocks. Ältere
     // Spielstände und neu aufgesetzte Welten tragen beides noch im Eintrag „stocks“ – das hat Vorrang.
-    const candles = this.#loadCandles();
+    const candles = loadCandles(this.db);   // nicht als private Methode: die Wiederherstellungsprobe ruft load mit eigener Verbindung
     const fund = meta.stockFund;
     delete meta.stockFund;
     for (const [sym, sv] of Object.entries(meta.stocks ?? {})) {
@@ -169,13 +178,6 @@ export class Store {
       orders: parse(this.db.prepare('SELECT data FROM orders').all()),
       sessions: this.db.prepare('SELECT hash, player, created, expires FROM sessions WHERE expires > ?').all(Date.now()),
     };
-  }
-
-  /** Kerzen je Wert aus der eigenen Tabelle (leer bei alten Spielständen: dann gelten die Kerzen im Meta-Eintrag) */
-  #loadCandles() {
-    const out = {};
-    for (const r of this.db.prepare('SELECT symbol, data FROM candles ORDER BY symbol, t').all()) (out[r.symbol] ??= []).push(JSON.parse(r.data));
-    return out;
   }
 
   /** Geladene Kerzenliste als „bereits gespeichert“ merken (das erste Speichern schreibt dann nur Neues) */

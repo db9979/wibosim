@@ -94,6 +94,8 @@ export function load(g) {
 
   g.players = new Map(data.players.map((p) => [p.id, p]));
   g.battleAccounts = new Map(data.accounts.map((a) => [a.id, a]));
+  g.persistedAccounts = new Set(g.battleAccounts.keys());   // schon gespeicherte Konten (neue erzwingen den Meta-Stand)
+  g.persistedPlayers = new Set(data.players.map((p) => p.id));   // ebenso neue Spieler (selten)
 
   g.stocks = new Map();
   // Börsengänge früherer Saisons/Tage (ipo.js) kommen nach den festen Werten
@@ -284,7 +286,11 @@ export function flush(g, force = false) {
   const now = Date.now();
   // Meta-Stand gedrosselt: geänderter Stand höchstens alle META_MIN_MS, sonst spätestens nach einer Minute; erzwungen
   // (Tagesschluss, Beenden, Admin) und mit Split-Bereinigung sofort. Schont die SD-Karte (früher ~70 MB/min im Turbo).
-  const withMeta = force || w.barScales.length > 0 || (g.metaDirty && now - g.lastMetaAt >= (g.metaMinMs ?? META_MIN_MS)) || now - g.lastMetaAt > 60_000;
+  // Neue oder gelöschte Konten (Battle-Depot, Clan-Fonds) und Spieler gehören zu Einträgen im Meta-Stand (Battle, Clan):
+  // dann sofort mitschreiben, sonst stünde nach einem Absturz ein Depot ohne Battle da (oder umgekehrt)
+  const linked = w.deletedAccounts.length > 0 || w.deletedPlayers.length > 0 || w.accounts.some((a) => !g.persistedAccounts?.has(a.id))
+    || w.players.some((p) => !g.persistedPlayers?.has(p.id));
+  const withMeta = force || w.barScales.length > 0 || (g.metaDirty && (linked || now - g.lastMetaAt >= (g.metaMinMs ?? META_MIN_MS))) || now - g.lastMetaAt > 60_000;
   if (withMeta) {
     w.meta = g.metaSnapshot({ split: true });
     w.candles = [...g.stocks.values()].map((s) => [s.symbol, s.candles]);
@@ -301,6 +307,9 @@ export function flush(g, force = false) {
     throw e;
   }
   if (withMeta) { g.metaDirty = false; g.lastMetaAt = now; }
+  for (const a of w.accounts) g.persistedAccounts?.add(a.id);
+  for (const p of w.players) g.persistedPlayers?.add(p.id);
+  for (const id of w.deletedAccounts) g.persistedAccounts?.delete(id);
   if (force) g.coach?.saveNow?.();   // Coach-Notizen und -Antworten (eigener Meta-Eintrag, sonst verzögert gespeichert)
   g.dirtyPlayers.clear(); g.dirtyAccounts.clear(); g.deletedPlayers.clear(); g.deletedAccounts.clear();
 }
