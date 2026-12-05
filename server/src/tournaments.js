@@ -3,7 +3,9 @@
 // Anmeldeschluss an oder ab. Beim Start wird nach Elo gesetzt (1 gegen 16, 8 gegen 9 …), freie Plätze sind Freilose.
 // Jede Paarung startet direkt als laufendes Battle (Battles.start). Endet ein Battle, meldet Battles das über einen
 // Hook; das Turnier rückt im nächsten Takt in die nächste Runde vor. Gleichstand: höhere Rendite auf 4 Nachkommastellen,
-// sonst der besser Gesetzte. Wer beim Rundenstart schon in einem anderen Battle steckt, verliert kampflos.
+// sonst der besser Gesetzte. Wer beim Rundenstart noch in einem anderen Battle steckt, auf den wartet die Paarung bis
+// zu einer Rundendauer; erst dann geht sie kampflos aus (beide verhindert: der besser Gesetzte kommt weiter). Solange
+// ein Spieler im Turnier ist, kann er keine anderen Battles beginnen (engaged, battles.js).
 import { BATTLE_MODES, isBattleMode, isSpecialMode } from './battles.js';
 import { cleanText, uid } from './util.js';
 
@@ -106,6 +108,17 @@ export class Tournaments {
     return t;
   }
 
+  /** Laufendes Turnier, in dem der Spieler noch dabei ist (nicht ausgeschieden) – sperrt andere Battles */
+  engaged(pid) {
+    if (!pid) return null;
+    for (const t of this.list) {
+      if (t.status !== 'running' || !t.seeds.some((x) => x.id === pid)) continue;
+      const out = t.rounds.some((ms) => ms.some((m) => m.status === 'done' && (m.a === pid || m.b === pid) && m.winner !== pid));
+      if (!out) return t;
+    }
+    return null;
+  }
+
   // ================================================================ Ablauf
   /** Start nach Anmeldeschluss: Setzliste nach Elo, Bracket mit Freilosen, erste Runde */
   begin(t) {
@@ -139,16 +152,29 @@ export class Tournaments {
     const g = this.g;
     const r = t.round;
     const rn = roundName(r, t.totalRounds);
+    const now = Date.now();
     t.rounds[r].forEach((m, i) => {
       if (m.status !== 'pending') return;
       const pa = m.a ? g.players.get(m.a) : null, pb = m.b ? g.players.get(m.b) : null;
       const okA = !!pa && !pa.banned, okB = !!pb && !pb.banned;
       const busyA = okA && !!g.bat.active(pa.id), busyB = okB && !!g.bat.active(pb.id);
+      // noch in einem anderen Battle: Paarung wartet (höchstens eine Rundendauer), statt sofort kampflos auszugehen
+      if (okA && okB && (busyA || busyB) && now - (m.waitSince ??= now) < t.durationMin * 60_000) {
+        if (!m.waitNoted) {
+          m.waitNoted = true;
+          const who = busyA ? m.aName : m.bName, other = busyA ? m.b : m.a;
+          m.note = `Wartet: ${who} spielt noch ein anderes Battle`;
+          g.notify(other, { kind: 'tournament', title: `${t.name}: ${rn} verschoben`, text: `${who} spielt noch ein anderes Battle. Euer Spiel beginnt, sobald es vorbei ist (spätestens nach ${t.durationMin} Min., sonst kampflos).`, action: { tab: 'battles' } });
+          this.#dirty();
+        }
+        return;
+      }
       if (okA && okB && !busyA && !busyB) {
         try {
           const bt = g.bat.start(pa, pb, t.mode, t.durationMin, { tournament: { id: t.id, name: t.name, round: r, match: i, roundName: rn } });
           m.battleId = bt.id;
           m.status = 'running';
+          m.note = '';
           for (const [me, opp] of [[pa, pb], [pb, pa]]) {
             g.notify(me.id, { kind: 'tournament', title: `${t.name}: ${rn}`, text: `Dein Battle gegen ${opp.name} läuft (${t.modeName}, ${t.durationMin} Min.).`, action: { tab: 'battles' } });
           }
@@ -162,6 +188,8 @@ export class Tournaments {
         side = canA && !canB ? 'a' : canB && !canA ? 'b' : null;
         const why = (pl, ok, busy) => (!ok ? `${pl} ist gesperrt oder gelöscht` : busy ? `${pl} war bereits in einem anderen Battle` : '');
         note = `Kampflos – ${[why(m.aName, okA, busyA), why(m.bName, okB, busyB)].filter(Boolean).join(', ')}`;
+        // beide verhindert, aber beide noch spielberechtigt: der besser Gesetzte kommt weiter (nie ein Spiel ohne Sieger)
+        if (!side && okA && okB) { side = (m.aSeed ?? 99) <= (m.bSeed ?? 99) ? 'a' : 'b'; note += ' – der besser Gesetzte kommt weiter'; }
       }
       this.#decide(t, m, side, note);
     });
@@ -304,6 +332,7 @@ export class Tournaments {
     for (const t of this.list) {
       if (t.status === 'signup' && now >= t.signupEndsAt) this.begin(t);
       else if (t.status === 'running') {
+        if (t.rounds[t.round]?.some((m) => m.status === 'pending')) this.#startRound(t);   // wartende Paarungen
         if (g.tickCount % 10 === 0) this.#reconcile(t);
         if (t.pending || g.tickCount % 10 === 0) { delete t.pending; this.#progress(t); }
       }

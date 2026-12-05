@@ -88,7 +88,7 @@ test('Turnier: Anmeldung, Elo-Setzliste mit Freilosen, Gleichstand nach Setzplat
   assert.equal(g.tour.view(ps[1]).list[0].rounds.length, 3);
 });
 
-test('Turnier: wer beim Rundenstart schon in einem Battle ist, verliert kampflos; Annullierung durch Sperre', async () => {
+test('Turnier: wer beim Rundenstart noch in einem Battle ist, auf den wird eine Rundendauer gewartet, dann kampflos; Annullierung durch Sperre', async () => {
   const ctx = setup();
   const { g } = ctx;
   const adm = await admin(g);
@@ -100,6 +100,10 @@ test('Turnier: wer beim Rundenstart schon in einem Battle ist, verliert kampflos
   t.signupEndsAt = Date.now() - 1;
   step(ctx);
   const m1 = t.rounds[0][0];                                       // Anna (1) – Dirk (4)
+  assert.equal(m1.status, 'pending', 'Paarung wartet, statt sofort kampflos auszugehen');
+  assert.match(m1.note, /Wartet/);
+  m1.waitSince -= g.bat.durations()[0] * 60_000;                   // eine Rundendauer gewartet
+  step(ctx);
   assert.equal(m1.winnerName, 'Dirk');
   assert.match(m1.note, /anderen Battle/);
   const m2 = t.rounds[0][1];                                       // Ben (2) – Cleo (3)
@@ -143,4 +147,71 @@ test('Turnier: Zustand übersteht einen Neustart und läuft weiter; Wochenturnie
   assert.ok(auto, 'Wochenturnier angelegt');
   assert.equal(auto.status, 'signup');
   assert.ok(ctx2.g.bat.durations().includes(auto.durationMin));
+});
+
+test('Turnier: Spieler im laufenden Turnier für Einladungen und Warteschlange gesperrt; wartende Paarung startet, sobald der Gegner frei ist', async () => {
+  const ctx = setup();
+  const { g } = ctx;
+  const adm = await admin(g);
+  const a = await player(g, 'Ada', 1300), b = await player(g, 'Bea', 1200), c = await player(g, 'Cem', 1100), d = await player(g, 'Dan', 1000), e = await player(g, 'Eli', 900);
+  const dur = g.bat.durations()[0];
+  const t = g.tour.create(adm, { name: 'Sperrturnier', size: 4, mode: 'arena', durationMin: dur, signupMin: 5 });
+  for (const p of [a, b, c, d]) g.tour.join(p, t.id);
+  g.bat.queueJoin(a, 'arena', dur, true);                          // Ada spielt vor Turnierstart noch gegen den Bot
+  t.signupEndsAt = Date.now() - 1;
+  step(ctx);
+  assert.equal(g.tour.engaged(a.id)?.id, t.id);
+  // gesperrt: Herausforderung (beide Richtungen), Annehmen, Warteschlange
+  // Dan wartet auf Ada (Paarung verschoben) – ist also im Turnier, aber in keinem Battle
+  assert.equal(g.bat.active(d.id), undefined);
+  assert.throws(() => g.bat.challenge(d, 'Eli', dur, 'arena'), /Turnier „Sperrturnier“/);
+  assert.throws(() => g.bat.challenge(e, 'Dan', dur, 'arena'), /Dan spielt gerade im Turnier/);
+  assert.throws(() => g.bat.queueJoin(d, 'arena', dur), /Du spielst gerade im Turnier/);
+  // Einladung von vor dem Turnier: Annehmen ist gesperrt
+  g.tour.cancel(t, 'Test');
+  assert.equal(g.tour.engaged(d.id), null, 'nach dem Turnier wieder frei');
+  const f = await player(g, 'Fey', 950);
+  const inv = g.bat.challenge(f, 'Bea', dur, 'arena');
+  g.bat.queueJoin(e, 'arena', dur, true);                          // Eli im Bot-Battle → Bea wartet im neuen Turnier
+  const t2 = g.tour.create(adm, { name: 'Zweites', size: 4, mode: 'arena', durationMin: dur, signupMin: 5 });
+  for (const p of [b, c, d, e]) g.tour.join(p, t2.id);
+  t2.signupEndsAt = Date.now() - 1;
+  step(ctx);
+  assert.throws(() => g.bat.respond(b, inv.id, true), /Du spielst gerade im Turnier/);
+});
+
+test('Turnier: wartende Paarung startet nach dem anderen Battle; beide verhindert → der besser Gesetzte, nie ohne Sieger', async () => {
+  const ctx = setup();
+  const { g } = ctx;
+  const adm = await admin(g);
+  const a = await player(g, 'Ina', 1300), b = await player(g, 'Jan', 1200), c = await player(g, 'Kai', 1100), d = await player(g, 'Lea', 1000);
+  const dur = g.bat.durations()[0];
+  const t = g.tour.create(adm, { name: 'Warteturnier', size: 4, mode: 'arena', durationMin: dur, signupMin: 5 });
+  for (const p of [a, b, c, d]) g.tour.join(p, t.id);
+  g.bat.queueJoin(a, 'arena', dur, true);                          // Ina (1) noch im Bot-Battle
+  g.bat.queueJoin(c, 'arena', dur, true);                          // Kai (3) ebenso
+  t.signupEndsAt = Date.now() - 1;
+  step(ctx);
+  const [m1, m2] = t.rounds[0];                                    // Ina – Lea, Jan – Kai
+  assert.equal(m1.status, 'pending');
+  assert.equal(m2.status, 'pending');
+  // Inas Bot-Battle endet → Spiel beginnt (nicht kampflos)
+  g.bat.active(a.id).endsAt = Date.now() - 1;
+  step(ctx, 2);
+  assert.equal(m1.status, 'running', 'startet, sobald Ina frei ist');
+  assert.equal(m1.note, '');
+  // Jan zusätzlich verhindert (Bot-Battle direkt gestartet) und Frist abgelaufen: der besser Gesetzte (Jan, 2) kommt weiter
+  g.bat.start(b, { id: 'bot:index', name: 'Index', elo: 1000, bot: true }, 'arena', dur);
+  m2.waitSince -= dur * 60_000;
+  step(ctx);
+  assert.equal(m2.status, 'done');
+  assert.equal(m2.winnerName, 'Jan');
+  assert.match(m2.note, /besser Gesetzte/);
+});
+
+test('Sonderturnier ohne Sieger kommt nicht in die Ruhmeshalle', async () => {
+  const { g } = setup();
+  const n = g.evt.hall.length;
+  g.evt.onTournamentEnd({ id: 'x', name: 'Leer', mode: 'smallcaps', seeds: [], winner: null, winnerName: null });
+  assert.equal(g.evt.hall.length, n);
 });

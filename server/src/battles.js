@@ -54,6 +54,14 @@ export class Battles {
   durations() { return this.g.clock.turbo ? [5, 15, 30, 60, 240, 1440] : [60, 240, 1440, 2880, 7200, 10080]; }
   active(pid) { return this.list.find((x) => x.status === 'running' && (x.a === pid || x.b === pid)); }
 
+  /** Wer noch in einem laufenden Turnier ist, beginnt keine anderen Battles (sonst verlöre er dort kampflos) */
+  #notInTournament(p, self = true) {
+    const t = this.g.tour?.engaged(p?.id);
+    if (!t) return;
+    throw new Error(self ? `Du spielst gerade im Turnier „${t.name}“ – andere Battles erst nach deinem Ausscheiden oder dem Turnierende`
+      : `${p.name} spielt gerade im Turnier „${t.name}“ und kann erst danach wieder herausgefordert werden`);
+  }
+
   #validate(durationMin, mode) {
     durationMin = Math.round(Number(durationMin));
     if (!this.durations().includes(durationMin)) throw new Error('Ungültige Dauer');
@@ -69,6 +77,7 @@ export class Battles {
     if (o.id === p.id) throw new Error('Du kannst dich nicht selbst herausfordern');
     durationMin = this.#validate(durationMin, mode);
     if (this.active(p.id) || this.active(o.id)) throw new Error('Einer der Spieler ist bereits in einem Battle');
+    this.#notInTournament(p); this.#notInTournament(o, false);
     const recent = [...this.invites.values()].filter((i) => i.from === p.id && Date.now() - i.ts < 60_000).length;
     if (recent >= 5) throw new Error('Zu viele Einladungen – bitte kurz warten');
     const inv = { id: uid(5), from: p.id, to: o.id, fromName: p.name, toName: o.name, durationMin, mode, modeName: BATTLE_MODES[mode].name, ts: Date.now(), expiresAt: Date.now() + g.cfg.battleInviteMin * 60_000 };
@@ -85,6 +94,7 @@ export class Battles {
     if (Date.now() > inv.expiresAt) throw new Error('Einladung ist abgelaufen');
     if (!accept) { this.g.sendTo(inv.from, { type: 'battleDeclined', by: p.name }); return null; }
     if (this.active(inv.from) || this.active(inv.to)) throw new Error('Ein Spieler ist bereits in einem Battle');
+    this.#notInTournament(p); this.#notInTournament(this.g.players.get(inv.from), false);
     return this.start(this.g.players.get(inv.from), p, inv.mode, inv.durationMin);
   }
 
@@ -100,6 +110,7 @@ export class Battles {
   queueJoin(p, mode = 'arena', durationMin, botNow = false) {
     durationMin = this.#validate(durationMin ?? this.durations()[1], mode);
     if (this.active(p.id)) throw new Error('Du bist bereits in einem Battle');
+    this.#notInTournament(p);
     this.queue.set(p.id, { ts: Date.now(), mode, durationMin, elo: p.elo });
     if (botNow) this.#matchBot(p.id);
     return { queued: !botNow, waitingSince: Date.now() };
@@ -112,9 +123,9 @@ export class Battles {
     const used = new Set();
     for (const [pid, q] of entries) {
       if (used.has(pid)) continue;
-      if (this.active(pid)) { this.queue.delete(pid); continue; }   // inzwischen anderweitig im Battle (z. B. Turnier)
+      if (this.active(pid) || this.g.tour?.engaged(pid)) { this.queue.delete(pid); continue; }   // inzwischen anderweitig im Battle bzw. im Turnier
       const tol = 100 + ((now - q.ts) / 1000) * 5;
-      const match = entries.find(([oid, o]) => oid !== pid && !used.has(oid) && !this.active(oid) && o.mode === q.mode && o.durationMin === q.durationMin && Math.abs(o.elo - q.elo) <= tol);
+      const match = entries.find(([oid, o]) => oid !== pid && !used.has(oid) && !this.active(oid) && !this.g.tour?.engaged(oid) && o.mode === q.mode && o.durationMin === q.durationMin && Math.abs(o.elo - q.elo) <= tol);
       if (match) {
         used.add(pid); used.add(match[0]);
         this.queue.delete(pid); this.queue.delete(match[0]);
@@ -132,7 +143,7 @@ export class Battles {
     if (!p || !q) return;
     // lieber ein Rivale mit Charakter als der Indexfonds-Bot
     const r = this.g.rivals?.opponentFor(q);
-    if (r && r.id !== pid) { try { this.start(p, r, q.mode, q.durationMin); return; } catch { /* dann eben der Index-Bot */ } }
+    if (r && r.id !== pid && !this.g.tour?.engaged(r.id)) { try { this.start(p, r, q.mode, q.durationMin); return; } catch { /* dann eben der Index-Bot */ } }
     this.start(p, { id: BOT_ID, name: BOT_NAME, elo: p.elo, bot: true }, q.mode, q.durationMin);
   }
 

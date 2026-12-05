@@ -33,7 +33,7 @@ export class SpecialEvents {
     this.weekendN = Number(sv?.weekendN) || 0;  // Zähler für den Wechsel der Arten
     /** Saisonfinale-Woche: {season, startedAt, endsAt, start: {pid: [Depotwert, Trades]}, final?: [...], manual?} */
     this.finale = sv?.finale ?? null;
-    this.hall = Array.isArray(sv?.hall) ? sv.hall : [];          // Sieger der Sonderturniere (neueste zuerst)
+    this.hall = Array.isArray(sv?.hall) ? sv.hall.filter((h) => h?.winner) : [];   // Sieger der Sonderturniere (neueste zuerst; ohne Sieger: nicht aufgenommen)
     this.finaleHall = Array.isArray(sv?.finaleHall) ? sv.finaleHall : [];   // Podest der Finalwochen
     this.cache = null;                           // Wertung (nur im Speicher)
   }
@@ -307,8 +307,11 @@ export class SpecialEvents {
       if (ROTATION.every((k) => w.evtWins[k] > 0)) g.unlock(w, 'evt_special_all');
       g.markDirty(w);
     }
-    this.hall.unshift({ id: t.id, name: t.name, type: t.mode, winner: t.winnerName ?? null, runnerUp: t.runnerUpName ?? null, players: t.seeds?.length ?? 0, endedAt: t.endedAt ?? g.clock.now(), season: g.season.n });
-    if (this.hall.length > 30) this.hall.length = 30;
+    // Ruhmeshalle nur mit Sieger (ein Turnier ohne Sieger gehört nicht hinein)
+    if (t.winnerName) {
+      this.hall.unshift({ id: t.id, name: t.name, type: t.mode, winner: t.winnerName, runnerUp: t.runnerUpName ?? null, players: t.seeds?.length ?? 0, endedAt: t.endedAt ?? g.clock.now(), season: g.season.n });
+      if (this.hall.length > 30) this.hall.length = 30;
+    }
     this.cache = null;
     this.#dirty();
   }
