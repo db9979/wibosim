@@ -22,7 +22,7 @@
 //   Einstiegskurse der Rivalen, Börsengangsdaten (Ausgabepreis bereinigt).
 // Journal: Eintrag „Aktiensplit 4:1“ ohne Gewinn/Verlust und ohne Steuer (kind 'split'). Bei einer Zusammenlegung werden
 // Bruchteile (Spitzen) zum neuen Kurs in bar ausgeglichen.
-import { roundTick } from './orderbook.js';
+import { roundTick, MIN_TICK } from './orderbook.js';
 import { isBot } from './exchange.js';
 import { fmt, r2, rnd, uid } from './util.js';
 
@@ -324,7 +324,7 @@ export class Splits {
         g.notify(o.group ?? o.ownerId, { kind: 'order', title: `Order ${sym} gelöscht`, text: `Nach der Zusammenlegung ${lbl} bliebe von deiner Order keine ganze Aktie übrig.` });
         continue;
       }
-      s.book.addResting({ ...o, price: o.type === 'limit' ? Math.max(0.01, roundTick(P(o.price))) : null, qty, filled, peak: o.peak ? Math.max(1, QI(o.peak)) : null });
+      s.book.addResting({ ...o, price: o.type === 'limit' ? Math.max(MIN_TICK, roundTick(P(o.price))) : null, qty, filled, peak: o.peak ? Math.max(1, QI(o.peak)) : null });
       touchedOrders.set(o.group ?? o.ownerId, (touchedOrders.get(o.group ?? o.ownerId) ?? 0) + 1);
     }
     g.ex.condOrders = g.ex.condOrders.filter((c) => {
@@ -336,8 +336,8 @@ export class Splits {
         return false;
       }
       c.qty = qty;
-      if (Number.isFinite(c.trigger) && c.trigger !== null) c.trigger = r4(P(c.trigger));
-      if (Number.isFinite(c.limit) && c.limit !== null) c.limit = Math.max(0.01, roundTick(P(c.limit)));
+      if (Number.isFinite(c.trigger) && c.trigger !== null) c.trigger = Math.max(MIN_TICK, roundTick(P(c.trigger)));
+      if (Number.isFinite(c.limit) && c.limit !== null) c.limit = Math.max(MIN_TICK, roundTick(P(c.limit)));
       if (Number.isFinite(c.ref)) c.ref = P(c.ref);
       touchedOrders.set(c.owner, (touchedOrders.get(c.owner) ?? 0) + 1);
       return true;

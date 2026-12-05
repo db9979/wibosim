@@ -1,7 +1,8 @@
 // Börsenmechanik: Orderannahme & Risikoprüfung, fortlaufender Handel mit Preiskorridoren,
 // Auktionen (Eröffnung, Schluss, Volatilitätsunterbrechung), bedingte Orders (Stop, Trailing, OCO, Bracket),
 // Abrechnung mit Maker/Taker-Gebühren, Market Impact, Margin, Wertpapierleihe mit Rückrufen.
-import { roundTick } from './orderbook.js';
+import { roundTick, tickOf, MIN_TICK } from './orderbook.js';
+import { onTick, tickError } from '../public/js/ticksize.js';
 import { applyFill } from './accounts.js';
 import { rnd, clamp, fmt, pushFront } from './util.js';
 import { runBots, auctionLadder } from './bots.js';
@@ -133,8 +134,11 @@ export class Exchange {
     if (!(qty >= 1 && qty <= 1_000_000)) throw new Error('Ungültige Stückzahl');
     let price = null;
     if (type === 'limit' || type === 'stoplimit') {
-      price = roundTick(Number(o.price));
-      if (!(price > 0)) throw new Error('Ungültiges Limit');
+      price = Number(o.price);
+      if (!(price > 0) || !Number.isFinite(price)) throw new Error('Ungültiges Limit');
+      // Kursraster nach Preis (ticksize.js): unter 10 € 0,001, bis unter 50 € 0,005, sonst 0,01 €
+      if (!onTick(price)) throw new Error(tickError(price));
+      price = roundTick(price);   // Gleitkomma-Reste entfernen
       if (Math.abs(price / s.last - 1) > 0.2) throw new Error('Limit weicht mehr als 20 % vom Kurs ab');
     }
     this.#checkLock(acc, s, o.side);
@@ -177,7 +181,7 @@ export class Exchange {
     // Small Caps (s.liq < 1): breitere Spanne und kleinere Höchststückzahl beim Market Maker
     const liq = s.liq ?? 1;
     const half = this.cfg.eveningSpread * (1 + 2 * this.g.econ.volNow(s)) * (after === 'weekend' ? 1.5 : 1) / Math.sqrt(liq);
-    const bid = roundTick(mid * (1 - half)), ask = Math.max(roundTick(mid * (1 + half)), bid + 0.01);
+    const bid = roundTick(mid * (1 - half)), ask = Math.max(roundTick(mid * (1 + half)), roundTick(bid + tickOf(bid)));
     return { bid, ask, mid: roundTick(mid), maxQty: Math.max(1, Math.floor((this.cfg.eveningMaxOrder * liq) / ask)), venue: after };
   }
 
@@ -201,6 +205,7 @@ export class Exchange {
     if (o.type === 'limit') {
       const lim = Number(o.price);
       if (!(lim > 0)) throw new Error('Ungültiges Limit');
+      if (!onTick(lim)) throw new Error(tickError(lim));
       if (o.side === 'buy' ? px > lim + 1e-9 : px < lim - 1e-9) throw new Error(`Market Maker ${o.side === 'buy' ? 'verkauft' : 'kauft'} nur zu ${fmt(px)} € – dein Limit ${fmt(lim)} € wird nicht erreicht`);
     } else if (o.type && o.type !== 'market') throw new Error('Im Abendhandel nur Market- oder Limit-Orders');
     this.#checkLock(acc, s, o.side);
@@ -230,7 +235,7 @@ export class Exchange {
       if (s.allDay) continue;
       s.eveImp = (s.eveImp ?? 0) * k;
       const q = this.eveningQuote(s);
-      if (q && Math.abs(q.mid - s.last) >= 0.01) s.last = q.mid;
+      if (q && Math.abs(q.mid - s.last) >= tickOf(q.mid) - 1e-9) s.last = q.mid;
     }
   }
 
@@ -387,12 +392,12 @@ export class Exchange {
     } else if (b.stopTrigger) {
       const t = Number(b.stopTrigger);
       if (!(t > 0) || (exitSide === 'sell' ? t >= ref : t <= ref)) throw new Error('Bracket: Stop muss auf der Verlustseite liegen');
-      out.stop = { type: 'stop', trigger: t };
+      out.stop = { type: 'stop', trigger: roundTick(t) };
     }
     if (b.tpTrigger) {
       const t = Number(b.tpTrigger);
       if (!(t > 0) || (exitSide === 'sell' ? t <= ref : t >= ref)) throw new Error('Bracket: Take-Profit muss auf der Gewinnseite liegen');
-      out.tp = { type: 'takeprofit', trigger: t };
+      out.tp = { type: 'takeprofit', trigger: roundTick(t) };
     }
     if (!out.stop && !out.tp) return null;
     return out;
@@ -461,7 +466,8 @@ export class Exchange {
     const last = s.last;
     const mk = (spec) => {
       const trailPct = spec.type === 'trailing' ? Number(spec.trailPct) / 100 : null;
-      const trigger = Number(spec.trigger);
+      // Auslöser aufs Kursraster (ein Auslöser liegt nicht im Buch – runden statt ablehnen)
+      const trigger = spec.type === 'trailing' ? NaN : roundTick(Number(spec.trigger));
       if (spec.type === 'trailing') {
         if (!(trailPct >= 0.005 && trailPct <= 0.3)) throw new Error('Trailing-Abstand: 0,5–30 %');
       } else if (!(trigger > 0) || Math.abs(trigger / last - 1) > 0.3) throw new Error('Ungültiger Auslösekurs');
@@ -883,15 +889,15 @@ export class Exchange {
     }
     for (const c of this.condOrders) {
       if (c.symbol !== s.symbol) continue;
-      if (c.trigger) c.trigger = Math.max(0.01, c.trigger - amount);
-      if (c.limit) c.limit = Math.max(0.01, c.limit - amount);
-      c.ref = Math.max(0.01, c.ref - amount);
+      if (c.trigger) c.trigger = Math.max(MIN_TICK, roundTick(c.trigger - amount));
+      if (c.limit) c.limit = Math.max(MIN_TICK, roundTick(c.limit - amount));
+      c.ref = Math.max(MIN_TICK, c.ref - amount);
       const a = g.account(c.accountId); if (a) g.markDirty(a);    // angepasste Stopps mitspeichern
     }
     s.fair = Math.max(0.5, s.fair - amount);
-    s.last = Math.max(0.01, roundTick(s.last - amount));
-    s.prevClose = Math.max(0.01, s.prevClose - amount);
-    s.refAuction = Math.max(0.01, (s.refAuction ?? s.last) - amount);
+    s.last = Math.max(MIN_TICK, roundTick(s.last - amount));
+    s.prevClose = Math.max(MIN_TICK, s.prevClose - amount);
+    s.refAuction = Math.max(MIN_TICK, (s.refAuction ?? s.last) - amount);
     g.log('market', `${s.symbol} ex ${label} ${fmt(amount)} € (${holders} Depots)`);
   }
 

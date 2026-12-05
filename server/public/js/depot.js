@@ -6,7 +6,7 @@ import { toast, ask, gl } from './ui.js';
 import { prefill } from './trade.js';
 import { pendingFor, pendingRowDepot } from './pending.js';
 import { derivDepotHtml } from './derivs.js';
-import { esc, $, int, num, eur, pct, chg, chgEur, frac, dirCls, countdown, now, when, dateY, patch, store, uid } from './util.js';
+import { esc, $, int, num, kurs, eur, pct, chg, chgEur, frac, dirCls, countdown, now, when, dateY, patch, store, uid } from './util.js';
 import { logo } from './logos.js';
 import { icon } from './icons.js';
 import { coachCardHtml } from './coach.js';
@@ -172,7 +172,7 @@ function render() {
   const splitChip = (x) => (x.split ? ` <span class="badge-s split-chip" title="${x.split.reverse ? 'Aktien zusammengelegt' : 'Aktiensplit'} ${esc(x.split.label)}: Stückzahl und Einstand wurden umgerechnet, der Wert ist gleich geblieben.">${x.split.reverse ? 'Zusammengelegt' : 'Split'} ${esc(x.split.label)}</span>` : '');
   const posRows = pos.map((x) => `<tr>
     <td><button type="button" class="sym-btn has-logo" data-act="sym" data-sym="${esc(x.symbol)}">${logo(x.symbol, { size: 26 })}<b>${esc(x.symbol)}</b></button>${x.short ? ' <span class="badge-s short">Short</span>' : ''}${splitChip(x)}${stopChipHtml(x, p)}</td>
-    <td class="num">${int(x.qty)}</td><td class="num">${num(x.avgCost)}</td><td class="num">${num(x.last)}</td>
+    <td class="num">${int(x.qty)}</td><td class="num">${num(x.avgCost)}</td><td class="num">${kurs(x.last)}</td>
     <td class="num">${eur(x.value)}<small class="block muted">${frac(Math.abs(x.value) / eqBase, 1)} vom Depot</small></td><td class="num dp-pnl">${chgEur(x.pnl)}<small class="block">${chg(x.pnlPct)}</small>${pnlBar(x)}</td>
     <td class="num">${chg(x.dayChange)}</td><td class="num">${x.short ? frac(x.borrowRate, 1) : '–'}</td>
     <td><div class="row-actions"><button type="button" class="btn ghost small" data-act="posTrade" data-sym="${esc(x.symbol)}">Handeln</button><button type="button" class="btn ghost small" data-act="posClose" data-sym="${esc(x.symbol)}" data-qty="${x.qty}" data-k="close-${esc(x.symbol)}">${x.short ? 'Eindecken' : 'Verkaufen'}</button>${protectBtnHtml(x, p, depotAcc)}</div></td></tr>`).join('');
@@ -180,20 +180,20 @@ function render() {
   const posCards = pos.map((x) => `<li class="dp-pc${x.short ? ' is-short' : ''}">
     <div class="dp-pc-top"><button type="button" class="sym-btn has-logo" data-act="sym" data-sym="${esc(x.symbol)}">${logo(x.symbol, { size: 32 })}<b>${esc(x.symbol)}</b></button>${x.short ? '<span class="badge-s short">Short</span>' : ''}${splitChip(x)}${stopChipHtml(x, p)}
       <span class="dp-pc-val"><b class="num">${eur(x.value)}</b><small class="muted">${frac(Math.abs(x.value) / eqBase, 1)} vom Depot</small></span></div>
-    <div class="dp-pc-mid"><span class="muted small num">${int(x.qty)} St. · Ø ${num(x.avgCost)} → ${num(x.last)}</span><span class="num dp-pc-pnl">${chgEur(x.pnl)} <small>${chg(x.pnlPct)}</small></span></div>
+    <div class="dp-pc-mid"><span class="muted small num">${int(x.qty)} St. · Ø ${num(x.avgCost)} → ${kurs(x.last)}</span><span class="num dp-pc-pnl">${chgEur(x.pnl)} <small>${chg(x.pnlPct)}</small></span></div>
     ${pnlBar(x)}
     <div class="dp-pc-bot"><span class="small">Heute ${chg(x.dayChange)}${x.short ? ` · Leihzins ${frac(x.borrowRate, 1)}` : ''}</span>
       <span class="row-actions"><button type="button" class="btn ghost small" data-act="posTrade" data-sym="${esc(x.symbol)}">Handeln</button><button type="button" class="btn ghost small" data-act="posClose" data-sym="${esc(x.symbol)}" data-qty="${x.qty}" data-k="mclose-${esc(x.symbol)}">${x.short ? 'Eindecken' : 'Verkaufen'}</button>${protectBtnHtml(x, p, depotAcc)}</span></div></li>`).join('');
   const ordRows = pendingFor(depotAcc, p).map(pendingRowDepot).join('') + (p.orders ?? []).map((o) => `<tr>
     <td>${esc(o.symbol)}</td><td class="${o.side === 'buy' ? 'up' : 'down'}">${o.side === 'buy' ? '▲ Kauf' : '▼ Verkauf'}</td><td>${esc(TYPE[o.type] ?? o.type)}${o.peak ? ` · Iceberg ${int(o.peak)}` : ''}${o.bracket ? ' · Bracket' : ''}</td>
-    <td class="num">${o.price ? num(o.price) : 'Market'}</td><td class="num">${int(o.filled)} / ${int(o.qty)}</td>
+    <td class="num">${o.price ? kurs(o.price) : 'Market'}</td><td class="num">${int(o.filled)} / ${int(o.qty)}</td>
     <td>${esc(TIFL[o.tif] ?? o.tif ?? '')}${o.expireAt && o.tif === 'gtd' ? ` bis ${dateY(o.expireAt)}` : ''}</td>
     <td><span class="badge-s ${o.status === 'queued' ? 'auction' : ''}">${esc(STATUS[o.status] ?? o.status)}</span></td>
     <td><button type="button" class="btn ghost small" data-act="cancel" data-id="${esc(o.id)}" data-k="cx-${esc(o.id)}" aria-label="Order ${esc(o.id)} stornieren">Stornieren</button></td></tr>`).join('');
   const condRows = (p.cond ?? []).map((c) => `<tr>
     <td>${esc(c.symbol)}</td><td class="${c.side === 'buy' ? 'up' : 'down'}">${c.side === 'buy' ? '▲ Kauf' : '▼ Verkauf'}</td>
     <td>${esc(c.label ?? TYPE[c.type])}${c.oco ? ` · ${gl('OCO')}` : ''}${c.parent ? ' · Bracket' : ''}</td>
-    <td class="num">${num(c.trigger)}${c.trailPct ? `<small class="block">${num(c.trailPct * 100, 1)} % Abstand</small>` : ''}</td><td class="num">${c.limit ? num(c.limit) : '–'}</td>
+    <td class="num">${kurs(c.trigger)}${c.trailPct ? `<small class="block">${num(c.trailPct * 100, 1)} % Abstand</small>` : ''}</td><td class="num">${c.limit ? kurs(c.limit) : '–'}</td>
     <td class="num">${int(c.qty)}</td><td><span class="badge-s">${esc(STATUS[c.status] ?? c.status)}</span></td>
     <td><button type="button" class="btn ghost small" data-act="cancel" data-id="${esc(c.id)}" data-k="cx-${esc(c.id)}" aria-label="Bedingte Order ${esc(c.id)} löschen">Löschen</button></td></tr>`).join('');
   const comp = p.compliance;

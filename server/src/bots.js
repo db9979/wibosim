@@ -1,6 +1,6 @@
 // KI-Marktteilnehmer mit unterschiedlichem Verhalten. Alle handeln über das echte Orderbuch –
 // außer dem Market Maker nur mit marketable Limit-Orders (IOC, ±1 % Preisschutz).
-import { roundTick, TICK } from './orderbook.js';
+import { roundTick, tickOf } from './orderbook.js';
 import { depthNotional } from './exchange.js';
 import { rnd, gauss, clamp } from './util.js';
 
@@ -36,6 +36,7 @@ export function marketMaker(g, s, volNow) {
   // Unternehmensanleihen: je schlechter das Rating, desto weiter die Quotes (credit.js)
   // Liquidität (s.liq, Small Caps ≈ 0,5): breitere Spanne (∝ 1/√liq) und dünnere Quotes (∝ liq)
   const liq = s.liq ?? 1;
+  const TICK = tickOf(mid);   // Kursraster nach Preis (ticksize.js)
   const half = Math.max(TICK, mid * (0.0004 + volNow * 0.0012)) * (1 + 3 * (s.toxic ?? 0)) * (s.issuer ? g.credit?.mmWiden(s) ?? 1 : 1) / Math.sqrt(liq);
   const st = (s.mmState ??= { mid: 0, ticks: 0, half: 0 });
   st.ticks++;
@@ -48,11 +49,13 @@ export function marketMaker(g, s, volNow) {
   for (let i = 0; i < 6; i++) {
     const off = half * (1 + i * 0.8);
     const size = Math.round(lot(mid, rnd(120, 480)) * (1 + i * 0.6) * depthFactor);
-    want.push({ side: 'buy', price: roundTick(mid - off), size }, { side: 'sell', price: roundTick(mid + off), size });
+    const bp = roundTick(mid - off), ap = roundTick(mid + off);
+    // nie gekreuzt und nie auf derselben Stufe (Rundung an einer Rastergrenze)
+    want.push({ side: 'buy', price: bp, size }, { side: 'sell', price: ap > bp ? ap : roundTick(bp + tickOf(bp)), size });
   }
   // Quotes auf gleicher Preisstufe mit nennenswertem Rest behalten (Zeitpriorität), übrige löschen
   for (const o of s.book.openOrdersOf(id)) {
-    const w = want.find((x) => !x.kept && x.side === o.side && Math.abs(x.price - o.price) < TICK / 2 && o.filled <= o.qty * 0.7);
+    const w = want.find((x) => !x.kept && x.side === o.side && Math.abs(x.price - o.price) < tickOf(o.price) / 2 && o.filled <= o.qty * 0.7);
     if (w) w.kept = true;
     else s.book.cancel(o.id);
   }
@@ -71,7 +74,7 @@ export const ARB_EDGE = 0.0006;
 export function arbitrage(g, s) {
   const fair = s.fair * Math.exp(s.imp ?? 0);
   if (!(fair > 0)) return;
-  const edge = Math.max(TICK, fair * ARB_EDGE);
+  const edge = Math.max(tickOf(fair), fair * ARB_EDGE);
   for (const side of ['buy', 'sell']) {
     const book = side === 'buy' ? s.book.asks : s.book.bids;
     let qty = 0, px = null;
@@ -92,7 +95,7 @@ export function auctionLadder(g, s, volNow) {
   s.book.cancelAllOf(id);
   const mid = mmMid(s);
   const liq = s.liq ?? 1;
-  const half = Math.max(TICK, mid * (0.0008 + volNow * 0.002)) * (s.issuer ? g.credit?.mmWiden(s) ?? 1 : 1) / Math.sqrt(liq);
+  const half = Math.max(tickOf(mid), mid * (0.0008 + volNow * 0.002)) * (s.issuer ? g.credit?.mmWiden(s) ?? 1 : 1) / Math.sqrt(liq);
   for (let i = 0; i < 6; i++) {
     const off = half * (1 + i * 0.8);
     const size = Math.max(1, Math.round(lot(mid, rnd(200, 600)) * (1 + i * 0.5) * liq));

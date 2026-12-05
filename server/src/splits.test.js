@@ -12,6 +12,7 @@ const { Store } = await import('./store.js');
 const { Game } = await import('./game.js');
 const { COMPANIES } = await import('./world.js');
 const { splitRatioFor, reverseRatioFor, parseRatio } = await import('./splits.js');
+const { tickOf } = await import('../public/js/ticksize.js');
 const { INDEX_IDS } = await import('./indices.js');
 
 Object.assign(settings.game, { dayMs: 60_000, tickMs: 1000, staticCorridor: 0.5, dynamicCorridor: 0.3, marketHaltPct: 0.5, recallsEnabled: false, turboEvening: 0.2 });
@@ -100,7 +101,8 @@ test('Aktiensplit 4:1: Depotwerte, Orders, Alarme, Hebelprodukte, Indizes, ETFs 
   for (const c0 of before.cond) {
     const c = g.ex.condOrders.find((x) => x.id === c0.id);
     assert.equal(c.qty, c0.qty * 4);
-    assert.ok(near(g.ex.condTrigger(c), c0.trig / 4, 1e-6), `${c.type}: Auslöser ÷ 4`);
+    // feste Auslöser liegen danach auf dem Kursraster (höchstens ein halber Schritt Rundung), Trailing rechnet genau
+    assert.ok(near(g.ex.condTrigger(c), c0.trig / 4, c.type === 'trailing' ? 1e-6 : tickOf(c0.trig / 4) / 2 + 1e-9), `${c.type}: Auslöser ÷ 4`);
   }
   // Kursalarm
   assert.ok(Math.abs(a.alerts[0].price - before.alert / 4) < 1e-3);

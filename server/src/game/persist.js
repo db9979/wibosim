@@ -3,7 +3,7 @@
 // in EINER Transaktion schreiben (flush). Neue Module mit eigenem Zustand: in load anlegen und in metaSnapshot eintragen.
 import { Press } from '../press.js';
 import { Experience } from '../experience.js';
-import { bumpOrderId } from '../orderbook.js';
+import { bumpOrderId, roundTick } from '../orderbook.js';
 import { COMPANIES, SECTORS, SECTOR_OF, createMacro } from '../world.js';
 import { INSTRUMENTS, Assets, initAsset } from '../assets.js';
 import { Credit } from '../credit.js';
@@ -201,9 +201,11 @@ export function load(g) {
     if (kind === 'book') {
       const s = g.stocks.get(rest.symbol);
       if (!s || !g.account(rest.ownerId)) continue;
+      if (rest.type === 'limit' && Number.isFinite(rest.price)) rest.price = roundTick(rest.price);   // Kursraster (ticksize.js); alte Cent-Limits bleiben gleich
       s.book.addResting(rest);
       bumpOrderId(Number(rest.id));
     } else if (kind === 'cond' && g.account(rest.accountId)) {
+      for (const k of ['trigger', 'limit']) if (Number.isFinite(rest[k]) && rest[k] > 0) rest[k] = roundTick(rest[k]);
       g.ex.condOrders.push(rest);
       const n = Number(String(rest.id).replace(/\D/g, ''));
       if (n >= g.ex.nextCondId) g.ex.nextCondId = n + 1;

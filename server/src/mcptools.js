@@ -5,12 +5,15 @@
 import { ASSET_CLASSES } from './assets.js';
 import { SECTORS } from './world.js';
 import { SEGMENTS } from './indices.js';
+import { tickDec, tickOf, tickText, tickBandText, ceilTick, floorTick } from '../public/js/ticksize.js';
 
 // ---------------------------------------------------------------- Formatierung (deutsch, kompakt)
 const nf = (d) => new Intl.NumberFormat('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
 const NF = [0, 1, 2, 3].map(nf);
 const num = (x, d = 2) => (Number.isFinite(x) ? NF[d].format(Math.round(x * 10 ** d) / 10 ** d || 0) : '–');
 const eur = (x, d = 2) => (Number.isFinite(x) ? `${num(x, d)} €` : '–');
+/** Kurs mit den Nachkommastellen seines Kursrasters */
+const kurs = (x) => eur(x, tickDec(x));
 const mio = (x, d = 1) => (Number.isFinite(x) ? `${num(x / 1e6, d)} Mio. €` : '–');
 const pct = (x, d = 2) => (Number.isFinite(x) ? `${Math.round(x * 10 ** d) > 0 ? '+' : ''}${num(x, d)} %` : '–');
 const r = (x, d = 2) => (Number.isFinite(x) ? Math.round(x * 10 ** d) / 10 ** d : null);
@@ -125,22 +128,22 @@ export const TOOLS = [
       const s = stockOf(game, a.symbol);
       const t = game.tickers().find((x) => x.symbol === s.symbol);
       const d = s.book.depth(3);
-      const lo = r(s.last * 0.8), hi = r(s.last * 1.2);
+      const lo = ceilTick(s.last * 0.8), hi = floorTick(s.last * 1.2);
       const lines = [
         `${t.symbol} · ${t.name} (${kindName(t)})`,
-        `Letzter Kurs ${eur(t.last)} (${pct(t.change)} ggü. Vortag ${eur(t.prevClose)}) · Geld ${eur(t.bid)} / Brief ${eur(t.ask)}`,
+        `Letzter Kurs ${kurs(t.last)} (${pct(t.change)} ggü. Vortag ${kurs(t.prevClose)}) · Geld ${kurs(t.bid)} / Brief ${kurs(t.ask)}`,
         `Tag: Eröffnung ${eur(t.open)} · Hoch ${eur(t.high)} · Tief ${eur(t.low)} · Umsatz ${num(t.volume, 0)} Stück`,
         `Status: ${MKT[t.status] ?? t.status}${t.indicative?.price ? ` · indikativer Auktionspreis ${eur(t.indicative.price)}` : ''}`,
-        `Limitspanne für Orders: ${eur(lo)} bis ${eur(hi)} (±20 %)`,
+        `Limitspanne für Orders: ${kurs(lo)} bis ${kurs(hi)} (±20 %) · Kursraster ${tickText(t.last)} (${tickBandText(t.last)})`,
         ...(t.eve ? [`${t.eve.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'} (Market Maker): Geld ${eur(t.eve.bid)} / Brief ${eur(t.eve.ask)}, höchstens ${num(t.eve.maxQty, 0)} Stück je Order`] : []),
-        `Orderbuch Kauf: ${d.bids.map((x) => `${num(x.qty, 0)} @ ${num(x.price)}`).join(', ') || '–'} · Verkauf: ${d.asks.map((x) => `${num(x.qty, 0)} @ ${num(x.price)}`).join(', ') || '–'}`,
+        `Orderbuch Kauf: ${d.bids.map((x) => `${num(x.qty, 0)} @ ${num(x.price, tickDec(x.price))}`).join(', ') || '–'} · Verkauf: ${d.asks.map((x) => `${num(x.qty, 0)} @ ${num(x.price, tickDec(x.price))}`).join(', ') || '–'}`,
       ];
       return {
         text: lines.join('\n'),
         data: {
           symbol: t.symbol, name: t.name, kind: t.kind, last: t.last, prevClose: t.prevClose, change: t.change, bid: t.bid, ask: t.ask,
           open: t.open, high: t.high, low: t.low, volume: t.volume, status: t.status, indicative: t.indicative?.price ?? null,
-          limitRange: { min: lo, max: hi }, evening: t.eve ?? null, book: { bids: d.bids, asks: d.asks },
+          limitRange: { min: lo, max: hi }, tick: tickOf(t.last), evening: t.eve ?? null, book: { bids: d.bids, asks: d.asks },
         },
       };
     },
@@ -434,8 +437,8 @@ export const TOOLS = [
       side: { type: 'string', enum: ['buy', 'sell', 'short', 'cover'], description: 'buy = kaufen, sell = verkaufen, short = leerverkaufen, cover = Leerverkauf zurückkaufen' },
       type: { type: 'string', enum: Object.keys(TYPE), description: 'Ordertyp: market, limit, stop (Stop-Loss), stoplimit, takeprofit, trailing (Trailing-Stop)' },
       qty: { type: 'integer', description: 'Stückzahl', minimum: 1, maximum: 1_000_000 },
-      limit: { type: 'number', description: 'Limitpreis in € (für limit und stoplimit; im Abendhandel optional)', exclusiveMinimum: 0 },
-      trigger: { type: 'number', description: 'Auslösekurs in € (für stop, stoplimit, takeprofit)', exclusiveMinimum: 0 },
+      limit: { type: 'number', description: 'Limitpreis in € (für limit und stoplimit; im Abendhandel optional). Muss auf dem Kursraster liegen: unter 10 € Schritte von 0,001 €, 10 bis unter 50 € Schritte von 0,005 €, ab 50 € Schritte von 0,01 € (get_quote nennt das Raster)', exclusiveMinimum: 0 },
+      trigger: { type: 'number', description: 'Auslösekurs in € (für stop, stoplimit, takeprofit; wird aufs Kursraster gerundet)', exclusiveMinimum: 0 },
       trail_pct: { type: 'number', description: 'Abstand in % für trailing (0,5–30)', minimum: 0.5, maximum: 30 },
       tif: { type: 'string', enum: ['day', 'gtc', 'gtd', 'ioc', 'fok'], description: 'Gültigkeit: day (Standard), gtc (bis auf Widerruf), gtd (bis Datum), ioc, fok' },
       expire_date: { type: 'string', description: 'Datum für tif gtd im Format JJJJ-MM-TT', pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
@@ -460,7 +463,7 @@ export const TOOLS = [
         ...(a.venue === 'evening' ? { venue: 'evening' } : {}), ...(a.ack === true ? { ackOffer: true, ack: true } : {}), ...(a.client_id ? { clientId: a.client_id } : {}),
       };
       const o = { ...(run('order', m).order ?? {}) };
-      const words = `${a.side === 'short' ? 'Leerverkauf' : a.side === 'cover' ? 'Eindecken' : SIDE[side]} ${num(a.qty, 0)} ${s.symbol} · ${TYPE[a.type]}${a.limit ? ` ${eur(a.limit)}` : ''}${a.trigger ? ` · Auslöser ${eur(a.trigger)}` : ''}`;
+      const words = `${a.side === 'short' ? 'Leerverkauf' : a.side === 'cover' ? 'Eindecken' : SIDE[side]} ${num(a.qty, 0)} ${s.symbol} · ${TYPE[a.type]}${a.limit ? ` ${kurs(a.limit)}` : ''}${a.trigger ? ` · Auslöser ${kurs(a.trigger)}` : ''}`;
       const pf = game.portfolio(acc);
       const filled = o.filled ?? (o.status === 'filled' ? o.qty : 0);
       if (o.status === 'open' && !game.ex.isContinuous(s) && a.venue !== 'evening') o.status = 'queued';

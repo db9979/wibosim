@@ -3,13 +3,13 @@
 // - fortlaufender Handel: Limit/Market, Gültigkeit IOC/FOK, Iceberg-Orders, Preiskorridor (Volatilitätsunterbrechung)
 // - Auktionen: Orders werden während der Aufrufphase ohne Ausführung gesammelt (das Buch darf sich kreuzen),
 //   anschließend wird zum meistausführbaren Preis „ausgeglichen“ (uncross).
+// - Kursraster nach Preis (public/js/ticksize.js): unter 10 € 0,001, bis unter 50 € 0,005, sonst 0,01 €.
+import { roundTick, tickOf, MIN_TICK } from '../public/js/ticksize.js';
+
+export { roundTick, tickOf, MIN_TICK };
 
 let nextOrderId = 1;
 let nextTradeId = 1;
-
-export const TICK = 0.01;
-/** @param {number} p */
-export const roundTick = (p) => Math.round(Math.round(p / TICK) * TICK * 100) / 100;
 /** IDs nach einem Neustart oberhalb der gespeicherten weiterzählen @param {number} n */
 export const bumpOrderId = (n) => { if (n >= nextOrderId) nextOrderId = n + 1; };
 
@@ -208,7 +208,7 @@ export class OrderBook {
         if (o.type !== 'limit') continue;
         const rest = o.peak ? o.show : o.qty - o.filled;
         const last = out[out.length - 1];
-        if (last && Math.abs(last.price - o.price) < TICK / 2) { last.qty += rest; last.count++; }
+        if (last && Math.abs(last.price - o.price) < tickOf(o.price) / 2) { last.qty += rest; last.count++; }
         else if (out.length < levels) out.push({ price: o.price, qty: rest, count: 1 });
         else break;
       }

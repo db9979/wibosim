@@ -4,8 +4,9 @@ import { request, on } from './net.js';
 import { paint, curveChart, lineChart } from './charts.js';
 import { CandleChart, fullscreen } from './candlechart.js';   // interaktiver Kurschart (Zoom, Fadenkreuz, Indikatoren)
 import { cleanInd, bucketBars, RES_MIN } from './chartview.js';
+import { roundTick, ceilTick, floorTick, onTick, tickError, tickInput, tickOf, tickText } from './ticksize.js';   // Kursraster nach Preis
 import { toast, ask, gl, coarse } from './ui.js';
-import { esc, $, $$, num, int, eur, compact, pct, frac, chg, dirCls, arrow, countdown, now, time, timeS, date, ago, patch, patchRows, player, meter, safeUrl, store, keepHeight, setText } from './util.js';
+import { esc, $, $$, num, kurs, int, eur, compact, pct, frac, chg, dirCls, arrow, countdown, now, time, timeS, date, ago, patch, patchRows, player, meter, safeUrl, store, keepHeight, setText } from './util.js';
 import { icon } from './icons.js';
 import { logo } from './logos.js';
 import { newsCat, NEWS_CATS } from './newscat.js';
@@ -120,14 +121,14 @@ function renderMarketList() {
     const flash = prev !== undefined && prev !== t.last ? (t.last > prev ? 'flash-up' : 'flash-down') : '';
     const blocked = rules?.symbols && !rules.symbols.includes(t.symbol);
     const ind = t.indicative && t.status !== 'continuous'
-      ? `<small class="ind" title="Indikativer Auktionspreis und ausführbares Volumen">ind. ${num(t.indicative.price)} · ${compact(t.indicative.volume)} St.</small>` : '';
+      ? `<small class="ind" title="Indikativer Auktionspreis und ausführbares Volumen">ind. ${kurs(t.indicative.price)} · ${compact(t.indicative.volume)} St.</small>` : '';
     const extra = kindOf(t) === 'bond' ? `<small class="yl">Rendite ${num(t.yield, 2)} % · Dur. ${num(t.duration, 1)}${Number.isFinite(t.matIn) ? ` · fällig in ${int(t.matIn)} T` : ''}</small>`
       : kindOf(t) === 'etf' ? `<small class="yl">NAV ${num(t.nav)} · Kosten ${num(t.ter * 100, 2)} % p. a.</small>` : '';
     const fav = wl.has(t.symbol);
     // Kopf (Logo, Name, Hinweise) und Kurszellen getrennt: ändern sich nur Kurse, ersetzt patchRows nur diese Zellen
     return { k: t.symbol, head: `<tr class="${t.symbol === S.symbol ? 'sel' : ''} ${blocked ? 'dim' : ''}" data-sym="${esc(t.symbol)}">
       <td><button type="button" class="wl-btn${fav ? ' on' : ''}" data-act="wl" data-sym="${esc(t.symbol)}" data-k="wl-${esc(t.symbol)}" aria-pressed="${fav}" aria-label="${esc(t.symbol)} ${fav ? 'von der Merkliste entfernen' : 'auf die Merkliste'}" title="${fav ? 'Gemerkt' : 'Merken'}">${icon('star')}</button><button type="button" class="sym-btn has-logo" data-act="sym" data-sym="${esc(t.symbol)}" data-k="sym-${esc(t.symbol)}">${logo(t.symbol, { size: 28, name: t.name })}<span class="sym-txt"><b>${esc(t.symbol)}</b>${rules?.symbols?.includes(t.symbol) ? ' <span class="badge-s battle" title="Im Battle handelbar">Battle</span>' : ''}<small>${esc(t.name)}</small>${extra}</span></button><div class="badges">${statusBadges(t)}</div>${ind}</td>`,
-      tail: `<td class="num ${flash}${pxLen(t.last)}">${num(t.last)}</td><td class="num">${chg(t.change)}</td>` };
+      tail: `<td class="num ${flash}${pxLen(t.last)}">${kurs(t.last)}</td><td class="num">${chg(t.change)}</td>` };
   };
   const one = (k, html) => ({ k, head: html, tail: '' });
   renderIdxStrip();
@@ -519,7 +520,7 @@ function chartLabel(t, ch, hi, lo, what = '') {
 }
 
 // Kursspalte der Marktliste ist schmal (feste Tabellenbreiten): lange Kurse kleiner setzen, sehr lange umbrechen statt überlappen
-const pxLen = (x) => { const n = num(x).length; return n > 9 ? ' ui-px-xl' : n > 8 ? ' ui-px-l' : ''; };
+const pxLen = (x) => { const n = kurs(x).length; return n > 9 ? ' ui-px-xl' : n > 8 ? ' ui-px-l' : ''; };
 
 function statsHtml(ch, hi, lo, what) {
   if (!Number.isFinite(ch)) return '';
@@ -532,10 +533,10 @@ function renderStock() {
   const spread = t.bid && t.ask ? t.ask - t.bid : null;
   const kind = kindOf(t);
   const common = `
-      <div><dt>Geld / Brief</dt><dd class="num">${num(t.bid)} / ${num(t.ask)}</dd></div>
+      <div><dt>Geld / Brief</dt><dd class="num">${kurs(t.bid)} / ${kurs(t.ask)}</dd></div>
       <div><dt>${gl('Spread')}</dt><dd class="num">${spread !== null ? num(spread) : '–'}</dd></div>
-      <div><dt>Hoch / Tief</dt><dd class="num">${num(t.high)} / ${num(t.low)}</dd></div>
-      <div><dt>Eröffnung</dt><dd class="num">${num(t.open)}</dd></div>
+      <div><dt>Hoch / Tief</dt><dd class="num">${kurs(t.high)} / ${kurs(t.low)}</dd></div>
+      <div><dt>Eröffnung</dt><dd class="num">${kurs(t.open)}</dd></div>
       <div><dt>Volumen</dt><dd class="num">${compact(t.volume)}</dd></div>`;
   let kv;
   if (kind === 'stock') {
@@ -562,7 +563,7 @@ function renderStock() {
   patch($('#sHead'), `
     <div class="sh-top">
       <div class="sh-id">${logo(t.symbol, { size: 52, name: t.name, cls: 'sh-logo' })}<div><h1 class="sym">${esc(t.symbol)}</h1><span class="muted">${esc(t.name)} · ${esc(kind === 'stock' ? (S.info?.sectors?.[t.sector]?.name ?? t.sector) : className(kind))}${kind === 'stock' && t.seg ? ` · <span class="seg-tag seg-${esc(t.seg)}">${esc(SEG_SHORT[t.seg] ?? t.seg)}</span>` : ''}</span></div></div>
-      <div class="px-big"><span class="num">${num(t.last)} €</span> ${chg(t.change)}</div>
+      <div class="px-big"><span class="num">${kurs(t.last)} €</span> ${chg(t.change)}</div>
       <div class="badges">${statusBadges(t, { long: true })}</div>
       <button type="button" class="help-q" data-help="aktie" aria-label="Hilfe: Wertpapier-Seite" title="Hilfe: Wertpapier-Seite">?</button>
       ${kind === 'stock' ? `<div class="sh-prt">${portraitBtn(t.symbol)}</div>` : ''}
@@ -583,7 +584,7 @@ function renderStock() {
   } else if (t.status === 'call') {
     txt = `<b>${esc(S.market?.label ?? 'Auktion')}</b> – Orders werden gesammelt und zu einem Preis ausgeführt.`;
   } else if (t.eve) {
-    txt = `<b>${t.eve.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'}</b> – der Market Maker stellt Kurse (Geld ${num(t.eve.bid)} € / Brief ${num(t.eve.ask)} €). Abendkurs ${chg(t.close ? (t.last / t.close - 1) * 100 : 0)} ggü. Schlusskurs ${num(t.close)} €. Normale Orders werden für die Eröffnungsauktion gesammelt.`;
+    txt = `<b>${t.eve.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'}</b> – der Market Maker stellt Kurse (Geld ${kurs(t.eve.bid)} € / Brief ${kurs(t.eve.ask)} €). Abendkurs ${chg(t.close ? (t.last / t.close - 1) * 100 : 0)} ggü. Schlusskurs ${kurs(t.close)} €. Normale Orders werden für die Eröffnungsauktion gesammelt.`;
   } else if (t.allDay && ph !== 'continuous') {
     txt = `<b>${esc(t.name)} handelt rund um die Uhr</b> – auch jetzt, während die Börse geschlossen ist. Achtung: nachts ist das Orderbuch dünner.`;
   } else if (ph === 'closed' || ph === 'preopen') {
@@ -591,7 +592,7 @@ function renderStock() {
   }
   if (t.indicative && t.status !== 'continuous') {
     const s = t.indicative.surplus;
-    txt += ` <span class="ind-line">Indikativ: <b class="num">${num(t.indicative.price)} €</b> · ${int(t.indicative.volume)} St.${s ? ` · Überhang ${s > 0 ? 'Kauf' : 'Verkauf'} ${int(Math.abs(s))}` : ''}</span>`;
+    txt += ` <span class="ind-line">Indikativ: <b class="num">${kurs(t.indicative.price)} €</b> · ${int(t.indicative.volume)} St.${s ? ` · Überhang ${s > 0 ? 'Kauf' : 'Verkauf'} ${int(Math.abs(s))}` : ''}</span>`;
   }
   ban.hidden = !txt;
   patch(ban, txt);
@@ -1162,18 +1163,18 @@ function renderBook() {
   const asks = (d.asks ?? []).slice(0, 8).reverse();
   const bids = (d.bids ?? []).slice(0, 8);
   const max = Math.max(1, ...asks.map((x) => x.qty), ...bids.map((x) => x.qty));
-  const row = (l, s) => `<tr class="${s}"><td class="num"><button type="button" class="px-btn" data-act="bookPx" data-px="${l.price}" aria-label="Limit ${num(l.price)} übernehmen">${num(l.price)}</button></td><td class="num">${int(l.qty)}</td><td class="num muted">${int(l.count)}</td><td class="barcell"><i style="width:${(l.qty / max) * 100}%"></i></td></tr>`;
+  const row = (l, s) => `<tr class="${s}"><td class="num"><button type="button" class="px-btn" data-act="bookPx" data-px="${l.price}" aria-label="Limit ${kurs(l.price)} übernehmen">${kurs(l.price)}</button></td><td class="num">${int(l.qty)}</td><td class="num muted">${int(l.count)}</td><td class="barcell"><i style="width:${(l.qty / max) * 100}%"></i></td></tr>`;
   const bb = bids[0]?.price, ba = d.asks?.[0]?.price;
   const ind = S.book?.indicative ?? t?.indicative;
   const st = S.book?.status ?? t?.status;
   const mid = ind && st !== 'continuous'
-    ? `<tr class="mid"><td colspan="4">Auktion · indikativ <b class="num">${num(ind.price)}</b> · ${int(ind.volume)} St.${ind.surplus ? ` · Überhang ${int(ind.surplus)}` : ''}</td></tr>`
+    ? `<tr class="mid"><td colspan="4">Auktion · indikativ <b class="num">${kurs(ind.price)}</b> · ${int(ind.volume)} St.${ind.surplus ? ` · Überhang ${int(ind.surplus)}` : ''}</td></tr>`
     : `<tr class="mid"><td colspan="4">${bb && ba ? `Spread ${num(ba - bb)} (${num(((ba - bb) / ((ba + bb) / 2)) * 100, 2)} %)` : 'kein Spread'}</td></tr>`;
   patch($('#book'), `<table class="book" aria-label="Orderbuch"><thead><tr><th class="num">Preis</th><th class="num">Stück</th><th class="num">Ord.</th><th><span class="sr">Tiefe</span></th></tr></thead><tbody>
     ${asks.map((l) => row(l, 'ask')).join('') || '<tr class="ask"><td colspan="4" class="muted">keine Verkaufsorders</td></tr>'}${mid}${bids.map((l) => row(l, 'bid')).join('') || '<tr class="bid"><td colspan="4" class="muted">keine Kauforders</td></tr>'}</tbody></table>`);
   keepHeight($('#book'), `${t?.sym}|${innerWidth}`);
   setText($('#spread'), bb && ba ? `Geld ${num(bb)} · Brief ${num(ba)}` : '');
-  const tape = (S.book.tape ?? []).slice(0, 25).map((x) => `<tr class="${x.player ? 'me' : ''}"><td class="muted">${timeS(x.ts)}</td><td class="num ${x.side === 'buy' ? 'up' : 'down'}"><span aria-hidden="true">${x.side === 'buy' ? '▲' : '▼'}</span> ${num(x.price)}</td><td class="num">${int(x.qty)}</td><td>${x.auction ? '<span class="badge-s auction" title="Auktionsumsatz">A</span>' : ''}${x.player ? '<span class="badge-s battle" title="Spieler beteiligt">S</span>' : ''}</td></tr>`).join('');
+  const tape = (S.book.tape ?? []).slice(0, 25).map((x) => `<tr class="${x.player ? 'me' : ''}"><td class="muted">${timeS(x.ts)}</td><td class="num ${x.side === 'buy' ? 'up' : 'down'}"><span aria-hidden="true">${x.side === 'buy' ? '▲' : '▼'}</span> ${kurs(x.price)}</td><td class="num">${int(x.qty)}</td><td>${x.auction ? '<span class="badge-s auction" title="Auktionsumsatz">A</span>' : ''}${x.player ? '<span class="badge-s battle" title="Spieler beteiligt">S</span>' : ''}</td></tr>`).join('');
   patch($('#tape'), tape || '<tr><td class="muted pad">Noch keine Umsätze</td></tr>');
 }
 
@@ -1195,8 +1196,8 @@ function ticketHtml() {
         <div class="field"><label for="oQty">Stück</label><input id="oQty" type="number" inputmode="numeric" min="1" step="1" value="10"></div>
       </div>
       <div class="row2">
-        <div class="field" id="fPrice"><label for="oPrice">${gl('Limit')} (€)</label><input id="oPrice" type="text" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" autocomplete="off" step="0.01" min="0.01"></div>
-        <div class="field" id="fTrigger" hidden><label for="oTrigger">Auslösekurs (€)</label><input id="oTrigger" type="text" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" autocomplete="off" step="0.01" min="0.01"></div>
+        <div class="field" id="fPrice"><label for="oPrice">${gl('Limit')} (€)</label><input id="oPrice" type="text" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" autocomplete="off" step="any" min="0.001"></div>
+        <div class="field" id="fTrigger" hidden><label for="oTrigger">Auslösekurs (€)</label><input id="oTrigger" type="text" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" autocomplete="off" step="any" min="0.001"></div>
         <div class="field" id="fTrail" hidden><label for="oTrail">Abstand (%)</label><input id="oTrail" type="text" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" autocomplete="off" step="0.5" min="0.5" max="30" value="5"></div>
       </div>
       <div class="trig-tools" id="trigTools" role="group" aria-label="Auslöser in Prozent zum Kurs" hidden>
@@ -1223,13 +1224,13 @@ function ticketHtml() {
           <label class="check"><input type="checkbox" id="oBracket"><span>${gl('Bracket')}: Stop &amp; Take-Profit anhängen</span></label>
           <div class="adv-grid" id="bracketF" hidden>
             <div class="field adv-wide"><label for="oBKind">Absicherung</label><select id="oBKind"><option value="stop">Stop-Loss</option><option value="trailing">Trailing-Stop</option></select></div>
-            <div class="field"><label for="oBStop" id="oBStopLbl">Stop (€)</label><input id="oBStop" type="text" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" autocomplete="off" step="0.01" min="0"></div>
-            <div class="field"><label for="oBTp">Take-Profit (€)</label><input id="oBTp" type="text" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" autocomplete="off" step="0.01" min="0"></div>
+            <div class="field"><label for="oBStop" id="oBStopLbl">Stop (€)</label><input id="oBStop" type="text" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" autocomplete="off" step="any" min="0"></div>
+            <div class="field"><label for="oBTp">Take-Profit (€)</label><input id="oBTp" type="text" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" autocomplete="off" step="any" min="0"></div>
           </div>
         </div>
         <div id="fOco" hidden>
           <label class="check"><input type="checkbox" id="oOco"><span>${gl('OCO')}: Gegenstück anlegen</span></label>
-          <div class="field" id="ocoF" hidden><label for="oOcoTrig" id="oOcoLbl">Take-Profit (€)</label><input id="oOcoTrig" type="text" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" autocomplete="off" step="0.01" min="0"></div>
+          <div class="field" id="ocoF" hidden><label for="oOcoTrig" id="oOcoLbl">Take-Profit (€)</label><input id="oOcoTrig" type="text" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" autocomplete="off" step="any" min="0"></div>
         </div>
       </details>
       <dl class="est">
@@ -1250,7 +1251,7 @@ function ticketHtml() {
 const v = (id) => $(`#${id}`);
 // Zahlenfelder im deutschen Format: Komma oder Punkt als Dezimaltrenner
 const val = (id) => { const raw = String(v(id).value).trim().replace(/\s/g, '').replace(',', '.'); const x = Number(raw); return Number.isFinite(x) && raw !== '' ? x : null; };
-const dec = (x) => x.toFixed(2).replace('.', ',');
+const dec = (x) => tickInput(x);   // aufs Kursraster gerundet, deutsches Komma
 
 function typeOptions() {
   const sel = v('oType');
@@ -1271,10 +1272,13 @@ function setSide(s) {
 }
 
 /** Sinnvolle Vorbelegung von Limit/Trigger beim Symbol- oder Seitenwechsel */
-/** Erlaubte Limit-Spanne (Server lehnt mehr als 20 % Abweichung vom letzten Kurs ab), auf Cent nach innen gerundet */
+/** Erlaubte Limit-Spanne (Server lehnt mehr als 20 % Abweichung vom letzten Kurs ab), aufs Kursraster nach innen gerundet */
 function limitBand(t) {
   if (!(t?.last > 0)) return null;
-  return { lo: Math.ceil(t.last * 0.8 * 100 + 1e-6) / 100, hi: Math.floor(t.last * 1.2 * 100 - 1e-6) / 100 };
+  let lo = ceilTick(t.last * 0.8), hi = floorTick(t.last * 1.2);
+  if (lo / t.last - 1 < -0.2) lo = roundTick(lo + tickOf(lo));
+  if (hi / t.last - 1 > 0.2) hi = roundTick(hi - tickOf(hi - 1e-9));
+  return { lo, hi };
 }
 
 /** Limit per Knopf setzen: Geld, Mitte, Brief, Grenzen oder auf die nächste erlaubte Grenze */
@@ -1284,7 +1288,7 @@ function setLimit(kind) {
   const clamp = (x) => Math.min(band.hi, Math.max(band.lo, x));
   const lim = val('oPrice');
   const px = { lo: band.lo, hi: band.hi, bid: t.bid, ask: t.ask, mid: t.bid > 0 && t.ask > 0 ? (t.bid + t.ask) / 2 : t.last,
-    clamp: lim > 0 ? clamp(lim) : t.last }[kind];
+    clamp: lim > 0 ? clamp(lim) : t.last, grid: lim > 0 ? roundTick(lim) : t.last }[kind];
   if (!(px > 0)) return;
   v('oPrice').value = dec(clamp(px));
   v('oPrice')._auto = false;
@@ -1345,7 +1349,7 @@ function syncTrigPct(type, t) {
   const pc = tr > 0 ? (below ? 1 - tr / t.last : tr / t.last - 1) * 100 : null;
   const pe = v('oTrigPct');
   if (document.activeElement !== pe) pe.value = pc === null ? '' : String(Math.round(pc * 100) / 100).replace('.', ',');
-  setText(v('oTrigPctHint'), pc !== null && pc <= 0 ? `Der Auslöser muss ${below ? 'unter' : 'über'} dem Kurs liegen.` : `Kurs ${num(t.last)} €`);
+  setText(v('oTrigPctHint'), pc !== null && pc <= 0 ? `Der Auslöser muss ${below ? 'unter' : 'über'} dem Kurs liegen.` : `Kurs ${kurs(t.last)} €`);
   for (const b of box.querySelectorAll('[data-trigpct]')) b.setAttribute('aria-pressed', String(pc !== null && Math.abs(pc - Number(b.dataset.trigpct)) < 0.005));
 }
 function setTrigPct(pc) {
@@ -1388,7 +1392,7 @@ function updateTicket() {
   v('venueSeg').hidden = !eve;
   for (const b of $$('#venueSeg [data-venue]')) b.setAttribute('aria-pressed', String(b.dataset.venue === venue));
   v('eveInfo').hidden = !eveOn(t);
-  if (eveOn(t)) patch(v('eveInfo'), `<b>${eve.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'}</b> mit dem Market Maker: er kauft zu <b class="num">${num(eve.bid)} €</b> und verkauft zu <b class="num">${num(eve.ask)} €</b> · höchstens ${int(eve.maxQty)} St. je Order. Ausführung sofort – oder gar nicht.`);
+  if (eveOn(t)) patch(v('eveInfo'), `<b>${eve.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'}</b> mit dem Market Maker: er kauft zu <b class="num">${kurs(eve.bid)} €</b> und verkauft zu <b class="num">${kurs(eve.ask)} €</b> · höchstens ${int(eve.maxQty)} St. je Order. Ausführung sofort – oder gar nicht.`);
 
   // Konto-Umschalter
   const hasBattle = !!S.battlePortfolio, hasFund = !!S.fundPortfolio;
@@ -1448,15 +1452,16 @@ function updateTicket() {
   v('limTools').hidden = !limOn || !band;
   let limOut = null;
   if (limOn && band) {
-    setText(v('limBand'), `erlaubt ${num(band.lo)} – ${num(band.hi)} €`);
-    v('oPrice').min = band.lo.toFixed(2); v('oPrice').max = band.hi.toFixed(2);
+    setText(v('limBand'), `erlaubt ${kurs(band.lo)} – ${kurs(band.hi)} € · Schritt ${tickText(val('oPrice') ?? t.last)}`);
+    v('oPrice').min = String(band.lo); v('oPrice').max = String(band.hi); v('oPrice').step = String(tickOf(val('oPrice') ?? t.last));
     const lim = val('oPrice');
     if (lim > 0 && (lim < band.lo || lim > band.hi)) limOut = lim < band.lo ? band.lo : band.hi;
   }
-  if (limOut !== null) hints.unshift(`<span class="warn">Limit weicht mehr als 20 % vom Kurs ab – so würde die Order abgelehnt.</span> <button type="button" class="btn ghost small" data-lim="clamp">Auf ${num(limOut)} € setzen</button>`);
+  if (limOut !== null) hints.unshift(`<span class="warn">Limit weicht mehr als 20 % vom Kurs ab – so würde die Order abgelehnt.</span> <button type="button" class="btn ghost small" data-lim="clamp">Auf ${kurs(limOut)} € setzen</button>`);
+  else if (limOn && val('oPrice') > 0 && !onTick(val('oPrice'))) hints.unshift(`<span class="warn">${esc(tickError(val('oPrice')))}.</span> <button type="button" class="btn ghost small" data-lim="grid">Auf ${kurs(roundTick(val('oPrice')))} € setzen</button>`);
   if (eveOn(t)) {
     if (!['market', 'limit'].includes(type)) hints.push('<span class="warn">Im Abendhandel nur Market- oder Limit-Orders.</span>');
-    else if (type === 'limit') hints.push(`Limit-Order wird nur ausgeführt, wenn der Market Maker ${side === 'buy' ? `höchstens dein Limit verlangt (Brief ${num(eve.ask)} €)` : `mindestens dein Limit zahlt (Geld ${num(eve.bid)} €)`}.`);
+    else if (type === 'limit') hints.push(`Limit-Order wird nur ausgeführt, wenn der Market Maker ${side === 'buy' ? `höchstens dein Limit verlangt (Brief ${kurs(eve.ask)} €)` : `mindestens dein Limit zahlt (Geld ${kurs(eve.bid)} €)`}.`);
     if (qty > eve.maxQty) hints.push(`<span class="warn">Höchstens ${int(eve.maxQty)} Stück je Order im ${eve.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'}.</span>`);
     hints.push('Spanne und Kurs sind abends schlechter als tagsüber – dafür reagierst du sofort auf Nachrichten.');
   } else if (eve && !cond) hints.push('Order wird für die <b>Eröffnungsauktion</b> gesammelt.');
@@ -1538,15 +1543,15 @@ function klartext({ t, type, qty, px, notional, fee, pos, p, cond }) {
   const cover = buy && pos < 0 ? Math.min(qty, -pos) : 0;
   const n = (x) => `<b class="num">${x}</b>`;
   let how;
-  if (eveOn(t)) how = `sofort (Market Maker), ca. ${n(`${num(px)} €`)}`;
+  if (eveOn(t)) how = `sofort (Market Maker), ca. ${n(`${kurs(px)} €`)}`;
   else if (cond) {
     const trig = type === 'trailing' ? `${num(val('oTrail') ?? 5)} % Abstand` : `Auslöser ${num(val('oTrigger'))} €`;
     how = `ab ${trig}, dann ${type === 'stoplimit' ? `Limit ${num(val('oPrice'))} €` : 'bestens'}`;
-  } else if (t.status !== 'continuous') how = type === 'market' ? 'in der nächsten Auktion' : `nächste Auktion, Limit ${n(`${num(px)} €`)}`;
-  else if (type === 'market') how = `sofort, ca. ${n(`${num(px)} €`)}`;
+  } else if (t.status !== 'continuous') how = type === 'market' ? 'in der nächsten Auktion' : `nächste Auktion, Limit ${n(`${kurs(px)} €`)}`;
+  else if (type === 'market') how = `sofort, ca. ${n(`${kurs(px)} €`)}`;
   else {
     const now = buy ? t.ask > 0 && px >= t.ask : t.bid > 0 && px <= t.bid;
-    how = now ? `sofort, ${buy ? 'max.' : 'min.'} ${n(`${num(px)} €`)}` : `wartet im Buch, Limit ${n(`${num(px)} €`)}`;
+    how = now ? `sofort, ${buy ? 'max.' : 'min.'} ${n(`${kurs(px)} €`)}` : `wartet im Buch, Limit ${n(`${kurs(px)} €`)}`;
   }
   // Kurze, einzeilige Zeilen: Die Box behält ihre Höhe, auch wenn Kurs und Menge sich ändern
   const amt = amountOf(t, qty);
@@ -1605,10 +1610,14 @@ function buildOrder() {
   if (eveOn()) {
     if (!['market', 'limit'].includes(type)) throw new Error('Im Abendhandel nur Market- oder Limit-Orders');
     o.venue = 'evening';
-    if (type === 'limit') { o.price = val('oPrice'); if (!(o.price > 0)) throw new Error('Bitte ein Limit eingeben'); }
+    if (type === 'limit') { o.price = val('oPrice'); if (!(o.price > 0)) throw new Error('Bitte ein Limit eingeben'); if (!onTick(o.price)) throw new Error(tickError(o.price)); }
     return o;
   }
-  if (type === 'limit' || type === 'stoplimit') { o.price = val('oPrice'); if (!(o.price > 0)) throw new Error('Bitte ein Limit eingeben'); }
+  if (type === 'limit' || type === 'stoplimit') {
+    o.price = val('oPrice');
+    if (!(o.price > 0)) throw new Error('Bitte ein Limit eingeben');
+    if (!onTick(o.price)) throw new Error(tickError(o.price));   // gleiche Prüfung und Meldung wie auf dem Server
+  }
   if (type === 'stop' || type === 'stoplimit' || type === 'takeprofit') { o.trigger = val('oTrigger'); if (!(o.trigger > 0)) throw new Error('Bitte einen Auslösekurs eingeben'); }
   if (type === 'trailing') o.trailPct = val('oTrail') ?? 5;
   if (!S.simple) {
@@ -1782,12 +1791,12 @@ function renderMyOrders() {
   const ST = { open: 'offen', partial: 'teilausgeführt', queued: 'gesammelt', conditional: 'überwacht', pending: 'wartet' };
   const sideTd = (sd, q) => `<td class="${sd === 'buy' ? 'up' : 'down'}">${sd === 'buy' ? '▲' : '▼'} ${int(q)}</td>`;
   const pend = pendingFor(S.account, p, sym).map((x) => `<tr class="ord-pending ${x.state === 'sending' ? '' : x.state}">${sideTd(x.side, x.qty)}<td>${esc(TYP[x.type] ?? x.type)}</td>
-    <td class="num">${x.price ? num(x.price) : x.trigger ? num(x.trigger) : '–'}</td><td colspan="2">${pendingBadge(x)}</td></tr>`);
+    <td class="num">${x.price ? kurs(x.price) : x.trigger ? kurs(x.trigger) : '–'}</td><td colspan="2">${pendingBadge(x)}</td></tr>`);
   const open = (p.orders ?? []).filter((o) => o.symbol === sym).map((o) => `<tr>${sideTd(o.side, o.qty)}<td>${esc(TYP[o.type] ?? o.type)}</td>
-    <td class="num">${o.price ? num(o.price) : '–'}</td><td><span class="badge-s ${o.status === 'queued' ? 'auction' : ''}">${esc(ST[o.status] ?? o.status)}</span>${o.filled ? ` <small class="muted">${int(o.filled)}/${int(o.qty)}</small>` : ''}</td>
+    <td class="num">${o.price ? kurs(o.price) : '–'}</td><td><span class="badge-s ${o.status === 'queued' ? 'auction' : ''}">${esc(ST[o.status] ?? o.status)}</span>${o.filled ? ` <small class="muted">${int(o.filled)}/${int(o.qty)}</small>` : ''}</td>
     <td><button type="button" class="btn ghost small" data-act="cancel" data-id="${esc(o.id)}" data-k="tcx-${esc(o.id)}" aria-label="Order ${esc(o.id)} stornieren">Stornieren</button></td></tr>`);
   const cond = (p.cond ?? []).filter((c) => c.symbol === sym).map((c) => `<tr>${sideTd(c.side, c.qty)}<td>${esc(c.label ?? TYP[c.type] ?? c.type)}</td>
-    <td class="num">${num(c.trigger)}</td><td><span class="badge-s">${esc(ST[c.status] ?? c.status)}</span></td>
+    <td class="num">${kurs(c.trigger)}</td><td><span class="badge-s">${esc(ST[c.status] ?? c.status)}</span></td>
     <td><button type="button" class="btn ghost small" data-act="cancel" data-id="${esc(c.id)}" data-k="tcx-${esc(c.id)}" aria-label="Bedingte Order ${esc(c.id)} löschen">Löschen</button></td></tr>`);
   const rows = [...pend, ...open, ...cond];
   box.hidden = !rows.length;
@@ -1866,8 +1875,8 @@ async function squeeze(btn) {
 function updateSticky() {
   const t = ticker();
   if (!t) return;
-  setText($('#stBuy'), t.ask ? num(t.ask) : num(t.last));
-  setText($('#stSell'), t.bid ? num(t.bid) : num(t.last));
+  setText($('#stBuy'), t.ask ? kurs(t.ask) : kurs(t.last));
+  setText($('#stSell'), t.bid ? kurs(t.bid) : kurs(t.last));
 }
 
 // ================================================================ Init

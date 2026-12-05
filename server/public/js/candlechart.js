@@ -5,6 +5,7 @@
 // Bei „Bewegung reduzieren“ springt alles, und ohne Sichtbarkeit (anderer Tab, weggescrollt) wird nicht gezeichnet.
 import { num, time, date, compact } from './util.js';
 import { ZoomCtl } from './chartzoom.js';
+import { tickDec } from './ticksize.js';   // Nachkommastellen nach Kursraster
 import {
   visibleRange, indexAt, xOf, aggregate, bucketSize, priceRange, scaleRange, niceStep, stepDecimals,
   timeTicks, tickEvery, smaInto, bollingerInto, recalcFrom, headKeys, droppedFront, isFull, barKey, glideAt, glideTo,
@@ -302,7 +303,7 @@ export class CandleChart {
 
     // Ausschnitt und Preisbereich (Achsenbreite hängt von der Größe der Zahlen ab → zuerst schätzen)
     const est = Math.max(...[all[n - 1].h, o.last, o.indicative].filter(Number.isFinite));
-    const axisW = Math.max(54, Math.ceil(ctx.measureText(num(est * 1.05, 2)).width) + 18);
+    const axisW = Math.max(54, Math.ceil(ctx.measureText(num(est * 1.05, tickDec(est))).width) + 18);
     const timeH = 22;
     const plotW = Math.max(20, w - axisW), plotH = h - timeH;
     this.layout = { w: plotW, axis: plotW };
@@ -497,7 +498,7 @@ export class CandleChart {
       roundRect(ctx, plotW + 1, yy - 9, axisW - 2, 18, 3);
       if (outline) { ctx.fillStyle = col.bg; ctx.fill(); ctx.strokeStyle = bg; ctx.lineWidth = 1; ctx.stroke(); ctx.fillStyle = bg; } else { ctx.fillStyle = bg; ctx.fill(); ctx.fillStyle = fg; }
       ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-      ctx.fillText(label ?? num(p, 2), plotW + 6, yy + 0.5);
+      ctx.fillText(label ?? num(p, tickDec(p)), plotW + 6, yy + 0.5);
       ctx.font = FONT;
     };
     if (!o.daily && Number.isFinite(lastP)) {
@@ -505,8 +506,8 @@ export class CandleChart {
       if (yy > 0 && yy < plotH) { ctx.strokeStyle = trend; ctx.lineWidth = hair; ctx.setLineDash([1, 3]); ctx.beginPath(); ctx.moveTo(0, snap(yy)); ctx.lineTo(plotW, snap(yy)); ctx.stroke(); ctx.setLineDash([]); }
     }
     if (Number.isFinite(o.prevClose) && !o.daily) { const yy = y(o.prevClose); if (yy > padT - 4 && yy < priceBot + 4) tag(o.prevClose, col.text, col.bg, undefined, true); }
-    if (Number.isFinite(o.indicative)) tag(o.indicative, col.gold, col.onSignal, `≈${num(o.indicative, 2)}`);
-    if (!o.daily) tag(lastP, trend, col.onSignal, Number.isFinite(realLast) ? num(realLast, 2) : undefined);
+    if (Number.isFinite(o.indicative)) tag(o.indicative, col.gold, col.onSignal, `≈${num(o.indicative, tickDec(o.indicative))}`);
+    if (!o.daily) tag(lastP, trend, col.onSignal, Number.isFinite(realLast) ? num(realLast, tickDec(realLast)) : undefined);
 
     // ---- Fadenkreuz mit Preis- und Zeitmarke
     const hp = this.hoverPt;
@@ -556,7 +557,7 @@ export class CandleChart {
       const prev = hi_ > 0 ? real[hi_ - 1].c : (Number.isFinite(o.base) ? o.base : b.o);
       const d = prev ? (b.c / prev - 1) * 100 : 0;
       const dc = b.c >= b.o ? col.up : col.down;
-      const pd = Math.max(2, dec);
+      const pd = Math.max(tickDec(b.c), dec);
       const seg = [];
       const add = (lbl, val, color) => seg.push({ lbl, val, color });
       if (line) add('Kurs', num(b.c, pd), dc);

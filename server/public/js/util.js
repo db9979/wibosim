@@ -1,5 +1,6 @@
 // Hilfsfunktionen: Escaping, Zahlen- und Zeitformate, DOM-Helfer.
 import { avatar } from './avatar.js';
+import { tickDec } from './ticksize.js';
 
 /** HTML-Escaping für alle Texte vom Server oder von Spielern */
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -23,6 +24,8 @@ export const num = (x, d = 2) => (x === null || x === undefined || !Number.isFin
 /** Ganzzahl mit Tausenderpunkt */
 export const int = (x) => num(x, 0);
 /** Euro-Betrag */
+/** Kurs mit den Nachkommastellen seines Kursrasters (ticksize.js): unter 50 € drei, sonst zwei */
+export const kurs = (x) => num(x, tickDec(x));
 export const eur = (x, d = 2) => (x === null || x === undefined || !Number.isFinite(Number(x)) ? '–' : `${num(x, d)}\u00a0€`);
 /** Kompakte Beträge (Mio./Mrd.) */
 export function compact(x) {

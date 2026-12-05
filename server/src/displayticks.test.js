@@ -22,7 +22,7 @@ const onGrid = (p) => Math.abs(roundTick(p) - p) < 1e-9;
 
 test('Zwischenstand bleibt in Geld/Brief, liegt auf dem Raster und kehrt zum echten Kurs zurück', () => {
   const d = new DisplayTicks({ rnd: rng(7) });
-  for (const [bid, ask, last] of [[30, 30.05, 30.02], [141.1, 141.4, 141.25], [4.2, 4.23, 4.21], [80, 80.01, 80.01], [12, 12.5, 13]]) {
+  for (const [bid, ask, last] of [[30, 30.05, 30.02], [141.1, 141.4, 141.25], [4.2, 4.23, 4.21], [80, 80.01, 80.01], [12, 12.5, 13], [4.201, 4.209, 4.204], [30.005, 30.03, 30.015], [9.995, 10.015, 10.005]]) {
     const s = { symbol: `S${bid}`, last, book: book(bid, ask) };
     let sum = 0, n = 0, moved = 0, prev = null;
     for (let i = 0; i < 4000; i++) {

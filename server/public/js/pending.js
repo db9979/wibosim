@@ -48,6 +48,6 @@ export function pendingBadge(p) {
 export function pendingRowDepot(p) {
   return `<tr class="ord-pending ${p.state === 'sending' ? '' : p.state}" aria-live="polite">
     <td>${esc(p.symbol)}</td><td class="${p.side === 'buy' ? 'up' : 'down'}">${p.side === 'buy' ? '▲ Kauf' : '▼ Verkauf'}</td><td>${esc(TYPE[p.type] ?? p.type)}</td>
-    <td class="num">${p.price ? num(p.price) : p.trigger ? `<small>Auslöser</small> ${num(p.trigger)}` : 'Market'}</td><td class="num">– / ${int(p.qty)}</td><td></td>
+    <td class="num">${p.price ? kurs(p.price) : p.trigger ? `<small>Auslöser</small> ${kurs(p.trigger)}` : 'Market'}</td><td class="num">– / ${int(p.qty)}</td><td></td>
     <td>${pendingBadge(p)}</td><td></td></tr>`;
 }

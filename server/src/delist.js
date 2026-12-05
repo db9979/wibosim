@@ -22,6 +22,7 @@
 // umschichten (NAV bleibt), Battles „3 Aktien“ bekommen einen Nachrücker (battles.js), Marke freigeben, Meldung.
 import { applyFill } from './accounts.js';
 import { fmt, r2, clamp, rnd } from './util.js';
+import { roundTick } from './orderbook.js';
 
 export const REASONS = { insolvency: 'Abwicklung nach Insolvenz', takeover: 'Übernahme (Squeeze-out)', admin: 'Entscheidung der Börse', merger: 'Fusion (Aktientausch)', squeeze: 'Squeeze-out', matured: 'Fälligkeit (Rückzahlung zum Nennwert)', called: 'Kündigung nach Übernahme des Emittenten (Rückzahlung zum Nennwert)', default: 'Zahlungsausfall des Emittenten (Rückzahlungsquote)' };
 /** Grund als Text; beim Squeeze-out durch einen Spieler mit Namen („Squeeze-out durch Anna“) */
@@ -82,7 +83,7 @@ export class Delist {
     if (!s || s.kind !== 'stock') throw new Error('Unbekannte Aktie');
     if (s.delisted) throw new Error(`${s.symbol} ist bereits von der Börse genommen`);
     if (!REASONS[reason]) throw new Error('Unbekannter Grund');
-    const px = r2(Math.max(0, Number.isFinite(price) ? price : s.last));
+    const px = roundTick(Math.max(0, Number.isFinite(price) ? price : s.last));   // aufs Kursraster (unter 50 € drei Stellen)
     const sym = s.symbol;
     g.causes?.set(`Börsenrückzug: ${s.name}`);
     const ts = g.clock.now();
