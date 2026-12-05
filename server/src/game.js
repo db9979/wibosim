@@ -1,6 +1,7 @@
 // Spielkern: hält den Zustand, verbindet die Module (Börse, Ökonomie, Politik, Aufsicht, Battles, Fortschritt,
 // Soziales), steuert den Handelstag (Vorbörse → Eröffnungsauktion → fortlaufender Handel → Schlussauktion)
 // und schreibt geänderte Daten pro Takt in EINER Transaktion in die Datenbank.
+import { LlmHub } from './llmhub.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { settings } from './settings.js';
 import { Clock, PHASE_LABELS, isTradingDate } from './calendar.js';
@@ -95,6 +96,8 @@ export class Game {
     this.clock = new Clock(() => settings.game, now ?? Date.now);
     /** Wartung (Neuaufsetzen der Börse, prehistory.js): {text, since} – solange gesetzt, nimmt der Server keine Aufträge an */
     this.maintenance = null;
+    /** Sprachmodell (llmhub.js): Warteschlange, Sicherung, Budgets. Ohne Modell liefert jede Anfrage null → Vorlage */
+    this.llm = new LlmHub(() => settings.news, () => Date.now());
     this.#load();
   }
 

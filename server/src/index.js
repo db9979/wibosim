@@ -110,15 +110,18 @@ function makeLlm() {
 function startNews() {
   feed?.stop();
   llm = makeLlm();
-  game.rivals.mind.setLlm(llm);
-  game.pop.setLlm(llm);
+  game.llm.setBackend(llm);
+  wireLlm();
   if (!settings.news.enabled || !settings.news.feeds.length) return;
-  feed = new NewsFeed({ feeds: settings.news.feeds, intervalMs: settings.news.intervalMin * 60_000, onNews: (n) => game.addNews(n), llm });
+  feed = new NewsFeed({ feeds: settings.news.feeds, intervalMs: settings.news.intervalMin * 60_000, onNews: (n) => game.addNews(n), llm: llm ? game.llm : null });
   feed.start();
 }
+/** Rivalen und Bevölkerung fragen über die zentrale Sicherung (llmhub.js) an */
+function wireLlm() { const h = llm ? game.llm : null; game.rivals.mind.setLlm(h); game.pop.setLlm(h); }
 const newsAnalysisStatus = () => ({
   mode: llm ? 'llm' : 'regeln', model: llm ? settings.news.llmModel : null,
   llm: llm ? { ...llm.stats } : null,
+  hub: game.llm.status(),
 });
 startNews();
 // ------------------------------------------------------------ Energiedaten (Strom & Gas, energydata.js → energy.js)
@@ -131,7 +134,7 @@ if (process.env.NODE_ENV === 'test' && !process.env.SMARD_BASE) energyFeed.loadC
 else energyFeed.start();
 
 // Börse neu aufsetzen (mit Vorgeschichte): Simulation im Worker, danach Spielstand neu laden
-const prehistory = new Prehistory(game, { onReload: () => { game.rivals.mind.setLlm(llm); game.pop.setLlm(llm); } });
+const prehistory = new Prehistory(game, { onReload: () => { wireLlm(); } });
 const updateCheck = new UpdateCheck(process.env.WIBOSIM_REPO || 'db9979/wibosim');
 if (process.env.NODE_ENV !== 'test' && process.env.UPDATE_CHECK !== 'off') updateCheck.start();
 console.log(`[version] WiBoSim ${versionLabel()}`);
@@ -608,6 +611,8 @@ app.post('/api/admin/newstest', admin, wrap(async (req) => {
   return { rules: analyzeNews(title, desc), llm: model, llmMs: a ? Date.now() - t0 : null, llmError: a && !model ? a.stats.lastError : null, status: newsAnalysisStatus() };
 }));
 // Modelle des Sprachmodell-Servers zur Auswahl im Admin-Menü; Endpunkt/Schlüssel aus dem Formular (noch ungespeichert) oder gespeichert
+app.get('/api/admin/llm/status', admin, wrap(async () => game.llm.status()));
+app.post('/api/admin/llm/reset', admin, wrap(async (req) => { game.llm.resetBreaker(); store.audit(req.player.name, 'llmReset', {}); return game.llm.status(); }));
 app.post('/api/admin/llm/models', admin, wrap(async (req) => {
   const n = settings.news;
   const url = String(req.body?.url ?? '').trim() || n.llmUrl;
@@ -695,7 +700,7 @@ app.post('/api/admin/backups/restore', admin, wrap((req) => {
   game.reload();
   upkeep.reload();
   keys.reload(); mcp.sessions.clear();
-  game.rivals.mind.setLlm(llm); game.pop.setLlm(llm);
+  wireLlm();
   store.audit(req.player.name, 'backupRestore', { file: name, before });
   game.broadcast({ type: 'reload', reason: 'restore', text: 'Die Spielleitung hat eine Sicherung wiederhergestellt.' });
   return { ok: true, before, restored: name };

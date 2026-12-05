@@ -74,7 +74,7 @@ export class RivalMind {
     try {
       const c = this.r.character(p);
       const persona = `Du bist ${p.name}, „${c.title}“. ${c.desc} Politische Haltung: Markt ${c.pos.markt}, Staat ${c.pos.staat}, Öko ${c.pos.oeko} (je −1 … +1).`;
-      return await this.llm.chat([{ role: 'system', content: `${SYSTEM}\n${persona}` }, { role: 'user', content: user }], { bucket: this.stats, ...opts });
+      return await this.llm.chat([{ role: 'system', content: `${SYSTEM}\n${persona}` }, { role: 'user', content: user }], { bucket: this.stats, purpose: 'rivalen', ...opts });
     } finally { this.inflight--; }
   }
   #note(p, kind, text) {

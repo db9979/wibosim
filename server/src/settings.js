@@ -205,7 +205,11 @@ const NEWS_SCHEMA = {
   llmUrl:            [process.env.LLM_URL ?? '', { group: 'KI-Auswertung', label: 'Endpunkt (OpenAI-kompatibel, z. B. http://192.168.178.30:11434/v1)', pattern: /^$|^https?:\/\/[^\s]+$/i, url: true }],
   llmModel:          [process.env.LLM_MODEL ?? '', { group: 'KI-Auswertung', label: 'Modell (z. B. qwen2.5:7b, gpt-4o-mini)', maxLen: 120 }],
   llmKey:            [process.env.LLM_API_KEY ?? '', { group: 'KI-Auswertung', label: 'API-Schlüssel (leer bei lokalen Modellen)', secret: true }],
-  llmTimeoutSec:     [num('LLM_TIMEOUT_SEC', 25), { group: 'KI-Auswertung', label: 'Zeitlimit je Meldung', unit: 's', min: 3, max: 120 }],
+  llmTimeoutSec:     [num('LLM_TIMEOUT_SEC', 25), { group: 'KI-Auswertung', label: 'Zeitlimit je Anfrage', unit: 's', min: 3, max: 180 }],
+  llmMaxParallel:    [num('LLM_MAX_PARALLEL', 1), { group: 'KI-Auswertung', label: 'Gleichzeitige Anfragen ans Modell', min: 1, max: 8 }],
+  llmQueueMax:       [num('LLM_QUEUE_MAX', 40), { group: 'KI-Auswertung', label: 'Warteschlange höchstens', unit: 'Anfragen', min: 1, max: 500 }],
+  llmBreakerFails:   [num('LLM_BREAKER_FAILS', 3), { group: 'KI-Auswertung', label: 'Sicherung löst aus nach Fehlschlägen in Folge', min: 1, max: 20 }],
+  llmBreakerSec:     [num('LLM_BREAKER_SEC', 60), { group: 'KI-Auswertung', label: 'Erste Sperrzeit nach Auslösen (verdoppelt sich bis 30 min)', unit: 's', min: 5, max: 1800 }],
 };
 
 // Echte Energiedaten (energydata.js, energy.js): Strom und Gas in Deutschland setzen langsam die Richtung für Energie-,

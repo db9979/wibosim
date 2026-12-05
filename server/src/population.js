@@ -257,7 +257,7 @@ ${groups}
 2. Begründe in einem Satz (höchstens 160 Zeichen).
 3. Schreib zwei kurze, glaubwürdige Bürgerstimmen (je höchstens 120 Zeichen) der am stärksten betroffenen Gruppen, ohne echte Personen.
 JSON: {"groups": {"arbeit": 0, "rente": 0, "unter": 0, "jung": 0, "land": 0}, "reason": "…", "voices": [{"group": "arbeit", "who": "Pflegekraft aus Nordhafen", "text": "…"}]}` },
-    ], { bucket: this.stats, temperature: 0.6, maxTokens: 400 });
+    ], { bucket: this.stats, purpose: 'bevoelkerung', temperature: 0.6, maxTokens: 400 });
     const imp = validateImpact(out);
     const voices = validateVoices(out);
     if (!imp && !voices.length) return;
