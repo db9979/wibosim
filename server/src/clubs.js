@@ -251,8 +251,10 @@ export class Clubs {
     u = Math.min(u, have);
     const nav = this.nav(acc);
     const last = Math.abs((acc.totalUnits ?? 0) - u) < 1e-6 && !Object.keys(acc.positions).length;
-    const value = last ? r2(acc.cash) : r2(u * nav);
+    let value = last ? r2(acc.cash) : r2(u * nav);
     const free = this.freeCash(acc);
+    // Rundung: der Betrag ist auf Cent gerundet, die freie Liquidität nicht – unter einem Cent Unterschied nicht ablehnen
+    if (value > free && value - free < 0.01) value = Math.floor(free * 100) / 100;
     if (value > free + 0.005) {
       throw new Error(`Nicht genug freie Liquidität im Fonds (frei ${fmt(free)} €, benötigt ${fmt(value)} €). Bitte den Fondsmanager, zuerst Positionen zu verkaufen.`);
     }

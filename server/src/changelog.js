@@ -2,6 +2,15 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.66.0', date: '2026-12-05', title: 'Staatshaushalt', items: [
+    { type: 'neu', text: 'Politik → Haushalt & Lobby zeigt jetzt den ganzen Staatshaushalt: Einnahmen nach Steuerart und Ausgaben nach Bereich, in Mrd. € und % des BIP, mit Vergleich zum Vorjahr. Die Summe ergibt immer genau das Defizit.' },
+    { type: 'neu', text: 'Spielersteuer im Haushalt: Die Abgeltungsteuer, die alle Spieler zusammen tatsächlich gezahlt haben, steht als eigener Posten – ehrlich in der Größenordnung.' },
+    { type: 'neu', text: 'Jede Gesetzesvorlage zeigt, was sie pro Jahr kostet oder bringt und welchen Bereich sie betrifft – bei der Abstimmung, im Verfahren, bei Bausteinen und beschlossenen Gesetzen.' },
+    { type: 'neu', text: 'Jährlicher Haushaltsabschluss in der Börsenzeitung und als Meldung, dazu Hinweise, wenn Zinslast oder Defizit stark springen.' },
+    { type: 'neu', text: 'Für KI-Agenten: neues Lesewerkzeug get_budget.' },
+    { type: 'besser', text: 'Schulden, Defizit, Rating und Anleihezinsen werden genau wie bisher berechnet – neu ist nur die Aufschlüsselung.' },
+    { type: 'fix', text: 'Clan-Fonds: Anteile zurückgeben wurde in seltenen Fällen wegen eines Rundungsunterschieds unter einem Cent abgelehnt.' },
+  ] },
   { version: '0.65.3', date: '2026-12-05', title: 'Rücksicherung geübt', items: [
     { type: 'fix', text: 'Sicherungen: Wer eine Wiederherstellung in derselben Minute rückgängig machen wollte, bekam den falschen Stand – die automatische Sicherung „vor dem Wiederherstellen“ überschrieb die Datei, die zurückgespielt werden sollte. Gleichnamige Sicherungen bekommen jetzt einen Zusatz.' },
     { type: 'besser', text: 'Rücksicherung komplett geübt (Admin-Menü, Rückgängig, Totalverlust mit Kopie außer Haus, defekte Datenbank) und in der Betriebsanleitung festgehalten.' },
