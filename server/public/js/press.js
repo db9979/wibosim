@@ -8,6 +8,7 @@ import { esc, int, num, pct, dirCls, arrow, when } from './util.js';
 import { logo } from './logos.js';
 import { icon } from './icons.js';
 import { dayLbl } from './days.js';
+import { lettersSectionHtml } from './exp.js';
 
 const KI_TITLE = 'Von einem Sprachmodell formuliert – alle Fakten und Zahlen stammen aus dem Spiel';
 /** Fließtext: escapen, „WIBO-10“ nicht am Bindestrich umbrechen */
@@ -104,6 +105,7 @@ export function paperHtml() {
         ${x.macro ? `<dl class="pr-macro"><div><dt>Leitzins</dt><dd class="num">${num(x.macro.rate)} %</dd></div><div><dt>Inflation</dt><dd class="num">${num(x.macro.inflation, 1)} %</dd></div><div><dt>Wachstum</dt><dd class="num">${num(x.macro.gdp, 1)} %</dd></div><div><dt>Arbeitslose</dt><dd class="num">${num(x.macro.unemployment, 1)} %</dd></div></dl>` : ''}
       </div>
     </div>
+    ${lettersSectionHtml(x)}
     <aside class="pr-comment" aria-label="Kommentar"><p class="pr-kicker">Kommentar der Redaktion</p><h3 class="pr-h">${esc(x.comment.title)}</h3><p class="pr-txt">${txt(x.comment.text)} ${kiTag(x.comment.by)}</p></aside>
     <footer class="pr-foot small muted">Alle Zahlen stammen aus dem Spiel und gelten nur in Wiborien – keine Anlageberatung.${x.by === 'ki' ? ' Mit „KI“ markierte Texte hat ein Sprachmodell aus diesen Daten formuliert.' : ''} Erschienen ${esc(when(x.ts))}.</footer>
     ${archive ? `<nav class="pr-archive" aria-label="Archiv der Börsenzeitung"><h3 class="pr-sub">Archiv</h3><ul>${archive}</ul></nav>` : ''}

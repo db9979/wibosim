@@ -48,6 +48,10 @@ export const ACHIEVEMENTS = {
   evt_special_all:  { icon: 'crown',  title: 'Allrounder',       desc: 'Gewinne alle drei Arten von Sonderturnieren' },
   evt_final_podium: { icon: 'flag',   title: 'Endspurt',         desc: 'Platz 1 bis 3 in der Wertung der Saisonfinale-Woche' },
   evt_final_win:    { icon: 'medal-1', title: 'Finalsieger',     desc: 'Gewinne die Wertung der Saisonfinale-Woche' },
+  // ---- Saisonziele (seasongoals.js)
+  goal_first:       { icon: 'flag',   title: 'Zielstrebig',      desc: 'Erreiche ein selbst gewähltes Saisonziel' },
+  goal_double:      { icon: 'target', title: 'Doppelt hält besser', desc: 'Erreiche zwei Saisonziele in derselben Saison' },
+  goal_five:        { icon: 'crown',  title: 'Planerfüller',     desc: 'Erreiche insgesamt fünf Saisonziele' },
 };
 
 /** Handelstage vor einer Insolvenz, in denen ein Ausstieg als „rechtzeitig“ gilt */

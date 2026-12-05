@@ -32,6 +32,9 @@ const BTN = {
 const MORE_VIEWS = ['termine', 'parlament', 'battles', 'clans', 'fortschritt', 'community', 'news', 'hilfe'];
 
 let go = () => {};
+/** Weitere Dialog-Ziele (target.act) aus anderen Modulen, z. B. Saisonziele (exp.js) */
+const ACTS = new Map();
+export function registerTodoAct(name, fn) { ACTS.set(name, fn); }
 
 const items = () => (loggedIn() ? S.todo?.items ?? [] : []);
 const counted = () => items().filter((i) => COUNTED.has(i.group));
@@ -191,6 +194,7 @@ function openTarget(it) {
   if (t.act === 'tutorial') { changed('tutorial'); return; }
   if (t.act === 'paper') { go('news'); showPaper(); return; }
   if (t.act === 'coach') { openCoachChat('coach'); return; }
+  if (t.act && ACTS.has(t.act)) { ACTS.get(t.act)(t); return; }
   if (t.symbol) {
     selectSymbol(t.symbol, { go: true });
     if (t.stab) setTimeout(() => document.querySelector(`#sTabs [data-stab="${CSS.escape(t.stab)}"]`)?.click(), 0);

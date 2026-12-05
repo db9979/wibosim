@@ -14,6 +14,7 @@ import { paint, lineChart } from './charts.js';
 import { achMedal, burstFrom, celebrate } from './celebrate.js';
 import { dayLbl, dayHover } from './days.js';
 import { storyLines } from './sharetext.js';
+import { goalsReviewHtml } from './exp.js';
 
 let modal = null;   // { el, close, data }
 
@@ -125,6 +126,7 @@ function render() {
       <div class="sv-top-main">${logo(t.symbol, { size: 48, name: t.name })}<div><b>${esc(t.name)}</b><small class="muted">${int(t.fills)} Ausführung${t.fills === 1 ? '' : 'en'} · Umsatz ${eur(t.turnover, 0)}</small>
         <div class="sv-share" role="img" aria-label="${int(Math.round(t.share * 100))} Prozent deines Umsatzes"><i style="width:${Math.max(2, Math.round(t.share * 100))}%"></i></div><small class="muted">${int(Math.round(t.share * 100))} % deines Umsatzes</small></div></div></section>` : ''}
     <section class="sv-kpis">${k.map(([a, b, c]) => `<div><small>${a}</small><b>${b}</b>${c ? `<small class="muted">${c}</small>` : ''}</div>`).join('')}</section>
+    ${goalsReviewHtml(r.goals)}
     <section class="sv-ach"><p class="sv-lbl">${icon('medal', { size: 16 })} Erfolge in dieser Saison</p>
       ${r.achievements.length ? `<ul>${r.achievements.map((a) => `<li title="${esc(a.desc)}">${achMedal(a, 'sv-medal')}<span>${esc(a.title)}</span></li>`).join('')}</ul>` : '<p class="muted small">Keine neuen Erfolge in dieser Saison.</p>'}</section>
     <footer class="sv-foot">

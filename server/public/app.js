@@ -27,6 +27,7 @@ import { initTheme, setTheme } from './js/theme.js';
 import { initVersion, mountVersion } from './js/version.js';
 import { supportTile } from './js/support.js';
 import { initToday, showToday, paintCounts } from './js/today.js';
+import { initExp } from './js/exp.js';
 import { initBug } from './js/bug.js';
 import { initHuman, announceClient } from './js/human.js';
 import { initHelp, showHandbook, hintsForView, firstTime } from './js/help.js';
@@ -517,6 +518,7 @@ async function main() {
   const NAV_ART = { heute: 'check', markt: 'chart', depot: 'briefcase', termine: 'calendar', parlament: 'parliament', battles: 'swords', clans: 'clan', fortschritt: 'trophy', community: 'users', news: 'news', hilfe: 'book' };
   for (const b of $$('#mainnav [data-view]')) if (NAV_ART[b.dataset.view] && !b.querySelector('.nav-art')) b.insertAdjacentHTML('afterbegin', art(NAV_ART[b.dataset.view], { cls: 'nav-art' }));
   initToday(go);
+  initExp(go);   // Rückkehr-Zusammenfassung, Leserbriefe, Saisonziele
   initBug();
   initHuman();
   initHelp(go);

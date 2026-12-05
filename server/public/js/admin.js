@@ -12,6 +12,7 @@ import { dayLbl, setDayDates } from './days.js';
 import { glossSvg, MARK_SYMBOLS, POOL_SECTORS } from './logos.js';
 import { initOps, opsHtml, loadOps, opsClick, opsSubmit, opsInput } from './adminops.js';
 import { initEvtAdmin, evtAdminCard, loadEvtAdmin } from './adminevt.js';
+import { initLettersAdmin, lettersAdminCard, loadLettersAdmin } from './adminexp.js';
 import { sysWarnHtml, sysBackupHtml, loadSysBackup, sysBackupAction } from './sysbackup.js';
 
 let sec = 'overview';
@@ -1125,7 +1126,8 @@ function dmReportsHtml() {
 
 function moderationHtml() {
   if (!dmReports) setTimeout(loadDmReports, 0);
-  return `<div class="card"><h2 class="card-h">Gemeldete Nachrichten <button type="button" class="btn ghost small" data-a="dmrReload">Neu laden</button></h2><div class="body" id="dmReports">${dmReportsHtml()}</div></div>
+  setTimeout(loadLettersAdmin, 0);
+  return `${lettersAdminCard}<div class="card"><h2 class="card-h">Gemeldete Nachrichten <button type="button" class="btn ghost small" data-a="dmrReload">Neu laden</button></h2><div class="body" id="dmReports">${dmReportsHtml()}</div></div>
   <div class="card"><h2 class="card-h">Neueste Kommentare</h2><div class="body flush scroll-x">
     ${ov.comments.length ? `<table><thead><tr><th>Zeit</th><th>Spieler</th><th>Thema</th><th>Text</th><th><span class="sr">Aktion</span></th></tr></thead><tbody>
       ${ov.comments.map((c) => `<tr><td>${when(c.ts)}</td><td>${esc(c.name)}</td><td>${esc(c.target)}</td><td>${esc(c.text)}</td><td><button type="button" class="btn sell small" data-a="deleteComment" data-id="${esc(c.id)}" data-name="${esc(c.name)}">Löschen</button></td></tr>`).join('')}</tbody></table>` : '<p class="muted pad">Keine Kommentare.</p>'}
@@ -1395,6 +1397,7 @@ initTheme();
 initVersion();
 initOps(() => sec === 'ki');
 initEvtAdmin();
+initLettersAdmin();
 // Abmelden direkt aus dem Admin-Bereich: Sitzung beenden, zurück zur Startseite
 $('#aLogout')?.addEventListener('click', async () => {
   try { await api('/api/logout', { method: 'POST', feedback: false }); } catch { /* egal */ }

@@ -241,6 +241,7 @@ export class SeasonReview {
       best: fig.best, worst: fig.worst, top: fig.top, orders, fills: fig.fills, closed: fig.closed, winRate: r2(fig.winRate),
       fees: fig.fees, taxes, dividends: fig.dividends, divCount: fig.divCount, turnover: fig.turnover, maxDrawdown: r2(k.maxDrawdown), days,
       achievements: ach, titles: pickTitles(k),
+      goals: g.exp?.goals?.reviewPart?.(p, n) ?? null,   // Saisonziele (seasongoals.js)
     };
   }
 

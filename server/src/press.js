@@ -251,6 +251,7 @@ export class Press {
     const old = this.issues.findIndex((x) => x.day === issue.day && x.season === issue.season);
     if (old >= 0) { issue.nr = this.issues[old].nr; this.issues.splice(old, 1); } else issue.nr = ++this.nr;
     this.issues.unshift(issue);
+    try { g.exp?.letters?.printed?.(issue); } catch (e) { console.warn('[presse]', e.message); }   // Leserbriefe als gedruckt markieren
     const keep = Math.max(1, Math.min(30, Number(this.cfg.pressPaperKeep) || 7));
     if (this.issues.length > keep) this.issues.length = keep;
     g.metaDirty = true;
@@ -349,6 +350,10 @@ export class Press {
     let popSec = null;
     try { popSec = g.pop?.pressSection?.() ?? null; } catch (e) { console.warn('[presse]', e.message); }
 
+    // ---- Leserbriefe: von der Spielleitung freigegebene Briefe (letters.js) – Spielertexte gehen nicht an das Modell
+    let letters = null;
+    try { letters = g.exp?.letters?.pressSection?.(`${g.season?.n ?? 1}-${day}`) ?? null; } catch (e) { console.warn('[presse]', e.message); }
+
     // ---- Kommentar (Meinung, regelbasiert nach Lage)
     const mood = idxChg >= 1 ? 'hoch' : idxChg <= -1 ? 'tief' : 'ruhig';
     const comment = {
@@ -371,6 +376,7 @@ export class Press {
       politics, comment, players, leaderId: plx?.leaderId ?? null,
       events: evt ? { title: evt.title, text: evt.text, by: 'vorlage' } : null,   // Sonderereignisse (specialevents.js)
       pop: popSec ? { title: popSec.title, text: popSec.text, by: popSec.by === 'ki' ? 'ki' : 'vorlage' } : null,   // Stimmung im Land (popvoice.js)
+      letters,   // Leserbriefe (letters.js): [{id, name, text}] oder null
       macro: Number.isFinite(macro.inflation) ? { rate: macro.rate ?? null, inflation: macro.inflation ?? null, gdp: macro.gdp ?? null, unemployment: macro.unemployment ?? null } : null,
     };
     // Fakten für das Modell: genau die Zahlen und Namen dieser Ausgabe

@@ -30,6 +30,7 @@ import { clubActions } from './clubs.js';
 import { Prehistory } from './prehistory.js';
 import { tournamentActions } from './tournaments.js';
 import { evtActions } from './specialevents.js';
+import { expActions, expAdminRoutes, EXP_READ } from './experience.js';
 import { ApiKeys, MAX_KEYS, SCOPES } from './apikeys.js';
 import { McpServer } from './mcp.js';
 import { EnergyFeed } from './energydata.js';
@@ -262,6 +263,7 @@ const READ_ONLY = new Set(['portfolio', 'journal', 'company', 'chart', 'curve', 
   'tournaments', 'me', 'ipoList', 'formerList', 'chronicle', 'agmList', 'predictList', 'plan', 'analyses', 'population', 'todo', 'derivs', 'derivQuote', 'dmList', 'dmThread', 'seasonReview', 'rivalInterviews', 'coach', 'coachResult', 'paper', 'evtView']);
 READ_ONLY.add('tradeJournal');   // Trade-Auswertung (tradejournal.js)
 READ_ONLY.add('popAskLast');     // letztes Ergebnis von „Frag das Volk“ (popvoice.js)
+for (const a of EXP_READ) READ_ONLY.add(a);   // Saisonziele, eigene Leserbriefe (experience.js)
 /** Während der Wartung (Neuaufsetzen der Börse) erlaubt: nur lesen, dazu An-/Abmelden und Prüfungen der Bot-Erkennung */
 const MAINT_OK = new Set(['clientEnv', 'humanCheck', 'read', 'todoHide', 'todoUnhide']);
 const maintBlocked = (name) => !!game.maintenance && !READ_ONLY.has(name) && !MAINT_OK.has(name);
@@ -393,6 +395,7 @@ const ACTIONS = {
   ...clubActions(game, need),
   ...tournamentActions(game, need),
   ...evtActions(game),   // Sonderereignisse (specialevents.js)
+  ...expActions(game, need),   // Rückkehr-Zusammenfassung, Leserbriefe, Saisonziele (experience.js)
 };
 
 // ------------------------------------------------------------ HTTP
@@ -673,6 +676,7 @@ app.post('/api/admin/feedcheck', admin, wrap(async (req) => {
 // Logo-Pool der Börsenneulinge: Übersicht (Umweisen läuft als Admin-Aktion „mark“ mit Audit-Eintrag)
 app.get('/api/admin/marks', admin, wrap(() => game.marks.view()));
 app.get('/api/admin/evt', admin, wrap(() => game.evt.adminView()));   // Sonderereignisse: Plan, Wochenend-Turnier, Finalwoche
+expAdminRoutes(app, { admin, wrap, game, audit: (who, what, d) => store.audit(who, what, d) });   // Leserbriefe (letters.js)
 app.get('/api/admin/energy', admin, wrap(() => ({ energy: game.energy.adminView(), feed: energyFeed.statusView() })));
 let energyManualAt = 0;
 app.post('/api/admin/energy/fetch', admin, wrap(async (req) => {
@@ -894,6 +898,8 @@ wss.on('connection', (ws, req) => {
     // Zuschauer abmelden, sofern kein anderer offener Tab desselben Spielers dasselbe Battle schaut
     const c = clients.get(ws);
     clients.delete(ws);
+    // letzte Verbindung des Spielers zu: Ausgangswerte für „Während du weg warst“ merken (away.js)
+    if (c?.playerId && ![...clients.values()].some((o) => o.playerId === c.playerId)) { try { game.exp.away.leave(c.playerId); } catch (e) { console.warn('[weg]', e.message); } }
     if (!c?.spectate) return;
     const pid = c.playerId ?? `anon:${c.ip}`;
     for (const o of clients.values()) if ((o.playerId ?? `anon:${o.ip}`) === pid && o.spectate === c.spectate) return;
@@ -961,7 +967,7 @@ wss.on('connection', (ws, req) => {
             battles: game.bat.mine(pl.id), quests: game.prog.quests(pl), inbox: game.social.inbox(pl), dms: game.msgs.summary(pl),
           });
         }
-        case 'logout': c.playerId = null; c.tok = null; return reply(true, {});
+        case 'logout': { const was = c.playerId; c.playerId = null; c.tok = null; if (was && ![...clients.values()].some((o) => o.playerId === was)) { try { game.exp.away.leave(was); } catch { /* egal */ } } return reply(true, {}); }
         case 'subscribe': {
           if (!game.stocks.has(m.symbol)) throw new Error('Unbekanntes Wertpapier');
           c.symbol = m.symbol;

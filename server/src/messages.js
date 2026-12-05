@@ -13,7 +13,7 @@ const NEW_CONVS_PER_DAY = 10;
 const MSGS_PER_DAY = 150;
 const MIN_GAP_MS = 2000;
 const BLOCK_MAX = 200;
-const LINK_RE = /(https?:\/\/|www\.|\b[a-z0-9-]{2,}\.(?:de|com|net|org|io|eu|info|biz|ru|cn|xyz|app|me|ly|gg|to|co)\b)/i;
+export const LINK_RE = /(https?:\/\/|www\.|\b[a-z0-9-]{2,}\.(?:de|com|net|org|io|eu|info|biz|ru|cn|xyz|app|me|ly|gg|to|co)\b)/i;
 const OPS = new Set(['read', 'unread', 'star', 'unstar', 'archive', 'unarchive', 'delete']);
 
 export const convOf = (a, b) => [a, b].sort().join('|');

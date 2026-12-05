@@ -267,6 +267,19 @@ const GAME_SCHEMA = {
   popAskLlm:         [true, { group: 'KI-Funktionen', label: '„Frag das Volk“: Sprachmodell ergänzt Einschätzung und Bürgerstimmen (nur als Hinweis)' }],
   popAskPerHour:     [num('POP_ASK_PER_HOUR', 30), { group: 'KI-Funktionen', label: '„Frag das Volk“: höchstens so viele Anfragen ans Sprachmodell', unit: 'je Std.', min: 0, max: 1000 }],
   popAskCost:        [500, { group: 'KI-Funktionen', label: '„Frag das Volk“: Kosten je Umfrage (Spielgeld aus dem Hauptdepot)', unit: '€', min: 0, max: 1_000_000 }],
+  // ---------- Team Erlebnis (away.js, letters.js, seasongoals.js)
+  expAway:            [true, { group: 'Spieler & Saison', label: '„Während du weg warst“: nach längerer Abwesenheit einmalig eine Zusammenfassung zeigen' }],
+  expAwayHours:       [12, { group: 'Spieler & Saison', label: '„Während du weg warst“: ab so langer Abwesenheit', unit: 'Std.', min: 1, max: 720 }],
+  expLetters:         [true, { group: 'Spieler & Saison', label: 'Leserbriefe an die Börsenzeitung erlauben (Auswahl durch die Spielleitung unter Moderation)' }],
+  expLetterMax:       [400, { group: 'Spieler & Saison', label: 'Leserbrief: höchstens so viele Zeichen', unit: 'Zeichen', min: 50, max: 400 }],
+  expLettersPerIssue: [3, { group: 'Spieler & Saison', label: 'Leserbriefe je Zeitungsausgabe höchstens', unit: 'Briefe', min: 1, max: 8 }],
+  expGoals:           [true, { group: 'Spieler & Saison', label: 'Saisonziele: Spieler wählen zu Saisonbeginn persönliche Ziele (Belohnung: Abzeichen und Erfahrung)' }],
+  expGoalsPickDays:   [7, { group: 'Spieler & Saison', label: 'Saisonziele: wählbar bis zu diesem Tag der Saison', unit: 'Tag', min: 1, max: 90 }],
+  expGoalsMax:        [2, { group: 'Spieler & Saison', label: 'Saisonziele: so viele Ziele je Spieler', unit: 'Ziele', min: 1, max: 3 }],
+  expGoalXp:          [150, { group: 'Spieler & Saison', label: 'Saisonziele: Erfahrungspunkte je erreichtem Ziel', unit: 'XP', min: 0, max: 5000 }],
+  expAwayLlm:         [true, { group: 'KI-Funktionen', label: '„Während du weg warst“: Einleitungssatz vom Sprachmodell formulieren lassen (sonst Vorlage)' }],
+  expLettersLlm:      [true, { group: 'KI-Funktionen', label: 'Leserbriefe: Vorauswahl für die Spielleitung vom Sprachmodell vorschlagen lassen (sonst Regeln)' }],
+  expLlmPerHour:      [20, { group: 'KI-Funktionen', label: 'Erlebnis (Rückkehr, Leserbriefe): höchstens so viele Anfragen je Zweck', unit: 'je Std.', min: 0, max: 500 }],
 };
 
 const NEWS_SCHEMA = {

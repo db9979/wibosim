@@ -633,3 +633,24 @@ stammen aus dem Spiel. Alle Aktionen nur angemeldet, über WebSocket oder `POST 
 - Server → Client: `paper {id, nr, day, headline, update?}` – neue Ausgabe bzw. Modelltexte nachgereicht.
 - Einstellungen (Bereich `game`, Gruppe „KI-Funktionen“): `pressNewsLlm`, `pressNewsPerHour`, `pressPaper`, `pressPaperLlm`,
   `pressPaperPerHour`, `pressPaperKeep`.
+
+## Erlebnis: Während du weg warst, Leserbriefe, Saisonziele
+
+- „Während du weg warst“ (`away.js`): Beim Schließen der letzten Verbindung merkt sich der Server Depotwert, Rang und gehaltene
+  Werte. Client → Server nach der Anmeldung: `away` → `{away: null | {since, at, hours, depot {before, now, diff, pct} | {seasonChanged, now},
+  rank {before, now, of}, orders {filled, buys, sells, realized, list[], stops, stopList[], expired}, dividends {n, sum},
+  corp[{id, symbol, kind, title, ts, s}], laws[{title, ts}], social {dms, inbox, invites}, papers[{id, nr, day, headline}],
+  line {text, by: ki|vorlage}, empty}}` (nur nach mindestens `expAwayHours` Abwesenheit). `awayAck` bestätigt (danach `null`).
+  Server → Client: `awayLine {line, at}` – Einleitungssatz des Sprachmodells nachgereicht.
+- Leserbriefe (`letters.js`): `letterSend` (`text`, 15–400 Zeichen, einer je Spieler und Kalendertag, keine Links/Beleidigungen)
+  → `{letter, letters}`; `letterMine` → `{letters: {enabled, max, canSend, list[{id, text, ts, status: new|ok|no|printed, refNr, printedIn}]}}`.
+  In der Zeitung: `issue.letters[{id, name, text}] | null`.
+- Admin: `GET /api/admin/letters` → `{enabled, perIssue, open[], done[], approved, llm}`; `POST /api/admin/letters/:id`
+  (`{action: ok|no|new}`); `POST /api/admin/letters/suggest` → Vorauswahl (`sugg {why, by}` je Brief, `suggestedBy: ki|vorlage`) –
+  nur ein Vorschlag, entschieden wird per `:id`.
+- Saisonziele (`seasongoals.js`): `goals` → `{goals: {enabled, season, seasonDay, pickDays, canPick, max, xp, minTrades, list[], picked[],
+  progress[{id, title, icon, desc, state: ok|open|failed, value, pct}], done}}`; `goalsPick` (`ids[]`, bis Tag `expGoalsPickDays`).
+  Ziele: `index`, `drawdown`, `sectors`, `nolever`, `hitrate`. Saisonrückblick: `review.goals {final, list[], hits}`.
+  Abzeichen `goal_first`, `goal_double`, `goal_five`; „Mein Tag“: `target.act = 'seasonGoals'`.
+- Einstellungen (Bereich `game`): `expAway`, `expAwayHours`, `expLetters`, `expLetterMax`, `expLettersPerIssue`, `expGoals`,
+  `expGoalsPickDays`, `expGoalsMax`, `expGoalXp`; KI-Funktionen: `expAwayLlm`, `expLettersLlm`, `expLlmPerHour`.
