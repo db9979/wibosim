@@ -1,0 +1,494 @@
+// Admin-Bereich „Spielsteuerung“: Ereignisse und Meldungen, Wirtschaft & Politik, Rivalen, Turniere, Logo-Pool,
+// Börse neu aufsetzen (Vorgeschichte) und die Knöpfe der Admin-Aktionen (controlAction).
+import { api } from './net.js';
+import { toast, ask, openModal } from './ui.js';
+import { esc, $, $$, int, num, eur, frac, when, chg } from './util.js';
+import { icon } from './icons.js';
+import { dayLbl } from './days.js';
+import { glossSvg, MARK_SYMBOLS, POOL_SECTORS } from './logos.js';
+import { evtAdminCard } from './adminevt.js';
+import { A, action, dl } from './adminbase.js';
+import { loadOverview } from './adminoverview.js';
+import { goSet } from './adminsettings.js';
+
+const T_STATUS = { signup: 'Anmeldung', running: 'läuft', done: 'beendet', cancelled: 'abgesagt' };
+
+export const TOPIC_NAMES = { oil: 'Ölpreis', gas: 'Gaspreis', rates: 'Zinsen', inflation: 'Inflation', usd: 'Dollar', gold: 'Gold', risk: 'Krisenrisiko', tariffs: 'Zölle', labor: 'Arbeitsmarkt', growth: 'Konjunktur', supply: 'Lieferketten' };
+
+function newsStatusHtml(st) {
+  if (!st) return '';
+  if (st.mode !== 'llm') return '<p class="small muted">Auswertung: Regelwerk (kein Sprachmodell eingerichtet).</p>';
+  const l = st.llm ?? {};
+  return `<p class="small">Auswertung: Sprachmodell <b>${esc(st.model ?? '')}</b> mit Regelwerk als Rückfall · ${int(l.ok ?? 0)} ok · ${int(l.failed ?? 0)} Fehler${l.lastMs ? ` · zuletzt ${num(l.lastMs / 1000, 1)} s` : ''}${l.lastError ? ` · <span class="down">letzter Fehler: ${esc(l.lastError)}</span>` : ''}</p>`;
+}
+function analysisBox(label, r) {
+  const topics = Object.entries(r.topics ?? {}).map(([k, v]) => `${esc(TOPIC_NAMES[k] ?? k)} ${v > 0 ? '▲' : '▼'} ${num(Math.abs(v) * 100, 0)} %`).join(', ') || '–';
+  return `<div><h4 class="h4">${esc(label)}</h4><dl class="kv small">
+    <dt>Relevant</dt><dd>${r.relevant ? 'ja' : 'nein'}</dd>
+    <dt>Stimmung</dt><dd class="${r.sentiment > 0 ? 'up' : r.sentiment < 0 ? 'down' : ''}">${num(r.sentiment, 2)}</dd>
+    <dt>Stärke</dt><dd>${num((r.strength ?? 0) * 100, 0)} %</dd>
+    <dt>Branchen</dt><dd>${esc((r.sectors ?? []).map((k) => A.ov?.sectors?.[k] ?? k).join(', ') || '–')}</dd>
+    <dt>Themen</dt><dd>${topics}</dd></dl>
+    ${(r.reasons ?? []).length ? `<ul class="small muted">${r.reasons.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>`;
+}
+
+// ================================================================ Spielsteuerung
+// Unter-Reiter (z. B. in der Spielsteuerung): alle Bereiche bleiben im DOM, nur der gewählte ist sichtbar
+const subtab = { control: localStorage.getItem('wibo.admin.sub.control') || 'events' };
+function subtabsHtml(group, tabs) {
+  return `<div class="subtabs" role="tablist" aria-label="Bereiche">${tabs.map(([id, label, ic]) => `<button type="button" role="tab" data-group="${group}" data-subtab="${id}" aria-selected="${id === subtab[group]}">${icon(ic)} ${esc(label)}</button>`).join('')}</div>`;
+}
+const panel = (group, id, html) => `<div class="subpanel" role="tabpanel" data-group-panel="${group}" data-panel="${id}" ${subtab[group] === id ? '' : 'hidden'}>${html}</div>`;
+export function setSubtab(group, id) {
+  subtab[group] = id;
+  localStorage.setItem(`wibo.admin.sub.${group}`, id);
+  for (const b of $$(`[data-group="${group}"][data-subtab]`)) b.setAttribute('aria-selected', String(b.dataset.subtab === id));
+  for (const p of $$(`[data-group-panel="${group}"]`)) p.hidden = p.dataset.panel !== id;
+}
+
+const CONTROL_TABS = [['events', 'Ereignisse & Meldungen', 'megaphone'], ['econ', 'Wirtschaft & Politik', 'scales'], ['rivals', 'Rivalen', 'swords'], ['tours', 'Turniere', 'trophy'], ['marks', 'Logos', 'image'], ['reset', 'Neu aufsetzen', 'refresh']];
+export function controlHtml() {
+  const sectors = Object.entries(A.ov.sectors ?? {});
+  if (!CONTROL_TABS.some((t) => t[0] === subtab.control)) subtab.control = 'events';
+  return `${subtabsHtml('control', CONTROL_TABS)}${panel('control', 'events', `<div class="grid2">
+    <div class="card"><h2 class="card-h">Ereignisse auslösen</h2><div class="body">
+      <div class="admin-actions"><button type="button" class="btn ghost" data-a="centralBank">Zentralbank jetzt tagen lassen</button>
+        <button type="button" class="btn ghost" data-a="nextBill">Laufende Abstimmung beenden</button>
+        <button type="button" class="btn ghost" data-a="backup">Sicherung erstellen</button></div>
+      <div class="admin-actions"><label for="earnSym">Quartalszahlen für</label><select id="earnSym">${A.ov.symbols.map((s) => `<option>${esc(s)}</option>`).join('')}</select><button type="button" class="btn ghost" data-a="earnings">zum nächsten Handelstag</button></div>
+      <h3 class="h4">Saison</h3>
+      <p class="small">Saison ${int(A.ov.season.n)} endet regulär ${when(A.ov.season.endsAt)}. Vorzeitiges Beenden setzt alle Depots zurück und erstellt Rückblicke.</p>
+      <button type="button" class="btn sell" data-a="endSeason">Saison jetzt beenden …</button>
+    </div></div>
+    <div class="card"><h2 class="card-h">Meldungen</h2><div class="body">
+      <h3 class="h4">Eilmeldung in die Spielwelt</h3>
+      <div class="field"><label for="nTitle">Schlagzeile (fiktiv, mind. 5 Zeichen)</label><input id="nTitle" maxlength="200" placeholder="z. B. Wiborien beschließt Konjunkturpaket" title="Beispiel: Regierung von Wiborien beschließt Konjunkturpaket"></div>
+      <div class="field"><label for="nSent">Stimmung: <b id="nSentV">0,5</b> (−1 negativ … +1 positiv)</label><input id="nSent" type="range" min="-1" max="1" step="0.1" value="0.5"></div>
+      <fieldset><legend>Betroffene Sektoren</legend><div class="sector-picks">${sectors.map(([k, v]) => `<label class="check"><input type="checkbox" data-sector="${esc(k)}"> ${esc(v)}</label>`).join('')}</div></fieldset>
+      <button type="button" class="btn" data-a="news">Meldung senden</button>
+      <h3 class="h4">Nachrichten-Auswertung testen</h3>
+      ${newsStatusHtml(A.ov.newsAnalysis)}
+      <div class="inline-form"><label class="sr" for="ntTitle">Schlagzeile zum Testen</label><input id="ntTitle" maxlength="300" placeholder="z. B. Ölpreis steigt kräftig" title="Beispiel: Ölpreis steigt nach Förderkürzung kräftig"><button type="button" class="btn ghost" data-a="newsTest">Auswerten</button></div>
+      <div id="ntOut" aria-live="polite"></div>
+      <h3 class="h4">Durchsage an alle Spieler</h3>
+      <div class="inline-form"><label class="sr" for="bcText">Text der Durchsage</label><input id="bcText" maxlength="300" placeholder="Text der Durchsage"><button type="button" class="btn ghost" data-a="broadcast">Senden</button></div>
+    </div></div></div>
+    `)}
+    ${panel('control', 'econ', econHtml())}
+    ${panel('control', 'rivals', rivalsHtml() || '<p class="muted">Rivalen sind nicht verfügbar.</p>')}
+    ${panel('control', 'tours', `<div class="card"><h2 class="card-h">Turniere (K.-o.-System)</h2><div class="body" id="tourAdmin"><p class="muted">Lade …</p></div></div>${evtAdminCard}`)}
+    ${panel('control', 'marks', `<div class="card"><h2 class="card-h">${icon('image')} Logo-Pool für Börsenneulinge</h2><div class="body" id="marksAdmin"><p class="muted">Lade …</p></div></div>`)}
+    ${panel('control', 'reset', `<div class="card"><h2 class="card-h">${icon('refresh')} Börse neu aufsetzen (mit Vorgeschichte)</h2><div class="body" id="phAdmin">${phHtml()}</div></div>`)}`;
+}
+
+// ================================================================ Rivalen
+const MIND_KIND = { view: 'Lagebild', comment: 'Kommentar' };
+function mindHtml(r) {
+  const m = r.mind;
+  if (!m) return '';
+  if (!m.on) return `<p class="small"><b>Sprachmodell:</b> aus – ${esc(m.reason ?? 'ausgeschaltet')}. Die Rivalen spielen nach ihren Regeln.</p>`;
+  const s = m.stats ?? {};
+  return `<h3 class="h4">Sprachmodell</h3>
+    <p class="small">Anfragen diese Stunde: <b>${int(m.used)}</b> von ${int(m.limit)} · erfolgreich ${int(s.ok)} · fehlgeschlagen ${int(s.failed)}${s.lastMs ? ` · zuletzt ${int(s.lastMs)} ms` : ''}${s.lastError ? ` · letzter Fehler: <span class="down">${esc(s.lastError)}</span>` : ''}</p>
+    ${m.log?.length ? `<details><summary class="small">Letzte Gedanken und Texte (${int(m.log.length)})</summary><ul class="plain small">${m.log.map((l) => `<li><span class="muted">${when(l.ts)} · ${esc(l.name)} · ${esc(MIND_KIND[l.kind] ?? l.kind)}:</span> ${esc(l.text)}</li>`).join('')}</ul></details>` : ''}`;
+}
+function rivalsHtml() {
+  const r = A.ov.rivals;
+  if (!r) return '';
+  return `<div class="card"><h2 class="card-h">Rivalen (computergesteuert)</h2><div class="body">
+    <p class="small">Aktiv: <b>${int(r.list.filter((x) => x.active).length)}</b> · gewünscht: ${int(r.desired)} · Menschen (letzte 7 Tage): ${int(r.humans)}.
+      Anzahl, Auffüllen, Ligen und Verhalten stellst du unter <button type="button" class="btn ghost small" data-goto="settings" data-gocat="rivals">Einstellungen → Rivalen</button> ein.</p>
+    ${r.list.length ? `<div class="scroll-x"><table><thead><tr><th>Rivale</th><th>Charakter</th><th>Status</th><th class="num">Rendite</th><th class="num">Trades</th><th>Partei</th></tr></thead><tbody>
+      ${r.list.map((x) => `<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.title)}</td><td>${x.active ? (x.inBattle ? '<span class="badge-s earn">im Battle</span>' : '<span class="online">● aktiv</span>') : '<span class="muted">pausiert</span>'}</td>
+        <td class="num">${chg(x.returnPct)}</td><td class="num">${int(x.trades)}</td><td>${esc(x.party ?? '–')}</td></tr>${x.view?.note ? `<tr class="sub-row"><td colspan="6" class="small muted">${icon('chat')} ${esc(x.view.note)} <span class="muted">· Stimmung ${num(x.view.mood, 1)} · Risiko ${num(x.view.risk, 1)}${Object.keys(x.view.sectors ?? {}).length ? ` · ${esc(Object.entries(x.view.sectors).map(([k, v]) => `${A.ov.sectors?.[k] ?? k} ${v > 0 ? '+' : ''}${num(v, 1)}`).join(', '))}` : ''}${Object.keys(x.view.assets ?? {}).length ? ` · ${esc(Object.entries(x.view.assets).map(([k, v]) => `${k} ${v > 0 ? '+' : ''}${num(v, 1)}`).join(', '))}` : ''}</span></td></tr>` : ''}`).join('')}</tbody></table></div>` : '<p class="muted">Noch keine Rivalen angelegt.</p>'}
+    ${mindHtml(r)}
+    ${r.removed?.length ? `<p class="small">${int(r.removed.length)} gelöschte Rivalen werden nicht neu angelegt. <button type="button" class="btn ghost small" data-a="rivalsRestore">Wieder zulassen</button></p>` : ''}
+    <p class="muted small">Rivalen löschen, zurücksetzen oder sperren: unter „Spieler“ (Kennzeichen „KI“).</p>
+  </div></div>`;
+}
+
+/** Laufende und letzte Abspaltungen/Fusionen (Übersicht) */
+function corpActionsAdmin(ca) {
+  const sp = ca.spinoff ?? {}, mg = ca.merger ?? {};
+  const rows = [
+    ...(sp.pending ?? []).map((x) => `Abspaltung ${esc(x.parent)} → ${esc(x.name)} (${esc(x.symbol)}), ${int(x.ratio)} : 1, Stichtag ${dl(x.recordDay)}`),
+    ...(mg.deals ?? []).map((d) => `Fusion ${esc(d.buyer)} ← ${esc(d.target)}, ${num(d.ratio, 3)} je Aktie, ${d.stage === 'vote' ? `HV ${dl(d.voteDay)}` : 'HV zugestimmt'}, Vollzug ${dl(d.endDay)} (Chance ${Math.round(d.p * 100)} %)`),
+  ];
+  const past = [...(sp.history ?? []).slice(0, 3).map((h) => `${esc(h.parent)} → ${esc(h.symbol)} (${dl(h.day)}${h.status === 'done' ? '' : ', abgebrochen'})`), ...(mg.history ?? []).slice(0, 3).map((h) => `${esc(h.target)} → ${esc(h.buyer)} (${dl(h.day)}, ${h.status === 'done' ? 'vollzogen' : 'gescheitert'})`)];
+  return `${rows.length ? `<ul class="plain small">${rows.map((r) => `<li>${r}</li>`).join('')}</ul>` : '<p class="muted small">Keine Abspaltung oder Fusion angekündigt.</p>'}${past.length ? `<p class="muted small">Zuletzt: ${past.join(' · ')}</p>` : ''}`;
+}
+
+// ================================================================ Wirtschaft & Politik
+function econHtml() {
+  const scs = Object.entries(A.ov.scenarios ?? {});
+  const stocks = A.ov.stockSymbols ?? A.ov.symbols ?? [];
+  const opts = (list, sel) => list.map((s) => `<option ${s === sel ? 'selected' : ''}>${esc(s)}</option>`).join('');
+  const gv = A.ov.government;
+  const b = gv?.budget ?? {};
+  const short = (id) => gv?.parties?.find((p) => p.id === id)?.short ?? id;
+  const offers = A.ov.corporate?.offers ?? [];
+  const trials = A.ov.corporate?.trials ?? [];
+  return `<div class="grid2">
+    <div class="card"><h2 class="card-h">Wirtschaft &amp; Politik</h2><div class="body">
+      <h3 class="h4">Szenario</h3>
+      <p class="small">Aktuell: <b>${esc(A.ov.scenario?.title ?? '–')}</b>${A.ov.scenario?.desc ? ` <span class="muted">– ${esc(A.ov.scenario.desc)}</span>` : ''}</p>
+      <div class="admin-actions"><label for="scSel">Szenario</label><select id="scSel">${scs.map(([k, v]) => `<option value="${esc(k)}" ${k === A.ov.scenario?.id ? 'selected' : ''}>${esc(v.title)}</option>`).join('')}</select>
+        <button type="button" class="btn ghost" data-a="scenario">Sofort anwenden …</button></div>
+      <p class="muted small" id="scDesc">${esc(A.ov.scenarios?.[A.ov.scenario?.id]?.desc ?? scs[0]?.[1]?.desc ?? '')}</p>
+      <h3 class="h4">Unternehmensereignisse</h3>
+      <div class="admin-actions"><label for="toTarget">Übernahme: Ziel</label><select id="toTarget">${opts(stocks)}</select>
+        <label for="toBidder">Bieter</label><select id="toBidder"><option value="">automatisch</option>${opts(stocks)}</select>
+        <button type="button" class="btn ghost" data-a="takeover">Angebot auslösen</button></div>
+      <div class="admin-actions"><label for="mgTarget">Fusion (Aktientausch): Ziel</label><select id="mgTarget"><option value="">automatisch</option>${opts(stocks)}</select>
+        <label for="mgBuyer">Käufer</label><select id="mgBuyer"><option value="">automatisch</option>${opts(stocks)}</select>
+        <button type="button" class="btn ghost" data-a="merger">Fusion ankündigen</button></div>
+      <div class="admin-actions"><label for="spSym">Abspaltung: Konzern</label><select id="spSym"><option value="">automatisch</option>${opts(stocks)}</select>
+        <label for="spName">Name der Tochter</label><input id="spName" maxlength="40" placeholder="automatisch">
+        <label for="spRatio">Verhältnis</label><select id="spRatio"><option value="">automatisch</option>${[1, 2, 3, 4, 5, 8, 10, 20].map((n) => `<option value="${n}">${n} : 1</option>`).join('')}</select>
+        <button type="button" class="btn ghost" data-a="spinoff">Abspaltung ankündigen</button></div>
+      ${A.ov.corpActions ? corpActionsAdmin(A.ov.corpActions) : ''}
+      <div class="admin-actions"><label for="corpSym">Aktie</label><select id="corpSym">${opts(stocks)}</select>
+        <button type="button" class="btn ghost" data-a="capitalIncrease">Kapitalerhöhung</button>
+        <button type="button" class="btn ghost" data-a="buyback">Aktienrückkauf</button>
+        <button type="button" class="btn ghost" data-a="trial">Studie ankündigen</button>
+        <button type="button" class="btn ghost" data-a="agm">Hauptversammlung einberufen</button>
+        <button type="button" class="btn sell" data-a="delist">Von der Börse nehmen …</button></div>
+      <div class="admin-actions"><label for="splitRatio">Aktiensplit</label><select id="splitRatio"><option value="auto">automatisch (nach Kurs)</option>${['2:1', '3:1', '4:1', '5:1', '10:1', '1:5', '1:10', '1:20'].map((r) => `<option value="${r}">${r}${r.startsWith('1:') ? ' (Zusammenlegung)' : ''}</option>`).join('')}</select>
+        <label for="splitMode">Zeitpunkt</label><select id="splitMode"><option value="now">sofort (sonst zum nächsten Handelsbeginn)</option><option value="announce">ankündigen (Vorlauf laut Einstellungen)</option></select>
+        <button type="button" class="btn ghost" data-a="split">Split jetzt …</button></div>
+      ${A.ov.splits?.pending?.length ? `<p class="muted small">Angekündigte Splits: ${A.ov.splits.pending.map((x) => `${esc(x.symbol)} ${int(x.num)}:${int(x.den)} (${dl(x.day)})`).join(' · ')}</p>` : ''}
+      ${A.ov.delisted?.length ? `<p class="muted small">Zuletzt eingestellt: ${A.ov.delisted.slice(0, 5).map((d) => `${esc(d.symbol)} (${dl(d.day)}, ${esc({ insolvency: 'Insolvenz', takeover: 'Squeeze-out', squeeze: 'Squeeze-out (Spieler)', admin: 'Spielleitung', merger: 'Fusion' }[d.reason] ?? d.reason)}, ${eur(d.price)})`).join(' · ')}</p>` : ''}
+      <h3 class="h4">Rohstoffe</h3>
+      <div class="field"><label for="oilSize">Ölschock: <b id="oilSizeV">+0,15</b> <small>(log. Größe, + = knapper/teurer, − = mehr Förderung)</small></label><input id="oilSize" type="range" min="-0.5" max="0.5" step="0.05" value="0.15"></div>
+      <button type="button" class="btn ghost" data-a="oilShock">Ölschock auslösen</button>
+      <button type="button" class="btn ghost" data-a="gasEvent">Gasmarkt-Ereignis (Erdgas) auslösen</button>
+      <button type="button" class="btn ghost" data-a="cryptoEvent">Krypto-Ereignis (WiboCoin) auslösen</button>
+      <h3 class="h4">Börsengang</h3>
+      <div class="admin-actions"><label for="ipoSector">Branche</label><select id="ipoSector"><option value="">automatisch</option>${Object.entries(A.ov.sectors ?? {}).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join('')}</select>
+        <label for="ipoName">Name</label><input id="ipoName" maxlength="40" placeholder="automatisch">
+        <button type="button" class="btn ghost" data-a="ipo">Börsengang ankündigen</button></div>
+      ${A.ov.stories ? `<h3 class="h4">Firmengeschichte</h3>
+      <div class="admin-actions"><label for="styPick">Firma</label><select id="styPick">${A.ov.stories.list.map((x) => `<option value="${esc(x.symbol)}">${esc(x.symbol)} – ${esc(x.name)} (${x.by === 'ki' ? 'KI' : 'Vorlage'}${x.pending ? ', wird geschrieben' : ''})</option>`).join('')}</select>
+        <button type="button" class="btn ghost" data-a="storyRewrite">Geschichte neu schreiben …</button></div>
+      <p class="muted small">${int(A.ov.stories.ki)} KI-Fassungen, ${int(A.ov.stories.vorlage)} Vorlagen. Neu schreiben ersetzt die Geschichte sofort durch eine neue Vorlage; mit Sprachmodell folgt eine neue KI-Fassung.</p>` : ''}
+      <h3 class="h4">Wahl</h3>
+      <p class="small">Die Parlamentswahl findet regulär zur Saisonmitte statt${gv?.election && !gv.election.done ? ` (${when(gv.election.at)})` : ''}.</p>
+      <button type="button" class="btn sell" data-a="election">Wahl jetzt abhalten …</button>
+    </div></div>
+    <div class="card"><h2 class="card-h">Regierung &amp; Haushalt <span class="muted small">nur lesen</span></h2><div class="body">
+      ${gv ? `<dl class="kv">
+        <dt>Koalition</dt><dd>${gv.coalition ? `${gv.coalition.parties.map((id) => esc(short(id))).join('/')} (${int(gv.coalition.seats)} von ${int(gv.seatsTotal)} Sitzen)` : 'keine Mehrheit'}</dd>
+        <dt>Regierungschef/in</dt><dd>${esc(gv.coalition?.head ?? '–')}</dd>
+        <dt>Sitze</dt><dd>${gv.parties.filter((p) => p.seats).map((p) => `${esc(p.short)} ${int(p.seats)}`).join(' · ')}</dd>
+        <dt>Spielerparteien</dt><dd>${gv.parties.filter((p) => !p.npc).map((p) => `${esc(p.short)} (${int(p.members)})`).join(', ') || 'keine'}</dd>
+        <dt>Wahl</dt><dd>${gv.election?.done ? 'abgehalten' : `${when(gv.election?.at)} · ${int(gv.election?.voters)} Stimmen`}</dd>
+        <dt>Misstrauensvotum</dt><dd>${gv.noConfidence ? `läuft bis ${when(gv.noConfidence.endsAt)} (${esc((gv.noConfidence.alt ?? []).join('/'))})` : 'keins'}</dd>
+        <dt>Schulden</dt><dd>${num(b.debt, 1)} % des BIP</dd>
+        <dt>Defizit</dt><dd>${num(b.deficit, 2)} % (strukturell ${num(b.structural, 2)} %)</dd>
+        <dt>Rating</dt><dd>${esc(b.rating ?? '–')}${b.crisis ? ' <span class="badge-s short">Haushaltskrise</span>' : ''}</dd>
+        <dt>Risikoaufschlag</dt><dd>${num(b.riskPremium, 2)} Pp.</dd>
+        <dt>Lobbyspenden</dt><dd>${int(gv.lobby?.length)} Einträge</dd>
+      </dl>` : '<p class="muted">Keine Daten.</p>'}
+      <h3 class="h4">Laufende Unternehmensereignisse</h3>
+      ${offers.length || trials.length ? `<ul class="plain">${offers.map((o) => `<li>Übernahme ${esc(o.bidder)} → ${esc(o.target)}: ${eur(o.price)} (${frac(o.probability, 0)}, noch ${int(o.daysLeft)} T, ${int(o.tenderedTotal)} St. angedient)</li>`).join('')}
+        ${trials.map((t) => `<li>Studie ${esc(t.drug)} (${esc(t.symbol)}): ${dl(t.day)}, ${frac(t.p, 0)}</li>`).join('')}</ul>` : '<p class="muted small">Keine.</p>'}
+    </div></div></div>`;
+}
+
+// ================================================================ Turniere
+const durLabel = (m) => (m >= 1440 ? `${num(m / 1440, m % 1440 ? 1 : 0)} Tag(e)` : m >= 60 ? `${num(m / 60, m % 60 ? 1 : 0)} Std.` : `${m} Min.`);
+const localInput = (ts) => { const d = new Date(ts - new Date(ts).getTimezoneOffset() * 60_000); return d.toISOString().slice(0, 16); };
+
+export async function loadTours() {
+  try { A.tours = (await api('/api/action/tournaments', { method: 'POST', body: {} })).tournaments; } catch (e) { toast(e.message, 'err'); return; }
+  const el = $('#tourAdmin');
+  if (!el) return;
+  const modes = Object.entries(A.tours.modes ?? {});
+  el.innerHTML = `<div class="grid2">
+    <form id="tourForm">
+      <h3 class="h4">Neues Turnier</h3>
+      <div class="field"><label for="tName">Name</label><input id="tName" maxlength="40" required minlength="3" placeholder="z. B. Herbstpokal"></div>
+      <div class="field"><label for="tSize">Teilnehmer</label><select id="tSize">${A.tours.sizes.map((n) => `<option value="${n}" ${n === 8 ? 'selected' : ''}>${n} Spieler</option>`).join('')}</select></div>
+      <div class="field"><label for="tMode">Battle-Modus</label><select id="tMode">${modes.map(([k, m]) => `<option value="${esc(k)}" title="${esc(m.desc)}" ${k === 'arena' ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select><small class="muted block">${modes.map(([, m]) => `<b>${esc(m.name)}</b>: ${esc(m.desc)}`).join(' · ')}</small></div>
+      <div class="field"><label for="tDur">Rundendauer</label><select id="tDur">${A.tours.durations.map((d, i) => `<option value="${d}" ${i === 1 ? 'selected' : ''}>${esc(durLabel(d))}</option>`).join('')}</select></div>
+      <div class="field"><label for="tEnd">Anmeldeschluss</label><input id="tEnd" type="datetime-local" value="${localInput(Date.now() + 3_600_000)}"></div>
+      <button type="submit" class="btn">Turnier anlegen</button>
+      <p class="muted small">Wöchentliche Turniere lassen sich unter ${goSet('players', 'Einstellungen → Turniere')} automatisch anlegen.</p>
+    </form>
+    <div><h3 class="h4">Turniere</h3>${A.tours.list.length ? `<table><thead><tr><th>Turnier</th><th>Status</th><th class="num">Spieler</th><th><span class="sr">Aktionen</span></th></tr></thead><tbody>
+      ${A.tours.list.map((t) => `<tr><td><b>${esc(t.name)}</b><small class="block muted">${esc(t.modeName)} · ${esc(durLabel(t.durationMin))}${t.status === 'signup' ? ` · bis ${when(t.signupEndsAt)}` : ''}${t.winnerName ? ` · Sieger ${esc(t.winnerName)}` : ''}</small></td>
+        <td>${esc(T_STATUS[t.status] ?? t.status)}${t.status === 'running' ? ` <small class="muted">(${esc(t.rounds[t.round]?.name ?? '')})</small>` : ''}</td><td class="num">${int(t.count)} / ${int(t.size)}</td>
+        <td><div class="row-actions">${t.status === 'signup' ? `<button type="button" class="btn ghost small" data-a="tourStart" data-id="${esc(t.id)}" data-name="${esc(t.name)}">Jetzt starten</button>` : ''}${['signup', 'running'].includes(t.status) ? `<button type="button" class="btn sell small" data-a="tourCancel" data-id="${esc(t.id)}" data-name="${esc(t.name)}">Absagen</button>` : ''}</div></td></tr>`).join('')}</tbody></table>` : '<p class="muted">Noch keine Turniere.</p>'}</div></div>`;
+}
+
+// ================================================================ Logo-Pool
+let marks = null;       // Übersicht vom Server (markpool.js)
+let markN = 0;
+const MK_STATUS = { used: 'vergeben', locked: 'gesperrt', free: 'frei', fixed: 'fest' };
+/** Logo als Inline-SVG mit eigenem Verweis-Präfix (die Admin-Seite hat kein Logo-Sprite) */
+const markPic = (sym, o, size = 40, name = '') => `<svg class="mk-pic" width="${size}" height="${size}" viewBox="0 0 40 40" aria-hidden="true" focusable="false">${glossSvg(sym, name, `mk_g${++markN}_`, o)}</svg>`;
+export async function loadMarks() {
+  try { marks = await api('/api/admin/marks'); } catch (e) { toast(e.message, 'err'); return; }
+  const el = $('#marksAdmin');
+  if (el) el.innerHTML = marksHtml();
+}
+function marksHtml() {
+  const m = marks;
+  const used = m.pool.filter((x) => x.status === 'used').length, locked = m.pool.filter((x) => x.status === 'locked').length;
+  const firmRows = m.firms.map((f) => `<tr><td>${markPic(f.symbol, { mark: f.mark, sector: f.sector }, 28, f.name)}</td><td><b>${esc(f.name)}</b><small class="block muted">${esc(f.symbol)} · ${esc(f.sectorName)}${f.day ? ` · seit ${dl(f.day)}` : ''}</small></td>
+    <td>${f.mark ? `<code>${esc(f.mark)}</code>` : '<span class="badge-s">Generator</span>'}</td>
+    <td><button type="button" class="btn ghost small" data-a="markPick" data-sym="${esc(f.symbol)}">Andere Marke …</button></td></tr>`).join('');
+  const tile = (pic, label, status, sub, title = '') => `<li class="mk-tile mk-${status}"${title ? ` title="${esc(title)}"` : ''}>${pic}<span class="mk-key">${esc(label)}</span><span class="mk-st">${esc(MK_STATUS[status])}</span>${sub ? `<small>${sub}</small>` : ''}</li>`;
+  const bySec = POOL_SECTORS.map((sec) => {
+    const list = m.pool.filter((x) => x.sector === sec);
+    const info = m.sectors[sec];
+    return `<h3 class="h4">${esc(info?.name ?? sec)} <small class="muted">${int(info?.free ?? 0)} von ${int(info?.total ?? 0)} frei</small></h3><ul class="mk-grid">${list.map((x) => tile(markPic('X', { mark: x.key }), `Nr. ${x.key.split('-').pop()}`, x.status,
+      x.status === 'used' ? `an ${esc(x.name)} (${esc(x.symbol)})` : x.status === 'locked' ? `bis ${dl(x.until)}${x.lastName ? ` · zuletzt ${esc(x.lastName)}` : ''}` : x.lastName ? `zuletzt ${esc(x.lastName)}` : '')).join('')}</ul>`;
+  }).join('');
+  const fixed = MARK_SYMBOLS.map((sym) => tile(markPic(sym, {}), sym, 'fixed', '')).join('');
+  return `<p class="small">Jeder Börsenneuling bekommt eine freie Marke seiner Branche; zwei gelistete Firmen tragen nie dieselbe. Geht eine Firma von der Börse, ist ihre Marke
+      <b>${int(m.lockDays)} Handelstage</b> gesperrt (${goSet('market', 'Einstellungen → Börsengänge')}). Ist der Pool einer Branche leer, erzeugt das Spiel ein Logo aus Branchenfarbe, Branchensymbol und Anfangsbuchstabe.
+      Heute ist ${esc(dayLbl(m.day, { wd: true }))} · ${int(used)} vergeben · ${int(locked)} gesperrt · ${int(m.pool.length - used - locked)} frei.</p>
+    <h3 class="h4">Börsenneulinge</h3>
+    ${m.firms.length ? `<div class="scroll-x"><table class="mk-firms"><thead><tr><th><span class="sr">Logo</span></th><th>Firma</th><th>Marke</th><th><span class="sr">Aktionen</span></th></tr></thead><tbody>${firmRows}</tbody></table></div>` : '<p class="muted">Noch keine Börsenneulinge.</p>'}
+    <h3 class="h4">Pool nach Branche</h3>${bySec}
+    <details class="mk-fixed"><summary class="small">Feste Marken der Startfirmen und Anlageklassen (${int(MARK_SYMBOLS.length)})</summary><ul class="mk-grid">${fixed}</ul></details>`;
+}
+/** Andere freie Marke für einen Börsenneuling wählen (eigene Branche zuerst) */
+export function markPick(sym) {
+  const f = marks?.firms.find((x) => x.symbol === sym);
+  if (!f) return;
+  const free = marks.pool.filter((x) => x.status === 'free');
+  const own = free.filter((x) => x.sector === f.sector), other = free.filter((x) => x.sector !== f.sector);
+  const btn = (x) => `<button type="button" class="mk-opt" data-key="${esc(x.key)}" aria-label="Marke ${esc(x.key)} (${esc(marks.sectors[x.sector]?.name ?? x.sector)})">${markPic('X', { mark: x.key }, 44)}<small>${esc(x.key.replace(/^p-/, ''))}</small></button>`;
+  const { el, close } = openModal(`<h2>Marke für ${esc(f.name)}</h2>
+    <p class="small muted">Aktuell: ${f.mark ? esc(f.mark) : 'Generator-Logo'}. Die bisherige Marke wird sofort wieder frei.</p>
+    <h3 class="h4">${esc(f.sectorName)}</h3>${own.length ? `<div class="mk-opts">${own.map(btn).join('')}</div>` : '<p class="muted small">Keine freie Marke in dieser Branche.</p>'}
+    ${other.length ? `<details><summary class="small">Andere Branchen (${int(other.length)})</summary><div class="mk-opts">${other.map(btn).join('')}</div></details>` : ''}`, { wide: true, label: `Marke für ${f.name}` });
+  el.addEventListener('click', async (e) => {
+    const b = e.target.closest('.mk-opt');
+    if (!b) return;
+    close();
+    action('mark', { value: { symbol: sym, key: b.dataset.key } }, `${f.name} trägt jetzt ${b.dataset.key}.`);   // lädt Übersicht und Logos neu
+  });
+}
+
+// ================================================================ Börse neu aufsetzen (mit Vorgeschichte)
+let ph = null;          // Status vom Server (prehistory.js)
+let phPoll = null;
+const PH_KIND = { cb: 'bank', law: 'parliament', politics: 'ballot', election: 'ballot', scenario: 'flag', macro: 'flame', ipo: 'rocket', corporate: 'handshake', crash: 'chart-down', rally: 'chart-up', halt: 'warn' };
+const dateDe = (ts) => new Date(ts).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+const isoDe = (iso) => (iso ? iso.split('-').reverse().join('.') : '–');
+const pctS = (x, d = 1) => (x === null || x === undefined ? '–' : `${x >= 0 ? '+' : '−'}${num(Math.abs(x), d)} %`);
+
+export async function loadPrehistory() {
+  clearTimeout(phPoll);
+  try { ph = await api('/api/admin/prehistory'); } catch (e) { toast(e.message, 'err'); return; }
+  const el = $('#phAdmin');
+  if (!el) return;
+  // Eingaben beim Neuzeichnen behalten (Polling während der Simulation)
+  const typed = $('#phConfirm')?.value ?? '';
+  const mood = $('#phMood')?.value;
+  el.innerHTML = phHtml();
+  if ($('#phConfirm')) $('#phConfirm').value = typed;
+  if (mood && $('#phMood')) $('#phMood').value = mood;
+  if (ph.state === 'running' || ph.state === 'applying') phPoll = setTimeout(() => { if (A.sec === 'control' && $('#phAdmin')) loadPrehistory(); }, 1000);
+}
+
+/** Jahresverlauf als Liniendiagramm (Inline-SVG): alle Indizes auf 100 = erster Tag, WIBO-10 hervorgehoben */
+function phChart(series) {
+  const W = 720, H = 240, L = 44, R = 12, T = 12, B = 26;
+  const all = series.map((s) => ({ ...s, rel: s.points.map(([t, v]) => [t, (v / s.points[0][1]) * 100]) }));
+  const ts = all.flatMap((s) => s.rel.map((p) => p[0]));
+  const vs = all.flatMap((s) => s.rel.map((p) => p[1]));
+  if (!ts.length) return '';
+  const t0 = Math.min(...ts), t1 = Math.max(...ts);
+  let lo = Math.min(...vs, 100), hi = Math.max(...vs, 100);
+  const pad = (hi - lo) * 0.08 || 5; lo -= pad; hi += pad;
+  const x = (t) => L + ((t - t0) / Math.max(1, t1 - t0)) * (W - L - R);
+  const y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+  const step = (hi - lo) > 120 ? 40 : (hi - lo) > 60 ? 20 : (hi - lo) > 25 ? 10 : 5;
+  const grid = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) grid.push(`<line x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" class="ph-grid${v === 100 ? ' base' : ''}"/><text x="${L - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end" class="ph-ax">${v}</text>`);
+  const months = [];
+  const d = new Date(t0); d.setDate(1); d.setMonth(d.getMonth() + 1);
+  for (; d.getTime() <= t1; d.setMonth(d.getMonth() + 1)) {
+    const xx = x(d.getTime()).toFixed(1);
+    months.push(`<line x1="${xx}" x2="${xx}" y1="${T}" y2="${H - B}" class="ph-grid"/><text x="${xx}" y="${H - 8}" text-anchor="middle" class="ph-ax">${esc(d.toLocaleDateString('de-DE', { month: 'short' }))}</text>`);
+  }
+  const lines = all.map((s, i) => `<polyline class="ph-line ph-l${i}${s.id === 'WIBO10' ? ' main' : ''}" points="${s.rel.map(([t, v]) => `${x(t).toFixed(1)},${y(v).toFixed(1)}`).join(' ')}"/>`).reverse().join('');
+  const legend = all.map((s, i) => `<span class="ph-key"><i class="ph-l${i}"></i>${esc(s.name)} ${pctS((s.points[s.points.length - 1][1] / s.points[0][1] - 1) * 100)}</span>`).join('');
+  return `<figure class="ph-fig"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Simulierter Jahresverlauf der Indizes (erster Tag = 100)">${grid.join('')}${months.join('')}${lines}</svg>
+    <figcaption class="small muted">Indizes, erster Handelstag = 100: ${legend}</figcaption></figure>`;
+}
+
+function phPreviewHtml(r) {
+  const p = r.preview, st = p.stats;
+  const stocks = (list) => list.map((x) => `${esc(x.name)} <span class="${x.chg >= 0 ? 'up' : 'down'}">${pctS(x.chg)}</span>`).join(', ');
+  return `<h3 class="h4">${icon('chart-up')} Vorschau: ${esc(p.moodTitle)} · ${int(r.days)} Handelstage (${isoDe(r.startDate)} – ${isoDe(r.endDate)})</h3>
+    ${phChart(p.series)}
+    <div class="ph-stats">
+      <div class="stat"><small>WIBO-10</small><b class="num">${num(st.wiboEnd ?? 0, 0)}</b><span class="${(st.wiboChg ?? 0) >= 0 ? 'up' : 'down'}">${pctS(st.wiboChg)}</span></div>
+      <div class="stat"><small>Hoch / Tief</small><b class="num">${num(st.wiboHigh ?? 0, 0)} / ${num(st.wiboLow ?? 0, 0)}</b><span class="down">max. ${pctS(st.maxDrawdown)}</span></div>
+      <div class="stat"><small>Leitzins</small><b class="num">${num(st.rate, 2)} %</b><span>${int(st.cbMoves)} Zinsschritte</span></div>
+      <div class="stat"><small>Politik</small><b>${int(st.elections)} Wahl${st.elections === 1 ? '' : 'en'}</b><span>${int(st.laws)} Gesetze${st.coalition ? ` · ${esc(st.coalition)}` : ''}</span></div>
+      <div class="stat"><small>Unternehmen</small><b class="num">${int(st.quarters)}</b><span>Quartalsberichte · ${int(st.agms)} HV · ${int(st.ipos)} Börsengänge</span></div>
+    </div>
+    <p class="small">Abschnitte des Jahres: ${p.phases.map((x) => esc(x)).join(' → ')}</p>
+    <p class="small">Gewinner: ${stocks(st.best)}<br>Verlierer: ${stocks(st.worst)}</p>
+    <details open><summary>Wichtigste Ereignisse (${int(p.events.length)})</summary>
+      <ul class="plain ph-events">${p.events.map((e) => `<li><span class="muted num">${dateDe(e.ts)}</span> ${icon(PH_KIND[e.kind] ?? 'news')} <span>${esc(e.text)}</span></li>`).join('')}</ul></details>
+    <details><summary>Rückblick in den Nachrichten</summary><ul class="plain small">${r.retro.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></details>
+    <p class="small muted">Gerechnet in ${num(r.ms / 1000, 1)} s · Startwert ${esc(String(r.seed))}</p>`;
+}
+
+function phHtml() {
+  if (!ph) return '<p class="muted">Lade …</p>';
+  const moods = Object.entries(ph.moods ?? {});
+  const moodSel = (label) => `<div class="field"><label for="phMood">${label}</label><select id="phMood">${moods.map(([k, m]) => `<option value="${esc(k)}" ${k === ph.mood ? 'selected' : ''} title="${esc(m.desc)}">${esc(m.title)}</option>`).join('')}</select>
+      <small class="muted block">${moods.map(([, m]) => `<b>${esc(m.title)}</b>: ${esc(m.desc)}`).join(' · ')}</small></div>`;
+  const confirm = `<div class="field"><label for="phConfirm">Zur Bestätigung <b>${esc(ph.confirmText)}</b> eintippen</label><input id="phConfirm" autocomplete="off" spellcheck="false" placeholder="${esc(ph.confirmText)}"></div>`;
+  const intro = `<p class="small">Die Engine rechnet die letzten zwölf Monate im Zeitraffer durch – <b>${int(ph.plan.days)} echte Handelstage</b> vom ${isoDe(ph.plan.from)} bis ${isoDe(ph.plan.to)} mit Feiertagen, Konjunktur, Zentralbank, Quartalszahlen, Dividenden, Hauptversammlungen, Börsengängen, Gesetzen und einer Wahl. Erdgas folgt den echten Jahreszeiten, alle Meldungen sind erfunden. Danach startet das Spiel am heutigen Tag mit dieser Lage; Charts, Indizes, Bilanz- und Ratinghistorie haben ein Jahr Verlauf.</p>
+    <div class="grid2 small"><div><b>${icon('check')} Bleibt erhalten</b><ul><li>Konten, Passwörter, Sitzungen, Admin-Rechte</li><li>Freunde, Erfahrungspunkte, Level, Erfolge</li><li>Clans (Fonds werden ausgezahlt), Einladungen, Rivalen</li><li>Spielerparteien, Analysten-Ruf, Ruhmeshalle</li></ul></div>
+    <div><b>${icon('refresh')} Startet neu</b><ul><li>Depots mit Startkapital wie zum Saisonstart</li><li>Orders, Hebelprodukte, laufende Battles</li><li>Saison-Wertung: nächste Saison, ohne Rückblick und Ligawertung für die abgebrochene</li><li>Kurse, Unternehmen, Wirtschaft und Politik aus der Simulation</li></ul></div></div>`;
+  const last = ph.lastApplied ? `<p class="small muted">Zuletzt neu aufgesetzt ${when(ph.lastApplied.ts)} (Saison ${int(ph.lastApplied.season)}, Sicherung ${esc(ph.lastApplied.backup)}).</p>` : '';
+  if (ph.state === 'running' || ph.state === 'applying') {
+    const pr = ph.progress ?? { done: 0, total: 1 };
+    const pctDone = Math.round((pr.done / Math.max(1, pr.total)) * 100);
+    return `${ph.state === 'applying' ? `<p>${icon('hourglass')} <b>Übernehme den neuen Spielstand …</b></p>` : `<p>${icon('hourglass')} <b>Simuliere das Vorjahr</b> (${esc(ph.moods?.[ph.mood]?.title ?? ph.mood)}) – Tag ${int(pr.done)} von ${int(pr.total)}${pr.date ? ` · ${isoDe(pr.date)}` : ''}</p>`}
+      <div class="ph-bar" role="progressbar" aria-label="Fortschritt der Simulation" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pctDone}"><span style="width:${pctDone}%"></span></div>
+      <p class="small muted">${ph.state === 'applying' ? `${icon('lock')} Wartungsmodus: Spieler sehen einen Hinweis, Aufträge werden kurz nicht angenommen.` : `${icon('info')} Das Spiel läuft während der Rechnung normal weiter. Pausiert wird erst beim Übernehmen, für wenige Sekunden.`}</p>
+      ${ph.state === 'running' ? '<div class="admin-actions"><button type="button" class="btn ghost" data-a="phDiscard">Abbrechen</button></div>' : ''}`;
+  }
+  if (ph.state === 'ready' && ph.result) {
+    return `${phPreviewHtml(ph.result)}
+      <p class="small">${icon('warn')} <b>Übernehmen</b> legt zuerst eine Sicherung an (unter Protokoll → Sicherungen herunterladbar und wiederherstellbar), setzt alle Depots auf Startkapital und lädt bei allen Spielern die Seite neu. Bis dahin läuft das Spiel normal weiter; Aufträge aus dieser Zeit verfallen beim Übernehmen.</p>
+      ${confirm}
+      <div class="admin-actions"><button type="button" class="btn sell" data-a="phApply">${icon('check')} Übernehmen</button>
+        <button type="button" class="btn ghost" data-a="phReroll">${icon('refresh')} Neu würfeln</button>
+        <button type="button" class="btn ghost" data-a="phDiscard">Verwerfen</button></div>
+      ${moodSel('Stimmung beim Neu würfeln')}`;
+  }
+  return `${intro}
+    ${ph.state === 'error' ? `<p class="down">${icon('warn')} Die Simulation ist fehlgeschlagen: ${esc(ph.error ?? '')}</p>` : ''}
+    ${moodSel('Stimmung fürs Jahr')}
+    ${confirm}
+    <div class="admin-actions"><button type="button" class="btn" data-a="phStart">${icon('chart-up')} Vorjahr simulieren</button></div>
+    <p class="small muted">Die ersten Tage werden grob gerechnet (${int(ph.coarseTicks)} Takte im Handel), die letzten ${int(ph.fullDays)} im Minutentakt. Während Simulation und Vorschau läuft das Spiel normal weiter; danach siehst du eine Vorschau und entscheidest.</p>
+    ${last}`;
+}
+
+export async function phAction(act) {
+  const confirm = $('#phConfirm')?.value.trim() ?? '';
+  const mood = $('#phMood')?.value;
+  const post = (body) => api('/api/admin/prehistory', { method: 'POST', body });
+  try {
+    if (act === 'phDiscard') {
+      if (!await ask({ title: ph?.state === 'running' ? 'Simulation abbrechen?' : 'Vorschau verwerfen?', text: 'Das Spiel läuft unverändert weiter.', ok: 'Verwerfen' })) return;
+      ph = await post({ op: 'discard' });
+      toast('Verworfen – das Spiel läuft unverändert weiter.', 'ok');
+    } else if (act === 'phStart' || act === 'phReroll') {
+      if (confirm !== ph.confirmText) { toast(`Bitte „${ph.confirmText}“ eintippen.`, 'err'); $('#phConfirm')?.focus(); return; }
+      ph = await post({ op: 'start', confirm, mood });
+      toast(act === 'phReroll' ? 'Neu gewürfelt – die Simulation läuft.' : 'Die Simulation läuft. Das Spiel läuft so lange normal weiter.', 'info');
+    } else if (act === 'phApply') {
+      if (confirm !== ph.confirmText) { toast(`Bitte „${ph.confirmText}“ eintippen.`, 'err'); $('#phConfirm')?.focus(); return; }
+      if (!await ask({ title: 'Neues Börsenjahr übernehmen?', text: 'Alle Depots starten mit Startkapital, Kurse und Wirtschaft kommen aus der Vorschau. Vorher wird automatisch gesichert.', ok: 'Übernehmen', danger: true })) return;
+      const r = await post({ op: 'apply', confirm });
+      ph = r;
+      toast(`Übernommen – Saison ${r.applied?.season ?? ''} beginnt. Sicherung: ${r.applied?.backup ?? ''}`, 'ok', { ms: 9000 });
+      await loadOverview();
+      return;
+    }
+  } catch (e) { toast(e.message, 'err'); }
+  await loadPrehistory();
+}
+
+export async function tourAction(a, b) {
+  if (a === 'tourStart') {
+    if (await ask({ title: `„${b.dataset.name}“ jetzt starten?`, text: 'Die Anmeldung wird geschlossen, die Setzliste nach Elo erstellt und die erste Runde gestartet.', ok: 'Starten' })) action('tournament', { value: { op: 'start', id: b.dataset.id } }, 'Turnier gestartet.');
+  } else if (a === 'tourCancel') {
+    const reason = await ask({ title: `„${b.dataset.name}“ absagen?`, text: 'Laufende Turnier-Battles werden annulliert, alle Teilnehmer benachrichtigt.', input: { label: 'Begründung (optional)', value: 'Von der Spielleitung abgesagt' }, ok: 'Absagen' });
+    if (reason !== null) action('tournament', { value: { op: 'cancel', id: b.dataset.id, reason } }, 'Turnier abgesagt.');
+  }
+}
+
+export async function controlAction(a) {
+  if (a === 'centralBank') { if (await ask({ title: 'Zinsentscheid jetzt?', text: 'Die Zentralbank tagt sofort.' })) action('centralBank', {}, 'Zentralbank tagt.'); }
+  else if (a === 'nextBill') { if (await ask({ title: 'Abstimmung jetzt beenden?', text: 'Die laufende Abstimmung wird sofort ausgezählt; eine neue Vorlage startet.' })) action('nextBill', {}, 'Abstimmung beendet.'); }
+  else if (a === 'rivalsRestore') action('rivalsRestore', {}, 'Gelöschte Rivalen werden wieder angelegt.');
+  else if (a === 'backup') { const r = await action('backup', {}, 'Sicherung erstellt.'); if (r?.detail?.file) toast(r.detail.file, 'ok', { title: 'Datei' }); }
+  else if (a === 'earnings') { const s = $('#earnSym').value; action('earnings', { value: s }, `${s} veröffentlicht Zahlen zum nächsten Handelstag.`); }
+  else if (a === 'scenario') {
+    const id = $('#scSel').value;
+    const sc = A.ov.scenarios?.[id];
+    if (!sc) return;
+    if (await ask({ title: `Szenario „${sc.title}“ jetzt anwenden?`, text: `${sc.desc} Ausgangslage (Konjunktur, Stimmung, Haushalt, Sektoren) wird sofort gesetzt; das Drehbuch läuft über den Rest der Saison.`, typed: sc.title, ok: 'Anwenden', danger: true })) action('scenario', { value: id }, `Szenario „${sc.title}“ angewendet.`);
+  } else if (a === 'takeover') {
+    const target = $('#toTarget').value, bidder = $('#toBidder').value;
+    if (bidder && bidder === target) { toast('Ziel und Bieter müssen verschieden sein', 'err'); return; }
+    if (await ask({ title: 'Übernahmeangebot auslösen?', text: `${bidder || 'Ein passender Bieter'} bietet für ${target}. Alle Spieler mit ${target}-Aktien werden benachrichtigt.`, ok: 'Auslösen' })) action('takeover', { value: { target, bidder: bidder || undefined } }, `Übernahmeangebot für ${target} veröffentlicht.`);
+  } else if (a === 'merger') {
+    const target = $('#mgTarget').value, buyer = $('#mgBuyer').value;
+    if (buyer && buyer === target) { toast('Ziel und Käufer müssen verschieden sein', 'err'); return; }
+    if (await ask({ title: 'Fusion ankündigen?', text: `${buyer || 'Ein passender Käufer'} übernimmt ${target || 'ein passendes Ziel'} per Aktientausch (mit Aufschlag). Hauptversammlung und Vollzug nach den Einstellungen „Abspaltung & Fusion“; die Fusion kann scheitern. Aktionäre beider Seiten werden benachrichtigt.`, ok: 'Ankündigen' })) action('merger', { value: { target: target || undefined, buyer: buyer || undefined } }, 'Fusion angekündigt.');
+  } else if (a === 'spinoff') {
+    const symbol = $('#spSym').value, name = $('#spName').value.trim(), ratio = Number($('#spRatio').value) || undefined;
+    if (await ask({ title: 'Abspaltung ankündigen?', text: `${symbol || 'Ein großer Konzern'} spaltet eine Sparte ab${name ? ` („${name}“)` : ''}. Am Stichtag bekommen alle Aktionäre Aktien der Tochter ins Depot, der Kurs der Mutter sinkt um deren Wert.`, ok: 'Ankündigen' })) {
+      if (await action('spinoff', { value: { symbol: symbol || undefined, name: name || undefined, ratio } }, 'Abspaltung angekündigt.')) $('#spName').value = '';
+    }
+  } else if (a === 'capitalIncrease' || a === 'buyback' || a === 'trial') {
+    const sym = $('#corpSym').value;
+    const lbl = { capitalIncrease: 'Kapitalerhöhung', buyback: 'Aktienrückkauf', trial: 'Studienankündigung' }[a];
+    if (await ask({ title: `${lbl} für ${sym}?`, text: 'Die Meldung wird sofort veröffentlicht und wirkt auf den Kurs.', ok: 'Auslösen' })) action(a, { value: sym }, `${lbl} für ${sym} ausgelöst.`);
+  } else if (a === 'oilShock') {
+    const v = Number($('#oilSize').value);
+    if (!v) { toast('Bitte eine Größe ungleich 0 wählen', 'err'); return; }
+    if (await ask({ title: 'Ölschock auslösen?', text: `${v > 0 ? 'Förderkürzung – Öl wird teurer' : 'Förderausweitung – Öl wird billiger'} (Größe ${num(v, 2)}). Wirkt auf Inflation und Energie-, Auto- und Industriewerte.`, ok: 'Auslösen' })) action('oilShock', { value: v }, 'Ölschock ausgelöst.');
+  } else if (a === 'delist') {
+    const sym = $('#corpSym').value;
+    if (await ask({ title: `${sym} von der Börse nehmen?`, text: 'Alle Positionen aller Depots (auch Leerverkäufe, Battle- und Fonds-Depots) werden zum letzten Kurs abgefunden, Orders und Kursalarme gelöscht, Hebelprodukte abgerechnet und die Indizes neu zusammengesetzt. Das lässt sich nicht rückgängig machen.', typed: sym, ok: 'Von der Börse nehmen', danger: true })) action('delist', { value: { symbol: sym } }, `${sym} wurde von der Börse genommen.`);
+  } else if (a === 'split') {
+    const sym = $('#corpSym').value, ratio = $('#splitRatio').value, mode = $('#splitMode').value;
+    const what = ratio === 'auto' ? 'passendes Verhältnis nach Kurs' : `Verhältnis ${ratio}`;
+    if (await ask({ title: `Aktiensplit ${sym}?`, text: `${what}. ${mode === 'now' ? 'Bei geschlossener Börse wird sofort umgestellt, während des Handels zum nächsten Handelsbeginn.' : 'Der Split wird angekündigt und wird nach dem Vorlauf wirksam.'} Alle Depots, Orders, Kursalarme, Hebelprodukte und der Kursverlauf werden umgerechnet; der Depotwert bleibt gleich.`, ok: 'Split auslösen' })) action('split', { value: { symbol: sym, ratio, mode } }, `Aktiensplit für ${sym} ${mode === 'now' ? 'ausgelöst' : 'angekündigt'}.`);
+  } else if (a === 'agm') {
+    const sym = $('#corpSym').value;
+    if (await ask({ title: `Hauptversammlung ${sym} einberufen?`, text: 'Die Tagesordnung wird automatisch erstellt; abgestimmt wird bis zum Ende des nächsten Abend- oder Wochenendhandels.', ok: 'Einberufen' })) action('agm', { value: sym }, `Hauptversammlung ${sym} einberufen.`);
+  } else if (a === 'gasEvent') {
+    if (await ask({ title: 'Gasmarkt-Ereignis auslösen?', text: 'Ein zufälliges fiktives Ereignis (z. B. Kältewelle, Lieferstörung, neues Flüssiggas-Terminal) verschiebt Gaspreis und Speicherfüllstand.', ok: 'Auslösen' })) action('gasEvent', {}, 'Gasmarkt-Ereignis ausgelöst.');
+  } else if (a === 'cryptoEvent') {
+    if (await ask({ title: 'Krypto-Ereignis auslösen?', text: 'Ein zufälliges fiktives Ereignis (z. B. Hackerangriff, Zulassung, Verbotsdebatte) bewegt WiboCoin deutlich.', ok: 'Auslösen' })) action('cryptoEvent', {}, 'Krypto-Ereignis ausgelöst.');
+  } else if (a === 'ipo') {
+    const sector = $('#ipoSector').value, name = $('#ipoName').value.trim();
+    if (await ask({ title: 'Börsengang ankündigen?', text: `${name || 'Ein neues Unternehmen'} (${sector ? A.ov.sectors?.[sector] ?? sector : 'Branche automatisch'}) kündigt den Börsengang an. Zeichnungsfrist laut Einstellungen.`, ok: 'Ankündigen' })) {
+      if (await action('ipo', { value: { sector: sector || undefined, name: name || undefined } }, 'Börsengang angekündigt.')) $('#ipoName').value = '';
+    }
+  } else if (a === 'storyRewrite') {
+    const sym = $('#styPick')?.value;
+    if (sym && await ask({ title: `Geschichte von ${sym} neu schreiben?`, text: 'Die bisherige Firmengeschichte wird ersetzt: sofort eine neue Vorlage, mit Sprachmodell danach eine neue KI-Fassung. Die alte Fassung lässt sich nicht wiederherstellen.', ok: 'Neu schreiben' })) action('story', { value: { symbol: sym } }, `Geschichte von ${sym} wird neu geschrieben.`);
+  } else if (a === 'election') {
+    if (await ask({ title: 'Wahl jetzt abhalten?', text: 'Die Parlamentswahl wird sofort ausgezählt (Umfragen + Spielerstimmen), Sitze neu verteilt und eine Regierung gebildet. Märkte reagieren auf die Überraschung.', typed: 'WAHL', ok: 'Wahl abhalten', danger: true })) action('election', {}, 'Wahl abgehalten.');
+  } else if (a === 'endSeason') {
+    if (await ask({ title: `Saison ${A.ov.season.n} beenden?`, text: 'Alle Depots werden zurückgesetzt, Battles abgebrochen, Rückblicke und Ruhmeshalle erstellt. Das kann nicht rückgängig gemacht werden.', typed: 'SAISON BEENDEN', ok: 'Saison beenden', danger: true })) action('endSeason', {}, 'Neue Saison gestartet.');
+  } else if (a === 'news') {
+    const title = $('#nTitle').value.trim();
+    if (title.length < 5) { toast('Titel zu kurz', 'err'); return; }
+    const sectors = $$('[data-sector]').filter((c) => c.checked).map((c) => c.dataset.sector);
+    if (await action('news', { value: { title, sentiment: Number($('#nSent').value), sectors } }, 'Meldung veröffentlicht.')) $('#nTitle').value = '';
+  } else if (a === 'updateCheck') {
+    try { await api('/api/admin/updatecheck', { method: 'POST' }); await loadOverview(); toast('Update-Prüfung abgeschlossen.', 'ok'); } catch (e) { toast(e.message, 'err'); }
+  } else if (a === 'newsTest') {
+    const title = $('#ntTitle').value.trim();
+    if (!title) return;
+    $('#ntOut').innerHTML = '<p class="muted small">Werte aus …</p>';
+    try {
+      const r = await api('/api/admin/newstest', { method: 'POST', body: { title } });
+      $('#ntOut').innerHTML = `<div class="grid2">${analysisBox('Regelwerk', r.rules)}${r.llm ? analysisBox(`Sprachmodell (${num(r.llmMs / 1000, 1)} s)`, r.llm) : r.llmError ? `<div><h4 class="h4">Sprachmodell</h4><p class="down small">Fehler: ${esc(r.llmError)} – im Spiel gilt dann das Regelwerk.</p></div>` : `<div><h4 class="h4">Sprachmodell</h4><p class="muted small">Nicht eingerichtet (${goSet('news', 'Einstellungen → KI-Auswertung')}).</p></div>`}</div>`;
+    } catch (e) { $('#ntOut').innerHTML = ''; toast(e.message, 'err'); }
+  } else if (a === 'broadcast') {
+    const text = $('#bcText').value.trim();
+    if (!text) return;
+    if (await action('broadcast', { value: text }, 'Durchsage gesendet.')) $('#bcText').value = '';
+  }
+}
