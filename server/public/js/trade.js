@@ -106,7 +106,7 @@ function renderMarketList() {
     // Kopf (Logo, Name, Hinweise) und Kurszellen getrennt: ändern sich nur Kurse, ersetzt patchRows nur diese Zellen
     return { k: t.symbol, head: `<tr class="${t.symbol === S.symbol ? 'sel' : ''} ${blocked ? 'dim' : ''}" data-sym="${esc(t.symbol)}">
       <td><button type="button" class="wl-btn${fav ? ' on' : ''}" data-act="wl" data-sym="${esc(t.symbol)}" data-k="wl-${esc(t.symbol)}" aria-pressed="${fav}" aria-label="${esc(t.symbol)} ${fav ? 'von der Merkliste entfernen' : 'auf die Merkliste'}" title="${fav ? 'Gemerkt' : 'Merken'}">${icon('star')}</button><button type="button" class="sym-btn has-logo" data-act="sym" data-sym="${esc(t.symbol)}" data-k="sym-${esc(t.symbol)}">${logo(t.symbol, { size: 28, name: t.name })}<span class="sym-txt"><b>${esc(t.symbol)}</b>${rules?.symbols?.includes(t.symbol) ? ' <span class="badge-s battle" title="Im Battle handelbar">Battle</span>' : ''}<small>${esc(t.name)}</small>${extra}</span></button><div class="badges">${statusBadges(t)}</div>${ind}</td>`,
-      tail: `<td class="num ${flash}">${num(t.last)}</td><td class="num">${chg(t.change)}</td>` };
+      tail: `<td class="num ${flash}${pxLen(t.last)}">${num(t.last)}</td><td class="num">${chg(t.change)}</td>` };
   };
   const one = (k, html) => ({ k, head: html, tail: '' });
   renderIdxStrip();
@@ -387,6 +387,9 @@ function chartLabel(t, ch, hi, lo, what = '') {
       : `Kursverlauf ${name} ${what}: ${ch > 0 ? 'plus' : ch < 0 ? 'minus' : ''} ${num(Math.abs(ch), 1)} Prozent, Hoch ${num(hi)}, Tief ${num(lo)}, zuletzt ${num(t.last)} Euro`.replace(/\s+/g, ' ');
   if (c.getAttribute('aria-label') !== txt) c.setAttribute('aria-label', txt);
 }
+
+// Kursspalte der Marktliste ist schmal (feste Tabellenbreiten): lange Kurse kleiner setzen, sehr lange umbrechen statt überlappen
+const pxLen = (x) => { const n = num(x).length; return n > 9 ? ' ui-px-xl' : n > 8 ? ' ui-px-l' : ''; };
 
 function statsHtml(ch, hi, lo, what) {
   if (!Number.isFinite(ch)) return '';

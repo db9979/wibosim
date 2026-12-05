@@ -3901,3 +3901,23 @@ ul.events .ev-x { min-width: 0; }
 .ui-causes-w { position: relative; }
 .ui-causes-w > .causes > summary { padding-right: 34px; }
 .ui-causes-q { position: absolute; top: 8px; right: 6px; }
+
+/* ---------- Feinschliff (ui…): Text bleibt in seinem Kasten (Überlauf-Prüfung scripts/overflow-audit.mjs) */
+/* Kennzahlenleiste des Wertpapiers: lange Werte (Hoch / Tief) umbrechen statt in die Nachbarspalte zu laufen */
+.kv-row dd { min-width: 0; overflow-wrap: anywhere; }
+.kv-row dd.num { white-space: normal; }
+/* Marktliste: lange Kurse kleiner, sehr lange umbrechen */
+.mlist td.num.ui-px-l { font-size: 11px; letter-spacing: -.3px; }
+.mlist td.num.ui-px-xl { font-size: 11px; letter-spacing: -.2px; white-space: normal; overflow-wrap: anywhere; line-height: 1.15; }
+/* Aktionärsstruktur: Wertspalte wächst mit dem Inhalt (z. B. „0,000057 %“) */
+.flow-row { grid-template-columns: 130px minmax(0, 1fr) minmax(48px, max-content); }
+.flow-row > .num { white-space: nowrap; }
+@media (max-width: 760px) { .flow-row { grid-template-columns: 100px minmax(0, 1fr) minmax(44px, max-content); } }
+/* Ausblick je Branche: lange Namen umbrechen */
+.ol-name { min-width: 0; overflow-wrap: anywhere; }
+/* Kartenüberschriften: Titel darf schrumpfen und umbrechen, statt unter den Hilfeknopf zu laufen */
+.card-h > .ch-t, .card-h > .ch-t:first-child { flex: 0 1 auto; min-width: 0; white-space: normal; }
+/* Schilder (.chip): nie breiter als ihr Platz, lange Namen umbrechen */
+.chip { max-width: 100%; overflow-wrap: anywhere; }
+.chip:not(.num) { white-space: normal; }
+.en-card .chips .chip { white-space: normal; }
