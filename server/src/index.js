@@ -1,5 +1,6 @@
 // HTTP/WebSocket-Gateway: REST-API, WebSocket mit Validierung, Ratenbegrenzung, Heartbeat und Backpressure,
 // Spieltakt, Nachrichtenabruf, Gesundheitsprüfung und Prometheus-Metriken.
+import './testinst.js';   // Test-Instanz (Team Betrieb 2): Live-Sicherung kopieren, bevor Einstellungen und Datenbank geladen werden
 import path from 'node:path';
 import http from 'node:http';
 import { getHeapStatistics } from 'node:v8';
@@ -47,7 +48,11 @@ import { installData } from './dataroutes.js';
 import { MarketFeed, BookFeed } from './netdelta.js';
 import { staticZip } from './staticzip.js';
 import { MK_PROTO } from '../public/js/mkdelta.js';
+import { applyTestMode } from './testinst.js';
+import { UpdGate, mountUpd } from './updgate.js';
+import { mountWhatsNew } from './whatsnew.js';
 
+applyTestMode(settings);
 const PORT = Number(process.env.PORT ?? 8086);
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -833,6 +838,16 @@ const watch = mountWatch({
   app, admin, wrap, game, store, backupSync, settings, dataDir: DATA_DIR, sendTo, sendMail, mailEnabled, adminMails,
   tick: () => ({ lastTickAt, tickMs: metrics.tickMs, tickErrors: metrics.tickErrors }), staleAfterMs: () => Math.max(30_000, settings.game.tickClosedMs * 3),
 });
+// Team Betrieb 2 (updgate.js, whatsnew.js): Update-Fenster für scripts/auto-update.sh, „Was ist neu“ gebündelt
+const upd = new UpdGate({
+  store, cfg: () => settings.upkeep, tz: () => settings.game.timezone, broadcast, flush: () => game.flush(true),
+  quiet: () => game.market.phase === 'closed' && !game.market.after && !game.bat.list.some((b) => b.status === 'running'),
+  online: () => new Set([...clients.values()].map((c) => c.playerId).filter(Boolean)).size,
+  busy: () => (['running', 'ready', 'applying'].includes(prehistory.state) ? 'Börse wird neu aufgesetzt' : null),
+  alert: (m) => { watch.alerts.notify({ kind: 'alarm', key: 'update', title: m.title, text: m.text }).catch((e) => console.warn('[update]', e.message)); },
+});
+mountUpd({ app, admin, wrap, gate: upd });
+mountWhatsNew({ app, auth, wrap, game });
 app.get('/api/admin/backups/:name', admin, (req, res) => {
   let file;
   try { file = store.backupPath(req.params.name); } catch (e) { return res.status(404).json({ error: e.message }); }
@@ -1019,7 +1034,7 @@ wss.on('connection', (ws, req) => {
     parliament: game.pol.view(), leaderboard: game.prog.leaderboard(), motd: settings.game.motd, sectors: SECTORS,
     battleModes: BATTLE_MODES, achievements: ACHIEVEMENTS, government: game.gov.view(), assetClasses: ASSET_CLASSES,
     version: { ...VERSION, label: versionLabel() }, rivals: game.rivals.names(), maintenance: game.maintenance,
-    dayDates: game.dayDates(),
+    dayDates: game.dayDates(), updSoon: upd.soon(),
   });
   } catch (e) { console.error('[ws] Begrüßung', e); }
 

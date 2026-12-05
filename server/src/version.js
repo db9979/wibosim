@@ -20,6 +20,7 @@ export const VERSION = {
   build: commit ? commit.slice(0, 7) : 'dev',
   builtAt: process.env.WIBOSIM_BUILT_AT || null,
   startedAt: Date.now(),
+  test: process.env.WIBOSIM_TEST === '1',   // Test-Instanz (testinst.js): Hinweis „TESTINSTANZ“ im Kopf
 };
 export { CHANGELOG };
 export const versionLabel = () => `${VERSION.version}${VERSION.build !== 'dev' ? ` (${VERSION.build})` : ''}`;

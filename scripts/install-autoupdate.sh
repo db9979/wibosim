@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 DIR=$(pwd)
 USER_NAME=$(id -un)
-chmod +x scripts/auto-update.sh
+chmod +x scripts/auto-update.sh scripts/rollback.sh
 
 if [ "${1:-}" = "--remove" ]; then
   if command -v systemctl >/dev/null && [ -f /etc/systemd/system/wibosim-update.timer ]; then
@@ -53,5 +53,6 @@ else
   echo "✅ Automatisches Update eingeschaltet (cron, alle 5 Minuten)."
 fi
 echo "   Protokoll: $DIR/autoupdate.log"
-echo "   Nur nachts aktualisieren: in .env  AUTOUPDATE_WINDOW=03-05  eintragen."
+echo "   Eingespielt wird im Update-Fenster (Standard 03:00–05:00) – einstellbar im Admin-Menü:"
+echo "   Einstellungen → Datenpflege & Betrieb → Update-Fenster (dort auch „Jetzt einspielen“ und „Zurücksetzen“)."
 echo "   Ausschalten: scripts/install-autoupdate.sh --remove"

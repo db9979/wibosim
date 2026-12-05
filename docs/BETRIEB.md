@@ -1,4 +1,4 @@
-# Betrieb: Sicherung außer Haus, Speicherwarnungen, Wiederherstellungsprobe, Ausfall-Meldungen, Mehrfachkonten, Smoketest, Lasttest
+# Betrieb: Updates im Update-Fenster, Test-Instanz, Sicherung außer Haus, Speicherwarnungen, Wiederherstellungsprobe, Ausfall-Meldungen, Mehrfachkonten, Smoketest, Lasttest
 
 ## Sicherung außer Haus (NAS oder USB-Stick)
 
@@ -160,6 +160,138 @@ liefert weiterhin `/api/health` (JSON).
 
    Damit das nicht direkt nach einem Update zuschlägt, prüft der Docker-Healthcheck erst nach 60 Sekunden Anlaufzeit;
    beim Cron reicht der Abstand von 5 Minuten.
+
+## Updates: Fenster, Sicherung, Zurücksetzen
+
+Jeder Push auf `main` baut bei GitHub ein neues Image. Früher startete der Pi es spätestens fünf Minuten später neu,
+auch mitten im Handel. Jetzt gilt (`scripts/auto-update.sh`, Server `server/src/updgate.js`):
+
+1. **Holen sofort, einspielen später.** Der Timer holt das Image weiterhin alle 5 Minuten. Bevor er neu startet, fragt
+   er das laufende Spiel, ob er darf (`POST /api/ops/update-ok`, aufgerufen mit `docker exec wibosim wget …` – die
+   Endpunkte `/api/ops/*` nehmen nur Anfragen aus dem Container selbst an).
+2. **Wann eingespielt wird** (Admin-Menü → Einstellungen → Datenpflege & Betrieb → **Update-Fenster**):
+
+   | Einstellung | Standard | Bedeutung |
+   |---|---|---|
+   | Update-Fenster von / bis | 03:00 / 05:00 | Zeitzone der Börse; über Mitternacht möglich (23:00 bis 01:00); gleiche Zeiten = kein Fenster |
+   | Auch in ruhigen Zeiten | an | außerhalb des Fensters, wenn die Börse zu ist (kein Abend- oder Wochenendhandel) und kein Battle bzw. Turnierspiel läuft |
+   | Sofort einspielen | aus | Verhalten wie früher (jede Version sofort); Vorbelegung `UPD_IMMEDIATE=on` |
+   | Dringende sofort | an | Versionen mit `urgent: true` im Changelog-Eintrag (siehe unten) |
+   | Hinweis an Spieler | 5 min | wer online ist, sieht vorher „Kurzes Update um 03:00 Uhr – etwa 1 Minute“; 0 = ohne Hinweis |
+   | Warten auf „gesund“ | 120 s | so lange muss `/healthz` nach dem Neustart `ok` melden, sonst geht es zurück |
+   | Sicherungen vor Updates | 5 | so viele `wibosim-vor-update-….db` bleiben liegen |
+
+   Während „Börse neu aufsetzen“ läuft, wird nie eingespielt. Liegt `.autoupdate-pause` im Projektordner, auch nicht.
+3. **Sicherung unmittelbar vor dem Neustart:** Das Spiel schreibt seinen Stand und legt mit `VACUUM INTO` eine
+   konsistente Kopie an (`/data/backups/wibosim-vor-update-<Zeit>-auf-<Version>.db`, eigene Rotation, zählt nicht zu
+   den sieben täglichen). Antwortet das Spiel nicht (z. B. eine ältere Version ohne diesen Endpunkt), macht das Skript
+   dasselbe mit `node:sqlite` direkt im Container. Schlägt die Sicherung fehl, wird **nicht** eingespielt (Ausfall-Meldung).
+4. **Gesundheitsprüfung und Zurücksetzen:** Meldet `/healthz` nicht rechtzeitig gesund, startet das Skript wieder das
+   vorige Image (Tag `vorher`) und merkt sich die kaputte Version (`.autoupdate-skip`, sie wird nicht erneut versucht).
+   Wird auch die vorige Version nicht gesund (etwa weil die neue die Datenbank umgebaut hat), spielt es die Sicherung
+   aus Schritt 3 zurück. Die Spielleitung bekommt in jedem dieser Fälle eine **Ausfall-Meldung** (Posteingang,
+   E-Mail, Taby – wie unter „Ausfall-Meldungen“ eingestellt).
+5. **Rückfall:** Ist das Spiel nicht erreichbar, spielt das Skript ein – eine neue Version kann ja gerade die Lösung sein.
+
+Im Admin-Menü zeigt die Karte **Protokoll → Update** (auch unter der Einstellungsgruppe): „Neue Version x.y.z wartet
+auf das Update-Fenster“ mit der nächsten Gelegenheit, ob die Spieler informiert sind, wann sich das Skript zuletzt
+gemeldet hat, die Sicherungen vor Updates und den Verlauf. Knöpfe:
+
+- **Jetzt einspielen** – nach Rückfrage; der nächste Lauf des Skripts (höchstens 5 Minuten) spielt ohne Fenster ein.
+- **Zurücksetzen …** – nach Eintippen von „ZURÜCK“; der nächste Lauf startet die Version vor dem letzten Update.
+  Mit Häkchen zusätzlich den Spielstand von unmittelbar vor dem Update (alles seitdem Gespielte geht verloren).
+- **Anforderung zurücknehmen**.
+
+Auf dem Pi geht dasselbe mit `./scripts/rollback.sh --vorher` bzw. `./scripts/rollback.sh --vorher --mit-daten`
+(beide fragen nach; `-y` ohne Rückfrage). `./scripts/rollback.sh` ohne Angabe listet Images und Sicherungen vor Updates.
+
+**Dringende Versionen markieren** (nur für Entwickler): im Eintrag der Version in `server/src/changelog.js` das Feld
+`urgent: true` setzen, z. B. `{ version: '0.62.1', date: '…', title: '…', urgent: true, items: [ … ] }`. Das Skript
+liest vor dem Einspielen aus dem neuen Image `node src/updinfo.js` (Versionsnummer und Liste der dringenden
+Versionen); ist eine davon neuer als die laufende, wird sofort eingespielt (Einstellung „Dringende sofort“). Für
+Spieler ändert das nichts an der Anzeige.
+
+Protokoll auf dem Pi: `autoupdate.log` im Projektordner (jede wartende Version und jeder Grund nur einmal).
+
+### Einrichtung (neuer Pi)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/db9979/wibosim/main/scripts/deploy-pi.sh | AUTOUPDATE=1 bash
+```
+
+Das richtet den systemd-Timer ein (alle 5 Minuten `scripts/auto-update.sh`). Danach im Admin-Menü das Update-Fenster
+prüfen. Nach spätestens 5 Minuten steht in **Protokoll → Update** „Update-Skript: zuletzt vor … Minuten“.
+
+### Umstellung eines bestehenden Pi (einmalig)
+
+Das alte Skript holt die neuen Skripte bei seinem nächsten Lauf selbst (`git pull`). Das erste Update auf diese Version
+kommt noch nach der alten Regel (sofort); ab dann gilt das Fenster. Einmal von Hand prüfen:
+
+1. `cd ~/wibosim && git status` – sind `docker-compose.yml` oder Skripte lokal geändert (z. B. NAS-Zeile
+   einkommentiert), scheitert `git pull --ff-only` still und die neuen Skripte kommen nie an. Dann:
+   `git stash && git pull --ff-only && git stash pop` (bei Konflikten die eigene Zeile von Hand wieder eintragen).
+   Besser für Dauer: eigene Einträge in eine `docker-compose.override.yml` legen, die Git nicht kennt.
+2. `git log -1 --oneline` und `ls scripts/lib-update.sh` – die neuen Skripte sind da.
+3. Steht in `.env` noch `AUTOUPDATE_WINDOW=…`, gilt es zusätzlich (nach Uhrzeit des Pi). Am einfachsten löschen und
+   das Fenster nur noch im Admin-Menü einstellen.
+4. `systemctl list-timers wibosim-update.timer` – der Timer läuft. (Mit cron: `crontab -l | grep auto-update`.)
+5. Nach dem nächsten Update im Admin-Menü **Protokoll → Update** öffnen: „Update-Skript zuletzt …“ muss erscheinen.
+   Bleibt es bei „hat sich noch nie gemeldet“: `docker exec wibosim wget -qO- --post-data '{}' --header
+   'Content-Type: application/json' http://127.0.0.1:8086/api/ops/update-ok` von Hand ausführen – das muss JSON liefern.
+6. Optional die Test-Instanz anlegen (unten).
+
+### Was tun, wenn …
+
+- **… eine wichtige Korrektur nicht bis zur Nacht warten kann?** Admin-Menü → Protokoll → Update → „Jetzt einspielen“.
+  Oder als Entwickler die Version im Changelog mit `urgent: true` markieren.
+- **… es wieder sofort einspielen soll (z. B. am Testabend)?** Einstellung „Sofort einspielen“ an.
+- **… eine Version Fehler macht, aber gesund meldet?** „Zurücksetzen …“ im Admin-Menü oder `./scripts/rollback.sh --vorher`.
+  Die Version wird übersprungen, bis eine neuere kommt.
+- **… die neue Version Daten kaputt gemacht hat?** „Zurücksetzen …“ mit Häkchen „auch den Spielstand“ oder
+  `./scripts/rollback.sh --vorher --mit-daten`. Ältere Sicherungen: `./scripts/rollback.sh --restore <datei>`.
+- **… das Admin-Menü „wartet“ zeigt, obwohl das Fenster offen ist?** Sind Spieler online, kommt zuerst der Hinweis; das
+  Update folgt beim nächsten Lauf nach Ablauf der Hinweiszeit. Läuft „Börse neu aufsetzen“, wird gewartet.
+- **… „Update-Skript: zuletzt vor über 20 Minuten“ dasteht?** Timer prüfen (`systemctl status wibosim-update.timer`,
+  `journalctl -u wibosim-update -n 50`), dann `autoupdate.log`. Kein Internet: es wird nur nichts geholt.
+- **… „Sicherung vor dem Update fehlgeschlagen“ gemeldet wird?** Meist voller Speicher: `df -h`, alte Images
+  `docker image prune`, alte Sicherungen löschen. Danach versucht es der nächste Lauf erneut.
+- **… alles hängt?** `docker compose logs --tail 200`, `cat autoupdate.log`, notfalls `touch .autoupdate-pause` und
+  von Hand `./scripts/rollback.sh`.
+
+## Test-Instanz auf dem Pi
+
+Eine zweite, unabhängige Instanz zum Ausprobieren einer neuen Version mit echten Daten – während die Live-Instanz noch
+auf ihr Update-Fenster wartet. Dienst `wibosim-test` in `docker-compose.yml` (Profil `test`, startet nur auf Wunsch):
+
+- eigener Port **8087** (`WIBOSIM_TEST_PORT`), eigenes Volume `wibosim-test-data`, höchstens 320 MB Speicher;
+- Image-Tag `WIBOSIM_TEST_TAG` (Standard `latest`, also die neueste geholte Version; z. B. `sha-abc1234` für eine bestimmte);
+- beim ersten Start kopiert sie die **neueste Sicherung** der Live-Instanz als Spielstand (das Live-Volume ist nur lesend
+  als `/live` eingebunden; kopiert wird nie die laufende Datenbank) und deren `settings.json`;
+- **abgeschaltet:** E-Mails, Push-Benachrichtigungen, Taby, Sicherung außer Haus, Update-Hinweis von GitHub;
+- im Kopf steht deutlich **TESTINSTANZ**, der Fenstertitel beginnt mit „TEST“.
+
+```bash
+cd ~/wibosim
+docker compose --profile test up -d wibosim-test        # starten → http://<pi>:8087
+docker compose --profile test logs -f wibosim-test      # zusehen
+docker compose --profile test stop wibosim-test         # stoppen (Spielstand der Kopie bleibt)
+```
+
+Aktualisieren:
+
+```bash
+docker compose --profile test pull wibosim-test && docker compose --profile test up -d wibosim-test    # neueste Version
+WIBOSIM_TEST_TAG=sha-abc1234 docker compose --profile test up -d wibosim-test                           # bestimmte Version
+# frische Kopie der Live-Daten (neueste Sicherung) beim nächsten Start:
+docker compose --profile test run --rm --no-deps --entrypoint touch wibosim-test /data/.neu-kopieren
+docker compose --profile test restart wibosim-test
+# ganz entfernen (samt Daten der Kopie):
+docker compose --profile test rm -sf wibosim-test && docker volume rm wibosim_wibosim-test-data
+```
+
+Für eine aktuelle Kopie vorher im Admin-Menü der Live-Instanz **Protokoll → Sicherungen → Jetzt sichern** drücken.
+Anmelden mit denselben Konten wie live (andere Adresse, daher neu anmelden). Was in der Test-Instanz passiert, wirkt
+nie auf das echte Spiel. Der automatische Update-Timer kümmert sich nur um die Live-Instanz.
 
 ## Mehrfachkonten
 

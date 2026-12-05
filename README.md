@@ -216,10 +216,14 @@ cd ~/wibosim && ./scripts/deploy-pi.sh
 cd ~/wibosim && ./scripts/install-autoupdate.sh
 ```
 
-sieht der Pi alle 5 Minuten nach, ob es ein neues Image gibt, und startet WiBoSim dann neu (Spielstand wird vorher
-gespeichert; die Spieler sehen „Server wird aktualisiert“ und ihre Seite lädt danach von selbst neu). Wird die neue
-Version nicht gesund, geht es automatisch zurück auf die vorige. Nur nachts aktualisieren: `AUTOUPDATE_WINDOW=03-05`
-in `.env`. Protokoll: `autoupdate.log`. Ausschalten: `./scripts/install-autoupdate.sh --remove`.
+holt der Pi alle 5 Minuten ein neues Image, spielt es aber erst im **Update-Fenster** ein (Standard 03:00–05:00 oder
+wenn die Börse zu ist und kein Battle läuft; einstellbar im Admin-Menü unter Einstellungen → Datenpflege & Betrieb →
+Update-Fenster, dort auch „Jetzt einspielen“ und „Zurücksetzen“). Spieler, die online sind, bekommen 5 Minuten vorher
+einen Hinweis. Unmittelbar vor dem Neustart entsteht eine Sicherung; wird die neue Version nicht gesund, geht es
+automatisch zurück auf die vorige (notfalls samt Spielstand), und die Spielleitung bekommt eine Ausfall-Meldung.
+Dringende Versionen (`urgent: true` im Changelog-Eintrag) kommen sofort. Einzelheiten und Umstellung bestehender Pis:
+[docs/BETRIEB.md](docs/BETRIEB.md#updates-fenster-sicherung-zurücksetzen). Protokoll: `autoupdate.log`.
+Ausschalten: `./scripts/install-autoupdate.sh --remove`.
 Ist mit `rollback.sh` eine feste Version gesetzt, pausiert das automatische Update, bis wieder `latest` gilt.
 Während „Börse neu aufsetzen“ läuft (Simulation, Vorschau oder Übernahme), wird das Update verschoben, damit nichts abbricht.
 Von Hand pausieren: `touch .autoupdate-pause` im Projektordner, fortsetzen mit `rm .autoupdate-pause`.
@@ -231,6 +235,7 @@ Das Admin-Menü zeigt die laufende Version und ob auf GitHub schon eine neuere l
 Zurück auf eine frühere Version (Tags `sha-…` stehen auf der Paketseite bei GitHub):
 
 ```bash
+./scripts/rollback.sh --vorher          # Version vor dem letzten automatischen Update (fragt nach)
 ./scripts/rollback.sh sha-abc1234
 ```
 
@@ -507,7 +512,7 @@ server/src/
 server/public/      Browser-Client und Admin-Menü (tools/taby-bridge.py: Brücke zur Mac-App Taby)
 server/test/taby/   Tests der Taby-Brücke (Python, gegen eine Taby-Nachbildung)
 server/scripts/     Balancing-Simulation
-scripts/            deploy-pi.sh, rollback.sh, auto-update.sh, install-autoupdate.sh
+scripts/            deploy-pi.sh, rollback.sh, auto-update.sh, install-autoupdate.sh, lib-update.sh
 .github/workflows/  CI: Tests + Multi-Arch-Image
 Dockerfile, docker-compose.yml, Caddyfile
 ```

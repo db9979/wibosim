@@ -26,6 +26,7 @@ export const ALERT_KINDS = {
   llm: 'Sprachmodell',
   tickErr: 'Fehler im Spieltakt',
   tickSlow: 'Spieltakt',
+  update: 'Update',
 };
 /** Diese Zustände müssen zwei Prüfungen in Folge bestehen, bevor gemeldet wird */
 const CONFIRM = new Set(['disk', 'tickErr', 'tickSlow']);
@@ -134,6 +135,14 @@ export class SysAlerts {
 
   async #send(msg) {
     try { return await this.deliver(msg); } catch (e) { console.warn('[ausfall-meldung]', e.message); return { fehler: String(e.message ?? e).slice(0, 120) }; }
+  }
+
+  /** Einzelmeldung von außen (Update-Skript: Update zurückgesetzt o. Ä.), über alle eingestellten Wege, ohne Entprellung */
+  async notify({ kind = 'alarm', key = 'update', title, text }) {
+    const ch = await this.#send({ kind, key, title, text });
+    this.#note({ kind, key, text, ch });
+    this.#save();
+    return ch;
   }
 
   /** Testknopf im Admin: über alle eingestellten Wege, ohne Entprellung */

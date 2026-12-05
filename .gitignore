@@ -9,3 +9,8 @@ autoupdate.log
 .autoupdate-pause
 .autoupdate-busy
 __pycache__/
+.autoupdate-info
+.autoupdate-waiting
+.autoupdate-backup
+.autoupdate-bkfail
+.autoupdate.lock.d/

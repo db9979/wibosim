@@ -35,7 +35,7 @@ let tz = null, tzAt = 0;
 let queue = Promise.resolve(), qlen = 0;
 let lastRank = null, lastPhase = null;
 
-const active = (f) => loggedIn() && cfg.paired && !!cfg.pair && !!cfg.on[f];
+const active = (f) => loggedIn() && cfg.paired && !!cfg.pair && !!cfg.on[f] && !document.documentElement.dataset.testInst;   // Test-Instanz: Taby aus
 
 // ---------------------------------------------------------------- Ablauf & Fehler
 function noteOk() { st.state = 'ok'; st.msg = ''; st.at = Date.now(); st.errors = 0; st.since = 0; paintStatus(); }

@@ -248,8 +248,8 @@ Hinweise: Ohne laufende Abstimmung ist `source` der Name des Parlaments, sonst d
 
 | Methode | Pfad | Antwort |
 |---|---|---|
-| GET | `/api/version` | `{version, commit, build (7 Zeichen oder 'dev'), builtAt, startedAt, label}` |
-| GET | `/api/changelog` | `{version, changelog[{version, date, title, items[{type ('neu'\|'besser'\|'fix'), text}]}]}` – neueste zuerst |
+| GET | `/api/version` | `{version, commit, build (7 Zeichen oder 'dev'), builtAt, startedAt, test (Test-Instanz), label}` |
+| GET | `/api/changelog` | `{version, changelog[{version, date, title, urgent?, items[{type ('neu'\|'besser'\|'fix'), text}]}]}` – neueste zuerst; `urgent: true` = dringende Version, wird ohne Update-Fenster eingespielt |
 | POST | `/api/admin/newstest` | Body `{title, desc?}` → `{rules, llm\|null, llmMs, llmError, status}` (Probeauswertung) |
 | POST | `/api/admin/updatecheck` | sofort auf GitHub nach einer neueren Version sehen → `update` (siehe unten) |
 | GET | `/api/admin/marks` | Logo-Pool (Admin): `{day, lockDays, pool[{key, sector, status ('free'\|'used'\|'locked'), symbol, name, until, last, lastName}], firms[{symbol, name, sector, sectorName, mark, day}], sectors{Branche: {name, total, free}}}` |
@@ -257,6 +257,14 @@ Hinweise: Ohne laufende Abstimmung ist `source` der Name des Parlaments, sonst d
 | POST | `/api/admin/upkeep/run` | Wartung jetzt (Admin, Audit) → `{run, view}` |
 | GET | `/api/admin/llm/status` | Sprachmodell-Baustein: `{configured, available, breaker {open, until, fails, opened, lastError}, queue, running, totals, purposes[]}` |
 | POST | `/api/admin/llm/reset` | Sicherung des Sprachmodells zurücksetzen (Audit) → Status |
+| POST | `/api/whatsnew` | angemeldet, Body `{local?}` (im Browser zuletzt gesehene Version) → `{show, reason?, since, current, versions[{version, date, title}], groups {neu[], besser[], fix[]} (je `{text, version}`, ohne Zeilen „Admin…“), total}`; merkt die aktuelle Version als gesehen (`whatsNewSeen` am Konto). Neue Spieler: `show: false` |
+| GET | `/api/admin/upd` | Update-Fenster (Admin): `{running, pending {version, build, image, urgent[], urgentNow, since}\|null, plan {at, why}, poll, notice, force, rollback, window {from, to, quiet, immediate, urgent, noticeMin, healthSec, keep}, quietNow, online, backups[], log[]}` |
+| POST | `/api/admin/upd/now` | „Jetzt einspielen“ (gilt 30 min, Audit `updNow`) → Ansicht |
+| POST | `/api/admin/upd/rollback` | Body `{confirm: 'ZURÜCK', data: bool}` – Zurücksetzen anfordern (data: auch Spielstand von vor dem Update; Audit `updRollback`) → Ansicht |
+| POST | `/api/admin/upd/cancel` | Anforderungen zurücknehmen → Ansicht |
+| POST | `/api/ops/update-ok` | nur aus dem Container (127.0.0.1 ohne `x-forwarded-for`) oder mit Kopfzeile `x-ops-token` = `OPS_TOKEN`; Body `{pending: {build, image, version?, urgent[]}\|null}` → `{ok, rollback ('', 'code', 'data'), healthSec, keep, reason}` |
+| POST | `/api/ops/prepare` | wie oben; Spielstand schreiben und Sicherung `wibosim-vor-update-….db` anlegen → `{backup}` |
+| POST | `/api/ops/report` | wie oben; Body `{event: installed\|rollback\|restored\|failed\|info, text}` – Verlauf, bei Zurücksetzen Ausfall-Meldung |
 
 `GET /api/info` und die `hello`-Nachricht enthalten zusätzlich `version`. Die Admin-Übersicht enthält
 `version`, `update {latest, latestDate, latestMessage, available, checkedAt, error}` und
@@ -267,6 +275,7 @@ Hinweise: Ohne laufende Abstimmung ist `source` der Name des Parlaments, sonst d
 | type | Inhalt |
 |---|---|
 | `restart` | `{reason: 'update'|'error'}` – der Server beendet sich gleich (Spielstand ist gespeichert). Danach neu verbinden; meldet `hello` einen anderen `version.build`, die Seite neu laden. |
+| `updSoon` | `{at, text}` – geplantes Update (Hinweis an alle, einige Minuten vorher); `at: null` = zurückgenommen. Auch in `hello.updSoon`. |
 
 ### news (zusätzlich)
 `analysis {by ('regeln'|'llm'), topics {oil, gas, rates, inflation, usd, gold, risk, tariffs, labor, growth, crypto} (je −1…1, + = steigt/mehr),

@@ -1,10 +1,13 @@
 // Versionsanzeige, „Was ist neu?“ und Update-Erkennung.
 // – Die Versionsnummer steht im Menü; ein Klick öffnet das Änderungsprotokoll.
-// – Nach einem Update zeigt das Spiel einmalig „Was ist neu?“.
+// – Nach einem Update zeigt das Spiel einmalig „Was ist neu?“: gebündelt alle Neuerungen seit dem letzten Besuch
+//   des Spielers (Server: whatsnew.js, Maßstab ist die zuletzt gesehene Version des Kontos), höchstens 8 Punkte sichtbar.
+// – Hinweis vor einem geplanten Update („Kurzes Update um 03:00“, updgate.js) und Kennzeichen „TESTINSTANZ“.
 // – Startet der Server neu (Update), verbindet sich der Client selbst wieder; läuft danach eine neue Version,
 //   lädt die Seite neu (sofort, wenn gerade nichts eingegeben wird – sonst nach Rückfrage).
 import { art } from './art.js';
-import { api, on } from './net.js';
+import { api, on, getToken } from './net.js';
+import { S, sub } from './state.js';
 import { openModal, toast } from './ui.js';
 import { esc } from './util.js';
 import { supportButton, supportNote } from './support.js';
@@ -20,6 +23,9 @@ const store = {
   get: () => { try { return localStorage.getItem(SEEN_KEY); } catch { return null; } },
   set: (v) => { try { localStorage.setItem(SEEN_KEY, v); } catch { /* egal */ } },
 };
+// Version, die dieser Browser beim letzten Besuch gesehen hat – gelesen, bevor „hello“ sie überschreibt
+// (Rückfall für Konten, die noch keine gesehene Version auf dem Server haben)
+const prevLocal = store.get();
 
 const TYPE_LABEL = { neu: 'Neu', besser: 'Verbessert', fix: 'Behoben' };
 const dateDe = (d) => { const [y, m, t] = String(d).split('-'); return t ? `${t}.${m}.${y}` : esc(d); };
@@ -71,6 +77,7 @@ function showBanner(html, kind = 'info') {
       const b = e.target.closest('[data-upd]');
       if (!b) return;
       if (b.dataset.upd === 'reload') location.reload();
+      else if (b.dataset.upd === 'hide') hideBanner();
       else if (b.dataset.upd === 'later') { clearTimeout(reloadTimer); hideBanner(); toast('Bitte lade die Seite bald neu – sonst können Funktionen fehlen.', 'info', { title: 'Neue Version' }); }
     });
   }
@@ -102,17 +109,28 @@ export function initVersion() {
       loaded = v.build;
       loadedVersion = v.version;
       hideBanner();
-      const seen = store.get();
-      // Neue Spieler bekommen nicht gleich das ganze Protokoll; wer schon gespielt hat, sieht einmal „Was ist neu?“
-      if (seen && cmp(v.version, seen) > 0) setTimeout(() => showChangelog({ since: seen, title: `Neu in Version ${v.version}` }), 1200);
+      // „Was ist neu?“ kommt nach der Anmeldung gebündelt vom Server (checkWhatsNew); neue Spieler sehen es nicht
       store.set(v.version);
+      if (v.test) markTestInstance();
       if (m.maintenance) showMaintenance(m.maintenance);
+      else if (m.updSoon) showUpdSoon(m.updSoon);
       return;
     }
     if (v.build !== loaded) onNewVersion(v);
     else if (m.maintenance) showMaintenance(m.maintenance);
+    else if (m.updSoon) showUpdSoon(m.updSoon);
     else hideBanner();
   });
+  // Geplantes Update: Hinweis einige Minuten vorher (at = null: zurückgenommen)
+  on('updSoon', (m) => { if (m.at) showUpdSoon(m); else if (banner?.classList.contains('upd-soon')) hideBanner(); });
+  sub('profile', () => {
+    if (!S.profile) { wnAsked = false; return; }
+    if (wnAsked) return;
+    wnAsked = true;
+    setTimeout(checkWhatsNew, 1500);
+  });
+  // Admin-Seite (ohne WebSocket): Test-Instanz über /api/version erkennen
+  if (!document.getElementById('verNav')) api('/api/version', { auth: false }).then((v) => { if (v?.test) markTestInstance(); }).catch(() => {});
   // Neuaufsetzen der Börse: Wartungshinweis, danach lädt die Seite mit dem neuen Spielstand neu
   on('maintenance', (m) => { if (m.maintenance) showMaintenance(m.maintenance); else if (banner?.classList.contains('maintenance')) hideBanner(); });
   on('reload', (m) => {
@@ -124,5 +142,81 @@ export function initVersion() {
   });
   document.addEventListener('click', (e) => {
     if (e.target.closest('[data-act="changelog"]')) { e.preventDefault(); showChangelog(); }
+  });
+}
+
+// ---------------------------------------------------------------- Team Betrieb 2: Update-Hinweis, Testinstanz, „Was ist neu“ gebündelt
+let wnAsked = false;
+
+function showUpdSoon(u) {
+  showBanner(`${art('rocket', { cls: 'ban-art' })}<span>${esc(u.text ?? 'Gleich kommt ein kurzes Update.')}</span>
+    <span class="ub-acts"><button type="button" class="btn ghost small" data-upd="hide">Verstanden</button></span>`, 'maintenance upd-soon');
+}
+
+/** Test-Instanz: deutlich sichtbar im Kopf und im Fenstertitel; Push und Taby sind dort aus (ui.js, taby.js) */
+function markTestInstance() {
+  const root = document.documentElement;
+  if (root.dataset.testInst) return;
+  root.dataset.testInst = '1';
+  if (!document.title.startsWith('TEST')) document.title = `TEST · ${document.title}`;
+  const top = document.querySelector('header.top');
+  if (top && !top.querySelector('.test-inst')) top.querySelector('.logo')?.insertAdjacentHTML('afterend', '<span class="test-inst" role="note" title="Kopie des Spielstands zum Ausprobieren – Mails, Push und Taby sind aus. Nichts hier wirkt auf das echte Spiel.">TESTINSTANZ</span>');
+}
+
+async function checkWhatsNew() {
+  if (!getToken()) return;
+  let r;
+  try { r = await api('/api/whatsnew', { method: 'POST', body: { local: prevLocal }, feedback: false }); } catch { return; }
+  if (r?.show) showWhatsNew(r);
+}
+
+const WN_MAX = 8;
+const WN_HEAD = { neu: 'Neu', besser: 'Verbessert', fix: 'Behoben' };
+/** Höchstens max Punkte sichtbar, ausgewogen über die Gruppen (neu zählt doppelt); liefert je Gruppe die Zahl sichtbarer Punkte */
+export function pickVisible(groups, max = WN_MAX) {
+  const order = ['neu', 'neu', 'besser', 'fix'];
+  const idx = { neu: 0, besser: 0, fix: 0 };
+  const len = (g) => groups[g]?.length ?? 0;
+  let n = 0;
+  while (n < max && order.some((g) => idx[g] < len(g))) {
+    for (const g of order) {
+      if (n >= max) break;
+      if (idx[g] < len(g)) { idx[g]++; n++; }
+    }
+  }
+  return idx;
+}
+
+export function whatsNewHtml(r) {
+  const vis = pickVisible(r.groups);
+  const more = r.total - Object.values(vis).reduce((a, b) => a + b, 0);
+  const n = r.versions.length;
+  const groups = ['neu', 'besser', 'fix'].filter((g) => r.groups[g]?.length).map((g) => {
+    const list = r.groups[g];
+    return `<section class="wn-group${vis[g] ? '' : ' wn-more'}" aria-label="${WN_HEAD[g]}">
+      <h3 class="wn-h"><span class="cl-type cl-${g}">${WN_HEAD[g]}</span><span class="wn-n">${list.length}</span></h3>
+      <ul class="wn-list">${list.map((i, k) => `<li class="${k < vis[g] ? '' : 'wn-more'}"><span class="wn-t">${esc(i.text)}</span></li>`).join('')}</ul></section>`;
+  }).join('');
+  return `<div class="wn">
+    <div class="dlg-head">${art('sparkles', { cls: 'dlg-head-art' })}<div><h2>Neu seit deinem letzten Besuch</h2>
+      <p class="muted small wn-sub">Version ${esc(r.since)} → <b>${esc(r.current)}</b> · ${n === 1 ? 'ein Update' : `${n} Updates`}</p></div></div>
+    <div class="wn-groups">${groups}</div>
+    ${more > 0 ? `<button type="button" class="link-btn wn-all-btn" data-wn="all" aria-expanded="false">Alle ${r.total} Neuerungen anzeigen (${more} weitere)</button>` : ''}
+    <div class="dlg-actions"><button type="button" class="btn ghost" data-wn="log">Änderungsprotokoll</button><button type="button" class="btn" data-wn="ok">Weiterspielen</button></div>
+  </div>`;
+}
+
+function showWhatsNew(r) {
+  const { el, close } = openModal(whatsNewHtml(r), { label: 'Neu seit deinem letzten Besuch' });
+  el.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-wn]');
+    if (!b) return;
+    if (b.dataset.wn === 'ok') close();
+    else if (b.dataset.wn === 'log') { close(); showChangelog({ since: r.since }); }
+    else if (b.dataset.wn === 'all') {
+      el.querySelector('.wn')?.classList.add('wn-all');
+      b.hidden = true;
+      el.querySelector('[data-wn="ok"]')?.focus();
+    }
   });
 }

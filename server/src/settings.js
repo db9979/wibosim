@@ -399,6 +399,15 @@ const UPKEEP_SCHEMA = {
   sysAlertLlmMin:     [30, { group: 'Ausfall-Meldungen', label: 'Melden, wenn das Sprachmodell länger nicht erreichbar ist als (0 = nie)', unit: 'min', min: 0, max: 1440 }],
   sysAlertTickErrors: [5, { group: 'Ausfall-Meldungen', label: 'Melden ab so vielen Fehlern im Spieltakt in 10 Minuten (0 = nie)', unit: 'Fehler', min: 0, max: 1000 }],
   sysAlertTickMs:     [2500, { group: 'Ausfall-Meldungen', label: 'Melden, wenn ein Spieltakt im Schnitt länger dauert als (0 = nie; ohne Takt seit dem Zehnfachen, mindestens 1 min: ebenfalls)', unit: 'ms', min: 0, max: 60_000 }],
+  // Team Betrieb 2 (updgate.js, scripts/auto-update.sh): neue Versionen nur im Update-Fenster einspielen
+  updFrom:            [process.env.UPD_FROM ?? '03:00', { group: 'Update-Fenster', label: 'Update-Fenster von (Zeitzone der Börse)', unit: 'Uhrzeit', pattern: /^([01]\d|2[0-3]):[0-5]\d$/ }],
+  updTo:              [process.env.UPD_TO ?? '05:00', { group: 'Update-Fenster', label: 'Update-Fenster bis (über Mitternacht möglich, z. B. 23:00 bis 01:00; gleich wie „von“ = kein Fenster)', unit: 'Uhrzeit', pattern: /^([01]\d|2[0-4]):[0-5]\d$/ }],
+  updQuiet:           [true, { group: 'Update-Fenster', label: 'Auch außerhalb des Fensters einspielen, wenn die Börse geschlossen ist (kein Abend- oder Wochenendhandel) und kein Battle oder Turnierspiel läuft' }],
+  updImmediate:       [process.env.UPD_IMMEDIATE === 'on', { group: 'Update-Fenster', label: 'Neue Versionen sofort einspielen (ohne Fenster, wie früher)' }],
+  updUrgent:          [true, { group: 'Update-Fenster', label: 'Dringende Versionen (im Änderungsprotokoll markiert) sofort einspielen' }],
+  updNoticeMin:       [5, { group: 'Update-Fenster', label: 'Spieler, die online sind, so lange vorher auf das Update hinweisen (0 = ohne Hinweis)', unit: 'min', min: 0, max: 30 }],
+  updHealthSec:       [120, { group: 'Update-Fenster', label: 'Nach dem Neustart so lange auf „gesund“ (/healthz) warten, sonst zurück auf die vorige Version', unit: 's', min: 30, max: 900 }],
+  updKeep:            [5, { group: 'Update-Fenster', label: 'Sicherungen vor Updates aufheben', unit: 'Stück', min: 1, max: 30 }],
 };
 
 export const SCHEMA = { game: GAME_SCHEMA, news: NEWS_SCHEMA, smtp: SMTP_SCHEMA, energy: ENERGY_SCHEMA, upkeep: UPKEEP_SCHEMA };

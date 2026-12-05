@@ -334,7 +334,8 @@ export class Store {
 
   /**
    * Konsistente Sicherung (VACUUM INTO) mit Rotation. Sicherungen vor dem Neuaufsetzen der Börse (Name enthält
-   * „vor-neuaufsetzen“) zählen nicht zur täglichen Rotation – von ihnen bleiben die letzten drei.
+   * „vor-neuaufsetzen“) zählen nicht zur täglichen Rotation – von ihnen bleiben die letzten drei; ebenso Sicherungen vor
+   * Updates („vor-update“, die letzten updKeep).
    */
   backup(label = new Date().toISOString().slice(0, 10)) {
     const name = `wibosim-${label}.db`;
@@ -343,8 +344,10 @@ export class Store {
     this.busy = 'backup';
     try { this.db.exec(`VACUUM INTO '${target.replace(/'/g, "''")}'`); } finally { this.busy = null; }
     const all = this.backups();
-    const kept = (f) => f.includes(PROTECTED);
-    for (const old of [...all.filter((f) => !kept(f)).slice(this.keep), ...all.filter(kept).slice(3)]) fs.rmSync(path.join(this.backupDir, old), { force: true });
+    // eigene Rotation: vor dem Neuaufsetzen (3) und vor Updates (updgate.js, Einstellung updKeep)
+    const groups = [[PROTECTED, 3], ['vor-update', this.updKeep ?? 5]];
+    const kept = (f) => groups.some(([t]) => f.includes(t));
+    for (const old of [...all.filter((f) => !kept(f)).slice(this.keep), ...groups.flatMap(([t, n]) => all.filter((f) => f.includes(t)).slice(n))]) fs.rmSync(path.join(this.backupDir, old), { force: true });
     return name;
   }
 

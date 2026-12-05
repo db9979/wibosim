@@ -16,6 +16,7 @@ import { initLettersAdmin, lettersAdminCard, loadLettersAdmin } from './adminexp
 import { sysWarnHtml, sysBackupHtml, loadSysBackup, sysBackupAction } from './sysbackup.js';
 import { sysAlertsHtml, loadSysAlerts, sysAlertsAction, multiHtml, loadMulti, multiAction } from './syswatch.js';
 import { initDataAdmin, dataHtml, loadData } from './admindata.js';
+import { updHtml, loadUpd, updAction } from './adminupd.js';
 
 let sec = 'overview';
 let ov = null;          // Übersicht
@@ -214,7 +215,7 @@ const SET_CATS = [
   ['news', 'Nachrichten & KI', 'news', ['Nachrichten', 'KI-Auswertung', 'KI-Funktionen']],
   ['energy', 'Energiedaten', 'bolt', ['Energiedaten']],
   ['mail', 'E-Mail', 'mail', ['E-Mail']],
-  ['upkeep', 'Datenpflege & Betrieb', 'archive', ['Datenpflege', 'Sicherung außer Haus', 'Ausfall-Meldungen', 'Netz']],
+  ['upkeep', 'Datenpflege & Betrieb', 'archive', ['Datenpflege', 'Sicherung außer Haus', 'Ausfall-Meldungen', 'Netz', 'Update-Fenster']],
   ['privacy', 'Datenschutz & Statistik', 'lock', ['Datenschutz & Statistik', 'Umfrage am Saisonende']],
 ];
 let setCat = localStorage.getItem('wibo.admin.setCat') || 'time';
@@ -321,6 +322,7 @@ function groupExtraHtml(g) {
   if (g === 'Datenpflege') return upkeepHtml();
   if (g === 'Sicherung außer Haus') return sysBackupHtml();
   if (g === 'Ausfall-Meldungen') return sysAlertsHtml();
+  if (g === 'Update-Fenster') return updHtml();
   if (g === 'Mehrfachkonten') return '<p class="small muted" style="margin-top:8px">Auffällige Kontenpaare: <button type="button" class="link-btn" data-goto="bots">Bot-Erkennung &amp; Agenten → Mehrfachkonten</button>.</p>';
   if (g === 'KI-Funktionen') return '<p class="small muted" style="margin-top:8px">Status, Verbindungstest und Admin-Helfer: <button type="button" class="link-btn" data-goto="ki">KI-Leitstand</button>. Ohne Sprachmodell laufen alle Funktionen mit Vorlagen.</p>';
   if (g !== 'E-Mail') return '';
@@ -1151,9 +1153,10 @@ async function logHtml() {
     <div class="card"><h2 class="card-h">Sicherungen <button type="button" class="btn ghost small" data-a="backup">Jetzt sichern</button></h2><div class="body">
       ${(ov.backupList ?? []).length ? `<ul class="plain bk-list">${ov.backupList.map((b) => `<li><span class="num">${esc(b.name)}</span> <span class="muted small">${when(b.ts)} · ${num(b.size / 1e6, 1)} MB</span>
         <span class="row-actions"><button type="button" class="btn ghost small" data-a="bkDownload" data-name="${esc(b.name)}">${icon('doc')} Herunterladen</button><button type="button" class="btn sell small" data-a="bkRestore" data-name="${esc(b.name)}">Wiederherstellen …</button></span></li>`).join('')}</ul>` : '<p class="muted">Noch keine Sicherungen.</p>'}
-      <p class="muted small">Sicherungen liegen im Datenverzeichnis des Servers (Ordner „backups“). Automatisch nach jedem Handelsschluss (die letzten sieben); Sicherungen vor dem Neuaufsetzen der Börse werden getrennt aufbewahrt (die letzten drei).</p></div></div>
+      <p class="muted small">Sicherungen liegen im Datenverzeichnis des Servers (Ordner „backups“). Automatisch nach jedem Handelsschluss (die letzten sieben); Sicherungen vor dem Neuaufsetzen der Börse werden getrennt aufbewahrt (die letzten drei), ebenso die Sicherungen unmittelbar vor Updates („vor-update“, siehe Karte „Update“).</p></div></div>
     <div class="card"><h2 class="card-h">Testmail</h2><div class="body"><div class="inline-form"><label class="sr" for="testTo2">Empfänger</label><input id="testTo2" type="email" placeholder="Empfänger (leer = eigene Adresse)"><button type="button" class="btn ghost" data-a="testmail2">Senden</button></div>
       <p class="muted small">E-Mail-Versand ist ${ov.mailEnabled ? 'eingerichtet' : 'nicht eingerichtet (SMTP unter Einstellungen)'}.</p></div></div></div>
+    <div class="card"><h2 class="card-h">Update ${goSet('upkeep', 'Einstellungen')}</h2><div class="body">${updHtml()}</div></div>
     <div class="card"><h2 class="card-h">Sicherung außer Haus ${goSet('upkeep', 'Einstellungen')}</h2><div class="body">${sysBackupHtml()}</div></div>
     <div class="card"><h2 class="card-h">Ausfall-Meldungen ${goSet('upkeep', 'Einstellungen')}</h2><div class="body">${sysAlertsHtml()}</div></div>
     <div class="card"><h2 class="card-h">Datenpflege ${goSet('upkeep', 'Einstellungen')}</h2><div class="body">${upkeepHtml()}</div></div>
@@ -1294,11 +1297,11 @@ async function render() {
   const el = $(`#sec-${sec}`);
   if (!ov) return;
   if (sec === 'overview') el.innerHTML = overviewHtml();
-  else if (sec === 'settings') { if (!set) { el.innerHTML = '<p class="muted">Lade …</p>'; loadSettings(); return; } el.innerHTML = settingsHtml(); applySetView(); updateCatCounts(); updatePresetHint(); loadEnergyStatus(); loadUpkeep(); loadSysBackup(); loadSysAlerts(); if (set.values.news?.llmUrl) loadLlmModels(true); }
+  else if (sec === 'settings') { if (!set) { el.innerHTML = '<p class="muted">Lade …</p>'; loadSettings(); return; } el.innerHTML = settingsHtml(); applySetView(); updateCatCounts(); updatePresetHint(); loadEnergyStatus(); loadUpkeep(); loadSysBackup(); loadSysAlerts(); loadUpd(); if (set.values.news?.llmUrl) loadLlmModels(true); }
   else if (sec === 'players') { const had = document.activeElement?.id === 'pFilter'; el.innerHTML = invitesAdminHtml() + playersHtml(); if (had) { const i = $('#pFilter'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); } if (!inv) loadInvites(); }
   else if (sec === 'control') { el.innerHTML = controlHtml(); loadTours(); loadEvtAdmin(); loadPrehistory(); loadMarks(); }
   else if (sec === 'moderation') el.innerHTML = moderationHtml();
-  else if (sec === 'log') { el.innerHTML = await logHtml(); loadUpkeep(); loadSysBackup(); loadSysAlerts(); }
+  else if (sec === 'log') { el.innerHTML = await logHtml(); loadUpkeep(); loadSysBackup(); loadSysAlerts(); loadUpd(); }
   else if (sec === 'bugs') { el.innerHTML = bugsHtml(); loadBugs(); }
   else if (sec === 'bots') { el.innerHTML = botsHtml(); loadBots(); loadMulti(); }
   else if (sec === 'ki') { el.innerHTML = opsHtml(); loadOps(); }
@@ -1355,6 +1358,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'upkeepStatus') loadUpkeep();
   else if (act.startsWith('sysBk')) sysBackupAction(act);
   else if (act.startsWith('sysAl')) sysAlertsAction(act);
+  else if (/^upd(Now|Rollback|Cancel|Status)$/.test(act)) updAction(act);
   else if (act.startsWith('guard')) multiAction(act, a);
   else if (act === 'testmail2') sendTestMail($('#testTo2'));
   else if (act === 'tourStart' || act === 'tourCancel') tourAction(act, a);

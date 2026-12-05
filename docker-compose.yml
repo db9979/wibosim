@@ -1,5 +1,5 @@
 # Standard: fertiges Image aus der GitHub Container Registry (amd64 + arm64).
-#   Aktualisieren:   docker compose pull && docker compose up -d
+#   Aktualisieren:   automatisch im Update-Fenster (scripts/install-autoupdate.sh), von Hand: docker compose pull && docker compose up -d
 #   Bestimmte Version: WIBOSIM_TAG=sha-abc1234 docker compose up -d   (siehe scripts/rollback.sh)
 #   Selbst bauen:    docker compose up -d --build
 # Optional HTTPS im Heimnetz über Caddy:  docker compose --profile https up -d
@@ -40,6 +40,41 @@ services:
       driver: json-file
       options: { max-size: "5m", max-file: "3" }
 
+  # Test-Instanz (Team Betrieb 2, docs/BETRIEB.md → „Test-Instanz auf dem Pi“), nur auf Wunsch:
+  #   docker compose --profile test up -d wibosim-test      → http://<pi>:8087, Kopf zeigt „TESTINSTANZ“
+  #   docker compose --profile test stop wibosim-test
+  # Beim ersten Start kopiert sie die neueste Sicherung der Live-Instanz (nur lesend eingebunden) als Spielstand.
+  # Mails, Push, Taby, Sicherung außer Haus und Update-Hinweis sind aus. Image-Tag: WIBOSIM_TEST_TAG (Standard latest,
+  # also die neueste geholte Version – auch wenn die Live-Instanz noch auf ihr Update-Fenster wartet).
+  wibosim-test:
+    image: ghcr.io/db9979/wibosim:${WIBOSIM_TEST_TAG:-latest}
+    profiles: ["test"]
+    container_name: wibosim-test
+    restart: "no"
+    ports:
+      - "${WIBOSIM_TEST_PORT:-8087}:8086"
+    volumes:
+      - wibosim-test-data:/data
+      - wibosim-data:/live:ro
+    environment:
+      TZ: Europe/Berlin
+      WIBOSIM_TEST: "1"
+      UPDATE_CHECK: "off"
+      TIME_MODE: ${TIME_MODE:-hybrid}
+      BASE_URL: ${WIBOSIM_TEST_URL:-http://192.168.178.21:8087}
+      NODE_OPTIONS: --max-old-space-size=160
+    stop_grace_period: 20s
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8086/healthz"]
+      interval: 60s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+    mem_limit: 320m
+    logging:
+      driver: json-file
+      options: { max-size: "2m", max-file: "2" }
+
   caddy:
     image: caddy:2-alpine
     profiles: ["https"]
@@ -57,4 +92,5 @@ services:
 
 volumes:
   wibosim-data:
+  wibosim-test-data:
   caddy-data:

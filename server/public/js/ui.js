@@ -264,7 +264,7 @@ window.addEventListener('scroll', hideTip, true);
 // ---------------------------------------------------------------- Browser-Benachrichtigungen
 export function browserNotify(title, body) {
   try {
-    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    if (!('Notification' in window) || Notification.permission !== 'granted' || document.documentElement.dataset.testInst) return;   // Test-Instanz: kein Push
     if (localStorage.getItem('wibo.browserNotify') !== 'true' || !document.hidden) return;
     new Notification(title, { body, tag: 'wibosim', icon: '/favicon.svg' });
   } catch { /* egal */ }

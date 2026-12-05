@@ -35,9 +35,10 @@ export function fromAddress(s = settings.smtp) {
   return f || 'WiBoSim <noreply@wibosim.local>';
 }
 
+const TEST_INSTANCE = process.env.WIBOSIM_TEST === '1';
 function getTransport() {
   const s = settings.smtp;
-  if (!s.host) return null;
+  if (!s.host || TEST_INSTANCE) return null;   // Test-Instanz (testinst.js): nie Mails verschicken
   const key = JSON.stringify([s.host, s.port, s.tls, s.user, s.pass]);
   if (key !== cachedKey) {
     transport = nodemailer.createTransport({
@@ -50,7 +51,7 @@ function getTransport() {
   return transport;
 }
 
-export const mailEnabled = () => !!settings.smtp.host;
+export const mailEnabled = () => !!settings.smtp.host && !TEST_INSTANCE;
 
 /** Verständliche Erklärung für typische SMTP-Fehler (ohne Zugangsdaten) */
 export function explainMailError(e) {
