@@ -32,6 +32,15 @@ function open() {
     ws.on('unexpected-response', (_req, res) => reject(Object.assign(new Error(`HTTP ${res.statusCode}`), { status: res.statusCode })));
   });
 }
+/** Auf langsamen Rechnern (CI) gibt der Server einen Platz erst kurz nach dem Schließen frei – bis zu 3 s erneut versuchen */
+async function openWhenFree() {
+  const end = Date.now() + 3000;
+  for (;;) {
+    try { return await open(); } catch (e) { if (e.status !== 429 || Date.now() > end) throw e; await sleep(50); }
+  }
+}
+/** Warten, bis alle Plätze wieder frei sind (eine Verbindung probeweise öffnen und schließen) */
+async function waitFree() { const c = await openWhenFree(); c.ws.close(); await sleep(50); }
 const ask = async (c, type, data = {}) => {
   const reqId = Math.random();
   c.ws.send(JSON.stringify({ type, reqId, ...data }));
@@ -82,17 +91,16 @@ test('WebSocket: höchstens WS_MAX_PER_IP Verbindungen je Anschluss, danach 429;
   for (let i = 0; i < PER_IP; i++) conns.push(await open());
   await assert.rejects(open(), (e) => e.status === 429);
   conns.pop().ws.close();
-  await sleep(150);
-  conns.push(await open());
+  conns.push(await openWhenFree());
   for (const c of conns) c.ws.close();
-  await sleep(150);
+  await waitFree();
 });
 
 test('Passwortwechsel: andere Geräte werden sofort getrennt, die eigene Sitzung läuft mit dem neuen Token weiter', async () => {
   const reg = await call('/api/register', { method: 'POST', body: JSON.stringify({ name: 'Wechsler', password: 'geheim123' }) });
   assert.equal(reg.status, 200);
   const other = await call('/api/login', { method: 'POST', body: JSON.stringify({ name: 'Wechsler', password: 'geheim123' }) });
-  const mine = await open(), theirs = await open();
+  const mine = await openWhenFree(), theirs = await openWhenFree();
   assert.equal((await ask(mine, 'auth', { token: reg.body.token })).ok, true);
   assert.equal((await ask(theirs, 'auth', { token: other.body.token })).ok, true);
   const gone = closed(theirs.ws);
@@ -104,7 +112,7 @@ test('Passwortwechsel: andere Geräte werden sofort getrennt, die eigene Sitzung
   assert.equal(me.ok, true, 'eigene Verbindung bleibt angemeldet');
   assert.equal(me.profile.name, 'Wechsler');
   // neu verbinden: altes Token des anderen Geräts gilt nicht mehr, das neue schon
-  const again = await open();
+  const again = await openWhenFree();
   assert.equal((await ask(again, 'auth', { token: other.body.token })).ok, false);
   assert.equal((await ask(again, 'auth', { token: ch.body.token })).ok, true);
   mine.ws.close(); again.ws.close();

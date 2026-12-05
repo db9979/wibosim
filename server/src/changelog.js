@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.64.2', date: '2026-12-05', title: 'Stabilere Prüfungen', items: [
+    { type: 'fix', text: 'Eine interne Prüfung der Verbindungsgrenze schlug auf langsamen Rechnern zufällig fehl, dadurch wurde 0.64.0 nicht ausgeliefert. Keine Änderung am Spiel.' },
+  ] },
   { version: '0.64.1', date: '2026-12-05', title: 'Firmenporträt: echte Dividenden, realistische Margen', items: [
     { type: 'besser', text: 'Firmenporträt: Die Dividende je Quartal ist jetzt die tatsächlich gezahlte; nur ältere Quartale aus bestehenden Spielständen sind mit „≈“ geschätzt.' },
     { type: 'besser', text: 'Umsätze und Margen sind branchentypisch (z. B. Software hoch, Logistik niedrig) und schwanken mit Konjunktur und Energiepreisen. Gewinne, Kurse und Bewertungen bleiben unverändert.' },
