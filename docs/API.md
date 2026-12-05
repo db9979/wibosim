@@ -422,7 +422,8 @@ Methoden: `initialize`, `ping`, `tools/list`, `tools/call`; alles andere → `-3
 | `get_leaderboard` | read | Rangliste |
 | `get_calendar` | read | Termine (Zahlen, Hauptversammlungen, Zinsentscheide, Wahlen) |
 | `get_budget` | read | Staatshaushalt: Schulden, Defizit, Rating, Einnahmen nach Art und Ausgaben nach Bereich (Mrd. € und % des BIP), Vorjahr, Abgeltungsteuer der Spieler |
-| `get_profile` | read | eigenes Profil, Liga, Saison |
+| `get_profile` | read | eigenes Profil, Liga, Saison, Karriererang und Karrierepunkte (`career`) |
+| `get_career` | read | `{name?, seasons?}` Karriere über alle Saisons: Punkte gesamt, Karriererang, Archiv je Saison mit Trophäe, Bausteine der letzten Saison, Ø-Perzentil, Jahreswertung, Platz in der ewigen Rangliste, Zwischenstand; mit `name` nur öffentliche Angaben |
 | `get_company_portrait` | read | Firmenporträt (auch nicht mehr notierte Firmen): Quartale, Kursvergleich, Aktionäre, Chronik, Wettbewerber, Fazit ohne Empfehlung |
 | `place_order` | trade | `{symbol, side: buy\|sell\|short\|cover, type, qty, limit?, trigger?, trail_pct?, tif?, expire_date?, account?, venue?, ack?, client_id?}` |
 | `cancel_order` | trade | `{order_id}` |
@@ -937,3 +938,32 @@ WebP: RIFF-Länge = Dateilänge, keine Animation, keine Metadaten), Abmessungen 
 
 WebSocket: `hello.imgs` und Rundruf `{type: 'imgs', imgs: {av: {Spielername: Datei}, logo: {Symbol: Datei}}}`, sobald sich sichtbare Bilder ändern.
 Einstellungen (Gruppe „Eigene Bilder“): `imgEnabled`, `imgAvatarReview`, `imgChangeHours`, `imgDailyMax`, `imgQueueMax`.
+
+## Karriere über alle Saisons (`career.js`)
+
+Nur Prestige: Karrierepunkte geben kein Startgeld und keine Spielwerte. Am Saisonende (nach Wertung und Rückblick-Snapshots,
+vor dem Zurücksetzen der Depots) bekommt jeder Spieler, der gehandelt hat, einen Archiv-Eintrag mit Punkten je Baustein
+(Gesamtwertung, Saison gewertet, Liga, Rendite gegen WIBO-10, Saisonziele, Battles & Turniere, Firma), gedeckelt je Saison.
+
+### Client → Server
+
+| Typ | Daten | Antwort |
+|---|---|---|
+| `career` | – | `{career}`: `{points, rank{i, title, min, next, progress}, ranks[], best, avgPct, seasons, legacy?, year{n, from, to, pts}, yearWins[], title, frame, archive[{n, pts, rank, of, percentile, tier, newTier, leagueChange, returnPct, indexPct, best, worst, firm, trophy{kind, metal, label}, est}], details{n: {parts[{id, label, pts, why}], raw, capped}}, adj[], cap, on, preview{season, pts, raw, cap, capped, parts}, firm, style{frame, title, frames[], titles[]}, seasonEnd{n, endsAt, hintDays}}` (nur lesen) |
+| `careerBoard` | – | `{board}`: `{season, eternal[{rank, name, pts, title, seasons, best, avgPct, frame, yearWins}], year{year, from, to, done, rows[]}, hall[{year, from, to, top[]}], me{eternal, year}}` (nur lesen) |
+| `careerStyle` | `{frame?, title?}` (`null` = zurücksetzen) | `{career}`; nur freigeschaltete Rahmen (`bronze`, `silber`, `gold`, `legende`, `sieger`, `meister`) und Titel (`r0`…`r8`, `sieger`, `meister`) |
+
+`profile` (öffentliches Spielerprofil) enthält `career` (öffentlicher Teil ohne `details`), `me` enthält `career{points, title, rank}`,
+`seasonReview` enthält `review.career` (gespeichert: Punkte der Saison; laufende Saison: Zwischenstand mit `live: true`),
+`seasonRecap` enthält `recap.career{pts, total, title, rankUp}`. `leaderboard.yearHall` listet die Jahresmeister.
+
+### Server → Client
+
+`hello.frames` und Rundruf `{type: 'frames', frames: {Spielername: Rahmen}}`, sobald sich gewählte Rahmen ändern.
+
+### Admin
+
+`GET /api/admin/career/:id` – Karriere eines Spielers mit Gewichten und allen Korrekturen. Korrektur: `POST /api/admin/action`
+`{action: 'careerAdjust', id, value: {delta, why}}` (ganze Zahl ±1000, Grund ab 3 Zeichen, Audit-Protokoll, Spieler wird benachrichtigt).
+Einstellungen (Gruppe „Karriere“): `careerOn`, `careerCap`, `careerWRank`, `careerWLeague`, `careerWAlpha`, `careerWGoals`,
+`careerWBattle`, `careerWFirm`, `careerHintDays`.

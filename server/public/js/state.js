@@ -14,6 +14,7 @@ export const S = {
   fundPortfolio: null,     // Clan-Fonds (nur für den Fondsmanager)
   clan: null, clans: null, tournaments: null,
   battles: null, quests: null, league: null, friends: null, live: [],
+  career: null, careerBoard: null,   // Karriere über alle Saisons (career.js)
   inbox: { items: [], unread: 0 },
   dms: { convs: [], unread: 0, policy: 'friends', blocks: [] },   // Nachrichten zwischen Spielern (dm.js)
   calendar: null, briefing: null, journal: null, cases: null,

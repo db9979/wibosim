@@ -31,6 +31,7 @@ export function profile(g, p) {
     adminSetupOpen: !!g.setupCode,
     party: p.party ?? null, office: g.gov.officeOf(p.id),
     unl: g.unl?.view(p) ?? null,   // Freischaltungen (unlocks.js)
+    career: g.career?.brief(p) ?? null,   // Karrierepunkte und Titel (career.js)
   };
 }
 
@@ -396,5 +397,6 @@ export function adminPlayers(g) {
     equity: g.equity(p), trades: p.trades, elo: Math.round(p.elo), achievements: p.achievements.length, level: levelOf(p.xp ?? 0),
     shortValue: g.margin(p).short, compliance: p.compliance, locked: !!p.locked, firmEarly: !!p.firmEarly, mutedUntil: p.mutedUntil ?? 0, online: g.isOnline(p.id),
     rival: p.rival ? { char: p.rival.char, active: !!p.rival.active } : undefined,
+    career: p.rival ? undefined : g.career?.brief(p) ?? null,   // Karrierepunkte (career.js)
   }));
 }

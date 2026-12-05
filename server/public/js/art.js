@@ -25,6 +25,17 @@ function gear(cx, cy, ro, ri, teeth) {
   return `M${pts.join('L')}z`;
 }
 
+/** Blätter eines Lorbeerkranzes: zwei Zweige entlang eines Kreises um (32,33), gespiegelt */
+function laurelLeaves(fill) {
+  const out = [];
+  for (let i = 0; i < 6; i++) {
+    const deg = 118 + i * 22, a = (deg * Math.PI) / 180;
+    const x = 32 + 19 * Math.cos(a), y = 33 + 19 * Math.sin(a), rot = deg + 90 - 25;
+    for (const [px, r] of [[x, rot], [64 - x, 180 - rot]]) out.push(`<ellipse cx="${px.toFixed(1)}" cy="${y.toFixed(1)}" rx="6.2" ry="2.9" transform="rotate(${r.toFixed(0)} ${px.toFixed(1)} ${y.toFixed(1)})" fill="${fill}"/>`);
+  }
+  return out.join('');
+}
+
 const ART = {
   // Termine: Kalender mit markiertem Tag und laufender Uhr
   calendar: (u) => `<defs>${lg(`${u}b`, '#7b93ff', '#4152d4')}${lg(`${u}t`, '#ff7a85', '#e0384f')}${lg(`${u}c`, '#ffe08a', '#f5b43c')}</defs>
@@ -220,6 +231,31 @@ const ART = {
       <g class="art-inner" color="#5a3a08">${o.inner ?? ''}</g>
     </g>
     ${twinkle(51, 24, 4.5, '#fff6c4', 'a-twinkle', 0.4)}`,
+
+  // Karriere: Saisonpokal in Metallfarbe (opt.c1/c2), opt.inner = Text oder Symbol auf dem Sockel
+  cup: (u, o) => `<defs>${lg(`${u}g`, o.c1 ?? '#ffe9a0', o.c2 ?? '#e39a1f')}${lg(`${u}s`, '#4a5578', '#262d48')}</defs>
+    ${shadow(14)}
+    <g class="a-bob">
+      <path d="M17 13h-4.5a7 7 0 0 0 7.5 10.5M47 13h4.5A7 7 0 0 1 44 23.5" fill="none" stroke="url(#${u}g)" stroke-width="3.4" stroke-linecap="round"/>
+      <path d="M16 8h32v9c0 11-7 18-16 18S16 28 16 17z" fill="url(#${u}g)"/>
+      <path d="M16 8h32v3H16z" fill="#ffffff" opacity=".35"/>
+      <path d="M21 12v6c0 6 3 10 7 12" fill="none" stroke="#ffffff" stroke-opacity=".6" stroke-width="2.2" stroke-linecap="round"/>
+      <path d="M28 35h8l-1.5 6h-5z" fill="url(#${u}g)"/>
+      <rect x="22" y="41" width="20" height="4" rx="1.5" fill="url(#${u}g)"/>
+      <rect x="18" y="45" width="28" height="10" rx="2.5" fill="url(#${u}s)"/>
+      <g class="art-inner">${o.inner ?? ''}</g>
+    </g>
+    ${twinkle(50, 9, 4, '#fff6c4', 'a-twinkle', 0.3)}`,
+
+  // Jahresmeister: Lorbeerkranz mit Stern
+  laurel: (u) => `<defs>${lg(`${u}l`, '#8fe0a8', '#2f9a5b')}${lg(`${u}g`, '#ffe9a0', '#e39a1f')}</defs>
+    ${shadow(16)}
+    <g class="a-bob">${laurelLeaves(`url(#${u}l)`)}
+      <path d="M23 52q9 4 18 0" fill="none" stroke="#e0384f" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="32" cy="32" r="10.5" fill="url(#${u}g)"/>
+      <path d="M32 25.4l2 4.1 4.5.6-3.3 3.2.8 4.5-4-2.1-4 2.1.8-4.5-3.3-3.2 4.5-.6z" fill="#ffffff"/>
+    </g>
+    ${twinkle(52, 13, 4.5, '#fff6c4', 'a-twinkle', 0.6)}${twinkle(11, 18, 3, '#ffd166', 'a-twinkle', 1.2)}`,
 
   // Niederlage: Wolke, hinter der die Sonne hervorkommt
   cloud: (u) => `<defs>${lg(`${u}c`, '#e6ebf7', '#a9b4cf')}${lg(`${u}s`, '#ffe08a', '#f5a524')}</defs>

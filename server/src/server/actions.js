@@ -31,6 +31,7 @@ export function createActions({ game, guard }) {
   READ_ONLY.add('unlView');        // Freischaltungen (unlocks.js)
   READ_ONLY.add('net');            // Delta-Takt/Sichtbarkeit (Team Netz)
   READ_ONLY.add('portrait');       // Firmenporträt (portrait.js)
+  READ_ONLY.add('career'); READ_ONLY.add('careerBoard');   // Karriere (career.js)
   for (const a of FIRM_READ) READ_ONLY.add(a);   // Spielerfirmen: Ansicht, öffentliche Angaben (firm.js)
   /** Während der Wartung (Neuaufsetzen der Börse) erlaubt: nur lesen, dazu An-/Abmelden und Prüfungen der Bot-Erkennung */
   const MAINT_OK = new Set(['clientEnv', 'humanCheck', 'read', 'todoHide', 'todoUnhide']);
@@ -149,6 +150,10 @@ export function createActions({ game, guard }) {
     dmReport: (p, m) => game.msgs.report(need(p), m.id, m.reason),
     inboxAct: (p, m) => { const r = game.social.inboxAct(need(p), m.ids, m.op); return { inbox: { items: r.items, unread: r.unread }, n: r.n }; },
     profile: (p, m) => ({ profile: game.social.publicProfile(m.name, p) }),
+    // Karriere über alle Saisons (career.js): eigene Ansicht, ewige Rangliste und Jahreswertung, Rahmen und Titel
+    career: (p) => ({ career: game.career.view(need(p)) }),
+    careerBoard: (p) => ({ board: game.career.board(p ?? null) }),
+    careerStyle: (p, m) => ({ career: game.career.setStyle(need(p), { frame: m.frame, title: m.title }) }),
     friends: (p) => ({ friends: game.social.friends(need(p)) }),
     follow: (p, m) => ({ friends: game.social.follow(need(p), m.name) }),
     unfollow: (p, m) => ({ friends: game.social.unfollow(need(p), m.name) }),

@@ -231,3 +231,21 @@ Sicherung). Ausgeliefert wird nur über `/img/<sha256>.<endung>`.
   (`privacy.js`) nehmen die Bilder mit; `images.cleanup()` räumt stündlich abgelehnte (nach 30 Tagen), verwaiste und
   Logos beendeter Firmen auf.
 - Prüfen: `src/images.test.js`, `src/imgroutes.test.js`, Anzeige in `src/avatar.test.js`.
+
+## Karriere über alle Saisons (`career.js`, `public/js/career.js`)
+
+`Career` (`g.career`, in `persist.load` nach `g.exp` angelegt) hält Jahresmeister und den Saisonende-Hinweis; die Karriere
+selbst liegt am Spieler (`p.career = {points, best, seasons[], adj[], yearWins[], bs0, style}`). Rivalen haben keine Karriere.
+
+| Thema | Umsetzung |
+|---|---|
+| Punkte | `seasonPoints(x, careerWeights(cfg))` ist rein und testbar: Bausteine mit Begründung, Gewichte in Prozent, Deckel je Saison. `trophyOf` wählt die Trophäe. |
+| Saisonende | `closeSeasonAccounts` ruft `g.career.seasonEnd(recaps, reviewRows)` nach `progress.seasonEnd` (Liga-Platz in der Gruppe steht dann in `rc.leaguePos/leagueN/tierIndex`), Saisonzielen und Rückblick-Snapshots, vor dem Zurücksetzen und vor `firm.onSeason` (Unternehmer-Rangliste der alten Saison). Battle-Siege der Saison = `battleStats.w − career.bs0.w`, Turniersiege aus `tour.hall`, Meilensteine aus `pf.miles[].season`. Die Snapshots bekommen `data.career` und werden erneut gespeichert. |
+| Jahreswertung | `YEAR_SEASONS = 4`; nach Saison 4, 8, … `#yearEnd` → `hall`, `career.yearWins`, Meldung. |
+| Migration | `migrateAll()` beim Laden: gespeicherte Rückblicke (`season_reviews`), sonst `p.recap`, übrige Saisons pauschal (Einträge mit `est`). |
+| Saisonwechsel erklären | `dayClose` (aus `day.js`) schickt einmal je Saison den Hinweis `seasonChangeText`, „Mein Tag“ über `registerTodo('career')`; die Saisonende-Meldung nennt Karrierepunkte und ggf. „Deine Firma und deine Gründerbeteiligung bleiben“. |
+| Kosmetik | Rahmen und Titel (`setStyle`), Rundruf `frames`; `avatar()` zeichnet den Rahmen (`setAvatarFrames`). |
+| Abgrenzung | Level (`progress.js`, XP) = Aktivität und Freischaltungen; Karriererang = Leistung über Saisons, nur Kosmetik. |
+| Client | `public/js/career.js`: Reiter „Karriere“ in Fortschritt, Ranglisten „Ewig“/„Jahr“, Jahresmeister in der Ruhmeshalle, Abschnitt im Spielerprofil und im Saisonrückblick; Admin-Dialog „Karriere“ in `adminplayers.js`. |
+
+Prüfen: `src/career.test.js`.

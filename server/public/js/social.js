@@ -12,6 +12,7 @@ import { openDmWith } from './inbox.js';
 import { interviewsCardHtml, profileInterviewsHtml, loadInterviews } from './stage.js';
 import { showNotice } from './notifyprefs.js';
 import { profileImgHtml } from './imgupload.js';
+import { careerProfileHtml } from './career.js';
 
 let navigate = () => {};
 const threads = new Map(); // target -> comments[]
@@ -124,7 +125,7 @@ export async function openProfile(name) {
     const mix = Object.entries(p.sectorMix ?? {}).sort((a, b) => b[1] - a[1]);
     const bs = p.battleStats ?? { w: 0, l: 0, d: 0 };
     const { el, close } = openModal(`
-      <h2 class="prof-h">${avatar(p.name, { size: 44, badge: p.rival ? 'bot' : null })}<span>${esc(p.name)}</span> ${p.rival ? kiBadge : ''} ${p.rival ? '' : p.online ? '<span class="online" title="online">● online</span>' : '<span class="muted small">offline</span>'}</h2>
+      <h2 class="prof-h">${avatar(p.name, { size: 44, badge: p.rival ? 'bot' : null, frame: p.career?.frame ?? null })}<span>${esc(p.name)}</span>${p.career ? ` <span class="car-ptitle" title="Titel aus der Karriere">${esc(p.career.title)}</span>` : ''} ${p.rival ? kiBadge : ''} ${p.rival ? '' : p.online ? '<span class="online" title="online">● online</span>' : '<span class="muted small">offline</span>'}</h2>
       <div class="kpis">
         <div><small>Rendite (Saison)</small><b>${chg(p.returnPct)}</b></div>
         <div><small>Rang</small><b>${p.rank ? `${int(p.rank.rank)} / ${int(p.rank.of)}` : p.rival ? 'außer Konkurrenz' : 'nicht gewertet'}</b></div>
@@ -138,6 +139,7 @@ export async function openProfile(name) {
       ${p.rival ? `<div class="rival-card"><b>${esc(p.rival.title)}</b> · computergesteuerter Rivale${p.rival.active ? '' : ' (pausiert)'}<p>${esc(p.rival.desc)}</p>${p.rival.view?.note ? `<p><span class="muted small">Aktuelles Lagebild:</span> ${icon('chat')} „${esc(p.rival.view.note)}“</p>` : ''}${profileInterviewsHtml(p.rival.interviews)}<p class="muted small">Rivalen sehen nur, was du auch siehst, und handeln nach denselben Regeln (Gebühren, Margin, Börsenaufsicht).</p></div>` : ''}
       ${profileImgHtml(p) ? `<p class="prof-img">${profileImgHtml(p)}</p>` : ''}
       <p class="muted small">Dabei seit ${dateY(p.joined)} · ${int(p.seasonsPlayed)} Saison(s) · beste Saisonrendite ${pct(p.bestReturn)}</p>
+      ${careerProfileHtml(p.career)}
       <h3 class="h4">Sektor-Mix <span class="muted small">(grob, ohne Positionen)</span></h3>
       ${mix.length ? mix.map(([k, v]) => `<div class="flow-row"><span>${esc(S.info?.sectors?.[k]?.name ?? k)}</span>${meter(v / 100)}<span class="num">${int(v)} %</span></div>`).join('') : '<p class="muted">Keine Aktien im Depot.</p>'}
       <h3 class="h4">Erfolge</h3>

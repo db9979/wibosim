@@ -109,6 +109,7 @@ export function installWs(server, app, ctx) {
       battleModes: BATTLE_MODES, achievements: ACHIEVEMENTS, government: game.gov.view(), assetClasses: ASSET_CLASSES,
       version: { ...VERSION, label: versionLabel() }, rivals: game.rivals.names(), maintenance: game.maintenance,
       dayDates: game.dayDates(), updSoon: upd.soon(), imgs: game.images?.publicMap() ?? null,
+      frames: game.career?.frames() ?? null,   // Avatar-Rahmen aus der Karriere (career.js)
     });
     } catch (e) { console.error('[ws] Begrüßung', e); }
 

@@ -274,6 +274,8 @@ export class SeasonReview {
     if (n === cur) review = this.build(p, { live: true });
     else if (Number.isFinite(n)) { try { review = g.store.seasonReview(p.id, n); } catch { review = null; } }
     if (!review) throw new Error('Für diese Saison gibt es keinen Rückblick.');
+    // Karriere: laufende Saison mit voraussichtlichen Punkten (gespeicherte Snapshots tragen data.career)
+    if (n === cur && !review.career) { try { review.career = g.career?.preview(p, review) ?? null; if (review.career) review.career.live = true; } catch { /* egal */ } }
     // Erzähltext: sofort Vorlage (oder gespeicherter Text), das Sprachmodell liefert ggf. per „reviewStory“ nach
     try { g.stage?.attachStory(p, review); } catch (e) { review.story ??= { text: reviewStoryTemplate(review), by: 'vorlage' }; }
     return { review, current: cur, seasons: list };

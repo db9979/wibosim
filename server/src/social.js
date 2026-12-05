@@ -134,6 +134,7 @@ export class Social {
       followers: [...g.players.values()].filter((x) => x.follows?.includes(o.id)).length,
       following: !!viewer?.follows?.includes(o.id), me: viewer?.id === o.id,
       lastRecap: o.recap ?? null,
+      career: g.career?.publicView(o) ?? null,   // Karriere über alle Saisons (career.js)
       rival: g.rivals?.info(o) ?? null,
       // Nachrichten: darf der Betrachter schreiben? (Begründung, falls nicht)
       dm: viewer && viewer.id !== o.id ? { can: g.msgs.canWrite(viewer, o), why: g.msgs.whyNot(viewer, o), blocked: !!viewer.blocks?.includes(o.id) } : null,

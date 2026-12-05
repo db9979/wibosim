@@ -115,6 +115,8 @@ export function installAdmin(app, ctx) {
     return { ...publicSettings(), feedLive: news.feed?.statusView() ?? null, changed: r.changed };
   }));
   app.get('/api/admin/audit', admin, wrap(() => store.auditLog(300)));
+  // Karriere eines Spielers (career.js): Saisons, Punkte je Baustein, Korrekturen; Korrektur über Aktion „careerAdjust“
+  app.get('/api/admin/career/:id', admin, wrap((req) => game.career.adminView(game.players.get(String(req.params.id)))));
   app.post('/api/admin/action', admin, wrap((req) => {
     const detail = game.adminAction(req.player, String(req.body?.action ?? ''), req.body ?? {});
     game.flush(true);

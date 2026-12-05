@@ -137,6 +137,7 @@ function closeDay(g) {
   setPhase(g, 'closed');
   g.prog.dayClose();
   try { g.review.dayClose(); } catch (e) { console.warn('[saisonrückblick]', e.message); }
+  try { g.career?.dayClose(); } catch (e) { console.warn('[karriere]', e.message); }   // Hinweis vor Saisonende (career.js)
   try { g.coach.dayClose(); } catch (e) { console.warn('[coach]', e.message); }
   try { g.predict.onClose(); } catch (e) { console.warn('[tipps]', e.message); }
   try { g.analyses.onClose(); } catch (e) { console.warn('[analysen]', e.message); }
@@ -185,7 +186,8 @@ function closeSeasonAccounts(g, ranked, reason = null) {
   g.ipo.dropOrders(reason ?? 'Saisonende');   // Zeichnungen reservieren Kaufkraft des alten Depots
   const recaps = ranked ? g.prog.seasonEnd() : new Map();
   if (ranked) { try { g.exp.goals.seasonEnd(); } catch (e) { console.warn('[saisonziele]', e.message); } }   // vor dem Rückblick: Ergebnis steht darin
-  if (ranked) g.review.seasonEnd(recaps);   // Saisonrückblick-Snapshots: nach der Wertung, vor dem Zurücksetzen
+  const reviewRows = ranked ? g.review.seasonEnd(recaps) : [];   // Saisonrückblick-Snapshots: nach der Wertung, vor dem Zurücksetzen
+  if (ranked) { try { g.career?.seasonEnd(recaps, reviewRows); } catch (e) { console.warn('[karriere]', e.message); } }   // Karrierepunkte (career.js): vor dem Zurücksetzen und vor firm.onSeason
   try { g.firm?.bondsSeasonEnd?.(); } catch (e) { console.warn('[firma/anleihen]', e.message); }   // Firmenanleihen gehen an die Emissionsbank zurück
   g.bat.cancelAllRunning();
   for (const p of g.players.values()) {
@@ -199,9 +201,12 @@ function closeSeasonAccounts(g, ranked, reason = null) {
     g.markDirty(p);
     if (rc) {
       g.sendTo(p.id, { type: 'seasonRecap', recap: rc });
+      let hasFirm = false;
+      try { hasFirm = !!g.firm?.firmOf(p.id); } catch { hasFirm = false; }
+      const car = rc.career ? ` · +${rc.career.pts} Karrierepunkte (gesamt ${rc.career.total}, ${rc.career.title})` : '';
       g.social.notify(p.id, {
         kind: 'season', title: `Saison ${rc.season} beendet: ${rc.returnPct >= 0 ? '+' : ''}${rc.returnPct.toFixed(2)} %`,
-        text: `${rc.rank ? `Rang ${rc.rank} von ${rc.of} (besser als ${Math.max(0, rc.percentile - 1)} %)` : 'Nicht in der Wertung'} · Liga: ${rc.leagueChange ?? '–'} (${rc.newTier ?? rc.tier}). Neue Saison: alle starten mit ${fmt(g.cfg.startCash)} €.`,
+        text: `${rc.rank ? `Rang ${rc.rank} von ${rc.of} (besser als ${Math.max(0, rc.percentile - 1)} %)` : 'Nicht in der Wertung'} · Liga: ${rc.leagueChange ?? '–'} (${rc.newTier ?? rc.tier})${car}. Neue Saison: alle starten mit ${fmt(g.cfg.startCash)} €.${hasFirm ? ' Deine Firma und deine Gründerbeteiligung bleiben.' : ''}`,
         email: 'season', action: { recap: true },
       });
     }

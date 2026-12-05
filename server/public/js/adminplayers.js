@@ -1,7 +1,7 @@
 // Admin-Bereiche „Spieler“ und „Bot-Erkennung“: Einladungscodes, Spielerliste mit Aktionen, Bot-Verdacht und
 // Zugangsschlüssel der KI-Agenten.
 import { api } from './net.js';
-import { toast, ask } from './ui.js';
+import { toast, ask, openModal } from './ui.js';
 import { esc, $, int, eur, when, dateY, ago } from './util.js';
 import { icon } from './icons.js';
 import { multiHtml } from './syswatch.js';
@@ -57,11 +57,12 @@ export function playersHtml() {
       const c = p.compliance ?? {};
       const d = `data-id="${esc(p.id)}" data-name="${esc(p.name)}"`;
       return `<tr><td class="pl-name"><b>${esc(p.name)}</b>${p.rival ? ` <span class="ki-badge" title="Computergesteuerter Rivale">KI</span>${p.rival.active ? '' : ' <span class="muted small">pausiert</span>'}` : ''}<small class="block muted">${p.rival ? 'computergesteuert' : esc(p.email || 'keine E-Mail')} · seit ${dateY(p.joined)}</small></td>
-        <td class="num" data-l="Depot">${eur(p.equity, 0)}${p.shortValue ? `<small class="block muted">Short ${eur(p.shortValue, 0)}</small>` : ''}</td><td class="num" data-l="Trades">${int(p.trades)}</td><td class="num" data-l="Level">${int(p.level)}</td><td class="num" data-l="Elo">${int(p.elo)}</td>
+        <td class="num" data-l="Depot">${eur(p.equity, 0)}${p.shortValue ? `<small class="block muted">Short ${eur(p.shortValue, 0)}</small>` : ''}</td><td class="num" data-l="Trades">${int(p.trades)}</td><td class="num" data-l="Level">${int(p.level)}${p.career ? `<small class="block muted" title="Karrierepunkte (${esc(p.career.title)})">${int(p.career.points)} KP</small>` : ''}</td><td class="num" data-l="Elo">${int(p.elo)}</td>
         <td class="small" data-l="Aufsicht">${int(c.cases)} Fälle · ${int(c.fines)} Bußgelder${c.finedTotal ? ` (${eur(c.finedTotal, 0)})` : ''}</td><td data-l="Status">${st}</td>
         <td class="pl-acts"><div class="row-actions">
           <button type="button" class="btn ghost small" data-p="cash" ${d}>Geld / Nachschuss</button>
           ${p.rival ? '' : `<button type="button" class="btn ghost small" data-p="${muted ? 'unmute' : 'mute'}" ${d}>${muted ? 'Stumm aufheben' : 'Stummschalten'}</button>`}
+          ${p.rival ? '' : `<button type="button" class="btn ghost small" data-p="career" ${d}>Karriere</button>`}
           ${c.cases ? `<button type="button" class="btn ghost small" data-p="clearCompliance" ${d}>Aufsicht zurücksetzen</button>` : ''}
           ${p.rival ? '' : `<button type="button" class="btn ghost small" data-p="firmEarly" data-v="${p.firmEarly ? '0' : '1'}" ${d} title="Firmengründung unabhängig von der Mindeststufe">${p.firmEarly ? 'Firmen-Freigabe zurücknehmen' : 'Firma vorzeitig freigeben'}</button>`}
           ${p.rival ? '' : `<button type="button" class="btn ghost small" data-p="admin" data-v="${p.isAdmin ? '0' : '1'}" ${d}>${p.isAdmin ? 'Admin entziehen' : 'Zum Admin machen'}</button>`}
@@ -87,6 +88,7 @@ export async function playerAction(b) {
     if (v === null) return;
     await action('mute', { id, value: Number(v) || 60 }, `${name} ist stummgeschaltet.`);
   } else if (a === 'unmute') await action('unmute', { id }, `Stummschaltung für ${name} aufgehoben.`);
+  else if (a === 'career') openCareerAdmin(id, name);
   else if (a === 'clearCompliance') { if (await ask({ title: 'Aufsichtsakte zurücksetzen?', text: `Verfahren, Verwarnungen und Bußgeldzähler von ${name} werden auf null gesetzt.` })) await action('clearCompliance', { id }, 'Aufsichtsakte zurückgesetzt.'); }
   else if (a === 'firmEarly') {
     const on = b.dataset.v === '1';
@@ -103,6 +105,44 @@ export async function playerAction(b) {
   else if (a === 'delete') {
     if (await ask({ title: `${name} endgültig löschen?`, text: 'Das Konto wird unwiderruflich gelöscht. Dies kann nicht rückgängig gemacht werden.', typed: name, ok: 'Endgültig löschen', danger: true })) await action('delete', { id }, `${name} wurde gelöscht.`);
   }
+}
+
+// ---------------------------------------------------------------- Karriere eines Spielers (career.js)
+function careerAdminBody(v) {
+  const seasons = v.archive ?? [];
+  const parts = (n) => (v.details?.[n]?.parts ?? []).filter((x) => x.pts).map((x) => `${esc(x.label)} ${int(x.pts)}`).join(' · ');
+  return `<div class="kpis"><div><small>Karrierepunkte</small><b>${int(v.points)}</b></div><div><small>Karriererang</small><b>${esc(v.rank.title)}</b></div>
+      <div><small>Ø-Perzentil</small><b>${v.avgPct ?? '–'}</b></div><div><small>Saisons</small><b>${int(v.seasons)}</b></div></div>
+    <p class="muted small">Deckel je Saison ${int(v.weights.cap)} · Gewichte: Wertung ${int(v.weights.rank)} %, Liga ${int(v.weights.league)} %, Index ${int(v.weights.alpha)} %, Ziele ${int(v.weights.goals)} %, Battles ${int(v.weights.battle)} %, Firma ${int(v.weights.firm)} % (${goSet('players', 'Einstellungen → Karriere')})</p>
+    <div class="scroll-x"><table><thead><tr><th>Saison</th><th class="num">Punkte</th><th class="num">Platz</th><th class="num">Rendite</th><th>Bausteine</th></tr></thead><tbody>
+      ${seasons.map((e) => `<tr><td>${int(e.n)}${e.est ? ' <small class="muted">geschätzt</small>' : ''}</td><td class="num">${int(e.pts)}</td><td class="num">${e.rank ? `${int(e.rank)} / ${int(e.of)}` : '–'}</td><td class="num">${Number.isFinite(e.returnPct) ? `${e.returnPct >= 0 ? '+' : '−'}${Math.abs(e.returnPct).toFixed(2).replace('.', ',')} %` : '–'}</td><td class="small">${parts(e.n) || '–'}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Noch keine Saison gewertet.</td></tr>'}
+      ${v.legacy ? `<tr><td colspan="5" class="muted small">Dazu ${int(v.legacy.seasons)} frühere Saison(s) aus Altdaten: ${int(v.legacy.pts)} Punkte</td></tr>` : ''}</tbody></table></div>
+    <h3 class="h4">Korrekturen</h3>
+    ${v.adj?.length ? `<ul class="small">${v.adj.map((a) => `<li><b>${a.delta > 0 ? '+' : ''}${int(a.delta)}</b> ${esc(a.why)} <span class="muted">· ${esc(a.by ?? '')} · ${dateY(a.ts)} · Saison ${int(a.season)}</span></li>`).join('')}</ul>` : '<p class="muted small">Keine Korrekturen.</p>'}
+    <form id="carAdjForm" class="admin-actions" autocomplete="off">
+      <label for="carAdjDelta">Punkte (+/−)</label><input id="carAdjDelta" type="number" step="1" min="-1000" max="1000" required style="width:7em">
+      <label for="carAdjWhy">Grund</label><input id="carAdjWhy" maxlength="200" minlength="3" required placeholder="z. B. Turniersieg nicht gezählt">
+      <button type="submit" class="btn">Korrektur buchen</button></form>
+    <p class="muted small">Jede Korrektur steht im Audit-Protokoll und der Spieler wird mit dem Grund benachrichtigt. Die Summe fällt nie unter null.</p>`;
+}
+
+async function openCareerAdmin(id, name) {
+  let v;
+  try { v = await api(`/api/admin/career/${encodeURIComponent(id)}`); } catch (e) { toast(e.message, 'err'); return; }
+  const { el } = openModal(`<h2>Karriere: ${esc(name)}</h2><div id="carAdmBody">${careerAdminBody(v)}</div>`, { wide: true, cls: 'car-adm' });
+  el.addEventListener('submit', async (e) => {
+    if (e.target.id !== 'carAdjForm') return;
+    e.preventDefault();
+    // Werte lesen, bevor der Bestätigungsdialog geöffnet wird
+    const delta = Math.trunc(Number(el.querySelector('#carAdjDelta').value));
+    const why = el.querySelector('#carAdjWhy').value.trim();
+    if (!Number.isFinite(delta) || !delta) { toast('Bitte eine ganze Zahl ungleich 0 eingeben.', 'err'); return; }
+    if (why.length < 3) { toast('Bitte einen Grund angeben (mindestens 3 Zeichen).', 'err'); return; }
+    if (!(await ask({ title: `${delta > 0 ? '+' : ''}${delta} Karrierepunkte für ${name}?`, text: `Grund: ${why}`, ok: 'Buchen' }))) return;
+    const r = await action('careerAdjust', { id, value: { delta, why } }, `Karriere von ${name}: ${delta > 0 ? '+' : ''}${delta} Punkte gebucht.`);
+    if (!r) return;
+    try { v = await api(`/api/admin/career/${encodeURIComponent(id)}`); const b = el.querySelector('#carAdmBody'); if (b) b.innerHTML = careerAdminBody(v); } catch (err) { toast(err.message, 'err'); }
+  });
 }
 
 // ---------------------------------------------------------------- Bot-Erkennung

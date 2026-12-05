@@ -14,6 +14,7 @@ import { initPolitics, showParliament, mergeParliament, mergeGovernment, setPolT
 import { initBattles, showBattles, loadBattles } from './js/battles.js';
 import { initClans, showClans } from './js/clans.js';
 import { initProgress, showProgress } from './js/progress.js';
+import { initCareer } from './js/career.js';
 import { initSeasonReview } from './js/seasonreview.js';
 import { initSocial, showCommunity, loadFriends, markRead } from './js/social.js';
 import { initInbox, showInbox } from './js/inbox.js';
@@ -381,6 +382,7 @@ async function main() {
   initFirm();
   initImgUpload();
   initProgress();
+  initCareer();
   initSeasonReview();
   initSocial(go);
   initInbox();

@@ -17,6 +17,7 @@ import { Ipo } from '../ipo.js';
 import { MarkPool } from '../markpool.js';
 import { Agm } from '../agm.js';
 import { SeasonReview } from '../seasonreview.js';
+import { Career } from '../career.js';
 import { Stage } from '../stage.js';
 import { Coach } from '../coach.js';
 import { Onboarding } from '../onboarding.js';
@@ -160,6 +161,7 @@ export function load(g) {
   g.pop = new Population(g, meta.pop);
   g.press = new Press(g, meta.press);   // Firmenmeldungen und Börsenzeitung (press.js)
   g.exp = new Experience(g, meta.exp);  // Rückkehr-Zusammenfassung, Leserbriefe, Saisonziele (experience.js)
+  g.career = new Career(g, meta.career);   // Karriere über alle Saisons (career.js)
   g.sessions = new Sessions(data.sessions);
   g.todo = new Todos(g);
   // Ereignis-Haken für Erfolge aus dem Firmenleben (Börsengang, Split, Abspaltung, Fusion, Rückzug, Insolvenz)
@@ -176,6 +178,7 @@ export function load(g) {
   if (!g.season.scenario) g.season.scenario = { id: 'normal', title: SCENARIOS.normal.title, desc: SCENARIOS.normal.desc, done: [] };
 
   for (const p of g.players.values()) migratePlayer(g, p);
+  try { g.career.migrateAll(); } catch (e) { console.warn('[karriere] nachziehen', e.message); }   // Bestandsspieler aus Rückblicken
   // Indizes vor den Hebelprodukten anlegen: stellt die WIBO-10-Zusammensetzung (Nachrücker nach Börsenrückzügen) wieder her
   g.indices = new Indices(g, meta.indices);
   // Hebelprodukte des Emittenten (alte Spielstände: werden beim Laden erzeugt)
@@ -266,6 +269,7 @@ export function metaSnapshot(g, { split = false } = {}) {
     pol: g.pol.snapshot(), bat: g.bat.snapshot(), prog: g.prog.snapshot(),
     clubs: g.clubs.snapshot(), tour: g.tour.snapshot(), evt: g.evt.snapshot(), rivals: g.rivals.snapshot(), ipo: g.ipo.snapshot(), firm: g.firm.snapshot(), delist: g.delist.snapshot(), splits: g.splits.snapshot(), chronicle: g.chronicle.snapshot(), spinoff: g.spinoff.snapshot(), merger: g.merger.snapshot(), marks: g.marks.snapshot(), agm: g.agm.snapshot(), review: g.review.snapshot(), predict: g.predict.snapshot(), after: g.after.snapshot(), analyses: g.analyses.snapshot(), causes: g.causes.snapshot(), pop: g.pop.snapshot(), energy: g.energy.snapshot(), press: g.press.snapshot(),
     ex: { nextCondId: g.ex.nextCondId, marketHaltLevel: g.ex.marketHaltLevel }, derivs: g.derivs.snapshot(), indices: g.indices.snapshot(),
+    career: g.career?.snapshot() ?? null,   // Jahresmeister, Saisonende-Hinweis (career.js)
     exp: g.exp.snapshot(),   // Leserbriefe (letters.js)
     mktBonds: g.mktBonds.snapshot(),
   };

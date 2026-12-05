@@ -407,7 +407,31 @@ export const TOOLS = [
       const text = [`${pr.name} · Level ${pr.level} · Liga ${pr.tier} · Elo ${pr.elo} · ${pr.achievements.length} Erfolge`,
         `Aufsicht: ${pr.compliance?.warnings ?? 0} Verwarnungen, ${pr.compliance?.fines ?? 0} Bußgelder`,
         `Schlüssel „${key.name}“: ${trade ? 'Lesen + Handeln' : key.scope === 'trade' ? 'Lesen (Handeln ist von der Spielleitung abgeschaltet)' : 'Nur lesen'} · höchstens ${cfg.mcpRateLimit} Aufrufe und ${cfg.mcpOrderLimit} Orders pro Minute`].join('\n');
-      return { text, data: { name: pr.name, level: pr.level, tier: pr.tier, elo: pr.elo, xp: pr.xp, achievements: pr.achievements.length, compliance: pr.compliance, key: { name: key.name, scope: key.scope, canTrade: trade }, limits: { callsPerMin: cfg.mcpRateLimit, ordersPerMin: cfg.mcpOrderLimit } } };
+      const car = pr.career;
+      return { text: car ? `${text}\nKarriere: ${car.title} · ${car.points} Karrierepunkte (Details: get_career)` : text, data: { name: pr.name, level: pr.level, tier: pr.tier, elo: pr.elo, xp: pr.xp, achievements: pr.achievements.length, career: car ?? null, compliance: pr.compliance, key: { name: key.name, scope: key.scope, canTrade: trade }, limits: { callsPerMin: cfg.mcpRateLimit, ordersPerMin: cfg.mcpOrderLimit } } };
+    },
+  },
+  {
+    name: 'get_career', title: 'Karriere über alle Saisons',
+    description: 'Karriere (nur lesen): Karrierepunkte gesamt und Karriererang, Punkte je Saison mit Begründung je Baustein, Trophäen, Ø-Perzentil der letzten vier Saisons, Jahreswertung, eigener Platz in der ewigen Rangliste und der Zwischenstand der laufenden Saison. Optional ein anderer Spieler (öffentliche Angaben). Karrierepunkte bringen nur Ansehen, keine Spielwerte.',
+    inputSchema: obj({ name: { type: 'string', description: 'Anderer Spieler (optional, nur öffentliche Angaben)', minLength: 3, maxLength: 20 }, seasons: S.limitN(8, 40) }),
+    annotations: RO,
+    run({ game, p }, a) {
+      const other = a.name ? game.byName(String(a.name)) : null;
+      if (a.name && (!other || other.banned)) throw new Error(`Spieler „${String(a.name).slice(0, 20)}“ nicht gefunden`);
+      const who = other ?? p;
+      if (who.rival) throw new Error('Computergesteuerte Rivalen haben keine Karriere');
+      const v = other && other.id !== p.id ? game.career.publicView(who) : game.career.view(who);
+      const b = game.career.board(who);
+      const list = v.archive.slice(0, a.seasons ?? 8);
+      const lines = [
+        `${who.name}: ${v.title} · ${v.points} Karrierepunkte${v.rank.next ? ` (nächster Rang „${v.rank.next.title}“ ab ${v.rank.next.min})` : ' (höchster Rang)'}`,
+        `Ewige Rangliste: ${b.me?.eternal ? `Platz ${b.me.eternal.rank} von ${b.me.eternal.of}` : 'noch nicht platziert'} · Jahreswertung ${v.year.n} (Saisons ${v.year.from}–${v.year.to}): ${v.year.pts} Punkte${b.me?.year ? `, Platz ${b.me.year.rank}` : ''} · Ø-Perzentil letzte 4 Saisons: ${v.avgPct ?? '–'}`,
+        ...list.map((e) => `Saison ${e.n}: ${e.pts} Punkte · ${e.rank ? `Platz ${e.rank} von ${e.of}` : 'nicht gewertet'} · ${pct(e.returnPct)}${Number.isFinite(e.indexPct) ? ` (Index ${pct(e.indexPct)})` : ''}${e.tier ? ` · Liga ${e.tier}${e.leagueChange ? ` (${e.leagueChange})` : ''}` : ''}${e.trophy ? ` · Trophäe: ${e.trophy.label}` : ''}${e.firm ? ` · Firma ${e.firm.name}${e.firm.rank ? ` Platz ${e.firm.rank}` : ''}` : ''}${e.est ? ' · aus Altdaten' : ''}`),
+      ];
+      if (v.details) for (const e of list.slice(0, 1)) { const d = v.details[e.n]; if (d) lines.push(`So kamen die Punkte in Saison ${e.n} zustande: ${d.parts.map((x) => `${x.label} ${x.pts} (${x.why})`).join('; ')}${d.capped ? ` – gedeckelt auf ${v.cap}` : ''}`); }
+      if (v.preview) lines.push(`Laufende Saison ${v.preview.season} (Zwischenstand): voraussichtlich ${v.preview.pts} Punkte`);
+      return { text: lines.join('\n'), data: { name: who.name, points: v.points, title: v.title, rank: v.rank, avgPct: v.avgPct, year: v.year, yearWins: v.yearWins, eternal: b.me?.eternal ?? null, yearRank: b.me?.year ?? null, seasons: list, preview: v.preview ?? null } };
     },
   },
   {

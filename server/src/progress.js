@@ -272,6 +272,7 @@ export class Progress {
       hallOfFame: this.hallOfFame.slice(0, 20),
       clans: g.clubs ? g.clubs.ranking(rows).filter((c) => c.rank).slice(0, 30) : [],
       tournamentHall: g.tour ? g.tour.hall.slice(0, 20) : [],
+      yearHall: g.career ? g.career.hall.slice(0, 12) : [],   // Jahresmeister (career.js)
     };
     return this.board;
   }
@@ -344,7 +345,7 @@ export class Progress {
         newTier.set(p.id, nt);
         const rc = recaps.get(p.id);
         if (rc) rc.leagueChange = nt > t ? 'Aufstieg' : nt < t ? 'Abstieg' : 'Klassenerhalt';
-        if (rc) rc.newTier = TIERS[nt];
+        if (rc) Object.assign(rc, { newTier: TIERS[nt], tierIndex: t, leaguePos: i + 1, leagueN: list.length });   // Platz in der Gruppe (career.js)
       });
     }
     // neu gruppieren: zufällig innerhalb der Stufe

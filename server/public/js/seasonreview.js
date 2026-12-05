@@ -15,6 +15,7 @@ import { achMedal, burstFrom, celebrate } from './celebrate.js';
 import { dayLbl, dayHover } from './days.js';
 import { storyLines, goalShareLines } from './sharetext.js';
 import { goalsReviewHtml } from './exp.js';
+import { careerReviewHtml } from './career.js';
 import { mountSurvey } from './survey.js';
 
 let modal = null;   // { el, close, data }
@@ -42,7 +43,7 @@ export function announceSeasonEnd(rc) {
   celebrate({
     art: good ? 'trophy' : 'flag', tone: good ? 'gold' : 'blue', kicker: `Saison ${rc.season} ist vorbei`,
     title: rc.rank ? `Platz ${rc.rank} von ${rc.of}` : `${rc.returnPct >= 0 ? '+' : '−'}${num(Math.abs(rc.returnPct), 2)} % Rendite`,
-    text: `${rc.rank ? `${rc.returnPct >= 0 ? '+' : '−'}${num(Math.abs(rc.returnPct), 2)} % Rendite. ` : ''}Dein persönlicher Rückblick ist fertig: bester Trade, größter Fehlgriff und deine Titel der Saison.`,
+    text: `${rc.rank ? `${rc.returnPct >= 0 ? '+' : '−'}${num(Math.abs(rc.returnPct), 2)} % Rendite. ` : ''}${rc.career ? `+${int(rc.career.pts)} Karrierepunkte (${rc.career.rankUp ? `neuer Rang: ${rc.career.title}` : rc.career.title}). ` : ''}Dein persönlicher Rückblick ist fertig: bester Trade, größter Fehlgriff und deine Titel der Saison.`,
     burst: good ? 'confetti' : null, ms: 12000,
     action: { label: 'Rückblick ansehen', run: () => openSeasonReview(rc.season) },
   });
@@ -128,6 +129,7 @@ function render() {
         <div class="sv-share" role="img" aria-label="${int(Math.round(t.share * 100))} Prozent deines Umsatzes"><i style="width:${Math.max(2, Math.round(t.share * 100))}%"></i></div><small class="muted">${int(Math.round(t.share * 100))} % deines Umsatzes</small></div></div></section>` : ''}
     <section class="sv-kpis">${k.map(([a, b, c]) => `<div><small>${a}</small><b>${b}</b>${c ? `<small class="muted">${c}</small>` : ''}</div>`).join('')}</section>
     ${goalsReviewHtml(r.goals)}
+    ${careerReviewHtml(r.career)}
     <section class="sv-ach"><p class="sv-lbl">${icon('medal', { size: 16 })} Erfolge in dieser Saison</p>
       ${r.achievements.length ? `<ul>${r.achievements.map((a) => `<li title="${esc(a.desc)}">${achMedal(a, 'sv-medal')}<span>${esc(a.title)}</span></li>`).join('')}</ul>` : '<p class="muted small">Keine neuen Erfolge in dieser Saison.</p>'}</section>
     <footer class="sv-foot">

@@ -29,7 +29,8 @@ function ensureDefs() {
   d.innerHTML = `<svg id="av-defs" width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true" focusable="false"><defs>
     <linearGradient id="av-shine" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".42"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/></linearGradient>
     <linearGradient id="av-shade" x1="0" y1="0" x2="0" y2="1"><stop offset=".45" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".28"/></linearGradient>
-    <clipPath id="av-clip"><circle cx="20" cy="20" r="18"/></clipPath></defs></svg>`;
+    <clipPath id="av-clip"><circle cx="20" cy="20" r="18"/></clipPath>
+    ${Object.entries(FRAMES).map(([id, [a, b]]) => `<linearGradient id="av-fr-${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset=".5" stop-color="${b}"/><stop offset="1" stop-color="${a}"/></linearGradient>`).join('')}</defs></svg>`;
   document.body.appendChild(d.firstChild);
 }
 
@@ -49,6 +50,24 @@ const BADGES = {
   admin: { fill: '#e8a321', title: 'Spielleitung', glyph: '<path d="M33 29.6l1.05 2.1 2.3.33-1.67 1.62.4 2.3L33 34.9l-2.08 1.05.4-2.3-1.67-1.62 2.3-.33z" fill="#fff"/>' },
 };
 
+// Rahmen aus der Karriere (career.js am Server, nur Kosmetik): Name → Rahmen. Farben [hell, dunkel]
+const FRAMES = {
+  bronze: ['#f6c9a0', '#a7612b'], silber: ['#ffffff', '#8b96ad'], gold: ['#fff1a8', '#d18f12'],
+  legende: ['#ffd56b', '#7b55f0'], sieger: ['#fff1a8', '#2f9a5b'], meister: ['#ffb3c2', '#d18f12'],
+};
+export const FRAME_IDS = Object.keys(FRAMES);
+const FRAME = new Map();
+/** Zuordnung der gewählten Avatar-Rahmen setzen ({Name: Rahmen}) */
+export function setAvatarFrames(map) { FRAME.clear(); for (const [k, v] of Object.entries(map ?? {})) if (FRAMES[v]) FRAME.set(k, v); }
+export const avatarFrame = (name) => FRAME.get(name) ?? null;
+/** Ring (und bei Sonderrahmen ein Stern oben) im 40er-Raster */
+function frameSvg(f) {
+  if (!FRAMES[f]) return '';
+  const star = ['legende', 'meister', 'sieger'].includes(f)
+    ? `<path d="M20 -.2l1.25 2.55 2.8.4-2.03 1.98.48 2.8L20 6.2l-2.5 1.33.48-2.8-2.03-1.98 2.8-.4z" fill="${FRAMES[f][0]}" stroke="${FRAMES[f][1]}" stroke-width=".8" stroke-linejoin="round"/>` : '';
+  return `<g class="av-frame"><circle cx="20" cy="20" r="18.8" fill="none" stroke="url(#av-fr-${f})" stroke-width="2.6"/><circle cx="20" cy="20" r="17.4" fill="none" stroke="#000" stroke-opacity=".18" stroke-width=".6"/>${star}</g>`;
+}
+
 // Eigene Bilder (images.js am Server): Spielername → Datei unter /img/. Fehlt ein Eintrag, gilt das erzeugte Bild.
 const IMG = new Map();
 /** Zuordnung der hochgeladenen Avatare setzen ({Name: Datei}) */
@@ -65,17 +84,20 @@ export function avatarHue(name) { return hash(name) % 360; }
  * @param {{size?: number, cls?: string, badge?: 'bot'|'agent'|'admin'|null, muted?: boolean, label?: string}} [o]
  *   badge: kleines Abzeichen (Rivalen werden automatisch erkannt); muted: grau (z. B. gelöschtes Konto)
  */
-export function avatar(name, { size = 28, cls = '', badge, muted = false, label } = {}) {
+export function avatar(name, { size = 28, cls = '', badge, muted = false, label, frame } = {}) {
   ensureDefs();
   const h = hash(name);
   const hue = h % 360;
   const b = badge === undefined ? (rivalNames.has(name) ? 'bot' : null) : badge;
   const file = !muted && b !== 'bot' ? IMG.get(name) : null;
+  const fr = muted || b === 'bot' ? null : frame === undefined ? FRAME.get(name) ?? null : FRAMES[frame] ? frame : null;
+  const frCls = fr ? ` av-fr av-fr-${fr}` : '';
   if (file) {
     // eigenes Bild: feste Größe (kein Springen beim Laden), erst bei Sichtbarkeit laden
     const a11yI = label ? ` role="img" aria-label="${esc(label)}"` : ' aria-hidden="true"';
     const bdI = b && BADGES[b] ? `<svg class="av-badge-svg" viewBox="0 0 40 40" width="${size}" height="${size}" aria-hidden="true" focusable="false"><g class="av-badge"><circle cx="33" cy="33" r="5.6" fill="${BADGES[b].fill}" stroke="var(--panel, #fff)" stroke-width="1.6"/>${BADGES[b].glyph}</g><title>${esc(BADGES[b].title)}</title></svg>` : '';
-    return `<span class="avatar av-img${cls ? ` ${cls}` : ''}${b ? ` av-${b}` : ''}" style="width:${size}px;height:${size}px"${a11yI}><img src="/img/${file}" width="${size}" height="${size}" alt="" loading="lazy" decoding="async">${bdI}</span>`;
+    const frI = fr ? `<svg class="av-badge-svg av-frame-svg" viewBox="0 0 40 40" width="${size}" height="${size}" aria-hidden="true" focusable="false" style="overflow:visible">${frameSvg(fr)}</svg>` : '';
+    return `<span class="avatar av-img${cls ? ` ${cls}` : ''}${b ? ` av-${b}` : ''}${frCls}" style="width:${size}px;height:${size}px"${a11yI}><img src="/img/${file}" width="${size}" height="${size}" alt="" loading="lazy" decoding="async">${frI}${bdI}</span>`;
   }
   const base = muted ? '#7a8196' : `hsl(${hue} 62% 50%)`;
   const ring = muted ? '#9aa1b5' : `hsl(${(hue + 28) % 360} 78% 68%)`;
@@ -84,9 +106,9 @@ export function avatar(name, { size = 28, cls = '', badge, muted = false, label 
   const fs = ini.length > 1 ? 14.5 : 18;
   const bd = b && BADGES[b] ? `<g class="av-badge"><circle cx="33" cy="33" r="5.6" fill="${BADGES[b].fill}" stroke="var(--panel, #fff)" stroke-width="1.6"/>${BADGES[b].glyph}</g>` : '';
   const a11y = label ? ` role="img" aria-label="${esc(label)}"` : ' aria-hidden="true"';
-  return `<svg class="avatar${cls ? ` ${cls}` : ''}${b ? ` av-${b}` : ''}" width="${size}" height="${size}" viewBox="0 0 40 40"${a11y} focusable="false">`
+  return `<svg class="avatar${cls ? ` ${cls}` : ''}${b ? ` av-${b}` : ''}${frCls}" width="${size}" height="${size}" viewBox="0 0 40 40"${a11y} focusable="false"${fr ? ' style="overflow:visible"' : ''}>`
     + `<circle cx="20" cy="20" r="19.4" fill="${ring}"/>`
     + `<g clip-path="url(#av-clip)"><circle cx="20" cy="20" r="18" fill="${base}"/>${motif}<rect width="40" height="40" fill="url(#av-shade)"/><ellipse cx="20" cy="9" rx="15" ry="10" fill="url(#av-shine)"/></g>`
     + `<text x="20" y="20" dy=".36em" text-anchor="middle" font-size="${fs}" font-weight="800" fill="#fff" style="font-family:inherit;letter-spacing:-.02em" paint-order="stroke" stroke="rgba(0,0,0,.18)" stroke-width="1.2">${esc(ini)}</text>`
-    + `${bd}${b && BADGES[b] ? `<title>${esc(BADGES[b].title)}</title>` : ''}</svg>`;
+    + `${fr ? frameSvg(fr) : ''}${bd}${b && BADGES[b] ? `<title>${esc(BADGES[b].title)}</title>` : ''}</svg>`;
 }
