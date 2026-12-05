@@ -2,6 +2,13 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.64.0', date: '2026-12-05', title: 'Ruhigere Updates und „Neu seit deinem letzten Besuch“', items: [
+    { type: 'neu', text: 'Beim nächsten Besuch zeigt ein kurzer Überblick alle Neuerungen seit deinem letzten Besuch – gebündelt statt einzeln.' },
+    { type: 'besser', text: 'Updates werden nur noch in einem ruhigen Zeitfenster eingespielt (Standard nachts oder wenn die Börse zu ist und kein Battle läuft); einige Minuten vorher erscheint ein Hinweis.' },
+    { type: 'besser', text: 'Vor jedem Update wird der Spielstand gesichert; startet die neue Version nicht sauber, geht es automatisch auf die vorherige zurück.' },
+    { type: 'neu', text: 'Admin: Karte „Update“ mit wartender Version, „Jetzt einspielen“ und „Zurücksetzen“; Einstellungsgruppe „Update-Fenster“.' },
+    { type: 'neu', text: 'Admin: optionale Test-Instanz mit Kopie der Spieldaten auf eigenem Port (docker compose --profile test).' },
+  ] },
   { version: '0.63.0', date: '2026-12-05', title: 'Firmenporträt: alles über eine Firma auf einer Seite – auch als PDF', items: [
     { type: 'neu', text: 'Firmenporträt: Knopf beim Wert öffnet eine ausführliche Seite mit Kopfdaten, Kennzahlen über bis zu zwölf Quartale, langem Kursverlauf mit Vergleich zu Index und Branche, Aktionären und Leihe, Chronik, Meldungen, Wirkung von Zins, Konjunktur und Energie sowie einem Vergleich mit den Wettbewerbern.' },
     { type: 'neu', text: '„Drucken / als PDF“ erzeugt ein sauberes mehrseitiges Dokument mit Kopf- und Fußzeile.' },
