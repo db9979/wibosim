@@ -457,6 +457,8 @@ export class Store {
     const done = (res) => {
       this.busy = this.busy === 'backup' ? null : this.busy;
       this.dailyRunning = null;
+      // Datenverzeichnis inzwischen entfernt (Prüfläufe räumen auf, bevor der Takt die Antwort des Threads abholt): still verwerfen
+      if (!fs.existsSync(this.dir)) return { name, skipped: true, error: 'Datenverzeichnis entfernt' };
       if (res.ok) {
         try {
           fs.renameSync(tmp, target);
