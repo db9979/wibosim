@@ -2,18 +2,25 @@
 // Revanche, Live-Verlauf, Zuschauen. Modi: Hauptdepot, Arena, Nur Long, 3 Aktien.
 import { uid } from './util.js';
 import { pickThree } from './indices.js';
+import { SECTORS } from './world.js';
 
 export const BATTLE_MODES = {
   classic:  { name: 'Klassisch', desc: 'Prozentuale Entwicklung des Hauptdepots' },
   arena:    { name: 'Arena',     desc: 'Eigenes Battle-Depot mit gleichem Startkapital, alles erlaubt' },
   longonly: { name: 'Nur Long',  desc: 'Eigenes Battle-Depot, keine Leerverkäufe' },
   picks:    { name: '3 Aktien',  desc: 'Eigenes Battle-Depot, nur drei zufällig gezogene Aktien handelbar (je eine aus Leitindex, Mid und Small Caps)' },
+  // Sondermodi (nur in Sonderturnieren, specialevents.js) – nicht für Einladungen und Schnell-Battles
+  smallcaps:  { name: 'Nur Nebenwerte', desc: 'Eigenes Battle-Depot, nur Aktien aus dem Segment der Nebenwerte (Small Caps) handelbar', special: true },
+  nolever:    { name: 'Ohne Hebel',     desc: 'Eigenes Battle-Depot, keine Hebelprodukte und keine Leerverkäufe – nur echte Aktien', special: true },
+  sectorduel: { name: 'Branchen-Duell', desc: 'Eigenes Battle-Depot, jede Seite handelt nur die Aktien einer zugelosten Branche – Branche gegen Branche', special: true },
 };
 const BOT_ID = 'bot:index';
 const BOT_NAME = 'Indexfonds-Bot';
 const eloExpected = (a, b) => 1 / (1 + 10 ** ((b - a) / 400));
 /** gültiger Modus (nur eigene Schlüssel – kein 'constructor'/'__proto__') */
 export const isBattleMode = (mode) => typeof mode === 'string' && Object.hasOwn(BATTLE_MODES, mode);
+/** Sondermodus (nur in Sonderturnieren) */
+export const isSpecialMode = (mode) => isBattleMode(mode) && !!BATTLE_MODES[mode].special;
 
 export class Battles {
   constructor(g, saved) {
@@ -51,6 +58,7 @@ export class Battles {
     durationMin = Math.round(Number(durationMin));
     if (!this.durations().includes(durationMin)) throw new Error('Ungültige Dauer');
     if (!isBattleMode(mode)) throw new Error('Ungültiger Battle-Modus');
+    if (isSpecialMode(mode)) throw new Error('Diesen Modus gibt es nur in Sonderturnieren');
     return durationMin;
   }
 
@@ -150,14 +158,23 @@ export class Battles {
       bt.bStart = vsBot ? 1 : g.equity(b);
     } else {
       const rules = {};
+      const side = {};   // abweichende Regeln je Seite (Branchen-Duell)
       if (mode === 'longonly') rules.noShort = true;
       // je eine Aktie aus Leitindex, Mid und Small Caps (indices.js)
       if (mode === 'picks') rules.symbols = pickThree([...g.stocks.values()].filter((s) => s.kind === 'stock' && !s.delisted), (sym) => g.indices?.segOf(sym) ?? 'large');
+      if (mode === 'smallcaps') { rules.symbols = smallCapSymbols(g); rules.label = 'Nebenwerte (Small Caps)'; }
+      if (mode === 'nolever') { rules.noShort = true; rules.noLever = true; }
+      if (mode === 'sectorduel') {
+        const [x, y] = duelSectors(g, meta.sectors);
+        rules.duel = { a: { key: x.key, name: x.name }, b: { key: y.key, name: y.name } };
+        side.aAcc = { symbols: x.symbols, label: `Branche ${x.name}` };
+        side.bAcc = { symbols: y.symbols, label: `Branche ${y.name}` };
+      }
       for (const [pl, key] of [[a, 'aAcc'], [b, 'bAcc']]) {
         if (pl.id === BOT_ID) continue;
         const acc = {
           id: `b:${bt.id}:${pl.id}`, owner: pl.id, battleId: bt.id, name: `${pl.name} (Battle)`,
-          cash: g.cfg.battleCash, startCash: g.cfg.battleCash, positions: {}, realized: 0, fees: 0, trades: 0, rules,
+          cash: g.cfg.battleCash, startCash: g.cfg.battleCash, positions: {}, realized: 0, fees: 0, trades: 0, rules: side[key] ? { ...rules, ...side[key] } : rules,
         };
         g.battleAccounts.set(acc.id, acc);
         g.markDirty(acc);
@@ -392,4 +409,39 @@ export class Battles {
     g.log('battle', `Battle beendet (${bt.modeName}): ${bt.aName} (${bt.aReturn.toFixed(2)} %) vs. ${bt.bName} (${bt.bReturn.toFixed(2)} %) – ${bt.winner ? `Sieger: ${bt.winner}` : 'Unentschieden'}`);
     this.#emitEnd(bt);
   }
+}
+
+/** Handelbare Aktien des Segments „Nebenwerte“ (Small Caps); zu wenige → Mid Caps dazu */
+export function smallCapSymbols(g) {
+  const listed = [...g.stocks.values()].filter((s) => s.kind === 'stock' && !s.delisted && !s.allDay);
+  const seg = (s) => g.indices?.segOf?.(s.symbol) ?? 'large';
+  let out = listed.filter((s) => seg(s) === 'small');
+  if (out.length < 3) out = listed.filter((s) => seg(s) !== 'large');
+  if (out.length < 3) out = listed;
+  return out.map((s) => s.symbol).sort();
+}
+
+/**
+ * Zwei verschiedene Branchen für ein Branchen-Duell, je mit mindestens drei handelbaren Aktien. want = [Schlüssel A,
+ * Schlüssel B] (optional, z. B. vom Turnier fest vorgegeben); sonst zufällig. Gibt es nur eine Branche, handeln beide sie.
+ */
+export function duelSectors(g, want = null, rand = Math.random) {
+  const by = new Map();
+  for (const s of g.stocks.values()) {
+    if (s.kind !== 'stock' || s.delisted || s.allDay || !s.sector) continue;
+    (by.get(s.sector) ?? by.set(s.sector, []).get(s.sector)).push(s.symbol);
+  }
+  const ok = [...by].filter(([, l]) => l.length >= 3).sort((x, y) => x[0].localeCompare(y[0]));
+  const pool = ok.length ? ok : [...by].sort((x, y) => y[1].length - x[1].length);
+  const mk = ([key, list]) => ({ key, name: SECTORS[key]?.name ?? key, symbols: [...list].sort() });
+  if (!pool.length) return [0, 1].map(() => ({ key: '', name: 'alle Branchen', symbols: undefined }));   // keine Aktien: ohne Einschränkung
+  const pickOne = (skip) => {
+    const c = pool.filter(([k]) => k !== skip);
+    return c.length ? c[Math.floor(rand() * c.length)] : pool[0];
+  };
+  const wa = Array.isArray(want) && pool.find(([k]) => k === want[0]);
+  const wb = Array.isArray(want) && pool.find(([k]) => k === want[1] && k !== want[0]);
+  const a = wa || pickOne(null);
+  const b = wb && wb[0] !== a[0] ? wb : pickOne(a[0]);
+  return [mk(a), mk(b)];
 }

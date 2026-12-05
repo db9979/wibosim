@@ -34,6 +34,7 @@ const PAPER_JOBS = {
   lead: ['Schreibe den Text zum Aufmacher der Ausgabe in drei bis vier Sätzen.', 'Aufmacher'],
   market: ['Schreibe den Marktbericht des Tages in drei bis vier Sätzen: Index, Breite des Marktes, Gewinner und Verlierer, Branchen.', 'Marktbericht'],
   politics: ['Schreibe zwei bis drei Sätze zur Politik des Tages und was sie für Anleger im Spiel bedeuten kann.', 'Politik'],
+  events: ['Schreibe zwei bis drei Sätze zu den Turnieren und Sonderereignissen im Spiel (Sonderturniere, Saisonfinale-Woche). Nenne nur Spielernamen, die in den Daten stehen.', 'Turniere und Sonderereignisse'],
   comment: ['Schreibe einen kurzen Kommentar (Meinung der Redaktion) in drei Sätzen zur Lage an der Börse. Gib keine Kauf- oder Verkaufsempfehlung für einzelne Werte.', 'Kommentar'],
 };
 
@@ -289,6 +290,10 @@ export class Press {
       ? { title: 'Aus dem Parlament', text: `${pol.map((n) => dot(cleanText(n.title, 180))).join(' ')}${coal.length ? ` Regierungsparteien: ${coal.join(', ')}.` : ''}`, by: 'vorlage' }
       : { title: 'Aus dem Parlament', text: coal.length ? `Ruhiger Tag im Parlament von Wiborien. Die Regierungsparteien (${coal.join(', ')}) hatten keine neuen Beschlüsse zu verkünden – Anleger richten den Blick wieder auf die Unternehmen.` : 'Ruhiger Tag im Parlament von Wiborien – keine neuen Beschlüsse. Anleger richten den Blick wieder auf die Unternehmen.', by: 'vorlage' };
 
+    // ---- Sonderereignisse: Abschnitt aus game.evt (Turniere, Saisonfinale-Woche) – nur, wenn es etwas zu berichten gibt
+    let evt = null;
+    try { evt = g.evt?.pressSection?.() ?? null; } catch (e) { console.warn('[presse]', e.message); }
+
     // ---- Kommentar (Meinung, regelbasiert nach Lage)
     const mood = idxChg >= 1 ? 'hoch' : idxChg <= -1 ? 'tief' : 'ruhig';
     const comment = {
@@ -309,6 +314,7 @@ export class Press {
       sectors: sectors.length > 1 ? [sectors[0], sectors.at(-1)].map(({ name, change }) => ({ name, change })) : [],
       briefs: corp.slice(0, 5).map((n) => ({ symbol: n.symbol, title: cleanText(n.title, 220), id: n.id, s: Math.sign(n.sentiment ?? 0) })),
       politics, comment,
+      events: evt ? { title: evt.title, text: evt.text, by: 'vorlage' } : null,   // Sonderereignisse (specialevents.js)
       macro: Number.isFinite(macro.inflation) ? { rate: macro.rate ?? null, inflation: macro.inflation ?? null, gdp: macro.gdp ?? null, unemployment: macro.unemployment ?? null } : null,
     };
     // Fakten für das Modell: genau die Zahlen und Namen dieser Ausgabe
@@ -323,6 +329,7 @@ export class Press {
       aufmacher: { thema: lead.title, text: lead.text },
       marktbericht: market.text,
     };
+    if (evt) facts.sonderereignisse = { text: evt.text, ...evt.facts };
     return { issue, facts };
   }
 
@@ -339,7 +346,7 @@ export class Press {
       cur.by = 'ki';
       this.g.metaDirty = true;
     };
-    await Promise.allSettled(Object.keys(PAPER_JOBS).map(run));
+    await Promise.allSettled(Object.keys(PAPER_JOBS).filter((k) => k !== 'events' || issue.events).map(run));
     if (issue.by === 'ki') this.g.broadcast({ type: 'paper', id: issue.id, nr: issue.nr, day: issue.day, headline: issue.lead.title, update: true });
     return issue;
   }

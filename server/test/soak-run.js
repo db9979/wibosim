@@ -198,8 +198,27 @@ export const EVENTS = [
     if (p.positions[s.symbol]) ctx.report.fail(`Squeeze-out ${s.symbol}: Hauptaktionär hält noch Aktien`);
     return `${s.symbol} durch ${p.name} (${Math.round(q.pct)} %, ${q.price} €)`;
   } },
+  // Sonderereignisse (specialevents.js): Sonderturnier in einem Sondermodus mit zufälligen Teilnehmern, sofort gestartet
+  { name: 'sonderturnier', every: 3, from: 1, phase: 'continuous', run(ctx) {
+    const g = ctx.g;
+    const type = ['smallcaps', 'nolever', 'sectorduel'][Math.floor(ctx.R() * 3)];
+    const t = g.evt.createSpecial(type, { signupEndsAt: Date.now() + 60_000, durationMin: g.bat.durations()[0], size: ctx.R() < 0.5 ? 4 : 8 });
+    for (const p of ctx.players) if (g.players.has(p.id) && ctx.R() < 0.6) { try { g.tour.join(p, t.id); } catch { /* voll */ } }
+    g.tour.admin(ctx.admin, { op: 'start', id: t.id });
+    return `${t.name} (${t.players.length} Spieler, ${t.status})`;
+  } },
+  // Saisonfinale-Woche einige Tage vor dem Saisonende (von Hand, die Prüf-Saison ist lang)
+  { name: 'finalwoche', every: 0, at: (ctx) => (ctx.opts.seasonAt > 3 ? ctx.opts.seasonAt - 3 : 0), phase: 'continuous', run(ctx) {
+    if (ctx.g.evt.finaleActive()) return null;
+    ctx.g.adminAction(ctx.admin, 'evt', { value: { op: 'finaleStart' } });
+    ctx.finaleSeason = ctx.g.season.n;
+    return `Saison ${ctx.g.season.n}`;
+  } },
   { name: 'saisonende', every: 0, at: (ctx) => ctx.opts.seasonAt, phase: 'closed', run(ctx) {
-    ctx.g.adminAction(ctx.admin, 'endSeason'); ctx.seasonCheck = true; return `Saison ${ctx.g.season.n}`;
+    ctx.g.adminAction(ctx.admin, 'endSeason'); ctx.seasonCheck = true;
+    // Finalwoche gewertet (Ergebnis liegt vor, keine laufende Wertung mehr)
+    if (ctx.finaleSeason && (!ctx.g.evt.finale?.final || ctx.g.evt.finaleActive())) ctx.report.fail(`Saisonende: Finalwoche der Saison ${ctx.finaleSeason} nicht gewertet`);
+    return `Saison ${ctx.g.season.n}`;
   } },
 ];
 
@@ -237,6 +256,25 @@ function watchStructural(g, report) {
 }
 
 const EXTRA_CHECKS = [
+  {
+    name: 'Sondermodi eingehalten',
+    run(g, L, where) {
+      for (const bt of g.bat.list) {
+        if (bt.status !== 'running' || !['smallcaps', 'nolever', 'sectorduel'].includes(bt.mode)) continue;
+        for (const k of ['aAcc', 'bAcc']) {
+          const acc = bt[k] && g.battleAccounts.get(bt[k]);
+          if (!acc) continue;
+          const syms = acc.rules?.symbols;
+          for (const [sym, pos] of Object.entries(acc.positions)) {
+            if (!pos.qty) continue;
+            if (syms && !syms.includes(sym) && !g.stocks.get(sym)?.delisted) throw new Error(`${where}: ${bt.mode}-Battle ${bt.id}: Position in ${sym} außerhalb der erlaubten Werte`);
+            if (acc.rules?.noShort && pos.qty < 0) throw new Error(`${where}: ${bt.mode}-Battle ${bt.id}: Leerverkauf in ${sym}`);
+          }
+          if (acc.rules?.noLever && Object.values(acc.derivs ?? {}).some((d) => d.qty > 0)) throw new Error(`${where}: Battle ohne Hebel ${bt.id} hält Hebelprodukte`);
+        }
+      }
+    },
+  },
   {
     name: 'eingestellte Kurse eingefroren',
     run(g, L, where) {

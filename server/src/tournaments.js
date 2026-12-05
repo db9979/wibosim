@@ -4,7 +4,7 @@
 // Jede Paarung startet direkt als laufendes Battle (Battles.start). Endet ein Battle, meldet Battles das über einen
 // Hook; das Turnier rückt im nächsten Takt in die nächste Runde vor. Gleichstand: höhere Rendite auf 4 Nachkommastellen,
 // sonst der besser Gesetzte. Wer beim Rundenstart schon in einem anderen Battle steckt, verliert kampflos.
-import { BATTLE_MODES, isBattleMode } from './battles.js';
+import { BATTLE_MODES, isBattleMode, isSpecialMode } from './battles.js';
 import { cleanText, uid } from './util.js';
 
 export const TOURNAMENT_SIZES = [4, 8, 16];
@@ -54,6 +54,7 @@ export class Tournaments {
       createdAt: now, createdBy: actor?.name ?? 'Spielleitung', status: 'signup', players: [], seeds: [], rounds: [], round: -1,
       totalRounds: 0, winner: null, winnerName: null, runnerUpName: null, startedAt: null, endedAt: null, reason: null,
     };
+    if (isSpecialMode(o.mode)) t.special = true;   // Sonderturnier (specialevents.js: Zeitung, Erfolge)
     this.list.unshift(t);
     // alte, beendete Turniere kappen
     while (this.list.length > 60) { const i = this.list.map((x) => ['done', 'cancelled'].includes(x.status)).lastIndexOf(true); if (i < 0) break; this.list.splice(i, 1); }
@@ -229,6 +230,7 @@ export class Tournaments {
     for (const s of t.seeds) {
       g.notify(s.id, { kind: 'tournament', title: `${t.name} beendet`, text: t.winnerName ? `Turniersieger: ${t.winnerName}${t.runnerUpName ? ` (Finale gegen ${t.runnerUpName})` : ''}.${s.id === t.winner ? ` +${g.cfg.tournamentWinXp} XP und der Erfolg „Turniersieger“!` : ''}` : 'Kein Sieger – das Finale wurde nicht ausgetragen.', action: { tab: 'battles' } });
     }
+    try { g.evt?.onTournamentEnd(t); } catch (e) { console.warn('[sonderereignis]', e.message); }
     g.log('tournament', `Turnier „${t.name}“ beendet – ${t.winnerName ? `Sieger: ${t.winnerName}` : 'ohne Sieger'}`);
     g.broadcast({ type: 'tournament', tournament: { id: t.id, name: t.name, status: t.status, winnerName: t.winnerName } });
   }
@@ -296,7 +298,7 @@ export class Tournaments {
       return { aReturn: v.aReturn, bReturn: v.bReturn, endsAt: bt.endsAt };
     };
     return {
-      id: t.id, name: t.name, size: t.size, mode: t.mode, modeName: t.modeName, durationMin: t.durationMin, auto: !!t.auto,
+      id: t.id, name: t.name, size: t.size, mode: t.mode, modeName: t.modeName, durationMin: t.durationMin, auto: !!t.auto, special: !!t.special, evt: t.evt ?? null,
       signupEndsAt: t.signupEndsAt, status: t.status, createdAt: t.createdAt, createdBy: t.createdBy, reason: t.reason,
       players: (t.seeds.length ? t.seeds : t.players).map((x) => ({ name: x.name, seed: x.seed ?? null, elo: x.elo ?? Math.round(g.players.get(x.id)?.elo ?? 1000) })),
       count: t.players.length, joined: !!p && t.players.some((x) => x.id === p.id),

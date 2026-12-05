@@ -47,6 +47,7 @@ import { Messages } from './messages.js';
 import { Invites } from './invites.js';
 import { Clubs } from './clubs.js';
 import { Tournaments } from './tournaments.js';
+import { SpecialEvents } from './specialevents.js';
 import { Rivals } from './rivals.js';
 import { Sessions, hashPw, checkPw } from './auth.js';
 import { ACHIEVEMENTS, checkAchievements, AchievementHooks } from './achievements.js';
@@ -182,6 +183,7 @@ export class Game {
     this.invites = new Invites(this);
     this.clubs = new Clubs(this, meta.clubs);
     this.tour = new Tournaments(this, meta.tour);
+    this.evt = new SpecialEvents(this, meta.evt);   // Sonderturniere am Wochenende, Saisonfinale-Woche (specialevents.js)
     this.rivals = new Rivals(this, meta.rivals);
     this.ipo = new Ipo(this, meta.ipo);
     // Abspaltungen und Fusionen (vor dem Logo-Pool: angekündigte Töchter halten ihre Marke über einen Neustart)
@@ -328,7 +330,7 @@ export class Game {
       econ: { cbExpect: this.econ.cbExpect, cbAt: this.econ.cbAt, lastDecision: this.econ.lastDecision, cascades: this.econ.cascades },
       assets: { foreignRate: this.assets.foreignRate }, corp: this.corp.snapshot(), credit: this.credit.snapshot(), gov: this.gov.snapshot(),
       pol: this.pol.snapshot(), bat: this.bat.snapshot(), prog: this.prog.snapshot(),
-      clubs: this.clubs.snapshot(), tour: this.tour.snapshot(), rivals: this.rivals.snapshot(), ipo: this.ipo.snapshot(), delist: this.delist.snapshot(), splits: this.splits.snapshot(), chronicle: this.chronicle.snapshot(), spinoff: this.spinoff.snapshot(), merger: this.merger.snapshot(), marks: this.marks.snapshot(), agm: this.agm.snapshot(), review: this.review.snapshot(), predict: this.predict.snapshot(), after: this.after.snapshot(), analyses: this.analyses.snapshot(), causes: this.causes.snapshot(), pop: this.pop.snapshot(), energy: this.energy.snapshot(), press: this.press.snapshot(),
+      clubs: this.clubs.snapshot(), tour: this.tour.snapshot(), evt: this.evt.snapshot(), rivals: this.rivals.snapshot(), ipo: this.ipo.snapshot(), delist: this.delist.snapshot(), splits: this.splits.snapshot(), chronicle: this.chronicle.snapshot(), spinoff: this.spinoff.snapshot(), merger: this.merger.snapshot(), marks: this.marks.snapshot(), agm: this.agm.snapshot(), review: this.review.snapshot(), predict: this.predict.snapshot(), after: this.after.snapshot(), analyses: this.analyses.snapshot(), causes: this.causes.snapshot(), pop: this.pop.snapshot(), energy: this.energy.snapshot(), press: this.press.snapshot(),
       ex: { nextCondId: this.ex.nextCondId, marketHaltLevel: this.ex.marketHaltLevel }, derivs: this.derivs.snapshot(), indices: this.indices.snapshot(),
     };
   }
@@ -700,6 +702,7 @@ export class Game {
     this.after.tick(dt);
     this.clubs.tick();
     this.tour.tick();
+    this.evt.tick();
     this.rivals.tick();
     this.stage.tick();
     if (this.tickCount % 10 === 0) this.#periodic();
@@ -874,6 +877,8 @@ export class Game {
 
   /** Depots aller Spieler auf Startkapital; ranked = Saisonwertung (Rückblick, Ligen, Ruhmeshalle) */
   #closeSeasonAccounts(ranked, reason = null) {
+    // Saisonfinale-Woche werten (vor dem Ausbuchen; Depotwerte sind gleich) bzw. beim Neuaufsetzen verwerfen
+    try { if (ranked) this.evt.seasonEnd(); else if (this.evt.finaleActive()) this.evt.finale = null; } catch (e) { console.warn('[saisonfinale]', e.message); }
     this.derivs.liquidateAll('season');   // Hebelprodukte zum Geldkurs ausbuchen, bevor Depotwerte gewertet werden
     this.clubs.seasonEnd(reason);   // Fonds auflösen und auszahlen, bevor Rückblicke erstellt und Depots zurückgesetzt werden
     this.ipo.dropOrders(reason ?? 'Saisonende');   // Zeichnungen reservieren Kaufkraft des alten Depots
@@ -1306,7 +1311,7 @@ export class Game {
     if (p && p.id === actor.id && ['ban', 'delete', 'admin'].includes(action)) throw new Error('Diese Aktion ist am eigenen Konto nicht möglich');
     let detail = p ? { player: p.name } : {};
     switch (action) {
-      case 'reset': this.ex.cancelAll(p.id); this.bat.cancelFor(p.id, 'Depot zurückgesetzt'); Object.assign(p, this.#freshAccount()); break;
+      case 'reset': this.ex.cancelAll(p.id); this.bat.cancelFor(p.id, 'Depot zurückgesetzt'); Object.assign(p, this.#freshAccount()); this.evt.adjust(p.id, null); break;
       case 'ban':
         p.banned = true; this.ex.cancelAll(p.id); this.bat.cancelFor(p.id, 'Spieler gesperrt');
         this.sessions.revokeAll(p.id); this.kick(p.id, 'Dein Konto wurde gesperrt.');
@@ -1317,6 +1322,7 @@ export class Game {
         const v = Number(value);
         if (!Number.isFinite(v) || Math.abs(v) > 1e9) throw new Error('Ungültiger Betrag');
         p.cash += v; detail.value = v;
+        this.evt.adjust(p.id, v);   // Saisonfinale-Woche: Nachschuss zählt nicht als Rendite
         this.recordFill({ ts: Date.now(), owner: p.id, account: p.id, symbol: '-', side: v >= 0 ? 'deposit' : 'withdraw', qty: 0, price: Math.abs(v), fee: 0, realized: 0, kind: 'admin' });   // Betrag im Feld price (Journal, Prüf-Simulation)
         this.social.notify(p.id, { kind: 'admin', title: v >= 0 ? 'Nachschuss gutgeschrieben' : 'Belastung durch die Spielleitung', text: `${fmt(v)} €` });
         break;
@@ -1365,6 +1371,7 @@ export class Game {
         break;
       }
       case 'tournament': detail = this.tour.admin(actor, value ?? {}); break;
+      case 'evt': detail = this.evt.admin(actor, value ?? {}); break;
       case 'scenario': {
         if (typeof value !== 'string' || !Object.hasOwn(SCENARIOS, value)) throw new Error('Unbekanntes Szenario');
         applyScenario(this, value); detail = { scenario: value }; break;

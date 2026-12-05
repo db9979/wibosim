@@ -761,7 +761,8 @@ export class Derivs {
     if (p.status !== 'active') throw new Error(p.status === 'ko' ? 'Knock-out: Der Turbo ist verfallen' : 'Dieses Produkt ist nicht mehr handelbar');
     if (side === 'buy') {
       if (acc.locked) throw new Error('Depot gesperrt: Eigenkapital ist negativ – nur das Abbauen von Positionen ist erlaubt');
-      if (acc.rules?.symbols && !acc.rules.symbols.includes(p.u)) throw new Error(`Im Battle nur erlaubt: ${acc.rules.symbols.join(', ')}`);
+      if (acc.rules?.noLever) throw new Error('In diesem Battle-Modus sind Hebelprodukte nicht erlaubt');
+      if (acc.rules?.symbols && !acc.rules.symbols.includes(p.u)) throw new Error(`Im Battle nur erlaubt: ${acc.rules.label ?? acc.rules.symbols.join(', ')}`);
       if (acc.rules?.noShort && (p.kind === 'put' || p.kind === 'short')) throw new Error('In diesem Battle-Modus sind nur steigende Wetten erlaubt (Call, Turbo Long)');
     }
     const why = this.closedReason(p.u);

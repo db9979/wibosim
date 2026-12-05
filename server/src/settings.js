@@ -233,6 +233,18 @@ const GAME_SCHEMA = {
   journalCoachLlm:   [true, { group: 'KI-Funktionen', label: 'Trade-Auswertung: Börsencoach erklärt sie mit dem Sprachmodell (sonst regelbasierte Vorlage; zählt zum Budget des Coaches)' }],
   // Werkstatt (kistyle.js): Ton, Länge und Stilwunsch je KI-Funktion, Rundungs-Toleranz der Zahlenprüfung (Präfix ki…)
   ...styleSchema(),
+  // Sonderereignisse (specialevents.js): Sonderturniere am Wochenende, Saisonfinale-Woche, Abschnitt in der Zeitung
+  evtWeekendTour:     [true, { group: 'Turniere', label: 'Sonderturnier zum Wochenende automatisch anlegen (Nur Nebenwerte, Ohne Hebel, Branchen-Duell)' }],
+  evtWeekendType:     ['rotate', { group: 'Turniere', label: 'Art des Wochenend-Sonderturniers', enum: { rotate: 'im Wechsel', smallcaps: 'Nur Nebenwerte', nolever: 'Ohne Hebel', sectorduel: 'Branchen-Duell' } }],
+  evtWeekendSize:     [8, { group: 'Turniere', label: 'Teilnehmer Sonderturnier (4, 8 oder 16)', unit: 'Spieler', min: 4, max: 16 }],
+  evtWeekendRoundMin: [240, { group: 'Turniere', label: 'Rundendauer Sonderturnier (nächste erlaubte Battle-Dauer)', unit: 'min', min: 5, max: 10_080 }],
+  evtWeekendAnnounceHour: [12, { group: 'Turniere', label: 'Sonderturnier: Ankündigung freitags ab (Echtzeit; Anmeldeschluss Samstag zum Beginn des Wochenendhandels)', unit: 'Uhr', min: 0, max: 23 }],
+  evtWeekendSignupHours: [6, { group: 'Turniere', label: 'Sonderturnier: Anmeldefrist im Zeitraffer', unit: 'Std.', min: 0.1, max: 72 }],
+  evtSpecialWinXp:    [200, { group: 'Turniere', label: 'XP zusätzlich für den Sieg in einem Sonderturnier', unit: 'XP', min: 0, max: 10_000 }],
+  evtFinaleDays:      [7, { group: 'Turniere', label: 'Saisonfinale-Woche: so viele Tage vor Saisonende mit eigener Wertung (0 = aus; höchstens ein Drittel der Saison)', unit: 'Tage', min: 0, max: 30 }],
+  evtFinaleMinTrades: [3, { group: 'Turniere', label: 'Saisonfinale-Woche: Mindest-Trades für die Wertung', unit: 'Trades', min: 0, max: 100 }],
+  evtFinaleXp:        [500, { group: 'Turniere', label: 'Saisonfinale-Woche: XP für Platz 1 (Platz 2: 60 %, Platz 3: 30 %)', unit: 'XP', min: 0, max: 10_000 }],
+  evtPress:           [true, { group: 'Turniere', label: 'Sonderereignisse in der Börsenzeitung kommentieren' }],
 };
 
 const NEWS_SCHEMA = {

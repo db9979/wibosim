@@ -3855,3 +3855,36 @@ ul.events .ev-x { min-width: 0; }
 .ops-rej-k { display: inline-block; font-size: .72rem; font-weight: 700; padding: 0 6px; border-radius: 999px; background: color-mix(in srgb, var(--down) 14%, transparent); color: color-mix(in srgb, var(--down) 80%, var(--text, currentColor)); }
 .ops-rej-k.k-unbrauchbar { background: color-mix(in srgb, var(--gold) 18%, transparent); color: color-mix(in srgb, var(--gold) 70%, var(--text, currentColor)); }
 .ops-rej-k.k-ausfall { background: color-mix(in srgb, var(--muted) 22%, transparent); color: var(--text, currentColor); }
+
+/* ---------- Sonderereignisse (evt): Saisonfinale-Woche, Sonderturniere, Zeitungsabschnitt */
+.evt-card { width: 100%; box-sizing: border-box; }
+.evt-card .body > * + * { margin-top: 12px; }
+.evt-kicker { margin: 0 0 2px; font-size: var(--fs-xs); font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: 5px; }
+.evt-h { margin: 0 0 4px; font-size: 1.05rem; line-height: 1.3; }
+.evt-h .chip { vertical-align: 2px; margin-left: 4px; }
+.evt-art { width: 64px; height: 64px; flex: none; }
+.evt-art.sm { width: 48px; height: 48px; }
+.evt-top { display: flex; gap: 12px; align-items: flex-start; }
+.evt-top p { margin: 0 0 4px; }
+.evt-finale { padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel2); }
+.evt-finale.on { border-color: color-mix(in srgb, var(--gold) 45%, var(--line));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--gold) 12%, var(--panel2)), var(--panel2) 60%); }
+.evt-me { padding: 4px 8px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 12%, transparent); display: inline-block; }
+.evt-rank { width: 100%; margin-top: 8px; }
+.evt-rank tr.me td { background: color-mix(in srgb, var(--accent) 12%, transparent); font-weight: 650; }
+.evt-rank tr.muted td { color: var(--muted); }
+.evt-pl { display: inline-grid; place-items: center; width: 1.6em; height: 1.6em; border-radius: 50%; font-size: var(--fs-xs); font-weight: 800; color: #1b2147;
+  background: linear-gradient(180deg, #ffe9a0, #e39a1f); box-shadow: inset 0 -1px 0 rgba(0, 0, 0, .18); }
+.evt-pl2 { background: linear-gradient(180deg, #ffffff, #a9b4cc); }
+.evt-pl3 { background: linear-gradient(180deg, #ffcf9e, #c06a2b); }
+.evt-tile { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; border: 1px dashed color-mix(in srgb, var(--accent) 40%, var(--line)); }
+.evt-tile p { margin: 0; }
+.evt-next { margin: 0; display: flex; gap: 6px; align-items: baseline; }
+.evt-list li { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: baseline; padding: 3px 0; }
+.chip.evt-chip { background: color-mix(in srgb, var(--gold) 24%, var(--panel3)); color: var(--text); }
+.pr-evt { padding: 10px 12px; border-radius: 10px; border-left: 4px solid var(--accent); background: color-mix(in srgb, var(--accent) 6%, transparent); }
+@media (max-width: 760px) {
+  .evt-art { width: 48px; height: 48px; }
+  .evt-art.sm { width: 40px; height: 40px; }
+  .evt-rank th:nth-child(4), .evt-rank td:nth-child(4) { display: none; }
+}

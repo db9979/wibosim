@@ -10,6 +10,7 @@ import { esc, $, int, num, eur, pct, chg, countdown, now, when, patch, player } 
 import { icon } from './icons.js';
 import { logo } from './logos.js';
 import { initTournaments, renderTournaments, loadTournaments } from './tournaments.js';
+import { initEvt, renderEvt, loadEvt } from './evt.js';
 
 let chart = null, specChart = null;
 let prefillName = '';
@@ -29,7 +30,20 @@ function battleCard(bt, { mine = false } = {}) {
     <div class="vs">VS<small class="block muted">${esc(bt.modeName)}</small></div>
     <div class="${mine && !meA ? 'me' : ''}">${avatar(bt.bName, { size: 44, cls: 'bt-av', badge: bt.bot ? 'bot' : undefined })}${bt.bot ? `<b>${esc(bt.bName)}</b>` : player(bt.bName)}<div class="ret">${chg(bt.bReturn ?? 0)}</div></div>
   </div>
-  <p class="center small">Endet ${when(bt.endsAt)} · noch <b><span class="cd" data-until="${bt.endsAt}">${countdown(bt.endsAt - now())}</span></b>${bt.rules?.symbols ? ` · nur ${bt.rules.symbols.map((s) => `<span class="sym-tag">${logo(s, { size: 18 })}${esc(s)}</span>`).join(', ')}` : ''}${bt.rules?.noShort ? ' · keine Leerverkäufe' : ''}${bt.tournament ? ` · ${icon('trophy')} ${esc(bt.tournament.name)}${bt.tournament.roundName ? ` – ${esc(bt.tournament.roundName)}` : ''}` : ''}</p>${swapsHtml(bt)}`;
+  <p class="center small">Endet ${when(bt.endsAt)} · noch <b><span class="cd" data-until="${bt.endsAt}">${countdown(bt.endsAt - now())}</span></b>${rulesHtml(bt)}${bt.tournament ? ` · ${icon('trophy')} ${esc(bt.tournament.name)}${bt.tournament.roundName ? ` – ${esc(bt.tournament.roundName)}` : ''}` : ''}</p>${swapsHtml(bt)}`;
+}
+
+/** Regeln des Battles: erlaubte Werte (kurze Liste mit Logos, lange als Beschriftung), Branchen-Duell, Verbote */
+function rulesHtml(bt) {
+  const r = bt.rules ?? {};
+  const tag = (s) => `<span class="sym-tag">${logo(s, { size: 18 })}${esc(s)}</span>`;
+  let out = '';
+  if (r.duel) out += ` · ${esc(bt.aName)}: <b>${esc(r.duel.a.name)}</b>, ${esc(bt.bName)}: <b>${esc(r.duel.b.name)}</b>`;
+  else if (r.symbols && r.symbols.length > 6) out += ` · nur <span title="${esc(r.symbols.join(', '))}">${esc(r.label ?? 'ausgewählte Werte')} (${r.symbols.length} Werte)</span>`;
+  else if (r.symbols) out += ` · nur ${r.symbols.map(tag).join(', ')}`;
+  if (r.noLever) out += ' · keine Hebelprodukte';
+  if (r.noShort) out += ' · keine Leerverkäufe';
+  return out;
 }
 
 /** Nachrücker im Battle „3 Aktien“ (eine Aktie wurde von der Börse genommen) – für beide Seiten gleich */
@@ -43,7 +57,7 @@ function swapsHtml(bt) {
 }
 
 function formHtml(b) {
-  const modes = Object.entries(b?.modes ?? S.info?.battleModes ?? {});
+  const modes = Object.entries(b?.modes ?? S.info?.battleModes ?? {}).filter(([, m]) => !m.special);   // Sondermodi nur in Sonderturnieren
   const durs = b?.durations ?? [];
   const modeOpts = (sel) => modes.map(([k, m]) => `<option value="${esc(k)}" ${k === sel ? 'selected' : ''}>${esc(m.name)} – ${esc(m.desc)}</option>`).join('');
   const durOpts = durs.map((d, i) => `<option value="${d}" ${i === 1 ? 'selected' : ''}>${esc(durLabel(d))}</option>`).join('');
@@ -75,7 +89,7 @@ function formHtml(b) {
 
 function render() {
   const el = $('#v-battles');
-  if (!loggedIn()) { patch(el, '<div class="card page"><div class="body"><p>Bitte <button type="button" class="linkish" data-act="login">anmelden</button>, um Battles zu spielen. Zuschauen und Turniere siehst du unten.</p></div></div>'); renderLive(); renderTournaments(); return; }
+  if (!loggedIn()) { patch(el, '<div class="card page"><div class="body"><p>Bitte <button type="button" class="linkish" data-act="login">anmelden</button>, um Battles zu spielen. Zuschauen und Turniere siehst du unten.</p></div></div>'); renderLive(); renderTournaments(); renderEvt(); return; }
   const b = S.battles;
   const bt = S.battle ?? b?.active;
   if (!el.querySelector('#btMain')) {
@@ -121,6 +135,7 @@ function render() {
       }).join('')}</tbody></table>` : emptyArt('swords', 'Fordere oben einen Mitspieler heraus oder starte ein Schnell-Battle – auch gegen den Index-Bot.', { title: 'Noch keine Battles', size: 'sm' })}</div></div></div>`);
   renderLive();
   renderTournaments();
+  renderEvt();
 }
 
 function renderLive() {
@@ -153,6 +168,7 @@ export function onSpectate(m) { S.spectate = m.battle; if (S.view === 'battles')
 
 export function initBattles(nav) {
   initTournaments();
+  initEvt();
   document.addEventListener('click', async (e) => {
     const a = e.target.closest('[data-act]');
     if (!a) return;
@@ -197,4 +213,5 @@ export function showBattles(opt = {}) {
   loadBattles();
   loadLive();
   loadTournaments();
+  loadEvt();
 }

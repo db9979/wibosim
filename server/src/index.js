@@ -29,6 +29,7 @@ import { SEGMENTS, INDEX_DEFS } from './indices.js';
 import { clubActions } from './clubs.js';
 import { Prehistory } from './prehistory.js';
 import { tournamentActions } from './tournaments.js';
+import { evtActions } from './specialevents.js';
 import { ApiKeys, MAX_KEYS, SCOPES } from './apikeys.js';
 import { McpServer } from './mcp.js';
 import { EnergyFeed } from './energydata.js';
@@ -247,7 +248,7 @@ every(60_000, 'ratenbegrenzung', () => { const now = Date.now(); for (const [k, 
 /** Nur lesende Aktionen – alle anderen sind gegen doppelte Zustellung derselben reqId geschützt */
 const READ_ONLY = new Set(['portfolio', 'journal', 'company', 'chart', 'curve', 'candles', 'calendar', 'briefing', 'leaderboard', 'regulator',
   'parliament', 'government', 'battles', 'liveBattles', 'quests', 'league', 'inbox', 'profile', 'friends', 'comments', 'clans', 'clan',
-  'tournaments', 'me', 'ipoList', 'formerList', 'chronicle', 'agmList', 'predictList', 'plan', 'analyses', 'population', 'todo', 'derivs', 'derivQuote', 'dmList', 'dmThread', 'seasonReview', 'rivalInterviews', 'coach', 'coachResult', 'paper']);
+  'tournaments', 'me', 'ipoList', 'formerList', 'chronicle', 'agmList', 'predictList', 'plan', 'analyses', 'population', 'todo', 'derivs', 'derivQuote', 'dmList', 'dmThread', 'seasonReview', 'rivalInterviews', 'coach', 'coachResult', 'paper', 'evtView']);
 READ_ONLY.add('tradeJournal');   // Trade-Auswertung (tradejournal.js)
 /** Während der Wartung (Neuaufsetzen der Börse) erlaubt: nur lesen, dazu An-/Abmelden und Prüfungen der Bot-Erkennung */
 const MAINT_OK = new Set(['clientEnv', 'humanCheck', 'read', 'todoHide', 'todoUnhide']);
@@ -377,6 +378,7 @@ const ACTIONS = {
   // Clans & Fonds, Turniere
   ...clubActions(game, need),
   ...tournamentActions(game, need),
+  ...evtActions(game),   // Sonderereignisse (specialevents.js)
 };
 
 // ------------------------------------------------------------ HTTP
@@ -647,6 +649,7 @@ app.post('/api/admin/feedcheck', admin, wrap(async (req) => {
 // Energiedaten: Status je Quelle, Kennzahlen und Wirkung; „Jetzt abrufen“ (höchstens einmal je Minute)
 // Logo-Pool der Börsenneulinge: Übersicht (Umweisen läuft als Admin-Aktion „mark“ mit Audit-Eintrag)
 app.get('/api/admin/marks', admin, wrap(() => game.marks.view()));
+app.get('/api/admin/evt', admin, wrap(() => game.evt.adminView()));   // Sonderereignisse: Plan, Wochenend-Turnier, Finalwoche
 app.get('/api/admin/energy', admin, wrap(() => ({ energy: game.energy.adminView(), feed: energyFeed.statusView() })));
 let energyManualAt = 0;
 app.post('/api/admin/energy/fetch', admin, wrap(async (req) => {

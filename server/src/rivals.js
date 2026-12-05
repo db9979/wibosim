@@ -266,7 +266,7 @@ export class Rivals {
     const bt = this.g.bat.active(p.id);
     if (bt && bt.mode !== 'classic') {
       const acc = this.g.battleAccounts.get(bt.a === p.id ? bt.aAcc : bt.bAcc);
-      if (acc) return { acc, which: 'battle', rules: bt.rules ?? acc.rules ?? {} };
+      if (acc) return { acc, which: 'battle', rules: acc.rules ?? bt.rules ?? {} };   // Depotregeln zuerst (Branchen-Duell: je Seite)
     }
     return { acc: p, which: 'main', rules: {} };
   }

@@ -446,6 +446,22 @@ const ART = {
     <path d="M32 6l20 7v14c0 13-8.5 22-20 28z" fill="#000" opacity=".12"/>
     <path d="M18 17l14-5" stroke="#ffffff" stroke-opacity=".55" stroke-width="2.4" stroke-linecap="round"/>
     <path class="a-tick" d="M23 30l6 6 12-12" fill="none" stroke="#ffffff" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>`,
+  // Saisonfinale: Siegertreppchen 2-1-3 mit Zielflagge, Stern über Platz 1
+  podium: (u) => `<defs>${lg(`${u}g`, '#ffe9a0', '#e8a321')}${lg(`${u}s`, '#f4f6ff', '#a9b4cc')}${lg(`${u}b`, '#ffcf9e', '#c06a2b')}${lg(`${u}p`, '#8f6bff', '#5636c9')}</defs>
+    ${shadow(24)}
+    <rect x="8" y="38" width="16" height="17" rx="2.5" fill="url(#${u}s)"/>
+    <rect x="24" y="30" width="16" height="25" rx="2.5" fill="url(#${u}g)"/>
+    <rect x="40" y="43" width="16" height="12" rx="2.5" fill="url(#${u}b)"/>
+    <rect x="8" y="52" width="48" height="4" rx="1.5" fill="url(#${u}p)"/>
+    <g fill="#1b2147" opacity=".55" font-family="system-ui, sans-serif" font-weight="800" font-size="9" text-anchor="middle">
+      <text x="16" y="49">2</text><text x="32" y="44">1</text><text x="48" y="52">3</text></g>
+    <path d="M38 8v20" stroke="#5b6585" stroke-width="2" stroke-linecap="round"/>
+    <g class="a-wave" style="transform-origin:38px 9px">
+      <path d="M38 8h13l-2.5 4 2.5 4H38z" fill="#ffffff" stroke="#1b2147" stroke-width="1.2" stroke-linejoin="round"/>
+      <path d="M41.25 8h3.25v4h-3.25zM47.75 8h2.75l-1.25 2-1.5 2zM44.5 12h3.25v4H44.5zM38 12h3.25v4H38z" fill="#1b2147"/></g>
+    <g class="a-bob">${twinkle(28, 18, 6, '#ffd166', 'a-twinkle', 0)}</g>
+    <circle class="a-twinkle" style="transform-origin:13px 30px;animation-delay:.8s" cx="13" cy="30" r="1.8" fill="#4cc9f0"/>
+    <rect class="a-twinkle" style="transform-origin:53px 34px;animation-delay:1.4s" x="51.5" y="32.5" width="3" height="3" rx=".6" fill="#ff6b8a" transform="rotate(20 53 34)"/>`,
 };
 
 export const ART_NAMES = Object.keys(ART);

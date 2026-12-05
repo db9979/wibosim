@@ -11,6 +11,7 @@ import { icon } from './icons.js';
 import { dayLbl, setDayDates } from './days.js';
 import { glossSvg, MARK_SYMBOLS, POOL_SECTORS } from './logos.js';
 import { initOps, opsHtml, loadOps, opsClick, opsSubmit, opsInput } from './adminops.js';
+import { initEvtAdmin, evtAdminCard, loadEvtAdmin } from './adminevt.js';
 
 let sec = 'overview';
 let ov = null;          // Übersicht
@@ -670,7 +671,7 @@ function controlHtml() {
     `)}
     ${panel('control', 'econ', econHtml())}
     ${panel('control', 'rivals', rivalsHtml() || '<p class="muted">Rivalen sind nicht verfügbar.</p>')}
-    ${panel('control', 'tours', '<div class="card"><h2 class="card-h">Turniere (K.-o.-System)</h2><div class="body" id="tourAdmin"><p class="muted">Lade …</p></div></div>')}
+    ${panel('control', 'tours', `<div class="card"><h2 class="card-h">Turniere (K.-o.-System)</h2><div class="body" id="tourAdmin"><p class="muted">Lade …</p></div></div>${evtAdminCard}`)}
     ${panel('control', 'marks', `<div class="card"><h2 class="card-h">${icon('image')} Logo-Pool für Börsenneulinge</h2><div class="body" id="marksAdmin"><p class="muted">Lade …</p></div></div>`)}
     ${panel('control', 'reset', `<div class="card"><h2 class="card-h">${icon('refresh')} Börse neu aufsetzen (mit Vorgeschichte)</h2><div class="body" id="phAdmin">${phHtml()}</div></div>`)}`;
 }
@@ -1283,7 +1284,7 @@ async function render() {
   if (sec === 'overview') el.innerHTML = overviewHtml();
   else if (sec === 'settings') { if (!set) { el.innerHTML = '<p class="muted">Lade …</p>'; loadSettings(); return; } el.innerHTML = settingsHtml(); applySetView(); updateCatCounts(); updatePresetHint(); loadEnergyStatus(); loadUpkeep(); if (set.values.news?.llmUrl) loadLlmModels(true); }
   else if (sec === 'players') { const had = document.activeElement?.id === 'pFilter'; el.innerHTML = invitesAdminHtml() + playersHtml(); if (had) { const i = $('#pFilter'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); } if (!inv) loadInvites(); }
-  else if (sec === 'control') { el.innerHTML = controlHtml(); loadTours(); loadPrehistory(); loadMarks(); }
+  else if (sec === 'control') { el.innerHTML = controlHtml(); loadTours(); loadEvtAdmin(); loadPrehistory(); loadMarks(); }
   else if (sec === 'moderation') el.innerHTML = moderationHtml();
   else if (sec === 'log') { el.innerHTML = await logHtml(); loadUpkeep(); }
   else if (sec === 'bugs') { el.innerHTML = bugsHtml(); loadBugs(); }
@@ -1389,6 +1390,7 @@ document.addEventListener('change', (e) => {
 initTheme();
 initVersion();
 initOps(() => sec === 'ki');
+initEvtAdmin();
 // Abmelden direkt aus dem Admin-Bereich: Sitzung beenden, zurück zur Startseite
 $('#aLogout')?.addEventListener('click', async () => {
   try { await api('/api/logout', { method: 'POST', feedback: false }); } catch { /* egal */ }

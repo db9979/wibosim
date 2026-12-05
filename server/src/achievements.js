@@ -42,6 +42,12 @@ export const ACHIEVEMENTS = {
   short_default: { icon: 'bear', title: 'Pleitegeier',          desc: 'Halte einen Leerverkauf, bis die Firma abgewickelt wird – eingedeckt zu 0 €', group: 'corp' },
   corp_chronicler:{ icon: 'book', title: 'Wirtschaftshistoriker', desc: 'Sammle fünf Erfolge aus dem Firmenleben', group: 'corp' },
   onboarding:    { icon: 'cap', title: 'Gut gestartet',        desc: 'Schließe alle Aufgaben des geführten Einstiegs in deiner ersten Woche ab' },
+  // ---- Sonderereignisse (specialevents.js): Sonderturniere am Wochenende, Saisonfinale-Woche
+  evt_special_play: { icon: 'ticket', title: 'Sonderschicht',    desc: 'Spiele in einem Sonderturnier mit (Nebenwerte, ohne Hebel oder Branchen-Duell)' },
+  evt_special_win:  { icon: 'trophy', title: 'Sonderpokal',      desc: 'Gewinne ein Sonderturnier' },
+  evt_special_all:  { icon: 'crown',  title: 'Allrounder',       desc: 'Gewinne alle drei Arten von Sonderturnieren' },
+  evt_final_podium: { icon: 'flag',   title: 'Endspurt',         desc: 'Platz 1 bis 3 in der Wertung der Saisonfinale-Woche' },
+  evt_final_win:    { icon: 'medal-1', title: 'Finalsieger',     desc: 'Gewinne die Wertung der Saisonfinale-Woche' },
 };
 
 /** Handelstage vor einer Insolvenz, in denen ein Ausstieg als „rechtzeitig“ gilt */

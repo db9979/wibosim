@@ -125,7 +125,7 @@ export class Exchange {
     if (!['buy', 'sell'].includes(o.side)) throw new Error('Ungültige Seite');
     const type = o.type ?? 'limit';
     if (!ORDER_TYPES.has(type)) throw new Error('Ungültiger Ordertyp');
-    if (acc.rules?.symbols && !acc.rules.symbols.includes(s.symbol)) throw new Error(`Im Battle nur erlaubt: ${acc.rules.symbols.join(', ')}`);
+    if (acc.rules?.symbols && !acc.rules.symbols.includes(s.symbol)) throw new Error(`Im Battle nur erlaubt: ${acc.rules.label ?? acc.rules.symbols.join(', ')}`);
     const qty = Math.floor(Number(o.qty));
     if (!(qty >= 1 && qty <= 1_000_000)) throw new Error('Ungültige Stückzahl');
     let price = null;
@@ -189,7 +189,7 @@ export class Exchange {
     const q = this.eveningQuote(s);
     if (!q) throw new Error('Abendhandel ist gerade nicht geöffnet');
     if (!['buy', 'sell'].includes(o.side)) throw new Error('Ungültige Seite');
-    if (acc.rules?.symbols && !acc.rules.symbols.includes(s.symbol)) throw new Error(`Im Battle nur erlaubt: ${acc.rules.symbols.join(', ')}`);
+    if (acc.rules?.symbols && !acc.rules.symbols.includes(s.symbol)) throw new Error(`Im Battle nur erlaubt: ${acc.rules.label ?? acc.rules.symbols.join(', ')}`);
     const qty = Math.floor(Number(o.qty));
     if (!(qty >= 1)) throw new Error('Ungültige Stückzahl');
     if (qty > q.maxQty) throw new Error(`Im Abendhandel höchstens ${q.maxQty} Stück je Order (bis ${fmt(cfg.eveningMaxOrder)} €)`);

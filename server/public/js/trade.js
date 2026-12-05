@@ -1280,7 +1280,7 @@ function updateTicket() {
   if (S.account === 'battle') hints.push('Order für das <b>Battle-Depot</b>.');
   if (S.account === 'fund') hints.push(`Order für den <b>Clan-Fonds</b> (Anlegergeld, nur Long) · NAV ${num(S.fundPortfolio?.nav)} €.`);
   const rules = S.account === 'battle' ? S.battlePortfolio?.rules : null;
-  if (rules?.symbols && !rules.symbols.includes(S.symbol)) hints.push(`<span class="warn">Im Battle nur ${esc(rules.symbols.join(', '))} handelbar.</span>`);
+  if (rules?.symbols && !rules.symbols.includes(S.symbol)) hints.push(`<span class="warn">Im Battle nur ${esc(rules.label ?? rules.symbols.join(', '))} handelbar.</span>`);
   if (p?.locked) hints.push('<span class="warn">Depot gesperrt: nur Positionsabbau möglich.</span>');
   const kind = kindOf(t);
   const office = S.government?.me?.office ?? S.profile?.office;

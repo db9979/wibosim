@@ -21,11 +21,12 @@ Alle Texte sind deutsch. Beträge in Euro, Prozentwerte als Zahl in Prozent (z. 
 | `PUT /api/admin/settings` | Admin | `{game?: {...}, news?: {...}, smtp?: {...}}` → wie GET + `changed: ['game.tickMs', …]`; Fehler als `{error}` |
 | `GET /api/admin/audit` | Admin | `[{ts, actor, action, detail}]` |
 | `POST /api/admin/action` | Admin | `{action, id?, value?}` → `{ok, detail}` (Aktionen siehe unten) |
+| `GET /api/admin/evt` | Admin | Sonderereignisse: wie `evtView`, dazu `plan[]` (alle Einträge mit Status), `weekendKey`, `finaleStartAt`, `finaleActive`, `sizes`, `durations` |
 | `POST /api/admin/testmail` | Admin | `{to?, kind?: 'morning'\|'daily'}` → `{ok, to, from}` oder `{ok:false, error, hint, detail}` (Verbindungs- und Anmeldeprüfung; `kind` schickt ein Beispiel-Briefing bzw. einen Beispiel-Tagesbericht) |
 
 Authentifizierung: Header `Authorization: Bearer <token>`. Tokens gelten 30 Tage (gleitend).
 
-**Admin-Aktionen:** `reset`, `ban`, `unban`, `admin` (value: bool), `cash` (value: Betrag, auch negativ), `clearCompliance`, `mute` (value: Minuten), `unmute`, `delete`, `deleteComment` (value: Kommentar-ID), `endSeason`, `centralBank` (Zinsentscheid jetzt), `nextBill` (Abstimmung jetzt beenden), `earnings` (value: Symbol, Zahlen zum nächsten Handelstag), `news` (value: `{title, sentiment −1…1, sectors[]}`), `broadcast` (value: Text), `backup`, `tournament` (value: `{op: 'create', name, size (4/8/16), mode, durationMin, signupEndsAt? (ms) | signupMin?}` → `{id}`, `{op: 'start', id}` (Anmeldung sofort schließen und starten), `{op: 'cancel', id, reason?}` (laufende Turnier-Battles werden annulliert)). Am eigenen Konto sind `ban`, `delete`, `admin` gesperrt.
+**Admin-Aktionen:** `reset`, `ban`, `unban`, `admin` (value: bool), `cash` (value: Betrag, auch negativ), `clearCompliance`, `mute` (value: Minuten), `unmute`, `delete`, `deleteComment` (value: Kommentar-ID), `endSeason`, `centralBank` (Zinsentscheid jetzt), `nextBill` (Abstimmung jetzt beenden), `earnings` (value: Symbol, Zahlen zum nächsten Handelstag), `news` (value: `{title, sentiment −1…1, sectors[]}`), `broadcast` (value: Text), `backup`, `tournament` (value: `{op: 'create', name, size (4/8/16), mode, durationMin, signupEndsAt? (ms) | signupMin?}` → `{id}`, `{op: 'start', id}` (Anmeldung sofort schließen und starten), `{op: 'cancel', id, reason?}` (laufende Turnier-Battles werden annulliert)), `evt` (Sonderereignisse, value: `{op: 'plan', type ('smallcaps'|'nolever'|'sectorduel'), name?, size, durationMin, announceAt? (ms), signupEndsAt (ms), replaceWeekend?}`, `{op: 'unplan', id}`, `{op: 'weekendNow', type?}`, `{op: 'finaleStart'}`, `{op: 'finaleStop'}`). Am eigenen Konto sind `ban`, `delete`, `admin` gesperrt.
 
 ## WebSocket `/ws`
 
@@ -89,6 +90,7 @@ Schlüssel `__proto__`, `constructor` oder `prototype` (in jeder Tiefe) und mehr
 | `tournaments` | – | `{tournaments}` (siehe **tournaments**) |
 | `tourJoin` | `tournamentId` (bis Anmeldeschluss) | `{tournaments}` |
 | `tourLeave` | `tournamentId` (bis Anmeldeschluss) | `{tournaments}` |
+| `evtView` | – | `{evt}`: Sonderereignisse – `finale` (Saisonfinale-Woche: `season, active, startedAt, endsAt, minTrades, rows[{name, ret, trades, ok, rank, me}], me`), `finaleNext`, `weekend` (nächstes Wochenend-Sonderturnier), `planned[]`, `hall[]`, `types` |
 | `me` | – | `{profile}` |
 | `claimAdmin` | `code` | `{profile}` |
 
@@ -108,6 +110,7 @@ Schlüssel `__proto__`, `constructor` oder `prototype` (in jeder Tiefe) und mehr
 | `fill` | `{side, symbol, qty, price, account ('main'/'battle'/'fund'), realized, auction, maker, fee}` |
 | `fund` | `{text}` – Ein- oder Auszahlung in den verwalteten Clan-Fonds (an den Fondsmanager) |
 | `tournament` | `{text}` – neues Turnier angekündigt (an alle) |
+| `evt` | `{what: 'special'\|'finale', …}` – Sonderturnier angekündigt bzw. Saisonfinale-Woche beginnt (an alle) |
 | `dividend` | `{symbol, amount}` |
 | `condTriggered` | `{text, order?}` |
 | `marginWarning` / `marginCall` | `{usage}` / `{text}` |
@@ -162,7 +165,7 @@ Schlüssel `__proto__`, `constructor` oder `prototype` (in jeder Tiefe) und mehr
 
 **clan**: `{club: {id, name, tag, open, founder, isFounder, member, createdAt, rank, returnPct, ranked, maxMembers, minTrades, members[{name, joinedAt, founder, returnPct, trades, ranked, level, online}], invites[{name, ts}] (nur Gründer), wall ('clan:<id>' für Mitglieder, sonst null), fund: null | {id, nav, returnPct, totalUnits, equity, cash, free, openedAt, manager, isManager, trades, feeRate, feesPaid, maxInvest, minInvest, positions[{symbol, qty, avgCost, last, value, pnlPct, weight}], holders[{name, units, value, share}], myUnits, myValue} (Nicht-Mitglieder ohne Anteile: nur {nav, returnPct, totalUnits, equity})} | null, invites[{clubId, name, tag, members, ts}], holdings[{clubId, name, tag, units, nav, value, free, member}], fundValue}` – mit `clanId` nur `{club}`.
 
-**tournaments**: `{list[{id, name, size, mode, modeName, durationMin, auto, signupEndsAt, status ('signup'|'running'|'done'|'cancelled'), createdAt, reason, players[{name, seed, elo}], count, joined, round, totalRounds, startedAt, endedAt, winnerName, runnerUpName, rounds[{name, matches[{aName, bName, aSeed, bSeed, status ('pending'|'running'|'done'), battleId, note, winnerName, me, aReturn?, bReturn?, endsAt?}]}]}], hall[{id, name, winner, runnerUp, players, modeName, endedAt, season}], sizes, modes, durations}`
+**tournaments**: `{list[{id, name, size, mode, modeName, durationMin, auto, special, evt, signupEndsAt, status ('signup'|'running'|'done'|'cancelled'), createdAt, reason, players[{name, seed, elo}], count, joined, round, totalRounds, startedAt, endedAt, winnerName, runnerUpName, rounds[{name, matches[{aName, bName, aSeed, bSeed, status ('pending'|'running'|'done'), battleId, note, winnerName, me, aReturn?, bReturn?, endsAt?}]}]}], hall[{id, name, winner, runnerUp, players, modeName, endedAt, season}], sizes, modes, durations}`
 
 **calendar.items**: `{ts, dayIn?, kind ('earnings'|'exdiv'|'macro'|'cb'|'bill'|'law'|'auction'|'season'), symbol?, title, detail?}`
 
