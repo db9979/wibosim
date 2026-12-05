@@ -576,13 +576,16 @@ Felder:
 Nenne keine Unternehmensnamen in der Begründung.`;
 
 export class LlmAnalyzer {
-  constructor({ url, model, apiKey = '', timeoutMs = 20_000 }) {
+  constructor({ url, model, apiKey = '', timeoutMs = 20_000, noThink = true, minTokens = 600 }) {
     this.url = String(url).replace(/\/+$/, '');
     this.model = model;
     this.apiKey = apiKey;
     this.timeoutMs = timeoutMs;
     this.stats = { ok: 0, failed: 0, lastError: null, lastMs: 0, lastAt: 0 };
     this.jsonMode = true;
+    this.noThink = noThink;
+    this.extras = true;
+    this.minTokens = Math.max(0, minTokens);
   }
 
   async analyze(title, desc = '') {
@@ -590,11 +593,12 @@ export class LlmAnalyzer {
     try {
       const out = await this.#call(title, desc);
       const res = validate(out);
-      if (!res) throw new Error('Antwort unbrauchbar');
+      if (!res) { const e = new Error('Antwort unbrauchbar'); e.unusable = true; throw e; }
       this.stats.ok++; this.stats.lastMs = Date.now() - t0; this.stats.lastAt = Date.now();
       return res;
     } catch (e) {
       this.stats.failed++; this.stats.lastError = String(e.message ?? e).slice(0, 200); this.stats.lastAt = Date.now();
+      this.stats.lastUnusable = !!e.unusable || /unbrauchbar/.test(String(e.message));
       return null;
     }
   }
@@ -610,9 +614,10 @@ export class LlmAnalyzer {
    * Allgemeine Anfrage mit JSON-Antwort (z. B. für die Rivalen). Liefert das geparste Objekt oder null;
    * Fehler landen in stats (eigene Zähler je Zweck über `bucket`).
    */
-  async chat(messages, { temperature = 0.7, maxTokens = 400, bucket = null } = {}) {
+  async chat(messages, { temperature = 0.7, maxTokens = 400, bucket = null, rethrow = false } = {}) {
     const st = bucket ?? this.stats;
     const t0 = Date.now();
+    if (rethrow) return this.#json(messages, temperature, maxTokens);
     try {
       const out = await this.#json(messages, temperature, maxTokens);
       st.ok++; st.lastMs = Date.now() - t0; st.lastAt = Date.now();
@@ -624,24 +629,81 @@ export class LlmAnalyzer {
   }
 
   async #json(messages, temperature, maxTokens = 0) {
-    const body = { model: this.model, temperature, messages };
-    if (maxTokens) body.max_tokens = maxTokens;
+    // Denkende Modelle (z. B. Qwen3) verbrauchen sonst das Tokenbudget mit <think>…</think> und liefern kein JSON:
+    // Denken abschalten (Qwen-Schalter /no_think, chat_template_kwargs für vLLM/llama.cpp, think:false für Ollama)
+    // und genug Platz für die Antwort lassen. Server, die die Zusatzfelder ablehnen, werden ohne sie erneut gefragt.
+    const msgs = this.noThink ? messages.map((m, i) => (i === messages.length - 1 && m.role === 'user' ? { ...m, content: `${m.content}\n/no_think` } : m)) : messages;
+    const body = { model: this.model, temperature, messages: msgs };
+    if (maxTokens) body.max_tokens = Math.max(maxTokens, this.minTokens);
     if (this.jsonMode) body.response_format = { type: 'json_object' };
+    if (this.noThink && this.extras) { body.chat_template_kwargs = { enable_thinking: false }; body.think = false; }
     const headers = { 'content-type': 'application/json' };
     if (this.apiKey) headers.authorization = `Bearer ${this.apiKey}`;
-    let res = await fetch(`${this.url}/chat/completions`, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(this.timeoutMs), redirect: 'error' });
-    if (res.status === 400 && this.jsonMode) {
-      // manche Server kennen response_format nicht – ohne erneut versuchen
-      this.jsonMode = false; delete body.response_format;
-      res = await fetch(`${this.url}/chat/completions`, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(this.timeoutMs), redirect: 'error' });
+    const post = () => fetch(`${this.url}/chat/completions`, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(this.timeoutMs), redirect: 'error' });
+    let res = await post();
+    for (let i = 0; i < 2 && (res.status === 400 || res.status === 422); i++) {
+      try { await res.body?.cancel(); } catch { /* egal */ }
+      // manche Server kennen Zusatzfelder bzw. response_format nicht – schrittweise ohne erneut versuchen
+      if (body.chat_template_kwargs || body.think !== undefined) { this.extras = false; delete body.chat_template_kwargs; delete body.think; }
+      else if (this.jsonMode) { this.jsonMode = false; delete body.response_format; }
+      else break;
+      res = await post();
     }
     if (!res.ok) { try { await res.body?.cancel(); } catch { /* egal */ } throw new Error(`HTTP ${res.status}`); }
     const data = await readJsonCapped(res);
-    const text = String(data?.choices?.[0]?.message?.content ?? '');
-    const m = text.replace(/<think>[\s\S]*?<\/think>/g, '').match(/\{[\s\S]*\}/);
-    if (!m) throw new Error('kein JSON in der Antwort');
-    return JSON.parse(m[0]);
+    const msg = data?.choices?.[0]?.message ?? {};
+    const raw = contentText(msg.content);
+    let obj = extractJson(raw);
+    // manche Server legen die Antwort bei Denkmodellen ins Feld reasoning_content/reasoning
+    if (!obj) obj = extractJson(contentText(msg.reasoning_content ?? msg.reasoning));
+    if (!obj) {
+      const plain = stripThink(raw).trim();
+      // Klartext statt JSON: als Text übernehmen – die Aufrufer prüfen ihn ohnehin
+      if (plain && !/^[[{]/.test(plain)) return { text: plain, plain: true };
+      const e = new Error(`kein JSON in der Antwort${raw ? ` (Anfang: „${raw.replace(/\s+/g, ' ').slice(0, 80)}“)` : ' (leer)'}${data?.choices?.[0]?.finish_reason === 'length' ? ' – Antwort abgeschnitten, Tokenlimit zu klein' : ''}`);
+      e.unusable = true;
+      throw e;
+    }
+    return obj;
   }
+}
+
+/** Inhalt einer Chat-Antwort als Text (String oder Liste von Teilen) */
+function contentText(c) {
+  if (c == null) return '';
+  if (typeof c === 'string') return c;
+  if (Array.isArray(c)) return c.map((p) => (typeof p === 'string' ? p : p?.text ?? '')).join('');
+  return String(c?.text ?? '');
+}
+
+/** Denkblöcke entfernen – auch einen nicht geschlossenen (abgeschnittenen) */
+function stripThink(t) {
+  let s = String(t ?? '').replace(/<think>[\s\S]*?<\/think>/gi, '');
+  const open = s.search(/<think>/i);
+  if (open >= 0) s = s.slice(0, open);
+  return s.replace(/^\s*<\/think>/i, '');
+}
+
+/** Erstes vollständiges JSON-Objekt aus einem Modelltext holen (Codeblöcke, Text davor/danach, kleine Formfehler) */
+export function extractJson(text) {
+  const t = stripThink(text).replace(/```(?:json)?/gi, '');
+  for (let start = t.indexOf('{'); start >= 0; start = t.indexOf('{', start + 1)) {
+    let depth = 0, inStr = false, esc = false;
+    for (let i = start; i < t.length; i++) {
+      const ch = t[i];
+      if (inStr) { if (esc) esc = false; else if (ch === '\\') esc = true; else if (ch === '"') inStr = false; continue; }
+      if (ch === '"') inStr = true;
+      else if (ch === '{') depth++;
+      else if (ch === '}' && --depth === 0) {
+        const cand = t.slice(start, i + 1);
+        for (const fix of [(x) => x, (x) => x.replace(/,\s*([}\]])/g, '$1').replace(/[\u201c\u201d\u201e]/g, '"')]) {
+          try { const o = JSON.parse(fix(cand)); if (o && typeof o === 'object' && !Array.isArray(o)) return o; } catch { /* nächster Versuch */ }
+        }
+        break;
+      }
+    }
+  }
+  return null;
 }
 
 /** Antwort des Sprachmodells streng prüfen und in das gemeinsame Format bringen */

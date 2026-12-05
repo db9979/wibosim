@@ -106,7 +106,7 @@ function makeLlm() {
   const n = settings.news;
   if (!n.llmEnabled || !n.llmUrl || !n.llmModel) return null;
   if (!/^https?:\/\/[^\s]+$/i.test(n.llmUrl)) { console.warn('[news] Sprachmodell-Endpunkt ist keine http(s)-Adresse – ignoriert'); return null; }
-  return new LlmAnalyzer({ url: n.llmUrl, model: n.llmModel, apiKey: n.llmKey, timeoutMs: n.llmTimeoutSec * 1000 });
+  return new LlmAnalyzer({ url: n.llmUrl, model: n.llmModel, apiKey: n.llmKey, timeoutMs: n.llmTimeoutSec * 1000, noThink: n.llmNoThink !== false, minTokens: n.llmMinTokens ?? 600 });
 }
 function startNews() {
   feed?.stop();

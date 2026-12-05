@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.50.1', date: '2026-12-05', title: 'Sprachmodell stabiler', items: [
+    { type: 'fix', text: 'Denkende Sprachmodelle (z. B. Qwen3) lieferten oft „kein JSON in der Antwort“, weil das Nachdenken das Tokenlimit aufbrauchte. Der Denkmodus wird jetzt abgeschaltet (abschaltbar unter KI-Auswertung), jede Antwort bekommt genug Platz, und JSON wird auch in Codeblöcken, mit Text drumherum, kleinen Formfehlern oder im Denkfeld gefunden.' },
+    { type: 'fix', text: 'Unbrauchbare Antworten eines erreichbaren Modells lösen die Sicherung nicht mehr aus – nur echte Ausfälle (keine Verbindung, Zeitüberschreitung, Serverfehler). Der KI-Leitstand zeigt unbrauchbare Antworten getrennt mit dem Anfang der Antwort.' },
+    { type: 'fix', text: 'Aktionärsstruktur: Werte laufen nicht mehr über den Rand des Kastens.' },
+  ] },
   { version: '0.50.0', date: '2026-12-05', title: 'KI im Spiel: Coach, Zeitung, Interviews und mehr', items: [
     { type: 'neu', text: 'Börsencoach im Depot: Hinweise zu Klumpenrisiko, Branchenballung, Gebühren, Hebelprodukten, Leerverkäufen und fehlenden Stopps, eine Tagesnotiz und Erklärungen auf Abruf – auch „Warum hat mein Stopp ausgelöst?“. Fragen an den Coach sind möglich (nur im Spiel, keine Anlageberatung).' },
     { type: 'neu', text: 'Hilfe-Chat: Fragen zum Spiel werden aus Handbuch, Glossar und Bereichshilfen beantwortet, mit Verweisen auf die passenden Stellen.' },

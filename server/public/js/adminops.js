@@ -85,13 +85,14 @@ function statusBody() {
       ${kpi('Sicherung', st.configured ? (st.breaker.open ? '<span class="down">ausgelöst</span>' : '<span class="up">in Ordnung</span>') : '<span class="muted">–</span>', st.breaker.opened ? `${int(st.breaker.opened)}× ausgelöst` : '')}
       ${kpi('Warteschlange', int(st.queue), `${int(st.running)} läuft`)}
       ${kpi('Antworten', int(t.ok), `${int(t.cached)} aus Zwischenspeicher`)}
-      ${kpi('Fehler', `<span class="${t.failed ? 'down' : ''}">${int(t.failed)}</span>`, 'unbrauchbar oder Ausfall')}
+      ${kpi('Fehler', `<span class="${t.failed ? 'down' : ''}">${int(t.failed)}</span>`, t.unusable ? `davon ${int(t.unusable)} unbrauchbar (Modell erreichbar)` : 'unbrauchbar oder Ausfall')}
       ${kpi('Abgewiesen', int(t.rejected + t.dropped), `${int(t.rejected)} Sperre/Budget · ${int(t.dropped)} verdrängt`)}
     </div>
     <div class="admin-actions ops-actions">
       <button type="button" class="btn" data-a="opsTest" ${testing ? 'disabled aria-busy="true"' : ''}>${icon('bolt')}<span>${testing ? 'Teste Verbindung …' : 'Verbindung testen'}</span></button>
       <button type="button" class="btn ghost" data-a="opsReset" ${canReset ? '' : 'disabled'} title="${canReset ? 'Sperre aufheben, nächste Anfrage geht sofort ans Modell' : 'Die Sicherung ist nicht ausgelöst'}">${icon('repeat')}<span>Sicherung zurücksetzen</span></button>
     </div>
+    ${st.lastUnusable ? `<p class="small muted">Letzte unbrauchbare Antwort: ${esc(st.lastUnusable)}</p>` : ''}
     ${testHtml()}
     <h3 class="h4">Zwecke <span class="muted small">(Budget je Stunde, seit Serverstart)</span></h3>
     ${rows ? `<ul class="ops-plist">${rows}</ul>` : '<p class="muted small">Noch keine Zwecke angemeldet.</p>'}`;

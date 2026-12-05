@@ -155,7 +155,7 @@ export class LlmHub {
     if (this.now() < this.breaker.openUntil) { this.totals.rejected++; return null; }
     const t0 = this.now();
     const r = await this.backend.analyze(title, desc);
-    if (r) this.#ok(this.now() - t0); else this.#fail(this.backend.stats?.lastError ?? 'Bewertung fehlgeschlagen');
+    if (r || this.backend.stats?.lastUnusable) this.#ok(this.now() - t0); else this.#fail(this.backend.stats?.lastError ?? 'Bewertung fehlgeschlagen');
     return r;
   }
 
@@ -172,7 +172,7 @@ export class LlmHub {
     return {
       configured: !!this.backend, available: this.available,
       breaker: { open: now < this.breaker.openUntil, until: this.breaker.openUntil || null, fails: this.breaker.fails, opened: this.breaker.opened, lastError: this.breaker.lastError },
-      queue: this.queue.length, running: this.running, totals: { ...this.totals },
+      queue: this.queue.length, running: this.running, totals: { ...this.totals, unusable: this.unusable ?? 0 }, lastUnusable: this.lastUnusable ?? null,
       purposes: [...this.purposes].map(([name, p]) => { this.#roll(p); return { name, label: p.label, perHour: this.#limit(p), used: p.used, ok: p.ok, failed: p.failed, fallback: p.fallback, lastMs: p.lastMs, lastAt: p.lastAt || null }; }),
     };
   }
@@ -209,7 +209,16 @@ export class LlmHub {
     let val = null;
     let err = null;
     try {
-      const out = await this.backend.chat(job.messages, { temperature: job.o.temperature ?? 0.7, maxTokens: job.o.maxTokens ?? 400 });
+      let out = null;
+      try {
+        out = await this.backend.chat(job.messages, { temperature: job.o.temperature ?? 0.7, maxTokens: job.o.maxTokens ?? 400, rethrow: true });
+      } catch (e) {
+        // Modell hat geantwortet, aber unbrauchbar (kein JSON, abgeschnitten): kein Ausfall – Sicherung bleibt zu
+        if (!e?.unusable) throw e;
+        out = undefined;
+        this.unusable = (this.unusable ?? 0) + 1; this.lastUnusable = String(e.message).slice(0, 200);
+      }
+      if (out === undefined) { job.p.failed++; job.p.fallback++; this.totals.failed++; this.#ok(); job.resolve(null); return; }
       if (out == null) err = this.backend.stats?.lastError ?? 'keine Antwort';
       else {
         try { val = job.o.validate ? job.o.validate(out) : out; } catch { val = null; }
