@@ -13,6 +13,7 @@ import { logo } from './logos.js';
 import { paint, lineChart } from './charts.js';
 import { achMedal, burstFrom, celebrate } from './celebrate.js';
 import { dayLbl, dayHover } from './days.js';
+import { storyLines } from './sharetext.js';
 
 let modal = null;   // { el, close, data }
 
@@ -194,8 +195,10 @@ export function drawShareCard(r, canvas = document.createElement('canvas')) {
     c.textAlign = 'right'; c.fillStyle = col.gold; c.font = font(800, 120); c.fillText(`#${r.rank}`, W - pad, 220);
     c.fillStyle = col.muted; c.font = font(500, 32); c.fillText(`von ${r.of}`, W - pad, 262); c.textAlign = 'left';
   }
+  // Erzähltext (gekürzt) – dafür werden Diagramm und Titelliste etwas kleiner
+  const story = r.story?.text ? storyLines(r.story.text, (t) => { c.font = font(500, 30); return c.measureText(t).width; }, W - 2 * pad - 96, 4) : [];
   // Diagramm
-  const cx = pad, cy = 520, cw = W - 2 * pad, ch = 300;
+  const cx = pad, cy = 520, cw = W - 2 * pad, ch = story.length ? 230 : 300;
   roundRect(c, cx, cy, cw, ch, 28); c.fillStyle = col.panel2; c.globalAlpha = 0.75; c.fill(); c.globalAlpha = 1;
   const s = r.series ?? [];
   const e0 = s[0]?.e || r.startCash, i0 = s.find((x) => x.i)?.i;
@@ -215,9 +218,18 @@ export function drawShareCard(r, canvas = document.createElement('canvas')) {
   line(A, col.accent, 7);
   c.font = font(600, 26); c.fillStyle = col.accent; c.fillRect(cx + 40, cy + 38, 30, 6); c.fillText('Dein Depot', cx + 82, cy + 50);
   c.fillStyle = col.muted; c.fillRect(cx + 260, cy + 38, 30, 6); c.fillText(r.indexName, cx + 302, cy + 50);
-  // Titel
-  let y = 850;
-  for (const t of r.titles.slice(0, 3)) {
+  let y = cy + ch + 30;
+  if (story.length) {
+    const bh = 64 + story.length * 42;
+    roundRect(c, pad, y, W - 2 * pad, bh, 28); c.fillStyle = col.panel2; c.globalAlpha = 0.75; c.fill(); c.globalAlpha = 1;
+    c.fillStyle = col.gold; c.fillRect(pad + 32, y + 30, 6, bh - 60);
+    c.fillStyle = col.text; c.font = font(500, 30);
+    story.forEach((l, i) => c.fillText(l, pad + 62, y + 60 + i * 42));
+    if (r.story.by === 'ki') { c.textAlign = 'right'; c.fillStyle = col.muted; c.font = font(700, 18); c.fillText('KI', W - pad - 22, y + bh - 16); c.textAlign = 'left'; }
+    y += bh + 22;
+  }
+  // Titel (so viele, wie über den Kennzahlen Platz haben)
+  for (const t of r.titles.slice(0, story.length ? Math.max(0, Math.min(3, Math.floor((H - 170 - y) / 108))) : 3)) {
     roundRect(c, pad, y, W - 2 * pad, 96, 30); c.fillStyle = col.gold; c.globalAlpha = 0.13; c.fill(); c.globalAlpha = 1;
     c.fillStyle = col.gold; c.font = font(800, 34); c.fillText(t.title, pad + 32, y + 44);
     c.fillStyle = col.muted; c.font = font(500, 23); c.fillText(clip(c, t.text, W - 2 * pad - 64), pad + 32, y + 78);
