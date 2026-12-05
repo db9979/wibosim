@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.60.1', date: '2026-12-05', title: 'Datenschutzhinweis: Anschrift mehrzeilig', items: [
+    { type: 'fix', text: 'Datenschutzhinweis: Die Betreiber-Angabe wird jetzt wie im Admin beschrieben an jedem Komma in eine neue Zeile umgebrochen (Name, Straße, Ort untereinander).' },
+  ] },
   { version: '0.60.0', date: '2026-12-05', title: 'Unternehmensanleihen, Weizen und Krypto-Grenze', items: [
     { type: 'neu', text: 'Unternehmensanleihen: Sechs Firmen mit unterschiedlicher Bonität haben handelbare Anleihen mit Kupon und Fälligkeit. Die Rendite ergibt sich aus der Staatsanleihe plus Risikoaufschlag nach Rating; Herab- und Heraufstufungen bewegen den Kurs. Zinsen werden ausgezahlt, zur Fälligkeit gibt es 100 zurück – bei einem Zahlungsausfall nur die Rückzahlungsquote, aber vor den Aktionären.' },
     { type: 'neu', text: 'Weizen (WEIZ): neuer Rohstoff mit Saisonmuster, Ernteberichten, Wetter- und Weltmarktereignissen. Zwei neue Gesetzesvorlagen (Exportstopp, Getreidereserve); Weizen wirkt auf Inflation, einige Branchen und die Stimmung der Landbevölkerung.' },

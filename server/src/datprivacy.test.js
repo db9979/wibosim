@@ -177,7 +177,7 @@ test('Datenschutzhinweis: Platzhalter ohne Betreiber, Angaben und KI-Anbindung e
   assert.match(h, /180 Tage/);
   assert.match(h, /Konto löschen/);
   h = policyHtml({ game: { ...base, datOperator: 'Max <Muster>, Weg 1', datContact: 'dsgvo@example.org' }, news: { llmEnabled: true, llmUrl: 'https://api.example.com/v1', llmModel: 'm' }, smtp: { host: 'smtp.example.org' }, upkeep: {} });
-  assert.ok(h.includes('Max &lt;Muster&gt;, Weg 1'), 'Betreiber escaped');
+  assert.ok(h.includes('Max &lt;Muster&gt;<br>Weg 1'), 'Betreiber escaped, Komma als Zeilenumbruch');
   assert.ok(!h.includes('<Muster>'));
   assert.match(h, /api\.example\.com/);
   assert.match(h, /externer Dienst/);

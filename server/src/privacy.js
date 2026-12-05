@@ -14,6 +14,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { checkPw } from './auth.js';
 
+/** Betreiber-Angabe: Komma (wie im Admin beschrieben) oder Zeilenumbruch trennt die Zeilen */
+export function operatorLines(v) {
+  return String(v ?? '').split(/\s*[,\n]\s*/).map((x) => x.trim()).filter(Boolean).join('\n');
+}
+
 export const DELETED_NAME = '(gelöschtes Konto)';   // Klammern sind in Spielernamen nicht erlaubt: niemand kann so heißen
 const TEXT_KEYS = new Set(['text', 'title', 'msg', 'desc', 'headline', 'body', 'lead', 'note', 'summary', 'quote', 'story', 'line', 'teaser', 'label', 'kicker', 'detail', 'sub', 'reason', 'caption']);
 const SKIP_KEYS = new Set(['symbol', 'sector', 'id', 'tag', 'kind', 'type', 'status', 'pw', 'stocks', 'macro', 'derivs', 'indices', 'energy', 'candles']);
@@ -241,7 +246,7 @@ export function policyHtml({ game: g, news, smtp, upkeep, backupKeep = 7, versio
 <body class="dat-policy-page"><main class="dat-policy" id="main">
 <header class="dat-policy-head"><a class="btn ghost small" href="/">Zurück zum Spiel</a><h1>Datenschutzhinweis</h1>
 <p class="muted">WiBoSim ist ein privat betriebenes Börsen- und Wirtschaftsspiel mit Spielgeld. Hier steht ehrlich, welche Daten dabei anfallen, wozu und wie lange.</p></header>
-${sec('1. Verantwortlich', `<p>${ph(g.datOperator, 'Name und Anschrift des Betreibers')}</p>
+${sec('1. Verantwortlich', `<p>${ph(operatorLines(g.datOperator), 'Name und Anschrift des Betreibers')}</p>
   <p><b>Kontakt für Datenschutzfragen:</b> ${ph(g.datContact, 'E-Mail-Adresse')}</p>
   <p class="muted small">Der Server läuft privat auf einem Kleinrechner (Raspberry Pi) in Deutschland. Es gibt keine Werbung, kein Tracking durch Dritte und keine eingebundenen fremden Dienste (Schriften, Skripte, Statistikdienste).</p>`)}
 ${sec('2. Was gespeichert wird', `<ul class="dat-list">
