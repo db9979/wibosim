@@ -387,7 +387,7 @@ export function adminPlayers(g) {
   return [...g.players.values()].map((p) => ({
     id: p.id, name: p.name, email: p.email, isAdmin: p.isAdmin, banned: p.banned, joined: p.joined, lastSeen: p.lastSeen,
     equity: g.equity(p), trades: p.trades, elo: Math.round(p.elo), achievements: p.achievements.length, level: levelOf(p.xp ?? 0),
-    shortValue: g.margin(p).short, compliance: p.compliance, locked: !!p.locked, mutedUntil: p.mutedUntil ?? 0, online: g.isOnline(p.id),
+    shortValue: g.margin(p).short, compliance: p.compliance, locked: !!p.locked, firmEarly: !!p.firmEarly, mutedUntil: p.mutedUntil ?? 0, online: g.isOnline(p.id),
     rival: p.rival ? { char: p.rival.char, active: !!p.rival.active } : undefined,
   }));
 }

@@ -2,6 +2,10 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.77.0', date: '2026-12-05', title: 'Firmengründung vorzeitig freigeben', items: [
+    { type: 'neu', text: 'Admin → Spieler: „Firma vorzeitig freigeben“ erlaubt einzelnen Spielern die Firmengründung schon vor der Mindeststufe. Alle anderen Bedingungen (Kapital, Name, Plätze je Saison) gelten weiter; die Freigabe lässt sich zurücknehmen.' },
+    { type: 'besser', text: 'Die Gründerseite zeigt an, wenn die Spielleitung die Gründung vorzeitig freigegeben hat.' },
+  ] },
   { version: '0.76.0', date: '2026-12-05', title: 'Stabiler Lauf: Befunde aus dem Saison-Zeitraffer', items: [
     { type: 'fix', text: 'Kursaussetzer bei WiboCoin und ETFs beendet: Volatilitätsunterbrechungen enden jetzt zuverlässig mit einer Auktion, auch über den Tageswechsel; bei Unterbrechungen kurz hintereinander wird der Korridor schrittweise weiter.' },
     { type: 'besser', text: 'Viel weniger Schreiblast auf der SD-Karte (im Turbo etwa 66 → 5 MB je Minute): Kerzen in eigener Tabelle, der Spielstand wird gebündelt gespeichert. Die tägliche Sicherung läuft im Hintergrund und bremst den Takt nicht mehr.' },

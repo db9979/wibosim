@@ -46,6 +46,22 @@ test('Gründung: Stufe, Kapital, Namensfilter, Logo, Depotwert neutral', async (
   assert.equal(checkFirmText('Wiborische Werke'), 'Wiborische Werke');
 });
 
+test('Admin kann Gründung vor der Mindeststufe freigeben', async () => {
+  const g = new Game({ store: new Store(dir()) });
+  const low = await player(g, 'Fruehstarter', 0);
+  assert.match(g.firm.canFound(low).join(' '), /Stufe/);
+  g.adminAction({ name: 'admin' }, 'firmEarly', { id: low.id, value: true });
+  assert.equal(low.firmEarly, true);
+  assert.doesNotMatch(g.firm.canFound(low).join(' '), /Stufe/);
+  assert.equal(g.firm.view(low).early, true);
+  const v = g.firm.found(low, FOUND);
+  assert.equal(v.firm.status, 'startup');
+  const low2 = await player(g, 'Zurueckgenommen', 0);
+  g.adminAction({ name: 'admin' }, 'firmEarly', { id: low2.id, value: true });
+  g.adminAction({ name: 'admin' }, 'firmEarly', { id: low2.id, value: false });
+  assert.match(g.firm.canFound(low2).join(' '), /Stufe/);
+});
+
 test('Startup-Takt, Vorstand, Börsengang, Lock-up, Eigengeschäfte, Neustart', async () => {
   const d = dir();
   const g = new Game({ store: new Store(d) });

@@ -140,7 +140,7 @@ export class Firms {
     if (!this.on) why.push('Gründungen sind derzeit abgeschaltet');
     if (p?.rival) why.push('Rivalen gründen erst mit Schritt B');
     const lvl = levelOfXp(p?.xp ?? 0);
-    if (lvl < (cfg.firmMinLevel ?? 5)) why.push(`Gründen ab Stufe ${cfg.firmMinLevel ?? 5} (du bist auf Stufe ${lvl})`);
+    if (lvl < (cfg.firmMinLevel ?? 5) && !p?.firmEarly) why.push(`Gründen ab Stufe ${cfg.firmMinLevel ?? 5} (du bist auf Stufe ${lvl})`);
     if (p && this.firmOf(p.id)) why.push('Du bist bereits an einer Firma beteiligt – eine Firma je Spieler');
     if (this.#seasonUsed() >= (cfg.firmMaxPerSeason ?? 3)) why.push(`In dieser Saison wurden schon ${cfg.firmMaxPerSeason ?? 3} Firmen gegründet – nächste Saison wieder`);
     if (this.active().length >= (cfg.firmMaxActive ?? 12)) why.push(`Es gibt schon ${cfg.firmMaxActive ?? 12} aktive Spielerfirmen`);
@@ -954,7 +954,7 @@ export class Firms {
     };
     const out = {
       day: g.day, enabled: this.on, rules, catalog: M.leverCatalog(),
-      canFound: p ? this.canFound(p) : ['Bitte anmelden'], maxCapital: p ? Math.floor(this.#maxCapital(p)) : 0,
+      canFound: p ? this.canFound(p) : ['Bitte anmelden'], early: !!p?.firmEarly, maxCapital: p ? Math.floor(this.#maxCapital(p)) : 0,
       level: p ? levelOfXp(p.xp ?? 0) : 1,
       sectors: Object.entries(SECTORS).filter(([k]) => PROFILE[k]).map(([k, v]) => ({ id: k, name: v.name, freeMarks: this.freeMarks(k), neighbors: M.neighbors(k) })),
       hqs: HQS, legalForms: LEGAL_FORMS, invites,

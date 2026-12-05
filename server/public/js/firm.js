@@ -44,7 +44,7 @@ function foundHtml(v) {
   return `<div class="card"><h2 class="card-h">Firma gründen</h2><div class="body">
     <p>Gründe deine eigene Aktiengesellschaft in Wiborien: Steckbrief anlegen, Geschäftsmodell wählen, Quartal für Quartal wachsen und nach ${int(r.ipoMinQuarters)} Quartalen an die Börse gehen. Deine Einlage wird im Verhältnis 1 : ${int(r.scale)} durch Förderkredite und stille Beteiligungen der Wiborischen Gründerbank ergänzt – dein Beteiligungswert folgt der Firma im selben Verhältnis und zählt in die Rangliste.</p>
     <ul class="firm-rules small">
-      <li>ab Stufe ${int(r.minLevel)} (du: Stufe ${int(v.level)}), Einlage ${eur(r.minCapital, 0)} bis ${eur(Math.max(r.minCapital, v.maxCapital), 0)} aus dem Depot</li>
+      <li>${v.early ? `von der Spielleitung vorzeitig freigegeben (sonst ab Stufe ${int(r.minLevel)})` : `ab Stufe ${int(r.minLevel)} (du: Stufe ${int(v.level)})`}, Einlage ${eur(r.minCapital, 0)} bis ${eur(Math.max(r.minCapital, v.maxCapital), 0)} aus dem Depot</li>
       <li>eine Firma je Spieler; diese Saison ${int(r.seasonUsed)} von ${int(r.maxPerSeason)} Gründungen, ${int(r.active)} von ${int(r.maxActive)} Firmen aktiv</li>
       <li>nach dem Börsengang: Haltefrist ${int(r.lockDays)} Handelstage, danach Eigengeschäfte nur im Handelsfenster nach den Quartalszahlen</li>
     </ul>

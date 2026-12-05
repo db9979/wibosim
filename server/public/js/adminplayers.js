@@ -53,7 +53,7 @@ export function playersHtml() {
     <div class="body flush scroll-x"><table class="pl-table"><thead><tr><th>Spieler</th><th class="num">Depot</th><th class="num">Trades</th><th class="num">Level</th><th class="num">Elo</th><th>Aufsicht</th><th>Status</th><th>Aktionen</th></tr></thead><tbody>
     ${list.map((p) => {
       const muted = p.mutedUntil > Date.now();
-      const st = [p.online ? '<span class="online">● online</span>' : `<span class="muted">${p.lastSeen ? ago(p.lastSeen) : '–'}</span>`, p.isAdmin ? '<span class="badge-s earn">Admin</span>' : '', p.banned ? '<span class="badge-s short">gesperrt</span>' : '', p.locked ? '<span class="badge-s halt">Depot gesperrt</span>' : '', muted ? `<span class="badge-s halt">stumm bis ${when(p.mutedUntil)}</span>` : ''].filter(Boolean).join(' ');
+      const st = [p.online ? '<span class="online">● online</span>' : `<span class="muted">${p.lastSeen ? ago(p.lastSeen) : '–'}</span>`, p.isAdmin ? '<span class="badge-s earn">Admin</span>' : '', p.banned ? '<span class="badge-s short">gesperrt</span>' : '', p.locked ? '<span class="badge-s halt">Depot gesperrt</span>' : '', p.firmEarly ? '<span class="badge-s earn">Firma freigegeben</span>' : '', muted ? `<span class="badge-s halt">stumm bis ${when(p.mutedUntil)}</span>` : ''].filter(Boolean).join(' ');
       const c = p.compliance ?? {};
       const d = `data-id="${esc(p.id)}" data-name="${esc(p.name)}"`;
       return `<tr><td class="pl-name"><b>${esc(p.name)}</b>${p.rival ? ` <span class="ki-badge" title="Computergesteuerter Rivale">KI</span>${p.rival.active ? '' : ' <span class="muted small">pausiert</span>'}` : ''}<small class="block muted">${p.rival ? 'computergesteuert' : esc(p.email || 'keine E-Mail')} · seit ${dateY(p.joined)}</small></td>
@@ -63,6 +63,7 @@ export function playersHtml() {
           <button type="button" class="btn ghost small" data-p="cash" ${d}>Geld / Nachschuss</button>
           ${p.rival ? '' : `<button type="button" class="btn ghost small" data-p="${muted ? 'unmute' : 'mute'}" ${d}>${muted ? 'Stumm aufheben' : 'Stummschalten'}</button>`}
           ${c.cases ? `<button type="button" class="btn ghost small" data-p="clearCompliance" ${d}>Aufsicht zurücksetzen</button>` : ''}
+          ${p.rival ? '' : `<button type="button" class="btn ghost small" data-p="firmEarly" data-v="${p.firmEarly ? '0' : '1'}" ${d} title="Firmengründung unabhängig von der Mindeststufe">${p.firmEarly ? 'Firmen-Freigabe zurücknehmen' : 'Firma vorzeitig freigeben'}</button>`}
           ${p.rival ? '' : `<button type="button" class="btn ghost small" data-p="admin" data-v="${p.isAdmin ? '0' : '1'}" ${d}>${p.isAdmin ? 'Admin entziehen' : 'Zum Admin machen'}</button>`}
         </div><div class="row-actions pl-danger">
           <button type="button" class="btn ghost small" data-p="reset" ${d}>Depot zurücksetzen</button>
@@ -87,6 +88,10 @@ export async function playerAction(b) {
     await action('mute', { id, value: Number(v) || 60 }, `${name} ist stummgeschaltet.`);
   } else if (a === 'unmute') await action('unmute', { id }, `Stummschaltung für ${name} aufgehoben.`);
   else if (a === 'clearCompliance') { if (await ask({ title: 'Aufsichtsakte zurücksetzen?', text: `Verfahren, Verwarnungen und Bußgeldzähler von ${name} werden auf null gesetzt.` })) await action('clearCompliance', { id }, 'Aufsichtsakte zurückgesetzt.'); }
+  else if (a === 'firmEarly') {
+    const on = b.dataset.v === '1';
+    if (await ask({ title: on ? `${name}: Firmengründung freigeben?` : `${name}: Freigabe zurücknehmen?`, text: on ? 'Der Spieler darf eine eigene Firma gründen, auch wenn er die Mindeststufe noch nicht erreicht hat. Alle übrigen Bedingungen (Mindestkapital, Höchstzahl je Saison, eine Firma je Spieler) gelten weiter.' : 'Der Spieler kann erst wieder ab der eingestellten Mindeststufe gründen. Eine schon gegründete Firma bleibt bestehen.', ok: on ? 'Freigeben' : 'Zurücknehmen' })) await action('firmEarly', { id, value: on }, on ? `${name} darf jetzt eine Firma gründen.` : `Freigabe für ${name} zurückgenommen.`);
+  }
   else if (a === 'admin') {
     const on = b.dataset.v === '1';
     if (await ask({ title: on ? `${name} zum Admin machen?` : `${name} die Admin-Rechte entziehen?`, text: on ? 'Admins können alle Einstellungen ändern und Spieler verwalten.' : 'Der Spieler verliert den Zugriff auf diesen Bereich.', ok: on ? 'Admin machen' : 'Entziehen', danger: !on })) await action('admin', { id, value: on }, 'Rechte geändert.');

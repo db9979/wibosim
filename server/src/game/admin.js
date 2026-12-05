@@ -8,9 +8,9 @@ import { freshAccount } from './players.js';
 
 export function adminAction(g, actor, action, { id, value } = {}) {
   const p = id ? g.players.get(id) : null;
-  const needs = ['reset', 'ban', 'unban', 'admin', 'delete', 'cash', 'clearCompliance', 'mute', 'unmute'];
+  const needs = ['reset', 'ban', 'unban', 'admin', 'delete', 'cash', 'clearCompliance', 'mute', 'unmute', 'firmEarly'];
   if (needs.includes(action) && !p) throw new Error('Spieler nicht gefunden');
-  if (p?.rival && ['admin', 'mute', 'unmute'].includes(action)) throw new Error('Nicht möglich für computergesteuerte Rivalen');
+  if (p?.rival && ['admin', 'mute', 'unmute', 'firmEarly'].includes(action)) throw new Error('Nicht möglich für computergesteuerte Rivalen');
   if (p && p.id === actor.id && ['ban', 'delete', 'admin'].includes(action)) throw new Error('Diese Aktion ist am eigenen Konto nicht möglich');
   let detail = p ? { player: p.name } : {};
   switch (action) {
@@ -37,6 +37,8 @@ export function adminAction(g, actor, action, { id, value } = {}) {
       p.mutedUntil = Date.now() + min * 60_000; detail.minutes = min; break;
     }
     case 'unmute': p.mutedUntil = 0; break;
+    // Spielerfirma: Gründung schon vor der eingestellten Mindeststufe erlauben (alle übrigen Bedingungen gelten weiter)
+    case 'firmEarly': p.firmEarly = !!value; detail.value = !!value; break;
     case 'delete':
       if (p.rival) g.rivals.removed(p);
       g.ex.cancelAll(p.id); g.bat.cancelFor(p.id, 'Spieler gelöscht'); g.sessions.revokeAll(p.id);
