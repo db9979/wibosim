@@ -703,11 +703,14 @@ mit 300 Kerzen je Wert, dann 60 s Echtzeit mit einem Takt je Sekunde (wie im Bet
 Der Rest stammt vor allem aus den Depots und Orders je Takt und aus den Einträgen `derivs` und `causes`, wenn sie sich
 ändern.
 
+Gegenprobe am echten Server (`node src/index.js`, Turbo, 1-Minuten-Handelstage, frische Datenbank, 220 s nach 20 s
+Anlauf): 5,4 MB je Minute `write_bytes`.
+
 ## Tägliche Sicherung ohne Stillstand
 
 Die tägliche Sicherung (`VACUUM INTO`) lief früher synchron im Tagesabschluss. Das hielt den Takt bis zu 300 ms an,
-im Turbo nach jedem Handelstag. Jetzt läuft sie in einem eigenen Thread mit eigener Leseverbindung. Sie schreibt erst in
-`wibosim-<Datum>.db.tmp` und benennt die Datei danach um, eine halbe Datei wird also nie verwendet. Gibt es die
+im Turbo nach jedem Handelstag. Jetzt läuft sie in einem eigenen Thread mit eigener Leseverbindung. Sie schreibt erst in eine
+Zwischendatei `wibosim-<Datum>.db.<pid>-<n>.tmp` und benennt die Datei danach um, eine halbe Datei wird also nie verwendet. Gibt es die
 Sicherung von heute schon und ist sie jünger als eine Stunde, wird sie übersprungen. Im Echtzeitbetrieb ändert sich
 dadurch nichts, im Turbo entsteht höchstens eine Sicherung je Stunde. Fehler stehen im Server-Log
 (`[backup] Tägliche Sicherung fehlgeschlagen: …`) und in der Admin-Übersicht (`dailyBackup`). Während die Sicherung
