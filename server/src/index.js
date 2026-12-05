@@ -31,6 +31,7 @@ import { Prehistory } from './prehistory.js';
 import { tournamentActions } from './tournaments.js';
 import { evtActions } from './specialevents.js';
 import { expActions, expAdminRoutes, EXP_READ } from './experience.js';
+import { unlActions } from './unlocks.js';
 import { ApiKeys, MAX_KEYS, SCOPES } from './apikeys.js';
 import { McpServer } from './mcp.js';
 import { EnergyFeed } from './energydata.js';
@@ -270,6 +271,7 @@ READ_ONLY.add('tradeJournal');   // Trade-Auswertung (tradejournal.js)
 READ_ONLY.add('popAskLast');     // letztes Ergebnis von „Frag das Volk“ (popvoice.js)
 for (const a of EXP_READ) READ_ONLY.add(a);   // Saisonziele, eigene Leserbriefe (experience.js)
 READ_ONLY.add('myTrades');       // eigene Trades im Kurschart (tradeoverlay.js)
+READ_ONLY.add('unlView');        // Freischaltungen (unlocks.js)
 /** Während der Wartung (Neuaufsetzen der Börse) erlaubt: nur lesen, dazu An-/Abmelden und Prüfungen der Bot-Erkennung */
 const MAINT_OK = new Set(['clientEnv', 'humanCheck', 'read', 'todoHide', 'todoUnhide']);
 const maintBlocked = (name) => !!game.maintenance && !READ_ONLY.has(name) && !MAINT_OK.has(name);
@@ -285,6 +287,7 @@ function runAction(p, name, m, { via = 'ws' } = {}) {
   if (!fn) throw new Error(via === 'ws' ? 'Unbekannter Befehl' : 'Unbekannte Aktion');
   if (maintBlocked(name)) throw new Error(game.maintenance.text);
   if (p) guard.action(p, name, m, { rest: via === 'rest', agent: via === 'mcp' });
+  if (p) game.unl.check(p, name, m, { via });   // Stufen: gesperrte Funktion → Fehlermeldung mit Weg zur Freischaltung
   const r = fn(p, m) ?? {};
   if (p && !READ_ONLY.has(name)) game.todo.touch(p.id);
   return r;
@@ -403,6 +406,7 @@ const ACTIONS = {
   ...tournamentActions(game, need),
   ...evtActions(game),   // Sonderereignisse (specialevents.js)
   ...expActions(game, need),   // Rückkehr-Zusammenfassung, Leserbriefe, Saisonziele (experience.js)
+  ...unlActions(game, need),   // Freischaltungen (unlocks.js)
 };
 
 // ------------------------------------------------------------ HTTP

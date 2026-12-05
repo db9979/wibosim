@@ -11,6 +11,7 @@ import { pendingInvite, inviteHeadHtml, afterRegister, inviteFieldsetHtml } from
 import { agentKeysFieldsetHtml, bindAgentKeys } from './agentkeys.js';
 import { tabyFieldsetHtml, bindTaby } from './taby.js';
 import { privacyFieldsetHtml, bindPrivacy, policyLink } from './privacy.js';
+import { unlFieldsetHtml } from './unlockui.js';
 
 let onAuthed = async () => {};
 let onLoggedOut = () => {};
@@ -168,6 +169,7 @@ export function openSettings() {
       ${agentKeysFieldsetHtml()}
       ${tabyFieldsetHtml()}
       ${privacyFieldsetHtml()}
+      ${unlFieldsetHtml()}
       <details class="trail-box"><summary>Meine letzten Aktionen</summary>
         <p class="muted small">Was dieses Gerät in dieser Sitzung an den Server geschickt hat – mit Ergebnis. Hilft bei der Frage „Ist mein Befehl angekommen?“.</p>
         ${trailHtml()}

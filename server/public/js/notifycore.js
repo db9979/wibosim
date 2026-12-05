@@ -34,7 +34,7 @@ export const NOTIF_CATS = [
   { k: 'coach', label: 'Coach-Notiz', desc: 'Dein Coach hat zum Handelsschluss eine neue Tagesnotiz geschrieben.', ic: 'cap', art: 'cap',
     kinds: ['coach'], ch: ['toast', 'inbox', 'push'], def: { toast: false, inbox: false, push: false } },
   { k: 'achievement', label: 'Erfolge & Fortschritt', desc: 'Neue Erfolge, Level-Aufstiege, erledigte Aufgaben und Analysen.', ic: 'medal', art: 'medal',
-    kinds: ['achievement', 'level', 'quest', 'analysis'], ch: ['toast', 'inbox', 'push'], def: { toast: true, inbox: true, push: true } },
+    kinds: ['achievement', 'level', 'quest', 'analysis', 'unlock'], ch: ['toast', 'inbox', 'push'], def: { toast: true, inbox: true, push: true } },
   { k: 'social', label: 'Freunde & Einladungen', desc: 'Jemand folgt dir oder ist deiner Einladung gefolgt.', ic: 'users', art: 'users',
     kinds: ['social'], ch: ['toast', 'inbox', 'push'], def: { toast: false, inbox: true, push: true } },
 ];

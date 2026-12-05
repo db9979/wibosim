@@ -8,6 +8,7 @@ import { art, emptyArt } from './art.js';
 import { avatar } from './avatar.js';
 import { achMedal, burstFrom } from './celebrate.js';
 import { openSeasonReview } from './seasonreview.js';
+import { unlocksHtml } from './unlockui.js';
 
 let tab = 'quests';
 let lbTab = 'equity';
@@ -180,8 +181,8 @@ function achHtml() {
 }
 
 function render() {
-  const tabs = { quests: 'Aufgaben', league: 'Liga', leaderboard: 'Ranglisten', achievements: 'Erfolge' };
-  const body = tab === 'quests' ? questsHtml() : tab === 'league' ? leagueHtml() : tab === 'leaderboard' ? lbHtml() : achHtml();
+  const tabs = { quests: 'Aufgaben', league: 'Liga', leaderboard: 'Ranglisten', achievements: 'Erfolge', unlocks: 'Stufen' };
+  const body = tab === 'quests' ? questsHtml() : tab === 'league' ? leagueHtml() : tab === 'leaderboard' ? lbHtml() : tab === 'unlocks' ? unlocksHtml() : achHtml();
   const root = $('#v-fortschritt');
   const html = `<div class="page"><div class="card"><h2 class="sr">${esc(tabs[tab] ?? 'Fortschritt')}</h2>
     <div class="tabs"><div class="ui-tabgroup" role="tablist" aria-label="Fortschritt">${Object.entries(tabs).map(([k, v]) => `<button type="button" role="tab" data-act="progTab" data-tab="${k}" data-k="pt-${k}" aria-selected="${k === tab}">${esc(v)}</button>`).join('')}</div>

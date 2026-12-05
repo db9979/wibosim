@@ -25,6 +25,7 @@ import { art } from './art.js';
 import { newsTextHtml } from './press.js';
 import { tradeMarks, orderLevels, levelsKey, overlayText } from './chartmarks.js';
 import { psHtml, psUpdate, psApply, psInput } from './possizeui.js';
+import { unlTicket } from './unlockui.js';
 
 const ORDER_TYPES = {
   limit: { label: 'Limit', simple: true },
@@ -1402,6 +1403,7 @@ function updateTicket() {
   v('oLogin').hidden = loggedIn();
   renderMyOrders();
   psRefresh(type, t, p, pos);
+  unlTicket();   // Stufen: gesperrte Orderarten und Wertpapierarten markieren (unlockui.js)
 }
 
 /** Positionsgrößen-Rechner (possizeui.js) mit den Werten des Tickets füttern – nur wenn aufgeklappt */

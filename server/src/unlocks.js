@@ -1,0 +1,211 @@
+// Stufen: Funktionen schrittweise freischalten, damit neue Spieler nicht überfordert werden.
+//
+// Die Tabelle (Funktion → Bedingung, Erklärtext) steht in public/js/unlocks.js und gilt im Browser genauso.
+// Hier: Stand je Spieler (p.unl), Prüfung bei den Befehlen (runAction im Gateway ruft check() auf), Freischalten mit
+// Hinweis (Kategorie „Erfolge & Fortschritt“), Eintrag „Als Nächstes freischalten“ in „Mein Tag“, Opt-out im Profil.
+//
+// Regeln:
+// - Nur neue Konten starten gestuft (start() bei der Registrierung). Wer kein p.unl hat, ist Bestandsspieler: Er
+//   bekommt beim ersten Zugriff p.unl = {legacy: true, all: true} – ihm wird nie etwas weggenommen.
+// - Rivalen (Bots) sind nie gesperrt; KI-Agenten (MCP) nur, wenn der Admin „unlAgents“ einschaltet.
+// - Einmal Freigeschaltetes bleibt frei (p.unl.got), auch wenn Trades zum Saisonende auf 0 gehen.
+// - Gesperrt wird nur das Eröffnen: Verkaufen, Streichen, Austreten, Zurückgeben und Andienen bleiben immer möglich.
+// - Battle- und Fondsdepots folgen den Regeln des Battles bzw. Clans (die selbst freigeschaltet sein müssen).
+import { registerTodo } from './todo.js';
+import { levelOf, xpForLevel } from './progress.js';
+import { OFFER_AT } from './holdings.js';
+import {
+  UNL_FEATURES, UNL_BY_ID, UNL_ADV_TYPES, unlReq, unlMet, unlReqText, unlMissText, unlLockedText, unlKindFeature,
+} from '../public/js/unlocks.js';
+
+/** Befehle, die eine Funktion eröffnen (Austreten, Ablehnen, Verkaufen usw. sind nicht dabei) */
+const ACTION_FEATURE = {
+  challenge: 'battles', queue: 'battles', rematch: 'battles', tourJoin: 'battles',
+  clanCreate: 'clans', clanJoin: 'clans', fundOpen: 'clans', fundInvest: 'clans',
+  partyFound: 'politics', partyJoin: 'politics', propose: 'politics', cosign: 'politics', lobby: 'politics',
+  squeezeOut: 'takeover',
+};
+
+export class Unlocks {
+  constructor(g) { this.g = g; }
+  get cfg() { return this.g.cfg; }
+
+  /** neues Konto: gestuft starten */
+  start(p) {
+    if (!p || p.rival || p.unl) return;
+    p.unl = { at: Date.now(), day0: this.g.day ?? 0, got: {}, all: false, trades: 0, lastTrades: p.trades ?? 0 };
+    this.g.markDirty(p);
+  }
+
+  /** Stand des Spielers; Bestandsspieler ohne p.unl bekommen einmalig „alles frei“ */
+  #st(p) {
+    if (!p.unl && !p.rival) { p.unl = { legacy: true, all: true, at: Date.now() }; this.g.markDirty(p); }
+    return p.unl ?? null;
+  }
+
+  /** Gelten für diesen Spieler (und Weg) überhaupt Stufen? */
+  gated(p, via = 'ws') {
+    if (!p || p.rival || this.cfg.unlAllOpen) return false;
+    if (via === 'mcp' && !this.cfg.unlAgents) return false;
+    const st = this.#st(p);
+    return !!st && !st.all;
+  }
+
+  /** Kennzahlen für die Bedingungen (Trades über Saisons hinweg gezählt) */
+  stats(p) {
+    const st = p.unl ?? {};
+    const t = p.trades ?? 0;
+    if (st.got) {
+      if (t > (st.lastTrades ?? 0)) { st.trades = (st.trades ?? 0) + t - (st.lastTrades ?? 0); this.g.markDirty(p); }
+      if (t !== st.lastTrades) st.lastTrades = t;
+    }
+    return {
+      level: levelOf(p.xp ?? 0), xp: p.xp ?? 0, trades: Math.max(st.trades ?? 0, t),
+      days: Math.max(0, (this.g.day ?? 0) - (st.day0 ?? this.g.day ?? 0)), onbDone: p.onb?.done ?? {},
+    };
+  }
+
+  /** Neu erfüllte Bedingungen freischalten (mit Hinweis); liefert die neu freigeschalteten IDs */
+  refresh(p) {
+    if (!this.gated(p)) return [];
+    const st = p.unl, s = this.stats(p), fresh = [];
+    for (const f of UNL_FEATURES) {
+      if (st.got[f.id]) continue;
+      if (unlMet(unlReq(f, this.cfg), s).ok) { st.got[f.id] = Date.now(); fresh.push(f.id); }
+    }
+    if (fresh.length) this.#announce(p, fresh);
+    return fresh;
+  }
+
+  #announce(p, ids) {
+    const g = this.g;
+    g.markDirty(p);
+    g.todo?.touch(p.id);
+    const names = ids.map((id) => UNL_BY_ID[id].short ?? UNL_BY_ID[id].title);
+    g.sendTo(p.id, { type: 'unlock', ids, unl: this.view(p) });
+    g.notify(p.id, { kind: 'unlock', title: `Neu freigeschaltet: ${names.join(', ')}`.slice(0, 120),
+      text: ids.length === 1 ? UNL_BY_ID[ids[0]].text : 'Mehrere neue Funktionen sind frei – unter „Aufgaben & Ligen → Freischaltungen“ steht, was sie können.',
+      action: { view: 'fortschritt' } });
+  }
+
+  /** Ist die Funktion für p gesperrt? null = frei, sonst {f, req, miss} */
+  lockOf(p, id, via = 'ws') {
+    const f = UNL_BY_ID[id];
+    if (!f || !this.gated(p, via) || p.unl.got[id]) return null;
+    const req = unlReq(f, this.cfg);
+    const r = unlMet(req, this.stats(p));
+    if (r.ok) { this.refresh(p); return null; }
+    return { f, req, miss: r.miss };
+  }
+
+  #deny(lk, label) {
+    const e = new Error(unlLockedText(label ? { ...lk.f, short: label } : lk.f, lk.req, lk.miss));
+    e.unl = lk.f.id;
+    return e;
+  }
+
+  /** Gateway: vor jedem Befehl. Wirft eine deutsche Fehlermeldung, wenn der Befehl eine gesperrte Funktion braucht. */
+  check(p, name, m = {}, { via = 'ws' } = {}) {
+    if (this.gated(p, via)) {
+      this.refresh(p);
+      for (const [id, label] of this.#needs(p, name, m)) {
+        const lk = this.lockOf(p, id, via);
+        if (lk) throw this.#deny(lk, label);
+      }
+    }
+    // Herausforderung an jemanden, der noch keine Battles spielen darf: gleich hier erklären
+    if (name === 'challenge' && m.opponent) {
+      const o = this.g.byName?.(String(m.opponent));
+      const lk = o && o.id !== p.id ? this.lockOf(o, 'battles') : null;
+      if (lk) throw new Error(`${o.name} kann Battles erst ${unlReqText(lk.req)} spielen – fordere jemand anderen heraus oder starte ein Schnell-Battle.`);
+    }
+  }
+
+  /** benötigte Funktionen eines Befehls: [[id, eigene Bezeichnung?], …] */
+  #needs(p, name, m) {
+    if (ACTION_FEATURE[name]) return [[ACTION_FEATURE[name]]];
+    if (name === 'respond') return m.accept ? [['battles']] : [];
+    if (name === 'derivOrder') return m.side === 'sell' ? [] : [['derivs']];
+    if (name === 'order') return this.#orderNeeds(p, m);
+    return [];
+  }
+
+  #orderNeeds(p, m) {
+    const g = this.g, out = [];
+    const s = g.stocks.get(String(m.symbol ?? ''));
+    if (!s) return out;
+    let acc;
+    try { acc = g.resolveAccount(p, m.account); } catch { return out; }
+    if (acc !== p) return out;   // Battle- und Fondsdepot: Regeln des Battles bzw. Clans
+    const type = m.orderType ?? m.type;
+    if (UNL_ADV_TYPES.has(type) || m.bracket || m.oco) out.push(['advorders']);
+    const qty = Math.floor(Number(m.qty));
+    if (!(qty >= 1)) return out;
+    const pos = acc.positions?.[s.symbol]?.qty ?? 0;
+    if (m.side === 'sell') {
+      if (qty > Math.max(0, pos)) out.push(['short', 'Leerverkauf (Verkauf ohne Bestand)']);
+      return out;
+    }
+    if (m.side !== 'buy' || pos < 0) return out;   // Eindecken ist immer erlaubt
+    const kf = unlKindFeature(s.kind);
+    if (kf) out.push([kf]);
+    // Kredit für Käufe gibt es nicht (Kaufkraft = Guthaben); Margin betrifft nur Leerverkäufe (oben)
+    try {
+      if (s.kind === 'stock' && s.shares > 0 && g.holdings) {
+        const have = g.holdings.stake(p.id, s.symbol)?.qty ?? 0;
+        if (have + qty >= (s.shares * OFFER_AT) / 100) out.push(['takeover', `Übernahme (ab ${OFFER_AT} % Pflichtangebot)`]);
+      }
+    } catch { /* Schätzung fehlgeschlagen: die Börse prüft selbst */ }
+    return out;
+  }
+
+  /** „Alle Funktionen sofort freischalten“ (Profil) – mit Bestätigung, nicht umkehrbar */
+  optOut(p, confirm) {
+    if (confirm !== true) throw new Error('Bitte bestätigen: Alle Funktionen sofort freischalten');
+    const st = this.#st(p);
+    if (!st) throw new Error('Nicht möglich');
+    if (!st.all) { st.all = true; st.allAt = Date.now(); this.g.markDirty(p); this.g.todo?.touch(p.id); }
+    return this.view(p);
+  }
+
+  /** Stand für den Client (steht im Profil als „unl“) */
+  view(p) {
+    if (!p) return null;
+    const gated = this.gated(p);
+    const st = p.unl ?? {};
+    const s = this.stats(p);
+    const features = UNL_FEATURES.map((f) => {
+      const req = unlReq(f, this.cfg);
+      const at = st.got?.[f.id] ?? null;
+      const r = unlMet(req, s);
+      return { id: f.id, req, open: !gated || !!at || r.ok, at, miss: !gated || at || r.ok ? {} : r.miss };
+    });
+    const next = features.find((x) => !x.open) ?? null;
+    return {
+      on: gated, all: !!st.all, legacy: !!st.legacy, optOut: !!st.all && !st.legacy, allOpen: !!this.cfg.unlAllOpen,
+      level: s.level, xp: s.xp, levelXp: xpForLevel(s.level), nextXp: xpForLevel(s.level + 1), trades: s.trades, days: s.days,
+      features, next: next?.id ?? null,
+    };
+  }
+}
+
+/** Aktionen für das Gateway (WebSocket & REST) */
+export function unlActions(g, need) {
+  return {
+    unlView: (p) => ({ unl: g.unl.view(need(p)) }),
+    unlOptOut: (p, m) => ({ unl: g.unl.optOut(need(p), m.confirm === true) }),
+  };
+}
+
+// „Mein Tag“ → „Erste Schritte“: was als Nächstes frei wird und was dafür fehlt
+registerTodo('unlock', (g, p) => {
+  if (!g.unl?.gated(p)) return [];
+  g.unl.refresh(p);
+  const v = g.unl.view(p);
+  const nx = v.features.find((x) => !x.open);
+  if (!nx) return [];
+  const f = UNL_BY_ID[nx.id];
+  const left = unlMissText(nx.miss);
+  return [{ id: `unlock-${nx.id}`, group: 'start', icon: 'lock', title: `Als Nächstes freischalten: ${f.short ?? f.title}`,
+    detail: `${unlReqText(nx.req)}${left ? ` – ${left}` : ''}. ${f.text}`, target: { view: 'fortschritt', tab: 'unlocks' }, btn: 'Alle Stufen' }];
+});

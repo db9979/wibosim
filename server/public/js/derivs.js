@@ -5,6 +5,7 @@ import { request, on } from './net.js';
 import { toast, ask, openModal, gl, browserNotify } from './ui.js';
 import { esc, num, int, eur, chg, chgEur, patch, store } from './util.js';
 import { dayLbl } from './days.js';
+import { unlNoteHtml } from './unlockui.js';
 
 const KIND = { call: 'Call', put: 'Put', long: 'Turbo Long', short: 'Turbo Short' };
 const KIND_LONG = { call: 'Optionsschein (Call)', put: 'Optionsschein (Put)', long: 'Turbo-Zertifikat Long (Knock-out)', short: 'Turbo-Zertifikat Short (Knock-out)' };
@@ -60,7 +61,7 @@ export function renderDerivTab(el, { fetch = true } = {}) {
   tabEl = el;
   const t = S.tickerMap.get(S.symbol);
   if (fetch && (!data || data.u !== curU() || Date.now() - lastLoad > 3000)) load();
-  const explain = `<p class="small muted d-explain">Optionsscheine und Turbo-Zertifikate der <b>Wiborischen Handelsbank</b>. Du handelst direkt mit dem Emittenten zu Geld- und Briefkurs – sofort, ohne Orderbuch. Ein ${gl('Call')} gewinnt bei steigendem, ein ${gl('Put')} bei fallendem Kurs; ein ${gl('Turbo')} folgt dem Basiswert mit Hebel, verfällt aber sofort wertlos, wenn der Basiswert die ${gl('Knock-out')}-Schwelle berührt. Die Kurse der Scheine bewegen sich mit dem Basiswert – warum er sich bewegt, steht im ersten Reiter.</p>`;
+  const explain = `${unlNoteHtml('derivs')}<p class="small muted d-explain">Optionsscheine und Turbo-Zertifikate der <b>Wiborischen Handelsbank</b>. Du handelst direkt mit dem Emittenten zu Geld- und Briefkurs – sofort, ohne Orderbuch. Ein ${gl('Call')} gewinnt bei steigendem, ein ${gl('Put')} bei fallendem Kurs; ein ${gl('Turbo')} folgt dem Basiswert mit Hebel, verfällt aber sofort wertlos, wenn der Basiswert die ${gl('Knock-out')}-Schwelle berührt. Die Kurse der Scheine bewegen sich mit dem Basiswert – warum er sich bewegt, steht im ersten Reiter.</p>`;
   if (S.simple && !reveal) {
     patch(el, `<div class="d-warn banner-in down-b" role="note"><b>Hebelprodukte – nur für Fortgeschrittene.</b> ${esc(RISK_TEXT)} Im Einsteiger-Modus sind sie ausgeblendet.
       <div class="btn-row"><button type="button" class="btn small ghost" data-act="dReveal">Risiko verstanden – anzeigen</button><button type="button" class="btn small ghost" data-book="hebel">Handbuch: Hebelprodukte</button></div></div>${explain}`);

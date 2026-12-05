@@ -143,7 +143,7 @@ registerTodo('battles', (g, p, ctx) => [...(g.bat?.invites?.values() ?? [])]
   .map((i) => ({ id: `binv-${i.id}`, group: 'today', icon: 'swords', title: `Battle-Einladung von ${i.fromName}`,
     detail: `${i.modeName}, ${i.durationMin} Minuten – annehmen oder ablehnen.`, deadline: i.expiresAt, target: { view: 'battles', anchor: 'btLists' } })));
 
-registerTodo('tournaments', (g, p, ctx) => (g.tour?.list ?? [])
+registerTodo('tournaments', (g, p, ctx) => (g.unl?.lockOf(p, 'battles') ? [] : g.tour?.list ?? [])   // Stufen: erst mit Battles
   .filter((t) => t.status === 'signup' && ctx.wall < t.signupEndsAt && t.signupEndsAt - ctx.wall < 2 * ctx.dayLen
     && t.players.length < t.size && !t.players.some((x) => x.id === p.id))
   .map((t) => ({ id: `tour-${t.id}`, group: 'today', icon: 'trophy', title: `Turnier-Anmeldung: ${t.name}`,
@@ -275,7 +275,7 @@ registerTodo('start', (g, p) => {
       detail: `In die Wertung kommt, wer mindestens ${min} Trades hat.`, target: { view: 'handeln' }, btn: 'Weiter handeln' });
   }
   const b = g.bat;
-  if (b && trades > 0 && !b.active(p.id) && !b.list.some((x) => x.a === p.id || x.b === p.id)) {
+  if (b && trades > 0 && !g.unl?.lockOf(p, 'battles') && !b.active(p.id) && !b.list.some((x) => x.a === p.id || x.b === p.id)) {
     out.push({ id: 'battle', group: 'start', icon: 'swords', title: 'Lust auf ein Duell?',
       detail: 'Ein Schnell-Battle gegen den Index-Bot dauert nur ein paar Minuten.', target: { view: 'battles' }, btn: 'Zu den Battles' });
   }

@@ -8,7 +8,7 @@ export { kindCat, anyChannel };
 
 /** Live-Nachrichten an einzelne Spieler, die einen sichtbaren Hinweis auslösen → Kategorie */
 export const SEND_CAT = {
-  achievement: 'achievement', levelUp: 'achievement', quest: 'achievement',
+  achievement: 'achievement', levelUp: 'achievement', quest: 'achievement', unlock: 'achievement',
   battleInvite: 'battle', battleDeclined: 'battle', battle: 'battle', battleEnd: 'battle',
   fund: 'clan', alert: 'alert',
 };

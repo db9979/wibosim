@@ -97,6 +97,8 @@ test('WebSocket: fremde Herkunft (Origin) wird abgewiesen', async () => {
 
 test('WebSocket: Anmeldung, Order und Antwort', async () => {
   const r = await json('/api/register', { method: 'POST', body: JSON.stringify({ name: 'Trader', password: 'geheim123' }) });
+  // erfahrener Spieler: alle Funktionen sofort frei (Stufen, unlocks.js) – die Tests unten nutzen Trailing-Stops
+  await json('/api/action/unlOptOut', { method: 'POST', body: '{"confirm":true}', headers: { authorization: `Bearer ${r.body.token}` } });
   const { ws, msgs } = await connect();
   ws.send(JSON.stringify({ type: 'auth', token: r.body.token, reqId: 1 }));
   const auth = await waitFor(msgs, (m) => m.reqId === 1);

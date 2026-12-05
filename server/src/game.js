@@ -24,6 +24,7 @@ import { SeasonReview } from './seasonreview.js';
 import { Stage } from './stage.js';
 import { Coach } from './coach.js';
 import { Onboarding } from './onboarding.js';
+import { Unlocks } from './unlocks.js';
 import { TradeJournal } from './tradejournal.js';
 import { styleFor } from './kistyle.js';
 import { Predict } from './predict.js';
@@ -202,6 +203,7 @@ export class Game {
     this.stage = new Stage(this);   // Erzähltexte: Rückblick, Politik-Texte, Rivalen-Interviews (stage.js)
     this.coach = new Coach(this);                           // Börsencoach und Hilfe-Chat (coach.js)
     this.onb = new Onboarding(this);                        // geführter Einstieg für neue Spieler (onboarding.js)
+    this.unl = new Unlocks(this);                           // Funktionen schrittweise freischalten (unlocks.js)
     this.tradeJournal = new TradeJournal(this);             // Auswertung der eigenen Trades (tradejournal.js)
     this.predict = new Predict(this, meta.predict);
     this.after = new AfterHours(this, meta.after);
@@ -417,6 +419,7 @@ export class Game {
     this.players.set(p.id, p);
     this.#migratePlayer(p);
     this.onb.start(p);
+    this.unl.start(p);   // neue Konten starten gestuft (unlocks.js)
     this.noteIp(p, ip);
     this.markDirty(p);
     this.log('player', `${name} ist dem Markt beigetreten`);
@@ -543,6 +546,7 @@ export class Game {
       unread: this.social.unread(p), recap: p.recap ?? null, mutedUntil: p.mutedUntil ?? 0,
       adminSetupOpen: !!this.setupCode,
       party: p.party ?? null, office: this.gov.officeOf(p.id),
+      unl: this.unl?.view(p) ?? null,   // Freischaltungen (unlocks.js)
     };
   }
 

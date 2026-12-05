@@ -41,6 +41,7 @@ import { initSplash, showSplash, splashAfterLogout } from './js/splash.js';
 import { initUserMenu, toggleUserMenu, closeUserMenu } from './js/usermenu.js';
 import { initTaby } from './js/taby.js';
 import { initUsage, mountPrivacyLink } from './js/privacy.js';
+import { initUnlocks } from './js/unlockui.js';
 
 const PHASE_SHORT = { closed: 'Börse geschlossen', preopen: 'Vorbörse', opening: 'Eröffnungsauktion', continuous: 'Fortlaufender Handel', closing: 'Schlussauktion' };
 const VIEWS = ['heute', 'markt', 'handeln', 'depot', 'termine', 'parlament', 'battles', 'clans', 'fortschritt', 'community', 'post', 'news', 'hilfe', 'mehr'];
@@ -527,6 +528,7 @@ async function main() {
   initHelp(go);
   initInvite();
   initTaby();
+  initUnlocks(go);   // Stufen: Funktionen schrittweise freischalten (unlockui.js)
   sub('tutorial', () => runTour());
   sub('profile', () => { renderUser(); if (S.view === 'mehr') renderMore(); });
   sub('inbox dms', () => { if (S.view === 'mehr') renderMore(); });

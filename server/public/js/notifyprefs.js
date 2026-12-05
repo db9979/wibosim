@@ -12,7 +12,7 @@ import { openSettings } from './account.js';
 import { NOTIF_CATS, NOTIF_CHANNELS, INTERVIEW_SCOPES, RELATED_HINT, normPrefs, defaultPrefs, route, inQuiet } from './notifycore.js';
 
 /** Arten mit eigenem Live-Hinweis (Feierkarte, Battle-Toast): die Posteingangs-Meldung zeigt dann keinen zweiten Toast */
-const LIVE = new Set(['achievement', 'level', 'quest', 'battle']);
+const LIVE = new Set(['achievement', 'level', 'quest', 'battle', 'unlock']);
 /** ohne `ch` (älterer Server): wie bisher nur Kursalarm und Zuteilung als Toast */
 const LEGACY_TOAST = new Set(['alert', 'ipo']);
 const CH_IC = { toast: 'bell', inbox: 'inbox', push: 'phone', taby: 'bolt' };

@@ -8,6 +8,7 @@ import { FEED_CATALOG, FEED_CATEGORIES, RECOMMENDED_FEEDS, CUSTOM_WEIGHT } from 
 import { BATTLE_MODES } from './battles.js';
 import { BOT_ACTIONS } from './botguard.js';
 import { styleSchema } from './kistyle.js';
+import { unlSchema } from './unlschema.js';
 
 export const DATA_DIR = process.env.DATA_DIR ?? path.resolve('data');
 const FILE = path.join(DATA_DIR, 'settings.json');
@@ -301,6 +302,8 @@ const GAME_SCHEMA = {
   datSurveyQ2Opts:    [['Zu kompliziert', 'Zu wenig los', 'Zu viele Hinweise', 'Bedienung auf dem Handy', 'Ladezeiten oder Fehler', 'Andere Spieler', 'Nichts'], { group: 'Umfrage am Saisonende', label: 'Antworten zu Frage 2', maxItems: 12 }],
   datSurveyQ3:        ['Wie gefällt dir WiBoSim insgesamt?', { group: 'Umfrage am Saisonende', label: 'Frage 3 (Note 1–5 Sterne; leer = weglassen)', maxLen: 160 }],
   datSurveyKeepDays:  [730, { group: 'Umfrage am Saisonende', label: 'Antworten aufbewahren (0 = unbegrenzt)', unit: 'Tage', min: 0, max: 3650 }],
+  // Team Stufen: Funktionen schrittweise freischalten (unlocks.js, Präfix unl…)
+  ...unlSchema(),
 };
 
 const NEWS_SCHEMA = {
