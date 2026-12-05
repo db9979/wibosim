@@ -2,6 +2,10 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.71.0', date: '2026-12-05', title: 'Nur noch mit Konto', items: [
+    { type: 'besser', text: 'Zuschauen ohne Konto gibt es nicht mehr: Wer nicht angemeldet ist, sieht die Startseite mit Registrieren und Anmelden – sie lässt sich nicht mehr wegklicken.' },
+    { type: 'besser', text: 'Einladungslinks von Freunden öffnen direkt das Registrierformular mit eingetragenem Code; auf dem Handy steht es ganz oben.' },
+  ] },
   { version: '0.70.0', date: '2026-12-05', title: 'Sicherheitsprüfung umgesetzt', items: [
     { type: 'besser', text: 'Anmeldung: Fehlversuche bremsen jetzt je Name und Anschluss (wachsende Wartezeit statt langer Sperre für alle). Ein Angreifer kann dein Konto nicht mehr für dich aussperren.' },
     { type: 'besser', text: 'Beim Passwortwechsel werden auf Wunsch (voreingestellt) auch die MCP-Schlüssel widerrufen.' },

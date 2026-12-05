@@ -44,7 +44,6 @@ export function openAuth(mode = 'login', msg = '', opt = {}) {
       <p class="err-line" id="authErr" role="alert"></p>
       <button type="submit" class="btn wide" id="authBtn">Anmelden</button>
     </form>
-    <p class="muted small">Du kannst auch ohne Anmeldung zuschauen – Handel, Abstimmungen und Battles brauchen ein Konto.</p>
     <p class="muted small dat-auth-note">Was beim Mitspielen gespeichert wird: ${policyLink()}.</p>`, { label: 'Anmelden' });
   let m = mode;
   const setMode = (x) => {

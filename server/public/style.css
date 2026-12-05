@@ -1837,8 +1837,6 @@ html.splash-open, html.splash-open body { overflow: hidden; }
 .spl-bonus[hidden] { display: none; }
 .spl-bonus svg { color: var(--s-up); flex: none; }
 .spl-bonus b { color: var(--s-up); }
-.spl-watch { display: block; width: 100%; min-height: 0; margin-top: 14px; padding: 10px; border: 1px dashed rgba(120, 150, 210, .35); border-radius: 12px; background: none; color: var(--s-muted); font: inherit; font-size: 13.5px; cursor: pointer; }
-.spl-watch:hover { color: var(--s-text); border-color: var(--s-acc); }
 
 .spl-tape { position: sticky; bottom: 0; flex: none; height: 38px; display: flex; align-items: center; border-top: 1px solid var(--s-line); background: rgba(10, 15, 26, .9); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); overflow: hidden; font-size: 13px; padding-bottom: var(--safe-b); box-sizing: content-box; }
 .spl-lbl { flex: none; position: relative; z-index: 2; height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 22px 0 16px; background: #d93636; color: #fff; font-weight: 800; letter-spacing: .08em; font-size: 11.5px; text-transform: uppercase; clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%); }
@@ -1853,6 +1851,7 @@ html.splash-open, html.splash-open body { overflow: hidden; }
 
 @media (max-width: 860px) {
   .spl-main { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'hero' 'card' 'more'; row-gap: 22px; padding-top: 0; }
+  .spl-inv .spl-main { grid-template-areas: 'card' 'hero' 'more'; }   /* Einladungslink: Registrierung zuerst */
   .spl-top { padding: calc(12px + var(--safe-t)) 16px 12px; }
   .spl-brand { font-size: 20px; } .spl-signet { width: 34px; height: 34px; }
   .spl-t { display: none; }

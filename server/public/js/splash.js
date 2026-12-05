@@ -1,5 +1,6 @@
 // Startseite für Besucher ohne Anmeldung: bewegter Börsen-Hintergrund, Live-Indizes, Laufband und Anmeldekarte.
-// Erscheint beim Öffnen ohne Konto und nach dem Abmelden; „Erst mal nur zuschauen“ blendet sie für diese Sitzung aus.
+// Erscheint beim Öffnen ohne Konto und nach dem Abmelden. Zuschauen ohne Konto gibt es nicht: die Seite bleibt, bis man
+// angemeldet ist. Ein Einladungslink öffnet direkt die Registrierung (auf dem Handy steht die Karte dann ganz oben).
 import { art } from './art.js';
 import { S, sub } from './state.js';
 import { api, setToken, getToken } from './net.js';
@@ -7,7 +8,6 @@ import { esc, num, int, chg, patch } from './util.js';
 import { icon } from './icons.js';
 import { pendingInvite, inviteHeadHtml, afterRegister } from './invite.js';
 
-const WATCH = 'wibo.watch';           // sessionStorage: Besucher will erst nur zuschauen
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 let el = null;
 let onAuthed = async () => {};
@@ -178,8 +178,7 @@ function cardHtml(invite) {
       <p class="spl-err" id="splErr" role="alert"></p>
       <button type="submit" class="spl-go" id="splGo"><span>Mit ${esc(cash)} starten</span>${icon('go', { size: 18 })}</button>
     </form>
-    <div class="spl-bonus" id="splBonus">${icon('check', { size: 18 })}<span><b>${esc(cash)}</b> Startkapital · Einführungstour · nur Spielgeld</span></div>
-    <button type="button" class="spl-watch" data-sa="watch">Erst mal nur zuschauen</button>`;
+    <div class="spl-bonus" id="splBonus">${icon('check', { size: 18 })}<span><b>${esc(cash)}</b> Startkapital · Einführungstour · nur Spielgeld</span></div>`;
 }
 
 function setMode(m) {
@@ -222,13 +221,12 @@ async function submit(e) {
   } catch (ex) { err.textContent = ex.message; btn.disabled = false; }
 }
 
-/** Startseite zeigen. opt.invite: Ergebnis eines Einladungslinks (Willkommenskarte), opt.force: auch wenn „zuschauen“ gewählt war */
+/** Startseite zeigen. opt.invite: Ergebnis eines Einladungslinks (Willkommenskarte, Registrierung vorne), opt.mode: Start-Reiter */
 export function showSplash(opt = {}) {
   if (getToken()) return;
-  if (!opt.force && !opt.invite && sessionStorage.getItem(WATCH) === '1') return;
-  if (el) { if (opt.invite) el.querySelector('.spl-card').innerHTML = cardHtml(opt.invite); return; }
+  if (el) { if (opt.invite) { el.classList.add('spl-inv'); el.querySelector('.spl-card').innerHTML = cardHtml(opt.invite); setMode('register'); } return; }
   el = document.createElement('div');
-  el.className = 'spl';
+  el.className = opt.invite ? 'spl spl-inv' : 'spl';
   el.id = 'splash';
   el.setAttribute('role', 'dialog');
   el.setAttribute('aria-modal', 'true');
@@ -256,13 +254,12 @@ export function showSplash(opt = {}) {
   document.documentElement.classList.add('splash-open');
   el.addEventListener('click', (e) => {
     const b = e.target.closest('[data-sm]');
-    if (b) { setMode(b.dataset.sm); return; }
-    if (e.target.closest('[data-sa="watch"]')) { sessionStorage.setItem(WATCH, '1'); hideSplash(); }
+    if (b) setMode(b.dataset.sm);
   });
   el.addEventListener('submit', (e) => { if (e.target.id === 'splForm') submit(e); });
-  // Dialog: Tab bleibt im Begrüßungsfenster, Escape heißt „erst mal zuschauen“
+  // Dialog: Tab bleibt im Begrüßungsfenster; ohne Konto lässt es sich nicht schließen (auch nicht mit Escape)
   el.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !document.querySelector('.modal-bg')) { e.preventDefault(); sessionStorage.setItem(WATCH, '1'); hideSplash(); return; }
+    if (e.key === 'Escape' && !document.querySelector('.modal-bg')) { e.preventDefault(); return; }
     if (e.key !== 'Tab') return;
     const f = [...el.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])')].filter((x) => x.offsetParent !== null);
     if (!f.length) return;
@@ -271,13 +268,14 @@ export function showSplash(opt = {}) {
     else if (e.shiftKey && i === 0) { e.preventDefault(); f[f.length - 1].focus(); }
     else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
   });
-  setMode(opt.mode ?? 'register');
+  setMode(opt.invite ? 'register' : opt.mode ?? 'register');
   startChart(el.querySelector('.spl-chart'));
   update();
   preloadSpark();
   loadHealth();
   timers = [setInterval(() => { if (el) patch(el.querySelector('#splLive'), liveHtml()); }, 1000), setInterval(loadHealth, 30_000)];
   if (!matchMedia('(pointer: coarse)').matches) setTimeout(() => el?.querySelector('#splName')?.focus({ preventScroll: true }), 50);
+  else if (opt.invite) setTimeout(() => el?.querySelector('.spl-card')?.scrollIntoView({ block: 'start' }), 50);
 }
 
 export function hideSplash() {
@@ -292,8 +290,8 @@ export function hideSplash() {
   setTimeout(() => old.remove(), reduce.matches ? 0 : 350);
 }
 
-/** Nach dem Abmelden wieder zeigen (auch wenn zuvor „zuschauen“ gewählt war) */
-export function splashAfterLogout() { sessionStorage.removeItem(WATCH); showSplash({ mode: 'login' }); }
+/** Nach dem Abmelden wieder zeigen (Reiter „Anmelden“) */
+export function splashAfterLogout() { showSplash({ mode: 'login' }); }
 
 sub('market', () => update());
 sub('news', () => update());

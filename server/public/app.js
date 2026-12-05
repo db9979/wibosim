@@ -412,7 +412,7 @@ async function main() {
   window.addEventListener('resize', measureTop, { passive: true });
   const startView = decodeURIComponent(location.hash.slice(1));
   go(VIEWS.includes(startView) ? startView : 'markt', { replace: true });
-  portraitStart(`#${startView}`);   // Adresse #firma/SYM öffnet das Firmenporträt (portrait.js)
+  if (getToken()) portraitStart(`#${startView}`);   // Adresse #firma/SYM öffnet das Firmenporträt (portrait.js); ohne Konto erst die Startseite
   window.addEventListener('popstate', (e) => {
     const v = e.state?.view;
     if (!v || !VIEWS.includes(v)) return;
@@ -430,8 +430,8 @@ async function main() {
   matchMedia('(max-width: 760px)').addEventListener('change', () => go(S.view === 'mehr' ? 'markt' : S.view, { keepScroll: true }));
   // Ohne Anmeldung: Startseite (Einladungslink: mit Willkommenskarte und eingetragenem Code)
   if (await inviteLanding((invite) => showSplash({ invite }))) store.set('visited', true);
-  // geteilter Link /firma/SYM: erst das Porträt, die Startseite nach dessen Schließen
-  else if (!getToken()) { store.set('visited', true); afterPortrait(() => { if (!getToken()) showSplash(); }); }
+  // Ohne Konto kein Zuschauen: gleich die Startseite (auch bei geteilten Links /firma/SYM)
+  else if (!getToken()) { store.set('visited', true); showSplash(); }
 }
 
 main();

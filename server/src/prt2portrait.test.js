@@ -110,7 +110,7 @@ test('Client: Handeln nur bei notierten Werten, Hinweise/Einführung/Startseite 
   assert.match(js, /later = \[\];[\s\S]*setTimeout\(\(\) => \{ for \(const fn of run\)/, 'Warteschlange läuft beim Schließen');
   assert.match(app, /afterPortrait\(\(\) => \{ if \(!tourRunning/, 'Einführung');
   assert.match(app, /afterPortrait\(\(\) => \{ if \(store\.get\('motd'\)/, 'Willkommenshinweis');
-  assert.match(app, /afterPortrait\(\(\) => \{ if \(!getToken\(\)\) showSplash\(\)/, 'Startseite');
+  assert.match(app, /else if \(!getToken\(\)\) \{ store\.set\('visited', true\); showSplash\(\); \}/, 'Startseite ohne Konto sofort (kein Zuschauen)');
   assert.match(js, /x\.divEst \? '<span class="prt-est"/);
   assert.match(js, /\$\{anyEst \? '\* Mit „≈“ markierte/);
   assert.ok(!/Dividende rechnerisch/.test(js), 'alte Fußnote entfernt');
