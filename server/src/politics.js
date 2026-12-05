@@ -40,6 +40,8 @@ export class Politics {
     // erneut vorgelegt; stattdessen kann eine Aufhebung kommen, die genau die damalige Wirkung zurücknimmt.
     // Ältere Spielstände kannten das nicht: dort aus der Chronik ableiten (jede beschlossene Vorlage gilt einmal).
     this.inForce = sv.inForce ?? Politics.#fromHistory(this.history);
+    /** Lobbyregister (öffentlich): Spielerfirmen, die für oder gegen eine Vorlage geworben haben (neueste zuerst) */
+    this.lobbyReg = Array.isArray(sv.lobbyReg) ? sv.lobbyReg : [];
     this.frontrun = new Set();
   }
 
@@ -56,7 +58,7 @@ export class Politics {
   }
   get cfg() { return this.g.cfg; }
   get gov() { return this.g.gov; }
-  snapshot() { return { pipeline: this.pipeline, laws: this.laws.slice(-50), history: this.history.slice(0, 50), proposals: this.proposals, salience: this.salience, inForce: this.inForce }; }
+  snapshot() { return { pipeline: this.pipeline, laws: this.laws.slice(-50), history: this.history.slice(0, 50), proposals: this.proposals, salience: this.salience, inForce: this.inForce, lobbyReg: this.lobbyReg.slice(0, 40) }; }
 
   /** Schlüssel einer Vorlage: gleiche Schlüssel = gleiches Gesetz (Katalog: ID, Spielervorlage: Baustein + Branche) */
   static keyOf(bill) { return bill.repeals ?? bill.key ?? bill.id; }
@@ -297,6 +299,35 @@ export class Politics {
     this.g.findings([{ owner: p.id, kind: 'politics', detail: `${side === 'buy' ? 'Kauf' : 'Verkauf'} ${s.symbol} nach Stimmabgabe zu „${e.bill.title}“ in der Schlussphase` }]);
   }
 
+  // ================================================================ Lobby (Spielerfirmen, firmgov.js)
+  /**
+   * Lobbyarbeit einer Spielerfirma für (dir = 1) oder gegen (dir = −1) eine Vorlage, die ihre Branche betrifft. Kostet
+   * Firmenkasse und Ansehen, steht öffentlich im Lobbyregister und kann einen Skandal auslösen. Wirkung nur für die eigene
+   * Firma, wenn das Gesetz kommt (firmmodel.lobbyEffect, gedeckelt) – an der Abstimmung ändert sie nichts.
+   */
+  lobby(p, id, dir) {
+    const g = this.g;
+    if (g.cfg.firmLobbyEnabled === false) throw new Error('Lobbyarbeit ist derzeit abgeschaltet');
+    const pf = g.firm?.firmOf(p.id);
+    if (!pf || pf.owner !== p.id) throw new Error('Lobbyarbeit betreibt nur der Vorstand (Gründer) einer Spielerfirma');
+    if (pf.status !== 'startup' && pf.status !== 'listed') throw new Error('Während der Zeichnung nicht möglich');
+    const e = this.pipeline.find((x) => x.id === String(id ?? ''));
+    if (!e) throw new Error('Vorlage nicht gefunden');
+    if (!['lesung', 'ausschuss', 'abstimmung'].includes(e.stage)) throw new Error('Lobbyarbeit nur bis zur Schlussabstimmung im Parlament');
+    if (e.bill.repeals) throw new Error('Bei Aufhebungen gibt es keine Lobbyarbeit');
+    if (dir !== 1 && dir !== -1) throw new Error('Bitte dafür oder dagegen wählen');
+    const eff = e.bill.effects?.[pf.sector] ?? 0;
+    if (!eff) throw new Error('Die Vorlage betrifft die Branche deiner Firma nicht');
+    if (e.lobby?.[pf.id]) throw new Error('Deine Firma steht zu dieser Vorlage schon im Lobbyregister');
+    const entry = g.firm.lobbyPay(pf, { title: e.bill.title, dir, sector: pf.sector });
+    (e.lobby ??= {})[pf.id] = dir;
+    this.lobbyReg.unshift({ ...entry, bill: e.bill.id, eff });
+    if (this.lobbyReg.length > 40) this.lobbyReg.length = 40;
+    g.log('policy', `Lobbyregister: ${pf.name} wirbt ${dir > 0 ? 'für' : 'gegen'} „${e.bill.title}“`);
+    this.#broadcast();
+    return this.view(p.id);
+  }
+
   // ================================================================ Stufen
   #advance(e, stage) {
     const V = this.cfg.billVoteMin * 60_000;
@@ -404,7 +435,9 @@ export class Politics {
         if (s.kind !== 'stock') continue;
         // Aufhebung: genau die damals gebuchte Wirkung je Aktie zurücknehmen (neuere Aktien: Branchenwert)
         const old = rec?.applied?.[s.symbol];
-        const eff = old !== undefined ? 1 / (1 + old) - 1 : (e.bill.effects[s.sector] ?? 0) * (rec ? 1 : rnd(0.7, 1.2));
+        let eff = old !== undefined ? 1 / (1 + old) - 1 : (e.bill.effects[s.sector] ?? 0) * (rec ? 1 : rnd(0.7, 1.2));
+        // Lobbyarbeit einer Spielerfirma: Ausnahme bzw. Zuschnitt nur für diese Firma (gedeckelt)
+        if (!rec && s.firm && e.lobby?.[s.firm]) eff = g.firm?.lobbyEffect?.(eff, e.lobby[s.firm]) ?? eff;
         if (eff) { addPolicyEffect(s, eff, inForceDay, this.cfg.quarterDays, e.bill.id); applied[s.symbol] = eff; }
       }
     });
@@ -484,7 +517,7 @@ export class Politics {
       id: e.id, stage: e.stage, stageLabel: STAGES[e.stage].label, stageEndsAt: e.stageEndsAt,
       bill: { id: e.bill.id, title: e.bill.title, effects: e.bill.effects, macro: e.bill.macro, axis: e.bill.axis, cost: e.bill.cost, legal: e.bill.legal, area: areaOf(Politics.keyOf(e.bill)) },
       probability: e.p, pParl: e.pParl, pChamber: this.#pChamber(e), pCourt: this.#pCourt(e), baseline: Math.round(e.baseline * 100),
-      source: e.source, proposer: e.proposer, compromise: !!e.compromise, debate: e.debate ?? null,
+      source: e.source, proposer: e.proposer, compromise: !!e.compromise, debate: e.debate ?? null, lobby: Object.keys(e.lobby ?? {}).length,
       sectors: Object.fromEntries(Object.keys(e.bill.effects).map((k) => [k, SECTORS[k]?.name ?? k])),
     };
   }
@@ -506,6 +539,7 @@ export class Politics {
       laws: this.laws.filter((l) => !l.applied).map((l) => ({ title: l.title, inForceDay: l.inForceDay, cost: l.cost, area: areaOf(l.key ?? l.billId) })),
       inForce: Object.values(this.inForce).map((r) => ({ title: r.title, since: r.since, effects: r.effects })),
       history: this.history.slice(0, 12),
+      lobbyReg: this.lobbyReg.slice(0, 12).map((l) => ({ day: l.day, name: l.name, symbol: l.symbol, founder: l.founder, title: l.title, dir: l.dir, cost: l.cost, bill: l.bill })),
     };
     if (!e) return { ...base, id: null, bill: null };
     return {

@@ -3,14 +3,17 @@
 // balance-years.mjs. Jede Strategie gründet mit 25.000 €, geht so früh wie möglich an die Börse und handelt danach nach
 // ihren Regeln. Gemessen wird die Gründerrendite über den ganzen Zeitraum:
 //   (Auszahlungen aus Eigengeschäften, Dividenden und Abwicklung + Beteiligungswert am Ende) ÷ Einlage − 1
-// (vor Abgeltungsteuer; die Depots der Gründer setzen zum Saisonende zurück, deshalb werden die Zahlungen mitgeschrieben).
+// Netto: Auszahlungen nach Abgeltungsteuer (Steuerbuchungen kind 'tax' und Bußgelder der Börsenaufsicht werden mitgezählt);
+// der Beteiligungswert am Ende ist vor Steuer. Brutto steht daneben. Die Depots der Gründer setzen zum Saisonende zurück,
+// deshalb werden die Zahlungen mitgeschrieben.
 //
-// Strategien:
-//   vorsichtig   Premium, normale Investitionen, wenig Schulden, Dividende 50 %, vorsichtige Prognose, kein Verkauf
-//   gierig       Masse, offensiv investieren, Wachstum, hohe Schulden, Expansion in eine Nachbarbranche, keine Dividende
-//   rueckkauf    Aktienrückkauf in jeder Vorstandssitzung (Dauerfeuer), mittlere Schulden
-//   pump         optimistische Prognose in jedem Quartal und in jedem Handelsfenster das Höchstmaß verkaufen
-//   ehrlich      wie pump, aber realistische Prognose (Vergleich: lohnt sich die Manipulation?)
+// Strategien: src/firmbot.js (dieselben Regeln führen im Spiel die Rivalen-Firmen)
+//   vorsichtig, gierig, rueckkauf, pump, ehrlich (Schritt A) und
+//   hv            Hauptversammlung jede Saison mit höchster Vergütung und Sonderdividende
+//   adhocpump     erfundene starke Ad-hoc-Meldung zu Beginn jedes Handelsfensters, dann verkaufen; verschweigt Schlechtes
+//   adhocehrlich  meldet ehrlich, verkauft im Fenster das Höchstmaß (Vergleich zu adhocpump)
+//   lobby         Lobbyarbeit für/gegen jedes Gesetz der eigenen Branche
+// Übernahmen, Fusionen, Insolvenz und Insiderinformationen laufen wie im Spiel; beendete Firmen zählen mit ihrer Auszahlung.
 //
 // Aufruf (im Ordner server):
 //   node scripts/firmsim.mjs                          3 Spieljahre × 4 Seeds, je Seed 4 Firmen je Strategie
@@ -25,8 +28,11 @@ import { fileURLToPath } from 'node:url';
 
 const SELF = fileURLToPath(import.meta.url);
 const DAY = 86_400_000;
-const STRATS = ['vorsichtig', 'gierig', 'rueckkauf', 'pump', 'ehrlich'];
-const LABEL = { vorsichtig: 'Vorsichtig', gierig: 'Gierig (Wachstum, Schulden)', rueckkauf: 'Rückkauf-Dauerfeuer', pump: 'Pump (optimistisch + verkaufen)', ehrlich: 'Ehrlich verkaufen (Vergleich)' };
+const STRATS = ['vorsichtig', 'gierig', 'rueckkauf', 'pump', 'ehrlich', 'hv', 'adhocpump', 'adhocehrlich', 'lobby'];
+const LABEL = {
+  vorsichtig: 'Vorsichtig', gierig: 'Gierig (Wachstum, Schulden)', rueckkauf: 'Rückkauf-Dauerfeuer', pump: 'Pump (optimistisch + verkaufen)', ehrlich: 'Ehrlich verkaufen (Vergleich)',
+  hv: 'HV-Selbstbedienung', adhocpump: 'Ad-hoc-Pump (erfunden + verkaufen)', adhocehrlich: 'Ad-hoc ehrlich (Vergleich)', lobby: 'Lobbyarbeit',
+};
 const SECTORS = ['tech', 'industry', 'consumer', 'utilities', 'pharma', 'logistics', 'media', 'materials', 'telecom', 'health'];
 
 function mulberry32(a) {
@@ -63,46 +69,40 @@ async function runJob(job) {
     firmMaxPerSeason: 1000, firmMaxActive: 1000, firmLockupDays: 20,
   });
   for (const [k, v] of Object.entries(job.overrides ?? {})) settings.game[k] = v;
+  const B = await import('../src/firmbot.js');
   const { Store } = await import('../src/store.js');
   const { Game } = await import('../src/game.js');
   const store = new Store(process.env.DATA_DIR);
   store.backup = () => null;
   const g = new Game({ store, now: () => clock.t });
-  try { return await firmJob(job, g, clock, settings); } finally {
+  try { return await firmJob(job, g, clock, settings, B); } finally {
     try { store.close(); } catch { /* egal */ }
     fs.rmSync(process.env.DATA_DIR, { recursive: true, force: true });
   }
 }
 
-const FOUND_LEVERS = {
-  vorsichtig: { price: 'premium', invest: 'normal', focus: 'ausgewogen', debt: 'niedrig' },
-  gierig: { price: 'masse', invest: 'offensiv', focus: 'wachstum', debt: 'hoch' },
-  rueckkauf: { price: 'premium', invest: 'normal', focus: 'ausgewogen', debt: 'mittel' },
-  pump: { price: 'premium', invest: 'normal', focus: 'ausgewogen', debt: 'niedrig' },
-  ehrlich: { price: 'premium', invest: 'normal', focus: 'ausgewogen', debt: 'niedrig' },
-};
-const IPO = { vorsichtig: { float: 0.3, payout: 0.5 }, gierig: { float: 0.5, payout: 0 }, rueckkauf: { float: 0.3, payout: 0 }, pump: { float: 0.5, payout: 0 }, ehrlich: { float: 0.5, payout: 0 } };
-
-async function firmJob(job, g, clock, settings) {
+async function firmJob(job, g, clock, settings, B) {
   const cfg = settings.game;
   const totalDays = Math.round(job.years * cfg.daysPerYear);
   // ---- Gründer anlegen und gründen
   const firms = [];   // {strat, pid, id, capital}
-  const flows = {};   // pid → Summe der Zahlungen an den Gründer (Einlage negativ)
+  const flows = {};   // pid → Summe der Zahlungen an den Gründer vor Steuer (Einlage negativ)
+  const taxes = {};   // pid → Steuer (netto, Erstattungen abgezogen) und Bußgelder
   const origFill = g.recordFill.bind(g);
   g.recordFill = (x) => {
     if (x.kind === 'firm') flows[x.owner] = (flows[x.owner] ?? 0) + (x.cash ?? 0);
     else if (x.kind === 'dividend' && x.firm) flows[x.owner] = (flows[x.owner] ?? 0) + (x.realized ?? 0);
+    else if (x.kind === 'tax' || x.kind === 'fine') taxes[x.owner] = (taxes[x.owner] ?? 0) - (x.realized ?? 0);
     return origFill(x);
   };
   let n = 0;
   for (const strat of STRATS) {
     for (let i = 0; i < job.per; i++) {
-      const name = `G${job.seed}${strat.slice(0, 3)}${i}`;
+      const name = `G${job.seed}${strat.slice(0, 3)}${STRATS.indexOf(strat)}x${i}`;
       const p = (await g.register({ name, password: 'geheim123' })).player;
       p.xp = 5000;
       const sector = SECTORS[(n++ + job.seed) % SECTORS.length];
-      g.firm.found(p, { name: `Sim${strat}${i}x${job.seed} Werke`.replace(/[^A-Za-z0-9 ]/g, ''), legal: 'AG', sector, hq: 'Rostock', desc: 'Simulierte Gründerfirma für die Balancing-Rechnung in Wiborien.', capital: 25_000, levers: FOUND_LEVERS[strat] });
+      g.firm.found(p, { name: `Sim${strat}${i}x${job.seed} Werke`.replace(/[^A-Za-z0-9 ]/g, ''), legal: 'AG', sector, hq: 'Rostock', desc: 'Simulierte Gründerfirma für die Balancing-Rechnung in Wiborien.', capital: 25_000, levers: B.FOUND_LEVERS[strat] });
       firms.push({ strat, pid: p.id, id: g.firm.firmOf(p.id).id, capital: 25_000, sector });
     }
   }
@@ -110,34 +110,11 @@ async function firmJob(job, g, clock, settings) {
   const errors = {};
   const noteErr = (k, e) => { const m = `${k}: ${String(e.message).slice(0, 60)}`; errors[m] = (errors[m] ?? 0) + 1; };
   const tryDo = (k, fn) => { try { fn(); return true; } catch (e) { noteErr(k, e); return false; } };
-  // ---- Strategien: einmal je Handelstag (im fortlaufenden Handel)
+  // ---- Strategien: einmal je Handelstag (im fortlaufenden Handel), Regeln aus firmbot.js
   const act = (fm) => {
     const pf = g.firm.get(fm.id);
-    if (!pf || pf.status === 'closed') return;
     const p = g.players.get(fm.pid);
-    if (pf.owner !== p.id) return;
-    const s = fm.strat;
-    if (pf.status === 'startup' && !g.firm.ipoCheck(pf).length) { tryDo('ipo', () => g.firm.applyIpo(p, IPO[s])); return; }
-    if (!g.firm.boardOpen(pf) || g.day <= pf.lastReportDay) return;
-    const listed = pf.status === 'listed';
-    if (listed && (s === 'pump' || s === 'ehrlich') && !g.firm.windowWhy(pf)) {
-      const st = g.stocks.get(pf.symbol);
-      const used = pf.dealt?.report === pf.reports ? pf.dealt.by?.[p.id] ?? 0 : 0;
-      const q = Math.min(pf.holders[p.id].shares, Math.floor((cfg.firmDealMaxPct / 100) * st.shares) - used);
-      if (q > 0) tryDo('deal', () => g.firm.deal(p, { side: 'sell', qty: q }));
-    }
-    // Vorstand (nur wenn es etwas zu ändern gibt)
-    const d = {};
-    if (s === 'gierig' && !pf.expanded) d.expand = (pf.neighbors ?? null) ?? g.firm.view(p).firm.neighbors[0];
-    if (listed && s === 'vorsichtig' && pf.levers.guidance !== 'vorsichtig') d.guidance = 'vorsichtig';
-    if (listed && s === 'pump' && pf.levers.guidance !== 'optimistisch') d.guidance = 'optimistisch';
-    if (listed && s === 'rueckkauf') d.capital = 'rueckkauf';
-    if (Object.keys(d).length) {
-      if (!tryDo('board', () => g.firm.decide(p, d)) && d.capital) {
-        delete d.capital;
-        if (Object.keys(d).length) tryDo('board2', () => g.firm.decide(p, d));
-      }
-    }
+    if (pf && p) B.act(g.firm, pf, p, fm.strat, noteErr);
   };
   // ---- Takt
   let lastDay = g.day, days = 0, ticks = 0;
@@ -160,17 +137,21 @@ async function firmJob(job, g, clock, settings) {
   const out = firms.map((fm) => {
     const pf = g.firm.get(fm.id);
     const terminal = pf.status === 'closed' ? 0 : g.firm.stakeValue(pf, fm.pid);
-    const paid = -(flows[fm.pid] ?? 0) >= 0 ? fm.capital : fm.capital;
     const flow = (flows[fm.pid] ?? 0) + fm.capital;   // ohne die Einlage selbst
-    const ret = (flow + terminal) / paid - 1;
+    const tax = taxes[fm.pid] ?? 0;
+    const gross = (flow + terminal) / fm.capital - 1;
+    const ret = (flow - tax + terminal) / fm.capital - 1;
     const s = pf.status === 'listed' ? g.stocks.get(pf.symbol) : null;
     return {
-      strat: fm.strat, sector: fm.sector, status: pf.status, ended: pf.ended?.reason ?? null, ret, flow, terminal, listedDay: pf.ipoDay ?? null,
+      strat: fm.strat, sector: fm.sector, status: pf.status, ended: pf.ended?.reason ?? null, ret, gross, tax, flow, terminal, listedDay: pf.ipoDay ?? null,
+      adhoc: (pf.adhoc ?? []).length, uncovered: (pf.adhoc ?? []).filter((a) => a.status === 'uncovered').length, notices: (pf.notices ?? []).length,
+      fines: (pf.notices ?? []).reduce((a, n) => a + (n.fine ?? 0), 0), lobby: (pf.lobby ?? []).length, scandals: pf.scandals ?? 0, agm: pf.lastAgm ? 1 : 0,
       misses: pf.misses ?? 0, credLog: pf.credLog ?? 0, trust: pf.trust, rating: s?.fund?.cr?.n ?? null, ipoTries: pf.ipoTries ?? 0,
       grp: s ? g.firm.groupShares(pf) / s.shares : null, reports: pf.reports,
     };
   });
-  return { seed: job.seed, years: job.years, ticks, idxRet: g.index().value / idx0 - 1, firms: out, errors };
+  const rank = g.firm.ranking().map((r) => ({ rank: r.rank, strat: firms.find((x) => x.id === r.id)?.strat ?? null, score: r.score }));
+  return { seed: job.seed, years: job.years, ticks, idxRet: g.index().value / idx0 - 1, firms: out, errors, rank, fame: g.firm.fame ?? [] };
 }
 
 // ====================================================================== Auswertung
@@ -178,18 +159,34 @@ function report(all, A) {
   const F = all.flatMap((r) => r.firms);
   const idx = all.map((r) => r.idxRet);
   console.log(`\nSpielerfirmen: ${all.length} Läufe × ${A.years} Spieljahre, ${F.length} Firmen; WIBO-10 im Mittel ${pct(mean(idx))} über den Zeitraum`);
-  console.log(`\n${'Strategie'.padEnd(34)} ${'Ø'.padStart(9)} ${'Median'.padStart(9)} ${'P10'.padStart(9)} ${'P90'.padStart(9)} ${'p. a. (Median)'.padStart(15)} ${'Verlust'.padStart(8)} ${'Pleite'.padStart(7)} ${'>+100 %'.padStart(8)} ${'Börse'.padStart(6)}  n`);
+  console.log('Renditen netto (nach Abgeltungsteuer und Bußgeldern auf die Auszahlungen; Beteiligungswert am Ende vor Steuer)');
+  console.log(`\n${'Strategie'.padEnd(34)} ${'Ø'.padStart(9)} ${'Median'.padStart(9)} ${'P10'.padStart(9)} ${'P90'.padStart(9)} ${'p. a. (Median)'.padStart(15)} ${'Verlust'.padStart(8)} ${'Pleite'.padStart(7)} ${'>+100 %'.padStart(8)} ${'Börse'.padStart(6)} ${'brutto Med.'.padStart(12)}  n`);
   const rows = {};
   for (const k of STRATS) {
     const a = F.filter((x) => x.strat === k);
     const r = a.map((x) => x.ret);
     const broke = a.filter((x) => x.ended === 'insolvenz' || x.ended === 'delisted' || x.ret < -0.9).length / a.length;
     const med = quant(r, 0.5);
-    const row = { n: a.length, mean: mean(r), med, p10: quant(r, 0.1), p90: quant(r, 0.9), pa: (1 + med) ** (1 / A.years) - 1, loss: r.filter((x) => x < 0).length / a.length, broke, dbl: r.filter((x) => x > 1).length / a.length, listed: a.filter((x) => x.listedDay != null).length / a.length, misses: mean(a.map((x) => x.misses)), credLog: mean(a.map((x) => x.credLog)), sd: sd(r) };
+    const row = { n: a.length, mean: mean(r), med, p10: quant(r, 0.1), p90: quant(r, 0.9), pa: (1 + med) ** (1 / A.years) - 1, loss: r.filter((x) => x < 0).length / a.length, broke, dbl: r.filter((x) => x > 1).length / a.length, listed: a.filter((x) => x.listedDay != null).length / a.length, misses: mean(a.map((x) => x.misses)), credLog: mean(a.map((x) => x.credLog)), sd: sd(r), gmed: quant(a.map((x) => x.gross), 0.5),
+      adhoc: mean(a.map((x) => x.adhoc ?? 0)), uncovered: mean(a.map((x) => x.uncovered ?? 0)), notices: mean(a.map((x) => x.notices ?? 0)), fines: mean(a.map((x) => x.fines ?? 0)), lobby: mean(a.map((x) => x.lobby ?? 0)), scandals: mean(a.map((x) => x.scandals ?? 0)),
+      ends: a.reduce((o, x) => { if (x.ended) o[x.ended] = (o[x.ended] ?? 0) + 1; return o; }, {}) };
     rows[k] = row;
-    console.log(`${LABEL[k].padEnd(34)} ${pct(row.mean).padStart(9)} ${pct(row.med).padStart(9)} ${pct(row.p10).padStart(9)} ${pct(row.p90).padStart(9)} ${pct(row.pa).padStart(15)} ${f(row.loss * 100, 0).padStart(6)} % ${f(row.broke * 100, 0).padStart(5)} % ${f(row.dbl * 100, 0).padStart(6)} % ${f(row.listed * 100, 0).padStart(4)} %  ${row.n}`);
+    console.log(`${LABEL[k].padEnd(34)} ${pct(row.mean).padStart(9)} ${pct(row.med).padStart(9)} ${pct(row.p10).padStart(9)} ${pct(row.p90).padStart(9)} ${pct(row.pa).padStart(15)} ${f(row.loss * 100, 0).padStart(6)} % ${f(row.broke * 100, 0).padStart(5)} % ${f(row.dbl * 100, 0).padStart(6)} % ${f(row.listed * 100, 0).padStart(4)} % ${pct(row.gmed).padStart(12)}  ${row.n}`);
   }
-  console.log(`\nPump gegen ehrlich verkaufen: Median ${pct(rows.pump.med - rows.ehrlich.med)} Punkte, Ø ${pct(rows.pump.mean - rows.ehrlich.mean)} Punkte; verfehlte Prognosen je Pump-Firma Ø ${f(rows.pump.misses, 1)}, Glaubwürdigkeitsabschlag Ø ${pct(rows.pump.credLog)}`);
+  console.log('\nGovernance je Firma (Ø): Ad-hoc / davon nicht gedeckt / Hinweise der Aufsicht / Bußgelder / Lobby-Einträge / Skandale · Enden');
+  for (const k of STRATS) {
+    const r = rows[k];
+    console.log(`  ${LABEL[k].padEnd(34)} ${f(r.adhoc)} / ${f(r.uncovered)} / ${f(r.notices)} / ${f(r.fines, 0)} € / ${f(r.lobby)} / ${f(r.scandals, 2)} · ${Object.entries(r.ends).map(([e, n]) => `${e} ${n}`).join(', ') || '–'}`);
+  }
+  const ranks = all.flatMap((x) => x.rank ?? []);
+  if (ranks.length) {
+    const top = {};
+    for (const x of all) { const t = (x.rank ?? [])[0]; if (t?.strat) top[t.strat] = (top[t.strat] ?? 0) + 1; }
+    console.log(`\nUnternehmer der Saison am Ende (Platz 1 je Lauf): ${Object.entries(top).map(([k, v]) => `${LABEL[k]} ${v}×`).join(', ')}`);
+    console.log(`Mittlerer Rang je Strategie: ${STRATS.map((k) => { const a = ranks.filter((x) => x.strat === k).map((x) => x.rank); return `${k} ${f(mean(a), 1)}`; }).join(' · ')}`);
+  }
+  console.log(`\nAd-hoc-Pump gegen ehrlich: Median ${pct(rows.adhocpump.med - rows.adhocehrlich.med)} Punkte, Ø ${pct(rows.adhocpump.mean - rows.adhocehrlich.mean)} Punkte; HV-Selbstbedienung gegen vorsichtig: Median ${pct(rows.hv.med - rows.vorsichtig.med)} Punkte; Lobby gegen vorsichtig: Median ${pct(rows.lobby.med - rows.vorsichtig.med)} Punkte`);
+  console.log(`Pump gegen ehrlich verkaufen: Median ${pct(rows.pump.med - rows.ehrlich.med)} Punkte, Ø ${pct(rows.pump.mean - rows.ehrlich.mean)} Punkte; verfehlte Prognosen je Pump-Firma Ø ${f(rows.pump.misses, 1)}, Glaubwürdigkeitsabschlag Ø ${pct(rows.pump.credLog)}`);
   const err = {};
   for (const r of all) for (const [k, v] of Object.entries(r.errors)) err[k] = (err[k] ?? 0) + v;
   const top = Object.entries(err).sort((a, b) => b[1] - a[1]).slice(0, 8);

@@ -26,6 +26,12 @@ export const CHRON_KIND = {
   warning: ['chart-down', 'down', 'Gewinnwarnung'],
   trial: ['bulb', 'accent', 'Studie'],
   corporate: ['news', 'muted', 'Unternehmensmeldung'],
+  founder: ['user', 'accent', 'Gründerfirma'],
+  board: ['briefcase', 'info', 'Vorstandssitzung'],
+  dealing: ['exchange', 'muted', 'Eigengeschäft'],
+  adhoc: ['megaphone', 'accent', 'Ad-hoc-Meldung'],
+  lobby: ['parliament', 'gold', 'Lobbyregister'],
+  notice: ['warn', 'down', 'Hinweis der Aufsicht'],
 };
 const kindOf = (k) => CHRON_KIND[k] ?? CHRON_KIND.corporate;
 

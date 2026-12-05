@@ -41,6 +41,11 @@ export const ACHIEVEMENTS = {
   sold_before_default:{ icon: 'alarm', title: 'Rettungsboot',   desc: 'Steige höchstens fünf Handelstage vor einer Insolvenz aus – mit Gewinn oder höchstens 10 % Verlust', group: 'corp' },
   short_default: { icon: 'bear', title: 'Pleitegeier',          desc: 'Halte einen Leerverkauf, bis die Firma abgewickelt wird – eingedeckt zu 0 €', group: 'corp' },
   corp_chronicler:{ icon: 'book', title: 'Wirtschaftshistoriker', desc: 'Sammle fünf Erfolge aus dem Firmenleben', group: 'corp' },
+  // ---- Unternehmer (Spielerfirmen, firm.js / firmgov.js)
+  firm_listed:   { icon: 'rocket', title: 'Glockenläuten',        desc: 'Bring deine eigene Firma an die Börse (als Gründer oder Mitgründer)', group: 'firm' },
+  firm_dividend: { icon: 'dividend', title: 'Erste Ausschüttung', desc: 'Deine Firma zahlt ihre erste Dividende an die Aktionäre', group: 'firm' },
+  firm_mid:      { icon: 'chart-up', title: 'Aufsteiger',          desc: 'Deine Firma steigt in den WIBO-Mid auf', group: 'firm' },
+  firm_top:      { icon: 'crown', title: 'Unternehmer der Saison', desc: 'Platz 1 der Unternehmer-Rangliste am Saisonende – mit Eintrag in der Ruhmeshalle', group: 'firm' },
   onboarding:    { icon: 'cap', title: 'Gut gestartet',        desc: 'Schließe alle Aufgaben des geführten Einstiegs in deiner ersten Woche ab' },
   // ---- Sonderereignisse (specialevents.js): Sonderturniere am Wochenende, Saisonfinale-Woche
   evt_special_play: { icon: 'ticket', title: 'Sonderschicht',    desc: 'Spiele in einem Sonderturnier mit (Nebenwerte, ohne Hebel oder Branchen-Duell)' },
@@ -97,6 +102,7 @@ export function checkAchievements(p, equity, startCash) {
  *  spinoffReceived {symbol, from, qty}            Aktien aus einer Abspaltung erhalten
  *  mergerConverted {from, to, qty}                Aktien bei einer Fusion umgetauscht
  *  squeezeOut      {symbol, price, pct, pay}      Squeeze-out als Hauptaktionär verlangt (holdings.js)
+ *  firmListed / firmDividend / firmMid / firmTop {symbol}  eigene Firma: Börsengang, erste Dividende, WIBO-Mid, Platz 1
  */
 export class AchievementHooks {
   constructor(g) {
@@ -144,6 +150,10 @@ export class AchievementHooks {
       case 'splitHeld': give('split_held'); break;
       case 'spinoffReceived': give('spinoff_received'); break;
       case 'mergerConverted': give('merger_converted'); break;
+      case 'firmListed': give('firm_listed'); break;
+      case 'firmDividend': give('firm_dividend'); break;
+      case 'firmMid': give('firm_mid'); break;
+      case 'firmTop': give('firm_top'); break;
       default: return [];
     }
     if (got.length && this.#chronicler(p)) got.push('corp_chronicler');

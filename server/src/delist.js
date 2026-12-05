@@ -24,7 +24,7 @@ import { applyFill } from './accounts.js';
 import { fmt, r2, clamp, rnd } from './util.js';
 import { roundTick } from './orderbook.js';
 
-export const REASONS = { insolvency: 'Abwicklung nach Insolvenz', takeover: 'Übernahme (Squeeze-out)', admin: 'Entscheidung der Börse', merger: 'Fusion (Aktientausch)', squeeze: 'Squeeze-out', matured: 'Fälligkeit (Rückzahlung zum Nennwert)', called: 'Kündigung nach Übernahme des Emittenten (Rückzahlung zum Nennwert)', default: 'Zahlungsausfall des Emittenten (Rückzahlungsquote)' };
+export const REASONS = { insolvency: 'Abwicklung nach Insolvenz', takeover: 'Übernahme (Squeeze-out)', admin: 'Entscheidung der Börse', merger: 'Fusion (Aktientausch)', squeeze: 'Squeeze-out', withdrawal: 'Rückzug auf Antrag des Vorstands (Abfindung mit Aufschlag)', matured: 'Fälligkeit (Rückzahlung zum Nennwert)', called: 'Kündigung nach Übernahme des Emittenten (Rückzahlung zum Nennwert)', default: 'Zahlungsausfall des Emittenten (Rückzahlungsquote)' };
 /** Grund als Text; beim Squeeze-out durch einen Spieler mit Namen („Squeeze-out durch Anna“) */
 export const reasonText = (reason, byName = null) => (reason === 'squeeze' && byName ? `Squeeze-out durch ${byName}` : REASONS[reason] ?? reason);
 /** so viele Rückzüge merkt sich die Börse (im Speicher und im Spielstand gleich viele – sonst ändert ein Neustart die Liste) */

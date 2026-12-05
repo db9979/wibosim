@@ -158,9 +158,9 @@ export class Splits {
 
   /**
    * Split ankündigen: Meldung, Kalender, Chronik, kleiner Ankündigungseffekt. Wirksam lead Handelstage später zum
-   * Handelsbeginn (lead ≥ 1). opts: {num, den, lead, by}
+   * Handelsbeginn (lead ≥ 1). opts: {num, den, lead, by, quiet (ohne Ankündigungseffekt)}
    */
-  announce(s, { num, den = 1, lead, by = null } = {}) {
+  announce(s, { num, den = 1, lead, by = null, quiet = false } = {}) {
     const g = this.g, cfg = this.cfg;
     if (!s || s.kind !== 'stock') throw new Error('Unbekannte Aktie');
     if (s.delisted) throw new Error(g.delist.error(s));
@@ -175,7 +175,8 @@ export class Splits {
     delete this.st.watch[s.symbol];
     const rev = isRev(x), lbl = label(x.num, x.den);
     // Signalwirkung: Split = Zuversicht des Managements (klein, positiv); Zusammenlegung = eher Eingeständnis (klein, negativ)
-    const eff = (cfg.splitAnnounceEffect ?? 1) / 100;
+    // Spielerfirmen (Beschluss der Hauptversammlung oder automatisch): keine Signalwirkung – kein Kurshebel für den Vorstand
+    const eff = quiet || s.firm ? 0 : (cfg.splitAnnounceEffect ?? 1) / 100;
     if (eff > 0) {
       g.causes?.set(rev ? `Zusammenlegung ${lbl} angekündigt` : `Aktiensplit ${lbl} angekündigt`);
       g.econ.shiftFair(s, rev ? 1 - eff * rnd(0.5, 1) : 1 + eff * rnd(0.5, 1.5));

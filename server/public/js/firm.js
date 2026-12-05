@@ -1,6 +1,8 @@
-// Meine Firma (Spielerfirmen, Schritt A): Gründungsassistent mit Logo aus dem Pool, Startup-Übersicht mit Quartalszahlen,
-// Vorstandssitzung je Quartal, Börsengang-Antrag, Mitgründer, Eigengeschäfte (Directors' Dealings) und Liste aller
-// Spielerfirmen. Die Regeln stehen auf dem Server (firm.js, firmmodel.js); hier nur Darstellung und Formulare.
+// Meine Firma (Spielerfirmen): Gründungsassistent mit Logo aus dem Pool, Startup-Übersicht mit Quartalszahlen,
+// Vorstandssitzung je Quartal, Börsengang-Antrag, Mitgründer, Eigengeschäfte (Directors' Dealings), Liste aller
+// Spielerfirmen; Schritt B: Ad-hoc-Meldungen aus Bausteinen, Insiderinformationen und Hochrechnung, Hauptversammlung,
+// Lobbyarbeit, Übernahmeangebote und Fusionen, Rückzug von der Börse, Analysten, Unternehmer-Rangliste und Ruhmeshalle.
+// Die Regeln stehen auf dem Server (firm.js, firmgov.js, firmmodel.js); hier nur Darstellung und Formulare.
 import { S, sub, changed, loggedIn } from './state.js';
 import { request } from './net.js';
 import { toast, ask } from './ui.js';
@@ -8,7 +10,12 @@ import { esc, $, int, num, eur, frac, patch, player } from './util.js';
 import { logo, markSvg } from './logos.js';
 
 const STATUS = { startup: 'Startup', ipo: 'Zeichnung läuft', listed: 'an der Börse', closed: 'beendet' };
-const ENDED = { aufgeloest: 'aufgelöst', insolvenz: 'insolvent', delisted: 'von der Börse genommen', admin: 'von der Spielleitung beendet' };
+const ENDED = {
+  aufgeloest: 'aufgelöst', insolvenz: 'insolvent', delisted: 'von der Börse genommen', admin: 'von der Spielleitung beendet',
+  uebernahme: 'übernommen', fusion: 'in einer Fusion aufgegangen', rueckzug: 'von der Börse zurückgezogen', neustart: 'beim Neuaufsetzen aufgelöst',
+};
+const ADHOC_ST = { open: ['offen – die Zahlen entscheiden', ''], covered: ['von den Zahlen gedeckt', 'up'], uncovered: ['nicht gedeckt', 'down'], void: ['gegenstandslos', ''] };
+const sgn = (x, d = 1) => (Number.isFinite(x) ? `${x >= 0 ? '+' : '−'}${num(Math.abs(x) * 100, d)} %` : '–');
 const mio = (x) => (Number.isFinite(x) ? `${num(x / 1e6, Math.abs(x) >= 1e8 ? 0 : 1)} Mio. €` : '–');
 const pct1 = (x) => frac(x, 1);
 let draft = { sector: null, mark: null };
@@ -174,6 +181,115 @@ function historyHtml(f) {
   return `<div class="card"><h2 class="card-h">Beschlüsse &amp; Verlauf</h2><div class="body"><ul class="small firm-dec">${f.decisions.map((d) => `<li><span class="muted">Tag ${int(d.day)}</span> ${esc(d.text)}</li>`).join('')}</ul></div></div>`;
 }
 
+// ================================================================ Schritt B: Vorstand und Aufsicht nach dem Börsengang
+/** Ad-hoc-Meldungen: nur Bausteine; dazu vertrauliche Insiderinformationen und die Hochrechnung des Quartals */
+function adhocHtml(f, v) {
+  if (f.status !== 'listed' || !f.gov) return '';
+  const g = f.gov, c = v.catalog;
+  const ins = g.inside.length ? `<div class="firm-box"><p class="small"><b>Vertraulich – Insiderinformation:</b></p><ul class="small firm-dd">${g.inside.map((i) => `<li>${esc(i.text)} (etwa ${sgn(i.x, 0)} auf das Quartalsergebnis). Vorschlag: „${esc(c.adhoc.find((a) => a.id === i.adhoc)?.label ?? i.adhoc)}“, ${esc(c.adhocSize.find((z) => z.id === i.size)?.label ?? i.size)}.</li>`).join('')}</ul><p class="muted small">Bis zur Veröffentlichung sind Eigengeschäfte gesperrt.</p></div>` : '';
+  const proj = g.proj ? `<div class="firm-box"><p class="small"><b>Vertraulich – Hochrechnung:</b> Das Quartal steht fest, Ergebnis etwa ${sgn(g.proj.rel)} gegenüber der Erwartung ohne eure Prognose und Meldungen.${g.proj.duty ? ' <b>Pflicht zur Gewinnwarnung</b> vor den Zahlen – sonst meldet sich die Börsenaufsicht.' : ''}</p></div>` : '';
+  const list = f.adhoc.length ? `<ul class="small firm-dec">${f.adhoc.map((a) => `<li><span class="muted">Tag ${int(a.day)}</span> ${esc(a.label)} (${esc(a.sizeLabel)}) – <span class="${ADHOC_ST[a.status]?.[1] ?? ''}">${esc(ADHOC_ST[a.status]?.[0] ?? a.status)}</span>${a.rel != null ? ` <span class="muted">(Zahlen ${sgn(a.rel)})</span>` : ''}</li>`).join('')}</ul>` : '';
+  return `<div class="card"><h2 class="card-h">Ad-hoc-Meldung <span class="muted small">kursrelevante Nachricht</span></h2><div class="body">
+    <p class="small">Meldungen bestehen nur aus festen Bausteinen. Sie verschieben die Erwartung der Analysten – so weit der Markt dem Vorstand vertraut. Die nächsten Quartalszahlen müssen sie decken; sonst sinkt die Glaubwürdigkeit, und die Börsenaufsicht verhängt auf passende Eigengeschäfte ein Bußgeld.</p>
+    ${ins}${proj}
+    ${f.isFounder ? `<form id="firmAdhocForm" class="firm-form"><div class="row2">
+      <div class="field"><label for="faKind">Baustein</label><select id="faKind">${opts(c.adhoc, g.inside[0]?.adhoc ?? (g.proj?.duty ? 'warnung' : 'grossauftrag'))}</select></div>
+      <div class="field"><label for="faSize">Auswirkung auf das Quartalsergebnis</label><select id="faSize">${opts(c.adhocSize, g.inside[0]?.size ?? 'leicht')}</select></div></div>
+      <div class="row-actions"><button type="submit" class="btn"${g.adhocLeft ? '' : ' disabled'}>Veröffentlichen</button><span class="muted small">noch ${int(g.adhocLeft)} in diesem Quartal</span></div></form>` : '<p class="muted small">Meldungen veröffentlicht der Gründer (Vorstand).</p>'}
+    ${list}
+  </div></div>`;
+}
+
+/** Hauptversammlung: Anträge des Vorstands */
+function agmHtml(f, v) {
+  if (f.status !== 'listed' || !f.gov) return '';
+  const g = f.gov, c = v.catalog, plan = g.agmPlan ?? {};
+  const sel = (id, list, cur, fmtx) => `<select id="${id}"${f.isFounder && !g.agmOpen ? '' : ' disabled'}><option value="0">kein Antrag</option>${list.map((x) => `<option value="${x}"${x === cur ? ' selected' : ''}>${esc(fmtx(x))}</option>`).join('')}</select>`;
+  const last = f.lastAgm ? `<p class="small">Letzte Hauptversammlung (Tag ${int(f.lastAgm.day)}): ${f.lastAgm.results.map((r) => `${esc(r.title)} <span class="${r.ok ? 'up' : 'down'}">${r.ok ? 'angenommen' : 'abgelehnt'}</span> (${num(r.share, 1)} %)`).join(' · ')}</p>` : '';
+  return `<div class="card"><h2 class="card-h">Hauptversammlung <span class="muted small">einmal je Saison</span></h2><div class="body">
+    <p class="small">Die Gründergruppe stimmt mit ihren Anteilen, Mitspieler mit Aktien im Depot und die Fonds stimmen mit. Bei Vergütung und Entlastung stimmt der Gründer nicht mit. Unter 50 % kann der Vorstand verlieren – eine verweigerte Entlastung kostet Glaubwürdigkeit.</p>
+    ${g.agmOpen ? `<p class="note">Die Hauptversammlung läuft: ${g.agmOpen.items.map((i) => esc(i.title)).join(', ')}. Abstimmen unter „Termine → Hauptversammlungen“.</p>` : ''}
+    ${!g.agmEnabled ? '<p class="note">Hauptversammlungen sind derzeit abgeschaltet.</p>' : ''}
+    <form id="firmAgmForm" class="firm-form">
+      <div class="row2"><div class="field"><label for="fgDiv">Sonderdividende</label>${sel('fgDiv', c.agmDiv, plan.dividend, (x) => `${int(x * 100)} % des Kurses`)}</div>
+        <div class="field"><label for="fgCap">Kapitalerhöhung</label>${sel('fgCap', c.agmCap, plan.capital, (x) => `${int(x * 100)} % neue Aktien`)}</div></div>
+      <div class="row2"><div class="field"><label for="fgSplit">Aktiensplit</label>${sel('fgSplit', c.agmSplits, plan.split, (x) => `${x}:1`)}</div>
+        <div class="field"><label for="fgPay">Vergütung des Vorstands (€, höchstens ${eur(g.payCap, 0)})</label><input id="fgPay" type="number" min="0" max="${int(g.payCap)}" step="50" value="${int(plan.pay ?? 0)}"${f.isFounder && !g.agmOpen ? '' : ' disabled'}></div></div>
+      <p class="muted small">Die Vergütung kommt aus der Firmenkasse in dein Depot und wird veröffentlicht. Entlastung des Vorstands steht immer auf der Tagesordnung.</p>
+      ${f.isFounder ? `<div class="row-actions"><button type="submit" class="btn ghost" data-convene="0"${g.agmOpen ? ' disabled' : ''}>Anträge speichern</button><button type="submit" class="btn" data-convene="1"${g.agmOpen || g.agmHeld || !g.agmEnabled ? ' disabled' : ''}>Jetzt einberufen</button>${g.agmHeld ? '<span class="muted small">In dieser Saison schon getagt</span>' : ''}</div>` : ''}
+    </form>${last}
+  </div></div>`;
+}
+
+/** Übernahmeangebot oder Fusion für die eigene Firma */
+function offerHtml(f) {
+  const o = f.gov?.offer;
+  if (!o) return '';
+  const what = o.kind === 'fusion' ? `Fusion: ${esc(o.bidder)} will die ${esc(f.name)} per Aktientausch übernehmen (${num(o.ratio, 3)} Aktien je Aktie, Aufschlag ${sgn(o.premium ?? 0, 0)}). Die Hauptversammlung entscheidet am Handelstag ${int(o.voteDay ?? 0)}; die Gründergruppe stimmt nach der Empfehlung des Vorstands.`
+    : `Übernahmeangebot: ${esc(o.bidder)} bietet ${num(o.price)} € je Aktie (Aufschlag ${sgn(o.premium ?? 0, 0)}), Annahmefrist bis Handelstag ${int(o.endDay ?? 0)}. Ohne eure Anteile kommt das Angebot nur zustande, wenn ihr weniger als die Hälfte haltet. Wer nicht andient, wird bei Erfolg mit 97 % des Angebotspreises abgefunden.`;
+  return `<div class="card firm-offer"><h2 class="card-h">${o.kind === 'fusion' ? 'Fusion angekündigt' : 'Übernahmeangebot'}</h2><div class="body">
+    <p>${what}</p>
+    ${o.rec ? `<p class="small">Empfehlung des Vorstands: <b>${o.rec === 'annehmen' ? 'annehmen' : 'ablehnen'}</b></p>` : ''}
+    <div class="row-actions">
+      ${f.isFounder && !o.rec ? '<button type="button" class="btn buy" data-act="firmRec" data-rec="annehmen">Annahme empfehlen</button><button type="button" class="btn sell" data-act="firmRec" data-rec="ablehnen">Ablehnung empfehlen</button>' : ''}
+      ${o.kind !== 'fusion' ? `<button type="button" class="btn${o.tendered ? ' ghost' : ''}" data-act="firmTender" data-on="${o.tendered ? '0' : '1'}">${o.tendered ? 'Andienung zurückziehen' : 'Meine Anteile andienen'}</button>` : ''}
+    </div>
+    ${o.kind !== 'fusion' && o.p != null ? `<p class="muted small">Erfolgsaussicht nach heutigem Stand: ${int(Math.round((o.p ?? 0) * 100))} %.</p>` : ''}
+  </div></div>`;
+}
+
+/** Lobbyarbeit (Gründer): Vorlagen, die die Branche betreffen */
+function lobbyHtml(f) {
+  if (!f.isFounder || !(f.status === 'startup' || f.status === 'listed')) return '';
+  const bills = f.lobbyBills ?? [];
+  const mine = f.lobby ?? [];
+  return `<div class="card"><h2 class="card-h">Lobbyarbeit <span class="muted small">Lobbyregister des Parlaments</span></h2><div class="body">
+    <p class="small">Werben für oder gegen ein Gesetz, das eure Branche betrifft: Kostet 0,4 % des Eigenkapitals aus der Firmenkasse und Ansehen, steht öffentlich im Lobbyregister und kann einen Skandal auslösen. Wirkung nur für eure Firma und gedeckelt – an der Abstimmung ändert sie nichts.</p>
+    ${bills.length ? `<ul class="small firm-dec">${bills.map((b) => `<li><b>${esc(b.title)}</b> <span class="${b.eff > 0 ? 'up' : 'down'}">(${sgn(b.eff)} für die Branche)</span>${b.mine ? ` – eingetragen: ${b.mine > 0 ? 'dafür' : 'dagegen'}` : ` <button type="button" class="btn small ghost" data-act="firmLobby" data-id="${esc(b.id)}" data-dir="${b.eff > 0 ? 1 : -1}">${b.eff > 0 ? 'Dafür werben' : 'Ausnahme erwirken'}</button>`}</li>`).join('')}</ul>` : '<p class="muted small">Im Parlament liegt gerade keine Vorlage, die eure Branche betrifft.</p>'}
+    ${mine.length ? `<p class="small">Bisherige Einträge: ${mine.map((l) => `${esc(l.title)} (${l.dir > 0 ? 'dafür' : 'dagegen'})`).join(' · ')}</p>` : ''}
+    <p class="muted small">Ansehen: ${int(f.reputation ?? 60)} von 100${f.scandals ? ` · ${int(f.scandals)} Skandal${f.scandals === 1 ? '' : 'e'}` : ''}</p>
+  </div></div>`;
+}
+
+/** Rückzug von der Börse (Gründer) */
+function withdrawHtml(f) {
+  const w = f.gov?.withdraw;
+  if (!f.isFounder || f.status !== 'listed' || !w) return '';
+  return `<div class="card"><h2 class="card-h">Rückzug von der Börse</h2><div class="body">
+    <p class="small">Der Streubesitz wird mit ${num(w.px)} € je Aktie abgefunden (10 % über dem Kurs). Den Aufschlag (${eur(w.prem, 0)}) und 5 % Verfahrenskosten trägt die Gründergruppe; euch bleiben etwa ${eur(w.net, 0)} (alle Gründer zusammen). Nur im Handelsfenster und wenn keine Ad-hoc-Meldung offen ist.</p>
+    ${w.why ? `<p class="note">${esc(w.why)}</p>` : ''}
+    <div class="row-actions"><button type="button" class="btn sell" data-act="firmWithdraw"${w.why ? ' disabled' : ''}>Rückzug beantragen</button></div>
+  </div></div>`;
+}
+
+/** Öffentliche Angaben: Analysten, Rang, Hinweise der Aufsicht */
+function publicGovHtml(f) {
+  if (f.status !== 'listed') return '';
+  const cov = f.coverage;
+  const ana = cov?.list?.length ? `<table><thead><tr><th>Haus</th><th>Urteil</th><th class="num">Kursziel</th><th class="num">Potenzial</th></tr></thead><tbody>${cov.list.map((a) => `<tr><td>${a.kind === 'rivale' ? player(a.by) : esc(a.by)}</td><td class="${a.rating === 'Kaufen' ? 'up' : a.rating === 'Verkaufen' ? 'down' : ''}">${esc(a.rating)}</td><td class="num">${num(a.target)} €</td><td class="num">${sgn(a.up, 0)}</td></tr>`).join('')}</tbody></table>` : '';
+  const why = cov?.list?.length ? (cov.why?.length ? `<p class="muted small">Begründung der Analysten: ${esc(cov.why.join(', '))}</p>` : '') : '<p class="muted small">Die Analysten melden sich nach den nächsten Quartalszahlen.</p>';
+  const notes = f.notices?.length ? `<h3 class="small">Hinweise der Börsenaufsicht</h3><ul class="small firm-dec">${f.notices.map((n) => `<li><span class="muted">Tag ${int(n.day)}</span> <span class="down">${esc(n.text)}</span>${n.fine ? ` (Bußgeld ${eur(n.fine, 0)})` : ''}</li>`).join('')}</ul>` : '';
+  return `<div class="card"><h2 class="card-h">Analysten &amp; Ansehen</h2>${ana ? `<div class="body flush scroll-x">${ana}</div>` : ''}<div class="body">${why}
+    <div class="kpis"><div><small>Unternehmer-Rangliste</small><b>${f.rank ? `Platz ${int(f.rank.rank)} von ${int(f.rank.of)}` : '–'}</b><small>${f.rank ? `${int(f.rank.score)} Punkte` : ''}</small></div>
+      <div><small>Wertsteigerung seit Börsengang</small><b>${sgn(f.tsr ?? 0)}</b><small>mit Dividenden</small></div>
+      <div><small>Ansehen</small><b>${int(f.reputation ?? 60)}</b><small>von 100</small></div>
+      <div><small>Glaubwürdigkeit</small><b>${esc(f.credibility?.text?.split(' – ')[0] ?? '–')}</b></div></div>
+    ${notes}</div></div>`;
+}
+
+/** Unternehmer der Saison: Rangliste der notierten Spielerfirmen und Ruhmeshalle */
+function rankingHtml() {
+  const r = S.firmRanking;
+  if (!r || (!r.rows.length && !r.fame.length)) return '';
+  const rows = r.rows.slice(0, 10);
+  return `<div class="card"><h2 class="card-h">Unternehmer der Saison <span class="muted small">nach Punkten</span></h2>
+    ${rows.length ? `<div class="body flush scroll-x"><table><thead><tr><th class="num">#</th><th>Firma</th><th>Gründer</th><th class="num">Wert</th><th class="num">Dividenden</th><th>Rating</th><th class="num">Punkte</th></tr></thead><tbody>
+      ${rows.map((x) => `<tr><td class="num">${int(x.rank)}</td><td><button type="button" class="sym-btn has-logo" data-act="sym" data-sym="${esc(x.symbol)}">${logo(x.symbol, { size: 20, name: x.name })}<b>${esc(x.name)}</b></button></td><td>${player(x.founder)}${x.rival ? ' <span class="badge-s">Rivale</span>' : ''}</td><td class="num">${sgn(x.tsr, 0)}</td><td class="num">${int(x.dividends)}</td><td>${esc(x.rating ?? '–')}</td><td class="num"><b>${int(x.score)}</b></td></tr>`).join('')}
+    </tbody></table></div><div class="body"><p class="muted small">Punkte aus Wertsteigerung je Aktie seit dem Börsengang (mit Dividenden), Zahl der Ausschüttungen und Rating. Zum Saisonende kommen die drei Besten in die Ruhmeshalle.</p></div>` : '<div class="body"><p class="muted small">Noch keine Spielerfirma an der Börse.</p></div>'}
+    ${r.fame.length ? `<div class="body"><h3 class="small">Ruhmeshalle</h3><ul class="small firm-dec">${r.fame.map((e) => `<li><b>Saison ${int(e.season)}:</b> ${e.top.map((t) => `${int(t.rank)}. ${esc(t.founder)} (${esc(t.name)}, ${int(t.score)} Punkte)`).join(' · ')}</li>`).join('')}</ul></div>` : ''}
+  </div>`;
+}
+
 // ================================================================ Darstellung
 function render() {
   const el = $('#v-gruender');
@@ -184,8 +300,8 @@ function render() {
   if (!v.enabled && !v.firm) { patch(el, `<div class="page"><div class="card"><div class="body"><p>Gründungen sind derzeit abgeschaltet.</p></div></div>${listHtml(v)}</div>`); return; }
   const f = v.firm;
   const html = f
-    ? `<div class="page">${invitesHtml(v)}${headHtml(f)}<div class="grid2">${boardHtml(f, v)}${ipoHtml(f, v)}${dealHtml(f, v)}</div>${quartersHtml(f)}${holdersHtml(f)}${historyHtml(f)}${listHtml(v)}</div>`
-    : `<div class="page">${invitesHtml(v)}${foundHtml(v)}${listHtml(v)}</div>`;
+    ? `<div class="page">${invitesHtml(v)}${headHtml(f)}${offerHtml(f)}<div class="grid2">${boardHtml(f, v)}${ipoHtml(f, v)}${dealHtml(f, v)}${adhocHtml(f, v)}${agmHtml(f, v)}${lobbyHtml(f)}</div>${publicGovHtml(f)}${quartersHtml(f)}${holdersHtml(f)}${historyHtml(f)}${withdrawHtml(f)}${rankingHtml()}${listHtml(v)}</div>`
+    : `<div class="page">${invitesHtml(v)}${foundHtml(v)}${rankingHtml()}${listHtml(v)}</div>`;
   // Eingaben im Gründungsformular nicht verlieren, wenn neu gezeichnet wird
   const keep = new Map();
   for (const i of el.querySelectorAll('#firmFoundForm input:not([type=radio]), #firmFoundForm select, #firmFoundForm textarea')) keep.set(i.id, i.value);
@@ -195,7 +311,12 @@ function render() {
 
 async function load() {
   if (!loggedIn()) { render(); return; }
-  try { const r = await request('firmView'); S.firmView = r.firm; changed('firm'); } catch (e) { toast(e.message, 'err'); }
+  try {
+    const [r, k] = await Promise.all([request('firmView'), request('firmRanking').catch(() => null)]);
+    S.firmView = r.firm;
+    if (k?.firmRanking) S.firmRanking = k.firmRanking;
+    changed('firm');
+  } catch (e) { toast(e.message, 'err'); }
 }
 
 async function run(type, data, msg) {
@@ -223,7 +344,19 @@ export function initFirm() {
     const a = e.target.closest('[data-act]');
     if (!a) return;
     if (a.dataset.act === 'firmDecline') run('firmDecline', { id: a.dataset.id }, 'Einladung abgelehnt.');
-    else if (a.dataset.act === 'firmDissolve') {
+    else if (a.dataset.act === 'firmRec') {
+      const rec = a.dataset.rec;
+      if (await ask({ title: rec === 'annehmen' ? 'Annahme empfehlen?' : 'Ablehnung empfehlen?', text: 'Die Empfehlung des Vorstands wird veröffentlicht und lässt sich nicht mehr ändern.', ok: 'Empfehlen' })) run('firmOffer', { rec }, 'Empfehlung veröffentlicht.');
+    } else if (a.dataset.act === 'firmTender') {
+      const on = a.dataset.on === '1';
+      run('firmOffer', { tender: on }, on ? 'Anteile angedient – bei Erfolg erhältst du den Angebotspreis.' : 'Andienung zurückgezogen.');
+    } else if (a.dataset.act === 'firmLobby') {
+      const dir = Number(a.dataset.dir);
+      if (await ask({ title: 'Lobbyarbeit eintragen?', text: 'Kostet 0,4 % des Eigenkapitals aus der Firmenkasse und Ansehen, steht öffentlich im Lobbyregister und kann einen Skandal auslösen.', ok: 'Eintragen' })) run('firmLobby', { id: a.dataset.id, dir }, 'Im Lobbyregister eingetragen.');
+    } else if (a.dataset.act === 'firmWithdraw') {
+      const w = S.firmView?.firm?.gov?.withdraw;
+      if (w && await ask({ title: 'Rückzug von der Börse?', text: `Der Streubesitz wird mit ${num(w.px)} € je Aktie abgefunden; der Gründergruppe bleiben etwa ${eur(w.net, 0)}. Die Firma endet damit.`, ok: 'Rückzug beantragen', danger: true, typed: 'RÜCKZUG' })) run('firmWithdraw', { confirm: true }, 'Rückzug vollzogen – die Auszahlung liegt im Depot.');
+    } else if (a.dataset.act === 'firmDissolve') {
       if (await ask({ title: 'Firma auflösen?', text: 'Alle Inhaber erhalten den Buchwert ihrer Anteile abzüglich 5 % Abwicklungskosten. Kürzel und Logo werden frei.', ok: 'Auflösen', danger: true, typed: 'AUFLÖSEN' })) run('firmDissolve', { confirm: true }, 'Firma aufgelöst – die Auszahlung liegt im Depot.');
     }
   });
@@ -254,6 +387,16 @@ export function initFirm() {
       const side = e.submitter?.dataset.side ?? 'sell';
       const qty = Number($('#fdQty').value);
       if (await ask({ title: side === 'sell' ? 'Anteile verkaufen?' : 'Anteile zukaufen?', text: `${int(qty)} Aktien – das Geschäft wird als Directors' Dealing mit deinem Namen veröffentlicht.`, ok: side === 'sell' ? 'Verkaufen' : 'Zukaufen' })) run('firmDeal', { side, qty }, 'Eigengeschäft ausgeführt und veröffentlicht.');
+    } else if (t.id === 'firmAdhocForm') {
+      e.preventDefault();
+      const kind = $('#faKind').value, size = $('#faSize').value;
+      const lbl = S.firmView?.catalog?.adhoc?.find((x) => x.id === kind)?.label ?? kind;
+      if (await ask({ title: `Ad-hoc-Meldung „${lbl}“ veröffentlichen?`, text: 'Die Meldung ist sofort öffentlich. Decken die nächsten Quartalszahlen sie nicht, sinkt die Glaubwürdigkeit und die Börsenaufsicht meldet sich.', ok: 'Veröffentlichen' })) run('firmAdhoc', { kind, size }, 'Ad-hoc-Meldung veröffentlicht.');
+    } else if (t.id === 'firmAgmForm') {
+      e.preventDefault();
+      const convene = e.submitter?.dataset.convene === '1';
+      const d = { dividend: Number($('#fgDiv').value), capital: Number($('#fgCap').value), split: Number($('#fgSplit').value), pay: Number($('#fgPay').value) || 0, convene };
+      if (!convene || await ask({ title: 'Hauptversammlung einberufen?', text: 'Die Tagesordnung wird veröffentlicht; abgestimmt wird zum Ende des nächsten Abendhandels.', ok: 'Einberufen' })) run('firmAgm', d, convene ? 'Hauptversammlung einberufen.' : 'Anträge gespeichert – sie gelten für die nächste Hauptversammlung.');
     } else if (t.id === 'firmInviteForm') {
       e.preventDefault();
       const name = $('#fiName').value.trim();

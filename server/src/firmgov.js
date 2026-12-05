@@ -1,0 +1,565 @@
+// Spielerfirmen, Schritt B: Vorstand und Aufsicht nach dem Börsengang (Regeln und Zahlen in firmmodel.js, Zustand in firm.js).
+//  – Ad-hoc-Meldungen nur aus Bausteinen. Sie verschieben nur den Konsens (wie die Prognose); die nächsten Zahlen zeigen, ob
+//    sie gedeckt waren. Nicht gedeckt → Glaubwürdigkeit sinkt, Hinweis der Aufsicht, Bußgeld auf Eigengeschäfte, die von der
+//    falschen Meldung profitiert hätten. Insiderinformationen (Großauftrag, Kundenverlust …) kennt nur der Vorstand: bis zur
+//    Meldung sind Eigengeschäfte gesperrt; wer ein deutlich schlechteres Quartal kennt und nicht warnt, bekommt einen Hinweis.
+//  – Hauptversammlung: Anträge des Vorstands (Sonderdividende, Kapitalerhöhung, Aktiensplit, Vergütung, Entlastung). Die
+//    Gründergruppe stimmt mit ihren Anteilen, bei Vergütung und Entlastung nur die Mitgründer (Interessenkonflikt).
+//  – Lobbyarbeit: kostet Firmenkasse und Ansehen, steht im Lobbyregister, kann einen Skandal auslösen; die Wirkung kommt nur
+//    über die Gesetzeswirkung für die eigene Firma (politics.js → lobbyEffect, addPolicyEffect) und ist gedeckelt.
+//  – Übernahme (corporate.js), Fusion (merger.js), Rückzug von der Börse (delist.js), Insolvenz bei Note C (credit.js):
+//    Ende immer über Firms.end (→ #close: Auszahlung, Rangliste, Meldung).
+//  – Analysten (Börsenzeitung, Rivalen) mit Kursziel; Unternehmer-Rangliste und Ruhmeshalle.
+import * as M from './firmmodel.js';
+import { SECTORS } from './world.js';
+import { RATINGS } from './ratings.js';
+import { clamp, fmt, gauss, r2, rnd, uid } from './util.js';
+
+export const AUTHORITY = 'Börsenaufsicht Wiborien';
+const PAPER = 'Börsenzeitung';
+const WITHDRAW_PREM = 0.1;       // Aufschlag für den Streubesitz beim Rückzug von der Börse
+const WITHDRAW_COST = 0.05;      // Kosten des Verfahrens (wie das Auflösen vor dem Börsengang)
+const r4 = (x) => Math.round(x * 1e4) / 1e4;
+const pct = (x, d = 1) => `${x >= 0 ? '+' : '−'}${Math.abs(x * 100).toLocaleString('de-DE', { maximumFractionDigits: d })} %`;
+const sizeWord = (size) => (M.ADHOC_SIZE[size]?.label ?? '').split(' (')[0];
+
+// ====================================================================== Ad-hoc-Meldungen
+/** Meldungen im laufenden Quartal */
+export function adhocCount(pf) { return (pf.adhoc ?? []).filter((a) => a.report === pf.reports).length; }
+/** offene Insiderinformation (noch nicht gemeldet) */
+export function insidePending(pf) { return (pf.inside ?? []).filter((i) => i.report === pf.reports && !i.published); }
+
+/** Ad-hoc-Meldung veröffentlichen. o: {kind, size} – nur Bausteine aus M.ADHOC und M.ADHOC_SIZE */
+export function adhoc(F, p, { kind, size } = {}) {
+  const g = F.g;
+  const pf = F.founderFirm(p);
+  if (pf.status !== 'listed') throw new Error('Ad-hoc-Meldungen gibt es erst nach dem Börsengang');
+  const A = M.ADHOC[String(kind ?? '')];
+  if (!A) throw new Error('Bitte einen Baustein für die Meldung wählen');
+  const Z = M.ADHOC_SIZE[String(size ?? '')];
+  if (!Z) throw new Error('Bitte die Größe der Auswirkung wählen');
+  if (adhocCount(pf) >= M.ADHOC_MAX) throw new Error(`Höchstens ${M.ADHOC_MAX} Ad-hoc-Meldungen je Quartal`);
+  const s = g.stocks.get(pf.symbol);
+  if (!s || s.delisted) throw new Error('Die Aktie wird nicht gehandelt');
+  const f = s.fund;
+  const claim = A.sign * Z.k;
+  // Der Markt glaubt der Meldung so weit, wie er dem Vorstand vertraut
+  const eff = r4(claim * clamp(pf.trust ?? 0.8, 0.2, 1));
+  const base = f.consensus;
+  g.causes?.set(`Ad-hoc-Meldung ${pf.symbol}: ${A.label}`);
+  g.econ.revalue(() => F.shiftBias(pf, f, 1 + eff));
+  pf.qAdj = r4((pf.qAdj ?? 1) * (1 + eff));
+  g.econ.bumpVol(s, 1.5);
+  const x = { id: uid(3), day: g.day, report: pf.reports, kind, size, claim, eff, base, status: 'open' };
+  pf.adhoc = [x, ...(pf.adhoc ?? [])].slice(0, 16);
+  pf.adhocDay = g.day;
+  // Insiderinformationen in derselben Richtung gelten damit als veröffentlicht
+  for (const i of pf.inside ?? []) if (!i.published && Math.sign(i.x) === A.sign) i.published = g.day;
+  const title = `Ad-hoc-Meldung: ${pf.name} ${A.head} – Auswirkung auf das Quartalsergebnis ${sizeWord(size)}`;
+  g.addNews({ id: `corp-adhoc-${pf.id}-${x.id}`, title, source: 'Ad-hoc-Meldung', real: false, sentiment: A.sign * (0.2 + Z.k), sectors: [pf.sector], symbol: pf.symbol, affected: [pf.symbol], ts: Date.now() }, false);
+  g.chronicle?.add?.(pf.symbol, { kind: 'adhoc', title: `Ad-hoc: ${A.label} (${sizeWord(size)})`, text: A.short });
+  g.log('corporate', title, { symbol: pf.symbol });
+  F.logDecision(pf, { kind: 'adhoc', text: `Ad-hoc-Meldung: ${A.label}, Auswirkung ${sizeWord(size)}` });
+  F.touch();
+  return F.view(p);
+}
+
+/** Abstand des Ergebnisses zur Erwartung ohne Aussagen des Vorstands (Prognose, Ad-hoc) */
+export function relToNeutral(pf, surprise) { return (1 + (surprise ?? 0)) * (1 + (pf.guideB ?? 0)) * (pf.qAdj ?? 1) - 1; }
+
+/**
+ * Quartalszahlen einer notierten Spielerfirma (vor dem übrigen Quartalsabschluss in firm.js): Ad-hoc-Meldungen prüfen,
+ * verspätete Gewinnwarnung erkennen, Quartalszustand zurücksetzen.
+ */
+export function onReport(F, pf, s, q) {
+  const g = F.g;
+  const rel = relToNeutral(pf, q.surprise);
+  for (const a of (pf.adhoc ?? []).filter((x) => x.status === 'open' && x.report === pf.reports)) {
+    const ok = M.adhocCovered(a.claim, 1, 1 + rel);
+    a.status = ok ? 'covered' : 'uncovered';
+    a.rel = r4(rel);
+    if (!ok) uncovered(F, pf, s, a);
+  }
+  const warned = (pf.adhoc ?? []).some((a) => a.report === pf.reports && a.claim < 0);
+  const knewNeg = (pf.inside ?? []).some((i) => i.report === pf.reports && i.x <= -0.06 && !i.published);
+  const knewPre = pf.preDay != null && pf.preDay < g.day && (pf.proj ?? 0) <= M.LATE_WARN;
+  if (!warned && rel <= M.LATE_WARN && (knewNeg || knewPre)) {
+    supervise(F, pf, 'late', `Quartalsergebnis ${pct(rel)} unter der Erwartung, ohne rechtzeitige Gewinnwarnung (Ad-hoc-Pflicht)`, { k: 1 });
+  }
+  pf.qAdj = 1; pf.inside = []; pf.preDay = null; pf.proj = null;
+}
+
+/** Meldung nicht gedeckt: Glaubwürdigkeit, Hinweis der Aufsicht, Bußgeld auf passende Eigengeschäfte */
+function uncovered(F, pf, s, a) {
+  const g = F.g;
+  pf.adhocMisses = (pf.adhocMisses ?? 0) + 1;
+  // Eigengeschäfte seit der Meldung, die von ihr profitiert hätten: doppelter Vorteil als Bußgeld
+  const fines = {};
+  for (const d of pf.dd ?? []) {
+    if (!d.pid || d.day < a.day || (a.claim > 0 ? d.side !== 'sell' : d.side !== 'buy')) continue;
+    const fine = Math.round((2 * Math.abs(a.eff) * (d.volume ?? d.qty * d.price)) / pf.scale);
+    if (fine > 0) fines[d.pid] = (fines[d.pid] ?? 0) + fine;
+  }
+  const A = M.ADHOC[a.kind];
+  supervise(F, pf, 'adhoc', `Ad-hoc-Meldung „${A?.label ?? a.kind}“ vom Handelstag ${a.day} wurde von den Zahlen nicht gedeckt (${pct(a.rel)} statt ${pct(a.claim, 0)})`, { k: Math.abs(a.claim) >= 0.1 ? 1 : 0.5, fines });
+}
+
+/**
+ * Hinweis der Börsenaufsicht: öffentlich, kostet Glaubwürdigkeit (k = Schwere), optional Bußgelder je Spieler (€).
+ */
+export function supervise(F, pf, kind, text, { k = 1, fines = {} } = {}) {
+  const g = F.g;
+  const s = g.stocks.get(pf.symbol);
+  const c = M.credPenalty(pf, k);
+  const apply = () => { pf.trust = c.trust; pf.credLog = c.credLog; if (s?.fund) s.fund.credLog = c.credLog; };
+  if (s && !s.delisted) g.econ.revalue(apply); else apply();
+  let total = 0;
+  for (const [pid, fine] of Object.entries(fines)) {
+    const p = g.players.get(pid);
+    if (!p || !(fine > 0)) continue;
+    p.cash -= fine; p.realized = (p.realized ?? 0) - fine;
+    p.compliance ??= { cases: 0, warnings: 0, fines: 0, finedTotal: 0 };
+    p.compliance.cases++; p.compliance.fines++; p.compliance.finedTotal += fine;
+    g.recordFill({ ts: g.clock.now(), owner: pid, account: pid, symbol: pf.symbol, side: 'fee', qty: 0, price: 0, fee: fine, realized: -fine, kind: 'fine' });
+    g.markDirty(p);
+    g.cases?.unshift?.({ id: uid(4), ts: Date.now(), owner: pid, name: p.name, kind: 'firm', text: 'Irreführende Ad-hoc-Meldung mit Eigengeschäft', detail: `${pf.name}: ${text}`, fine });
+    if (g.cases?.length > 300) g.cases.pop();
+    g.notify(pid, { kind: 'regulator', title: `Bußgeld ${fmt(fine)} €`, text: `${AUTHORITY}: ${text}. Dein Eigengeschäft hätte von der Meldung profitiert – das Bußgeld beträgt den doppelten Vorteil.` });
+    total += fine;
+  }
+  pf.notices = [{ day: g.day, kind, text, fine: total }, ...(pf.notices ?? [])].slice(0, 12);
+  const title = `${AUTHORITY}: Hinweis an ${pf.name} – ${text}${total ? ` (Bußgeld ${fmt(total)} €)` : ''}`;
+  g.addNews({ id: `corp-auf-${pf.id}-${g.day}-${uid(2)}`, title, source: AUTHORITY, real: false, sentiment: -0.3, sectors: [pf.sector], symbol: pf.symbol, affected: [pf.symbol], ts: Date.now() }, false);
+  g.chronicle?.add?.(pf.symbol, { kind: 'notice', title: 'Hinweis der Börsenaufsicht', text });
+  g.log('regulator', title, { symbol: pf.symbol });
+  F.tell(pf, `Hinweis der Börsenaufsicht: ${pf.name}`, `${text}. Die Glaubwürdigkeit des Vorstands sinkt – Analysten rechnen einen Abschlag ein.`);
+  F.adminNote(`Aufsicht: ${pf.name} – ${text}`, pf.id);
+  F.touch();
+}
+
+/**
+ * Täglich für notierte Spielerfirmen (firm.js #listedDay): Hochrechnung des Quartals (der Vorstand kennt das Ergebnis vor
+ * dem Markt) und Insiderinformationen.
+ */
+export function insiderDay(F, pf, s) {
+  const g = F.g, f = s.fund, cfg = F.cfg;
+  if (!f) return;
+  // Hochrechnung: das Quartal steht im Unternehmen fest (fundamentals.js f.pre, drei Tage vor den Zahlen)
+  if (f.pre && pf.preDay == null) {
+    pf.preDay = g.day;
+    const k = (1 + f.pre.surprise) / (1 + (f.gbias ?? 0)) / (f.pre.cutF ?? 1);
+    pf.proj = r4(k * (1 + (pf.guideB ?? 0)) * (pf.qAdj ?? 1) - 1);
+    const duty = pf.proj <= M.LATE_WARN;
+    F.tell(pf, `Vertraulich: Hochrechnung ${pf.name}`, `Das Quartal steht fest: Ergebnis etwa ${pct(pf.proj)} gegenüber der Erwartung ohne eure Prognose und Meldungen.${duty ? ' Das ist deutlich darunter – Pflicht zur Gewinnwarnung (Ad-hoc) vor den Zahlen, sonst meldet sich die Börsenaufsicht.' : ''}`);
+    F.touch();
+  }
+  // Insiderinformation (im Mittel ohne Wirkung auf das Ergebnis: gute und schlechte Nachrichten heben sich auf)
+  const qd = Math.max(1, cfg.quarterDays ?? 21);
+  if (cfg.firmInsideEvents !== false && f.nextEarningsDay - g.day > 3 && Math.random() < M.INSIDE_P_DAY * (21 / qd)) {
+    const e = M.drawInside();
+    f.gbias = (1 + (f.gbias ?? 0)) / (1 + e.x) - 1;      // nur die Wahrheit ändert sich, der Konsens nicht
+    pf.inside = [...(pf.inside ?? []), { id: uid(3), day: g.day, report: pf.reports, kind: e.kind, x: e.x, published: false }].slice(-6);
+    const I = M.INSIDE[e.kind];
+    F.tell(pf, `Vertraulich: Insiderinformation ${pf.name}`, `${I.text} – Auswirkung etwa ${pct(e.x, 0)} auf das Quartalsergebnis. Eigengeschäfte sind gesperrt, bis ihr das per Ad-hoc-Meldung veröffentlicht (Vorschlag: „${M.ADHOC[I.adhoc].label}“, ${sizeWord(M.sizeFor(e.x))}).`);
+    F.touch();
+  }
+}
+
+// ====================================================================== Hauptversammlung
+/** Höchstvergütung je Hauptversammlung (€ Spielerkonto): Einstellung, höchstens 1 % des Eigenkapitals im Maßstab */
+export function payCap(F, pf, s) {
+  const eq = Math.max(0, s?.fund?.bs?.eq ?? 0) / pf.scale;
+  return Math.max(0, Math.floor(Math.min(F.cfg.firmPayMax ?? 1000, 0.01 * eq)));
+}
+
+/** Anträge für die nächste Hauptversammlung festlegen (optional sofort einberufen) */
+export function agmPlan(F, p, o = {}) {
+  const g = F.g;
+  const pf = F.founderFirm(p);
+  if (pf.status !== 'listed') throw new Error('Eine Hauptversammlung gibt es erst nach dem Börsengang');
+  const s = g.stocks.get(pf.symbol);
+  if (!s || s.delisted) throw new Error('Die Aktie wird nicht gehandelt');
+  const pick = (v, list, what) => { const x = Number(v ?? 0); if (!x) return 0; if (!list.includes(x)) throw new Error(`Ungültige Auswahl: ${what}`); return x; };
+  const plan = { dividend: pick(o.dividend, M.AGM_DIV, 'Sonderdividende'), capital: pick(o.capital, M.AGM_CAP, 'Kapitalerhöhung'), split: pick(o.split, M.AGM_SPLITS, 'Aktiensplit'), pay: Math.floor(Number(o.pay ?? 0)) };
+  const cap = payCap(F, pf, s);
+  if (!(plan.pay >= 0)) throw new Error('Ungültige Vergütung');
+  if (plan.pay > cap) throw new Error(`Vergütung höchstens ${fmt(cap)} € je Hauptversammlung (1 % des Eigenkapitals im Maßstab, Obergrenze ${fmt(F.cfg.firmPayMax ?? 1000)} €)`);
+  const open = g.agm.open.find((m) => m.symbol === pf.symbol);
+  if (open) throw new Error('Die Hauptversammlung läuft bereits – die Tagesordnung steht fest');
+  pf.agmPlan = plan;
+  F.logDecision(pf, { kind: 'agm', text: `Tagesordnung der Hauptversammlung: ${agendaText(plan)}` });
+  if (o.convene) {
+    if (!g.cfg.agmEnabled) throw new Error('Hauptversammlungen sind derzeit abgeschaltet');
+    if (g.agm.state.held[pf.symbol] === g.season.n) throw new Error('In dieser Saison hat die Hauptversammlung schon getagt – die Anträge gelten für die nächste');
+    g.agm.announce(s);
+  }
+  F.touch();
+  return F.view(p);
+}
+function agendaText(plan) {
+  const parts = [];
+  if (plan.dividend) parts.push(`Sonderdividende ${Math.round(plan.dividend * 100)} % des Kurses`);
+  if (plan.capital) parts.push(`Kapitalerhöhung ${Math.round(plan.capital * 100)} %`);
+  if (plan.split) parts.push(`Aktiensplit ${plan.split}:1`);
+  if (plan.pay) parts.push(`Vergütung ${fmt(plan.pay)} €`);
+  parts.push('Entlastung des Vorstands');
+  return parts.join(', ');
+}
+
+/** Gesamtrendite je Aktie seit dem Börsengang (Kurs mit Splits, dazu Dividenden je Ausgabeaktie) */
+export function tsrOf(pf, s) {
+  if (!s || !(pf.ipoPrice > 0)) return 0;
+  const k = (s.splitF ?? 1) / (pf.splitF0 ?? 1);
+  return ((s.delisted ? s.delisted.price : s.last) * k + (pf.dpsCum ?? 0)) / pf.ipoPrice - 1;
+}
+
+/** Tagesordnung einer Spielerfirma (agm.js #agenda): Anträge des Vorstands, Empfehlung des Stimmrechtsberaters */
+export function agmItems(F, s) {
+  const g = F.g;
+  const pf = F.bySymbol(s.symbol);
+  if (!pf) return null;
+  const plan = pf.agmPlan ?? {};
+  const f = s.fund;
+  const growth = f?.g ?? 0.05;
+  const items = [];
+  const add = (key, extra, good) => {
+    const it = { key, ...M.AGM_ITEMS[key], ...extra, impact: 0, firm: true };
+    it.advice = good ? 'yes' : 'no';
+    it.inst = clamp((good ? 0.66 : 0.36) + rnd(-0.12, 0.12), 0.1, 0.9);
+    it.p = r2(clamp(0.5 + (it.inst - 0.5) * 2.2, 0.08, 0.92));
+    items.push(it);
+  };
+  const capPay = g.credit?.payoutCapacity(s) ?? 0;
+  if (plan.dividend > 0) {
+    const k = Math.min(plan.dividend, Math.max(0.005, capPay));
+    const amount = r2(Math.max(0.01, s.last * k));
+    add('dividend', { amount, desc: `Einmalige Ausschüttung von ${fmt(amount)} € je Aktie aus den Rücklagen (Antrag des Vorstands).` }, capPay >= plan.dividend * 0.8 && growth < 0.15);
+  }
+  if (plan.capital > 0) {
+    const lev = f?.bs && !f.bs.bank ? f.bs.nd / Math.max(1, (f.bs.ebitdaQ ?? []).reduce((a, x) => a + x, 0)) : 0;
+    add('capital', { k: plan.capital, desc: `Ausgabe von ${Math.round(plan.capital * 100)} % neuen Aktien mit ${Math.round(M.CI_DISC * 100)} % Abschlag – stärkt die Bilanz, verwässert die Anteile.` }, growth > 0.15 || lev > 3);
+  }
+  if (plan.split > 0) {
+    add('split', { ratio: plan.split, desc: `Aktiensplit ${plan.split}:1 – aus jeder Aktie werden ${plan.split}. Der Wert ändert sich nicht.` }, s.last >= 40 && s.last / plan.split >= 5);
+  }
+  if (plan.pay > 0) {
+    const cap = payCap(F, pf, s);
+    const profit = (f?.quarters?.at(-1)?.eps ?? 0) > 0;
+    add('pay', { pay: plan.pay, desc: `Vergütung von ${fmt(plan.pay)} € aus der Firmenkasse an den Vorstand ${pf.ownerName} (Obergrenze ${fmt(cap)} €). Der Vorstand stimmt nicht mit.` }, profit && plan.pay <= cap * 0.5);
+  }
+  const score = M.dischargeScore({ credLog: pf.credLog ?? 0, misses: (pf.misses ?? 0) + (pf.adhocMisses ?? 0), notices: (pf.notices ?? []).filter((n) => g.day - n.day <= 4 * (F.cfg.quarterDays ?? 21)).length, scandals: pf.scandals ?? 0, tsr: tsrOf(pf, s) });
+  add('discharge', { score: r2(score), desc: `Billigung der Arbeit des Vorstands (${pf.ownerName}) seit der letzten Hauptversammlung. Der Vorstand stimmt nicht mit. Wird die Entlastung verweigert, sinkt die Glaubwürdigkeit.` }, score >= 0);
+  F.tell(pf, `Hauptversammlung ${pf.name} einberufen`, `Tagesordnung: ${items.map((i) => i.title).join(', ')}. Die Gründergruppe stimmt mit ihren Anteilen (bei Vergütung und Entlastung nur die Mitgründer); Mitspieler mit Aktien im Depot stimmen mit.`);
+  return items;
+}
+
+/** Stimmgewichte (Anteile am Grundkapital) für agm.js: Gründergruppe, davon Mitgründer */
+export function agmWeights(F, s) {
+  const pf = F.bySymbol(s.symbol);
+  if (!pf || !(s.shares > 0)) return null;
+  let group = 0, cof = 0;
+  for (const h of Object.values(pf.holders)) { group += h.shares; if (h.role !== 'founder') cof += h.shares; }
+  return { group: clamp(group / s.shares, 0, 1), cof: clamp(cof / s.shares, 0, 1) };
+}
+
+/** Beschlüsse umsetzen (agm.js #close, statt der allgemeinen Wirkungen) */
+export function agmApply(F, m, s, results) {
+  const g = F.g;
+  const pf = F.bySymbol(s.symbol);
+  if (!pf) return;
+  const ok = (k) => results.find((r) => r.key === k)?.ok;
+  const it = (k) => m.items.find((x) => x.key === k);
+  if (ok('dividend')) {
+    const a = it('dividend').amount;
+    g.ex.exDividend(s, a, 'Sonderdividende');
+    g.econ.revalue(() => g.credit?.onPayout(s, a * s.shares));
+    F.onDividend(s, a, { special: true });
+  }
+  if (ok('capital')) {
+    g.econ.revalue(() => F.capIncrease(pf, s, it('capital').k));
+    g.credit?.review(s, 'Kapitalerhöhung');
+  }
+  if (ok('split')) {
+    try { g.splits.announce(s, { num: it('split').ratio, den: 1, by: 'Hauptversammlung', quiet: true }); } catch (e) { F.adminNote(`Split ${pf.name} nicht möglich: ${e.message}`, pf.id); }
+  }
+  if (ok('pay')) {
+    const pay = it('pay').pay;
+    const founder = g.players.get(pf.owner);
+    if (founder && pay > 0) {
+      g.econ.revalue(() => g.credit?.onPayout(s, pay * pf.scale));
+      founder.cash += pay;
+      g.recordFill({ ts: g.clock.now(), owner: founder.id, account: founder.id, symbol: pf.symbol, side: 'pay', qty: 0, price: 0, fee: 0, realized: pay, kind: 'firm', cash: pay });
+      g.markDirty(founder);
+      pf.payTotal = r2((pf.payTotal ?? 0) + pay);
+      const title = `Vorstandsvergütung ${pf.name}: ${pf.ownerName} erhält ${fmt(pay)} € aus der Firmenkasse (Beschluss der Hauptversammlung)`;
+      g.addNews({ id: `corp-pay-${pf.id}-${m.id}`, title, source: 'Unternehmensmeldung', real: false, sentiment: -0.05, sectors: [pf.sector], symbol: pf.symbol, affected: [pf.symbol], ts: Date.now() }, false);
+    }
+  }
+  const dis = results.find((r) => r.key === 'discharge');
+  if (dis && !dis.ok) {
+    const c = M.credPenalty(pf, 0.5);
+    g.econ.revalue(() => { pf.trust = c.trust; pf.credLog = c.credLog; s.fund.credLog = c.credLog; });
+    pf.refused = (pf.refused ?? 0) + 1;
+    const title = `${pf.name}: Hauptversammlung verweigert dem Vorstand ${pf.ownerName} die Entlastung – die Glaubwürdigkeit sinkt`;
+    g.addNews({ id: `corp-ent-${pf.id}-${m.id}`, title, source: 'Unternehmensmeldung', real: false, sentiment: -0.4, sectors: [pf.sector], symbol: pf.symbol, affected: [pf.symbol], ts: Date.now() }, false);
+    g.chronicle?.add?.(pf.symbol, { kind: 'agm', title: 'Entlastung des Vorstands verweigert', text: 'Die Aktionäre haben die Arbeit des Vorstands nicht gebilligt.' });
+  }
+  pf.agmPlan = null;
+  pf.lastAgm = { day: g.day, results: results.map((r) => ({ key: r.key, title: r.title, ok: r.ok, share: r.share })) };
+  F.logDecision(pf, { kind: 'agm', text: `Hauptversammlung: ${results.map((r) => `${r.title} ${r.ok ? 'angenommen' : 'abgelehnt'} (${String(r.share).replace('.', ',')} %)`).join(' · ')}` });
+  F.tell(pf, `Ergebnis der Hauptversammlung ${pf.name}`, results.map((r) => `${r.title}: ${r.ok ? 'angenommen' : 'abgelehnt'}`).join(' · '));
+  F.touch();
+}
+
+// ====================================================================== Lobby
+/**
+ * Lobbyarbeit bezahlen (aus politics.js lobby): Firmenkasse, Ansehen, Eintrag, ggf. Skandal. Liefert den Registereintrag.
+ */
+export function lobbyPay(F, pf, { title, dir, sector }) {
+  const g = F.g;
+  const s = F.stockOf(pf);
+  if (!s?.fund?.bs) throw new Error('Firma nicht gefunden');
+  const cost = Math.max(0, M.LOBBY_COST * Math.max(0, s.fund.bs.eq));
+  const pay = () => g.credit?.onPayout(s, cost);
+  if (pf.status === 'listed') g.econ.revalue(pay); else pay();
+  pf.rep = clamp((pf.rep ?? 60) - 5, 0, 100);
+  const entry = { day: g.day, ts: Date.now(), firm: pf.id, name: pf.name, symbol: pf.symbol, founder: pf.ownerName, title, dir, sector, cost: Math.round(cost), costPlayer: r2(cost / pf.scale) };
+  pf.lobby = [entry, ...(pf.lobby ?? [])].slice(0, 12);
+  F.logDecision(pf, { kind: 'lobby', text: `Lobbyarbeit ${dir > 0 ? 'für' : 'gegen'} „${title}“ (${(cost / 1e6).toLocaleString('de-DE', { maximumFractionDigits: 2 })} Mio. € aus der Firmenkasse)` });
+  if (pf.status === 'listed') g.chronicle?.add?.(pf.symbol, { kind: 'lobby', title: `Lobbyarbeit ${dir > 0 ? 'für' : 'gegen'} „${title}“`, text: 'Eintrag im Lobbyregister des Parlaments' });
+  if (Math.random() < M.LOBBY_SCANDAL_P * (F.cfg.firmLobbyScandal ?? 1)) scandal(F, pf, title);
+  F.touch();
+  return entry;
+}
+
+function scandal(F, pf, title) {
+  const g = F.g;
+  const s = F.stockOf(pf);
+  pf.scandals = (pf.scandals ?? 0) + 1;
+  pf.rep = clamp((pf.rep ?? 60) - 15, 0, 100);
+  const hit = () => { pf.credLog = Math.min(0.15, (pf.credLog ?? 0) + M.LOBBY_SCANDAL_HIT); if (s?.fund) s.fund.credLog = pf.credLog; };
+  if (pf.status === 'listed' && s && !s.delisted) { g.causes?.set(`Lobby-Skandal ${pf.symbol}`); g.econ.revalue(hit); } else hit();
+  const head = `Lobby-Skandal: ${pf.name} soll Abgeordnete zu „${title}“ massiv bedrängt haben – Empörung in der Bevölkerung`;
+  g.addNews({ id: `corp-lob-${pf.id}-${g.day}-${uid(2)}`, title: head, source: 'Wiborien Aktuell', real: false, sentiment: -0.5, sectors: [pf.sector], ...(pf.status === 'listed' ? { symbol: pf.symbol, affected: [pf.symbol] } : {}), ts: Date.now() }, false);
+  try { g.pop?.scandal?.({ title: head, groups: { arbeit: -0.04, jung: -0.05, rente: -0.02 }, sector: pf.sector }); } catch (e) { console.warn('[firma/skandal]', e.message); }
+  if (pf.status === 'listed') g.chronicle?.add?.(pf.symbol, { kind: 'notice', title: 'Lobby-Skandal', text: head });
+  F.tell(pf, `Skandal um ${pf.name}`, `${head}. Ansehen und Glaubwürdigkeit leiden – die Analysten rechnen einen Abschlag ein.`);
+  F.adminNote(head, pf.id);
+}
+
+// ====================================================================== Übernahme, Fusion, Rückzug
+/** laufendes Übernahmeangebot (corporate.js) bzw. Fusion (merger.js), in der die Firma Ziel ist */
+export function dealFor(F, pf) {
+  const g = F.g;
+  const o = g.corp?.offers?.find((x) => x.target === pf.symbol && !x.mandatory) ?? null;
+  const d = g.merger?.deals?.find((x) => x.target === pf.symbol) ?? null;
+  return { o, d };
+}
+
+/** Erfolgswahrscheinlichkeit eines Übernahmeangebots für eine Spielerfirma (Annahme ≥ 50 % × Behörde) */
+export function offerP(F, pf, o) {
+  const g = F.g;
+  const s = g.stocks.get(o.target);
+  if (!s || !(s.shares > 0)) return 0;
+  const grp = F.groupShares(pf) / s.shares;
+  const tendered = Object.entries(pf.holders).reduce((a, [pid, h]) => a + (pf.offerTender?.[pid] ? h.shares : 0), 0) / s.shares;
+  const rec = pf.offerRec?.id === o.id ? pf.offerRec.rec : null;
+  const accept = clamp((o.accept ?? 0.8) + (rec === 'annehmen' ? 0.08 : rec === 'ablehnen' ? -0.25 : 0), 0, 0.99);
+  const stake = tendered + (1 - grp) * accept;
+  const auth = o.sameSector ? 0.75 : 0.95;
+  return { p: r2(stake >= 0.5 ? auth : 0), stake: r4(stake), auth, accept };
+}
+
+/** neues Angebot für eine Spielerfirma: Gründer informieren, Wahrscheinlichkeit nach Gründergruppe */
+export function onOffer(F, o) {
+  const pf = F.bySymbol(o.target);
+  if (!pf) return;
+  o.firm = pf.id;
+  pf.offerRec = null; pf.offerTender = {};
+  o.p = offerP(F, pf, o).p;
+  F.tell(pf, `Übernahmeangebot für ${pf.name}`, `${o.bidderName ?? F.g.stocks.get(o.bidder)?.name ?? o.bidder} bietet ${fmt(o.price)} € je Aktie. Der Vorstand gibt eine Empfehlung ab; jeder Inhaber entscheidet, ob er seine Anteile andient. Ohne Andienung der Gründergruppe kommt das Angebot nur zustande, wenn ihr weniger als die Hälfte haltet.`);
+  F.touch();
+}
+
+/** Empfehlung des Vorstands bzw. Andienung der eigenen Anteile. o: {rec: 'annehmen'|'ablehnen', tender: true|false} */
+export function respond(F, p, o = {}) {
+  const g = F.g;
+  const pf = F.firmOf(p.id);
+  if (!pf || pf.status !== 'listed') throw new Error('Du hast keine notierte Firma');
+  const { o: off, d } = dealFor(F, pf);
+  if (!off && !d) throw new Error('Für deine Firma läuft kein Übernahmeangebot und keine Fusion');
+  const id = off?.id ?? d.id;
+  const texts = [];
+  if (o.rec !== undefined && o.rec !== null && o.rec !== '') {
+    if (pf.owner !== p.id) throw new Error('Die Empfehlung gibt der Vorstand (Gründer) ab');
+    if (!['annehmen', 'ablehnen'].includes(o.rec)) throw new Error('Empfehlung: annehmen oder ablehnen');
+    if (pf.offerRec?.id === id) throw new Error('Der Vorstand hat seine Empfehlung schon abgegeben');
+    pf.offerRec = { id, rec: o.rec, day: g.day };
+    const what = off ? `das Übernahmeangebot von ${g.stocks.get(off.bidder)?.name ?? off.bidder}` : `die Fusion mit ${d.buyerName}`;
+    const title = `${pf.name}: Vorstand empfiehlt, ${what} ${o.rec === 'annehmen' ? 'anzunehmen' : 'abzulehnen'}`;
+    g.addNews({ id: `corp-rec-${pf.id}-${id}`, title, source: 'Unternehmensmeldung', real: false, sentiment: 0, sectors: [pf.sector], symbol: pf.symbol, affected: [pf.symbol], ts: Date.now() }, false);
+    g.chronicle?.add?.(pf.symbol, { kind: 'takeover', title: `Vorstand empfiehlt: ${o.rec === 'annehmen' ? 'annehmen' : 'ablehnen'}`, text: title });
+    texts.push(`Empfehlung: ${o.rec}`);
+  }
+  if (o.tender !== undefined && o.tender !== null) {
+    if (!off) throw new Error('Andienen geht nur bei einem Übernahmeangebot – über eine Fusion stimmt die Hauptversammlung ab');
+    (pf.offerTender ??= {})[p.id] = !!o.tender;
+    texts.push(o.tender ? 'Anteile angedient' : 'Andienung zurückgezogen');
+  }
+  if (!texts.length) throw new Error('Bitte eine Empfehlung oder die Andienung wählen');
+  if (off) g.econ.revalue(() => { off.p = offerP(F, pf, off).p; });
+  F.logDecision(pf, { kind: 'offer', text: `${p.name}: ${texts.join(', ')}` });
+  F.touch();
+  return F.view(p);
+}
+
+/** Abwicklung eines Übernahmeangebots für eine Spielerfirma (corporate.js #settleOffer): {ok, reason} */
+export function settleOffer(F, o) {
+  const pf = F.get(o.firm) ?? F.bySymbol(o.target);
+  if (!pf) return null;
+  const r = offerP(F, pf, o);
+  o.stake = r.stake;
+  if (r.stake < 0.5) return { ok: false, reason: `Mindestannahme von 50 % verfehlt (${Math.round(r.stake * 100)} % angedient)` };
+  if (Math.random() >= r.auth) return { ok: false, reason: 'Das Wettbewerbsamt Wiborien untersagt den Zusammenschluss' };
+  return { ok: true, reason: '' };
+}
+
+/** Übernahme vollzogen: Gründer erhalten Angebotspreis (angedient) bzw. Abfindung; die Aktie wird eine normale Aktie */
+export function onTakeover(F, o) {
+  const g = F.g;
+  const pf = F.get(o.firm) ?? F.bySymbol(o.target);
+  if (!pf || pf.status !== 'listed') return 0;
+  const s = g.stocks.get(o.target);
+  const pay = {};
+  let grp = 0;
+  for (const [pid, h] of Object.entries(pf.holders)) {
+    const px = pf.offerTender?.[pid] ? o.price : r2(o.price * 0.97);
+    pay[pid] = r2((h.shares * px) / pf.scale);
+    grp += h.shares;
+  }
+  const bidder = g.stocks.get(o.bidder)?.name ?? o.bidder;
+  F.end(pf, 'uebernahme', { pay, why: `Übernommen von ${bidder} zu ${fmt(o.price)} € je Aktie` });
+  return s && s.shares > 0 ? clamp(grp / s.shares, 0, 1) : 0;   // Anteil der Gründergruppe (für den Squeeze-out)
+}
+
+/** Hauptversammlung des Fusionsziels (merger.js #vote): Gründergruppe nach Empfehlung, Streubesitz nach Aufschlag */
+export function mergerVote(F, d) {
+  const g = F.g;
+  const pf = F.bySymbol(d.target);
+  const s = g.stocks.get(d.target);
+  if (!pf || !s) return Math.random() < d.pHv;
+  const grp = F.groupShares(pf) / s.shares;
+  const rec = pf.offerRec?.id === d.id ? pf.offerRec.rec : null;
+  const floatYes = clamp(0.55 + ((d.premium ?? 0.2) - 0.2) + rnd(-0.15, 0.15), 0, 1);
+  const yes = (rec === 'annehmen' ? grp : 0) + (1 - grp) * floatYes;
+  const total = (rec ? grp : 0) + (1 - grp);
+  return yes / Math.max(1e-9, total) > 0.5;
+}
+
+/** Fusion angekündigt (merger.js): Gründer informieren */
+export function onDeal(F, d) {
+  const pf = F.bySymbol(d.target);
+  if (!pf) return;
+  pf.offerRec = null;
+  F.tell(pf, `Fusion angekündigt: ${d.buyerName} will ${pf.name} übernehmen`, `Umtausch ${d.ratio} ${d.buyer}-Aktien je Aktie (Aufschlag ${Math.round((d.premium ?? 0) * 100)} %). Der Vorstand gibt eine Empfehlung ab; die Gründergruppe stimmt in der Hauptversammlung am Handelstag ${d.voteDay} entsprechend ab. Bei Vollzug wird eure Beteiligung zum Umtauschwert ausgezahlt.`);
+  F.touch();
+}
+
+/**
+ * Freiwilliger Rückzug von der Börse (delist.js, Grund 'withdrawal'): Der Streubesitz wird mit 10 % Aufschlag abgefunden;
+ * den Aufschlag und 5 % Verfahrenskosten trägt die Gründergruppe. Nur im Handelsfenster (keine offenen Insiderinformationen)
+ * und ohne offene Ad-hoc-Meldungen (sonst ließe sich mit einer geschönten Meldung zum überhöhten Kurs aussteigen).
+ */
+export function withdrawQuote(F, pf) {
+  const g = F.g;
+  const s = g.stocks.get(pf.symbol);
+  if (!s || s.delisted) return null;
+  const px = r2(s.last * (1 + WITHDRAW_PREM));
+  const grp = F.groupShares(pf);
+  const unit = F.unitPrice(pf);
+  const prem = ((s.shares - grp) * (px - s.last)) / pf.scale;
+  const gross = (grp * unit * (1 - WITHDRAW_COST)) / pf.scale;
+  const net = Math.max(0, gross - prem);
+  return { px, prem: r2(prem), gross: r2(gross), net: r2(net), grp };
+}
+export function withdraw(F, p, { confirm = false } = {}) {
+  const g = F.g;
+  const pf = F.founderFirm(p);
+  if (pf.status !== 'listed') throw new Error('Nur eine notierte Firma kann sich von der Börse zurückziehen');
+  const why = F.windowWhy(pf);
+  if (why) throw new Error(`Rückzug nur im Handelsfenster: ${why}`);
+  if ((pf.adhoc ?? []).some((a) => a.status === 'open')) throw new Error('Erst müssen die Quartalszahlen die laufenden Ad-hoc-Meldungen bestätigen');
+  const { o, d } = dealFor(F, pf);
+  if (o || d) throw new Error('Während eines Übernahmeangebots oder einer Fusion nicht möglich');
+  if (g.agm?.open?.some((m) => m.symbol === pf.symbol)) throw new Error('Während der Hauptversammlung nicht möglich');
+  const q = withdrawQuote(F, pf);
+  if (!q) throw new Error('Die Aktie wird nicht gehandelt');
+  if (!confirm) throw new Error(`Bitte bestätigen: Der Streubesitz wird mit ${fmt(q.px)} € je Aktie abgefunden; euch bleiben nach Aufschlag und Kosten etwa ${fmt(q.net)} €`);
+  const s = g.stocks.get(pf.symbol);
+  const pay = {};
+  for (const [pid, h] of Object.entries(pf.holders)) pay[pid] = r2(q.net * (h.shares / Math.max(1, q.grp)));
+  g.delist.delist(s, { reason: 'withdrawal', price: q.px, why: `Rückzug auf Antrag des Vorstands von ${pf.name}` });
+  F.end(pf, 'rueckzug', { pay, why: `Abfindung des Streubesitzes zu ${fmt(q.px)} € je Aktie` });
+  return F.view(p);
+}
+
+// ====================================================================== Analysten
+/** Kursziele für eine notierte Spielerfirma: Börsenzeitung und bis zu drei Rivalen (nach den Quartalszahlen) */
+export function coverage(F, pf, s) {
+  const g = F.g;
+  if (!s || s.delisted) return;
+  let fv = s.fv;
+  if (!(fv > 0)) { try { fv = g.econ.valueOf(s, g.econ.ctx()); } catch { fv = s.last; } }
+  const why = [];
+  if ((pf.credLog ?? 0) > 0.01) why.push('Glaubwürdigkeit des Vorstands angekratzt');
+  if ((s.fund?.g ?? 0) > 0.12) why.push('starkes Wachstum');
+  if ((s.fund?.quarters?.at(-1)?.surprise ?? 0) > 0.03) why.push('Zahlen über der Erwartung');
+  if ((s.fund?.quarters?.at(-1)?.surprise ?? 0) < -0.03) why.push('Zahlen unter der Erwartung');
+  if (s.fund?.cr) why.push(`Bonität ${RATINGS[s.fund.cr.n]}`);
+  const list = [{ by: PAPER, kind: 'zeitung', ...M.analystView(fv, s.last, 0, gauss() * 0.05) }];
+  const STYLE = { value: -0.06, income: (s.payout ?? 0) > 0 ? 0.03 : -0.04, momentum: 0.06, contra: -0.03, news: 0.01, index: 0 };
+  for (const p of (g.rivals?.active?.() ?? []).slice(0, 3)) {
+    const st = g.rivals.character(p)?.style ?? 'index';
+    list.push({ by: p.name, kind: 'rivale', ...M.analystView(fv, s.last, STYLE[st] ?? 0, gauss() * 0.07) });
+  }
+  pf.coverage = { day: g.day, report: pf.reports, why, list };
+  const z = list[0];
+  const title = `${PAPER} zu ${pf.name}: „${z.rating}“, Kursziel ${fmt(z.target)} € (${pct(z.up, 0)})${why.length ? ` – ${why.slice(0, 2).join(', ')}` : ''}`;
+  g.addNews({ id: `corp-ana-${pf.id}-${g.day}`, title, source: PAPER, real: false, sentiment: z.rating === 'Kaufen' ? 0.2 : z.rating === 'Verkaufen' ? -0.2 : 0, sectors: [pf.sector], symbol: pf.symbol, affected: [pf.symbol], ts: Date.now() }, false);
+}
+
+// ====================================================================== Unternehmer-Rangliste
+/** Rangliste „Unternehmer der Saison“: notierte Spielerfirmen nach Wertsteigerung seit Börsengang, Dividenden, Rating */
+export function ranking(F) {
+  const g = F.g;
+  const rows = [];
+  for (const pf of F.list) {
+    if (pf.status !== 'listed') continue;
+    const s = g.stocks.get(pf.symbol);
+    if (!s || s.delisted || !(pf.ipoPrice > 0)) continue;
+    const tsr = tsrOf(pf, s);
+    const sc = M.rankScore({ tsr, dividends: pf.dividends ?? 0, notch: s.fund?.cr?.n ?? 9 });
+    rows.push({
+      id: pf.id, name: pf.name, symbol: pf.symbol, founder: pf.ownerName, rival: !!g.players.get(pf.owner)?.rival, sector: SECTORS[pf.sector]?.name ?? pf.sector,
+      tsr: r4(tsr), dividends: pf.dividends ?? 0, rating: s.fund?.cr ? RATINGS[s.fund.cr.n] : null, score: sc.total, parts: sc, ipoDay: pf.ipoDay ?? null,
+      seg: g.indices?.segOf?.(pf.symbol) ?? 'small',
+    });
+  }
+  rows.sort((a, b) => b.score - a.score || b.tsr - a.tsr);
+  rows.forEach((r, i) => { r.rank = i + 1; });
+  return rows;
+}
+
+/** Saisonende: die besten drei in die Ruhmeshalle; Erfolg für den ersten Platz */
+export function seasonFame(F, season) {
+  const g = F.g;
+  const top = ranking(F).slice(0, 3);
+  if (!top.length) return null;
+  const entry = { season, ts: Date.now(), top: top.map((r) => ({ rank: r.rank, name: r.name, symbol: r.symbol, founder: r.founder, score: r.score, tsr: r.tsr, rating: r.rating })) };
+  F.fame = [entry, ...(F.fame ?? []).filter((x) => x.season !== season)].slice(0, 30);
+  const best = F.get(top[0].id);
+  if (best) for (const pid of Object.keys(best.holders)) { const p = g.players.get(pid); if (p && !p.rival) g.achievements?.onEvent?.(p, 'firmTop', { symbol: best.symbol, season }); }
+  const title = `Unternehmer der Saison ${season}: ${top[0].founder} mit der ${top[0].name} (${top[0].score} Punkte)`;
+  g.addNews({ id: `firm-fame-${season}`, title, source: 'Börse Wiborien', real: false, sentiment: 0.2, sectors: [], ts: Date.now() }, false);
+  return entry;
+}

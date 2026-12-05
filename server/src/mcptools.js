@@ -407,11 +407,12 @@ export const TOOLS = [
   },
   {
     name: 'list_player_firms', title: 'Spielerfirmen',
-    description: 'Von Spielern gegründete Firmen (nur lesen): Name, Kürzel, Branche, Stand (Startup, Zeichnung, an der Börse), Gründer. Mit symbol die öffentlichen Angaben einer Gründerfirma: Gründergruppe, Haltefrist, Strategie, Glaubwürdigkeit des Vorstands und gemeldete Eigengeschäfte (Directors\' Dealings).',
+    description: 'Von Spielern gegründete Firmen (nur lesen): Name, Kürzel, Branche, Stand (Startup, Zeichnung, an der Börse), Gründer. Mit symbol die öffentlichen Angaben einer Gründerfirma: Gründergruppe, Haltefrist, Strategie, Glaubwürdigkeit des Vorstands, gemeldete Eigengeschäfte (Directors\' Dealings), Ad-hoc-Meldungen, Hinweise der Börsenaufsicht, Lobbyregister, letzte Hauptversammlung, Analysten mit Kursziel und Platz in der Unternehmer-Rangliste.',
     inputSchema: obj({ symbol: { ...S.symbol, description: 'Kürzel einer Spielerfirma für die Detailangaben (optional)' } }),
     annotations: RO,
     run({ game, p }, a) {
       const STATUS = { startup: 'Startup', ipo: 'Zeichnung läuft', listed: 'an der Börse', closed: 'beendet' };
+      const ADHOC_ST = { open: 'offen', covered: 'gedeckt', uncovered: 'nicht gedeckt', void: 'gegenstandslos' };
       if (a.symbol) {
         const info = game.firm.publicInfo(sym(a.symbol));
         if (!info) throw new Error(`„${sym(a.symbol)}“ ist keine Spielerfirma`);
@@ -420,12 +421,33 @@ export const TOOLS = [
           `Strategie: ${Object.values(info.levers ?? {}).join(' · ')}`,
           `Glaubwürdigkeit: ${info.credibility.text}${info.credibility.misses ? ` (${info.credibility.misses} verfehlte Prognosen)` : ''}`,
           info.dd.length ? `Eigengeschäfte: ${info.dd.slice(0, 5).map((d) => `Tag ${d.day} ${d.name} (${d.role}) ${d.side === 'sell' ? 'verkauft' : 'kauft'} ${num(d.qty, 0)} zu ${eur(d.price)}`).join('; ')}` : 'Keine Eigengeschäfte gemeldet.',
-        ].join('\n');
+          info.adhoc?.length ? `Ad-hoc-Meldungen: ${info.adhoc.slice(0, 4).map((x) => `Tag ${x.day} ${x.label} (${x.sizeLabel}) ${ADHOC_ST[x.status] ?? x.status}`).join('; ')}` : '',
+          info.notices?.length ? `Börsenaufsicht: ${info.notices.slice(0, 3).map((x) => `Tag ${x.day} ${x.text}${x.fine ? ` (Bußgeld ${eur(x.fine)})` : ''}`).join('; ')}` : '',
+          info.lobby?.length ? `Lobbyregister: ${info.lobby.map((x) => `${x.title} (${x.dir > 0 ? 'dafür' : 'dagegen'})`).join('; ')}${info.scandals ? ` · ${info.scandals} Skandal(e)` : ''}` : '',
+          info.lastAgm ? `Hauptversammlung Tag ${info.lastAgm.day}: ${info.lastAgm.results.map((r) => `${r.title} ${r.ok ? 'angenommen' : 'abgelehnt'}`).join(', ')}` : '',
+          info.coverage?.list?.length ? `Analysten: ${info.coverage.list.map((x) => `${x.by} ${x.rating} (Kursziel ${eur(x.target)})`).join('; ')}` : '',
+          info.rank ? `Unternehmer-Rangliste: Platz ${info.rank.rank} von ${info.rank.of} (${info.rank.score} Punkte)` : '',
+          info.ended ? `Beendet an Handelstag ${info.ended.day} (${info.ended.reason})` : '',
+        ].filter(Boolean).join('\n');
         return { text, data: info };
       }
       const list = game.firm.view(p).firms;
       const text = list.length ? list.map((x) => `${x.symbol} · ${x.name} · ${x.sectorName ?? x.sector} · ${STATUS[x.status] ?? x.status} · Gründer ${x.founder}`).join('\n') : 'Noch keine Spielerfirmen.';
       return { text, data: { items: list } };
+    },
+  },
+  {
+    name: 'player_firm_ranking', title: 'Unternehmer der Saison',
+    description: 'Rangliste der notierten Spielerfirmen (nur lesen): Wertsteigerung je Aktie seit dem Börsengang mit Dividenden, Zahl der Ausschüttungen, Rating und Punkte; dazu die Ruhmeshalle der vergangenen Saisons.',
+    inputSchema: obj({}),
+    annotations: RO,
+    run({ game }) {
+      const v = game.firm.rankingView();
+      const text = [
+        v.rows.length ? v.rows.slice(0, 15).map((r) => `${r.rank}. ${r.name} (${r.symbol}) · Gründer ${r.founder}${r.rival ? ' (Rivale)' : ''} · ${pct(r.tsr * 100, 1)} seit Börsengang · ${r.dividends} Dividenden · Rating ${r.rating ?? '–'} · ${r.score} Punkte`).join('\n') : 'Noch keine Spielerfirma an der Börse.',
+        v.fame.length ? `Ruhmeshalle: ${v.fame.map((e) => `Saison ${e.season}: ${e.top.map((t) => `${t.rank}. ${t.founder} (${t.name})`).join(', ')}`).join(' | ')}` : '',
+      ].filter(Boolean).join('\n');
+      return { text, data: v };
     },
   },
   // ---------------------------------------------------------------- Handeln

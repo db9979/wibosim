@@ -127,7 +127,7 @@ export function installAdmin(app, ctx) {
     const confirm = String(req.body?.confirm ?? '');
     if (op === 'start') return ctx.prehistory.start(req.player, { confirm, mood: String(req.body?.mood ?? '') });
     if (op === 'discard') return ctx.prehistory.discard(req.player);
-    if (op === 'apply') { const detail = ctx.prehistory.apply(req.player, { confirm }); return { ...ctx.prehistory.view(), applied: detail }; }
+    if (op === 'apply') { const detail = ctx.prehistory.apply(req.player, { confirm, dissolveFirms: req.body?.dissolveFirms === true }); return { ...ctx.prehistory.view(), applied: detail }; }
     throw new Error('Unbekannte Aktion');
   }));
 

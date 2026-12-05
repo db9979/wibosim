@@ -79,10 +79,11 @@ export class Merger {
   /** Laufende Fusion, an der die Aktie beteiligt ist (als Ziel oder Käufer) */
   dealOf(sym) { return this.deals.find((d) => d.target === sym || d.buyer === sym) ?? null; }
 
-  #busy(s) {
+  #busy(s, role = 'target') {
     const g = this.g;
     if (!s || s.kind !== 'stock' || s.delisted || s.allDay || !(s.last > 0) || !(s.shares > 0)) return 'nicht handelbar';
-    if (s.firm) return 'Spielerfirma (Fusionen erst mit Schritt B)';
+    // Spielerfirmen (firmgov.js): nur als Ziel; die Gründergruppe stimmt in der Hauptversammlung nach ihrer Empfehlung ab
+    if (s.firm && (role !== 'target' || this.cfg.firmTakeovers === false || g.firm?.bySymbol?.(s.symbol)?.status !== 'listed')) return 'Spielerfirma (nur als Übernahmeziel)';
     if (this.dealOf(s.symbol)) return 'steckt bereits in einer Fusion';
     if (g.spinoff?.badge?.(s.symbol)) return 'Abspaltung angekündigt';
     if (g.splits?.pendingOf?.(s.symbol)) return 'Aktiensplit angekündigt';
@@ -96,7 +97,7 @@ export class Merger {
   buyers(target) {
     const g = this.g, mcap = (s) => s.last * s.shares;
     const bank = !!target.fund?.bs?.bank;
-    return [...g.stocks.values()].filter((b) => b !== target && !this.#busy(b) && mcap(b) >= mcap(target) * MIN_SIZE
+    return [...g.stocks.values()].filter((b) => b !== target && !this.#busy(b, 'buyer') && mcap(b) >= mcap(target) * MIN_SIZE
       && !!b.fund?.bs?.bank === bank && (b.sector === target.sector || (ADJACENT[b.sector] ?? []).includes(target.sector)));
   }
 
@@ -123,7 +124,7 @@ export class Merger {
       buyer = g.stocks.get(String(opts.buyer));
       if (!buyer || buyer.kind !== 'stock' || buyer === target) throw new Error('Unbekannter Käufer');
       if (buyer.delisted) throw new Error(g.delist.error(buyer));
-      const b = this.#busy(buyer);
+      const b = this.#busy(buyer, 'buyer');
       if (b) throw new Error(`${buyer.symbol}: ${b}`);
       if (!!buyer.fund?.bs?.bank !== !!target.fund?.bs?.bank) throw new Error('Bank und Nicht-Bank lassen sich nicht per Aktientausch verschmelzen');
     } else {
@@ -147,6 +148,7 @@ export class Merger {
     };
     g.causes?.set(`Fusion ${buyer.symbol}/${target.symbol}`);
     g.econ.revalue(() => this.deals.push(d));
+    if (target.firm) { try { g.firm?.onDeal?.(d); } catch (e) { console.warn('[fusion/firma]', e.message); } }
     // Käufer zahlt im Mittel zu viel (Aufschlag) – Abschlag je nach relativer Größe
     const rel = (target.last * target.shares) / (buyer.last * buyer.shares);
     g.econ.shiftFair(buyer, 1 - clamp(premium * rel * 0.5, 0.005, 0.06));
@@ -232,7 +234,9 @@ export class Merger {
   /** Hauptversammlung des Ziels. force: true/false (Tests, Admin) */
   #vote(d, force = null) {
     const g = this.g;
-    const ok = force ?? Math.random() < d.pHv;
+    // Spielerfirma: Gründergruppe stimmt nach der Empfehlung ihres Vorstands, der Streubesitz nach dem Aufschlag
+    const pf = g.stocks.get(d.target)?.firm ? g.firm?.bySymbol?.(d.target) : null;
+    const ok = force ?? (pf ? g.firm.mergerVote(d) : Math.random() < d.pHv);
     if (!ok) return this.#fail(d, `Die Hauptversammlung von ${d.targetName} lehnt die Fusion ab`);
     g.causes?.set(`Hauptversammlung ${d.target}`);
     g.econ.revalue(() => { d.stage = 'antitrust'; d.p = d.pK; d.votedDay = g.day; });

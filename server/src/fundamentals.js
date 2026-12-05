@@ -301,7 +301,8 @@ export function dailyFundamentals(s, day, macro, quarterDays, idioSd = IDIO_SD) 
   //  über viele Spieljahre kostete das den Index rund 8 % je Spieljahr.)
   const daysLeft = f.nextEarningsDay - day;
   if (!f.pre && daysLeft <= 3) f.pre = drawQuarter(s, macro);
-  if (f.pre && !f.warningIssued && daysLeft > 0 && f.pre.surprise <= WARN_BELOW && Math.random() < WARN_P) {
+  // Spielerfirmen warnen nicht automatisch: Die Gewinnwarnung ist Pflicht des Vorstands (Ad-hoc-Meldung, firmgov.js)
+  if (f.pre && !s.firm && !f.warningIssued && daysLeft > 0 && f.pre.surprise <= WARN_BELOW && Math.random() < WARN_P) {
     const cut = clamp(-f.pre.surprise * rnd(0.7, 1), 0.04, 0.3);
     f.consensus = r2(f.consensus * (1 - cut));
     f.pre.cutF = (f.pre.cutF ?? 1) * (1 - cut);

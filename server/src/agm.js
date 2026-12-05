@@ -7,6 +7,8 @@
 //  – Dazu stimmen Rivalen nach ihrem Charakter und institutionelle Anleger (Fonds) ab. Sind sich die Spieler einig,
 //    können sie die Fonds überstimmen.
 //  – Ergebnis zum Versammlungsende; Überraschungen gegenüber der Empfehlung bewegen den Kurs.
+//  – Spielerfirmen (firmgov.js): Anträge des Vorstands; die Gründergruppe stimmt mit ihren Anteilen am Grundkapital
+//    (bei Vergütung und Entlastung nur die Mitgründer), Spieler und Fonds teilen sich den Streubesitz.
 import { rnd, clamp, uid, fmt, r2 } from './util.js';
 
 const ITEMS = {
@@ -43,7 +45,7 @@ export class Agm {
     const g = this.g, cfg = this.cfg;
     if (!cfg.agmEnabled) return;
     const n = g.season.n;
-    const todo = [...g.stocks.values()].filter((s) => s.kind === 'stock' && !s.delisted && !s.firm && this.state.held[s.symbol] !== n && !this.open.some((m) => m.symbol === s.symbol));
+    const todo = [...g.stocks.values()].filter((s) => s.kind === 'stock' && !s.delisted && this.state.held[s.symbol] !== n && !this.open.some((m) => m.symbol === s.symbol));
     if (!todo.length) return;
     const perDay = Math.max(1, Math.ceil([...g.stocks.values()].filter((s) => s.kind === 'stock' && !s.delisted).length / Math.max(1, cfg.seasonDays * 0.7)));
     const slots = Math.max(0, cfg.agmMaxOpen - this.open.length);
@@ -87,6 +89,7 @@ export class Agm {
   }
 
   #agenda(s) {
+    if (s.firm && this.g.firm?.bySymbol?.(s.symbol)) { const fi = this.g.firm.agmItems(s); if (fi?.length) return fi; }
     const f = s.fund, items = [];
     const payout = f?.payout ?? s.payout ?? 0.3;
     const growth = f?.g ?? s.growth ?? 0.1;
@@ -189,6 +192,8 @@ export class Agm {
     }
     // Fonds: Präsenz etwa anderthalbmal so groß wie die Spielerstimmen (mindestens 2.000 Stimmen)
     const inst = Math.max(2000, Math.round(playerVotes * this.cfg.agmFundWeight));
+    // Spielerfirma: Gewichte der Gründergruppe (Anteil am Grundkapital); Spieler und Fonds vertreten den Streubesitz
+    const fw = s?.firm && m.items.some((it) => it.firm) ? g.firm?.agmWeights?.(s) : null;
     const results = [];
     let factor = 1;
     for (const it of m.items) {
@@ -196,18 +201,27 @@ export class Agm {
       const instYes = clamp(it.inst + rnd(-0.08, 0.08), 0.02, 0.98);
       t.yes += Math.round(inst * instYes);
       t.no += Math.round(inst * (1 - instYes));
-      const share = t.yes / Math.max(1, t.yes + t.no);
+      let share = t.yes / Math.max(1, t.yes + t.no);
+      let group = null;
+      if (fw) {
+        // Gründergruppe stimmt für die Anträge ihres Vorstands; bei Interessenkonflikt nur die Mitgründer
+        const grp = it.conflict ? fw.cof : fw.group;
+        const flt = Math.max(0, 1 - fw.group);
+        share = (grp + flt * share) / Math.max(1e-9, grp + flt);
+        group = r2(grp * 100);
+      }
       const ok = share > 0.5;
-      results.push({ key: it.key, title: it.title, ok, share: r2(share * 100), yes: t.yes, no: t.no, abstain: t.abstain, players: t.players, advice: it.advice });
+      results.push({ key: it.key, title: it.title, ok, share: r2(share * 100), yes: t.yes, no: t.no, abstain: t.abstain, players: t.players, advice: it.advice, ...(group !== null ? { group } : {}) });
       // Überraschung gegenüber der Erwartung
       factor *= Math.exp(it.impact * ((ok ? 1 : 0) - it.p));
-      if (!s) continue;
+      if (!s || it.firm) continue;
       if (ok && it.key === 'dividend') { g.ex.exDividend(s, it.amount, 'Sonderdividende'); g.credit?.onPayout(s, it.amount * s.shares); }
       if (ok && it.key === 'buyback') g.corp.buyback(s, it.k);
       if (ok && it.key === 'capital') g.corp.capitalIncrease(s, it.k);
     }
     g.causes?.set('Beschlüsse der Hauptversammlung');
     if (s) g.econ.shiftFair(s, factor);
+    if (s && fw) { try { g.firm.agmApply(m, s, results); } catch (e) { console.warn('[hv/firma]', e.message); } }
     m.results = results;
     m.playerVotes = playerVotes;
     m.instVotes = inst;

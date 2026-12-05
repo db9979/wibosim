@@ -480,7 +480,10 @@ export class Credit {
     const R = recovery ?? r2(clamp(0.2 + 0.25 * cover + rnd(-0.05, 0.05), 0.2, 0.5));
     try { g.achievements?.onDefault?.(s); } catch (e) { console.warn('[erfolge]', e.message); }   // „Rettungsboot“: rechtzeitig ausgestiegen
     g.causes?.set(`Insolvenz: ${s.name}`);
-    const why = opts.liquidate === false ? null
+    // Spielerfirmen (firm.js): keine Sanierung per Schuldenschnitt (das Gründerregister kennt keinen Aktientausch) – Abwicklung
+    const pfirm = s.firm && g.firm?.bySymbol?.(s.symbol);
+    const why = pfirm && opts.liquidate !== false ? (typeof opts.why === 'string' && opts.why ? opts.why : 'Spielerfirma ohne tragfähiges Sanierungskonzept')
+      : opts.liquidate === false ? null
       : opts.liquidate === true ? (typeof opts.why === 'string' && opts.why ? opts.why : 'kein tragfähiges Sanierungskonzept')
         : g.delist?.insolvencyRule(s, { recovery: R, bank: !!b.bank, equity: b.eq, prevDefaultDay: f.cr.defaulted ?? null }) ?? null;
     const settled = [];

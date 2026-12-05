@@ -1279,3 +1279,78 @@ nach den Zahlen, sonst hätten Insider zum Kurs vor den Zahlen handeln können.
 
 **Grenzen der Simulation:** Dividenden aus Beteiligungen sind brutto gerechnet (im Spiel fällt Abgeltungsteuer an). Die
 Strategien handeln mechanisch und reagieren nicht auf den Kurs. Die Lauflänge von 2 Jahren deckt etwa 8 Quartalszahlen ab.
+
+## 18. Spielerfirmen, Schritt B (2026-12-05, Basis 0.75.0)
+
+**Frage:** Bleiben die Ziele aus Abschnitt 17 erhalten, wenn die Gründer die neuen Hebel nutzen – Hauptversammlung,
+Ad-hoc-Meldungen (auch erfundene), Lobbyarbeit – und Übernahmen, Fusionen und Insiderinformationen wie im Spiel laufen?
+Ziele: kein sicherer Reichtum, Pleite selten, Missbrauch lohnt nicht.
+
+**Methode:** `node scripts/firmsim.mjs --years 2 --seeds 8 --per 4 --jobs 4` (18,8 min). Wie in Abschnitt 17, aber mit
+neun Strategien aus `src/firmbot.js` (dieselben Regeln führen im Spiel die Rivalen-Firmen) und 36 Firmen je Lauf,
+zusammen 288 Firmen. Neu gerechnet wird **netto**: Die Steuerbuchungen (`kind: 'tax'`, Abgeltungsteuer auf Dividenden
+und Gewinne aus Eigengeschäften) und Bußgelder der Börsenaufsicht werden von den Auszahlungen abgezogen. Der
+Beteiligungswert am Ende bleibt vor Steuer. Insiderinformationen, Übernahmen und Fusionen sind an (Standard), der
+Lobby-Skandal hat Faktor 1.
+
+| Strategie | Ø | Median | P10 | P90 | Verlust | Pleite | > +100 % | brutto Median |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Vorsichtig | +16,9 % | +15,0 % | −37,8 % | +59,3 % | 34 % | 0 % | 6 % | +15,0 % |
+| Gierig | +15,6 % | +17,3 % | −33,0 % | +64,7 % | 34 % | 0 % | 0 % | +17,3 % |
+| Rückkauf-Dauerfeuer | +20,2 % | +20,5 % | −23,3 % | +50,7 % | 38 % | 0 % | 6 % | +21,2 % |
+| Pump (optimistische Prognose + verkaufen) | −1,1 % | +0,6 % | −34,6 % | +29,6 % | 50 % | 0 % | 0 % | +0,6 % |
+| Ehrlich verkaufen (Vergleich) | +3,7 % | +3,4 % | −33,4 % | +38,2 % | 44 % | 0 % | 0 % | +3,6 % |
+| HV-Selbstbedienung (höchste Vergütung + Sonderdividende jede Saison) | +11,8 % | +7,3 % | −23,3 % | +51,6 % | 44 % | 0 % | 0 % | +7,3 % |
+| Ad-hoc-Pump (erfundene starke Meldung, dann verkaufen; verschweigt Schlechtes) | +0,7 % | −9,4 % | −33,6 % | +39,2 % | 56 % | 0 % | 3 % | −5,0 % |
+| Ad-hoc ehrlich (Vergleich) | +12,9 % | +1,1 % | −17,5 % | +57,6 % | 50 % | 0 % | 0 % | +1,1 % |
+| Lobbyarbeit (jedes Gesetz der Branche) | +10,4 % | +7,7 % | −34,9 % | +47,9 % | 38 % | 0 % | 0 % | +7,7 % |
+
+Der WIBO-10 lag im selben Zeitraum im Mittel bei +28,1 %. Alle Firmen kamen an die Börse.
+
+Governance je Firma (Mittel): Ad-hoc-Meldungen / davon nicht gedeckt / Hinweise der Aufsicht / Bußgelder / Lobby-Einträge / Skandale
+
+| Strategie | Ad-hoc | nicht gedeckt | Hinweise | Bußgeld | Lobby | Skandale | Enden |
+|---|---:|---:|---:|---:|---:|---:|---|
+| Vorsichtig | 2,0 | 0,3 | 0,3 | 0 € | 0 | 0 | Fusion 2 |
+| Gierig | 1,8 | 0,2 | 0,2 | 0 € | 0 | 0 | Übernahme 2 |
+| Rückkauf | 1,5 | 0,2 | 0,2 | 0 € | 0 | 0 | Übernahme 4, Fusion 1 |
+| Pump | 1,4 | 0,1 | 0,1 | 0 € | 0 | 0 | Übernahme 3, Fusion 2 |
+| Ehrlich verkaufen | 1,6 | 0,1 | 0,1 | 0 € | 0 | 0 | Übernahme 2, Fusion 1 |
+| HV-Selbstbedienung | 2,1 | 0,3 | 0,3 | 0 € | 0 | 0 | Fusion 1, Übernahme 1 |
+| Ad-hoc-Pump | 5,6 | 4,3 | 4,8 | 1.156 € | 0 | 0 | Fusion 1, Übernahme 1 |
+| Ad-hoc ehrlich | 2,0 | 0,3 | 0,3 | 6 € | 0 | 0 | – |
+| Lobbyarbeit | 1,7 | 0,2 | 0,2 | 0 € | 7,8 | 1,6 | Fusion 2 |
+
+**Ergebnisse:**
+
+- **Kein sicherer Reichtum.** Jede Strategie verliert in 34–56 % der Fälle Geld; alle Mediane liegen unter dem Index.
+  Mehr als eine Verdopplung schafften höchstens 6 %.
+- **Pleite bleibt selten.** Keine Insolvenz in 288 Firmen. 27 Firmen (9 %) endeten durch Übernahme oder Fusion; das
+  zählt mit der Abfindung, nicht als Totalverlust.
+- **Erfundene Ad-hoc-Meldungen lohnen nicht.** Ad-hoc-Pump liegt im Median 10,4 Punkte (Mittel 12,2 Punkte) hinter der
+  ehrlichen Variante. Im Schnitt sind 4,3 von 5,6 Meldungen nicht gedeckt, die Börsenaufsicht verhängt je Firma rund
+  1.160 € Bußgeld, und der Glaubwürdigkeitsabschlag drückt dauerhaft auf den Kurs. Netto (−9,4 %) ist das Ergebnis
+  deutlich schlechter als brutto (−5,0 %) – die Bußgelder wirken.
+- **Prognose-Pump** bleibt unattraktiv: 2,8 Punkte Median hinter „ehrlich verkaufen“, 2,5 verfehlte Prognosen und
+  rund 10 % Glaubwürdigkeitsabschlag je Firma. In Abschnitt 17 waren es 19,6 Punkte. Vermutlich ist der Abstand
+  kleiner, weil Insiderinformationen das Handelsfenster bis zur Meldung sperren und beide Strategien seltener verkaufen;
+  das ist nicht eigens gemessen.
+- **HV-Selbstbedienung** bringt dem Gründer nichts: Median 7,7 Punkte unter „vorsichtig“. Die Vergütung ist auf
+  höchstens 1 % des Eigenkapitals im Maßstab und 1.000 € je Saison gedeckelt; die Sonderdividende geht zu 30 % an den
+  Streubesitz und mindert die Firmenkasse. In der Rangliste „Unternehmer der Saison“ steht HV allerdings im Mittel
+  vorn (mittlerer Rang 9,3 von rund 36), weil Sonderdividenden in die Zahl der Ausschüttungen und die Wertsteigerung mit
+  Dividenden eingehen – das belohnt Ausschüttungen an alle Aktionäre und ist gewollt.
+- **Lobbyarbeit** kostet mehr, als sie bringt: 7,7 % Median gegen 15,0 % bei „vorsichtig“. Rund 20 % der Einträge
+  lösen einen Skandal aus (1,6 je Firma), der Kurs und Ansehen kostet. Die Wirkung beim Inkrafttreten ist gedeckelt.
+- **Steuer:** Für die Gründer liegt netto fast gleich auf mit brutto. Ohne Bußgelder beträgt der Abstand höchstens
+  0,7 Punkte (Rückkauf), bei „ehrlich verkaufen“ 0,2 Punkte. Die Steuer fällt auf Dividenden, Erlöse aus
+  Eigengeschäften und Abfindungen an.
+- **Regeln greifen:** 1.049 abgelehnte Rückkäufe (75-%-Grenze der Gründergruppe), 56 abgelehnte Pflichtmeldungen über
+  der Grenze von zwei Ad-hoc-Meldungen je Quartal.
+
+**Kalibrierung:** Keine Änderung nötig. Alle drei Ziele sind erfüllt.
+
+**Grenzen der Simulation:** Rivalen als Gründer laufen nicht eigens mit (Rivalen-Modul aus); sie nutzen dieselben
+Strategien (vorsichtig, gierig, rueckkauf, ehrlich), deren Ergebnisse oben stehen. Übernahmeangebote kommen nur von
+KI-Firmen; der Vorstand dient ab 25 % Aufschlag an. Mitspieler als Aktionäre der Hauptversammlung fehlen, die Fonds
+stimmen nach ihren Regeln ab. Das Mitarbeiter-Aktienprogramm ist nicht gebaut.

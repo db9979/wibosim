@@ -95,7 +95,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'tourStart' || act === 'tourCancel') tourAction(act, a);
   else if (act === 'markPick') markPick(a.dataset.sym);
   else if (act === 'mkFilter') setMarkFilter(a.dataset.f);
-  else if (act === 'firmClose') firmClose(a);
+  else if (act === 'firmClose' || act === 'firmCloseListed') firmClose(a);
   else if (['phStart', 'phReroll', 'phApply', 'phDiscard'].includes(act)) phAction(act);
   else if (act === 'bkDownload') downloadBackup(a.dataset.name);
   else if (act === 'bkRestore') restoreBackup(a.dataset.name);

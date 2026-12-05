@@ -435,7 +435,7 @@ export class Prehistory {
    * Ergebnis übernehmen (synchron, damit kein Spieltakt dazwischenkommt).
    * @returns {{backup: string, day: number, season: number}}
    */
-  apply(actor, { confirm } = {}) {
+  apply(actor, { confirm, dissolveFirms = false } = {}) {
     this.#check(confirm);
     if (this.state !== 'ready' || !this.result || !this.dir) throw new Error('Keine fertige Vorschau zum Übernehmen');
     const g = this.game;
@@ -461,9 +461,12 @@ export class Prehistory {
     let simMeta, bars;
     try { simMeta = sim.load().meta; bars = sim.allBars(); } finally { sim.close(); }
     const now = Date.now();
-    const meta = mergeMeta({ ...live, story: g.story?.snapshot?.() }, simMeta, { season: liveSeason + 1, now, seasonDays: settings.game.seasonDays, seasonLen: seasonMs(settings.game), retro: this.result.retro, actor: actor?.name });
+    const meta = mergeMeta({ ...live, story: g.story?.snapshot?.() }, simMeta, { season: liveSeason + 1, now, seasonDays: settings.game.seasonDays, seasonLen: seasonMs(settings.game), retro: this.result.retro, actor: actor?.name, keepFirms: !dissolveFirms });
     g.store.replaceMarket({ meta, bars });
     g.reload();
+    // Spielerfirmen: übernommen und neu bewertet – oder auf Wunsch der Spielleitung aufgelöst (Einlagen zurück)
+    let firms = 0;
+    try { firms = dissolveFirms ? g.firm?.dissolveAll?.() ?? 0 : g.firm?.afterRestart?.() ?? 0; } catch (e) { console.warn('[vorjahr/firmen]', e.message); }
     // Merklisten: Werte, die es nach dem Neuaufsetzen nicht mehr gibt, entfernen
     for (const p of g.players.values()) {
       if (p.watch?.length) p.watch = p.watch.filter((s) => g.stocks.has(s));
@@ -471,7 +474,7 @@ export class Prehistory {
     }
     g.metaDirty = true;
     g.flush(true);
-    const detail = { backup, mood: this.result.mood, seed: this.result.seed, days: this.result.days, from: this.result.startDate, to: this.result.endDate, season: g.season.n, wibo10: Math.round(g.index().value) };
+    const detail = { backup, mood: this.result.mood, seed: this.result.seed, days: this.result.days, from: this.result.startDate, to: this.result.endDate, season: g.season.n, wibo10: Math.round(g.index().value), firms, firmsDissolved: !!dissolveFirms };
     g.store.audit(actor?.name ?? 'System', 'prehistoryApply', detail);
     this.lastApplied = { ts: now, ...detail };
     this.#cleanDir();
@@ -491,8 +494,9 @@ export class Prehistory {
  * Meta zusammenführen: Markt, Wirtschaft, Politik und Unternehmen aus der Simulation; was Spielern gehört
  * (Clans, Rivalen, Ruhmeshalle, Battle-/Turnierhistorie, Spielerparteien, Analysten-Ruf, Tippspiel-Punkte) aus dem Live-Spiel.
  */
-export function mergeMeta(live, sim, { season, now, seasonDays, seasonLen = seasonDays * DAY, retro = [], actor = null }) {
+export function mergeMeta(live, sim, { season, now, seasonDays, seasonLen = seasonDays * DAY, retro = [], actor = null, keepFirms = true }) {
   const out = { ...sim };
+  carryFirms(live, sim, out, { keepStocks: keepFirms });
   for (const k of ['bat', 'prog', 'clubs', 'tour', 'rivals']) if (live[k] !== undefined) out[k] = live[k];
   out.gov = { ...sim.gov, parties: live.gov?.parties ?? [] };
   out.analyses = { ...(live.analyses ?? {}), list: (live.analyses?.list ?? []).map((a) => (a.status === 'open' ? { ...a, status: 'void' } : a)) };
@@ -512,5 +516,47 @@ export function mergeMeta(live, sim, { season, now, seasonDays, seasonLen = seas
     turboEpoch: live.core?.turboEpoch ?? now, news: [...news, ...(sim.core?.news ?? [])].slice(0, 60), events: [ev, ...(sim.core?.events ?? [])].slice(0, 100),
     cases: live.core?.cases ?? [],
   };
+  return out;
+}
+
+/**
+ * Spielerfirmen beim Neuaufsetzen mitnehmen (firm.js): Die Firmen gehören den Spielern, nicht der simulierten Welt.
+ * Startups (Schattenaktie im Firmenstand) wandern immer mit; notierte Firmen samt Aktie (Stammdaten, Unternehmenszahlen,
+ * Logo) nur mit keepStocks – sonst löst game.firm.dissolveAll() sie nach dem Neuladen auf. Handelstage werden auf den
+ * neuen Kalender verschoben (out.firm.dayShift, firm.js); Kurse bewertet firm.afterRestart() neu.
+ */
+export function carryFirms(live, sim, out, { keepStocks = true } = {}) {
+  const lf = live?.firm;
+  if (!lf?.list?.length) return out;
+  const shift = (sim.core?.day ?? 0) - (live.core?.day ?? 0);
+  out.firm = { ...lf, seasonCount: { season: 0, n: 0 }, dayShift: shift };
+  if (!keepStocks) return out;
+  const taken = new Set([...Object.keys(sim.stocks ?? {}), ...(sim.ipo?.listed ?? []).map((x) => x.symbol)]);
+  out.ipo = { ...(sim.ipo ?? {}), listed: [...(sim.ipo?.listed ?? [])] };
+  out.stocks = { ...(sim.stocks ?? {}) };
+  out.marks = { ...(sim.marks ?? {}), bySym: { ...(sim.marks?.bySym ?? {}) } };
+  const usedMarks = new Set(Object.values(out.marks.bySym));
+  const sh = (o, k) => { if (o && Number.isFinite(o[k])) o[k] += shift; };
+  for (const pf of lf.list) {
+    if (pf.status !== 'listed') continue;
+    const def = (live.ipo?.listed ?? []).find((x) => x.symbol === pf.symbol);
+    const st = live.stocks?.[pf.symbol];
+    if (!def || !st || st.delisted || taken.has(pf.symbol)) continue;   // Kürzel in der neuen Welt vergeben: firm.afterRestart löst auf
+    out.ipo.listed.push(def);
+    const fund = st.fund ? JSON.parse(JSON.stringify(st.fund)) : null;
+    if (fund) {
+      for (const k of ['nextEarningsDay', 'divAccStart', 'exDivDay']) sh(fund, k);
+      for (const q of fund.quarters ?? []) sh(q, 'day');
+      for (const b of fund.bsHist ?? []) sh(b, 'day');
+      if (fund.cr) { sh(fund.cr, 'since'); for (const h of fund.cr.hist ?? []) sh(h, 'day'); }
+      fund.policy = [];        // Gesetze der alten Welt gelten nicht mehr
+      fund.pre = null;
+    }
+    const { mmState, volaEndsAt, eveImp, control, ...rest } = st;
+    out.stocks[pf.symbol] = { ...rest, fund, candles: [] };
+    const mk = live.marks?.bySym?.[pf.symbol];
+    if (mk && !usedMarks.has(mk)) { out.marks.bySym[pf.symbol] = mk; usedMarks.add(mk); }
+    taken.add(pf.symbol);
+  }
   return out;
 }

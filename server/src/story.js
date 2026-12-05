@@ -21,7 +21,7 @@ import { settings } from './settings.js';
 import { cleanText } from './llmhub.js';
 import { factsCheck } from './press.js';
 import { KiSaver } from './kisave.js';
-import { SECTOR_STORY, FOUNDERS, OPENERS, GROWTH, CLOSERS, IPO_LINE, STEPS, BRANDS, SPLITS, SPIN } from './storydata.js';
+import { SECTOR_STORY, FOUNDERS, OPENERS, GROWTH, CLOSERS, IPO_LINE, STEPS, BRANDS, SPLITS, SPIN, FIRM_STORY } from './storydata.js';
 
 export const P_STORY = 'story';
 export const STORY_VERSION = 1;
@@ -114,6 +114,18 @@ export function templateStory(info, year = nowYear()) {
   }
   st.short = info.kind === 'start' && info.desc ? cleanText(info.desc, 260) : fill(d.pick(sec.short, 'short'), v);
   st.model = fill(d.pick(sec.model, 'model'), v);
+  if (info.playerFirm) {
+    // junge Spielerfirma: gegründet im laufenden Jahr, keine Vorgeschichte (FIRM_STORY)
+    const fy = Number.isFinite(info.founded) ? info.founded : year;
+    const fv = { ...v, year: fy };
+    const grow2 = d.pickN(FIRM_STORY.grow, 2, 'fgrow');
+    st.founding = [fill(d.pick(FIRM_STORY.open, 'fopen'), fv), fill(grow2[0], fv), fill(grow2[1], fv), fill(d.pick(FIRM_STORY.close, 'fclose'), fv)].join(' ');
+    const steps = [FIRM_STORY.steps[0], ...d.pickN(FIRM_STORY.steps.slice(1), Math.max(1, k - 2), 'fsteps')];
+    st.milestones = steps.map((t) => ({ year: Math.max(fy, Math.min(year, fy)), text: fill(t, fv) }));
+    st.chances = d.pickN(sec.chances, 2, 'ch').map((x) => fill(x, v));
+    st.risks = [fill('Als junges Unternehmen hängt {name} an wenigen Kunden und muss sich erst beweisen.', v), fill(d.pick(sec.risks, 'ri'), v)];
+    return st;
+  }
   const grow = d.pickN(GROWTH, 2, 'grow');
   const parts = [fill(d.pick(OPENERS, 'open'), { ...v, founders: d.pick(FOUNDERS, 'f'), origin: d.pick(sec.origin, 'origin') }), fill(grow[0], v), fill(grow[1], v), fill(d.pick(CLOSERS, 'close'), v)];
   if (info.kind === 'ipo') parts.push(fill(d.pick(IPO_LINE, 'ipo'), v));
@@ -334,7 +346,7 @@ export class Story {
   /** Spielerfirma: Vorlage mit der Kurzbeschreibung des Gründers (bleibt auch in der KI-Fassung erhalten) */
   #putFirm(pf, rev = 0) {
     const sh = this.g.firm?.stockOf?.(pf);
-    const st = templateStory({ symbol: pf.symbol, name: pf.name, sector: pf.sector, hq: pf.hq, founded: pf.founded, employees: sh?.employees ?? 0, desc: pf.desc, kind: 'start', rev });
+    const st = templateStory({ symbol: pf.symbol, name: pf.name, sector: pf.sector, hq: pf.hq, founded: pf.founded, employees: sh?.employees ?? 0, desc: pf.desc, kind: 'start', playerFirm: true, rev });
     st.firm = pf.id;
     this.by[pf.symbol] = st;
     return st;
@@ -512,7 +524,7 @@ export class Story {
     for (const x of g.stocks.values()) if (x.kind === 'stock' && !keep.has(x.symbol) && x.name?.length >= 4) forbid.push(x.name);
     for (const x of g.ipo?.pending ?? []) if (!keep.has(x.symbol) && x.name?.length >= 4) forbid.push(x.name);
     for (const x of g.spinoff?.pending ?? []) if (!keep.has(x.symbol) && x.name?.length >= 4) forbid.push(x.name);
-    return { sym, name: src.name, kind: st.kind, facts, minYear, maxYear: year, forbid };
+    return { sym, name: src.name, kind: st.kind, facts, minYear, maxYear: year, forbid, playerFirm: !!pf };
   }
 
   /** Anfrage ans Modell (auch für den Probelauf im Leitstand) */
@@ -524,9 +536,11 @@ export class Story {
     const inst = MINISTRIES.map((m) => m.name).join(', ');
     const spin = ctx.kind === 'spinoff' ? ' Die Firma ist aus einer Sparte der Mutterfirma hervorgegangen: Erzähle die gemeinsamen Wurzeln, wie die Sparte im Konzern wuchs und warum sie im Abspaltungsjahr eigenständig wurde.' : '';
     const ipoTxt = ctx.kind === 'ipo' ? ' Die Firma kündigt gerade ihren Börsengang an; der letzte Meilenstein darf die Ankündigung im laufenden Jahr sein.' : '';
+    // Spielerfirma: ein junges Startup – keine Vorgeschichte als Traditionsbetrieb, keine Genossenschaft, kein Generationswechsel
+    const firmTxt = ctx.playerFirm ? ' Die Firma ist ein junges Startup, gerade erst gegründet: erzähle keine lange Vorgeschichte (kein Traditionsbetrieb, keine Genossenschaft, kein Generationswechsel, keine Familienunternehmen-Tradition). Alle Meilensteine liegen im Gründungsjahr oder danach.' : '';
     const system = 'Du schreibst die Firmengeschichte für das Firmenporträt im Börsenspiel WiBoSim. Das Spiel spielt im fiktiven Land Wiborien. '
       + 'Schreibe nur erzählend und sachlich auf Deutsch: Kurzbeschreibung (1–2 Sätze), Geschäftsmodell (1–2 Sätze), zwei bis drei frei erfundene Produkte oder Marken, '
-      + 'Gründungsgeschichte (3–5 Sätze), drei bis vier Meilensteine mit Jahr, je zwei kurze Chancen und Risiken.' + spin + ipoTxt + ' '
+      + 'Gründungsgeschichte (3–5 Sätze), drei bis vier Meilensteine mit Jahr, je zwei kurze Chancen und Risiken.' + spin + ipoTxt + firmTxt + ' '
       + 'Nenne KEINE Zahlen zu Umsatz, Gewinn, Bewertung, Kurs, Dividende oder Kursziel, keine Geldbeträge und keine Prozentangaben, und gib keine Empfehlung. '
       + `Jahreszahlen nur von ${ctx.minYear} bis ${ctx.maxYear}; andere Zahlen nur genau so, wie sie in den Daten stehen (Mitarbeiterzahl darf gerundet werden). `
       + 'Keine echten Firmen, Marken, Personen oder Länder und keine Personennamen; erfinde Produktnamen frei. '

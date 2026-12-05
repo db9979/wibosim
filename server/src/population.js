@@ -227,6 +227,19 @@ export class Population {
     this.g.metaDirty = true;
   }
 
+  /**
+   * Skandal (z. B. Lobby-Skandal einer Spielerfirma, firmgov.js): Stimmung der Gruppen sinkt etwas (klingt ab wie
+   * Gesetze), Ereignis in der Bevölkerungsansicht. groups: {gruppe: Wirkung −1 … 1}.
+   */
+  scandal({ title, groups = {}, sector = null } = {}) {
+    if (!this.on || !title) return null;
+    for (const [k, amt] of Object.entries(groups)) if (GROUPS[k] && amt) this.impulses.push({ group: k, amt: amt * (this.cfg.popStrength ?? 1), label: 'Lobby-Skandal', day: this.g.day });
+    this.#trim();
+    const ev = this.#event({ kind: 'scandal', group: null, sector, title: String(title).slice(0, 200) });
+    this.g.metaDirty = true;
+    return ev;
+  }
+
   #trim() { const min = this.g.day - HALF_LIFE * 5; this.impulses = this.impulses.filter((x) => x.day >= min).slice(-80); }
 
   #ruleVoices(groups) {

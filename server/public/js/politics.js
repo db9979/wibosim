@@ -250,6 +250,13 @@ function historyHtml(pa) {
       <td class="num">${int(h.playerYes)}/${int(h.playerVotes)}${h.conflicts ? ` <span class="muted small">(${int(h.conflicts)} Register)</span>` : ''}</td><td>${when(h.ts)}</td></tr>`).join('')}</tbody></table>`;
 }
 
+/** Lobbyregister: Spielerfirmen, die für oder gegen eine Vorlage geworben haben (öffentlich) */
+function lobbyRegHtml(pa) {
+  if (!pa.lobbyReg?.length) return '';
+  return `<h3 class="h5 pad">Lobbyregister <small class="muted">Spielerfirmen</small></h3><table><thead><tr><th>Firma</th><th>Vorlage</th><th>Richtung</th><th>Tag</th></tr></thead><tbody>
+    ${pa.lobbyReg.map((l) => `<tr><td>${esc(l.name)} <small class="block muted">${esc(l.founder ?? '')}</small></td><td>${esc(l.title)}</td><td>${l.dir > 0 ? 'dafür' : 'dagegen'}</td><td>${int(l.day)}</td></tr>`).join('')}</tbody></table>`;
+}
+
 function renderGesetz() {
   const pa = S.parliament;
   if (!pa) { patch($('#plVote'), '<div class="card"><div class="body"><p class="muted">Lade …</p></div></div>'); return; }
@@ -261,7 +268,7 @@ function renderGesetz() {
     ${pv ? `<h3 class="h5 win-h">${icon('users', { size: 16 })} Bevölkerung</h3><p class="small muted">So reagieren die Bevölkerungsgruppen voraussichtlich auf „${esc(pv.title)}“ – das bewegt später Umfragen, ${gl('Konsumklima')} und womöglich Proteste.</p>${impactBars(pv.groups)}` : ''}
     <p class="small"><button type="button" class="linkish" data-act="polSub" data-tab="volk">Stimmung im Land ansehen →</button></p>` : emptyArt('ballot', 'Gerade läuft keine Abstimmung.', { size: 'sm' }));
   patch($('#plLaws'), pa.laws?.length ? `<ul class="plain">${pa.laws.map((l) => `<li>${icon('doc')} ${esc(l.title)} <span class="muted">– ab ${dayLbl(l.inForceDay, { wd: true })}${S.market ? ` (in ${int(Math.max(0, l.inForceDay - S.market.day))}\u00a0T)` : ''}${l.cost ? ` · ${l.cost > 0 ? 'kostet' : 'bringt'} ${fmtMrd(toMrd(Math.abs(l.cost), gdpNom()))} pro Jahr` : ''}</span></li>`).join('')}</ul>` : '<p class="muted">Keine.</p>');
-  patch($('#plHist'), historyHtml(pa));
+  patch($('#plHist'), historyHtml(pa) + lobbyRegHtml(pa));
   const c = $('#paComments');
   if (pa.id) renderComments(c, `bill:${pa.id}`);
   else if (c._commentsTarget !== null) { c._commentsTarget = null; c._html = null; c.innerHTML = '<p class="muted">Die Debatte öffnet mit der nächsten Abstimmung.</p>'; }
@@ -296,7 +303,7 @@ function renderVolk() {
     ${impactBars(L.groups)}${L.reason ? `<p class="small">${esc(L.reason)}</p>` : ''}
     ${(L.voices ?? []).map((v) => `<blockquote class="pop-voice">„${esc(v.text)}“<small class="block muted">– ${esc(v.who)}</small></blockquote>`).join('')}` : '<p class="muted">Noch kein Gesetz beschlossen.</p>');
   const ev = pop.events ?? [];
-  const ICON = { strike: 'sign', protest: 'megaphone', concession: 'handshake', strikeEnd: 'check-circle', boom: 'party' };
+  const ICON = { strike: 'sign', protest: 'megaphone', concession: 'handshake', strikeEnd: 'check-circle', boom: 'party', scandal: 'warn' };
   patch($('#plEvents'), `${pop.strikes?.length ? `<p class="small"><b>Laufende Streiks:</b> ${pop.strikes.map((s) => `${esc(s.name)} (bis ${dayLbl(s.until, { wd: true })})`).join(', ')}</p>` : ''}
     ${ev.length ? `<ul class="plain pop-evs">${ev.map((e) => `<li>${icon(ICON[e.kind] ?? 'info')} ${esc(e.title)} <span class="muted small">${dayLbl(e.day)}</span>${e.text ? `<p class="small pop-ev-t">${esc(e.text)}${popKi(e.by)}</p>` : ''}</li>`).join('')}</ul>` : '<p class="muted">Ruhig im Land – keine Proteste.</p>'}
     <p class="small muted">Sinkt die Stimmung einer Gruppe stark, kommt es zu Protesten; Beschäftigte streiken (Kursdruck in der Branche bis zur Einigung). Wiederholte Proteste zwingen die Regierung zu Zugeständnissen, die den Haushalt belasten.</p>`);

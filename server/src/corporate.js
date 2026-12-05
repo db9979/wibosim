@@ -137,15 +137,16 @@ export class Corporate {
   /** Mögliche Bieter für ein Ziel: deutlich größer, gleiche oder benachbarte Branche, nicht selbst gebunden oder frisch an der Börse */
   bidders(target) {
     const mcap = (s) => s.last * s.shares;
-    return this.stocks().filter((b) => b !== target && this.#free(b) && mcap(b) >= mcap(target) * MIN_SIZE
+    return this.stocks().filter((b) => b !== target && this.#free(b, 'bidder') && mcap(b) >= mcap(target) * MIN_SIZE
       && (b.sector === target.sector || (ADJACENT[b.sector] ?? []).includes(target.sector)));
   }
 
   /** frei für eine Übernahme: nicht in einem laufenden Angebot, nicht kontrolliert, nicht im Handel ausgesetzt, kein frischer Börsengang */
-  #free(s) {
+  #free(s, role = 'target') {
     const g = this.g;
     if (s.kind !== 'stock' || s.allDay || s.delisted) return false;
-    if (s.firm) return false;   // Spielerfirmen: Übernahmen erst mit Schritt B (Vorstand empfiehlt, Aktionäre entscheiden)
+    // Spielerfirmen (firmgov.js): nur als Ziel; der Vorstand empfiehlt, die Inhaber entscheiden (Admin-Schalter firmTakeovers)
+    if (s.firm && (role !== 'target' || this.cfg.firmTakeovers === false || g.firm?.bySymbol?.(s.symbol)?.status !== 'listed')) return false;
     if (this.offers.some((o) => o.target === s.symbol || o.bidder === s.symbol)) return false;
     if (g.merger?.dealOf?.(s.symbol) || g.spinoff?.badge?.(s.symbol)) return false;   // laufende Fusion oder Abspaltung
     if (s.control && g.day <= s.control.untilDay) return false;
@@ -193,7 +194,7 @@ export class Corporate {
     const p = r2(clamp((sameSector ? 0.6 : 0.78) + rnd(-0.08, 0.08), 0.3, 0.9));
     const days = Math.max(2, Math.round(this.cfg.quarterDays * 0.4));
     const o = { id: uid(3), target: target.symbol, bidder: bidder.symbol, price, premium, p, startDay: g.day, endDay: g.day + days, sameSector, tenders: {}, announcedAt: Date.now(), accept: drawAccept(premium) };
-    g.econ.revalue(() => this.offers.push(o));
+    g.econ.revalue(() => { this.offers.push(o); if (target.firm) g.firm?.onOffer?.(o); });
     // Bieter zahlt im Mittel zu viel – Kursabschlag je nach relativer Größe
     const overpay = premium * (mcap(target) / mcap(bidder)) * 0.5;
     g.econ.shiftFair(bidder, 1 - clamp(overpay, 0.01, 0.08));
@@ -225,8 +226,10 @@ export class Corporate {
     if (o.mandatory) return g.holdings.settle(o);   // Pflichtangebot eines Spielers (holdings.js)
     g.causes?.set('Übernahmeangebot entschieden');
     const target = g.stocks.get(o.target), bidder = g.stocks.get(o.bidder);
-    const ok = Math.random() < o.p;
-    const reason = ok ? '' : (o.sameSector && Math.random() < 0.6 ? `${AUTHORITY} untersagt den Zusammenschluss` : 'Mindestannahmeschwelle verfehlt');
+    // Spielerfirma: Annahme nach Andienung der Gründergruppe und Empfehlung des Vorstands (firmgov.js)
+    const fr = o.firm ? g.firm?.settleOffer?.(o) : null;
+    const ok = fr ? fr.ok : Math.random() < o.p;
+    const reason = fr ? fr.reason : ok ? '' : (o.sameSector && Math.random() < 0.6 ? `${AUTHORITY} untersagt den Zusammenschluss` : 'Mindestannahmeschwelle verfehlt');
     g.econ.revalue(() => {
       this.offers = this.offers.filter((x) => x !== o);
       if (ok) {
@@ -258,9 +261,11 @@ export class Corporate {
     this.#news(target, title, ok ? 0.2 : -0.6, { affected: [bidder.symbol], kind: 'takeover', short: ok ? `Übernahme durch ${bidder.name} vollzogen` : `Übernahme durch ${bidder.name} gescheitert` });
     g.chronicle?.add?.(bidder.symbol, { kind: 'takeover', title: ok ? `Übernahme von ${target.name} vollzogen` : `Übernahme von ${target.name} gescheitert`, text: ok ? '' : reason });
     if (ok) g.credit?.review(bidder, `Übernahme von ${target.name}`);
+    // Spielerfirma: Gründergruppe wird ausgezahlt, die Firma endet (die Aktie bleibt als gewöhnliche Aktie im Handel)
+    const grp = ok && o.firm ? g.firm?.onTakeover?.(o) ?? 0 : 0;
     // Squeeze-out: Hält der Bieter danach fast alle Aktien, werden die übrigen Aktionäre zum Angebotspreis abgefunden
     if (ok && g.delist && this.cfg.delistTakeover && !target.delisted) {
-      const stake = g.delist.takeoverStake(o, target, tendered);
+      const stake = clamp(g.delist.takeoverStake(o, target, tendered) + grp * (1 - (o.accept ?? 0)), 0, 1);
       o.stake = stake;
       if (stake * 100 + 1e-9 >= (this.cfg.squeezeOutPct ?? 90)) {
         g.delist.delist(target, { reason: 'takeover', price: o.price, by: bidder.symbol, why: `${bidder.name} hält nach dem Angebot ${pctTxt(stake * 100)} der Aktien` });

@@ -153,5 +153,129 @@ export function neighbors(sector) { return (ADJACENT[sector] ?? []).filter((x) =
 /** Anzeigeliste aller Hebel (Client) */
 export function leverCatalog() {
   const list = (t) => Object.entries(t).map(([id, v]) => ({ id, label: v.label, short: v.short ?? '' }));
-  return { price: list(PRICE), invest: list(INVEST), focus: list(FOCUS), debt: DEBT_ORDER.map((id) => ({ id, label: DEBT[id].label, short: DEBT[id].short })), guidance: list(GUIDE), capital: list(CAPITAL), payouts: PAYOUTS };
+  return {
+    price: list(PRICE), invest: list(INVEST), focus: list(FOCUS), debt: DEBT_ORDER.map((id) => ({ id, label: DEBT[id].label, short: DEBT[id].short })), guidance: list(GUIDE), capital: list(CAPITAL), payouts: PAYOUTS,
+    adhoc: list(ADHOC), adhocSize: Object.entries(ADHOC_SIZE).map(([id, v]) => ({ id, label: v.label })),
+    agmDiv: AGM_DIV, agmCap: AGM_CAP, agmSplits: AGM_SPLITS,
+  };
+}
+
+// ====================================================================== Schritt B: Ad-hoc, Hauptversammlung, Lobby, Wertung
+/**
+ * Ad-hoc-Meldungen nur aus Bausteinen (kein Freitext). sign: Richtung der Aussage über das laufende Quartal. Die Meldung
+ * verschiebt nur den Konsens der Analysten (wie die Prognose) – um Größe × Vertrauen –, nie das echte Ergebnis. Ob sie
+ * gedeckt war, zeigen die nächsten Quartalszahlen (adhocCovered).
+ */
+export const ADHOC = {
+  grossauftrag: { label: 'Großauftrag', sign: 1, head: 'gewinnt einen Großauftrag', short: 'Ein großer Auftrag hebt das Ergebnis im laufenden Quartal' },
+  produkt: { label: 'Neues Produkt', sign: 1, head: 'bringt ein neues Produkt früher als geplant auf den Markt', short: 'Ein neues Produkt verkauft sich besser als geplant' },
+  kooperation: { label: 'Kooperation', sign: 1, head: 'vereinbart eine Kooperation', short: 'Eine Zusammenarbeit senkt Kosten oder bringt Umsatz' },
+  prognose_hoch: { label: 'Prognoseanhebung', sign: 1, head: 'hebt die Prognose für das laufende Quartal an', short: 'Das Quartal läuft besser als erwartet' },
+  prognose_runter: { label: 'Prognosesenkung', sign: -1, head: 'senkt die Prognose für das laufende Quartal', short: 'Das Quartal läuft schwächer als erwartet' },
+  warnung: { label: 'Gewinnwarnung', sign: -1, head: 'warnt vor einem niedrigeren Quartalsergebnis', short: 'Das Ergebnis liegt deutlich unter der Erwartung' },
+};
+/** Größe der Aussage (Abweichung des Quartalsergebnisses vom bisherigen Konsens) */
+export const ADHOC_SIZE = { leicht: { label: 'leicht (etwa 5 %)', k: 0.05 }, deutlich: { label: 'deutlich (etwa 10 %)', k: 0.1 }, stark: { label: 'stark (etwa 20 %)', k: 0.2 } };
+/** Zahlen so weit unter dem Konsens, ohne dass vorher gewarnt wurde (obwohl der Vorstand es wusste) → Hinweis der Aufsicht */
+export const LATE_WARN = -0.1;
+/** Höchstens so viele Ad-hoc-Meldungen je Quartal */
+export const ADHOC_MAX = 2;
+
+/**
+ * Gedeckt? claim: zugesagte Abweichung (mit Vorzeichen), base: Konsens vor der Meldung, eps: tatsächliches Ergebnis.
+ * Positive Meldungen sind gedeckt, wenn das Ergebnis mindestens die Hälfte der Zusage über dem alten Konsens liegt
+ * (2 Prozentpunkte Spielraum), negative spiegelbildlich.
+ */
+export function adhocCovered(claim, base, eps) {
+  if (!(base > 0) || !Number.isFinite(eps)) return true;
+  const rel = eps / base - 1;
+  return claim >= 0 ? rel >= 0.5 * claim - 0.02 : rel <= 0.5 * claim + 0.02;
+}
+
+/** Glaubwürdigkeit nach einer nicht gedeckten Meldung oder einem Hinweis der Aufsicht (k = Schwere) */
+export function credPenalty({ trust = 0.8, credLog = 0 }, k = 1) {
+  return { trust: Math.round(Math.max(0.2, trust - 0.2 * k) * 1000) / 1000, credLog: Math.round(Math.min(0.15, credLog + 0.03 * k) * 1e5) / 1e5 };
+}
+
+/**
+ * Insiderinformationen: Ereignisse, die der Vorstand vor dem Markt kennt. x = echte Abweichung des laufenden Quartals
+ * (im Mittel 0: positive und negative Ereignisse heben sich auf). Solange ein Ereignis nicht gemeldet ist, sind
+ * Eigengeschäfte gesperrt; ein schweres negatives Ereignis ohne Warnung zählt als verspätete Meldung.
+ */
+export const INSIDE = {
+  grossauftrag: { sign: 1, adhoc: 'grossauftrag', text: 'Ein Großkunde bestellt deutlich mehr als geplant' },
+  produkt: { sign: 1, adhoc: 'produkt', text: 'Ein neues Produkt ist früher marktreif als geplant' },
+  kooperation: { sign: 1, adhoc: 'kooperation', text: 'Ein Partner bietet eine Zusammenarbeit an, die Kosten spart' },
+  auftragsverlust: { sign: -1, adhoc: 'warnung', text: 'Ein wichtiger Kunde springt ab' },
+  lieferproblem: { sign: -1, adhoc: 'prognose_runter', text: 'Ein Zulieferer fällt aus, die Produktion stockt' },
+};
+/** Wahrscheinlichkeit eines Insider-Ereignisses je Handelstag (≈ 0,35 je Quartal bei 21 Handelstagen) */
+export const INSIDE_P_DAY = 0.017;
+export function drawInside(rnd = Math.random) {
+  const keys = Object.keys(INSIDE);
+  const kind = keys[Math.min(keys.length - 1, Math.floor(rnd() * keys.length))];
+  const mag = 0.04 + rnd() * 0.1;
+  // Mittel 0: drei positive und zwei negative Arten – negative sind dafür anderthalbmal so groß
+  const x = INSIDE[kind].sign > 0 ? mag : -mag * 1.5;
+  return { kind, x: Math.round(x * 1000) / 1000 };
+}
+/** passende Größe einer Meldung zu einer Abweichung */
+export function sizeFor(x) { const a = Math.abs(x); return a >= 0.15 ? 'stark' : a >= 0.075 ? 'deutlich' : 'leicht'; }
+
+/**
+ * Hauptversammlung einer Spielerfirma: Anträge des Vorstands. Der Gründer stimmt über Vergütung und Entlastung nicht mit
+ * (Interessenkonflikt) – dort entscheiden Mitgründer und Streubesitz.
+ */
+export const AGM_ITEMS = {
+  dividend: { title: 'Sonderdividende', icon: 'euro' },
+  capital: { title: 'Kapitalerhöhung', icon: 'plus' },
+  split: { title: 'Aktiensplit', icon: 'pie' },
+  pay: { title: 'Vergütung des Vorstands', icon: 'briefcase', conflict: true },
+  discharge: { title: 'Entlastung des Vorstands', icon: 'check', conflict: true },
+};
+export const AGM_DIV = [0.01, 0.02, 0.03];          // Sonderdividende in % des Kurses
+export const AGM_CAP = [0.05, 0.1];                  // Kapitalerhöhung (neue Aktien), Abschlag CI_DISC
+export const AGM_SPLITS = [2, 3, 4, 5];
+
+/**
+ * Bewertung des Vorstands für die Entlastung (−1 … +1): Glaubwürdigkeit, Hinweise der Aufsicht, Lobby-Skandale und die
+ * Kursentwicklung seit dem Börsengang. ≥ 0 → der Stimmrechtsberater empfiehlt die Entlastung.
+ */
+export function dischargeScore({ credLog = 0, misses = 0, notices = 0, scandals = 0, tsr = 0 } = {}) {
+  return clamp(0.4 - 6 * credLog - 0.15 * misses - 0.35 * notices - 0.3 * scandals + 0.5 * clamp(tsr, -0.6, 0.6), -1, 1);
+}
+
+/** Lobbyarbeit: Kosten (Anteil des Eigenkapitals) und Wirkung auf die eigene Firma, wenn das Gesetz kommt */
+export const LOBBY_COST = 0.004;             // 0,4 % des Eigenkapitals aus der Firmenkasse
+export const LOBBY_K = 0.3;                  // dämpft bzw. verstärkt die Wirkung für die eigene Firma um höchstens 30 %
+export const LOBBY_CAP = 0.015;              // höchstens 1,5 Prozentpunkte Unterschied je Gesetz
+export const LOBBY_SCANDAL_P = 0.12;         // Chance auf einen Skandal je Lobbyeintrag
+export const LOBBY_SCANDAL_HIT = 0.03;       // Glaubwürdigkeitsabschlag (log.) bei einem Skandal
+
+/**
+ * Wirkung eines Gesetzes auf eine Firma mit Lobbyarbeit. eff: Wirkung für die Branche, dir: +1 (dafür) / −1 (dagegen).
+ * Lobby gegen ein belastendes Gesetz holt eine Ausnahme heraus (Wirkung gedämpft), Lobby für ein günstiges Gesetz
+ * schneidert es auf die Firma zu (Wirkung verstärkt). In die „falsche“ Richtung bewirkt Lobbyarbeit nichts.
+ */
+export function lobbyEffect(eff, dir) {
+  if (!eff || !dir) return eff;
+  const d = Math.min(Math.abs(eff) * LOBBY_K, LOBBY_CAP);
+  if (dir < 0 && eff < 0) return eff + d;
+  if (dir > 0 && eff > 0) return eff + d;
+  return eff;
+}
+
+/** Punkte der Unternehmer-Rangliste: Wertsteigerung je Aktie seit dem Börsengang (mit Dividenden), Ausschüttungen, Rating */
+export function rankScore({ tsr = 0, dividends = 0, notch = 9 } = {}) {
+  const value = Math.round(clamp(tsr, -1, 5) * 100);
+  const divs = Math.min(30, 5 * (dividends ?? 0));
+  const rating = Math.round(clamp(9 - (notch ?? 9), -12, 9) * 2);
+  return { value, divs, rating, total: value + divs + rating };
+}
+
+/** Analysten-Einschätzung (Kursziel, Empfehlung) aus innerem Wert, Hausmeinung und Streuung */
+export function analystView(fv, last, bias = 0, noise = 0) {
+  const target = Math.max(0.01, Math.round(fv * (1 + bias + noise) * 100) / 100);
+  const up = last > 0 ? target / last - 1 : 0;
+  return { target, rating: up > 0.12 ? 'Kaufen' : up < -0.08 ? 'Verkaufen' : 'Halten', up: Math.round(up * 1000) / 1000 };
 }

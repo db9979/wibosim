@@ -354,7 +354,10 @@ export function markPick(sym) {
 // ================================================================ Spielerfirmen (firm.js)
 let firms = null;
 const F_STATUS = { startup: 'Startup', ipo: 'Zeichnung', listed: 'notiert', closed: 'beendet' };
-const F_END = { aufgeloest: 'aufgelöst', insolvenz: 'insolvent', delisted: 'von der Börse genommen', admin: 'von der Spielleitung beendet' };
+const F_END = {
+  aufgeloest: 'aufgelöst', insolvenz: 'insolvent', delisted: 'von der Börse genommen', admin: 'von der Spielleitung beendet',
+  uebernahme: 'übernommen', fusion: 'Fusion', rueckzug: 'Rückzug von der Börse', neustart: 'beim Neuaufsetzen aufgelöst',
+};
 const mioA = (x) => (Number.isFinite(x) ? `${num(x / 1e6, 1)} Mio. €` : '–');
 export async function loadFirmsAdmin() {
   try { firms = await api('/api/admin/firms'); } catch (e) { toast(e.message, 'err'); return; }
@@ -364,18 +367,37 @@ export async function loadFirmsAdmin() {
 function firmsHtml() {
   const f = firms;
   const rows = f.firms.map((x) => `<tr><td><b>${esc(x.name)}</b><small class="block muted">${esc(x.symbol)} · ${esc(x.sector)} · gegründet ${(dl(x.foundedDay))}${x.ipoDay ? ` · Börse seit ${(dl(x.ipoDay))}` : ''}</small></td>
-    <td>${esc(x.founder)}<small class="block muted">${int(x.holders)} Inhaber</small></td>
+    <td>${esc(x.founder)}${x.rival ? ' <span class="badge-s">Rivale</span>' : ''}<small class="block muted">${int(x.holders)} Inhaber${x.bot ? ` · Strategie ${esc(x.bot)}` : ''}</small></td>
     <td>${esc(F_STATUS[x.status] ?? x.status)}${x.ended ? `<small class="block muted">${esc(F_END[x.ended.reason] ?? x.ended.reason)} (${(dl(x.ended.day))})</small>` : ''}</td>
     <td class="num">${eur(x.paid, 0)}</td><td class="num">${eur(x.stake, 0)}</td><td class="num">${x.mcap != null ? mioA(x.mcap) : mioA(x.book)}</td><td>${esc(x.rating ?? '–')}</td>
-    <td class="num">${int(x.reports)}</td><td class="num">${num(x.trust, 2)}${x.misses ? `<small class="block muted">${int(x.misses)} verfehlt</small>` : ''}</td><td class="num">${int(x.dd)}</td>
-    <td>${x.status === 'startup' ? `<button type="button" class="btn sell small" data-a="firmClose" data-id="${esc(x.id)}" data-name="${esc(x.name)}">Beenden …</button>` : ''}</td></tr>`).join('');
+    <td class="num">${int(x.reports)}</td><td class="num">${num(x.trust, 2)}${x.misses ? `<small class="block muted">${int(x.misses)} verfehlt</small>` : ''}</td><td class="num">${int(x.dd)}${x.adhoc || x.notices || x.scandals ? `<small class="block muted">${int(x.adhoc)} Ad-hoc · ${int(x.notices)} Hinweise${x.scandals ? ` · ${int(x.scandals)} Skandale` : ''}</small>` : ''}</td>
+    <td>${x.status === 'startup' || x.status === 'listed' ? `<button type="button" class="btn sell small" data-a="firmClose" data-id="${esc(x.id)}" data-name="${esc(x.name)}" data-listed="${x.status === 'listed' ? '1' : ''}">Beenden …</button>` : ''}</td></tr>`).join('');
+  const listed = f.firms.filter((x) => x.status === 'listed');
+  const tiles = `<section class="adm-sec"><h3 class="adm-sec-h">Notierte Firmen &amp; Rivalen</h3><div class="adm-tiles adm-tiles-s">
+      <div class="adm-tile"><h4>Notierte Firma beenden</h4>
+        <div class="adm-f"><label for="fcPick">Firma</label><select id="fcPick">${listed.length ? listed.map((x) => `<option value="${esc(x.id)}" data-name="${esc(x.name)}">${esc(x.symbol)} – ${esc(x.name)}</option>`).join('') : '<option value="">keine notierte Firma</option>'}</select></div>
+        <p class="muted small">Die Börse nimmt die Aktie zum letzten Kurs vom Markt; die Gründer erhalten ihren Beteiligungswert.</p>
+        <div class="adm-go"><button type="button" class="btn ghost adm-danger" data-a="firmCloseListed"${listed.length ? '' : ' disabled'}>Beenden …</button></div></div>
+      <div class="adm-tile"><h4>Rivalen als Gründer</h4>
+        <p class="small">${int(f.firms.filter((x) => x.rival && x.status !== 'closed').length)} von höchstens ${int(f.rivalMax)} Rivalen-Firmen aktiv.</p>
+        <div class="adm-go">${goSet('corp', 'Grenze einstellen')}</div></div>
+      <div class="adm-tile"><h4>Ruhmeshalle</h4>
+        ${f.fame?.length ? `<ul class="small">${f.fame.map((e) => `<li>Saison ${int(e.season)}: ${esc(e.top[0]?.founder ?? '–')} (${esc(e.top[0]?.name ?? '')})</li>`).join('')}</ul>` : '<p class="muted small">Noch keine abgeschlossene Saison mit notierten Spielerfirmen.</p>'}</div>
+    </div></section>`;
   return `<p class="small">Spieler gründen ab der eingestellten Stufe eigene Firmen (${goSet('corp', 'Einstellungen → Spielerfirmen')}). Diese Saison ${int(f.seasonUsed)} von ${int(f.maxPerSeason)} Gründungen, höchstens ${int(f.maxActive)} aktive Firmen${f.enabled ? '' : ' · <b>Gründungen abgeschaltet</b>'}.
-    Beteiligungswert = Anteile × Kurs (vor dem Börsengang Buchwert) ÷ Maßstab. Beenden zahlt vor dem Börsengang den Buchwert abzüglich 5 % aus; notierte Firmen beendet erst Schritt B.</p>
+    Beteiligungswert = Anteile × Kurs (vor dem Börsengang Buchwert) ÷ Maßstab. Beenden zahlt vor dem Börsengang den Buchwert abzüglich 5 % aus; notierte Firmen nimmt die Börse zum letzten Kurs vom Markt, die Gründer erhalten ihren Beteiligungswert.</p>
+    ${tiles}
     ${f.firms.length ? `<div class="scroll-x"><table><thead><tr><th>Firma</th><th>Gründer</th><th>Stand</th><th class="num">Einlagen</th><th class="num">Beteiligungen</th><th class="num">Wert</th><th>Note</th><th class="num">Quartale</th><th class="num">Vertrauen</th><th class="num">Eigengesch.</th><th><span class="sr">Aktionen</span></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">Noch keine Spielerfirmen.</p>'}
     ${f.log.length ? `<h3 class="h4">Verlauf</h3><ul class="small">${f.log.map((l) => `<li>${(dl(l.day))}: ${esc(l.text)}</li>`).join('')}</ul>` : ''}`;
 }
 export async function firmClose(a) {
-  if (!(await ask({ title: `${a.dataset.name} beenden?`, text: 'Alle Inhaber erhalten den Buchwert ihrer Anteile abzüglich 5 % Abwicklungskosten. Kürzel und Logo werden frei.', ok: 'Beenden', danger: true }))) return;
+  if (a.dataset.a === 'firmCloseListed') {
+    const o = $('#fcPick')?.selectedOptions?.[0];
+    if (!o?.value) return;
+    a = { dataset: { id: o.value, name: o.dataset.name ?? o.textContent, listed: '1' } };
+  }
+  const text = a.dataset.listed ? 'Die Aktie wird zum letzten Kurs von der Börse genommen (alle Aktionäre werden abgefunden); die Gründer erhalten ihren Beteiligungswert.' : 'Alle Inhaber erhalten den Buchwert ihrer Anteile abzüglich 5 % Abwicklungskosten. Kürzel und Logo werden frei.';
+  if (!(await ask({ title: `${a.dataset.name} beenden?`, text, ok: 'Beenden', danger: true }))) return;
   await action('firmClose', { value: { id: a.dataset.id } }, `${a.dataset.name} beendet.`);
   loadFirmsAdmin();
 }
@@ -456,7 +478,7 @@ function phHtml() {
       <small class="muted block">${moods.map(([, m]) => `<b>${esc(m.title)}</b>: ${esc(m.desc)}`).join(' · ')}</small></div>`;
   const confirm = `<div class="field"><label for="phConfirm">Zur Bestätigung <b>${esc(ph.confirmText)}</b> eintippen</label><input id="phConfirm" autocomplete="off" spellcheck="false" placeholder="${esc(ph.confirmText)}"></div>`;
   const intro = `<p class="small">Die Engine rechnet die letzten zwölf Monate im Zeitraffer durch – <b>${int(ph.plan.days)} echte Handelstage</b> vom ${isoDe(ph.plan.from)} bis ${isoDe(ph.plan.to)} mit Feiertagen, Konjunktur, Zentralbank, Quartalszahlen, Dividenden, Hauptversammlungen, Börsengängen, Gesetzen und einer Wahl. Erdgas folgt den echten Jahreszeiten, alle Meldungen sind erfunden. Danach startet das Spiel am heutigen Tag mit dieser Lage; Charts, Indizes, Bilanz- und Ratinghistorie haben ein Jahr Verlauf.</p>
-    <div class="grid2 small"><div><b>${icon('check')} Bleibt erhalten</b><ul><li>Konten, Passwörter, Sitzungen, Admin-Rechte</li><li>Freunde, Erfahrungspunkte, Level, Erfolge</li><li>Clans (Fonds werden ausgezahlt), Einladungen, Rivalen</li><li>Spielerparteien, Analysten-Ruf, Ruhmeshalle</li></ul></div>
+    <div class="grid2 small"><div><b>${icon('check')} Bleibt erhalten</b><ul><li>Konten, Passwörter, Sitzungen, Admin-Rechte</li><li>Freunde, Erfahrungspunkte, Level, Erfolge</li><li>Clans (Fonds werden ausgezahlt), Einladungen, Rivalen</li><li>Spielerparteien, Analysten-Ruf, Ruhmeshalle</li><li>Spielerfirmen (neu bewertet; auf Wunsch aufgelöst)</li></ul></div>
     <div><b>${icon('refresh')} Startet neu</b><ul><li>Depots mit Startkapital wie zum Saisonstart</li><li>Orders, Hebelprodukte, laufende Battles</li><li>Saison-Wertung: nächste Saison, ohne Rückblick und Ligawertung für die abgebrochene</li><li>Kurse, Unternehmen, Wirtschaft und Politik aus der Simulation</li></ul></div></div>`;
   const last = ph.lastApplied ? `<p class="small muted">Zuletzt neu aufgesetzt ${when(ph.lastApplied.ts)} (Saison ${int(ph.lastApplied.season)}, Sicherung ${esc(ph.lastApplied.backup)}).</p>` : '';
   if (ph.state === 'running' || ph.state === 'applying') {
@@ -471,6 +493,7 @@ function phHtml() {
     return `${phPreviewHtml(ph.result)}
       <p class="small">${icon('warn')} <b>Übernehmen</b> legt zuerst eine Sicherung an (unter Protokoll → Sicherungen herunterladbar und wiederherstellbar), setzt alle Depots auf Startkapital und lädt bei allen Spielern die Seite neu. Bis dahin läuft das Spiel normal weiter; Aufträge aus dieser Zeit verfallen beim Übernehmen.</p>
       ${confirm}
+      <div class="field"><label class="check"><input type="checkbox" id="phDissolve"> Spielerfirmen auflösen (Einlagen zurück) – sonst werden sie übernommen und neu bewertet</label></div>
       <div class="admin-actions"><button type="button" class="btn sell" data-a="phApply">${icon('check')} Übernehmen</button>
         <button type="button" class="btn ghost" data-a="phReroll">${icon('refresh')} Neu würfeln</button>
         <button type="button" class="btn ghost" data-a="phDiscard">Verwerfen</button></div>
@@ -501,7 +524,8 @@ export async function phAction(act) {
     } else if (act === 'phApply') {
       if (confirm !== ph.confirmText) { toast(`Bitte „${ph.confirmText}“ eintippen.`, 'err'); $('#phConfirm')?.focus(); return; }
       if (!await ask({ title: 'Neues Börsenjahr übernehmen?', text: 'Alle Depots starten mit Startkapital, Kurse und Wirtschaft kommen aus der Vorschau. Vorher wird automatisch gesichert.', ok: 'Übernehmen', danger: true })) return;
-      const r = await post({ op: 'apply', confirm });
+      const dissolveFirms = !!$('#phDissolve')?.checked;
+      const r = await post({ op: 'apply', confirm, dissolveFirms });
       ph = r;
       toast(`Übernommen – Saison ${r.applied?.season ?? ''} beginnt. Sicherung: ${r.applied?.backup ?? ''}`, 'ok', { ms: 9000 });
       await loadOverview();

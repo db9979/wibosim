@@ -719,7 +719,7 @@ Eine ausführliche, druckbare Seite je Aktie (`src/portrait.js`, Client `public/
 - Einstellungen (Gruppe „KI-Funktionen“): `prtFazit` (Fazit zeigen), `prtFazitLlm`, `prtFazitPerHour`, `prtCacheSec`. Zweck im
   KI-Status: `prtFazit`. MCP: Werkzeug `get_company_portrait`.
 
-## Spielerfirmen (Schritt A)
+## Spielerfirmen
 
 Spieler gründen eigene Firmen, führen sie als Vorstand und bringen sie an die Börse (`src/firm.js`, Regeln in `src/firmmodel.js`,
 Client `public/js/firm.js`, Ansicht „Meine Firma“ = `#gruender`).
@@ -750,8 +750,31 @@ Client `public/js/firm.js`, Ansicht „Meine Firma“ = `#gruender`).
   die Beteiligung als `kind: 'dividend'` mit `firm: true`.
 - Posteingang: Meldungsart `firm` (Kategorie „Firmenmeldungen“), `action.view: 'gruender'`.
 - Admin: `GET /api/admin/firms` → Übersicht `{enabled, seasonUsed, maxPerSeason, maxActive, firms[], log[], day}`; Admin-Aktion
-  `firmClose` mit `value: {id}` (nur Startups). Spieler löschen löst die Firma eines Gründers vor dem Börsengang auf.
-- MCP: Werkzeug `list_player_firms {symbol?}` (nur lesen).
+  `firmClose` mit `value: {id}` (Startups und notierte Firmen). Spieler löschen löst die Firma eines Gründers vor dem Börsengang auf.
+- MCP: Werkzeuge `list_player_firms {symbol?}` (mit Ad-hoc-Meldungen, Hinweisen der Aufsicht, Lobbyregister, Hauptversammlung,
+  Analysten und Rang) und `player_firm_ranking` (Unternehmer der Saison, Ruhmeshalle), beide nur lesen.
 - Einstellungen (Gruppe „Spielerfirmen“): `firmEnabled` (`FIRMS=off`), `firmMinLevel`, `firmMinCapital`, `firmMaxCapitalPct`,
   `firmScale`, `firmMaxPerSeason`, `firmMaxActive`, `firmIpoMinQuarters`, `firmIpoMinRevenue`, `firmLockupDays` (0 = eine Saison),
-  `firmWindowDays`, `firmDealMaxPct`, `firmMaxStakePct`, `firmMinJoin`, `firmCofounderMax`.
+  `firmWindowDays`, `firmDealMaxPct`, `firmMaxStakePct`, `firmMinJoin`, `firmCofounderMax`; Schritt B: `firmPayMax`,
+  `firmInsideEvents`, `firmTakeovers`, `firmInsolvency`, `firmLobbyEnabled`, `firmLobbyScandal`, `firmRivalMax`, `firmRivalChance`.
+
+### Spielerfirmen, Schritt B (`src/firmgov.js`, `src/firmbot.js`)
+
+- `firmAdhoc {kind, size}` → `{firm}`: Ad-hoc-Meldung nur aus Bausteinen (`kind`: `grossauftrag|produkt|kooperation|prognose_hoch|
+  prognose_runter|warnung`, `size`: `leicht|deutlich|stark`), höchstens zwei je Quartal. Verschiebt den Konsens um Größe × Vertrauen;
+  die nächsten Zahlen prüfen die Deckung (`firm.adhoc[].status`: `open|covered|uncovered`).
+- `firmAgm {dividend?, capital?, split?, pay?, convene?}` → `{firm}`: Anträge für die Hauptversammlung (Werte aus
+  `catalog.agmDiv/agmCap/agmSplits`, Vergütung bis `firm.gov.payCap`), `convene: true` beruft sofort ein.
+- `firmOffer {rec?: 'annehmen'|'ablehnen', tender?: boolean}` → `{firm}`: Empfehlung des Vorstands zu einem Übernahmeangebot bzw. einer
+  Fusion; `tender` dient die eigenen Anteile an (nur Übernahmeangebot).
+- `firmWithdraw {confirm: true}` → `{firm}`: Rückzug von der Börse (Grund `withdrawal` in `delist.js`).
+- `firmLobby {id, dir: 1|-1}` → `{firm}`: Lobbyarbeit zu einer Vorlage im Parlament (`parliament.lobbyReg[]`, `pipeline[].lobby`).
+- `firmRanking` (nur lesend) → `{firmRanking: {day, season, rows[], fame[]}}`.
+- `firm` (eigene Firma) zusätzlich: `adhoc[], notices[], lobby[], scandals, reputation, refused, payTotal, lastAgm, coverage, rank, tsr,
+  rival, lobbyBills[]` und `gov` (nur notiert, vertraulich): `adhocLeft, adhocOpen, inside[], proj, agmPlan, payCap, agmOpen, agmHeld,
+  agmEnabled, offer, withdraw, lobbyCost`. `firmInfo`/`company.firm` enthalten den öffentlichen Teil.
+- Buchungen: Vorstandsvergütung `kind: 'firm', side: 'pay'`; Bußgeld der Börsenaufsicht `kind: 'fine'`.
+- Firmenende `firm.ended.reason`: `aufgeloest|insolvenz|delisted|admin|uebernahme|fusion|rueckzug|neustart`.
+- Admin: `firmClose` beendet auch notierte Firmen (Börsenrückzug zum letzten Kurs, Auszahlung des Beteiligungswerts);
+  `POST /api/admin/prehistory {op: 'apply', confirm, dissolveFirms?}` – ohne `dissolveFirms` werden Spielerfirmen übernommen und
+  neu bewertet.

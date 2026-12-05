@@ -98,24 +98,31 @@ Startup-Takt und bietet die Aktionen (`firmActions`) an.
   aber nicht in `g.stocks`. `g.firm.newDay()` (aus `day.js` nach `ipo.newDay`) rechnet ihre Quartale. Bei der Erstnotiz
   übergibt `ipo.#list` die Unternehmenszahlen (`fundForListing`) an `listStock`; danach ist die Firma eine normale Aktie
   mit `s.firm = <Firmen-ID>`.
-- Wer `s.firm` sieht, behandelt die Aktie als Spielerfirma: `corporate.js` (keine Zufallsereignisse und Übernahmen),
-  `merger.js`, `spinoff.js` und `agm.js` lassen sie aus, `exchange.js` ruft `g.firm.checkOrder` (Insiderregel),
+- Wer `s.firm` sieht, behandelt die Aktie als Spielerfirma: `corporate.js` (keine Zufallsereignisse, Übernahme nur als
+  Ziel), `merger.js` (nur als Ziel) und `spinoff.js` lassen sie aus, `agm.js` fragt `g.firm` nach Tagesordnung und Gewichten, `exchange.js` ruft `g.firm.checkOrder` (Insiderregel),
   `economy.js` meldet Zahlen und Dividenden an `g.firm`, `politics.js` trifft auch die Schattenaktien.
 - Maßstab: Beteiligungswert = Anteile × Kurs (vor dem Börsengang Buchwert je Aktie) ÷ `firmScale`. In `game.equity`
   zählt `g.firm.equityOf(pid)` = Wert minus Stand zum Saisonbeginn (`holder.base`, `rebase()` beim Saisonwechsel).
 - Prognose: `fund.gbias` verschiebt nur den Konsens; das Ergebnis richtet sich nach der Wahrheit (`fundamentals.js`).
   `fund.credLog` ist der Glaubwürdigkeitsabschlag im inneren Wert. Der Ranglistenwert rechnet `gbias` heraus.
 
-Andockstellen für Schritt B:
+### Schritt B (`firmgov.js`, `firmbot.js`)
 
-| Thema | Wo andocken |
+`firmgov.js` enthält die Abläufe von Schritt B als Funktionen mit `F` (der `Firms`-Instanz) als erstem Argument;
+`firm.js` delegiert an sie und reicht über Brücken (`F.end`, `F.tell`, `F.logDecision`, `F.unitPrice`, `F.shiftBias`,
+`F.capIncrease` …) nur die privaten Teile durch. Regeln und Zahlen stehen weiter in `firmmodel.js`.
+
+| Thema | Umsetzung |
 |---|---|
-| Hauptversammlung | `agm.js` überspringt `s.firm` (Filter in `newDay`). B nimmt den Filter heraus und lässt die Gründergruppe mit `g.firm.groupShares(pf)` abstimmen. |
-| Ad-hoc-Meldungen | neue Aktion neben `firmDecide` in `firmActions`; Meldung wie in `decide` über `g.addNews` und `g.chronicle.add`. Ein Ad-hoc öffnet bzw. schließt das Handelsfenster (`windowWhy`). |
-| Lobby | `politics.js`: Gründer über `g.firm.firmOf(pid)` erkennen; Wirkung nur über `addPolicyEffect` (wie Gesetze). |
-| Übernahme, Rückzug, Insolvenz | `corporate.js #free` und `merger.js #busy` sperren `s.firm`. Ende einer Firma immer über `Firms.#close(pf, reason)` (Auszahlung, Rangliste, Logo, Meldung); `#listedDay` erkennt eine von der Börse genommene Aktie. |
-| Unternehmer-Rangliste | Daten aus `adminView()`/`publicInfo()`: Einlagen (`holder.paid`), Beteiligungswert (`stakeValue`), Dividenden (`holder.divs`). |
-| Rivalen als Gründer | `canFound` lehnt `p.rival` ab. B ruft für Rivalen `found`, `decide`, `applyIpo` mit Strategien wie in `scripts/firmsim.mjs`. |
-| Erfolge | `onListed` ruft `g.achievements.onEvent(p, 'firmListed')` – Erfolge dafür kommen mit B. |
+| Prognoseaufschlag | `fund.gbias` = Konsens ÷ Wahrheit − 1 setzt sich aus Prognose (`pf.guideB`) und Ad-hoc-Wirkung des Quartals (`pf.qAdj`) zusammen; `#setBias` rechnet beides zusammen, `afterReport` setzt beides zurück. `unitPrice` rechnet den Aufschlag aus dem Beteiligungswert heraus. |
+| Ad-hoc-Meldungen | Nur Bausteine (`M.ADHOC`) und Größen (`M.ADHOC_SIZE`), kein Freitext. Wirkung = Größe × Vertrauen auf den Konsens, nie auf den Kurs. `G.onReport` prüft bei den Zahlen, ob die Meldungen gedeckt sind (`adhocCovered`); ungedeckte kosten Glaubwürdigkeit (`credPenalty`), mit Eigengeschäft im Fenster verhängt `G.supervise` ein Bußgeld der Börsenaufsicht. Insiderinformationen (`M.INSIDE`, `G.insiderDay`) verlangen eine Meldung, sonst ist das Handelsfenster zu. `fundamentals.js` gibt für `s.firm` keine automatische Gewinnwarnung aus. |
+| Hauptversammlung | `agm.js` lässt Spielerfirmen zu; die Tagesordnung kommt aus `g.firm.agmItems` (Sonderdividende, Kapitalerhöhung, Split, Vergütung, Entlastung). `g.firm.agmWeights` gewichtet: Gründergruppe mit ihrem Anteil, bei Interessenkonflikt (Vergütung, Entlastung) stimmen die Gründer nicht mit. `g.firm.agmApply` setzt angenommene Punkte um; die Standardwirkungen aus `agm.js` entfallen (`it.firm`). |
+| Lobby | `politics.lobby(p, id, dir)` trägt die Firma ins Lobbyregister ein (Kosten aus der Firmenkasse über `G.lobbyPay`, mit Skandalrisiko über `population.scandal`). Wirkung nur auf die eigene Aktie beim Inkrafttreten: `#enact` ruft `g.firm.lobbyEffect` (gedeckelt). An der Abstimmung ändert Lobbyarbeit nichts. |
+| Übernahme, Fusion | `corporate.js #free` und `merger.js #busy` lassen Spielerfirmen nur als Ziel zu (`firmTakeovers`). Der Vorstand empfiehlt (`respond`), die Gründergruppe dient an oder nicht; `settleOffer`/`onTakeover` und `mergerVote`/`onDeal` beenden die Firma über `#close`. |
+| Rückzug, Insolvenz, Spielleitung | Rückzug (`G.withdraw`, neuer Grund in `delist.js`) mit 10 % Aufschlag für den Streubesitz und 5 % Verfahrenskosten. `credit.default` liquidiert Spielerfirmen bei Note C immer. `adminClose` beendet auch notierte Firmen (Abfindung zum letzten Kurs). Alle Enden laufen über `Firms.#close(pf, reason, {pay, neutral, why})`. |
+| Rangliste, Erfolge | `G.ranking` (Punkte aus `M.rankScore`), `G.seasonFame` beim Saisonwechsel in die Ruhmeshalle (`F.fame`). Erfolge `firm_listed`, `firm_dividend`, `firm_mid`, `firm_top` in `achievements.js` (Gruppe „Unternehmer“). |
+| Analysten | `G.coverage` nach jeden Zahlen: Kursziele aus `M.analystView` (Fundamentaldaten, Glaubwürdigkeit, Rating). |
+| Rivalen als Gründer | `firmbot.rivalDay` (aus `newDay`): gründet höchstens `firmRivalMax` Firmen (Chance `firmRivalChance` je Tag) und führt sie mit den Strategien aus `firmbot.STRATS` – dieselben Regeln nutzt `scripts/firmsim.mjs`. |
+| Neuaufsetzen | `prehistory.carryFirms` übernimmt Firmen mit verschobenen Handelstagen und bewertet sie neu; mit `dissolveFirms` löst `dissolveAll` sie auf (Einlagen zurück). `afterRestart` schließt Firmen, deren Aktie fehlt. |
 
-Prüfen: `src/firm.test.js` und die Mehrjahres-Simulation `node scripts/firmsim.mjs` (Ergebnisse in `docs/BALANCING.md`).
+Prüfen: `src/firm.test.js`, `src/firmgov.test.js` und die Mehrjahres-Simulation `node scripts/firmsim.mjs` (Ergebnisse in `docs/BALANCING.md`).

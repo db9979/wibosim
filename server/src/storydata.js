@@ -36,6 +36,29 @@ export const IPO_LINE = [
   'Der Gang an die Börse soll das weitere Wachstum finanzieren.',
   'Nun öffnet sich das Unternehmen erstmals für Aktionärinnen und Aktionäre.',
 ];
+/**
+ * Junge Spielerfirmen (firm.js): Gründung im laufenden Jahr, keine Vorgeschichte (kein Traditionsbetrieb, kein
+ * Generationswechsel). Keine Personennamen – die Gründer stehen im Gründerregister, nicht in der Geschichte.
+ */
+export const FIRM_STORY = {
+  open: [
+    '{name} ist ein junges Unternehmen aus {hq}, gegründet {year} mit einer klaren Idee und eigenem Kapital der Gründer.',
+    'Gegründet {year} in {hq}, gehört {name} zu den jüngsten Unternehmen Wiboriens.',
+    '{name} entstand {year} in {hq} – aus einer Geschäftsidee, eigenem Kapital der Gründer und Förderkrediten der Wiborischen Gründerbank.',
+  ],
+  grow: [
+    'Die ersten Monate gehören dem Aufbau: erste Kunden gewinnen, Abläufe einrichten, ein kleines Team zusammenstellen.',
+    'Das Startkapital stammt aus den Einlagen der Gründer, ergänzt durch Förderkredite und stille Beteiligungen der Wiborischen Gründerbank.',
+    'Noch ist vieles im Aufbau – jedes Quartal zeigt, ob das Geschäftsmodell trägt.',
+    'Erste Aufträge aus {hq} und dem Umland sollen dem jungen Unternehmen eine sichere Grundlage geben.',
+  ],
+  close: [
+    'Derzeit arbeiten rund {emp} Menschen für {name}.',
+    'Rund {emp} Beschäftigte bauen das Unternehmen in {hq} auf.',
+  ],
+  steps: ['Gründung in {hq}', 'Eintragung ins Handelsregister von Wiborien', 'Förderzusage der Wiborischen Gründerbank', 'Erste Aufträge aus {hq} und dem Umland', 'Einführung der Marke {prod}'],
+};
+
 /** Allgemeine Meilensteine (zusätzlich zu den Branchenschritten) */
 export const STEPS = [
   'Umzug in einen größeren Standort in {hq}', 'Eröffnung von Niederlassungen in mehreren Landesteilen Wiboriens', 'Umwandlung in eine Aktiengesellschaft',
