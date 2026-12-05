@@ -2,6 +2,13 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.64.1', date: '2026-12-05', title: 'Firmenporträt: echte Dividenden, realistische Margen', items: [
+    { type: 'besser', text: 'Firmenporträt: Die Dividende je Quartal ist jetzt die tatsächlich gezahlte; nur ältere Quartale aus bestehenden Spielständen sind mit „≈“ geschätzt.' },
+    { type: 'besser', text: 'Umsätze und Margen sind branchentypisch (z. B. Software hoch, Logistik niedrig) und schwanken mit Konjunktur und Energiepreisen. Gewinne, Kurse und Bewertungen bleiben unverändert.' },
+    { type: 'besser', text: 'Banken zeigen „Erträge“, Versicherungen „Beitragseinnahmen“ statt Umsatz.' },
+    { type: 'fix', text: 'Analystenfazit: korrekt gerundete Zahlen (z. B. „12,0 %“) werden nicht mehr fälschlich abgelehnt; nach einer Ablehnung wird nicht ständig neu beim Sprachmodell angefragt.' },
+    { type: 'fix', text: 'Firmenporträt per Direktlink: Einführung und Startseite liegen nicht mehr darüber; bei nicht mehr notierten Firmen fehlt der Knopf „Handeln“.' },
+  ] },
   { version: '0.64.0', date: '2026-12-05', title: 'Ruhigere Updates und „Neu seit deinem letzten Besuch“', items: [
     { type: 'neu', text: 'Beim nächsten Besuch zeigt ein kurzer Überblick alle Neuerungen seit deinem letzten Besuch – gebündelt statt einzeln.' },
     { type: 'besser', text: 'Updates werden nur noch in einem ruhigen Zeitfenster eingespielt (Standard nachts oder wenn die Börse zu ist und kein Battle läuft); einige Minuten vorher erscheint ein Hinweis.' },
