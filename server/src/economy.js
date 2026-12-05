@@ -2,7 +2,7 @@
 // Preisprozess je Aktie (GARCH + Rückkehr zum Fundamentalwert × verborgener Fehlbewertung),
 // Quartalszahlen/Dividenden und Wirkung von Nachrichten.
 import { SECTORS, stepMacro, releaseMacro, councilVote, cbExpectation, TREND_GDP, INFL_TARGET } from './world.js';
-import { initFundamentals, dailyFundamentals, updateAnalysts, fundamentalValue, streakLog, streakText } from './fundamentals.js';
+import { initFundamentals, dailyFundamentals, updateAnalysts, fundamentalValue, streakLog, streakText, growthAccrual } from './fundamentals.js';
 import { initBalance } from './credit.js';
 import { computeOutlook, stepMoodAvg } from './outlook.js';
 import { startInstitutional } from './bots.js';
@@ -62,7 +62,7 @@ export class Economy {
     return {
       rateEff: rateEff + ext.risk * 0.5, baseRate: rateEff, risk: ext.risk, oil: ext.oil, gas: ext.gas ?? 0, usd: ext.usd, wheat: ext.wheat ?? 0,
       expect: this.g.pol.expectFactors(), outlook: this.outlookF, energy: this.g.energy?.applied ?? null,
-      day: this.g.day, quarterDays: this.cfg.quarterDays,
+      day: this.g.day, quarterDays: this.cfg.quarterDays, growthAccrual: !!this.cfg.growthAccrual,
     };
   }
 
@@ -124,12 +124,17 @@ export class Economy {
       // Börse zu: nur Krypto bewegt sich (langsamer – die Nacht ist lang)
       const night = dtDays * (g.clock.turbo ? 1 : 0.35);
       const ctx = this.ctx();
-      for (const s of g.stocks.values()) if (s.allDay) { g.assets.stepOne(s, night); this.#stepPrice(s, night, ctx); }
+      // Market Impact klingt dabei in echter Handelszeit ab (die Bots handeln nachts im selben Takt wie tagsüber; mit der
+      // verlangsamten Nachtuhr stauten sich ihre Impulse auf ±5–7 % – WiboCoin sprang nachts im Halbstundentakt, BALANCING.md 18)
+      const impRest = Math.exp((-Math.LN2 * (dtDays - night)) / cfg.impactHalfLifeDays);
+      for (const s of g.stocks.values()) if (s.allDay) { g.assets.stepOne(s, night); this.#stepPrice(s, night, ctx); s.imp = (s.imp ?? 0) * impRest; }
       // Abend-/Wochenendhandel: alle anderen Werte bewegen sich gedämpft weiter (Nachrichten wirken ohnehin sofort)
       if (after && cfg.eveningVol > 0) {
         const d = dtDays * cfg.eveningVol;
-        for (const s of g.stocks.values()) if (!s.allDay) this.#stepPrice(s, d, ctx);
+        for (const s of g.stocks.values()) if (!s.allDay) this.#stepPrice(s, d, ctx, false);
       }
+      // Turbo: der Handelstag (dayMs) umfasst auch Vorbörse und Abend – das erwartete Wachstum läuft dort ebenfalls ein
+      if (g.clock.turbo && ctx.growthAccrual) for (const s of g.stocks.values()) if (!s.allDay) s.fair *= Math.exp(this.#growthStep(s, ctx) * dtDays);
       return;
     }
     g.assets.step(dtDays);
@@ -140,8 +145,14 @@ export class Economy {
     if (this.cbAt && g.clock.now() >= this.cbAt) this.#decide();
   }
 
-  /** Preisprozess des „fairen“ Kurses eines Instruments über dtDays Handelstage */
-  #stepPrice(s, dtDays, ctx) {
+  /** Wachstum des inneren Werts je Handelstag aus dem erwarteten Gewinnwachstum (log., fundamentals.growthAccrual) */
+  #growthStep(s, ctx) {
+    if (s.kind !== 'stock' || !s.fund || s.delisted) return 0;
+    return Math.log(growthAccrual(s.fund, ctx.day + 1, ctx.quarterDays) / growthAccrual(s.fund, ctx.day, ctx.quarterDays));
+  }
+
+  /** Preisprozess des „fairen“ Kurses eines Instruments über dtDays Handelstage (grow: Handelszeit, Wachstum läuft ein) */
+  #stepPrice(s, dtDays, ctx, grow = true) {
     if (s.delisted) return;                  // von der Börse genommen: Kurs eingefroren
     const cfg = this.cfg, m = this.macro;
     const misK = (Math.LN2 / 15) * dtDays;
@@ -168,7 +179,10 @@ export class Economy {
       s.fv = this.valueOf(s, ctx);
       const target = s.fv * Math.exp(s.mis);
       const pull = ((Math.LN2 / (s.pullDays ?? cfg.pullHalfLifeDays)) * dtDays) * Math.log(target / s.fair);
-      const drift = s.kind === 'stock' ? (((m.sectorMood[s.sector] ?? 0) * 0.8 + m.sentiment * 0.4) * dtDays) / 252 : 0;
+      // Erwartetes Gewinnwachstum (fundamentals.growthAccrual): der innere Wert wächst je Handelstag um diesen Schritt, der faire
+      // Kurs während der Handelszeit gleichmäßig mit – sonst liefe er mit der Halbwertszeit der Rückkehr hinterher
+      const gAcc = grow && ctx.growthAccrual ? this.#growthStep(s, ctx) * dtDays : 0;
+      const drift = s.kind === 'stock' ? (((m.sectorMood[s.sector] ?? 0) * 0.8 + m.sentiment * 0.4) * dtDays) / 252 + gAcc : 0;
       s.fair *= Math.exp(drift + pull - 0.5 * s.hDay * L + eps);
       s.imp = (s.imp ?? 0) * impDecay;
     }
@@ -433,6 +447,27 @@ export class Economy {
 
   // ================================================================ Nachrichten
   /**
+   * Nachrichten bei geschlossener Börse (Abend, Nacht, Wochenende): Meldungen laufen rund um die Uhr ein, die Rückkehr zum
+   * inneren Wert läuft aber nur im Handel. Über ein Wochenende stapelten sich so die Stimmungsschocks von gut zwei Tagen ohne
+   * Gegenbewegung (Live-Server: alle Indizes −5 % am Samstag). Deshalb wirkt eine Meldung bei geschlossener Börse nur mit
+   * `closedNewsImpact`, und die Summe aller Nachrichtensprünge eines Werts seit Handelsschluss ist auf ±`closedNewsCap` begrenzt
+   * (log.). Werte, die rund um die Uhr handeln (Krypto), sind ausgenommen. docs/BALANCING.md, Abschnitt 18.
+   */
+  #closedNews(s, impact) {
+    const g = this.g, cfg = this.cfg;
+    if (!impact || s.allDay || g.market.phase !== 'closed') return impact;
+    impact *= cfg.closedNewsImpact ?? 0.5;
+    const cap = cfg.closedNewsCap ?? 0.03;
+    if (!(cap > 0)) return impact;
+    if (s.closedNews?.day !== g.day) s.closedNews = { day: g.day, sum: 0 };
+    const x = Math.log(1 + impact);
+    const sum = clamp(s.closedNews.sum + x, -cap, cap);
+    const eff = sum - s.closedNews.sum;
+    s.closedNews.sum = sum;
+    return Math.exp(eff) - 1;
+  }
+
+  /**
    * Nachricht einpreisen. Die Auswertung (Regelwerk oder Sprachmodell) liefert Stimmung, Branchen, Themen und Stärke.
    *  – Stimmung: kleiner Impuls auf alle Aktien, größerer auf die betroffenen Branchen (Branchen-Sonderwirkung beachtet)
    *  – Themen: wirken direkt auf Öl, Gas, Gold, Dollar und Anleihen sowie auf die Branchen, die daran hängen
@@ -483,7 +518,7 @@ export class Economy {
       if (s.kind !== 'stock' || s.delisted) continue;
       let impact = sent * 0.004;
       if (n.sectors.includes(s.sector)) impact += secV(s.sector) * rnd(0.004, 0.012);
-      impact = (impact + (sectorEff[s.sector] ?? 0)) * scale;
+      impact = this.#closedNews(s, (impact + (sectorEff[s.sector] ?? 0)) * scale);
       if (!impact) continue;
       this.shiftFair(s, 1 + impact);
       bumpVol(s, 1 + Math.min(1, impact * impact * 1500));
@@ -494,7 +529,7 @@ export class Economy {
     // Themen → weitere Anlageklassen (vorübergehend über den Marktpreis; Öl bei großen Meldungen auch dauerhaft über das Angebot)
     const inst = (sym, v) => {
       const s = g.stocks.get(sym);
-      const imp = v * scale;
+      const imp = s ? this.#closedNews(s, v * scale) : 0;
       if (!s || Math.abs(imp) < 0.0005) return;
       this.shiftFair(s, 1 + imp);
       bumpVol(s, 1 + Math.min(1.5, imp * imp * 2000));

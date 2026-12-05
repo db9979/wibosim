@@ -13,6 +13,7 @@
 //   Weitere Schalter: --fast-seeds N (Schnellsaisons je Szenario), --years N (Langlauf Haushalt), --jobs N (Prozesse)
 //     --only season,fast,long,effects   nur diese Teile · --tage N   Echtzeit-Saison nach N Kalendertagen abbrechen
 //     --sim-news F   simulierte Ticker-Meldungen ×F (0 = aus) · --set '{"pullHalfLifeDays":5}'   Spieleinstellungen überschreiben
+//     --server   Standardwerte des Servers (firmeneigene Gewinnentwicklung, Ausfälle, Splits, Fusionen …) statt der Testwerte
 //   Ergebnisse und Methode: docs/BALANCING.md
 //
 // Technik: Jeder Lauf ist ein eigener Kindprozess mit festem Zufallsstartwert (Math.random wird ersetzt) und
@@ -549,13 +550,16 @@ async function effectsJob(job, g, clock, { analyze }) {
 }
 
 // ====================================================================== Hauptprozess
+// --server: Standardwerte des laufenden Servers statt der Testwerte (NODE_ENV=test schaltet diese Bausteine sonst ab)
+const SERVER_DEFAULTS = { fundIdioSd: 0.15, growthAccrual: true, smallCapImpact: 0.5, cryptoEventScale: 0.5, cryptoHypeCap: 0.12, cryptoHypeVol: 4, cryptoDriftSd: 0.2, creditDefaultScale: 1, splitProb: 0.3, delistInsolvencyProb: 0.15, spinoffEnabled: true, mergerEnabled: true, delistTakeover: true };
+
 function parseArgs() {
   const a = process.argv.slice(2);
   const get = (k, d) => { const i = a.indexOf(k); return i >= 0 ? a[i + 1] : d; };
   return {
     quick: a.includes('--quick'), seeds: Number(get('--seeds', a.includes('--quick') ? 0 : 4)), fastSeeds: Number(get('--fast-seeds', 8)),
     years: Number(get('--years', 12)), jobs: Number(get('--jobs', Math.max(1, os.cpus().length))), json: get('--json', null),
-    only: get('--only', null), overrides: JSON.parse(get('--set', '{}')), simNews: a.includes('--sim-news') ? Number(get('--sim-news')) : undefined, calDays: a.includes('--tage') ? Number(get('--tage')) : undefined,
+    only: get('--only', null), overrides: { ...(a.includes('--server') ? SERVER_DEFAULTS : {}), ...JSON.parse(get('--set', '{}')) }, simNews: a.includes('--sim-news') ? Number(get('--sim-news')) : undefined, calDays: a.includes('--tage') ? Number(get('--tage')) : undefined,
   };
 }
 
@@ -616,9 +620,9 @@ async function main() {
   console.log(`WiBoSim-Balancing: ${jobs.length} Läufe auf ${A.jobs} Prozessen …`);
   const res = await runPool(jobs, A.jobs, (m, n, tot) => { if (m.kind === 'season' && !m.fast) console.log(`  [${n}/${tot}] Echtzeit-Saison Seed ${m.seed} fertig (${m.ticks.toLocaleString('de-DE')} Takte)`); });
   const ok = res.filter((r) => !r.failed);
+  if (A.json) fs.writeFileSync(A.json, JSON.stringify(ok, null, 1));   // vor dem Bericht: Rohdaten bleiben auch bei einem Fehler in der Auswertung
   await report(ok, A);
   console.log(`\nGesamtdauer ${f((Date.now() - t0) / 60_000, 1)} min`);
-  if (A.json) fs.writeFileSync(A.json, JSON.stringify(ok, null, 1));
 }
 
 // ---------------------------------------------------------------------- Bericht
@@ -637,7 +641,7 @@ async function report(res, A) {
     H(`1. KURSE – ${label}: ${runs.length} Saison(s) à ${f(mean(runs.map((r) => r.tradingDays)), 0)} Handelstage`);
     console.log(`${pad('Instrument', 8)}${lpad('Ziel-Vol', 9)}${lpad('Ist-Vol', 9)}${lpad('Saison Ø', 10)}${lpad('Min', 8)}${lpad('Max', 8)}${lpad('|Kurs/iW|', 10)}${lpad('max', 7)}${lpad('Spread', 9)}${lpad('ohne Quote', 11)}${lpad('Stück/Tag', 11)}${lpad('Zahlen-Tag', 11)}${lpad('sonst', 7)}`);
     for (const sym of Object.keys(runs[0].inst)) {
-      const xs = runs.map((r) => r.inst[sym]);
+      const xs = runs.map((r) => r.inst[sym]).filter(Boolean);   // Instrumente, die nicht in jedem Lauf vorkommen (ETF, Börsengang)
       console.log(`${pad(sym, 8)}${lpad(pct(xs[0].vol, 0).replace('+', ''), 9)}${lpad(pct(mean(xs.map((x) => x.realVol)), 0).replace('+', ''), 9)}${lpad(pct(mean(xs.map((x) => x.ret))), 10)}${lpad(f(Math.min(...xs.map((x) => x.min)), 2), 8)}${lpad(f(Math.max(...xs.map((x) => x.max)), 2), 8)}${lpad(pct(mean(xs.map((x) => x.devAbs))).replace('+', ''), 10)}${lpad(pct(Math.max(...xs.map((x) => x.devMax)), 0).replace('+', ''), 7)}${lpad(`${f(mean(xs.map((x) => x.spreadBp)), 0)} bp`, 9)}${lpad(pct(mean(xs.map((x) => x.noQuoteShare))).replace('+', ''), 11)}${lpad(f(mean(xs.map((x) => x.volPerDay)), 0), 11)}${lpad(xs[0].kind === 'stock' ? pct(mean(xs.map((x) => x.earnAbs))).replace('+', '') : '', 11)}${lpad(xs[0].kind === 'stock' ? pct(mean(xs.map((x) => x.normAbs))).replace('+', '') : '', 7)}`);
     }
     console.log('Spalten: Ziel-Vol = eingestellte Jahresvolatilität · Ist-Vol = aus Tagesschlusskursen (×√252) · Min/Max = Kurs relativ zum Saisonstart');

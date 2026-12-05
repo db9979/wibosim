@@ -148,6 +148,9 @@ export function value(g, s) {
 
 /** Panik & FOMO: verstärken starke Tagesbewegungen bei extremer Stimmung */
 export function panic(g, s) {
+  // Krypto bei geschlossener Börse: Bezugskurs ist der Schluss des letzten Handelstags – übers Wochenende kaufte (oder
+  // verkaufte) die Panik sonst ab 3 % Abstand in jedem Takt und hielt den Kurs am Impulsdeckel (+15 %), BALANCING.md 18
+  if (s.allDay && g.market.phase !== 'continuous') return;
   const day = s.last / s.prevClose - 1;
   const sent = g.macro.sentiment + (g.macro.sectorMood[s.sector] ?? 0);
   const p = 0.5 * tickScale(g);

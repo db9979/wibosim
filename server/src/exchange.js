@@ -633,7 +633,10 @@ export class Exchange {
     if (!t.auction && !t.evening) {
       // symmetrischer Market Impact (Kyle): jeder Aggressor – Spieler oder Bot – verschiebt die Quotes
       const sign = t.aggressor === 'buy' ? 1 : -1;
-      s.imp = clamp(s.imp + (sign * cfg.impactPerDepth * notional) / depthNotional(s), -0.15, 0.15);
+      // Nebenwerte (s.liq < 1): die dünnere Markttiefe wirkt nur zum Teil (liq^smallCapImpact) – sonst trieben die festen
+      // Bot-Stückzahlen ihre Kurse an Handelstagen zu zweistelligen Sprüngen (docs/BALANCING.md, Abschnitt 18)
+      const thin = (s.liq ?? 1) < 1 ? (s.liq ?? 1) ** (cfg.smallCapImpact ?? 0) : 1;
+      s.imp = clamp(s.imp + (sign * cfg.impactPerDepth * notional * thin) / depthNotional(s), -0.15, 0.15);
       if (t.aggressor === 'buy' ? buyer : seller) s.toxic = Math.min(1, s.toxic + (0.3 * notional) / depthNotional(s));
     }
     this.#candle(s, t.price, t.qty, t.ts);

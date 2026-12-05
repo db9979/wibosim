@@ -42,11 +42,10 @@ export function payoutNow(s) { return payoutOf(s) * creditPayoutK(s.fund?.cr?.n)
 /** KGV aus Sektor-Basis, Wachstum und Zinsniveau (Wachstumswerte reagieren stärker auf Zinsen) */
 export function valuationPe(s, rateEff) {
   const g = s.fund?.g ?? s.growth;
-  const growthPrem = clamp(1 + (g - 0.05) * 2, 0.6, 1.8);
   const gl = clamp(0.3 * g + 0.021, 0, 0.045);
   const r0 = NEUTRAL_RATE / 100, r = Math.max(0, rateEff) / 100;
   const duration = ((r0 + ERP - gl) / (r + ERP - gl)) ** 0.35;   // ≈ 1,5–2 % Wertänderung je 25 Bp.
-  return SECTORS[s.sector].pe * growthPrem * duration;
+  return SECTORS[s.sector].pe * growthPrem(g) * duration;
 }
 
 /** Aufgelaufene, noch nicht ausgeschüttete Dividende (fällt am Ex-Tag aus dem Wert heraus) */
@@ -62,10 +61,31 @@ export function accruedDividend(s, day, quarterDays) {
  */
 export function fundamentalValue(s, ctx) {
   const f = s.fund;
-  const core = coreValue(s, ctx);
+  const core = coreValue(s, ctx) * (ctx.growthAccrual ? growthAccrual(f, ctx.day, ctx.quarterDays) : 1);
   // Spielerfirmen (firm.js): Glaubwürdigkeitsabschlag nach verfehlten optimistischen Prognosen (f.credLog, log.)
   return Math.max(0.5, core * bookAnchor(s, core) * Math.exp(streakLog(f) - creditLog(f) - (f.credLog ?? 0))) + accruedDividend(s, ctx.day, ctx.quarterDays);
 }
+
+/**
+ * Erwartete Wertänderung zum nächsten Quartalsbericht läuft zwischen den Zahlen in den Wert ein: Der Konsens gilt für das
+ * nächste Quartal und rückt nach den Zahlen um das erwartete Wachstum (g/4) vor, gleichzeitig sinkt das Wachstum ein Stück
+ * Richtung G_STAR und mit ihm das KGV. Ohne diesen Faktor sprang der Wert an jedem Zahlentag um die Summe aus beidem – eine
+ * planbare Kurslücke (bei Wachstumswerten bis 5 %). Mit ihm wächst der Wert täglich ein Stück, am Zahlentag wirkt nur noch
+ * die Überraschung (docs/BALANCING.md, Abschnitt 18). Einstellung `growthAccrual`.
+ */
+export function growthAccrual(f, day, quarterDays) {
+  if (!Number.isFinite(f?.nextEarningsDay) || !Number.isFinite(day) || !(quarterDays > 0)) return 1;
+  const left = clamp((f.nextEarningsDay - day) / quarterDays, 0, 1);
+  return left > 0 ? Math.exp(-reportStep(f.g ?? 0) * left) : 1;
+}
+
+/** erwartete log. Wertänderung an einem Zahlentag ohne Überraschung: Gewinn rückt um g/4 vor, Wachstum und KGV sinken */
+export function reportStep(g) {
+  const g1 = g - 0.1 * (g - G_STAR);
+  return clamp(Math.log(1 + g / 4) + Math.log(growthPrem(g1) / growthPrem(g)), -0.05, 0.1);
+}
+
+const growthPrem = (g) => clamp(1 + (g - 0.05) * 2, 0.6, 1.8);
 
 /**
  * Ertragswert ohne Buchwert-Anker, Gewinnserie und Bonitätsabschlag: erwarteter Jahresgewinn × KGV × Politik × Erwartungen ×
@@ -331,7 +351,7 @@ export function dailyFundamentals(s, day, macro, quarterDays, idioSd = IDIO_SD) 
     f.quarters.push(q);
     const broke = updateStreak(f, q);
     if (f.quarters.length > 12) f.quarters.shift();
-    f.g = f.g - 0.1 * (f.g - G_STAR);                                  // Wachstum läuft langfristig zurück
+    f.g = f.g - 0.1 * (f.g - G_STAR);                                  // Wachstum läuft langfristig zurück (wie reportStep)
     const outlook = sec.gdpSens * (macro.gdp - TREND_GDP) * 0.005 + (sec.pricing - sec.cost) * infl * 0.003;
     const noise = gauss() * 0.025;
     const guidance = clamp(noise + pre.surprise * 0.3, -0.1, 0.1);

@@ -1499,3 +1499,172 @@ Saison zum günstigsten Ziel). Alle Strategien nehmen Kaufangebote ab 20 % Aufsc
 **Grenzen:** n = 12 je Strategie, Streuung größer als die Abstände. Abwerben zwischen Mitspielern und der Kauf von
 Computerfirmen (kleinste notierte über 600 Mio. €) kommen in der Simulation kaum vor; beides ist in
 `src/firmdepth.test.js` geprüft. Ein Lauf über vier Jahre würde Relaunch und Rückgang messen.
+## 21. Index-Saisonrendite, Kurssprünge, Wochenende und Krypto (2026-12-05, Basis 0.76.0)
+
+**Anlass:** Ein Reviewer sah den WIBO-10 in einer Saison bei +17 % und Nebenwerte mit Tagessprüngen über 15 %. Auf dem
+Live-Server standen am Samstag, 05.12., alle Indizes im Wochenendhandel 4,5–5,8 % unter dem Freitagsschluss (fast alle
+Werte rot), und WiboCoin fiel an einem Tag um rund 40 %.
+
+**Werkzeuge:** `scripts/balance-years.mjs` kann jetzt `--mode hybrid|realtime|turbo` und `--day-ms` (echter Takt) und
+misst zusätzlich die Indexrendite je Saison sowie Tagessprünge je Börsenwert-Drittel (Anteil Kurslücke, Anteil
+Zahlentage, größter Sprung je Aktie und Saison). `scripts/balance.mjs --server` rechnet mit den Standardwerten des
+laufenden Servers statt der Testwerte. Für Wochenende und Krypto gab es eigene Läufe mit echtem Kalender (Freitag →
+Montag, 20-s-Takt bzw. Spieltakt), die nicht im Repository liegen.
+
+### Befund und Ursachen
+
+1. **Index je Saison** (vorher): Turbo Ø +6,8 % (24 Läufe, SD 8,6 %), Hybrid Ø +2,7 % (96 Saisons, SD 6,0 %), Echtzeit
+   Ø +4,5 % (24 Saisons, SD 8,4 %), Hybrid im echten 2-s-Takt Ø +1,8 % (3 Saisons). Der Index wächst um rund 11 % je
+   Spieljahr. Turbo packt 0,625 Spieljahre in eine Saison, Hybrid 0,24, daher die höhere Saisonrendite im Turbo. +17 %
+   liegt im Turbo etwa 1,2 Standardabweichungen über dem Mittel und kommt in rund jeder zehnten Saison vor. Die Ziele
+   (3–8 % im Mittel, Verlustsaisons möglich) waren damit schon erfüllt; eine allgemeine Drift-Bremse wäre falsch.
+   Gefunden und behoben wurde eine planbare Kurslücke: Der Konsens rückte erst am Zahlentag um das erwartete Wachstum
+   (g/4) vor, gleichzeitig sank das Wachstum Richtung 3 % und mit ihm das KGV. Bei Wachstumswerten sprang der innere
+   Wert so an jedem Zahlentag um bis zu 5 %, vorhersehbar und ohne Überraschung.
+2. **Tagessprünge:** 60–70 % aller Sprünge über 12 % fallen im Hybrid und Turbo auf Zahlentage (Echtzeit 45 %), meist
+   als Eröffnungslücke. Im
+   Zeitraffer (ein Handelstag = 60 s) unterscheiden sich kleine und große Werte kaum. Im echten Takt springen Nebenwerte
+   deutlich öfter: Die Bots handeln feste Stückzahlen, die Markttiefe ist bei Nebenwerten aber nur halb so groß
+   (`liq` ≈ 0,5), daher doppelter Kursimpuls je Order. Im echten Hybrid-Takt lag die Ist-Volatilität der Nebenwerte
+   beim 2,5-Fachen des Ziels (große Werte 2,1-fach), am Zahlentag bewegten sie sich im Mittel um 8,0 % (große 5,7 %).
+3. **Wochenende:** Ohne Nachrichten bleibt der Abend- und Wochenendhandel ruhig. Nachrichten verschieben den fairen Wert
+   aber rund um die Uhr, die Rückkehr zum inneren Wert läuft dagegen fast nur im Handel. Bei geschlossener Börse
+   stapeln sich die Stimmungsschocks deshalb über zweieinhalb Tage ohne Gegenbewegung. Nachgestellt mit einem
+   „Nachrichtensturm“ (drei negative Meldungen je Stunde von Freitagabend bis Montag): Index −1,9 % am Samstag 17 Uhr,
+   −3,95 % zur Montagseröffnung, 83–88 % der Werte rot.
+4. **Krypto:** Fünf Dinge schaukeln sich auf. (a) Ein Krypto-Ereignis verschiebt den Hype um ±0,12 … ±0,46 (log.),
+   also bis −37 % auf einen Schlag; am Wochenende kommt im Mittel alle 8 Stunden ein Wochenend-Ereignis
+   (±0,13 … ±0,31) dazu. (b) Jeder Schub vervielfacht die Varianz (bis Faktor 4), und die klingt nachts und am
+   Wochenende nur mit der verlangsamten Nachtuhr ab – WiboCoin lief dann tagelang mit doppelter Volatilität.
+   (c) Die Panik-/FOMO-Bots vergleichen mit dem Schluss des letzten Handelstags. Am Wochenende rollt der nicht weiter:
+   Stand WiboCoin 3 % darüber (darunter) bei guter (schlechter) Stimmung, kauften (verkauften) sie in jedem Takt,
+   rund 45.000 Coins je halbe Stunde, und hielten den Kurs stundenlang am Impulsdeckel von +15 % (−15 %).
+   (d) Der Market Impact klang nachts ebenfalls mit der Nachtuhr ab, die Bots handeln aber im selben Takt wie tagsüber;
+   nachts pendelte der Kurs so um ±5–7 % um den fairen Wert. (e) Die langsame Stimmungsdrift (Standardabweichung
+   0,35, Halbwertszeit 40 Tage) allein bringt 6,5 % je Handelstag. Gemessen (Hybrid, 6 × 21 Kalendertage, 20-s-Takt):
+   Tages-SD 18,5 %, an 30 von 126 Tagen mehr als 20 %, Extremtage −47,9 % und +89,5 %, Wochenendtage im Median
+   16,5 %. Im echten Hybrid-Takt (balance.mjs) kam WiboCoin auf 151–305 % Ist-Volatilität und größte Tage von 20–55 %.
+
+Geprüft und verworfen: `pullHalfLifeDays` 10 → 14 (verlängert nur, wie lange ein Nachrichtenschock nachwirkt, an den
+Tagessprüngen ändert es fast nichts); marktneutrale Gesetze (die Kosten für den Haushalt sind schon modelliert, Hybrid
+fiele unter 3 %); ein Preisband in der Eröffnungsauktion an Zahlentagen (verschiebt die Bewegung nur in den
+Fortlauf, der Schluss-zu-Schluss-Sprung bleibt).
+
+### Änderungen
+
+| Stelle | vorher | nachher | Einstellung (Standard) |
+|---|---|---|---|
+| `fundamentals.growthAccrual` | Wertsprung am Zahlentag um g/4 und den sinkenden Wachstumsaufschlag | wächst täglich gleichmäßig zwischen den Zahlen ein, am Zahlentag wirkt nur die Überraschung | `growthAccrual` (an; Tests aus) |
+| `exchange.js` Market Impact | Nebenwerte: Impuls ∝ 1/liq | Impuls ∝ liq^0,5 / liq, also für liq 0,5 nur 71 % | `smallCapImpact` 0,5 (Tests 0) |
+| `economy.newsImpact` bei geschlossener Börse | volle Wirkung, kein Deckel | halbe Wirkung, Summe je Wert seit Handelsschluss höchstens ±3 % (log.); Krypto ausgenommen | `closedNewsImpact` 0,5, `closedNewsCap` 0,03 (Tests 1 / 0) |
+| `assets.cryptoEvent` | volle Katalogstärke | halbe Stärke | `cryptoEventScale` 0,5 (Tests 1) |
+| `assets.hype` | jeder Schub voll | gleitender Saldo aller Hype-Schübe (Halbwertszeit ein Kalendertag, Turbo ein Handelstag), höchstens ±0,12 je Richtung; Gegenbewegungen frei | `cryptoHypeCap` 0,12 (Tests 0) |
+| `assets.hype` Varianzaufschlag | 1 + 8 × Schubgröße (höchstens ×4) | 1 + 4 × Schubgröße | `cryptoHypeVol` 4 (Tests 8) |
+| `bots.panic` | auch bei geschlossener Börse gegen den letzten Handelsschluss | Krypto: nur während des Börsenhandels (dann mit täglich neuem Bezugskurs) | – |
+| `economy.step` bei geschlossener Börse | Krypto-Impact klingt mit der Nachtuhr ab (Faktor 0,35) | klingt in echter Zeit ab | – |
+| `assets.stepOne` Krypto-Drift | fest 0,35 | 0,2 | `cryptoDriftSd` 0,2 (Tests 0,35) |
+
+Die Testwerte bleiben bei den alten Regeln, weil die Vorher-Nachher-Prüfung (`prt2margin.test.js`) feste Kursfolgen
+vergleicht und mehrere Tests sonst von der Uhrzeit abhingen (Wochenende = Börse zu). `balance18.test.js` prüft die neuen
+Regeln mit festen Werten.
+
+### Messung vorher → nachher
+
+**Index je Saison** (Zeitraffer, ein Handelstag = 60 s, alle Bausteine des Servers an; vorher = Stand 0.76.0):
+
+| Modus | Läufe | vorher Ø (SD, P(Verlust)) | nachher Ø (SD, P(Verlust)) |
+|---|---|---|---|
+| Hybrid (20 Handelstage) | 2 × 8 Läufe × 3 Jahre, je 96 Saisons | +2,7 % (6,0 %, 31 %); Seeds 9–16 ohne `growthAccrual` +2,7 % | Seeds 1–8 +1,7 % (6,5 %, 38 %), Seeds 9–16 +3,7 % (6,3 %, 31 %) |
+| Echtzeit (65 Handelstage) | 8 × 1 Jahr, 24 Saisons | +4,5 % (8,4 %, 33 %) | +4,5 % (5,8 %, 21 %) |
+| Turbo (20 Handelstage) | 24 × 1,375 Jahre, 48 Saisons | +6,8 % (8,6 %, 21 %) | +6,1 % (9,0 %, 31 %) |
+| Turbo, echter Takt (Tag = 15 min) | 18 × 0,65 Jahre | +9,2 % | +10,1 % |
+| Hybrid, echter 2-s-Takt (`balance.mjs --only season`) | 3 Saisons | +1,8 % (−5,7 … +8,1 %) | +3,5 % (+1,8 … +5,1 %) |
+
+Die Unterschiede liegen im Rauschen: Dieselben Seeds laufen nach jeder Änderung anders (Konjunktur, Rezessionen), daher
+der Vergleich mit frischen Seeds mit und ohne `growthAccrual` (Hybrid, Seeds 9–16: Jahresrendite +11,6 % ohne,
++15,1 % mit). Der erwartete Wert des Index ändert sich durch das Einlaufen des Wachstums nicht, nur der Zeitpunkt: Was
+vorher am Zahlentag auf einen Schlag kam, wächst jetzt über das Quartal zu.
+
+**Tagessprünge** (größter Schluss-zu-Schluss-Sprung je Aktie und Saison, Anteil unter 15 %; Nebenwerte = unteres
+Börsenwert-Drittel):
+
+| Modus | klein vorher → nachher | mittel | groß | Sprünge > 12 % je 1.000 Aktientage, klein |
+|---|---|---|---|---|
+| Hybrid, Zeitraffer (Seeds 1–8 / 9–16) | 91 % → 89 % / 92 % | 92 % → 91 % / 92 % | 92 % → 93 % / 93 % | 10,6 → 12,6 / 9,9 (Seeds 9–16 ohne `growthAccrual`: 11,0) |
+| Echtzeit, Zeitraffer | 86 % → 90 % | 86 % → 88 % | 89 % → 93 % | 4,2 → 4,0 |
+| Turbo, Zeitraffer | 78 % → 79 % | 78 % → 80 % | 84 % → 85 % | 27,3 → 28,9 |
+| Turbo, echter Takt (18 Läufe) | 74 % → 76 % | 77 % → 79 % | 83 % → 85 % | 35,3 → 28,4 (> 15 %: 16,1 → 12,8) |
+| Hybrid, echter 2-s-Takt (3 Saisons, Nebenwerte = liq < 1) | 88 % → 90 % | – | 90 % → 93 % | Zahlentag Ø \|Δ\| 8,0 % → 6,7 % (große Werte 5,7 % → 6,7 %); Ist-/Zielvolatilität 2,5 → 2,0 (große 2,1 → 2,1) |
+
+Im Zeitraffer hat die Markttiefe kaum Gewicht, dort ändert sich wenig. Im echten Takt springen Nebenwerte mit dem
+gedämpften Impuls rund 20 % seltener über 12 % und nähern sich den großen Werten an. Zahlentage bleiben spürbar: Die
+mittlere Bewegung am Zahlentag liegt weiter bei 4–5 % (sonst 2,4–4 %), Überraschungen von 10 % und mehr bewegen den
+Kurs zweistellig. Im Turbo bleibt der größte Sprung öfter über 15 %, weil eine Turbo-Saison 2,5 Quartalsberichte und
+0,6 Spieljahre Schätzungsänderungen enthält (je Handelstag 2,65 % statt 1,64 % im Hybrid). Wer das ändern will, senkt
+`fundIdioSd`; das verringert aber auch die Streuung der Einzelwerte über ein Spieljahr.
+
+**Wochenende** (Hybrid, echter Kalender, Freitag 07:00 bis Montag nach der Eröffnung, 6 Seeds je Szenario; Index und
+Anteil roter Werte gegenüber dem Freitagsschluss):
+
+| Szenario | Zeitpunkt | vorher | nachher |
+|---|---|---|---|
+| Nachrichtensturm (3 negative Meldungen je Stunde) | Freitag 22 Uhr | −1,51 % (min −1,99 %), 80 % rot | −0,62 % (min −1,02 %), 64 % rot |
+| | Samstag 17 Uhr | −1,94 % (min −3,01 %), 83 % rot | −1,03 % (min −1,89 %), 69 % rot |
+| | Sonntag 18 Uhr | −2,84 % (min −4,04 %), 82 % rot | −1,25 % (min −2,81 %), 65 % rot |
+| | Montag nach Eröffnung | −3,95 % (min −5,52 %), 88 % rot | −2,06 % (min −3,23 %), 69 % rot |
+| gemischte Nachrichtenlage (15 Quellen) | Samstag 17 Uhr | +0,15 % (min −1,13 %), 44 % rot | +0,43 % (min −0,06 %), 44 % rot |
+| | Montag nach Eröffnung | +0,66 % (min −1,81 %), 45 % rot | +1,13 % (min −0,68 %), 44 % rot |
+
+Der Deckel von 3 % je Wert begrenzt, wie weit Nachrichten allein den Wochenendkurs treiben; der Rest ist die gedämpfte
+Kursbewegung des Abendhandels. Am Montag wirken Meldungen der Vorbörse wieder voll, dort setzt die Eröffnungsauktion den
+Kurs. −5 % am Samstag wie auf dem Live-Server sind damit nur noch mit echten Kursänderungen (Gesetze, Zinsentscheid in
+der Woche davor) zu erreichen, nicht mehr mit Meldungen allein.
+
+**Krypto** (WiboCoin, Hybrid, echter Kalender, Mitternacht zu Mitternacht; 20-s-Takt 6 Seeds × 21 Kalendertage, echter
+2-s-Takt 6 Seeds × 5 Kalendertage Donnerstag bis Montag):
+
+| Kennzahl | vorher 20 s | nachher 20 s | vorher 2 s | nachher 2 s |
+|---|---|---|---|---|
+| Tages-SD | 18,5 % | 7,8 % | 14,8 % | 8,2 % |
+| Median \|Δ\| Werktage / Wochenendtage | 8,5 % / 16,5 % | 4,2 % / 5,4 % | 9,3 % / 15,0 % | 4,5 % / 5,2 % |
+| 90 %- / 99 %-Quantil \|Δ\| | 31,8 % / 63,9 % | 13,3 % / 19,6 % | 23,6 % / 36,1 % | 14,2 % / 24,7 % |
+| Tage über 20 % | 30 von 126 | 2 von 126 | 7 von 30 | 2 von 30 |
+| schlechtester / bester Tag | −47,9 % / +89,5 % | −16,5 % / +22,0 % | −30,3 % / +35,0 % | −13,3 % / +28,0 % |
+| Spanne Hoch/Tief eines Tages (Median) | 19,2 % | 13,7 % | 29,4 % | 17,8 % |
+
+Krypto bleibt der unruhigste Wert im Spiel (Tages-SD rund 8 %, Aktien 2–3 %); Tage über 20 % kommen etwa einmal im
+Monat vor, statt mehrmals je Woche.
+
+**Weitere Kennzahlen** (Hybrid 8 × 3 Jahre, vorher → nachher Seeds 1–8 / Seeds 9–16; Echtzeit 8 × 1 Jahr):
+
+| Kennzahl | Hybrid vorher | Hybrid nachher | Echtzeit vorher → nachher |
+|---|---|---|---|
+| Splits / Zusammenlegungen je Jahr | 1,9 / 0,1 | 1,3 / 0,3 · 1,2 / 0,3 | 0,3 → 0,9 (Splits) |
+| Firmenausfälle je Jahr | 0,3 | 0,6 · 0,7 | 0,9 → 0,5 |
+| Rating hoch / runter je Jahr | 5,8 / 4,3 | 5,3 / 5,8 · 5,5 / 4,6 | 8,6 / 4,3 → 7,5 / 3,9 |
+| Rückzüge je Jahr | 2,4 | 2,3 · 2,2 | 5,5 → 5,0 |
+| Einzelaktien klein p10 / Median / p90 (Jahr) | −20 % / +9 % / +49 % | −30 % / +2 % / +41 % · −24 % / +5 % / +44 % | −24 % / +7 % / +51 % → −20 % / +6 % / +47 % |
+| Einzelaktien Jahresvola Median (w10 / mid / small) | 33 / 32 / 33 % | 33 / 32 / 34 % · 33 / 31 / 34 % | 47 / 44 / 49 % → 47 / 43 / 50 % |
+| Rivalen gegenüber Index (Viktor / Stefan) | +2,1 / +1,2 % | +2,2 / +2,2 % · +0,4 / −0,3 % | +9,6 / +9,5 % → +8,4 / +9,2 % |
+
+Der schwächere Hybridlauf (Seeds 1–8, mit zwei Rezessionsjahren) zieht Ratings und Einzelrenditen nach unten; mit
+frischen Seeds (9–16) liegen sie wieder beim alten Stand (Ratings runter 4,9 ohne / 4,6 mit `growthAccrual`,
+Ausfälle 0,3 / 0,7). Spielerfirmen (`firmsim.mjs --years 1 --seeds 4 --per 4`, mit und ohne die neuen Regeln): keine
+Pleite, keine Strategie dominiert; Pump gegenüber ehrlichem Verkauf im Median +5,7 bzw. +3,7 Punkte (bei 16 Firmen je
+Strategie im Rauschen; Abschnitt 17 mit 2 Jahren: −19,6 Punkte). Dividenden sind nicht betroffen (der aufgelaufene
+Dividendenanteil liegt außerhalb des Wachstumsfaktors).
+
+### Offene Punkte
+
+- Hybrid liegt mit Ø 2,7 % je Saison an der Untergrenze des Ziels. Eine höhere Grunddrift hebt den Turbo gleich mit
+  (dort 0,6 Spieljahre je Saison) über 8 %. Wer nachsteuern will: Drift je Handelstag statt je Spieljahr festlegen.
+- Turbo: größter Tagessprung je Saison bei Nebenwerten zu 76–79 % unter 15 % (Hybrid und Echtzeit ≈ 90 %).
+- Die Wochenend-Messung nutzt nachgestellte Nachrichtenlagen; die echte Live-Lage (Sprachmodell-Auswertung) kann
+  stärker sein, der Deckel von 3 % gilt aber für jede Meldung.
+- Im echten Hybrid-Takt liegt die Ist-Volatilität aller Aktien beim Doppelten des Ziels (Zeitraffer: 1,0). Verdächtig
+  sind die Panik-/FOMO-Bots, die auch bei Aktien ab 3 % Tagesbewegung und deutlicher Stimmung in jedem Takt handeln,
+  bis der Impulsdeckel (±15 %) erreicht ist. Für Krypto ist das jetzt außerhalb des Handels abgestellt; für Aktien
+  wäre es eine eigene Messung wert.
+- Firmenausfälle lagen in den Läufen nachher etwas höher (0,6–0,7 statt 0,3 je Jahr, Spanne 0–3 wie vorher); der
+  Vergleich mit und ohne `growthAccrual` auf denselben Seeds zeigt 0,3 gegen 0,7, bei 24 Spieljahren ist das noch im
+  Rauschen der Konjunktur, sollte aber beobachtet werden.

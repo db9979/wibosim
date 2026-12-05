@@ -12,7 +12,10 @@
 //   node scripts/balance-years.mjs                        3 Spieljahre × 4 Seeds (~3 min auf 4 Kernen)
 //   node scripts/balance-years.mjs --years 2 --seeds 6 --jobs 4 --json out.json
 //   node scripts/balance-years.mjs --set '{"splitProb":0.1}'   Spieleinstellungen überschreiben
-// Ergebnisse: docs/BALANCING.md, Abschnitte 14 und 15.
+//   node scripts/balance-years.mjs --mode turbo --years 1 --seeds 8   Voreinstellungen eines anderen Zeitmodus (hybrid | turbo |
+//     realtime): Spieljahr, Quartal, Zentralbank, Rückkehr zum inneren Wert, Market Impact, Meldungsdichte und Saisonlänge
+//     (Turbo 20, Echtzeit 65 Handelstage); die Uhr bleibt im Zeitraffer (Handelstag = 60 s, `--day-ms`).
+// Ergebnisse: docs/BALANCING.md, Abschnitte 14, 15 und 18.
 import { fork } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -20,6 +23,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const SELF = fileURLToPath(import.meta.url);
+// Saisonlänge in Handelstagen je Zeitmodus (Hybrid: 28 Kalendertage, Echtzeit: 91 Kalendertage, Turbo: Einstellung 20)
+const SEASON_LEN = { hybrid: 20, realtime: 65, turbo: 20 };
 
 function mulberry32(a) {
   return function () {
@@ -38,23 +43,29 @@ const pct = (x, d = 1) => (Number.isFinite(x) ? `${x >= 0 ? '+' : ''}${f(x * 100
 // ====================================================================== Kindprozess: ein Lauf
 async function runJob(job) {
   Math.random = mulberry32(job.seed * 7919 + 17);
-  process.env.TIME_MODE = 'hybrid';
+  const mode = job.mode ?? 'hybrid';
+  process.env.TIME_MODE = mode;
   process.env.NODE_ENV = 'test';
   process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-baly-'));
   const clock = { t: job.t0 };
   Date.now = () => clock.t;
   const { settings } = await import('../src/settings.js');
   settings.news.enabled = false;
-  const dayMs = 60_000;
-  const hybridNewsMin = settings.news.simulatedEveryMin;
+  const dayMs = job.dayMs ?? 60_000;
+  const presetNewsMin = settings.news.simulatedEveryMin;
+  // Kalendertage je Handelstag im Modus: Hybrid/Echtzeit laufen rund um die Uhr (≈ 1,4 Kalendertage je Handelstag),
+  // der Turbo-Server hat 15-min-Handelstage (Voreinstellung dayMs); Abstimmungen und Ticker-Meldungen werden umgerechnet.
+  const turbo = mode === 'turbo';
+  const presetDayMin = turbo ? 15 : 24 * 60 * 1.4;
   Object.assign(settings.game, {
     timeMode: 'turbo', dayMs, tickMs: 1000, candleMs: 2000, volAuctionSec: 3,
-    billVoteMin: dayMs / 60_000 / 1.4, seasonDays: 20,   // Turbo: Handelstage
+    billVoteMin: turbo ? (5 / 15) * (dayMs / 60_000) : dayMs / 60_000 / 1.4, seasonDays: SEASON_LEN[mode],   // Turbo: Handelstage
+    turboEvening: turbo ? 0.15 : 0,
     // Standardwerte des laufenden Servers (NODE_ENV=test schaltet sie sonst ab)
-    spinoffEnabled: true, mergerEnabled: true, delistTakeover: true, delistInsolvencyProb: 0.15, splitProb: 0.3, creditDefaultScale: 1, fundIdioSd: 0.15,
+    spinoffEnabled: true, mergerEnabled: true, delistTakeover: true, delistInsolvencyProb: 0.15, splitProb: 0.3, creditDefaultScale: 1, fundIdioSd: 0.15, growthAccrual: true, smallCapImpact: 0.5, cryptoEventScale: 0.5, cryptoHypeCap: 0.12, cryptoHypeVol: 4, cryptoDriftSd: 0.2,
     rivalsLlm: false, rivalsChat: false, popLlm: false,
   });
-  settings.news.simulatedEveryMin = hybridNewsMin > 0 ? (dayMs / 60_000) / (((24 * 60) / hybridNewsMin) * 1.4) : 0;
+  settings.news.simulatedEveryMin = presetNewsMin > 0 ? (dayMs / 60_000) / (presetDayMin / presetNewsMin) : 0;
   for (const [k, v] of Object.entries(job.overrides ?? {})) settings.game[k] = v;
   const { Store } = await import('../src/store.js');
   const { Game } = await import('../src/game.js');
@@ -85,7 +96,9 @@ async function yearsJob(job, g, clock, { simulatedNews, settings, INDEX_SYMBOLS 
   const origAdd = g.addNews.bind(g);
   g.addNews = (n, apply = true) => {
     const id = String(n.id ?? ''), t = n.title ?? '';
-    if (id.startsWith('crate-')) note(t.includes(' hebt ') ? 'ratingUp' : 'ratingDown');
+    if (id.startsWith('earn-') && n.symbol) note('earn', n.symbol);
+    else if (id.startsWith('warn-') && n.symbol) note('warn', n.symbol);
+    else if (id.startsWith('crate-')) note(t.includes(' hebt ') ? 'ratingUp' : 'ratingDown');
     else if (id.startsWith('default-')) note('default');
     else if (id.startsWith('merger-') && !/^merger-[vfd]-/.test(id)) note('mergerAnn');
     else if (id.startsWith('merger-f-')) note('mergerFail');
@@ -147,7 +160,7 @@ async function yearsJob(job, g, clock, { simulatedNews, settings, INDEX_SYMBOLS 
       for (const s of g.stocks.values()) {
         if (s.kind !== 'stock') continue;
         if (s.delisted && s.delisted.day < g.day - 1) continue;
-        px[s.symbol] = { o: opens[s.symbol] ?? null, c: (s.delisted ? s.delisted.price : s.prevClose) * (s.splitF ?? 1), seg: seg(s), vol: s.vol, del: s.delisted ? s.delisted.reason : null, w10: INDEX_SYMBOLS.has(s.symbol) };
+        px[s.symbol] = { o: opens[s.symbol] ?? null, c: (s.delisted ? s.delisted.price : s.prevClose) * (s.splitF ?? 1), seg: seg(s), vol: s.vol, del: s.delisted ? s.delisted.reason : null, w10: INDEX_SYMBOLS.has(s.symbol), mc: s.prevClose * s.shares };
       }
       const L = listedStocks();
       for (const s of L) volEur[seg(s)].push((s.turnoverAvg ?? 0));
@@ -162,7 +175,7 @@ async function yearsJob(job, g, clock, { simulatedNews, settings, INDEX_SYMBOLS 
     }
   }
   return {
-    seed: job.seed, years: job.years, dpy, ticks, days, ev, rivalSeason,
+    seed: job.seed, years: job.years, dpy, ticks, days, ev, rivalSeason, mode: job.mode ?? 'hybrid', seasonLen: SEASON_LEN[job.mode ?? 'hybrid'],
     spreads: Object.fromEntries(Object.entries(spreads).map(([k, a]) => [k, { med: quant(a, 0.5), p90: quant(a, 0.9) }])),
     volEur: Object.fromEntries(Object.entries(volEur).map(([k, a]) => [k, quant(a, 0.5)])),
     cost: { fee: cfg.feeRate, fixed: cfg.fixedFee, borrow: cfg.borrowBase },
@@ -216,16 +229,17 @@ function analyse(r) {
   const evYear = (kind, sub) => years.map((Y) => r.ev.filter((e) => e.kind === kind && (!sub || e.sub === sub) && e.day >= Y[0].day && e.day <= Y.at(-1).day + 1).length);
   // ---- Strategien (je Saison à 20 Handelstage, Kosten: halbe Spanne + Gebühr je Seite)
   const costSide = (sg) => (r.spreads[sg]?.med ?? 0.002) / 2 + r.cost.fee;
+  const SL = r.seasonLen ?? 20;
   const seasons = [];
-  for (let i = 0; i + 20 <= D.length; i += 20) seasons.push(D.slice(i, i + 20 + (i + 20 < D.length ? 1 : 0)));
+  for (let i = 0; i + SL <= D.length; i += SL) seasons.push(D.slice(i, i + SL + (i + SL < D.length ? 1 : 0)));
   const strat = { buyhold: [], momentum: [], daytrade: [], dayMomentum: [], short: [], turboL5: [], turboS5: [], lev5daily: [] };
   const c10 = costSide('w10');
   for (const S of seasons) {
     const i0 = S[0].idx, i1 = S.at(-1).idx;
     strat.buyhold.push(i1 / i0 * (1 - c10) ** 2 - 1);
-    strat.short.push((1 - (i1 / i0 - 1)) * (1 - c10) ** 2 - 1 - r.cost.borrow * 20 / 252);
+    strat.short.push((1 - (i1 / i0 - 1)) * (1 - c10) ** 2 - 1 - r.cost.borrow * SL / 252);
     // Turbo 5x: Knock-out bei −20 % (Tagestief), Finanzierung Leitzins + 2 % p. a. auf den Basiswert
-    const fin = (S[0].rate / 100 + 0.02) * 20 / dpy;
+    const fin = (S[0].rate / 100 + 0.02) * SL / dpy;
     const ko = S.slice(1).some((d) => d.idxLow <= i0 * 0.8);
     strat.turboL5.push(ko ? -1 : Math.max(-1, 5 * (i1 / i0 - 1) - 5 * fin - 0.01));
     const koS = S.slice(1).some((d) => d.idx >= i0 * 1.2);
@@ -261,6 +275,32 @@ function analyse(r) {
     strat.daytrade.push(dt - 1);
     strat.dayMomentum.push(dm - 1);
   }
+  // Index je Saison (SL Handelstage ab dem ersten Schluss), größter Indextag
+  const idxSeasons = seasons.map((S) => S.at(-1).idx / S[0].idx - 1);
+  // Tagessprünge je Aktie (Schluss zu Schluss, dividenden- und splitbereinigt): Anteil der Eröffnungslücke, Zahlentage,
+  // größter Sprung je Aktie und Saison; Größenklasse nach Börsenwert am Vortag (Drittel aller gelisteten Aktien)
+  const earnDay = new Set(r.ev.filter((e) => e.kind === 'earn' || e.kind === 'warn').map((e) => `${e.sub}:${e.day}`));
+  const jumps = [];             // { sym, day, r, gap, terc, seg, earn }
+  for (let k = 1; k < D.length; k++) {
+    const prev = D[k - 1], cur = D[k];
+    const mcs = Object.values(prev.px).filter((p) => !p.del && p.mc > 0).map((p) => p.mc).sort((a, b) => a - b);
+    const t1 = quant(mcs, 1 / 3), t2 = quant(mcs, 2 / 3);
+    for (const [sym, p] of Object.entries(cur.px)) {
+      const q = prev.px[sym];
+      if (!q || p.del || q.del || !(q.c > 0) || !(p.c > 0)) continue;
+      if (splitDays.has(`${sym}:${cur.day}`) || splitDays.has(`${sym}:${cur.day + 1}`) || splitDays.has(`${sym}:${cur.day - 1}`)) continue;
+      const ret = p.c / q.c - 1;
+      const gap = p.o > 0 ? p.o / q.c - 1 : 0;
+      jumps.push({ sym, day: cur.day, r: ret, gap, seg: p.seg, terc: q.mc <= t1 ? 0 : q.mc <= t2 ? 1 : 2, earn: earnDay.has(`${sym}:${cur.day}`) || earnDay.has(`${sym}:${cur.day + 1}`) });
+    }
+  }
+  const maxPerSeason = [];      // { terc, max }
+  for (let i = 0; i < seasons.length; i++) {
+    const d0 = seasons[i][0].day, d1 = seasons[i].at(-1).day;
+    const by = {};
+    for (const j of jumps) if (j.day > d0 && j.day <= d1) { const b = (by[j.sym] ??= { terc: j.terc, max: 0 }); b.max = Math.max(b.max, Math.abs(j.r)); }
+    for (const b of Object.values(by)) maxPerSeason.push(b);
+  }
   // Ausreißer: Aktien, die im Lauf unter 1 € oder über 1.000 € (unbereinigt) kommen; Pfad min/max bereinigt
   const extremes = [];
   for (const [sym, a] of Object.entries(rets)) {
@@ -268,7 +308,8 @@ function analyse(r) {
     extremes.push({ sym, total: Math.exp(c) - 1, min: Math.exp(mn), max: Math.exp(mx), days: a.length });
   }
   return {
-    seed: r.seed, years: years.length, idxYears, stockYears, strat, extremes,
+    seed: r.seed, mode: r.mode, seasonLen: SL, years: years.length, idxYears, idxSeasons, stockYears, strat, extremes,
+    jumpStats: jumpStats(jumps, D.length), maxPerSeason,
     ev: Object.fromEntries(['ipo', 'split', 'reverse', 'spinoff', 'merger', 'mergerAnn', 'mergerFail', 'offer', 'takeoverDone', 'takeoverFail', 'capInc', 'buyback', 'ratingUp', 'ratingDown', 'default'].map((k) => [k, evYear(k)])),
     delist: Object.fromEntries(['insolvency', 'takeover', 'merger', 'admin'].map((k) => [k, evYear('delist', k)])),
     listed: years.map((Y) => ({ start: Y[0].nListed, end: Y.at(-1).nListed, min: Math.min(...Y.map((d) => d.nListed)), max: Math.max(...Y.map((d) => d.nListed)), penny: mean(Y.map((d) => d.penny)), notch: Y.at(-1).notch, hy: Y.at(-1).hy, bLow: Y.at(-1).bLow, notch0: D[0].notch, sub1: mean(Y.map((d) => d.sub1)), over400: mean(Y.map((d) => d.over400)) })),
@@ -276,6 +317,24 @@ function analyse(r) {
     rivals: r.rivalSeason, spreads: r.spreads, volEur: r.volEur, splitsAt: r.ev.filter((e) => e.kind === 'split' || e.kind === 'reverse').map((e) => `${e.kind === 'split' ? 'S' : 'Z'} ${e.sub}`),
     dailyAbsP99: quant(dailyAbs, 0.99), dailyAbsMax: Math.max(...dailyAbs),
   };
+}
+
+/** Tagessprünge zusammenfassen: Zahl über 12 / 15 % je 100 Aktientage, Anteil mit Eröffnungslücke und Zahlen, je Größendrittel */
+function jumpStats(jumps, nDays) {
+  const out = {};
+  for (const [k, sel] of [['alle', () => true], ['klein', (j) => j.terc === 0], ['mittel', (j) => j.terc === 1], ['groß', (j) => j.terc === 2]]) {
+    const a = jumps.filter(sel);
+    const big = a.filter((j) => Math.abs(j.r) > 0.12);
+    out[k] = {
+      n: a.length, nDays, over12: big.length, over15: a.filter((j) => Math.abs(j.r) > 0.15).length,
+      gapShare: big.length ? big.filter((j) => Math.abs(j.gap) >= 0.5 * Math.abs(j.r)).length / big.length : NaN,
+      earnShare: big.length ? big.filter((j) => j.earn).length / big.length : NaN,
+      absMean: mean(a.map((j) => Math.abs(j.r))), p99: quant(a.map((j) => Math.abs(j.r)), 0.99),
+      earnAbs: mean(a.filter((j) => j.earn).map((j) => Math.abs(j.r))), earnGapAbs: mean(a.filter((j) => j.earn).map((j) => Math.abs(j.gap))),
+      max: a.length ? Math.max(...a.map((j) => Math.abs(j.r))) : NaN,
+    };
+  }
+  return out;
 }
 
 function report(all, A) {
@@ -289,6 +348,21 @@ function report(all, A) {
     console.log(`Aktien ${sg.padEnd(5)} n=${a.length}  Rendite p10/Median/p90 ${pct(quant(a.map((x) => x.ret), 0.1))} / ${pct(quant(a.map((x) => x.ret), 0.5))} / ${pct(quant(a.map((x) => x.ret), 0.9))}  Ø ${pct(mean(a.map((x) => x.ret)))}  Vola Median ${pct(quant(a.map((x) => x.vol), 0.5))}  p90 ${pct(quant(a.map((x) => x.vol), 0.9))}  < −50 %: ${a.filter((x) => x.ret < -0.5).length}  > +100 %: ${a.filter((x) => x.ret > 1).length}`);
   }
   console.log(`Tagesbewegung |log| p99 ${pct(mean(all.map((r) => r.dailyAbsP99)))}  max ${pct(Math.max(...all.map((r) => r.dailyAbsMax)))}`);
+  const isn = all.flatMap((r) => r.idxSeasons);
+  console.log(`\nWIBO-10 je Saison (${all[0].seasonLen} Handelstage, Modus ${all[0].mode}): Ø ${pct(mean(isn))}  Median ${pct(quant(isn, 0.5))}  SD ${pct(sd(isn))}  Spanne ${pct(Math.min(...isn))} … ${pct(Math.max(...isn))}  P(Verlust) ${f(isn.filter((x) => x < 0).length / isn.length * 100, 0)} %  (n=${isn.length})`);
+  console.log(`  je Lauf, erste Saison: ${all.map((r) => pct(r.idxSeasons[0] ?? NaN)).join(' ')}`);
+  console.log('Tagessprünge (Schluss zu Schluss, Aktien nach Börsenwert-Drittel):');
+  for (const k of ['alle', 'klein', 'mittel', 'groß']) {
+    const J = all.map((r) => r.jumpStats[k]);
+    const n = J.reduce((a, x) => a + x.n, 0), o12 = J.reduce((a, x) => a + x.over12, 0), o15 = J.reduce((a, x) => a + x.over15, 0);
+    const days = all.reduce((a, r) => a + r.jumpStats[k].nDays, 0);
+    console.log(`  ${k.padEnd(7)} |Δ| Ø ${pct(mean(J.map((x) => x.absMean)), 2)}  p99 ${pct(mean(J.map((x) => x.p99)))}  Zahlentag |Δ| ${pct(mean(J.map((x) => x.earnAbs)), 2)} (Lücke ${pct(mean(J.map((x) => x.earnGapAbs)), 2)})  > 12 %: ${o12} (${f(o12 / days * 44, 1)} je 44 Tage)  > 15 %: ${o15}  je 1.000 Aktientage ${f(o12 / n * 1000, 1)} / ${f(o15 / n * 1000, 1)}  davon Lücke ${f(mean(J.map((x) => x.gapShare)) * 100, 0)} %, Zahlen ${f(mean(J.map((x) => x.earnShare)) * 100, 0)} %  max ${pct(Math.max(...J.map((x) => x.max)))}`);
+  }
+  const mps = all.flatMap((r) => r.maxPerSeason);
+  for (const [k, t] of [['klein', 0], ['mittel', 1], ['groß', 2]]) {
+    const a = mps.filter((x) => x.terc === t).map((x) => x.max);
+    console.log(`  größter Tagessprung je Aktie und Saison, ${k.padEnd(6)}: Median ${pct(quant(a, 0.5))}  p90 ${pct(quant(a, 0.9))}  Anteil < 15 %: ${f(a.filter((x) => x < 0.15).length / a.length * 100, 0)} %`);
+  }
   const ex = all.flatMap((r) => r.extremes);
   console.log(`Aktienpfade (bereinigt, gesamter Lauf): min < 0,2× Start: ${ex.filter((x) => x.min < 0.2).length}, max > 5× Start: ${ex.filter((x) => x.max > 5).length}, von ${ex.length}`);
   const perYear = (arr) => mean(arr.flatMap((x) => x));
@@ -314,7 +388,7 @@ function report(all, A) {
   for (const c of chars) { const a = rv.filter((x) => x.rival === c); console.log(`  ${c.padEnd(8)} n=${String(a.length).padStart(3)}  Ø ${pct(mean(a.map((x) => x.ret)))}  vs Index ${pct(mean(a.map((x) => x.ret - x.idxRet)))}  SD ${pct(sd(a.map((x) => x.ret)))}`); }
   console.log('\nLiquidität (Spanne Median / p90 in bp, Umsatz/Tag Median):');
   for (const sg of ['w10', 'mid', 'small']) console.log(`  ${sg.padEnd(5)} ${f(mean(all.map((r) => r.spreads[sg].med)) * 1e4, 0)} / ${f(mean(all.map((r) => r.spreads[sg].p90)) * 1e4, 0)} bp   ${f(mean(all.map((r) => r.volEur[sg])) / 1e6, 2)} Mio. €`);
-  console.log('\nStrategien je Saison (20 Handelstage), nach Kosten:');
+  console.log(`\nStrategien je Saison (${all[0].seasonLen} Handelstage), nach Kosten:`);
   const SN = { buyhold: 'Kaufen & Halten WIBO-10', momentum: 'Trendfolger Top 3 (5 Tage)', daytrade: 'Daytrading Indexwerte (Eröffnung→Schluss)', dayMomentum: 'Daytrading Eröffnungssprung Top 3', short: 'Leerverkauf Index', turboL5: 'Turbo Long 5× (halten)', turboS5: 'Turbo Short 5× (halten)', lev5daily: 'Faktor 5× (täglich neu)' };
   for (const [k, lbl] of Object.entries(SN)) {
     const a = all.flatMap((r) => r.strat[k]);
@@ -350,11 +424,12 @@ if (process.env.BAL_JOB) {
 } else {
   const a = process.argv.slice(2);
   const get = (k, d) => { const i = a.indexOf(k); return i >= 0 ? a[i + 1] : d; };
-  const A = { years: Number(get('--years', 3)), seeds: Number(get('--seeds', 4)), seed0: Number(get('--seed0', 1)), jobs: Number(get('--jobs', Math.max(1, os.cpus().length))), json: get('--json', null), overrides: JSON.parse(get('--set', '{}')) };
+  const A = { mode: get('--mode', 'hybrid'), dayMs: Number(get('--day-ms', 60_000)), years: Number(get('--years', 3)), seeds: Number(get('--seeds', 4)), seed0: Number(get('--seed0', 1)), jobs: Number(get('--jobs', Math.max(1, os.cpus().length))), json: get('--json', null), overrides: JSON.parse(get('--set', '{}')) };
   const MON = Date.UTC(2027, 0, 4, 6, 0);
-  const jobs = Array.from({ length: A.seeds }, (_, i) => ({ seed: A.seed0 + i, t0: MON, years: A.years, overrides: A.overrides }));
+  if (!SEASON_LEN[A.mode]) throw new Error(`--mode ${A.mode}: hybrid, turbo oder realtime`);
+  const jobs = Array.from({ length: A.seeds }, (_, i) => ({ seed: A.seed0 + i, t0: MON, years: A.years, overrides: A.overrides, mode: A.mode, dayMs: A.dayMs }));
   const t0 = Date.now();
-  console.log(`Langfrist-Balancing: ${jobs.length} Läufe × ${A.years} Spieljahre auf ${A.jobs} Prozessen …`);
+  console.log(`Langfrist-Balancing (${A.mode}): ${jobs.length} Läufe × ${A.years} Spieljahre auf ${A.jobs} Prozessen …`);
   const raw = await runPool(jobs, A.jobs);
   const res = raw.map(analyse);
   report(res, A);

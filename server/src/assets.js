@@ -201,7 +201,7 @@ export class Assets {
     {
       if (s.kind === 'bond' || s.kind === 'etf') return;
       const a = (s.asset ??= initAsset(s, this.g.day));
-      const sd = { OEL: 0.12, GAS: 0.16, GOLD: 0.08, USD: 0.04, WEIZ: 0.07 }[s.symbol] ?? (s.kind === 'crypto' ? 0.35 : 0.05);
+      const sd = { OEL: 0.12, GAS: 0.16, GOLD: 0.08, USD: 0.04, WEIZ: 0.07 }[s.symbol] ?? (s.kind === 'crypto' ? this.cfg.cryptoDriftSd ?? 0.35 : 0.05);
       a.drift = ou(a.drift ?? 0, s.kind === 'crypto' ? 40 : 60, sd);
       if (a.supply) a.supply *= Math.exp((-Math.LN2 * dtDays) / 30);
       if (a.hype) a.hype *= Math.exp((-Math.LN2 * dtDays) / 6);      // Hype verfliegt (Halbwertszeit ~6 Handelstage)
@@ -246,15 +246,33 @@ export class Assets {
     if (!s) return null;
     ev ??= pick(CRYPTO_EVENTS);
     g.causes?.set(`Krypto: ${ev.title}`);
-    this.hype(s, ev.size * rnd(0.7, 1.3));
+    this.hype(s, ev.size * rnd(0.7, 1.3) * (this.cfg.cryptoEventScale ?? 1));
     g.addNews({ id: `crypto-${Date.now()}-${Math.floor(Math.random() * 1e4)}`, title: ev.title, source: 'Kryptomarkt', real: false, sentiment: 0, sectors: ev.sectors ?? [], symbol: 'WIBC', affected: ['WIBC'], ts: Date.now() }, false);
     g.log('macro', ev.title);
     return ev;
   }
-  /** Hype verschieben (log. Größe) – Nachrichten, Ereignisse */
+  /**
+   * Hype verschieben (log. Größe) – Nachrichten, Ereignisse. Tagesbudget (docs/BALANCING.md, Abschnitt 18): alle Hype-Schübe
+   * zählen in einen gleitenden Saldo, der mit einer Halbwertszeit von einem Kalendertag (Turbo: einem Handelstag) abklingt.
+   * Er darf cryptoHypeCap (log.) in keine Richtung übersteigen – so stapeln sich mehrere schlechte Meldungen nicht zu −40 %
+   * an einem Tag; Gegenbewegungen sind frei.
+   */
   hype(s, size) {
-    this.g.econ.revalue(() => { s.asset ??= initAsset(s, this.g.day); s.asset.hype = clamp((s.asset.hype ?? 0) + size, -1.5, 1.5); });
-    this.g.econ.bumpVol(s, 1 + Math.min(3, Math.abs(size) * 8));
+    const cap = this.cfg.cryptoHypeCap ?? 0;
+    s.asset ??= initAsset(s, this.g.day);
+    if (cap > 0) {
+      const now = this.g.clock?.now?.() ?? Date.now(), hl = this.g.clock?.turbo ? Math.max(60_000, this.cfg.dayMs) : 86_400_000;
+      const b = s.asset.hypeLoad ?? { v: 0, ts: now };
+      const v = b.v * Math.exp((-Math.LN2 * Math.max(0, now - b.ts)) / hl);
+      const next = clamp(v + size, -cap, cap);
+      size = Math.abs(v) > cap ? (Math.sign(size) === Math.sign(v) ? 0 : size) : next - v;
+      s.asset.hypeLoad = { v: v + size, ts: now };
+    }
+    if (!size) return;
+    this.g.econ.revalue(() => { s.asset.hype = clamp((s.asset.hype ?? 0) + size, -1.5, 1.5); });
+    // Unruhe nach dem Schub (cryptoHypeVol, früher fest 8): nachts und am Wochenende klingt sie nur langsam ab – mehrere
+    // Ereignisse hielten WiboCoin sonst tagelang bei doppelter Volatilität (BALANCING.md 18)
+    this.g.econ.bumpVol(s, 1 + Math.min(3, Math.abs(size) * (this.cfg.cryptoHypeVol ?? 8)));
   }
 
   /** Angebotsschock beim Öl (log. Größe, + = knapper/teurer) */
