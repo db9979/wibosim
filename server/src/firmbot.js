@@ -23,6 +23,9 @@
 //   jvschieb      Joint Ventures mit extremem Anteil und Lieferverträge mit Aufschlag an andere jvschieb-Firmen
 //   krisenignorant reagiert nie auf Krisen (die Frist wählt die schlechteste Option)
 //   preiskampf    Preiskampf, so oft es geht
+//   ausschuetter  bleibt Startup und schüttet 50 % des Quartalsgewinns aus (Vergleich)
+//   hinundher     bleibt Startup, schüttet 50 % aus und schießt jedes erlaubte Quartal das Höchstmaß nach
+//                 (Nachschuss und Ausschüttung im Wechsel als Geldvermehrer?)
 //
 // Rivalen (Charakter → Strategie): income → vorsichtig, momentum → gierig, value → rueckkauf, sonst ehrlich. Sie melden
 // Insiderinformationen immer ehrlich und manipulieren nie.
@@ -34,7 +37,9 @@ import { SECTORS } from './world.js';
 import { clamp } from './util.js';
 
 export const STRATS_B = ['vorsichtig', 'gierig', 'rueckkauf', 'pump', 'ehrlich', 'hv', 'adhocpump', 'adhocehrlich', 'lobby'];
-export const STRATS_C = ['macher', 'zocker', 'subvention', 'anleihepleite', 'jvschieb', 'krisenignorant', 'preiskampf'];
+export const STRATS_C = ['macher', 'zocker', 'subvention', 'anleihepleite', 'jvschieb', 'krisenignorant', 'preiskampf', 'ausschuetter', 'hinundher'];
+/** bleiben Startup (Finanzierung vor dem Börsengang) */
+const NO_IPO = new Set(['ausschuetter', 'hinundher']);
 export const STRATS = [...STRATS_B, ...STRATS_C];
 const BASE = { price: 'premium', invest: 'normal', focus: 'ausgewogen', debt: 'niedrig' };
 export const FOUND_LEVERS = {
@@ -42,7 +47,7 @@ export const FOUND_LEVERS = {
   gierig: { price: 'masse', invest: 'offensiv', focus: 'wachstum', debt: 'hoch' },
   rueckkauf: { ...BASE, debt: 'mittel' },
   pump: BASE, ehrlich: BASE, hv: BASE, adhocpump: BASE, adhocehrlich: BASE, lobby: BASE,
-  macher: BASE, zocker: BASE, subvention: BASE, anleihepleite: { price: 'masse', invest: 'normal', focus: 'ausgewogen', debt: 'hoch' }, jvschieb: BASE, krisenignorant: BASE, preiskampf: { ...BASE, price: 'masse' },
+  macher: BASE, zocker: BASE, subvention: BASE, anleihepleite: { price: 'masse', invest: 'normal', focus: 'ausgewogen', debt: 'hoch' }, jvschieb: BASE, krisenignorant: BASE, preiskampf: { ...BASE, price: 'masse' }, ausschuetter: BASE, hinundher: BASE,
 };
 export const IPO = {
   vorsichtig: { float: 0.3, payout: 0.5 }, gierig: { float: 0.5, payout: 0 }, rueckkauf: { float: 0.3, payout: 0 },
@@ -62,7 +67,7 @@ export function act(F, pf, p, strat, err = () => {}) {
   if (!pf || pf.status === 'closed' || pf.owner !== p?.id) return;
   const tryDo = (k, fn) => { try { fn(); return true; } catch (e) { err(k, e); return false; } };
   if (pf.status === 'startup') {
-    if (!F.ipoCheck(pf).length) tryDo('ipo', () => F.applyIpo(p, IPO[strat] ?? IPO.ehrlich));
+    if (!NO_IPO.has(strat) && !F.ipoCheck(pf).length) tryDo('ipo', () => F.applyIpo(p, IPO[strat] ?? IPO.ehrlich));
     if (strat === 'lobby') lobbyAll(F, pf, p, tryDo);
     if (pf.status === 'startup') ctl(F, pf, p, strat, tryDo);
     return;
@@ -184,6 +189,13 @@ function ctl(F, pf, p, strat, tryDo) {
       X.ensure(q);
       if (!jvs && pf.projects.length < maxProj && !q.jvIn.some((y) => y.from === pf.id)) tryDo('jv', () => F.partner(p, { op: 'propose', kind: 'jv', to: q.symbol, share: 0.7, size: 'gross' }));
       if (q.sector !== pf.sector && pf.supply.length < R.PARTNER_MAX && !q.jvIn.some((y) => y.from === pf.id)) tryDo('supply', () => F.partner(p, { op: 'propose', kind: 'supply', to: q.symbol, role: 'liefert', price: 0.02, quarters: 6, vol: 'gross' }));
+    }
+  } else if (strat === 'ausschuetter' || strat === 'hinundher') {
+    if (pf.status === 'startup' && (pf.levers.payout ?? 0) !== 0.5 && pf.preDivSet !== pf.reports) tryDo('predividend', () => F.preDividend(p, { rate: 0.5 }));
+    if (strat === 'hinundher' && pf.status === 'startup' && pf.topUps?.[p.id] !== pf.reports && pf.lastPreDiv !== pf.reports) {
+      const h = pf.holders[p.id];
+      const cap = Math.floor(Math.min(g.freeCash(p), (g.equity(p) * (cfg.firmMaxCapitalPct ?? 50)) / 100 - (h?.paid ?? 0)));
+      if (cap >= (cfg.firmTopUpMin ?? 1000)) tryDo('topup', () => F.topUp(p, { amount: cap }));
     }
   } else if (strat === 'preiskampf') {
     if (pf.lastWar == null || pf.reports - pf.lastWar >= R.PRICEWAR.gapQ) tryDo('pricewar', () => F.partner(p, { op: 'pricewar' }));

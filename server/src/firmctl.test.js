@@ -393,3 +393,45 @@ test('Speichern und Laden: Schritt-C-Zustand und Ausschreibungen bleiben erhalte
   assert.equal(F3.tenders.open[0].due, snap.tenders.open[0].due + 100);
   assert.equal(F3.get(pf.id).projects[0].day, snap.list.find((x) => x.id === pf.id).projects[0].day + 100);
 });
+
+test('Finanzierung vor dem Börsengang: Ausschüttung nach Steuer, Nachschuss zum Buchwert, Haltefrist, depotneutral', async () => {
+  const g = new Game({ store: new Store(dir()) });
+  const { p, pf, s } = await startup(g, { sector: 'industry' });
+  assert.throws(() => g.firm.preDividend(p, { rate: 0.75 }), /Ausschüttungsquote/);
+  g.firm.preDividend(p, { rate: 0.5 });
+  assert.equal(pf.levers.payout, 0.5);
+  assert.throws(() => g.firm.preDividend(p, { rate: 0.25 }), /einmal je Quartal/);
+  // Gewinn erzwingen und bis zum Bericht laufen
+  const cash0 = p.cash;
+  s.fund.consensus = Math.abs(s.fund.consensus) + 0.05;
+  toReport(g, pf);
+  const q = s.fund.quarters.at(-1);
+  if (q.eps > 0) {
+    assert.equal(pf.lastPreDiv, pf.reports, 'ausgeschüttet');
+    assert.ok(p.cash > cash0, 'Geld im Depot');
+    assert.throws(() => g.firm.topUp(p, { amount: 2000 }), /Ausschüttung/);
+  }
+  // nächstes Quartal: Nachschuss, danach Haltefrist für Ausschüttungen
+  toReport(g, pf);
+  const h = pf.holders[p.id];
+  const sh0 = h.shares, paid0 = h.paid, eqP0 = g.equity(p), bps0 = s.fund.bs.eq / s.shares;
+  if (pf.lastPreDiv === pf.reports) toReport(g, pf);
+  if (pf.lastPreDiv !== pf.reports) {
+    assert.throws(() => g.firm.topUp(p, { amount: 10 }), /Mindestens/);
+    const eqP1 = g.equity(p);
+    g.firm.topUp(p, { amount: 2000 });
+    assert.equal(h.paid, paid0 + 2000);
+    assert.ok(h.shares > sh0);
+    assert.ok(Math.abs(s.fund.bs.eq / s.shares - bps0) / bps0 < 0.02, 'neue Aktien zum Buchwert');
+    assert.ok(Math.abs(g.equity(p) - eqP1) < 5, 'Depotwert bleibt gleich');
+    assert.ok(eqP0 > 0);
+    assert.throws(() => g.firm.topUp(p, { amount: 2000 }), /einmal je Quartal/);
+    toReport(g, pf);
+    assert.notEqual(pf.lastPreDiv, pf.reports, 'Haltefrist: keine Ausschüttung direkt nach dem Nachschuss');
+    assert.match(g.firm.view(p).firm.fin.why ?? '', /Haltefrist/);
+  }
+  // nach dem Börsengang nicht mehr
+  pf.status = 'listed';
+  assert.throws(() => g.firm.topUp(p, { amount: 2000 }), /Kapitalerhöhung/);
+  pf.status = 'startup';
+});

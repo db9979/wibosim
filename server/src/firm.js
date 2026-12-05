@@ -1110,6 +1110,8 @@ export class Firms {
   partner(p, o) { return X.partner(this, p, o); }
   bondsList(p) { return X.bondsView(this, p); }
   tendersList() { return X.tendersView(this); }
+  preDividend(p, o) { return X.preDividend(this, p, o); }
+  topUp(p, o) { return X.topUp(this, p, o); }
   /** Spielleitung: Krise auslösen bzw. Ausschreibung starten */
   adminCrisis(id, kind = null) {
     const pf = this.get(id);
@@ -1259,6 +1261,7 @@ export class Firms {
       ctlOn: C.on(this) && pf.status !== 'ipo' && pf.status !== 'closed',
       ctl: C.on(this) && s?.fund && pf.status !== 'ipo' && pf.status !== 'closed' ? C.view(this, pf) : null,
       mkt: C.on(this) && s?.fund && pf.status !== 'ipo' && pf.status !== 'closed' ? X.view(this, pf, p) : null,
+      fin: pf.status === 'startup' && s?.fund ? X.financeView(this, pf, p) : null,
       lobbyBills: pf.owner === p.id && (pf.status === 'startup' || listed) ? this.#lobbyBills(pf) : [],
     };
   }
@@ -1418,6 +1421,8 @@ export function firmActions(game, need) {
       const r = game.firm.partner(need(p), { op: m.op, kind: m.kind, to: m.to, share: m.share, size: m.size, role: m.role, price: m.price, quarters: m.quarters, vol: m.vol, id: m.id, symbol: m.symbol, yes: m.yes });
       return r?.firmInfo ? r : { firm: r };
     },
+    firmPreDiv: (p, m) => ({ firm: game.firm.preDividend(need(p), { rate: m.rate }) }),
+    firmTopUp: (p, m) => ({ firm: game.firm.topUp(need(p), { amount: m.amount }) }),
     firmBonds: (p) => ({ firmBonds: game.firm.bondsList(p ?? null) }),
     firmTenders: () => ({ firmTenders: game.firm.tendersList() }),
   };

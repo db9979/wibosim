@@ -230,6 +230,11 @@ const GAME_SCHEMA = {
   firmBoardMinValue: [5000, { group: 'Spielerfirmen: Steuerung', label: 'Aufsichtsrat: Sitz ab diesem Aktienbesitz (die drei größten Aktionäre außerhalb der Gründergruppe)', unit: '€', min: 0, max: 1_000_000 }],
   firmInvestorDay:   [true, { group: 'Spielerfirmen: Steuerung', label: 'Investorentag einmal je Saison (Aktionärsbrief, Fragen, Bericht der Börsenzeitung)' }],
   firmCtlLlm:        [true, { group: 'Spielerfirmen: Steuerung', label: 'Sprachmodell für Projektbeschreibungen und Berichte vom Investorentag (sonst Vorlagen)' }],
+  // Spielerfirmen: Finanzierung vor dem Börsengang (firmmarket.js)
+  firmPreFinance:    [true, { group: 'Spielerfirmen: Finanzierung', label: 'Vor dem Börsengang: Gewinnausschüttung an die Inhaber und Nachschuss von Einlagen' }],
+  firmPreDivMax:     [0.5, { group: 'Spielerfirmen: Finanzierung', label: 'Ausschüttungsquote höchstens (Anteil des Quartalsgewinns: 0, 0,25 oder 0,5)', unit: 'Anteil', min: 0, max: 0.5 }],
+  firmPreDivHoldQ:   [2, { group: 'Spielerfirmen: Finanzierung', label: 'Haltefrist: nach einem Nachschuss ruht die Ausschüttung so viele Quartalsberichte', unit: 'Quartale', min: 0, max: 8 }],
+  firmTopUpMin:      [1000, { group: 'Spielerfirmen: Finanzierung', label: 'Nachschuss mindestens', unit: '€', min: 100, max: 1_000_000 }],
   rivalsEnabled:   [process.env.RIVALS !== 'off', { group: 'Rivalen', label: 'Computergesteuerte Rivalen mit eigenem Charakter' }],
   rivalsTarget:    [num('RIVALS_TARGET', 8), { group: 'Rivalen', label: 'Auffüllen bis Teilnehmerzahl (Menschen + Rivalen)', unit: 'Spieler', min: 0, max: 100 }],
   rivalsMin:       [num('RIVALS_MIN', 2), { group: 'Rivalen', label: 'Mindestens so viele Rivalen', unit: 'Rivalen', min: 0, max: 8 }],

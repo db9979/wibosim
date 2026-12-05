@@ -337,6 +337,121 @@ export function bondsView(F, p = null) {
   return out;
 }
 
+// ====================================================================== 6b. Finanzierung vor dem Börsengang
+// Gewinnausschüttung (Quote des Quartalsgewinns, nur bei Gewinn) und Nachschuss der Inhaber (neue Aktien zum Buchwert).
+// Gegen das schnelle Hin und Her: nach einem Nachschuss ruht die Ausschüttung zwei Quartalsberichte lang, und im
+// Quartal einer Ausschüttung gibt es keinen Nachschuss. Beides ist depotneutral: Geld wandert zwischen Depot und
+// Beteiligung (Buchwert), die Ausschüttung kostet zusätzlich Abgeltungsteuer und Wachstum.
+export const PRE_RATES = [0, 0.25, 0.5];
+const preHold = (F) => Math.max(0, Math.round(F.cfg.firmPreDivHoldQ ?? 2));
+/** Ausschüttungsquote vor dem Börsengang festlegen (Gründer) */
+export function preDividend(F, p, o = {}) {
+  const pf = F.founderFirm(p);
+  if (pf.status !== 'startup') throw new Error(pf.status === 'listed' ? 'Nach dem Börsengang beschließt der Vorstand die Dividende in der Vorstandssitzung' : 'Gerade nicht möglich');
+  if (F.cfg.firmPreFinance === false) throw new Error('Finanzierung vor dem Börsengang ist derzeit abgeschaltet');
+  const rate = Number(o.rate);
+  const max = F.cfg.firmPreDivMax ?? 0.5;
+  if (!PRE_RATES.includes(rate) || rate > max + 1e-9) throw new Error(`Ausschüttungsquote: ${PRE_RATES.filter((x) => x <= max + 1e-9).map((x) => `${x * 100} %`).join(', ')}`);
+  if ((pf.levers.payout ?? 0) === rate) throw new Error('Diese Quote gilt schon');
+  if (pf.preDivSet === pf.reports) throw new Error('Die Quote ändert sich höchstens einmal je Quartal');
+  pf.levers = { ...pf.levers, payout: rate };
+  pf.preDivSet = pf.reports;
+  F.regrow(pf);   // einbehaltener Gewinn finanziert Wachstum (firmmodel.js boostOf)
+  F.logDecision(pf, { kind: 'finance', text: `Ausschüttungsquote vor dem Börsengang: ${rate * 100} % des Quartalsgewinns` });
+  F.touch();
+  return F.view(p);
+}
+/** Grund, warum in diesem Quartal nicht ausgeschüttet wird (null = Ausschüttung möglich) */
+export function preDivWhy(F, pf, s) {
+  if (!((pf.levers.payout ?? 0) > 0)) return 'Quote 0 %';
+  const last = pf.lastTopUp;
+  if (last != null && pf.reports - last <= preHold(F)) return `Haltefrist nach dem Nachschuss (${preHold(F)} Quartalsberichte)`;
+  if ((s.fund.cr?.n ?? 0) >= 12) return 'Bonität zu schwach (schlechter als BB)';
+  return null;
+}
+/** Quartalsbericht eines Startups: Gewinn anteilig ausschütten (nach Abgeltungsteuer ins Depot) */
+function quarterPreDiv(F, pf, s) {
+  const g = F.g, f = s.fund, q = f.quarters?.at(-1);
+  if (pf.status !== 'startup' || F.cfg.firmPreFinance === false || !q || !(q.eps > 0)) return;
+  const why = preDivWhy(F, pf, s);
+  if (why) { if ((pf.levers.payout ?? 0) > 0) pf.preDivSkip = { report: pf.reports, why }; return; }
+  // Deckel: Eigenkapital bleibt mindestens bei 90 % der Einlagen, die Kasse wird nicht leer
+  const paid = Object.values(pf.holders).reduce((a, h) => a + (h.paid ?? 0), 0) * pf.scale;
+  const room = Math.max(0, Math.min(f.bs.eq - 0.9 * paid, f.bs.bank ? Infinity : f.bs.cash * 0.5));
+  const amount = Math.min(pf.levers.payout * q.eps * s.shares, room);
+  if (!(amount > 1)) { pf.preDivSkip = { report: pf.reports, why: 'Eigenkapital oder Kasse zu knapp' }; return; }
+  const eq0 = f.bs.eq;
+  g.credit.onPayout(s, amount);
+  f.consensus = Math.max(0.01, f.consensus * (1 - amount / Math.max(1, eq0)));   // weniger Kapital, weniger Gewinnkraft
+  let total = 0;
+  for (const [pid, h] of Object.entries(pf.holders)) {
+    const p = g.players.get(pid);
+    const pay = Math.round(((h.shares / s.shares) * amount / pf.scale) * 100) / 100;
+    if (!p || !(pay > 0)) continue;
+    p.cash += pay;
+    total += pay;
+    g.recordFill({ ts: g.clock.now(), owner: pid, account: pid, symbol: pf.symbol, side: 'div', qty: 0, price: 0, fee: 0, realized: pay, kind: 'dividend', firm: true });
+    g.markDirty(p);
+    h.divs = r2((h.divs ?? 0) + pay);
+    g.notify(pid, { kind: 'firm', title: `Gewinnausschüttung ${pf.name}: ${fmt(pay)} €`, text: `Die ${pf.name} schüttet ${pctS(pf.levers.payout)} des Quartalsgewinns aus (vor Abgeltungsteuer).`, action: { view: 'gruender' } });
+  }
+  pf.lastPreDiv = pf.reports;
+  pf.preDivs = r2((pf.preDivs ?? 0) + total);
+  pf.preDivSkip = null;
+  F.logDecision(pf, { kind: 'finance', text: `Gewinnausschüttung vor dem Börsengang: ${fmt(total)} € an die Inhaber` });
+}
+/** Einlage nachschießen (Gründer und Mitgründer, nur vor dem Börsengang): neue Aktien zum Buchwert je Aktie */
+export function topUp(F, p, o = {}) {
+  const g = F.g, cfg = F.cfg;
+  const pf = F.firmOf(p.id);
+  if (!pf) throw new Error('Du hast keine Firma');
+  if (pf.status !== 'startup') throw new Error(pf.status === 'listed' ? 'Nach dem Börsengang nur über eine Kapitalerhöhung' : 'Gerade nicht möglich');
+  if (cfg.firmPreFinance === false) throw new Error('Finanzierung vor dem Börsengang ist derzeit abgeschaltet');
+  const h = pf.holders[p.id];
+  const amount = Math.floor(Number(o.amount));
+  const min = cfg.firmTopUpMin ?? 1000;
+  if (!(amount >= min)) throw new Error(`Mindestens ${fmt(min)} €`);
+  pf.topUps ??= {};
+  if (pf.topUps[p.id] === pf.reports) throw new Error('Nachschießen höchstens einmal je Quartal');
+  if (pf.lastPreDiv === pf.reports) throw new Error('Im Quartal einer Ausschüttung gibt es keinen Nachschuss');
+  if (amount > g.freeCash(p) + 1e-6) throw new Error('Nicht genug frei verfügbares Geld');
+  const cap = (g.equity(p) * (cfg.firmMaxCapitalPct ?? 50)) / 100;
+  if ((h.paid ?? 0) + amount > cap + 1e-6) throw new Error(`Alle Einlagen zusammen höchstens ${cfg.firmMaxCapitalPct ?? 50} % deines Depotwerts (noch ${fmt(Math.max(0, Math.floor(cap - (h.paid ?? 0))))} €)`);
+  const s = F.stockOf(pf);
+  const bps = Math.max(0.01, s.fund.bs.eq / s.shares);
+  const real = amount * pf.scale;
+  const n = Math.round(real / bps);
+  // wie beim Einstieg eines Mitgründers: Kapital und Gewinnkraft wachsen, die anderen werden nicht verwässert
+  const k = real / Math.max(1, s.fund.bs.eq);
+  s.fund.consensus = r2(s.fund.consensus * (1 + k) * (s.shares / (s.shares + n)));
+  s.shares += n;
+  g.credit.onCapitalIncrease(s, real);
+  s.last = s.prevClose = s.close = Math.max(0.01, s.fund.bs.eq / s.shares);
+  p.cash -= amount;
+  g.recordFill({ ts: g.clock.now(), owner: p.id, account: p.id, symbol: pf.symbol, side: 'join', qty: 0, price: 0, fee: 0, realized: 0, kind: 'firm', cash: -amount });
+  g.markDirty(p);
+  h.shares += n;
+  h.paid = (h.paid ?? 0) + amount;
+  pf.topUps[p.id] = pf.reports;
+  pf.lastTopUp = pf.reports;
+  F.logDecision(pf, { kind: 'finance', text: `${p.name} schießt ${fmt(amount)} € nach (neue Aktien zum Buchwert)` });
+  F.tell(pf, `Nachschuss: ${pf.name}`, `${p.name} zahlt ${fmt(amount)} € in die Firmenkasse ein. Ausschüttungen ruhen jetzt ${preHold(F)} Quartalsberichte.`);
+  F.touch();
+  return F.view(p);
+}
+export function financeView(F, pf, p) {
+  if (pf.status !== 'startup') return null;
+  const g = F.g, s = F.stockOf(pf), h = pf.holders[p.id];
+  const cap = (g.equity(p) * (F.cfg.firmMaxCapitalPct ?? 50)) / 100;
+  return {
+    on: F.cfg.firmPreFinance !== false, rate: pf.levers.payout ?? 0, rates: PRE_RATES.filter((x) => x <= (F.cfg.firmPreDivMax ?? 0.5) + 1e-9), rateSet: pf.preDivSet === pf.reports,
+    why: s?.fund ? preDivWhy(F, pf, s) : null, skip: pf.preDivSkip ?? null, paidOut: pf.preDivs ?? 0,
+    topUpMin: F.cfg.firmTopUpMin ?? 1000, topUpMax: Math.max(0, Math.floor(Math.min(g.freeCash(p), cap - (h?.paid ?? 0)))), topUpDone: pf.topUps?.[p.id] === pf.reports,
+    topUpBlocked: pf.lastPreDiv === pf.reports, hold: preHold(F), lastTopUp: pf.lastTopUp ?? null, reports: pf.reports,
+    bps: s?.fund ? s.fund.bs.eq / s.shares : null,
+  };
+}
+
 // ====================================================================== 7. Partner
 /** Partnerfirma finden (Kürzel oder Name), aktive Spielerfirma eines anderen Gründers */
 function partnerOf(F, pf, to) {
@@ -569,6 +684,7 @@ export function dayAll(F) {
 }
 /** nach jedem Quartalsbericht */
 export function quarter(F, pf, s) {
+  try { quarterPreDiv(F, pf, s); } catch (e) { console.warn('[firma/ausschüttung]', e.message); }
   if (!C.on(F)) return;
   ensure(pf);
   quarterSubsidy(F, pf, s);
