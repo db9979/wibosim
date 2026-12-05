@@ -61,3 +61,18 @@ test('abgeschaltete Sicherung (store.backup = () => null, Simulationen) gilt auc
   assert.equal(r.skipped, true);
   assert.equal(s.backups().length, 0);
 });
+
+test('zwei Stores auf demselben Verzeichnis (Neustart während der Sicherung): keine gegenseitig gelöschte Zwischendatei', async () => {
+  const s1 = newStore();
+  const s2 = new Store(s1.dir);
+  const err = console.error, logs = [];
+  console.error = (m) => logs.push(String(m));
+  let r1, r2;
+  try { [r1, r2] = await Promise.all([s1.dailyBackup('2026-12-09'), s2.dailyBackup('2026-12-09')]); } finally { console.error = err; }
+  assert.equal(r1.error, undefined, r1.error);
+  assert.equal(r2.error, undefined, r2.error);
+  assert.deepEqual(logs.filter((l) => l.includes('[backup]')), []);
+  assert.ok(fs.existsSync(path.join(s1.backupDir, 'wibosim-2026-12-09.db')));
+  assert.ok(!fs.readdirSync(s1.backupDir).some((x) => x.endsWith('.tmp')));
+  s2.close(); s1.close();
+});

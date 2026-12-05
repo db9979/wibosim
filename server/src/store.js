@@ -20,6 +20,7 @@ try {
 `;
 
 /** Tägliche Sicherung höchstens so oft neu schreiben (Turbo: viele Handelstage am selben Kalendertag) */
+let dailySeq = 0;
 export const DAILY_BACKUP_MIN_AGE_MS = 3_600_000;
 
 const SCHEMA = `
@@ -440,7 +441,7 @@ export class Store {
    * Handelstag mit einer neuen Sicherung, bis zu 300 ms Stillstand). Ergebnis in this.lastDaily, Fehler im Server-Log.
    * @returns {Promise<{skipped?: boolean, name?: string, ms?: number, error?: string}>}
    */
-  dailyBackup(label = new Date().toISOString().slice(0, 10), { now = Date.now() } = {}) {
+  dailyBackup(label = new Date().toISOString().slice(0, 10), { now = performance.timeOrigin + performance.now() } = {}) {   // Wanduhr wie mtime (Simulationen verstellen Date.now)
     const name = `wibosim-${label}.db`;
     // Simulationen und Messskripte schalten Sicherungen mit „store.backup = () => null“ ab – das gilt auch hier
     if (this.backup !== Store.prototype.backup) return Promise.resolve({ skipped: true, name });
@@ -450,8 +451,8 @@ export class Store {
     } catch { /* noch keine Sicherung von heute */ }
     if (this.busy) return Promise.resolve({ skipped: true, name, error: `Datenbank beschäftigt (${this.busy})` });
     if (this.dailyRunning) return Promise.resolve({ skipped: true, name, error: 'Sicherung läuft bereits' });
-    const tmp = `${target}.tmp`;
-    fs.rmSync(tmp, { force: true });
+    // eigene Zwischendatei je Aufruf: ein zweiter Store auf demselben Verzeichnis (Neustart, Prüflauf) löscht sie nicht
+    const tmp = `${target}.${process.pid}-${++dailySeq}.tmp`;
     this.busy = 'backup';
     const done = (res) => {
       this.busy = this.busy === 'backup' ? null : this.busy;
@@ -460,6 +461,12 @@ export class Store {
         try {
           fs.renameSync(tmp, target);
           this.#rotate();
+          // Reste abgebrochener Sicherungen (Server während der Sicherung beendet) nach einer Stunde aufräumen
+          for (const f of fs.readdirSync(this.backupDir)) {
+            if (!f.endsWith('.tmp')) continue;
+            const ft = path.join(this.backupDir, f);
+            try { if (now - fs.statSync(ft).mtimeMs > DAILY_BACKUP_MIN_AGE_MS) fs.rmSync(ft, { force: true }); } catch { /* schon weg */ }
+          }
         } catch (e) { res = { ok: false, error: e.message }; }
       }
       if (!res.ok) { fs.rmSync(tmp, { force: true }); console.error(`[backup] Tägliche Sicherung fehlgeschlagen: ${res.error}`); }
