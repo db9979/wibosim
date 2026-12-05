@@ -93,7 +93,7 @@ export class Game {
     this.exp?.goals.noteFill(f);  // Saisonziele (seasongoals.js)
   }
 
-  metaSnapshot() { return loadSave.metaSnapshot(this); }
+  metaSnapshot(opts) { return loadSave.metaSnapshot(this, opts); }
 
   /** Eine Transaktion mit allen Änderungen seit dem letzten Takt */
   flush(force = false) { return loadSave.flush(this, force); }

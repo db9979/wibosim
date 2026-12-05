@@ -666,3 +666,39 @@ Median aus drei Läufen):
   Checkpoint alle 1000 Seiten (≈ 4 MB). Neu ist `journal_size_limit` mit 16 MB: Nach großen Transaktionen
   (Tagesabschluss, Datenpflege) schrumpft die WAL-Datei beim nächsten Checkpoint wieder.
 
+
+## Schreiblast auf der SD-Karte (Spielstand, Dezember 2026)
+
+Der Saison-Zeitraffer zeigte: Der Meta-Eintrag `stocks` war rund 1,9 MB groß (davon 1,6 MB Intraday-Kerzen) und wurde
+bei jeder Änderung des Meta-Stands komplett neu geschrieben, im Turbo also praktisch jede Sekunde. Das sind rund
+70 MB je Minute auf die SD-Karte des Pi. Seit dieser Version gilt:
+
+- **Kerzen** stehen in einer eigenen Tabelle `candles` (eine Zeile je Wert und Kerze, die letzten 300 je Wert).
+  Geschrieben werden nur neue Kerzen und die zuletzt geänderte. Eine ausgetauschte Liste (Split, Abspaltung,
+  Datenpflege) wird für diesen Wert einmal komplett neu geschrieben.
+- **Bilanzdaten** (`fund`) stehen im eigenen Meta-Eintrag `stockFund`. Sie ändern sich nur zu Quartalszahlen,
+  Ratings und Ähnlichem. Unveränderte Meta-Einträge schreibt der Store ohnehin nicht neu.
+- Der **Meta-Stand** wird höchstens alle 5 s geschrieben, auch wenn er sich öfter ändert. Ohne Änderung wird er
+  spätestens nach einer Minute geschrieben. Tagesschluss, Beenden und Admin-Aktionen schreiben sofort (`flush(true)`).
+  Spieler, Depots, Orders und Ausführungen werden wie bisher in jedem Takt geschrieben.
+- **Alte Datenbanken** brauchen nichts: Beim Laden gelten Kerzen und Bilanzdaten im Eintrag `stocks` weiter. Das erste
+  Speichern stellt auf das neue Format um. `store.load()` führt beides wieder unter `meta.stocks` zusammen, Werkzeuge
+  und Tests sehen also dasselbe wie vorher. Eine neu aufgesetzte Welt (Vorgeschichte) bringt ihre Kerzen im Eintrag
+  `stocks` mit; die alten Zeilen der Tabelle `candles` werden dabei gelöscht.
+- Achtung beim Zurückgehen auf eine ältere Version ohne Sicherung: Die ältere Version kennt die Tabelle `candles` und
+  den Eintrag `stockFund` nicht. Sie verliert die Minutenkerzen und erzeugt die Bilanzdaten neu. Vor einem Update legt
+  das Update-Fenster ohnehin eine Sicherung an, mit der man vollständig zurückkehrt.
+
+### Messung vorher/nachher
+
+Gemessen mit `write_bytes` aus `/proc/<pid>/io`: Spiel mit echter SQLite-Datenbank im Turbo, nach drei Stunden Spielzeit
+mit 300 Kerzen je Wert, dann 60 s Echtzeit mit einem Takt je Sekunde (wie im Betrieb).
+
+| | vorher (0.73.0) | nachher |
+|---|---:|---:|
+| Meta-Eintrag `stocks` | 2,18 MB | 0,06 MB (dazu `stockFund` 0,17 MB, selten geändert) |
+| geschrieben je Minute | 65,9 MB | 5,3 MB |
+| Takt im Mittel / höchstens | 22,7 ms / 153 ms | 9,2 ms / 66 ms |
+
+Der Rest stammt vor allem aus den Depots und Orders je Takt und aus den Einträgen `derivs` und `causes`, wenn sie sich
+ändern.

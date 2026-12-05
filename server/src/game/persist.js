@@ -102,6 +102,9 @@ export function load(g) {
     if (c.kind === 'stock') SECTOR_OF[c.symbol] = c.sector;
     g.stocks.set(c.symbol, g.makeStock(c, meta.stocks?.[c.symbol]));
   }
+  // Kerzen aus der eigenen Tabelle gelten als gespeichert (das erste Speichern schreibt nur Neues); alte Spielstände
+  // (Kerzen noch im Meta-Eintrag „stocks“) schreibt das erste Speichern einmal komplett in die Tabelle um
+  for (const s of g.stocks.values()) if (data.candles?.[s.symbol] && s.candles === data.candles[s.symbol]) store.adoptCandles?.(s.symbol, s.candles);
 
   g.ex = new Exchange(g);
   g.ex.nextCondId = meta.ex?.nextCondId ?? 1;
@@ -222,14 +225,23 @@ export function load(g) {
   g.prog.refresh();
 }
 
-export function metaSnapshot(g) {
-  const stocks = {};
+/** Kerzen, die mit dem Spielstand gespeichert werden (die letzten 300 je Wert) */
+export const CANDLE_KEEP = 300;
+
+/**
+ * Meta-Stand für die Datenbank. split (laufendes Speichern): Kerzen und Bilanzdaten getrennt – die Kerzen schreibt
+ * flush je Wert in die Tabelle candles, die selten geänderten Bilanzdaten stehen im eigenen Eintrag „stockFund“ (der
+ * Store schreibt unveränderte Einträge nicht neu). Ohne split (Neuaufsetzen, Datenschutz): alles im Eintrag „stocks“.
+ */
+export function metaSnapshot(g, { split = false } = {}) {
+  const stocks = {}, stockFund = {};
   for (const s of g.stocks.values()) {
+    if (split) stockFund[s.symbol] = s.fund;
     stocks[s.symbol] = {
       fair: s.fair, last: s.last, prevClose: s.prevClose, close: s.close, open: s.open, high: s.high, low: s.low,
       volume: s.volume, turnover: s.turnover, turnoverAvg: s.turnoverAvg, hDay: s.hDay, mis: s.mis, imp: s.imp, mmInv: s.mmInv,
       // eingestellte Werte: Intraday-Kerzen nicht mehr mitschleppen (Tageskerzen liegen in der DB)
-      fund: s.fund, candles: s.delisted ? [] : s.candles.slice(-300), refAuction: s.refAuction, lastAuction: s.lastAuction, lend: s.lend, flowPrev: s.flowPrev,
+      ...(split ? {} : { fund: s.fund, candles: s.delisted ? [] : s.candles.slice(-CANDLE_KEEP) }), refAuction: s.refAuction, lastAuction: s.lastAuction, lend: s.lend, flowPrev: s.flowPrev,
       shares: s.shares, asset: s.asset, control: s.control, delisted: s.delisted ?? null,
       ...(s.volaEndsAt ? { volaEndsAt: s.volaEndsAt } : {}),   // laufende Volatilitätsunterbrechung (Auktion) übersteht einen Neustart
       ...(s.splitF && s.splitF !== 1 ? { splitF: s.splitF } : {}),
@@ -243,7 +255,7 @@ export function metaSnapshot(g) {
       day: g.day, season: g.season, events: g.events.slice(0, 100), news: g.news.slice(0, 60),
       cases: g.cases.slice(0, 300), market: g.market, turboEpoch: g.clock.turboEpoch,
     },
-    macro: g.macro, stocks,
+    macro: g.macro, stocks, ...(split ? { stockFund } : {}),
     econ: { cbExpect: g.econ.cbExpect, cbAt: g.econ.cbAt, lastDecision: g.econ.lastDecision, cascades: g.econ.cascades },
     assets: { foreignRate: g.assets.foreignRate }, corp: g.corp.snapshot(), credit: g.credit.snapshot(), gov: g.gov.snapshot(),
     pol: g.pol.snapshot(), bat: g.bat.snapshot(), prog: g.prog.snapshot(),
@@ -253,6 +265,9 @@ export function metaSnapshot(g) {
     mktBonds: g.mktBonds.snapshot(),
   };
 }
+
+/** Mindestabstand zwischen zwei Meta-Speicherungen ohne force (ms) */
+export const META_MIN_MS = 5000;
 
 /** Eine Transaktion mit allen Änderungen seit dem letzten Takt */
 export function flush(g, force = false) {
@@ -267,8 +282,14 @@ export function flush(g, force = false) {
   w.deletedAccounts = [...g.deletedAccounts];
   w.barScales = g.pendingBarScales.splice(0);   // Split: Tagesbalken bereinigen – in derselben Transaktion wie der Meta-Stand
   const now = Date.now();
-  const withMeta = force || g.metaDirty || w.barScales.length > 0 || now - g.lastMetaAt > 60_000;
-  if (withMeta) w.meta = g.metaSnapshot();
+  // Meta-Stand gedrosselt: geänderter Stand höchstens alle META_MIN_MS, sonst spätestens nach einer Minute; erzwungen
+  // (Tagesschluss, Beenden, Admin) und mit Split-Bereinigung sofort. Schont die SD-Karte (früher ~70 MB/min im Turbo).
+  const withMeta = force || w.barScales.length > 0 || (g.metaDirty && now - g.lastMetaAt >= (g.metaMinMs ?? META_MIN_MS)) || now - g.lastMetaAt > 60_000;
+  if (withMeta) {
+    w.meta = g.metaSnapshot({ split: true });
+    w.candles = [...g.stocks.values()].map((s) => [s.symbol, s.candles]);
+    w.candleKeep = CANDLE_KEEP;
+  }
   try {
     g.store.write(w);
   } catch (e) {

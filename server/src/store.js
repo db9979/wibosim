@@ -43,6 +43,8 @@ const SCHEMA = `
   CREATE INDEX IF NOT EXISTS dms_recipient ON dms(recipient, id);
   CREATE TABLE IF NOT EXISTS dm_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, msg INTEGER NOT NULL,
     reporter TEXT NOT NULL, reason TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0, outcome TEXT);
+  -- Intraday-Kerzen je Wert (früher im Meta-Eintrag „stocks“, bei jedem Speichern komplett neu geschrieben)
+  CREATE TABLE IF NOT EXISTS candles (symbol TEXT NOT NULL, t INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (symbol, t));
   CREATE TABLE IF NOT EXISTS season_reviews (player TEXT NOT NULL, season INTEGER NOT NULL, ts INTEGER NOT NULL, data TEXT NOT NULL,
     PRIMARY KEY (player, season));
 `;
@@ -61,6 +63,8 @@ export class Store {
     this.busy = null;
     /** zuletzt geschriebener Inhalt je Meta-Schlüssel: unveränderte Einträge nicht erneut schreiben (schont die SD-Karte) */
     this.metaWritten = new Map();
+    /** Kerzen: zuletzt geschriebener Stand je Wert ({ ref: Array, t: letzte Kerzenzeit, last: JSON der letzten Kerze }) */
+    this.candlesWritten = new Map();
     fs.mkdirSync(this.backupDir, { recursive: true });
     this.db = this.#open();
     this.#prepare();
@@ -117,6 +121,9 @@ export class Store {
       keyDelPlayer: d.prepare('DELETE FROM api_keys WHERE player = ?'),
       reviewSet: d.prepare('INSERT OR REPLACE INTO season_reviews (player, season, ts, data) VALUES (?,?,?,?)'),
       reviewDelPlayer: d.prepare('DELETE FROM season_reviews WHERE player = ?'),
+      candleSet: d.prepare('INSERT OR REPLACE INTO candles (symbol, t, data) VALUES (?, ?, ?)'),
+      candleDelSym: d.prepare('DELETE FROM candles WHERE symbol = ?'),
+      candlePrune: d.prepare('DELETE FROM candles WHERE symbol = ? AND t < ?'),
     };
   }
 
@@ -127,8 +134,20 @@ export class Store {
     const parse = (rows) => rows.map((r) => JSON.parse(r.data));
     const meta = {};
     for (const r of this.db.prepare('SELECT key, value FROM meta').all()) meta[r.key] = JSON.parse(r.value);
+    // Laufend gespeichert stehen Bilanzdaten („stockFund“) und Kerzen (Tabelle candles) getrennt vom Eintrag „stocks“
+    // (schont die SD-Karte). Hier wieder zusammengeführt: Aufrufer sehen wie früher alles unter meta.stocks. Ältere
+    // Spielstände und neu aufgesetzte Welten tragen beides noch im Eintrag „stocks“ – das hat Vorrang.
+    const candles = this.#loadCandles();
+    const fund = meta.stockFund;
+    delete meta.stockFund;
+    for (const [sym, sv] of Object.entries(meta.stocks ?? {})) {
+      if (!sv || typeof sv !== 'object') continue;
+      if (sv.fund === undefined && fund && sym in fund) sv.fund = fund[sym];
+      if (sv.candles === undefined) sv.candles = candles[sym] ?? [];
+    }
     return {
       meta,
+      candles,
       players: parse(this.db.prepare('SELECT data FROM players').all()),
       accounts: parse(this.db.prepare('SELECT data FROM accounts').all()),
       orders: parse(this.db.prepare('SELECT data FROM orders').all()),
@@ -136,10 +155,44 @@ export class Store {
     };
   }
 
+  /** Kerzen je Wert aus der eigenen Tabelle (leer bei alten Spielständen: dann gelten die Kerzen im Meta-Eintrag) */
+  #loadCandles() {
+    const out = {};
+    for (const r of this.db.prepare('SELECT symbol, data FROM candles ORDER BY symbol, t').all()) (out[r.symbol] ??= []).push(JSON.parse(r.data));
+    return out;
+  }
+
+  /** Geladene Kerzenliste als „bereits gespeichert“ merken (das erste Speichern schreibt dann nur Neues) */
+  adoptCandles(symbol, list) {
+    const last = list[list.length - 1];
+    this.candlesWritten.set(symbol, { ref: list, t: last?.t ?? -Infinity, last: last ? JSON.stringify(last) : '' });
+  }
+
+  /**
+   * Kerzen eines Werts schreiben: nur neue bzw. die zuletzt geänderte Kerze; ältere als die letzten `keep` löschen.
+   * Eine ausgetauschte Liste (Split, Abspaltung, Datenpflege) wird komplett neu geschrieben.
+   */
+  #writeCandles(symbol, list, keep) {
+    const q = this.q, prev = this.candlesWritten.get(symbol);
+    const tail = list.length > keep ? list.slice(-keep) : list;
+    const last = tail[tail.length - 1];
+    const lastStr = last ? JSON.stringify(last) : '';
+    if (prev && prev.ref === list) {
+      if (prev.t === (last?.t ?? -Infinity) && prev.last === lastStr) return null;
+      for (const c of tail) if (c.t >= prev.t) q.candleSet.run(symbol, c.t, c === last ? lastStr : JSON.stringify(c));
+      if (tail.length && list.length > keep) q.candlePrune.run(symbol, tail[0].t);
+    } else {
+      q.candleDelSym.run(symbol);
+      for (const c of tail) q.candleSet.run(symbol, c.t, JSON.stringify(c));
+    }
+    return { ref: list, t: last?.t ?? -Infinity, last: lastStr };
+  }
+
   /**
    * Eine Transaktion pro Takt.
    * @param {{meta?: Record<string, any>, barScales?: {symbol: string, ts: number, f: number, vf?: number}[], players?: any[], deletedPlayers?: string[], accounts?: any[], deletedAccounts?: string[],
-   *   orders?: Map<string, any[]>, fills?: any[], sessions?: any[], deletedSessions?: string[], deletedSessionsOf?: string[]}} w
+   *   orders?: Map<string, any[]>, fills?: any[], sessions?: any[], deletedSessions?: string[], deletedSessionsOf?: string[],
+   *   candles?: [string, any[]][], candleKeep?: number}} w
    */
   write(w) {
     const q = this.q;
@@ -165,8 +218,11 @@ export class Store {
       for (const s of w.sessions ?? []) q.sessSet.run(s.hash, s.player, s.created, s.expires);
       for (const h of w.deletedSessions ?? []) q.sessDel.run(h);
       for (const pid of w.deletedSessionsOf ?? []) q.sessDelPlayer.run(pid);
+      const candlesNow = [];
+      for (const [sym, list] of w.candles ?? []) { const st = this.#writeCandles(sym, list, w.candleKeep ?? 300); if (st) candlesNow.push([sym, st]); }
       this.db.exec('COMMIT');
       for (const [k, str] of metaNow) this.metaWritten.set(k, str);
+      for (const [sym, st] of candlesNow) this.candlesWritten.set(sym, st);
     } catch (e) {
       this.db.exec('ROLLBACK');
       throw e;
@@ -388,6 +444,7 @@ export class Store {
     this.db = this.#open();
     this.#prepare();
     this.metaWritten.clear();
+    this.candlesWritten.clear();
   }
 
   /**
@@ -400,7 +457,9 @@ export class Store {
     this.db.exec('BEGIN');
     try {
       this.metaWritten.clear();
+      this.candlesWritten.clear();
       for (const [k, v] of Object.entries(meta)) q.metaSet.run(k, JSON.stringify(v));
+      this.db.exec('DELETE FROM candles');   // die neue Welt bringt ihre Kerzen im Meta-Eintrag „stocks“ mit
       this.db.exec('DELETE FROM daily_bars');
       for (const b of bars) q.bar.run(b.symbol, b.day, b.ts, b.o, b.h, b.l, b.c, b.v);
       this.db.exec('DELETE FROM orders');
