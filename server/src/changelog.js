@@ -2,6 +2,13 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.74.0', date: '2026-12-05', title: 'Admin aufgeräumt', items: [
+    { type: 'besser', text: 'Admin: „Ereignisse & Meldungen“ und „Turniere“ sind jetzt Kacheln wie „Wirtschaft & Politik“ – eine Aktion je Kachel, gefährliche Aktionen abgesetzt, rechts eine Lage-Spalte zum Lesen.' },
+    { type: 'besser', text: 'Logo-Pool im Admin kompakt: jede Branche einklappbar mit Zählern (frei, vergeben, gesperrt) und Filter.' },
+    { type: 'besser', text: 'Spielerliste: Depot zurücksetzen, Sperren und Löschen stehen getrennt von den übrigen Aktionen; auf dem Handy wird jeder Spieler als Karte gezeigt.' },
+    { type: 'besser', text: '„Protokoll & Sicherungen“ hat Unter-Reiter (Sicherungen, Betrieb, Audit-Log); „Bot-Erkennung“ fasst Meldungen und Erklärungen einklappbar zusammen.' },
+    { type: 'besser', text: 'Einstellungen: neue Kategorien „Unternehmen“ und „Freischaltungen“; Aktiensplit, KI-Stil, Märkte, Hauptversammlungen sowie Analysen & Tippspiel sind richtig einsortiert, „Sonstiges“ ist leer.' },
+  ] },
   { version: '0.73.0', date: '2026-12-05', title: 'Admin: Wirtschaft & Politik aufgeräumt', items: [
     { type: 'besser', text: 'Admin → Spielsteuerung → Wirtschaft & Politik: jede Aktion steht jetzt in einer eigenen Kachel mit Titel, Feldern untereinander und dem Knopf unten rechts – gruppiert nach Saison, Unternehmen sowie Rohstoffe & Krypto. „Von der Börse nehmen“ ist deutlich abgesetzt.' },
     { type: 'fix', text: 'Haushalt: Die Tabelle der Jahresabschlüsse lässt sich auf dem iPhone seitlich scrollen, statt die Spalten zu quetschen.' },
