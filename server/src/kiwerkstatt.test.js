@@ -271,6 +271,11 @@ test('Probelauf gegen das Ersatzmodell: Rohtext auch bei kaputter Antwort, Ausfa
     hub.sampler('demo', () => ({ system: 'Sys', user: 'Hallo Modell', o: { minLen: 10 } }));
     let r = await hub.probe('demo', { backend });
     assert.equal(r.raw, 'Leider weiß ich das nicht.', 'Rohantwort trotz fehlendem JSON');
+    assert.equal(r.text, 'Leider weiß ich das nicht.', 'Klartext ohne JSON wird als Text übernommen (seit 0.50.1)');
+    // abgeschnittener Denkblock: wirklich unbrauchbar, Rohtext trotzdem sichtbar
+    mode = 'think';
+    r = await hub.probe('demo', { backend: new LlmAnalyzer({ url: `http://127.0.0.1:${srv.address().port}/v1`, model: 'mock', timeoutMs: 3000, noThink: false }) });
+    assert.match(r.raw, /<think>/);
     assert.match(r.error, /kein JSON/);
     mode = 'ok';
     r = await hub.probe('demo', { backend });
