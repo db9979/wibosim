@@ -2,6 +2,13 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.52.0', date: '2026-12-05', title: 'Ruhigeres Depot, Barrierefreiheit, Balancing der Bonität', items: [
+    { type: 'fix', text: 'Das Depot wurde etwa alle 3 Sekunden komplett neu gezeichnet (Flackern, Akku, Scrollen). Jetzt ändern sich nur noch die Zahlen, die sich wirklich geändert haben; ebenso im Orderticket und in der Kopfzeile.' },
+    { type: 'fix', text: 'Kein Text läuft mehr über seinen Kasten: lange Kurse in der Marktliste, Hoch/Tief, Branchennamen, Schilder bei Energie, Kartentitel auf dem iPhone.' },
+    { type: 'besser', text: 'Barrierefreiheit: bessere Kontraste, Dialoge halten den Fokus, Reiter mit Pfeiltasten bedienbar, Kurschart und Orderticket mit Textbeschreibung für Bildschirmleser, keine Dauer-Ansagen sich ständig ändernder Zahlen.' },
+    { type: 'besser', text: 'Die Teilen-Karte des Saisonrückblicks zeigt jetzt den Erzähltext.' },
+    { type: 'besser', text: 'Balancing: Bonitätsnoten rutschen nicht mehr schleichend nach unten (Altkredite behalten ihren Zins, Firmen tilgen aus dem freien Cashflow, schwache Firmen kürzen die Dividende). Aktien entwickeln sich unterschiedlicher, Splits kommen nach starken Kursanstiegen vor, Zahlungsausfälle selten und vor allem in Rezessionen.' },
+  ] },
   { version: '0.51.0', date: '2026-12-05', title: 'Einstieg, Trade-Auswertung, Sonderturniere, Benachrichtigungen', items: [
     { type: 'neu', text: 'Geführter Einstieg für neue Spieler: sieben kleine Aufgaben in der ersten Woche (erster Kauf, Limit-Order, Stopp, Streuung, Zeitung, Hauptversammlung, Coach) mit Erklärungen, XP und dem Abzeichen „Gut gestartet“. Überspringbar.' },
     { type: 'neu', text: 'Auswertung deiner Trades im Depot: Trefferquote, Haltedauer, Ergebnis je Branche und Produktart, beste und schlechteste Entscheidung, Gebührenanteil und Verhaltensmuster (z. B. Gewinne zu früh mitgenommen, Verluste laufen gelassen). Der Coach erklärt sie auf Wunsch.' },
