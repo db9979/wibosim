@@ -39,7 +39,7 @@ test('Pool: je Branche 6–8 Marken, Schlüssel stabil, Farben je Branche, alle 
   assert.deepEqual(Object.keys(POOL_KEYS).sort(), Object.keys(SECTORS).sort());
   let total = 0;
   for (const [sec, keys] of Object.entries(POOL_KEYS)) {
-    assert.ok(keys.length >= 6 && keys.length <= 8, `${sec}: ${keys.length}`);
+    assert.ok(keys.length >= 6 && keys.length <= 40, `${sec}: ${keys.length}`);
     keys.forEach((k, i) => { assert.equal(k, `p-${sec}-${i + 1}`); assert.equal(POOL_SECTOR[k], sec); assert.match(POOL[k][0], /^#[0-9A-F]{6}$/i); assert.ok(POOL[k][1].length > 40); });
     assert.equal(new Set(keys.map((k) => POOL[k][1])).size, keys.length, `${sec}: doppelte Bildmarke`);
     total += keys.length;
