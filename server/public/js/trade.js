@@ -939,7 +939,7 @@ function structureHtml(c) {
     ${st.major.length ? `<table class="holders-tbl"><thead><tr><th>Großaktionär (ab 3 %)</th><th class="num">Anteil</th><th class="num">Schwelle</th></tr></thead><tbody>${rows}</tbody></table>`
       : '<p class="small muted">Kein Spieler oder Rivale hält 3 % oder mehr – es gibt keine meldepflichtigen Großaktionäre.</p>'}
     <div class="flow-row"><span>${gl('Streubesitz')}</span>${meter(st.freeFloat / 100, { label: 'Streubesitz' })}<span class="num">${pc(st.freeFloat)}</span></div>
-    <div class="flow-row"><span>Alle Spieler zusammen</span>${meter(st.playersPct / 100, { label: 'Anteil aller Spieler' })}<span class="num">${pc(st.playersPct)}</span></div>
+    <div class="flow-row"><span>Alle Spieler zusammen</span>${meter(st.playersPct / 100, { label: 'Anteil aller Spieler' })}<span class="num">${st.playersPct > 0 && st.playersPct < 0.01 ? '&lt; 0,01 %' : pc(st.playersPct)}</span></div>
     ${own}
     <p class="muted small">Wer ${st.thresholds.slice(0, -1).join(', ')} oder ${st.thresholds.at(-1)} % der ${compact(st.shares)} Aktien über- oder unterschreitet, wird öffentlich mit Namen gemeldet (Stimmrechtsmitteilung). Ab ${int(st.offerAt)} % muss allen übrigen Aktionären ein Pflichtangebot gemacht werden. Auf der Hauptversammlung zählt jede Aktie eine Stimme.</p>
   </div>`;
