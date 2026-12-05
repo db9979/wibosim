@@ -2,6 +2,13 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.56.0', date: '2026-12-05', title: 'Absichern, Positionsgröße, Trades im Chart, Prozent-Alarme', items: [
+    { type: 'neu', text: 'Depot: Knopf „Absichern“ an jeder Position – Stop-Loss mit 5, 10 oder 15 % Abstand (auf Wunsch als Trailing-Stop) für die ganze Stückzahl, mit Klartext zu Auslösekurs und möglichem Ergebnis. Gibt es schon einen Stop, heißt der Knopf „Stop ändern“; die Position ist dabei nie ungeschützt.' },
+    { type: 'neu', text: 'Orderticket: Positionsgrößen-Rechner – gib an, wie viel du riskieren willst (in % vom Depot oder in €), und das Spiel schlägt die Stückzahl passend zum Stop-Abstand vor, inklusive Gebühren und Kaufkraft.' },
+    { type: 'neu', text: 'Kurschart: Deine Käufe und Verkäufe erscheinen als Markierungen, aktive Stops, Limits und Take-Profits als Linien. Abschaltbar über „Meine Trades“.' },
+    { type: 'neu', text: 'Kursalarme in Prozent: „±X % seit Kauf“ und „Tagesbewegung über X %“ zusätzlich zum Alarm auf einen Kurs in €.' },
+    { type: 'fix', text: 'Kursalarme überstehen Aktiensplits und Umstellungen jetzt korrekt.' },
+  ] },
   { version: '0.55.0', date: '2026-12-05', title: 'Willkommen zurück, Leserbriefe und Saisonziele', items: [
     { type: 'neu', text: '„Während du weg warst“: Nach längerer Pause (ab 12 Stunden) fasst das Spiel einmal zusammen, was passiert ist – Depot und Rang, ausgeführte Orders und ausgelöste Stops, Dividenden und Meldungen zu deinen Werten, beschlossene Gesetze, neue Nachrichten und verpasste Zeitungen.' },
     { type: 'neu', text: 'Leserbriefe: Zur aktuellen Ausgabe der Schlussglocke kannst du einen kurzen Leserbrief schreiben (höchstens 400 Zeichen, einer pro Tag). Die Spielleitung wählt aus; veröffentlichte Briefe erscheinen in der nächsten Ausgabe mit deinem Namen.' },
