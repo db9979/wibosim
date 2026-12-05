@@ -32,6 +32,14 @@ export function protectOrder(plan, symbol, account = 'main') {
   return o;
 }
 
+/** alle Stops (Stop-Loss, Stop-Limit, Trailing) einer Position, engster zuerst */
+export function stopsOf(cond, symbol, qty) {
+  if (!qty) return [];
+  const side = qty > 0 ? 'sell' : 'buy';
+  const list = (cond ?? []).filter((c) => c.symbol === symbol && c.side === side && STOP_TYPES.includes(c.type));
+  return list.sort((a, b) => (qty > 0 ? b.trigger - a.trigger : a.trigger - b.trigger));
+}
+
 /**
  * Bestehende Absicherung einer Position in den bedingten Orders des Depots finden.
  * @param {{symbol, side, type, id, trigger, trailPct?, oco?, qty}[]} cond  @param {string} symbol  @param {number} qty Positionsgröße (±)

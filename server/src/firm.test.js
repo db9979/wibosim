@@ -119,6 +119,7 @@ test('Startup-Takt, Vorstand, Börsengang, Lock-up, Eigengeschäfte, Neustart', 
   day(g, s.fund.nextEarningsDay - g.day);
   assert.match(g.firm.windowWhy(pf), /Handelstag nach den Quartalszahlen/);
   day(g, 1);
+  for (const i of pf.inside ?? []) i.published = true;   // zufällige Insiderinformation (Schritt B) hier nicht Gegenstand
   assert.equal(g.firm.windowWhy(pf), null);
   const sharesBefore = pf.holders[p.id].shares;
   const cash0 = p.cash;

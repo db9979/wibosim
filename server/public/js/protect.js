@@ -6,7 +6,7 @@ import { request } from './net.js';
 import { openModal, toast } from './ui.js';
 import { esc, int, num, eur, store } from './util.js';
 import { logo } from './logos.js';
-import { PROTECT_PCTS, protectPlan, protectOrder, findStop, stopDistance } from './stopcalc.js';
+import { PROTECT_PCTS, protectPlan, protectOrder, findStop, stopsOf, stopDistance } from './stopcalc.js';
 
 const ACC_LABEL = { main: 'Hauptdepot', battle: 'Battle-Depot', fund: 'Clan-Fonds' };
 const bookOf = (acc) => (acc === 'battle' ? S.battlePortfolio : acc === 'fund' ? S.fundPortfolio : S.portfolio);
@@ -61,7 +61,7 @@ export function openProtect(symbol, acc = 'main') {
     <label class="check pr-trail"><input type="checkbox" id="prTrail"${trailing ? ' checked' : ''}><span>Als Trailing-Stop – zieht automatisch nach, wenn der Kurs ${x.short ? 'fällt' : 'steigt'}</span></label>
     <div class="pr-body" aria-live="polite"></div>
     <p class="muted small">Der Stop wird im fortlaufenden Handel überwacht und dann bestens ausgeführt. Bei Kurslücken (z. B. über Nacht) kann der Preis schlechter sein als der Auslösekurs.${t && t.status !== 'continuous' ? ' Gerade läuft kein fortlaufender Handel – der Stop wird vorgemerkt.' : ''}</p>
-    <div class="dlg-actions"><button type="button" class="btn ghost" data-pr="no">Abbrechen</button><button type="button" class="btn ${x.short ? 'buy' : 'sell'}" data-pr="ok">${st ? 'Stop ändern' : 'Stop setzen'}</button></div>`,
+    <div class="dlg-actions">${st ? `<button type="button" class="btn ghost danger pr-del" data-pr="del">${st.count > 1 ? `Alle ${st.count} Stops löschen` : 'Stop löschen'}</button>` : ''}<button type="button" class="btn ghost" data-pr="no">Abbrechen</button><button type="button" class="btn ${x.short ? 'buy' : 'sell'}" data-pr="ok">${st ? 'Stop ändern' : 'Stop setzen'}</button></div>`,
   { cls: 'pr-modal' });
   let plan = null;
   const draw = () => {
@@ -79,6 +79,19 @@ export function openProtect(symbol, acc = 'main') {
     const a = e.target.closest('[data-pr]');
     if (!a) return;
     if (a.dataset.pr === 'no') { close(false); return; }
+    if (a.dataset.pr === 'del') {
+      // zweistufig: erst nachfragen (im Dialog), dann alle Stops dieser Position streichen
+      if (!a.dataset.sure) { a.dataset.sure = '1'; a.textContent = 'Wirklich löschen? Position ist dann ungeschützt'; return; }
+      a.disabled = true;
+      const cur = bookOf(acc)?.positions?.find((y) => y.symbol === symbol) ?? x;
+      const list = stopsOf(bookOf(acc)?.cond, symbol, cur.qty);
+      let ok = 0; const errs = [];
+      for (const o of list) { try { await request('cancel', { orderId: o.id }); ok++; } catch (err) { errs.push(err.message); } }
+      if (errs.length) toast(`${ok} von ${list.length} Stops gelöscht: ${errs[0]}`, 'warn');
+      else toast(`${ok > 1 ? `${ok} Stops` : 'Stop'} für ${symbol} gelöscht – die Position ist jetzt ohne Absicherung.`, 'ok', { title: 'Stop gelöscht' });
+      close(true);
+      return;
+    }
     if (!plan) return;
     a.disabled = true;
     const oldId = st?.order.id ?? null;

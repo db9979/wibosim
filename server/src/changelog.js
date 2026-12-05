@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.81.3', date: '2026-12-05', title: 'Stop löschen, ehrliche Stop-Meldung', items: [
+    { type: 'neu', text: 'Im Depot unter „Absichern“ gibt es jetzt „Stop löschen“ (bei mehreren Stops „Alle Stops löschen“) – mit Rückfrage, weil die Position danach ungeschützt ist.' },
+    { type: 'fix', text: 'Der Coach meldete bei einem ausgelösten Stop immer „ausgeführt“, auch wenn im Orderbuch kein Gegenüber war und die Aktien noch im Depot lagen. Er sagt jetzt, wie viele Stück wirklich verkauft wurden; bei keiner oder nur teilweiser Ausführung kommt zusätzlich eine Mitteilung, dass der Rest ohne Stop ist.' },
+    { type: 'fix', text: 'Ein Test zur Spielerfirma schlug gelegentlich fehl, wenn zufällig eine Insiderinformation anstand.' },
+  ] },
   { version: '0.81.2', date: '2026-12-05', title: 'Firmengeschichte von Gründerfirmen', items: [
     { type: 'fix', text: 'Verwaltung → Firmengeschichte „Geschichte neu schreiben“ meldete bei Gründerfirmen vor dem Börsengang „Unbekannte Firma“. Jetzt entsteht eine neue Vorlage mit der Kurzbeschreibung des Gründers, die KI-Fassung folgt im Hintergrund.' },
     { type: 'besser', text: 'Ändert ein Gründer die Kurzbeschreibung, wird die Firmengeschichte dazu passend neu geschrieben.' },

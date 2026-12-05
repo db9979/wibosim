@@ -528,8 +528,12 @@ export class Exchange {
       }
       try {
         const o = this.#placeNow(acc, s, { side: c.side, type: c.type === 'stoplimit' ? 'limit' : 'market', qty, price: c.limit, tif: 'day', meta: {} });
-        this.g.coach?.noteTrigger(c, { trig, qty, price: s.last });
+        this.g.coach?.noteTrigger(c, { trig, qty, price: s.last, filled: o.filled ?? 0, status: o.status });
         this.g.sendTo(c.owner, { type: 'condTriggered', text: `${label} ausgelöst: ${c.side === 'buy' ? 'Kauf' : 'Verkauf'} ${qty} × ${c.symbol} (Auslöser ${fmt(trig)} €)`, order: { status: o.status, filled: o.filled } });
+        if (c.type !== 'stoplimit' && (o.filled ?? 0) < qty) {
+          const rest = qty - (o.filled ?? 0);
+          this.g.notify(c.owner, { kind: 'order', title: `${label} ${c.symbol} ${o.filled ? 'nur teilweise' : 'nicht'} ausgeführt`, text: `${o.filled ? `Nur ${o.filled} von ${qty} Stück wurden` : `Keines der ${qty} Stück wurde`} ausgeführt – im Orderbuch fand sich kein Gegenüber. ${rest} Stück liegen weiter im Depot und sind jetzt ohne Stop.` });
+        }
         if ((c.type === 'stop' || c.type === 'trailing') && c.side === 'sell') this.g.unlock(this.g.players.get(c.owner), 'risk_manager');
       } catch (e) {
         this.g.notify(c.owner, { kind: 'order', title: `${label} ${c.symbol} nicht ausgeführt`, text: e.message });

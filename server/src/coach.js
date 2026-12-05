@@ -18,7 +18,18 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const Q_MAX = 300;                 // Länge einer Frage
 const KEEP_ANSWERS = 8;            // gespeicherte Antworten je Spieler (zum Nachladen)
-const KEEP_TRIGGERS = 8;           // gemerkte ausgelöste Stopps je Spieler
+const KEEP_TRIGGERS = 8;
+
+/** Was aus der ausgelösten Order wurde – ältere Einträge ohne Angabe gelten als ausgeführt */
+function fillText(t) {
+  const de0 = (x) => Number(x).toLocaleString('de-DE');
+  const last = t.last ? ` – Kurs beim Auslösen ${Number(t.last).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €` : '';
+  if (t.filled == null) return `Ausgeführt wurde zum nächsten verfügbaren Preis${last}.`;
+  if (t.filled >= t.qty) return `Ausgeführt wurden alle ${de0(t.qty)} Stück zum nächsten verfügbaren Preis${last}.`;
+  if (t.filled > 0) return `Ausgeführt wurden nur ${de0(t.filled)} von ${de0(t.qty)} Stück – für den Rest fand sich im Orderbuch kein Gegenüber${last}. Die übrigen Stück liegen weiter im Depot und sind jetzt ohne Stop.`;
+  if (t.status === 'open' || t.status === 'partial') return `Die Order liegt noch im Orderbuch und wartet auf Ausführung${last}.`;
+  return `Ausgeführt wurde aber nichts: Im Orderbuch fand sich kein Gegenüber${last}. Die Position liegt weiter im Depot und ist jetzt ohne Stop – setze bei Bedarf einen neuen.`;
+}           // gemerkte ausgelöste Stopps je Spieler
 const NOTE_BATCH = 40;             // Tagesnotizen, die zum Handelsschluss vorab bestellt werden
 // Speichern über Neustarts (Meta-Eintrag „kiCoach“): sparsam, alte Einträge fallen beim Speichern und Laden heraus
 const SAVE_KEY = 'kiCoach';
@@ -211,7 +222,7 @@ export class Coach {
 
   // ---------------------------------------------------------------- Ereignisse aus dem Spiel
   /** Exchange meldet eine ausgelöste bedingte Order (Stop, Trailing, Take-Profit) – für „Warum hat mein Stopp ausgelöst?“ */
-  noteTrigger(c, { trig, qty, price } = {}) {
+  noteTrigger(c, { trig, qty, price, filled = null, status = null } = {}) {
     try {
       const s = this.g.stocks.get(c.symbol);
       if (!s || !c.owner || (c.accountId && c.accountId !== c.owner)) return;   // nur Hauptdepot
@@ -220,7 +231,7 @@ export class Coach {
       list.unshift({
         ts: this.g.clock.now(), day: this.g.day, type: c.type, label: COND_LABEL[c.type] ?? c.type, symbol: c.symbol, side: c.side, qty,
         trigger: trig, last: price ?? s.last, prevClose: s.prevClose, open: s.open, high: s.high, low: s.low,
-        trailPct: c.trailPct ?? null, ref: c.ref ?? null, causes: causes.map((x) => ({ label: x.label, pct: x.pct })),
+        trailPct: c.trailPct ?? null, ref: c.ref ?? null, filled, status, causes: causes.map((x) => ({ label: x.label, pct: x.pct })),
       });
       if (list.length > KEEP_TRIGGERS) list.length = KEEP_TRIGGERS;
       this.triggers.set(c.owner, list);
@@ -281,7 +292,7 @@ export class Coach {
       add({
         id: `stopp-${t.ts}`, level: 'hint', topic: 'stopp', symbol: t.symbol,
         title: `${t.label} ${t.symbol} hat ausgelöst`,
-        text: `Der Kurs hat deinen Auslöser ${de(t.trigger)} € erreicht (${sgn(fromPrev)} zum Vortagesschluss). Ausgeführt wurde zum nächsten verfügbaren Preis${t.last ? ` – zuletzt ${de(t.last)} €` : ''}.`,
+        text: `Der Kurs hat deinen Auslöser ${de(t.trigger)} € erreicht (${sgn(fromPrev)} zum Vortagesschluss). ${fillText(t)}`,
         detail: [
           `Dein ${t.label} auf ${this.#stockName(t.symbol)} war so eingestellt: ${t.side === 'sell' ? 'Verkauf' : 'Kauf'} von ${de(t.qty, 0)} Stück, sobald der Kurs ${t.side === 'sell' ? 'auf oder unter' : 'auf oder über'} ${de(t.trigger)} € geht${t.trailPct ? ` (Trailing-Abstand ${pc(t.trailPct * 100)} zum Höchststand ${de(t.ref)} €)` : ''}.`,
           `Genau das ist passiert: Der Kurs lag ${sgn(fromPrev)} gegenüber dem Vortagesschluss (${de(t.prevClose)} €)${t.low ? `, Tagestief ${de(Math.min(t.low, t.last ?? t.low))} €` : ''}.${cause ? ` Größter erkennbarer Treiber an diesem Tag: ${cause.label} (${sgn(cause.pct)}).` : ' Einen einzelnen Auslöser wie eine Meldung gab es nicht – es war der normale Handel und Orderfluss.'}`,
@@ -440,7 +451,7 @@ export class Coach {
       depot: { wert: Math.round(eq), bargeldAnteilProzent: Math.round(pf.cash / eq * 100), renditeSaisonProzent: +pf.returnPct.toFixed(1), heuteProzent: +pf.dayPnLPct.toFixed(2), gebuehren: Math.round(pf.fees), trades: pf.trades, marginAuslastungProzent: Math.round((pf.marginUsage ?? 0) * 100) },
       positionen: pos.slice(0, 8).map((x) => ({ symbol: x.symbol, name: x.name, branche: x.sector ? SECTORS[x.sector]?.name ?? x.sector : x.kind, anteilProzent: Math.round(x.share * 100), ergebnisProzent: +x.pnlPct.toFixed(1), heuteProzent: +x.dayChange.toFixed(1), short: x.short })),
       hebelprodukte: derivs.slice(0, 4).map((d) => ({ name: d.name, hebel: +(d.lev ?? 0).toFixed(1), abstandKnockoutProzent: d.dist != null ? +(Math.abs(d.dist) * 100).toFixed(1) : null, restTage: d.daysLeft ?? null })),
-      ausgeloesteStopps: triggers.slice(0, 2).map((t) => ({ art: t.label, symbol: t.symbol, ausloeser: t.trigger, ausgefuehrtUm: t.last, vortagesschluss: t.prevClose, treiber: t.causes?.[0]?.label ?? null })),
+      ausgeloesteStopps: triggers.slice(0, 2).map((t) => ({ art: t.label, symbol: t.symbol, ausloeser: t.trigger, kursBeimAusloesen: t.last, stueckAusgefuehrt: t.filled ?? t.qty, stueckGeplant: t.qty, vortagesschluss: t.prevClose, treiber: t.causes?.[0]?.label ?? null })),
       letzteAuftraege: tradeRows.slice(0, 5).map((r) => ({ symbol: r.symbol, seite: r.side === 'buy' ? 'Kauf' : 'Verkauf', stueck: r.qty, preis: r.price })),
       trefferquote: stats?.closedTrades ? { geschlossen: stats.closedTrades, imPlusProzent: Math.round(stats.winRate * 100) } : null,
       hinweise: tips.slice(0, 5).map((t) => `${t.title}: ${t.text}`),
