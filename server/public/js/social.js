@@ -3,14 +3,14 @@ import { emptyArt } from './art.js';
 import { avatar } from './avatar.js';
 import { S, sub, changed, loggedIn } from './state.js';
 import { request } from './net.js';
-import { toast, openModal, browserNotify } from './ui.js';
-import { burstFrom } from './celebrate.js';
+import { toast, openModal } from './ui.js';
 import { esc, $, int, num, pct, chg, ago, when, dateY, patch, player, meter, kiBadge } from './util.js';
 import { icon } from './icons.js';
 import { itemBadge } from './badges.js';
 import { inviteCardHtml, loadInvites } from './invite.js';
 import { openDmWith } from './inbox.js';
 import { interviewsCardHtml, profileInterviewsHtml, loadInterviews } from './stage.js';
+import { showNotice } from './notifyprefs.js';
 
 let navigate = () => {};
 const threads = new Map(); // target -> comments[]
@@ -103,11 +103,7 @@ export function onInboxItem(m) {
   S.inbox.items = [m.item, ...(S.inbox.items ?? []).filter((x) => x.id !== m.item.id)].slice(0, 200);
   S.inbox.unread = m.unread;
   changed('inbox');
-  browserNotify(m.item.title, m.item.text ?? '');
-  // Kursalarm: Meldung mit Firmenlogo und Glocken-Abzeichen
-  if (m.item.kind === 'alert') toast(m.item.text ?? '', 'warn', { title: m.item.title, logo: m.item.action?.symbol, badge: 'alert', ms: 8000 });
-  // Zuteilung bei einem Börsengang: kleiner Raketenstart
-  if (m.item.kind === 'ipo' && /^Zuteilung/.test(m.item.title ?? '')) burstFrom(toast(m.item.text ?? '', 'gold', { title: m.item.title, art: 'rocket', ms: 8000 }), 'sparks', { n: 30 });
+  showNotice(m.item, m.ch);   // Toast/Push je nach Benachrichtigungs-Einstellung (notifyprefs.js)
 }
 
 function renderBell() {

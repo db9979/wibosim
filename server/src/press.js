@@ -12,6 +12,7 @@ import { settings } from './settings.js';
 import { SECTORS } from './world.js';
 import { cleanText } from './llmhub.js';
 import { fmt } from './util.js';
+import { noticeAll } from './notifyprefs.js';
 
 export const PAPER_NAME = 'Die Schlussglocke';
 export const PAPER_CLAIM = 'Abendblatt für Börse und Wirtschaft in Wiborien';
@@ -138,6 +139,7 @@ export class Press {
     if (this.issues.length > keep) this.issues.length = keep;
     g.metaDirty = true;
     g.broadcast({ type: 'paper', id: issue.id, nr: issue.nr, day: issue.day, headline: issue.lead.title });
+    if (old < 0) noticeAll(g, { kind: 'paper', title: `Die Schlussglocke Nr. ${issue.nr}`, text: issue.lead.title, action: { paper: issue.id } });   // neue Ausgabe: Hinweis je nach Einstellung
     this.ready = this.#improve(issue, facts);   // nur für Tests: wann sind die Modelltexte da
     return issue;
   }

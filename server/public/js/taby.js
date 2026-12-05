@@ -151,7 +151,7 @@ function maybeJournal(phase = S.market?.phase) {
 function wire() {
   on('fill', () => { if (active('anim')) run(() => play('fill')); });
   on('derivKO', () => { if (active('anim')) run(() => play('ko')); });
-  on('alert', (m) => { if (active('alerts')) { const r = alertReminder(m); r.id += `:${day()}`; run(() => remind(r)); } });
+  on('alert', (m) => { if (active('alerts') && m.ch?.taby !== false) { const r = alertReminder(m); r.id += `:${day()}`; run(() => remind(r)); } });
   on('marginWarning', (m) => { if (active('alerts')) run(() => remind(marginReminder(m, day()))); });
   on('marginCall', (m) => { if (active('alerts')) run(() => remind(marginReminder(m, day(), true))); });
   on('phase', (m) => {

@@ -17,6 +17,7 @@ import { dayAxis, dayHover, dayLbl } from './days.js';
 import { formerHtml } from './chronicle.js';
 import { showDelisted } from './delisted.js';
 import { paperHtml, initPress, loadPaper } from './press.js';
+import { noticeOk } from './notifyprefs.js';
 
 const KIND = {
   earnings: ['bars', 'Quartalszahlen'], exdiv: ['euro', 'Ex-Dividende'], macro: ['chart-up', 'Konjunktur'], cb: ['bank', 'Zentralbank'],
@@ -469,12 +470,12 @@ export function initInfo() {
   document.addEventListener('wibo:alerts', () => { if (S.view === 'termine') loadPlan(); });
   on('predictResult', (m) => toast(m.ok ? `Richtig getippt: +${m.pts}\u00a0Punkte${m.streak > 1 ? ` (Serie ${m.streak})` : ''}` : 'Tipp daneben – beim nächsten Mal!', m.ok ? 'ok' : 'info', { title: 'Tippspiel', ms: 4500 }));
   on('agm', (m) => {
-    if (m.agm?.status === 'done') toast(`Hauptversammlung ${m.agm.symbol}: ${m.agm.results.map((r) => `${r.title} ${r.ok ? 'angenommen' : 'abgelehnt'}`).join(', ')}`, 'info', { title: 'Abstimmungsergebnis', ms: 7000 });
+    if (m.agm?.status === 'done' && noticeOk('corporate')) toast(`Hauptversammlung ${m.agm.symbol}: ${m.agm.results.map((r) => `${r.title} ${r.ok ? 'angenommen' : 'abgelehnt'}`).join(', ')}`, 'info', { title: 'Abstimmungsergebnis', ms: 7000 });
     loadAgm();
   });
   on('delisted', () => { S.former = null; if (S.view === 'news' && newsTab === 'former') loadFormer(); });
   on('ipo', (m) => {
-    if (m.ipo?.status === 'signup' && !S.ipo?.pending?.some((x) => x.id === m.ipo.id)) toast(`${m.ipo.name} geht an die Börse – Zeichnung bis ${dayLbl(m.ipo.closeDay)}.`, 'gold', { title: 'Neuer Börsengang' });
+    if (m.ipo?.status === 'signup' && !S.ipo?.pending?.some((x) => x.id === m.ipo.id) && noticeOk('corporate')) toast(`${m.ipo.name} geht an die Börse – Zeichnung bis ${dayLbl(m.ipo.closeDay)}.`, 'gold', { title: 'Neuer Börsengang' });
     loadIpo();
   });
   sub('news events', () => { if (S.view === 'news' && newsTab !== 'macro' && newsTab !== 'paper') renderNews(); });

@@ -11,6 +11,7 @@ import { billDebate, billFacts, declarationSpeaker, declarationTemplate, declara
 import { reviewStoryTemplate, reviewFacts } from './stagereview.js';
 import { interviewTemplate, interviewFacts, topPosition } from './stageinterview.js';
 import { CHARACTERS } from './rivals.js';
+import { noticeAll } from './notifyprefs.js';
 
 const HOUR = 3_600_000;
 export const STAGE_SYSTEM = `Du schreibst Texte für WiBoSim, ein Börsen- und Politikspiel im fiktiven Land Wiborien (Währung Euro).
@@ -171,6 +172,7 @@ Schreib eine knappe, einprägsame Wahlkampfaussage: zwei bis drei Sätze, höchs
     if (st.interviews.length > 30) st.interviews.length = 30;
     g.metaDirty = true;
     g.broadcast({ type: 'rivalInterview', interview: it });
+    noticeAll(g, { kind: 'interview', title: `${it.outlet}: ${it.headline}`, text: `${p.name}${it.title ? `, ${it.title},` : ''} im Interview.`, action: { interview: id }, rel: { id: p.id, symbol: it.symbol } });   // Hinweis je nach Einstellung
     {
       const persona = c.desc ? `Du bist ${p.name}, „${c.title}“. ${c.desc}` : `Du bist ${p.name}, ein computergesteuerter Anleger.`;
       this.ask('stageInterview', `iv|${id}`,

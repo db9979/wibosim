@@ -1,7 +1,7 @@
 // Presse: Meldungstexte zu Firmenmeldungen (nachgereicht) und die Börsenzeitung „Die Schlussglocke“ mit Archiv.
 // Texte vom Sprachmodell tragen ein kleines „KI“-Kürzel; ohne Modell erscheinen die aus Spieldaten gesetzten Vorlagen.
 import { art } from './art.js';
-import { S, changed } from './state.js';
+import { S, changed, loggedIn } from './state.js';
 import { request, on } from './net.js';
 import { toast } from './ui.js';
 import { esc, int, num, pct, dirCls, arrow, when } from './util.js';
@@ -121,7 +121,8 @@ export function initPress({ render = () => {}, isOpen = () => false } = {}) {
   });
   on('paper', (m) => {
     if (!paper || !wantId || wantId === m.id) { if (isOpen()) loadPaper(wantId); else paper = null; }
-    if (!m.update && document.visibilityState === 'visible' && Date.now() - lastToast > 30 * 60_000) {
+    // Angemeldete bekommen den Hinweis je nach Einstellung vom Server (notifyprefs.js), Zuschauer wie bisher hier
+    if (!m.update && !loggedIn() && document.visibilityState === 'visible' && Date.now() - lastToast > 30 * 60_000) {
       lastToast = Date.now();
       toast(`Neue Ausgabe: „${m.headline}“`, 'info', { title: 'Die Schlussglocke', art: 'paper', ms: 6000 });
     }

@@ -1,9 +1,9 @@
 // Team Bühne: Darstellung der erzählenden Texte – Debatte zu Gesetzesvorlagen, Regierungserklärung, Wahlkampfaussagen
 // und Interviews der Rivalen. Texte vom Sprachmodell tragen by: 'ki' und ein kleines „KI“-Kürzel; Vorlagen nicht.
 // Alles wird escaped – auch Modelltexte sind nur Daten.
-import { S, changed, loggedIn } from './state.js';
+import { S, changed } from './state.js';
 import { request, on } from './net.js';
-import { toast, openModal } from './ui.js';
+import { openModal } from './ui.js';
 import { esc, ago, patch } from './util.js';
 import { icon } from './icons.js';
 import { avatar } from './avatar.js';
@@ -104,9 +104,7 @@ function onInterview(m) {
   S.interviews = [it, ...(S.interviews ?? []).filter((x) => x.id !== it.id)].sort((a, b) => b.ts - a.ts).slice(0, 30);
   changed('interviews');
   if (ivModal?.id === it.id) patch(ivModal.el.querySelector('.stage-iv-wrap'), interviewHtml(it));
-  if (!known && !m.update && loggedIn() && S.profile?.notify?.rivalInterviews !== false) {
-    toast(`${esc(it.headline)} <button type="button" class="linkish" data-act="stageInterview" data-id="${esc(it.id)}">Interview lesen</button>`, 'info', { title: it.outlet, html: true, art: 'chat', ms: 9000 });
-  }
+  // Hinweis „Interview erschienen“ kommt je nach Einstellung als eigene Meldung vom Server (notifyprefs.js)
 }
 
 on('rivalInterview', onInterview);

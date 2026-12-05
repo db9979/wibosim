@@ -173,6 +173,7 @@ export class Coach {
     const act = [...this.g.players.values()].filter((p) => !p.rival && !p.banned && ((p.lastSeen ?? 0) >= since || this.g.isOnline(p.id)))
       .sort((a, b) => (b.lastSeen ?? 0) - (a.lastSeen ?? 0)).slice(0, NOTE_BATCH);
     for (const p of act) this.note(p, { fresh: true, priority: 'niedrig', push: false });
+    for (const p of act) this.g.notify(p.id, { kind: 'coach', title: `Coach-Notiz zum Handelstag ${this.g.day}`, text: 'Dein Coach hat den Handelstag für dich zusammengefasst.', action: { view: 'depot' } });   // nur wer es eingeschaltet hat
   }
 
   // ---------------------------------------------------------------- Analyse (Vorlage)

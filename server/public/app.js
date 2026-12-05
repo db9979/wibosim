@@ -11,7 +11,8 @@ import { queueFill } from './js/fills.js';
 import { showDelisted } from './js/delisted.js';
 import { playConfirm } from './js/sound.js';
 import { initDepot, showDepot } from './js/depot.js';
-import { initInfo, showTermine, showNews, showIndex } from './js/info.js';
+import { initInfo, showTermine, showNews, showIndex, showPaper } from './js/info.js';
+import { initNotifyPrefs, chOk } from './js/notifyprefs.js';
 import { initPolitics, showParliament, mergeParliament, mergeGovernment, setPolTab } from './js/politics.js';
 import { initBattles, showBattles, loadBattles, onSpectate } from './js/battles.js';
 import { initClans, showClans, loadClan } from './js/clans.js';
@@ -401,21 +402,22 @@ function wire() {
   on('regulator', (m) => toast(m.text, 'err', { title: 'Börsenaufsicht (WiBaFin)', ms: 10000, badge: 'regulator' }));
   on('achievement', (m) => {
     const a = m.achievement;
+    if (!chOk(m)) { refreshMe(); return; }   // Hinweis abbestellt (Benachrichtigungen)
     const sober = SOBER_ACH.has(a.id);
     celebrate({ artHtml: achMedal(a), kicker: sober ? 'Erfolg – mit Lehrgeld' : 'Erfolg freigeschaltet', title: a.title, text: a.id === 'first_trade' ? 'Dein erster Trade ist ausgeführt – willkommen an der Börse von Wiborien!' : a.desc, tone: sober ? 'calm' : 'gold', burst: sober ? null : 'confetti', action: { label: 'Alle Erfolge', run: () => go('fortschritt', { tab: 'achievements' }) } });
     refreshMe();
   });
   on('levelUp', (m) => {
-    celebrate({ art: 'levelup', kicker: 'Level-Aufstieg', title: `Level ${m.level}`, text: 'Stark! Deine Erfahrung wächst – neue Aufgaben bringen dich weiter.', burst: 'sparks', action: { label: 'Zu den Aufgaben', run: () => go('fortschritt', { tab: 'quests' }) } });
+    if (chOk(m)) celebrate({ art: 'levelup', kicker: 'Level-Aufstieg', title: `Level ${m.level}`, text: 'Stark! Deine Erfahrung wächst – neue Aufgaben bringen dich weiter.', burst: 'sparks', action: { label: 'Zu den Aufgaben', run: () => go('fortschritt', { tab: 'quests' }) } });
     refreshMe();
   });
   on('quest', async (m) => {
-    burstFrom(toast(`${m.quest.text} (+${m.quest.xp} XP)`, 'gold', { title: 'Aufgabe erledigt', art: 'check' }), 'sparks', { n: 26 });
+    if (chOk(m)) burstFrom(toast(`${m.quest.text} (+${m.quest.xp} XP)`, 'gold', { title: 'Aufgabe erledigt', art: 'check' }), 'sparks', { n: 26 });
     try { S.quests = (await request('quests')).quests; changed('quests'); } catch { /* egal */ }
   });
-  on('battleInvite', (m) => { toast(`${m.invite.fromName} fordert dich heraus (${m.invite.modeName}).`, 'gold', { title: 'Battle-Einladung', ms: 9000 }); browserNotify('Battle-Einladung', `${m.invite.fromName} fordert dich heraus`); loadBattles(); });
-  on('battleDeclined', (m) => { toast(`${m.by} hat deine Einladung abgelehnt.`, 'info', { title: 'Battle' }); loadBattles(); });
-  on('battle', (m) => { S.battle = m.battle; toast(`${m.battle.aName} vs. ${m.battle.bName} (${m.battle.modeName}) läuft!`, 'gold', { title: 'Battle gestartet' }); loadBattles(); changed('battles'); });
+  on('battleInvite', (m) => { if (chOk(m)) toast(`${m.invite.fromName} fordert dich heraus (${m.invite.modeName}).`, 'gold', { title: 'Battle-Einladung', ms: 9000 }); if (chOk(m, 'push')) browserNotify('Battle-Einladung', `${m.invite.fromName} fordert dich heraus`); loadBattles(); });
+  on('battleDeclined', (m) => { if (chOk(m)) toast(`${m.by} hat deine Einladung abgelehnt.`, 'info', { title: 'Battle' }); loadBattles(); });
+  on('battle', (m) => { S.battle = m.battle; if (chOk(m)) toast(`${m.battle.aName} vs. ${m.battle.bName} (${m.battle.modeName}) läuft!`, 'gold', { title: 'Battle gestartet' }); loadBattles(); changed('battles'); });
   on('battleEnd', (m) => {
     const b = m.battle;
     S.battle = null;
@@ -424,14 +426,14 @@ function wire() {
     const res = b.status !== 'done' ? `annulliert${b.reason ? `: ${b.reason}` : ''}` : b.winner ? (b.winner === me ? 'Du hast gewonnen!' : `${b.winner} gewinnt.`) : 'Unentschieden.';
     const score = `${b.aName} ${pct(b.aReturn ?? 0)} vs. ${b.bName} ${pct(b.bReturn ?? 0)}`;
     const mine = b.aName === me || b.bName === me;
-    if (b.status !== 'done' || !mine) toast(`${score} – ${res}`, 'info', { title: 'Battle beendet', ms: 9000 });
+    if (!chOk(m)) { /* Hinweis abbestellt */ } else if (b.status !== 'done' || !mine) toast(`${score} – ${res}`, 'info', { title: 'Battle beendet', ms: 9000 });
     else if (b.winner === me) celebrate({ art: 'trophy', kicker: 'Battle gewonnen', title: 'Du hast gewonnen!', text: score, burst: 'confetti', action: { label: 'Neues Battle', run: () => go('battles') } });
     else if (b.winner) celebrate({ art: 'cloud', kicker: 'Battle verloren', title: 'Knapp daneben', text: `${score}. Nächstes Mal klappt es – Revanche?`, tone: 'calm', action: { label: 'Revanche planen', run: () => go('battles') } });
     else celebrate({ art: 'swords', kicker: 'Battle beendet', title: 'Unentschieden', text: score, tone: 'calm' });
     loadBattles(); changed('battles', 'account');
   });
   on('spectate', onSpectate);
-  on('fund', (m) => { toast(m.text, 'info', { title: 'Clan-Fonds' }); if (S.view === 'clans') loadClan(); });
+  on('fund', (m) => { if (chOk(m)) toast(m.text, 'info', { title: 'Clan-Fonds' }); if (S.view === 'clans') loadClan(); });
   on('tournament', () => { if (S.view === 'battles') loadTournaments(); });
   on('season', (m) => { S.market = { ...S.market, season: { n: m.season.n, endsAt: m.season.endsAt } }; renderHeader(); celebrate({ art: 'flag', kicker: 'Neue Saison', title: `Saison ${m.season.n} beginnt`, text: 'Alle Depots starten neu – gleiche Chancen für alle. Viel Erfolg!', burst: 'confetti' }); });
   on('seasonRecap', (m) => { if (S.profile) S.profile.recap = m.recap; announceSeasonEnd(m.recap); });
@@ -466,6 +468,7 @@ document.addEventListener('click', (e) => {
   const act = a.dataset.act;
   if (act === 'view') { closeAllModals(); go(a.dataset.view); }
   else if (act === 'indexView') { closeAllModals(); go('news'); showIndex(a.dataset.id || 'WIBOALL'); }
+  else if (act === 'paperView') { closeAllModals(); a.closest('.toast')?.remove(); go('news'); showPaper(); }
   else if (act === 'sym') { closeAllModals(); selectSymbol(a.dataset.sym, { go: true }); }
   else if (act === 'user') {
     if (!loggedIn()) openAuth();
@@ -493,6 +496,7 @@ async function main() {
   initAccount({ authed: (isNew) => authWithToken(isNew), loggedOut });
   initSplash({ authed: (isNew) => authWithToken(isNew) });
   initUserMenu();
+  initNotifyPrefs();
   initTrade(go);
   initDepot();
   initCoach();

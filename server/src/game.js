@@ -41,6 +41,7 @@ import { Regulator, VIOLATIONS } from './regulator.js';
 import { Battles } from './battles.js';
 import { Progress, levelOf, TIERS } from './progress.js';
 import { Social } from './social.js';
+import { wrapSendTo, prefsOf as notifyPrefsOf, setPrefs as setNotifyPrefs } from './notifyprefs.js';
 import { Messages } from './messages.js';
 import { Invites } from './invites.js';
 import { Clubs } from './clubs.js';
@@ -95,7 +96,7 @@ export class Game {
   constructor({ store, broadcast, sendTo, isOnline, kick, now } = {}) {
     this.store = store;
     this.broadcast = broadcast ?? noop;
-    this.sendTo = sendTo ?? noop;
+    this.sendTo = wrapSendTo(this, sendTo ?? noop);   // Live-Hinweise bringen die erlaubten Wege mit (notifyprefs.js)
     this.isOnline = isOnline ?? (() => false);
     this.kick = kick ?? noop;
     this.clock = new Clock(() => settings.game, now ?? Date.now);
@@ -479,7 +480,7 @@ export class Game {
     return p && !p.banned ? p : null;
   }
 
-  async updateProfile(p, { email, notify: nt, password, oldPassword, novice } = {}) {
+  async updateProfile(p, { email, notify: nt, notifyPrefs, password, oldPassword, novice } = {}) {
     let token = null;
     if (email !== undefined) {
       const e = cleanText(email, 120);
@@ -488,6 +489,7 @@ export class Game {
     }
     if (nt && typeof nt === 'object') for (const k of Object.keys(p.notify)) if (k in nt) p.notify[k] = !!nt[k];
     if (novice !== undefined) p.novice = !!novice;
+    if (notifyPrefs !== undefined) setNotifyPrefs(p, notifyPrefs);
     if (password) {
       if (!(await checkPw(oldPassword, p.pw))) throw new Error('Altes Passwort falsch');
       if (String(password).length < 8) throw new Error('Passwort: mindestens 8 Zeichen');
@@ -523,7 +525,7 @@ export class Game {
   profile(p) {
     const lvl = levelOf(p.xp ?? 0);
     return {
-      id: p.id, name: p.name, email: p.email, notify: p.notify, isAdmin: p.isAdmin, elo: Math.round(p.elo),
+      id: p.id, name: p.name, email: p.email, notify: p.notify, notifyPrefs: notifyPrefsOf(p), isAdmin: p.isAdmin, elo: Math.round(p.elo),
       battleStats: p.battleStats, achievements: p.achievements.map((id) => ({ id, ...ACHIEVEMENTS[id] })),
       allAchievements: Object.entries(ACHIEVEMENTS).map(([id, a]) => ({ id, ...a, unlocked: p.achievements.includes(id) })),
       joined: p.joined, seasonsPlayed: p.seasonsPlayed, bestReturn: p.bestReturn, compliance: p.compliance,

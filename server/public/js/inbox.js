@@ -17,8 +17,8 @@ const FOLDERS = [
   { k: 'unread', label: 'Ungelesen', ic: 'mail' },
   { k: 'msgs', label: 'Nachrichten', ic: 'chat' },
   { k: 'star', label: 'Markiert', ic: 'star' },
-  { k: 'markt', label: 'Markt & Kursalarme', ic: 'bell', kinds: ['alert', 'analysis'] },
-  { k: 'orders', label: 'Orders & Depot', ic: 'exchange', kinds: ['order', 'margin', 'deriv', 'regulator'] },
+  { k: 'markt', label: 'Markt & Kursalarme', ic: 'bell', kinds: ['alert', 'analysis', 'interview', 'paper'] },
+  { k: 'orders', label: 'Orders & Depot', ic: 'exchange', kinds: ['order', 'margin', 'deriv', 'regulator', 'coach'] },
   { k: 'firmen', label: 'Unternehmen', ic: 'handshake', kinds: ['corporate', 'agm', 'ipo'] },
   { k: 'politik', label: 'Politik', ic: 'parliament', kinds: ['politics'] },
   { k: 'social', label: 'Battles & Soziales', ic: 'swords', kinds: ['battle', 'tournament', 'social', 'clan'] },
@@ -180,6 +180,8 @@ function actionButtons(i) {
   if (a.profile) out.push(`<button type="button" class="btn ghost small" data-act="profile" data-name="${esc(a.profile)}">Profil ansehen</button>`);
   if (a.tutorial) out.push('<button type="button" class="btn small" data-act="tutorial">Einführung starten</button>');
   if (a.recap) out.push('<button type="button" class="btn small" data-act="recap">Rückblick</button>');
+  if (a.interview) out.push(`<button type="button" class="btn small" data-act="stageInterview" data-id="${esc(a.interview)}">Interview lesen</button>`);
+  if (a.paper) out.push('<button type="button" class="btn small" data-act="paperView">Zeitung lesen</button>');
   if (a.symbol) {
     out.push(`<button type="button" class="btn small" data-act="sym" data-sym="${esc(a.symbol)}">Zu ${esc(a.symbol)}</button>`);
     if (i.kind === 'alert') out.push(`<button type="button" class="btn ghost small" data-ib="alerts" data-sym="${esc(a.symbol)}">Kursalarme ${esc(a.symbol)}</button>`);
@@ -227,7 +229,8 @@ export function showInbox() {
     el._html = null;
     el.innerHTML = `<div class="card page ib${detail ? ' ib--detail' : ''}">
       <div class="ib-top"><h2>Posteingang</h2>
-        <label class="ib-search">${icon('search', { size: 16 })}<span class="sr">Posteingang durchsuchen</span><input id="ibQ" type="search" placeholder="Suchen …" autocomplete="off" value="${esc(query)}"></label></div>
+        <label class="ib-search">${icon('search', { size: 16 })}<span class="sr">Posteingang durchsuchen</span><input id="ibQ" type="search" placeholder="Suchen …" autocomplete="off" value="${esc(query)}"></label>
+        <button type="button" class="btn ghost small ib-prefs" data-act="notifPrefs" aria-label="Benachrichtigungen einstellen" title="Benachrichtigungen einstellen">${icon('gear', { size: 16 })}<span class="ib-lbl"> Benachrichtigungen</span></button></div>
       <div class="ib-cols"><nav class="ib-folders" aria-label="Ordner"></nav><div class="ib-lcol"></div><div class="ib-pane" aria-live="polite"></div></div></div>`;
   }
   el.querySelector('.ib').classList.toggle('ib--detail', detail);

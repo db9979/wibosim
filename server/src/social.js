@@ -3,6 +3,7 @@
 import { ACHIEVEMENTS } from './achievements.js';
 import { notify as mailNotify } from './mailer.js';
 import { levelOf, TIERS } from './progress.js';
+import { routeFor, anyChannel } from './notifyprefs.js';
 import { cleanText, uid } from './util.js';
 
 const INBOX_MAX = 200;           // ältere, nicht markierte Meldungen fallen zuerst heraus
@@ -19,15 +20,19 @@ export class Social {
   /** @param {string} pid @param {{kind:string, title:string, text?:string, email?:string, action?:any}} n */
   notify(pid, n) {
     const p = pid && this.g.players.get(pid);
-    if (!p || p.banned) return;
+    if (!p || p.banned) return false;
+    if (n.email) mailNotify(p, n.email, n.title, n.text ?? '');
+    const ch = routeFor(this.g, p, n);   // zentrale Prüfung der Benachrichtigungs-Einstellungen (notifyprefs.js)
+    if (!anyChannel(ch)) return false;
     const item = { id: uid(4), ts: Date.now(), kind: n.kind ?? 'info', title: cleanText(n.title, 120), text: cleanText(n.text, 500), action: n.action ?? null, read: false };
+    if (!ch.inbox) { this.g.sendTo(pid, { type: 'notice', item, ch }); return true; }   // nur Hinweis, nicht im Posteingang
     p.inbox ??= [];
     p.inbox.unshift(item);
     this.#trimInbox(p);
     this.g.markDirty(p);
     this.g.todo?.touch(pid);
-    this.g.sendTo(pid, { type: 'inbox', item, unread: this.unread(p) });
-    if (n.email) mailNotify(p, n.email, n.title, n.text ?? '');
+    this.g.sendTo(pid, { type: 'inbox', item, unread: this.unread(p), ch });
+    return true;
   }
 
   /** Höchstens INBOX_MAX Meldungen: zuerst die ältesten ohne Stern streichen */

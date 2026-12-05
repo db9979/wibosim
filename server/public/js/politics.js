@@ -13,6 +13,7 @@ import { dayLbl, dayAxis, dayHover } from './days.js';
 import { partyMark } from './partymark.js';
 import { sectorIcon, sectorHue } from './sectoricons.js';
 import { debateHtml, declarationHtml, pledgesHtml } from './stage.js';
+import { noticeOk } from './notifyprefs.js';
 
 const MACRO = { gdp: 'BIP-Wachstum', inflation: 'Inflation', unemployment: 'Arbeitslosigkeit', rate: 'Zins' };
 const AXIS = { staat: 'Staat & Soziales', markt: 'Markt & Wirtschaft', oeko: 'Ökologie', sozial: 'Soziales', wirtschaft: 'Wirtschaft' };
@@ -66,7 +67,7 @@ export function mergeGovernment(gv, personal = false) {
   }
   // Neues Misstrauensvotum: kurz und zeitkritisch → alle angemeldeten Spieler direkt darauf hinweisen
   const nc = gv?.noConfidence;
-  if (nc && prev && prev.noConfidence?.id !== nc.id && loggedIn()) {
+  if (nc && prev && prev.noConfidence?.id !== nc.id && loggedIn() && noticeOk('politics')) {
     toast(`${esc((nc.alt ?? []).join('/'))} wollen die Regierung ablösen – Abstimmung noch ${countdown(nc.endsAt - now())}. <button type="button" class="linkish" data-act="polTab" data-tab="parteien">Jetzt abstimmen</button>`, 'gold', { title: 'Misstrauensvotum', html: true, ms: 12000 });
   }
   S.government = gv;

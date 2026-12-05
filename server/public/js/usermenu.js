@@ -34,6 +34,7 @@ export function toggleUserMenu(anchor) {
   menu.innerHTML = `
     <div class="um-head"><b>${esc(p?.name ?? '')}</b>${p ? `<small class="muted">Level ${esc(String(p.level ?? ''))} · Liga ${esc(p.tier ?? '–')}</small>` : ''}</div>
     <button type="button" role="menuitem" data-um="settings">${icon('gear', { size: 16 })}Profil &amp; Einstellungen</button>
+    <button type="button" role="menuitem" data-act="notifPrefs">${icon('bell', { size: 16 })}Benachrichtigungen</button>
     <button type="button" role="menuitem" data-um="review">${icon('season', { size: 16 })}Saisonrückblick</button>
     ${p?.isAdmin ? `<a role="menuitem" href="/admin">${icon('shield', { size: 16 })}Admin-Bereich</a>` : ''}
     <button type="button" role="menuitem" data-um="logout" class="um-logout">${icon('logout', { size: 16 })}Abmelden</button>`;
@@ -42,6 +43,7 @@ export function toggleUserMenu(anchor) {
   btn.setAttribute('aria-expanded', 'true');
   menu.querySelector('[role="menuitem"]')?.focus();
   menu.addEventListener('click', (e) => {
+    if (e.target.closest('[data-act="notifPrefs"]')) { closeUserMenu(); return; }   // öffnet notifyprefs.js
     const b = e.target.closest('[data-um]');
     if (!b) return;
     const what = b.dataset.um;
