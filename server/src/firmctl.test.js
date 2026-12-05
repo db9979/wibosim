@@ -435,3 +435,29 @@ test('Finanzierung vor dem Börsengang: Ausschüttung nach Steuer, Nachschuss zu
   assert.throws(() => g.firm.topUp(p, { amount: 2000 }), /Kapitalerhöhung/);
   pf.status = 'startup';
 });
+
+test('Fehlerkorrektur: Spielleitung nimmt Absicherung und Projekt zurück, Kosten zurück in die Kasse', async () => {
+  const g = new Game({ store: new Store(dir()) });
+  const { p, pf } = await startup(g);
+  day(g, 1);
+  const b0 = pf.ctlBook ?? 0;
+  g.firm.hedge(p, { inst: 'strom', side: 'long', frac: 1, quarters: 2 });
+  g.firm.project(p, { op: 'start', size: 'mittel', budget: 'normal' });
+  assert.ok(pf.ctlBook < b0, 'Gebühr und Stufenkosten gebucht');
+  const undo = C.adminRow(pf).undo;
+  assert.equal(undo.length, 2);
+  assert.ok(undo.every((u) => u.amount > 0));
+  // über die Admin-Aktion (Audit-Log)
+  const r1 = g.adminAction({ name: 'admin' }, 'firmUndo', { value: { id: pf.id, kind: 'hedge', item: pf.hedges[0].id } });
+  assert.ok(r1 !== undefined);
+  assert.equal(pf.hedges.length, 0);
+  g.firm.adminUndo(pf.id, 'project', pf.projects[0].id);
+  assert.equal(pf.projects.length, 0);
+  assert.equal((pf.projDone ?? []).length, 0, 'keine Abschreibung, kein abgeschlossenes Projekt');
+  assert.ok(Math.abs(pf.ctlBook - b0) < 0.01, `Buchungen wieder ausgeglichen (${pf.ctlBook} gegen ${b0})`);
+  assert.ok(pf.decisions?.some?.((d) => /Spielleitung/.test(d.text)) ?? true);
+  assert.throws(() => g.firm.adminUndo(pf.id, 'hedge', 'gibtsnicht'), /nicht mehr offen/);
+  // der Gründer kann neu abschließen
+  g.firm.hedge(p, { inst: 'strom', side: 'long', frac: 1.5, quarters: 2 });
+  assert.equal(pf.hedges[0].inst, 'strom');
+});

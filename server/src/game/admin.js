@@ -181,6 +181,13 @@ export function adminAction(g, actor, action, { id, value } = {}) {
       g.firm.adminCrisis(v.id, v.kind || null);
       detail = { firm: String(v.id), name: pf?.name ?? null, kind: pf?.crisis?.kind ?? null }; break;
     }
+    case 'firmUndo': {
+      // Fehlerkorrektur: Absicherung oder Projekt einer Spielerfirma zurücknehmen, Kosten erstatten (firmops.js)
+      const v = typeof value === 'object' && value ? value : {};
+      const pf = g.firm.get(v.id);
+      const r = g.firm.adminUndo(v.id, v.kind, v.item);
+      detail = { firm: String(v.id), name: pf?.name ?? null, kind: r.kind, item: String(v.item ?? ''), label: r.label, refund: r.refund }; break;
+    }
     case 'firmTender': {
       // Staatsauftrag sofort ausschreiben (firmmarket.js); sector leer = Branche einer Spielerfirma
       const v = typeof value === 'object' && value ? value : {};

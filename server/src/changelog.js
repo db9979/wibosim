@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.82.2', date: '2026-12-05', title: 'Fehlerkorrektur für Spielerfirmen', items: [
+    { type: 'neu', text: 'Spielleitung: Unter Spielsteuerung → Spielerfirmen nimmt die Kachel „Fehlerkorrektur“ nach einem gemeldeten Spielfehler eine offene Absicherung oder ein laufendes Projekt zurück. Die Kosten gehen in die Firmenkasse zurück (beim Joint Venture auch beim Partner), es gibt keine Abschreibung. Der Gründer wird benachrichtigt und kann die Aktion neu ausführen. Alles steht im Verlauf und im Audit-Log.' },
+  ] },
   { version: '0.82.1', date: '2026-12-05', title: 'Meine Firma: Auswahl bleibt, Projekte ehrlich bewertet', items: [
     { type: 'fix', text: 'Absicherung: Wer Strom, Öl oder Dollar wählte, bekam Erdgas. Während der Rückfrage zeichnete die Seite neu und setzte die Auswahl zurück. Jetzt gilt, was beim Klick ausgewählt war – auch bei Standort, Anleihe, Ausschreibung, Investorentag und Gründung.' },
     { type: 'fix', text: 'Projekte: Der angezeigte Wert lässt das zusätzliche Wachstum nach einer Markteinführung nicht mehr weg und war deshalb zu niedrig, meist sogar negativ.' },

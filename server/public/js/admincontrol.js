@@ -391,6 +391,13 @@ function firmsHtml() {
       <div class="adm-tile"><h4>Staatsauftrag ausschreiben</h4>
         <p class="small">${int(f.tenders?.open?.length ?? 0)} offen, ${int(f.tenders?.done?.length ?? 0)} vergeben.${f.tenders?.open?.length ? ` ${f.tenders.open.map((t) => `${esc(t.title)} (bis Tag ${int(t.due)})`).join(', ')}` : ''}</p>
         <div class="adm-go"><button type="button" class="btn ghost" data-a="firmTender"${f.ctlOn && active.length ? '' : ' disabled'}>Jetzt ausschreiben</button> ${goSet('corp', 'Einstellungen')}</div></div>
+      <div class="adm-tile"><h4>Fehlerkorrektur</h4>
+        ${(() => {
+          const items = active.flatMap((x) => (x.ctl?.undo ?? []).map((u) => ({ ...u, firm: x })));
+          return `<div class="adm-f"><label for="fuPick">Firmenaktion</label><select id="fuPick">${items.length ? items.map((u) => `<option value="${esc(`${u.firm.id}|${u.kind}|${u.id}`)}" data-label="${esc(`${u.label} – ${u.firm.name}`)}">${esc(u.firm.symbol)} · ${esc(u.label)} · erstattet ${u.amount >= 1e5 ? `${esc(num(u.amount / 1e6, 1))} Mio. €` : esc(eur(u.amount, 0))}</option>`).join('') : '<option value="">nichts Offenes</option>'}</select></div>
+        <p class="muted small">Nur nach einem gemeldeten Spielfehler: nimmt eine offene Absicherung oder ein laufendes Projekt zurück und erstattet die Kosten der Firmenkasse. Der Gründer wird benachrichtigt und kann die Aktion neu ausführen. Steht im Verlauf und im Audit-Log.</p>
+        <div class="adm-go"><button type="button" class="btn ghost adm-danger" data-a="firmUndo"${items.length ? '' : ' disabled'}>Zurücknehmen …</button></div>`;
+        })()}</div>
       <div class="adm-tile"><h4>Ruhmeshalle</h4>
         ${f.fame?.length ? `<ul class="small">${f.fame.map((e) => `<li>Saison ${int(e.season)}: ${esc(e.top[0]?.founder ?? '–')} (${esc(e.top[0]?.name ?? '')})</li>`).join('')}</ul>` : '<p class="muted small">Noch keine abgeschlossene Saison mit notierten Spielerfirmen.</p>'}</div>
     </div></section>`;
@@ -407,6 +414,13 @@ export async function firmCtlAction(act) {
     if (!id) return;
     await action('firmCrisis', { value: { id, kind: $('#fkKind')?.value || null } }, 'Krise ausgelöst – der Vorstand ist benachrichtigt.');
   } else if (act === 'firmTender') await action('firmTender', { value: {} }, 'Ausschreibung gestartet.');
+  else if (act === 'firmUndo') {
+    const o = $('#fuPick')?.selectedOptions?.[0];
+    if (!o?.value) return;
+    const [id, kind, item] = o.value.split('|');
+    if (!(await ask({ title: 'Firmenaktion zurücknehmen?', text: `${o.dataset.label}. Die Kosten gehen in die Firmenkasse zurück; das lässt sich nicht rückgängig machen.`, ok: 'Zurücknehmen', danger: true }))) return;
+    await action('firmUndo', { value: { id, kind, item } }, 'Zurückgenommen – der Gründer ist benachrichtigt.');
+  }
   loadFirmsAdmin();
 }
 export async function firmClose(a) {

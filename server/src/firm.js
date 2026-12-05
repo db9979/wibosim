@@ -1121,6 +1121,14 @@ export class Firms {
     this.#note(`Spielleitung: Krise bei ${pf.name} ausgelöst`, pf.id);
     return { ok: !!c };
   }
+  /** Spielleitung: fehlerhafte Absicherung oder Projekt zurücknehmen, Kosten erstatten (Fehlerkorrektur) */
+  adminUndo(id, kind, item) {
+    const pf = this.get(id);
+    if (!pf || pf.status === 'closed') throw new Error('Unbekannte oder beendete Firma');
+    const r = C.adminUndo(this, pf, String(kind ?? ''), item);
+    this.#note(`Spielleitung: ${r.label} bei ${pf.name} zurückgenommen (Fehlerkorrektur)`, pf.id);
+    return r;
+  }
   adminTender(sector = null) {
     const t = X.openTender(this, sector);
     this.#note(`Spielleitung: Ausschreibung „${t.title}“ gestartet`);

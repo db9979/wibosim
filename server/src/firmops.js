@@ -618,7 +618,57 @@ export function publicView(F, pf) {
 /** Spielleitung: Kennzahlen je Firma */
 export function adminRow(pf) {
   ensure(pf);
-  return { projects: pf.projects.length, launches: pf.launches ?? 0, crisis: pf.crisis ? R.CRISES[pf.crisis.kind].title : null, mood: pf.staff.mood, sites: pf.sites.length, hedges: pf.hedges.length, brand: pf.brand.value, ctlBook: pf.ctlBook ?? 0 };
+  return { projects: pf.projects.length, launches: pf.launches ?? 0, crisis: pf.crisis ? R.CRISES[pf.crisis.kind].title : null, mood: pf.staff.mood, sites: pf.sites.length, hedges: pf.hedges.length, brand: pf.brand.value, ctlBook: pf.ctlBook ?? 0,
+    // für die Fehlerkorrektur der Spielleitung: offene Absicherungen und laufende Projekte mit dem, was erstattet würde
+    undo: [
+      ...pf.hedges.map((h) => ({ kind: 'hedge', id: h.id, label: `Absicherung ${R.HEDGE[h.inst]?.label ?? h.inst} ${h.side === 'long' ? 'gegen Anstieg' : 'gegen Rückgang'} (Tag ${h.day})`, amount: h.fee ?? 0 })),
+      ...pf.projects.map((x) => ({ kind: 'project', id: x.id, label: `Projekt ${x.name} (${R.STAGES[x.kind]?.[x.stage]?.label ?? '–'}${x.jv ? ', Joint Venture' : ''})`, amount: x.spent ?? 0 })),
+    ],
+  };
+}
+
+/**
+ * Spielleitung: eine fehlerhafte Aktion zurücknehmen (Fehlerkorrektur). Die Kosten gehen in die Firmenkasse zurück,
+ * der Eintrag verschwindet ohne Abschreibung – der Gründer kann die Aktion danach neu ausführen.
+ * kind: 'hedge' (Gebühr zurück) oder 'project' (alle bisherigen Stufenkosten zurück; beim Joint Venture auch beim Partner)
+ */
+export function adminUndo(F, pf, kind, id) {
+  ensure(pf);
+  const s = F.stockOf(pf);
+  if (!s?.fund) throw new Error('Firma nicht gefunden');
+  const refund = (q, qs, amount) => { if (amount > 0) mut(F, q, qs, () => book(F, q, qs, amount)); };
+  if (kind === 'hedge') {
+    const h = pf.hedges.find((x) => x.id === String(id));
+    if (!h) throw new Error('Diese Absicherung ist nicht mehr offen');
+    pf.hedges = pf.hedges.filter((x) => x !== h);
+    refund(pf, s, h.fee ?? 0);
+    const what = `Absicherung ${R.HEDGE[h.inst]?.label ?? h.inst} (${mio(h.notional)})`;
+    decide(F, pf, 'hedge', `Spielleitung: ${what} zurückgenommen (Fehlerkorrektur), Gebühr ${mio(h.fee ?? 0)} erstattet`);
+    F.tell(pf, 'Absicherung zurückgenommen', `Die Spielleitung hat deine ${what} wegen eines Fehlers zurückgenommen und die Gebühr der Firmenkasse erstattet. Du kannst sie jetzt neu abschließen.`);
+    F.touch();
+    return { kind, label: what, refund: Math.round(h.fee ?? 0) };
+  }
+  if (kind === 'project') {
+    const x = pf.projects.find((y) => y.id === String(id));
+    if (!x) throw new Error('Dieses Projekt läuft nicht mehr');
+    pf.projects = pf.projects.filter((y) => y !== x);
+    refund(pf, s, x.spent ?? 0);
+    if (x.jv) {
+      const q = F.get(x.jv.partner);
+      const y = q?.projects?.find((z) => z.id === x.id);
+      if (y) {
+        q.projects = q.projects.filter((z) => z !== y);
+        refund(q, F.stockOf(q), y.spent ?? 0);
+        decide(F, q, 'project', `Spielleitung: Joint-Venture-Projekt ${y.name} zurückgenommen (Fehlerkorrektur), ${mio(y.spent ?? 0)} erstattet`);
+        F.tell(q, 'Projekt zurückgenommen', `Die Spielleitung hat das Joint-Venture-Projekt ${y.name} wegen eines Fehlers zurückgenommen; die bisherigen Kosten sind erstattet.`);
+      }
+    }
+    decide(F, pf, 'project', `Spielleitung: Projekt ${x.name} zurückgenommen (Fehlerkorrektur), ${mio(x.spent ?? 0)} erstattet`);
+    F.tell(pf, 'Projekt zurückgenommen', `Die Spielleitung hat dein Projekt ${x.name} wegen eines Fehlers zurückgenommen und die bisherigen Kosten (${mio(x.spent ?? 0)}) der Firmenkasse erstattet. Du kannst es jetzt neu starten.`);
+    F.touch();
+    return { kind, label: `Projekt ${x.name}`, refund: Math.round(x.spent ?? 0) };
+  }
+  throw new Error('Unbekannte Art');
 }
 /** Sprachmodell-Zwecke anmelden (game.js) */
 export function registerLlm(g) {
