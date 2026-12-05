@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.61.1', date: '2026-12-05', title: 'Wochenturnier mit lesbarem Namen', items: [
+    { type: 'fix', text: 'Wochenturniere heißen jetzt z. B. „Wochenturnier KW 49 · 30.11.–6.12.2026“ statt „Wochenturnier 2026-11-30“ – das Datum wirkte wie ein vergangener Termin. Bestehende Turniere werden umbenannt.' },
+  ] },
   { version: '0.61.0', date: '2026-12-05', title: 'Weniger Datenverkehr: Delta-Takt und komprimierte Seiten', items: [
     { type: 'besser', text: 'Kurse kommen je Takt nur noch als Änderungen statt als ganze Kursliste – rund 80 % weniger Datenverkehr je Spieler.' },
     { type: 'besser', text: 'Orderbuch, Rangliste und Depot werden nur noch geschickt, wenn sich etwas geändert hat.' },

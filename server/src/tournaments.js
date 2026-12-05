@@ -23,12 +23,28 @@ export function roundName(r, total) {
   return left === 1 ? 'Finale' : left === 2 ? 'Halbfinale' : left === 3 ? 'Viertelfinale' : left === 4 ? 'Achtelfinale' : `Runde ${r + 1}`;
 }
 
+/** Anzeigename des Wochenturniers aus dem Wochenschlüssel: „KW 49 · 30.11.–6.12.2026“ (Turbo: „Woche 4“) */
+export function weeklyName(wk) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(wk ?? ''));
+  if (!m) { const t = /^W(\d+)$/.exec(String(wk ?? '')); return `Wochenturnier${t ? ` Woche ${Number(t[1]) + 1}` : ''}`; }
+  const mon = Date.UTC(+m[1], +m[2] - 1, +m[3]), sun = new Date(mon + 6 * 86_400_000);
+  const thu = new Date(mon + 3 * 86_400_000), jan1 = Date.UTC(thu.getUTCFullYear(), 0, 1);
+  const kw = 1 + Math.floor((thu - jan1) / (7 * 86_400_000));
+  const d = (x) => `${x.getUTCDate()}.${x.getUTCMonth() + 1}.`;
+  return `Wochenturnier KW ${kw} · ${d(new Date(mon))}–${d(sun)}${sun.getUTCFullYear()}`;
+}
+
 export class Tournaments {
   constructor(g, saved) {
     this.g = g;
     this.list = saved?.list ?? [];
     this.hall = saved?.hall ?? [];
     this.lastWeekly = saved?.lastWeekly ?? null;
+    // ältere Wochenturniere hießen „Wochenturnier 2026-11-30“ (Montag als ISO-Datum) – lesbar umbenennen
+    for (const t of [...this.list, ...this.hall]) {
+      const m = /^Wochenturnier (\d{4}-\d{2}-\d{2}|W\d+)$/.exec(t?.name ?? '');
+      if (m) t.name = weeklyName(m[1]);
+    }
     g.bat.onEnd((bt) => this.#onBattleEnd(bt));
   }
   snapshot() { return { list: this.list.slice(0, 60), hall: this.hall.slice(0, 30), lastWeekly: this.lastWeekly }; }
@@ -274,7 +290,7 @@ export class Tournaments {
         const durs = g.bat.durations();
         const durationMin = durs.reduce((best, d) => (Math.abs(d - cfg.tournamentWeeklyRoundMin) < Math.abs(best - cfg.tournamentWeeklyRoundMin) ? d : best), durs[0]);
         try {
-          this.create(null, { name: `Wochenturnier ${wk}`, size, mode: cfg.tournamentWeeklyMode, durationMin, signupMin: cfg.tournamentSignupHours * 60 }, true);
+          this.create(null, { name: weeklyName(wk), size, mode: cfg.tournamentWeeklyMode, durationMin, signupMin: cfg.tournamentSignupHours * 60 }, true);
         } catch (e) { console.warn('[turnier]', e.message); }
       }
     }
