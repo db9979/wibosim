@@ -128,8 +128,8 @@ export function lawsBudgetHtml(b, pending = []) {
 export function yearsHtml(b) {
   const ys = b?.breakdown?.years ?? [];
   if (!ys.length) return `<p class="muted small pad">Der erste Haushaltsabschluss erscheint am Ende des laufenden Haushaltsjahres (${int(b?.breakdown?.daysPerYear ?? 0)} Handelstage) – mit Meldung und Abschnitt in der Börsenzeitung.</p>`;
-  return `<table class="hh-years"><thead><tr><th>Jahr</th><th class="num">Einnahmen</th><th class="num">Ausgaben</th><th class="num">Saldo</th><th class="num">Zinsen</th><th class="num">Schulden</th><th class="num">Spielersteuer</th></tr></thead><tbody>
+  return `<div class="scroll-x" tabindex="0" role="region" aria-label="Jahresabschlüsse, seitlich scrollbar"><table class="hh-years"><thead><tr><th>Jahr</th><th class="num">Einnahmen</th><th class="num">Ausgaben</th><th class="num">Saldo</th><th class="num">Zinsen</th><th class="num">Schulden</th><th class="num">Spielersteuer</th></tr></thead><tbody>
     ${ys.map((y) => `<tr><td>${int(y.y)}</td><td class="num">${esc(mrd(toMrd(y.totalRev, y.gdp)))}</td><td class="num">${esc(mrd(toMrd(y.totalExp, y.gdp)))}</td>
       <td class="num ${y.deficit > 0 ? 'down' : 'up'}">${y.deficit > 0 ? '−' : '+'}${num(Math.abs(y.deficit), 1)} %</td><td class="num">${esc(mrd(toMrd(y.interest ?? 0, y.gdp)))}</td>
-      <td class="num">${num(y.debt, 1)} %</td><td class="num">${eur(y.ptax ?? 0, 0)}</td></tr>`).join('')}</tbody></table>`;
+      <td class="num">${num(y.debt, 1)} %</td><td class="num">${eur(y.ptax ?? 0, 0)}</td></tr>`).join('')}</tbody></table></div>`;
 }

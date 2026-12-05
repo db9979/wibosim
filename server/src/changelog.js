@@ -2,6 +2,10 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.73.0', date: '2026-12-05', title: 'Admin: Wirtschaft & Politik aufgeräumt', items: [
+    { type: 'besser', text: 'Admin → Spielsteuerung → Wirtschaft & Politik: jede Aktion steht jetzt in einer eigenen Kachel mit Titel, Feldern untereinander und dem Knopf unten rechts – gruppiert nach Saison, Unternehmen sowie Rohstoffe & Krypto. „Von der Börse nehmen“ ist deutlich abgesetzt.' },
+    { type: 'fix', text: 'Haushalt: Die Tabelle der Jahresabschlüsse lässt sich auf dem iPhone seitlich scrollen, statt die Spalten zu quetschen.' },
+  ] },
   { version: '0.72.0', date: '2026-12-05', title: '375 neue Firmenlogos', items: [
     { type: 'neu', text: 'Der Logo-Pool hat jetzt 32 statt 7 Bildmarken je Branche (insgesamt 480) – mehr Vielfalt für neue Börsenwerte und später für eigene Firmen. Alle Marken sind für WiBoSim neu gezeichnet und auch klein gut lesbar.' },
   ] },

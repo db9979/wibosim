@@ -128,52 +128,65 @@ function econHtml() {
   const short = (id) => gv?.parties?.find((p) => p.id === id)?.short ?? id;
   const offers = A.ov.corporate?.offers ?? [];
   const trials = A.ov.corporate?.trials ?? [];
-  return `<div class="grid2">
+  return `<div class="adm-econ">
     <div class="card"><h2 class="card-h">Wirtschaft &amp; Politik</h2><div class="body">
-      <h3 class="h4">Szenario</h3>
-      <p class="small">Aktuell: <b>${esc(A.ov.scenario?.title ?? '–')}</b>${A.ov.scenario?.desc ? ` <span class="muted">– ${esc(A.ov.scenario.desc)}</span>` : ''}</p>
-      <div class="admin-actions"><label for="scSel">Szenario</label><select id="scSel">${scs.map(([k, v]) => `<option value="${esc(k)}" ${k === A.ov.scenario?.id ? 'selected' : ''}>${esc(v.title)}</option>`).join('')}</select>
-        <button type="button" class="btn ghost" data-a="scenario">Sofort anwenden …</button></div>
-      <p class="muted small" id="scDesc">${esc(A.ov.scenarios?.[A.ov.scenario?.id]?.desc ?? scs[0]?.[1]?.desc ?? '')}</p>
-      <h3 class="h4">Unternehmensereignisse</h3>
-      <div class="admin-actions"><label for="toTarget">Übernahme: Ziel</label><select id="toTarget">${opts(stocks)}</select>
-        <label for="toBidder">Bieter</label><select id="toBidder"><option value="">automatisch</option>${opts(stocks)}</select>
-        <button type="button" class="btn ghost" data-a="takeover">Angebot auslösen</button></div>
-      <div class="admin-actions"><label for="mgTarget">Fusion (Aktientausch): Ziel</label><select id="mgTarget"><option value="">automatisch</option>${opts(stocks)}</select>
-        <label for="mgBuyer">Käufer</label><select id="mgBuyer"><option value="">automatisch</option>${opts(stocks)}</select>
-        <button type="button" class="btn ghost" data-a="merger">Fusion ankündigen</button></div>
-      <div class="admin-actions"><label for="spSym">Abspaltung: Konzern</label><select id="spSym"><option value="">automatisch</option>${opts(stocks)}</select>
-        <label for="spName">Name der Tochter</label><input id="spName" maxlength="40" placeholder="automatisch">
-        <label for="spRatio">Verhältnis</label><select id="spRatio"><option value="">automatisch</option>${[1, 2, 3, 4, 5, 8, 10, 20].map((n) => `<option value="${n}">${n} : 1</option>`).join('')}</select>
-        <button type="button" class="btn ghost" data-a="spinoff">Abspaltung ankündigen</button></div>
-      ${A.ov.corpActions ? corpActionsAdmin(A.ov.corpActions) : ''}
-      <div class="admin-actions"><label for="corpSym">Aktie</label><select id="corpSym">${opts(stocks)}</select>
-        <button type="button" class="btn ghost" data-a="capitalIncrease">Kapitalerhöhung</button>
-        <button type="button" class="btn ghost" data-a="buyback">Aktienrückkauf</button>
-        <button type="button" class="btn ghost" data-a="trial">Studie ankündigen</button>
-        <button type="button" class="btn ghost" data-a="agm">Hauptversammlung einberufen</button>
-        <button type="button" class="btn sell" data-a="delist">Von der Börse nehmen …</button></div>
-      <div class="admin-actions"><label for="splitRatio">Aktiensplit</label><select id="splitRatio"><option value="auto">automatisch (nach Kurs)</option>${['2:1', '3:1', '4:1', '5:1', '10:1', '1:5', '1:10', '1:20'].map((r) => `<option value="${r}">${r}${r.startsWith('1:') ? ' (Zusammenlegung)' : ''}</option>`).join('')}</select>
-        <label for="splitMode">Zeitpunkt</label><select id="splitMode"><option value="now">sofort (sonst zum nächsten Handelsbeginn)</option><option value="announce">ankündigen (Vorlauf laut Einstellungen)</option></select>
-        <button type="button" class="btn ghost" data-a="split">Split jetzt …</button></div>
-      ${A.ov.splits?.pending?.length ? `<p class="muted small">Angekündigte Splits: ${A.ov.splits.pending.map((x) => `${esc(x.symbol)} ${int(x.num)}:${int(x.den)} (${dl(x.day)})`).join(' · ')}</p>` : ''}
-      ${A.ov.delisted?.length ? `<p class="muted small">Zuletzt eingestellt: ${A.ov.delisted.slice(0, 5).map((d) => `${esc(d.symbol)} (${dl(d.day)}, ${esc({ insolvency: 'Insolvenz', takeover: 'Squeeze-out', squeeze: 'Squeeze-out (Spieler)', admin: 'Spielleitung', merger: 'Fusion' }[d.reason] ?? d.reason)}, ${eur(d.price)})`).join(' · ')}</p>` : ''}
-      <h3 class="h4">Rohstoffe</h3>
-      <div class="field"><label for="oilSize">Ölschock: <b id="oilSizeV">+0,15</b> <small>(log. Größe, + = knapper/teurer, − = mehr Förderung)</small></label><input id="oilSize" type="range" min="-0.5" max="0.5" step="0.05" value="0.15"></div>
-      <button type="button" class="btn ghost" data-a="oilShock">Ölschock auslösen</button>
-      <button type="button" class="btn ghost" data-a="gasEvent">Gasmarkt-Ereignis (Erdgas) auslösen</button>
-      <button type="button" class="btn ghost" data-a="cryptoEvent">Krypto-Ereignis (WiboCoin) auslösen</button>
-      <h3 class="h4">Börsengang</h3>
-      <div class="admin-actions"><label for="ipoSector">Branche</label><select id="ipoSector"><option value="">automatisch</option>${Object.entries(A.ov.sectors ?? {}).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join('')}</select>
-        <label for="ipoName">Name</label><input id="ipoName" maxlength="40" placeholder="automatisch">
-        <button type="button" class="btn ghost" data-a="ipo">Börsengang ankündigen</button></div>
-      ${A.ov.stories ? `<h3 class="h4">Firmengeschichte</h3>
-      <div class="admin-actions"><label for="styPick">Firma</label><select id="styPick">${A.ov.stories.list.map((x) => `<option value="${esc(x.symbol)}">${esc(x.symbol)} – ${esc(x.name)} (${x.by === 'ki' ? 'KI' : 'Vorlage'}${x.pending ? ', wird geschrieben' : ''})</option>`).join('')}</select>
-        <button type="button" class="btn ghost" data-a="storyRewrite">Geschichte neu schreiben …</button></div>
-      <p class="muted small">${int(A.ov.stories.ki)} KI-Fassungen, ${int(A.ov.stories.vorlage)} Vorlagen. Neu schreiben ersetzt die Geschichte sofort durch eine neue Vorlage; mit Sprachmodell folgt eine neue KI-Fassung.</p>` : ''}
-      <h3 class="h4">Wahl</h3>
-      <p class="small">Die Parlamentswahl findet regulär zur Saisonmitte statt${gv?.election && !gv.election.done ? ` (${when(gv.election.at)})` : ''}.</p>
-      <button type="button" class="btn sell" data-a="election">Wahl jetzt abhalten …</button>
+      <section class="adm-sec"><h3 class="adm-sec-h">Saison</h3><div class="adm-tiles">
+        <div class="adm-tile wide"><h4>Szenario</h4>
+          <p class="small">Aktuell: <b>${esc(A.ov.scenario?.title ?? '–')}</b></p>
+          <div class="adm-f"><label for="scSel">Neues Szenario</label><select id="scSel">${scs.map(([k, v]) => `<option value="${esc(k)}" ${k === A.ov.scenario?.id ? 'selected' : ''}>${esc(v.title)}</option>`).join('')}</select></div>
+          <p class="muted small" id="scDesc">${esc(A.ov.scenarios?.[A.ov.scenario?.id]?.desc ?? scs[0]?.[1]?.desc ?? '')}</p>
+          <div class="adm-go"><button type="button" class="btn ghost" data-a="scenario">Sofort anwenden …</button></div></div>
+        <div class="adm-tile"><h4>Parlamentswahl</h4>
+          <p class="muted small">Regulär zur Saisonmitte${gv?.election && !gv.election.done ? ` (${when(gv.election.at)})` : ''}.</p>
+          <div class="adm-go"><button type="button" class="btn sell" data-a="election">Wahl jetzt abhalten …</button></div></div>
+      </div></section>
+      <section class="adm-sec"><h3 class="adm-sec-h">Unternehmen</h3>
+        <div class="adm-status">${A.ov.corpActions ? corpActionsAdmin(A.ov.corpActions) : ''}
+          ${A.ov.splits?.pending?.length ? `<p class="muted small">Angekündigte Splits: ${A.ov.splits.pending.map((x) => `${esc(x.symbol)} ${int(x.num)}:${int(x.den)} (${dl(x.day)})`).join(' · ')}</p>` : ''}
+          ${A.ov.delisted?.length ? `<p class="muted small">Zuletzt eingestellt: ${A.ov.delisted.slice(0, 5).map((d) => `${esc(d.symbol)} (${dl(d.day)}, ${esc({ insolvency: 'Insolvenz', takeover: 'Squeeze-out', squeeze: 'Squeeze-out (Spieler)', admin: 'Spielleitung', merger: 'Fusion' }[d.reason] ?? d.reason)}, ${eur(d.price)})`).join(' · ')}</p>` : ''}</div>
+        <div class="adm-tiles">
+        <div class="adm-tile"><h4>Maßnahme für eine Aktie</h4>
+          <div class="adm-f"><label for="corpSym">Aktie</label><select id="corpSym">${opts(stocks)}</select></div>
+          <div class="adm-go start"><button type="button" class="btn ghost" data-a="capitalIncrease">Kapitalerhöhung</button>
+            <button type="button" class="btn ghost" data-a="buyback">Aktienrückkauf</button>
+            <button type="button" class="btn ghost" data-a="trial">Studie ankündigen</button>
+            <button type="button" class="btn ghost" data-a="agm">Hauptversammlung einberufen</button></div>
+          <div class="adm-danger"><button type="button" class="btn sell" data-a="delist">Von der Börse nehmen …</button></div></div>
+        <div class="adm-tile"><h4>Aktiensplit</h4><p class="muted small">Gilt für die Aktie aus „Maßnahme für eine Aktie“.</p>
+          <div class="adm-f"><label for="splitRatio">Verhältnis</label><select id="splitRatio"><option value="auto">automatisch (nach Kurs)</option>${['2:1', '3:1', '4:1', '5:1', '10:1', '1:5', '1:10', '1:20'].map((r) => `<option value="${r}">${r}${r.startsWith('1:') ? ' (Zusammenlegung)' : ''}</option>`).join('')}</select></div>
+          <div class="adm-f"><label for="splitMode">Zeitpunkt</label><select id="splitMode"><option value="now">sofort (sonst zum nächsten Handelsbeginn)</option><option value="announce">ankündigen (Vorlauf laut Einstellungen)</option></select></div>
+          <div class="adm-go"><button type="button" class="btn ghost" data-a="split">Split jetzt …</button></div></div>
+        <div class="adm-tile"><h4>Übernahmeangebot</h4>
+          <div class="adm-f"><label for="toTarget">Ziel</label><select id="toTarget">${opts(stocks)}</select></div>
+          <div class="adm-f"><label for="toBidder">Bieter</label><select id="toBidder"><option value="">automatisch</option>${opts(stocks)}</select></div>
+          <div class="adm-go"><button type="button" class="btn ghost" data-a="takeover">Angebot auslösen</button></div></div>
+        <div class="adm-tile"><h4>Fusion (Aktientausch)</h4>
+          <div class="adm-f"><label for="mgTarget">Ziel</label><select id="mgTarget"><option value="">automatisch</option>${opts(stocks)}</select></div>
+          <div class="adm-f"><label for="mgBuyer">Käufer</label><select id="mgBuyer"><option value="">automatisch</option>${opts(stocks)}</select></div>
+          <div class="adm-go"><button type="button" class="btn ghost" data-a="merger">Fusion ankündigen</button></div></div>
+        <div class="adm-tile"><h4>Abspaltung</h4>
+          <div class="adm-f"><label for="spSym">Konzern</label><select id="spSym"><option value="">automatisch</option>${opts(stocks)}</select></div>
+          <div class="adm-f2"><div class="adm-f"><label for="spName">Name der Tochter</label><input id="spName" maxlength="40" placeholder="automatisch"></div>
+            <div class="adm-f"><label for="spRatio">Verhältnis</label><select id="spRatio"><option value="">automatisch</option>${[1, 2, 3, 4, 5, 8, 10, 20].map((n) => `<option value="${n}">${n} : 1</option>`).join('')}</select></div></div>
+          <div class="adm-go"><button type="button" class="btn ghost" data-a="spinoff">Abspaltung ankündigen</button></div></div>
+        <div class="adm-tile"><h4>Börsengang</h4>
+          <div class="adm-f"><label for="ipoSector">Branche</label><select id="ipoSector"><option value="">automatisch</option>${Object.entries(A.ov.sectors ?? {}).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join('')}</select></div>
+          <div class="adm-f"><label for="ipoName">Name</label><input id="ipoName" maxlength="40" placeholder="automatisch"></div>
+          <div class="adm-go"><button type="button" class="btn ghost" data-a="ipo">Börsengang ankündigen</button></div></div>
+        ${A.ov.stories ? `<div class="adm-tile"><h4>Firmengeschichte</h4>
+          <div class="adm-f"><label for="styPick">Firma</label><select id="styPick">${A.ov.stories.list.map((x) => `<option value="${esc(x.symbol)}">${esc(x.symbol)} – ${esc(x.name)} (${x.by === 'ki' ? 'KI' : 'Vorlage'}${x.pending ? ', wird geschrieben' : ''})</option>`).join('')}</select></div>
+          <p class="muted small">${int(A.ov.stories.ki)} KI-Fassungen, ${int(A.ov.stories.vorlage)} Vorlagen. Ersetzt sofort durch eine Vorlage; mit Sprachmodell folgt eine KI-Fassung.</p>
+          <div class="adm-go"><button type="button" class="btn ghost" data-a="storyRewrite">Geschichte neu schreiben …</button></div></div>` : ''}
+      </div></section>
+      <section class="adm-sec"><h3 class="adm-sec-h">Rohstoffe &amp; Krypto</h3><div class="adm-tiles">
+        <div class="adm-tile"><h4>Ölschock</h4>
+          <div class="adm-f"><label for="oilSize">Stärke: <b id="oilSizeV">+0,15</b> <small class="muted">(+ = knapper/teurer, − = mehr Förderung)</small></label><input id="oilSize" type="range" min="-0.5" max="0.5" step="0.05" value="0.15"></div>
+          <div class="adm-go"><button type="button" class="btn ghost" data-a="oilShock">Ölschock auslösen</button></div></div>
+        <div class="adm-tile"><h4>Weitere Marktereignisse</h4>
+          <p class="muted small">Zufälliges Ereignis am jeweiligen Markt.</p>
+          <div class="adm-go"><button type="button" class="btn ghost" data-a="gasEvent">Erdgas</button>
+            <button type="button" class="btn ghost" data-a="cryptoEvent">WiboCoin</button></div></div>
+      </div></section>
     </div></div>
     <div class="card"><h2 class="card-h">Regierung &amp; Haushalt <span class="muted small">nur lesen</span></h2><div class="body">
       ${gv ? `<dl class="kv">
