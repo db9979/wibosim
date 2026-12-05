@@ -2,6 +2,14 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.79.0', date: '2026-12-05', title: 'Meine Firma an der Börse (Spielerfirmen, Schritt B)', items: [
+    { type: 'neu', text: 'Notierte Spielerfirmen halten eine eigene Hauptversammlung ab: Sonderdividende, Kapitalerhöhung, Aktiensplit, gedeckelte Vorstandsvergütung und Entlastung – bei Interessenkonflikt ohne die Stimmen der Gründer.' },
+    { type: 'neu', text: 'Ad-hoc-Meldungen aus festen Bausteinen: Die nächsten Zahlen müssen sie decken, sonst greift die Börsenaufsicht Wiborien mit Hinweis und Bußgeld. Insiderinformationen müssen gemeldet werden, bis dahin ist das Handelsfenster zu.' },
+    { type: 'neu', text: 'Lobbyarbeit für die eigene Branche, öffentlich im Lobbyregister; sie kostet Ansehen und kann einen Skandal auslösen.' },
+    { type: 'neu', text: 'Übernahme, Fusion, freiwilliger Rückzug und Insolvenz können eine notierte Spielerfirma beenden; die Spielleitung kann notierte Firmen beenden.' },
+    { type: 'neu', text: 'Rangliste „Unternehmer der Saison“ mit Ruhmeshalle, vier Unternehmer-Erfolge, Analysten mit Kursziel und KI-Rivalen, die selbst gründen.' },
+    { type: 'besser', text: 'Beim Neuaufsetzen der Börse bleiben Spielerfirmen erhalten und werden neu bewertet (abwählbar: „Spielerfirmen auflösen“ zahlt die Einlagen zurück).' },
+  ] },
   { version: '0.78.0', date: '2026-12-05', title: 'Charts mit Kursfluss und feinerem Kursraster', items: [
     { type: 'neu', text: 'Der laufende Kurs gleitet im Chart weich, ein Punkt pulsiert am letzten Kurs (aus bei „Bewegung reduzieren“).' },
     { type: 'neu', text: 'Zwischen den Spieltakten bewegt sich der Kurs im Chart in kleinen Schritten innerhalb von Geld und Brief. Das ist nur Anzeige: Orders, Stopps und Depot richten sich weiter nach echten Kursen. Abschaltbar unter Verwaltung → Einstellungen → Markt & Handel.' },
