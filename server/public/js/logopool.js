@@ -177,6 +177,56 @@ const DEF = {
     ['#DD5A12', (c) => `<path ${st(3)} d="M15 23.5 25.5 7M25 23.5 14.5 7"/><circle cx="12" cy="27.4" r="4.6" ${st(2.8)}/><circle cx="28" cy="27.4" r="4.6" ${st(2.8)}/><circle cx="20" cy="15.6" r="1.9" ${fo()}/><circle cx="20" cy="15.6" r=".8" fill="${c}"/>`],
     // Apfel
     ['#F97316', () => `<path ${fo()} d="M20 13.5c-2-1.5-4-2-6-2-4 0-6.5 3.6-6.5 8 0 6 4 13 8 13 1.6 0 2.6-.8 4.5-.8s2.9.8 4.5.8c4 0 8-7 8-13 0-4.4-2.5-8-6.5-8-2 0-4 .5-6 2z"/><path ${fo()} d="M21.2 11.2c0-3 2-5.2 5.2-5.6 0 3-2 5.2-5.2 5.6z"/><path ${st(1.8)} d="M20 13.5c0-2 .3-3.5 1-5"/>`],
+    // Einkaufstüte mit Henkeln
+    ['#E8590C', (c) => `<path ${st(2.8)} d="M14.5 17V11.5a5.5 5.5 0 0 1 11 0V17"/><path ${fo()} d="M8.5 15h23l1.6 18.5H6.9z"/><circle cx="14.5" cy="19" r="1.6" fill="${c}"/><circle cx="25.5" cy="19" r="1.6" fill="${c}"/>`],
+    // Turnschuh
+    ['#C2410C', (c) => `<path ${fo()} d="M6 12.5h5.5c1 3 3.5 4.5 6.5 4.5l2.5-1.5c2.5 3 6 4.5 10 5.3a3.5 3.5 0 0 1 3 3.5V27H6z"/><rect x="5" y="28.6" width="30" height="4.2" rx="2.1" ${fo(W, 0.7)}/><path ${st(2.2, c)} d="M15.5 22.5l2-2.5M20 23l2-2.5"/>`],
+    // Lippenstift
+    ['#E4572E', () => `<rect x="13" y="22" width="14" height="12" rx="1.6" ${fo()}/><rect x="14.5" y="17.6" width="11" height="3.4" rx=".8" ${fo(W, 0.75)}/><path ${fo()} d="M15.5 16.6V11l9-5.5v11.1z"/>`],
+    // Parfümflakon
+    ['#F2683C', (c) => `<rect x="10" y="16" width="20" height="18" rx="5" ${fo()}/><rect x="17" y="11.5" width="6" height="5" ${fo(W, 0.8)}/><rect x="15" y="5.5" width="10" height="6" rx="1.4" ${fo()}/><circle cx="20" cy="25" r="4" ${st(2.4, c)}/>`],
+    // Sonnenbrille
+    ['#DD5A12', () => `<path ${st(2.6)} d="M4.5 14.5h31M17.5 17.5c1.5-1.4 3.5-1.4 5 0"/><path ${fo()} d="M5 14.5h12.5V19a6 6 0 0 1-6 6H10a5 5 0 0 1-5-5z"/><path ${fo()} d="M22.5 14.5H35V20a5 5 0 0 1-5 5h-1.5a6 6 0 0 1-6-6z"/>`],
+    // Armbanduhr
+    ['#D9480F', (c) => `<rect x="15" y="4.5" width="10" height="31" rx="2.5" ${fo(W, 0.6)}/><circle cx="20" cy="20" r="10" ${fo()}/><path ${st(2.4, c)} d="M20 14v6l3.8 2.6"/>`],
+    // Eistüte mit drei Kugeln
+    ['#F06A2A', (c) => `<path ${fo(W, 0.8)} d="M12.5 21h15L20 36z"/><circle cx="15" cy="16.5" r="5.5" ${fo()}/><circle cx="25" cy="16.5" r="5.5" ${fo()}/><circle cx="20" cy="10.5" r="5.5" ${fo()}/><path ${st(2, c)} d="M11 21h18"/>`],
+    // Cupcake mit Kirsche
+    ['#CF4F1D', (c) => `<path ${fo()} d="M10.5 21.5h19L27 34H13z"/><path ${st(2, c)} d="M16.3 24l.8 7.5M20 24v7.5M23.7 24l-.8 7.5"/><path ${fo(W, 0.75)} d="M9 20.5a5 5 0 0 1 3.5-6.3 7.6 7.6 0 0 1 15 0 5 5 0 0 1 3.5 6.3z"/><circle cx="20" cy="8.4" r="2.8" ${fo()}/>`],
+    // Weinglas
+    ['#B93A0A', () => `<path ${st(2.6)} d="M12.3 5.5h15.4V12a7.7 7.7 0 0 1-15.4 0z"/><path ${fo()} d="M12.3 12h15.4a7.7 7.7 0 0 1-15.4 0z"/><path ${st(2.8)} d="M20 20v11.5M14 33.5h12"/>`],
+    // T-Shirt mit Streifen
+    ['#EA580C', (c) => `<path ${fo()} d="M14 7l-9 5 3 7 4-2v16h16V17l4 2 3-7-9-5c-.5 2.5-3 4-6 4s-5.5-1.5-6-4z"/><path ${st(2.4, c)} d="M12 23.5h16"/>`],
+    // Diamant
+    ['#E2622F', (c) => `<path ${fo()} d="M12 8.5h16l6.5 8.5L20 33.5 5.5 17z"/><path ${st(2, c)} d="M5.5 17h29M12 8.5l3.5 8.5L20 8.5l4.5 8.5L28 8.5M15.5 17 20 33l4.5-16"/>`],
+    // Ring mit Stein
+    ['#C2410C', () => `<circle cx="20" cy="24.5" r="9.3" ${st(3.6)}/><path ${fo()} d="M14.5 9.5 17.3 5.5h5.4l2.8 4L20 15z"/>`],
+    // Bonbon im Papier
+    ['#F97316', (c) => `<path ${fo(W, 0.75)} d="M14 16.5 5 11.5v17l9-5zM26 16.5l9-5v17l-9-5z"/><circle cx="20" cy="20" r="8" ${fo()}/><path ${st(2.2, c)} d="M16.5 14.5c-2.3 3.6-2.3 7.4 0 11M23.5 14.5c2.3 3.6 2.3 7.4 0 11"/>`],
+    // Handtasche
+    ['#DD5A12', (c) => `<path ${st(2.8)} d="M13.5 16c0-6 2.5-9 6.5-9s6.5 3 6.5 9"/><path ${fo()} d="M7 15.5h26L31 33H9z"/><rect x="16.5" y="19.5" width="7" height="4.2" rx="1.2" fill="${c}"/>`],
+    // Kochtopf mit Deckel
+    ['#E8590C', () => `<path ${fo()} d="M9 17.5h22V28a5 5 0 0 1-5 5H14a5 5 0 0 1-5-5z"/><path ${st(2.8)} d="M4.5 20.5H9M31 20.5h4.5M8 13.5h24"/><rect x="17" y="8.5" width="6" height="3.4" rx="1.2" ${fo()}/>`],
+    // Pizzastück
+    ['#D9480F', (c) => `<path ${fo()} d="M9.5 13.5c7-3 14-3 21 0L20 35z"/><path ${st(3.4, W, 0.7)} d="M8 9.8c8-4 16-4 24 0"/><g fill="${c}"><circle cx="16" cy="17.5" r="2.2"/><circle cx="23.8" cy="18.2" r="2"/><circle cx="19.6" cy="25" r="2"/></g>`],
+    // Sofa
+    ['#F2683C', (c) => `<rect x="9" y="10.5" width="22" height="11" rx="3" ${fo(W, 0.7)}/><rect x="10" y="20.5" width="20" height="8.5" rx="1.5" ${fo()}/><path ${st(2.2, c)} d="M20 21v7.5"/><rect x="5" y="16.5" width="6" height="12.5" rx="2.5" ${fo()}/><rect x="29" y="16.5" width="6" height="12.5" rx="2.5" ${fo()}/><path ${st(2.6)} d="M8 29v3.5M32 29v3.5"/>`],
+    // Herz mit Glanz
+    ['#E4572E', (c) => `<path ${fo()} d="M20 33.5C10 26 5.5 21 5.5 15.2a7.2 7.2 0 0 1 14.5-2.4 7.2 7.2 0 0 1 14.5 2.4c0 5.8-4.5 10.8-14.5 18.3z"/><path ${st(2.4, c)} d="M10 15.5a4 4 0 0 1 3.5-3.8"/>`],
+    // Kinderwagen
+    ['#CF4F1D', () => `<path ${fo(W, 0.7)} d="M19 17V6.5A10.5 10.5 0 0 1 29.5 17z"/><path ${fo()} d="M7.5 17h23a11.5 8.5 0 0 1-23 0z"/><path ${st(2.6)} d="M30.5 17l2.5-6h3"/><circle cx="12" cy="30.6" r="3" ${fo()}/><circle cx="26" cy="30.6" r="3" ${fo()}/>`],
+    // Spielwürfel
+    ['#B93A0A', (c) => `<g transform="rotate(12 20 20)"><rect x="8" y="8" width="24" height="24" rx="5" ${fo()}/><g fill="${c}"><circle cx="14" cy="14" r="2.4"/><circle cx="26" cy="14" r="2.4"/><circle cx="20" cy="20" r="2.4"/><circle cx="14" cy="26" r="2.4"/><circle cx="26" cy="26" r="2.4"/></g></g>`],
+    // Luftballon
+    ['#F06A2A', (c) => `<ellipse cx="20" cy="15" rx="9.2" ry="10.5" ${fo()}/><path ${fo()} d="M17.8 25.2h4.4L20 28.4z"/><path ${st(2.2, W, 0.75)} d="M20 28.5c-2.6 2-2.6 4 0 6.5"/><path ${st(2.2, c, 0.7)} d="M14.6 12.5a6 6 0 0 1 3.4-4.6"/>`],
+    // Becher mit Strohhalm
+    ['#EA580C', (c) => `<path ${st(2.6)} d="M22 13l2.2-8 5.6-1.2"/><path ${fo()} d="M11 14.5h18l-2.2 19H13.2z"/><rect x="9.5" y="11.5" width="21" height="4" rx="1.6" ${fo()}/><path ${st(2.4, c)} d="M12.6 22.5h14.8"/>`],
+    // Föhn
+    ['#E2622F', (c) => `<rect x="4.5" y="12.8" width="12" height="8.4" rx="1.6" ${fo(W, 0.8)}/><path ${st(4.8)} d="M24 24.5l2.6 9"/><circle cx="23.5" cy="17" r="8.6" ${fo()}/><circle cx="23.5" cy="17" r="3.2" fill="${c}"/>`],
+    // Knopf mit vier Löchern
+    ['#D9480F', (c) => `<circle cx="20" cy="20" r="13.5" ${fo()}/><circle cx="20" cy="20" r="9.6" ${st(2, c, 0.55)}/><g fill="${c}"><circle cx="16.7" cy="16.7" r="2.1"/><circle cx="23.3" cy="16.7" r="2.1"/><circle cx="16.7" cy="23.3" r="2.1"/><circle cx="23.3" cy="23.3" r="2.1"/></g>`],
+    // Fliege
+    ['#C2410C', () => `<path ${fo(W, 0.8)} d="M5.5 13.5a1.5 1.5 0 0 1 2.2-1.3L17 17.5v5l-9.3 5.3a1.5 1.5 0 0 1-2.2-1.3zM34.5 13.5a1.5 1.5 0 0 0-2.2-1.3L23 17.5v5l9.3 5.3a1.5 1.5 0 0 0 2.2-1.3z"/><rect x="16" y="15.5" width="8" height="9" rx="2.2" ${fo()}/>`],
   ],
 
   // ---------------------------------------------------------------- Industrie: warmes Grau
@@ -195,6 +245,62 @@ const DEF = {
     ['#6B6358', () => `<circle cx="20" cy="20" r="13.2" ${st(3.2)}/><circle cx="20" cy="20" r="4.6" ${st(3.2)}/>${Array.from({ length: 8 }, (_, i) => { const [x, y] = pt(20, 20, 8.9, i * 45 + 22.5); return `<circle cx="${x}" cy="${y}" r="2.2" ${fo(W, i % 2 ? 0.75 : 1)}/>`; }).join('')}`],
     // Förderband mit Kisten
     ['#3F3A36', () => `<rect x="9" y="13" width="9.5" height="9.5" rx="1.2" ${fo()}/><rect x="21" y="16" width="8" height="6.5" rx="1.2" ${fo(W, 0.72)}/><rect x="5" y="24.5" width="30" height="7" rx="3.5" ${st(2.4)}/><g ${fo()}><circle cx="9.5" cy="28" r="1.5"/><circle cx="20" cy="28" r="1.5"/><circle cx="30.5" cy="28" r="1.5"/></g><path ${st(2.2, W, 0.6)} d="M24 9h8M29 6l3 3-3 3"/>`],
+    // Hammer
+    ['#4A4541', () => `<g transform="rotate(-40 20 20)"><rect x="17.7" y="13" width="4.6" height="23" rx="2" ${fo(W, 0.8)}/><path ${fo()} d="M9 5.5h17.5l4 4-4 4H9z"/></g>`],
+    // Amboss
+    ['#57534E', () => `<path ${fo()} d="M4.5 11h23c4 0 7 1.6 8 4.6h-8.2c-1.1 2.6-3.1 4.1-5.6 4.6v4.3h-8v-4.3C9.6 19.4 6.6 16.4 4.5 11z"/><rect x="10" y="28.5" width="16" height="5" rx="1" ${fo()}/><rect x="14" y="24" width="8" height="5" ${fo(W, 0.7)}/>`],
+    // Schraube
+    ['#44403C', (c) => `<path ${fo()} d="M10.5 5.5h19v6.5h-19z"/><rect x="15.5" y="12" width="9" height="20" ${fo()}/><path ${fo()} d="M15.5 31.5h9L20 36z"/><path ${st(2, c)} d="M15.5 17l9-2.2M15.5 22l9-2.2M15.5 27l9-2.2"/>`],
+    // Kolben mit Pleuel
+    ['#625B55', (c) => `<path ${st(4)} d="M20 18v7"/><circle cx="20" cy="29" r="5" ${st(3)}/><rect x="11" y="5.5" width="18" height="14" rx="2" ${fo()}/><path ${st(2, c)} d="M11 9.4h18M11 13.2h18"/><circle cx="20" cy="16.8" r="1.6" fill="${c}"/>`],
+    // Roboterarm
+    ['#36312D', (c) => `<path ${st(4)} d="M13 30v-8l9-9 7 4"/><rect x="7" y="30" width="12" height="4.5" rx="1.2" ${fo()}/><circle cx="13" cy="22" r="3.4" ${fo()}/><circle cx="22" cy="13" r="3.4" ${fo()}/><g fill="${c}"><circle cx="13" cy="22" r="1.2"/><circle cx="22" cy="13" r="1.2"/></g><path ${st(2.6)} d="M29 13.5v7.5M29 13.5h4.5M29 21h4.5"/>`],
+    // drei Silos
+    ['#5C534A', (c) => `<path ${fo()} d="M5.5 33V14a4.5 4.5 0 0 1 9 0v19z"/><path ${fo(W, 0.72)} d="M15.5 33V10a4.5 4.5 0 0 1 9 0v23z"/><path ${fo()} d="M25.5 33V16a4.5 4.5 0 0 1 9 0v17z"/><path ${st(2, c)} d="M5.5 21h9M25.5 23h9"/>`],
+    // Zange
+    ['#7A6F66', (c) => `<path ${st(3)} d="M17 5.5l2.6 13.5M23 5.5l-2.6 13.5"/><path ${st(4.4)} d="M18.5 22.5 11.5 34M21.5 22.5l7 11.5"/><circle cx="20" cy="20.5" r="3.2" ${fo()}/><circle cx="20" cy="20.5" r="1.2" fill="${c}"/>`],
+    // Anschlagwinkel
+    ['#524A43', (c) => `<path ${fo()} d="M7 5.5h7.5v19h19.5V32H7z"/><path ${st(2, c)} d="M7 10.5h3.5M7 15.5h3.5M7 20.5h3.5M20 32v-3.5M25 32v-3.5M30 32v-3.5"/>`],
+    // Doppel-T-Träger
+    ['#3F3A36', () => `<path ${fo(W, 0.5)} d="M27 7l5-3v5l-5 3zM20.5 12l5-3v16l-5 3zM27 28l5-3v5l-5 3z"/><path ${fo()} d="M9 7h18v5h-6.5v16H27v5H9v-5h6.5V12H9z"/>`],
+    // Kettenglieder
+    ['#665E56', () => `<rect x="5" y="19" width="18" height="10" rx="5" ${st(3.2)} transform="rotate(-35 14 24)"/><rect x="17" y="11" width="18" height="10" rx="5" ${st(3.2, W, 0.72)} transform="rotate(-35 26 16)"/>`],
+    // Turbinenrad
+    ['#57534E', (c) => {
+      const blades = Array.from({ length: 7 }, (_, i) => { const a = i * 360 / 7; const [x1, y1] = pt(20, 20, 4.5, a), [x2, y2] = pt(20, 20, 9.5, a + 10), [x3, y3] = pt(20, 20, 12.2, a + 42); return `M${x1} ${y1}Q${x2} ${y2} ${x3} ${y3}`; }).join('');
+      return `<circle cx="20" cy="20" r="14" ${st(2.4)}/><path ${st(2.8)} d="${blades}"/><circle cx="20" cy="20" r="4.4" ${fo()}/><circle cx="20" cy="20" r="1.5" fill="${c}"/>`;
+    }],
+    // Kranhaken
+    ['#44403C', (c) => `<path ${st(2.4)} d="M20 3.5V9"/><rect x="15" y="8.5" width="10" height="7.5" rx="2" ${fo()}/><circle cx="20" cy="12.2" r="1.4" fill="${c}"/><path ${st(3.8)} d="M20 16v9a6 6 0 0 1-12 0v-1"/><path ${fo()} d="M5 24.5 8 19.5l3 5z"/>`],
+    // Spiralbohrer
+    ['#36312D', (c) => `<g transform="rotate(40 20 20)"><rect x="16.5" y="3.5" width="7" height="10" rx="1" ${fo(W, 0.72)}/><path ${fo()} d="M16.5 13.5h7v15L20 36l-3.5-7.5z"/><path ${st(2, c)} d="M16.5 18l7-3M16.5 23l7-3M16.5 28l7-3"/></g>`],
+    // Kreissägeblatt
+    ['#625B55', (c) => `<path ${fo()} d="${star(20, 20, 14.5, 14, 0.82)}"/><circle cx="20" cy="20" r="8" ${st(1.8, c, 0.5)}/><circle cx="20" cy="20" r="3.4" fill="${c}"/>`],
+    // Manometer
+    ['#4A4541', (c) => `<path ${st(3.6)} d="M20 29v6M15 35h10"/><circle cx="20" cy="17.5" r="12" ${fo()}/><path ${st(2, c, 0.6)} d="M12.4 22.4a8.6 8.6 0 1 1 15.2 0"/><path ${st(2.6, c)} d="M20 17.5l5-5"/><circle cx="20" cy="17.5" r="2.2" fill="${c}"/>`],
+    // Gabelstapler
+    ['#5C534A', (c) => `<path ${st(2.6)} d="M26 6v23M26 28h9"/><path ${fo()} d="M6 29V18h6.5l3-7.5H23V29z"/><path fill="${c}" d="M16.8 17l2-4.4H21V17z"/><circle cx="11" cy="29.5" r="3.6" ${fo()} stroke="${c}" stroke-width="1.6"/><circle cx="20" cy="29.5" r="3.6" ${fo()} stroke="${c}" stroke-width="1.6"/>`],
+    // Schutzhelm
+    ['#7A6F66', (c) => `<path ${fo()} d="M8 24.5a12 12 0 0 1 24 0z"/><rect x="4.5" y="24" width="31" height="4.6" rx="2.2" ${fo()}/><path ${st(2.6, c)} d="M20 12.5v8"/>`],
+    // Walzwerk
+    ['#3F3A36', (c) => `<path ${fo(W, 0.75)} d="M4 17.2h11.5l4 1.6H36v2.4H19.5l-4 1.6H4z"/><circle cx="20" cy="11" r="6.2" ${fo()}/><circle cx="20" cy="29" r="6.2" ${fo()}/><g fill="${c}"><circle cx="20" cy="11" r="1.8"/><circle cx="20" cy="29" r="1.8"/></g>`],
+    // Druckfeder
+    ['#524A43', () => `<rect x="9" y="4.5" width="22" height="3.6" rx="1.2" ${fo()}/><rect x="9" y="31.9" width="22" height="3.6" rx="1.2" ${fo()}/><path ${st(2.8)} d="M13 11l14 3.6-14 3.6 14 3.6-14 3.6 14 3.6"/>`],
+    // Stahlcoil
+    ['#665E56', (c) => `<path ${fo(W, 0.6)} d="M12 8h14v24H12a5 12 0 0 1 0-24z"/><ellipse cx="26" cy="20" rx="6.2" ry="12" ${fo()}/><ellipse cx="26" cy="20" rx="2.4" ry="4.8" fill="${c}"/>`],
+    // Schraubendreher
+    ['#44403C', (c) => `<g transform="rotate(45 20 20)"><rect x="15.5" y="3" width="9" height="15" rx="3.6" ${fo()}/><path ${st(1.8, c, 0.6)} d="M18.5 6v9M21.5 6v9"/><rect x="18.3" y="18" width="3.4" height="13" ${fo(W, 0.8)}/><path ${fo(W, 0.8)} d="M18.3 31h3.4L21 36h-2z"/></g>`],
+    // Messschieber
+    ['#57534E', (c) => `<rect x="4.5" y="9" width="31" height="6" rx="1" ${fo()}/><path ${st(2, c)} d="M9 9v3M13 9v2M17 9v3M21 9v2M25 9v3M29 9v2"/><path ${fo()} d="M6 15h5.5v16L6 26z"/><path ${fo(W, 0.72)} d="M19 6.5h8V21h-3v10l-5-5z"/>`],
+    // Werkstück-Würfel
+    ['#4A4541', () => `<path ${fo()} d="M20 5 33 12.5 20 20 7 12.5z"/><path ${fo(W, 0.75)} d="M7 12.5 20 20v15L7 27.5z"/><path ${fo(W, 0.5)} d="M33 12.5 20 20v15l13-7.5z"/>`],
+    // Zahnstange mit Ritzel
+    ['#625B55', () => {
+      const teeth = Array.from({ length: 8 }, (_, i) => `<rect x="${f2(5.6 + i * 3.7)}" y="24" width="2" height="3.4" rx=".4"/>`).join('');
+      return `<path ${fo()} fill-rule="evenodd" d="${gear(20, 13.5, 9, 7, 10, 2.6)}"/><g ${fo(W, 0.78)}>${teeth}<rect x="4.5" y="27" width="31" height="6" rx="1.2"/></g>`;
+    }],
+    // Gießpfanne mit Barren
+    ['#36312D', (c) => `<g transform="rotate(-25 15 15)"><path ${fo()} d="M5 7.5h19l-2.2 14.5H7.2z"/><path ${st(2.4, c)} d="M5.8 12.5h17.6"/></g><path ${fo(W, 0.78)} d="${drop(26.8, 18.5, 2.6)}"/><rect x="12" y="28.5" width="22" height="5.5" rx="1.2" ${fo()}/>`],
   ],
 
   // ---------------------------------------------------------------- Verteidigung: Oliv
@@ -213,6 +319,59 @@ const DEF = {
     ['#6B7240', () => `<circle cx="20" cy="20" r="11" ${st(2.8)}/><path ${st(2.8)} d="M20 5v7.5M20 27.5V35M5 20h7.5M27.5 20H35"/><circle cx="20" cy="20" r="2.4" ${fo()}/>`],
     // Vorhängeschloss
     ['#2F3A22', (c) => `<path ${st(3.2)} d="M14 18v-4a6 6 0 0 1 12 0v4"/><rect x="9.5" y="17.5" width="21" height="15.5" rx="3" ${fo()}/><circle cx="20" cy="23.6" r="2.3" fill="${c}"/><path ${st(2.4, c)} d="M20 25v3.6"/>`],
+    // Schwingen mit Kreis
+    ['#48552A', (c) => `<path ${fo()} d="M15.5 14H4.5l1.8 3.2h9.2zM15.5 19H7.5l1.8 3.2h6.2zM15.5 24h-5l1.8 3.2h3.2zM24.5 14h11l-1.8 3.2h-9.2zM24.5 19h8l-1.8 3.2h-6.2zM24.5 24h5l-1.8 3.2h-3.2z"/><circle cx="20" cy="20" r="5.6" ${fo()}/><circle cx="20" cy="20" r="2" fill="${c}"/>`],
+    // Kompassrose
+    ['#556B2F', (c) => `<path ${fo(W, 0.6)} d="${star(20, 20, 10, 4, 0.4)}" transform="rotate(45 20 20)"/><path ${fo()} d="${star(20, 20, 15.5, 4, 0.26)}"/><circle cx="20" cy="20" r="2.2" fill="${c}"/>`],
+    // Fallschirm
+    ['#3F4A26', () => `<path ${st(2)} d="M6 17.5 17.5 29M34 17.5 22.5 29M20 17v11"/><path ${fo()} d="M5 17.5a15 12 0 0 1 30 0c-2.5-1.6-5-1.6-7.5 0-2.5-1.6-5-1.6-7.5 0-2.5-1.6-5-1.6-7.5 0-2.5-1.6-5-1.6-7.5 0z"/><rect x="16.5" y="28" width="7" height="6.5" rx="1.4" ${fo()}/>`],
+    // Gefechtshelm
+    ['#5E6638', (c) => `<path ${st(2.4, W, 0.7)} d="M10.5 27c2 4.5 5.5 6.5 9.5 6.5s7.5-2 9.5-6.5"/><path ${fo()} d="M5.5 26c0-11 6.5-18 14.5-18s14.5 7 14.5 18c0 1.5-1 2.5-2.5 2.5H8c-1.5 0-2.5-1-2.5-2.5z"/><path ${st(2.4, c, 0.75)} d="M9.5 21.5h21"/>`],
+    // Fernglas
+    ['#4D5B2E', (c) => `<rect x="8" y="7.5" width="7" height="8" rx="1.5" ${fo(W, 0.75)}/><rect x="25" y="7.5" width="7" height="8" rx="1.5" ${fo(W, 0.75)}/><rect x="15" y="15.5" width="10" height="6" rx="1" ${fo(W, 0.75)}/><rect x="5.5" y="14" width="12" height="19" rx="4.6" ${fo()}/><rect x="22.5" y="14" width="12" height="19" rx="4.6" ${fo()}/><circle cx="11.5" cy="27.4" r="2.6" fill="${c}"/><circle cx="28.5" cy="27.4" r="2.6" fill="${c}"/>`],
+    // Rakete
+    ['#3B4528', (c) => `<path ${fo(W, 0.6)} d="M16.5 28.5h7L20 36z"/><path ${fo(W, 0.75)} d="M14 19.5l-5 6.5v5l5-3zM26 19.5l5 6.5v5l-5-3z"/><path ${fo()} d="M20 4c4 3.5 6 8.5 6 14v10H14V18c0-5.5 2-10.5 6-14z"/><circle cx="20" cy="15.5" r="2.7" fill="${c}"/>`],
+    // Deltaflügler
+    ['#617036', () => `<path ${fo()} d="M20 4l2.6 8.5L34.5 28v3.2l-11.7-3.4-.8 4.2h-4l-.8-4.2-11.7 3.4V28l11.9-15.5z"/>`],
+    // Drohne
+    ['#525E30', (c) => `<path ${st(2.8)} d="M10.5 10.5l19 19M29.5 10.5l-19 19"/><g ${st(2.4)}><circle cx="9.5" cy="9.5" r="5"/><circle cx="30.5" cy="9.5" r="5"/><circle cx="9.5" cy="30.5" r="5"/><circle cx="30.5" cy="30.5" r="5"/></g><rect x="15" y="15" width="10" height="10" rx="2.4" ${fo()}/><circle cx="20" cy="20" r="1.8" fill="${c}"/>`],
+    // Kettenfahrzeug
+    ['#364026', (c) => `<path ${st(2.8)} d="M25 16.5h10"/><path ${fo()} d="M13 17.5a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4z"/><path ${fo(W, 0.8)} d="M8 23.5l2.5-5h19l2.5 5z"/><rect x="5" y="23.5" width="30" height="9" rx="4.5" ${fo()}/><g fill="${c}"><circle cx="10" cy="28" r="1.9"/><circle cx="15" cy="28" r="1.9"/><circle cx="20" cy="28" r="1.9"/><circle cx="25" cy="28" r="1.9"/><circle cx="30" cy="28" r="1.9"/></g>`],
+    // Anker
+    ['#556B2F', () => `<circle cx="20" cy="7.6" r="3.2" ${st(2.6)}/><path ${st(3)} d="M20 11V33M14 16h12M8 23.5c0 5.8 5 9.5 12 9.5s12-3.7 12-9.5"/><path ${fo()} d="M5 25.5 8 20.5l3.2 4.6zM35 25.5l-3-5-3.2 4.6z"/>`],
+    // Erkennungsmarke an Kugelkette
+    ['#4D5B2E', (c) => `<path ${st(2.4, W, 0.7)} stroke-dasharray=".1 3.4" d="M17 8.5C11 7 6.5 12 7 20c.4 6 2.5 10 5 13"/><g transform="rotate(15 21 21)"><rect x="13.5" y="8.5" width="16" height="24" rx="6" ${fo()}/><circle cx="21.5" cy="12.8" r="1.8" fill="${c}"/><path ${st(2.2, c)} d="M17.5 19.5h8M17.5 24h8M17.5 28.5h5"/></g>`],
+    // Funkgerät
+    ['#2F3A22', (c) => `<path ${st(2.8)} d="M15 12.5V4"/><rect x="21.5" y="8.5" width="4.4" height="4.4" rx="1" ${fo(W, 0.75)}/><rect x="10.5" y="12" width="19" height="22.5" rx="3" ${fo()}/><path ${st(2.2, c)} d="M14.5 17.5h11M14.5 21.5h11M14.5 25.5h11"/><circle cx="20" cy="30.2" r="1.6" fill="${c}"/>`],
+    // Speerspitze
+    ['#5A5A3C', (c) => `<path ${st(3.4)} d="M20 25v10.5"/><rect x="16" y="23.5" width="8" height="3.4" rx="1" ${fo(W, 0.8)}/><path ${fo()} d="M20 3.5c4 5 6.2 10 6.2 14.5 0 3-2 4.8-6.2 6.2-4.2-1.4-6.2-3.2-6.2-6.2 0-4.5 2.2-9.5 6.2-14.5z"/><path ${st(2.2, c)} d="M20 9.5v11"/>`],
+    // Wachturm
+    ['#48552A', (c) => `<path ${st(2, W, 0.7)} d="M13.4 21 26 33M26.6 21 14 33"/><path ${st(2.6)} d="M13 19l-3 15M27 19l3 15M12 27h16"/><path ${fo()} d="M9.5 10.5 20 4l10.5 6.5z"/><rect x="11" y="11" width="18" height="8.5" rx="1" ${fo()}/><rect x="14" y="13.2" width="12" height="3.8" rx=".6" fill="${c}"/>`],
+    // Zinnenmauer mit Tor
+    ['#3F4A26', (c) => `<path ${fo()} d="M5 33V11h4.8v5h3.6v-5h4.8v5h3.6v-5h4.8v5h3.6v-5H35v22z"/><path fill="${c}" d="M15.5 33v-6.5a4.5 4.5 0 0 1 9 0V33z"/>`],
+    // Fingerabdruck
+    ['#6B7240', () => {
+      const arc = (r) => { const [x1, y1] = pt(20, 22, r, -125), [x2, y2] = pt(20, 22, r, 125); return `M${x1} ${y1}A${r} ${r} 0 1 1 ${x2} ${y2}`; };
+      return `<path ${st(2.6)} d="${arc(13)}${arc(8.5)}"/><path ${st(2.6, W, 0.8)} d="${arc(4)}M20 22v4"/>`;
+    }],
+    // Auge
+    ['#4D5B2E', (c) => `<path ${fo()} d="M4 20c4-6.5 9.5-10 16-10s12 3.5 16 10c-4 6.5-9.5 10-16 10S8 26.5 4 20z"/><circle cx="20" cy="20" r="6.6" fill="${c}"/><circle cx="20" cy="20" r="3" ${fo()}/>`],
+    // U-Boot
+    ['#364026', (c) => `<path ${st(2.4)} d="M18.5 12V6.5H22"/><path ${fo()} d="M15 17.5V12h7.5l2 5.5z"/><path ${fo()} d="M4.5 22c0-3 3-5 7-5h17c4 0 7 2 7 5s-3 5-7 5h-17c-4 0-7-2-7-5z"/><g fill="${c}"><circle cx="13" cy="22" r="1.5"/><circle cx="19" cy="22" r="1.5"/><circle cx="25" cy="22" r="1.5"/></g><path ${st(2.4, W, 0.6)} d="M5 32.5c2.5-2 5-2 7.5 0s5 2 7.5 0 5-2 7.5 0 5 2 7.5 0"/>`],
+    // Medaille mit Band
+    ['#5E6638', (c) => `<path ${fo(W, 0.7)} d="M10.5 4h6.6l5 12h-6.6z"/><path ${fo()} d="M29.5 4h-6.6l-5 12h6.6z"/><circle cx="20" cy="25" r="9.4" ${fo()}/><circle cx="20" cy="25" r="5.2" ${st(2.4, c)}/>`],
+    // Radarkuppel auf Turm
+    ['#525E30', (c) => `<path ${st(2.6)} d="M15.5 23.5l-3 10.5M24.5 23.5l3 10.5M13.5 30h13"/><circle cx="20" cy="14.5" r="10.5" ${fo()}/><path ${st(2, c)} d="M9.5 14.5h21M20 4v21M13 7.5c4.5 4 4.5 10 0 14M27 7.5c-4.5 4-4.5 10 0 14"/>`],
+    // Wabenpanzerung
+    ['#617036', () => `<path ${fo()} d="${poly(13.94, 14.75, 6.4, 6)}"/><path ${fo(W, 0.72)} d="${poly(26.06, 14.75, 6.4, 6)}"/><path ${fo(W, 0.86)} d="${poly(20, 25.25, 6.4, 6)}"/>`],
+    // Schutzschirm über Gebäuden
+    ['#3B4528', () => `<path ${st(2.8)} d="M4.5 31A15.5 15.5 0 0 1 35.5 31"/><path ${st(2, W, 0.55)} d="M10 31a10 10 0 0 1 20 0"/><g ${fo()}><rect x="13" y="23" width="4" height="8" rx=".6"/><rect x="18.2" y="19.5" width="4" height="11.5" rx=".6"/><rect x="23.4" y="25" width="3.6" height="6" rx=".6"/></g><path ${st(2.6)} d="M3.5 33.5h33"/>`],
+    // Tarnflecken
+    ['#5A5A3C', () => `<path ${fo()} d="M6.5 9.5c2.5-3 8-3 10.5 0 2 2.4 5.5 1.6 6.5 4.6.9 3-2.4 5.2-5.6 4.6-3.5-.6-5.2 1.8-8.3 1-3.6-1-5.8-6.5-3.1-10.2z"/><path ${fo(W, 0.62)} d="M24.5 7.5c2.6-1.8 6.6-.6 8.2 2.4 1.5 2.8.2 6.2-2.8 6.9-2.6.6-4.4-.8-6-2.8-1.5-1.8-1.6-5 .6-6.5z"/><path ${fo(W, 0.8)} d="M9 26c1.5-3.3 6-4.2 9-2.6 2.6 1.4 4.6-1 7.6-.6 3.8.6 7.4 3.8 6.4 7.2-.9 3.3-5.4 3.8-8.6 2.8-2.6-.8-4.6 1.4-8 .6C11 32.5 7.6 29 9 26z"/>`],
+    // Fallgitter
+    ['#2F3A22', () => `<path ${st(2.6, W, 0.85)} d="M14 9.6V31M20 7.2V31M26 9.6V31M8.5 19.5h23M8.5 26.5h23"/><path ${fo(W, 0.85)} d="M12.5 31h3l-1.5 3zM18.5 31h3l-1.5 3zM24.5 31h3l-1.5 3z"/><path ${st(3)} d="M7.5 34.5V17.5a12.5 12.5 0 0 1 25 0v17"/>`],
+    // Hubschrauber
+    ['#4D5B2E', (c) => `<path ${st(2.6)} d="M6 9.5h28M21 9.5v5M14.5 33h14M17 29v4M26 29v4"/><path ${st(3.2)} d="M13 21.5 5 18"/><circle cx="5" cy="17.6" r="2.6" ${fo(W, 0.75)}/><ellipse cx="21.5" cy="22" rx="9" ry="7" ${fo()}/><path fill="${c}" d="M23 17.5h3.4a5 5 0 0 1 3.5 4.5H23z"/>`],
   ],
 
   // ---------------------------------------------------------------- Immobilien: Ziegel und Ocker
@@ -235,6 +394,69 @@ const DEF = {
     ['#7C2D12', (c) => `<path ${fo()} d="M20 34s-10.5-9.6-10.5-17.5a10.5 10.5 0 0 1 21 0C30.5 24.4 20 34 20 34z"/><path fill="${c}" d="M14.5 17.5 20 12.5l5.5 5v6h-11z"/><rect x="18.6" y="19.6" width="2.8" height="3.9" ${fo()}/>`],
     // Stadtsilhouette
     ['#A0522D', (c) => `<path ${fo(W, 0.7)} d="M6 33V19l4.5-4.5L15 19v14z"/><path ${fo()} d="M16 33V12a4 4 0 0 1 8 0v21z"/><path ${fo(W, 0.85)} d="M25 33V16h9v17z"/><path ${st(1.8, W, 0.85)} d="M29.5 16v-5"/><path ${st(1.4, c)} d="M18.6 15v15M21.4 15v15"/>`],
+    // Hochhaus mit Spitze
+    ['#8B3A14', (c) => `<path ${st(2.4)} d="M20 3v5"/><path ${fo()} d="M13.5 34V12l6.5-4.5 6.5 4.5v22z"/><path ${st(2, c)} d="M17.6 14.5v16M22.4 14.5v16"/>`],
+    // Bungalow mit Garage
+    ['#9C5A10', (c) => `<path ${fo()} d="M3.5 22 15 13l11.5 9h-2.5v11H6V22z"/><path ${fo(W, 0.72)} d="M24 33V22.5h12.5V33z"/><g fill="${c}"><rect x="13" y="25" width="4.4" height="8" rx=".6"/><rect x="8.5" y="23.5" width="3" height="3" rx=".5"/></g><path ${st(1.8, c, 0.8)} d="M26 26.5h8.5M26 30h8.5"/>`],
+    // Sprossenfenster mit Bank
+    ['#78350F', (c) => `<path ${fo()} d="M9 31V17a11 10 0 0 1 22 0v14z"/><path ${st(2.4, c)} d="M20 8.5V31M9 20h22"/><rect x="6.5" y="30.5" width="27" height="3.6" rx="1.2" ${fo()}/>`],
+    // Ziegelmauer
+    ['#9A3412', () => {
+      const w = 9.07, h = 5.4, rows = [8, 14.8, 21.6, 28.4];
+      const rect = (x, y, bw) => `<rect x="${f2(x)}" y="${y}" width="${f2(bw)}" height="${h}" rx=".8"/>`;
+      return `<g ${fo()}>${rows.map((y, r) => r % 2
+        ? rect(5, y, 3.83) + rect(10.23, y, w) + rect(20.7, y, w) + rect(31.17, y, 3.83)
+        : rect(5, y, w) + rect(15.47, y, w) + rect(25.93, y, w)).join('')}</g>`;
+    }],
+    // Farbroller
+    ['#B45309', (c) => `<path ${st(2.6)} d="M29 10h3.5v8.5H20v4.5"/><rect x="6.5" y="5.5" width="23" height="9" rx="2.6" ${fo()}/><path ${st(1.8, c, 0.55)} d="M11 8.5v3M16 8.5v3M21 8.5v3"/><rect x="17.4" y="22.5" width="5.2" height="12.5" rx="2.6" ${fo()}/>`],
+    // Zeichendreieck
+    ['#854D0E', (c) => `<path ${fo()} d="M7 33.5V6l27.5 27.5z"/><path fill="${c}" d="M12.2 28.3V18.6l9.7 9.7z"/><path ${st(2, c)} d="M7 11h3M7 15.5h3M7 20h3"/>`],
+    // Hängeschild am Galgen
+    ['#7C2D12', (c) => `<path ${st(2.8)} d="M9 35V6h21"/><path ${st(2)} d="M15.5 6v5M27.5 6v5"/><rect x="12.5" y="11" width="18" height="12.5" rx="2" ${fo()}/><path fill="${c}" d="M17 21v-3.8l4.5-3.7 4.5 3.7V21z"/>`],
+    // Viadukt
+    ['#A0522D', (c) => `<path ${st(2.4)} d="M3.5 8.5h33"/><rect x="4" y="11.5" width="32" height="22" rx="1" ${fo()}/><path fill="${c}" d="M6.5 33.5v-8a4 4 0 0 1 8 0v8zM16 33.5v-8a4 4 0 0 1 8 0v8zM25.5 33.5v-8a4 4 0 0 1 8 0v8z"/>`],
+    // Reihenhäuser
+    ['#9A3412', (c) => `<path ${fo(W, 0.7)} d="M4.5 33V20l4.8-5 4.8 5v13z"/><path ${fo()} d="M15.2 33V15.5l4.8-5 4.8 5V33z"/><path ${fo(W, 0.85)} d="M25.9 33V19l4.8-5 4.8 5v14z"/><g fill="${c}"><rect x="8" y="27" width="2.6" height="6"/><rect x="18.7" y="26" width="2.6" height="7"/><rect x="29.4" y="27" width="2.6" height="6"/></g>`],
+    // Giebel mit Tür
+    ['#B0611A', () => `<path ${st(4.4)} d="M5.5 21.5 20 8l14.5 13.5"/><rect x="16" y="19.5" width="8" height="13" rx="1.4" ${fo()}/><path ${st(3, W, 0.6)} d="M8 34h24"/>`],
+    // Haus auf Plakette
+    ['#93400F', (c) => `<circle cx="20" cy="20" r="14" ${fo()}/><path fill="${c}" d="M11 21.5 20 13l9 8.5V29H11z"/><rect x="18" y="23.5" width="4" height="5.5" ${fo()}/>`],
+    // Gartenzaun
+    ['#A16207', () => {
+      const pick = [5, 10.2, 15.4, 20.6, 25.8, 31].map((x) => `<path d="M${x} 33V13l2-3 2 3v20z"/>`).join('');
+      return `<path ${st(2.6, W, 0.6)} d="M3.5 18.5h33M3.5 27h33"/><g ${fo()}>${pick}</g>`;
+    }],
+    // Briefkasten
+    ['#78350F', (c) => `<path ${st(3.2)} d="M18 23v11.5"/><path ${st(2.6, W, 0.75)} d="M30 19V6.5h4.5"/><path ${fo()} d="M6.5 23V15a6 6 0 0 1 6-6H25a6 6 0 0 1 6 6v8z"/><path ${st(2.4, c)} d="M11 16.5h9"/>`],
+    // Türklinke mit Schild
+    ['#8B3A14', (c) => `<rect x="11" y="5.5" width="10" height="29" rx="5" ${fo()}/><path ${st(4)} d="M16 14.5h15"/><circle cx="16" cy="14.5" r="1.4" fill="${c}"/><path fill="${c}" d="M16 22.5a2.2 2.2 0 0 1 1.2 4l.8 3.8h-4l.8-3.8a2.2 2.2 0 0 1 1.2-4z"/>`],
+    // Treppe
+    ['#B45309', () => `<path ${fo()} d="M5 34.5V28.5h6v-6h6v-6h6v-6h6v-6h6v30z"/><path ${st(2.4, W, 0.6)} d="M4 24 25 4"/>`],
+    // Parzellenplan
+    ['#9C5A10', () => `<rect x="5.5" y="5.5" width="13" height="13" rx="1.6" ${fo()}/><rect x="22.6" y="6.6" width="10.8" height="10.8" rx="1.4" ${st(2.4)}/><rect x="6.6" y="22.6" width="10.8" height="10.8" rx="1.4" ${st(2.4)}/><rect x="21.5" y="21.5" width="13" height="13" rx="1.6" ${fo(W, 0.65)}/>`],
+    // Haus mit Turm
+    ['#7C2D12', (c) => `<path ${fo()} d="M4.5 33V20.5l8.5-7.5 8.5 7.5V33z"/><path ${fo(W, 0.8)} d="M23 33V17h9v16z"/><path ${fo()} d="M21.5 17.5 27.5 5.5l6 12z"/><g fill="${c}"><rect x="11" y="26" width="4" height="7"/><rect x="25.8" y="20.5" width="3.4" height="4.2" rx="1.7"/></g>`],
+    // Wohnblock mit Balkonen
+    ['#A0522D', (c) => {
+      const win = [];
+      for (const y of [8.5, 15.5, 22.5]) for (const x of [14, 22]) win.push(`<rect x="${x}" y="${y}" width="4" height="4" rx=".6"/>`);
+      return `<rect x="11.5" y="5" width="17" height="29" rx="1.4" ${fo()}/><g fill="${c}">${win.join('')}<rect x="17.8" y="28.5" width="4.4" height="5.5"/></g><path ${st(2.6, W, 0.75)} d="M6.5 13.5h5M6.5 20.5h5M6.5 27.5h5M28.5 13.5h5M28.5 20.5h5M28.5 27.5h5"/>`;
+    }],
+    // Fachwerkhaus
+    ['#854D0E', (c) => `<path ${fo()} d="M7 33V17.5l13-10.5 13 10.5V33z"/><path ${st(2.2, c)} d="M7 18.5h26M7 25.5h26M20 18.5V33M7.5 18.5l6.5 7M32.5 18.5l-6.5 7"/>`],
+    // Schlüsselloch
+    ['#9A3412', (c) => `<circle cx="20" cy="20" r="14" ${fo()}/><path fill="${c}" d="M20 10.5a4.3 4.3 0 0 1 2.4 7.9l1.8 9.6h-8.4l1.8-9.6a4.3 4.3 0 0 1 2.4-7.9z"/>`],
+    // Haus mit Baum
+    ['#B0611A', (c) => `<path ${st(2.6, W, 0.8)} d="M28.5 21v12"/><circle cx="28.5" cy="15.5" r="7" ${fo(W, 0.8)}/><path ${fo()} d="M4.5 33V21.5L13 14l8.5 7.5V33z"/><rect x="11" y="26" width="4" height="7" fill="${c}"/><path ${st(2.4)} d="M3.5 34h33"/>`],
+    // Dach mit Gaube
+    ['#93400F', (c) => `<path ${fo()} d="M4 31.5 20 8.5l16 23z"/><path fill="${c}" d="M15.5 27v-5.5l4.5-4 4.5 4V27z"/><path ${st(2.4, W, 0.7)} d="M3.5 34.5h33"/>`],
+    // Grundstücksfahne
+    ['#A16207', () => `<path ${st(2.6)} d="M14 31V6.5"/><path ${fo()} d="M14 6.5h14l-3.4 4.8 3.4 4.8H14z"/><path ${st(2.6, W, 0.65)} d="M5 33c5-3 25-3 30 0"/>`],
+    // Maßband
+    ['#7C2D12', (c) => `<path ${fo(W, 0.78)} d="M20 23.5h15v6H20z"/><path ${st(1.8, c)} d="M25 23.5v2.6M29 23.5v2.6M33 23.5v2.6"/><circle cx="16" cy="20" r="11" ${fo()}/><circle cx="16" cy="20" r="4" fill="${c}"/><circle cx="16" cy="20" r="1.5" ${fo()}/>`],
+    // Haus mit Aufwärtspfeil
+    ['#8B3A14', () => `<path ${st(2.8)} d="M6 19.5V33h28V19.5M3.5 21.5 20 7.5l16.5 14"/><path ${fo()} d="M17.6 31v-7h-4L20 16.5l6.4 7.5h-4v7z"/>`],
   ],
 
   // ---------------------------------------------------------------- Versorger: Cyan und Himmelblau
@@ -256,6 +478,71 @@ const DEF = {
     ['#0E87A8', () => `<path ${fo()} d="M10.5 11.5 20 6l9.5 5.5z"/><rect x="11" y="12.2" width="18" height="8" rx="1.4" ${fo(W, 0.9)}/><path ${st(2.4)} d="M14.5 20.2 12 33M25.5 20.2 28 33M20 20.2V33"/><path ${st(1.6, W, 0.75)} d="M13.2 26.6h13.6"/>`],
     // Kreislauf
     ['#0B6E99', () => `<path ${st(3)} d="M29.2 17.5A9.6 9.6 0 0 0 12.4 13.4"/><path ${fo()} d="M8.6 10.2l1.6 7.4 6.2-3.8z"/><path ${st(3)} d="M10.8 22.5a9.6 9.6 0 0 0 16.8 4.1"/><path ${fo()} d="M31.4 29.8l-1.6-7.4-6.2 3.8z"/><path ${fo(W, 0.75)} d="${drop(20, 15.2, 2.7)}"/>`],
+    // Wasserwellen
+    ['#0C7FA6', () => {
+      const wave = (y) => `M5 ${y}q3.75-4 7.5 0t7.5 0 7.5 0 7.5 0`;
+      return `<path ${st(3.2)} d="${wave(13)}"/><path ${st(3.2, W, 0.8)} d="${wave(20.5)}"/><path ${st(3.2, W, 0.6)} d="${wave(28)}"/>`;
+    }],
+    // Solarpanel
+    ['#0369A1', (c) => `<path ${st(2.6)} d="M17 26v7M11.5 33.5h11"/><path ${fo()} d="M10.5 7.5h23l-4.5 18.5H6z"/><path ${st(2, c)} d="M8.2 16.8h23M17.5 7.5l-3.5 18.5M25.5 7.5l-3.5 18.5"/>`],
+    // Gasbrenner
+    ['#1478A8', () => `<g ${fo()}><path d="${drop(11, 13.5, 2.6)}"/><path d="${drop(17, 11.5, 2.8)}"/><path d="${drop(23, 11.5, 2.8)}"/><path d="${drop(29, 13.5, 2.6)}"/></g><rect x="6" y="24" width="28" height="4.4" rx="2.2" ${fo()}/><path ${st(2.6, W, 0.65)} d="M10 32.5h20"/>`],
+    // Zählerskala
+    ['#0E7490', () => {
+      const ticks = [-60, -30, 0, 30, 60].map((a) => { const [x1, y1] = pt(20, 26, 9.5, a), [x2, y2] = pt(20, 26, 12.5, a); return `M${x1} ${y1}L${x2} ${y2}`; }).join('');
+      return `<path ${st(3.2)} d="M6 26a14 14 0 0 1 28 0"/><path ${st(2.4, W, 0.7)} d="${ticks}"/><path ${st(3)} d="M20 26l6.2-7.4"/><circle cx="20" cy="26" r="3.2" ${fo()}/><path ${st(2.6, W, 0.6)} d="M8 33h24"/>`;
+    }],
+    // Rohrbogen mit Flanschen
+    ['#0A5F80', () => `<path ${st(5.4)} d="M9 12.5h8.5a6 6 0 0 1 6 6V29"/><rect x="5" y="7" width="4" height="11" rx="1" ${fo()}/><rect x="18" y="29" width="11" height="4" rx="1" ${fo()}/>`],
+    // Kühlturm mit Dampf
+    ['#0891B2', () => `<path ${fo(W, 0.6)} d="M12.5 12.5a4 4 0 0 1 2.5-5.6 5.6 5.6 0 0 1 10 0 4 4 0 0 1 2.5 5.6z"/><path ${fo()} d="M10.5 34c2.4-6.4 2.4-12.4-1-18h21c-3.4 5.6-3.4 11.6-1 18z"/>`],
+    // Staudamm
+    ['#0F8DB8', () => `<path ${fo(W, 0.5)} d="M4 15h15v19H4z"/><path ${st(2.4)} d="M5 19c2-1.6 4-1.6 6 0s4 1.6 6 0"/><path ${fo()} d="M17 7h6l8 27H17z"/><path ${st(2.6, W, 0.7)} d="M32 29.5c1 1.6 2 2.6 3.5 3"/>`],
+    // Mülltonne
+    ['#155E75', (c) => `<path ${fo()} d="M10 13h20l-2 18H12z"/><rect x="8" y="8.5" width="24" height="4.4" rx="1.6" ${fo()}/><path ${st(2.2, c)} d="M16 17v10M20 17v10M24 17v10"/><circle cx="14" cy="32.4" r="2.4" ${fo()} stroke="${c}" stroke-width="1.4"/><circle cx="26" cy="32.4" r="2.4" ${fo()} stroke="${c}" stroke-width="1.4"/>`],
+    // Thermometer
+    ['#0284C7', (c) => `<path ${fo()} d="M15.5 8.5a4.5 4.5 0 0 1 9 0v14.6a7.5 7.5 0 1 1-9 0z"/><path ${st(2.6, c)} d="M20 9.5v16"/><circle cx="20" cy="28.6" r="3.6" fill="${c}"/><path ${st(2.2, W, 0.7)} d="M27.5 10.5h3.5M27.5 15.5h3.5M27.5 20.5h3.5"/>`],
+    // Netzstecker
+    ['#0679A8', (c) => `<path ${st(3)} d="M15 4v6.5M25 4v6.5M20 26v9"/><path ${fo()} d="M10.5 10h19v7.5a9.5 9.5 0 0 1-19 0z"/><path ${st(2.2, c, 0.7)} d="M15 15.5h10"/>`],
+    // Wasserrad
+    ['#0E87A8', () => {
+      const sp = Array.from({ length: 8 }, (_, i) => { const [x, y] = pt(20, 17, 13, i * 45); return `M20 17L${x} ${y}`; }).join('');
+      return `<path ${st(2.6)} d="${sp}"/><circle cx="20" cy="17" r="9" ${st(2.6)}/><circle cx="20" cy="17" r="3.2" ${fo()}/><path ${st(2.8, W, 0.65)} d="M4 34c2.6-2 5.4-2 8 0s5.4 2 8 0 5.4-2 8 0 5.4 2 8 0"/>`;
+    }],
+    // Hochspannung-Warnschild
+    ['#0B6E99', (c) => `<path ${fo()} d="M20 5.5c1 0 1.8.5 2.3 1.4l12.4 22c1 1.8-.2 4.1-2.3 4.1H7.6c-2.1 0-3.3-2.3-2.3-4.1l12.4-22c.5-.9 1.3-1.4 2.3-1.4z"/><path fill="${c}" d="M21.6 12 15 23.2h4.6l-1.6 7 6.6-11.2H20z"/>`],
+    // Duschkopf
+    ['#0C7FA6', () => `<path ${st(2.8)} d="M8 34.5V13a6 6 0 0 1 6-6h4.5a4 4 0 0 1 4 4v3"/><path ${fo()} d="M15 18.5a7.5 5 0 0 1 15 0z"/><path ${st(2.4, W, 0.75)} d="M17.5 22.5l-1 3.5M22.5 22.5v3.5M27.5 22.5l1 3.5M16 29.5l-1 3.5M22.5 29.5v3.5M29 29.5l1 3.5"/>`],
+    // Ladesäule
+    ['#0369A1', (c) => `<path ${st(2.6)} d="M23 20h3.5a3 3 0 0 1 3 3v5"/><rect x="26.8" y="27.5" width="5.4" height="5.4" rx="1.2" ${fo()}/><rect x="9" y="5.5" width="14" height="28" rx="2.6" ${fo()}/><path fill="${c}" d="M17.4 9.5 12.6 16.5h3.2l-1.2 5 4.8-7.2h-3.2z"/><path ${st(2.4, W, 0.65)} d="M5.5 34.5h29"/>`],
+    // Gasbehälter
+    ['#1478A8', (c) => `<path ${fo()} d="M8 12v18.5c0 2 5.4 3.6 12 3.6s12-1.6 12-3.6V12z"/><ellipse cx="20" cy="12" rx="12" ry="3.8" ${fo(W, 0.7)}/><path ${st(2, c)} d="M14 17v14.5M20 17.5v15.5M26 17v14.5"/>`],
+    // Gullydeckel
+    ['#0E7490', (c) => `<rect x="7" y="7" width="26" height="26" rx="4.5" ${fo()}/><path ${st(2.6, c)} d="M12 12.5h6.5M21.5 12.5H28M12 17.5h6.5M21.5 17.5H28M12 22.5h6.5M21.5 22.5H28M12 27.5h6.5M21.5 27.5H28"/>`],
+    // drei Tropfen
+    ['#0891B2', () => `<path ${fo()} d="${drop(20, 5, 8)}"/><path ${fo(W, 0.75)} d="${drop(9, 19, 4)}"/><path ${fo(W, 0.6)} d="${drop(31, 19, 4)}"/>`],
+    // Netzknoten im Sechseck
+    ['#0A5F80', (c) => {
+      const p = Array.from({ length: 6 }, (_, i) => pt(20, 20, 12.5, i * 60 + 30));
+      return `<path ${st(2.4, W, 0.6)} d="${poly(20, 20, 12.5, 6, 30)}"/><path ${st(2.6)} d="${p.filter((_, i) => i % 2 === 0).map(([x, y]) => `M20 20L${x} ${y}`).join('')}"/><g ${fo()}>${p.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.8"/>`).join('')}<circle cx="20" cy="20" r="4"/></g><circle cx="20" cy="20" r="1.5" fill="${c}"/>`;
+    }],
+    // Isolatorenkette
+    ['#155E75', () => `<path ${st(2.8)} d="M5 7h30M20 7v20"/><g ${fo()}><ellipse cx="20" cy="11.5" rx="6" ry="2"/><ellipse cx="20" cy="16" rx="6" ry="2"/><ellipse cx="20" cy="20.5" rx="6" ry="2"/></g><path ${st(2.6)} d="M4.5 32c4-4 9-5 15.5-5s11.5 1 15.5 5"/>`],
+    // Wasserstoff-Molekül
+    ['#0284C7', (c) => `<path ${st(4)} d="M16 20h8"/><circle cx="11.5" cy="20" r="7" ${fo()}/><circle cx="28.5" cy="20" r="7" ${fo(W, 0.8)}/><g fill="${c}"><circle cx="9.5" cy="17.6" r="1.8"/><circle cx="26.5" cy="17.6" r="1.8"/></g>`],
+    // Hydrant
+    ['#0B6E99', (c) => `<path ${fo()} d="M13 13.5a7 7 0 0 1 14 0z"/><rect x="18.5" y="4.5" width="3" height="3" rx=".6" ${fo()}/><rect x="13" y="14.5" width="14" height="16" rx="1" ${fo()}/><rect x="8.5" y="17.5" width="5" height="5" rx="1" ${fo(W, 0.8)}/><rect x="26.5" y="17.5" width="5" height="5" rx="1" ${fo(W, 0.8)}/><rect x="10" y="30.5" width="20" height="4" rx="1.2" ${fo()}/><circle cx="20" cy="22.5" r="2.4" fill="${c}"/>`],
+    // Wärmepumpe
+    ['#0E87A8', (c) => {
+      const blades = [0, 120, 240].map((a) => `<ellipse cx="16" cy="16.6" rx="2" ry="3.4" transform="rotate(${a} 16 20)"/>`).join('');
+      return `<rect x="5" y="9" width="30" height="22" rx="3" ${fo()}/><circle cx="16" cy="20" r="7.6" fill="${c}"/><g ${fo()}>${blades}<circle cx="16" cy="20" r="1.6"/></g><path ${st(2, c)} d="M27 14.5h4M27 18.5h4M27 22.5h4M27 26.5h4"/><path ${st(2.6, W, 0.7)} d="M9 31v3M31 31v3"/>`;
+    }],
+    // Regenwolke
+    ['#0679A8', () => `<path ${fo()} d="M11 23a6 6 0 0 1-.6-12A8.5 8.5 0 0 1 27 10a6.5 6.5 0 0 1 2 13z"/><path ${st(2.6, W, 0.75)} d="M14 27.5l-1.5 4.5M20.5 27.5 19 32M27 27.5l-1.5 4.5"/>`],
+    // Kippschalter
+    ['#0C7FA6', (c) => `<rect x="10" y="5" width="20" height="30" rx="4" ${fo()}/><rect x="14" y="10" width="12" height="20" rx="2" fill="${c}"/><rect x="15.6" y="11.6" width="8.8" height="8.4" rx="1.2" ${fo()}/>`],
+    // Schwengelpumpe
+    ['#155E75', () => `<path ${st(3)} d="M14 12 5.5 6.5M22 15h6.5v3"/><rect x="14" y="9.5" width="8" height="22.5" rx="2" ${fo()}/><rect x="9.5" y="31" width="17" height="3.4" rx="1" ${fo()}/><path ${fo(W, 0.8)} d="${drop(28.5, 21, 2.4)}"/>`],
   ],
 
   // ---------------------------------------------------------------- Telekommunikation: Violett
