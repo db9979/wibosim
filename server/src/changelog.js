@@ -2,6 +2,13 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.63.0', date: '2026-12-05', title: 'Firmenporträt: alles über eine Firma auf einer Seite – auch als PDF', items: [
+    { type: 'neu', text: 'Firmenporträt: Knopf beim Wert öffnet eine ausführliche Seite mit Kopfdaten, Kennzahlen über bis zu zwölf Quartale, langem Kursverlauf mit Vergleich zu Index und Branche, Aktionären und Leihe, Chronik, Meldungen, Wirkung von Zins, Konjunktur und Energie sowie einem Vergleich mit den Wettbewerbern.' },
+    { type: 'neu', text: '„Drucken / als PDF“ erzeugt ein sauberes mehrseitiges Dokument mit Kopf- und Fußzeile.' },
+    { type: 'neu', text: 'Analystenfazit zu jeder Firma – nur aus den Zahlen der Seite, ohne Kaufempfehlung oder Kursziel.' },
+    { type: 'neu', text: 'Porträts lassen sich teilen (Adresse /firma/KÜRZEL) und gibt es auch für Firmen, die nicht mehr notiert sind.' },
+    { type: 'neu', text: 'KI-Agenten (MCP): Werkzeug get_company_portrait.' },
+  ] },
   { version: '0.62.2', date: '2026-12-05', title: 'Stabilere Prüfungen', items: [
     { type: 'fix', text: 'Interne Prüfung der Bilanzhistorie schlug gelegentlich zufällig fehl; dadurch wurden zwei Versionen nicht ausgeliefert. Keine Änderung am Spiel.' },
   ] },
