@@ -285,6 +285,22 @@ const GAME_SCHEMA = {
   guardMinScore:      [30, { group: 'Mehrfachkonten', label: 'Kontenpaare im Admin zeigen ab', unit: 'Punkte', min: 5, max: 100 }],
   guardKeepDays:      [30, { group: 'Mehrfachkonten', label: 'Kennungen und Zeitpunkte aufbewahren (danach gelöscht)', unit: 'Tage', min: 1, max: 180 }],
   guardLoginGapMin:   [3, { group: 'Mehrfachkonten', label: 'Anmeldungen gelten als gekoppelt, wenn sie so dicht beieinander liegen', unit: 'min', min: 1, max: 60 }],
+  // Team Daten (usage.js, survey.js, privacy.js): Nutzungsstatistik, Umfrage am Saisonende, Datenschutz (Präfix dat…)
+  datStats:           [process.env.USAGE_STATS !== 'off', { group: 'Datenschutz & Statistik', label: 'Nutzungsstatistik: anonym je Tag zählen, welche Ansichten und Funktionen genutzt werden (keine Einzelverläufe)' }],
+  datStatsKeepDays:   [180, { group: 'Datenschutz & Statistik', label: 'Nutzungsstatistik: Tageszähler aufbewahren', unit: 'Tage', min: 7, max: 3650 }],
+  datSelfDelete:      [true, { group: 'Datenschutz & Statistik', label: 'Spieler dürfen ihr Konto selbst löschen (mit Passwort)' }],
+  datDeletedName:     ['(gelöschtes Konto)', { group: 'Datenschutz & Statistik', label: 'Platzhaltername gelöschter Konten in Historien, Kommentaren und Ranglisten', maxLen: 30 }],
+  datBugDays:         [180, { group: 'Datenschutz & Statistik', label: 'Fehlerberichte löschen nach (0 = nie)', unit: 'Tagen', min: 0, max: 3650 }],
+  datOperator:        ['', { group: 'Datenschutz & Statistik', label: 'Datenschutzhinweis: Betreiber (Name und Anschrift; Zeilenumbruch mit Komma)', maxLen: 300 }],
+  datContact:         ['', { group: 'Datenschutz & Statistik', label: 'Datenschutzhinweis: Kontakt für Datenschutzfragen (E-Mail)', maxLen: 120 }],
+  datPolicyExtra:     ['', { group: 'Datenschutz & Statistik', label: 'Datenschutzhinweis: weitere Hinweise des Betreibers (optional)', maxLen: 2000 }],
+  datSurvey:          [true, { group: 'Umfrage am Saisonende', label: 'Kurze, freiwillige Umfrage im Saisonrückblick (einmal je Saison und Spieler, Antworten ohne Kontobezug)' }],
+  datSurveyQ1:        ['Was hat dir in dieser Saison am meisten Spaß gemacht?', { group: 'Umfrage am Saisonende', label: 'Frage 1 (Auswahl + Freitext; leer = weglassen)', maxLen: 160 }],
+  datSurveyQ1Opts:    [['Handeln an der Börse', 'Politik & Parlament', 'Battles & Turniere', 'Clans & Fonds', 'Börsenzeitung & Nachrichten', 'Ranglisten & Erfolge', 'Coach & Hilfe'], { group: 'Umfrage am Saisonende', label: 'Antworten zu Frage 1', maxItems: 12 }],
+  datSurveyQ2:        ['Was hat dich genervt?', { group: 'Umfrage am Saisonende', label: 'Frage 2 (Auswahl + Freitext; leer = weglassen)', maxLen: 160 }],
+  datSurveyQ2Opts:    [['Zu kompliziert', 'Zu wenig los', 'Zu viele Hinweise', 'Bedienung auf dem Handy', 'Ladezeiten oder Fehler', 'Andere Spieler', 'Nichts'], { group: 'Umfrage am Saisonende', label: 'Antworten zu Frage 2', maxItems: 12 }],
+  datSurveyQ3:        ['Wie gefällt dir WiBoSim insgesamt?', { group: 'Umfrage am Saisonende', label: 'Frage 3 (Note 1–5 Sterne; leer = weglassen)', maxLen: 160 }],
+  datSurveyKeepDays:  [730, { group: 'Umfrage am Saisonende', label: 'Antworten aufbewahren (0 = unbegrenzt)', unit: 'Tage', min: 0, max: 3650 }],
 };
 
 const NEWS_SCHEMA = {

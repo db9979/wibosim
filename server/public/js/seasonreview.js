@@ -15,6 +15,7 @@ import { achMedal, burstFrom, celebrate } from './celebrate.js';
 import { dayLbl, dayHover } from './days.js';
 import { storyLines } from './sharetext.js';
 import { goalsReviewHtml } from './exp.js';
+import { mountSurvey } from './survey.js';
 
 let modal = null;   // { el, close, data }
 
@@ -136,6 +137,7 @@ function render() {
   </div>`;
   patch(wrap, html);
   drawCharts(r);
+  mountSurvey(modal.el, r);   // Umfrage am Saisonende (survey.js)
 }
 
 function drawCharts(r) {

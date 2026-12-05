@@ -41,6 +41,7 @@ import { tokenHash } from './auth.js';
 import { OpsDesk, collectFacts } from './opsdesk.js';
 import { styleView, KI_STYLE_FUNCS } from './kistyle.js';
 import { myTrades } from './tradeoverlay.js';
+import { installData } from './dataroutes.js';
 
 const PORT = Number(process.env.PORT ?? 8086);
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
@@ -101,6 +102,7 @@ function shutdown(code) {
   try { game.broadcast({ type: 'restart', reason: code === 0 ? 'update' : 'error' }); } catch { /* egal */ }
   try { ops.saveNow(); } catch { /* Leitstand noch nicht angelegt */ }
   try { watch.flush(); } catch { /* Wache noch nicht angelegt */ }
+  try { dat.flush(); } catch { /* Statistik noch nicht angelegt */ }
   try { keys.flush(); game.flush(true); store.close(); console.log('[state] gespeichert, beende.'); } catch (e) { console.error('[state] Speichern fehlgeschlagen', e); }
   // kurz warten, damit die Nachricht noch rausgeht (Spielstand ist bereits gespeichert)
   setTimeout(() => process.exit(code), 300);
@@ -836,6 +838,9 @@ app.post('/api/admin/llm/test', admin, wrap(async (req) => {
   store.audit(req.player.name, 'llmTest', { ok: r.ok, ms: r.ms ?? null });
   return { ...r, model: settings.news.llmModel || null, saved: !!llm };
 }));
+// Team Daten (dataroutes.js): Nutzungsstatistik, Umfrage am Saisonende, Datenexport, Konto löschen, Datenschutzhinweis
+const dat = installData({ app, game, store, auth, admin, wrap, ACTIONS, READ_ONLY, MAINT_OK, every, bugDir: bugs.dir,
+  onlineIds: () => [...clients.values()].map((c) => c.playerId), limits: { auth: authLimit, api: apiLimit } });
 app.get('/admin', (req, res) => res.sendFile('admin.html', { root: PUBLIC }));   // root: sonst 404, wenn ein Elternordner mit Punkt beginnt
 app.use('/api', (req, res) => res.status(404).json({ error: 'Nicht gefunden' }));
 // Fehler beim Einlesen des Bodys an /mcp (kaputtes JSON, zu groß): JSON-RPC-Fehler ohne Stacktrace

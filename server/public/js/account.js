@@ -10,6 +10,7 @@ import { themeChooser } from './theme.js';
 import { pendingInvite, inviteHeadHtml, afterRegister, inviteFieldsetHtml } from './invite.js';
 import { agentKeysFieldsetHtml, bindAgentKeys } from './agentkeys.js';
 import { tabyFieldsetHtml, bindTaby } from './taby.js';
+import { privacyFieldsetHtml, bindPrivacy, policyLink } from './privacy.js';
 
 let onAuthed = async () => {};
 let onLoggedOut = () => {};
@@ -42,7 +43,8 @@ export function openAuth(mode = 'login', msg = '', opt = {}) {
       <p class="err-line" id="authErr" role="alert"></p>
       <button type="submit" class="btn wide" id="authBtn">Anmelden</button>
     </form>
-    <p class="muted small">Du kannst auch ohne Anmeldung zuschauen – Handel, Abstimmungen und Battles brauchen ein Konto.</p>`, { label: 'Anmelden' });
+    <p class="muted small">Du kannst auch ohne Anmeldung zuschauen – Handel, Abstimmungen und Battles brauchen ein Konto.</p>
+    <p class="muted small dat-auth-note">Was beim Mitspielen gespeichert wird: ${policyLink()}.</p>`, { label: 'Anmelden' });
   let m = mode;
   const setMode = (x) => {
     m = x;
@@ -165,6 +167,7 @@ export function openSettings() {
       ${inviteFieldsetHtml()}
       ${agentKeysFieldsetHtml()}
       ${tabyFieldsetHtml()}
+      ${privacyFieldsetHtml()}
       <details class="trail-box"><summary>Meine letzten Aktionen</summary>
         <p class="muted small">Was dieses Gerät in dieser Sitzung an den Server geschickt hat – mit Ergebnis. Hilft bei der Frage „Ist mein Befehl angekommen?“.</p>
         ${trailHtml()}
@@ -180,6 +183,7 @@ export function openSettings() {
     </form>`, { label: 'Profil und Einstellungen' });
   bindAgentKeys(el);
   bindTaby(el);
+  bindPrivacy(el, () => close());
   el.querySelector('#sSound').addEventListener('change', (e) => {
     setSound(e.target.checked);
     if (e.target.checked) { unlockSound(); playConfirm({ force: true }); }

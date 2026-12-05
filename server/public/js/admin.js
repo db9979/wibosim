@@ -15,6 +15,7 @@ import { initEvtAdmin, evtAdminCard, loadEvtAdmin } from './adminevt.js';
 import { initLettersAdmin, lettersAdminCard, loadLettersAdmin } from './adminexp.js';
 import { sysWarnHtml, sysBackupHtml, loadSysBackup, sysBackupAction } from './sysbackup.js';
 import { sysAlertsHtml, loadSysAlerts, sysAlertsAction, multiHtml, loadMulti, multiAction } from './syswatch.js';
+import { initDataAdmin, dataHtml, loadData } from './admindata.js';
 
 let sec = 'overview';
 let ov = null;          // Übersicht
@@ -214,6 +215,7 @@ const SET_CATS = [
   ['energy', 'Energiedaten', 'bolt', ['Energiedaten']],
   ['mail', 'E-Mail', 'mail', ['E-Mail']],
   ['upkeep', 'Datenpflege', 'archive', ['Datenpflege', 'Sicherung außer Haus', 'Ausfall-Meldungen']],
+  ['privacy', 'Datenschutz & Statistik', 'lock', ['Datenschutz & Statistik', 'Umfrage am Saisonende']],
 ];
 let setCat = localStorage.getItem('wibo.admin.setCat') || 'time';
 /** Querverweis als Link-Knopf, z. B. goSet('mail', 'Einstellungen → E-Mail') */
@@ -1300,6 +1302,7 @@ async function render() {
   else if (sec === 'bugs') { el.innerHTML = bugsHtml(); loadBugs(); }
   else if (sec === 'bots') { el.innerHTML = botsHtml(); loadBots(); loadMulti(); }
   else if (sec === 'ki') { el.innerHTML = opsHtml(); loadOps(); }
+  else if (sec === 'data') { el.innerHTML = dataHtml(); loadData(); }
 }
 
 document.addEventListener('click', async (e) => {
@@ -1403,6 +1406,7 @@ document.addEventListener('change', (e) => {
 initTheme();
 initVersion();
 initOps(() => sec === 'ki');
+initDataAdmin();
 initEvtAdmin();
 initLettersAdmin();
 // Abmelden direkt aus dem Admin-Bereich: Sitzung beenden, zurück zur Startseite

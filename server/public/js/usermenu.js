@@ -36,6 +36,7 @@ export function toggleUserMenu(anchor) {
     <button type="button" role="menuitem" data-um="settings">${icon('gear', { size: 16 })}Profil &amp; Einstellungen</button>
     <button type="button" role="menuitem" data-act="notifPrefs">${icon('bell', { size: 16 })}Benachrichtigungen</button>
     <button type="button" role="menuitem" data-um="review">${icon('season', { size: 16 })}Saisonrückblick</button>
+    <a role="menuitem" href="/datenschutz" target="_blank" rel="noopener">${icon('lock', { size: 16 })}Datenschutz &amp; meine Daten</a>
     ${p?.isAdmin ? `<a role="menuitem" href="/admin">${icon('shield', { size: 16 })}Admin-Bereich</a>` : ''}
     <button type="button" role="menuitem" data-um="logout" class="um-logout">${icon('logout', { size: 16 })}Abmelden</button>`;
   document.body.append(menu);

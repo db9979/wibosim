@@ -40,6 +40,7 @@ import { initTicker } from './js/newsticker.js';
 import { initSplash, showSplash, splashAfterLogout } from './js/splash.js';
 import { initUserMenu, toggleUserMenu, closeUserMenu } from './js/usermenu.js';
 import { initTaby } from './js/taby.js';
+import { initUsage, mountPrivacyLink } from './js/privacy.js';
 
 const PHASE_SHORT = { closed: 'Börse geschlossen', preopen: 'Vorbörse', opening: 'Eröffnungsauktion', continuous: 'Fortlaufender Handel', closing: 'Schlussauktion' };
 const VIEWS = ['heute', 'markt', 'handeln', 'depot', 'termine', 'parlament', 'battles', 'clans', 'fortschritt', 'community', 'post', 'news', 'hilfe', 'mehr'];
@@ -129,6 +130,7 @@ function renderMore() {
       ${tile('data-act="logout"', 'logout', 'Abmelden', '', ' more-logout')}`
     : tile('data-act="login"', 'key', 'Anmelden / Registrieren', 'Kostenlos mitspielen')}
     ${tile('data-act="bug"', 'bug', 'Fehler melden', 'Direkt an den Entwickler')}
+    ${tile('data-act="privacy"', 'key', 'Datenschutz', 'Was gespeichert wird')}
     ${tile('data-act="changelog"', 'sparkles', 'Was ist neu?', S.version?.version ? `Version ${esc(S.version.version)}` : 'Neuerungen im Spiel')}
     ${supportTile()}
   </div></div>`;
@@ -497,6 +499,7 @@ async function main() {
   setLogoSource((sym) => S.tickerMap.get(sym) ?? S.ipo?.pending?.find((x) => x.symbol === sym) ?? spinSrc(sym));
   initVersion();
   mountVersion(document.getElementById('verNav'));
+  mountPrivacyLink(document.getElementById('verNav')); initUsage();   // Datenschutz-Link, Nutzungsstatistik (privacy.js)
   initAccount({ authed: (isNew) => authWithToken(isNew), loggedOut });
   initSplash({ authed: (isNew) => authWithToken(isNew) });
   initUserMenu();
