@@ -461,3 +461,34 @@ test('Fehlerkorrektur: Spielleitung nimmt Absicherung und Projekt zurück, Koste
   g.firm.hedge(p, { inst: 'strom', side: 'long', frac: 1.5, quarters: 2 });
   assert.equal(pf.hedges[0].inst, 'strom');
 });
+
+test('Fehlerkorrektur: Standort, Förderung und Rückforderung zurücknehmen', async () => {
+  const g = new Game({ store: new Store(dir()) });
+  const { p, pf, s } = await startup(g);
+  day(g, 1);
+  const b0 = pf.ctlBook ?? 0, lvl0 = s.fund.consensus;
+  const region = Object.keys(R.REGIONS).find((r) => !pf.sites.some((x) => x.region === r));
+  g.firm.site(p, { open: region });
+  assert.equal(pf.sites.length, 2);
+  assert.ok(C.adminRow(pf).undo.some((u) => u.kind === 'site' && u.id === region));
+  g.firm.adminUndo(pf.id, 'site', region);
+  assert.equal(pf.sites.length, 1);
+  assert.ok(Math.abs(pf.ctlBook - b0) < 0.01, 'Eröffnungskosten erstattet');
+  assert.ok(Math.abs(s.fund.consensus / lvl0 - 1) < 1e-9, 'Gewinnniveau wie vorher');
+  assert.throws(() => g.firm.adminUndo(pf.id, 'site', pf.sites[0].region), /Hauptsitz/);
+  // Förderung: zurück an den Staat, danach neu beantragbar
+  const id = Object.keys(R.SUBSIDIES).find((k) => { try { g.firm.subsidy(p, { id: k }); return true; } catch { return false; } });
+  assert.ok(id, 'eine Förderung ließ sich beantragen');
+  const used = g.firm.subsSeason.n;
+  g.adminAction({ name: 'admin' }, 'firmUndo', { value: { id: pf.id, kind: 'subsidy', item: id } });
+  assert.equal(pf.subsidy, null);
+  assert.equal(g.firm.subsSeason.n, used - 1);
+  assert.ok(Math.abs(pf.ctlBook - b0) < 0.01, 'Förderbetrag wieder heraus');
+  g.firm.subsidy(p, { id });
+  // Rückforderung: Erstattung und Programm wieder frei
+  pf.subsHist.unshift({ id: 'x', day: g.day, how: 'zurückgefordert', amount: 1000 });
+  const b1 = pf.ctlBook;
+  g.firm.adminUndo(pf.id, 'clawback', '0');
+  assert.ok(pf.ctlBook > b1);
+  assert.ok(!pf.subsHist.some((x) => x.how === 'zurückgefordert'));
+});

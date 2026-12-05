@@ -344,7 +344,7 @@ export function site(F, p, o = {}) {
 export function openSite(F, pf, s, r) {
   const old = R.siteMargin(pf.sites).margin;
   const E = qE(s);
-  pf.sites.push({ region: r, main: false, day: F.g.day });
+  pf.sites.push({ region: r, main: false, day: F.g.day, cost: Math.round(R.SITE_OPEN * E) });   // cost: für die Fehlerkorrektur
   mut(F, pf, s, () => { book(F, pf, s, -R.SITE_OPEN * E); level(s, R.siteMargin(pf.sites).margin / old - 1); });
   F.regrow(pf);
   decide(F, pf, 'site', `Neuer Standort: ${R.REGIONS[r].label} (${mio(R.SITE_OPEN * E)})`);
@@ -623,6 +623,7 @@ export function adminRow(pf) {
     undo: [
       ...pf.hedges.map((h) => ({ kind: 'hedge', id: h.id, label: `Absicherung ${R.HEDGE[h.inst]?.label ?? h.inst} ${h.side === 'long' ? 'gegen Anstieg' : 'gegen Rückgang'} (Tag ${h.day})`, amount: h.fee ?? 0 })),
       ...pf.projects.map((x) => ({ kind: 'project', id: x.id, label: `Projekt ${x.name} (${R.STAGES[x.kind]?.[x.stage]?.label ?? '–'}${x.jv ? ', Joint Venture' : ''})`, amount: x.spent ?? 0 })),
+      ...pf.sites.filter((x) => !x.main).map((x) => ({ kind: 'site', id: x.region, label: `Standort ${R.REGIONS[x.region]?.label ?? x.region} (Tag ${x.day ?? '–'})`, amount: x.cost ?? null })),
     ],
   };
 }
@@ -667,6 +668,21 @@ export function adminUndo(F, pf, kind, id) {
     F.tell(pf, 'Projekt zurückgenommen', `Die Spielleitung hat dein Projekt ${x.name} wegen eines Fehlers zurückgenommen und die bisherigen Kosten (${mio(x.spent ?? 0)}) der Firmenkasse erstattet. Du kannst es jetzt neu starten.`);
     F.touch();
     return { kind, label: `Projekt ${x.name}`, refund: Math.round(x.spent ?? 0) };
+  }
+  if (kind === 'site') {
+    const x = pf.sites.find((y) => y.region === String(id) && !y.main);
+    if (!x) throw new Error('Diesen Standort gibt es nicht (mehr) – der Hauptsitz lässt sich nicht zurücknehmen');
+    const old = R.siteMargin(pf.sites).margin;
+    const cost = x.cost ?? R.SITE_OPEN * qE(s);
+    pf.sites = pf.sites.filter((y) => y !== x);
+    // Eröffnungskosten zurück, Kosten- und Wachstumswirkung des Standorts wieder heraus – ohne Abfindung wie beim Schließen
+    mut(F, pf, s, () => { book(F, pf, s, cost); level(s, R.siteMargin(pf.sites).margin / old - 1); });
+    F.regrow(pf);
+    const what = `Standort ${R.REGIONS[x.region]?.label ?? x.region}`;
+    decide(F, pf, 'site', `Spielleitung: ${what} zurückgenommen (Fehlerkorrektur), ${mio(cost)} erstattet`);
+    F.tell(pf, 'Standort zurückgenommen', `Die Spielleitung hat den ${what} wegen eines Fehlers zurückgenommen und die Eröffnungskosten (${mio(cost)}) der Firmenkasse erstattet. Du kannst ihn jetzt neu eröffnen.`);
+    F.touch();
+    return { kind, label: what, refund: Math.round(cost) };
   }
   throw new Error('Unbekannte Art');
 }

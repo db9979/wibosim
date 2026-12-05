@@ -1125,7 +1125,8 @@ export class Firms {
   adminUndo(id, kind, item) {
     const pf = this.get(id);
     if (!pf || pf.status === 'closed') throw new Error('Unbekannte oder beendete Firma');
-    const r = C.adminUndo(this, pf, String(kind ?? ''), item);
+    const k = String(kind ?? '');
+    const r = k === 'subsidy' || k === 'clawback' ? X.adminUndo(this, pf, k, item) : C.adminUndo(this, pf, k, item);
     this.#note(`Spielleitung: ${r.label} bei ${pf.name} zurückgenommen (Fehlerkorrektur)`, pf.id);
     return r;
   }
@@ -1315,7 +1316,7 @@ export class Firms {
           reports: pf.reports, trust: pf.trust, credLog: pf.credLog ?? 0, misses: pf.misses ?? 0, dd: pf.dd.length, foundedDay: pf.foundedDay, ipoDay: pf.ipoDay ?? null,
           ended: pf.ended ?? null, levers: this.#publicLevers(pf.levers, pf.status === 'listed'),
           rival: !!g.players.get(pf.owner)?.rival, bot: pf.bot ?? null, notices: (pf.notices ?? []).length, adhoc: (pf.adhoc ?? []).length, scandals: pf.scandals ?? 0,
-          ctl: pf.status !== 'closed' ? { ...C.adminRow(pf), ...X.adminRow(pf) } : null,
+          ctl: pf.status !== 'closed' ? (() => { const a = C.adminRow(pf); return { ...a, ...X.adminRow(pf), undo: [...a.undo, ...X.undoItems(pf)] }; })() : null,
         };
       }),
       rivalMax: this.cfg.firmRivalMax ?? 1, fame: this.fame.slice(0, 5),

@@ -72,7 +72,7 @@ export function subsidy(F, p, o = {}) {
     g.gov?.applyCost?.((real / gdp) * 100 * 6, 'subs');
   } catch (e) { console.warn('[firma/förderung]', e.message); }
   F.subsSeason = { season: g.season.n, n: used + 1 };
-  pf.subsidy = { id, day: g.day, until: pf.reports + P.quarters, amount: Math.round(real) };
+  pf.subsidy = { id, day: g.day, season: g.season.n, until: pf.reports + P.quarters, amount: Math.round(real) };
   F.logDecision(pf, { kind: 'subsidy', text: `${P.label}: ${mio(real)} vom ${AMT} – Auflage für ${P.quarters} Quartale: ${P.cond}` });
   news(F, `${AMT}: ${pf.name} erhält ${mio(real)} aus dem Programm „${P.label}“`, 0.05, pf, AMT);
   F.touch();
@@ -743,6 +743,50 @@ export function publicView(F, pf, p = null) {
     boardReq: r ? { label: R.BOARD_ITEMS[r.kind], text: boardText(r.kind, r.params), due: r.due, mySeat: !!p && r.seats.includes(p.id), myVote: p ? r.votes[p.id] ?? null : null } : null,
     boardLog: (pf.boardLog ?? []).slice(0, 4), wars: pf.wars ?? 0,
   };
+}
+/** Fehlerkorrektur der Spielleitung: laufende Förderung (Geld geht zurück an den Staat) und Rückforderungen (Geld zurück an die Firma) */
+export function undoItems(pf) {
+  ensure(pf);
+  const out = [];
+  if (pf.subsidy) out.push({ kind: 'subsidy', id: pf.subsidy.id, label: `Förderung ${R.SUBSIDIES[pf.subsidy.id]?.label ?? pf.subsidy.id} (läuft, Tag ${pf.subsidy.day}) – Betrag geht zurück an den Staat`, amount: -pf.subsidy.amount });
+  pf.subsHist.forEach((x, i) => { if (x.how === 'zurückgefordert') out.push({ kind: 'clawback', id: String(i), label: `Rückforderung ${R.SUBSIDIES[x.id]?.label ?? x.id} (Tag ${x.day})`, amount: Math.round(x.amount * R.SUB_CLAWBACK) }); });
+  return out;
+}
+/** Spielleitung: Förderung bzw. Rückforderung zurücknehmen; die Firma kann das Programm danach neu beantragen */
+export function adminUndo(F, pf, kind, id) {
+  ensure(pf);
+  const g = F.g;
+  const s = F.stockOf(pf);
+  if (!s?.fund) throw new Error('Firma nicht gefunden');
+  const gov = (real) => { try { const gdp = (g.gov?.budget?.hh?.gdpNom ?? BIP_START) * 1e9; g.gov?.applyCost?.((real / gdp) * 100 * 6, 'subs'); } catch (e) { console.warn('[firma/förderung]', e.message); } };
+  if (kind === 'subsidy') {
+    const x = pf.subsidy;
+    if (!x || x.id !== String(id)) throw new Error('Diese Förderung läuft nicht (mehr)');
+    const P = R.SUBSIDIES[x.id];
+    C.mut(F, pf, s, () => C.book(F, pf, s, -x.amount));
+    gov(-x.amount);
+    pf.subsidy = null;
+    if (F.subsSeason?.season === g.season.n && (x.season ?? g.season.n) === g.season.n) F.subsSeason.n = Math.max(0, F.subsSeason.n - 1);
+    F.logDecision(pf, { kind: 'subsidy', text: `Spielleitung: Förderung ${P?.label ?? x.id} zurückgenommen (Fehlerkorrektur), ${mio(x.amount)} zurück an den Staat` });
+    F.tell(pf, 'Förderung zurückgenommen', `Die Spielleitung hat die Förderung „${P?.label ?? x.id}“ wegen eines Fehlers zurückgenommen; die ${mio(x.amount)} gehen zurück an das Ministerium. Du kannst das Programm neu beantragen.`);
+    F.touch();
+    return { kind, label: `Förderung ${P?.label ?? x.id}`, refund: -x.amount };
+  }
+  if (kind === 'clawback') {
+    const i = Number(id);
+    const x = pf.subsHist[i];
+    if (!x || x.how !== 'zurückgefordert') throw new Error('Diese Rückforderung gibt es nicht (mehr)');
+    const P = R.SUBSIDIES[x.id];
+    const back = x.amount * R.SUB_CLAWBACK;
+    C.mut(F, pf, s, () => C.book(F, pf, s, back));
+    pf.rep = clamp((pf.rep ?? 60) + 10, 0, 100);
+    pf.subsHist.splice(i, 1);   // Programm wieder frei
+    F.logDecision(pf, { kind: 'subsidy', text: `Spielleitung: Rückforderung ${P?.label ?? x.id} zurückgenommen (Fehlerkorrektur), ${mio(back)} erstattet` });
+    F.tell(pf, 'Rückforderung zurückgenommen', `Die Spielleitung hat die Rückforderung zum Programm „${P?.label ?? x.id}“ wegen eines Fehlers zurückgenommen und ${mio(back)} erstattet. Das Programm kann neu beantragt werden.`);
+    F.touch();
+    return { kind, label: `Rückforderung ${P?.label ?? x.id}`, refund: Math.round(back) };
+  }
+  throw new Error('Unbekannte Art');
 }
 export function adminRow(pf) {
   ensure(pf);

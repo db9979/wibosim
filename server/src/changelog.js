@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.82.3', date: '2026-12-05', title: 'Fehlerkorrektur auch für Standorte und Förderungen', items: [
+    { type: 'neu', text: 'Spielleitung: Die Fehlerkorrektur nimmt jetzt auch Standorte zurück (Eröffnungskosten zurück, keine Abfindung, Kosten- und Wachstumswirkung wieder heraus; der Hauptsitz bleibt), laufende Förderungen (der Betrag geht an den Staat zurück, der Fördertopf der Saison wird wieder frei) und Rückforderungen (110 % zurück an die Firma, Ansehen wieder hergestellt). Danach kann der Gründer neu eröffnen bzw. neu beantragen.' },
+  ] },
   { version: '0.82.2', date: '2026-12-05', title: 'Fehlerkorrektur für Spielerfirmen', items: [
     { type: 'neu', text: 'Spielleitung: Unter Spielsteuerung → Spielerfirmen nimmt die Kachel „Fehlerkorrektur“ nach einem gemeldeten Spielfehler eine offene Absicherung oder ein laufendes Projekt zurück. Die Kosten gehen in die Firmenkasse zurück (beim Joint Venture auch beim Partner), es gibt keine Abschreibung. Der Gründer wird benachrichtigt und kann die Aktion neu ausführen. Alles steht im Verlauf und im Audit-Log.' },
   ] },
