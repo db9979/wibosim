@@ -2,6 +2,10 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.67.0', date: '2026-12-05', title: 'Aufgeräumt unter der Haube', items: [
+    { type: 'besser', text: 'Großer Umbau ohne sichtbare Änderung: Server und Admin-Menü sind in kleinere Module aufgeteilt. Das macht künftige Erweiterungen schneller und sicherer. Kurse, Takt und Datenmenge bleiben gleich (mit Simulation und Lasttest geprüft).' },
+    { type: 'fix', text: 'Einladungslinks: Die Willkommensseite brach mit einem Skriptfehler ab und zeigte keine Karte.' },
+  ] },
   { version: '0.66.0', date: '2026-12-05', title: 'Staatshaushalt', items: [
     { type: 'neu', text: 'Politik → Haushalt & Lobby zeigt jetzt den ganzen Staatshaushalt: Einnahmen nach Steuerart und Ausgaben nach Bereich, in Mrd. € und % des BIP, mit Vergleich zum Vorjahr. Die Summe ergibt immer genau das Defizit.' },
     { type: 'neu', text: 'Spielersteuer im Haushalt: Die Abgeltungsteuer, die alle Spieler zusammen tatsächlich gezahlt haben, steht als eigener Posten – ehrlich in der Größenordnung.' },
