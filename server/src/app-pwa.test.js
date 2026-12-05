@@ -238,7 +238,7 @@ test('Einhängepunkte: Abschnitt in den Benachrichtigungen, Admin-Karte, Push-We
   // Server: pwaStatic vor staticZip (routes/base.js), Routen in routes/push.js vor finishApp (index.js)
   const SRC = path.join(PUBLIC, '..', 'src');
   const base = fs.readFileSync(path.join(SRC, 'routes', 'base.js'), 'utf8');
-  assert.ok(base.indexOf('app.use(pwaStatic(PUBLIC))') > 0 && base.indexOf('app.use(pwaStatic(PUBLIC))') < base.indexOf('app.use(staticZip(PUBLIC))'));
+  assert.ok(base.indexOf('app.use(pwaStatic(PUBLIC))') > 0 && base.indexOf('app.use(pwaStatic(PUBLIC))') < base.indexOf('app.use(staticZip(PUBLIC'));
   const idx = fs.readFileSync(path.join(SRC, 'index.js'), 'utf8');
   assert.ok(idx.indexOf('installPush(app, ctx)') > 0 && idx.indexOf('installPush(app, ctx)') < idx.indexOf('finishApp(app, ctx)'));
   const { MANUAL, TERMS } = await import('../public/js/helptext.js');

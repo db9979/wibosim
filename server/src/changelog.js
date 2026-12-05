@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.70.0', date: '2026-12-05', title: 'Sicherheitsprüfung umgesetzt', items: [
+    { type: 'besser', text: 'Anmeldung: Fehlversuche bremsen jetzt je Name und Anschluss (wachsende Wartezeit statt langer Sperre für alle). Ein Angreifer kann dein Konto nicht mehr für dich aussperren.' },
+    { type: 'besser', text: 'Beim Passwortwechsel werden auf Wunsch (voreingestellt) auch die MCP-Schlüssel widerrufen.' },
+    { type: 'besser', text: 'Verbindungen ohne Anmeldung sind begrenzt und ruhen nach 10 Minuten; ein Tipp oder Klick setzt die Kurse fort.' },
+    { type: 'fix', text: 'Server-Härtung: Dateien werden im Hintergrund gepackt, Grenzen je Anschluss lassen sich nicht mehr umgehen, Fehlerberichte ohne Anmeldung sind gedeckelt, Einladungsmails ohne Links, längere Einrichtungscodes, strengere Sicherheitsregeln für den Browser, Container ohne Sonderrechte, Update-Bausteine fest angeheftet.' },
+  ] },
   { version: '0.69.0', date: '2026-12-05', title: 'WiBoSim als App mit Push', items: [
     { type: 'neu', text: 'WiBoSim lässt sich auf iPhone, iPad, Android und Desktop als App installieren (iPhone: Teilen → „Zum Home-Bildschirm“) und schickt echte Push-Benachrichtigungen – auch wenn die App geschlossen ist.' },
     { type: 'neu', text: 'Einstellungen → Benachrichtigungen → „Auf diesem Gerät“: Push einschalten, Test-Push, Geräteliste. Ein Tipp auf die Benachrichtigung öffnet die passende Stelle im Spiel.' },
