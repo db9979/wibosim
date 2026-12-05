@@ -28,6 +28,8 @@ function forceEarnings(g, s, surprise = 0.02) {
 
 test('Historie: Startbilanz und je Quartalszahlen ein Bilanzstichtag mit Kennzahlen und Rating (höchstens 12)', () => {
   const { g } = newGame();
+  // zufällige Kapitalerhöhung oder Rückkauf nach den Zahlen würde die Nettoschulden nach dem Stichtag noch verändern
+  if (g.corp) g.corp.capitalIncrease = g.corp.buyback = () => {};
   const s = stocks(g).find((x) => !x.fund.bs.bank);
   assert.equal(s.fund.bsHist.length, 1, 'Startbilanz');
   assert.equal(s.fund.bsHist[0].label, 'Start');

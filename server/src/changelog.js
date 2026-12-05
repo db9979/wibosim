@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.62.2', date: '2026-12-05', title: 'Stabilere Prüfungen', items: [
+    { type: 'fix', text: 'Interne Prüfung der Bilanzhistorie schlug gelegentlich zufällig fehl; dadurch wurden zwei Versionen nicht ausgeliefert. Keine Änderung am Spiel.' },
+  ] },
   { version: '0.62.1', date: '2026-12-05', title: 'Coach-Notiz mit Datum', items: [
     { type: 'fix', text: 'Die Tagesnotiz des Börsencoaches zeigt jetzt Wochentag und Datum (z. B. „Fr 04.12.26 · Handelstag 254“). Stammt sie vom letzten Handelsschluss, steht dabei, wann sie geschrieben wurde – spätere Orders sind darin noch nicht enthalten, die Hinweise darunter sind aktuell.' },
   ] },
