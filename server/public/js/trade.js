@@ -912,13 +912,20 @@ function holdersHtml(c) {
   const head = c.structure ? structureHtml(c) + '<h3 class="h4">Spieler mit Aktien</h3>' : '';
   if (!c.holders?.length) return `${head}<p class="muted">Kein Spieler hält ${c.kind && c.kind !== 'stock' ? 'dieses Wertpapier' : 'diese Aktie'}.</p>`;
   return `${head}<table><thead><tr><th>Spieler</th><th class="num">Stück</th><th class="num">Anteil</th></tr></thead><tbody>
-    ${c.holders.map((h) => `<tr><td>${player(h.name)}</td><td class="num">${int(h.qty)}</td><td class="num">${Number.isFinite(h.pct) ? `${num(h.pct, 4)} %` : '–'}</td></tr>`).join('')}</tbody></table>`;
+    ${c.holders.map((h) => `<tr><td>${player(h.name)}</td><td class="num">${int(h.qty)}</td><td class="num">${Number.isFinite(h.pct) ? tinyPct(h.pct) : '–'}</td></tr>`).join('')}</tbody></table>`;
 }
 
+/** Sehr kleine Anteile nicht als 0,0000 % zeigen: bis zur ersten signifikanten Stelle, unter 0,000001 % als „< 0,000001 %“ */
+function tinyPct(x) {
+  if (!(x > 0)) return `${num(0, 2)} %`;
+  if (x >= 0.01) return `${num(x, 4)} %`;
+  if (x < 1e-6) return '< 0,000001 %';
+  return `${num(x, Math.min(6, Math.ceil(-Math.log10(x)) + 1))} %`;
+}
 /** Aktionärsstruktur: Großaktionäre ab 3 % (Stimmrechtsmitteilungen), Streubesitz, eigener Anteil mit nächster Schwelle */
 function structureHtml(c) {
   const st = c.structure, me = c.stake;
-  const pc = (x) => `${num(x, x < 10 ? 2 : 1)} %`;
+  const pc = (x) => (x > 0 && x < 0.01 ? tinyPct(x) : `${num(x, x < 10 ? 2 : 1)} %`);
   const rows = st.major.map((m) => `<tr><td>${player(m.name)}${m.rival ? ' <span class="badge-s">Rivale</span>' : ''}${m.fundPct > 0 ? ` <small class="muted">(davon ${pc(m.fundPct)} Clan-Fonds)</small>` : ''}</td>
     <td class="num">${pc(m.pct)}</td><td class="num">${m.level >= st.offerAt ? `<b>${int(m.level)} %</b>` : `${int(m.level)} %`}</td></tr>`).join('');
   const own = me && me.enabled ? `<p class="small">Dein Anteil: <b>${pc(me.pct)}</b> (${int(me.qty)} St. von ${compact(me.shares)}).
