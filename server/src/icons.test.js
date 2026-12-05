@@ -31,7 +31,8 @@ test('Keine Emojis in Oberfläche und UI-Daten (E-Mails ausgenommen)', () => {
   const files = [];
   const walk = (d) => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, f.name); if (f.isDirectory()) walk(p); else if (/\.(js|html|css|json|svg)$/.test(f.name)) files.push(p); } };
   walk(path.join(ROOT, 'public'));
-  for (const f of fs.readdirSync(path.join(ROOT, 'src'))) if (f.endsWith('.js') && !f.endsWith('.test.js')) files.push(path.join(ROOT, 'src', f));
+  // src/ samt Unterordnern (server/, routes/, game/), ohne Tests
+  for (const f of fs.readdirSync(path.join(ROOT, 'src'), { recursive: true })) if (f.endsWith('.js') && !f.endsWith('.test.js')) files.push(path.join(ROOT, 'src', f));
   for (const f of files) {
     fs.readFileSync(f, 'utf8').split('\n').forEach((line, i) => {
       if (/^\s*\/\//.test(line)) return;   // Kommentare

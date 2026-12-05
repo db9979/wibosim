@@ -55,8 +55,8 @@ test('Route und Verlauf: /firma/SYM, #firma/SYM, Zurück schließt, Drucken', ()
   const app = read('public/app.js');
   assert.match(app, /initPortrait\(\)/);
   assert.match(app, /portraitStart\(`#\$\{startView\}`\)/);
-  const idx = read('src/index.js');
-  assert.match(idx, /app\.get\('\/firma\/:sym'/);
+  const idx = read('src/server/actions.js');
+  assert.match(read('src/routes/invites.js'), /app\.get\('\/firma\/:sym'/);
   assert.match(idx, /READ_ONLY\.add\('portrait'\)/);
   assert.match(idx, /portrait: \(p, m\) => \(\{ portrait: game\.portrait\.view/);
   const js = read('public/js/portrait.js');

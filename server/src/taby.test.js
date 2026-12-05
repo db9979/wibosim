@@ -30,7 +30,7 @@ test('Brücke: Erlaubnisliste stimmt mit dem Client überein, keine Geheimnisse 
 });
 
 test('CSP erlaubt Verbindungen zur lokalen Brücke', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'src', 'index.js'), 'utf8');
+  const src = fs.readFileSync(path.join(ROOT, 'src', 'routes', 'base.js'), 'utf8');
   assert.match(src, /connect-src 'self' ws: wss: http:\/\/127\.0\.0\.1:\* http:\/\/localhost:\*/);
 });
 

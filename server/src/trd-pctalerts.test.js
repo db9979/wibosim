@@ -126,6 +126,6 @@ test('Client: Alarm-Dialog bietet Kurs, seit Kauf und Tagesbewegung; Plan zeigt 
   assert.match(al, /request\('alertAdd', \{ symbol, mode, pct:/);
   const info = readFileSync(new URL('../public/js/info.js', import.meta.url), 'utf8');
   assert.match(info, /isPctAlert\(a\) \? esc\(alertLabel\(a\)\)/);
-  const idx = readFileSync(new URL('./index.js', import.meta.url), 'utf8');
+  const idx = readFileSync(new URL('./server/actions.js', import.meta.url), 'utf8');
   assert.match(idx, /mode: m\.mode, pct: m\.pct, dir: m\.dir/);
 });

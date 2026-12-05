@@ -1,0 +1,169 @@
+// Gemeinsame Aktionen für WebSocket, REST (/api/action/:name) und MCP (KI-Agenten): die Liste aller Spieler-Aktionen,
+// welche davon nur lesen (READ_ONLY: keine Wiederholungssperre, während der Wartung erlaubt) und runAction als
+// einziger Ausführungsweg (Wartungssperre, Bot-Erkennung, Freischaltungen, „Mein Tag“ auffrischen).
+// Neue Aktionen: hier in ACTIONS eintragen (oder als Bündel aus dem eigenen Modul, z. B. clubActions); nur lesende
+// zusätzlich in READ_ONLY.
+import { VIOLATIONS } from '../regulator.js';
+import { clubActions } from '../clubs.js';
+import { tournamentActions } from '../tournaments.js';
+import { evtActions } from '../specialevents.js';
+import { expActions, EXP_READ } from '../experience.js';
+import { unlActions } from '../unlocks.js';
+import { myTrades } from '../tradeoverlay.js';
+import { portfolioMsg } from './tick.js';
+
+/**
+ * Aktionen anlegen. guard = Bot-Erkennung (botguard.js).
+ * @returns {{ACTIONS: Record<string, (p: any, m: any) => any>, READ_ONLY: Set<string>, MAINT_OK: Set<string>, maintBlocked: (name: string) => boolean, runAction: Function}}
+ */
+export function createActions({ game, guard }) {
+  const need = (p) => { if (!p) throw new Error('Bitte anmelden'); return p; };
+
+  /** Nur lesende Aktionen – alle anderen sind gegen doppelte Zustellung derselben reqId geschützt */
+  const READ_ONLY = new Set(['portfolio', 'journal', 'company', 'chart', 'curve', 'candles', 'calendar', 'briefing', 'leaderboard', 'regulator',
+    'parliament', 'government', 'battles', 'liveBattles', 'quests', 'league', 'inbox', 'profile', 'friends', 'comments', 'clans', 'clan',
+    'tournaments', 'me', 'ipoList', 'formerList', 'chronicle', 'agmList', 'predictList', 'plan', 'analyses', 'population', 'todo', 'derivs', 'derivQuote', 'dmList', 'dmThread', 'seasonReview', 'rivalInterviews', 'coach', 'coachResult', 'paper', 'evtView']);
+  READ_ONLY.add('tradeJournal');   // Trade-Auswertung (tradejournal.js)
+  READ_ONLY.add('popAskLast');     // letztes Ergebnis von „Frag das Volk“ (popvoice.js)
+  for (const a of EXP_READ) READ_ONLY.add(a);   // Saisonziele, eigene Leserbriefe (experience.js)
+  READ_ONLY.add('myTrades');       // eigene Trades im Kurschart (tradeoverlay.js)
+  READ_ONLY.add('unlView');        // Freischaltungen (unlocks.js)
+  READ_ONLY.add('net');            // Delta-Takt/Sichtbarkeit (Team Netz)
+  READ_ONLY.add('portrait');       // Firmenporträt (portrait.js)
+  /** Während der Wartung (Neuaufsetzen der Börse) erlaubt: nur lesen, dazu An-/Abmelden und Prüfungen der Bot-Erkennung */
+  const MAINT_OK = new Set(['clientEnv', 'humanCheck', 'read', 'todoHide', 'todoUnhide']);
+  const maintBlocked = (name) => !!game.maintenance && !READ_ONLY.has(name) && !MAINT_OK.has(name);
+
+  /**
+   * Eine Aktion ausführen – gemeinsamer Weg für WebSocket, REST und MCP (KI-Agenten): Wartungssperre, Bot-Erkennung,
+   * Ausführung, „Mein Tag“ auffrischen. via: 'ws' | 'rest' | 'mcp' (MCP: erklärte Automatisierung, siehe botguard.js).
+   */
+  function runAction(p, name, m, { via = 'ws' } = {}) {
+    const fn = Object.hasOwn(ACTIONS, name) ? ACTIONS[name] : null;
+    if (!fn) throw new Error(via === 'ws' ? 'Unbekannter Befehl' : 'Unbekannte Aktion');
+    if (maintBlocked(name)) throw new Error(game.maintenance.text);
+    if (p) guard.action(p, name, m, { rest: via === 'rest', agent: via === 'mcp' });
+    if (p) game.unl.check(p, name, m, { via });   // Stufen: gesperrte Funktion → Fehlermeldung mit Weg zur Freischaltung
+    const r = fn(p, m) ?? {};
+    if (p && !READ_ONLY.has(name)) game.todo.touch(p.id);
+    return r;
+  }
+  /** @type {Record<string, (p: any, m: any) => any>} */
+  const ACTIONS = {
+    // Handel
+    clientEnv: (p, m) => { game.multi?.noteDevice(need(p), m.dev); return guard.clientEnv(need(p), { wd: m.wd === true }); },
+    humanCheck: (p, m) => guard.humanCheck(need(p), { nonce: String(m.nonce ?? ''), ms: Number(m.ms), trusted: m.trusted === true }),
+    order: (p, m) => ({ order: game.placeOrder(need(p), { ...m, type: m.orderType ?? m.type }) }),
+    cancel: (p, m) => { game.cancelOrder(need(p), m.orderId); return {}; },
+    cancelAll: (p, m) => { const acc = game.resolveAccount(need(p), m.account); game.ex.cancelAll(acc.id); return {}; },
+    portfolio: (p) => portfolioMsg(game, need(p)),
+    journal: (p) => ({ journal: game.journal(need(p)) }),
+    seasonReview: (p, m) => game.seasonReview(need(p), m.season),
+    rivalInterviews: (p, m) => ({ interviews: game.stage.interviewList(m.name ? String(m.name).slice(0, 40) : null, 12) }),   // Interviews der Rivalen (stage.js)
+    // Börsencoach und Hilfe-Chat (coach.js): sofort Vorlage, Modelltext folgt ggf. als Nachricht „coachAnswer“
+    coach: (p) => ({ coach: game.coach.view(need(p)) }),
+    coachAsk: (p, m) => { const r = game.coach.ask(need(p), { q: m.q, tip: m.tip }); game.onb.event(p, 'coach'); return r; },
+    coachHelp: (p, m) => { const r = game.coach.help(need(p), { q: m.q }); game.onb.event(p, 'coach'); return r; },
+    // Geführter Einstieg (onboarding.js) und Auswertung der eigenen Trades (tradejournal.js)
+    onbSkip: (p) => ({ onb: game.onb.skip(need(p)) }),
+    tradeJournal: (p) => ({ tradeJournal: game.tradeJournal.view(need(p)) }),
+    coachResult: (p, m) => ({ answer: game.coach.result(need(p), m.id) }),
+    // Markt & Information
+    company: (p, m) => { const c = game.company(String(m.symbol), p?.id ?? null); if (p) game.prog.event(p, 'company'); return { company: { ...c, causes: game.causes.view(String(m.symbol)) } }; },
+    chart: (p, m) => ({ chart: game.chartRange(String(m.symbol ?? ''), String(m.range ?? '1M')) }),
+    curve: () => ({ curve: game.assets.curve() }),
+    tender: (p, m) => ({ offer: game.corp.tender(need(p), String(m.symbol), m.qty) }),
+    squeezeOut: (p, m) => ({ squeeze: game.holdings.squeezeOut(need(p), String(m.symbol), { ack: m.ack === true }) }),   // Squeeze-out als Hauptaktionär (holdings.js)
+    candles: (p, m) => { const s = game.stocks.get(String(m.symbol)); if (!s) throw new Error('Unbekannt'); return { candles: s.candles }; },
+    calendar: (p) => ({ calendar: game.calendar(p ?? null) }),
+    indexDetail: (p, m) => ({ index: game.indices.detail(String(m.id ?? 'WIBO10')) }),
+    formerList: () => ({ former: game.formerCompanies() }),
+    // Börsenzeitung (press.js): neueste Ausgabe samt Archivliste bzw. eine Ausgabe aus dem Archiv
+    paper: (p, m) => { const r = { paper: m?.id ? game.press.issue(String(m.id)) : game.press.view() }; if (p && r.paper?.issue) { game.onb.event(p, 'paper'); if (r.paper.issue.id === game.press.issues[0]?.id && p.paperSeen !== r.paper.issue.id) { p.paperSeen = r.paper.issue.id; game.markDirty?.(p); } } return r; },
+    chronicle: (p, m) => ({ chronicle: game.chronicle.view(String(m.symbol ?? ''), Math.min(200, Math.max(1, Number(m.limit) || 60))) }),
+    dayDates: () => ({ days: game.dayDates() }),
+    // Hebelprodukte (Optionsscheine, Turbos) – Handel nur mit dem Emittenten
+    derivs: (p, m) => ({ derivs: game.derivs.list(String(m.symbol ?? ''), p ?? null) }),
+    derivQuote: (p, m) => ({ deriv: game.derivs.detail(m.id, p ?? null) }),
+    derivOrder: (p, m) => ({ order: game.placeDeriv(need(p), { id: m.id, side: m.side, qty: m.qty, account: m.account, limit: m.limit, ack: m.ack === true, clientId: m.clientId }) }),
+    briefing: (p) => ({ briefing: game.briefing(p) }),
+    leaderboard: () => ({ leaderboard: game.prog.leaderboard() }),
+    ipoList: (p) => ({ ipo: game.ipo.view(p) }),
+    agmList: (p) => ({ agm: game.agm.view(p) }),
+    predictList: (p) => ({ predict: game.predict.view(p) }),
+    plan: (p) => ({ plan: game.after.plan(need(p)) }),
+    watch: (p, m) => game.after.toggleWatch(need(p), String(m.symbol ?? '')),
+    alertAdd: (p, m) => game.after.addAlert(need(p), { symbol: m.symbol, price: m.price, note: m.note, mode: m.mode, pct: m.pct, dir: m.dir }),
+    alertEdit: (p, m) => game.after.editAlert(need(p), { id: m.id, price: m.price, note: m.note, pct: m.pct, dir: m.dir }),
+    myTrades: (p, m) => ({ trades: myTrades(game, need(p), m.symbol) }),   // eigene Käufe/Verkäufe eines Werts für den Kurschart (tradeoverlay.js)
+    alertDel: (p, m) => game.after.delAlert(need(p), m.id),
+    population: () => ({ population: game.pop.view() }),
+    analyses: (p, m) => ({ analyses: game.analyses.view(m.symbol ? String(m.symbol) : null, p) }),
+    portrait: (p, m) => ({ portrait: game.portrait.view(String(m.symbol ?? '')) }),   // Firmenporträt (portrait.js), nur lesen
+    analysisPost: (p, m) => ({ analysis: game.analyses.post(need(p), { symbol: String(m.symbol ?? ''), dir: m.dir, target: m.target, text: m.text }) }),
+    analysisLike: (p, m) => ({ analysis: game.analyses.like(need(p), m.id) }),
+    predictTip: (p, m) => ({ question: game.predict.tip(need(p), m.id, String(m.choice ?? '')) }),
+    agmVote: (p, m) => ({ agm: game.agm.vote(need(p), m.id, m.choices) }),
+    ipoSubscribe: (p, m) => { const pl = need(p); return { ipo: game.ipo.subscribe(pl, m.id, m.qty) }; },
+    regulator: () => ({ cases: game.cases.slice(0, 50).map(({ owner, ...c }) => c), violations: VIOLATIONS }),
+    // Politik
+    parliament: (p) => ({ parliament: game.pol.view(p?.id) }),
+    vote: (p, m) => ({ parliament: game.pol.vote(need(p), m.billId, !!m.yes) }),
+    propose: (p, m) => ({ parliament: game.pol.propose(need(p), { template: m.template, sector: m.sector }) }),
+    popAsk: (p, m) => game.pop.askPeople(need(p), { template: String(m.template ?? ''), sector: String(m.sector ?? '') }),   // Frag das Volk (popvoice.js): kostet Spielgeld
+    popAskLast: (p) => ({ popAsk: game.pop.voice.lastAsk(need(p)) }),
+    cosign: (p, m) => ({ parliament: game.pol.cosign(need(p), String(m.id)) }),
+    withdrawBill: (p, m) => ({ parliament: game.pol.withdraw(need(p), String(m.id)) }),
+    // Regierung, Parteien, Wahlen, Lobby
+    government: (p) => ({ government: game.gov.view(p) }),
+    partyFound: (p, m) => ({ government: game.gov.found(need(p), { name: m.name, short: m.short, pos: m.pos }) }),
+    partyJoin: (p, m) => ({ government: game.gov.join(need(p), String(m.partyId)) }),
+    partyLeave: (p) => ({ government: game.gov.leave(need(p)) }),
+    electionVote: (p, m) => ({ government: game.gov.vote(need(p), String(m.partyId)) }),
+    noConfidenceVote: (p, m) => ({ government: game.gov.voteNoConfidence(need(p), !!m.yes) }),
+    lobby: (p, m) => game.gov.lobbyDonate(need(p), { partyId: String(m.partyId), amount: m.amount, sector: m.sector, direction: m.direction }),
+    // Battles
+    battles: (p) => ({ battles: game.bat.mine(need(p).id) }),
+    challenge: (p, m) => ({ invite: game.bat.challenge(need(p), m.opponent, m.durationMin, m.mode) }),
+    respond: (p, m) => { game.bat.respond(need(p), m.inviteId, !!m.accept); return { battles: game.bat.mine(p.id) }; },
+    rematch: (p, m) => { game.bat.rematch(need(p), m.battleId); return { battles: game.bat.mine(p.id) }; },
+    queue: (p, m) => { game.bat.queueJoin(need(p), m.mode, m.durationMin, !!m.bot); return { battles: game.bat.mine(p.id) }; },
+    queueLeave: (p) => { game.bat.queueLeave(need(p)); return { battles: game.bat.mine(p.id) }; },
+    liveBattles: () => ({ live: game.bat.live() }),
+    // Fortschritt
+    quests: (p) => ({ quests: game.prog.quests(need(p)) }),
+    league: (p) => ({ league: game.prog.league(need(p)) }),
+    // Soziales
+    inbox: (p) => ({ inbox: game.social.inbox(need(p)) }),
+    read: (p, m) => ({ inbox: game.social.markRead(need(p), m.ids ?? 'all') }),
+    dmList: (p) => ({ dms: game.msgs.summary(need(p)) }),
+    dmThread: (p, m) => ({ thread: game.msgs.thread(need(p), m.with) }),
+    dmSend: (p, m) => ({ ...game.msgs.send(need(p), { to: m.to, text: m.text }), dms: game.msgs.summary(need(p)) }),
+    dmAct: (p, m) => ({ dms: game.msgs.act(need(p), m.with, m.op) }),
+    dmBlock: (p, m) => ({ dms: game.msgs.block(need(p), m.with) }),
+    dmUnblock: (p, m) => ({ dms: game.msgs.unblock(need(p), m.with) }),
+    dmPolicy: (p, m) => ({ dms: game.msgs.setPolicy(need(p), m.policy) }),
+    dmReport: (p, m) => game.msgs.report(need(p), m.id, m.reason),
+    inboxAct: (p, m) => { const r = game.social.inboxAct(need(p), m.ids, m.op); return { inbox: { items: r.items, unread: r.unread }, n: r.n }; },
+    profile: (p, m) => ({ profile: game.social.publicProfile(m.name, p) }),
+    friends: (p) => ({ friends: game.social.friends(need(p)) }),
+    follow: (p, m) => ({ friends: game.social.follow(need(p), m.name) }),
+    unfollow: (p, m) => ({ friends: game.social.unfollow(need(p), m.name) }),
+    comments: (p, m) => ({ comments: game.social.comments(m.target, p) }),
+    comment: (p, m) => ({ comment: game.social.postComment(need(p), m.target, m.text) }),
+    me: (p) => ({ profile: game.profile(need(p)) }),
+    claimAdmin: (p, m) => ({ profile: game.claimAdmin(need(p), m.code) }),
+    // Mein Tag
+    todo: (p) => ({ todo: game.todo.view(need(p)) }),
+    todoHide: (p, m) => ({ todo: game.todo.hide(need(p), m.id) }),
+    todoUnhide: (p) => ({ todo: game.todo.unhide(need(p)) }),
+    todoClaim: (p, m) => { const { claimed, ...todo } = game.todo.claim(need(p), m.id); return { todo, claimed }; },
+    // Clans & Fonds, Turniere
+    ...clubActions(game, need),
+    ...tournamentActions(game, need),
+    ...evtActions(game),   // Sonderereignisse (specialevents.js)
+    ...expActions(game, need),   // Rückkehr-Zusammenfassung, Leserbriefe, Saisonziele (experience.js)
+    ...unlActions(game, need),   // Freischaltungen (unlocks.js)
+  };
+  return { ACTIONS, READ_ONLY, MAINT_OK, maintBlocked, runAction };
+}
