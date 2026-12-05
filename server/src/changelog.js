@@ -2,6 +2,13 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.61.0', date: '2026-12-05', title: 'Weniger Datenverkehr: Delta-Takt und komprimierte Seiten', items: [
+    { type: 'besser', text: 'Kurse kommen je Takt nur noch als Änderungen statt als ganze Kursliste – rund 80 % weniger Datenverkehr je Spieler.' },
+    { type: 'besser', text: 'Orderbuch, Rangliste und Depot werden nur noch geschickt, wenn sich etwas geändert hat.' },
+    { type: 'besser', text: 'Tabs im Hintergrund bekommen seltener Daten; beim Zurückkehren ist sofort alles aktuell.' },
+    { type: 'besser', text: 'Die Seite lädt deutlich schneller, besonders auf dem Handy: Skripte und Stile werden komprimiert ausgeliefert.' },
+    { type: 'neu', text: 'Admin: neue Einstellungsgruppe „Netz“ unter Datenpflege & Betrieb; Messwerte zum Datenverkehr unter /metrics.' },
+  ] },
   { version: '0.60.1', date: '2026-12-05', title: 'Datenschutzhinweis: Anschrift mehrzeilig', items: [
     { type: 'fix', text: 'Datenschutzhinweis: Die Betreiber-Angabe wird jetzt wie im Admin beschrieben an jedem Komma in eine neue Zeile umgebrochen (Name, Straße, Ort untereinander).' },
   ] },
