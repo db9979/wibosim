@@ -1,6 +1,7 @@
 // KI-Agenten (MCP): Zugangsschlüssel im Profil, Übersicht und Widerruf für die Spielleitung, Endpunkt /mcp.
 import { settings } from '../settings.js';
 import { VERSION } from '../version.js';
+import { track } from '../server/lifecycle.js';
 import { MAX_KEYS, SCOPES } from '../apikeys.js';
 import { McpServer } from '../mcp.js';
 import { badKeys, wrap } from '../server/security.js';
@@ -49,6 +50,6 @@ export function installMcp(app, ctx) {
   });
   const mcpIpLimit = rateLimit(600, 60_000, 'Zu viele Anfragen von diesem Anschluss');
   app.all('/mcp', mcpIpLimit, (req, res) => mcp.handle(req, res));
-  setInterval(() => { try { keys.flush(); } catch (e) { console.error('[mcp] Schlüssel speichern', e.message); } mcp.cleanup(); }, 30_000).unref();
+  track(setInterval(() => { try { keys.flush(); } catch (e) { console.error('[mcp] Schlüssel speichern', e.message); } mcp.cleanup(); }, 30_000)).unref();
   return mcp;
 }

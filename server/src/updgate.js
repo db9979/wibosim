@@ -20,6 +20,7 @@
 // Ist der Server nicht erreichbar oder zu alt (Endpunkt fehlt), spielt das Skript ein (Rückfall).
 import { timingSafeEqual } from 'node:crypto';
 import { VERSION } from './version.js';
+import { track } from './server/lifecycle.js';
 
 const META = 'updGate';
 const MIN = 60_000;
@@ -297,5 +298,5 @@ export function mountUpd({ app, admin, wrap, gate }) {
     return gate.view();
   }));
   app.post('/api/admin/upd/cancel', admin, wrap((req) => { gate.cancel(req.player.name); return gate.view(); }));
-  setInterval(() => { try { gate.minute(); } catch (e) { console.warn('[update]', e.message); } }, MIN).unref();
+  track(setInterval(() => { try { gate.minute(); } catch (e) { console.warn('[update]', e.message); } }, MIN)).unref();
 }

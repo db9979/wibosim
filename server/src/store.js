@@ -541,5 +541,5 @@ export class Store {
   /** alle Tagesbalken (zum Übernehmen aus der Simulationsdatenbank) */
   allBars() { return this.db.prepare('SELECT symbol, day, ts, o, h, l, c, v FROM daily_bars ORDER BY symbol, day').all(); }
 
-  close() { try { this.db.close(); } catch { /* egal */ } }
+  close() { this.closed = true; try { this.db.close(); } catch { /* egal */ } }
 }

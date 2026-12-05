@@ -28,7 +28,7 @@ export class KiSaver {
 
   saveNow() {
     if (this.timer) { clearTimeout(this.timer); this.timer = null; }
-    if (!this.dirty || !this.store?.metaPut) return false;
+    if (!this.dirty || !this.store?.metaPut || this.store.closed) return false;   // nach dem Schließen nichts mehr schreiben
     if (!this.alive()) { this.dirty = false; return false; }
     this.dirty = false;
     try { this.store.metaPut(this.key, this.snapshot()); return true; } catch (e) { console.warn(`[${this.key}] speichern`, e.message); return false; }

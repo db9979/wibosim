@@ -2,6 +2,7 @@
 // Mehrfachkonten (multiacct.js) und /healthz für externe Wächter (Docker-Healthcheck, Cron auf Pi/NAS).
 // Eigene Datei, damit index.js nur einen Aufruf braucht.
 import { RestoreProbe } from './restoreprobe.js';
+import { track } from './server/lifecycle.js';
 import { SysAlerts } from './sysalerts.js';
 import { MultiGuard } from './multiacct.js';
 
@@ -27,7 +28,7 @@ export function mountWatch({ app, admin, wrap, game, store, backupSync, settings
   // ---------------------------------------------------------------- Wiederherstellungsprobe
   const probe = new RestoreProbe({ store, backupSync, cfg: () => settings.upkeep, dataDir, quiet: () => marketQuiet(game.market?.phase) });
   backupSync.probe = probe;   // Warnungen und Status erscheinen in der Karte „Sicherung außer Haus“
-  setInterval(() => { try { probe.maybeRun(); } catch (e) { console.warn('[wiederherstellungsprobe]', e.message); } }, 10 * 60_000).unref();
+  track(setInterval(() => { try { probe.maybeRun(); } catch (e) { console.warn('[wiederherstellungsprobe]', e.message); } }, 10 * 60_000)).unref();
   app.post('/api/admin/restoreprobe/run', admin, wrap(async (req) => ({ run: await probe.run({ by: req.player.name }), view: backupSync.view() })));
 
   // ---------------------------------------------------------------- Ausfall-Meldungen
@@ -78,7 +79,7 @@ export function mountWatch({ app, admin, wrap, game, store, backupSync, settings
       };
     },
   });
-  setInterval(() => { alerts.check().catch((e) => console.warn('[ausfall-meldung]', e.message)); }, 60_000).unref();
+  track(setInterval(() => { alerts.check().catch((e) => console.warn('[ausfall-meldung]', e.message)); }, 60_000)).unref();
   app.get('/api/admin/sysalerts', admin, wrap(() => alerts.view()));
   app.post('/api/admin/sysalerts/test', admin, wrap(async (req) => ({ result: await alerts.test(req.player.name), view: alerts.view() })));
 
@@ -91,8 +92,8 @@ export function mountWatch({ app, admin, wrap, game, store, backupSync, settings
     fundManager: (accId) => game.battleAccounts.get(accId)?.owner ?? null,
   });
   game.multi = multi;   // Anmeldungen (game.noteIp) und Geschäfte zwischen Spielern (exchange.js) melden sich hier
-  setInterval(() => { try { multi.flush(); } catch (e) { console.warn('[mehrfachkonten]', e.message); } }, 60_000).unref();
-  setInterval(() => { try { multi.prune(); multi.flush(); } catch (e) { console.warn('[mehrfachkonten]', e.message); } }, 6 * 3_600_000).unref();
+  track(setInterval(() => { try { multi.flush(); } catch (e) { console.warn('[mehrfachkonten]', e.message); } }, 60_000)).unref();
+  track(setInterval(() => { try { multi.prune(); multi.flush(); } catch (e) { console.warn('[mehrfachkonten]', e.message); } }, 6 * 3_600_000)).unref();
   app.get('/api/admin/multi', admin, wrap(() => multi.view()));
   app.post('/api/admin/multi/mark', admin, wrap((req) => {
     const m = req.body?.mark;

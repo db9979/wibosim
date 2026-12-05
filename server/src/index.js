@@ -27,7 +27,7 @@ import { applyTestMode } from './testinst.js';
 import { UpdGate, mountUpd } from './updgate.js';
 import { mountWhatsNew } from './whatsnew.js';
 import { createHub } from './server/hub.js';
-import { every, installShutdown } from './server/lifecycle.js';
+import { every, installShutdown, track } from './server/lifecycle.js';
 import { createNews, startSimulatedNews, createEnergyFeed } from './server/feeds.js';
 import { createNet } from './server/tick.js';
 import { createActions } from './server/actions.js';
@@ -61,12 +61,12 @@ const ctx = { store, hub, every, PUBLIC, ALLOWED_ORIGINS };
 const game = ctx.game = new Game({ store, broadcast, sendTo, isOnline, kick });
 // Datenpflege (upkeep.js): einmal täglich zu ruhiger Zeit alte Daten ausdünnen und die Datenbank verdichten
 const upkeep = ctx.upkeep = new Upkeep(game);
-setInterval(() => {
+track(setInterval(() => {
   try { const r = upkeep.maybeRun(); if (r) console.log(`[datenpflege] ${Object.entries(r.removed).map(([k, n]) => `${k}: ${n}`).join(', ') || 'nichts zu tun'}${r.vacuum ? ` · ${r.vacuum}` : ''} · ${r.ms} ms`); } catch (e) { console.warn('[datenpflege]', e.message); }
-}, 60_000).unref();
+}, 60_000)).unref();
 // Sicherung außer Haus (backupsync.js): neueste tägliche Sicherung in den eingestellten Zielordner (NAS/USB) kopieren
 const backupSync = ctx.backupSync = new BackupSync({ store, cfg: () => settings.upkeep, dataDir: DATA_DIR });
-setInterval(() => { try { backupSync.maybeRun(); } catch (e) { console.warn('[sicherung-extern]', e.message); } }, 60_000).unref();
+track(setInterval(() => { try { backupSync.maybeRun(); } catch (e) { console.warn('[sicherung-extern]', e.message); } }, 60_000)).unref();
 // Zugangsschlüssel für KI-Agenten (MCP): Kennzeichen „Agent“ in der Rangliste (progress.js)
 const keys = ctx.keys = new ApiKeys(store);
 game.agentOf = (pid) => keys.agentActive(pid, game.season.n);

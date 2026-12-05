@@ -27,7 +27,10 @@ const SYS_TICK_LE = [10, 25, 50, 100, 250, 500, 1000, 2500];
  */
 export function createNet({ game, hub }) {
   const { clients, metrics, sendRaw, sendTo } = hub;
-  const net = { lastTickAt: 0, start, netHello, sysTickLines, portfolioMsg: (p) => portfolioMsg(game, p) };
+  let stopped = false, timer = null;
+  /** Takt anhalten (Beenden: danach wird nichts mehr geschrieben) */
+  function stop() { stopped = true; clearTimeout(timer); }
+  const net = { lastTickAt: 0, start, stop, netHello, sysTickLines, portfolioMsg: (p) => portfolioMsg(game, p) };
 
   // ------------------------------------------------------------ Netz (Team Netz): Delta-Takt, Hintergrund-Tabs, nur Änderungen
   const mkFeed = new MarketFeed();
@@ -95,6 +98,7 @@ export function createNet({ game, hub }) {
   // ------------------------------------------------------------ Spieltakt
   const sysTick = { le: new Array(SYS_TICK_LE.length).fill(0), sum: 0, max: 0 };
   function loop() {
+    if (stopped) return;
     const t0 = performance.now();
     try {
       game.tick();
@@ -137,7 +141,7 @@ export function createNet({ game, hub }) {
     sysTick.sum += dt;
     if (metrics.ticks > 3) sysTick.max = Math.max(sysTick.max, dt);   // ohne die ersten Takte (Anlauf)
     const open = ['opening', 'continuous', 'closing'].includes(game.market.phase);
-    setTimeout(loop, open ? settings.game.tickMs : settings.game.tickClosedMs);
+    if (!stopped) timer = setTimeout(loop, open ? settings.game.tickMs : settings.game.tickClosedMs);
   }
   function start() { loop(); }
 
