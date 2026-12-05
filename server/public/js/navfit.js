@@ -70,6 +70,14 @@ function fillPop() {
     c.hidden = false;
     c.classList.add('nav-pop-item');
     c.removeAttribute('id');
+    // Verläufe im Bild verweisen per id – im Original sind sie bei schmaler Leiste ausgeblendet und gelten dann nicht
+    for (const el of c.querySelectorAll('[id]')) {
+      const id = el.id, nid = `${id}_pop`;
+      el.id = nid;
+      for (const r of c.querySelectorAll('[fill], [stroke]')) {
+        for (const at of ['fill', 'stroke']) if (r.getAttribute(at) === `url(#${id})`) r.setAttribute(at, `url(#${nid})`);
+      }
+    }
     return c;
   }));
   if (ver?.hidden) {

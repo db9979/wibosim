@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.61.2', date: '2026-12-05', title: '„Mehr“-Menü repariert', items: [
+    { type: 'fix', text: 'Im „Mehr“-Menü der Navigation erschienen bei schmalerem Fenster riesige Bilder statt der Einträge. Jetzt stehen dort wieder kleine Symbole mit Namen.' },
+  ] },
   { version: '0.61.1', date: '2026-12-05', title: 'Wochenturnier mit lesbarem Namen', items: [
     { type: 'fix', text: 'Wochenturniere heißen jetzt z. B. „Wochenturnier KW 49 · 30.11.–6.12.2026“ statt „Wochenturnier 2026-11-30“ – das Datum wirkte wie ein vergangener Termin. Bestehende Turniere werden umbenannt.' },
   ] },

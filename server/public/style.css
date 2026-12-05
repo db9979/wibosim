@@ -4330,3 +4330,8 @@ ul.pop-evs { list-style: none; padding-left: 0; }
 .meter.mkt-cycle { margin: 4px 0 8px; }
 .meter.mkt-cycle div { background: linear-gradient(90deg, var(--gold), var(--up)); }
 @media (max-width: 560px) { .mkt-fixed .kpis div, .mkt-wheat .kpis div { min-width: 42%; } }
+/* „Mehr“-Menü: geklonte Navigationseinträge bringen ihr Bild mit – klein wie in der Leiste */
+.nav-pop-item { justify-content: flex-start; }
+.nav-pop .nav-art { width: 20px; height: 20px; flex: none; opacity: .85; }
+.nav-pop .nav-art .art-sh { display: none; }
+.nav-pop .nav-art * { animation-play-state: paused !important; }
