@@ -2,6 +2,14 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.87.0', date: '2026-12-05', title: 'Karriere über alle Saisons', items: [
+    { type: 'neu', text: 'Karriere über alle Saisons: Am Saisonende gibt es Karrierepunkte für Platzierung, Liga, Rendite gegen den WIBO-10, Saisonziele, Battles und Turniere sowie die eigene Firma – höchstens 150 je Saison, mit Erklärung je Baustein.' },
+    { type: 'neu', text: 'Karriererang vom Praktikanten bis zur Börsenlegende (getrennt vom Level), Ranglisten „Ewig“ und „Jahr“ (vier Saisons) mit Ø-Perzentil; der Jahresmeister kommt in die Ruhmeshalle.' },
+    { type: 'neu', text: 'Reiter „Karriere“ unter Aufgaben & Ligen: Zwischenstand der laufenden Saison, Trophäenregal und Archiv aller Saisons; Karriere auch im Spielerprofil und im Saisonrückblick.' },
+    { type: 'neu', text: 'Avatar-Rahmen und Profil-Titel als reine Kosmetik – Karrierepunkte bringen kein Startgeld, die Saison bleibt fair.' },
+    { type: 'besser', text: 'Hinweis einige Tage vor Saisonende, was bleibt (Level, Liga, Erfolge, Karriere, eigene Firma samt Gründerbeteiligung) und was neu startet (Depot). Die Saisonende-Meldung nennt die Karrierepunkte.' },
+    { type: 'neu', text: 'Spielleitung: Einstellungsgruppe „Karriere“ (Deckel, Gewichte), Karriere-Dialog in der Spielerliste mit Punktkorrektur samt Grund im Audit-Protokoll; MCP-Werkzeug get_career.' },
+  ] },
   { version: '0.86.0', date: '2026-12-05', title: 'Meine Firma: Zeitleiste, Gehälter und KI-Texte', items: [
     { type: 'neu', text: 'Projekt-Zeitleiste im Reiter „Projekte“: Zeitbalken bis zur Entscheidung, alle Stufen mit Kosten und Erfolgschance, erwarteter Markteintritt, Beschleunigung sichtbar; abgeschlossene Projekte mit Verweis aufs Produkt.' },
     { type: 'neu', text: 'Karte „Gehälter und Personalkosten“: Führungsgehälter, bisher gezahlt, Anteil am Gewinn, Lohnniveau der Belegschaft und Bewerber im Vergleich (Kosten gegen Wirkung in €, mit Lebenslauf).' },
