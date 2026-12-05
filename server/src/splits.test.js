@@ -60,7 +60,7 @@ test('Aktiensplit 4:1: Depotwerte, Orders, Alarme, Hebelprodukte, Indizes, ETFs 
   g.placeDeriv(a, { id: call.id, side: 'buy', qty: 200, ack: true });
   g.placeDeriv(a, { id: turbo.id, side: 'buy', qty: 100, ack: true });
   // offenes Übernahmeangebot und Hauptversammlung auf die Aktie
-  const agm = g.agm.announce(s);
+  const agm = g.agm.open.find((m) => m.symbol === sym) ?? g.agm.announce(s);   // automatisch angesetzte HV wiederverwenden
   // bis nach Handelsschluss (heutiger Tagesbalken gespeichert), dann Split außerhalb des Handels
   until(ctx, () => g.market.phase === 'closed');
   g.flush(true);
