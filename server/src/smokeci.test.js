@@ -29,10 +29,19 @@ test('CI: eigener Smoketest-Job neben „test“, Image erst nach beiden', () =>
   assert.doesNotMatch(j.test, /playwright|smoke/i, 'der Unit-Test-Job bleibt unverändert schnell');
   assert.doesNotMatch(j.smoke, /^\s+needs:/m, 'läuft parallel');
   assert.match(j.smoke, /node scripts\/smoke\.mjs/);
-  assert.match(j.smoke, /actions\/cache@v\d[\s\S]*ms-playwright/, 'Browser zwischengespeichert');
+  assert.match(j.smoke, /actions\/cache@[0-9a-f]{40} # v\d[\s\S]*ms-playwright/, 'Browser zwischengespeichert');
   assert.match(j.smoke, /playwright install --with-deps --only-shell chromium/);
   assert.match(j.smoke, /timeout-minutes: \d/);
   assert.match(j.image, /needs: \[test, smoke\]/);
+});
+
+test('CI: alle Actions auf Commit-SHAs festgelegt (mit Version als Kommentar)', () => {
+  const uses = [...read('.github/workflows/ci.yml').matchAll(/uses:\s*(\S+)(.*)$/gm)];
+  assert.ok(uses.length >= 5);
+  for (const [, ref, rest] of uses) {
+    assert.match(ref, /^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/, `${ref} ist nicht auf einen Commit festgelegt`);
+    assert.match(rest, /# v\d+\.\d+\.\d+/, `${ref}: Version als Kommentar`);
+  }
 });
 
 test('Smoketest-Skript: gültiges JavaScript, startet eigenen Server, prüft pageerror und console.error', () => {
@@ -53,4 +62,16 @@ test('Container: Gesundheitsprüfung über /healthz in Image und docker-compose'
   const dc = read('docker-compose.yml');
   assert.match(dc, /healthcheck:\s*\n\s+test: \["CMD", "wget", "-qO-", "http:\/\/127\.0\.0\.1:8086\/healthz"\]/);
   assert.match(read('docs/BETRIEB.md'), /\/healthz[\s\S]*crontab/);
+});
+
+test('docker-compose: Caddy mit fester Adresse als einziger vertrauter Proxy, Port bindbar an 127.0.0.1, Härtung', () => {
+  const dc = read('docker-compose.yml');
+  const ip = /ipv4_address: (10\.86\.86\.\d+)/.exec(dc)?.[1];
+  assert.ok(ip, 'Caddy hat eine feste Adresse');
+  assert.match(dc, new RegExp(`TRUST_PROXY: \\$\\{WIBOSIM_TRUST_PROXY:-${ip.replace(/\./g, '\\.')}\\}`), 'TRUST_PROXY fest auf Caddy, nicht „true“/Hop-Zahl');
+  assert.match(dc, /subnet: 10\.86\.86\.0\/28/);
+  assert.match(dc, /"\$\{WIBOSIM_BIND:-\}\$\{WIBOSIM_BIND:\+:\}8086:8086"/);
+  assert.equal((dc.match(/no-new-privileges:true/g) ?? []).length, 2, 'wibosim und wibosim-test');
+  assert.equal((dc.match(/cap_drop: \[ALL\]/g) ?? []).length, 2);
+  assert.doesNotMatch(read('.env.example'), /^#?\s*TRUST_PROXY=1\s*$/m, 'kein Hop-Zähler als Beispiel');
 });

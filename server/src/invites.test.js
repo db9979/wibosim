@@ -119,6 +119,9 @@ test('Nur mit Einladung: ohne Code abgelehnt, Admin-Code mit Verbrauch, Widerruf
   const setup1 = g.setupCode;
   await assert.rejects(reg(g, 'Fremder'), /nur mit Einladung/);
   await assert.rejects(reg(g, 'Fremder', { invite: 'FALSCH123' }), /unbekannt.*nur mit gültiger Einladung/);
+  // L5: Einrichtungscode lang genug und über /api/invite/:code nicht als gültig erkennbar
+  if (!process.env.ADMIN_SETUP_CODE) assert.ok(setup1.length >= 24, setup1);
+  assert.deepEqual([g.invites.publicCheck(setup1).ok, g.invites.publicCheck(setup1).error], [false, g.invites.publicCheck('FALSCH999').error]);
   // erstes Konto über den Einrichtungscode → wird Admin
   const first = await reg(g, 'Chefin', { invite: setup1 });
   assert.equal(first.player.isAdmin, true);
@@ -203,6 +206,10 @@ test('Einladung per E-Mail: Gestaltung, Tageslimit, Wochensperre je Adresse, Abm
     // Eingaben prüfen
     await assert.rejects(g.invites.sendInvite(b, { to: 'kein-at' }), /Ungültige E-Mail/);
     await assert.rejects(g.invites.sendInvite(b, { to: 'x@example.org', message: 'x'.repeat(301) }), /300 Zeichen/);
+    // L4: keine Links im freien Text (Phishing über unsere Absenderadresse)
+    for (const m of ['Schau mal https://evil.example', 'Login unter www.wibosim-login.de', 'neue Adresse: wibosim-sicher.com']) {
+      await assert.rejects(g.invites.sendInvite(b, { to: 'link@example.org', message: m }), /Links und Webadressen/);
+    }
     await assert.rejects(g.invites.sendInvite(a, { to: 'absender@example.org' }), /eigene Adresse|Tageslimit/);
     // Versandfehler: Erklärung aus mailer.js, Eintrag zählt nicht
     await assert.rejects(g.invites.sendInvite(b, { to: 'abgelehnt@example.org' }), /Einladung nicht verschickt: (Absender oder Empfänger abgelehnt|Empfängeradresse ungültig)/);

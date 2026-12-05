@@ -131,6 +131,35 @@ test('Login-Sperre: Fehlversuche von einer Adresse sperren nicht das Konto für 
   assert.equal(s.locked('Intern'), true);
 });
 
+test('Login-Bremse (H2): wachsende Wartezeit je Name + Adresse, harte Namenssperre nur bei vielen Adressen', () => {
+  const s = new Sessions();
+  s.failed('Clara', '203.0.113.66'); s.failed('Clara', '203.0.113.66');
+  assert.equal(s.locked('Clara', '203.0.113.66'), false, 'zwei Vertipper bremsen nicht');
+  s.failed('Clara', '203.0.113.66');
+  const w3 = s.lockedFor('Clara', '203.0.113.66');
+  assert.ok(w3 > 0 && w3 <= 1000, `3. Fehlversuch: ${w3} ms`);
+  for (let i = 0; i < 7; i++) s.failed('Clara', '203.0.113.66');
+  const w10 = s.lockedFor('Clara', '203.0.113.66');
+  assert.ok(w10 > 60_000 && w10 <= 15 * 60_000, `10. Fehlversuch: ${w10} ms`);
+  for (let i = 0; i < 20; i++) s.failed('Clara', '203.0.113.66');
+  assert.ok(s.lockedFor('Clara', '203.0.113.66') <= 15 * 60_000, 'höchstens 15 Minuten');
+  // 30 Fehlversuche von einer Adresse: andere Adressen bleiben frei
+  assert.equal(s.locked('Clara', '198.51.100.7'), false);
+  // viele Fehlversuche von wenigen Adressen: keine harte Namenssperre
+  for (let i = 0; i < 150; i++) s.failed('Bernd', `198.18.0.${i % 3}`);
+  assert.equal(s.locked('Bernd', '192.0.2.50'), false);
+  // verteilt (≥ 10 Adressen, ≥ 100 Fehlversuche): Name gesperrt – außer für eine bekannte Adresse ohne eigene Fehlversuche
+  s.succeeded('Anna', '192.0.2.10');
+  for (let i = 0; i < 100; i++) s.failed('Anna', `10.9.${i % 20}.1`);
+  assert.equal(s.locked('Anna', '192.0.2.99'), true, 'unbekannte Adresse gesperrt');
+  assert.equal(s.locked('Anna', '192.0.2.10'), false, 'bekannte Adresse kommt herein');
+  s.failed('Anna', '192.0.2.10');
+  assert.equal(s.locked('Anna', '192.0.2.10'), true, 'mit eigenem Fehlversuch nicht mehr');
+  // Erfolg löscht nur die eigene Bremse
+  s.succeeded('Clara', '203.0.113.66');
+  assert.equal(s.locked('Clara', '203.0.113.66'), false);
+});
+
 test('Sitzungen: has() erkennt beendete/abgelaufene Sitzungen, prune() räumt den Speicher', () => {
   const s = new Sessions([{ hash: 'alt', player: 'p:1', created: 0, expires: Date.now() - 1000 }]);
   const t = s.create('p:2');

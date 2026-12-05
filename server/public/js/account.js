@@ -165,7 +165,8 @@ export function openSettings() {
       <fieldset><legend>Passwort ändern</legend>
         <div class="row2"><div class="field"><label for="sOld">Altes Passwort</label><input id="sOld" type="password" autocomplete="current-password"></div>
         <div class="field"><label for="sNew">Neues Passwort (mind. 8 Zeichen)</label><input id="sNew" type="password" autocomplete="new-password" minlength="8"></div></div>
-        <p class="muted small">Nach dem Wechsel werden alle anderen Sitzungen abgemeldet.</p>
+        <label class="check"><input type="checkbox" id="sRevokeKeys" checked> Zugangsschlüssel für KI-Agenten (MCP) ebenfalls widerrufen</label>
+        <p class="muted small">Nach dem Wechsel werden alle anderen Sitzungen abgemeldet und laufende KI-Agenten getrennt. Wer dein altes Passwort kannte, könnte sich einen Schlüssel angelegt haben – darum werden die Schlüssel standardmäßig mit widerrufen.</p>
       </fieldset>
       ${inviteFieldsetHtml()}
       ${unlFieldsetHtml()}
@@ -229,12 +230,13 @@ export function openSettings() {
     if (np) {
       if (np.length < 8) { el.querySelector('#setErr').textContent = 'Neues Passwort: mindestens 8 Zeichen.'; return; }
       body.password = np; body.oldPassword = el.querySelector('#sOld').value;
+      body.revokeKeys = el.querySelector('#sRevokeKeys').checked;
     }
     try {
       const r = await api('/api/me', { method: 'PUT', body });
       if (r.token) setToken(r.token);
       S.profile = { ...S.profile, ...r.profile }; changed('profile');
-      toast(np ? 'Gespeichert – Passwort geändert, andere Sitzungen wurden abgemeldet.' : 'Einstellungen gespeichert.', 'ok');
+      toast(np ? `Gespeichert – Passwort geändert, andere Sitzungen wurden abgemeldet${r.revokedKeys ? `, ${r.revokedKeys === 1 ? 'ein KI-Schlüssel' : `${r.revokedKeys} KI-Schlüssel`} widerrufen` : ''}.` : 'Einstellungen gespeichert.', 'ok');
       close();
     } catch (ex) { el.querySelector('#setErr').textContent = ex.message; }
   });

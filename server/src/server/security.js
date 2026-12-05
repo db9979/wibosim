@@ -10,6 +10,22 @@ export function badKeys(v, depth = 0) {
   return false;
 }
 
+/** private bzw. lokale Adressen (IPv4, IPv4-in-IPv6, IPv6 ULA/Link-local, Loopback) */
+export const PRIVATE_IP_RE = /^(::1$|127\.|::ffff:127\.|10\.|::ffff:10\.|192\.168\.|::ffff:192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::ffff:172\.(1[6-9]|2\d|3[01])\.|f[cd]|fe80)/i;
+
+/**
+ * Kommt die Anfrage offenbar über einen Proxy, dem nicht vertraut wird? (X-Forwarded-For gesetzt, Absender ist eine
+ * private Adresse, TRUST_PROXY deckt sie nicht ab.) Dann sehen alle Spieler gleich aus: Ratenbegrenzung, Login-Bremse
+ * und Verbindungsgrenzen je Adresse treffen alle gemeinsam.
+ * @param {(addr: string, i: number) => boolean} trustFn app.get('trust proxy fn')
+ */
+export function untrustedProxy(trustFn, remote, xff) {
+  return !!xff && PRIVATE_IP_RE.test(String(remote ?? '')) && !trustFn?.(String(remote ?? ''), 0);
+}
+export const PROXY_WARNING = 'WARNUNG: Anfragen kommen über einen Proxy (X-Forwarded-For von %s), aber TRUST_PROXY deckt diese Adresse nicht ab – '
+  + 'alle Spieler teilen sich dann eine Adresse (Login-Bremse, Ratenbegrenzung und Verbindungsgrenzen treffen alle gemeinsam). '
+  + 'TRUST_PROXY auf die Adresse bzw. das Netz des Proxys setzen (siehe docs/BETRIEB.md, „Hinter einem Proxy“).';
+
 /** Ratenbegrenzung je Spieler über alle Verbindungen (WebSocket + REST): Burst 60, danach 20 je Sekunde */
 const PLAYER_MAX = 60, PLAYER_RATE = 20;
 export function createPlayerLimit(every) {

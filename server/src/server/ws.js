@@ -10,7 +10,7 @@ import { SECTORS } from '../world.js';
 import { ACHIEVEMENTS } from '../achievements.js';
 import { BATTLE_MODES } from '../battles.js';
 import { ASSET_CLASSES } from '../assets.js';
-import { badKeys, publicError } from './security.js';
+import { badKeys, publicError, untrustedProxy, PROXY_WARNING } from './security.js';
 import { portfolioMsg } from './tick.js';
 
 const REPLAY_KEEP = 100;
@@ -35,20 +35,36 @@ export function installWs(server, app, ctx) {
     while (i < addrs.length - 1 && trust(addrs[i], i)) i++;
     return addrs[i];
   }
-  /** Verbindungen je Adresse und insgesamt begrenzen (jede Verbindung bekommt Marktdaten in jedem Takt) */
-  const WS_MAX_PER_IP = Math.max(1, Number(process.env.WS_MAX_PER_IP) || 50);
-  const WS_MAX_TOTAL = Math.max(1, Number(process.env.WS_MAX_TOTAL) || 2000);
-  const LOCAL_RE = /^(::1|127\.|::ffff:127\.|10\.|::ffff:10\.|192\.168\.|::ffff:192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::ffff:172\.(1[6-9]|2\d|3[01])\.|f[cd]|fe80)/i;
-  let proxyWarned = false;
+  /**
+   * Grenzen (Sicherheitsprüfung M2): jede Verbindung bekommt Marktdaten in jedem Takt, darum
+   * - insgesamt höchstens WS_MAX_TOTAL (Standard 400, passend für den Raspberry Pi),
+   * - je Adresse höchstens WS_MAX_PER_IP (Standard 50). Die Adresse ist der Absender der TCP-Verbindung, solange
+   *   TRUST_PROXY ihn nicht als Proxy ausweist – ein selbst gesetztes X-Forwarded-For umgeht die Grenze nicht,
+   * - nicht angemeldete Verbindungen zusätzlich: insgesamt WS_MAX_ANON (Standard 100), je Adresse WS_MAX_ANON_PER_IP
+   *   (Standard 20), und nach WS_ANON_IDLE_MS (Standard 10 Minuten) ohne Anmeldung wird geschlossen (Code 4003;
+   *   der Client verbindet sich bei der nächsten Eingabe neu).
+   */
+  const envNum = (k, d) => Math.max(1, Number(process.env[k]) || d);
+  const WS_MAX_PER_IP = envNum('WS_MAX_PER_IP', 50);
+  const WS_MAX_TOTAL = envNum('WS_MAX_TOTAL', 400);
+  const WS_MAX_ANON = envNum('WS_MAX_ANON', 100);
+  const WS_MAX_ANON_PER_IP = Math.min(WS_MAX_PER_IP, envNum('WS_MAX_ANON_PER_IP', 20));
+  const WS_ANON_IDLE_MS = envNum('WS_ANON_IDLE_MS', 10 * 60_000);
+  let proxyWarnAt = 0;
   function wsAdmit(req, ip) {
     if (clients.size >= WS_MAX_TOTAL) return 'Server ausgelastet';
-    // hinter einem Proxy ohne TRUST_PROXY sähen alle Spieler gleich aus: dann nur die Gesamtgrenze (Hinweis im Protokoll)
-    if (req.headers['x-forwarded-for'] && !app.get('trust proxy') && LOCAL_RE.test(ip)) {
-      if (!proxyWarned) { proxyWarned = true; console.warn('[ws] Anfragen über einen Proxy, aber TRUST_PROXY ist nicht gesetzt – Grenzen je Anschluss wirken nicht'); }
-      return null;
+    if (Date.now() - proxyWarnAt > 3_600_000 && untrustedProxy(app.get('trust proxy fn'), req.socket.remoteAddress, req.headers['x-forwarded-for'])) {
+      proxyWarnAt = Date.now();
+      console.warn(`[ws] ${PROXY_WARNING.replace('%s', req.socket.remoteAddress)}`);
     }
-    let n = 0;
-    for (const c of clients.values()) if (c.ip === ip && ++n >= WS_MAX_PER_IP) return 'Zu viele Verbindungen von diesem Anschluss';
+    let n = 0, anon = 0, anonIp = 0;
+    for (const c of clients.values()) {
+      if (c.ip === ip && ++n >= WS_MAX_PER_IP) return 'Zu viele Verbindungen von diesem Anschluss';
+      if (!c.playerId) { anon++; if (c.ip === ip) anonIp++; }
+    }
+    // jede neue Verbindung ist zunächst nicht angemeldet
+    if (anon >= WS_MAX_ANON) return 'Server ausgelastet – bitte gleich noch einmal versuchen';
+    if (anonIp >= WS_MAX_ANON_PER_IP) return 'Zu viele Verbindungen ohne Anmeldung von diesem Anschluss';
     return null;
   }
   const wss = new WebSocketServer({
@@ -72,7 +88,7 @@ export function installWs(server, app, ctx) {
 
   wss.on('connection', (ws, req) => {
     const ip = wsIp(req) || '';
-    clients.set(ws, { origin: req.headers.origin ?? '', ua: String(req.headers['user-agent'] ?? '').slice(0, 200), playerId: null, symbol: 'NVLT', spectate: null, bucket: BUCKET_MAX, last: Date.now(), alive: true, ip, replies: new Map() });
+    clients.set(ws, { origin: req.headers.origin ?? '', ua: String(req.headers['user-agent'] ?? '').slice(0, 200), playerId: null, symbol: 'NVLT', spectate: null, bucket: BUCKET_MAX, last: Date.now(), alive: true, ip, replies: new Map(), anonSince: Date.now() });
     ws.on('pong', () => { const c = clients.get(ws); if (c) c.alive = true; });
     ws.on('close', () => {
       // Zuschauer abmelden, sofern kein anderer offener Tab desselben Spielers dasselbe Battle schaut
@@ -135,6 +151,7 @@ export function installWs(server, app, ctx) {
             for (const [w, x] of clients) if (w !== ws && x.playerId === pl.id) open++;
             if (open >= MAX_CONN_PER_PLAYER) return reply(false, { error: `Zu viele gleichzeitige Verbindungen (höchstens ${MAX_CONN_PER_PLAYER}) – bitte andere Tabs schließen` });
             c.playerId = pl.id;
+            c.anonSince = null;
             c.tok = tokenHash(String(m.token));   // Sitzung merken: endet sie (Abmelden, Passwortwechsel), wird die Verbindung getrennt
             game.noteIp(pl, c.ip);
             guard.connect(pl, { origin: c.origin, ua: c.ua });
@@ -147,7 +164,7 @@ export function installWs(server, app, ctx) {
               battles: game.bat.mine(pl.id), quests: game.prog.quests(pl), inbox: game.social.inbox(pl), dms: game.msgs.summary(pl),
             });
           }
-          case 'logout': { const was = c.playerId; c.playerId = null; c.tok = null; if (was && ![...clients.values()].some((o) => o.playerId === was)) { try { game.exp.away.leave(was); } catch { /* egal */ } } return reply(true, {}); }
+          case 'logout': { const was = c.playerId; c.playerId = null; c.tok = null; c.anonSince = Date.now(); if (was && ![...clients.values()].some((o) => o.playerId === was)) { try { game.exp.away.leave(was); } catch { /* egal */ } } return reply(true, {}); }
           case 'subscribe': {
             if (!game.stocks.has(m.symbol)) throw new Error('Unbekanntes Wertpapier');
             c.symbol = m.symbol;
@@ -174,6 +191,11 @@ export function installWs(server, app, ctx) {
     });
   });
 
+  // lange nicht angemeldete Verbindungen beenden
+  every(Math.min(30_000, Math.max(250, WS_ANON_IDLE_MS / 4)), 'ws-anonym', () => {
+    const now = Date.now();
+    for (const [ws, c] of clients) if (!c.playerId && c.anonSince && now - c.anonSince > WS_ANON_IDLE_MS) { c.anonSince = null; ws.close(4003, 'idle'); }
+  });
   // Heartbeat: tote Verbindungen schließen
   every(30_000, 'heartbeat', () => {
     for (const [ws, c] of clients) {
@@ -189,7 +211,7 @@ export function installWs(server, app, ctx) {
    * nach einem Passwortwechsel also mit dem neuen, auf einem anderen Gerät landet er bei der Anmeldung.
    */
   function dropEndedSessions() {
-    for (const [ws, c] of clients) if (c.playerId && c.tok && !game.sessions.has(c.tok)) { c.playerId = null; c.tok = null; ws.close(4002, 'session'); }
+    for (const [ws, c] of clients) if (c.playerId && c.tok && !game.sessions.has(c.tok)) { c.playerId = null; c.tok = null; c.anonSince = Date.now(); ws.close(4002, 'session'); }
   }
 
   // gesperrte Spieler regelmäßig trennen, Verbindungen beendeter Sitzungen schließen, Sitzungen aufräumen

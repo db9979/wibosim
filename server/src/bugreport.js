@@ -8,8 +8,12 @@ import { settings } from './settings.js';
 
 const KINDS = { bug: 'Fehler', ui: 'Darstellung', balance: 'Balancing/Spielregel', idea: 'Idee' };
 const MAX_REPORTS = 200;
+const MAX_ANON = 50;                 // höchstens so viele Berichte ohne Anmeldung in der Ablage
 const MAX_SHOT = 3_000_000;          // Base64-Länge des Screenshots (~2,2 MB)
 const PER_HOUR = 3;
+// Schutz vor Missbrauch ohne Anmeldung (Sicherheitsprüfung L3): Gesamtgröße der Ablage gedeckelt, anonyme Berichte
+// verdrängen nie Berichte angemeldeter Spieler, und Mails an die Spielleitung sind je Stunde gedrosselt
+export const BUG_LIMITS = { maxBytes: 50 * 1024 * 1024, mailsPerHour: 10, anonMailsPerHour: 2 };
 
 // ---------------------------------------------------------------- Server-Protokoll (Ringpuffer)
 const serverLog = [];
@@ -51,6 +55,17 @@ export class BugReports {
     this.admins = admins;           // () => [E-Mail-Adressen]
     this.version = version;         // () => Versionstext
     this.hits = new Map();          // Schlüssel → Zeitstempel (Ratenbegrenzung)
+    this.mails = [];                // Zeitstempel verschickter Mails {ts, anon}
+  }
+
+  /** darf jetzt eine Mail an die Spielleitung hinaus? (gleitende Stunde) */
+  #mailBudget(anon) {
+    const now = Date.now();
+    this.mails = this.mails.filter((m) => now - m.ts < 3_600_000);
+    if (this.mails.length >= BUG_LIMITS.mailsPerHour) return false;
+    if (anon && this.mails.filter((m) => m.anon).length >= BUG_LIMITS.anonMailsPerHour) return false;
+    this.mails.push({ ts: now, anon });
+    return true;
   }
 
   #limit(key) {
@@ -70,7 +85,7 @@ export class BugReports {
     this.#limit(player?.id ?? `ip:${ip}`);
     const kind = Object.hasOwn(KINDS, body.kind) ? body.kind : 'bug';
     let shot = null;
-    if (typeof body.screenshot === 'string' && body.screenshot.startsWith('data:image/')) {
+    if (player && typeof body.screenshot === 'string' && body.screenshot.startsWith('data:image/')) {   // ohne Anmeldung kein Screenshot
       const m = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(body.screenshot);
       if (m && m[2].length <= MAX_SHOT) shot = { ext: m[1] === 'jpeg' ? 'jpg' : m[1], data: Buffer.from(m[2], 'base64') };
     }
@@ -91,8 +106,8 @@ export class BugReports {
     fs.mkdirSync(base, { recursive: true });
     if (shot) fs.writeFileSync(path.join(base, r.screenshot), shot.data);
     fs.writeFileSync(path.join(base, 'report.json'), JSON.stringify(r, null, 2));
-    this.#prune();
-    r.mailed = await this.#mail(r, shot);
+    this.#prune(r);
+    r.mailed = this.#mailBudget(!player) ? await this.#mail(r, shot) : false;
     fs.writeFileSync(path.join(base, 'report.json'), JSON.stringify(r, null, 2));
     return { id: r.id, mailed: r.mailed };
   }
@@ -140,9 +155,31 @@ export class BugReports {
     return this.sendMail(to.join(', '), subject, this.#text(r), { attachments, mail });
   }
 
-  #prune() {
-    const dirs = fs.readdirSync(this.dir).sort();
-    for (const d of dirs.slice(0, Math.max(0, dirs.length - MAX_REPORTS))) fs.rmSync(path.join(this.dir, d), { recursive: true, force: true });
+  /** Ablage aufräumen: Anzahl und Gesamtgröße begrenzen; zuerst fallen die ältesten Berichte ohne Anmeldung weg */
+  #prune(fresh) {
+    const size = (d) => { let n = 0; try { for (const f of fs.readdirSync(d)) n += fs.statSync(path.join(d, f)).size; } catch { /* egal */ } return n; };
+    const all = fs.readdirSync(this.dir).map((d) => {
+      const full = path.join(this.dir, d);
+      let anon = true, ts = 0;
+      try { const r = JSON.parse(fs.readFileSync(path.join(full, 'report.json'), 'utf8')); anon = !r.player; ts = Number(r.ts) || 0; } catch { /* kaputt: wie anonym */ }
+      return { d, full, anon, ts, bytes: size(full) };
+    }).sort((x, y) => x.ts - y.ts || (x.d < y.d ? -1 : 1));   // älteste zuerst (Ordnernamen sind je Tag zufällig)
+    let total = all.reduce((a, x) => a + x.bytes, 0);
+    const rm = (x) => { fs.rmSync(x.full, { recursive: true, force: true }); total -= x.bytes; all.splice(all.indexOf(x), 1); };
+    const over = () => total > BUG_LIMITS.maxBytes || all.length > MAX_REPORTS || all.filter((x) => x.anon).length > MAX_ANON;
+    while (over()) {
+      const anonOld = all.find((x) => x.anon && x.d !== fresh.id);
+      if (anonOld) { rm(anonOld); continue; }
+      const mine = all.find((x) => x.d === fresh.id);
+      if (fresh.player === null && mine) {
+        // nur noch Berichte angemeldeter Spieler: der neue anonyme Bericht hat keinen Platz
+        rm(mine);
+        throw new Error('Die Ablage für Fehlerberichte ist voll – bitte melde dich an oder versuche es später erneut.');
+      }
+      const old = all.find((x) => x.d !== fresh.id);
+      if (!old) break;
+      rm(old);
+    }
   }
 
   // ---------------------------------------------------------------- Admin

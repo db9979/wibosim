@@ -12,6 +12,7 @@ import { ASSET_CLASSES } from '../assets.js';
 import { scenarioList } from '../scenarios.js';
 import { SEGMENTS, INDEX_DEFS } from '../indices.js';
 import { wrap } from '../server/security.js';
+import { opsOnly } from './ops.js';
 
 export function installAccount(app, ctx) {
   const { game, hub: { clients }, limits: { authLimit, registerLimit, apiLimit }, tokenOf, optAuth, auth, playerAllowed,
@@ -33,6 +34,17 @@ export function installAccount(app, ctx) {
       const was = tokenHash(tokenOf(req)), now = tokenHash(r.token);
       for (const c of clients.values()) if (c.playerId === req.player.id && c.tok === was) c.tok = now;
       ctx.dropEndedSessions();
+      // KI-Agenten (Sicherheitsprüfung L1): laufende MCP-Sitzungen immer beenden, Zugangsschlüssel standardmäßig widerrufen
+      r.revokedKeys = 0;
+      if (req.body?.revokeKeys !== false) {
+        for (const k of ctx.keys.active(req.player.id)) {
+          const v = ctx.keys.revoke(req.player.id, k.id);
+          ctx.mcp?.endKey(v.id);
+          ctx.store.audit(req.player.name, 'mcpKeyRevoke', { id: v.id, name: v.name, scope: v.scope, reason: 'Passwortwechsel' });
+          r.revokedKeys++;
+        }
+      }
+      ctx.mcp?.endPlayer(req.player.id);
     }
     return r;
   }));
@@ -53,7 +65,7 @@ export function installAccount(app, ctx) {
   app.get('/api/index/:id', wrap((req) => game.indices.detail(String(req.params.id))));
   app.get('/api/news', wrap(() => game.news));
   app.get('/api/events', wrap(() => game.events.slice(0, 100)));
-  app.get('/api/players/online', wrap(() => [...new Set([...clients.values()].map((c) => c.playerId).filter(Boolean))].map((id) => game.players.get(id)?.name).filter(Boolean)));
+  app.get('/api/players/online', opsOnly, wrap(() => [...new Set([...clients.values()].map((c) => c.playerId).filter(Boolean))].map((id) => game.players.get(id)?.name).filter(Boolean)));
 
   // generischer Aufruf aller Aktionen per REST (z. B. für Skripte/Tests): POST /api/action/:name
   app.post('/api/action/:name', apiLimit, optAuth, wrap((req) => {

@@ -100,13 +100,15 @@ export function connect() {
     }
     emit(m.type, m);
   });
-  sock.addEventListener('close', () => {
+  sock.addEventListener('close', (ev) => {
     if (ws !== sock) return;
     const wasOpen = conn.state === 'open';
     setWsState(false);
     for (const [id, p] of pending) { clearTimeout(p.timer); p.reject(new Error('Verbindung unterbrochen – bitte prüfen, ob der Befehl angekommen ist')); pending.delete(id); }
     if (wasOpen) logTrail('Verbindung unterbrochen', false, '', { act: '_conn' });
     if (stopped) return;
+    // lange ohne Anmeldung (Server schließt mit 4003): erst bei der nächsten Eingabe bzw. Rückkehr in den Tab neu verbinden
+    if (ev?.code === 4003) { retry = 0; conn.state = 'idle'; conn.retryAt = 0; emit('_conn', conn); return; }
     const delay = Math.min(30_000, 1000 * 2 ** retry) * (0.6 + Math.random() * 0.8);
     retry = Math.min(retry + 1, 6);
     conn.state = 'closed';
@@ -121,8 +123,9 @@ export function connect() {
 export function reconnectNow() { retry = 0; try { ws?.close(); } catch { /* egal */ } connect(); }
 
 // Netz wieder da oder Tab wieder sichtbar: nicht bis zum nächsten (evtl. 30 s entfernten) Versuch warten
-const wake = () => { if (!stopped && conn.state === 'closed') reconnectNow(); };
+const wake = () => { if (!stopped && (conn.state === 'closed' || conn.state === 'idle')) reconnectNow(); };
 addEventListener('online', wake);
+for (const t of ['pointerdown', 'keydown', 'touchstart']) addEventListener(t, () => { if (!stopped && conn.state === 'idle') reconnectNow(); }, { capture: true, passive: true });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wake(); });
 
 /**

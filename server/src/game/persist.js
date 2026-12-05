@@ -214,7 +214,7 @@ export function load(g) {
   // Admin-Einrichtung: solange es keinen Admin gibt, gilt ein Einrichtungscode aus dem Server-Log
   g.setupCode = null;
   if (![...g.players.values()].some((p) => p.isAdmin)) {
-    g.setupCode = process.env.ADMIN_SETUP_CODE || uid(4);
+    g.setupCode = process.env.ADMIN_SETUP_CODE || uid(12);   // 12 Zeichen: nicht zu erraten (Sicherheitsprüfung L5)
     if (process.env.NODE_ENV !== 'test') console.log(`[admin] Noch kein Admin. Einrichtungscode: ${g.setupCode}  (im Spiel unter Profil → „Admin einrichten“ eingeben)`);
   }
   g.prog.refresh();

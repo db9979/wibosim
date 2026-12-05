@@ -10,6 +10,7 @@ import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto
 import { settings } from './settings.js';
 import { sendMailChecked, mailEnabled, explainMailError } from './mailer.js';
 import { cleanText } from './util.js';
+import { LINK_RE } from './messages.js';
 
 const DAY = 86_400_000;
 const WEEK = 7 * DAY;
@@ -158,6 +159,8 @@ export class Invites {
   publicCheck(input) {
     const r = this.check(input);
     const base = { inviteOnly: !!this.cfg.inviteOnly, registrationOpen: !!this.cfg.registrationOpen };
+    // der Einrichtungscode des ersten Admins wird hier nie als gültig gemeldet (Sicherheitsprüfung L5: kein Prüforakel)
+    if (r.ok && r.kind === 'setup') return { ...base, ok: false, error: 'Einladungscode unbekannt – bitte noch einmal prüfen' };
     if (!r.ok) return { ...base, ok: false, error: r.error };
     return { ...base, ok: true, kind: r.kind === 'player' ? 'player' : 'code', inviter: r.kind === 'player' ? r.inviter.name : null };
   }
@@ -322,6 +325,8 @@ export class Invites {
     const raw = String(message ?? '');
     if (raw.length > MESSAGE_MAX) throw new Error(`Persönliche Nachricht: höchstens ${MESSAGE_MAX} Zeichen`);
     const msg = cleanText(raw.replace(/\s+/g, ' '), MESSAGE_MAX);
+    // keine Links im freien Text (Sicherheitsprüfung L4): die Mail kommt von unserem Server – sonst ließe sie sich für Phishing nutzen
+    if (LINK_RE.test(msg)) throw new Error('Links und Webadressen sind in der persönlichen Nachricht nicht erlaubt – der Einladungslink wird automatisch eingefügt.');
     const limit = this.cfg.inviteDailyLimit;
     const now = Date.now();
     if (this.q.countMailSince.get(p.id, now - DAY).n >= limit) throw new Error(`Tageslimit erreicht – höchstens ${limit} Einladungsmails je Tag`);

@@ -81,7 +81,8 @@ const KINDS = [['bug', 'Fehler', 'Etwas funktioniert nicht'], ['ui', 'Darstellun
 
 export async function openBugReport() {
   let shot = null;
-  try { shot = await screenshot(); } catch (e) { origErr('[käfer] Screenshot fehlgeschlagen', e); }
+  const anon = !loggedIn();   // ohne Anmeldung nimmt der Server keinen Screenshot an
+  if (!anon) { try { shot = await screenshot(); } catch (e) { origErr('[käfer] Screenshot fehlgeschlagen', e); } }
   const errs = errorLog.slice(-40), acts = trail.slice(-40), ctx = context();
   const { el, close } = openModal(`
     <div class="dlg-head">${art('bug', { cls: 'dlg-head-art' })}<h2>Fehler melden</h2></div>
@@ -94,7 +95,7 @@ export async function openBugReport() {
       <div class="field"><label for="bugExp">Was hast du erwartet? <span class="muted small">(optional)</span></label>
         <textarea id="bugExp" name="expected" rows="2" maxlength="2000"></textarea></div>
       <fieldset class="bug-incl"><legend>Mitschicken</legend>
-        <label><input type="checkbox" name="shot" ${shot ? 'checked' : 'disabled'}> Screenshot der aktuellen Ansicht${shot ? '' : ' <span class="muted small">(in diesem Browser nicht möglich)</span>'}</label>
+        <label><input type="checkbox" name="shot" ${shot ? 'checked' : 'disabled'}> Screenshot der aktuellen Ansicht${shot ? '' : ` <span class="muted small">(${anon ? 'nur nach der Anmeldung' : 'in diesem Browser nicht möglich'})</span>`}</label>
         ${shot ? `<img class="bug-shot" src="${shot}" alt="Vorschau des Screenshots">` : ''}
         <label><input type="checkbox" name="logs" checked> Technische Protokolle: ${errs.length} Fehlermeldung(en), ${acts.length} letzte Aktion(en)</label>
         <label><input type="checkbox" name="ctx" checked> Spielstand &amp; Technik (Ansicht, Wertpapier, Phase, Version, Browser)</label>

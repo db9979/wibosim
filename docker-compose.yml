@@ -3,6 +3,7 @@
 #   Bestimmte Version: WIBOSIM_TAG=sha-abc1234 docker compose up -d   (siehe scripts/rollback.sh)
 #   Selbst bauen:    docker compose up -d --build
 # Optional HTTPS im Heimnetz über Caddy:  docker compose --profile https up -d
+#   dazu in .env: WIBOSIM_BIND=127.0.0.1 (Port 8086 nur noch auf dem Pi selbst, Spieler kommen über Caddy) – siehe docs/BETRIEB.md
 services:
   wibosim:
     image: ghcr.io/db9979/wibosim:${WIBOSIM_TAG:-latest}
@@ -10,7 +11,12 @@ services:
     container_name: wibosim
     restart: unless-stopped
     ports:
-      - "8086:8086"
+      # WIBOSIM_BIND leer: wie bisher von überall im Heimnetz; mit Caddy (Profil https) WIBOSIM_BIND=127.0.0.1 setzen
+      - "${WIBOSIM_BIND:-}${WIBOSIM_BIND:+:}8086:8086"
+    networks: [default, proxy]
+    # Härtung: keine zusätzlichen Rechte (setuid) und keine Linux-Capabilities – der Server läuft als Benutzer „node“
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
     volumes:
       - wibosim-data:/data
       # Sicherung außer Haus (siehe docs/BETRIEB.md): NAS bzw. USB-Stick auf dem Pi einhängen, z. B. unter
@@ -22,6 +28,10 @@ services:
     environment:
       TZ: Europe/Berlin
       BASE_URL: ${BASE_URL:-http://192.168.178.21:8086}
+      # Echte Spieler-Adresse nur von Caddy übernehmen (feste Adresse im Netz „proxy“, siehe unten) – nicht von beliebigen
+      # Absendern. Ohne Caddy schadet der Wert nicht: dann kommt keine Anfrage von dieser Adresse. Steht hier fest und
+      # überschreibt ein altes TRUST_PROXY aus .env; anderer Proxy: WIBOSIM_TRUST_PROXY in .env setzen.
+      TRUST_PROXY: ${WIBOSIM_TRUST_PROXY:-10.86.86.10}
       # JS-Heap passend zu mem_limit (Lasttest mit 50 Spielern: Heap ≈ 75 MB, RSS ≈ 250 MB, siehe docs/BETRIEB.md):
       # der Garbage Collector räumt rechtzeitig auf, statt dass der Container an der Speichergrenze beendet wird
       NODE_OPTIONS: ${WIBOSIM_NODE_OPTIONS:---max-old-space-size=192}
@@ -51,6 +61,8 @@ services:
     profiles: ["test"]
     container_name: wibosim-test
     restart: "no"
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
     ports:
       - "${WIBOSIM_TEST_PORT:-8087}:8086"
     volumes:
@@ -84,11 +96,24 @@ services:
     ports:
       - "443:443"
       - "80:80"
+    # feste Adresse: nur ihr vertraut das Spiel beim Kopf X-Forwarded-For (TRUST_PROXY oben)
+    networks:
+      proxy:
+        ipv4_address: 10.86.86.10
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
     environment:
       WIBOSIM_HOST: ${WIBOSIM_HOST:-wibosim.local}
+
+# Netz zwischen Caddy und Spiel mit festem Adressbereich (für TRUST_PROXY). Falls 10.86.86.0/28 bei dir schon belegt
+# ist: Bereich hier, die Adresse von Caddy und TRUST_PROXY (.env) passend ändern.
+networks:
+  default:
+  proxy:
+    ipam:
+      config:
+        - subnet: 10.86.86.0/28
 
 volumes:
   wibosim-data:

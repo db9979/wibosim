@@ -1,8 +1,14 @@
 // Betrieb: /api/health (Spieltakt läuft? für Updates und Wächter) und /metrics (Prometheus-Format).
+// /metrics und /api/players/online nur aus dem Container selbst (127.0.0.1 ohne Proxy-Kopf) oder mit OPS_TOKEN
+// (Kopfzeile x-ops-token oder Authorization: Bearer) – sie verraten Auslastung bzw. wer gerade online ist.
 import { getHeapStatistics } from 'node:v8';
 import { settings } from '../settings.js';
+import { opsAllowed } from '../updgate.js';
 
 const heapLimit = getHeapStatistics().heap_size_limit;   // Obergrenze des JS-Heaps (NODE_OPTIONS=--max-old-space-size, docker-compose.yml)
+
+/** Middleware: nur lokal oder mit OPS_TOKEN */
+export const opsOnly = (req, res, next) => (opsAllowed(req) ? next() : res.status(403).json({ error: 'Nur lokal oder mit OPS_TOKEN' }));
 
 export function installOps(app, ctx) {
   const { game, net, hub: { clients, metrics } } = ctx;
@@ -18,7 +24,7 @@ export function installOps(app, ctx) {
   });
 
 
-  app.get('/metrics', (req, res) => {
+  app.get('/metrics', opsOnly, (req, res) => {
     const mem = process.memoryUsage();
     const lines = [
       '# TYPE wibosim_players gauge', `wibosim_players ${game.players.size - game.rivals.all().length}`,

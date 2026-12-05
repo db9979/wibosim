@@ -1,4 +1,4 @@
-# Betrieb: Updates im Update-Fenster, WiBoSim als App und Push, Test-Instanz, Sicherung außer Haus, Speicherwarnungen, Wiederherstellungsprobe, Ausfall-Meldungen, Mehrfachkonten, Smoketest, Lasttest
+# Betrieb: Proxy und Grenzen, Updates im Update-Fenster, WiBoSim als App und Push, Test-Instanz, Sicherung außer Haus, Speicherwarnungen, Wiederherstellungsprobe, Ausfall-Meldungen, Mehrfachkonten, Smoketest, Lasttest
 
 ## Sicherung außer Haus (NAS oder USB-Stick)
 
@@ -177,6 +177,67 @@ liefert weiterhin `/api/health` (JSON).
 
    Damit das nicht direkt nach einem Update zuschlägt, prüft der Docker-Healthcheck erst nach 60 Sekunden Anlaufzeit;
    beim Cron reicht der Abstand von 5 Minuten.
+
+## Hinter einem Proxy (TRUST_PROXY)
+
+Grenzen je Adresse (Login-Bremse, Ratenbegrenzung für Anmeldung, Registrierung und Fehlerberichte, WebSocket-Grenzen)
+brauchen die echte Adresse des Spielers. Hinter einem Reverse-Proxy steht sie nur im Kopf `X-Forwarded-For` – und den
+darf das Spiel nur übernehmen, wenn die Anfrage wirklich vom Proxy kommt. Sonst könnte sich jeder mit einem selbst
+gesetzten Kopf eine beliebige Adresse geben.
+
+- **Caddy (Profil `https`):** `docker-compose.yml` gibt Caddy eine feste Adresse (`10.86.86.10` im Netz `proxy`) und
+  setzt `TRUST_PROXY` **fest** darauf. In der `.env` nur noch `WIBOSIM_BIND=127.0.0.1` eintragen: Port 8086 ist dann
+  nur noch auf dem Pi selbst erreichbar (für die Update-Skripte), Spieler kommen ausschließlich über Caddy.
+  Ein altes `TRUST_PROXY=1` aus der `.env` wird überschrieben und kann gelöscht werden – eine reine Zahl wirkt in
+  Express als Adresse und hat nie gegriffen. Ist `10.86.86.0/28` bei dir belegt: Netz, Caddy-Adresse und
+  `WIBOSIM_TRUST_PROXY` passend ändern.
+- **Anderer Proxy** (z. B. Reverse-Proxy der NAS): `WIBOSIM_TRUST_PROXY=<Adresse des Proxys>` in die `.env`, mehrere
+  durch Komma, auch Netze (`192.168.178.30/32`) und Namen wie `loopback` sind möglich.
+- **Nie `TRUST_PROXY=true`:** das vertraut jedem Absender. Ist der Port im Netz erreichbar, kann jeder per
+  `X-Forwarded-For` beliebig viele Adressen vortäuschen – alle Grenzen je Adresse sind dann wirkungslos. Der Server
+  meldet das beim Start als WARNUNG.
+- **Warnung im Protokoll:** Kommen Anfragen mit `X-Forwarded-For` von einer privaten Adresse, die `TRUST_PROXY` nicht
+  abdeckt, steht höchstens einmal je Stunde `WARNUNG: Anfragen kommen über einen Proxy …` im Protokoll
+  (`docker logs wibosim`). Dann teilen sich alle Spieler eine Adresse: zehn falsche Passwörter eines Spielers bremsen
+  die Anmeldung für alle, 20 Anmeldeversuche je Minute gelten für alle zusammen.
+
+**Login-Bremse:** Falsche Passwörter zählen je Name und Adresse. Ab dem dritten Fehlversuch wächst die Wartezeit (1 s,
+2 s, 4 s … höchstens 15 Minuten). Andere Adressen bleiben frei. Gesperrt wird ein Name für alle erst bei verteiltem
+Raten (mindestens 100 Fehlversuche von mindestens 10 Adressen in einer Stunde) – und auch dann nicht für eine Adresse,
+von der sich der Spieler schon angemeldet hat und die selbst keine Fehlversuche hat.
+
+**WebSocket-Grenzen** (Umgebungsvariablen, Standard in Klammern): `WS_MAX_TOTAL` (400 – passend für den Pi),
+`WS_MAX_PER_IP` (50), ohne Anmeldung `WS_MAX_ANON` (100) und `WS_MAX_ANON_PER_IP` (20); ohne Anmeldung trennt der
+Server nach `WS_ANON_IDLE_MS` (600000 = 10 Minuten), der Browser verbindet sich bei der nächsten Eingabe neu.
+
+**Nur lokal oder mit `OPS_TOKEN`:** `/metrics` und `/api/players/online` (sowie wie bisher `/api/ops/*`). Prometheus
+oder Lasttest von außen: `OPS_TOKEN` (mindestens 16 Zeichen) in die `.env` und als `x-ops-token` bzw.
+`Authorization: Bearer …` mitschicken (`OPS_TOKEN=… node scripts/loadtest.mjs --url …`). `/api/health` und `/healthz`
+bleiben offen.
+
+**Härtung des Containers:** `no-new-privileges` und `cap_drop: [ALL]` für `wibosim` und `wibosim-test` (der Server
+läuft als Benutzer `node` und braucht keine Capabilities). Ein schreibgeschütztes Dateisystem (`read_only: true`) ist
+noch nicht eingestellt: das Neuaufsetzen der Börse schreibt nach `/tmp` – dafür wäre zusätzlich `tmpfs: [/tmp]` nötig.
+
+## Integrität der Updates (Vorschlag, noch nicht eingebaut)
+
+Der Pi holt automatisch `ghcr.io/db9979/wibosim:latest` und startet es. Wer das Paket bei GitHub (oder das Konto)
+übernimmt, könnte so beliebigen Code auf den Pi bringen. Die Actions in `.github/workflows/ci.yml` sind deshalb auf
+Commit-SHAs festgelegt (Version als Kommentar; Aktualisieren z. B. mit Dependabot). Ein weiterer Schritt wäre, jedes Image
+zu signieren und vor dem Einspielen zu prüfen:
+
+1. **Signieren in der CI (keyless, ohne eigenen Schlüssel):** im Job `image` `permissions: id-token: write` ergänzen,
+   `sigstore/cosign-installer` (auf SHA festgelegt) einbinden und nach dem Push
+   `cosign sign --yes ghcr.io/db9979/wibosim@${{ steps.build.outputs.digest }}` ausführen. Die Signatur bindet das
+   Image an diesen Workflow im Repository (OIDC-Identität von GitHub, Eintrag im öffentlichen Transparenz-Log).
+2. **Prüfen auf dem Pi vor dem `up`:** in `scripts/auto-update.sh` nach dem `docker compose pull`
+   `cosign verify ghcr.io/db9979/wibosim@<digest> --certificate-identity-regexp '^https://github.com/db9979/wibosim/\.github/workflows/ci\.yml@refs/(heads/main|tags/v.*)$' --certificate-oidc-issuer https://token.actions.githubusercontent.com`
+   – schlägt die Prüfung fehl, wird nicht eingespielt und die Spielleitung bekommt eine Meldung (wie bei einem
+   fehlgeschlagenen Update).
+3. **Festlegen auf den geprüften Digest:** nach erfolgreicher Prüfung `WIBOSIM_TAG` bzw. das Image per Digest
+   (`@sha256:…`) starten, damit zwischen Prüfung und Start nicht ein anderes Image geholt wird.
+
+Dazu muss `cosign` auf dem Pi installiert sein (arm64-Binärdatei aus den Releases von sigstore, Prüfsumme vergleichen).
 
 ## Updates: Fenster, Sicherung, Zurücksetzen
 

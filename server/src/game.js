@@ -147,7 +147,8 @@ export class Game {
   }
 
   async login(name, password, ip = null) {
-    if (this.sessions.locked(name, ip)) throw new Error('Zu viele Fehlversuche – bitte 15 Minuten warten');
+    const wait = this.sessions.lockedFor(name, ip);
+    if (wait > 0) { const n = wait > 90_000 ? Math.ceil(wait / 60_000) : Math.ceil(wait / 1000); throw new Error(`Zu viele Fehlversuche – bitte ${n} ${wait > 90_000 ? 'Minuten' : n === 1 ? 'Sekunde' : 'Sekunden'} warten`); }
     const p = this.byName(name);
     const ok = p ? await checkPw(password, p.pw) : await checkPw(password, 'x:00').catch(() => false);
     if (p?.rival) { this.sessions.failed(name, ip); throw new Error('Name oder Passwort falsch'); }

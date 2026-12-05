@@ -18,6 +18,7 @@
 //     (Turnierspiele sind Battles)
 // Sind Spieler online, bekommen sie vorher einen Hinweis („Kurzes Update um 03:00“); eingespielt wird erst danach.
 // Ist der Server nicht erreichbar oder zu alt (Endpunkt fehlt), spielt das Skript ein (Rückfall).
+import { timingSafeEqual } from 'node:crypto';
 import { VERSION } from './version.js';
 
 const META = 'updGate';
@@ -269,11 +270,13 @@ export class UpdGate {
   }
 }
 
+const safeEq = (a, b) => { const x = Buffer.from(String(a ?? '')), y = Buffer.from(String(b)); return x.length === y.length && timingSafeEqual(x, y); };
 /** Endpunkte nur aus dem Container selbst (docker exec … wget http://127.0.0.1) oder mit OPS_TOKEN */
 export function opsAllowed(req, token = process.env.OPS_TOKEN) {
   const ip = String(req.socket?.remoteAddress ?? '');
   const local = /^(127\.|::1$|::ffff:127\.)/.test(ip) && !req.headers?.['x-forwarded-for'];
-  const tok = token && String(token).length >= 16 && req.headers?.['x-ops-token'] === String(token);
+  const given = req.headers?.['x-ops-token'] ?? String(req.headers?.authorization ?? '').replace(/^Bearer /, '');
+  const tok = token && String(token).length >= 16 && safeEq(given, String(token));
   return local || !!tok;
 }
 

@@ -449,7 +449,7 @@ export async function run(o = {}) {
 
     // Messphase
     const health = [], cpu = [], rss = [], heap = [], phases = {};
-    const metricsOf = async () => { try { return parseMetrics(await (await fetch(`${base}/metrics`)).text()); } catch { return {}; } };
+    const metricsOf = async () => { try { return parseMetrics(await (await fetch(`${base}/metrics`, { headers: process.env.OPS_TOKEN ? { 'x-ops-token': process.env.OPS_TOKEN } : {} })).text()); } catch { return {}; } };
     const day = async () => { try { return (await (await fetch(`${base}/api/health`)).json()).day; } catch { return null; } };
     const m0 = await metricsOf();
     const day0 = await day();

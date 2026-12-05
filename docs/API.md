@@ -7,15 +7,16 @@ Alle Texte sind deutsch. Beträge in Euro, Prozentwerte als Zahl in Prozent (z. 
 | Methode & Pfad | Auth | Body / Antwort |
 |---|---|---|
 | `POST /api/register` | – | `{name, password (≥ 8), email?}` → `{token, profile}` (5 je Stunde und IP) |
-| `POST /api/login` | – | `{name, password}` → `{token, profile}`; nach 10 Fehlversuchen 15 Min. Sperre |
+| `POST /api/login` | – | `{name, password}` → `{token, profile}`; Bremse je Name + Adresse ab dem 3. Fehlversuch (1 s, verdoppelt, höchstens 15 Min.); Sperre des Namens für alle erst bei ≥ 100 Fehlversuchen von ≥ 10 Adressen |
 | `POST /api/logout` | Bearer | beendet die Sitzung |
-| `PUT /api/me` | Bearer | `{email?, notify?: {battle, season, achievements, margin, morning, daily}, novice?, password?, oldPassword?}` → `{profile, token}` (neues `token` nur bei Passwortwechsel, alle anderen Sitzungen sind dann abgemeldet) |
+| `PUT /api/me` | Bearer | `{email?, notify?: {battle, season, achievements, margin, morning, daily}, novice?, password?, oldPassword?, revokeKeys? (Standard true)}` → `{profile, token, revokedKeys?}` (neues `token` nur bei Passwortwechsel, alle anderen Sitzungen sind dann abgemeldet, MCP-Sitzungen beendet und – außer bei `revokeKeys: false` – alle MCP-Schlüssel widerrufen) |
 | `GET /api/info` | – | `{sectors, achievements, battleModes, timeModes, violations, motd, startCash, mailEnabled, fees: {taker, maker, fixed}}` |
 | `GET /api/market` | – | Marktansicht (siehe `market`) |
 | `GET /api/news`, `GET /api/events` | – | Listen |
 | `POST /api/action/:name` | optional | jede WebSocket-Aktion (siehe unten) per REST, Body = Nachricht ohne `type` |
 | `GET /api/health` | – | `{ok, lastTickAt, players, online, day, season, phase, timeMode}` – 503, wenn der Spieltakt hängt |
-| `GET /metrics` | – | Prometheus-Text |
+| `GET /metrics` | lokal / `OPS_TOKEN` | Prometheus-Text; nur aus dem Container (127.0.0.1 ohne `x-forwarded-for`) oder mit `x-ops-token` bzw. `Authorization: Bearer` = `OPS_TOKEN`, sonst 403 |
+| `GET /api/players/online` | lokal / `OPS_TOKEN` | Namen der Spieler mit offener Verbindung (wie `/metrics` geschützt) |
 | `GET /api/admin/overview` | Admin | `{players[], online, season, day, phase, macro, cases[], symbols[], mailEnabled, sectors, uptime, memoryMb, backups[], comments[], tickMs}` |
 | `GET /api/admin/settings` | Admin | `{values: {game, news, smtp}, schema: {section: {key: {group, label, unit, min, max, enum, type, secret, default}}}, presets}` |
 | `PUT /api/admin/settings` | Admin | `{game?: {...}, news?: {...}, smtp?: {...}}` → wie GET + `changed: ['game.tickMs', …]`; Fehler als `{error}` |
@@ -353,7 +354,7 @@ Gruppe „KI-Auswertung“: `news.llmEnabled`, `news.llmUrl` (OpenAI-kompatibel,
   (Prozent) zur Veränderung des inneren Werts der letzten drei Handelstage, neueste zuerst. Labels z. B.
   „Nachricht: …“, „Quartalszahlen & Unternehmensdaten“, „Zinsentscheid der Zentralbank“, „Gesetz beschlossen: …“.
   Der Rest der Tagesveränderung ist Handel/Orderfluss. Zustand `meta.causes`.
-- **Fehlerbericht** `POST /api/bugreport` (Anmeldung optional, max. 4 MB, 6/h je IP und 3/h je Spieler):
+- **Fehlerbericht** `POST /api/bugreport` (Anmeldung optional; 6/h je IP – geprüft vor dem Einlesen des Bodys – und 3/h je Spieler; Body angemeldet max. 4 MB, ohne Anmeldung max. 256 KB und ohne Screenshot; Ablage höchstens 50 MB bzw. 200 Berichte, davon höchstens 50 ohne Anmeldung – Berichte ohne Anmeldung verdrängen nie die angemeldeter Spieler; Mails an die Spielleitung höchstens 10/h, davon 2/h für Berichte ohne Anmeldung):
   `{kind: 'bug'|'ui'|'balance'|'idea', text (≥ 10 Zeichen), expected?, context?, trail?[], errors?[], screenshot?: 'data:image/jpeg;base64,…'}`
   → `{ok, id, mailed}`. Speichert in `DATA_DIR/bugreports/<datum-id>/` (report.json, screenshot) und mailt an
   Einstellung `bugTo` (`ADMIN_EMAIL`) bzw. alle Admins mit E-Mail-Adresse.
@@ -506,7 +507,7 @@ Zentrale Übersicht über alles, was für einen Spieler ansteht (Modul `server/s
 ## Freunde einladen
 
 - `GET /e/:code` → 302 auf `/?einladung=CODE` (der Client merkt sich den Code in `localStorage` `wibo.einladung` und öffnet die Willkommenskarte).
-- `GET /api/invite/:code` (30/min je IP) → `{ok, kind: 'player'|'code', inviter (Name oder null), inviteOnly, registrationOpen}` bzw. `{ok: false, error, …}`.
+- `GET /api/invite/:code` (30/min je IP) → `{ok, kind: 'player'|'code', inviter (Name oder null), inviteOnly, registrationOpen}` bzw. `{ok: false, error, …}`. Der Einrichtungscode des ersten Admins wird hier nie als gültig gemeldet (gilt aber bei der Registrierung).
   Der Einrichtungscode gilt ebenfalls als gültiger Code (`kind: 'code'`).
 - `POST /api/register` nimmt zusätzlich `invite` (Code, Groß-/Kleinschreibung egal) und liefert `invite {ok, kind: 'player'|'code'|'setup', inviter?, admin?}`.
   Bei „nur mit Einladung“ ohne gültigen Code: Fehler. Spieler-Einladung: gegenseitig befreundet, Benachrichtigung an beide, Battle-Vorschlag

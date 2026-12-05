@@ -1,5 +1,5 @@
 // Anmeldung: Passwort-Hashing (scrypt, asynchron – blockiert den Spieltakt nicht),
-// Sitzungen mit gehashten Tokens und Ablauf, Sperre nach Fehlversuchen.
+// Sitzungen mit gehashten Tokens und Ablauf, Bremse bzw. Sperre nach Fehlversuchen.
 import { scrypt, randomBytes, timingSafeEqual, createHash } from 'node:crypto';
 
 const scryptAsync = (pw, salt) => new Promise((res, rej) => scrypt(pw, salt, 32, (e, k) => (e ? rej(e) : res(k))));
@@ -27,7 +27,8 @@ export class Sessions {
     this.pendingSet = [];
     this.pendingDel = [];
     this.pendingDelPlayers = [];
-    this.failures = new Map(); // name -> { n, until }
+    this.failures = new Map(); // name bzw. name|adresse -> { n, until, since, ips? }
+    this.known = new Map();    // name -> Adressen mit erfolgreicher Anmeldung (neueste zuerst)
   }
 
   create(playerId) {
@@ -77,32 +78,69 @@ export class Sessions {
     this.pendingSet.push({ hash, ...s });
   }
 
-  // Sperre nach Fehlversuchen. Mit Adresse: 10 Fehlversuche sperren nur diesen Namen von dieser Adresse aus – sonst
-  // könnte jeder ein fremdes Konto (etwa das des Admins) mit zehn falschen Passwörtern aussperren. Gegen verteiltes
-  // Raten zählt zusätzlich der Name über alle Adressen (Sperre erst nach 100 Fehlversuchen). Ohne Adresse: nur der Name.
-  #isLocked(k) { const f = this.failures.get(k); return !!f && f.until > Date.now(); }
-  #bump(k, max) {
-    const now = Date.now();
+  // Bremse nach Fehlversuchen (Sicherheitsprüfung H2). Mit Adresse: Fehlversuche zählen je Name + Adresse und
+  // verlängern nur dort die Wartezeit (ab dem 3. Fehlversuch 1 s, danach doppelt so lang, höchstens 15 Minuten) –
+  // wer von einer anderen Adresse mit dem richtigen Passwort kommt, wird davon nicht aufgehalten. Eine harte Sperre
+  // des Namens für alle gibt es nur bei verteiltem Raten: mindestens 100 Fehlversuche von mindestens 10 Adressen
+  // binnen einer Stunde. Auch dann kommt eine Adresse weiter herein, von der aus sich der Spieler schon erfolgreich
+  // angemeldet hat und die selbst keine Fehlversuche hat. Ohne Adresse (interne Aufrufe, Tests): 10 Fehlversuche
+  // sperren den Namen 15 Minuten.
+  static NAME_FAILS = 100;
+  static NAME_IPS = 10;
+  static #backoff(n) { return n < 3 ? 0 : Math.min(15 * 60_000, 1000 * 2 ** (n - 3)); }
+  #entry(k, now) {
     const f = this.failures.get(k) ?? { n: 0, until: 0, since: now };
-    if (now - (f.since ?? now) > 60 * 60_000) { f.n = 0; f.since = now; }   // Zählung verfällt nach einer Stunde
-    f.n++;
-    if (f.n >= max) { f.until = Date.now() + 15 * 60_000; f.n = 0; }
+    if (now - (f.since ?? now) > 60 * 60_000) { f.n = 0; f.since = now; f.ips?.clear(); }   // Zählung verfällt nach einer Stunde
     this.failures.set(k, f);
+    return f;
+  }
+  #left(k, now) { const f = this.failures.get(k); return f && f.until > now ? f.until - now : 0; }
+
+  /** Restzeit der Sperre bzw. Bremse in ms für diesen Namen von dieser Adresse (0 = frei) */
+  lockedFor(name, ip = null) {
+    const k = String(name).toLowerCase();
+    const now = Date.now();
+    if (!ip) return this.#left(k, now);
+    const own = this.#left(`${k}|${ip}`, now);
+    if (own) return own;
+    const all = this.#left(k, now);
+    if (!all) return 0;
+    // harte Sperre des Namens: bekannte Adresse ohne eigene Fehlversuche darf trotzdem
+    const known = this.known.get(k)?.includes(ip) && !(this.failures.get(`${k}|${ip}`)?.n > 0);
+    return known ? 0 : all;
   }
 
-  locked(name, ip = null) {
-    const k = String(name).toLowerCase();
-    return this.#isLocked(k) || (!!ip && this.#isLocked(`${k}|${ip}`));
-  }
+  locked(name, ip = null) { return this.lockedFor(name, ip) > 0; }
 
   failed(name, ip = null) {
     const k = String(name).toLowerCase();
-    if (ip) { this.#bump(`${k}|${ip}`, 10); this.#bump(k, 100); } else this.#bump(k, 10);
+    const now = Date.now();
+    if (!ip) {
+      const f = this.#entry(k, now);
+      if (++f.n >= 10) { f.until = now + 15 * 60_000; f.n = 0; }
+      return;
+    }
+    const f = this.#entry(`${k}|${ip}`, now);
+    f.n++;
+    const wait = Sessions.#backoff(f.n);
+    if (wait) f.until = now + wait;
+    const g = this.#entry(k, now);
+    g.ips ??= new Set();
+    g.n++;
+    if (g.ips.size < 64) g.ips.add(ip);
+    if (g.n >= Sessions.NAME_FAILS && g.ips.size >= Sessions.NAME_IPS) { g.until = now + 15 * 60_000; g.n = 0; g.ips.clear(); g.since = now; }
   }
 
   succeeded(name, ip = null) {
     const k = String(name).toLowerCase();
-    if (ip) this.failures.delete(`${k}|${ip}`); else this.failures.delete(k);
+    if (!ip) { this.failures.delete(k); return; }
+    this.failures.delete(`${k}|${ip}`);
+    // Adressen merken, von denen die Anmeldung geklappt hat (je Name höchstens 5, insgesamt höchstens 5000 Namen)
+    const list = (this.known.get(k) ?? []).filter((x) => x !== ip);
+    list.unshift(ip);
+    this.known.delete(k);
+    this.known.set(k, list.slice(0, 5));
+    if (this.known.size > 5000) this.known.delete(this.known.keys().next().value);
   }
 
   drain() {

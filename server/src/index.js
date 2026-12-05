@@ -116,8 +116,12 @@ ctx.playerAllowed = createPlayerLimit(every);
 const actions = ctx.actions = createActions({ game, guard });
 
 // ------------------------------------------------------------ HTTP
-const app = createApp({ metrics, PUBLIC });
 const rateLimit = ctx.rateLimit = createRateLimits(every);
+const app = createApp({
+  metrics, PUBLIC,
+  bugLimit: rateLimit(6, 3_600_000, 'Zu viele Fehlerberichte von diesem Anschluss – bitte später erneut versuchen'),
+  authed: (req) => !!game.byToken(req.get('authorization')?.replace(/^Bearer /, '') ?? ''),
+});
 ctx.limits = {
   authLimit: rateLimit(20, 60_000, 'Zu viele Versuche, bitte warten'),
   registerLimit: rateLimit(5, 3_600_000, 'Zu viele Registrierungen von diesem Anschluss – bitte später erneut versuchen'),

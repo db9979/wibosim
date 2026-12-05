@@ -88,6 +88,11 @@ async function deliver(to, subject, text, extra = {}) {
   await t.sendMail({ from: fromAddress(), to, subject: m.subject, text: m.text, html: m.html, attachments: extra.attachments, headers: extra.headers });
 }
 
+/** E-Mail-Adressen für Protokolle schwärzen: „anna@gmail.com“ → „a***@g***.com“ (auch in Fehlermeldungen des Servers) */
+export function maskAddrs(s) {
+  return String(s ?? '').replace(/([A-Z0-9._%+-])[A-Z0-9._%+-]*@([A-Z0-9-])[A-Z0-9.-]*(\.[A-Z]{2,})\b/gi, '$1***@$2***$3');
+}
+
 /** Wie sendMail, aber Fehler werden geworfen (für Erklärungen per explainMailError); protokolliert keine Empfängeradresse */
 export async function sendMailChecked(to, subject, text, extra = {}) {
   await deliver(to, subject, text, extra);
@@ -100,7 +105,7 @@ export async function sendMail(to, subject, text, extra = {}) {
     await deliver(to, subject, text, extra);
     return true;
   } catch (e) {
-    console.warn(`[mail] Versand an ${to} fehlgeschlagen: ${e.message}`);
+    console.warn(`[mail] Versand an ${maskAddrs(to)} fehlgeschlagen: ${maskAddrs(e.message)}`);
     return false;
   }
 }
@@ -112,7 +117,7 @@ export async function testMail(to) {
   try {
     await getTransport().verify();
   } catch (e) {
-    console.warn(`[mail] Verbindungstest fehlgeschlagen: ${e.message}`);
+    console.warn(`[mail] Verbindungstest fehlgeschlagen: ${maskAddrs(e.message)}`);
     return { error: 'Verbindung/Anmeldung fehlgeschlagen.', ...explainMailError(e) };
   }
   try {
@@ -124,7 +129,7 @@ export async function testMail(to) {
     } });
     return { ok: true, from: fromAddress() };
   } catch (e) {
-    console.warn(`[mail] Testmail fehlgeschlagen: ${e.message}`);
+    console.warn(`[mail] Testmail fehlgeschlagen: ${maskAddrs(e.message)}`);
     return { error: 'Anmeldung klappt, aber der Versand wurde abgelehnt.', ...explainMailError(e) };
   }
 }

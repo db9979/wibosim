@@ -255,6 +255,8 @@ let everOpen = false;
 function renderConn() {
   const el = $('#conn'), bar = $('#connBar');
   if (conn.state === 'open') { el.hidden = true; bar.hidden = true; everOpen = true; return; }
+  // ohne Anmeldung lange untätig: Verbindung ruht, die nächste Eingabe verbindet neu (net.js)
+  if (conn.state === 'idle') { bar.hidden = true; el.hidden = false; el.textContent = 'Kurse pausiert – tippen oder klicken zum Fortsetzen'; return; }
   const secs = Math.max(0, Math.ceil((conn.retryAt - Date.now()) / 1000));
   const showBar = everOpen || conn.state === 'closed';
   el.hidden = showBar;

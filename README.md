@@ -317,10 +317,18 @@ docker compose --profile https up -d
 ```
 
 Startet Caddy mit lokal erzeugtem Zertifikat (`tls internal`) vor dem Spiel. In der `.env` dann
-`TRUST_PROXY=1` und ggf. `WIBOSIM_HOST` sowie `ALLOWED_ORIGINS` setzen.
+`WIBOSIM_BIND=127.0.0.1` (Port 8086 nur noch auf dem Pi selbst) und ggf. `WIBOSIM_HOST` sowie `ALLOWED_ORIGINS`
+setzen. `TRUST_PROXY` setzt `docker-compose.yml` fest auf die Adresse von Caddy – ein altes `TRUST_PROXY=1` in der
+`.env` bitte löschen (es hat nie gewirkt). Details: [docs/BETRIEB.md](docs/BETRIEB.md#hinter-einem-proxy-trust_proxy).
 
-Gegen Überlastung nimmt der Server höchstens `WS_MAX_PER_IP` (Standard 50) WebSocket-Verbindungen je Adresse und
-`WS_MAX_TOTAL` (Standard 2000) insgesamt an. Die Grenze je Adresse greift hinter einem Proxy nur mit `TRUST_PROXY=1`.
+Gegen Überlastung nimmt der Server höchstens `WS_MAX_PER_IP` (Standard 50) WebSocket-Verbindungen je Adresse,
+`WS_MAX_TOTAL` (Standard 400) insgesamt und ohne Anmeldung `WS_MAX_ANON` (Standard 100, je Adresse
+`WS_MAX_ANON_PER_IP` = 20) an; nicht angemeldete Verbindungen schließt er nach `WS_ANON_IDLE_MS` (10 Minuten). Als
+Adresse zählt der Absender der Verbindung – `X-Forwarded-For` nur, wenn er ein mit `TRUST_PROXY` eingetragener Proxy
+ist. **`TRUST_PROXY=true` hebelt alle Grenzen je Adresse aus**, sobald der Port direkt erreichbar ist.
+
+`/metrics` und `/api/players/online` antworten nur aus dem Container selbst oder mit `OPS_TOKEN`
+(Kopfzeile `x-ops-token` oder `Authorization: Bearer …`).
 
 ## Zeitmodi
 

@@ -15,6 +15,15 @@ import { listModels } from '../llmmodels.js';
 import { expAdminRoutes } from '../experience.js';
 import { wrap } from '../server/security.js';
 
+/** gleiche Adresse? (Groß-/Kleinschreibung von Schema und Host, abschließender Schrägstrich egal) */
+export function sameUrl(a, b) {
+  try {
+    const x = new URL(String(a ?? '').trim()), y = new URL(String(b ?? '').trim());
+    const norm = (u) => `${u.protocol}//${u.host}${u.pathname.replace(/\/+$/, '')}${u.search}`;
+    return norm(x) === norm(y);
+  } catch { return false; }
+}
+
 export function installAdmin(app, ctx) {
   const { game, store, news, guard, updateCheck, backupSync, energyFeed, admin, hub: { clients, metrics, sendTo } } = ctx;
   // Admin
@@ -57,7 +66,10 @@ export function installAdmin(app, ctx) {
     const n = settings.news;
     const url = String(req.body?.url ?? '').trim() || n.llmUrl;
     const key = String(req.body?.key ?? '');
-    return listModels({ url, apiKey: key && !/^•+$/.test(key) ? key : n.llmKey, timeoutMs: 8000 });
+    // gespeicherter Schlüssel nur an die gespeicherte Adresse (Sicherheitsprüfung L2) – für eine andere Adresse zählt
+    // nur ein im Formular eingegebener Schlüssel, sonst geht die Anfrage ohne Schlüssel hinaus
+    const typed = key && !/^•+$/.test(key) ? key : '';
+    return listModels({ url, apiKey: typed || (sameUrl(url, n.llmUrl) ? n.llmKey : ''), timeoutMs: 8000 });
   }));
   // Feeds prüfen: jeden Feed einmal abrufen und mit dem Regelwerk auswerten – ohne Kursimpulse (nur Anzeige im Admin-Menü).
   // Eine Prüfung zur Zeit; Ergebnisse der letzten 2 Minuten werden wiederverwendet (news.js → checkFeeds).

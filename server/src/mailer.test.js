@@ -132,3 +132,10 @@ test('E-Mail: Börsenbrief-Vorlage – HTML sicher, Textfassung vollständig, Be
   assert.match(dm.text, /WIBO-10 schließt/);
   assert.match(dm.html, /Deine Positionen/);
 });
+
+test('E-Mail: Empfängeradressen in Protokollen geschwärzt', async () => {
+  const { maskAddrs } = await import('./mailer.js');
+  const s = maskAddrs('Versand an anna.b@gmail.com, x@sub.example.org fehlgeschlagen: 550 <bob@web.de> rejected');
+  assert.equal(s, 'Versand an a***@g***.com, x***@s***.org fehlgeschlagen: 550 <b***@w***.de> rejected');
+  assert.ok(!/anna|example|bob@/.test(s));
+});

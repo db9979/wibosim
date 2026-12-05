@@ -45,6 +45,13 @@ test('Statische Dateien: einmal gepackt, ETag/304, kleine und unbekannte Dateien
   const srv = app.listen(0);
   const port = srv.address().port;
   try {
+    // erster Abruf: noch ungepackt (gepackt wird im Hintergrund, nie im Request)
+    const first = await get(port, '/app.js', { 'accept-encoding': 'gzip, br' });
+    assert.equal(first.status, 200);
+    assert.equal(first.headers['content-encoding'], undefined);
+    assert.equal(first.body.toString(), big);
+    await get(port, '/', { 'accept-encoding': 'gzip' });
+    await zip.idle();
     const br = await get(port, '/app.js', { 'accept-encoding': 'gzip, br' });
     assert.equal(br.status, 200);
     assert.equal(br.headers['content-encoding'], 'br');
@@ -75,9 +82,59 @@ test('Statische Dateien: einmal gepackt, ETag/304, kleine und unbekannte Dateien
     fs.writeFileSync(path.join(dir, 'app.js'), `${big}// neu\n`);
     const changed = await get(port, '/app.js', { 'accept-encoding': 'br', 'if-none-match': br.headers.etag });
     assert.equal(changed.status, 200);
-    assert.match(zlib.brotliDecompressSync(changed.body).toString(), /\/\/ neu/);
-    assert.equal(zip.stats.packed, 4);
+    assert.match(changed.body.toString(), /\/\/ neu/, 'veraltetes Paket wird nicht ausgeliefert');
+    await zip.idle();
+    const changed2 = await get(port, '/app.js', { 'accept-encoding': 'br' });
+    assert.equal(changed2.headers['content-encoding'], 'br');
+    assert.match(zlib.brotliDecompressSync(changed2.body).toString(), /\/\/ neu/);
+    assert.equal(zip.stats.packed, 6, 'app.js zweimal, index.html einmal (je Brotli + gzip)');
   } finally { srv.close(); }
+});
+
+test('Statische Dateien: Pfadvarianten erzeugen höchstens einen Eintrag, nie Packen im Request (H1)', async () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-zip2-')));
+  fs.mkdirSync(path.join(dir, 'js'));
+  const css = `.a { color: red; }\n${'.b { margin: 0 auto; padding: 1px 2px; }\n'.repeat(300)}`;
+  fs.writeFileSync(path.join(dir, 'style.css'), css);
+  fs.writeFileSync(path.join(dir, 'js', 'm.js'), `export const m = 1;\n${'// Kommentar\n'.repeat(200)}`);
+  const app = express();
+  const zip = staticZip(dir, { maxEntries: 1 });
+  app.use(zip);
+  app.use(express.static(dir));
+  const srv = app.listen(0);
+  const port = srv.address().port;
+  // synchrone Kompression im Request wäre ein Treffer: die Sync-Varianten dürfen gar nicht aufgerufen werden
+  const orig = { br: zlib.brotliCompressSync, gz: zlib.gzipSync };
+  let syncCalls = 0;
+  zlib.brotliCompressSync = (...a) => { syncCalls++; return orig.br(...a); };
+  zlib.gzipSync = (...a) => { syncCalls++; return orig.gz(...a); };
+  try {
+    const variants = ['/style.css', '//style.css', '///style.css', `/${'/'.repeat(40)}style.css`, '/./style.css', '/%2Fstyle.css', '/js/../style.css', '/STYLE.css'];
+    for (let i = 0; i < 3; i++) for (const v of variants) await get(port, v, { 'accept-encoding': 'br' });
+    await zip.idle();
+    assert.equal(zip.size(), 1, 'nur style.css selbst');
+    assert.equal(zip.stats.packed, 2, 'genau einmal gepackt (Brotli + gzip)');
+    assert.equal(syncCalls, 0, 'keine synchrone Kompression');
+    const ok = await get(port, '/style.css', { 'accept-encoding': 'br' });
+    assert.equal(ok.headers['content-encoding'], 'br');
+    assert.equal(zlib.brotliDecompressSync(ok.body).toString(), css);
+    const dbl = await get(port, '//style.css', { 'accept-encoding': 'br' });
+    assert.equal(dbl.headers['content-encoding'], undefined, 'Doppelschrägstrich geht ungepackt an express.static');
+    // Grenze der Einträge: ein zweites Paket verdrängt das erste
+    await get(port, '/js/m.js', { 'accept-encoding': 'gzip' });
+    await zip.idle();
+    assert.equal(zip.size(), 1);
+  } finally { zlib.brotliCompressSync = orig.br; zlib.gzipSync = orig.gz; srv.close(); }
+});
+
+test('Statische Dateien: Vorpacken beim Start im Hintergrund', async () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-zip3-')));
+  fs.writeFileSync(path.join(dir, 'a.js'), 'x'.repeat(5000));
+  fs.writeFileSync(path.join(dir, '.geheim.js'), 'x'.repeat(5000));
+  fs.writeFileSync(path.join(dir, 'b.png'), Buffer.alloc(5000));
+  const zip = staticZip(dir, { prewarm: true });
+  await zip.idle();
+  assert.equal(zip.size(), 1);
 });
 
 test('Datenbank: WAL-Datei wird nach dem Checkpoint begrenzt', () => {
