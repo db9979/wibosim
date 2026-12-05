@@ -300,7 +300,8 @@ test('Firmenkauf: Startup mit Zustimmung, Prüfung, Vollzug, Barauszahlung, Aufs
     assert.ok(A.pf.integ && A.pf.integ.left === R.BUY.synQ);
     // Wert der Käuferin: vorher + fairer Wert − Kaufpreis − Integrationskosten (kein Geldautomat)
     const V1 = C.valueOf(A.pf, A.s);
-    assert.ok(V1 < V0 + fair - total + 0.05 * V0, `Wert ${V1} gegen ${V0} + ${fair} − ${total}`);
+    assert.ok(V1 < V0 + fair - total + 0.1 * V0,   // Spielraum: Prüffrist von zwei Handelstagen mit täglichem Wachstum
+       `Wert ${V1} gegen ${V0} + ${fair} − ${total}`);
     assert.ok(A.pf.miles.zukauf, 'Meilenstein Zukauf');
     // Spielleitung stoppt einen laufenden Kauf
     const T2 = await startup(g);
@@ -328,7 +329,8 @@ test('Firmenkauf: kleine Computerfirma über ein Übernahmeangebot, Aktionäre e
     const A = await listed(g);
     A.s.fund.cr.n = 8;
     const nb = M.neighbors(A.pf.sector);
-    const t = [...g.stocks.values()].filter((x) => x.kind === 'stock' && !x.firm && !x.delisted && (x.sector === A.pf.sector || nb.includes(x.sector))).sort((a, b) => a.last * a.shares - b.last * b.shares)[0];
+    const t = [...g.stocks.values()].filter((x) => x.kind === 'stock' && !x.firm && !x.delisted && (x.sector === A.pf.sector || nb.includes(x.sector))
+      && !(g.corp?.offers ?? []).some((o) => o.target === x.symbol || o.bidder === x.symbol) && !g.merger?.dealOf?.(x.symbol) && !g.spinoff?.badge?.(x.symbol) && !(x.control && g.day <= x.control.untilDay)).sort((a, b) => a.last * a.shares - b.last * b.shares)[0];
     assert.ok(t, 'Zielfirma');
     // Anleger hält Aktien der Zielfirma
     const inv = await player(g, 'Zielanleger');

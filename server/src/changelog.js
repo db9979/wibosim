@@ -2,6 +2,14 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.86.0', date: '2026-12-05', title: 'Meine Firma: Zeitleiste, Gehälter und KI-Texte', items: [
+    { type: 'neu', text: 'Projekt-Zeitleiste im Reiter „Projekte“: Zeitbalken bis zur Entscheidung, alle Stufen mit Kosten und Erfolgschance, erwarteter Markteintritt, Beschleunigung sichtbar; abgeschlossene Projekte mit Verweis aufs Produkt.' },
+    { type: 'neu', text: 'Karte „Gehälter und Personalkosten“: Führungsgehälter, bisher gezahlt, Anteil am Gewinn, Lohnniveau der Belegschaft und Bewerber im Vergleich (Kosten gegen Wirkung in €, mit Lebenslauf).' },
+    { type: 'neu', text: 'KI-Texte für Spielerfirmen: Vorstandsbrief zum Quartalsbericht, Sätze des Gründer-Coachs, Artikel der Börsenzeitung, Antworten beim Investorentag, Lebensläufe der Bewerber, ausformulierte Krisen und Produktnamen – immer mit Vorlage als Rückfall, ohne neue Zahlen und ohne Wirkung auf Kurs oder Spielwerte.' },
+    { type: 'neu', text: 'Spielleitung: KI-Vorprüfung der Pressemitteilungen als Hinweis in der Moderation (nie automatische Sperre); Einstellungsgruppe „Spielerfirmen: KI-Texte“.' },
+    { type: 'fix', text: 'Gehälter, Antrittsgeld und Ablöse wurden als „0,0 Mio. €“ angezeigt – Beträge unter einer Million jetzt in €.' },
+    { type: 'fix', text: 'Zwei Projekte einer Firma konnten denselben Namen bekommen.' },
+  ] },
   { version: '0.85.0', date: '2026-12-05', title: 'Ruhigere Wochenenden, spielbarer WiboCoin', items: [
     { type: 'besser', text: 'Ruhigere Wochenenden: Nachrichten wirken bei geschlossener Börse nur halb, und bis zur nächsten Eröffnung bewegen sie einen Wert höchstens um 3 %.' },
     { type: 'besser', text: 'WiboCoin schwankt spielbarer: Krypto-Ereignisse sind schwächer, Hype-Schübe haben ein Tagesbudget, und Panikkäufe bzw. -verkäufe gegen den Freitagsschluss gibt es nicht mehr. Typisch sind jetzt etwa 5–8 % am Tag, über 20 % nur selten.' },
