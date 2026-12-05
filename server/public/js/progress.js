@@ -183,8 +183,8 @@ function render() {
   const tabs = { quests: 'Aufgaben', league: 'Liga', leaderboard: 'Ranglisten', achievements: 'Erfolge' };
   const body = tab === 'quests' ? questsHtml() : tab === 'league' ? leagueHtml() : tab === 'leaderboard' ? lbHtml() : achHtml();
   const root = $('#v-fortschritt');
-  const html = `<div class="page"><div class="card">
-    <div class="tabs" role="tablist" aria-label="Fortschritt">${Object.entries(tabs).map(([k, v]) => `<button type="button" role="tab" data-act="progTab" data-tab="${k}" data-k="pt-${k}" aria-selected="${k === tab}">${esc(v)}</button>`).join('')}
+  const html = `<div class="page"><div class="card"><h2 class="sr">${esc(tabs[tab] ?? 'Fortschritt')}</h2>
+    <div class="tabs"><div class="ui-tabgroup" role="tablist" aria-label="Fortschritt">${Object.entries(tabs).map(([k, v]) => `<button type="button" role="tab" data-act="progTab" data-tab="${k}" data-k="pt-${k}" aria-selected="${k === tab}">${esc(v)}</button>`).join('')}</div>
       ${loggedIn() ? `<button type="button" class="btn ghost small push" data-act="recap">${icon('season', { size: 16 })} Saisonrückblick</button>` : ''}</div>
     <div class="body" role="tabpanel">${body}</div></div></div>`;
   // Bilder aus art.js bekommen bei jedem Aufruf neue ids – ohne echte Änderung nicht neu zeichnen,

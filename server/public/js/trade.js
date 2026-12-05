@@ -105,7 +105,7 @@ function renderMarketList() {
     const fav = wl.has(t.symbol);
     // Kopf (Logo, Name, Hinweise) und Kurszellen getrennt: ändern sich nur Kurse, ersetzt patchRows nur diese Zellen
     return { k: t.symbol, head: `<tr class="${t.symbol === S.symbol ? 'sel' : ''} ${blocked ? 'dim' : ''}" data-sym="${esc(t.symbol)}">
-      <td><button type="button" class="wl-btn${fav ? ' on' : ''}" data-act="wl" data-sym="${esc(t.symbol)}" data-k="wl-${esc(t.symbol)}" aria-pressed="${fav}" aria-label="${esc(t.symbol)} ${fav ? 'von der Merkliste entfernen' : 'auf die Merkliste'}" title="${fav ? 'Gemerkt' : 'Merken'}">${icon('star')}</button><button type="button" class="sym-btn has-logo" data-act="sym" data-sym="${esc(t.symbol)}" data-k="sym-${esc(t.symbol)}" aria-label="${esc(t.symbol)} ${esc(t.name)} anzeigen">${logo(t.symbol, { size: 28, name: t.name })}<span class="sym-txt"><b>${esc(t.symbol)}</b>${rules?.symbols?.includes(t.symbol) ? ' <span class="badge-s battle" title="Im Battle handelbar">Battle</span>' : ''}<small>${esc(t.name)}</small>${extra}</span></button><div class="badges">${statusBadges(t)}</div>${ind}</td>`,
+      <td><button type="button" class="wl-btn${fav ? ' on' : ''}" data-act="wl" data-sym="${esc(t.symbol)}" data-k="wl-${esc(t.symbol)}" aria-pressed="${fav}" aria-label="${esc(t.symbol)} ${fav ? 'von der Merkliste entfernen' : 'auf die Merkliste'}" title="${fav ? 'Gemerkt' : 'Merken'}">${icon('star')}</button><button type="button" class="sym-btn has-logo" data-act="sym" data-sym="${esc(t.symbol)}" data-k="sym-${esc(t.symbol)}">${logo(t.symbol, { size: 28, name: t.name })}<span class="sym-txt"><b>${esc(t.symbol)}</b>${rules?.symbols?.includes(t.symbol) ? ' <span class="badge-s battle" title="Im Battle handelbar">Battle</span>' : ''}<small>${esc(t.name)}</small>${extra}</span></button><div class="badges">${statusBadges(t)}</div>${ind}</td>`,
       tail: `<td class="num ${flash}">${num(t.last)}</td><td class="num">${chg(t.change)}</td>` };
   };
   const one = (k, html) => ({ k, head: html, tail: '' });
@@ -350,9 +350,10 @@ function drawChart() {
       tipTitle: (b) => `${time(b.t)} Uhr`, empty: 'Heute noch keine Umsätze – der Verlauf beginnt mit dem ersten Handel.' });
     note.textContent = bars.length ? `${S.market?.turbo ? minuteWord(cd?.candleMs ?? 60_000) : 'Minuten'}kerzen seit ${time(bars[0].t)} · gestrichelt: Vortagesschluss` : '';
     patch(stats, t ? statsHtml(t.change, t.high, t.low, 'heute') : '');
+    chartLabel(t, t?.change, t?.high, t?.low, 'heute');
     return;
   }
-  if (!bars) { chart.set([], { empty: 'Lade Kursverlauf …' }); note.textContent = ''; patch(stats, ''); return; }
+  if (!bars) { chart.set([], { empty: 'Lade Kursverlauf …' }); note.textContent = ''; patch(stats, ''); chartLabel(t, NaN); return; }
   const minute = cd.level === 'minute';
   const multi = (b) => b.dayTo && b.dayTo !== b.day;
   const span = (b) => (multi(b) ? `${barLbl(b.day, b.ts)}–${barLbl(b.dayTo, b.tsTo)}` : barLbl(b.day, b.ts));
@@ -364,15 +365,27 @@ function drawChart() {
       : (b) => `${cd.dated ? span(b) : `Tag ${b.day}${multi(b) ? `–${b.dayTo}` : ''}`}${b.live ? ' (läuft)' : ''}`,
     empty: cd.from === null ? 'Noch keine abgeschlossenen Handelstage – längere Zeiträume füllen sich ab dem ersten Handelsschluss. Mit 1T siehst du den heutigen Verlauf.' : 'Keine Kursdaten in diesem Zeitraum',
   });
-  if (!bars.length) { note.textContent = ''; patch(stats, ''); return; }
+  if (!bars.length) { note.textContent = ''; patch(stats, ''); chartLabel(t, NaN); return; }
   let hi = -Infinity, lo = Infinity;
   for (const b of bars) { hi = Math.max(hi, b.h); lo = Math.min(lo, b.l); }
   const ch = cd.base ? (bars[bars.length - 1].c / cd.base - 1) * 100 : 0;
   patch(stats, statsHtml(ch, hi, lo, range === 'Max' ? `seit ${dayLbl(cd.from)}` : `in ${range}`));
+  chartLabel(t, ch, hi, lo, range === 'Max' ? `seit ${dayLbl(cd.from)}` : `in ${range}`);
   const parts = [];
   if (cd.partial) parts.push(`Daten seit ${dayLbl(cd.from)}`);
   parts.push(minute ? `${minuteWord(cd.unit * cd.candleMs)}kerzen der letzten 5 Handelstage` : `${LEVEL_NOTE[style][cd.level] ?? ''} · ${cd.from === cd.to ? dayLbl(cd.from) : `${dayLbl(cd.from)}–${dayLbl(cd.to)}`}`);
   setText(note, parts.join(' · '));
+}
+
+/** Textalternative des Kurscharts (Screenreader): Wert, Veränderung, Hoch und Tief des gezeigten Zeitraums */
+function chartLabel(t, ch, hi, lo, what = '') {
+  const c = $('#chart');
+  if (!c) return;
+  const name = t ? `${t.symbol} ${t.name ?? ''}`.trim() : '';
+  const txt = !t ? 'Kursverlauf'
+    : !Number.isFinite(ch) ? `Kursverlauf ${name}: keine Kursdaten im gewählten Zeitraum`
+      : `Kursverlauf ${name} ${what}: ${ch > 0 ? 'plus' : ch < 0 ? 'minus' : ''} ${num(Math.abs(ch), 1)} Prozent, Hoch ${num(hi)}, Tief ${num(lo)}, zuletzt ${num(t.last)} Euro`.replace(/\s+/g, ' ');
+  if (c.getAttribute('aria-label') !== txt) c.setAttribute('aria-label', txt);
 }
 
 function statsHtml(ch, hi, lo, what) {
@@ -565,10 +578,11 @@ function causesHtml(c) {
     body = `<p class="small">Heute ${t.change >= 0 ? '+' : ''}${num(t.change ?? 0, 2)} % – davon:</p><ul class="plain cz">${rows(items, t.change)}</ul>`;
   } else body = '<p class="muted small">Heute gab es noch kein Ereignis, das den inneren Wert verschoben hat – Bewegungen kommen aus Angebot und Nachfrage im Orderbuch.</p>';
   const older = days.filter((d) => d !== today).slice(0, 2);
-  return `<details class="causes" data-k="causes" ${today ? 'open' : ''}><summary><b>Warum bewegt sich der Kurs?</b> <button type="button" class="help-q" data-term="Innerer Wert" aria-label="Erklärung: innerer Wert">?</button></summary>
+  // Hilfeknopf neben (nicht in) der Zusammenfassung: Bedienelemente innerhalb von <summary> sind per Tastatur/Screenreader nicht erreichbar
+  return `<div class="ui-causes-w"><details class="causes" data-k="causes" ${today ? 'open' : ''}><summary><b>Warum bewegt sich der Kurs?</b></summary>
     ${body}
     ${older.map((d) => `<p class="small muted">${dayLbl(d.day, { wd: true })}:</p><ul class="plain cz">${rows(d.items)}</ul>`).join('')}
-    <p class="muted small">Ungefähre Beiträge zur Veränderung des inneren Werts. Der Kurs folgt mit Verzögerung; Überreaktionen durch große Orders laufen zurück.</p></details>`;
+    <p class="muted small">Ungefähre Beiträge zur Veränderung des inneren Werts. Der Kurs folgt mit Verzögerung; Überreaktionen durch große Orders laufen zurück.</p></details><button type="button" class="help-q ui-causes-q" data-term="Innerer Wert" aria-label="Erklärung: innerer Wert">?</button></div>`;
 }
 
 function companyHtml(c) {
@@ -1082,7 +1096,8 @@ function ticketHtml() {
         <div class="tot"><dt id="eTotalLbl">Gesamt ca.</dt><dd id="eTotal">–</dd></div>
         <div><dt id="eAvailLbl">${gl('Kaufkraft')}</dt><dd id="eAvail">–</dd></div>
       </dl>
-      <button type="submit" class="btn buy wide" id="oSubmit">Kaufen</button>
+      <button type="submit" class="btn buy wide" id="oSubmit" aria-describedby="oSummary">Kaufen</button>
+      <p class="sr" id="oSummary"></p>
       <!-- Hinweise stehen unter dem Knopf: ihre Länge ändert sich mit jedem Kurs, der Knopf soll nicht springen -->
       <div class="hint after-submit" id="oHint" aria-live="polite"></div>
       <p class="muted small" id="oLogin" hidden>Zum Handeln bitte <button type="button" class="linkish" data-act="login">anmelden</button>.</p>
@@ -1299,6 +1314,10 @@ function updateTicket() {
   const verb = side === 'buy' ? (pos < 0 ? 'Kaufen / Eindecken' : 'Kaufen') : (pos > 0 ? 'Verkaufen' : 'Leerverkaufen');
   const label = limOut !== null ? 'Limit außerhalb ±20 %' : `${verb}${qty > 0 ? ` ${int(qty)} × ${S.symbol}` : ''}`;
   if (btn.textContent !== label) btn.textContent = label;
+  // Textfassung der ganzen Order für Screenreader (am Absende-Knopf): Art, Limit/Auslöser, Gesamtbetrag oder was noch fehlt
+  let sum;
+  try { sum = `${describe(buildOrder())}.${notional ? ` ${side === 'buy' ? 'Gesamt' : 'Erlös'} ca. ${eur(side === 'buy' ? notional + fee : notional - fee)}.` : ''}`; } catch (e) { sum = `Noch nicht vollständig: ${e.message}.`; }
+  setText(v('oSummary'), S.symbol ? sum : '');
   if (btn.getAttribute('aria-busy') !== 'true') btn.disabled = !loggedIn() || limOut !== null;
   v('oLogin').hidden = loggedIn();
   renderMyOrders();

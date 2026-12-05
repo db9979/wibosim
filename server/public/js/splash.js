@@ -3,7 +3,7 @@
 import { art } from './art.js';
 import { S, sub } from './state.js';
 import { api, setToken, getToken } from './net.js';
-import { esc, num, int, chg } from './util.js';
+import { esc, num, int, chg, patch } from './util.js';
 import { icon } from './icons.js';
 import { pendingInvite, inviteHeadHtml, afterRegister } from './invite.js';
 
@@ -74,7 +74,7 @@ function update() {
     if (arr.at(-1) !== i.value && Number.isFinite(i.value)) { arr.push(i.value); if (arr.length > 60) arr.shift(); spark.set(key, arr); }
   }
   el.querySelector('#splIdx').innerHTML = tilesHtml();
-  el.querySelector('#splLive').innerHTML = liveHtml();
+  patch(el.querySelector('#splLive'), liveHtml());
   const fl = el.querySelector('#splFloats');
   if (!fl.childElementCount) fl.innerHTML = floatsHtml();
   const tape = el.querySelector('#splTape');
@@ -100,7 +100,7 @@ async function preloadSpark() {
 
 async function loadHealth() {
   try { health = await (await fetch('/api/health')).json(); } catch { health = null; }
-  if (el) el.querySelector('#splLive').innerHTML = liveHtml();
+  if (el) patch(el.querySelector('#splLive'), liveHtml());
 }
 
 // ---------------------------------------------------------------- Hintergrund: Kerzen und Linie, wachsen langsam nach rechts
@@ -235,7 +235,7 @@ export function showSplash(opt = {}) {
   el.setAttribute('aria-modal', 'true');
   el.setAttribute('aria-label', 'Willkommen bei WiBoSim – anmelden oder registrieren');
   el.innerHTML = `<div class="spl-bg" aria-hidden="true"><div class="spl-grid"></div><canvas class="spl-chart"></canvas><div id="splFloats"></div></div>
-    <header class="spl-top"><div class="spl-brand">${SIGNET}<span>Wi<em>Bo</em>Sim</span></div><div class="spl-live" id="splLive" role="status"></div></header>
+    <header class="spl-top"><div class="spl-brand">${SIGNET}<span>Wi<em>Bo</em>Sim</span></div><div class="spl-live" id="splLive"></div></header>
     <main class="spl-main">
       <section class="spl-hero">
         <span class="spl-kicker">${icon('chart-up', { size: 14 })}Die Börse von Wiborien · live</span>
@@ -261,12 +261,23 @@ export function showSplash(opt = {}) {
     if (e.target.closest('[data-sa="watch"]')) { sessionStorage.setItem(WATCH, '1'); hideSplash(); }
   });
   el.addEventListener('submit', (e) => { if (e.target.id === 'splForm') submit(e); });
+  // Dialog: Tab bleibt im Begrüßungsfenster, Escape heißt „erst mal zuschauen“
+  el.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !document.querySelector('.modal-bg')) { e.preventDefault(); sessionStorage.setItem(WATCH, '1'); hideSplash(); return; }
+    if (e.key !== 'Tab') return;
+    const f = [...el.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])')].filter((x) => x.offsetParent !== null);
+    if (!f.length) return;
+    const i = f.indexOf(document.activeElement);
+    if (i < 0) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); }
+    else if (e.shiftKey && i === 0) { e.preventDefault(); f[f.length - 1].focus(); }
+    else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
+  });
   setMode(opt.mode ?? 'register');
   startChart(el.querySelector('.spl-chart'));
   update();
   preloadSpark();
   loadHealth();
-  timers = [setInterval(() => { if (el) el.querySelector('#splLive').innerHTML = liveHtml(); }, 1000), setInterval(loadHealth, 30_000)];
+  timers = [setInterval(() => { if (el) patch(el.querySelector('#splLive'), liveHtml()); }, 1000), setInterval(loadHealth, 30_000)];
   if (!matchMedia('(pointer: coarse)').matches) setTimeout(() => el?.querySelector('#splName')?.focus({ preventScroll: true }), 50);
 }
 

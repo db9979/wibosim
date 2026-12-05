@@ -154,7 +154,7 @@ function ticketBody() {
   const tooBig = side === 'buy' && notional > (data?.limits?.maxOrder ?? 25000);
   const warn = tooBig ? `Höchstens ${eur(data?.limits?.maxOrder ?? 25000, 0)} je Order.` : side === 'buy' && notional + fee > avail ? 'Nicht genug Kaufkraft.' : side === 'sell' && qty > held ? 'So viele Stück hast du nicht – Leerverkauf ist nicht möglich.' : side === 'sell' && !(x.bid > 0) ? 'Der Schein ist praktisch wertlos: kein Geldkurs. Er wird bei Fälligkeit ausgebucht.' : (!isW(x.kind) && side === 'buy' && (x.dist ?? 1) < 0.005) ? 'Zu nah an der Knock-out-Schwelle – nur noch Verkauf.' : '';
   const accSeg = S.battlePortfolio ? `<div class="seg mini w-auto" role="group" aria-label="Konto"><button type="button" data-dacc="main" aria-pressed="${tk.account === 'main'}">Hauptdepot</button><button type="button" data-dacc="battle" aria-pressed="${tk.account === 'battle'}">Battle-Depot</button></div>` : '';
-  return `<div class="d-quote" aria-live="polite">
+  return `<div class="d-quote">
       <div><small>Geld</small><b class="num down">${n3(x.bid)} €</b></div><div><small>Brief</small><b class="num up">${n3(x.ask)} €</b></div>
       <div><small>${esc(uName(x.u))}</small><b class="num">${num(x.spot)}</b></div><div><small>Spanne</small><b class="num">${num((x.spread ?? 0) * 100, 1)} %</b></div></div>
     ${kpis(x)}

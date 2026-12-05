@@ -74,7 +74,7 @@ export function paintCounts() {
     btn.classList.toggle('none', !total.n);
     setText($('#todoN'), total.n ? String(total.n) : '✓');
     setText($('#todoL'), total.n ? 'zu tun' : 'erledigt');
-    btn.setAttribute('aria-label', total.n ? `Mein Tag: ${total.n} zu tun${total.urgent ? ', davon dringend' : ''}` : 'Mein Tag: alles erledigt');
+    btn.setAttribute('aria-label', total.n ? `${total.n} zu tun${total.urgent ? ', davon dringend' : ''} – Mein Tag` : 'erledigt – Mein Tag: alles erledigt');
   }
   for (const b of $$('#mainnav [data-view]')) {
     const v = b.dataset.view;

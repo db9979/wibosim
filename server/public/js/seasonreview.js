@@ -152,6 +152,13 @@ function drawCharts(r) {
     hoverFmt: (p) => `${s.find((q) => q.d === p.x)?.start ? 'Start' : dayHover(p.x)}: ${num(p.y, 1)}`,
   }));
   const rk = s.filter((x) => x.r).map((x) => ({ x: x.d, y: -x.r }));
+  // Textalternativen mit den Kernaussagen der Diagramme
+  modal.el.querySelector('#svEq')?.setAttribute('aria-label', eq.length > 1
+    ? `Depotwert gegen ${r.indexName}, beide auf 100 zum Start: Depot ${pct(r.returnPct, 1)}${ix.length ? `, ${r.indexName} ${pct(r.indexPct, 1)}` : ''}; Tief ${num(Math.min(...eq.map((p) => p.y)), 1)}, Hoch ${num(Math.max(...eq.map((p) => p.y)), 1)}`
+    : 'Verlauf: Depotwert gegen Leitindex – noch keine Daten');
+  modal.el.querySelector('#svRank')?.setAttribute('aria-label', rk.length
+    ? `Ranglisten-Verlauf: von Platz ${int(-rk[0].y)} auf Platz ${int(-rk.at(-1).y)}, bester Platz ${int(Math.min(...rk.map((p) => -p.y)))}`
+    : 'Ranglisten-Verlauf: noch kein Platz');
   paint(modal.el.querySelector('#svRank'), lineChart([{ name: 'Platz', color: 'var(--gold)', points: rk }], {
     yFmt: (v) => (Math.abs(v - Math.round(v)) < 1e-6 && v < 0 ? int(-v) : ''), xFmt: xLbl, xTicks: rk.length > 2 ? [rk[0].x, rk.at(-1).x] : rk.map((p) => p.x),
     yMax: -1, endLabel: rk.length ? `Platz ${int(-rk.at(-1).y)}` : '', area: true,

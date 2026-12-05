@@ -152,8 +152,11 @@ function renderHeader() {
     const coal = po.coalition?.length ? po.coalition.join('/') : 'ohne Mehrheit';
     const html = `${esc(coal)} · ${esc(po.rating ?? '–')}${po.noConfidence ? ' · <span class="warn">MV</span>' : ''}`;
     if (gov._h !== html) { gov.innerHTML = html; gov._h = html; }
-    $('#govStat').setAttribute('aria-label', `Regierung ${coal}, Rating ${po.rating ?? 'unbekannt'}${po.electionAt ? `, Wahl ${when(po.electionAt)}` : ''}${po.noConfidence ? ', Misstrauensvotum läuft' : ''}`);
-    setText($('#govSub'), po.electionAt && po.electionAt > now() ? `Wahl in ${countdown(po.electionAt - now())}` : 'Regierung');
+    const sub = po.electionAt && po.electionAt > now() ? `Wahl in ${countdown(po.electionAt - now())}` : 'Regierung';
+    setText($('#govSub'), sub);
+    // Name beginnt mit dem sichtbaren Text (Sprachsteuerung), danach die Langform
+    const lbl = `${sub} ${coal} · ${po.rating ?? '–'}${po.noConfidence ? ' · MV' : ''}: Regierung ${coal}, Rating ${po.rating ?? 'unbekannt'}${po.electionAt ? `, Wahl ${when(po.electionAt)}` : ''}${po.noConfidence ? ', Misstrauensvotum läuft' : ''}`;
+    if ($('#govStat').getAttribute('aria-label') !== lbl) $('#govStat').setAttribute('aria-label', lbl);
   }
   tickClock();
 }

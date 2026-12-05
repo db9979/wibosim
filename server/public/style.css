@@ -3888,3 +3888,16 @@ ul.events .ev-x { min-width: 0; }
   .evt-art.sm { width: 40px; height: 40px; }
   .evt-rank th:nth-child(4), .evt-rank td:nth-child(4) { display: none; }
 }
+
+/* ---------- Feinschliff (ui…): Barrierefreiheit – Kontraste, Reiter, Hilfeknopf neben <summary> */
+/* Kleine Farbschilder: Textfarbe näher an der Schriftfarbe, damit sie auf dem getönten Grund mind. 4,5 : 1 erreicht */
+.q-count { color: color-mix(in srgb, var(--sec) 72%, var(--text)); }
+:root[data-theme="light"] .q-count { color: color-mix(in srgb, var(--sec) 52%, var(--text)); }
+:root[data-theme="light"] .kchip { color: color-mix(in srgb, var(--bc) 52%, var(--text)); }
+:root[data-theme="light"] .n-catl { color: color-mix(in srgb, var(--nc) 52%, var(--text)); }
+/* Reiterleiste mit Zusatzknopf: nur die Reiter bilden die tablist */
+.ui-tabgroup { display: flex; gap: 2px; align-items: flex-end; flex: none; }
+/* „Warum bewegt sich der Kurs?“: Hilfeknopf rechts neben der Zusammenfassung statt darin */
+.ui-causes-w { position: relative; }
+.ui-causes-w > .causes > summary { padding-right: 34px; }
+.ui-causes-q { position: absolute; top: 8px; right: 6px; }

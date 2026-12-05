@@ -23,7 +23,7 @@
   </div>
   <div class="stat" id="idxStat"><small>WIBO-10</small><b id="hIndex">–</b></div>
   <div class="stat hide-s" id="seasonStat"><small id="seasonLbl">Saison</small><b id="hSeason">–</b></div>
-  <button type="button" class="stat stat-btn hide-s" id="govStat" data-act="view" data-view="parlament"><small id="govSub">Regierung</small><b id="hGov">–</b></button>
+  <button type="button" class="stat stat-btn hide-s" id="govStat" data-act="view" data-view="parlament"><small id="govSub">Regierung</small> <b id="hGov">–</b></button>
   <span class="badge-s earn hide-s" id="repSeason" hidden>Berichtssaison</span>
   <span class="chip hide-s" id="timeMode" title="Zeitmodus des Servers"></span>
   <div class="spacer"></div>
@@ -31,7 +31,7 @@
   <button type="button" class="stat stat-btn" id="eqBtn" data-act="view" data-view="depot" hidden><small>Depotwert</small><b id="hEquity">–</b></button>
   <button type="button" class="icon-btn" id="themeBtn" data-act="theme" aria-label="Farbschema: System – zum Wechseln klicken" title="Farbschema: System"><span class="theme-ic" aria-hidden="true"></span></button>
   <button type="button" class="icon-btn bug-btn" id="bugBtn" data-act="bug" aria-label="Fehler melden" title="Fehler melden"><svg class="ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path class="f" d="M7.75 11a4.25 4.25 0 0 1 8.5 0v4a4.25 4.25 0 0 1-8.5 0z"/><path d="M9.5 7.6a2.5 2.5 0 0 1 5 0M12 10v9M7.75 12.5H4M16.25 12.5H20M7.9 16.5l-3 2.25M16.1 16.5l3 2.25M8.5 8.75 5.75 6.5M15.5 8.75l2.75-2.25M10.5 5.6 9.25 3.5M13.5 5.6l1.25-2.1"/></svg><span class="dot" id="bugDot" hidden aria-label="Fehler aufgetreten"></span></button>
-  <button type="button" class="todo-pill" id="todoBtn" data-act="view" data-view="heute" data-nofeedback hidden aria-label="Mein Tag"><span class="todo-n" id="todoN">0</span><span class="todo-l" id="todoL">zu tun</span></button>
+  <button type="button" class="todo-pill" id="todoBtn" data-act="view" data-view="heute" data-nofeedback hidden aria-label="Mein Tag"><span class="todo-n" id="todoN">0</span> <span class="todo-l" id="todoL">zu tun</span></button>
   <button type="button" class="icon-btn" id="bellBtn" data-act="inbox" aria-label="Posteingang" hidden>
     <svg class="ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path class="f" d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.75 2.25H4.25z"/><path d="M10 21.25h4M12 3v2"/></svg>
     <span class="count" id="bellCount" hidden>0</span>
@@ -94,12 +94,13 @@
             <button type="button" data-act="chartStyle" data-style="line" aria-pressed="false">Linie</button>
             <button type="button" data-act="chartStyle" data-style="candle" aria-pressed="true">Kerzen</button>
           </div>
-          <span class="chart-stats small" id="chartStats" aria-live="polite"></span>
+          <span class="chart-stats small" id="chartStats"></span>
           <span class="muted small chart-note" id="chartNote"></span>
         </div>
         <div class="chart-wrap"><canvas id="chart" role="img" aria-label="Kursverlauf"></canvas></div>
       </div>
       <div class="card">
+        <h2 class="sr">Details zum Wertpapier</h2>
         <div class="tabs" role="tablist" id="sTabs" aria-label="Details zum Wertpapier">
           <button type="button" role="tab" data-stab="company" aria-selected="true">Unternehmen</button>
           <button type="button" role="tab" data-stab="lending" aria-selected="false">Leihe &amp; Orderfluss</button>

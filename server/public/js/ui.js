@@ -73,6 +73,7 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
  * Modalen Dialog öffnen. Liefert {el, close}.
  * @param {string} html @param {{label?: string, wide?: boolean, onClose?: Function, cls?: string}} [opt]
  */
+let dlgN = 0;
 export function openModal(html, opt = {}) {
   const prev = document.activeElement;
   const bg = document.createElement('div');
@@ -81,6 +82,9 @@ export function openModal(html, opt = {}) {
     <button type="button" class="modal-x" aria-label="Schließen">×</button>${html}</div>`;
   document.body.append(bg);
   const modal = bg.firstElementChild;
+  // Ohne eigene Beschriftung: die erste Überschrift des Dialogs benennt ihn (statt nur „Dialog“)
+  const head = opt.label ? null : modal.querySelector('h1, h2, h3');
+  if (head) { head.id ||= `dlg-h-${++dlgN}`; modal.removeAttribute('aria-label'); modal.setAttribute('aria-labelledby', head.id); }
   let closed = false;
   const close = (val, fromPop = false) => {
     if (closed) return;
@@ -110,11 +114,35 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { e.preventDefault(); top.close(); return; }
   if (e.key === 'Tab') {
     const list = [...top.bg.querySelectorAll(FOCUSABLE)].filter((x) => x.offsetParent !== null);
-    if (!list.length) return;
-    const first = list[0], last = list[list.length - 1];
-    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    if (!list.length) { e.preventDefault(); return; }
+    const first = list[0], last = list[list.length - 1], a = document.activeElement;
+    // Fokus auf dem Dialog selbst oder (z. B. nach Neuzeichnen) außerhalb: zurück in den Dialog holen
+    if (!list.includes(a)) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
+    else if (e.shiftKey && a === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && a === last) { e.preventDefault(); first.focus(); }
   }
+});
+
+// Reiterleisten (role="tablist"): Pfeiltasten, Pos1 und Ende wechseln den Reiter. Die Ansicht wird danach oft
+// neu gezeichnet – der Fokus wandert dann auf den neuen Reiter an gleicher Stelle. #sTabs hat eine eigene Steuerung.
+document.addEventListener('keydown', (e) => {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
+  const tab = e.target.closest?.('[role="tab"]');
+  const list = tab?.closest('[role="tablist"]');
+  if (!list || list.id === 'sTabs') return;
+  const tabs = [...list.querySelectorAll('[role="tab"]')].filter((x) => !x.disabled && x.offsetParent !== null);
+  const i = tabs.indexOf(tab);
+  if (i < 0) return;
+  const j = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length;
+  e.preventDefault();
+  const label = list.getAttribute('aria-label');
+  tabs[j].click();
+  tabs[j].focus();
+  requestAnimationFrame(() => {
+    if (tabs[j].isConnected || !label) return;
+    const now = document.querySelector(`[role="tablist"][aria-label="${CSS.escape(label)}"]`);
+    [...(now?.querySelectorAll('[role="tab"]') ?? [])].filter((x) => x.offsetParent !== null)[j]?.focus();
+  });
 });
 
 export const closeAllModals = () => { for (const m of [...stack]) m.close(); };
