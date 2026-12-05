@@ -2,6 +2,18 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.50.0', date: '2026-12-05', title: 'KI im Spiel: Coach, Zeitung, Interviews und mehr', items: [
+    { type: 'neu', text: 'Börsencoach im Depot: Hinweise zu Klumpenrisiko, Branchenballung, Gebühren, Hebelprodukten, Leerverkäufen und fehlenden Stopps, eine Tagesnotiz und Erklärungen auf Abruf – auch „Warum hat mein Stopp ausgelöst?“. Fragen an den Coach sind möglich (nur im Spiel, keine Anlageberatung).' },
+    { type: 'neu', text: 'Hilfe-Chat: Fragen zum Spiel werden aus Handbuch, Glossar und Bereichshilfen beantwortet, mit Verweisen auf die passenden Stellen.' },
+    { type: 'neu', text: 'Börsenzeitung „Die Schlussglocke“: nach jedem Handelsschluss eine Ausgabe mit Aufmacher, Marktbericht, Gewinnern und Verlierern, Branchen, Firmenmeldungen, Politik, Konjunktur und Kommentar; Archiv der letzten Ausgaben unter Nachrichten → Zeitung.' },
+    { type: 'neu', text: 'Firmenmeldungen (Quartalszahlen, Rating, Kapitalmaßnahmen, Fusion, Split, Börsengang, Rückzug …) bekommen einen ausführlicheren Meldungstext.' },
+    { type: 'neu', text: 'Saisonrückblick mit persönlichem Erzähltext „Deine Saison in Worten“.' },
+    { type: 'neu', text: 'Politik: Rede und Gegenrede zu Gesetzesvorlagen, Regierungserklärungen der Koalition und Aussagen der Spitzenkandidaten im Wahlkampf.' },
+    { type: 'neu', text: 'Rivalen geben nach großen Gewinnen oder Verlusten Interviews – zu lesen in der Community („Interviews vom Parkett“) und im Profil des Rivalen.' },
+    { type: 'besser', text: 'Alle diese Texte formuliert ein Sprachmodell, wenn eines eingerichtet ist (kleines „KI“-Kürzel). Ohne Modell oder bei einem Ausfall erscheinen sofort regelbasierte Texte – nichts wartet, nichts fehlt. Das Modell schreibt nur Texte und entscheidet nie über Kurse, Aufträge oder Geld.' },
+    { type: 'neu', text: 'Admin: neuer KI-Leitstand mit Status der Sicherung, Warteschlange und Budgets je Funktion, Verbindungstest, Tageszusammenfassung und Entwürfen für Durchsagen.' },
+    { type: 'fix', text: 'Sehr kleine Anteile in der Aktionärsstruktur werden nicht mehr als 0,0000 % angezeigt.' },
+  ] },
   { version: '0.49.0', date: '2026-12-05', title: 'Squeeze-out, Battle-Nachrücker und KI-Grundlage', items: [
     { type: 'neu', text: 'Squeeze-out durch Spieler: Wer nach einem Pflichtangebot genug Aktien im Hauptdepot hält, kann die übrigen Aktionäre gegen eine Abfindung herausdrängen. Die Abfindung ist der höchste Wert aus Angebotspreis, Durchschnittskurs, eigenem höchsten Kaufpreis und letztem Kurs; die Aktie wird danach von der Börse genommen. Neuer Erfolg „Alleineigentümer“.' },
     { type: 'neu', text: 'Battles „3 Aktien“: Wird eine Aktie während des Battles von der Börse genommen, rückt ein vergleichbarer Wert aus Segment und Branche nach; beide Teilnehmer werden benachrichtigt.' },
