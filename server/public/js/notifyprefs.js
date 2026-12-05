@@ -10,7 +10,7 @@ import { art } from './art.js';
 import { burstFrom } from './celebrate.js';
 import { openSettings } from './account.js';
 import { pushDeviceHtml } from './pwa.js';   // Team App
-import { NOTIF_CATS, NOTIF_CHANNELS, INTERVIEW_SCOPES, RELATED_HINT, normPrefs, defaultPrefs, route, inQuiet } from './notifycore.js';
+import { NOTIF_CATS, NOTIF_CHANNELS, INTERVIEW_SCOPES, RELATED_HINT, DM_PREVIEWS, normPrefs, defaultPrefs, route, inQuiet } from './notifycore.js';
 
 /** Arten mit eigenem Live-Hinweis (Feierkarte, Battle-Toast): die Posteingangs-Meldung zeigt dann keinen zweiten Toast */
 const LIVE = new Set(['achievement', 'level', 'quest', 'battle', 'unlock']);
@@ -69,7 +69,8 @@ function pageHtml(pr) {
       ${NOTIF_CATS.map((cat) => `<div class="np-row" role="row">
         <span class="np-topic" role="rowheader"><span class="np-ic">${icon(cat.ic, { size: 18 })}</span><span class="np-txt"><b>${esc(cat.label)}</b><small class="muted">${esc(cat.desc)}</small>
         ${cat.scope ? `<span class="np-scope"><label class="sr" for="npScope">Welche Interviews</label><select id="npScope" data-npscope="interview">${Object.entries(INTERVIEW_SCOPES).map(([k, v]) => `<option value="${k}" ${pr.scope.interview === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
-          <small class="muted np-rel">${esc(RELATED_HINT)}</small></span>` : ''}</span></span>
+          <small class="muted np-rel">${esc(RELATED_HINT)}</small></span>` : ''}
+        ${cat.preview ? `<span class="np-scope"><label class="sr" for="npDmPrev">Was der Push zeigt</label><select id="npDmPrev" data-npscope="dm">${Object.entries(DM_PREVIEWS).map(([k, v]) => `<option value="${k}" ${pr.scope.dm === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></span>` : '' /* Team App */}</span></span>
         ${chans.map((ch) => cellHtml(cat, ch, pr.c[cat.k]?.[ch.k])).join('')}</div>`).join('')}
     </div>
     <fieldset class="np-quiet"><legend>${icon('moon', { size: 15 })} Ruhezeiten</legend>
@@ -95,8 +96,7 @@ function pageHtml(pr) {
 function readForm(el, base) {
   const out = structuredClone(base);
   for (const i of el.querySelectorAll('[data-np]')) out.c[i.dataset.np][i.dataset.ch] = i.checked;
-  const sc = el.querySelector('[data-npscope]');
-  if (sc) out.scope.interview = sc.value;
+  for (const sc of el.querySelectorAll('[data-npscope]')) out.scope[sc.dataset.npscope] = sc.value;   // Team App: interview und dm
   out.quiet = { on: el.querySelector('#npQuiet').checked, from: el.querySelector('#npFrom').value || base.quiet.from, to: el.querySelector('#npTo').value || base.quiet.to, toast: el.querySelector('#npQToast').checked, tz: devTz() };
   return normPrefs(out);
 }

@@ -728,6 +728,7 @@ export class Exchange {
         if (m.usage > 0.8 && !acc.marginWarned) {
           acc.marginWarned = true;
           g.sendTo(g.ownerOf(acc), { type: 'marginWarning', usage: m.usage });
+          try { const r = g.webPush?.margin(owner, m.usage, { battle: !!acc.owner }); if (r?.catch) r.catch(() => {}); } catch { /* egal */ }   // Team App: Web Push (entprellt)
         } else if (m.usage < 0.7) acc.marginWarned = false;
         continue;
       }

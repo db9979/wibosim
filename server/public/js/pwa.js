@@ -39,13 +39,24 @@ export async function goTo(url) {
   const t = navTarget(url, location.origin);
   if (!t) return;
   if (t.symbol) { const m = await import('./portrait.js'); m.openPortrait(t.symbol); return; }
+  if (t.dm) {            // private Nachricht: Posteingang → Nachrichten → Unterhaltung (wartet kurz, bis die Liste da ist)
+    for (let i = 0; i < 25 && !S.dms; i++) await new Promise((r) => setTimeout(r, 200));
+    const m = await import('./inbox.js');
+    m.openDmWith(t.dm, view);
+    return;
+  }
+  view(t.view);
+}
+
+/** Bereich wechseln – gleiche Navigation wie die Menüknöpfe (app.js) */
+function view(v) {
   const b = document.createElement('button');
   b.type = 'button';
   b.hidden = true;
   b.dataset.act = 'view';
-  b.dataset.view = t.view;
+  b.dataset.view = v;
   document.body.append(b);
-  b.click();             // gleiche Navigation wie die Menüknöpfe (app.js)
+  b.click();
   b.remove();
 }
 
@@ -246,11 +257,16 @@ function init() {
     store.del('pushId'); store.del('webpush');
   }, true);
   let wasIn = false, n = 0, hinted = false;
+  // Start aus einer Benachrichtigung (App war geschlossen): Ziel aus der Adresse nach dem Anmelden anspringen
+  const startUrl = location.href;
+  let startAt = navTarget(startUrl, location.origin);
+  if (startAt?.symbol) startAt = null;   // Firmenporträt öffnet portrait.js selbst
   setInterval(() => {
     n++;
     badge();
     const isIn = loggedIn();
     if (isIn && !wasIn) { mine = null; srv = null; sync().catch(() => {}); }
+    if (isIn && startAt) { startAt = null; goTo(startUrl).catch(() => {}); }
     wasIn = isIn;
     // einmaliger Hinweis, sobald angemeldet und nichts anderes im Weg ist
     if (isIn && !hinted && n >= 15 && !document.querySelector('.modal-bg, .tour, #splash, .pwa-hint') && !document.body.classList.contains('prt-open')) {

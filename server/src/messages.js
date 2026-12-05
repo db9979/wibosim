@@ -81,6 +81,7 @@ export class Messages {
     this.g.sendTo(p.id, { type: 'dm', with: o.name, msg: out, unread: this.unread(p) });
     this.g.sendTo(o.id, { type: 'dm', with: p.name, msg: this.#msgView(m, o.id), unread: this.unread(o) });
     if (!this.g.isOnline(o.id)) mailNotify(o, 'messages', `Neue Nachricht von ${p.name}`, t.length > 300 ? `${t.slice(0, 300)} …` : t);
+    try { const r = this.g.webPush?.dm(o, p, m); if (r?.catch) r.catch(() => {}); } catch (e) { console.warn('[push]', e.message); }   // Team App: Web Push (gebündelt, webpush.js)
     this.g.prog?.event?.(p, 'message');
     return { msg: out, with: o.name };
   }

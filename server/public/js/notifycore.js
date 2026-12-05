@@ -37,6 +37,9 @@ export const NOTIF_CATS = [
     kinds: ['achievement', 'level', 'quest', 'analysis', 'unlock'], ch: ['toast', 'inbox', 'push'], def: { toast: true, inbox: true, push: true } },
   { k: 'social', label: 'Freunde & Einladungen', desc: 'Jemand folgt dir oder ist deiner Einladung gefolgt.', ic: 'users', art: 'users',
     kinds: ['social'], ch: ['toast', 'inbox', 'push'], def: { toast: false, inbox: true, push: true } },
+  // Team App: private Nachrichten nur als Push (In der App und im Posteingang → Nachrichten kommen sie ohnehin an)
+  { k: 'dm', label: 'Private Nachrichten', desc: 'Ein Spieler schreibt dir. In der App und unter Posteingang → Nachrichten kommen sie immer an.', ic: 'chat', art: 'chat',
+    kinds: ['dm'], ch: ['push'], def: { push: true }, preview: true },
 ];
 const CAT = Object.fromEntries(NOTIF_CATS.map((c) => [c.k, c]));
 const KIND_CAT = Object.fromEntries(NOTIF_CATS.flatMap((c) => c.kinds.map((k) => [k, c.k])));
@@ -45,6 +48,8 @@ const KIND_CAT = Object.fromEntries(NOTIF_CATS.flatMap((c) => c.kinds.map((k) =>
 export const INTERVIEW_SCOPES = { related: 'Nur bei Bezug zum Rivalen', all: 'Alle Interviews' };
 /** Was als Bezug gilt – steht so auf der Einstellungsseite */
 export const RELATED_HINT = 'Bezug heißt: Du folgst dem Rivalen, hattest ein Battle gegen ihn oder hältst die Aktie, um die es im Interview geht.';
+/** Team App: Was ein Push zu einer privaten Nachricht zeigt */
+export const DM_PREVIEWS = { text: 'Absender und Textanfang', sender: 'Nur den Absender' };
 
 /** Meldungsart → Kategorie (null = Pflichtmeldung) */
 export const kindCat = (kind) => KIND_CAT[kind] ?? null;
@@ -64,7 +69,7 @@ function validTz(tz) {
 export function defaultPrefs() {
   return {
     c: Object.fromEntries(NOTIF_CATS.map((c) => [c.k, Object.fromEntries(c.ch.map((k) => [k, !!c.def[k]]))])),
-    scope: { interview: 'related' },
+    scope: { interview: 'related', dm: 'text' },   // dm: Team App (Vorschau im Push)
     quiet: { on: false, from: '22:00', to: '07:00', tz: null, toast: false },
   };
 }
@@ -80,6 +85,7 @@ export function normPrefs(raw) {
     for (const k of cat.ch) if (typeof v[k] === 'boolean') out.c[cat.k][k] = v[k];
   }
   if (Object.hasOwn(INTERVIEW_SCOPES, raw.scope?.interview)) out.scope.interview = raw.scope.interview;
+  if (Object.hasOwn(DM_PREVIEWS, raw.scope?.dm)) out.scope.dm = raw.scope.dm;   // Team App
   const q = raw.quiet;
   if (q && typeof q === 'object') {
     out.quiet.on = q.on === true;

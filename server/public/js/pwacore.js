@@ -36,14 +36,17 @@ export function deviceState(e) {
 
 const VIEWS = new Set(['heute', 'markt', 'handeln', 'depot', 'termine', 'parlament', 'battles', 'clans', 'fortschritt', 'community', 'post', 'news', 'hilfe']);
 
-/** Deep-Link (z. B. /#depot, /#firma/NVLT) → Ziel im Spiel: {view} | {symbol} | null */
+/** Deep-Link (z. B. /#depot, /#firma/NVLT, /#post/nachrichten/Anna) → Ziel im Spiel: {view} | {symbol} | {dm} | null */
 export function navTarget(url, origin) {
   let u;
   try { u = new URL(url, origin); } catch { return null; }
   if (origin && u.origin !== new URL(origin).origin) return null;
-  const h = decodeURIComponent(u.hash.slice(1));
+  let h;
+  try { h = decodeURIComponent(u.hash.slice(1)); } catch { return null; }
   const m = /^firma\/([A-Z0-9.-]{1,16})$/.exec(h);
   if (m) return { symbol: m[1] };
+  const d = /^post\/nachrichten\/([^\0-\x1f/<>"'`]{1,40})$/u.exec(h);
+  if (d) return { dm: d[1] };
   return VIEWS.has(h) ? { view: h } : null;
 }
 

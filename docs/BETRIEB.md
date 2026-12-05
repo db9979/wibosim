@@ -314,6 +314,14 @@ eingeschaltet hat; Ruhezeiten gelten. Hat der Spieler WiBoSim gerade sichtbar of
 Vordergrund – das meldet der Client ohnehin für den Delta-Takt), kommt kein Push, der Hinweis erscheint im Spiel.
 Antwortet der Push-Dienst mit 404 oder 410, ist das Abo abgelaufen und wird entfernt.
 
+- **Private Nachrichten:** eigene Zeile „Private Nachrichten“ (nur Push, Vorgabe an) mit Auswahl „Absender und
+  Textanfang“ oder „Nur den Absender“. Kein Push von blockierten, gesperrten oder stummgeschalteten Absendern und nicht,
+  solange der Empfänger eine Nachricht dieses Absenders gemeldet hat und die Meldung offen ist. Mehrere Nachrichten
+  derselben Unterhaltung werden gebündelt: die erste sofort, danach höchstens ein Push je zwei Minuten
+  („3 neue Nachrichten von …“). Ruhezeit und Grenze je Stunde gelten. Ein Tipp öffnet die Unterhaltung.
+- **Margin** (Auslastung über 80 %, Margin Call, Depot gesperrt/entsperrt): Pflichtmeldung, kommt auch in der
+  Ruhezeit und über der Grenze je Stunde, aber je Stufe höchstens alle 30 Minuten (Dringlichkeit „high“, Ziel Depot).
+
 **Service Worker und Updates:** Der Service Worker (`/sw.js`, `Cache-Control: no-cache`, `Service-Worker-Allowed: /`)
 speichert bewusst keine App-Dateien – nur eine kleine Offline-Seite und das Symbol. Nach einem Update holt der Browser
 alles wie bisher frisch vom Server; eine neue `sw.js` übernimmt sofort (skipWaiting, clients.claim).

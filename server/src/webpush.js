@@ -13,15 +13,23 @@
 // Wann gepusht wird: social.notify ruft notice() auf, wenn die Benachrichtigungs-Einstellungen (notifycore.js, Weg
 // „push“) es erlauben – die Ruhezeit steckt schon dort drin. Hier kommen dazu: Push eingeschaltet, mindestens ein
 // Gerät, der Spieler hat gerade KEINEN sichtbaren Tab offen (dann reicht der Hinweis im Spiel) und die Grenze je Stunde.
+// Private Nachrichten (messages.js → dm()): eigener Weg „Private Nachrichten“ (Kategorie dm), Ruhezeit, Grenze je Stunde,
+// nie von blockierten, gesperrten, stummgeschalteten oder gemeldeten Absendern; mehrere Nachrichten derselben Unterhaltung
+// kurz hintereinander werden gebündelt (ein Push, danach höchstens einer je DM_BUNDLE_MS mit der Zahl der neuen).
+// Margin (exchange.js → margin(), social.notify mit kind margin): Pflichtmeldung, auch in der Ruhezeit und über der
+// Grenze je Stunde – dafür je Stufe (Auslastung hoch, Margin Call, Depot gesperrt) höchstens ein Push je MARGIN_GAP_MS.
 // Die Schlüssel (VAPID) entstehen beim ersten Start im Datenverzeichnis (vapid.json) oder kommen aus der Umgebung.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { encrypt, vapidHeader, signingKey, newKeyPair, publicOf, b64u, unb64u } from './webpushcrypto.js';
+import { routeFor, prefsOf } from './notifyprefs.js';
 
 export const MAX_DEVICES = 5;
 const TTL_SEC = 24 * 3600;
 const FAIL_DROP = 10;                       // so viele Fehlschläge in Folge (ohne 404/410) → Abo entfernen
+export const DM_BUNDLE_MS = 2 * 60_000;     // private Nachrichten: höchstens ein Push je Unterhaltung in diesem Abstand
+export const MARGIN_GAP_MS = 30 * 60_000;   // Margin: höchstens ein Push je Stufe in diesem Abstand
 /** Push-Dienste der Browser-Hersteller (Apple, Google, Mozilla, Microsoft) – andere Ziele lehnt der Server ab */
 const PUSH_HOSTS = ['push.apple.com', 'fcm.googleapis.com', 'android.googleapis.com', 'push.services.mozilla.com', 'notify.windows.com'];
 /** Meldungsart → Bereich im Spiel (Deep-Link) */
@@ -60,13 +68,40 @@ export function pushPayload(item, { unread = null } = {}) {
   };
 }
 
+/** Deep-Link in eine Unterhaltung (Posteingang → Nachrichten) */
+export const dmUrl = (name) => `/#post/nachrichten/${encodeURIComponent(String(name ?? '').slice(0, 40))}`;
+
+/** Inhalt eines Pushs zu privaten Nachrichten: Absender, auf Wunsch der Textanfang; n = Zahl der gebündelten */
+export function dmPayload(from, text, { n = 1, preview = true, unread = null, ts = Date.now(), tagKey = 'x' } = {}) {
+  const name = clip(from, 40) || 'Ein Spieler';
+  return {
+    t: n > 1 ? `${n} neue Nachrichten von ${name}` : `Neue Nachricht von ${name}`,
+    b: preview ? clip(text, 160) : 'Zum Lesen tippen.',
+    u: dmUrl(from),
+    tag: `wibo-dm-${tagKey}`,
+    n: Number.isInteger(unread) ? unread : null,
+    ts,
+  };
+}
+
+/** Margin-Stufe einer Meldung (für die Entprellung) */
+export function marginLevel(item) {
+  const t = String(item?.title ?? '');
+  if (/Margin Call/i.test(t)) return 'call';
+  if (/entsperrt/i.test(t)) return 'unlocked';
+  if (/gesperrt/i.test(t)) return 'locked';
+  if (/Auslastung/i.test(t)) return 'warn';
+  return 'other';
+}
+
 /** Absatz für den Datenschutzhinweis (privacy.js) */
 export function pushPolicyLi(g) {
   if (g?.pushEnabled === false) return '';
   return '<li><b>Push-Benachrichtigungen</b> – nur, wenn du sie auf einem Gerät einschaltest: Gespeichert werden je Gerät die vom Browser vergebene Zustelladresse '
     + 'und deren Schlüssel, eine grobe Gerätebezeichnung (z. B. „iPhone · Safari“) und wann zuletzt zugestellt wurde. Zugestellt wird über den Push-Dienst des '
-    + 'Geräte- bzw. Browserherstellers (z. B. Apple, Google, Mozilla, Microsoft); der Inhalt (kurze Überschrift und Text der Spielmeldung, keine E-Mail-Adresse, '
-    + 'keine privaten Nachrichten) ist Ende-zu-Ende verschlüsselt, der Dienst sieht nur Zeitpunkt und Größe. Abschalten jederzeit unter Einstellungen → '
+    + 'Geräte- bzw. Browserherstellers (z. B. Apple, Google, Mozilla, Microsoft); der Inhalt (kurze Überschrift und Text der Spielmeldung, bei privaten '
+    + 'Nachrichten Absender und Textanfang oder auf Wunsch nur der Absender, keine E-Mail-Adresse) ist Ende-zu-Ende verschlüsselt, der Dienst sieht nur '
+    + 'Zeitpunkt und Größe. Abschalten jederzeit unter Einstellungen → '
     + 'Benachrichtigungen; ungültige Abos entfernt der Server selbst, beim Löschen des Kontos verschwinden alle. Die Abos stehen im Datenexport.</li>';
 }
 
@@ -124,7 +159,7 @@ export class WebPush {
    * @param {{game: any, cfg: () => any, dataDir: string, visible?: (pid: string) => boolean, fetch?: typeof fetch,
    *   now?: () => number, env?: Record<string, string|undefined>, baseUrl?: () => string}} o
    */
-  constructor({ game, cfg, dataDir, visible = () => false, fetch: fx = globalThis.fetch, now = () => Date.now(), env = process.env, baseUrl = () => '' }) {
+  constructor({ game, cfg, dataDir, visible = () => false, fetch: fx = globalThis.fetch, now = () => Date.now(), env = process.env, baseUrl = () => '', dmBundleMs = DM_BUNDLE_MS }) {
     this.g = game;
     this.cfg = cfg;
     this.visible = visible;
@@ -138,8 +173,11 @@ export class WebPush {
     this.extraHosts = String(env.PUSH_EXTRA_HOSTS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
     this.hits = new Map();       // pid → Zeitpunkte der Pushes der letzten Stunde
     this.tests = new Map();      // pid → Zeitpunkte der Test-Pushes (höchstens 5 je 10 Minuten)
+    this.dmBundleMs = dmBundleMs;
+    this.dmConv = new Map();     // Empfänger|Absender → {last, n, text, timer} (Bündelung privater Nachrichten)
+    this.marginAt = new Map();   // pid|Stufe → Zeitpunkt des letzten Margin-Pushs
     this.origin = '';            // zuletzt gesehene https-Herkunft (Ersatz für den VAPID-Kontakt)
-    this.stats = { sent: 0, failed: 0, removed: 0, skippedVisible: 0, skippedRate: 0, lastOkAt: null, lastError: null, since: now() };
+    this.stats = { sent: 0, failed: 0, removed: 0, skippedVisible: 0, skippedRate: 0, bundled: 0, skippedMargin: 0, lastOkAt: null, lastError: null, since: now() };
   }
 
   /** eingeschaltet? Test-Instanz (WIBOSIM_TEST=1, Kopie der Live-Daten samt Abos): nie pushen */
@@ -220,11 +258,96 @@ export class WebPush {
   notice(p, item, ch = null) {
     if (!p || p.rival || !this.enabled() || !this.subsOf(p).length) return false;
     if (this.visible(p.id)) { this.stats.skippedVisible++; return false; }
+    const unread = this.#unread(p, ch?.inbox ? 1 : 0);   // Meldung kommt gleich in den Posteingang
+    if (item?.kind === 'margin') return this.#margin(p, marginLevel(item), pushPayload(item, { unread }));
+    if (!this.#rateOk(p)) return false;
+    return this.send(p, pushPayload(item, { unread }));
+  }
+
+  /** Grenze je Stunde (Einstellung pushPerHour) */
+  #rateOk(p) {
     const max = Number(this.cfg().pushPerHour ?? 12);
     if (!(max > 0) || !this.#take(this.hits, p.id, max, 3_600_000)) { this.stats.skippedRate++; return false; }
-    let unread = null;
-    try { unread = (this.g.social?.unread(p) ?? 0) + (ch?.inbox ? 1 : 0); } catch { /* egal */ }   // Meldung kommt gleich in den Posteingang
-    return this.send(p, pushPayload(item, { unread }));
+    return true;
+  }
+
+  /** ungelesene Meldungen und Unterhaltungen (Zahl am App-Symbol) */
+  #unread(p, extra = 0) {
+    try { return (this.g.social?.unread(p) ?? 0) + (this.g.msgs?.unread(p) ?? 0) + extra; } catch { return null; }
+  }
+
+  /** Margin: Pflichtmeldung (Ruhezeit und Grenze je Stunde gelten nicht), aber je Stufe höchstens alle MARGIN_GAP_MS */
+  #margin(p, level, payload) {
+    const k = `${p.id}|${level}`, t = this.now();
+    if (t - (this.marginAt.get(k) ?? -Infinity) < MARGIN_GAP_MS) { this.stats.skippedMargin++; return false; }
+    this.marginAt.set(k, t);
+    if (this.marginAt.size > 5000) for (const [x, at] of this.marginAt) if (t - at >= MARGIN_GAP_MS) this.marginAt.delete(x);
+    return this.send(p, { ...payload, u: '/#depot', tag: `wibo-margin-${level}` }, { urgency: 'high' });
+  }
+
+  /**
+   * Margin-Auslastung hoch (exchange.js; im Spiel nur ein Live-Hinweis, keine Posteingangsmeldung): Push ins Depot.
+   * @param {object} p Inhaber des Depots @param {number} usage Auslastung (0.8 = 80 %) @param {{battle?: boolean}} [o]
+   */
+  margin(p, usage, { battle = false } = {}) {
+    if (!p || p.rival || !this.enabled() || !this.subsOf(p).length) return false;
+    if (this.visible(p.id)) { this.stats.skippedVisible++; return false; }
+    const pct = Math.round(Math.min(Math.max(Number(usage) || 0, 0), 9.99) * 100);
+    return this.#margin(p, 'warn', {
+      t: `Margin-Auslastung ${pct} %${battle ? ' (Battle-Depot)' : ''}`,
+      b: 'Ab 100 % werden Short-Positionen zwangsweise eingedeckt. Im Depot Short-Positionen verkleinern oder Geld nachschießen.',
+      u: '/#depot', tag: 'wibo-margin-warn', n: this.#unread(p), ts: this.now(),
+    });
+  }
+
+  /** Darf `from` den Spieler `to` gerade per Push erreichen? (blockiert, gesperrt, stumm, gemeldet, Weg aus, Ruhezeit) */
+  #dmAllowed(to, from) {
+    if (!to || !from || to.rival || to.banned || from.banned) return false;
+    if (to.blocks?.includes(from.id) || from.blocks?.includes(to.id)) return false;
+    if (from.mutedUntil && from.mutedUntil > Date.now()) return false;
+    try { if (this.g.store?.dmReports?.(true, 500)?.some((r) => r.reporter === to.id && r.sender === from.id)) return false; } catch { /* egal */ }
+    try { return !!routeFor(this.g, to, { cat: 'dm' }).push; } catch { return false; }
+  }
+
+  /**
+   * Neue private Nachricht (Aufruf aus messages.send). Erste Nachricht: sofort ein Push. Weitere derselben Unterhaltung
+   * innerhalb von dmBundleMs werden gesammelt und danach als EIN Push („3 neue Nachrichten von …“) zugestellt.
+   * @returns {false|'bundled'|Promise<{sent:number, failed:number}>} false = nicht gesendet
+   */
+  dm(to, from, msg) {
+    if (!to || to.rival || !this.enabled() || !this.subsOf(to).length) return false;
+    if (!this.#dmAllowed(to, from)) return false;
+    const k = `${to.id}|${from.id}`, t = this.now();
+    const st = this.dmConv.get(k) ?? { last: -Infinity, n: 0, text: '', timer: null };
+    this.dmConv.set(k, st);
+    st.text = String(msg?.text ?? '');
+    if (t - st.last < this.dmBundleMs) {
+      st.n++;
+      this.stats.bundled++;
+      if (!st.timer) {
+        st.timer = setTimeout(() => { st.timer = null; const r = this.#dmFlush(k, to.id, from.id); if (r?.catch) r.catch(() => {}); }, Math.max(0, st.last + this.dmBundleMs - t));
+        st.timer.unref?.();
+      }
+      return 'bundled';
+    }
+    st.n = 1;
+    return this.#dmFlush(k, to.id, from.id);
+  }
+
+  #dmFlush(k, toId, fromId) {
+    const st = this.dmConv.get(k);
+    if (!st?.n) return false;
+    const n = st.n;
+    st.n = 0;
+    const to = this.g.players.get(toId), from = this.g.players.get(fromId);
+    if (!to || !this.subsOf(to).length || !this.#dmAllowed(to, from)) return false;   // inzwischen blockiert, Weg aus …
+    if (this.visible(to.id)) { this.stats.skippedVisible++; return false; }            // inzwischen offen: dort sichtbar
+    if (!this.#rateOk(to)) return false;
+    st.last = this.now();
+    if (this.dmConv.size > 5000) for (const [x, v] of this.dmConv) if (!v.timer && st.last - v.last >= this.dmBundleMs) this.dmConv.delete(x);
+    const preview = prefsOf(to).scope?.dm !== 'sender';
+    const tagKey = crypto.createHash('sha256').update(k).digest('base64url').slice(0, 10);
+    return this.send(to, dmPayload(from.name, st.text, { n, preview, unread: this.#unread(to), ts: st.last, tagKey }));
   }
 
   /** Test-Push (eigene Geräte, auch bei offenem Tab; höchstens 5 je 10 Minuten) */
@@ -236,12 +359,12 @@ export class WebPush {
   }
 
   /** An alle (bzw. ein) Gerät(e) eines Spielers senden. 404/410 → Abo entfernen. */
-  async send(p, payload, { id = null } = {}) {
+  async send(p, payload, { id = null, urgency = 'normal' } = {}) {
     const body = Buffer.from(JSON.stringify(payload));
     const subs = this.subsOf(p).filter((s) => !id || s.id === id);
     let sent = 0, failed = 0;
     await Promise.all(subs.map(async (s) => {
-      const r = await this.post(s, body);
+      const r = await this.post(s, body, urgency);
       if (r.ok) { sent++; s.lastOk = this.now(); s.fails = 0; this.stats.sent++; this.stats.lastOkAt = this.now(); return; }
       failed++;
       this.stats.failed++;
@@ -254,12 +377,12 @@ export class WebPush {
   }
 
   /** Ein verschlüsselter Push an einen Push-Dienst */
-  async post(s, body) {
+  async post(s, body, urgency = 'normal') {
     try {
       const res = await this.fetch(s.endpoint, {
         method: 'POST',
         headers: {
-          TTL: String(TTL_SEC), Urgency: 'normal', 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream',
+          TTL: String(TTL_SEC), Urgency: urgency === 'high' ? 'high' : 'normal', 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream',
           Authorization: vapidHeader({ endpoint: s.endpoint, subject: this.subject(), publicKey: this.vapid.publicKey, key: this.key, now: this.now() }),
         },
         body: encrypt(body, s),
