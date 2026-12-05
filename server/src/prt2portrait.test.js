@@ -103,7 +103,7 @@ test('Abgelehntes Modell-Fazit wird nicht bei jedem Aufruf neu bestellt; „auss
 });
 
 test('Client: Handeln nur bei notierten Werten, Hinweise/Einführung/Startseite erst nach dem Porträt, ≈ nur bei Schätzung', () => {
-  const js = read('public/js/portrait.js'), app = read('public/app.js'), css = read('public/style.css');
+  const js = read('public/js/portrait.js'), app = read('public/app.js') + read('public/js/appmessages.js'), css = read('public/style.css');
   assert.match(js, /tb\.hidden = !d\.head\?\.listed/);
   assert.match(css, /\.prt-bar \[hidden\] \{ display: none !important; \}/);
   assert.match(js, /export function afterPortrait\(fn\)/);
