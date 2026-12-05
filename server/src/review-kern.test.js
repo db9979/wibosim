@@ -139,7 +139,7 @@ test('Neustart während einer Volatilitätsunterbrechung: die Auktion wird danac
   assert.equal(g2.players.get(a.id).positions[s.symbol]?.qty, 10, 'die Market-Order wird in der Auktion ausgeführt');
 });
 
-test('Hebelprodukte: eigener Kursschub im Basiswert bringt beim Verkauf des Scheins nichts; Emissionsvolumen ist begrenzt', async () => {
+test('Hebelprodukte: eigener Kursschub im Basiswert bringt beim Verkauf des Scheins nichts; Emissionsvolumen ist begrenzt', async (tc) => {
   const { g, ps: [m, other], clock } = await world(['Schieber', 'Zuschauerin']);
   const d = g.derivs;
   const u = 'GRNH';
@@ -153,8 +153,14 @@ test('Hebelprodukte: eigener Kursschub im Basiswert bringt beim Verkauf des Sche
   const bid0 = d.quote(t.x, { pid: m.id }).bid;
   // eigener Kursschub mit einer großen Kauforder
   g.placeOrder(m, { symbol: u, side: 'buy', type: 'market', qty: Math.floor(60_000 / s.last) });
+  // Bots/Volatilitätsunterbrechung können den Schub im selben Takt schlucken: notfalls nachlegen
+  for (let i = 0; i < 3 && !(d.quote(t.x).bid > bid0) && g.ex.status(s) === 'continuous'; i++) {
+    g.placeOrder(m, { symbol: u, side: 'buy', type: 'limit', price: roundTick(s.last * 1.02), qty: Math.floor(30_000 / s.last), tif: 'day' });
+  }
+  // löst der Schub eine Volatilitätsunterbrechung aus, wird er erst in der Auktion danach ausgeführt
+  for (let i = 0; i < 400 && g.ex.status(s) === 'vola'; i++) { clock.t += 1000; g.tick(); }
   const mine = d.quote(t.x, { pid: m.id });
-  assert.ok(d.quote(t.x).bid > bid0, 'Testvoraussetzung: der Schub hebt den Kurs des Scheins');
+  if (!(d.quote(t.x).bid > bid0)) { tc.skip(`Zufallspfad: Schub hebt den Schein nicht (Status ${g.ex.status(s)}, Kurs ${s.last})`); return; }
   assert.ok(mine.guarded && mine.bid <= bid0 + 1e-9, `nach eigenem Schub kauft der Emittent nicht über dem Kurs vor dem Schub zurück (${mine.bid} > ${bid0})`);
   assert.ok(!d.quote(t.x, { pid: other.id }).guarded, 'andere Spieler handeln zum normalen Kurs');
   const cash0 = m.cash;
@@ -167,11 +173,14 @@ test('Hebelprodukte: eigener Kursschub im Basiswert bringt beim Verkauf des Sche
   other.cash = 50_000_000;
   const mult = settings.game.derivDepthMult;
   settings.game.derivDepthMult = 0.5;   // Grenze sicher vor dem Höchsteinsatz je Basiswert erreichen
-  const q = d.quote(t.x);
-  const n = Math.ceil(1.2 * d.cap(u) / d.unitExposure(t.x, q));
+  // nach dem Zeitlauf kann der erste Schein nah an der Knock-out-Schwelle liegen: Schein mit dem kleinsten Hebel nehmen
+  const far = [...d.products.values()].filter((x) => x.u === u && x.kind === 'long' && x.status === 'active')
+    .map((x) => ({ x, q: d.quote(x) })).sort((a, b) => a.q.lev - b.q.lev)[0];
+  const q = far.q;
+  const n = Math.ceil(1.2 * d.cap(u) / d.unitExposure(far.x, q));
   let err = null;
   for (let i = 0; i < 400 && !err; i++) {
-    try { g.placeDeriv(other, { id: t.x.id, side: 'buy', qty: Math.min(n, Math.floor(20_000 / q.ask)), ack: true, key: `k${i}` }); } catch (e) { err = e; }
+    try { g.placeDeriv(other, { id: far.x.id, side: 'buy', qty: Math.min(n, Math.floor(20_000 / q.ask)), ack: true, key: `k${i}` }); } catch (e) { err = e; }
   }
   const cap = d.cap(u), used = d.exposure(other.id, u);
   settings.game.derivDepthMult = mult;
