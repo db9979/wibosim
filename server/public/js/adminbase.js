@@ -13,7 +13,7 @@ export const A = {
   inv: null,   // Einladungen: {stats, codes}
   ov: null,   // Übersicht
   sec: 'overview',
-  set: null,   // {values, schema, presets}
+  set: null,   // {values, schema, calendar, feeds}
   setCat: localStorage.getItem('wibo.admin.setCat') || 'time',   // aus adminsettings.js
   setQuery: '',   // aus adminsettings.js
   tours: null,   // Turniere (über die öffentliche Aktion „tournaments“)

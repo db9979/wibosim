@@ -35,7 +35,8 @@ als erstem Argument in `game/`. Die Methoden von `Game` leiten nur weiter, etwa
 | Datei | Inhalt |
 |---|---|
 | `game.js` | Klasse `Game`: Zustand, Spieltakt `tick()`, Meldungen, Indizes, Weiterleitungen |
-| `game/persist.js` | Laden (`load`), Speichern (`flush`), `metaSnapshot` |
+| `game/persist.js` | Laden (`load`), Speichern (`flush`), `metaSnapshot` (mit `core.timeMode`) |
+| `game/timemigrate.js` | einmalige Umstellung einer Hybrid- oder Turbo-Welt auf den Echtzeit-Kalender beim Laden (`migrateTime`, `inferMode`) |
 | `game/day.js` | Handelstag: Phasen, `newDay`, Eröffnung, Tagesschluss, Saisonende, Konten zurücksetzen |
 | `game/views.js` | Ansichten für Client und Admin (nur lesen): Profil, Depot, Markt, Firma, Termine, Briefing, Spielerliste |
 | `game/admin.js` | `adminAction`: alle Admin-Aktionen des Spiels |
@@ -55,6 +56,14 @@ Jede Einstellung steht in genau einem Schema (`game`, `news`, `smtp`, `energy`, 
 alter `settings.json` werden unbekannte Abschnitte und Schlüssel übergangen und ungültige Werte auf den
 Standard gesetzt (Test: `settings-legacy.test.js`). Wer eine Einstellung entfernt, muss also nichts
 migrieren.
+
+**Zeit (seit 0.88):** Gespielt wird nur in Echtzeit (`PLAY_MODE`, `TIME_PRESETS.realtime`). Hybrid und Turbo bleiben als
+interne Presets für Tests und Messläufe (schnelle Uhr, ältere Messreihen in `docs/BALANCING.md` 14–21); sie gelten nur mit
+`DEV_CLOCK` (`NODE_ENV=test` oder `WIBO_DEV_CLOCK=1`). Schlüssel mit `internal: true` (Zeitmodus, Tageslänge, Spieljahr,
+Quartal, Saison, Abendanteil der schnellen Uhr) fehlen ohne `DEV_CLOCK` in `publicSettings` und werden beim Laden und in
+`updateSettings` übergangen. Eine `settings.json` mit anderem Zeitmodus stellt `settings.js` beim Start auf Echtzeit um
+und merkt den alten Modus in `TIME_MIGRATION.from`; den Spielstand stellt danach `game/timemigrate.js` um (Restlaufzeiten
+in Quartalen und Spieljahren ×3, Fristen in Handelstagen und echte Zeit bleiben, Saisonende bleibt).
 
 ## Client (`server/public/`)
 
@@ -136,7 +145,7 @@ Aufsichtsrat, Finanzierung vor dem Börsengang) nehmen wie `firmgov.js` die `Fir
 | Thema | Umsetzung |
 |---|---|
 | Wirkung | Alles läuft über `book` (Firmenkasse, über `credit.onPayout`/`onCapitalIncrease`), `level` (Gewinnniveau = Konsens) und `pf.cg` / `siteG` (Wachstum in `#growth`). Bei notierten Firmen umschließt `mut` die Änderung mit `economy.revalue`, außer während des eigenen Quartalsberichts (`F.inRep`). Kein direkter Kurseingriff. |
-| Takt | `firmops.day` je Firma in `newDay` (Fristen, Krisenauslosung, Investorentag), `firmmarket.dayAll` (Ausschreibungen, Kupons, Fälligkeiten, Aufsichtsrat), `quarter` beider Module am Ende von `#afterReport` (Projektstufen, Streik, Absicherungen, Förderauflagen, Staatsaufträge, Lieferverträge, Ausschüttung vor dem Börsengang). |
+| Takt | `firmops.day` je Firma in `newDay` (Fristen, Krisenauslosung im Krisentakt `crisisPeriod` = höchstens 42 Handelstage, Investorentag, Projektstufen: `stageWindow`, `decideDue` am eigenen Entscheidungstag, `midReports` zur Halbzeit), `firmmarket.dayAll` (Ausschreibungen, Kupons, Fälligkeiten, Aufsichtsrat), `quarter` beider Module am Ende von `#afterReport` (Streik, Absicherungen, Förderauflagen, Staatsaufträge, Lieferverträge, Ausschüttung vor dem Börsengang). Bewerber und Abwerben laufen im Firmenmonat (`firmrules.monthKey`, ein Drittel Quartal). |
 | Staat | Förderungen belasten den Haushalt (`gov.applyCost(…, 'subs')`), Streiks gehen als Impuls an `population.firmStrike`. Ausschreibungen sind öffentlich; Lobbyarbeit zur Branche führt mit 30 % zum Ausschluss durch die Vergabekammer. |
 | Anleihen | Symbol `KÜRZEL-ANL`, Kurs aus `fixedDirty` plus Aufschlag der Note. Bestände zählen über `bondHolders`/`bondValue` in `equityOf`; Saisonende rechnet sie zum Geldkurs ab (`bondsSeasonEnd` in `closeSeasonAccounts`), ein Firmenende über `onClose` mit Erlösquote. |
 | Partner und Kollusionsschutz | Joint Venture und Liefervertrag brauchen die Annahme der anderen Firma. Gleicher Anschluss (`sharedIp`): abgelehnt und Befund `multiaccount` für die Spielleitung; Freunde/Clan: Lieferpreis nur zum Marktpreis. Lieferverträge nur zwischen verschiedenen Branchen, Volumen gedeckelt. |
@@ -158,7 +167,7 @@ nehmen die `Firms`-Instanz als erstes Argument und wirken nur über `firmops.boo
 | Firmenkauf | Startup: `pf.buy` (Käufer) und `q.buyIn` (Ziel) → Annahme → Prüffrist `firmBuyReviewDays` → `execStartup` (Zusammenlegung, `F.end(q, 'uebernahme', {pay})`). Computerfirma: Angebot in `corporate.offers` mit `firmBuy`; `corporate.#settleOffer` fragt `firm.buySettle` (Finanzierung, Annahmechance) und ruft bei Erfolg `firm.buyDone` (Zusammenlegung, dann `delist` zum Angebotspreis). `integrate`: Kaufpreis über `credit.onAcquisition`, Bilanz und Gewinn des Ziels, danach Wert der Käuferin = vorher + fairer Wert − Kaufpreis (Korrektur über `level`), Integrationskosten, Synergien über `pf.integ` in zwei Quartalen; Standorte, Produkte und freie Schlüsselstellen gehen über. |
 | Takt | `D.quarter`/`BUY.quarter` am Ende von `#afterReport`, `D.dayAll`/`BUY.dayAll` in `newDay`, `onClose` in `#close`, `shiftDays` beim Neuaufsetzen. |
 | Client | `public/js/firmdepth.js`: Reiter „Produkte“ (Produkte, Marktanteil mit `charts.lineChart`) und „Zukäufe“, Karte Schlüsselpersonen im Reiter „Personal & Standorte“, Marktanteil im Reiter „Marke“, Kacheln und Meilensteine auf der Übersicht, öffentlicher Teil in der Unternehmensansicht (`publicDepthHtml`) und im Porträt (`firmDepthSecHtml`). Andockstellen in `firmctl.js` (`TABS`, `tabHtml`, `tilesHtml`) und `firm.js` (`render`). |
-| Rivalen und Simulation | `firmbot.js` (`STRATS_C`) führt Rivalen-Firmen und die Strategien der Simulation, auch die Missbrauchsversuche. |
+| Rivalen und Simulation | `firmbot.js` (`STRATS_C`) führt Rivalen-Firmen und die Strategien der Simulation, auch die Missbrauchsversuche. Kaufangebote an eine Rivalen-Firma nimmt sie erst ab ihrem Mindestaufschlag `askPremium` an (10–50 % über dem fairen Wert: mehr bei Wachstum, Produkten und weit fortgeschrittenen Projekten, weniger bei Verlust oder schwacher Bonität, plus fester Eigenart je Firma). Bewerber und Abwerben im Firmenmonat (`firmrules.monthKey`). |
 
 Prüfen: `src/firm.test.js`, `src/firmgov.test.js`, `src/firmctl.test.js` und die Mehrjahres-Simulation `node scripts/firmsim.mjs` (Ergebnisse in `docs/BALANCING.md`).
 
@@ -196,10 +205,11 @@ Prüfen: `src/firmux.test.js`.
 
 `firmops.timeline` rechnet die Zeitleiste eines Projekts nur aus vorhandenen Daten: `project.stageStart` und
 `project.stageEnd` (Zeitfenster der laufenden Stufe; ältere Stände migriert `ensure`). Nur `firmops.stageWindow` setzt
-`stageEnd` – heute auf den nächsten Berichtstag der Firma bzw. des Joint-Venture-Partners (`endBy: 'bericht'`, im Tagestakt
-nachgeführt). Eigene Laufzeiten je Projekt ändern nur diese Funktion; Zeitleiste und Kalender (`firminfo.calendar`) lesen
-die Felder. Dazu kommen `project.paid[stufe]` (bezahlte Kosten je Stufe) und die Stufenchancen aus `firmrules.js`.
-Der erwartete Markteintritt ist das Quartal nach der letzten offenen Stufe. Abgeschlossene Projekte (`projDone`) behalten
+`stageEnd`: seit 0.88 eine eigene Laufzeit je Stufe (`endBy: 'tage'`, `firmrules.stageDays` aus Umfang, Budget, Branche und
+Zufall); beim fremd geführten Joint Venture das Fenster des Partners (`syncJv`), bei älteren Ständen (`endBy: 'bericht'`) der
+angekündigte Berichtstag, danach eigene Laufzeiten. Entschieden wird täglich in `decideDue` (die Gewinnwirkung kommt
+weiter verzögert über die Zahlen); Zeitleiste und Kalender (`firminfo.calendar`) lesen die Felder. Dazu kommen `project.paid[stufe]` (bezahlte Kosten je Stufe) und die Stufenchancen aus `firmrules.js`.
+Der erwartete Markteintritt ist der Entscheidungstag der letzten Stufe (laufende Stufe plus mittlere Laufzeiten der offenen). Abgeschlossene Projekte (`projDone`) behalten
 Stufe und Produkt-ID.
 
 `firmai.js` bündelt alle KI-Texte der Spielerfirmen. Jeder Punkt hat einen eigenen Zweck im `LlmHub` (Stundenlimit

@@ -1,6 +1,6 @@
 // Konto und öffentliche Daten: Registrieren, Anmelden, Profil ändern, Version/Changelog, Spielinfo, Marktdaten für
 // Skripte und der generische Aktionsaufruf POST /api/action/:name (gleiche Aktionen wie über den WebSocket).
-import { settings, TIME_MODES } from '../settings.js';
+import { settings } from '../settings.js';
 import { VERSION, CHANGELOG, versionLabel } from '../version.js';
 import { mailEnabled } from '../mailer.js';
 import { tokenHash } from '../auth.js';
@@ -52,7 +52,7 @@ export function installAccount(app, ctx) {
   app.get('/api/changelog', (req, res) => res.json({ version: VERSION, changelog: CHANGELOG }));
   app.get('/api/info', wrap(() => ({
     version: { ...VERSION, label: versionLabel() }, rivals: game.rivals.names(),
-    sectors: SECTORS, achievements: ACHIEVEMENTS, battleModes: BATTLE_MODES, timeModes: TIME_MODES, violations: VIOLATIONS,
+    sectors: SECTORS, achievements: ACHIEVEMENTS, battleModes: BATTLE_MODES, violations: VIOLATIONS,
     motd: settings.game.motd, startCash: settings.game.startCash, mailEnabled: mailEnabled(),
     invites: { enabled: settings.game.invitesEnabled, inviteOnly: settings.game.inviteOnly, registrationOpen: settings.game.registrationOpen, setupOpen: !!game.setupCode },
     fees: { taker: settings.game.feeRate, maker: settings.game.makerFeeRate, fixed: settings.game.fixedFee },

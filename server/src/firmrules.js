@@ -31,14 +31,38 @@ export const STAGES = {
 export const PROJ_GAIN = { std: 0.03, pharma: 0.075 };
 export const PROJ_G = 0.003;
 export const PROJ_G_DECAY = 0.85;           // je Quartal
-export const PROJ_SIZE = { klein: { label: 'klein', k: 0.5 }, mittel: { label: 'mittel', k: 1 }, gross: { label: 'groß', k: 1.6 } };
+export const PROJ_SIZE = { klein: { label: 'klein', k: 0.5, short: 'kleinerer Ertrag, kürzere Stufen' }, mittel: { label: 'mittel', k: 1, short: 'üblicher Ertrag und Zeitplan' }, gross: { label: 'groß', k: 1.6, short: 'größerer Ertrag, längere Stufen' } };
 export const PROJ_BUDGET = {
-  knapp: { label: 'knapp', short: 'günstiger, geringere Erfolgschance', cost: 0.7, dp: -0.08 },
+  knapp: { label: 'knapp', short: 'günstiger, geringere Erfolgschance, dauert länger', cost: 0.7, dp: -0.08 },
   normal: { label: 'normal', short: 'wie geplant', cost: 1, dp: 0 },
-  hoch: { label: 'erhöht', short: 'teurer, höhere Erfolgschance', cost: 1.4, dp: 0.07 },
+  hoch: { label: 'erhöht', short: 'teurer, höhere Erfolgschance, schneller', cost: 1.4, dp: 0.07 },
 };
-/** Beschleunigen: aktuelle und nächste Stufe in einem Quartal – teurer und riskanter */
+/** Beschleunigen: aktuelle und nächste Stufe in einem Schritt (die Laufzeit der nächsten Stufe entfällt) – teurer und riskanter */
 export const ACCEL = { cost: 1.2, dp: -0.08 };
+/**
+ * Laufzeit je Stufe in Quartalen (Grundwert): jede Projektstufe entscheidet an ihrem eigenen Tag, nicht mehr mit dem
+ * Quartalsbericht. Pharma braucht länger (Studienphasen), kleine Projekte und mehr Budget sind schneller.
+ * Mittleres Standardprojekt: 0,75 + 0,7 + 0,6 = 2,05 Quartale (Echtzeit ≈ 129 Handelstage), Pharma 3,4 Quartale.
+ */
+export const STAGE_Q = { std: [0.75, 0.7, 0.6], pharma: [1, 1.15, 1.25] };
+export const STAGE_T_SIZE = { klein: 0.7, mittel: 1, gross: 1.3 };
+export const STAGE_T_BUDGET = { knapp: 1.2, normal: 1, hoch: 0.8 };
+/** Zufall auf die Laufzeit: ± 20 % (gleichverteilt) */
+export const STAGE_JITTER = 0.2;
+/** kürzeste Stufe in Handelstagen (schnelle Testuhr) */
+export const STAGE_MIN_DAYS = 3;
+/** erwartete Laufzeit einer Stufe in Quartalen (ohne Zufall) */
+export function stageQuarters(kind, stage, { size = 'mittel', budget = 'normal' } = {}) {
+  const q = STAGE_Q[kind]?.[stage];
+  if (q == null) return 0;
+  return q * (STAGE_T_SIZE[size] ?? 1) * (STAGE_T_BUDGET[budget] ?? 1);
+}
+/** Laufzeit einer Stufe in Handelstagen: Grundwert × Umfang × Budget × Quartalslänge, ± Zufall */
+export function stageDays(kind, stage, { size = 'mittel', budget = 'normal', qd = 63, rnd = Math.random } = {}) {
+  const q = stageQuarters(kind, stage, { size, budget });
+  const j = 1 + STAGE_JITTER * (2 * rnd() - 1);
+  return Math.max(STAGE_MIN_DAYS, Math.round(q * Math.max(1, qd) * j));
+}
 /** Wettbewerb: bringt eine andere Spielerfirma derselben Branche im selben Quartal ein Produkt, sinkt der Ertrag */
 export const PROJ_RIVAL_K = 0.7;
 /** Namensbausteine (erfunden) */
@@ -156,6 +180,20 @@ export function optionCost(o, vq = 60) {
 }
 /** Krisen je Quartal (ohne Tarifrunde) und Mindestabstand in Handelstagen */
 export const CRISIS_GAP = 10;
+/** Krisentakt in Handelstagen: ein Quartal, höchstens zwei Spielmonate (Echtzeit: 42 statt 63 Handelstage) – so gibt es
+ *  auch in einer Echtzeit-Saison (91 Tage) im Mittel etwa eine Krise je Firma, nicht nur alle vier Monate */
+export const CRISIS_PERIOD_MAX = 42;
+/**
+ * Firmenmonat: ein Drittel des Quartals (Echtzeit 21 Handelstage, wie der Zwischenstand). Bewerberliste und Abwerben
+ * gelten je Firmenmonat statt je Quartal, damit Gründer in einer Echtzeit-Saison regelmäßig etwas zu entscheiden haben.
+ * Schlüssel: „Bericht.Monat“ (Monat 0–2 seit dem letzten Quartalsbericht).
+ */
+export function monthKey(pf, day, qd) {
+  const step = Math.max(2, Math.round(Math.max(1, qd) / 3));
+  const since = Math.max(0, (day ?? 0) - (pf.lastReportDay ?? pf.foundedDay ?? day ?? 0));
+  return `${pf.reports ?? 0}.${Math.min(2, Math.floor(since / step))}`;
+}
+export function crisisPeriod(qd) { return Math.max(1, Math.min(Math.max(1, qd), CRISIS_PERIOD_MAX)); }
 /** Gewichte der Krisenarten nach Firma (Branche, Preisstrategie, Stimmung, Lieferverträge) */
 export function crisisWeights({ sector, price = 'masse', mood = 60, supplied = false, supplier = false } = {}) {
   return {
@@ -330,6 +368,7 @@ export function ctlCatalog() {
     sizes: list(PROJ_SIZE), budgets: list(PROJ_BUDGET), wages: list(WAGES), regions: Object.entries(REGIONS).map(([id, v]) => ({ id, label: v.label, cost: v.cost, energy: v.energy, sub: v.sub })),
     hedges: list(HEDGE), subsidies: Object.entries(SUBSIDIES).map(([id, v]) => ({ id, label: v.label, cond: v.cond, quarters: v.quarters })), bids: list(BIDS),
     terms: BOND_TERMS, jvShares: JV_SHARE, supplyPrices: SUPPLY_PRICE, supplyQ: SUPPLY_Q, ads: list(ADS), tones: list(IDAY_TONES),
+    stageQ: STAGE_Q, stageT: { size: STAGE_T_SIZE, budget: STAGE_T_BUDGET, jitter: STAGE_JITTER },
   };
 }
 

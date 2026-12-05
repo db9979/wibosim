@@ -1,5 +1,5 @@
 // Laufzeit-Einstellungen mit Schema (Typ, Grenzen, Einheit, Gruppe).
-// Defaults kommen aus ENV bzw. dem gewählten Zeitmodus; Änderungen im Admin-Menü
+// Defaults kommen aus ENV bzw. dem Echtzeit-Kalender; Änderungen im Admin-Menü
 // werden validiert und atomar in DATA_DIR/settings.json gespeichert.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,24 +13,41 @@ import { unlSchema } from './unlschema.js';
 export const DATA_DIR = process.env.DATA_DIR ?? path.resolve('data');
 const FILE = path.join(DATA_DIR, 'settings.json');
 
-/** Zeitmodi: Echtzeit-Hybrid (Standard), Echtzeit pur, Turbo (schnell, für Tests/Events). */
+/**
+ * Zeitmodi. Gespielt wird nur noch „Echtzeit“ (realtime: 252 Handelstage je Spieljahr, Quartal 63 Handelstage, Saison 91
+ * Kalendertage). Turbo (schnelle Uhr) und Hybrid (verdichteter Kalender) sind nur noch interne Zeitraffer für Tests und
+ * Messskripte (smoke, soak, firmsim, balance*): Sie gelten nur mit NODE_ENV=test oder der Entwickler-Variable
+ * WIBO_DEV_CLOCK=1. Im Betrieb wird TIME_MODE ignoriert (mit Hinweis im Log). Hybrid bleibt als interner Preset, weil die
+ * Messreihen in docs/BALANCING.md (Abschnitte 14–21) darauf beruhen und die Tests der Kalender- und Saisonlogik mit
+ * einem Spieljahr ≠ 252 Handelstagen rechnen.
+ */
 export const TIME_PRESETS = {
-  hybrid:   { tickMs: 2000, candleMs: 60_000, daysPerYear: 84,  quarterDays: 21, cbEveryDays: 10, macroEveryDays: 5,  billVoteMin: 1440, seasonDays: 28, volAuctionSec: 120, impactHalfLifeDays: 0.005, pullHalfLifeDays: 10, battleInviteMin: 1440 },
-  realtime: { tickMs: 2000, candleMs: 60_000, daysPerYear: 252, quarterDays: 63, cbEveryDays: 30, macroEveryDays: 21, billVoteMin: 2880, seasonDays: 91, volAuctionSec: 120, impactHalfLifeDays: 0.005, pullHalfLifeDays: 20, battleInviteMin: 1440 },
-  turbo:    { tickMs: 1000, candleMs: 10_000, daysPerYear: 32,  quarterDays: 8,  cbEveryDays: 4,  macroEveryDays: 2,  billVoteMin: 5,    seasonDays: 20, volAuctionSec: 60,  impactHalfLifeDays: 0.1,  pullHalfLifeDays: 10, battleInviteMin: 1440 },
+  realtime: { tickMs: 2000, candleMs: 60_000, daysPerYear: 252, quarterDays: 63, cbEveryDays: 30, macroEveryDays: 21, billVoteMin: 2880, seasonDays: 91, volAuctionSec: 120, impactHalfLifeDays: 0.005, pullHalfLifeDays: 20, misHalfLifeDays: 45, volCore: 0.58, battleInviteMin: 1440 },
+  hybrid:   { tickMs: 2000, candleMs: 60_000, daysPerYear: 84,  quarterDays: 21, cbEveryDays: 10, macroEveryDays: 5,  billVoteMin: 1440, seasonDays: 28, volAuctionSec: 120, impactHalfLifeDays: 0.005, pullHalfLifeDays: 10, misHalfLifeDays: 15, volCore: 1, battleInviteMin: 1440 },
+  turbo:    { tickMs: 1000, candleMs: 10_000, daysPerYear: 32,  quarterDays: 8,  cbEveryDays: 4,  macroEveryDays: 2,  billVoteMin: 5,    seasonDays: 20, volAuctionSec: 60,  impactHalfLifeDays: 0.1,  pullHalfLifeDays: 10, misHalfLifeDays: 15, volCore: 1, battleInviteMin: 1440 },
 };
-export const TIME_MODES = { hybrid: 'Echtzeit-Hybrid', realtime: 'Echtzeit pur', turbo: 'Turbo' };
-const MODE = TIME_PRESETS[process.env.TIME_MODE] ? process.env.TIME_MODE : 'hybrid';
+/** Bezeichnungen (Log, Admin-Diagnose); Spieler sehen keinen Zeitmodus mehr */
+export const TIME_MODES = { realtime: 'Echtzeit', hybrid: 'Hybrid (intern)', turbo: 'Turbo (intern)' };
+/** der einzige Spielmodus im Betrieb */
+export const PLAY_MODE = 'realtime';
+/** schnelle bzw. verdichtete Uhr erlaubt: Tests (NODE_ENV=test) oder Entwickler-Variable WIBO_DEV_CLOCK=1 */
+export const DEV_CLOCK = process.env.NODE_ENV === 'test' || process.env.WIBO_DEV_CLOCK === '1';
+const WANT = process.env.TIME_MODE;
+if (WANT && WANT !== PLAY_MODE && !DEV_CLOCK) console.warn(`[einstellungen] TIME_MODE=${WANT} wird ignoriert: Gespielt wird nur in Echtzeit (schnelle Uhr nur mit NODE_ENV=test oder WIBO_DEV_CLOCK=1)`);
+const MODE = DEV_CLOCK && TIME_PRESETS[WANT] ? WANT : PLAY_MODE;
 const P = TIME_PRESETS[MODE];
 
 const num = (k, d) => (process.env[k] !== undefined && process.env[k] !== '' ? Number(process.env[k]) : d);
+/** Kalendergrößen (Spieljahr, Quartal, Saison, Tageslänge): Umgebungsvariablen nur mit der Entwickler-Uhr */
+const devNum = (k, d) => (DEV_CLOCK ? num(k, d) : d);
 
 /**
  * Schema: [default, {group, label, unit?, min?, max?, enum?}]
  * Gruppen erscheinen im Admin-Menü als eigene Kästen.
  */
 const GAME_SCHEMA = {
-  timeMode:        [MODE, { group: 'Zeit', label: 'Zeitmodus', enum: TIME_MODES }],
+  // internal: nicht im Admin-Menü, im Betrieb fest (Echtzeit); nur Tests und Messskripte stellen sie um
+  timeMode:        [MODE, { group: 'Zeit', label: 'Zeitmodus (intern)', enum: TIME_MODES, internal: true }],
   timezone:        [process.env.TZ_GAME ?? 'Europe/Berlin', { group: 'Zeit', label: 'Zeitzone der Börse' }],
   preOpenTime:     ['08:00', { group: 'Zeit', label: 'Vorbörse (neuer Handelstag, Zahlen)', unit: 'Uhrzeit', pattern: /^\d{2}:\d{2}$/ }],
   openTime:        ['09:00', { group: 'Zeit', label: 'Eröffnungsauktion', unit: 'Uhrzeit', pattern: /^\d{2}:\d{2}$/ }],
@@ -41,7 +58,7 @@ const GAME_SCHEMA = {
   weekendTrading:  [process.env.EVENING !== 'off', { group: 'Abend & Wochenende', label: 'Wochenendhandel (Sa/So und Feiertage, Market Maker)' }],
   weekendStart:    ['10:00', { group: 'Abend & Wochenende', label: 'Wochenendhandel ab', unit: 'Uhrzeit', pattern: /^\d{2}:\d{2}$/ }],
   weekendEnd:      ['18:00', { group: 'Abend & Wochenende', label: 'Wochenendhandel bis', unit: 'Uhrzeit', pattern: /^\d{2}:\d{2}$/ }],
-  turboEvening:    [num('TURBO_EVENING', process.env.NODE_ENV === 'test' ? 0 : 0.15), { group: 'Abend & Wochenende', label: 'Turbo: Anteil des Tages für den Abendhandel', unit: 'Anteil', min: 0, max: 0.4 }],
+  turboEvening:    [num('TURBO_EVENING', process.env.NODE_ENV === 'test' ? 0 : 0.15), { group: 'Abend & Wochenende', label: 'Interne schnelle Uhr: Anteil des Tages für den Abendhandel', unit: 'Anteil', min: 0, max: 0.4, internal: true }],
   eveningSpread:   [0.004, { group: 'Abend & Wochenende', label: 'Halber Spread des Market Makers (Grundwert)', unit: 'Anteil', min: 0.0005, max: 0.05 }],
   eveningMaxOrder: [25_000, { group: 'Abend & Wochenende', label: 'Höchstbetrag je Order im Abendhandel', unit: '€', min: 100, max: 10_000_000 }],
   closedNewsImpact: [process.env.NODE_ENV === 'test' ? 1 : 0.5, { group: 'Abend & Wochenende', label: 'Nachrichtenwirkung bei geschlossener Börse (Abend, Nacht, Wochenende; Krypto ausgenommen)', unit: 'Anteil', min: 0, max: 1 }],
@@ -49,14 +66,14 @@ const GAME_SCHEMA = {
   eveningVol:      [0.3, { group: 'Abend & Wochenende', label: 'Kursbewegung abends (Anteil der Tagesvolatilität)', unit: 'Anteil', min: 0, max: 1 }],
   tickMs:          [num('TICK_MS', P.tickMs), { group: 'Zeit', label: 'Spieltakt (Handelszeit)', unit: 'ms', min: 250, max: 10_000 }],
   tickClosedMs:    [num('TICK_CLOSED_MS', 10_000), { group: 'Zeit', label: 'Spieltakt (Börse geschlossen)', unit: 'ms', min: 1000, max: 60_000 }],
-  dayMs:           [num('DAY_MS', 15 * 60_000), { group: 'Zeit', label: 'Länge eines Handelstags (nur Turbo)', unit: 'ms', min: 60_000, max: 86_400_000 }],
+  dayMs:           [devNum('DAY_MS', 15 * 60_000), { group: 'Zeit', label: 'Länge eines Handelstags (nur interne schnelle Uhr)', unit: 'ms', min: 60_000, max: 86_400_000, internal: true }],
   candleMs:        [num('CANDLE_MS', P.candleMs), { group: 'Zeit', label: 'Kerzenlänge im Chart', unit: 'ms', min: 1000, max: 3_600_000 }],
-  daysPerYear:     [num('DAYS_PER_YEAR', P.daysPerYear), { group: 'Zeit', label: 'Handelstage pro Spieljahr (Makro/Bilanzen)', unit: 'Tage', min: 8, max: 252 }],
-  quarterDays:     [num('QUARTER_DAYS', P.quarterDays), { group: 'Zeit', label: 'Handelstage pro Quartal (Berichtssaison)', unit: 'Tage', min: 2, max: 63 }],
+  daysPerYear:     [devNum('DAYS_PER_YEAR', P.daysPerYear), { group: 'Zeit', label: 'Handelstage pro Spieljahr (Makro/Bilanzen)', unit: 'Tage', min: 8, max: 252, internal: true }],
+  quarterDays:     [devNum('QUARTER_DAYS', P.quarterDays), { group: 'Zeit', label: 'Handelstage pro Quartal (Berichtssaison)', unit: 'Tage', min: 2, max: 63, internal: true }],
   cbEveryDays:     [num('CB_EVERY_DAYS', P.cbEveryDays), { group: 'Zeit', label: 'Zentralbanksitzung alle', unit: 'Handelstage', min: 1, max: 60 }],
   macroEveryDays:  [num('MACRO_EVERY_DAYS', P.macroEveryDays), { group: 'Zeit', label: 'Konjunkturdaten alle', unit: 'Handelstage', min: 1, max: 30 }],
   billVoteMin:     [num('BILL_VOTE_MIN', P.billVoteMin), { group: 'Politik', label: 'Abstimmungsdauer je Vorlage', unit: 'min', min: 1, max: 10_080 }],
-  seasonDays:      [num('SEASON_DAYS', P.seasonDays), { group: 'Spieler & Saison', label: 'Saisonlänge (Turbo: Handelstage)', unit: 'Tage', min: 1, max: 365 }],
+  seasonDays:      [devNum('SEASON_DAYS', P.seasonDays), { group: 'Spieler & Saison', label: 'Saisonlänge (Kalendertage)', unit: 'Tage', min: 1, max: 365, internal: true }],
   battleInviteMin: [P.battleInviteMin, { group: 'Spieler & Saison', label: 'Gültigkeit von Battle-Einladungen', unit: 'min', min: 5, max: 10_080 }],
   // Markt & Preisbildung
   startCash:       [num('START_CASH', 100_000), { group: 'Spieler & Saison', label: 'Startkapital', unit: '€', min: 1000, max: 100_000_000 }],
@@ -66,8 +83,16 @@ const GAME_SCHEMA = {
   fundIdioSd:           [process.env.NODE_ENV === 'test' ? 0 : 0.15, { group: 'Markt', label: 'Firmeneigene Gewinnentwicklung: Streuung der Schätzungsänderungen je Spieljahr (Zufallspfad; mehr Gewinner und Verlierer, Splits und Insolvenzen)', unit: 'Anteil', min: 0, max: 0.5 }],
   growthAccrual:   [process.env.NODE_ENV !== 'test', { group: 'Markt', label: 'Erwartetes Gewinnwachstum fließt zwischen den Quartalszahlen täglich in den Wert ein (keine planbare Kurslücke am Zahlentag)' }],
   misSd:           [0.08, { group: 'Markt', label: 'Streuung der Fehlbewertung', unit: 'Anteil', min: 0, max: 0.5 }],
+  // Kalibriert wurde die Kursbewegung im Hybrid-Kalender (Spieljahr 84 Tage): Dort trug das Grundrauschen (je 252 Tage gerechnet)
+  // nur etwa 0,6 der Jahresvola, den Rest die Fehlbewertung mit 15 Tagen Halbwertszeit. Im Echtzeit-Kalender (252 Tage) lag die
+  // Ist-Vola so beim 1,6- bis 1,9-Fachen des Ziels (BALANCING.md 22). Beide Werte bilden die Hybrid-Kalibrierung auf das
+  // dreimal längere Spieljahr ab: Halbwertszeit ×3, Grundrauschen × √(84/252).
+  misHalfLifeDays: [P.misHalfLifeDays, { group: 'Markt', label: 'Fehlbewertung: Halbwertszeit der Rückkehr', unit: 'Handelstage', min: 3, max: 120 }],
+  volCore:         [P.volCore, { group: 'Markt', label: 'Grundrauschen der Kurse (Anteil der eingestellten Volatilität; den Rest liefern Fehlbewertung, Nachrichten und Zahlen)', unit: 'Anteil', min: 0.2, max: 1.5 }],
   impactHalfLifeDays: [P.impactHalfLifeDays, { group: 'Markt', label: 'Abklingen des Market Impact', unit: 'Handelstage', min: 0.005, max: 2 }],
   impactPerDepth:  [0.01, { group: 'Markt', label: 'Kursimpuls je Markttiefe-Einheit', unit: 'Anteil', min: 0, max: 0.1 }],
+  // Panik-/FOMO-Bots (bots.js): handelten im echten 2-s-Takt in jedem Takt, bis der Impulsdeckel erreicht war
+  panicDayDepth:   [process.env.NODE_ENV === 'test' ? 0 : 1, { group: 'Markt', label: 'Panik- und FOMO-Händler: höchstens so viel Ordervolumen je Wert und Handelstag (Vielfaches der Markttiefe; 0 = ohne Grenze)', unit: '×', min: 0, max: 20 }],
   smallCapImpact:  [process.env.NODE_ENV === 'test' ? 0 : 0.5, { group: 'Markt', label: 'Nebenwerte: Dämpfung des Kursimpulses (Exponent auf die Liquidität; 0 = volle Wirkung der dünnen Markttiefe, 1 = wie ein Standardwert)', unit: 'Exponent', min: 0, max: 1 }],
   derivDepthMult:  [5, { group: 'Markt', label: 'Hebelprodukte: Emissionsvolumen je Basiswert und Spieler (Vielfaches der Markttiefe)', unit: '×', min: 0.5, max: 50 }],
   derivSelfWindow: [3, { group: 'Markt', label: 'Hebelprodukte: Schutzfrist nach eigenem Handel im Basiswert (Vielfaches des Abklingens des Market Impact; 0 = aus)', unit: '×', min: 0, max: 20 }],
@@ -210,7 +235,8 @@ const GAME_SCHEMA = {
   firmScale:         [2000, { group: 'Spielerfirmen', label: 'Maßstab: 1 € Einlage entspricht so vielen € Firmenkapital (Förderkredite und stille Beteiligungen der Gründerbank)', unit: '×', min: 100, max: 100_000 }],
   firmMaxPerSeason:  [3, { group: 'Spielerfirmen', label: 'Höchstens so viele Neugründungen je Saison', unit: 'Firmen', min: 0, max: 50 }],
   firmMaxActive:     [12, { group: 'Spielerfirmen', label: 'Höchstens so viele aktive Spielerfirmen gleichzeitig', unit: 'Firmen', min: 0, max: 100 }],
-  firmIpoMinQuarters:[2, { group: 'Spielerfirmen', label: 'Börsengang frühestens nach so vielen Quartalen mit Zahlen', unit: 'Quartale', min: 1, max: 12 }],
+  // Echtzeit: ein Quartal = 63 Handelstage – ein Bericht reicht (Börsengang noch in der ersten Saison möglich)
+  firmIpoMinQuarters:[process.env.NODE_ENV === 'test' ? 2 : 1, { group: 'Spielerfirmen', label: 'Börsengang frühestens nach so vielen Quartalen mit Zahlen', unit: 'Quartale', min: 1, max: 12 }],
   firmIpoMinRevenue: [2, { group: 'Spielerfirmen', label: 'Mindestumsatz im letzten Quartal vor dem Börsengang', unit: 'Mio. €', min: 0, max: 1000 }],
   firmLockupDays:    [0, { group: 'Spielerfirmen', label: 'Haltefrist (Lock-up) der Gründer nach dem Börsengang (0 = eine Saison)', unit: 'Handelstage', min: 0, max: 365 }],
   firmWindowDays:    [5, { group: 'Spielerfirmen', label: 'Handelsfenster für Eigengeschäfte nach den Quartalszahlen', unit: 'Handelstage', min: 1, max: 20 }],
@@ -230,7 +256,7 @@ const GAME_SCHEMA = {
   // Spielerfirmen, Schritt C (firmops.js, firmmarket.js; Regeln in firmrules.js)
   firmCtlEnabled:    [true, { group: 'Spielerfirmen: Steuerung', label: 'Projekte, Krisen, Personal, Standorte, Absicherung, Marke, Staat, Anleihen und Partner für Spielerfirmen' }],
   firmProjMax:       [3, { group: 'Spielerfirmen: Steuerung', label: 'Höchstens so viele Projekte gleichzeitig je Firma', unit: 'Projekte', min: 1, max: 5 }],
-  firmCrisisRate:    [process.env.NODE_ENV === 'test' ? 0 : 0.5, { group: 'Spielerfirmen: Steuerung', label: 'Krisen: erwartete Zahl je Firma und Quartal (höchstens eine gleichzeitig, mindestens 10 Handelstage Abstand)', unit: 'je Quartal', min: 0, max: 1 }],
+  firmCrisisRate:    [process.env.NODE_ENV === 'test' ? 0 : 0.5, { group: 'Spielerfirmen: Steuerung', label: 'Krisen: erwartete Zahl je Firma und Krisentakt (ein Quartal, höchstens 42 Handelstage; höchstens eine gleichzeitig, mindestens 10 Handelstage Abstand)', unit: 'je Krisentakt', min: 0, max: 1 }],
   firmCrisisDays:    [3, { group: 'Spielerfirmen: Steuerung', label: 'Frist für die Reaktion auf eine Krise bzw. für Angebote auf Ausschreibungen', unit: 'Handelstage', min: 1, max: 10 }],
   firmHedgeMaxK:     [1.5, { group: 'Spielerfirmen: Steuerung', label: 'Absicherung höchstens so viel der Bezugsgröße je Instrument (1 = genau der eigene Bedarf)', unit: '×', min: 0.5, max: 2 }],
   firmSubsidies:     [true, { group: 'Spielerfirmen: Steuerung', label: 'Förderprogramme aus dem Staatshaushalt (mit Auflage und Rückforderung)' }],
@@ -481,7 +507,7 @@ const SMTP_SCHEMA = {
 // Journal, Steuer, Ranglisten und Erfolge der Spieler werden nie gelöscht.
 const UPKEEP_SCHEMA = {
   enabled:            [process.env.UPKEEP !== 'off', { group: 'Datenpflege', label: 'Tägliche Datenpflege (alte Daten ausdünnen, Datenbank verdichten) – läuft nur bei geschlossener Börse' }],
-  hour:               [num('UPKEEP_HOUR', 3), { group: 'Datenpflege', label: 'Uhrzeit der Datenpflege (Zeitzone der Börse; im Turbo einmal je Handelstag nach Börsenschluss)', unit: 'Uhr', min: 0, max: 23 }],
+  hour:               [num('UPKEEP_HOUR', 3), { group: 'Datenpflege', label: 'Uhrzeit der Datenpflege (Zeitzone der Börse)', unit: 'Uhr', min: 0, max: 23 }],
   barsWeeklyDays:     [756, { group: 'Datenpflege', label: 'Tagesbalken älter als … zu Wochenbalken verdichten (0 = nie; mindestens 420, damit Jahres- und Indexverläufe unberührt bleiben)', unit: 'Handelstage', min: 0, max: 10_000 }],
   delistedWeeklyDays: [60, { group: 'Datenpflege', label: 'Kursverlauf von der Börse genommener Aktien nach … auf Wochenwerte verdichten (0 = nie)', unit: 'Handelstage', min: 0, max: 2000 }],
   auditDays:          [365, { group: 'Datenpflege', label: 'Audit-Log: Einträge löschen nach (0 = nie)', unit: 'Tagen', min: 0, max: 3650 }],
@@ -566,6 +592,12 @@ function persist() {
   fs.renameSync(tmp, FILE);
 }
 
+/**
+ * Umstellung beim Start: from = Zeitmodus der gespeicherten Einstellungen, wenn er nicht der gespielte ist (sonst null).
+ * game/timemigrate.js stellt damit die laufende Welt einmalig um (ältere Spielstände kennen ihren Zeitmodus nicht).
+ */
+export const TIME_MIGRATION = { from: null };
+
 // gespeicherte Werte laden (unbekannte/ungültige Einträge werden ignoriert)
 // Bestehende Installation ohne gespeicherte Feed-Liste: die bisherige Standardauswahl bleibt aktiv (der neue Katalog
 // erscheint im Admin-Menü als wählbare Ergänzung). Nur neue Installationen starten mit der empfohlenen Auswahl.
@@ -579,14 +611,26 @@ try {
   for (const section of Object.keys(SCHEMA)) {
     for (const [k, v] of Object.entries(saved[section] ?? {})) {
       if (!Object.hasOwn(SCHEMA[section], k)) continue;
+      // interne Kalendergrößen: im Betrieb immer aus dem Echtzeit-Preset (gespeicherte Hybrid-/Turbo-Werte zählen nicht)
+      if (SCHEMA[section][k][1].internal && !DEV_CLOCK) continue;
       try { const c = coerce(section, k, v); if (c !== undefined) settings[section][k] = c; } catch { /* Default behalten */ }
     }
+  }
+  // Umstellung einer laufenden Welt auf Echtzeit (einmalig): gespeicherte Spielwerte des alten Zeitmodus ersetzen
+  const was = saved.game?.timeMode;
+  if (was && was !== settings.game.timeMode && TIME_PRESETS[was] && !DEV_CLOCK) {
+    for (const [k, v] of Object.entries(TIME_PRESETS[settings.game.timeMode])) if (Object.hasOwn(settings.game, k)) settings.game[k] = v;
+    if (was === 'turbo' && !process.env.SIM_NEWS_MIN) settings.news.simulatedEveryMin = 240;
+    TIME_MIGRATION.from = was;
+    try { persist(); } catch (e) { console.warn('[einstellungen] Umstellung auf Echtzeit nicht gespeichert:', e.message); }
+    console.log(`[einstellungen] Zeitmodus „${TIME_MODES[was] ?? was}“ auf Echtzeit umgestellt (Spieljahr ${settings.game.daysPerYear}, Quartal ${settings.game.quarterDays}, Saison ${settings.game.seasonDays} Handels- bzw. Kalendertage)`);
   }
 } catch { /* noch keine Datei */ }
 
 /**
  * Übernimmt eine Änderung aus dem Admin-Menü. Erst wird alles validiert, dann gespeichert.
- * Wechselt der Zeitmodus, werden die passenden Voreinstellungen übernommen.
+ * Interne Kalendergrößen ändern nur Tests und Messskripte (Entwickler-Uhr); wechselt dort der Zeitmodus, werden die
+ * passenden Voreinstellungen übernommen.
  * @returns {{changed: string[]}}
  */
 export function updateSettings(patch) {
@@ -594,6 +638,8 @@ export function updateSettings(patch) {
   for (const section of Object.keys(SCHEMA)) {
     for (const [k, v] of Object.entries(patch?.[section] ?? {})) {
       if (!Object.hasOwn(SCHEMA[section], k)) continue;
+      // interne Kalendergrößen (Zeitmodus, Spieljahr, Quartal, Saison): im Betrieb nicht über das Admin-Menü
+      if (SCHEMA[section][k][1].internal && !DEV_CLOCK) continue;
       const c = coerce(section, k, v);
       if (c !== undefined) (next[section] ??= {})[k] = c;
     }
@@ -621,7 +667,7 @@ export function updateSettings(patch) {
 export function publicSettings() {
   const schema = {};
   for (const [section, entries] of Object.entries(SCHEMA)) {
-    schema[section] = Object.fromEntries(Object.entries(entries).map(([k, [def, m]]) => [k, {
+    schema[section] = Object.fromEntries(Object.entries(entries).filter(([, [, m]]) => !m.internal).map(([k, [def, m]]) => [k, {
       group: m.group, label: m.label, unit: m.unit ?? null, min: m.min ?? null, max: m.max ?? null,
       enum: m.enum ?? null, type: Array.isArray(def) ? 'list' : typeof def, secret: !!m.secret, default: m.secret ? mask(def) : def,
     }]));
@@ -630,9 +676,11 @@ export function publicSettings() {
   const values = {};
   for (const [section, entries] of Object.entries(SCHEMA)) {
     values[section] = { ...settings[section] };
-    for (const [k, [, m]] of Object.entries(entries)) if (m.secret) values[section][k] = mask(values[section][k]);
+    for (const [k, [, m]] of Object.entries(entries)) { if (m.secret) values[section][k] = mask(values[section][k]); if (m.internal) delete values[section][k]; }
   }
   // Feed-Katalog für die Verwaltung der Nachrichtenquellen
   const feeds = { catalog: FEED_CATALOG, categories: FEED_CATEGORIES, recommended: RECOMMENDED_FEEDS, customWeight: CUSTOM_WEIGHT };
-  return { values, schema, presets: TIME_PRESETS, feeds };
+  // Kalender (nur zur Anzeige): Echtzeit, fest
+  const calendar = { mode: settings.game.timeMode, label: TIME_MODES[settings.game.timeMode], daysPerYear: settings.game.daysPerYear, quarterDays: settings.game.quarterDays, seasonDays: settings.game.seasonDays, dev: DEV_CLOCK };
+  return { values, schema, calendar, feeds };
 }

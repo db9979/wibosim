@@ -10,7 +10,7 @@ Alle Texte sind deutsch. Beträge in Euro, Prozentwerte als Zahl in Prozent (z. 
 | `POST /api/login` | – | `{name, password}` → `{token, profile}`; Bremse je Name + Adresse ab dem 3. Fehlversuch (1 s, verdoppelt, höchstens 15 Min.); Sperre des Namens für alle erst bei ≥ 100 Fehlversuchen von ≥ 10 Adressen |
 | `POST /api/logout` | Bearer | beendet die Sitzung |
 | `PUT /api/me` | Bearer | `{email?, notify?: {battle, season, achievements, margin, morning, daily}, novice?, password?, oldPassword?, revokeKeys? (Standard true)}` → `{profile, token, revokedKeys?}` (neues `token` nur bei Passwortwechsel, alle anderen Sitzungen sind dann abgemeldet, MCP-Sitzungen beendet und – außer bei `revokeKeys: false` – alle MCP-Schlüssel widerrufen) |
-| `GET /api/info` | – | `{sectors, achievements, battleModes, timeModes, violations, motd, startCash, mailEnabled, fees: {taker, maker, fixed}}` |
+| `GET /api/info` | – | `{sectors, achievements, battleModes, violations, motd, startCash, mailEnabled, fees: {taker, maker, fixed}}` |
 | `GET /api/market` | – | Marktansicht (siehe `market`) |
 | `GET /api/news`, `GET /api/events` | – | Listen |
 | `POST /api/action/:name` | optional | jede WebSocket-Aktion (siehe unten) per REST, Body = Nachricht ohne `type` |
@@ -18,7 +18,7 @@ Alle Texte sind deutsch. Beträge in Euro, Prozentwerte als Zahl in Prozent (z. 
 | `GET /metrics` | lokal / `OPS_TOKEN` | Prometheus-Text; nur aus dem Container (127.0.0.1 ohne `x-forwarded-for`) oder mit `x-ops-token` bzw. `Authorization: Bearer` = `OPS_TOKEN`, sonst 403 |
 | `GET /api/players/online` | lokal / `OPS_TOKEN` | Namen der Spieler mit offener Verbindung (wie `/metrics` geschützt) |
 | `GET /api/admin/overview` | Admin | `{players[], online, season, day, phase, macro, cases[], symbols[], mailEnabled, sectors, uptime, memoryMb, backups[], comments[], tickMs}` |
-| `GET /api/admin/settings` | Admin | `{values: {game, news, smtp}, schema: {section: {key: {group, label, unit, min, max, enum, type, secret, default}}}, presets}` |
+| `GET /api/admin/settings` | Admin | `{values: {game, news, smtp}, schema: {section: {key: {group, label, unit, min, max, enum, type, secret, default}}}, calendar: {mode, label, daysPerYear, quarterDays, seasonDays, dev}}` – interne Zeitwerte (Zeitmodus, Tageslänge, Kalenderlängen) fehlen in `values` und `schema` und lassen sich per PUT nicht ändern (nur mit Entwickler-Uhr) |
 | `PUT /api/admin/settings` | Admin | `{game?: {...}, news?: {...}, smtp?: {...}}` → wie GET + `changed: ['game.tickMs', …]`; Fehler als `{error}` |
 | `GET /api/admin/audit` | Admin | `[{ts, actor, action, detail}]` |
 | `POST /api/admin/action` | Admin | `{action, id?, value?}` → `{ok, detail}` (Aktionen siehe unten) |
@@ -129,7 +129,7 @@ Schlüssel `__proto__`, `constructor` oder `prototype` (in jeder Tiefe) und mehr
 
 ## Datenstrukturen (Auszug)
 
-**market**: `{day, phase ('closed'|'preopen'|'opening'|'continuous'|'closing'), label, endsAt, randomEnd, openAt, closeAt, nextPreOpen, date, timeMode, turbo, timezone, serverTime, index: {value, change}, tickers[], macro, marketHaltLevel, season: {n, endsAt}, reportingSeason}`
+**market**: `{day, phase ('closed'|'preopen'|'opening'|'continuous'|'closing'), label, endsAt, randomEnd, openAt, closeAt, nextPreOpen, date, timeMode (im Betrieb immer `realtime`), turbo (nur mit der internen schnellen Uhr `true`), timezone, serverTime, index: {value, change}, tickers[], macro, marketHaltLevel, season: {n, endsAt}, reportingSeason}`
 
 **ticker**: `{symbol, name, sector, last, prevClose, open, change, high, low, volume, bid, ask, mcap, vol, pe, divYield, status ('continuous'|'vola'|'call'|'closed'), volaEndsAt, indicative: {price, volume, surplus}|null, htb, borrowRate, earningsIn, exDivIn}`
 
@@ -142,13 +142,13 @@ Schlüssel `__proto__`, `constructor` oder `prototype` (in jeder Tiefe) und mehr
 **company**: Stammdaten, `last, prevClose, mcap, vol, growth, epsTTM, pe, sectorPe, payout, lastDividend, divYield, pendingDividend, exDivIn, consensus, earningsIn, quarters[], analysts {buy, hold, sell, target, low, high, ratings[]}, policy[], holders[], shortInterest, lending {pool, used, util, rate, hardToBorrow, recalled}, flowPrev {day, bots: {mm|noise|momentum|value|panic|inst: {name, desc, qty, pct}}, players}, status, volaEndsAt, indicative, lastAuction, news[], dailyBars[{day, ts, o, h, l, c, v}]` – **kein** Fundamentalwert.
 
 **chart** (Zeitraumwahl im Kurschart): `{symbol, range, days, day, dated, candleMs, level, unit, from, to, wantFrom, partial, base, live, since?, bars[]}`
-- `days`: Handelstage des Zeitraums – `1T` = 0 (heute), `1W` = 5, `1M` = `round(daysPerYear/12)` (mindestens 5), `1Q` = `quarterDays`, `1J` = `daysPerYear`, `Max` = `null` (alles). Hybrid: 7/21/84, Echtzeit: 21/63/252, Turbo: 5/8/32.
+- `days`: Handelstage des Zeitraums – `1T` = 0 (heute), `1W` = 5, `1M` = `round(daysPerYear/12)` (mindestens 5), `1Q` = `quarterDays`, `1J` = `daysPerYear`, `Max` = `null` (alles). Echtzeit: 21/63/252 (interne Test-Uhren: Hybrid 7/21/84, Turbo 5/8/32).
 - `level`: Aggregationsstufe der Balken – `minute` (Kerzen mit `t`), `day`, `week` (5 Handelstage), `month` (`round(daysPerYear/12)` Tage), `quarter`, `year`. Gewählt wird die feinste Stufe mit höchstens 150 Balken; `unit` = Handelstage je Balken (bei `minute`: Anzahl Grundkerzen à `candleMs` je Balken). Blockgrenzen hängen an der Tagesnummer (Tag 1–5, 6–10 …).
 - `bars[]`: Tagesstufen `{day, dayTo?, ts, tsTo?, o, h, l, c, v, n?, live?, vPrev?}` (`ts` = Zeitpunkt des Handelsschlusses; zusammengefasste Balken von `day`/`ts` bis `dayTo`/`tsTo`), Minutenstufe `{t, o, h, l, c, v, day?}`. Ein noch laufender Handelstag erscheint als letzter Balken mit `live: true` (`vPrev` = Volumen des Blocks ohne den laufenden Tag); der Client schreibt ihn mit dem aktuellen Kurs fort.
 - `from`/`to`: erster und letzter Handelstag mit Daten (`null` ohne Daten); `wantFrom`: gewünschter erster Tag (kann vor Tag 1 liegen); `partial: true`, wenn weniger Tage vorliegen als der Zeitraum umfasst („Daten seit Tag N“).
 - `base`: Bezugskurs für die Veränderung im Zeitraum – Schluss des Handelstags vor `from`, sonst Eröffnung des ersten Balkens; bei `1T` der Vortagesschluss.
 - `1T`: Minutenkerzen seit dem letzten Handelsschluss vor heute (`since`). `1W` nutzt Minutenkerzen (zusammengefasst auf ≤ 150), wenn die Intraday-Historie im Speicher (500 Kerzen) bis vor den Zeitraum zurückreicht – praktisch nur im Turbo-Modus –, sonst Tageskerzen.
-- `dated`: `false` im Turbo-Modus (mehrere Handelstage je Kalendertag) – dann beschriftet der Client mit „T12“ statt mit dem Datum aus `ts`.
+- `dated`: `false` mit der internen schnellen Uhr (Tests; mehrere Handelstage je Kalendertag) – dann beschriftet der Client mit „T12“ statt mit dem Datum aus `ts`.
 - Das 120-Tage-Limit von `company.dailyBars` gilt hier nicht.
 - `1T` zusätzlich: `fineLevels` – feinere Kerzenlängen für den Zoom (ms, von grob nach fein; bei `candleMs` 60 000: 30 000, 15 000, 5 000; Turbo: 5 000). Mit `fine: true` außerdem `fine: {ms, t0, rows: [[k, o, h, l, c, v], …]}` – 5-Sekunden-Kerzen seit `since` aus dem Speicher des Servers (letzte Stunde Handel, nach einem Neustart leer), Zeit `t = t0 + k × ms`. Gröbere Stufen (15 s, 30 s) bildet der Client daraus.
 
@@ -897,13 +897,19 @@ Aktionen wie oben über `POST /api/action` (bzw. WebSocket), nur der Gründer, A
 ### Spielerfirmen: Projekt-Zeitleiste und KI-Texte (`src/firmops.js` `timeline`, `src/firmai.js`)
 
 - `firm.ctl.projects[].stageStart` / `stageEnd`: Zeitfenster der laufenden Stufe (Handelstag Beginn bzw. Entscheidung).
-  Zeitleiste und Kalender lesen nur diese Felder; `stageEnd` ist vorerst der Tag des nächsten Quartalsberichts (beim fremd
-  geführten Joint Venture der des Partners), berechnet in `firmops.stageWindow`.
+  Zeitleiste und Kalender lesen nur diese Felder. Seit 0.88 hat jede Stufe eine eigene Laufzeit (`endBy: 'tage'`,
+  `firmrules.stageDays`: Umfang, Budget, Branche – Pharma länger – und ±20 % Zufall, mindestens 3 Handelstage); beim fremd
+  geführten Joint Venture gilt das Fenster des Partners. Ältere Stände (`endBy: 'bericht'`) behalten den angekündigten
+  Termin. Berechnet in `firmops.stageWindow`, entschieden täglich in `firmops.decideDue`; `mid` = Zwischenbericht zur
+  Halbzeit verschickt (einmal je Stufe).
+- `firm.ctl.ctlCatalog` zusätzlich `stageQ` (mittlere Laufzeit je Stufe in Quartalen, `std`/`pharma`), `stageT`
+  (Faktoren für Umfang und Budget) und `qd` (Handelstage je Quartal) – der Client zeigt damit die erwartete Laufzeit an.
 - `firm.ctl.projects[].tl` (eigene Firma) = `{start, decide, total, left, label, byPartner, stages[], spentOld, entry}`:
   `start` = `stageStart` (ältere Stände beim Laden: Projektstart bzw. letzter Quartalsbericht), `decide` = `stageEnd`
-  (`byPartner: true`: Entscheidung mit dem Bericht des Partners), `total`/`left` = Handelstage gesamt bzw. noch, `label` = Quartal („Q2/3“).
+  (`byPartner: true`: Entscheidung mit dem Termin des Partners), `total`/`left` = Handelstage gesamt bzw. noch, `label` = Quartal
+  des Entscheidungstags („Q2/3“), `own: true` = eigener Termin (nicht der Quartalsbericht).
   `stages[] = {label, status: 'done'|'now'|'open', cost, paid, p, accel}` (`cost` bezahlt bzw. erwartet in €, `p` Erfolgschance,
-  `null` = bestanden; `accel`: beschleunigt mitlaufende Stufe). `entry = {n, day, label, p, quarters}`: erwarteter
+  `null` = bestanden; `accel`: beschleunigt mitlaufende Stufe; `end`: erwarteter Entscheidungstag der Stufe). `entry = {n, day, label, p, quarters, steps}`: erwarteter
   Markteintritt, wenn alle Stufen gelingen (`p` = Produkt der Stufenchancen). `spentOld`: bisherige Kosten gesamt bei
   Projekten ohne Aufteilung je Stufe (`project.paid`).
 - `firm.ctl.projDone[]` zusätzlich `{stages[], at, ok, product: {id, name} | null}` (`at` = Stufe, in der das Projekt endete).

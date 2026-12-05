@@ -155,7 +155,7 @@ export class Economy {
   #stepPrice(s, dtDays, ctx, grow = true) {
     if (s.delisted) return;                  // von der Börse genommen: Kurs eingefroren
     const cfg = this.cfg, m = this.macro;
-    const misK = (Math.LN2 / 15) * dtDays;
+    const misK = (Math.LN2 / (cfg.misHalfLifeDays ?? 15)) * dtDays;
     const impDecay = Math.exp((-Math.LN2 * dtDays) / cfg.impactHalfLifeDays);
     if (s.kind === 'etf') {
       // Indexfonds: der faire Kurs ist der NAV des Korbs (etf.js) – ohne eigenes Rauschen; Market Impact klingt ab
@@ -173,7 +173,8 @@ export class Economy {
       if (Math.random() < 0.2 * dtDays) { z *= rnd(2.5, 4); bumpVol(s, 1.4); }
       const x = Math.log(s.hDay ?? 1) * Math.exp(-Math.LN2 * dtDays) + 0.25 * Math.sqrt(dtDays) * gauss();
       s.hDay = clamp(Math.exp(x), VOL_MIN, VOL_MAX);
-      const eps = Math.sqrt(s.hDay * L) * z;
+      // volCore: Anteil des Grundrauschens an der eingestellten Volatilität (Echtzeit-Kalender 0,58, siehe settings.js)
+      const eps = Math.sqrt(s.hDay * L) * (cfg.volCore ?? 1) * z;
       // verborgene Fehlbewertung (Ornstein-Uhlenbeck) – niemand kennt sie genau
       s.mis = (s.mis ?? 0) * (1 - misK) + (s.misSd ?? cfg.misSd) * Math.sqrt(2 * misK) * gauss();
       s.fv = this.valueOf(s, ctx);

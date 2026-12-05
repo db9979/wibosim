@@ -27,7 +27,8 @@
 //   hinundher     bleibt Startup, schüttet 50 % aus und schießt jedes erlaubte Quartal das Höchstmaß nach
 //                 (Nachschuss und Ausschüttung im Wechsel als Geldvermehrer?)
 //
-// Tiefe (firmdepth.js, firmbuy.js) – alle Strategien nehmen ein Kaufangebot ab 20 % Aufschlag an und halten starke
+// Tiefe (firmdepth.js, firmbuy.js) – alle Strategien nehmen ein Kaufangebot ab ihrem Mindestaufschlag (askPremium: 10–50 %,
+// nach Wachstum, Produkten, Lage und Eigenart der Firma) an und halten starke
 // Führungskräfte (Stärke ab 2) mit einem Gegenangebot. Dazu:
 //   produktpfleger wie macher, pflegt jedes Produkt in der späten Reife oder im Rückgang (Relaunch), stellt Technik ein
 //   personaljaeger wie macher, besetzt alle drei Führungsposten und wirbt jedes Quartal bei anderen Firmen ab
@@ -213,11 +214,29 @@ function ctl(F, pf, p, strat, tryDo) {
     if (pf.lastWar == null || pf.reports - pf.lastWar >= R.PRICEWAR.gapQ) tryDo('pricewar', () => F.partner(p, { op: 'pricewar' }));
   }
 }
+/**
+ * Mindestaufschlag, ab dem ein Gründer (Rivale bzw. Simulation) ein Kaufangebot für sein Startup annimmt. Bis 0.87 galt
+ * fest 20 % – damit war jedes Rivalen-Startup zum selben Preis zu haben, auch ein wachsendes mit Produkten am Markt.
+ * Jetzt: 20 % Grundwert, mehr bei Wachstum über dem Durchschnitt, Produkten und weit fortgeschrittenen Projekten,
+ * weniger bei Verlust oder schwacher Note; dazu eine feste Eigenart je Firma (−5 … +10 Punkte). Gedeckelt auf 10–50 %
+ * (mehr als 50 % Aufschlag erlaubt die Börsenaufsicht nicht). Frisch gegründete Firmen (vor dem ersten Bericht) verkaufen nicht.
+ */
+export function askPremium(F, pf) {
+  const s = F.stockOf(pf), f = s?.fund;
+  if (!f || (pf.reports ?? 0) < 1) return Infinity;
+  let h = 0;
+  for (const ch of String(pf.id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const quirk = -0.05 + (h % 1000) / 1000 * 0.15;
+  const grow = 4 * Math.max(0, (f.g ?? M.G_STAR) - M.G_STAR);
+  const prods = 0.05 * (pf.products?.length ?? 0) + 0.03 * (pf.projects ?? []).filter((x) => x.stage >= 1).length;
+  const weak = (f.quarters?.at(-1)?.eps ?? 1) <= 0 || (f.cr?.n ?? 0) >= 13 ? -0.1 : 0;
+  return clamp(0.2 + grow + prods + weak + quirk, 0.1, 0.5);
+}
 /** Tiefe: Kaufangebote beantworten, Führungskräfte halten; produktpfleger, personaljaeger, aufkaeufer */
 function depth(F, pf, p, strat, tryDo) {
   const g = F.g;
   D.ensure(pf, F);
-  if (pf.buyIn) tryDo('buy-answer', () => F.buyFirm(p, { op: (pf.buyIn.prem ?? 0) >= 0.2 ? 'accept' : 'decline' }));
+  if (pf.buyIn) tryDo('buy-answer', () => F.buyFirm(p, { op: (pf.buyIn.prem ?? 0) >= askPremium(F, pf) - 1e-9 ? 'accept' : 'decline' }));
   for (const k of pf.keys) if (k.poach && k.str >= 2 && (k.raises ?? 0) < 2) tryDo('key-counter', () => F.keyPerson(p, { op: 'counter', id: k.id }));
   if (!D.keysOn(F)) return;
   const cands = () => { try { return D.view(F, pf, p).cands.filter((c) => c.free); } catch { return []; } };
@@ -229,7 +248,7 @@ function depth(F, pf, p, strat, tryDo) {
     if (!R.keyOf(pf, 'technik') && pf.keys.length < R.KEY_MAX) { const c = cands().find((y) => y.role === 'technik'); if (c) tryDo('key-hire', () => F.keyPerson(p, { op: 'hire', id: c.id })); }
   } else if (strat === 'personaljaeger') {
     if (pf.keys.length < R.KEY_MAX) for (const c of cands()) if (!R.keyOf(pf, c.role) && pf.keys.length < R.KEY_MAX) tryDo('key-hire', () => F.keyPerson(p, { op: 'hire', id: c.id }));
-    if (pf.poachR !== pf.reports && F.cfg.firmKeyPoach !== false && pf.keys.length < R.KEY_MAX) {
+    if (pf.poachR !== R.monthKey(pf, g.day, F.cfg.quarterDays ?? 21) && F.cfg.firmKeyPoach !== false && pf.keys.length < R.KEY_MAX) {
       for (const q of F.active()) {
         if (q === pf || q.owner === pf.owner || q.status === 'ipo') continue;
         const k = (q.keys ?? []).find((y) => !y.poach && !R.keyOf(pf, y.role));

@@ -59,6 +59,10 @@ function toReport(g, pf) {
   for (let i = 0; i < 200 && pf.reports === n && pf.status !== 'closed'; i++) day(g, 1);
   return s;
 }
+/** bis das Projekt entschieden ist (eingeführt oder gescheitert) vorspulen */
+function toGone(g, pf, x) {
+  for (let i = 0; i < 600 && pf.projects.includes(x); i++) day(g, 1);
+}
 /** Zufall für einen Block festlegen */
 function withRandom(v, fn) {
   const r = Math.random;
@@ -117,16 +121,19 @@ test('Projekte: Kosten über Kasse und Gewinnniveau, Erfolg hebt Niveau und Wach
   assert.equal(pf.projDone[0].how, 'abgebrochen');
   // Erfolg in allen Stufen erzwingen (Zufall 0 → jede Stufe gelingt)
   const c0 = s.fund.consensus;
-  withRandom(0, () => { for (let i = 0; i < 3; i++) toReport(g, pf); });
+  // jede Stufe entscheidet an ihrem eigenen Tag (stageEnd), nicht mit dem Quartalsbericht
+  assert.ok(Number.isFinite(x.stageEnd) && x.stageEnd > g.day, 'eigener Entscheidungstag');
+  withRandom(0, () => toGone(g, pf, x));
   assert.ok((pf.launches ?? 0) >= 1, 'Markteinführung');
   // Tiefe (firmdepth.js): Markteinführung wird ein Produkt mit Lebenszyklus statt eines Wachstumsaufschlags
-  assert.ok(pf.products.length >= 1, 'Produkt im Portfolio');
-  assert.equal(pf.products[0].phase, 'anlauf');
-  assert.ok(pf.products[0].cur > 0, 'Produkt hebt das Gewinnniveau (Anlauf)');
+  const prod = pf.products.find((q) => q.code === x.name);
+  assert.ok(prod, 'Produkt im Portfolio');
+  assert.equal(prod.phase, 'anlauf');
+  assert.ok(prod.cur > 0, 'Produkt hebt das Gewinnniveau (Anlauf)');
   // Scheitern: Zufall 0,99 → Stufe misslingt, Projekt fällt weg
   g.firm.project(p, { op: 'start', size: 'mittel' });
   const y = pf.projects.at(-1);
-  withRandom(0.99, () => toReport(g, pf));
+  withRandom(0.99, () => toGone(g, pf, y));
   assert.ok(!pf.projects.includes(y));
   assert.equal(pf.projDone.find((d) => d.name === y.name)?.how, 'gescheitert');
   assert.ok(c0 > 0);

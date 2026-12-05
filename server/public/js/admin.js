@@ -136,7 +136,6 @@ document.addEventListener('input', (e) => {
     lbl.title = changed.join('\n');
     lbl.classList.toggle('gold-t', changed.length > 0);
     updateCatCounts();
-    if (e.target.id === 's-game-timeMode') updatePresetHint();
   }
 });
 document.addEventListener('change', (e) => {

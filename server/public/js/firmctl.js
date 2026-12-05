@@ -108,7 +108,7 @@ function projBar(x) {
   return `<div class="fpt-bar${t.left <= 1 ? ' soon' : ''}" id="fpBar-${esc(x.id)}">
     <div class="fpt-bar-h">${icon('hourglass', { size: 15 })}<span>${t.left <= 0 ? '<b>Heute</b> fällt die Entscheidung' : `noch <b>${int(t.left)}</b> von ${int(t.total)} Handelstag${t.total === 1 ? '' : 'en'} bis zur Entscheidung`}</span></div>
     <div class="fpt-track" role="progressbar" aria-valuemin="0" aria-valuemax="${int(t.total)}" aria-valuenow="${int(gone)}" aria-label="Laufende Stufe: ${int(gone)} von ${int(t.total)} Handelstagen vergangen"><i style="width:${pct}%"></i></div>
-    <small class="muted">Mit den Quartalszahlen ${esc(t.label ?? '')} am ${esc(dayLbl(t.decide, { wd: true, year: false }))}${t.byPartner ? ' (Bericht des Partners, der das Joint Venture führt)' : ''} · Stufe begann ${esc(dayLbl(t.start, { year: false }))}</small></div>`;
+    <small class="muted">Entscheidung am ${esc(dayLbl(t.decide, { wd: true, year: false }))}${t.byPartner ? ' (Termin des Partners, der das Joint Venture führt)' : ''} · Stufe begann ${esc(dayLbl(t.start, { year: false }))}</small></div>`;
 }
 /** Zeitleiste über alle Stufen: Status, Kosten (bezahlt bzw. erwartet), Chance; dazu der erwartete Markteintritt */
 function projTimeline(x) {
@@ -119,11 +119,11 @@ function projTimeline(x) {
   return `<ol class="fpt-tl" id="fpTl-${esc(x.id)}" aria-label="Zeitleiste ${esc(x.name)}">${t.stages.map((s, i) => `<li class="fpt-st ${s.status}${s.accel ? ' accel' : ''}">
       <span class="fpt-dot" aria-hidden="true">${s.status === 'done' ? icon('check', { size: 12 }) : int(i + 1)}</span>
       <b>${esc(s.label)}</b>
-      <small class="fpt-s">${s.accel ? 'läuft mit (beschleunigt)' : TL_ST[s.status]}</small>
+      <small class="fpt-s">${s.accel ? 'läuft mit (beschleunigt)' : `${TL_ST[s.status]}${s.end != null && s.status !== 'done' ? ` · ${s.status === 'now' ? 'bis' : 'ca.'} ${esc(dayLbl(s.end, { year: false }))}` : ''}`}</small>
       <small>${cost(s)}</small>
       <small>${s.p == null ? 'bestanden' : `Chance ${pc(s.p)}`}</small></li>`).join('')}
     <li class="fpt-st goal"><span class="fpt-dot" aria-hidden="true">${icon('rocket', { size: 13 })}</span><b>Markt</b><small class="fpt-s">${esc(e.label ?? '–')}</small><small>${e.day != null ? esc(dayLbl(e.day, { year: false })) : ''}</small><small>gesamt ${pc(e.p)}</small></li></ol>
-    <p class="small fpt-entry">${icon('rocket', { size: 14 })}<span>Erwarteter Markteintritt mit den Quartalszahlen <b>${esc(e.label ?? '–')}</b>${e.day != null ? ` (${esc(dayLbl(e.day, { wd: true, year: false }))})` : ''}, wenn alle Stufen gelingen – Chance insgesamt <b>${pc(e.p)}</b>.${x.accel ? ' Beschleunigt: die nächste Stufe wird mit dem laufenden Bericht entschieden – ein Quartal früher, aber riskanter.' : ''}${t.spentOld != null ? ` Bisher insgesamt ${mio(t.spentOld)} ausgegeben (Aufteilung je Stufe erst für neue Stufen).` : ''}</span></p>`;
+    <p class="small fpt-entry">${icon('rocket', { size: 14 })}<span>Erwarteter Markteintritt ${e.day != null ? `um den <b>${esc(dayLbl(e.day, { wd: true, year: false }))}</b>` : '–'}${e.label ? ` (Quartal ${esc(e.label)})` : ''}, wenn alle Stufen gelingen – Chance insgesamt <b>${pc(e.p)}</b>. Jede Stufe hat ihre eigene Laufzeit (Umfang, Budget, Branche, etwas Zufall) und entscheidet an ihrem eigenen Tag.${x.accel ? ' Beschleunigt: die nächste Stufe wird am selben Tag mit entschieden – ihre Laufzeit entfällt, aber riskanter.' : ''}${t.spentOld != null ? ` Bisher insgesamt ${mio(t.spentOld)} ausgegeben (Aufteilung je Stufe erst für neue Stufen).` : ''}</span></p>`;
 }
 /** abgeschlossene Projekte: kompakte Leiste, an welcher Stufe gescheitert bzw. eingeführt (mit Verweis aufs Produkt) */
 function projDoneHtml(c) {
@@ -133,6 +133,14 @@ function projDoneHtml(c) {
       <div class="fpt-done-h"><b>${esc(x.name)}</b> <span class="badge-s${x.ok ? ' up' : x.how === 'gescheitert' ? ' halt' : ''}">${esc(x.how)}</span> <small class="muted">${esc(dayLbl(x.day, { year: false }))}${x.spent ? ` · ${mio(x.spent)}` : ''}</small></div>
       <ol class="fpt-mini" aria-label="${esc(x.ok ? `${x.name}: alle Stufen bestanden, eingeführt` : `${x.name}: ${x.how} in der Stufe ${x.stages[x.at] ?? ''}`)}">${x.stages.map((s, i) => `<li class="${cls(x, i)}"><span>${esc(s)}</span></li>`).join('')}${x.ok ? `<li class="launch"><span>${icon('rocket', { size: 11 })} Markt</span></li>` : ''}</ol>
       ${x.product ? `<button type="button" class="btn small ghost fpt-prod" data-act="firmTab" data-tab="produkte">${icon('go', { size: 13 })} Zum Produkt ${esc(x.product.name)}</button>` : x.ok ? '<small class="muted">Produkt nicht mehr am Markt</small>' : ''}</li>`).join('')}</ul>`;
+}
+/** Laufzeiten der Stufen (mittlerer Umfang, normales Budget) in Handelstagen – aus den Regeln des Servers */
+function stageDaysHtml(f, cat) {
+  const q = cat.stageQ?.[f.sector === 'pharma' ? 'pharma' : 'std'], qd = cat.qd;
+  if (!q || !qd) return '';
+  const names = f.sector === 'pharma' ? ['Phase I', 'Phase II', 'Phase III'] : ['Forschung', 'Test', 'Markteinführung'];
+  const days = q.map((x) => Math.round(x * qd));
+  return `<p class="small muted" id="fpDays">Laufzeit je Stufe bei mittlerem Umfang und normalem Budget: ${names.map((n, i) => `${esc(n)} etwa ${int(days[i])}`).join(', ')} Handelstage (± ${int(Math.round((cat.stageT?.jitter ?? 0.2) * 100))} %). Klein und erhöhtes Budget gehen schneller, groß und knappes Budget dauern länger.</p>`;
 }
 function projectsHtml(f, cat) {
   const c = f.ctl;
@@ -149,11 +157,12 @@ function projectsHtml(f, cat) {
     </div>`).join('') : '<p class="muted">Gerade läuft kein Projekt.</p>';
   const evs = cat.sizes.map((s) => `${esc(s.label)}: ${c.ev[s.id] >= 0 ? '+' : '−'}${mio(Math.abs(c.ev[s.id]))}`).join(' · ');
   return card(`Projekte <span class="muted small">${int(c.projects.length)} von ${int(c.projMax)}</span>`, `
-    <p class="small">Neue Produkte entstehen in Stufen: ${f.sector === 'pharma' ? 'Phase I, Phase II, Phase III und Zulassung' : 'Forschung, Test, Markteinführung'}. Jede Stufe kostet Geld aus der Firmenkasse und kann scheitern – dann sind die bisherigen Kosten abgeschrieben. Gelingt die Markteinführung, steigen Gewinnniveau und Wachstum.</p>
+    <p class="small">Neue Produkte entstehen in Stufen: ${f.sector === 'pharma' ? 'Phase I, Phase II, Phase III und Zulassung' : 'Forschung, Test, Markteinführung'}. Jede Stufe kostet Geld aus der Firmenkasse und kann scheitern – dann sind die bisherigen Kosten abgeschrieben. Jede Stufe hat ihre eigene Laufzeit: kleine Projekte und mehr Budget sind schneller${f.sector === 'pharma' ? ', Studien dauern länger' : ''}. Zur Halbzeit kommt ein Zwischenbericht, am Ende fällt die Entscheidung. Gelingt die Markteinführung, steigen Gewinnniveau und Wachstum über die nächsten Quartalszahlen.</p>
     ${list}
     ${f.isFounder ? `<h3 class="h4 firm-proj-new">Neues Projekt starten</h3><form id="firmProjForm" class="firm-form"><div class="row2">
-      <div class="field"><label for="fpSize">Umfang</label><select id="fpSize">${opt(cat.sizes, 'mittel')}</select></div>
+      <div class="field"><label for="fpSize">Umfang</label><select id="fpSize">${opt(cat.sizes, 'mittel', (x) => (x.short ? `${x.label} – ${x.short}` : x.label))}</select></div>
       <div class="field"><label for="fpBudget">Budget</label><select id="fpBudget">${opt(cat.budgets, 'normal', (x) => `${x.label} – ${x.short}`)}</select></div></div>
+      ${stageDaysHtml(f, cat)}
       <p class="small muted">Rechnerischer Wert bei normalem Budget – möglicher Ertrag mal Erfolgschance aller Stufen, minus erwartete Kosten: ${evs}. Ein großes Projekt muss der Aufsichtsrat genehmigen, wenn es einen gibt.</p>
       <div class="row-actions"><button type="submit" class="btn"${c.projects.length >= c.projMax ? ' disabled' : ''}>Projekt starten</button></div></form>` : onlyFounder(f)}
     ${projDoneHtml(c)}`, ' id="firmProjCard"');
@@ -163,7 +172,7 @@ function projectsHtml(f, cat) {
 function crisisHtml(f) {
   const c = f.ctl, k = c.crisis;
   const hist = c.crises?.length ? `<h3 class="h4">Bisherige Krisen</h3><ul class="small firm-dec">${c.crises.map((x) => `<li>Tag ${int(x.day)}: ${esc(x.title)} – ${x.auto ? '<span class="down">Frist verpasst</span>, ' : ''}„${esc(x.choice)}“</li>`).join('')}</ul>` : '';
-  if (!k) return card('Lage', `<p>Gerade gibt es keine Krise. Krisen kommen höchstens etwa einmal im Quartal; dann habt ihr wenige Handelstage Zeit. Verpasst der Vorstand die Frist, gilt automatisch die schlechteste Reaktion.</p>${c.fx ? `<p class="small muted">${int(c.fx)} Folge(n) früherer Entscheidungen zeigen sich mit dem nächsten Quartalsbericht.</p>` : ''}${hist}`);
+  if (!k) return card('Lage', `<p>Gerade gibt es keine Krise. Krisen kommen im Mittel etwa alle vier Spielmonate (selten öfter als einmal im Quartal); dann habt ihr wenige Handelstage Zeit. Verpasst der Vorstand die Frist, gilt automatisch die schlechteste Reaktion.</p>${c.fx ? `<p class="small muted">${int(c.fx)} Folge(n) früherer Entscheidungen zeigen sich mit dem nächsten Quartalsbericht.</p>` : ''}${hist}`);
   return card(`Krise: ${esc(k.title)} <span class="badge-s halt">Frist: noch ${int(Math.max(0, k.left))} Handelstag${k.left === 1 ? '' : 'e'}</span>`, `
     <p id="firmCrisisStory">${esc(k.story?.text ?? k.text)}</p>
     <p class="small muted">${k.pub ? 'Die Öffentlichkeit weiß davon.' : 'Bisher weiß nur der Vorstand davon.'} Entscheidung bis Handelstag ${int(k.due)}. Die Folgen kommen teils sofort, teils erst mit dem nächsten Quartalsbericht.</p>
@@ -378,7 +387,7 @@ export function initFirmCtl({ run, render, reloadCompany, goArea }) {
     const act = a.dataset.act;
     if (act === 'firmTab') goArea(a.dataset.tab);
     else if (act === 'firmCrisisOpt') { if (await ask({ title: `„${a.dataset.label}“ wählen?`, text: `Sofort ${a.dataset.cost} aus der Firmenkasse, der Rest zeigt sich mit den nächsten Zahlen. Die Reaktion lässt sich nicht zurücknehmen.`, ok: `„${a.dataset.label}“ wählen`, cancel: 'Noch überlegen' })) run('firmCrisis', { option: a.dataset.opt }, `Krise: „${a.dataset.label}“ gewählt – sofort ${a.dataset.cost}, der Rest mit den nächsten Zahlen.`); }
-    else if (act === 'firmProjAccel') { if (await ask({ title: 'Projekt beschleunigen?', text: 'Die nächste Stufe wird gleich mitbezahlt und im selben Quartal entschieden – teurer und riskanter.', ok: 'Beschleunigen' })) run('firmProject', { op: 'accel', id: a.dataset.id }, 'Projekt beschleunigt.'); }
+    else if (act === 'firmProjAccel') { if (await ask({ title: 'Projekt beschleunigen?', text: 'Die nächste Stufe wird gleich mitbezahlt und am selben Tag wie die laufende entschieden – ihre Laufzeit entfällt, aber teurer und riskanter.', ok: 'Beschleunigen' })) run('firmProject', { op: 'accel', id: a.dataset.id }, 'Projekt beschleunigt.'); }
     else if (act === 'firmProjStop') { if (await ask({ title: 'Projekt abbrechen?', text: `Die bisherigen Kosten${a.dataset.spent ? ` (${a.dataset.spent})` : ''} sind verloren; es entstehen keine weiteren.`, ok: 'Projekt abbrechen', cancel: 'Weiterlaufen lassen', danger: true })) run('firmProject', { op: 'stop', id: a.dataset.id }, 'Projekt abgebrochen.'); }
     else if (act === 'firmSiteClose') { if (await ask({ title: 'Standort schließen?', text: 'Die Schließung kostet eine Abfindung aus der Firmenkasse.', ok: 'Standort schließen', cancel: 'Behalten', danger: true })) run('firmSite', { close: a.dataset.region }, 'Standort geschlossen.'); }
     else if (act === 'firmSubsidy') { if (await ask({ title: `„${a.dataset.label}“ beantragen?`, text: 'Wird die Auflage während der Laufzeit verletzt, fordert das Ministerium 110 % zurück.', ok: 'Beantragen' })) run('firmSubsidy', { id: a.dataset.id }, 'Förderung bewilligt.'); }

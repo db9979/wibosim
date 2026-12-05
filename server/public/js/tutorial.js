@@ -8,7 +8,7 @@ const isMobile = () => matchMedia('(max-width: 760px)').matches;
 
 const STEPS = () => [
   { view: 'markt', sel: null, title: 'Willkommen in Wiborien!',
-    text: `Du startest mit ${eur(S.info?.startCash ?? 100000, 0)} Spielgeld. Ziel: dein Depot klüger wachsen lassen als die anderen – über eine Saison von mehreren Wochen. Die Einführung dauert etwa zwei Minuten.` },
+    text: `Du startest mit ${eur(S.info?.startCash ?? 100000, 0)} Spielgeld. Ziel: dein Depot klüger wachsen lassen als die anderen – über eine Saison von drei Monaten. Die Einführung dauert etwa zwei Minuten.` },
   { view: 'markt', sel: () => '#phase', title: 'Die Börsenuhr',
     text: 'Gehandelt wird zu festen Zeiten: Vorbörse, Eröffnungsauktion, fortlaufender Handel und Schlussauktion. Außerhalb der Handelszeit werden Orders gesammelt und in der nächsten Auktion ausgeführt – du musst also nicht ständig online sein.' },
   { view: 'markt', sel: () => '#marketCol', title: 'Der Markt',

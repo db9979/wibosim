@@ -62,6 +62,7 @@ import { MktBonds } from '../mktbonds.js';
 import { uid } from '../util.js';
 import { seasonMs } from './consts.js';
 import { migratePlayer } from './players.js';
+import { migrateTime } from './timemigrate.js';
 
 /** Spielstand aus der Datenbank laden und alle Module neu erzeugen (Konstruktor und Game.reload) */
 export function load(g) {
@@ -230,6 +231,8 @@ export function load(g) {
     g.setupCode = process.env.ADMIN_SETUP_CODE || uid(12);   // 12 Zeichen: nicht zu erraten (Sicherheitsprüfung L5)
     if (process.env.NODE_ENV !== 'test') console.log(`[admin] Noch kein Admin. Einrichtungscode: ${g.setupCode}  (im Spiel unter Profil → „Admin einrichten“ eingeben)`);
   }
+  // Echtzeit-Kalender: eine Welt aus dem Hybrid- oder Turbo-Betrieb einmalig umstellen (game/timemigrate.js)
+  try { g.timeMigration = migrateTime(g, core.timeMode ?? null); } catch (e) { console.warn('[zeit] Umstellung', e.message); }
   g.prog.refresh();
 }
 
@@ -260,7 +263,7 @@ export function metaSnapshot(g, { split = false } = {}) {
   }
   return {
     core: {
-      day: g.day, season: g.season, events: g.events.slice(0, 100), news: g.news.slice(0, 60),
+      day: g.day, timeMode: g.cfg.timeMode, season: g.season, events: g.events.slice(0, 100), news: g.news.slice(0, 60),
       cases: g.cases.slice(0, 300), market: g.market, turboEpoch: g.clock.turboEpoch, clock: g.clock.snapshot(),
     },
     macro: g.macro, stocks, ...(split ? { stockFund } : {}),

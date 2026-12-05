@@ -1,6 +1,7 @@
 // Spielerfirmen über mehrere Spieljahre (firm.js, firmmodel.js): Viele Firmen laufen mit festen Strategien durch die volle
-// hybride Wirtschaft (Spieljahr 84 Handelstage, Quartal 21) mit Orderbuch, Bots und Market Makern – Zeitraffer-Uhr wie
-// balance-years.mjs. Jede Strategie gründet mit 25.000 €, geht so früh wie möglich an die Börse und handelt danach nach
+// Wirtschaft des Echtzeit-Kalenders (Spieljahr 252 Handelstage, Quartal 63, Saison 65 Handelstage; `--mode hybrid` für
+// Vergleiche mit Messreihen vor 0.88) mit Orderbuch, Bots und Market Makern – Zeitraffer-Uhr wie balance-years.mjs.
+// Zusätzlich gemessen: Firmen-Takt (Anlässe zum Entscheiden je Saison, längste Pause ohne Anlass) und Produktphasen. Jede Strategie gründet mit 25.000 €, geht so früh wie möglich an die Börse und handelt danach nach
 // ihren Regeln. Gemessen wird die Gründerrendite über den ganzen Zeitraum:
 //   (Auszahlungen aus Eigengeschäften, Dividenden und Abwicklung + Beteiligungswert am Ende) ÷ Einlage − 1
 //   (Einlage = Gründung plus Nachschüsse)
@@ -72,9 +73,12 @@ const f = (x, d = 1) => (Number.isFinite(x) ? x.toLocaleString('de-DE', { minimu
 const pct = (x, d = 1) => (Number.isFinite(x) ? `${x >= 0 ? '+' : ''}${f(x * 100, d)} %` : '–');
 
 // ====================================================================== Kindprozess: ein Lauf
+// Saisonlänge in Handelstagen je Kalender (Echtzeit: 91 Kalendertage ≈ 65 Handelstage, Hybrid: 28 ≈ 20)
+const SEASON_LEN = { realtime: 65, hybrid: 20 };
 async function runJob(job) {
   Math.random = mulberry32(job.seed * 7919 + 101);
-  process.env.TIME_MODE = 'hybrid';
+  const mode = job.mode ?? 'realtime';
+  process.env.TIME_MODE = mode;
   process.env.NODE_ENV = 'test';
   process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-firmsim-'));
   const clock = { t: job.t0 };
@@ -82,13 +86,18 @@ async function runJob(job) {
   const { settings } = await import('../src/settings.js');
   settings.news.enabled = false;
   const dayMs = 60_000;
+  const season = SEASON_LEN[mode] ?? 20;
   Object.assign(settings.game, {
+    // Zeitraffer-Uhr (Handelstag = 60 s); Kalender (Spieljahr, Quartal, Zentralbank …) aus dem gewählten Preset.
+    // seasonDays gilt bei dieser Uhr in Handelstagen (bis 0.87 stand hier versehentlich weniger als ein Tag: jede
+    // Saison dauerte einen Handelstag – Förderung, Zukauf und Investorentag „je Saison“ waren dadurch täglich möglich).
     timeMode: 'turbo', dayMs, tickMs: 1000, candleMs: 2000, volAuctionSec: 3,
-    billVoteMin: dayMs / 60_000 / 1.4, seasonDays: (20 * dayMs) / DAY,
+    billVoteMin: dayMs / 60_000 / 1.4, seasonDays: season,
+    firmIpoMinQuarters: mode === 'realtime' ? 1 : 2, panicDayDepth: 1,
     spinoffEnabled: true, mergerEnabled: true, delistTakeover: true, delistInsolvencyProb: 0.15, splitProb: 0.3, creditDefaultScale: 1, fundIdioSd: 0.15,
     rivalsEnabled: false, rivalsLlm: false, rivalsChat: false, popLlm: false, ipoEnabled: true,
-    // Spielerfirmen: genug Plätze für alle Testfirmen; Haltefrist = eine hybride Saison (20 Handelstage)
-    firmMaxPerSeason: 1000, firmMaxActive: 1000, firmLockupDays: 20,
+    // Spielerfirmen: genug Plätze für alle Testfirmen; Haltefrist = eine Saison
+    firmMaxPerSeason: 1000, firmMaxActive: 1000, firmLockupDays: season,
     // Schritt C wie im Spiel (die Testumgebung schaltet Krisen und Ausschreibungen sonst ab)
     firmCrisisRate: 0.5, firmTenders: true, firmTenderEvery: 21, firmSubsidyPerSeason: 1000,
   });
@@ -123,6 +132,17 @@ async function firmJob(job, g, clock, settings, B) {
     else if (x.kind === 'tax' || x.kind === 'fine') taxes[x.owner] = (taxes[x.owner] ?? 0) - (x.realized ?? 0);
     return origFill(x);
   };
+  // Takt für Gründer: Anlässe zum Entscheiden je Firma (Projektentscheidung, Zwischenbericht, Krise, Quartalszahlen)
+  const beats = {};   // pid → Handelstage mit Anlass
+  const origNotify = g.notify.bind(g);
+  g.notify = (pid, nn) => {
+    const t = nn?.title ?? '';
+    if (/^Projekt |^Krise|^Quartalszahlen |Die Nachfrage lässt nach/.test(t)) {
+      const k = /Nachfrage/.test(t) ? 'decline' : /Zwischenbericht/.test(t) ? 'mid' : /^Projekt/.test(t) ? 'proj' : /^Krise/.test(t) ? 'crisis' : 'report';
+      (beats[pid] ??= []).push({ day: g.day, k });
+    }
+    return origNotify(pid, nn);
+  };
   let n = 0;
   for (const strat of STRATS) {
     for (let i = 0; i < job.per; i++) {
@@ -131,7 +151,7 @@ async function firmJob(job, g, clock, settings, B) {
       p.xp = 5000;
       const sector = SECTORS[(n++ + job.seed) % SECTORS.length];
       g.firm.found(p, { name: `Sim${strat}${i}x${job.seed} Werke`.replace(/[^A-Za-z0-9 ]/g, ''), legal: 'AG', sector, hq: 'Rostock', desc: 'Simulierte Gründerfirma für die Balancing-Rechnung in Wiborien.', capital: 25_000, levers: B.FOUND_LEVERS[strat] });
-      firms.push({ strat, pid: p.id, id: g.firm.firmOf(p.id).id, capital: 25_000, sector });
+      firms.push({ strat, pid: p.id, id: g.firm.firmOf(p.id).id, capital: 25_000, sector, d0: g.day });
       g.firm.firmOf(p.id).bot = strat;   // nur für die Simulation: jvschieb findet seine Partner
     }
   }
@@ -197,12 +217,28 @@ async function firmJob(job, g, clock, settings, B) {
       preDivs: pf.preDivs ?? 0, topUp: (pf.holders[fm.pid]?.paid ?? fm.capital) - fm.capital,
       // Tiefe
       products: (pf.products ?? []).length, cares: pf.cares ?? 0, keys: (pf.keys ?? []).length, keyWon: pf.keyWon ?? 0, keyLost: pf.keyLost ?? 0,
+      prodPhase: (pf.products ?? []).reduce((o, x) => { o[x.phase] = (o[x.phase] ?? 0) + 1; return o; }, {}), retired: (pf.prodOld ?? []).filter((x) => x.how === 'ausgelaufen').length,
+      beats: beatStats(beats[fm.pid] ?? [], totalDays, cfg.seasonDays, fm.d0, pf.status === 'closed' ? (pf.closedDay ?? g.day) : g.day),
       buys: (pf.buysDone ?? []).length, buyPrem: (pf.buysDone ?? []).reduce((a, x) => a + (x.total - (x.fair ?? x.total)), 0) / pf.scale, share: pf.shareHist?.at(-1)?.share ?? null, miles: Object.keys(pf.miles ?? {}).length,
     };
   });
   credit.end = X.bondValue(g.firm, inv.id);
   const rank = g.firm.ranking().map((r) => ({ rank: r.rank, strat: firms.find((x) => x.id === r.id)?.strat ?? null, score: r.score }));
   return { seed: job.seed, years: job.years, ticks, idxRet: g.index().value / idx0 - 1, firms: out, errors, rank, fame: g.firm.fame ?? [], credit, tenders: (g.firm.tenders?.done ?? []).length };
+}
+
+/** Anlässe je Saison und längste Pause ohne Anlass (Handelstage), getrennt nach Art */
+function beatStats(list, totalDays, season, d0 = 0, d1 = d0) {
+  const seasons = Math.max(1, totalDays / Math.max(1, season));
+  const by = (k) => list.filter((x) => x.k === k).length / seasons;
+  const act = list.filter((x) => x.k !== 'report' && x.k !== 'decline');
+  // Pausen inklusive Gründung bis zum ersten und letztem Anlass bis zum Ende des Laufs
+  const days = [d0, ...new Set(act.map((x) => x.day)), d1].sort((a, b) => a - b);
+  let gap = 0;
+  for (let i = 1; i < days.length; i++) gap = Math.max(gap, days[i] - days[i - 1]);
+  // Entscheidungstage der Projekte: verschiedene Tage je Quartal (früher fielen alle auf den Berichtstag)
+  const proj = list.filter((x) => x.k === 'proj').map((x) => x.day);
+  return { perSeason: act.length / seasons, decline: list.filter((x) => x.k === 'decline').length, proj: by('proj'), mid: by('mid'), crisis: by('crisis'), report: by('report'), gap, projDays: new Set(proj).size, projN: proj.length };
 }
 
 // ====================================================================== Auswertung
@@ -264,6 +300,22 @@ function report(all, A) {
     const cmp2 = (a, b) => (has(a) && has(b) ? `${LABEL[a]} gegen ${LABEL[b]}: Median ${pct(rows[a].med - rows[b].med)} Punkte, Ø ${pct(rows[a].mean - rows[b].mean)} Punkte` : null);
     for (const t of [cmp2('produktpfleger', 'macher'), cmp2('personaljaeger', 'macher'), cmp2('aufkaeufer', 'macher')].filter(Boolean)) console.log(t);
   }
+  {
+    // Firmen-Takt: Anlässe zum Entscheiden je Saison, längste Pause ohne Anlass, Produkte im Rückgang / Relaunch / ausgelaufen
+    const F2 = all.flatMap((r) => r.firms).filter((x) => x.beats);
+    if (F2.length) {
+      const m = (fn, d = 1) => f(mean(F2.map(fn)), d);
+      const med = (arr) => { const a = [...arr].sort((x, y) => x - y); return a.length ? a[Math.floor(a.length / 2)] : 0; };
+      console.log(`\nFirmen-Takt je Firma und Saison (Ø): ${m((x) => x.beats.perSeason)} Anlässe (Projektentscheidungen ${m((x) => x.beats.proj)}, Zwischenberichte ${m((x) => x.beats.mid)}, Krisen ${m((x) => x.beats.crisis, 2)}; Quartalszahlen ${m((x) => x.beats.report)})`);
+      console.log(`  längste Pause ohne Anlass (Handelstage): Median ${med(F2.map((x) => x.beats.gap))}, 90 % ≤ ${(() => { const a = F2.map((x) => x.beats.gap).sort((x, y) => x - y); return a[Math.floor(a.length * 0.9)] ?? 0; })()}; Projektentscheidungen an verschiedenen Tagen: ${f(100 * mean(F2.filter((x) => x.beats.projN > 1).map((x) => x.beats.projDays / x.beats.projN)), 0)} %`);
+      const act = F2.filter((x) => x.beats.projN > 0);
+      if (act.length) {
+        const g = act.map((x) => x.beats.gap).sort((x, y) => x - y);
+        console.log(`  Firmen mit Projekten (${act.length}): ${f(mean(act.map((x) => x.beats.perSeason)), 1)} Anlässe je Saison, längste Pause Median ${g[Math.floor(g.length / 2)]}, 90 % ≤ ${g[Math.floor(g.length * 0.9)]} Handelstage`);
+      }
+      console.log(`  Produkte: in den Rückgang geraten Ø ${m((x) => x.beats.decline, 2)}, Relaunches Ø ${m((x) => x.cares ?? 0, 2)}, ausgelaufen Ø ${m((x) => x.retired ?? 0, 2)}, am Ende im Rückgang Ø ${m((x) => x.prodPhase?.rueckgang ?? 0, 2)}`);
+    }
+  }
   if (has('adhocpump') && has('adhocehrlich') && has('hv') && has('lobby') && has('pump') && has('ehrlich') && has('vorsichtig')) console.log(`\nAd-hoc-Pump gegen ehrlich: Median ${pct(rows.adhocpump.med - rows.adhocehrlich.med)} Punkte, Ø ${pct(rows.adhocpump.mean - rows.adhocehrlich.mean)} Punkte; HV-Selbstbedienung gegen vorsichtig: Median ${pct(rows.hv.med - rows.vorsichtig.med)} Punkte; Lobby gegen vorsichtig: Median ${pct(rows.lobby.med - rows.vorsichtig.med)} Punkte`);
   if (has('pump') && has('ehrlich')) console.log(`Pump gegen ehrlich verkaufen: Median ${pct(rows.pump.med - rows.ehrlich.med)} Punkte, Ø ${pct(rows.pump.mean - rows.ehrlich.mean)} Punkte; verfehlte Prognosen je Pump-Firma Ø ${f(rows.pump.misses, 1)}, Glaubwürdigkeitsabschlag Ø ${pct(rows.pump.credLog)}`);
   const err = {};
@@ -300,11 +352,11 @@ if (process.env.FIRMSIM_JOB) {
 } else {
   const a = process.argv.slice(2);
   const get = (k, d) => { const i = a.indexOf(k); return i >= 0 ? a[i + 1] : d; };
-  const A = { years: Number(get('--years', 3)), seeds: Number(get('--seeds', 4)), seed0: Number(get('--seed0', 1)), per: Number(get('--per', 4)), jobs: Number(get('--jobs', Math.max(1, os.cpus().length))), json: get('--json', null), overrides: JSON.parse(get('--set', '{}')) };
+  const A = { mode: get('--mode', 'realtime'), years: Number(get('--years', 3)), seeds: Number(get('--seeds', 4)), seed0: Number(get('--seed0', 1)), per: Number(get('--per', 4)), jobs: Number(get('--jobs', Math.max(1, os.cpus().length))), json: get('--json', null), overrides: JSON.parse(get('--set', '{}')) };
   const MON = Date.UTC(2027, 0, 4, 6, 0);
-  const jobs = Array.from({ length: A.seeds }, (_, i) => ({ seed: A.seed0 + i, t0: MON, years: A.years, per: A.per, overrides: A.overrides }));
+  const jobs = Array.from({ length: A.seeds }, (_, i) => ({ seed: A.seed0 + i, t0: MON, years: A.years, per: A.per, overrides: A.overrides, mode: A.mode }));
   const t0 = Date.now();
-  console.log(`Spielerfirmen-Simulation: ${jobs.length} Läufe × ${A.years} Spieljahre × ${A.per} Firmen je Strategie auf ${A.jobs} Prozessen …`);
+  console.log(`Spielerfirmen-Simulation (${A.mode === 'realtime' ? 'Echtzeit-Kalender' : A.mode}): ${jobs.length} Läufe × ${A.years} Spieljahre × ${A.per} Firmen je Strategie auf ${A.jobs} Prozessen …`);
   const raw = await runPool(jobs, A.jobs);
   report(raw, A);
   console.log(`\nGesamtdauer ${f((Date.now() - t0) / 60_000, 1)} min`);

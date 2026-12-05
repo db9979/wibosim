@@ -38,7 +38,7 @@ realistisch funktionierenden Börse handeln, während Politik, Zentralbank und e
 
 ## 3. Wiederspielbarkeit & Motivation
 
-- **Saisons** (Echtzeit-Hybrid 28 Kalendertage, Echtzeit 91, Turbo 20 Handelstage): Am Ende wird die Top 10 in der **Ruhmeshalle** verewigt. Alle Depots werden auf
+- **Saisons** (drei Monate, 91 Kalendertage; seit 0.88 wird nur noch in Echtzeit gespielt): Am Ende wird die Top 10 in der **Ruhmeshalle** verewigt. Alle Depots werden auf
   100.000 € zurückgesetzt, Elo und Erfolge bleiben. ✅
 - **Ranglisten**: Saison (Depotwert), Battle-Elo, Ruhmeshalle. ✅ Geplant: Wochen- und Tagesrangliste, Liga-System
   (Bronze → Diamant), Sektor-Spezialisten.
@@ -59,7 +59,7 @@ realistisch funktionierenden Börse handeln, während Politik, Zentralbank und e
  Browser (Vanilla JS, Canvas-Chart)                    Raspberry Pi · Docker (optional Caddy für HTTPS)
  ┌──────────────────────────────┐   WebSocket /ws    ┌────────────────────────────────────────────────────┐
  │ Terminal · Orderbuch · Chart │◄──────────────────►│ Node.js 22 (ein Container)                         │
- │ Depot · Kalender · Briefing  │   REST /api/*      │  ├ Spieluhr & Börsenkalender (Hybrid/Echtzeit/Turbo)│
+ │ Depot · Kalender · Briefing  │   REST /api/*      │  ├ Spieluhr & Börsenkalender (Echtzeit)             │
  │ Parlament · Battles · Ligen  │◄──────────────────►│  ├ Börse: Orderbücher, Auktionen, Korridore,        │
  │ Posteingang · Profile        │                    │  │  bedingte Orders, Margin, Wertpapierleihe        │
  │ Admin-Menü (/admin)          │                    │  ├ Ökonomie: Makro, Zentralbankrat, Zahlen, Bewertung│

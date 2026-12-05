@@ -551,7 +551,7 @@ async function effectsJob(job, g, clock, { analyze }) {
 
 // ====================================================================== Hauptprozess
 // --server: Standardwerte des laufenden Servers statt der Testwerte (NODE_ENV=test schaltet diese Bausteine sonst ab)
-const SERVER_DEFAULTS = { fundIdioSd: 0.15, growthAccrual: true, smallCapImpact: 0.5, cryptoEventScale: 0.5, cryptoHypeCap: 0.12, cryptoHypeVol: 4, cryptoDriftSd: 0.2, creditDefaultScale: 1, splitProb: 0.3, delistInsolvencyProb: 0.15, spinoffEnabled: true, mergerEnabled: true, delistTakeover: true };
+const SERVER_DEFAULTS = { fundIdioSd: 0.15, growthAccrual: true, smallCapImpact: 0.5, cryptoEventScale: 0.5, cryptoHypeCap: 0.12, cryptoHypeVol: 4, cryptoDriftSd: 0.2, creditDefaultScale: 1, splitProb: 0.3, delistInsolvencyProb: 0.15, spinoffEnabled: true, mergerEnabled: true, delistTakeover: true, panicDayDepth: 1 };
 
 function parseArgs() {
   const a = process.argv.slice(2);
@@ -560,6 +560,7 @@ function parseArgs() {
     quick: a.includes('--quick'), seeds: Number(get('--seeds', a.includes('--quick') ? 0 : 4)), fastSeeds: Number(get('--fast-seeds', 8)),
     years: Number(get('--years', 12)), jobs: Number(get('--jobs', Math.max(1, os.cpus().length))), json: get('--json', null),
     only: get('--only', null), overrides: { ...(a.includes('--server') ? SERVER_DEFAULTS : {}), ...JSON.parse(get('--set', '{}')) }, simNews: a.includes('--sim-news') ? Number(get('--sim-news')) : undefined, calDays: a.includes('--tage') ? Number(get('--tage')) : undefined,
+    mode: get('--mode', 'realtime'),
   };
 }
 
@@ -607,7 +608,7 @@ async function main() {
   const MON = Date.UTC(2027, 0, 4, 6, 0);
   const jobs = [];
   const want = (k) => !A.only || A.only.split(',').includes(k);
-  for (let s = 1; s <= A.seeds && want('season'); s++) jobs.push({ kind: 'season', mode: 'hybrid', seed: s, t0: MON, strategies: true, overrides: A.overrides, simNews: A.simNews, calDays: A.calDays });
+  for (let s = 1; s <= A.seeds && want('season'); s++) jobs.push({ kind: 'season', mode: A.mode, seed: s, t0: MON, strategies: true, overrides: A.overrides, simNews: A.simNews, calDays: A.calDays });
   const fastBase = { kind: 'season', mode: 'hybrid', fast: true, simNews: A.simNews, dayMs: 60_000, seasonTradingDays: 20, seasons: 1, overrides: A.overrides };
   const SCEN = ['normal', 'zinswende', 'kiblase', 'energiekrise', 'rezession', 'schuldenkrise'];
   if (want('fast')) for (const sc of SCEN) for (let s = 1; s <= A.fastSeeds; s++) jobs.push({ ...fastBase, seed: 100 + s, t0: MON, scenario: sc, strategies: false });
@@ -636,7 +637,7 @@ async function report(res, A) {
   const H = (t) => console.log(`\n${'='.repeat(100)}\n${t}\n${'='.repeat(100)}`);
 
   // ---------------- 1. Kurse
-  for (const [label, runs] of [['Echtzeit-Hybrid (echter Kalender, 2-s-Takt)', hy], ['Hybride Wirtschaft im Zeitraffer (60-s-Handelstag)', fastN]]) {
+  for (const [label, runs] of [[`${A.mode === 'realtime' ? 'Echtzeit' : A.mode} (echter Kalender, 2-s-Takt)`, hy], ['Hybride Wirtschaft im Zeitraffer (60-s-Handelstag)', fastN]]) {
     if (!runs.length) continue;
     H(`1. KURSE – ${label}: ${runs.length} Saison(s) à ${f(mean(runs.map((r) => r.tradingDays)), 0)} Handelstage`);
     console.log(`${pad('Instrument', 8)}${lpad('Ziel-Vol', 9)}${lpad('Ist-Vol', 9)}${lpad('Saison Ø', 10)}${lpad('Min', 8)}${lpad('Max', 8)}${lpad('|Kurs/iW|', 10)}${lpad('max', 7)}${lpad('Spread', 9)}${lpad('ohne Quote', 11)}${lpad('Stück/Tag', 11)}${lpad('Zahlen-Tag', 11)}${lpad('sonst', 7)}`);

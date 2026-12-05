@@ -444,8 +444,10 @@ export const CHECKS = [
     run(g, L, where) {
       const seen = new Map();
       const pendingSyms = new Set([...(g.ipo.pending ?? []).filter((x) => x.status === 'signup').map((x) => x.symbol), ...(g.spinoff?.reservedSymbols?.() ?? [])]);
+      // Startups der Spielerfirmen (Schattenaktien, noch nicht an der Börse)
+      const shadow = new Map((g.firm?.shadows?.() ?? []).map((x) => [x.symbol, x]));
       for (const [sym, key] of Object.entries(g.marks.bySym)) {
-        const s = g.stocks.get(sym);
+        const s = g.stocks.get(sym) ?? shadow.get(sym);
         assert.ok((s && !s.delisted) || pendingSyms.has(sym), `${where}: Marke ${key} hängt an ${s ? 'eingestellter' : 'unbekannter'} Firma ${sym}`);
         assert.ok(!seen.has(key), `${where}: Marke ${key} doppelt vergeben (${seen.get(key)}, ${sym})`);
         seen.set(key, sym);

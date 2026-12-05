@@ -156,7 +156,6 @@ function renderHeader() {
   $('#hIndex').innerHTML = `${num(idx.value, 0)} ${chg(idx.change)}`;
   setText($('#seasonLbl'), `Saison ${m.season?.n ?? ''}`);
   $('#repSeason').hidden = !m.reportingSeason;
-  setText($('#timeMode'), S.info?.timeModes?.[m.timeMode] ?? m.timeMode);
   const po = m.politics;
   const gov = $('#hGov');
   if (po && gov) {

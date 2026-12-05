@@ -1672,3 +1672,108 @@ Dividendenanteil liegt außerhalb des Wachstumsfaktors).
 - Firmenausfälle lagen in den Läufen nachher etwas höher (0,6–0,7 statt 0,3 je Jahr, Spanne 0–3 wie vorher); der
   Vergleich mit und ohne `growthAccrual` auf denselben Seeds zeigt 0,3 gegen 0,7, bei 24 Spieljahren ist das noch im
   Rauschen der Konjunktur, sollte aber beobachtet werden.
+
+## 22. Nur noch Echtzeit: Firmen-Takt, Volatilität, Panik-Händler (2026-12-05, Basis 0.87.0)
+
+**Anlass:** Seit 0.88 wird nur noch im Echtzeit-Kalender gespielt (Spieljahr 252 Handelstage, Quartal 63, Saison 91 Tage).
+Hybrid und Turbo bleiben als interne Uhren für Tests und Messläufe. Zu prüfen waren der Takt der Spielerfirmen (bisher
+fielen alle Projektentscheidungen auf den Quartalsbericht, also höchstens alle 63 Handelstage), die Volatilität im echten
+2-s-Takt (rund doppelt so hoch wie das Ziel), Firmenausfälle, Index je Saison und die Karrierepunkte.
+
+**Werkzeuge:** `balance.mjs --only season --mode realtime --server --seeds 4 --tage 21` (echter Kalender, 2-s-Takt, 15
+Handelstage je Lauf), `balance-years.mjs --mode realtime --years 1 --seeds 8` (Zeitraffer, Standard jetzt Echtzeit),
+`firmsim.mjs` (Standard jetzt Echtzeit; neu gemessen: Anlässe zum Entscheiden je Firma und Saison, längste Pause ohne
+Anlass, Produkte im Rückgang, Relaunches, ausgelaufene Produkte). `firmsim` rechnete bisher mit `seasonDays` von weniger
+als einem Handelstag (jede Saison dauerte einen Tag); jetzt 65 Handelstage (Echtzeit) bzw. 20 (Hybrid).
+
+### Befund und Ursachen
+
+1. **Volatilität:** Das Grundrauschen des fairen Kurses ist je 252 Handelstage gerechnet, die Fehlbewertung kehrte mit
+   15 Tagen Halbwertszeit zurück. Im Hybrid-Kalender (Spieljahr 84 Tage) ergab das zusammen mit Kursbildung, Nachrichten
+   und Zahlen gerade die Zielvola (Abschnitte 14–21: Ist/Ziel ≈ 1,0); das Grundrauschen trug davon nur etwa 0,64. Im
+   Echtzeit-Kalender zählt jeder Tag als 1/252 Jahr, dieselben Tagesbewegungen ergeben also das √3-Fache: Ist/Ziel 1,86
+   (echter Takt) bzw. Jahresvola Median 47 / 44 / 49 % (Zeitraffer, Hybrid 33 / 32 / 33 %). Die Panik-/FOMO-Händler
+   verstärkten das im echten Takt: Sie handelten ab 3 % Tagesbewegung in jedem der rund 15.000 Takte eines Tages.
+   Diagnose mit fast abgeschalteter Panik (`panicDayDepth` 0,01, 2 Seeds): Ist/Ziel 1,65 – die Panik erklärt also nur
+   einen Teil, der größere Teil ist die Umrechnung auf das längere Spieljahr.
+2. **Firmen-Takt:** Eine Firma ohne Krise hatte zwischen zwei Quartalsberichten nichts zu entscheiden; Krisen kamen im
+   Mittel 0,5 je Quartal, Bewerber und Abwerben je Quartal.
+3. **Firmenausfälle** (Zeitraffer, je Spieljahr): vorher 0,6 (8 Jahre), nachher 0,4 und 0,6 (je 8 Jahre). Geprüft wird
+   unverändert je Quartalsbericht, also viermal je Spieljahr in jedem Kalender; der Unterschied zu 0,3 im Hybrid liegt
+   bei 8–24 Spieljahren im Rauschen der Konjunktur (Poisson ±0,2). Keine Änderung, weiter beobachten.
+
+### Änderungen
+
+| Stelle | vorher | nachher | Wirkung |
+|---|---|---|---|
+| `settings.js` `volCore` (neu, Preset) | 1 | Echtzeit 0,58 (= √(84/252)), Hybrid/Turbo 1 | Grundrauschen je Spieljahr wie im kalibrierten Hybrid |
+| `settings.js` `misHalfLifeDays` (neu, Preset) | 15 | Echtzeit 45, Hybrid/Turbo 15 | Fehlbewertung kehrt im selben Anteil des Spieljahres zurück |
+| `bots.panic`, `panicDayDepth` (neu) | in jedem Takt bis zum Impulsdeckel | höchstens 1 × Markttiefe je Wert und Handelstag (Tests 0) | Panik wirkt wie im Zeitraffer: ein begrenzter Schub je Tag |
+| `firmops.stageWindow` / `decideDue` | Stufe endet am Quartalsbericht | eigene Laufzeit je Stufe: mittel/normal Forschung 0,75, Test 0,7, Markteinführung 0,6 Quartale (Pharma 1 / 1,15 / 1,25), × Umfang (klein 0,7, groß 1,3) × Budget (knapp 1,2, hoch 0,8) × Zufall ±20 %, mindestens 3 Tage; Entscheidung am eigenen Tag, Zwischenbericht zur Halbzeit | Entscheidungen über das Quartal verteilt; Gewinnwirkung weiter verzögert über die Zahlen |
+| Krisentakt (`crisisPeriod`) | je Quartal | je höchstens 42 Handelstage (≈ 2 Monate) | rund alle vier Monate eine Krise |
+| Bewerber, Abwerben (`monthKey`) | je Quartal | je Firmenmonat (21 Handelstage) | Personal bewegt sich zwischen den Berichten |
+| `firmIpoMinQuarters` | 2 | 1 (Tests 2) | Börsengang nach dem ersten Quartal (≈ 3 statt 6 Monate) |
+| Rivalen-Kaufangebot (`firmbot.askPremium`) | Annahme ab 20 % Aufschlag | 10–50 % je nach Wachstum, Produkten, Projekten, Verlust/Bonität und fester Eigenart | kein pauschaler Rabatt mehr, schwache Rivalen sind billiger |
+
+Unverändert blieben Lohn, Produktpflege, Vorstandssitzung, Preiskampf, Förderauflagen (je Quartal), Pressemitteilungen
+(alle 5 Tage), Zwischenstand (monatlich), Zukauf und Investorentag (je Saison) und der Meilenstein „4 Quartale“ (ein
+Jahresziel, das in Echtzeit ein echtes Jahr dauert – als Langzeitziel gewollt).
+
+### Messung vorher → nachher
+
+**Echter Takt** (`balance.mjs --only season --mode realtime --server --seeds 4 --tage 21`, 15 Handelstage je Lauf):
+
+| Kennzahl | vorher | nur Panik-Budget | nachher (Panik-Budget + Kalender) |
+|---|---|---|---|
+| Aktien Ist-/Ziel-Vola, Median (Mittel) | 1,86 (1,95) | 1,56 (1,65) | **1,16 (1,21)** |
+| Anleihen Ist-Vola Median | 33 % | 21 % | 20 % |
+| WIBO-10 Tages-SD | 1,27 % | 1,08 % | 0,88 % |
+| Volatilitätsunterbrechungen je Lauf | 99,5 | 49,8 | 8,8 |
+| WIBO-10 Rendite je Lauf (15 Tage) | +2,9 % | +3,7 % | +0,3 % (−2,2 … +5,4 %) |
+
+**Zeitraffer** (`balance-years.mjs --mode realtime --years 1 --seeds 8`, dieselben Seeds):
+
+| Kennzahl | vorher | nachher |
+|---|---|---|
+| Jahresvola Einzelaktien Median w10 / mid / small | 47 / 44 / 49 % | 35 / 34 / 36 % (Hybrid-Stand: 33 / 32 / 33 %) |
+| WIBO-10 Jahresrendite Ø / Vola | +9,4 % / 20 % | +12,8 % / 17 % |
+| WIBO-10 je Saison (65 Tage) Ø, Median, SD | +2,6 %, +2,5 %, 5,9 % | +2,4 %, +1,2 %, 5,5 % (nur Panik-Budget: +3,6 %) |
+| Tagesbewegung p99 | 9,4 % | 6,8 % |
+| Firmenausfälle je Jahr | 0,6 | 0,6 (nur Panik-Budget: 0,4) |
+| Rivalen Viktor / Stefan gegenüber Index | +9,9 / +12,1 % | +2,8 / +2,8 % |
+
+Die Index-Saisonrendite liegt mit Ø 2,4–3,7 % je nach Lauf (SD 5,5–8 %, n = 24) an der Untergrenze des Ziels von 3–8 %;
+der Index wächst um 9–13 % je Spieljahr, eine Saison ist ein Viertel davon. Wie in Abschnitt 21 begründet, gibt es keine
+zusätzliche Drift.
+
+**Spielerfirmen** (`firmsim.mjs`, Echtzeit, Stand mit Panik-Budget, vor `volCore`):
+
+- 1 Jahr, 4 Seeds × 2 Firmen je Strategie (168 Firmen): keine Pleite. Je Firma und Saison 1,9 Anlässe zum Entscheiden
+  (Projektentscheidungen 0,5, Zwischenberichte 0,5, Krisen 0,86) neben 1,0 Quartalszahlen; Projektentscheidungen fallen
+  zu 99 % auf verschiedene Tage. Vorher konnte eine Projektfirma nur an den 4 Berichtstagen je Jahr entscheiden.
+- 4 Jahre, 2 Seeds × 1 Firma je Strategie: 1,5 Anlässe je Saison; Produkte am Ende Macher 3,0, Produktpfleger 4,0
+  (0,5 Relaunches), Aufkäufer 4,0. **Kein Produkt erreichte in 4 Jahren den Rückgang**: Die Reife dauert bis Quartal 10
+  nach der Einführung (`PROD_MATURE`), im Echtzeit-Kalender also 2,5 Jahre. Relaunch spielt damit erst nach Jahren eine
+  Rolle (offener Punkt).
+- Rangfolgen bei 8 bzw. 2 Firmen je Strategie sind verrauscht (Median-Unterschiede bis ±30 Punkte im 1-Jahres-Lauf,
+  bis ±100 im 4-Jahres-Lauf). Ad-hoc-Pump gegen ehrlich: +24 Punkte (1 Jahr) bzw. −82 Punkte (4 Jahre); Pump gegen
+  ehrlich verkaufen +0,6 bzw. +36 Punkte. Eine durchgehend dominante Strategie zeigt sich nicht; die Stichprobe reicht für
+  eine Aussage zu Missbrauch im Echtzeit-Kalender aber nicht (offener Punkt).
+
+### Karrierepunkte (`career.js`)
+
+Je Saison höchstens 150 Punkte; erreichbar sind brutto etwa 180 (Gesamtwertung bis 60, Liga bis 38, Rendite gegen den
+Index bis 25, Saisonziele 6 je Ziel, Battles/Turniere bis 20, Firma bis 20). Im Echtzeit-Kalender dauert eine Saison
+91 Tage: Die Rendite-Streuung je Saison ist größer als im Hybrid (Rivalen 3–8 % SD gegenüber dem Index), 20 Punkte
+Vorsprung bleiben trotzdem eine Spitzenleistung. Battles und Turniere sind gedeckelt (5 Siege bzw. 2 Turniere), mehr
+Gelegenheiten in 91 Tagen verschieben daher nichts. Eine gute Saison bringt etwa 60–90 Punkte; der Deckel greift nur
+bei nahezu allem. Die Jahreswertung über vier Saisons ist jetzt ein echtes Jahr; die Ränge (Börsenlegende ab 1.500)
+brauchen bei 80 Punkten je Saison rund fünf Jahre. Gewichte und Deckel bleiben.
+
+### Offene Punkte
+
+- Produktlebenszyklus in Quartalen: Rückgang frühestens 2,5 Jahre nach der Markteinführung. Vorschlag: `PROD_MATURE`
+  auf 6 Quartale und `PROD_CARE.ext` auf 3 senken – vorher den Erwartungswert der Projekte neu messen (Abschnitt 20).
+- Firmen-Simulation mit dem endgültigen Stand (`volCore`) und größerer Stichprobe wiederholen (Missbrauch, Dominanz).
+- Restliche Mehr-Vola im echten Takt (Ist/Ziel 1,16) kommt aus Kursbildung und Nachrichten; im Rahmen.
+- Firmenausfälle (0,4–0,6 je Jahr) weiter beobachten.

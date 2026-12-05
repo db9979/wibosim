@@ -60,20 +60,27 @@ test('Projekt-Zeitleiste: Stufenbeginn, Entscheidungstag, Kosten je Stufe, Markt
   g.firm.project(p, { op: 'start', size: 'mittel', budget: 'normal' });
   const x = pf.projects[0];
   assert.equal(x.stageStart, g.day, 'Beginn der Stufe = heute');
-  assert.equal(x.stageEnd, s.fund.nextEarningsDay, 'Ende der Stufe: vorerst der nächste Quartalsbericht');
+  assert.equal(x.endBy, 'tage', 'eigene Laufzeit je Stufe');
+  const qd = settings.game.quarterDays ?? 21;
+  const exp0 = R.stageQuarters(x.kind, 0, { size: 'mittel', budget: 'normal' }) * qd;
+  assert.ok(x.stageEnd - x.stageStart >= Math.max(R.STAGE_MIN_DAYS, Math.floor(exp0 * 0.79)) && x.stageEnd - x.stageStart <= Math.ceil(exp0 * 1.21) + 1, 'Laufzeit aus Art, Umfang, Budget ± Zufall');
   assert.ok(x.paid[0] > 0 && Math.abs(x.paid[0] - x.spent) < 1, 'bezahlte Kosten der ersten Stufe');
   let v = g.firm.view(p).firm.ctl.projects[0];
   const tl = v.tl;
-  assert.equal(tl.decide, s.fund.nextEarningsDay, 'Entscheidung mit dem nächsten Quartalsbericht');
+  assert.equal(tl.decide, x.stageEnd, 'Entscheidung am eigenen Tag der Stufe');
   assert.equal(tl.start, x.stageStart);
   assert.equal(v.stageEnd, x.stageEnd);
-  // die Zeitleiste liest nur die Felder: anderes Ende (z. B. eigene Laufzeit) wirkt ohne weitere Änderung
-  x.endBy = 'eigen'; x.stageEnd = g.day + 3;
+  // die Zeitleiste liest nur die Felder: anderes Ende wirkt ohne weitere Änderung
+  const end0 = x.stageEnd;
+  x.stageEnd = g.day + 3;
   assert.equal(g.firm.view(p).firm.ctl.projects[0].tl.left, 3);
   const cal = g.firm.view(p).firm.info.cal.find((c) => c.kind === 'project');
   assert.equal(cal?.day, g.day + 3, 'Kalender liest stageEnd');
-  x.endBy = 'bericht'; C.stageWindow(g.firm, pf, s, x);
+  // Altbestand (bis 0.87): Entscheidung mit dem Quartalsbericht – der angekündigte Termin bleibt, dann eigene Laufzeiten
+  x.endBy = 'bericht'; x.stageEnd = null; C.stageWindow(g.firm, pf, s, x);
   assert.equal(x.stageEnd, s.fund.nextEarningsDay);
+  assert.equal(x.endBy, 'tage');
+  x.stageEnd = end0;
   assert.equal(tl.total, tl.decide - tl.start);
   assert.equal(tl.left, tl.decide - g.day);
   assert.match(tl.label, /^Q[1-4]\/\d+$/);
@@ -84,9 +91,11 @@ test('Projekt-Zeitleiste: Stufenbeginn, Entscheidungstag, Kosten je Stufe, Markt
   assert.ok(tl.stages.slice(1).every((y) => y.cost > 0 && !y.paid && y.p > 0 && y.p < 1), 'offene Stufen: erwartete Kosten und Chance');
   const reach = tl.stages.reduce((a, y) => a * y.p, 1);
   assert.ok(Math.abs(tl.entry.p - reach) < 0.02, 'Chance bis zum Markteintritt = Produkt der Stufen');
-  assert.equal(tl.entry.quarters, st.length, 'je Stufe ein Quartalsbericht');
-  assert.equal(tl.entry.day, s.fund.nextEarningsDay + (st.length - 1) * (settings.game.quarterDays ?? 21));
-  // Beschleunigung: die nächste Stufe wird mitbezahlt und im selben Bericht entschieden – ein Quartal früher
+  assert.equal(tl.entry.quarters, st.length, 'je Stufe eine Entscheidung');
+  const rest = st.slice(1).reduce((a, _, i) => a + Math.max(R.STAGE_MIN_DAYS, Math.round(R.stageQuarters(x.kind, i + 1, { size: 'mittel', budget: 'normal' }) * qd)), 0);
+  assert.equal(tl.entry.day, x.stageEnd + rest, 'Markteintritt: Entscheidungstag plus mittlere Laufzeit der weiteren Stufen');
+  assert.ok(tl.stages.every((y, i) => i === 0 || y.end > tl.stages[i - 1].end), 'jede Stufe endet nach der vorigen');
+  // Beschleunigung: die nächste Stufe wird mitbezahlt und am selben Tag entschieden – ihre Laufzeit entfällt
   g.firm.project(p, { op: 'accel', id: x.id });
   v = g.firm.view(p).firm.ctl.projects[0];
   assert.equal(v.tl.stages[1].status, 'now');

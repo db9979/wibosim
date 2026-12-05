@@ -1,5 +1,5 @@
-// Langfrist-Balancing über mehrere Spieljahre: spielt die hybride Wirtschaft (Spieljahr 84 Handelstage, Quartal 21,
-// Zentralbank alle 10 Tage) mit Zeitraffer-Uhr (ein Handelstag = 60 s, wie `balance.mjs --only fast`) und allen
+// Langfrist-Balancing über mehrere Spieljahre: spielt die Wirtschaft des Echtzeit-Kalenders (Spieljahr 252 Handelstage,
+// Quartal 63, Zentralbank alle 30 Tage; seit 0.88 der einzige Spielmodus) mit Zeitraffer-Uhr (ein Handelstag = 60 s, wie `balance.mjs --only fast`) und allen
 // Konzernereignissen mit den Standardwerten des Servers (Börsengänge, Insolvenz/Rückzug, Squeeze-out, Split und
 // Zusammenlegung, Abspaltung, Fusion, Übernahmen, Kapitalmaßnahmen, Ratings) und mit Rivalen (ohne Sprachmodell).
 //
@@ -12,10 +12,10 @@
 //   node scripts/balance-years.mjs                        3 Spieljahre × 4 Seeds (~3 min auf 4 Kernen)
 //   node scripts/balance-years.mjs --years 2 --seeds 6 --jobs 4 --json out.json
 //   node scripts/balance-years.mjs --set '{"splitProb":0.1}'   Spieleinstellungen überschreiben
-//   node scripts/balance-years.mjs --mode turbo --years 1 --seeds 8   Voreinstellungen eines anderen Zeitmodus (hybrid | turbo |
-//     realtime): Spieljahr, Quartal, Zentralbank, Rückkehr zum inneren Wert, Market Impact, Meldungsdichte und Saisonlänge
+//   node scripts/balance-years.mjs --mode hybrid --years 1 --seeds 8   Voreinstellungen eines internen Kalenders (hybrid | turbo;
+//     Standard realtime) – nur noch für Vergleiche mit älteren Messreihen: Spieljahr, Quartal, Zentralbank, Rückkehr zum inneren Wert, Market Impact, Meldungsdichte und Saisonlänge
 //     (Turbo 20, Echtzeit 65 Handelstage); die Uhr bleibt im Zeitraffer (Handelstag = 60 s, `--day-ms`).
-// Ergebnisse: docs/BALANCING.md, Abschnitte 14, 15 und 18.
+// Ergebnisse: docs/BALANCING.md, Abschnitte 14, 15, 18 und 22.
 import { fork } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -43,7 +43,7 @@ const pct = (x, d = 1) => (Number.isFinite(x) ? `${x >= 0 ? '+' : ''}${f(x * 100
 // ====================================================================== Kindprozess: ein Lauf
 async function runJob(job) {
   Math.random = mulberry32(job.seed * 7919 + 17);
-  const mode = job.mode ?? 'hybrid';
+  const mode = job.mode ?? 'realtime';
   process.env.TIME_MODE = mode;
   process.env.NODE_ENV = 'test';
   process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-baly-'));
@@ -62,7 +62,7 @@ async function runJob(job) {
     billVoteMin: turbo ? (5 / 15) * (dayMs / 60_000) : dayMs / 60_000 / 1.4, seasonDays: SEASON_LEN[mode],   // Turbo: Handelstage
     turboEvening: turbo ? 0.15 : 0,
     // Standardwerte des laufenden Servers (NODE_ENV=test schaltet sie sonst ab)
-    spinoffEnabled: true, mergerEnabled: true, delistTakeover: true, delistInsolvencyProb: 0.15, splitProb: 0.3, creditDefaultScale: 1, fundIdioSd: 0.15, growthAccrual: true, smallCapImpact: 0.5, cryptoEventScale: 0.5, cryptoHypeCap: 0.12, cryptoHypeVol: 4, cryptoDriftSd: 0.2,
+    spinoffEnabled: true, mergerEnabled: true, delistTakeover: true, delistInsolvencyProb: 0.15, splitProb: 0.3, creditDefaultScale: 1, fundIdioSd: 0.15, growthAccrual: true, smallCapImpact: 0.5, cryptoEventScale: 0.5, cryptoHypeCap: 0.12, cryptoHypeVol: 4, cryptoDriftSd: 0.2, panicDayDepth: 1,
     rivalsLlm: false, rivalsChat: false, popLlm: false,
   });
   settings.news.simulatedEveryMin = presetNewsMin > 0 ? (dayMs / 60_000) / (presetDayMin / presetNewsMin) : 0;
@@ -175,7 +175,7 @@ async function yearsJob(job, g, clock, { simulatedNews, settings, INDEX_SYMBOLS 
     }
   }
   return {
-    seed: job.seed, years: job.years, dpy, ticks, days, ev, rivalSeason, mode: job.mode ?? 'hybrid', seasonLen: SEASON_LEN[job.mode ?? 'hybrid'],
+    seed: job.seed, years: job.years, dpy, ticks, days, ev, rivalSeason, mode: job.mode ?? 'realtime', seasonLen: SEASON_LEN[job.mode ?? 'realtime'],
     spreads: Object.fromEntries(Object.entries(spreads).map(([k, a]) => [k, { med: quant(a, 0.5), p90: quant(a, 0.9) }])),
     volEur: Object.fromEntries(Object.entries(volEur).map(([k, a]) => [k, quant(a, 0.5)])),
     cost: { fee: cfg.feeRate, fixed: cfg.fixedFee, borrow: cfg.borrowBase },
@@ -341,7 +341,7 @@ function report(all, A) {
   const Y = all.reduce((a, r) => a + r.years, 0);
   console.log(`\n=== ${all.length} Läufe, ${Y} Spieljahre (je ${A.years} Jahre) ===\n`);
   const iy = all.flatMap((r) => r.idxYears);
-  console.log(`WIBO-10 Jahresrendite Ø ${pct(mean(iy.map((x) => x.ret)))}  Median ${pct(quant(iy.map((x) => x.ret), 0.5))}  Spanne ${pct(Math.min(...iy.map((x) => x.ret)))} … ${pct(Math.max(...iy.map((x) => x.ret)))}  Vola (×√84) Ø ${pct(mean(iy.map((x) => x.vol)))}  Tages-SD ${pct(mean(iy.map((x) => x.dailySd)), 2)}`);
+  console.log(`WIBO-10 Jahresrendite Ø ${pct(mean(iy.map((x) => x.ret)))}  Median ${pct(quant(iy.map((x) => x.ret), 0.5))}  Spanne ${pct(Math.min(...iy.map((x) => x.ret)))} … ${pct(Math.max(...iy.map((x) => x.ret)))}  Vola (×√${all[0]?.dpy ?? 252}) Ø ${pct(mean(iy.map((x) => x.vol)))}  Tages-SD ${pct(mean(iy.map((x) => x.dailySd)), 2)}`);
   const sy = all.flatMap((r) => r.stockYears);
   for (const sg of ['w10', 'mid', 'small']) {
     const a = sy.filter((x) => x.seg === sg);
@@ -424,7 +424,7 @@ if (process.env.BAL_JOB) {
 } else {
   const a = process.argv.slice(2);
   const get = (k, d) => { const i = a.indexOf(k); return i >= 0 ? a[i + 1] : d; };
-  const A = { mode: get('--mode', 'hybrid'), dayMs: Number(get('--day-ms', 60_000)), years: Number(get('--years', 3)), seeds: Number(get('--seeds', 4)), seed0: Number(get('--seed0', 1)), jobs: Number(get('--jobs', Math.max(1, os.cpus().length))), json: get('--json', null), overrides: JSON.parse(get('--set', '{}')) };
+  const A = { mode: get('--mode', 'realtime'), dayMs: Number(get('--day-ms', 60_000)), years: Number(get('--years', 3)), seeds: Number(get('--seeds', 4)), seed0: Number(get('--seed0', 1)), jobs: Number(get('--jobs', Math.max(1, os.cpus().length))), json: get('--json', null), overrides: JSON.parse(get('--set', '{}')) };
   const MON = Date.UTC(2027, 0, 4, 6, 0);
   if (!SEASON_LEN[A.mode]) throw new Error(`--mode ${A.mode}: hybrid, turbo oder realtime`);
   const jobs = Array.from({ length: A.seeds }, (_, i) => ({ seed: A.seed0 + i, t0: MON, years: A.years, overrides: A.overrides, mode: A.mode, dayMs: A.dayMs }));

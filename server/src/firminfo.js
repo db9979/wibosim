@@ -244,7 +244,7 @@ export function calendar(F, pf, s) {
     const lead = !x.jv || x.jv.lead;
     // Tag der Entscheidung nur aus dem Projekt (stageEnd, gesetzt von firmops.stageWindow)
     if (!Number.isFinite(x.stageEnd)) C.stageWindow(F, pf, s, x);
-    add(Number.isFinite(x.stageEnd) ? x.stageEnd : null, 'project', `Projekt ${x.name}: ${st?.label ?? 'Stufe'} entscheidet sich`, `${lead ? 'Mit dem Quartalsbericht' : 'Mit dem Bericht des Partners'}: Chance etwa ${pctS(R.stageP(x.kind, x.stage, { budget: x.budget, mood: pf.staff.mood, accel: x.accel }))}.`);
+    add(Number.isFinite(x.stageEnd) ? x.stageEnd : null, 'project', `Projekt ${x.name}: ${st?.label ?? 'Stufe'} entscheidet sich`, `${lead ? 'Eigener Termin der Stufe' : 'Termin des Partners, der das Joint Venture führt'}: Chance etwa ${pctS(R.stageP(x.kind, x.stage, { budget: x.budget, mood: pf.staff.mood, accel: x.accel }))}.`);
   }
   for (const h of pf.hedges ?? []) add(h.due, 'hedge', `Absicherung ${R.HEDGE[h.inst]?.label ?? h.inst} fällig`, `Abrechnung zum dann gültigen Preis (Terminpreis ${r2(h.lock).toLocaleString('de-DE')}).`, h.due - g.day <= 1 ? 'hint' : null);
   if (pf.subsidy) {
@@ -441,8 +441,9 @@ export function coach(F, pf, s, open = null) {
   }
   // Kasse vor der nächsten Projektstufe
   const b = f.bs;
-  const dueCost = (pf.projects ?? []).filter((x) => x.due <= pf.reports + 1 && (!x.jv || x.jv.lead)).reduce((a, x) => a + R.stageCost(x.kind, Math.min(x.stage + 1, R.STAGES[x.kind].length - 1), { size: x.size, budget: x.budget }) * (x.jv ? x.jv.E * x.jv.share : E), 0);
-  if (b && !b.bank && dueCost > 0 && (b.cash ?? 0) < dueCost * 1.2) add('cash', 'warn', 'Kasse knapp vor der nächsten Projektstufe', `Mit dem nächsten Bericht werden etwa ${mio(dueCost)} fällig, in der Kasse liegen ${mio(b.cash ?? 0)}.`, ['Fehlt Geld, steigen die Schulden und die Bonität leidet.', 'Budget senken, ein Projekt abbrechen oder Kapital nachschießen.']);
+  // fällig: Stufen, die bis zum nächsten Quartalsbericht entscheiden (eigener Termin je Projekt)
+  const dueCost = (pf.projects ?? []).filter((x) => Number.isFinite(x.stageEnd) && x.stageEnd <= f.nextEarningsDay && (!x.jv || x.jv.lead)).reduce((a, x) => a + R.stageCost(x.kind, Math.min(x.stage + 1, R.STAGES[x.kind].length - 1), { size: x.size, budget: x.budget }) * (x.jv ? x.jv.E * x.jv.share : E), 0);
+  if (b && !b.bank && dueCost > 0 && (b.cash ?? 0) < dueCost * 1.2) add('cash', 'warn', 'Kasse knapp vor der nächsten Projektstufe', `Bis zum nächsten Bericht werden für die nächsten Projektstufen etwa ${mio(dueCost)} fällig, in der Kasse liegen ${mio(b.cash ?? 0)}.`, ['Fehlt Geld, steigen die Schulden und die Bonität leidet.', 'Budget senken, ein Projekt abbrechen oder Kapital nachschießen.']);
   // Projekte und Bewertung
   const vq = Math.min(120, C.valueOf(pf, s) / E);
   const ev = R.projectEV(R.kindOf(pf.sector), { size: 'mittel', mood, vq });

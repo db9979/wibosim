@@ -301,7 +301,7 @@ ohne Rückblick und Ligawertung für die abgebrochene Saison. Kurse, Unternehmen
 Wirtschaft, Regierung, Gesetze, Indizes, Bilanz- und Ratinghistorie kommen aus der Simulation; Charts (1M bis Max)
 haben damit ein Jahr echten Verlauf.
 
-Läuft der Server im Turbo-Modus, wird das Vorjahr trotzdem auf dem echten Kalender (wie Echtzeit-Hybrid) gerechnet.
+Läuft der Server mit der internen schnellen Uhr (nur Entwicklung), wird das Vorjahr trotzdem auf dem Echtzeit-Kalender gerechnet.
 
 Ein alter Spielstand aus Phase 1/2 (`state.json`) wird beim ersten Start automatisch übernommen
 (Spieler, Depots, Erfolge, Anmeldungen; Kurse starten neu).
@@ -330,24 +330,28 @@ ist. **`TRUST_PROXY=true` hebelt alle Grenzen je Adresse aus**, sobald der Port 
 `/metrics` und `/api/players/online` antworten nur aus dem Container selbst oder mit `OPS_TOKEN`
 (Kopfzeile `x-ops-token` oder `Authorization: Bearer …`).
 
-## Zeitmodi
+## Zeit
 
-| Modus | Handelszeit | Wirtschaft | Für |
-|---|---|---|---|
-| **Echtzeit-Hybrid** (Standard) | echte Börsenzeiten Mo–Fr | verdichtet: Quartal = 21 Handelstage, Zentralbank alle 10, Konjunkturdaten alle 5 Tage, Saison 4 Wochen | ruhiges Spielen nebenbei |
-| **Echtzeit pur** | echte Börsenzeiten | echtes Tempo: Quartal = 63 Handelstage, Saison 3 Monate | Langzeitrunden |
-| **Turbo** | Handelstag = 15 Min., ohne Nacht | stark verdichtet | Tests, LAN-Abende |
+Gespielt wird seit 0.88 nur noch in **Echtzeit**: echte Börsenzeiten Mo–Fr 9:00–17:35, echtes Tempo der Wirtschaft –
+Spieljahr 252 Handelstage, Quartal 63, Zentralbank alle 30 Tage, Saison drei Monate (91 Tage). Einen Zeitmodus zum
+Umschalten gibt es nicht mehr; das Admin-Menü zeigt den Spielkalender nur zur Information.
 
-Umschalten im Admin-Menü (die passenden Voreinstellungen werden übernommen) oder per `TIME_MODE` in der `.env`.
+Eine Welt aus dem früheren Hybrid- oder Turbo-Betrieb wird beim ersten Start **einmalig** umgestellt
+(`server/src/game/timemigrate.js`): Termine, die in Quartalen oder Spieljahren vereinbart sind (nächste
+Quartalszahlen, Absicherungen, Anleihen), werden im Verhältnis der Quartalslängen gestreckt, laufende Projektstufen
+behalten ihren angekündigten Termin. Das Saisonende bleibt, erst die nächste Saison dauert 91 Tage. Die Umstellung
+steht im Server-Log und im Admin-Protokoll.
 
-Nach Börsenschluss handelt ein Market Maker bis 22 Uhr (Abendhandel) und am Wochenende von 10 bis 18 Uhr. Im Turbo-Modus
-ist das letzte Stück jedes Handelstags Abendhandel (`TURBO_EVENING`, Standard 0,15). `EVENING=off` schaltet Abend- und
+Für Tests und Messläufe gibt es intern eine schnelle Uhr (`TIME_MODE=turbo|hybrid`, `DAY_MS`). Sie gilt nur mit
+`NODE_ENV=test` oder `WIBO_DEV_CLOCK=1`; im Betrieb wird `TIME_MODE` ignoriert (mit Hinweis im Log).
+
+Nach Börsenschluss handelt ein Market Maker bis 22 Uhr (Abendhandel) und am Wochenende von 10 bis 18 Uhr. `EVENING=off` schaltet Abend- und
 Wochenendhandel ab; Zeiten, Spread und Ordergröße stehen im Admin-Menü in der Gruppe „Abend & Wochenende“.
 
 ## Lokale Entwicklung (ohne Docker)
 
 ```bash
-cd server && npm install && TIME_MODE=turbo npm run dev
+cd server && npm install && WIBO_DEV_CLOCK=1 TIME_MODE=turbo npm run dev   # schnelle Uhr nur zum Entwickeln
 ```
 
 Tests (Orderbuch, Auktionen, Kalender, Margin, Orders, Dividenden, Neustart, Battles, Aufsicht, Parlament, Saison, Gateway, Clans & Fonds, Turniere):
@@ -356,7 +360,7 @@ Tests (Orderbuch, Auktionen, Kalender, Margin, Orders, Dividenden, Neustart, Bat
 cd server && npm test
 ```
 
-Balancing-Simulation (40 Turbo-Handelstage im Zeitraffer, ohne Netzwerk):
+Balancing-Simulation (40 Handelstage mit der schnellen Test-Uhr, ohne Netzwerk):
 
 ```bash
 cd server && npm run sim -- 40
@@ -490,7 +494,7 @@ http-Adresse im Heimnetz öffnen oder einen anderen Browser nutzen. Tests der Br
 ## Konfiguration
 
 Alle Werte lassen sich per `.env` (siehe [.env.example](.env.example)) **oder zur Laufzeit im Admin-Menü** ändern
-(gruppiert, mit Einheiten und Grenzen; jede Änderung landet im Audit-Log): Zeitmodus und Handelszeiten, Markt
+(gruppiert, mit Einheiten und Grenzen; jede Änderung landet im Audit-Log): Handelszeiten, Markt
 (Korridore, Nachrichtenwirkung, Fehlbewertung), Gebühren und Order-Limits, Leerverkauf/Margin/Leihe, Börsenaufsicht,
 Politik (Quorum, Spielergewicht, verdeckte Phase), Saison/Ligen/Battles, Clans & Fonds, Turniere, Rivalen, Börsengänge, Nachrichtenquellen und SMTP.
 

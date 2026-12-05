@@ -154,8 +154,20 @@ export function panic(g, s) {
   const day = s.last / s.prevClose - 1;
   const sent = g.macro.sentiment + (g.macro.sectorMood[s.sector] ?? 0);
   const p = 0.5 * tickScale(g);
-  if (day < -0.03 && sent < -0.25 && Math.random() < p) g.ex.botOrder(s, 'panic', 'sell', lot(s.last, rnd(40, 200)));
-  if (day > 0.03 && sent > 0.25 && Math.random() < p) g.ex.botOrder(s, 'panic', 'buy', lot(s.last, rnd(40, 200)));
+  const side = day < -0.03 && sent < -0.25 ? 'sell' : day > 0.03 && sent > 0.25 ? 'buy' : null;
+  if (!side || Math.random() >= p) return;
+  // Tagesbudget je Wert (Vielfaches der Markttiefe): Im echten 2-s-Takt (rund 15.000 Takte je Handelstag) handelte die
+  // Panik sonst ab 3 % Tagesbewegung in jedem Takt und hielt den Kurs bis zum Impulsdeckel (±15 %) – die Ist-Volatilität
+  // aller Aktien lag beim Doppelten des Ziels. Mit Budget wirkt sie wie im Zeitraffer: ein begrenzter Schub je Tag.
+  const cap = g.cfg.panicDayDepth ?? 0;
+  const qty = lot(s.last, rnd(40, 200));
+  if (cap > 0) {
+    const key = g.day;
+    if (s.panicDay?.day !== key) s.panicDay = { day: key, used: 0 };
+    if (s.panicDay.used >= cap * depthNotional(s)) return;
+    s.panicDay.used += qty * s.last;
+  }
+  g.ex.botOrder(s, 'panic', side, qty);
 }
 
 /** Institutionelle: großer Elternauftrag, unregelmäßig in Scheiben ausgeführt (nicht vorhersagbar) */

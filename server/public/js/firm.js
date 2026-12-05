@@ -93,7 +93,7 @@ function foundHtml(v) {
   const step = (k, title, body) => `<fieldset class="firm-step" data-step="${k}"${fstep === k ? '' : ' hidden'}><legend class="firm-step-h"><span class="firm-step-n">${k}</span> ${title}</legend>${body}</fieldset>`;
   const nav = `<ol class="firm-steps" aria-label="Schritte der Gründung">${['Steckbrief', 'Sitz und Strategie', 'Einlage'].map((t, i) => `<li class="${fstep === i + 1 ? 'now' : fstep > i + 1 ? 'done' : ''}"${fstep === i + 1 ? ' aria-current="step"' : ''}><button type="button" class="linkish" data-act="firmStep" data-step="${i + 1}">${i + 1}. ${t}</button></li>`).join('')}</ol>`;
   return `<section class="card firm-found" id="firmFoundCard"><h2 class="card-h">${art('rocket', { cls: 'firm-found-art', label: '' })} Firma gründen</h2><div class="body">
-    <p>Gründe deine eigene Aktiengesellschaft in Wiborien und führe sie Quartal für Quartal – nach ${int(r.ipoMinQuarters)} Quartalen mit Zahlen kann sie an die Börse.</p>
+    <p>Gründe deine eigene Aktiengesellschaft in Wiborien und führe sie Quartal für Quartal – nach ${r.ipoMinQuarters === 1 ? 'einem Quartal' : `${int(r.ipoMinQuarters)} Quartalen`} mit Zahlen kann sie an die Börse.</p>
     ${help(`Deine Einlage zählt im Verhältnis 1 : ${int(r.scale)}: Aus 25.000 Depot-€ werden ${mio(25_000 * r.scale)} Firmenkapital (ergänzt durch Förderkredite und stille Beteiligungen der Wiborischen Gründerbank). Alle Firmenbeträge stehen in diesem Maßstab; dein Beteiligungswert folgt der Firma zurück in Depot-€. ${v.early ? 'Von der Spielleitung vorzeitig freigegeben.' : `Gründen ab Stufe ${int(r.minLevel)} (du: Stufe ${int(v.level)}).`} Eine Firma je Spieler; diese Saison ${int(r.seasonUsed)} von ${int(r.maxPerSeason)} Gründungen, ${int(r.active)} von ${int(r.maxActive)} Firmen aktiv. Nach dem Börsengang gilt eine Haltefrist von ${int(r.lockDays)} Handelstagen, danach Eigengeschäfte nur im Handelsfenster nach den Quartalszahlen.`, 'Wie funktioniert das?')}
     ${why.length ? `<div class="note warn" role="status"><b>Noch nicht möglich:</b> ${why.map(esc).join(' · ')}</div>` : ''}
     ${nav}
@@ -213,12 +213,12 @@ function ipoSteps(f, v) {
   const r = v.rules, q = f.quarters ?? [], last = q.at(-1);
   const why = f.ipoCheck ?? [];
   const steps = [
-    [`${int(r.ipoMinQuarters)} Quartale mit Zahlen`, f.reports >= r.ipoMinQuarters, `bisher ${int(f.reports)}`],
+    [`${r.ipoMinQuarters === 1 ? 'Ein Quartal' : `${int(r.ipoMinQuarters)} Quartale`} mit Zahlen`, f.reports >= r.ipoMinQuarters, `bisher ${int(f.reports)}`],
     [`Mindestens ${num(r.ipoMinRevenue, 0)} Mio. € Umsatz im letzten Quartal`, (last?.revenue ?? 0) >= r.ipoMinRevenue, last ? `zuletzt ${num(last.revenue ?? 0, 0)} Mio. €` : 'noch keine Zahlen'],
     ['Gewinn im letzten Quartal', (last?.eps ?? 0) > 0, last ? `zuletzt ${mio(last.profit)}` : 'noch keine Zahlen'],
     ['Bonität besser als CCC', !why.some((w) => /Bonität/.test(w)), `Note ${f.rating ?? '–'}`],
   ];
-  const other = why.filter((w) => !/Quartale|Mindestumsatz|Gewinn|Bonität/.test(w));
+  const other = why.filter((w) => !/mit Zahlen|Mindestumsatz|Gewinn|Bonität/.test(w));
   return { steps, done: steps.filter((s) => s[1]).length, other };
 }
 function roadHtml(f, v) {

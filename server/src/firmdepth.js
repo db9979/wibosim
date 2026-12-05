@@ -202,10 +202,13 @@ function quarterShare(F, pf) {
 }
 
 // ====================================================================== 7. Schlüsselpersonen
-/** Bewerberliste des Quartals (je Rolle eine Person, Stärke 1–3; fest für das Quartal); F: Lebensläufe (KI-Texte) */
+/** Firmenmonat (firmrules.monthKey): Bewerberliste und Abwerben gelten je Monat, ohne Spiel je Quartal */
+const monthOf = (F, pf) => (F?.g ? R.monthKey(pf, F.g.day, F.cfg.quarterDays ?? 21) : String(pf.reports ?? 0));
+/** Bewerberliste des Firmenmonats (je Rolle eine Person, Stärke 1–3; fest für den Monat); F: Lebensläufe (KI-Texte) */
 function cands(pf, F = null) {
-  if (pf.cands?.r === pf.reports && Array.isArray(pf.cands.list)) { if (F) A.cvs(F, pf, pf.cands.list); return pf.cands.list; }
-  const rnd = seeded(`${pf.id}:${pf.reports}`);
+  const key = monthOf(F, pf);
+  if (pf.cands?.r === key && Array.isArray(pf.cands.list)) { if (F) A.cvs(F, pf, pf.cands.list); return pf.cands.list; }
+  const rnd = seeded(`${pf.id}:${key === `${pf.reports}.0` ? pf.reports : key}`);
   const roles = Object.keys(R.KEY_ROLES);
   const base = Math.floor(rnd() * roles.length);
   const list = [];
@@ -213,9 +216,9 @@ function cands(pf, F = null) {
     const u = rnd();
     const str = u < 0.45 ? 1 : u < 0.8 ? 2 : 3;
     const { name, past } = R.keyName(rnd);
-    list.push({ id: `${pf.reports}-${i}`, role: roles[(base + i) % roles.length], name, past, str });
+    list.push({ id: `${key}-${i}`, role: roles[(base + i) % roles.length], name, past, str });
   }
-  pf.cands = { r: pf.reports, list };
+  pf.cands = { r: key, list };
   // Werdegang in ein bis zwei Sätzen: Vorlage sofort, das Sprachmodell formuliert nach (gespeichert an der Person)
   if (F) A.cvs(F, pf, list);
   return list;
@@ -295,7 +298,7 @@ export function key(F, p, o = {}) {
     if (!k) throw new Error('Diese Stelle ist bei der anderen Firma nicht besetzt');
     if (R.keyOf(pf, role)) throw new Error(`Eure Stelle ${R.KEY_ROLES[role].title} ist schon besetzt`);
     if (pf.keys.length >= R.KEY_MAX) throw new Error(`Höchstens ${R.KEY_MAX} Schlüsselpersonen`);
-    if (pf.poachR === pf.reports) throw new Error('Höchstens ein Abwerbeversuch je Quartal');
+    if (pf.poachR === monthOf(F, pf)) throw new Error('Höchstens ein Abwerbeversuch je Firmenmonat (ein Drittel des Quartals)');
     if (k.poach) throw new Error('Um diese Person wirbt gerade schon jemand');
     const near = closeTo(F, pf, q);
     if (near.ip) {
@@ -306,7 +309,7 @@ export function key(F, p, o = {}) {
     const qs = F.stockOf(q);
     const abl = Math.round(Math.min(k.fee ?? 0, R.KEY_POACH.capE * k.str * Math.min(E, C.qE(qs))));
     k.poach = { from: pf.id, fromName: pf.name, abl, day: g.day, due: g.day + R.KEY_POACH.days };
-    pf.poachR = pf.reports;
+    pf.poachR = monthOf(F, pf);
     pf.poachOut = { to: q.id, toName: q.name, role, name: k.name, due: k.poach.due, abl };
     F.tell(q, `${pf.name} wirbt um ${k.name}`, `${k.name} (${R.KEY_ROLES[role].title}) hat ein Angebot von ${pf.name}. Ohne Gegenangebot bis Handelstag ${k.poach.due} geht die Person wahrscheinlich (Loyalität ${Math.round(k.loyal)}). Ablöse für eure Firma: ${mio(abl)}.`);
     decide(F, pf, `Abwerbeangebot an ${k.name} (${R.KEY_ROLES[role].title} der ${q.name}), Ablöse ${mio(abl)}`);
@@ -540,7 +543,7 @@ export function view(F, pf, p) {
     cands: keysOn(F) ? cands(pf, F).map((c) => ({ ...c, title: R.KEY_ROLES[c.role].title, fee: Math.round(R.keyFee(c.str) * E), salary: Math.round(R.keySalary(c.str) * E), effect: keyEffect(c.role, c.str), free: free(c.role), ...candMoney(c, E) })) : [],
     pay: payView(F, pf, s, E, keys),
     poachTargets: keysOn(F) && founderP ? F.active().filter((q) => q !== pf && q.owner !== pf.owner && q.status !== 'ipo' && (q.keys ?? []).length).map((q) => ({ symbol: q.symbol, name: q.name, keys: q.keys.map((k) => ({ role: k.role, title: R.KEY_ROLES[k.role]?.title, name: k.name, str: k.str, busy: !!k.poach, free: free(k.role) })) })) : [],
-    poachOut: pf.poachOut ?? null, poachUsed: pf.poachR === pf.reports, keyLog: pf.keyLog.slice(0, 6),
+    poachOut: pf.poachOut ?? null, poachUsed: pf.poachR === monthOf(F, pf), keyLog: pf.keyLog.slice(0, 6),
     miles: milesView(pf), milePts: R.milePoints(pf.miles),
   };
 }

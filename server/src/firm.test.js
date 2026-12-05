@@ -131,8 +131,14 @@ test('Startup-Takt, Vorstand, Börsengang, Lock-up, Eigengeschäfte, Neustart', 
   assert.ok(g.news.some((n) => /Directors' Dealings/.test(n.title)));
   assert.equal(pf.dd[0].name, 'Vorstand');
   // Vorstand entscheidet → Handelssperre bis zu den nächsten Zahlen
+  // Optimistische Prognose hebt den Konsens über die wahre Erwartung. Zufällige Ereignisse (Insiderinformation, Ad-hoc,
+  // Prognose-Anteil aus dem Börsengang) verschieben den Abstand vorher in beide Richtungen; der Test setzt ihn deshalb
+  // auf null und prüft genau den Anteil der Prognose (früher wackelte hier „gbias > 0“).
+  s.fund.gbias = 0; pf.guideB = 0; pf.trust = 1;
+  const cons0 = s.fund.consensus;
   g.firm.decide(p, { guidance: 'optimistisch', payout: 0.5 });
-  assert.ok((s.fund.gbias ?? 0) > 0);
+  assert.ok(Math.abs(s.fund.gbias - M.GUIDE.optimistisch.bias) < 1e-9, `Prognose-Abstand ${s.fund.gbias}`);
+  assert.ok(Math.abs(s.fund.consensus / cons0 - (1 + M.GUIDE.optimistisch.bias)) < 1e-9);
   assert.match(g.firm.windowWhy(pf), /Handelssperre/);
   assert.throws(() => g.firm.deal(p, { side: 'sell', qty: 10 }), /Handelssperre/);
   // öffentliche Angaben

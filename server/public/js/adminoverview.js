@@ -24,7 +24,8 @@ export async function loadOverview() {
   $('#aPhase').dataset.phase = ph.phase;
   $('#aPhaseLbl').textContent = PHASE[ph.phase] ?? ph.label;
   setDayDates(A.ov.dayDates);
-  $('#aPhaseSub').textContent = `${dayLbl(A.ov.day, { wd: true })} · ${{ turbo: 'Turbo', hybrid: 'Echtzeit-Hybrid', realtime: 'Echtzeit pur' }[ph.timeMode] ?? ph.timeMode}`;
+  // gespielt wird nur in Echtzeit; die interne schnelle Uhr (Tests, Messungen) wird eigens ausgewiesen
+  $('#aPhaseSub').textContent = `${dayLbl(A.ov.day, { wd: true })}${ph.timeMode && ph.timeMode !== 'realtime' ? ` · Entwickler-Uhr (${{ turbo: 'Turbo', hybrid: 'Hybrid' }[ph.timeMode] ?? ph.timeMode})` : ''}`;
   render();
 }
 

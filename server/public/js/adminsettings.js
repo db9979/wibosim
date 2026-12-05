@@ -54,7 +54,7 @@ function fieldHtml(section, key, meta, value) {
   } else {
     input = `<input id="${id}" type="${meta.secret ? 'password' : 'text'}" ${data} value="${esc(value ?? '')}" autocomplete="off">`;
   }
-  const extra = key === 'timeMode' && section === 'game' ? `<div class="presets" id="presetHint"></div>` : '';
+  const extra = '';
   // Textfelder und Auswahllisten bekommen die volle Breite (Beschriftung darüber), Zahlen, Uhrzeiten und Schalter stehen daneben
   const kind = meta.type === 'boolean' ? 'set-bool' : (meta.type === 'number' || meta.unit === 'Uhrzeit') && !meta.enum ? 'set-num' : 'set-stack';
   const after = key === 'llmModel' && section === 'news'
@@ -180,6 +180,7 @@ export async function upkeepRun() {
 }
 
 function groupExtraHtml(g) {
+  if (g === 'Zeit') return calendarHtml();
   if (g === 'Energiedaten') return energyStatusHtml();
   if (g === 'Datenpflege') return upkeepHtml();
   if (g === 'Sicherung außer Haus') return sysBackupHtml();
@@ -418,14 +419,14 @@ export function diffSettings() {
   return { patch, changed };
 }
 
-export function updatePresetHint() {
-  const el = $('#presetHint');
-  const sel = $('#s-game-timeMode');
-  if (!el || !sel) return;
-  const p = A.set.presets[sel.value];
-  if (!p || sel.value === A.set.values.game.timeMode) { el.textContent = 'Beim Wechsel des Zeitmodus werden dessen Voreinstellungen übernommen (sofern nicht gleichzeitig geändert).'; return; }
-  el.textContent = `Wechsel übernimmt: ${Object.entries(p).map(([k, v]) => `${A.set.schema.game[k]?.label ?? k} ${num(v, v % 1 ? 3 : 0)}${A.set.schema.game[k]?.unit ? ` ${A.set.schema.game[k].unit}` : ''}`).join(' · ')}`;
+/** Spielkalender: fest Echtzeit (kein Zeitmodus mehr zur Auswahl); nur zur Information */
+function calendarHtml() {
+  const c = A.set?.calendar;
+  if (!c) return '';
+  return `<div class="presets set-cal" id="presetHint"><b>Spielkalender: ${esc(c.mode === 'realtime' ? 'Echtzeit' : c.label ?? c.mode)}</b> – ${int(c.daysPerYear)} Handelstage je Spieljahr, Quartal ${int(c.quarterDays)} Handelstage, Saison ${int(c.seasonDays)} Tage. Fest eingestellt; einen Zeitmodus gibt es nicht mehr zur Auswahl.${c.dev ? ' <span class="gold-t">Entwickler-Uhr aktiv (Test- oder Messbetrieb).</span>' : ''}</div>`;
 }
+/** frühere Vorschau beim Wechsel des Zeitmodus – bleibt als leere Funktion für die Aufrufer */
+export function updatePresetHint() {}
 
 export async function saveSettings() {
   const { patch, changed } = diffSettings();
@@ -434,7 +435,6 @@ export async function saveSettings() {
   for (const el of $$('#sec-settings input[type=number]')) {
     if (!el.checkValidity()) { $('#setErr').textContent = `${A.set.schema[el.dataset.sec][el.dataset.key].label}: Wert außerhalb des erlaubten Bereichs.`; el.focus(); return; }
   }
-  if (patch.game?.timeMode && !(await ask({ title: 'Zeitmodus wechseln?', text: `Der Zeitmodus wird auf „${A.set.schema.game.timeMode.enum[patch.game.timeMode]}“ umgestellt. Zugehörige Voreinstellungen (Takt, Kalender, Saisonlänge …) werden übernommen.`, ok: 'Umstellen' }))) return;
   try {
     const r = await api('/api/admin/settings', { method: 'PUT', body: patch });
     A.set = r;

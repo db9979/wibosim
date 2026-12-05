@@ -3,7 +3,7 @@
 //
 // Ablauf
 //  – Startup: Angebot (Aufschlag auf den fairen Wert, wie beim Börsengang bewertet) → der Gründer nimmt an oder lehnt ab
-//    (Rivalen: ab 20 % Aufschlag) → Prüfung durch die Börsenaufsicht (Spielleitung kann stoppen) → Vollzug: die Inhaber
+//    (Rivalen: ab ihrem Mindestaufschlag, firmbot.askPremium) → Prüfung durch die Börsenaufsicht (Spielleitung kann stoppen) → Vollzug: die Inhaber
 //    erhalten Bargeld, das Startup endet als „übernommen“.
 //  – Computerfirma: Übernahmeangebot über corporate.js (o.firmBuy): Andienen wie bei jedem Angebot, Annahme durch die
 //    Aktionäre (Chance nach Aufschlag), danach nimmt die Börse die Aktie zum Angebotspreis vom Markt – alle Aktionäre

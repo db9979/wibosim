@@ -186,7 +186,7 @@ test('Schlüsselpersonen: einstellen, Wirkung, Abwerben mit gedeckelter Ablöse,
   const eqA = A.s.fund.bs.eq, eqB = B.s.fund.bs.eq;
   g.firm.keyPerson(B.p, { op: 'poach', to: A.pf.symbol, role: k.role });
   assert.ok(k.poach && k.poach.abl <= k.fee, 'Ablöse höchstens das gezahlte Antrittsgeld');
-  assert.throws(() => g.firm.keyPerson(B.p, { op: 'poach', to: A.pf.symbol, role: k.role }), /je Quartal|schon jemand/);
+  assert.throws(() => g.firm.keyPerson(B.p, { op: 'poach', to: A.pf.symbol, role: k.role }), /je Firmenmonat|je Quartal|schon jemand/);
   // A lässt ziehen: Person wechselt, Ablöse geht von Firma zu Firma (keine Zahlung an Spieler)
   const cashA = g.players.get(A.p.id).cash, cashB = g.players.get(B.p.id).cash;
   const abl = k.poach.abl;

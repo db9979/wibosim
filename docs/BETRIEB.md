@@ -437,6 +437,27 @@ Für eine aktuelle Kopie vorher im Admin-Menü der Live-Instanz **Protokoll → 
 Anmelden mit denselben Konten wie live (andere Adresse, daher neu anmelden). Was in der Test-Instanz passiert, wirkt
 nie auf das echte Spiel. Der automatische Update-Timer kümmert sich nur um die Live-Instanz.
 
+## Umstellung auf Echtzeit (0.88, einmalig)
+
+Seit 0.88 gibt es nur noch den Echtzeit-Kalender (Spieljahr 252 Handelstage, Quartal 63, Saison 91 Tage). Beim ersten
+Start der neuen Version passiert auf dem Pi (Live- wie Test-Instanz) automatisch:
+
+1. `settings.json` enthält noch `timeMode: "hybrid"` → die Echtzeit-Voreinstellungen werden übernommen und gespeichert
+   (Log: `[einstellungen] Zeitmodus „Hybrid (intern)“ auf Echtzeit umgestellt …`). Ein `TIME_MODE` in `.env` oder
+   `docker-compose.yml` wird ignoriert (Hinweis im Log).
+2. Beim Laden des Spielstands (`server/src/game/timemigrate.js`): nächste Quartalszahlen, Absicherungen, Firmen- und
+   Marktanleihen werden ×3 gestreckt (Restlaufzeit), laufende Projektstufen behalten ihren angekündigten Termin
+   (ebenfalls gestreckt), danach gelten eigene Laufzeiten je Stufe. Krisenfristen, Haltefristen, Handelsfenster,
+   Investorentag, Hebelprodukte, Battles, Turniere und Abstimmungen bleiben, ebenso das Ende der laufenden Saison.
+   Log und Admin-Protokoll: `Welt auf Echtzeit umgestellt (vorher hybrid) …`.
+3. Der Spielstand merkt sich danach `core.timeMode = "realtime"`; weitere Neustarts stellen nichts mehr um.
+
+Ein Spielstand ohne Vermerk und ohne gespeicherten Zeitmodus wird am Abstand der letzten Quartalsberichte erkannt.
+Probe vorher: Test-Instanz mit frischer Kopie starten und das Log ansehen.
+
+Die schnelle Uhr für Entwicklung und Messläufe (`TIME_MODE=turbo|hybrid`, `DAY_MS`) gilt nur mit `NODE_ENV=test` oder
+`WIBO_DEV_CLOCK=1`.
+
 ## Mehrfachkonten
 
 Unter **Bot-Erkennung & Agenten → Mehrfachkonten** stehen Kontenpaare, die auffällig zusammenhängen
@@ -464,7 +485,7 @@ Aufsicht & Sicherheit → Mehrfachkonten** (abschaltbar, auch mit `MULTI_DETECT=
 
 ## Browser-Smoketest
 
-`server/scripts/smoke.mjs` startet einen eigenen Server mit frischen Testdaten im Turbo-Modus (freier Port, temporärer
+`server/scripts/smoke.mjs` startet einen eigenen Server mit frischen Testdaten und der internen schnellen Uhr (`NODE_ENV=test`, freier Port, temporärer
 Datenordner), registriert einen Spieler, öffnet alle Hauptansichten auf Desktop (1440 px) und iPhone-Größe, gibt eine
 Order über das Orderticket auf und öffnet die Admin-Hauptseiten. Jeder Seitenfehler und jede Fehlermeldung in der
 Browser-Konsole lässt ihn scheitern.
@@ -495,7 +516,8 @@ node scripts/loadtest.mjs --players 50 --day-ms 60000            # kurze Handels
 node scripts/loadtest.mjs --url http://127.0.0.1:8086 --pid 1234 --data /data --players 10   # laufender Server
 ```
 
-Weitere Schalter: `--guests`, `--think` (ms), `--warmup`, `--mode turbo|hybrid`, `--port`, `--json datei`,
+Weitere Schalter: `--guests`, `--think` (ms), `--warmup`, `--mode turbo|hybrid` (interne schnelle Uhr, der Testserver
+läuft dafür mit `WIBO_DEV_CLOCK=1`), `--port`, `--json datei`,
 `--prof ordner` (CPU-Profil des Servers), `--pi-factor`, `--keep`, `--no-delta` (alter Client), `--hidden 0.3`
 (Anteil der Tabs im Hintergrund), `--no-deflate`, `--server-env NAME=wert,…` (Umgebung des Testservers).
 

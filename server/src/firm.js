@@ -343,7 +343,7 @@ export class Firms {
     // Firmengeschichte: Vorlage sofort, KI-Fassung im Hintergrund (story.js)
     try { g.story?.onFirm?.(pf); } catch (e) { console.warn('[firma]', e.message); }
     this.#decision(pf, { kind: 'found', text: `Gründung mit ${fmt(capital)} € Einlage: ${this.#leverText(levers)}` });
-    const txt = `Neugründung in ${hq}: ${p.name} gründet die ${name} (${SECTORS[sector].name}) – Börsengang frühestens nach ${cfg.firmIpoMinQuarters ?? 2} Quartalen`;
+    const txt = `Neugründung in ${hq}: ${p.name} gründet die ${name} (${SECTORS[sector].name}) – Börsengang frühestens nach ${(cfg.firmIpoMinQuarters ?? 2) === 1 ? 'einem Quartal' : `${cfg.firmIpoMinQuarters ?? 2} Quartalen`}`;
     g.addNews({ id: `firm-${id}`, title: txt, source: 'Handelsregister', real: false, sentiment: 0, sectors: [sector], ts: Date.now() }, false);
     g.log('player', txt);
     this.#note(`${p.name} gründet ${name} (${symbol}) mit ${fmt(capital)} €`, id);
@@ -813,7 +813,7 @@ export class Firms {
     const s = this.sh.get(pf.id);
     if (pf.status !== 'startup' || !s) return ['Nur ein Startup kann an die Börse gehen'];
     const minQ = cfg.firmIpoMinQuarters ?? 2;
-    if (pf.reports < minQ) why.push(`Mindestens ${minQ} Quartale mit Zahlen (bisher ${pf.reports})`);
+    if (pf.reports < minQ) why.push(`Mindestens ${minQ === 1 ? 'ein Quartal' : `${minQ} Quartale`} mit Zahlen (bisher ${pf.reports})`);
     const lastRev = s.fund.quarters.at(-1)?.revenue ?? 0;
     const minRev = cfg.firmIpoMinRevenue ?? 2;
     if (lastRev < minRev) why.push(`Mindestumsatz ${minRev} Mio. € im letzten Quartal (bisher ${lastRev} Mio. €)`);
@@ -1324,7 +1324,7 @@ export class Firms {
       dealMaxPct: cfg.firmDealMaxPct ?? 2, maxStakePct: cfg.firmMaxStakePct ?? 75, minJoin: cfg.firmMinJoin ?? 5000, quarterDays: cfg.quarterDays,
     };
     const out = {
-      day: g.day, enabled: this.on, rules, catalog: M.leverCatalog(), ctlCatalog: C.on(this) ? C.catalog() : null,
+      day: g.day, enabled: this.on, rules, catalog: M.leverCatalog(), ctlCatalog: C.on(this) ? { ...C.catalog(), qd: cfg.quarterDays } : null,
       canFound: p ? this.canFound(p) : ['Bitte anmelden'], early: !!p?.firmEarly, maxCapital: p ? Math.floor(this.#maxCapital(p)) : 0,
       level: p ? levelOfXp(p.xp ?? 0) : 1,
       sectors: Object.entries(SECTORS).filter(([k]) => PROFILE[k]).map(([k, v]) => ({ id: k, name: v.name, freeMarks: this.freeMarks(k), neighbors: M.neighbors(k) })),

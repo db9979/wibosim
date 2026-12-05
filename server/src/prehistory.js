@@ -69,10 +69,10 @@ export function planDays(now, tz, limit = null) {
   return limit ? out.slice(-limit) : out;
 }
 
-/** Einstellungen für die Simulation: wie der Live-Server, Turbo wird als Echtzeit-Hybrid gerechnet */
+/** Einstellungen für die Simulation: wie der Live-Server (Echtzeit); die interne Turbo-Uhr wird als Echtzeit gerechnet */
 export function simSettings(game = settings.game, news = settings.news) {
   const g = { ...game };
-  if (g.timeMode === 'turbo') Object.assign(g, { timeMode: 'hybrid', ...TIME_PRESETS.hybrid, tickClosedMs: 10_000 });
+  if (g.timeMode === 'turbo') Object.assign(g, { timeMode: 'realtime', ...TIME_PRESETS.realtime, tickClosedMs: 10_000 });
   return { game: g, news: { ...news } };
 }
 

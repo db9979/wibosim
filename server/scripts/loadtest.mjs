@@ -204,8 +204,9 @@ async function startServer({ data, port, mode, prof, dayMs, env = {} }) {
   args.push(path.join(SERVER_DIR, 'src', 'index.js'));
   const log = fs.openSync(path.join(dir, 'server.log'), 'a');
   const proc = spawn(process.execPath, args, {
+    // WIBO_DEV_CLOCK=1: schnelle Uhr trotz NODE_ENV=production (sonst gilt nur Echtzeit)
     // TRUST_PROXY=loopback: jeder simulierte Spieler bekommt per X-Forwarded-For eine eigene Adresse (Grenzen je Anschluss)
-    env: { ...process.env, PORT: String(port), DATA_DIR: dir, TIME_MODE: mode, TRUST_PROXY: 'loopback', NODE_ENV: 'production', ...(dayMs ? { DAY_MS: String(dayMs) } : {}), ...env },
+    env: { ...process.env, PORT: String(port), DATA_DIR: dir, TIME_MODE: mode, WIBO_DEV_CLOCK: '1', TRUST_PROXY: 'loopback', NODE_ENV: 'production', ...(dayMs ? { DAY_MS: String(dayMs) } : {}), ...env },
     stdio: ['ignore', log, log],
   });
   const base = `http://127.0.0.1:${port}`;
