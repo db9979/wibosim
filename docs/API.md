@@ -457,6 +457,9 @@ aus → `/mcp` antwortet 404), `mcpTrade` (`MCP_TRADE=off`; aus → Handelswerkz
   Ursachen „Konsumklima …“, „Streik: …“ in `company.causes`).
 - Einstellungen (Gruppe „Bevölkerung“): `popEnabled` (`POPULATION=off`), `popStrength`, `popProtests`, `popLlm`, `popLlmPerHour` (`POP_LLM_PER_HOUR`).
   Zustand `meta.pop`.
+- Ab 0.54: KI-Texte zur Bevölkerung (`popvoice.js`): Stimmungsbericht der Woche, Bürgerstimmen zu Konjunktur-Ereignissen, ausformulierte Proteste/Streiks, Umfrage-Kommentar vor Wahlen – nur Text, Zahlen bleiben regelbasiert.
+- Client → Server `popAsk {template, sector?}` („Frag das Volk“, nur Parteimitglieder, 1× je Handelstag, kostet `popAskCost`) → Ergebnis mit Wirkung je Gruppe, Bürgerstimmen und Text; `popAskLast` → `{popAsk}` (letztes eigenes Ergebnis). Der Modell-Hinweis wird als `popAsk`-Nachricht nachgereicht.
+- Einstellungen (Gruppe „KI-Funktionen“): `popWeekReport*`, `popVoicesEvents*`, `popProtestLlm*`, `popPollNotes*`, `popAskEnabled/Llm/PerHour/Cost`.
 
 ## Mein Tag
 

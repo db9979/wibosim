@@ -2,6 +2,14 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.54.0', date: '2026-12-05', title: 'Die Stimme des Volkes', items: [
+    { type: 'neu', text: 'Stimmungsbericht der Woche: In Politik → Bevölkerung steht einmal pro Woche ein kurzer Bericht, warum welche Gruppe zufrieden oder unzufrieden ist – mit den echten Zahlen. Am Berichtstag auch in der Zeitung.' },
+    { type: 'neu', text: 'Bürgerstimmen gibt es jetzt auch zu Inflationssprüngen, steigender Arbeitslosigkeit, Haushaltskrisen, Energiepreis-Schocks und dem Beginn von Protesten – selten, höchstens zwei am Tag.' },
+    { type: 'besser', text: 'Proteste und Streiks werden ausführlicher gemeldet: Ort, Verband, Sprecherin oder Sprecher, Forderungen und ein Zitat. Stärke und Kurswirkung sind unverändert.' },
+    { type: 'neu', text: 'Umfrage-Kommentar zu Beginn des Wahlkampfs und kurz vor der Wahl: Welche Bevölkerungsgruppe wandert zu welcher Partei?' },
+    { type: 'neu', text: '„Frag das Volk“: Mitglieder einer Partei können eine Gesetzesvorlage vor dem Einbringen testen – Einschätzung je Bevölkerungsgruppe und Bürgerstimmen. Einmal pro Handelstag, kostet 500 € Spielgeld. Das Ergebnis ist ein Hinweis; die echte Wirkung beim Beschluss bleibt wie bisher.' },
+    { type: 'besser', text: 'Alle neuen Texte können vom Sprachmodell formuliert werden (mit Zahlen- und Namensprüfung, Probelauf im KI-Leitstand); ohne Modell erscheint eine Vorlage.' },
+  ] },
   { version: '0.53.3', date: '2026-12-05', title: 'Klarere Tageszusammenfassung im Admin', items: [
     { type: 'besser', text: 'KI-Leitstand: Die Überschrift der Tageszusammenfassung nennt jetzt, welche Bereiche Aufmerksamkeit brauchen (z. B. „1 Punkt braucht Aufmerksamkeit: Markt“), und die betroffene Zeile sagt, warum (z. B. Leitindex um 3 % oder mehr bewegt).' },
     { type: 'fix', text: 'Der KI-Text der Tageszusammenfassung verwendet keine englischen Begriffe wie „GDP“ oder „Sentiment“ mehr und schlägt nicht mehr vor, die Stimmung der Spieler zu steuern.' },
