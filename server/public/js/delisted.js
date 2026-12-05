@@ -7,6 +7,7 @@ import { art } from './art.js';
 import { logo } from './logos.js';
 import { datedDays } from './days.js';
 import { chronicleHtml } from './chronicle.js';
+import { portraitBtn } from './portrait.js';
 
 const REASON_TEXT = {
   insolvency: 'Das Unternehmen war zahlungsunfähig und wurde nicht saniert, sondern abgewickelt. Bei einer Abwicklung werden zuerst die Gläubiger bedient – für die Aktionäre blieb nichts übrig.',
@@ -52,7 +53,7 @@ export async function showDelisted(sym, { quiet = false } = {}) {
     const r = await request('company', { symbol: sym });
     const c = r.company;
     if (!c?.delisted) { if (!quiet) toast(`${sym} ist derzeit nicht handelbar.`, 'info'); return; }
-    const m = openModal(`${delistedHtml(c)}<div class="btn-row"><button type="button" class="btn" data-dlok>Verstanden</button></div>`, { label: `${c.name}: von der Börse genommen`, cls: 'dl-modal' });
+    const m = openModal(`${delistedHtml(c)}<div class="btn-row">${c.kind === 'stock' ? portraitBtn(c.symbol, { cls: 'btn ghost' }) : ''}<button type="button" class="btn" data-dlok>Verstanden</button></div>`, { label: `${c.name}: von der Börse genommen`, cls: 'dl-modal' });
     m.el?.querySelector?.('[data-dlok]')?.addEventListener('click', () => m.close());
     return m;
   } catch (e) { if (!quiet) toast(e.message, 'err'); }

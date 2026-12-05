@@ -315,6 +315,11 @@ const GAME_SCHEMA = {
   netKeyEvery:        [num('NET_KEY_EVERY', 300), { group: 'Netz', label: 'Delta-Takt: zur Sicherheit volle Kursliste (Schlüsselbild) an alle alle … Takte (0 = nur bei Verbindung, Lücke oder Anforderung)', unit: 'Takte', min: 0, max: 100_000 }],
   netBgEvery:         [num('NET_BG_EVERY', 30), { group: 'Netz', label: 'Tab im Hintergrund: Marktdaten nur alle … Takte, ohne Orderbuch und Rangliste (0 = wie im Vordergrund)', unit: 'Takte', min: 0, max: 1000 }],
   netDeflate:         [num('NET_DEFLATE', 0), { group: 'Netz', label: 'WebSocket-Kompression (permessage-deflate) für Nachrichten ab … Bytes (0 = aus; kostet CPU, wirkt nach Neustart)', unit: 'Bytes', min: 0, max: 1_000_000 }],
+  // Team Porträt: Firmenporträt (portrait.js, Präfix prt…)
+  prtFazit:           [true, { group: 'KI-Funktionen', label: 'Firmenporträt: Analystenfazit zeigen (aus = Abschnitt entfällt)' }],
+  prtFazitLlm:        [true, { group: 'KI-Funktionen', label: 'Firmenporträt: Analystenfazit vom Sprachmodell formulieren lassen (sonst Vorlage aus den Zahlen)' }],
+  prtFazitPerHour:    [num('PRT_FAZIT_PER_HOUR', 20), { group: 'KI-Funktionen', label: 'Firmenporträt: höchstens so viele Fazit-Anfragen ans Sprachmodell', unit: 'je Std.', min: 0, max: 500 }],
+  prtCacheSec:        [300, { group: 'KI-Funktionen', label: 'Firmenporträt: Seite so lange zwischenspeichern (spart Rechenzeit)', unit: 's', min: 10, max: 3600 }],
 };
 
 const NEWS_SCHEMA = {

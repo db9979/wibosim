@@ -410,6 +410,7 @@ Methoden: `initialize`, `ping`, `tools/list`, `tools/call`; alles andere → `-3
 | `get_leaderboard` | read | Rangliste |
 | `get_calendar` | read | Termine (Zahlen, Hauptversammlungen, Zinsentscheide, Wahlen) |
 | `get_profile` | read | eigenes Profil, Liga, Saison |
+| `get_company_portrait` | read | Firmenporträt (auch nicht mehr notierte Firmen): Quartale, Kursvergleich, Aktionäre, Chronik, Wettbewerber, Fazit ohne Empfehlung |
 | `place_order` | trade | `{symbol, side: buy\|sell\|short\|cover, type, qty, limit?, trigger?, trail_pct?, tif?, expire_date?, account?, venue?, ack?, client_id?}` |
 | `cancel_order` | trade | `{order_id}` |
 
@@ -680,3 +681,27 @@ stammen aus dem Spiel. Alle Aktionen nur angemeldet, über WebSocket oder `POST 
   `dmAct {with, op: read|unread|star|unstar|archive|unarchive|delete}`, `dmBlock {with}`, `dmUnblock {with}`,
   `dmPolicy {policy: all|friends|none}` → `{dms}`; `dmReport {id, reason?}`.
 - Posteingang: `inboxAct {ids[], op: read|unread|star|unstar|archive|unarchive|delete}` → `{inbox {items, unread}, n}`.
+
+## Firmenporträt
+
+Eine ausführliche, druckbare Seite je Aktie (`src/portrait.js`, Client `public/js/portrait.js`). Nur lesen, auch ohne Anmeldung.
+
+- `portrait {symbol}` (nur lesend, WebSocket oder `POST /api/action/portrait`) → `{portrait}` mit
+  `symbol, day, generatedAt, dated, head {symbol, name, sector, sectorName, desc, founded, hq, employees, ipo {day, price}|null,
+  index, indexId, seg, indices[], last, prevClose, change, shares, mcap, rating, outlook, listed, delisted {day, ts, reason, reasonText,
+  price, byName, …}|null}`, `kpi {epsTTM, pe, sectorPe, revenueTTM (Mio. €), netIncomeTTM, margin, growth, payout, lastDividend,
+  divYield, netDebt, lev, icr, eqRatio, pb, roe, nextEarningsIn, …}`, `quarters[{label, day, revenue, netIncome, margin, eps, est,
+  surprise, pe, div (rechnerisch), debt, netDebt, lev, rating}]` (älteste zuerst, höchstens 12), `years[]` (je vier Quartale),
+  `price {series [[Tag, Schluss]], index [[Tag, Stand]], sector [[Tag, Start = 100]], year {high, low}, season {high, low}, vola,
+  volaNow, cmp[{key: m|q|s|y, label, days, stock, index, sector}] (Prozent), indexName, sectorCount}`, `owners {top[], major[],
+  freeFloat, playersPct, thresholds[], shortQty, shortPct, lending {pool, used, util, rate, hardToBorrow}}|null` (null, wenn nicht
+  mehr notiert), `chronicle {items, total}`, `agm[{endsAt, voters, results[{title, ok, share}]}]`, `agmOpen[]`, `bonds[{symbol,
+  name, coupon, last, yield, matDay, matIn, status, fixed}]`, `split`, `corporate {offer}`, `news[]` (wichtigste nach Stärke),
+  `sectorNews[]`, `analyses[]` (öffentliche Analysen der Spieler), `env {rate, inflation, gdp, sens {rate, gdp, oil, gas, fx},
+  policy[], outlook, energy, ministry}`, `peers[]` und `self` (Branchenvergleich), `fazit {text, by: ki|vorlage, pending}|null`.
+- Das Paket wird je Symbol, Handelstag und Zeitfenster (`prtCacheSec`) zwischengespeichert. Das Fazit kommt sofort als Vorlage;
+  ist ein Modell eingerichtet, steht `pending: true` und der Client fragt nach einigen Sekunden erneut. Modell-Fazits werden je
+  Firma und Handelstag gespeichert und streng geprüft: keine Kauf-/Verkaufsempfehlung, kein Kursziel, nur Zahlen aus den Daten.
+- Teilbare Adresse: `GET /firma/:symbol` leitet auf `/#firma/SYMBOL` um; der Client öffnet dort das Porträt.
+- Einstellungen (Gruppe „KI-Funktionen“): `prtFazit` (Fazit zeigen), `prtFazitLlm`, `prtFazitPerHour`, `prtCacheSec`. Zweck im
+  KI-Status: `prtFazit`. MCP: Werkzeug `get_company_portrait`.

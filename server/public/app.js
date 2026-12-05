@@ -43,6 +43,7 @@ import { initUserMenu, toggleUserMenu, closeUserMenu } from './js/usermenu.js';
 import { initTaby } from './js/taby.js';
 import { initUsage, mountPrivacyLink } from './js/privacy.js';
 import { initUnlocks } from './js/unlockui.js';
+import { initPortrait, portraitStart } from './js/portrait.js';
 
 const PHASE_SHORT = { closed: 'Börse geschlossen', preopen: 'Vorbörse', opening: 'Eröffnungsauktion', continuous: 'Fortlaufender Handel', closing: 'Schlussauktion' };
 const VIEWS = ['heute', 'markt', 'handeln', 'depot', 'termine', 'parlament', 'battles', 'clans', 'fortschritt', 'community', 'post', 'news', 'hilfe', 'mehr'];
@@ -530,6 +531,7 @@ async function main() {
   initInvite();
   initTaby();
   initUnlocks(go);   // Stufen: Funktionen schrittweise freischalten (unlockui.js)
+  initPortrait();    // Firmenporträt (portrait.js): Knöpfe data-prt, Adresse #firma/SYM
   sub('tutorial', () => runTour());
   sub('profile', () => { renderUser(); if (S.view === 'mehr') renderMore(); });
   sub('inbox dms', () => { if (S.view === 'mehr') renderMore(); });
@@ -553,6 +555,7 @@ async function main() {
   window.addEventListener('resize', measureTop, { passive: true });
   const startView = decodeURIComponent(location.hash.slice(1));
   go(VIEWS.includes(startView) ? startView : 'markt', { replace: true });
+  portraitStart(`#${startView}`);   // Adresse #firma/SYM öffnet das Firmenporträt (portrait.js)
   window.addEventListener('popstate', (e) => {
     const v = e.state?.view;
     if (!v || !VIEWS.includes(v)) return;

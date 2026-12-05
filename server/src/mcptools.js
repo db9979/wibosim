@@ -361,6 +361,25 @@ export const TOOLS = [
       return { text, data: { name: pr.name, level: pr.level, tier: pr.tier, elo: pr.elo, xp: pr.xp, achievements: pr.achievements.length, compliance: pr.compliance, key: { name: key.name, scope: key.scope, canTrade: trade }, limits: { callsPerMin: cfg.mcpRateLimit, ordersPerMin: cfg.mcpOrderLimit } } };
     },
   },
+  {
+    name: 'get_company_portrait', title: 'Firmenporträt',
+    description: 'Firmenporträt einer Aktie (auch nicht mehr notierter Firmen): Kopfdaten, Kennzahlen über die Quartale, Kursvergleich mit Index und Branche, Aktionäre und Leihe, Chronik, Anleihen, Wettbewerber und ein Analystenfazit ohne Empfehlung.',
+    inputSchema: obj({ symbol: S.symbol }, ['symbol']),
+    annotations: RO,
+    run({ game }, a) {
+      const s = stockOf(game, a.symbol);
+      const v = game.portrait.view(s.symbol);
+      const h = v.head, k = v.kpi ?? {}, cq = v.price.cmp.find((c) => c.key === 'q');
+      const text = [
+        `${h.name} (${h.symbol}) · ${h.sectorName}${h.listed ? ` · ${h.index}` : ' · nicht mehr notiert'} · Kurs ${eur(h.last)}${h.listed ? ` (${pct(h.change)})` : ''} · Börsenwert ${mio(h.mcap, 0)} · Bonität ${h.rating ?? '–'}`,
+        `KGV ${num(k.pe, 1)} (Branche ${num(k.sectorPe, 0)}) · Nettomarge ${num(Number.isFinite(k.margin) ? k.margin * 100 : NaN, 1)} % · Dividendenrendite ${num(Number.isFinite(k.divYield) ? k.divYield * 100 : NaN, 2)} %`,
+        cq ? `Quartal: Aktie ${pct(cq.stock, 1)} · ${v.price.indexName} ${pct(cq.index, 1)} · Branche ${pct(cq.sector, 1)}` : '',
+        v.peers.length ? `Wettbewerber: ${v.peers.slice(0, 5).map((x) => `${x.symbol} KGV ${num(x.pe, 1)}`).join(', ')}` : '',
+        v.fazit ? `Fazit (${v.fazit.by === 'ki' ? 'KI' : 'Vorlage'}): ${v.fazit.text}` : '',
+      ].filter(Boolean).join('\n');
+      return { text, data: v };
+    },
+  },
   // ---------------------------------------------------------------- Handeln
   {
     name: 'place_order', title: 'Order platzieren', trade: true,

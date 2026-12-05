@@ -21,6 +21,7 @@ import { dayLbl, dayAxis, dayHover } from './days.js';
 import { showDelisted } from './delisted.js';
 import { corpActionsHtml, corpActionBadge } from './corpactions.js';
 import { chronicleHtml } from './chronicle.js';
+import { portraitBtn } from './portrait.js';
 import { art } from './art.js';
 import { newsTextHtml } from './press.js';
 import { tradeMarks, orderLevels, levelsKey, overlayText } from './chartmarks.js';
@@ -479,6 +480,7 @@ function renderStock() {
       <div class="px-big"><span class="num">${num(t.last)} €</span> ${chg(t.change)}</div>
       <div class="badges">${statusBadges(t, { long: true })}</div>
       <button type="button" class="help-q" data-help="aktie" aria-label="Hilfe: Wertpapier-Seite" title="Hilfe: Wertpapier-Seite">?</button>
+      ${kind === 'stock' ? `<div class="sh-prt">${portraitBtn(t.symbol)}</div>` : ''}
       ${loggedIn() ? `<div class="sh-act"><button type="button" class="btn ghost small" data-act="watch" aria-pressed="${watching(t.symbol)}" title="${watching(t.symbol) ? 'Gemerkt' : 'Merken'}">${icon('star', { cls: `ico-star${watching(t.symbol) ? ' star-on' : ''}` })}<span class="sh-act-l">${watching(t.symbol) ? 'Gemerkt' : 'Merken'}</span></button>
         <button type="button" class="btn ghost small" data-act="alert" title="Kursalarm">${icon('bell', { cls: `ico-bell${alertsOf(t.symbol).length ? ' bell-on' : ''}` })}<span class="sh-act-l">Kursalarm</span>${alertsOf(t.symbol).length ? `<span class="sh-act-n">(${alertsOf(t.symbol).length})</span>` : ''}</button></div>` : ''}
     </div>
@@ -661,6 +663,7 @@ function companyHtml(c) {
   const policy = (c.policy ?? []).length
     ? `<h3 class="h4">Wirkung beschlossener Gesetze</h3><ul class="plain">${c.policy.map((p) => `<li>${esc(p.bill)}: <span class="${dirCls(p.pct)}">${pct(p.pct, 1)}</span> auf den Gewinn ab ${dayLbl(p.startDay)}</li>`).join('')}</ul>` : '';
   return `
+  <p class="prt-hint">${portraitBtn(c.symbol, { cls: 'btn ghost small', label: 'Firmenporträt öffnen' })} <span class="muted small">Alle Zahlen, Chronik und Wettbewerber auf einer Seite – zum Drucken oder als PDF.</span></p>
   ${corpHtml(c)}
   ${creditHtml(c)}
   <div class="grid3">

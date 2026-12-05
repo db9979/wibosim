@@ -347,6 +347,7 @@ for (const a of EXP_READ) READ_ONLY.add(a);   // Saisonziele, eigene Leserbriefe
 READ_ONLY.add('myTrades');       // eigene Trades im Kurschart (tradeoverlay.js)
 READ_ONLY.add('unlView');        // Freischaltungen (unlocks.js)
 READ_ONLY.add('net');            // Delta-Takt/Sichtbarkeit (Team Netz)
+READ_ONLY.add('portrait');       // Firmenporträt (portrait.js)
 /** Während der Wartung (Neuaufsetzen der Börse) erlaubt: nur lesen, dazu An-/Abmelden und Prüfungen der Bot-Erkennung */
 const MAINT_OK = new Set(['clientEnv', 'humanCheck', 'read', 'todoHide', 'todoUnhide']);
 const maintBlocked = (name) => !!game.maintenance && !READ_ONLY.has(name) && !MAINT_OK.has(name);
@@ -418,6 +419,7 @@ const ACTIONS = {
   alertDel: (p, m) => game.after.delAlert(need(p), m.id),
   population: () => ({ population: game.pop.view() }),
   analyses: (p, m) => ({ analyses: game.analyses.view(m.symbol ? String(m.symbol) : null, p) }),
+  portrait: (p, m) => ({ portrait: game.portrait.view(String(m.symbol ?? '')) }),   // Firmenporträt (portrait.js), nur lesen
   analysisPost: (p, m) => ({ analysis: game.analyses.post(need(p), { symbol: String(m.symbol ?? ''), dir: m.dir, target: m.target, text: m.text }) }),
   analysisLike: (p, m) => ({ analysis: game.analyses.like(need(p), m.id) }),
   predictTip: (p, m) => ({ question: game.predict.tip(need(p), m.id, String(m.choice ?? '')) }),
@@ -689,6 +691,8 @@ const originOf = (req) => {
 };
 const inviteCheckLimit = rateLimit(30, 60_000, 'Zu viele Prüfungen – bitte kurz warten');
 const inviteMailLimit = rateLimit(20, 3_600_000, 'Zu viele Einladungen von diesem Anschluss – bitte später erneut versuchen');
+// Teilbare Adresse eines Firmenporträts: /firma/NVLT → /#firma/NVLT (portrait.js im Client)
+app.get('/firma/:sym', (req, res) => res.redirect(302, `/#firma/${encodeURIComponent(String(req.params.sym).toUpperCase().replace(/[^A-Z0-9.-]/g, '').slice(0, 16))}`));
 app.get('/e/:code', (req, res) => res.redirect(302, `/?einladung=${encodeURIComponent(String(req.params.code).slice(0, 40))}`));
 app.get('/api/invite/:code', inviteCheckLimit, wrap((req) => game.invites.publicCheck(req.params.code)));
 app.get('/api/invites', apiLimit, auth, wrap((req) => game.invites.mine(req.player, originOf(req))));

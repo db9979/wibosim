@@ -26,6 +26,7 @@ import { Coach } from './coach.js';
 import { Onboarding } from './onboarding.js';
 import { Unlocks } from './unlocks.js';
 import { TradeJournal } from './tradejournal.js';
+import { Portrait } from './portrait.js';
 import { styleFor } from './kistyle.js';
 import { Predict } from './predict.js';
 import { AfterHours } from './afterhours.js';
@@ -245,6 +246,7 @@ export class Game {
     try { this.mktBonds.init(); } catch (e) { console.warn('[anleihen]', e.message); }
     this.tax = new Tax(this);
     this.holdings = new Holdings(this);
+    this.portrait = new Portrait(this);   // Firmenporträt (portrait.js)
     // alte Spielstände: Firmenchronik einmalig aus vorhandenen Daten zurückfüllen
     try { this.chronicle.backfill(); } catch (e) { console.warn('[chronik]', e.message); }
 
