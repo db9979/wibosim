@@ -9,6 +9,7 @@ import { tournamentActions } from '../tournaments.js';
 import { evtActions } from '../specialevents.js';
 import { expActions, EXP_READ } from '../experience.js';
 import { unlActions } from '../unlocks.js';
+import { firmActions, FIRM_READ } from '../firm.js';
 import { myTrades } from '../tradeoverlay.js';
 import { portfolioMsg } from './tick.js';
 
@@ -30,6 +31,7 @@ export function createActions({ game, guard }) {
   READ_ONLY.add('unlView');        // Freischaltungen (unlocks.js)
   READ_ONLY.add('net');            // Delta-Takt/Sichtbarkeit (Team Netz)
   READ_ONLY.add('portrait');       // Firmenporträt (portrait.js)
+  for (const a of FIRM_READ) READ_ONLY.add(a);   // Spielerfirmen: Ansicht, öffentliche Angaben (firm.js)
   /** Während der Wartung (Neuaufsetzen der Börse) erlaubt: nur lesen, dazu An-/Abmelden und Prüfungen der Bot-Erkennung */
   const MAINT_OK = new Set(['clientEnv', 'humanCheck', 'read', 'todoHide', 'todoUnhide']);
   const maintBlocked = (name) => !!game.maintenance && !READ_ONLY.has(name) && !MAINT_OK.has(name);
@@ -164,6 +166,7 @@ export function createActions({ game, guard }) {
     ...evtActions(game),   // Sonderereignisse (specialevents.js)
     ...expActions(game, need),   // Rückkehr-Zusammenfassung, Leserbriefe, Saisonziele (experience.js)
     ...unlActions(game, need),   // Freischaltungen (unlocks.js)
+    ...firmActions(game, need),  // Spielerfirmen: Gründung, Vorstand, Börsengang, Eigengeschäfte (firm.js)
   };
   return { ACTIONS, READ_ONLY, MAINT_OK, maintBlocked, runAction };
 }

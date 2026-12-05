@@ -19,8 +19,8 @@ const CH_KEYS = NOTIF_CHANNELS.map((c) => c.k);
 export const NOTIF_CATS = [
   { k: 'alert', label: 'Kursalarme', desc: 'Deine Kursalarme lösen aus oder werden angepasst.', ic: 'bell', art: 'bell',
     kinds: ['alert'], ch: ['toast', 'inbox', 'push', 'taby'], def: { toast: true, inbox: true, push: true, taby: true } },
-  { k: 'corporate', label: 'Firmenmeldungen zu deinem Depot', desc: 'Splits, Übernahmen, Hauptversammlungen, Ratings, Abspaltungen und Börsengänge deiner Werte.', ic: 'handshake', art: 'briefcase',
-    kinds: ['corporate', 'agm', 'ipo'], ch: ['toast', 'inbox', 'push'], def: { toast: true, inbox: true, push: true } },
+  { k: 'corporate', label: 'Firmenmeldungen zu deinem Depot', desc: 'Splits, Übernahmen, Hauptversammlungen, Ratings, Abspaltungen und Börsengänge deiner Werte, dazu deine eigene Firma.', ic: 'handshake', art: 'briefcase',
+    kinds: ['corporate', 'agm', 'ipo', 'firm'], ch: ['toast', 'inbox', 'push'], def: { toast: true, inbox: true, push: true } },
   { k: 'interview', label: 'Interviews', desc: 'Ein Rivale gibt einem Wirtschaftsmedium ein Interview.', ic: 'chat', art: 'chat',
     kinds: ['interview'], ch: ['toast', 'inbox', 'push'], def: { toast: true, inbox: false, push: false }, scope: true },
   { k: 'paper', label: 'Zeitung', desc: 'Eine neue Ausgabe der „Schlussglocke“ ist erschienen.', ic: 'news', art: 'news',

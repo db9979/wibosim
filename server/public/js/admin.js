@@ -18,7 +18,7 @@ import { A, action, render, setRender } from './adminbase.js';
 import { loadOverview, overviewHtml } from './adminoverview.js';
 import { MAIL_PRESETS, applySetView, diffSettings, energyFetch, feedAdd, feedCheck, feedRecommended, feedRemove, loadEnergyStatus, loadLlmModels, loadSettings, loadUpkeep, saveSettings, settingsHtml, updateCatCounts, updatePresetHint, upkeepRun } from './adminsettings.js';
 import { botAction, botsHtml, invitesAdminHtml, keyRevoke, loadBots, loadInvites, playerAction, playersHtml } from './adminplayers.js';
-import { controlAction, controlHtml, loadMarks, loadPrehistory, loadTours, markPick, phAction, setMarkFilter, setSubtab, tourAction } from './admincontrol.js';
+import { controlAction, controlHtml, firmClose, loadFirmsAdmin, loadMarks, loadPrehistory, loadTours, markPick, phAction, setMarkFilter, setSubtab, tourAction } from './admincontrol.js';
 import { bugsHtml, downloadBackup, loadBugs, loadDmReports, logHtml, moderationHtml, restoreBackup, sendTestMail, showBug } from './adminmod.js';
 
 async function renderSection() {
@@ -30,7 +30,7 @@ async function renderSection() {
   if (A.sec === 'overview') el.innerHTML = overviewHtml();
   else if (A.sec === 'settings') { if (!A.set) { el.innerHTML = '<p class="muted">Lade …</p>'; loadSettings(); return; } el.innerHTML = settingsHtml(); applySetView(); updateCatCounts(); updatePresetHint(); loadEnergyStatus(); loadUpkeep(); loadSysBackup(); loadSysAlerts(); loadUpd(); if (A.set.values.news?.llmUrl) loadLlmModels(true); }
   else if (A.sec === 'players') { const had = document.activeElement?.id === 'pFilter'; el.innerHTML = invitesAdminHtml() + playersHtml(); if (had) { const i = $('#pFilter'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); } if (!A.inv) loadInvites(); }
-  else if (A.sec === 'control') { el.innerHTML = controlHtml(); loadTours(); loadEvtAdmin(); loadPrehistory(); loadMarks(); }
+  else if (A.sec === 'control') { el.innerHTML = controlHtml(); loadTours(); loadEvtAdmin(); loadPrehistory(); loadMarks(); loadFirmsAdmin(); }
   else if (A.sec === 'moderation') el.innerHTML = moderationHtml();
   else if (A.sec === 'log') { el.innerHTML = await logHtml(); loadUpkeep(); loadSysBackup(); loadSysAlerts(); loadUpd(); }
   else if (A.sec === 'bugs') { el.innerHTML = bugsHtml(); loadBugs(); }
@@ -95,6 +95,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'tourStart' || act === 'tourCancel') tourAction(act, a);
   else if (act === 'markPick') markPick(a.dataset.sym);
   else if (act === 'mkFilter') setMarkFilter(a.dataset.f);
+  else if (act === 'firmClose') firmClose(a);
   else if (['phStart', 'phReroll', 'phApply', 'phDiscard'].includes(act)) phAction(act);
   else if (act === 'bkDownload') downloadBackup(a.dataset.name);
   else if (act === 'bkRestore') restoreBackup(a.dataset.name);

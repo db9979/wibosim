@@ -146,6 +146,21 @@ export function prospectus(ipo) {
   return { volLo: Math.round(volLo), volHi: Math.round(volHi), offered: ipo.offered, lo: ipo.lo, hi: ipo.hi, uses: items, text };
 }
 
+/**
+ * Prospekt einer Spielerfirma: Emission wie bei jedem Börsengang, dazu die Kennzahlen aus dem Spiel (firm.prospectusFacts).
+ * Alle Zahlen stammen aus dem Spielstand; das Modell schreibt nur die Firmengeschichte, nie diese Zahlen.
+ */
+export function firmProspectus(ipo, facts) {
+  const base = prospectus(ipo);
+  if (!facts) return base;
+  const qs = (facts.quarters ?? []).filter((q) => q.revenue != null);
+  const qTxt = qs.length ? `Umsatz der letzten Quartale: ${qs.map((q) => `${q.label} ${nf(q.revenue, 1)} Mio. € (Ergebnis ${nf(q.profit, 1)} Mio. €)`).join('; ')}. ` : '';
+  const people = `Gegründet von ${facts.founder}${facts.cofounders?.length ? ` mit ${facts.cofounders.join(', ')}` : ''}; die Gründer geben im Börsengang keine eigenen Aktien ab und halten danach ${nf((1 - (ipo.float ?? 0.25)) * 100, 0)} %.`;
+  const text = `${base.text} ${qTxt}Eigenkapital ${nf(facts.equity, 0)} Mio. €, Kasse ${nf(facts.cash, 0)} Mio. €, Schulden ${nf(facts.debt, 0)} Mio. €, Bonität ${facts.rating}. `
+    + `Strategie: ${facts.strategy}. ${people} Haltefrist der Gründer: eine Saison.`;
+  return { ...base, text, facts };
+}
+
 /** Geschichte als Fließtext (Probelauf, Werkzeuge) */
 export function storyText(st) {
   if (!st) return '';
@@ -255,11 +270,14 @@ export class Story {
       const cur = this.by[s.symbol];
       if (cur && cur.name === s.name) continue;
       // nachträglich angelegt (alter Spielstand, neue Welt): darf im Hintergrund die KI-Fassung bekommen
-      this.by[s.symbol] = { ...templateStory(this.#infoOfStock(s)), bg: true };
+      const pf = s.firm ? g.firm?.get?.(s.firm) : null;
+      if (pf) this.#putFirm(pf);   // Spielerfirma: Kurzbeschreibung des Gründers behalten
+      else this.by[s.symbol] = { ...templateStory(this.#infoOfStock(s)), bg: true };
       n++;
     }
     for (const x of g.ipo?.pending ?? []) if (x.status === 'signup' && this.by[x.symbol]?.name !== x.name) { const st = this.#putIpo(x); x.desc = st.short; x.prospectus ??= st.prospectus; n++; }
     for (const x of g.spinoff?.pending ?? []) if (this.by[x.symbol]?.name !== x.name) { this.#putSpin(x); n++; }
+    for (const pf of g.firm?.active?.() ?? []) if (pf.status !== 'listed' && this.by[pf.symbol]?.name !== pf.name) { this.#putFirm(pf); n++; }
     if (n) this.saver.mark();
     return n;
   }
@@ -291,7 +309,32 @@ export class Story {
     return st;
   }
 
+  /** Spielerfirma: Vorlage mit der Kurzbeschreibung des Gründers (bleibt auch in der KI-Fassung erhalten) */
+  #putFirm(pf, rev = 0) {
+    const sh = this.g.firm?.stockOf?.(pf);
+    const st = templateStory({ symbol: pf.symbol, name: pf.name, sector: pf.sector, hq: pf.hq, founded: pf.founded, employees: sh?.employees ?? 0, desc: pf.desc, kind: 'start', rev });
+    st.firm = pf.id;
+    this.by[pf.symbol] = st;
+    return st;
+  }
+
   // ---------------------------------------------------------------- Ereignisse
+  /** Spielerfirma gegründet: Vorlage sofort, KI-Fassung im Hintergrund */
+  onFirm(pf) {
+    const st = this.#putFirm(pf);
+    this.saver.mark();
+    this.#order(pf.symbol, { priority: 'normal' });
+    return st;
+  }
+  /** Börsengang einer Spielerfirma: Geschichte behalten, Prospekt mit den Zahlen aus dem Spiel dazu */
+  onFirmIpo(x) {
+    const pf = this.g.firm?.get?.(x.firm);
+    let st = this.by[x.symbol];
+    if (!st || st.name !== x.name) st = pf ? this.#putFirm(pf) : this.#putIpo(x);
+    st.prospectus = firmProspectus(x, x.facts);
+    this.saver.mark();
+    return st;
+  }
   /** Börsengang angekündigt: Vorlage und Kurzprospekt sofort, KI-Fassung im Hintergrund. Liefert die Geschichte. */
   onIpo(x) {
     const st = this.#putIpo(x);
@@ -393,10 +436,11 @@ export class Story {
         if (!val) { cur.failedAt = this.now(); this.saver.mark(); return; }
         if (!force && !this.#accepts(sym, cur)) return;
         const { failedAt, bg, ...keep } = cur;
-        this.by[sym] = { ...keep, ...val, by: 'ki', at: this.now(), v: STORY_VERSION };
+        // Spielerfirma: die Kurzbeschreibung des Gründers bleibt
+        this.by[sym] = { ...keep, ...val, ...(cur.firm ? { short: cur.short } : {}), by: 'ki', at: this.now(), v: STORY_VERSION };
         this.saver.mark();
         const ipo = this.g.ipo?.pending?.find((x) => x.symbol === sym && x.status === 'signup');
-        if (ipo) { ipo.desc = val.short; this.g.metaDirty = true; try { this.g.broadcast?.({ type: 'ipo', ipo: this.g.ipo.publicView(ipo) }); } catch { /* egal */ } }
+        if (ipo && !cur.firm) { ipo.desc = val.short; this.g.metaDirty = true; try { this.g.broadcast?.({ type: 'ipo', ipo: this.g.ipo.publicView(ipo) }); } catch { /* egal */ } }
         const s = this.g.stocks.get(sym);
         if (s && s.kind === 'stock' && cur.kind !== 'start') s.desc = val.short;
       })
@@ -409,6 +453,7 @@ export class Story {
   #accepts(sym, cur) {
     if (cur.by === 'ki') return false;
     if (cur.bg) return true;
+    if (cur.firm) return !!this.g.firm?.get?.(cur.firm) && this.g.firm.get(cur.firm).status !== 'closed';
     if (cur.kind === 'ipo') return !!this.g.ipo?.pending?.some((x) => x.symbol === sym && x.status === 'signup');
     if (cur.kind === 'spinoff') return !!this.g.spinoff?.pending?.some((x) => x.symbol === sym);
     return true;
@@ -422,7 +467,9 @@ export class Story {
     const ipo = g.ipo?.pending?.find((x) => x.symbol === sym && x.status === 'signup');
     const sp = g.spinoff?.pending?.find((x) => x.symbol === sym);
     const s = g.stocks.get(sym);
-    const src = ipo ?? sp ?? s;
+    const pf = st.firm ? g.firm?.get?.(st.firm) : null;
+    const fsh = pf && !s ? g.firm.stockOf(pf) : null;
+    const src = ipo ?? sp ?? s ?? (pf && fsh ? { name: pf.name, sector: pf.sector, hq: pf.hq, founded: pf.founded, employees: fsh.employees, desc: pf.desc } : null);
     if (!src) return null;
     const year = nowYear();
     const parentSym = sp?.parent ?? s?.ipo?.spinoff?.from ?? st.parent?.symbol ?? null;
@@ -436,6 +483,7 @@ export class Story {
       kurzbeschreibungBisher: st.kind === 'start' && s?.desc ? s.desc : st.short,
       jahreErlaubt: `${minYear} bis ${year}`,
     };
+    if (pf) Object.assign(facts, { art: `junge Gründerfirma eines Spielers (gegründet ${pf.founded})`, kurzbeschreibungBisher: pf.desc });
     if (st.kind === 'spinoff') Object.assign(facts, { mutter: st.parent?.name ?? parent?.name ?? parentSym, mutterGegruendet: parent?.founded ?? null, sparte: st.parent?.unit ?? sp?.unit ?? null, abspaltungsjahr: founded });
     const keep = new Set([sym, parentSym].filter(Boolean));
     const forbid = [];

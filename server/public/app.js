@@ -40,9 +40,10 @@ import { initUsage, mountPrivacyLink } from './js/privacy.js';
 import { initUnlocks } from './js/unlockui.js';
 import { initPortrait, portraitStart, afterPortrait } from './js/portrait.js';
 import { wireMessages } from './js/appmessages.js';
+import { initFirm, showFirm, firmLogoSource } from './js/firm.js';
 
 const PHASE_SHORT = { closed: 'Börse geschlossen', preopen: 'Vorbörse', opening: 'Eröffnungsauktion', continuous: 'Fortlaufender Handel', closing: 'Schlussauktion' };
-const VIEWS = ['heute', 'markt', 'handeln', 'depot', 'termine', 'parlament', 'battles', 'clans', 'fortschritt', 'community', 'post', 'news', 'hilfe', 'mehr'];
+const VIEWS = ['heute', 'markt', 'handeln', 'depot', 'termine', 'parlament', 'battles', 'clans', 'gruender', 'fortschritt', 'community', 'post', 'news', 'hilfe', 'mehr'];
 const isMobile = () => matchMedia('(max-width: 760px)').matches;
 let tourRunning = false;
 
@@ -77,6 +78,7 @@ function go(view, opt = {}) {
   else if (view === 'parlament') showParliament();
   else if (view === 'battles') showBattles(opt);
   else if (view === 'clans') showClans();
+  else if (view === 'gruender') showFirm();
   else if (view === 'fortschritt') showProgress(opt.tab);
   else if (view === 'community') showCommunity();
   else if (view === 'post') showInbox();
@@ -94,6 +96,7 @@ const VHEAD = {
   parlament: ['parliament', 'Politik & Parlament', 'Gesetze bewegen Kurse – stimme mit ab und bring Vorlagen ein'],
   battles: ['swords', 'Battles & Turniere', 'Miss dich im direkten Duell mit anderen Spielern'],
   clans: ['clan', 'Clans & Fonds', 'Gemeinsam anlegen: Clan gründen, Fonds verwalten'],
+  gruender: ['rocket', 'Meine Firma', 'Eigene Firma gründen, führen und an die Börse bringen'],
   fortschritt: ['trophy', 'Aufgaben, Ligen & Ranglisten', 'Sammle Erfahrung, steig in der Liga auf, hol dir Erfolge'],
   community: ['users', 'Freunde & Community', 'Folge Spielern, lade Freunde ein, schreib dich mit ihnen'],
   news: ['news', 'Nachrichten & Konjunktur', 'Meldungen, Ereignisse und die Wirtschaftslage in Wiborien'],
@@ -115,6 +118,7 @@ function renderMore() {
   const items = [
     ['termine', 'calendar', 'Termine & Morgenbriefing', 'Kalender, Briefing, Tippspiel'], ['parlament', 'parliament', 'Politik & Parlament', 'Gesetze, Wahlen, Stimmung'],
     ['battles', 'swords', 'Battles & Turniere', 'Duelle gegen Mitspieler'], ['clans', 'clan', 'Clans & Fonds', 'Gemeinsam anlegen'],
+    ['gruender', 'rocket', 'Meine Firma', 'Gründen, führen, Börsengang'],
     ['fortschritt', 'trophy', 'Aufgaben, Ligen & Ranglisten', 'XP, Ligen, Bestenlisten'], ['community', 'users', 'Freunde & Community', 'Folgen, Profile, Aktivität'],
     ['news', 'news', 'Nachrichten & Konjunktur', 'Meldungen und Wirtschaftslage'], ['hilfe', 'book', 'Handbuch & Begriffe', 'Alles verständlich erklärt'],
   ];
@@ -356,7 +360,7 @@ async function main() {
   // Börsenneulinge: Name (Monogramm), Branche und Pool-Marke aus Ticker bzw. laufendem Börsengang
   // Quelle für Logos von Börsenneulingen: Ticker, laufende Zeichnung oder angekündigte Abspaltung (Tochter noch nicht gelistet)
   const spinSrc = (sym) => { const x = S.company?.corporate?.spinoff; return x?.child === sym ? { name: x.childName, sector: x.sector, mark: x.mark } : null; };
-  setLogoSource((sym) => S.tickerMap.get(sym) ?? S.ipo?.pending?.find((x) => x.symbol === sym) ?? spinSrc(sym));
+  setLogoSource((sym) => S.tickerMap.get(sym) ?? S.ipo?.pending?.find((x) => x.symbol === sym) ?? spinSrc(sym) ?? firmLogoSource(sym));
   initVersion();
   mountVersion(document.getElementById('verNav'));
   mountPrivacyLink(document.getElementById('verNav')); initUsage();   // Datenschutz-Link, Nutzungsstatistik (privacy.js)
@@ -373,6 +377,7 @@ async function main() {
   initPolitics();
   initBattles(go);
   initClans(go);
+  initFirm();
   initProgress();
   initSeasonReview();
   initSocial(go);

@@ -42,6 +42,7 @@ export function adminAction(g, actor, action, { id, value } = {}) {
       g.ex.cancelAll(p.id); g.bat.cancelFor(p.id, 'Spieler gelöscht'); g.sessions.revokeAll(p.id);
       g.kick(p.id, 'Dein Konto wurde gelöscht.');
       g.clubs.dropPlayer(p.id);   // Fondsanteile zurücknehmen, solange das Konto noch existiert
+      g.firm?.dropPlayer(p.id);   // Spielerfirma: vor dem Börsengang auflösen, sonst Anteile in den Streubesitz
       g.gov.dropPlayer(p.id); g.pol.dropPlayer(p.id); g.corp.dropPlayer(p.id);
       g.players.delete(p.id); g.deletedPlayers.add(p.id); g.orderClientIds.delete(p.id);
       for (const q of g.players.values()) if (q.follows?.includes(p.id)) { q.follows = q.follows.filter((x) => x !== p.id); g.markDirty(q); }
@@ -163,6 +164,13 @@ export function adminAction(g, actor, action, { id, value } = {}) {
       const v = typeof value === 'object' && value ? value : {};
       const x = g.ipo.announce({ sector: v.sector, name: v.name, source: 'admin' });
       detail = { ipo: x.id, name: x.name, symbol: x.symbol }; break;
+    }
+    case 'firmClose': {
+      // Spielerfirma vor dem Börsengang beenden (Auszahlung zum Buchwert abzüglich Abwicklungskosten)
+      const v = typeof value === 'object' && value ? value : { id: value };
+      const pf = g.firm.get(v.id);
+      g.firm.adminClose(v.id);
+      detail = { firm: String(v.id), name: pf?.name ?? null }; break;
     }
     case 'story': {
       // Firmengeschichte neu schreiben (story.js): neue Vorlage sofort, KI-Fassung im Hintergrund

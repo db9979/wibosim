@@ -1236,3 +1236,46 @@ begrenzt: Inflation +0,5 × Abweichung (höchstens +0,3 Pp.), Landbevölkerung h
 
 **Krypto-Grenze** (`cryptocap.js`): höchstens 25 % des Depotwerts in Krypto (Einstellung `mktCryptoMaxPct`, 0 = aus),
 offene Kauforders zählen mit, Prüfung auch bei der Ausführung (2 % Toleranz), kein Zwangsverkauf.
+
+## 17. Spielerfirmen, Schritt A (2026-12-05, Basis 0.71.0)
+
+**Frage:** Kann ein Spieler mit seiner eigenen Firma sicher reich werden, ist die Pleite fast sicher, und lohnt es sich,
+die Prognose zu schönen und dann zu verkaufen?
+
+**Methode:** `node scripts/firmsim.mjs --years 2 --seeds 8 --per 4 --jobs 4`. Jeder Lauf ist ein eigener Prozess mit
+Zeitraffer wie in Abschnitt 14 (Turbo, 10.080 Takte = 2 Spieljahre) und 20 Gründerfirmen, 4 je Strategie, in
+zufälligen Branchen. Einlage 25.000 €, Maßstab 1 : 2.000, Haltefrist im Lauf 20 Handelstage, Rivalen aus. Rendite einer
+Firma = (Auszahlungen an den Gründer + Endwert der Beteiligung) ÷ Einlage − 1. Die Auszahlungen sind Dividenden (brutto)
+und Erlöse aus Eigengeschäften.
+
+| Strategie | Hebel | Ø | Median | P10 | P90 | Verlust | Pleite | > +100 % |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Vorsichtig | Premium, normal investieren, wenig Kredit, Dividende 50 %, vorsichtige Prognose | +11,3 % | +5,8 % | −17,4 % | +43,8 % | 44 % | 3 % | 0 % |
+| Gierig | Masse, offensiv, Wachstum, hoher Kredit, Expansion, keine Dividende | +25,5 % | +15,3 % | −22,6 % | +99,7 % | 44 % | 3 % | 9 % |
+| Rückkauf-Dauerfeuer | Rückkauf in jeder Sitzung, mittlerer Kredit | +16,2 % | +11,5 % | −29,5 % | +59,4 % | 41 % | 0 % | 3 % |
+| Pump | optimistische Prognose, in jedem Fenster das Höchstmaß verkaufen | −4,2 % | −12,2 % | −40,1 % | +35,1 % | 63 % | 6 % | 0 % |
+| Ehrlich verkaufen | wie Pump, aber realistische Prognose | +5,6 % | +7,4 % | −30,8 % | +41,4 % | 41 % | 6 % | 0 % |
+
+Der WIBO-10 lag im selben Zeitraum im Mittel bei +18,2 %. Alle 160 Firmen kamen an die Börse.
+
+**Ergebnisse:**
+
+- **Kein sicherer Reichtum.** Auch die beste Strategie (gierig) verliert in 44 % der Fälle Geld. Ihr Median von +15 %
+  liegt unter dem Index. Mehr als eine Verdopplung gab es nur bei 9 % der gierigen Firmen. Wer wächst und sich dafür
+  verschuldet, hat die breiteste Streuung.
+- **Pleiten sind selten.** Insolvenz oder Rückzug trafen 0–6 % der Firmen. Am häufigsten traf es die Strategien, die
+  viele Aktien in den Markt geben.
+- **Pump lohnt sich nicht.** Gegenüber „ehrlich verkaufen“ verliert Pump im Median 19,6 Prozentpunkte, im Mittel
+  9,8 Punkte. Eine Pump-Firma verfehlt im Schnitt 2,7 Prognosen, ihr Glaubwürdigkeitsabschlag liegt im Mittel bei rund
+  10 %. Die Gründe: Der Prognoseaufschlag verschiebt nur den Konsens, die Zahlen richten sich nach der Wahrheit. Jede
+  Verfehlung kostet Kurs und Vertrauen. Die Eigengeschäfte laufen erst am Tag nach den Zahlen, also nach der
+  Enttäuschung.
+- **Rückkauf-Dauerfeuer** ist solide, aber kein Hebel. Die 75-%-Grenze der Gründergruppe hat rund 1.400 Rückkäufe
+  abgelehnt, nachdem die Gruppe nahe an die Grenze gekommen war. Der Deckel von 3 % je Quartal greift zusätzlich.
+
+**Kalibrierung:** Nach dem Lauf waren keine Änderungen nötig. Vorher eingestellt: Mindestumsatz für den Börsengang
+2 Mio. € je Quartal (8 Mio. waren für Technologie-Startups unerreichbar). Das Handelsfenster öffnet erst am Handelstag
+nach den Zahlen, sonst hätten Insider zum Kurs vor den Zahlen handeln können.
+
+**Grenzen der Simulation:** Dividenden aus Beteiligungen sind brutto gerechnet (im Spiel fällt Abgeltungsteuer an). Die
+Strategien handeln mechanisch und reagieren nicht auf den Kurs. Die Lauflänge von 2 Jahren deckt etwa 8 Quartalszahlen ab.

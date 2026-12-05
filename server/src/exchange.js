@@ -124,6 +124,7 @@ export class Exchange {
     const s = g.stocks.get(o.symbol);
     if (!s) throw new Error('Unbekanntes Wertpapier');
     if (s.delisted) throw new Error(g.delist.error(s));
+    if (s.firm) g.firm?.checkOrder(p, s);   // Insiderregeln der Spielerfirmen (firm.js)
     if (!['buy', 'sell'].includes(o.side)) throw new Error('Ungültige Seite');
     const type = o.type ?? 'limit';
     if (!ORDER_TYPES.has(type)) throw new Error('Ungültiger Ordertyp');
@@ -188,6 +189,7 @@ export class Exchange {
     if (!s) throw new Error('Unbekanntes Wertpapier');
     if (s.delisted) throw new Error(g.delist.error(s));
     if (s.allDay) throw new Error(`${s.name} handelt ohnehin rund um die Uhr – bitte normal ordern`);
+    if (s.firm) g.firm?.checkOrder(p, s);   // Insiderregeln der Spielerfirmen (firm.js)
     const q = this.eveningQuote(s);
     if (!q) throw new Error('Abendhandel ist gerade nicht geöffnet');
     if (!['buy', 'sell'].includes(o.side)) throw new Error('Ungültige Seite');

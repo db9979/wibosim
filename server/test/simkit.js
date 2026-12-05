@@ -20,6 +20,7 @@
 //     admin                    – Nachschuss/Belastung der Spielleitung (Betrag im Feld price)
 //     split                    – Spitzenausgleich bei einer Zusammenlegung (Betrag im Feld cash, sonst 0)
 //     spinoffCash, mergerCash  – Barausgleich für Bruchteile bei Abspaltung/Fusion (Betrag im Feld cash)
+//     firm                     – Spielerfirma (firm.js): Einlage, Eigengeschäft, Auszahlung (Betrag mit Vorzeichen im Feld cash)
 //   Ohne Geldwirkung: spinoff (Einbuchung der Tochter), merger (Ausbuchung des Ziels, Einbuchung des Käufers)
 //   Überträge zwischen Konten (neutral): fund (Fonds-Ein-/Auszahlung), fundfee (Verwaltungsgebühr an den Manager)
 // Konten anlegen (Registrierung, Rivale, Battle-Depot, Fonds) ist eine Quelle in Höhe des Startguthabens; Konten
@@ -49,6 +50,7 @@ export const MONEY = {
   admin: (f) => (f.side === 'deposit' ? 1 : -1) * (f.price ?? 0),
   split: (f) => f.cash ?? 0,
   spinoff: () => 0, merger: () => 0, spinoffCash: (f) => f.cash, mergerCash: (f) => f.cash,
+  firm: (f) => f.cash ?? 0,
 };
 /** Buchungen, die Aktien-/Anleihebestände (acc.positions) bewegen */
 export const POS_KINDS = new Set(['trade', 'auction', 'evening', 'ipo', 'tender', 'fundclose', 'delist', 'default', 'maturity', 'spinoff', 'merger']);

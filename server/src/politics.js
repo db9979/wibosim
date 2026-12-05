@@ -399,7 +399,8 @@ export class Politics {
     }
     g.econ.revalue(() => {
       this.pipeline = this.pipeline.filter((x) => x !== e);
-      for (const s of g.stocks.values()) {
+      // Spielerfirmen vor dem Börsengang (firm.js) trifft ein Gesetz ihrer Branche genauso
+      for (const s of [...g.stocks.values(), ...(g.firm?.shadows() ?? [])]) {
         if (s.kind !== 'stock') continue;
         // Aufhebung: genau die damals gebuchte Wirkung je Aktie zurücknehmen (neuere Aktien: Branchenwert)
         const old = rec?.applied?.[s.symbol];

@@ -19,7 +19,7 @@ const FOLDERS = [
   { k: 'star', label: 'Markiert', ic: 'star' },
   { k: 'markt', label: 'Markt & Kursalarme', ic: 'bell', kinds: ['alert', 'analysis', 'interview', 'paper'] },
   { k: 'orders', label: 'Orders & Depot', ic: 'exchange', kinds: ['order', 'margin', 'deriv', 'regulator', 'coach'] },
-  { k: 'firmen', label: 'Unternehmen', ic: 'handshake', kinds: ['corporate', 'agm', 'ipo'] },
+  { k: 'firmen', label: 'Unternehmen', ic: 'handshake', kinds: ['corporate', 'agm', 'ipo', 'firm'] },
   { k: 'politik', label: 'Politik', ic: 'parliament', kinds: ['politics'] },
   { k: 'social', label: 'Battles & Soziales', ic: 'swords', kinds: ['battle', 'tournament', 'social', 'clan'] },
   { k: 'progress', label: 'Fortschritt', ic: 'trophy', kinds: ['quest', 'level', 'achievement', 'weekly', 'season'] },

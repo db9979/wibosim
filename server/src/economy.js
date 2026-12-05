@@ -344,6 +344,7 @@ export class Economy {
         bumpVol(s, 3);
         if (Math.abs(q.surprise) > 0.08) this.cascade(s.sector, q.surprise * 0.12, `Zahlen ${s.symbol}`);
         g.credit?.onEarnings(s, ev, this.ctx());
+        if (s.firm) g.firm?.onEarnings(s, ev);   // Spielerfirma (firm.js): Vorstandsentscheidungen, Prognose, Glaubwürdigkeit
         const st = ev.broke ? ` · Gewinnserie nach ${ev.broke.n} Quartalen gerissen` : streakText(s.fund) && ev.streak >= 3 ? ` · ${streakText(s.fund)}` : '';
         const title = `${s.name}: Gewinn je Aktie ${fmt(q.eps)} € – Erwartung ${fmt(q.est)} € ${q.surprise >= 0 ? 'übertroffen' : 'verfehlt'} (${q.surprise >= 0 ? '+' : ''}${(q.surprise * 100).toFixed(1)} %), Ausblick ${ev.guidance >= 0.01 ? 'angehoben' : ev.guidance <= -0.01 ? 'gesenkt' : 'bestätigt'}${ev.dividend > 0 ? ` · Dividende ${fmt(ev.dividend)} €` : ''}${st}`;
         g.addNews({ id: `earn-${Date.now()}-${s.symbol}`, title, source: 'Unternehmensmeldung', real: false, sentiment: clamp(q.surprise * 4, -1, 1), sectors: [s.sector], symbol: s.symbol, affected: [s.symbol], ts: Date.now() }, false);
@@ -361,6 +362,7 @@ export class Economy {
         g.chronicle?.add?.(s.symbol, { kind: 'warning', title: `Gewinnwarnung: Prognose um ${(ev.cut * 100).toFixed(0)} % gesenkt` });
       } else if (ev.kind === 'exdiv') {
         g.ex.exDividend(s, ev.amount);
+        if (s.firm) g.firm?.onDividend(s, ev.amount);   // Gründerbeteiligungen erhalten ihren Anteil (firm.js)
       }
     }
     // Nur die Änderung des Fundamentalwerts wirkt (kein doppelter Sprung, kein planbarer Nachlauf).

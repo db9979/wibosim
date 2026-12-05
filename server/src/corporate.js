@@ -58,6 +58,7 @@ export class Corporate {
     for (const t of [...this.trials]) if (g.day >= t.day) this.#trialResult(t);
     if (!this.cfg.corporateEvents) return;
     for (const s of this.stocks()) {
+      if (s.firm) continue;   // Spielerfirmen: Kapitalmaßnahmen beschließt der Vorstand (firm.js), keine Zufallsereignisse
       if (this.offers.some((o) => o.target === s.symbol || o.bidder === s.symbol)) continue;
       const f = s.fund;
       const g0 = f.g ?? s.growth;
@@ -144,6 +145,7 @@ export class Corporate {
   #free(s) {
     const g = this.g;
     if (s.kind !== 'stock' || s.allDay || s.delisted) return false;
+    if (s.firm) return false;   // Spielerfirmen: Übernahmen erst mit Schritt B (Vorstand empfiehlt, Aktionäre entscheiden)
     if (this.offers.some((o) => o.target === s.symbol || o.bidder === s.symbol)) return false;
     if (g.merger?.dealOf?.(s.symbol) || g.spinoff?.badge?.(s.symbol)) return false;   // laufende Fusion oder Abspaltung
     if (s.control && g.day <= s.control.untilDay) return false;

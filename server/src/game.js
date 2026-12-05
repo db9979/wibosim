@@ -278,7 +278,7 @@ export class Game {
   ownerOf(acc) { return acc.owner ?? acc.id; }
   allAccounts() { return [...this.players.values(), ...this.battleAccounts.values()]; }
   /** Depotwert; beim Hauptdepot zählen Clan-Fondsanteile mit (Ranglisten, Saisonrendite) – Margin nicht */
-  equity(acc) { return equityOf(acc, this.priceOf) + (this.derivs?.value(acc) ?? 0) + (acc.owner ? 0 : this.clubs?.unitsValue(acc.id) ?? 0); }
+  equity(acc) { return equityOf(acc, this.priceOf) + (this.derivs?.value(acc) ?? 0) + (acc.owner ? 0 : (this.clubs?.unitsValue(acc.id) ?? 0) + (this.firm?.equityOf(acc.id) ?? 0)); }
   /** Margin: Hebelprodukte zählen zum Eigenkapital (zum Geldkurs), aber nicht als Sicherheit für Leerverkäufe */
   margin(acc) {
     const m = marginInfo(acc, this.priceOf, this.cfg);

@@ -58,12 +58,25 @@ const listShown = () => tradeView() && !(S.view === 'handeln' && narrow());
 const stockShown = () => tradeView() && !(S.view === 'markt' && narrow());
 
 // ================================================================ Marktliste
+/** Spielerfirma (firm.js): Gründer, Anteile der Gründergruppe, Haltefrist, Glaubwürdigkeit, Eigengeschäfte */
+function firmHtml(c) {
+  const f = c.firm;
+  if (!f) return '';
+  const lock = Number.isFinite(f.lockUntil) && (S.market?.day ?? 0) < f.lockUntil ? `Haltefrist der Gründer bis Handelstag ${int(f.lockUntil)}` : 'Haltefrist abgelaufen';
+  return `<div class="firm-box"><h3 class="h4">Gründerfirma <span class="badge-s founder-badge">Gründer: ${esc(f.founder)}</span></h3>
+    <p class="small">Diese Aktie gehört zu einer Spielerfirma. Gründer und Mitgründer halten zusammen ${frac(f.groupPct, 1)} und handeln sie nie über das Orderbuch – nur im Handelsfenster nach den Quartalszahlen, öffentlich gemeldet. ${esc(lock)}. Glaubwürdigkeit des Vorstands: ${esc(f.credibility?.text ?? '–')}.</p>
+    ${f.levers ? `<p class="small muted">Strategie: Preis ${esc(f.levers.price)} · ${esc(f.levers.invest)} · Ausrichtung ${esc(f.levers.focus)} · ${esc(f.levers.debt)}${f.levers.guidance ? ` · Prognose ${esc(f.levers.guidance)} · Dividendenquote ${int(f.levers.payout)} %` : ''}</p>` : ''}
+    ${f.dd?.length ? `<ul class="small plain">${f.dd.slice(0, 5).map((d) => `<li>Tag ${int(d.day)}: ${esc(d.name)} (${esc(d.role)}) ${d.side === 'sell' ? 'verkauft' : 'kauft'} ${int(d.qty)} Aktien zu ${num(d.price)} €</li>`).join('')}</ul>` : '<p class="small muted">Noch keine Eigengeschäfte gemeldet.</p>'}
+  </div>`;
+}
+
 function statusBadges(t, { long = false } = {}) {
   const b = [];
   if (t.status === 'call') b.push(`<span class="badge-s auction" title="Auktion: Orders werden gesammelt">${gl('Auktion', 'Auktion')}</span>`);
   if (t.status === 'vola') b.push(`<span class="badge-s halt" title="Volatilitätsunterbrechung">${long ? gl('Volatilitätsunterbrechung', 'Volatilitätsunterbrechung') : '<abbr title="Volatilitätsunterbrechung">VU</abbr>'} ${t.volaEndsAt ? `<span class="cd" data-until="${t.volaEndsAt}">${countdown(t.volaEndsAt - now())}</span>` : ''}</span>`);
   if (t.allDay) b.push('<span class="badge-s allday" title="Rund um die Uhr handelbar, auch wenn die Börse geschlossen ist">24/7</span>');
   if (Number.isFinite(t.ipoDay) && (S.market?.day ?? 0) - t.ipoDay <= 5) b.push(`<span class="badge-s new" title="Börsengang am ${dayLbl(t.ipoDay)}">${long ? 'Neu an der Börse' : 'Neu'}</span>`);
+  if (t.founder) b.push(`<span class="badge-s founder-badge" title="Spielerfirma, gegründet von ${esc(t.founder)}">${long ? `Gründerfirma von ${esc(t.founder)}` : 'Gründer'}</span>`);
   if (t.htb) b.push(`<span class="badge-s short" title="Hard to borrow – Leihpool fast ausgeschöpft">HTB</span>`);
   if (Number.isFinite(t.earningsIn) && t.earningsIn >= 0 && t.earningsIn <= 3) b.push(`<span class="badge-s earn" title="Quartalszahlen">${t.earningsIn === 0 ? 'Zahlen heute' : `Zahlen in ${t.earningsIn} T`}</span>`);
   if (t.kind === 'bond' && Number.isFinite(t.exDivIn)) b.push(`<span class="badge-s div" title="Nächste Kuponzahlung (Handelstage)">${t.exDivIn <= 0 ? 'Kupon heute' : `Kupon in ${t.exDivIn} T`}</span>`);
@@ -683,6 +696,7 @@ function companyHtml(c) {
   return `
   <p class="prt-hint">${portraitBtn(c.symbol, { cls: 'btn ghost small', label: 'Firmenporträt öffnen' })} <span class="muted small">Alle Zahlen, Chronik und Wettbewerber auf einer Seite – zum Drucken oder als PDF.</span></p>
   ${corpHtml(c)}
+  ${firmHtml(c)}
   ${creditHtml(c)}
   <div class="grid3">
     <div>

@@ -37,7 +37,8 @@ export function portfolio(g, acc) {
   const res = g.ex.reserved(acc);
   const m = g.margin(acc);
   const fundValue = acc.owner ? 0 : g.clubs?.unitsValue(acc.id) ?? 0;   // Fondsanteile (nur Hauptdepot)
-  const eqAll = m.equity + fundValue;
+  const firmValue = acc.owner ? 0 : g.firm?.equityOf(acc.id) ?? 0;     // Gründerbeteiligung (Veränderung seit Saisonstart)
+  const eqAll = m.equity + fundValue + firmValue;
   const positions = Object.entries(acc.positions).filter(([, pos]) => pos.qty !== 0).map(([sym, pos]) => {
     const s = g.stocks.get(sym);
     return {
@@ -58,7 +59,7 @@ export function portfolio(g, acc) {
   const dayStart = acc.dayStartEquity ?? start;
   return {
     accountId: acc.id, kind: acc.kind ?? (isMain ? 'main' : 'battle'), rules: acc.rules ?? null, name: acc.name ?? acc.name,
-    cash: acc.cash, available: m.buyingPower - res.cash, equity: eqAll, fundValue, startCash: start,
+    cash: acc.cash, available: m.buyingPower - res.cash, equity: eqAll, fundValue, firmValue, startCash: start,
     returnPct: (eqAll / start - 1) * 100, realized: acc.realized, fees: acc.fees, trades: acc.trades ?? 0,
     dayPnL: eqAll - dayStart, dayPnLPct: (eqAll / Math.max(1, dayStart) - 1) * 100,
     longValue: m.long, shortValue: m.short, shortCapacity: m.shortCapacity, marginUsage: m.usage,
@@ -118,6 +119,7 @@ export function tickers(g) {
       ipoDay: s.ipo?.day ?? null, close: s.close ?? null, eve: g.ex.eveningQuote(s), rating: g.credit.ratingOf(s.symbol),
       seg: g.indices.segOf(s.symbol), turnover: Math.round(s.turnover ?? 0),
       ...(g.marks.of(s.symbol) ? { mark: g.marks.of(s.symbol) } : {}),
+      ...(s.firm && g.firm?.badge(s.symbol) ? { founder: g.firm.badge(s.symbol).founder } : {}),
     };
   });
 }
@@ -189,6 +191,7 @@ export function company(g, symbol, pid = null) {
     structure: g.holdings.structure(s), stake: g.holdings.stakeView(pid, s),
     split: g.splits.view(symbol), chronicle: g.chronicle.view(symbol),
     credit: g.credit.companyView(s), outlook: g.econ.outlookView()?.find((o) => o.sector === s.sector) ?? null,
+    ...(s.firm ? { firm: g.firm?.publicInfo(symbol) ?? null } : {}),
   };
 }
 

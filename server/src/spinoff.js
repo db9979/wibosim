@@ -81,7 +81,7 @@ export class Spinoff {
   /** Mögliche Mütter: große, liquide Aktien (Börsenwert mindestens im Mittelfeld), kein frischer Börsengang */
   candidates() {
     const g = this.g;
-    const list = [...g.stocks.values()].filter((s) => s.kind === 'stock' && !s.delisted && s.last > 0 && s.shares > 0);
+    const list = [...g.stocks.values()].filter((s) => s.kind === 'stock' && !s.delisted && !s.firm && s.last > 0 && s.shares > 0);   // Spielerfirmen: keine Abspaltung
     const caps = list.map((s) => s.last * s.shares).sort((a, b) => a - b);
     const med = caps[Math.floor(caps.length / 2)] ?? 0;
     return list.filter((s) => s.last * s.shares >= med && s.last >= 3 && s.shares >= 2e7 && !this.busy(s)

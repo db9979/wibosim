@@ -227,7 +227,7 @@ function headHtml(d) {
   const status = h.listed ? '' : `<p class="prt-gone">${icon('archive')} <b>Nicht mehr notiert</b> – ${esc(h.delisted?.reasonText ?? 'von der Börse genommen')} am ${esc(h.delisted?.day !== undefined ? dayLbl(h.delisted.day) : '')}${Number.isFinite(h.delisted?.price) ? `, ${h.delisted.reason === 'merger' ? 'Umtauschwert' : 'Abfindung'} ${eur(h.delisted.price)} je Aktie` : ''}${h.delisted?.byName ? ` (${esc(h.delisted.byName)})` : ''}.</p>`;
   return `<header class="prt-head">
     <div class="prt-id">${logo(h.symbol, { size: 64, name: h.name, cls: 'prt-logo' })}
-      <div><p class="prt-kicker">Firmenporträt · ${esc(h.sectorName)}${h.index && h.listed ? ` · ${esc(h.index)}` : ''}</p>
+      <div><p class="prt-kicker">Firmenporträt · ${esc(h.sectorName)}${h.index && h.listed ? ` · ${esc(h.index)}` : ''}${h.founder ? ` · <span class="badge-s founder-badge">Gründerfirma von ${esc(h.founder)}</span>` : ''}</p>
         <h1 class="prt-name">${esc(h.name)} <span class="prt-sym">${esc(h.symbol)}</span></h1>
         <p class="prt-desc">${storyShortHtml(d.story, h.desc)}</p>
         ${kv([

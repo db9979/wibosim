@@ -93,6 +93,7 @@ function newDay(g, st) {
   try { g.pop.newDay(); } catch (e) { console.warn('[bevoelkerung]', e.message); }
   g.prog.newDay();
   try { g.ipo.newDay(); } catch (e) { console.warn('[ipo]', e.message); }
+  try { g.firm.newDay(); } catch (e) { console.warn('[firma]', e.message); }   // Spielerfirmen: Startup-Zahlen, Splits, Ende
   try { g.spinoff.newDay(); } catch (e) { console.warn('[abspaltung]', e.message); }
   try { g.merger.newDay(); } catch (e) { console.warn('[fusion]', e.message); }
   try { g.agm.newDay(); } catch (e) { console.warn('[hv]', e.message); }
@@ -153,6 +154,7 @@ export function endSeason(g) {
   const now = Date.now();
   g.season = { n: g.season.n + 1, startedAt: now, endsAt: now + g.cfg.seasonDays * DAY };
   g.agm.onSeason();
+  try { g.firm.onSeason(); } catch (e) { console.warn('[firma]', e.message); }   // Beteiligungswert zum Saisonstart (Rangliste)
   g.analyses.onSeason();
   g.causes.onSeason();
   g.review.onSeasonStart();
@@ -169,6 +171,7 @@ export function endSeason(g) {
  */
 export function resetAccountsForRestart(g) {
   closeSeasonAccounts(g, false, 'Neuaufsetzen der Börse');
+  try { g.firm?.rebase(); } catch (e) { console.warn('[firma]', e.message); }
 }
 
 /** Depots aller Spieler auf Startkapital; ranked = Saisonwertung (Rückblick, Ligen, Ruhmeshalle) */

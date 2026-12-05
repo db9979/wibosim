@@ -55,7 +55,7 @@ const DESC = {
 };
 const HQ = ['Kassel', 'Rostock', 'Potsdam', 'Würzburg', 'Regensburg', 'Kiel', 'Magdeburg', 'Erfurt', 'Saarbrücken', 'Osnabrück', 'Heilbronn', 'Paderborn'];
 // Kennzahlen je Branche: [Volatilität, Wachstum, Ausschüttung]
-const PROFILE = {
+export const PROFILE = {
   tech: [0.5, 0.25, 0], energy: [0.38, 0.12, 0.2], auto: [0.45, 0.18, 0], banks: [0.4, 0.15, 0.2],
   pharma: [0.55, 0.28, 0], consumer: [0.28, 0.06, 0.4], industry: [0.33, 0.08, 0.3], defense: [0.36, 0.14, 0.2],
   realestate: [0.32, 0.06, 0.6], utilities: [0.22, 0.04, 0.6], telecom: [0.34, 0.12, 0.2], logistics: [0.38, 0.12, 0.2], media: [0.45, 0.16, 0.1],
@@ -116,6 +116,35 @@ export class Ipo {
     return ipo;
   }
 
+  /**
+   * Börsengang einer Spielerfirma (firm.js applyIpo): Preisspanne, Angebot und innerer Wert kommen aus den Zahlen des
+   * Startups, nicht aus dem Zufall. Der Erlös fließt bei der Erstnotiz in die Firmenkasse (firm.fundForListing).
+   * terms: {lo, hi, offered, preShares, totalShares, fvPre, fair, payout, float}
+   */
+  announceFirm(pf, sh, terms) {
+    const g = this.g, cfg = this.cfg;
+    if (this.pending.some((x) => x.firm === pf.id && x.status === 'signup')) throw new Error('Der Börsengang läuft bereits');
+    const ipo = {
+      id: uid(4), symbol: pf.symbol, name: pf.name, sector: pf.sector, source: 'firm', firm: pf.id, founder: pf.ownerName, news: null,
+      desc: pf.desc, hq: pf.hq, founded: pf.founded, employees: sh.employees ?? 0,
+      vol: sh.vol, growth: r2(sh.fund?.g ?? 0.05), payout: terms.payout ?? 0,
+      lo: terms.lo, hi: terms.hi, totalShares: terms.totalShares, offered: terms.offered, preShares: terms.preShares, float: terms.float,
+      fvPre: terms.fvPre, fair: terms.fair,
+      announcedDay: g.day, closeDay: g.day + Math.max(1, cfg.ipoSignupDays), status: 'signup', orders: {}, ts: Date.now(),
+    };
+    ipo.facts = g.firm?.prospectusFacts?.(pf) ?? null;
+    // Prospekt: Vorlage mit den Zahlen aus dem Spiel; die Firmengeschichte schreibt das Modell im Hintergrund (story.js)
+    const st = g.story?.onFirmIpo?.(ipo);
+    ipo.prospectus = st?.prospectus ?? null;
+    this.pending.push(ipo);
+    this.g.metaDirty = true;
+    const txt = `Börsengang einer Gründerfirma: ${pf.name} (${SECTORS[pf.sector].name}, gegründet von ${pf.ownerName}) – Preisspanne ${fmt(ipo.lo)}–${fmt(ipo.hi)} €, Zeichnung bis Handelstag ${ipo.closeDay}`;
+    g.addNews({ id: `ipo-${ipo.id}`, title: txt, source: 'Börse', real: false, sentiment: 0, sectors: [pf.sector], ts: Date.now(), ipo: ipo.id, ...(ipo.prospectus ? { press: { text: `${ipo.desc} ${ipo.prospectus.text}`, by: 'vorlage' } } : {}) }, false);
+    g.log('market', txt);
+    g.broadcast({ type: 'ipo', ipo: this.publicView(ipo) });
+    return ipo;
+  }
+
   /** gelistete Aktien (ohne von der Börse genommene) */
   listedCount() { return [...this.g.stocks.values()].filter((s) => s.kind === 'stock' && !s.delisted).length; }
 
@@ -143,13 +172,13 @@ export class Ipo {
   }
   #name(sector) {
     const [a, b] = NAMES[sector];
-    const taken = new Set([...this.g.stocks.values()].map((s) => s.name).concat(this.pending.map((x) => x.name), this.g.spinoff?.reservedNames?.() ?? []));
+    const taken = new Set([...this.g.stocks.values()].map((s) => s.name).concat(this.pending.map((x) => x.name), this.g.spinoff?.reservedNames?.() ?? [], this.g.firm?.reservedNames?.() ?? []));
     for (let i = 0; i < 30; i++) { const n = `${pick(a)} ${pick(b)}`; if (!taken.has(n)) return n; }
     return `${pick(a)} ${Math.floor(rnd(2, 99))} AG`;
   }
   #symbol(name) {
     const letters = name.normalize('NFD').replace(/[^A-Za-z]/g, '').toUpperCase();
-    const used = new Set([...this.g.stocks.keys(), ...this.pending.map((x) => x.symbol), ...(this.g.spinoff?.reservedSymbols?.() ?? [])]);
+    const used = new Set([...this.g.stocks.keys(), ...this.pending.map((x) => x.symbol), ...(this.g.spinoff?.reservedSymbols?.() ?? []), ...(this.g.firm?.reservedSymbols?.() ?? [])]);
     const tries = [letters.slice(0, 4), letters.slice(0, 3) + letters.slice(-1), letters[0] + letters.slice(2, 5)];
     for (const t of tries) if (t.length === 4 && !used.has(t)) return t;
     for (let i = 0; i < 100; i++) { const t = letters.slice(0, 2) + String.fromCharCode(65 + Math.floor(Math.random() * 26), 65 + Math.floor(Math.random() * 26)); if (!used.has(t)) return t; }
@@ -180,6 +209,7 @@ export class Ipo {
   subscribe(p, id, qty) {
     const x = this.pending.find((i) => i.id === String(id ?? ''));
     if (!x || x.status !== 'signup') throw new Error('Diese Zeichnung ist nicht (mehr) offen');
+    if (x.firm) this.g.firm?.checkSubscribe(p, x);
     qty = Math.floor(Number(qty));
     if (!(qty >= 0 && qty <= x.offered)) throw new Error('Ungültige Stückzahl');
     const prev = x.orders[p.id] ?? 0;
@@ -257,8 +287,9 @@ export class Ipo {
     x.orders = {};          // Reservierungen freigeben (vor der Zuteilung)
     if (ratio < 0.6) {
       x.status = 'cancelled';
-      g.marks?.release(x.symbol, { immediate: true });
-      g.story?.drop?.(x.symbol);
+      // Spielerfirma: bleibt Startup und behält Kürzel, Logo und Geschichte (firm.js)
+      if (x.firm) g.firm?.onIpoCancelled(x);
+      else { g.marks?.release(x.symbol, { immediate: true }); g.story?.drop?.(x.symbol); }
       const txt = `Börsengang von ${x.name} abgesagt – zu wenig Nachfrage (${Math.round(ratio * 100)} % des Angebots gezeichnet)`;
       g.addNews({ id: `ipo-c-${x.id}`, title: txt, source: 'Börse', real: false, sentiment: -0.1, sectors: [x.sector], ts: Date.now() }, false);
       g.log('market', txt);
@@ -304,10 +335,14 @@ export class Ipo {
       // Liquidität nach Börsenwert: kleine Neulinge haben ein dünneres Orderbuch (wie Small Caps)
       liq: liqFor(x.fair * x.totalShares),
       ...(x.payout === 0 ? { payout: 0 } : {}), desc: g.story?.short?.(x.symbol, x.desc) ?? x.desc, founded: x.founded, hq: x.hq, employees: x.employees,
-      ipo: { day: g.day, price: x.price, ratio: x.ratio, news: x.news },
+      ipo: { day: g.day, price: x.price, ratio: x.ratio, news: x.news, ...(x.firm ? { firm: x.firm } : {}) },
+      ...(x.firm ? { firm: x.firm } : {}),
     };
+    // Spielerfirma: Unternehmenszahlen des Startups (mit dem Erlös in der Kasse) gehen an die Börse
+    const fund = x.firm ? g.firm?.fundForListing(x) ?? null : null;
     // Ausgabepreis als Referenz; der faire Wert liegt irgendwo drumherum (Erstnotiz klärt es)
-    this.listStock(def, { price: x.price });
+    const s = this.listStock(def, { price: x.price, ...(fund ? { fund } : {}) });
+    if (x.firm) g.firm?.onListed(x, s);
     x.status = 'listed';
     this.state.history.unshift({ ...this.#summary(x), ts: Date.now() });
     this.state.history = this.state.history.slice(0, 20);
@@ -348,7 +383,8 @@ export class Ipo {
   nameTaken(name) {
     const n = String(name ?? '').toLowerCase();
     return [...this.g.stocks.values()].some((s) => s.name.toLowerCase() === n) || this.pending.some((x) => x.name.toLowerCase() === n)
-      || (this.g.spinoff?.reservedNames?.() ?? []).some((x) => x.toLowerCase() === n);
+      || (this.g.spinoff?.reservedNames?.() ?? []).some((x) => x.toLowerCase() === n)
+      || (this.g.firm?.reservedNames?.() ?? []).some((x) => x.toLowerCase() === n);
   }
   /** Zufälliger fiktiver Firmenname der Branche (wie bei Börsengängen) */
   nameFor(sector) { return this.#name(sector); }
@@ -363,6 +399,7 @@ export class Ipo {
       status: x.status, price: x.price ?? null, ratio: x.ratio ?? null, source: x.source, news: x.news,
       subscribers: Object.keys(x.orders ?? {}).length, mine: viewer ? x.orders?.[viewer.id] ?? 0 : undefined, mark: this.g.marks?.of(x.symbol) ?? null,
       story: x.status === 'signup' ? this.g.story?.view?.(x.symbol) ?? null : null, prospectus: x.prospectus ?? null,
+      ...(x.firm ? { firm: { id: x.firm, founder: x.founder ?? null, float: x.float ?? null, facts: x.facts ?? null } } : {}),
     };
   }
   view(viewer) {

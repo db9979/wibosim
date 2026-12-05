@@ -716,3 +716,40 @@ Eine ausführliche, druckbare Seite je Aktie (`src/portrait.js`, Client `public/
 - Teilbare Adresse: `GET /firma/:symbol` leitet auf `/#firma/SYMBOL` um; der Client öffnet dort das Porträt.
 - Einstellungen (Gruppe „KI-Funktionen“): `prtFazit` (Fazit zeigen), `prtFazitLlm`, `prtFazitPerHour`, `prtCacheSec`. Zweck im
   KI-Status: `prtFazit`. MCP: Werkzeug `get_company_portrait`.
+
+## Spielerfirmen (Schritt A)
+
+Spieler gründen eigene Firmen, führen sie als Vorstand und bringen sie an die Börse (`src/firm.js`, Regeln in `src/firmmodel.js`,
+Client `public/js/firm.js`, Ansicht „Meine Firma“ = `#gruender`).
+
+- Aktionen (WebSocket, `POST /api/action/:name`):
+  - `firmView` (nur lesend) → `{firm}` mit `day, enabled, rules {minLevel, minCapital, maxCapitalPct, scale, maxPerSeason, seasonUsed,
+    maxActive, active, ipoMinQuarters, ipoMinRevenue, lockDays, windowDays, dealMaxPct, maxStakePct, minJoin, quarterDays}, catalog
+    {price[], invest[], focus[], debt[], guidance[], capital[], payouts[]}, canFound[] (Gründe, leer = möglich), maxCapital, level,
+    sectors[{id, name, freeMarks[], neighbors[]}], hqs[], legalForms[], invites[], firms[] (alle aktiven), firm` (eigene Firma oder
+    `null`: Steckbrief, Inhaber, Hebel, Vorstand, Quartale, Bilanz, Bewertung, Börsengang-Prüfung, Handelsfenster, Glaubwürdigkeit,
+    Beschlüsse, Eigengeschäfte).
+  - `firmInfo {symbol}` (nur lesend) → `{firmInfo}`: öffentliche Angaben (Gründer, Gründergruppe, Haltefrist, Strategie,
+    Glaubwürdigkeit, Eigengeschäfte, Beschlüsse).
+  - `firmFound {name, legal, sector, hq, desc, mark?, capital, levers {price, invest, focus, debt}}` → `{firm}`.
+  - `firmInvite {name}` (nur Gründer, nur Freunde oder Clan-Mitglieder, vor dem Börsengang), `firmJoin {id, amount}`,
+    `firmDecline {id}` → `{firm}`.
+  - `firmDecide {price?, invest?, focus?, debt?, payout?, guidance?, capital? ('keine'|'rueckkauf'|'kapitalerhoehung'), expand?}`
+    → `{firm}`; einmal je Quartal nach den Zahlen; `payout`, `guidance` und `capital` erst nach dem Börsengang.
+  - `firmIpo {float (0,25–0,5), payout}` → `{firm}`; startet eine Zeichnung über `ipo.announceFirm` (`pending[].source: 'firm'`,
+    `pending[].firm {id, founder, float, facts}`).
+  - `firmDeal {side: 'buy'|'sell', qty}` → `{firm}`; Eigengeschäft über das Gründerregister (Handelsfenster, Deckel, öffentlich).
+  - `firmDissolve {confirm: true}` → `{firm}`; nur vor dem Börsengang.
+- Gründer und Mitgründer können die eigene Aktie nicht über `order` handeln und nicht beim eigenen Börsengang zeichnen
+  (Fehlermeldung „Insiderregel …“).
+- Zusätzliche Felder: `ticker.founder` (Name des Gründers bei notierten Spielerfirmen), `company.firm` (wie `firmInfo`),
+  `portrait.head.founder`, `portfolio.firmValue` (Beitrag der Gründerbeteiligung zum Depotwert: Wert minus Stand zum Saisonbeginn).
+- Buchungen: `kind: 'firm'` mit `side` `found|join|stakeSell|stakeBuy|payout` und Betrag mit Vorzeichen in `cash`; Dividenden auf
+  die Beteiligung als `kind: 'dividend'` mit `firm: true`.
+- Posteingang: Meldungsart `firm` (Kategorie „Firmenmeldungen“), `action.view: 'gruender'`.
+- Admin: `GET /api/admin/firms` → Übersicht `{enabled, seasonUsed, maxPerSeason, maxActive, firms[], log[], day}`; Admin-Aktion
+  `firmClose` mit `value: {id}` (nur Startups). Spieler löschen löst die Firma eines Gründers vor dem Börsengang auf.
+- MCP: Werkzeug `list_player_firms {symbol?}` (nur lesen).
+- Einstellungen (Gruppe „Spielerfirmen“): `firmEnabled` (`FIRMS=off`), `firmMinLevel`, `firmMinCapital`, `firmMaxCapitalPct`,
+  `firmScale`, `firmMaxPerSeason`, `firmMaxActive`, `firmIpoMinQuarters`, `firmIpoMinRevenue`, `firmLockupDays` (0 = eine Saison),
+  `firmWindowDays`, `firmDealMaxPct`, `firmMaxStakePct`, `firmMinJoin`, `firmCofounderMax`.

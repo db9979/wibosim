@@ -82,6 +82,7 @@ export class Merger {
   #busy(s) {
     const g = this.g;
     if (!s || s.kind !== 'stock' || s.delisted || s.allDay || !(s.last > 0) || !(s.shares > 0)) return 'nicht handelbar';
+    if (s.firm) return 'Spielerfirma (Fusionen erst mit Schritt B)';
     if (this.dealOf(s.symbol)) return 'steckt bereits in einer Fusion';
     if (g.spinoff?.badge?.(s.symbol)) return 'Abspaltung angekündigt';
     if (g.splits?.pendingOf?.(s.symbol)) return 'Aktiensplit angekündigt';

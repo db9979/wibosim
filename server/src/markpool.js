@@ -55,6 +55,17 @@ export class MarkPool {
     return key;
   }
 
+  /** Gewählte freie Marke vergeben (Spielerfirma: der Gründer sucht sein Logo aus dem Pool aus) */
+  claim(symbol, key) {
+    if (!symbol) return null;
+    if (this.bySym[symbol] === key) return key;
+    if (!this.isFree(key)) throw new Error('Dieses Logo ist vergeben oder noch gesperrt');
+    this.bySym[symbol] = key;
+    delete this.locked[key];
+    this.g.metaDirty = true;
+    return key;
+  }
+
   /**
    * Marke freigeben (Rückzug von der Börse). Sie ist erst nach der Sperrzeit wieder vergebbar.
    * immediate: sofort frei (z. B. abgesagter Börsengang – die Marke war nie im Handel zu sehen).
@@ -96,7 +107,7 @@ export class MarkPool {
     let n = 0;
     for (const [sym, k] of Object.entries(this.bySym)) {
       const s = this.g.stocks.get(sym);
-      if (!s && !this.g.ipo?.pending?.some((x) => x.symbol === sym && x.status === 'signup') && !this.g.spinoff?.reservedSymbols?.().includes(sym)) { delete this.bySym[sym]; this.last[k] = sym; this.g.metaDirty = true; }
+      if (!s && !this.g.ipo?.pending?.some((x) => x.symbol === sym && x.status === 'signup') && !this.g.spinoff?.reservedSymbols?.().includes(sym) && !this.g.firm?.reservedSymbols?.().includes(sym)) { delete this.bySym[sym]; this.last[k] = sym; this.g.metaDirty = true; }
       // von der Börse genommen, Marke aber noch nicht freigegeben: Sperrzeit ab dem Rückzug
       else if (s?.delisted) { this.release(sym); this.locked[k] = Math.max(this.day, (s.delisted.day ?? this.day) + this.lockDays); }
     }
@@ -108,7 +119,7 @@ export class MarkPool {
   /** Übersicht für den Admin: alle Pool-Marken mit Status, dazu die Börsenneulinge mit ihrer Marke */
   view() {
     const owners = this.#owners();
-    const name = (sym) => this.g.stocks.get(sym)?.name ?? this.g.ipo?.pending?.find((x) => x.symbol === sym)?.name ?? this.g.spinoff?.pending?.find((x) => x.symbol === sym)?.name ?? sym;
+    const name = (sym) => this.g.stocks.get(sym)?.name ?? this.g.ipo?.pending?.find((x) => x.symbol === sym)?.name ?? this.g.spinoff?.pending?.find((x) => x.symbol === sym)?.name ?? this.g.firm?.bySymbol?.(sym)?.name ?? sym;
     const pool = Object.keys(POOL_SECTOR).map((key) => {
       const sym = owners[key];
       const until = this.locked[key] ?? 0;

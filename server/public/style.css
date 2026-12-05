@@ -148,7 +148,7 @@ main { padding: 10px max(10px, var(--safe-r)) 10px max(10px, var(--safe-l)); out
 .view { display: none; }
 body[data-view="markt"] #v-trade, body[data-view="handeln"] #v-trade { display: grid; }
 body[data-view="depot"] #v-depot, body[data-view="termine"] #v-termine, body[data-view="parlament"] #v-parlament,
-body[data-view="battles"] #v-battles, body[data-view="clans"] #v-clans, body[data-view="fortschritt"] #v-fortschritt, body[data-view="community"] #v-community, body[data-view="post"] #v-post,
+body[data-view="battles"] #v-battles, body[data-view="clans"] #v-clans, body[data-view="gruender"] #v-gruender, body[data-view="fortschritt"] #v-fortschritt, body[data-view="community"] #v-community, body[data-view="post"] #v-post,
 body[data-view="news"] #v-news, body[data-view="hilfe"] #v-hilfe, body[data-view="mehr"] #v-mehr, body[data-view="heute"] #v-heute { display: block; }
 .page { max-width: 1300px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
 
@@ -2449,7 +2449,7 @@ html, body { overflow-anchor: none; }
 @keyframes a-vote { 0% { transform: translateY(-6px); opacity: 0; } 15%, 45% { transform: translateY(0); opacity: 1; } 75% { transform: translateY(18px); opacity: 1; } 80%, 100% { transform: translateY(18px); opacity: 0; } }
 
 /* Seitenkopf mit Bild (#vhead) */
-:root { --vh-depot: #c08a4a; --vh-termine: #5b6cff; --vh-parlament: #f2b544; --vh-battles: #ff5a5f; --vh-clans: #1fc8a0; --vh-fortschritt: #f5b43c; --vh-community: #ff8a4c; --vh-news: #22c55e; --vh-hilfe: #8b6cff; }
+:root { --vh-depot: #c08a4a; --vh-termine: #5b6cff; --vh-parlament: #f2b544; --vh-battles: #ff5a5f; --vh-clans: #1fc8a0; --vh-gruender: #e0773c; --vh-fortschritt: #f5b43c; --vh-community: #ff8a4c; --vh-news: #22c55e; --vh-hilfe: #8b6cff; }
 .vhead { --tint: var(--accent); max-width: 1300px; margin: 0 auto 10px; border-radius: var(--radius); border: 1px solid color-mix(in srgb, var(--tint) 30%, var(--line)); overflow: hidden; position: relative;
   background: radial-gradient(90% 160% at 0% 50%, color-mix(in srgb, var(--tint) 26%, transparent), transparent 65%), var(--panel); }
 .vhead[hidden] { display: none; }
@@ -4868,3 +4868,38 @@ html.cc-fs-open, html.cc-fs-open body { overflow: hidden; overscroll-behavior: n
   .card.cc-fs .chart-bar .chart-stats, .card.cc-fs .chart-bar .chart-note { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .cc-ctl { transition: none; } }
+
+/* ---------- Meine Firma (Spielerfirmen): Gründungsassistent, Firmenkopf, Vorstand, Gründer-Kennzeichen */
+#v-gruender .card-h { flex-wrap: wrap; row-gap: 6px; }
+#v-gruender .kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px 18px; }
+#v-gruender .kpis > div { min-width: 0; }
+#v-gruender .kpis b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+#v-gruender .kpis small { display: block; }
+.firm-title { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 10px; }
+.firm-title > div { min-width: 0; }
+.firm-title p { margin: 4px 0; overflow-wrap: anywhere; }
+.firm-name { margin: 0; font-size: 20px; overflow-wrap: anywhere; }
+.firm-logo { flex: none; border-radius: 10px; }
+.founder-badge { background: color-mix(in srgb, var(--gold) 20%, transparent); color: var(--gold); }
+.firm-form select, .firm-form input, .firm-form textarea { width: 100%; max-width: 100%; min-width: 0; }
+.firm-form fieldset { border: 0; padding: 0; margin: 0 0 8px; }
+.firm-form legend { font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+.firm-marks { display: flex; flex-wrap: wrap; gap: 8px; }
+.firm-mark { position: relative; display: inline-flex; padding: 3px; border-radius: 12px; border: 2px solid transparent; cursor: pointer; }
+.firm-mark input { position: absolute; opacity: 0; pointer-events: none; }
+.firm-mark:has(input:checked) { border-color: var(--accent); }
+.firm-mark:has(input:focus-visible) { outline: 2px solid var(--link); outline-offset: 2px; }
+.firm-rules, .firm-why, .firm-dd, .firm-dec { margin: 6px 0; padding-left: 18px; }
+.firm-dec li, .firm-dd li { margin: 2px 0; overflow-wrap: anywhere; }
+#v-gruender .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 10px; }
+#v-gruender tr.me td { font-weight: 600; }
+#v-gruender .has-logo { display: inline-flex; align-items: center; gap: 6px; }
+.firm-box { margin: 8px 0 12px; padding: 8px 12px; border-radius: 10px; background: color-mix(in srgb, var(--gold) 8%, transparent); border: 1px solid color-mix(in srgb, var(--gold) 30%, transparent); }
+.firm-box p { overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  #v-gruender .grid2 { grid-template-columns: 1fr; }
+  .firm-title { gap: 10px; }
+  #firmDealForm { flex-wrap: wrap; align-items: center; }
+  #firmDealForm input { flex: 1 1 60%; min-width: 0; }
+  #firmDealForm button { flex: 1 1 40%; }
+}

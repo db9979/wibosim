@@ -49,7 +49,7 @@ export function setSubtab(group, id) {
   for (const p of $$(`[data-group-panel="${group}"]`)) p.hidden = p.dataset.panel !== id;
 }
 
-const CONTROL_TABS = [['events', 'Ereignisse & Meldungen', 'megaphone'], ['econ', 'Wirtschaft & Politik', 'scales'], ['rivals', 'Rivalen', 'swords'], ['tours', 'Turniere', 'trophy'], ['marks', 'Logos', 'image'], ['reset', 'Neu aufsetzen', 'refresh']];
+const CONTROL_TABS = [['events', 'Ereignisse & Meldungen', 'megaphone'], ['econ', 'Wirtschaft & Politik', 'scales'], ['rivals', 'Rivalen', 'swords'], ['tours', 'Turniere', 'trophy'], ['marks', 'Logos', 'image'], ['firms', 'Spielerfirmen', 'rocket'], ['reset', 'Neu aufsetzen', 'refresh']];
 export function controlHtml() {
   if (!CONTROL_TABS.some((t) => t[0] === subtab.control)) subtab.control = 'events';
   return `${subtabsHtml('control', CONTROL_TABS)}${panel('control', 'events', eventsHtml())}
@@ -57,6 +57,7 @@ export function controlHtml() {
     ${panel('control', 'rivals', rivalsHtml() || '<p class="muted">Rivalen sind nicht verfügbar.</p>')}
     ${panel('control', 'tours', `<div class="card"><h2 class="card-h">Turniere (K.-o.-System)</h2><div class="body" id="tourAdmin"><p class="muted">Lade …</p></div></div>${evtAdminCard}`)}
     ${panel('control', 'marks', `<div class="card"><h2 class="card-h">${icon('image')} Logo-Pool für Börsenneulinge</h2><div class="body" id="marksAdmin"><p class="muted">Lade …</p></div></div>`)}
+    ${panel('control', 'firms', `<div class="card"><h2 class="card-h">${icon('rocket')} Spielerfirmen</h2><div class="body" id="firmsAdmin"><p class="muted">Lade …</p></div></div>`)}
     ${panel('control', 'reset', `<div class="card"><h2 class="card-h">${icon('refresh')} Börse neu aufsetzen (mit Vorgeschichte)</h2><div class="body" id="phAdmin">${phHtml()}</div></div>`)}`;
 }
 
@@ -348,6 +349,35 @@ export function markPick(sym) {
     close();
     action('mark', { value: { symbol: sym, key: b.dataset.key } }, `${f.name} trägt jetzt ${b.dataset.key}.`);   // lädt Übersicht und Logos neu
   });
+}
+
+// ================================================================ Spielerfirmen (firm.js)
+let firms = null;
+const F_STATUS = { startup: 'Startup', ipo: 'Zeichnung', listed: 'notiert', closed: 'beendet' };
+const F_END = { aufgeloest: 'aufgelöst', insolvenz: 'insolvent', delisted: 'von der Börse genommen', admin: 'von der Spielleitung beendet' };
+const mioA = (x) => (Number.isFinite(x) ? `${num(x / 1e6, 1)} Mio. €` : '–');
+export async function loadFirmsAdmin() {
+  try { firms = await api('/api/admin/firms'); } catch (e) { toast(e.message, 'err'); return; }
+  const el = $('#firmsAdmin');
+  if (el) el.innerHTML = firmsHtml();
+}
+function firmsHtml() {
+  const f = firms;
+  const rows = f.firms.map((x) => `<tr><td><b>${esc(x.name)}</b><small class="block muted">${esc(x.symbol)} · ${esc(x.sector)} · gegründet ${(dl(x.foundedDay))}${x.ipoDay ? ` · Börse seit ${(dl(x.ipoDay))}` : ''}</small></td>
+    <td>${esc(x.founder)}<small class="block muted">${int(x.holders)} Inhaber</small></td>
+    <td>${esc(F_STATUS[x.status] ?? x.status)}${x.ended ? `<small class="block muted">${esc(F_END[x.ended.reason] ?? x.ended.reason)} (${(dl(x.ended.day))})</small>` : ''}</td>
+    <td class="num">${eur(x.paid, 0)}</td><td class="num">${eur(x.stake, 0)}</td><td class="num">${x.mcap != null ? mioA(x.mcap) : mioA(x.book)}</td><td>${esc(x.rating ?? '–')}</td>
+    <td class="num">${int(x.reports)}</td><td class="num">${num(x.trust, 2)}${x.misses ? `<small class="block muted">${int(x.misses)} verfehlt</small>` : ''}</td><td class="num">${int(x.dd)}</td>
+    <td>${x.status === 'startup' ? `<button type="button" class="btn sell small" data-a="firmClose" data-id="${esc(x.id)}" data-name="${esc(x.name)}">Beenden …</button>` : ''}</td></tr>`).join('');
+  return `<p class="small">Spieler gründen ab der eingestellten Stufe eigene Firmen (${goSet('corp', 'Einstellungen → Spielerfirmen')}). Diese Saison ${int(f.seasonUsed)} von ${int(f.maxPerSeason)} Gründungen, höchstens ${int(f.maxActive)} aktive Firmen${f.enabled ? '' : ' · <b>Gründungen abgeschaltet</b>'}.
+    Beteiligungswert = Anteile × Kurs (vor dem Börsengang Buchwert) ÷ Maßstab. Beenden zahlt vor dem Börsengang den Buchwert abzüglich 5 % aus; notierte Firmen beendet erst Schritt B.</p>
+    ${f.firms.length ? `<div class="scroll-x"><table><thead><tr><th>Firma</th><th>Gründer</th><th>Stand</th><th class="num">Einlagen</th><th class="num">Beteiligungen</th><th class="num">Wert</th><th>Note</th><th class="num">Quartale</th><th class="num">Vertrauen</th><th class="num">Eigengesch.</th><th><span class="sr">Aktionen</span></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">Noch keine Spielerfirmen.</p>'}
+    ${f.log.length ? `<h3 class="h4">Verlauf</h3><ul class="small">${f.log.map((l) => `<li>${(dl(l.day))}: ${esc(l.text)}</li>`).join('')}</ul>` : ''}`;
+}
+export async function firmClose(a) {
+  if (!(await ask({ title: `${a.dataset.name} beenden?`, text: 'Alle Inhaber erhalten den Buchwert ihrer Anteile abzüglich 5 % Abwicklungskosten. Kürzel und Logo werden frei.', ok: 'Beenden', danger: true }))) return;
+  await action('firmClose', { value: { id: a.dataset.id } }, `${a.dataset.name} beendet.`);
+  loadFirmsAdmin();
 }
 
 // ================================================================ Börse neu aufsetzen (mit Vorgeschichte)

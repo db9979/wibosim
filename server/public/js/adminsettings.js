@@ -69,7 +69,7 @@ function fieldHtml(section, key, meta, value) {
 const SET_CATS = [
   ['time', 'Zeit & Handelszeiten', 'timer', ['Zeit', 'Abend & Wochenende']],
   ['market', 'Markt & Handel', 'chart-up', ['Markt', 'Märkte', 'Gebühren & Orders', 'Leerverkauf & Margin', 'Steuern']],
-  ['corp', 'Unternehmen', 'briefcase', ['Börsengänge', 'Abspaltung & Fusion', 'Aktiensplit', 'Hauptversammlungen', 'Beteiligungen', 'Börsenrückzug']],
+  ['corp', 'Unternehmen', 'briefcase', ['Börsengänge', 'Spielerfirmen', 'Abspaltung & Fusion', 'Aktiensplit', 'Hauptversammlungen', 'Beteiligungen', 'Börsenrückzug']],
   ['politics', 'Politik & Wirtschaft', 'scales', ['Politik', 'Wirtschaft & Szenarien', 'Bevölkerung']],
   ['players', 'Spieler & Gemeinschaft', 'users', ['Spieler & Saison', 'Analysen & Tippspiel', 'Clans & Fonds', 'Turniere']],
   ['unlock', 'Freischaltungen', 'key', ['Freischaltungen']],

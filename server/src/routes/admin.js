@@ -84,6 +84,7 @@ export function installAdmin(app, ctx) {
   // Energiedaten: Status je Quelle, Kennzahlen und Wirkung; „Jetzt abrufen“ (höchstens einmal je Minute)
   // Logo-Pool der Börsenneulinge: Übersicht (Umweisen läuft als Admin-Aktion „mark“ mit Audit-Eintrag)
   app.get('/api/admin/marks', admin, wrap(() => game.marks.view()));
+  app.get('/api/admin/firms', admin, wrap(() => game.firm.adminView()));   // Spielerfirmen (firm.js): Übersicht; Beenden als Admin-Aktion „firmClose“
   app.get('/api/admin/evt', admin, wrap(() => game.evt.adminView()));   // Sonderereignisse: Plan, Wochenend-Turnier, Finalwoche
   expAdminRoutes(app, { admin, wrap, game, audit: (who, what, d) => store.audit(who, what, d) });   // Leserbriefe (letters.js)
   app.get('/api/admin/energy', admin, wrap(() => ({ energy: game.energy.adminView(), feed: energyFeed.statusView() })));

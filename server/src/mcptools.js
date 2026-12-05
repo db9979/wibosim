@@ -402,6 +402,29 @@ export const TOOLS = [
       return { text, data: v };
     },
   },
+  {
+    name: 'list_player_firms', title: 'Spielerfirmen',
+    description: 'Von Spielern gegründete Firmen (nur lesen): Name, Kürzel, Branche, Stand (Startup, Zeichnung, an der Börse), Gründer. Mit symbol die öffentlichen Angaben einer Gründerfirma: Gründergruppe, Haltefrist, Strategie, Glaubwürdigkeit des Vorstands und gemeldete Eigengeschäfte (Directors\' Dealings).',
+    inputSchema: obj({ symbol: { ...S.symbol, description: 'Kürzel einer Spielerfirma für die Detailangaben (optional)' } }),
+    annotations: RO,
+    run({ game, p }, a) {
+      const STATUS = { startup: 'Startup', ipo: 'Zeichnung läuft', listed: 'an der Börse', closed: 'beendet' };
+      if (a.symbol) {
+        const info = game.firm.publicInfo(sym(a.symbol));
+        if (!info) throw new Error(`„${sym(a.symbol)}“ ist keine Spielerfirma`);
+        const text = [
+          `${info.name} · Gründer ${info.founder} · ${STATUS[info.status] ?? info.status}${Number.isFinite(info.groupPct) ? ` · Gründergruppe ${num(info.groupPct * 100, 1)} %` : ''}${info.lockUntil ? ` · Haltefrist bis Handelstag ${info.lockUntil}` : ''}`,
+          `Strategie: ${Object.values(info.levers ?? {}).join(' · ')}`,
+          `Glaubwürdigkeit: ${info.credibility.text}${info.credibility.misses ? ` (${info.credibility.misses} verfehlte Prognosen)` : ''}`,
+          info.dd.length ? `Eigengeschäfte: ${info.dd.slice(0, 5).map((d) => `Tag ${d.day} ${d.name} (${d.role}) ${d.side === 'sell' ? 'verkauft' : 'kauft'} ${num(d.qty, 0)} zu ${eur(d.price)}`).join('; ')}` : 'Keine Eigengeschäfte gemeldet.',
+        ].join('\n');
+        return { text, data: info };
+      }
+      const list = game.firm.view(p).firms;
+      const text = list.length ? list.map((x) => `${x.symbol} · ${x.name} · ${x.sectorName ?? x.sector} · ${STATUS[x.status] ?? x.status} · Gründer ${x.founder}`).join('\n') : 'Noch keine Spielerfirmen.';
+      return { text, data: { items: list } };
+    },
+  },
   // ---------------------------------------------------------------- Handeln
   {
     name: 'place_order', title: 'Order platzieren', trade: true,

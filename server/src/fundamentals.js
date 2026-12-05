@@ -63,7 +63,8 @@ export function accruedDividend(s, day, quarterDays) {
 export function fundamentalValue(s, ctx) {
   const f = s.fund;
   const core = coreValue(s, ctx);
-  return Math.max(0.5, core * bookAnchor(s, core) * Math.exp(streakLog(f) - creditLog(f))) + accruedDividend(s, ctx.day, ctx.quarterDays);
+  // Spielerfirmen (firm.js): Glaubwürdigkeitsabschlag nach verfehlten optimistischen Prognosen (f.credLog, log.)
+  return Math.max(0.5, core * bookAnchor(s, core) * Math.exp(streakLog(f) - creditLog(f) - (f.credLog ?? 0))) + accruedDividend(s, ctx.day, ctx.quarterDays);
 }
 
 /**
@@ -153,7 +154,8 @@ function updateStreak(f, q) {
   const st = (f.streak ??= { yoy: 0, beat: 0, hit: 0 });
   const yAgo = f.quarters.length >= 5 ? f.quarters.at(-5) : null;
   const grew = !!yAgo && q.eps > 0 && q.eps > yAgo.eps;
-  const beat = q.surprise > 0.002;
+  // Spielerfirmen: eine bewusst vorsichtige Prognose (q.under = Abweichung von der wahren Erwartung) erzeugt keine Serie
+  const beat = Math.min(q.surprise, q.under ?? q.surprise) > 0.002;
   let broke = null;
   if (grew) st.yoy++;
   else { if (st.yoy >= STREAK_MIN) broke = { kind: 'yoy', n: st.yoy, hit: streakHit(st.yoy) }; st.yoy = 0; }
@@ -196,8 +198,10 @@ export function initFundamentals(s, idx, day) {
 function drawQuarter(s, macro) {
   const sec = SECTORS[s.sector];
   const infl = macro.inflation - INFL_TARGET;
-  const drift = sec.gdpSens * (macro.gdp - TREND_GDP) * 0.02 + (sec.pricing - sec.cost) * infl * 0.01
-    + (macro.sectorMood[s.sector] ?? 0) * 0.04 + (macro.regime === 'recession' ? -0.06 * recessionLev(s) : 0);
+  // s.sens: eigene Empfindlichkeiten einer Spielerfirma (firm.js: Preisstrategie, Nachbarbranche) statt der Branchenwerte
+  const sn = s.sens;
+  const drift = (sn?.gdp ?? sec.gdpSens) * (macro.gdp - TREND_GDP) * 0.02 + (sn?.pc ?? (sec.pricing - sec.cost)) * infl * 0.01
+    + (macro.sectorMood[s.sector] ?? 0) * 0.04 + (macro.regime === 'recession' ? -0.06 * recessionLev(s) * (sn?.rec ?? 1) : 0);
   return { surprise: clamp(gauss() * 0.04 + drift + 0.005, -0.4, 0.4), drift, cutF: 1 };
 }
 
@@ -312,13 +316,17 @@ export function dailyFundamentals(s, day, macro, quarterDays, idioSd = IDIO_SD) 
     const infl = macro.inflation - INFL_TARGET;
     // Erwartung vor einer etwaigen Warnung: daran bemisst sich das Ergebnis; gemeldet wird die Überraschung ggü. dem aktuellen Konsens
     const est = f.consensus;
-    const eps = r2((est / (pre.cutF ?? 1)) * (1 + pre.surprise));
+    // Spielerfirmen (firm.js): f.gbias = Abstand des Konsens von der wahren Erwartung durch die Prognose des Vorstands.
+    // Das Ergebnis bemisst sich an der wahren Erwartung, die Überraschung am (verzerrten) Konsens.
+    const gb = f.gbias ?? 0;
+    const eps = r2((est / (1 + gb) / (pre.cutF ?? 1)) * (1 + pre.surprise));
     const surprise = est > 0 ? eps / est - 1 : 0;
     // Umsatz: erwarteter Gewinn / Marge (Branche, Firma, Jahreszeit, Konjunktur und Energie). Das Rauschen nutzt den
     // gauss()-Wert, der schon immer an dieser Stelle gezogen wurde – die Zufallsfolge und damit Gewinne und Kurse bleiben gleich.
     const label = nextQuarterLabel(f.quarters);
-    const revenue = deriveRevenue(s, est / (pre.cutF ?? 1), eps, label, { noise: gauss(), macro });
+    const revenue = deriveRevenue(s, est / (1 + gb) / (pre.cutF ?? 1), eps, label, { noise: gauss(), macro });
     const q = { label, eps, est, surprise, revenue, day };
+    if (gb) q.under = pre.surprise;
     f.quarters.push(q);
     const broke = updateStreak(f, q);
     if (f.quarters.length > 12) f.quarters.shift();
@@ -328,11 +336,12 @@ export function dailyFundamentals(s, day, macro, quarterDays, idioSd = IDIO_SD) 
     const guidance = clamp(noise + pre.surprise * 0.3, -0.1, 0.1);
     // Konjunkturteil (log) fortschreiben: Abstand zum Pfad ohne Konjunktureinfluss (Überraschung, Nachhall in der Prognose,
     // Ausblick). Analysten erwarten, dass sich davon CYC_REVERT je Quartal zurückbildet.
-    const base = (est / (pre.cutF ?? 1)) * (1 + pre.surprise - pre.drift) * (1 + f.g / 4 + clamp(noise + (pre.surprise - pre.drift) * 0.3, -0.1, 0.1));
+    const base = (est / (1 + gb) / (pre.cutF ?? 1)) * (1 + pre.surprise - pre.drift) * (1 + f.g / 4 + clamp(noise + (pre.surprise - pre.drift) * 0.3, -0.1, 0.1));
     const full = eps * (1 + f.g / 4 + guidance + outlook);
     const cyc = (f.cyc ?? 0) + (base > 0 && full > 0 ? Math.log(full / base) : 0);
     f.cyc = cyc * (1 - CYC_REVERT);
     f.consensus = r2(Math.max(0.01, full * Math.exp(-CYC_REVERT * cyc)));
+    if (gb) f.gbias = 0;   // neuer Konsens aus dem echten Ergebnis; firm.js setzt die Prognose danach wieder auf
     f.nextEarningsDay = day + quarterDays;
     f.warningIssued = false;
     const div = r2(Math.max(0, eps) * payoutNow(s));

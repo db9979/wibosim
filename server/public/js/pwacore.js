@@ -34,7 +34,7 @@ export function deviceState(e) {
   return e.subscribed && e.perm === 'granted' ? 'on' : 'off';
 }
 
-const VIEWS = new Set(['heute', 'markt', 'handeln', 'depot', 'termine', 'parlament', 'battles', 'clans', 'fortschritt', 'community', 'post', 'news', 'hilfe']);
+const VIEWS = new Set(['heute', 'markt', 'handeln', 'depot', 'termine', 'parlament', 'battles', 'clans', 'gruender', 'fortschritt', 'community', 'post', 'news', 'hilfe']);
 
 /** Deep-Link (z. B. /#depot, /#firma/NVLT, /#post/nachrichten/Anna) → Ziel im Spiel: {view} | {symbol} | {dm} | null */
 export function navTarget(url, origin) {

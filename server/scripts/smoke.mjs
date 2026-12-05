@@ -30,7 +30,7 @@ const { chromium, devices } = pw;
 
 const T0 = Date.now();
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const GAME_VIEWS = ['heute', 'markt', 'handeln', 'depot', 'termine', 'parlament', 'battles', 'clans', 'fortschritt', 'community', 'post', 'news', 'hilfe', 'mehr'];
+const GAME_VIEWS = ['heute', 'markt', 'handeln', 'depot', 'termine', 'parlament', 'battles', 'clans', 'gruender', 'fortschritt', 'community', 'post', 'news', 'hilfe', 'mehr'];
 const ADMIN_SECS = ['overview', 'settings', 'players', 'control', 'moderation', 'bots', 'ki', 'bugs', 'log'];
 const DEVS = [['desk', { viewport: { width: 1440, height: 900 } }], ['phone', { ...devices['iPhone 13'] }]].filter(([k]) => !a.only || a.only === k);
 // Meldungen, die nichts mit dem Spiel zu tun haben (Testserver ohne Internet)

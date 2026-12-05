@@ -86,3 +86,36 @@ tragen „Admin“ im Namen.
 - `npm test` muss vollständig grün sein, und die Zahl der Tests darf nicht sinken.
 - `node scripts/smoke.mjs` startet einen Browser-Smoketest, mit `--shots ordner` auch mit Screenshots.
 - `node scripts/loadtest.mjs` misst Taktzeit und Datenmenge je Client.
+
+## Spielerfirmen (`firm.js`, `firmmodel.js`)
+
+Schritt A der Spielerfirmen: Gründung, Startup-Phase, Börsengang über `ipo.js`, Vorstandssitzung je Quartal und die
+Fairness-Regeln. `firmmodel.js` enthält nur Regeln und Zahlen (Hebel, Kosten, Wachstumsaufschläge, Prognose,
+Glaubwürdigkeit) und hat keine Abhängigkeiten. `firm.js` (Klasse `Firms`, `g.firm`) hält den Zustand, rechnet den
+Startup-Takt und bietet die Aktionen (`firmActions`) an.
+
+- Ein Startup ist eine „Schattenaktie“: dieselbe Struktur wie eine notierte Aktie (`fundamentals.js`, `credit.js`),
+  aber nicht in `g.stocks`. `g.firm.newDay()` (aus `day.js` nach `ipo.newDay`) rechnet ihre Quartale. Bei der Erstnotiz
+  übergibt `ipo.#list` die Unternehmenszahlen (`fundForListing`) an `listStock`; danach ist die Firma eine normale Aktie
+  mit `s.firm = <Firmen-ID>`.
+- Wer `s.firm` sieht, behandelt die Aktie als Spielerfirma: `corporate.js` (keine Zufallsereignisse und Übernahmen),
+  `merger.js`, `spinoff.js` und `agm.js` lassen sie aus, `exchange.js` ruft `g.firm.checkOrder` (Insiderregel),
+  `economy.js` meldet Zahlen und Dividenden an `g.firm`, `politics.js` trifft auch die Schattenaktien.
+- Maßstab: Beteiligungswert = Anteile × Kurs (vor dem Börsengang Buchwert je Aktie) ÷ `firmScale`. In `game.equity`
+  zählt `g.firm.equityOf(pid)` = Wert minus Stand zum Saisonbeginn (`holder.base`, `rebase()` beim Saisonwechsel).
+- Prognose: `fund.gbias` verschiebt nur den Konsens; das Ergebnis richtet sich nach der Wahrheit (`fundamentals.js`).
+  `fund.credLog` ist der Glaubwürdigkeitsabschlag im inneren Wert. Der Ranglistenwert rechnet `gbias` heraus.
+
+Andockstellen für Schritt B:
+
+| Thema | Wo andocken |
+|---|---|
+| Hauptversammlung | `agm.js` überspringt `s.firm` (Filter in `newDay`). B nimmt den Filter heraus und lässt die Gründergruppe mit `g.firm.groupShares(pf)` abstimmen. |
+| Ad-hoc-Meldungen | neue Aktion neben `firmDecide` in `firmActions`; Meldung wie in `decide` über `g.addNews` und `g.chronicle.add`. Ein Ad-hoc öffnet bzw. schließt das Handelsfenster (`windowWhy`). |
+| Lobby | `politics.js`: Gründer über `g.firm.firmOf(pid)` erkennen; Wirkung nur über `addPolicyEffect` (wie Gesetze). |
+| Übernahme, Rückzug, Insolvenz | `corporate.js #free` und `merger.js #busy` sperren `s.firm`. Ende einer Firma immer über `Firms.#close(pf, reason)` (Auszahlung, Rangliste, Logo, Meldung); `#listedDay` erkennt eine von der Börse genommene Aktie. |
+| Unternehmer-Rangliste | Daten aus `adminView()`/`publicInfo()`: Einlagen (`holder.paid`), Beteiligungswert (`stakeValue`), Dividenden (`holder.divs`). |
+| Rivalen als Gründer | `canFound` lehnt `p.rival` ab. B ruft für Rivalen `found`, `decide`, `applyIpo` mit Strategien wie in `scripts/firmsim.mjs`. |
+| Erfolge | `onListed` ruft `g.achievements.onEvent(p, 'firmListed')` – Erfolge dafür kommen mit B. |
+
+Prüfen: `src/firm.test.js` und die Mehrjahres-Simulation `node scripts/firmsim.mjs` (Ergebnisse in `docs/BALANCING.md`).

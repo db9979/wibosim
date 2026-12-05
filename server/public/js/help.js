@@ -156,6 +156,7 @@ export function hintsForView(view, S) {
     else firstTime('plan', 'Dein Plan', 'Hier bereitest du den nächsten Handelstag vor: Orders, Kursalarme, Watchlist und Termine.', { help: 'plan' });
   } else if (view === 'parlament') firstTime('politik', 'Politik', 'Gesetze verändern Gewinne ganzer Branchen. Der Markt preist die Wahrscheinlichkeit schon während der Abstimmung ein – deine Stimme zählt mit.', { help: 'abstimmung' });
   else if (view === 'battles') firstTime('battle', 'Battles', 'Duelle in einem eigenen Depot mit 50.000 € – dein Hauptdepot bleibt unberührt.', { help: 'schnellBattle' });
+  else if (view === 'gruender') firstTime('gruender', 'Meine Firma', 'Gründe eine eigene Firma, führe sie als Vorstand und bring sie an die Börse – ohne direkten Kurshebel und mit fairen Insiderregeln.', { help: 'firma' });
   else if (view === 'clans') firstTime('clans', 'Clans', 'Gemeinsam spielen: Clan-Fonds, Pinnwand und ein Wochenziel mit XP für alle.', { help: 'clans' });
 }
 

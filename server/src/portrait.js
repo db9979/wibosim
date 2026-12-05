@@ -180,6 +180,8 @@ export class Portrait {
       symbol: sym, name: s.name, sector: s.sector, sectorName: sec.name ?? s.sector, mark: safe(() => g.marks.of(sym)) ?? null,
       desc: s.desc ?? '', founded: s.founded ?? null, hq: s.hq ?? null, employees: s.employees ?? null,
       ipo: s.ipo ? { day: s.ipo.day ?? null, price: s.ipo.rawPrice ?? s.ipo.price ?? null } : null,
+      // Spielerfirma (firm.js): Gründer-Kennzeichen im Kopf
+      founder: s.firm ? safe(() => g.firm.publicInfo(sym)?.founder) ?? null : null,
       index: idxName, indexId: idxId, seg, indices: delisted ? [] : safe(() => g.indices.weightsOf(sym)) ?? [],
       last: fin(nowPx), prevClose: fin(s.prevClose), change: fin(change, 3), shares: s.shares ?? null, mcap: Number.isFinite(nowPx) && s.shares ? nowPx * s.shares : null,
       rating: f?.cr ? RATINGS[f.cr.n] : null, outlook: f?.cr?.outlook ?? null, profile: cr?.profile ?? null,
