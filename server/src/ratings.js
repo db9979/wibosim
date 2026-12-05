@@ -35,5 +35,3 @@ export function defaultProbQ(n) { return PD_Q[Math.round(n)] ?? 0; }
 
 /** Staatsrating (AAA, AA, A, BBB, BB, B) → Notenindex der Unternehmensskala */
 export const SOV_NOTCH = { AAA: 0, AA: 2, A: 5, BBB: 8, BB: 11, B: 14 };
-
-export const OUTLOOK_LABEL = { positiv: 'positiv', stabil: 'stabil', negativ: 'negativ' };

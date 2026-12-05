@@ -18,7 +18,6 @@ import { MONTHS } from './assets.js';
 
 export const WHEAT = 'WEIZ';
 export const WHEAT_BASE = 218;
-const TAU = 2 * Math.PI;
 export const HARVEST = 0.58;            // Stelle im Jahr (≈ Ende Juli)
 const GROW0 = 0.17, GROW1 = 0.56;      // Wachstumszeit (März … Mitte Juli): Wetter wirkt auf die Ernteprognose
 const ELAST = 2.5;                      // Preis (log.) je Ernteabweichung (log.)

@@ -5,7 +5,6 @@ import { S, loggedIn } from './state.js';
 import { api, trail, errorLog, logError, conn } from './net.js';
 import { toast, openModal, coarse } from './ui.js';
 import { esc, $ } from './util.js';
-import { icon } from './icons.js';
 
 // ---------------------------------------------------------------- Fehler mitschneiden
 function markBug() { const d = $('#bugDot'); if (d) d.hidden = false; }

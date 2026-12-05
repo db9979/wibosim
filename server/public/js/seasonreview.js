@@ -2,7 +2,7 @@
 // größter Fehlgriff, meistgehandelte Aktie, Orders, Steuern, Gebühren, Dividenden, Erfolge und augenzwinkernde Titel.
 // Laufende Saison als „Zwischenstand“, frühere Saisons aus den gespeicherten Snapshots. „Als Bild speichern“ zeichnet
 // die Karte auf ein Canvas und lädt sie als PNG herunter.
-import { S, loggedIn } from './state.js';
+import { loggedIn } from './state.js';
 import { request, on } from './net.js';
 import { kiTag, paras } from './stage.js';
 import { toast, openModal } from './ui.js';

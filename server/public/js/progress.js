@@ -1,8 +1,8 @@
 // Fortschritt: Aufgaben (täglich/wöchentlich), XP & Level, Liga mit Auf-/Abstiegszonen, Ranglisten, Erfolge, Saisonrückblick.
-import { S, sub, changed, loggedIn } from './state.js';
+import { S, sub, loggedIn } from './state.js';
 import { request } from './net.js';
-import { toast, openModal } from './ui.js';
-import { esc, $, int, num, eur, pct, chg, frac, dateY, patch, player, meter } from './util.js';
+import { toast } from './ui.js';
+import { esc, $, int, num, eur, chg, dateY, patch, player, meter } from './util.js';
 import { icon } from './icons.js';
 import { art, emptyArt } from './art.js';
 import { avatar } from './avatar.js';

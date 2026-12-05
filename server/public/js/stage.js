@@ -100,7 +100,6 @@ export async function loadInterviews() {
 function onInterview(m) {
   const it = m.interview;
   if (!it?.id) return;
-  const known = (S.interviews ?? []).some((x) => x.id === it.id);
   S.interviews = [it, ...(S.interviews ?? []).filter((x) => x.id !== it.id)].sort((a, b) => b.ts - a.ts).slice(0, 30);
   changed('interviews');
   if (ivModal?.id === it.id) patch(ivModal.el.querySelector('.stage-iv-wrap'), interviewHtml(it));

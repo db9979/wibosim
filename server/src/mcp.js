@@ -197,7 +197,7 @@ export class McpServer {
   #visibleTools({ key, cfg }) { return TOOLS.filter((t) => !t.trade || (key.scope === 'trade' && cfg.mcpTrade)); }
 
   #call(m, ctx, ok) {
-    const { key, p, session, cfg } = ctx;
+    const { key, session, cfg } = ctx;
     const params = m.params && typeof m.params === 'object' ? m.params : {};
     const tool = typeof params.name === 'string' ? TOOL_MAP.get(params.name) : null;
     if (!tool) return rpcError(m.id, -32602, `Unbekanntes Werkzeug: ${String(params.name ?? '').slice(0, 60)}`);

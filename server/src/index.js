@@ -81,7 +81,7 @@ installShutdown(ctx);
 // ------------------------------------------------------------ Nachrichten, Energiedaten, Neuaufsetzen, Updates
 const news = ctx.news = createNews(game);
 news.start();
-const energyFeed = ctx.energyFeed = createEnergyFeed(game, store);
+ctx.energyFeed = createEnergyFeed(game, store);
 // Börse neu aufsetzen (mit Vorgeschichte): Simulation im Worker, danach Spielstand neu laden
 const prehistory = ctx.prehistory = new Prehistory(game, { onReload: () => { news.wireLlm(); } });
 const updateCheck = ctx.updateCheck = new UpdateCheck(process.env.WIBOSIM_REPO || 'db9979/wibosim');

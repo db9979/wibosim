@@ -17,7 +17,6 @@ const spark = new Map();               // Index-ID → Werte für den Mini-Verla
 let health = null;
 
 export function initSplash({ authed }) { onAuthed = authed; }
-export const splashOpen = () => !!el;
 
 const SIGNET = '<svg class="spl-signet" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs><linearGradient id="splG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4F8BFF"/><stop offset="1" stop-color="#1E40AF"/></linearGradient></defs><rect width="64" height="64" rx="15" fill="url(#splG)"/><path d="M12.5 21.5 21 44.5l10-17 10 17" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><path d="M41 44.5 51 15.5M42.5 15.5H51v8.5" fill="none" stroke="#FCD34D" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 

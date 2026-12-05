@@ -60,8 +60,3 @@ export function computeOutlook({ macro, rateEff, ext = {}, policy = {}, normal =
   }
   return out;
 }
-
-/** Kurzurteil für die Anzeige */
-export function outlookWord(pp) {
-  return pp >= 1.5 ? 'deutlich besser' : pp >= 0.4 ? 'besser' : pp <= -1.5 ? 'deutlich schwächer' : pp <= -0.4 ? 'schwächer' : 'normal';
-}

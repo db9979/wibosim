@@ -241,6 +241,3 @@ Schreib den Rückblick als zusammenhängenden Text: vier bis sechs Sätze, höch
     }
   }
 }
-
-/** Erzähltext-Vorlage für einen frisch gebauten Snapshot (seasonreview.js) */
-export const storyFor = (review) => ({ text: reviewStoryTemplate(review), by: 'vorlage' });

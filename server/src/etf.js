@@ -48,7 +48,6 @@ export const ETFS = ETF_DEFS.map((d) => ({
   symbol: d.symbol, kind: 'etf', name: d.name, price: d.price, shares: SHARES, vol: d.vol, pullDays: 0.3, misSd: 0, liq: 1,
   desc: descOf(d), etf: { index: d.index ?? null, sectors: d.sectors ?? null, ter: d.ter },
 }));
-export const ETF_SYMBOLS = new Set(ETF_DEFS.map((d) => d.symbol));
 
 const r4 = (x) => Math.round(x * 1e4) / 1e4;
 

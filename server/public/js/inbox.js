@@ -362,5 +362,3 @@ export function initInbox() {
   });
   sub('inbox dms', rerender);
 }
-
-export const inboxFolders = FOLDERS;

@@ -4,7 +4,7 @@ import { art } from './art.js';
 import { S, sub, loggedIn } from './state.js';
 import { request, on } from './net.js';
 import { toast, openModal } from './ui.js';
-import { esc, int, eur, pct, chg, when, meter, player } from './util.js';
+import { esc, int, eur, chg, when, meter, player } from './util.js';
 import { icon } from './icons.js';
 import { logo } from './logos.js';
 import { kiTag, loadPaper } from './press.js';

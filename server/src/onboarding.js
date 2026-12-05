@@ -41,7 +41,6 @@ export const ONB_TASKS = [
     text: 'Der Coach kennt dein Depot und deine Aufträge. Frag ihn etwa, ob dein Depot gut verteilt ist – oder stell im Hilfe-Chat eine Frage zu den Regeln.',
     target: { act: 'coach' }, btn: 'Coach fragen' },
 ];
-const BY_ID = Object.fromEntries(ONB_TASKS.map((t) => [t.id, t]));
 export const ONB_XP_TOTAL = ONB_TASKS.reduce((a, t) => a + t.xp, 0) + ONB_BONUS_XP;
 
 /** Zahl der Branchen, aus denen der Spieler gerade Aktien hält (long) */
@@ -132,5 +131,3 @@ registerTodo('onboarding', (g, p) => {
   return [{ id: 'onboarding', group: 'start', icon: 'cap', title: `Einstieg: ${v.n} von ${v.total} Aufgaben erledigt`,
     detail: next ? `Als Nächstes: ${next.title}` : 'Alles geschafft!', target: next?.target ?? { view: 'fortschritt' }, btn: next?.btn ?? 'Ansehen', onb: v }];
 });
-
-export { BY_ID as ONB_BY_ID };

@@ -4,7 +4,7 @@ import { avatar } from './avatar.js';
 import { S, sub, changed, loggedIn } from './state.js';
 import { request } from './net.js';
 import { toast, openModal } from './ui.js';
-import { esc, $, int, num, pct, chg, ago, when, dateY, patch, player, meter, kiBadge, setText } from './util.js';
+import { esc, $, int, pct, chg, ago, dateY, patch, player, meter, kiBadge, setText } from './util.js';
 import { icon } from './icons.js';
 import { itemBadge } from './badges.js';
 import { inviteCardHtml, loadInvites } from './invite.js';

@@ -464,8 +464,6 @@ const ART = {
     <rect class="a-twinkle" style="transform-origin:53px 34px;animation-delay:1.4s" x="51.5" y="32.5" width="3" height="3" rx=".6" fill="#ff6b8a" transform="rotate(20 53 34)"/>`,
 };
 
-export const ART_NAMES = Object.keys(ART);
-
 /**
  * Illustriertes Bild-Icon. `cls` ergänzt Klassen (z. B. Größe), `label` macht es für Screenreader sichtbar.
  */

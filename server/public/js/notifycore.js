@@ -48,7 +48,6 @@ export const RELATED_HINT = 'Bezug heißt: Du folgst dem Rivalen, hattest ein Ba
 
 /** Meldungsart → Kategorie (null = Pflichtmeldung) */
 export const kindCat = (kind) => KIND_CAT[kind] ?? null;
-export const catOf = (k) => CAT[k] ?? null;
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const tzOk = new Map();

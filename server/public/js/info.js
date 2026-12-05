@@ -6,7 +6,7 @@ import { toast, gl } from './ui.js';
 import { newsList, gasHtml, paintGas } from './trade.js';
 import { outlookHtml, ratingBadge } from './credit.js';
 import { paint, lineChart, curveChart } from './charts.js';
-import { esc, $, int, num, eur, pct, chg, frac, dirCls, arrow, countdown, now, when, wdDate, time, ago, patch, player } from './util.js';
+import { esc, $, int, num, eur, chg, frac, dirCls, arrow, countdown, now, when, wdDate, time, patch, player } from './util.js';
 import { icon } from './icons.js';
 import { tickerToggleHtml } from './newsticker.js';
 import { logo } from './logos.js';
@@ -490,8 +490,6 @@ async function loadFormer() {
   try { S.former = (await request('formerList')).former; } catch (err) { toast(err.message, 'err'); S.former = S.former ?? { list: [] }; }
   if (S.view === 'news' && newsTab === 'former') renderNews();
 }
-/** Von außen direkt „Ehemalige Firmen“ öffnen */
-export function showFormer() { newsTab = 'former'; renderNews(); loadFormer(); }
 export const showTermine = () => { renderTermine(); loadTermine(); };
 export const showNews = renderNews;
 /** Von außen (Marktliste) direkt die Indexansicht öffnen */

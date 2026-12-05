@@ -1,12 +1,12 @@
 // Depot: Kennzahlen, Margin, Positionen, offene & bedingte Orders, Rückrufe, Rang und Journal.
 import { emptyArt } from './art.js';
-import { S, sub, changed, loggedIn } from './state.js';
+import { S, sub, loggedIn } from './state.js';
 import { request } from './net.js';
 import { toast, ask, gl } from './ui.js';
 import { prefill } from './trade.js';
 import { pendingFor, pendingRowDepot } from './pending.js';
 import { derivDepotHtml } from './derivs.js';
-import { esc, $, int, num, eur, pct, chg, chgEur, frac, dirCls, countdown, now, when, dateY, time, patch, store, uid } from './util.js';
+import { esc, $, int, num, eur, pct, chg, chgEur, frac, dirCls, countdown, now, when, dateY, patch, store, uid } from './util.js';
 import { logo } from './logos.js';
 import { icon } from './icons.js';
 import { coachCardHtml } from './coach.js';

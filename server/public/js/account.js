@@ -4,7 +4,7 @@ import { S, changed, sub } from './state.js';
 import { POLICY_LABEL } from './dm.js';
 import { api, request, setToken, getToken, trail } from './net.js';
 import { toast, openModal, closeAllModals } from './ui.js';
-import { esc, $, int, num, store, timeS } from './util.js';
+import { esc, int, num, store, timeS } from './util.js';
 import { soundOn, setSound, unlockSound, playConfirm } from './sound.js';
 import { themeChooser } from './theme.js';
 import { pendingInvite, inviteHeadHtml, afterRegister, inviteFieldsetHtml } from './invite.js';

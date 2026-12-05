@@ -263,8 +263,6 @@ export function markSvg(sym, name = '', o = {}) {
   const [c, body, light] = resolve(sym, name, o);
   return plate(c) + body + edge(light);
 }
-/** Pool-Marke über ihren Schlüssel (für Admin-Übersicht und Vorschau) */
-export const poolSvg = (key) => (isPoolKey(key) ? plate(POOL[key][0]) + POOL[key][1] + edge(POOL[key][2]) : '');
 const hexRgb = (c) => c.replace('#', '').match(/../g).map((x) => parseInt(x, 16));
 /** Farbe c Richtung t mischen (f = 0…1) */
 export const mixColor = (c, t, f) => { const a = hexRgb(c), b = hexRgb(t); return `#${a.map((v, i) => Math.round(v + (b[i] - v) * f).toString(16).padStart(2, '0')).join('')}`; };

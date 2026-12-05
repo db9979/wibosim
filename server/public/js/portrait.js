@@ -125,8 +125,6 @@ export function closePortrait({ fromPop = false } = {}) {
   if (run.length) setTimeout(() => { for (const fn of run) { try { fn(); } catch { /* egal */ } } }, 250);
 }
 
-export const portraitOpen = () => !!cur;
-
 /** Beim Start: Adresse #firma/… (nach dem ersten go() der App aufrufen) */
 export function portraitStart(hash = location.hash) {
   const sym = portraitSym(hash);

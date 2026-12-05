@@ -3,7 +3,7 @@ import { S, sub, changed, loggedIn, activePortfolio } from './state.js';
 import { request, on } from './net.js';
 import { CandleChart, paint, curveChart, lineChart } from './charts.js';
 import { toast, ask, gl, coarse } from './ui.js';
-import { esc, $, $$, num, int, eur, compact, pct, frac, chg, dirCls, arrow, countdown, now, when, time, timeS, date, ago, patch, patchRows, player, meter, safeUrl, store, keepHeight, setText } from './util.js';
+import { esc, $, $$, num, int, eur, compact, pct, frac, chg, dirCls, arrow, countdown, now, time, timeS, date, ago, patch, patchRows, player, meter, safeUrl, store, keepHeight, setText } from './util.js';
 import { icon } from './icons.js';
 import { logo } from './logos.js';
 import { newsCat, NEWS_CATS } from './newscat.js';
@@ -74,7 +74,6 @@ function statusBadges(t, { long = false } = {}) {
 }
 
 // ================================================================ Anlageklassen & Einheiten
-const CLASS_ORDER = ['stock', 'etf', 'bond', 'commodity', 'fx', 'crypto'];
 const CLASS_FALLBACK = { stock: 'Aktien', etf: 'ETFs (Indexfonds)', bond: 'Anleihen', commodity: 'Rohstoffe', fx: 'Devisen', crypto: 'Krypto' };
 export const kindOf = (t) => t?.kind ?? 'stock';
 export const className = (k) => S.info?.assetClasses?.[k] ?? CLASS_FALLBACK[k] ?? k;

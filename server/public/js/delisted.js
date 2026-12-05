@@ -58,6 +58,3 @@ export async function showDelisted(sym, { quiet = false } = {}) {
     return m;
   } catch (e) { if (!quiet) toast(e.message, 'err'); }
 }
-
-/** Kurzer Text für Toasts und Listen */
-export const delistedLine = (d) => `von der Börse genommen am ${whenTxt(d)}${d.reason === 'insolvency' ? ' (Insolvenz, 0 €)' : d.reason === 'merger' ? ` (Fusion mit ${d.byName ?? d.by ?? 'einem Käufer'}, Umtausch)` : ` (Abfindung ${eur(d.price)})`}`;

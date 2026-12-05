@@ -5,7 +5,7 @@ import { emptyArt } from './art.js';
 import { S, changed } from './state.js';
 import { request, on } from './net.js';
 import { toast, ask, browserNotify } from './ui.js';
-import { esc, int, when, time } from './util.js';
+import { esc, int, time } from './util.js';
 import { avatar } from './avatar.js';
 import { icon } from './icons.js';
 
