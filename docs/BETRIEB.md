@@ -314,13 +314,20 @@ eingeschaltet hat; Ruhezeiten gelten. Hat der Spieler WiBoSim gerade sichtbar of
 Vordergrund – das meldet der Client ohnehin für den Delta-Takt), kommt kein Push, der Hinweis erscheint im Spiel.
 Antwortet der Push-Dienst mit 404 oder 410, ist das Abo abgelaufen und wird entfernt.
 
-- **Private Nachrichten:** eigene Zeile „Private Nachrichten“ (nur Push, Vorgabe an) mit Auswahl „Absender und
-  Textanfang“ oder „Nur den Absender“. Kein Push von blockierten, gesperrten oder stummgeschalteten Absendern und nicht,
+- **Private Nachrichten:** eigene Zeile „Private Nachrichten“ (nur Push, Vorgabe an) mit Auswahl „Nur den Absender“
+  (Vorgabe, damit auf dem Sperrbildschirm kein Inhalt steht) oder „Absender und Textanfang“. Kein Push von blockierten, gesperrten oder stummgeschalteten Absendern und nicht,
   solange der Empfänger eine Nachricht dieses Absenders gemeldet hat und die Meldung offen ist. Mehrere Nachrichten
   derselben Unterhaltung werden gebündelt: die erste sofort, danach höchstens ein Push je zwei Minuten
   („3 neue Nachrichten von …“). Ruhezeit und Grenze je Stunde gelten. Ein Tipp öffnet die Unterhaltung.
 - **Margin** (Auslastung über 80 %, Margin Call, Depot gesperrt/entsperrt): Pflichtmeldung, kommt auch in der
   Ruhezeit und über der Grenze je Stunde, aber je Stufe höchstens alle 30 Minuten (Dringlichkeit „high“, Ziel Depot).
+
+**Sicherheit der Abos:** Erneuert der Browser ein Abo von sich aus (`pushsubscriptionchange`), meldet der Service Worker
+das neue ohne Anmeldung an `/api/push/renew`. Das geht nur mit dem Erneuerungs-Geheimnis, das das Gerät beim Einschalten
+bekommen hat (im Browser in IndexedDB, am Server nur als Hash), nur beim selben Push-Dienst und höchstens zehnmal in
+zehn Minuten je Anschluss. Der Server folgt beim Zustellen keinen Weiterleitungen. Passwortwechsel und „Überall abmelden“
+lassen die Abos bestehen (Abmelden auf einem Gerät löst dieses Gerät); „Konto löschen“ und eine Sperre durch die
+Spielleitung entfernen alle Abos des Kontos. Geräte aus der Zeit vor dem Geheimnis holen es beim nächsten Öffnen der App.
 
 **Service Worker und Updates:** Der Service Worker (`/sw.js`, `Cache-Control: no-cache`, `Service-Worker-Allowed: /`)
 speichert bewusst keine App-Dateien – nur eine kleine Offline-Seite und das Symbol. Nach einem Update holt der Browser

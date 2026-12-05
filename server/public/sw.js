@@ -60,13 +60,36 @@ self.addEventListener('notificationclick', (e) => {
   }));
 });
 
-// Der Push-Dienst hat das Abo erneuert: dem Server das neue melden (der kennt das alte und ordnet es zu)
+/** Erneuerungs-Geheimnis des Abos (legt js/pwa.js beim Einschalten in IndexedDB ab). op: 'get' | 'put' */
+function renewSecret(op, val) {
+  return new Promise((done) => {
+    try {
+      const rq = indexedDB.open('wibo-push', 1);
+      rq.onupgradeneeded = () => rq.result.createObjectStore('kv');
+      rq.onerror = () => done(null);
+      rq.onsuccess = () => {
+        const db = rq.result, tx = db.transaction('kv', op === 'get' ? 'readonly' : 'readwrite'), st = tx.objectStore('kv');
+        const q = op === 'get' ? st.get('renew') : st.put(String(val), 'renew');
+        q.onsuccess = () => done(q.result || null);
+        q.onerror = () => done(null);
+        tx.oncomplete = () => db.close();
+      };
+    } catch (x) { done(null); }
+  });
+}
+
+// Der Push-Dienst hat das Abo erneuert: dem Server das neue melden – nur mit dem Erneuerungs-Geheimnis des alten Abos
+// (ohne Anmeldung; sonst könnte jeder, der die Zustelladresse kennt, das Abo umhängen). Danach gilt ein neues Geheimnis.
 self.addEventListener('pushsubscriptionchange', (e) => {
   const old = e.oldSubscription;
   e.waitUntil((async () => {
-    const key = old && old.options && old.options.applicationServerKey;
+    const secret = await renewSecret('get');
+    if (!secret || !old) return;   // ohne Geheimnis meldet die App das Abo beim nächsten Öffnen selbst neu
+    const key = old.options && old.options.applicationServerKey;
     const sub = e.newSubscription || (key ? await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }) : null);
-    if (!sub || !old) return;
-    await fetch('/api/push/renew', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ oldEndpoint: old.endpoint, subscription: sub.toJSON() }) });
+    if (!sub) return;
+    const r = await fetch('/api/push/renew', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ oldEndpoint: old.endpoint, subscription: sub.toJSON(), secret }) });
+    const j = r.ok ? await r.json() : null;
+    if (j && j.renew) await renewSecret('put', j.renew);
   })().catch(() => {}));
 });

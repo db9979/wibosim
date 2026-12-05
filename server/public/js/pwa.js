@@ -74,9 +74,32 @@ async function loadServer() {
   if (loggedIn()) { try { mine = await api('/api/push/mine'); } catch { mine = null; } }
 }
 
+/**
+ * Erneuerungs-Geheimnis des Abos in IndexedDB (dort liest es der Service Worker bei pushsubscriptionchange; localStorage
+ * erreicht er nicht). op: 'get' | 'put' | 'del'
+ */
+export function renewSecret(op, val) {
+  return new Promise((done) => {
+    try {
+      const rq = indexedDB.open('wibo-push', 1);
+      rq.onupgradeneeded = () => rq.result.createObjectStore('kv');
+      rq.onerror = () => done(null);
+      rq.onsuccess = () => {
+        const db = rq.result, tx = db.transaction('kv', op === 'get' ? 'readonly' : 'readwrite'), st = tx.objectStore('kv');
+        const q = op === 'get' ? st.get('renew') : op === 'del' ? st.delete('renew') : st.put(String(val), 'renew');
+        q.onsuccess = () => done(q.result ?? null);
+        q.onerror = () => done(null);
+        tx.oncomplete = () => db.close();
+      };
+    } catch { done(null); }
+  });
+}
+
 /** Abo beim Server melden (nach dem Einschalten, nach dem Anmelden, bei neuem Server-Schlüssel) */
 async function report(s) {
   const r = await api('/api/push/subscribe', { method: 'POST', body: { subscription: s.toJSON() }, feedback: false });
+  if (r.renew) { await renewSecret('put', r.renew); store.set('pushRenew', true); }
+  delete r.renew;
   store.set('pushId', r.id);
   store.set('pushKey', srv?.key ?? null);
   store.set('webpush', true);
@@ -109,6 +132,8 @@ async function disable() {
   sub = null;
   store.del('pushId');
   store.del('webpush');
+  store.del('pushRenew');
+  await renewSecret('del');
   msg = 'Push ist auf diesem Gerät aus.';
 }
 
@@ -121,7 +146,8 @@ async function sync() {
   if (!srv?.enabled) return;
   const keyChanged = store.get('pushKey', null) && srv.key && store.get('pushKey', null) !== srv.key;
   if (keyChanged) { await sub.unsubscribe().catch(() => {}); sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(srv.key) }); }
-  if (keyChanged || !mine?.devices?.some((d) => d.id === myId())) await report(sub).catch(() => {});
+  // neu melden: neuer Schlüssel, dem Server unbekannt oder noch ohne Erneuerungs-Geheimnis (Abo aus älterer Version)
+  if (keyChanged || !mine?.devices?.some((d) => d.id === myId()) || !store.get('pushRenew', false)) await report(sub).catch(() => {});
   else store.set('webpush', true);
 }
 
@@ -194,7 +220,7 @@ async function act(a, el) {
     else if (a === 'remove') {
       const id = el.dataset.id;
       mine = await api('/api/push/unsubscribe', { method: 'POST', body: { id }, feedback: false });
-      if (id === myId()) { await sub?.unsubscribe().catch(() => {}); sub = null; store.del('pushId'); store.del('webpush'); }
+      if (id === myId()) { await sub?.unsubscribe().catch(() => {}); sub = null; store.del('pushId'); store.del('webpush'); store.del('pushRenew'); renewSecret('del'); }
     }
   } catch (e) { msg = e.message || 'Das hat nicht geklappt.'; }
   busy = false;
@@ -254,13 +280,15 @@ function init() {
   document.addEventListener('click', (e) => {
     if (!e.target.closest('[data-act="logout"]') || !sub || !getToken()) return;
     try { fetch('/api/push/unsubscribe', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json', authorization: `Bearer ${getToken()}` }, body: JSON.stringify({ endpoint: sub.endpoint }) }); } catch { /* egal */ }
-    store.del('pushId'); store.del('webpush');
+    store.del('pushId'); store.del('webpush'); store.del('pushRenew'); renewSecret('del');
   }, true);
   let wasIn = false, n = 0, hinted = false;
   // Start aus einer Benachrichtigung (App war geschlossen): Ziel aus der Adresse nach dem Anmelden anspringen
   const startUrl = location.href;
+  // nur Unterhaltungen: Bereiche (#depot …) öffnet app.js selbst, das Firmenporträt portrait.js – ein zweiter Sprung
+  // würde sonst ein inzwischen geöffnetes Fenster wieder schließen
   let startAt = navTarget(startUrl, location.origin);
-  if (startAt?.symbol) startAt = null;   // Firmenporträt öffnet portrait.js selbst
+  if (!startAt?.dm) startAt = null;
   setInterval(() => {
     n++;
     badge();

@@ -49,7 +49,7 @@ export const INTERVIEW_SCOPES = { related: 'Nur bei Bezug zum Rivalen', all: 'Al
 /** Was als Bezug gilt – steht so auf der Einstellungsseite */
 export const RELATED_HINT = 'Bezug heißt: Du folgst dem Rivalen, hattest ein Battle gegen ihn oder hältst die Aktie, um die es im Interview geht.';
 /** Team App: Was ein Push zu einer privaten Nachricht zeigt */
-export const DM_PREVIEWS = { text: 'Absender und Textanfang', sender: 'Nur den Absender' };
+export const DM_PREVIEWS = { sender: 'Nur den Absender', text: 'Absender und Textanfang' };
 
 /** Meldungsart → Kategorie (null = Pflichtmeldung) */
 export const kindCat = (kind) => KIND_CAT[kind] ?? null;
@@ -69,7 +69,7 @@ function validTz(tz) {
 export function defaultPrefs() {
   return {
     c: Object.fromEntries(NOTIF_CATS.map((c) => [c.k, Object.fromEntries(c.ch.map((k) => [k, !!c.def[k]]))])),
-    scope: { interview: 'related', dm: 'text' },   // dm: Team App (Vorschau im Push)
+    scope: { interview: 'related', dm: 'sender' },   // dm: Team App (Vorschau im Push; Sperrbildschirm: Vorgabe nur Absender)
     quiet: { on: false, from: '22:00', to: '07:00', tz: null, toast: false },
   };
 }

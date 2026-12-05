@@ -1,14 +1,7 @@
 // Web Push (Team App): echte Benachrichtigungen aufs Gerät, auch wenn WiBoSim geschlossen ist.
 //
-//   GET  /api/push/key           öffentlicher VAPID-Schlüssel (applicationServerKey) und ob Push eingeschaltet ist
-//   GET  /api/push/mine          eigene Geräte (Abos)
-//   POST /api/push/subscribe     {subscription: {endpoint, keys: {p256dh, auth}}, label}
-//   POST /api/push/unsubscribe   {endpoint} oder {id}
-//   POST /api/push/test          Test-Push an die eigenen Geräte (oder {id}: an eines)
-//   POST /api/push/renew         {oldEndpoint, subscription} – der Service Worker meldet ein erneuertes Abo
-//   GET  /api/admin/push         Zahlen für die Karte „Push“ im Admin-Bereich (Betrieb)
-//   POST /api/admin/push/test    Test-Push an die eigenen Geräte des Admins
-//   GET  /sw.js, /manifest.json  Service Worker (mit Service-Worker-Allowed) und Manifest, immer frisch (no-cache)
+// Hier: Klasse WebPush (Abos, Versand, Grenzen) und pwaStatic (/sw.js, /manifest.json mit eigenen Kopfzeilen, eingehängt
+// in routes/base.js vor staticZip). Die HTTP-Routen /api/push/* und /api/admin/push stehen in routes/push.js.
 //
 // Wann gepusht wird: social.notify ruft notice() auf, wenn die Benachrichtigungs-Einstellungen (notifycore.js, Weg
 // „push“) es erlauben – die Ruhezeit steckt schon dort drin. Hier kommen dazu: Push eingeschaltet, mindestens ein
@@ -100,7 +93,7 @@ export function pushPolicyLi(g) {
   return '<li><b>Push-Benachrichtigungen</b> – nur, wenn du sie auf einem Gerät einschaltest: Gespeichert werden je Gerät die vom Browser vergebene Zustelladresse '
     + 'und deren Schlüssel, eine grobe Gerätebezeichnung (z. B. „iPhone · Safari“) und wann zuletzt zugestellt wurde. Zugestellt wird über den Push-Dienst des '
     + 'Geräte- bzw. Browserherstellers (z. B. Apple, Google, Mozilla, Microsoft); der Inhalt (kurze Überschrift und Text der Spielmeldung, bei privaten '
-    + 'Nachrichten Absender und Textanfang oder auf Wunsch nur der Absender, keine E-Mail-Adresse) ist Ende-zu-Ende verschlüsselt, der Dienst sieht nur '
+    + 'Nachrichten nur der Absender, auf Wunsch auch der Textanfang, keine E-Mail-Adresse) ist Ende-zu-Ende verschlüsselt, der Dienst sieht nur '
     + 'Zeitpunkt und Größe. Abschalten jederzeit unter Einstellungen → '
     + 'Benachrichtigungen; ungültige Abos entfernt der Server selbst, beim Löschen des Kontos verschwinden alle. Die Abos stehen im Datenexport.</li>';
 }
@@ -115,6 +108,20 @@ export function endpointOk(endpoint, extra = []) {
   const h = u.hostname.toLowerCase();
   return PUSH_HOSTS.some((s) => h === s || h.endsWith(`.${s}`));
 }
+
+/** Push-Dienst eines Endpunkts (Eintrag der Allowlist bzw. Prüf-Host) – null, wenn nicht erlaubt */
+export function serviceOf(endpoint, extra = []) {
+  if (!endpointOk(endpoint, extra)) return null;
+  const u = new URL(endpoint);
+  if (extra.includes(u.host)) return u.host;
+  const h = u.hostname.toLowerCase();
+  return PUSH_HOSTS.find((s) => h === s || h.endsWith(`.${s}`)) ?? null;
+}
+
+/** neues Erneuerungs-Geheimnis für ein Abo (geht einmal an das Gerät, am Server nur als Hash) */
+export const newRenewSecret = () => crypto.randomBytes(24).toString('base64url');
+/** Erneuerungs-Geheimnis: nur als Hash am Abo gespeichert */
+const secretHash = (s) => crypto.createHash('sha256').update(`wibo-push-renew|${s}`).digest('base64url');
 
 /** Gerätebezeichnung aus dem User-Agent (nur grob, für die Liste „Deine Geräte“) */
 export function deviceLabel(ua) {
@@ -199,8 +206,11 @@ export class WebPush {
     return this.subsOf(p).map((s) => ({ id: s.id, label: s.label, created: s.created, lastOk: s.lastOk ?? null, fails: s.fails ?? 0 }));
   }
 
-  /** Abo speichern (gleiches Gerät: ersetzen; Gerät eines anderen Kontos: dort entfernen). Liefert die Kennung. */
-  subscribe(p, sub, { label = '', origin = '' } = {}) {
+  /**
+   * Abo speichern (gleiches Gerät: ersetzen; Gerät eines anderen Kontos: dort entfernen). Liefert die Kennung.
+   * renew: Erneuerungs-Geheimnis für dieses Abo (newRenewSecret(); am Abo nur der Hash, das Gerät bewahrt es auf).
+   */
+  subscribe(p, sub, { label = '', origin = '', renew = null } = {}) {
     if (!this.enabled()) throw new Error('Push ist auf diesem Server abgeschaltet');
     const endpoint = String(sub?.endpoint ?? '');
     if (!endpointOk(endpoint, this.extraHosts)) throw new Error('Unbekannter Push-Dienst – Abo abgelehnt');
@@ -216,7 +226,8 @@ export class WebPush {
     }
     const id = subId(endpoint);
     const list = this.subsOf(p).filter((s) => s.endpoint !== endpoint);
-    list.unshift({ id, endpoint, p256dh: b64u(p256dh), auth: b64u(auth), label: clip(label, 40) || 'Gerät', created: this.now(), lastOk: null, fails: 0 });
+    list.unshift({ id, endpoint, p256dh: b64u(p256dh), auth: b64u(auth), label: clip(label, 40) || 'Gerät', created: this.now(), lastOk: null, fails: 0,
+      ...(typeof renew === 'string' && renew.length >= 20 ? { rh: secretHash(renew) } : {}) });
     p.pushSubs = list.slice(0, MAX_DEVICES);
     this.g.markDirty(p);
     return id;
@@ -230,15 +241,28 @@ export class WebPush {
     return before - p.pushSubs.length;
   }
 
-  /** Der Browser hat das Abo erneuert (pushsubscriptionchange): altes Abo finden, neues an seine Stelle */
-  renew(oldEndpoint, sub) {
+  /**
+   * Der Browser hat das Abo erneuert (pushsubscriptionchange, ohne Anmeldung): altes Abo finden, neues an seine Stelle.
+   * Nur mit dem Erneuerungs-Geheimnis des alten Abos und nur beim selben Push-Dienst – sonst könnte jeder, der eine
+   * Zustelladresse kennt, das Abo auf einen eigenen Endpunkt umhängen. Liefert {id, renew} (neues Geheimnis).
+   */
+  renew(oldEndpoint, sub, secret) {
+    const NO = 'Erneuerung abgelehnt';
+    if (!this.enabled() || typeof secret !== 'string' || secret.length < 20 || secret.length > 200) throw new Error(NO);
+    const oldSvc = serviceOf(oldEndpoint, this.extraHosts), newSvc = serviceOf(String(sub?.endpoint ?? ''), this.extraHosts);
+    if (!oldSvc || !newSvc || oldSvc !== newSvc) throw new Error(NO);
+    const given = Buffer.from(secretHash(secret));
     for (const p of this.g.players.values()) {
       const old = this.subsOf(p).find((s) => s.endpoint === oldEndpoint);
       if (!old) continue;
+      const want = Buffer.from(String(old.rh ?? ''));
+      if (want.length !== given.length || !crypto.timingSafeEqual(want, given)) throw new Error(NO);
+      const keep = p.pushSubs;
       this.unsubscribe(p, { endpoint: oldEndpoint });
-      return this.subscribe(p, sub, { label: old.label });
+      const renew = newRenewSecret();
+      try { return { id: this.subscribe(p, sub, { label: old.label, renew }), renew }; } catch (e) { p.pushSubs = keep; throw e; }
     }
-    throw new Error('Altes Abo nicht gefunden');
+    throw new Error(NO);
   }
 
   /** Grenze je Stunde: true = darf senden (und zählt mit) */
@@ -256,7 +280,7 @@ export class WebPush {
    * @returns {false|Promise<{sent:number, failed:number}>} false = nicht gesendet (Grund in stats)
    */
   notice(p, item, ch = null) {
-    if (!p || p.rival || !this.enabled() || !this.subsOf(p).length) return false;
+    if (!p || p.rival || p.banned || !this.enabled() || !this.subsOf(p).length) return false;
     if (this.visible(p.id)) { this.stats.skippedVisible++; return false; }
     const unread = this.#unread(p, ch?.inbox ? 1 : 0);   // Meldung kommt gleich in den Posteingang
     if (item?.kind === 'margin') return this.#margin(p, marginLevel(item), pushPayload(item, { unread }));
@@ -290,7 +314,7 @@ export class WebPush {
    * @param {object} p Inhaber des Depots @param {number} usage Auslastung (0.8 = 80 %) @param {{battle?: boolean}} [o]
    */
   margin(p, usage, { battle = false } = {}) {
-    if (!p || p.rival || !this.enabled() || !this.subsOf(p).length) return false;
+    if (!p || p.rival || p.banned || !this.enabled() || !this.subsOf(p).length) return false;
     if (this.visible(p.id)) { this.stats.skippedVisible++; return false; }
     const pct = Math.round(Math.min(Math.max(Number(usage) || 0, 0), 9.99) * 100);
     return this.#margin(p, 'warn', {
@@ -386,6 +410,7 @@ export class WebPush {
           Authorization: vapidHeader({ endpoint: s.endpoint, subject: this.subject(), publicKey: this.vapid.publicKey, key: this.key, now: this.now() }),
         },
         body: encrypt(body, s),
+        redirect: 'error',                 // keinen Weiterleitungen folgen (Ziel steht auf der Allowlist, nicht dessen Weiterleitung)
         signal: AbortSignal.timeout(10_000),
       });
       return { ok: res.status >= 200 && res.status < 300, status: res.status };
@@ -427,33 +452,4 @@ export function pwaStatic(root) {
     res.set('Content-Length', String(e.body.length));
     return req.method === 'HEAD' ? res.end() : res.end(e.body);
   };
-}
-
-// ------------------------------------------------------------ Routen
-/**
- * @param {{app: any, auth: any, admin: any, wrap: any, game: any, settings: any, dataDir: string, limit: any,
- *   visible: (pid: string) => boolean, fetch?: typeof fetch}} o
- */
-export function mountPush({ app, auth, admin, wrap, game, settings, dataDir, limit, visible, fetch: fx }) {
-  const push = new WebPush({ game, cfg: () => settings.game, dataDir, visible, fetch: fx, baseUrl: () => settings.smtp?.baseUrl ?? '' });
-  game.webPush = push;
-  const originOf = (req) => { const o = req.get('origin'); return o && /^https:\/\//.test(o) ? o.replace(/\/+$/, '') : ''; };
-  const mine = (p) => ({ enabled: push.enabled(), devices: push.devices(p), max: MAX_DEVICES });
-
-  app.get('/api/push/key', (req, res) => { res.set('Cache-Control', 'no-cache'); res.json({ key: push.publicKey, enabled: push.enabled() }); });
-  app.get('/api/push/mine', limit, auth, wrap((req) => mine(req.player)));
-  app.post('/api/push/subscribe', limit, auth, wrap((req) => {
-    const id = push.subscribe(req.player, req.body?.subscription, { label: req.body?.label || deviceLabel(req.get('user-agent')), origin: originOf(req) });
-    return { id, ...mine(req.player) };
-  }));
-  app.post('/api/push/unsubscribe', limit, auth, wrap((req) => {
-    const b = req.body ?? {};
-    push.unsubscribe(req.player, { endpoint: typeof b.endpoint === 'string' ? b.endpoint : undefined, id: typeof b.id === 'string' ? b.id : undefined });
-    return mine(req.player);
-  }));
-  app.post('/api/push/test', limit, auth, wrap(async (req) => ({ ...(await push.test(req.player, { id: typeof req.body?.id === 'string' ? req.body.id : null })), ...mine(req.player) })));
-  app.post('/api/push/renew', limit, wrap((req) => ({ id: push.renew(String(req.body?.oldEndpoint ?? ''), req.body?.subscription) })));
-  app.get('/api/admin/push', admin, wrap(() => push.view()));
-  app.post('/api/admin/push/test', admin, wrap(async (req) => ({ ...(await push.test(req.player)), view: push.view() })));
-  return push;
 }

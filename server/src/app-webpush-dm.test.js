@@ -27,7 +27,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const settle = () => sleep(120);
 const SRC = path.dirname(new URL(import.meta.url).pathname);
 
-async function setup({ visible = () => false, perHour = 12, bundle = 200, clock = null } = {}) {
+async function setup({ visible = () => false, perHour = 12, bundle = 200, clock = null, preview = 'text' } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-pushdm-g-'));
   const g = new Game({ store: new Store(dir), now: () => Date.now() });
   settings.game.pushEnabled = true;
@@ -40,6 +40,7 @@ async function setup({ visible = () => false, perHour = 12, bundle = 200, clock 
   const bernd = (await g.register({ name: `Bernd${tag}`, password: 'geheim123' })).player;
   for (const p of [anna, bernd]) p.inbox = [];
   bernd.dmPolicy = 'all';
+  if (preview) bernd.notifyPrefs = normPrefs({ scope: { dm: preview } });   // die meisten Tests prüfen den Textanfang
   const dev = fp.device();
   push.subscribe(bernd, dev.subscription);
   /** Anna schreibt Bernd (ohne die 2-Sekunden-Sperre zwischen zwei Nachrichten) */
@@ -54,9 +55,9 @@ test('Kern: Kategorie „Private Nachrichten“ (nur Push, Vorgabe an), Vorschau
   assert.equal(kindCat('dm'), 'dm');
   const d = defaultPrefs();
   assert.equal(d.c.dm.push, true);
-  assert.equal(d.scope.dm, 'text');
-  assert.equal(normPrefs({ scope: { dm: 'sender' } }).scope.dm, 'sender');
-  assert.equal(normPrefs({ scope: { dm: 'alles' } }).scope.dm, 'text');
+  assert.equal(d.scope.dm, 'sender', 'Vorgabe: nur der Absender auf dem Sperrbildschirm');
+  assert.equal(normPrefs({ scope: { dm: 'text' } }).scope.dm, 'text');
+  assert.equal(normPrefs({ scope: { dm: 'alles' } }).scope.dm, 'sender');
   assert.equal(normPrefs({ scope: { dm: 'sender' } }).scope.interview, 'related', 'Interview-Bereich unberührt');
   assert.equal(route(d, 'dm').push, true);
   assert.equal(route(d, 'dm').toast, false);
@@ -83,9 +84,9 @@ test('Private Nachricht: Push mit Absender, Textanfang und Deep-Link; nur Absend
   assert.equal(m.u, `/#post/nachrichten/${encodeURIComponent(anna.name)}`);
   assert.match(m.tag, /^wibo-dm-/);
   assert.equal(m.n, 1, 'eine ungelesene Unterhaltung');
-  // andere Unterhaltung → anderer tag; „nur Absender“
-  const s2 = await setup();
-  s2.bernd.notifyPrefs = normPrefs({ scope: { dm: 'sender' } });
+  // andere Unterhaltung → anderer tag; Vorgabe ohne eigene Einstellung: „nur Absender“
+  const s2 = await setup({ preview: null });
+  assert.equal(s2.bernd.notifyPrefs ?? null, null);
   s2.write('Streng geheimer Tipp');
   await settle();
   assert.equal(s2.got().length, 1);

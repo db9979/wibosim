@@ -13,7 +13,7 @@ process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-push-'));
 const { settings } = await import('./settings.js');
 const { Store } = await import('./store.js');
 const { Game } = await import('./game.js');
-const { WebPush, loadVapid, endpointOk, pushUrl, pushPayload, deviceLabel, pushPolicyLi, MAX_DEVICES } = await import('./webpush.js');
+const { WebPush, loadVapid, endpointOk, pushUrl, pushPayload, deviceLabel, pushPolicyLi, MAX_DEVICES, newRenewSecret } = await import('./webpush.js');
 const { exportData, deleteAccount, policyHtml } = await import('./privacy.js');
 const { b64u, unb64u, publicOf, newKeyPair } = await import('./webpushcrypto.js');
 const { fakePushService } = await import('../test/fakepush.js');
@@ -213,13 +213,18 @@ test('Test-Push: auch bei sichtbarem Tab, nur eigene Geräte, höchstens 5 in 10
   assert.equal(push.devices(p).length, 0);
 });
 
-test('Erneuertes Abo (pushsubscriptionchange): altes finden und ersetzen', async () => {
+test('Erneuertes Abo (pushsubscriptionchange): mit Geheimnis altes finden und ersetzen, neues Geheimnis', async () => {
   const { push, p } = await setup();
-  const a = fp.device(), b = fp.device();
-  push.subscribe(p, a.subscription, { label: 'Pixel · Chrome' });
-  const id = push.renew(a.endpoint, b.subscription);
-  assert.deepEqual(push.devices(p).map((d) => [d.id, d.label]), [[id, 'Pixel · Chrome']]);
-  assert.throws(() => push.renew('https://fcm.googleapis.com/fcm/send/unbekannt', b.subscription), /nicht gefunden/);
+  const a = fp.device(), b = fp.device(), c = fp.device();
+  const s1 = newRenewSecret();
+  push.subscribe(p, a.subscription, { label: 'Pixel · Chrome', renew: s1 });
+  assert.equal(JSON.stringify(p.pushSubs).includes(s1), false, 'Geheimnis nur als Hash gespeichert');
+  const r = push.renew(a.endpoint, b.subscription, s1);
+  assert.ok(r.renew && r.renew !== s1);
+  assert.deepEqual(push.devices(p).map((d) => [d.id, d.label]), [[r.id, 'Pixel · Chrome']]);
+  assert.throws(() => push.renew(b.endpoint, c.subscription, s1), /abgelehnt/, 'altes Geheimnis gilt nicht mehr');
+  assert.equal(push.renew(b.endpoint, c.subscription, r.renew).id, push.devices(p)[0].id);
+  assert.throws(() => push.renew('https://fcm.googleapis.com/fcm/send/unbekannt', b.subscription, r.renew), /abgelehnt/);
 });
 
 test('VAPID-Schlüssel: beim ersten Start im Datenverzeichnis erzeugt (nur Besitzer lesbar), danach gleich; Umgebung hat Vorrang', () => {

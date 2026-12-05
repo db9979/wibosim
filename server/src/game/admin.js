@@ -18,6 +18,7 @@ export function adminAction(g, actor, action, { id, value } = {}) {
     case 'ban':
       p.banned = true; g.ex.cancelAll(p.id); g.bat.cancelFor(p.id, 'Spieler gesperrt');
       g.sessions.revokeAll(p.id); g.kick(p.id, 'Dein Konto wurde gesperrt.');
+      if (p.pushSubs?.length) p.pushSubs = [];   // Team App: Push-Abos des gesperrten Kontos entfernen
       break;
     case 'unban': p.banned = false; break;
     case 'admin': p.isAdmin = !!value; detail.value = !!value; break;
