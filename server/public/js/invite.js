@@ -1,7 +1,7 @@
 // Freunde einladen: Einladungscode aus dem Link (/e/CODE → /?einladung=CODE) merken, Willkommenskarte,
 // Karte „Freunde einladen“ (Community und Profil), Teilen (navigator.share), Link kopieren (mit Rückfall für http),
 // QR-Code (eigener Encoder, ohne Netz), Einladung per E-Mail und „Meine Einladungen“.
-import { emptyArt } from './art.js';
+import { art, emptyArt } from './art.js';
 import { S, sub, changed, loggedIn } from './state.js';
 import { api, on, getToken } from './net.js';
 import { toast, openModal } from './ui.js';
