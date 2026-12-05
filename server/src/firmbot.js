@@ -288,11 +288,13 @@ export function foundRival(F, { rival = null, rnd = Math.random } = {}) {
   const min = F.cfg.firmMinCapital ?? 25_000;
   const capital = Math.floor(clamp(F.capitalMax(p) * 0.6, min, F.capitalMax(p)));
   for (let i = 0; i < 6; i++) {
-    const raw = g.ipo.nameFor(sector).replace(/\s+(Holding\s+)?(AG|SE|GmbH|KG|Gruppe)(\s+AG)?$/i, '').trim();
+    // Rechtsform-Anhänge (auch mehrfach, z. B. „… Gruppe Holding“) abschneiden – die Rechtsform kommt aus der Auswahl
+    let raw = g.ipo.nameFor(sector).trim();
+    for (let k = 0; k < 4 && /\s(ag|se|gmbh|kg|holding|gruppe)$/i.test(raw); k++) raw = raw.replace(/\s+(ag|se|gmbh|kg|holding|gruppe)$/i, '').trim();
     try {
       F.found(p, { name: raw, legal: 'AG', sector, hq, desc: `${SECTORS[sector]?.name ?? 'Neues'}-Startup aus ${hq}, gegründet vom Börsenprofi ${p.name}.`, capital, levers: FOUND_LEVERS[bot], bot });
       return F.firmOf(p.id);
-    } catch (e) { if (!/Name/.test(e.message)) { console.warn('[firma/rivale]', e.message); return null; } }
+    } catch (e) { if (!/Name|Rechtsform/.test(e.message)) { console.warn('[firma/rivale]', e.message); return null; } }
   }
   return null;
 }
