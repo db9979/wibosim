@@ -2,6 +2,13 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.80.0', date: '2026-12-05', title: 'Battles am Wochenende: Uhr ruht, neue Modi', items: [
+    { type: 'neu', text: 'Die Battle-Uhr läuft nur, solange gehandelt werden kann (Auktionen, Handelszeit, Abend- und Wochenendhandel, wenn geöffnet). Die Karte zeigt „pausiert bis …“, die Restzeit und das voraussichtliche Ende. Krypto-Battles laufen rund um die Uhr.' },
+    { type: 'neu', text: 'Neue Wochenend-Modi: Krypto-Battle, Montags-Tipp (Eröffnungskurse tippen) und Wochenend-Portfolio (Gewichte bis Sonntagabend, Wertung Montag 12:00) – auch gegen Rivalen und den Index-Bot.' },
+    { type: 'neu', text: 'Das Wochenend-Turnier wechselt zwischen Krypto-Nacht, Montags-Orakel und Wochenend-Depot-Cup (einstellbar in der Verwaltung).' },
+    { type: 'besser', text: 'Wer im Battle-Depot noch nichts gekauft hat, bekommt einen Hinweis mit direktem Weg zum Handel.' },
+    { type: 'fix', text: 'Eigene Tipps waren nach dem Neuladen leer.' },
+  ] },
   { version: '0.79.0', date: '2026-12-05', title: 'Meine Firma an der Börse (Spielerfirmen, Schritt B)', items: [
     { type: 'neu', text: 'Notierte Spielerfirmen halten eine eigene Hauptversammlung ab: Sonderdividende, Kapitalerhöhung, Aktiensplit, gedeckelte Vorstandsvergütung und Entlastung – bei Interessenkonflikt ohne die Stimmen der Gründer.' },
     { type: 'neu', text: 'Ad-hoc-Meldungen aus festen Bausteinen: Die nächsten Zahlen müssen sie decken, sonst greift die Börsenaufsicht Wiborien mit Hinweis und Bußgeld. Insiderinformationen müssen gemeldet werden, bis dahin ist das Handelsfenster zu.' },
