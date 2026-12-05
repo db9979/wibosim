@@ -3628,3 +3628,110 @@ ul.events .ev-x { min-width: 0; }
 
 /* Werte in Balkenzeilen nie über den Rand schieben */
 .flow-row > .num { white-space: nowrap; text-align: right; }
+
+/* ---------- Team Einstieg: geführter Einstieg (onboarding.js) und Trade-Auswertung (tradejournal.js) */
+.onb-card { --onb: var(--accent); border-left: 4px solid var(--onb); overflow: hidden;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--onb) 9%, var(--panel)) 0%, var(--panel) 55%); }
+.onb-head { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 14px; align-items: center; padding: 14px 16px 10px; }
+.onb-art { width: 64px; height: 64px; }
+.onb-hb { display: grid; gap: 5px; min-width: 0; }
+.onb-kicker { font-size: 12px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; color: var(--onb); }
+.onb-h { margin: 0; font-size: 18px; line-height: 1.25; }
+.onb-meter.meter { height: 10px; border: 0; border-radius: 99px; background: color-mix(in srgb, var(--muted) 18%, transparent); }
+.onb-meter.meter div { border-radius: 99px; background: linear-gradient(90deg, var(--onb), var(--gold)); transition: width .6s cubic-bezier(.2,.8,.3,1); }
+.onb-sub { margin: 0; }
+.onb-list { list-style: none; margin: 0; padding: 0 8px 4px; }
+.onb-task { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto auto; gap: 4px 10px; align-items: center; padding: 9px 8px; border-top: 1px solid var(--row-line); }
+.onb-task:first-child { border-top: 0; }
+.onb-mark { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums;
+  color: var(--muted); background: var(--panel2); border: 1.5px solid var(--line); }
+.onb-task.is-next .onb-mark { color: #fff; background: var(--accent-fill, var(--accent)); border-color: transparent; box-shadow: 0 0 0 4px color-mix(in srgb, var(--onb) 22%, transparent); }
+.onb-task.is-done .onb-mark { color: var(--up); background: color-mix(in srgb, var(--up) 16%, transparent); border-color: color-mix(in srgb, var(--up) 45%, transparent); }
+.onb-task.is-done .onb-tb > b { color: var(--muted); font-weight: 600; }
+.onb-task.is-next { margin: 2px 0; border-radius: var(--r-md, 10px); border-top-color: transparent; background: color-mix(in srgb, var(--onb) 8%, transparent); }
+.onb-task.is-next + .onb-task { border-top-color: transparent; }
+.onb-tb { min-width: 0; display: grid; gap: 2px; }
+.onb-tb > b { font-weight: 650; }
+.onb-prog { font-size: 12px; font-weight: 700; color: var(--onb); font-variant-numeric: tabular-nums; margin-left: 4px; }
+.onb-text { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.45; }
+.onb-more summary { cursor: pointer; width: max-content; color: var(--muted); font-size: 12px; }
+.onb-more summary:hover { color: var(--text); }
+.onb-more[open] .onb-text { margin-top: 2px; }
+.onb-xp { font-size: 12px; font-weight: 700; white-space: nowrap; color: var(--gold); font-variant-numeric: tabular-nums;
+  padding: 2px 8px; border-radius: 99px; background: color-mix(in srgb, var(--gold) 14%, transparent); }
+.onb-xp.got { color: var(--muted); background: transparent; }
+.onb-task .btn { white-space: nowrap; }
+.onb-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; margin: 0; padding: 8px 16px 12px; border-top: 1px solid var(--line); }
+.onb-skip { font-size: 12px; color: var(--muted); }
+/* schmaler Hinweis im Depot */
+.onb-banner { display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 8px; margin-bottom: 10px; border-radius: var(--r-md, 10px);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line)); background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
+.onb-ring { flex: none; width: 40px; height: 40px; }
+.onb-ring circle { fill: none; stroke-width: 3.5; }
+.onb-ring .bg { stroke: color-mix(in srgb, var(--muted) 22%, transparent); }
+.onb-ring .fg { stroke: var(--accent); stroke-linecap: round; transition: stroke-dasharray .6s ease; }
+.onb-ring text { font-size: 10px; font-weight: 800; fill: var(--text); }
+.onb-bt { display: grid; min-width: 0; flex: 1; }
+.onb-bt small { color: var(--muted); font-size: 12px; }
+.onb-bt b { font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.onb-banner .btn { white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .onb-meter.meter div, .onb-ring .fg { transition: none; } }
+@media (max-width: 760px) {
+  .onb-head { grid-template-columns: 48px minmax(0, 1fr); gap: 10px; padding: 12px 12px 8px; }
+  .onb-art { width: 48px; height: 48px; }
+  .onb-h { font-size: 16px; }
+  .onb-list { padding: 0 4px 4px; }
+  .onb-task { grid-template-columns: 26px minmax(0, 1fr) auto; padding: 9px 6px; }
+  .onb-task > .onb-xp { grid-column: 3; grid-row: 1; justify-self: end; }
+  .onb-task > .btn { grid-column: 3; grid-row: 2; justify-self: end; align-self: start; }
+  .onb-task.is-next > .btn { grid-column: 2 / -1; grid-row: auto; justify-self: start; }
+  .onb-task > .onb-tb { grid-row: 1 / span 2; }
+  .onb-task.is-next > .onb-tb { grid-row: auto; }
+  .onb-task > .onb-mark { grid-row: 1 / span 2; }
+  .onb-task.is-next > .onb-mark { grid-row: 1; }
+  .onb-foot { padding: 8px 12px 12px; }
+  .onb-banner { flex-wrap: wrap; }
+  .onb-banner .onb-bt { flex-basis: calc(100% - 110px); }
+  .onb-banner > .btn:not(.ghost) { margin-left: 50px; }
+}
+
+/* Trade-Auswertung im Depot */
+.tj-tiles { margin-bottom: 14px; }
+.tj-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 22px; margin-bottom: 14px; }
+.tj-bars { margin: 0; min-width: 0; }
+.tj-bars figcaption { font-size: 12px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+.tj-bars ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; }
+.tj-row { --tj-hue: var(--accent); display: grid; grid-template-columns: minmax(88px, 34%) minmax(60px, 1fr) auto; gap: 8px; align-items: center; min-width: 0; }
+.tj-lbl { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; }
+.tj-lbl > svg { flex: none; color: var(--tj-hue); }
+.tj-lbl > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tj-track { display: grid; grid-template-columns: 1fr 1fr; height: 12px; position: relative; }
+.tj-track::after { content: ''; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--line); }
+.tj-neg { display: flex; justify-content: flex-end; }
+.tj-neg i, .tj-pos i { display: block; height: 100%; min-width: 3px; }
+.tj-neg i { border-radius: 4px 0 0 4px; background: linear-gradient(270deg, color-mix(in srgb, var(--down) 70%, transparent), var(--down)); }
+.tj-pos i { border-radius: 0 4px 4px 0; background: linear-gradient(90deg, color-mix(in srgb, var(--up) 70%, transparent), var(--up)); }
+.tj-val { display: grid; justify-items: end; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tj-val small { font-size: 11px; }
+.tj-decs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.tj-dec { --tc: var(--up); padding: 10px 12px; border-radius: var(--r-md, 10px); border: 1px solid color-mix(in srgb, var(--tc) 35%, var(--line));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--tc) 10%, var(--panel2)), var(--panel2) 70%); min-width: 0; }
+.tj-dec.is-worst { --tc: var(--down); }
+.tj-dec > small { display: block; font-size: 12px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; color: var(--tc); margin-bottom: 6px; }
+.tj-dec.is-empty { border-style: dashed; background: transparent; }
+.tj-dec.is-empty p { margin: 0; }
+.tj-dec-b { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.tj-dec-b > div { display: grid; min-width: 0; }
+.tj-dec-b b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tj-dico { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; color: var(--gold); background: color-mix(in srgb, var(--gold) 15%, transparent); }
+.tj-dec-v { display: grid; justify-items: end; font-variant-numeric: tabular-nums; font-weight: 650; white-space: nowrap; }
+.tj-dec-v small { font-size: 12px; }
+.tj-ph { margin: 0 0 8px; }
+.tj-pats { margin-bottom: 12px; }
+.tj-pats .coach-tip { grid-template-columns: auto 1fr; }
+.tj-explain summary { cursor: pointer; font-weight: 600; }
+.tj-explain-b p { margin: 8px 0 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+@media (max-width: 760px) {
+  .tj-grid, .tj-decs { grid-template-columns: minmax(0, 1fr); }
+  .tj-row { grid-template-columns: minmax(80px, 38%) minmax(40px, 1fr) auto; gap: 6px; }
+}

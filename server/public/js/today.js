@@ -13,6 +13,9 @@ import { setPolTab } from './politics.js';
 import { showRecap } from './progress.js';
 import { icon } from './icons.js';
 import { logo } from './logos.js';
+import { onbCardHtml, initOnboarding } from './onboarding.js';
+import { showPaper } from './info.js';
+import { openCoachChat } from './coach.js';
 
 const GROUPS = [
   ['urgent', 'Sofort handeln', 'urgent'], ['today', 'Heute fällig', 'alarm'], ['claim', 'Abholen', 'gift'],
@@ -137,9 +140,9 @@ function suggestion() {
 function listHtml() {
   if (!loggedIn()) return '<div class="card"><div class="body"><p>Bitte <button type="button" class="linkish" data-act="login">anmelden</button> – dann siehst du hier alles, was heute für dich ansteht: Abstimmungen, Hauptversammlungen, Tipps, Einladungen und Belohnungen.</p></div></div>';
   if (!S.todo) return '<p class="muted pad">Lade …</p>';
-  const all = items();
+  const all = items().filter((i) => i.area !== 'onboarding');   // geführter Einstieg: eigene Karte (onboarding.js)
   const by = Object.fromEntries(GROUPS.map(([k]) => [k, all.filter((i) => i.group === k)]));
-  let html = '';
+  let html = onbCardHtml();
   const real = all.filter((i) => i.group !== 'start');
   if (!real.length) {
     const [view, btn, text] = suggestion();
@@ -186,6 +189,8 @@ function openTarget(it) {
   const t = it.target ?? {};
   if (t.act === 'recap') { showRecap(S.profile?.recap); return; }
   if (t.act === 'tutorial') { changed('tutorial'); return; }
+  if (t.act === 'paper') { go('news'); showPaper(); return; }
+  if (t.act === 'coach') { openCoachChat('coach'); return; }
   if (t.symbol) {
     selectSymbol(t.symbol, { go: true });
     if (t.stab) setTimeout(() => document.querySelector(`#sTabs [data-stab="${CSS.escape(t.stab)}"]`)?.click(), 0);
@@ -213,6 +218,7 @@ export async function loadToday() {
 
 export function initToday(nav) {
   go = nav;
+  initOnboarding(openTarget);
   document.addEventListener('click', async (e) => {
     const a = e.target.closest('[data-act^="todo"]');
     if (!a) return;

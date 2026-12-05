@@ -250,13 +250,14 @@ registerTodo('start', (g, p) => {
   const orders = [...g.stocks.values()].reduce((a, s) => a + s.book.openOrdersOf(p.id).length, 0);
   const cond = g.ex.condOrders.filter((c) => c.accountId === p.id).length;
   const min = g.cfg.minTradesRanked ?? 5;
+  const onb = !!g.onb?.active(p);   // geführter Einstieg (onboarding.js) zeigt Kauf und Stopp schon als Aufgabe
   if (p.novice) out.push({ id: 'tutorial', group: 'start', icon: 'cap', title: 'Einführung ansehen', detail: 'Zwei Minuten Rundgang: Börsenuhr, Markt, Order und Depot.', target: { act: 'tutorial' }, btn: 'Starten' });
-  if (!trades && !orders && !positions.length) {
+  if (!onb && !trades && !orders && !positions.length) {
     out.push({ id: 'firstTrade', group: 'start', icon: 'cart', title: 'Dein erster Kauf',
       detail: `Kaufe ein paar Aktien, z. B. 10 Stück eines Werts aus dem Markt.${g.market.phase !== 'continuous' ? ' Gerade läuft kein fortlaufender Handel – die Order wird für die nächste Auktion gesammelt.' : ''}`,
       target: { view: 'handeln' }, btn: 'Zum Orderticket' });
   }
-  if (positions.some((x) => x.qty > 0) && !cond) {
+  if (!onb && positions.some((x) => x.qty > 0) && !cond) {
     out.push({ id: 'stop', group: 'start', icon: 'shield-check', title: 'Position absichern',
       detail: 'Lege einen Stop-Loss an (Handeln → Ordertyp Stop-Loss) – das ist auch eine Tagesaufgabe.', target: { view: 'depot' }, btn: 'Zum Depot' });
   }

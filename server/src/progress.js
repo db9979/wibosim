@@ -112,6 +112,7 @@ export class Progress {
   /** Ereignis zählt für passende Aufgaben */
   event(p, kind, n = 1) {
     if (!p || this.g.players.get(p.id) !== p) return;
+    this.g.onb?.event(p, kind);   // geführter Einstieg (onboarding.js)
     if (kind === 'tip' || kind === 'agm' || kind === 'evening') this.g.after?.clanEvent(p, kind);
     this.#rotate(p);
     for (const list of [p.quests.daily, p.quests.weekly]) {

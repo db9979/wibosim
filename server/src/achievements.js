@@ -41,6 +41,7 @@ export const ACHIEVEMENTS = {
   sold_before_default:{ icon: 'alarm', title: 'Rettungsboot',   desc: 'Steige höchstens fünf Handelstage vor einer Insolvenz aus – mit Gewinn oder höchstens 10 % Verlust', group: 'corp' },
   short_default: { icon: 'bear', title: 'Pleitegeier',          desc: 'Halte einen Leerverkauf, bis die Firma abgewickelt wird – eingedeckt zu 0 €', group: 'corp' },
   corp_chronicler:{ icon: 'book', title: 'Wirtschaftshistoriker', desc: 'Sammle fünf Erfolge aus dem Firmenleben', group: 'corp' },
+  onboarding:    { icon: 'cap', title: 'Gut gestartet',        desc: 'Schließe alle Aufgaben des geführten Einstiegs in deiner ersten Woche ab' },
 };
 
 /** Handelstage vor einer Insolvenz, in denen ein Ausstieg als „rechtzeitig“ gilt */

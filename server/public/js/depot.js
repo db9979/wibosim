@@ -10,6 +10,8 @@ import { esc, $, int, num, eur, pct, chg, chgEur, frac, dirCls, countdown, now, 
 import { logo } from './logos.js';
 import { icon } from './icons.js';
 import { coachCardHtml } from './coach.js';
+import { tradeJournalCardHtml, initTradeJournal } from './tradejournal.js';
+import { onbBannerHtml } from './onboarding.js';
 
 const ACCS = ['main', 'battle', 'fund'];
 // Gewähltes Depot (auch nach dem Neuladen). Ist es gerade nicht da (Battle/Fonds noch nicht geladen
@@ -200,6 +202,7 @@ function render() {
     ${p.kind === 'main' && p.fundValue ? `<p class="muted small">Im Depotwert enthalten: Clan-Fondsanteile ${eur(p.fundValue)} (<button type="button" class="linkish" data-act="view" data-view="clans">Clans &amp; Fonds</button>). Kaufkraft und Margin beziehen sich nur auf das Hauptdepot.</p>` : ''}
     ${p.kind === 'fund' ? `<p class="muted small">Clan-Fonds: NAV ${num(p.nav)} € je Anteil (${chg(p.returnPct)} seit Auflage) · ${num(p.totalUnits, 2)} Anteile im Umlauf. Nur Long-Positionen.</p>` : ''}
     ${warn.join('')}
+    ${p.kind === 'main' ? onbBannerHtml() : ''}
     <div class="card dp-hero"><div class="body">
       <div class="dp-hero-main">
         <small class="dp-eq-l">Depotwert · ${ACC_LABEL[depotAcc]}</small>
@@ -236,6 +239,7 @@ function render() {
       <h3 class="h4 pad">Bedingte Orders (Stop, Take-Profit, Trailing, OCO)</h3>
       ${condRows ? `<table><thead><tr><th>Wert</th><th>Seite</th><th>Typ</th><th class="num">Auslöser</th><th class="num">Limit</th><th class="num">Stück</th><th>Status</th><th><span class="sr">Aktion</span></th></tr></thead><tbody>${condRows}</tbody></table>` : '<p class="muted pad">Keine bedingten Orders.</p>'}
     </div></div>
+    ${p.kind === 'main' ? tradeJournalCardHtml() : ''}
     ${p.kind === 'main' ? `<div class="card"><h2 class="card-h">Journal <button type="button" class="btn ghost small" data-act="journal" aria-expanded="${journalOpen}">${journalOpen ? 'Aktualisieren' : 'Anzeigen'}</button></h2><div class="body" id="journalBody">${journalOpen ? journalHtml() : '<p class="muted">Alle Ausführungen, Gebühren und Kennzahlen dieser Saison.</p>'}</div></div>` : ''}
   </div>`);
 }
@@ -289,6 +293,7 @@ export function initDepot() {
       toast('Ticket vorbelegt – Limit prüfen und absenden. Du wirst vor dem Senden noch einmal gefragt.', 'info');
     } else if (act === 'journal') { journalOpen = true; S.journal = S.journal ?? null; render(); loadJournal(); }
   });
-  sub('portfolio profile pending coach', () => { if (S.view === 'depot') render(); });
+  initTradeJournal();
+  sub('portfolio profile pending coach tradeJournal todo', () => { if (S.view === 'depot') render(); });
 }
 export const showDepot = render;

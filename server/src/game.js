@@ -22,6 +22,8 @@ import { Agm } from './agm.js';
 import { SeasonReview } from './seasonreview.js';
 import { Stage } from './stage.js';
 import { Coach } from './coach.js';
+import { Onboarding } from './onboarding.js';
+import { TradeJournal } from './tradejournal.js';
 import { Predict } from './predict.js';
 import { AfterHours } from './afterhours.js';
 import { Analyses } from './analyses.js';
@@ -193,6 +195,8 @@ export class Game {
     this.review = new SeasonReview(this, meta.review);
     this.stage = new Stage(this);   // Erzähltexte: Rückblick, Politik-Texte, Rivalen-Interviews (stage.js)
     this.coach = new Coach(this);                           // Börsencoach und Hilfe-Chat (coach.js)
+    this.onb = new Onboarding(this);                        // geführter Einstieg für neue Spieler (onboarding.js)
+    this.tradeJournal = new TradeJournal(this);             // Auswertung der eigenen Trades (tradejournal.js)
     this.predict = new Predict(this, meta.predict);
     this.after = new AfterHours(this, meta.after);
     this.analyses = new Analyses(this, meta.analyses);
@@ -401,6 +405,7 @@ export class Game {
     };
     this.players.set(p.id, p);
     this.#migratePlayer(p);
+    this.onb.start(p);
     this.noteIp(p, ip);
     this.markDirty(p);
     this.log('player', `${name} ist dem Markt beigetreten`);

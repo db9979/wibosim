@@ -246,6 +246,7 @@ every(60_000, 'ratenbegrenzung', () => { const now = Date.now(); for (const [k, 
 const READ_ONLY = new Set(['portfolio', 'journal', 'company', 'chart', 'curve', 'candles', 'calendar', 'briefing', 'leaderboard', 'regulator',
   'parliament', 'government', 'battles', 'liveBattles', 'quests', 'league', 'inbox', 'profile', 'friends', 'comments', 'clans', 'clan',
   'tournaments', 'me', 'ipoList', 'formerList', 'chronicle', 'agmList', 'predictList', 'plan', 'analyses', 'population', 'todo', 'derivs', 'derivQuote', 'dmList', 'dmThread', 'seasonReview', 'rivalInterviews', 'coach', 'coachResult', 'paper']);
+READ_ONLY.add('tradeJournal');   // Trade-Auswertung (tradejournal.js)
 /** Während der Wartung (Neuaufsetzen der Börse) erlaubt: nur lesen, dazu An-/Abmelden und Prüfungen der Bot-Erkennung */
 const MAINT_OK = new Set(['clientEnv', 'humanCheck', 'read', 'todoHide', 'todoUnhide']);
 const maintBlocked = (name) => !!game.maintenance && !READ_ONLY.has(name) && !MAINT_OK.has(name);
@@ -279,8 +280,11 @@ const ACTIONS = {
   rivalInterviews: (p, m) => ({ interviews: game.stage.interviewList(m.name ? String(m.name).slice(0, 40) : null, 12) }),   // Interviews der Rivalen (stage.js)
   // Börsencoach und Hilfe-Chat (coach.js): sofort Vorlage, Modelltext folgt ggf. als Nachricht „coachAnswer“
   coach: (p) => ({ coach: game.coach.view(need(p)) }),
-  coachAsk: (p, m) => game.coach.ask(need(p), { q: m.q, tip: m.tip }),
-  coachHelp: (p, m) => game.coach.help(need(p), { q: m.q }),
+  coachAsk: (p, m) => { const r = game.coach.ask(need(p), { q: m.q, tip: m.tip }); game.onb.event(p, 'coach'); return r; },
+  coachHelp: (p, m) => { const r = game.coach.help(need(p), { q: m.q }); game.onb.event(p, 'coach'); return r; },
+  // Geführter Einstieg (onboarding.js) und Auswertung der eigenen Trades (tradejournal.js)
+  onbSkip: (p) => ({ onb: game.onb.skip(need(p)) }),
+  tradeJournal: (p) => ({ tradeJournal: game.tradeJournal.view(need(p)) }),
   coachResult: (p, m) => ({ answer: game.coach.result(need(p), m.id) }),
   // Markt & Information
   company: (p, m) => { const c = game.company(String(m.symbol), p?.id ?? null); if (p) game.prog.event(p, 'company'); return { company: { ...c, causes: game.causes.view(String(m.symbol)) } }; },
@@ -293,7 +297,7 @@ const ACTIONS = {
   indexDetail: (p, m) => ({ index: game.indices.detail(String(m.id ?? 'WIBO10')) }),
   formerList: () => ({ former: game.formerCompanies() }),
   // Börsenzeitung (press.js): neueste Ausgabe samt Archivliste bzw. eine Ausgabe aus dem Archiv
-  paper: (p, m) => ({ paper: m?.id ? game.press.issue(String(m.id)) : game.press.view() }),
+  paper: (p, m) => { const r = { paper: m?.id ? game.press.issue(String(m.id)) : game.press.view() }; if (p && r.paper?.issue) game.onb.event(p, 'paper'); return r; },
   chronicle: (p, m) => ({ chronicle: game.chronicle.view(String(m.symbol ?? ''), Math.min(200, Math.max(1, Number(m.limit) || 60))) }),
   dayDates: () => ({ days: game.dayDates() }),
   // Hebelprodukte (Optionsscheine, Turbos) – Handel nur mit dem Emittenten

@@ -161,6 +161,7 @@ export class Exchange {
     const order = this.#placeNow(acc, s, { side: o.side, type, qty, price, tif, expireAt, peak, meta: bracket ? { bracket: true } : {} }, { res });
     if (bracket) this.#attachBracket(p, acc, s, order, bracket);
     this.#countOrder(acc);
+    if (type === 'limit') g.prog.event(p, 'limit');   // geführter Einstieg: erste Limit-Order
     return publicOrder(order);
   }
 
