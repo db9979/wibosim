@@ -2,6 +2,16 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.51.0', date: '2026-12-05', title: 'Einstieg, Trade-Auswertung, Sonderturniere, Benachrichtigungen', items: [
+    { type: 'neu', text: 'Geführter Einstieg für neue Spieler: sieben kleine Aufgaben in der ersten Woche (erster Kauf, Limit-Order, Stopp, Streuung, Zeitung, Hauptversammlung, Coach) mit Erklärungen, XP und dem Abzeichen „Gut gestartet“. Überspringbar.' },
+    { type: 'neu', text: 'Auswertung deiner Trades im Depot: Trefferquote, Haltedauer, Ergebnis je Branche und Produktart, beste und schlechteste Entscheidung, Gebührenanteil und Verhaltensmuster (z. B. Gewinne zu früh mitgenommen, Verluste laufen gelassen). Der Coach erklärt sie auf Wunsch.' },
+    { type: 'neu', text: 'Sonderturniere am Wochenende („Nur Nebenwerte“, „Ohne Hebel“, „Branchen-Duell“) und eine Saisonfinale-Woche mit eigener Wertung – mit neuen Erfolgen und einem Abschnitt in der Zeitung.' },
+    { type: 'neu', text: 'Benachrichtigungen selbst einstellen: je Thema (Kursalarme, Firmenmeldungen zum Depot, Interviews, Zeitung, Battles, Clan, Politik, Coach, Erfolge, Freunde) und Weg (App, Posteingang, Push, Taby), mit Ruhezeiten. Interview-Hinweise kommen standardmäßig nur noch bei Bezug zum Rivalen.' },
+    { type: 'neu', text: 'Die Börsenzeitung lässt sich jetzt in „Mein Tag“ direkt öffnen und per E-Mail abonnieren (Profil → E-Mail-Benachrichtigungen).' },
+    { type: 'neu', text: 'Admin: Probelauf im KI-Leitstand (Vorlage, Rohantwort und geprüfter Text nebeneinander, mit Ablehnungsgrund), Ablehnungsstatistik je Funktion, Ton und Länge je KI-Funktion einstellbar, gerundete Zahlen in Zeitungstexten erlaubt.' },
+    { type: 'besser', text: 'Coach-Notizen, Stopp-Erklärungen und Entwürfe im Leitstand überstehen einen Neustart.' },
+    { type: 'besser', text: 'Battle-Einladungen: Annehmen und Ablehnen stehen in einer Zeile neben dem Text.' },
+  ] },
   { version: '0.50.1', date: '2026-12-05', title: 'Sprachmodell stabiler', items: [
     { type: 'fix', text: 'Denkende Sprachmodelle (z. B. Qwen3) lieferten oft „kein JSON in der Antwort“, weil das Nachdenken das Tokenlimit aufbrauchte. Der Denkmodus wird jetzt abgeschaltet (abschaltbar unter KI-Auswertung), jede Antwort bekommt genug Platz, und JSON wird auch in Codeblöcken, mit Text drumherum, kleinen Formfehlern oder im Denkfeld gefunden.' },
     { type: 'fix', text: 'Unbrauchbare Antworten eines erreichbaren Modells lösen die Sicherung nicht mehr aus – nur echte Ausfälle (keine Verbindung, Zeitüberschreitung, Serverfehler). Der KI-Leitstand zeigt unbrauchbare Antworten getrennt mit dem Anfang der Antwort.' },
