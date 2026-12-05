@@ -2,6 +2,13 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.69.0', date: '2026-12-05', title: 'WiBoSim als App mit Push', items: [
+    { type: 'neu', text: 'WiBoSim lässt sich auf iPhone, iPad, Android und Desktop als App installieren (iPhone: Teilen → „Zum Home-Bildschirm“) und schickt echte Push-Benachrichtigungen – auch wenn die App geschlossen ist.' },
+    { type: 'neu', text: 'Einstellungen → Benachrichtigungen → „Auf diesem Gerät“: Push einschalten, Test-Push, Geräteliste. Ein Tipp auf die Benachrichtigung öffnet die passende Stelle im Spiel.' },
+    { type: 'neu', text: 'Private Nachrichten als Push (mehrere kurz hintereinander werden gebündelt). Auf dem Sperrbildschirm steht standardmäßig nur der Absender – den Textanfang kannst du einschalten.' },
+    { type: 'neu', text: 'Margin-Warnungen kommen als Push mit Link ins Depot, auch in der Ruhezeit, aber höchstens alle 30 Minuten je Stufe.' },
+    { type: 'neu', text: 'Zahl am App-Symbol: ungelesene Meldungen und Nachrichten.' },
+  ] },
   { version: '0.68.0', date: '2026-12-05', title: 'Kurschart zum Zoomen', items: [
     { type: 'neu', text: 'Der Kurschart im Handel ist jetzt interaktiv: mit Mausrad oder zwei Fingern (Pinch) zoomen, mit Ziehen oder Wischen verschieben, Doppelklick bzw. Doppeltipp zeigt wieder alles. Senkrechtes Wischen scrollt weiter die Seite.' },
     { type: 'neu', text: 'Fadenkreuz mit Preis und Uhrzeit (am Handy: lange drücken), oben links Eröffnung, Hoch, Tief, Schluss, Änderung und Volumen der Kerze.' },
