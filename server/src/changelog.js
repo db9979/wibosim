@@ -2,6 +2,13 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.78.0', date: '2026-12-05', title: 'Charts mit Kursfluss und feinerem Kursraster', items: [
+    { type: 'neu', text: 'Der laufende Kurs gleitet im Chart weich, ein Punkt pulsiert am letzten Kurs (aus bei „Bewegung reduzieren“).' },
+    { type: 'neu', text: 'Zwischen den Spieltakten bewegt sich der Kurs im Chart in kleinen Schritten innerhalb von Geld und Brief. Das ist nur Anzeige: Orders, Stopps und Depot richten sich weiter nach echten Kursen. Abschaltbar unter Verwaltung → Einstellungen → Markt & Handel.' },
+    { type: 'neu', text: 'Im Tageschart zoomst du bis zu 30-, 15- und 5-Sekunden-Kerzen der letzten Stunde.' },
+    { type: 'neu', text: 'Kursraster nach Preis: unter 10 € Schritte von 0,001 €, von 10 bis unter 50 € von 0,005 €, ab 50 € von 0,01 €. Das Orderticket zeigt die Schrittweite und setzt Limits auf Knopfdruck aufs Raster.' },
+    { type: 'besser', text: 'Linie und Fläche sind geglättet, ohne Hochs oder Tiefs zu erfinden; das Volumen der laufenden Kerze wächst mit.' },
+  ] },
   { version: '0.77.1', date: '2026-12-05', title: 'Firmengeschichten per KI seltener abgelehnt', items: [
     { type: 'fix', text: 'KI-Firmengeschichten werden nicht mehr verworfen, nur weil Chancen, Risiken oder die Kurzbeschreibung fehlen oder anders geformt sind (Fließtext, Hüllobjekt, große Schlüssel). Fehlende Teile kommen aus der Vorlage; alle Prüfungen auf echte Namen, Zahlen und Jahre gelten weiter.' },
     { type: 'besser', text: 'Mehr Platz für die Antwort des Modells, damit lange Geschichten nicht abgeschnitten werden.' },
