@@ -87,7 +87,7 @@ export class Portrait {
   view(symbol) {
     const sym = String(symbol ?? '').trim().toUpperCase().slice(0, 16);
     const pkg = this.build(sym);
-    return { ...pkg, fazit: this.fazit(pkg) };
+    return { ...pkg, fazit: this.fazit(pkg), story: this.g.story?.view?.(sym) ?? null };   // Firmengeschichte (story.js)
   }
 
   /** Paket bauen bzw. aus dem Zwischenspeicher (je Symbol, Handelstag und Zeitfenster) */

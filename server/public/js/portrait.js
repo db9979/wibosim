@@ -14,6 +14,7 @@ import { art } from './art.js';
 import { dayLbl, datedDays } from './days.js';
 import { chronicleHtml } from './chronicle.js';
 import { SOURCE, HASH_RE, portraitSym, portraitUrl, barsSvg, lineSvg, norm } from './portraitcore.js';
+import { storySectionHtml, storyShortHtml } from './story.js';
 
 export { portraitSym, portraitUrl, portraitBtn } from './portraitcore.js';
 
@@ -78,10 +79,17 @@ async function load(sym, { quiet = false } = {}) {
   if (cur?.sym !== sym) return;
   const d = r.portrait;
   if (quiet && cur.data) {
-    // nur das Fazit austauschen (Modelltext ist nachgekommen)
+    // nur Fazit und Firmengeschichte austauschen (Modelltext ist nachgekommen)
     cur.data.fazit = d.fazit;
     const box = el.querySelector('#prtFazit');
     if (box) box.outerHTML = fazitHtml(d);
+    if (cur.data.story?.pending || d.story?.by !== cur.data.story?.by) {
+      cur.data.story = d.story;
+      const sb = el.querySelector('#prtStory');
+      if (sb) sb.outerHTML = storySectionHtml(d.story);
+      const dsc = el.querySelector('.prt-desc');
+      if (dsc) dsc.innerHTML = storyShortHtml(d.story, d.head?.desc);
+    }
   } else {
     cur.data = d;
     // Handeln nur bei notierten Werten (eingestellte Firmen haben keine Handelsseite mehr)
@@ -92,8 +100,8 @@ async function load(sym, { quiet = false } = {}) {
     setPageStyle(d);
     document.title = `${d.head.name} (${d.symbol}) – Firmenporträt · WiBoSim`;
   }
-  if (d.fazit?.pending && cur.polls < 4) { cur.polls++; cur.timer = setTimeout(() => load(sym, { quiet: true }), 7000); }
-  else if (d.fazit?.pending) el.querySelector('#prtFazit .prt-wait')?.remove();   // nicht ewig „wird formuliert“ zeigen
+  if ((d.fazit?.pending || d.story?.pending) && cur.polls < 4) { cur.polls++; cur.timer = setTimeout(() => load(sym, { quiet: true }), 7000); }
+  else if (d.fazit?.pending || d.story?.pending) el.querySelectorAll('#prtFazit .prt-wait, #prtStory .prt-wait').forEach((w) => w.remove());   // nicht ewig „wird formuliert“ zeigen
 }
 
 export function closePortrait({ fromPop = false } = {}) {
@@ -201,6 +209,7 @@ function barHtml(sym) {
 function docHtml(d) {
   return `<article class="prt-doc" data-sym="${esc(d.symbol)}">
     ${headHtml(d)}
+    ${storySectionHtml(d.story)}
     ${kpiHtml(d)}
     ${priceHtml(d)}
     ${ownersHtml(d)}
@@ -222,7 +231,7 @@ function headHtml(d) {
     <div class="prt-id">${logo(h.symbol, { size: 64, name: h.name, cls: 'prt-logo' })}
       <div><p class="prt-kicker">Firmenporträt · ${esc(h.sectorName)}${h.index && h.listed ? ` · ${esc(h.index)}` : ''}</p>
         <h1 class="prt-name">${esc(h.name)} <span class="prt-sym">${esc(h.symbol)}</span></h1>
-        <p class="prt-desc">${esc(h.desc)}</p>
+        <p class="prt-desc">${storyShortHtml(d.story, h.desc)}</p>
         ${kv([
         ['Gegründet', h.founded ? esc(h.founded) : dash],
         ['Börsengang', h.ipo ? `${esc(dayLbl(h.ipo.day ?? 0))}${Number.isFinite(h.ipo.price) ? ` zu ${eur(h.ipo.price)}` : ''}` : '<span class="muted">vor Spielbeginn</span>'],

@@ -136,8 +136,10 @@ export class Spinoff {
       desc: `${unitDesc}. Hervorgegangen aus der ${unit}-Sparte der ${parent.name}.`,
       alpha, ratio, announcedDay: g.day, recordDay: g.day + days, source: opts.source ?? 'auto', ts: Date.now(),
       employees: Math.round((parent.employees ?? 5000) * alpha / 10) * 10 || 500,
+      founded: new Date(Date.now()).getFullYear(),   // Jahr der Abspaltung (Firmengeschichte)
     };
     this.pending.push(x);
+    g.story?.onSpinoff?.(x);   // Firmengeschichte (story.js): Vorlage mit gemeinsamen Wurzeln sofort, KI-Fassung im Hintergrund
     g.marks?.assign(symbol, parent.sector);   // Logo schon zur Ankündigung reservieren
     g.metaDirty = true;
     // Aufspaltungen setzen oft Wert frei (klarere Struktur) – kleine positive Reaktion
@@ -186,6 +188,7 @@ export class Spinoff {
     const g = this.g;
     this.state.pending = this.pending.filter((y) => y !== x);
     g.marks?.release?.(x.symbol, { immediate: true });
+    g.story?.drop?.(x.symbol);
     this.state.history.unshift({ id: x.id, parent: x.parent, symbol: x.symbol, name: x.name, day: g.day, status: 'cancelled', why });
     if (this.state.history.length > HIST_MAX) this.state.history.length = HIST_MAX;
     g.metaDirty = true;
@@ -255,7 +258,7 @@ export class Spinoff {
       symbol: x.symbol, name: x.name, sector: x.sector, price: C, shares: childShares, vol: r2(clamp(parent.vol * rnd(1.0, 1.25), 0.15, 0.9)),
       growth: parent.fund.g ?? parent.growth, liq: liqFor(C * childShares), ...(parent.payout !== undefined ? { payout: parent.payout } : {}),
       profile: profileKeyOf(parent), ...(parent.gasSens ? { gasSens: parent.gasSens } : {}),
-      desc: x.desc, founded: new Date().getFullYear() - Math.floor(rnd(0, 3)), hq: parent.hq ?? 'Wiborien', employees: x.employees,
+      desc: g.story?.short?.(x.symbol, x.desc) ?? x.desc, founded: x.founded ?? new Date().getFullYear() - Math.floor(rnd(0, 3)), hq: parent.hq ?? 'Wiborien', employees: x.employees,
       ipo: { day: g.day, price: C, spinoff: { from: parent.symbol, ratio: N } },
     };
     const child = g.ipo.listStock(def, { price: C, fund: childFund, fair: C, hDay: 2 });

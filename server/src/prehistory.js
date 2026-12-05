@@ -26,6 +26,7 @@ import { Game } from './game.js';
 import { SCENARIOS, YEAR_MOODS, moodPhase, moodList, applyMoodStart, applyScenario, moodDrift } from './scenarios.js';
 import { INDEX_DEFS } from './indices.js';
 import { simulatedNews } from './news.js';
+import { mergeStories } from './story.js';
 import { gauss, fmt } from './util.js';
 
 export const CONFIRM_TEXT = 'NEU AUFSETZEN';
@@ -204,6 +205,7 @@ export async function runSimulation(o) {
   if (fullFrom !== null) for (const s of g.stocks.values()) for (const c of s.candles) if (c.t >= fullFrom) c.v = Math.round((c.v ?? 0) * fullScale);
 
   const meta = g.metaSnapshot();
+  if (g.story) meta.story = g.story.snapshot();   // Firmengeschichten der neuen Welt (Vorlagen, story.js)
   store.write({ meta });
   const preview = buildPreview(g, { log, dayTs, days, plan, mood: o.mood, electionPhase });
   const result = {
@@ -458,7 +460,7 @@ export class Prehistory {
     let simMeta, bars;
     try { simMeta = sim.load().meta; bars = sim.allBars(); } finally { sim.close(); }
     const now = Date.now();
-    const meta = mergeMeta(live, simMeta, { season: liveSeason + 1, now, seasonDays: settings.game.seasonDays, retro: this.result.retro, actor: actor?.name });
+    const meta = mergeMeta({ ...live, story: g.story?.snapshot?.() }, simMeta, { season: liveSeason + 1, now, seasonDays: settings.game.seasonDays, retro: this.result.retro, actor: actor?.name });
     g.store.replaceMarket({ meta, bars });
     g.reload();
     // Merklisten: Werte, die es nach dem Neuaufsetzen nicht mehr gibt, entfernen
@@ -496,6 +498,8 @@ export function mergeMeta(live, sim, { season, now, seasonDays, retro = [], acto
   out.predict = { ...(live.predict ?? {}), questions: [] };
   out.after = { ...(live.after ?? {}), weekKey: sim.after?.weekKey ?? null, weekStartIndex: sim.after?.weekStartIndex ?? null, lastWeekly: sim.after?.lastWeekly ?? null };
   out.ex = { nextCondId: Math.max(live.ex?.nextCondId ?? 1, sim.ex?.nextCondId ?? 1), marketHaltLevel: 0 };
+  // Firmengeschichten: Vorlagen der neuen Welt, vorhandene Geschichten gleichnamiger Firmen bleiben (story.js)
+  if (live.story || sim.story) out.story = mergeStories(live.story, sim.story); else delete out.story;
   const sc = SCENARIOS.normal;
   const news = retro.map((title, i) => ({
     id: `vorjahr-${now}-${i}`, title, source: 'Jahresrückblick', url: null, real: false, sentiment: 0, sectors: [], ts: now - i,

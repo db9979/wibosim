@@ -742,6 +742,7 @@ app.get('/api/admin/overview', admin, wrap(() => ({
   comments: store.recentComments(50), tickMs: metrics.tickMs, newsAnalysis: newsAnalysisStatus(),
   version: { ...VERSION, label: versionLabel() }, update: updateCheck.state, rivals: game.rivals.view(),
   invites: game.invites.stats(), dayDates: game.dayDates(), sysWarnings: backupSync.warnings(),
+  stories: game.story.adminView(),   // Firmengeschichten (story.js): Liste für „Geschichte neu schreiben“
 })));
 app.post('/api/admin/updatecheck', admin, wrap(() => updateCheck.check()));
 // Probeauswertung einer Schlagzeile (Regelwerk und – falls eingerichtet – Sprachmodell) zum Vergleich

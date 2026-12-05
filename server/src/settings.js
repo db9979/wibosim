@@ -320,6 +320,11 @@ const GAME_SCHEMA = {
   prtFazitLlm:        [true, { group: 'KI-Funktionen', label: 'Firmenporträt: Analystenfazit vom Sprachmodell formulieren lassen (sonst Vorlage aus den Zahlen)' }],
   prtFazitPerHour:    [num('PRT_FAZIT_PER_HOUR', 20), { group: 'KI-Funktionen', label: 'Firmenporträt: höchstens so viele Fazit-Anfragen ans Sprachmodell', unit: 'je Std.', min: 0, max: 500 }],
   prtCacheSec:        [300, { group: 'KI-Funktionen', label: 'Firmenporträt: Seite so lange zwischenspeichern (spart Rechenzeit)', unit: 's', min: 10, max: 3600 }],
+  // Team Firmengeschichte: Geschichte & Geschäftsmodell je Firma (story.js, Präfix sty…)
+  styEnabled:         [true, { group: 'KI-Funktionen', label: 'Firmengeschichte: Abschnitt „Geschichte & Geschäftsmodell“ zeigen (aus = nur Kurzbeschreibung)' }],
+  styLlm:             [true, { group: 'KI-Funktionen', label: 'Firmengeschichte: vom Sprachmodell schreiben lassen (sonst abwechslungsreiche Vorlage aus Bausteinen)' }],
+  styPerHour:         [num('STY_PER_HOUR', 12), { group: 'KI-Funktionen', label: 'Firmengeschichte: höchstens so viele Anfragen ans Sprachmodell', unit: 'je Std.', min: 0, max: 200 }],
+  styEverySec:        [60, { group: 'KI-Funktionen', label: 'Firmengeschichte: im Hintergrund höchstens eine bestehende Firma je … nachschreiben', unit: 's', min: 10, max: 3600 }],
 };
 
 const NEWS_SCHEMA = {

@@ -17,6 +17,7 @@ import { dayAxis, dayHover, dayLbl } from './days.js';
 import { formerHtml } from './chronicle.js';
 import { showDelisted } from './delisted.js';
 import { paperHtml, initPress, loadPaper } from './press.js';
+import { storyShortHtml, prospectusHtml, storyDetailsHtml } from './story.js';   // Firmengeschichte und Kurzprospekt
 import { noticeOk } from './notifyprefs.js';
 import { isPctAlert, alertLabel } from './pctalertcore.js';
 
@@ -249,7 +250,7 @@ function ipoHtml(v) {
   if (!v) return '<p class="muted">Lade …</p>';
   const open = v.pending.map((x) => `<article class="ipo">
       <h3 class="h4 with-logo">${logo(x.symbol, { size: 32, name: x.name })}${esc(x.name)} <span class="muted">(${esc(x.symbol)}) · ${esc(x.sectorName ?? x.sector)}</span> <span class="badge-s auction">Zeichnung bis ${dayLbl(x.closeDay)}</span></h3>
-      <p class="small">${esc(x.desc)} Sitz: ${esc(x.hq)}, gegründet ${esc(x.founded)}, ${int(x.employees)} Beschäftigte.</p>
+      <p class="small">${storyShortHtml(x.story, x.desc)} Sitz: ${esc(x.hq)}, gegründet ${esc(x.founded)}, ${int(x.employees)} Beschäftigte.</p>
       ${x.news ? `<p class="small muted">Anlass: eine echte Meldung – „${esc(x.news)}“. Das Unternehmen in Wiborien ist frei erfunden.</p>` : ''}
       <dl class="kv-row">
         <div><dt>Preisspanne</dt><dd class="num">${num(x.lo)}–${num(x.hi)}\u00a0€</dd></div>
@@ -258,6 +259,7 @@ function ipoHtml(v) {
         <div><dt>Dividende</dt><dd>${x.payout > 0 ? 'geplant' : 'keine'}</dd></div>
         <div><dt>Zeichner</dt><dd class="num">${int(x.subscribers)}</dd></div>
       </dl>
+      ${prospectusHtml(x.prospectus)}${storyDetailsHtml(x.story)}
       ${loggedIn() ? `<form class="ipo-form row-form" data-id="${esc(x.id)}">
         <div class="field"><label for="ipoQ-${esc(x.id)}">Stückzahl zeichnen</label><input id="ipoQ-${esc(x.id)}" data-k="ipoQ-${esc(x.id)}" type="number" inputmode="numeric" min="0" step="1" value="${x.mine || ''}" placeholder="z. B. 100"></div>
         <button type="submit" class="btn small">${x.mine ? 'Zeichnung ändern' : 'Zeichnen'}</button>

@@ -67,6 +67,7 @@ import { Spinoff } from './spinoff.js';
 import { Merger } from './merger.js';
 import { Splits, parseRatio, splitRatioFor, reverseRatioFor } from './splits.js';
 import { Chronicle } from './chronicle.js';
+import { Story } from './story.js';
 import { cryptoView } from './cryptocap.js';   // Team Märkte: Krypto-Grenze
 import { MktBonds } from './mktbonds.js';      // Team Märkte: Unternehmensanleihen mit fester Fälligkeit
 import { rnd, clamp, fmt, uid, cleanText, safeUrl } from './util.js';
@@ -248,6 +249,7 @@ export class Game {
     this.tax = new Tax(this);
     this.holdings = new Holdings(this);
     this.portrait = new Portrait(this);   // Firmenporträt (portrait.js)
+    this.story = new Story(this);         // Firmengeschichte (story.js): fehlende bekommen sofort eine Vorlage
     // alte Spielstände: Firmenchronik einmalig aus vorhandenen Daten zurückfüllen
     try { this.chronicle.backfill(); } catch (e) { console.warn('[chronik]', e.message); }
 
@@ -725,6 +727,7 @@ export class Game {
     this.rivals.tick();
     this.stage.tick();
     if (this.tickCount % 10 === 0) this.#periodic();
+    if (this.tickCount % 10 === 5) { try { this.story.tick(); } catch (e) { console.warn('[geschichte]', e.message); } }
     if (this.tickCount % 5 === 0) this.prog.refresh();
     if (this.tickCount % 30 === 0) this.reg.cleanup();
     if (this.tickCount % 300 === 0) this.exp?.away?.mark();   // „Während du weg warst“: Zwischenstand gegen Absturz (away.js)
@@ -1099,6 +1102,7 @@ export class Game {
     const total = fp ? Object.entries(fp).filter(([k]) => k !== 'day').reduce((a, [, v]) => a + v, 0) : 0;
     return {
       symbol, name: s.name, sector: s.sector, sectorName: SECTORS[s.sector].name, mark: this.marks.of(symbol), desc: s.desc, founded: s.founded, hq: s.hq, employees: s.employees,
+      story: this.story.view(symbol),
       last: s.last, prevClose: s.prevClose, shares: s.shares, mcap: s.last * s.shares, vol: this.econ.volNow(s), baseVol: s.vol, growth: f.g ?? s.growth,
       epsTTM: eps, pe: eps > 0 ? s.last / eps : null, sectorPe: SECTORS[s.sector].pe,
       payout: payoutNow(s), lastDividend: f.lastDividend, divYield: (f.lastDividend * 4) / s.last,
@@ -1134,7 +1138,7 @@ export class Game {
       news: this.news.filter((n) => n.symbol === s.symbol || n.affected?.includes(s.symbol)).slice(0, 10),
       dailyBars: this.store.dailyBars(s.symbol, 120),
       corporate: s.kind === 'stock' ? { history: this.corp.history.filter((h) => h.symbol === s.symbol).slice(0, 8) } : null,
-      chronicle: this.chronicle.view(s.symbol), mark: this.marks.of(s.symbol) ?? null,
+      chronicle: this.chronicle.view(s.symbol), mark: this.marks.of(s.symbol) ?? null, story: this.story.view(s.symbol),
     };
   }
 
@@ -1482,6 +1486,11 @@ export class Game {
         const v = typeof value === 'object' && value ? value : {};
         const x = this.ipo.announce({ sector: v.sector, name: v.name, source: 'admin' });
         detail = { ipo: x.id, name: x.name, symbol: x.symbol }; break;
+      }
+      case 'story': {
+        // Firmengeschichte neu schreiben (story.js): neue Vorlage sofort, KI-Fassung im Hintergrund
+        const v = typeof value === 'object' && value ? value : { symbol: value };
+        detail = this.story.rewrite(v.symbol); break;
       }
       case 'mark': {
         // Logo-Pool: einem Börsenneuling eine andere freie Marke geben

@@ -101,13 +101,16 @@ export class Ipo {
     };
     ipo.offered = Math.round(ipo.totalShares * 0.25);
     this.pending.push(ipo);
+    // Firmengeschichte (story.js): Vorlage und Kurzprospekt sofort, KI-Fassung im Hintergrund (ersetzt die Vorlage bis zur Erstnotiz)
+    const story = g.story?.onIpo?.(ipo);
+    if (story) { ipo.desc = story.short; ipo.prospectus = story.prospectus ?? null; }
     // Logo aus dem Pool der Branche schon zur Zeichnung reservieren (bei Absage sofort wieder frei)
     g.marks?.assign(symbol, sector);
     this.g.metaDirty = true;
     const txt = ipo.source === 'news'
       ? `Börsengang in Wiborien: ${name} (${SECTORS[sector].name}) will an die Börse – Zeichnung bis Handelstag ${ipo.closeDay}`
       : `${name} (${SECTORS[sector].name}) kündigt Börsengang an – Preisspanne ${fmt(ipo.lo)}–${fmt(ipo.hi)} €, Zeichnung bis Handelstag ${ipo.closeDay}`;
-    g.addNews({ id: `ipo-${ipo.id}`, title: txt, source: 'Börse', real: false, sentiment: 0, sectors: [sector], ts: Date.now(), ipo: ipo.id }, false);
+    g.addNews({ id: `ipo-${ipo.id}`, title: txt, source: 'Börse', real: false, sentiment: 0, sectors: [sector], ts: Date.now(), ipo: ipo.id, ...(ipo.prospectus ? { press: { text: `${ipo.desc} ${ipo.prospectus.text}`, by: 'vorlage' } } : {}) }, false);
     g.log('market', txt);
     g.broadcast({ type: 'ipo', ipo: this.publicView(ipo) });
     return ipo;
@@ -255,6 +258,7 @@ export class Ipo {
     if (ratio < 0.6) {
       x.status = 'cancelled';
       g.marks?.release(x.symbol, { immediate: true });
+      g.story?.drop?.(x.symbol);
       const txt = `Börsengang von ${x.name} abgesagt – zu wenig Nachfrage (${Math.round(ratio * 100)} % des Angebots gezeichnet)`;
       g.addNews({ id: `ipo-c-${x.id}`, title: txt, source: 'Börse', real: false, sentiment: -0.1, sectors: [x.sector], ts: Date.now() }, false);
       g.log('market', txt);
@@ -299,7 +303,7 @@ export class Ipo {
       symbol: x.symbol, name: x.name, sector: x.sector, price: x.fair, shares: x.totalShares, vol: x.vol, growth: x.growth,
       // Liquidität nach Börsenwert: kleine Neulinge haben ein dünneres Orderbuch (wie Small Caps)
       liq: liqFor(x.fair * x.totalShares),
-      ...(x.payout === 0 ? { payout: 0 } : {}), desc: x.desc, founded: x.founded, hq: x.hq, employees: x.employees,
+      ...(x.payout === 0 ? { payout: 0 } : {}), desc: g.story?.short?.(x.symbol, x.desc) ?? x.desc, founded: x.founded, hq: x.hq, employees: x.employees,
       ipo: { day: g.day, price: x.price, ratio: x.ratio, news: x.news },
     };
     // Ausgabepreis als Referenz; der faire Wert liegt irgendwo drumherum (Erstnotiz klärt es)
@@ -358,6 +362,7 @@ export class Ipo {
       lo: x.lo, hi: x.hi, offered: x.offered, totalShares: x.totalShares, growth: x.growth, payout: x.payout, closeDay: x.closeDay, announcedDay: x.announcedDay,
       status: x.status, price: x.price ?? null, ratio: x.ratio ?? null, source: x.source, news: x.news,
       subscribers: Object.keys(x.orders ?? {}).length, mine: viewer ? x.orders?.[viewer.id] ?? 0 : undefined, mark: this.g.marks?.of(x.symbol) ?? null,
+      story: x.status === 'signup' ? this.g.story?.view?.(x.symbol) ?? null : null, prospectus: x.prospectus ?? null,
     };
   }
   view(viewer) {

@@ -363,7 +363,7 @@ export const TOOLS = [
   },
   {
     name: 'get_company_portrait', title: 'Firmenporträt',
-    description: 'Firmenporträt einer Aktie (auch nicht mehr notierter Firmen): Kopfdaten, Kennzahlen über die Quartale, Kursvergleich mit Index und Branche, Aktionäre und Leihe, Chronik, Anleihen, Wettbewerber und ein Analystenfazit ohne Empfehlung.',
+    description: 'Firmenporträt einer Aktie (auch nicht mehr notierter Firmen): Kopfdaten, Firmengeschichte mit Geschäftsmodell, Produkten, Meilensteinen, Chancen und Risiken, Kennzahlen über die Quartale, Kursvergleich mit Index und Branche, Aktionäre und Leihe, Chronik, Anleihen, Wettbewerber und ein Analystenfazit ohne Empfehlung.',
     inputSchema: obj({ symbol: S.symbol }, ['symbol']),
     annotations: RO,
     run({ game }, a) {
@@ -376,6 +376,7 @@ export const TOOLS = [
         cq ? `Quartal: Aktie ${pct(cq.stock, 1)} · ${v.price.indexName} ${pct(cq.index, 1)} · Branche ${pct(cq.sector, 1)}` : '',
         v.peers.length ? `Wettbewerber: ${v.peers.slice(0, 5).map((x) => `${x.symbol} KGV ${num(x.pe, 1)}`).join(', ')}` : '',
         v.fazit ? `Fazit (${v.fazit.by === 'ki' ? 'KI' : 'Vorlage'}): ${v.fazit.text}` : '',
+        v.story ? `Geschichte (${v.story.by === 'ki' ? 'KI' : 'Vorlage'}): ${v.story.short} Geschäftsmodell: ${v.story.model} Produkte: ${(v.story.products ?? []).join('; ')}. ${v.story.founding} Meilensteine: ${(v.story.milestones ?? []).map((m) => `${m.year} ${m.text}`).join('; ')}. Chancen: ${(v.story.chances ?? []).join(' ')} Risiken: ${(v.story.risks ?? []).join(' ')}` : '',
       ].filter(Boolean).join('\n');
       return { text, data: v };
     },

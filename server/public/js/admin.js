@@ -772,6 +772,10 @@ function econHtml() {
       <div class="admin-actions"><label for="ipoSector">Branche</label><select id="ipoSector"><option value="">automatisch</option>${Object.entries(ov.sectors ?? {}).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join('')}</select>
         <label for="ipoName">Name</label><input id="ipoName" maxlength="40" placeholder="automatisch">
         <button type="button" class="btn ghost" data-a="ipo">Börsengang ankündigen</button></div>
+      ${ov.stories ? `<h3 class="h4">Firmengeschichte</h3>
+      <div class="admin-actions"><label for="styPick">Firma</label><select id="styPick">${ov.stories.list.map((x) => `<option value="${esc(x.symbol)}">${esc(x.symbol)} – ${esc(x.name)} (${x.by === 'ki' ? 'KI' : 'Vorlage'}${x.pending ? ', wird geschrieben' : ''})</option>`).join('')}</select>
+        <button type="button" class="btn ghost" data-a="storyRewrite">Geschichte neu schreiben …</button></div>
+      <p class="muted small">${int(ov.stories.ki)} KI-Fassungen, ${int(ov.stories.vorlage)} Vorlagen. Neu schreiben ersetzt die Geschichte sofort durch eine neue Vorlage; mit Sprachmodell folgt eine neue KI-Fassung.</p>` : ''}
       <h3 class="h4">Wahl</h3>
       <p class="small">Die Parlamentswahl findet regulär zur Saisonmitte statt${gv?.election && !gv.election.done ? ` (${when(gv.election.at)})` : ''}.</p>
       <button type="button" class="btn sell" data-a="election">Wahl jetzt abhalten …</button>
@@ -1086,6 +1090,9 @@ async function controlAction(a) {
     if (await ask({ title: 'Börsengang ankündigen?', text: `${name || 'Ein neues Unternehmen'} (${sector ? ov.sectors?.[sector] ?? sector : 'Branche automatisch'}) kündigt den Börsengang an. Zeichnungsfrist laut Einstellungen.`, ok: 'Ankündigen' })) {
       if (await action('ipo', { value: { sector: sector || undefined, name: name || undefined } }, 'Börsengang angekündigt.')) $('#ipoName').value = '';
     }
+  } else if (a === 'storyRewrite') {
+    const sym = $('#styPick')?.value;
+    if (sym && await ask({ title: `Geschichte von ${sym} neu schreiben?`, text: 'Die bisherige Firmengeschichte wird ersetzt: sofort eine neue Vorlage, mit Sprachmodell danach eine neue KI-Fassung. Die alte Fassung lässt sich nicht wiederherstellen.', ok: 'Neu schreiben' })) action('story', { value: { symbol: sym } }, `Geschichte von ${sym} wird neu geschrieben.`);
   } else if (a === 'election') {
     if (await ask({ title: 'Wahl jetzt abhalten?', text: 'Die Parlamentswahl wird sofort ausgezählt (Umfragen + Spielerstimmen), Sitze neu verteilt und eine Regierung gebildet. Märkte reagieren auf die Überraschung.', typed: 'WAHL', ok: 'Wahl abhalten', danger: true })) action('election', {}, 'Wahl abgehalten.');
   } else if (a === 'endSeason') {

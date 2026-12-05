@@ -24,6 +24,7 @@ import { chronicleHtml } from './chronicle.js';
 import { portraitBtn } from './portrait.js';
 import { art } from './art.js';
 import { newsTextHtml } from './press.js';
+import { storyShortHtml } from './story.js';   // Firmengeschichte: Kurzbeschreibung mit KI-Kürzel
 import { tradeMarks, orderLevels, levelsKey, overlayText } from './chartmarks.js';
 import { psHtml, psUpdate, psApply, psInput } from './possizeui.js';
 import { unlTicket } from './unlockui.js';
@@ -669,7 +670,7 @@ function companyHtml(c) {
   <div class="grid3">
     <div>
       <h3 class="h4">Profil</h3>
-      <p>${esc(c.desc)}</p>
+      <p>${storyShortHtml(c.story, c.desc)}</p>
       <dl class="kv">
         <dt>Sektor</dt><dd>${esc(c.sectorName)}</dd><dt>Sitz</dt><dd>${esc(c.hq)}</dd>
         <dt>Gegründet</dt><dd>${esc(c.founded)}</dd><dt>Mitarbeitende</dt><dd>${int(c.employees)}</dd>
