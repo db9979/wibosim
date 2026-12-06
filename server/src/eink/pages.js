@@ -7,15 +7,17 @@ import { newsCat, NEWS_CATS } from '../../public/js/newscat.js';
 import { qrMatrix } from '../../public/js/qr.js';
 import { W, H, LEVELS } from './render.js';
 import { textWidth, fit, wrap } from './fontmetrics.js';
+import { indication, preMarket } from '../offex.js';
 
 export const PAGES = [
   { id: 'markt', title: 'Markt & Depot' },
   { id: 'meldungen', title: 'Meldungen & Termine' },
   { id: 'firma', title: 'Meine Firma & Clan' },
   { id: 'aufgaben', title: 'Aufgaben & Ligen' },
+  { id: 'merkliste', title: 'Merkliste' },
 ];
 export const PAGE_IDS = PAGES.map((p) => p.id);
-const HEAD = { markt: 'Markt & Depot', meldungen: 'Meldungen', firma: 'Meine Firma', aufgaben: 'Aufgaben & Ligen' };
+const HEAD = { markt: 'Markt & Depot', meldungen: 'Meldungen', firma: 'Meine Firma', aufgaben: 'Aufgaben & Ligen', merkliste: 'Merkliste' };
 
 const [K, D, L, WH] = LEVELS;   // Schwarz, Dunkelgrau, Hellgrau, Weiß
 const PX = 26, RX = W - PX, CW = W - 2 * PX;   // Rand links/rechts, nutzbare Breite
@@ -187,14 +189,54 @@ function tasksModel(g, p, now, memo) {
   };
 }
 
+// Merkliste: höchstens WATCH_ROWS Zeilen; bei mehr Werten die ersten (Reihenfolge des Spielers) und „+N weitere“
+export const WATCH_ROWS = 9;
+const LIVE_PHASES = ['opening', 'continuous', 'closing', 'vola'];
+const r2 = (x) => (Number.isFinite(x) ? Math.round(x * 100) / 100 : null);
+/** Tagesverlauf aus den Minutenkerzen der letzten Sitzung (Eröffnung bis Schluss), höchstens 28 Punkte */
+function dayLine(g, s) {
+  const from = (g.market?.openedAt || 0) - (Number(g.cfg?.candleMs) || 0), close = g.market?.lastCloseAt || 0;   // Kerzen sind auf candleMs abgerundet
+  const to = close > from ? close + 60_000 : Infinity;
+  const cs = (s.candles ?? []).filter((c) => c.t >= from && c.t <= to && Number.isFinite(c.c));
+  if (cs.length < 3) return [];
+  const step = Math.max(1, Math.ceil(cs.length / 28));
+  return cs.filter((_, i) => i % step === 0 || i === cs.length - 1).map((c) => r2(c.c));
+}
+function watchModel(g, p) {
+  const syms = (p.watch ?? []).filter((x) => { const s = g.stocks.get(x); return s && !s.delisted; });
+  const live = LIVE_PHASES.includes(g.market?.phase);
+  const pre = !live && preMarket(g);
+  const rows = syms.length > WATCH_ROWS ? WATCH_ROWS - 1 : syms.length;
+  let anyInd = false, anyClose = false;
+  const items = syms.slice(0, rows).map((sym) => {
+    const s = g.stocks.get(sym);
+    const qty = p.positions?.[sym]?.qty ?? 0;
+    let px = s.last, ch = s.prevClose > 0 ? (s.last / s.prevClose - 1) * 100 : null, tag = '';
+    if (pre && !s.allDay) {
+      const ind = indication(g, s);
+      if (ind) { px = ind.price; ch = ind.change; tag = 'Ind.'; anyInd = true; }
+      else { px = s.close > 0 ? s.close : s.last; ch = s.prevClose > 0 ? (px / s.prevClose - 1) * 100 : null; tag = 'Schluss'; anyClose = true; }
+    }
+    return {
+      sym, name: String(s.name ?? '').slice(0, 60), px: r2(px), ch: Number.isFinite(ch) ? Math.round(ch * 100) / 100 : null, tag,
+      unit: s.kind === 'bond' ? '' : '€', held: qty > 0 ? 'Depot' : qty < 0 ? 'Short' : '',
+      line: dayLine(g, s), ref: live && s.prevClose > 0 ? r2(s.prevClose) : null,
+    };
+  });
+  const note = !syms.length ? '' : live ? 'Kurse und Veränderung heute'
+    : anyInd ? 'Vorbörsliche Indikation zum Schlusskurs' : anyClose ? 'Schlusskurse · Veränderung zum Vortag' : 'Letzte Kurse';
+  return { status: marketStatus(g), total: syms.length, more: syms.length - items.length, note, items };
+}
+
 /**
  * Modell einer Seite. ctx: { index, count, battery, memo(pos) → Vortagsplatz }.
  * @returns {{id: string, head: string, data: any, foot: {index: number, count: number, battery: number|null}}}
  */
 export function buildModel(g, p, id, ctx = {}) {
   const now = ctx.now ?? Date.now();
-  const data = id === 'markt' ? marketModel(g, p) : id === 'meldungen' ? newsModel(g, p, now) : id === 'firma' ? firmModel(g, p) : tasksModel(g, p, now, ctx.memo);
-  return { id, head: HEAD[id], data, foot: { index: ctx.index ?? 1, count: ctx.count ?? 4, battery: Number.isFinite(ctx.battery) ? Math.round(ctx.battery / 5) * 5 : null } };
+  const data = id === 'markt' ? marketModel(g, p) : id === 'meldungen' ? newsModel(g, p, now) : id === 'firma' ? firmModel(g, p)
+    : id === 'merkliste' ? watchModel(g, p) : tasksModel(g, p, now, ctx.memo);
+  return { id, head: HEAD[id], data, foot: { index: ctx.index ?? 1, count: ctx.count ?? PAGES.length, battery: Number.isFinite(ctx.battery) ? Math.round(ctx.battery / 5) * 5 : null } };
 }
 
 // ---------------------------------------------------------------- SVG-Bausteine
@@ -462,13 +504,78 @@ function svgAufgaben(d) {
   return o.join('');
 }
 
+/** Fünfzackiger Stern (Mitte cx/cy, Außenradius r) */
+function star(cx, cy, r, { fill = 'none', stroke = K, sw = 3 } = {}) {
+  const pts = [];
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + (i * Math.PI) / 5, rr = i % 2 ? r * 0.45 : r;
+    pts.push(`${(cx + rr * Math.cos(a)).toFixed(1)},${(cy + rr * Math.sin(a)).toFixed(1)}`);
+  }
+  return `<polygon points="${pts.join(' ')}" fill="${fill}"${sw ? ` stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"` : ''}/>`;
+}
+
+function svgMerkliste(d) {
+  const o = [];
+  if (!d.items.length) {
+    const y = 96;
+    o.push(R(PX + 1, y + 1, CW - 2, 214, { stroke: D, sw: 2, r: 14 }));
+    o.push(star(PX + 52, y + 54, 28));
+    o.push(T(PX + 98, y + 64, 'Merkliste ist leer', { size: 26, w: 700, fam: 'Inter Display' }));
+    wrap('Im Spiel unter Handel den Stern bei einem Wert antippen – gemerkte Werte erscheinen dann hier mit Kurs, Veränderung und Tagesverlauf.', 19, CW - 40, 4)
+      .forEach((l, i) => o.push(T(PX + 20, y + 118 + i * 26, l, { size: 19, c: D })));
+    return o.join('');
+  }
+  const cnt = `${d.total} ${d.total === 1 ? 'Wert' : 'Werte'}`;
+  o.push(T(PX, 86, fit(d.note, 17, CW - textWidth(cnt, 17, { weight: 600 }) - 16, { weight: 600 }), { size: 17, w: 600, c: D }));
+  o.push(T(RX, 86, cnt, { size: 17, w: 600, c: D, a: 'end' }));
+  const rh = d.items.length <= 6 ? 84 : 71;
+  const sx = 246, sw = 90;   // Tagesverlauf
+  let y = 98;
+  for (const it of d.items) {
+    o.push(Ln(PX, y, RX, y, D, 1));
+    const top = y + Math.round((rh - 71) / 2);
+    // links: Kürzel, Markierung, Name
+    const symW = textWidth(it.sym, 23, { weight: 700 });
+    o.push(T(PX, top + 31, fit(it.sym, 23, sx - PX - 12, { weight: 700 }), { size: 23, w: 700 }));
+    if (it.held) {
+      const tw = textWidth(it.held.toUpperCase(), 12, { weight: 700 }) + 1.2 * it.held.length + 12;
+      if (PX + symW + 8 + tw < sx - 8) {
+        o.push(R(PX + symW + 8, top + 13, tw, 21, { fill: K, r: 4 }));
+        o.push(T(PX + symW + 14, top + 28, it.held.toUpperCase(), { size: 12, w: 700, c: WH, ls: 1.2 }));
+      }
+    }
+    o.push(T(PX, top + 56, fit(it.name, 17, sx - PX - 12), { size: 17, c: D }));
+    // Mitte: Tagesverlauf
+    if (it.line.length >= 2) {
+      const vals = it.ref !== null ? [...it.line, it.ref] : it.line;
+      let lo = Math.min(...vals), hi = Math.max(...vals);
+      if (hi - lo < hi * 0.002) { lo -= hi * 0.001 || 0.01; hi += hi * 0.001 || 0.01; }
+      const ly = (v) => top + 14 + (1 - (v - lo) / (hi - lo)) * 42;
+      const lx = (i) => sx + (i / (it.line.length - 1)) * sw;
+      if (it.ref !== null) o.push(Ln(sx, ly(it.ref).toFixed(1), sx + sw, ly(it.ref).toFixed(1), D, 1.2, '3 4'));
+      o.push(`<polyline points="${it.line.map((v, i) => `${lx(i).toFixed(1)},${ly(v).toFixed(1)}`).join(' ')}" fill="none" stroke="${K}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`);
+    }
+    // rechts: Kurs (mit Kennzeichnung Indikation/Schluss) und Veränderung
+    const price = Number.isFinite(it.px) ? `${num(it.px, 2)}${it.unit ? ` ${it.unit}` : ''}` : '–';
+    o.push(T(RX, top + 31, fit(price, 22, RX - sx - sw - 14, { weight: 700 }), { size: 22, w: 700, a: 'end' }));
+    const dl = it.ch === null ? { svg: T(RX, top + 57, '–', { size: 19, a: 'end' }), w: textWidth('–', 19) } : delta(RX, top + 57, it.ch, pct(it.ch), 19, { a: 'end' });
+    o.push(dl.svg);
+    if (it.tag) o.push(T(RX - dl.w - 8, top + 57, it.tag, { size: 15, w: 600, c: D, a: 'end' }));
+    y += rh;
+  }
+  o.push(Ln(PX, y, RX, y, D, 1));
+  if (d.more > 0) o.push(T(PX, y + 32, `+${d.more} weitere auf der Merkliste – im Spiel unter Handel`, { size: 17, w: 600, c: D }));
+  return o.join('');
+}
+
 const RIGHT = {
   markt: (d) => d.status,
   meldungen: (d) => d.clock,
   firma: (d) => `Handelstag ${d.day}`,
   aufgaben: (d) => `Stufe ${d.level}`,
+  merkliste: (d) => d.status,
 };
-const BODY = { markt: svgMarkt, meldungen: svgMeldungen, firma: svgFirma, aufgaben: svgAufgaben };
+const BODY = { markt: svgMarkt, meldungen: svgMeldungen, firma: svgFirma, aufgaben: svgAufgaben, merkliste: svgMerkliste };
 
 /** SVG einer Seite; stand = Uhrzeit der letzten inhaltlichen Änderung („08:24“) */
 export function pageSvg(m, stand) {

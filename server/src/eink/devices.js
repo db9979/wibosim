@@ -40,6 +40,7 @@ export function orientFlags(o) {
 const PAIR_TRIES = 8, PAIR_WINDOW = 10 * 60_000;   // falsche Codes je Spieler
 const CACHE_MS = 20_000, CACHE_MAX = 300;
 const DAY = 86_400_000;
+const FIRST_PAGES = ['markt', 'meldungen', 'firma', 'aufgaben'];   // Seiten vor der Merkliste (Auswahl ohne „known“)
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 const eqHash = (a, b) => { const x = Buffer.from(String(a ?? ''), 'hex'), y = Buffer.from(String(b ?? ''), 'hex'); return x.length === 32 && x.length === y.length && timingSafeEqual(x, y); };
 
@@ -220,7 +221,9 @@ export class Devices {
 
   prefs(p) {
     const e = p.eink ?? {};
-    const pages = Array.isArray(e.pages) ? e.pages.filter((x) => PAGE_IDS.includes(x)) : PAGE_IDS;
+    let pages = Array.isArray(e.pages) ? e.pages.filter((x) => PAGE_IDS.includes(x)) : PAGE_IDS;
+    // Seiten, die nach dem Speichern der Auswahl neu dazukamen (e.known = damals bekannte Seiten), eingeschaltet hinten an
+    if (Array.isArray(e.pages)) { const known = Array.isArray(e.known) ? e.known : FIRST_PAGES; pages = [...pages, ...PAGE_IDS.filter((x) => !known.includes(x))]; }
     return { pages: pages.length ? [...new Set(pages)] : ['markt'], mode: Object.hasOwn(REFRESH_MODES, e.mode) ? e.mode : 'boerse' };
   }
   setPrefs(p, { pages, mode } = {}) {
@@ -228,7 +231,7 @@ export class Devices {
     const list = Array.isArray(pages) ? [...new Set(pages.map(String))].filter((x) => PAGE_IDS.includes(x)) : cur.pages;
     if (!list.length) throw new Error('Mindestens eine Seite muss eingeschaltet bleiben');
     if (mode !== undefined && !Object.hasOwn(REFRESH_MODES, mode)) throw new Error('Unbekannte Aktualisierung');
-    p.eink = { ...(p.eink ?? {}), pages: list, mode: mode ?? cur.mode };
+    p.eink = { ...(p.eink ?? {}), pages: list, known: PAGE_IDS, mode: mode ?? cur.mode };
     this.g.markDirty(p);
     this.cache.clear();
     return this.prefs(p);
@@ -247,7 +250,7 @@ export class Devices {
 
   /** Bild einer Seite (zwischengespeichert); liefert {hash, stand, levels, gray2} */
   #image(p, id, { index, count, battery }) {
-    const key = `${p.id}|${id}|${index}/${count}|${Number.isFinite(battery) ? Math.round(battery / 5) : '-'}`;
+    const key = `${p.id}|${id}|${index}/${count}|${Number.isFinite(battery) ? Math.round(battery / 5) : '-'}${id === 'merkliste' ? `|${(p.watch ?? []).join(',')}` : ''}`;
     const t = this.now();
     let c = this.cache.get(key);
     if (c && t - c.at < CACHE_MS) return c;

@@ -1,6 +1,6 @@
 # Infomonitor (E-Ink): Xteink X3 als WiBoSim-Anzeige
 
-Ein Xteink X3 (E-Ink-Lesegerät, ESP32-C3, Display 792 × 528 Pixel) bekommt eine eigene Firmware und zeigt danach vier Seiten
+Ein Xteink X3 (E-Ink-Lesegerät, ESP32-C3, Display 792 × 528 Pixel) bekommt eine eigene Firmware und zeigt danach fünf Seiten
 des Spielers – auch wenn WiBoSim nirgends offen ist:
 
 | Seite | Inhalt |
@@ -9,6 +9,7 @@ des Spielers – auch wenn WiBoSim nirgends offen ist:
 | Meldungen & Termine | wichtigste Meldung, weitere Schlagzeilen (eigene Werte und Ad-hoc zuerst), nächster großer Termin, Termine der Woche |
 | Meine Firma & Clan | eigene Firma (Kurs, Rang, Bewertung, Vertrauen, Quartalsfortschritt) und Clan (Rang, Fonds) |
 | Aufgaben & Ligen | Ligaplatz mit Veränderung seit gestern, Tagesaufgaben mit Fortschritt, laufendes Battle |
+| Merkliste | gemerkte Werte (Stern unter Handel) in der Reihenfolge des Spielers: Kürzel, Name, Kurs, Veränderung mit Pfeil und Vorzeichen, Tagesverlauf, Markierung „Depot“/„Short“; bis 9 Werte, sonst 8 und „+N weitere“; außerhalb der Handelszeit vorbörsliche Indikation („Ind.“) bzw. Schlusskurs |
 
 **Grundsatz: Der Server rendert, das Gerät zeigt nur an.** Das Gerät kennt kein Spiel, keine Kurse und keine Logik; es lädt ein
 fertiges Bild, schreibt es ins Display und schläft bis zur nächsten Aktualisierung. Neue Inhalte brauchen deshalb nie ein
@@ -116,7 +117,7 @@ GET  /api/device/frame?page=1&fmt=bw&rot=cw
 GET  /api/device/firmware               → OTA-Abbild, X-Firmware-Version, X-Firmware-Sha256
 ```
 
-- `page` zählt über die eingeschalteten Seiten und läuft im Kreis (`page=5` bei 4 Seiten = Seite 1); `X-Page` ist die
+- `page` zählt über die eingeschalteten Seiten und läuft im Kreis (`page=6` bei 5 Seiten = Seite 1); `X-Page` ist die
   tatsächlich gelieferte Seite.
 - Fehler: 401 `{code: "unknown"|"revoked"}` → Gerät löscht den Schlüssel und koppelt neu; 403 `{code: "blocked"}` → Hinweis,
   Gerät schläft eine Stunde; 5xx/Netz → Fehlerbild ab dem zweiten Fehlschlag, dann Rückzug 1, 2, 4 … 60 Minuten.
@@ -171,7 +172,13 @@ Display – ohne Bildpuffer im RAM. Bricht die Übertragung ab, wird nicht aktua
 
 ETag = Hash des Datenmodells der Seite (ohne Uhrzeit) + Format + Drehung. Die Uhrzeit „Stand“ ändert den ETag also nicht – das
 Bild wird erst neu übertragen, wenn sich ein Inhalt ändert. Bilder liegen 20 Sekunden im Zwischenspeicher (je Spieler, Seite und
-Akkustufe), sodass mehrere Geräte und die Vorschau nicht mehrfach rendern.
+Akkustufe, bei der Merkliste zusätzlich je Inhalt der Merkliste – ein neu gemerkter Wert erscheint sofort), sodass mehrere
+Geräte und die Vorschau nicht mehrfach rendern.
+
+Seitenauswahl (`p.eink.pages`, Reihenfolge = Blätterreihenfolge): Neben der Auswahl merkt sich der Server die Seiten, die es beim
+Speichern gab (`p.eink.known`). Kommt später eine Seite dazu, ist sie bei bestehenden Auswahlen eingeschaltet und steht hinten;
+Auswahlen ohne `known` (vor der Merkliste gespeichert) gelten als Auswahl aus den ersten vier Seiten. Eine bewusst
+ausgeschaltete Seite bleibt aus.
 
 ## Firmware bauen und flashen
 
