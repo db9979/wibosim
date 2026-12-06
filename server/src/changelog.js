@@ -2,6 +2,15 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.105.1', date: '2026-12-06', title: 'Zweiter Rundgang: Handel, Charts und KI-Texte', items: [
+    { type: 'fix', text: 'Chart: Die Zeiträume 1W, 1M, 1Q, 1J und Max brachen in der Darstellung „Fläche“ mit einer Fehlermeldung ab – behoben.' },
+    { type: 'fix', text: 'Orderticket: Würde eine Order abgelehnt (Krypto-Grenze, Limit außerhalb ±20 %, Kursraster, Höchststückzahl des Market Makers u. a.), sagt der Klartext das mit Grund – ohne Kosten und „Danach“. Im Wochenendhandel steht bei einem Limit unter dem Brief nur noch „nicht ausgeführt, Depot bleibt unverändert“; Orderbuch und Ticket zeigen dieselbe Quote.' },
+    { type: 'fix', text: 'Zahlen: echtes Minuszeichen überall, „±0,00 %“ statt „▼ −0,00 %“; Tagesveränderung in Marktliste und Depot ohne Rundungsunterschied (19,06 statt 19,07 %); Spread und Limit mit den Stellen des Kursrasters.' },
+    { type: 'fix', text: 'Schmale Bildschirme: Firmenname im Kopf zweizeilig statt abgeschnitten, Indexkacheln brechen sauber um, Preisschilder im Chart überlappen nicht mehr; keine leere Fläche mehr unter dem Kopf beim Wechsel zwischen Werten; Konto-Umschalter (Hauptdepot, Battle-Depot, Clan-Fonds) passt ins Orderticket.' },
+    { type: 'fix', text: 'Umsätze und Orderfluss: ETFs zeigen den Vortag, fehlender Orderfluss wird erklärt statt leer zu bleiben.' },
+    { type: 'fix', text: 'KI-Texte: strengere Sprachprüfung (englische Wörter, halb englische Wortbildungen, Dezimalpunkt statt Komma). Bereits gespeicherte fehlerhafte Texte in Zeitung, Debatte, Coach, Saisonrückblick, Battle-Sprüchen und Kommentaren der Rivalen werden einmalig durch die Vorlage ersetzt bzw. entfernt; Spielertexte bleiben unberührt. Alte Ereignisse zeigen deutsche Prozentangaben.' },
+    { type: 'besser', text: 'Spielleitung: Einzelne Funktionen (z. B. Rohstoffe, Devisen und WiboCoin) lassen sich für einen Spieler vorzeitig freigeben und wieder zurücknehmen. „Meine Firma“ hat ein eigenes Symbol in der Navigation.' },
+  ] },
   { version: '0.105.0', date: '2026-12-06', title: 'Rundgang: 40 Befunde behoben', items: [
     { type: 'fix', text: 'Tagesveränderung überall mit derselben Basis (Vortagesschluss, außerbörslich gegen den Schlusskurs): Marktliste, Depot, ETF-Bestandteile, Watchlist und Infomonitor zeigen jetzt dieselben Werte, alle mit Vorzeichen.' },
     { type: 'fix', text: 'Depot: Die Aufteilung enthält die Firmenbeteiligung; „Heute“ rechnet am Wochenende seit dem letzten Schluss statt seit Saisonstart; Realisiert, Verlusttopf, Trefferquote und bester Trade kommen überall aus derselben Auswertung; Journal-Zeilen ohne interne Kürzel, Wochenendkäufe heißen Wochenendhandel.' },
