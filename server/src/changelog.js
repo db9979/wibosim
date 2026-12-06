@@ -2,6 +2,13 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.101.0', date: '2026-12-06', title: 'Meine Firma: Patente, Großkunden, Telefonkonferenz, Aktionärsanträge', items: [
+    { type: 'neu', text: 'Patente: Aus eigenen Produkten entstehen Patente. Du kannst sie selbst nutzen, an andere Firmen lizenzieren, verkaufen oder Nachahmer verklagen (Vergleich oder Gericht). Lizenzen und Klagen zwischen eigenen, befreundeten oder Clan-Firmen sind gesperrt.' },
+    { type: 'neu', text: 'Großkunden: Jede Firma hat 3 bis 5 wichtige Kunden mit Zufriedenheit und Vertragslaufzeit. Bei der Verlängerung entscheidest du: halten, Rabatt oder Zusatzleistung. Hängt zu viel an einem Kunden, warnen die Analysten vor Klumpenrisiko.' },
+    { type: 'neu', text: 'Telefonkonferenz nach den Quartalszahlen: Drei Analystenfragen, die du offen, vorsichtig oder ausweichend beantwortest. Offenheit bei Problemen schafft Vertrauen, Ausweichen kostet Glaubwürdigkeit. Das Protokoll ist für alle lesbar.' },
+    { type: 'neu', text: 'Aktionärsanträge: Wer mindestens 5 % einer Spielerfirma seit 5 Handelstagen hält, kann zur Hauptversammlung einen Antrag stellen: mehr Dividende, Aktienrückkauf, Abspaltung, Vergütung kürzen oder Misstrauen. Andere Aktionäre können sich anschließen. Die Gründerin oder der Gründer verliert die Firma dadurch nie.' },
+    { type: 'besser', text: 'Alles wirkt über Gewinn, Kasse und Glaubwürdigkeit, nie direkt auf den Kurs.' },
+  ] },
   { version: '0.100.0', date: '2026-12-06', title: 'Ruhigerer Kerzenchart und stimmige WiboCoin-Schwankung', items: [
     { type: 'besser', text: 'Kerzenchart: breitere Kerzen mit klarem Abstand. Sind mehr als etwa 120 Kerzen im Bild, fasst der Tageschart sie zu 2- bzw. 5-Minuten-Kerzen zusammen (Hinweis über dem Chart); beim Hineinzoomen wird er wieder feiner.' },
     { type: 'fix', text: 'Infomonitor-Firmware 1.2.2: Nach einem Neustart (z. B. nach einem Update) behält das Gerät seine gespeicherten Seiten, statt alle neu zu laden. Das serielle Protokoll ist frei von harmlosen Fehlermeldungen des Speichers und des Schlafmodus.' },
