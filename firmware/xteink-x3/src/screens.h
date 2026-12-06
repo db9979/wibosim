@@ -24,4 +24,11 @@ void grayTest(uint8_t lut, const char *name, int idx, int count);
 void updating(const char *version);
 void factoryReset();
 void poweredOff();
+
+// ab 1.3.2: Einblendungen in ein Seitenbild aus dem Flash (Ebene im RAM, vor dem Zeichnen; Hochformat-Koordinaten wie
+// beim Server). Zustandsfeld unten links unter „Stand“ (Server: pages.js SLEEP_FIELD, x 20…229, y 775…791): Text mit
+// gefülltem Punkt, z. B. „Tasten bereit“ oder „lädt Seite 3 ...“
+void stampField(uint8_t *plane, const char *text);
+// Hinweis unten mittig, weiß auf schwarz, z. B. „Offline - Stand vor 12 Min.“ (Seite aus dem Flash ohne Verbindung)
+void stampNote(uint8_t *plane, const char *text);
 }  // namespace screens

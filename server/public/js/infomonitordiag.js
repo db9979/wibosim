@@ -80,10 +80,17 @@ function rawKeysHtml(keys) {
   const raw = (v) => (Number.isFinite(v) && v >= 0 ? n0(v) : '–');
   const rows = keys.slice().reverse().map((k) => `<tr><td>${esc(ago(k.t))}</td><td>${esc(KEY[k.k] ?? k.k)}${Number.isFinite(k.ix) && k.ix >= 0 ? ` (Taste ${int(k.ix + 1)})` : ''}</td>
     <td class="num">${n0(k.l1)}</td><td class="num">${raw(k.r1)}</td><td class="num">${n0(k.l2)}</td><td class="num">${raw(k.r2)}</td>
-    <td>${k.r1 === undefined ? '–' : `${k.usb ? 'USB' : 'Akku'}${k.light ? ', nach Light-Sleep' : ''}`}</td></tr>`).join('');
+    <td>${k.r1 === undefined ? '–' : `${k.usb ? 'USB' : 'Akku'}${k.light ? ', nach Light-Sleep' : ''}`}</td><td>${k.w ? esc(k.w) : '–'}</td></tr>`).join('');
   return `<p class="small"><b>Tastendrücke (roh)</b>, neueste zuerst</p>
-    <div class="scroll-x"><table class="small"><thead><tr><th>Wann</th><th>Taste</th><th class="num">L1 mV</th><th class="num">L1 roh</th><th class="num">L2 mV</th><th class="num">L2 roh</th><th>Strom</th></tr></thead><tbody>${rows}</tbody></table></div>
-    <small class="muted block">„keine“ = die Leiter wich deutlich vom Ruhewert ab, aber keine Taste wurde erkannt (Grenzen passen nicht). Rohwerte ab Firmware 1.3.1.</small>`;
+    <div class="scroll-x"><table class="small"><thead><tr><th>Wann</th><th>Taste</th><th class="num">L1 mV</th><th class="num">L1 roh</th><th class="num">L2 mV</th><th class="num">L2 roh</th><th>Strom</th><th>Wirkung</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <small class="muted block">„keine“ = die Leiter wich deutlich vom Ruhewert ab, aber keine Taste wurde erkannt (Grenzen passen nicht). Rohwerte ab Firmware 1.3.1. „Wirkung“ ab Firmware 1.3.2: wie der Druck übernommen wurde, woher das Bild kam und wie lange es bis zum fertigen Bild dauerte; „–“ = ohne Wirkung gemeldet.</small>`;
+}
+
+/** Liste „Wirkung der Tastendrücke“ (ab Firmware 1.3.2), neueste zuerst – auch Wecken per Einschaltknopf und verworfene Drücke */
+function actsHtml(acts) {
+  if (!acts.length) return '';
+  return `<p class="small"><b>Wirkung der Tastendrücke</b>, neueste zuerst</p>
+    <ul class="small">${acts.map((a) => `<li>${esc(ago(a.t))}: ${esc(a.text)}</li>`).join('')}</ul>`;
 }
 
 /** Fern-Schwellen: Zentren je Leiter von Hand (aus den Rohdaten), „frei ab“ leer = automatisch */
@@ -114,6 +121,7 @@ export function devDiagHtml(d) {
     ${kv ? `<p class="small">Letzter Abruf (${esc(ago(kv.at))}): Akku ${volt(kv.mv)}, ${n0(kv.ma)} mA, ${temp(kv.tc)}${kv.ch ? ', lädt' : ''} · Tasten in Ruhe ${n0(kv.i1)} / ${n0(kv.i2)} mV · WLAN ${n0(kv.wm)} ms, Abruf ${n0(kv.fm)} ms, Zeichnen ${n0(kv.dm)} ms · ${n0(kv.hk)} KB frei${kv.pb ? ' · Teilaktualisierung gestört' : ''}${kv.gl ? ` · Graustufen-Kandidat ${int(kv.gl)}` : ''}</p>` : '<p class="muted small">Noch keine Kennwerte – kommen ab Firmware 1.3.0 mit jedem Abruf.</p>'}
     ${kv && Number.isFinite(kv.r1) ? `<p class="small">Ruhewerte: Leiter 1 ${n0(kv.i1)} mV (roh ${n0(kv.r1)}), Leiter 2 ${n0(kv.i2)} mV (roh ${n0(kv.r2)}) · frei ab ${n0(kv.f1)} / ${n0(kv.f2)} mV · Light-Sleep beim Warten ${kv.ls ? 'an' : 'aus'}${kv.us ? ' · am USB' : ''}</p>` : ''}
     ${rawKeysHtml(g.keys ?? [])}
+    ${actsHtml(g.acts ?? [])}
     ${fernHtml(d)}
     ${g.reports?.length ? `<ul class="eink-diag-list">${g.reports.map(reportHtml).join('')}</ul>` : '<p class="muted small">Noch kein Selbsttest-Bericht.</p>'}
     ${g.events?.length ? `<p class="small">Ereignisse: ${g.events.map((e) => `${esc(EVENT[e.kind] ?? e.kind)}${e.v ? ` ${esc(e.v)}` : ''}${Number.isFinite(e.pct) ? ` (${int(e.pct)} %)` : ''} ${esc(ago(e.t))}`).join(' · ')}</p>` : ''}

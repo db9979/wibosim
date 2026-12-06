@@ -106,11 +106,11 @@ export function png2(packed) {
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
 }
 
-/** Alle Formate aus einem SVG */
-export function renderAll(svg) {
+/** Alle Formate aus einem SVG. png: false spart das PNG (Deflate, Stufe 9) – die Geräte-Bilder brauchen es nicht (ab 1.3.2) */
+export function renderAll(svg, { png = true } = {}) {
   const levels = rasterize(svg);
   const gray2 = pack2(levels);
-  return { levels, gray2, png: png2(gray2) };
+  return { levels, gray2, png: png ? png2(gray2) : null };
 }
 
 /** Ausgabe in einem Format; rot nur für planes/bw */

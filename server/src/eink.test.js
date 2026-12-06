@@ -9,7 +9,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
-import { Devices, refreshSecs, KEY_RE, orientFlags, ORIENT_DEFAULT } from './eink/devices.js';
+import { Devices, refreshSecs, KEY_RE, orientFlags, ORIENT_DEFAULT, pageSecs, parseHave, PAGE_PACE, parseActs, actText } from './eink/devices.js';
 import { renderAll, encode, pack2, unpack2, planes, FRAME_BYTES, PLANE_BYTES, W, H } from './eink/render.js';
 import { textWidth, wrap } from './eink/fontmetrics.js';
 import { buildModel, pageSvg, PAGE_IDS, WATCH_ROWS } from './eink/pages.js';
@@ -440,4 +440,136 @@ test('Server: Spielleitung sieht Geräte und kann sperren', async () => {
   assert.equal((await req('/api/device/firmware', { headers: bearer(dev.key) })).status, 404);
   assert.equal((await req('/firmware/xteink-x3/manifest.json')).status, 404);
   assert.equal((await req('/vendor/esptool.js')).status, 200);
+});
+
+// ------------------------------------------------------------------ ab Firmware 1.3.2: Takt je Seite, Netzteil, Sammelabruf
+test('Takt je Seite: ruhige Seiten seltener, am Netzteil öfter, feste Takte und ruhende Zeiten unverändert', () => {
+  const now = Date.parse('2026-12-08T10:00:00Z');
+  const handel = { phase: 'continuous' }, abends = { phase: 'closed', after: true }, zu = { phase: 'closed' };
+  assert.equal(pageSecs(300, { id: 'markt', mode: 'boerse', st: handel, now }), 300, 'Kurse: wie der Modus');
+  assert.equal(pageSecs(300, { id: 'meldungen', mode: 'boerse', st: handel, now }), 900);
+  assert.equal(pageSecs(300, { id: 'briefing', mode: 'boerse', st: handel, now }), 1800);
+  assert.equal(pageSecs(900, { id: 'firma', mode: 'akku', st: handel, now }), 900, 'Modus bleibt Obergrenze: nie kürzer');
+  assert.equal(pageSecs(3600, { id: 'abend', mode: 'boerse', st: zu, now }), 3600, 'außerhalb des Handels unverändert');
+  assert.equal(pageSecs(300, { id: 'markt', mode: 'boerse', st: handel, now, charging: true }), 90, 'am Netzteil alle 90 s');
+  assert.equal(pageSecs(1800, { id: 'abendhandel', mode: 'boerse', st: abends, now, charging: true }), 90, 'auch im Abendhandel');
+  assert.equal(pageSecs(900, { id: 'meldungen', mode: 'akku', st: handel, now, charging: true }), 300);
+  assert.equal(pageSecs(3600, { id: 'markt', mode: 'boerse', st: zu, now, charging: true }), 3600, 'Netzteil nur in Handel/Abendhandel');
+  assert.equal(pageSecs(900, { id: 'markt', mode: 'm15', st: handel, now, charging: true }), 900, 'feste Takte bleiben');
+  assert.equal(pageSecs(1800, { id: 'briefing', mode: 'boerse', st: { ...abends, nextPreOpen: now + 10 * 60_000 }, now }), 630, 'nie über die Vorbörse hinaus');
+  assert.equal(pageSecs(300, { id: 'unbekannt', mode: 'boerse', st: handel, now }), 300, 'unbekannte Seite wie live');
+  for (const id of PAGE_IDS) assert.ok(PAGE_PACE[id], `Takt für ${id}`);
+});
+
+test('X-Have: Seite → ETag, Unsinn fällt weg', () => {
+  const h = parseHave('2="ab12-bw-cw", 3=W/x,4="c-d",13="zu-gross",x=1,5=,6="a b"');
+  assert.deepEqual([...h], [[2, '"ab12-bw-cw"'], [4, '"c-d"']]);
+  assert.equal(parseHave(undefined).size, 0);
+});
+
+test('Netzteil: frische Kennwerte mit ch/us verkürzen den Takt der angezeigten Seite', () => {
+  let t = Date.parse('2026-12-08T10:00:00Z');
+  const g = fakeGame();
+  const dv = new Devices({ game: g, now: () => t });
+  const d = { id: 'd_000000000001' };
+  assert.equal(dv.charging(d), false);
+  dv.report(d, { diag: 'mv=4100;ch=1;us=0' });
+  assert.equal(dv.charging(d), true);
+  t += 16 * 60_000;
+  assert.equal(dv.charging(d), false, 'alte Kennwerte zählen nicht');
+  dv.report(d, { diag: 'ch=0;us=1' });
+  assert.equal(dv.charging(d), true, 'USB am Rechner');
+  dv.report(d, { diag: 'ch=0;us=0' });
+  assert.equal(dv.charging(d), false);
+});
+
+/** Antwort des Sammelabrufs zerlegen: [{page, status, len, etag, id, body}] */
+function parseBatch(buf) {
+  const out = [];
+  let i = 0;
+  while (i < buf.length) {
+    const nl = buf.indexOf(10, i);
+    assert.ok(nl > i, 'Kopfzeile');
+    const [page, status, len, etag, id] = buf.subarray(i, nl).toString('latin1').split(' ');
+    const n = Number(len);
+    out.push({ page: Number(page), status: Number(status), len: n, etag, id, body: buf.subarray(nl + 1, nl + 1 + n) });
+    i = nl + 1 + n;
+  }
+  assert.equal(i, buf.length, 'Länge stimmt genau');
+  return out;
+}
+
+test('Server: Sammelabruf (ab 1.3.2) – übrige Seiten in einer Antwort, unveränderte nur als Kopfzeile; Einzelabruf bleibt', async () => {
+  // Anmelden statt registrieren (die Registrierung je Adresse ist gebremst); „Leserin“ stammt aus dem Test oben
+  const login = await req('/api/login', { method: 'POST', body: { name: 'Leserin', password: 'geheimgeheim1' } });
+  assert.equal(login.status, 200, JSON.stringify(login.json));
+  const token = login.json.token;
+  const dev = await pairDevice(token);
+  assert.equal((await req('/api/eink/prefs', { method: 'PUT', body: { night: 'aus' }, headers: bearer(token) })).status, 200);
+  const h = { ...bearer(dev.key), 'x-battery': '80', 'x-firmware': '1.3.2' };
+  const f1 = await req('/api/device/frame?page=1&fmt=bw&rot=cw', { headers: h });
+  assert.equal(f1.status, 200);
+  const n = Number(f1.headers.get('x-pages'));
+  assert.ok(n >= 2);
+  const b1 = await req('/api/device/frames?fmt=bw&rot=cw&skip=1', { headers: h });
+  assert.equal(b1.status, 200);
+  assert.equal(b1.headers.get('x-page-set'), f1.headers.get('x-page-set'));
+  assert.equal(b1.headers.get('x-pages'), String(n));
+  const parts = parseBatch(b1.buf);
+  assert.equal(parts.length, n - 1, 'alle außer der angezeigten');
+  assert.equal(b1.headers.get('x-parts'), String(n - 1));
+  assert.deepEqual(parts.map((x) => x.page), Array.from({ length: n - 1 }, (_, k) => k + 2));
+  for (const x of parts) {
+    assert.equal(x.status, 200);
+    assert.equal(x.len, PLANE_BYTES);
+    assert.match(x.etag, /^"[0-9a-f]+-bw-cw"$/);
+    assert.ok(x.id && x.id !== 'nacht');
+  }
+  // dasselbe Bild wie beim Einzelabruf
+  const f2 = await req('/api/device/frame?page=2&fmt=bw&rot=cw', { headers: { ...h, 'x-prefetch': '1' } });
+  assert.equal(f2.headers.get('etag'), parts[0].etag);
+  assert.ok(f2.buf.equals(parts[0].body), 'Sammelabruf liefert dieselben Bytes');
+  // mit den ETags: alles unverändert, nur Kopfzeilen
+  const have = parts.map((x) => `${x.page}=${x.etag}`).join(',');
+  const b2 = await req('/api/device/frames?fmt=bw&rot=cw&skip=1', { headers: { ...h, 'x-have': have } });
+  const p2 = parseBatch(b2.buf);
+  assert.ok(p2.every((x) => x.status === 304 && x.len === 0), JSON.stringify(p2.map((x) => x.status)));
+  assert.ok(b2.buf.length < 100 * n, 'unveränderte Seiten kosten nur eine Zeile');
+  // eine geänderte Seite kommt neu, die übrigen bleiben 304
+  const stale = parts.map((x, k) => `${x.page}=${k === 0 ? '"0000-bw-cw"' : x.etag}`).join(',');
+  const p3 = parseBatch((await req('/api/device/frames?fmt=bw&rot=cw&skip=1', { headers: { ...h, 'x-have': stale } })).buf);
+  assert.deepEqual(p3.map((x) => x.status), parts.map((_, k) => (k === 0 ? 200 : 304)));
+  // Graustufen-Ebenen gehen auch; PNG nicht (Rückfall auf bw)
+  const pl = parseBatch((await req('/api/device/frames?fmt=planes&rot=cw&skip=1', { headers: h })).buf);
+  assert.equal(pl[0].len, 2 * PLANE_BYTES);
+  assert.equal(parseBatch((await req('/api/device/frames?fmt=png&skip=1', { headers: h })).buf)[0].len, PLANE_BYTES);
+  // ohne Schlüssel nichts
+  assert.equal((await req('/api/device/frames?fmt=bw')).status, 401);
+  // ältere Firmware: Einzelabruf mit If-None-Match unverändert
+  const oh = { ...bearer(dev.key), 'x-firmware': '1.3.1' };
+  const o1 = await req('/api/device/frame?page=1&fmt=bw&rot=cw', { headers: oh });
+  assert.equal(o1.status, 200);
+  assert.notEqual(o1.headers.get('etag'), f1.headers.get('etag'), 'ohne Zustandsfeld (erst ab 1.3.2) ein anderes Bild');
+  const old = await req('/api/device/frame?page=1&fmt=bw&rot=cw', { headers: { ...oh, 'if-none-match': o1.headers.get('etag') } });
+  assert.equal(old.status, 304);
+  // X-Acts: Wirkung je Tastendruck landet an den Rohdaten derselben Meldung
+  const ka = await req('/api/device/frame?page=1&fmt=bw&rot=cw', { headers: { ...h, 'x-keys': 'N2942/5/4095/6/0/4', 'x-acts': 'N/S/F/3120/2942/5,N/D/-/2/-1/-1', 'x-wake': 'button' } });
+  assert.equal(ka.status, 200);
+  const st = await req('/api/eink', { headers: bearer(token) });
+  const dv = st.json.devices.find((x) => x.id === dev.id);
+  assert.match(dv.diag.keys.at(-1).w, /^Weiter, kurz – aus dem Flash in 3,1 s$/);
+  assert.equal(dv.diag.acts[0].text, 'verworfen: Warteschlange voll (2×)');
+  assert.equal(dv.power.state, 'wach');
+});
+
+test('X-Acts: Wirkung je Tastendruck lesen und als Text', () => {
+  const a = parseActs('N/S/F/3120/2942/5, P/Q/A/450/-1/-1,W/W/N/7800/-1/-1,N/D/-/2/-1/-1,N/B/-/1/-1/-1,X/S/F/1/1/1,N/S/F/1/1');
+  assert.equal(a.length, 5, 'Unsinn fällt weg');
+  assert.deepEqual(a[0], { a: 'N', how: 'S', src: 'F', ms: 3120, l1: 2942, l2: 5 });
+  assert.equal(actText(a[0]), 'Weiter, kurz – aus dem Flash in 3,1 s');
+  assert.equal(actText(a[1]), 'Zurück, gemerkt (während Laden/Zeichnen) – alte Kopie aus dem Flash, dann Netz in 0,5 s');
+  assert.equal(actText(a[2]), 'Wecken, weckt – aus dem Netz in 7,8 s');
+  assert.equal(actText(a[3]), 'verworfen: Warteschlange voll (2×)');
+  assert.equal(actText(a[4]), 'verworfen: Entprellen (1×)');
+  assert.equal(actText({ a: 'N', how: 'Q', src: 'Z', ms: 0 }), 'Weiter, gemerkt (während Laden/Zeichnen) – übersprungen');
 });

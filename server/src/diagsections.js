@@ -459,7 +459,7 @@ registerDiagnose('infomonitor', (c) => safe(() => c.g.eink?.diag() ?? null, null
 // Gerätemeldungen der Infomonitore (Firmware ab 1.3.0): Kennwerte bei jedem Abruf (X-Diag), Tastendrücke mit Spannungen der
 // Tastenleitern (X-Keys), Selbsttest-Berichte, Update-Fehlschläge und Rückfälle, Geräte-Einstellungen. Je Gerät nur eine
 // laufende Nummer – keine Geräte-ID, kein Spieler, kein Gerätename, die WLAN-Kennung (SSID) nur als gesalzener Hash.
-// Gespeichert in eink_devices (Felder kv, keys, reports, events, ota, opt); dient dem Einmessen der geschätzten
+// Gespeichert in eink_devices (Felder kv, keys, reports, events, ota, opt, ab 1.3.2 acts – Wirkung je Tastendruck); dient dem Einmessen der geschätzten
 // Tastenspannungen und der Fehlersuche bei Teilaktualisierung, Graustufen und Updates.
 registerDiagnose('infomonitorGeraete', (c) => safe(() => c.g.eink?.diagDevices?.() ?? null, null),
   { label: 'Infomonitor-Gerätemeldungen (je Gerät anonym nummeriert: Firmware, Kennwerte wie Akku-Spannung/-Strom/-Temperatur, Zeiten, freier Speicher, Tastendrücke mit Spannungen und Rohwerten der Tastenleitern (auch ohne erkannte Taste, mit USB/Light-Sleep) samt Spannweite je Taste, Ruhewerte und eingemessene Tastenzentren, Selbsttest-Berichte, Update-Fehlschläge und Rückfälle, Geräte-Einstellungen – keine Geräte-ID, kein Spieler, SSID nur als Hash)', covers: ['table:eink_devices'] });

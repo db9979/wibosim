@@ -2,6 +2,7 @@
 #pragma once
 #include <Arduino.h>
 
+#include "config.h"
 #include "settings.h"
 
 namespace api {
@@ -40,6 +41,8 @@ uint8_t grayLut();
 // zusätzliche Kopfzeilen für jeden Seitenabruf (ab 1.3.0): X-Diag (Kennwerte), X-Keys (Tastendrücke mit Spannungen),
 // X-Rollback (Version, von der das Gerät zurückgefallen ist). Leer = nicht senden.
 void setExtra(const String &diag, const String &keys, const String &rollback);
+// ab 1.3.2: X-Acts – was aus jedem Tastendruck wurde (main.cpp actsHeader); leer = nicht senden
+void setActs(const String &acts);
 // Selbsttest-Bericht (JSON) an den Server: POST /api/device/report; true = angenommen
 bool report(const Settings &s, const String &json);
 // Ergebnis „Tasten einmessen“ (ab 1.3.1, JSON) an den Server: POST /api/device/keycal; liefert den Stand (rev) der
@@ -59,6 +62,18 @@ String pairPoll(const Settings &s, const Pairing &p, String &key, String &name);
 // prefetch: Seite nur für den Zwischenspeicher (X-Prefetch: 1, gilt beim Server nicht als angezeigt).
 // Alle Abrufe nutzen eine Verbindung (Keep-Alive, eine TLS-Sitzung), bis disconnect() oder das WLAN ausgeht.
 Frame frame(const Settings &s, int page, const String &etag, int battery, int rssi, const char *wake, bool toCache = false, bool prefetch = false);
+// Sammelabruf (ab 1.3.2, GET /api/device/frames): alle Seiten außer skip in einer Antwort, je Seite bedingt (have[p-1] =
+// ETag der Kopie von Seite p, leer = keine). Neue Bilder gehen direkt in den Flash-Zwischenspeicher, unveränderte kosten nur
+// eine Kopfzeile. Über dieselbe Keep-Alive-Verbindung wie frame(). http 404 = Server kennt den Sammelabruf nicht (älter).
+struct Batch {
+  int http = 0;                                  // HTTP-Status (<= 0 Netzfehler)
+  int stored = 0, same = 0, failed = 0;          // neu gespeichert, unverändert (304), nicht gespeichert
+  uint8_t state[WIBO_CACHE_MAX_PAGES] = {0};     // je Seite: 0 nicht dabei, 1 unverändert, 2 neu gespeichert, 3 Fehler
+  bool broken = false;                           // Antwort mittendrin abgebrochen (Verbindung geschlossen)
+  String pageSet;                                // X-Page-Set der Antwort
+  uint32_t ms = 0;
+};
+Batch frames(const Settings &s, int skip, const String *have, int n);
 // offene Verbindung schließen (vor dem Abschalten des WLANs und vor einem Update)
 void disconnect();
 // geladenes Bild zeichnen und freigeben (ohne Bild: nichts)

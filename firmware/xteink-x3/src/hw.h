@@ -57,10 +57,12 @@ void begin();
 Button pressed();
 // während langer Vorgänge (Laden, Zeichnen) aufrufen: merkt sich einen neuen Tastendruck
 void poll();
-// gemerkten Tastendruck abholen (NONE = keiner)
+// gemerkten Tastendruck abholen (NONE = keiner); ab 1.3.2 eine Warteschlange mit bis zu 3 Drücken, ältester zuerst
 Button takeLatched();
-// gemerkten Tastendruck nur ansehen (bleibt gemerkt)
+// ältesten gemerkten Tastendruck nur ansehen (bleibt gemerkt)
 Button peekLatched();
+// ab 1.3.2: verworfene Drücke seit dem letzten Abholen – Warteschlange voll, Entprellen gescheitert (danach 0)
+void takeRejects(uint8_t &full, uint8_t &bounce);
 // wartet höchstens timeoutMs auf einen Tastendruck; liefert Taste und Art (kurz/lang).
 // Im Stromsparmodus (setLowPower) schläft das Gerät zwischen den Abfragen kurz (Light-Sleep); Entprellen und Halten
 // werden wach gemessen.

@@ -382,7 +382,7 @@ export function buildModel(g, p, id, ctx = {}) {
   const data = id === 'markt' ? marketModel(g, p) : id === 'meldungen' ? newsModel(g, p, now) : id === 'firma' ? firmModel(g, p)
     : id === 'merkliste' ? watchModel(g, p) : id === 'briefing' ? briefingModel(g, p, now, ctx.rest) : id === 'abend' ? eveningModel(g, p, now, ctx.memo)
       : LIVE_PAGE_IDS.includes(id) ? liveModel(g, p, id, now) : tasksModel(g, p, now, ctx.memo);
-  return { id, head: HEAD[id], data, foot: { index: ctx.index ?? 1, count: ctx.count ?? PAGES.length, battery: Number.isFinite(ctx.battery) ? Math.round(ctx.battery / 5) * 5 : null, wifi: ctx.wifi ?? null, update: ctx.update ?? null } };
+  return { id, head: HEAD[id], data, foot: { index: ctx.index ?? 1, count: ctx.count ?? PAGES.length, battery: Number.isFinite(ctx.battery) ? Math.round(ctx.battery / 5) * 5 : null, wifi: ctx.wifi ?? null, update: ctx.update ?? null, ...(ctx.sleep ? { sleep: true } : {}) } };
 }
 
 // ---------------------------------------------------------------- SVG-Bausteine
@@ -426,6 +426,17 @@ function fitBody(body, y0, design, bottom) {
   return `<g transform="${tf}">${body}</g>`;
 }
 /**
+ * Zustandsfeld (ab Firmware 1.3.2, foot.sleep): fester Bereich unten links unter „Stand“ (x 20…229, y 775…791 im Hochformat,
+ * SLEEP_FIELD). Der Server zeichnet dort immer „Schläft · Einschaltknopf“ mit einem Mond (Vektor) – so zeigt das Bild im
+ * Tiefschlaf den richtigen Zustand. Ist am Gerät die Teilaktualisierung an, überschreibt die Firmware nur dieses Feld mit
+ * „Tasten bereit“, solange sie wach ist, und stellt es vor dem Tiefschlaf wieder her (Teilfenster, kein Vollbild).
+ */
+export const SLEEP_FIELD = Object.freeze({ x: 20, y: 775, w: 210, h: 17 });
+function sleepSvg() {
+  const { x, y, h } = SLEEP_FIELD, cy = y + h / 2;
+  return `<circle cx="${x + 8}" cy="${cy}" r="6.5" fill="${D}"/><circle cx="${x + 11.5}" cy="${cy - 2.5}" r="5.5" fill="${WH}"/>${T(x + 20, y + 13, 'Schläft · Einschaltknopf', { size: 13, c: D })}`;
+}
+/**
  * Rahmen: Kopfzeile, Inhalt, Fußzeile (Stand, Seitenpunkte, Akku). lay.qr = QR-Code unten rechts (livepages.js qrBlock):
  * Fußzeile rückt links daneben, der Inhalt endet über dem Code (lay.bottom). Seiten, die für 56…744 gezeichnet sind
  * (lay.design = 744), werden dafür gleichmäßig verkleinert; die neuen Seiten zeichnen gleich bis lay.bottom.
@@ -456,7 +467,7 @@ function frame(m, body, stand, lay = { qr: null, design: 744, bottom: 744 }) {
     ${Ln(PX, 53, RX, 53, K, 2)}
     ${m.band ? bandSvg(m.band, body, lay.design, lay.bottom) : fitBody(body, 56, lay.design, lay.bottom)}
     ${f.update ? T(PX, 744, f.update, { size: 14, w: 600, c: K }) : ''}${f.wifi ? T(fr, 744, f.wifi, { size: 14, c: D, a: 'end' }) : ''}${T(PX, 770, standTxt, { size: 16, c: D })}${dots.join('')}${T(fr, 770, akku, { size: 16, c: D, a: 'end' })}
-    ${qr ? qr.svg : ''}
+    ${qr ? qr.svg : ''}${f.sleep ? sleepSvg() : ''}
   </svg>`;
 }
 
@@ -920,7 +931,7 @@ export function withNotes(g, p, id, ctx = {}) {
     const items = st.live.slice(0, 8).map((x) => ({ id: x.id, when: when(x.ts, now, tz), tag: noteTag(x.cat), title: x.title, text: x.text, fresh: open.has(x.id), urgent: !!x.urgent }));
     const nm = {
       id, head: 'Benachrichtigungen', data: { fresh: st.open.length, items, older: Math.max(0, st.live.length - items.length) },
-      foot: { index: ctx.index ?? 1, count: ctx.count ?? 4, battery: Number.isFinite(ctx.battery) ? Math.round(ctx.battery / 5) * 5 : null, wifi: ctx.wifi ?? null, update: ctx.update ?? null },
+      foot: { index: ctx.index ?? 1, count: ctx.count ?? 4, battery: Number.isFinite(ctx.battery) ? Math.round(ctx.battery / 5) * 5 : null, wifi: ctx.wifi ?? null, update: ctx.update ?? null, ...(ctx.sleep ? { sleep: true } : {}) },
     };
     const q = qrLink(p, id, nm.data);
     if (q) nm.foot.qr = q;

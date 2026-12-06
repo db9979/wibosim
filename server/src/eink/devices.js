@@ -72,7 +72,7 @@ export const SLIDE_STEPS = [1, 2, 5, 10, 15, 30];
 /** Akku kritisch: das Gerät zeigt „Bitte laden“ und schläft bis zum Einschaltknopf (X-Config bc) */
 export const BATT_CRIT = 5;
 /** so viele Selbsttest-Berichte und Tastendrücke je Gerät aufheben */
-export const REPORT_MAX = 5, KEYS_MAX = 60, EVENTS_MAX = 12;
+export const REPORT_MAX = 5, KEYS_MAX = 60, EVENTS_MAX = 12, ACTS_MAX = 30;
 /** ein ausgeliefertes Update, nach dem sich das Gerät so oft mit der alten Version meldet, gilt als fehlgeschlagen */
 export const OTA_MAX_FAILS = 2;
 export const optOf = (d) => ({ ...OPT_DEFAULT, ...(d?.opt ?? {}) });
@@ -90,6 +90,8 @@ const DIAG_KEYS = {
   mv: [0, 6000], ma: [-5000, 5000], tc: [-2730, 1500], hk: [0, 400], wm: [0, 600_000], fm: [0, 600_000], dm: [0, 600_000], am: [0, 3_600_000], i1: [-1, 4000], i2: [-1, 4000], rr: [0, 30], pn: [0, 255], pb: [0, 1], gl: [0, 9], ch: [0, 1], ob: [0, 9],
   // ab 1.3.1: Ruhewerte als Rohwert, „frei ab“ je Leiter, Tastentabelle (Stand, Anzahl, unbestätigt), Light-Sleep, USB
   r1: [-1, 4095], r2: [-1, 4095], f1: [0, 3300], f2: [0, 3300], kr: [0, 65535], kn: [0, 6], kp: [0, 1], ls: [0, 1], us: [0, 1],
+  // ab 1.3.2: Zeit vom letzten Tastendruck bis zum Bild (ms), Sammelabruf genutzt, gültige Seiten im Flash, Teilaktualisierung für das Zustandsfeld
+  fi: [0, 600_000], sb: [0, 1], cv: [0, 12], zf: [0, 1],
 };
 /** X-Diag „mv=4012;ma=-12;…“ → Zahlen (unbekannte Schlüssel und Unsinn fallen weg) */
 export function parseDiag(h) {
@@ -121,6 +123,35 @@ export function parseKeys(h) {
   }
   return out;
 }
+/**
+ * X-Acts (ab Firmware 1.3.2): was aus jedem Tastendruck wurde. Je Eintrag „A/H/Q/ms/l1/l2“:
+ *   A Aktion: N Weiter, P Zurück, R alles neu laden, W Einschaltknopf weckt aus dem Tiefschlaf, O anderes (Selbsttest, Meldung)
+ *   H Übernahme: S kurz, L lang (waitPress), Q während Laden/Zeichnen gedrückt (Warteschlange), W Wecken;
+ *     verworfen: D Warteschlange voll, B Entprellen gescheitert (ms = Anzahl)
+ *   Q Bildquelle: F Flash (frische Kopie), A ältere Kopie aus dem Flash sofort, danach Netz, N Netz, U schon angezeigt bzw.
+ *     unverändert, Z übersprungen (weitergeblättert, nur die Endseite gezeichnet), X kein Bild (Fehler), - nichts zu zeichnen
+ *   ms vom Druck (bei Q: von der Übernahme) bis zum fertigen Bild; l1/l2 Spannungen des Drucks (-1 = unbekannt)
+ */
+export const ACT_TEXT = Object.freeze({
+  a: { N: 'Weiter', P: 'Zurück', R: 'Neu laden', W: 'Wecken', O: 'Anderes' },
+  how: { S: 'kurz', L: 'lang', Q: 'gemerkt (während Laden/Zeichnen)', W: 'weckt', D: 'verworfen: Warteschlange voll', B: 'verworfen: Entprellen' },
+  src: { F: 'aus dem Flash', A: 'alte Kopie aus dem Flash, dann Netz', N: 'aus dem Netz', U: 'unverändert', Z: 'übersprungen', X: 'kein Bild (Fehler)', '-': 'ohne Bild' },
+});
+export function parseActs(h) {
+  const out = [];
+  for (const part of String(h ?? '').slice(0, 800).split(',')) {
+    const m = /^([NPRWO])\/([SLQWDB])\/([FANUZX-])\/(\d{1,6})\/(-?\d{1,4})\/(-?\d{1,4})$/.exec(part.trim());
+    if (!m || out.length >= 16) continue;
+    out.push({ a: m[1], how: m[2], src: m[3], ms: Number(m[4]), l1: Number(m[5]), l2: Number(m[6]) });
+  }
+  return out;
+}
+/** kurzer Text „Weiter, kurz – aus dem Flash in 3,1 s“ (Spalte „Wirkung“) */
+export function actText(x) {
+  if (x.how === 'D' || x.how === 'B') return `${ACT_TEXT.how[x.how]} (${x.ms}×)`;
+  const sec = x.ms > 0 ? ` in ${(x.ms / 1000).toFixed(1).replace('.', ',')} s` : '';
+  return `${ACT_TEXT.a[x.a] ?? x.a}, ${ACT_TEXT.how[x.how] ?? x.how} – ${ACT_TEXT.src[x.src] ?? x.src}${x.src === 'Z' || x.src === '-' ? '' : sec}`;
+}
 const num = (v, lo, hi) => { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, Math.round(n))) : null; };
 /** WLAN-Kennung nie im Klartext: Hash (je Gerät gesalzen) und Hinweis „Z… (7 Zeichen)“ für den Spieler */
 const ssidHash = (id, ssid) => sha(`${id}|${ssid}`).slice(0, 8);
@@ -128,6 +159,8 @@ const ssidHint = (ssid) => (ssid ? `${[...ssid][0]}… (${[...ssid].length} Zeic
 
 /** so lange nach dem angekündigten nächsten Abruf gilt ein Gerät noch als „an“ (WLAN-Versuche, Uhrabweichung) */
 const POWER_GRACE_MS = 15 * 60_000;
+/** Spielraum für „wach“ über die Wachzeit der Firmware hinaus (Zeichnen, Nachladen) */
+const AWAKE_SLACK_MS = 15_000;
 /** WLAN-Stärke (dBm) → kurzer Text für die Fußzeile */
 export const wifiText = (rssi) => (!Number.isFinite(rssi) || rssi >= 0 ? null : rssi >= -60 ? 'WLAN gut' : rssi >= -72 ? 'WLAN mittel' : 'WLAN schwach');
 /**
@@ -243,6 +276,43 @@ export function refreshSecs(mode, st, now, tz, night = null) {
 export function urgentSecs(secs, st, urgent) {
   return urgent && (TRADING.includes(st?.phase) || st?.after) ? Math.min(secs, 300) : secs;
 }
+
+/**
+ * Takt je Seite (ab 1.3.2). Gilt nur während Handel und Abend-/Wochenendhandel und nicht bei festen Takten („Alle 15 Minuten“,
+ * „Stündlich“) und in der Nachtruhe (die rechnet refreshSecs):
+ *   - live (Kurse, Depot, Battle): wie der Modus
+ *   - mittel (Meldungen, Firma, Aufgaben): mindestens 15 Minuten
+ *   - ruhig (Morgen-Briefing, Abendbilanz): mindestens 30 Minuten
+ * Der Modus bleibt so die Obergrenze für den Stromverbrauch (nur verlängern). Ausnahme am Netzteil (X-Diag ch/us): dann
+ * live alle 90 s, mittel alle 5, ruhig alle 15 Minuten – Strom kostet dort nichts, und ein unverändertes Bild ist nur ein 304.
+ * Eilige Meldungen (urgentSecs) wirken danach wie bisher. Nie über die nächste Vorbörse hinaus.
+ */
+export const PAGE_PACE = Object.freeze({
+  markt: 'live', merkliste: 'live', kurse: 'live', gross: 'live', battle: 'live', abendhandel: 'live',
+  meldungen: 'mittel', benachrichtigungen: 'mittel', firma: 'mittel', aufgaben: 'mittel', briefing: 'ruhig', abend: 'ruhig',
+});
+export const PACE_MIN_SECS = Object.freeze({ live: 0, mittel: 900, ruhig: 1800 });
+export const CHARGE_SECS = Object.freeze({ live: 90, mittel: 300, ruhig: 900 });
+/** Kennwerte (X-Diag) so lange als aktuell werten, um „lädt“ zu glauben */
+const CHARGE_FRESH_MS = 15 * 60_000;
+export function pageSecs(secs, { id = '', mode = 'boerse', st = null, now = 0, charging = false } = {}) {
+  if (FIXED_MODES.includes(mode) || !(TRADING.includes(st?.phase) || st?.after)) return secs;
+  const pace = PAGE_PACE[id] ?? 'live';
+  let s = charging ? Math.min(secs, CHARGE_SECS[pace]) : Math.max(secs, PACE_MIN_SECS[pace]);
+  if (Number.isFinite(st?.nextPreOpen) && st.nextPreOpen > now) s = Math.min(s, Math.max(60, Math.ceil((st.nextPreOpen + 30_000 - now) / 1000)));
+  return Math.max(60, s);
+}
+/** Sammelabruf: höchstens so viele Seiten (Seiten-Zwischenspeicher der Firmware, WIBO_CACHE_MAX_PAGES) */
+export const BATCH_MAX = 12;
+/** X-Have „2="abc-bw-cw",3="def-bw-cw"“ → Map Seite → ETag (Unsinn fällt weg) */
+export function parseHave(h) {
+  const out = new Map();
+  for (const part of String(h ?? '').slice(0, 2000).split(',')) {
+    const m = /^\s*(\d{1,2})\s*=\s*("?[A-Za-z0-9_-]{1,80}"?)\s*$/.exec(part);
+    if (m && Number(m[1]) >= 1 && Number(m[1]) <= BATCH_MAX) out.set(Number(m[1]), m[2]);
+  }
+  return out;
+}
 /**
  * Seiten, die ohne eigene Auswahl eingeschaltet sind. Benachrichtigungen, Morgen-Briefing und Abendbilanz schaltet man selbst
  * zu – sie kommen auch zu bestehenden Auswahlen nicht von selbst dazu (prefs ergänzt nur Seiten aus DEFAULT_PAGES).
@@ -346,11 +416,15 @@ export class Devices {
     this.cache = new Map();     // Bild je Spieler/Seite/Akku-Stufe
     /** zuletzt an ein Gerät gesendetes Bild je Seite/Format: {tag, model, at} – für „nur bei echter Änderung neu zeichnen“ (nur im Speicher) */
     this.sent = new Map();
-    this.stats = { pairStarts: 0, paired: 0, pairFails: 0, frames: 0, notModified: 0, softNotModified: 0, nightFrames: 0, prefetches: 0, prerenders: 0, errors: 0, renders: 0, renderMs: 0, setupScreens: 0, ota: 0, reports: 0, notesDone: 0, keyCals: 0 };
+    this.stats = { pairStarts: 0, paired: 0, pairFails: 0, frames: 0, notModified: 0, softNotModified: 0, nightFrames: 0, prefetches: 0, prerenders: 0, errors: 0, renders: 0, renderMs: 0, setupScreens: 0, ota: 0, reports: 0, notesDone: 0, keyCals: 0,
+      // ab 1.3.2: Sammelabrufe und ihre Seiten (davon unverändert), wiederverwendete kodierte Bilder, Abrufe mit Netzteil-Takt
+      batches: 0, batchParts: 0, batchUnchanged: 0, encodeHits: 0, chargeFrames: 0 };
     /** Renderzeit je Seite seit dem Start: id → {n, ms, max} (Admin-Kennzahlen) */
     this.pageRender = new Map();
     /** Spieler, deren Seiten gerade im Hintergrund vorausgerendert werden */
     this.pre = new Set();
+    /** zuletzt gemeldeter Weckgrund je Gerät (X-Wake, nur im Speicher) – für „wach“/„schläft“ im Spiel */
+    this.wakeOf = new Map();
     this.reload();
   }
 
@@ -492,7 +566,7 @@ export class Devices {
    * Meldung des Geräts (Akku in %, WLAN-Stärke in dBm, Firmwareversion) – bei jedem Abruf. Ab Firmware 1.3.0 dazu Kennwerte
    * (X-Diag), Tastendrücke mit Spannungen (X-Keys) und ein Rückfall nach misslungenem Update (X-Rollback).
    */
-  report(d, { battery, rssi, fw, diag, keys, rollback } = {}) {
+  report(d, { battery, rssi, fw, diag, keys, rollback, acts, wake } = {}) {
     const b = Number(battery), r = Number(rssi);
     if (battery !== undefined && battery !== '' && Number.isFinite(b)) {
       d.battery = Math.max(0, Math.min(100, Math.round(b)));
@@ -509,7 +583,9 @@ export class Devices {
     if (fw) d.fw = cleanText(fw, 16).replace(/[^0-9A-Za-z.+-]/g, '') || d.fw;
     d.lastSeen = this.now();
     if (diag) { const kv = parseDiag(diag); if (Object.keys(kv).length) d.kv = { ...kv, at: d.lastSeen }; }
-    if (keys) this.#keys(d, parseKeys(keys));
+    const fresh = keys ? this.#keys(d, parseKeys(keys)) : [];
+    if (acts) this.#acts(d, parseActs(acts), fresh);
+    if (wake === 'timer' || wake === 'button') this.wakeOf.set(d.id, wake);   // nur im Speicher: Zustand „wach“ im Spiel
     if (rollback) this.#rolledBack(d, String(rollback));
     if (fw) this.#otaCheck(d);
     if (Number.isFinite(b) && battery !== undefined && battery !== '') this.#lowBattery(d);
@@ -518,11 +594,26 @@ export class Devices {
 
   // ---------------------------------------------------------------- Gerätediagnose (ab Firmware 1.3.0)
   #keys(d, list) {
-    if (!list.length) return;
+    if (!list.length) return [];
     const t = this.now();
     const k = Array.isArray(d.keys) ? d.keys : (d.keys = []);
-    for (const x of list) k.push({ ...x, t });
+    const added = list.map((x) => ({ ...x, t }));
+    k.push(...added);
     if (k.length > KEYS_MAX) k.splice(0, k.length - KEYS_MAX);
+    return added;
+  }
+  /** Ergebnis der Tastendrücke (X-Acts, ab 1.3.2) → d.acts; dazu die Spalte „Wirkung“ an den Rohdaten derselben Meldung (gleiche Spannungen) */
+  #acts(d, list, fresh = []) {
+    if (!list.length) return;
+    const t = this.now();
+    const a = Array.isArray(d.acts) ? d.acts : (d.acts = []);
+    for (const x of list) {
+      a.push({ ...x, t });
+      if (x.l1 < 0 || x.how === 'D' || x.how === 'B') continue;
+      const k = [...fresh].reverse().find((y) => y.w === undefined && y.l1 === x.l1 && y.l2 === x.l2);
+      if (k) k.w = actText(x);
+    }
+    if (a.length > ACTS_MAX) a.splice(0, a.length - ACTS_MAX);
   }
   #event(d, kind, extra = {}) {
     const e = Array.isArray(d.events) ? d.events : (d.events = []);
@@ -753,7 +844,7 @@ export class Devices {
   /** Diagnose eines Geräts für den Spieler (eigene Geräte): Berichte, Kennwerte, Tastendrücke, Ereignisse – ohne SSID */
   diagView(d) {
     return {
-      kv: d.kv ?? null, keys: (d.keys ?? []).slice(-20), reports: (d.reports ?? []).slice(-3).reverse(), events: (d.events ?? []).slice().reverse(),
+      kv: d.kv ?? null, keys: (d.keys ?? []).slice(-20), acts: (d.acts ?? []).slice(-12).reverse().map((x) => ({ t: x.t, text: actText(x), ms: x.ms, src: x.src, how: x.how })), reports: (d.reports ?? []).slice(-3).reverse(), events: (d.events ?? []).slice().reverse(),
       ota: d.ota ? { v: d.ota.v, fails: d.ota.fails ?? 0, blocked: !!d.ota.blocked, rollback: !!d.ota.rb, at: d.ota.at ?? null } : null,
     };
   }
@@ -819,12 +910,12 @@ export class Devices {
   }
 
   /** Bild einer Seite (zwischengespeichert); liefert {hash, stand, levels, gray2} */
-  #image(p, id, { index, count, battery, wifi = null, update = null, rest = null, pre = false, stamp = null }) {
-    const key = `${p.id}|${id}|${index}/${count}|${stamp ?? ''}|${Number.isFinite(battery) ? Math.round(battery / 5) : '-'}|${wifi ?? ''}|${update ?? ''}|${rest ?? ''}${['merkliste', 'briefing', NIGHT_PAGE].includes(id) ? `|${(p.watch ?? []).join(',')}` : ''}`;
+  #image(p, id, { index, count, battery, wifi = null, update = null, rest = null, pre = false, stamp = null, sleep = false }) {
+    const key = `${p.id}|${id}|${index}/${count}|${stamp ?? ''}|${Number.isFinite(battery) ? Math.round(battery / 5) : '-'}|${wifi ?? ''}|${update ?? ''}|${rest ?? ''}|${sleep ? 's' : ''}${['merkliste', 'briefing', NIGHT_PAGE].includes(id) ? `|${(p.watch ?? []).join(',')}` : ''}`;
     const t = this.now();
     let c = this.cache.get(key);
     if (c && t - c.at < CACHE_MS) return c;
-    const m = withNotes(this.g, p, id, { index, count, battery, wifi, update, rest, now: t, memo: this.#memo(p) });
+    const m = withNotes(this.g, p, id, { index, count, battery, wifi, update, rest, sleep, now: t, memo: this.#memo(p) });
     const hash = sha(JSON.stringify(m) + (stamp ?? '')).slice(0, 20);
     if (c && c.hash === hash) { c.at = t; return c; }
     const tz = this.g.cfg.timezone;
@@ -832,7 +923,7 @@ export class Devices {
     // feste Takte: Uhrzeit des Abrufs (jedes Mal ein neues Bild); sonst Uhrzeit der letzten inhaltlichen Änderung
     const stand = stamp ?? `${String(tp.hh).padStart(2, '0')}:${String(tp.mm).padStart(2, '0')}`;
     const t0 = Date.now();
-    const r = renderAll(pageSvg(m, stand));
+    const r = renderAll(pageSvg(m, stand), { png: false });   // PNG nur für die Vorschau (encode), nicht für Geräte
     const ms = Date.now() - t0;
     this.stats.renders++;
     this.stats.renderMs += ms;
@@ -845,6 +936,23 @@ export class Devices {
     this.cache.set(key, c);
     while (this.cache.size > CACHE_MAX) this.cache.delete(this.cache.keys().next().value);
     return c;
+  }
+
+  /** Bild im Format des Geräts – je Bild zwischengespeichert (Vorausrendern, mehrere Abrufe derselben Seite; ab 1.3.2) */
+  #encode(img, fmt, rot) {
+    const k = `${fmt}|${rot}`;
+    img.enc ??= new Map();
+    const b = img.enc.get(k);
+    if (b) { this.stats.encodeHits++; return b; }
+    const out = encode(img.levels, img.gray2, fmt, rot);
+    img.enc.set(k, out);
+    return out;
+  }
+
+  /** Lädt das Gerät gerade? (X-Diag ch = Strom in den Akku, us = USB am Rechner; nur frische Kennwerte, ab Firmware 1.3.0) */
+  charging(d) {
+    const kv = d?.kv;
+    return !!kv && this.now() - (kv.at ?? 0) < CHARGE_FRESH_MS && (kv.ch === 1 || kv.us === 1);
   }
 
   /**
@@ -876,19 +984,24 @@ export class Devices {
     const fixed = FIXED_MODES.includes(pr.mode) && !nightImg;
     const tpn = tzParts(now, tz);
     const look = { battery: d.battery, wifi: wifiText(d.rssi), update: this.updateState(d).foot,
-      stamp: fixed ? `${String(tpn.hh).padStart(2, '0')}:${String(tpn.mm).padStart(2, '0')}` : null };
+      stamp: fixed ? `${String(tpn.hh).padStart(2, '0')}:${String(tpn.mm).padStart(2, '0')}` : null,
+      // Zustandsfeld „Schläft · Einschaltknopf“ (pages.js SLEEP_FIELD) nur für Firmware, die es kennt (ab 1.3.2)
+      sleep: !!d.fw && cmpVersion(d.fw, '1.3.2') >= 0 };
     const img = this.#image(p, id, { index: i + 1, count: nightImg ? 0 : n, ...look, rest: nightImg ? nw.label : null });
     const tag = `"${img.hash}-${fmt}-${rot}"`;
     const st = this.g.clock.state(now);
     if (!prefetch) markShown(this.g, p, img.notes, now);   // angezeigte Benachrichtigungen: Zeit bis „gezeigt“ läuft
+    // Takt je Seite und am Netzteil (pageSecs, ab 1.3.2); in der Nachtruhe bleibt es bei ihrem Ende
+    const charging = !nw.on && this.charging(d);
     const refresh = nw.on ? refreshSecs(pr.mode, st, now, tz, pr.night)
-      : urgentSecs(refreshSecs(pr.mode, st, now, tz, pr.night), st, urgentWaiting(p, now));
+      : urgentSecs(pageSecs(refreshSecs(pr.mode, st, now, tz, pr.night), { id, mode: pr.mode, st, now, charging }), st, urgentWaiting(p, now));
+    if (charging && !prefetch) this.stats.chargeFrames++;
     d.fetches++;
     if (prefetch) this.stats.prefetches++;
     else { d.lastPage = i + 1; d.nextAt = now + refresh * 1000; d.restTo = nw.on ? d.nextAt : null; }
     this.dirty.add(d.id);
     // Firmware mit Seiten-Zwischenspeicher holt gleich die übrigen Seiten: im Hintergrund vorausrendern
-    if (!prefetch && !nightImg && n > 1 && d.fw && cmpVersion(d.fw, '1.2.0') >= 0) this.#prerender(p, pages, i, look);
+    if (!prefetch && !nightImg && n > 1 && d.fw && cmpVersion(d.fw, '1.2.0') >= 0) this.#prerender(p, pages, i, look, fmt, rot);
     // Hat das Gerät schon dieses Bild – oder eins, das sich davon nur unwesentlich unterscheidet?
     const have = String(etag ?? '').split(',').map((s) => s.trim().replace(/^W\//, '')).filter(Boolean);
     const sk = `${d.id}|${i}|${id}|${fmt}|${rot}`;
@@ -906,7 +1019,7 @@ export class Devices {
     if (same) { d.notModified++; this.stats.notModified++; } else this.stats.frames++;
     if (nightImg && !same) this.stats.nightFrames++;
     return {
-      body: same ? null : encode(img.levels, img.gray2, fmt, rot), etag: out, refresh, page: i + 1, pages: n, pageId: nightImg ? 'nacht' : id, pageSet: pageSetKey(pages),
+      body: same ? null : this.#encode(img, fmt, rot), etag: out, refresh, page: i + 1, pages: n, pageId: nightImg ? 'nacht' : id, pageSet: pageSetKey(pages),
       firmware: this.#target(d), orient: orientFlags(orientOf(d)), home: HOME_MODES[pr.home].secs, rest: nw.on ? refresh : null,
       config: configHeader(d, this.now()), note: img.model?.band?.id ?? '',
     };
@@ -917,17 +1030,43 @@ export class Devices {
    * dran). Fragt das Gerät danach die Seite ab, liegt das Bild schon im Zwischenspeicher (CACHE_MS); in der Reihenfolge,
    * in der die Firmware sie holt.
    */
-  #prerender(p, pages, skip, look) {
+  #prerender(p, pages, skip, look, fmt = null, rot = 'cw') {
     if (this.pre.has(p.id)) return;
     const todo = pages.map((id, j) => ({ id, j })).filter((x) => x.j !== skip);
     this.pre.add(p.id);
     const step = () => {
       const x = todo.shift();
       if (!x || !this.g.players.get(p.id)) { this.pre.delete(p.id); return; }
-      try { this.#image(p, x.id, { index: x.j + 1, count: pages.length, ...look, pre: true }); } catch (e) { this.stats.errors++; console.warn('[infomonitor] Vorausrendern fehlgeschlagen:', e.message); }
+      try {
+        const img = this.#image(p, x.id, { index: x.j + 1, count: pages.length, ...look, pre: true });
+        if (fmt && fmt !== 'png') this.#encode(img, fmt, rot);   // gleich im Format des Geräts (ab 1.3.2)
+      } catch (e) { this.stats.errors++; console.warn('[infomonitor] Vorausrendern fehlgeschlagen:', e.message); }
       setImmediate(step);
     };
     setImmediate(step);
+  }
+
+  /**
+   * Sammelabruf (ab Firmware 1.3.2, GET /api/device/frames): die übrigen Seiten in einer Antwort, je Seite bedingt – have =
+   * Seite → ETag der Kopie im Gerät. Unveränderte (auch nur unwesentlich geänderte) Seiten kosten nur eine Kopfzeile, das Gerät
+   * schreibt sie nicht neu. Gilt wie X-Prefetch nicht als angezeigt; nie das Nachtbild. Zwischen zwei Seiten kommen andere
+   * Anfragen dran (setImmediate), das Rendern blockiert den Server also nicht am Stück.
+   * @returns {Promise<{parts: {page: number, status: number, etag: string, pageId: string, body: Buffer|null}[], pages: number, pageSet: string}>}
+   */
+  async frames(d, p, { fmt = 'bw', rot = 'cw', have = new Map(), skip = 0 } = {}) {
+    const pages = visiblePages(this.g, p, this.prefs(p).pages);
+    const n = Math.min(pages.length, BATCH_MAX);
+    const parts = [];
+    this.stats.batches++;
+    for (let k = 1; k <= n; k++) {
+      if (k === skip) continue;
+      if (parts.length) await new Promise((r) => setImmediate(r));
+      const f = this.frame(d, p, { page: k, fmt, rot, etag: have.get(k) ?? '', wake: 'button', prefetch: true });
+      parts.push({ page: f.page, status: f.body ? 200 : 304, etag: f.etag, pageId: f.pageId, body: f.body });
+      if (!f.body) this.stats.batchUnchanged++;
+    }
+    this.stats.batchParts += parts.length;
+    return { parts, pages: pages.length, pageSet: pageSetKey(pages) };
   }
 
   /**
@@ -938,10 +1077,14 @@ export class Devices {
     if (!d.lastSeen) return { state: null, text: null };
     const t = this.now(), tz = this.g.cfg.timezone;
     const hm = (ms) => { const p = tzParts(ms, tz); return `${String(p.hh).padStart(2, '0')}:${String(p.mm).padStart(2, '0')}`; };
+    const hms = (ms) => `${hm(ms)}:${String(tzParts(ms, tz).ss).padStart(2, '0')}`;
     const next = Number.isFinite(d.nextAt) ? d.nextAt : d.lastSeen + 3600_000;
+    // ab 1.3.2: wach oder schläft? Abgeleitet aus dem letzten Abruf und dem Weckgrund (Taste: 30 s Wachzeit, Wecker: 3 s)
+    const awakeMs = (this.wakeOf.get(d.id) === 'button' ? 30_000 : 3_000) + AWAKE_SLACK_MS;
+    if (t - d.lastSeen <= awakeMs && t <= next + POWER_GRACE_MS) return { state: 'wach', text: `wach (seit ${hms(d.lastSeen)}) · Tasten bereit`, awake: true };
     if (t <= next + POWER_GRACE_MS) {
-      if (Number.isFinite(d.restTo) && d.restTo > t) return { state: 'nachtruhe', text: `an · Nachtruhe bis ${hm(d.restTo)}` };
-      return { state: 'an', text: `an · nächster Abruf bis ${hm(Math.max(t, next))}` };
+      if (Number.isFinite(d.restTo) && d.restTo > t) return { state: 'nachtruhe', text: `an · schläft, Nachtruhe bis ${hm(d.restTo)}` };
+      return { state: 'an', text: `an · schläft – nächster Abruf um ${hm(Math.max(t, next))}` };
     }
     return { state: 'still', text: 'meldet sich nicht – ausgeschaltet, ohne WLAN oder Akku leer' };
   }
@@ -1102,7 +1245,7 @@ export class Devices {
         nr: i + 1, fw: d.fw ?? null, model: d.model ?? null, zuletztVorStunden: Math.round((t - d.lastSeen) / 360_000) / 10, akku: d.battery ?? null,
         opt: optOf(d), kennwerte: d.kv ? { ...d.kv, at: undefined, vorStunden: Math.round((t - d.kv.at) / 360_000) / 10 } : null,
         // ab 1.3.1 mit Rohwerten, USB, Light-Sleep und Nummer der eingemessenen Taste
-        tasten: (d.keys ?? []).slice(-30).map((k) => ({ k: k.k, l1: k.l1, l2: k.l2, ...(k.r1 !== undefined ? { r1: k.r1, r2: k.r2, usb: !!k.usb, light: !!k.light, tab: !!k.tab, ix: k.ix } : {}) })),
+        tasten: (d.keys ?? []).slice(-30).map((k) => ({ k: k.k, l1: k.l1, l2: k.l2, ...(k.r1 !== undefined ? { r1: k.r1, r2: k.r2, usb: !!k.usb, light: !!k.light, tab: !!k.tab, ix: k.ix } : {}), ...(k.w ? { wirkung: k.w } : {}) })),
         ruhewerte: d.kv ? { l1: d.kv.i1 ?? null, l2: d.kv.i2 ?? null, roh1: d.kv.r1 ?? null, roh2: d.kv.r2 ?? null, freiAb1: d.kv.f1 ?? null, freiAb2: d.kv.f2 ?? null, lightSleep: d.kv.ls ?? null } : null,
         tastenTabelle: d.keyTab ? {
           stand: d.keyTab.rev, quelle: d.keyTab.src ?? null, vorStunden: Math.round((t - (d.keyTab.at ?? t)) / 360_000) / 10, freiAb: d.keyTab.free ?? [0, 0],
@@ -1110,6 +1253,8 @@ export class Devices {
           amGeraet: d.kv?.kr ?? null,
         } : null,
         einmessenAngefordert: keyCalPending(d, t),
+        // ab 1.3.2: was aus jedem Tastendruck wurde (Aktion, Übernahme, Bildquelle, ms bis zum Bild)
+        wirkung: (d.acts ?? []).slice(-30).map((x) => ({ vorStunden: Math.round((t - x.t) / 360_000) / 10, a: x.a, how: x.how, src: x.src, ms: x.ms, l1: x.l1, l2: x.l2, text: actText(x) })),
         berichte: (d.reports ?? []).map((r) => ({ ...r, at: undefined, vorStunden: Math.round((t - r.at) / 360_000) / 10, wifi: { ...r.wifi, ssidHint: undefined } })),
         ereignisse: (d.events ?? []).map((e) => ({ ...e, t: undefined, vorStunden: Math.round((t - e.t) / 360_000) / 10 })),
         update: d.ota ? { v: d.ota.v, fails: d.ota.fails ?? 0, blocked: !!d.ota.blocked, rueckfall: !!d.ota.rb, offen: !!d.ota.open } : null,

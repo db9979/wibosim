@@ -37,9 +37,9 @@ struct Conn {
   }
 };
 
-const char *kHeaders[] = {"ETag", "X-Refresh", "X-Page", "X-Pages", "X-Firmware-Target", "X-Firmware-Version", "X-Firmware-Sha256", "X-Orient", "X-Home", "X-Rest", "X-Page-Id", "X-Page-Set", "X-Config", "X-Note"};
+const char *kHeaders[] = {"ETag", "X-Refresh", "X-Page", "X-Pages", "X-Firmware-Target", "X-Firmware-Version", "X-Firmware-Sha256", "X-Orient", "X-Home", "X-Rest", "X-Page-Id", "X-Page-Set", "X-Config", "X-Note", "X-Parts"};
 uint8_t grayChoice = 0;
-String extraDiag, extraKeys, extraRollback;
+String extraDiag, extraKeys, extraRollback, extraActs;
 
 // Verbindung für die Seitenabrufe eines Durchgangs (bleibt offen bis disconnect())
 Conn *pageConn = nullptr;
@@ -159,6 +159,7 @@ void setExtra(const String &diag, const String &keys, const String &rollback) {
   extraKeys = keys;
   extraRollback = rollback;
 }
+void setActs(const String &acts) { extraActs = acts; }
 
 int cmpVersion(const String &a, const String &b) {
   int x[3] = {0, 0, 0}, y[3] = {0, 0, 0};
@@ -271,6 +272,7 @@ Frame frameOnce(const Settings &s, int page, const String &etag, int battery, in
   if (extraDiag.length()) c->http.addHeader("X-Diag", extraDiag);
   if (extraKeys.length()) c->http.addHeader("X-Keys", extraKeys);
   if (extraRollback.length()) c->http.addHeader("X-Rollback", extraRollback);
+  if (extraActs.length()) c->http.addHeader("X-Acts", extraActs);
   f.http = c->http.GET();
   if (f.http == 200 || f.http == 304) {
     f.refresh = c->http.header("X-Refresh").toInt();
@@ -309,6 +311,7 @@ Frame frameOnce(const Settings &s, int page, const String &etag, int battery, in
         cache::Meta m;
         strlcpy(m.etag, f.etag.c_str(), sizeof(m.etag));
         strlcpy(m.id, f.pageId.c_str(), sizeof(m.id));
+        strlcpy(m.set, f.pageSet.c_str(), sizeof(m.set));
         m.orient = epd::orient();
         f.result = (f.stored = cache::store(f.page, m, c->http.getStreamPtr(), kReadTimeoutMs)) ? OK : NET_ERROR;
       }
@@ -338,6 +341,120 @@ Frame frame(const Settings &s, int page, const String &etag, int battery, int rs
 }
 
 namespace {
+// eine Textzeile (bis \n) aus dem Datenstrom; false = Abbruch, zu lang oder Zeit um. Tasten werden dabei weiter gemerkt.
+bool readLine(WiFiClient *s, char *buf, size_t cap, size_t &used) {
+  size_t n = 0;
+  uint32_t last = millis();
+  for (;;) {
+    if (!s->available()) {
+      if (!s->connected() || millis() - last > kReadTimeoutMs) return false;
+      hw::poll();
+      delay(1);
+      continue;
+    }
+    const int c = s->read();
+    if (c < 0) continue;
+    used++;
+    last = millis();
+    if (c == '\n') {
+      buf[n] = 0;
+      return true;
+    }
+    if (n + 1 >= cap) return false;
+    buf[n++] = (char)c;
+  }
+}
+
+// n Byte aus dem Datenstrom verwerfen
+bool skipBytes(WiFiClient *s, size_t n) {
+  static uint8_t buf[512];
+  uint32_t last = millis();
+  while (n) {
+    const size_t avail = s->available();
+    if (!avail) {
+      if (!s->connected() || millis() - last > kReadTimeoutMs) return false;
+      hw::poll();
+      delay(2);
+      continue;
+    }
+    const size_t k = s->read(buf, min(min(avail, sizeof(buf)), n));
+    n -= k;
+    last = millis();
+  }
+  return true;
+}
+
+Batch framesOnce(const Settings &s, int skip, const String *have, int n) {
+  Batch b;
+  const uint32_t t0 = millis();
+  if (!pageConn) {
+    pageConn = new Conn();
+    pageConn->reuse = true;
+  }
+  Conn *c = pageConn;
+  if (!c->open(s.server + "/api/device/frames?skip=" + skip + "&" + fmtParams())) {
+    disconnect();
+    return b;
+  }
+  pageConnUsed = true;
+  String hv;
+  for (int p = 1; p <= n && p <= WIBO_CACHE_MAX_PAGES; p++) {
+    if (p == skip || !have[p - 1].length()) continue;
+    if (hv.length()) hv += ',';
+    hv += String(p) + "=" + have[p - 1];
+  }
+  c->http.collectHeaders(kHeaders, sizeof(kHeaders) / sizeof(kHeaders[0]));
+  c->http.addHeader("Authorization", "Bearer " + s.key);
+  c->http.addHeader("X-Firmware", WIBO_FW_VERSION);
+  if (hv.length()) c->http.addHeader("X-Have", hv);
+  b.http = c->http.GET();
+  bool ok = b.http == 200;
+  if (ok) {
+    b.pageSet = c->http.header("X-Page-Set");
+    const int total = c->http.getSize();
+    WiFiClient *st = c->http.getStreamPtr();
+    size_t used = 0;
+    char line[160];
+    while (ok && total > 0 && used < (size_t)total) {
+      if (!readLine(st, line, sizeof(line), used)) { ok = false; break; }
+      int page = 0, status = 0, len = -1;
+      char etag[64] = {0}, id[20] = {0};
+      if (sscanf(line, "%d %d %d %63s %19s", &page, &status, &len, etag, id) != 5 || len < 0 || used + (size_t)len > (size_t)total) { ok = false; break; }
+      const bool mine = page >= 1 && page <= WIBO_CACHE_MAX_PAGES && page != skip && strcmp(id, "nacht") != 0;
+      if (status == 304 && len == 0) {
+        if (mine) { b.state[page - 1] = 1; b.same++; }
+        continue;
+      }
+      if (status == 200 && len == (int)EPD_PLANE && mine) {
+        cache::Meta m;
+        strlcpy(m.etag, etag, sizeof(m.etag));
+        strlcpy(m.id, id, sizeof(m.id));
+        strlcpy(m.set, b.pageSet.c_str(), sizeof(m.set));
+        m.orient = epd::orient();
+        if (!cache::store(page, m, st, kReadTimeoutMs)) {  // Datenstrom nicht mehr in Takt: Verbindung schließen
+          b.state[page - 1] = 3;
+          b.failed++;
+          ok = false;
+          break;
+        }
+        used += len;
+        b.state[page - 1] = 2;
+        b.stored++;
+        continue;
+      }
+      if (!skipBytes(st, len)) { ok = false; break; }
+      used += len;
+    }
+  } else if (b.http > 0) (void)c->http.getString();  // kurze Fehlerantwort lesen, damit die Verbindung wiederverwendbar bleibt
+  c->http.end();
+  if (!ok) disconnect();
+  b.ms = millis() - t0;
+  Serial.printf("[zeit] Sammelabruf: %lu ms (HTTP %d, %d neu, %d unverändert%s)\n", (unsigned long)b.ms, b.http, b.stored, b.same,
+                ok || b.http != 200 ? "" : ", abgebrochen");
+  b.broken = b.http == 200 && !ok;
+  return b;
+}
+
 // kleine authentifizierte POST-Anfrage mit JSON; liefert den HTTP-Status (<= 0 = Netzfehler)
 int postJson(const Settings &s, const char *path, const String &json) {
   auto *c = new Conn();
@@ -353,6 +470,18 @@ int postJson(const Settings &s, const char *path, const String &json) {
   return code;
 }
 }  // namespace
+
+Batch frames(const Settings &s, int skip, const String *have, int n) {
+  if (!cache::ready()) return Batch();
+  const bool reused = pageConn && pageConnUsed;
+  Batch b = framesOnce(s, skip, have, n);
+  // wie bei frame(): eine inzwischen geschlossene Keep-Alive-Verbindung einmal neu aufbauen
+  if (reused && b.http < 0) {
+    Serial.println("[netz] Verbindung war geschlossen – neu verbinden");
+    b = framesOnce(s, skip, have, n);
+  }
+  return b;
+}
 
 bool report(const Settings &s, const String &json) {
   const int code = postJson(s, "/api/device/report", json);
