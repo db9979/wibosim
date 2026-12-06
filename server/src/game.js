@@ -27,7 +27,8 @@ import * as dayFlow from './game/day.js';
 import { exLast } from './offex.js';         // Handelstag, Tagesabschluss, Saison
 import * as views from './game/views.js';         // Ansichten für Client und Admin
 import * as adminOps from './game/admin.js';      // Admin-Aktionen
-import { FineCandles } from './finecandles.js';     // 5-Sekunden-Kerzen der letzten Stunde (nur im Speicher)
+import { FineCandles } from './finecandles.js';
+import { PriceWatch } from './pricewatch.js';     // Kurs-Wächter: Kursänderung ohne Handel bei geschlossener Börse melden     // 5-Sekunden-Kerzen der letzten Stunde (nur im Speicher)
 
 const NAME_RE = /^[\p{L}\p{N} _.-]{3,20}$/u;
 const MAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -69,6 +70,7 @@ export class Game {
     this.llm.purpose('rivalen', { label: 'Rivalen (Lagebild, Notizen)', perHour: () => settings.game.rivalsLlmPerHour ?? 60 });
     this.llm.purpose('bevoelkerung', { label: 'Bevölkerung (Gesetzesreaktionen)', perHour: () => settings.game.popLlmPerHour ?? 20 });
     this.fine = new FineCandles();
+    this.pw = new PriceWatch(this);
     loadSave.load(this);
   }
 
@@ -77,6 +79,8 @@ export class Game {
    * bleibt dasselbe (Gateway, Aktionen und Bot-Erkennung halten Verweise darauf), alle Module werden neu erzeugt.
    */
   reload() {
+    this.pw?.disarm();
+    this.pw = new PriceWatch(this);
     this.fine = new FineCandles();
     loadSave.load(this);
     this.phaseInfo = null;
@@ -386,6 +390,7 @@ export class Game {
     this.tickCount++;
     this.causes.set(null);
     dayFlow.phaseMachine(this, now);
+    try { this.pw.tick(); } catch (e) { console.warn('[kurswächter]', e.message); }
     this.econ.step(dt, this.market.phase === 'continuous', this.afterHours());
     try { this.energy.tick(dt, this.market.phase === 'continuous'); } catch (e) { console.warn('[energie]', e.message); }
     try { this.merger.tick(); } catch (e) { console.warn('[fusion]', e.message); }

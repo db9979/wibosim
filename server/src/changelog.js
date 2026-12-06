@@ -2,6 +2,10 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.103.3', date: '2026-12-06', title: 'Kurs-Wächter für die Zeit ohne Börsenhandel', items: [
+    { type: 'besser', text: 'Spielleitung: Ein Kurs-Wächter hält fest, wenn sich bei geschlossener Börse ein Kurs ohne Handel ändert – mit der genauen Stelle im Programm (Server-Log und Diagnose-Export, Abschnitt „Kurs-Wächter“). Damit wird der Fehler gesucht, durch den am Wochenende viele Kurse ohne Abschluss gesunken sind.' },
+    { type: 'fix', text: 'Orderticket: Die Zeile „Ausführung“ im Abend- und Wochenendhandel ist kürzer und wird nicht mehr abgeschnitten.' },
+  ] },
   { version: '0.103.2', date: '2026-12-06', title: 'Handel am Wochenende: klarere Beschriftung', items: [
     { type: 'fix', text: 'Handel › Markt: Im Abend- und Wochenendhandel steht jetzt kurz „Wochenendhandel · Schluss Fr …“ bzw. „Abendhandel · Schluss …“ statt eines langen Satzes über vier Zeilen.' },
     { type: 'fix', text: 'Kursliste: Die vorbörsliche Indikation zeigt ihre Veränderung wieder vollständig (sie wurde abgeschnitten).' },

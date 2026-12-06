@@ -1590,7 +1590,7 @@ function klartext({ t, type, qty, px, notional, fee, pos, p, cond }) {
   const cover = buy && pos < 0 ? Math.min(qty, -pos) : 0;
   const n = (x) => `<b class="num">${x}</b>`;
   let how;
-  if (eveOn(t)) how = `sofort (Market Maker), ca. ${n(`${kurs(px)} €`)}`;
+  if (eveOn(t)) how = `sofort, ca. ${n(`${kurs(px)} €`)}`;
   else if (cond) {
     const trig = type === 'trailing' ? `${num(val('oTrail') ?? 5)} % Abstand` : `Auslöser ${num(val('oTrigger'))} €`;
     how = `ab ${trig}, dann ${type === 'stoplimit' ? `Limit ${num(val('oPrice'))} €` : 'bestens'}`;

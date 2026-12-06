@@ -223,6 +223,17 @@ registerDiagnose('geldstroeme', (c) => {
   };
 }, { label: 'Geldquellen und -senken je Buchungsart', covers: ['table:fills'] });
 
+// ================================================================ Kurs-Wächter (pricewatch.js)
+registerDiagnose('kurswaechter', (c) => {
+  const g = c.g;
+  const v = g.pw?.view?.() ?? { armed: 0, hits: [] };
+  return {
+    hinweis: 'Kursänderungen ohne Handel bei geschlossener Börse (nur im Speicher seit dem letzten Start; Zählung je Code-Stelle in der Diagnose-Zählung „kurswaechter“).',
+    aktiv: v.armed, funde: v.hits.map((h) => ({ zeit: new Date(h.ts).toISOString(), wert: h.symbol, von: h.from, nach: h.to, stelle: h.where, abendhandel: h.after })),
+    jeStelle: g.diag?.st?.cnt?.kurswaechter ?? {},
+  };
+}, { label: 'Kurs-Wächter: Kursänderungen ohne Handel', covers: ['modul:pw'] });
+
 // ================================================================ Handel und Ausführung
 registerDiagnose('handel', (c) => {
   const g = c.g, D = g.diag?.st ?? {}, T = D.trade ?? { vol: {}, slip: {} };
