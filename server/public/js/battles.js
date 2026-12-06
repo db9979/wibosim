@@ -13,7 +13,8 @@ import { logo } from './logos.js';
 import { initTournaments, renderTournaments, loadTournaments } from './tournaments.js';
 import { initEvt, renderEvt, loadEvt } from './evt.js';
 import { retHtml, clockHtml, emptyDepotHint, wkFormHtml, initBattleWk } from './battlewk.js';
-import { selectSymbol } from './trade.js';
+import { selectSymbol, setAccount } from './trade.js';
+import { accBandHtml } from './acct.js';
 import { commentsHtml, reportHtml } from './playerai.js';
 
 let chart = null, specChart = null;
@@ -135,7 +136,7 @@ function render() {
     ${incoming.map((i) => `<div class="card invite" role="alert"><div class="body invite-row"><p class="invite-txt"><b>${player(i.fromName, { av: 24 })}</b> fordert dich heraus: ${esc(i.modeName)}, ${esc(durLabel(i.durationMin).replace(/\.$/, ''))}. <span class="muted small">gültig bis ${when(i.expiresAt)}</span></p>
       <div class="row-actions invite-btns"><button type="button" class="btn buy" data-act="respond" data-id="${esc(i.id)}" data-accept="1">Annehmen</button><button type="button" class="btn ghost" data-act="respond" data-id="${esc(i.id)}" data-accept="0">Ablehnen</button></div></div></div>`).join('')}
     ${bt ? `<div class="card"><h2 class="card-h">Laufendes Battle</h2><div class="body">${battleCard(bt, { mine: true })}
-      ${bp ? `<div class="kpis"><div><small>Battle-Depot</small><b>${eur(bp.equity)}</b></div><div><small>Rendite</small><b>${chg(bp.returnPct)}</b></div><div><small>Kaufkraft</small><b>${eur(bp.available)}</b></div><div><small>Positionen</small><b>${int(bp.positions?.length ?? 0)}</b></div></div>
+      ${bp ? `${accBandHtml('battle', { lead: 'Dein' })}<div class="kpis"><div><small>Battle-Depot</small><b>${eur(bp.equity)}</b></div><div><small>Rendite</small><b>${chg(bp.returnPct)}</b></div><div><small>Kaufkraft</small><b>${eur(bp.available)}</b></div><div><small>Positionen</small><b>${int(bp.positions?.length ?? 0)}</b></div></div>
         ${bp.positions?.length ? `<table><tbody>${bp.positions.map((x) => `<tr><td><span class="sym-tag">${logo(x.symbol, { size: 20 })}${esc(x.symbol)}</span></td><td class="num">${int(x.qty)}</td><td class="num">${num(x.last)}</td><td class="num">${chg(x.pnlPct)}</td></tr>`).join('')}</tbody></table>` : ''}
         ${emptyDepotHint(bp, bt) || '<button type="button" class="btn" data-act="battleTicket">Mit Battle-Depot handeln</button>'}`
       : bt.wkKind ? `<p class="muted small">${bt.wkKind === 'tip' ? 'Montags-Tipp' : 'Wochenend-Portfolio'}: kein Handel, kein Battle-Depot – deine Abgabe steht unten.</p>`
@@ -216,7 +217,7 @@ export function initBattles(nav) {
     } else if (act === 'spectateStop') { S.spectate = null; request('spectate', { battleId: null }).catch(() => {}); renderLive(); renderTournaments(); }
     else if (act === 'battleTicket') {
       // Battle-Depot vorwählen und – bei eingeschränkten Werten – gleich einen erlaubten Wert öffnen
-      S.account = 'battle'; changed('account');
+      setAccount('battle');
       const syms = (S.battlePortfolio ?? S.battles?.account)?.rules?.symbols;
       if (syms?.length && !syms.includes(S.symbol)) selectSymbol(syms.find((x) => S.tickerMap?.has(x)) ?? syms[0]);
       nav('handeln');

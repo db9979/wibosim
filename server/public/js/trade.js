@@ -34,6 +34,7 @@ import { tradeMarks, orderLevels, levelsKey, overlayText } from './chartmarks.js
 import { psHtml, psUpdate, psApply, psInput } from './possizeui.js';
 import { unlTicket } from './unlockui.js';
 import { isCorpBond, CORP_GROUP, CORP_GROUP_NAME, maturityHtml, fixedBondHtml, wheatHtml, cryptoHint } from './mkt.js';   // Team Märkte
+import { accBandHtml, accPortfolio, accShort, accLong, accCls, multiAcc, ACC_KINDS } from './acct.js';   // Kontoband: in welchem Depot gehandelt wird
 import { indSmall, ahMark, pxSubHtml, closedBannerHtml, hasInd } from './offex.js';   // Indikation, außerbörslich
 
 const ORDER_TYPES = {
@@ -1202,8 +1203,9 @@ function ticketHtml() {
     <div class="card-h"><h2 class="h-inline">Order <span id="tSym"></span></h2><button type="button" class="help-q" data-help="order" aria-label="Hilfe: Orderticket" title="Hilfe: Orderticket">?</button>
       <label class="switch" title="Blendet fortgeschrittene Orderarten aus"><input type="checkbox" id="simpleToggle"><span>Einsteiger-Modus</span></label></div>
     <div class="body">
-      <div class="seg" id="accSeg" role="group" aria-label="Konto" hidden>
-        <button type="button" data-acc="main" aria-pressed="true">Hauptdepot</button><button type="button" data-acc="battle" aria-pressed="false">Battle-Depot</button><button type="button" data-acc="fund" aria-pressed="false">Clan-Fonds</button></div>
+      <div id="accBand"></div>
+      <div class="seg acc-seg" id="accSeg" role="group" aria-label="Konto wählen" hidden>
+        ${['main', 'battle', 'fund'].map((k) => `<button type="button" class="${accCls(k)}" data-acc="${k}" aria-pressed="${k === 'main'}">${icon(ACC_KINDS[k].icon, { size: 15 })}${esc(accShort(k))}</button>`).join('')}</div>
       <div class="seg side" role="group" aria-label="Richtung">
         <button type="button" data-side="buy" aria-pressed="true">Kaufen</button><button type="button" data-side="sell" aria-pressed="false">Verkaufen</button></div>
       <div class="seg venue" id="venueSeg" role="group" aria-label="Handelsplatz" hidden>
@@ -1424,15 +1426,21 @@ function updateTicket() {
   if (eveOn(t)) patch(v('eveInfo'), `<b>${eve.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'}</b> mit dem Market Maker: er kauft zu <b class="num">${kurs(eve.bid)} €</b> und verkauft zu <b class="num">${kurs(eve.ask)} €</b> · höchstens ${int(eve.maxQty)} St. je Order. Ausführung sofort – oder gar nicht. Ein Limit wird nur ausgeführt, wenn es diesen Kurs erreicht; sonst „Für Eröffnung vormerken“.`);
   else if (condEve) patch(v('eveInfo'), `<b>Für Eröffnung vorgemerkt:</b> ${type === 'stop' ? 'Ein Stop-Loss' : 'Diese Order'} gilt ab sofort, löst aber erst aus, wenn ab der Eröffnung des nächsten Handelstags gehandelt wird. Der Market Maker im ${eve.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'} nimmt keine Stopps an.`);
 
-  // Konto-Umschalter
+  // Konto: Band in der Kontofarbe, Umschalter. Gibt es das gewählte Konto nicht mehr (Battle beendet), wird NICHT still
+  // aufs Hauptdepot gewechselt – das Ticket warnt und sperrt den Knopf, bis der Spieler selbst wechselt.
   const hasBattle = !!S.battlePortfolio, hasFund = !!S.fundPortfolio;
+  const lost = accLost();
+  const accK = S.account && ACC_KINDS[S.account] ? S.account : 'main';
   v('accSeg').hidden = !hasBattle && !hasFund;
-  if (!hasBattle && S.account === 'battle') S.account = 'main';
-  if (!hasFund && S.account === 'fund') S.account = 'main';
   for (const b of $$('#accSeg [data-acc]')) {
     b.hidden = (b.dataset.acc === 'battle' && !hasBattle) || (b.dataset.acc === 'fund' && !hasFund);
-    b.setAttribute('aria-pressed', String(b.dataset.acc === S.account));
+    b.setAttribute('aria-pressed', String(b.dataset.acc === accK && !lost));
   }
+  const card = $('#ticketCard');
+  const cardCls = lost ? 'acc-k-lost' : accCls(accK);
+  if (card && card._acc !== cardCls) { card.classList.remove('acc-k-main', 'acc-k-battle', 'acc-k-fund', 'acc-k-lost'); card.classList.add('acc-card', cardCls); card._acc = cardCls; }
+  patch(v('accBand'), loggedIn() ? accBandHtml(accK, { lost, switchMain: true }) : '');
+  { const st = $('#stickyTrade'); if (st) { st.className = `sticky-trade ${lost ? 'acc-k-lost' : accCls(accK)}`; setText($('#stAcc'), loggedIn() && (accK !== 'main' || multiAcc()) ? (lost ? `${accShort(accK)} beendet` : accLong(accK)) : ''); } }
 
   const qty = Math.floor(val('oQty') ?? 0);
   const px = estPrice(type);
@@ -1457,7 +1465,7 @@ function updateTicket() {
   const pos = position();
   if (side === 'buy') {
     if (v('eAvailLbl')._k !== 'buy') { v('eAvailLbl').innerHTML = gl('Kaufkraft'); v('eAvailLbl')._k = 'buy'; }
-    setText(v('eAvail'), p ? eur(p.available) : '–');
+    setText(v('eAvail'), p && !lost ? eur(p.available) : '–');
     if (p && notional && pos >= 0 && notional + fee > p.available) hints.push('<span class="warn">Kaufkraft reicht voraussichtlich nicht.</span>');
     if (pos < 0) hints.push(`Kauf deckt bis zu ${int(-pos)} St. deiner Short-Position ein.`);
     const ch = cryptoHint(t, p, qty, px);   // Krypto-Grenze (Team Märkte)
@@ -1502,8 +1510,7 @@ function updateTicket() {
       ? `Bedingte Order wird <b>vorgemerkt</b> – Auslöser werden erst im fortlaufenden Handel geprüft, nicht in der Auktion.${rule}`
       : `Bedingte Order: wird serverseitig überwacht und im fortlaufenden Handel ausgelöst.${rule}`);
   }
-  if (S.account === 'battle') hints.push('Order für das <b>Battle-Depot</b>.');
-  if (S.account === 'fund') hints.push(`Order für den <b>Clan-Fonds</b> (Anlegergeld, nur Long) · NAV ${num(S.fundPortfolio?.nav)} €.`);
+  if (S.account === 'fund' && !lost) hints.push(`Clan-Fonds: Anlegergeld, nur Long · NAV ${num(S.fundPortfolio?.nav)} €.`);
   const rules = S.account === 'battle' ? S.battlePortfolio?.rules : null;
   if (rules?.symbols && !rules.symbols.includes(S.symbol)) hints.push(`<span class="warn">Im Battle nur ${esc(rules.label ?? rules.symbols.join(', '))} handelbar.</span>`);
   if (p?.locked) hints.push('<span class="warn">Depot gesperrt: nur Positionsabbau möglich.</span>');
@@ -1521,13 +1528,15 @@ function updateTicket() {
   btn.className = ['btn', 'wide', side === 'buy' ? 'buy' : 'sell', ...fb].join(' ');
   const verb = side === 'buy' ? (pos < 0 ? 'Kaufen / Eindecken' : 'Kaufen') : (pos > 0 ? 'Verkaufen' : 'Leerverkaufen');
   const overEve = eveOn(t) && qty > (eve?.maxQty ?? Infinity);
-  const label = limOut !== null ? 'Limit außerhalb ±20 %' : overEve ? `Höchstens ${int(eve.maxQty)} Stück je Order` : `${verb}${qty > 0 ? ` ${int(qty)} × ${S.symbol}` : ''}`;
+  // Knopf nennt das Konto („Kaufen 10 × NVLT für Battle-Depot“), sobald es mehr als das Hauptdepot gibt
+  const forAcc = accK !== 'main' || multiAcc() ? ` für ${accShort(accK)}` : '';
+  const label = lost ? `${accShort(accK)} nicht mehr verfügbar` : limOut !== null ? 'Limit außerhalb ±20 %' : overEve ? `Höchstens ${int(eve.maxQty)} Stück je Order` : `${verb}${qty > 0 ? ` ${int(qty)} × ${S.symbol}` : ''}${forAcc}`;
   if (btn.textContent !== label) btn.textContent = label;
   // Textfassung der ganzen Order für Screenreader (am Absende-Knopf): Art, Limit/Auslöser, Gesamtbetrag oder was noch fehlt
   let sum;
   try { sum = `${describe(buildOrder())}.${notional ? ` ${side === 'buy' ? 'Gesamt' : 'Erlös'} ca. ${eur(side === 'buy' ? notional + fee : notional - fee)}.` : ''}`; } catch (e) { sum = `Noch nicht vollständig: ${e.message}.`; }
   setText(v('oSummary'), S.symbol ? sum : '');
-  if (btn.getAttribute('aria-busy') !== 'true') btn.disabled = !loggedIn() || limOut !== null || overEve;
+  if (btn.getAttribute('aria-busy') !== 'true') btn.disabled = !loggedIn() || limOut !== null || overEve || lost;
   v('oLogin').hidden = loggedIn();
   renderMyOrders();
   psRefresh(type, t, p, pos);
@@ -1639,6 +1648,12 @@ function buildOrder() {
   const qty = Math.floor(val('oQty') ?? 0);
   if (!(qty >= 1)) throw new Error('Bitte eine Stückzahl ≥ 1 eingeben');
   const o = { symbol: S.symbol, side, orderType: type, qty, account: S.account };
+  // Konto festhalten, das das Ticket zeigt: Ist es beim Server nicht mehr dasselbe (Battle beendet/neu), lehnt er ab
+  if (S.account && S.account !== 'main') {
+    if (accLost()) throw new Error(`${accShort(S.account)} nicht mehr verfügbar – bitte im Ticket ein Konto wählen`);
+    const id = accPortfolio(S.account)?.accountId;
+    if (id) o.accountId = id;
+  }
   if (eveOn()) {
     if (!['market', 'limit'].includes(type)) throw new Error('Im Abendhandel nur Market- oder Limit-Orders');
     o.venue = 'evening';
@@ -1684,8 +1699,7 @@ function describe(o) {
   if (o.peak) parts.push(`Iceberg ${int(o.peak)}`);
   if (o.bracket) parts.push('mit Bracket');
   if (o.oco) parts.push(`OCO ${eur(o.oco.trigger)}`);
-  if (o.account === 'battle') parts.push('Battle-Depot');
-  if (o.account === 'fund') parts.push('Clan-Fonds');
+  if ((o.account && o.account !== 'main') || multiAcc()) parts.push(accLong(o.account ?? 'main'));
   if (o.venue === 'evening') return `${parts.join(' · ')} · ${t?.eve?.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'} (sofort)`;
   return parts.join(' · ') + (t && t.status !== 'continuous' && !COND.has(o.orderType) ? ' · wird für die Auktion gesammelt' : t && t.status !== 'continuous' ? ' · vorgemerkt bis zum fortlaufenden Handel' : '');
 }
@@ -1796,7 +1810,7 @@ function orderResult(o, ord, fills) {
   const tax = fills.reduce((a, f) => a + (f.tax ?? 0), 0);
   const filled = Math.max(ord.filled ?? 0, fq);
   const px = avg ?? ord.price;
-  const extra = `${fee ? ` · Gebühr ${eur(fee)}` : ''}${real ? ` · realisiert ${real > 0 ? '+' : ''}${eur(real)}` : ''}${tax > 0.005 ? ` · Steuer ${eur(tax)} einbehalten` : tax < -0.005 ? ` · Steuererstattung ${eur(-tax)}` : ''}${o.account === 'battle' ? ' · Battle-Depot' : o.account === 'fund' ? ' · Clan-Fonds' : ''}`;
+  const extra = `${fee ? ` · Gebühr ${eur(fee)}` : ''}${real ? ` · realisiert ${real > 0 ? '+' : ''}${eur(real)}` : ''}${tax > 0.005 ? ` · Steuer ${eur(tax)} einbehalten` : tax < -0.005 ? ` · Steuererstattung ${eur(-tax)}` : ''}${(o.account && o.account !== 'main') || multiAcc() ? ` · ${accLong(o.account ?? 'main')}` : ''}`;
   const dup = ord.duplicate ? ' (Wiederholung erkannt – nicht doppelt ausgeführt)' : '';
   const done = (title, text, kind, short, f = 0, note = '') => ({ title, text: text + dup, kind, short, filled: f > 0, note: note + dup });
   if (o.venue === 'evening') return done(`${eveOn(ticker()) && ticker()?.eve?.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'}: ausgeführt`, `${w} ${int(filled)} ${o.symbol} ausgeführt zu ${eur(px)}${extra}`, 'ok', 'ausgeführt', filled);
@@ -1836,9 +1850,27 @@ function renderMyOrders() {
     <table aria-label="Deine Orders für ${esc(sym)}"><tbody>${rows.join('')}</tbody></table>` : '');
 }
 
+/** Konto, das das Ticket beim ersten Zeichnen gezeigt hat (accountId) – wechselt es unbemerkt, gilt es als verloren */
+let accPin = { acc: null, id: null };
+/** Gewähltes Konto gibt es nicht mehr (Battle beendet bzw. inzwischen ein anderes Battle, Fonds abgegeben)? */
+function accLost() {
+  const acc = S.account;
+  if (!acc || acc === 'main' || !loggedIn()) return false;
+  const p = accPortfolio(acc);
+  if (!p) return true;
+  if (accPin.acc !== acc || !accPin.id) { accPin = { acc, id: p.accountId ?? null }; return false; }
+  return !!p.accountId && p.accountId !== accPin.id;
+}
+/** Konto im Ticket bewusst wählen (Umschalter, Link „stattdessen im Hauptdepot“, Battle-/Fondsansicht) */
+export function setAccount(acc) {
+  S.account = ACC_KINDS[acc] ? acc : 'main';
+  accPin = { acc: null, id: null };
+  changed('account');
+}
+
 /** Ticket von außen befüllen (z. B. „Position schließen“ im Depot) */
 export function prefill({ symbol, side: sd, qty, type, price, account }) {
-  if (account) S.account = account;
+  if (account) { S.account = account; accPin = { acc: null, id: null }; }
   if (symbol) selectSymbol(symbol);
   if (type) { if (S.simple && !ORDER_TYPES[type]?.simple) { S.simple = false; store.set('simple', false); typeOptions(); } v('oType').value = type; }
   if (qty) v('oQty').value = String(qty);
@@ -1978,7 +2010,7 @@ export function initTrade(nav) {
     const vn = e.target.closest('[data-venue]');
     if (vn) { venue = vn.dataset.venue; updateTicket(); return; }
     const acc = e.target.closest('[data-acc]');
-    if (acc) { S.account = acc.dataset.acc; changed('account'); return; }
+    if (acc) { setAccount(acc.dataset.acc); return; }
     const lb = e.target.closest('[data-lim]');
     if (lb) { setLimit(lb.dataset.lim); return; }
     const tp = e.target.closest('[data-trigpct]');
@@ -2106,6 +2138,7 @@ export function initTrade(nav) {
     if (stockShown()) { renderStock(); updateTicket(); drawChart(); }
     if (!v('oPrice').value || v('oPrice')._auto) syncTicketDefaults(false);
   });
+  sub('account', () => { accPin = { acc: null, id: null }; });   // bewusst gewähltes Konto: neu festhalten (vor dem Neuzeichnen)
   sub('portfolio account profile government', () => { if (stockShown()) updateTicket(); if (listShown()) renderMarketList(); });
   sub('pending', renderMyOrders);
   sub('simple', () => { typeOptions(); updateTicket(); });

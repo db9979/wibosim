@@ -95,7 +95,8 @@ export function wireMessages(h) {
   on('book', (m) => tradeHooks.onBook(m));
   on('portfolio', (m) => {
     S.portfolio = m.portfolio; S.battlePortfolio = m.battlePortfolio; S.battle = m.battle; S.fundPortfolio = m.fundPortfolio ?? null;
-    if (S.account === 'fund' && !S.fundPortfolio) { S.account = 'main'; changed('account'); }
+    // Fonds weg: nur zurücksetzen, wenn das Ticket gerade nicht offen ist – sonst warnt es (kein stiller Wechsel ins Hauptdepot)
+    if (S.account === 'fund' && !S.fundPortfolio && S.view !== 'handeln') S.account = 'main';
     renderUser();
     changed('portfolio');
   });
@@ -140,7 +141,8 @@ export function wireMessages(h) {
   on('battleEnd', (m) => {
     const b = m.battle;
     S.battle = null;
-    if (S.account === 'battle') S.account = 'main';
+    // Ticket offen: Konto bleibt stehen, das Ticket meldet „Battle-Depot nicht mehr verfügbar“ statt still ins Hauptdepot zu wechseln
+    if (S.account === 'battle' && S.view !== 'handeln') S.account = 'main';
     const me = S.profile?.name;
     const res = b.status !== 'done' ? `annulliert${b.reason ? `: ${b.reason}` : ''}` : b.winner ? (b.winner === me ? 'Du hast gewonnen!' : `${b.winner} gewinnt.`) : 'Unentschieden.';
     const score = b.wkKind === 'tip' ? `Ø Abweichung ${b.aName} ${num(-(b.aReturn ?? 0))} % vs. ${b.bName} ${num(-(b.bReturn ?? 0))} %` : `${b.aName} ${pct(b.aReturn ?? 0)} vs. ${b.bName} ${pct(b.bReturn ?? 0)}`;

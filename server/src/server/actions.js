@@ -68,7 +68,7 @@ export function createActions({ game, guard }) {
     humanCheck: (p, m) => guard.humanCheck(need(p), { nonce: String(m.nonce ?? ''), ms: Number(m.ms), trusted: m.trusted === true }),
     order: (p, m) => ({ order: game.placeOrder(need(p), { ...m, type: m.orderType ?? m.type }) }),
     cancel: (p, m) => { game.cancelOrder(need(p), m.orderId); return {}; },
-    cancelAll: (p, m) => { const acc = game.resolveAccount(need(p), m.account); game.ex.cancelAll(acc.id); return {}; },
+    cancelAll: (p, m) => { const acc = game.resolveAccount(need(p), m.account, m.accountId); game.ex.cancelAll(acc.id); return {}; },
     portfolio: (p) => portfolioMsg(game, need(p)),
     journal: (p) => ({ journal: game.journal(need(p)) }),
     seasonReview: (p, m) => game.seasonReview(need(p), m.season),
@@ -101,7 +101,7 @@ export function createActions({ game, guard }) {
     // Hebelprodukte (Optionsscheine, Turbos) – Handel nur mit dem Emittenten
     derivs: (p, m) => ({ derivs: game.derivs.list(String(m.symbol ?? ''), p ?? null) }),
     derivQuote: (p, m) => ({ deriv: game.derivs.detail(m.id, p ?? null) }),
-    derivOrder: (p, m) => ({ order: game.placeDeriv(need(p), { id: m.id, side: m.side, qty: m.qty, account: m.account, limit: m.limit, ack: m.ack === true, clientId: m.clientId }) }),
+    derivOrder: (p, m) => ({ order: game.placeDeriv(need(p), { id: m.id, side: m.side, qty: m.qty, account: m.account, accountId: m.accountId, limit: m.limit, ack: m.ack === true, clientId: m.clientId }) }),
     briefing: (p) => ({ briefing: game.briefing(p) }),
     leaderboard: () => ({ leaderboard: game.prog.leaderboard() }),
     ipoList: (p) => ({ ipo: game.ipo.view(p) }),

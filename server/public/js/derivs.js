@@ -6,6 +6,7 @@ import { toast, ask, openModal, gl, browserNotify } from './ui.js';
 import { esc, num, int, eur, chg, chgEur, patch, store } from './util.js';
 import { dayLbl } from './days.js';
 import { unlNoteHtml } from './unlockui.js';
+import { accBandHtml, accShort, accLong, multiAcc } from './acct.js';   // Kontoband: in welchem Depot gehandelt wird
 
 const KIND = { call: 'Call', put: 'Put', long: 'Turbo Long', short: 'Turbo Short' };
 const KIND_LONG = { call: 'Optionsschein (Call)', put: 'Optionsschein (Put)', long: 'Turbo-Zertifikat Long (Knock-out)', short: 'Turbo-Zertifikat Short (Knock-out)' };
@@ -154,18 +155,20 @@ function ticketBody() {
   ];
   const tooBig = side === 'buy' && notional > (data?.limits?.maxOrder ?? 25000);
   const warn = tooBig ? `Höchstens ${eur(data?.limits?.maxOrder ?? 25000, 0)} je Order.` : side === 'buy' && notional + fee > avail ? 'Nicht genug Kaufkraft.' : side === 'sell' && qty > held ? 'So viele Stück hast du nicht – Leerverkauf ist nicht möglich.' : side === 'sell' && !(x.bid > 0) ? 'Der Schein ist praktisch wertlos: kein Geldkurs. Er wird bei Fälligkeit ausgebucht.' : (!isW(x.kind) && side === 'buy' && (x.dist ?? 1) < 0.005) ? 'Zu nah an der Knock-out-Schwelle – nur noch Verkauf.' : '';
+  const lostAcc = tk.account === 'battle' && (!S.battlePortfolio || (tk.accId && S.battlePortfolio.accountId !== tk.accId));
+  const band = tk.account !== 'main' || multiAcc() ? accBandHtml(tk.account, { lost: lostAcc }).replace('data-acc="main"', 'data-dacc="main"') : '';
   const accSeg = S.battlePortfolio ? `<div class="seg mini w-auto" role="group" aria-label="Konto"><button type="button" data-dacc="main" aria-pressed="${tk.account === 'main'}">Hauptdepot</button><button type="button" data-dacc="battle" aria-pressed="${tk.account === 'battle'}">Battle-Depot</button></div>` : '';
   return `<div class="d-quote">
       <div><small>Geld</small><b class="num down">${n3(x.bid)} €</b></div><div><small>Brief</small><b class="num up">${n3(x.ask)} €</b></div>
       <div><small>${esc(uName(x.u))}</small><b class="num">${num(x.spot)}</b></div><div><small>Spanne</small><b class="num">${num((x.spread ?? 0) * 100, 1)} %</b></div></div>
     ${kpis(x)}
-    ${accSeg}
+    ${band}${accSeg}
     <div class="seg side" data-on="${side}" role="group" aria-label="Richtung"><button type="button" data-dside="buy" aria-pressed="${side === 'buy'}">Kaufen</button><button type="button" data-dside="sell" aria-pressed="${side === 'sell'}" ${held ? '' : 'disabled title="Nicht im Depot – Leerverkauf ist nicht möglich"'}>Verkaufen</button></div>
     <div class="row2"><div class="field"><label for="dQty">Stück</label><input id="dQty" data-k="dQty" type="number" inputmode="numeric" min="1" step="1" value="${qty || ''}"></div>
       <div class="field"><span class="lbl-s">Schnell</span><div class="btn-row">${side === 'buy' ? [500, 1000, 5000].map((v) => `<button type="button" class="btn ghost small" data-dqe="${v}">${int(v)} €</button>`).join('') : `<button type="button" class="btn ghost small" data-dqe="all">Alle</button>`}</div></div></div>
     <div class="klartext"><span class="klar-h">Klartext</span><dl class="klar-rows">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl><p class="klar-say">${scenario(x, x)}</p></div>
     <p class="d-risk small"><b>Risiko:</b> ${esc(RISK_TEXT)}</p>
-    <button type="submit" class="btn ${side === 'buy' ? 'buy' : 'sell'} wide" id="dSubmit" ${warn || x.status !== 'active' || x.closed ? 'disabled' : ''}>${side === 'buy' ? 'Kaufen' : 'Verkaufen'} – ${esc(x.name)}</button>
+    <button type="submit" class="btn ${side === 'buy' ? 'buy' : 'sell'} wide" id="dSubmit" ${warn || lostAcc || x.status !== 'active' || x.closed ? 'disabled' : ''}>${side === 'buy' ? 'Kaufen' : 'Verkaufen'} – ${esc(x.name)}${tk.account !== 'main' || multiAcc() ? ` für ${esc(accShort(tk.account))}` : ''}</button>
     <div class="hint after-submit" aria-live="polite">${esc(warn || (x.closed ?? ''))}</div>`;
 }
 
@@ -198,13 +201,13 @@ export async function openDerivTicket(id, { side = 'buy', qty = 0, account = nul
     <p class="muted small d-sub">${esc(KIND_LONG[prod.kind])} · Emittent Wiborische Handelsbank · ${esc(prod.id)}</p>
     <form id="derivTicket" class="d-ticket" novalidate aria-label="Orderticket Hebelprodukt"><div id="dBody"></div></form>`,
   { label: `Orderticket ${prod.name}`, cls: 'd-modal', onClose: () => { clearInterval(tk?.timer); tk = null; } });
-  tk = { el, close, prod, side, qty: defQty, account: acct, timer: setInterval(refreshTicket, 2000), busy: false };
+  tk = { el, close, prod, side, qty: defQty, account: acct, accId: acct === 'battle' ? S.battlePortfolio?.accountId ?? null : null, timer: setInterval(refreshTicket, 2000), busy: false };
   paintTicket();
   el.addEventListener('click', (e) => {
     const s = e.target.closest('[data-dside]');
     if (s && !s.disabled) { tk.side = s.dataset.dside; tk.qty = tk.side === 'sell' ? (tk.prod.held ?? 0) : Math.max(1, Math.floor(1000 / Math.max(0.001, tk.prod.ask))); paintTicket(); return; }
     const a = e.target.closest('[data-dacc]');
-    if (a) { tk.account = a.dataset.dacc; paintTicket(); return; }
+    if (a) { tk.account = a.dataset.dacc; tk.accId = tk.account === 'battle' ? S.battlePortfolio?.accountId ?? null : null; paintTicket(); return; }
     const q = e.target.closest('[data-dqe]');
     if (q) { tk.qty = q.dataset.dqe === 'all' ? (tk.prod.held ?? 0) : Math.max(1, Math.floor(Number(q.dataset.dqe) / Math.max(0.001, tk.prod.ask))); paintTicket(); }
   });
@@ -228,7 +231,7 @@ async function submit() {
   const key = `${x.id}|${tk.side}|${tk.qty}|${tk.account}`;
   if (!(unsure && unsure.key === key && Date.now() - unsure.ts < 9 * 60_000)) unsure = { key, cid: `d-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`, ts: Date.now() };
   const cid = unsure.cid;
-  const body = { id: x.id, side: tk.side, qty: tk.qty, account: tk.account, clientId: cid, ack: withAck || undefined };
+  const body = { id: x.id, side: tk.side, qty: tk.qty, account: tk.account, accountId: tk.accId || undefined, clientId: cid, ack: withAck || undefined };   // accountId: Konto, das das Ticket zeigt
   const send = () => request('derivOrder', body);
   try {
     let r;
@@ -240,7 +243,7 @@ async function submit() {
     unsure = null;
     ack = ack || tk.side === 'buy';
     const o = r.order;
-    toast(`${o.side === 'buy' ? 'Kauf' : 'Verkauf'} ${int(o.qty)} × ${o.name} zu ${n3(o.price)} € · Gebühr ${eur(o.fee)}${o.realized ? ` · realisiert ${o.realized > 0 ? '+' : ''}${eur(o.realized)}` : ''}${o.duplicate ? ' (bereits ausgeführt)' : ''}`, 'ok', { title: 'Hebelprodukt ausgeführt' });
+    toast(`${o.side === 'buy' ? 'Kauf' : 'Verkauf'} ${int(o.qty)} × ${o.name} zu ${n3(o.price)} € · Gebühr ${eur(o.fee)}${o.realized ? ` · realisiert ${o.realized > 0 ? '+' : ''}${eur(o.realized)}` : ''}${o.duplicate ? ' (bereits ausgeführt)' : ''}${tk.account !== 'main' || multiAcc() ? ` · ${accLong(tk.account)}` : ''}`, 'ok', { title: 'Hebelprodukt ausgeführt' });
     tk?.close();
     load(true);
   } catch (e) {

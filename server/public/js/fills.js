@@ -3,6 +3,7 @@
 import { toast } from './ui.js';
 import { burstFrom } from './celebrate.js';
 import { eur, int, num } from './util.js';
+import { accLong, multiAcc } from './acct.js';
 
 const VERB = { buy: 'gekauft', cover: 'eingedeckt', sell: 'verkauft', short: 'leer verkauft' };
 
@@ -33,6 +34,9 @@ export const fillHeadline = (f) => `${int(f.qty)} × ${f.symbol} ${VERB[fillKind
 /** Zeile mit Einzelheiten (Gebühr, realisiert, Steuer, Handelsplatz, Depot) */
 export function fillDetails(f) {
   const parts = [];
+  // Konto zuerst: Battle-Depot/Clan-Fonds immer, das Hauptdepot nur, wenn es daneben ein anderes Konto gibt
+  const acc = f.account ?? 'main';
+  if (acc !== 'main' || multiAcc()) parts.push(accLong(acc));
   if (f.mixed) parts.push(`Durchschnitt aus ${int(f.n)} Teilausführungen`);
   // Stop zur Eröffnung (Server: offex.js): Lücke zwischen Auslöser und Eröffnungskurs
   if (f.gap) parts.push(`Stop zur Eröffnung: Auslöser ${eur(f.gap.trig)}, Eröffnung ${eur(f.gap.open)} (Lücke ${f.gap.pct > 0 ? '+' : f.gap.pct < 0 ? '−' : ''}${num(Math.abs(f.gap.pct), 1)} %)`);
@@ -42,8 +46,6 @@ export function fillDetails(f) {
   if (Math.abs(f.realized ?? 0) >= 0.005) parts.push(`realisiert ${f.realized > 0 ? '+' : ''}${eur(f.realized)}`);
   if (f.tax > 0.005) parts.push(`Steuer ${eur(f.tax)}`);
   else if (f.tax < -0.005) parts.push(`Steuererstattung ${eur(-f.tax)}`);
-  if (f.account === 'battle') parts.push('Battle-Depot');
-  else if (f.account === 'fund') parts.push('Clan-Fonds');
   return parts.join(' · ');
 }
 

@@ -776,7 +776,7 @@ export class Derivs {
    */
   order(pl, o = {}) {
     const g = this.g, cfg = this.cfg;
-    const acc = g.resolveAccount(pl, o.account);
+    const acc = g.resolveAccount(pl, o.account, o.accountId);
     if (acc.kind === 'fund') throw new Error('Im Clan-Fonds sind Hebelprodukte nicht erlaubt – Fondsgeld der Mitglieder soll nicht mit Totalverlustrisiko gehebelt werden');
     const p = this.products.get(String(o.id ?? ''));
     if (!p) throw new Error('Unbekanntes Produkt');
