@@ -5344,8 +5344,15 @@ body.firm-own[data-view="gruender"] #vhead { display: none; }
 .firm-ipo-dlg .firm-ipo-art { width: 64px; height: 64px; align-self: center; }
 
 /* Aufsichtsrat und Strategie: Segmente, Änderungen */
-#v-gruender .seg { display: flex; flex-wrap: wrap; grid-auto-flow: unset; }
-#v-gruender .seg .seg-radio { flex: 1 1 auto; }
+#v-gruender .seg { display: grid; grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); }
+/* Segmentknöpfe in Formularen: nicht von „.field label“ (Block, 12 px, grau) überschreiben lassen */
+.field .seg-radio, #v-gruender .seg .seg-radio { display: flex; align-items: center; justify-content: center; text-align: center; margin: 0;
+  font-size: 14px; font-weight: 600; line-height: 1.25; color: var(--muted); padding: 6px 10px; white-space: normal; }
+.field .seg-radio:has(input:checked), #v-gruender .seg .seg-radio:has(input:checked) { color: var(--text); }
+@media (max-width: 480px) {
+  #v-gruender .seg { grid-template-columns: 1fr 1fr; }
+  #v-gruender .seg .seg-radio:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
 .firm-diff { margin: 8px 0; }
 .firm-diff-l { margin: 4px 0 0; padding-left: 18px; }
 .firm-diff-l s { color: var(--muted); }

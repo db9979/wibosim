@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.89.1', date: '2026-12-06', title: 'Schönere Auswahlknöpfe', items: [
+    { type: 'fix', text: 'Meine Firma, Vorstandssitzung: Die Auswahlknöpfe (Preisstrategie, Ausrichtung, Verschuldung …) hatten kleinen grauen Text oben in der Ecke und ungleiche Höhen. Jetzt gleich große Knöpfe mit mittigem Text, die gewählte Option hell hervorgehoben; auf dem Handy nutzt ein einzelner letzter Knopf die ganze Breite.' },
+  ] },
   { version: '0.89.0', date: '2026-12-05', title: 'Nur noch Echtzeit, Firmen-Takt mit eigenen Entscheidungstagen', items: [
     { type: 'neu', text: 'Gespielt wird nur noch in Echtzeit: echte Handelszeiten Mo–Fr 9:00–17:35, Spieljahr 252 Handelstage, Quartal 63, Saison 91 Tage. Turbo und Hybrid gibt es nicht mehr; die laufende Welt wird beim ersten Start einmalig umgestellt (Fristen gestreckt, das Saisonende bleibt).' },
     { type: 'neu', text: 'Meine Firma: Jede Projektstufe hat ihre eigene Laufzeit (Umfang, Budget, Branche, etwas Zufall) und entscheidet sich an ihrem eigenen Tag, mit Zwischenbericht zur Halbzeit – nicht mehr alle zusammen am Quartalsbericht.' },
