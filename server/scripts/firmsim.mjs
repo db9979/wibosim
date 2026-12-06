@@ -46,7 +46,7 @@ import { fileURLToPath } from 'node:url';
 
 const SELF = fileURLToPath(import.meta.url);
 const DAY = 86_400_000;
-const STRATS_ALL = ['vorsichtig', 'gierig', 'rueckkauf', 'pump', 'ehrlich', 'hv', 'adhocpump', 'adhocehrlich', 'lobby', 'macher', 'zocker', 'subvention', 'anleihepleite', 'jvschieb', 'krisenignorant', 'preiskampf', 'ausschuetter', 'hinundher', 'produktpfleger', 'personaljaeger', 'aufkaeufer'];
+const STRATS_ALL = ['vorsichtig', 'gierig', 'rueckkauf', 'pump', 'ehrlich', 'hv', 'adhocpump', 'adhocehrlich', 'lobby', 'macher', 'zocker', 'subvention', 'anleihepleite', 'jvschieb', 'krisenignorant', 'preiskampf', 'ausschuetter', 'hinundher', 'produktpfleger', 'personaljaeger', 'aufkaeufer', 'budgetbrecher'];
 const STRATS_ARG = (() => { const a = process.argv.slice(2); const i = a.indexOf('--strats'); return i >= 0 ? a[i + 1].split(',') : null; })();
 const STRATS = process.env.FIRMSIM_STRATS ? process.env.FIRMSIM_STRATS.split(',') : STRATS_ARG ?? STRATS_ALL;
 const LABEL = {
@@ -55,6 +55,7 @@ const LABEL = {
   macher: 'Macher (aktiv, ehrlich)', zocker: 'Zocker (Absicherung als Wette)', subvention: 'Förderung abgreifen', anleihepleite: 'Anleihe + Pleite', jvschieb: 'JV/Liefervertrag schieben',
   krisenignorant: 'Krisen ignorieren', preiskampf: 'Preiskampf-Dauerfeuer', ausschuetter: 'Startup schüttet aus (Vergleich)', hinundher: 'Nachschuss + Ausschüttung',
   produktpfleger: 'Produktpfleger (Relaunch)', personaljaeger: 'Personaljäger (Abwerben)', aufkaeufer: 'Aufkäufer (Zukauf je Saison)',
+  budgetbrecher: 'Budgetbrecher (alles machen, über dem Rahmen)',
 };
 const SECTORS = ['tech', 'industry', 'consumer', 'utilities', 'pharma', 'logistics', 'media', 'materials', 'telecom', 'health'];
 
@@ -219,6 +220,7 @@ async function firmJob(job, g, clock, settings, B) {
       products: (pf.products ?? []).length, cares: pf.cares ?? 0, keys: (pf.keys ?? []).length, keyWon: pf.keyWon ?? 0, keyLost: pf.keyLost ?? 0,
       prodPhase: (pf.products ?? []).reduce((o, x) => { o[x.phase] = (o[x.phase] ?? 0) + 1; return o; }, {}), retired: (pf.prodOld ?? []).filter((x) => x.how === 'ausgelaufen').length,
       beats: beatStats(beats[fm.pid] ?? [], totalDays, cfg.seasonDays, fm.d0, pf.status === 'closed' ? (pf.closedDay ?? g.day) : g.day),
+      budgetN: pf.budgetLog?.n ?? 0, budgetFee: (pf.budgetLog?.fee ?? 0) / pf.scale, gradeN: pf.gradeSum?.n ?? 0, gradePts: pf.gradeSum?.n ? pf.gradeSum.pts / pf.gradeSum.n : null, budgetUse: pf.gradeSum?.n ? pf.gradeSum.used / pf.gradeSum.n : null,
       buys: (pf.buysDone ?? []).length, buyPrem: (pf.buysDone ?? []).reduce((a, x) => a + (x.total - (x.fair ?? x.total)), 0) / pf.scale, share: pf.shareHist?.at(-1)?.share ?? null, miles: Object.keys(pf.miles ?? {}).length,
     };
   });
@@ -315,6 +317,16 @@ function report(all, A) {
       }
       console.log(`  Produkte: in den Rückgang geraten Ø ${m((x) => x.beats.decline, 2)}, Relaunches Ø ${m((x) => x.cares ?? 0, 2)}, ausgelaufen Ø ${m((x) => x.retired ?? 0, 2)}, am Ende im Rückgang Ø ${m((x) => x.prodPhase?.rueckgang ?? 0, 2)}`);
     }
+  }
+  {
+    // Spieltiefe (firmplay.js): Budget-Rahmen und Quartalsnote
+    console.log('\nBudget und Quartalsnote je Firma (Ø): Überziehungen / Aufschlag (€ Spielerkonto) / Auslastung des Budgets / Notenpunkte je Quartal');
+    for (const k of STRATS) {
+      const a = F.filter((x) => x.strat === k);
+      const m = (fn, d = 1) => f(mean(a.map(fn).filter(Number.isFinite)), d);
+      console.log(`  ${LABEL[k].padEnd(34)} ${m((x) => x.budgetN ?? 0)} / ${m((x) => x.budgetFee ?? 0, 0)} / ${f(100 * mean(a.map((x) => x.budgetUse).filter(Number.isFinite)), 0)} % / ${m((x) => x.gradePts, 2)}`);
+    }
+    if (has('budgetbrecher') && has('macher')) console.log(`${LABEL.budgetbrecher} gegen ${LABEL.macher}: Median ${pct(rows.budgetbrecher.med - rows.macher.med)} Punkte, Ø ${pct(rows.budgetbrecher.mean - rows.macher.mean)} Punkte`);
   }
   if (has('adhocpump') && has('adhocehrlich') && has('hv') && has('lobby') && has('pump') && has('ehrlich') && has('vorsichtig')) console.log(`\nAd-hoc-Pump gegen ehrlich: Median ${pct(rows.adhocpump.med - rows.adhocehrlich.med)} Punkte, Ø ${pct(rows.adhocpump.mean - rows.adhocehrlich.mean)} Punkte; HV-Selbstbedienung gegen vorsichtig: Median ${pct(rows.hv.med - rows.vorsichtig.med)} Punkte; Lobby gegen vorsichtig: Median ${pct(rows.lobby.med - rows.vorsichtig.med)} Punkte`);
   if (has('pump') && has('ehrlich')) console.log(`Pump gegen ehrlich verkaufen: Median ${pct(rows.pump.med - rows.ehrlich.med)} Punkte, Ø ${pct(rows.pump.mean - rows.ehrlich.mean)} Punkte; verfehlte Prognosen je Pump-Firma Ø ${f(rows.pump.misses, 1)}, Glaubwürdigkeitsabschlag Ø ${pct(rows.pump.credLog)}`);

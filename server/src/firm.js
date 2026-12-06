@@ -45,6 +45,7 @@ import * as BUY from './firmbuy.js';
 import { REGIONS, MILESTONES as R_MILES } from './firmrules.js';
 import * as I from './firminfo.js';   // Überblick & Kommunikation: Termine, Gewinnbrücke, Zwischenstand, Coach, Pressemitteilungen
 import * as AI from './firmai.js';   // KI-Texte (Börsenzeitung zum Börsengang)
+import * as P from './firmplay.js';  // Spieltiefe: Spielschleife, Budget, erste Schritte, Quartalsnote, Glaubwürdigkeit
 import { clamp, cleanText, fmt, r2, rnd, uid } from './util.js';
 
 const RUDE_RE = /(arschl[oö]ch|vollidiot|idiot|wichser|wixer|hurens[oö]hn|\bhuren?\b|fotze|schlampe|spast|missgeburt|penner|trottel|bastard|drecks|mistkerl|pisser|nazi|kanake|schwuchtel|scheiß|scheiss|\bfick)/i;
@@ -141,6 +142,7 @@ export class Firms {
       C.shiftDays(pf, d);
       D.shiftDays(pf, d); BUY.shiftDays(pf, d);
       I.shiftDays(pf, d);
+      P.shiftDays(pf, d);
     }
     X.shiftDays(this, d);
   }
@@ -522,6 +524,7 @@ export class Firms {
       if (capital === 'kapitalerhoehung') this.#capitalIncrease(pf, s);
     };
     if (listed) g.econ.revalue(apply); else apply();
+    try { P.rebudget(this, pf, s); } catch (e) { console.warn('[firma/budget]', e.message); }   // Investitionsbudget des Quartals nach dem Hebel
     if (!listed) this.#rateShadow(s);
     else if (next.debt !== prev.debt || capital) g.credit.review(s, capital === 'rueckkauf' ? 'Aktienrückkauf' : capital === 'kapitalerhoehung' ? 'Kapitalerhöhung' : 'Verschuldungsziel');
     if (capital === 'kapitalerhoehung') startInstitutional(s, 'sell', 0.8);
@@ -645,6 +648,7 @@ export class Firms {
     // Tiefe: Produkte, Schlüsselpersonen, Marktanteil, Meilensteine, Synergien aus Zukäufen (firmdepth.js, firmbuy.js)
     try { D.quarter(this, pf, s); BUY.quarter(this, pf, s); } catch (e) { console.warn('[firma/tiefe]', pf.id, e.message); }
     try { I.reportEnd(this, pf, s, q); } catch (e) { console.warn('[firma/info]', pf.id, e.message); }
+    try { P.reportEnd(this, pf, s, q, cred); } catch (e) { console.warn('[firma/note]', pf.id, e.message); }   // Quartalsnote, Glaubwürdigkeit
     return cred;
   }
 
@@ -663,7 +667,7 @@ export class Firms {
       this.g.addNews({ id: `firmc-${pf.id}-${this.g.day}`, title, source: 'Börsenzeitung', real: false, sentiment: -0.3, sectors: [pf.sector], symbol: pf.symbol, affected: [pf.symbol], ts: Date.now() }, false);
       this.g.chronicle?.add?.(pf.symbol, { kind: 'warning', title: 'Prognose verfehlt: Glaubwürdigkeit sinkt' });
     }
-    this.#notifyHolders(pf, `Quartalszahlen ${q.label}: ${pf.name}`, `Gewinn je Aktie ${fmt(q.eps)} € (Konsens ${fmt(q.est)} €). Die Vorstandssitzung für das neue Quartal ist offen${this.g.day >= (pf.lockUntil ?? Infinity) ? `; das Handelsfenster für Eigengeschäfte öffnet am nächsten Handelstag (${this.cfg.firmWindowDays ?? 5} Tage, bis zur Vorstandssitzung)` : ''}.`);
+    this.#notifyHolders(pf, `Quartalszahlen ${q.label}: ${pf.name}`, `Gewinn je Aktie ${fmt(q.eps)} € (Konsens ${fmt(q.est)} €).${this.#gradeTxt(pf)} Die Vorstandssitzung für das neue Quartal ist offen${this.g.day >= (pf.lockUntil ?? Infinity) ? `; das Handelsfenster für Eigengeschäfte öffnet am nächsten Handelstag (${this.cfg.firmWindowDays ?? 5} Tage, bis zur Vorstandssitzung)` : ''}.`);
     this.#dirty();
   }
 
@@ -732,7 +736,7 @@ export class Firms {
     if (pf.agmDueSeason !== g.season.n || !Number.isFinite(pf.agmDue)) {
       pf.agmDue = Math.max(g.day + Math.max(3, Math.round(qd / 3)), (pf.ipoDay ?? 0) + qd);
       pf.agmDueSeason = g.season.n;
-      this.#notifyHolders(pf, `Hauptversammlung ${pf.name} angesetzt`, `Termin: Handelstag ${pf.agmDue}. Bis dahin kann der Vorstand unter „Vorstand & Börse“ Anträge stellen (Sonderdividende, Kapitalerhöhung, Split, Vergütung) oder die Versammlung früher einberufen.`);
+      this.#notifyHolders(pf, `Hauptversammlung ${pf.name} angesetzt`, `Termin: Handelstag ${pf.agmDue}. Bis dahin kann der Vorstand unter „Kapitalmarkt“ Anträge stellen (Sonderdividende, Kapitalerhöhung, Split, Vergütung) oder die Versammlung früher einberufen.`);
       this.#dirty();
     }
     return g.day >= pf.agmDue;
@@ -750,7 +754,7 @@ export class Firms {
       g.credit.recordQuarter(s, q);
       s.employees = this.#employees(s);
       s.last = s.prevClose = s.close = Math.max(0.01, s.fund.bs.eq / s.shares);
-      this.#notifyHolders(pf, `Quartalszahlen ${q.label}: ${pf.name}`, `Umsatz ${q.revenue ?? '–'} Mio. €, Gewinn ${mio(q.eps * s.shares)}. Note ${RATINGS[s.fund.cr.n]}. Die Vorstandssitzung für das neue Quartal ist offen.`);
+      this.#notifyHolders(pf, `Quartalszahlen ${q.label}: ${pf.name}`, `Umsatz ${q.revenue ?? '–'} Mio. €, Gewinn ${mio(q.eps * s.shares)}. Bonität ${RATINGS[s.fund.cr.n]}.${this.#gradeTxt(pf)} Die Vorstandssitzung für das neue Quartal ist offen.`);
       // Insolvenz vor dem Börsengang: akute Not (CCC und schlechter) mit der Ausfallwahrscheinlichkeit der Note
       if (s.fund.cr.n >= N_CCC && Math.random() < defaultProbQ(s.fund.cr.n) * (this.cfg.creditDefaultScale ?? 1)) { this.#close(pf, 'insolvenz'); return; }
       if (s.fund.bs.eq <= 0) { this.#close(pf, 'insolvenz'); return; }
@@ -1241,6 +1245,11 @@ export class Firms {
       default: return k;
     }
   }
+  /** Quartalsnote des Vorstands als Satz für die Meldung zu den Zahlen */
+  #gradeTxt(pf) {
+    const x = pf.grades?.[0];
+    return x && x.report === pf.reports ? ` Quartalsnote ${P.gradeLine(x)}.` : '';
+  }
   #decision(pf, d) {
     pf.decisions.unshift({ day: this.g.day, report: pf.reports, ...d });
     if (pf.decisions.length > MAX_DEC) pf.decisions.length = MAX_DEC;
@@ -1284,18 +1293,42 @@ export class Firms {
       ctl: C.on(this) ? { ...C.publicView(this, pf), ...X.publicView(this, pf, p) } : null,
       depth: C.on(this) && pf.status !== 'ipo' && pf.status !== 'closed' ? { ...D.publicView(this, pf), buy: BUY.publicView(this, pf) } : null,
       info: I.publicView(this, pf, p),
+      head: this.#publicHead(pf, s),
+      play: P.publicView(this, pf),
+    };
+  }
+  /**
+   * Öffentlicher Kopf der Spielerfirma (Unternehmensansicht, Firmenporträt): Stammdaten und nur öffentliche Zahlen. Notiert:
+   * Kurs, Börsenwert und die berichteten Quartale; Startup: Größe (Umsatz, Beschäftigte, Eigenkapital laut Handelsregister)
+   * und Bonität – kein Gewinn, keine Hochrechnung, keine Kasse.
+   */
+  #publicHead(pf, s) {
+    const f = s?.fund, listed = pf.status === 'listed' && s && !s.delisted;
+    const qs = (f?.quarters ?? []).slice(-6);
+    const rev = qs.at(-1)?.revenue ?? null;
+    return {
+      symbol: pf.symbol, sector: pf.sector, sectorName: SECTORS[pf.sector]?.name ?? pf.sector, mark: pf.mark ?? null, hq: pf.hq, desc: pf.desc,
+      founded: pf.founded ?? null, employees: s?.employees ?? null, reports: pf.reports ?? 0, listed: !!listed,
+      rating: f?.cr ? RATINGS[f.cr.n] : null, outlook: f?.cr?.outlook ?? null, revenue: rev,
+      equity: !listed && f?.bs ? Math.round(f.bs.eq) : null,
+      last: listed ? s.last : null, change: listed && s.prevClose ? s.last / s.prevClose - 1 : null, mcap: listed ? s.last * s.shares : null,
+      quarters: listed ? qs.map((q) => ({ label: q.label, revenue: q.revenue ?? null, op: this.quarterOp(pf, s, q), eps: q.eps, surprise: q.surprise })) : qs.map((q) => ({ label: q.label, revenue: q.revenue ?? null })),
+      nextReportIn: f ? f.nextEarningsDay - this.g.day : null,
+      ipo: pf.status === 'ipo' ? { lo: pf.ipo?.lo ?? null, hi: pf.ipo?.hi ?? null, float: pf.ipo?.float ?? null } : null,
     };
   }
   /** öffentlicher Teil von Schritt B: Ad-hoc-Meldungen, Hinweise der Aufsicht, Lobbyregister, Hauptversammlung, Analysten, Rang */
   #govPublic(pf, s) {
     const listed = pf.status === 'listed' && s && !s.delisted;
-    const rank = listed ? this.ranking().find((r) => r.id === pf.id) ?? null : null;
+    const rows = listed ? this.ranking() : [];
+    const rank = rows.find((r) => r.id === pf.id) ?? null;
+    const ahead = rank && rank.rank > 1 ? rows[rank.rank - 2] : null;
     return {
       adhoc: (pf.adhoc ?? []).slice(0, 8).map((a) => ({ day: a.day, kind: a.kind, label: M.ADHOC[a.kind]?.label ?? a.kind, size: a.size, sizeLabel: M.ADHOC_SIZE[a.size]?.label ?? a.size, status: a.status, rel: a.rel ?? null })),
       notices: (pf.notices ?? []).slice(0, 6).map((n) => ({ day: n.day, kind: n.kind, text: n.text, fine: n.fine ?? 0 })),
       lobby: (pf.lobby ?? []).slice(0, 6).map((l) => ({ day: l.day, title: l.title, dir: l.dir, cost: l.cost })),
       scandals: pf.scandals ?? 0, reputation: Math.round(pf.rep ?? 60), refused: pf.refused ?? 0, payTotal: pf.payTotal ?? 0,
-      lastAgm: pf.lastAgm ?? null, coverage: pf.coverage ?? null, rank: rank ? { rank: rank.rank, score: rank.score, tsr: rank.tsr, of: this.ranking().length } : null,
+      lastAgm: pf.lastAgm ?? null, coverage: pf.coverage ?? null, rank: rank ? { rank: rank.rank, score: rank.score, tsr: rank.tsr, of: rows.length, gap: ahead ? Math.max(1, ahead.score - rank.score) : null, ahead: ahead ? { name: ahead.name, founder: ahead.founder } : null } : null,
       tsr: listed ? G.tsrOf(pf, s) : null, rival: !!this.g.players.get(pf.owner)?.rival,
     };
   }
@@ -1386,6 +1419,7 @@ export class Firms {
       depth: C.on(this) && s?.fund && pf.status !== 'ipo' && pf.status !== 'closed' ? D.view(this, pf, p) : null,
       buy: C.on(this) && s?.fund && pf.status !== 'ipo' && pf.status !== 'closed' ? BUY.view(this, pf, p) : null,
       info: I.view(this, pf, p),
+      play: C.on(this) ? P.view(this, pf, s) : null,
       lobbyBills: pf.owner === p.id && (pf.status === 'startup' || listed) ? this.#lobbyBills(pf) : [],
     };
   }

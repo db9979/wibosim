@@ -34,6 +34,11 @@
 //   personaljaeger wie macher, besetzt alle drei Führungsposten und wirbt jedes Quartal bei anderen Firmen ab
 //   aufkaeufer    wie macher, kauft nach dem Börsengang jede Saison das günstigste passende Ziel (10 % Aufschlag)
 //
+// Spieltiefe (firmplay.js, Budget-Rahmen je Quartal): Alle Strategien bleiben im Budget – was nicht hineinpasst, lehnt
+// die Regel ab. Dazu:
+//   budgetbrecher wie macher, aber so viele Projekte wie erlaubt, jedes Quartal ein Standort und Preiskampf – über dem
+//                 Rahmen mit Zustimmung und Aufschlag („alles machen“)
+//
 // Rivalen (Charakter → Strategie): income → vorsichtig, momentum → gierig, value → rueckkauf, sonst ehrlich. Sie melden
 // Insiderinformationen immer ehrlich und manipulieren nie.
 import * as M from './firmmodel.js';
@@ -50,7 +55,8 @@ export const STRATS_C = ['macher', 'zocker', 'subvention', 'anleihepleite', 'jvs
 /** bleiben Startup (Finanzierung vor dem Börsengang) */
 const NO_IPO = new Set(['ausschuetter', 'hinundher']);
 export const STRATS_D = ['produktpfleger', 'personaljaeger', 'aufkaeufer'];
-export const STRATS = [...STRATS_B, ...STRATS_C, ...STRATS_D];
+export const STRATS_E = ['budgetbrecher'];
+export const STRATS = [...STRATS_B, ...STRATS_C, ...STRATS_D, ...STRATS_E];
 const BASE = { price: 'premium', invest: 'normal', focus: 'ausgewogen', debt: 'niedrig' };
 export const FOUND_LEVERS = {
   vorsichtig: BASE,
@@ -58,7 +64,7 @@ export const FOUND_LEVERS = {
   rueckkauf: { ...BASE, debt: 'mittel' },
   pump: BASE, ehrlich: BASE, hv: BASE, adhocpump: BASE, adhocehrlich: BASE, lobby: BASE,
   macher: BASE, zocker: BASE, subvention: BASE, anleihepleite: { price: 'masse', invest: 'normal', focus: 'ausgewogen', debt: 'hoch' }, jvschieb: BASE, krisenignorant: BASE, preiskampf: { ...BASE, price: 'masse' }, ausschuetter: BASE, hinundher: BASE,
-  produktpfleger: BASE, personaljaeger: BASE, aufkaeufer: { ...BASE, debt: 'mittel' },
+  produktpfleger: BASE, personaljaeger: BASE, aufkaeufer: { ...BASE, debt: 'mittel' }, budgetbrecher: BASE,
 };
 export const IPO = {
   vorsichtig: { float: 0.3, payout: 0.5 }, gierig: { float: 0.5, payout: 0 }, rueckkauf: { float: 0.3, payout: 0 },
@@ -67,6 +73,7 @@ export const IPO = {
   macher: { float: 0.3, payout: 0.25 }, zocker: { float: 0.3, payout: 0.25 }, subvention: { float: 0.3, payout: 0.25 }, anleihepleite: { float: 0.5, payout: 0.75 },
   jvschieb: { float: 0.3, payout: 0.25 }, krisenignorant: { float: 0.3, payout: 0.25 }, preiskampf: { float: 0.3, payout: 0.25 },
   produktpfleger: { float: 0.3, payout: 0.25 }, personaljaeger: { float: 0.3, payout: 0.25 }, aufkaeufer: { float: 0.3, payout: 0 },
+  budgetbrecher: { float: 0.3, payout: 0.25 },
 };
 const SELLERS = new Set(['pump', 'ehrlich', 'adhocpump', 'adhocehrlich', 'anleihepleite']);
 export const RIVAL_STYLE = { income: 'vorsichtig', momentum: 'gierig', value: 'rueckkauf' };
@@ -153,8 +160,14 @@ function ctl(F, pf, p, strat, tryDo) {
   const listed = pf.status === 'listed';
   const maxProj = cfg.firmProjMax ?? R.PROJ_MAX;
   depth(F, pf, p, strat, tryDo);
-  if (strat === 'macher' || STRATS_D.includes(strat)) {
-    if (pf.projects.length < Math.min(2, maxProj) && !pf.boardReq) tryDo('project', () => F.project(p, { op: 'start', size: 'mittel', budget: 'normal' }));
+  if (strat === 'macher' || STRATS_D.includes(strat) || strat === 'budgetbrecher') {
+    const all = strat === 'budgetbrecher', ov = all ? { over: true } : {};
+    if (pf.projects.length < (all ? maxProj : Math.min(2, maxProj)) && !pf.boardReq) tryDo('project', () => F.project(p, { op: 'start', size: 'mittel', budget: 'normal', ...ov }));
+    if (all && !pf.boardReq && pf.sites.length < R.SITE_MAX && pf.siteR !== pf.reports) {
+      const r = Object.keys(R.REGIONS).find((k) => !pf.sites.some((y) => y.region === k));
+      if (r && tryDo('site', () => F.site(p, { open: r, ...ov }))) pf.siteR = pf.reports;
+    }
+    if (all && (pf.lastWar == null || pf.reports - pf.lastWar >= R.PRICEWAR.gapQ)) tryDo('pricewar', () => F.partner(p, { op: 'pricewar', ...ov }));
     if (pf.brand.ads === 'keins' && R.CONSUMER_FACING.has(pf.sector)) tryDo('brand', () => F.brand(p, { ads: 'wenig' }));
     const e = R.ENERGY[pf.sector] ?? R.ENERGY.industry;
     const inst = ['strom', 'gas', 'oel'].reduce((a, k) => ((e[k] ?? 0) > (e[a] ?? 0) ? k : a), 'strom');

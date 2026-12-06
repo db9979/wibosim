@@ -14,6 +14,7 @@ import * as D from './firmdepth.js';
 import { clamp, cleanText, fmt, r2, uid } from './util.js';
 import * as I from './firminfo.js';   // Gewinnbrücke: Ursache je Buchung (track)
 import * as A from './firmai.js';     // KI-Texte: Krisenlage, Antworten am Investorentag
+import * as P from './firmplay.js';   // Budget-Rahmen je Quartal
 import { nextQuarterLabel } from './fundamentals.js';
 
 const PAPER = 'Börsenzeitung';
@@ -109,8 +110,10 @@ export function project(F, p, o = {}) {
     if (!R.PROJ_SIZE[size]) throw new Error('Bitte einen Umfang wählen');
     if (!R.PROJ_BUDGET[budget]) throw new Error('Bitte ein Budget wählen');
     if (pf.projects.length >= (F.cfg.firmProjMax ?? R.PROJ_MAX)) throw new Error(`Höchstens ${F.cfg.firmProjMax ?? R.PROJ_MAX} Projekte gleichzeitig`);
+    const over = o.approved ? 0 : P.gate(F, pf, s, R.stageCost(R.kindOf(pf.sector), 0, { size, budget }) * qE(s), o);
     if (size === 'gross' && !o.approved && F.boardGate(pf, 'project', { size, budget }, p)) return F.view(p);
-    startProject(F, pf, s, { size, budget });
+    const x = startProject(F, pf, s, { size, budget });
+    P.charge(F, pf, s, over, `Projekt ${x.name}`);
     return F.view(p);
   }
   const x = pf.projects.find((y) => y.id === String(o.id ?? ''));
@@ -122,7 +125,9 @@ export function project(F, p, o = {}) {
     if (!R.PROJ_BUDGET[budget] || budget === x.budget) throw new Error('Bitte ein anderes Budget wählen');
     // mehr Budget für die laufende Stufe: Mehrkosten sofort; weniger Budget gilt ab der nächsten Stufe
     const extra = R.stageCost(k, x.stage, { size: x.size, budget }) - R.stageCost(k, x.stage, { size: x.size, budget: x.budget });
+    const over = extra > 0 && !(x.jv && !x.jv.lead) ? P.gate(F, pf, s, extra * (x.jv ? x.jv.E * x.jv.share : qE(s)), o) : 0;
     if (extra > 0) payStage(F, pf, s, x, extra);
+    P.charge(F, pf, s, over, `Budget für ${x.name}`);
     // mehr Budget: die laufende Stufe wird entsprechend schneller fertig (weniger Budget gilt erst ab der nächsten Stufe)
     let faster = '';
     const tNew = R.STAGE_T_BUDGET[budget] ?? 1, tOld = R.STAGE_T_BUDGET[x.budget] ?? 1;
@@ -135,8 +140,11 @@ export function project(F, p, o = {}) {
   } else if (op === 'accel') {
     if (x.accel) throw new Error('Das Projekt läuft schon beschleunigt');
     if (x.stage >= R.STAGES[k].length - 1) throw new Error('Die letzte Stufe lässt sich nicht mehr beschleunigen');
+    const cE = R.stageCost(k, x.stage + 1, { size: x.size, budget: x.budget, accel: true });
+    const over = P.gate(F, pf, s, cE * (x.jv ? x.jv.E * x.jv.share : qE(s)), o);
     x.accel = true;
-    payStage(F, pf, s, x, R.stageCost(k, x.stage + 1, { size: x.size, budget: x.budget, accel: true }), x.stage + 1);
+    payStage(F, pf, s, x, cE, x.stage + 1);
+    P.charge(F, pf, s, over, `${x.name} beschleunigt`);
     decide(F, pf, 'project', `Projekt ${x.name}: beschleunigt (nächste Stufe gleich mit, höheres Risiko)`);
   } else if (op === 'stop') {
     endProject(F, pf, x, 'abgebrochen');
@@ -206,6 +214,7 @@ function payStage(F, pf, s, x, costE, idx = x.stage) {
   const base = x.jv ? x.jv.E * x.jv.share : qE(s);
   const real = costE * base;
   mut(F, pf, s, () => book(F, pf, s, -real), 'projekte');
+  P.spend(F, pf, s, real, 'projekte');
   x.spent = r2(x.spent + real);
   if (x.paid) x.paid[idx] = r2((x.paid[idx] ?? 0) + real);
 }
@@ -414,8 +423,10 @@ export function site(F, p, o = {}) {
     if (!R.REGIONS[r]) throw new Error('Bitte eine Region wählen');
     if (pf.sites.length >= R.SITE_MAX) throw new Error(`Höchstens ${R.SITE_MAX} Standorte`);
     if (pf.sites.some((x) => x.region === r)) throw new Error('Dort gibt es schon einen Standort');
+    const over = o.approved ? 0 : P.gate(F, pf, s, R.SITE_OPEN * qE(s), o);
     if (!o.approved && F.boardGate(pf, 'site', { open: r }, p)) return F.view(p);
     openSite(F, pf, s, r);
+    P.charge(F, pf, s, over, `Standort ${R.REGIONS[r].label}`);
   } else if (o.close) {
     const x = pf.sites.find((y) => y.region === String(o.close));
     if (!x) throw new Error('Unbekannter Standort');
@@ -436,6 +447,7 @@ export function openSite(F, pf, s, r) {
   const E = qE(s);
   pf.sites.push({ region: r, main: false, day: F.g.day, cost: Math.round(R.SITE_OPEN * E) });   // cost: für die Fehlerkorrektur
   mut(F, pf, s, () => { book(F, pf, s, -R.SITE_OPEN * E); level(s, R.siteMargin(pf.sites).margin / old - 1); }, 'standorte');
+  P.spend(F, pf, s, R.SITE_OPEN * E, 'standorte');
   F.regrow(pf);
   decide(F, pf, 'site', `Neuer Standort: ${R.REGIONS[r].label} (${mio(R.SITE_OPEN * E)})`);
   if (pf.status === 'listed') news(F, pf, `${pf.name} eröffnet einen Standort: ${R.REGIONS[r].label}`, 0.05, { chronicle: 'board', short: `Neuer Standort ${R.REGIONS[r].label}` });
@@ -531,7 +543,7 @@ function quarterBrand(F, pf, s) {
   const climate = g.pop?.on ? g.pop.climateNow?.() ?? 0 : 0;
   const E = qE(s);
   const ad = R.ADS[pf.brand.ads] ?? R.ADS.keins;
-  if (ad.cost) mut(F, pf, s, () => book(F, pf, s, -ad.cost * E), 'marke');
+  if (ad.cost) { mut(F, pf, s, () => book(F, pf, s, -ad.cost * E), 'marke'); P.spend(F, pf, s, ad.cost * E, 'marke'); }
   const t = clamp(R.brandTarget(pf.brand.ads, climate) + R.keyBrand(pf), 10, 95);   // Vertriebsvorstand stärkt die Marke
   pf.brand.value = Math.round(clamp(pf.brand.value + 0.3 * (t - pf.brand.value), 0, 100) * 10) / 10;
   const m = R.brandMult(pf.brand.value, pf.sector);

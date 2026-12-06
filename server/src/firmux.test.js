@@ -115,7 +115,7 @@ test('Zuletzt passiert: Meldungen mit Tonlage und Bereich, Sprungziel in der Ben
   assert.equal(pf.recent[0].area, 'geschaeft/lage');
   assert.equal(pf.recent[1].tone, 'bad');
   assert.equal(pf.recent[1].area, 'geschaeft/projekte');
-  assert.equal(I.areaOf('Hauptversammlung X angesetzt'), 'vorstand');
+  assert.equal(I.areaOf('Hauptversammlung X angesetzt'), 'kapitalmarkt');
   assert.equal(I.areaOf('Streik bei X'), 'team');
   const n = (g.inbox?.list?.(p.id) ?? p.inbox ?? []).find?.((x) => /Zuschlag/.test(x.title));
   if (n) assert.equal(n.action?.area, 'geschaeft/lage');

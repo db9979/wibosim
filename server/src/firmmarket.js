@@ -11,6 +11,7 @@
 //    Freunden, Clan-Mitgliedern und Konten vom selben Anschluss gar keiner bzw. gar nicht (Börsenaufsicht).
 import * as R from './firmrules.js';
 import * as C from './firmops.js';
+import * as P from './firmplay.js';   // Budget-Rahmen je Quartal
 import * as D from './firmdepth.js';
 import { SECTORS } from './world.js';
 import { RATINGS, spreadPp } from './ratings.js';
@@ -561,7 +562,10 @@ export function partner(F, p, o = {}) {
     if (pf.lastWar != null && pf.reports - pf.lastWar < R.PRICEWAR.gapQ) throw new Error(`Preiskampf höchstens alle ${R.PRICEWAR.gapQ} Quartale`);
     const rivals = F.active().filter((q) => q !== pf && q.sector === pf.sector && q.status !== 'ipo');
     const E = C.qE(s);
+    const over = P.gate(F, pf, s, R.PRICEWAR.cost * E, o);
     C.mut(F, pf, s, () => { C.book(F, pf, s, -R.PRICEWAR.cost * E); C.level(s, R.PRICEWAR.gain); }, 'preiskampf');
+    P.spend(F, pf, s, R.PRICEWAR.cost * E, 'preiskampf');
+    P.charge(F, pf, s, over, 'Preiskampf');
     for (const q of rivals) { const qs = F.stockOf(q); if (qs?.fund) { C.mut(F, q, qs, () => C.level(qs, -R.PRICEWAR.hit), 'preiskampf'); F.tell(q, `Preiskampf: ${pf.name} senkt die Preise`, 'Eure Marge leidet etwas – ihr könnt im nächsten Quartal reagieren.'); } }
     pf.lastWar = pf.reports;
     pf.wars = (pf.wars ?? 0) + 1;

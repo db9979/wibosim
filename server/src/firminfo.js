@@ -263,7 +263,7 @@ export function calendar(F, pf, s) {
   }
   const agm = g.agm?.open?.find((m) => m.symbol === pf.symbol);
   if (agm) add(g.day, 'agm', 'Hauptversammlung läuft', 'Abstimmung bis zum Ende des Abendhandels.', 'hint');
-  else if (listed && Number.isFinite(pf.agmDue) && pf.agmDueSeason === g.season?.n && g.agm?.state?.held?.[pf.symbol] !== g.season?.n) add(pf.agmDue, 'agm', 'Hauptversammlung', pf.agmPlan ? 'Die Anträge des Vorstands stehen – die Einladung geht an diesem Tag hinaus.' : 'Anträge des Vorstands sind bis dahin möglich (Vorstand & Börse).', pf.agmDue - g.day <= 2 ? 'hint' : null);
+  else if (listed && Number.isFinite(pf.agmDue) && pf.agmDueSeason === g.season?.n && g.agm?.state?.held?.[pf.symbol] !== g.season?.n) add(pf.agmDue, 'agm', 'Hauptversammlung', pf.agmPlan ? 'Die Anträge des Vorstands stehen – die Einladung geht an diesem Tag hinaus.' : 'Anträge des Vorstands sind bis dahin möglich (Kapitalmarkt).', pf.agmDue - g.day <= 2 ? 'hint' : null);
   if (pf.iday && !pf.iday.report) {
     const open = (pf.iday.questions ?? []).filter((x) => !x.answer).length;
     add(pf.iday.day, 'iday', 'Investorentag', open ? `${open} Frage(n) noch unbeantwortet.` : 'Fragen der Aktionäre beantworten.', open ? 'hint' : null);
@@ -351,7 +351,8 @@ export function areaOf(title) {
   if (/Streik|Abwerb|Führungskraft|Standort/.test(t)) return 'team';
   if (/Absicherung|Förderung|Rückforderung|Nachschuss|Anleihe|Kaufangebot/.test(t)) return 'geld';
   if (/Quartalszahlen/.test(t)) return 'berichte';
-  if (/Hauptversammlung|Ad-hoc|Börsenaufsicht|Insider|Hochrechnung|Aufsichtsrat|Börsengang|Börse|Vorstand|Übernahme/.test(t)) return 'vorstand';
+  if (/Hauptversammlung|Ad-hoc|Börsenaufsicht|Insider|Hochrechnung|Handelsfenster|Eigengeschäft/.test(t)) return 'kapitalmarkt';
+  if (/Aufsichtsrat|Börsengang|Börse|Vorstand|Übernahme|Budget/.test(t)) return 'vorstand';
   return null;
 }
 export function noteRecent(F, pf, title, text) {
@@ -379,12 +380,12 @@ export function todo(F, pf, s, p = null) {
   }
   if (listed) {
     const pend = G.insidePending(pf);
-    if (pend.length) add('inside', 'warn', 'Insiderinformation veröffentlichen', `${pend.length} unveröffentlichte Insiderinformation${pend.length === 1 ? '' : 'en'} – Eigengeschäfte sind gesperrt, bis eine passende Ad-hoc-Meldung erscheint.`, f.nextEarningsDay, 'vorstand');
+    if (pend.length) add('inside', 'warn', 'Insiderinformation veröffentlichen', `${pend.length} unveröffentlichte Insiderinformation${pend.length === 1 ? '' : 'en'} – Eigengeschäfte sind gesperrt, bis eine passende Ad-hoc-Meldung erscheint.`, f.nextEarningsDay, 'kapitalmarkt');
     const warned = (pf.adhoc ?? []).some((a) => a.report === pf.reports && a.claim < 0);
-    if (pf.preDay != null && (pf.proj ?? 0) <= M.LATE_WARN && !warned) add('duty', 'warn', 'Gewinnwarnung fällig', 'Die Hochrechnung liegt deutlich unter der Erwartung – ohne Ad-hoc-Meldung vor den Zahlen meldet sich die Börsenaufsicht.', f.nextEarningsDay, 'vorstand');
+    if (pf.preDay != null && (pf.proj ?? 0) <= M.LATE_WARN && !warned) add('duty', 'warn', 'Gewinnwarnung fällig', 'Die Hochrechnung liegt deutlich unter der Erwartung – ohne Ad-hoc-Meldung vor den Zahlen meldet sich die Börsenaufsicht.', f.nextEarningsDay, 'kapitalmarkt');
     const agm = g.agm?.open?.find((m) => m.symbol === pf.symbol);
-    if (agm && p && !agm.votes?.[p.id]) add('agm-vote', 'hint', 'Hauptversammlung: abstimmen', 'Die Abstimmung läuft bis zum Ende des Abendhandels.', g.day, 'vorstand', false);
-    else if (!agm && Number.isFinite(pf.agmDue) && pf.agmDueSeason === g.season?.n && g.agm?.state?.held?.[pf.symbol] !== g.season?.n && !pf.agmPlan) add('agm-plan', 'hint', 'Anträge für die Hauptversammlung', `Die Hauptversammlung ist für Handelstag ${pf.agmDue} angesetzt – bis dahin kann der Vorstand Anträge stellen.`, pf.agmDue, 'vorstand');
+    if (agm && p && !agm.votes?.[p.id]) add('agm-vote', 'hint', 'Hauptversammlung: abstimmen', 'Die Abstimmung läuft bis zum Ende des Abendhandels.', g.day, 'kapitalmarkt', false);
+    else if (!agm && Number.isFinite(pf.agmDue) && pf.agmDueSeason === g.season?.n && g.agm?.state?.held?.[pf.symbol] !== g.season?.n && !pf.agmPlan) add('agm-plan', 'hint', 'Anträge für die Hauptversammlung', `Die Hauptversammlung ist für Handelstag ${pf.agmDue} angesetzt – bis dahin kann der Vorstand Anträge stellen.`, pf.agmDue, 'kapitalmarkt');
     let deal = null, isOffer = false;
     try { const r = G.dealFor(F, pf); deal = r.o ?? r.d; isOffer = !!r.o; } catch { deal = null; }
     if (deal && pf.offerRec?.id !== deal.id) add(`offer-${deal.id}`, 'warn', isOffer ? 'Übernahmeangebot: Empfehlung abgeben' : 'Fusionsangebot: Empfehlung abgeben', 'Der Vorstand empfiehlt den Aktionären Annahme oder Ablehnung.', deal.endDay ?? deal.voteDay, 'vorstand');
@@ -659,7 +660,7 @@ registerTodo('firmdue', (g, p, ctx) => {
   }
   if (pf.owner === p.id && pf.status === 'listed' && !F.windowWhy(pf)) {
     const left = pf.lastReportDay + (F.cfg.firmWindowDays ?? 5) - g.day;
-    if (left <= 1) out.push({ id: `firm-window-${pf.reports}`, group: 'watch', icon: 'briefcase', title: `${pf.name}: Handelsfenster schließt ${left <= 0 ? 'heute' : 'morgen'}`, detail: 'Eigengeschäfte nur bis dahin oder bis zur Vorstandssitzung.', target: { ...target, area: 'vorstand' } });
+    if (left <= 1) out.push({ id: `firm-window-${pf.reports}`, group: 'watch', icon: 'briefcase', title: `${pf.name}: Handelsfenster schließt ${left <= 0 ? 'heute' : 'morgen'}`, detail: 'Eigengeschäfte nur bis dahin oder bis zur Vorstandssitzung.', target: { ...target, area: 'kapitalmarkt' } });
   }
   return out;
 });

@@ -7,6 +7,7 @@
 // Quartalsbericht nachgeführt; Gehälter der Schlüsselpersonen sind ein laufender Abschlag aufs Gewinnniveau.
 import * as R from './firmrules.js';
 import * as C from './firmops.js';
+import * as P from './firmplay.js';   // Budget-Rahmen je Quartal
 import * as A from './firmai.js';   // KI-Texte: Lebensläufe, Produktname, Börsenzeitung
 import { baseMargin } from './margins.js';
 import { clamp, r2, uid } from './util.js';
@@ -123,7 +124,10 @@ export function product(F, p, o = {}) {
   if (x.care >= R.PROD_CARE.max) throw new Error(`Höchstens ${R.PROD_CARE.max} Relaunches je Produkt`);
   if (x.careR === pf.reports) throw new Error('In diesem Quartal wurde das Produkt schon gepflegt');
   const cost = careCost(pf, s, x);
+  const over = P.gate(F, pf, s, cost, o);
   C.mut(F, pf, s, () => C.book(F, pf, s, -cost), 'produkte');
+  P.spend(F, pf, s, cost, 'produkte');
+  P.charge(F, pf, s, over, `Relaunch ${x.name}`);
   x.care++;
   x.careR = pf.reports;
   pf.cares = (pf.cares ?? 0) + 1;
