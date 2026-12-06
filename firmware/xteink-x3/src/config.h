@@ -4,7 +4,7 @@
 #pragma once
 
 #ifndef WIBO_FW_VERSION
-#define WIBO_FW_VERSION "1.0.0"
+#define WIBO_FW_VERSION "1.0.1"
 #endif
 // Adresse des Spiels (z. B. https://boerse.example.org); leer = im Einrichtungs-WLAN eintragen
 #ifndef WIBO_SERVER_URL
@@ -47,10 +47,7 @@
 #define EPD_H 528
 #define EPD_ROW (EPD_W / 8)               // 99 Byte je Zeile
 #define EPD_PLANE (EPD_ROW * EPD_H)       // 52.272 Byte je Bitebene
-// Panel-Einstellung: Wellenform aus dem Display-Speicher (OTP) bzw. aus den Registern (Graustufen)
-#ifndef WIBO_EPD_PSR_OTP
-#define WIBO_EPD_PSR_OTP 0x1F
-#endif
+// Panel-Einstellung: Wellenform immer aus den Registern 0x20–0x24 (das X3-Panel hat keine nutzbare im Display-Speicher)
 #ifndef WIBO_EPD_PSR_LUT
 #define WIBO_EPD_PSR_LUT 0x3F
 #endif

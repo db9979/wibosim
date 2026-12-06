@@ -2,6 +2,10 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.93.1', date: '2026-12-06', title: 'Infomonitor: Firmware 1.0.1 zeichnet wirklich aufs Display', items: [
+    { type: 'fix', text: 'Infomonitor: Nach dem Flashen blieb auf dem Xteink X3 das alte Bild stehen. Die Firmware 1.0.0 hat dem Display keine Wellenform mitgegeben; ohne sie zeichnet das X3-Panel nichts neu. Firmware 1.0.1 lädt die Wellenform wie die Originalfirmware und schreibt das Bild erst nach vollständigem Empfang. Bitte einmal neu installieren.' },
+    { type: 'neu', text: 'Einstellungen › Infomonitor: „Gerätemeldungen anzeigen“ liest über USB mit, was das Gerät beim Start meldet, und lässt sich kopieren – hilfreich, wenn das Display nichts zeigt.' },
+  ] },
   { version: '0.93.0', date: '2026-12-06', title: 'Texte rund um dein Spiel, Stufen- und Infomonitor-Seite repariert', items: [
     { type: 'fix', text: 'Die Seiten „Aufgaben & Ligen → Stufen“, „Einstellungen › Infomonitor“ und einige Anzeigen zu außerbörslichen Kursen sahen am Rechner ungestaltet aus (riesige Bilder, fehlende Abstände). Ursache war eine fehlende Klammer in der Stildatei; ein Test verhindert das künftig.' },
     { type: 'neu', text: 'Am Wochenende kommt der Brief „Dein Depot diese Woche“ mit deinen Trades, Gebühren und Risiken (in den Benachrichtigungen abschaltbar).' },

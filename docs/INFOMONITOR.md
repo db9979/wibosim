@@ -163,7 +163,7 @@ python3 firmware/xteink-x3/tools/ca.py root.crt   # schreibt src/ca_local.h (nic
 | `WIBO_PIN_EPD_CS/DC/RST/BUSY` | 21 / 4 / 5 / 6 | Display-Steuerleitungen; BUSY aktiv-low (`WIBO_EPD_BUSY_LOW`) |
 | `WIBO_PIN_SCLK/MOSI` | 8 / 10 | SPI (MOSI teilt sich das Display mit der SD-Karte; `WIBO_PIN_SD_CS` wird hochgehalten, falls gesetzt) |
 | `WIBO_SPI_HZ` | 10 MHz | SPI-Takt |
-| `WIBO_EPD_PSR_OTP` / `_LUT` / `WIBO_EPD_TRES` / `WIBO_EPD_CDI` | 0x1F / 0x3F / 03 18 02 58 / A9 07 | Panel-Register |
+| `WIBO_EPD_PSR_LUT` / `WIBO_EPD_TRES` / `WIBO_EPD_CDI` | 0x3F / 03 18 02 58 / A9 07 | Panel-Register (Wellenform immer aus den Registern 0x20–0x24) |
 | `WIBO_EPD_INVERT` | 0 | 1 = Schwarz und Weiß tauschen |
 | `WIBO_ROT` | `"cw"` | Drehung, die beim Server angefordert wird |
 | `WIBO_GRAY` | 0 (`x3`), 1 (`x3-gray`) | Graustufen-Versuch (siehe unten) |
@@ -189,6 +189,8 @@ ein. Falsche Wellenformen können Geisterbilder hinterlassen; Spannungen bleiben
 
 | Anzeige / Verhalten | Ursache und Abhilfe |
 |---|---|
+| Nach dem Flashen bleibt das alte Bild stehen | E-Ink behält das letzte Bild auch ohne Strom. Firmware 1.0.0 schickte dem Display keine Wellenform (Einstellung 0x1F „aus dem Display-Speicher“); das X3-Panel hat dort keine nutzbare und zeichnet dann nichts. Ab 1.0.1 lädt die Firmware die Wellenform der Originalfirmware (0x3F, Register 0x20–0x24) und schreibt das Bild wie diese in beide Speicherebenen. Neu flashen; danach USB abziehen und den Einschaltknopf kurz drücken. Erscheint das WLAN „WiBoSim-Monitor“, läuft die Firmware. |
+| Unklar, was das Gerät macht | Einstellungen › Infomonitor › „Gerätemeldungen anzeigen“ liest die serielle Ausgabe (115200 Baud) über USB mit, z. B. `[epd] Bild gezeichnet` oder `[epd] Zeichnen: keine Rückmeldung`. |
 | Browser findet keinen Anschluss | Chrome/Edge am Rechner nutzen; Datenkabel statt Ladekabel; USB abziehen, Boot-Taste halten, einstecken, loslassen. Unter Linux Benutzer in die Gruppe `dialout`. |
 | „Firmware nicht verfügbar“ im Dialog | Kein `manifest.json` auf dem Server (siehe „Firmware auf den Server“) oder Prüfsumme passt nicht (Server-Log `[infomonitor] Firmware … nicht verwendbar`). |
 | Einrichtungs-WLAN erscheint nicht | Gerät ist schon eingerichtet → Werkseinstellungen (Weiter 10 s beim Start). Nach 15 Minuten schaltet das Portal ab; Einschaltknopf. |

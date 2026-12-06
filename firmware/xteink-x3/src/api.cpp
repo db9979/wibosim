@@ -57,7 +57,8 @@ String q(const String &s) {
 }
 
 // genau n Byte aus dem Datenstrom in die gerade offene Displayebene schreiben
-bool pipe(WiFiClient *s, size_t n) {
+// n Byte aus dem Datenstrom lesen: ins Display (dst == nullptr) oder in den Speicher
+bool pipe(WiFiClient *s, size_t n, uint8_t *dst = nullptr) {
   static uint8_t buf[1024];
   uint32_t last = millis();
   while (n) {
@@ -67,16 +68,19 @@ bool pipe(WiFiClient *s, size_t n) {
       delay(2);
       continue;
     }
-    size_t k = s->read(buf, min(min(avail, sizeof(buf)), n));
+    uint8_t *to = dst ? dst : buf;
+    size_t k = s->read(to, dst ? min(avail, n) : min(min(avail, sizeof(buf)), n));
     if (k == 0) continue;
-    epd::write(buf, k);
+    if (dst) dst += k;
+    else epd::write(buf, k);
     n -= k;
     last = millis();
   }
   return true;
 }
 
-// Bild vom Server direkt ins Display: Graustufen = zwei Ebenen nacheinander, schwarzweiß = eine Ebene
+// Bild vom Server ins Display. Schwarzweiß: erst vollständig in den Speicher (52 KB), dann wie die Originalfirmware
+// als neues und altes Bild schreiben – ein abgebrochener Download lässt das alte Bild unberührt.
 bool toDisplay(HTTPClient &http, bool gray) {
   const int len = http.getSize();
   const size_t expect = gray ? 2 * EPD_PLANE : EPD_PLANE;
@@ -85,18 +89,27 @@ bool toDisplay(HTTPClient &http, bool gray) {
     return false;
   }
   WiFiClient *s = http.getStreamPtr();
+  if (!gray) {
+    uint8_t *plane = (uint8_t *)malloc(EPD_PLANE);
+    if (!plane) {
+      Serial.println("[bild] kein Speicher frei");
+      return false;
+    }
+    const bool ok = pipe(s, EPD_PLANE, plane);
+    if (ok) epd::showBw(plane);
+    else Serial.println("[bild] Übertragung abgebrochen");
+    free(plane);
+    return ok;
+  }
   if (!epd::init(gray)) return false;
-  bool ok;
   epd::beginPlane(0x10);
-  if (gray) ok = pipe(s, EPD_PLANE);
-  else { epd::fill(0xFF, EPD_PLANE); ok = true; }
+  bool ok = pipe(s, EPD_PLANE);
   epd::endPlane();
   if (ok) {
     epd::beginPlane(0x13);
     ok = pipe(s, EPD_PLANE);
     epd::endPlane();
   }
-  // unvollständig: nicht anzeigen, das alte Bild bleibt stehen
   if (ok) ok = epd::refresh();
   epd::sleep();
   return ok;

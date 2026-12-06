@@ -32,6 +32,7 @@ function flashHtml() {
     <div class="eink-row">
       <button type="button" class="btn" data-ek="flash" ${serialOk() && full && !flashing ? '' : 'disabled'}>${icon('bolt', { size: 16 })} Firmware installieren</button>
       <span class="muted small">${full ? `Version ${esc(fw.version)} · ${mb(full.size)} · von diesem Server` : 'Firmware nicht verfügbar'}</span>
+      <button type="button" class="btn ghost small" data-ek="log" ${serialOk() && !flashing ? '' : 'disabled'} title="Liest die Startmeldungen des Geräts über USB mit – hilfreich, wenn das Display nichts zeigt">${icon('doc', { size: 14 })} Gerätemeldungen anzeigen</button>
     </div>
     <label class="check small"><input type="checkbox" id="ekErase"> Alles löschen (auch gespeichertes WLAN und Kopplung)</label>
     <div id="ekFlashOut" class="eink-flash" aria-live="polite"></div>
@@ -148,7 +149,8 @@ async function flash() {
       reportProgress: (_i, written, total) => { const p = $('#ekProg', root); if (p) p.value = Math.round((written / total) * 100); },
     });
     await loader.after('hard_reset');
-    say(`<p class="small up">${icon('check-circle', { size: 16 })} Fertig. Das Gerät startet neu und öffnet gleich das WLAN „WiBoSim-Monitor“ – weiter mit Schritt 2.</p>`);
+    say(`<p class="small up">${icon('check-circle', { size: 16 })} Fertig. Das Gerät startet neu, zeigt nach einigen Sekunden „Einrichtung“ und öffnet das WLAN „WiBoSim-Monitor“ – weiter mit Schritt 2.</p>
+      <p class="muted small">Bleibt das alte Bild stehen: USB-Kabel abziehen und den Einschaltknopf kurz drücken. Hilft das nicht, Kabel wieder einstecken und „Gerätemeldungen anzeigen“ – die Meldungen helfen bei der Fehlersuche.</p>`);
   } catch (e) {
     const msg = /No port selected|NotFoundError/i.test(String(e?.message ?? e)) ? 'Kein Anschluss gewählt.' : String(e?.message ?? e);
     say(`<p class="err-line">${icon('warn', { size: 14 })} ${esc(msg)} Tipp: USB-Kabel mit Datenleitung verwenden, andere Programme mit seriellem Zugriff schließen, Startmodus-Taste beim Einstecken halten.</p>`);
@@ -156,6 +158,48 @@ async function flash() {
     flashing = false;
     try { await transport?.disconnect(); } catch { /* schon getrennt */ }
   }
+}
+
+// ---------------------------------------------------------------- Gerätemeldungen (serielle Ausgabe über USB)
+let logPort = null;
+async function deviceLog() {
+  const out = $('#ekFlashOut', root);
+  if (logPort) { try { await logPort.close(); } catch { /* schon zu */ } logPort = null; return; }
+  const lines = [];
+  const show = (state) => {
+    if (!out) return;
+    out.innerHTML = `<p class="small">${esc(state)}</p><pre class="eink-log" tabindex="0" aria-label="Gerätemeldungen">${esc(lines.join('\n') || '(noch keine Meldung)')}</pre>
+      <div class="btn-row"><button type="button" class="btn ghost small" data-ek="logcopy">${icon('doc', { size: 14 })} Kopieren</button><button type="button" class="btn ghost small" data-ek="log">Beenden</button></div>`;
+    const pre = out.querySelector('.eink-log');
+    if (pre) pre.scrollTop = pre.scrollHeight;
+  };
+  try {
+    const port = await navigator.serial.requestPort({ filters: [{ usbVendorId: 0x303a }] }).catch(() => navigator.serial.requestPort());
+    await port.open({ baudRate: 115200 });
+    logPort = port;
+    // kurzer Neustart des Geräts über die USB-Steuerleitungen, damit die Startmeldungen mitkommen
+    try { await port.setSignals({ dataTerminalReady: false, requestToSend: true }); await new Promise((r) => setTimeout(r, 120)); await port.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch { /* nicht unterstützt */ }
+    show('Lese Meldungen … (Gerät startet neu; falls nichts kommt: Einschaltknopf drücken)');
+    const reader = port.readable.getReader();
+    const dec = new TextDecoder();
+    let part = '';
+    for (;;) {
+      const { value, done } = await reader.read().catch(() => ({ done: true }));
+      if (done) break;
+      part += dec.decode(value, { stream: true });
+      const parts = part.split(/\r?\n/);
+      part = parts.pop();
+      if (parts.length) { lines.push(...parts); if (lines.length > 400) lines.splice(0, lines.length - 400); show('Lese Meldungen …'); }
+    }
+    reader.releaseLock();
+  } catch (e) {
+    const msg = /No port selected|NotFoundError/i.test(String(e?.message ?? e)) ? 'Kein Anschluss gewählt.' : String(e?.message ?? e);
+    if (!lines.length && out) { out.innerHTML = `<p class="err-line">${icon('warn', { size: 14 })} ${esc(msg)}</p>`; return; }
+  } finally {
+    try { await logPort?.close(); } catch { /* schon zu */ }
+    logPort = null;
+  }
+  show('Beendet.');
 }
 
 function zoom(id) {
@@ -171,6 +215,8 @@ async function onClick(e) {
   if (!b || !root?.contains(b)) return;
   const k = b.dataset.ek, id = b.dataset.id;
   if (k === 'flash') { b.disabled = true; await flash(); b.disabled = false; return; }
+  if (k === 'log') { await deviceLog(); return; }
+  if (k === 'logcopy') { const t = $('.eink-log', root)?.textContent ?? ''; try { await navigator.clipboard.writeText(t); toast('Gerätemeldungen kopiert', 'ok'); } catch { toast('Kopieren nicht möglich – Text markieren und kopieren', 'err'); } return; }
   if (k === 'zoom') { zoom(id); return; }
   if (k === 'help') { closeAllModals(); openBook('infomonitor'); return; }
   if (k === 'up' || k === 'down') {

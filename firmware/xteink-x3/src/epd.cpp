@@ -37,6 +37,17 @@ void dataBuf(const uint8_t *d, size_t n) {
   SPI.endTransaction();
 }
 
+// Wellenform „Bild schreiben“ der Originalfirmware (Register 0x20–0x24, je 42 Byte = 7 Phasen × 6 Byte; Phasen 4–7 leer).
+// Das X3-Panel hat keine nutzbare Wellenform im Display-Speicher: ohne diese Tabellen zeichnet es nichts neu.
+// Quelle: Analyse der Originalfirmware (docs/INFOMONITOR.md, Quelle 1) – nur die Registerwerte.
+const uint8_t kLutImage[5][42] = {
+    {0x00, 0x08, 0x0B, 0x02, 0x03, 0x01, 0x00, 0x0C, 0x02, 0x07, 0x02, 0x01, 0x00, 0x01, 0x00, 0x02, 0x00, 0x01},  // VCOM
+    {0xA8, 0x08, 0x0B, 0x02, 0x03, 0x01, 0x44, 0x0C, 0x02, 0x07, 0x02, 0x01, 0x04, 0x01, 0x00, 0x02, 0x00, 0x01},  // WW
+    {0x80, 0x08, 0x0B, 0x02, 0x03, 0x01, 0x62, 0x0C, 0x02, 0x07, 0x02, 0x01, 0x00, 0x01, 0x00, 0x02, 0x00, 0x01},  // BW
+    {0x88, 0x08, 0x0B, 0x02, 0x03, 0x01, 0x60, 0x0C, 0x02, 0x07, 0x02, 0x01, 0x00, 0x01, 0x00, 0x02, 0x00, 0x01},  // WB
+    {0x00, 0x08, 0x0B, 0x02, 0x03, 0x01, 0x4A, 0x0C, 0x02, 0x07, 0x02, 0x01, 0x88, 0x01, 0x00, 0x02, 0x00, 0x01},  // BB
+};
+
 bool busy() { return digitalRead(WIBO_PIN_EPD_BUSY) == (WIBO_EPD_BUSY_LOW ? LOW : HIGH); }
 
 bool waitIdle(uint32_t timeoutMs) {
@@ -67,18 +78,19 @@ void begin() {
 }
 
 bool init(bool gray) {
+  // Ablauf wie in der Originalfirmware: Reset, Panel-Einstellung mit Wellenform aus den Registern, Auflösung …
   digitalWrite(WIBO_PIN_EPD_RST, HIGH);
   delay(10);
   digitalWrite(WIBO_PIN_EPD_RST, LOW);
-  delay(10);
+  delay(15);
   digitalWrite(WIBO_PIN_EPD_RST, HIGH);
-  delay(10);
-  if (!waitIdle(2000)) return false;
-  const bool lut = gray && WIBO_GRAY && kGrayLutReady;
-  command(0x00);  // Panel-Einstellung
-  data({(uint8_t)(lut ? WIBO_EPD_PSR_LUT : WIBO_EPD_PSR_OTP), WIBO_EPD_PSR2});
+  delay(15);
+  if (!waitIdle(5000)) Serial.println("[epd] nach dem Reset noch beschäftigt – BUSY-Pin/Polarität prüfen");
+  command(0x00);  // Panel-Einstellung: Wellenform aus den Registern (0x20–0x24)
+  data({(uint8_t)WIBO_EPD_PSR_LUT, WIBO_EPD_PSR2});
   command(0x61);  // Auflösung
   data({WIBO_EPD_TRES});
+  waitIdle(5000);
   command(0x65);  // Startposition
   data({0x00, 0x00, 0x00, 0x00});
   command(0x03);  // Abschaltfolge
@@ -93,16 +105,16 @@ bool init(bool gray) {
   data({0x09});
   command(0xE1);
   data({0x02});
-  if (lut) {
-    for (uint8_t i = 0; i < 5; i++) {
-      command(0x20 + i);
-      dataBuf(kGrayLut[i], sizeof(kGrayLut[i]));
-    }
-  }
   command(0x50);  // Rahmen und Datenpolarität
   data({WIBO_EPD_CDI});
-  command(0x04);  // einschalten
-  return waitIdle(2000);
+  // Wellenform: Graustufen nur mit eingemessener Tabelle, sonst die Schwarzweiß-Tabelle der Originalfirmware
+  const bool lut = gray && WIBO_GRAY && kGrayLutReady;
+  for (uint8_t i = 0; i < 5; i++) {
+    command(0x20 + i);
+    dataBuf(lut ? kGrayLut[i] : kLutImage[i], 42);
+  }
+  Serial.println("[epd] bereit");
+  return true;
 }
 
 void beginPlane(uint8_t cmd) {
@@ -147,8 +159,12 @@ void endPlane() {
 }
 
 bool refresh() {
-  command(0x12);
-  return waitIdle(40000);
+  command(0x04);  // Spannungen einschalten
+  if (!waitIdle(5000)) Serial.println("[epd] Einschalten: keine Rückmeldung");
+  command(0x12);  // Bild zeichnen
+  const bool ok = waitIdle(40000);
+  Serial.println(ok ? "[epd] Bild gezeichnet" : "[epd] Zeichnen: keine Rückmeldung");
+  return ok;
 }
 
 void sleep() {
@@ -160,10 +176,11 @@ void sleep() {
 
 void showBw(const uint8_t *plane) {
   if (!init(false)) return;
-  beginPlane(0x10);
-  fill(0xFF, EPD_PLANE);
-  endPlane();
+  // wie die Originalfirmware: neues Bild (0x13) und dasselbe Bild als „altes“ (0x10)
   beginPlane(0x13);
+  write(plane, EPD_PLANE);
+  endPlane();
+  beginPlane(0x10);
   write(plane, EPD_PLANE);
   endPlane();
   refresh();
