@@ -12,6 +12,7 @@ import { settings } from './settings.js';
 import { SECTORS } from './world.js';
 import { cleanText } from './llmhub.js';
 import { fmt } from './util.js';
+import { exLast } from './offex.js';
 import { noticeAll } from './notifyprefs.js';
 import { mailPaper } from './papermail.js';
 import { ROUND_KEY } from './kistyle.js';
@@ -269,9 +270,10 @@ export class Press {
     const day = g.day;
     const seed = `${g.season?.n ?? 1}-${day}`;
     const stocks = [...g.stocks.values()].filter((s) => s.kind === 'stock' && !s.delisted && s.prevClose > 0);
-    const chg = (s) => (s.last / s.prevClose - 1) * 100;
+    // dieselbe Quelle wie Indexseite und Marktliste: börslicher Kurs (im Abend-/Wochenendhandel der Schlusskurs, offex.js)
+    const chg = (s) => (exLast(s) / s.prevClose - 1) * 100;
     const sorted = [...stocks].sort((a, b) => chg(b) - chg(a));
-    const mover = (s) => ({ symbol: s.symbol, name: s.name, last: Math.round(s.last * 100) / 100, change: Math.round(chg(s) * 100) / 100 });
+    const mover = (s) => ({ symbol: s.symbol, name: s.name, last: Math.round(exLast(s) * 100) / 100, change: Math.round(chg(s) * 100) / 100 });
     const up = sorted.filter((s) => chg(s) > 0).slice(0, 3).map(mover);
     const down = sorted.filter((s) => chg(s) < 0).reverse().slice(0, 3).map(mover);
     const breadth = { up: stocks.filter((s) => chg(s) > 0.05).length, down: stocks.filter((s) => chg(s) < -0.05).length };
@@ -314,7 +316,7 @@ export class Press {
       lead = {
         kicker: s?.name ?? top.symbol, symbol: top.symbol,
         title: cleanText(top.title, 140),
-        text: [s ? `${s.name} (${SECTORS[s.sector]?.name ?? s.sector}) stand im Mittelpunkt des Handelstags: Die Aktie schloss bei ${fmt(s.last)} € (${pct(c)}).` : '',
+        text: [s ? `${s.name} (${SECTORS[s.sector]?.name ?? s.sector}) stand im Mittelpunkt des Handelstags: Die Aktie schloss bei ${fmt(exLast(s))} € (${pct(c)}).` : '',
           (top.sentiment ?? 0) > 0 ? (c >= 0 ? 'Die Anleger griffen zu.' : 'Für Kursgewinne reichte die gute Nachricht an diesem Tag nicht.') : (c < 0 ? 'Die Anleger zogen sich zurück.' : 'Die Aktie hielt sich trotz der schlechten Nachricht.'),
           `Der Gesamtmarkt: WIBO-10 bei ${idxAt}.`].filter(Boolean).join(' '),
         by: 'vorlage',
@@ -373,6 +375,7 @@ export class Press {
 
     const issue = {
       id: `${g.season?.n ?? 1}-${day}`, day, season: g.season?.n ?? 1, ts: g.clock.now(), kind,
+      close: kind === 'abend' || g.market?.phase === 'closed',   // Zahlen = Schlusskurse (sonst Stand zur Uhrzeit ts)
       name: PAPER_NAME, by: 'vorlage',
       index: { value: Math.round(idx.value * 100) / 100, change: Math.round(idxChg * 100) / 100 },
       breadth, lead, market, movers: { up, down },

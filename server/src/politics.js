@@ -7,7 +7,7 @@
 import { tokenize } from './newsanalysis.js';
 import { BILLS, SECTORS, BILL_TEMPLATES, SECTOR_PHRASE } from './world.js';
 import { addPolicyEffect } from './fundamentals.js';
-import { rnd, gauss, clamp, normCdf, uid, fmt } from './util.js';
+import { rnd, gauss, clamp, normCdf, uid, fmt, pctDe } from './util.js';
 import { areaOf } from '../public/js/budgetcore.js';
 import { PolAi } from './polai.js';
 
@@ -490,7 +490,7 @@ export class Politics {
       law.applied = true;
       for (const [k, d] of Object.entries(law.macro ?? {})) if (k in this.g.macro.eqShift) this.g.macro.eqShift[k] += d * 0.6;
       this.gov?.applyCost(law.cost, areaOf(law.key ?? law.billId));
-      this.g.log('policy', `In Kraft getreten: ${law.title}${law.cost ? ` (Haushalt ${law.cost > 0 ? '+' : ''}${law.cost.toFixed(2)} % des BIP p. a.)` : ''}`);
+      this.g.log('policy', `In Kraft getreten: ${law.title}${law.cost ? ` (Haushalt ${pctDe(law.cost)} des BIP p. a.)` : ''}`);
     }
     this.laws = this.laws.filter((l) => !l.applied || this.g.day - l.inForceDay < 30);
     for (const k of Object.keys(this.salience)) { this.salience[k] *= 0.8; if (this.salience[k] < 0.05) delete this.salience[k]; }

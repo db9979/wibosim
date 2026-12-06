@@ -4,7 +4,7 @@
 import { applyScenario, pickScenario } from '../scenarios.js';
 import { checkAchievements } from '../achievements.js';
 import * as reports from '../reports.js';
-import { rnd, fmt } from '../util.js';
+import { rnd, fmt, pctDe } from '../util.js';
 import { OPEN_CALL_MS, seasonMs } from './consts.js';
 import { freshAccount } from './players.js';
 
@@ -152,7 +152,7 @@ function closeDay(g) {
   try { g.after.onClose(); } catch (e) { console.warn('[wochenrückblick]', e.message); }
   try { g.press.onClose(); } catch (e) { console.warn('[presse]', e.message); }
   const idx = g.index();
-  g.log('market', `Handelsschluss Tag ${g.day}: WIBO-10 ${fmt(idx.value)} (${idx.change >= 0 ? '+' : ''}${idx.change.toFixed(2)} %)`);
+  g.log('market', `Handelsschluss Tag ${g.day}: WIBO-10 ${fmt(idx.value)} (${pctDe(idx.change)})`);
   try { reports.daily(g); } catch (e) { console.warn('[report]', e.message); }
   try { g.diag?.dayClose(); } catch (e) { console.warn('[diagnose]', e.message); }   // Tagesschnappschuss (diaglog.js)
   g.flush(true);

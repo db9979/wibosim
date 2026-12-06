@@ -397,7 +397,22 @@ function renderTermine() {
 
 function eventsHtml() {
   const ICON = { market: 'bell', policy: 'parliament', politics: 'ballot', corporate: 'handshake', macro: 'chart-up', battle: 'swords', achievement: 'medal', regulator: 'scales', player: 'user', season: 'flag', admin: 'wrench' };
-  return S.events.length ? `<ul class="events">${S.events.slice(0, 80).map((e) => `<li class="ev-${ICON[e.kind] ? esc(e.kind) : 'info'}"><span class="ic n-cat" aria-hidden="true">${icon(ICON[e.kind] ?? 'info', { size: 16 })}</span><span class="ev-t muted">${time(e.ts)}</span><span class="ev-x">${esc(e.text)}</span></li>`).join('')}</ul>` : '<p class="muted">Noch keine Ereignisse.</p>';
+  // Tagestrenner, damit nach 08:21 von heute nicht kommentarlos 18:00 von gestern folgt
+  let lastDay = null;
+  const rows = S.events.slice(0, 80).map((e) => {
+    const d = evDay(e.ts);
+    const sep = d !== lastDay ? `<li class="ev-day" role="presentation">${esc(d)}</li>` : '';
+    lastDay = d;
+    return `${sep}<li class="ev-${ICON[e.kind] ? esc(e.kind) : 'info'}"><span class="ic n-cat" aria-hidden="true">${icon(ICON[e.kind] ?? 'info', { size: 16 })}</span><span class="ev-t muted">${time(e.ts)}</span><span class="ev-x">${esc(e.text)}</span></li>`;
+  }).join('');
+  return S.events.length ? `<ul class="events">${rows}</ul>` : '<p class="muted">Noch keine Ereignisse.</p>';
+}
+
+/** Überschrift eines Tages in der Ereignisliste: „Heute, Fr 04.12.“, „Gestern, Do 03.12.“, sonst „Mi 02.12.“ */
+export function evDay(ts, ref = Date.now()) {
+  const d0 = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const diff = Math.round((d0(ref) - d0(ts)) / 86_400_000);
+  return diff === 0 ? `Heute, ${wdDate(ts)}` : diff === 1 ? `Gestern, ${wdDate(ts)}` : wdDate(ts);
 }
 
 function casesHtml() {

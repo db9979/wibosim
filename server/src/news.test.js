@@ -116,3 +116,26 @@ test('Börsenschlagzeilen: Richtung, Stocken/Verpuffen und Krypto nur bei echtem
   const llm = run('Marktbericht: DAX-Erholung gerät ins Stocken', '', { by: 'llm', sentiment: 0, sectors: [], topics: { crypto: 0.8 }, strength: 0.7, reasons: [] });
   assert.ok(Math.abs(llm.wibc) < 0.001, `Sprachmodell: WIBC ${(llm.wibc * 100).toFixed(2)} %`);
 });
+
+test('Nachricht ohne Krypto-Bezug ist nicht mit WIBC verknüpft (Wasserstoff, Gas, Konjunktur)', () => {
+  const g = new Game({ store: new Store(fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-news-h2-'))), now: () => Date.now() });
+  const n = { id: 'h2', title: 'Drei Euro für saubere Energie: „Grüner Wasserstoff kann so günstig werden wie Erdgas“', source: 'Test', real: true,
+    sentiment: 0.6, sectors: ['energy'], ts: Date.now(), analysis: { sentiment: 0.6, sectors: ['energy'], topics: { gas: -0.5, growth: 0.4 }, strength: 0.9, reasons: [] } };
+  const rnd = Math.random;
+  let aff;
+  try { Math.random = () => 0.5; aff = g.econ.newsImpact(n); } finally { Math.random = rnd; }
+  assert.ok(aff.includes('GAS'), 'Gas bleibt verknüpft');
+  assert.ok(!aff.includes('WIBC'), `WIBC verknüpft: ${aff.join(', ')}`);
+});
+
+test('Feeds: Sammeltitel wie „Schlagzeilen“ werden nicht als Meldung übernommen', async () => {
+  const { parseFeed, placeholderTitle } = await import('./news.js');
+  const xml = `<?xml version="1.0"?><rss version="2.0"><channel><title>DW – Alle Nachrichten</title>
+    <item><title>Schlagzeilen</title><link>https://example.org/a</link></item>
+    <item><title>Nachrichten</title><link>https://example.org/c</link></item>
+    <item><title>WEF: Millionen Jobs kommen hinzu, Weiterbildungslücke wächst</title><link>https://example.org/b</link></item></channel></rss>`;
+  const r = parseFeed(xml);
+  assert.deepEqual(r.items.map((x) => x.title), ['WEF: Millionen Jobs kommen hinzu, Weiterbildungslücke wächst']);
+  assert.equal(placeholderTitle('Schlagzeilen:'), true);
+  assert.equal(placeholderTitle('Schlagzeilen aus Berlin: Koalition einigt sich'), false);
+});

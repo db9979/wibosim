@@ -120,6 +120,18 @@ export class FeedError extends Error {
   constructor(kind, message, http = null) { super(message); this.kind = kind; this.http = http; }
 }
 
+/** Sammel- und Platzhaltertitel mancher Feeds („Schlagzeilen“, „Nachrichten“, Name des Feeds) – keine eigene Meldung */
+const PLACEHOLDER = new Set(['schlagzeilen', 'die schlagzeilen', 'top-schlagzeilen', 'nachrichten', 'die nachrichten', 'alle nachrichten',
+  'meldungen', 'aktuelle meldungen', 'top-meldungen', 'topmeldungen', 'aktuell', 'aktuelles', 'news', 'top-news', 'topnews', 'newsticker',
+  'liveticker', 'ticker', 'überblick', 'nachrichtenüberblick', 'das wichtigste', 'kurznachrichten', 'kurzmeldungen', 'startseite', 'home']);
+export function placeholderTitle(title, source = '') {
+  const t = String(title ?? '').toLowerCase().replace(/[\s\u00a0]+/g, ' ').replace(/^[\s\p{P}]+|[\s\p{P}]+$/gu, '').trim();
+  if (!t) return true;
+  if (PLACEHOLDER.has(t)) return true;
+  const src = String(source ?? '').toLowerCase().trim();
+  return !!src && (t === src || src.startsWith(`${t} `) || src.endsWith(` ${t}`)) && t.split(' ').length <= 3;
+}
+
 /** RSS 2.0, RSS 1.0 (RDF) oder Atom zerlegen → { source, items: [{ key, title, desc, link }] } (Anrisstext gekürzt) */
 export function parseFeed(xmlText, url = '') {
   let xml;
@@ -132,7 +144,7 @@ export function parseFeed(xmlText, url = '') {
   const items = [];
   for (const it of [].concat(raw ?? [])) {
     const title = clean(it?.title);
-    if (!title) continue;
+    if (!title || placeholderTitle(title, source)) continue;   // Sammeltitel wie „Schlagzeilen“ ohne eigene Meldung
     // Atom: <link href="…"/> (auch mehrere), RSS: <link>…</link>
     const links = [].concat(it.link ?? []);
     const link = links.map((l) => (typeof l === 'string' ? l : l?.['@_href'] ?? text(l))).find((l) => /^https?:\/\//i.test(l ?? '')) ?? null;

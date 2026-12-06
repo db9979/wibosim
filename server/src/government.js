@@ -200,7 +200,11 @@ export class Government {
   #publishPoll() {
     const proj = this.projected().shares;
     const inst = INSTITUTES[Math.floor(Math.random() * INSTITUTES.length)];
-    const shares = Object.fromEntries(Object.entries(proj).map(([k, v]) => [k, clamp(v + gauss() * 0.012, 0, 1)]));
+    const noisy = Object.entries(proj).map(([k, v]) => [k, clamp(v + gauss() * 0.012, 0, 1)]);
+    // Streuung verschiebt nur zwischen den Parteien: zusammen bleibt es bei der Projektion (Rest = Sonstige, nie über 100 %)
+    const want = Math.min(1, Object.values(proj).reduce((a, b) => a + b, 0));
+    const got = noisy.reduce((a, [, v]) => a + v, 0);
+    const shares = Object.fromEntries(noisy.map(([k, v]) => [k, got > 0 ? v * want / got : v]));
     const poll = { ts: this.g.clock.now(), day: this.g.day, institute: inst, shares };
     this.polls.unshift(poll);
     if (this.polls.length > 40) this.polls.pop();

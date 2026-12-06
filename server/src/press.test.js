@@ -180,3 +180,20 @@ test('Archiv: begrenzt, Ausgabe desselben Tages wird ersetzt, Vorabausgabe bei l
   settings.game.pressPaper = false;
   try { assert.equal(g.press.onClose(), null); } finally { settings.game.pressPaper = true; }
 });
+
+test('Zeitung: Zahlen wie Indexseite und Marktliste (im Abend-/Wochenendhandel der Schlusskurs), Stand genannt', () => {
+  const { g } = setup();
+  const s = firstStock(g);
+  s.prevClose = s.last;
+  s.close = s.last * 0.9;                  // Schluss −10 %
+  s.ah = true; s.last = s.close * 0.9;     // außerbörslicher Wochenendkurs noch einmal −10 %
+  g.market.phase = 'closed';
+  const { issue } = g.press.build({ kind: 'vorab' });
+  const m = issue.movers.down.find((x) => x.symbol === s.symbol);
+  assert.ok(m, 'größter Verlierer');
+  assert.equal(m.change, -10);
+  assert.equal(m.last, Math.round(s.close * 100) / 100);
+  assert.equal(issue.index.value, Math.round(g.index().value * 100) / 100);
+  assert.equal(issue.index.change, Math.round(g.index().change * 100) / 100);
+  assert.equal(issue.close, true);
+});

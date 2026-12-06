@@ -52,6 +52,15 @@ function article(a, { cls = '', h = 'h3' } = {}) {
   return `<article class="pr-art ${cls}"><${h} class="pr-h">${esc(a.title)}</${h}><p class="pr-txt">${txt(a.text)} ${kiTag(a.by)}</p></article>`;
 }
 
+/** Zeitpunkt der Zahlen in der Kopfzeile: „Stand: Schluss Fr 04.12.26“ oder „Stand: Fr 04.12.26, 14:32 Uhr“ */
+export function standLbl(x) {
+  const d = dayLbl(x.day, { wd: true });
+  if (x.close == null) return x.kind === 'abend' ? `Stand: Schluss ${d}` : d;   // ältere Ausgaben ohne Angabe
+  if (x.close) return `Stand: Schluss ${d}`;
+  const t = Number.isFinite(x.ts) ? new Date(x.ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '';
+  return t ? `Stand: ${d}, ${t} Uhr` : `Stand: ${d}`;
+}
+
 /** Die Zeitungsseite (HTML) – für den Reiter „Zeitung“ unter Nachrichten */
 export function paperHtml() {
   if (!paper) {
@@ -75,7 +84,7 @@ export function paperHtml() {
     <header class="pr-mast">
       ${art('paper', { cls: 'pr-mast-art' })}
       <div class="pr-mast-t"><h2 class="pr-name">${esc(x.name)}</h2><p class="pr-claim">${esc(paper.claim)}</p></div>
-      <p class="pr-line"><span>Nr. ${int(x.nr)}</span><span>${edition}</span><span>${esc(dayLbl(x.day, { wd: true }))}</span><span class="pr-line-ix">WIBO-10 <b class="num">${num(ix.value)}</b> ${mv(ix.change ?? 0)}</span></p>
+      <p class="pr-line"><span>Nr. ${int(x.nr)}</span><span>${edition}</span><span>${esc(standLbl(x))}</span><span class="pr-line-ix">WIBO-10 <b class="num">${num(ix.value)}</b> ${mv(ix.change ?? 0)}</span></p>
     </header>
     ${latest ? '' : `<p class="pr-old">${icon('archive', { size: 14 })} Ältere Ausgabe aus dem Archiv · <button type="button" class="linkish" data-act="paperIssue" data-id="">Zur neuesten Ausgabe</button></p>`}
     <section class="pr-lead" aria-label="Aufmacher">
