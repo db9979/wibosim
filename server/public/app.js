@@ -18,6 +18,7 @@ import { initCareer } from './js/career.js';
 import { initSeasonReview } from './js/seasonreview.js';
 import { initSocial, showCommunity, loadFriends, markRead } from './js/social.js';
 import { initInbox, showInbox } from './js/inbox.js';
+import { initPlayerPick } from './js/playerpick.js';
 import { initAccount, openAuth, openSettings, setNovice, logout } from './js/account.js';
 import { startTour } from './js/tutorial.js';
 import { initTheme, setTheme } from './js/theme.js';
@@ -388,6 +389,7 @@ async function main() {
   initSeasonReview();
   initSocial(go);
   initInbox();
+  initPlayerPick();   // Spielerauswahl für alle Namensfelder (Vorschläge und Suche)
   // Kleine Bilder in der Hauptnavigation (Rechner)
   const NAV_ART = { heute: 'check', markt: 'chart', depot: 'briefcase', termine: 'calendar', parlament: 'parliament', battles: 'swords', clans: 'clan', fortschritt: 'trophy', community: 'users', news: 'news', hilfe: 'book' };
   for (const b of $$('#mainnav [data-view]')) if (NAV_ART[b.dataset.view] && !b.querySelector('.nav-art')) b.insertAdjacentHTML('afterbegin', art(NAV_ART[b.dataset.view], { cls: 'nav-art' }));

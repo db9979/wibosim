@@ -17,6 +17,7 @@ Alle Texte sind deutsch. Beträge in Euro, Prozentwerte als Zahl in Prozent (z. 
 | `GET /api/health` | – | `{ok, lastTickAt, players, online, day, season, phase, timeMode}` – 503, wenn der Spieltakt hängt |
 | `GET /metrics` | lokal / `OPS_TOKEN` | Prometheus-Text; nur aus dem Container (127.0.0.1 ohne `x-forwarded-for`) oder mit `x-ops-token` bzw. `Authorization: Bearer` = `OPS_TOKEN`, sonst 403 |
 | `GET /api/players/online` | lokal / `OPS_TOKEN` | Namen der Spieler mit offener Verbindung (wie `/metrics` geschützt) |
+| `GET /api/players/search?q=&for=` | angemeldet | Spielersuche bzw. Vorschläge für Namensfelder (siehe „Spielersuche und Vorschläge“) |
 | `GET /api/admin/overview` | Admin | `{players[], online, season, day, phase, macro, cases[], symbols[], mailEnabled, sectors, uptime, memoryMb, backups[], comments[], tickMs}` |
 | `GET /api/admin/settings` | Admin | `{values: {game, news, smtp}, schema: {section: {key: {group, label, unit, min, max, enum, type, secret, default}}}, calendar: {mode, label, daysPerYear, quarterDays, seasonDays, dev}}` – interne Zeitwerte (Zeitmodus, Tageslänge, Kalenderlängen) fehlen in `values` und `schema` und lassen sich per PUT nicht ändern (nur mit Entwickler-Uhr) |
 | `PUT /api/admin/settings` | Admin | `{game?: {...}, news?: {...}, smtp?: {...}}` → wie GET + `changed: ['game.tickMs', …]`; Fehler als `{error}` |
@@ -971,6 +972,27 @@ WebP: RIFF-Länge = Dateilänge, keine Animation, keine Metadaten), Abmessungen 
 
 WebSocket: `hello.imgs` und Rundruf `{type: 'imgs', imgs: {av: {Spielername: Datei}, logo: {Symbol: Datei}}}`, sobald sich sichtbare Bilder ändern.
 Einstellungen (Gruppe „Eigene Bilder“): `imgEnabled`, `imgAvatarReview`, `imgChangeHours`, `imgDailyMax`, `imgQueueMax`.
+
+## Spielersuche und Vorschläge (`src/playersearch.js`, `src/routes/players.js`)
+
+`GET /api/players/search?q=&for=clan|battle|dm|friend|profile` – angemeldet (`Authorization: Bearer …`), `Cache-Control: private, no-store`.
+
+- Mit `q` (2–20 Zeichen): Suche nach Anfang, Wortanfang (`_`, `-`, `.`, Leerzeichen trennen) oder Teil des Namens, Groß/Klein egal;
+  sortiert nach Trefferart, wählbar, online, zuletzt aktiv. Ein Zeichen → 400 „Bitte mindestens 2 Zeichen eingeben“.
+- Ohne `q`: Vorschläge zum Zweck – `clan`: aktive Spieler (14 Tage) ohne Clan, ähnliches Level, online, ohne offene Einladung
+  des eigenen Clans; `battle`: Freunde, frühere Gegner, ähnliche Elo (±120), online; `dm`: Freunde, Clan-Mitglieder, letzte
+  Kontakte – nur wer dich anschreiben lässt (Nachrichten-Freigabe); `friend`: Clan-Mitglieder, häufige Gegner, ähnliches
+  Niveau (ohne die, denen du folgst); `profile`: Freunde und wer online ist.
+- Nie enthalten: man selbst, gesperrte oder gelöschte Konten, Spieler, die man blockiert hat oder die einen blockiert haben;
+  Rivalen nur bei `battle`, `friend`, `profile`.
+- Antwort `{q, for, mode: 'search'|'suggest', players: [{name, level, tier, online, seen, clan, av, rival, reason, ok, note}]}`,
+  höchstens 8 Einträge. `seen` grob: `online`, `heute`, `diese Woche`, `diesen Monat`, `länger her` (Rivalen `null`);
+  `clan` = Kürzel; `av` = eigenes Bild vorhanden; `reason` z. B. „Freund“, „ohne Clan“, „ähnliches Niveau“, „früherer Gegner“;
+  `ok: false` mit `note` (z. B. „schon in einem Clan“, „nimmt keine Nachrichten an“, „du folgst bereits“, „gerade im Battle“) –
+  nur in Suchtreffern, Vorschläge sind immer wählbar. Keine E-Mail, keine Depots, keine genauen Zeiten.
+- Grenzen: 90 Anfragen je Minute und Anschluss, je Spieler 40 je Minute und 400 je Stunde (429 „Zu viele Suchanfragen“).
+  Zähler in `/metrics`: `wibosim_player_search_total{kind="search|suggest|throttled"}`.
+- Client: `public/js/playerpick.js` (Combobox mit Listbox, `ppAttrs(zweck)` an jedem Namensfeld).
 
 ## Karriere über alle Saisons (`career.js`)
 

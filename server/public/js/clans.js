@@ -7,6 +7,7 @@ import { toast, ask, openModal } from './ui.js';
 import { renderComments } from './social.js';
 import { esc, $, int, num, eur, chg, frac, when, dateY, patch, player, debounce } from './util.js';
 import { logo } from './logos.js';
+import { ppAttrs, ppRowHtml, fetchPlayers, forgetPlayers, fieldError } from './playerpick.js';
 
 let navigate = () => {};
 let query = '';
@@ -56,11 +57,35 @@ function clubHtml(c) {
       <div><small>Gründer</small><b class="small">${esc(c.founder)}</b></div>
     </div>
     ${founder ? `<div class="grid2 tight">
-      <form class="inline-form" id="clanInviteForm"><label class="sr" for="clInvite">Spieler einladen</label><input id="clInvite" data-k="clInvite" placeholder="Spielername einladen" autocomplete="off" minlength="3" maxlength="20"><button type="submit" class="btn">Einladen</button></form>
+      <form class="inline-form" id="clanInviteForm"><label class="sr" for="clInvite">Spieler in den Clan einladen</label><input id="clInvite" data-k="clInvite" ${ppAttrs('clan')} placeholder="Spieler suchen und einladen" minlength="3" maxlength="20"><button type="submit" class="btn">Einladen</button></form>
       <label class="check"><input type="checkbox" data-act="clanOpen" ${c.open ? 'checked' : ''}> Offener Beitritt</label></div>
       ${c.invites.length ? `<p class="small muted">Offene Einladungen: ${c.invites.map((i) => esc(i.name)).join(', ')}</p>` : ''}` : ''}
     </div>
     <div class="body flush scroll-x"><table><thead><tr><th>Mitglied</th><th class="num">Rendite</th><th class="num">Trades</th><th><span class="sr">Aktion</span></th></tr></thead><tbody>${members}</tbody></table></div></div>`;
+}
+
+// ================================================================ Vorschläge für den Clan (Gründer, solange Plätze frei sind)
+let sugg = { ts: 0, list: [], loading: false, clubId: null };
+const SUGG_MS = 90_000;
+async function loadSuggestions(c, { fresh = false } = {}) {
+  if (sugg.loading) return;
+  if (!fresh && sugg.clubId === c.id && Date.now() - sugg.ts < SUGG_MS) return;
+  sugg.loading = true;
+  try {
+    const d = await fetchPlayers('clan', '', { fresh });
+    sugg = { ts: Date.now(), list: (d.players ?? []).filter((p) => p.ok).slice(0, 5), loading: false, clubId: c.id };
+  } catch { sugg = { ...sugg, ts: Date.now(), loading: false, clubId: c.id }; }
+  if (S.view === 'clans') render();
+}
+function suggestHtml(c) {
+  if (!c.isFounder || c.members.length >= c.maxMembers) return '';
+  if (sugg.clubId !== c.id || Date.now() - sugg.ts > SUGG_MS) loadSuggestions(c);
+  if (!sugg.list.length) return '';
+  const free = c.maxMembers - c.members.length;
+  return `<div class="card pp-sugg"><h2 class="card-h"><span>Vorschläge für deinen Clan</span><span class="muted small">${int(free)} ${free === 1 ? 'Platz' : 'Plätze'} frei</span></h2><div class="body">
+    <ul class="plain pp-sugg-list">${sugg.list.map((p) => `<li class="pp-sugg-row"><button type="button" class="pp-sugg-p" data-act="profile" data-name="${esc(p.name)}" aria-label="Profil von ${esc(p.name)}">${ppRowHtml(p, { size: 40, chip: false })}</button>
+      <button type="button" class="btn small" data-act="clanInviteName" data-name="${esc(p.name)}" aria-label="${esc(p.name)} einladen">Einladen</button></li>`).join('')}</ul>
+    <p class="muted small">Aktive Spieler ohne Clan auf ähnlichem Niveau. Eingeladene verschwinden aus der Liste.</p></div></div>`;
 }
 
 function fundHtml(c) {
@@ -137,7 +162,7 @@ function render() {
   if (!loggedIn()) main = '<div class="card"><div class="body"><p>Bitte <button type="button" class="linkish" data-act="login">anmelden</button>, um einen Clan zu gründen oder beizutreten. Rangliste und Suche siehst du unten.</p></div></div>';
   else if (!d) main = '<p class="muted pad">Lade …</p>';
   else if (!d.club) main = `${invitesHtml(d.invites)}${createHtml()}${holdingsHtml(d.holdings)}`;
-  else main = `${invitesHtml(d.invites)}<div class="grid2">${clubHtml(d.club)}${fundHtml(d.club)}</div>${holdingsHtml(d.holdings)}`;
+  else main = `${invitesHtml(d.invites)}<div class="grid2">${clubHtml(d.club)}${fundHtml(d.club)}</div>${suggestHtml(d.club)}${holdingsHtml(d.holdings)}`;
   keepPatch($('#clMain'), main);
   const wall = d?.club?.wall;
   $('#clWallCard').hidden = !wall;
@@ -187,7 +212,10 @@ export function initClans(nav) {
     const act = a.dataset.act;
     if (act === 'clanShow') showClanModal(a.dataset.id);
     else if (act === 'clanJoin') { if (await run('clanJoin', { clanId: a.dataset.id }, (r) => `Clan beigetreten${r.clan?.club ? `: [${r.clan.club.tag}] ${r.clan.club.name}` : ''} – willkommen!`)) document.querySelector('.modal-x')?.click(); }
-    else if (act === 'clanDecline') run('clanDecline', { clanId: a.dataset.id }, 'Einladung abgelehnt.');
+    else if (act === 'clanInviteName') {
+      const name = a.dataset.name;
+      if (await run('clanInvite', { name }, `Einladung an ${name} gesendet.`)) { forgetPlayers('clan'); sugg.list = sugg.list.filter((p) => p.name !== name); render(); loadSuggestions(S.clan?.club ?? {}, { fresh: true }); }
+    } else if (act === 'clanDecline') run('clanDecline', { clanId: a.dataset.id }, 'Einladung abgelehnt.');
     else if (act === 'clanLeave') {
       const c = S.clan?.club;
       const last = c && c.members.length === 1;
@@ -212,8 +240,15 @@ export function initClans(nav) {
     if (id === 'clanCreateForm') {
       if (await run('clanCreate', { name: $('#clName').value.trim(), tag: $('#clTag').value.trim().toUpperCase(), open: $('#clOpen').checked }, (r) => `Clan gegründet${r.clan?.club ? `: [${r.clan.club.tag}] ${r.clan.club.name}` : ''}.`)) { $('#clName') && ($('#clName').value = ''); }
     } else if (id === 'clanInviteForm') {
-      const name = $('#clInvite').value.trim();
-      if (name && await run('clanInvite', { name }, `Einladung an ${name} gesendet.`)) $('#clInvite').value = '';
+      const inp = $('#clInvite'), name = inp.value.trim();   // Wert erst beim Absenden lesen (Spielerauswahl)
+      if (!name) { fieldError(inp, 'Bitte einen Spielernamen eingeben oder einen Vorschlag wählen'); return; }
+      try {
+        const r = await request('clanInvite', { name });
+        if (r.clan) { S.clan = r.clan; changed('clan'); }
+        toast(`Einladung an ${name} gesendet.`, 'ok');
+        const now = $('#clInvite'); if (now) now.value = '';
+        forgetPlayers('clan'); sugg.list = sugg.list.filter((p) => p.name !== name); render();
+      } catch (err) { if (!fieldError($('#clInvite'), err.message)) toast(err.message, 'err'); }
     } else if (id === 'clanSearchForm') { query = $('#clSearch').value.trim(); loadClans(); }
     else if (id === 'fundInvestForm') {
       const amount = Number($('#fInvest').value);

@@ -8,6 +8,7 @@ import { toast, ask, browserNotify } from './ui.js';
 import { esc, int, time } from './util.js';
 import { avatar } from './avatar.js';
 import { icon } from './icons.js';
+import { ppAttrs, fieldError } from './playerpick.js';
 
 export const DM_MAX = 1000;
 export const POLICY_LABEL = { all: 'Alle Spieler', friends: 'Nur Freunde & Clan', none: 'Niemand' };
@@ -112,12 +113,10 @@ export function renderComposePane(pane, to = '') {
   if (pane._dmWith === '\u0000new' && pane.querySelector('.dm-new')) return;
   pane._dmWith = '\u0000new';
   pane._html = null;
-  const names = [...new Set([...(S.friends ?? []).map((f) => f.name), ...convs().filter((c) => !c.gone).map((c) => c.with)])].sort((a, b) => a.localeCompare(b, 'de'));
   pane.innerHTML = `<div class="ib-tools"><button type="button" class="btn ghost small ib-back" data-ib="back">${icon('back', { size: 16 })} Zurück</button></div>
     <form class="dm-form dm-new" data-dm-form="new">
       <h2>Neue Nachricht</h2>
-      <div class="field"><label for="dmTo">An (Spielername)</label><input id="dmTo" list="dmNames" autocomplete="off" required minlength="3" maxlength="20" value="${esc(to)}" placeholder="Spielername"></div>
-      <datalist id="dmNames">${names.map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
+      <div class="field"><label for="dmTo">An (Spielername)</label><input id="dmTo" ${ppAttrs('dm')} required minlength="3" maxlength="20" value="${esc(to)}" placeholder="Name suchen oder Vorschlag wählen"></div>
       <div class="field"><label for="dmText">Nachricht</label><textarea id="dmText" rows="6" maxlength="${DM_MAX}" required placeholder="Deine Nachricht …"></textarea></div>
       <div class="dm-foot"><span class="muted small" data-dm-count>0 / ${DM_MAX}</span><button type="submit" class="btn">Senden</button></div>
       <p class="muted small">Nachrichten sind privat zwischen euch beiden. Keine Links, höchstens ${int(DM_MAX)} Zeichen. Wer schreiben darf, stellt jeder selbst ein – voreingestellt sind Freunde und Clan.</p>
@@ -173,7 +172,8 @@ async function sendForm(f) {
   const ta = f.querySelector('#dmText');
   const to = f.dataset.dmForm === 'new' ? f.querySelector('#dmTo').value.trim() : f.dataset.with;
   const text = ta.value.trim();
-  if (!to) { toast('Bitte einen Empfänger angeben', 'err'); return; }
+  const toEl = f.dataset.dmForm === 'new' ? f.querySelector('#dmTo') : null;
+  if (!to) { if (!fieldError(toEl, 'Bitte einen Empfänger angeben')) toast('Bitte einen Empfänger angeben', 'err'); return; }
   if (!text) { toast('Die Nachricht ist leer', 'err'); return; }
   const btn = f.querySelector('[type="submit"]');
   btn.disabled = true;
@@ -184,7 +184,10 @@ async function sendForm(f) {
     ta.value = '';
     if (thread.with === r.with) { if (!thread.msgs.some((m) => m.id === r.msg.id)) thread.msgs.push(r.msg); }
     openConv(r.with);
-  } catch (e) { toast(e.message, 'err'); }
+  } catch (e) {
+    // Empfänger falsch oder nimmt nichts an: Meldung direkt am Feld „An“
+    if (!(toEl && /Spieler|nimmt|blockiert|selbst|Rivalen/.test(e.message) && fieldError(toEl, e.message))) toast(e.message, 'err');
+  }
   btn.disabled = false;
 }
 

@@ -40,6 +40,7 @@ export function installOps(app, ctx) {
       '# TYPE wibosim_rss_bytes gauge', `wibosim_rss_bytes ${mem.rss}`,
       '# TYPE wibosim_heap_used_bytes gauge', `wibosim_heap_used_bytes ${mem.heapUsed}`,
       '# TYPE wibosim_heap_limit_bytes gauge', `wibosim_heap_limit_bytes ${heapLimit}`,
+      ...(ctx.playerSearch ? ['# TYPE wibosim_player_search_total counter', ...Object.entries(ctx.playerSearch.stats).map(([k, v]) => `wibosim_player_search_total{kind="${k}"} ${v}`)] : []),
       '# TYPE wibosim_day gauge', `wibosim_day ${game.day}`,
       '# TYPE wibosim_index gauge', `wibosim_index ${game.index().value.toFixed(2)}`,
     ];

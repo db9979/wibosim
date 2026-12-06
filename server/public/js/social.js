@@ -6,6 +6,7 @@ import { request } from './net.js';
 import { toast, openModal } from './ui.js';
 import { esc, $, int, pct, chg, ago, dateY, patch, player, meter, kiBadge, setText } from './util.js';
 import { icon } from './icons.js';
+import { ppAttrs, fieldError, forgetPlayers } from './playerpick.js';
 import { itemBadge } from './badges.js';
 import { inviteCardHtml, loadInvites } from './invite.js';
 import { openDmWith } from './inbox.js';
@@ -177,17 +178,25 @@ function renderCommunity() {
   const fr = S.friends ?? [];
   patch(el, `<div class="grid2 page">
     <div class="col-stack"><div class="card"><h2 class="card-h">Freunde <span class="muted small">${int(fr.length)}</span></h2><div class="body">
-      <form class="inline-form" id="followForm"><label class="sr" for="followName">Spielername</label><input id="followName" data-k="followName" placeholder="Spielername" autocomplete="off" minlength="3" maxlength="20"><button type="submit" class="btn">Folgen</button></form>
+      <form class="inline-form" id="followForm"><label class="sr" for="followName">Spieler zum Folgen</label><input id="followName" data-k="followName" ${ppAttrs('friend')} placeholder="Name suchen oder Vorschlag wählen" minlength="3" maxlength="20"><button type="submit" class="btn">Folgen</button></form>
       ${fr.length ? `<div class="scroll-x"><table class="friends"><thead><tr><th>Spieler</th><th class="num">Rendite</th><th class="num">Elo</th><th class="num">Level</th><th><span class="sr">Aktionen</span></th></tr></thead><tbody>
         ${fr.map((f) => `<tr><td><span class="${f.online ? 'online' : 'offline'}" aria-label="${f.online ? 'online' : 'offline'}">●</span> ${player(f.name, { av: 28 })}${f.inBattle ? ' <span class="badge-s battle">im Battle</span>' : ''}<small class="muted block">${f.online ? 'online' : `zuletzt ${ago(f.lastSeen)}`}</small></td>
           <td class="num" data-l="Rendite">${chg(f.returnPct)}</td><td class="num" data-l="Elo">${int(f.elo)}</td><td class="num" data-l="Level">${int(f.level)}</td>
           <td class="row-actions"><button type="button" class="btn ghost small" data-act="challengeName" data-name="${esc(f.name)}">Battle</button><button type="button" class="btn ghost small" data-act="unfollow" data-name="${esc(f.name)}" data-k="unf-${esc(f.name)}">Entfolgen</button></td></tr>`).join('')}</tbody></table></div>`
         : emptyArt('users', 'Du folgst noch niemandem. Suche oben nach einem Namen oder klicke auf einen Spieler, z. B. in der Rangliste.', { size: 'sm' })}
     </div></div>
+    ${findCardHtml()}
     ${inviteCardHtml()}</div>
     <div class="col-stack"><div class="card"><h2 class="card-h">Posteingang</h2><div class="body scroll-y">${inboxHtml()}</div></div>
     ${interviewsCardHtml()}</div>
   </div>`);
+}
+
+/** Spieler finden: Name suchen, Profil öffnen */
+function findCardHtml() {
+  return `<div class="card pp-find"><h2 class="card-h">Spieler finden</h2><div class="body">
+    <form class="inline-form" id="ppFindForm" role="search"><label class="sr" for="ppFind">Spieler suchen</label><input id="ppFind" data-k="ppFind" ${ppAttrs('profile')} placeholder="Name eingeben – Profil öffnen" maxlength="20"><button type="submit" class="btn ghost">Profil</button></form>
+    <p class="muted small">Vorschläge beim Antippen: deine Freunde und wer gerade online ist.</p></div></div>`;
 }
 
 // ================================================================ Init
@@ -206,12 +215,24 @@ export function initSocial(nav) {
     } else if (act === 'challengeName') navigate('battles', { challenge: a.dataset.name });
   });
   document.addEventListener('submit', async (e) => {
+    if (e.target.id === 'ppFindForm') {
+      e.preventDefault();
+      const inp = $('#ppFind'), name = inp.value.trim();
+      if (name.length < 2) { fieldError(inp, 'Bitte mindestens 2 Zeichen eingeben'); return; }
+      openProfile(name);
+      return;
+    }
     if (e.target.id !== 'followForm') return;
     e.preventDefault();
-    const name = $('#followName').value.trim();
-    if (!name) return;
-    try { S.friends = (await request('follow', { name })).friends; changed('friends'); toast(`Du folgst jetzt ${name}.`, 'ok'); } catch (err) { toast(err.message, 'err'); }
+    const inp = $('#followName'), name = inp.value.trim();   // Wert erst beim Absenden lesen (Spielerauswahl)
+    if (!name) { fieldError(inp, 'Bitte einen Spielernamen eingeben oder einen Vorschlag wählen'); return; }
+    try {
+      S.friends = (await request('follow', { name })).friends; changed('friends'); toast(`Du folgst jetzt ${name}.`, 'ok');
+      inp.value = ''; forgetPlayers('friend');
+    } catch (err) { if (!fieldError(inp, err.message)) toast(err.message, 'err'); }
   });
+  // Spieler finden: Wahl eines Eintrags öffnet gleich das Profil
+  document.addEventListener('pp-pick', (e) => { if (e.target.id === 'ppFind') { openProfile(e.detail.name); e.target.value = ''; } });
   sub('inbox profile dms', renderBell);
   sub('friends invites interviews', () => { if (S.view === 'community') renderCommunity(); });
 }

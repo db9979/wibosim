@@ -365,7 +365,7 @@ export const CARD_HELP = {
   clans: {
     match: ['Clan gründen', 'Clans finden', 'Clan-Rangliste'], title: 'Clans', chapter: 'wettbewerb', terms: ['Clan-Wochenziel'],
     what: 'Gemeinsam spielen: bis zu 12 Mitglieder, eigener Fonds, Pinnwand, gemeinsame Rangliste und Wochenziel.',
-    how: ['Einen Clan gründen oder einem offenen Clan beitreten.', 'Auf der Pinnwand Strategien absprechen.'],
+    how: ['Einen Clan gründen oder einem offenen Clan beitreten.', 'Als Gründer Mitspieler einladen: ins Feld tippen zeigt Vorschläge, Tippen sucht nach Namen. Solange Plätze frei sind, schlägt die Karte „Vorschläge für deinen Clan“ aktive Spieler ohne Clan vor.', 'Auf der Pinnwand Strategien absprechen.'],
     effect: 'Die Clan-Rangliste wertet die Leistung der Mitglieder. Das Wochenziel „Feierabend“ zählt Tipps, HV-Stimmen und Abendtrades aller Mitglieder; ist es erreicht, bekommt jedes Mitglied 60 XP.',
     tip: 'Bei Hauptversammlungen kann ein geschlossen abstimmender Clan die Fonds überstimmen.',
   },
@@ -390,6 +390,13 @@ export const CARD_HELP = {
     effect: 'Sobald ein eingeladener Spieler seinen ersten Handel macht, bekommt ihr beide XP; du erhältst den Erfolg „Netzwerker“ (Stufen bei 3 und 10 aktiven Freunden). Spielgeld gibt es dafür nicht.',
     tip: 'Keine Zweitkonten: Einladungen vom selben Anschluss (gleiche IP) bringen keine XP – die Freundschaft entsteht trotzdem.',
   },
+  spielersuche: {
+    match: ['Spieler finden', 'Vorschläge für deinen Clan'], title: 'Spieler suchen und vorschlagen', chapter: 'wettbewerb', terms: ['Rivale'],
+    what: 'Überall, wo ein Spielername gebraucht wird – Clan-Einladung, Battle-Herausforderung, neue Nachricht, Folgen, Spieler finden –, hilft eine Auswahlliste.',
+    how: ['Ins Feld tippen oder klicken: Vorschläge passend zum Zweck erscheinen (z. B. Freunde und frühere Gegner fürs Battle, Freunde, Clan und letzte Kontakte für Nachrichten).', 'Ab zwei Buchstaben wird nach Namen gesucht – Anfang oder Teil des Namens genügt, Groß- und Kleinschreibung egal.', 'Pfeiltasten wählen, Enter übernimmt, Esc schließt die Liste. Am Handy einfach antippen.'],
+    effect: 'Jeder Eintrag zeigt Level, Liga, ob jemand online ist, das Clan-Kürzel und warum er vorgeschlagen wird. Grau heißt: für diesen Zweck nicht möglich (schon im Clan, nimmt keine Nachrichten an …). Gesperrte Konten und Spieler, die du blockiert hast oder die dich blockiert haben, erscheinen nicht; Rivalen nur dort, wo sie mitspielen (Battles, Folgen, Profil).',
+    tip: 'Die Suche zeigt höchstens acht Treffer – bei vielen ähnlichen Namen einfach weitertippen.',
+  },
   hebel: {
     match: ['Hebelprodukte'], title: 'Hebelprodukte', chapter: 'hebel', terms: ['Optionsschein', 'Turbo', 'Knock-out', 'Hebel', 'Zeitwert', 'Finanzierungskosten'],
     what: 'Optionsscheine (Call/Put) und Turbo-Zertifikate des fiktiven Emittenten Wiborische Handelsbank auf die zehn WIBO-10-Werte, den WIBO-10, Gold und Öl sowie Turbos auf Erdgas und WiboCoin.',
@@ -400,7 +407,7 @@ export const CARD_HELP = {
   social: {
     match: ['Freunde', 'Posteingang', 'Pinnwand', 'Gesendete Einladungen'], title: 'Community', chapter: 'wettbewerb', terms: [],
     what: 'Freunde, Nachrichten, Einladungen und Pinnwände.',
-    how: ['Profile anderer Spieler über ihren Namen öffnen.', 'Benachrichtigungen landen im Posteingang (Glocke oben).'],
+    how: ['Profile anderer Spieler über ihren Namen öffnen – oder unter „Spieler finden“ suchen.', 'Benachrichtigungen landen im Posteingang (Glocke oben).'],
     effect: 'Soziale Funktionen beeinflussen keine Kurse – aber Absprachen im Clan schon (z. B. bei Hauptversammlungen).',
     tip: 'Bitte freundlich bleiben – Moderation und Stummschaltung gibt es auch in Wiborien.',
   },

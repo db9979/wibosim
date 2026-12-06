@@ -5557,3 +5557,44 @@ body.firm-own[data-view="gruender"] #vhead { display: none; }
   .fb-used { transition: none; }
 }
 .fpb-list, .fpb-prods, .fpb-holders, .fpb-grades, .fs-list, .fb-items, .fl-marks, .fq-why { list-style: none; padding-left: 0; }
+/* ---------- Spielerauswahl (playerpick.js): Vorschläge und Suche für Namensfelder, Clan-Vorschläge */
+.pp-pop { position: fixed; z-index: 97; overflow-y: auto; overscroll-behavior: contain; background: var(--panel); border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line));
+  border-radius: var(--radius); box-shadow: 0 14px 34px -10px var(--shadow-lg, rgba(0,0,0,.45)); padding: 4px; animation: pp-in .14s ease-out; }
+.pp-pop.up { animation-name: pp-in-up; }
+@keyframes pp-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@keyframes pp-in-up { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.pp-head { font-size: var(--fs-xs); font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); padding: 6px 10px 4px; }
+.pp-list { list-style: none; margin: 0; padding: 0; }
+.pp-opt { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 10px; border-radius: calc(var(--radius) - 3px); cursor: pointer; }
+.pp-opt:hover, .pp-opt.act { background: color-mix(in srgb, var(--accent) 12%, var(--panel2)); }
+.pp-opt.act { box-shadow: inset 3px 0 0 var(--accent); }
+.pp-opt.off { cursor: default; opacity: .62; }
+.pp-opt.off:hover { background: transparent; }
+.pp-av { position: relative; flex: none; display: inline-flex; }
+.pp-dot { position: absolute; right: -1px; bottom: -1px; width: 11px; height: 11px; border-radius: 50%; background: var(--up); border: 2px solid var(--panel); }
+.pp-main { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 1px; }
+.pp-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-name mark { background: color-mix(in srgb, var(--gold) 30%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }
+.pp-tag { font-weight: 700; font-size: var(--fs-xs); color: var(--accent); margin-left: 2px; }
+.pp-sub { font-size: var(--fs-sm); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-why { flex: none; max-width: 42%; font-size: var(--fs-xs); font-weight: 600; padding: 3px 8px; border-radius: 999px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  color: color-mix(in srgb, var(--accent) 80%, var(--text)); background: color-mix(in srgb, var(--accent) 12%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); }
+.pp-why.warn { color: var(--muted); background: var(--panel2); border-color: var(--line); }
+input[data-pp] { min-height: 44px; }
+input[data-pp][aria-invalid="true"] { border-color: var(--down); }
+.inline-form:has(> .field-err) { flex-wrap: wrap; }
+.inline-form > .field-err { flex: 1 0 100%; margin: 0; }
+.field + .field-err { margin: -4px 0 8px; }
+.pp-r { color: color-mix(in srgb, var(--accent) 80%, var(--text)); font-weight: 600; }
+/* Vorschläge für den Clan */
+.pp-sugg-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; margin: 0 0 8px; }
+.pp-sugg-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel2); min-width: 0; }
+.pp-sugg-p { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; min-height: 44px; cursor: pointer; border-radius: 6px; }
+.pp-sugg-p:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pp-sugg-row .btn { min-height: 44px; flex: none; }
+.pp-find .inline-form input { flex: 1; }
+@media (max-width: 600px) {
+  .pp-why { max-width: 36%; }
+  .pp-sugg-list { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { .pp-pop, .pp-pop.up { animation: none; } }

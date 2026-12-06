@@ -8,6 +8,7 @@ import { LineChart } from './charts.js';
 import { toast } from './ui.js';
 import { esc, $, int, num, eur, pct, chg, countdown, now, when, patch, player } from './util.js';
 import { icon } from './icons.js';
+import { ppAttrs, fieldError, forgetPlayers } from './playerpick.js';
 import { logo } from './logos.js';
 import { initTournaments, renderTournaments, loadTournaments } from './tournaments.js';
 import { initEvt, renderEvt, loadEvt } from './evt.js';
@@ -82,10 +83,6 @@ function formHtml(b) {
   const durOpts = durs.map((d, i) => `<option value="${d}" ${i === 1 ? 'selected' : ''}>${esc(durLabel(d))}</option>`).join('')
     + `<option value="${durs[1] ?? durs[0] ?? 0}" data-wkopt="1" hidden>fest – bis zur Wertung am Montag</option>`;
   const durHint = (id, mode) => `<p class="muted small bt-durhint" id="${id}" aria-live="polite">${durHintText(b, mode, durs[1])}</p>`;
-  // Vorschläge: Freunde und Spieler aus den Ranglisten
-  const lb = S.leaderboard ?? {};
-  const names = [...new Set([...(S.friends ?? []).map((f) => f.name), ...[lb.equity, lb.elo, lb.day].flatMap((l) => (l ?? []).map((r) => r.name))])].filter((n) => n && n !== S.profile?.name).slice(0, 50);
-  const friends = names.map((n) => `<option value="${esc(n)}"></option>`).join('');
   // Saisonende in Sicht: längere Battles würden ohne Wertung abgebrochen
   const left = b?.seasonEndsAt ? b.seasonEndsAt - now() : Infinity;
   const cut = durs.filter((d) => (b?.projEnds?.[d] ?? now() + d * 60_000) - now() > left);   // mit Pausen der Battle-Uhr
@@ -93,7 +90,7 @@ function formHtml(b) {
   return `${seasonNote}<div class="grid2">
     <div class="card"><h2 class="card-h">Herausfordern</h2><div class="body">
       <form id="challengeForm">
-        <div class="field"><label for="chName">Gegner (Spielername)</label><input id="chName" list="friendList" autocomplete="off" required minlength="3" maxlength="20" value="${esc(prefillName)}"><datalist id="friendList">${friends}</datalist></div>
+        <div class="field"><label for="chName">Gegner (Spielername)</label><input id="chName" ${ppAttrs('battle')} required minlength="3" maxlength="20" value="${esc(prefillName)}" placeholder="Name suchen oder Vorschlag wählen"></div>
         <div class="field"><label for="chMode">Modus</label><select id="chMode">${modeOpts('classic')}</select></div>
         <div class="field"><label for="chDur">Dauer (Battle-Zeit)</label><select id="chDur">${durOpts}</select></div>
         ${durHint('chHint', 'classic')}
@@ -245,10 +242,12 @@ export function initBattles(nav) {
     if (e.target.id === 'challengeForm') {
       e.preventDefault();
       try {
-        await request('challenge', { opponent: $('#chName').value.trim(), mode: $('#chMode').value, durationMin: Number($('#chDur').value) });
-        toast(`Einladung an ${$('#chName').value.trim()} gesendet.`, 'ok');
+        const opponent = $('#chName').value.trim();   // Wert erst beim Absenden lesen (Spielerauswahl)
+        await request('challenge', { opponent, mode: $('#chMode').value, durationMin: Number($('#chDur').value) });
+        toast(`Einladung an ${opponent} gesendet.`, 'ok');
+        forgetPlayers('battle');
         loadBattles();
-      } catch (err) { toast(err.message, 'err'); }
+      } catch (err) { if (!/Gegner|selbst|Spieler/.test(err.message) || !fieldError($('#chName'), err.message)) toast(err.message, 'err'); }
     } else if (e.target.id === 'queueForm') {
       e.preventDefault();
       try {
