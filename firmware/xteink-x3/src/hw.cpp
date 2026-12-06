@@ -14,6 +14,25 @@ bool latchDown = true;  // eine beim Start gehaltene Taste (z. B. die Wecktaste)
 
 const int kBands1[] = {WIBO_BTN1_BANDS};
 
+// Tastendrücke mit Spannungen (zum Einmessen aus der Ferne, Kopfzeile X-Keys); bleiben im Tiefschlaf erhalten
+RTC_DATA_ATTR KeySample rtcSamples[kMaxSamples];
+RTC_DATA_ATTR uint8_t rtcSampleN = 0;
+RTC_DATA_ATTR uint32_t rtcSampleMagic = 0;
+KeySample last{-1, -1, 0, 0};
+bool lastPower = false;
+int idle1 = -1, idle2 = -1;
+
+void remember(int a, int b, Button x, bool power) {
+  last = KeySample{(int16_t)a, (int16_t)b, (uint8_t)x, (uint8_t)power};
+  lastPower = power;
+  if (rtcSampleMagic != 0x4B455931) { rtcSampleMagic = 0x4B455931; rtcSampleN = 0; }
+  if (rtcSampleN < kMaxSamples) rtcSamples[rtcSampleN++] = last;
+  else {
+    memmove(rtcSamples, rtcSamples + 1, sizeof(KeySample) * (kMaxSamples - 1));
+    rtcSamples[kMaxSamples - 1] = last;
+  }
+}
+
 // Spannung einer Tastenleiter → Taste (row 1 oder 2)
 Button fromMv(int row, int mv) {
   if (mv >= WIBO_BTN_IDLE_MV) return NONE;
@@ -42,10 +61,19 @@ void begin() {
   if (WIBO_PIN_BTN_ADC2 >= 0) pinMode(WIBO_PIN_BTN_ADC2, INPUT);
   analogReadResolution(12);
   if (WIBO_PIN_SDA >= 0 && WIBO_PIN_SCL >= 0) wireReady = Wire.begin(WIBO_PIN_SDA, WIBO_PIN_SCL, 100000);
+  // Ruhespannung der Leitern (nur wenn gerade nichts gedrückt ist)
+  const int a = WIBO_PIN_BTN_ADC1 >= 0 ? analogReadMilliVolts(WIBO_PIN_BTN_ADC1) : -1;
+  const int b = WIBO_PIN_BTN_ADC2 >= 0 ? analogReadMilliVolts(WIBO_PIN_BTN_ADC2) : -1;
+  if (fromMv(1, a) == NONE && fromMv(2, b) == NONE) { idle1 = a; idle2 = b; }
 }
 
 Button pressed() {
-  if (WIBO_PIN_POWER >= 0 && digitalRead(WIBO_PIN_POWER) == LOW) return NEXT;
+  static bool powerWas = false;
+  if (WIBO_PIN_POWER >= 0 && digitalRead(WIBO_PIN_POWER) == LOW) {
+    if (!powerWas) { lastPower = true; powerWas = true; }
+    return NEXT;
+  }
+  powerWas = false;
   int a = WIBO_PIN_BTN_ADC1 >= 0 ? analogReadMilliVolts(WIBO_PIN_BTN_ADC1) : 4000;
   int b = WIBO_PIN_BTN_ADC2 >= 0 ? analogReadMilliVolts(WIBO_PIN_BTN_ADC2) : 4000;
 #if WIBO_DEBUG_BUTTONS
@@ -56,7 +84,10 @@ Button pressed() {
   if (x == NONE) x = fromMv(2, b);
   static Button lastLogged = NONE;
   if (x != lastLogged) {
-    if (x != NONE) Serial.printf("[tasten] %s (Leiter 1: %d mV, Leiter 2: %d mV)\n", x == NEXT ? "Weiter" : "Zurück", a, b);
+    if (x != NONE) {
+      Serial.printf("[tasten] %s (Leiter 1: %d mV, Leiter 2: %d mV)\n", x == NEXT ? "Weiter" : "Zurück", a, b);
+      remember(a, b, x, false);
+    }
     lastLogged = x;
   }
   return x;
@@ -120,11 +151,14 @@ Press waitPress(uint32_t timeoutMs, Button &which) {
       delay(30);  // entprellen
       if (pressed() != b) continue;
       uint32_t down = millis();
+      // Einschaltknopf oder Seitentaste? (der Einschaltknopf zählt beim Blättern als „Weiter“)
+      bool power = WIBO_PIN_POWER >= 0 && digitalRead(WIBO_PIN_POWER) == LOW;
+      lastPower = power;
+      bool powerSeen = power;  // irgendwann während des Haltens den Einschaltknopf gedrückt (z. B. Geste „WLANs verwalten“)
       while (pressed() == b) {
         if (millis() - down >= WIBO_LONG_MS) {
           which = b;
           // Einschaltknopf weiter gehalten: ausschalten statt neu laden
-          const bool power = WIBO_PIN_POWER >= 0 && digitalRead(WIBO_PIN_POWER) == LOW;
           while (power && digitalRead(WIBO_PIN_POWER) == LOW) {
             if (millis() - down >= WIBO_OFF_MS) {
               while (pressed() != NONE) delay(10);
@@ -133,9 +167,19 @@ Press waitPress(uint32_t timeoutMs, Button &which) {
             }
             delay(10);
           }
-          while (pressed() != NONE) delay(10);
+          // Seitentaste weiter gehalten: ab 1.3.0 Gesten nach Haltedauer (gemessen bis zum Loslassen)
+          while (pressed() != NONE) {
+            if (WIBO_PIN_POWER >= 0 && digitalRead(WIBO_PIN_POWER) == LOW) powerSeen = true;
+            delay(10);
+          }
+          const uint32_t held = millis() - down;
+          if (!power && !powerSeen) {
+            if (b == PREV && held >= WIBO_SELFTEST_HOLD_MS) return SELFTEST;
+            if (b == NEXT && held >= WIBO_NOTE_HOLD_MS) return NOTE;
+          }
           return LONG;
         }
+        if (WIBO_PIN_POWER >= 0 && digitalRead(WIBO_PIN_POWER) == LOW) powerSeen = true;
         delay(10);
       }
       which = b;
@@ -178,6 +222,55 @@ uint32_t backHoldTime(uint32_t limitMs) {
   uint32_t t0 = millis();
   while (backDown() && millis() - t0 < limitMs) delay(20);
   return millis() - t0;
+}
+
+Adc readAdc() {
+  Adc r;
+  r.l1 = WIBO_PIN_BTN_ADC1 >= 0 ? analogReadMilliVolts(WIBO_PIN_BTN_ADC1) : -1;
+  r.l2 = WIBO_PIN_BTN_ADC2 >= 0 ? analogReadMilliVolts(WIBO_PIN_BTN_ADC2) : -1;
+  r.key = fromMv(1, r.l1);
+  if (r.key == NONE) r.key = fromMv(2, r.l2);
+  r.power = powerDown();
+  return r;
+}
+
+// Befehlscodes des BQ27220 (Datenblatt TI, „Standard Commands“): 0x06 Temperatur (0,1 K), 0x08 Spannung (mV),
+// 0x0C Strom (mA, vorzeichenbehaftet, positiv = Laden), 0x14 mittlerer Strom, 0x2C Ladestand (%)
+Fuel fuel() {
+  Fuel f;
+  const int soc = fgRead(0x2C);
+  if (soc < 0 || soc > 100) return f;
+  f.ok = true;
+  f.soc = soc;
+  f.mv = fgRead(0x08);
+  const int i = fgRead(0x0C), a = fgRead(0x14), t = fgRead(0x06);
+  f.ma = i < 0 ? 0 : (int16_t)i;
+  f.avgMa = a < 0 ? 0 : (int16_t)a;
+  f.temp10 = t < 0 ? -2730 : t - 2731;
+  return f;
+}
+
+bool charging() {
+  if (usbPlugged()) return true;
+  const Fuel f = fuel();
+  return f.ok && (f.ma > WIBO_CHARGE_MA || f.avgMa > WIBO_CHARGE_MA);
+}
+
+bool lastWasPower() { return lastPower; }
+KeySample lastSample() { return last; }
+
+int samples(KeySample *out, int max) {
+  if (rtcSampleMagic != 0x4B455931) return 0;
+  const int n = min<int>(rtcSampleN, max);
+  memcpy(out, rtcSamples + (rtcSampleN - n), sizeof(KeySample) * n);
+  return n;
+}
+
+void clearSamples() { rtcSampleN = 0; }
+
+void idleMv(int &l1, int &l2) {
+  l1 = idle1;
+  l2 = idle2;
 }
 
 int battery() {

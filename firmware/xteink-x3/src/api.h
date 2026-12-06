@@ -27,11 +27,23 @@ struct Frame {
   String pageSet;            // X-Page-Set (Kennung der Seitenauswahl; ältere Server: leer)
   bool stored = false;       // Bild liegt im Flash-Zwischenspeicher (statt in plane)
   bool drawn = false;        // Graustufen: schon direkt ins Display gezeichnet
+  String config;             // X-Config (ab 1.3.0: Teilaktualisierung, Diashow, Akku kritisch, Graustufen erlaubt)
+  String note;               // X-Note (ab 1.3.0: Kennung der Meldung im Band; leer = keine)
   uint32_t ms = 0;           // Dauer des Abrufs
 };
 
-// Graustufen nur, wenn eine Wellenform vorliegt; sonst „bw“
+// Graustufen nur, wenn am Gerät eine Wellenform gewählt und vom Server erlaubt ist; sonst „bw“
 bool grayMode();
+// gewählte Graustufen-Wellenform (0 = schwarzweiß)
+void setGray(uint8_t lut);
+uint8_t grayLut();
+// zusätzliche Kopfzeilen für jeden Seitenabruf (ab 1.3.0): X-Diag (Kennwerte), X-Keys (Tastendrücke mit Spannungen),
+// X-Rollback (Version, von der das Gerät zurückgefallen ist). Leer = nicht senden.
+void setExtra(const String &diag, const String &keys, const String &rollback);
+// Selbsttest-Bericht (JSON) an den Server: POST /api/device/report; true = angenommen
+bool report(const Settings &s, const String &json);
+// Meldung im Band als gelesen markieren: POST /api/device/note/done {id}; true = erledigt
+bool noteDone(const Settings &s, const String &id);
 bool pairStart(const Settings &s, Pairing &p);
 // Einrichtungsbild mit Code und QR-Code vom Server auf das Display
 bool pairScreen(const Settings &s, const Pairing &p);

@@ -7,8 +7,9 @@
 
 namespace epd {
 void begin();
-// Display wecken und einstellen; gray = Graustufen-Wellenform laden (nur mit WIBO_GRAY)
-bool init(bool gray);
+// Display wecken und einstellen; lut = 0: Schwarzweiß-Wellenform der Originalfirmware, 1 … = Graustufen-Kandidat
+// aus lut_gray.h (ungültig → schwarzweiß)
+bool init(uint8_t lut);
 void beginPlane(uint8_t cmd);
 void write(const uint8_t *data, size_t n);
 void fill(uint8_t value, size_t n);
@@ -22,4 +23,19 @@ void setOrient(uint8_t bits);
 uint8_t orient();
 // komplette Ebene aus dem RAM (Bilder vom Server und lokale Bildschirme)
 void showBw(const uint8_t *plane);
+
+// ab 1.3.0 ------------------------------------------------------------------------------------------------
+// geänderter Bereich einer Ebene in Bild-Koordinaten (vor der Ausrichtung): Zeilen y0…y1, Bytespalten x0…x1 (je 8 Pixel)
+struct Rect {
+  int x0 = 0, y0 = 0, x1 = -1, y1 = -1;
+  bool empty() const { return x1 < x0 || y1 < y0; }
+  int area() const { return empty() ? 0 : (x1 - x0 + 1) * 8 * (y1 - y0 + 1); }
+};
+// Teilaktualisierung (Versuch): nur das Rechteck r neu zeichnen (Partial-Fenster 0x91/0x90/0x92), Wellenform wie beim
+// vollen Bild; false = Controller meldete sich nicht (dann voll zeichnen und Teilaktualisierung meiden)
+bool showBwWindow(const uint8_t *plane, const Rect &r);
+// Graustufen: init(lut), dann beide Ebenen (je EPD_PLANE Byte, ausgerichtet wie showBw) senden, dann grayEnd()
+bool grayBegin(uint8_t lut);
+void grayPlane(uint8_t cmd, const uint8_t *plane);
+bool grayEnd();
 }  // namespace epd

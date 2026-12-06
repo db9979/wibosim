@@ -12,6 +12,7 @@
 #include "epd.h"
 #include "hw.h"
 #include "lut_gray.h"
+#include "rollback.h"
 
 namespace api {
 namespace {
@@ -36,7 +37,9 @@ struct Conn {
   }
 };
 
-const char *kHeaders[] = {"ETag", "X-Refresh", "X-Page", "X-Pages", "X-Firmware-Target", "X-Firmware-Version", "X-Firmware-Sha256", "X-Orient", "X-Home", "X-Rest", "X-Page-Id", "X-Page-Set"};
+const char *kHeaders[] = {"ETag", "X-Refresh", "X-Page", "X-Pages", "X-Firmware-Target", "X-Firmware-Version", "X-Firmware-Sha256", "X-Orient", "X-Home", "X-Rest", "X-Page-Id", "X-Page-Set", "X-Config", "X-Note"};
+uint8_t grayChoice = 0;
+String extraDiag, extraKeys, extraRollback;
 
 // Verbindung für die Seitenabrufe eines Durchgangs (bleibt offen bis disconnect())
 Conn *pageConn = nullptr;
@@ -98,29 +101,32 @@ bool toDisplay(HTTPClient &http, bool gray) {
     return false;
   }
   WiFiClient *s = http.getStreamPtr();
+  uint8_t *plane = (uint8_t *)malloc(EPD_PLANE);
+  if (!plane) {
+    Serial.println("[bild] kein Speicher frei");
+    return false;
+  }
+  bool ok = pipe(s, EPD_PLANE, plane);
   if (!gray) {
-    uint8_t *plane = (uint8_t *)malloc(EPD_PLANE);
-    if (!plane) {
-      Serial.println("[bild] kein Speicher frei");
-      return false;
-    }
-    const bool ok = pipe(s, EPD_PLANE, plane);
     if (ok) epd::showBw(plane);
     else Serial.println("[bild] Übertragung abgebrochen");
     free(plane);
     return ok;
   }
-  if (!epd::init(gray)) return false;
-  epd::beginPlane(0x10);
-  bool ok = pipe(s, EPD_PLANE);
-  epd::endPlane();
+  // Graustufen (ab 1.3.0): Ebene „hoch“ und „niedrig“ nacheinander durch denselben Puffer, ausgerichtet wie Schwarzweiß
+  if (ok) ok = epd::grayBegin(grayChoice);
   if (ok) {
-    epd::beginPlane(0x13);
-    ok = pipe(s, EPD_PLANE);
-    epd::endPlane();
+    epd::grayPlane(0x10, plane);
+    ok = pipe(s, EPD_PLANE, plane);
+    if (ok) {
+      epd::grayPlane(0x13, plane);
+      ok = epd::grayEnd();
+    } else {
+      Serial.println("[bild] Übertragung abgebrochen");
+      epd::sleep();
+    }
   }
-  if (ok) ok = epd::refresh();
-  epd::sleep();
+  free(plane);
   return ok;
 }
 
@@ -145,7 +151,14 @@ uint8_t *load(HTTPClient &http) {
 String fmtParams() { return String("fmt=") + (grayMode() ? "planes" : "bw") + "&rot=" + WIBO_ROT; }
 }  // namespace
 
-bool grayMode() { return WIBO_GRAY && kGrayLutReady; }
+bool grayMode() { return grayChoice > 0; }
+void setGray(uint8_t lut) { grayChoice = lut <= kGrayLutCount ? lut : 0; }
+uint8_t grayLut() { return grayChoice; }
+void setExtra(const String &diag, const String &keys, const String &rollback) {
+  extraDiag = diag;
+  extraKeys = keys;
+  extraRollback = rollback;
+}
 
 int cmpVersion(const String &a, const String &b) {
   int x[3] = {0, 0, 0}, y[3] = {0, 0, 0};
@@ -255,6 +268,9 @@ Frame frameOnce(const Settings &s, int page, const String &etag, int battery, in
   if (etag.length()) c->http.addHeader("If-None-Match", etag);
   if (wake && *wake) c->http.addHeader("X-Wake", wake);
   if (prefetch) c->http.addHeader("X-Prefetch", "1");
+  if (extraDiag.length()) c->http.addHeader("X-Diag", extraDiag);
+  if (extraKeys.length()) c->http.addHeader("X-Keys", extraKeys);
+  if (extraRollback.length()) c->http.addHeader("X-Rollback", extraRollback);
   f.http = c->http.GET();
   if (f.http == 200 || f.http == 304) {
     f.refresh = c->http.header("X-Refresh").toInt();
@@ -264,6 +280,8 @@ Frame frameOnce(const Settings &s, int page, const String &etag, int battery, in
     f.firmwareTarget = c->http.header("X-Firmware-Target");
     f.pageId = c->http.header("X-Page-Id");
     f.pageSet = c->http.header("X-Page-Set");
+    f.config = c->http.header("X-Config");
+    f.note = c->http.header("X-Note");
     const String hm = c->http.header("X-Home");
     if (hm.length() && isDigit(hm[0])) f.homeSecs = hm.toInt();
     const String rs = c->http.header("X-Rest");  // ältere Server senden es nicht
@@ -319,6 +337,35 @@ Frame frame(const Settings &s, int page, const String &etag, int battery, int rs
   return f;
 }
 
+namespace {
+// kleine authentifizierte POST-Anfrage mit JSON; liefert den HTTP-Status (<= 0 = Netzfehler)
+int postJson(const Settings &s, const char *path, const String &json) {
+  auto *c = new Conn();
+  int code = -1;
+  if (c->open(s.server + path)) {
+    c->http.addHeader("Content-Type", "application/json");
+    c->http.addHeader("Authorization", "Bearer " + s.key);
+    c->http.addHeader("X-Firmware", WIBO_FW_VERSION);
+    code = c->http.POST(json);
+    c->http.end();
+  }
+  delete c;
+  return code;
+}
+}  // namespace
+
+bool report(const Settings &s, const String &json) {
+  const int code = postJson(s, "/api/device/report", json);
+  Serial.printf("[selbsttest] Bericht an den Server: HTTP %d (%u Byte)\n", code, (unsigned)json.length());
+  return code == 200;
+}
+
+bool noteDone(const Settings &s, const String &id) {
+  const int code = postJson(s, "/api/device/note/done", String("{\"id\":") + q(id) + "}");
+  Serial.printf("[meldung] als gelesen markieren: HTTP %d\n", code);
+  return code == 200;
+}
+
 bool ota(const Settings &s, const String &expectVersion) {
   auto *c = new Conn();
   bool ok = false;
@@ -359,7 +406,10 @@ bool ota(const Settings &s, const String &expectVersion) {
       mbedtls_sha256_free(&sha);
       char hex[65];
       for (int i = 0; i < 32; i++) sprintf(hex + 2 * i, "%02x", digest[i]);
-      if (streamOk && want == hex && Update.end(true)) ok = true;
+      if (streamOk && want == hex && Update.end(true)) {
+        ok = true;
+        rollback::armed(expectVersion);  // die neue Firmware muss sich bewähren, sonst zurück auf diese Partition
+      }
       else {
         Serial.println("[ota] Prüfsumme oder Übertragung fehlerhaft – verworfen");
         Update.abort();

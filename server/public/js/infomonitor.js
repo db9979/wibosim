@@ -10,6 +10,7 @@ import { esc, $, int, ago } from './util.js';
 import { icon } from './icons.js';
 import { art } from './art.js';
 import { loggedIn, S, changed } from './state.js';
+import { devOptsHtml, devDiagHtml, onDevOptChange, onDevDiagClick } from './infomonitordiag.js';   // Geräte-Einstellungen und Diagnose (ab Firmware 1.3.0)
 
 let st = null;          // Antwort von /api/eink
 let root = null;        // offener Dialog
@@ -41,7 +42,7 @@ function flashHtml() {
     ${hint}`;
 }
 
-const updText = (u) => (!u ? '' : u.state === 'aktuell' ? ' (aktuell)' : u.state === 'verfügbar' ? ` · <b>Update ${esc(u.target)} wird beim nächsten Abruf über WLAN installiert</b>` : u.state === 'wartet' ? ` · Update ${esc(u.target)} wartet, bis der Akku mindestens 30 % hat` : '');
+const updText = (u) => (!u ? '' : u.state === 'aktuell' ? ' (aktuell)' : u.state === 'verfügbar' ? ` · <b>Update ${esc(u.target)} wird beim nächsten Abruf über WLAN installiert</b>` : u.state === 'wartet' ? ` · Update ${esc(u.target)} wartet, bis der Akku mindestens 30 % hat` : u.state === 'fehlgeschlagen' ? ` · Update ${esc(u.target)} fehlgeschlagen (siehe Diagnose)` : u.state === 'zurückgefallen' ? ` · Update ${esc(u.target)} lief nicht stabil – Gerät ist auf die vorige Firmware zurückgefallen (siehe Diagnose)` : '');
 const ORIENT = [['turn', 'Um 180° drehen'], ['mirror', 'Spiegeln'], ['invert', 'Farben umkehren']];
 
 function devicesHtml() {
@@ -52,7 +53,8 @@ function devicesHtml() {
       <span class="eink-dev-act"><button type="button" class="btn ghost small" data-ek="rename" data-id="${esc(d.id)}" data-name="${esc(d.name)}">Umbenennen</button>
       <button type="button" class="btn ghost small" data-ek="revoke" data-id="${esc(d.id)}" data-name="${esc(d.name)}">Abmelden</button></span>
       ${d.orient ? `<span class="eink-dev-orient small">${ORIENT.map(([k, l]) => `<label class="check"><input type="checkbox" data-ek-orient="${k}" data-id="${esc(d.id)}" ${d.orient[k] ? 'checked' : ''}> ${l}</label>`).join('')}
-        <small class="muted block">Steht das Bild falsch herum, gespiegelt oder mit hellem Text auf dunklem Grund, hier umstellen – das Gerät übernimmt es beim nächsten Abruf (lang drücken = sofort). Ab Firmware 1.1.0.</small></span>` : ''}</li>`).join('')}</ul>`;
+        <small class="muted block">Steht das Bild falsch herum, gespiegelt oder mit hellem Text auf dunklem Grund, hier umstellen – das Gerät übernimmt es beim nächsten Abruf (lang drücken = sofort). Ab Firmware 1.1.0.</small></span>` : ''}
+      ${devOptsHtml(d)}${devDiagHtml(d)}</li>`).join('')}</ul>`;
 }
 
 function pagesHtml() {
@@ -121,7 +123,7 @@ function bodyHtml() {
     </div>
     <div class="eink-side">
       <section class="eink-card soft"><h3>Meine Geräte <small class="muted">${int(st.devices.length)} von ${int(st.max)}</small></h3>${devicesHtml()}</section>
-      <section class="eink-card soft"><h3>Seiten</h3><p class="muted small">Mit den Tasten blätterst du am Gerät vor und zurück (ab Firmware 1.2.0 sofort aus dem Speicher des Geräts); lang drücken lädt alle Seiten neu.</p>${pagesHtml()}</section>
+      <section class="eink-card soft"><h3>Seiten</h3><p class="muted small">Mit den Tasten blätterst du am Gerät vor und zurück (ab Firmware 1.2.0 sofort aus dem Speicher des Geräts); lang drücken lädt alle Seiten neu (ab Firmware 1.3.0: „Weiter“ 3 s halten = Meldung erledigt, „Zurück“ 5 s = Selbsttest).</p>${pagesHtml()}</section>
       <section class="eink-card soft"><h3><label for="ekMode">Aktualisierung</label></h3>
         <select id="ekMode">${Object.entries(st.modes).map(([k, v]) => `<option value="${esc(k)}" ${st.prefs.mode === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
         <p class="muted small" id="ekModeHelp">${esc(MODE_HELP[st.prefs.mode] ?? '')}</p></section>
@@ -267,6 +269,7 @@ async function onClick(e) {
   if (k === 'logcopy') { const t = $('.eink-log', root)?.textContent ?? ''; try { await navigator.clipboard.writeText(t); toast('Gerätemeldungen kopiert', 'ok'); } catch { toast('Kopieren nicht möglich – Text markieren und kopieren', 'err'); } return; }
   if (k === 'zoom') { zoom(id); return; }
   if (k === 'help') { closeAllModals(); openBook('infomonitor'); return; }
+  if (await onDevDiagClick(b, load)) return;
   if (k === 'up' || k === 'down') {
     const on = [...st.prefs.pages];
     const i = on.indexOf(id), j = k === 'up' ? i - 1 : i + 1;
@@ -314,6 +317,7 @@ export function openInfomonitor(code = '') {
       return;
     }
     if (e.target.id === 'ekHome') { savePrefs(undefined, undefined, e.target.value); return; }
+    if (onDevOptChange(e, load)) return;
     const or = e.target.closest('[data-ek-orient]');
     if (or) {
       api(`/api/eink/devices/${encodeURIComponent(or.dataset.id)}`, { method: 'PATCH', body: { orient: { [or.dataset.ekOrient]: or.checked } } })

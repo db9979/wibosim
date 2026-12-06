@@ -6,8 +6,12 @@
 // der Server über X-Refresh, in der Nachtruhe bis zu ihrem Ende, X-Rest).
 // Tastendruck: Nachbarseite sofort aus dem Flash zeichnen, ohne WLAN; nur ohne frische Kopie (älter als 2 × Takt) über das
 // WLAN holen. Lang drücken: alle Seiten frisch holen. Zeiten je Schritt seriell als „[zeit] …“. Protokoll: docs/INFOMONITOR.md.
+// Ab 1.3.0: Selbsttest („Zurück“ 5 s halten), Meldung als gelesen („Weiter“ 3 s halten), Graustufen einmessen (im
+// Selbsttest „Weiter“ lang), Teilaktualisierung (Versuch, im Spiel schaltbar), Diashow am Netzteil, „Bitte laden“ bei
+// kritischem Akku, Rückfall auf die vorige Firmware nach misslungenem Update (rollback.h), Kennwerte bei jedem Abruf.
 #include <Arduino.h>
 #include <WiFi.h>
+#include <esp_ota_ops.h>
 #include <time.h>
 
 #include "api.h"
@@ -15,7 +19,9 @@
 #include "config.h"
 #include "epd.h"
 #include "hw.h"
+#include "lut_gray.h"
 #include "portal.h"
+#include "rollback.h"
 #include "screens.h"
 #include "settings.h"
 
@@ -47,6 +53,18 @@ RTC_DATA_ATTR uint8_t rtcBssid[6];
 RTC_DATA_ATTR uint8_t rtcChannel = 0;
 // Aufwachen ohne WLAN am Stück (0 = letztes Mal verbunden); das Einrichtungs-WLAN öffnet nur beim ersten oder nach Tastendruck
 RTC_DATA_ATTR uint8_t rtcNoWifi = 0;
+// ab 1.3.0: Teilaktualisierung (nächstes Bild voll? Teilbilder seit dem letzten vollen; Teilbild einmal misslungen),
+// Diashow am Netzteil, „Bitte laden“ gezeigt, Meldung im Band (X-Note), letzte Zeitmessungen (Selbsttest, X-Diag)
+RTC_DATA_ATTR bool rtcNeedFull = true;
+RTC_DATA_ATTR uint8_t rtcPartialN = 0;
+RTC_DATA_ATTR bool rtcPartialBad = false;
+RTC_DATA_ATTR bool rtcSlide = false;
+RTC_DATA_ATTR bool rtcCritShown = false;
+RTC_DATA_ATTR char rtcNote[16];
+struct Times {
+  uint32_t wifi, fetch, draw, awake;
+};
+RTC_DATA_ATTR Times rtcT;
 
 Settings cfg;
 int batteryPct = -1;
@@ -57,6 +75,42 @@ bool useCache = false;  // Seiten-Zwischenspeicher im Flash aktiv (Schwarzweiß 
 void forgetShown() {
   rtcShown = 0;
   rtcShownTag[0] = 0;
+  rtcNeedFull = true;  // das Display zeigt nicht mehr das gemerkte Bild: nächstes Bild voll zeichnen
+}
+
+// Bild zeichnen: voll – oder (Versuch, im Spiel eingeschaltet) nur den geänderten Bereich gegenüber dem angezeigten Bild
+void drawPlane(const uint8_t *plane) {
+  const uint32_t t0 = millis();
+  bool done = false;
+#if WIBO_PARTIAL
+  const bool partial = cfg.partial && useCache && !rtcPartialBad;
+  if (partial && !rtcNeedFull && rtcPartialN < cfg.fullEvery) {
+    epd::Rect r;
+    if (cache::diffShown(plane, epd::orient(), r)) {
+      if (r.empty()) {
+        Serial.println("[epd] Bild unverändert – nichts zu zeichnen");
+        done = true;
+      } else if ((uint32_t)r.area() * 100 <= (uint32_t)WIBO_PARTIAL_MAX_PCT * EPD_W * EPD_H) {
+        if (epd::showBwWindow(plane, r)) {
+          rtcPartialN++;
+          done = true;
+        } else {
+          Serial.println("[epd] Teilaktualisierung misslungen – bis zum nächsten Neustart nur volle Bilder");
+          rtcPartialBad = true;
+        }
+      }
+    }
+  }
+#endif
+  if (!done) {
+    epd::showBw(plane);
+    rtcPartialN = 0;
+  }
+  rtcNeedFull = false;
+#if WIBO_PARTIAL
+  if (cfg.partial && useCache && !rtcPartialBad) cache::storeShown(plane, epd::orient());
+#endif
+  rtcT.draw = millis() - t0;
 }
 
 void dropCache(int keep = 0) {
@@ -107,7 +161,7 @@ bool drawCached(int page) {
   uint8_t *plane = cache::load(page, &m);
   if (!plane) return false;
   const uint32_t t1 = millis();
-  epd::showBw(plane);
+  drawPlane(plane);
   free(plane);
   Serial.printf("[zeit] Seite %d aus dem Flash: lesen %lu ms, zeichnen %lu ms\n", page, (unsigned long)(t1 - t0), (unsigned long)(millis() - t1));
   markShown(page, String(m.etag));
@@ -128,6 +182,7 @@ void radioOff() {
 
 [[noreturn]] void sleepFor(uint32_t seconds) {
   radioOff();
+  rtcT.awake = millis();
   hw::deepSleep(seconds);
 }
 
@@ -246,6 +301,7 @@ Net connectWifi() {
 // sonst nur schlafen (wachsender Abstand). So läuft der Akku an einem fremden Ort nicht leer.
 // Kehrt nur zurück, wenn nach der Einrichtung doch eine Verbindung zustande kam.
 void noWifi(Net why) {
+  rollback::noNetwork();  // ohne WLAN zählt der Start nicht als Fehlstart einer neuen Firmware
   static String reason;
   const bool none = why == Net::NONE_VISIBLE;
   const char *title = none ? "Kein bekanntes WLAN" : "Keine WLAN-Verbindung";
@@ -336,7 +392,8 @@ void pair() {
     bool restart = false;
     while (!restart && (int32_t)(deadline - millis()) > 0) {
       hw::Button b;
-      if (hw::waitPress((uint32_t)p.poll * 1000, b) == hw::LONG) break;  // lang drücken: neuer Code
+      const hw::Press pr = hw::waitPress((uint32_t)p.poll * 1000, b);
+      if (pr == hw::LONG || pr == hw::NOTE || pr == hw::SELFTEST) break;  // lang drücken: neuer Code
       String key, name;
       const String st = api::pairPoll(cfg, p, key, name);
       if (st == "paired") {
@@ -391,7 +448,8 @@ void ensureWifi() {
   const Net n = connectWifi();
   if (n != Net::OK) noWifi(n);
   rtcNoWifi = 0;
-  Serial.printf("[zeit] WLAN %lu ms\n", (unsigned long)(millis() - t0));
+  rtcT.wifi = millis() - t0;
+  Serial.printf("[zeit] WLAN %lu ms\n", (unsigned long)rtcT.wifi);
 }
 
 // übrige Seiten in den Flash-Zwischenspeicher holen (über dieselbe Verbindung). Reihenfolge: nächste, vorige, dann der Rest.
@@ -415,12 +473,218 @@ void prefetch(int cur, int pages, bool all, const char *wake) {
   }
   if (done) Serial.printf("[zeit] %d weitere Seite%s für den Zwischenspeicher: %lu ms\n", done, done == 1 ? "" : "n", (unsigned long)(millis() - t0));
 }
+
+// ---------------------------------------------------------------- Kennwerte, Selbsttest, Graustufen einmessen (ab 1.3.0)
+const char *wakeText() {
+  switch (esp_sleep_get_wakeup_cause()) {
+    case ESP_SLEEP_WAKEUP_TIMER: return "Wecker";
+    case ESP_SLEEP_WAKEUP_GPIO: return "Einschaltknopf";
+    default: break;
+  }
+  switch (esp_reset_reason()) {
+    case ESP_RST_POWERON: return "Einschalten";
+    case ESP_RST_SW: return "Neustart";
+    case ESP_RST_PANIC: return "Absturz";
+    case ESP_RST_INT_WDT:
+    case ESP_RST_TASK_WDT:
+    case ESP_RST_WDT: return "Watchdog";
+    case ESP_RST_BROWNOUT: return "Unterspannung";
+    default: return "anderer";
+  }
+}
+char keyChar(uint8_t key, uint8_t power) { return power ? 'E' : key == hw::NEXT ? 'N' : key == hw::PREV ? 'P' : '-'; }
+const char *keyName(uint8_t key, bool power) { return power ? "Einschaltknopf" : key == hw::NEXT ? "Weiter" : key == hw::PREV ? "Zurück" : "keine"; }
+
+// X-Diag: kompakte Kennwerte für den Server (Einmessen aus der Ferne, Diagnose)
+String diagHeader() {
+  const hw::Fuel f = hw::fuel();
+  int i1, i2;
+  hw::idleMv(i1, i2);
+  String d = String("mv=") + f.mv + ";ma=" + f.ma + ";tc=" + (f.ok ? f.temp10 : -2730) + ";hk=" + (ESP.getFreeHeap() / 1024) +
+             ";wm=" + rtcT.wifi + ";fm=" + rtcT.fetch + ";dm=" + rtcT.draw + ";am=" + rtcT.awake + ";i1=" + i1 + ";i2=" + i2 +
+             ";rr=" + (int)esp_reset_reason() + ";pn=" + rtcPartialN + ";pb=" + (rtcPartialBad ? 1 : 0) + ";gl=" + api::grayLut() +
+             ";ch=" + ((f.ok && f.ma > WIBO_CHARGE_MA) || hw::usbPlugged() ? 1 : 0);
+  if (rollback::pending()) d += String(";ob=") + rollback::boots();
+  return d;
+}
+// X-Keys: Tastendrücke seit dem letzten Senden („N1110/2950,P2900/1650“)
+String keysHeader() {
+  hw::KeySample k[hw::kMaxSamples];
+  const int n = hw::samples(k, hw::kMaxSamples);
+  String out;
+  for (int i = 0; i < n; i++) {
+    if (i) out += ',';
+    out += keyChar(k[i].key, k[i].power);
+    out += String(k[i].l1) + "/" + k[i].l2;
+  }
+  return out;
+}
+
+String jsonEsc(const String &s) {
+  String o = "\"";
+  for (char c : s) {
+    if (c == '"' || c == '\\') {
+      o += '\\';
+      o += c;
+    } else if ((uint8_t)c < 0x20) o += ' ';
+    else o += c;
+  }
+  return o + "\"";
+}
+
+int lastRssi = 0;
+
+// Bericht des Selbsttests (POST /api/device/report). Die SSID geht an den Server, der sie nur gekürzt/gehasht speichert.
+String reportJson(const char *reason) {
+  const hw::Fuel f = hw::fuel();
+  const hw::Adc a = hw::readAdc();
+  int i1, i2;
+  hw::idleMv(i1, i2);
+  hw::KeySample k[hw::kMaxSamples];
+  const int n = hw::samples(k, hw::kMaxSamples);
+  String keys;
+  for (int i = 0; i < n; i++) {
+    if (i) keys += ',';
+    keys += String("{\"k\":\"") + keyChar(k[i].key, k[i].power) + "\",\"l1\":" + k[i].l1 + ",\"l2\":" + k[i].l2 + "}";
+  }
+  const int bands[] = {WIBO_BTN1_BANDS};
+  String j = String("{\"reason\":") + jsonEsc(reason) + ",\"fw\":\"" WIBO_FW_VERSION "\",\"wake\":" + jsonEsc(wakeText()) +
+             ",\"reset\":" + (int)esp_reset_reason();
+  j += String(",\"adc\":{\"l1\":") + a.l1 + ",\"l2\":" + a.l2 + ",\"key\":\"" + keyChar(a.key, a.power) + "\",\"i1\":" + i1 + ",\"i2\":" + i2 +
+       ",\"idle\":" + WIBO_BTN_IDLE_MV + ",\"b1\":[" + bands[0] + "," + bands[1] + "," + bands[2] + "],\"b2\":" + WIBO_BTN2_SPLIT_MV + "}";
+  j += String(",\"keys\":[") + keys + "]";
+  j += String(",\"bat\":{\"ok\":") + (f.ok ? 1 : 0) + ",\"soc\":" + f.soc + ",\"mv\":" + f.mv + ",\"ma\":" + f.ma + ",\"avg\":" + f.avgMa +
+       ",\"tc\":" + (f.ok ? f.temp10 : -2730) + ",\"chg\":" + (hw::charging() ? 1 : 0) + "}";
+  j += String(",\"wifi\":{\"rssi\":") + lastRssi + ",\"ssid\":" + jsonEsc(String(rtcSsid)) + ",\"ch\":" + rtcChannel + "}";
+  j += String(",\"mem\":{\"heap\":") + ESP.getFreeHeap() + ",\"heapMin\":" + ESP.getMinFreeHeap() + ",\"heapMax\":" + ESP.getMaxAllocHeap() +
+       ",\"app\":" + ESP.getSketchSize() + ",\"appFree\":" + ESP.getFreeSketchSpace() + ",\"fsUsed\":" + (uint32_t)cache::usedBytes() +
+       ",\"fsTotal\":" + (uint32_t)cache::totalBytes() + "}";
+  j += String(",\"t\":{\"wifi\":") + rtcT.wifi + ",\"fetch\":" + rtcT.fetch + ",\"draw\":" + rtcT.draw + ",\"awake\":" + rtcT.awake + "}";
+  j += String(",\"ota\":{\"part\":") + jsonEsc(rollback::partition()) + ",\"pend\":" + (rollback::pending() ? 1 : 0) + ",\"boots\":" + rollback::boots() +
+       ",\"rb\":" + jsonEsc(rollback::reported()) + "}";
+  j += String(",\"cfg\":{\"pu\":") + (cfg.partial ? 1 : 0) + ",\"pf\":" + cfg.fullEvery + ",\"ss\":" + cfg.slideMin + ",\"bc\":" + cfg.battCrit +
+       ",\"g\":" + (cfg.grayAllowed ? 1 : 0) + ",\"gl\":" + cfg.grayLut + ",\"gn\":" + kGrayLutCount + "}";
+  j += String(",\"partial\":{\"n\":") + rtcPartialN + ",\"bad\":" + (rtcPartialBad ? 1 : 0) + "}}";
+  return j;
+}
+
+// WLAN nur für den Bericht verbinden (ohne die Einrichtungs-Logik von noWifi); danach wieder aus
+bool sendReport(const char *reason) {
+  if (WiFi.status() != WL_CONNECTED) {
+    hw::setLowPower(false);
+    if (connectWifi() != Net::OK) {
+      Serial.println("[selbsttest] kein WLAN – Bericht nicht gesendet");
+      radioOff();
+      return false;
+    }
+  }
+  lastRssi = WiFi.RSSI();
+  const bool ok = api::report(cfg, reportJson(reason));
+  if (ok) hw::clearSamples();
+  radioOff();
+  return ok;
+}
+
+// Graustufen einmessen: Kandidaten durchblättern, „Weiter“ lang = übernehmen (Neustart), Einschaltknopf = abbrechen
+void grayCalib() {
+  int cur = cfg.grayLut <= kGrayLutCount ? cfg.grayLut : 0;
+  Serial.printf("[graustufen] einmessen: %u Kandidaten, gewählt %d\n", kGrayLutCount, cur);
+  for (;;) {
+    screens::grayTest((uint8_t)cur, cur ? kGrayLuts[cur - 1].name : "Rückweg: so sieht es ohne Graustufen aus", cur, kGrayLutCount);
+    forgetShown();
+    hw::Button b;
+    const hw::Press pr = hw::waitPress(WIBO_SELFTEST_TIMEOUT_MS, b);
+    if (pr == hw::OFF) powerOff();
+    if (pr == hw::NO_PRESS || hw::lastWasPower()) {
+      Serial.println("[graustufen] abgebrochen – Einstellung bleibt");
+      return;
+    }
+    if (pr == hw::SHORT) {
+      cur = b == hw::NEXT ? (cur + 1) % (kGrayLutCount + 1) : (cur + kGrayLutCount) % (kGrayLutCount + 1);
+      continue;
+    }
+    if (b == hw::NEXT) {  // lang (oder länger) gehalten: übernehmen
+      cfg.grayLut = (uint8_t)cur;
+      cfg.save();
+      Serial.printf("[graustufen] gewählt: %d (%s) – Neustart\n", cur, cur ? kGrayLuts[cur - 1].name : "schwarzweiß");
+      String a = cur ? String("Kandidat ") + cur + ": " + kGrayLuts[cur - 1].name : String("Schwarzweiß (Originalwellenform)");
+      const char *lines[] = {a.c_str(),
+                             cfg.grayAllowed ? "Gilt ab sofort für alle Seiten (in Graustufen ohne Flash-Zwischenspeicher: Blättern lädt über das WLAN)."
+                                             : "Graustufen sind im Spiel ausgeschaltet - das Gerät bleibt schwarzweiß.",
+                             "Zurück auf Schwarzweiß: Selbsttest, \"Weiter\" lang, bis \"Schwarzweiß\" blättern, \"Weiter\" lang."};
+      screens::message(cur ? "Graustufen gewählt" : "Schwarzweiß gewählt", lines, 3);
+      delay(500);
+      ESP.restart();
+    }
+  }
+}
+
+// Selbsttest: zeigt Tasten (Rohspannungen), Akku, WLAN, Speicher, Firmware, Weckgrund, Zeiten; schickt Berichte an den Server
+void selfTest() {
+  Serial.println("[selbsttest] Start");
+  radioOff();
+  String lastKey = "noch keine - Seitentaste drücken";
+  String status = "sende Bericht ...";
+  auto show = [&]() {
+    const hw::Fuel f = hw::fuel();
+    const hw::Adc a = hw::readAdc();
+    const int bands[] = {WIBO_BTN1_BANDS};
+    String l1 = String("Firmware ") + WIBO_FW_VERSION + ", Partition " + rollback::partition() + ", Weckgrund: " + wakeText();
+    String l2 = String("Tasten jetzt: L1 ") + a.l1 + " mV, L2 " + a.l2 + " mV -> " + keyName(a.key, a.power);
+    String l3 = String("Letzte Taste: ") + lastKey;
+    String l4 = String("Grenzen: frei ab ") + WIBO_BTN_IDLE_MV + "; L1 " + bands[0] + "/" + bands[1] + "/" + bands[2] + "; L2 " + WIBO_BTN2_SPLIT_MV + " mV";
+    String l5 = f.ok ? String("Akku ") + f.soc + " %, " + f.mv + " mV, " + f.ma + " mA, " + (f.temp10 / 10) + "," + abs(f.temp10 % 10) + " Grad C, " +
+                           (hw::charging() ? "lädt" : "lädt nicht")
+                     : String("Akku: Ladestandsmesser antwortet nicht (I2C ") + WIBO_PIN_SDA + "/" + WIBO_PIN_SCL + ")";
+    String l6 = String("WLAN \"") + rtcSsid + "\" " + lastRssi + " dBm, Kanal " + rtcChannel;
+    String l7 = String("Speicher: ") + (ESP.getFreeHeap() / 1024) + " KB frei (min. " + (ESP.getMinFreeHeap() / 1024) + "), App " +
+                (ESP.getSketchSize() / 1024) + " KB, frei " + (ESP.getFreeSketchSpace() / 1024) + " KB, Flash " + (uint32_t)(cache::usedBytes() / 1024) +
+                "/" + (uint32_t)(cache::totalBytes() / 1024) + " KB";
+    String l8 = String("Zeiten: WLAN ") + rtcT.wifi + ", Abruf " + rtcT.fetch + ", Zeichnen " + rtcT.draw + ", wach " + rtcT.awake + " ms";
+    String l9 = String("Teilbild ") + (cfg.partial ? "an" : "aus") + " (voll alle " + cfg.fullEvery + ")" + (rtcPartialBad ? " gestört" : "") +
+                ", Diashow " + (cfg.slideMin ? String(cfg.slideMin) + " min" : String("aus")) + ", kritisch " + cfg.battCrit + " %";
+    const String rb = rollback::reported();
+    String l10 = String("Graustufen: ") + (cfg.grayLut ? String("Kandidat ") + cfg.grayLut : String("schwarzweiß")) +
+                 (cfg.grayLut && !cfg.grayAllowed ? " (im Spiel aus)" : "") + "; Update: " +
+                 (rollback::pending() ? String("unbestätigt, Start ") + rollback::boots() : rb.length() ? String("zurück von ") + rb : String("bestätigt"));
+    String l11 = String("Bericht: ") + status;
+    const char *lines[] = {l1.c_str(), l2.c_str(), l3.c_str(), l4.c_str(), l5.c_str(), l6.c_str(), l7.c_str(), l8.c_str(), l9.c_str(), l10.c_str(), l11.c_str()};
+    screens::selfTest(lines, sizeof(lines) / sizeof(lines[0]),
+                      "Taste: Spannung zeigen. Weiter lang: Graustufen. Zurück lang: Bericht senden. Einschaltknopf: Ende.");
+  };
+  show();
+  status = sendReport("selftest") ? "gesendet" : "nicht gesendet (kein WLAN/Server)";
+  show();
+  bool newKeys = false;
+  for (;;) {
+    hw::Button b;
+    const hw::Press pr = hw::waitPress(WIBO_SELFTEST_TIMEOUT_MS, b);
+    if (pr == hw::OFF) powerOff();
+    if (pr == hw::NO_PRESS || (pr == hw::SHORT && hw::lastWasPower())) break;
+    if (pr == hw::SHORT) {
+      const hw::KeySample k = hw::lastSample();
+      lastKey = String(keyName(k.key, k.power)) + " (L1 " + k.l1 + " mV, L2 " + k.l2 + " mV)";
+      newKeys = true;
+    } else if (b == hw::NEXT && !hw::lastWasPower()) {
+      grayCalib();
+    } else if (b == hw::PREV) {
+      status = sendReport("selftest") ? "erneut gesendet" : "nicht gesendet (kein WLAN/Server)";
+      newKeys = false;
+    }
+    show();
+  }
+  // gemessene Tastendrücke mitschicken (zum Einmessen der Tastenleitern aus der Ferne)
+  if (newKeys) sendReport("selftest-ende");
+  Serial.println("[selbsttest] Ende");
+  forgetShown();
+}
 }  // namespace
 
 void setup() {
   Serial.begin(115200);
   delay(50);
   Serial.printf("\n[start] WiBoSim-Infomonitor %s\n", WIBO_FW_VERSION);
+  rollback::begin();  // neue Firmware nach einem Update: Starts zählen, notfalls zurück auf die vorige
   hw::begin();
   epd::begin();
   if (rtcMagic != kMagic) {
@@ -440,10 +704,18 @@ void setup() {
     rtcTakt = 300;
     rtcNextAt = 0;
     rtcRest = false;
+    rtcNeedFull = true;
+    rtcPartialN = 0;
+    rtcPartialBad = false;
+    rtcSlide = false;
+    rtcCritShown = false;
+    memset(rtcNote, 0, sizeof(rtcNote));
+    memset(&rtcT, 0, sizeof(rtcT));
   }
   checkFactoryReset();
   cfg.load();
   epd::setOrient(cfg.orient);
+  api::setGray(cfg.grayAllowed ? cfg.grayLut : 0);
   checkPowerOff();
   checkManualPortal();
   if (!cfg.hasWifi() || !cfg.server.length()) {
@@ -453,21 +725,33 @@ void setup() {
     if (!cfg.hasWifi() || !cfg.server.length()) sleepFor(0);  // nur der Einschaltknopf weckt
   }
 
+  // Akku kritisch (Vorgabe 5 %, vom Server einstellbar, nie unter 3 %): dauerhaftes Bild „Bitte laden“, Tiefschlaf bis zum
+  // Einschaltknopf – außer das Gerät lädt gerade
   batteryPct = hw::battery();
-  if (batteryPct >= 0 && batteryPct <= 3) {
-    if (!rtcErrorShown) { screens::lowBattery(batteryPct); rtcErrorShown = true; forgetShown(); }
+  if (batteryPct >= 0 && batteryPct <= max<int>(3, cfg.battCrit) && !hw::charging()) {
+    Serial.printf("[strom] Akku kritisch (%d %%) – bitte laden\n", batteryPct);
+    if (!rtcCritShown) { screens::lowBattery(batteryPct); rtcCritShown = true; forgetShown(); }
     sleepFor(0);
   }
+  rtcCritShown = false;
 
   // vom Wecker (timer) oder vom Menschen (Einschaltknopf, Einstecken, Neustart): bestimmt, wie lange auf Tasten gewartet wird,
   // und in der Nachtruhe, ob der Server das Nachtbild oder die gewählte Seite schickt
   bool user = esp_sleep_get_wakeup_cause() != ESP_SLEEP_WAKEUP_TIMER;
   useCache = WIBO_PAGE_CACHE && !api::grayMode() && cache::begin();
 
+  // Diashow am Netzteil: Wecker vor dem nächsten Abruf und das Gerät lädt noch → nächste Seite aus dem Flash
+  const bool slide = rtcSlide && !user && rtcNextAt && nowSecs() + 30 < rtcNextAt && cfg.slideMin > 0 && hw::charging();
+  rtcSlide = false;
   // Seite wählen: Knopf weckt = weiterblättern; nach 10 Minuten ohne Tastendruck zurück auf Seite 1
   int page = rtcPage;
-  if (cfg.homeSecs > 0 && sinceInput() >= cfg.homeSecs) page = 1;
+  if (slide) {
+    page = page % max(1, rtcPages) + 1;
+    Serial.printf("[diashow] lädt – Seite %d\n", page);
+  } else if (cfg.homeSecs > 0 && sinceInput() >= cfg.homeSecs) page = 1;
   else if (hw::wokeByButton()) { page = page % max(1, rtcPages) + 1; rtcLastInput = time(nullptr); }
+  // Kennwerte, Tastendrücke und einen Rückfall mit jedem Abruf melden (bis zum ersten erfolgreichen Abruf)
+  api::setExtra(diagHeader(), keysHeader(), rollback::reported());
 
   if (!cfg.paired()) {
     ensureWifi();
@@ -543,7 +827,18 @@ void setup() {
       rtcPages = f.pages;
       rtcFails = 0;
       rtcErrorShown = rtcBlockedShown = false;
+      // erster erfolgreicher Abruf: neue Firmware bestätigt, Rückfall und Kennwerte gemeldet
+      rollback::confirm();
+      rollback::clearReport();
+      hw::clearSamples();
+      api::setExtra("", "", "");
+      const bool wasPartial = cfg.partial;
+      cfg.applyConfig(f.config);  // Teilaktualisierung, Diashow, Akku kritisch (Graustufen ab dem nächsten Start)
+      if (cfg.partial && !wasPartial) rtcNeedFull = true;  // gemerktes Bild ist veraltet: erst einmal voll zeichnen
+      if (f.pageId != "nacht") strlcpy(rtcNote, f.note.c_str(), sizeof(rtcNote));
+      if (rtcRest && f.restSecs <= 0) rtcNeedFull = true;  // nach der Nachtruhe einmal voll zeichnen
       rtcRest = f.restSecs > 0;
+      rtcT.fetch = f.ms;
       if (!rtcRest) rtcTakt = (uint32_t)f.refresh;
       rtcNextAt = nowSecs() + (uint32_t)f.refresh;
       if (useCache && f.pageId != "nacht" && f.page <= WIBO_CACHE_MAX_PAGES && (f.stored || f.result == api::NOT_MODIFIED))
@@ -562,7 +857,8 @@ void setup() {
             m.orient = epd::orient();
             if (cache::storePlane(f.page, m, f.plane)) rtcCacheAt[f.page - 1] = nowSecs();
           }
-          api::show(f);
+          drawPlane(f.plane);
+          api::release(f);
           markShown(f.page, f.etag);
           Serial.printf("[zeit] Zeichnen %lu ms\n", (unsigned long)(millis() - t0));
         } else if (redraw && !drawCached(f.page)) {
@@ -604,8 +900,14 @@ void setup() {
     if (pr == hw::NO_PRESS) {
       const uint32_t now = nowSecs();
       uint32_t s = rtcNextAt > now + 20 ? rtcNextAt - now : 20;
+      // Diashow am Netzteil (im Spiel eingeschaltet): beim Laden alle slideMin Minuten weiterblättern; auf Akku und in der
+      // Nachtruhe nie
+      rtcSlide = cfg.slideMin > 0 && !rtcRest && rtcPages > 1 && hw::charging();
       if (rtcRest) Serial.printf("[nacht] Nachtruhe – nächstes Bild in %lu s\n", (unsigned long)s);
-      else if (page != 1) {  // in der Nachtruhe nicht vorher zu Seite 1 springen (kein Neuzeichnen in der Nacht)
+      else if (rtcSlide) {
+        s = min<uint32_t>(s, (uint32_t)cfg.slideMin * 60);
+        Serial.printf("[diashow] lädt – nächste Seite in %lu s\n", (unsigned long)s);
+      } else if (page != 1) {  // in der Nachtruhe nicht vorher zu Seite 1 springen (kein Neuzeichnen in der Nacht)
         const uint32_t since = sinceInput();
         const uint32_t home = cfg.homeSecs;
         if (home > 0) s = min<uint32_t>(s, since >= home ? 60 : home - since + 5);
@@ -617,6 +919,20 @@ void setup() {
     rtcLastInput = time(nullptr);
     user = true;  // ab jetzt bedient jemand das Gerät: wieder 30 s wach
     const int n = max(1, rtcPages);
+    if (pr == hw::SELFTEST) {
+      Serial.println("[tasten] \"Zurück\" gehalten → Selbsttest");
+      selfTest();
+      continue;  // danach die Seite wieder zeichnen
+    }
+    if (pr == hw::NOTE) {
+      Serial.println("[tasten] \"Weiter\" gehalten → Meldung im Band als gelesen markieren");
+      ensureWifi();
+      if (api::noteDone(cfg, String(rtcNote))) {
+        rtcNote[0] = 0;
+        force = true;  // alle Seiten neu holen: das Band steht auf jeder Seite
+      }
+      continue;
+    }
     if (pr == hw::LONG) {
       Serial.println("[tasten] lang gedrückt → alle Seiten neu laden");
       force = true;

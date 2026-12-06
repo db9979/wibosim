@@ -4,6 +4,7 @@
 
 #include "config.h"
 #include "epd.h"
+#include "lut_gray.h"
 
 namespace screens {
 namespace {
@@ -137,8 +138,103 @@ void blocked() {
 
 void lowBattery(int percent) {
   String a = String("Akku: ") + percent + " %. Bitte per USB-C laden.";
-  const char *lines[] = {a.c_str(), "Bis dahin wird nur noch selten aktualisiert."};
-  message("Akku fast leer", lines, 2);
+  const char *lines[] = {a.c_str(), "Das Gerät ist aus, damit der Akku keinen Schaden nimmt, und holt keine Bilder mehr.",
+                         "Nach dem Anstecken den Einschaltknopf kurz drücken."};
+  message("Bitte laden", lines, 3, "Ein E-Ink-Bild bleibt auch ohne Strom stehen.");
+}
+
+void selfTest(const char *const *lines, size_t n, const char *footer) {
+  GFXcanvas1 *c = new (std::nothrow) GFXcanvas1(EPD_W, EPD_H);
+  if (!c || !c->getBuffer()) {
+    delete c;
+    Serial.println("[screens] kein Speicher für den Bildschirm");
+    return;
+  }
+  c->setRotation(rotation());
+  c->cp437(true);
+  c->fillScreen(1);
+  c->fillRect(0, 0, c->width(), 56, 0);
+  c->setTextColor(1);
+  c->setTextSize(2);
+  c->setCursor(kMargin, 20);
+  c->print(cp437("Selbsttest"));
+  c->setTextColor(0);
+  int y = 72;
+  for (size_t i = 0; i < n && y < c->height() - 80; i++) y = para(*c, cp437(lines[i]), y, 2) + 4;
+  if (footer) {
+    c->drawFastHLine(kMargin, c->height() - 74, c->width() - 2 * kMargin, 0);
+    para(*c, cp437(footer), c->height() - 64, 2);
+  }
+  epd::showBw(c->getBuffer());
+  delete c;
+}
+
+namespace {
+// Testbild für eine Ebene: bit = 1 → Ebene „hoch“, 0 → Ebene „niedrig“ (Stufe 0 Schwarz, 1 Dunkelgrau, 2 Hellgrau, 3 Weiß)
+void grayScene(GFXcanvas1 &c, bool hi, uint8_t lut, const char *name, int idx, int count) {
+  auto bit = [&](int level) -> uint16_t { return hi ? (level >> 1) & 1 : level & 1; };
+  c.fillScreen(bit(3));
+  c.setTextColor(bit(0));
+  c.setTextSize(3);
+  c.setCursor(kMargin, 24);
+  c.print(cp437("Graustufen einmessen"));
+  c.setTextSize(2);
+  String head = lut ? String("Kandidat ") + idx + " von " + count : String("Schwarzweiß (Originalwellenform)");
+  c.setCursor(kMargin, 70);
+  c.print(cp437(head.c_str()));
+  para(c, cp437(name), 96, 2);
+  const char *labels[] = {"Schwarz", "Dunkelgrau", "Hellgrau", "Weiß"};
+  const int top = 160, h = 110;
+  for (int k = 0; k < 4; k++) {
+    const int y = top + k * h;
+    c.fillRect(0, y, c.width(), h, bit(k));
+    const uint16_t ink = bit(k < 2 ? 3 : 0);
+    c.setTextColor(ink);
+    c.setTextSize(3);
+    c.setCursor(kMargin, y + 14);
+    c.print(cp437(labels[k]));
+    c.setTextSize(2);
+    c.setCursor(kMargin, y + 56);
+    c.print(cp437("WIBO-10 1.234,56  +0,8 %"));
+    c.setTextSize(1);
+    c.setCursor(kMargin, y + 84);
+    c.print(cp437("Kleiner Text: Depot 12.345 EUR, Merkliste, Termine"));
+  }
+  // feiner Keil: alle vier Stufen nebeneinander in schmalen Streifen
+  const int wy = top + 4 * h + 8, ww = (c.width() - 2 * kMargin) / 16;
+  for (int k = 0; k < 16; k++) c.fillRect(kMargin + k * ww, wy, ww, 40, bit(k % 4));
+  c.setTextColor(bit(0));
+  c.setTextSize(2);
+  c.setCursor(kMargin, wy + 52);
+  c.print(cp437("Weiter/Zurück: blättern"));
+  c.setCursor(kMargin, wy + 74);
+  c.print(cp437("Weiter lang: diese nehmen"));
+  c.setCursor(kMargin, wy + 96);
+  c.print(cp437("Einschaltknopf: abbrechen"));
+}
+}  // namespace
+
+void grayTest(uint8_t lut, const char *name, int idx, int count) {
+  GFXcanvas1 *c = new (std::nothrow) GFXcanvas1(EPD_W, EPD_H);
+  if (!c || !c->getBuffer()) {
+    delete c;
+    Serial.println("[screens] kein Speicher für das Testbild");
+    return;
+  }
+  c->setRotation(rotation());
+  c->cp437(true);
+  if (!lut) {
+    // schwarzweiß: Ebene „hoch“ wie im Betrieb (Schwarz/Dunkelgrau → schwarz, Hellgrau/Weiß → weiß)
+    grayScene(*c, true, 0, name, idx, count);
+    epd::showBw(c->getBuffer());
+  } else if (epd::grayBegin(lut)) {
+    grayScene(*c, true, lut, name, idx, count);
+    epd::grayPlane(0x10, c->getBuffer());
+    grayScene(*c, false, lut, name, idx, count);
+    epd::grayPlane(0x13, c->getBuffer());
+    epd::grayEnd();
+  }
+  delete c;
 }
 
 void updating(const char *version) {

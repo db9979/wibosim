@@ -6,7 +6,9 @@
 // Quellen: social.notify (Posteingang/Hinweise, Weg eink), Live-Nachricht „fill“ (ausgeführte Orders, zusammengefasst je
 // Wert und Richtung) und Ad-hoc-Meldungen zu Werten im Depot bzw. der eigenen Firma (game.addNews).
 // Erledigt-Logik: Was das Gerät angezeigt hat, gilt SHOWN_MS später als gezeigt und verschwindet aus dem Band. Eine
-// Meldung, die im Spiel im Posteingang gelesen (oder gelöscht) wurde, erscheint ebenfalls nicht mehr im Band.
+// Meldung, die im Spiel im Posteingang gelesen (oder gelöscht) wurde, erscheint ebenfalls nicht mehr im Band. Ab Firmware
+// 1.3.0 lässt sich die Meldung im Band auch am Gerät erledigen („Weiter“ 3 s halten → POST /api/device/note/done, markDone):
+// Sie verschwindet aus dem Band und gilt im Posteingang als gelesen.
 import { cleanText, uid } from '../util.js';
 import { route, einkCat, catOf, EINK_URGENT } from '../../public/js/notifycore.js';
 import { prefsOf } from '../notifyprefs.js';
@@ -101,7 +103,7 @@ export function noteState(p, now = Date.now()) {
     const i = inbox.get(x.ref);
     return !i || i.read || i.arch;
   };
-  const open = live.filter((x) => (!x.shown || now - x.shown < SHOWN_MS) && !done(x));
+  const open = live.filter((x) => !x.done && (!x.shown || now - x.shown < SHOWN_MS) && !done(x));
   return { live, open };
 }
 
@@ -116,4 +118,29 @@ export function markShown(g, p, ids, now = Date.now()) {
   for (const x of p.einkNotes) if (set.has(x.id) && !x.shown) { x.shown = now; n++; }
   if (n) g.markDirty?.(p);
   return n;
+}
+
+/**
+ * Meldung am Gerät erledigt (Firmware ab 1.3.0: „Weiter“ 3 s halten). id = Kennung aus der Kopfzeile X-Note; fehlt sie oder
+ * ist sie unbekannt, gilt die Meldung im Band (die neueste offene). Die Meldung verschwindet aus dem Band; stammt sie aus dem
+ * Posteingang, ist sie dort gelesen.
+ * @returns {{ok: boolean, id: string|null, inbox: boolean}}
+ */
+export function markDone(g, p, id, now = Date.now()) {
+  const list = p?.einkNotes ?? [];
+  const want = typeof id === 'string' ? id.slice(0, 16) : '';
+  const x = (want && list.find((n) => n && n.id === want)) || noteState(p, now).open[0] || null;
+  if (!x) return { ok: false, id: null, inbox: false };
+  let inbox = false;
+  if (!x.done) {
+    x.done = now;
+    if (x.ref) {
+      const i = (p.inbox ?? []).find((m) => m.id === x.ref);
+      if (i && !i.read) {
+        try { g.social?.inboxAct?.(p, [x.ref], 'read'); inbox = true; } catch { i.read = true; inbox = true; }
+      }
+    }
+    touch(g, p);
+  }
+  return { ok: true, id: x.id, inbox };
 }

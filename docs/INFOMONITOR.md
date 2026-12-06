@@ -52,6 +52,51 @@ Gerät öffnet das Einrichtungs-WLAN (15 Minuten, Passwort auf dem Display). Das
 „Zurück“ wird deshalb direkt nach dem Start abgefragt (beim Einschalten mit dem Knopf oder nach Einstecken/Neustart).
 **Werkseinstellungen:** die Seitentaste „Weiter“ gedrückt halten, den Einschaltknopf kurz drücken und „Weiter“ noch 10 Sekunden halten (löscht alle WLANs und die Kopplung). Ab 1.2.3 zählt dabei nur die Seitentaste – langes Halten des Einschaltknopfs schaltet aus und setzt nie zurück.
 
+### Gesten, Selbsttest und Geräte-Einstellungen (ab Firmware 1.3.0)
+
+Alle Gesten gelten, solange das Gerät **wach** ist (erst den Einschaltknopf kurz drücken). Seitentasten wecken das Gerät nie
+aus dem Tiefschlaf (unverändert, siehe `WIBO_WAKE_ADC_PINS`). Die Gesten beim Start (WLANs verwalten, Werkseinstellungen)
+bleiben wie oben; die neuen Gesten werden erst nach dem Start im Wachbetrieb ausgewertet und kollidieren deshalb nicht.
+
+| Geste | Wirkung |
+|---|---|
+| Seitentaste kurz | blättern |
+| Seitentaste 0,9 s bis unter 3 s („Weiter“) bzw. unter 5 s („Zurück“) | alle Seiten neu laden (wie bisher „langer Druck“) |
+| **„Weiter“ mindestens 3 Sekunden halten** | **Meldung im Band als erledigt markieren** – sie gilt dann auch im Posteingang des Spiels als gelesen; das Bild wird sofort neu geladen (Band zeigt die nächste offene Meldung). Ohne offene Meldung passiert nichts außer dem Neuladen. |
+| **„Zurück“ mindestens 5 Sekunden halten** | **Selbsttest** (nur wenn dabei der Einschaltknopf nicht gedrückt ist) |
+| Einschaltknopf 3 Sekunden | ausschalten (wie bisher) |
+
+Die Geste wird beim Loslassen ausgewertet: Wer „Weiter“ 3 Sekunden hält, bekommt nie ein zusätzliches Neuladen dazu.
+
+**Selbsttest** zeigt eine Liste und schickt sie als Bericht an den Server (Einstellungen › Infomonitor › Gerät › Diagnose):
+Firmware und Partition, Weckgrund und Neustartgrund, Rohspannungen beider Tastenleitern mit erkannter Taste und den
+Grenzen aus `config.h`, Ladestandsmesser BQ27220 (Ladestand, Spannung, Strom, Mittelstrom, Temperatur, lädt ja/nein), WLAN
+(SSID, Signal, Kanal), freier Arbeitsspeicher (auch kleinster und größter Block), freier App-Bereich im Flash, belegter
+Seitenspeicher, die Zeiten des letzten Abrufs (WLAN, Abruf, Zeichnen, wach), Teilaktualisierung und Graustufen-Wahl.
+Bedienung im Selbsttest:
+
+| Taste | Wirkung |
+|---|---|
+| Seitentaste kurz | Spannung dieser Taste messen und anzeigen (wird für den Bericht gesammelt) |
+| „Zurück“ lang | Bericht erneut senden |
+| „Weiter“ lang | Graustufen einmessen (siehe „Graustufen“) |
+| Einschaltknopf kurz, oder 3 Minuten nichts | Selbsttest beenden (wurden Tasten gemessen, geht der Bericht noch einmal mit) |
+
+**Geräte-Einstellungen im Spiel** (Einstellungen › Infomonitor › Gerät › „Geräte-Einstellungen“, je Gerät; das Gerät
+übernimmt sie beim nächsten Abruf über die Kopfzeile `X-Config`):
+
+| Einstellung | Vorgabe | Wirkung |
+|---|---|---|
+| Teilaktualisierung (Test) | aus | nur die geänderten Zeilen neu zeichnen (siehe „Teilaktualisierung“) |
+| volles Bild alle N Bilder | 10 | nach so vielen Teilbildern wieder voll (2–50 im Spiel, 1–100 im Protokoll) |
+| Diashow am Netzteil | aus | beim Laden alle X Minuten weiterblättern (1, 2, 5, 10, 15, 30; Vorgabe 2) |
+| Akku-Warnung | ab 15 % | Benachrichtigung (aus, 10, 15, 20, 25, 30 %) |
+| Graustufen erlauben | an | aus = das Gerät zeigt immer schwarzweiß, auch wenn am Gerät Graustufen gewählt sind (ab dem nächsten Start) |
+
+Unter „Diagnose“ stehen die letzten drei Selbsttest-Berichte, die Kennwerte des letzten Abrufs, die zuletzt gemessenen
+Tastendrücke mit Spannungen, Ereignisse (Akku-Warnung, Update, Rückfall) und – nach einem misslungenen Update – „Update erneut
+versuchen“.
+
 ### Mehrere WLANs und Standortwechsel
 
 Das Gerät speichert bis zu fünf WLANs (Name und Passwort im NVS-Speicher). Bei jedem Aufwachen:
@@ -267,6 +312,19 @@ Uhrzeit, offene mit „NEU“. Band und Liste sind Teil des Seitenmodells – ne
 eine neue Meldung verwirft zudem den Bildzwischenspeicher des Spielers. Das Gerät lässt sich nicht anstoßen: Meldungen
 erscheinen beim nächsten Abruf. Tests: `server/src/einknotes.test.js`.
 
+**Am Gerät erledigen (ab Firmware 1.3.0):** Jedes Bild trägt die ID der Meldung im Band (`X-Note`). „Weiter“ 3 Sekunden
+halten schickt `POST /api/device/note/done {id}`; der Server markiert die Meldung als erledigt (`done`, gilt nicht mehr als
+offen) und die verknüpfte Posteingangs-Meldung als gelesen (`social.inboxAct`, wie im Spiel). Ohne passende ID nimmt er die
+neueste offene. Antwort 404 `{code: "none"}`, wenn keine offen ist.
+
+**Meldungen des Geräts selbst** (Thema „Infomonitor-Gerät“, `einkdev`, Arten `einkbatt` und `einkfw`, Wege In der App,
+Posteingang, Push – alle ab Werk an, nicht auf dem Infomonitor):
+
+- **Akku schwach:** erreicht der gemeldete Ladestand die Schwelle (Vorgabe 15 %, je Gerät einstellbar oder aus), einmal je
+  Entladung. Wieder scharf erst, wenn der Ladestand 5 Prozentpunkte über der Schwelle lag; während das Gerät lädt
+  (Kennwert `ch=1`), keine Warnung.
+- **Update misslungen / Rückfall** (siehe „Rückfall nach misslungenem Update“).
+
 ## Protokoll
 
 Alle Routen mit Antwortfeldern: `docs/API.md`, Abschnitt „Infomonitor (E-Ink)“.
@@ -282,6 +340,11 @@ GET  /api/device/frame?page=1&fmt=bw&rot=cw
                                         → 200 Bild | 304 · ETag, X-Refresh, X-Page, X-Pages, X-Page-Id,
                                           X-Page-Set, X-Home, X-Orient, X-Rest, X-Firmware-Target
 GET  /api/device/firmware               → OTA-Abbild, X-Firmware-Version, X-Firmware-Sha256
+ab Firmware 1.3.0 zusätzlich:
+GET  /api/device/frame …  X-Diag, X-Keys, X-Rollback → zusätzlich X-Config, X-Note
+POST /api/device/report {Selbsttest-Bericht}         → {ok, at}
+POST /api/device/note/done {id}                      → {ok, id, inbox} | 404 {code:"none"}
+                                                                                PATCH /api/eink/devices/:id {opt} | {otaRetry:true}
 ```
 
 - `page` zählt über die eingeschalteten Seiten und läuft im Kreis (`page=6` bei 5 Seiten = Seite 1); `X-Page` ist die
@@ -297,6 +360,11 @@ GET  /api/device/firmware               → OTA-Abbild, X-Firmware-Version, X-Fi
   | `X-Page-Id` | Server → Gerät | zusätzlich `nacht` für das Nachtbild (`X-Page`/`X-Pages` bleiben die angefragte Seite, damit das Blättern stimmt) |
   | `X-Home` | Server → Gerät | Sekunden bis zurück zu Seite 1 (0 = nie), ab Firmware 1.1.2 |
   | `X-Orient` | Server → Gerät | Ausrichtung (Bits), ab Firmware 1.1.0 |
+  | `X-Config` | Server → Gerät | ab 1.3.0: Geräte-Einstellungen, z. B. `pu=0;pf=10;ss=0;bc=5;g=1` (`pu` Teilaktualisierung 0/1, `pf` volles Bild alle N, `ss` Diashow-Minuten beim Laden, 0 = aus, `bc` kritischer Ladestand in %, `g` Graustufen erlaubt). Ältere Firmware ignoriert sie. |
+  | `X-Note` | Server → Gerät | ab 1.3.0: ID der Meldung im Band (fehlt ohne Band) – für „erledigt“ |
+  | `X-Diag` | Gerät → Server | ab 1.3.0, bei jedem Abruf: Kennwerte `mv` Akkuspannung, `ma` Strom (mA, + = lädt), `tc` Temperatur (0,1 °C), `hk` freier Speicher (KB), `wm`/`fm`/`dm`/`am` Zeiten WLAN/Abruf/Zeichnen/wach des vorigen Durchgangs (ms), `i1`/`i2` Ruhespannung beider Tastenleitern (mV), `rr` Neustartgrund, `pn` Teilbilder seit dem letzten vollen, `pb` Teilaktualisierung gestört, `gl` gewählte Graustufen-Wellenform, `ch` lädt, `ob` Starts ohne Abruf (Rückfallzähler) |
+  | `X-Keys` | Gerät → Server | ab 1.3.0: seit dem letzten Abruf gedrückte Tasten mit Spannungen beider Leitern, z. B. `N1110/2950,P2010/2951` (`N` Weiter, `P` Zurück, `E` Einschaltknopf, `-` nicht erkannt), höchstens 8 – zum Einmessen der geschätzten Tastengrenzen aus der Ferne |
+  | `X-Rollback` | Gerät → Server | ab 1.3.0: Version, von der das Gerät nach Fehlstarts zurückgefallen ist; bis zum nächsten erfolgreichen Abruf |
 
 - Fehler: 401 `{code: "unknown"|"revoked"}` → Gerät löscht den Schlüssel und koppelt neu; 403 `{code: "blocked"}` → Hinweis,
   Gerät schläft eine Stunde; 5xx/Netz → Fehlerbild ab dem zweiten Fehlschlag, dann Rückzug 1, 2, 4 … 60 Minuten.
@@ -320,6 +388,62 @@ GET  /api/device/firmware               → OTA-Abbild, X-Firmware-Version, X-Fi
   daran). Verlorenes Gerät: im Spiel abmelden.
 - Größen: Anfragen an die Gerät-Routen dürfen höchstens 64 KB JSON enthalten (allgemeiner Parser der API), Bilder haben feste Größen; Formate,
   Drehung und Seiten werden gegen Listen geprüft.
+
+## Diagnose, Rückfall, Akku und Diashow (ab Firmware 1.3.0)
+
+### Selbsttest-Bericht und Kennwerte
+
+`POST /api/device/report` (Geräteschlüssel, JSON) nimmt nur feste Felder an (`reason`, `fw`, `wake`, `reset`, `adc`, `keys`,
+`bat`, `wifi`, `mem`, `t`, `ota`, `cfg`, `partial`), Zahlen werden begrenzt, alles andere fällt weg. Die **SSID wird nie im
+Klartext gespeichert**: am Gerät steht ein je Gerät gesalzener Hash (8 Hex-Zeichen) und ein Hinweis aus erstem Zeichen und Länge
+(„Z… (7 Zeichen)“) für die Anzeige beim Spieler. Gespeichert werden die letzten 5 Berichte, die letzten 60 Tastendrücke
+(`X-Keys` und Bericht) und 12 Ereignisse je Gerät (`server/src/eink/devices.js`, Tabelle `eink_devices`). Kennwerte aus
+`X-Diag` ersetzen jeweils die vorigen.
+
+Im **Diagnose-Export** steht der Abschnitt `infomonitorGeraete` (`diagsections.js`): je Gerät nur eine laufende Nummer,
+Firmware, Einstellungen, Kennwerte, Tastendrücke, Berichte (SSID nur als Hash, ohne Hinweis) und Ereignisse; dazu je Taste
+Anzahl, Minimum, Median und Maximum beider Leiterspannungen – damit lassen sich `WIBO_BTN1_BANDS` und `WIBO_BTN2_SPLIT_MV`
+aus der Ferne einmessen. Keine Geräte-ID, kein Spieler, kein Gerätename.
+
+### Rückfall nach misslungenem Update
+
+Firmware ab 1.3.0 (`src/rollback.cpp`) zählt im NVS (Namensraum `wibo_ota`) die Starts der neuen Version **ohne erfolgreichen
+Abruf**. Ein erfolgreicher Abruf (Bild oder 304) bestätigt die Version (Zähler 0). Starts ohne WLAN zählen nicht (sonst
+fiele ein Gerät an einem fremden Ort zurück). Nach **3** Fehlstarts setzt die Firmware die vorige App-Partition als Startpartition
+(`esp_ota_set_boot_partition`) und startet neu; klappt das nicht, über den ESP-IDF-Rollback
+(`esp_ota_mark_app_invalid_rollback_and_reboot`, das Arduino-ESP32-Bootloader-Abbild hat `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`).
+Die alte Version (ab 1.3.0) meldet den Rückfall mit `X-Rollback`, bis ein Abruf gelingt.
+
+Ältere Firmware (bis 1.2.3) kennt das nicht – fällt sie selbst zurück (z. B. Bootloader-Rollback) oder installiert das Update
+nicht, erkennt der Server das trotzdem: Nach dem Ausliefern (`GET /api/device/firmware`) erwartet er beim nächsten Abruf die
+neue Version. Meldet sich das Gerät zweimal hintereinander mit der alten, gilt das Update als **fehlgeschlagen**.
+
+In beiden Fällen bietet der Server diese Version dem Gerät nicht noch einmal an (`X-Firmware-Target` fehlt), schickt eine
+Meldung (Thema „Infomonitor-Gerät“) und zeigt beim Gerät „Update … fehlgeschlagen“ bzw. „… zurückgefallen“. „Update erneut
+versuchen“ (Diagnose) hebt die Sperre auf; eine neuere Version wird ohnehin wieder angeboten.
+
+### Akku kritisch: „Bitte laden“
+
+Liegt der Ladestand bei **5 %** oder darunter (`bc` aus `X-Config`, mindestens 3 %) und lädt das Gerät nicht, zeichnet es einmal
+das Bild „Bitte laden“ und geht in den Tiefschlaf **ohne Wecker** – nur der Einschaltknopf weckt es. Ist der Akku dann noch
+kritisch, schläft es sofort wieder (ohne neu zu zeichnen); lädt es (USB oder Strom > 5 mA), läuft es normal weiter.
+
+### Diashow am Netzteil
+
+Ist „Diashow am Netzteil“ eingeschaltet und das Gerät **lädt** (BQ27220-Strom über 5 mA oder USB erkannt), schläft es höchstens
+die eingestellten Minuten und blättert dann eine Seite weiter – aus dem Flash-Zwischenspeicher, ohne WLAN, solange die Kopie
+frisch ist. Der Server-Takt bleibt (die Seiten werden wie sonst neu geholt). Nie auf Akku und nie in der Nachtruhe; die
+Rückkehr zu Seite 1 („Seite halten“) gilt während der Diashow nicht.
+
+### Teilaktualisierung (Test)
+
+Ab Werk **aus**. Eingeschaltet merkt sich das Gerät das zuletzt gezeigte Bild im Flash (`/shown.bin`, 52 KB) und vergleicht
+das neue Zeile für Zeile. Gezeichnet wird nur das Rechteck der geänderten Zeilen (in Spalten auf 8 Pixel gerundet) über das
+UC81xx-Teilfenster (Befehle 0x91 Teilmodus an, 0x90 Fenster, 0x92 aus). Ein volles Bild kommt nach N Teilbildern (Vorgabe 10),
+nach der Nachtruhe, nach jedem lokalen Bildschirm (Fehler, Einrichtung, Ausgeschaltet …), wenn mehr als 60 %
+(`WIBO_PARTIAL_MAX_PCT`) geändert sind, beim Einschalten der Einstellung und nach jedem Neustart. Unverändertes Bild:
+nichts zeichnen. Meldet der Controller beim Teilbild keine Rückmeldung, schaltet die Firmware die Teilaktualisierung bis zum
+nächsten Neustart ab (Kennwert `pb=1`). Nur schwarzweiß und nur mit Seiten-Zwischenspeicher. Ganz ausbauen: `WIBO_PARTIAL=0`.
 
 ## Bildformat
 
@@ -411,7 +535,7 @@ python3 firmware/xteink-x3/tools/ca.py root.crt   # schreibt src/ca_local.h (nic
 | `WIBO_EPD_PSR_LUT` / `WIBO_EPD_TRES` / `WIBO_EPD_CDI` | 0x3F / 03 18 02 58 / A9 07 | Panel-Register (Wellenform immer aus den Registern 0x20–0x24) |
 | `WIBO_EPD_INVERT` | 0 | 1 = Schwarz und Weiß tauschen |
 | `WIBO_ROT` | `"cw"` | Drehung, die beim Server angefordert wird |
-| `WIBO_GRAY` | 0 (`x3`), 1 (`x3-gray`) | Graustufen-Versuch (siehe unten) |
+| `WIBO_GRAY` | 0 (`x3`), 1 (`x3-gray`) | Altlast bis 1.2.x; ab 1.3.0 ohne Wirkung – Graustufen wählt man am Gerät (siehe unten) |
 | `WIBO_PIN_BTN_ADC1/2`, `WIBO_PIN_POWER` | 1, 2, 3 | Tastenleitern (ADC) und Einschaltknopf (weckt, aktiv-low) |
 | `WIBO_BTN_IDLE_MV` / `WIBO_BTN1_BANDS` / `WIBO_BTN2_SPLIT_MV` | 2850 / 600,1550,2270 / 800 | Tastenleitern (Stufen wie beim baugleichen X4): darüber keine Taste; Leiter 1 abwechselnd „Weiter“/„Zurück“ je Stufe, Leiter 2 unten „Weiter“, oben „Zurück“. Jeder Tastendruck steht mit Spannung in den Gerätemeldungen. |
 | `WIBO_WAKE_ADC_PINS` | 0 | 1 = die unterste Taste jeder Leiter darf aus dem Tiefschlaf wecken. Am X3 aus: die Leitungen melden im Tiefschlaf „gedrückt“, das Gerät wachte dauernd auf und blätterte weiter (Firmware 1.1.0/1.1.1). Es weckt nur der Einschaltknopf; die Seitentasten wirken, solange das Gerät wach ist (30 s nach Tastendruck/Einschaltknopf, 3 s nach einem von selbst geholten Bild). |
@@ -436,14 +560,41 @@ python3 firmware/xteink-x3/tools/ca.py root.crt   # schreibt src/ca_local.h (nic
 | `WIBO_MAX_WIFI` | 5 | Anzahl speicherbarer WLANs |
 | `WIBO_WIFI_FAST_MS` | 6000 | Schnellstart mit dem zuletzt genutzten WLAN |
 | `WIBO_WIFI_CONNECT_MS` / `WIBO_WIFI_TRIES` | 10000 / 3 | je Netz nach der Suche / so viele Netze probieren |
+| `WIBO_NOTE_HOLD_MS` | 3000 | ab 1.3.0: „Weiter“ so lange halten = Meldung erledigt |
+| `WIBO_SELFTEST_HOLD_MS` / `WIBO_SELFTEST_TIMEOUT_MS` | 5000 / 180000 | „Zurück“ so lange halten = Selbsttest / Selbsttest endet nach so langer Ruhe |
+| `WIBO_CHARGE_MA` | 5 | ab diesem Strom (BQ27220) gilt das Gerät als „lädt“ (Diashow, „Bitte laden“) |
+| `WIBO_BATT_CRIT` | 5 | kritischer Ladestand, bis der Server `bc` schickt |
+| `WIBO_ROLLBACK_BOOTS` | 3 | Starts ohne erfolgreichen Abruf bis zum Rückfall auf die vorige Firmware |
+| `WIBO_PARTIAL` / `WIBO_PARTIAL_MAX_PCT` / `WIBO_PARTIAL_FULL_EVERY` | 1 / 60 / 10 | Teilaktualisierung einbauen (eingeschaltet wird sie im Spiel) / höchstens so viel Fläche als Teilbild / Vorgabe für „volles Bild alle N“ |
 
 ### Graustufen
 
-Die Vorgabe `x3` zeigt **schwarzweiß** mit der Wellenform aus dem Display-Speicher (OTP) – das ist sicher und funktioniert mit
-jedem Panel dieses Controllertyps. Für vier Graustufen braucht der Controller eine eigene Wellenform in den Registern
-0x20–0x24 (je 42 Byte). Die des X3-Panels ist nicht öffentlich dokumentiert; `src/lut_gray.h` ist deshalb leer
-(`kGrayLutReady = false`), und auch der Build `x3-gray` fordert dann `bw` an. Wer eine eingemessene Wellenform hat, trägt sie dort
-ein. Falsche Wellenformen können Geisterbilder hinterlassen; Spannungen bleiben die der Originalinitialisierung.
+Die Vorgabe ist **schwarzweiß** mit der Wellenform der Originalfirmware – sicher und der Weg zurück, der immer funktioniert.
+Für vier Graustufen braucht der Controller eine eigene Wellenform in den Registern 0x20–0x24 (je 42 Byte). Die des X3-Panels
+ist nicht öffentlich dokumentiert. Ab 1.3.0 gibt es deshalb **Kandidaten**, die man am Gerät vergleicht und auswählt
+(`src/lut_gray.h`):
+
+| Nr. | Kandidat | Herkunft |
+|---|---|---|
+| 0 | schwarzweiß | Wellenform der Originalfirmware (Vorgabe, immer wählbar) |
+| 1 | Waveshare 4,2″ (UC8176) | veröffentlichte 4-Graustufen-Tabelle `EPD_4IN2_4Gray_lut_*` aus der Waveshare-e-Paper-Bibliothek (MIT-artige Lizenz, Copyright Waveshare 2017; Lizenztext in `lut_gray.h`) |
+| 2 | Kandidat 1, länger | **abgeleitet**: Bildzahlen der graustufenbildenden Phase × 1,5 – eine Vermutung, nicht veröffentlicht |
+| 3 | Kandidat 1, kürzer | **abgeleitet**: dieselbe Phase × 0,67 – eine Vermutung |
+
+**Einmessen:** Selbsttest („Zurück“ 5 s), dann „Weiter“ lang. Das Gerät zeichnet ein Testbild mit vier Graustufenbalken und
+einem feinen Keil mit dem jeweiligen Kandidaten. „Weiter“/„Zurück“ kurz blättern durch die Kandidaten (0 = schwarzweiß),
+„Weiter“ lang übernimmt die Wahl (NVS, Schlüssel `gl`) und startet neu, der Einschaltknopf bricht ab (alte Wahl bleibt).
+Gut ist ein Kandidat, wenn die vier Balken klar unterscheidbar sind und Weiß ohne Schleier bleibt.
+
+**Rückweg:** am Gerät Kandidat 0 wählen, oder im Spiel „Graustufen erlauben“ ausschalten (`g=0`, wirkt beim nächsten Start
+und übersteuert die Wahl am Gerät), oder Werkseinstellungen. In Graustufen gibt es keinen Flash-Zwischenspeicher und keine
+Teilaktualisierung (die Seiten kommen als `planes` über das WLAN).
+
+**Ehrlich gesagt:** Keine der Tabellen ist für das X3-Panel (UC8253-Basis bzw. UC8279d) gemacht; eine veröffentlichte
+UC8253-Graustufen-Wellenform haben wir nicht gefunden. Die Kandidaten sind ein Testrahmen. Falsche Wellenformen können
+Geisterbilder hinterlassen, die nach einem schwarzweißen Vollbild wieder verschwinden sollten; die Spannungen bleiben die der
+Originalinitialisierung (nur die Register 0x20–0x24 ändern sich). Wer eine passende Wellenform hat, trägt sie in
+`lut_gray.h` als weiteren Kandidaten ein.
 
 ## Fehlersuche
 
@@ -466,13 +617,20 @@ ein. Falsche Wellenformen können Geisterbilder hinterlassen; Spannungen bleiben
 | Blättern dauert lange | Gerätemeldungen: `[zeit] Seitenwechsel ohne WLAN` sollte erscheinen. Steht stattdessen `[zeit] WLAN …` und `[zeit] Abruf Seite …`, war keine frische Kopie da (erstes Blättern nach langer Pause, Nachtruhe, andere Seitenauswahl). `[speicher] Flash-Zwischenspeicher nicht verfügbar` = Datenpartition fehlt (eigene Partitionstabelle?); dann geht alles über das WLAN. |
 | Akku hält kürzer als erwartet | Einstellungen › Infomonitor: „Akku schonen“ und Nachtruhe wählen; die Prognose am Gerät zeigt nach ein paar Tagen den echten Verbrauch. Gerätemeldungen: `[strom] sparen (CPU 80 MHz, Light-Sleep beim Warten)` und `[wlan] aus` sollten nach jedem Bild stehen; `USB angeschlossen: kein Light-Sleep` ist am Rechner normal. |
 | Akku immer „–“ | Ladestandsmesser antwortet nicht unter 0x55 an SDA 20/SCL 0 → Pins prüfen oder `WIBO_PIN_BAT_ADC` setzen. |
+| Display zeigt „Bitte laden“ und reagiert nicht | Akku kritisch (ab 1.3.0): per USB-C laden, dann den Einschaltknopf drücken. |
+| Bild nach Teilaktualisierung fleckig, Reste alter Inhalte | Im Spiel „Teilaktualisierung (Test)“ ausschalten; das nächste Bild kommt voll. Diagnose: `pb=1` = Controller hat das Teilbild abgelehnt. |
+| Graustufen sehen falsch aus / Geisterbilder | Selbsttest › „Weiter“ lang › Kandidat 0 (schwarzweiß) wählen, oder im Spiel „Graustufen erlauben“ aus und Gerät neu starten (Einschaltknopf). |
+| „Update fehlgeschlagen“ / „zurückgefallen“ | Das Gerät läuft mit der vorigen Firmware weiter. Diagnose zeigt Kennwerte und Ereignisse; „Update erneut versuchen“ gibt es wieder frei. |
+| Tastengrenzen passen nicht | Selbsttest: jede Taste kurz drücken (Spannungen erscheinen und gehen mit dem Bericht an den Server); Diagnose-Export `infomonitorGeraete.tastenJeTaste` zeigt Minimum/Median/Maximum je Taste. |
 
 Admin: **Protokoll & Sicherungen → Betrieb → Infomonitore** zeigt alle Geräte (Spieler, zuletzt gesehen, Akku, Firmware,
 Abrufe, Fehler) mit Sperren/Abmelden sowie Kennzahlen ohne Personenbezug (`devices.diag()`: Bilder, 304, davon wegen
 unwesentlicher Änderung, Nachtbilder, Abrufe für den Zwischenspeicher, vorausgerenderte Seiten, Fehler, Renderzeit gesamt und
 je Seite, Firmwarestände, Spieler je Takt und Nachtruhe, Median der
 Akku-Prognosen). Derselbe Abschnitt steht im Diagnose-Export als `infomonitor` (`diagsections.js`, deckt `table:eink_devices`
-mit dem Akku-Verlauf und `player:eink` ab – beides nur als Zählung bzw. Median, nie je Gerät oder Spieler).
+mit dem Akku-Verlauf und `player:eink` ab – beides nur als Zählung bzw. Median, nie je Gerät oder Spieler). Ab 1.3.0 zählt
+er zusätzlich Geräte-Einstellungen und misslungene Updates; die Gerätemeldungen selbst stehen im Abschnitt
+`infomonitorGeraete` (siehe „Selbsttest-Bericht und Kennwerte“).
 
 ## Was ungewiss ist (Hardware)
 
@@ -483,7 +641,17 @@ Die Firmware ist gebaut, aber **nicht an einem echten X3 erprobt**. Unsicher und
 - **Pins**: Display und SPI aus Quelle 1; Tasten, I²C und Ladestandsmesser aus Quelle 2 und der Belegung des Schwestermodells X4
   (Quelle 3), das dieselbe ESP32-C3-Belegung nutzt. Die Spannungsstufen der Tastenleitern sind geschätzt.
 - **Tiefschlaf-Wecken**: nur über den Einschaltknopf (GPIO 3, aktiv-low); die Tasten an den ADC-Leitern wecken nicht.
-- **Graustufen**: ohne Wellenform nur schwarzweiß (siehe oben).
+- **Graustufen**: nur Kandidaten fremder Panels bzw. davon abgeleitete Vermutungen (siehe oben); Vorgabe schwarzweiß.
+- **Teilaktualisierung (ab 1.3.0)**: Das Fensterformat (0x90 mit 9 Byte, x auf 8 Pixel ausgerichtet) stammt aus der
+  UC8176/UC8179-Familie und ist am X3 nicht erprobt; ebenso, ob die OTP-Wellenform im Teilmodus sauber zeichnet. Deshalb ab
+  Werk aus, im Spiel schaltbar, und nach einem Fehler bis zum Neustart aus.
+- **Ladestandsmesser (ab 1.3.0)**: Register 0x06 (Temperatur, 0,1 K), 0x08 (Spannung), 0x0C (Strom, mit Vorzeichen), 0x14
+  (Mittelstrom), 0x2C (Ladestand) sind die des BQ27220-Datenblatts, am X3 nicht nachgemessen. Ob das Vorzeichen „+ = lädt“
+  stimmt, entscheidet über Diashow und „Bitte laden“ – zusätzlich zählt erkannter USB-Anschluss.
+- **Gesten (ab 1.3.0)**: Haltezeiten und das Messen bis zum Loslassen setzen voraus, dass die Leiterspannungen beim Halten
+  stabil bleiben; geschätzte Tastengrenzen lassen sich mit Selbsttest und `X-Keys` einmessen.
+- **Rückfall (ab 1.3.0)**: Der ESP-IDF-Rollback ist im Bootloader-Abbild von Arduino-ESP32 eingeschaltet; ein echter
+  Fehlstart der neuen Version (Absturz vor dem ersten Abruf) wurde nicht am Gerät nachgestellt.
 - **Stromsparen (ab 1.2.0)**: Light-Sleep zwischen den Tastenabfragen, 80 MHz, WLAN aus vor dem Zeichnen und Neuverbinden
   nach Tastendruck sind gebaut, aber nicht am Gerät erprobt – insbesondere ob die ADC-Tastenleitern nach dem Light-Sleep
   sofort richtige Werte liefern und ob kurze Tastendrücke (unter etwa 70 ms) erkannt werden. Notfalls `WIBO_LIGHT_SLEEP=0`
@@ -506,8 +674,13 @@ Die Firmware ist gebaut, aber **nicht an einem echten X3 erprobt**. Unsicher und
    https://learn.adafruit.com/circuitpython-on-the-xteink-x4-ereader/pinouts
 4. Espressif: ESP32-C3 Technical Reference / Arduino-ESP32 2.0 (Tiefschlaf, GPIO-Wecken, `Update`, `WiFiClientSecure`).
 5. esptool-js (Apache-2.0, npm `esptool-js`) für den Web-Flasher; Web Serial API (Chrome/Edge).
+6. Waveshare e-Paper-Bibliothek, `Arduino/epd4in2/epd4in2.cpp` (Tabellen `EPD_4IN2_4Gray_lut_*`, UC8176/IL0398), MIT-artige
+   Lizenz, Copyright Waveshare 2017: https://github.com/waveshareteam/e-Paper – Registerwerte des Graustufen-Kandidaten 1
+   (Lizenztext in `src/lut_gray.h`).
+7. Texas Instruments: BQ27220 Technical Reference (Standardbefehle 0x06, 0x08, 0x0C, 0x14, 0x2C).
 
-Aus den Quellen übernommen wurden nur Fakten (Pins, Registerwerte, Größen); Code wurde nicht kopiert.
+Aus den Quellen übernommen wurden nur Fakten (Pins, Registerwerte, Größen); Code wurde nicht kopiert. Die Waveshare-Tabelle ist
+mit Lizenzhinweis übernommen.
 
 ## Abhängigkeiten
 

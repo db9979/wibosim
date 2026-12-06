@@ -4,7 +4,7 @@
 #pragma once
 
 #ifndef WIBO_FW_VERSION
-#define WIBO_FW_VERSION "1.2.3"
+#define WIBO_FW_VERSION "1.3.0"
 #endif
 // Adresse des Spiels (z. B. https://boerse.example.org); leer = im Einrichtungs-WLAN eintragen
 #ifndef WIBO_SERVER_URL
@@ -125,6 +125,16 @@
 #ifndef WIBO_PORTAL_HOLD_MS
 #define WIBO_PORTAL_HOLD_MS 3000  // beim Start „Zurück“ so lange halten = Einrichtungs-WLAN öffnen (WLANs verwalten)
 #endif
+// Gesten im Wachzustand (ab 1.3.0). Ein kurzer langer Druck (WIBO_LONG_MS bis unter diese Zeiten) lädt wie bisher neu.
+#ifndef WIBO_NOTE_HOLD_MS
+#define WIBO_NOTE_HOLD_MS 3000    // „Weiter“ (Seitentaste) so lange halten = Meldung im Band als gelesen markieren
+#endif
+#ifndef WIBO_SELFTEST_HOLD_MS
+#define WIBO_SELFTEST_HOLD_MS 5000  // „Zurück“ so lange halten = Selbsttest (Diagnose, Tasten einmessen, Graustufen)
+#endif
+#ifndef WIBO_SELFTEST_TIMEOUT_MS
+#define WIBO_SELFTEST_TIMEOUT_MS 180000  // Selbsttest bzw. Graustufen-Einmessen ohne Tastendruck so lange offen
+#endif
 
 // ---------------------------------------------------------------- Akku (Ladestandsmesser BQ27220 über I²C)
 #ifndef WIBO_PIN_SDA
@@ -142,6 +152,14 @@
 #endif
 #ifndef WIBO_BAT_DIVIDER
 #define WIBO_BAT_DIVIDER 2.0f
+#endif
+// Laden erkannt, wenn der Ladestandsmesser mehr als so viel Strom in den Akku meldet (mA) oder USB am Rechner hängt
+#ifndef WIBO_CHARGE_MA
+#define WIBO_CHARGE_MA 5
+#endif
+// Vorgabe für „Akku kritisch“ (Prozent): Bild „Bitte laden“, Tiefschlaf bis zum Einschaltknopf; der Server kann es ändern
+#ifndef WIBO_BATT_CRIT
+#define WIBO_BATT_CRIT 5
 #endif
 
 // ---------------------------------------------------------------- Ablauf
@@ -206,5 +224,26 @@
 #endif
 #ifndef WIBO_OTA_MIN_BATTERY
 #define WIBO_OTA_MIN_BATTERY 30
+#endif
+// Rückfall nach einem Update (ab 1.3.0): so viele Starts der neuen Firmware mit WLAN, aber ohne erfolgreichen Abruf,
+// dann zurück auf die vorige App-Partition (eigener Zähler im NVS, src/rollback.cpp)
+#ifndef WIBO_ROLLBACK_BOOTS
+#define WIBO_ROLLBACK_BOOTS 3
+#endif
+
+// ---------------------------------------------------------------- Teilaktualisierung (ab 1.3.0, Versuch)
+// Nur Bereiche neu zeichnen, die sich geändert haben (Partial-Fenster 0x90/0x91/0x92 des UC81xx). Ob der X3-Controller das
+// so kann, ist nicht erprobt: deshalb im Spiel abschaltbar und ab Werk AUS (kommt mit jedem Bild, Kopfzeile X-Config).
+// 0 = gar nicht einbauen.
+#ifndef WIBO_PARTIAL
+#define WIBO_PARTIAL 1
+#endif
+// geänderter Anteil der Fläche, ab dem doch voll gezeichnet wird (Prozent)
+#ifndef WIBO_PARTIAL_MAX_PCT
+#define WIBO_PARTIAL_MAX_PCT 60
+#endif
+// Vorgabe: nach so vielen Teilbildern wieder ein volles Bild (der Server schickt den eingestellten Wert)
+#ifndef WIBO_PARTIAL_FULL_EVERY
+#define WIBO_PARTIAL_FULL_EVERY 10
 #endif
 #define WIBO_AP_NAME "WiBoSim-Monitor"

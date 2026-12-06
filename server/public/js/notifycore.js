@@ -43,6 +43,9 @@ export const NOTIF_CATS = [
     kinds: ['achievement', 'level', 'quest', 'analysis', 'unlock'], ch: ['toast', 'inbox', 'push', 'eink'], def: { toast: true, inbox: true, push: true, eink: false } },
   { k: 'social', label: 'Freunde & Einladungen', desc: 'Jemand folgt dir oder ist deiner Einladung gefolgt.', ic: 'users', art: 'users',
     kinds: ['social'], ch: ['toast', 'inbox', 'push', 'eink'], def: { toast: false, inbox: true, push: true, eink: false } },
+  // Infomonitor (ab Firmware 1.3.0): Akku-Warnung und misslungene Updates des eigenen Geräts – nicht auf dem Gerät selbst
+  { k: 'einkdev', label: 'Infomonitor-Gerät', desc: 'Der Akku deines Infomonitors wird schwach (Schwelle unter Einstellungen › Infomonitor) oder ein Firmware-Update ist misslungen.', ic: 'chip', art: 'bell',
+    kinds: ['einkbatt', 'einkfw'], ch: ['toast', 'inbox', 'push'], def: { toast: true, inbox: true, push: true } },
   // Team App: private Nachrichten nur als Push (In der App und im Posteingang → Nachrichten kommen sie ohnehin an)
   { k: 'dm', label: 'Private Nachrichten', desc: 'Ein Spieler schreibt dir. In der App und unter Posteingang → Nachrichten kommen sie immer an.', ic: 'chat', art: 'chat',
     kinds: ['dm'], ch: ['push'], def: { push: true }, preview: true },

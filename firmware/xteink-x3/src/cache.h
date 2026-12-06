@@ -8,6 +8,8 @@
 #include <Arduino.h>
 #include <WiFiClient.h>
 
+#include "epd.h"
+
 namespace cache {
 struct Meta {
   char etag[48] = {0};
@@ -33,4 +35,12 @@ String setKey();
 void setKey(const String &key);
 // Seiten oberhalb von pages löschen
 void trim(int pages);
+// Teilaktualisierung (ab 1.3.0): Kopie des gerade angezeigten Bilds (/shown.bin) und Vergleich Zeile für Zeile
+bool storeShown(const uint8_t *plane, uint8_t orient);
+// geänderter Bereich zwischen plane und der angezeigten Kopie; false = keine gültige Kopie (dann voll zeichnen)
+bool diffShown(const uint8_t *plane, uint8_t orient, epd::Rect &r);
+void dropShown();
+// belegter und gesamter Platz in Byte (Selbsttest)
+size_t usedBytes();
+size_t totalBytes();
 }  // namespace cache
