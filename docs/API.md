@@ -1134,7 +1134,7 @@ Fehler als `{error, code}`.
 | `POST /api/device/pair/start` | `{model, fw}` → `{id, secret, code, expiresIn: 600, poll: 5}`. Höchstens 12 je Stunde und Anschluss. |
 | `POST /api/device/pair/screen` | `{id, secret, fmt, rot}` → Einrichtungsbild (Code und QR-Code auf `<host>/?infomonitor=<code>`) |
 | `POST /api/device/pair/poll` | `{id, secret}` → `{status: waiting\|paired\|expired\|unknown\|revoked\|paired-done}`; bei `paired` einmalig `{key, name, player}` (404 bei `unknown`, 410 bei `expired`) |
-| `GET /api/device/frame?page=&fmt=&rot=` | `Authorization: Bearer wbd_…`. `fmt`: `planes` (Standard, 2 × 52.272 Byte), `bw` (52.272), `gray2` (104.544), `png`. `rot`: `cw` (Standard), `ccw`, `none`. Kopf rein: `If-None-Match`, `X-Battery` (%), `X-RSSI` (dBm), `X-Firmware`. Kopf raus: `ETag`, `X-Refresh` (Sekunden), `X-Page`, `X-Pages`, `X-Page-Id`, `X-Firmware-Target`. 304 bei gleichem ETag; 401 `unknown`/`revoked`, 403 `blocked`. |
+| `GET /api/device/frame?page=&fmt=&rot=` | `Authorization: Bearer wbd_…`. `fmt`: `planes` (Standard, 2 × 52.272 Byte), `bw` (52.272), `gray2` (104.544), `png`. `rot`: `cw` (Standard), `ccw`, `none`. Kopf rein: `If-None-Match`, `X-Battery` (%), `X-RSSI` (dBm), `X-Firmware`, `X-Wake` (ab Firmware 1.2.0: `timer` \| `button`), `X-Prefetch: 1` (ab 1.2.0: nur für den Flash-Zwischenspeicher, gilt nicht als angezeigt). Kopf raus: `ETag`, `X-Refresh` (Sekunden), `X-Page`, `X-Pages`, `X-Page-Id` (`nacht` = Nachtbild), `X-Page-Set` (Kennung der Seitenauswahl samt Reihenfolge), `X-Home`, `X-Orient`, `X-Rest` (nur in der Nachtruhe: Sekunden bis zu ihrem Ende), `X-Firmware-Target`. 304 bei gleichem ETag – oder bei nur unwesentlicher Änderung mit dem ETag des angezeigten Bilds (höchstens 30 Minuten im Handel, sonst 2 Stunden); 401 `unknown`/`revoked`, 403 `blocked`. |
 | `POST /api/device/status` | `{battery, rssi, fw}` → `{ok, name, firmware}` |
 | `GET /api/device/firmware` | OTA-Abbild (nur App) mit `X-Firmware-Version` und `X-Firmware-Sha256`; 404 ohne Firmware |
 
@@ -1145,17 +1145,17 @@ Grenzen: 120 Anfragen je 10 Minuten und Anschluss für Bilder, Status und OTA; 2
 
 | Route | Zweck |
 |---|---|
-| `GET /api/eink` | `{devices[{id, name, model, created, lastSeen, battery, rssi, fw, blocked, ready, fetches}], max: 5, prefs{pages[], mode}, pages[{id, label}], modes{}, firmware}` |
-| `PUT /api/eink/prefs` | `{pages?: [IDs in Reihenfolge], mode?: boerse\|m15\|h1}` (mindestens eine Seite) |
+| `GET /api/eink` | `{devices[{id, name, model, created, lastSeen, battery, rssi, fw, blocked, ready, fetches, orient, update, forecast{days, text}\|null}], max: 5, prefs{pages[], mode, home, night{from, to}\|null, nightKey}, pages[{id, title}], modes{}, homes{}, nights{}, firmware}` |
+| `PUT /api/eink/prefs` | `{pages?: [IDs in Reihenfolge], mode?: boerse\|akku\|m15\|h1, home?: m10\|h1\|nie, night?: aus\|22-7\|23-6\|{from, to}}` (mindestens eine Seite; Nachtruhe in vollen Stunden 0–23, Beginn ≠ Ende; sonst 400) |
 | `POST /api/eink/pair` | `{code}` – koppelt das Gerät mit diesem Code; 8 falsche Codes je 10 Minuten, höchstens 5 Geräte |
 | `PATCH /api/eink/devices/:id` · `DELETE /api/eink/devices/:id` | umbenennen `{name}` · abmelden (Schlüssel sofort ungültig) |
-| `GET /api/eink/preview/:page` · `GET /api/eink/preview-setup` | PNG-Vorschau (genau das Gerätebild) |
+| `GET /api/eink/preview/:page` · `GET /api/eink/preview-setup` | PNG-Vorschau (genau das Gerätebild); `:page` auch `nacht` (Nachtbild) |
 
 ### Admin und öffentlich
 
 `GET /api/admin/eink` → `{devices[{…, player, notModified, errors}], pending, diag, firmware}`; `POST /api/admin/eink/:id`
-`{op: block|unblock|revoke}` (Audit-Protokoll). `diag` enthält nur Zahlen (Geräte, aktive, Bilder, 304, Fehler, Renderzeit,
-Firmwarestände) ohne Namen oder Schlüssel. Öffentlich: `GET /firmware/xteink-x3/manifest.json` und die darin genannten `.bin`,
+`{op: block|unblock|revoke}` (Audit-Protokoll). `diag` enthält nur Zahlen (Geräte, aktive, Bilder, 304, davon unwesentliche Änderungen, Nachtbilder, Abrufe für den Zwischenspeicher `prefetches`, vorausgerenderte Seiten `prerenders`, Fehler, Renderzeit,
+Renderzeit je Seite `renderPages` {id: {n, avgMs, maxMs}}, Firmwarestände, Spieler je Takt und Nachtruhe, Median der Akku-Prognosen) ohne Namen oder Schlüssel. Öffentlich: `GET /firmware/xteink-x3/manifest.json` und die darin genannten `.bin`,
 `GET /vendor/esptool.js` (esptool-js aus `node_modules`, für den Web-Flasher).
 
 

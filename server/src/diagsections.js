@@ -420,7 +420,7 @@ registerDiagnose('nachrichten', (c) => {
 
 // ================================================================ E-Ink-Infomonitor
 registerDiagnose('infomonitor', (c) => safe(() => c.g.eink?.diag() ?? null, null),
-  { label: 'E-Ink-Infomonitore (nur Kennzahlen: Geräte, Abrufe, Renderzeit, Firmwarestände – keine Schlüssel, keine Spieler)', covers: ['table:eink_devices'] });
+  { label: 'E-Ink-Infomonitore (nur Kennzahlen: Geräte, Abrufe, 304 auch bei unwesentlicher Änderung, Nachtbilder, Renderzeit, Firmwarestände, Taktung und Nachtruhe je Einstellung, Akku-Prognosen als Median aus dem Akku-Verlauf je Gerät – keine Schlüssel, keine Spieler, kein Verlauf einzelner Geräte; Spieler-Einstellungen p.eink nur als Zählung je Modus und Nachtruhe)', covers: ['table:eink_devices', 'player:eink'] });
 
 // ================================================================ KI (Sprachmodell)
 registerDiagnose('ki', (c) => {

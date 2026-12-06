@@ -19,8 +19,15 @@ struct Frame {
   int refresh = 300;  // Sekunden bis zum nächsten Bild
   int page = 1, pages = 1;
   String etag, firmwareTarget;
-  bool orientChanged = false;
-  int homeSecs = -1;  // Sekunden ohne Tastendruck bis zurück zu Seite 1 (0 = nie, -1 = nicht gesendet)  // Server hat eine andere Ausrichtung geschickt (schon übernommen)
+  bool orientChanged = false;  // Server hat eine andere Ausrichtung geschickt (schon übernommen)
+  int homeSecs = -1;  // Sekunden ohne Tastendruck bis zurück zu Seite 1 (0 = nie, -1 = nicht gesendet)
+  int restSecs = -1;  // Nachtruhe: Sekunden bis zu ihrem Ende (X-Rest, ab Server mit Nachtruhe; -1 = nicht gesendet)
+  uint8_t *plane = nullptr;  // Schwarzweiß: vollständig geladenes Bild (noch nicht gezeichnet) – show() bzw. release()
+  String pageId;             // X-Page-Id ("nacht" = Nachtbild, wird nicht zwischengespeichert)
+  String pageSet;            // X-Page-Set (Kennung der Seitenauswahl; ältere Server: leer)
+  bool stored = false;       // Bild liegt im Flash-Zwischenspeicher (statt in plane)
+  bool drawn = false;        // Graustufen: schon direkt ins Display gezeichnet
+  uint32_t ms = 0;           // Dauer des Abrufs
 };
 
 // Graustufen nur, wenn eine Wellenform vorliegt; sonst „bw“
@@ -30,8 +37,19 @@ bool pairStart(const Settings &s, Pairing &p);
 bool pairScreen(const Settings &s, const Pairing &p);
 // "waiting" | "paired" | "expired" | "unknown" | "revoked" | "" (Netzfehler); bei "paired" sind key und name gesetzt
 String pairPoll(const Settings &s, const Pairing &p, String &key, String &name);
-// Seite holen und direkt auf das Display schreiben (bei 304 bleibt das Display unberührt)
-Frame frame(const Settings &s, int page, const String &etag, int battery, int rssi);
+// Seite holen. Schwarzweiß: Bild nur vollständig in den Speicher laden (f.plane) – gezeichnet wird mit show(), nachdem das
+// WLAN aus ist. Graustufen: direkt ins Display. Bei 304 bleibt das Display unberührt.
+// wake: "timer" (von selbst aufgewacht) oder "button" (Taste, Einschaltknopf, Start) – Kopfzeile X-Wake.
+// toCache: Schwarzweiß-Bild direkt in den Flash-Zwischenspeicher (cache.h) statt in den RAM (außer dem Nachtbild);
+// prefetch: Seite nur für den Zwischenspeicher (X-Prefetch: 1, gilt beim Server nicht als angezeigt).
+// Alle Abrufe nutzen eine Verbindung (Keep-Alive, eine TLS-Sitzung), bis disconnect() oder das WLAN ausgeht.
+Frame frame(const Settings &s, int page, const String &etag, int battery, int rssi, const char *wake, bool toCache = false, bool prefetch = false);
+// offene Verbindung schließen (vor dem Abschalten des WLANs und vor einem Update)
+void disconnect();
+// geladenes Bild zeichnen und freigeben (ohne Bild: nichts)
+void show(Frame &f);
+// geladenes Bild verwerfen (z. B. vor einem Update)
+void release(Frame &f);
 // OTA: Abbild laden, SHA-256 prüfen, installieren; true = Neustart nötig
 bool ota(const Settings &s, const String &expectVersion);
 // Versionsvergleich "1.2.3": -1, 0, 1

@@ -1,7 +1,8 @@
 // Einstellungen › Infomonitor: E-Ink-Lesegerät (Xteink X3) als Live-Anzeige für WiBoSim einrichten.
 // Schritt 1 Firmware per Web Serial installieren (esptool-js vom eigenen Server, /vendor/esptool.js), Schritt 2 WLAN,
-// Schritt 3 Kopplungscode eingeben; Meine Geräte (umbenennen, abmelden), Seiten an/aus und Reihenfolge, Aktualisierung,
-// Live-Vorschau der Seiten als PNG (so lässt sich alles auch ohne Gerät prüfen). Server: routes/eink.js.
+// Schritt 3 Kopplungscode eingeben; Meine Geräte (umbenennen, abmelden, Akku-Prognose), Seiten an/aus und Reihenfolge,
+// Aktualisierung (auch „Akku schonen“), Nachtruhe, Hinweise „So hält der Akku lange“, Live-Vorschau der Seiten und des
+// Nachtbilds als PNG (so lässt sich alles auch ohne Gerät prüfen). Server: routes/eink.js.
 import { api, getToken } from './net.js';
 import { toast, ask, openModal, closeAllModals } from './ui.js';
 import { openBook } from './help.js';
@@ -13,6 +14,7 @@ import { loggedIn, S, changed } from './state.js';
 let st = null;          // Antwort von /api/eink
 let root = null;        // offener Dialog
 let flashing = false;
+let nightOwn = false;    // „Eigene Zeiten“ gewählt (auch wenn sie zufällig einer Vorgabe entsprechen)
 const previews = new Map();   // Seite → data:-URL (CSP erlaubt img-src data:, keine blob:-Adressen)
 
 const rssiText = (r) => (!Number.isFinite(r) ? '' : r >= -60 ? 'WLAN gut' : r >= -72 ? 'WLAN mittel' : 'WLAN schwach');
@@ -46,7 +48,7 @@ function devicesHtml() {
   if (!st.devices.length) return '<p class="muted small">Noch kein Gerät gekoppelt.</p>';
   return `<ul class="eink-devs">${st.devices.map((d) => `<li>
       <span class="eink-dev-main"><b>${esc(d.name)}</b>${d.blocked ? ' <span class="badge-s">gesperrt</span>' : ''}
-        <small class="muted block">${d.lastSeen ? `zuletzt ${esc(ago(d.lastSeen))}` : d.ready ? 'noch kein Bild abgerufen' : 'wartet auf das Gerät'}${Number.isFinite(d.battery) ? ` · Akku ${int(d.battery)} %` : ''}${d.rssi ? ` · ${rssiText(d.rssi)}` : ''}${d.fw ? ` · Firmware ${esc(d.fw)}` : ''}${updText(d.update)}</small></span>
+        <small class="muted block">${d.lastSeen ? `zuletzt ${esc(ago(d.lastSeen))}` : d.ready ? 'noch kein Bild abgerufen' : 'wartet auf das Gerät'}${Number.isFinite(d.battery) ? ` · Akku ${int(d.battery)} %${d.forecast?.text ? ` · ${esc(d.forecast.text)}` : ''}` : ''}${d.rssi ? ` · ${rssiText(d.rssi)}` : ''}${d.fw ? ` · Firmware ${esc(d.fw)}` : ''}${updText(d.update)}</small></span>
       <span class="eink-dev-act"><button type="button" class="btn ghost small" data-ek="rename" data-id="${esc(d.id)}" data-name="${esc(d.name)}">Umbenennen</button>
       <button type="button" class="btn ghost small" data-ek="revoke" data-id="${esc(d.id)}" data-name="${esc(d.name)}">Abmelden</button></span>
       ${d.orient ? `<span class="eink-dev-orient small">${ORIENT.map(([k, l]) => `<label class="check"><input type="checkbox" data-ek-orient="${k}" data-id="${esc(d.id)}" ${d.orient[k] ? 'checked' : ''}> ${l}</label>`).join('')}
@@ -63,12 +65,44 @@ function pagesHtml() {
       <button type="button" class="btn ghost small icon-only" data-ek="down" data-id="${esc(id)}" aria-label="${esc(title(id))} nach unten" ${!on.includes(id) || i >= on.length - 1 ? 'disabled' : ''}>${chev(false)}</button></span></li>`).join('')}</ol>`;
 }
 
+const SHOTS_EXTRA = [{ id: 'nacht', title: 'Nachtbild (Nachtruhe)' }, { id: 'setup', title: 'Einrichtung (Beispiel)' }];
+const extraTitle = (id) => SHOTS_EXTRA.find((x) => x.id === id)?.title;
 function previewHtml() {
-  const shots = [...st.pages.map((p) => ({ id: p.id, title: p.title })), { id: 'setup', title: 'Einrichtung (Beispiel)' }];
+  const shots = [...st.pages.map((p) => ({ id: p.id, title: p.title })), ...SHOTS_EXTRA];
   return `<div class="eink-prev">${shots.map((s) => `<figure>
       <button type="button" class="eink-shot" data-ek="zoom" data-id="${esc(s.id)}" aria-label="Vorschau ${esc(s.title)} vergrößern">
         ${previews.get(s.id) ? `<img src="${previews.get(s.id)}" width="528" height="792" alt="Vorschau: ${esc(s.title)}">` : '<span class="eink-load">Lade …</span>'}</button>
-      <figcaption>${esc(s.title)}${s.id !== 'setup' && !st.prefs.pages.includes(s.id) ? ' <span class="muted">(aus)</span>' : ''}</figcaption></figure>`).join('')}</div>`;
+      <figcaption>${esc(s.title)}${!extraTitle(s.id) && !st.prefs.pages.includes(s.id) ? ' <span class="muted">(aus)</span>' : ''}</figcaption></figure>`).join('')}</div>`;
+}
+
+const MODE_HELP = {
+  boerse: 'Handelszeit alle 5 Minuten, abends alle 30 Minuten, nachts, am Wochenende und an Feiertagen stündlich – pünktlich zur Vorbörse.',
+  akku: 'Handelszeit alle 15 Minuten, abends stündlich, nachts gar nicht (bis zur Vorbörse), am Wochenende und an Feiertagen um 8, 13 und 18 Uhr. Eilige Meldungen (Order, Margin, Kursalarm) holt es im Handel trotzdem nach spätestens 5 Minuten.',
+  m15: 'Fest alle 15 Minuten, rund um die Uhr (außer in der Nachtruhe).',
+  h1: 'Fest einmal pro Stunde (außer in der Nachtruhe).',
+};
+const hours = (sel) => Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === sel ? 'selected' : ''}>${h}:00</option>`).join('');
+
+function nightHtml() {
+  const k = nightOwn && st.prefs.night ? 'eigene' : st.prefs.nightKey ?? '22-7';
+  const n = st.prefs.night ?? { from: 22, to: 7 };
+  return `<section class="eink-card soft"><h3><label for="ekNight">Nachtruhe</label></h3>
+    <select id="ekNight">${Object.entries(st.nights).map(([v, l]) => `<option value="${esc(v)}" ${k === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+    ${k === 'eigene' ? `<div class="eink-row eink-night-own"><label class="small">von <select id="ekNightFrom" aria-label="Nachtruhe ab">${hours(n.from)}</select></label>
+      <label class="small">bis <select id="ekNightTo" aria-label="Nachtruhe bis">${hours(n.to)}</select></label></div>` : ''}
+    <p class="muted small">In der Nachtruhe holt das Gerät kein Bild. Vorher zeigt es das <b>Nachtbild</b> (Morgen-Briefing mit „Nachtruhe bis …“) und schläft bis zum Ende – höchstens bis zur Vorbörse. Der Einschaltknopf weckt es trotzdem jederzeit und zeigt deine Seite.</p></section>`;
+}
+
+function batteryTipsHtml() {
+  return `<section class="eink-card soft"><h3>So hält der Akku lange</h3>
+    <ul class="muted small eink-tips">
+      <li><b>„Akku schonen“</b> und die <b>Nachtruhe</b> wählen – jedes Aufwachen mit WLAN kostet am meisten Strom.</li>
+      <li>Unveränderte oder kaum veränderte Seiten (Kurse unter 0,1 %) werden nicht neu gezeichnet, höchstens alle 30 Minuten im Handel.</li>
+      <li>Nach einem automatischen Bild bleibt das Gerät nur 3 Sekunden wach, nach einem Tastendruck 30 Sekunden; das WLAN ist schon beim Zeichnen aus.</li>
+      <li>Blättern kostet kaum Strom: Das Gerät holt bei jeder Aktualisierung alle eingeschalteten Seiten auf Vorrat (unveränderte nur als kurze Rückfrage) und zeichnet beim Tastendruck ohne WLAN. Wenige Seiten sparen trotzdem etwas.</li>
+      <li>Starkes WLAN in der Nähe hilft: Bei schwachem Signal dauert jede Verbindung länger.</li>
+      <li><b>Grobe Schätzung</b> mit vollem Akku (ab Firmware 1.2.0, mit Nachtruhe): „Nach Börsenzeit“ etwa 4–6 Wochen, „Akku schonen“ etwa 2–4 Monate – je nach Akku, WLAN und wie oft du blätterst. Die Prognose bei deinem Gerät misst den echten Verbrauch und steht nach ein paar Tagen da.</li>
+    </ul></section>`;
 }
 
 function bodyHtml() {
@@ -87,10 +121,12 @@ function bodyHtml() {
     </div>
     <div class="eink-side">
       <section class="eink-card soft"><h3>Meine Geräte <small class="muted">${int(st.devices.length)} von ${int(st.max)}</small></h3>${devicesHtml()}</section>
-      <section class="eink-card soft"><h3>Seiten</h3><p class="muted small">Mit den Tasten blätterst du am Gerät vor und zurück; lang drücken lädt sofort neu.</p>${pagesHtml()}</section>
+      <section class="eink-card soft"><h3>Seiten</h3><p class="muted small">Mit den Tasten blätterst du am Gerät vor und zurück (ab Firmware 1.2.0 sofort aus dem Speicher des Geräts); lang drücken lädt alle Seiten neu.</p>${pagesHtml()}</section>
       <section class="eink-card soft"><h3><label for="ekMode">Aktualisierung</label></h3>
         <select id="ekMode">${Object.entries(st.modes).map(([k, v]) => `<option value="${esc(k)}" ${st.prefs.mode === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
-        <p class="muted small">Nach Börsenzeit: Handelszeit alle 5 Min., abends alle 30 Min., nachts und am Wochenende stündlich. Seltener schont den Akku.</p></section>
+        <p class="muted small" id="ekModeHelp">${esc(MODE_HELP[st.prefs.mode] ?? '')}</p></section>
+      ${st.nights ? nightHtml() : ''}
+      ${batteryTipsHtml()}
       ${st.homes ? `<section class="eink-card soft"><h3><label for="ekHome">Seite halten</label></h3>
         <select id="ekHome">${Object.entries(st.homes).map(([k, v]) => `<option value="${esc(k)}" ${st.prefs.home === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
         <p class="muted small">Das Gerät blättert nie von selbst. Ohne Tastendruck springt es nach der eingestellten Zeit zurück zu Seite 1 – oder bleibt auf der gewählten Seite. Ab Firmware 1.1.2.</p></section>` : ''}
@@ -108,7 +144,7 @@ async function toDataUrl(res) {
   const blob = await res.blob();
   return new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = bad; r.readAsDataURL(blob); });
 }
-async function loadPreviews(ids = [...st.pages.map((p) => p.id), 'setup']) {
+async function loadPreviews(ids = [...st.pages.map((p) => p.id), ...SHOTS_EXTRA.map((x) => x.id)]) {
   await Promise.all(ids.map(async (id) => {
     try {
       const r = await fetch(id === 'setup' ? '/api/eink/preview-setup' : `/api/eink/preview/${encodeURIComponent(id)}`, { headers: { authorization: `Bearer ${getToken()}` } });
@@ -127,9 +163,9 @@ async function load() {
   loadPreviews();
 }
 
-async function savePrefs(pages, mode, home) {
+async function savePrefs(pages, mode, home, night) {
   try {
-    st.prefs = await api('/api/eink/prefs', { method: 'PUT', body: { pages, mode, home } });
+    st.prefs = await api('/api/eink/prefs', { method: 'PUT', body: { pages, mode, home, night } });
     render();
     loadPreviews();
   } catch (e) { toast(e.message, 'err'); render(); }
@@ -217,7 +253,7 @@ async function deviceLog() {
 function zoom(id) {
   const src = previews.get(id);
   if (!src) return;
-  const t = id === 'setup' ? 'Einrichtung' : st.pages.find((p) => p.id === id)?.title ?? id;
+  const t = extraTitle(id) ?? st.pages.find((p) => p.id === id)?.title ?? id;
   openModal(`<h2>${esc(t)}</h2><div class="eink-zoom"><img src="${src}" width="528" height="792" alt="Vorschau: ${esc(t)}"></div>
     <p class="muted small">Originalgröße des Displays: 528 × 792 Pixel, 4 Graustufen.</p>`, { label: `Vorschau ${t}`, cls: 'modal-eink-zoom' });
 }
@@ -259,12 +295,24 @@ export function openInfomonitor(code = '') {
   const m = openModal(`<div class="eink-head">${art('eink', { cls: 'eink-art' })}<div>
       <p class="muted small eink-crumb">Einstellungen › Infomonitor</p>
       <h2>E-Ink-Infomonitor</h2>
-      <p class="muted">Dein Xteink X3 zeigt Markt, Meldungen, Firma und Aufgaben – ohne dass das Spiel offen ist. Das Gerät kann nur lesen, nie handeln.</p></div></div>
+      <p class="muted">Dein Xteink X3 zeigt Markt, Meldungen, Firma, Aufgaben, Merkliste, Morgen-Briefing und Abendbilanz – ohne dass das Spiel offen ist. Das Gerät kann nur lesen, nie handeln.</p></div></div>
     <div id="ekBody"><p class="muted">Lade …</p></div>`, { label: 'Infomonitor', cls: 'modal-eink', wide: true, onClose: () => { root = null; } });
   root = m.el;
   root.addEventListener('click', onClick);
   root.addEventListener('change', (e) => {
     if (e.target.id === 'ekMode') { savePrefs(undefined, e.target.value); return; }
+    if (e.target.id === 'ekNight') {
+      const v = e.target.value;
+      nightOwn = v === 'eigene';
+      savePrefs(undefined, undefined, undefined, v === 'eigene' ? { from: st.prefs.night?.from ?? 22, to: st.prefs.night?.to ?? 7 } : v);
+      return;
+    }
+    if (e.target.id === 'ekNightFrom' || e.target.id === 'ekNightTo') {
+      const from = Number($('#ekNightFrom', root)?.value), to = Number($('#ekNightTo', root)?.value);
+      if (from === to) { toast('Beginn und Ende der Nachtruhe müssen verschieden sein.', 'warn'); render(); return; }
+      savePrefs(undefined, undefined, undefined, { from, to });
+      return;
+    }
     if (e.target.id === 'ekHome') { savePrefs(undefined, undefined, e.target.value); return; }
     const or = e.target.closest('[data-ek-orient]');
     if (or) {

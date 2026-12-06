@@ -5,8 +5,15 @@
 //   POST /api/device/pair/poll     {id, secret} → {status: waiting|paired|expired|…, key?}
 //   POST /api/device/pair/screen   {id, secret, fmt, rot} → Einrichtungsbild mit Code
 //   GET  /api/device/frame?page=&fmt=planes|bw|gray2|png&rot=cw|ccw|none
-//        Kopf: If-None-Match, X-Battery (%), X-RSSI (dBm), X-Firmware → Antwort: Bild bzw. 304, ETag,
-//        X-Refresh (Sekunden), X-Page, X-Pages, X-Page-Id, X-Home (Sekunden bis zurück zu Seite 1, 0 = nie), X-Orient (Bits: 1 Spalten, 2 Zeilen umkehren, 4 Farben umkehren), X-Firmware-Target
+//        Kopf: If-None-Match, X-Battery (%), X-RSSI (dBm), X-Firmware,
+//              X-Wake (ab Firmware 1.2.0: "timer" = von selbst aufgewacht, "button" = Taste/Einschaltknopf/Start; fehlt bei älterer),
+//              X-Prefetch: 1 (ab 1.2.0: Seite nur für den Flash-Zwischenspeicher, nicht angezeigt)
+//        → Antwort: Bild bzw. 304, ETag, X-Refresh (Sekunden), X-Page, X-Pages, X-Page-Id ("nacht" = Nachtbild),
+//        X-Home (Sekunden bis zurück zu Seite 1, 0 = nie), X-Orient (Bits: 1 Spalten, 2 Zeilen umkehren, 4 Farben umkehren),
+//        X-Rest (nur in der Nachtruhe: Sekunden bis zu ihrem Ende = X-Refresh; Firmware ab 1.2.0 springt dann nicht vorher zu
+//        Seite 1 zurück), X-Page-Set (Kennung der Seitenauswahl samt Reihenfolge; ändert sie sich, verwirft die Firmware ab
+//        1.2.0 ihren Seiten-Zwischenspeicher), X-Firmware-Target. Ältere Firmware ignoriert unbekannte Kopfzeilen.
+//        Keep-Alive: Die Firmware ab 1.2.0 holt alle Seiten eines Durchgangs über eine Verbindung (Node: 5 s Leerlauf).
 //   POST /api/device/status        {battery, rssi, fw}
 //   GET  /api/device/firmware      OTA-Abbild (nur App) mit X-Firmware-Version und X-Firmware-Sha256
 // Spieler:   GET /api/eink · PUT /api/eink/prefs · POST /api/eink/pair · PATCH|DELETE /api/eink/devices/:id
@@ -72,10 +79,10 @@ export function installEink(app, ctx) {
   app.get('/api/device/frame', deviceLimit, device, (req, res) => {
     const fmt = pick(req.query.fmt, FORMATS, 'planes');
     try {
-      const f = devices.frame(req.device, req.owner, { page: req.query.page, fmt, rot: pick(req.query.rot, ROTATIONS, 'cw'), etag: req.get('if-none-match') });
+      const f = devices.frame(req.device, req.owner, { page: req.query.page, fmt, rot: pick(req.query.rot, ROTATIONS, 'cw'), etag: req.get('if-none-match'), wake: pick(req.get('x-wake'), ['timer', 'button'], ''), prefetch: req.get('x-prefetch') === '1' });
       res.set({
-        'Cache-Control': 'no-cache', ETag: f.etag, 'X-Refresh': String(f.refresh), 'X-Page': String(f.page), 'X-Pages': String(f.pages), 'X-Page-Id': f.pageId,
-        'X-Orient': String(f.orient), 'X-Home': String(f.home),
+        'Cache-Control': 'no-cache', ETag: f.etag, 'X-Refresh': String(f.refresh), 'X-Page': String(f.page), 'X-Pages': String(f.pages), 'X-Page-Id': f.pageId, 'X-Page-Set': f.pageSet,
+        'X-Orient': String(f.orient), 'X-Home': String(f.home), ...(f.rest ? { 'X-Rest': String(f.rest) } : {}),
         ...(f.firmware ? { 'X-Firmware-Target': f.firmware } : {}),
       });
       if (!f.body) return res.status(304).end();
@@ -101,7 +108,7 @@ export function installEink(app, ctx) {
 
   // ---------------------------------------------------------------- Spieler
   app.get('/api/eink', auth, wrap((req) => devices.state(req.player)));
-  app.put('/api/eink/prefs', ctx.limits.apiLimit, auth, wrap((req) => devices.setPrefs(req.player, { pages: req.body?.pages, mode: req.body?.mode, home: req.body?.home })));
+  app.put('/api/eink/prefs', ctx.limits.apiLimit, auth, wrap((req) => devices.setPrefs(req.player, { pages: req.body?.pages, mode: req.body?.mode, home: req.body?.home, night: req.body?.night })));
   app.post('/api/eink/pair', pairLimit, auth, wrap((req) => devices.pair(req.player, req.body?.code)));
   app.patch('/api/eink/devices/:id', ctx.limits.apiLimit, auth, wrap((req) => (req.body?.orient !== undefined && req.body?.name === undefined ? devices.setOrient(req.player, req.params.id, req.body.orient) : devices.rename(req.player, req.params.id, req.body?.name))));
   app.delete('/api/eink/devices/:id', ctx.limits.apiLimit, auth, wrap((req) => devices.revoke(req.player.id, req.params.id)));

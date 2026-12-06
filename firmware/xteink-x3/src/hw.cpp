@@ -8,6 +8,7 @@
 namespace hw {
 namespace {
 bool wireReady = false;
+bool lowPower = false;
 Button latched = NONE;
 bool latchDown = true;  // eine beim Start gehaltene Taste (z. B. die Wecktaste) zählt erst nach dem Loslassen
 
@@ -67,10 +68,41 @@ void poll() {
   latchDown = b != NONE;
 }
 
+Button peekLatched() { return latched; }
+
 Button takeLatched() {
   const Button b = latched;
   latched = NONE;
   return b;
+}
+
+// eine Abfragepause: im Stromsparmodus Light-Sleep (Zeitgeber), sonst delay
+static void nap(uint32_t ms) {
+#if WIBO_LIGHT_SLEEP
+  if (lowPower && !usbPlugged()) {
+    Serial.flush();  // sonst gehen angefangene Zeilen verloren
+    esp_sleep_enable_timer_wakeup((uint64_t)ms * 1000ULL);
+    if (esp_light_sleep_start() == ESP_OK) return;
+  }
+#endif
+  delay(ms);
+}
+
+bool usbPlugged() {
+#if ARDUINO_USB_MODE && ARDUINO_USB_CDC_ON_BOOT
+  return HWCDC::isPlugged();
+#else
+  return false;
+#endif
+}
+
+void setLowPower(bool on) {
+  if (on == lowPower) return;
+  lowPower = on;
+  setCpuFrequencyMhz(on ? WIBO_CPU_IDLE_MHZ : WIBO_CPU_WIFI_MHZ);
+  if (!on) esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_TIMER);  // Zeitgeber des Light-Sleep nicht in den Tiefschlaf mitnehmen
+  Serial.printf("[strom] %s (CPU %lu MHz%s)\n", on ? "sparen" : "normal", (unsigned long)getCpuFrequencyMhz(),
+                on && WIBO_LIGHT_SLEEP ? (usbPlugged() ? ", USB angeschlossen: kein Light-Sleep" : ", Light-Sleep beim Warten") : "");
 }
 
 Press waitPress(uint32_t timeoutMs, Button &which) {
@@ -93,7 +125,7 @@ Press waitPress(uint32_t timeoutMs, Button &which) {
       which = b;
       return SHORT;
     }
-    delay(20);
+    nap(lowPower ? WIBO_IDLE_POLL_MS : 20);
   }
   return NO_PRESS;
 }
@@ -128,6 +160,7 @@ int battery() {
 }
 
 void deepSleep(uint32_t seconds) {
+  esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);  // nichts vom Light-Sleep übernehmen (sonst weckt der 40-ms-Zeitgeber)
   if (seconds) esp_sleep_enable_timer_wakeup((uint64_t)seconds * 1000000ULL);
   if (WIBO_PIN_POWER >= 0 && WIBO_PIN_POWER <= 5) {
     esp_deep_sleep_enable_gpio_wakeup(1ULL << WIBO_PIN_POWER, ESP_GPIO_WAKEUP_GPIO_LOW);

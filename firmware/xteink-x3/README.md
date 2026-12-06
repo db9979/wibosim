@@ -9,8 +9,9 @@ pio run -e x3 -t upload       # per USB flashen
 
 | Datei | Inhalt |
 |---|---|
-| `src/main.cpp` | Ablauf: WLAN (Schnellstart, stärkstes bekanntes Netz, neuer Standort), Kopplung, Seite laden, Tasten, Tiefschlaf, OTA-Auslöser |
-| `src/api.cpp` | Geräte-API (Kopplung, Bild direkt ins Display streamen, OTA mit SHA-256) |
+| `src/main.cpp` | Ablauf: WLAN (Schnellstart, stärkstes bekanntes Netz, neuer Standort), Kopplung, alle Seiten laden, Blättern aus dem Flash, Tasten, Tiefschlaf, OTA-Auslöser, `[zeit]`-Messungen |
+| `src/cache.cpp` | Seiten-Zwischenspeicher im Flash (LittleFS auf der Datenpartition `spiffs`) |
+| `src/api.cpp` | Geräte-API (Kopplung, Seiten über eine Keep-Alive-Verbindung in RAM oder Flash, OTA mit SHA-256) |
 | `src/epd.cpp` | Displaytreiber (UC81xx-Befehlssatz, Werte aus `config.h`) |
 | `src/portal.cpp` | Einrichtungs-WLAN „WiBoSim-Monitor“ mit Captive Portal (bis zu 5 WLANs verwalten) |
 | `src/settings.cpp` | gespeicherte Einstellungen (NVS), Übernahme des einzelnen WLANs aus 1.0.x |
