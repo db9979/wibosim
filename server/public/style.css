@@ -2058,7 +2058,12 @@ html.splash-open, html.splash-open body { overflow: hidden; }
 @media (max-width: 760px) {
   /* Handy: kein fester Hintergrund (iOS rendert background-attachment: fixed schlecht) und weniger Unschärfe */
   :root[data-look="boerse"] body { background-attachment: scroll; }
-  :root[data-look="boerse"] header.top, :root[data-look="boerse"] .mainnav { -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+  /* Kopfzeile auf dem Handy deckend: Unter der iOS-Statusleiste (Uhrzeit, Symbole) schimmerte sonst der darunter
+     scrollende Inhalt verschwommen durch */
+  :root[data-look="boerse"] header.top, :root[data-look="boerse"] .mainnav { background: #0b111d; -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@media (display-mode: standalone) {
+  :root[data-look="boerse"] header.top, :root[data-look="boerse"] .mainnav { background: #0b111d; -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 @media (prefers-reduced-transparency: reduce) {
   :root[data-look="boerse"] header.top, :root[data-look="boerse"] .mainnav { background: #0b111d; -webkit-backdrop-filter: none; backdrop-filter: none; }

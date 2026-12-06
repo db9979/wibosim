@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.109.2', date: '2026-12-06', title: 'App: Kopfzeile unter der iOS-Statusleiste klar', items: [
+    { type: 'fix', text: 'Als App auf dem iPhone und allgemein auf dem Handy: Die Kopfzeile ist jetzt deckend. Bisher schimmerte unter Uhrzeit und Symbolen der Statusleiste der darunter scrollende Inhalt verschwommen durch.' },
+  ] },
   { version: '0.109.1', date: '2026-12-06', title: 'Fehler melden: Screenshot auf dem iPhone', items: [
     { type: 'fix', text: 'Fehler melden: Der mitgeschickte Screenshot war auf dem iPhone leer (nur die Navigationsleiste). Jetzt wird nur der sichtbare Ausschnitt nachgezeichnet, die Kopfzeile ist mit drauf, und bleibt das erste Bild leer, wird kurz darauf erneut gezeichnet.' },
   ] },
