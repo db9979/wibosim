@@ -159,7 +159,7 @@ function renderMarketList() {
     // außerhalb der Börsenzeit steht hier der letzte Handelstag – das sagen, sonst wirkt „Fr“ am Samstag falsch
     const d = dayLbl(m.day, { wd: true, year: false });
     const off = m.phase === 'closed';
-    const lbl = !off ? d : m.after === 'weekend' ? `außerbörslich · letzter Handelstag ${d}` : m.after ? `außerbörslich · Handelstag ${d}` : `Börse zu · letzter Handelstag ${d}`;
+    const lbl = !off ? d : m.after === 'weekend' ? `Wochenendhandel · Schluss ${d}` : m.after ? `Abendhandel · Schluss ${d}` : `Börse zu · letzter Handelstag ${d}`;
     setText($('#marketMeta'), lbl);
   }
 }
@@ -1508,7 +1508,7 @@ function updateTicket() {
     if (!['market', 'limit'].includes(type)) hints.push('<span class="warn">Im Abendhandel nur Market- oder Limit-Orders.</span>');
     else if (type === 'limit') hints.push(`Limit-Order wird nur ausgeführt, wenn der Market Maker ${side === 'buy' ? `höchstens dein Limit verlangt (Brief ${kurs(eve.ask)} €)` : `mindestens dein Limit zahlt (Geld ${kurs(eve.bid)} €)`}.`);
     if (qty > eve.maxQty) hints.push(`<span class="warn">Höchstens ${int(eve.maxQty)} Stück je Order im ${eve.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'}.</span>`);
-    hints.push('Spanne und Kurs sind abends schlechter als tagsüber – dafür reagierst du sofort auf Nachrichten.');
+    hints.push(`Spanne und Kurs sind ${eve.venue === 'weekend' ? 'am Wochenende' : 'abends'} schlechter als tagsüber – dafür reagierst du sofort auf Nachrichten.`);
   } else if (eve && !cond) hints.push('Order wird für die <b>Eröffnungsauktion</b> gesammelt.');
   else if (t && t.status !== 'continuous' && !cond) hints.push(`Orders werden derzeit <b>gesammelt (Auktion)</b>${['ioc', 'fok'].includes(v('oTif').value) ? ' – IOC/FOK sind jetzt nicht möglich' : ''}.`);
   if (cond) {

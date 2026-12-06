@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.103.2', date: '2026-12-06', title: 'Handel am Wochenende: klarere Beschriftung', items: [
+    { type: 'fix', text: 'Handel › Markt: Im Abend- und Wochenendhandel steht jetzt kurz „Wochenendhandel · Schluss Fr …“ bzw. „Abendhandel · Schluss …“ statt eines langen Satzes über vier Zeilen.' },
+    { type: 'fix', text: 'Kursliste: Die vorbörsliche Indikation zeigt ihre Veränderung wieder vollständig (sie wurde abgeschnitten).' },
+    { type: 'fix', text: 'Orderticket: Der Hinweis zu Spanne und Kurs sagt am Wochenende „am Wochenende“ statt „abends“.' },
+  ] },
   { version: '0.103.1', date: '2026-12-06', title: 'Meine Firma: passende Hilfe, offene Punkte aus Paket 1, klarere Kacheln', items: [
     { type: 'fix', text: 'Meine Firma: Der Hilfe-Knopf (?) an den Karten zeigt nach dem Wechsel der Unterbereiche wieder die passende Hilfe.' },
     { type: 'besser', text: 'Meine Firma: Offene Telefonkonferenz, Vertragsverlängerungen von Großkunden, Patentangebote und Patentklagen stehen jetzt auch unter „Jetzt entscheiden“ und als Zahl an den Bereichen. Meldungen dazu führen direkt in den passenden Bereich.' },

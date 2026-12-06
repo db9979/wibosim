@@ -6084,3 +6084,6 @@ tr.fpl-sum td { border-top: 2px solid var(--line); }
 .fpr-ai > summary { cursor: pointer; display: flex; align-items: center; gap: .4rem; font-weight: 600; }
 .fpr-ai[open] > summary { margin-bottom: .5rem; }
 .fpr-ai .row-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: .4rem 0; }
+
+/* Kursliste: Indikation darf umbrechen (sonst wird die Veränderung abgeschnitten) */
+.mlist td .ind.ind-pre { white-space: normal; }
