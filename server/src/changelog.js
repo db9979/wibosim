@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.109.0', date: '2026-12-06', title: 'Ruhigere Kurse nach Neustart und am Wochenende, ein Gasspeicher-Wert', items: [
+    { type: 'fix', text: 'Keine Sprungkerzen mehr nach einem Serverneustart: Neue Kurse gleiten über einige Minuten an statt in einer Minute zu springen, und Nachrichtenquellen, deren Abruf beim Start scheiterte, liefern danach keine alten Meldungen mit voller Wirkung mehr nach. Nachrichten und echte Orders wirken weiter sofort.' },
+    { type: 'besser', text: 'Wochenende ruhiger: Rohstoffe und Devisen bewegen sich am Wochenende nur noch bei Nachrichten, die Neubewertung kommt als Eröffnungslücke am Montag. WiboCoin schwankt am Wochenende deutlich weniger (typisch etwa ±8 % statt bis zu ±30 %).' },
+    { type: 'besser', text: 'Gasspeicher: Es gibt nur noch einen Füllstand. Liegt ein aktueller Messwert vor, gilt er überall – Gaspreis, Energiekarte, Zeitung und Meldungen; sonst das Spielmodell. Der Tooltip nennt die Quelle.' },
+  ] },
   { version: '0.108.0', date: '2026-12-06', title: 'Infomonitor: Seitentasten auf Akku, Tasten einmessen', items: [
     { type: 'fix', text: 'Infomonitor-Firmware 1.3.1: Die Seitentasten funktionieren jetzt auch im Akkubetrieb, nicht nur am USB-Kabel. Die Grenze für „keine Taste gedrückt“ richtet sich nach dem beim Start gemessenen Ruhewert; die Meldungen zu fehlenden Seiten im Gerätespeicher sind weg.' },
     { type: 'neu', text: 'Tasten einmessen: Unter Einstellungen → Infomonitor → Gerät → Tasten führt das Gerät nach einem Druck auf den Einschaltknopf durch alle Seitentasten. Danach legst du für jede Taste fest, ob sie weiter- oder zurückblättert, neu lädt oder nichts tut. Die Diagnose zeigt jeden Tastendruck mit Messwerten; die Grenzen lassen sich auch von Hand setzen.' },
