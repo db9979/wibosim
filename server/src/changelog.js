@@ -2,6 +2,17 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.105.0', date: '2026-12-06', title: 'Rundgang: 40 Befunde behoben', items: [
+    { type: 'fix', text: 'Tagesveränderung überall mit derselben Basis (Vortagesschluss, außerbörslich gegen den Schlusskurs): Marktliste, Depot, ETF-Bestandteile, Watchlist und Infomonitor zeigen jetzt dieselben Werte, alle mit Vorzeichen.' },
+    { type: 'fix', text: 'Depot: Die Aufteilung enthält die Firmenbeteiligung; „Heute“ rechnet am Wochenende seit dem letzten Schluss statt seit Saisonstart; Realisiert, Verlusttopf, Trefferquote und bester Trade kommen überall aus derselben Auswertung; Journal-Zeilen ohne interne Kürzel, Wochenendkäufe heißen Wochenendhandel.' },
+    { type: 'fix', text: 'Orderticket im Abend- und Wochenendhandel: Ein Limit, das die Quote des Market Makers nicht erreicht, heißt jetzt „nicht ausgeführt“ statt „sofort“.' },
+    { type: 'fix', text: 'Handel: Firmennamen in der Marktliste werden nicht mehr abgeschnitten; ETF-Wertentwicklung rechnet Ausschüttungen richtig ein; Gesetze mit Namen und Datum (in Kraft/beschlossen); „in 1 Handelstag“; Orderfluss und letzte Umsätze überstehen einen Neustart; Volatilität und Renditen aus einer Quelle.' },
+    { type: 'fix', text: 'KI-Texte: Eine Sprachprüfung verwirft Antworten mit fremden Schriftzeichen, englischen Sätzen oder zusammengeklebten Wörtern; dann gilt die Vorlage.' },
+    { type: 'fix', text: 'Politik: Umfragen ergeben 100 %, Stimmzettel ohne abgeschnittene Parteinamen, Markterwartung und Faktoren passen zusammen, Konsumklima nennt die Branchen. Zeitung mit Stand und Kursen wie Indexseite und Marktliste; Ereignisse mit deutschem Zahlenformat und Tagestrennern; Branchenausblick mit „übrige Einflüsse“; Gasspeicher als Spielmodell bzw. Messwert gekennzeichnet; leere Sammelmeldungen fallen weg.' },
+    { type: 'fix', text: 'Termine, Tippspiel, Ranglisten, Saisonrückblick: Wochenrückblick ab Saisonstart, Tipps mit aktuellem Kurs, Tagesrangliste mit richtiger Basis, Jahreswertung und Platzierung stimmig; Erfolge für Rendite und Depotwert nur zum Handelsschluss.' },
+    { type: 'fix', text: 'Meine Firma: Übersicht ohne doppeltes „Jetzt“ und ohne abgeschnittene Kacheln, Branchen mit deutschen Namen, Bezugspreise klar beschriftet, vollständige Geldflussrechnung seit dem letzten Bericht, Absicherungstabelle passt in die Karte, genommene Förderungen verschwinden aus den Angeboten.' },
+    { type: 'besser', text: 'Hilfe: Zehn Begriffe (u. a. ETF, NAV, TER, Abgeltungsteuer, Verlustverrechnungstopf) mit Erklärung; Einführung und Hilfe-Chat auch im Menü „Mehr“; Versionshinweise ungekürzt; Mein Tag zeigt offene Tagesaufgaben statt „erledigt“.' },
+  ] },
   { version: '0.104.2', date: '2026-12-06', title: 'Wochenendhandel übersichtlicher', items: [
     { type: 'fix', text: 'Orderbuch im Abend- und Wochenendhandel: Statt „keine Verkaufsorders / kein Spread“ steht oben die Quote des Market Makers mit Geld, Brief, Spread und Höchststückzahl; darunter die für die Eröffnung gesammelten Orders. Auch Geld/Brief und Spread im Kopf des Werts kommen dann vom Market Maker (Kennzeichen MM).' },
     { type: 'fix', text: 'Marktstatus oben links wird nicht mehr abgeschnitten: kürzere Texte wie „Market Maker bis 18:00“, die ausführliche Fassung steht im Tooltip.' },
