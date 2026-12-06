@@ -6,7 +6,7 @@ import { CandleChart, fullscreen } from './candlechart.js';   // interaktiver Ku
 import { cleanInd, bucketBars, RES_MIN, BUNDLE_MAX, bundleLevels, bundleFor } from './chartview.js';
 import { roundTick, ceilTick, floorTick, onTick, tickError, tickInput, tickOf, tickText, tickDec } from './ticksize.js';   // Kursraster nach Preis
 import { toast, ask, gl, coarse } from './ui.js';
-import { esc, $, $$, num, kurs, int, eur, compact, pct, frac, chg, dirCls, arrow, countdown, now, time, timeS, date, ago, patch, patchRows, player, meter, safeUrl, store, keepHeight, setText } from './util.js';
+import { esc, $, $$, num, kurs, int, tdIn, eur, compact, pct, frac, chg, dirCls, arrow, countdown, now, time, timeS, date, ago, patch, patchRows, player, meter, safeUrl, store, keepHeight, setText } from './util.js';
 import { icon } from './icons.js';
 import { logo } from './logos.js';
 import { newsCat, NEWS_CATS } from './newscat.js';
@@ -35,7 +35,8 @@ import { psHtml, psUpdate, psApply, psInput } from './possizeui.js';
 import { unlTicket } from './unlockui.js';
 import { isCorpBond, CORP_GROUP, CORP_GROUP_NAME, maturityHtml, fixedBondHtml, wheatHtml, cryptoHint } from './mkt.js';   // Team Märkte
 import { accBandHtml, accPortfolio, accShort, accLong, accCls, multiAcc, ACC_KINDS } from './acct.js';   // Kontoband: in welchem Depot gehandelt wird
-import { indSmall, ahMark, pxSubHtml, closedBannerHtml, hasInd } from './offex.js';   // Indikation, außerbörslich
+import { indSmall, ahMark, pxSubHtml, closedBannerHtml, hasInd } from './offex.js';
+import { eveFill } from './evefill.js';   // Abend-/Wochenendhandel: sofort ausgeführt oder nicht   // Indikation, außerbörslich
 
 const ORDER_TYPES = {
   limit: { label: 'Limit', simple: true },
@@ -126,7 +127,7 @@ function renderMarketList() {
     const fav = wl.has(t.symbol);
     // Kopf (Logo, Name, Hinweise) und Kurszellen getrennt: ändern sich nur Kurse, ersetzt patchRows nur diese Zellen
     return { k: t.symbol, head: `<tr class="${t.symbol === S.symbol ? 'sel' : ''} ${blocked ? 'dim' : ''}" data-sym="${esc(t.symbol)}">
-      <td><button type="button" class="wl-btn${fav ? ' on' : ''}" data-act="wl" data-sym="${esc(t.symbol)}" data-k="wl-${esc(t.symbol)}" aria-pressed="${fav}" aria-label="${esc(t.symbol)} ${fav ? 'von der Merkliste entfernen' : 'auf die Merkliste'}" title="${fav ? 'Gemerkt' : 'Merken'}">${icon('star')}</button><button type="button" class="sym-btn has-logo" data-act="sym" data-sym="${esc(t.symbol)}" data-k="sym-${esc(t.symbol)}">${logo(t.symbol, { size: 28, name: t.name })}<span class="sym-txt"><b>${esc(t.symbol)}</b>${rules?.symbols?.includes(t.symbol) ? ' <span class="badge-s battle" title="Im Battle handelbar">Battle</span>' : ''}<small>${esc(t.name)}</small>${extra}</span></button><div class="badges">${statusBadges(t)}</div>${ind}</td>`,
+      <td><button type="button" class="wl-btn${fav ? ' on' : ''}" data-act="wl" data-sym="${esc(t.symbol)}" data-k="wl-${esc(t.symbol)}" aria-pressed="${fav}" aria-label="${esc(t.symbol)} ${fav ? 'von der Merkliste entfernen' : 'auf die Merkliste'}" title="${fav ? 'Gemerkt' : 'Merken'}">${icon('star')}</button><button type="button" class="sym-btn has-logo" data-act="sym" data-sym="${esc(t.symbol)}" data-k="sym-${esc(t.symbol)}">${logo(t.symbol, { size: 28, name: t.name })}<span class="sym-txt"><b>${esc(t.symbol)}</b>${rules?.symbols?.includes(t.symbol) ? ' <span class="badge-s battle" title="Im Battle handelbar">Battle</span>' : ''}</span><small class="m-name">${esc(t.name)}</small>${extra}</button><div class="badges">${statusBadges(t)}</div>${ind}</td>`,
       tail: `<td class="num ${flash}${pxLen(t.last)}">${kurs(t.last)}${ahMark(t)}</td><td class="num">${chg(t.change)}</td>` };
   };
   const one = (k, html) => ({ k, head: html, tail: '' });
@@ -775,7 +776,7 @@ function companyHtml(c) {
   const office = S.government?.me?.office ?? S.profile?.office;
   const conflict = office?.sectors?.includes(c.sector);
   const policy = (c.policy ?? []).length
-    ? `<h3 class="h4">Wirkung beschlossener Gesetze</h3><ul class="plain">${c.policy.map((p) => `<li>${esc(p.bill)}: <span class="${dirCls(p.pct)}">${pct(p.pct, 1)}</span> auf den Gewinn ab ${dayLbl(p.startDay)}</li>`).join('')}</ul>` : '';
+    ? `<h3 class="h4">Wirkung beschlossener Gesetze</h3><ul class="plain">${c.policy.map((p) => `<li>${esc(p.bill)}: <span class="${dirCls(p.pct)}">${pct(p.pct, 1)}</span> auf den Gewinn · ${p.startDay > c.day ? 'in Kraft ab' : 'in Kraft seit'} ${dayLbl(p.startDay)}${Number.isFinite(p.passedDay) ? ` <small class="muted">(beschlossen ${dayLbl(p.passedDay)})</small>` : ''}</li>`).join('')}</ul>` : '';
   return `
   <p class="prt-hint">${portraitBtn(c.symbol, { cls: 'btn ghost small', label: 'Firmenporträt öffnen' })} <span class="muted small">Alle Zahlen, Chronik und Wettbewerber auf einer Seite – zum Drucken oder als PDF.</span></p>
   ${corpHtml(c)}
@@ -789,7 +790,7 @@ function companyHtml(c) {
         <dt>Sektor</dt><dd>${esc(c.sectorName)}</dd><dt>Sitz</dt><dd>${esc(c.hq)}</dd>
         <dt>Gegründet</dt><dd>${esc(c.founded)}</dd><dt>Mitarbeitende</dt><dd>${int(c.employees)}</dd>
         <dt>Aktien</dt><dd>${compact(c.shares)}</dd><dt>Börsenwert</dt><dd>${compact(c.mcap)} €</dd>
-        <dt>Volatilität p. a.</dt><dd>${frac(c.vol, 0)}</dd>
+        <dt>Volatilität p. a.</dt><dd>${frac(volOf(c), 0)}</dd>
         ${c.seg ? `<dt>${gl('Marktsegment', 'Segment')}</dt><dd>${esc(SEG_SHORT[c.seg] ?? c.seg)}${c.liq < 1 ? ' · weniger liquide (breitere Spanne)' : ''}</dd>` : ''}
         ${c.indexWeights?.length ? `<dt>Indizes</dt><dd>${c.indexWeights.map((w) => `${esc(w.name)} ${num(w.weight * 100, 1)}\u00a0%`).join(' · ')}</dd>` : ''}
       </dl>
@@ -802,8 +803,8 @@ function companyHtml(c) {
         <dt>Erw. Wachstum</dt><dd>${frac(c.growth, 1)}</dd>
         <dt>Ausschüttungsquote</dt><dd>${frac(c.payout, 0)}</dd>
         <dt>Letzte ${gl('Dividende')}</dt><dd>${eur(c.lastDividend)} (${frac(c.divYield, 2)} p. a.)</dd>
-        ${c.pendingDividend ? `<dt>Nächste Dividende</dt><dd>${eur(c.pendingDividend)} · ${gl('Ex-Tag')} ${c.exDivIn === 0 ? 'heute' : `in ${int(c.exDivIn)} Handelstagen`}</dd>` : ''}
-        <dt>Nächste Zahlen</dt><dd>${c.earningsIn <= 0 ? 'heute' : `in ${int(c.earningsIn)} Handelstagen`} · Konsens ${eur(c.consensus)}</dd>
+        ${c.pendingDividend ? `<dt>Nächste Dividende</dt><dd>${eur(c.pendingDividend)} · ${gl('Ex-Tag')} ${c.exDivIn === 0 ? 'heute' : tdIn(c.exDivIn)}</dd>` : ''}
+        <dt>Nächste Zahlen</dt><dd>${c.earningsIn <= 0 ? 'heute' : tdIn(c.earningsIn)} · Konsens ${eur(c.consensus)}</dd>
         ${c.lastAuction?.price ? `<dt>Letzte Auktion</dt><dd>${eur(c.lastAuction.price)} · ${int(c.lastAuction.volume)} St.</dd>` : ''}
         <dt>Zuständiges Ministerium</dt><dd>${esc(c.ministry ?? '–')}${conflict ? ' <span class="badge-s halt" title="Du leitest dieses Ressort">dein Ressort</span>' : ''}</dd>
         <dt>Ölpreis-Empfindlichkeit</dt><dd>${sens(c.oilSens, 'Öl')}</dd>
@@ -912,6 +913,10 @@ function mandatoryHtml(c, o, tender) {
       ${o.mine ? '<p class="muted small">Der Gegenwert aller Spieleraktien ist in deinem Hauptdepot reserviert. Reicht dein Geld bei Fristende nicht, wird anteilig zugeteilt.</p>' : tender}</div>`;
 }
 
+/** Volatilität für die Detailansicht: wie im Kopf der Seite aus dem laufend aktualisierten Ticker (die Detaildaten werden
+ *  nur beim Öffnen geholt – sonst stand oben 197 %, unten 196 %) */
+function volOf(c) { return ticker(c.symbol)?.vol ?? c.vol; }
+
 /** Detailansicht ETF: Korb mit Gewichten, Inventarwert (NAV), Abweichung, Kosten, Ausschüttungen, Vergleich mit dem Index */
 function etfHtml(c) {
   const e = c.etf;
@@ -938,15 +943,17 @@ function etfHtml(c) {
         <dt>${gl('TER', 'Laufende Kosten (TER)')}</dt><dd>${num(e.ter * 100, 2)} % pro Jahr <small class="muted">(täglich anteilig aus dem Fondsvermögen)</small></dd>
         <dt>Ertragsverwendung</dt><dd>${esc(e.distribution)}</dd>
         <dt>Gesammelte Dividenden</dt><dd>${num(e.accrued, 3)} € je Anteil <small class="muted">(im NAV enthalten)</small></dd>
-        <dt>Nächste Ausschüttung</dt><dd>${e.nextDistIn <= 0 ? 'heute' : `in ${int(e.nextDistIn)} Handelstagen`}${e.lastDist ? ` · zuletzt ${eur(e.lastDist)}` : ''}</dd>
-        <dt>${e.indexName ? 'Index-Anpassung' : 'Neugewichtung'}</dt><dd>${e.nextReviewIn <= 0 ? 'täglich' : `in ${int(e.nextReviewIn)} Handelstagen`}</dd>
+        <dt>Nächste Ausschüttung</dt><dd>${e.nextDistIn <= 0 ? 'heute' : tdIn(e.nextDistIn)}${e.lastDist ? ` · zuletzt ${eur(e.lastDist)}` : ''}</dd>
+        <dt>${e.indexName ? 'Index-Anpassung' : 'Neugewichtung'}</dt><dd>${e.nextReviewIn <= 0 ? 'täglich' : tdIn(e.nextReviewIn)}</dd>
         ${c.lastAuction?.price ? `<dt>Letzte Auktion</dt><dd>${eur(c.lastAuction.price)} · ${int(c.lastAuction.volume)} St.</dd>` : ''}
       </dl>
       <h3 class="h4">Seit Auflage (${dayLbl(since.day ?? 1)})</h3>
       <div class="kpis">
-        <div><small>ETF (NAV inkl. Ausschüttungen)</small><b class="${dirCls(since.etf)}">${pct((since.etf ?? 0) * 100, 2)}</b></div>
+        <div><small>ETF inkl. Ausschüttungen</small><b class="${dirCls(since.etf)}">${pct((since.etf ?? 0) * 100, 2)}</b></div>
+        ${Number.isFinite(since.basket) ? `<div><small>ETF ohne Dividenden</small><b class="${dirCls(since.basket)}">${pct(since.basket * 100, 2)}</b></div>` : ''}
         ${since.index !== null && since.index !== undefined ? `<div><small>${esc(e.indexName)} (Kursindex)</small><b class="${dirCls(since.index)}">${pct(since.index * 100, 2)}</b></div>` : ''}
       </div>
+      ${Number.isFinite(since.distSum) ? `<p class="small muted">Inkl. Ausschüttungen: Inventarwert plus ${eur(since.distSum)} je Anteil, die seit Auflage ausgezahlt wurden. Ohne Dividenden: nur der Aktienkorb – vergleichbar mit dem Kursindex, der Abstand sind die laufenden Kosten.</p>` : ''}
       ${dists.length ? `<p class="small">Ausschüttungen: ${dists.map((d) => `${dayLbl(d.day)}: ${eur(d.amount)}`).join(' · ')}</p>` : ''}
     </div>
     <div>${sectors}
@@ -986,8 +993,8 @@ function instrumentHtml(c) {
           <dt>Stückzinsen</dt><dd>${num(i.accrued, 3)} €</dd>
           <dt>Kurs ohne Stückzinsen</dt><dd>${num(i.cleanPrice, 2)} € <small class="muted">(„clean“)</small></dd>
           <dt>Kurs mit Stückzinsen</dt><dd>${num(c.last, 2)} € ${esc(unit)}</dd>
-          <dt>Nächster Kupon</dt><dd>${i.nextCouponIn <= 0 ? 'heute' : `in ${int(i.nextCouponIn)} Handelstagen`} · ${num(i.coupon / 4, 3)} € je 100 €</dd>
-          <dt>Volatilität p. a.</dt><dd>${frac(c.vol, 1)}</dd>
+          <dt>Nächster Kupon</dt><dd>${i.nextCouponIn <= 0 ? 'heute' : tdIn(i.nextCouponIn)} · ${num(i.coupon / 4, 3)} € je 100 €</dd>
+          <dt>Volatilität p. a.</dt><dd>${frac(volOf(c), 1)}</dd>
           ${auction}
         </dl>
       </div>
@@ -1019,7 +1026,7 @@ function instrumentHtml(c) {
         <dt>Basiskurs</dt><dd>${eur(i.base)}</dd>
         <dt>Seit Spielstart</dt><dd>${chg(i.base ? ((t?.last ?? c.last) / i.base - 1) * 100 : i.changeFromStart)}</dd>
         <dt>Vortag</dt><dd>${eur(c.prevClose)}</dd>
-        <dt>Volatilität p. a.</dt><dd>${frac(c.vol, 0)} <small class="muted">(normal ${frac(c.baseVol, 0)})</small></dd>
+        <dt>Volatilität p. a.</dt><dd>${frac(volOf(c), 0)} <small class="muted">(normal ${frac(c.baseVol, 0)})</small></dd>
         ${fx ? `<dt>Zins im Ausland (USA)</dt><dd>${num(c.foreignRate, 2)} %</dd><dt>Leitzins Wiborien</dt><dd>${num(c.rate, 2)} %</dd>
           <dt>Zinsdifferenz</dt><dd class="${dirCls(diff)}">${diff > 0 ? '+' : diff < 0 ? '−' : '±'}${num(Math.abs(diff), 2)} Pp. <small class="muted">${diff > 0 ? '(spricht für den Dollar)' : '(spricht für den Euro)'}</small></dd>` : ''}
         ${auction}
@@ -1063,7 +1070,7 @@ export function paintGas(g, id = 'gasChart') {
 function lendingHtml(c) {
   const l = c.lending;
   const fp = c.flowPrev;
-  let flow = '<p class="muted">Noch kein abgeschlossener Handelstag.</p>';
+  let flow = `<p class="muted">${c.day > 1 ? 'Für den letzten Handelstag liegt kein Orderfluss vor.' : 'Noch kein abgeschlossener Handelstag.'}</p>`;
   if (fp) {
     const rows = [...Object.values(fp.bots), { name: 'Spieler', desc: 'Alle menschlichen Spieler zusammen', ...fp.players }];
     flow = rows.map((r) => `<div class="flow-row"><span title="${esc(r.desc ?? '')}">${esc(r.name)}</span>${meter(r.pct, { label: `${r.name} Anteil am Umsatz` })}<span class="num">${frac(r.pct, 0)}</span></div>`).join('');
@@ -1378,6 +1385,8 @@ function estPrice(type) {
   const t = ticker();
   if (!t) return null;
   if (eveOn(t) && type === 'market') return side === 'buy' ? t.eve.ask : t.eve.bid;
+  // Limit beim Market Maker: ausgeführt wird zur Quote (nicht zum Limit) – erreicht das Limit sie nicht, gilt das Limit
+  if (eveOn(t) && type === 'limit') return eveFill(t.eve, side, type, val('oPrice')).price ?? val('oPrice');
   const auction = t.status !== 'continuous';
   const mkt = auction ? (t.indicative?.price ?? t.last) : side === 'buy' ? (t.ask ?? t.last) : (t.bid ?? t.last);
   if (type === 'limit' || type === 'stoplimit') return val('oPrice');
@@ -1610,7 +1619,11 @@ function klartext({ t, type, qty, px, notional, fee, pos, p, cond }) {
   const cover = buy && pos < 0 ? Math.min(qty, -pos) : 0;
   const n = (x) => `<b class="num">${x}</b>`;
   let how;
-  if (eveOn(t)) how = `sofort, ca. ${n(`${kurs(px)} €`)}`;
+  if (eveOn(t)) {
+    const f = eveFill(t.eve, side, type, type === 'limit' ? val('oPrice') : null);
+    how = f.fills ? `sofort, ca. ${n(`${kurs(f.price)} €`)}`
+      : `<span class="warn">nicht ausgeführt – ${buy ? 'Brief' : 'Geld'} ${n(`${kurs(f.quote)} €`)} ${buy ? 'über' : 'unter'} Limit</span>`;
+  }
   else if (cond) {
     const trig = type === 'trailing' ? `${num(val('oTrail') ?? 5)} % Abstand` : `Auslöser ${num(val('oTrigger'))} €`;
     how = `ab ${trig}, dann ${type === 'stoplimit' ? `Limit ${num(val('oPrice'))} €` : 'bestens'}`;

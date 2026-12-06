@@ -15,6 +15,7 @@ import { settings } from './settings.js';
 import { SECTORS, MINISTRIES } from './world.js';
 import { SEGMENTS, INDEX_DEFS } from './indices.js';
 import { epsTTM, payoutNow } from './fundamentals.js';
+import { policyView } from './politics.js';
 import { metrics, RATINGS } from './credit.js';
 import { cleanText } from './llmhub.js';
 import { factsCheck } from './press.js';
@@ -252,7 +253,7 @@ export class Portrait {
     const env = {
       rate: fin(macro.rate, 2), inflation: fin(macro.inflation, 2), gdp: fin(macro.gdp, 2), mood: fin(macro.sectorMood?.[s.sector], 3),
       sens: { rate: sec.rateEps ?? 0, gdp: sec.gdpSens ?? 0, oil: sec.oil ?? 0, gas: s.gasSens ?? sec.gas ?? 0, fx: sec.fx ?? 0, rateEps: fin(cr?.rateSens, 4) },
-      policy: (f?.policy ?? []).map((x) => ({ bill: cleanText(x.bill, 160), pct: fin((Math.exp(x.log) - 1) * 100, 2), startDay: x.startDay })),
+      policy: policyView(g, f).map((x) => ({ bill: cleanText(x.bill, 160), pct: fin(x.pct, 2), startDay: x.startDay, passedDay: x.passedDay })),
       outlook: outlook ? { normal: fin(outlook.normal, 4), total: fin(outlook.total, 4), reasons: (outlook.reasons ?? []).map((r) => ({ label: r.label, pp: fin(r.pp, 3) })) } : null,
       energy: energy?.active ? { pct: energyFx?.pct ?? 0, index: energy.index ?? null, gasPct: energy.gasPct ?? null } : null,
       ministry: MINISTRIES.find((m) => m.sectors.includes(s.sector))?.name ?? null,

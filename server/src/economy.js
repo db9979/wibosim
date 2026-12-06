@@ -604,7 +604,7 @@ export class Economy {
       history: m.history.slice(-30),
       targets: { inflation: INFL_TARGET, gdp: TREND_GDP },
       indicators: m.indicators ? { pmi: m.indicators.pmi, climate: m.indicators.climate, consensus: m.indicators.consensus, surprise: m.indicators.surprise, ts: m.indicators.ts, history: m.indicators.history.slice(-30) } : null,
-      curve: this.g.assets?.curve() ?? null,
+      curve: this.g.assets?.curveView() ?? null,   // 2/10 J. aus den Marktkursen der Staatsanleihen (assets.js)
       gas: this.g.assets?.gasInfo(30) ?? null,
     };
   }

@@ -20,6 +20,7 @@
 import { INDEX_SYMBOLS, SECTORS } from './world.js';
 import { cappedWeights, INDEX_DEFS } from './indices.js';
 import { fmt } from './util.js';
+import { dayChangePct } from './offex.js';
 
 const ISSUER = 'WiboInvest';   // fiktiver Emittent
 const SECTOR_CAP = 0.25;
@@ -175,11 +176,18 @@ export class Etfs {
         if (per >= 0.01) {
           a.accrued = r4(a.accrued - per);
           a.dists = [{ day: g.day, amount: per }, ...(a.dists ?? [])].slice(0, 8);
+          // Summe aller Ausschüttungen seit Auflage (die Liste oben hält nur die letzten 8) – für „seit Auflage“
+          a.distSum = r4(this.#distSum(a) + per);
           g.causes?.set(`Ausschüttung ${s.symbol}`);
           g.ex.exDividend(s, per, 'Ausschüttung');
         }
       }
     }
+  }
+
+  /** Ausschüttungen je Anteil seit Auflage (ältere Spielstände ohne Summe: aus der Liste der letzten Ausschüttungen) */
+  #distSum(a) {
+    return a.distSum ?? (a.dists ?? []).reduce((x, d) => x + (d.amount ?? 0), 0);
   }
 
   /** Kennzahlen für Ticker und Kopfzeile */
@@ -201,7 +209,7 @@ export class Etfs {
     const invested = nav - (a.accrued ?? 0);
     const members = Object.entries(a.basket ?? {}).map(([sym, u]) => {
       const x = g.stocks.get(sym);
-      return x ? { symbol: sym, name: x.name, sector: x.sector, units: u, weight: invested > 0 ? (u * x.last) / invested : 0, change: (x.last / x.prevClose - 1) * 100 } : null;
+      return x ? { symbol: sym, name: x.name, sector: x.sector, units: u, weight: invested > 0 ? (u * x.last) / invested : 0, change: dayChangePct(x) } : null;
     }).filter(Boolean).sort((p, q) => q.weight - p.weight);
     const sec = {};
     for (const m of members) sec[m.sector] = (sec[m.sector] ?? 0) + m.weight;
@@ -212,8 +220,12 @@ export class Etfs {
       ...this.info(s), issuer: ISSUER, indexName: idx?.name ?? null, sectors: (s.etf.sectors ?? []).map((k) => SECTORS[k]?.name ?? k),
       navPrev: this.nav(s, 'prevClose'), members, sectorWeights: Object.entries(sec).map(([k, w]) => ({ sector: k, name: SECTORS[k]?.name ?? k, weight: w })).sort((p, q) => q.weight - p.weight),
       dists: a.dists ?? [], distribution: 'ausschüttend (quartalsweise)',
-      // Vergleich ohne angesammelte Dividenden (der Index ist ein Kursindex): Unterschied ≈ laufende Kosten
-      sinceStart: st.nav ? { day: st.day, etf: invested / st.nav - 1, index: st.ref && ref ? ref / st.ref - 1 : null } : null,
+      // etf: Gesamtertrag je Anteil – NAV (inkl. angesammelter Dividenden) plus alle Ausschüttungen seit Auflage.
+      // basket: nur der Aktienkorb ohne Dividenden, vergleichbar mit dem Kursindex (Unterschied ≈ laufende Kosten).
+      sinceStart: st.nav ? {
+        day: st.day, etf: (nav + this.#distSum(a)) / st.nav - 1, basket: invested / st.nav - 1, distSum: this.#distSum(a),
+        index: st.ref && ref ? ref / st.ref - 1 : null,
+      } : null,
       nextReviewIn: s.etf.index ? null : Math.max(0, (a.syncDay ?? g.day) + this.cfg.quarterDays - g.day),
     };
   }

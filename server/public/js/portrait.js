@@ -411,7 +411,7 @@ function newsHtml(d) {
     e.outlook ? ['Branchenausblick', `${frac(e.outlook.total, 1)} Gewinnwachstum erwartet <small class="muted">(normal ${frac(e.outlook.normal, 1)}${e.outlook.reasons?.length ? `; ${e.outlook.reasons.map((r) => `${esc(r.label)} ${r.pp >= 0 ? '+' : '−'}${num(Math.abs(r.pp) * 100, 1)} Pp.`).join(', ')}` : ''})</small>`] : null,
     e.ministry ? ['Zuständiges Ministerium', esc(e.ministry)] : null,
   ]);
-  const policy = (e.policy ?? []).length ? `<h3 class="prt-h3">Wirkung beschlossener Gesetze</h3><ul class="prt-list">${e.policy.map((x) => `<li>${esc(x.bill)}: ${signed(x.pct, 1)} auf den Gewinn <small class="muted">ab ${esc(dayLbl(x.startDay))}</small></li>`).join('')}</ul>` : '';
+  const policy = (e.policy ?? []).length ? `<h3 class="prt-h3">Wirkung beschlossener Gesetze</h3><ul class="prt-list">${e.policy.map((x) => `<li>${esc(x.bill)}: ${signed(x.pct, 1)} auf den Gewinn <small class="muted">in Kraft ab ${esc(dayLbl(x.startDay))}${Number.isFinite(x.passedDay) ? ` · beschlossen ${esc(dayLbl(x.passedDay))}` : ''}</small></li>`).join('')}</ul>` : '';
   const secNews = d.sectorNews?.length ? `<h3 class="prt-h3">Aus der Branche</h3><ul class="prt-list">${d.sectorNews.map((n) => `<li><span class="prt-tone sm ${n.sentiment > 0.1 ? 'up' : n.sentiment < -0.1 ? 'down' : 'flat'}" aria-hidden="true"></span> ${esc(n.title)}</li>`).join('')}</ul>` : '';
   return sec('news', 'Nachrichten und Stimmung', `
     <div class="prt-two">

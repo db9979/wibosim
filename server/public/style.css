@@ -1799,6 +1799,10 @@ input[type=number]::-webkit-outer-spin-button, input[type=number]::-webkit-inner
 .mf-row select { min-height: var(--ctl-h, 34px); padding: 2px 4px; font-size: 12px; text-overflow: ellipsis; min-width: 0; }
 .mfilter.active .mf-row select { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
 .mlist tr[data-sym] > td:first-child { position: relative; padding-left: 22px; }
+/* Marktliste: Kürzel neben dem Logo, der volle Firmenname darunter über die ganze Zellbreite und bei Bedarf umbrochen
+   (vorher abgeschnitten: „Novalith S…“) */
+.mlist .sym-btn.has-logo { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 7px; row-gap: 1px; align-items: center; width: 100%; }
+.mlist .sym-btn > small { grid-column: 1 / -1; max-width: none; white-space: normal; overflow: visible; overflow-wrap: break-word; line-height: 1.25; }
 .mlist .wl-btn { position: absolute; left: 1px; top: 6px; background: none; border: 0; padding: 7px 3px; color: var(--muted); opacity: .5; line-height: 0; }
 .mlist .wl-btn .ico { width: 15px; height: 15px; }
 .mlist .wl-btn.on { color: var(--gold); opacity: 1; --icon-fill: currentColor; --icon-fill-o: 1; }
@@ -1822,7 +1826,11 @@ input[type=number]::-webkit-outer-spin-button, input[type=number]::-webkit-inner
 .idx-strip .idx-more { grid-column: 1 / -1; justify-self: end; font-size: 12px; padding: 0 2px; }
 .idx-members li .ellip { flex: 1; min-width: 0; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .idx-members li .sym-tag { flex: none; min-width: 64px; }
-@media (max-width: 480px) { .mf-row { grid-template-columns: 1fr 1fr; } .mf-row select:first-child { grid-column: 1 / -1; } }
+/* Filter: Segment und Branche nebeneinander, Sortierung darunter – drei Felder in einer Zeile kürzten jede Beschriftung
+   („Alle W…“, „Alle Br…“, „Standa…“) */
+.mf-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mf-row select:last-child { grid-column: 1 / -1; }
+@media (max-width: 480px) { .mf-row select:first-child { grid-column: 1 / -1; } }
 .idx-tbl .linkish { white-space: nowrap; }
 @media (max-width: 480px) { .idx-tbl .idx-what { display: none; } }
 

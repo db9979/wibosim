@@ -26,6 +26,20 @@ const STAGES = {
 export const STAGE_LABELS = Object.fromEntries(Object.entries(STAGES).map(([k, v]) => [k, v.label]));
 const DAY = 86_400_000;
 
+/**
+ * Gewinnwirkung beschlossener Gesetze (und Studienergebnisse) je Aktie: Name statt interner ID (politics.js billTitle),
+ * startDay = Inkrafttreten (ab dann wirkt es auf den Gewinn), passedDay = Beschluss (Datum wie auf der Politik-Seite).
+ */
+export function policyView(g, f) {
+  return (f?.policy ?? []).map((x) => {
+    const law = !String(x.bill ?? '').startsWith('studie-');
+    return {
+      bill: g.pol?.billTitle?.(x.bill) ?? x.bill, pct: (Math.exp(x.log) - 1) * 100, startDay: x.startDay,
+      passedDay: law ? x.startDay - (g.cfg.inForceDays ?? 0) : null,
+    };
+  });
+}
+
 export class Politics {
   constructor(g, saved) {
     this.g = g;
@@ -65,6 +79,22 @@ export class Politics {
 
   /** Schlüssel einer Vorlage: gleiche Schlüssel = gleiches Gesetz (Katalog: ID, Spielervorlage: Baustein + Branche) */
   static keyOf(bill) { return bill.repeals ?? bill.key ?? bill.id; }
+  /**
+   * Lesbarer Name zu einer Gesetzes-ID, wie sie an den Gewinnwirkungen der Aktien steht (fundamentals.js policy[].bill):
+   * Beschlüsse und geltende Gesetze (mit Kompromissfassung), Katalog, Aufhebungen; Studienergebnisse (corporate.js
+   * „studie-…“) als „Studie …“. Unbekannt: die ID selbst – nie ein leerer Text.
+   */
+  billTitle(id) {
+    const k = String(id ?? '');
+    if (k.startsWith('studie-')) return `Studie ${k.slice(7)}`;
+    const t = this.history.find((h) => h.billId === k && h.passed)?.title
+      ?? Object.values(this.inForce).find((r) => r.billId === k)?.title
+      ?? this.laws.find((l) => l.billId === k)?.title
+      ?? BILLS.find((b) => b.id === k)?.title;
+    if (t) return t;
+    if (k.startsWith('repeal:')) return `Aufhebung: ${this.billTitle(k.slice(7))}`;
+    return k;
+  }
   /** gilt ein Gesetz mit diesem Schlüssel bereits? */
   inForceKey(key) { return Object.hasOwn(this.inForce, key); }
 

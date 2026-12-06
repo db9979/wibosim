@@ -7,7 +7,7 @@ import { newsCat, NEWS_CATS } from '../../public/js/newscat.js';
 import { qrMatrix } from '../../public/js/qr.js';
 import { W, H, LEVELS } from './render.js';
 import { textWidth, fit, wrap } from './fontmetrics.js';
-import { indication, indexIndication, preMarket } from '../offex.js';
+import { indication, indexIndication, preMarket, dayBase } from '../offex.js';
 import { INDEX_SYMBOLS } from '../world.js';
 import { noteState } from './notes.js';
 import { catOf } from '../../public/js/notifycore.js';
@@ -343,7 +343,7 @@ function eveningModel(g, p, now, memo) {
   const pf = g.portfolio(p);
   const pos = pf.positions.filter((x) => Number.isFinite(x.dayChange)).map((x) => {
     const s = g.stocks.get(x.symbol);
-    return { sym: x.symbol, name: String(s?.name ?? '').slice(0, 60), ch: Math.round(x.dayChange * 100) / 100, eur: Math.round(x.qty * ((s?.last ?? 0) - (s?.prevClose ?? 0))) };
+    return { sym: x.symbol, name: String(s?.name ?? '').slice(0, 60), ch: Math.round(x.dayChange * 100) / 100, eur: Math.round(x.qty * ((s?.last ?? 0) - (s ? dayBase(s) : 0))) };   // gleiche Basis wie dayChange (offex.js)
   }).sort((a, b) => b.eur - a.eur);
   let quests = null, level = null;
   try {

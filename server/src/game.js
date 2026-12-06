@@ -182,8 +182,9 @@ export class Game {
       fair: sv?.fair ?? price, last: price, prevClose: sv?.prevClose ?? price, close: sv?.close ?? price,
       open: sv?.open ?? price, high: sv?.high ?? price, low: sv?.low ?? price,
       volume: sv?.volume ?? 0, turnover: sv?.turnover ?? 0, turnoverAvg: sv?.turnoverAvg ?? 1e6,
-      candles: sv?.candles ?? [], book: new OrderBook(c.symbol), tape: [],
-      flow: Object.fromEntries(Object.keys(ARCHETYPES).map((k) => [k, 0])), playerFlow: 0, flowPrev: sv?.flowPrev ?? null,
+      candles: sv?.candles ?? [], book: new OrderBook(c.symbol), tape: Array.isArray(sv?.tape) ? sv.tape : [],
+      // Orderfluss des laufenden Tags und letzte Umsätze (mitgespeichert, game/persist.js); fehlende Arten mit 0
+      flow: Object.fromEntries(Object.keys(ARCHETYPES).map((k) => [k, Number(sv?.flow?.[k]) || 0])), playerFlow: Number(sv?.playerFlow) || 0, flowPrev: sv?.flowPrev ?? null,
       instJob: null, mmInv: sv?.mmInv ?? 0, imp: sv?.imp ?? 0, toxic: 0, hDay: sv?.hDay ?? 1, mis: sv?.mis ?? 0,
       fv: null, fund: sv?.fund ?? null, refAuction: sv?.refAuction ?? price, volaEndsAt: sv?.volaEndsAt ?? 0, indicative: null,
       lastAuction: sv?.lastAuction ?? null, lend: sv?.lend ?? { recalled: 0 }, shortUsed: 0,
