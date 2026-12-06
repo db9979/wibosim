@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.109.1', date: '2026-12-06', title: 'Fehler melden: Screenshot auf dem iPhone', items: [
+    { type: 'fix', text: 'Fehler melden: Der mitgeschickte Screenshot war auf dem iPhone leer (nur die Navigationsleiste). Jetzt wird nur der sichtbare Ausschnitt nachgezeichnet, die Kopfzeile ist mit drauf, und bleibt das erste Bild leer, wird kurz darauf erneut gezeichnet.' },
+  ] },
   { version: '0.109.0', date: '2026-12-06', title: 'Ruhigere Kurse nach Neustart und am Wochenende, ein Gasspeicher-Wert', items: [
     { type: 'fix', text: 'Keine Sprungkerzen mehr nach einem Serverneustart: Neue Kurse gleiten über einige Minuten an statt in einer Minute zu springen, und Nachrichtenquellen, deren Abruf beim Start scheiterte, liefern danach keine alten Meldungen mit voller Wirkung mehr nach. Nachrichten und echte Orders wirken weiter sofort.' },
     { type: 'besser', text: 'Wochenende ruhiger: Rohstoffe und Devisen bewegen sich am Wochenende nur noch bei Nachrichten, die Neubewertung kommt als Eröffnungslücke am Montag. WiboCoin schwankt am Wochenende deutlich weniger (typisch etwa ±8 % statt bis zu ±30 %).' },

@@ -60,10 +60,16 @@ async function screenshot() {
   const style = document.createElement('style');
   style.textContent = css;
   clone.querySelector('head')?.append(style);
-  clone.setAttribute('style', `${clone.getAttribute('style') ?? ''};width:${w}px`);
-  const full = Math.min(document.documentElement.scrollHeight, sy + h);
+  // Nur den sichtbaren Ausschnitt nachzeichnen: Das SVG ist so groß wie der Bildschirm, der Inhalt wird um die
+  // Scrollhöhe nach oben verschoben. Ein SVG über die ganze Seitenhöhe zeichnet iOS-Safari leer (Größengrenze für Bilder).
+  clone.setAttribute('style', `${clone.getAttribute('style') ?? ''};width:${w}px;height:${h}px;overflow:hidden`);
+  const cb = clone.querySelector('body');
+  if (cb && sy) cb.setAttribute('style', `${cb.getAttribute('style') ?? ''};position:relative;top:${-sy}px`);
+  // Verschachtelte Scrollbereiche (Listen, Tabellen) auf ihren sichtbaren Stand bringen
+  const ls = live.querySelectorAll('*'), cs = clone.querySelectorAll('*');
+  if (ls.length === cs.length) ls.forEach((el, i) => { if (el.scrollTop > 0 && el !== live && el !== document.body) cs[i].setAttribute('style', `${cs[i].getAttribute('style') ?? ''};transform:translateY(${-el.scrollTop}px)`); });
   const xhtml = new XMLSerializer().serializeToString(clone);
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${full}"><foreignObject x="0" y="0" width="100%" height="100%">${xhtml}</foreignObject></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><foreignObject x="0" y="0" width="100%" height="100%">${xhtml}</foreignObject></svg>`;
   const img = new Image();
   img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   await img.decode();
@@ -71,10 +77,28 @@ async function screenshot() {
   const cv = document.createElement('canvas');
   cv.width = Math.round(w * scale); cv.height = Math.round(h * scale);
   const ctx = cv.getContext('2d');
-  ctx.fillStyle = getComputedStyle(document.body).backgroundColor || '#fff';
-  ctx.fillRect(0, 0, cv.width, cv.height);
-  ctx.drawImage(img, 0, sy, w, h, 0, 0, cv.width, cv.height);
+  const bg = getComputedStyle(document.body).backgroundColor || '#fff';
+  // WebKit malt eingebettetes HTML beim ersten Zeichnen oft noch leer: bis zu dreimal mit kurzer Pause zeichnen, bis das
+  // Bild nicht mehr einfarbig ist
+  for (let k = 0; k < 3; k++) {
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.drawImage(img, 0, 0, w, h, 0, 0, cv.width, cv.height);
+    if (!flat(ctx, cv)) break;
+    await new Promise((r) => setTimeout(r, 150));
+  }
   return cv.toDataURL('image/jpeg', 0.82);
+}
+// Ist der obere Bildteil (ohne Navigationsleiste unten) praktisch einfarbig?
+function flat(ctx, cv) {
+  try {
+    const hh = Math.max(1, Math.round(cv.height * 0.7));
+    const d = ctx.getImageData(0, 0, cv.width, hh).data;
+    const step = Math.max(4, Math.floor(d.length / 4 / 2000)) * 4;
+    let n = 0;
+    for (let i = step; i < d.length; i += step) if (Math.abs(d[i] - d[0]) + Math.abs(d[i + 1] - d[1]) + Math.abs(d[i + 2] - d[2]) > 30) n++;
+    return n < 10;
+  } catch { return false; }
 }
 
 // ---------------------------------------------------------------- Kontext
