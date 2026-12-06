@@ -2,6 +2,13 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.102.0', date: '2026-12-06', title: 'Meine Firma: Strategie – Verantwortung, Töchter, Ausland, Tarifrunde', items: [
+    { type: 'neu', text: 'Neuer Bereich „Strategie“ in Meine Firma. Verantwortungs-Rating A bis E: folgt Energie, Belegschaft und Krisen mit Verzögerung. Nachhaltiger Umbau kostet heute und zahlt sich nach zwei Quartalen aus. Greenwashing kann auffliegen. Das Rating wirkt auf Förderung, Bewerber, Boykott-Gefahr und den Grünfonds Waldmark, der gute Firmen über die Börse kauft.' },
+    { type: 'neu', text: 'Tochterfirmen: Zukäufe als Tochter führen, mit eigenem Segment und Budgetanteil. Später verkaufen, abspalten oder an die Börse bringen.' },
+    { type: 'neu', text: 'Auslandsmärkte: In Nordmark, Valdoria, Ostravien und den Südmeer-Inseln Fuß fassen, mit Wechselkurs, Absicherung, Zöllen und Rückzug.' },
+    { type: 'neu', text: 'Jährliche Tarifrunde mit dem Betriebsrat: annehmen, Kompromiss oder hart bleiben. Wer hart bleibt, riskiert Warnstreik, Schlichtung oder Streik.' },
+    { type: 'besser', text: 'Alles steht auch im öffentlichen Firmenporträt; Rivalen machen mit. Nichts wirkt direkt auf den Kurs.' },
+  ] },
   { version: '0.101.0', date: '2026-12-06', title: 'Meine Firma: Patente, Großkunden, Telefonkonferenz, Aktionärsanträge', items: [
     { type: 'neu', text: 'Patente: Aus eigenen Produkten entstehen Patente. Du kannst sie selbst nutzen, an andere Firmen lizenzieren, verkaufen oder Nachahmer verklagen (Vergleich oder Gericht). Lizenzen und Klagen zwischen eigenen, befreundeten oder Clan-Firmen sind gesperrt.' },
     { type: 'neu', text: 'Großkunden: Jede Firma hat 3 bis 5 wichtige Kunden mit Zufriedenheit und Vertragslaufzeit. Bei der Verlängerung entscheidest du: halten, Rabatt oder Zusatzleistung. Hängt zu viel an einem Kunden, warnen die Analysten vor Klumpenrisiko.' },

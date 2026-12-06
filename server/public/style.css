@@ -6042,6 +6042,8 @@ ul.p1-list > li { margin: 0; }
   .p1-tones { flex-wrap: nowrap; gap: 4px; }
   .p1-tones label { flex: 1 1 0; min-width: 0; justify-content: center; min-height: 44px; padding: 0 2px; gap: 3px; font-size: 12px; }
   .p1-item { padding: 8px; }
+}
+
 /* [Paket Strategie] Meine Firma → Strategie: Verantwortungs-Rating, Tarifrunde, Ausland, Töchter (firmplus.js) */
 .fpl-letter { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; font-weight: 800; font-size: 17px; flex: none; color: #fff; background: var(--muted); }
 .fpl-letter.big { width: 52px; height: 52px; font-size: 30px; border-radius: 12px; }
