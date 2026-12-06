@@ -311,7 +311,7 @@ void setup() {
 
   // Seite wählen: Knopf weckt = weiterblättern; nach 10 Minuten ohne Tastendruck zurück auf Seite 1
   int page = rtcPage;
-  if (sinceInput() * 1000ULL >= WIBO_HOME_AFTER_MS) page = 1;
+  if (cfg.homeSecs > 0 && sinceInput() >= cfg.homeSecs) page = 1;
   else if (hw::wokeByButton()) { page = page % max(1, rtcPages) + 1; rtcLastInput = time(nullptr); }
 
   const Net net = connectWifi();
@@ -324,6 +324,11 @@ void setup() {
     switch (f.result) {
       case api::OK:
       case api::NOT_MODIFIED:
+        if (f.homeSecs >= 0 && (uint32_t)f.homeSecs != cfg.homeSecs) {
+          Serial.printf("[seite] zurück zu Seite 1 nach %d s (0 = nie)\n", f.homeSecs);
+          cfg.homeSecs = (uint32_t)f.homeSecs;
+          if (!f.orientChanged) cfg.save();
+        }
         if (f.orientChanged) {
           cfg.orient = epd::orient();
           cfg.save();
@@ -361,8 +366,8 @@ void setup() {
       uint32_t s = (uint32_t)f.refresh;
       if (page != 1) {
         const uint32_t since = sinceInput();
-        const uint32_t home = WIBO_HOME_AFTER_MS / 1000;
-        s = min<uint32_t>(s, since >= home ? 60 : home - since + 5);
+        const uint32_t home = cfg.homeSecs;
+        if (home > 0) s = min<uint32_t>(s, since >= home ? 60 : home - since + 5);
       }
       sleepFor(s);
     }

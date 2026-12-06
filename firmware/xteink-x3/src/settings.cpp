@@ -37,6 +37,7 @@ void Settings::load() {
   name = p.getString("name", "");
   portalMin = p.getUChar("pmin", WIBO_PORTAL_AUTO_MIN);
   orient = p.getUChar("orient", WIBO_EPD_ORIENT) & 7;
+  homeSecs = p.getULong("home", WIBO_HOME_AFTER_MS / 1000);
   p.end();
   while (server.endsWith("/")) server.remove(server.length() - 1);
   if (migrate) {
@@ -66,6 +67,7 @@ void Settings::save() {
   p.putString("name", name);
   p.putUChar("pmin", portalMin);
   p.putUChar("orient", orient);
+  p.putULong("home", homeSecs);
   p.end();
 }
 

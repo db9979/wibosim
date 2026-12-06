@@ -91,6 +91,9 @@ function bodyHtml() {
       <section class="eink-card soft"><h3><label for="ekMode">Aktualisierung</label></h3>
         <select id="ekMode">${Object.entries(st.modes).map(([k, v]) => `<option value="${esc(k)}" ${st.prefs.mode === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
         <p class="muted small">Nach Börsenzeit: Handelszeit alle 5 Min., abends alle 30 Min., nachts und am Wochenende stündlich. Seltener schont den Akku.</p></section>
+      ${st.homes ? `<section class="eink-card soft"><h3><label for="ekHome">Seite halten</label></h3>
+        <select id="ekHome">${Object.entries(st.homes).map(([k, v]) => `<option value="${esc(k)}" ${st.prefs.home === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
+        <p class="muted small">Das Gerät blättert nie von selbst. Ohne Tastendruck springt es nach der eingestellten Zeit zurück zu Seite 1 – oder bleibt auf der gewählten Seite. Ab Firmware 1.1.2.</p></section>` : ''}
       <section class="eink-card soft"><h3>Benachrichtigungen</h3>
         <p class="muted small">Ausgeführte Orders, Margin, Kursalarme und andere wichtige Meldungen erscheinen als Band oben auf jeder Seite – beim nächsten Abruf des Geräts. Die Seite „Benachrichtigungen“ listet die letzten 24 Stunden. Welche Themen auf das Gerät kommen, stellst du in der Spalte „Infomonitor“ ein.</p>
         <button type="button" class="btn ghost small" data-act="notifPrefs">${icon('bell', { size: 14 })} Benachrichtigungen einstellen</button></section>
@@ -124,9 +127,9 @@ async function load() {
   loadPreviews();
 }
 
-async function savePrefs(pages, mode) {
+async function savePrefs(pages, mode, home) {
   try {
-    st.prefs = await api('/api/eink/prefs', { method: 'PUT', body: { pages, mode } });
+    st.prefs = await api('/api/eink/prefs', { method: 'PUT', body: { pages, mode, home } });
     render();
     loadPreviews();
   } catch (e) { toast(e.message, 'err'); render(); }
@@ -262,6 +265,7 @@ export function openInfomonitor(code = '') {
   root.addEventListener('click', onClick);
   root.addEventListener('change', (e) => {
     if (e.target.id === 'ekMode') { savePrefs(undefined, e.target.value); return; }
+    if (e.target.id === 'ekHome') { savePrefs(undefined, undefined, e.target.value); return; }
     const or = e.target.closest('[data-ek-orient]');
     if (or) {
       api(`/api/eink/devices/${encodeURIComponent(or.dataset.id)}`, { method: 'PATCH', body: { orient: { [or.dataset.ekOrient]: or.checked } } })

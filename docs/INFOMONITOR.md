@@ -268,7 +268,8 @@ python3 firmware/xteink-x3/tools/ca.py root.crt   # schreibt src/ca_local.h (nic
 | `WIBO_GRAY` | 0 (`x3`), 1 (`x3-gray`) | Graustufen-Versuch (siehe unten) |
 | `WIBO_PIN_BTN_ADC1/2`, `WIBO_PIN_POWER` | 1, 2, 3 | Tastenleitern (ADC) und Einschaltknopf (weckt, aktiv-low) |
 | `WIBO_BTN_IDLE_MV` / `WIBO_BTN1_BANDS` / `WIBO_BTN2_SPLIT_MV` | 2850 / 600,1550,2270 / 800 | Tastenleitern (Stufen wie beim baugleichen X4): darüber keine Taste; Leiter 1 abwechselnd „Weiter“/„Zurück“ je Stufe, Leiter 2 unten „Weiter“, oben „Zurück“. Jeder Tastendruck steht mit Spannung in den Gerätemeldungen. |
-| `WIBO_WAKE_ADC_PINS` | 1 | Die unterste Taste jeder Leiter (Leitung fast 0 V) weckt aus dem Tiefschlaf; die übrigen Tasten wirken nur, solange das Gerät wach ist (30 s nach jeder Seite) – dann zuerst den Einschaltknopf drücken. |
+| `WIBO_WAKE_ADC_PINS` | 0 | 1 = die unterste Taste jeder Leiter darf aus dem Tiefschlaf wecken. Am X3 aus: die Leitungen melden im Tiefschlaf „gedrückt“, das Gerät wachte dauernd auf und blätterte weiter (Firmware 1.1.0/1.1.1). Es weckt nur der Einschaltknopf; die Seitentasten wirken, solange das Gerät wach ist (30 s nach jeder Seite). |
+| Seite halten | Spiel | Einstellungen › Infomonitor: nach 10 Min., 1 Std. oder nie zurück zu Seite 1 (Kopfzeile `X-Home`, Sekunden, 0 = nie; ab Firmware 1.1.2). |
 | `WIBO_EPD_ORIENT` | 5 | Ausrichtung als Bits (1 Spalten, 2 Zeilen umkehren, 4 Farben umkehren). Wird im Spiel je Gerät eingestellt (Einstellungen › Infomonitor: „Um 180° drehen“, „Spiegeln“, „Farben umkehren“) und kommt mit jedem Bild (Kopfzeile `X-Orient`); das Gerät merkt sie sich. |
 | `WIBO_DEBUG_BUTTONS` | 0 | 1 = ADC-Werte seriell ausgeben (zum Einmessen) |
 | `WIBO_PIN_SDA/SCL`, `WIBO_FG_ADDR` | 20, 0, 0x55 | Ladestandsmesser BQ27220 (Register 0x2C = Ladestand) |

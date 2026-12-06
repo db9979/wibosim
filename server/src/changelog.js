@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.97.1', date: '2026-12-06', title: 'Infomonitor: blättert nicht mehr von selbst, Seite halten, WiboCoin-Kurve', items: [
+    { type: 'fix', text: 'Infomonitor-Firmware 1.1.2: Das Gerät blätterte etwa alle 30–60 Sekunden von selbst weiter. Ursache war das Wecken über die Seitentasten – deren Leitungen melden im Tiefschlaf „gedrückt“. Jetzt weckt nur der Einschaltknopf (eine Seite weiter); die Seitentasten wirken, solange das Gerät wach ist. Das Update kommt automatisch über WLAN.' },
+    { type: 'fix', text: 'Infomonitor-Merkliste: WiboCoin zeigt wieder eine Kurve – bei Werten, die rund um die Uhr handeln, die letzten 24 Stunden.' },
+    { type: 'neu', text: 'Einstellungen › Infomonitor › „Seite halten“: Das Gerät blättert nie von selbst, sprang aber bisher nach 10 Minuten ohne Tastendruck zurück zu Seite 1. Jetzt wählbar: nach 10 Minuten, nach 1 Stunde oder nie – dann bleibt die gewählte Seite stehen. Braucht Firmware 1.1.2, die automatisch über WLAN kommt.' },
+  ] },
   { version: '0.97.0', date: '2026-12-06', title: 'Benachrichtigungen auf dem Infomonitor', items: [
     { type: 'neu', text: 'Benachrichtigungen auf dem Infomonitor: neue Spalte „Infomonitor“ unter Benachrichtigungen. Ausgeführte Orders, Margin, Kursalarme, Ad-hoc-Meldungen deiner Werte und Nachrichten der Spielleitung erscheinen als Band oben auf jeder Seite des E-Ink-Geräts.' },
     { type: 'neu', text: 'Infomonitor-Seite „Benachrichtigungen“ mit den Meldungen der letzten 24 Stunden (in den Einstellungen zuschaltbar).' },

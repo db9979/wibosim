@@ -198,6 +198,14 @@ const LIVE_PHASES = ['opening', 'continuous', 'closing', 'vola'];
 const r2 = (x) => (Number.isFinite(x) ? Math.round(x * 100) / 100 : null);
 /** Tagesverlauf aus den Minutenkerzen der letzten Sitzung (Eröffnung bis Schluss), höchstens 28 Punkte */
 function dayLine(g, s) {
+  if (s.allDay) {   // rund um die Uhr (WiboCoin): die letzten 24 Stunden statt der Börsensitzung
+    const all = (s.candles ?? []).filter((c) => Number.isFinite(c.c));
+    const end = all.at(-1)?.t ?? 0;
+    const cs = all.filter((c) => c.t >= end - 86_400_000);
+    if (cs.length < 3) return [];
+    const step = Math.max(1, Math.ceil(cs.length / 28));
+    return cs.filter((_, i) => i % step === 0 || i === cs.length - 1).map((c) => r2(c.c));
+  }
   const from = (g.market?.openedAt || 0) - (Number(g.cfg?.candleMs) || 0), close = g.market?.lastCloseAt || 0;   // Kerzen sind auf candleMs abgerundet
   const to = close > from ? close + 60_000 : Infinity;
   const cs = (s.candles ?? []).filter((c) => c.t >= from && c.t <= to && Number.isFinite(c.c));

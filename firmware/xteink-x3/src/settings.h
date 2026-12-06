@@ -16,6 +16,8 @@ struct Settings {
   uint8_t portalMin = WIBO_PORTAL_AUTO_MIN;
   // Ausrichtung des Displays (Bits wie epd::setOrient), kommt vom Server
   uint8_t orient = WIBO_EPD_ORIENT;
+  // Sekunden ohne Tastendruck bis zurück zu Seite 1 (0 = nie), kommt vom Server
+  uint32_t homeSecs = WIBO_HOME_AFTER_MS / 1000;
 
   void load();
   void save();

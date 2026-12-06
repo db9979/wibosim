@@ -6,7 +6,7 @@
 //   POST /api/device/pair/screen   {id, secret, fmt, rot} → Einrichtungsbild mit Code
 //   GET  /api/device/frame?page=&fmt=planes|bw|gray2|png&rot=cw|ccw|none
 //        Kopf: If-None-Match, X-Battery (%), X-RSSI (dBm), X-Firmware → Antwort: Bild bzw. 304, ETag,
-//        X-Refresh (Sekunden), X-Page, X-Pages, X-Page-Id, X-Orient (Bits: 1 Spalten, 2 Zeilen umkehren, 4 Farben umkehren), X-Firmware-Target
+//        X-Refresh (Sekunden), X-Page, X-Pages, X-Page-Id, X-Home (Sekunden bis zurück zu Seite 1, 0 = nie), X-Orient (Bits: 1 Spalten, 2 Zeilen umkehren, 4 Farben umkehren), X-Firmware-Target
 //   POST /api/device/status        {battery, rssi, fw}
 //   GET  /api/device/firmware      OTA-Abbild (nur App) mit X-Firmware-Version und X-Firmware-Sha256
 // Spieler:   GET /api/eink · PUT /api/eink/prefs · POST /api/eink/pair · PATCH|DELETE /api/eink/devices/:id
@@ -75,7 +75,7 @@ export function installEink(app, ctx) {
       const f = devices.frame(req.device, req.owner, { page: req.query.page, fmt, rot: pick(req.query.rot, ROTATIONS, 'cw'), etag: req.get('if-none-match') });
       res.set({
         'Cache-Control': 'no-cache', ETag: f.etag, 'X-Refresh': String(f.refresh), 'X-Page': String(f.page), 'X-Pages': String(f.pages), 'X-Page-Id': f.pageId,
-        'X-Orient': String(f.orient),
+        'X-Orient': String(f.orient), 'X-Home': String(f.home),
         ...(f.firmware ? { 'X-Firmware-Target': f.firmware } : {}),
       });
       if (!f.body) return res.status(304).end();
@@ -101,7 +101,7 @@ export function installEink(app, ctx) {
 
   // ---------------------------------------------------------------- Spieler
   app.get('/api/eink', auth, wrap((req) => devices.state(req.player)));
-  app.put('/api/eink/prefs', ctx.limits.apiLimit, auth, wrap((req) => devices.setPrefs(req.player, { pages: req.body?.pages, mode: req.body?.mode })));
+  app.put('/api/eink/prefs', ctx.limits.apiLimit, auth, wrap((req) => devices.setPrefs(req.player, { pages: req.body?.pages, mode: req.body?.mode, home: req.body?.home })));
   app.post('/api/eink/pair', pairLimit, auth, wrap((req) => devices.pair(req.player, req.body?.code)));
   app.patch('/api/eink/devices/:id', ctx.limits.apiLimit, auth, wrap((req) => (req.body?.orient !== undefined && req.body?.name === undefined ? devices.setOrient(req.player, req.params.id, req.body.orient) : devices.rename(req.player, req.params.id, req.body?.name))));
   app.delete('/api/eink/devices/:id', ctx.limits.apiLimit, auth, wrap((req) => devices.revoke(req.player.id, req.params.id)));

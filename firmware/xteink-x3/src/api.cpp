@@ -33,7 +33,7 @@ struct Conn {
   }
 };
 
-const char *kHeaders[] = {"ETag", "X-Refresh", "X-Page", "X-Pages", "X-Firmware-Target", "X-Firmware-Version", "X-Firmware-Sha256", "X-Orient"};
+const char *kHeaders[] = {"ETag", "X-Refresh", "X-Page", "X-Pages", "X-Firmware-Target", "X-Firmware-Version", "X-Firmware-Sha256", "X-Orient", "X-Home"};
 
 String jsonStr(const String &body, const char *key) {
   String k = String("\"") + key + "\":\"";
@@ -207,6 +207,8 @@ Frame frame(const Settings &s, int page, const String &etag, int battery, int rs
     f.pages = c->http.header("X-Pages").toInt();
     f.etag = c->http.header("ETag");
     f.firmwareTarget = c->http.header("X-Firmware-Target");
+    const String hm = c->http.header("X-Home");
+    if (hm.length() && isDigit(hm[0])) f.homeSecs = hm.toInt();
     // Ausrichtung aus dem Spiel: gilt schon für dieses Bild
     const String o = c->http.header("X-Orient");
     if (o.length() && isDigit(o[0])) {

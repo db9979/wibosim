@@ -327,6 +327,11 @@ test('Ausrichtung: Bits für die Firmware (180°, Spiegeln, Farben) und Umstelle
   const h = bearer(dev.key);
   const f1 = await req('/api/device/frame?page=1&fmt=bw', { headers: h });
   assert.equal(f1.headers.get('x-orient'), '5');
+  assert.equal(f1.headers.get('x-home'), '600', 'Vorgabe: nach 10 Minuten zurück zu Seite 1');
+  const hp = await req('/api/eink/prefs', { method: 'PUT', body: { home: 'nie' }, headers: bearer(token) });
+  assert.equal(hp.json.home, 'nie');
+  assert.equal((await req('/api/device/frame?page=1&fmt=bw', { headers: h })).headers.get('x-home'), '0', 'Seite bleibt stehen');
+  assert.equal((await req('/api/eink/prefs', { method: 'PUT', body: { home: 'bald' }, headers: bearer(token) })).status, 400);
   const r = await req(`/api/eink/devices/${dev.id}`, { method: 'PATCH', body: { orient: { invert: false } }, headers: bearer(token) });
   assert.equal(r.status, 200, JSON.stringify(r.json));
   assert.deepEqual(r.json.orient, { turn: true, mirror: true, invert: false });

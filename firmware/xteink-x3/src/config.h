@@ -4,7 +4,7 @@
 #pragma once
 
 #ifndef WIBO_FW_VERSION
-#define WIBO_FW_VERSION "1.1.1"
+#define WIBO_FW_VERSION "1.1.2"
 #endif
 // Adresse des Spiels (z. B. https://boerse.example.org); leer = im Einrichtungs-WLAN eintragen
 #ifndef WIBO_SERVER_URL
@@ -108,9 +108,10 @@
 #ifndef WIBO_BTN2_SPLIT_MV
 #define WIBO_BTN2_SPLIT_MV 800    // Leiter 2: darunter Weiter, darüber Zurück
 #endif
-// Tasten, die das Gerät aus dem Tiefschlaf wecken dürfen (Leitungen auf ~0 V: je eine Taste pro Leiter); 0 = nur Einschaltknopf
+// Tasten, die das Gerät aus dem Tiefschlaf wecken dürfen (Leitungen auf ~0 V: je eine Taste pro Leiter); 0 = nur Einschaltknopf.
+// Aus: am X3 liegen die Leitungen im Tiefschlaf offenbar auf „gedrückt“ – das Gerät wachte sofort wieder auf und blätterte weiter.
 #ifndef WIBO_WAKE_ADC_PINS
-#define WIBO_WAKE_ADC_PINS 1
+#define WIBO_WAKE_ADC_PINS 0
 #endif
 #ifndef WIBO_DEBUG_BUTTONS
 #define WIBO_DEBUG_BUTTONS 0

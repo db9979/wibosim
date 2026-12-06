@@ -27,6 +27,8 @@ export const CODE_MS = 10 * 60_000;
 export const MAX_PENDING = 500;
 export const REFRESH_MODES = { boerse: 'Nach Börsenzeit (empfohlen)', m15: 'Alle 15 Minuten', h1: 'Stündlich (Akku schonen)' };
 export const FORMATS = ['planes', 'bw', 'gray2', 'png'];
+/** Zurück zu Seite 1 nach so vielen Sekunden ohne Tastendruck (0 = nie); Kopfzeile X-Home, ab Firmware 1.1.2 */
+export const HOME_MODES = { m10: { label: 'Nach 10 Minuten zurück zu Seite 1', secs: 600 }, h1: { label: 'Nach 1 Stunde zurück zu Seite 1', secs: 3600 }, nie: { label: 'Gewählte Seite bleibt stehen', secs: 0 } };
 export const OTA_MIN_BATTERY = 30;   // wie WIBO_OTA_MIN_BATTERY in der Firmware
 /** WLAN-Stärke (dBm) → kurzer Text für die Fußzeile */
 export const wifiText = (rssi) => (!Number.isFinite(rssi) || rssi >= 0 ? null : rssi >= -60 ? 'WLAN gut' : rssi >= -72 ? 'WLAN mittel' : 'WLAN schwach');
@@ -255,14 +257,15 @@ export class Devices {
     let pages = Array.isArray(e.pages) ? e.pages.filter((x) => PAGE_IDS.includes(x)) : DEFAULT_PAGES;
     // Seiten, die nach dem Speichern der Auswahl neu dazukamen (e.known = damals bekannte Seiten), eingeschaltet hinten an
     if (Array.isArray(e.pages)) { const known = Array.isArray(e.known) ? e.known : FIRST_PAGES; pages = [...pages, ...DEFAULT_PAGES.filter((x) => !known.includes(x))]; }
-    return { pages: pages.length ? [...new Set(pages)] : ['markt'], mode: Object.hasOwn(REFRESH_MODES, e.mode) ? e.mode : 'boerse' };
+    return { pages: pages.length ? [...new Set(pages)] : ['markt'], mode: Object.hasOwn(REFRESH_MODES, e.mode) ? e.mode : 'boerse', home: Object.hasOwn(HOME_MODES, e.home) ? e.home : 'm10' };
   }
-  setPrefs(p, { pages, mode } = {}) {
+  setPrefs(p, { pages, mode, home } = {}) {
     const cur = this.prefs(p);
     const list = Array.isArray(pages) ? [...new Set(pages.map(String))].filter((x) => PAGE_IDS.includes(x)) : cur.pages;
     if (!list.length) throw new Error('Mindestens eine Seite muss eingeschaltet bleiben');
     if (mode !== undefined && !Object.hasOwn(REFRESH_MODES, mode)) throw new Error('Unbekannte Aktualisierung');
-    p.eink = { ...(p.eink ?? {}), pages: list, known: PAGE_IDS, mode: mode ?? cur.mode };
+    if (home !== undefined && !Object.hasOwn(HOME_MODES, home)) throw new Error('Unbekannte Einstellung für Seite 1');
+    p.eink = { ...(p.eink ?? {}), pages: list, known: PAGE_IDS, mode: mode ?? cur.mode, home: home ?? cur.home };
     this.g.markDirty(p);
     this.cache.clear();
     return this.prefs(p);
@@ -322,7 +325,7 @@ export class Devices {
     this.dirty.add(d.id);
     const same = String(etag ?? '').split(',').map((s) => s.trim().replace(/^W\//, '')).includes(tag);
     if (same) { d.notModified++; this.stats.notModified++; } else this.stats.frames++;
-    return { body: same ? null : encode(img.levels, img.gray2, fmt, rot), etag: tag, refresh, page: i + 1, pages: n, pageId: id, firmware: this.fw?.info()?.version ?? null, orient: orientFlags(orientOf(d)) };
+    return { body: same ? null : encode(img.levels, img.gray2, fmt, rot), etag: tag, refresh, page: i + 1, pages: n, pageId: id, firmware: this.fw?.info()?.version ?? null, orient: orientFlags(orientOf(d)), home: HOME_MODES[pr.home].secs };
   }
 
   /**
@@ -362,7 +365,7 @@ export class Devices {
 
   state(p) {
     return {
-      devices: this.mine(p.id).map((d) => this.view(d)), prefs: this.prefs(p), pages: PAGES, modes: REFRESH_MODES, max: MAX_DEVICES,
+      devices: this.mine(p.id).map((d) => this.view(d)), prefs: this.prefs(p), pages: PAGES, modes: REFRESH_MODES, homes: Object.fromEntries(Object.entries(HOME_MODES).map(([k, v]) => [k, v.label])), max: MAX_DEVICES,
       firmware: this.fw?.info() ?? null,
     };
   }

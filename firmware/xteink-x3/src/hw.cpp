@@ -145,5 +145,13 @@ void deepSleep(uint32_t seconds) {
   esp_deep_sleep_start();
 }
 
-bool wokeByButton() { return esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_GPIO; }
+// nur der Einschaltknopf zählt als „per Knopf geweckt“ (blättert eine Seite weiter)
+bool wokeByButton() {
+  if (esp_sleep_get_wakeup_cause() != ESP_SLEEP_WAKEUP_GPIO) return false;
+  if (WIBO_PIN_POWER < 0) return false;
+  const uint64_t mask = esp_sleep_get_gpio_wakeup_status();
+  const bool power = mask == 0 || (mask & (1ULL << WIBO_PIN_POWER));  // 0 = unbekannt: dann war es der einzige Weckpin
+  Serial.printf("[start] geweckt per Taste (GPIO-Maske 0x%llx)%s\n", (unsigned long long)mask, power ? "" : " – nicht der Einschaltknopf, kein Blättern");
+  return power;
+}
 }  // namespace hw

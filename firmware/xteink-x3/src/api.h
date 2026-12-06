@@ -19,7 +19,8 @@ struct Frame {
   int refresh = 300;  // Sekunden bis zum nächsten Bild
   int page = 1, pages = 1;
   String etag, firmwareTarget;
-  bool orientChanged = false;  // Server hat eine andere Ausrichtung geschickt (schon übernommen)
+  bool orientChanged = false;
+  int homeSecs = -1;  // Sekunden ohne Tastendruck bis zurück zu Seite 1 (0 = nie, -1 = nicht gesendet)  // Server hat eine andere Ausrichtung geschickt (schon übernommen)
 };
 
 // Graustufen nur, wenn eine Wellenform vorliegt; sonst „bw“
