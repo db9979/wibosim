@@ -1,6 +1,7 @@
 #include "cache.h"
 
 #include <LittleFS.h>
+#include <esp_rom_crc.h>
 #include <sys/stat.h>
 
 #include "config.h"
@@ -8,12 +9,32 @@
 
 namespace cache {
 namespace {
-constexpr uint32_t kMagic = 0x57424331;  // „WBC1“
-struct Head {
+constexpr uint32_t kMagic1 = 0x57424331;  // „WBC1“ (1.2.0–1.3.1: Kopf ohne Seite/Auswahl, keine Prüfsumme)
+constexpr uint32_t kMagic2 = 0x57424332;  // „WBC2“ (ab 1.3.2)
+// Kopf bis 1.3.1 (Aufbau wie damals: Magic + ETag + Seiten-Kennung + Ausrichtung, auf 72 Byte aufgefüllt)
+struct HeadV1 {
   uint32_t magic;
-  Meta m;
+  char etag[48];
+  char id[16];
+  uint8_t orient;
 };
+static_assert(sizeof(HeadV1) == 72, "Kopf 1.3.1");
+// ab 1.3.2: dazu Seitennummer und Kennung der Seitenauswahl; nach dem Bild 4 Byte CRC-32 des Bilds
+struct HeadV2 {
+  uint32_t magic;
+  uint16_t page;
+  uint16_t res;
+  char etag[48];
+  char id[16];
+  char set[12];
+  uint8_t orient;
+  uint8_t pad[3];
+};
+constexpr size_t kSizeV1 = sizeof(HeadV1) + EPD_PLANE;
+constexpr size_t kSizeV2 = sizeof(HeadV2) + EPD_PLANE + 4;
 bool mounted = false;
+String curSet;          // Kennung der Seitenauswahl (aus /set.txt, im RAM gehalten)
+bool curSetRead = false;
 
 String path(int page) { return String("/p") + page + ".bin"; }
 const char *kTmp = "/tmp.bin";
@@ -23,14 +44,46 @@ constexpr uint32_t kShownMagic = 0x57425331;  // „WBS1“
 
 bool valid(int page) { return mounted && page >= 1 && page <= WIBO_CACHE_MAX_PAGES; }
 
-bool readHead(File &f, Meta &m) {
-  Head h;
-  if (f.size() != sizeof(Head) + EPD_PLANE) return false;
-  if (f.read((uint8_t *)&h, sizeof(h)) != sizeof(h) || h.magic != kMagic) return false;
-  h.m.etag[sizeof(h.m.etag) - 1] = 0;
-  h.m.id[sizeof(h.m.id) - 1] = 0;
-  m = h.m;
+uint32_t crc(uint32_t c, const uint8_t *d, size_t n) { return esp_rom_crc32_le(c, d, n); }
+
+// Kopf lesen und prüfen; v2 = Datei mit Prüfsumme (dann steht sie am Ende)
+bool readHead(File &f, int page, Meta &m, bool &v2) {
+  const size_t size = f.size();
+  m = Meta();
+  if (size == kSizeV2) {
+    HeadV2 h;
+    if (f.read((uint8_t *)&h, sizeof(h)) != sizeof(h) || h.magic != kMagic2 || h.page != page) return false;
+    memcpy(m.etag, h.etag, sizeof(m.etag));
+    memcpy(m.id, h.id, sizeof(m.id));
+    memcpy(m.set, h.set, sizeof(m.set));
+    m.orient = h.orient;
+    v2 = true;
+  } else if (size == kSizeV1) {
+    HeadV1 h;
+    if (f.read((uint8_t *)&h, sizeof(h)) != sizeof(h) || h.magic != kMagic1) return false;
+    memcpy(m.etag, h.etag, sizeof(m.etag));
+    memcpy(m.id, h.id, sizeof(m.id));
+    m.orient = h.orient;
+    v2 = false;
+  } else return false;
+  m.etag[sizeof(m.etag) - 1] = 0;
+  m.id[sizeof(m.id) - 1] = 0;
+  m.set[sizeof(m.set) - 1] = 0;
+  // gehört zu einer anderen Seitenauswahl? (beide bekannt und verschieden)
+  if (m.set[0] && setKey().length() && setKey() != m.set) return false;
   return true;
+}
+
+HeadV2 headOf(int page, const Meta &m) {
+  HeadV2 h;
+  memset(&h, 0, sizeof(h));
+  h.magic = kMagic2;
+  h.page = (uint16_t)page;
+  strlcpy(h.etag, m.etag, sizeof(h.etag));
+  strlcpy(h.id, m.id, sizeof(h.id));
+  strlcpy(h.set, m.set, sizeof(h.set));
+  h.orient = m.orient;
+  return h;
 }
 
 // Gibt es die Datei? Über stat() statt LittleFS.exists(): exists() öffnet die Datei intern und schreibt bei fehlenden Dateien
@@ -46,9 +99,12 @@ void rm(const String &p) {
   if (has(p)) LittleFS.remove(p);
 }
 
-bool commit(int page) {
-  rm(path(page));
-  return LittleFS.rename(kTmp, path(page));
+// Hilfsdatei an die Stelle der Seite: rename() ersetzt bei LittleFS atomar (alte Kopie bleibt bis zuletzt gültig);
+// nur falls das scheitert, erst löschen
+bool commit(const char *from, const String &to) {
+  if (LittleFS.rename(from, to)) return true;
+  rm(to);
+  return LittleFS.rename(from, to);
 }
 }  // namespace
 
@@ -58,9 +114,11 @@ bool begin() {
   const uint32_t t0 = millis();
   // Datenpartition „spiffs“ (Standard-Partitionstabelle); beim ersten Start formatieren (dauert einige Sekunden)
   mounted = LittleFS.begin(true, "/littlefs", 4, "spiffs");
-  if (mounted) Serial.printf("[speicher] Seiten-Zwischenspeicher bereit (%u von %u KB belegt, %lu ms)\n", (unsigned)(LittleFS.usedBytes() / 1024),
-                             (unsigned)(LittleFS.totalBytes() / 1024), (unsigned long)(millis() - t0));
-  else Serial.println("[speicher] Flash-Zwischenspeicher nicht verfügbar – Seiten kommen über das WLAN");
+  if (mounted) {
+    rm(kTmp);  // Rest eines abgebrochenen Schreibvorgangs (Stromausfall)
+    Serial.printf("[speicher] Seiten-Zwischenspeicher bereit (%u von %u KB belegt, %lu ms)\n", (unsigned)(LittleFS.usedBytes() / 1024),
+                  (unsigned)(LittleFS.totalBytes() / 1024), (unsigned long)(millis() - t0));
+  } else Serial.println("[speicher] Flash-Zwischenspeicher nicht verfügbar – Seiten kommen über das WLAN");
 #endif
   return mounted;
 }
@@ -72,7 +130,8 @@ bool meta(int page, Meta &m) {
   if (!has(path(page))) return false;
   File f = LittleFS.open(path(page), "r");
   if (!f) return false;
-  const bool ok = readHead(f, m);
+  bool v2 = false;
+  const bool ok = readHead(f, page, m, v2);
   f.close();
   return ok;
 }
@@ -83,14 +142,22 @@ uint8_t *load(int page, Meta *mo) {
   File f = LittleFS.open(path(page), "r");
   if (!f) return nullptr;
   Meta m;
+  bool v2 = false, broken = false;
   uint8_t *plane = nullptr;
-  if (readHead(f, m) && (plane = (uint8_t *)malloc(EPD_PLANE))) {
-    if (f.read(plane, EPD_PLANE) != EPD_PLANE) {
+  if (readHead(f, page, m, v2) && (plane = (uint8_t *)malloc(EPD_PLANE))) {
+    uint32_t want = 0;
+    if (f.read(plane, EPD_PLANE) != EPD_PLANE) broken = true;
+    else if (v2 && (f.read((uint8_t *)&want, 4) != 4 || want != crc(0, plane, EPD_PLANE))) broken = true;
+    if (broken) {
       free(plane);
       plane = nullptr;
     } else if (mo) *mo = m;
   }
   f.close();
+  if (broken) {
+    Serial.printf("[speicher] Seite %d beschädigt (Länge/Prüfsumme) – verworfen\n", page);
+    rm(path(page));
+  }
   return plane;
 }
 
@@ -98,11 +165,11 @@ bool store(int page, const Meta &m, WiFiClient *s, uint32_t timeoutMs) {
   if (!valid(page)) return false;
   File f = LittleFS.open(kTmp, "w");
   if (!f) return false;
-  Head h{kMagic, m};
+  const HeadV2 h = headOf(page, m);
   bool ok = f.write((const uint8_t *)&h, sizeof(h)) == sizeof(h);
   static uint8_t buf[1024];
   size_t n = EPD_PLANE;
-  uint32_t last = millis();
+  uint32_t last = millis(), c = 0;
   while (ok && n) {
     const size_t avail = s->available();
     if (!avail) {
@@ -113,13 +180,15 @@ bool store(int page, const Meta &m, WiFiClient *s, uint32_t timeoutMs) {
     }
     const size_t k = s->read(buf, min(min(avail, sizeof(buf)), n));
     if (!k) continue;
+    c = crc(c, buf, k);
     if (f.write(buf, k) != k) { ok = false; break; }
     n -= k;
     last = millis();
     hw::poll();
   }
+  if (ok) ok = f.write((const uint8_t *)&c, 4) == 4;
   f.close();
-  if (ok) ok = commit(page);
+  if (ok) ok = commit(kTmp, path(page));
   else rm(kTmp);
   if (!ok) Serial.printf("[speicher] Seite %d nicht gespeichert\n", page);
   return ok;
@@ -129,37 +198,54 @@ bool storePlane(int page, const Meta &m, const uint8_t *plane) {
   if (!valid(page) || !plane) return false;
   File f = LittleFS.open(kTmp, "w");
   if (!f) return false;
-  Head h{kMagic, m};
-  bool ok = f.write((const uint8_t *)&h, sizeof(h)) == sizeof(h) && f.write(plane, EPD_PLANE) == EPD_PLANE;
+  const HeadV2 h = headOf(page, m);
+  const uint32_t c = crc(0, plane, EPD_PLANE);
+  bool ok = f.write((const uint8_t *)&h, sizeof(h)) == sizeof(h) && f.write(plane, EPD_PLANE) == EPD_PLANE && f.write((const uint8_t *)&c, 4) == 4;
   f.close();
-  if (ok) ok = commit(page);
+  if (ok) ok = commit(kTmp, path(page));
   else rm(kTmp);
   return ok;
 }
 
-void wipe() {
+void wipe(int keep) {
   if (!mounted) return;
-  for (int p = 1; p <= WIBO_CACHE_MAX_PAGES; p++) rm(path(p));
+  for (int p = 1; p <= WIBO_CACHE_MAX_PAGES; p++)
+    if (p != keep) rm(path(p));
   rm(kTmp);
-  Serial.println("[speicher] Zwischenspeicher geleert");
+  Serial.println(keep ? "[speicher] Zwischenspeicher geleert (bis auf die gerade geholte Seite)" : "[speicher] Zwischenspeicher geleert");
+}
+
+int count(int pages) {
+  int n = 0;
+  Meta m;
+  for (int p = 1; p <= min(pages, WIBO_CACHE_MAX_PAGES); p++) n += meta(p, m) ? 1 : 0;
+  return n;
 }
 
 String setKey() {
-  if (!mounted || !has(kSet)) return "";
-  File f = LittleFS.open(kSet, "r");
-  if (!f) return "";
-  String k = f.readString();
-  f.close();
-  k.trim();
-  return k;
+  if (!mounted) return "";
+  if (!curSetRead) {
+    curSetRead = true;
+    curSet = "";
+    if (has(kSet)) {
+      File f = LittleFS.open(kSet, "r");
+      if (f) {
+        curSet = f.readString();
+        f.close();
+        curSet.trim();
+      }
+    }
+  }
+  return curSet;
 }
 
 void setKey(const String &key) {
-  if (!mounted || setKey() == key) return;
+  if (!mounted || setKey() == key) return;  // unverändert: nichts schreiben (Flash schonen)
   File f = LittleFS.open(kSet, "w");
   if (!f) return;
   f.print(key);
   f.close();
+  curSet = key;
 }
 
 void trim(int pages) {
@@ -173,10 +259,8 @@ bool storeShown(const uint8_t *plane, uint8_t orient) {
   const uint32_t head[2] = {kShownMagic, orient};
   bool ok = f.write((const uint8_t *)head, sizeof(head)) == sizeof(head) && f.write(plane, EPD_PLANE) == EPD_PLANE;
   f.close();
-  if (ok) {
-    rm(kShown);
-    ok = LittleFS.rename(kTmp, kShown);
-  } else rm(kTmp);
+  if (ok) ok = commit(kTmp, kShown);
+  else rm(kTmp);
   return ok;
 }
 
@@ -207,6 +291,21 @@ bool diffShown(const uint8_t *plane, uint8_t orient, epd::Rect &r) {
   if (!ok) return false;
   if (maxY >= 0) { r.x0 = minX; r.x1 = maxX; r.y0 = minY; r.y1 = maxY; }
   return true;
+}
+
+uint8_t *loadShown(uint8_t orient) {
+  if (!mounted || !has(kShown)) return nullptr;
+  File f = LittleFS.open(kShown, "r");
+  if (!f) return nullptr;
+  uint32_t head[2];
+  uint8_t *plane = nullptr;
+  if (f.size() == sizeof(head) + EPD_PLANE && f.read((uint8_t *)head, sizeof(head)) == sizeof(head) && head[0] == kShownMagic && head[1] == orient &&
+      (plane = (uint8_t *)malloc(EPD_PLANE)) && f.read(plane, EPD_PLANE) != EPD_PLANE) {
+    free(plane);
+    plane = nullptr;
+  }
+  f.close();
+  return plane;
 }
 
 void dropShown() {

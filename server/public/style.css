@@ -6064,7 +6064,7 @@ textarea.diag-short { width: 100%; font-family: ui-monospace, SFMono-Regular, Me
 }
 
 .eink-pow { font-weight: 600; }
-.eink-pow-an, .eink-pow-nachtruhe { color: var(--up, #2e7d32); }
+.eink-pow-an, .eink-pow-nachtruhe, .eink-pow-wach { color: var(--up, #2e7d32); }
 .eink-pow-still { color: var(--down, #c62828); }
 
 /* Meine Firma, Paket 1: Patente, Großkunden, Telefonkonferenz, Aktionärsanträge (firmpaket1.js) */

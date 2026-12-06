@@ -378,8 +378,17 @@ test('An/aus im Spiel: an bis zum angekündigten Abruf (+15 Min.), Nachtruhe mit
   dv.report(d, { battery: '80' });
   const f = dv.frame(d, p, { page: 1, fmt: 'bw', wake: 'timer' });
   let v = dv.state(p).devices[0].power;
+  assert.equal(v.state, 'wach', 'ab 1.3.2: kurz nach dem Abruf wach');
+  assert.match(v.text, /^wach \(seit \d\d:\d\d:\d\d\) · Tasten bereit$/);
+  clk.t += 20_000;
+  v = dv.state(p).devices[0].power;
   assert.equal(v.state, 'an');
-  assert.match(v.text, /^an · nächster Abruf bis \d\d:\d\d$/);
+  assert.match(v.text, /^an · schläft – nächster Abruf um \d\d:\d\d$/);
+  dv.report(d, { battery: '80', wake: 'button' });
+  assert.equal(dv.state(p).devices[0].power.state, 'wach', 'nach Tastendruck 30 s wach');
+  clk.t += 50_000;
+  assert.equal(dv.state(p).devices[0].power.state, 'an');
+  clk.t -= 70_000;
   clk.t += f.refresh * 1000 + 10 * 60_000;
   assert.equal(dv.state(p).devices[0].power.state, 'an', 'Spielraum für WLAN-Versuche');
   clk.t += 6 * 60_000;
@@ -391,9 +400,10 @@ test('An/aus im Spiel: an bis zum angekündigten Abruf (+15 Min.), Nachtruhe mit
   clk.t = at('2026-12-08T23:30:00+01:00');
   dv.report(d, { battery: '79' });
   dv.frame(d, p, { page: 1, fmt: 'bw', wake: 'timer' });
+  clk.t += 50_000;
   v = dv.state(p).devices[0].power;
   assert.equal(v.state, 'nachtruhe');
-  assert.match(v.text, /^an · Nachtruhe bis \d\d:\d\d$/);
+  assert.match(v.text, /^an · schläft, Nachtruhe bis \d\d:\d\d$/);
   assert.equal(d.restTo, d.nextAt, "Ruhe-Ende = nächster Abruf");
   // vorausgeholte Seiten ändern die Ankündigung nicht
   const next = d.nextAt;

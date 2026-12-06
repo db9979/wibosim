@@ -227,6 +227,22 @@ Wartet eine **eilige Benachrichtigung** (Order ausgeführt, Margin, Kursalarm), 
 (Vorbörse bis Schlussauktion sowie Abend- und Wochenendhandel) höchstens 300 s – auch bei „Akku schonen“, „Alle 15 Minuten“ und
 „Stündlich“ (`urgentSecs`). Bei „Nach Börsenzeit“ ändert sich dadurch nichts. In der Nachtruhe gilt das nicht.
 
+**Takt je Seite und am Netzteil (ab Server mit Firmware 1.3.2, `pageSecs`)**: Während Handel und Abend-/Wochenendhandel
+richtet sich der Takt zusätzlich nach der **angezeigten** Seite. Der gewählte Modus bleibt die Obergrenze für den Verbrauch –
+ruhige Seiten werden nur seltener geholt, nie öfter. Feste Takte („Alle 15 Minuten“, „Stündlich“) und die Nachtruhe bleiben,
+eilige Meldungen wirken danach wie oben, nie über die nächste Vorbörse hinaus.
+
+| Seiten (`PAGE_PACE`) | Takt im Handel / Abendhandel | am Netzteil |
+|---|---|---|
+| live: Markt & Depot, Merkliste, Kurse, Großanzeige, Battle live, Abend- & Wochenendhandel | wie der Modus | alle 90 s |
+| mittel: Meldungen & Termine, Benachrichtigungen, Firma & Clan, Aufgaben & Ligen | mindestens 15 Minuten | alle 5 Minuten |
+| ruhig: Morgen-Briefing, Abendbilanz | mindestens 30 Minuten | alle 15 Minuten |
+
+„Am Netzteil“ heißt: die Kennwerte des Abrufs (`X-Diag`, ab Firmware 1.3.0) melden Ladestrom (`ch=1`) oder USB am Rechner
+(`us=1`), höchstens 15 Minuten alt. Strom kostet dann nichts, und ein unverändertes Bild ist nur ein 304 – neu gezeichnet wird
+weiterhin nur bei echter Änderung. Ein voll geladener Akku meldet oft keinen Ladestrom mehr; dann gilt wieder der normale Takt.
+Die Firmware verlängert `X-Refresh` nie (Diashow und „Seite halten“ verkürzen höchstens).
+
 ### Nachtruhe
 
 Einstellung je Spieler (Einstellungen › Infomonitor, `p.eink.night`): **aus**, **22–7** (Vorgabe, auch für bestehende
@@ -313,11 +329,89 @@ Deshalb:
 | 1.1.2 (WLAN noch an, neue TLS-Verbindung, Rendern, 52 KB, Zeichnen) | ≈ 5–8 s |
 | 1.2.0 ohne Zwischenspeicher (zusätzlich WLAN neu verbinden) | ≈ 6–10 s |
 | 1.2.0 mit frischer Kopie im Flash (lesen ≈ 0,05 s, Zeichnen) | ≈ 3–3,5 s |
+| ab 1.3.2: siehe „Schneller blättern“ unten | |
 
 Den Rest bestimmt das Zeichnen selbst (Vollbild mit der Wellenform der Originalfirmware, etwa 3 Sekunden). Eine schnellere
 Wellenform für den Seitenwechsel (Teil-Aktualisierung) wäre möglich, ist aber ohne Test am Gerät bewusst nicht eingebaut.
 Flash-Verschleiß: eine geänderte Seite schreibt 52 KB; bei 5 Seiten, die sich im Handel alle 5 Minuten ändern, sind das gut
 30 MB am Tag auf 1,4 MB mit Verschleißausgleich – bei üblichen 100 000 Löschzyklen weit über zehn Jahre.
+
+### Schneller blättern, Sammelabruf, stabiler Zwischenspeicher (ab Firmware 1.3.2)
+
+Gemeldet war: Die Tasten werden auf Akku erkannt (Diagnose: sechs Drücke „Weiter (Taste 5)“ in einer Minute), trotzdem
+„gehen sie nicht wirklich“, der letzte Abruf brauchte für das WLAN 4207 ms. Der Engpass liegt also **nach** der Erkennung:
+Lag die Seite nicht frisch im Flash, wartete das Gerät erst auf WLAN, TLS und den Abruf (≈ 8–10 s), Drücke während des
+Verbindens gingen verloren (dort wurde nicht abgefragt), und während des Ladens wurde höchstens ein Druck gemerkt. 1.3.2:
+
+- **Immer zuerst aus dem Flash**: Gibt es irgendeine gültige Kopie der Seite (auch eine ältere; `WIBO_CACHE_STALE_MAX_S`
+  0 = ohne Altersgrenze), wird sie sofort gezeichnet. Gleichzeitig verbindet sich das WLAN im Hintergrund (Schnellstart mit
+  Kanal und Zugangspunkt aus dem RTC-Speicher), danach fragt das Gerät die Seite **bedingt** ab: unverändert (304) = fertig, kein
+  zweites Bild; geändert = das neue Bild folgt (mit Teilaktualisierung nur der geänderte Bereich). Wartet schon der nächste
+  Druck, wird gar nicht erst nachgeladen. Gilt auch für den Einschaltknopf aus dem Tiefschlaf.
+- **Warteschlange**: Bis zu 3 Drücke während Laden/Zeichnen werden gemerkt (`hw::poll`, ein Prellen beim Loslassen unter
+  40 ms zählt nicht). Mehrmals „Weiter“ blättert entsprechend weiter; gezeichnet wird nur die Endseite. Auch während des
+  WLAN-Verbindens und der Suche wird jetzt abgefragt. Lücke: Während des TLS-Handshakes (blockierend, ≈ 0,5–1,5 s) kann ein
+  sehr kurzer Druck weiterhin verloren gehen.
+- **Rückmeldung ohne Kopie**: Liegt die Seite gar nicht im Flash, zeigt das Gerät „lädt Seite N ...“ im Zustandsfeld – nur
+  per Teilaktualisierung (im Spiel eingeschaltet), sonst nichts (kein riskantes Zusatzbild).
+- **WLAN**: Funk ohne Stromsparpausen, solange er an ist (`WIBO_WIFI_NO_PS`, sonst wartet jede Antwort auf das nächste
+  Beacon), Suche erst 120 ms je Kanal (`WIBO_WIFI_SCAN_MS`), nur ohne bekanntes Netz noch einmal mit 300 ms. **Nicht** eingebaut:
+  feste IP-Werte aus der letzten DHCP-Zuteilung (bei abgelaufener Zuteilung droht eine doppelte Adresse, die das Gerät nicht
+  sicher erkennt), eigener DNS-Zwischenspeicher (bringt im Heimnetz ≈ 10–50 ms) und TLS-Sitzungen über mehrere Aufwachen
+  (`WiFiClientSecure` kann sie nicht wiederaufnehmen). Ein ECDSA-Zertifikat am Reverse-Proxy verkürzt den Handshake spürbar.
+- **Sammelabruf** (`GET /api/device/frames`): Planmäßig fragt das Gerät nur die angezeigte Seite bedingt ab und holt danach
+  alle übrigen in **einer** Antwort, mit dem ETag jeder Kopie (`X-Have`). Unveränderte (auch nur unwesentlich geänderte) Seiten
+  kosten eine Kopfzeile und werden nicht neu geschrieben. Der Server rendert die Seiten nacheinander mit `setImmediate`
+  dazwischen. Ältere Server antworten 404: dann holt die Firmware einzeln wie bisher und fragt erst nach 48 Durchgängen erneut.
+- **Server**: kodierte Bilder (Format/Drehung) liegen beim Bild im Zwischenspeicher (`#encode`, auch beim Vorausrendern im
+  Format des Geräts), das PNG wird für Gerätebilder nicht mehr erzeugt (`renderAll(…, {png: false})`, Deflate Stufe 9 sparte
+  sonst nichts). Kennzahlen: `batches`, `batchParts`, `batchUnchanged`, `encodeHits`, `chargeFrames` (Admin, `diag()`).
+- **Zwischenspeicher stabil** (`src/cache.cpp`, Kopf „WBC2“): je Datei Seitennummer, Kennung der Seitenauswahl
+  (`X-Page-Set`) und CRC-32 des Bilds. Beim Lesen werden Länge und Prüfsumme geprüft, beschädigte Dateien gelöscht, Dateien
+  einer anderen Seitenauswahl gelten nicht. Ersetzen per `rename()` auf die bestehende Datei (atomar), eine liegengebliebene
+  Hilfsdatei wird beim Start gelöscht. Bei geänderter Seitenauswahl bleibt die gerade geholte Seite liegen, ohne neu
+  geschrieben zu werden; Seiten über der Seitenzahl werden gelöscht. 304 schreibt weiterhin nichts. Dateien aus 1.2.0–1.3.1
+  („WBC1“) bleiben lesbar, bis sie ersetzt werden.
+- **Ohne Server** (Netz- oder Serverfehler): statt des Fehlerbilds die Seite aus dem Flash mit dezentem Hinweis unten
+  („Offline - Stand vor 12 Min.“) – wenn jemand wartet sofort, beim Wecker ab dem zweiten Fehlschlag am Stück. Das Einrichtungs-WLAN
+  bei unbekanntem Standort bleibt wie bisher.
+- **Wirkung jedes Tastendrucks** (`X-Acts`, Spalte „Wirkung“ in Gerät › Diagnose › „Tastendrücke (roh)“ und Liste „Wirkung der
+  Tastendrücke“): Aktion, Übernahme (kurz, lang, gemerkt während Laden/Zeichnen, verworfen wegen voller Warteschlange oder
+  gescheitertem Entprellen), Bildquelle (Flash, alte Kopie und dann Netz, Netz, unverändert, übersprungen, Fehler) und ms vom
+  Druck bis zum Bild. Gemeldet mit dem nächsten Abruf. `X-Diag` dazu: `fi` ms bis zum Bild, `sb` Sammelabruf genutzt,
+  `cv` gültige Seiten im Flash, `zf` Zustandsfeld per Teilaktualisierung.
+
+| Zeit bis zum Bild (Schätzung aus den Code-Pfaden, **nicht am Gerät gemessen**) | 1.3.1 | 1.3.2 |
+|---|---|---|
+| Seitentaste, frische Kopie im Flash | ≈ 3–3,5 s | gleich (≈ 3–3,5 s) |
+| Seitentaste, ältere Kopie im Flash (erstes Blättern nach Pause, Nachtruhe, fehlgeschlagener Abruf) | ≈ 8–10 s (WLAN ≈ 4 s, TLS und Abruf ≈ 1–2 s, Zeichnen ≈ 3 s) | ≈ 3–3,5 s, danach bei Änderung das neue Bild nach weiteren ≈ 3–5 s (WLAN lief parallel) |
+| Seitentaste, keine Kopie | ≈ 8–10 s, ohne Rückmeldung | ≈ 7–9 s; mit Teilaktualisierung „lädt Seite N ...“ nach ≈ 1–3 s |
+| Einschaltknopf aus dem Tiefschlaf, Kopie vorhanden | frisch ≈ 3,5–4 s, sonst ≈ 8–10 s | ≈ 3,5–4 s |
+| 3 × „Weiter“ schnell hintereinander | 1. Seite, die übrigen Drücke meist verloren | Endseite (+3), einmal gezeichnet |
+| Planmäßig 5 Seiten, alle unverändert: WLAN-Zeit nach dem Verbinden | ≈ 1,5–3 s (5 Anfragen) | ≈ 1–2 s (2 Anfragen) |
+| WLAN-Suche (Schnellstart scheitert) | ≈ 2–4 s | ≈ 1,5–2 s (Rückfall 300 ms je Kanal, wenn nichts gefunden) |
+
+Die Zeiten stehen seriell als `[zeit] …` und im Spiel (Diagnose: `fi`, Spalte „Wirkung“) – am Gerät nachmessen.
+
+### Zustandsfeld: wach oder schläft? (ab Firmware 1.3.2)
+
+Unten links unter „Stand“ ist ein festes Feld (Hochformat x 20–229, y 775–791, `SLEEP_FIELD` in `pages.js`). Der Server
+zeichnet für Firmware ab 1.3.2 dort immer einen Mond (Vektor, kein Emoji) und „Schläft · Einschaltknopf“ – so zeigt das Bild
+im Tiefschlaf den richtigen Zustand, ohne dass das Gerät vor dem Schlafen etwas zeichnen muss. Das Feld ist Teil des Bilds und
+ändert den ETag nur einmal (beim Wechsel auf 1.3.2).
+
+**Gewählter Weg**: Die Teilaktualisierung ist am X3 nicht erprobt (Wellenform, Ghosting) und deshalb ab Werk aus. Ab Werk steht
+das Feld daher **statisch** auf „Schläft · Einschaltknopf“, auch während der 30 s Wachzeit – kein zusätzliches Neuzeichnen je
+Weckzyklus. Ist die Teilaktualisierung im Spiel eingeschaltet, schreibt das Gerät bei Bedienung (Einschaltknopf, Taste) „Tasten
+bereit“ mit gefülltem Punkt in das Feld – beim Zeichnen einer neuen Seite gleich mit, bei unveränderter Seite nur das Feld als
+Teilbild – und stellt vor dem Tiefschlaf nur das Feld wieder her. Gelingt ein Teilbild nicht (Teilaktualisierung aus oder
+gestört, volles Bild fällig), zeichnet es lieber nichts als ein zusätzliches Vollbild. Nach dem Wecker (3 s) wird das Feld nie
+angefasst. Ein Hinweis „bereit bis hh:mm:ss“ fehlt bewusst: Die Firmware kennt die Uhrzeit nicht (kein Zeitserver), und ein
+Fortschrittsbalken bräuchte laufende Teilbilder.
+
+Im Spiel (Einstellungen › Infomonitor › Gerät) steht aus dem letzten Abruf abgeleitet „wach (seit hh:mm:ss) · Tasten bereit“
+(bis 30 s nach einem Abruf per Taste bzw. 3 s nach dem Wecker, mit 15 s Spielraum) oder „an · schläft – nächster Abruf um hh:mm“.
+Die Firmware meldet dafür nichts zusätzlich (nur `X-Wake`, das sie ohnehin schickt). Die Anzeige erneuert sich beim Öffnen.
 
 ### Stromverbrauch (Schätzung)
 
@@ -338,6 +432,28 @@ unbekannt und begrenzt bei seltenen Abrufen die Laufzeit), WLAN aktiv etwa 90 mA
 | Nach Börsenzeit, ohne Nachtruhe | ≈ 134 / 24 → ≈ 300 mAh je Woche → **etwa 2 Wochen** | ≈ 134 / 24 → ≈ 125 mAh je Woche → etwa 5 Wochen |
 | Nach Börsenzeit, Nachtruhe 22–7 | – | ≈ 127 / 15 → ≈ 115 mAh je Woche → **etwa 4–6 Wochen** |
 | Akku schonen, Nachtruhe 22–7 | – | ≈ 44 / 3 → ≈ 45 mAh je Woche → **etwa 2–4 Monate** |
+
+**Ab 1.3.2 je planmäßigem Aufwachen** (Schätzung, WLAN 4,2 s wie zuletzt gemeldet, 90 mA mit WLAN, 25 mA beim Zeichnen):
+
+| Aufwachen | 1.3.1 | 1.3.2 |
+|---|---|---|
+| angezeigte Seite unverändert (304), übrige 4 Seiten unverändert | WLAN 4,2 s + TLS/Abruf 1,2 s + 4 × 0,3 s → ≈ 6,6 s × 90 mA ≈ 0,165 mAh + Wachfenster 0,0125 → **≈ 0,18 mAh** | WLAN 4,2 s + TLS/Abruf 1,2 s + Sammelabruf 0,4 s → ≈ 5,8 s → ≈ 0,145 + 0,0125 → **≈ 0,16 mAh** |
+| angezeigte Seite neu (52 KB, Flash, Zeichnen 3 s) | + ≈ 0,035 mAh → **≈ 0,21 mAh** | + ≈ 0,035 mAh → **≈ 0,19 mAh** |
+| je weitere geänderte Seite | + ≈ 0,0125 mAh (0,5 s WLAN) | gleich |
+
+| Modus (Werktag/Wochenendtag, Aufwachen; Nachtruhe 22–7; Mix aus 304 und neuen Bildern) | 1.3.1 | 1.3.2 |
+|---|---|---|
+| Nach Börsenzeit, Seite Markt (live) | 127/15 → ≈ 141 mAh je Woche → etwa 4,5 Wochen | ≈ 128 mAh je Woche → **etwa 5 Wochen** |
+| Nach Börsenzeit, ruhige Seite (Briefing) angezeigt | wie oben | im Handel nur alle 30 Min. → ≈ 60/15 → ≈ 75 mAh je Woche → **etwa 8–9 Wochen** |
+| Akku schonen | 44/3 → ≈ 54 mAh je Woche → etwa 12 Wochen | ≈ 49 mAh je Woche → **etwa 13 Wochen** |
+| Alle 15 Minuten (jedes Mal neues Bild mit Uhrzeit, alle Seiten neu) | ≈ 60/60 → ≈ 126 mAh je Woche → etwa 5 Wochen | ≈ 118 mAh je Woche → **etwa 5,5 Wochen** |
+| Stündlich | ≈ 15/15 → ≈ 38 mAh je Woche → etwa 4 Monate | ≈ 36 mAh je Woche → **etwa 4 Monate** |
+| Am Netzteil im Handel (alle 90 s) | – | Strom aus dem Netzteil, für den Akku ohne Belang |
+
+Ein Tastendruck mit älterer Kopie kostet ab 1.3.2 etwa gleich viel wie bisher (Zeichnen ≈ 0,02 mAh, WLAN und Abruf ≈ 0,13 mAh),
+das WLAN läuft aber parallel zum Zeichnen – die Wachzeit sinkt um ≈ 3 s (≈ 0,01 mAh). Ein zweites Bild nach dem Nachladen
+kommt nur bei echter Änderung dazu (≈ 0,02 mAh). Funk ohne Stromsparpausen erhöht den Strom zwischen zwei Paketen, verkürzt
+aber die Zeit mit WLAN; insgesamt geschätzt neutral bis günstiger.
 
 Mit nur einer Seite entfällt der Zwischenspeicher-Anteil (≈ 0,11 mAh je Aufwachen). Ein Tastendruck kostet ab 1.2.0 mit
 frischer Kopie nur das Zeichnen (≈ 0,01–0,02 mAh), ohne Kopie etwa 0,1 mAh (Neuverbinden und Abruf) – bis 1.1.2 waren es
@@ -409,6 +525,11 @@ POST /api/device/report {Selbsttest-Bericht}         → {ok, at}
 POST /api/device/note/done {id}                      → {ok, id, inbox} | 404 {code:"none"}
 ab Firmware 1.3.1 zusätzlich:
 POST /api/device/keycal {status, keys:[{l,mv,raw}], free, idle} → {ok, rev} (immer 200; ungültig: ok false, rev 0)
+ab Firmware 1.3.2 zusätzlich:
+GET  /api/device/frames?skip=1&fmt=bw&rot=cw   X-Have: 2="…",3="…"
+                                        → 200 je Seite „<seite> <200|304> <länge> <etag> <seiten-id>\n“ + Bild · X-Pages,
+                                          X-Page-Set, X-Parts (ältere Server: 404 → einzeln holen)
+GET  /api/device/frame …  X-Acts (Wirkung der Tastendrücke) → X-Refresh je Seite und am Netzteil
                                                                                 PATCH /api/eink/devices/:id {keys:{cal}|{act}|{table,free}|{reset}}
                                                                                 PATCH /api/eink/devices/:id {opt} | {otaRetry:true}
 ```
@@ -431,6 +552,8 @@ POST /api/device/keycal {status, keys:[{l,mv,raw}], free, idle} → {ok, rev} (i
   | `X-Diag` | Gerät → Server | ab 1.3.0, bei jedem Abruf: Kennwerte `mv` Akkuspannung, `ma` Strom (mA, + = lädt), `tc` Temperatur (0,1 °C), `hk` freier Speicher (KB), `wm`/`fm`/`dm`/`am` Zeiten WLAN/Abruf/Zeichnen/wach des vorigen Durchgangs (ms), `i1`/`i2` Ruhespannung beider Tastenleitern (mV), `rr` Neustartgrund, `pn` Teilbilder seit dem letzten vollen, `pb` Teilaktualisierung gestört, `gl` gewählte Graustufen-Wellenform, `ch` lädt, `ob` Starts ohne Abruf (Rückfallzähler). Ab 1.3.1 bei wirklich jedem Abruf (nicht nur dem ersten nach dem Aufwachen) und dazu `r1`/`r2` Ruhewerte als Rohwert (0–4095), `f1`/`f2` wirksame „frei ab“-Grenzen (mV), `kr` Stand der Tastentabelle, `kn` eingemessene Tasten, `kp` Einmessung noch nicht beim Server, `ls` Light-Sleep beim Warten eingebaut, `us` USB angeschlossen |
   | `X-Keys` | Gerät → Server | ab 1.3.0: seit dem letzten Abruf gedrückte Tasten mit Spannungen beider Leitern, z. B. `N1110/2950,P2010/2951` (`N` Weiter, `P` Zurück, `E` Einschaltknopf, `-` nicht erkannt), höchstens 8 – zum Einmessen der geschätzten Tastengrenzen aus der Ferne. Ab 1.3.1 jede deutliche Abweichung einer Leiter vom Ruhewert, auch ohne erkannte Taste, höchstens 12: `N2942/5/3650/8/1/-1` = Taste (`R` Neu laden), mV L1/L2, Rohwert L1/L2, Bits (1 USB, 2 kurz vorher Light-Sleep, 4 eingemessene Tasten aktiv), Nummer der eingemessenen Taste (0–5, -1 = keine) |
   | `X-Rollback` | Gerät → Server | ab 1.3.0: Version, von der das Gerät nach Fehlstarts zurückgefallen ist; bis zum nächsten erfolgreichen Abruf |
+  | `X-Acts` | Gerät → Server | ab 1.3.2: Wirkung der Tastendrücke seit dem letzten Abruf, je Eintrag `A/H/Q/ms/l1/l2`: Aktion (`N` Weiter, `P` Zurück, `R` neu laden, `W` Wecken per Einschaltknopf, `O` anderes), Übernahme (`S` kurz, `L` lang, `Q` während Laden/Zeichnen gemerkt, `W` Wecken; verworfen `D` Warteschlange voll, `B` Entprellen – dann ms = Anzahl), Bildquelle (`F` Flash, `A` ältere Kopie, dann Netz, `N` Netz, `U` unverändert, `Z` übersprungen, `X` Fehler, `-` ohne Bild), ms vom Druck bis zum Bild, Spannungen des Drucks. Der Server hängt den Text als „Wirkung“ an die Rohdaten mit denselben Spannungen. `X-Diag` ab 1.3.2 dazu `fi`, `sb`, `cv`, `zf` |
+  | `X-Have` | Gerät → Server | ab 1.3.2, nur beim Sammelabruf: ETags der Kopien im Flash je Seite (`2="…",3="…"`) |
 
 - Fehler: 401 `{code: "unknown"|"revoked"}` → Gerät löscht den Schlüssel und koppelt neu; 403 `{code: "blocked"}` → Hinweis,
   Gerät schläft eine Stunde; 5xx/Netz → Fehlerbild ab dem zweiten Fehlschlag, dann Rückzug 1, 2, 4 … 60 Minuten.

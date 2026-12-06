@@ -48,5 +48,20 @@ erneut senden; Einschaltknopf kurz oder 3 Minuten nichts → zurück. Seitentast
   Zuordnung je Taste (Weiter / Zurück / Neu laden / nichts), Grenzen von Hand und Zurücksetzen im Spiel (`X-Config kt=…`).
 - Kein `[E][vfs_api.cpp] open(): … does not exist`-Rauschen mehr im Protokoll (Dateiprüfung über `stat()`).
 
+## Schneller ab 1.3.2
+
+- Seitentaste und Einschaltknopf zeichnen **immer zuerst** eine Kopie aus dem Flash, auch eine ältere
+  (`WIBO_CACHE_STALE_MAX_S 0`); das WLAN verbindet sich derweil, danach bedingt nachladen (304 = kein zweites Bild).
+- Bis zu 3 Drücke werden während Laden, WLAN-Verbinden und Zeichnen gemerkt; mehrmals „Weiter“ zeichnet nur die Endseite.
+  Die Wirkung jedes Drucks (Aktion, übernommen/verworfen, Bildquelle, ms bis zum Bild) geht als `X-Acts` an den Server.
+- Planmäßig: angezeigte Seite bedingt, alle übrigen in einem Sammelabruf (`GET /api/device/frames`, `X-Have`;
+  `WIBO_BATCH`). Ältere Server: einzeln wie bisher.
+- Zwischenspeicher „WBC2“ mit Seitenauswahl und CRC-32, atomares Ersetzen, Beschädigtes wird gelöscht. Ohne Server: Seite
+  aus dem Flash mit „Offline - Stand vor …“.
+- WLAN ohne Stromsparpausen solange an (`WIBO_WIFI_NO_PS`), kürzere Suche (`WIBO_WIFI_SCAN_MS`).
+- Zustandsfeld unten links: der Server zeichnet „Schläft · Einschaltknopf“ mit Mond; nur mit Teilaktualisierung schaltet das
+  Gerät es auf „Tasten bereit“ bzw. „lädt Seite N ...“ und vor dem Schlaf zurück (nie per Vollbild).
+- Neue RTC-Kennung: nach dem Aufspielen beginnt das Gerät einmal ohne gemerkte Werte (WLAN-Schnellstart, Alter der Kopien).
+
 Alles Weitere – Protokoll, Bitformat, Einstellungen, Fehlersuche, Quellen und was an der Hardware ungewiss ist:
 [`docs/INFOMONITOR.md`](../../docs/INFOMONITOR.md).

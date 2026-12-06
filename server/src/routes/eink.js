@@ -16,6 +16,13 @@
 //        Keep-Alive: Die Firmware ab 1.2.0 holt alle Seiten eines Durchgangs über eine Verbindung (Node: 5 s Leerlauf).
 //        Ab Firmware 1.3.0 zusätzlich: Kopf X-Diag (Kennwerte), X-Keys (Tastendrücke mit Spannungen), X-Rollback (Version,
 //        von der das Gerät zurückgefallen ist) → Antwort X-Config (Geräte-Einstellungen) und X-Note (Meldung im Band)
+//        Ab Firmware 1.3.2 zusätzlich: Kopf X-Acts (was aus jedem Tastendruck wurde, devices.js parseActs); X-Refresh je Seite
+//        und am Netzteil (pageSecs); Zustandsfeld „Schläft · Einschaltknopf“ in der Fußzeile (pages.js SLEEP_FIELD)
+//   GET  /api/device/frames?fmt=bw|planes|gray2&rot=…&skip=N   Sammelabruf (ab Firmware 1.3.2): alle sichtbaren Seiten außer
+//        skip in einer Antwort, je Seite bedingt. Kopf X-Have: „2="etag",3="etag"“ (ETags der Kopien im Gerät).
+//        Antwort 200 application/octet-stream, je Seite eine Zeile „<seite> <200|304> <länge> <etag> <seiten-id>\n“ und
+//        danach <länge> Byte Bild (bei 304: 0); Kopf X-Pages, X-Page-Set, X-Parts. Gilt wie X-Prefetch nicht als angezeigt.
+//        Ältere Server antworten 404 – die Firmware holt die Seiten dann wie bisher einzeln.
 //   POST /api/device/status        {battery, rssi, fw}
 //   POST /api/device/report        Selbsttest-Bericht (ab 1.3.0, JSON; SSID wird nur gehasht gespeichert)
 //   POST /api/device/note/done     {id} Meldung im Band erledigt (ab 1.3.0; gilt auch im Posteingang als gelesen)
@@ -31,7 +38,7 @@
 // Öffentlich: GET /firmware/xteink-x3/manifest.json und die darin genannten .bin (Web-Flasher), /vendor/esptool.js
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { Devices, FORMATS } from '../eink/devices.js';
+import { Devices, FORMATS, parseHave } from '../eink/devices.js';
 import { ROTATIONS } from '../eink/render.js';
 import { Firmware } from '../eink/firmware.js';
 import { markDone } from '../eink/notes.js';
@@ -69,7 +76,7 @@ export function installEink(app, ctx) {
     const v = devices.verify(tokenOf(req));
     if (!v.device) return fail(res, v.status, v.error, v.code);
     req.device = v.device; req.owner = v.player;
-    devices.report(v.device, { battery: req.get('x-battery'), rssi: req.get('x-rssi'), fw: req.get('x-firmware'), diag: req.get('x-diag'), keys: req.get('x-keys'), rollback: req.get('x-rollback') });
+    devices.report(v.device, { battery: req.get('x-battery'), rssi: req.get('x-rssi'), fw: req.get('x-firmware'), diag: req.get('x-diag'), keys: req.get('x-keys'), rollback: req.get('x-rollback'), acts: req.get('x-acts'), wake: req.get('x-wake') });
     next();
   };
 
@@ -104,6 +111,26 @@ export function installEink(app, ctx) {
       devices.stats.errors++;
       console.warn('[infomonitor] Bild fehlgeschlagen:', e.message);
       fail(res, 500, 'Bild konnte nicht erzeugt werden', 'render');
+    }
+  });
+  // Sammelabruf (ab Firmware 1.3.2): übrige Seiten in einer Antwort, unveränderte nur als Kopfzeile
+  app.get('/api/device/frames', deviceLimit, device, async (req, res) => {
+    const fmt = pick(req.query.fmt, ['bw', 'planes', 'gray2'], 'bw');
+    try {
+      rememberBase(req.owner.id, baseOf(req));
+      const r = await devices.frames(req.device, req.owner, { fmt, rot: pick(req.query.rot, ROTATIONS, 'cw'), have: parseHave(req.get('x-have')), skip: Math.floor(Number(req.query.skip)) || 0 });
+      const out = [];
+      for (const x of r.parts) {
+        out.push(Buffer.from(`${x.page} ${x.status} ${x.body ? x.body.length : 0} ${x.etag} ${x.pageId}\n`, 'latin1'));
+        if (x.body) out.push(x.body);
+      }
+      res.set({ 'Cache-Control': 'no-cache', 'X-Pages': String(r.pages), 'X-Page-Set': r.pageSet, 'X-Parts': String(r.parts.length) });
+      sendBin(res, Buffer.concat(out), fmt);
+    } catch (e) {
+      req.device.errors++;
+      devices.stats.errors++;
+      console.warn('[infomonitor] Sammelabruf fehlgeschlagen:', e.message);
+      if (!res.headersSent) fail(res, 500, 'Bilder konnten nicht erzeugt werden', 'render');
     }
   });
   app.post('/api/device/status', deviceLimit, (req, res, next) => { req.headers['x-battery'] ??= req.body?.battery; req.headers['x-rssi'] ??= req.body?.rssi; req.headers['x-firmware'] ??= req.body?.fw; next(); },

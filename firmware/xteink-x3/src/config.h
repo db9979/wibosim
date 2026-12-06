@@ -4,7 +4,7 @@
 #pragma once
 
 #ifndef WIBO_FW_VERSION
-#define WIBO_FW_VERSION "1.3.1"
+#define WIBO_FW_VERSION "1.3.2"
 #endif
 // Adresse des Spiels (z. B. https://boerse.example.org); leer = im Einrichtungs-WLAN eintragen
 #ifndef WIBO_SERVER_URL
@@ -222,6 +222,15 @@
 #ifndef WIBO_CACHE_MIN_AGE_S
 #define WIBO_CACHE_MIN_AGE_S 600  // Kopie gilt mindestens so lange als frisch, sonst 2 × Takt (X-Refresh außerhalb der Nachtruhe)
 #endif
+// ab 1.3.2: beim Blättern eine Seite, deren Kopie nicht mehr frisch ist, trotzdem sofort aus dem Flash zeichnen und erst danach
+// bedingt nachladen. 0 = jede gültige Kopie (Vorgabe), sonst nur Kopien bis zu diesem Alter in Sekunden
+#ifndef WIBO_CACHE_STALE_MAX_S
+#define WIBO_CACHE_STALE_MAX_S 0
+#endif
+// ab 1.3.2: planmäßig alle übrigen Seiten in einem Sammelabruf (GET /api/device/frames); 0 = einzeln wie bis 1.3.1
+#ifndef WIBO_BATCH
+#define WIBO_BATCH 1
+#endif
 #ifndef WIBO_HOME_AFTER_MS
 #define WIBO_HOME_AFTER_MS 600000 // 10 Minuten ohne Tastendruck → zurück auf Seite 1
 #endif
@@ -242,6 +251,14 @@
 #endif
 #ifndef WIBO_WIFI_CONNECT_MS
 #define WIBO_WIFI_CONNECT_MS 10000  // je Netz nach der Suche
+#endif
+// ab 1.3.2: Suche erst so lange je Kanal (ms); ohne bekanntes Netz noch einmal mit 300 ms (Vorgabe von Arduino)
+#ifndef WIBO_WIFI_SCAN_MS
+#define WIBO_WIFI_SCAN_MS 120
+#endif
+// ab 1.3.2: 1 = Funk ohne Stromsparpausen, solange das WLAN an ist (schnellere Antworten, kürzere WLAN-Zeit insgesamt)
+#ifndef WIBO_WIFI_NO_PS
+#define WIBO_WIFI_NO_PS 1
 #endif
 #ifndef WIBO_WIFI_TRIES
 #define WIBO_WIFI_TRIES 3         // so viele sichtbare bekannte Netze nacheinander probieren (stärkstes zuerst)

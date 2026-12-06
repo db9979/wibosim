@@ -10,7 +10,11 @@ namespace hw {
 namespace {
 bool wireReady = false;
 bool lowPower = false;
-Button latched = NONE;
+// ab 1.3.2: bis zu 3 Drücke während Laden/Zeichnen merken (vorher nur einen); volle Warteschlange und gescheitertes
+// Entprellen werden gezählt (X-Acts)
+constexpr int kLatchMax = 3;
+Button latched[kLatchMax] = {NONE, NONE, NONE};
+uint8_t latchN = 0, latchFull = 0, bounced = 0;
 bool latchDown = true;  // eine beim Start gehaltene Taste (z. B. die Wecktaste) zählt erst nach dem Loslassen
 
 constexpr int kBands1[] = {WIBO_BTN1_BANDS};
@@ -248,16 +252,29 @@ Button pressed() {
 }
 
 void poll() {
+  static uint32_t upAt = 0;  // seit wann losgelassen (ab 1.3.2: ein Prellen beim Loslassen zählt nicht als zweiter Druck)
   const Button b = pressed();
-  if (b != NONE && !latchDown && latched == NONE) latched = b;
+  if (b != NONE && !latchDown && millis() - upAt >= 40) {
+    if (latchN < kLatchMax) latched[latchN++] = b;
+    else if (latchFull < 255) latchFull++;
+  }
+  if (b == NONE && latchDown) upAt = millis();
   latchDown = b != NONE;
 }
 
-Button peekLatched() { return latched; }
+Button peekLatched() { return latchN ? latched[0] : NONE; }
+
+void takeRejects(uint8_t &full, uint8_t &bounce) {
+  full = latchFull;
+  bounce = bounced;
+  latchFull = bounced = 0;
+}
 
 Button takeLatched() {
-  const Button b = latched;
-  latched = NONE;
+  if (!latchN) return NONE;
+  const Button b = latched[0];
+  for (int i = 1; i < latchN; i++) latched[i - 1] = latched[i];
+  latched[--latchN] = NONE;
   return b;
 }
 
@@ -318,7 +335,10 @@ Press waitPress(uint32_t timeoutMs, Button &which) {
     Button b = pressed();
     if (b != NONE) {
       delay(30);  // entprellen
-      if (pressed() != b) continue;
+      if (pressed() != b) {
+        if (bounced < 255) bounced++;
+        continue;
+      }
       uint32_t down = millis();
       // Einschaltknopf oder Seitentaste? (der Einschaltknopf zählt beim Blättern als „Weiter“)
       bool power = WIBO_PIN_POWER >= 0 && digitalRead(WIBO_PIN_POWER) == LOW;

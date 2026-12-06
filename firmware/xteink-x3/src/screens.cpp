@@ -252,4 +252,64 @@ void factoryReset() {
   const char *lines[] = {"Alle WLANs und die Kopplung wurden gelöscht.", "Das Gerät startet jetzt neu und öffnet das Einrichtungs-WLAN."};
   message("Zurückgesetzt", lines, 2);
 }
+// ---------------------------------------------------------------- Einblendungen (ab 1.3.2)
+namespace {
+// zeichnet direkt in eine Displayebene (792 × 528, 1 Bit, Bit = 1 Weiß) – gleiche Anordnung wie GFXcanvas1 mit derselben
+// Drehung, ohne zweiten Bildpuffer
+class PlaneGfx : public Adafruit_GFX {
+ public:
+  explicit PlaneGfx(uint8_t *b) : Adafruit_GFX(EPD_W, EPD_H), buf(b) {}
+  void drawPixel(int16_t x, int16_t y, uint16_t color) override {
+    if (x < 0 || y < 0 || x >= width() || y >= height()) return;
+    int16_t t;
+    switch (getRotation()) {
+      case 1: t = x; x = WIDTH - 1 - y; y = t; break;
+      case 2: x = WIDTH - 1 - x; y = HEIGHT - 1 - y; break;
+      case 3: t = x; x = y; y = HEIGHT - 1 - t; break;
+      default: break;
+    }
+    uint8_t *p = &buf[(x >> 3) + (size_t)y * EPD_ROW];
+    if (color) *p |= 0x80 >> (x & 7);
+    else *p &= ~(0x80 >> (x & 7));
+  }
+
+ private:
+  uint8_t *buf;
+};
+constexpr int kFieldX = 20, kFieldY = 775, kFieldW = 210, kFieldH = 17;  // wie SLEEP_FIELD in server/src/eink/pages.js
+}  // namespace
+
+void stampField(uint8_t *plane, const char *text) {
+  if (!plane) return;
+  PlaneGfx g(plane);
+  g.setRotation(rotation());
+  g.cp437(true);
+  g.fillRect(kFieldX, kFieldY, kFieldW, kFieldH, 1);
+  g.fillCircle(kFieldX + 8, kFieldY + kFieldH / 2, 6, 0);
+  g.setTextSize(2);
+  g.setTextColor(0);
+  g.setTextWrap(false);
+  g.setCursor(kFieldX + 20, kFieldY + 1);
+  String t = cp437(text);
+  const int maxChars = (kFieldW - 20) / 12;
+  if ((int)t.length() > maxChars) t = t.substring(0, maxChars);
+  g.print(t);
+}
+
+void stampNote(uint8_t *plane, const char *text) {
+  if (!plane) return;
+  PlaneGfx g(plane);
+  g.setRotation(rotation());
+  g.cp437(true);
+  String t = cp437(text);
+  const int maxChars = (g.width() - 40) / 12;
+  if ((int)t.length() > maxChars) t = t.substring(0, maxChars);
+  const int w = t.length() * 12 + 16, x = (g.width() - w) / 2;
+  g.fillRect(x, kFieldY - 1, w, kFieldH + 1, 0);
+  g.setTextSize(2);
+  g.setTextColor(1);
+  g.setTextWrap(false);
+  g.setCursor(x + 8, kFieldY + 1);
+  g.print(t);
+}
 }  // namespace screens

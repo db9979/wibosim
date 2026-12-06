@@ -1491,6 +1491,12 @@ export const MANUAL = [
         'Nach zehn Minuten ohne Tastendruck springt das Gerät zurück auf die erste Seite.',
         'Zwischen den Aktualisierungen schläft es tief und braucht fast keinen Strom.',
       ] },
+      { h: 'Wach oder schläft?', badge: 'ab Firmware 1.3.2', text: 'Unten links auf dem Bild steht ein Mond mit „Schläft · Einschaltknopf“. Das Display behält sein Bild auch im Schlaf, deshalb zeigt dieses Feld den Zustand, in dem das Gerät meistens ist: Die Seitentasten wirken erst, nachdem du den Einschaltknopf gedrückt hast.', list: [
+        'Nach dem Einschaltknopf sind die Seitentasten 30 Sekunden bereit. Liegt die Seite im Speicher des Geräts, erscheint sie sofort, auch wenn sie älter ist. Neuere Inhalte folgen kurz darauf, aber nur, wenn sich etwas geändert hat.',
+        'Mit eingeschalteter Teilaktualisierung (Einstellungen › Infomonitor › Gerät) zeigt das Feld „Tasten bereit“, solange das Gerät wach ist, und wechselt vor dem Schlafen zurück. Ohne Teilaktualisierung bleibt es bei „Schläft“, damit kein zusätzliches Neuzeichnen Strom kostet.',
+        'Im Spiel unter Einstellungen › Infomonitor › Gerät steht „wach (seit …)“ oder „schläft – nächster Abruf um …“.',
+        'Drückst du mehrmals schnell hintereinander, blättert das Gerät entsprechend weiter und zeichnet nur die letzte Seite.',
+      ] },
       { h: 'Seiten', text: 'Welche Seiten in welcher Reihenfolge erscheinen, legst du in den Einstellungen fest. Die Vorschau dort zeigt genau das Bild, das auf dem Gerät landet (vier Graustufen).', defs: [
         ['Merkliste', 'die Werte, die du unter Handel mit dem Stern gemerkt hast, in deiner Reihenfolge. Mit Kurs, Veränderung (Pfeil und Vorzeichen), kleinem Tagesverlauf und dem Hinweis „Depot“, wenn du den Wert hältst. Bis zu neun Werte passen auf die Seite, weitere werden als „+N weitere“ gezählt. Außerhalb der Handelszeit steht „Ind.“ für die vorbörsliche Indikation, „Schluss“ für den Schlusskurs.'],
         ['Morgen-Briefing <span class="hb-since">zuschaltbar</span>', 'die vorbörsliche Indikation deiner Depot- und Merklistenwerte, die wichtigste Meldung seit Börsenschluss, die Termine des Tages (deine Werte, Konjunktur, Zinsentscheid) und wie lange es bis zur Eröffnung dauert'],
