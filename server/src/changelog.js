@@ -2,6 +2,10 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.102.3', date: '2026-12-06', title: 'Infomonitor: Ausschalten funktioniert jederzeit', items: [
+    { type: 'fix', text: 'Infomonitor-Firmware 1.2.3: Einschaltknopf 3 Sekunden halten schaltet das Gerät jetzt in jedem Zustand aus, auch wenn es gerade schläft. Kurz darauf zeigt das Display „Ausgeschaltet“. Bisher klappte das nur in den wenigen Sekunden, in denen das Gerät wach war.' },
+    { type: 'fix', text: 'Sicherheit: Langes Halten des Einschaltknopfs löst nie mehr die Werkseinstellungen aus. Zurücksetzen geht nur noch mit der Seitentaste „Weiter“ (halten, Einschaltknopf kurz drücken, „Weiter“ 10 Sekunden weiter halten).' },
+  ] },
   { version: '0.102.2', date: '2026-12-06', title: 'Infomonitor zeichnet im festen Takt sichtbar neu; „Interview lesen“ geht wieder', items: [
     { type: 'fix', text: 'Infomonitor mit „Alle 15 Minuten“ oder „Stündlich“: Bisher blieb das Bild bei ruhigem Markt (etwa am Wochenende) stehen, weil sich nichts geändert hatte – das sah aus, als würde das Gerät nicht mehr aktualisieren. Jetzt zeichnet es bei jedem Abruf neu und zeigt unten die Uhrzeit des Abrufs. „Nach Börsenzeit“ und „Akku schonen“ sparen weiter Strom und zeichnen nur bei echten Änderungen neu.' },
     { type: 'fix', text: 'Posteingang und Hinweise: „Interview lesen“ öffnet das Interview jetzt auch, wenn du vorher nicht auf der Community-Seite warst. Ist es zu alt, kommt ein Hinweis statt nichts.' },

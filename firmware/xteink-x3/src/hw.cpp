@@ -146,9 +146,26 @@ Press waitPress(uint32_t timeoutMs, Button &which) {
   return NO_PRESS;
 }
 
+// „Weiter“ an den Tastenleitern – ohne den Einschaltknopf (der zählt beim Blättern als „Weiter“, hier aber nicht:
+// sonst löst langes Halten des Einschaltknopfs zum Ausschalten nach 10 s die Werkseinstellungen aus)
+static bool nextLadderDown() {
+  if (WIBO_PIN_BTN_ADC1 >= 0 && fromMv(1, analogReadMilliVolts(WIBO_PIN_BTN_ADC1)) == NEXT) return true;
+  return WIBO_PIN_BTN_ADC2 >= 0 && fromMv(2, analogReadMilliVolts(WIBO_PIN_BTN_ADC2)) == NEXT;
+}
+
 uint32_t holdTime(uint32_t limitMs) {
   uint32_t t0 = millis();
-  while (pressed() == NEXT && millis() - t0 < limitMs) delay(20);
+  while (nextLadderDown() && millis() - t0 < limitMs) delay(20);
+  return millis() - t0;
+}
+
+bool nextDown() { return nextLadderDown(); }
+
+bool powerDown() { return WIBO_PIN_POWER >= 0 && digitalRead(WIBO_PIN_POWER) == LOW; }
+
+uint32_t powerHoldTime(uint32_t limitMs) {
+  uint32_t t0 = millis();
+  while (powerDown() && millis() - t0 < limitMs) delay(20);
   return millis() - t0;
 }
 

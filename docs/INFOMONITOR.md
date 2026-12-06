@@ -38,7 +38,7 @@ Alles steht im Spiel unter **Einstellungen › Infomonitor** (auch im Kontomenü
    eingetragenem Code öffnet. Code im Spiel eingeben, fertig.
 
 Bedienung: Tasten blättern vor/zurück, langer Druck lädt alle Seiten sofort neu. **Ausschalten** (ab Firmware 1.2.1): den
-Einschaltknopf 3 Sekunden halten (das Gerät muss wach sein, also vorher kurz drücken) – das Display zeigt „Ausgeschaltet“, das
+Einschaltknopf 3 Sekunden halten (ab 1.2.3 auch aus dem Tiefschlaf: der Druck weckt, das Halten schaltet aus) – das Display zeigt „Ausgeschaltet“, das
 Gerät holt keine Bilder mehr, bis der Einschaltknopf wieder kurz gedrückt wird. Ein E-Ink-Bild bleibt auch ohne Strom stehen;
 jedes andere Bild heißt also „an“. Im Spiel steht beim Gerät „an · nächster Abruf bis …“ (oder „an · Nachtruhe bis …“);
 meldet es sich 15 Minuten nach dem angekündigten Abruf nicht, steht dort „meldet sich nicht – ausgeschaltet, ohne WLAN oder
@@ -50,7 +50,7 @@ WLAN** (siehe „Seiten-Zwischenspeicher“); nur ohne frische Kopie verbindet e
 **WLANs verwalten:** „Zurück“ gedrückt halten, den Einschaltknopf kurz drücken und „Zurück“ noch 3 Sekunden halten – das
 Gerät öffnet das Einrichtungs-WLAN (15 Minuten, Passwort auf dem Display). Das Gerät wacht nur über den Einschaltknopf auf;
 „Zurück“ wird deshalb direkt nach dem Start abgefragt (beim Einschalten mit dem Knopf oder nach Einstecken/Neustart).
-**Werkseinstellungen:** beim Start die Taste „Weiter“ 10 Sekunden halten (löscht alle WLANs und die Kopplung).
+**Werkseinstellungen:** die Seitentaste „Weiter“ gedrückt halten, den Einschaltknopf kurz drücken und „Weiter“ noch 10 Sekunden halten (löscht alle WLANs und die Kopplung). Ab 1.2.3 zählt dabei nur die Seitentaste – langes Halten des Einschaltknopfs schaltet aus und setzt nie zurück.
 
 ### Mehrere WLANs und Standortwechsel
 

@@ -24,8 +24,14 @@ Press waitPress(uint32_t timeoutMs, Button &which);
 void setLowPower(bool on);
 // hängt das Gerät am USB eines Rechners? (dann kein Light-Sleep, damit die serielle Ausgabe bleibt)
 bool usbPlugged();
-// wie lange wird „Weiter“ beim Start gehalten (bricht nach limitMs ab)
+// wie lange wird „Weiter“ (Seitentaste, nicht der Einschaltknopf) beim Start gehalten (bricht nach limitMs ab)
 uint32_t holdTime(uint32_t limitMs);
+// ist „Weiter“ an den Tastenleitern gedrückt? (ohne Einschaltknopf)
+bool nextDown();
+// ist der Einschaltknopf gedrückt?
+bool powerDown();
+// wie lange wird der Einschaltknopf gehalten (bricht nach limitMs ab)
+uint32_t powerHoldTime(uint32_t limitMs);
 // ist „Zurück“ gedrückt? (nur die Tastenleitern, auch wenn gleichzeitig der Einschaltknopf gedrückt ist)
 bool backDown();
 // wie lange wird „Zurück“ gehalten (bricht nach limitMs ab)

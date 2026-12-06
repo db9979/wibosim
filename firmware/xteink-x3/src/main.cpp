@@ -291,7 +291,7 @@ void checkManualPortal() {
 // Werkseinstellungen: beim Start „Weiter“ lange halten
 void checkFactoryReset() {
   if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER) return;
-  if (hw::pressed() != hw::NEXT) return;
+  if (!hw::nextDown()) return;
   Serial.println("[reset] Taste gehalten …");
   if (hw::holdTime(WIBO_RESET_HOLD_MS) < WIBO_RESET_HOLD_MS) return;
   Settings::wipe();
@@ -300,6 +300,23 @@ void checkFactoryReset() {
   screens::factoryReset();
   delay(500);
   ESP.restart();
+}
+
+// Ausschalten: Einschaltknopf 3 s halten – auch aus dem Tiefschlaf heraus (der Druck weckt, das Halten schaltet aus)
+[[noreturn]] void powerOff() {
+  Serial.println("[tasten] Einschaltknopf gehalten → ausschalten");
+  screens::poweredOff();
+  forgetShown();  // nach dem Einschalten die Seite sicher neu zeichnen
+  while (hw::powerDown()) delay(10);
+  delay(50);      // losgelassen und entprellt, sonst weckt der Knopf sofort wieder
+  sleepFor(0);    // nur der Einschaltknopf weckt
+}
+
+void checkPowerOff() {
+  if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER || !hw::powerDown() || hw::backDown()) return;
+  const uint32_t ms = hw::powerHoldTime(WIBO_OFF_MS);
+  Serial.printf("[tasten] Einschaltknopf beim Start %lu ms gehalten\n", (unsigned long)ms);
+  if (ms >= WIBO_OFF_MS) powerOff();
 }
 
 // Kopplung: Code anzeigen (Bild vom Server) und warten, bis er im Spiel eingegeben wurde
@@ -427,6 +444,7 @@ void setup() {
   checkFactoryReset();
   cfg.load();
   epd::setOrient(cfg.orient);
+  checkPowerOff();
   checkManualPortal();
   if (!cfg.hasWifi() || !cfg.server.length()) {
     Serial.println("[start] noch nicht eingerichtet");
@@ -580,6 +598,8 @@ void setup() {
     // ein Druck während Laden/Zeichnen geht nicht verloren
     hw::Button b = hw::takeLatched();
     radioOff();
+    // Einschaltknopf während Laden/Zeichnen gedrückt und noch gehalten: zum Ausschalten weiter messen
+    if (hw::powerDown() && hw::powerHoldTime(WIBO_OFF_MS) >= WIBO_OFF_MS) powerOff();
     const hw::Press pr = b != hw::NONE ? hw::SHORT : hw::waitPress(user ? WIBO_AWAKE_MS : WIBO_AWAKE_AUTO_MS, b);
     if (pr == hw::NO_PRESS) {
       const uint32_t now = nowSecs();
@@ -593,12 +613,7 @@ void setup() {
       Serial.printf("[zeit] wach insgesamt %lu ms\n", (unsigned long)millis());
       sleepFor(s);
     }
-    if (pr == hw::OFF) {
-      Serial.println("[tasten] Einschaltknopf gehalten → ausschalten");
-      screens::poweredOff();
-      forgetShown();  // nach dem Einschalten die Seite sicher neu zeichnen
-      sleepFor(0);    // nur der Einschaltknopf weckt
-    }
+    if (pr == hw::OFF) powerOff();
     rtcLastInput = time(nullptr);
     user = true;  // ab jetzt bedient jemand das Gerät: wieder 30 s wach
     const int n = max(1, rtcPages);
