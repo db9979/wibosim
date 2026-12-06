@@ -37,7 +37,7 @@ export const BRIDGE = [
   ['markt', 'Grundgeschäft und Markt'], ['projekte', 'Projekte'], ['produkte', 'Produkte'], ['energie', 'Energie und Dollar'], ['absicherung', 'Absicherungen'],
   ['personal', 'Löhne und Personal'], ['standorte', 'Standorte'], ['krisen', 'Krisen'], ['marke', 'Marke und Werbung'],
   ['foerderung', 'Förderung'], ['staat', 'Staatsaufträge'], ['preiskampf', 'Preiskampf'], ['partner', 'Lieferverträge und Joint Ventures'],
-  ['zinsen', 'Zinsen und Anleihen'], ['fuehrung', 'Führungskräfte'], ['zukauf', 'Zukäufe'], ['sonst', 'Sonstiges und Rundung'],
+  ['zinsen', 'Zinsen und Anleihen'], ['fuehrung', 'Führungskräfte'], ['zukauf', 'Zukäufe'], ['patente', 'Patente und Lizenzen'], ['kunden', 'Großkunden'], ['sonst', 'Sonstiges und Rundung'],   // Paket 1: patente, kunden
 ];
 const KEYS = new Set(BRIDGE.map(([k]) => k));
 const HIST = 4;

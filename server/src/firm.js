@@ -47,6 +47,7 @@ import { REGIONS, MILESTONES as R_MILES } from './firmrules.js';
 import * as I from './firminfo.js';   // Überblick & Kommunikation: Termine, Gewinnbrücke, Zwischenstand, Coach, Pressemitteilungen
 import * as AI from './firmai.js';   // KI-Texte (Börsenzeitung zum Börsengang)
 import * as P from './firmplay.js';  // Spieltiefe: Spielschleife, Budget, erste Schritte, Quartalsnote, Glaubwürdigkeit
+import * as P1 from './firmpaket1.js';   // Paket 1: Patente, Großkunden, Aktionärsanträge, Telefonkonferenz
 import { clamp, cleanText, fmt, r2, rnd, uid } from './util.js';
 
 const RUDE_RE = /(arschl[oö]ch|vollidiot|idiot|wichser|wixer|hurens[oö]hn|\bhuren?\b|fotze|schlampe|spast|missgeburt|penner|trottel|bastard|drecks|mistkerl|pisser|nazi|kanake|schwuchtel|scheiß|scheiss|\bfick)/i;
@@ -144,6 +145,7 @@ export class Firms {
       D.shiftDays(pf, d); BUY.shiftDays(pf, d);
       I.shiftDays(pf, d);
       P.shiftDays(pf, d);
+      P1.shiftDays(pf, d);   // Paket 1
     }
     X.shiftDays(this, d);
   }
@@ -654,6 +656,7 @@ export class Firms {
     try { D.quarter(this, pf, s); BUY.quarter(this, pf, s); } catch (e) { console.warn('[firma/tiefe]', pf.id, e.message); }
     try { I.reportEnd(this, pf, s, q); } catch (e) { console.warn('[firma/info]', pf.id, e.message); }
     try { P.reportEnd(this, pf, s, q, cred); } catch (e) { console.warn('[firma/note]', pf.id, e.message); }   // Quartalsnote, Glaubwürdigkeit
+    P1.quarter(this, pf, s, q);   // Paket 1: Patente, Großkunden, Telefonkonferenz, Bewertungsabschlag
     return cred;
   }
 
@@ -667,6 +670,7 @@ export class Firms {
     let cred;
     try { cred = this.#afterReport(pf, s, q); } finally { this.inRep = null; }
     try { G.coverage(this, pf, s); } catch (e) { console.warn('[firma/analysten]', e.message); }
+    try { P1.coverage(this, pf, s); } catch (e) { console.warn('[firma/paket1]', e.message); }   // Paket 1: Klumpenrisiko, Streuung
     if (cred?.missed) {
       const title = `${pf.name} verfehlt die eigene optimistische Prognose – Analysten senken das Vertrauen in den Vorstand`;
       this.g.addNews({ id: `firmc-${pf.id}-${this.g.day}`, title, source: 'Börsenzeitung', real: false, sentiment: -0.3, sectors: [pf.sector], symbol: pf.symbol, affected: [pf.symbol], ts: Date.now() }, false);
@@ -721,6 +725,7 @@ export class Firms {
     // Schritt C: Anleihen, Aufsichtsrat, Ausschreibungen
     try { X.dayAll(this); } catch (e) { console.warn('[firma/markt]', e.message); }
     try { D.dayAll(this); BUY.dayAll(this); } catch (e) { console.warn('[firma/tiefe]', e.message); }
+    P1.dayAll(this);   // Paket 1: Patente, Großkunden, Aktionärsanträge, Telefonkonferenz
     this.pushRev();
   }
   /** Gründergruppen benachrichtigen: „Meine Firma“ hat sich geändert (die Oberfläche lädt dann neu statt im Takt zu fragen) */
@@ -1091,6 +1096,7 @@ export class Firms {
   #close(pf, reason, opts = {}) {
     const g = this.g;
     const s = this.stockOf(pf);
+    P1.onClose(this, pf);   // Paket 1: Lizenzen anderer enden, Patentstreit erledigt
     const listed = pf.status === 'listed';
     const payK = reason === 'aufgeloest' || (reason === 'admin' && !listed) ? 1 - DISSOLVE_COST : reason === 'insolvenz' ? 0 : 1;
     const what = END_TEXT[reason] ?? reason;
@@ -1163,10 +1169,19 @@ export class Firms {
 
   // ================================================================ Schritt B (Regeln in firmgov.js)
   adhoc(p, o) { return G.adhoc(this, p, o); }
-  agmPlan(p, o) { return G.agmPlan(this, p, o); }
-  agmItems(s) { return G.agmItems(this, s); }
-  agmWeights(s) { return G.agmWeights(this, s); }
-  agmApply(m, s, results) { return G.agmApply(this, m, s, results); }
+  // Paket 1: Aktionärsanträge stehen mit auf der Tagesordnung, Stichtagsbestände, gekürzte Vergütung (firmactivist.js)
+  agmPlan(p, o) { P1.agmPlanCheck(this, p, o); return G.agmPlan(this, p, o); }
+  agmItems(s) { const it = G.agmItems(this, s); return it ? P1.agmItems(this, s, it) : it; }
+  agmWeights(s) { const w = G.agmWeights(this, s); return w ? { ...w, ...P1.agmWeights(this, s) } : w; }
+  agmApply(m, s, results) { P1.agmApply(this, m, s, results); return G.agmApply(this, m, s, results); }
+  /** Paket 1 (Aktionärsbeschlüsse): Dividendenquote, Rückkauf, Abspaltung der Nachbarsparte – wie der Vorstandsbeschluss */
+  actLever(pf, s, kind, arg) {
+    const f = s.fund;
+    if (kind === 'payout') { this.g.econ.revalue(() => { pf.levers = { ...pf.levers, payout: arg }; s.payout = arg; }); return arg; }
+    if (kind === 'buyback') { const k = this.#buybackK(pf, s); this.g.econ.revalue(() => this.#buyback(pf, s, k)); this.g.credit.review(s, 'Aktienrückkauf'); return k; }
+    if (kind === 'spin') { this.g.econ.revalue(() => { pf.expanded = null; pf.expandDue = null; f.g = this.#growth(pf, pf.levers); s.sens = M.sensOf(pf.sector, pf.levers, null); s.gasSens = s.sens.gas; }); return 0; }
+    throw new Error('Unbekannte Maßnahme');
+  }
   offerP(o) { const pf = this.bySymbol(o.target); return pf ? G.offerP(this, pf, o).p : o.p; }
   onOffer(o) { G.onOffer(this, o); }
   respond(p, o) { return G.respond(this, p, o); }
@@ -1298,6 +1313,7 @@ export class Firms {
       ctl: C.on(this) ? { ...C.publicView(this, pf), ...X.publicView(this, pf, p) } : null,
       depth: C.on(this) && pf.status !== 'ipo' && pf.status !== 'closed' ? { ...D.publicView(this, pf), buy: BUY.publicView(this, pf) } : null,
       info: I.publicView(this, pf, p),
+      p1: C.on(this) ? P1.publicView(this, pf, p) : null,   // Paket 1
       head: this.#publicHead(pf, s),
       play: P.publicView(this, pf),
     };
@@ -1424,6 +1440,7 @@ export class Firms {
       depth: C.on(this) && s?.fund && pf.status !== 'ipo' && pf.status !== 'closed' ? D.view(this, pf, p) : null,
       buy: C.on(this) && s?.fund && pf.status !== 'ipo' && pf.status !== 'closed' ? BUY.view(this, pf, p) : null,
       info: I.view(this, pf, p),
+      p1: C.on(this) && s?.fund ? P1.view(this, pf, p) : null,   // Paket 1
       play: C.on(this) ? P.view(this, pf, s) : null,
       lobbyBills: pf.owner === p.id && (pf.status === 'startup' || listed) ? this.#lobbyBills(pf) : [],
     };
@@ -1444,7 +1461,7 @@ export class Firms {
     const wWhy = this.windowWhy(pf);
     return {
       adhocLeft: Math.max(0, M.ADHOC_MAX - G.adhocCount(pf)), adhocOpen: (pf.adhoc ?? []).filter((a) => a.status === 'open').length,
-      inside: G.insidePending(pf).map((i) => ({ day: i.day, kind: i.kind, text: M.INSIDE[i.kind]?.text ?? i.kind, x: i.x, adhoc: M.INSIDE[i.kind]?.adhoc, size: M.sizeFor(i.x) })),
+      inside: G.insidePending(pf).map((i) => ({ day: i.day, kind: i.kind, text: i.text ?? M.INSIDE[i.kind]?.text ?? i.kind, x: i.x, adhoc: M.INSIDE[i.kind]?.adhoc, size: M.sizeFor(i.x) })),
       proj: pf.preDay != null ? { day: pf.preDay, rel: pf.proj, duty: (pf.proj ?? 0) <= M.LATE_WARN } : null,
       agmPlan: pf.agmPlan ?? null, payCap: G.payCap(this, pf, s), agmOpen: agm ? { id: agm.id, endsAt: agm.endsAt, items: agm.items.map((i) => ({ key: i.key, title: i.title, advice: i.advice })) } : null,
       agmHeld: g.agm?.state?.held?.[pf.symbol] === g.season.n, agmEnabled: !!this.cfg.agmEnabled,
@@ -1594,6 +1611,7 @@ export function firmActions(game, need) {
     firmKey: (p, m) => ({ firm: game.firm.keyPerson(need(p), { op: m.op, id: m.id, to: m.to, role: m.role, over: m.over === true }) }),
     firmBuy: (p, m) => ({ firm: game.firm.buyFirm(need(p), { op: m.op, target: m.target, prem: m.prem }) }),
     ...I.actions(game, need),   // Pressemitteilungen (firminfo.js)
+    ...P1.actions(game, need),  // Paket 1: Patente, Großkunden, Aktionärsanträge, Telefonkonferenz
   };
   // Schlanke Antworten: Mit {lite: true} lässt die Antwort die festen Kataloge weg (eigene Aktion firmCatalog, wird im
   // Browser zwischengespeichert); mit {rev} und unveränderter Ansicht kommt nur {same: true, rev} zurück.

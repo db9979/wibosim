@@ -9,12 +9,13 @@ import { reportsHtml, pressHtml, publicInfoHtml } from './firminfo.js';   // Ber
 import { icon } from './icons.js';
 import { dayLbl } from './days.js';
 import { mio } from './firmfmt.js';   // eine Skala für alle Firmenbeträge
+import { p1TilesHtml, patentsTabHtml, clientsTabHtml } from './firmpaket1.js';   // Paket 1: Patente, Großkunden
 
 // Bereiche (Cockpit + Bereiche): Übersicht ist das Cockpit; die übrigen Bereiche bündeln die früheren Reiter. Alte
 // Reiter-Schlüssel (Posteingang, Lesezeichen) bleiben als Aliase gültig.
 export const AREAS = [['uebersicht', 'Übersicht'], ['vorstand', 'Vorstand'], ['kapitalmarkt', 'Kapitalmarkt'], ['geschaeft', 'Geschäft'], ['team', 'Team'], ['geld', 'Geld'], ['berichte', 'Berichte']];
-export const SUBS = { geschaeft: [['projekte', 'Projekte'], ['produkte', 'Produkte'], ['lage', 'Lage & Krisen'], ['partner', 'Partner'], ['marke', 'Marke']] };
-const ALIAS = { projekte: 'geschaeft/projekte', produkte: 'geschaeft/produkte', lage: 'geschaeft/lage', partner: 'geschaeft/partner', marke: 'geschaeft/marke', personal: 'team', finanz: 'geld', zukaeufe: 'geld', kasse: 'geld', boerse: 'kapitalmarkt', hv: 'kapitalmarkt', adhoc: 'kapitalmarkt' };
+export const SUBS = { geschaeft: [['projekte', 'Projekte'], ['produkte', 'Produkte'], ['lage', 'Lage & Krisen'], ['partner', 'Partner'], ['marke', 'Marke'], ['patente', 'Patente'], ['kunden', 'Großkunden']] };   // Paket 1: patente, kunden
+const ALIAS = { patente: 'geschaeft/patente', kunden: 'geschaeft/kunden', projekte: 'geschaeft/projekte', produkte: 'geschaeft/produkte', lage: 'geschaeft/lage', partner: 'geschaeft/partner', marke: 'geschaeft/marke', personal: 'team', finanz: 'geld', zukaeufe: 'geld', kasse: 'geld', boerse: 'kapitalmarkt', hv: 'kapitalmarkt', adhoc: 'kapitalmarkt' };
 export const TABS = AREAS;   // ältere Aufrufer
 let tab = 'uebersicht';
 let sub = { geschaeft: 'projekte' };
@@ -75,6 +76,7 @@ export function tilesHtml(f) {
     ${t('geschaeft/partner', 'Partner', `${int((m?.supply?.length ?? 0) + c.projects.filter((x) => x.jv).length)}`, m?.boardReq ? 'Antrag beim Aufsichtsrat' : m?.jvIn?.length ? `${int(m.jvIn.length)} Vorschlag/Vorschläge` : 'Verträge und Joint Ventures')}
     ${t('geschaeft/marke', 'Marke', int(c.brand.value), esc(c.brand.text))}
     ${depthTilesHtml(f)}
+    ${p1TilesHtml(f)}
   </div>`;
 }
 
@@ -92,6 +94,8 @@ export function tabHtml(f, v, part = null) {
   if (k === 'lage') return `<div class="grid2">${crisisHtml(f)}${tendersHtml(f, cat)}${energyHtml(f)}</div>`;
   if (k === 'partner') return `<div class="grid2">${partnerHtml(f, cat)}${competitionHtml(f)}${boardHtml(f)}</div>`;
   if (k === 'marke') return `<div class="grid2">${brandHtml(f, cat)}${shareMiniHtml(f)}${idayHtml(f, cat)}${pressHtml(f)}</div>`;
+  if (k === 'patente') return patentsTabHtml(f);   // Paket 1
+  if (k === 'kunden') return clientsTabHtml(f);   // Paket 1
   return '';
 }
 export { reportsHtml };

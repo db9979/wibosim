@@ -22,6 +22,7 @@ import { foundLogoHtml, uploadFoundLogo, firmLogoCtlHtml } from './imgupload.js'
 import { reportsHtml, cashFlowHtml, calendarHtml, coachHtml, monthlyHtml, initFirmInfo } from './firminfo.js';
 import { loopHtml, budgetHtml, stepsHtml, gradeHtml, leverPreview } from './firmloop.js';   // Spielschleife, Budget, erste Schritte, Note
 import { initFirmPub, credBarHtml } from './firmpub.js';   // öffentliche Ansicht (Dialog für Startups)
+import { callCardHtml, actCardHtml, initFirmP1 } from './firmpaket1.js';   // Paket 1: Telefonkonferenz, Aktionärsanträge
 
 const STATUS = { startup: 'Startup', ipo: 'Zeichnung läuft', listed: 'an der Börse', closed: 'beendet' };
 const ENDED = {
@@ -513,7 +514,7 @@ function credCardHtml(f) {
 function kapitalmarktHtml(f, v) {
   if (f.status !== 'listed') return vorstandHtml(f, v);
   return `${marketGlanceHtml(f)}
-    <div class="grid2">${adhocHtml(f, v)}${credCardHtml(f)}${dealHtml(f, v)}${agmHtml(f, v)}</div>
+    <div class="grid2">${adhocHtml(f, v)}${credCardHtml(f)}${callCardHtml(f)}${actCardHtml(f)}${dealHtml(f, v)}${agmHtml(f, v)}</div>
     ${publicGovHtml(f)}`;
 }
 
@@ -849,6 +850,7 @@ export function initFirm() {
   initFirmPub();
   initFirmDepth({ run });
   initFirmInfo({ run, render, reloadCompany });
+  initFirmP1({ run, reloadCompany });   // Paket 1
   sub('firm', () => { if (S.view === 'gruender') render(); });
   sub('profile', () => { if (S.view === 'gruender') loadSoon(); });
   // Anstöße: neue Firmenmeldung im Posteingang (nur eine neue, nicht jede Änderung) und die Server-Nachricht „firmRev“

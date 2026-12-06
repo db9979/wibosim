@@ -244,6 +244,44 @@ Prüfen: `src/firmux.test.js`.
 
 Prüfen: `src/firmplay.test.js`.
 
+### Paket 1: Patente, Großkunden, Aktionärsanträge, Telefonkonferenz (`firmpaket1.js`, `public/js/firmpaket1.js`)
+
+`firmpaket1.js` ist die Nabe für vier Module. Jedes bekommt wie die übrigen Firmenmodule `F` als erstes Argument:
+
+- `firmip.js`: Patente, Lizenzen, Verkauf, Patentstreit.
+- `firmclients.js`: Großkunden.
+- `firmactivist.js`: Aktionärsanträge.
+- `firmcall.js`: Telefonkonferenz.
+
+Gespeichert wird am Firmenzustand: `pf.ip`, `pf.clients`, `pf.act`, `pf.call` und `pf.p1risk`. Der Diagnose-Export deckt
+diese Felder über `meta:firm` ab; `diagsections.js` registriert dazu `firmenPaket1`.
+
+| Andockstelle | Aufruf |
+|---|---|
+| `firm.js newDay` | `P1.dayAll`: Fristen, Erteilung, Urteile, Haltefristen, Stichtag, Standardantworten, Abschlag nach `stock.fund.credLog` |
+| `firm.js #afterReport` | `P1.quarter` nach `P.reportEnd`: Gebühren, Laufzeiten, Kunden, neue Fragen, Auflösung des alten Gesprächs |
+| `firm.js onEarnings` | `P1.coverage` nach den Analysten: Hinweise zu Klumpenrisiko und Streuung |
+| `firm.js #shiftDays`, `#close` | `P1.shiftDays`, `P1.onClose`: Lizenzen enden, Klagen werden eingestellt |
+| `firm.js agmItems/agmWeights/agmApply/agmPlan` | Aktionärsanträge auf der Tagesordnung; Stimmen zum Stichtag (`fw.record`); Konfliktanträge (`it.against`) |
+| `agm.js #close` | Gewichte vor der Zählung, Bestand zum Stichtag deckelt die Spielerstimmen |
+| `firmplay.js gate` | Einschränkung nach Misstrauen (`pf.act.restrict`) |
+| `firmbot.js` | `P1.bot` für Rivalen; Strategien `patentklaeger`, `kundenpfleger`, `ausweicher` (`scripts/firmsim.mjs`) |
+| `mktai.js firmCall` | Protokoll als Marktdokument (alle Teile fest, kein KI-Kurs) |
+| `firmai.js extend/ask` | Patentnamen (`firmAiPatent`) und Fragen (`firmAiCall`), mit Vorlage als Rückfall |
+
+Die Aktionen laufen über `firmActions`: `firmPatent`, `firmClient`, `firmActivist`, `firmActStatement`, `firmCallAnswer`.
+
+Ansichten:
+
+- `firmView.firm.p1`: eigene Firma, mit Angeboten, Verlängerungen, Fragen und Prognosen.
+- `firmInfo.p1`: öffentliche Ansicht. Kundenverluste bleiben verborgen, solange sie Insiderinformation sind. Antragsrecht
+  und Begründung gelten für den Betrachter.
+
+Client: `public/js/firmpaket1.js` mit den Bereichen „Geschäft → Patente/Großkunden“, den Karten „Telefonkonferenz“ und
+„Aktionärsanträge“ unter „Kapitalmarkt“ und dem öffentlichen Teil in `firmpub.js`.
+
+Prüfen: `src/firmpaket1.test.js`.
+
 ### Projekt-Zeitleiste und KI-Texte (`firmops.timeline`, `firmai.js`)
 
 `firmops.timeline` rechnet die Zeitleiste eines Projekts nur aus vorhandenen Daten: `project.stageStart` und

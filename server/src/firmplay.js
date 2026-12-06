@@ -102,6 +102,10 @@ export function rebudget(F, pf, s) {
 export function gate(F, pf, s, real, o = {}) {
   if (!on(F) || !s?.fund || !(real > 0)) return 0;
   const b = budget(F, pf, s);
+  // Paket 1 (firmactivist.js): nach einem Misstrauensvotum keine neuen Ausgaben bzw. Sparprogramm mit halbem Rahmen
+  const rs = pf.act?.restrict && F.g.day < pf.act.restrict.until ? pf.act.restrict : null;
+  if (rs?.kind === 'rechte') throw new Error(rs.text);
+  if (rs?.kind === 'spar' && real > b.limit * 0.5 - b.used + 1) throw new Error(`${rs.text} – frei sind ${mio(Math.max(0, b.limit * 0.5 - b.used))}`);
   const free = b.limit - b.used;
   if (real <= free + 1) return 0;
   const over = Math.round(real - Math.max(0, free));

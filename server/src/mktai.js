@@ -520,6 +520,15 @@ export class MktAi {
     return d;
   }
 
+  /**
+   * Telefonkonferenz einer notierten Spielerfirma (firmcall.js, Paket 1): Fragen der Analysten und Antworten des Gründers
+   * stehen fest (alle Abschnitte fixed, kein Modellaufruf); erscheint wie die übrigen Konferenzen beim Wert.
+   */
+  firmCall(s, { title, parts, meta = {} }) {
+    if (!s) return null;
+    return this.#doc('call', { title, symbol: s.symbol, parts: parts.map((x) => ({ who: cleanText(String(x.who ?? ''), 80), text: cleanText(String(x.text ?? ''), 600), fixed: true })), facts: {}, meta: { ...meta, firm: true }, system: '' });
+  }
+
   // ==================================================================== 3. Analystenkommentare
   /** Analysten revidiert (economy.newDay): Begründung zur größten Hoch- oder Abstufung, je Wert höchstens eine am Tag */
   analysts(s, before) {
