@@ -512,12 +512,15 @@ void setup() {
         }
       }
       // andere Seitenauswahl oder Reihenfolge: Zwischenspeicher verwerfen (ältere Server ohne X-Page-Set: Seitenzahl)
+      // nach einem Neustart ist der RTC-Speicher leer: dann zählt die im Flash gemerkte Kennung
+      if (!rtcPageSet[0] && useCache) strlcpy(rtcPageSet, cache::setKey().c_str(), sizeof(rtcPageSet));
       const bool setChanged = f.pageSet.length() ? f.pageSet != rtcPageSet : f.pages != rtcPages;
       if (setChanged && useCache) {
         Serial.println("[speicher] Seitenauswahl geändert");
         dropCache(f.stored ? f.page : 0);
       }
       strlcpy(rtcPageSet, f.pageSet.c_str(), sizeof(rtcPageSet));
+      if (useCache) cache::setKey(f.pageSet);
       page = rtcPage = f.page;
       rtcPages = f.pages;
       rtcFails = 0;

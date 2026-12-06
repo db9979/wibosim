@@ -276,7 +276,8 @@ test('Seiten-Zwischenspeicher: Vorausrendern, X-Prefetch gilt nicht als angezeig
   assert.match(f1.pageSet, /^[0-9a-f]{8}$/);
   // die übrigen Seiten rendert der Server im Hintergrund voraus
   const r0 = dv.stats.renders;
-  await new Promise((r) => setTimeout(r, 50));
+  // warten, bis das Vorausrendern fertig ist (unter Last dauert ein Bild länger als ein paar Millisekunden)
+  for (let i = 0; i < 400 && dv.pre.has(p.id); i++) await new Promise((r) => setTimeout(r, 25));
   assert.equal(dv.stats.renders - r0, 2, 'Seiten 2 und 3 vorausgerendert');
   assert.equal(dv.stats.prerenders, 2);
   // Abruf für den Zwischenspeicher: kein neues Rendern, zählt nicht als angezeigte Seite, Benachrichtigung bleibt ungezeigt

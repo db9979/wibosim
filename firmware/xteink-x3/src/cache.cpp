@@ -16,6 +16,7 @@ bool mounted = false;
 
 String path(int page) { return String("/p") + page + ".bin"; }
 const char *kTmp = "/tmp.bin";
+const char *kSet = "/set.txt";
 
 bool valid(int page) { return mounted && page >= 1 && page <= WIBO_CACHE_MAX_PAGES; }
 
@@ -29,8 +30,13 @@ bool readHead(File &f, Meta &m) {
   return true;
 }
 
+// nur vorhandene Dateien anfassen: sonst meldet das Dateisystem jedes Mal einen Fehler im Protokoll
+void rm(const String &p) {
+  if (LittleFS.exists(p)) LittleFS.remove(p);
+}
+
 bool commit(int page) {
-  LittleFS.remove(path(page));
+  rm(path(page));
   return LittleFS.rename(kTmp, path(page));
 }
 }  // namespace
@@ -52,6 +58,7 @@ bool ready() { return mounted; }
 
 bool meta(int page, Meta &m) {
   if (!valid(page)) return false;
+  if (!LittleFS.exists(path(page))) return false;
   File f = LittleFS.open(path(page), "r");
   if (!f) return false;
   const bool ok = readHead(f, m);
@@ -61,6 +68,7 @@ bool meta(int page, Meta &m) {
 
 uint8_t *load(int page, Meta *mo) {
   if (!valid(page)) return nullptr;
+  if (!LittleFS.exists(path(page))) return nullptr;
   File f = LittleFS.open(path(page), "r");
   if (!f) return nullptr;
   Meta m;
@@ -101,7 +109,7 @@ bool store(int page, const Meta &m, WiFiClient *s, uint32_t timeoutMs) {
   }
   f.close();
   if (ok) ok = commit(page);
-  else LittleFS.remove(kTmp);
+  else rm(kTmp);
   if (!ok) Serial.printf("[speicher] Seite %d nicht gespeichert\n", page);
   return ok;
 }
@@ -114,19 +122,37 @@ bool storePlane(int page, const Meta &m, const uint8_t *plane) {
   bool ok = f.write((const uint8_t *)&h, sizeof(h)) == sizeof(h) && f.write(plane, EPD_PLANE) == EPD_PLANE;
   f.close();
   if (ok) ok = commit(page);
-  else LittleFS.remove(kTmp);
+  else rm(kTmp);
   return ok;
 }
 
 void wipe() {
   if (!mounted) return;
-  for (int p = 1; p <= WIBO_CACHE_MAX_PAGES; p++) LittleFS.remove(path(p));
-  LittleFS.remove(kTmp);
+  for (int p = 1; p <= WIBO_CACHE_MAX_PAGES; p++) rm(path(p));
+  rm(kTmp);
   Serial.println("[speicher] Zwischenspeicher geleert");
+}
+
+String setKey() {
+  if (!mounted || !LittleFS.exists(kSet)) return "";
+  File f = LittleFS.open(kSet, "r");
+  if (!f) return "";
+  String k = f.readString();
+  f.close();
+  k.trim();
+  return k;
+}
+
+void setKey(const String &key) {
+  if (!mounted || setKey() == key) return;
+  File f = LittleFS.open(kSet, "w");
+  if (!f) return;
+  f.print(key);
+  f.close();
 }
 
 void trim(int pages) {
   if (!mounted) return;
-  for (int p = max(1, pages + 1); p <= WIBO_CACHE_MAX_PAGES; p++) LittleFS.remove(path(p));
+  for (int p = max(1, pages + 1); p <= WIBO_CACHE_MAX_PAGES; p++) rm(path(p));
 }
 }  // namespace cache

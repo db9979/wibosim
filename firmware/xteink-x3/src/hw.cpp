@@ -77,11 +77,14 @@ Button takeLatched() {
 }
 
 // eine Abfragepause: im Stromsparmodus Light-Sleep (Zeitgeber), sonst delay
+static bool napTimer = false;  // Light-Sleep-Zeitgeber gesetzt? (sonst meldet das Abschalten einen Fehler)
+
 static void nap(uint32_t ms) {
 #if WIBO_LIGHT_SLEEP
   if (lowPower && !usbPlugged()) {
     Serial.flush();  // sonst gehen angefangene Zeilen verloren
     esp_sleep_enable_timer_wakeup((uint64_t)ms * 1000ULL);
+    napTimer = true;
     if (esp_light_sleep_start() == ESP_OK) return;
   }
 #endif
@@ -100,7 +103,10 @@ void setLowPower(bool on) {
   if (on == lowPower) return;
   lowPower = on;
   setCpuFrequencyMhz(on ? WIBO_CPU_IDLE_MHZ : WIBO_CPU_WIFI_MHZ);
-  if (!on) esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_TIMER);  // Zeitgeber des Light-Sleep nicht in den Tiefschlaf mitnehmen
+  if (!on && napTimer) {
+    esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_TIMER);
+    napTimer = false;
+  }  // Zeitgeber des Light-Sleep nicht in den Tiefschlaf mitnehmen
   Serial.printf("[strom] %s (CPU %lu MHz%s)\n", on ? "sparen" : "normal", (unsigned long)getCpuFrequencyMhz(),
                 on && WIBO_LIGHT_SLEEP ? (usbPlugged() ? ", USB angeschlossen: kein Light-Sleep" : ", Light-Sleep beim Warten") : "");
 }

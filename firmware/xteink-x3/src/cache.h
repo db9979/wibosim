@@ -28,6 +28,9 @@ bool store(int page, const Meta &m, WiFiClient *s, uint32_t timeoutMs);
 bool storePlane(int page, const Meta &m, const uint8_t *plane);
 // alle Kopien löschen (andere Seitenauswahl, Ausrichtung, Abmelden, Werksreset)
 void wipe();
+// Kennung der Seitenauswahl, zu der die gespeicherten Seiten gehören (übersteht auch einen Neustart; "" = unbekannt)
+String setKey();
+void setKey(const String &key);
 // Seiten oberhalb von pages löschen
 void trim(int pages);
 }  // namespace cache
