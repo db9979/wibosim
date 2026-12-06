@@ -6,7 +6,7 @@
 import { S } from './state.js';
 import { request } from './net.js';
 import { toast, openModal } from './ui.js';
-import { esc, int, num, frac, player } from './util.js';
+import { esc, int, num, frac, player, date } from './util.js';
 import { logo, markSvg, noteMark } from './logos.js';
 import { icon } from './icons.js';
 import { art } from './art.js';
@@ -51,7 +51,7 @@ function headHtml(f, sym) {
     <div class="fpb-id">${mark}
       <div class="fpb-id-t"><p class="fpb-kicker">Spielerfirma · ${esc(h.sectorName ?? '')} <span class="badge-s${listed ? ' earn' : f.status === 'ipo' ? ' warn' : ''}">${esc(STATUS[f.status] ?? f.status)}</span></p>
         <h3 class="fpb-name">${esc(f.name)} <span class="fpb-sym">${esc(sym)}</span></h3>
-        <p class="fpb-founder">${icon('rocket', { size: 14 })} gegründet von ${player(f.founder, { av: 24 })}${h.hq ? ` · Sitz ${esc(h.hq)}` : ''}${Number.isFinite(f.foundedDay) ? ` · seit ${esc(dayLbl(f.foundedDay, { year: false }))}` : ''}</p></div></div>
+        <p class="fpb-founder">${icon('rocket', { size: 14 })} gegründet von ${player(f.founder, { av: 24 })}${h.hq ? ` · Sitz ${esc(h.hq)}` : ''}${Number.isFinite(f.foundedAt) ? ` · seit ${esc(date(f.foundedAt))}` : Number.isFinite(f.foundedDay) ? ` · seit ${esc(dayLbl(f.foundedDay, { year: false }))}` : ''}</p></div></div>
     ${h.desc ? `<p class="fpb-desc">${esc(h.desc)}</p>` : ''}
   </header>`;
 }

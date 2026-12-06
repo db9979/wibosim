@@ -2,7 +2,7 @@
 // Zugangsschlüssel der KI-Agenten.
 import { api } from './net.js';
 import { toast, ask, openModal } from './ui.js';
-import { esc, $, int, eur, when, dateY, ago } from './util.js';
+import { esc, $, int, eur, when, dateY, ago, plural } from './util.js';
 import { icon } from './icons.js';
 import { multiHtml } from './syswatch.js';
 import { A, action } from './adminbase.js';
@@ -116,7 +116,7 @@ function careerAdminBody(v) {
     <p class="muted small">Deckel je Saison ${int(v.weights.cap)} · Gewichte: Wertung ${int(v.weights.rank)} %, Liga ${int(v.weights.league)} %, Index ${int(v.weights.alpha)} %, Ziele ${int(v.weights.goals)} %, Battles ${int(v.weights.battle)} %, Firma ${int(v.weights.firm)} % (${goSet('players', 'Einstellungen → Karriere')})</p>
     <div class="scroll-x"><table><thead><tr><th>Saison</th><th class="num">Punkte</th><th class="num">Platz</th><th class="num">Rendite</th><th>Bausteine</th></tr></thead><tbody>
       ${seasons.map((e) => `<tr><td>${int(e.n)}${e.est ? ' <small class="muted">geschätzt</small>' : ''}</td><td class="num">${int(e.pts)}</td><td class="num">${e.rank ? `${int(e.rank)} / ${int(e.of)}` : '–'}</td><td class="num">${Number.isFinite(e.returnPct) ? `${e.returnPct >= 0 ? '+' : '−'}${Math.abs(e.returnPct).toFixed(2).replace('.', ',')} %` : '–'}</td><td class="small">${parts(e.n) || '–'}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Noch keine Saison gewertet.</td></tr>'}
-      ${v.legacy ? `<tr><td colspan="5" class="muted small">Dazu ${int(v.legacy.seasons)} frühere Saison(s) aus Altdaten: ${int(v.legacy.pts)} Punkte</td></tr>` : ''}</tbody></table></div>
+      ${v.legacy ? `<tr><td colspan="5" class="muted small">Dazu ${int(v.legacy.seasons)} ${plural(v.legacy.seasons, 'frühere Saison', 'frühere Saisons')} aus Altdaten: ${int(v.legacy.pts)} Punkte</td></tr>` : ''}</tbody></table></div>
     <h3 class="h4">Korrekturen</h3>
     ${v.adj?.length ? `<ul class="small">${v.adj.map((a) => `<li><b>${a.delta > 0 ? '+' : ''}${int(a.delta)}</b> ${esc(a.why)} <span class="muted">· ${esc(a.by ?? '')} · ${dateY(a.ts)} · Saison ${int(a.season)}</span></li>`).join('')}</ul>` : '<p class="muted small">Keine Korrekturen.</p>'}
     <form id="carAdjForm" class="admin-actions" autocomplete="off">

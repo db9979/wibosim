@@ -25,6 +25,8 @@ export const num = (x, d = 2) => (x === null || x === undefined || !Number.isFin
 /** Ganzzahl mit Tausenderpunkt */
 export const int = (x) => num(x, 0);
 /** „in 1 Handelstag“ / „in 3 Handelstagen“ (Singular und Plural richtig) */
+/** Einzahl oder Mehrzahl zur Anzahl: plural(n, 'Quartal', 'Quartale') – statt „Quartal(e)“ */
+export const plural = (n, one, many) => (Math.abs(Number(n)) === 1 ? one : many);
 export const tdIn = (n) => `in ${int(n)} ${Math.abs(n) === 1 ? 'Handelstag' : 'Handelstagen'}`;
 /** Euro-Betrag */
 /** Kurs mit den Nachkommastellen seines Kursrasters (ticksize.js): unter 50 € drei, sonst zwei */

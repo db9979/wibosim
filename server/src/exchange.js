@@ -985,7 +985,7 @@ export class Exchange {
         byOwner.set(o.group, (byOwner.get(o.group) ?? 0) + 1);
         const acc = this.g.account(o.ownerId); if (acc) this.g.markDirty(acc);
       }
-      for (const [pid, n] of byOwner) this.g.sendTo(pid, { type: 'condTriggered', text: `${n} Tagesorder(s) in ${s.symbol} sind mit Handelsschluss verfallen` });
+      for (const [pid, n] of byOwner) this.g.sendTo(pid, { type: 'condTriggered', text: `${n} ${n === 1 ? 'Tagesorder' : 'Tagesorders'} in ${s.symbol} ${n === 1 ? 'ist' : 'sind'} mit Handelsschluss verfallen` });
     }
     for (const acc of this.g.allAccounts()) {
       if (acc.borrowAccrued > 0.005) {

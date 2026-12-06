@@ -6,7 +6,7 @@ import { CandleChart, fullscreen } from './candlechart.js';   // interaktiver Ku
 import { cleanInd, bucketBars, RES_MIN, BUNDLE_MAX, bundleLevels, bundleFor } from './chartview.js';
 import { roundTick, ceilTick, floorTick, onTick, tickError, tickInput, tickOf, tickText, tickDec } from './ticksize.js';   // Kursraster nach Preis
 import { toast, ask, gl, coarse } from './ui.js';
-import { esc, $, $$, num, kurs, int, tdIn, eur, compact, pct, frac, chg, dirCls, arrow, countdown, now, time, timeS, date, ago, patch, patchRows, player, meter, safeUrl, store, keepHeight, setText } from './util.js';
+import { esc, $, $$, num, kurs, int, tdIn, eur, compact, pct, frac, chg, dirCls, arrow, countdown, now, time, timeS, date, ago, patch, patchRows, player, meter, safeUrl, store, keepHeight, setText, plural } from './util.js';
 import { icon } from './icons.js';
 import { logo } from './logos.js';
 import { newsCat, NEWS_CATS } from './newscat.js';
@@ -673,7 +673,7 @@ function analysesHtml(v) {
   const item = (a) => `<li class="ana ana--${a.dir === 'up' ? 'up' : 'down'}">
     <div class="meta">${player(a.name)}${a.rep ? ` <span class="badge-s" title="Trefferquote als Analyst">${frac(a.rep.rate, 0)} von ${int(a.rep.n)}</span>` : ''} <span>${ago(a.ts)}</span></div>
     <p><b class="${a.dir === 'up' ? 'up' : 'down'}">${a.dir === 'up' ? '▲ Steigt' : '▼ Fällt'}</b> ab ${num(a.start)} €${a.target ? ` · Kursziel ${num(a.target)} €` : ''}
-      ${a.status === 'open' ? `<span class="muted small">· noch ${int(a.daysLeft)} Handelstag(e) · jetzt ${num(a.now)} €</span>` : `<span class="${a.hit ? 'up' : 'down'}">· ${a.hit ? 'lag richtig' : 'lag daneben'}${a.targetHit ? ', Ziel erreicht' : ''} (${num(a.end)} €)</span>`}</p>
+      ${a.status === 'open' ? `<span class="muted small">· noch ${int(a.daysLeft)} ${plural(a.daysLeft, 'Handelstag', 'Handelstage')} · jetzt ${num(a.now)} €</span>` : `<span class="${a.hit ? 'up' : 'down'}">· ${a.hit ? 'lag richtig' : 'lag daneben'}${a.targetHit ? ', Ziel erreicht' : ''} (${num(a.end)} €)</span>`}</p>
     <p>${esc(a.text)}</p>
     <button type="button" class="btn ghost small" data-act="anaLike" data-id="${esc(a.id)}" aria-pressed="${a.liked}" ${a.mine || !loggedIn() ? 'disabled' : ''}>${icon('thumb')} hilfreich (${int(a.likes)})</button></li>`;
   const form = loggedIn() && t && t.kind !== 'bond' ? `<form class="ana-form">
@@ -1945,7 +1945,7 @@ async function tender(btn) {
   if (!Number.isFinite(qty) || qty < 0) { toast('Bitte eine gültige Stückzahl eingeben', 'err'); return; }
   const o = S.company?.corporate?.offer;
   if (qty > 0 && o) {
-    const ok = await ask({ title: 'Aktien andienen?', html: `<p>${int(qty)} × ${esc(sym)} zum Angebotspreis von <b>${eur(o.price)}</b> (zusammen ${eur(qty * o.price)}) andienen.</p><p class="muted small">${o.mandatory ? `Pflichtangebot: Die Aktien werden in ${int(Math.max(0, o.daysLeft))} Handelstag(en) zum Angebotspreis ausgebucht (fehlt dem Bieter Geld, anteilig).` : `Gelingt die Übernahme (Erfolgschance ${frac(o.probability, 0)}), werden die Aktien in ${int(Math.max(0, o.daysLeft))} Handelstag(en) ausgebucht.`} Bis dahin kannst du die Andienung ändern oder zurückziehen.</p>`, ok: 'Andienen' });
+    const ok = await ask({ title: 'Aktien andienen?', html: `<p>${int(qty)} × ${esc(sym)} zum Angebotspreis von <b>${eur(o.price)}</b> (zusammen ${eur(qty * o.price)}) andienen.</p><p class="muted small">${o.mandatory ? `Pflichtangebot: Die Aktien werden in ${int(Math.max(0, o.daysLeft))} ${plural(Math.max(0, o.daysLeft), 'Handelstag', 'Handelstagen')} zum Angebotspreis ausgebucht (fehlt dem Bieter Geld, anteilig).` : `Gelingt die Übernahme (Erfolgschance ${frac(o.probability, 0)}), werden die Aktien in ${int(Math.max(0, o.daysLeft))} ${plural(Math.max(0, o.daysLeft), 'Handelstag', 'Handelstagen')} ausgebucht.`} Bis dahin kannst du die Andienung ändern oder zurückziehen.</p>`, ok: 'Andienen' });
     if (!ok) return;
   }
   try {

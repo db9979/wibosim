@@ -3,11 +3,11 @@
 // Eigene Knöpfe über data-evt (nicht data-a), damit die übrige Admin-Steuerung unberührt bleibt.
 import { api } from './net.js';
 import { toast, ask } from './ui.js';
-import { esc, $, int, num, when } from './util.js';
+import { esc, $, int, num, when, plural } from './util.js';
 
 let data = null;
 const STATUS = { planned: 'geplant', created: 'angekündigt', cancelled: 'gestrichen' };
-const durLabel = (m) => (m >= 1440 ? `${num(m / 1440, m % 1440 ? 1 : 0)} Tag(e)` : m >= 60 ? `${num(m / 60, m % 60 ? 1 : 0)} Std.` : `${m} Min.`);
+const durLabel = (m) => (m >= 1440 ? `${num(m / 1440, m % 1440 ? 1 : 0)} ${plural(num(m / 1440, m % 1440 ? 1 : 0), 'Tag', 'Tage')}` : m >= 60 ? `${num(m / 60, m % 60 ? 1 : 0)} Std.` : `${m} Min.`);
 const localInput = (ts) => new Date(ts - new Date(ts).getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 
 export const evtAdminCard = '<div class="card"><h2 class="card-h">Sonderereignisse <span class="muted small">Sonderturniere · Finalwoche</span></h2><div class="body" id="evtAdmin"><p class="muted">Lade …</p></div></div>';

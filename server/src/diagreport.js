@@ -1,6 +1,7 @@
 // Prüfbericht zu einem Diagnose-Export (deutsch, mit Ampel): genutzt von scripts/diagnose.mjs (Entwickler) und von der
 // „Kurzfassung kopieren“ im Admin-Menü. Ziele kommen aus diagtargets.js (dieselbe Quelle wie im Export).
 import { BALANCE_TARGETS, rate } from './diagtargets.js';
+import { plural } from './util.js';
 
 const MARK = { gruen: '[GRÜN]', gelb: '[GELB]', rot: '[ROT] ', offen: '[ –  ]' };
 const n = (x, d = 1) => (x === null || x === undefined || !Number.isFinite(Number(x)) ? '–' : Number(x).toLocaleString('de-DE', { maximumFractionDigits: d, minimumFractionDigits: 0 }));
@@ -24,7 +25,7 @@ export function checkReport(d) {
   if (!inv) add('Invarianten', 'offen', 'keine Angaben im Export');
   else {
     const bad = (inv.checks ?? []).filter((c) => c.ok === false);
-    add('Invarianten', bad.length ? 'rot' : 'gruen', bad.length ? `${bad.length} Prüfung(en) verletzt: ${bad.map((c) => `${c.name} – ${c.detail}`).join(' | ')}` : `alle ${(inv.checks ?? []).filter((c) => c.ok).length} Live-Prüfungen in Ordnung (${(inv.checks ?? []).filter((c) => c.ok === null).length} nur in der Prüf-Simulation)`);
+    add('Invarianten', bad.length ? 'rot' : 'gruen', bad.length ? `${bad.length} ${plural(bad.length, 'Prüfung', 'Prüfungen')} verletzt: ${bad.map((c) => `${c.name} – ${c.detail}`).join(' | ')}` : `alle ${(inv.checks ?? []).filter((c) => c.ok).length} Live-Prüfungen in Ordnung (${(inv.checks ?? []).filter((c) => c.ok === null).length} nur in der Prüf-Simulation)`);
   }
   // Kennzahlen gegen Ziele
   const K = d.ziele?.kennzahlen ?? {};

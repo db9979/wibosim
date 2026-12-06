@@ -8,7 +8,7 @@
 // wirkung, solange sie gelten. Rückzug: Abfindung, die Wirkung fällt weg; dasselbe Land frühestens nach einem Jahr.
 import * as C from './firmops.js';
 import * as A from './firmai.js';
-import { clamp, r2, gauss } from './util.js';
+import { clamp, r2, gauss, plural } from './util.js';
 import { VQ_REF, on as onK, founderOnly, spend, news, mio, pctS, qdOf, front, seeded, normal } from './firmstrat.js';
 
 const KEY = 'firmAbroad', LABEL = 'Die Auslandsexpansion';
@@ -129,7 +129,7 @@ function hedge(F, pf, s, id, quarters) {
   C.mut(F, pf, s, () => C.book(F, pf, s, -fee), 'ausland');
   m.hedge = { rate: rateOf(F, id), until: pf.reports + quarters, fee };
   m.ref = m.hedge.rate;
-  F.logDecision(pf, { kind: 'ausland', text: `${c.name}: ${c.cur} für ${quarters} Quartal(e) abgesichert (Gebühr ${mio(fee)})` });
+  F.logDecision(pf, { kind: 'ausland', text: `${c.name}: ${c.cur} für ${quarters} ${plural(quarters, 'Quartal', 'Quartale')} abgesichert (Gebühr ${mio(fee)})` });
 }
 const hedgeFee = (s, m) => AB.hedgeFee * AB.revBase * revShare(m) * C.qE(s);
 

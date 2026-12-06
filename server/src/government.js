@@ -1,7 +1,7 @@
 // Republik Wiborien (fiktiv): Parteien, Umfragen, Wahlen, Koalitionsbildung, Ministerien mit
 // Handelsbeschränkungen, Lobbyregister, Staatshaushalt mit Risikoaufschlag und Misstrauensvotum.
 // Die Legislatur entspricht einer Saison; gewählt wird zur Saisonmitte.
-import { NPC_PARTIES, OTHERS_SHARE, SEATS, THRESHOLD, PARTY_COLORS, MINISTRIES, NPC_FIRST, NPC_LAST, SECTORS, BILLS, TREND_GDP } from './world.js';
+import { NPC_PARTIES, OTHERS_SHARE, SEATS, THRESHOLD, PARTY_COLORS, MINISTRIES, NPC_FIRST, NPC_LAST, SECTORS, BILLS, TREND_GDP, nudgeMood } from './world.js';
 import { rnd, gauss, clamp, fmt, uid, cleanText, normCdf } from './util.js';
 import { noteLawCost, notePlayerTax, afterStep, budgetView } from './budget.js';
 
@@ -289,7 +289,7 @@ export class Government {
     this.g.addNews({ id: `wahl-${this.g.clock.now()}`, title: `Wahl in Wiborien: ${top} Sitze. ${txt}`, source: 'Wahlleitung Wiborien', real: false, sentiment: 0, sectors: [], ts: this.g.clock.now() }, false);
     // Markt bewertet die Überraschung: wirtschaftsfreundlicher als erwartet → Stimmung hoch
     const surprise = this.#marketFriendliness(this.coalition) - expectedMarkt;
-    this.g.macro.sentiment = clamp(this.g.macro.sentiment + surprise * 0.5, -1, 1);
+    this.g.macro.sentiment = nudgeMood(this.g.macro.sentiment, surprise * 0.5);
     for (const s of this.g.stocks.values()) this.g.econ.bumpVol(s, 1.5);
     this.history.unshift({ ts: this.g.clock.now(), kind: 'election', text: txt, seats: this.seats, before: before?.parties ?? [] });
     for (const pid of Object.keys(e.votes)) this.g.notify(pid, { kind: 'politics', title: 'Wahlergebnis', text: `${top} Sitze. ${txt}` });

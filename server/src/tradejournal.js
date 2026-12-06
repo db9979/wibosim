@@ -177,7 +177,7 @@ export function analyzeTrades(fills, ctx) {
     feePctStart: (tradeFees / Math.max(1, startCash)) * 100,
     bySector: rows(bySec, (k) => SECTORS[k]?.name ?? 'Sonstige'),
     byKind: rows(byKind, (k) => KIND_LABEL[k] ?? k),
-    best, worst, open,
+    best, worst, open, decisions: list,
   };
   res.patterns = patternsOf(res, { dayMs, turbo: !!ctx.turbo });
   return res;
@@ -351,7 +351,7 @@ export class TradeJournal {
     return {
       enabled: true, season: this.g.season.n, ...a,
       hold: hl(a.holdMs), holdWin: hl(a.holdWinMs), holdLoss: hl(a.holdLossMs),
-      best: dec(a.best), worst: dec(a.worst), open: undefined,
+      best: dec(a.best), worst: dec(a.worst), open: undefined, decisions: undefined,
       explain: explainTemplate(a, o),
       coach: !!this.g.cfg.coachEnabled,
     };

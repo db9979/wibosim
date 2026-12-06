@@ -1,6 +1,6 @@
 // Szenario-Saisons: geben einer Saison eine Ausgangslage und ein Drehbuch (Ereignisse zu einem Anteil der Saison).
 // Alles bleibt Spielmechanik – die Kurse entstehen weiterhin im Orderbuch, das Drehbuch setzt nur Anstöße.
-import { SECTORS } from './world.js';
+import { SECTORS, MOOD_MAX } from './world.js';
 import { clamp } from './util.js';
 
 export const SCENARIOS = {
@@ -79,7 +79,7 @@ export function applyScenario(g, id) {
 function step(g, ev) {
   const m = g.macro;
   for (const [k, v] of Object.entries(ev.eqShift ?? {})) if (k in m.eqShift) m.eqShift[k] += v;
-  if (ev.sentiment) m.sentiment = clamp(m.sentiment + ev.sentiment, -1, 1);
+  if (ev.sentiment) m.sentiment = clamp(m.sentiment + ev.sentiment, -MOOD_MAX, MOOD_MAX);
   for (const [k, v] of Object.entries(ev.sectorMood ?? {})) if (SECTORS[k]) m.sectorMood[k] = clamp(m.sectorMood[k] + v, -1, 1);
   for (const [sec, v] of Object.entries(ev.mis ?? {})) for (const s of g.stocks.values()) if (s.sector === sec) s.mis = (s.mis ?? 0) + v;
   for (const [sec, v] of Object.entries(ev.shock ?? {})) for (const s of g.stocks.values()) if (s.sector === sec) { g.econ.shiftFair(s, 1 + v); g.econ.bumpVol(s, 2.5); }
@@ -147,5 +147,5 @@ export function applyMoodStart(g, moodId) {
 export function moodDrift(g, moodId) {
   const d = YEAR_MOODS[moodId]?.drift;
   if (!d) return;
-  g.macro.sentiment = clamp(g.macro.sentiment + (d - g.macro.sentiment) * 0.05, -1, 1);
+  g.macro.sentiment = clamp(g.macro.sentiment + (d - g.macro.sentiment) * 0.05, -MOOD_MAX, MOOD_MAX);
 }

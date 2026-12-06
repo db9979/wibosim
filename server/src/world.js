@@ -167,6 +167,20 @@ export const NEUTRAL_RATE = 2.5;   // Leitzins, bei dem die Sektor-KGVs kalibrie
 export const TREND_GDP = 1.0;
 export const INFL_TARGET = 2.0;
 
+/** Höchstbetrag der Marktstimmung (Anzeige ±95): ±1 wäre „schlechter geht es nicht“ und wirkte wie ein Anzeigefehler */
+export const MOOD_MAX = 0.95;
+
+/**
+ * Marktstimmung um d verschieben, mit weicher Sättigung: Je näher die Stimmung an der Grenze liegt, desto weniger bewegt
+ * sie eine weitere Meldung in dieselbe Richtung (Gegenrichtung wirkt voll). Vorher summierte sich ein Strom schlechter
+ * Nachrichten bis an die harte Kappung −1 (Anzeige „−100“) und blieb dort kleben.
+ */
+export function nudgeMood(x, d) {
+  if (!Number.isFinite(d) || !d) return clamp(x, -MOOD_MAX, MOOD_MAX);
+  const k = d * x > 0 ? Math.max(0, 1 - (Math.abs(x) / MOOD_MAX) ** 2) : 1;
+  return clamp(x + d * k, -MOOD_MAX, MOOD_MAX);
+}
+
 export function createMacro() {
   const m = {
     rate: 2.5, inflation: 2.3, gdp: 1.0, unemployment: 5.8,
@@ -247,7 +261,13 @@ export function councilVote(m, { useTrue = true, noise = 0.25 } = {}) {
   const votes = COUNCIL.map((bias) => {
     const neutral = 0.5 + d.inflation;
     const ideal = neutral + 0.5 * (d.inflation - INFL_TARGET) + 0.5 * (d.gdp - TREND_GDP) + bias * 0.5 + (m.cbBias ?? 0) + gauss() * noise;
-    const step = 0.5 * (ideal - m.rate);                  // Zinsglättung (ρ = 0,5)
+    let step = 0.5 * (ideal - m.rate);                    // Zinsglättung (ρ = 0,5)
+    // Richtung muss zur Lage passen: Wächst die Wirtschaft unter Trend und liegt die Inflation am oder unter dem Ziel,
+    // gibt es keinen kleinen Schritt nach oben (sonst erwartete der Markt bei −0,5 % Wachstum, 1,9 % Inflation und gerade
+    // gesenktem Zins eine Anhebung, nur weil der Realzins etwas unter dem neutralen liegt); umgekehrt keine kleine
+    // Senkung bei Überhitzung. Große Abstände zum neutralen Zins (ab 50 Bp. Schritt) werden weiter abgebaut.
+    if (step > 0 && step < 0.5 && d.gdp < TREND_GDP && d.inflation <= INFL_TARGET) step = 0;
+    else if (step < 0 && step > -0.5 && d.gdp > TREND_GDP && d.inflation >= INFL_TARGET) step = 0;
     return clamp(Math.round(step / 0.25) * 0.25, -0.5, 0.5);
   });
   votes.sort((a, b) => a - b);

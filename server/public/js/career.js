@@ -4,7 +4,7 @@
 import { S, sub, changed, loggedIn } from './state.js';
 import { request } from './net.js';
 import { toast } from './ui.js';
-import { esc, int, pct, chg, dateY, player, meter, countdown, now } from './util.js';
+import { esc, int, pct, chg, dateY, player, meter, countdown, now, plural } from './util.js';
 import { icon } from './icons.js';
 import { art, emptyArt } from './art.js';
 import { avatar } from './avatar.js';
@@ -67,7 +67,7 @@ function archiveHtml(c, { details = null, limit = 40 } = {}) {
       ${d ? `<tr class="car-det"><td colspan="9"><details><summary>So kamen die ${int(e.pts)} Punkte zustande</summary>${partsHtml(d.parts, { total: e.pts, raw: d.raw, cap: S.career?.cap, capped: d.capped })}</details></td></tr>` : ''}`;
   }).join('');
   return `<div class="scroll-x"><table class="car-arch"><thead><tr><th>Saison</th><th class="num">Punkte</th><th class="num">Platz</th><th>Liga</th><th class="num">Rendite</th><th>Bestes Papier</th><th>Schlechtestes</th><th>Firma</th><th>Trophäe</th></tr></thead><tbody>${body}</tbody></table></div>
-    ${c.legacy ? `<p class="muted small">Dazu ${int(c.legacy.seasons)} frühere Saison(s) ohne gespeicherten Rückblick: ${int(c.legacy.pts)} Punkte (aus Altdaten geschätzt).</p>` : ''}`;
+    ${c.legacy ? `<p class="muted small">Dazu ${int(c.legacy.seasons)} ${plural(c.legacy.seasons, 'frühere Saison', 'frühere Saisons')} ohne gespeicherten Rückblick: ${int(c.legacy.pts)} Punkte (aus Altdaten geschätzt).</p>` : ''}`;
 }
 
 /** Was beim Saisonwechsel bleibt und was neu startet */
@@ -108,7 +108,7 @@ export function careerTabHtml() {
     ['Karrierepunkte', int(c.points), b?.eternal ? `Ewig: Platz ${int(b.eternal.rank)} von ${int(b.eternal.of)}` : 'noch nicht platziert'],
     [`Jahr ${int(c.year.n)}`, `${int(c.year.pts)} P.`, `Saisons ${int(c.year.from)}–${int(c.year.to)}${b?.year ? ` · Platz ${int(b.year.rank)}` : ''}`],
     ['Ø-Perzentil', c.avgPct === null ? '–' : int(c.avgPct), 'letzte 4 gewerteten Saisons'],
-    ['Beste Saison', `${int(c.best)} P.`, `${int(c.seasons)} Saison(s) gespielt`],
+    ['Beste Saison', `${int(c.best)} P.`, `${int(c.seasons)} ${plural(c.seasons, 'Saison', 'Saisons')} gespielt`],
   ];
   const pv = c.preview;
   return `<div class="car-hero">
@@ -164,7 +164,7 @@ export function careerProfileHtml(c) {
       <div><small class="muted">Karriere · Rang ${int(c.rank.i + 1)} von ${int(c.ranks.length)}</small><b class="car-prof-t">${esc(c.title)}</b>
         <small>${int(c.points)} Karrierepunkte · Ø-Perzentil ${c.avgPct ?? '–'} · Jahr ${int(c.year.n)}: ${int(c.year.pts)} P.${c.yearWins.length ? ` · Jahresmeister ${c.yearWins.map((y) => int(y)).join(', ')}` : ''}</small></div></div>
     ${c.archive.some((e) => e.trophy) ? `<div class="car-shelf-s">${shelfHtml(c.archive, 8)}</div>` : ''}
-    ${recent.length ? `<details class="car-prof-arch"><summary>Archiv: ${int(c.seasons)} Saison(s)</summary>${archiveHtml({ ...c, archive: recent }, { limit: 6 })}</details>` : '<p class="muted small">Noch keine abgeschlossene Saison.</p>'}
+    ${recent.length ? `<details class="car-prof-arch"><summary>Archiv: ${int(c.seasons)} ${plural(c.seasons, 'Saison', 'Saisons')}</summary>${archiveHtml({ ...c, archive: recent }, { limit: 6 })}</details>` : '<p class="muted small">Noch keine abgeschlossene Saison.</p>'}
   </section>`;
 }
 

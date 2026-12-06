@@ -5,6 +5,7 @@ import { RestoreProbe } from './restoreprobe.js';
 import { track } from './server/lifecycle.js';
 import { SysAlerts } from './sysalerts.js';
 import { MultiGuard } from './multiacct.js';
+import { plural } from './util.js';
 
 const OPEN = new Set(['opening', 'continuous', 'closing']);
 
@@ -38,7 +39,7 @@ export function mountWatch({ app, admin, wrap, game, store, backupSync, settings
     const subject = title;
     // Posteingang der Admins: immer (Pflichtmeldung der Spielleitung)
     for (const a of admins()) game.notify(a.id, { kind: 'admin', title: subject, text: `${text} Details im Admin-Menü unter „Protokoll“.` });
-    out.posteingang = `${admins().length} Admin(s)`;
+    out.posteingang = `${admins().length} ${plural(admins().length, 'Admin', 'Admins')}`;
     if (!c.sysAlertMail) out.mail = 'aus';
     else if (!mailEnabled()) out.mail = 'nicht eingerichtet';
     else {
@@ -52,7 +53,7 @@ export function mountWatch({ app, admin, wrap, game, store, backupSync, settings
           footer: 'Diese Mail geht an die Spielleitung. Einstellbar unter Einstellungen → Datenpflege → Ausfall-Meldungen.',
         } })) ok++;
       }
-      out.mail = to.length ? `${ok} von ${to.length} Empfänger(n)` : 'kein Empfänger (Fehlerberichte-Adresse oder Admin-E-Mail fehlt)';
+      out.mail = to.length ? `${ok} von ${to.length} ${plural(to.length, 'Empfänger', 'Empfängern')}` : 'kein Empfänger (Fehlerberichte-Adresse oder Admin-E-Mail fehlt)';
     }
     if (!c.sysAlertTaby) out.taby = 'aus';
     else {

@@ -21,6 +21,54 @@ const c2 = (x) => Math.round(x * 100) / 100;
 
 export const freshTax = () => ({ stock: 0, other: 0, paid: 0, withheld: 0, refunded: 0 });
 
+/**
+ * Steuertöpfe aus den Buchungen der Saison neu summieren (rein, testbar) – gleiche Regeln wie Tax.onFill.
+ * @param {any[]} fills Buchungen des Hauptdepots (account = Spieler) @param {(s: string) => string} kindOf Art je Symbol
+ */
+export function potsFromFills(fills, account, kindOf) {
+  const out = { stock: 0, other: 0 };
+  for (const f of fills) {
+    if (f.account !== account || f.kind === 'tax') continue;
+    const income = INCOME_KINDS.has(f.kind);
+    if (!income && !GAIN_KINDS.has(f.kind)) continue;
+    const amount = f.realized ? Number(f.realized) : -(Number(f.fee) || 0);
+    if (!amount) continue;
+    const { pot, factor } = bucketOf(kindOf(f.symbol), income ? 'dividend' : 'gain');
+    out[pot] += amount * factor;
+  }
+  return out;
+}
+
+/**
+ * Einmalige Reparatur (0.105.1): Bis 0.105.0 wurden die Töpfe je Buchung auf Cent gerundet; die Gebühren sind es nicht.
+ * Die Rundungsreste blieben im Topf stehen (Verlusttopf 737,93 € neben „Realisiert −737,90 €“). Die Töpfe der laufenden
+ * Saison werden einmal aus den Buchungen neu summiert – nur, wenn der Unterschied ein Rundungsrest ist (unter 1 €);
+ * die gezahlte Steuer bleibt, eine Differenz gleicht die nächste Buchung aus.
+ * @returns {number} Zahl der korrigierten Konten
+ */
+export function repairTaxPots(g) {
+  g.repairs ??= {};
+  if (g.repairs.taxPots) return 0;
+  g.repairs.taxPots = Date.now();
+  if (!g.season?.tax || !g.store?.seasonFills) return 0;
+  const kindOf = (sym) => g.stocks.get(sym)?.kind ?? 'other';
+  let n = 0;
+  for (const p of g.players.values()) {
+    const t = p.tax;
+    if (!t || (!t.stock && !t.other)) continue;
+    let fills;
+    try { fills = g.store.seasonFills(p.id, g.season.n); } catch { continue; }
+    const pots = potsFromFills(fills, p.id, kindOf);
+    const dS = pots.stock - t.stock, dO = pots.other - t.other;
+    if ((Math.abs(dS) < 0.005 && Math.abs(dO) < 0.005) || Math.abs(dS) >= 1 || Math.abs(dO) >= 1) continue;
+    t.stock = pots.stock; t.other = pots.other;
+    g.markDirty?.(p);
+    n++;
+  }
+  if (n) console.log(`[steuer] Rundungsreste in ${n} Steuertöpfen bereinigt`);
+  return n;
+}
+
 export class Tax {
   constructor(g) {
     this.g = g;

@@ -2,7 +2,7 @@
 // Börse neu aufsetzen (Vorgeschichte) und die Knöpfe der Admin-Aktionen (controlAction).
 import { api } from './net.js';
 import { toast, ask, openModal } from './ui.js';
-import { esc, $, $$, int, num, eur, frac, when, chg } from './util.js';
+import { esc, $, $$, int, num, eur, frac, when, chg, plural } from './util.js';
 import { icon } from './icons.js';
 import { dayLbl } from './days.js';
 import { glossSvg, MARK_SYMBOLS, POOL_SECTORS } from './logos.js';
@@ -241,7 +241,7 @@ function econHtml() {
 }
 
 // ================================================================ Turniere
-const durLabel = (m) => (m >= 1440 ? `${num(m / 1440, m % 1440 ? 1 : 0)} Tag(e)` : m >= 60 ? `${num(m / 60, m % 60 ? 1 : 0)} Std.` : `${m} Min.`);
+const durLabel = (m) => (m >= 1440 ? `${num(m / 1440, m % 1440 ? 1 : 0)} ${plural(num(m / 1440, m % 1440 ? 1 : 0), 'Tag', 'Tage')}` : m >= 60 ? `${num(m / 60, m % 60 ? 1 : 0)} Std.` : `${m} Min.`);
 const localInput = (ts) => { const d = new Date(ts - new Date(ts).getTimezoneOffset() * 60_000); return d.toISOString().slice(0, 16); };
 
 export async function loadTours() {
@@ -371,7 +371,7 @@ function firmsHtml() {
     <td>${esc(F_STATUS[x.status] ?? x.status)}${x.ended ? `<small class="block muted">${esc(F_END[x.ended.reason] ?? x.ended.reason)} (${(dl(x.ended.day))})</small>` : ''}</td>
     <td class="num">${eur(x.paid, 0)}</td><td class="num">${eur(x.stake, 0)}</td><td class="num">${x.mcap != null ? mioA(x.mcap) : mioA(x.book)}</td><td>${esc(x.rating ?? '–')}</td>
     <td class="num">${int(x.reports)}</td><td class="num">${num(x.trust, 2)}${x.misses ? `<small class="block muted">${int(x.misses)} verfehlt</small>` : ''}</td><td class="num">${int(x.dd)}${x.adhoc || x.notices || x.scandals ? `<small class="block muted">${int(x.adhoc)} Ad-hoc · ${int(x.notices)} Hinweise${x.scandals ? ` · ${int(x.scandals)} Skandale` : ''}</small>` : ''}</td>
-    <td class="small">${x.ctl ? `${int(x.ctl.projects)} Proj. · ${int(x.ctl.launches)} eingef.${x.ctl.crisis ? ` · <b class="down">${esc(x.ctl.crisis)}</b>` : ''}<small class="block muted">Stimmung ${int(x.ctl.mood)} · Marke ${int(x.ctl.brand)} · ${int(x.ctl.sites)} Standort(e) · ${int(x.ctl.hedges)} Absich.${x.ctl.bonds ? ` · Anleihen ${eur(x.ctl.bonds, 0)}` : ''}${x.ctl.subsidy ? ` · Förderung ${esc(x.ctl.subsidy)}` : ''}${x.ctl.supply || x.ctl.jv ? ` · ${int(x.ctl.supply)} Lieferv. · ${int(x.ctl.jv)} JV` : ''} · Buchungen ${eur(x.ctl.ctlBook, 0)}${x.ctl.depth ? ` · ${int(x.ctl.depth.products)} Produkte · ${int(x.ctl.depth.keys)} Schlüsselp. · ${int(x.ctl.depth.miles)} Meilenst.${x.ctl.depth.share != null ? ` · Marktanteil ${num(x.ctl.depth.share * 100, 1)} %` : ''}` : ''}</small>` : '–'}</td>
+    <td class="small">${x.ctl ? `${int(x.ctl.projects)} Proj. · ${int(x.ctl.launches)} eingef.${x.ctl.crisis ? ` · <b class="down">${esc(x.ctl.crisis)}</b>` : ''}<small class="block muted">Stimmung ${int(x.ctl.mood)} · Marke ${int(x.ctl.brand)} · ${int(x.ctl.sites)} ${plural(x.ctl.sites, 'Standort', 'Standorte')} · ${int(x.ctl.hedges)} Absich.${x.ctl.bonds ? ` · Anleihen ${eur(x.ctl.bonds, 0)}` : ''}${x.ctl.subsidy ? ` · Förderung ${esc(x.ctl.subsidy)}` : ''}${x.ctl.supply || x.ctl.jv ? ` · ${int(x.ctl.supply)} Lieferv. · ${int(x.ctl.jv)} JV` : ''} · Buchungen ${eur(x.ctl.ctlBook, 0)}${x.ctl.depth ? ` · ${int(x.ctl.depth.products)} Produkte · ${int(x.ctl.depth.keys)} Schlüsselp. · ${int(x.ctl.depth.miles)} Meilenst.${x.ctl.depth.share != null ? ` · Marktanteil ${num(x.ctl.depth.share * 100, 1)} %` : ''}` : ''}</small>` : '–'}</td>
     <td>${x.status === 'startup' || x.status === 'listed' ? `<button type="button" class="btn sell small" data-a="firmClose" data-id="${esc(x.id)}" data-name="${esc(x.name)}" data-listed="${x.status === 'listed' ? '1' : ''}">Beenden …</button>` : ''}</td></tr>`).join('');
   const listed = f.firms.filter((x) => x.status === 'listed');
   const active = f.firms.filter((x) => x.status === 'startup' || x.status === 'listed');
@@ -392,7 +392,7 @@ function firmsHtml() {
         <p class="small">${int(f.tenders?.open?.length ?? 0)} offen, ${int(f.tenders?.done?.length ?? 0)} vergeben.${f.tenders?.open?.length ? ` ${f.tenders.open.map((t) => `${esc(t.title)} (bis Tag ${int(t.due)})`).join(', ')}` : ''}</p>
         <div class="adm-go"><button type="button" class="btn ghost" data-a="firmTender"${f.ctlOn && active.length ? '' : ' disabled'}>Jetzt ausschreiben</button> ${goSet('corp', 'Einstellungen')}</div></div>
       <div class="adm-tile" id="fbTile"><h4>Firmenkauf prüfen/stoppen</h4>
-        ${(f.buys ?? []).length ? `<ul class="small adm-buys">${f.buys.map((x) => `<li><b>${esc(x.buyer)}</b> → ${esc(x.target)} (${x.kind === 'ai' ? 'Computerfirma' : 'Startup'}) · ${esc(mioA(x.total))} · Aufschlag ${esc(num(x.prem * 100, 0))} %${x.near ? ' · <b class="down">Freunde/Clan</b>' : ''}<small class="block muted">${esc(x.status)} · noch ${int(Math.max(0, x.left))} Handelstag(e)</small></li>`).join('')}</ul>
+        ${(f.buys ?? []).length ? `<ul class="small adm-buys">${f.buys.map((x) => `<li><b>${esc(x.buyer)}</b> → ${esc(x.target)} (${x.kind === 'ai' ? 'Computerfirma' : 'Startup'}) · ${esc(mioA(x.total))} · Aufschlag ${esc(num(x.prem * 100, 0))} %${x.near ? ' · <b class="down">Freunde/Clan</b>' : ''}<small class="block muted">${esc(x.status)} · noch ${int(Math.max(0, x.left))} ${plural(Math.max(0, x.left), 'Handelstag', 'Handelstage')}</small></li>`).join('')}</ul>
         <div class="adm-f"><label for="fbPick">Kauf</label><select id="fbPick">${f.buys.map((x) => `<option value="${esc(x.id)}" data-label="${esc(`${x.buyer} → ${x.target}`)}">${esc(x.symbol)} → ${esc(x.target)}</option>`).join('')}</select></div>` : '<p class="muted small">Kein Firmenkauf in Prüfung oder Annahmefrist.</p>'}
         <p class="muted small">Startup-Käufe werden nach der Prüffrist vollzogen, Computerfirmen nach der Annahmefrist der Aktionäre. Stoppen beendet den Vorgang ohne Kosten; angediente Aktien bleiben im Depot.</p>
         <div class="adm-go"><button type="button" class="btn ghost adm-danger" data-a="firmBuyStop"${(f.buys ?? []).length ? '' : ' disabled'}>Stoppen …</button> ${goSet('corp', 'Grenzen')}</div></div>
