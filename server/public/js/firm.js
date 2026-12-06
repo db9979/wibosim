@@ -22,6 +22,7 @@ import { foundLogoHtml, uploadFoundLogo, firmLogoCtlHtml } from './imgupload.js'
 import { reportsHtml, cashFlowHtml, calendarHtml, coachHtml, monthlyHtml, initFirmInfo } from './firminfo.js';
 import { loopHtml, budgetHtml, stepsHtml, gradeHtml, leverPreview } from './firmloop.js';   // Spielschleife, Budget, erste Schritte, Note
 import { initFirmPub, credBarHtml } from './firmpub.js';   // öffentliche Ansicht (Dialog für Startups)
+import { initFirmPlus } from './firmplus.js';   // [Paket Strategie]
 
 const STATUS = { startup: 'Startup', ipo: 'Zeichnung läuft', listed: 'an der Börse', closed: 'beendet' };
 const ENDED = {
@@ -848,6 +849,7 @@ export function initFirm() {
   initFirmCtl({ run, render, reloadCompany, goArea });
   initFirmPub();
   initFirmDepth({ run });
+  initFirmPlus({ run });   // [Paket Strategie]
   initFirmInfo({ run, render, reloadCompany });
   sub('firm', () => { if (S.view === 'gruender') render(); });
   sub('profile', () => { if (S.view === 'gruender') loadSoon(); });

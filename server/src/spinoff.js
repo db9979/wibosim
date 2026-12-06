@@ -143,7 +143,7 @@ export class Spinoff {
     g.marks?.assign(symbol, parent.sector);   // Logo schon zur Ankündigung reservieren
     g.metaDirty = true;
     // Aufspaltungen setzen oft Wert frei (klarere Struktur) – kleine positive Reaktion
-    g.econ.shiftFair(parent, 1 + rnd(0.005, 0.025));
+    if (!opts.noFair) g.econ.shiftFair(parent, 1 + rnd(0.005, 0.025));   // Spielerfirma (Tochter, firmsubs.js): keine Kurswirkung
     g.econ.bumpVol(parent, 1.4);
     const est = alpha * parent.last * ratio;
     const title = `${parent.name} spaltet ${unit}-Sparte ab: ${name} (${symbol}) kommt am Handelstag ${x.recordDay} an die Börse – je ${ratio} ${parent.symbol}-Aktie${ratio === 1 ? '' : 'n'} gibt es 1 neue Aktie (Anteil am Konzern etwa ${Math.round(alpha * 100)} %)`;
@@ -329,6 +329,8 @@ export class Spinoff {
     g.corp?.note?.(child, `Abgespalten von ${parent.name} (${N} : 1), Startkurs ${eur(C)}`);
     g.chronicle?.add?.(parent.symbol, { kind: 'spinoff', title: `Abspaltung vollzogen: ${child.name}`, text: title, day: g.day, data: { child: child.symbol, ratio: N, price: C, factor: f } });
     g.chronicle?.add?.(child.symbol, { kind: 'spinoff', title: `Börsenstart als Abspaltung von ${parent.name}`, text: title, day: g.day, data: { parent: parent.symbol, ratio: N, price: C } });
+    // Spielerfirma: Tochter abgespalten – Konzernsegmente anpassen, Gründergruppe bekommt Tochteraktien ins Depot (firmsubs.js)
+    if (parent.firm) g.firm?.onSpinoff?.(rec, child, x);
     g.metaDirty = true;
     g.broadcast?.({ type: 'corpAction', kind: 'spinoff', symbol: parent.symbol, child: child.symbol, done: true });
     return rec;

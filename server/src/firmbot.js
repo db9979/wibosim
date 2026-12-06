@@ -50,6 +50,7 @@ import * as D from './firmdepth.js';
 import * as BUY from './firmbuy.js';
 import * as P from './firmplay.js';   // Quartalsbudget (Bewerberwahl)
 import { SECTORS } from './world.js';
+import * as EXT from './firmplus.js';   // [Paket Strategie] Tarifrunde, Verantwortung, Ausland, Töchter (botAct, STRATS_F)
 import { clamp } from './util.js';
 
 export const STRATS_B = ['vorsichtig', 'gierig', 'rueckkauf', 'pump', 'ehrlich', 'hv', 'adhocpump', 'adhocehrlich', 'lobby'];
@@ -58,7 +59,9 @@ export const STRATS_C = ['macher', 'zocker', 'subvention', 'anleihepleite', 'jvs
 const NO_IPO = new Set(['ausschuetter', 'hinundher']);
 export const STRATS_D = ['produktpfleger', 'personaljaeger', 'aufkaeufer'];
 export const STRATS_E = ['budgetbrecher'];
-export const STRATS = [...STRATS_B, ...STRATS_C, ...STRATS_D, ...STRATS_E];
+// [Paket Strategie] gruenbauer, greenwash, auslandzocker, holding, tarifhart (firmplus.js)
+export const STRATS_F = ['gruenbauer', 'greenwash', 'auslandzocker', 'holding', 'tarifhart'];
+export const STRATS = [...STRATS_B, ...STRATS_C, ...STRATS_D, ...STRATS_E, ...STRATS_F];
 const BASE = { price: 'premium', invest: 'normal', focus: 'ausgewogen', debt: 'niedrig' };
 export const FOUND_LEVERS = {
   vorsichtig: BASE,
@@ -67,6 +70,7 @@ export const FOUND_LEVERS = {
   pump: BASE, ehrlich: BASE, hv: BASE, adhocpump: BASE, adhocehrlich: BASE, lobby: BASE,
   macher: BASE, zocker: BASE, subvention: BASE, anleihepleite: { price: 'masse', invest: 'normal', focus: 'ausgewogen', debt: 'hoch' }, jvschieb: BASE, krisenignorant: BASE, preiskampf: { ...BASE, price: 'masse' }, ausschuetter: BASE, hinundher: BASE,
   produktpfleger: BASE, personaljaeger: BASE, aufkaeufer: { ...BASE, debt: 'mittel' }, budgetbrecher: BASE,
+  gruenbauer: BASE, greenwash: { ...BASE, price: 'masse', focus: 'effizienz' }, auslandzocker: BASE, holding: { ...BASE, debt: 'mittel' }, tarifhart: { ...BASE, price: 'masse', focus: 'effizienz' },
 };
 export const IPO = {
   vorsichtig: { float: 0.3, payout: 0.5 }, gierig: { float: 0.5, payout: 0 }, rueckkauf: { float: 0.3, payout: 0 },
@@ -76,6 +80,7 @@ export const IPO = {
   jvschieb: { float: 0.3, payout: 0.25 }, krisenignorant: { float: 0.3, payout: 0.25 }, preiskampf: { float: 0.3, payout: 0.25 },
   produktpfleger: { float: 0.3, payout: 0.25 }, personaljaeger: { float: 0.3, payout: 0.25 }, aufkaeufer: { float: 0.3, payout: 0 },
   budgetbrecher: { float: 0.3, payout: 0.25 },
+  gruenbauer: { float: 0.3, payout: 0.25 }, greenwash: { float: 0.3, payout: 0.25 }, auslandzocker: { float: 0.3, payout: 0.25 }, holding: { float: 0.3, payout: 0 }, tarifhart: { float: 0.3, payout: 0.25 },
 };
 const SELLERS = new Set(['pump', 'ehrlich', 'adhocpump', 'adhocehrlich', 'anleihepleite']);
 export const RIVAL_STYLE = { income: 'vorsichtig', momentum: 'gierig', value: 'rueckkauf' };
@@ -91,12 +96,14 @@ export function act(F, pf, p, strat, err = () => {}) {
     if (!NO_IPO.has(strat) && !F.ipoCheck(pf).length) tryDo('ipo', () => F.applyIpo(p, IPO[strat] ?? IPO.ehrlich));
     if (strat === 'lobby') lobbyAll(F, pf, p, tryDo);
     if (pf.status === 'startup') ctl(F, pf, p, strat, tryDo);
+    if (pf.status === 'startup') EXT.botAct(F, pf, p, strat, tryDo);   // [Paket Strategie]
     return;
   }
   if (pf.status !== 'listed') return;
   const s = g.stocks.get(pf.symbol);
   if (!s || s.delisted) return;
   ctl(F, pf, p, strat, tryDo);
+  EXT.botAct(F, pf, p, strat, tryDo);   // [Paket Strategie] Tarifrunde, Verantwortung, Ausland, Töchter
   // Insiderinformationen: alle außer adhocpump melden ehrlich (adhocpump verschweigt schlechte, meldet gute)
   for (const i of [...(pf.inside ?? [])].filter((x) => !x.published && x.report === pf.reports)) {
     if (strat === 'adhocpump' && i.x < 0) continue;

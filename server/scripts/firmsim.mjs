@@ -46,7 +46,7 @@ import { fileURLToPath } from 'node:url';
 
 const SELF = fileURLToPath(import.meta.url);
 const DAY = 86_400_000;
-const STRATS_ALL = ['vorsichtig', 'gierig', 'rueckkauf', 'pump', 'ehrlich', 'hv', 'adhocpump', 'adhocehrlich', 'lobby', 'macher', 'zocker', 'subvention', 'anleihepleite', 'jvschieb', 'krisenignorant', 'preiskampf', 'ausschuetter', 'hinundher', 'produktpfleger', 'personaljaeger', 'aufkaeufer', 'budgetbrecher'];
+const STRATS_ALL = ['vorsichtig', 'gierig', 'rueckkauf', 'pump', 'ehrlich', 'hv', 'adhocpump', 'adhocehrlich', 'lobby', 'macher', 'zocker', 'subvention', 'anleihepleite', 'jvschieb', 'krisenignorant', 'preiskampf', 'ausschuetter', 'hinundher', 'produktpfleger', 'personaljaeger', 'aufkaeufer', 'budgetbrecher', 'gruenbauer', 'greenwash', 'auslandzocker', 'holding', 'tarifhart'];   // letzte fünf: Paket Strategie (firmplus.js STRATS_F)
 const STRATS_ARG = (() => { const a = process.argv.slice(2); const i = a.indexOf('--strats'); return i >= 0 ? a[i + 1].split(',') : null; })();
 const STRATS = process.env.FIRMSIM_STRATS ? process.env.FIRMSIM_STRATS.split(',') : STRATS_ARG ?? STRATS_ALL;
 const LABEL = {
@@ -56,6 +56,7 @@ const LABEL = {
   krisenignorant: 'Krisen ignorieren', preiskampf: 'Preiskampf-Dauerfeuer', ausschuetter: 'Startup schüttet aus (Vergleich)', hinundher: 'Nachschuss + Ausschüttung',
   produktpfleger: 'Produktpfleger (Relaunch)', personaljaeger: 'Personaljäger (Abwerben)', aufkaeufer: 'Aufkäufer (Zukauf je Saison)',
   budgetbrecher: 'Budgetbrecher (alles machen, über dem Rahmen)',
+  gruenbauer: 'Grünbauer (nachhaltig umbauen)', greenwash: 'Greenwasher (offensiv, ohne Umbau)', auslandzocker: 'Auslandszocker (alle Länder, ungesichert)', holding: 'Holding (Töchter, Budgetanteil)', tarifhart: 'Tarif hart (immer hart bleiben)',
 };
 const SECTORS = ['tech', 'industry', 'consumer', 'utilities', 'pharma', 'logistics', 'media', 'materials', 'telecom', 'health'];
 
@@ -223,6 +224,9 @@ async function firmJob(job, g, clock, settings, B) {
       beats: beatStats(beats[fm.pid] ?? [], totalDays, cfg.seasonDays, fm.d0, pf.status === 'closed' ? (pf.closedDay ?? g.day) : g.day),
       budgetN: pf.budgetLog?.n ?? 0, budgetFee: (pf.budgetLog?.fee ?? 0) / pf.scale, gradeN: pf.gradeSum?.n ?? 0, gradePts: pf.gradeSum?.n ? pf.gradeSum.pts / pf.gradeSum.n : null, budgetUse: pf.gradeSum?.n ? pf.gradeSum.used / pf.gradeSum.n : null,
       buys: (pf.buysDone ?? []).length, buyPrem: (pf.buysDone ?? []).reduce((a, x) => a + (x.total - (x.fair ?? x.total)), 0) / pf.scale, share: pf.shareHist?.at(-1)?.share ?? null, miles: Object.keys(pf.miles ?? {}).length,
+      // Paket Strategie
+      esg: pf.esg?.score ?? null, esgExposed: pf.esg?.exposed ?? 0, boycotts: pf.esg?.boycotts ?? 0, abroad: (pf.abroad?.markets ?? []).length, abroadFx: (pf.abroad?.markets ?? []).reduce((a, m) => a + (m.fxSum ?? 0), 0) / pf.scale,
+      subsN: (pf.subs ?? []).length + (pf.subsLog ?? []).filter((x) => /verkauft|abgespalten|Teilbörsengang/.test(x.what)).length, tarifW: pf.labor?.last?.w ?? null, tarifStrikes: pf.labor?.strikes ?? 0, turnover: pf.labor?.turnover ?? null,
     };
   });
   credit.end = X.bondValue(g.firm, inv.id);
@@ -328,6 +332,16 @@ function report(all, A) {
       console.log(`  ${LABEL[k].padEnd(34)} ${m((x) => x.budgetN ?? 0)} / ${m((x) => x.budgetFee ?? 0, 0)} / ${f(100 * mean(a.map((x) => x.budgetUse).filter(Number.isFinite)), 0)} % / ${m((x) => x.gradePts, 2)}`);
     }
     if (has('budgetbrecher') && has('macher')) console.log(`${LABEL.budgetbrecher} gegen ${LABEL.macher}: Median ${pct(rows.budgetbrecher.med - rows.macher.med)} Punkte, Ø ${pct(rows.budgetbrecher.mean - rows.macher.mean)} Punkte`);
+  }
+  if (STRATS.some((k) => ['gruenbauer', 'greenwash', 'auslandzocker', 'holding', 'tarifhart'].includes(k))) {
+    // Paket Strategie (firmplus.js): Rating, Greenwashing, Ausland, Töchter, Tarif
+    console.log('\nStrategie je Firma (Ø): Rating-Punkte / Greenwashing aufgedeckt / Boykotte / Auslandsmärkte / Wechselkurs (€ Spielerkonto) / Töchter / letzter Tarifabschluss % / Streiks / Fluktuation');
+    for (const k of STRATS) {
+      const a = F.filter((x) => x.strat === k);
+      const m = (fn, d = 1) => f(mean(a.map(fn).filter(Number.isFinite)), d);
+      console.log(`  ${LABEL[k].padEnd(34)} ${m((x) => x.esg, 0)} / ${m((x) => x.esgExposed, 2)} / ${m((x) => x.boycotts, 2)} / ${m((x) => x.abroad)} / ${m((x) => x.abroadFx, 0)} / ${m((x) => x.subsN, 2)} / ${m((x) => x.tarifW)} / ${m((x) => x.tarifStrikes, 2)} / ${f(100 * mean(a.map((x) => x.turnover).filter(Number.isFinite)), 0)} %`);
+    }
+    for (const k of ['gruenbauer', 'greenwash', 'auslandzocker', 'holding', 'tarifhart']) for (const b of ['vorsichtig', 'macher']) if (has(k) && has(b)) console.log(`${LABEL[k]} gegen ${LABEL[b]}: Median ${pct(rows[k].med - rows[b].med)} Punkte, Ø ${pct(rows[k].mean - rows[b].mean)} Punkte`);
   }
   if (has('adhocpump') && has('adhocehrlich') && has('hv') && has('lobby') && has('pump') && has('ehrlich') && has('vorsichtig')) console.log(`\nAd-hoc-Pump gegen ehrlich: Median ${pct(rows.adhocpump.med - rows.adhocehrlich.med)} Punkte, Ø ${pct(rows.adhocpump.mean - rows.adhocehrlich.mean)} Punkte; HV-Selbstbedienung gegen vorsichtig: Median ${pct(rows.hv.med - rows.vorsichtig.med)} Punkte; Lobby gegen vorsichtig: Median ${pct(rows.lobby.med - rows.vorsichtig.med)} Punkte`);
   if (has('pump') && has('ehrlich')) console.log(`Pump gegen ehrlich verkaufen: Median ${pct(rows.pump.med - rows.ehrlich.med)} Punkte, Ø ${pct(rows.pump.mean - rows.ehrlich.mean)} Punkte; verfehlte Prognosen je Pump-Firma Ø ${f(rows.pump.misses, 1)}, Glaubwürdigkeitsabschlag Ø ${pct(rows.pump.credLog)}`);

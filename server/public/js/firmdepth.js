@@ -232,6 +232,7 @@ export function buyTabHtml(f) {
   const form = f.isFounder && okT.length ? `<form id="firmBuyForm" class="firm-form">
       <div class="row2"><div class="field"><label for="fbTarget">Kaufziel</label><select id="fbTarget">${okT.map((t) => `<option value="${esc(t.symbol)}">${esc(t.name)} (${esc(t.symbol)})</option>`).join('')}</select></div>
       <div class="field"><label for="fbPrem">Aufschlag</label><select id="fbPrem">${[0, 0.1, 0.2, 0.3, 0.4, 0.5].map((x) => `<option value="${x}"${x === 0.2 ? ' selected' : ''}>${int(x * 100)} %</option>`).join('')}</select></div></div>
+      ${b.asSubOk ? '<label class="check small"><input type="checkbox" id="fbSub"> als Tochter führen (kaum Integrationskosten, keine Synergien; eigenes Segment im Konzern)</label>' : ''}
       <div class="row-actions"><button type="submit" class="btn">Kaufangebot abgeben …</button></div></form>` : '';
   const done = b.done.length ? `<h3 class="h4">Bisherige Zukäufe</h3><ul class="small firm-dec">${b.done.map((x) => `<li>Tag ${int(x.day)}: ${esc(x.name)} für ${mio(x.total)} (${pc(x.prem ?? 0, 0)} Aufschlag, fairer Wert ${mio(x.fair)})</li>`).join('')}</ul>` : '';
   const integ = b.integ ? `<p class="small">Integration von ${esc(b.integ.name)}: noch ${int(b.integ.left)} Quartal(e) Synergien.</p>` : '';
@@ -339,13 +340,14 @@ export function initFirmDepth({ run }) {
     } else {
       const target = $('#fbTarget')?.value ?? '';
       const prem = Number($('#fbPrem')?.value ?? 0);
+      const asSub = $('#fbSub')?.checked === true;   // [Paket Strategie] Zukauf als Tochter
       const label = $('#fbTarget')?.selectedOptions?.[0]?.textContent ?? target;
       const tg = S.firmView?.firm?.buy?.targets?.find((x) => x.symbol === target);
       const q = tg?.quotes?.find((x) => Math.abs(x.prem - prem) < 1e-9);
       if (!target) return;
       if (tg && !q) { toast('Dieser Aufschlag ist für dieses Ziel nicht möglich.', 'err'); return; }
       const txt = `${label}: ${q ? `${mio(q.total)} (${num(q.price)} € je Aktie)` : `${int(prem * 100)} % Aufschlag`}. ${tg?.kind === 'ai' ? `Die Aktionäre entscheiden in der Annahmefrist (Chance etwa ${pc(q?.p ?? 0, 0)}).` : 'Das Startup muss zustimmen, dann prüft die Börsenaufsicht.'}${q && !q.ok ? ` Achtung: ${q.why}.` : ''}`;
-      if (await ask({ title: 'Kaufangebot abgeben?', text: txt, ok: 'Angebot abgeben' })) run('firmBuy', { op: 'offer', target, prem }, 'Kaufangebot abgegeben.');
+      if (await ask({ title: 'Kaufangebot abgeben?', text: txt, ok: 'Angebot abgeben' })) run('firmBuy', { op: 'offer', target, prem, asSub }, asSub ? 'Kaufangebot abgegeben – die Firma wird als Tochter geführt.' : 'Kaufangebot abgegeben.');
     }
   });
 }
