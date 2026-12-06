@@ -646,6 +646,8 @@ for (const [area, why] of Object.entries({
   'modul:after': 'Wochen- und Feierabendrückblick: Texte für Spieler',
   'meta:analyses': 'Analystenberichte (Texte); Kursziele und Fehlbewertung stehen in maerkte',
   'modul:analyses': 'Analystenberichte (Texte); Fehlbewertung in maerkte',
+  'meta:mktai': 'Markttexte (Zentralbank, Telefonkonferenzen, Analysten, HV, Aufsicht): Erzähltexte; Aufrufe und Rückfälle zählt ki, Kennzahlen stehen in maerkte',
+  'modul:mktai': 'Markttexte (Erzähltexte); Aufrufe in ki',
   'meta:pai': `${P}KI-Texte je Spieler (Wochenbrief, Spielbericht, Chronik, Laudatio, Urkunden); Aufrufe und Rückfälle zählt ki`,
   'modul:pai': `${P}KI-Texte je Spieler; Aufrufzahlen stehen in ki`,
 })) excludeDiagnose(area, why);

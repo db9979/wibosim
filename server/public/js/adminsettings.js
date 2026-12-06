@@ -68,7 +68,7 @@ function fieldHtml(section, key, meta, value) {
 // damit „Änderungen speichern“ alles erfasst). Die Suche zeigt passende Felder aus allen Kategorien.
 const SET_CATS = [
   ['time', 'Zeit & Handelszeiten', 'timer', ['Zeit', 'Abend & Wochenende']],
-  ['market', 'Markt & Handel', 'chart-up', ['Markt', 'Märkte', 'Zwischenkurse für die Anzeige', 'Gebühren & Orders', 'Leerverkauf & Margin', 'Steuern']],
+  ['market', 'Markt & Handel', 'chart-up', ['Markt', 'Märkte', 'Märkte: KI-Texte', 'Zwischenkurse für die Anzeige', 'Gebühren & Orders', 'Leerverkauf & Margin', 'Steuern']],
   ['corp', 'Unternehmen', 'briefcase', ['Börsengänge', 'Spielerfirmen', 'Spielerfirmen: Steuerung', 'Spielerfirmen: Finanzierung', 'Spielerfirmen: Tiefe', 'Spielerfirmen: Kommunikation', 'Spielerfirmen: KI-Texte', 'Abspaltung & Fusion', 'Aktiensplit', 'Hauptversammlungen', 'Beteiligungen', 'Börsenrückzug']],
   ['politics', 'Politik & Wirtschaft', 'scales', ['Politik', 'Politik: KI-Texte', 'Wirtschaft & Szenarien', 'Bevölkerung']],
   ['players', 'Spieler & Gemeinschaft', 'users', ['Spieler & Saison', 'Karriere', 'Analysen & Tippspiel', 'Clans & Fonds', 'Battles', 'Turniere', 'Spieler: KI-Texte']],

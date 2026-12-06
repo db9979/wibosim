@@ -157,7 +157,9 @@ export class Merger {
     g.metaDirty = true;
     const ev = ratio * buyer.last;
     const title = `Fusion angekündigt: ${buyer.name} übernimmt ${target.name} per Aktientausch – ${num(ratio)} ${buyer.symbol}-Aktien je ${target.symbol}-Aktie (Umtauschwert ${eur(ev)}, Aufschlag ${Math.round(premium * 100)} %). Hauptversammlung am Handelstag ${d.voteDay}${sameSector ? `, Prüfung durch das ${AUTHORITY}` : ''}, Vollzug am Handelstag ${d.endDay}.`;
-    g.addNews({ id: `merger-${d.id}`, title, source: 'Unternehmensmeldung', real: false, sentiment: 0.5, sectors: [target.sector], symbol: target.symbol, affected: [target.symbol, buyer.symbol], ts: Date.now() }, false);
+    const mn = { id: `merger-${d.id}`, title, source: 'Unternehmensmeldung', real: false, sentiment: 0.5, sectors: [target.sector], symbol: target.symbol, affected: [target.symbol, buyer.symbol], ts: Date.now() };
+    try { g.mktai?.corpEvent('merger', { title, firma: target.name, partner: buyer.name, issuer: buyer.name, aufschlag: `${Math.round(premium * 100)} %`, sector: target.sector, symbol: target.symbol }, mn); } catch (e) { console.warn('[märkte/ki] fusion', e.message); }   // Pressemitteilung und Einordnung (mktai.js)
+    g.addNews(mn, false);
     g.log('corporate', title, { symbol: target.symbol });
     g.corp?.note?.(target, title);
     g.corp?.note?.(buyer, title);
@@ -392,7 +394,9 @@ export class Merger {
     this.state.history.unshift(rec);
     if (this.state.history.length > HIST_MAX) this.state.history.length = HIST_MAX;
     const title = `Fusion vollzogen: ${t.name} geht in ${b.name} auf – je ${t.symbol}-Aktie ${num(r)} ${b.symbol}-Aktien (${eur(px)}), ${newShares.toLocaleString('de-DE')} neue ${b.symbol}-Aktien`;
-    g.addNews({ id: `merger-d-${d.id}`, title, source: 'Unternehmensmeldung', real: false, sentiment: 0.1, sectors: [b.sector], symbol: b.symbol, affected: [b.symbol, t.symbol], ts: Date.now() }, false);
+    const dn = { id: `merger-d-${d.id}`, title, source: 'Unternehmensmeldung', real: false, sentiment: 0.1, sectors: [b.sector], symbol: b.symbol, affected: [b.symbol, t.symbol], ts: Date.now() };
+    try { g.mktai?.corpEvent('mergerDone', { title, firma: b.name, partner: t.name, sector: b.sector, symbol: b.symbol }, dn); } catch (e) { console.warn('[märkte/ki] fusion', e.message); }   // Pressemitteilung und Einordnung (mktai.js)
+    g.addNews(dn, false);
     g.log('corporate', title, { symbol: b.symbol });
     g.corp?.note?.(b, title);
     for (const sym of [t.symbol, b.symbol]) g.chronicle?.add?.(sym, { kind: 'merger', title: sym === t.symbol ? `Aufgegangen in ${b.name}` : `${t.name} übernommen`, text: title, day: g.day, data: { target: t.symbol, buyer: b.symbol, ratio: r, price: px } });

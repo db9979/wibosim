@@ -229,7 +229,9 @@ export class Agm {
     const swung = results.filter((r) => (r.ok ? 'yes' : 'no') !== r.advice);
     const txt = `Hauptversammlung ${m.name}: ${results.map((r) => `${r.title} ${r.ok ? 'angenommen' : 'abgelehnt'} (${String(r.share).replace('.', ',')} %)`).join(' · ')}`;
     { const ok = results.filter((r) => r.ok).map((r) => r.title); g.chronicle?.add?.(m.symbol, { kind: 'agm', title: ok.length ? `Hauptversammlung: ${ok.join(', ')} beschlossen` : 'Hauptversammlung: alle Vorschläge abgelehnt', text: txt.replace(/^Hauptversammlung [^:]*: /, ''), data: { swung: swung.length } }); }
-    g.addNews({ id: `hv-r-${m.id}`, title: txt, source: 'Unternehmensmeldung', real: false, sentiment: 0, sectors: s ? [s.sector] : [], symbol: m.symbol, ts: Date.now() }, false);
+    const hvNews = { id: `hv-r-${m.id}`, title: txt, source: 'Unternehmensmeldung', real: false, sentiment: 0, sectors: s ? [s.sector] : [], symbol: m.symbol, ts: Date.now() };
+    try { g.mktai?.agm(m, s, results, hvNews); } catch (e) { console.warn('[märkte/ki] hv', e.message); }   // Rede, Fragen, Antworten (mktai.js), nur Text
+    g.addNews(hvNews, false);
     g.log('corporate', txt, { symbol: m.symbol });
     for (const pid of Object.keys(m.votes)) {
       const p = g.players.get(pid);

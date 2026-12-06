@@ -270,6 +270,13 @@ export const CARD_HELP = {
     effect: 'Die Zentralbank richtet den Leitzins nach Inflation und Wachstum aus. Höhere Zinsen belasten Wachstumswerte (Technologie) und Anleihen, Banken verdienen mehr. Starkes Wachstum hebt Gewinne zyklischer Branchen (Industrie, Auto, Konsum).',
     tip: 'Frühindikatoren wie der Einkaufsmanagerindex laufen der Konjunktur voraus – sie zeigen früh, wohin die Reise geht.',
   },
+  mktKi: {
+    match: ['Stimmen zur Aktie', 'Zentralbank: Pressekonferenz und Protokoll', 'Rohstoff- und Energiebericht', 'Bescheide der WiBaFin'], title: 'Berichte und Stimmen vom Markt', chapter: 'wirtschaft', terms: ['Leitzins', 'Hauptversammlung', 'Indikation'],
+    what: 'Texte rund um den Markt: Pressekonferenz der Zentralbank zum Zinsentscheid und Wochen später das Protokoll, Auszüge aus Telefonkonferenzen zu Quartalszahlen, Begründungen der Analysehäuser zu Hoch- und Abstufungen, Reden und Fragen auf Hauptversammlungen, Pressemitteilungen zu Übernahmen, Fusionen, Abspaltungen und Splits samt Einordnung der Börsenzeitung, der wöchentliche Rohstoff- und Energiebericht und Bescheide der Börsenaufsicht WiBaFin.',
+    how: ['Meldungen mit „Ganzen Text lesen“ öffnen den vollständigen Text. In der Unternehmensansicht stehen sie unter „Stimmen zur Aktie“, unter Nachrichten in den Reitern Konjunktur & Zinsen, Energie und Börsenaufsicht.', 'Ist ein Sprachmodell eingerichtet, formuliert es die Texte neu – erkennbar am Kürzel „KI“. Jede Zahl muss aus den Spieldaten stammen; Kursziele, Abstimmungsergebnisse und Bußgelder setzen die Regeln.', 'Außerhalb der Handelszeit steht der Kurs. Erscheint ein Text in dieser Zeit, nennt ein Hinweis den Kurs und die vorbörsliche Indikation zum Zeitpunkt der Veröffentlichung.'],
+    effect: 'Die Texte bewegen keine Kurse – die Wirkung kommt allein aus den Ereignissen selbst (Zinsentscheid, Zahlen, Angebot). Das Protokoll deutet höchstens vorsichtig in die Richtung, die der Markt ohnehin erwartet.',
+    tip: 'Die Fragen der Analysten in der Telefonkonferenz zeigen schnell, ob ein Quartal aus eigener Kraft oder durch Einmaleffekte gut war.',
+  },
   meldungen: {
     match: ['Meldungen'], title: 'Nachrichten', chapter: 'kurse', terms: ['Innerer Wert'],
     what: 'Echte Meldungen aus öffentlichen RSS-Feeds deutschsprachiger Medien (tagesschau, Deutschlandfunk, DW, ZDF, ORF, SRF und weitere Wirtschaftsmedien – welche, legt der Admin fest) und fiktive Meldungen aus Wiborien. Von echten Meldungen werden nur Schlagzeile und Link übernommen, die Quelle steht dabei.',
@@ -690,6 +697,7 @@ export const MANUAL = [
     body: [
       'Wiborien hat eine eigene Volkswirtschaft mit <b>Wachstum, Inflation, Arbeitslosigkeit</b> und Stimmungsindikatoren. Regelmäßig erscheinen <b>Konjunkturdaten</b>; jede Zahl hat eine Markterwartung.',
       'Die <b>Zentralbank</b> entscheidet in festen Abständen über den <b>Leitzins</b>. Hohe Inflation → Zinserhöhung; schwache Wirtschaft → Senkung. Vorher gibt sie Hinweise, deshalb ist ein Teil schon eingepreist.',
+      '<b>Berichte vom Markt:</b> Nach jedem Zinsentscheid gibt es eine Pressekonferenz, einige Wochen später das Protokoll der Sitzung. Zu den Quartalszahlen großer und gefragter Firmen erscheint ein Auszug aus der Telefonkonferenz, Hoch- und Abstufungen der Analysehäuser werden begründet, Hauptversammlungen und Konzernereignisse (Übernahme, Fusion, Abspaltung, Split) bekommen Reden, Fragen, Pressemitteilung und Einordnung. Einmal je Woche fasst der Rohstoff- und Energiebericht Strom, Gas, Öl, Weizen und WiboCoin zusammen, die Börsenaufsicht WiBaFin veröffentlicht Bescheide. Mit „KI“ markierte Texte formuliert ein Sprachmodell – Zahlen, Kursziele und Ergebnisse stammen immer aus den Regeln, die Texte selbst bewegen keine Kurse.',
       'Faustregeln: <b>Zinsen hoch</b> → Anleihen und Technologie schwächer, Banken stärker. <b>Wachstum hoch</b> → Industrie, Auto und Konsum stärker. <b>Risiko hoch</b> (Krisen, Konflikte) → Rüstung, Energie und Gold gefragt. <b>Ölpreis hoch</b> → Energie profitiert, Industrie und Konsum leiden. <b>Gas teurer als saisonüblich</b> → Versorger profitieren, Stahl, Industrie und Handel leiden, die Inflation steigt, die Bevölkerung murrt über Heizkosten.',
     ],
     chain: [

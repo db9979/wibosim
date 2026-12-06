@@ -42,7 +42,9 @@ export class Corporate {
   }
 
   #news(s, title, sentiment = 0, extra = {}) {
-    this.g.addNews({ id: `corp-${Date.now()}-${s.symbol}-${uid(2)}`, title, source: 'Unternehmensmeldung', real: false, sentiment, sectors: [s.sector], symbol: s.symbol, affected: [s.symbol, ...(extra.affected ?? [])], ts: Date.now() }, false);
+    const n = { id: `corp-${Date.now()}-${s.symbol}-${uid(2)}`, title, source: 'Unternehmensmeldung', real: false, sentiment, sectors: [s.sector], symbol: s.symbol, affected: [s.symbol, ...(extra.affected ?? [])], ts: Date.now() };
+    if (extra.mkt) { try { this.g.mktai?.corpEvent(extra.mkt.kind, { ...extra.mkt, title }, n); } catch (e) { console.warn('[märkte/ki] konzern', e.message); } }   // Pressemitteilung und Einordnung (mktai.js), nur Text
+    this.g.addNews(n, false);
     this.g.log('corporate', title, { symbol: s.symbol });
     this.history.unshift({ ts: Date.now(), day: this.g.day, symbol: s.symbol, title });
     if (this.history.length > 60) this.history.pop();
@@ -201,7 +203,8 @@ export class Corporate {
     g.econ.bumpVol(target, 3); g.econ.bumpVol(bidder, 1.8);
     this.lastTakeoverDay = g.day;
     this.#news(target, `Übernahmeangebot: ${bidder.name} bietet ${fmt(price)} € je Aktie für ${target.name} (Aufschlag ${Math.round(premium * 100)} %). Annahmefrist ${days} Handelstage${sameSector ? `, Prüfung durch das ${AUTHORITY}` : ''}.`, 0.6,
-      { affected: [bidder.symbol], kind: 'takeover', short: `Übernahmeangebot von ${bidder.name}: ${fmt(price)} € je Aktie`, data: { bidder: bidder.symbol, price } });
+      { affected: [bidder.symbol], kind: 'takeover', short: `Übernahmeangebot von ${bidder.name}: ${fmt(price)} € je Aktie`, data: { bidder: bidder.symbol, price },
+        mkt: { kind: 'takeover', firma: target.name, partner: bidder.name, issuer: bidder.name, aufschlag: `${Math.round(premium * 100)} %`, sector: target.sector, symbol: target.symbol } });
     g.chronicle?.add?.(bidder.symbol, { kind: 'takeover', title: `Übernahmeangebot für ${target.name}: ${fmt(price)} € je Aktie`, data: { target: target.symbol, price } });
     for (const pl of g.players.values()) if ((pl.positions[target.symbol]?.qty ?? 0) > 0) g.notify(pl.id, { kind: 'corporate', title: `Übernahmeangebot für ${target.symbol}`, text: `${bidder.name} bietet ${fmt(price)} € je Aktie. Du kannst deine Aktien in der Unternehmensansicht andienen.`, action: { symbol: target.symbol } });
     return o;

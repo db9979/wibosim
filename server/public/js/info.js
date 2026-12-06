@@ -1,4 +1,5 @@
 // Termine & Morgenbriefing, Nachrichten, Ereignisse, Konjunktur und Börsenaufsicht.
+import { mktDocsBlock, initMktAi } from './mktai.js';   // Zentralbank, Rohstoffbericht, Bescheide (Märkte: KI-Texte)
 import { emptyArt } from './art.js';
 import { S, sub, loggedIn } from './state.js';
 import { request, on } from './net.js';
@@ -412,11 +413,11 @@ function renderNews() {
   if (newsTab === 'news') body = newsList(S.news, 'Noch keine Nachrichten.');
   else if (newsTab === 'paper') body = paperHtml();
   else if (newsTab === 'events') body = eventsHtml();
-  else if (newsTab === 'macro') body = macroHtml(S.market?.macro);
+  else if (newsTab === 'macro') body = macroHtml(S.market?.macro) + `<div class="mk-tab" id="mkMacro">${mktDocsBlock(['cb', 'minutes'], { title: 'Zentralbank: Pressekonferenz und Protokoll', empty: 'Nach dem nächsten Zinsentscheid erscheint hier die Pressekonferenz, einige Wochen später das Protokoll.' })}</div>`;
   else if (newsTab === 'indices') body = indicesHtml();
-  else if (newsTab === 'energy') body = `<div class="en-card">${energyHtml(energyCached())}</div>`;
+  else if (newsTab === 'energy') body = `<div class="en-card">${energyHtml(energyCached())}</div><div class="mk-tab" id="mkEnergy">${mktDocsBlock(['commod'], { title: 'Rohstoff- und Energiebericht', max: 2, empty: 'Der Bericht erscheint einmal je Woche nach Handelsschluss der Rohstoffe.' })}</div>`;
   else if (newsTab === 'former') body = formerHtml(S.former);
-  else body = casesHtml();
+  else body = `<div class="mk-tab" id="mkBafin">${mktDocsBlock(['bafin'], { title: 'Bescheide der WiBaFin', max: 3, empty: 'Noch keine Bescheide – die Aufsicht berichtet über Manipulations- und Insiderfälle.' })}</div>${casesHtml()}`;
   patch($('#v-news'), `<div class="page"><div class="card">
     <div class="tabs" role="tablist" aria-label="Nachrichten">${Object.entries(tabs).map(([k, v]) => `<button type="button" role="tab" data-act="newsTab" data-tab="${k}" data-k="nt-${k}" aria-selected="${k === newsTab}">${esc(v)}</button>`).join('')}</div>
     <div class="body" role="tabpanel">${newsTab === 'news' ? `<p class="tk-reopen">${tickerToggleHtml()}</p>` : ''}${body}</div></div></div>`);
@@ -486,6 +487,8 @@ export function initInfo() {
   });
   sub('news events', () => { if (S.view === 'news' && newsTab !== 'macro' && newsTab !== 'paper') renderNews(); });
   initPress({ render: renderNews, isOpen: () => S.view === 'news' && newsTab === 'paper' });
+  initMktAi();
+  sub('mktdocs', () => { if (S.view === 'news' && ['macro', 'energy', 'cases'].includes(newsTab)) renderNews(); });
   sub('market', () => { if (S.view === 'news' && (newsTab === 'macro' || newsTab === 'indices' || newsTab === 'energy')) renderNews(); });
 }
 /** Ehemalige Firmen laden (beim Öffnen des Reiters und nach einem Rückzug von der Börse) */

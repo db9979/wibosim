@@ -9,6 +9,7 @@ import { logo } from './logos.js';
 import { icon } from './icons.js';
 import { dayLbl } from './days.js';
 import { lettersSectionHtml } from './exp.js';
+import { mktNewsBtn } from './mktai.js';   // Volltext zu Meldungen (Märkte: KI-Texte)
 
 const KI_TITLE = 'Von einem Sprachmodell formuliert – alle Fakten und Zahlen stammen aus dem Spiel';
 /** Fließtext: escapen, „WIBO-10“ nicht am Bindestrich umbrechen */
@@ -18,8 +19,8 @@ export const kiTag = (by) => (by === 'ki' ? `<abbr class="pr-ki" title="${KI_TIT
 /** Meldungstext unter einer Nachricht (nur wenn vorhanden) */
 export function newsTextHtml(n) {
   const p = n?.press;
-  if (!p?.text) return '';
-  return `<p class="n-body">${esc(p.text)} ${kiTag(p.by)}</p>`;
+  if (!p?.text) return n?.mkt ? `<p class="n-body">${mktNewsBtn(n)}</p>` : '';
+  return `<p class="n-body">${esc(p.text)} ${kiTag(p.by)}${n.mkt ? ` ${mktNewsBtn(n)}` : ''}</p>`;
 }
 
 // ================================================================ Börsenzeitung
@@ -122,7 +123,7 @@ export function initPress({ render = () => {}, isOpen = () => false } = {}) {
   // Meldungstext nachgereicht: Nachrichtenliste und ggf. geöffnete Firma aktualisieren
   on('newsText', (m) => {
     let hit = false;
-    for (const list of [S.news, S.company?.news]) for (const n of list ?? []) if (n.id === m.id) { n.press = m.press; hit = true; }
+    for (const list of [S.news, S.company?.news]) for (const n of list ?? []) if (n.id === m.id) { n.press = m.press; if (m.mkt) n.mkt = m.mkt; hit = true; }
     if (hit) changed('news');
   });
   on('paper', (m) => {

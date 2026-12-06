@@ -25,6 +25,7 @@ import { dayLbl, dayAxis, dayHover } from './days.js';
 import { showDelisted } from './delisted.js';
 import { corpActionsHtml, corpActionBadge } from './corpactions.js';
 import { chronicleHtml } from './chronicle.js';
+import { mktListHtml } from './mktai.js';   // Telefonkonferenz, Analysten, HV, Konzernereignisse (Märkte: KI-Texte)
 import { portraitBtn } from './portrait.js';
 import { art } from './art.js';
 import { newsTextHtml } from './press.js';
@@ -806,6 +807,7 @@ function companyHtml(c) {
   <h3 class="h4">Quartale: Gewinn je Aktie <span class="muted small">(Balken grün = Erwartung übertroffen, rot = verfehlt)</span></h3>
   <div class="bars">${bars}</div>
   ${policy}
+  ${mktListHtml(c.mktDocs, { title: 'Stimmen zur Aktie' })}
   ${c.chronicle ? chronicleHtml(c.chronicle, { limit: 6 })
     : c.corporate?.history?.length ? `<h3 class="h4">Unternehmensereignisse</h3><ul class="plain">${c.corporate.history.map((h) => `<li><span class="muted">${dayLbl(h.day)} ·</span> ${esc(h.title)}</li>`).join('')}</ul>` : ''}`;
 }
@@ -1016,7 +1018,7 @@ function instrumentHtml(c) {
       <ul class="plain">${(DRIVERS[c.symbol] ?? ['Angebot und Nachfrage im Orderbuch', 'Konjunktur und Marktstimmung']).map((d) => `<li>${esc(d)}</li>`).join('')}</ul>
       ${fx ? '<p class="muted small">Steigt der Kurs, bekommst du für 100 $ mehr Euro – der Euro ist schwächer geworden.</p>' : ''}
     </div>
-  </div>${c.gas ? gasHtml(c.gas) : ''}${c.wheat ? wheatHtml(c.wheat) : ''}`;
+  </div>${c.gas ? gasHtml(c.gas) : ''}${c.wheat ? wheatHtml(c.wheat) : ''}${mktListHtml(c.mktDocs, { title: 'Rohstoff- und Energiebericht der Woche' })}`;
 }
 
 /** Erdgas: Heizsaison und Gasspeicher (auch in der Wirtschaftslage) */

@@ -97,6 +97,7 @@ function newDay(g, st) {
   try { g.spinoff.newDay(); } catch (e) { console.warn('[abspaltung]', e.message); }
   try { g.merger.newDay(); } catch (e) { console.warn('[fusion]', e.message); }
   try { g.agm.newDay(); } catch (e) { console.warn('[hv]', e.message); }
+  try { g.mktai?.newDay(); } catch (e) { console.warn('[märkte/ki]', e.message); }   // Protokoll, Rohstoffbericht, Bescheide (mktai.js)
   try { g.after.onNewDay(); } catch (e) { console.warn('[feierabend]', e.message); }
   try { g.pai?.newDay(); } catch (e) { console.warn('[spieler/ki]', e.message); }   // Quartalsbrief der Clan-Fonds (playerai.js)
   g.metaDirty = true;

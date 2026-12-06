@@ -1086,6 +1086,42 @@ Spielern: `'spieler'`). Reden (Debatte mit drei bis vier Fraktionen, Regierungse
 `polAiPerHour`, `polAiBill`, `polAiBillHours`, `polAiCommittee`, `polAiProgram`, `polAiCampaign`, `polAiCoalition`,
 `polAiQuestions`, `polAiQuestionChance`, `polAiQuestionDays`, `polAiQuestionDue`, `polAiCivicMax`, `polAiBrief`, `polAiScandal`,
 `polAiScandalMin`, `stageDebateNews`, `popReportage`; dazu (verschoben) `stagePoliticsLlm`, `stagePoliticsPerHour`.
+## Märkte: KI-Texte (`mktai.js`)
+
+Das Sprachmodell formuliert Texte rund um Zentralbank, Computerfirmen, Rohstoffe und Börsenaufsicht; Zahlen, Kursziele,
+Abstimmungsergebnisse, Bußgelder und Kurse kommen aus den Regeln. Zwecke im KI-Leitstand: `mktZentralbank`, `mktProtokoll`,
+`mktTelefonkonferenz`, `mktAnalysten`, `mktHauptversammlung`, `mktKonzern`, `mktRohstoffe`, `mktAufsicht`. Ohne Modell steht
+überall sofort die Vorlage (`by: 'vorlage'`), sonst `by: 'ki'`.
+
+### Client → Server
+
+| Typ | Daten | Antwort |
+|---|---|---|
+| `mktDoc` | `{id}` | `{doc}` – ein Dokument (Volltext zu einer Meldung mit `mkt`) |
+| `mktDocs` | `{kinds[] (cb, minutes, call, analyst, agm, corp, commod, bafin), max? (1–20, Standard 6)}` | `{docs[]}` – neueste zuerst |
+
+### Server → Client
+
+- `{type: 'newsMkt', id, mkt}` – eine schon verteilte Meldung bekommt den Verweis auf ein Dokument.
+- `{type: 'newsText', id, press{text, by}, mkt?}` – wie bisher, bei Dokumenten mit Verweis.
+
+### Datenstrukturen
+
+- Dokument: `{id, kind, label, day, ts, title, symbol|null, newsId|null, parts[{who, text, fixed?}], by, meta}`. `meta` je Art:
+  `cb`/`minutes` `{decision, expected, votes[], rate, inflation, gdp, unemployment}`; `call` `{quarter, eps, est, note?}`;
+  `analyst` `{firm, from, to, target, up}` (Kursziel aus dem Bewertungsmodell); `agm` `{results[{title, ok, share}]}`;
+  `corp` `{art, note?}`; `commod` `{items[{symbol, name, last, chg}], power{index, mood, price}|null}`; `bafin` `{az, kind, fine}`.
+  `note`: fester Hinweis außerhalb der Handelszeit (stehender Kurs, vorbörsliche Indikation).
+- Meldungen: `news[].mkt` (Dokument-ID); neue Meldungen `cbmin-…` (Quelle Zentralbank), `rohbericht-…` (Börsenzeitung),
+  `wibafin-…` (Börsenaufsicht WiBaFin) – alle mit `sentiment: 0`, ohne Kurswirkung.
+- `company.mktDocs[]` (Aktien: Telefonkonferenz, Analystenkommentare, Hauptversammlung, Konzernereignisse; Öl, Gas, Weizen,
+  WiboCoin: letzter Rohstoffbericht).
+
+### Einstellungen (Gruppe „Märkte: KI-Texte“)
+
+`mktAiPerHour`, `mktAiCb`, `mktAiMinutes`, `mktAiMinutesDays`, `mktAiCall`, `mktAiCallPerDay`, `mktAiAnalyst`, `mktAiAnalystPerDay`,
+`mktAiAgm`, `mktAiCorp`, `mktAiCommod`, `mktAiCommodDays`, `mktAiBafin`, `mktAiBafinPerDay`.
+
 ## Infomonitor (E-Ink) (`src/routes/eink.js`, `src/eink/`)
 
 Ablauf, Bitformat und Firmware: `docs/INFOMONITOR.md`. Gerät-Antworten mit `Cache-Control: no-store` bzw. `no-cache`,

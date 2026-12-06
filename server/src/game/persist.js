@@ -2,6 +2,7 @@
 // Wiederherstellen), den Meta-Stand für die Datenbank zusammenstellen (metaSnapshot) und die Änderungen eines Takts
 // in EINER Transaktion schreiben (flush). Neue Module mit eigenem Zustand: in load anlegen und in metaSnapshot eintragen.
 import { Press } from '../press.js';
+import { MktAi } from '../mktai.js';
 import { Experience } from '../experience.js';
 import { bumpOrderId, roundTick } from '../orderbook.js';
 import { COMPANIES, SECTORS, SECTOR_OF, createMacro } from '../world.js';
@@ -164,6 +165,7 @@ export function load(g) {
   g.diag = new DiagLog(g);   // Diagnose-Mitschrift (diaglog.js): eigene Meta-Einträge diag, diagNews, diagHist
   g.pop = new Population(g, meta.pop);
   g.press = new Press(g, meta.press);   // Firmenmeldungen und Börsenzeitung (press.js)
+  g.mktai = new MktAi(g, meta.mktai);   // Märkte: KI-Texte – Zentralbank, Telefonkonferenzen, Analysten, HV, Konzern, Rohstoffe, Aufsicht (mktai.js)
   g.exp = new Experience(g, meta.exp);  // Rückkehr-Zusammenfassung, Leserbriefe, Saisonziele (experience.js)
   g.career = new Career(g, meta.career);   // Karriere über alle Saisons (career.js)
   g.pai = new PlayerAi(g, meta.pai);       // KI-Texte für Spieler: Wochenbrief, Kommentator, Fondsbrief, Laudatio, Urkunde, Glossar-Beispiel, Vorprüfung (playerai.js)
@@ -275,7 +277,7 @@ export function metaSnapshot(g, { split = false } = {}) {
     econ: { cbExpect: g.econ.cbExpect, cbAt: g.econ.cbAt, lastDecision: g.econ.lastDecision, cascades: g.econ.cascades },
     assets: { foreignRate: g.assets.foreignRate }, corp: g.corp.snapshot(), credit: g.credit.snapshot(), gov: g.gov.snapshot(),
     pol: g.pol.snapshot(), bat: g.bat.snapshot(), prog: g.prog.snapshot(),
-    clubs: g.clubs.snapshot(), tour: g.tour.snapshot(), evt: g.evt.snapshot(), rivals: g.rivals.snapshot(), ipo: g.ipo.snapshot(), firm: g.firm.snapshot(), delist: g.delist.snapshot(), splits: g.splits.snapshot(), chronicle: g.chronicle.snapshot(), spinoff: g.spinoff.snapshot(), merger: g.merger.snapshot(), marks: g.marks.snapshot(), agm: g.agm.snapshot(), review: g.review.snapshot(), predict: g.predict.snapshot(), after: g.after.snapshot(), analyses: g.analyses.snapshot(), causes: g.causes.snapshot(), pop: g.pop.snapshot(), energy: g.energy.snapshot(), press: g.press.snapshot(),
+    clubs: g.clubs.snapshot(), tour: g.tour.snapshot(), evt: g.evt.snapshot(), rivals: g.rivals.snapshot(), ipo: g.ipo.snapshot(), firm: g.firm.snapshot(), delist: g.delist.snapshot(), splits: g.splits.snapshot(), chronicle: g.chronicle.snapshot(), spinoff: g.spinoff.snapshot(), merger: g.merger.snapshot(), marks: g.marks.snapshot(), agm: g.agm.snapshot(), review: g.review.snapshot(), predict: g.predict.snapshot(), after: g.after.snapshot(), analyses: g.analyses.snapshot(), causes: g.causes.snapshot(), pop: g.pop.snapshot(), energy: g.energy.snapshot(), press: g.press.snapshot(), mktai: g.mktai.snapshot(),
     ex: { nextCondId: g.ex.nextCondId, marketHaltLevel: g.ex.marketHaltLevel }, derivs: g.derivs.snapshot(), indices: g.indices.snapshot(),
     career: g.career?.snapshot() ?? null,   // Jahresmeister, Saisonende-Hinweis (career.js)
     exp: g.exp.snapshot(),   // Leserbriefe (letters.js)

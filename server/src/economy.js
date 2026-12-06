@@ -215,7 +215,11 @@ export class Economy {
     // risikolos (+6 % gegenüber dem Index je Saison, docs/BALANCING.md Abschnitt 14).
     for (const s of g.stocks.values()) {
       if (s.kind !== 'stock' || s.delisted) continue;
-      if (!s.fund.analysts || Math.random() < 1 / ANALYST_REVISE_DAYS) updateAnalysts(s, analystAnchor(s));
+      if (!s.fund.analysts || Math.random() < 1 / ANALYST_REVISE_DAYS) {
+        const before = s.fund.analysts?.ratings ?? null;
+        updateAnalysts(s, analystAnchor(s));
+        if (before) { try { g.mktai?.analysts(s, before); } catch (e) { console.warn('[märkte/ki] analysten', e.message); } }   // Begründung zu Hoch-/Abstufungen (mktai.js)
+      }
     }
   }
 
@@ -326,7 +330,9 @@ export class Economy {
     const exp = Math.abs(surprise) < 0.05 ? 'wie erwartet' : `Markt hatte ${expected >= 0 ? '+' : ''}${Math.round(expected * 100)} Bp. erwartet – ${surprise > 0 ? 'falkenhafte' : 'taubenhafte'} Überraschung`;
     const txt = `Zentralbank ${verb} (${exp}; Rat ${votes.map((v) => (v > 0 ? '+' : v < 0 ? '−' : '0')).join('')})`;
     this.lastDecision = { ts: Date.now(), decision, expected, votes, rate: m.rate };
-    g.addNews({ id: `cb-${Date.now()}`, title: txt, source: 'Zentralbank', real: false, sentiment: 0, sectors: [], ts: Date.now() }, false);
+    const cbNews = { id: `cb-${Date.now()}`, title: txt, source: 'Zentralbank', real: false, sentiment: 0, sectors: [], ts: Date.now() };
+    try { g.mktai?.cbDecision({ decision, expected, votes, rate: m.rate, news: cbNews }); } catch (e) { console.warn('[märkte/ki] zentralbank', e.message); }   // Pressekonferenz und Protokoll (mktai.js), nur Text
+    g.addNews(cbNews, false);
     g.log('policy', txt);
     // Erwartung für die nächste Sitzung bildet sich am nächsten Tag
   }
@@ -362,7 +368,9 @@ export class Economy {
         if (s.firm) g.firm?.onEarnings(s, ev);   // Spielerfirma (firm.js): Vorstandsentscheidungen, Prognose, Glaubwürdigkeit
         const st = ev.broke ? ` · Gewinnserie nach ${ev.broke.n} Quartalen gerissen` : streakText(s.fund) && ev.streak >= 3 ? ` · ${streakText(s.fund)}` : '';
         const title = `${s.name}: Gewinn je Aktie ${fmt(q.eps)} € – Erwartung ${fmt(q.est)} € ${q.surprise >= 0 ? 'übertroffen' : 'verfehlt'} (${q.surprise >= 0 ? '+' : ''}${(q.surprise * 100).toFixed(1)} %), Ausblick ${ev.guidance >= 0.01 ? 'angehoben' : ev.guidance <= -0.01 ? 'gesenkt' : 'bestätigt'}${ev.dividend > 0 ? ` · Dividende ${fmt(ev.dividend)} €` : ''}${st}`;
-        g.addNews({ id: `earn-${Date.now()}-${s.symbol}`, title, source: 'Unternehmensmeldung', real: false, sentiment: clamp(q.surprise * 4, -1, 1), sectors: [s.sector], symbol: s.symbol, affected: [s.symbol], ts: Date.now() }, false);
+        const earnNews = { id: `earn-${Date.now()}-${s.symbol}`, title, source: 'Unternehmensmeldung', real: false, sentiment: clamp(q.surprise * 4, -1, 1), sectors: [s.sector], symbol: s.symbol, affected: [s.symbol], ts: Date.now() };
+        try { g.mktai?.earnings(s, ev, earnNews); } catch (e) { console.warn('[märkte/ki] telefonkonferenz', e.message); }   // Auszug der Telefonkonferenz (mktai.js), nur Text
+        g.addNews(earnNews, false);
         // Firmenchronik: deutliche Überraschungen, gerissene Serien und Dividendenänderungen
         if (Math.abs(q.surprise) >= 0.05 || ev.broke) g.chronicle?.add?.(s.symbol, { kind: 'earnings', title: `Quartalszahlen ${q.label}: Erwartung ${q.surprise >= 0 ? 'übertroffen' : 'verfehlt'} (${q.surprise >= 0 ? '+' : ''}${(q.surprise * 100).toFixed(1).replace('.', ',')} %)`, text: `Gewinn je Aktie ${fmt(q.eps)} € (Erwartung ${fmt(q.est)} €)${st}`, data: { eps: q.eps, surprise: q.surprise } });
         const prevDiv = s.fund.lastDividend ?? 0, div = ev.dividend ?? 0;

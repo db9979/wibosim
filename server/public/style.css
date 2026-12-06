@@ -5910,3 +5910,43 @@ textarea.diag-short { width: 100%; font-family: ui-monospace, SFMono-Regular, Me
 @media (prefers-reduced-motion: reduce) {
   .spk-cm-l.new, .spk-ex-wait svg { animation: none; }
 }
+
+/* ---------- Märkte: KI-Texte (public/js/mktai.js) – Pressekonferenz, Telefonkonferenz, Analysten, HV, Konzern, Rohstoffe, Aufsicht */
+.mk-list { margin-top: 16px; display: flex; flex-direction: column; gap: 10px; }
+.mk-list > .h4 { margin: 0 0 2px; }
+.mk-tab .mk-list { margin: 18px 0 14px; }
+.mk-doc { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: color-mix(in srgb, var(--panel2) 70%, transparent); min-width: 0; }
+.mk-head { display: flex; gap: 10px; align-items: flex-start; }
+.mk-ic { flex: 0 0 auto; display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.mk-cb .mk-ic, .mk-minutes .mk-ic { color: var(--gold); background: color-mix(in srgb, var(--gold) 16%, transparent); }
+.mk-bafin .mk-ic { color: var(--down); background: color-mix(in srgb, var(--down) 13%, transparent); }
+.mk-commod .mk-ic { color: var(--up); background: color-mix(in srgb, var(--up) 13%, transparent); }
+.mk-kicker { margin: 0; font-size: .72rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.mk-title { margin: 2px 0 0; font-size: 1rem; line-height: 1.3; overflow-wrap: anywhere; }
+.mk-parts { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.mk-part { padding-left: 10px; border-left: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+.mk-part.q { border-left-color: color-mix(in srgb, var(--muted) 55%, transparent); }
+.mk-part.q .mk-txt { font-style: italic; }
+.mk-part.fixed { border-left-color: var(--gold); background: color-mix(in srgb, var(--gold) 8%, transparent); border-radius: 0 8px 8px 0; padding: 6px 10px; }
+.mk-who { display: block; font-size: .74rem; font-weight: 700; color: var(--muted); }
+.mk-txt { margin: 2px 0 0; line-height: 1.5; overflow-wrap: anywhere; }
+.mk-rate { margin: 8px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.mk-chips { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.mk-chips li { display: inline-flex; gap: 6px; align-items: baseline; padding: 4px 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); font-size: .82rem; }
+.mk-chips li.up b { color: var(--up); }
+.mk-chips li.down b { color: var(--down); }
+.mk-az { margin: 8px 0 0; }
+.mk-note { margin: 8px 0 0; display: flex; gap: 6px; align-items: flex-start; padding: 6px 9px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.mk-note .ico { flex: 0 0 auto; margin-top: 2px; }
+.mk-more { margin-top: 10px; display: inline-flex; gap: 6px; align-items: center; }
+.mk-foot { margin: 2px 0 0; }
+.mk-nbtn { display: inline-flex; gap: 4px; align-items: center; font-size: .85rem; white-space: nowrap; }
+.mk-modal .mk-doc { border: 0; padding: 0; background: none; }
+.mk-modal .mk-title { font-size: 1.2rem; padding-right: 28px; }
+.mk-modal .mk-foot { margin-top: 14px; }
+@media (max-width: 560px) {
+  .mk-doc { padding: 10px 11px; }
+  .mk-ic { width: 30px; height: 30px; }
+  .mk-nbtn { white-space: normal; }
+}
+@media (pointer: coarse) { .mk-more { min-height: 44px; } .mk-nbtn { min-height: 32px; } }

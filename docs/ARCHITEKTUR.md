@@ -343,6 +343,34 @@ Beleidigungen; die Namen der erfundenen Parteien sind erlaubt. Texte von Spieler
 Alles, was zählt, bleibt nach Regel: Wirkung von Vorlagen, Abstimmungen, Umfragewirkung von Duell und Wahlkampf, Folgen
 eines Skandals, Bürgernähe (`goodAnswer`, gedeckelt mit `polAiCivicMax`). Der Client zeigt die Texte in
 `public/js/polai.js` (Gesetzgebung, Parteien & Wahl, Morgenbriefing). Prüfen: `src/polai.test.js`.
+
+## Märkte: KI-Texte (`mktai.js`, `public/js/mktai.js`)
+
+`mktai.js` (Instanz `g.mktai`, gespeichert im Meta-Stand unter `mktai`) formuliert Texte rund um Zentralbank, Computerfirmen,
+Rohstoffe und Börsenaufsicht nach dem Muster von `polai.js`: je Punkt ein Zweck im `LlmHub` (Stundenlimit `mktAiPerHour`),
+eine Einstellung (Gruppe „Märkte: KI-Texte“), sofort eine Vorlage aus den Spieldaten. Jeder Text ist ein **Dokument**
+`{id, kind, day, title, symbol, newsId, parts[{who, text, fixed?}], by, meta}`; das Modell bekommt die Vorlage abschnittsweise
+und liefert `{teile: [...]}` mit genau so vielen Texten (`checkParts`: Länge, `newNumber` gegen die Fakten, verboten sind
+`STORY_*`, `ADVICE_RE`, `REAL_MKT` (echte Notenbanken, Börsen, Indizes, Kryptowährungen), `FORECAST_RE` (Kursprognosen, „Kursziel“),
+Links). Feste Abschnitte (`fixed`, z. B. das Abstimmungsergebnis) gehen nicht ans Modell. Neue Meldungen haben `sentiment: 0`
+und laufen über `addNews(n, false)`; vorhandene Meldungen bekommen nur den Verweis `n.mkt` (Volltext per Aktion `mktDoc`).
+
+| Punkt | Zweck | Andockpunkt | Ergebnis |
+|---|---|---|---|
+| 1a Pressekonferenz | `mktZentralbank` | `economy.#decide` → `cbDecision` | Dokument `cb` (Erklärung, drei Fragen), Text der Meldung `cb-…` |
+| 1b Protokoll | `mktProtokoll` | `newDay`, fällig nach `mktAiMinutesDays` (vor der nächsten Sitzung) | Dokument `minutes`, Meldung `cbmin-…`; Hinweis nur qualitativ in Richtung der öffentlichen Markterwartung (`cbExpect.mean`) |
+| 2 Telefonkonferenz | `mktTelefonkonferenz` | `economy.#runFundamentals` → `earnings` | Dokument `call` an der Meldung `earn-…`; nur `wanted()` (Leitindex, zehn größte, Depot/Beobachtungsliste), höchstens `mktAiCallPerDay` |
+| 3 Analystenkommentar | `mktAnalysten` | `economy.newDay` (nach `updateAnalysts`) → `analysts` | Dokument `analyst` (größte Hoch-/Abstufung, Kursziel als Regelwert in `meta.target`), höchstens `mktAiAnalystPerDay` |
+| 4 Hauptversammlung | `mktHauptversammlung` | `agm.#close` → `agm` | Dokument `agm` an `hv-r-…`; Ergebnis fest; Spielerfirmen ausgenommen |
+| 5 Konzernereignis | `mktKonzern` | `corporate.takeover`, `merger.announce`/Vollzug, `spinoff.announce`, `splits.announce` → `corpEvent` | Dokument `corp` (Pressemitteilung, Einordnung der Börsenzeitung) |
+| 6 Rohstoff- und Energiebericht | `mktRohstoffe` | `newDay` (`#notePrices`, alle `mktAiCommodDays`) → `commodWeek` | Dokument `commod`, Meldung `rohbericht-…`; Schlusskurse, WiboCoin rund um die Uhr, Strom aus `energy.publicView()` |
+| 7 Bescheid WiBaFin | `mktAufsicht` | `newDay` → `bafinDay` (neue `g.cases` seit `caseTs`) | Dokument `bafin` mit Aktenzeichen `WBF MA/IN <Saison>-<Nr>`, Meldung `wibafin-…`; Name nur bei Bußgeld, keine Einzelheiten der Geschäfte, Mehrfachkonten und Battles ausgenommen |
+
+Nachts steht der Kurs (`offex.js`): Fällt eine Telefonkonferenz oder ein Konzernereignis in die handelsfreie Zeit, setzt
+`nightNote` einen festen Hinweis (`meta.note`) mit stehendem Kurs und vorbörslicher Indikation – das Modell schreibt nichts über
+Kurse. Client: `public/js/mktai.js` (Karten, Dialog „Ganzen Text lesen“, Reiter Konjunktur & Zinsen, Energie und Börsenaufsicht
+unter Nachrichten, „Stimmen zur Aktie“ in der Unternehmensansicht, Wochenbericht bei Öl, Gas, Weizen und WiboCoin).
+Prüfen: `src/mktai.test.js`.
 ## Kein Kurs ohne Handel (`offex.js`, `public/js/offex.js`)
 
 Börsenwerte (alles außer Krypto, `s.allDay`) bekommen einen neuen Kurs (`s.last`) nur durch einen echten Abschluss:

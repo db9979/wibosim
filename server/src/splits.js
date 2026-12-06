@@ -185,7 +185,9 @@ export class Splits {
     const title = rev
       ? `${s.name} legt Aktien im Verhältnis ${lbl} zusammen (${what}) – wirksam in ${days} Handelstag${days === 1 ? '' : 'en'} zum Handelsbeginn`
       : `${s.name} kündigt Aktiensplit ${lbl} an (${what}) – wirksam in ${days} Handelstag${days === 1 ? '' : 'en'} zum Handelsbeginn, Kurs dann etwa ${fmt(s.last * x.den / x.num)} €`;
-    g.addNews({ id: `split-a-${x.id}`, title, source: 'Unternehmensmeldung', real: false, sentiment: rev ? -0.1 : 0.2, sectors: [s.sector], symbol: s.symbol, affected: [s.symbol], ts: g.clock.now() }, false);
+    const an = { id: `split-a-${x.id}`, title, source: 'Unternehmensmeldung', real: false, sentiment: rev ? -0.1 : 0.2, sectors: [s.sector], symbol: s.symbol, affected: [s.symbol], ts: g.clock.now() };
+    if (!quiet) { try { g.mktai?.corpEvent('split', { title, firma: s.name, art: rev ? 'Zusammenlegung' : 'Aktiensplit', sector: s.sector, symbol: s.symbol }, an); } catch (e) { console.warn('[märkte/ki] split', e.message); } }   // Pressemitteilung und Einordnung (mktai.js)
+    g.addNews(an, false);
     g.log('corporate', title, { symbol: s.symbol });
     g.corp?.note?.(s, title);
     g.chronicle?.add?.(s.symbol, { kind: rev ? 'reverseSplit' : 'split', title: `${rev ? 'Zusammenlegung' : 'Aktiensplit'} ${lbl} angekündigt`, text: `Wirksam zum Handelsbeginn in ${days} Handelstag${days === 1 ? '' : 'en'}; ${what}.`, data: { num: x.num, den: x.den, effectiveDay: x.day } });

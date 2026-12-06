@@ -1,5 +1,6 @@
 // Ansichten für Client und Admin-Menü: Profil, Depot, Marktdaten je Takt (tickers/marketView), Kursverlauf,
 // Unternehmensseite, eingestellte Werte, Termine, Morgenbriefing und Spielerliste. Nur lesen – kein Zustand ändern.
+import { COMMODS } from '../mktai.js';
 import { PHASE_LABELS, isTradingDate } from '../calendar.js';
 import { SECTORS, MINISTRIES, INDEX_SYMBOLS } from '../world.js';
 import { ASSET_CLASSES } from '../assets.js';
@@ -224,6 +225,7 @@ export function company(g, symbol, pid = null) {
     seg: g.indices.segOf(symbol), liq: s.liq ?? 1, indexWeights: g.indices.weightsOf(symbol),
     structure: g.holdings.structure(s), stake: g.holdings.stakeView(pid, s),
     split: g.splits.view(symbol), chronicle: g.chronicle.view(symbol),
+    mktDocs: g.mktai?.forSymbol(symbol) ?? [],   // Telefonkonferenz, Analystenkommentare, Hauptversammlung, Konzernereignisse (mktai.js)
     credit: g.credit.companyView(s), outlook: g.econ.outlookView()?.find((o) => o.sector === s.sector) ?? null,
     ...(s.firm ? { firm: g.firm?.publicInfo(symbol, pid ? g.players.get(pid) ?? null : null) ?? null } : {}),
   };
@@ -287,6 +289,7 @@ function instrument(g, s) {
     foreignRate: s.kind === 'fx' ? g.assets.foreignRate : null, rate: g.macro.rate,
     gas: s.symbol === 'GAS' ? g.assets.gasInfo() : null, credit: s.issuer ? g.credit.bondView(s) : null,
     wheat: s.symbol === 'WEIZ' ? g.assets.wheat.info() : null, fixedBond: s.matDay ? g.mktBonds.view(s) : null,   // Team Märkte
+    mktDocs: COMMODS.includes(s.symbol) ? g.mktai?.list(['commod'], 1) ?? [] : [],   // Rohstoff- und Energiebericht der Woche (mktai.js)
     etf: s.kind === 'etf' ? g.etfs.detail(s) : null,
     holders: holders.slice(0, 10), shortInterest, lending: g.ex.lendInfo(s),
     flowPrev: fp ? {

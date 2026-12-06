@@ -147,7 +147,9 @@ export class Spinoff {
     g.econ.bumpVol(parent, 1.4);
     const est = alpha * parent.last * ratio;
     const title = `${parent.name} spaltet ${unit}-Sparte ab: ${name} (${symbol}) kommt am Handelstag ${x.recordDay} an die Börse – je ${ratio} ${parent.symbol}-Aktie${ratio === 1 ? '' : 'n'} gibt es 1 neue Aktie (Anteil am Konzern etwa ${Math.round(alpha * 100)} %)`;
-    g.addNews({ id: `spin-${x.id}`, title, source: 'Unternehmensmeldung', real: false, sentiment: 0.15, sectors: [parent.sector], symbol: parent.symbol, affected: [parent.symbol], ts: Date.now() }, false);
+    const sn = { id: `spin-${x.id}`, title, source: 'Unternehmensmeldung', real: false, sentiment: 0.15, sectors: [parent.sector], symbol: parent.symbol, affected: [parent.symbol], ts: Date.now() };
+    try { g.mktai?.corpEvent('spinoff', { title, firma: parent.name, partner: name, sector: parent.sector, symbol: parent.symbol }, sn); } catch (e) { console.warn('[märkte/ki] abspaltung', e.message); }   // Pressemitteilung und Einordnung (mktai.js)
+    g.addNews(sn, false);
     g.log('corporate', title, { symbol: parent.symbol });
     g.corp?.note?.(parent, title);
     g.chronicle?.add?.(parent.symbol, { kind: 'spinoff', title: `Abspaltung angekündigt: ${name}`, text: title, day: g.day, data: { child: symbol, ratio, alpha, recordDay: x.recordDay } });
