@@ -44,6 +44,8 @@ export const FORMATS = ['planes', 'bw', 'gray2', 'png'];
 /** Zurück zu Seite 1 nach so vielen Sekunden ohne Tastendruck (0 = nie); Kopfzeile X-Home, ab Firmware 1.1.2 */
 export const HOME_MODES = { m10: { label: 'Nach 10 Minuten zurück zu Seite 1', secs: 600 }, h1: { label: 'Nach 1 Stunde zurück zu Seite 1', secs: 3600 }, nie: { label: 'Gewählte Seite bleibt stehen', secs: 0 } };
 export const OTA_MIN_BATTERY = 30;   // wie WIBO_OTA_MIN_BATTERY in der Firmware
+/** so lange nach dem angekündigten nächsten Abruf gilt ein Gerät noch als „an“ (WLAN-Versuche, Uhrabweichung) */
+const POWER_GRACE_MS = 15 * 60_000;
 /** WLAN-Stärke (dBm) → kurzer Text für die Fußzeile */
 export const wifiText = (rssi) => (!Number.isFinite(rssi) || rssi >= 0 ? null : rssi >= -60 ? 'WLAN gut' : rssi >= -72 ? 'WLAN mittel' : 'WLAN schwach');
 /**
@@ -542,7 +544,7 @@ export class Devices {
       : urgentSecs(refreshSecs(pr.mode, st, now, tz, pr.night), st, urgentWaiting(p, now));
     d.fetches++;
     if (prefetch) this.stats.prefetches++;
-    else d.lastPage = i + 1;
+    else { d.lastPage = i + 1; d.nextAt = now + refresh * 1000; d.restTo = nw.on ? d.nextAt : null; }
     this.dirty.add(d.id);
     // Firmware mit Seiten-Zwischenspeicher holt gleich die übrigen Seiten: im Hintergrund vorausrendern
     if (!prefetch && !nightImg && n > 1 && d.fw && cmpVersion(d.fw, '1.2.0') >= 0) this.#prerender(p, pr.pages, i, look);
@@ -587,6 +589,22 @@ export class Devices {
   }
 
   /**
+   * Ist das Gerät an? Ein E-Ink-Bild bleibt auch ohne Strom stehen – deshalb zählt, ob sich das Gerät planmäßig meldet:
+   * {state: 'an'|'nachtruhe'|'still'|null, text}. Spielraum POWER_GRACE_MS nach dem angekündigten nächsten Abruf.
+   */
+  powerState(d) {
+    if (!d.lastSeen) return { state: null, text: null };
+    const t = this.now(), tz = this.g.cfg.timezone;
+    const hm = (ms) => { const p = tzParts(ms, tz); return `${String(p.hh).padStart(2, '0')}:${String(p.mm).padStart(2, '0')}`; };
+    const next = Number.isFinite(d.nextAt) ? d.nextAt : d.lastSeen + 3600_000;
+    if (t <= next + POWER_GRACE_MS) {
+      if (Number.isFinite(d.restTo) && d.restTo > t) return { state: 'nachtruhe', text: `an · Nachtruhe bis ${hm(d.restTo)}` };
+      return { state: 'an', text: `an · nächster Abruf bis ${hm(Math.max(t, next))}` };
+    }
+    return { state: 'still', text: 'meldet sich nicht – ausgeschaltet, ohne WLAN oder Akku leer' };
+  }
+
+  /**
    * Firmware-Stand eines Geräts: {state: 'aktuell'|'verfügbar'|'wartet'|'unbekannt', target, foot (kurzer Text für die Fußzeile oder null)}.
    * Das Gerät installiert eine höhere Version selbst beim nächsten Abruf, sofern der Akku mindestens OTA_MIN_BATTERY % hat.
    */
@@ -626,7 +644,7 @@ export class Devices {
     const fc = Number.isFinite(d.battery) ? batteryForecast(d.bh, this.now()) : null;
     return {
       id: d.id, name: d.name, model: d.model, created: d.created, lastSeen: d.lastSeen, battery: d.battery, rssi: d.rssi, fw: d.fw, blocked: !!d.blocked, ready: !!d.keyHash, fetches: d.fetches,
-      orient: orientOf(d), update: this.updateState(d), forecast: fc ? { days: fc.days === Infinity ? 999 : fc.days, text: fc.text } : null,
+      orient: orientOf(d), update: this.updateState(d), power: this.powerState(d), forecast: fc ? { days: fc.days === Infinity ? 999 : fc.days, text: fc.text } : null,
     };
   }
 

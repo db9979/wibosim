@@ -48,7 +48,7 @@ function devicesHtml() {
   if (!st.devices.length) return '<p class="muted small">Noch kein Gerät gekoppelt.</p>';
   return `<ul class="eink-devs">${st.devices.map((d) => `<li>
       <span class="eink-dev-main"><b>${esc(d.name)}</b>${d.blocked ? ' <span class="badge-s">gesperrt</span>' : ''}
-        <small class="muted block">${d.lastSeen ? `zuletzt ${esc(ago(d.lastSeen))}` : d.ready ? 'noch kein Bild abgerufen' : 'wartet auf das Gerät'}${Number.isFinite(d.battery) ? ` · Akku ${int(d.battery)} %${d.forecast?.text ? ` · ${esc(d.forecast.text)}` : ''}` : ''}${d.rssi ? ` · ${rssiText(d.rssi)}` : ''}${d.fw ? ` · Firmware ${esc(d.fw)}` : ''}${updText(d.update)}</small></span>
+        ${d.power?.text ? `<small class="block eink-pow eink-pow-${esc(d.power.state)}">${esc(d.power.text)}</small>` : ''}<small class="muted block">${d.lastSeen ? `zuletzt ${esc(ago(d.lastSeen))}` : d.ready ? 'noch kein Bild abgerufen' : 'wartet auf das Gerät'}${Number.isFinite(d.battery) ? ` · Akku ${int(d.battery)} %${d.forecast?.text ? ` · ${esc(d.forecast.text)}` : ''}` : ''}${d.rssi ? ` · ${rssiText(d.rssi)}` : ''}${d.fw ? ` · Firmware ${esc(d.fw)}` : ''}${updText(d.update)}</small></span>
       <span class="eink-dev-act"><button type="button" class="btn ghost small" data-ek="rename" data-id="${esc(d.id)}" data-name="${esc(d.name)}">Umbenennen</button>
       <button type="button" class="btn ghost small" data-ek="revoke" data-id="${esc(d.id)}" data-name="${esc(d.name)}">Abmelden</button></span>
       ${d.orient ? `<span class="eink-dev-orient small">${ORIENT.map(([k, l]) => `<label class="check"><input type="checkbox" data-ek-orient="${k}" data-id="${esc(d.id)}" ${d.orient[k] ? 'checked' : ''}> ${l}</label>`).join('')}

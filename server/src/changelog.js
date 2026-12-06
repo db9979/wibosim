@@ -2,6 +2,10 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.99.1', date: '2026-12-06', title: 'Infomonitor: sichtbar an oder aus', items: [
+    { type: 'neu', text: 'Infomonitor-Firmware 1.2.1: Einschaltknopf 3 Sekunden halten schaltet das Gerät aus. Das Display zeigt dann „Ausgeschaltet“ und das Gerät holt keine Bilder mehr, bis du den Einschaltknopf kurz drückst. Weil ein E-Ink-Bild auch ohne Strom stehen bleibt, heißt jedes andere Bild: Das Gerät ist an.' },
+    { type: 'neu', text: 'Im Spiel steht bei jedem Infomonitor, ob er an ist: „an · nächster Abruf bis 10:15“, nachts „an · Nachtruhe bis 07:00“. Meldet er sich nicht wie angekündigt, steht dort „meldet sich nicht – ausgeschaltet, ohne WLAN oder Akku leer“.' },
+  ] },
   { version: '0.99.0', date: '2026-12-06', title: 'Infomonitor: schnell blättern, Akku schonen, Nachtruhe, Morgen-Briefing', items: [
     { type: 'besser', text: 'Infomonitor-Firmware 1.2.0: Das Gerät speichert alle Seiten bei sich. Ein Tastendruck zeigt die nächste Seite sofort aus dem Speicher, ohne WLAN – es bleibt nur das Neuzeichnen (etwa 3 Sekunden). Lang drücken holt alle Seiten frisch. Das Update kommt automatisch über WLAN; beim ersten Start richtet es einmalig den Speicher ein (bis etwa 15 Sekunden).' },
     { type: 'neu', text: 'Infomonitor: Takt „Akku schonen“ (Handelszeit alle 15 Minuten, abends stündlich, nachts nichts, am Wochenende dreimal am Tag) und Nachtruhe (Vorgabe 22–7 Uhr) mit Nachtbild. Der Einschaltknopf weckt jederzeit.' },

@@ -37,7 +37,12 @@ Alles steht im Spiel unter **Einstellungen › Infomonitor** (auch im Kontomenü
 3. **Koppeln** – das Display zeigt einen sechsstelligen Code (10 Minuten gültig) und einen QR-Code, der das Spiel mit
    eingetragenem Code öffnet. Code im Spiel eingeben, fertig.
 
-Bedienung: Tasten blättern vor/zurück, langer Druck lädt alle Seiten sofort neu. Nach 10 Minuten ohne Tastendruck zeigt das
+Bedienung: Tasten blättern vor/zurück, langer Druck lädt alle Seiten sofort neu. **Ausschalten** (ab Firmware 1.2.1): den
+Einschaltknopf 3 Sekunden halten (das Gerät muss wach sein, also vorher kurz drücken) – das Display zeigt „Ausgeschaltet“, das
+Gerät holt keine Bilder mehr, bis der Einschaltknopf wieder kurz gedrückt wird. Ein E-Ink-Bild bleibt auch ohne Strom stehen;
+jedes andere Bild heißt also „an“. Im Spiel steht beim Gerät „an · nächster Abruf bis …“ (oder „an · Nachtruhe bis …“);
+meldet es sich 15 Minuten nach dem angekündigten Abruf nicht, steht dort „meldet sich nicht – ausgeschaltet, ohne WLAN oder
+Akku leer“. Nach 10 Minuten ohne Tastendruck zeigt das
 Gerät wieder Seite 1. Der Einschaltknopf weckt das Gerät aus dem Tiefschlaf und blättert eine Seite weiter. Wach (und damit für
 die Seitentasten bereit) ist es ab Firmware 1.2.0 nach Einschaltknopf, Tastendruck oder Start 30 Sekunden, nach einem von
 selbst geholten Bild nur 3 Sekunden. Ab 1.2.0 zeichnet ein Tastendruck die Nachbarseite **aus dem Flash-Zwischenspeicher, ohne

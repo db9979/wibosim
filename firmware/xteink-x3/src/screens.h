@@ -18,4 +18,5 @@ void blocked();
 void lowBattery(int percent);
 void updating(const char *version);
 void factoryReset();
+void poweredOff();
 }  // namespace screens

@@ -117,6 +117,16 @@ Press waitPress(uint32_t timeoutMs, Button &which) {
       while (pressed() == b) {
         if (millis() - down >= WIBO_LONG_MS) {
           which = b;
+          // Einschaltknopf weiter gehalten: ausschalten statt neu laden
+          const bool power = WIBO_PIN_POWER >= 0 && digitalRead(WIBO_PIN_POWER) == LOW;
+          while (power && digitalRead(WIBO_PIN_POWER) == LOW) {
+            if (millis() - down >= WIBO_OFF_MS) {
+              while (pressed() != NONE) delay(10);
+              delay(50);  // losgelassen und entprellt, sonst weckt der Knopf sofort wieder
+              return OFF;
+            }
+            delay(10);
+          }
           while (pressed() != NONE) delay(10);
           return LONG;
         }

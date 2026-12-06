@@ -368,3 +368,35 @@ test('Einstellungen: Nachtruhe und Modus mit Fehlwerten', async () => {
   assert.ok(st.nights.aus && st.nights['22-7'] && st.nights.eigene);
   assert.equal(st.modes.akku, 'Akku schonen');
 });
+
+test('An/aus im Spiel: an bis zum angekündigten Abruf (+15 Min.), Nachtruhe mit Ende, danach „meldet sich nicht“', async () => {
+  const { dv, d, p, clk } = await setup();
+  assert.equal(dv.state(p).devices[0].power.state, null, 'vor dem ersten Abruf keine Aussage');
+  dv.setPrefs(p, { pages: ['markt'], mode: 'boerse', night: 'aus' });
+  clk.t = at('2026-12-08T10:00:00+01:00');
+  dv.report(d, { battery: '80' });
+  const f = dv.frame(d, p, { page: 1, fmt: 'bw', wake: 'timer' });
+  let v = dv.state(p).devices[0].power;
+  assert.equal(v.state, 'an');
+  assert.match(v.text, /^an · nächster Abruf bis \d\d:\d\d$/);
+  clk.t += f.refresh * 1000 + 10 * 60_000;
+  assert.equal(dv.state(p).devices[0].power.state, 'an', 'Spielraum für WLAN-Versuche');
+  clk.t += 6 * 60_000;
+  v = dv.state(p).devices[0].power;
+  assert.equal(v.state, 'still');
+  assert.match(v.text, /ausgeschaltet/);
+  // Nachtruhe: an bis zum Ende der Ruhe
+  dv.setPrefs(p, { night: '22-7' });
+  clk.t = at('2026-12-08T23:30:00+01:00');
+  dv.report(d, { battery: '79' });
+  dv.frame(d, p, { page: 1, fmt: 'bw', wake: 'timer' });
+  v = dv.state(p).devices[0].power;
+  assert.equal(v.state, 'nachtruhe');
+  assert.match(v.text, /^an · Nachtruhe bis \d\d:\d\d$/);
+  assert.equal(d.restTo, d.nextAt, "Ruhe-Ende = nächster Abruf");
+  // vorausgeholte Seiten ändern die Ankündigung nicht
+  const next = d.nextAt;
+  clk.t += 1000;
+  dv.frame(d, p, { page: 1, fmt: 'bw', wake: 'timer', prefetch: true });
+  assert.equal(d.nextAt, next);
+});

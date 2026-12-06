@@ -4,7 +4,7 @@
 
 namespace hw {
 enum Button : uint8_t { NONE = 0, PREV, NEXT };
-enum Press : uint8_t { NO_PRESS = 0, SHORT, LONG };
+enum Press : uint8_t { NO_PRESS = 0, SHORT, LONG, OFF };  // OFF = Einschaltknopf WIBO_OFF_MS lang gehalten
 
 void begin();
 // aktuell gedrückte Taste (ohne Entprellung)

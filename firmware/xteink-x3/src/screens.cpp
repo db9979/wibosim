@@ -147,6 +147,11 @@ void updating(const char *version) {
   message("Update", lines, 2);
 }
 
+void poweredOff() {
+  const char *lines[] = {"Das Gerät ist aus und holt keine neuen Bilder.", "Zum Einschalten den Einschaltknopf kurz drücken."};
+  message("Ausgeschaltet", lines, 2, "Ein E-Ink-Bild bleibt auch ohne Strom stehen.");
+}
+
 void factoryReset() {
   const char *lines[] = {"Alle WLANs und die Kopplung wurden gelöscht.", "Das Gerät startet jetzt neu und öffnet das Einrichtungs-WLAN."};
   message("Zurückgesetzt", lines, 2);

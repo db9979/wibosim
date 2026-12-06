@@ -4,7 +4,7 @@
 #pragma once
 
 #ifndef WIBO_FW_VERSION
-#define WIBO_FW_VERSION "1.2.0"
+#define WIBO_FW_VERSION "1.2.1"
 #endif
 // Adresse des Spiels (z. B. https://boerse.example.org); leer = im Einrichtungs-WLAN eintragen
 #ifndef WIBO_SERVER_URL
@@ -145,6 +145,10 @@
 #endif
 
 // ---------------------------------------------------------------- Ablauf
+#ifndef WIBO_OFF_MS
+#define WIBO_OFF_MS 3000          // Einschaltknopf so lange halten = ausschalten („Ausgeschaltet“-Bild, Tiefschlaf ohne Wecker)
+#endif
+
 #ifndef WIBO_AWAKE_MS
 #define WIBO_AWAKE_MS 30000       // nach Tastendruck, Einschaltknopf oder Start so lange auf Tasten warten, dann Tiefschlaf
 #endif

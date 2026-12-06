@@ -590,6 +590,12 @@ void setup() {
       Serial.printf("[zeit] wach insgesamt %lu ms\n", (unsigned long)millis());
       sleepFor(s);
     }
+    if (pr == hw::OFF) {
+      Serial.println("[tasten] Einschaltknopf gehalten → ausschalten");
+      screens::poweredOff();
+      forgetShown();  // nach dem Einschalten die Seite sicher neu zeichnen
+      sleepFor(0);    // nur der Einschaltknopf weckt
+    }
     rtcLastInput = time(nullptr);
     user = true;  // ab jetzt bedient jemand das Gerät: wieder 30 s wach
     const int n = max(1, rtcPages);

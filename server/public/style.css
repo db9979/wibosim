@@ -6004,3 +6004,7 @@ textarea.diag-short { width: 100%; font-family: ui-monospace, SFMono-Regular, Me
   body[data-view="handeln"] .sticky-trade .st-acc:not(:empty) { display: block; grid-column: 1 / -1; text-align: center; font-size: 12px; font-weight: 700; line-height: 1.2; color: var(--acc-c, var(--text)); }
   body[data-view="handeln"] .sticky-trade:is(.acc-k-battle, .acc-k-fund, .acc-k-lost) { border-top: 3px solid var(--acc-c); }
 }
+
+.eink-pow { font-weight: 600; }
+.eink-pow-an, .eink-pow-nachtruhe { color: var(--up, #2e7d32); }
+.eink-pow-still { color: var(--down, #c62828); }
