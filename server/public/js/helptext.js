@@ -684,40 +684,129 @@ export const TERMS = {
 };
 
 // ================================================================ Handbuch
-// Kapitel: id, Titel, Icon, Absätze (HTML-fähig, nur eigene Texte), optional Wirkungskette.
+// Kapitel: { id, icon, title, lead, body, chain? }. Darstellung: js/handbook.js (chapterHtml), Suche und Hilfe-Chat: chapterParts().
+//   lead   1–2 Sätze Einleitung (HTML)
+//   body   Liste von Blöcken. Ein String ist ein einfacher Absatz (altes Format, funktioniert weiter).
+//          Ein Objekt ist ein Abschnitt: h (Zwischenüberschrift), num (Schrittnummer vor der Überschrift), badge (Kleintext,
+//          z. B. ab('Firmware 1.3.0')), dazu beliebig: text (String oder Liste), steps (nummerierte Schritte), list (Stichpunkte),
+//          defs ([Begriff, Erklärung]), table ({head, rows, stack} – stack: am Handy als Karten), tip, note, warn (Kästen).
+//          Gezeichnet wird in der Reihenfolge der Schlüssel. Ab vier Abschnitten mit Überschrift gibt es ein Inhaltsverzeichnis.
+//   chain  optionale Wirkungskette [{t, d}]
+// Schreibregeln: kurze Sätze, ein Gedanke je Punkt, Versionshinweise als badge oder ab(…), Tasten als K(…).
+const K = (s) => `<kbd>${s}</kbd>`;
+const ab = (v) => `<span class="hb-since">ab ${v}</span>`;
+const FW = (v) => ab(`Firmware ${v}`);
+
 export const MANUAL = [
   {
     id: 'start', icon: 'rocket', title: 'Erste Schritte',
+    lead: 'Willkommen in Wiborien! Du startest jede Saison mit <b>100.000 € Spielgeld</b>. Ziel: dein Depot klüger wachsen lassen als die anderen Spieler und Rivalen.',
     body: [
-      'Willkommen in Wiborien! Du startest jede Saison mit <b>100.000 € Spielgeld</b>. Ziel: dein Depot klüger wachsen lassen als die anderen Spieler und Rivalen.',
-      'So fängst du an: <b>1.</b> Einen Wert in der Marktliste anklicken. <b>2.</b> Im Orderticket Kaufen wählen, Stückzahl eingeben, Limit knapp über dem Briefkurs. <b>3.</b> Absenden – im Depot siehst du deine Position.',
-      'Was gerade ansteht, zeigt <b>Mein Tag</b> (erster Menüpunkt, am Handy unten links): Abstimmungen, Hauptversammlungen, Tipps, Einladungen, Belohnungen und Warnungen – sortiert nach Dringlichkeit, mit Frist und einem Knopf, der direkt hinführt. Die Zahl „N zu tun“ im Kopf führt ebenfalls dorthin.',
-      '<b>Stufen und Freischaltungen:</b> Neue Konten starten auf Stufe 1 mit dem Wichtigsten – Aktien kaufen und verkaufen (auch abends und am Wochenende), Depot, Zeitung, Aufgaben, Abstimmen, Tippspiel, Community und Coach. Die Stufen 2 bis 9 bringen je ein bis zwei Funktionen (ETFs und Schnell-Battle, Anleihen und Battles gegen Spieler, Clans, Politik, Short, Hebelprodukte, eigene Firma, Übernahmen), Stufe 10 das Abzeichen „Börsenprofi“. Gesperrte Bereiche tragen ein Schloss mit „ab Stufe X“ – ansehen geht trotzdem. Die Leiter zeigt „Aufgaben & Ligen → Stufen“; im Profil lässt sich alles auf einmal freischalten.',
-      'Der <b>Einsteiger-Modus</b> im Orderticket blendet fortgeschrittene Ordertypen aus. Die <b>Einführung</b> (Profil &amp; Einstellungen → „Einführung erneut ansehen“, außerdem im Menü „Mehr“) zeigt in zwei Minuten die wichtigsten Stellen. Jedes „?“ an einer Überschrift erklärt den Bereich, jeder <span class="gl-demo">unterstrichene Begriff</span> öffnet seine Erklärung.',
-      'Der <b>Börsencoach</b> im Depot fasst in einer Tagesnotiz zusammen, wie dein Depot dasteht, und weist auf Klumpenrisiken, hohe Gebühren, riskante Hebelprodukte und ausgelöste Stopps hin. Fragen zum Spiel beantwortet der <b>Hilfe-Chat</b> (Knopf „Frage stellen“ links im Handbuch, außerdem im Menü „Mehr“) aus den Texten dieses Handbuchs.',
-      'Ein Handelstag läuft so ab: <b>Vorbörse</b> (Orders sammeln) → <b>Eröffnungsauktion</b> → <b>fortlaufender Handel</b> → <b>Schlussauktion</b> → <b>Abendhandel</b> bis 22 Uhr. Am Wochenende gibt es von 10 bis 18 Uhr Wochenendhandel. Im Turbo-Modus dauert ein Tag nur wenige Minuten.',
+      { h: 'Deine erste Order', steps: [
+        'Einen Wert in der Marktliste anklicken.',
+        'Im Orderticket <b>Kaufen</b> wählen und die Stückzahl eingeben. Das Limit knapp über den Briefkurs setzen.',
+        'Absenden. Im <b>Depot</b> siehst du jetzt deine Position.',
+      ] },
+      { h: 'Mein Tag', text: '<b>Mein Tag</b> zeigt, was gerade ansteht. Es ist der erste Menüpunkt, am Handy unten links. Auch die Zahl „N zu tun“ im Kopf führt dorthin.', list: [
+        'Abstimmungen, Hauptversammlungen und Tipps',
+        'Einladungen, Belohnungen und Warnungen',
+        'sortiert nach Dringlichkeit, mit Frist und einem Knopf, der direkt hinführt',
+      ] },
+      { h: 'Stufen und Freischaltungen', text: 'Neue Konten starten auf Stufe 1 mit dem Wichtigsten. Jede weitere Stufe bringt neue Funktionen.', table: { head: ['Stufe', 'Das kommt dazu'], rows: [
+        ['1', 'Aktien kaufen und verkaufen (auch abends und am Wochenende), Depot, Zeitung, Aufgaben, Abstimmen, Tippspiel, Community und Coach'],
+        ['2 bis 9', 'je ein bis zwei Funktionen: ETFs und Schnell-Battle, Anleihen und Battles gegen Spieler, Clans, Politik, Short, Hebelprodukte, eigene Firma, Übernahmen'],
+        ['10', 'Abzeichen „Börsenprofi“'],
+      ] }, list: [
+        'Gesperrte Bereiche tragen ein Schloss mit „ab Stufe X“. Ansehen geht trotzdem.',
+        'Die ganze Leiter zeigt „Aufgaben &amp; Ligen → Stufen“.',
+        'Im Profil lässt sich alles auf einmal freischalten.',
+      ] },
+      { h: 'Hilfe im Spiel', defs: [
+        ['Einsteiger-Modus', 'blendet im Orderticket fortgeschrittene Ordertypen aus.'],
+        ['Einführung', 'zeigt in zwei Minuten die wichtigsten Stellen. Zu finden unter Profil &amp; Einstellungen → „Einführung erneut ansehen“ und im Menü „Mehr“.'],
+        ['„?“ an Überschriften', 'erklärt den jeweiligen Bereich.'],
+        ['<span class="gl-demo">Unterstrichene Begriffe</span>', 'öffnen ihre Erklärung.'],
+        ['Börsencoach', 'fasst im Depot in einer Tagesnotiz zusammen, wie dein Depot dasteht. Er weist auf Klumpenrisiken, hohe Gebühren, riskante Hebelprodukte und ausgelöste Stopps hin.'],
+        ['Hilfe-Chat', 'beantwortet Fragen zum Spiel aus den Texten dieses Handbuchs. Knopf „Frage stellen“ links im Handbuch, außerdem im Menü „Mehr“.'],
+      ] },
+      { h: 'Ablauf eines Handelstags', steps: [
+        '<b>Vorbörse</b>: Orders sammeln',
+        '<b>Eröffnungsauktion</b>',
+        '<b>Fortlaufender Handel</b>',
+        '<b>Schlussauktion</b>',
+        '<b>Abendhandel</b> bis 22 Uhr',
+      ], note: 'Am Wochenende gibt es von 10 bis 18 Uhr Wochenendhandel. Im Turbo-Modus dauert ein Tag nur wenige Minuten.' },
     ],
   },
   {
     id: 'handeln', icon: 'exchange', title: 'Handeln',
+    lead: 'Wie Orders funktionieren, was sie kosten und welche Werte du handeln kannst.',
     body: [
-      '<b>Ordertypen:</b> Limit (Preisgrenze), Market (sofort), Stop-Loss, Stop-Limit, Take-Profit, Trailing-Stop, OCO, Bracket und Iceberg. Gültigkeit: Tag, GTC (bis auf Widerruf), GTD (bis Datum), IOC/FOK (sofort oder gar nicht).',
-      '<b>Gebühren:</b> Maker (Order ruht im Buch) 0,04 %, Taker (Order handelt sofort) 0,05 %, dazu 0,90 € je Order. Viele kleine Trades kosten also überproportional.',
-      '<b>Leerverkauf:</b> Aktien leihen, verkaufen, später günstiger zurückkaufen. Kostet Leihzins, bindet 50 % Sicherheiten, kann zurückgerufen werden. Fällt der Sicherheitenpuffer unter 30 %, droht die Zwangsglattstellung.',
-      '<b>Anlageklassen:</b> Aktien (Gewinne, Dividenden, Hauptversammlungen), Anleihen (fester Kupon, Kurs fällt bei steigenden Zinsen), Rohstoffe (Öl, Erdgas, Gold, Weizen – getrieben von Angebot, Heizsaison, Ernte und Risiko), Devisen und WiboCoin (rund um die Uhr, sehr schwankungsfreudig, kein Leerverkauf; höchstens 25 % des Depotwerts – die <b>Krypto-Grenze</b>).',
-      '<b>Aktien und Indizes:</b> Rund 60 erfundene Firmen aus 15 Branchen – Technologie, Energie, Automobil, Banken, Pharma, Konsum, Industrie, Verteidigung, Immobilien, Versorger, Telekommunikation, Logistik & Transport, Medien & Unterhaltung, Chemie & Rohstoffe und Gesundheit. Sie verteilen sich auf drei Segmente: Leitindex (WIBO-10, die zehn Standardwerte), Mid Caps (WIBO-Mid, die 20 größten übrigen) und Small Caps (WIBO-Small). Der WIBO-All-Share umfasst alle Aktien. Zum Quartalsende werden Mid und Small Caps nach Börsenwert neu eingeteilt (Indexüberprüfung).',
-      '<b>Small Caps:</b> dünneres Orderbuch, breitere Spanne, größere Schwankungen. Große Orders lieber mit Limit und in Teilen; Hebelprodukte gibt es nur auf den Leitindex und seine Werte.',
-      '<b>Marktliste:</b> Suchfeld (Name, Kürzel, Branche), Filter nach Segment, Branche und Merkliste, Sortierung nach Veränderung, Umsatz oder Börsenwert. Der Stern merkt einen Wert.',
-      '<b>Börsenaufsicht:</b> Die fiktive WiBaFin prüft auffälliges Verhalten, z. B. Scheingeschäfte zwischen eigenen Depots oder Handeln mit Insiderwissen aus der Politik. Wiederholte Verstöße kosten Bußgelder.',
+      { h: 'Ordertypen', defs: [
+        ['Limit', 'mit Preisgrenze'],
+        ['Market', 'sofort'],
+        ['Stopps und Ziele', 'Stop-Loss, Stop-Limit, Take-Profit, Trailing-Stop'],
+        ['Weitere', 'OCO, Bracket und Iceberg'],
+      ] },
+      { h: 'Gültigkeit', defs: [
+        ['Tag', 'gilt für den Handelstag'],
+        ['GTC', 'bis auf Widerruf'],
+        ['GTD', 'bis zu einem Datum'],
+        ['IOC / FOK', 'sofort oder gar nicht'],
+      ] },
+      { h: 'Gebühren', table: { head: ['Art', 'Gebühr'], rows: [
+        ['Maker: Order ruht im Buch', '0,04 %'],
+        ['Taker: Order handelt sofort', '0,05 %'],
+        ['zusätzlich je Order', '0,90 €'],
+      ] }, tip: 'Viele kleine Trades kosten überproportional.' },
+      { h: 'Leerverkauf', text: 'Aktien leihen, verkaufen und später günstiger zurückkaufen.', list: [
+        'kostet Leihzins',
+        'bindet 50 % Sicherheiten',
+        'kann zurückgerufen werden',
+      ], warn: 'Fällt der Sicherheitenpuffer unter 30 %, droht die Zwangsglattstellung.' },
+      { h: 'Anlageklassen', defs: [
+        ['Aktien', 'Gewinne, Dividenden, Hauptversammlungen'],
+        ['Anleihen', 'fester Kupon. Der Kurs fällt bei steigenden Zinsen.'],
+        ['Rohstoffe', 'Öl, Erdgas, Gold, Weizen. Getrieben von Angebot, Heizsaison, Ernte und Risiko.'],
+        ['Devisen und WiboCoin', 'rund um die Uhr, sehr schwankungsfreudig, kein Leerverkauf. Höchstens 25 % des Depotwerts: die <b>Krypto-Grenze</b>.'],
+      ] },
+      { h: 'Aktien und Indizes', text: 'Rund 60 erfundene Firmen aus 15 Branchen: Technologie, Energie, Automobil, Banken, Pharma, Konsum, Industrie, Verteidigung, Immobilien, Versorger, Telekommunikation, Logistik &amp; Transport, Medien &amp; Unterhaltung, Chemie &amp; Rohstoffe und Gesundheit. Sie verteilen sich auf drei Segmente:', table: { head: ['Segment', 'Index', 'Inhalt'], rows: [
+        ['Leitindex', 'WIBO-10', 'die zehn Standardwerte'],
+        ['Mid Caps', 'WIBO-Mid', 'die 20 größten übrigen'],
+        ['Small Caps', 'WIBO-Small', 'alle anderen'],
+      ] }, list: [
+        'Der WIBO-All-Share umfasst alle Aktien.',
+        'Zum Quartalsende werden Mid und Small Caps nach Börsenwert neu eingeteilt (Indexüberprüfung).',
+      ] },
+      { h: 'Small Caps', list: [
+        'dünneres Orderbuch, breitere Spanne, größere Schwankungen',
+        'Hebelprodukte gibt es nur auf den Leitindex und seine Werte.',
+      ], tip: 'Große Orders lieber mit Limit und in Teilen aufgeben.' },
+      { h: 'Marktliste', list: [
+        'Suchfeld: Name, Kürzel oder Branche',
+        'Filter nach Segment, Branche und Merkliste',
+        'Sortierung nach Veränderung, Umsatz oder Börsenwert',
+        'Der Stern merkt einen Wert.',
+      ] },
+      { h: 'Börsenaufsicht', text: 'Die fiktive WiBaFin prüft auffälliges Verhalten. Beispiele: Scheingeschäfte zwischen eigenen Depots oder Handeln mit Insiderwissen aus der Politik.', warn: 'Wiederholte Verstöße kosten Bußgelder.' },
     ],
   },
   {
     id: 'kurse', icon: 'chart-up', title: 'Wie entstehen Kurse?',
+    lead: 'Jeder Kurs entsteht im <b>Orderbuch</b> aus den Orders aller Teilnehmer: Spieler, Rivalen und Markt-Bots.',
     body: [
-      'Jeder Kurs entsteht im <b>Orderbuch</b> aus den Orders aller Teilnehmer: Spieler, Rivalen und Markt-Bots. Die Bots kennen für jeden Wert einen <b>inneren Wert</b> und handeln in seine Richtung – sie sind die „Schwerkraft“, die den Kurs zum inneren Wert zieht.',
-      'Der innere Wert ändert sich durch <b>Nachrichten</b> (Stimmung der Branche), <b>Quartalszahlen</b> (Gewinnüberraschungen), <b>Zinsen</b> (Abzinsung zukünftiger Gewinne), <b>Konjunktur</b>, <b>Gesetze</b> und <b>Unternehmensereignisse</b> (Rückkauf, Kapitalerhöhung, Übernahme).',
-      'Große Orders bewegen den Kurs zusätzlich (<b>Market Impact</b>). Dieser Teil klingt wieder ab, weil die Bots die Abweichung zum inneren Wert ausnutzen. Was bleibt, ist nur die Änderung des inneren Werts.',
-      'Auf jeder Wertpapier-Seite zeigt <b>„Warum bewegt sich der Kurs?“</b> die wichtigsten Ursachen der letzten Zeit mit ihrem ungefähren Beitrag.',
+      { h: 'Der innere Wert', text: 'Die Bots kennen für jeden Wert einen <b>inneren Wert</b> und handeln in seine Richtung. Sie sind die „Schwerkraft“, die den Kurs zum inneren Wert zieht. Der innere Wert ändert sich durch:', defs: [
+        ['Nachrichten', 'Stimmung der Branche'],
+        ['Quartalszahlen', 'Gewinnüberraschungen'],
+        ['Zinsen', 'Abzinsung zukünftiger Gewinne'],
+        ['Konjunktur und Gesetze', 'Lage der Wirtschaft und neue Regeln'],
+        ['Unternehmensereignisse', 'Rückkauf, Kapitalerhöhung, Übernahme'],
+      ] },
+      { h: 'Market Impact', list: [
+        'Große Orders bewegen den Kurs zusätzlich.',
+        'Dieser Teil klingt wieder ab, weil die Bots die Abweichung zum inneren Wert ausnutzen.',
+        'Was bleibt, ist nur die Änderung des inneren Werts.',
+      ], tip: 'Auf jeder Wertpapier-Seite zeigt <b>„Warum bewegt sich der Kurs?“</b> die wichtigsten Ursachen der letzten Zeit mit ihrem ungefähren Beitrag.' },
     ],
     chain: [
       { t: 'Ereignis', d: 'Nachricht, Quartalszahlen, Zinsentscheid, Gesetz, HV-Beschluss' },
@@ -729,14 +818,43 @@ export const MANUAL = [
   },
   {
     id: 'bilanz', icon: 'doc', title: 'Bilanz, Rating & Unternehmensanleihen',
+    lead: 'Jedes Unternehmen hat eine Bilanz und ein Rating. Beides wirkt auf Aktie und Anleihen. Du findest alles auf der Wertpapier-Seite im Reiter „Unternehmen“.',
     body: [
-      'Jedes Unternehmen hat eine <b>Bilanz</b>: Eigenkapital (Buchwert), Finanzschulden, Kasse und daraus die Nettoverschuldung. Daraus ergeben sich <b>KBV</b>, <b>Verschuldungsgrad</b> (Nettoschulden/EBITDA, bei Banken die Eigenkapitalquote) und <b>Zinsdeckung</b>. Versorger und Bauwerte arbeiten mit viel Fremdkapital, Software-Firmen fast ohne. Du findest alles auf der Wertpapier-Seite im Reiter „Unternehmen“.',
-      'Die Bilanz lebt mit: Einbehaltene Gewinne erhöhen das Eigenkapital, Verluste zehren es auf. Kapitalerhöhungen bringen Geld in die Kasse, Rückkäufe und Sonderdividenden kosten Kasse – stark verschuldete Firmen dürfen kaum noch ausschütten. Übernahmen werden meist auf Kredit bezahlt und erhöhen die Schulden des Käufers.',
-      '<b>Schulden machen zinsempfindlich:</b> Steigt der Leitzins, steigen bei hoch verschuldeten Firmen die Zinskosten, und in einer Rezession bricht der Gewinn stärker ein. Der Buchwert dient als leichter Anker: Entfernt sich das KBV weit von seinem gewohnten Niveau, zieht er den inneren Wert ein wenig zurück.',
-      'Die fiktive Ratingagentur <b>Meridian</b> vergibt <b>Ratings</b> von AAA bis C, mit Ausblick positiv, stabil oder negativ. Überprüft wird mit den Quartalszahlen und nach großen Ereignissen. Herabstufungen kosten die Aktie etwas, unter BBB− (Hochzins) deutlich mehr. Fällt ein Unternehmen aus (<b>D</b>), werden seine Anleihen zum Restwert abgerechnet und die Aktie bricht ein – das ist sehr selten.',
-      '<b>Unternehmensanleihen</b> handelst du wie WIB2 und WIB10: Rendite = Staatsrendite + Risikoaufschlag nach Rating. Hochzinsanleihen locken mit hohen Kupons, schwanken aber mit dem Rating des Emittenten.',
-      'Es gibt zwei Formen: Anleihen mit <b>konstanter Restlaufzeit</b> (z. B. NVLT5) und Anleihen mit <b>fester Fälligkeit</b> (Name wie „Aegis 3,75 %-Anleihe“, eigene Gruppe „Unternehmensanleihen“ in der Marktliste). Bei diesen schrumpft die Restlaufzeit Tag für Tag, der Kurs läuft auf 100 € zu, und am Fälligkeitstag wird zum Nennwert zurückgezahlt – in alle Depots, auch Battle-Depots und Clan-Fonds. Danach begibt der Emittent manchmal eine neue Anleihe. Fällt er vorher aus, gibt es nur die <b>Rückzahlungsquote</b> (20–50 %); Anleihegläubiger kommen vor den Aktionären dran. Wird der Emittent übernommen, kündigen die Gläubiger und erhalten 100 €.',
-      '<b>Gewinnserien:</b> Steigert ein Unternehmen den Gewinn mehrere Quartale in Folge oder schlägt es die Erwartungen immer wieder, zahlt der Markt ein Aufgeld. Reißt die Serie, kommt ein Enttäuschungsabschlag hinzu – je länger die Serie, desto größer. <b>Branchenausblick:</b> Unter Info → Wirtschaft siehst du, welche Branchen Konjunktur, Inflation, Zinsen und Stimmung gerade begünstigen.',
+      { h: 'Bilanz und Kennzahlen', text: 'Die <b>Bilanz</b> zeigt Eigenkapital (Buchwert), Finanzschulden, Kasse und daraus die Nettoverschuldung. Daraus ergeben sich:', defs: [
+        ['KBV', 'Kurs im Verhältnis zum Buchwert'],
+        ['Verschuldungsgrad', 'Nettoschulden/EBITDA, bei Banken die Eigenkapitalquote'],
+        ['Zinsdeckung', 'wie gut der Gewinn die Zinsen trägt'],
+      ], note: 'Versorger und Bauwerte arbeiten mit viel Fremdkapital, Software-Firmen fast ohne.' },
+      { h: 'Die Bilanz lebt mit', list: [
+        'Einbehaltene Gewinne erhöhen das Eigenkapital, Verluste zehren es auf.',
+        'Kapitalerhöhungen bringen Geld in die Kasse.',
+        'Rückkäufe und Sonderdividenden kosten Kasse. Stark verschuldete Firmen dürfen kaum noch ausschütten.',
+        'Übernahmen werden meist auf Kredit bezahlt und erhöhen die Schulden des Käufers.',
+      ] },
+      { h: 'Schulden machen zinsempfindlich', list: [
+        'Steigt der Leitzins, steigen bei hoch verschuldeten Firmen die Zinskosten.',
+        'In einer Rezession bricht ihr Gewinn stärker ein.',
+        'Der Buchwert dient als leichter Anker: Entfernt sich das KBV weit von seinem gewohnten Niveau, zieht er den inneren Wert ein wenig zurück.',
+      ] },
+      { h: 'Rating', text: 'Die fiktive Ratingagentur <b>Meridian</b> vergibt <b>Ratings</b> von AAA bis C, mit Ausblick positiv, stabil oder negativ. Sie prüft mit den Quartalszahlen und nach großen Ereignissen.', list: [
+        'Herabstufungen kosten die Aktie etwas.',
+        'Unter BBB− (Hochzins) kosten sie deutlich mehr.',
+      ], warn: 'Fällt ein Unternehmen aus (<b>D</b>), werden seine Anleihen zum Restwert abgerechnet, und die Aktie bricht ein. Das ist sehr selten.' },
+      { h: 'Unternehmensanleihen', text: '<b>Unternehmensanleihen</b> handelst du wie WIB2 und WIB10. Rendite = Staatsrendite + Risikoaufschlag nach Rating.', defs: [
+        ['Konstante Restlaufzeit', 'z. B. NVLT5'],
+        ['Feste Fälligkeit', 'Name wie „Aegis 3,75 %-Anleihe“, eigene Gruppe „Unternehmensanleihen“ in der Marktliste'],
+      ], note: 'Hochzinsanleihen locken mit hohen Kupons, schwanken aber mit dem Rating des Emittenten.' },
+      { h: 'Anleihen mit fester Fälligkeit', list: [
+        'Die Restlaufzeit schrumpft Tag für Tag, der Kurs läuft auf 100 € zu.',
+        'Am Fälligkeitstag wird zum Nennwert zurückgezahlt. Das gilt für alle Depots, auch Battle-Depots und Clan-Fonds.',
+        'Danach begibt der Emittent manchmal eine neue Anleihe.',
+        'Fällt er vorher aus, gibt es nur die <b>Rückzahlungsquote</b> (20–50 %). Anleihegläubiger kommen vor den Aktionären dran.',
+        'Wird der Emittent übernommen, kündigen die Gläubiger und erhalten 100 €.',
+      ] },
+      { h: 'Gewinnserien', list: [
+        'Steigert ein Unternehmen den Gewinn mehrere Quartale in Folge oder schlägt es die Erwartungen immer wieder, zahlt der Markt ein Aufgeld.',
+        'Reißt die Serie, kommt ein Enttäuschungsabschlag hinzu. Je länger die Serie, desto größer.',
+      ], tip: '<b>Branchenausblick:</b> Unter Info → Wirtschaft siehst du, welche Branchen Konjunktur, Inflation, Zinsen und Stimmung gerade begünstigen.' },
     ],
     chain: [
       { t: 'Zinsen steigen', d: 'Leitzins und Staatsrenditen höher' },
@@ -748,11 +866,27 @@ export const MANUAL = [
   },
   {
     id: 'wirtschaft', icon: 'bank', title: 'Wirtschaft & Zentralbank',
+    lead: 'Wiborien hat eine eigene Volkswirtschaft mit <b>Wachstum, Inflation, Arbeitslosigkeit</b> und Stimmungsindikatoren. Regelmäßig erscheinen <b>Konjunkturdaten</b>; jede Zahl hat eine Markterwartung.',
     body: [
-      'Wiborien hat eine eigene Volkswirtschaft mit <b>Wachstum, Inflation, Arbeitslosigkeit</b> und Stimmungsindikatoren. Regelmäßig erscheinen <b>Konjunkturdaten</b>; jede Zahl hat eine Markterwartung.',
-      'Die <b>Zentralbank</b> entscheidet in festen Abständen über den <b>Leitzins</b>. Hohe Inflation → Zinserhöhung; schwache Wirtschaft → Senkung. Vorher gibt sie Hinweise, deshalb ist ein Teil schon eingepreist.',
-      '<b>Berichte vom Markt:</b> Nach jedem Zinsentscheid gibt es eine Pressekonferenz, einige Wochen später das Protokoll der Sitzung. Zu den Quartalszahlen großer und gefragter Firmen erscheint ein Auszug aus der Telefonkonferenz, Hoch- und Abstufungen der Analysehäuser werden begründet, Hauptversammlungen und Konzernereignisse (Übernahme, Fusion, Abspaltung, Split) bekommen Reden, Fragen, Pressemitteilung und Einordnung. Einmal je Woche fasst der Rohstoff- und Energiebericht Strom, Gas, Öl, Weizen und WiboCoin zusammen, die Börsenaufsicht WiBaFin veröffentlicht Bescheide. Mit „KI“ markierte Texte formuliert ein Sprachmodell – Zahlen, Kursziele und Ergebnisse stammen immer aus den Regeln, die Texte selbst bewegen keine Kurse.',
-      'Faustregeln: <b>Zinsen hoch</b> → Anleihen und Technologie schwächer, Banken stärker. <b>Wachstum hoch</b> → Industrie, Auto und Konsum stärker. <b>Risiko hoch</b> (Krisen, Konflikte) → Rüstung, Energie und Gold gefragt. <b>Ölpreis hoch</b> → Energie profitiert, Industrie und Konsum leiden. <b>Gas teurer als saisonüblich</b> → Versorger profitieren, Stahl, Industrie und Handel leiden, die Inflation steigt, die Bevölkerung murrt über Heizkosten.',
+      { h: 'Zentralbank und Leitzins', text: 'Die <b>Zentralbank</b> entscheidet in festen Abständen über den <b>Leitzins</b>.', list: [
+        'hohe Inflation → Zinserhöhung',
+        'schwache Wirtschaft → Zinssenkung',
+      ], note: 'Vorher gibt sie Hinweise. Deshalb ist ein Teil schon eingepreist.' },
+      { h: 'Faustregeln', table: { head: ['Lage', 'Folge'], rows: [
+        ['<b>Zinsen hoch</b>', 'Anleihen und Technologie schwächer, Banken stärker'],
+        ['<b>Wachstum hoch</b>', 'Industrie, Auto und Konsum stärker'],
+        ['<b>Risiko hoch</b> (Krisen, Konflikte)', 'Rüstung, Energie und Gold gefragt'],
+        ['<b>Ölpreis hoch</b>', 'Energie profitiert, Industrie und Konsum leiden'],
+        ['<b>Gas teurer als saisonüblich</b>', 'Versorger profitieren. Stahl, Industrie und Handel leiden. Die Inflation steigt, die Bevölkerung murrt über Heizkosten.'],
+      ] } },
+      { h: 'Berichte vom Markt', list: [
+        'Nach jedem Zinsentscheid gibt es eine Pressekonferenz, einige Wochen später das Protokoll der Sitzung.',
+        'Zu den Quartalszahlen großer und gefragter Firmen erscheint ein Auszug aus der Telefonkonferenz.',
+        'Hoch- und Abstufungen der Analysehäuser werden begründet.',
+        'Hauptversammlungen und Konzernereignisse (Übernahme, Fusion, Abspaltung, Split) bekommen Reden, Fragen, Pressemitteilung und Einordnung.',
+        'Einmal je Woche fasst der Rohstoff- und Energiebericht Strom, Gas, Öl, Weizen und WiboCoin zusammen.',
+        'Die Börsenaufsicht WiBaFin veröffentlicht Bescheide.',
+      ], note: 'Mit „KI“ markierte Texte formuliert ein Sprachmodell. Zahlen, Kursziele und Ergebnisse stammen immer aus den Regeln. Die Texte selbst bewegen keine Kurse.' },
     ],
     chain: [
       { t: 'Inflation steigt', d: 'Konjunkturdaten über Erwartung' },
@@ -763,14 +897,41 @@ export const MANUAL = [
   },
   {
     id: 'energie', icon: 'flame', title: 'Energie: Öl, Erdgas & Strom',
+    lead: '<b>Rohöl</b> (OEL) folgt der Weltkonjunktur und den Förderentscheidungen des fiktiven Petrolia-Kartells. <b>Erdgas</b> (GAS, je Megawattstunde) schwankt stärker und hat eigene Treiber. Öl und Gas hängen nur schwach aneinander.',
     body: [
-      '<b>Rohöl</b> (OEL) folgt der Weltkonjunktur und den Förderentscheidungen des fiktiven Petrolia-Kartells. <b>Erdgas</b> (GAS, je Megawattstunde) schwankt stärker und hat eigene Treiber.',
-      '<b>Heizsaison:</b> Das Spieljahr hat Spielmonate. Im Winter ist Gas etwa 15 % teurer als im Jahresschnitt, im Sommer entsprechend billiger. Dieser Verlauf ist eingeplant – auf Inflation und Firmengewinne wirkt nur, was darüber hinausgeht.',
-      '<b>Gasspeicher:</b> Sie werden im Sommer gefüllt (üblich: rund 90 % Mitte Oktober) und im Winter geleert (rund 35 % Mitte April). Liegt der Füllstand vor oder im Winter unter dem Üblichen, steigt der Preis kräftig; im Hochsommer spielt er kaum eine Rolle. Den Füllstand zeigt die <b>Wirtschaftslage</b>, die Netzagentur meldet ihn mit jedem Konjunkturtermin.',
-      '<b>Ereignisse und Nachrichten:</b> Kältewellen, Lieferstörungen an Pipelines, neue Flüssiggas-Terminals und echte Gaspreis-Meldungen bewegen den Preis. Öl und Gas hängen nur schwach aneinander.',
-      '<b>Energielage und Energieindex:</b> Unter Nachrichten → Energie steht die Energielage Wiboriens: Strompreis, Stromverbrauch, Ökostrom-Anteil und Strommix der letzten sieben Tage, Gasverbrauch der letzten Kalenderwoche und Füllstand der Gasspeicher – jeweils neben dem, was in denselben Wochen der Vorjahre üblich war. Die Werte stammen aus echten, öffentlichen Energiedaten und werden regelmäßig abgerufen. Daraus entsteht der <b>Energieindex</b> (100 = üblich). Er verschiebt die inneren Werte von Versorgern, Erzeugern, Ökostrom-Werten und energiehungriger Industrie sowie den Gaspreis langsam und begrenzt (höchstens etwa 2 % je Handelstag, insgesamt einige Prozent), dazu die Energiekosten der Haushalte. Deutliche Abweichungen meldet die Netzagentur Wiborien, aber nicht öfter als etwa alle zwölf Stunden. Fehlen frische Daten, wirkt der Index neutral.',
-      '<b>Datenquellen der Energielage:</b> Strom (Last, Erzeugung nach Energieträgern, Großhandelspreis Deutschland/Luxemburg): Bundesnetzagentur | SMARD.de, Lizenz CC BY 4.0. Gasverbrauch und Füllstand der Gasspeicher in Deutschland: Bundesnetzagentur und Trading Hub Europe, Datenlizenz Deutschland – Namensnennung – 2.0. Optional Gasspeicher aus AGSI+ (Gas Infrastructure Europe), wenn die Spielleitung einen Zugang hinterlegt. Die Daten werden für das Spiel zusammengefasst und mit Vorjahren verglichen; die Institutionen und Unternehmen im Spiel sind frei erfunden.',
-      '<b>Politik:</b> Eine <b>Gaspreisbremse</b> entlastet Haushalte und halbiert die Wirkung teuren Gases auf Inflation und Stimmung – sie kostet den Haushalt aber viel Geld. Eine <b>Speicherpflicht</b> lässt die Betreiber mehr einlagern und stabilisiert den Preis vor dem Winter.',
+      { h: 'Heizsaison', text: 'Das Spieljahr hat Spielmonate. Im Winter ist Gas etwa 15 % teurer als im Jahresschnitt, im Sommer entsprechend billiger.', note: 'Dieser Verlauf ist eingeplant. Auf Inflation und Firmengewinne wirkt nur, was darüber hinausgeht.' },
+      { h: 'Gasspeicher', text: 'Die Speicher werden im Sommer gefüllt und im Winter geleert.', table: { head: ['Zeitpunkt', 'Üblicher Füllstand'], rows: [
+        ['Mitte Oktober', 'rund 90 %'],
+        ['Mitte April', 'rund 35 %'],
+      ] }, list: [
+        'Liegt der Füllstand vor oder im Winter unter dem Üblichen, steigt der Preis kräftig.',
+        'Im Hochsommer spielt er kaum eine Rolle.',
+        'Den Füllstand zeigt die <b>Wirtschaftslage</b>. Die Netzagentur meldet ihn mit jedem Konjunkturtermin.',
+      ] },
+      { h: 'Ereignisse und Nachrichten', text: 'Kältewellen, Lieferstörungen an Pipelines, neue Flüssiggas-Terminals und echte Gaspreis-Meldungen bewegen den Preis.' },
+      { h: 'Energielage', text: 'Unter Nachrichten → Energie steht die Energielage Wiboriens. Jeder Wert steht neben dem, was in denselben Wochen der Vorjahre üblich war:', list: [
+        'Strompreis, Stromverbrauch, Ökostrom-Anteil und Strommix der letzten sieben Tage',
+        'Gasverbrauch der letzten Kalenderwoche',
+        'Füllstand der Gasspeicher',
+      ], note: 'Die Werte stammen aus echten, öffentlichen Energiedaten und werden regelmäßig abgerufen.' },
+      { h: 'Energieindex', text: 'Aus der Energielage entsteht der <b>Energieindex</b> (100 = üblich). Er verschiebt langsam und begrenzt:', list: [
+        'die inneren Werte von Versorgern, Erzeugern, Ökostrom-Werten und energiehungriger Industrie',
+        'den Gaspreis',
+        'die Energiekosten der Haushalte',
+      ], defs: [
+        ['Grenze', 'höchstens etwa 2 % je Handelstag, insgesamt einige Prozent'],
+        ['Meldungen', 'Deutliche Abweichungen meldet die Netzagentur Wiborien, aber nicht öfter als etwa alle zwölf Stunden.'],
+        ['Ohne Daten', 'Fehlen frische Daten, wirkt der Index neutral.'],
+      ] },
+      { h: 'Politik', defs: [
+        ['Gaspreisbremse', 'entlastet Haushalte und halbiert die Wirkung teuren Gases auf Inflation und Stimmung. Sie kostet den Haushalt aber viel Geld.'],
+        ['Speicherpflicht', 'lässt die Betreiber mehr einlagern und stabilisiert den Preis vor dem Winter.'],
+      ] },
+      { h: 'Datenquellen der Energielage', list: [
+        'Strom (Last, Erzeugung nach Energieträgern, Großhandelspreis Deutschland/Luxemburg): Bundesnetzagentur | SMARD.de, Lizenz CC BY 4.0',
+        'Gasverbrauch und Füllstand der Gasspeicher in Deutschland: Bundesnetzagentur und Trading Hub Europe, Datenlizenz Deutschland – Namensnennung – 2.0',
+        'optional Gasspeicher aus AGSI+ (Gas Infrastructure Europe), wenn die Spielleitung einen Zugang hinterlegt',
+      ], note: 'Die Daten werden für das Spiel zusammengefasst und mit Vorjahren verglichen. Die Institutionen und Unternehmen im Spiel sind frei erfunden.' },
     ],
     chain: [
       { t: 'Kältewelle / knapper Speicher', d: 'Füllstand vor dem Winter unter dem Üblichen' },
@@ -783,15 +944,41 @@ export const MANUAL = [
   },
   {
     id: 'politik', icon: 'parliament', title: 'Politik & Gesetze',
+    lead: 'Im Parlament Wiboriens sitzen fiktive Parteien. Ihre Gesetze verändern Gewinne ganzer Branchen und die Konjunktur.',
     body: [
-      'Im Parlament Wiboriens sitzen fiktive Parteien. Die <b>Regierung</b> (Koalition) bringt Gesetze ein; auch Spieler können mit genug Unterstützern Vorlagen einreichen.',
-      'Jede Abstimmung durchläuft Lesung, Debatte und Abstimmung. <b>Spielerstimmen</b> wiegen zusammen höchstens 40 %. In den letzten 10 % ist der Stand verdeckt. Danach braucht das Gesetz die <b>Länderkammer</b>; die Opposition kann das <b>Verfassungsgericht</b> anrufen.',
-      'Gesetze treten nach 2 Handelstagen in Kraft und verändern Gewinne ganzer Branchen und die Konjunktur. Bereits während der Abstimmung preist der Markt die Wahrscheinlichkeit ein (<b>Markterwartung</b>). Im Echtzeitbetrieb enden Abstimmungen abends um 20 Uhr.',
-      'Zur Saisonmitte wird <b>gewählt</b>. Im Wahlkampf gibt es mehr Umfragen, am Wochenende Kundgebungen, kurz vor der Wahl ein <b>TV-Duell</b>. Die neue Regierung bestimmt die Gesetze der zweiten Saisonhälfte.',
-      'Der <b>Staatshaushalt</b> hängt an Konjunktur, Zinsen und teuren Gesetzen. Hohe Defizite erhöhen den Risikoaufschlag, verschlechtern das Rating und belasten Anleihen.',
-      '<b>Stimmungsbericht und „Frag das Volk“:</b> Unter Politik → Bevölkerung steht jede Woche (alle fünf Handelstage) ein <b>Stimmungsbericht</b>, warum welche Gruppe zufrieden ist. Parteimitglieder können unter Vorlagen einen Entwurf vorab testen: <b>„Frag das Volk“</b> zeigt, wie die fünf Gruppen reagieren würden – einmal je Handelstag, gegen eine kleine Gebühr aus dem Hauptdepot.',
-      '<b>Politik in Texten:</b> Zu jeder Vorlage gibt es eine Debatte mit drei bis vier Fraktionen und nach dem Ausschuss einen Bericht „Was ändert sich für wen?“. Unter Parteien &amp; Wahl stehen TV-Duell, Kundgebungen, Koalitionsverhandlungen, Koalitionsvertrag und die Wahlprogramme. Wer ein Amt hat, bekommt gelegentlich <b>Bürgerfragen</b> und kann sie selbst beantworten. Die Wochenreportage „Stimmung in Wiborien“ lässt je Bevölkerungsgruppe eine Person zu Wort kommen. Alle Personen sind erfunden; mit Sprachmodell formulierte Texte tragen das Kürzel „KI“, die Zahlen und Folgen kommen immer aus den Regeln.',
-      'Die <b>Bevölkerung</b> reagiert mit: Fünf Gruppen (Beschäftigte, Rentner, Unternehmen, junge Leute, Land) werden durch Gesetze und Wirtschaftslage zufriedener oder unzufriedener. Das bewegt die <b>Umfragen</b>, das <b>Konsumklima</b> (Konsum- und Autowerte) und kann zu <b>Protesten und Streiks</b> führen. Unter Politik → Bevölkerung siehst du, wer gewinnt und wer verliert.',
+      { h: 'Wer Gesetze einbringt', text: 'Die <b>Regierung</b> (Koalition) bringt Gesetze ein. Auch Spieler können mit genug Unterstützern Vorlagen einreichen.' },
+      { h: 'Weg eines Gesetzes', steps: [
+        '<b>Lesung, Debatte und Abstimmung</b> im Parlament',
+        'Zustimmung der <b>Länderkammer</b>',
+        'Die Opposition kann das <b>Verfassungsgericht</b> anrufen.',
+        'Inkrafttreten nach 2 Handelstagen',
+      ], list: [
+        '<b>Spielerstimmen</b> wiegen zusammen höchstens 40 %.',
+        'In den letzten 10 % der Abstimmung ist der Stand verdeckt.',
+        'Im Echtzeitbetrieb enden Abstimmungen abends um 20 Uhr.',
+      ], tip: 'Schon während der Abstimmung preist der Markt die Wahrscheinlichkeit ein (<b>Markterwartung</b>).' },
+      { h: 'Wahl', text: 'Zur Saisonmitte wird <b>gewählt</b>. Die neue Regierung bestimmt die Gesetze der zweiten Saisonhälfte. Im Wahlkampf gibt es:', list: [
+        'mehr Umfragen',
+        'am Wochenende Kundgebungen',
+        'kurz vor der Wahl ein <b>TV-Duell</b>',
+      ] },
+      { h: 'Staatshaushalt', text: 'Der <b>Staatshaushalt</b> hängt an Konjunktur, Zinsen und teuren Gesetzen. Hohe Defizite erhöhen den Risikoaufschlag, verschlechtern das Rating und belasten Anleihen.' },
+      { h: 'Bevölkerung', text: 'Fünf Gruppen werden durch Gesetze und Wirtschaftslage zufriedener oder unzufriedener: Beschäftigte, Rentner, Unternehmen, junge Leute und Land. Das bewegt:', list: [
+        'die <b>Umfragen</b>',
+        'das <b>Konsumklima</b> (Konsum- und Autowerte)',
+        'im Ernstfall <b>Proteste und Streiks</b>',
+      ], note: 'Unter Politik → Bevölkerung siehst du, wer gewinnt und wer verliert.' },
+      { h: 'Stimmungsbericht und „Frag das Volk“', defs: [
+        ['Stimmungsbericht', 'jede Woche (alle fünf Handelstage) unter Politik → Bevölkerung: warum welche Gruppe zufrieden ist'],
+        ['Frag das Volk', 'für Parteimitglieder unter Vorlagen: zeigt vorab, wie die fünf Gruppen auf einen Entwurf reagieren würden. Einmal je Handelstag, gegen eine kleine Gebühr aus dem Hauptdepot.'],
+      ] },
+      { h: 'Politik in Texten', list: [
+        'Zu jeder Vorlage gibt es eine Debatte mit drei bis vier Fraktionen.',
+        'Nach dem Ausschuss folgt ein Bericht „Was ändert sich für wen?“.',
+        'Unter Parteien &amp; Wahl stehen TV-Duell, Kundgebungen, Koalitionsverhandlungen, Koalitionsvertrag und die Wahlprogramme.',
+        'Wer ein Amt hat, bekommt gelegentlich <b>Bürgerfragen</b> und kann sie selbst beantworten.',
+        'Die Wochenreportage „Stimmung in Wiborien“ lässt je Bevölkerungsgruppe eine Person zu Wort kommen.',
+      ], note: 'Alle Personen sind erfunden. Mit Sprachmodell formulierte Texte tragen das Kürzel „KI“. Die Zahlen und Folgen kommen immer aus den Regeln.' },
     ],
     chain: [
       { t: 'Gesetzentwurf', d: 'z. B. Subvention für Windkraft' },
@@ -803,128 +990,591 @@ export const MANUAL = [
   },
   {
     id: 'feierabend', icon: 'moon', title: 'Feierabend & Wochenende',
+    lead: 'Auch nach Börsenschluss und am Wochenende geht das Spiel weiter: mit außerbörslichem Handel, Hauptversammlungen, Tippspiel und deinem Plan für den nächsten Tag.',
     body: [
-      '<b>Abend- und Wochenendhandel:</b> Nach Schluss bis 22 Uhr und am Wochenende von 10 bis 18 Uhr handelst du sofort mit einem Market Maker – breiterer Spread, höchstens 25.000 € je Order. Diese Kurse sind <b>außerbörslich</b>: Sie entstehen nur, wenn wirklich gehandelt wird, und die Veränderung bezieht sich auf den offiziellen Schlusskurs, der sichtbar bleibt. Index und Indizes rechnen nur mit Börsenkursen.',
-      '<b>Kein Kurs ohne Handel:</b> Nachts und am Wochenende außerhalb des Wochenendhandels bleibt der Kurs stehen. Was in dieser Zeit passiert (Nachrichten, Zinsentscheid, Konjunktur), zeigt die <b>vorbörsliche Indikation</b> – der Kurs, zu dem die Eröffnungsauktion nach heutigem Stand ungefähr öffnen würde. Mit der Eröffnungsauktion wird sie zum Kurs. Liegt dieser jenseits deines Stops, deiner Knock-out-Schwelle oder deines Kursalarms, greift er erst jetzt – zum Eröffnungskurs, nicht zu deinem Auslöser (<b>Eröffnungslücke</b>). Die Ausführungsmeldung nennt die Lücke. WiboCoin handelt rund um die Uhr und ist davon ausgenommen.',
-      '<b>Hauptversammlungen:</b> Einmal pro Saison je Aktie. Aktionäre stimmen über Sonderdividende, Rückkauf, Kapitalerhöhung und Vergütung ab. Fonds stimmen gespalten nach der Stimmrechtsberatung; geschlossene Spieler können sie überstimmen.',
-      '<b>Tippspiel:</b> Fragen zum nächsten Handelstag mit Punkten, Serienbonus und Rangliste. <b>Analysen:</b> Einschätzungen zu Werten, nach 5 Handelstagen ausgewertet. <b>Börsengänge:</b> Zeichnungsfristen laufen gern übers Wochenende.',
-      '<b>Dein Plan:</b> Unter „Termine“ findest du Orders für die Eröffnung, Kursalarme, Watchlist und Termine deiner Werte – und nach jeder Woche einen Wochenrückblick.',
+      { h: 'Abend- und Wochenendhandel', table: { head: ['Wann', 'Zeit'], rows: [
+        ['nach Börsenschluss', 'bis 22 Uhr'],
+        ['am Wochenende', '10 bis 18 Uhr'],
+      ] }, list: [
+        'Du handelst sofort mit einem Market Maker.',
+        'breiterer Spread, höchstens 25.000 € je Order',
+        'Diese Kurse sind <b>außerbörslich</b>: Sie entstehen nur, wenn wirklich gehandelt wird.',
+        'Die Veränderung bezieht sich auf den offiziellen Schlusskurs. Er bleibt sichtbar.',
+        'Index und Indizes rechnen nur mit Börsenkursen.',
+      ] },
+      { h: 'Kein Kurs ohne Handel', text: [
+        'Nachts und am Wochenende außerhalb des Wochenendhandels bleibt der Kurs stehen.',
+        'Was in dieser Zeit passiert (Nachrichten, Zinsentscheid, Konjunktur), zeigt die <b>vorbörsliche Indikation</b>. Das ist der Kurs, zu dem die Eröffnungsauktion nach heutigem Stand ungefähr öffnen würde. Mit der Eröffnungsauktion wird sie zum Kurs.',
+      ], warn: '<b>Eröffnungslücke:</b> Liegt der Eröffnungskurs jenseits deines Stops, deiner Knock-out-Schwelle oder deines Kursalarms, greift er erst jetzt. Es gilt der Eröffnungskurs, nicht dein Auslöser. Die Ausführungsmeldung nennt die Lücke.', note: 'WiboCoin handelt rund um die Uhr und ist davon ausgenommen.' },
+      { h: 'Hauptversammlungen', list: [
+        'einmal pro Saison je Aktie',
+        'Aktionäre stimmen über Sonderdividende, Rückkauf, Kapitalerhöhung und Vergütung ab.',
+        'Fonds stimmen gespalten nach der Stimmrechtsberatung. Geschlossene Spieler können sie überstimmen.',
+      ] },
+      { h: 'Tippspiel, Analysen, Börsengänge', defs: [
+        ['Tippspiel', 'Fragen zum nächsten Handelstag mit Punkten, Serienbonus und Rangliste'],
+        ['Analysen', 'Einschätzungen zu Werten, nach 5 Handelstagen ausgewertet'],
+        ['Börsengänge', 'Zeichnungsfristen laufen gern übers Wochenende.'],
+      ] },
+      { h: 'Dein Plan', text: 'Unter „Termine“ findest du Orders für die Eröffnung, Kursalarme, Watchlist und Termine deiner Werte. Nach jeder Woche kommt ein Wochenrückblick dazu.' },
     ],
   },
   {
     id: 'wettbewerb', icon: 'swords', title: 'Battles, Turniere, Clans & Rivalen',
+    lead: 'Neben der Saisonwertung gibt es Duelle, Turniere und Clans. Rivalen spielen als computergesteuerte Mitspieler mit.',
     body: [
-      '<b>Battles:</b> Duelle in eigenen Depots mit 50.000 €; wer mehr Rendite macht, gewinnt. Sie verändern deine Elo-Wertung, nicht dein Hauptdepot. Die <b>Battle-Uhr</b> läuft nur, solange gehandelt werden kann; <b>Krypto</b>-Battles laufen rund um die Uhr. Am Wochenende gibt es <b>Montags-Tipp</b> (Eröffnungskurse tippen) und <b>Wochenend-Portfolio</b> (Musterdepot bis Montag 12 Uhr). <b>Turniere</b> sind K.-o.-Runden aus Battles, das Sonderturnier am Wochenende spielt diese Wochenend-Modi.',
-      '<b>Clans:</b> bis zu 12 Mitglieder mit gemeinsamem Fonds, Pinnwand, Rangliste und Wochenziel. Fondsanteile zählen zu deinem Depotwert.',
-      '<b>Freunde einladen:</b> Unter Community (und im Profil) findest du deinen persönlichen Link mit QR-Code. Wer sich darüber registriert, ist automatisch mit dir befreundet; nach seinem ersten Handel bekommt ihr beide XP, du den Erfolg „Netzwerker“. Einladungen per E-Mail speichern die Adresse nicht im Klartext, und Empfänger können sich mit einem Klick abmelden.',
-      '<b>Rivalen:</b> computergesteuerte Mitspieler mit Charakter. Sie handeln im selben Orderbuch, machen Politik, zeichnen Börsengänge und tippen – und sehen nur, was du auch siehst.',
-      '<b>Texte rund um dein Spiel:</b> Am Wochenende kommt der Brief <b>„Dein Depot diese Woche“</b> – nur aus deinen eigenen Trades und Positionen: was lief, was kostete Gebühren, wo das Risiko steckt (abschaltbar unter Benachrichtigungen). Laufende Battles haben einen <b>Kommentator</b> bei Führungswechseln und in der Schlussphase; nach dem Ende gibt es einen <b>Spielbericht</b>, nach Turnieren einen Turnierbericht. Clans bekommen eine <b>Chronik</b> mit den Höhepunkten jeder Saison, Anleger einen <b>Brief des Fondsmanagers</b> zum Quartal. Saisonsieger und Jahresmeister erhalten in der Ruhmeshalle eine <b>Laudatio</b>; für seltene Erfolge gibt es eine persönliche <b>Urkunde</b> (unter Fortschritt → Erfolge, nur für dich sichtbar). Im Glossar zeigt <b>„Erklär’s mir an einem Beispiel“</b> einen Begriff an der aktuellen Lage, etwa an der geöffneten Aktie. Ist ein Sprachmodell eingerichtet, formuliert es diese Texte (Kürzel „KI“) – ohne neue Zahlen, ohne Kauf- oder Verkaufsempfehlung und ohne Kursprognose; sonst stehen feste Vorlagen aus den Spieldaten.',
-      '<b>Profilbild:</b> Unter „Profil &amp; Einstellungen“ lädst du ein eigenes Bild hoch (PNG, JPEG oder WebP). Du wählst einen quadratischen Ausschnitt; das Spiel speichert ihn als kleines Bild mit 256 × 256 Pixeln, Kameradaten wie Ort und Aufnahmezeit fallen dabei weg. Wechsel höchstens einmal am Tag. „Entfernen“ bringt das erzeugte Bild mit deinen Initialen zurück. Erlaubt sind nur Bilder, die du verwenden darfst – keine echten Marken oder erkennbaren Personen ohne deren Erlaubnis, nichts Anstößiges. Unpassende Bilder anderer meldest du im Profil mit „Bild melden“.',
+      { h: 'Battles', list: [
+        'Duelle in eigenen Depots mit 50.000 €. Wer mehr Rendite macht, gewinnt.',
+        'Sie verändern deine Elo-Wertung, nicht dein Hauptdepot.',
+        'Die <b>Battle-Uhr</b> läuft nur, solange gehandelt werden kann.',
+        '<b>Krypto</b>-Battles laufen rund um die Uhr.',
+      ] },
+      { h: 'Wochenende und Turniere', defs: [
+        ['Montags-Tipp', 'am Wochenende die Eröffnungskurse tippen'],
+        ['Wochenend-Portfolio', 'Musterdepot bis Montag 12 Uhr'],
+        ['Turniere', 'K.-o.-Runden aus Battles. Das Sonderturnier am Wochenende spielt die Wochenend-Modi.'],
+      ] },
+      { h: 'Clans', list: [
+        'bis zu 12 Mitglieder',
+        'gemeinsamer Fonds, Pinnwand, Rangliste und Wochenziel',
+        'Fondsanteile zählen zu deinem Depotwert.',
+      ] },
+      { h: 'Freunde einladen', steps: [
+        'Unter Community (und im Profil) findest du deinen persönlichen Link mit QR-Code.',
+        'Wer sich darüber registriert, ist automatisch mit dir befreundet.',
+        'Nach seinem ersten Handel bekommt ihr beide XP, du außerdem den Erfolg „Netzwerker“.',
+      ], note: 'Einladungen per E-Mail speichern die Adresse nicht im Klartext. Empfänger können sich mit einem Klick abmelden.' },
+      { h: 'Rivalen', text: 'Rivalen sind computergesteuerte Mitspieler mit Charakter. Sie handeln im selben Orderbuch, machen Politik, zeichnen Börsengänge und tippen. Sie sehen nur, was du auch siehst.' },
+      { h: 'Texte rund um dein Spiel', defs: [
+        ['Dein Depot diese Woche', 'Brief am Wochenende, nur aus deinen eigenen Trades und Positionen: was lief, was Gebühren kostete, wo das Risiko steckt. Abschaltbar unter Benachrichtigungen.'],
+        ['Kommentator', 'in laufenden Battles bei Führungswechseln und in der Schlussphase'],
+        ['Spielbericht', 'nach dem Ende eines Battles, nach Turnieren ein Turnierbericht'],
+        ['Chronik', 'für Clans, mit den Höhepunkten jeder Saison'],
+        ['Brief des Fondsmanagers', 'für Anleger, zum Quartal'],
+        ['Laudatio', 'für Saisonsieger und Jahresmeister in der Ruhmeshalle'],
+        ['Urkunde', 'für seltene Erfolge, unter Fortschritt → Erfolge, nur für dich sichtbar'],
+        ['„Erklär’s mir an einem Beispiel“', 'im Glossar: zeigt einen Begriff an der aktuellen Lage, etwa an der geöffneten Aktie'],
+      ], note: 'Ist ein Sprachmodell eingerichtet, formuliert es diese Texte (Kürzel „KI“): ohne neue Zahlen, ohne Kauf- oder Verkaufsempfehlung und ohne Kursprognose. Sonst stehen feste Vorlagen aus den Spieldaten.' },
+      { h: 'Profilbild', steps: [
+        'Unter „Profil &amp; Einstellungen“ ein eigenes Bild hochladen (PNG, JPEG oder WebP).',
+        'Einen quadratischen Ausschnitt wählen. Das Spiel speichert ihn als kleines Bild mit 256 × 256 Pixeln. Kameradaten wie Ort und Aufnahmezeit fallen dabei weg.',
+      ], list: [
+        'Wechsel höchstens einmal am Tag',
+        '„Entfernen“ bringt das erzeugte Bild mit deinen Initialen zurück.',
+      ], warn: 'Erlaubt sind nur Bilder, die du verwenden darfst: keine echten Marken oder erkennbaren Personen ohne deren Erlaubnis, nichts Anstößiges. Unpassende Bilder anderer meldest du im Profil mit „Bild melden“.' },
     ],
   },
   {
     id: 'firma', icon: 'rocket', title: 'Meine Firma: gründen, führen, an die Börse',
+    lead: 'Ab Stufe 8 gründest du unter „Meine Firma“ eine eigene Aktiengesellschaft, führst sie als Vorstand und bringst sie an die Börse.',
     body: [
-      '<b>Gründung:</b> Ab Stufe 8 (oder nach „Alle Funktionen sofort freischalten“) gründest du unter „Meine Firma“ eine eigene Aktiengesellschaft in Wiborien: Name (mit Namensfilter: keine echten Marken, Orte, Links oder Beleidigungen), Rechtsform, Branche, Sitz, Logo aus dem Logo-Pool und eine Kurzbeschreibung. Die Firmengeschichte schreibt der Wirtschaftsredakteur dazu. Einlage: mindestens 25.000 €, höchstens die Hälfte deines Depotwerts. Freunde und Clan-Mitglieder kannst du als Mitgründer einladen.',
-      '<b>Eigenes Logo:</b> Statt des Pool-Logos kann der Gründer ein eigenes Logo hochladen – im Gründungsformular oder später im Firmenkopf mit „Logo ändern“ (quadratischer Ausschnitt, 128 × 128 Pixel). Es erscheint erst nach Freigabe durch die Spielleitung; bis dahin bleibt das bisherige Logo. Keine echten Marken oder Logos ohne Recht daran.',
-      '<b>Maßstab:</b> Eine echte Firma braucht mehr als 25.000 €. Die Wiborische Gründerbank ergänzt deine Einlage deshalb im Verhältnis 1 : 2.000 durch Förderkredite und stille Beteiligungen. Dein <b>Beteiligungswert</b> = deine Aktien × Kurs (vor dem Börsengang: Buchwert je Aktie) ÷ 2.000. Er zählt in die normale Rangliste – aber nur seine Veränderung seit Saisonbeginn, damit gebundenes Kapital fair gewertet wird.',
-      '<b>Startup-Phase:</b> Vier Hebel bestimmen das Geschäftsmodell: Preis (Masse: mehr Absatz, konjunkturabhängiger; Premium: höhere Marge, ruhiger), Investitionen (Gewinn mitnehmen, normal, offensiv – Forschung zahlt sich verzögert und unsicher aus), Ausrichtung (Wachstum, Effizienz mit Sparprogramm – Streikgefahr – oder ausgewogen) und Verschuldung. Jedes Quartal kommen Zahlen, Bilanz und Bonität wie bei jeder Aktie.',
-      '<b>Börsengang:</b> Nach zwei Quartalen mit Umsatz und Gewinn beantragst du den Börsengang: 25–50 % neue Aktien als Streubesitz, Preisspanne aus dem inneren Wert, Prospekt nur mit Zahlen aus dem Spiel. Gründer zeichnen nicht mit; der Erlös fließt in die Firmenkasse. Bei zu wenig Nachfrage wird abgesagt – neuer Versuch nach einem Quartal.',
-      '<b>Vorstandssitzung:</b> Einmal je Quartal nach den Zahlen: Investieren oder Gewinn mitnehmen, Ausrichtung oder Expansion in eine Nachbarbranche, Dividendenquote (bei schwacher Bonität automatisch gekürzt), Kapitalerhöhung, Rückkauf (höchstens 3 % je Quartal), Kredit aufnehmen oder tilgen und die Prognose (vorsichtig, realistisch, optimistisch). Beschlüsse sind öffentlich und wirken nur über die Zahlen.',
-      '<b>Fairness-Regeln:</b> Gründer und Mitgründer handeln die eigene Aktie nie über das Orderbuch. Nach einer Haltefrist von einer Saison gibt es Eigengeschäfte nur im Handelsfenster nach den Quartalszahlen und vor der Vorstandssitzung (danach Handelssperre bis zu den nächsten Zahlen), gedeckelt und öffentlich als Directors\' Dealings. Verfehlte optimistische Prognosen kosten Glaubwürdigkeit. Die Gründergruppe hält höchstens 75 %. Firmenkasse und Depot sind getrennt.',
-      '<b>Grenzen:</b> eine Firma je Spieler, eine Höchstzahl an Neugründungen je Saison (Einstellung der Spielleitung). Vor dem Börsengang kannst du die Firma auflösen: Alle Inhaber bekommen den Buchwert abzüglich 5 % Abwicklungskosten. Fällt die Bonität ins Bodenlose, droht die Insolvenz.',
-      '<b>Ad-hoc-Meldungen:</b> Nur aus festen Bausteinen und drei Größen, höchstens zwei je Quartal. Sie verschieben die Erwartung der Analysten, nicht den Kurs. Die nächsten Zahlen müssen sie decken – sonst sinkt die Glaubwürdigkeit, und wer dazu im Handelsfenster eigene Aktien verkauft hat, bekommt ein Bußgeld der Börsenaufsicht. Erfährt die Firma Insiderinformationen (Großauftrag, Kundenverlust, Lieferproblem), ist das Handelsfenster zu, bis sie gemeldet sind. Eine Gewinnwarnung muss rechtzeitig kommen, sonst gibt es einen Hinweis der Aufsicht.',
-      '<b>Hauptversammlung:</b> Einmal je Saison. Auf die Tagesordnung setzt der Vorstand Sonderdividende, Kapitalerhöhung, Aktiensplit und Vergütung (aus der Firmenkasse ins Depot, gedeckelt und öffentlich); die Entlastung steht immer darauf. Die Gründergruppe stimmt mit ihren Anteilen, Mitspieler mit ihren Aktien, die Fonds je nach Lage. Bei Vergütung und Entlastung stimmen die Gründer nicht mit. Eine verweigerte Entlastung kostet Glaubwürdigkeit.',
-      '<b>Lobbyarbeit:</b> Für oder gegen ein Gesetz, das die eigene Branche trifft. Kostet Firmenkasse und Ansehen, steht öffentlich im Lobbyregister und kann einen Skandal auslösen (Stimmung, Kursabschlag, Presse). Die Abstimmung ändert sie nicht; tritt das Gesetz in Kraft, wird die Wirkung auf die eigene Aktie etwas gemildert oder verstärkt.',
-      '<b>Ende einer notierten Firma:</b> Übernahmeangebote anderer Firmen (der Vorstand empfiehlt, die Aktionäre entscheiden), Fusion, freiwilliger Rückzug von der Börse (Abfindung mit 10 % Aufschlag) oder Insolvenz bei Note C. Die Spielleitung kann eine Firma ebenfalls beenden. Bei einem Neuaufsetzen der Börse bleiben Spielerfirmen erhalten und werden neu bewertet, sofern die Spielleitung sie nicht ausdrücklich auflöst.',
-      '<b>Unternehmen führen:</b> In „Meine Firma“ liegen Projekte, Lage & Krisen, Partner und Marke im Bereich „Geschäft“, Personal und Standorte unter „Team“, Finanzierung unter „Geld“. Produktprojekte durchlaufen Forschung, Test und Markteinführung – jede Stufe kostet und kann scheitern. Jede Stufe hat ihre eigene Laufzeit (nach Umfang, Budget und Branche, Pharma dauert länger) und wird an ihrem eigenen Tag entschieden; zur Halbzeit kommt ein Zwischenbericht. So fallen die Entscheidungen über das Quartal verteilt an, nicht alle am Berichtstag. Krisen (Produktrückruf, Datenleck, Streikdrohung, Lieferengpass und andere) haben eine kurze Frist; ohne Entscheidung gilt die schlechteste Antwort. Das Lohnniveau bestimmt die Stimmung der Belegschaft (die Mitarbeiterzahl kommt aus den Zahlen der Firma), schlechte Stimmung kann zum Streik führen. Standorte bestimmen Kosten und Energiebedarf; Strom, Gas, Öl und Dollar lassen sich bis zum 1,5-Fachen des Bedarfs absichern.',
-      '<b>Staat und Geld:</b> Förderprogramme des Ministeriums für Wirtschaft zahlen gegen eine Auflage, bei Bruch werden 110 % zurückgefordert. Das Beschaffungsamt schreibt Staatsaufträge aus; nach Lobbyarbeit für die eigene Branche kann die Vergabekammer ein Angebot ausschließen. Firmenanleihen mit Kupon nach Bonität kaufen und handeln Mitspieler; bei einer Pleite gibt es nur die Erlösquote, am Saisonende werden offene Anleihen zum Geldkurs abgerechnet.',
-      '<b>Finanzierung vor dem Börsengang:</b> Ein Startup kann 0, 25 oder 50 % des Quartalsgewinns anteilig an alle Inhaber ausschütten (nach Abgeltungsteuer, nur bei Gewinn, gedeckelt durch Eigenkapital und Kasse). Gründer und Mitgründer können einmal je Quartal Geld nachschießen – mit denselben Grenzen wie bei der Gründung; die neuen Aktien entstehen zum Buchwert je Aktie, der Depotwert bleibt gleich. Nachschuss und Ausschüttung im selben Quartal sind gesperrt, und nach einem Nachschuss gilt eine Haltefrist für Ausschüttungen.',
-      '<b>Mitspieler:</b> Joint Ventures teilen Kosten und Erfolg eines Projekts, Lieferverträge gibt es nur zwischen verschiedenen Branchen und höchstens 2 % neben dem Marktpreis. Firmen derselben Branche können sich einen Preiskampf liefern – meist verlieren beide Marge. Die drei größten Mitspieler unter den Aktionären bilden den Aufsichtsrat und genehmigen Großprojekte, Anleihen, Joint Ventures und neue Standorte. Spieler mit gleichem Anschluss dürfen keine Verträge schließen, zwischen Freunden und Clan-Mitgliedern gilt der Marktpreis. Werbung baut die Marke auf; einmal je Saison gibt es einen Investorentag mit Aktionärsbrief und Fragen.',
-      '<b>Produkte, Marktanteil, Führung:</b> Erfolgreiche Projekte werden Produkte mit Lebenszyklus (Anlauf, Wachstum, Reife, Rückgang); ein Relaunch verlängert die Reife. Der Marktanteil zeigt, wie viel vom Branchenumsatz die Firma hat. Bis zu drei Schlüsselpersonen (Technik, Finanzen, Vertrieb) verbessern Projekte, Finanzierung oder Marke; neue Bewerber gibt es je Firmenmonat (etwa ein Drittel Quartal), und andere Firmen können einmal je Firmenmonat abwerben; die gedeckelte Ablöse geht an die Firma. Meilensteine bringen Abzeichen und ein paar Ranglistenpunkte.',
-      '<b>Patente, Großkunden, Telefonkonferenz, Aktionärsanträge:</b> Unter „Geschäft“ liegen Patente (aus eingeführten Produkten; selbst nutzen, lizenzieren, verkaufen, Nachahmer verklagen) und Großkunden (Zufriedenheit, Vertragsverlängerung mit Halten, Rabatt oder Zusatzleistung; über 30 % Umsatz bei einem Kunden heißt Klumpenrisiko). Unter „Kapitalmarkt“ beantwortest du nach den Zahlen drei Analystenfragen (offen, vorsichtig, ausweichend) und siehst Anträge von Großaktionären mit Prognose; dort gibst du eine Stellungnahme ab. Wer selbst mindestens 5 % einer fremden Spielerfirma hält, stellt Anträge in deren Unternehmensansicht. Alles wirkt über Zahlen, Glaubwürdigkeit oder Streuung – nie direkt auf den Kurs.',
-      '<b>Zukäufe:</b> Eine notierte Firma kann einmal je Saison ein Startup (Zustimmung des Gründers, Prüfung durch die Börsenaufsicht) oder eine kleine Computerfirma (Übernahmeangebot an die Aktionäre, die Bargeld erhalten) derselben oder einer benachbarten Branche kaufen. Nötig sind Bonität ab BB− und tragbare Schulden; der Aufschlag über dem fairen Wert senkt den eigenen Wert.',
-      '<b>Strategie (Verantwortung, Tarif, Ausland, Töchter):</b> Das Verantwortungs-Rating A–E folgt Energie, Belegschaft und Krisen mit Verzögerung; ein nachhaltiger Umbau aus dem Quartalsbudget zahlt sich später aus, Greenwashing kann auffliegen. Einmal im Jahr verhandelt die Gewerkschaft (annehmen, Kompromiss, hart, Schlichtung, Streik). Vier Nachbarländer locken mit eigenem Markt, eigener Währung und Zollrisiko. Zukäufe lassen sich als Tochter führen und später verkaufen, abspalten oder teilweise an die Börse bringen.',
-      '<b>Überblick und Berichte:</b> Die Übersicht zeigt „Als Nächstes“ (alle Fristen mit Warnfarben; einmalige Benachrichtigung einen Tag vor einer Krisenfrist, bei verletzter Förderauflage und fälliger Absicherung), den Gründer-Coach (Regeln mit Erklärung aus euren Zahlen) und etwa nach jedem Drittel des Quartals einen Zwischenstand – ohne zusätzliche Insiderinfos. Der Reiter „Berichte“ zeigt die Gewinnbrücke: die Veränderung des Ergebnisses je Ursache, öffentlich nur grob als Grundgeschäft und Sondereffekte. Pressemitteilungen (Reiter „Marke“, höchstens eine je fünf Handelstage) stehen im Ticker, in der Chronik und im Porträt – ohne Kurswirkung; Mitspieler können sie melden.',
-      '<b>Projekt-Zeitleiste und KI-Texte:</b> Jedes laufende Projekt zeigt einen Zeitbalken (noch X von Y Handelstagen bis zur Entscheidung) und eine Zeitleiste über alle Stufen mit Kosten, Erfolgschance und dem erwarteten Markteintritt; abgeschlossene Projekte zeigen, wo sie gescheitert sind oder welches Produkt daraus wurde. Ist ein Sprachmodell eingerichtet, formuliert es den Vorstandsbrief zum Quartal, Sätze des Gründer-Coachs, kurze Artikel der Börsenzeitung, Antworten des Vorstandsbüros am Investorentag, Lebensläufe der Bewerber, die Lage einer Krise und Namen neuer Produkte – nur aus Zahlen, die ihr ohnehin seht, ohne Wirkung auf Kurs oder Spielwerte. Ohne Sprachmodell gelten feste Vorlagen.',
-      '<b>Unternehmer der Saison:</b> Rangliste der notierten Spielerfirmen nach Wertsteigerung je Aktie seit dem Börsengang (mit Dividenden), Zahl der Ausschüttungen, Rating und Meilensteinen; die drei Besten jeder Saison kommen in die Ruhmeshalle. Analysten (Börsenzeitung und Rivalen) bewerten die Firma nach jeden Zahlen mit Kursziel. Auch KI-Rivalen gründen gelegentlich Firmen.',
+      { h: 'Gründung', text: 'Ab Stufe 8 (oder nach „Alle Funktionen sofort freischalten“) gründest du eine eigene Aktiengesellschaft in Wiborien.', defs: [
+        ['Name', 'mit Namensfilter: keine echten Marken, Orte, Links oder Beleidigungen'],
+        ['Profil', 'Rechtsform, Branche, Sitz, Logo aus dem Logo-Pool und eine Kurzbeschreibung. Die Firmengeschichte schreibt der Wirtschaftsredakteur dazu.'],
+        ['Einlage', 'mindestens 25.000 €, höchstens die Hälfte deines Depotwerts'],
+        ['Mitgründer', 'Freunde und Clan-Mitglieder kannst du einladen.'],
+      ] },
+      { h: 'Eigenes Logo', text: 'Statt des Pool-Logos kann der Gründer ein eigenes Logo hochladen.', list: [
+        'im Gründungsformular oder später im Firmenkopf mit „Logo ändern“',
+        'quadratischer Ausschnitt, 128 × 128 Pixel',
+        'Es erscheint erst nach Freigabe durch die Spielleitung. Bis dahin bleibt das bisherige Logo.',
+      ], warn: 'Keine echten Marken oder Logos ohne Recht daran.' },
+      { h: 'Maßstab und Beteiligungswert', text: [
+        'Eine echte Firma braucht mehr als 25.000 €. Die Wiborische Gründerbank ergänzt deine Einlage deshalb im Verhältnis 1 : 2.000 durch Förderkredite und stille Beteiligungen.',
+        'Dein <b>Beteiligungswert</b> = deine Aktien × Kurs ÷ 2.000. Vor dem Börsengang zählt statt des Kurses der Buchwert je Aktie.',
+      ], note: 'Der Beteiligungswert zählt in die normale Rangliste. Gewertet wird nur seine Veränderung seit Saisonbeginn, damit gebundenes Kapital fair zählt.' },
+      { h: 'Startup-Phase', text: 'Vier Hebel bestimmen das Geschäftsmodell:', defs: [
+        ['Preis', 'Masse: mehr Absatz, konjunkturabhängiger. Premium: höhere Marge, ruhiger.'],
+        ['Investitionen', 'Gewinn mitnehmen, normal oder offensiv. Forschung zahlt sich verzögert und unsicher aus.'],
+        ['Ausrichtung', 'Wachstum, Effizienz mit Sparprogramm (Streikgefahr) oder ausgewogen'],
+        ['Verschuldung', 'wie viel Kredit die Firma aufnimmt'],
+      ], note: 'Jedes Quartal kommen Zahlen, Bilanz und Bonität wie bei jeder Aktie.' },
+      { h: 'Finanzierung vor dem Börsengang', defs: [
+        ['Ausschüttung', '0, 25 oder 50 % des Quartalsgewinns anteilig an alle Inhaber. Nach Abgeltungsteuer, nur bei Gewinn, gedeckelt durch Eigenkapital und Kasse.'],
+        ['Nachschuss', 'Gründer und Mitgründer können einmal je Quartal Geld nachschießen, mit denselben Grenzen wie bei der Gründung. Die neuen Aktien entstehen zum Buchwert je Aktie, der Depotwert bleibt gleich.'],
+      ], note: 'Nachschuss und Ausschüttung im selben Quartal sind gesperrt. Nach einem Nachschuss gilt eine Haltefrist für Ausschüttungen.' },
+      { h: 'Börsengang', steps: [
+        'Nach zwei Quartalen mit Umsatz und Gewinn den Börsengang beantragen.',
+        '25–50 % neue Aktien kommen in den Streubesitz. Die Preisspanne ergibt sich aus dem inneren Wert, der Prospekt enthält nur Zahlen aus dem Spiel.',
+        'Gründer zeichnen nicht mit. Der Erlös fließt in die Firmenkasse.',
+      ], note: 'Bei zu wenig Nachfrage wird abgesagt. Ein neuer Versuch ist nach einem Quartal möglich.' },
+      { h: 'Grenzen', list: [
+        'eine Firma je Spieler',
+        'eine Höchstzahl an Neugründungen je Saison (Einstellung der Spielleitung)',
+        'Vor dem Börsengang kannst du die Firma auflösen. Alle Inhaber bekommen den Buchwert abzüglich 5 % Abwicklungskosten.',
+      ], warn: 'Fällt die Bonität ins Bodenlose, droht die Insolvenz.' },
+      { h: 'Unternehmen führen', text: 'In „Meine Firma“ ist alles nach Bereichen geordnet:', table: { head: ['Bereich', 'Inhalt'], rows: [
+        ['Geschäft', 'Projekte, Lage &amp; Krisen, Partner und Marke'],
+        ['Team', 'Personal und Standorte'],
+        ['Geld', 'Finanzierung'],
+      ] } },
+      { h: 'Projekte', list: [
+        'Produktprojekte durchlaufen Forschung, Test und Markteinführung. Jede Stufe kostet und kann scheitern.',
+        'Jede Stufe hat ihre eigene Laufzeit (nach Umfang, Budget und Branche, Pharma dauert länger) und wird an ihrem eigenen Tag entschieden.',
+        'Zur Halbzeit kommt ein Zwischenbericht.',
+        'So fallen die Entscheidungen über das Quartal verteilt an, nicht alle am Berichtstag.',
+        'Jedes laufende Projekt zeigt einen Zeitbalken (noch X von Y Handelstagen bis zur Entscheidung) und eine Zeitleiste über alle Stufen mit Kosten, Erfolgschance und erwartetem Markteintritt.',
+        'Abgeschlossene Projekte zeigen, wo sie gescheitert sind oder welches Produkt daraus wurde.',
+      ] },
+      { h: 'Krisen, Personal, Standorte', list: [
+        'Das Lohnniveau bestimmt die Stimmung der Belegschaft. Die Mitarbeiterzahl kommt aus den Zahlen der Firma.',
+        'Schlechte Stimmung kann zum Streik führen.',
+        'Standorte bestimmen Kosten und Energiebedarf.',
+        'Strom, Gas, Öl und Dollar lassen sich bis zum 1,5-Fachen des Bedarfs absichern.',
+      ], warn: 'Krisen (Produktrückruf, Datenleck, Streikdrohung, Lieferengpass und andere) haben eine kurze Frist. Ohne Entscheidung gilt die schlechteste Antwort.' },
+      { h: 'Produkte, Marktanteil, Führung', list: [
+        'Erfolgreiche Projekte werden Produkte mit Lebenszyklus: Anlauf, Wachstum, Reife, Rückgang. Ein Relaunch verlängert die Reife.',
+        'Der <b>Marktanteil</b> zeigt, wie viel vom Branchenumsatz die Firma hat.',
+        'Bis zu drei <b>Schlüsselpersonen</b> (Technik, Finanzen, Vertrieb) verbessern Projekte, Finanzierung oder Marke.',
+        'Neue Bewerber gibt es je Firmenmonat (etwa ein Drittel Quartal).',
+        'Andere Firmen können einmal je Firmenmonat abwerben. Die gedeckelte Ablöse geht an die Firma.',
+        '<b>Meilensteine</b> bringen Abzeichen und ein paar Ranglistenpunkte.',
+      ] },
+      { h: 'Mitspieler', list: [
+        '<b>Joint Ventures</b> teilen Kosten und Erfolg eines Projekts.',
+        '<b>Lieferverträge</b> gibt es nur zwischen verschiedenen Branchen und höchstens 2 % neben dem Marktpreis.',
+        'Firmen derselben Branche können sich einen <b>Preiskampf</b> liefern. Meist verlieren beide Marge.',
+        'Die drei größten Mitspieler unter den Aktionären bilden den <b>Aufsichtsrat</b>. Er genehmigt Großprojekte, Anleihen, Joint Ventures und neue Standorte.',
+        'Spieler mit gleichem Anschluss dürfen keine Verträge schließen. Zwischen Freunden und Clan-Mitgliedern gilt der Marktpreis.',
+        '<b>Werbung</b> baut die Marke auf. Einmal je Saison gibt es einen <b>Investorentag</b> mit Aktionärsbrief und Fragen.',
+      ] },
+      { h: 'Staat und Geld', defs: [
+        ['Förderprogramme', 'Das Ministerium für Wirtschaft zahlt gegen eine Auflage. Bei Bruch werden 110 % zurückgefordert.'],
+        ['Staatsaufträge', 'Das Beschaffungsamt schreibt sie aus. Nach Lobbyarbeit für die eigene Branche kann die Vergabekammer ein Angebot ausschließen.'],
+        ['Firmenanleihen', 'mit Kupon nach Bonität. Mitspieler kaufen und handeln sie. Bei einer Pleite gibt es nur die Erlösquote, am Saisonende werden offene Anleihen zum Geldkurs abgerechnet.'],
+      ] },
+      { h: 'Patente, Großkunden, Kapitalmarkt', defs: [
+        ['Patente', 'unter „Geschäft“, aus eingeführten Produkten: selbst nutzen, lizenzieren, verkaufen, Nachahmer verklagen'],
+        ['Großkunden', 'unter „Geschäft“: Zufriedenheit, Vertragsverlängerung mit Halten, Rabatt oder Zusatzleistung. Über 30 % Umsatz bei einem Kunden heißt Klumpenrisiko.'],
+        ['Telefonkonferenz', 'unter „Kapitalmarkt“: nach den Zahlen drei Analystenfragen beantworten (offen, vorsichtig, ausweichend)'],
+        ['Aktionärsanträge', 'unter „Kapitalmarkt“: Anträge von Großaktionären mit Prognose, dazu gibst du eine Stellungnahme ab. Wer selbst mindestens 5 % einer fremden Spielerfirma hält, stellt Anträge in deren Unternehmensansicht.'],
+      ], note: 'Alles wirkt über Zahlen, Glaubwürdigkeit oder Streuung, nie direkt auf den Kurs.' },
+      { h: 'Strategie', defs: [
+        ['Verantwortung', 'Das Verantwortungs-Rating A–E folgt Energie, Belegschaft und Krisen mit Verzögerung. Ein nachhaltiger Umbau aus dem Quartalsbudget zahlt sich später aus, Greenwashing kann auffliegen.'],
+        ['Tarif', 'Einmal im Jahr verhandelt die Gewerkschaft: annehmen, Kompromiss, hart, Schlichtung, Streik.'],
+        ['Ausland', 'Vier Nachbarländer locken mit eigenem Markt, eigener Währung und Zollrisiko.'],
+        ['Töchter', 'Zukäufe lassen sich als Tochter führen und später verkaufen, abspalten oder teilweise an die Börse bringen.'],
+      ] },
+      { h: 'Überblick und Berichte', defs: [
+        ['Als Nächstes', 'alle Fristen mit Warnfarben. Eine einmalige Benachrichtigung kommt einen Tag vor einer Krisenfrist, bei verletzter Förderauflage und bei fälliger Absicherung.'],
+        ['Gründer-Coach', 'Regeln mit Erklärung aus euren Zahlen'],
+        ['Zwischenstand', 'etwa nach jedem Drittel des Quartals, ohne zusätzliche Insiderinfos'],
+        ['Gewinnbrücke', 'im Reiter „Berichte“: die Veränderung des Ergebnisses je Ursache. Öffentlich nur grob als Grundgeschäft und Sondereffekte.'],
+        ['Pressemitteilungen', 'im Reiter „Marke“, höchstens eine je fünf Handelstage. Sie stehen im Ticker, in der Chronik und im Porträt, ohne Kurswirkung. Mitspieler können sie melden.'],
+      ] },
+      { h: 'KI-Texte', text: 'Ist ein Sprachmodell eingerichtet, formuliert es:', list: [
+        'den Vorstandsbrief zum Quartal und Sätze des Gründer-Coachs',
+        'kurze Artikel der Börsenzeitung',
+        'Antworten des Vorstandsbüros am Investorentag',
+        'Lebensläufe der Bewerber, die Lage einer Krise und Namen neuer Produkte',
+      ], note: 'Dafür nutzt es nur Zahlen, die ihr ohnehin seht. Die Texte wirken nicht auf Kurs oder Spielwerte. Ohne Sprachmodell gelten feste Vorlagen.' },
+      { h: 'Vorstandssitzung', text: 'Einmal je Quartal nach den Zahlen. Du entscheidest über:', list: [
+        'Investieren oder Gewinn mitnehmen',
+        'Ausrichtung oder Expansion in eine Nachbarbranche',
+        'Dividendenquote (bei schwacher Bonität automatisch gekürzt)',
+        'Kapitalerhöhung und Rückkauf (höchstens 3 % je Quartal)',
+        'Kredit aufnehmen oder tilgen',
+        'Prognose: vorsichtig, realistisch oder optimistisch',
+      ], note: 'Beschlüsse sind öffentlich und wirken nur über die Zahlen.' },
+      { h: 'Fairness-Regeln', list: [
+        'Gründer und Mitgründer handeln die eigene Aktie nie über das Orderbuch.',
+        'Eigengeschäfte gibt es erst nach einer Haltefrist von einer Saison und nur im Handelsfenster: nach den Quartalszahlen und vor der Vorstandssitzung. Danach gilt eine Handelssperre bis zu den nächsten Zahlen.',
+        'Eigengeschäfte sind gedeckelt und öffentlich (Directors\' Dealings).',
+        'Verfehlte optimistische Prognosen kosten Glaubwürdigkeit.',
+        'Die Gründergruppe hält höchstens 75 %.',
+        'Firmenkasse und Depot sind getrennt.',
+      ] },
+      { h: 'Ad-hoc-Meldungen', list: [
+        'nur aus festen Bausteinen und drei Größen, höchstens zwei je Quartal',
+        'Sie verschieben die Erwartung der Analysten, nicht den Kurs.',
+        'Erfährt die Firma Insiderinformationen (Großauftrag, Kundenverlust, Lieferproblem), ist das Handelsfenster zu, bis sie gemeldet sind.',
+        'Eine Gewinnwarnung muss rechtzeitig kommen, sonst gibt es einen Hinweis der Aufsicht.',
+      ], warn: 'Die nächsten Zahlen müssen die Meldung decken. Sonst sinkt die Glaubwürdigkeit. Wer dazu im Handelsfenster eigene Aktien verkauft hat, bekommt ein Bußgeld der Börsenaufsicht.' },
+      { h: 'Hauptversammlung', list: [
+        'einmal je Saison',
+        'Auf die Tagesordnung setzt der Vorstand Sonderdividende, Kapitalerhöhung, Aktiensplit und Vergütung (aus der Firmenkasse ins Depot, gedeckelt und öffentlich).',
+        'Die Entlastung steht immer darauf.',
+        'Die Gründergruppe stimmt mit ihren Anteilen, Mitspieler mit ihren Aktien, die Fonds je nach Lage.',
+        'Bei Vergütung und Entlastung stimmen die Gründer nicht mit.',
+      ], warn: 'Eine verweigerte Entlastung kostet Glaubwürdigkeit.' },
+      { h: 'Lobbyarbeit', text: 'Für oder gegen ein Gesetz, das die eigene Branche trifft.', list: [
+        'kostet Firmenkasse und Ansehen',
+        'steht öffentlich im Lobbyregister',
+        'kann einen Skandal auslösen (Stimmung, Kursabschlag, Presse)',
+        'Die Abstimmung ändert sie nicht. Tritt das Gesetz in Kraft, wird die Wirkung auf die eigene Aktie etwas gemildert oder verstärkt.',
+      ] },
+      { h: 'Zukäufe', text: 'Eine notierte Firma kann einmal je Saison zukaufen, aus derselben oder einer benachbarten Branche:', defs: [
+        ['Startup', 'mit Zustimmung des Gründers und Prüfung durch die Börsenaufsicht'],
+        ['Kleine Computerfirma', 'per Übernahmeangebot an die Aktionäre, die Bargeld erhalten'],
+      ], list: [
+        'Nötig sind Bonität ab BB− und tragbare Schulden.',
+        'Der Aufschlag über dem fairen Wert senkt den eigenen Wert.',
+      ] },
+      { h: 'Unternehmer der Saison', list: [
+        'Rangliste der notierten Spielerfirmen nach Wertsteigerung je Aktie seit dem Börsengang (mit Dividenden), Zahl der Ausschüttungen, Rating und Meilensteinen',
+        'Die drei Besten jeder Saison kommen in die Ruhmeshalle.',
+        'Analysten (Börsenzeitung und Rivalen) bewerten die Firma nach jeden Zahlen mit Kursziel.',
+        'Auch KI-Rivalen gründen gelegentlich Firmen.',
+      ] },
+      { h: 'Ende einer notierten Firma', list: [
+        'Übernahmeangebot einer anderen Firma: Der Vorstand empfiehlt, die Aktionäre entscheiden.',
+        'Fusion',
+        'freiwilliger Rückzug von der Börse: Abfindung mit 10 % Aufschlag',
+        'Insolvenz bei Note C',
+        'Die Spielleitung kann eine Firma ebenfalls beenden.',
+      ], note: 'Bei einem Neuaufsetzen der Börse bleiben Spielerfirmen erhalten und werden neu bewertet, sofern die Spielleitung sie nicht ausdrücklich auflöst.' },
     ],
   },
   {
     id: 'punkte', icon: 'star', title: 'Punkte, Ranglisten & Saison',
+    lead: 'Gewertet wird die <b>Rendite deines Hauptdepots</b> in der Saison (ab 5 Trades). Daneben sammelst du XP für deine Stufe und Karrierepunkte über alle Saisons.',
     body: [
-      'Gewertet wird die <b>Rendite deines Hauptdepots</b> in der Saison (ab 5 Trades). Dazu gibt es <b>XP</b> für Aufgaben, Erfolge, Battles, Tipps, Analysen und HV-Stimmen; XP bestimmen deine Stufe und Liga.',
-      'Eigene Ranglisten gibt es für Battles (Elo), Clans, Prognose-Profis (Tippspiel) und Analysten. Am Saisonende werden Ligen gewertet, alle Depots starten neu; XP und Stufe bleiben.',
-      '<b>Karriere über alle Saisons:</b> Am Saisonende gibt es Karrierepunkte (höchstens 150 je Saison) für Platzierung und Perzentil, Liga mit Auf- und Abstieg, Rendite gegen den WIBO-10, Saisonziele, Battle- und Turniersiege sowie deine Firma (Unternehmer-Rangliste, neue Meilensteine). „Aufgaben &amp; Ligen → Karriere“ zeigt je Baustein, wie die Punkte zustande kamen, den Zwischenstand der laufenden Saison, dein Trophäenregal und das Archiv aller Saisons (Rendite, Platz, Liga, bestes und schlechtestes Papier, Firma).',
-      '<b>Karriererang, ewige Rangliste, Jahreswertung:</b> Aus den Punkten ergibt sich dein Karriererang vom Praktikanten bis zur Börsenlegende – getrennt von der Stufe, die deine Erfahrung misst. Die Ranglisten „Ewig“ und „Jahr“ (vier Saisons) zeigen dazu das Ø-Perzentil der letzten vier Saisons; der Jahresmeister kommt in die Ruhmeshalle. Karrierepunkte bringen nur Ansehen: Rahmen am Avatar und Profil-Titel, nie Startgeld.',
-      '<b>Saisonwechsel:</b> Zurückgesetzt wird nur das Depot. Es bleiben Stufe, Liga, Erfolge, Karriere, Trophäen sowie deine Firma und deine Gründerbeteiligung. Einige Tage vor Saisonende erinnert ein Hinweis daran.',
+      { h: 'XP, Stufe und Liga', text: '<b>XP</b> gibt es für Aufgaben, Erfolge, Battles, Tipps, Analysen und HV-Stimmen. XP bestimmen deine Stufe und Liga.' },
+      { h: 'Weitere Ranglisten', list: [
+        'Battles (Elo)',
+        'Clans',
+        'Prognose-Profis (Tippspiel)',
+        'Analysten',
+      ] },
+      { h: 'Karriere über alle Saisons', text: 'Am Saisonende gibt es Karrierepunkte, höchstens 150 je Saison. Sie kommen aus:', list: [
+        'Platzierung und Perzentil',
+        'Liga mit Auf- und Abstieg',
+        'Rendite gegen den WIBO-10',
+        'Saisonzielen',
+        'Battle- und Turniersiegen',
+        'deiner Firma (Unternehmer-Rangliste, neue Meilensteine)',
+      ], note: '„Aufgaben &amp; Ligen → Karriere“ zeigt je Baustein, wie die Punkte zustande kamen. Dazu den Zwischenstand der laufenden Saison, dein Trophäenregal und das Archiv aller Saisons (Rendite, Platz, Liga, bestes und schlechtestes Papier, Firma).' },
+      { h: 'Karriererang, ewige Rangliste, Jahreswertung', list: [
+        'Aus den Punkten ergibt sich dein Karriererang vom Praktikanten bis zur Börsenlegende. Er ist getrennt von der Stufe, die deine Erfahrung misst.',
+        'Die Ranglisten „Ewig“ und „Jahr“ (vier Saisons) zeigen dazu das Ø-Perzentil der letzten vier Saisons.',
+        'Der Jahresmeister kommt in die Ruhmeshalle.',
+      ], note: 'Karrierepunkte bringen nur Ansehen: Rahmen am Avatar und Profil-Titel, nie Startgeld.' },
+      { h: 'Saisonwechsel', text: 'Am Saisonende werden Ligen gewertet, und alle Depots starten neu. Zurückgesetzt wird nur das Depot. Es bleiben:', list: [
+        'Stufe und XP',
+        'Liga, Erfolge, Karriere und Trophäen',
+        'deine Firma und deine Gründerbeteiligung',
+      ], note: 'Einige Tage vor Saisonende erinnert ein Hinweis daran.' },
     ],
   },
   {
     id: 'werkzeuge', icon: 'shield-check', title: 'Werkzeuge: Absichern, Rechner & Alarme',
+    lead: 'Kleine Helfer für Risiko, Positionsgröße und Überblick.',
     body: [
-      '<b>Absichern im Depot:</b> Neben jeder Position setzt „Absichern“ mit einem Klick einen Stop-Loss für die ganze Stückzahl – 5, 10 oder 15 % vom Kurs entfernt, mit Vorschau des möglichen Verlusts. Gibt es schon einen Stop, heißt der Knopf „Stop ändern“; der neue Stop steht, bevor der alte gestrichen wird.',
-      '<b>Positionsgrößen-Rechner:</b> Im Orderticket unter „Positionsgröße berechnen“. Du legst fest, wie viel ein ausgelöster Stop höchstens kosten darf (Prozent vom Depot oder Euro), und bekommst die passende Stückzahl – mit Gebühren und deiner Kaufkraft gerechnet.',
-      '<b>Prozent-Schnellwahl für den Auslöser:</b> Bei Stop-Loss, Stop-Limit und Take-Profit setzt ein Klick auf 2, 5, 10, 15 oder 20 % den Auslösekurs in diesem Abstand zum aktuellen Kurs. Das Prozentfeld daneben nimmt auch eigene Werte.',
-      '<b>Kursalarme in Prozent:</b> Neben dem Euro-Alarm gibt es „seit Kauf“ (Kurs ±X % gegenüber deinem Einstand) und „Tagesbewegung“ (heute mehr als X % gegenüber dem Vortagesschluss). Ein Alarm meldet sich nur – gehandelt wird nicht. Mit Taby verbunden, nennt die Erinnerung die Prozentmarke.',
-      '<b>Während du weg warst:</b> Nach mehr als 12 Stunden Pause zeigt das Spiel einmal, was passiert ist: Depotentwicklung, ausgeführte und ausgelaufene Orders, ausgelöste Stopps, Meldungen zu deinen Werten, neue Gesetze, Rang und verpasste Zeitungen.',
-      '<b>Saisonziele:</b> Bis zum 7. Tag einer Saison wählst du bis zu zwei persönliche Ziele, z. B. den WIBO-10 schlagen oder höchstens 15 % Rückgang. Jedes erreichte Ziel bringt 150 XP; das Ergebnis steht im Saisonrückblick und auf dem Rückblick-Bild („Als Bild speichern“).',
-      '<b>Leserbriefe:</b> Unter den Leserbriefen der Börsenzeitung schreibst du selbst (15 bis 400 Zeichen, einer je Tag). Die Spielleitung wählt aus, was in der nächsten Ausgabe erscheint.',
+      { h: 'Absichern im Depot', list: [
+        'Neben jeder Position setzt „Absichern“ mit einem Klick einen Stop-Loss für die ganze Stückzahl.',
+        'Abstand: 5, 10 oder 15 % vom Kurs, mit Vorschau des möglichen Verlusts.',
+        'Gibt es schon einen Stop, heißt der Knopf „Stop ändern“. Der neue Stop steht, bevor der alte gestrichen wird.',
+      ] },
+      { h: 'Positionsgrößen-Rechner', text: 'Im Orderticket unter „Positionsgröße berechnen“.', steps: [
+        'Festlegen, wie viel ein ausgelöster Stop höchstens kosten darf: Prozent vom Depot oder Euro.',
+        'Der Rechner nennt die passende Stückzahl, mit Gebühren und deiner Kaufkraft gerechnet.',
+      ] },
+      { h: 'Prozent-Schnellwahl für den Auslöser', list: [
+        'Bei Stop-Loss, Stop-Limit und Take-Profit setzt ein Klick auf 2, 5, 10, 15 oder 20 % den Auslösekurs in diesem Abstand zum aktuellen Kurs.',
+        'Das Prozentfeld daneben nimmt auch eigene Werte.',
+      ] },
+      { h: 'Kursalarme in Prozent', text: 'Neben dem Euro-Alarm gibt es zwei Prozent-Alarme:', table: { head: ['Alarm', 'meldet sich, wenn …'], rows: [
+        ['seit Kauf', 'der Kurs ±X % gegenüber deinem Einstand liegt'],
+        ['Tagesbewegung', 'der Kurs heute mehr als X % gegenüber dem Vortagesschluss liegt'],
+      ] }, note: 'Ein Alarm meldet sich nur, gehandelt wird nicht. Mit Taby verbunden, nennt die Erinnerung die Prozentmarke.' },
+      { h: 'Während du weg warst', text: 'Nach mehr als 12 Stunden Pause zeigt das Spiel einmal, was passiert ist:', list: [
+        'Depotentwicklung',
+        'ausgeführte und ausgelaufene Orders, ausgelöste Stopps',
+        'Meldungen zu deinen Werten',
+        'neue Gesetze, Rang und verpasste Zeitungen',
+      ] },
+      { h: 'Saisonziele', list: [
+        'Bis zum 7. Tag einer Saison wählst du bis zu zwei persönliche Ziele, z. B. den WIBO-10 schlagen oder höchstens 15 % Rückgang.',
+        'Jedes erreichte Ziel bringt 150 XP.',
+        'Das Ergebnis steht im Saisonrückblick und auf dem Rückblick-Bild („Als Bild speichern“).',
+      ] },
+      { h: 'Leserbriefe', list: [
+        'Unter den Leserbriefen der Börsenzeitung schreibst du selbst: 15 bis 400 Zeichen, einer je Tag.',
+        'Die Spielleitung wählt aus, was in der nächsten Ausgabe erscheint.',
+      ] },
     ],
   },
   {
     id: 'hebel', icon: 'bolt', title: 'Hebelprodukte: Optionsscheine & Turbos',
+    lead: 'Die fiktive <b>Wiborische Handelsbank</b> gibt laufend Optionsscheine und Turbo-Zertifikate heraus. Damit setzt du gehebelt auf steigende oder fallende Kurse. Ein Totalverlust ist möglich.',
     body: [
-      'Die fiktive <b>Wiborische Handelsbank</b> gibt laufend Optionsscheine und Turbo-Zertifikate heraus. Du handelst sie direkt mit ihr: Sie stellt einen <b>Geldkurs</b> (zu dem sie kauft) und einen <b>Briefkurs</b> (zu dem sie verkauft), solange der Basiswert gehandelt wird – auch im Abend- und Wochenendhandel, bei WiboCoin rund um die Uhr. In Auktionen und Volatilitätsunterbrechungen ruht der Handel. Gebühren wie bei Aktien, höchstens 25.000 € je Order und 50.000 € Einsatz je Basiswert.',
-      '<b>Optionsscheine</b> gibt es als <b>Call</b> (steigende Kurse) und <b>Put</b> (fallende Kurse) mit Laufzeiten von etwa einem Monat, einem Quartal und einem Jahr (in Handelstagen des Spielkalenders). Am Fälligkeitstag wird zum <b>Schlusskurs</b> bar abgerechnet: innerer Wert × Bezugsverhältnis. Verfallene Serien ersetzt der Emittent durch neue mit Basispreisen um den aktuellen Kurs.',
-      '<b>Beispielrechnung Call:</b> NVLT steht bei 142,50 €. Call mit Basispreis 150 €, Bezugsverhältnis 0,1, Laufzeit ein Quartal, Brief 0,57 €. Break-even: 150 + 0,57 ÷ 0,1 = <b>155,70 €</b> (Aufgeld 9,3 %). Du kaufst 1.000 Stück für 570 € plus 1,19 € Gebühr. Schließt NVLT am Fälligkeitstag bei 165 €, bekommst du (165 − 150) × 0,1 = 1,50 € je Schein, also 1.500 € (+163 %). Schließt NVLT bei 150 € oder darunter, verfällt der Schein wertlos – <b>Totalverlust</b> von 571,19 €. Steigt NVLT nur langsam auf 152 €, bekommst du 0,20 € je Schein und verlierst trotz steigender Aktie 65 %.',
-      '<b>Kennzahlen im Ticket:</b> Omega (Hebel) – so viele Prozent bewegt sich der Schein bei 1 % Kursbewegung; Delta – Preisänderung je 1 € Kursänderung; Aufgeld und Break-even; Theta – Wertverlust pro Handelstag; implizite Volatilität – Schwankungsannahme des Emittenten (Black-Scholes mit Leitzins und erwarteten Dividenden).',
-      '<b>Turbos</b> (Knock-out-Zertifikate) haben keine Laufzeit. Ein Turbo Long ist (Kurs − Basispreis) × Bezugsverhältnis wert, ein Turbo Short umgekehrt, plus ein kleines Aufgeld. <b>Beispielrechnung Turbo:</b> Turbo Long NVLT mit Schwelle 130,75 €, Bezugsverhältnis 0,1, Preis ≈ 1,19 €, Hebel ≈ 12. Steigt NVLT um 2 % auf 145,35 €, ist der Turbo etwa 1,46 € wert (+23 %). Berührt NVLT 130,75 € – auch nur mit einem einzigen Umsatz –, verfällt der Turbo <b>sofort wertlos</b>. Jeden Handelstag steigt die Schwelle um die <b>Finanzierungskosten</b>: bei 2,5 % Leitzins und 3 % Aufschlag etwa 130,75 × 5,5 % ÷ 84 ≈ 0,09 €.',
-      '<b>Im Depot</b> stehen Hebelprodukte in einer eigenen Gruppe mit Wert (zum Geldkurs), G/V, Hebel und Abstand zum Knock-out bzw. Fälligkeit. Sie zählen zum Depotwert und zur Rangliste, belasten aber keine Margin. Leerverkäufe von Scheinen gibt es nicht – du kannst höchstens deinen Einsatz verlieren. Am <b>Saisonende</b> wird alles zum Geldkurs ausgebucht. In Battles sind Hebelprodukte erlaubt (im Modus „Nur Long“ nur Call und Turbo Long, bei „3 Aktien“ nur auf die gezogenen Werte), im <b>Clan-Fonds nicht</b>: Dort verwaltet einer das Geld vieler, ein Totalverlust träfe alle.',
-      '<b>Mein Tag</b> warnt, wenn ein Turbo weniger als 3 % von der Schwelle entfernt ist und wenn eigene Optionsscheine heute oder morgen fällig werden; die Fälligkeiten stehen auch im Kalender. Im Einsteiger-Modus zeigt der Reiter die Produkte erst nach einem Risikohinweis; vor dem ersten Kauf musst du den Hinweis bestätigen: <i>Totalverlust möglich, Zeitwert schmilzt täglich, Knock-out kann jederzeit eintreten.</i>',
+      { h: 'So handelst du sie', list: [
+        'direkt mit der Bank: Sie stellt einen <b>Geldkurs</b> (zu dem sie kauft) und einen <b>Briefkurs</b> (zu dem sie verkauft)',
+        'solange der Basiswert gehandelt wird, auch im Abend- und Wochenendhandel, bei WiboCoin rund um die Uhr',
+        'In Auktionen und Volatilitätsunterbrechungen ruht der Handel.',
+      ], table: { head: ['Regel', 'Wert'], rows: [
+        ['Gebühren', 'wie bei Aktien'],
+        ['je Order', 'höchstens 25.000 €'],
+        ['Einsatz je Basiswert', 'höchstens 50.000 €'],
+      ] } },
+      { h: 'Optionsscheine', defs: [
+        ['Call', 'für steigende Kurse'],
+        ['Put', 'für fallende Kurse'],
+      ], list: [
+        'Laufzeiten von etwa einem Monat, einem Quartal und einem Jahr (in Handelstagen des Spielkalenders)',
+        'Am Fälligkeitstag wird zum <b>Schlusskurs</b> bar abgerechnet: innerer Wert × Bezugsverhältnis.',
+        'Verfallene Serien ersetzt der Emittent durch neue mit Basispreisen um den aktuellen Kurs.',
+      ] },
+      { h: 'Beispielrechnung Call', table: { head: ['Angabe', 'Wert'], rows: [
+        ['Aktie NVLT', '142,50 €'],
+        ['Call: Basispreis, Bezugsverhältnis', '150 €, 0,1'],
+        ['Laufzeit, Briefkurs', 'ein Quartal, 0,57 €'],
+        ['Break-even', '150 + 0,57 ÷ 0,1 = <b>155,70 €</b> (Aufgeld 9,3 %)'],
+        ['Kauf', '1.000 Stück für 570 € plus 1,19 € Gebühr'],
+      ] }, defs: [
+        ['NVLT schließt am Fälligkeitstag bei 165 €', '(165 − 150) × 0,1 = 1,50 € je Schein, also 1.500 € (+163 %)'],
+        ['NVLT schließt bei 150 € oder darunter', 'Der Schein verfällt wertlos: <b>Totalverlust</b> von 571,19 €.'],
+        ['NVLT steigt nur langsam auf 152 €', '0,20 € je Schein. Du verlierst trotz steigender Aktie 65 %.'],
+      ] },
+      { h: 'Kennzahlen im Ticket', defs: [
+        ['Omega (Hebel)', 'So viele Prozent bewegt sich der Schein bei 1 % Kursbewegung.'],
+        ['Delta', 'Preisänderung je 1 € Kursänderung'],
+        ['Aufgeld und Break-even', 'wie in der Beispielrechnung'],
+        ['Theta', 'Wertverlust pro Handelstag'],
+        ['Implizite Volatilität', 'Schwankungsannahme des Emittenten (Black-Scholes mit Leitzins und erwarteten Dividenden)'],
+      ] },
+      { h: 'Turbos', text: '<b>Turbos</b> (Knock-out-Zertifikate) haben keine Laufzeit.', defs: [
+        ['Turbo Long', 'Wert = (Kurs − Basispreis) × Bezugsverhältnis, plus ein kleines Aufgeld'],
+        ['Turbo Short', 'umgekehrt: Wert = (Basispreis − Kurs) × Bezugsverhältnis, plus ein kleines Aufgeld'],
+      ], warn: 'Berührt der Basiswert die Knock-out-Schwelle, auch nur mit einem einzigen Umsatz, verfällt der Turbo <b>sofort wertlos</b>.', note: 'Jeden Handelstag steigt die Schwelle um die <b>Finanzierungskosten</b>.' },
+      { h: 'Beispielrechnung Turbo', table: { head: ['Angabe', 'Wert'], rows: [
+        ['Produkt', 'Turbo Long NVLT'],
+        ['Schwelle, Bezugsverhältnis', '130,75 €, 0,1'],
+        ['Preis, Hebel', '≈ 1,19 €, ≈ 12'],
+      ] }, defs: [
+        ['NVLT steigt um 2 % auf 145,35 €', 'Der Turbo ist etwa 1,46 € wert (+23 %).'],
+        ['NVLT berührt 130,75 €', 'Der Turbo verfällt sofort wertlos.'],
+        ['Finanzierungskosten', 'bei 2,5 % Leitzins und 3 % Aufschlag etwa 130,75 × 5,5 % ÷ 84 ≈ 0,09 € je Handelstag'],
+      ] },
+      { h: 'Im Depot', list: [
+        'eigene Gruppe mit Wert (zum Geldkurs), G/V, Hebel und Abstand zum Knock-out bzw. Fälligkeit',
+        'zählen zum Depotwert und zur Rangliste, belasten aber keine Margin',
+        'Leerverkäufe von Scheinen gibt es nicht. Du kannst höchstens deinen Einsatz verlieren.',
+        'Am <b>Saisonende</b> wird alles zum Geldkurs ausgebucht.',
+      ] },
+      { h: 'Battles und Clan-Fonds', list: [
+        'In Battles sind Hebelprodukte erlaubt. Im Modus „Nur Long“ nur Call und Turbo Long, bei „3 Aktien“ nur auf die gezogenen Werte.',
+        'Im <b>Clan-Fonds nicht</b>: Dort verwaltet einer das Geld vieler, ein Totalverlust träfe alle.',
+      ] },
+      { h: 'Warnungen und Risikohinweis', list: [
+        '<b>Mein Tag</b> warnt, wenn ein Turbo weniger als 3 % von der Schwelle entfernt ist.',
+        'Ebenso, wenn eigene Optionsscheine heute oder morgen fällig werden. Die Fälligkeiten stehen auch im Kalender.',
+        'Im Einsteiger-Modus zeigt der Reiter die Produkte erst nach einem Risikohinweis.',
+      ], warn: 'Vor dem ersten Kauf bestätigst du den Hinweis: <i>Totalverlust möglich, Zeitwert schmilzt täglich, Knock-out kann jederzeit eintreten.</i>' },
     ],
   },
   {
     id: 'steuern', icon: 'scales', title: 'Steuer, ETFs & Großaktionäre',
+    lead: 'Erträge werden versteuert, ETFs bilden ganze Märkte ab, und wer große Anteile hält, wird öffentlich genannt.',
     body: [
-      '<b>Abgeltungsteuer:</b> Auf realisierte Gewinne, Dividenden, Kupons, ETF-Ausschüttungen und Gewinne aus Hebelprodukten fallen 25 % Steuer plus Solidaritätszuschlag an (zusammen 26,375 %). Die Bank behält sie direkt ein. Je Saison bleiben 1.000 € frei (Sparerpauschbetrag). Verluste kommen in Töpfe: Aktienverluste werden nur mit Aktiengewinnen verrechnet, alle übrigen Verluste mit allen Erträgen. Realisierst du später in der Saison einen Verlust, bekommst du bereits gezahlte Steuer zurück.',
-      '<b>Beispiel:</b> Du verkaufst Aktien mit 3.000 € Gewinn: 2.000 € × 26,375 % = 527,50 € Steuer. Danach verkaufst du andere Aktien mit 1.000 € Verlust: 263,75 € werden erstattet. Die Rangliste rechnet mit dem Depotwert nach gezahlter Steuer. Battle-Depots sind steuerfrei; im Clan-Fonds wird erst bei der Rückgabe der Anteile versteuert. Schaltet die Spielleitung die Steuer ein, gilt sie ab der nächsten Saison.',
-      '<b>ETFs</b> des fiktiven Anbieters WiboInvest bilden WIBO-10, WIBO-Mid, WIBO-Small, den Gesamtmarkt und einige Branchen nach. Du handelst sie im Orderbuch wie Aktien; Market Maker halten den Kurs am Inventarwert (NAV). Laufende Kosten (TER, 0,1 bis 0,45 % pro Jahr) werden täglich abgezogen, Dividenden vierteljährlich ausgeschüttet. Für Aktien-ETFs gilt eine Teilfreistellung: nur 70 % der Erträge werden versteuert.',
-      '<b>Meldeschwellen:</b> Wer 3, 5, 10, 15, 20, 25, 30, 50 oder 75 % eines Unternehmens erreicht oder unterschreitet, wird per Stimmrechtsmitteilung öffentlich genannt. Hauptdepot, Battle-Depot und ein selbst verwalteter Clan-Fonds zählen zusammen. Ab <b>30 %</b> folgt ein <b>Pflichtangebot</b> an alle übrigen Aktionäre – der Gegenwert ihrer Aktien wird vorher in deinem Depot reserviert, fehlt Geld, lehnt die Börse die Order ab. Die Unternehmen sind groß: 3 % kosten meist ein Vielfaches des Startkapitals.',
+      { h: 'Abgeltungsteuer', text: 'Auf diese Erträge fallen 25 % Steuer plus Solidaritätszuschlag an, zusammen <b>26,375 %</b>:', list: [
+        'realisierte Gewinne',
+        'Dividenden und Kupons',
+        'ETF-Ausschüttungen',
+        'Gewinne aus Hebelprodukten',
+      ], note: 'Die Bank behält die Steuer direkt ein.' },
+      { h: 'Freibetrag und Verlusttöpfe', list: [
+        'Je Saison bleiben 1.000 € frei (Sparerpauschbetrag).',
+        'Aktienverluste werden nur mit Aktiengewinnen verrechnet.',
+        'Alle übrigen Verluste werden mit allen Erträgen verrechnet.',
+        'Realisierst du später in der Saison einen Verlust, bekommst du bereits gezahlte Steuer zurück.',
+      ] },
+      { h: 'Beispiel', steps: [
+        'Du verkaufst Aktien mit 3.000 € Gewinn. Abzüglich Freibetrag: 2.000 € × 26,375 % = 527,50 € Steuer.',
+        'Danach verkaufst du andere Aktien mit 1.000 € Verlust. 263,75 € werden erstattet.',
+      ] },
+      { h: 'Wo die Steuer gilt', list: [
+        'Die Rangliste rechnet mit dem Depotwert nach gezahlter Steuer.',
+        'Battle-Depots sind steuerfrei.',
+        'Im Clan-Fonds wird erst bei der Rückgabe der Anteile versteuert.',
+        'Schaltet die Spielleitung die Steuer ein, gilt sie ab der nächsten Saison.',
+      ] },
+      { h: 'ETFs', text: '<b>ETFs</b> des fiktiven Anbieters WiboInvest bilden WIBO-10, WIBO-Mid, WIBO-Small, den Gesamtmarkt und einige Branchen nach.', list: [
+        'Du handelst sie im Orderbuch wie Aktien. Market Maker halten den Kurs am Inventarwert (NAV).',
+        'Laufende Kosten (TER, 0,1 bis 0,45 % pro Jahr) werden täglich abgezogen.',
+        'Dividenden werden vierteljährlich ausgeschüttet.',
+        'Für Aktien-ETFs gilt eine Teilfreistellung: Nur 70 % der Erträge werden versteuert.',
+      ] },
+      { h: 'Meldeschwellen', text: 'Wer 3, 5, 10, 15, 20, 25, 30, 50 oder 75 % eines Unternehmens erreicht oder unterschreitet, wird per Stimmrechtsmitteilung öffentlich genannt. Hauptdepot, Battle-Depot und ein selbst verwalteter Clan-Fonds zählen zusammen.', warn: 'Ab <b>30 %</b> folgt ein <b>Pflichtangebot</b> an alle übrigen Aktionäre. Der Gegenwert ihrer Aktien wird vorher in deinem Depot reserviert. Fehlt Geld, lehnt die Börse die Order ab.', note: 'Die Unternehmen sind groß: 3 % kosten meist ein Vielfaches des Startkapitals.' },
     ],
   },
   // Team App: Anleitung „WiBoSim als App“
   {
     id: 'app', icon: 'phone', title: 'WiBoSim als App',
+    lead: 'WiBoSim läuft im Browser. Du kannst es aber wie eine <b>App auf den Home-Bildschirm</b> legen: eigenes Symbol, ganzer Bildschirm ohne Adressleiste und <b>Push-Benachrichtigungen</b>, auch wenn WiBoSim geschlossen ist. Es bleibt dieselbe Seite; Updates kommen sofort, ohne App-Store.',
     body: [
-      'WiBoSim läuft im Browser – du kannst es aber wie eine <b>App auf den Home-Bildschirm</b> legen: eigenes Symbol, ganzer Bildschirm ohne Adressleiste, und <b>Push-Benachrichtigungen</b>, auch wenn WiBoSim geschlossen ist. Es ist dieselbe Seite wie im Browser; Updates kommen sofort, ohne App-Store.',
-      '<b>iPhone und iPad</b> (Push ab iOS 16.4): <b>1.</b> WiBoSim in Safari öffnen. <b>2.</b> Auf <b>Teilen</b> tippen (Quadrat mit Pfeil nach oben, beim iPhone unten in der Leiste). <b>3.</b> <b>Zum Home-Bildschirm</b> wählen und <b>Hinzufügen</b> tippen. <b>4.</b> WiBoSim über das neue Symbol öffnen, anmelden. <b>5.</b> Einstellungen → Benachrichtigungen → „Auf diesem Gerät“ → <b>Push auf diesem Gerät aktivieren</b> und die Frage des iPhones mit „Erlauben“ beantworten.',
-      '<b>Android, Chrome und Edge</b>: Im Spiel erscheint einmal der Knopf <b>Als App installieren</b> (sonst im Browsermenü „App installieren“ bzw. „Zum Startbildschirm hinzufügen“). Push schaltest du genauso unter Einstellungen → Benachrichtigungen ein – das geht hier auch ohne Installation.',
-      '<b>Was gepusht wird</b>, bestimmst du in der Tabelle der Benachrichtigungen (Spalte <b>Push</b>), dazu gelten deine <b>Ruhezeiten</b>. <b>Private Nachrichten</b> haben eine eigene Zeile: Der Push zeigt dort zunächst nur den Absender (wichtig für den Sperrbildschirm), auf Wunsch auch den Textanfang; schreibt jemand mehrere Nachrichten hintereinander, kommt ein gebündelter Push. <b>Margin-Warnungen</b> (Auslastung hoch, Margin Call) kommen immer, auch in der Ruhezeit, aber höchstens alle 30 Minuten. Bist du gerade in WiBoSim (Tab offen und sichtbar), kommt kein Push – der Hinweis erscheint dann im Spiel. Ein Tipp auf die Benachrichtigung öffnet die passende Stelle: Depot, Battles, Posteingang oder das Firmenporträt eines Werts. Auf vielen Geräten zeigt das App-Symbol die Zahl ungelesener Meldungen.',
-      '<b>Ausschalten</b>: Einstellungen → Benachrichtigungen → „Deaktivieren“ (für dieses Gerät) oder dort ein anderes Gerät „Entfernen“. Beim Abmelden wird das Gerät automatisch vom Konto gelöst. Kommt nichts an, prüfe in den Mitteilungs-Einstellungen des Geräts, ob WiBoSim erlaubt ist, und schick dir einen <b>Test-Push</b>.',
+      { h: 'iPhone und iPad', badge: 'Push ab iOS 16.4', steps: [
+        'WiBoSim in <b>Safari</b> öffnen.',
+        'Auf <b>Teilen</b> tippen: das Quadrat mit Pfeil nach oben, beim iPhone unten in der Leiste.',
+        '<b>Zum Home-Bildschirm</b> wählen und <b>Hinzufügen</b> tippen.',
+        'WiBoSim über das neue Symbol öffnen und anmelden.',
+        'Einstellungen → Benachrichtigungen → „Auf diesem Gerät“ → <b>Push auf diesem Gerät aktivieren</b>.',
+        'Die Frage des iPhones mit „Erlauben“ beantworten.',
+      ] },
+      { h: 'Android, Chrome und Edge', steps: [
+        'Im Spiel erscheint einmal der Knopf <b>Als App installieren</b>. Sonst im Browsermenü „App installieren“ bzw. „Zum Startbildschirm hinzufügen“ wählen.',
+        'Push unter Einstellungen → Benachrichtigungen einschalten. Das geht hier auch ohne Installation.',
+      ] },
+      { h: 'Was gepusht wird', list: [
+        'Was gepusht wird, bestimmst du in der Tabelle der Benachrichtigungen (Spalte <b>Push</b>). Dazu gelten deine <b>Ruhezeiten</b>.',
+        '<b>Private Nachrichten</b> haben eine eigene Zeile. Der Push zeigt zunächst nur den Absender (wichtig für den Sperrbildschirm), auf Wunsch auch den Textanfang.',
+        'Schreibt jemand mehrere Nachrichten hintereinander, kommt ein gebündelter Push.',
+        'Bist du gerade in WiBoSim (Tab offen und sichtbar), kommt kein Push. Der Hinweis erscheint dann im Spiel.',
+        'Ein Tipp auf die Benachrichtigung öffnet die passende Stelle: Depot, Battles, Posteingang oder das Firmenporträt eines Werts.',
+        'Auf vielen Geräten zeigt das App-Symbol die Zahl ungelesener Meldungen.',
+      ], note: '<b>Margin-Warnungen</b> (Auslastung hoch, Margin Call) kommen immer, auch in der Ruhezeit, aber höchstens alle 30 Minuten.' },
+      { h: 'Ausschalten', list: [
+        'Einstellungen → Benachrichtigungen → „Deaktivieren“ schaltet Push für dieses Gerät aus.',
+        'Dort kannst du auch ein anderes Gerät „Entfernen“.',
+        'Beim Abmelden wird das Gerät automatisch vom Konto gelöst.',
+      ] },
+      { h: 'Es kommt nichts an?', steps: [
+        'In den Mitteilungs-Einstellungen des Geräts prüfen, ob WiBoSim erlaubt ist.',
+        'Einen <b>Test-Push</b> schicken.',
+      ] },
     ],
   },
-  // Infomonitor: E-Ink-Anzeige Xteink X3
+  // Infomonitor: E-Ink-Anzeige Xteink X3 (Bedienung wie docs/INFOMONITOR.md, Abschnitte „Für Spieler“ und „Gesten“)
   {
     id: 'infomonitor', icon: 'chip', title: 'Infomonitor (E-Ink)',
+    lead: 'Der <b>Infomonitor</b> macht aus einem Xteink X3 (E-Ink-Lesegerät mit 3,7-Zoll-Display) eine kleine Börsenanzeige für den Schreibtisch. Er zeigt deine Spieldaten, auch wenn WiBoSim nicht offen ist. Einrichtung unter Einstellungen → <b>Infomonitor</b> (auch im Kontomenü).',
     body: [
-      'Der <b>Infomonitor</b> macht aus einem Xteink X3 (E-Ink-Lesegerät mit 3,7-Zoll-Display) eine kleine Börsenanzeige für den Schreibtisch: Markt & Depot, Meldungen & Termine, Meine Firma & Clan, Aufgaben & Ligen, deine Merkliste und auf Wunsch Morgen-Briefing, Abendbilanz, Kursbilder, eine Großanzeige, dein laufendes Battle und den Abend- und Wochenendhandel – ohne dass WiBoSim offen ist. Das Gerät bekommt einen eigenen <b>Lese-Schlüssel</b>: Es kann nur Bilder abholen, nie handeln, nichts ändern und nichts von anderen Spielern sehen. Einrichtung unter Einstellungen → <b>Infomonitor</b> (auch im Kontomenü).',
-      '<b>1. Firmware installieren</b> (Chrome oder Edge am Computer, nicht am Handy): Gerät per USB-C anschließen, „Firmware installieren“ tippen und im Fenster des Browsers den Anschluss wählen („USB JTAG/serial“ oder „ESP32-C3“). Erscheint kein Anschluss oder bricht die Verbindung ab: Kabel abziehen, die <b>Taste für den Startmodus</b> (Boot) gedrückt halten, wieder einstecken, loslassen und erneut versuchen. Ein anderes USB-Kabel (mit Datenleitungen) hilft oft. Die Originalfirmware des Geräts wird dabei ersetzt.',
-      '<b>2. WLAN einrichten:</b> Nach dem Neustart öffnet das Gerät das WLAN <b>WiBoSim-Monitor</b>. Mit dem Handy verbinden – die Einrichtungsseite erscheint von selbst (sonst 192.168.4.1 im Browser öffnen). Dort das WLAN wählen (nur 2,4 GHz), das Passwort eingeben und – falls nicht vorbelegt – die Adresse des Spiels, so wie du WiBoSim im Browser öffnest (sie steht auch unter Einstellungen → Infomonitor). Es gehen <b>mehrere WLANs</b> (bis zu fünf, z. B. Zuhause und Büro); das Gerät nimmt automatisch ein verfügbares.',
-      '<b>Neuer Standort:</b> Ist keines der gespeicherten WLANs erreichbar, öffnet das Gerät von selbst für einige Minuten das WLAN <b>WiBoSim-Monitor</b> – das Passwort dafür steht auf dem Display. Dort ein weiteres WLAN hinzufügen; die Kopplung bleibt erhalten. Danach sucht das Gerät nur noch in wachsenden Abständen weiter; ein Druck auf den Einschaltknopf öffnet das Einrichtungs-WLAN erneut. Jederzeit von Hand: „Zurück“ gedrückt halten, Einschaltknopf kurz drücken und „Zurück“ noch drei Sekunden halten – dort lassen sich WLANs auch löschen.',
-      '<b>3. Koppeln:</b> Das Display zeigt einen <b>sechsstelligen Code</b>, der 10 Minuten gilt. Code unter Einstellungen → Infomonitor eingeben – oder den QR-Code auf dem Display mit dem Handy scannen, dann ist er schon eingetragen. Nach wenigen Sekunden erscheint die erste Seite. Höchstens fünf Geräte je Spieler; nach acht falschen Codes ist eine Pause von zehn Minuten nötig.',
-      '<b>Bedienen:</b> Die Tasten blättern vor und zurück – ab Firmware 1.2.0 sofort aus dem Speicher des Geräts, ohne WLAN (es holt bei jeder Aktualisierung alle deine Seiten auf Vorrat); <b>lange drücken</b> lädt alle Seiten sofort neu. Die Tasten wirken, solange das Gerät wach ist: nach einem Druck auf den Einschaltknopf oder eine Taste 30 Sekunden, nach einem automatisch geholten Bild nur 3 Sekunden (ab Firmware 1.2.0) – den Einschaltknopf kannst du immer drücken. Nach zehn Minuten ohne Tastendruck springt das Gerät zurück auf die erste Seite. Zwischen den Aktualisierungen schläft es tief und braucht fast keinen Strom. Welche Seiten in welcher Reihenfolge erscheinen, legst du in den Einstellungen fest; die Vorschau dort zeigt genau das Bild, das auf dem Gerät landet (vier Graustufen).',
-      '<b>Merkliste:</b> Die Seite zeigt die Werte, die du im Spiel unter Handel mit dem Stern gemerkt hast – in deiner Reihenfolge, mit Kurs, Veränderung (Pfeil und Vorzeichen), kleinem Tagesverlauf und dem Hinweis „Depot“, wenn du den Wert hältst. Bis zu neun Werte passen auf die Seite, weitere werden als „+N weitere“ gezählt. Außerhalb der Handelszeit steht „Ind.“ für die vorbörsliche Indikation, „Schluss“ für den Schlusskurs.',
-      '<b>Aktualisierung:</b> „Nach Börsenzeit“ holt während der Handelszeit alle 5 Minuten ein neues Bild, abends alle 30 Minuten, nachts, am Wochenende und an Feiertagen stündlich – und wacht pünktlich zur Vorbörse auf. <b>„Akku schonen“</b> holt im Handel alle 15 Minuten, abends stündlich, nachts gar nicht und am Wochenende und an Feiertagen um 8, 13 und 18 Uhr. „Alle 15 Minuten“ und „Stündlich“ sind feste Takte. Unveränderte Seiten werden nicht neu gezeichnet – auch nicht, wenn sich nur Kleinigkeiten bewegen (Kurse oder Depotwert unter 0,1 %); im Handel kommt aber spätestens nach 30 Minuten das aktuelle Bild.',
-      '<b>Nachtruhe</b> (Vorgabe 22 bis 7 Uhr, auch 23 bis 6 Uhr, eigene Zeiten oder aus): In dieser Zeit holt das Gerät kein Bild. Zu Beginn zeigt es das <b>Nachtbild</b> – dein Morgen-Briefing mit „Nachtruhe bis 7:00“ – und schläft bis zum Ende, höchstens bis zur Vorbörse. Der Einschaltknopf weckt es trotzdem jederzeit und zeigt deine Seite; danach schläft es wieder bis zum Morgen.',
-      '<b>Morgen-Briefing und Abendbilanz</b> (in der Seitenliste zuschalten): Das Briefing zeigt die vorbörsliche Indikation deiner Depot- und Merklistenwerte, die wichtigste Meldung seit Börsenschluss, die Termine des Tages (deine Werte, Konjunktur, Zinsentscheid) und wie lange es bis zur Eröffnung dauert. Die Abendbilanz fasst deinen Tag zusammen: Depot plus oder minus, Rendite, beste und schwächste Position, erledigte Tagesaufgaben mit XP und wie sich dein Ligaplatz verändert hat – während des Handels als Zwischenstand.',
-      '<b>Kurse</b> (in der Seitenliste zuschalten): kleine Kursbilder deiner größten Depotwerte und deiner Merkliste (bis zu vier) als scharfe Linie mit Hoch, Tief und letztem Kurs am Rand, gestrichelt der Vortagesschluss. Unter Einstellungen → Infomonitor → <b>Anzeige</b> wählst du den Zeitraum (Tag aus Minutenkerzen, 1 Woche oder 1 Monat aus Tagesschlusskursen) und ob die Fläche unter der Kurve gerastert wird. Außerhalb des Handels steht der Schlusskurs da, „außerb.“ kennzeichnet einen Kurs aus dem Abend- oder Wochenendhandel, „Ind.“ die vorbörsliche Indikation.',
-      '<b>Großanzeige</b> (zuschalten): ein einziger Wert riesig, lesbar aus ein paar Metern – dein Depotwert oder ein Wert aus Depot und Merkliste (Auswahl unter Anzeige). Dazu die Tagesveränderung wie im Spiel, die Uhrzeit des Stands und der Börsenstatus. <b>Battle live</b> erscheint nur, solange du in einem laufenden Battle bist: Platz, Abstand zum Gegner, beide Renditen, Restzeit und – im Clan – der Fortschritt des Clan-Wochenziels. <b>Abend- &amp; Wochenendhandel</b> erscheint nur außerhalb der Börsenzeit: Geld- und Briefkurs des Market Makers für deine Werte, außerbörsliche Kurse, die Indikation zur Eröffnung und wie lange es bis zur Vorbörse bzw. Eröffnung dauert.',
-      '<b>QR-Codes:</b> Unten rechts auf jeder Seite steht ein kleiner QR-Code. Mit dem Handy gescannt, öffnet er den passenden Bereich im Spiel – etwa Depot, Handel, Meine Firma oder Battles. Abschalten unter Einstellungen → Infomonitor → Anzeige; der Seiteninhalt nutzt dann wieder die ganze Höhe.',
-      '<b>Akku:</b> Unter Einstellungen → Infomonitor steht bei jedem Gerät der Ladestand und nach ein paar Tagen eine Prognose („reicht noch etwa 3 Wochen“), geschätzt aus dem gemessenen Verbrauch; nach dem Laden misst das Gerät neu. Am längsten hält der Akku mit „Akku schonen“ und Nachtruhe. Grobe Schätzung mit vollem Akku: etwa 4–6 Wochen nach Börsenzeit, etwa 2–4 Monate mit „Akku schonen“ – je nach Akku, WLAN und wie oft du blätterst.',
-      '<b>Benachrichtigungen:</b> Ist ein Gerät gekoppelt, gibt es unter Einstellungen → Benachrichtigungen die Spalte <b>Infomonitor</b> (ohne Gerät ist sie ausgegraut). Ab Werk an: ausgeführte Orders, Margin, Kursalarme, Ad-hoc-Meldungen deiner Werte, Hebelprodukte, Fristen deiner Firma, Börsenaufsicht und Nachrichten der Spielleitung; Kleinkram wie Zeitung, Erfolge oder Clan bleibt aus. Die neueste Meldung erscheint als <b>schwarzes Band</b> oben auf jeder Seite („+2 weitere“, wenn mehr warten), die Seite <b>Benachrichtigungen</b> (in der Seitenliste zuschalten) zeigt die letzten 24 Stunden mit Uhrzeit. Das Gerät lässt sich nicht aufwecken – Meldungen erscheinen beim <b>nächsten Abruf</b>. Wartet eine eilige Meldung (Order, Margin, Kursalarm), holt es während der Handelszeit spätestens alle 5 Minuten, auch bei „Stündlich“. Eine angezeigte Meldung verschwindet nach 15 Minuten aus dem Band, eine im Posteingang gelesene sofort. Ruhezeiten gelten nicht: Das Display ist lautlos.',
-      '<b>Ab Firmware 1.3.0:</b> <b>„Weiter“ 3 Sekunden halten</b> markiert die Meldung im Band als erledigt – sie gilt dann auch im Posteingang als gelesen. <b>„Zurück“ 5 Sekunden halten</b> startet den <b>Selbsttest</b>: Tastenspannungen, Akku (Ladestand, Spannung, Strom, Temperatur), WLAN, Speicher und Zeiten; der Bericht erscheint unter Einstellungen → Infomonitor → Gerät → Diagnose. Dort stehen auch die <b>Geräte-Einstellungen</b>: Teilaktualisierung (Test, zeichnet nur geänderte Bereiche, ab Werk aus), Diashow am Netzteil (blättert beim Laden alle paar Minuten weiter), Akku-Warnung (Benachrichtigung ab 15 %) und Graustufen. Bei 5 % zeigt das Gerät <b>„Bitte laden“</b> und schläft, bis du den Einschaltknopf drückst. Läuft ein Update nicht stabil, fällt das Gerät von selbst auf die vorige Firmware zurück und du bekommst eine Meldung.',
-      '<b>Probleme:</b> „Kein bekanntes WLAN“ oder „Keine WLAN-Verbindung“ – WLAN prüfen (2,4 GHz, Passwort) oder ein weiteres hinzufügen; das Gerät versucht es in wachsenden Abständen erneut. „Gerät abgemeldet“ – es wurde in den Einstellungen oder von der Spielleitung entfernt; neu koppeln. <b>Zurücksetzen:</b> beim Einschalten die Taste „Weiter“ etwa zehn Sekunden gedrückt halten – alle WLANs und die Kopplung werden gelöscht. Ein verlorenes Gerät meldest du unter Einstellungen → Infomonitor ab; sein Schlüssel ist dann sofort ungültig.',
+      { h: 'Was er zeigt', list: [
+        'Markt &amp; Depot, Meldungen &amp; Termine',
+        'Meine Firma &amp; Clan, Aufgaben &amp; Ligen',
+        'deine Merkliste',
+        'auf Wunsch: Morgen-Briefing, Abendbilanz, Kursbilder, Großanzeige, dein laufendes Battle sowie Abend- und Wochenendhandel',
+      ], note: 'Das Gerät bekommt einen eigenen <b>Lese-Schlüssel</b>. Es kann nur Bilder abholen: nie handeln, nichts ändern und nichts von anderen Spielern sehen.' },
+      { h: 'Firmware installieren', num: 1, text: 'Am Computer mit Chrome oder Edge, nicht am Handy.', steps: [
+        'Gerät per USB-C anschließen.',
+        '„Firmware installieren“ tippen.',
+        'Im Fenster des Browsers den Anschluss wählen: „USB JTAG/serial“ oder „ESP32-C3“.',
+      ], note: 'Die Originalfirmware des Geräts wird dabei ersetzt.', tip: [
+        'Kein Anschluss zu sehen oder die Verbindung bricht ab? Kabel abziehen, die <b>Taste für den Startmodus</b> (Boot) gedrückt halten, wieder einstecken, loslassen und erneut versuchen.',
+        'Ein anderes USB-Kabel (mit Datenleitungen) hilft oft.',
+      ] },
+      { h: 'WLAN einrichten', num: 2, steps: [
+        'Nach dem Neustart öffnet das Gerät das WLAN <b>WiBoSim-Monitor</b>. Mit dem Handy verbinden.',
+        'Die Einrichtungsseite erscheint von selbst. Sonst 192.168.4.1 im Browser öffnen.',
+        'Dein WLAN wählen (nur 2,4 GHz) und das Passwort eingeben.',
+        'Falls nicht vorbelegt: die Adresse des Spiels eintragen, so wie du WiBoSim im Browser öffnest. Sie steht auch unter Einstellungen → Infomonitor.',
+      ], note: 'Bis zu <b>fünf WLANs</b> lassen sich speichern, z. B. Zuhause und Büro. Das Gerät nimmt automatisch ein verfügbares.' },
+      { h: 'Koppeln', num: 3, steps: [
+        'Das Display zeigt einen <b>sechsstelligen Code</b>. Er gilt 10 Minuten.',
+        'Den Code unter Einstellungen → Infomonitor eingeben. Oder den QR-Code auf dem Display mit dem Handy scannen, dann ist er schon eingetragen.',
+        'Nach wenigen Sekunden erscheint die erste Seite.',
+      ], note: 'Höchstens fünf Geräte je Spieler. Nach acht falschen Codes ist eine Pause von zehn Minuten nötig.' },
+      { h: 'Neuer Standort', list: [
+        'Ist keines der gespeicherten WLANs erreichbar, öffnet das Gerät von selbst für einige Minuten das WLAN <b>WiBoSim-Monitor</b>. Das Passwort steht auf dem Display.',
+        'Dort ein weiteres WLAN hinzufügen. Die Kopplung bleibt erhalten.',
+        'Danach sucht das Gerät nur noch in wachsenden Abständen weiter.',
+        'Ein Druck auf den Einschaltknopf öffnet das Einrichtungs-WLAN erneut.',
+      ], tip: 'Von Hand geht es jederzeit mit der Geste <b>WLANs verwalten</b> (siehe „Gesten beim Einschalten“). Dort lassen sich WLANs auch löschen.' },
+      { h: 'Tastenbelegung', text: 'Das Gerät hat zwei Seitentasten, ' + K('Weiter') + ' und ' + K('Zurück') + ', und den Einschaltknopf. Die Seitentasten wirken, solange das Gerät wach ist.', table: { head: ['Taste', 'Wirkung'], rows: [
+        [`${K('Weiter')} oder ${K('Zurück')} kurz`, 'eine Seite vor oder zurück'],
+        [`${K('Weiter')} oder ${K('Zurück')} lang`, 'alle Seiten sofort neu laden'],
+        [`${K('Weiter')} 3 s halten ${FW('1.3.0')}`, 'Meldung im Band als erledigt markieren. Sie gilt dann auch im Posteingang als gelesen.'],
+        [`${K('Zurück')} 5 s halten ${FW('1.3.0')}`, '<b>Selbsttest</b> starten'],
+        [`${K('Einschaltknopf')} kurz`, 'aufwecken und eine Seite weiterblättern'],
+        [`${K('Einschaltknopf')} 3 s halten ${FW('1.2.1')}`, 'ausschalten. Das Display zeigt „Ausgeschaltet“, bis du den Einschaltknopf wieder kurz drückst.'],
+      ] } },
+      { h: 'Gesten beim Einschalten', text: 'Diese Gesten beginnen mit gehaltener Seitentaste und einem kurzen Druck auf den Einschaltknopf.', table: { head: ['Geste', 'Wirkung'], rows: [
+        [`${K('Zurück')} halten, ${K('Einschaltknopf')} kurz, ${K('Zurück')} noch 3 s halten`, '<b>WLANs verwalten</b>: öffnet das Einrichtungs-WLAN. Dort WLANs hinzufügen oder löschen.'],
+        [`${K('Weiter')} halten, ${K('Einschaltknopf')} kurz, ${K('Weiter')} noch 10 s halten`, '<b>Zurücksetzen</b>: löscht alle WLANs und die Kopplung.'],
+      ] } },
+      { h: 'Wach und Schlaf', table: { head: ['Nach …', 'bleibt das Gerät wach'], rows: [
+        ['Einschaltknopf oder Tastendruck', '30 Sekunden'],
+        [`einem automatisch geholten Bild ${FW('1.2.0')}`, '3 Sekunden'],
+      ] }, list: [
+        'Den Einschaltknopf kannst du immer drücken.',
+        `Blättern geht sofort aus dem Speicher des Geräts, ohne WLAN. Es holt bei jeder Aktualisierung alle deine Seiten auf Vorrat. ${FW('1.2.0')}`,
+        'Nach zehn Minuten ohne Tastendruck springt das Gerät zurück auf die erste Seite.',
+        'Zwischen den Aktualisierungen schläft es tief und braucht fast keinen Strom.',
+      ] },
+      { h: 'Seiten', text: 'Welche Seiten in welcher Reihenfolge erscheinen, legst du in den Einstellungen fest. Die Vorschau dort zeigt genau das Bild, das auf dem Gerät landet (vier Graustufen).', defs: [
+        ['Merkliste', 'die Werte, die du unter Handel mit dem Stern gemerkt hast, in deiner Reihenfolge. Mit Kurs, Veränderung (Pfeil und Vorzeichen), kleinem Tagesverlauf und dem Hinweis „Depot“, wenn du den Wert hältst. Bis zu neun Werte passen auf die Seite, weitere werden als „+N weitere“ gezählt. Außerhalb der Handelszeit steht „Ind.“ für die vorbörsliche Indikation, „Schluss“ für den Schlusskurs.'],
+        ['Morgen-Briefing <span class="hb-since">zuschaltbar</span>', 'die vorbörsliche Indikation deiner Depot- und Merklistenwerte, die wichtigste Meldung seit Börsenschluss, die Termine des Tages (deine Werte, Konjunktur, Zinsentscheid) und wie lange es bis zur Eröffnung dauert'],
+        ['Abendbilanz <span class="hb-since">zuschaltbar</span>', 'dein Tag: Depot plus oder minus, Rendite, beste und schwächste Position, erledigte Tagesaufgaben mit XP und wie sich dein Ligaplatz verändert hat. Während des Handels als Zwischenstand.'],
+        ['Kurse <span class="hb-since">zuschaltbar</span>', 'kleine Kursbilder deiner größten Depotwerte und deiner Merkliste (bis zu vier): scharfe Linie mit Hoch, Tief und letztem Kurs am Rand, gestrichelt der Vortagesschluss. Außerhalb des Handels steht der Schlusskurs da. „außerb.“ kennzeichnet einen Kurs aus dem Abend- oder Wochenendhandel, „Ind.“ die vorbörsliche Indikation.'],
+        ['Großanzeige <span class="hb-since">zuschaltbar</span>', 'ein einziger Wert riesig, lesbar aus ein paar Metern: dein Depotwert oder ein Wert aus Depot und Merkliste. Dazu die Tagesveränderung wie im Spiel, die Uhrzeit des Stands und der Börsenstatus.'],
+        ['Battle live', 'erscheint nur, solange du in einem laufenden Battle bist: Platz, Abstand zum Gegner, beide Renditen, Restzeit und, im Clan, der Fortschritt des Clan-Wochenziels'],
+        ['Abend- &amp; Wochenendhandel', 'erscheint nur außerhalb der Börsenzeit: Geld- und Briefkurs des Market Makers für deine Werte, außerbörsliche Kurse, die Indikation zur Eröffnung und wie lange es bis zur Vorbörse bzw. Eröffnung dauert'],
+        ['Benachrichtigungen <span class="hb-since">zuschaltbar</span>', 'die Meldungen der letzten 24 Stunden mit Uhrzeit'],
+      ], tip: 'Unter Einstellungen → Infomonitor → <b>Anzeige</b> wählst du den Zeitraum der Kursbilder (Tag aus Minutenkerzen, 1 Woche oder 1 Monat aus Tagesschlusskursen), ob die Fläche unter der Kurve gerastert wird und welcher Wert in der Großanzeige steht.' },
+      { h: 'QR-Codes', list: [
+        'Unten rechts auf jeder Seite steht ein kleiner QR-Code.',
+        'Mit dem Handy gescannt, öffnet er den passenden Bereich im Spiel, etwa Depot, Handel, Meine Firma oder Battles.',
+        'Abschalten unter Einstellungen → Infomonitor → Anzeige. Der Seiteninhalt nutzt dann wieder die ganze Höhe.',
+      ] },
+      { h: 'Aktualisierung', text: 'Wie oft das Gerät ein neues Bild holt, wählst du in den Einstellungen:', table: { stack: true, head: ['Takt', 'Im Handel', 'Abends', 'Nachts', 'Wochenende, Feiertage'], rows: [
+        ['<b>Nach Börsenzeit</b>', 'alle 5 Minuten', 'alle 30 Minuten', 'stündlich', 'stündlich'],
+        ['<b>Akku schonen</b>', 'alle 15 Minuten', 'stündlich', 'gar nicht', 'um 8, 13 und 18 Uhr'],
+        ['<b>Alle 15 Minuten</b> (fest)', 'alle 15 Minuten', 'alle 15 Minuten', 'alle 15 Minuten', 'alle 15 Minuten'],
+        ['<b>Stündlich</b> (fest)', 'stündlich', 'stündlich', 'stündlich', 'stündlich'],
+      ] }, list: [
+        '„Nach Börsenzeit“ wacht pünktlich zur Vorbörse auf.',
+        'Unveränderte Seiten werden nicht neu gezeichnet. Das gilt auch, wenn sich nur Kleinigkeiten bewegen (Kurse oder Depotwert unter 0,1 %).',
+        'Im Handel kommt aber spätestens nach 30 Minuten das aktuelle Bild.',
+      ] },
+      { h: 'Nachtruhe', text: 'Vorgabe ist 22 bis 7 Uhr. Wählbar sind auch 23 bis 6 Uhr, eigene Zeiten oder aus.', list: [
+        'In dieser Zeit holt das Gerät kein Bild.',
+        'Zu Beginn zeigt es das <b>Nachtbild</b>: dein Morgen-Briefing mit „Nachtruhe bis 7:00“.',
+        'Dann schläft es bis zum Ende, höchstens bis zur Vorbörse.',
+        'Der Einschaltknopf weckt es trotzdem jederzeit und zeigt deine Seite. Danach schläft es wieder bis zum Morgen.',
+      ] },
+      { h: 'Benachrichtigungen', text: 'Ist ein Gerät gekoppelt, gibt es unter Einstellungen → Benachrichtigungen die Spalte <b>Infomonitor</b>. Ohne Gerät ist sie ausgegraut.', defs: [
+        ['Ab Werk an', 'ausgeführte Orders, Margin, Kursalarme, Ad-hoc-Meldungen deiner Werte, Hebelprodukte, Fristen deiner Firma, Börsenaufsicht und Nachrichten der Spielleitung'],
+        ['Ab Werk aus', 'Kleinkram wie Zeitung, Erfolge oder Clan'],
+      ], list: [
+        'Die neueste Meldung erscheint als <b>schwarzes Band</b> oben auf jeder Seite, mit „+2 weitere“, wenn mehr warten.',
+        'Das Gerät lässt sich nicht aufwecken. Meldungen erscheinen beim <b>nächsten Abruf</b>.',
+        'Wartet eine eilige Meldung (Order, Margin, Kursalarm), holt das Gerät während der Handelszeit spätestens alle 5 Minuten, auch bei „Stündlich“.',
+        'Eine angezeigte Meldung verschwindet nach 15 Minuten aus dem Band, eine im Posteingang gelesene sofort.',
+        `Am Gerät erledigen: ${K('Weiter')} 3 Sekunden halten. ${FW('1.3.0')}`,
+      ], note: 'Ruhezeiten gelten nicht: Das Display ist lautlos.' },
+      { h: 'Akku', list: [
+        'Unter Einstellungen → Infomonitor steht bei jedem Gerät der Ladestand.',
+        'Nach ein paar Tagen kommt eine Prognose dazu („reicht noch etwa 3 Wochen“), geschätzt aus dem gemessenen Verbrauch. Nach dem Laden misst das Gerät neu.',
+        `Bei 5 % zeigt das Gerät <b>„Bitte laden“</b> und schläft, bis du den Einschaltknopf drückst. ${FW('1.3.0')}`,
+      ], table: { head: ['Takt', 'Laufzeit mit vollem Akku (grob)'], rows: [
+        ['Nach Börsenzeit', 'etwa 4–6 Wochen'],
+        ['Akku schonen', 'etwa 2–4 Monate'],
+      ] }, tip: 'Am längsten hält der Akku mit „Akku schonen“ und Nachtruhe. Die Laufzeit hängt von Akku, WLAN und davon ab, wie oft du blätterst.' },
+      { h: 'Selbsttest', badge: 'ab Firmware 1.3.0', text: [
+        `${K('Zurück')} 5 Sekunden halten startet den Selbsttest. Er prüft Tastenspannungen, Akku (Ladestand, Spannung, Strom, Temperatur), WLAN, Speicher und Zeiten.`,
+        'Der Bericht erscheint unter Einstellungen → Infomonitor → Gerät → Diagnose.',
+      ], table: { head: ['Im Selbsttest', 'Wirkung'], rows: [
+        ['Seitentaste kurz', 'Spannung dieser Taste messen und anzeigen'],
+        [`${K('Zurück')} lang`, 'Bericht erneut senden'],
+        [`${K('Weiter')} lang`, 'Graustufen einmessen'],
+        [`${K('Einschaltknopf')} kurz oder 3 Minuten nichts`, 'Selbsttest beenden'],
+      ] } },
+      { h: 'Geräte-Einstellungen', badge: 'ab Firmware 1.3.0', text: 'Ebenfalls unter Einstellungen → Infomonitor → Gerät:', defs: [
+        ['Teilaktualisierung', 'Test: zeichnet nur geänderte Bereiche. Ab Werk aus.'],
+        ['Diashow am Netzteil', 'blättert beim Laden alle paar Minuten weiter'],
+        ['Akku-Warnung', 'Benachrichtigung ab 15 %'],
+        ['Graustufen', 'erlauben oder immer schwarzweiß'],
+      ], note: 'Läuft ein Update nicht stabil, fällt das Gerät von selbst auf die vorige Firmware zurück. Du bekommst dann eine Meldung.' },
+      { h: 'Probleme', table: { head: ['Anzeige', 'Was tun'], rows: [
+        ['„Kein bekanntes WLAN“ oder „Keine WLAN-Verbindung“', 'WLAN prüfen (2,4 GHz, Passwort) oder ein weiteres hinzufügen. Das Gerät versucht es in wachsenden Abständen erneut.'],
+        ['„Gerät abgemeldet“', 'Es wurde in den Einstellungen oder von der Spielleitung entfernt. Neu koppeln.'],
+        ['Gerät verloren', 'Unter Einstellungen → Infomonitor abmelden. Sein Schlüssel ist dann sofort ungültig.'],
+      ] }, warn: '<b>Zurücksetzen</b> (siehe „Gesten beim Einschalten“) löscht alle WLANs und die Kopplung. Danach WLAN und Koppeln neu einrichten.' },
     ],
   },
 ];
+
+/** Kapitel als Textstücke für Suche und Hilfe-Chat: [{h, text}] je Einleitung, Absatz oder Abschnitt (HTML bleibt drin) */
+export function chapterParts(c) {
+  const flat = (v) => (v == null || typeof v === 'boolean' ? [] : typeof v === 'string' ? [v] : typeof v === 'number' ? [String(v)]
+    : Array.isArray(v) ? v.flatMap(flat) : Object.values(v).flatMap(flat));
+  const out = c.lead ? [{ h: '', text: c.lead }] : [];
+  for (const b of c.body) {
+    if (typeof b === 'string') { out.push({ h: '', text: b }); continue; }
+    const { h = '', num: _num, ...rest } = b;
+    out.push({ h, text: flat(rest).join(' ') });
+  }
+  return out;
+}
+/** ganzes Kapitel als ein Text (Suche, Tests) */
+export const chapterText = (c) => chapterParts(c).map((p) => (p.h ? `${p.h}: ${p.text}` : p.text)).join(' ');

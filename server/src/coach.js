@@ -9,7 +9,7 @@
 // Sprachmodell eingerichtet, frei und im Budget, wird es danach im Hintergrund gefragt; gelingt das, ersetzt sein Text
 // die Vorlage (by: 'ki') und geht per Nachricht an den Spieler. Im Spieltakt wird nie auf das Modell gewartet.
 // Das Modell formuliert nur – Zahlen und Fakten kommen aus dem Spiel, es entscheidet über nichts.
-import { CARD_HELP, TERMS, MANUAL } from '../public/js/helptext.js';
+import { CARD_HELP, TERMS, MANUAL, chapterParts } from '../public/js/helptext.js';
 import { SECTORS } from './world.js';
 import { COND_LABEL } from './exchange.js';
 import { KiSaver } from './kisave.js';
@@ -94,9 +94,9 @@ export function helpIndex() {
     add(h.title, plain([h.what, ...(h.how ?? []), h.effect, h.tip ? `Tipp: ${h.tip}` : ''].filter(Boolean).join(' ')), { help: key }, 'Bereich');
   }
   for (const c of MANUAL) {
-    c.body.forEach((p, i) => {
-      const text = plain(p);
-      const lead = text.match(/^([^:]{3,40}):\s/)?.[1];   // „Gebühren: …“ → Untertitel
+    chapterParts(c).forEach((p, i) => {
+      const text = plain(p.h ? `${p.h}: ${p.text}` : p.text);
+      const lead = p.h ? plain(p.h) : text.match(/^([^:]{3,40}):\s/)?.[1];   // Zwischenüberschrift bzw. „Gebühren: …“ → Untertitel
       add(lead ? `${c.title}: ${lead}` : c.title, text, { book: c.id, para: i }, 'Handbuch');
     });
   }

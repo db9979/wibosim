@@ -241,9 +241,9 @@ test('Einhängepunkte: Abschnitt in den Benachrichtigungen, Admin-Karte, Push-We
   assert.ok(base.indexOf('app.use(pwaStatic(PUBLIC))') > 0 && base.indexOf('app.use(pwaStatic(PUBLIC))') < base.indexOf('app.use(staticZip(PUBLIC'));
   const idx = fs.readFileSync(path.join(SRC, 'index.js'), 'utf8');
   assert.ok(idx.indexOf('installPush(app, ctx)') > 0 && idx.indexOf('installPush(app, ctx)') < idx.indexOf('finishApp(app, ctx)'));
-  const { MANUAL, TERMS } = await import('../public/js/helptext.js');
+  const { MANUAL, TERMS, chapterText } = await import('../public/js/helptext.js');
   const ch = MANUAL.find((c) => c.id === 'app');
-  assert.ok(ch && /Zum Home-Bildschirm/.test(ch.body.join(' ')));
+  assert.ok(ch && /Zum Home-Bildschirm/.test(chapterText(ch)));
   assert.ok(TERMS['Push-Benachrichtigung'] && TERMS['Home-Bildschirm-App']);
   const social = fs.readFileSync(path.join(PUBLIC, '..', 'src', 'social.js'), 'utf8');
   assert.match(social, /if \(ch\.push\) \{ try \{ this\.g\.webPush\?\.notice\(p, item, ch\)/);

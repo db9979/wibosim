@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { TERMS, MANUAL } from '../public/js/helptext.js';
+import { TERMS, MANUAL, chapterText } from '../public/js/helptext.js';
 
 const NEW = ['Stufe', 'Freischaltung', 'Absichern', 'Positionsgrößen-Rechner', 'Prozent-Schnellwahl', 'Prozent-Alarm', 'Saisonziel',
   'Leserbrief', 'Während du weg warst', 'Frag das Volk', 'Stimmungsbericht', 'Kupon'];
@@ -23,7 +23,7 @@ test('Glossar: neue Begriffe mit Langtext, deutsch, ohne Emojis', () => {
 });
 
 test('Handbuch: Stufen in „Erste Schritte“, Kapitel Werkzeuge, Bevölkerung in Politik', () => {
-  const ch = (id) => MANUAL.find((c) => c.id === id)?.body.join(' ') ?? '';
+  const ch = (id) => { const c = MANUAL.find((x) => x.id === id); return c ? chapterText(c) : ''; };
   assert.match(ch('start'), /Stufen und Freischaltungen/);
   assert.match(ch('start'), /ab Stufe X/);
   const w = ch('werkzeuge');
