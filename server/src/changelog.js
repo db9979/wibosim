@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.103.1', date: '2026-12-06', title: 'Meine Firma: passende Hilfe, offene Punkte aus Paket 1, klarere Kacheln', items: [
+    { type: 'fix', text: 'Meine Firma: Der Hilfe-Knopf (?) an den Karten zeigt nach dem Wechsel der Unterbereiche wieder die passende Hilfe.' },
+    { type: 'besser', text: 'Meine Firma: Offene Telefonkonferenz, Vertragsverlängerungen von Großkunden, Patentangebote und Patentklagen stehen jetzt auch unter „Jetzt entscheiden“ und als Zahl an den Bereichen. Meldungen dazu führen direkt in den passenden Bereich.' },
+    { type: 'fix', text: 'Meine Firma, Kacheln: „2 Länder“, Tarifrunde ohne abgeschnittenen Text, „3 zu verlängern“. Kein doppelter Punkt mehr beim nächsten Zwischenstand.' },
+  ] },
   { version: '0.103.0', date: '2026-12-06', title: 'Pressemitteilung mit KI-Hilfe formulieren', items: [
     { type: 'neu', text: 'Meine Firma › Pressemitteilungen: „Mit KI formulieren“ schreibt aus ein paar Stichworten einen Entwurf oder formuliert deinen eigenen Text klarer um. Der Entwurf landet nur im Formular – du liest, änderst und veröffentlichst selbst. Es gelten dieselben Regeln wie sonst (keine Zahlen, Links oder Prognosen); höchstens 6 Entwürfe je Stunde.' },
     { type: 'neu', text: 'Spielleitung: Die KI-Hilfe für Pressemitteilungen lässt sich in den Einstellungen (Spielerfirmen: KI-Texte) abschalten.' },
