@@ -9,6 +9,7 @@ import { pickThree } from './indices.js';
 import { SECTORS } from './world.js';
 import { activeBetween, projectEnd, resumeAt } from './battleclock.js';
 import { WeekendSlots } from './battleweekend.js';
+import { battleEndMsg } from './inboxtext.js';
 
 export const BATTLE_MODES = {
   classic:  { name: 'Klassisch', desc: 'Prozentuale Entwicklung des Hauptdepots' },
@@ -585,6 +586,7 @@ export class Battles {
     bt.winner = score === 0.5 ? null : score === 1 ? bt.aName : bt.bName;
     try { g.rivals?.onBattleEnd(bt); } catch { /* egal */ }
     const k = bt.bot ? 16 : 32;
+    const elo0 = new Map([[a?.id, a?.elo], [b?.id, b?.elo]]);
     if (a) {
       const ea = eloExpected(a.elo, b ? b.elo : a.elo);
       a.elo += k * (score - ea);
@@ -604,8 +606,12 @@ export class Battles {
         if (pl.elo >= 1200) g.unlock(pl, 'elo_1200');
         g.markDirty(pl);
         g.sendTo(pl.id, { type: 'battleEnd', battle: bt });
-        const res = bt.wkKind === 'tip' ? `Ø Abweichung ${bt.aName} ${(-bt.aReturn).toFixed(2)} % vs. ${bt.bName} ${(-bt.bReturn).toFixed(2)} %` : `${bt.aName} ${bt.aReturn.toFixed(2)} % vs. ${bt.bName} ${bt.bReturn.toFixed(2)} %`;
-        g.notify(pl.id, { kind: 'battle', title: 'Battle beendet', text: `${res} – ${bt.winner ? `Sieger: ${bt.winner}` : 'Unentschieden'}`, email: 'battle', action: { tab: 'battles' } });
+        // Du-Form, Ergebnis zuerst, deutsches Zahlenformat (inboxtext.js); Revanche gleich aus dem Posteingang
+        const meA = pl === a, tip = bt.wkKind === 'tip';
+        const mine = meA ? bt.aReturn : bt.bReturn, theirs = meA ? bt.bReturn : bt.aReturn;
+        const msg = battleEndMsg({ mine, theirs, opp: meA ? bt.bName : bt.aName, tip,
+          elo: pl.elo - (elo0.get(pl.id) ?? pl.elo), eloNow: pl.elo, xp: s === 1 ? (bt.bot ? 15 : 30) : 0 });
+        g.notify(pl.id, { kind: 'battle', title: msg.title, text: msg.text, email: 'battle', action: { tab: 'battles', ...(bt.tournament ? {} : { rematch: bt.id }) } });
       }
     }
     g.log('battle', `Battle beendet (${bt.modeName}): ${bt.aName} (${bt.aReturn.toFixed(2)} %) vs. ${bt.bName} (${bt.bReturn.toFixed(2)} %) – ${bt.winner ? `Sieger: ${bt.winner}` : 'Unentschieden'}`);

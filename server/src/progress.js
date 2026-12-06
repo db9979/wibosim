@@ -127,6 +127,11 @@ export const questText = (def, locked) => (def.alt && locked(def.alt.feat) ? def
  * (2: 100, 3: 300, 4: 600, 5: 1.000, 6: 1.500, 7: 2.100, 8: 2.800, 9: 3.600, 10: 4.500). Herleitung: docs/BALANCING.md.
  */
 export const xpForLevel = unlXpFor;
+/** „Noch 115 XP bis Stufe 5.“ – für Meldungen im Posteingang */
+export function toNext(xp) {
+  const x = Math.max(0, Number(xp) || 0), l = levelOf(x);
+  return `Noch ${Math.round(xpForLevel(l + 1) - x).toLocaleString('de-DE')} XP bis Stufe ${l + 1}.`;
+}
 export function levelOf(xp) {
   const x = Math.max(0, Number(xp) || 0);
   let l = Math.max(1, Math.floor((1 + Math.sqrt(1 + (8 * x) / 100)) / 2));
@@ -268,7 +273,7 @@ export class Progress {
       const nextTxt = next ? `Als Nächstes: ${UNL_BY_ID[next.id].short ?? UNL_BY_ID[next.id].title} ab Stufe ${next.req.level}.` : '';
       this.g.sendTo(p.id, { type: 'levelUp', level: after, unlocked: fresh, names, next: next ? { id: next.id, level: next.req.level } : null, final: after >= UNL_MAX_LEVEL && before < UNL_MAX_LEVEL });
       this.g.notify(p.id, { kind: 'level', title: `Stufe ${after} erreicht!`,
-        text: names.length ? `Neu frei: ${names.join(', ')}.${nextTxt ? ` ${nextTxt}` : ''}` : nextTxt || 'Deine Erfahrung wächst – weiter so.', action: { view: 'fortschritt' } });
+        text: names.length ? `Neu frei: ${names.join(', ')}.${nextTxt ? ` ${nextTxt}` : ''}` : nextTxt || toNext(p.xp), action: { view: 'fortschritt' } });
     }
     // Stufe 10: Abschluss der Freischaltungen – Abzeichen und Profiltitel (auch für Bestandsspieler mit viel XP)
     if (after >= UNL_MAX_LEVEL && !p.rival && !p.achievements?.includes(UNL_FINAL.achievement)) {
@@ -283,7 +288,8 @@ export class Progress {
     this.addXp(p, def.xp);
     const text = questText(def, this.#locker(p));
     this.g.sendTo(p.id, { type: 'quest', quest: { ...def, alt: undefined, text, ...entry } });
-    this.g.notify(p.id, { kind: 'quest', title: 'Aufgabe erledigt', text: `${text} (+${def.xp} XP gutgeschrieben)`, action: { tab: 'quests' } });
+    // Titel mit XP (der Posteingang bündelt gleichartige Meldungen und summiert „+N XP“), Text: Aufgabe und Weg zur nächsten Stufe
+    this.g.notify(p.id, { kind: 'quest', title: `Aufgabe geschafft: +${def.xp} XP`, text: `„${text}“ – erledigt. ${toNext(p.xp)}`, action: { tab: 'quests' } });
   }
 
   /** Ereignis zählt für passende Aufgaben */

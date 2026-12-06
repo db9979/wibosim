@@ -213,3 +213,19 @@ test('Rivalen-Sprachmodell: Lagebild steuert den Handel, Kommentare und Abstimmu
     srv.close();
   }
 });
+
+test('Rivalen nach dem Battle: „<Name> schreibt dir“, Zitat plus Ausgang in Du-Form und deutschem Zahlenformat, Revanche', async () => {
+  const ctx = setup();
+  const { g } = ctx;
+  const a = await player(g, 'Anna');
+  await step(ctx, 2);
+  const r = g.rivals.active()[0];
+  g.cfg.rivalsChat = true;
+  g.cfg.rivalsLlm = false;   // ohne Sprachmodell: Spruch aus der Vorlage
+  g.rivals.onBattleEnd({ id: 'bt1', a: r.id, b: a.id, aName: r.name, bName: 'Anna', aReturn: -0.9, bReturn: -1.66, winner: r.name, modeName: 'Arena', durationMin: 5 });
+  const n = a.inbox.find((i) => i.kind === 'battle');
+  assert.equal(n.title, `${r.name} schreibt dir`);
+  assert.ok(n.text.startsWith('„'), n.text);
+  assert.ok(n.text.endsWith(`“ ${r.name} lag mit −0,90\u00a0% vor dir (du: −1,66\u00a0%).`), n.text);
+  assert.equal(n.action.rematch, 'bt1');
+});

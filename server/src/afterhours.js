@@ -6,6 +6,7 @@
 //  – Clan-Wochenziel „Feierabend“: Tipps, HV-Stimmen und Abendtrades der Mitglieder zählen gemeinsam
 //  – Krypto-Wochenende: am Wochenende ist bei WiboCoin mehr los
 import { uid, fmt, rnd } from './util.js';
+import { pctTxt } from './inboxtext.js';
 import { indication, afterView } from './offex.js';
 import { isPctAlert, makePctAlert, parsePct, pctAlertHit, pctAlertText, COST_DIRS } from '../public/js/pctalertcore.js';
 
@@ -196,8 +197,8 @@ export class AfterHours {
       g.markDirty(p);
       const vsIdx = idxWeek === null ? '' : pct >= idxWeek ? ` – ${fmt(pct - idxWeek)} Prozentpunkte besser als der WIBO-10` : ` – der WIBO-10 war ${fmt(idxWeek - pct)} Prozentpunkte besser`;
       g.notify(p.id, {
-        kind: 'weekly', title: `Dein Wochenrückblick: ${pct >= 0 ? '+' : ''}${fmt(pct)} %`,
-        text: `Platz ${i + 1} von ${ranked.length} in dieser Woche${vsIdx}.${best ? ` Bester Trade: ${best.symbol} +${fmt(best.realized)} €.` : ''}${worst ? ` Schlechtester: ${worst.symbol} ${fmt(worst.realized)} €.` : ''}${rivals.length ? ` Du hast ${beat} von ${rivals.length} Rivalen geschlagen.` : ''}`,
+        kind: 'weekly', title: `Deine Woche: ${pctTxt(pct)}`,
+        text: `Platz ${i + 1} von ${ranked.length} in dieser Woche${vsIdx}.${best ? ` Bester Trade: ${best.symbol} +${fmt(best.realized)} €.` : ''}${worst ? ` Schlechtester: ${worst.symbol} −${fmt(Math.abs(worst.realized))} €.` : ''}${rivals.length ? ` Du hast ${beat} von ${rivals.length} Rivalen geschlagen.` : ''}`,
         action: { view: 'termine' },
       });
       try { g.pai?.weekLetter(p, recap, since); } catch (e) { console.warn('[wochenbrief]', e.message); }   // „Dein Depot diese Woche“ (playerai.js)
@@ -225,7 +226,7 @@ export class AfterHours {
         const mp = this.g.players.get(m.id);
         if (!mp) continue;
         this.g.prog.addXp(mp, 60);
-        this.g.notify(m.id, { kind: 'clan', title: `Clan-Wochenziel erreicht: ${c.name}`, text: 'Gemeinsam nach Börsenschluss aktiv – jedes Mitglied erhält 60 XP.' });
+        this.g.notify(m.id, { kind: 'clan', title: `Clan-Wochenziel geschafft: +60 XP`, text: `„${c.name}“ war gemeinsam nach Börsenschluss aktiv – du bekommst +60 XP, wie alle im Clan.` });
       }
     }
   }

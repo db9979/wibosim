@@ -274,7 +274,7 @@ export class Game {
     this.sendTo(p.id, { type: 'achievement', achievement: { id, ...a } });
     this.log('achievement', `${p.name} erhält „${a.title}“`);
     this.prog.addXp(p, 25);
-    this.social.notify(p.id, { kind: 'achievement', title: `Erfolg: ${a.title}`, text: a.desc, email: 'achievements' });
+    this.social.notify(p.id, { kind: 'achievement', title: `Neuer Erfolg: ${a.title}`, text: `„${String(a.desc).replace(/\.$/, '')}“ – geschafft, +25 XP.`, email: 'achievements' });
     try { this.pai?.certificate(p, id); } catch (e) { console.warn('[urkunde]', e.message); }   // Urkunde bei seltenen Erfolgen (playerai.js)
   }
 

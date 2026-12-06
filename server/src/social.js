@@ -92,7 +92,7 @@ export class Social {
     if (!p.follows.includes(o.id)) {
       if (p.follows.length >= 100) throw new Error('Maximal 100 Freunde');
       p.follows.push(o.id);
-      this.notify(o.id, { kind: 'social', title: `${p.name} folgt dir jetzt`, text: 'Fordere sie oder ihn doch zu einem Battle heraus!', action: { profile: p.name } });
+      this.notify(o.id, { kind: 'social', title: `${p.name} folgt dir jetzt`, text: `Sieh dir das Profil an oder fordere ${p.name} direkt zum Battle heraus.`, action: { challenge: p.name, profile: p.name } });
     }
     this.g.markDirty(p);
     return this.friends(p);

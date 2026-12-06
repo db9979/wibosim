@@ -8,6 +8,7 @@
 // ein Spieler im Turnier ist, kann er keine anderen Battles beginnen (engaged, battles.js).
 import { BATTLE_MODES, isBattleMode, isSpecialMode } from './battles.js';
 import { cleanText, uid } from './util.js';
+import { tourMsg, placeOut, deInt } from './inboxtext.js';
 
 export const TOURNAMENT_SIZES = [4, 8, 16];
 const DAY = 86_400_000;
@@ -164,7 +165,7 @@ export class Tournaments {
           m.waitNoted = true;
           const who = busyA ? m.aName : m.bName, other = busyA ? m.b : m.a;
           m.note = `Wartet: ${who} spielt noch ein anderes Battle`;
-          g.notify(other, { kind: 'tournament', title: `${t.name}: ${rn} verschoben`, text: `${who} spielt noch ein anderes Battle. Euer Spiel beginnt, sobald es vorbei ist (spätestens nach ${t.durationMin} Min., sonst kampflos).`, action: { tab: 'battles' } });
+          g.notify(other, { kind: 'tournament', title: `${rn} verschoben · ${t.name}`, text: `${who} spielt noch ein anderes Battle. Euer Spiel beginnt, sobald es vorbei ist (spätestens nach ${t.durationMin} Min., sonst kampflos).`, action: { tab: 'battles' } });
           this.#dirty();
         }
         return;
@@ -176,14 +177,16 @@ export class Tournaments {
           m.status = 'running';
           m.note = '';
           for (const [me, opp] of [[pa, pb], [pb, pa]]) {
-            g.notify(me.id, { kind: 'tournament', title: `${t.name}: ${rn}`, text: `Dein Battle gegen ${opp.name} läuft (${t.modeName}, ${t.durationMin} Min.).`, action: { tab: 'battles' } });
+            g.notify(me.id, { kind: 'tournament', title: `${rn} gegen ${opp.name} · ${t.name}`, text: `Dein Battle läuft: ${t.modeName}, ${t.durationMin} Min.`, action: { tab: 'battles' } });
           }
           return;
         } catch { /* fällt unten auf kampflos zurück */ }
       }
-      let side = null, note;
+      let side = null, note, how = { kind: 'bye' };
       if (!m.a || !m.b) { side = m.a && okA ? 'a' : m.b && okB ? 'b' : null; note = 'Freilos'; }
       else {
+        const wy = (ok, busy) => (!ok ? 'banned' : busy ? 'busy' : '');
+        how = { kind: 'walkover', a: wy(okA, busyA), b: wy(okB, busyB) };
         const canA = okA && !busyA, canB = okB && !busyB;
         side = canA && !canB ? 'a' : canB && !canA ? 'b' : null;
         const why = (pl, ok, busy) => (!ok ? `${pl} ist gesperrt oder gelöscht` : busy ? `${pl} war bereits in einem anderen Battle` : '');
@@ -191,12 +194,12 @@ export class Tournaments {
         // beide verhindert, aber beide noch spielberechtigt: der besser Gesetzte kommt weiter (nie ein Spiel ohne Sieger)
         if (!side && okA && okB) { side = (m.aSeed ?? 99) <= (m.bSeed ?? 99) ? 'a' : 'b'; note += ' – der besser Gesetzte kommt weiter'; }
       }
-      this.#decide(t, m, side, note);
+      this.#decide(t, m, side, note, how);
     });
     this.#dirty();
   }
 
-  #decide(t, m, side, note) {
+  #decide(t, m, side, note, how = { kind: 'lost' }) {
     const g = this.g;
     m.status = 'done';
     m.winner = side ? m[side] : null;
@@ -204,15 +207,20 @@ export class Tournaments {
     m.note = note ?? '';
     this.#dirty();
     const rn = roundName(t.round, t.totalRounds);
+    const final = t.round === t.totalRounds - 1;
+    const next = final ? null : roundName(t.round + 1, t.totalRounds);
     for (const k of ['a', 'b']) {
       if (!m[k]) continue;
+      const o = k === 'a' ? 'b' : 'a';
       const won = m.winner === m[k];
-      const final = t.round === t.totalRounds - 1;
-      g.notify(m[k], {
-        kind: 'tournament', action: { tab: 'battles' },
-        title: `${t.name}: ${rn} ${won ? 'gewonnen' : 'verloren'}`,
-        text: `${m.note ? `${m.note}. ` : ''}${won ? (final ? 'Du hast das Turnier gewonnen!' : 'Du stehst in der nächsten Runde.') : 'Du bist ausgeschieden.'}`,
+      const ret = (x) => (Number.isFinite(x) ? x : null);
+      // Du-Form mit Gegner, Abstand und Platz (inboxtext.js); Notizen wie „Kampflos – …“ bleiben fürs Bracket
+      const msg = tourMsg({
+        tour: t.name, rn, next, final, won, opp: m[`${o}Name`], mine: ret(m[`${k}Return`]), theirs: ret(m[`${o}Return`]), tip: m.wkKind === 'tip',
+        place: placeOut(t.round, t.totalRounds, t.seeds.length), field: t.seeds.length, note: m.note,
+        how: { ...how, meWhy: how[k] ?? '', oppWhy: how[o] ?? '' },
       });
+      g.notify(m[k], { kind: 'tournament', action: { tab: 'battles' }, title: msg.title, text: msg.text });
     }
   }
 
@@ -225,17 +233,18 @@ export class Tournaments {
     m.aReturn = bt.aReturn ?? 0;
     m.bReturn = bt.bReturn ?? 0;
     if (bt.wkKind) m.wkKind = bt.wkKind;   // Montags-Tipp: Wert ist die negative mittlere Abweichung, keine Rendite
-    let side, note = '';
+    let side, note = '', how = { kind: 'battle' };
     if (bt.status === 'annulled') {
       side = bt.forfeit ? (bt.forfeit === m.a ? 'b' : 'a') : null;
       note = `Battle annulliert${bt.reason ? `: ${bt.reason}` : ''}`;
+      how = { kind: 'annulled' };
     } else {
       const ra = r4(m.aReturn), rb = r4(m.bReturn);
       if (ra !== rb) side = ra > rb ? 'a' : 'b';
-      else { side = m.aSeed < m.bSeed ? 'a' : 'b'; note = 'Gleichstand – der besser Gesetzte kommt weiter'; }
-      if (bt.status === 'cancelled') note = `Abgebrochen (Saisonende) – gewertet nach Stand${note ? `; ${note}` : ''}`;
+      else { side = m.aSeed < m.bSeed ? 'a' : 'b'; note = 'Gleichstand – der besser Gesetzte kommt weiter'; how = { kind: 'tie' }; }
+      if (bt.status === 'cancelled') { note = `Abgebrochen (Saisonende) – gewertet nach Stand${note ? `; ${note}` : ''}`; how.cancelled = true; }
     }
-    this.#decide(t, m, side, note);
+    this.#decide(t, m, side, note, how);
     t.pending = true;   // Fortschritt im nächsten Takt (nicht mitten in der Battle-Schleife)
   }
 
@@ -277,8 +286,15 @@ export class Tournaments {
     }
     const r = ru && g.players.get(ru);
     if (r) g.prog.addXp(r, Math.round(g.cfg.tournamentWinXp / 2));
+    const xpWin = g.cfg.tournamentWinXp, xpRu = Math.round(xpWin / 2);
     for (const s of t.seeds) {
-      g.notify(s.id, { kind: 'tournament', title: `${t.name} beendet`, text: t.winnerName ? `Turniersieger: ${t.winnerName}${t.runnerUpName ? ` (Finale gegen ${t.runnerUpName})` : ''}.${s.id === t.winner ? ` +${g.cfg.tournamentWinXp} XP und der Erfolg „Turniersieger“!` : ''}` : 'Kein Sieger – das Finale wurde nicht ausgetragen.', action: { tab: 'battles' } });
+      // Sieger und Finalist in Du-Form, alle anderen erfahren, wer gewonnen hat
+      const n = s.id === t.winner && w
+        ? { title: `Turniersieg! · ${t.name}`, text: `Du hast das Turnier gewonnen${t.runnerUpName ? ` – im Finale gegen ${t.runnerUpName}` : ''}. +${deInt(xpWin)} XP und der Erfolg „Turniersieger“.` }
+        : s.id === ru && r
+          ? { title: `Platz 2 · ${t.name}`, text: `Turniersieg für ${t.winnerName}. Für den zweiten Platz bekommst du +${deInt(xpRu)} XP.` }
+          : { title: `Turnier beendet · ${t.name}`, text: t.winnerName ? `Turniersieg für ${t.winnerName}${t.runnerUpName ? ` im Finale gegen ${t.runnerUpName}` : ''}.` : 'Kein Sieger – das Finale wurde nicht ausgetragen.' };
+      g.notify(s.id, { kind: 'tournament', ...n, action: { tab: 'battles' } });
     }
     try { g.pai?.tourReport(t); } catch (e) { console.warn('[turnierbericht]', e.message); }   // Spielbericht (playerai.js)
     try { g.evt?.onTournamentEnd(t); } catch (e) { console.warn('[sonderereignis]', e.message); }

@@ -12,6 +12,7 @@ import { BILL_TEMPLATES, SECTORS, NPC_PARTIES, INFL_TARGET, TREND_GDP } from './
 import { hashPw } from './auth.js';
 import { rnd, clamp, uid } from './util.js';
 import { RivalMind } from './rivalmind.js';
+import { rivalMsg, pctTxt } from './inboxtext.js';
 
 const MIN = 60_000, HOUR = 3_600_000, DAY = 86_400_000;
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -685,10 +686,14 @@ export class Rivals {
       const other = bt[side === 'a' ? 'b' : 'a'];
       if (!this.g.players.get(other) || this.g.players.get(other).rival) continue;
       const fallback = pick(won ? c.say.battleWin : c.say.battleLose);
-      const send = (t) => this.g.notify?.(other, { kind: 'battle', title: `${p.name}: „${t}“`, text: 'Nachricht deines Battle-Gegners.' });
-      if (!this.mind.on) { send(fallback); continue; }
       const mine = side === 'a' ? bt.aReturn : bt.bReturn, theirs = side === 'a' ? bt.bReturn : bt.aReturn;
-      this.mind.say(p, `Dein Battle (${bt.modeName}, ${bt.durationMin} Minuten) gegen ${this.g.players.get(other).name} ist vorbei: Du hast ${won ? 'gewonnen' : 'verloren'}, ${Number(mine ?? 0).toFixed(2)} % gegen ${Number(theirs ?? 0).toFixed(2)} %. Schick deinem Gegner einen kurzen, fairen Spruch.`, send, fallback).catch(() => {});
+      // Rahmen um den Spruch: Titel „<Name> schreibt dir“, Text = Zitat plus Ausgang aus Sicht des Empfängers (inboxtext.js)
+      const send = (t) => {
+        const m = rivalMsg({ name: p.name, quote: t, mine: theirs, theirs: mine, tip: bt.wkKind === 'tip' });
+        this.g.notify?.(other, { kind: 'battle', title: m.title, text: m.text, action: { tab: 'battles', ...(bt.tournament ? {} : { rematch: bt.id }) } });
+      };
+      if (!this.mind.on) { send(fallback); continue; }
+      this.mind.say(p, `Dein Battle (${bt.modeName}, ${bt.durationMin} Minuten) gegen ${this.g.players.get(other).name} ist vorbei: Du hast ${won ? 'gewonnen' : 'verloren'}, ${pctTxt(mine)} gegen ${pctTxt(theirs)}. Schick deinem Gegner einen kurzen, fairen Spruch.`, send, fallback).catch(() => {});
     }
   }
 
