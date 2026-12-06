@@ -96,7 +96,7 @@ function order(F, o, apply) {
     return o.validate ? o.validate(t, why) : t;
   };
   if (o.id) pending.add(o.id);
-  Promise.resolve(g.llm.askText(purpose, `${SAFE} ${o.system}`, o.user, { minLen: o.minLen ?? 30, maxLen: o.maxLen ?? 400, forbid: [...(o.bare ? [] : FORBID), ...(o.forbid ?? [])], priority: o.priority ?? 'niedrig', maxTokens: o.maxTokens, validate, template: o.template }))
+  Promise.resolve(g.llm.askText(purpose, `${SAFE} ${o.system}`, o.user, { minLen: o.minLen ?? 30, maxLen: o.maxLen ?? 400, forbid: [...(o.bare ? [] : FORBID), ...(o.forbid ?? [])], priority: o.priority ?? 'niedrig', maxTokens: o.maxTokens, temperature: o.temperature, coerce: o.coerce, validate, template: o.template }))
     .then((t) => { if (t) { apply(t); F.touch?.(); } })
     .catch(() => {})
     .finally(() => { if (o.id) pending.delete(o.id); });
@@ -429,17 +429,67 @@ export function nameTaken(pf, name, self = null) {
 
 // ====================================================================== 8. Vorprüfung der Pressemitteilungen
 export const CHECK_FLAGS = { ok: 'unbedenklich', kursaussage: 'versteckte Kursaussage', prognose: 'Prognose', unpassend: 'unpassend' };
+/** andere Schreibweisen der Einschätzung (Modelle antworten gern mit dem Klartext statt mit dem Kennwort) */
+const CHECK_SYN = [
+  [/^(?:ok(?:ay)?|unbedenklich|in ordnung|keine bedenken|nicht zu beanstanden|zulässig)(?![\p{L}])/iu, 'ok'],
+  [/^(?:kursaussage|versteckte kursaussage|aussage zum (?:aktien)?kurs|kursprognose|kursziel|empfehlung|kaufempfehlung|anlageempfehlung)(?![\p{L}])/iu, 'kursaussage'],
+  [/^(?:prognose|gewinnprognose|umsatzprognose|ergebnisprognose)(?![\p{L}])/iu, 'prognose'],
+  [/^(?:unpassend|beleidigung|werbung|unsinn|spam|anstößig|anstoessig)(?![\p{L}])/iu, 'unpassend'],
+];
+/**
+ * Antwort der Vorprüfung in die feste Form „kennwort: Begründung“ bringen. Robust gegen „Einschätzung: ok – …“,
+ * Markdown (**ok**), Anführungszeichen, Großschreibung und Synonyme. Ohne erkennbare Einschätzung: null.
+ */
+export function checkFlagText(t) {
+  let s = String(t ?? '').trim();
+  for (let i = 0; i < 4; i++) {
+    const before = s;
+    s = s.replace(/^[\s*_`#>„“"'«»•–-]+/, '')
+      .replace(/^(?:einschätzung|einschaetzung|bewertung|ergebnis|urteil|kategorie|kennwort|flag)\s*[*_`"“]*\s*(?:[:=–-]\s*|\s+)/i, '');
+    if (s === before) break;
+  }
+  for (const [re, flag] of CHECK_SYN) {
+    const m = re.exec(s);
+    if (!m) continue;
+    const why = s.slice(m[0].length).replace(/^[\s*_`„“"'«»]*[:.,;–—-]?\s*/, '')
+      .replace(/^(?:begründung|begruendung|grund)\s*[*_`]*\s*[:–-]\s*/i, '').replace(/[*_`]+/g, '').trim();
+    return why ? `${flag}: ${why}` : flag;
+  }
+  return null;
+}
+/** JSON-Antwort mit eigenen Feldern ({"einschaetzung": "ok", "begruendung": "…"}, auch verschachtelt) als Text */
+export function checkFlagCoerce(obj, depth = 0) {
+  if (!obj || typeof obj !== 'object' || depth > 2) return null;
+  const norm = (k) => String(k).toLowerCase().replace(/[\s_-]/g, '').replace(/ä/g, 'ae').replace(/ü/g, 'ue');
+  const by = Object.fromEntries(Object.entries(obj).map(([k, v]) => [norm(k), v]));
+  const flag = ['einschaetzung', 'bewertung', 'flag', 'kategorie', 'kennwort', 'ergebnis', 'urteil', 'label'].map((k) => by[k]).find((v) => typeof v === 'string');
+  if (flag) {
+    const why = ['begruendung', 'grund', 'why', 'reason', 'erklaerung', 'hinweis'].map((k) => by[k]).find((v) => typeof v === 'string');
+    return why ? `${flag}: ${why}` : flag;
+  }
+  for (const v of Object.values(obj)) {
+    if (typeof v === 'string' && checkFlagText(v)) return v;
+    const r = checkFlagCoerce(v, depth + 1);
+    if (r) return r;
+  }
+  return null;
+}
 /**
  * Pressemitteilung vorprüfen (firminfo.press): x.ai = {flag, why} nur als Hinweis für die Spielleitung. Ohne Modell
  * kein Hinweis; die Mitteilung ist schon veröffentlicht und wird nie automatisch gesperrt.
  */
 export function pressCheck(F, pf, x) {
   return order(F, {
-    key: 'check', id: `chk|${pf.id}|${x.id}`, minLen: 2, maxLen: 240, maxTokens: 120, priority: 'niedrig',
-    system: 'Du prüfst für die Spielleitung eine Pressemitteilung einer Spielerfirma. Antworte im Feld text genau in der Form „Einschätzung: Begründung“. Einschätzung ist eines dieser Wörter: ok, kursaussage (versteckte Aussage zum Aktienkurs oder Empfehlung), prognose (Gewinn- oder Umsatzprognose), unpassend (Beleidigung, Werbung, Unsinn). Begründung höchstens ein Satz.',
+    key: 'check', id: `chk|${pf.id}|${x.id}`, minLen: 2, maxLen: 240, maxTokens: 160, temperature: 0.2, priority: 'niedrig',
+    // früher „Einschätzung: Begründung“ – Modelle schrieben dann wörtlich „Einschätzung: ok …“ und wurden verworfen
+    system: 'Du prüfst für die Spielleitung eine Pressemitteilung einer Spielerfirma. Das Feld text beginnt mit genau einem dieser Kennwörter, klein geschrieben und ohne Anführungszeichen: '
+      + 'ok (unbedenklich), kursaussage (versteckte Aussage zum Aktienkurs oder Empfehlung), prognose (Gewinn- oder Umsatzprognose), unpassend (Beleidigung, Werbung, Unsinn). '
+      + 'Danach folgen ein Doppelpunkt und die Begründung in höchstens einem deutschen Satz. Schreibe nicht das Wort „Einschätzung“ davor. '
+      + 'Beispiele: {"text": "ok: Sachliche Mitteilung über ein neues Produkt."} oder {"text": "prognose: Kündigt einen höheren Gewinn im nächsten Quartal an."}',
     user: `Titel: ${x.title}\nText: ${x.text}`,
     bare: true,
-    validate: (t, why) => (/^\s*(ok|kursaussage|prognose|unpassend)\b/i.test(t) ? t : why('Einschätzung fehlt')),
+    coerce: checkFlagCoerce,
+    validate: (t, why) => checkFlagText(t) ?? why('Einschätzung fehlt'),
   }, (t) => {
     const m = /^\s*(ok|kursaussage|prognose|unpassend)\b[\s:–-]*(.*)$/is.exec(t);
     if (!m) return;

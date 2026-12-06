@@ -37,7 +37,7 @@ const settle = async (pred) => { for (let i = 0; i < 400 && !pred(); i++) await 
 
 /** Ersatzmodell: baut aus den Fakten der Anfrage eine gültige Geschichte (oder was fn daraus macht) */
 function storyFrom(messages) {
-  const f = JSON.parse(String(messages.at(-1).content).split('Daten: ')[1]);
+  const f = JSON.parse(String(messages.at(-1).content).split('Daten: ')[1].split('\n')[0]);
   const [lo, hi] = String(f.jahreErlaubt).split(' bis ').map(Number);
   return {
     kurz: `${f.firma} ist ein erzählerisch beschriebenes Unternehmen aus ${f.sitz}.`,
@@ -209,6 +209,8 @@ test('Ablehnung oder Ausfall: Vorlage bleibt, neuer Versuch erst nach der Sperrz
   const calls = { n: 0 };
   g.llm.setBackend(backend((m) => ({ ...storyFrom(m), kurz: 'Wir empfehlen diese Aktie ausdrücklich allen Anlegern.' }), calls));
   settings.game.styEverySec = 10;
+  // ohne gezielten zweiten Versuch (Budget knapp): je Firma genau eine Anfrage
+  g.llm.remaining = () => 1;
   assert.equal(g.story.tick(), true);
   await settle(() => !g.story.pending.size);
   const sym = Object.entries(g.story.by).find(([, s]) => s.failedAt)?.[0];

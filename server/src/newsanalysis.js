@@ -690,13 +690,14 @@ function stripThink(t) {
 export function extractJson(text) {
   const t = stripThink(text).replace(/```(?:json)?/gi, '');
   for (let start = t.indexOf('{'); start >= 0; start = t.indexOf('{', start + 1)) {
-    let depth = 0, inStr = false, esc = false;
+    let depth = 0, inStr = false, esc = false, closed = false;
     for (let i = start; i < t.length; i++) {
       const ch = t[i];
       if (inStr) { if (esc) esc = false; else if (ch === '\\') esc = true; else if (ch === '"') inStr = false; continue; }
       if (ch === '"') inStr = true;
       else if (ch === '{') depth++;
       else if (ch === '}' && --depth === 0) {
+        closed = true;
         const cand = t.slice(start, i + 1);
         for (const fix of [(x) => x, (x) => x.replace(/,\s*([}\]])/g, '$1').replace(/[\u201c\u201d\u201e]/g, '"')]) {
           try { const o = JSON.parse(fix(cand)); if (o && typeof o === 'object' && !Array.isArray(o)) return o; } catch { /* nächster Versuch */ }
@@ -704,6 +705,8 @@ export function extractJson(text) {
         break;
       }
     }
+    // abgeschnittenes JSON-Objekt (Tokenlimit): kein inneres Teilobjekt (z. B. einen einzelnen Meilenstein) als Antwort nehmen
+    if (!closed && /^\{\s*"/.test(t.slice(start))) return null;
   }
   return null;
 }

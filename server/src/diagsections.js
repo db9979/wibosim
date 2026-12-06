@@ -453,7 +453,7 @@ registerDiagnose('ki', (c) => {
   const st = safe(() => c.g.llm.status(), {});
   const purposes = (st.purposes ?? []).map((p) => {
     const tries = (p.ok ?? 0) + (p.failed ?? 0) + (p.fallback ?? 0);
-    return { zweck: p.name, grenzeStd: p.perHour, genutzt: p.used, ok: p.ok, fehler: p.failed, rueckfall: p.fallback, rueckfallQuote: tries ? rd((p.fallback + p.failed) / tries, 3) : null, letzteMs: p.lastMs, ablehnungen: (p.rejects ?? []).map((r) => ({ art: r.kind, grund: r.reason, n: r.n })) };
+    return { zweck: p.name, grenzeStd: p.perHour, genutzt: p.used, ok: p.ok, fehler: p.failed, rueckfall: p.fallback, rueckfallQuote: tries ? rd((p.fallback + p.failed) / tries, 3) : null, repariert: p.repaired ?? 0, zweiterVersuch: p.retried ?? 0, letzteMs: p.lastMs, ablehnungen: (p.rejects ?? []).map((r) => ({ art: r.kind, grund: r.reason, n: r.n })) };
   });
   const tot = purposes.reduce((a, p) => ({ ok: a.ok + (p.ok ?? 0), f: a.f + (p.fehler ?? 0) + (p.rueckfall ?? 0) }), { ok: 0, f: 0 });
   return {
