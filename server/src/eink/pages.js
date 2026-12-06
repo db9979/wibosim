@@ -26,14 +26,15 @@ export const PAGES = [
   { id: 'gross', title: 'Großanzeige' },                      // ein Wert riesig: Depotwert oder ein Kürzel
   { id: 'battle', title: 'Battle live' },                     // nur während eines laufenden Battles
   { id: 'abendhandel', title: 'Abend- & Wochenendhandel' },   // nur außerhalb der Börsenzeit
+  { id: 'bedienung', title: 'Bedienung (Tasten & Gesten)' },   // Kurzanleitung zum Gerät, ändert sich nie
 ];
 export const PAGE_IDS = PAGES.map((p) => p.id);
 export const NOTE_PAGE = 'benachrichtigungen';
 /** Seiten, die man selbst zuschaltet (ab Werk aus, kommen auch zu bestehenden Auswahlen nicht von selbst dazu) */
-export const OPTIONAL_PAGES = [NOTE_PAGE, 'briefing', 'abend', 'kurse', 'gross', 'battle', 'abendhandel'];
+export const OPTIONAL_PAGES = [NOTE_PAGE, 'briefing', 'abend', 'kurse', 'gross', 'battle', 'abendhandel', 'bedienung'];
 /** Nachtbild in der Nachtruhe (Morgen-Briefing mit „Nachtruhe bis …“); keine wählbare Seite */
 export const NIGHT_PAGE = 'nacht';
-const HEAD = { markt: 'Markt & Depot', meldungen: 'Meldungen', firma: 'Meine Firma', aufgaben: 'Aufgaben & Ligen', merkliste: 'Merkliste', briefing: 'Morgen-Briefing', abend: 'Abendbilanz', kurse: 'Kurse', gross: 'Großanzeige', battle: 'Battle live', abendhandel: 'Außerbörslich' };
+const HEAD = { markt: 'Markt & Depot', meldungen: 'Meldungen', firma: 'Meine Firma', aufgaben: 'Aufgaben & Ligen', merkliste: 'Merkliste', briefing: 'Morgen-Briefing', abend: 'Abendbilanz', kurse: 'Kurse', gross: 'Großanzeige', battle: 'Battle live', abendhandel: 'Außerbörslich', bedienung: 'Bedienung' };
 
 const [K, D, L, WH] = LEVELS;   // Schwarz, Dunkelgrau, Hellgrau, Weiß
 const PX = 26, RX = W - PX, CW = W - 2 * PX;   // Rand links/rechts, nutzbare Breite
@@ -381,7 +382,7 @@ export function buildModel(g, p, id, ctx = {}) {
   const now = ctx.now ?? Date.now();
   const data = id === 'markt' ? marketModel(g, p) : id === 'meldungen' ? newsModel(g, p, now) : id === 'firma' ? firmModel(g, p)
     : id === 'merkliste' ? watchModel(g, p) : id === 'briefing' ? briefingModel(g, p, now, ctx.rest) : id === 'abend' ? eveningModel(g, p, now, ctx.memo)
-      : LIVE_PAGE_IDS.includes(id) ? liveModel(g, p, id, now) : tasksModel(g, p, now, ctx.memo);
+      : LIVE_PAGE_IDS.includes(id) ? liveModel(g, p, id, now) : id === 'bedienung' ? { v: 1 } : tasksModel(g, p, now, ctx.memo);
   return { id, head: HEAD[id], data, foot: { index: ctx.index ?? 1, count: ctx.count ?? PAGES.length, battery: Number.isFinite(ctx.battery) ? Math.round(ctx.battery / 5) * 5 : null, wifi: ctx.wifi ?? null, update: ctx.update ?? null, ...(ctx.sleep ? { sleep: true } : {}) } };
 }
 
@@ -472,6 +473,55 @@ function frame(m, body, stand, lay = { qr: null, design: 744, bottom: 744 }) {
 }
 
 // ---------------------------------------------------------------- Seiten
+const KEY_GUIDE = [
+  { h: 'Aufwecken', rows: [
+    [['Einschaltknopf'], 'kurz: aufwecken, danach 30 s Tasten bereit. Seitentasten wecken nicht.'],
+  ] },
+  { h: 'Wenn das Gerät wach ist', rows: [
+    [['Weiter / Zurück'], 'kurz: Seite vor bzw. zurück (mehrmals = mehrere Seiten)'],
+    [['Weiter / Zurück 1 s'], 'alle Seiten sofort neu laden'],
+    [['Weiter 3 s'], 'Meldung im Band als erledigt markieren'],
+    [['Zurück 5 s'], 'Selbsttest (Bericht im Spiel unter Gerät)'],
+    [['Einschaltknopf 3 s'], 'ausschalten (kurz: weiterblättern)'],
+  ] },
+  { h: 'Beim Einschalten (Geste)', rows: [
+    [['Zurück halten', '+ Einschaltknopf'], 'Zurück noch 3 s halten: WLANs verwalten, weitere hinzufügen'],
+    [['Weiter halten', '+ Einschaltknopf'], 'Weiter noch 10 s halten: alles zurücksetzen'],
+  ] },
+];
+/** Kurzanleitung: links die Tasten (schwarze Schilder, untereinander), rechts die Wirkung */
+function svgBedienung() {
+  const o = [];
+  const KW = 168, TX = PX + KW + 12, TW = RX - TX;
+  let y = 64;
+  for (const sec of KEY_GUIDE) {
+    o.push(T(PX, y + 20, sec.h.toUpperCase(), { size: 14, w: 700, c: D, ls: 1.2 }));
+    y += 30;
+    for (const [keys, text] of sec.rows) {
+      o.push(Ln(PX, y, RX, y, L, 1));
+      keys.forEach((k, i) => {
+        const plus = k.startsWith('+ ');
+        const t = plus ? k.slice(2) : k;
+        const yy = y + 7 + i * 28;
+        if (plus) o.push(T(PX, yy + 18, '+', { size: 15, w: 700, c: D }));
+        const x = PX + (plus ? 14 : 0);
+        const w = Math.min(KW - (plus ? 14 : 0), textWidth(t, 15, { weight: 700 }) + 14);
+        o.push(R(x, yy, w, 24, { fill: K, r: 6 }));
+        o.push(T(x + 7, yy + 17, fit(t, 15, w - 12, { weight: 700 }), { size: 15, w: 700, c: WH }));
+      });
+      const lines = wrap(text, 16, TW, 3);
+      lines.forEach((l, i) => o.push(T(TX, y + 25 + i * 21, l, { size: 16 })));
+      y += Math.max(14 + keys.length * 28, 12 + lines.length * 21) + 6;
+    }
+    y += 8;
+  }
+  if (y + 40 <= 724) {
+    o.push(R(PX, y, CW, 36, { fill: L, r: 10 }));
+    o.push(T(PX + 14, y + 24, fit('Mond unten links = Gerät schläft', 15, CW - 28, { weight: 600 }), { size: 15, w: 600 }));
+  }
+  return o.join('');
+}
+
 function svgMarkt(d) {
   const o = [];
   o.push(T(PX, 92, 'WIBO-10', { size: 20, w: 600, c: D, ls: 1.6 }));
@@ -897,8 +947,9 @@ const RIGHT = {
   merkliste: (d) => d.status,
   briefing: (d) => d.rest ?? d.day,
   abend: (d) => d.label,
+  bedienung: () => 'Tasten & Gesten',
 };
-const BODY = { markt: svgMarkt, meldungen: svgMeldungen, firma: svgFirma, aufgaben: svgAufgaben, merkliste: svgMerkliste, briefing: svgBriefing, abend: svgAbend };
+const BODY = { markt: svgMarkt, meldungen: svgMeldungen, firma: svgFirma, aufgaben: svgAufgaben, merkliste: svgMerkliste, briefing: svgBriefing, abend: svgAbend, bedienung: svgBedienung };
 
 /** SVG einer Seite; stand = Uhrzeit der letzten inhaltlichen Änderung („08:24“) */
 export function pageSvg(m, stand) {

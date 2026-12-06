@@ -1443,7 +1443,7 @@ export const MANUAL = [
         'Markt &amp; Depot, Meldungen &amp; Termine',
         'Meine Firma &amp; Clan, Aufgaben &amp; Ligen',
         'deine Merkliste',
-        'auf Wunsch: Morgen-Briefing, Abendbilanz, Kursbilder, Großanzeige, dein laufendes Battle sowie Abend- und Wochenendhandel',
+        'auf Wunsch: Morgen-Briefing, Abendbilanz, Kursbilder, Großanzeige, dein laufendes Battle, Abend- und Wochenendhandel sowie eine Bedienungsseite mit allen Tasten',
       ], note: 'Das Gerät bekommt einen eigenen <b>Lese-Schlüssel</b>. Es kann nur Bilder abholen: nie handeln, nichts ändern und nichts von anderen Spielern sehen.' },
       { h: 'Firmware installieren', num: 1, text: 'Am Computer mit Chrome oder Edge, nicht am Handy.', steps: [
         'Gerät per USB-C anschließen.',
@@ -1506,6 +1506,7 @@ export const MANUAL = [
         ['Battle live', 'erscheint nur, solange du in einem laufenden Battle bist: Platz, Abstand zum Gegner, beide Renditen, Restzeit und, im Clan, der Fortschritt des Clan-Wochenziels'],
         ['Abend- &amp; Wochenendhandel', 'erscheint nur außerhalb der Börsenzeit: Geld- und Briefkurs des Market Makers für deine Werte, außerbörsliche Kurse, die Indikation zur Eröffnung und wie lange es bis zur Vorbörse bzw. Eröffnung dauert'],
         ['Benachrichtigungen <span class="hb-since">zuschaltbar</span>', 'die Meldungen der letzten 24 Stunden mit Uhrzeit'],
+        ['Bedienung <span class="hb-since">zuschaltbar</span>', 'Kurzanleitung direkt auf dem Gerät: alle Tasten, Haltezeiten und Gesten beim Einschalten (WLANs verwalten, Zurücksetzen)'],
       ], tip: 'Unter Einstellungen → Infomonitor → <b>Anzeige</b> wählst du den Zeitraum der Kursbilder (Tag aus Minutenkerzen, 1 Woche oder 1 Monat aus Tagesschlusskursen), ob die Fläche unter der Kurve gerastert wird und welcher Wert in der Großanzeige steht.' },
       { h: 'QR-Codes', list: [
         'Unten rechts auf jeder Seite steht ein kleiner QR-Code.',

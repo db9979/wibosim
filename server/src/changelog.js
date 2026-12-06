@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.110.1', date: '2026-12-06', title: 'Infomonitor: Seite „Bedienung“', items: [
+    { type: 'neu', text: 'Infomonitor: Neue zuschaltbare Seite „Bedienung“ – eine Kurzanleitung direkt auf dem Display mit allen Tasten, Haltezeiten und den Gesten beim Einschalten (WLANs verwalten, Zurücksetzen). Einschalten unter Einstellungen → Infomonitor → Seiten.' },
+  ] },
   { version: '0.110.0', date: '2026-12-06', title: 'Infomonitor 1.3.2: schneller blättern, Seiten im Hintergrund aktuell', items: [
     { type: 'besser', text: 'Infomonitor-Firmware 1.3.2: Beim Blättern und nach dem Einschaltknopf erscheint sofort die gespeicherte Seite; das WLAN verbindet sich parallel und schneller, neu gezeichnet wird nur bei echter Änderung. Mehrere schnelle Tastendrücke gehen nicht mehr verloren (dreimal „Weiter“ = drei Seiten weiter).' },
     { type: 'besser', text: 'Hintergrund-Aktualisierung: Das Gerät hält die angezeigte Seite im Ruhezustand aktuell – wie oft, richtet sich jetzt auch nach der Seite (Kurse, Depot, Battle in der Handelszeit häufig, Briefing und Abendbilanz selten); am Netzteil in der Handelszeit alle 90 Sekunden. Die übrigen Seiten kommen in einem Sammelabruf, unveränderte werden nicht neu übertragen.' },
