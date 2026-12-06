@@ -363,6 +363,8 @@ export class Government {
     const txt = `${reason ? `${reason}: ` : ''}Koalition aus ${names}, Regierungschef/in ${this.coalition.head}. Koalitionsvertrag: ${agenda.map((id) => BILLS.find((b) => b.id === id).title).join('; ')}`;
     if (!silent) {
       this.g.log('politics', txt);
+      // Koalitionsverhandlungen als Chronik und Koalitionsvertrag als Text (polai.js) – nur Text, die Koalition steht schon
+      try { this.g.pol?.ai?.coalition(this.coalition, reason); } catch (e) { console.warn('[politik/ki]', e.message); }
       for (const m of this.ministers) {
         if (m.pid && !old.some((o) => o.pid === m.pid && o.ministry === m.ministry)) {
           const mi = MINISTRIES.find((x) => x.id === m.ministry);
@@ -426,6 +428,7 @@ export class Government {
     this.g.markDirty(p); this.g.metaDirty = true;
     this.g.log('politics', `Lobbyregister: ${p.name} spendet ${fmt(amount)} € an ${party.short} (Interesse: ${SECTORS[sector].name})`);
     this.g.prog.event(p, 'lobby');
+    try { this.g.pol?.ai?.donation(p, party, e); } catch (err) { console.warn('[politik/ki]', err.message); }   // auffällige Spende: Börsenzeitung (polai.js)
     return { entry: e, government: this.view(p) };
   }
 
@@ -500,6 +503,7 @@ export class Government {
     const dur = this.cfg.billVoteMin * 60_000 * 0.5;
     const altSeats = alt.parties.reduce((a, id) => a + this.seats[id], 0);
     this.noConf = { id: uid(3), alt, endsAt: this.g.clock.now() + dur, votes: {}, baseline: clamp(altSeats / SEATS - 0.03, 0, 1), approval };
+    try { this.g.pol?.ai?.noConf(this.noConf); } catch (e) { console.warn('[politik/ki]', e.message); }   // Begründung und Erwiderung (polai.js)
     const txt = `Konstruktives Misstrauensvotum beantragt: ${alt.parties.map((id) => this.party(id).short).join('/')} wollen die Regierung ablösen (Zustimmung zur Regierung ${Math.round(approval * 100)} %)`;
     this.g.addNews({ id: `mv-${this.g.clock.now()}`, title: txt, source: 'Parlament von Wiborien', real: false, sentiment: -0.2, sectors: [], ts: this.g.clock.now() }, true);
     this.g.log('politics', txt);
@@ -566,7 +570,9 @@ export class Government {
     this.npc[top[w].p.id].latent += 0.06;
     this.npc[top[1 - w].p.id].latent -= 0.05;
     const txt = `TV-Duell vor der Wahl: ${top[w].p.short} überzeugt gegen ${top[1 - w].p.short} – Wahlkampf-Endspurt in Wiborien`;
-    this.g.addNews({ id: `duell-${this.g.clock.now()}`, title: txt, source: 'Wahlkampf', real: false, sentiment: 0, sectors: [], ts: this.g.clock.now() }, false);
+    const n = { id: `duell-${this.g.clock.now()}`, title: txt, source: 'Wahlkampf', real: false, sentiment: 0, sectors: [], ts: this.g.clock.now() };
+    this.g.addNews(n, false);
+    try { this.g.pol?.ai?.duel({ winner: top[w].p, loser: top[1 - w].p, news: n }); } catch (e) { console.warn('[politik/ki]', e.message); }   // Protokoll (polai.js)
     this.g.log('politics', txt);
     this.g.metaDirty = true;
   }
@@ -586,7 +592,9 @@ export class Government {
     const txt = good
       ? `Wahlkampf am Wochenende: Volle Plätze bei Kundgebung der ${p.short} – Umfrageinstitute sehen Rückenwind`
       : `Wahlkampf am Wochenende: Patzer im Sonntagsinterview – ${p.short} in der Defensive`;
-    this.g.addNews({ id: `wk-${this.g.clock.now()}`, title: txt, source: 'Wahlkampf', real: false, sentiment: 0, sectors: [], ts: this.g.clock.now() }, false);
+    const n = { id: `wk-${this.g.clock.now()}`, title: txt, source: 'Wahlkampf', real: false, sentiment: 0, sectors: [], ts: this.g.clock.now() };
+    this.g.addNews(n, false);
+    try { this.g.pol?.ai?.rally({ party: p, good, news: n }); } catch (e) { console.warn('[politik/ki]', e.message); }   // Szene (polai.js)
     this.#publishPoll();
     return txt;
   }
@@ -631,6 +639,7 @@ export class Government {
       memberNames: x.npc ? undefined : x.members.map((m) => this.g.players.get(m)?.name).filter(Boolean),
       funds: x.npc ? undefined : x.funds, onBallot: x.npc || x.members.length >= MIN_MEMBERS_BALLOT,
       seats: this.seats?.[x.id] ?? 0, projected: proj.shares[x.id] ?? 0, poll: this.polls[0]?.shares[x.id] ?? null,
+      program: this.g.pol?.ai?.programOf(x.id) ?? null,   // Wahlprogramm (polai.js)
     }));
     const e = this.election;
     const nc = this.noConf;
@@ -641,6 +650,7 @@ export class Government {
         agenda: this.coalition.agenda.map((id) => ({ id, title: BILLS.find((b) => b.id === id)?.title, done: this.coalition.done?.includes(id) })),
         seats: this.coalition.parties.reduce((a, id) => a + (this.seats?.[id] ?? 0), 0),
         declaration: this.coalition.declaration ?? null,
+        talks: this.coalition.talks ?? null,   // Koalitionsverhandlungen und -vertrag (polai.js)
       } : null,
       ministers: this.ministers.map((m) => ({ ...MINISTRIES.find((x) => x.id === m.ministry), party: this.party(m.partyId)?.short, name: m.name, player: !!m.pid })),
       polls: this.polls.slice(0, 10).map((x) => ({ ts: x.ts, day: x.day, institute: x.institute, shares: x.shares })),
@@ -649,9 +659,9 @@ export class Government {
       chamber: this.chamber,
       budget: { ...this.budget, hh: undefined, history: this.budget.history.slice(-60), riskPremium: this.riskPremium(), breakdown: this.#budgetViewSafe() },
       lobby: this.lobby.slice(0, 50).map(({ pid, ...x }) => x),
-      noConfidence: nc ? { id: nc.id, endsAt: nc.endsAt, alt: nc.alt.parties.map((id) => this.party(id)?.short), voters: Object.keys(nc.votes).length, myVote: p ? nc.votes[p.id] : undefined } : null,
+      noConfidence: nc ? { id: nc.id, endsAt: nc.endsAt, alt: nc.alt.parties.map((id) => this.party(id)?.short), voters: Object.keys(nc.votes).length, myVote: p ? nc.votes[p.id] : undefined, motion: nc.motion ?? null, reply: nc.reply ?? null } : null,
       history: this.history.slice(0, 10),
-      me: p ? { party: p.party ?? null, office: this.officeOf(p.id), mp: this.mps().some((x) => x.pid === p.id) } : null,
+      me: p ? { party: p.party ?? null, office: this.officeOf(p.id), mp: this.mps().some((x) => x.pid === p.id), civic: p.civic?.season === this.g.season?.n ? p.civic.pts : 0, founder: !!this.parties.find((x) => x.id === p.party && x.founder === p.id) } : null,
     };
   }
 }

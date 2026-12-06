@@ -236,6 +236,27 @@ export const CARD_HELP = {
     effect: 'Spenden verschieben das Stimmverhalten der Abgeordneten bei passenden Gesetzen ein wenig. Sie sind öffentlich – und die Börsenaufsicht prüft, ob jemand gleichzeitig auf das Ergebnis wettet.',
     tip: 'Lobbyarbeit lohnt sich nur bei knappen Abstimmungen.',
   },
+  polKiWahlkampf: {
+    match: ['Wahlkampf & Koalition', 'Wahlprogramme'], title: 'Wahlkampf, Koalition & Wahlprogramme', chapter: 'politik', terms: ['Koalition', 'Misstrauensvotum'],
+    what: 'Die Geschichten hinter den Zahlen: Protokoll des TV-Duells, Kundgebungen und Patzer im Wahlkampf, die Koalitionsverhandlungen Schritt für Schritt, der Koalitionsvertrag im Wortlaut und die Kurzprogramme der Parteien.',
+    how: ['Die Texte entstehen aus den Spieldaten: Themen aus der Lage (Arbeitslosigkeit, Energiepreise, Haushalt, Preise, Wachstum), Haltung der Parteien, Sitze und Vorhaben. Ist ein Sprachmodell eingerichtet, formuliert es sie neu – erkennbar am Kürzel „KI“.', 'Wer ein Duell gewinnt oder ob eine Kundgebung gelingt, entscheiden die Regeln des Spiels; die Texte erzählen es nur.', 'Gründerinnen und Gründer einer Spielerpartei schreiben das Programm ihrer Partei selbst – auf Wunsch mit einem Vorschlag aus den Positionen der Partei. Keine echten Parteien, Personen oder Links.'],
+    effect: 'Keine Wirkung auf Kurse oder Umfragen – alles, was zählt, kommt aus den Regeln.',
+    tip: 'Das Duell-Protokoll zeigt, welche Themen gerade drücken – oft die Branchen, die als Nächstes Gesetze spüren.',
+  },
+  polKiFragen: {
+    match: ['Bürgerfragen'], title: 'Bürgerfragen an Amtsträger', chapter: 'politik', terms: ['Koalition'],
+    what: 'Bürgerinnen und Bürger aus Wiborien stellen Spielern mit Amt (Ministerium, Regierungschef/in, Abgeordnete) gelegentlich eine Frage.',
+    how: ['Du bekommst einen Hinweis und hast bis zum Ende des genannten Handelstags Zeit für eine eigene Antwort (30–600 Zeichen). Frage und Antwort erscheinen als Meldung.', 'Antwortest du nicht, antwortet dein Büro neutral.', 'Eine konkrete, eigene Antwort, die aufs Thema eingeht, bringt einen Punkt Bürgernähe und etwas XP – höchstens wenige Punkte je Saison.'],
+    effect: 'Bürgernähe ist ein Ansehenspunkt im Profil ohne Wirkung auf Depot oder Kurse.',
+    tip: 'Kurz und konkret wirkt am besten: Was tust du, und bis wann?',
+  },
+  polKiAusschuss: {
+    match: ['Ausschussbericht', 'Debatte im Parlament'], title: 'Debatte und Ausschussbericht', chapter: 'politik', terms: ['Markterwartung'],
+    what: 'Zu jeder Vorlage sprechen drei bis vier Fraktionen im Parlament; nach dem Ausschuss erklärt ein Bericht, was sich für wen ändert.',
+    how: ['Welche Fraktion dafür oder dagegen spricht, folgt aus ihrer Haltung und der Koalition.', 'Der Ausschussbericht nennt die betroffenen Branchen und Bevölkerungsgruppen aus den Daten der Vorlage. Vorlagen mit „Warum jetzt?“ stammen aus aktuellen Nachrichten; ihre Wirkung kommt aus festen Bausteinen.'],
+    effect: 'Die Texte erklären nur – Wirkung und Markterwartung stehen in den Zahlen der Vorlage.',
+    tip: 'Spricht sogar eine Regierungsfraktion dagegen, wird es knapp – ein Blick auf die Markterwartung lohnt.',
+  },
   konjunktur: {
     match: ['Konjunktur', 'Wirtschaft'], title: 'Konjunktur & Wirtschaft', chapter: 'wirtschaft', terms: ['Leitzins', 'Inflation', 'Einkaufsmanagerindex', 'Zinskurve', 'Gasspeicher', 'Heizsaison'],
     what: 'Die Wirtschaftsdaten Wiboriens: Wachstum, Inflation, Arbeitslosigkeit, Leitzins, Stimmungsindikatoren, Rohstoffpreise und der Füllstand der Gasspeicher.',
@@ -698,6 +719,7 @@ export const MANUAL = [
       'Zur Saisonmitte wird <b>gewählt</b>. Im Wahlkampf gibt es mehr Umfragen, am Wochenende Kundgebungen, kurz vor der Wahl ein <b>TV-Duell</b>. Die neue Regierung bestimmt die Gesetze der zweiten Saisonhälfte.',
       'Der <b>Staatshaushalt</b> hängt an Konjunktur, Zinsen und teuren Gesetzen. Hohe Defizite erhöhen den Risikoaufschlag, verschlechtern das Rating und belasten Anleihen.',
       '<b>Stimmungsbericht und „Frag das Volk“:</b> Unter Politik → Bevölkerung steht jede Woche (alle fünf Handelstage) ein <b>Stimmungsbericht</b>, warum welche Gruppe zufrieden ist. Parteimitglieder können unter Vorlagen einen Entwurf vorab testen: <b>„Frag das Volk“</b> zeigt, wie die fünf Gruppen reagieren würden – einmal je Handelstag, gegen eine kleine Gebühr aus dem Hauptdepot.',
+      '<b>Politik in Texten:</b> Zu jeder Vorlage gibt es eine Debatte mit drei bis vier Fraktionen und nach dem Ausschuss einen Bericht „Was ändert sich für wen?“. Unter Parteien &amp; Wahl stehen TV-Duell, Kundgebungen, Koalitionsverhandlungen, Koalitionsvertrag und die Wahlprogramme. Wer ein Amt hat, bekommt gelegentlich <b>Bürgerfragen</b> und kann sie selbst beantworten. Die Wochenreportage „Stimmung in Wiborien“ lässt je Bevölkerungsgruppe eine Person zu Wort kommen. Alle Personen sind erfunden; mit Sprachmodell formulierte Texte tragen das Kürzel „KI“, die Zahlen und Folgen kommen immer aus den Regeln.',
       'Die <b>Bevölkerung</b> reagiert mit: Fünf Gruppen (Beschäftigte, Rentner, Unternehmen, junge Leute, Land) werden durch Gesetze und Wirtschaftslage zufriedener oder unzufriedener. Das bewegt die <b>Umfragen</b>, das <b>Konsumklima</b> (Konsum- und Autowerte) und kann zu <b>Protesten und Streiks</b> führen. Unter Politik → Bevölkerung siehst du, wer gewinnt und wer verliert.',
     ],
     chain: [

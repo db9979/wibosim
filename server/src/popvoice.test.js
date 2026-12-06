@@ -336,6 +336,8 @@ test('Volk: Probelauf im Leitstand für jeden Zweck', async () => {
     const r = await g.llm.probe(name, { backend: fake((m) => {
       const sp = m.at(-1).content.match(/"sprecher":"([^,"]+)/)?.[1];
       if (sp) return { text: `Laut ${sp} ist die Geduld am Ende, und der Protest geht weiter, bis die Regierung reagiert.` };
+      const who = [...m.at(-1).content.matchAll(/"person":"([^"]+)"/g)].map((x) => x[1]);
+      if (who.length) return { text: who.map((w) => `${w} sagt, die Lage sei gemischt. Viele in der Gruppe sehen das ähnlich und warten ab, was die Regierung als Nächstes tut.`).join('\n\n') };   // Reportage
       return m[0].content.includes('JSON-Objekt') ? { text: KI } : { voices: [{ group: 'rente', who: 'Rentnerin aus Talheim', text: 'Das merkt man jeden Tag beim Einkaufen.' }], text: KI };
     }) });
     assert.ok(r.prompt?.system, `${name}: Prompt vorhanden`);

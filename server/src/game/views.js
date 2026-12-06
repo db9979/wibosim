@@ -387,6 +387,7 @@ export function briefing(g, p) {
     curve: g.assets.curve(), assets: g.tickers().filter((t) => t.kind !== 'stock' && !t.issuer).map((t) => ({ symbol: t.symbol, name: t.name, kind: t.kind, last: t.last, change: t.change, yield: t.yield })),
     government: { coalition: g.gov.view().coalition, rating: g.gov.budget.rating, election: g.gov.election?.done ? null : g.gov.election?.at },
     scenario: g.season.scenario ?? null,
+    polBrief: (() => { try { return g.pol.ai?.briefing?.() ?? null; } catch { return null; } })(),   // politische Lage, ohne Kursprognose (polai.js)
     ratingChanges: g.credit.history.filter((h) => h.ts >= since).slice(0, 8).map((h) => ({ ...h, name: g.stocks.get(h.symbol)?.name ?? h.symbol })),
   };
 }

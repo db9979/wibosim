@@ -1022,3 +1022,45 @@ vor dem Zurücksetzen der Depots) bekommt jeder Spieler, der gehandelt hat, eine
 `{action: 'careerAdjust', id, value: {delta, why}}` (ganze Zahl ±1000, Grund ab 3 Zeichen, Audit-Protokoll, Spieler wird benachrichtigt).
 Einstellungen (Gruppe „Karriere“): `careerOn`, `careerCap`, `careerWRank`, `careerWLeague`, `careerWAlpha`, `careerWGoals`,
 `careerWBattle`, `careerWFirm`, `careerHintDays`.
+
+## Politik: KI-Texte (`polai.js`)
+
+Das Sprachmodell formuliert Texte rund um Parlament, Parteien und Regierung; die Regeln entscheiden alles, was zählt
+(Abstimmungen, Umfragen, Kurse, Haushalt, Ansehen). Jeder Punkt hat einen eigenen Zweck mit Stundenlimit im KI-Leitstand
+(`polVorlage`, `polAusschuss`, `polProgramm`, `polWahlkampf`, `polKoalition`, `polBuergerfrage`, `polBriefing`,
+`polEnthuellung`) und steht ohne Modell sofort als Vorlage bereit. Texte tragen `by: 'vorlage' | 'ki'` (Programme von
+Spielern: `'spieler'`). Reden (Debatte mit drei bis vier Fraktionen, Regierungserklärung, Misstrauensvotum) laufen weiter über
+`stage.js` (Zweck `stagePolitics`), Wochenreportage und Protestausgang über `popvoice.js` (`popWeek`, `popProtest`).
+
+### Client → Server
+
+| Typ | Daten | Antwort |
+|---|---|---|
+| `partyProgram` | `{op: 'suggest'}` | `{suggestion{text, by, pending}}` – Vorschlag aus den Positionen der eigenen Spielerpartei; der Modelltext folgt als Nachricht `partyProgram` |
+| `partyProgram` | `{op: 'save', text}` (40–700 Zeichen) | `{government, program{text, by}}` – nur Gründer/in; Textprüfung wie bei Firmentexten (keine Links, echten Parteien, Marken, Anlageempfehlungen) |
+| `citizenAnswer` | `{id, text}` (30–600 Zeichen) | `{parliament, reward, good, civic}` – eine Antwort je Frage bis zur Frist; gute Antworten (Regel) geben einen Punkt Bürgernähe (+10 XP), höchstens `polAiCivicMax` je Saison |
+
+### Server → Client
+
+`{type: 'partyProgram', partyId, suggestion{text, by: 'ki', pending: false}}` – nachgereichter Programmvorschlag (nur an die anfragende Person).
+
+### Datenstrukturen (zusätzlich)
+
+- `parliament.pipeline[]` und die laufende Abstimmung: `reason` (Begründung einer Vorlage aus den Nachrichten), `ki` (Titel und
+  Begründung vom Modell; Wirkung aus einem festen Baustein, Stärke klein/mittel, je Branche höchstens 5 %), `report{text, by}`
+  (Ausschussbericht „Was ändert sich für wen?“), `debate{pro, contra, more[]}` (`more`: bis zu zwei weitere Fraktionen mit `side`).
+- `parliament.ai`: `{scenes[{id, kind ('duel'|'rally'|'patzer'), title, day, topics[], winner?, lines[{who, party?, text}], by}],
+  questions[{id, name, office, asker, text, by, day, due, answer, ansBy ('spieler'|'buero'), ansKi, good}], mine[] (offene eigene Fragen,
+  nur persönlich), drafts[{title, reason, day}]}`.
+- `government.parties[].program{text, by}`, `government.coalition.talks{steps[{title, text, by, newsId}], contract{text, by}}`,
+  `government.noConfidence.motion` / `.reply` (Redebeiträge `{name, role, party, text, by}`), `government.me.civic` (Punkte
+  Bürgernähe der Saison), `government.me.founder`.
+- `briefing.polBrief`: `{items[{id, title, stage, stageLabel, endsAt, sectors[]}], text, by}` oder `null` – ohne Kursprognose.
+- `population.week.reportage`: `{title: 'Stimmung in Wiborien', lines[{group, who, text}], by}`; `population.events[].outcome`:
+  `{kind ('einigung'|'zugestaendnis'|'abgeebbt'), text, by, day}`.
+
+### Einstellungen (Gruppe „Politik: KI-Texte“)
+
+`polAiPerHour`, `polAiBill`, `polAiBillHours`, `polAiCommittee`, `polAiProgram`, `polAiCampaign`, `polAiCoalition`,
+`polAiQuestions`, `polAiQuestionChance`, `polAiQuestionDays`, `polAiQuestionDue`, `polAiCivicMax`, `polAiBrief`, `polAiScandal`,
+`polAiScandalMin`, `stageDebateNews`, `popReportage`; dazu (verschoben) `stagePoliticsLlm`, `stagePoliticsPerHour`.

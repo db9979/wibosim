@@ -348,6 +348,7 @@ function scandal(F, pf, title) {
   const head = `Lobby-Skandal: ${pf.name} soll Abgeordnete zu „${title}“ massiv bedrängt haben – Empörung in der Bevölkerung`;
   g.addNews({ id: `corp-lob-${pf.id}-${g.day}-${uid(2)}`, title: head, source: 'Wiborien Aktuell', real: false, sentiment: -0.5, sectors: [pf.sector], ...(pf.status === 'listed' ? { symbol: pf.symbol, affected: [pf.symbol] } : {}), ts: Date.now() }, false);
   try { g.pop?.scandal?.({ title: head, groups: { arbeit: -0.04, jung: -0.05, rente: -0.02 }, sector: pf.sector }); } catch (e) { console.warn('[firma/skandal]', e.message); }
+  try { g.pol?.ai?.scandalStory?.({ firm: pf.name, founder: pf.ownerName, sector: pf.sector, bill: title, symbol: pf.status === 'listed' ? pf.symbol : null }); } catch (e) { console.warn('[firma/skandal]', e.message); }   // Enthüllung der Börsenzeitung (polai.js), nur Text
   if (pf.status === 'listed') g.chronicle?.add?.(pf.symbol, { kind: 'notice', title: 'Lobby-Skandal', text: head });
   F.tell(pf, `Skandal um ${pf.name}`, `${head}. Ansehen und Glaubwürdigkeit leiden – die Analysten rechnen einen Abschlag ein.`);
   F.adminNote(head, pf.id);

@@ -292,3 +292,31 @@ selbst liegt am Spieler (`p.career = {points, best, seasons[], adj[], yearWins[]
 | Client | `public/js/career.js`: Reiter „Karriere“ in Fortschritt, Ranglisten „Ewig“/„Jahr“, Jahresmeister in der Ruhmeshalle, Abschnitt im Spielerprofil und im Saisonrückblick; Admin-Dialog „Karriere“ in `adminplayers.js`. |
 
 Prüfen: `src/career.test.js`.
+
+## Politik: KI-Texte (`polai.js`, `public/js/polai.js`)
+
+`polai.js` (Instanz `g.pol.ai`, gespeichert in `pol.snapshot().ai`) bündelt die erzählenden Texte rund um Parlament und
+Regierung nach dem Muster von `firmai.js`: je Punkt ein eigener Zweck im `LlmHub` (Stundenlimit `polAiPerHour`), eine
+Einstellung zum Abschalten (Gruppe „Politik: KI-Texte“), sofort eine Vorlage aus den Spieldaten, das Modell ersetzt sie
+später (`order`: keine doppelten Anfragen, 30 Minuten Pause nach einem Versuch). `textIssue` verwirft neue Zahlen
+(`newNumber`), echte Parteien/Institutionen (`REAL_POL`), Marken und Orte (`STORY_*`), Anlageempfehlungen, Links und
+Beleidigungen; die Namen der erfundenen Parteien sind erlaubt. Texte von Spielern stehen nur als Daten im Prompt.
+
+| Punkt | Zweck | Andockpunkt | Ergebnis |
+|---|---|---|---|
+| 1 Vorlagen aus den Nachrichten | `polVorlage` | `Politics.noteNews` (nur ohne Katalog-Treffer, höchstens alle `polAiBillHours`) | `ai.drafts` → `Politics.#pick` (Quelle „Nachrichten“); Wirkung nur aus `BILL_TEMPLATES`, Stärke klein/mittel, je Branche ≤ 5 % (`validateDraft`, `draftBill`) |
+| 2 Debatte | `stagePolitics` | `stage.js` / `stagepolitics.billDebate` | `e.debate{pro, contra, more[]}`, Meldung `deb-<id>` (`stageDebateNews`) |
+| 3 Ausschussbericht | `polAusschuss` | `Politics.#committee` | `e.report{text, by, groups}` |
+| 4 Wahlprogramme | `polProgramm` | `newDay` (je Saison), Aktion `partyProgram` | `ai.programs`, Vorschlag `ai.suggest` |
+| 5 TV-Duell, Wahlkampf | `polWahlkampf` | `government.#tvDuel`, `weekendCampaign` | `ai.scenes`, Text der Wahlkampf-Meldung |
+| 6 Koalition | `polKoalition` | `government.#formGovernment` | `coalition.talks{steps, contract}`, Meldungen `koal-…` |
+| 7 Regierungserklärung, Misstrauensvotum | `stagePolitics` | `stage.js`, `government.#maybeNoConfidence` | `coalition.declaration`, `noConf.motion/reply` |
+| 8 Wochenreportage | `popWeek` | `popvoice.weekReport` | `week.reportage` (`popReportage`) |
+| 9 Proteste und Streiks | `popProtest` | `popvoice.protestText`, `population.js` (Zugeständnis, Streikende) | Anlass im Text, `event.outcome` |
+| 10 Bürgerfragen | `polBuergerfrage` | `newDay` → `questionsDay`, Aktion `citizenAnswer` | `ai.questions`, `p.civic{pts, season}` |
+| 11 Politische Lage | `polBriefing` | `views.briefing` | `briefing.polBrief` |
+| 12 Enthüllungen | `polEnthuellung` | `firmgov.scandal`, `government.lobbyDonate` | Meldungen der Börsenzeitung (`sentiment: 0`) |
+
+Alles, was zählt, bleibt nach Regel: Wirkung von Vorlagen, Abstimmungen, Umfragewirkung von Duell und Wahlkampf, Folgen
+eines Skandals, Bürgernähe (`goodAnswer`, gedeckelt mit `polAiCivicMax`). Der Client zeigt die Texte in
+`public/js/polai.js` (Gesetzgebung, Parteien & Wahl, Morgenbriefing). Prüfen: `src/polai.test.js`.

@@ -7,7 +7,7 @@
 // Fällt das Modell aus, ist es nicht eingerichtet oder ist das Budget aufgebraucht, bleibt die Vorlage stehen.
 // Das Modell bekommt nur Spieldaten und entscheidet nie über Spielwerte – nur über Formulierungen.
 import { NPC_PARTIES } from './world.js';
-import { billDebate, billFacts, declarationSpeaker, declarationTemplate, declarationFacts, pledgeSpeaker, pledgeTemplate, pledgeFacts } from './stagepolitics.js';
+import { billDebate, billFacts, debateSpeeches, debateNewsText, declarationSpeaker, declarationTemplate, declarationFacts, pledgeSpeaker, pledgeTemplate, pledgeFacts } from './stagepolitics.js';
 import { reviewStoryTemplate, reviewFacts } from './stagereview.js';
 import { interviewTemplate, interviewFacts, topPosition } from './stageinterview.js';
 import { CHARACTERS } from './rivals.js';
@@ -66,22 +66,32 @@ export class Stage {
   // ================================================================ (5) Politik-Texte
   politics() {
     const g = this.g;
-    // Debatte zu jeder Vorlage im Verfahren (Rede und Gegenrede)
+    // Debatte zu jeder Vorlage im Verfahren: Rede, Gegenrede und bis zu zwei weitere Fraktionen; dazu eine Meldung
     for (const e of g.pol?.pipeline ?? []) {
       if (e.debate) continue;
-      e.debate = billDebate(g, e);
+      const d = e.debate = billDebate(g, e);
       g.metaDirty = true;
+      let newsId = null;
+      if (e.stage === 'lesung' && g.cfg.stageDebateNews !== false) {
+        newsId = `deb-${e.id}`;
+        g.addNews({ id: newsId, title: `Parlamentsdebatte zu „${e.bill.title}“: ${d.pro.short} dafür, ${d.contra.short} dagegen`, source: 'Parlament von Wiborien', real: false, sentiment: 0, sectors: [], ts: g.clock.now(), press: { text: debateNewsText(d), by: 'vorlage' } }, false);
+      }
       this.#broadcastParliament();
-      for (const side of ['pro', 'contra']) {
-        const sp = e.debate[side];
-        this.ask('stagePolitics', `bill|${e.id}|${side}`,
-          `Du schreibst einen kurzen Debattenbeitrag im Parlament von Wiborien. Sprecher: ${sp.name}, ${sp.role}. Haltung: ${side === 'pro' ? 'dafür' : 'dagegen'}.`,
+      const speeches = [['pro', d.pro], ['contra', d.contra], ...(d.more ?? []).map((x, i) => [`more${i}`, x])];
+      for (const [key, sp] of speeches) {
+        const side = sp.side ?? key;
+        this.ask('stagePolitics', `bill|${e.id}|${key}`,
+          `Du schreibst einen kurzen Debattenbeitrag im Parlament von Wiborien. Sprecher: ${sp.name}, ${sp.role}. Haltung: ${side === 'pro' ? 'dafür' : 'dagegen'}${sp.support != null && Math.abs(sp.support - 0.5) < 0.2 ? ' (mit Vorbehalten)' : ''}.`,
           `${billFacts(e)}
 Partei des Sprechers: ${NPC_PARTIES.find((p) => p.id === sp.party)?.name ?? sp.short}
 
 Schreib den Redebeitrag in der Ich- bzw. Wir-Form, zwei bis vier Sätze, höchstens 420 Zeichen, ${side === 'pro' ? 'für' : 'gegen'} die Vorlage. Ohne Anrede und ohne Namen am Anfang.`,
           { priority: 'niedrig', maxLen: 480, minLen: 40, temperature: 0.8, maxTokens: 300, template: sp.text },
-          (text) => { sp.text = text; sp.by = 'ki'; g.metaDirty = true; this.#broadcastParliament(); });
+          (text) => {
+            sp.text = text; sp.by = 'ki'; g.metaDirty = true; this.#broadcastParliament();
+            const n = newsId && g.news?.find?.((x) => x.id === newsId);
+            if (n && debateSpeeches(d).every((x) => x.by === 'ki')) { n.press = { text: debateNewsText(d), by: 'ki' }; g.broadcast({ type: 'newsText', id: newsId, press: n.press }); }
+          });
       }
     }
     const gov = g.gov;

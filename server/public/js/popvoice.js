@@ -23,7 +23,13 @@ function weekHtml(w) {
     <b class="num ${x.mood >= 57 ? 'up' : x.mood <= 43 ? 'down' : ''}">${int(x.mood)}</b>${x.change ? `<span class="small ${x.change > 0 ? 'up' : 'down'}"><span aria-hidden="true">${x.change > 0 ? '▲' : '▼'}</span>${int(Math.abs(x.change))}<span class="sr"> Punkte ${x.change > 0 ? 'mehr' : 'weniger'} als in der Vorwoche</span></span>` : ''}</li>`).join('');
   return `<p class="pv-meta muted small">${icon('calendar', { size: 14 })} ${esc(dayLbl(w.day, { wd: true }))} · Stimmung 0–100, Pfeil = Veränderung zur Vorwoche</p>
     <ul class="plain pv-chips">${chips}</ul>
-    <p class="pv-text">${esc(w.text)}${kiTag(w.by)}</p>`;
+    <p class="pv-text">${esc(w.text)}${kiTag(w.by)}</p>${reportageHtml(w.reportage)}`;
+}
+/** Reportage „Stimmung in Wiborien“: eine Person je Bevölkerungsgruppe (erfunden, Stimmung aus dem Spiel) */
+function reportageHtml(r) {
+  if (!r?.lines?.length) return '';
+  return `<details class="pv-rep"><summary>${icon('news', { size: 15 })} <b>Reportage: ${esc(r.title ?? 'Stimmung in Wiborien')}</b>${kiTag(r.by)}</summary>
+    <ul class="plain pv-rep-l">${r.lines.map((x) => `<li>${icon(GROUP_ICON[x.group] ?? 'users', { size: 15 })}<div><p class="small muted">${esc(x.who ?? '')}</p><p class="small">${esc(x.text)}</p></div></li>`).join('')}</ul></details>`;
 }
 function pollHtml(n) {
   if (!n) return '<p class="muted small">Erscheint zum Auftakt des Wahlkampfs und kurz vor der Wahl: Welche Bevölkerungsgruppe wandert zu welcher Partei?</p>';

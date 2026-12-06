@@ -32,7 +32,14 @@ export function speechHtml(sp, { side = '', cls = '' } = {}) {
 export function debateHtml(d, { title = 'Debatte im Parlament' } = {}) {
   if (!d?.pro && !d?.contra) return '';
   return `<section class="stage-debate" aria-label="${esc(title)}"><h2 class="h4">${icon('megaphone', { size: 16 })} ${esc(title)}</h2>
-    <div class="stage-debate-g">${speechHtml(d.pro, { side: 'pro' })}${speechHtml(d.contra, { side: 'contra' })}</div></section>`;
+    <div class="stage-debate-g">${speechHtml(d.pro, { side: 'pro' })}${speechHtml(d.contra, { side: 'contra' })}</div>${moreHtml(d.more)}</section>`;
+}
+
+/** weitere Fraktionen (bis zu zwei) – eingeklappt, damit die Karte kurz bleibt */
+function moreHtml(more) {
+  const list = (more ?? []).filter((x) => x?.text);
+  if (!list.length) return '';
+  return `<details class="pai-more"><summary>Weitere Fraktionen (${list.length})</summary><div class="stage-debate-g">${list.map((x) => speechHtml(x, { side: x.side })).join('')}</div></details>`;
 }
 
 /** Regierungserklärung (Karte „Regierung“) */

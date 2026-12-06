@@ -20,6 +20,7 @@ import { paperHtml, initPress, loadPaper } from './press.js';
 import { storyShortHtml, prospectusHtml, storyDetailsHtml } from './story.js';   // Firmengeschichte und Kurzprospekt
 import { noticeOk } from './notifyprefs.js';
 import { isPctAlert, alertLabel } from './pctalertcore.js';
+import { polBriefHtml } from './polai.js';   // politische Lage (Team P)
 
 const KIND = {
   earnings: ['bars', 'Quartalszahlen'], exdiv: ['euro', 'Ex-Dividende'], macro: ['chart-up', 'Konjunktur'], cb: ['bank', 'Zentralbank'],
@@ -237,6 +238,7 @@ function briefingHtml(b) {
     ${b.today?.length ? `<ul class="cal2 brief-today">${b.today.map((i) => calItem(i)).join('')}</ul>` : '<p class="muted">Keine Termine heute.</p>'}
     ${pa?.bill ? `<h3 class="h4">Parlament</h3><p>${esc(pa.bill.title)} – Markt erwartet <b>${frac(pa.probability, 0)}</b> für das Inkrafttreten, Abstimmung endet ${when(pa.endsAt)}. <button type="button" class="linkish" data-act="view" data-view="parlament">Zur Abstimmung</button></p>`
       : pa?.pipeline?.length ? `<h3 class="h4">Parlament</h3><p>${int(pa.pipeline.length)} Vorlage(n) im Verfahren, z. B. „${esc(pa.pipeline[0].bill.title)}“ (${esc(pa.pipeline[0].stageLabel)}). <button type="button" class="linkish" data-act="view" data-view="parlament">Zur Gesetzgebung</button></p>` : ''}
+    ${polBriefHtml(b.polBrief)}
     ${b.curve ? `<h3 class="h4">Zinsen &amp; Märkte</h3><p class="small">Rendite 2 J. <b>${num(b.curve.y2, 2)}\u00a0%</b> · 10 J. <b>${num(b.curve.y10, 2)}\u00a0%</b>${b.curve.inverted ? ' <span class="badge-s halt">Kurve invertiert</span>' : ''}</p>
       ${b.assets?.length ? `<div class="chips">${b.assets.map((x) => `<button type="button" class="chip linkchip" data-act="sym" data-sym="${esc(x.symbol)}">${esc(x.symbol)} ${num(x.last)} ${chg(x.change)}</button>`).join('')}</div>` : ''}` : ''}
     ${b.ratingChanges?.length ? `<h3 class="h4">${gl('Rating')}-Änderungen</h3><ul class="plain">${b.ratingChanges.map((r) => `<li><button type="button" class="linkish" data-act="sym" data-sym="${esc(r.symbol)}">${esc(r.name)}</button>: ${esc(r.from)} → ${ratingBadge(r.to)} <span class="${r.kind === 'up' ? 'up' : 'down'}">${r.kind === 'up' ? 'Hochstufung' : r.kind === 'default' ? 'Zahlungsausfall' : 'Herabstufung'}</span></li>`).join('')}</ul>` : ''}

@@ -9,6 +9,7 @@ import { BILLS, SECTORS, BILL_TEMPLATES, SECTOR_PHRASE } from './world.js';
 import { addPolicyEffect } from './fundamentals.js';
 import { rnd, gauss, clamp, normCdf, uid, fmt } from './util.js';
 import { areaOf } from '../public/js/budgetcore.js';
+import { PolAi } from './polai.js';
 
 const NPC_SD = 0.04;
 const SOURCE = 'Parlament von Wiborien';
@@ -43,6 +44,8 @@ export class Politics {
     /** Lobbyregister (öffentlich): Spielerfirmen, die für oder gegen eine Vorlage geworben haben (neueste zuerst) */
     this.lobbyReg = Array.isArray(sv.lobbyReg) ? sv.lobbyReg : [];
     this.frontrun = new Set();
+    /** KI-Texte rund um Parlament und Regierung (polai.js) */
+    this.ai = new PolAi(this, sv.ai);
   }
 
   static #fromHistory(history) {
@@ -58,7 +61,7 @@ export class Politics {
   }
   get cfg() { return this.g.cfg; }
   get gov() { return this.g.gov; }
-  snapshot() { return { pipeline: this.pipeline, laws: this.laws.slice(-50), history: this.history.slice(0, 50), proposals: this.proposals, salience: this.salience, inForce: this.inForce, lobbyReg: this.lobbyReg.slice(0, 40) }; }
+  snapshot() { return { pipeline: this.pipeline, laws: this.laws.slice(-50), history: this.history.slice(0, 50), proposals: this.proposals, salience: this.salience, inForce: this.inForce, lobbyReg: this.lobbyReg.slice(0, 40), ai: this.ai.snapshot() }; }
 
   /** Schlüssel einer Vorlage: gleiche Schlüssel = gleiches Gesetz (Katalog: ID, Spielervorlage: Baustein + Branche) */
   static keyOf(bill) { return bill.repeals ?? bill.key ?? bill.id; }
@@ -149,6 +152,9 @@ export class Politics {
     if (coal) for (const id of coal.agenda ?? []) if (this.inForceKey(id) && !coal.done?.includes(id)) (coal.done ??= []).push(id);   // gilt schon
     const open = (coal?.agenda ?? []).filter((id) => !coal.done?.includes(id) && !busy.has(id) && !recent.has(id) && !this.inForceKey(id));
     if (open.length && Math.random() < 0.5) return { bill: BILLS.find((b) => b.id === open[0]), source: 'agenda' };
+    // 2b) Vorschlag aus den Nachrichten (polai.js): Wirkung nur aus festen Bausteinen, gedeckelt
+    const draft = this.ai.nextDraft();
+    if (draft && !busy.has(`pp:${draft.template}:${draft.sector}`) && Math.random() < 0.5) return { bill: this.ai.useDraft(draft), source: 'news' };
     // 3) Katalog: Lobby, Themen aus den Nachrichten, ausgewogene Richtung
     const axisCount = {};
     for (const h of this.history.slice(0, 6)) axisCount[h.axis] = (axisCount[h.axis] ?? 0) + 1;
@@ -174,6 +180,7 @@ export class Politics {
     const bill = { id: tpl.id, title: tpl.title, axis: tpl.axis, effects: { ...tpl.effects }, macro: { ...(tpl.macro ?? {}) }, cost: tpl.cost ?? 0, legal: tpl.legal ?? 0, byOpposition: !!tpl.byOpposition };
     if (tpl.key) bill.key = tpl.key;
     if (tpl.repeals) { bill.repeals = tpl.repeals; bill.axisSign = -1; }
+    if (tpl.ki) { bill.ki = true; bill.reason = tpl.reason; }   // Vorschlag aus den Nachrichten (polai.js)
     const e = {
       id: uid(4), bill, stage: 'lesung', startedAt: now, stageEndsAt: now + V * STAGES.lesung.f, votes: {},
       baseline: this.gov ? this.gov.baseline(bill) : rnd(0.4, 0.6), chamberP: this.gov ? this.gov.chamberApproval(bill) : 0.85,
@@ -239,7 +246,10 @@ export class Politics {
       if (w.includes(' ')) return joined.includes(` ${w} `);
       return toks.some((t) => t.startsWith(w) || (w.length >= 5 && t.endsWith(w)));
     };
-    for (const b of BILLS) if (b.keywords?.some(hit)) this.salience[b.id] = Math.min(3, (this.salience[b.id] ?? 0) + 1);
+    let matched = false;
+    for (const b of BILLS) if (b.keywords?.some(hit)) { this.salience[b.id] = Math.min(3, (this.salience[b.id] ?? 0) + 1); matched = true; }
+    // passt keine Katalog-Vorlage: gelegentlich ein eigener Vorschlag des Sprachmodells (polai.js, gedeckelt)
+    try { this.ai.noteNews(title, matched); } catch (e) { console.warn('[politik/ki]', e.message); }
   }
 
   // ================================================================ Abstimmung
@@ -469,6 +479,7 @@ export class Politics {
       });
       this.#news(`Ausschuss einigt sich auf eine Kompromissfassung: ${e.bill.title} (Wirkung und Kosten abgeschwächt)`, e);
     } else this.#reprice(e, () => this.#advance(e, 'abstimmung'));
+    try { this.ai.committee(e); } catch (err) { console.warn('[politik/ki]', err.message); }   // Ausschussbericht (polai.js)
     this.g.log('policy', `Abstimmung eröffnet: ${e.bill.title}`);
   }
 
@@ -486,6 +497,7 @@ export class Politics {
     const exp = this.g.clock.now() - 7 * DAY;
     for (const x of this.proposals.filter((y) => y.ts < exp)) this.g.notify(x.by, { kind: 'politics', title: 'Vorlage verfallen', text: `${x.bill.title}: nicht genug Mitzeichner innerhalb von 7 Tagen.` });
     this.proposals = this.proposals.filter((y) => y.ts >= exp && this.g.players.has(y.by));
+    try { this.ai.newDay(); } catch (e) { console.warn('[politik/ki]', e.message); }
   }
 
   tick() {
@@ -518,6 +530,7 @@ export class Politics {
       bill: { id: e.bill.id, title: e.bill.title, effects: e.bill.effects, macro: e.bill.macro, axis: e.bill.axis, cost: e.bill.cost, legal: e.bill.legal, area: areaOf(Politics.keyOf(e.bill)) },
       probability: e.p, pParl: e.pParl, pChamber: this.#pChamber(e), pCourt: this.#pCourt(e), baseline: Math.round(e.baseline * 100),
       source: e.source, proposer: e.proposer, compromise: !!e.compromise, debate: e.debate ?? null, lobby: Object.keys(e.lobby ?? {}).length,
+      reason: e.bill.reason ?? null, ki: !!e.bill.ki, report: e.report ? { text: e.report.text, by: e.report.by } : null,
       sectors: Object.fromEntries(Object.keys(e.bill.effects).map((k) => [k, SECTORS[k]?.name ?? k])),
     };
   }
@@ -540,6 +553,7 @@ export class Politics {
       inForce: Object.values(this.inForce).map((r) => ({ title: r.title, since: r.since, effects: r.effects })),
       history: this.history.slice(0, 12),
       lobbyReg: this.lobbyReg.slice(0, 12).map((l) => ({ day: l.day, name: l.name, symbol: l.symbol, founder: l.founder, title: l.title, dir: l.dir, cost: l.cost, bill: l.bill })),
+      ai: this.ai.view(pid),   // Wahlkampf-Szenen, Bürgerfragen, Vorschläge aus den Nachrichten (polai.js)
     };
     if (!e) return { ...base, id: null, bill: null };
     return {

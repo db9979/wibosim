@@ -124,6 +124,8 @@ export function createActions({ game, guard }) {
     partyLeave: (p) => ({ government: game.gov.leave(need(p)) }),
     electionVote: (p, m) => ({ government: game.gov.vote(need(p), String(m.partyId)) }),
     noConfidenceVote: (p, m) => ({ government: game.gov.voteNoConfidence(need(p), !!m.yes) }),
+    partyProgram: (p, m) => game.pol.ai.partyProgram(need(p), { op: String(m.op ?? ''), text: m.text }),   // Wahlprogramm: Vorschlag holen oder speichern (polai.js)
+    citizenAnswer: (p, m) => game.pol.ai.answer(need(p), String(m.id ?? ''), m.text),                     // Bürgerfrage beantworten (polai.js)
     lobby: (p, m) => game.gov.lobbyDonate(need(p), { partyId: String(m.partyId), amount: m.amount, sector: m.sector, direction: m.direction }),
     // Battles
     battles: (p) => ({ battles: game.bat.mine(need(p).id) }),

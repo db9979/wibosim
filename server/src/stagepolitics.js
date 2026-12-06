@@ -59,9 +59,9 @@ const CON_AXIS = {
 };
 
 /** Vorlage für Rede (pro) oder Gegenrede (contra) – nur Fakten aus der Vorlage */
-export function billSpeechTemplate(e, side) {
+export function billSpeechTemplate(e, side, variant = '') {
   const b = e.bill;
-  const seed = `${e.id}|${side}`;
+  const seed = `${e.id}|${side}${variant ? `|${variant}` : ''}`;
   const { winners, losers } = billSides(b);
   const repeal = !!b.repeals;
   const cost = Number(b.cost) || 0;
@@ -98,13 +98,47 @@ Rechtliches Risiko: ${Math.round((b.legal ?? 0) * 100)} %
 Herkunft: ${{ agenda: 'Koalitionsvertrag', player: 'von Spielern eingebracht', news: 'aktuelles Thema in den Nachrichten', catalog: 'Parlamentsinitiative' }[e.source] ?? 'Parlament'}`;
 }
 
-/** Debatte zu einer Vorlage anlegen (Vorlagen sofort, Sprecher fest) */
+/**
+ * Weitere Fraktionen (bis zu zwei, nach Sitzen): Haltung nach supportOf – so hat die Debatte drei bis vier Beiträge.
+ * used: Parteien, die schon sprechen.
+ */
+export function billMoreSpeakers(g, e, used) {
+  const gov = g.gov;
+  const coal = new Set(gov?.coalition?.parties ?? []);
+  const agenda = !!gov?.coalition?.agenda?.includes(e.bill.id);
+  return NPC_PARTIES.filter((p) => (gov?.seats?.[p.id] ?? 0) > 0 && !used.has(p.id))
+    .sort((a, b) => (gov.seats[b.id] ?? 0) - (gov.seats[a.id] ?? 0) || a.id.localeCompare(b.id)).slice(0, 2)
+    .map((p) => {
+      const s = supportOf(p, e.bill, { gov: coal.has(p.id), agenda });
+      return { name: npcName(`${e.id}|${p.id}`), party: p.id, short: p.short, role: `${p.short}-Fraktion`, side: s >= 0.5 ? 'pro' : 'contra', support: Math.round(s * 100) / 100 };
+    });
+}
+const LEAD = {
+  pro: [[0.75, 'Wir tragen diese Vorlage aus voller Überzeugung mit.'], [0, 'Wir stimmen zu – auch wenn uns nicht jedes Detail gefällt.']],
+  contra: [[0.25, 'Im Grundsatz verstehen wir das Anliegen, aber so geht es nicht.'], [0, 'Diese Vorlage lehnen wir entschieden ab.']],
+};
+/** Beitrag einer weiteren Fraktion: Einstieg nach Stärke der Haltung, dann Rede bzw. Gegenrede mit eigener Formulierung */
+export function moreSpeechTemplate(e, sp) {
+  const lead = sp.side === 'pro' ? LEAD.pro.find(([min]) => sp.support >= min)[1] : LEAD.contra.find(([min]) => sp.support >= min)[1];
+  const body = billSpeechTemplate(e, sp.side, sp.party).split(/(?<=[.!?])\s+/);
+  return [lead, ...body.slice(1)].join(' ');
+}
+
+/** Debatte zu einer Vorlage anlegen (Vorlagen sofort, Sprecher fest): Rede, Gegenrede und bis zu zwei weitere Fraktionen */
 export function billDebate(g, e) {
   const sp = billSpeakers(g, e);
+  const more = billMoreSpeakers(g, e, new Set([sp.pro.party, sp.contra.party]));
   return {
     pro: { ...sp.pro, text: billSpeechTemplate(e, 'pro'), by: 'vorlage' },
     contra: { ...sp.contra, text: billSpeechTemplate(e, 'contra'), by: 'vorlage' },
+    more: more.map((x) => ({ ...x, text: moreSpeechTemplate(e, x), by: 'vorlage' })),
   };
+}
+/** alle Beiträge in Redereihenfolge (ältere Debatten ohne „more“ eingeschlossen) */
+export const debateSpeeches = (d) => [d?.pro, d?.contra, ...(d?.more ?? [])].filter((x) => x?.text);
+/** Meldungstext zur Debatte: je Beitrag Sprecher, Fraktion und Rede */
+export function debateNewsText(d) {
+  return debateSpeeches(d).map((x) => `${x.name} (${x.short ?? x.role}): „${x.text}“`).join(' ');
 }
 
 // ---------------------------------------------------------------- Regierungserklärung

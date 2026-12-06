@@ -13,6 +13,7 @@ import { dayLbl, dayAxis, dayHover } from './days.js';
 import { partyMark } from './partymark.js';
 import { sectorIcon, sectorHue } from './sectoricons.js';
 import { debateHtml, declarationHtml, pledgesHtml } from './stage.js';
+import { reasonHtml, reportHtml, scenesHtml, talksHtml, noConfSpeechesHtml, programsHtml, programFormHtml, renderQuestions, initPolAi } from './polai.js';   // KI-Texte (Team P)
 import { noticeOk } from './notifyprefs.js';
 import { renderPopVoice, renderAsk, initPopVoice, kiTag as popKi } from './popvoice.js';
 import { unlTabLockHtml } from './unlockui.js';
@@ -58,6 +59,7 @@ export function mergeParliament(pa, personal = false) {
     if (prev.id === pa.id) { pa.myVote = prev.myVote; pa.myConflict = prev.myConflict; }
     const old = new Map((prev.proposals ?? []).map((x) => [x.id, x]));
     for (const x of pa.proposals ?? []) { const o = old.get(x.id); if (o) { x.mine = o.mine; x.signed = o.signed; } }
+    if (pa.ai && pa.ai.mine === undefined && prev.ai?.mine) { const done = new Set((pa.ai.questions ?? []).map((q) => q.id)); pa.ai.mine = prev.ai.mine.filter((q) => !done.has(q.id)); }   // eigene Bürgerfragen (polai.js)
   }
   S.parliament = pa;
   changed('parliament');
@@ -117,6 +119,8 @@ function skeleton() {
             <div class="chart-wrap mini"><canvas id="plPollChart" role="img" aria-label="Umfrageverlauf der Parteien"></canvas></div></div></div>
         </div>
         ${card('Parteien', 'plParties', 'flush scroll-x')}
+        <div class="grid2">${card('Wahlkampf & Koalition', 'plScenes')}${card('Bürgerfragen', 'plQuestions')}</div>
+        <div class="card"><h2 class="card-h"><span>Wahlprogramme</span></h2><div class="body"><div id="plPrograms"></div><div id="plProgForm"></div></div></div>
         <div class="grid2">${card('Mein Amt', 'plOffice')}${card('Partei gründen', 'plFound')}</div>`,
     haushalt: `<div class="card"><h2 class="card-h">Staatshaushalt</h2><div class="body"><div id="plBudget"></div>
           <div class="grid2"><div><h3 class="h4">Schulden in % des BIP</h3><div class="chart-wrap mini"><canvas id="plDebt" role="img" aria-label="Verlauf der Staatsschulden"></canvas></div></div>
@@ -175,7 +179,9 @@ function voteHtml(pa) {
       ${pa.secret ? '<span class="badge-s halt">Verdeckte Schlussphase</span>' : secretIn > 0 ? `<span class="muted">Verdeckte Schlussphase ab ${when(pa.secretFrom)}.</span>` : ''}</p>
     <p class="muted small">Erwartete Wirkung auf Unternehmensgewinne: siehe „Wer gewinnt, wer verliert?“ ·${macro.length ? `Makro: ${macro.map(([k, v]) => `${esc(MACRO[k] ?? k)} ${ppt(v)}\u00a0Pkt.`).join(' · ')} · ` : ''}wirkt ${int(pa.inForceDays)}\u00a0Handelstage nach Verkündung.</p>
     <p class="bill-budget"><span class="muted small">Haushalt:</span> ${costText(pa.bill.cost, pa.bill.area)}</p>
+    ${reasonHtml(pa)}
     ${debateHtml(pa.debate)}
+    ${reportHtml(pa.report)}
     <div class="grid2 tight">
       <div>
         <h2 class="h4">Markterwartung</h2>
@@ -235,7 +241,9 @@ function pipelineHtml(pa) {
     </div>
     <p class="small">Haushalt: ${costText(e.bill.cost, e.bill.area)}<br>Rechtsrisiko: <b>${frac(e.bill.legal ?? 0, 0)}</b> · Fraktionen ca. ${int(e.baseline)}\u00a0% Ja</p>
     ${sectorBars(e.bill.effects, e.sectors, { compact: true })}
-    ${e.debate && e.stage !== 'abstimmung' ? `<details class="stage-more"><summary>${icon('megaphone', { size: 14 })} Debatte: Rede und Gegenrede</summary>${debateHtml(e.debate, { title: 'Debatte zur Vorlage' })}</details>` : ''}
+    ${reasonHtml(e)}
+    ${e.stage !== 'abstimmung' ? reportHtml(e.report) : ''}
+    ${e.debate && e.stage !== 'abstimmung' ? `<details class="stage-more"><summary>${icon('megaphone', { size: 14 })} Debatte im Parlament</summary>${debateHtml(e.debate, { title: 'Debatte zur Vorlage' })}</details>` : ''}
   </li>`).join('')}</ul>
   <p class="muted small">Ablauf: Erste Lesung → Ausschuss (evtl. Kompromissfassung) → Abstimmung → ${gl('Länderkammer')} → bei rechtlich umstrittenen Gesetzen ggf. ${gl('Normenkontrolle')} beim Verfassungsgericht. Die Kurse preisen die Wahrscheinlichkeit des Inkrafttretens laufend ein.</p>`;
 }
@@ -303,9 +311,10 @@ function renderVolk() {
     ${impactBars(L.groups)}${L.reason ? `<p class="small">${esc(L.reason)}</p>` : ''}
     ${(L.voices ?? []).map((v) => `<blockquote class="pop-voice">„${esc(v.text)}“<small class="block muted">– ${esc(v.who)}</small></blockquote>`).join('')}` : '<p class="muted">Noch kein Gesetz beschlossen.</p>');
   const ev = pop.events ?? [];
+  const OUTCOME = { einigung: 'Einigung', zugestaendnis: 'Zugeständnis', abgeebbt: 'Abgeebbt' };
   const ICON = { strike: 'sign', protest: 'megaphone', concession: 'handshake', strikeEnd: 'check-circle', boom: 'party', scandal: 'warn' };
   patch($('#plEvents'), `${pop.strikes?.length ? `<p class="small"><b>Laufende Streiks:</b> ${pop.strikes.map((s) => `${esc(s.name)} (bis ${dayLbl(s.until, { wd: true })})`).join(', ')}</p>` : ''}
-    ${ev.length ? `<ul class="plain pop-evs">${ev.map((e) => `<li>${icon(ICON[e.kind] ?? 'info')} ${esc(e.title)} <span class="muted small">${dayLbl(e.day)}</span>${e.text ? `<p class="small pop-ev-t">${esc(e.text)}${popKi(e.by)}</p>` : ''}</li>`).join('')}</ul>` : '<p class="muted">Ruhig im Land – keine Proteste.</p>'}
+    ${ev.length ? `<ul class="plain pop-evs">${ev.map((e) => `<li>${icon(ICON[e.kind] ?? 'info')} ${esc(e.title)} <span class="muted small">${dayLbl(e.day)}</span>${e.text ? `<p class="small pop-ev-t">${esc(e.text)}${popKi(e.by)}</p>` : ''}${e.outcome?.text ? `<p class="small pop-ev-out"><b>${esc(OUTCOME[e.outcome.kind] ?? 'Ausgang')}:</b> ${esc(e.outcome.text)}${popKi(e.outcome.by)}</p>` : ''}</li>`).join('')}</ul>` : '<p class="muted">Ruhig im Land – keine Proteste.</p>'}
     <p class="small muted">Sinkt die Stimmung einer Gruppe stark, kommt es zu Protesten; Beschäftigte streiken (Kursdruck in der Branche bis zur Einigung). Wiederholte Proteste zwingen die Regierung zu Zugeständnissen, die den Haushalt belasten.</p>`);
   renderPopVoice(pop);
 }
@@ -373,6 +382,7 @@ function noConfHtml(gv) {
   if (!nc) return '';
   return `<div class="card nc-card"><h2 class="card-h"><span>${gl('Misstrauensvotum')} läuft</span> <span class="cd" data-until="${nc.endsAt}">${countdown(nc.endsAt - now())}</span></h2><div class="body">
     <p><b>${esc((nc.alt ?? []).join('/'))}</b> wollen die Regierung ablösen. ${int(nc.voters)} Spielerstimmen bisher.</p>
+    ${noConfSpeechesHtml(nc)}
     ${loggedIn() ? `<div class="vote-btns" role="group" aria-label="Misstrauensvotum">
       <button type="button" class="btn buy" data-act="ncVote" data-yes="1" aria-pressed="${nc.myVote === true}">${nc.myVote === true ? '✓ ' : ''}Ja – neue Regierung</button>
       <button type="button" class="btn sell" data-act="ncVote" data-yes="0" aria-pressed="${nc.myVote === false}">${nc.myVote === false ? '✓ ' : ''}Nein – Regierung bleibt</button></div>` : '<p>Zum Abstimmen bitte <button type="button" class="linkish" data-act="login">anmelden</button>.</p>'}
@@ -447,9 +457,18 @@ function renderParteien() {
       ${me?.office ? `<div class="corp-box"><p><b>${esc(me.office.ministry)}</b></p>
         ${me.office.sectors?.length ? `<p class="warn">Handelsbeschränkung (Interessenkonflikt): Aktien aus ${me.office.sectors.map((s) => esc(sectorName(s))).join(', ')} darfst du nur verkaufen bzw. Short-Positionen eindecken – kein Positionsaufbau, solange du im Amt bist. Orders dagegen lehnt die Börse ab.</p>` : '<p class="muted small">Als Regierungschef/in gilt keine sektorbezogene Handelsbeschränkung.</p>'}</div>`
         : `<p class="muted small">Kein Regierungsamt. Sitzt deine Spielerpartei in der Koalition, besetzen ihre Mitglieder Ministerien – wer ein Ressort leitet, darf Aktien der zugehörigen Sektoren nur noch abbauen.</p>`}
-      ${me?.mp ? '<p class="muted small">Als Abgeordnete/r stehst du bei Abstimmungen im Interessenregister.</p>' : ''}`;
+      ${me?.mp ? '<p class="muted small">Als Abgeordnete/r stehst du bei Abstimmungen im Interessenregister.</p>' : ''}
+      ${me?.office || me?.mp ? `<p class="muted small">Als Amtsträger/in bekommst du gelegentlich Bürgerfragen (Karte „Bürgerfragen“).${me?.civic ? ` Bürgernähe in dieser Saison: <b>${int(me.civic)}</b>.` : ''}</p>` : ''}`;
   }
   patch($('#plOffice'), office);
+  // KI-Texte (polai.js): Wahlkampf-Szenen, Koalitionsverhandlungen, Wahlprogramme, Bürgerfragen
+  const pa = S.parliament;
+  const sc = scenesHtml(pa?.ai?.scenes);
+  patch($('#plScenes'), (sc || (c?.talks ? '' : emptyArt('megaphone', 'TV-Duell, Kundgebungen und Koalitionsverhandlungen erscheinen hier, sobald der Wahlkampf läuft.', { size: 'sm' }))) + (c?.talks ? `<h3 class="h4">Koalition</h3>${talksHtml(c.talks)}` : ''));
+  patch($('#plPrograms'), programsHtml(gv));
+  const mp = gv.parties.find((p) => !p.npc && p.id === me?.party);
+  patchOnce($('#plProgForm'), `${loggedIn()}|${me?.party ?? ''}|${me?.founder ? 1 : 0}|${mp?.program?.text ?? ''}`, programFormHtml(gv));
+  renderQuestions($('#plQuestions'), pa, gv);
   // Partei gründen
   const fkey = `${loggedIn()}|${me?.party ?? ''}`;
   let found;
@@ -595,6 +614,7 @@ export function initPolitics() {
   document.addEventListener('input', onInput);
   document.addEventListener('change', onInput);
   initPopVoice();
+  initPolAi({ applyPa, applyGov });
   sub('parliament government profile population', () => { if (S.view === 'parlament') render(); });
   on('population', (m) => { S.population = m.population; changed('population'); });
   // Stufenwechsel ohne Broadcast abfangen: fällige Stufen neu laden

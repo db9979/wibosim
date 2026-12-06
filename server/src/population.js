@@ -418,6 +418,10 @@ JSON: {"groups": {"arbeit": 0, "rente": 0, "unter": 0, "jung": 0, "land": 0}, "r
       }
       const title = `Regierung lenkt ein: ${what} für ${GROUPS[k].name} – Haushalt wird belastet`;
       this.#news(title, 0.1, []);
+      // Ausgang der Proteste dieser Gruppe (nur Text, popvoice.js)
+      for (const e of this.events.filter((x) => x.group === k && (x.kind === 'protest' || x.kind === 'strike') && !x.firm && !x.outcome && g.day - x.day <= 10)) {
+        try { this.voice.protestOutcome(e, 'zugestaendnis', { what }); } catch (err) { console.warn('[volk]', err.message); }
+      }
       this.#event({ kind: 'concession', group: k, title });
     }
   }
@@ -444,6 +448,8 @@ JSON: {"groups": {"arbeit": 0, "rente": 0, "unter": 0, "jung": 0, "land": 0}, "r
       if (st.silent) continue;
       const title = `Tarifeinigung: Streik in der Branche ${SECTOR_NAMES[st.sector] ?? st.sector} beendet`;
       this.#news(title, 0.3, [st.sector]);
+      const ev = this.events.find((x) => x.kind === 'strike' && !x.firm && x.sector === st.sector && !x.outcome);
+      if (ev) { try { this.voice.protestOutcome(ev, 'einigung'); } catch (err) { console.warn('[volk]', err.message); } }
       this.#event({ kind: 'strikeEnd', group: 'arbeit', sector: st.sector, title });
     }
   }

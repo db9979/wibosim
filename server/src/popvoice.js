@@ -25,6 +25,7 @@ export const POP_PURPOSES = {
   popProtest: 'Bevölkerung: Protest- und Streikmeldungen',
   popPolls: 'Bevölkerung: Umfrage-Kommentar im Wahlkampf',
   popAsk: 'Bevölkerung: Frag das Volk',
+  popReport: 'Bevölkerung: Reportage „Stimmung in Wiborien“',
 };
 /** Schalter und Budget je Zweck: [Einstellung an/aus, Einstellung je Stunde, Standard je Stunde] */
 const LIMITS = {
@@ -33,6 +34,7 @@ const LIMITS = {
   popProtest: ['popProtestLlm', 'popProtestPerHour', 10],
   popPolls: ['popPollLlm', 'popPollPerHour', 4],
   popAsk: ['popAskLlm', 'popAskPerHour', 30],
+  popReport: ['popReportage', 'popWeekPerHour', 4],   // eigenes Budget, gleiche Obergrenze wie der Stimmungsbericht
 };
 export const WEEK_DAYS = 5;          // Stimmungsbericht: alle fünf Handelstage
 
@@ -136,7 +138,7 @@ export function weekTemplate(f) {
 }
 
 /** Protestmeldung (Vorlage): Ort, Organisation, Sprecher, Forderungen, Zitat */
-export function protestDetails(k, { day = 0, sector = null, sectorName = null, seed = '' } = {}) {
+export function protestDetails(k, { day = 0, sector = null, sectorName = null, seed = '', cause = null } = {}) {
   const s = `${seed}|${day}|${k}`;
   const female = hpick([true, false], `${s}|g`);
   const speaker = `${hpick(female ? FIRST_F : FIRST_M, `${s}|f`)} ${hpick(LAST, `${s}|l`)}`;
@@ -147,8 +149,31 @@ export function protestDetails(k, { day = 0, sector = null, sectorName = null, s
   const demands = [list[i], list[(i + 1) % list.length]];
   const quote = hpick(PROTEST_QUOTES[k], `${s}|q`);
   const where = k === 'land' ? 'rund um Wiborg' : `in ${city}`;
-  const text = `${cap(where)} ${PROTEST_VERB[k]}. ${ORG_NOM[k]} fordert ${demands[0]} und ${demands[1]}. „${quote.replace(/\.$/, '')}“, sagte ${speaker}, ${role}.${sector ? ` Betroffen ist die Branche ${sectorName ?? sector}; die Arbeit ruht bis zu einer Tarifeinigung.` : ''}`;
-  return { text, speaker, role, org: ORGS[k], city, where, demands, quote };
+  const text = `${cap(where)} ${PROTEST_VERB[k]}.${cause ? ` Anlass ist ${cause}.` : ''} ${ORG_NOM[k]} fordert ${demands[0]} und ${demands[1]}. „${quote.replace(/\.$/, '')}“, sagte ${speaker}, ${role}.${sector ? ` Betroffen ist die Branche ${sectorName ?? sector}; die Arbeit ruht bis zu einer Tarifeinigung.` : ''}`;
+  return { text, speaker, role, org: ORGS[k], city, where, demands, quote, cause };
+}
+
+/** Ausgang eines Protests (Vorlage): Tarifeinigung, Zugeständnis der Regierung oder abgeebbt – nach den Regeln in population.js */
+export function protestOutcomeTpl(k, kind, { days = 1, sectorName = null, what = null } = {}) {
+  if (kind === 'einigung') return `Nach ${days} ${days === 1 ? 'Handelstag' : 'Handelstagen'} einigten sich der ${ORGS.arbeit} und die Arbeitgeber${sectorName ? ` der Branche ${sectorName}` : ''}; die Arbeit wird wieder aufgenommen.`;
+  if (kind === 'zugestaendnis') return `Die Regierung lenkte ein und sagte ${what ?? 'Entlastungen'} zu. ${ORG_NOM[k] ?? 'Der Verband'} spricht von einem Teilerfolg.`;
+  return `Ohne Zugeständnis ebbten die Proteste nach einigen Tagen ab; ${(ORG_NOM[k] ?? 'Der Verband').replace(/^D/, 'd')} kündigt an, wachsam zu bleiben.`;
+}
+
+/** Reportage „Stimmung in Wiborien“ (Vorlage): je Gruppe eine erfundene Person mit Ort, Stimmung und Grund aus den Fakten */
+export function reportageTemplate(f, seed = '') {
+  return f.gruppen.map((x) => {
+    const s = `${seed}|${x.id}`;
+    const role = hpick(VOICES[x.id]?.who ?? ['Bürgerin'], `${s}|w`);
+    const female = /(?:in|frau)\b/.test(role);   // Vorname passend zur Berufsbezeichnung
+    const name = `${hpick(female ? FIRST_F : FIRST_M, `${s}|f`)} ${hpick(LAST, `${s}|l`)}`;
+    const city = hpick(CITIES, `${s}|c`);
+    const mood = x.stimmung >= 60 ? 'ist mit der Lage recht zufrieden' : x.stimmung >= 45 ? 'sieht die Lage gemischt' : x.stimmung >= 30 ? 'ist unzufrieden' : 'ist wütend';
+    const r = x.gruende[0];
+    const why = r ? (r.wirkung < 0 ? ` Belastend wirkt vor allem ${reasonPhrase(r.grund)}.` : ` Gut tut vor allem ${reasonPhrase(r.grund)}.`) : ' Einen einzelnen Grund gibt es nicht – es ist die allgemeine Lage.';
+    const chg = x.veraenderung ? `${signed(x.veraenderung)} zur Vorwoche` : 'wie in der Vorwoche';
+    return { group: x.id, who: `${name}, ${role} aus ${city}`, name, text: `In ${city} trifft man ${name}, ${role}: ${name.split(' ')[0]} ${mood}.${why} Für ${NOM[x.id]} insgesamt steht die Stimmung bei ${x.stimmung} von 100 Punkten (${chg}).` };
+  });
 }
 
 /** Wählerwanderung aus Stimmung und Parteinähe der Gruppen (rein regelbasiert) */
@@ -222,6 +247,7 @@ export class PopVoice {
       llm.sampler?.('popWeek', () => { const f = this.weekFacts(); return this.#weekReq(f, weekTemplate(f)); });
       llm.sampler?.('popVoices', () => this.#voicesReq('inflation', this.#evtFacts('inflation', {}), EVT.inflation.groups.slice(0, 2)));
       llm.sampler?.('popProtest', () => { const k = this.#unhappiest(); const d = protestDetails(k, { day: this.g.day, seed: 'probe' }); return this.#protestReq(k, PROTEST_TITLE(k), d, null); });
+      llm.sampler?.('popReport', () => { const f = this.weekFacts(); const lines = reportageTemplate(f, 'probe'); return this.#reportReq(f, lines); });
       llm.sampler?.('popPolls', () => { const f = this.pollFacts('start'); return f ? this.#pollReq(f, pollTemplate(f)) : null; });
       llm.sampler?.('popAsk', () => { const t = Object.keys(BILL_TEMPLATES)[0], s = Object.keys(SECTORS)[0]; const bill = askBill(t, s); return this.#askReq(bill, ruleImpact(bill)); });
     }
@@ -291,6 +317,8 @@ export class PopVoice {
     if (this.cfg.popWeekReport !== false && (!this.week || g.day - this.week.day >= WEEK_DAYS || this.week.day > g.day)) this.weekReport();
     if (this.cfg.popVoicesEvents !== false) for (const t of this.#triggers()) this.voices(t.kind, t);
     if (this.cfg.popPollNotes !== false) this.pollNotes();
+    // Proteste ohne Einigung oder Zugeständnis ebben nach fünf Handelstagen ab (Streiks enden in population.js)
+    for (const ev of this.pop.events) if (ev.kind === 'protest' && !ev.outcome && !ev.firm && g.day - ev.day >= WEEK_DAYS && g.day >= ev.day) this.protestOutcome(ev, 'abgeebbt');
   }
 
   #energyIdx() {
@@ -345,7 +373,9 @@ export class PopVoice {
     const text = weekTemplate(f);
     if (this.week) { this.weeks.unshift({ id: this.week.id, day: this.week.day, text: this.week.text, by: this.week.by }); if (this.weeks.length > 4) this.weeks.length = 4; }
     const id = `${g.season?.n ?? 1}-${g.day}`;
-    this.week = { id, day: g.day, ts: Date.now(), title: 'Stimmungsbericht der Woche', text, by: 'vorlage', groups: f.gruppen.map((x) => ({ id: x.id, mood: x.stimmung, change: x.veraenderung })) };
+    const lines = reportageTemplate(f, id);
+    this.week = { id, day: g.day, ts: Date.now(), title: 'Stimmungsbericht der Woche', text, by: 'vorlage', groups: f.gruppen.map((x) => ({ id: x.id, mood: x.stimmung, change: x.veraenderung })),
+      reportage: this.cfg.popReportage === false ? null : { title: 'Stimmung in Wiborien', lines: lines.map(({ name, ...x }) => x), by: 'vorlage' } };
     g.metaDirty = true;
     this.#ask('popWeek', `week:${id}`, this.#weekReq(f, text), (t) => {
       if (this.week?.id !== id) return;
@@ -353,8 +383,30 @@ export class PopVoice {
       this.g.metaDirty = true;
       this.pop.push();
     });
+    if (this.cfg.popReportage !== false) {
+      this.#ask('popReport', `rep:${id}`, this.#reportReq(f, lines), (t) => {
+        if (this.week?.id !== id) return;
+        const paras = t.split(/\n{2,}/).map((x) => x.trim()).filter(Boolean);
+        this.week.reportage = { title: 'Stimmung in Wiborien', lines: lines.map((x, i) => ({ group: x.group, who: x.who, text: paras[i] })), by: 'ki' };
+        this.g.metaDirty = true;
+        this.pop.push();
+      });
+    }
     return this.week;
   }
+  /** Reportage: fünf Absätze, je Gruppe einer, jeder mit der erfundenen Person aus der Vorlage */
+  #reportReq(f, lines) {
+    const facts = { ...f, personen: lines.map((x) => ({ gruppe: x.group, person: x.who })) };
+    return this.#textReq(`Schreibe die Reportage „Stimmung in Wiborien“: genau fünf Absätze, getrennt durch eine Leerzeile, in der Reihenfolge der Gruppen in den Daten. Jeder Absatz (zwei bis drei Sätze) erzählt von der Person aus „personen“ (Name, Beruf, Ort genau so) und nennt Stimmung und Gründe der Gruppe nur laut Daten.`,
+      facts, lines.map((x) => x.text).join('\n\n'), { maxLen: 1800, minLen: 400, maxTokens: 1100,
+        check: (t, why) => {
+          const paras = t.split(/\n{2,}/).map((x) => x.trim()).filter(Boolean);
+          if (paras.length !== lines.length) return why(`Absätze: ${paras.length} statt ${lines.length}`);
+          const miss = lines.find((x, i) => !paras[i].includes(x.name.split(' ').at(-1)));
+          return miss ? why(`Person fehlt: „${miss.name}“`) : t;
+        } });
+  }
+
   /** Abschnitt für die Börsenzeitung (press.js) – nur am Tag des Berichts */
   pressSection() {
     const w = this.week;
@@ -436,13 +488,40 @@ export class PopVoice {
   // ================================================================ (3) Protest- und Streikmeldungen
   /** Ausformulierter Meldungstext zu einem Protest (aus population.js#protest; Auslöser, Stärke, Kurswirkung bleiben dort) */
   protestText(k, { sector = null } = {}) {
-    return protestDetails(k, { day: this.g.day, sector, sectorName: sector ? SECTORS[sector]?.name ?? sector : null, seed: this.g.season?.n ?? 1 });
+    return protestDetails(k, { day: this.g.day, sector, sectorName: sector ? SECTORS[sector]?.name ?? sector : null, seed: this.g.season?.n ?? 1, cause: this.#cause(k) });
+  }
+  /** Anlass eines Protests: der stärkste Grund für schlechte Stimmung der Gruppe (aus der Ansicht der Bevölkerung) */
+  #cause(k) {
+    let r = null;
+    try { r = this.pop.view().groups.find((x) => x.id === k)?.reasons?.find((x) => x.amt < 0) ?? null; } catch { r = null; }
+    return r ? reasonPhrase(r.label) : null;
+  }
+  /**
+   * Ausgang eines Protests oder Streiks (population.js): kind einigung | zugestaendnis | abgeebbt. Steht als ev.outcome
+   * am Ereignis; das Modell darf ihn ausformulieren. Wirkung und Zeitpunkt bestimmen allein die Regeln.
+   */
+  protestOutcome(ev, kind, { what = null } = {}) {
+    if (!ev || ev.outcome) return null;
+    const k = ev.group ?? 'arbeit';
+    const days = Math.max(1, this.g.day - (ev.day ?? this.g.day));
+    const sectorName = ev.sector ? SECTORS[ev.sector]?.name ?? ev.sector : null;
+    const text = protestOutcomeTpl(k, kind, { days, sectorName, what });
+    ev.outcome = { kind, text, by: 'vorlage', day: this.g.day };
+    const out = ev.outcome;
+    this.#ask('popProtest', `outcome:${ev.id}`, this.#textReq('Schreibe in ein bis zwei Sätzen, wie dieser Protest bzw. Streik ausgegangen ist. Nur Organisationen und Fakten aus den Daten; der Ausgang steht fest.',
+      { gruppe: GROUPS[k]?.name ?? k, protest: ev.title, ausgang: kind, organisation: ORGS[k], branche: sectorName, zugestaendnis: what, dauer: `${days} Handelstage`, vorlage: text }, text, { maxLen: 320, minLen: 50, maxTokens: 200 }), (t) => {
+      if (ev.outcome !== out) return;
+      out.text = t; out.by = 'ki';
+      this.g.metaDirty = true;
+      this.pop.push();
+    });
+    return out;
   }
   #protestReq(k, title, d, sector) {
-    const facts = { gruppe: GROUPS[k].name, ueberschrift: title, ort: d.where, organisation: d.org, sprecher: `${d.speaker}, ${d.role}`, forderungen: d.demands, zitat: d.quote, stimmung: `${Math.round(50 + 50 * (this.pop.mood[k] ?? 0))} von 100` };
+    const facts = { gruppe: GROUPS[k].name, ueberschrift: title, ort: d.where, organisation: d.org, sprecher: `${d.speaker}, ${d.role}`, forderungen: d.demands, zitat: d.quote, stimmung: `${Math.round(50 + 50 * (this.pop.mood[k] ?? 0))} von 100`, ...(d.cause ? { anlass: d.cause } : {}) };
     if (sector) facts.branche = SECTORS[sector]?.name ?? sector;
     const last = d.speaker.split(' ').at(-1);
-    return this.#textReq('Schreibe den Meldungstext (zwei bis drei Sätze) zu diesem Protest: wer protestiert wo, was gefordert wird, und ein kurzes Zitat der Sprecherin oder des Sprechers aus den Daten. Erfinde keine weiteren Personen, Orte, Organisationen oder Zahlen. Wiederhole die Überschrift nicht wörtlich.',
+    return this.#textReq('Schreibe den Meldungstext (zwei bis drei Sätze) zu diesem Protest: wer protestiert wo, aus welchem Anlass (falls in den Daten), was gefordert wird, und ein kurzes Zitat der Sprecherin oder des Sprechers aus den Daten. Erfinde keine weiteren Personen, Orte, Organisationen oder Zahlen. Wiederhole die Überschrift nicht wörtlich.',
       facts, d.text, { maxLen: 480, minLen: 80, maxTokens: 300, check: (t, why) => (t.includes(last) ? t : why(`Sprecher fehlt: „${last}“`)) });
   }
   /** Nach dem Protest: Meldung und Ereignis tragen schon den Vorlagentext; das Modell darf ihn ausformulieren */
