@@ -418,6 +418,10 @@ registerDiagnose('nachrichten', (c) => {
   };
 }, { label: 'RSS-Feeds und Nachrichtenwirkung', covers: ['core:news', 'meta:press', 'modul:press', 'modul:newsBudget', 'kv:diagNews'] });
 
+// ================================================================ E-Ink-Infomonitor
+registerDiagnose('infomonitor', (c) => safe(() => c.g.eink?.diag() ?? null, null),
+  { label: 'E-Ink-Infomonitore (nur Kennzahlen: Geräte, Abrufe, Renderzeit, Firmwarestände – keine Schlüssel, keine Spieler)', covers: ['table:eink_devices'] });
+
 // ================================================================ KI (Sprachmodell)
 registerDiagnose('ki', (c) => {
   const st = safe(() => c.g.llm.status(), {});
