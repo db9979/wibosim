@@ -2,6 +2,14 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.93.0', date: '2026-12-06', title: 'Texte rund um dein Spiel, Stufen- und Infomonitor-Seite repariert', items: [
+    { type: 'fix', text: 'Die Seiten „Aufgaben & Ligen → Stufen“, „Einstellungen › Infomonitor“ und einige Anzeigen zu außerbörslichen Kursen sahen am Rechner ungestaltet aus (riesige Bilder, fehlende Abstände). Ursache war eine fehlende Klammer in der Stildatei; ein Test verhindert das künftig.' },
+    { type: 'neu', text: 'Am Wochenende kommt der Brief „Dein Depot diese Woche“ mit deinen Trades, Gebühren und Risiken (in den Benachrichtigungen abschaltbar).' },
+    { type: 'neu', text: 'Battles haben einen Kommentator bei Führungswechseln und in der Schlussphase; nach Battles und Turnieren gibt es einen Spielbericht.' },
+    { type: 'neu', text: 'Clans bekommen eine Chronik ihrer Saisons, Anleger einen Quartalsbrief des Fondsmanagers. Saisonsieger und Jahresmeister erhalten in der Ruhmeshalle eine Laudatio, seltene Erfolge eine persönliche Urkunde.' },
+    { type: 'neu', text: 'Im Glossar erklärt „Erklär’s mir an einem Beispiel“ Begriffe an der aktuellen Lage.' },
+    { type: 'besser', text: 'Ist ein Sprachmodell eingerichtet, formuliert es diese Texte (Kürzel „KI“) – ohne neue Zahlen, Empfehlungen oder Kursprognosen. Die Moderation bekommt dazu eine KI-Einschätzung gemeldeter Nachrichten, aber nie eine automatische Sperre.' },
+  ] },
   { version: '0.92.0', date: '2026-12-06', title: 'Stufen 1–10, Aufgaben passend zu Wochenende und Feiertagen, Diagnose-Export', items: [
     { type: 'neu', text: 'Stufen 1–10: Jede Stufe bringt etwas Neues – ETFs und Schnell-Battle (2), Anleihen, erweiterte Orders und Battles gegen Spieler (3), Clans und Rohstoffe/Devisen/WiboCoin (4), Politik aktiv (5), Leerverkauf und Margin (6), Optionsscheine und Turbos (7), eigene Firma (8), Übernahmen (9) und zum Abschluss das Abzeichen „Börsenprofi“ mit Profiltitel (10). Die Leiter steht unter Aufgaben & Ligen → Stufen.' },
     { type: 'besser', text: 'Flachere Stufenkurve: Stufe 8 gibt es schon ab 2.800 statt 4.900 XP. Niemand verliert eine Stufe oder eine Funktion, die schon frei war; bestehende Spieler können ihre Firma sofort gründen.' },

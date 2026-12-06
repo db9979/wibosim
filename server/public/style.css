@@ -5642,6 +5642,8 @@ input[data-pp][aria-invalid="true"] { border-color: var(--down); }
 @media (max-width: 640px) {
   .pai-scene, .pai-q.mine { padding: .35rem .5rem; }
   .pai-row .btn { flex: 1 1 auto; }
+}
+
 /* ---------- Kein Kurs ohne Handel: Indikation, außerbörslich (offex.js) */
 .px-big { flex-wrap: wrap; }
 .px-sub { flex: 1 1 100%; display: flex; flex-direction: column; gap: 2px; font-family: var(--font, inherit); font-size: var(--fs-xs, 12px); font-weight: 400; letter-spacing: 0; color: var(--muted); line-height: 1.35; }
