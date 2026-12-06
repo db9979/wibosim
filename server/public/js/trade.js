@@ -554,11 +554,15 @@ function statsHtml(ch, hi, lo, what) {
 function renderStock() {
   const t = ticker();
   if (!t) return;
-  const spread = t.bid && t.ask ? t.ask - t.bid : null;
+  // Börse zu, Abend-/Wochenendhandel: handelbar sind die Kurse des Market Makers (t.eve), nicht das Auktionsbuch
+  const mmq = t.status === 'closed' && !t.allDay && t.eve ? t.eve : null;
+  const bid = mmq ? mmq.bid : t.bid, ask = mmq ? mmq.ask : t.ask;
+  const spread = bid && ask ? ask - bid : null;
+  const mmTag = mmq ? ` <abbr class="mm-tag" title="Kurse des Market Makers (${mmq.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'}), höchstens ${int(mmq.maxQty)} St. je Order">MM</abbr>` : '';
   const kind = kindOf(t);
   const common = `
-      <div><dt>Geld / Brief</dt><dd class="num">${kurs(t.bid)} / ${kurs(t.ask)}</dd></div>
-      <div><dt>${gl('Spread')}</dt><dd class="num">${spread !== null ? num(spread) : '–'}</dd></div>
+      <div><dt>Geld / Brief${mmTag}</dt><dd class="num">${kurs(bid)} / ${kurs(ask)}</dd></div>
+      <div><dt>${gl('Spread')}${mmTag}</dt><dd class="num">${spread !== null ? `${num(spread)} <span class="muted small">(${num((spread / ((ask + bid) / 2)) * 100, 2)} %)</span>` : '–'}</dd></div>
       <div><dt>Hoch / Tief</dt><dd class="num">${kurs(t.high)} / ${kurs(t.low)}</dd></div>
       <div><dt>Eröffnung</dt><dd class="num">${kurs(t.open)}</dd></div>
       <div><dt>Volumen</dt><dd class="num">${compact(t.volume)}</dd></div>`;
@@ -1192,14 +1196,30 @@ function renderBook() {
   const bb = bids[0]?.price, ba = d.asks?.[0]?.price;
   const ind = S.book?.indicative ?? t?.indicative;
   const st = S.book?.status ?? t?.status;
+  const sprTxt = (b, a) => `Spread ${num(a - b, tickDec(b))} (${num(((a - b) / ((a + b) / 2)) * 100, 2)} %)`;
+  // Börse zu: das Buch sammelt nur Orders für die Eröffnungsauktion. Im Abend-/Wochenendhandel stellt der Market Maker
+  // die handelbaren Kurse (t.eve) – die stehen dann oben, klar gekennzeichnet, mit Spread und Höchststückzahl.
+  const closed = st === 'closed' && !t?.allDay;
+  const eve = closed ? t?.eve : null;
+  const venueName = eve?.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel';
+  const empty = !asks.length && !bids.length;
   const mid = ind && st !== 'continuous'
     ? `<tr class="mid"><td colspan="4">Auktion · indikativ <b class="num">${kurs(ind.price)}</b> · ${int(ind.volume)} St.${ind.surplus ? ` · Überhang ${int(ind.surplus)}` : ''}</td></tr>`
-    : `<tr class="mid"><td colspan="4">${bb && ba ? `Spread ${num(ba - bb, tickDec(bb))} (${num(((ba - bb) / ((ba + bb) / 2)) * 100, 2)} %)` : 'kein Spread'}</td></tr>`;
-  const mm = t?.eve ? `<tr class="mid"><td colspan="4">Market Maker (${t.eve.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'}): Brief <b class="num">${kurs(t.eve.ask)}</b> · Geld <b class="num">${kurs(t.eve.bid)}</b> · bis ${int(t.eve.maxQty)} St. je Order</td></tr>` : '';
-  patch($('#book'), `${mm ? `<table class="book" aria-label="Market Maker"><tbody>${mm}</tbody></table>` : ''}<table class="book" aria-label="Orderbuch"><thead><tr><th class="num">Preis</th><th class="num">Stück</th><th class="num">Ord.</th><th><span class="sr">Tiefe</span></th></tr></thead><tbody>
-    ${asks.map((l) => row(l, 'ask')).join('') || '<tr class="ask"><td colspan="4" class="muted">keine Verkaufsorders</td></tr>'}${mid}${bids.map((l) => row(l, 'bid')).join('') || '<tr class="bid"><td colspan="4" class="muted">keine Kauforders</td></tr>'}</tbody></table>`);
+    : `<tr class="mid"><td colspan="4">${closed ? 'Eröffnungsauktion · noch kein indikativer Kurs' : bb && ba ? `Spread ${num(ba - bb, tickDec(bb))} (${num(((ba - bb) / ((ba + bb) / 2)) * 100, 2)} %)` : 'kein Spread'}</td></tr>`;
+  const mmRow = (px, side, what) => `<tr class="${side}"><td class="num"><button type="button" class="px-btn" data-act="bookPx" data-px="${px}" aria-label="Limit ${kurs(px)} übernehmen">${kurs(px)}</button></td><td class="num" title="höchstens ${int(eve.maxQty)} Stück je Order">bis ${int(eve.maxQty)}</td><td class="muted small" colspan="2">${what}</td></tr>`;
+  const mm = eve ? `<table class="book mm-book" aria-label="Market Maker (${venueName})"><tbody>
+    <tr class="mm-h"><td colspan="4"><b>Market Maker (${venueName})</b> <span class="muted">· sofort handelbar, außerbörslich</span></td></tr>
+    ${mmRow(eve.ask, 'ask', 'Brief – er verkauft')}<tr class="mid"><td colspan="4">${sprTxt(eve.bid, eve.ask)} · bis ${int(eve.maxQty)} St. je Order</td></tr>${mmRow(eve.bid, 'bid', 'Geld – er kauft')}</tbody></table>` : '';
+  const none = (side) => `<tr class="${side}"><td colspan="4" class="muted">${closed ? `noch keine ${side === 'ask' ? 'Verkaufsorders' : 'Kauforders'} vorgemerkt` : `keine ${side === 'ask' ? 'Verkaufsorders' : 'Kauforders'}`}</td></tr>`;
+  const note = closed && empty && !ind;
+  const body = note
+    ? `<tr class="mid closed-note"><td colspan="4">Börse geschlossen – Orders werden für die Eröffnungsauktion gesammelt${eve ? '. Bisher ist keine vorgemerkt.' : ''}</td></tr>`
+    : `${asks.map((l) => row(l, 'ask')).join('') || none('ask')}${mid}${bids.map((l) => row(l, 'bid')).join('') || none('bid')}`;
+  const auctHead = closed && !note ? '<p class="muted small book-sub">Für die Eröffnungsauktion vorgemerkt</p>' : '';
+  patch($('#book'), `${mm}${auctHead}<table class="book" aria-label="${closed ? 'Orderbuch – für die Eröffnungsauktion gesammelt' : 'Orderbuch'}">${note ? '' : '<thead><tr><th class="num">Preis</th><th class="num">Stück</th><th class="num">Ord.</th><th><span class="sr">Tiefe</span></th></tr></thead>'}<tbody>
+    ${body}</tbody></table>`);
   keepHeight($('#book'), `${t?.sym}|${innerWidth}`);
-  setText($('#spread'), bb && ba ? `Geld ${num(bb)} · Brief ${num(ba)}` : '');
+  setText($('#spread'), closed ? 'Börse geschlossen' : bb && ba ? `Geld ${num(bb)} · Brief ${num(ba)}` : '');
   const tape = (S.book.tape ?? []).slice(0, 25).map((x) => `<tr class="${x.player ? 'me' : ''}"><td class="muted">${timeS(x.ts)}</td><td class="num ${x.side === 'buy' ? 'up' : 'down'}"><span aria-hidden="true">${x.side === 'buy' ? '▲' : '▼'}</span> ${kurs(x.price)}</td><td class="num">${int(x.qty)}</td><td>${x.auction ? '<span class="badge-s auction" title="Auktionsumsatz">A</span>' : ''}${x.player ? '<span class="badge-s battle" title="Spieler beteiligt">S</span>' : ''}</td></tr>`).join('');
   patch($('#tape'), tape || '<tr><td class="muted pad">Noch keine Umsätze</td></tr>');
 }

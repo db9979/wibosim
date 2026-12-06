@@ -228,18 +228,28 @@ function tickClock() {
   const m = S.market;
   if (m) {
     const left = m.endsAt - now();
-    let sub = '';
+    let sub = '', full = '';
     const nextOpen = m.openAt > now() ? m.openAt : null;   // im Turbo-Modus liegt openAt nach Schluss schon zurück
-    if (m.phase === 'closed' && m.after && m.afterEndsAt > now()) sub = `Market Maker · bis ${when(m.afterEndsAt)} (in ${countdown(m.afterEndsAt - now())})`;
-    else if (m.phase === 'closed') sub = nextOpen ? `öffnet ${when(nextOpen)} · in ${countdown(nextOpen - now())}` : `Vorbörse ${when(m.nextPreOpen)} · in ${countdown(m.nextPreOpen - now())}`;
+    // Pille in der Kopfzeile ist schmal (rund 210 px bei voller Kopfzeile): „heute“ und das Datum weglassen (die Restzeit
+    // steht daneben), im Abend-/Wochenendhandel die Restzeit erst in der letzten Stunde; Langfassung im Tooltip
+    const at = (ts) => (ts - now() < 6 * 86_400_000 ? when(ts).replace(/^heute /, '').replace(/^(\S+) \d\d\.\d\d\. /, '$1 ') : when(ts));
+    if (m.phase === 'closed' && m.after && m.afterEndsAt > now()) {
+      const rest = m.afterEndsAt - now();
+      sub = rest < 3_600_000 ? `Market Maker noch ${countdown(rest)}` : `Market Maker bis ${at(m.afterEndsAt)}`;
+      full = `Market Maker bis ${when(m.afterEndsAt)}, noch ${countdown(rest)}`;
+    } else if (m.phase === 'closed') {
+      sub = nextOpen ? `öffnet ${at(nextOpen)} · in ${countdown(nextOpen - now())}` : `Vorbörse ${at(m.nextPreOpen)} · in ${countdown(m.nextPreOpen - now())}`;
+      full = nextOpen ? `öffnet ${when(nextOpen)}, in ${countdown(nextOpen - now())}` : `Vorbörse ${when(m.nextPreOpen)}, in ${countdown(m.nextPreOpen - now())}`;
+    }
     else if (m.phase === 'preopen') sub = `Eröffnungsauktion in ${countdown(left)}`;
     else if (m.phase === 'opening') sub = `endet in ca. ${countdown(left)} (zufällig)`;
     else if (m.phase === 'continuous') sub = `Schlussauktion in ${countdown(left)}`;
     else if (m.phase === 'closing') sub = `endet in ca. ${countdown(left)} (zufällig)`;
-    if (conn.state !== 'open') sub = 'keine Verbindung – Kurse nicht aktuell';
+    if (conn.state !== 'open') { sub = 'keine Verbindung – Kurse nicht aktuell'; full = ''; }
     $('#phase').classList.toggle('stale', conn.state !== 'open');
     setText($('#phaseSub'), sub);
-    $('#phase').setAttribute('aria-label', `${m.after ? m.label : PHASE_SHORT[m.phase]}, ${sub}`);
+    $('#phase').setAttribute('aria-label', `${m.after ? m.label : PHASE_SHORT[m.phase]}, ${full || sub}`);
+    if ($('#phase').title !== (full || sub)) $('#phase').title = full || sub;
     setText($('#hSeason'), m.season ? `endet in ${countdown(m.season.endsAt - now())}` : '–');
     if (m.politics?.electionAt && m.politics.electionAt > now()) setText($('#govSub'), `Wahl in ${countdown(m.politics.electionAt - now())}`);
     const ban = $('#marketBanner');
