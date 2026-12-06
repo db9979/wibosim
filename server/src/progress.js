@@ -3,7 +3,7 @@
 // Tages- und Wochenaufgaben wechseln um 0 Uhr (Zeitzone der Börse) – Tagesaufgaben jeden Kalendertag, Wochenaufgaben am Montag.
 import { SECTORS, SECTOR_OF } from './world.js';
 import { tzParts, isTradingDate } from './calendar.js';
-import { UNL_BY_ID, UNL_FINAL, UNL_MAX_LEVEL, unlXpFor } from '../public/js/unlocks.js';
+import { UNL_BY_ID, UNL_FINAL, UNL_MAX_LEVEL, unlXpFor, unlMissText } from '../public/js/unlocks.js';
 
 export const TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant'];
 
@@ -270,8 +270,11 @@ export class Progress {
       try { fresh = this.g.unl?.refresh(p, { withLevel: true }) ?? []; } catch { /* egal */ }
       const names = fresh.map((id) => UNL_BY_ID[id]?.short ?? UNL_BY_ID[id]?.title).filter(Boolean);
       const next = (() => { try { return this.g.unl?.gated(p) ? this.g.unl.view(p).features.find((x) => !x.open) : null; } catch { return null; } })();
-      const nextTxt = next ? `Als Nächstes: ${UNL_BY_ID[next.id].short ?? UNL_BY_ID[next.id].title} ab Stufe ${next.req.level}.` : '';
-      this.g.sendTo(p.id, { type: 'levelUp', level: after, unlocked: fresh, names, next: next ? { id: next.id, level: next.req.level } : null, final: after >= UNL_MAX_LEVEL && before < UNL_MAX_LEVEL });
+      // Stufe schon erreicht, aber Trades oder Handelstage fehlen noch: das Fehlende nennen, nicht die erreichte Stufe
+      const nextName = next ? UNL_BY_ID[next.id].short ?? UNL_BY_ID[next.id].title : '';
+      const nextMiss = next && next.req.level <= after ? unlMissText(next.miss ?? {}) : '';
+      const nextTxt = !next ? '' : nextMiss ? `Als Nächstes: ${nextName} – ${nextMiss}.` : next.req.level <= after ? `Als Nächstes: ${nextName}.` : `Als Nächstes: ${nextName} ab Stufe ${next.req.level}.`;
+      this.g.sendTo(p.id, { type: 'levelUp', level: after, unlocked: fresh, names, next: next ? { id: next.id, level: next.req.level, miss: nextMiss || null } : null, final: after >= UNL_MAX_LEVEL && before < UNL_MAX_LEVEL });
       this.g.notify(p.id, { kind: 'level', title: `Stufe ${after} erreicht!`,
         text: names.length ? `Neu frei: ${names.join(', ')}.${nextTxt ? ` ${nextTxt}` : ''}` : nextTxt || toNext(p.xp), action: { view: 'fortschritt' } });
     }

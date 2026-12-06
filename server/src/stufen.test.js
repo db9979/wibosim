@@ -257,3 +257,22 @@ test('Stufenaufstieg nennt, was neu frei ist; Stufe 10 bringt Abzeichen und Tite
   assert.ok(p.achievements.includes('boersenprofi'));
   assert.ok(g.career.ensure(p).profi, 'Profiltitel freigeschaltet');
 });
+
+test('Stufenaufstieg ohne genug Trades: nennt das Fehlende statt der schon erreichten Stufe', async () => {
+  const { g, reg, sent } = setup('2026-12-14T09:00:00Z');
+  const p = await reg('Zögerer');
+  const notes = [];
+  const orig = g.notify.bind(g);
+  g.notify = (pid, n) => { notes.push(n); return orig(pid, n); };
+  p.trades = 0;   // ETF und Schnell-Battle brauchen Stufe 2 und einen Trade
+  g.prog.addXp(p, 100);
+  const m = sent.filter((x) => x.pid === p.id && x.type === 'levelUp').at(-1);
+  assert.equal(m.level, 2);
+  assert.deepEqual(m.unlocked, []);
+  assert.ok(m.next.level <= 2);
+  assert.match(m.next.miss, /noch 1 Trade/);
+  const n = notes.find((x) => x.kind === 'level');
+  assert.ok(n, 'Mitteilung zum Aufstieg');
+  assert.ok(!/ab Stufe 2/.test(n.text), `kein „ab Stufe 2“ nach Erreichen von Stufe 2: ${n.text}`);
+  assert.match(n.text, /Als Nächstes: .+ – noch 1 Trade\./);
+});

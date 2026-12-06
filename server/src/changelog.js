@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.102.1', date: '2026-12-06', title: 'Stufenaufstieg nennt, was wirklich noch fehlt', items: [
+    { type: 'fix', text: 'Beim Stufenaufstieg stand manchmal „Als Nächstes: ETFs ab Stufe 2“, obwohl du Stufe 2 gerade erreicht hattest. Fehlen nur noch Trades oder Handelstage, nennt die Meldung jetzt genau das, etwa „Als Nächstes: ETFs – noch 1 Trade“.' },
+  ] },
   { version: '0.102.0', date: '2026-12-06', title: 'Meine Firma: Strategie – Verantwortung, Töchter, Ausland, Tarifrunde', items: [
     { type: 'neu', text: 'Neuer Bereich „Strategie“ in Meine Firma. Verantwortungs-Rating A bis E: folgt Energie, Belegschaft und Krisen mit Verzögerung. Nachhaltiger Umbau kostet heute und zahlt sich nach zwei Quartalen aus. Greenwashing kann auffliegen. Das Rating wirkt auf Förderung, Bewerber, Boykott-Gefahr und den Grünfonds Waldmark, der gute Firmen über die Börse kauft.' },
     { type: 'neu', text: 'Tochterfirmen: Zukäufe als Tochter führen, mit eigenem Segment und Budgetanteil. Später verkaufen, abspalten oder an die Börse bringen.' },

@@ -252,7 +252,7 @@ function paintNavLocks() {
 // ================================================================ Stufenaufstieg (Feierkarte, appmessages.js)
 /**
  * Inhalt der Feierkarte zum Stufenaufstieg (rein, testbar): nennt, was frei wurde, oder was als Nächstes kommt.
- * m = { level, unlocked: [ids], next: {id, level} | null, final }
+ * m = { level, unlocked: [ids], next: {id, level, miss} | null, final } – miss: „noch 2 Trades“, wenn die Stufe schon reicht
  */
 export function levelUpCard(m, nav = go) {
   const fs = (m.unlocked ?? []).map((id) => UNL_BY_ID[id]).filter(Boolean);
@@ -260,7 +260,7 @@ export function levelUpCard(m, nav = go) {
   const list = fs.length ? `<ul class="cel-unl" aria-label="Neu freigeschaltet">${fs.map((f) => `<li>${icon(f.icon, { size: 18 })}<span><b>${esc(f.short ?? f.title)}</b><small>${esc(f.text)}</small></span></li>`).join('')}</ul>` : '';
   const text = m.final ? 'Alle Stufen geschafft: Du bekommst das Abzeichen „Börsenprofi“ und kannst den Profiltitel „Börsenprofi“ unter Karriere wählen.'
     : fs.length ? `Neu frei auf Stufe ${m.level}:`
-      : nx ? `Deine Erfahrung wächst. Als Nächstes: ${nx.short ?? nx.title} ab Stufe ${m.next.level}.` : 'Deine Erfahrung wächst – weiter so.';
+      : nx ? `Deine Erfahrung wächst. Als Nächstes: ${nx.short ?? nx.title}${m.next.miss ? ` – ${m.next.miss}` : m.next.level > m.level ? ` ab Stufe ${m.next.level}` : ''}.` : 'Deine Erfahrung wächst – weiter so.';
   return { art: m.final ? 'trophy' : fs.length ? 'key' : 'levelup', kicker: 'Stufenaufstieg', title: `Stufe ${m.level} erreicht`, text, extraHtml: list, burst: m.final ? 'confetti' : 'sparks',
     action: fs.length || m.final ? { label: 'Alle Stufen ansehen', run: () => nav('fortschritt', { tab: 'unlocks' }) } : { label: 'Zu den Aufgaben', run: () => nav('fortschritt', { tab: 'quests' }) } };
 }
