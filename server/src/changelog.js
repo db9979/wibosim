@@ -2,6 +2,10 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.104.0', date: '2026-12-06', title: 'E-Mails im neuen, ruhigen Look', items: [
+    { type: 'besser', text: 'E-Mails im neuen Look: Börsenbrief, Briefings, Tagesbericht, Zeitung und alle Benachrichtigungen kommen jetzt hell, ruhig und gut lesbar – eine Schrift, kleiner Marktblock mit WIBO-10, Top- und Flop-Wert, schlichter Knopf, übersichtliche Fußzeile mit Abbestell-Hinweis. Mailprogramme im Dunkelmodus bekommen eine passende dunkle Fassung.' },
+    { type: 'fix', text: 'Erfolgstexte sprachlich korrigiert (z. B. „Sonderschicht“: „Nimm an einem Sonderturnier teil“); die Erfolgsmeldung lautet jetzt „Aufgabe … erfüllt – dafür gibt es 25 XP“.' },
+  ] },
   { version: '0.103.3', date: '2026-12-06', title: 'Kurs-Wächter für die Zeit ohne Börsenhandel', items: [
     { type: 'besser', text: 'Spielleitung: Ein Kurs-Wächter hält fest, wenn sich bei geschlossener Börse ein Kurs ohne Handel ändert – mit der genauen Stelle im Programm (Server-Log und Diagnose-Export, Abschnitt „Kurs-Wächter“). Damit wird der Fehler gesucht, durch den am Wochenende viele Kurse ohne Abschluss gesunken sind.' },
     { type: 'fix', text: 'Orderticket: Die Zeile „Ausführung“ im Abend- und Wochenendhandel ist kürzer und wird nicht mehr abgeschnitten.' },
