@@ -2,6 +2,13 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.99.0', date: '2026-12-06', title: 'Infomonitor: schnell blättern, Akku schonen, Nachtruhe, Morgen-Briefing', items: [
+    { type: 'besser', text: 'Infomonitor-Firmware 1.2.0: Das Gerät speichert alle Seiten bei sich. Ein Tastendruck zeigt die nächste Seite sofort aus dem Speicher, ohne WLAN – es bleibt nur das Neuzeichnen (etwa 3 Sekunden). Lang drücken holt alle Seiten frisch. Das Update kommt automatisch über WLAN; beim ersten Start richtet es einmalig den Speicher ein (bis etwa 15 Sekunden).' },
+    { type: 'neu', text: 'Infomonitor: Takt „Akku schonen“ (Handelszeit alle 15 Minuten, abends stündlich, nachts nichts, am Wochenende dreimal am Tag) und Nachtruhe (Vorgabe 22–7 Uhr) mit Nachtbild. Der Einschaltknopf weckt jederzeit.' },
+    { type: 'neu', text: 'Infomonitor: neue Seiten „Morgen-Briefing“ (vorbörsliche Kurse deiner Werte, wichtigste Nachricht, Termine, Countdown) und „Abendbilanz“ (dein Tag, beste und schlechteste Position, Aufgaben, Ligaplatz) – unter Einstellungen › Infomonitor zuschaltbar.' },
+    { type: 'besser', text: 'Infomonitor: kürzer wach nach automatischen Bildern, WLAN früher aus, kein Neuzeichnen bei Kleinigkeiten unter 0,1 %. Je Gerät eine Akku-Prognose, sobald genug Messwerte da sind.' },
+    { type: 'fix', text: 'Infomonitor, Seite Aufgaben: Der Pfeil „seit gestern“ lief über den Rand.' },
+  ] },
   { version: '0.98.0', date: '2026-12-06', title: 'Posteingang persönlicher', items: [
     { type: 'besser', text: 'Posteingang persönlicher: Meldungen sprechen dich direkt an und nennen das Ergebnis zuerst – z. B. „Knapp verloren gegen Doris Dividende“ mit Abstand, Elo und XP, im Turnier „Aus im Halbfinale“ mit Platz, „Weiter ins Finale!“ oder ein erklärtes Freilos. Zahlen durchgehend im deutschen Format mit echtem Minus.' },
     { type: 'besser', text: 'Sprüche von KI-Gegnern kommen als „<Name> schreibt dir“ mit dem Ergebnis, und die Revanche startest du direkt aus dem Posteingang. Erledigte Aufgaben zeigen, wie viele XP bis zur nächsten Stufe fehlen.' },
