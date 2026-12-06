@@ -82,11 +82,11 @@ function devCardHtml(d) {
       <div><dt>WLAN</dt><dd>${d.rssi ? `${esc(rssiText(d.rssi))} <span class="muted num">${int(d.rssi)} dBm</span>` : '–'}</dd></div>
       <div><dt>Firmware</dt><dd>${d.fw ? `<span class="num">${esc(d.fw)}</span>${u?.[0] === 'ok' ? ' <span class="muted">aktuell</span>' : ''}` : '–'}</dd></div>
     </dl>
-    ${d.forecast?.text ? `<p class="small muted">${esc(d.forecast.text)}</p>` : ''}
+    ${d.forecast?.text ? `<p class="small muted">${esc(d.forecast.text)}${d.akku?.costs?.hint ? ` · ${esc(d.akku.costs.hint)}` : ''}</p>` : ''}
     ${u && u[0] !== 'ok' ? `<p class="eink-note small" role="note">${icon(u[0] === 'warn' ? 'warn' : 'info', { size: 14 })} <span>${u[1](d.update)}</span></p>` : ''}
     <div class="eink-row ek-dev-act">
       <span><button type="button" class="btn ghost small" data-ek="goto" data-tab="geraet" data-id="${esc(d.id)}">Einstellungen</button>
-      ${d.diag ? `<button type="button" class="btn ghost small" data-ek="goto" data-tab="diagnose" data-id="${esc(d.id)}">Diagnose</button>` : ''}</span>
+      ${d.diag || d.akku ? `<button type="button" class="btn ghost small" data-ek="goto" data-tab="diagnose" data-id="${esc(d.id)}">Diagnose</button>` : ''}</span>
       <span><button type="button" class="btn ghost small" data-ek="rename" data-id="${esc(d.id)}" data-name="${esc(d.name)}">Umbenennen</button>
       <button type="button" class="btn ghost small" data-ek="revoke" data-id="${esc(d.id)}" data-name="${esc(d.name)}">Abmelden</button></span>
     </div></li>`;
@@ -128,7 +128,7 @@ function pagesHtml() {
       <button type="button" class="btn ghost small icon-only" data-ek="down" data-id="${esc(id)}" aria-label="${esc(title(id))} nach unten" ${!on.includes(id) || i >= on.length - 1 ? 'disabled' : ''}>${chev(false)}</button></span></li>`).join('')}</ol>`;
 }
 
-const SHOTS_EXTRA = [{ id: 'nacht', title: 'Nachtbild (Nachtruhe)' }, { id: 'setup', title: 'Einrichtung (Beispiel)' }];
+const SHOTS_EXTRA = [{ id: 'nacht', title: 'Nachtbild (Nachtruhe)' }, { id: 'urkunde', title: 'Urkunde (Beispiel)' }, { id: 'setup', title: 'Einrichtung (Beispiel)' }];
 const extraTitle = (id) => SHOTS_EXTRA.find((x) => x.id === id)?.title;
 function previewHtml() {
   // eingeschaltete Seiten in Gerätereihenfolge, dann die übrigen, dann Nachtbild und Einrichtung
@@ -177,7 +177,7 @@ function nightHtml() {
     ${k === 'eigene' ? `<div class="eink-row eink-night-own"><label class="small">von <select id="ekNightFrom" aria-label="Nachtruhe ab">${hours(n.from)}</select></label>
       <label class="small">bis <select id="ekNightTo" aria-label="Nachtruhe bis">${hours(n.to)}</select></label></div>` : ''}
     <p class="muted small">In der Nachtruhe holt das Gerät kein Bild und zeigt das <b>Nachtbild</b>.</p>
-    ${why('Vor der Nachtruhe zeigt das Gerät das Nachtbild (Morgen-Briefing mit „Nachtruhe bis …“) und schläft bis zum Ende – höchstens bis zur Vorbörse. Der Einschaltknopf weckt es trotzdem jederzeit und zeigt deine Seite.')}</section>`;
+    ${why('Vor der Nachtruhe zeigt das Gerät das Nachtbild (Tagesfazit oder Morgen-Briefing mit „Nachtruhe bis …“, Auswahl unter „Anzeige“) und schläft bis zum Ende – höchstens bis zur Vorbörse. Der Einschaltknopf weckt es trotzdem jederzeit und zeigt deine Seite.')}</section>`;
 }
 
 function homeHtml() {
@@ -188,7 +188,7 @@ function homeHtml() {
     ${why('Das Gerät blättert nie von selbst (außer in der Diashow am Netzteil). Ab Firmware 1.1.2.')}</section>`;
 }
 
-/** Anzeige: QR-Codes, Großanzeige, Kursbilder (PUT /api/eink/view) */
+/** Anzeige: QR-Codes, Großanzeige, Kursbilder, Nachtbild, Urkunde (PUT /api/eink/view) */
 function viewHtml() {
   if (!st.view) return '';
   const v = st.view;
@@ -201,6 +201,10 @@ function viewHtml() {
       ${why('Ein Wert riesig, gut lesbar aus der Entfernung: dein Depotwert oder ein Wert aus Depot und Merkliste. Die Seite „Großanzeige“ im Reiter „Seiten“ zuschalten.')}</div>
     <div class="ek-opt"><label class="ek-field">Kursbilder (Seite „Kurse“) <select id="ekRange">${Object.entries(st.ranges ?? {}).map(([k, l]) => `<option value="${esc(k)}" ${v.range === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
       <label class="check"><input type="checkbox" id="ekFill" ${v.fill ? 'checked' : ''}> Fläche unter der Kurve gerastert füllen</label></div>
+    ${st.nightImages ? `<div class="ek-opt"><label class="ek-field">Nachtbild <select id="ekNightImg">${Object.entries(st.nightImages).map(([k, l]) => `<option value="${esc(k)}" ${(v.night ?? 'fazit') === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+      ${why('Steht die ganze Nacht auf dem Gerät und wird nur einmal zu Beginn der Nachtruhe gezeichnet. Tagesfazit: Depotwert, Tagesergebnis, ein Satz zum Tag und die Depotlinie der Woche. Morgen-Briefing: Termine und Lage für den nächsten Handelstag.')}</div>` : ''}
+    <div class="ek-opt"><label class="check"><input type="checkbox" id="ekAward" ${v.award !== false ? 'checked' : ''}> Urkunde bei Stufenaufstieg und Saisonende</label>
+      ${why('Einmal beim nächsten Abruf statt der Seite: Rahmen, dein Name, die neue Stufe oder dein Saisonplatz und das Datum. Danach geht es normal weiter.')}</div>
   </section>`;
 }
 
@@ -489,6 +493,8 @@ export function openInfomonitor(code = '') {
     if (e.target.id === 'ekFill') { saveView({ fill: e.target.checked }); return; }
     if (e.target.id === 'ekBig') { saveView({ big: e.target.value }); return; }
     if (e.target.id === 'ekRange') { saveView({ range: e.target.value }); return; }
+    if (e.target.id === 'ekNightImg') { saveView({ night: e.target.value }); return; }
+    if (e.target.id === 'ekAward') { saveView({ award: e.target.checked }); return; }
     const or = e.target.closest('[data-ek-orient]');
     if (or) {
       api(`/api/eink/devices/${encodeURIComponent(or.dataset.id)}`, { method: 'PATCH', body: { orient: { [or.dataset.ekOrient]: or.checked } } })

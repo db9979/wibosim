@@ -5864,6 +5864,25 @@ table.fd-pay tr.fd-pay-hired th, table.fd-pay tr.fd-pay-hired td { background: c
 .ek-kv .num, .ek-rep .num { white-space: normal; }
 .kv-row.ek-kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px 16px; margin: 0; padding: 0; overflow: visible; -webkit-mask-image: none; mask-image: none; }
 .ek-kv dd { overflow-wrap: anywhere; }
+/* Infomonitor › Diagnose › Akku (infomonitorakku.js): Kurve im Stil der Depotlinie (.dp-spark) */
+.ek-akku-fig { margin: 2px 0 0; color: var(--accent); }
+.ek-akku-fig svg { display: block; width: 100%; height: auto; max-height: 220px; overflow: visible; }
+.ek-akku-l { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+.ek-akku-pro { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-dasharray: 5 5; stroke-opacity: .7; }
+.ek-akku-dot { fill: currentColor; }
+.ek-akku-grid { stroke: var(--muted); stroke-opacity: .35; stroke-dasharray: 4 4; stroke-width: 1; }
+.ek-akku-chg { fill: var(--up); fill-opacity: .14; }
+.ek-akku-ax { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.ek-akku-fig figcaption { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 2px; }
+.ek-akku-key { display: inline-block; width: 14px; height: 0; border-top: 2px solid var(--accent); vertical-align: middle; margin-right: 4px; }
+.ek-akku-key.p { border-top-style: dashed; }
+.ek-akku-key.c { height: 10px; border: 0; background: color-mix(in srgb, var(--up) 22%, transparent); }
+.ek-akku-parts { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.ek-akku-parts li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(60px, 120px) 3.2em; gap: 10px; align-items: center; font-size: 13px; }
+.ek-akku-parts li > span:first-child { overflow-wrap: anywhere; }
+.ek-akku-bar { height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--muted) 18%, transparent); overflow: hidden; }
+.ek-akku-bar i { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+.ek-akku-parts b { text-align: right; font-weight: 600; }
 .ek-dev-act { padding-top: 8px; border-top: 1px solid var(--line); justify-content: space-between; }
 .ek-dev-act > span { display: flex; flex-wrap: wrap; gap: 6px; }
 .ek-glance { font-size: 13px; }

@@ -30,6 +30,8 @@ import { cleanText, uid } from '../util.js';
 import { tzParts, isTradingDate, zonedTs } from '../calendar.js';
 import { PAGES, PAGE_IDS, pageSvg, setupSvg, withNotes, noteIdsOf, OPTIONAL_PAGES, NIGHT_PAGE } from './pages.js';
 import { visiblePages } from './livepages.js';
+import { awardDue, awardShown, AWARD_PAGE } from './morepages.js';
+import { BATT_STEP_MIN, BATT_DAYS, recordBattery, noteUse, akkuView } from './akku.js';
 import { markShown, urgentWaiting } from './notes.js';
 import { VERSION_RE } from './firmware.js';
 import { renderAll, encode, unpack2 } from './render.js';
@@ -58,8 +60,8 @@ export const AKKU_SLOTS = [8, 13, 18];
 /** Takte, bei denen jeder Abruf ein neues Bild mit der Abrufzeit liefert (kein 304 bei ruhigem Markt) */
 export const FIXED_MODES = ['m15', 'h1'];
 export const MAX_AGE_TRADING = 30 * 60_000, MAX_AGE_QUIET = 2 * 3_600_000;
-/** Akku-Verlauf je Gerät: höchstens ein Punkt je Stunde, 14 Tage */
-export const BATT_STEP_MIN = 60, BATT_DAYS = 14;
+/** Akku-Verlauf je Gerät: höchstens ein Punkt je Stunde, 30 Tage (akku.js) */
+export { BATT_STEP_MIN, BATT_DAYS };
 export const FORMATS = ['planes', 'bw', 'gray2', 'png'];
 /** Zurück zu Seite 1 nach so vielen Sekunden ohne Tastendruck (0 = nie); Kopfzeile X-Home, ab Firmware 1.1.2 */
 export const HOME_MODES = { m10: { label: 'Nach 10 Minuten zurück zu Seite 1', secs: 600 }, h1: { label: 'Nach 1 Stunde zurück zu Seite 1', secs: 3600 }, nie: { label: 'Gewählte Seite bleibt stehen', secs: 0 } };
@@ -290,6 +292,7 @@ export function urgentSecs(secs, st, urgent) {
 export const PAGE_PACE = Object.freeze({
   markt: 'live', merkliste: 'live', kurse: 'live', gross: 'live', battle: 'live', abendhandel: 'live',
   meldungen: 'mittel', benachrichtigungen: 'mittel', firma: 'mittel', aufgaben: 'mittel', boersennews: 'mittel', chef: 'mittel', briefing: 'ruhig', abend: 'ruhig', bedienung: 'ruhig',
+  termine: 'ruhig', rangliste: 'mittel', depotdetail: 'live', woche: 'ruhig', [AWARD_PAGE]: 'mittel',
 });
 export const PACE_MIN_SECS = Object.freeze({ live: 0, mittel: 900, ruhig: 1800 });
 export const CHARGE_SECS = Object.freeze({ live: 90, mittel: 300, ruhig: 900 });
@@ -570,19 +573,13 @@ export class Devices {
     const b = Number(battery), r = Number(rssi);
     if (battery !== undefined && battery !== '' && Number.isFinite(b)) {
       d.battery = Math.max(0, Math.min(100, Math.round(b)));
-      // Akku-Verlauf für die Prognose: höchstens ein Punkt je Stunde, 14 Tage ([Minute, Prozent])
-      const m = Math.floor(this.now() / 60_000);
-      const h = Array.isArray(d.bh) ? d.bh : (d.bh = []);
-      if (!h.length || m - h.at(-1)[0] >= BATT_STEP_MIN) {
-        h.push([m, d.battery]);
-        while (h.length && m - h[0][0] > BATT_DAYS * 1440) h.shift();
-        if (h.length > BATT_DAYS * 24 + 2) h.splice(0, h.length - BATT_DAYS * 24 - 2);
-      }
     }
     if (rssi !== undefined && rssi !== '' && Number.isFinite(r)) d.rssi = Math.max(-120, Math.min(0, Math.round(r)));
     if (fw) d.fw = cleanText(fw, 16).replace(/[^0-9A-Za-z.+-]/g, '') || d.fw;
     d.lastSeen = this.now();
     if (diag) { const kv = parseDiag(diag); if (Object.keys(kv).length) d.kv = { ...kv, at: d.lastSeen }; }
+    // Akku-Verlauf für Prognose und Kurve im Spiel (akku.js): höchstens ein Punkt je Stunde, 30 Tage, Ladekennung aus X-Diag
+    if (battery !== undefined && battery !== '' && Number.isFinite(b)) recordBattery(d, d.battery, this.now(), this.charging(d));
     const fresh = keys ? this.#keys(d, parseKeys(keys)) : [];
     if (acts) this.#acts(d, parseActs(acts), fresh);
     if (wake === 'timer' || wake === 'button') this.wakeOf.set(d.id, wake);   // nur im Speicher: Zustand „wach“ im Spiel
@@ -978,7 +975,9 @@ export class Devices {
     const i = ((Math.max(1, Math.floor(Number(page) || 1)) - 1) % n);
     const nw = nightWindow(pr.night, now, tz);
     const nightImg = nw.on && (wake === 'timer' || (!wake && i === 0));
-    const id = nightImg ? NIGHT_PAGE : pages[i];
+    // Urkunde (Stufenaufstieg, Saisonende; morepages.js): einmal beim nächsten angezeigten Abruf statt der Seite
+    const award = !nightImg && !prefetch ? awardDue(this.g, p, now) : null;
+    const id = nightImg ? NIGHT_PAGE : award ? AWARD_PAGE : pages[i];
     // feste Takte („Alle 15 Minuten“, „Stündlich“): jeder Abruf zeichnet neu, mit der Uhrzeit des Abrufs – sonst sähe das
     // Bild bei ruhigem Markt (Wochenende) wie eingefroren aus. „Nach Börsenzeit“ und „Akku schonen“ sparen weiter (304).
     const fixed = FIXED_MODES.includes(pr.mode) && !nightImg;
@@ -991,11 +990,13 @@ export class Devices {
     const tag = `"${img.hash}-${fmt}-${rot}"`;
     const st = this.g.clock.state(now);
     if (!prefetch) markShown(this.g, p, img.notes, now);   // angezeigte Benachrichtigungen: Zeit bis „gezeigt“ läuft
+    if (award) awardShown(this.g, p);
     // Takt je Seite und am Netzteil (pageSecs, ab 1.3.2); in der Nachtruhe bleibt es bei ihrem Ende
     const charging = !nw.on && this.charging(d);
     const refresh = nw.on ? refreshSecs(pr.mode, st, now, tz, pr.night)
       : urgentSecs(pageSecs(refreshSecs(pr.mode, st, now, tz, pr.night), { id, mode: pr.mode, st, now, charging }), st, urgentWaiting(p, now));
     if (charging && !prefetch) this.stats.chargeFrames++;
+    if (!prefetch) noteUse(d, { id: nightImg ? 'nacht' : id, wake, refresh, now });   // Verbrauchsanteile je Seite (akku.js)
     d.fetches++;
     if (prefetch) this.stats.prefetches++;
     else { d.lastPage = i + 1; d.nextAt = now + refresh * 1000; d.restTo = nw.on ? d.nextAt : null; }
@@ -1110,7 +1111,7 @@ export class Devices {
       const img = this.#image(p, NIGHT_PAGE, { index: 1, count: 0, battery: this.mine(p.id).find((d) => Number.isFinite(d.battery))?.battery ?? null, rest: `Nachtruhe bis ${night.to}:00` });
       return { png: encode(img.levels, img.gray2, 'png'), etag: `"${img.hash}-png"` };
     }
-    if (!PAGE_IDS.includes(id)) throw new Error('Unbekannte Seite');
+    if (!PAGE_IDS.includes(id) && id !== AWARD_PAGE) throw new Error('Unbekannte Seite');
     const on = pr.pages.indexOf(id);
     const dev = this.mine(p.id).find((d) => Number.isFinite(d.battery));
     const img = this.#image(p, id, { index: on >= 0 ? on + 1 : PAGE_IDS.indexOf(id) + 1, count: on >= 0 ? pr.pages.length : PAGE_IDS.length, battery: dev?.battery ?? null });
@@ -1132,6 +1133,7 @@ export class Devices {
       id: d.id, name: d.name, model: d.model, created: d.created, lastSeen: d.lastSeen, battery: d.battery, rssi: d.rssi, fw: d.fw, blocked: !!d.blocked, ready: !!d.keyHash, fetches: d.fetches,
       orient: orientOf(d), update: this.updateState(d), power: this.powerState(d), forecast: fc ? { days: fc.days === Infinity ? 999 : fc.days, text: fc.text } : null,
       opt: optOf(d), diag: this.diagView(d), keys: this.keysView(d),
+      akku: akkuView(d, this.now(), (id) => (id === 'nacht' ? 'Nachtbild' : PAGES.find((x) => x.id === id)?.title ?? id)),
     };
   }
 
