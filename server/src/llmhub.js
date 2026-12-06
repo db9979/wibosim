@@ -98,6 +98,27 @@ export class LlmHub {
   /** Aufrufer musste auf die Vorlage ausweichen – nur für die Statistik */
   noteFallback(purpose) { const p = this.purposes.get(purpose) ?? this.purpose(purpose); p.fallback++; }
 
+  /** Freie Anfragen eines Zwecks in dieser Stunde (Infinity, wenn der Zweck kein Budget hat) */
+  remaining(purpose) {
+    const p = this.purposes.get(purpose);
+    if (!p) return Infinity;
+    this.#roll(p);
+    return Math.max(0, this.#limit(p) - p.used);
+  }
+
+  /** Antwort wurde repariert statt verworfen (z. B. ein Satz mit echtem Ort entfernt) – nur für die Statistik */
+  noteRepair(purpose) { const p = this.purposes.get(purpose) ?? this.purpose(purpose); p.repaired = (p.repaired ?? 0) + 1; }
+
+  /**
+   * Aufrufer stellt nach einer Ablehnung einen gezielten zweiten Versuch: die abgelehnte Antwort zählt dann noch nicht
+   * als Rückfall auf die Vorlage (scheitert auch der zweite Versuch, zählt dieser).
+   */
+  noteRetry(purpose) {
+    const p = this.purposes.get(purpose) ?? this.purpose(purpose);
+    p.retried = (p.retried ?? 0) + 1;
+    if (p.fallback > 0) p.fallback--;
+  }
+
   /**
    * Anfrage stellen. Liefert das geprüfte Ergebnis oder null (dann Vorlage verwenden). Wirft nie.
    * @param {string} purpose Zweck (siehe purpose())
@@ -187,8 +208,11 @@ export class LlmHub {
     const forbid = o.forbid ?? [];
     const sys = st?.text ? `${system}\n${st.text}` : system;
     const validate = (obj, why = () => null) => {
-      if (typeof obj?.text !== 'string') return why(obj && typeof obj === 'object' ? 'kein Feld „text“ in der Antwort' : 'keine JSON-Antwort');
-      const t = cleanText(obj.text, maxLen);
+      // o.coerce(obj): Antwort in anderer Form (eigene Feldnamen, verschachtelt) in den Text übersetzen – nur Form, keine Prüfung
+      let raw = typeof obj?.text === 'string' ? obj.text : null;
+      if (raw == null && o.coerce && obj && typeof obj === 'object') { try { raw = o.coerce(obj); } catch { raw = null; } }
+      if (typeof raw !== 'string') return why(obj && typeof obj === 'object' ? 'kein Feld „text“ in der Antwort' : 'keine JSON-Antwort');
+      const t = cleanText(raw, maxLen);
       if (t.length < minLen) return why(`zu kurz: ${t.length} Zeichen, mindestens ${minLen}`);
       for (const f of forbid) {
         if (f instanceof RegExp) { const m = t.match(f); if (m) return why(`verbotenes Wort: „${cleanText(m[0], 40)}“`); }
@@ -239,7 +263,7 @@ export class LlmHub {
       configured: !!this.backend, available: this.available,
       breaker: { open: now < this.breaker.openUntil, until: this.breaker.openUntil || null, fails: this.breaker.fails, opened: this.breaker.opened, lastError: this.breaker.lastError },
       queue: this.queue.length, running: this.running, totals: { ...this.totals, unusable: this.unusable ?? 0 }, lastUnusable: this.lastUnusable ?? null,
-      purposes: [...this.purposes].map(([name, p]) => { this.#roll(p); return { name, label: p.label, perHour: this.#limit(p), used: p.used, ok: p.ok, failed: p.failed, fallback: p.fallback, lastMs: p.lastMs, lastAt: p.lastAt || null, rejects: this.rejects(name), probe: this.samplers.has(name) || this.lastReq.has(name) }; }),
+      purposes: [...this.purposes].map(([name, p]) => { this.#roll(p); return { name, label: p.label, perHour: this.#limit(p), used: p.used, ok: p.ok, failed: p.failed, fallback: p.fallback, lastMs: p.lastMs, lastAt: p.lastAt || null, repaired: p.repaired ?? 0, retried: p.retried ?? 0, rejects: this.rejects(name), probe: this.samplers.has(name) || this.lastReq.has(name) }; }),
     };
   }
 
