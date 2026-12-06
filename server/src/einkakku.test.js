@@ -160,10 +160,10 @@ async function setup() {
   return { g, dv, d, p, clk, syms };
 }
 
-test('Akku-Verlauf am Gerät: höchstens ein Punkt je Stunde, 14 Tage, Prognose in der Geräteliste', async () => {
+test('Akku-Verlauf am Gerät: höchstens ein Punkt je Stunde, 30 Tage, Prognose in der Geräteliste', async () => {
   const { dv, d, p, clk } = await setup();
-  for (let i = 0; i < 20 * 24 * 4; i++) { dv.report(d, { battery: String(100 - Math.floor(i / 40)) }); clk.t += 15 * 60_000; }
-  assert.ok(d.bh.length <= BATT_DAYS * 24 + 2, `höchstens 14 Tage stündlich, waren ${d.bh.length}`);
+  for (let i = 0; i < 40 * 24 * 4; i++) { dv.report(d, { battery: String(100 - Math.floor(i / 80)) }); clk.t += 15 * 60_000; }
+  assert.ok(d.bh.length <= BATT_DAYS * 24 + 2, `höchstens ${BATT_DAYS} Tage stündlich, waren ${d.bh.length}`);
   assert.ok(d.bh.every((x, i) => i === 0 || x[0] - d.bh[i - 1][0] >= 60), 'ein Punkt je Stunde');
   assert.ok(d.bh.at(-1)[0] - d.bh[0][0] <= BATT_DAYS * 1440);
   const v = dv.state(p).devices[0];
@@ -175,7 +175,7 @@ test('Akku-Verlauf am Gerät: höchstens ein Punkt je Stunde, 14 Tage, Prognose 
   assert.ok(!JSON.stringify(dg).includes(d.id) && !JSON.stringify(dg).includes('Nachteule'), 'Diagnose ohne Gerät und Spieler');
 });
 
-test('Nachtbild: in der Ruhezeit von selbst → Briefing mit „Nachtruhe bis 7:00“, per Taste die Seite; ältere Firmware nur Seite 1', async () => {
+test('Nachtbild: in der Ruhezeit von selbst → Tagesfazit (wählbar: Briefing) mit „Nachtruhe bis 7:00“, per Taste die Seite; ältere Firmware nur Seite 1', async () => {
   const { dv, d, p, clk } = await setup();
   dv.setPrefs(p, { pages: ['markt', 'merkliste'], mode: 'boerse' });
   clk.t = at('2026-12-08T23:30:00+01:00');
@@ -189,8 +189,14 @@ test('Nachtbild: in der Ruhezeit von selbst → Briefing mit „Nachtruhe bis 7:
   const m = withNotes(dv.g, p, NIGHT_PAGE, { now: clk.t, rest: 'Nachtruhe bis 7:00', count: 0 });
   const svg = pageSvg(m, '23:30');
   assert.match(svg, /Nachtruhe bis 7:00/);
-  assert.match(svg, /Morgen-Briefing/);
+  assert.match(svg, /Tagesfazit/, 'ab Werk das Tagesfazit');
   assert.ok(!svg.includes('<circle'), 'keine Seitenpunkte im Nachtbild');
+  p.eink.view = { ...(p.eink.view ?? {}), night: 'briefing' };
+  const sb = pageSvg(withNotes(dv.g, p, NIGHT_PAGE, { now: clk.t, rest: 'Nachtruhe bis 7:00', count: 0 }), '23:30');
+  assert.match(sb, /Morgen-Briefing/, 'gewählt: Morgen-Briefing');
+  assert.match(sb, /Nachtruhe bis 7:00/);
+  assert.ok(!sb.includes('<circle'));
+  delete p.eink.view.night;
   // per Taste geweckt: gewählte Seite, trotzdem Schlaf bis zum Ende der Ruhe
   const b = dv.frame(d, p, { page: 2, fmt: 'bw', wake: 'button' });
   assert.equal(b.pageId, 'merkliste');
@@ -313,7 +319,7 @@ test('Seiten-Zwischenspeicher: Vorausrendern, X-Prefetch gilt nicht als angezeig
 test('Neue Seiten: Morgen-Briefing und Abendbilanz rendern; zuschaltbar, nicht automatisch an', async () => {
   const { g, dv, p, clk, syms } = await setup();
   assert.ok(PAGE_IDS.includes('briefing') && PAGE_IDS.includes('abend'));
-  assert.deepEqual(OPTIONAL_PAGES.slice().sort(), ['abend', 'abendhandel', 'battle', 'bedienung', 'benachrichtigungen', 'boersennews', 'briefing', 'chef', 'gross', 'kurse']);
+  assert.deepEqual(OPTIONAL_PAGES.slice().sort(), ['abend', 'abendhandel', 'battle', 'bedienung', 'benachrichtigungen', 'boersennews', 'briefing', 'chef', 'depotdetail', 'gross', 'kurse', 'rangliste', 'termine', 'woche']);
   for (const x of OPTIONAL_PAGES) assert.ok(!DEFAULT_PAGES.includes(x));
   g.news = [{ title: `${syms[0].name}: Ausblick angehoben`, ts: clk.t - H * 1000, symbol: syms[0].symbol, source: 'Ad-hoc' }];
   g.market.phase = 'closed';

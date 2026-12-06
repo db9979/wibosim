@@ -20,6 +20,8 @@ import { feedInfo } from './feeds.js';
 import { serverLogTail } from './bugreport.js';
 import { ACHIEVEMENTS } from './achievements.js';
 import { viewDiag } from './eink/livepages.js';
+import { moreDiag } from './eink/morepages.js';
+import { akkuDiag } from './eink/akku.js';
 
 const DAY = 86_400_000;
 const humansOf = (g) => [...g.players.values()].filter((p) => !p.rival);
@@ -467,6 +469,11 @@ registerDiagnose('infomonitorGeraete', (c) => safe(() => c.g.eink?.diagDevices?.
 // ohne Spieler und ohne gewählte Kürzel; gespeichert in player:eink (oben abgedeckt)
 registerDiagnose('infomonitorAnsicht', (c) => safe(() => viewDiag(c.g), null),
   { label: 'E-Ink-Infomonitor: Anzeige-Einstellungen (QR-Codes aus, Zeitraum und Füllung der Kursbilder, Großanzeige Depot oder Wert) und zugeschaltete Seiten Kurse, Großanzeige, Battle live, Abend- & Wochenendhandel – nur Zählungen' });
+// Akku-Verlauf (eink_devices bh: bis 30 Tage, ein Punkt je Stunde, Ladekennung) und Zählwerk je Gerät (eink_devices use:
+// Weckabrufe je Seite mit Takt, Tastendrücke, gemeldete WLAN-/Zeichen-/Wachzeiten) – hier nur als Mediane über alle Geräte.
+// Dazu die neuen Seiten (Termine, Rangliste & Liga, Depot im Detail, Wochenrückblick), Nachtbild und Urkunde (player:eink).
+registerDiagnose('infomonitorAkku', (c) => safe(() => ({ akku: akkuDiag([...(c.g.eink?.byId?.values?.() ?? [])]), seiten: moreDiag(c.g) }), null),
+  { label: 'E-Ink-Infomonitor: gemessener Akkuverbrauch (%/Tag und mAh/Tag ohne Ladezeiten, Messtage, Ladevorgänge) und geschätzte Verbrauchsanteile (WLAN, Zeichnen, Wachzeit, Tiefschlaf, größter Posten) als Mediane über alle Geräte; zugeschaltete Seiten Termine, Rangliste & Liga, Depot im Detail, Wochenrückblick, gewähltes Nachtbild und Urkunden – nur Zählungen, keine Geräte, keine Spieler', covers: ['table:eink_devices', 'player:eink'] });
 
 // ================================================================ KI (Sprachmodell)
 registerDiagnose('ki', (c) => {

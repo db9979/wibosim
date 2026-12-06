@@ -1443,7 +1443,7 @@ export const MANUAL = [
         'Markt &amp; Depot, Meldungen &amp; Termine',
         'Meine Firma &amp; Clan, Aufgaben &amp; Ligen',
         'deine Merkliste',
-        'auf Wunsch: Morgen-Briefing, Abendbilanz, Kursbilder, Großanzeige, dein laufendes Battle, Abend- und Wochenendhandel, Börsennachrichten, das Chefbüro deiner Firma sowie eine Bedienungsseite mit allen Tasten',
+        'auf Wunsch: Morgen-Briefing, Abendbilanz, Kursbilder, Großanzeige, dein laufendes Battle, Abend- und Wochenendhandel, Börsennachrichten, das Chefbüro deiner Firma, deine Termine, Rangliste &amp; Liga, dein Depot im Detail, den Wochenrückblick sowie eine Bedienungsseite mit allen Tasten',
       ], note: 'Das Gerät bekommt einen eigenen <b>Lese-Schlüssel</b>. Es kann nur Bilder abholen: nie handeln, nichts ändern und nichts von anderen Spielern sehen.' },
       { h: 'Firmware installieren', num: 1, text: 'Am Computer mit Chrome oder Edge, nicht am Handy.', steps: [
         'Gerät per USB-C anschließen.',
@@ -1509,6 +1509,10 @@ export const MANUAL = [
         ['Bedienung <span class="hb-since">zuschaltbar</span>', 'Kurzanleitung direkt auf dem Gerät: alle Tasten, Haltezeiten und Gesten beim Einschalten (WLANs verwalten, Zurücksetzen)'],
         ['Börsennachrichten <span class="hb-since">zuschaltbar</span>', 'nur börsenrelevante Meldungen der letzten 24 Stunden: Ad-hoc und Unternehmen, Konjunktur, Zinsen, Rohstoffe und Ereignisse mit Wirkung. Werte aus Depot und Merkliste stehen zuerst (markiert mit DEPOT bzw. MERKLISTE), danach die stärkste Wirkung. Je Meldung Uhrzeit, Rubrik, betroffene Kürzel mit Tagesveränderung und ein Satz zur Wirkung. Oben die Marktlage: WIBO-10, Börsenstatus und wie viele Meldungen heute positiv bzw. negativ waren.'],
         ['Chefbüro <span class="hb-since">zuschaltbar</span>', 'deine eigene Firma auf einen Blick: Status, bei Börsennotierung Kurs, Börsenwert und dein Anteil, Kennzahlen (Umsatz, Ergebnis, Kasse, Bonität, Mitarbeiter, Glaubwürdigkeit), offene Entscheidungen und Termine, laufende Projekte mit Restzeit und die Besetzung. Ein schwarzer Kasten warnt bei Krise, Übernahmeangebot, Insolvenzgefahr, knapper Kasse oder einer Frist am selben Tag. Erscheint auf dem Gerät nur, solange du Gründer oder Mitgründer einer Firma bist.'],
+        ['Termine <span class="hb-since">zuschaltbar</span>', 'deine nächsten Spieltermine, sortiert nach Heute, Morgen und Diese Woche: zuerst Hauptversammlungen, Quartalszahlen und Dividenden deiner Depot- und Merklistenwerte, dann Battle-Ende, Fristen deiner Firma, Saisonende, Wahl und Zinsentscheid.'],
+        ['Rangliste &amp; Liga <span class="hb-since">zuschaltbar</span>', 'dein Platz gesamt und in deiner Liga, die Spieler direkt vor und hinter dir mit Abstand in Euro bzw. Prozentpunkten, die Top 3 der Saison und – im Clan – der Clan-Platz. Das Saisonende steht als Datum da.'],
+        ['Depot im Detail <span class="hb-since">zuschaltbar</span>', 'alle Positionen, die größten zuerst: Stückzahl, Einstand, Kurs, Gewinn oder Verlust in Euro und Prozent und der Anteil am Depot als Balken. Dazu Bargeld und Depotwert; ab 12 Positionen der Rest als „+N weitere“.'],
+        ['Wochenrückblick <span class="hb-since">zuschaltbar</span>', 'deine Woche: Rendite gegenüber dem WIBO-10, die Depotlinie der Woche, bester und schwächster Wert, deine Trades, erreichte Erfolge und wie sich dein Platz verändert hat. Erscheint auf dem Gerät nur vom Freitagsschluss bis Montag zur Vorbörse.'],
       ], tip: 'Unter Einstellungen → Infomonitor → <b>Anzeige</b> wählst du den Zeitraum der Kursbilder (Tag aus Minutenkerzen, 1 Woche oder 1 Monat aus Tagesschlusskursen), ob die Fläche unter der Kurve gerastert wird und welcher Wert in der Großanzeige steht.' },
       { h: 'QR-Codes', list: [
         'Unten rechts auf jeder Seite steht ein kleiner QR-Code.',
@@ -1527,10 +1531,11 @@ export const MANUAL = [
       ] },
       { h: 'Nachtruhe', text: 'Vorgabe ist 22 bis 7 Uhr. Wählbar sind auch 23 bis 6 Uhr, eigene Zeiten oder aus.', list: [
         'In dieser Zeit holt das Gerät kein Bild.',
-        'Zu Beginn zeigt es das <b>Nachtbild</b>: dein Morgen-Briefing mit „Nachtruhe bis 7:00“.',
+        'Zu Beginn zeigt es einmal das <b>Nachtbild</b> mit „Nachtruhe bis 7:00“: ab Werk das <b>Tagesfazit</b> (Depotwert, Tagesergebnis, ein Satz zum Tag und die Depotlinie der Woche), wahlweise das Morgen-Briefing (Anzeige &amp; Takt → Anzeige → Nachtbild).',
         'Dann schläft es bis zum Ende, höchstens bis zur Vorbörse.',
         'Der Einschaltknopf weckt es trotzdem jederzeit und zeigt deine Seite. Danach schläft es wieder bis zum Morgen.',
       ] },
+      { h: 'Urkunde', text: 'Nach einem Stufenaufstieg oder am Saisonende zeigt das Gerät beim nächsten Abruf einmal eine <b>Urkunde</b> statt der Seite: Rahmen, dein Name, die neue Stufe oder dein Saisonplatz und das Datum. Danach geht es normal weiter.', tip: 'Abschalten unter Einstellungen → Infomonitor → Anzeige &amp; Takt → Anzeige.' },
       { h: 'Benachrichtigungen', text: 'Ist ein Gerät gekoppelt, gibt es unter Einstellungen → Benachrichtigungen die Spalte <b>Infomonitor</b>. Ohne Gerät ist sie ausgegraut.', defs: [
         ['Ab Werk an', 'ausgeführte Orders, Margin, Kursalarme, Ad-hoc-Meldungen deiner Werte, Hebelprodukte, Fristen deiner Firma, Börsenaufsicht und Nachrichten der Spielleitung'],
         ['Ab Werk aus', 'Kleinkram wie Zeitung, Erfolge oder Clan'],
@@ -1544,6 +1549,8 @@ export const MANUAL = [
       { h: 'Akku', list: [
         'Unter Einstellungen → Infomonitor steht bei jedem Gerät der Ladestand.',
         'Nach ein paar Tagen kommt eine Prognose dazu („reicht noch etwa 3 Wochen“), geschätzt aus dem gemessenen Verbrauch. Nach dem Laden misst das Gerät neu.',
+        'Unter <b>Diagnose → Akku</b> steht die Kurve der letzten 30 Tage, der gemessene Verbrauch in % und mAh pro Tag (Ladezeiten zählen nicht) und das Datum, bis zu dem der Akku reicht.',
+        'Darunter eine Schätzung, was am meisten Strom kostet, etwa „Seite Kurse im 5-Minuten-Takt: ca. 45 % des Verbrauchs“ – aus Abrufen je Seite und Takt, Tastendrücken sowie WLAN- und Zeichenzeit.',
         `Bei 5 % zeigt das Gerät <b>„Bitte laden“</b> und schläft, bis du den Einschaltknopf drückst. ${FW('1.3.0')}`,
       ], table: { head: ['Takt', 'Laufzeit mit vollem Akku (grob)'], rows: [
         ['Nach Börsenzeit', 'etwa 4–6 Wochen'],

@@ -42,7 +42,7 @@ import { Devices, FORMATS, parseHave } from '../eink/devices.js';
 import { ROTATIONS } from '../eink/render.js';
 import { Firmware } from '../eink/firmware.js';
 import { markDone } from '../eink/notes.js';
-import { rememberBase, viewPrefs, setViewPrefs, viewChoices, CHART_RANGES } from '../eink/livepages.js';
+import { rememberBase, viewPrefs, setViewPrefs, viewChoices, CHART_RANGES, NIGHT_IMAGES } from '../eink/livepages.js';
 import { DATA_DIR } from '../settings.js';
 import { wrap, publicError } from '../server/security.js';
 
@@ -161,10 +161,10 @@ export function installEink(app, ctx) {
   app.use('/api/device', (req, res) => fail(res, 404, 'Nicht gefunden', 'unknown'));
 
   // ---------------------------------------------------------------- Spieler
-  const viewState = (p) => ({ view: viewPrefs(p), viewChoices: viewChoices(game, p), ranges: CHART_RANGES });
+  const viewState = (p) => ({ view: viewPrefs(p), viewChoices: viewChoices(game, p), ranges: CHART_RANGES, nightImages: NIGHT_IMAGES });
   app.get('/api/eink', auth, wrap((req) => ({ ...devices.state(req.player), ...viewState(req.player) })));
   app.put('/api/eink/view', ctx.limits.apiLimit, auth, wrap((req) => {
-    setViewPrefs(game, req.player, { qr: req.body?.qr, fill: req.body?.fill, range: req.body?.range, big: req.body?.big });
+    setViewPrefs(game, req.player, { qr: req.body?.qr, fill: req.body?.fill, range: req.body?.range, big: req.body?.big, night: req.body?.night, award: req.body?.award });
     devices.invalidate(req.player.id);   // Bilder neu zeichnen (Zwischenspeicher je Spieler)
     return viewState(req.player);
   }));

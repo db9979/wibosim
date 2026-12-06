@@ -1,6 +1,6 @@
 # Infomonitor (E-Ink): Xteink X3 als WiBoSim-Anzeige
 
-Ein Xteink X3 (E-Ink-Lesegerät, ESP32-C3, Display 792 × 528 Pixel) bekommt eine eigene Firmware und zeigt danach bis zu zwölf
+Ein Xteink X3 (E-Ink-Lesegerät, ESP32-C3, Display 792 × 528 Pixel) bekommt eine eigene Firmware und zeigt danach bis zu neunzehn
 Seiten des Spielers – auch wenn WiBoSim nirgends offen ist:
 
 | Seite | Inhalt |
@@ -10,7 +10,7 @@ Seiten des Spielers – auch wenn WiBoSim nirgends offen ist:
 | Meine Firma & Clan | eigene Firma (Kurs, Rang, Bewertung, Vertrauen, Quartalsfortschritt) und Clan (Rang, Fonds) |
 | Aufgaben & Ligen | Ligaplatz mit Veränderung seit gestern, Tagesaufgaben mit Fortschritt, laufendes Battle |
 | Merkliste | gemerkte Werte (Stern unter Handel) in der Reihenfolge des Spielers: Kürzel, Name, Kurs, Veränderung mit Pfeil und Vorzeichen, Tagesverlauf, Markierung „Depot“/„Short“; bis 9 Werte, sonst 8 und „+N weitere“; außerhalb der Handelszeit vorbörsliche Indikation („Ind.“) bzw. Schlusskurs |
-| Morgen-Briefing (zuschaltbar, `briefing`) | Eröffnung mit Countdown, WIBO-10 (vorbörslich als Indikation), bis 5 Depot- und Merklistenwerte (Depot zuerst, nach Wert) mit vorbörslicher Indikation („Ind.“) bzw. Schlusskurs, wichtigste Meldung seit Börsenschluss (Ad-hoc und eigene Werte zuerst), Termine des (nächsten) Handelstags: eigene Werte sowie Konjunktur und Zinsentscheid. In der Nachtruhe ist es das **Nachtbild** (oben rechts „Nachtruhe bis 7:00“, ohne Seitenpunkte) – auch wenn die Seite nicht eingeschaltet ist |
+| Morgen-Briefing (zuschaltbar, `briefing`) | Eröffnung mit Countdown, WIBO-10 (vorbörslich als Indikation), bis 5 Depot- und Merklistenwerte (Depot zuerst, nach Wert) mit vorbörslicher Indikation („Ind.“) bzw. Schlusskurs, wichtigste Meldung seit Börsenschluss (Ad-hoc und eigene Werte zuerst), Termine des (nächsten) Handelstags: eigene Werte sowie Konjunktur und Zinsentscheid. Wahlweise das **Nachtbild** in der Nachtruhe (oben rechts „Nachtruhe bis 7:00“, ohne Seitenpunkte) – auch wenn die Seite nicht eingeschaltet ist |
 | Abendbilanz (zuschaltbar, `abend`) | dein Tag: Depot ± in Euro und Prozent, Depotwert und Saisonrendite, beste und schwächste Position (Euro und Prozent), erledigte Tagesaufgaben mit XP, Ligaplatz mit Veränderung seit gestern, WIBO-10 heute. Im Handel als „Zwischenstand“, am Wochenende „Letzter Handelstag“ |
 | Benachrichtigungen (zuschaltbar) | die eigenen Benachrichtigungen der letzten 24 Stunden mit Uhrzeit, neue markiert (siehe „Benachrichtigungen“) |
 | Kurse (zuschaltbar, `kurse`) | bis 4 Kursbilder: die größten Depotwerte (höchstens 2, wenn die Merkliste Werte hat) und die Merkliste. Je Wert Kürzel, Name, Kurs, Veränderung (Basis wie im Spiel, `dayChangePct`) und ein Kursbild als scharfe 1-Bit-Linie mit Achsenmarken rechts (Hoch, Tief, letzter Kurs schwarz hinterlegt), gestrichelt der Vortagesschluss, optional gerastert gefüllt. Zeitraum Tag (Minutenkerzen der Sitzung auf festem Zeitraster, im Handel füllt sich das Bild von links), 1 Woche oder 1 Monat (Tagesschlusskurse, gestrichelt der Schluss davor). Außerhalb des Handels „Schluss“, „außerb.“ (Abend-/Wochenendkurs `s.ah`, darunter Schluss und Zeit) und „Ind.“ (vorbörsliche Indikation) |
@@ -19,6 +19,26 @@ Seiten des Spielers – auch wenn WiBoSim nirgends offen ist:
 | Abend- & Wochenendhandel (zuschaltbar, `abendhandel`, **nur außerhalb der Börsenzeit**: geschlossen oder Vorbörse) | Abend- bzw. Wochenendhandel bis …, Vorbörse und Eröffnung mit Countdown; bis 5 Depot- und Merklistenwerte (ohne Krypto) mit Indikation zur Eröffnung, außerbörslichem Kurs mit Zeit, Schluss mit Tagesveränderung und Geld/Brief des Market Makers (`g.ex.eveningQuote`) |
 | Börsennachrichten (zuschaltbar, `boersennews`) | Marktlage (WIBO-10, Börsenstatus, positive/negative Meldungen heute) und börsenrelevante Meldungen der letzten 24 Stunden (keine echten Feeds, keine Redaktion): Depot- und Merklistenwerte zuerst, dann Wirkungsstärke, dann Zeit. Je Meldung Uhrzeit, Rubrik-Schild, Überschrift (2 Zeilen), bis 3 Kürzel mit Tagesveränderung, Wirkung (Stimmung, Themen, Branchen), Markierung DEPOT/MERKLISTE; Rest als Einzeiler und „+N weitere“ (`eink/bizpages.js`) |
 | Chefbüro (zuschaltbar, `chef`, **nur mit eigener Firma**) | Name, Status, Kurs mit Börsenwert und eigenem Anteil (vor dem Börsengang Bewertung), Kacheln Umsatz, Ergebnis/Marge, Kasse, Bonität, Mitarbeiter, Glaubwürdigkeit (nur vorhandene Werte), offene Entscheidungen und Termine (`firm.chefInfo` → firminfo.js), Projekte mit Fortschritt und Restzeit, Besetzung; Warnkasten bei Krise, Übernahme-/Fusionsangebot, Bonität ab CCC, leerer oder knapper Kasse, Frist heute. Ohne Firma: Voraussetzung zum Gründen (`firm.canFound`) |
+| Termine (zuschaltbar, `termine`) | die nächsten Spieltermine, gruppiert nach Heute, Morgen, Diese Woche: zuerst Hauptversammlung, Quartalszahlen und Dividenden der Depot- und Merklistenwerte (Markierung DEPOT/MERKLISTE), dann Battle-Ende, Fristen der eigenen Firma, Saisonende, Wahl und Zinsentscheid (`g.calendar`, `g.bat`, `firm.chefInfo`); weitere als „+N weitere“ (`eink/morepages.js`) |
+| Rangliste & Liga (zuschaltbar, `rangliste`) | eigener Platz in der Gesamtwertung und in der Liga (Stufe, Gruppe, Auf-/Abstiegsplätze), direkte Nachbarn darüber und darunter mit Abstand in Euro (Gesamt) bzw. Prozentpunkten (Liga), Top 3 der Saison, Clan-Platz im Clan; Saisonende als Datum, ohne Countdown. Ohne genug Trades: wie viele noch fehlen (`g.prog`, `g.clubs.ranking`) |
+| Depot im Detail (zuschaltbar, `depotdetail`) | Depotwert mit Bargeld, Positionen und Saisonrendite; alle Positionen nach Wert (größte zuerst): Kürzel, Name, Stück, Einstand → Kurs, G/V in Euro und Prozent, Anteil am Depot als Balken; ab 12 Positionen der Rest als „+N weitere“ mit Summe |
+| Wochenrückblick (zuschaltbar, `woche`, **nur vom Freitagsschluss bis zur Vorbörse am Montag**) | Wochenrendite gegenüber dem WIBO-10, Depotlinie der Woche (Schlusswerte seit Montag), beste und schwächste Position der Woche, Trades der Woche (Käufe, Verkäufe, geschlossene Trades mit Ergebnis), erreichte Erfolge, Platzänderung seit Wochenbeginn |
+
+**Nachtbild** (Anzeige & Takt › Anzeige › Nachtbild): ab Werk das **Tagesfazit** – großer Depotwert, Tagesergebnis, ein Satz zum
+Tag (gegenüber dem WIBO-10), die Depotlinie der Woche als ruhige Grafik und „Nachtruhe bis 7:00“ –, wahlweise das Morgen-Briefing.
+Es wird nur einmal zu Beginn der Nachtruhe gezeichnet.
+
+**Urkunde** (abschaltbar unter Anzeige): Nach einem Stufenaufstieg oder am Saisonende zeigt das Gerät beim nächsten
+angezeigten Abruf einmal statt der Seite eine Urkunde mit Rahmen, Namen, neuer Stufe bzw. Saisonplatz (mit Liga und Rendite)
+und Datum. Vorabrufe und Nachtbilder lösen sie nicht aus; es warten höchstens drei, danach geht es normal weiter
+(`p.eink.award`). Keine Änderung an Gerät oder Firmware nötig.
+
+**Akku-Kurve** (Infomonitor › Diagnose › Akku): bis 30 Tage je Gerät, höchstens ein Punkt je Stunde (`eink_devices.bh`, beim
+Laden mit Ladekennung aus X-Diag). Der Verbrauch in %/Tag und mAh/Tag (650 mAh) wird nur aus Entladezeiten gemessen – Ladezeiten
+und Pausen über 36 Stunden zählen nicht –, daraus die Prognose mit Datum. Dazu eine Schätzung, was am meisten Strom kostet
+(„Seite Kurse im 5-Minuten-Takt: ca. 45 % des Verbrauchs“): Weckabrufe je Seite und Takt, Tastendrücke, gemeldete WLAN-, Zeichen-
+und Wachzeiten (`eink_devices.use`) mit Datenblatt-Strömen (WLAN 90 mA, Zeichnen 25 mA, Warten 15 mA, Tiefschlaf 0,05 mA;
+`eink/akku.js`).
 
 Dazu auf jeder Seite ein **Meldungsband** unter der Kopfzeile mit der neuesten ungezeigten Benachrichtigung und – abschaltbar –
 ein **QR-Code** unten rechts, der den passenden Bereich im Spiel öffnet (siehe „QR-Codes“).
@@ -27,9 +47,9 @@ ein **QR-Code** unten rechts, der den passenden Bereich im Spiel öffnet (siehe 
 fertiges Bild, schreibt es ins Display und schläft bis zur nächsten Aktualisierung. Neue Inhalte brauchen deshalb nie ein
 Firmware-Update.
 
-Code: Server `server/src/eink/` (Seiten `pages.js`, weitere Seiten, Anzeige-Einstellungen und QR-Codes `livepages.js`) und
+Code: Server `server/src/eink/` (Seiten `pages.js`, weitere Seiten, Anzeige-Einstellungen und QR-Codes `livepages.js`, `bizpages.js`, `morepages.js`, Akku-Auswertung `akku.js`) und
 `server/src/routes/eink.js`, Spieler-Oberfläche `server/public/js/infomonitor.js`,
-Admin `server/public/js/admineink.js`, Firmware `firmware/xteink-x3/`, Tests `server/src/eink.test.js`, `einknotes.test.js`, `einkakku.test.js` (Taktung, Nachtruhe, Akku, neue Seiten), `einklive.test.js` (Kurse, Großanzeige, Battle live, Abend- & Wochenendhandel, QR-Codes).
+Admin `server/public/js/admineink.js`, Firmware `firmware/xteink-x3/`, Tests `server/src/eink.test.js`, `einknotes.test.js`, `einkakku.test.js` (Taktung, Nachtruhe, Akku, neue Seiten), `einklive.test.js` (Kurse, Großanzeige, Battle live, Abend- & Wochenendhandel, QR-Codes), `einkbiz.test.js` (Börsennachrichten, Chefbüro), `einkmore.test.js` (Termine, Rangliste & Liga, Depot im Detail, Wochenrückblick, Tagesfazit, Urkunde, Akku-Auswertung).
 
 ## Für Spieler
 

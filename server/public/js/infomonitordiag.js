@@ -7,6 +7,7 @@
 import { api } from './net.js';
 import { toast } from './ui.js';
 import { esc, int, ago } from './util.js';
+import { akkuHtml } from './infomonitorakku.js';
 
 const SLIDE = [1, 2, 5, 10, 15, 30];
 const LOWBATT = [0, 10, 15, 20, 25, 30];
@@ -164,8 +165,9 @@ function reportHtml(r) {
 /** Reiter „Diagnose“ für ein Gerät */
 export function devDiagHtml(d) {
   const g = d.diag;
-  if (!g) return '<p class="muted small">Diagnose gibt es ab Firmware 1.3.0 – das Gerät installiert Updates von selbst über WLAN.</p>';
-  return `<section class="eink-card soft ek-wide"><h3>Kennwerte <small class="muted">bei jedem Abruf</small></h3>${otaHtml(d, g.ota)}${kvHtml(g.kv)}</section>
+  const akku = akkuHtml(d);   // Akku-Kurve und Verbrauch (infomonitorakku.js), auch ohne Firmware-Diagnose
+  if (!g) return `${akku}<p class="muted small">Diagnose gibt es ab Firmware 1.3.0 – das Gerät installiert Updates von selbst über WLAN.</p>`;
+  return `${akku}<section class="eink-card soft ek-wide"><h3>Kennwerte <small class="muted">bei jedem Abruf</small></h3>${otaHtml(d, g.ota)}${kvHtml(g.kv)}</section>
     <section class="eink-card soft ek-wide"><h3>Tastendrücke (roh) <small class="muted">neueste zuerst</small></h3>${rawKeysHtml(g.keys ?? [])}</section>
     <section class="eink-card soft ek-span2"><h3>Wirkung der Tastendrücke <small class="muted">neueste zuerst</small></h3>${actsHtml(g.acts ?? [])}</section>
     <section class="eink-card soft"><h3>Ereignisse</h3>${g.events?.length ? `<ul class="ek-log">${g.events.map((e) => `<li><span class="ek-when">${esc(ago(e.t))}</span><span>${esc(EVENT[e.kind] ?? e.kind)}${e.v ? ` ${esc(e.v)}` : ''}${Number.isFinite(e.pct) ? ` (${int(e.pct)} %)` : ''}</span></li>`).join('')}</ul>` : '<p class="muted small">Keine Ereignisse.</p>'}</section>

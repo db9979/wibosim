@@ -14,31 +14,37 @@
 import { qrMatrix } from '../../public/js/qr.js';
 import { textWidth, fit, wrap } from './fontmetrics.js';
 import { indication, preMarket, afterView, dayChangePct, sessionChangePct } from '../offex.js';
+import { weekVisible } from './morepages.js';
 import {
   K, D, L, WH, PX, RX, CW, num, sgn, pct, eur, hm, wd, sameDay, when, LIVE_PHASES, r2, countdown, T, R, Ln, delta, bar, marketStatus,
 } from './pages.js';
 
 /** Seiten dieses Moduls (alle ab Werk aus) und die, die nur zeitweise erscheinen */
 export const LIVE_PAGE_IDS = ['kurse', 'gross', 'battle', 'abendhandel'];
-export const CONDITIONAL_PAGES = ['battle', 'abendhandel', 'chef'];
+export const CONDITIONAL_PAGES = ['battle', 'abendhandel', 'chef', 'woche'];
 
 const p2 = (x) => (Number.isFinite(x) ? Math.round(x * 100) / 100 : null);
 
 // ---------------------------------------------------------------- Anzeige-Einstellungen (p.eink.view)
 export const CHART_RANGES = { tag: 'Tag (Minutenkerzen)', woche: '1 Woche (Tagesschluss)', monat: '1 Monat (Tagesschluss)' };
-/** Vorgaben: QR-Codes an, Kursbilder vom Tag mit gerasterter Fläche, Großanzeige = Depotwert */
+/** Nachtbild in der Nachtruhe (eink/morepages.js): Tagesfazit (Vorgabe) oder Morgen-Briefing */
+export const NIGHT_IMAGES = { fazit: 'Tagesfazit', briefing: 'Morgen-Briefing' };
+/** Vorgaben: QR-Codes an, Kursbilder vom Tag mit gerasterter Fläche, Großanzeige = Depotwert, Nachtbild Tagesfazit, Urkunden an */
 export function viewPrefs(p) {
   const v = p?.eink?.view ?? {};
   return {
     qr: v.qr !== false, fill: v.fill !== false, range: Object.hasOwn(CHART_RANGES, v.range) ? v.range : 'tag',
     big: typeof v.big === 'string' && /^[A-Z0-9.-]{1,16}$/.test(v.big) ? v.big : 'depot',
+    night: Object.hasOwn(NIGHT_IMAGES, v.night) ? v.night : 'fazit', award: v.award !== false,
   };
 }
-/** Einstellungen ändern ({qr, fill, range, big}; fehlende bleiben) – big: 'depot' oder ein gelistetes Kürzel */
-export function setViewPrefs(g, p, { qr, fill, range, big } = {}) {
+/** Einstellungen ändern ({qr, fill, range, big, night, award}; fehlende bleiben) – big: 'depot' oder ein gelistetes Kürzel */
+export function setViewPrefs(g, p, { qr, fill, range, big, night, award } = {}) {
   const next = { ...viewPrefs(p) };
   if (qr !== undefined) { if (typeof qr !== 'boolean') throw new Error('QR-Codes: an oder aus'); next.qr = qr; }
   if (fill !== undefined) { if (typeof fill !== 'boolean') throw new Error('Füllung: an oder aus'); next.fill = fill; }
+  if (night !== undefined) { if (!Object.hasOwn(NIGHT_IMAGES, night)) throw new Error('Unbekanntes Nachtbild'); next.night = night; }
+  if (award !== undefined) { if (typeof award !== 'boolean') throw new Error('Urkunde: an oder aus'); next.award = award; }
   if (range !== undefined) {
     if (!Object.hasOwn(CHART_RANGES, range)) throw new Error('Unbekannter Zeitraum für die Kursbilder');
     next.range = range;
@@ -87,9 +93,11 @@ export function viewDiag(g) {
 // ---------------------------------------------------------------- Sichtbarkeit
 /**
  * Battle live nur im laufenden Battle, Abend- & Wochenendhandel nur außerhalb der Börsenzeit (geschlossen oder Vorbörse),
- * Chefbüro nur mit eigener Firma (Gründer oder Mitgründer)
+ * Chefbüro nur mit eigener Firma (Gründer oder Mitgründer), Wochenrückblick nur nach dem letzten Handelsschluss der Woche bis
+ * zur nächsten Vorbörse (morepages.js weekVisible)
  */
 export function pageVisible(g, p, id) {
+  if (id === 'woche') return weekVisible(g);
   if (id === 'battle') { try { return !!g.bat?.active?.(p.id); } catch { return false; } }
   if (id === 'chef') { try { return !!g.firm?.firmOf?.(p.id); } catch { return false; } }
   if (id === 'abendhandel') return !LIVE_PHASES.includes(g.market?.phase);
@@ -106,7 +114,7 @@ export function visiblePages(g, p, pages) {
 export const QR_HASH = {
   markt: 'markt', meldungen: 'news', firma: 'gruender', aufgaben: 'fortschritt', merkliste: 'handeln', briefing: 'heute', nacht: 'heute',
   abend: 'depot', benachrichtigungen: 'post', kurse: 'depot', gross: 'depot', battle: 'battles', abendhandel: 'handeln', bedienung: 'hilfe',
-  boersennews: 'news', chef: 'gruender',
+  boersennews: 'news', chef: 'gruender', termine: 'termine', rangliste: 'fortschritt', depotdetail: 'depot', woche: 'depot', urkunde: 'fortschritt',
 };
 // Adresse des Spiels je Spieler: so, wie das Gerät den Server erreicht (Host seiner Anfrage, routes/eink.js) – nur im Speicher
 const BASES = new Map();
