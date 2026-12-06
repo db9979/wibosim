@@ -89,7 +89,7 @@ jobs:
         continue-on-error: true   # ein Fehler beim Firmware-Bau darf das Spiel-Image nicht aufhalten
         run: |
           pipx install "platformio==6.2.0"
-          (cd firmware/xteink-x3 && ~/.local/bin/pio run -e x3)
+          (cd firmware/xteink-x3 && pio run -e x3)
           cp firmware/xteink-x3/dist/x3/* server/firmware/xteink-x3/
       - id: built
         run: echo "at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"

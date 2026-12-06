@@ -38,7 +38,7 @@ jobs:
           path: ~/.platformio
           key: pio-${{ runner.os }}-${{ env.PLATFORMIO_VERSION }}-${{ hashFiles('firmware/xteink-x3/platformio.ini') }}
       - run: pipx install "platformio==${PLATFORMIO_VERSION}"
-      - run: ~/.local/bin/pio run -e x3 -e x3-gray
+      - run: pio run -e x3 -e x3-gray   # pipx legt pio auf GitHub-Rechnern in einen Ordner im PATH (nicht ~/.local/bin)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: infomonitor-firmware

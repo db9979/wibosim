@@ -2,6 +2,17 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.92.0', date: '2026-12-06', title: 'Stufen 1–10, Aufgaben passend zu Wochenende und Feiertagen, Diagnose-Export', items: [
+    { type: 'neu', text: 'Stufen 1–10: Jede Stufe bringt etwas Neues – ETFs und Schnell-Battle (2), Anleihen, erweiterte Orders und Battles gegen Spieler (3), Clans und Rohstoffe/Devisen/WiboCoin (4), Politik aktiv (5), Leerverkauf und Margin (6), Optionsscheine und Turbos (7), eigene Firma (8), Übernahmen (9) und zum Abschluss das Abzeichen „Börsenprofi“ mit Profiltitel (10). Die Leiter steht unter Aufgaben & Ligen → Stufen.' },
+    { type: 'besser', text: 'Flachere Stufenkurve: Stufe 8 gibt es schon ab 2.800 statt 4.900 XP. Niemand verliert eine Stufe oder eine Funktion, die schon frei war; bestehende Spieler können ihre Firma sofort gründen.' },
+    { type: 'besser', text: 'Aufgaben nur noch, wenn sie machbar sind: Am Wochenende und an Feiertagen gibt es eigene Aufgaben statt unerfüllbarer (z. B. keine Market-Maker- oder Auktionsaufgabe bei geschlossener Börse). Neue Tagesaufgaben kommen um 0 Uhr; frisch freigeschaltete Funktionen bringen eigene „Neu frei“-Aufgaben.' },
+    { type: 'besser', text: 'Geführter Start: fünf Handelstage Zeit, klappt auch abends und am Wochenende – Limit-Orders im Abendhandel zählen, Stopps lassen sich für die Eröffnung vormerken. Tour und Startpfade erklären die geschlossene Börse.' },
+    { type: 'besser', text: 'Fairer gezählt: Trades je Order statt je Teilausführung, „Absichern“ nur mit Verkaufsstopp auf einen Bestand, Wochenrendite zum letzten Schluss der Woche. Erledigte Aufgaben zeigen „Erledigt – XP gutgeschrieben“.' },
+    { type: 'besser', text: 'Der Stufenaufstieg nennt, was frei geworden ist. Clan-Einladungen an Spieler unter Stufe 4 werden erklärt statt stillschweigend zu scheitern. MCP- und Handelsschlüssel folgen denselben Stufen wie das Spiel. Überall heißt es jetzt „Stufe“ statt „Level“.' },
+    { type: 'neu', text: 'Für die Spielleitung: Diagnose-Export unter Protokoll & Sicherungen → Betrieb. Er erzeugt eine anonymisierte Datei mit Kennzahlen zu Markt, Fehlern, Antwortzeiten und Infomonitoren, dazu „Kurzfassung kopieren“ mit Ampel-Prüfbericht. Browserfehler der Spieler werden mitgezählt.' },
+    { type: 'besser', text: 'Spieler finden: Häufige Battle-Gegner stehen bei den Freundes-Vorschlägen vor Clan-Mitgliedern (vorher zufällige Reihenfolge bei Gleichstand).' },
+    { type: 'fix', text: 'Firmware-Bau für den Infomonitor auf GitHub repariert: Das Bauwerkzeug wurde am falschen Ort gesucht.' },
+  ] },
   { version: '0.91.0', date: '2026-12-06', title: 'Kein Kurs ohne Handel, Bewerberauswahl, E-Ink-Infomonitor', items: [
     { type: 'neu', text: 'Kein Kurs ohne Handel: Nachts und am Wochenende steht der Kurs. Die vorbörsliche Indikation zeigt in Kursliste, Firmenansicht, Depot, Indexkacheln und Morgen-Briefing, wohin die Eröffnung geht.' },
     { type: 'neu', text: 'Eröffnungslücke: Stops, Knock-outs, Margin-Prüfung und Kursalarme greifen erst mit dem Eröffnungskurs; die Meldung nennt Auslöser, Eröffnungskurs und Lücke.' },
