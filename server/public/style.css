@@ -324,6 +324,13 @@ dl.est .tot dd { font-weight: 700; }
 .px-btn { background: none; border: 0; padding: 0; font-variant-numeric: tabular-nums; font-size: 13px; }
 .px-btn:hover { text-decoration: underline; }
 .book tr.mid td { text-align: center; color: var(--muted); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 12px; padding: 4px; }
+.book tr.closed-note td { padding: 10px 8px; line-height: 1.35; }
+/* Market Maker im Abend-/Wochenendhandel (trade.js renderBook): eigener, gold gerahmter Block über dem Auktionsbuch */
+.mm-book { margin-bottom: 10px; border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--line)); border-radius: var(--r-sm); background: color-mix(in srgb, var(--gold) 6%, transparent); border-collapse: separate; }
+.mm-book tr.mm-h td { font-size: 12px; padding: 5px 8px; }
+.mm-book tr.mid td { border-color: color-mix(in srgb, var(--gold) 30%, var(--line)); }
+.book-sub { margin: 0 0 2px; padding: 0 8px; }
+.mm-tag { margin-left: 4px; padding: 0 4px; border-radius: 3px; background: color-mix(in srgb, var(--gold) 22%, transparent); color: var(--text); font-size: 10px; font-weight: 700; letter-spacing: .04em; text-decoration: none; cursor: help; vertical-align: 1px; }
 .tape-card .body { max-height: 260px; }
 .tape td { font-size: 13px; padding: 2px 8px; border: 0; }
 .tape tr.me td { background: color-mix(in srgb, var(--accent) 10%, transparent); }
@@ -1721,7 +1728,7 @@ input[type=number]::-webkit-outer-spin-button, input[type=number]::-webkit-inner
 @keyframes tk-pulse { 0% { box-shadow: 0 0 0 0 rgba(255, 255, 255, .75); } 70% { box-shadow: 0 0 0 7px rgba(255, 255, 255, 0); } 100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0); } }
 .news-ticker.tk-new .tk-live { background: var(--gold); color: #111; }
 .news-ticker.tk-new .tk-live i { background: #111; }
-.tk-viewport { flex: 1; min-width: 0; overflow: hidden; position: relative; -webkit-mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 32px), transparent); }
+.tk-viewport { flex: 1; min-width: 0; overflow: hidden; position: relative; -webkit-mask-image: linear-gradient(90deg, transparent, #000 56px, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(90deg, transparent, #000 56px, #000 calc(100% - 32px), transparent); }
 .tk-track { display: flex; width: max-content; height: 100%; animation: tk-scroll var(--tk-dur, 60s) linear infinite; will-change: transform; }
 @keyframes tk-scroll { from { transform: translateX(0); } to { transform: translateX(calc(-1 * var(--tk-w, 50%))); } }
 .news-ticker:hover .tk-track, .news-ticker:focus-within .tk-track, .news-ticker.tk-paused .tk-track, .news-ticker.tk-hold .tk-track { animation-play-state: paused; }
@@ -1753,6 +1760,7 @@ input[type=number]::-webkit-outer-spin-button, input[type=number]::-webkit-inner
 /* Weniger Bewegung: Meldungen wechseln einzeln statt zu laufen */
 .news-ticker.tk-reduce .tk-track { animation: none; width: 100%; }
 .news-ticker.tk-reduce .tk-run { width: 100%; padding-left: 14px; overflow: hidden; }
+.news-ticker.tk-reduce .tk-viewport { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent); }
 .news-ticker.tk-reduce .tk-run > .tk-sep { display: none; }
 .news-ticker.tk-reduce .tk-run > .tk-item { display: none; }
 .news-ticker.tk-reduce .tk-run > .tk-item.tk-on { display: inline-flex; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
