@@ -1,5 +1,5 @@
 // Infomonitor: Seiten Börsennachrichten (boersennews) und Chefbüro (chef). Seitenliste und Takt, Auswahl und Reihenfolge der
-// Meldungen (eigene Werte zuerst, echte Feeds nie), Modelle mit leeren und vollen Daten, Chefbüro nur mit Firma sichtbar,
+// Meldungen (eigene Werte zuerst, echte Feeds nur mit Wirkung und Region), Modelle mit leeren und vollen Daten, Chefbüro nur mit Firma sichtbar,
 // stabiler Hash und kein Inhalt über der Fußzeile (auch mit Meldungsband und QR-Code).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -40,7 +40,8 @@ const day = (g, n = 1) => { for (let i = 0; i < n; i++) { g.day += 1; g.econ.new
 const long = 'mit einer ausgesprochen langen Überschrift, die auf dem kleinen Bildschirm sicher umbrechen und gekürzt werden muss';
 function fillNews(g, syms, now) {
   g.news = [
-    { id: 'n-real', title: 'Echte Meldung aus einem Feed', source: 'Feed', real: true, sentiment: 0.9, sectors: [], ts: now - 0.5 * H },
+    { id: 'n-real', title: 'Echte Meldung aus einem Feed', source: 'Feed', real: true, sentiment: 0.9, sectors: [], ts: now - 0.5 * H, analysis: { region: 'usa', home: 0.35, topics: { growth: 0.4 } } },
+    { id: 'n-real-leer', title: 'Echte Meldung ohne Wirkung', source: 'Feed', real: true, sentiment: 0.1, sectors: [], ts: now - 0.55 * H, analysis: { region: 'asien', home: 0.35, topics: {} } },
     { id: 'admin-1', title: 'Hinweis der Redaktion', source: 'Redaktion (Admin)', real: false, sentiment: 0, sectors: [], ts: now - 0.6 * H },
     { id: 'firm-x', title: 'Handelsregister: neue Firma eingetragen', source: 'Handelsregister', real: false, sentiment: 0, sectors: [], ts: now - 0.7 * H },
     { id: 'cb-1', title: `Zentralbank Wiborien hebt den Leitzins an ${long}`, source: 'Zentralbank', real: false, sentiment: -0.9, sectors: [], ts: now - 1 * H, analysis: { topics: { rates: 0.8 } } },
@@ -87,11 +88,12 @@ test('Börsennachrichten: nur börsenrelevant, eigene Werte zuerst, dann Wirkung
   const { g, p, syms } = await setup();
   const now = Date.now();
   fillNews(g, syms, now);
-  assert.equal(marketRelevant(g, g.news[0]), false, 'echte Feeds nie');
-  assert.equal(marketRelevant(g, g.news[1]), false, 'Redaktion nie');
-  assert.equal(marketRelevant(g, g.news[2]), false, 'Handelsregister ohne Wirkung nicht');
+  assert.equal(marketRelevant(g, g.news[0]), true, 'echte Feeds mit Wirkung auf Wiborien');
+  assert.equal(marketRelevant(g, g.news[1]), false, 'echte Feeds ohne spürbare Wirkung nicht');
+  assert.equal(marketRelevant(g, g.news[2]), false, 'Redaktion nie');
+  assert.equal(marketRelevant(g, g.news[3]), false, 'Handelsregister ohne Wirkung nicht');
   const d = buildModel(g, p, 'boersennews', { now }).data;
-  assert.equal(d.total, 7, 'ohne Feed, Redaktion, Register und ohne die Meldung von vor 30 Stunden');
+  assert.equal(d.total, 8, 'mit der echten Meldung mit Wirkung; ohne Feed ohne Wirkung, Redaktion, Register und ohne die Meldung von vor 30 Stunden');
   assert.equal(d.items[0].mark, 'Depot');
   assert.equal(d.items[0].tag, 'Ad-hoc');
   assert.equal(d.items[0].syms[0].sym, syms[0].symbol, 'Depotwert zuerst');
@@ -100,7 +102,12 @@ test('Börsennachrichten: nur börsenrelevant, eigene Werte zuerst, dann Wirkung
   assert.equal(d.items[1].mark, 'Merkliste');
   assert.equal(d.items[2].tag, 'Zinsen', 'danach die stärkste Wirkung');
   assert.match(d.items[2].effect, /Stimmung negativ \(stark\) · Zinsen steigen/);
-  assert.ok(!d.items.some((x) => /Echte Meldung|Redaktion|Uralte/.test(x.title)));
+  assert.ok(!d.items.some((x) => /Redaktion|Uralte|ohne Wirkung/.test(x.title)), 'Redaktion, Altes und echte Meldungen ohne Wirkung fallen weg');
+  const real = d.items.find((x) => /Echte Meldung aus/.test(x.title));
+  assert.ok(real, 'echte Meldung mit Wirkung erscheint');
+  assert.equal(real.tag, 'USA');
+  assert.match(real.effect, /Weltkonjunktur besser/);
+  assert.match(real.effect, /Wirkung auf Wiborien 35 %/);
   assert.ok(d.pos >= 2 && d.neg >= 1);
   // Hash stabil: gleiche Daten, spätere Uhrzeit
   assert.equal(JSON.stringify(buildModel(g, p, 'boersennews', { now: now + 5 * 60_000 }).data), JSON.stringify(d));

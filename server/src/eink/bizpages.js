@@ -2,7 +2,8 @@
 //   boersennews  Börsennachrichten: nur börsenrelevante Meldungen der letzten 24 Stunden, eigene Werte zuerst
 //   chef         Chefbüro: die eigene Spielerfirma für Gründer und Mitgründer – nur sichtbar, solange es eine gibt
 //
-// Grundsätze wie in pages.js und livepages.js: nur Spieldaten aus Wiborien (keine echten Nachrichtenfeeds), das Modell
+// Grundsätze wie in pages.js und livepages.js: Spieldaten aus Wiborien; die Börsennachrichten zeigen zusätzlich echte Meldungen
+// aus den Nachrichtenfeeds, sofern sie eine Kurswirkung haben (mit Region und abgeschwächt nach Übertragung auf Wiborien). Das Modell
 // enthält alles, was auf dem Bild steht, und bleibt bei unveränderten Daten gleich (Hash = ETag). Keine laufenden Uhrzeiten
 // oder Countdowns: Meldungen tragen ihre feste Uhrzeit, Fristen zählen in Handelstagen. Kursveränderungen stehen unter
 // `ch` bzw. `change` (devices.js: erst ab 0,1 Prozentpunkten wesentlich). Fehlt ein Wert, fällt die Kachel weg.
@@ -51,9 +52,19 @@ function symsOf(g, n) {
   }
   return out;
 }
-/** börsenrelevant: Kernrubriken, sonst nur mit Stimmung, Themen oder betroffenen Werten; Redaktion und echte Feeds nie */
+/** Region echter Meldungen (newsanalysis.js toHome) → Schild */
+const REGION_TAG = { inland: 'Inland', europa: 'Europa', usa: 'USA', asien: 'Asien', welt: 'Weltmarkt' };
+const realOf = (n) => n?.real === true;
+/** Wirkung einer echten Meldung auf Wiborien: Stimmung mal Übertragungsfaktor (fehlt er, voll) */
+const homeOf = (n) => (realOf(n) && Number.isFinite(n.analysis?.home) ? Math.max(0, Math.min(1, n.analysis.home)) : 1);
+/** börsenrelevant: Kernrubriken, sonst nur mit Stimmung, Themen oder betroffenen Werten; Redaktion nie. Echte Feed-Meldungen
+ * nur mit spürbarer Wirkung auf Wiborien (Stimmung nach Übertragung oder Themen) */
 export function marketRelevant(g, n) {
-  if (!n || n.real === true || !n.title || !Number.isFinite(n.ts)) return false;
+  if (!n || !n.title || !Number.isFinite(n.ts)) return false;
+  if (realOf(n)) {
+    if (n.analysis?.relevant === false) return false;
+    return Math.abs(sentOf(n)) * homeOf(n) >= 0.08 || topicsOf(n).length > 0 || symsOf(g, n).length > 0;
+  }
   const cat = newsCat(n);
   if (cat === 'redaktion') return false;
   const syms = symsOf(g, n);
@@ -70,10 +81,16 @@ const TOPIC_DIR = {
 };
 /** Einzeiler zur Wirkung: Stimmung, Themen mit Richtung, Branchen */
 function effectOf(n) {
-  const s = sentOf(n);
+  const s = sentOf(n) * homeOf(n);
+  const real = realOf(n), abroad = real && (n.analysis?.region ?? 'inland') !== 'inland';
   const parts = [];
   if (Math.abs(s) >= 0.05) parts.push(`Stimmung ${s > 0 ? 'positiv' : 'negativ'}${Math.abs(s) >= 0.6 ? ' (stark)' : ''}`);
-  for (const [k, v] of topicsOf(n).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 2)) parts.push(TOPIC_DIR[k]?.[v > 0 ? 0 : 1] ?? TOPICS[k]);
+  for (const [k, v] of topicsOf(n).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 2)) {
+    const t = TOPIC_DIR[k]?.[v > 0 ? 0 : 1] ?? TOPICS[k];
+    parts.push(abroad && k === 'growth' ? `Welt${t.charAt(0).toLowerCase()}${t.slice(1)}` : t);
+  }
+  if (real && homeOf(n) < 0.95) parts.push(`Wirkung auf Wiborien ${Math.round(homeOf(n) * 100)} %`);
+  if (real && n.source) parts.push(String(n.source).slice(0, 30));
   const secs = (n.sectors ?? []).map((x) => SECTORS[x]?.name).filter(Boolean);
   if (secs.length) parts.push(secs.length > 2 ? `${secs.slice(0, 2).join(', ')} u. a.` : secs.join(', '));
   else if (!n.symbol && Math.abs(s) >= 0.05) parts.push('Gesamtmarkt');
@@ -88,17 +105,17 @@ function newsBoardModel(g, p, now) {
   const all = (g.news ?? []).filter((n) => n && Number.isFinite(n.ts) && n.ts <= now + 60_000 && now - n.ts < BN_HOURS * HOUR).slice(0, 100)
     .filter((n) => marketRelevant(g, n));
   const today = all.filter((n) => sameDay(n.ts, now, tz));
-  const pos = today.filter((n) => sentOf(n) >= 0.05).length, neg = today.filter((n) => sentOf(n) <= -0.05).length;
+  const pos = today.filter((n) => sentOf(n) * homeOf(n) >= 0.05).length, neg = today.filter((n) => sentOf(n) * homeOf(n) <= -0.05).length;
   const rows = all.map((n, i) => {
     const syms = symsOf(g, n);
     const mineD = syms.some((x) => held.has(x)), mineW = !mineD && syms.some((x) => watch.has(x));
-    const strength = Math.max(Math.abs(sentOf(n)), adhocOf(n) ? 0.5 : 0, Math.min(1, n.analysis?.strength ?? 0) * 0.5);
+    const strength = Math.max(Math.abs(sentOf(n)) * homeOf(n), adhocOf(n) ? 0.5 : 0, Math.min(1, n.analysis?.strength ?? 0) * 0.5 * homeOf(n));
     return { n, i, syms, mine: mineD ? 2 : mineW ? 1 : 0, strength: Math.round(strength * 10) / 10 };
   }).sort((a, b) => b.mine - a.mine || b.strength - a.strength || b.n.ts - a.n.ts || a.i - b.i);
   const items = rows.slice(0, 8).map(({ n, syms, mine }) => {
     const order = [...syms.filter((x) => held.has(x)), ...syms.filter((x) => !held.has(x) && watch.has(x)), ...syms.filter((x) => !held.has(x) && !watch.has(x))];
     return {
-      when: when(n.ts, now, tz), tag: adhocOf(n) ? 'Ad-hoc' : BN_TAG[newsCat(n)] ?? 'Wiborien', title: String(n.title).slice(0, 160),
+      when: when(n.ts, now, tz), tag: realOf(n) ? REGION_TAG[n.analysis?.region] ?? 'Welt' : adhocOf(n) ? 'Ad-hoc' : BN_TAG[newsCat(n)] ?? 'Wiborien', title: String(n.title).slice(0, 160),
       syms: order.slice(0, 3).map((sym) => ({ sym, ch: p2(dayChangePct(g.stocks.get(sym))) })),
       effect: effectOf(n).slice(0, 120), mark: mine === 2 ? 'Depot' : mine === 1 ? 'Merkliste' : '',
     };

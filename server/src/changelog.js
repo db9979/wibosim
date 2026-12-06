@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.111.2', date: '2026-12-06', title: 'Echte Weltnachrichten auf dem Infomonitor', items: [
+    { type: 'neu', text: 'Infomonitor-Seite „Börsennachrichten“: auch echte Weltnachrichten mit spürbarer Wirkung auf Wiborien, mit Regionsschild (Inland, Europa, USA, Asien, Weltmarkt), Wirkung auf Wiborien in Prozent und Quelle' },
+  ] },
   { version: '0.111.1', date: '2026-12-06', title: 'Infomonitor-Einstellungen aufgeräumt', items: [
     { type: 'besser', text: 'Einstellungen → Infomonitor neu gegliedert: Reiter Übersicht (Gerätestatus wach/schläft, Akku, Firmware), Seiten (Auswahl und Vorschauen), Anzeige & Takt, Gerät (Tasten einmessen, Tastentabelle, Geräte-Einstellungen, Ausrichtung, Firmware), Diagnose (Kennwerte, Tastendrücke mit Wirkung, Ereignisse, Selbsttest) und Einrichtung. Keine leere Fläche und kein seitliches Scrollen mehr, Auswahlfelder voll lesbar, lange Erklärungen als aufklappbare Hinweise; auf dem Handy werden breite Tabellen zu Karten.' },
   ] },
