@@ -3,7 +3,7 @@
 // firmesg.js, firmabroad.js, firmsubs.js, firmlabor.js); hier nur Darstellung und Rückfragen.
 import { ask } from './ui.js';
 import { S } from './state.js';
-import { esc, int, num, frac } from './util.js';
+import { esc, int, num, frac, tdIn } from './util.js';
 import { dayLbl } from './days.js';
 import { mio, sMio, card, help } from './firmfmt.js';
 
@@ -81,7 +81,7 @@ function laborHtml(f, L) {
   const parts = d?.parts?.length ? `<ul class="fpl-parts plain" aria-label="Bestandteile der Forderung">${d.parts.map((p) => `<li><span>${esc(p.label)}</span>${bar(p.v, 4)}<b>${sgn(p.v)} %</b></li>`).join('')}</ul>` : '';
   if (!r) {
     return card('fplLabor', 'Tarifrunde', `
-      <p>Nächste Runde: <b>${esc(dayLbl(L.next, { wd: true, year: false }))}</b> (${L.nextIn > 0 ? `in ${int(L.nextIn)} Handelstagen` : 'demnächst'}).</p>
+      <p>Nächste Runde: <b>${esc(dayLbl(L.next, { wd: true, year: false }))}</b> (${L.nextIn > 0 ? tdIn(L.nextIn) : 'demnächst'}).</p>
       <p class="small">Stand heute würde die Gewerkschaft etwa <b>${pP(d.demand)}</b> fordern; neutral (in den Zahlen schon enthalten) ist ein Abschluss in Höhe der Inflation von ${pP(d.neutral)}.</p>${parts}
       ${help(`Einmal im Jahr. Jeder Prozentpunkt über der Inflation senkt das Gewinnniveau dauerhaft um ${num(L.costK, 2)} %. Angebote: annehmen, Kompromiss (meist angenommen) oder hart bleiben (Warnstreik wahrscheinlich). Danach nachbessern, Schlichtung (bindend, kleine Gebühr) oder Streik. Ein Streik kostet Produktion (${mio(L.strikeLoss[0])} bis ${mio(L.strikeLoss[1])}), verzögert Projekte, senkt Stimmung und Verantwortungs-Rating – notiert ist er eine Insiderinformation mit Ad-hoc-Pflicht. Ohne Antwort entscheidet eine Zwangsschlichtung (${mio(L.forceFee)}).`)}`);
   }

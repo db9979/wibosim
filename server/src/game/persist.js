@@ -265,6 +265,9 @@ export function repairOffHoursLast(g) {
   return n;
 }
 
+/** Umsätze je Wert, die mit dem Spielstand gespeichert werden (so viele, wie die Umsatzliste zeigt) */
+export const TAPE_KEEP = 25;
+
 /** Kerzen, die mit dem Spielstand gespeichert werden (die letzten 300 je Wert) */
 export const CANDLE_KEEP = 300;
 
@@ -289,6 +292,9 @@ export function metaSnapshot(g, { split = false } = {}) {
       ...(s.eveImp ? { eveImp: Math.round(s.eveImp * 1e6) / 1e6 } : {}),
       ...(s.ah ? { ah: s.ah } : {}),   // außerbörslicher Kurs (offex.js) gilt bis zur nächsten Eröffnung
       ...(s.mmState?.mid ? { mmState: { mid: s.mmState.mid, half: s.mmState.half ?? 0 } } : {}),
+      // Orderfluss des laufenden Tags und letzte Umsätze überstehen einen Neustart (Update): sonst fehlte nach einem
+      // Neustart am Handelstag der Fluss bis dahin im „Orderfluss Vortag“, und „Umsätze“ war leer trotz Volumen
+      flow: s.flow, playerFlow: s.playerFlow ?? 0, ...(s.tape?.length ? { tape: s.tape.slice(0, TAPE_KEEP) } : {}),
     };
   }
   return {

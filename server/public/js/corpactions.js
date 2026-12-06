@@ -2,14 +2,14 @@
 // Zeigen Stichtag bzw. Termine als kleine Zeitleiste, das Verhältnis, den Wert der Tochter bzw. den Umtauschwert gegenüber dem
 // aktuellen Kurs (Spanne) und was mit dem eigenen Bestand passiert.
 import { loggedIn } from './state.js';
-import { esc, num, int, eur, pct, frac, dirCls } from './util.js';
+import { esc, num, int, eur, pct, frac, dirCls, tdIn } from './util.js';
 import { gl } from './ui.js';
 import { art } from './art.js';
 import { logo } from './logos.js';
 import { dayLbl } from './days.js';
 
 const link = (sym, label = sym) => `<button type="button" class="linkish" data-act="sym" data-sym="${esc(sym)}">${esc(label)}</button>`;
-const inDays = (k) => (k <= 0 ? 'heute' : k === 1 ? 'morgen' : `in ${int(k)} Handelstagen`);
+const inDays = (k) => (k <= 0 ? 'heute' : k === 1 ? 'morgen' : tdIn(k));
 const ratioTxt = (r) => num(r, r < 1 ? 3 : 2).replace(/,?0+$/, '');
 
 /** Zeitleiste: [{label, day, state: 'done'|'now'|'next'|'fail'}] */

@@ -9,7 +9,8 @@ import { buildRange, rangeDays } from '../chartrange.js';
 import { fineLevels } from '../finecandles.js';
 import { ARCHETYPES } from '../bots.js';
 import { publicOrder, COND_LABEL } from '../exchange.js';
-import { indication, afterView, indexIndication } from '../offex.js';
+import { indication, afterView, indexIndication, dayChangePct, sessionChangePct } from '../offex.js';
+import { policyView } from '../politics.js';
 import { levelOf, TIERS } from '../progress.js';
 import { prefsOf as notifyPrefsOf } from '../notifyprefs.js';
 import { ACHIEVEMENTS } from '../achievements.js';
@@ -49,7 +50,8 @@ export function portfolio(g, acc) {
     return {
       symbol: sym, qty: pos.qty, avgCost: pos.avgCost, last: s.last, value: pos.qty * s.last,
       pnl: (s.last - pos.avgCost) * pos.qty, pnlPct: pos.avgCost ? (s.last / pos.avgCost - 1) * 100 * Math.sign(pos.qty) : 0,
-      dayChange: (s.last / s.prevClose - 1) * 100, short: pos.qty < 0, borrowRate: pos.qty < 0 ? g.ex.lendRate(s) : null,
+      dayChange: dayChangePct(s), short: pos.qty < 0,   // gleiche Basis wie die Marktliste (offex.js dayBase)
+      borrowRate: pos.qty < 0 ? g.ex.lendRate(s) : null,
       ...(g.splits.recent(sym) ? { split: g.splits.recent(sym) } : {}),
     };
   });
@@ -102,7 +104,7 @@ function offFields(g, s) {
   const ind = indication(g, s);
   if (ind) out.ind = ind;
   const ah = afterView(s);
-  if (ah) { out.ah = ah; out.change = rd(ah.change, 3); out.dayChange = rd((s.close / s.prevClose - 1) * 100, 3); }
+  if (ah) { out.ah = ah; out.change = rd(ah.change, 3); out.dayChange = rd(sessionChangePct(s), 3); }
   return out;
 }
 
@@ -210,7 +212,7 @@ export function company(g, symbol, pid = null) {
     pendingDividend: f.pendingDividend, exDivDay: f.exDivDay, exDivIn: f.exDivDay ? f.exDivDay - g.day : null,
     consensus: f.consensus, nextEarningsDay: f.nextEarningsDay, earningsIn: f.nextEarningsDay - g.day, day: g.day, quarters: f.quarters.slice(-8),
     analysts: f.analysts ? { buy: f.analysts.buy, hold: f.analysts.hold, sell: f.analysts.sell, target: f.analysts.target, low: f.analysts.low, high: f.analysts.high, ratings: f.analysts.ratings } : null,
-    policy: (f.policy ?? []).map((x) => ({ bill: x.bill, pct: (Math.exp(x.log) - 1) * 100, startDay: x.startDay })),
+    policy: policyView(g, f),
     holders: holders.slice(0, 10), shortInterest, lending: g.ex.lendInfo(s),
     flowPrev: fp ? {
       day: fp.day,
@@ -285,7 +287,7 @@ function instrument(g, s) {
   const total = fp ? Object.entries(fp).filter(([k]) => k !== 'day').reduce((a, [, v]) => a + v, 0) : 0;
   return {
     symbol: s.symbol, name: s.name, kind: s.kind, kindName: ASSET_CLASSES[s.kind], desc: s.desc, last: s.last, prevClose: s.prevClose,
-    vol: g.econ.volNow(s), baseVol: s.vol, info: g.assets.info(s), curve: s.kind === 'bond' ? g.assets.curve() : null,
+    vol: g.econ.volNow(s), baseVol: s.vol, info: g.assets.info(s), curve: s.kind === 'bond' ? g.assets.curveView() : null,
     budget: s.kind === 'bond' ? { debt: g.gov.budget.debt, deficit: g.gov.budget.deficit, rating: g.gov.budget.rating, riskPremium: g.gov.riskPremium() } : null,
     foreignRate: s.kind === 'fx' ? g.assets.foreignRate : null, rate: g.macro.rate,
     gas: s.symbol === 'GAS' ? g.assets.gasInfo() : null, credit: s.issuer ? g.credit.bondView(s) : null,
@@ -420,7 +422,7 @@ export function briefing(g, p) {
   return {
     phase: ph, phaseText: ph.label, news, today, holdings, macro: g.econ.publicMacro(),
     parliament: g.pol.view(p?.id), index: { ...g.index(), ind: indexInd(g) }, indMoves, reportingSeason: cal.reportingSeason,
-    curve: g.assets.curve(), assets: g.tickers().filter((t) => t.kind !== 'stock' && !t.issuer).map((t) => ({ symbol: t.symbol, name: t.name, kind: t.kind, last: t.last, change: t.change, yield: t.yield })),
+    curve: g.assets.curveView(), assets: g.tickers().filter((t) => t.kind !== 'stock' && !t.issuer).map((t) => ({ symbol: t.symbol, name: t.name, kind: t.kind, last: t.last, change: t.change, yield: t.yield })),
     government: { coalition: g.gov.view().coalition, rating: g.gov.budget.rating, election: g.gov.election?.done ? null : g.gov.election?.at },
     scenario: g.season.scenario ?? null,
     polBrief: (() => { try { return g.pol.ai?.briefing?.() ?? null; } catch { return null; } })(),   // politische Lage, ohne Kursprognose (polai.js)

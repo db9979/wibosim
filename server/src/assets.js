@@ -390,6 +390,19 @@ export class Assets {
     };
   }
 
+  /**
+   * Zinskurve für die Anzeige: 2 und 10 Jahre aus den Marktkursen der Staatsanleihen WIB2/WIB10 (dieselbe Rendite wie im
+   * Kopf der Anleihe und in der Marktliste), die übrigen Laufzeiten aus dem Modell. curve() bleibt das reine Modell
+   * (innerer Wert, Haushalt) – es reagiert sofort auf den Leitzins, die Marktrendite erst mit dem nächsten Abschluss.
+   */
+  curveView() {
+    const c = this.curve();
+    const mkt = (sym) => { const s = this.g.stocks.get(sym); const y = s && !s.delisted ? this.info(s).yield : null; return Number.isFinite(y) ? y : null; };
+    const y2 = mkt('WIB2') ?? c.y2, y10 = mkt('WIB10') ?? c.y10;
+    const points = c.points.map((p) => (p.T === 2 ? { ...p, y: y2 } : p.T === 10 ? { ...p, y: y10 } : p));
+    return { ...c, points, y2, y10, spread: y10 - y2, inverted: y10 < y2, model: { y2: c.y2, y10: c.y10 } };
+  }
+
   /** Kennzahlen je Instrument für Ticker/Detailansicht */
   info(s) {
     if (s.kind === 'etf') return this.g.etfs?.info(s) ?? { kind: 'etf' };

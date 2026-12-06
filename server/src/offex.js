@@ -48,5 +48,16 @@ export function afterView(s) {
   return { venue: s.ah.venue, price: s.last, ts: s.ah.ts, close: s.close, change: Math.round((s.last / s.close - 1) * 1e5) / 1e3 };
 }
 
+/**
+ * Einheitliche Basis der Tagesänderung („Heute“, „Änd.“) in allen Ansichten: Vortagesschluss – gilt ein außerbörslicher
+ * Kurs (Abend-/Wochenendhandel), der offizielle Schlusskurs (wie ah.change). So zeigen Marktliste, Depot, ETF-Bestandteile
+ * und Watchlist für denselben Wert dieselbe Zahl.
+ */
+export const dayBase = (s) => (afterView(s) ? s.close : s.prevClose);
+/** Tagesänderung in Prozent auf der einheitlichen Basis (dayBase) */
+export const dayChangePct = (s) => { const b = dayBase(s); return b > 0 ? (s.last / b - 1) * 100 : 0; };
+/** Veränderung des Handelstags (offizieller Schluss ggü. Vortag; ohne außerbörslichen Kurs gleich dayChangePct) */
+export const sessionChangePct = (s) => (afterView(s) ? (s.prevClose > 0 ? (s.close / s.prevClose - 1) * 100 : 0) : dayChangePct(s));
+
 /** Lücke in Prozent zwischen Auslöser/Schwelle und Ausführungskurs (für Meldungen) */
 export const gapPct = (ref, px) => (ref > 0 ? (px / ref - 1) * 100 : 0);

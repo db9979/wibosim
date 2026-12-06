@@ -160,11 +160,11 @@ export function streakPremium(f) { const n = streakLen(f); return n >= STREAK_MI
 export function streakLog(f) { return streakPremium(f) - (f?.streak?.hit ?? 0); }
 /** Abschlag beim Reißen einer Serie der Länge n (log.) */
 export function streakHit(n) { return n >= STREAK_MIN ? Math.min(HIT_CAP, HIT_BASE + HIT_STEP * n) : 0; }
-/** Text für Anzeige und Kalender, z. B. „7 Quartale in Folge gesteigert“ */
+/** Text für Anzeige und Kalender, z. B. „7 Quartale in Folge über Vorjahr“ (Serie zählt Gewinn je Aktie ggü. dem Vorjahresquartal, nicht ggü. dem Vorquartal – daher nicht „gesteigert“, das las sich wie eine Folge steigender Balken) */
 export function streakText(f) {
   const st = f?.streak;
   if (!st) return '';
-  if ((st.yoy ?? 0) >= 2 && st.yoy >= (st.beat ?? 0)) return `${st.yoy} Quartale in Folge gesteigert`;
+  if ((st.yoy ?? 0) >= 2 && st.yoy >= (st.beat ?? 0)) return `${st.yoy} Quartale in Folge über Vorjahr`;
   if ((st.beat ?? 0) >= 2) return `${st.beat} Quartale in Folge über den Erwartungen`;
   return '';
 }
