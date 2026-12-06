@@ -258,6 +258,7 @@ export function metaSnapshot(g, { split = false } = {}) {
       ...(s.splitF && s.splitF !== 1 ? { splitF: s.splitF } : {}),
       // Abend-/Wochenendhandel: Druck auf den Market-Maker-Kurs und Stand der Quotes überstehen einen Neustart
       ...(s.eveImp ? { eveImp: Math.round(s.eveImp * 1e6) / 1e6 } : {}),
+      ...(s.ah ? { ah: s.ah } : {}),   // außerbörslicher Kurs (offex.js) gilt bis zur nächsten Eröffnung
       ...(s.mmState?.mid ? { mmState: { mid: s.mmState.mid, half: s.mmState.half ?? 0 } } : {}),
     };
   }

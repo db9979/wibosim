@@ -54,6 +54,7 @@ export function morningMail(g, p) {
       { type: 'text', text: `${b.phaseText}. ${b.news.length ? `Seit Handelsschluss ${b.news.length === 1 ? 'kam eine Meldung' : `kamen ${b.news.length} Meldungen`} – die wichtigste steht oben.` : 'Seit Handelsschluss gab es keine marktbewegenden Meldungen.'} ${b.today.length ? `Heute ${b.today.length === 1 ? 'steht ein Termin' : `stehen ${b.today.length} Termine`} im Kalender.` : ''}`.trim() },
       { type: 'kpis', items: [
         { label: 'WIBO-10 (Schluss)', value: num(idx.value), sub: pct(idx.change), subDir: idx.change },
+        ...(idx.ind ? [{ label: 'WIBO-10 vorbörslich', value: num(idx.ind.value), sub: `Indikation ${pct(idx.ind.change)}`, subDir: idx.ind.change }] : []),
         { label: 'Inflation', value: Number.isFinite(m.inflation) ? `${num(m.inflation, 1)} %` : '–' },
         { label: 'Arbeitslosigkeit', value: Number.isFinite(m.unemployment) ? `${num(m.unemployment, 1)} %` : '–' },
         { label: 'Leitzins', value: Number.isFinite(m.rate) ? `${num(m.rate, 2)} %` : '–' },
@@ -63,6 +64,8 @@ export function morningMail(g, p) {
         items: b.today.slice(0, 8).map((e) => ({ icon: '●', dot: CAL_DOT[e.kind] ?? '#8d9ab1', text: e.title, meta: [e.ts ? timeOf(e.ts, tz) : '', e.detail].filter(Boolean).join(' · ') })) },
       { type: 'list', title: 'Nachrichtenlage seit Handelsschluss', empty: 'Keine neuen Meldungen.',
         items: b.news.slice(0, 6).map((n) => ({ icon: (n.sentiment ?? 0) > 0.1 ? '▲' : (n.sentiment ?? 0) < -0.1 ? '▼' : '■', dot: (n.sentiment ?? 0) > 0.1 ? '#19c37d' : (n.sentiment ?? 0) < -0.1 ? '#ff5d5d' : '#8d9ab1', text: n.title, meta: n.source })) },
+      b.indMoves?.length ? { type: 'table', title: 'Vorbörsliche Indikationen', head: ['Wert', 'Schluss', 'Indikation'], align: ['l', 'r', 'r'],
+        rows: b.indMoves.map((x) => [`${x.symbol} · ${x.name}`, eur(x.last), { html: `${eur(x.ind)}<br>${move(x.change)}`, text: `${eur(x.ind)} (${pct(x.change)})` }]) } : null,
       hold.length ? { type: 'table', title: 'Dein Depot vor der Eröffnung', head: ['Wert', 'Stück', 'Schluss', 'Vorbörslich'], align: ['l', 'r', 'r', 'r'],
         rows: hold.map((h) => [h.symbol, num(h.qty, 0), eur(h.prevClose), h.indicative ? { html: `${eur(h.indicative)}<br>${move((h.indicative / h.prevClose - 1) * 100)}`, text: `${eur(h.indicative)} (${pct((h.indicative / h.prevClose - 1) * 100)})` } : '–']) }
         : { type: 'note', text: 'Noch keine Positionen im Depot. Die Eröffnungsauktion ist ein guter Moment für den ersten Kauf.' },

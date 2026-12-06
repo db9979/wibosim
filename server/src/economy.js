@@ -452,7 +452,10 @@ export class Economy {
    * inneren Wert läuft aber nur im Handel. Über ein Wochenende stapelten sich so die Stimmungsschocks von gut zwei Tagen ohne
    * Gegenbewegung (Live-Server: alle Indizes −5 % am Samstag). Deshalb wirkt eine Meldung bei geschlossener Börse nur mit
    * `closedNewsImpact`, und die Summe aller Nachrichtensprünge eines Werts seit Handelsschluss ist auf ±`closedNewsCap` begrenzt
-   * (log.). Werte, die rund um die Uhr handeln (Krypto), sind ausgenommen. docs/BALANCING.md, Abschnitt 18.
+   * (log.). Werte, die rund um die Uhr handeln (Krypto), sind ausgenommen. docs/BALANCING.md, Abschnitt 21.
+   * Seit 0.90 (offex.js, Abschnitt 23) bewegt das den Kurs nicht mehr: Ohne Handel bleibt er stehen, die Wirkung zeigt die
+   * vorbörsliche Indikation (und die Quote im Abend-/Wochenendhandel). Dämpfung und Deckel begrenzen damit die
+   * Eröffnungslücke, die allein aus Meldungen der handelsfreien Zeit entsteht; Meldungen der Vorbörse wirken voll.
    */
   #closedNews(s, impact) {
     const g = this.g, cfg = this.cfg;

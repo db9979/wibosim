@@ -95,7 +95,7 @@ export const TOOLS = [
       const cal = game.calendar(null).items.filter((i) => i.ts >= Date.now()).slice(0, 4);
       const lines = [
         `Handelstag ${mv.day} · ${mv.label}${mv.endsAt ? ` bis ${when(mv.endsAt, tz)}` : ''} · Saison ${mv.season?.n ?? '–'} (endet ${when(mv.season?.endsAt, tz)})`,
-        `Indizes: ${mv.indices.map((i) => `${i.name} ${num(i.value)} (${pct(i.change)})`).join(' · ')}`,
+        `Indizes: ${mv.indices.map((i) => `${i.name} ${num(i.value)} (${pct(i.change)})`).join(' · ')}${mv.index?.ind ? ` · WIBO-10 vorbörslich ${num(mv.index.ind.value)} (${pct(mv.index.ind.change)})` : ''}`,
         `Gewinner: ${up.map((t) => `${t.symbol} ${pct(t.change)}`).join(', ') || '–'}`,
         `Verlierer: ${down.map((t) => `${t.symbol} ${pct(t.change)}`).join(', ') || '–'}`,
         `Konjunktur: Leitzins ${num(mv.macro?.rate)} % · Inflation ${num(mv.macro?.inflation, 1)} % · BIP ${pct(mv.macro?.gdp, 1)}`,
@@ -160,6 +160,8 @@ export const TOOLS = [
         `Tag: Eröffnung ${eur(t.open)} · Hoch ${eur(t.high)} · Tief ${eur(t.low)} · Umsatz ${num(t.volume, 0)} Stück`,
         `Status: ${MKT[t.status] ?? t.status}${t.indicative?.price ? ` · indikativer Auktionspreis ${eur(t.indicative.price)}` : ''}`,
         `Limitspanne für Orders: ${kurs(lo)} bis ${kurs(hi)} (±20 %) · Kursraster ${tickText(t.last)} (${tickBandText(t.last)})`,
+        ...(t.ah ? [`Außerbörslich (${t.ah.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'}): letzter Kurs ${eur(t.ah.price)} (${pct(t.ah.change)} ggü. Schlusskurs ${eur(t.ah.close)})`] : []),
+        ...(t.ind ? [`Vorbörsliche Indikation ${eur(t.ind.price)} (${pct(t.ind.change)}) – ohne Handel bleibt der Kurs stehen, die Indikation wird mit der Eröffnungsauktion zum Kurs`] : []),
         ...(t.eve ? [`${t.eve.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'} (Market Maker): Geld ${eur(t.eve.bid)} / Brief ${eur(t.eve.ask)}, höchstens ${num(t.eve.maxQty, 0)} Stück je Order`] : []),
         `Orderbuch Kauf: ${d.bids.map((x) => `${num(x.qty, 0)} @ ${num(x.price, tickDec(x.price))}`).join(', ') || '–'} · Verkauf: ${d.asks.map((x) => `${num(x.qty, 0)} @ ${num(x.price, tickDec(x.price))}`).join(', ') || '–'}`,
       ];
@@ -169,6 +171,7 @@ export const TOOLS = [
           symbol: t.symbol, name: t.name, kind: t.kind, last: t.last, prevClose: t.prevClose, change: t.change, bid: t.bid, ask: t.ask,
           open: t.open, high: t.high, low: t.low, volume: t.volume, status: t.status, indicative: t.indicative?.price ?? null,
           limitRange: { min: lo, max: hi }, tick: tickOf(t.last), evening: t.eve ?? null, book: { bids: d.bids, asks: d.asks },
+          indication: t.ind ?? null, offExchange: t.ah ?? null, close: t.close ?? null,
         },
       };
     },

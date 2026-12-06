@@ -22,7 +22,8 @@ import { ACHIEVEMENTS } from './achievements.js';
 import { clamp, fmt, uid, cleanText, safeUrl } from './util.js';
 import * as loadSave from './game/persist.js';      // Laden, Meta-Stand, Speichern
 import { migratePlayer, freshAccount } from './game/players.js';
-import * as dayFlow from './game/day.js';         // Handelstag, Tagesabschluss, Saison
+import * as dayFlow from './game/day.js';
+import { exLast } from './offex.js';         // Handelstag, Tagesabschluss, Saison
 import * as views from './game/views.js';         // Ansichten für Client und Admin
 import * as adminOps from './game/admin.js';      // Admin-Aktionen
 import { FineCandles } from './finecandles.js';     // 5-Sekunden-Kerzen der letzten Stunde (nur im Speicher)
@@ -181,6 +182,7 @@ export class Game {
       lastAuction: sv?.lastAuction ?? null, lend: sv?.lend ?? { recalled: 0 }, shortUsed: 0,
       shares: sv?.shares ?? c.shares, baseShares: c.shares * F, asset: sv?.asset ?? null, control: sv?.control ?? null, seeded: !!sv,
       eveImp: Number.isFinite(sv?.eveImp) ? sv.eveImp : 0,
+      ah: sv?.ah?.venue ? { venue: sv.ah.venue, ts: sv.ah.ts ?? 0 } : null,   // außerbörslicher Kurs (offex.js)
       ...(sv?.mmState?.mid > 0 ? { mmState: { mid: sv.mmState.mid, half: sv.mmState.half ?? 0, ticks: 0 } } : {}),
       delisted: sv?.delisted ?? null,   // von der Börse genommen (delist.js): bleibt für Journal und Historie auflösbar
     };
@@ -468,7 +470,8 @@ export class Game {
     // Gewichte fest nach Ausgangszahl der Aktien (Kapitalmaßnahmen verschieben den Index nicht)
     const base = this.indexBase();
     let now = 0, prev = 0;
-    for (const sym of INDEX_SYMBOLS) { const s = this.stocks.get(sym); if (!s || s.kind !== 'stock') continue; now += s.last * s.baseShares; prev += s.prevClose * s.baseShares; }
+    // nur börsliche Kurse: außerbörsliche Abendkurse zählen nicht, dort gilt der Schlusskurs (offex.js)
+    for (const sym of INDEX_SYMBOLS) { const s = this.stocks.get(sym); if (!s || s.kind !== 'stock') continue; now += exLast(s) * s.baseShares; prev += s.prevClose * s.baseShares; }
     return { value: (now / base) * 10_000, change: (now / prev - 1) * 100 };
   }
 

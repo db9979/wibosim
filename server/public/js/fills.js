@@ -2,7 +2,7 @@
 // mit kurzem Funkenregen (bei Gewinn zusätzlich Münzen). Teilausführungen kurz hintereinander werden gebündelt.
 import { toast } from './ui.js';
 import { burstFrom } from './celebrate.js';
-import { eur, int } from './util.js';
+import { eur, int, num } from './util.js';
 
 const VERB = { buy: 'gekauft', cover: 'eingedeckt', sell: 'verkauft', short: 'leer verkauft' };
 
@@ -23,6 +23,7 @@ export function sumFills(list) {
     mixed: new Set(list.map((f) => f.price)).size > 1, n: list.length,
     fee: add('fee'), realized: add('realized'), tax: add('tax'),
     auction: list.some((f) => f.auction), evening: list.some((f) => f.evening),
+    gap: list.find((f) => f.gap)?.gap ?? null,
   };
 }
 
@@ -33,6 +34,8 @@ export const fillHeadline = (f) => `${int(f.qty)} × ${f.symbol} ${VERB[fillKind
 export function fillDetails(f) {
   const parts = [];
   if (f.mixed) parts.push(`Durchschnitt aus ${int(f.n)} Teilausführungen`);
+  // Stop zur Eröffnung (Server: offex.js): Lücke zwischen Auslöser und Eröffnungskurs
+  if (f.gap) parts.push(`Stop zur Eröffnung: Auslöser ${eur(f.gap.trig)}, Eröffnung ${eur(f.gap.open)} (Lücke ${f.gap.pct > 0 ? '+' : f.gap.pct < 0 ? '−' : ''}${num(Math.abs(f.gap.pct), 1)} %)`);
   if (f.auction) parts.push('Auktion');
   else if (f.evening) parts.push('Abendhandel');
   if (f.fee) parts.push(`Gebühr ${eur(f.fee)}`);

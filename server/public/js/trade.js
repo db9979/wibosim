@@ -33,6 +33,7 @@ import { tradeMarks, orderLevels, levelsKey, overlayText } from './chartmarks.js
 import { psHtml, psUpdate, psApply, psInput } from './possizeui.js';
 import { unlTicket } from './unlockui.js';
 import { isCorpBond, CORP_GROUP, CORP_GROUP_NAME, maturityHtml, fixedBondHtml, wheatHtml, cryptoHint } from './mkt.js';   // Team Märkte
+import { indSmall, ahMark, pxSubHtml, closedBannerHtml, hasInd } from './offex.js';   // Indikation, außerbörslich
 
 const ORDER_TYPES = {
   limit: { label: 'Limit', simple: true },
@@ -114,15 +115,17 @@ function renderMarketList() {
     const prev = S.prevLast.get(t.symbol);
     const flash = prev !== undefined && prev !== t.last ? (t.last > prev ? 'flash-up' : 'flash-down') : '';
     const blocked = rules?.symbols && !rules.symbols.includes(t.symbol);
-    const ind = t.indicative && t.status !== 'continuous'
-      ? `<small class="ind" title="Indikativer Auktionspreis und ausführbares Volumen">ind. ${kurs(t.indicative.price)} · ${compact(t.indicative.volume)} St.</small>` : '';
+    // Auktion: indikativer Preis aus dem Orderbuch; Börse zu: vorbörsliche Indikation (offex.js)
+    const ind = t.indicative && t.status === 'call'
+      ? `<small class="ind" title="Indikativer Auktionspreis und ausführbares Volumen">ind. ${kurs(t.indicative.price)} · ${compact(t.indicative.volume)} St.</small>`
+      : indSmall(t) || (t.indicative && t.status !== 'continuous' ? `<small class="ind" title="Indikativer Auktionspreis und ausführbares Volumen">ind. ${kurs(t.indicative.price)} · ${compact(t.indicative.volume)} St.</small>` : '');
     const extra = kindOf(t) === 'bond' ? `<small class="yl">Rendite ${num(t.yield, 2)} % · Dur. ${num(t.duration, 1)}${Number.isFinite(t.matIn) ? ` · fällig in ${int(t.matIn)} T` : ''}</small>`
       : kindOf(t) === 'etf' ? `<small class="yl">NAV ${num(t.nav)} · Kosten ${num(t.ter * 100, 2)} % p. a.</small>` : '';
     const fav = wl.has(t.symbol);
     // Kopf (Logo, Name, Hinweise) und Kurszellen getrennt: ändern sich nur Kurse, ersetzt patchRows nur diese Zellen
     return { k: t.symbol, head: `<tr class="${t.symbol === S.symbol ? 'sel' : ''} ${blocked ? 'dim' : ''}" data-sym="${esc(t.symbol)}">
       <td><button type="button" class="wl-btn${fav ? ' on' : ''}" data-act="wl" data-sym="${esc(t.symbol)}" data-k="wl-${esc(t.symbol)}" aria-pressed="${fav}" aria-label="${esc(t.symbol)} ${fav ? 'von der Merkliste entfernen' : 'auf die Merkliste'}" title="${fav ? 'Gemerkt' : 'Merken'}">${icon('star')}</button><button type="button" class="sym-btn has-logo" data-act="sym" data-sym="${esc(t.symbol)}" data-k="sym-${esc(t.symbol)}">${logo(t.symbol, { size: 28, name: t.name })}<span class="sym-txt"><b>${esc(t.symbol)}</b>${rules?.symbols?.includes(t.symbol) ? ' <span class="badge-s battle" title="Im Battle handelbar">Battle</span>' : ''}<small>${esc(t.name)}</small>${extra}</span></button><div class="badges">${statusBadges(t)}</div>${ind}</td>`,
-      tail: `<td class="num ${flash}${pxLen(t.last)}">${kurs(t.last)}</td><td class="num">${chg(t.change)}</td>` };
+      tail: `<td class="num ${flash}${pxLen(t.last)}">${kurs(t.last)}${ahMark(t)}</td><td class="num">${chg(t.change)}</td>` };
   };
   const one = (k, html) => ({ k, head: html, tail: '' });
   renderIdxStrip();
@@ -154,7 +157,7 @@ function renderMarketList() {
     // außerhalb der Börsenzeit steht hier der letzte Handelstag – das sagen, sonst wirkt „Fr“ am Samstag falsch
     const d = dayLbl(m.day, { wd: true, year: false });
     const off = m.phase === 'closed';
-    const lbl = !off ? d : m.after === 'weekend' ? `Wochenendhandel · letzter Handelstag ${d}` : m.after ? `Abendhandel · Handelstag ${d}` : `Börse zu · letzter Handelstag ${d}`;
+    const lbl = !off ? d : m.after === 'weekend' ? `außerbörslich · letzter Handelstag ${d}` : m.after ? `außerbörslich · Handelstag ${d}` : `Börse zu · letzter Handelstag ${d}`;
     setText($('#marketMeta'), lbl);
   }
 }
@@ -187,7 +190,7 @@ function renderIdxStrip() {
   patch(el, list.map((x) => {
     const seg = IDX_SEG[x.id] ?? 'all';
     const on = mf.seg === seg;
-    return `<button type="button" class="idx-chip${on ? ' on' : ''}" data-act="mseg" data-seg="${esc(seg)}" data-k="idx-${esc(x.id)}" aria-pressed="${on}" title="${on ? 'Filter aufheben' : `Nur Werte aus ${esc(x.name)} zeigen`}"><span class="idx-n">${esc(x.name)}</span><b class="num">${num(x.value, 0)}</b>${chg(x.change)}${sparkSvg(x.spark, x.change)}</button>`;
+    return `<button type="button" class="idx-chip${on ? ' on' : ''}" data-act="mseg" data-seg="${esc(seg)}" data-k="idx-${esc(x.id)}" aria-pressed="${on}" title="${on ? 'Filter aufheben' : `Nur Werte aus ${esc(x.name)} zeigen`}"><span class="idx-n">${esc(x.name)}</span><b class="num">${num(x.value, 0)}</b>${chg(x.change)}${x.id === 'WIBO10' && S.market?.index?.ind ? `<small class="idx-ind" title="Vorbörsliche Indikation des WIBO-10: ${num(S.market.index.ind.value, 0)} Punkte">Ind. <span class="${dirCls(S.market.index.ind.change)}">${pct(S.market.index.ind.change)}</span></small>` : ''}${sparkSvg(x.spark, x.change)}</button>`;
   }).join('') + `<button type="button" class="linkish idx-more" data-act="indexView" data-id="${esc(IDX_ID[mf.seg] ?? 'WIBOALL')}" data-k="idx-more">Indizes im Detail</button>`);
 }
 const IDX_ID = Object.fromEntries(Object.entries(IDX_SEG).map(([k, v]) => [v, k]));
@@ -454,10 +457,18 @@ function resOpt(since) {
   return { ms: shownRes(), levels, from, onRes: chartRes };
 }
 
+/** außerbörslicher Zeitraum im Tageschart: ab dem letzten Handelsschluss bis zur nächsten Eröffnung (offex.js) */
+function offZone() {
+  const m = S.market;
+  if (!m?.lastCloseAt) return null;
+  return { from: m.lastCloseAt, to: m.openedAt > m.lastCloseAt ? m.openedAt : null, label: 'außerbörslich' };
+}
+
 function drawChart() {
   if (!chart) return;
   const t = ticker();
-  const ind = t?.indicative && t.status !== 'continuous' ? t.indicative.price : null;
+  // Auktion: indikativer Preis; Börse zu: vorbörsliche Indikation (offex.js)
+  const ind = t?.indicative && t.status === 'call' ? t.indicative.price : hasInd(t) ? t.ind.price : t?.indicative && t.status !== 'continuous' ? t.indicative.price : null;
   const style = styleOf(range);
   for (const b of $$('[data-act="chartRange"]')) b.setAttribute('aria-pressed', String(b.dataset.range === range));
   for (const b of $$('[data-act="chartStyle"]')) b.setAttribute('aria-pressed', String(b.dataset.style === style));
@@ -477,11 +488,12 @@ function drawChart() {
     const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
     const multiDay = bars.length > 1 && new Date(bars[0].t).toDateString() !== new Date(bars[bars.length - 1].t).toDateString();
     const wd = (ts) => (multiDay ? `${WD[new Date(ts).getDay()]} ` : '');
-    chart.set(bars, { ...ovOpt, style, viewKey, ind: chartInd, last: t?.last, indicative: ind, prevClose: t?.prevClose, base: t?.prevClose, fit: style !== 'candle',
+    chart.set(bars, { ...ovOpt, style, viewKey, ind: chartInd, last: t?.last, indicative: ind, prevClose: t?.prevClose, base: t?.prevClose, fit: style !== 'candle', off: t?.allDay ? null : offZone(),
       minBars: RES_MIN, res: resOpt(since), xLabel: sec ? (b) => `${wd(b.t)}${timeS(b.t)}` : multiDay ? (b) => `${wd(b.t)}${time(b.t)}` : undefined, liveBar: !!bars.length && now() < bars[bars.length - 1].t + ms,
       tipTitle: (b) => `${multiDay ? `${WD[new Date(b.t).getDay()]} ${date(b.t)} ` : ''}${(sec ? timeS : time)(b.t)} Uhr`, empty: 'Heute noch keine Umsätze – der Verlauf beginnt mit dem ersten Handel.' });
     const what = ms < baseMs() ? `${minuteWord(ms)}-Kerzen` : `${S.market?.turbo ? minuteWord(baseMs()) : 'Minuten'}kerzen`;
-    note.textContent = bars.length ? `${what} seit ${wd(bars[0].t)}${time(bars[0].t)}${multiDay ? ' · Handelstag mit Abend- und Wochenendhandel' : ''} · gestrichelt: Vortagesschluss` : '';
+    const offNote = !t?.allDay && offZone() && bars.some((b) => b.t >= offZone().from) ? ' · golden hinterlegt: außerbörslich (Abend-/Wochenendhandel)' : '';
+    note.textContent = bars.length ? `${what} seit ${wd(bars[0].t)}${time(bars[0].t)}${multiDay ? ' · Handelstag mit Abend- und Wochenendhandel' : ''} · gestrichelt: Vortagesschluss${offNote}` : '';
     patch(stats, t ? statsHtml(t.change, t.high, t.low, 'heute') : '');
     chartLabel(t, t?.change, t?.high, t?.low, 'heute');
     return;
@@ -566,7 +578,7 @@ function renderStock() {
   patch($('#sHead'), `
     <div class="sh-top">
       <div class="sh-id">${logo(t.symbol, { size: 52, name: t.name, cls: 'sh-logo' })}<div><h1 class="sym">${esc(t.symbol)}</h1><span class="muted">${esc(t.name)} · ${esc(kind === 'stock' ? (S.info?.sectors?.[t.sector]?.name ?? t.sector) : className(kind))}${kind === 'stock' && t.seg ? ` · <span class="seg-tag seg-${esc(t.seg)}">${esc(SEG_SHORT[t.seg] ?? t.seg)}</span>` : ''}</span></div></div>
-      <div class="px-big"><span class="num">${kurs(t.last)} €</span> ${chg(t.change)}</div>
+      <div class="px-big"><span class="num">${kurs(t.last)} €</span> ${chg(t.change)}${pxSubHtml(t)}</div>
       <div class="badges">${statusBadges(t, { long: true })}</div>
       <button type="button" class="help-q" data-help="aktie" aria-label="Hilfe: Wertpapier-Seite" title="Hilfe: Wertpapier-Seite">?</button>
       ${kind === 'stock' ? `<div class="sh-prt">${portraitBtn(t.symbol)}</div>` : ''}
@@ -587,13 +599,13 @@ function renderStock() {
   } else if (t.status === 'call') {
     txt = `<b>${esc(S.market?.label ?? 'Auktion')}</b> – Orders werden gesammelt und zu einem Preis ausgeführt.`;
   } else if (t.eve) {
-    txt = `<b>${t.eve.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'}</b> – der Market Maker stellt Kurse (Geld ${kurs(t.eve.bid)} € / Brief ${kurs(t.eve.ask)} €). Abendkurs ${chg(t.close ? (t.last / t.close - 1) * 100 : 0)} ggü. Schlusskurs ${kurs(t.close)} €. Im Orderticket gehen Orders mit „${t.eve.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'} – sofort“ direkt an den Market Maker, mit „Für Eröffnung vormerken“ in die Eröffnungsauktion.`;
+    txt = `<b>${t.eve.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'} (außerbörslich)</b> – der Market Maker stellt Kurse (Geld ${kurs(t.eve.bid)} € / Brief ${kurs(t.eve.ask)} €). ${t.ah ? `Letzter außerbörslicher Kurs ${kurs(t.last)} € (${chg(t.ah.change)} ggü. Schlusskurs ${kurs(t.close)} €).` : `Noch kein Abschluss – der Kurs steht beim Schlusskurs ${kurs(t.close ?? t.last)} €.`} Im Orderticket gehen Orders mit „${t.eve.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'} – sofort“ direkt an den Market Maker, mit „Für Eröffnung vormerken“ in die Eröffnungsauktion.`;
   } else if (t.allDay && ph !== 'continuous') {
     txt = `<b>${esc(t.name)} handelt rund um die Uhr</b> – auch jetzt, während die Börse geschlossen ist. Achtung: nachts ist das Orderbuch dünner.`;
   } else if (ph === 'closed' || ph === 'preopen') {
-    txt = `<b>${ph === 'preopen' ? 'Vorbörse' : 'Börse geschlossen'}</b> – Orders werden für die Eröffnungsauktion gesammelt.`;
+    txt = closedBannerHtml(t, ph);
   }
-  if (t.indicative && t.status !== 'continuous') {
+  if (t.indicative && t.status !== 'continuous' && (t.status === 'call' || !hasInd(t))) {
     const s = t.indicative.surplus;
     txt += ` <span class="ind-line">Indikativ: <b class="num">${kurs(t.indicative.price)} €</b> · ${int(t.indicative.volume)} St.${s ? ` · Überhang ${s > 0 ? 'Kauf' : 'Verkauf'} ${int(Math.abs(s))}` : ''}</span>`;
   }

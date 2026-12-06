@@ -1,13 +1,14 @@
 // Ansichten für Client und Admin-Menü: Profil, Depot, Marktdaten je Takt (tickers/marketView), Kursverlauf,
 // Unternehmensseite, eingestellte Werte, Termine, Morgenbriefing und Spielerliste. Nur lesen – kein Zustand ändern.
 import { PHASE_LABELS, isTradingDate } from '../calendar.js';
-import { SECTORS, MINISTRIES } from '../world.js';
+import { SECTORS, MINISTRIES, INDEX_SYMBOLS } from '../world.js';
 import { ASSET_CLASSES } from '../assets.js';
 import { streakText, epsTTM, payoutNow } from '../fundamentals.js';
 import { buildRange, rangeDays } from '../chartrange.js';
 import { fineLevels } from '../finecandles.js';
 import { ARCHETYPES } from '../bots.js';
 import { publicOrder, COND_LABEL } from '../exchange.js';
+import { indication, afterView, indexIndication } from '../offex.js';
 import { levelOf, TIERS } from '../progress.js';
 import { prefsOf as notifyPrefsOf } from '../notifyprefs.js';
 import { ACHIEVEMENTS } from '../achievements.js';
@@ -85,8 +86,22 @@ export function phaseView(g) {
     phase: ph, label: after ? (after === 'weekend' ? 'Wochenendhandel' : 'Abendhandel') : PHASE_LABELS[ph], endsAt: after ? st.afterEndsAt : endsAt,
     after, afterEndsAt: after ? st.afterEndsAt : null, randomEnd: ph === 'opening' || ph === 'closing',
     openAt: st.openAt, closeAt: st.closeAt, nextPreOpen: st.nextPreOpen, date: g.market.date,
+    lastCloseAt: g.market.lastCloseAt || null, openedAt: g.market.openedAt || null,   // außerbörslicher Bereich im Tageschart
     timeMode: g.cfg.timeMode, turbo: g.clock.turbo, timezone: g.cfg.timezone, serverTime: g.clock.now(),
   };
+}
+
+/**
+ * Kurs-Zusatz je Wert (offex.js): vorbörsliche Indikation (ind), außerbörslicher Kurs (ah). Mit außerbörslichem Kurs
+ * bezieht sich change auf den offiziellen Schlusskurs, dayChange ist die Veränderung des Handelstags (Schluss ggü. Vortag).
+ */
+function offFields(g, s) {
+  const out = {};
+  const ind = indication(g, s);
+  if (ind) out.ind = ind;
+  const ah = afterView(s);
+  if (ah) { out.ah = ah; out.change = rd(ah.change, 3); out.dayChange = rd((s.close / s.prevClose - 1) * 100, 3); }
+  return out;
 }
 
 export function tickers(g) {
@@ -105,6 +120,7 @@ export function tickers(g) {
         issuer: s.issuer ?? null, rating: s.issuer ? g.credit.ratingOf(s.issuer) : null,
         ...(s.matDay ? { matIn: info.matIn } : {}),   // feste Fälligkeit (mktbonds.js): Handelstage bis zur Rückzahlung
         ...(s.kind === 'etf' ? { nav: rd(info.nav, 3), premium: rd(info.premium, 5), ter: info.ter, divYield: rd(info.distYield, 5), exDivIn: info.nextDistIn } : {}),
+        ...offFields(g, s),
       };
     }
     const eps = epsTTM(s.fund);
@@ -122,6 +138,7 @@ export function tickers(g) {
       seg: g.indices.segOf(s.symbol), turnover: Math.round(s.turnover ?? 0),
       ...(g.marks.of(s.symbol) ? { mark: g.marks.of(s.symbol) } : {}),
       ...(s.firm && g.firm?.badge(s.symbol) ? { founder: g.firm.badge(s.symbol).founder } : {}),
+      ...offFields(g, s),
     };
   });
 }
@@ -130,9 +147,18 @@ export function reportingSeason(g) {
   return g.listed().filter((s) => { if (s.kind !== 'stock') return false; const k = s.fund.nextEarningsDay - g.day; return k >= 0 && k <= 3; }).length >= 3;
 }
 
+/** Indikation des WIBO-10 vor der Eröffnung: {value, change} gegenüber dem Schlussstand oder null (offex.js) */
+function indexInd(g) {
+  const members = [...INDEX_SYMBOLS].map((x) => g.stocks.get(x)).filter((s) => s && s.kind === 'stock');
+  const r = indexIndication(g, members);
+  if (!r) return null;
+  const v = g.index().value * r.factor;
+  return { value: rd(v, 2), change: r.change };
+}
+
 export function marketView(g) {
   return {
-    day: g.day, ...g.phaseView(), index: g.index(), indices: g.indices.view(), tickers: g.tickers(), macro: g.econ.publicMacro(),
+    day: g.day, ...g.phaseView(), index: { ...g.index(), ind: indexInd(g) }, indices: g.indices.view(), tickers: g.tickers(), macro: g.econ.publicMacro(),
     marketHaltLevel: g.ex.marketHaltLevel, season: { n: g.season.n, endsAt: g.season.endsAt, scenario: g.season.scenario ? { id: g.season.scenario.id, title: g.season.scenario.title, desc: g.season.scenario.desc } : null },
     politics: { coalition: g.gov.coalition ? g.gov.coalition.parties.map((id) => g.gov.party(id)?.short) : [], rating: g.gov.budget.rating, electionAt: g.gov.election?.done ? null : g.gov.election?.at ?? null, noConfidence: !!g.gov.noConf },
     reportingSeason: g.reportingSeason(),
@@ -378,12 +404,18 @@ export function briefing(g, p) {
   const today = cal.items.filter((i) => (i.dayIn ?? 0) <= 0 && i.ts < Date.now() + DAY);
   const holdings = p ? Object.entries(p.positions).filter(([, x]) => x.qty !== 0).map(([sym, x]) => {
     const s = g.stocks.get(sym);
-    return { symbol: sym, qty: x.qty, last: s.last, prevClose: s.prevClose, indicative: s.indicative?.price ?? null, change: (s.last / s.prevClose - 1) * 100 };
+    // vorbörslich: Indikation (offex.js), in der Eröffnungsauktion der indikative Auktionspreis
+    const ind = indication(g, s);
+    return { symbol: sym, qty: x.qty, last: s.last, prevClose: s.prevClose, indicative: ind?.price ?? s.indicative?.price ?? null, change: (s.last / s.prevClose - 1) * 100 };
   }) : [];
+  // größte vorbörsliche Bewegungen (Indikation gegenüber dem stehenden Kurs), nur Aktien
+  const indMoves = g.listed().filter((s) => s.kind === 'stock').map((s) => ({ s, i: indication(g, s) })).filter((x) => x.i && Math.abs(x.i.change) >= 0.3)
+    .sort((a, b) => Math.abs(b.i.change) - Math.abs(a.i.change)).slice(0, 6)
+    .map(({ s, i }) => ({ symbol: s.symbol, name: s.name, last: s.last, ind: i.price, change: i.change }));
   const ph = g.phaseView();
   return {
     phase: ph, phaseText: ph.label, news, today, holdings, macro: g.econ.publicMacro(),
-    parliament: g.pol.view(p?.id), index: g.index(), reportingSeason: cal.reportingSeason,
+    parliament: g.pol.view(p?.id), index: { ...g.index(), ind: indexInd(g) }, indMoves, reportingSeason: cal.reportingSeason,
     curve: g.assets.curve(), assets: g.tickers().filter((t) => t.kind !== 'stock' && !t.issuer).map((t) => ({ symbol: t.symbol, name: t.name, kind: t.kind, last: t.last, change: t.change, yield: t.yield })),
     government: { coalition: g.gov.view().coalition, rating: g.gov.budget.rating, election: g.gov.election?.done ? null : g.gov.election?.at },
     scenario: g.season.scenario ?? null,

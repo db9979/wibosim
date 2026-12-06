@@ -5642,4 +5642,22 @@ input[data-pp][aria-invalid="true"] { border-color: var(--down); }
 @media (max-width: 640px) {
   .pai-scene, .pai-q.mine { padding: .35rem .5rem; }
   .pai-row .btn { flex: 1 1 auto; }
+/* ---------- Kein Kurs ohne Handel: Indikation, außerbörslich (offex.js) */
+.px-big { flex-wrap: wrap; }
+.px-sub { flex: 1 1 100%; display: flex; flex-direction: column; gap: 2px; font-family: var(--font, inherit); font-size: var(--fs-xs, 12px); font-weight: 400; letter-spacing: 0; color: var(--muted); line-height: 1.35; }
+.px-big .px-sub .up, .px-big .px-sub .down, .px-big .px-sub .flat { font-size: inherit; text-shadow: none; }
+.px-sub b.num { color: var(--text); font-weight: 600; }
+.ah-badge, .ind-badge { display: inline-block; padding: 0 6px; border-radius: 999px; font-size: 11px; font-weight: 600; line-height: 17px; vertical-align: 1px; }
+.ah-badge { color: var(--gold); background: color-mix(in srgb, var(--gold) 14%, transparent); border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent); }
+.ind-badge { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+.ah-badge .gl, .ind-badge .gl { color: inherit; }
+.ah-mark { display: block; font-size: 10px; line-height: 1.2; color: var(--gold); font-weight: 600; letter-spacing: .02em; }
+.ind.ind-pre { color: color-mix(in srgb, var(--accent) 70%, var(--muted)); }
+.ind.ind-pre .up, .ind.ind-pre .down, .ind.ind-pre .flat { font-weight: 600; }
+.dp-pc-mid .ind, .dp-pc-mid .ah-mark { display: inline; margin-left: 4px; }
+td .ind.ind-pre { white-space: nowrap; }
+.idx-chip .idx-ind { display: block; font-size: 10px; line-height: 1.2; color: var(--muted); white-space: nowrap; }
+.brief-ind li { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; padding: 3px 0; }
+@media (max-width: 560px) {
+  .px-sub { font-size: 11.5px; }
 }

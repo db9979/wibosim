@@ -13,6 +13,7 @@
 // WIBO-Mid ist, zählt mit 15 % Bonus auf den Börsenwert, damit Werte an der Grenze nicht jedes Quartal wechseln), dann
 // Gewichte neu setzen. Der Indexstand ändert sich dabei nicht (Verkettung: neue Stückzahlen ergeben denselben Wert).
 // Zwischen zwei Überprüfungen sind die Stückzahlen je Wert fest – Kapitalmaßnahmen verschieben den Index nicht.
+import { exLast } from './offex.js';
 import { INDEX_SYMBOLS, COMPANIES } from './world.js';
 
 // Ausgangszusammensetzung des WIBO-10 (vor jedem Nachrücken). Scheidet ein Wert aus (Rückzug von der Börse), rückt der
@@ -126,7 +127,7 @@ export class Indices {
     const before = Object.fromEntries(INDEX_DEFS.map((d) => [d.id, this.value(d.id)]));
     let replacement = null;
     if (INDEX_SYMBOLS.has(sym)) {
-      const sum = () => [...INDEX_SYMBOLS].reduce((a, x) => { const s = g.stocks.get(x); return a + (s ? s.last * s.baseShares : 0); }, 0);
+      const sum = () => [...INDEX_SYMBOLS].reduce((a, x) => { const s = g.stocks.get(x); return a + (s ? exLast(s) * s.baseShares : 0); }, 0);
       const old = sum(), base = this.w10Base();
       INDEX_SYMBOLS.delete(sym);
       const cand = this.stocks().filter((s) => !INDEX_SYMBOLS.has(s.symbol) && s.last > 0 && s.symbol !== sym).sort((a, b) => b.last * b.shares - a.last * a.shares);
@@ -148,7 +149,7 @@ export class Indices {
   }
 
   /** Summe des WIBO-10 (Kurs × Ausgangsstückzahl) – für die Verkettung bei Kapitalmaßnahmen */
-  w10Sum() { return [...INDEX_SYMBOLS].reduce((a, x) => { const s = this.g.stocks.get(x); return a + (s && !s.delisted ? s.last * s.baseShares : 0); }, 0); }
+  w10Sum() { return [...INDEX_SYMBOLS].reduce((a, x) => { const s = this.g.stocks.get(x); return a + (s && !s.delisted ? exLast(s) * s.baseShares : 0); }, 0); }
 
   /**
    * Abspaltung (spinoff.js), nachdem der Kurs der Mutter angepasst wurde: Wie an echten Börsen kommt die Tochter mit
@@ -197,7 +198,7 @@ export class Indices {
     let v = 0;
     for (const sym in units) {
       const s = this.g.stocks.get(sym);
-      if (s) v += units[sym] * s[field];
+      if (s) v += units[sym] * (field === 'last' ? exLast(s) : s[field]);   // außerbörsliche Abendkurse zählen nicht
     }
     return v;
   }
@@ -205,7 +206,7 @@ export class Indices {
   /** Überprüfung: Segmente und Gewichte neu setzen, Indexstand bleibt (Verkettung) */
   rebalance({ silent = false } = {}) {
     const g = this.g;
-    const list = this.stocks().map((s) => ({ symbol: s.symbol, name: s.name, mcap: s.last * s.shares, s }));
+    const list = this.stocks().map((s) => ({ symbol: s.symbol, name: s.name, mcap: exLast(s) * s.shares, s }));
     const prev = { ...this.st.seg };
     const seg = assignSegments(list, prev);
     const ups = [], downs = [];
@@ -222,7 +223,7 @@ export class Indices {
       const level = Number.isFinite(old) && old > 0 ? old : def.base;
       const w = cappedWeights(Object.fromEntries(members.map((x) => [x.symbol, x.mcap])), def.cap ?? 1);
       const units = {};
-      for (const x of members) if (w[x.symbol] > 0 && x.s.last > 0) units[x.symbol] = (w[x.symbol] * level) / x.s.last;
+      for (const x of members) if (w[x.symbol] > 0 && exLast(x.s) > 0) units[x.symbol] = (w[x.symbol] * level) / exLast(x.s);
       this.st.idx[def.id] = { units };
     }
     this.st.seg = seg;
@@ -331,7 +332,8 @@ export class Indices {
 
   /** Kurzansicht für die Marktdaten (jeder Takt) */
   view() {
-    const sp = this.#spark(['opening', 'continuous', 'closing'].includes(this.g.market?.phase) || !!this.g.afterHours?.());
+    // Tagesverlauf nur im Börsenhandel: Indizes werden außerbörslich nicht berechnet (offex.js)
+    const sp = this.#spark(['opening', 'continuous', 'closing'].includes(this.g.market?.phase));
     return INDEX_DEFS.map((d) => {
       const v = this.value(d.id), p = this.value(d.id, 'prevClose');
       const pts = sp.pts[d.id] ?? [];

@@ -130,9 +130,9 @@ Schlüssel `__proto__`, `constructor` oder `prototype` (in jeder Tiefe) und mehr
 
 ## Datenstrukturen (Auszug)
 
-**market**: `{day, phase ('closed'|'preopen'|'opening'|'continuous'|'closing'), label, endsAt, randomEnd, openAt, closeAt, nextPreOpen, date, timeMode (im Betrieb immer `realtime`), turbo (nur mit der internen schnellen Uhr `true`), timezone, serverTime, index: {value, change}, tickers[], macro, marketHaltLevel, season: {n, endsAt}, reportingSeason}`
+**market**: `{day, phase ('closed'|'preopen'|'opening'|'continuous'|'closing'), label, endsAt, randomEnd, openAt, closeAt, nextPreOpen, date, timeMode (im Betrieb immer `realtime`), turbo (nur mit der internen schnellen Uhr `true`), timezone, serverTime, lastCloseAt, openedAt (außerbörslicher Bereich im Tageschart), index: {value, change, ind: {value, change}|null (vorbörsliche Indikation des WIBO-10)}, tickers[], macro, marketHaltLevel, season: {n, endsAt}, reportingSeason}`
 
-**ticker**: `{symbol, name, sector, last, prevClose, open, change, high, low, volume, bid, ask, mcap, vol, pe, divYield, status ('continuous'|'vola'|'call'|'closed'), volaEndsAt, indicative: {price, volume, surplus}|null, htb, borrowRate, earningsIn, exDivIn}`
+**ticker**: `{symbol, name, sector, last, prevClose, open, change, high, low, volume, bid, ask, mcap, vol, pe, divYield, status ('continuous'|'vola'|'call'|'closed'), volaEndsAt, indicative: {price, volume, surplus}|null, htb, borrowRate, earningsIn, exDivIn, ind?, ah?, dayChange?}` – „Kein Kurs ohne Handel“ (`src/offex.js`): `last` ändert sich bei Börsenwerten nur mit echten Abschlüssen. `ind: {price, change}` (nur bei geschlossener Börse und in der Vorbörse, nicht Krypto): vorbörsliche Indikation, `change` in % gegenüber `last`. `ah: {venue ('evening'|'weekend'), price, close, change, ts}`: der letzte Kurs stammt aus dem Abend-/Wochenendhandel (außerbörslich, bis zur nächsten Eröffnung); dann bezieht sich `change` auf den offiziellen Schlusskurs `close`, `dayChange` ist die Veränderung des Handelstags (Schluss ggü. Vortag).
 
 **macro**: `{rate, inflation, gdp, unemployment, consensus, surprise, releasedAt, sentiment, sectorMood, cb: {probs: {'-0.25': 0.2, '0': 0.7, …}, mean, day, hint}, cbAt, lastDecision, history[], targets}`
 
@@ -173,7 +173,7 @@ Schlüssel `__proto__`, `constructor` oder `prototype` (in jeder Tiefe) und mehr
 
 **calendar.items**: `{ts, dayIn?, kind ('earnings'|'exdiv'|'macro'|'cb'|'bill'|'law'|'auction'|'season'), symbol?, title, detail?}`
 
-**briefing**: `{phase, phaseText, news[], today[], holdings[{symbol, qty, last, prevClose, indicative, change}], macro, parliament, index, reportingSeason}`
+**briefing**: `{phase, phaseText, news[], today[], holdings[{symbol, qty, last, prevClose, indicative, change}], macro, parliament, index {value, change, ind}, indMoves[{symbol, name, last, ind, change}], reportingSeason}` – `holdings[].indicative`: vorbörsliche Indikation bzw. in der Eröffnungsauktion der indikative Auktionspreis; `indMoves`: bis zu 6 Aktien mit der größten Indikation (ab 0,3 %).
 
 **recap**: `{season, returnPct, equity, rank, of, percentile, trades, bestTrade, worstTrade, winRate, sharpe, tier, newTier, leagueChange, xp, level}`
 
@@ -332,6 +332,10 @@ Gruppe „KI-Auswertung“: `news.llmEnabled`, `news.llmUrl` (OpenAI-kompatibel,
 
 - **Abend- und Wochenendhandel**: `market.after` = `'evening'|'weekend'|null`, `market.afterEndsAt`; `phaseView.label`
   „Abendhandel“/„Wochenendhandel“. Ticker zusätzlich `close` (Schlusskurs) und `eve` (`{bid, ask, mid, maxQty, venue}` oder `null`).
+  Seit 0.90 folgt `last` nicht mehr der Quote: nur ein Abschluss setzt den Kurs (außerbörslich, Ticker `ah`); die Mitte der Quote
+  ist die Indikation (`ind`). Index und Indizes rechnen mit dem Schlusskurs. Stops, Knock-outs, Margin-Prüfung und Kursalarme
+  greifen bei Börsenwerten nur im Börsenhandel, also nach einer Lücke mit dem Eröffnungskurs: `condTriggered` trägt dann
+  `gap {trig, open, pct}`, die Ausführung (`fill`) ebenso `gap`, `derivKO` ein `gap` (Prozent zur Schwelle); der Kursalarm meldet sich „zur Eröffnung“.
   - Order mit `venue: 'evening'` (nur `market`/`limit`) wird sofort gegen den Market Maker (`bot:mm`) ausgeführt; Menge ≤ `maxQty`,
     Limit muss den Quote treffen. Fill-Art `evening`.
   - Einstellungen (Gruppe „Abend & Wochenende“): `eveningTrading` (`EVENING=off`), `eveningEnd`, `weekendTrading`, `weekendStart`,
@@ -413,7 +417,7 @@ Methoden: `initialize`, `ping`, `tools/list`, `tools/call`; alles andere → `-3
 |---|---|---|
 | `market_overview` | read | Phase, Handelstag, Saison, Indizes, Konjunktur, Zinsen, größte Bewegungen |
 | `list_instruments` | read | Wertpapiere, filterbar nach Art, Branche, Segment, Suchtext |
-| `get_quote` | read | Kurs, Geld/Brief, Tagesspanne, Handelsart (fortlaufend/Auktion) |
+| `get_quote` | read | Kurs, Geld/Brief, Tagesspanne, Handelsart (fortlaufend/Auktion), außerbörslicher Kurs (`offExchange`) und vorbörsliche Indikation (`indication`) |
 | `get_company` | read | Kennzahlen, Dividende, Termine, Fonds-/ETF-Daten |
 | `list_bonds` | read | Unternehmensanleihen: Rating, Kupon, Rendite, Risikoaufschlag, Fälligkeit, letzte Emissionen/Ausfälle |
 | `get_chart` | read | Kursverlauf (verdichtet) |

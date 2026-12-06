@@ -112,7 +112,12 @@ function openMarket(g) {
     vol += r.volume ?? 0;
     s.open = s.high = s.low = s.last;
   }
+  g.market.openedAt = g.clock.now();   // Ende des außerbörslichen Bereichs im Tageschart (offex.js)
   setPhase(g, 'continuous');
+  // Eröffnungslücke (offex.js): Stops, Margin, Knock-outs und Kursalarme greifen erst jetzt – mit dem Eröffnungskurs
+  try { g.ex.onOpen(); } catch (e) { console.warn('[eröffnung]', e.message); }
+  try { g.derivs.onOpen(); } catch (e) { console.warn('[hebel]', e.message); }
+  try { g.after.onOpen(); } catch (e) { console.warn('[alarme]', e.message); }
   try { g.predict.onOpen(); } catch (e) { console.warn('[tipps]', e.message); }
   try { g.bat.wk.onOpen(); } catch (e) { console.warn('[montags-tipp]', e.message); }   // Eröffnungskurse für den Montags-Tipp
   g.log('market', `Eröffnungsauktion beendet – fortlaufender Handel (${vol.toLocaleString('de-DE')} Stück in der Auktion)`);
@@ -125,6 +130,7 @@ function closeDay(g) {
     if (s.delisted) continue;
     if (!s.allDay) g.ex.uncross(s, 'close');
     s.close = s.last;
+    s.ah = null;   // außerbörslicher Kurs (offex.js) gilt nur bis zum nächsten Schluss bzw. zur Eröffnung
     s.turnoverAvg = 0.8 * (s.turnoverAvg ?? s.turnover) + 0.2 * s.turnover;
     s.flowPrev = { ...s.flow, players: s.playerFlow, day: g.day };
     try { g.store.recordBar({ symbol: s.symbol, day: g.day, ts: now, o: s.open, h: s.high, l: s.low, c: s.close, v: s.volume }); } catch (e) { console.warn('[store]', e.message); }

@@ -18,6 +18,7 @@ import { INDEX_SYMBOLS, COMPANIES } from './world.js';
 import { registerTodo } from './todo.js';
 import { clamp, fmt, normCdf } from './util.js';
 import { depthNotional } from './exchange.js';
+import { gapPct } from './offex.js';
 
 export const ISSUER = 'Wiborische Handelsbank';
 export const IDX = 'WIBO10';
@@ -511,22 +512,42 @@ export class Derivs {
     return { lo, hi };
   }
 
-  #checkKnockouts(spotOnly) {
+  /**
+   * Wird der Basiswert gerade börslich gehandelt? Knock-outs greifen nur dann (offex.js): Abendkurse und stehende Kurse der
+   * Nacht lösen nichts aus, eine Lücke über die Schwelle wirkt erst mit dem Eröffnungskurs. Krypto handelt durchgehend.
+   */
+  #live(u) {
+    const g = this.g;
+    if (u === IDX) return g.market.phase === 'continuous';
+    const s = g.stocks.get(u);
+    return !!s && (s.allDay || g.market.phase === 'continuous');
+  }
+
+  /** nach der Eröffnungsauktion (game/day.js): Schwellen sofort mit dem Eröffnungskurs prüfen */
+  onOpen() { this.#checkKnockouts(false, true); }
+
+  #checkKnockouts(spotOnly, open = false) {
     const now = this.g.clock.now();
     const since = this.lastKoTs || now;
     this.lastKoTs = now;
     const ranges = new Map();
     for (const p of [...this.products.values()]) {
       if (p.status !== 'active' || isWarrant(p.kind)) continue;
+      if (!this.#live(p.u)) continue;
+      if (open && !ranges.has(p.u)) {
+        // Eröffnung: nur der Eröffnungskurs zählt (Abendtrades auf dem Band sind außerbörslich)
+        const S = this.spot(p.u);
+        ranges.set(p.u, { lo: S, hi: S });
+      }
       if (!ranges.has(p.u)) ranges.set(p.u, spotOnly ? { lo: this.spot(p.u), hi: this.spot(p.u) } : this.#range(p.u, since));
       const { lo, hi } = ranges.get(p.u);
-      if (p.kind === 'long' ? lo <= p.strike : hi >= p.strike) this.#knockout(p, p.kind === 'long' ? Math.min(lo, p.strike) : Math.max(hi, p.strike));
+      if (p.kind === 'long' ? lo <= p.strike : hi >= p.strike) this.#knockout(p, p.kind === 'long' ? Math.min(lo, p.strike) : Math.max(hi, p.strike), open);
     }
   }
 
   /** Einzelprodukt sofort prüfen (vor jeder Order) */
   checkKo(p) {
-    if (p.status !== 'active' || isWarrant(p.kind)) return false;
+    if (p.status !== 'active' || isWarrant(p.kind) || !this.#live(p.u)) return false;
     const S = this.spot(p.u);
     if (p.kind === 'long' ? S <= p.strike : S >= p.strike) { this.#knockout(p, S); return true; }
     return false;
@@ -566,8 +587,10 @@ export class Derivs {
     return { qty, realized, amount: qty * px };
   }
 
-  #knockout(p, at) {
+  #knockout(p, at, open = false) {
     const g = this.g;
+    // Lücke zur Eröffnung: der Eröffnungskurs lag schon jenseits der Schwelle (offex.js)
+    const gap = open && Math.abs(at - p.strike) > 1e-9 ? Math.round(gapPct(p.strike, at) * 100) / 100 : null;
     p.status = 'ko';
     p.endedAt = g.clock.now();
     p.endDay = g.day;
@@ -579,9 +602,11 @@ export class Derivs {
       const owner = g.ownerOf(acc);
       const pl = g.players.get(owner);
       const where = acc.kind === 'fund' ? ' (Clan-Fonds)' : acc.owner ? ' (Battle-Depot)' : '';
-      const text = `${this.uName(p.u)} hat die Knock-out-Schwelle von ${fmt(p.strike)} berührt (${fmt(at)}). Deine ${r.qty} Stück verfallen wertlos – Verlust ${fmt(-r.realized)} €${where}.`;
+      const hit = gap === null ? `hat die Knock-out-Schwelle von ${fmt(p.strike)} berührt (${fmt(at)})`
+        : `hat zur Eröffnung jenseits der Knock-out-Schwelle von ${fmt(p.strike)} eröffnet (Eröffnungskurs ${fmt(at)}, Lücke ${gap > 0 ? '+' : gap < 0 ? '−' : ''}${fmt(Math.abs(gap))} %)`;
+      const text = `${this.uName(p.u)} ${hit}. Deine ${r.qty} Stück verfallen wertlos – Verlust ${fmt(-r.realized)} €${where}.`;
       g.notify(owner, { kind: 'deriv', title: `Knock-out: ${this.name(p)}`, text, action: { symbol: p.u === IDX ? indexList()[0] : p.u } });
-      g.sendTo(owner, { type: 'derivKO', id: p.id, name: this.name(p), u: p.u, strike: p.strike, spot: at, qty: r.qty, loss: -r.realized, account: acc.kind === 'fund' ? 'fund' : acc.owner ? 'battle' : 'main' });
+      g.sendTo(owner, { type: 'derivKO', id: p.id, name: this.name(p), u: p.u, strike: p.strike, spot: at, ...(gap !== null ? { gap } : {}), qty: r.qty, loss: -r.realized, account: acc.kind === 'fund' ? 'fund' : acc.owner ? 'battle' : 'main' });
       if (pl) {
         pl.derivHits = [...(pl.derivHits ?? []).filter((x) => x.day === g.day), { id: p.id, name: this.name(p), u: p.u, qty: r.qty, loss: -r.realized, day: g.day, kind: 'ko' }].slice(-10);
         g.unlock(pl, 'lever_ko');

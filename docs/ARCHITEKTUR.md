@@ -320,3 +320,19 @@ Beleidigungen; die Namen der erfundenen Parteien sind erlaubt. Texte von Spieler
 Alles, was zählt, bleibt nach Regel: Wirkung von Vorlagen, Abstimmungen, Umfragewirkung von Duell und Wahlkampf, Folgen
 eines Skandals, Bürgernähe (`goodAnswer`, gedeckelt mit `polAiCivicMax`). Der Client zeigt die Texte in
 `public/js/polai.js` (Gesetzgebung, Parteien & Wahl, Morgenbriefing). Prüfen: `src/polai.test.js`.
+## Kein Kurs ohne Handel (`offex.js`, `public/js/offex.js`)
+
+Börsenwerte (alles außer Krypto, `s.allDay`) bekommen einen neuen Kurs (`s.last`) nur durch einen echten Abschluss:
+fortlaufender Handel, Auktion oder Abend-/Wochenendhandel mit dem Market Maker. Ohne Handel bleibt er stehen.
+
+| Thema | Umsetzung |
+|---|---|
+| Kurs | `exchange.#eveningTick` setzt `s.last` nicht mehr auf die Quote; `placeEvening` lässt den Abschlusspreis stehen und setzt `s.ah = {venue, ts}` (außerbörslich bis zur nächsten Eröffnung, gelöscht in `closeDay` und `ex.onOpen`). Die Quote (`eveningQuote`) ist `fair · e^(imp + eveImp)`, also derselbe Kurs, den die Eröffnungsauktion ohne Orders hätte. |
+| Indikation | `indication(g, s)`: bei `phase` `closed`/`preopen` die Mitte des Market Makers (Abend: Quote, sonst `fair · e^imp`), `change` gegenüber `s.last`. Ticker `ind`, Index `marketView.index.ind` (`indexIndication`), Briefing `index.ind` und `indMoves`, Morgenmail, MCP `get_quote`/Marktüberblick. Nachrichten der handelsfreien Zeit wirken über `economy.#closedNews` gedämpft und gedeckelt auf den fairen Wert, also auf die Indikation. |
+| Eröffnung | Die Indikation wird über die vorhandene Eröffnungsauktion zum Kurs (`auctionLadder` um `fair · e^imp`, ohne Umsatz die Taxe). `game/day.js openMarket` ruft danach `ex.onOpen()` (Abendkurse erledigt, nächster Takt prüft bedingte Orders und Margin mit Eröffnungslücke – erst nachdem die Market Maker das Buch gefüllt haben; `ex.openPending` merkt sich die Werte, deren erste fortlaufende Prüfung noch aussteht, etwa nach einer Volatilitätsunterbrechung), `derivs.onOpen()` (Knock-outs nur gegen den Eröffnungskurs) und `after.onOpen()` (Kursalarme „zur Eröffnung“). |
+| Nur im Börsenhandel | Stops/Take-Profit/Trailing (schon bisher nur `continuous`), Margin (dito), Knock-outs (`derivatives.#live`), Kursalarme (`afterhours.#checkAlerts`). Krypto unverändert rund um die Uhr. |
+| Meldungen | `condTriggered.gap {trig, open, pct}` und Inbox-Hinweis, `fill.gap` (Ausführungsmeldung `public/js/fills.js`), `derivKO.gap`. |
+| Außerbörslich | Ticker `ah {venue, price, close, change, ts}`; mit `ah` bezieht sich `change` auf den offiziellen Schluss, `dayChange` ist der Handelstag. `exLast(s)` (Schlusskurs statt Abendkurs) für `g.index()`, `indices.value`, `w10Sum`; der Tagesverlauf der Indizes läuft nur im Börsenhandel. |
+| Client | `public/js/offex.js`: Kursliste (Indikation unter dem Namen, „außerb.“ in der Kurszelle), Kurskopf der Wertpapier-Seite (`pxSubHtml`), Hinweisband, Depot (`posTag`), WIBO-10-Kachel, Briefing und Plan (`info.js`), Tageschart: `CandleChart` Option `off {from, to}` hinterlegt den außerbörslichen Bereich (`market.lastCloseAt` bis `market.openedAt`). |
+
+Prüfen: `src/offex.test.js` (Nacht, Abendhandel, Stop und Knock-out/Kursalarm zur Eröffnung, Krypto).

@@ -1,11 +1,12 @@
 // Feierabend: alles, was nach Börsenschluss und am Wochenende Spaß macht und auf den nächsten Handelstag vorbereitet.
-//  – Watchlist und Kursalarme (auch für Abendkurse und WiboCoin)
+//  – Watchlist und Kursalarme (Börsenwerte im Börsenhandel, ab der Eröffnung; WiboCoin rund um die Uhr – offex.js)
 //  – Plan für den nächsten Handelstag: gesammelte Auktionsorders, Alarme, Termine der eigenen Werte
 //  – Wochenrückblick nach dem letzten Handelstag der Woche (Rendite, beste/schlechteste Trades, Vergleich mit
 //    Index und Rivalen)
 //  – Clan-Wochenziel „Feierabend“: Tipps, HV-Stimmen und Abendtrades der Mitglieder zählen gemeinsam
 //  – Krypto-Wochenende: am Wochenende ist bei WiboCoin mehr los
 import { uid, fmt, rnd } from './util.js';
+import { indication, afterView } from './offex.js';
 import { isPctAlert, makePctAlert, parsePct, pctAlertHit, pctAlertText, COST_DIRS } from '../public/js/pctalertcore.js';
 
 const MAX_ALERTS = 20, MAX_WATCH = 30, MAX_NOTE = 120;
@@ -90,18 +91,27 @@ export class AfterHours {
     return { alerts: p.alerts };
   }
 
-  #checkAlerts() {
+  /** nach der Eröffnungsauktion (game/day.js): Alarme sofort mit dem Eröffnungskurs prüfen */
+  onOpen() { this.#checkAlerts(true); }
+
+  /**
+   * Kursalarme prüfen. Börsenwerte nur im Börsenhandel: Abendkurse und der stehende Kurs der Nacht lösen nichts aus, eine
+   * Lücke über den Alarmkurs meldet sich mit dem Eröffnungskurs (offex.js). Krypto rund um die Uhr.
+   */
+  #checkAlerts(open = false) {
     const g = this.g;
+    const live = g.market.phase === 'continuous';
     for (const p of g.players.values()) {
       if (!p.alerts?.length) continue;
       const keep = [];
       for (const a of p.alerts) {
         const s = g.stocks.get(a.symbol);
         if (!s) continue;
-        if (isPctAlert(a)) { if (!this.#pctHit(p, a, s) || a.mode === 'day') keep.push(a); continue; }
+        if (!s.allDay && !live) { keep.push(a); continue; }
+        if (isPctAlert(a)) { if (!this.#pctHit(p, a, s, open) || a.mode === 'day') keep.push(a); continue; }
         const hit = a.dir === 'above' ? s.last >= a.price : s.last <= a.price;
         if (!hit) { keep.push(a); continue; }
-        const where = g.afterHours() && !s.allDay ? ' (Abendkurs)' : '';
+        const where = open && !s.allDay ? ' zur Eröffnung' : '';
         g.notify(p.id, { kind: 'alert', title: `Kursalarm ${s.symbol}: ${fmt(s.last)} €${where}`, text: `${s.name} ist ${a.dir === 'above' ? 'über' : 'unter'} ${fmt(a.price)} € ${a.dir === 'above' ? 'gestiegen' : 'gefallen'}.${a.note ? ` Deine Notiz: ${a.note}` : ''}`, action: { symbol: s.symbol } });
         g.sendTo(p.id, { type: 'alert', symbol: s.symbol, price: s.last, target: a.price, dir: a.dir, ...(a.note ? { note: a.note } : {}) });
         // für „Mein Tag“: ausgelöste Alarme des Handelstags (Im Blick behalten)
@@ -112,12 +122,12 @@ export class AfterHours {
   }
 
   /** Prozent-Alarm prüfen und melden (gleiche Wege wie der €-Alarm: notify → Hinweis-Einstellungen, Kategorie Kursalarme) */
-  #pctHit(p, a, s) {
+  #pctHit(p, a, s, open = false) {
     const g = this.g;
     const pos = p.positions?.[s.symbol] ?? null;
     const hit = pctAlertHit(a, s, pos, g.day);
     if (!hit) return false;
-    const where = g.afterHours() && !s.allDay ? ' (Abendkurs)' : '';
+    const where = open && !s.allDay ? ' zur Eröffnung' : '';
     const msg = pctAlertText(a, s, hit, { short: (pos?.qty ?? 0) < 0 });
     g.notify(p.id, { kind: 'alert', title: msg.title + where, text: `${msg.text}${a.note ? ` Deine Notiz: ${a.note}` : ''}`, action: { symbol: s.symbol } });
     g.sendTo(p.id, { type: 'alert', symbol: s.symbol, price: s.last, target: hit.target, dir: hit.dir, mode: a.mode, pct: a.pct, ...(a.dir ? { pdir: a.dir } : {}), move: Math.round(hit.move * 100) / 100, ...(a.note ? { note: a.note } : {}) });
@@ -136,7 +146,7 @@ export class AfterHours {
     const held = new Set(Object.entries(p.positions).filter(([, x]) => x.qty !== 0).map(([k]) => k));
     const watch = (p.watch ?? []).map((sym) => {
       const s = g.stocks.get(sym);
-      return s ? { symbol: sym, name: s.name, last: s.last, close: s.close ?? s.prevClose, change: (s.last / s.prevClose - 1) * 100, eveChange: g.afterHours() && s.close ? (s.last / s.close - 1) * 100 : null, held: held.has(sym) } : null;
+      return s ? { symbol: sym, name: s.name, last: s.last, close: s.close ?? s.prevClose, change: (s.last / s.prevClose - 1) * 100, eveChange: afterView(s)?.change ?? null, ind: indication(g, s), held: held.has(sym) } : null;
     }).filter(Boolean);
     const mine = new Set([...held, ...(p.watch ?? [])]);
     const events = g.calendar().items.filter((i) => (i.symbol && mine.has(i.symbol)) || ['cb', 'macro', 'election'].includes(i.kind)).filter((i) => i.ts >= g.clock.now() - 3_600_000).slice(0, 12);

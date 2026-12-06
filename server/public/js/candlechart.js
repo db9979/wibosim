@@ -79,6 +79,7 @@ function roundRect(ctx, x, y, w, h, r) {
  * Kurschart. set(bars, opt) mit bars [{t?|ts?|day?, o, h, l, c, v}] und
  * opt: {style: 'candle'|'line'|'area', fit (Standardansicht: alles), viewKey (andere Daten → Ausschnitt zurücksetzen),
  *       last, indicative, prevClose (gestrichelt), base (Zeitraumbeginn → Farbe), xLabel(b), tipTitle(b), empty,
+ *       off {from, to?, label?} (außerbörslicher Zeitraum der Kerzen b.t, hinterlegt und beschriftet),
  *       daily (ohne Kursmarke, Beschriftung b.label), ind {ma20, ma50, bb},
  *       marks [{i (Index in bars), buy {qty, px}|null, sell {qty, px}|null, tip [Text]}] eigene Trades (chartmarks.js),
  *       levels [{p, kind: 'stop'|'tp'|'limit', side, label, tip}] aktive eigene Orders als Linien,
@@ -359,6 +360,25 @@ export class CandleChart {
 
     ctx.save();
     ctx.beginPath(); ctx.rect(0, 0, plotW, plotH); ctx.clip();
+    // ---- außerbörslicher Bereich (Abend-/Wochenendhandel, offex.js): Kerzen mit o.off.from ≤ t < o.off.to hinterlegt
+    if (o.off && Number.isFinite(o.off.from)) {
+      const inOff = (b) => Number.isFinite(b?.t) && b.t >= o.off.from && !(b.t >= (o.off.to ?? Infinity));
+      let i0 = -1, i1 = -1;
+      for (let i = 0; i < n; i++) if (inOff(all[i])) { if (i0 < 0) i0 = i; i1 = i; }
+      if (i0 >= 0) {
+        const x0 = Math.max(0, X(i0) - slot / 2), x1 = Math.min(plotW, X(i1) + slot / 2);
+        if (x1 > 0 && x0 < plotW) {
+          ctx.fillStyle = alpha(col.gold, 0.08);
+          ctx.fillRect(x0, 0, x1 - x0, plotH);
+          ctx.strokeStyle = alpha(col.gold, 0.55); ctx.lineWidth = hair; ctx.setLineDash([3, 3]);
+          ctx.beginPath(); ctx.moveTo(snap(x0), 0); ctx.lineTo(snap(x0), plotH); ctx.stroke(); ctx.setLineDash([]);
+          const lbl = o.off.label ?? 'außerbörslich';
+          ctx.font = `600 ${FONT}`; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+          if (x1 - x0 > ctx.measureText(lbl).width + 10) { ctx.fillStyle = alpha(col.gold, 0.9); ctx.fillText(lbl, x0 + 5, padT + 2); }
+          ctx.font = FONT;
+        }
+      }
+    }
     // ---- Volumen (unten, halbtransparent in Kerzenfarbe)
     const bw = Math.max(1, Math.min(slot * k * 0.72, 28));
     for (const g of groups) {

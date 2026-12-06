@@ -86,7 +86,7 @@ export function wireMessages(h) {
     S.market._after = m.phase.after ?? null;
     if (m.phase.after && m.phase.after !== prevAfter) {
       toast(`${m.phase.label} geöffnet – sofort handeln über den Market Maker.`, 'info', { title: 'Börsenuhr', ms: 4500 });
-      if (loggedIn()) setTimeout(() => firstTime('evening', 'Abendhandel', 'Nach Börsenschluss handelst du sofort mit einem Market Maker – mit breiterem Spread und begrenzter Größe. Der Abendkurs zeigt, wohin die Eröffnung tendiert.', { term: 'Abendhandel' }), 5000);
+      if (loggedIn()) setTimeout(() => firstTime('evening', 'Abendhandel', 'Nach Börsenschluss handelst du sofort mit einem Market Maker – mit breiterem Spread und begrenzter Größe. Diese Kurse sind außerbörslich; der offizielle Schlusskurs bleibt sichtbar, Stops und Kursalarme greifen erst zur Eröffnung.', { term: 'Abendhandel' }), 5000);
     }
     else if (prev && prev !== m.phase.phase && ['opening', 'continuous', 'closed'].includes(m.phase.phase)) toast(`${m.phase.label}`, 'info', { title: 'Börsenuhr', ms: 3500 });
   });
@@ -112,7 +112,7 @@ export function wireMessages(h) {
     const t = toast(`${m.symbol}: ${eur(m.amount)} gutgeschrieben${m.tax > 0.005 ? ` · Steuer ${eur(m.tax)} einbehalten` : m.tax < -0.005 ? ` · Steuererstattung ${eur(-m.tax)}` : ''}`, 'ok', { title: 'Dividende', logo: m.symbol, badge: 'dividend' });
     if (Date.now() - coinAt > 4000) { coinAt = Date.now(); burstFrom(t, 'coins', { n: 14 }); }
   });
-  on('condTriggered', (m) => toast(m.text, 'info', { title: 'Bedingte Order', badge: 'order' }));
+  on('condTriggered', (m) => toast(m.text, m.gap ? 'warn' : 'info', { title: m.gap ? 'Stop zur Eröffnung' : 'Bedingte Order', badge: 'order', ms: m.gap ? 9000 : undefined }));
   on('marginWarning', (m) => { toast(`Margin-Auslastung ${num(m.usage * 100, 0)} %. Short-Positionen reduzieren, sonst droht ein Margin Call.`, 'warn', { title: 'Margin-Warnung', ms: 9000, badge: 'margin' }); browserNotify('Margin-Warnung', `Auslastung ${num(m.usage * 100, 0)} %`); });
   on('marginCall', (m) => { toast(m.text, 'err', { title: 'Margin Call', ms: 12000, badge: 'margin' }); browserNotify('Margin Call', m.text); });
   on('regulator', (m) => toast(m.text, 'err', { title: 'Börsenaufsicht (WiBaFin)', ms: 10000, badge: 'regulator' }));

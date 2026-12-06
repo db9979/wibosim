@@ -24,6 +24,7 @@ function setup() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-pa-'));
   const sent = [];
   const g = new Game({ store: new Store(dir), now: () => clock.t, sendTo: (pid, m) => { sent.push(m); } });
+  g.market.phase = 'continuous';   // Kursalarme der Börsenwerte greifen nur im Börsenhandel (offex.js)
   return { g, sent };
 }
 const check = (g) => { g.tickCount = 0; g.after.tick(1000); };

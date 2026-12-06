@@ -19,6 +19,7 @@ function setup() {
   const clock = { t: Date.now() };
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-ah-'));
   const g = new Game({ store: new Store(dir), now: () => clock.t });
+  g.market.phase = 'continuous';   // Kursalarme der Börsenwerte greifen nur im Börsenhandel (offex.js)
   return { g, clock, dir };
 }
 const step = (ctx, n = 1) => { for (let i = 0; i < n; i++) { ctx.clock.t += 1000; ctx.g.tick(); } };

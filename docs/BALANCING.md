@@ -1778,6 +1778,72 @@ brauchen bei 80 Punkten je Saison rund fünf Jahre. Gewichte und Deckel bleiben.
 - Restliche Mehr-Vola im echten Takt (Ist/Ziel 1,16) kommt aus Kursbildung und Nachrichten; im Rahmen.
 - Firmenausfälle (0,4–0,6 je Jahr) weiter beobachten.
 
+## 23. Kein Kurs ohne Handel: Indikation, Eröffnungslücke, außerbörslich (2026-12-06, Basis 0.89)
+
+**Anlass:** Bisher lief der Kurs (`s.last`) nach Handelsschluss mit der Quote des Market Makers mit – auch in der Nacht
+und am Wochenende, ohne dass ein einziges Stück gehandelt wurde. Stops, Knock-outs, Kursalarme, Depotwert, Index und
+Ranglisten reagierten damit auf Kurse, die es an keiner Börse gab.
+
+**Regeln seit 0.90** (`server/src/offex.js`, Client `public/js/offex.js`, Architektur in `docs/ARCHITEKTUR.md`):
+
+1. **Ohne Handel steht der Kurs.** `s.last` ändert sich nur durch echte Abschlüsse (fortlaufender Handel, Auktionen,
+   Abend-/Wochenendhandel mit dem Market Maker). Gilt für Aktien, ETFs/Fonds, Anleihen, Rohstoffe und Derivate;
+   Krypto (`allDay`) handelt rund um die Uhr und ist ausgenommen.
+2. **Vorbörsliche Indikation.** Was nachts passiert (Meldungen, Zahlen, Bewegung des fairen Werts), zeigt
+   `indication(g, s)`: Mitte der Abendquote bzw. `fair · e^imp`, als „Indikation 10,42 € (+1,8 %)“ gegenüber dem Kurs.
+   Sichtbar in Kursliste, Firmenansicht, Depot (dezent), Index-Kacheln (`index.ind`) und im Morgen-Briefing.
+3. **Eröffnungslücke.** Die bestehende Eröffnungsauktion macht die Indikation zum Kurs. Stops/SL/TP, Turbo-Knock-outs,
+   Margin-Prüfung und Kursalarme greifen erst danach, mit dem Eröffnungskurs. Die Meldung nennt Auslöser, Eröffnungskurs
+   und Lücke („Stop-Loss zur Eröffnung ausgelöst … Eröffnungskurs 132,54 € statt Auslöser 135,10 € (Lücke −1,9 %)“). Bleibt
+   ein Wert nach der Auktion unterbrochen (Volatilitätsunterbrechung), zählt seine erste fortlaufende Prüfung als Eröffnung.
+4. **Außerbörslich gekennzeichnet.** Ein Abend-/Wochenendabschluss setzt `s.ah = {venue, ts}` (wird gespeichert, mit der
+   Eröffnung gelöscht). Kopf, Liste und Chart zeigen „außerbörslich“; die Veränderung bezieht sich auf den offiziellen
+   Schluss, der sichtbar bleibt (`ah.close`, `dayChange` = Veränderung des Handelstags).
+5. **Kein Nachtkurs in Kennzahlen.** Index (`exLast`: offizieller Schluss, solange außerbörslich), Indexsparkline (nur
+   Börsenzeit), Depotverlauf, Ranglisten, Battles, Turniere, Saisonwertung, Fonds und Taby rechnen mit `s.last`, das
+   nachts nur noch echte Abschlüsse kennt. MCP `get_quote` nennt Indikation und außerbörslichen Kurs getrennt.
+
+### `closedNewsImpact` / `closedNewsCap`
+
+Beide bleiben (0,5 bzw. ±3 % log. je Wert zwischen Schluss und Eröffnung, Tests 1 / 0). Sie bewegen jetzt nicht mehr den
+Kurs, sondern begrenzen, wie weit Meldungen der handelsfreien Zeit die Indikation und damit die Eröffnungslücke schieben
+können. Meldungen der Vorbörse und Quartalszahlen wirken weiter voll – das ist die gewollte Lücke am Zahlentag.
+
+Messung (Zeitraffer, 2 Welten × 25 Handelstage, 58 Nächte, rund 5.200 Wert-Nächte, Eröffnung gegen Schluss):
+
+| Einstellung | Median \|Lücke\| | p90 | p99 | Anteil > 3 % | WIBO-10 \|Lücke\| Ø | Nachtkurse ohne Handel |
+|---|---|---|---|---|---|---|
+| 0,5 / ±3 % (Standard) | 0,71 % | 3,25 % | 10,9 % | 11,2 % | 0,93 % | 0 |
+| ohne Nachtmeldungen (0) | 0,63 % | 2,62 % | 11,0 % | 8,4 % | 0,72 % | 0 |
+| voll, ohne Deckel (1 / 0) | 0,66 % | 2,88 % | 10,8 % | 9,5 % | 0,71 % | 0 |
+
+Die Nachtmeldungen tragen also nur wenig zur Lücke bei (Unterschiede liegen im Rauschen der Welten); die großen Lücken
+(p99 ≈ 11 %) kommen von Zahlen und Ereignissen der Vorbörse. Kein Grund, die Werte zu ändern. Die Spalte „Nachtkurse
+ohne Handel“ zählt Werte, deren Kurs sich zwischen Schluss und Eröffnung ohne außerbörslichen Abschluss bewegte: 0.
+
+### Firmenausfälle (Befund 3 aus Abschnitt 22)
+
+Nachgemessen mit `balance-years.mjs --mode realtime --years 1` über 16 neue Seeds (9–17, 19 und 20–25; Seed 18 fiel wegen
+eines vollen Datenträgers aus): 4 Ausfälle in 10 Spieljahren (0,4 je Jahr, 0–2) und 5 in 6 Spieljahren (0,8, 0–2), zusammen
+9 in 16 Spieljahren = **0,56 je Spieljahr**. Mit Abschnitt 22 (0,4–0,6) liegt der Echtzeit-Kalender damit stabil bei etwa
+0,5 je Jahr, das Ziel ist ≈ 0,3. Das 95-%-Intervall (Poisson) für 9 Ereignisse in 16 Jahren reicht von 0,26 bis 1,07 und
+schließt das Ziel noch ein; die Stichprobe ist also nicht **klar** darüber.
+
+Mechanisch gibt es keinen Kalender-Effekt: Geprüft wird je Quartalsbericht (viermal je Spieljahr in jedem Kalender),
+Kapitalmaßnahmen sind je Quartal skaliert (`corporate.newDay`, `/ quarterDays`), und CCC-Werte würfeln zusätzlich nur bei
+Kapitalerhöhung/Rückkauf (wenige Fälle). Der Echtzeit-Lauf hat etwas mehr gelistete Firmen (8 Börsengänge je Jahr) – mehr
+Firmen, mehr Ausfälle. **Keine Änderung**; Empfehlung: einmal 3 Spieljahre × 8 Seeds rechnen (rund 1,5 Stunden) und erst
+bei mehr als 0,5 je Jahr mit Intervall oberhalb von 0,3 die Tabelle `ratings.PD_Q` im Hochzinsbereich um ein Drittel senken.
+
+Nebenbefund (erste 10 Läufe): WIBO-10 je Saison Ø +5,0 % (Median +5,5 %, SD 7,0 %), Jahresrendite Ø +17,4 %, Jahresvola
+Einzelaktien Median 33–35 %, Tagesbewegung p99 6,8 %. Die Abend-/Nachtregel ändert an diesen Größen nichts Messbares; das
+„max“ der Tagesbewegung (über 1.000 %) ist der Insolvenzfall (Kurs gegen null), kein Nachtkurs.
+
+### Offene Punkte
+
+- Depotwert und Ranglisten bewerten außerbörsliche Abschlüsse (Abend-/Wochenendhandel) wie bisher mit ihrem Preis – das
+  sind echte Abschlüsse; nur die Kurse ohne Handel sind entfallen.
+- Knock-outs bei einem Wert in Volatilitätsunterbrechung zur Eröffnung prüft der nächste reguläre Takt (ohne Lückentext).
 ## 24. Spieltiefe: Quartalsbudget, Quartalsnote, Produktreife (2026-12-06, Basis 0.89.0)
 
 ### Regeln

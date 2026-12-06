@@ -8,6 +8,7 @@ import { rnd, clamp, fmt, pushFront } from './util.js';
 import { runBots, auctionLadder } from './bots.js';
 import { VIOLATIONS } from './regulator.js';
 import { checkCryptoBuy, cryptoFillOk } from './cryptocap.js';
+import { gapPct } from './offex.js';
 
 const DAY = 86_400_000;
 const ORDER_TYPES = new Set(['limit', 'market', 'stop', 'stoplimit', 'takeprofit', 'trailing']);
@@ -177,7 +178,9 @@ export class Exchange {
   eveningQuote(s) {
     const after = this.g.afterHours();
     if (!after || s.allDay || s.delisted) return null;
-    const mid = s.fair * Math.exp(s.eveImp ?? 0);
+    // Mitte wie in der Eröffnungsauktion (fairer Wert mit Kursimpuls des Tages) plus eigener Abenddruck: so schließt die
+    // Quote an den Schluss an, und die Indikation (offex.js) zeigt denselben Kurs, den die Eröffnung ohne Orders hätte
+    const mid = s.fair * Math.exp((s.imp ?? 0) + (s.eveImp ?? 0));
     // Small Caps (s.liq < 1): breitere Spanne und kleinere Höchststückzahl beim Market Maker
     const liq = s.liq ?? 1;
     const half = this.cfg.eveningSpread * (1 + 2 * this.g.econ.volNow(s)) * (after === 'weekend' ? 1.5 : 1) / Math.sqrt(liq);
@@ -221,22 +224,34 @@ export class Exchange {
     // dünner Markt: der Market Maker verschiebt seinen Kurs spürbar
     const sign = buy ? 1 : -1;
     s.eveImp = clamp((s.eveImp ?? 0) + (sign * 2 * cfg.impactPerDepth * qty * px) / depthNotional(s), -0.1, 0.1);
-    s.last = this.eveningQuote(s).mid;
+    // Kurs = Preis dieses Abschlusses (#settle), außerbörslich bis zur nächsten Eröffnung (offex.js); die Quote folgt eveImp
+    s.ah = { venue: q.venue, ts };
     this.#countOrder(acc);
     const pl = g.players.get(g.ownerOf(acc));
     if (pl) g.prog.event(pl, 'evening');
     return { id: mine.id, symbol: s.symbol, side: o.side, type: 'evening', qty, filled: qty, price: px, status: 'filled', venue: q.venue };
   }
 
-  /** Takt im Abendhandel: Abendkurs folgt dem fairen Wert, Market-Maker-Druck klingt ab */
+  /**
+   * Takt im Abendhandel: Market-Maker-Druck klingt ab. Die Quote folgt dem fairen Wert, der Kurs (s.last) aber nur echten
+   * Abschlüssen – kein Kurs ohne Handel (offex.js). Früher lief s.last hier mit der Quote mit.
+   */
   #eveningTick(dtMs) {
     const k = Math.exp((-Math.LN2 * dtMs) / (this.g.clock.turbo ? 20_000 : 1_800_000));
-    for (const s of this.g.stocks.values()) {
-      if (s.allDay) continue;
-      s.eveImp = (s.eveImp ?? 0) * k;
-      const q = this.eveningQuote(s);
-      if (q && Math.abs(q.mid - s.last) >= tickOf(q.mid) - 1e-9) s.last = q.mid;
-    }
+    for (const s of this.g.stocks.values()) if (!s.allDay) s.eveImp = (s.eveImp ?? 0) * k;
+  }
+
+  /**
+   * Nach der Eröffnungsauktion (game/day.js openMarket): Abendkurse sind erledigt. Bedingte Orders prüft der nächste Takt
+   * (im selben Spieltakt, nachdem die Market Maker das Buch gefüllt haben – sonst fände der Stop kein Gegenüber) mit dem
+   * Eröffnungskurs; ausgelöste Stops nennen dann die Eröffnungslücke gegenüber ihrem Auslöser. Bleibt ein Wert nach der
+   * Auktion zunächst unterbrochen (Volatilitätsunterbrechung bei großer Lücke), gilt seine erste fortlaufende Prüfung als
+   * Eröffnung (openPending).
+   */
+  onOpen() {
+    this.openPending = new Set();
+    for (const s of this.g.stocks.values()) if (!s.allDay) { s.ah = null; this.openPending.add(s.symbol); }
+    this.openCheck = true;
   }
 
   #countOrder(acc) {
@@ -503,12 +518,14 @@ export class Exchange {
   #processConditional() {
     const fired = new Set();
     const keep = [];
+    const pending = this.openPending;
     for (const c of this.condOrders) {
       if (fired.has(c.oco) && c.oco) continue;            // OCO-Partner bereits ausgelöst
       const s = this.g.stocks.get(c.symbol);
       const acc = this.g.account(c.accountId);
       if (!acc) continue;
       if (c.status !== 'conditional' || !this.isContinuous(s) || c.qty <= 0) { keep.push(c); continue; }
+      const open = !!pending?.has(c.symbol);              // erste fortlaufende Prüfung nach der Eröffnung
       if (c.type === 'trailing') {
         const ref = c.dir === 'below' ? Math.max(c.ref, s.last) : Math.min(c.ref, s.last);
         if (ref !== c.ref) { c.ref = ref; this.g.markDirty(acc); }   // nachgezogener Stopp muss mitgespeichert werden
@@ -526,10 +543,18 @@ export class Exchange {
         this.g.markDirty(acc);   // entfallene Order auch aus dem gespeicherten Stand nehmen
         continue;
       }
+      // Eröffnungslücke: Kurs stand über Nacht, die Eröffnungsauktion liegt jenseits des Auslösers (offex.js)
+      const px0 = s.open ?? s.last;
+      const gap = open && !s.allDay && (c.dir === 'below' ? px0 < trig : px0 > trig) && Math.abs(px0 - trig) >= 0.005 ? { trig, open: px0, pct: Math.round(gapPct(trig, px0) * 100) / 100 } : null;
       try {
-        const o = this.#placeNow(acc, s, { side: c.side, type: c.type === 'stoplimit' ? 'limit' : 'market', qty, price: c.limit, tif: 'day', meta: {} });
+        const o = this.#placeNow(acc, s, { side: c.side, type: c.type === 'stoplimit' ? 'limit' : 'market', qty, price: c.limit, tif: 'day', meta: gap ? { openGap: gap } : {} });
         this.g.coach?.noteTrigger(c, { trig, qty, price: s.last, filled: o.filled ?? 0, status: o.status });
-        this.g.sendTo(c.owner, { type: 'condTriggered', text: `${label} ausgelöst: ${c.side === 'buy' ? 'Kauf' : 'Verkauf'} ${qty} × ${c.symbol} (Auslöser ${fmt(trig)} €)`, order: { status: o.status, filled: o.filled } });
+        const what = `${c.side === 'buy' ? 'Kauf' : 'Verkauf'} ${qty} × ${c.symbol}`;
+        const text = gap
+          ? `${label} zur Eröffnung ausgelöst: ${what} – Eröffnungskurs ${fmt(gap.open)} € statt Auslöser ${fmt(trig)} € (Lücke ${gap.pct > 0 ? '+' : gap.pct < 0 ? '−' : ''}${fmt(Math.abs(gap.pct))} %)`
+          : `${label} ausgelöst: ${what} (Auslöser ${fmt(trig)} €)`;
+        this.g.sendTo(c.owner, { type: 'condTriggered', text, order: { status: o.status, filled: o.filled }, ...(gap ? { gap } : {}) });
+        if (gap) this.g.notify(c.owner, { kind: 'order', title: `${label} ${c.symbol} zur Eröffnung`, text: `${text}. Über Nacht wird nicht gehandelt – der Stop greift erst mit dem ersten Kurs der Eröffnungsauktion.`, action: { symbol: c.symbol } });
         if (c.type !== 'stoplimit' && (o.filled ?? 0) < qty) {
           const rest = qty - (o.filled ?? 0);
           this.g.notify(c.owner, { kind: 'order', title: `${label} ${c.symbol} ${o.filled ? 'nur teilweise' : 'nicht'} ausgeführt`, text: `${o.filled ? `Nur ${o.filled} von ${qty} Stück wurden` : `Keines der ${qty} Stück wurde`} ausgeführt – im Orderbuch fand sich kein Gegenüber. ${rest} Stück liegen weiter im Depot und sind jetzt ohne Stop.` });
@@ -541,6 +566,10 @@ export class Exchange {
       this.g.markDirty(acc);
     }
     this.condOrders = keep.filter((c) => !(c.oco && fired.has(c.oco)));
+    if (pending) {
+      for (const sym of pending) { const s = this.g.stocks.get(sym); if (!s || s.delisted || this.isContinuous(s)) pending.delete(sym); }
+      if (!pending.size) this.openPending = null;
+    }
   }
 
   cancel(p, orderId) {
@@ -612,7 +641,7 @@ export class Exchange {
       const rec = { ts: t.ts, owner, account: acc.id, symbol: s.symbol, side, qty: t.qty, price: t.price, fee, realized, kind: t.auction ? 'auction' : t.evening ? 'evening' : 'trade' };
       g.recordFill(rec);
       g.markDirty(acc);
-      g.sendTo(owner, { type: 'fill', side, symbol: s.symbol, qty: t.qty, price: t.price, account: acc.kind === 'fund' ? 'fund' : acc.owner ? 'battle' : 'main', realized, auction: !!t.auction, evening: !!t.evening, maker: !taker, fee, tax: rec.tax ?? 0, before });   // before: Bestand davor (Client: gekauft/eingedeckt/verkauft/leer verkauft)
+      g.sendTo(owner, { type: 'fill', side, symbol: s.symbol, qty: t.qty, price: t.price, account: acc.kind === 'fund' ? 'fund' : acc.owner ? 'battle' : 'main', realized, auction: !!t.auction, evening: !!t.evening, maker: !taker, fee, tax: rec.tax ?? 0, before, ...(ord.meta.openGap ? { gap: ord.meta.openGap } : {}) });   // before: Bestand davor (Client: gekauft/eingedeckt/verkauft/leer verkauft)
       const p = g.players.get(owner);
       if (p) {
         g.prog.event(p, 'trade');
@@ -969,7 +998,8 @@ export class Exchange {
     if (g.market.phase === 'continuous') {
       this.#endVolas();
       this.#processConditional();
-      if (g.tickCount % 2 === 0) this.#checkMargins();
+      if (g.tickCount % 2 === 0 || this.openCheck) this.#checkMargins();
+      this.openCheck = false;
       this.#processRecalls();
       if (g.tickCount % 5 === 0) this.#checkMarketHalt();
     } else {
