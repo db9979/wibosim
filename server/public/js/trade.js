@@ -14,8 +14,7 @@ import { renderComments } from './social.js';
 import { firstTime } from './help.js';
 import { addPending, settlePending, pendingFor, pendingBadge } from './pending.js';
 import { playConfirm } from './sound.js';
-import { publicCtlHtml } from './firmctl.js';
-import { publicDepthHtml } from './firmdepth.js';
+import { firmPubHtml } from './firmpub.js';   // öffentliche Ansicht einer Spielerfirma
 import { fillToast, sumFills } from './fills.js';
 import { creditHtml, corpBondHtml, ratingBadge } from './credit.js';
 import { renderDerivTab } from './derivs.js';
@@ -61,21 +60,9 @@ const listShown = () => tradeView() && !(S.view === 'handeln' && narrow());
 const stockShown = () => tradeView() && !(S.view === 'markt' && narrow());
 
 // ================================================================ Marktliste
-/** Spielerfirma (firm.js): Gründer, Anteile der Gründergruppe, Haltefrist, Glaubwürdigkeit, Eigengeschäfte */
+/** Spielerfirma: öffentliche Ansicht im Stil des Firmenporträts (firmpub.js; nur was die Firma öffentlich zeigt) */
 function firmHtml(c) {
-  const f = c.firm;
-  if (!f) return '';
-  const lock = Number.isFinite(f.lockUntil) && (S.market?.day ?? 0) < f.lockUntil ? `Haltefrist der Gründer bis Handelstag ${int(f.lockUntil)}` : 'Haltefrist abgelaufen';
-  return `<div class="firm-box"><h3 class="h4">Gründerfirma <span class="badge-s founder-badge">Gründer: ${esc(f.founder)}</span></h3>
-    <p class="small">Diese Aktie gehört zu einer Spielerfirma. Gründer und Mitgründer halten zusammen ${frac(f.groupPct, 1)} und handeln sie nie über das Orderbuch – nur im Handelsfenster nach den Quartalszahlen, öffentlich gemeldet. ${esc(lock)}. Glaubwürdigkeit des Vorstands: ${esc(f.credibility?.text ?? '–')}.</p>
-    ${f.levers ? `<p class="small muted">Strategie: Preis ${esc(f.levers.price)} · ${esc(f.levers.invest)} · Ausrichtung ${esc(f.levers.focus)} · ${esc(f.levers.debt)}${f.levers.guidance ? ` · Prognose ${esc(f.levers.guidance)} · Dividendenquote ${int(f.levers.payout)} %` : ''}</p>` : ''}
-    ${f.dd?.length ? `<ul class="small plain">${f.dd.slice(0, 5).map((d) => `<li>Tag ${int(d.day)}: ${esc(d.name)} (${esc(d.role)}) ${d.side === 'sell' ? 'verkauft' : 'kauft'} ${int(d.qty)} Aktien zu ${num(d.price)} €</li>`).join('')}</ul>` : '<p class="small muted">Noch keine Eigengeschäfte gemeldet.</p>'}
-    ${f.coverage?.list?.[0] ? `<p class="small">${esc(f.coverage.list[0].by)}: ${esc(f.coverage.list[0].rating)}, Kursziel ${num(f.coverage.list[0].target)} €${f.rank ? ` · Unternehmer-Rangliste Platz ${int(f.rank.rank)}` : ''}</p>` : ''}
-    ${f.adhoc?.length ? `<p class="small">Ad-hoc-Meldungen: ${f.adhoc.slice(0, 3).map((a) => `${esc(a.label)} (Tag ${int(a.day)}${a.status === 'uncovered' ? ', nicht gedeckt' : a.status === 'covered' ? ', gedeckt' : ''})`).join(' · ')}</p>` : ''}
-    ${f.notices?.length ? `<p class="small down">Börsenaufsicht: ${esc(f.notices[0].text)}</p>` : ''}
-    ${publicCtlHtml(f, c.symbol)}
-    ${publicDepthHtml(f.depth)}
-  </div>`;
+  return c.firm ? firmPubHtml(c.firm, c.symbol) : '';
 }
 
 function statusBadges(t, { long = false } = {}) {

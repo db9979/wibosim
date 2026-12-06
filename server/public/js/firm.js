@@ -1,7 +1,7 @@
 // Meine Firma (Spielerfirmen): Gründung in drei Schritten (Logo aus dem Pool, Entwurf bleibt in der Sitzung erhalten),
 // danach „Cockpit + Bereiche“: ein kompakter Firmenkopf mit Bereichsleiste (klebt oben), das Cockpit (Kennzahlen mit
-// Trend, „Jetzt entscheiden“, „Zuletzt passiert“, Zwischenstand und Coach, Termine) und die Bereiche Vorstand & Börse,
-// Geschäft, Team, Geld und Berichte. Bereich und Unterbereich stehen in der Adresse (#gruender/<bereich>[/<unter>]).
+// Trend, „Jetzt entscheiden“, Quartalsleiste, Budget, erste Schritte, Quartalsnote, Coach, Termine) und die Bereiche
+// Vorstand, Kapitalmarkt (nur notiert), Geschäft, Team, Geld und Berichte. Bereich und Unterbereich stehen in der Adresse (#gruender/<bereich>[/<unter>]).
 // Die Regeln stehen auf dem Server (firm.js, firmgov.js, firmmodel.js, firminfo.js); hier nur Darstellung und Formulare.
 //
 // Technik: Neuzeichnen per Abgleich (patch … {morph}) mit festen Karten-ids – keine Sprünge, keine verlorenen Eingaben.
@@ -20,6 +20,8 @@ import { tabsHtml, tilesHtml, tabHtml, curTab, setTab, tabPath, initFirmCtl } fr
 import { inboundHtml, milesCardHtml, afterRender as depthAfter, initFirmDepth } from './firmdepth.js';   // Tiefe (Produkte, Meilensteine, Zukäufe)
 import { foundLogoHtml, uploadFoundLogo, firmLogoCtlHtml } from './imgupload.js';   // eigenes Firmenlogo
 import { reportsHtml, cashFlowHtml, calendarHtml, coachHtml, monthlyHtml, initFirmInfo } from './firminfo.js';
+import { loopHtml, budgetHtml, stepsHtml, gradeHtml, leverPreview } from './firmloop.js';   // Spielschleife, Budget, erste Schritte, Note
+import { initFirmPub, credBarHtml } from './firmpub.js';   // öffentliche Ansicht (Dialog für Startups)
 
 const STATUS = { startup: 'Startup', ipo: 'Zeichnung läuft', listed: 'an der Börse', closed: 'beendet' };
 const ENDED = {
@@ -111,6 +113,7 @@ function foundHtml(v) {
           <div class="field"><label for="ffInvest">Investitionen</label><select id="ffInvest">${opts(c?.invest, 'normal')}</select></div></div>
         <div class="row2"><div class="field"><label for="ffFocus">Ausrichtung</label><select id="ffFocus">${opts(c?.focus, 'ausgewogen')}</select></div>
           <div class="field"><label for="ffDebt">Verschuldung</label><select id="ffDebt">${opts(c?.debt, 'niedrig')}</select></div></div>
+        <div id="ffLever">${leverPreview({ price: 'premium', invest: 'normal', focus: 'ausgewogen', debt: 'niedrig' }, c)}</div>
         <div class="row-actions"><button type="button" class="btn ghost" data-act="firmStep" data-step="1">Zurück</button><button type="button" class="btn" data-act="firmStep" data-step="3">Weiter</button></div>`)}
       ${step(3, 'Einlage', `<div class="field"><label for="ffCap">Einlage in Depot-€</label><input id="ffCap" type="number" min="${r.minCapital}" max="${Math.max(r.minCapital, v.maxCapital)}" step="1000" value="${r.minCapital}" required><small class="muted" id="ffCapHint">${dep(r.minCapital)} = ${mio(r.minCapital * r.scale)} Firmenkapital (Maßstab 1 : ${int(r.scale)})</small><small class="field-err" id="ffCapErr" role="alert"></small></div>
         <p class="muted small">Möglich: ${dep(r.minCapital)} bis ${dep(Math.max(r.minCapital, v.maxCapital))} aus dem Depot. Bis zum Börsengang kommst du nur durch Auflösen (5 % Abwicklungskosten) wieder an das Geld.</p>
@@ -130,12 +133,14 @@ function previewFound() {
   const mark = document.querySelector('#firmFoundForm input[name=firmMark]:checked')?.value ?? null;
   const hint = $('#ffCapHint');
   if (hint) hint.textContent = `${dep(cap)} = ${mio(cap * (v.rules?.scale ?? 1))} Firmenkapital (Maßstab 1 : ${int(v.rules?.scale)})`;
+  const lev = $('#ffLever');
+  if (lev && $('#ffPrice')) lev.innerHTML = leverPreview({ price: $('#ffPrice').value, invest: $('#ffInvest').value, focus: $('#ffFocus').value, debt: $('#ffDebt').value }, v.catalog);
   box.innerHTML = `<div class="firm-prev-card">${markTile('NEU', name, { mark, sector: sec?.id }, 48)}<div><b>${esc(`${name} ${legal}`)}</b><small class="muted">${esc(sec?.name ?? '')} · Sitz ${esc($('#ffHq')?.value ?? '')}${$('#ffRegion') ? ` · Hauptstandort ${esc($('#ffRegion').selectedOptions[0]?.textContent ?? '')}` : ''}</small><small>${esc($('#ffDesc')?.value.trim() ?? '')}</small></div></div>`;
 }
 /** Teaser für Spieler ohne Firma: Spielerfirmen und Rangliste stehen unter „Aufgaben, Ligen & Ranglisten“ */
 function teaserHtml(v) {
   const L = v.firms ?? [];
-  return `<section class="card firm-teaser" id="firmTeaser"><div class="body"><div class="firm-teaser-row">${L.slice(0, 5).map((x) => markTile(x.symbol, x.name, { mark: x.mark, sector: x.sector }, 28)).join('')}</div>
+  return `<section class="card firm-teaser" id="firmTeaser"><div class="body"><div class="firm-teaser-row">${L.slice(0, 5).map((x) => `<button type="button" class="firm-teaser-b" data-act="firmPub" data-sym="${esc(x.symbol)}" aria-label="${esc(`${x.name}: öffentliche Ansicht`)}" title="${esc(x.name)}">${markTile(x.symbol, x.name, { mark: x.mark, sector: x.sector }, 28)}</button>`).join('')}</div>
     <p class="small">${L.length ? `${int(L.length)} Spielerfirma${L.length === 1 ? '' : 'en'} aktiv – wer führt die Unternehmer-Rangliste an?` : 'Noch keine Spielerfirma – sei die erste Gründerin oder der erste Gründer!'}</p>
     <button type="button" class="btn ghost small" data-act="view" data-view="fortschritt" data-tab="firmen">${icon('trophy', { size: 15 })} Spielerfirmen und Rangliste</button></div></section>`;
 }
@@ -233,7 +238,10 @@ function roadHtml(f, v) {
 function cockpitHtml(f, v) {
   const x = f.info ?? {};
   return `${crisisBanner(f)}
+    ${loopHtml(f)}
+    ${stepsHtml(f)}
     <div class="grid2 firm-cockpit">${todoHtml(f)}${kpisHtml(f)}</div>
+    <div class="grid2">${budgetHtml(f)}${gradeHtml(f)}</div>
     <div class="grid2">${recentHtml(f)}${roadHtml(f, v)}${coachHtml(x)}${calendarHtml(x, 3)}</div>
     ${monthlyHtml(f)}
     ${inboundHtml(f)}
@@ -263,7 +271,8 @@ function boardHtml(f, v) {
       <div class="firm-diff" id="fbDiff" aria-live="polite">${open ? '<p class="muted small">Noch keine Änderung – „Unverändert beschließen“ bestätigt den bisherigen Kurs.</p>' : ''}</div>
       <div class="row-actions"><button type="submit" class="btn" id="fbSubmit"${open ? '' : ' disabled'}>Unverändert beschließen</button></div>
     </form>
-    ${listed ? `<p class="small">Glaubwürdigkeit des Vorstands: <b>${esc(f.credibility.text)}</b>${f.credibility.misses ? ` (${int(f.credibility.misses)} verfehlte Prognose${f.credibility.misses === 1 ? '' : 'n'})` : ''}</p>` : ''}`);
+    ${f.play?.budget ? `<p class="small">Investitionsbudget dieses Quartals: <b>${mio(f.play.budget.limit)}</b> (${mio(f.play.budget.used)} verbraucht) – „Investieren“ setzt den Rahmen: ${esc(Object.entries(f.play.budget.factors).map(([k, x]) => `${c.invest.find((y) => y.id === k)?.label ?? k} ×${String(x).replace('.', ',')}`).join(', '))}.</p>` : ''}
+    ${listed ? `<p class="small">Glaubwürdigkeit des Vorstands: <b>${esc(f.credibility.text)}</b> <button type="button" class="linkish" data-act="firmGo" data-area="kapitalmarkt">Verlauf unter „Kapitalmarkt“</button></p>` : ''}`);
 }
 /** Vorher/Nachher der Vorstandssitzung (ohne Neuzeichnen) */
 function boardDiff() {
@@ -420,7 +429,7 @@ function publicGovHtml(f) {
   const why = cov?.list?.length ? (cov.why?.length ? `<p class="muted small">Begründung der Analysten: ${esc(cov.why.join(', '))}</p>` : '') : emptyArt('chart', 'Die Analysten melden sich nach den nächsten Quartalszahlen.', { size: 'sm' });
   const notes = f.notices?.length ? `<h3 class="small">Hinweise der Börsenaufsicht</h3><ul class="small firm-dec">${f.notices.map((x) => `<li><span class="muted">${esc(dayLbl(x.day, { year: false }))}</span> <span class="down">${esc(x.text)}</span>${x.fine ? ` (Bußgeld ${mio(x.fine)})` : ''}</li>`).join('')}</ul>` : '';
   return card('firmAnalysts', 'Analysten &amp; Ansehen', `${ana}${why}
-    <div class="kpis"><div><small>Unternehmer-Rangliste</small><b>${f.rank ? `Platz ${int(f.rank.rank)} von ${int(f.rank.of)}` : '–'}</b><small>${f.rank ? `${int(f.rank.score)} Punkte` : ''}</small></div>
+    <div class="kpis"><div><small>Unternehmer-Rangliste</small><b>${f.rank ? `Platz ${int(f.rank.rank)} von ${int(f.rank.of)}` : '–'}</b><small>${f.rank ? `${int(f.rank.score)} Punkte${f.rank.gap ? ` · ${int(f.rank.gap)} bis Platz ${int(f.rank.rank - 1)}${f.rank.ahead ? ` (${esc(f.rank.ahead.name)})` : ''}` : f.rank.rank === 1 ? ' · Spitze' : ''}` : ''}</small></div>
       <div><small>Wertsteigerung seit Börsengang</small><b>${sPct(f.tsr ?? 0)}</b><small>mit Dividenden</small></div>
       <div><small>Ansehen</small><b>${int(f.reputation ?? 60)}</b><small>von 100</small></div>
       <div><small>Glaubwürdigkeit</small><b>${esc(f.credibility?.text?.split(' – ')[0] ?? '–')}</b></div></div>
@@ -466,12 +475,46 @@ function dangerHtml(f) {
 }
 
 function vorstandHtml(f, v) {
-  const listed = f.status === 'listed';
   return `${offerHtml(f)}
-    <div class="grid2">${boardHtml(f, v)}${ipoHtml(f, v)}${listed ? adhocHtml(f, v) : ''}${listed ? agmHtml(f, v) : ''}${dealHtml(f, v)}${lobbyHtml(f)}</div>
-    ${publicGovHtml(f)}
+    <div class="grid2">${boardHtml(f, v)}${ipoHtml(f, v)}${gradeHtml(f)}${lobbyHtml(f)}</div>
     ${profileHtml(f)}
     ${dangerHtml(f)}`;
+}
+
+// ================================================================ Kapitalmarkt (nur notiert)
+/** Auf einen Blick: Handelsfenster, Haltefrist, Ad-hoc-Kontingent, Hauptversammlung, Analysten, Aufsicht */
+function marketGlanceHtml(f) {
+  const w = f.window ?? {}, g = f.gov ?? {}, li = f.listedInfo ?? {};
+  const day = S.market?.day ?? 0;
+  const lock = Number.isFinite(li.lockUntil) && day < li.lockUntil;
+  const agm = (f.info?.cal ?? []).find((x) => x.kind === 'agm');
+  const cov = f.coverage?.list ?? [];
+  const votes = {};
+  for (const a of cov) votes[a.rating] = (votes[a.rating] ?? 0) + 1;
+  const top = cov.length ? Object.entries(votes).sort((a, b) => b[1] - a[1])[0][0] : null;
+  const k = (label, val, small) => `<div><small>${esc(label)}</small><b>${val}</b><small>${small}</small></div>`;
+  return card('firmMarketGlance', 'Kapitalmarkt auf einen Blick', `<div class="kpis firm-kpis">
+    ${k('Handelsfenster', w.open ? '<span class="up">offen</span>' : 'geschlossen', w.open ? `noch ${int(Math.max(0, (w.max ?? 0) - (w.used ?? 0)))} Stück` : esc(w.why ?? 'öffnet nach den nächsten Zahlen'))}
+    ${k('Haltefrist', lock ? `bis ${esc(dayLbl(li.lockUntil, { year: false }))}` : 'abgelaufen', lock ? `noch ${int(li.lockUntil - day)} Handelstage` : 'Eigengeschäfte im Fenster möglich')}
+    ${k('Ad-hoc-Kontingent', `${int(g.adhocLeft ?? 0)} frei`, 'Meldungen in diesem Quartal')}
+    ${k('Hauptversammlung', g.agmOpen ? '<span class="up">läuft</span>' : agm ? esc(dayLbl(agm.day, { year: false })) : g.agmHeld ? 'getagt' : 'noch offen', agm ? inDays(agm.in) : g.agmHeld ? 'in dieser Saison' : 'Termin setzt die Börse')}
+    ${k('Analysten', top ? esc(top) : '–', cov.length ? `${int(cov.length)} ${cov.length === 1 ? 'Haus' : 'Häuser'} · Kursziel Ø ${num(cov.reduce((a, x) => a + x.target, 0) / cov.length)} €` : 'nach den nächsten Zahlen')}
+    ${k('Börsenaufsicht', f.notices?.length ? `<span class="down">${int(f.notices.length)} Hinweis${f.notices.length === 1 ? '' : 'e'}</span>` : '<span class="up">keine Hinweise</span>', f.notices?.[0] ? esc(dayLbl(f.notices[0].day, { year: false })) : 'bisher sauber')}
+  </div>`);
+}
+/** Glaubwürdigkeit als Balken mit Verlauf je Quartal */
+function credCardHtml(f) {
+  const c = f.play?.cred;
+  if (!c) return '';
+  return card('firmCred', 'Glaubwürdigkeit des Vorstands', `${credBarHtml(c, { id: 'firmCredBar' })}
+    <p class="small muted">${esc(f.credibility?.text ?? '')}</p>
+    ${help('Die Glaubwürdigkeit sinkt, wenn Zahlen die Prognose oder eine Ad-hoc-Meldung nicht decken, und erholt sich langsam mit getroffenen Prognosen. Je höher sie ist, desto stärker glauben die Analysten euren Meldungen – und desto kleiner ist der Abschlag auf den Kurs.')}`);
+}
+function kapitalmarktHtml(f, v) {
+  if (f.status !== 'listed') return vorstandHtml(f, v);
+  return `${marketGlanceHtml(f)}
+    <div class="grid2">${adhocHtml(f, v)}${credCardHtml(f)}${dealHtml(f, v)}${agmHtml(f, v)}</div>
+    ${publicGovHtml(f)}`;
 }
 
 // ================================================================ Geld und Berichte
@@ -502,8 +545,9 @@ function historyHtml(f) {
 // ================================================================ Darstellung
 function areaHtml(f, v) {
   const a = curTab();
-  if (a === 'uebersicht' || (!f.ctl && !f.fin && a !== 'vorstand' && a !== 'berichte')) return cockpitHtml(f, v);
+  if (a === 'uebersicht' || (!f.ctl && !f.fin && a !== 'vorstand' && a !== 'kapitalmarkt' && a !== 'berichte')) return cockpitHtml(f, v);
   if (a === 'vorstand') return vorstandHtml(f, v);
+  if (a === 'kapitalmarkt') return kapitalmarktHtml(f, v);
   if (a === 'berichte') return `${quartersHtml(f)}${reportsHtml(f)}<div class="grid2">${milesCardHtml(f)}${historyHtml(f)}</div>`;
   if (a === 'geld') return tabHtml(f, v, `${inboundHtml(f)}${cashHtml(f)}`) || cashHtml(f);
   return tabHtml(f, v);
@@ -537,7 +581,8 @@ function render(force = false) {
   for (const [id, val] of keep) { const i = el.querySelector(`#${CSS.escape(id)}`); if (i && id !== 'ffSector' && !i.disabled && i.value !== val) i.value = val; }
   draftRestore(el);
   if (!f) previewFound();
-  if (f && curTab() === 'vorstand') { boardDiff(); adhocCheck(); }
+  if (f && curTab() === 'vorstand') boardDiff();
+  if (f && curTab() === 'kapitalmarkt') adhocCheck();
   toastRecent(f);
 }
 
@@ -615,16 +660,35 @@ async function load() {
 }
 const loadSoon = (() => { let t = null; return () => { clearTimeout(t); t = setTimeout(() => { if (S.view === 'gruender') load(); }, 300); }; })();
 
+/** Reicht das Quartalsbudget nicht, meldet der Server „Quartalsbudget reicht nicht …“: Überziehen nur mit Zustimmung
+ *  und gegen Aufschlag – dann dieselbe Aktion noch einmal mit {over: true}. Formulare lesen ihre Werte vorher. */
+const OVER_RE = /^Quartalsbudget reicht nicht/;
 async function run(type, data, msg, form = null) {
   try {
+    const before = S.firmView?.firm?.play?.budget?.used ?? null;
     const r = await request(type, { ...data, lite: true });
     if (r.firm && !r.firm.same) { S.firmView = r.firm; }
     if (form) formDone(form);
     changed('firm');
-    if (msg) toast(typeof msg === 'function' ? msg(r) : msg, 'ok');
+    if (msg) {
+      // sprechende Bestätigung: was ist passiert – und was bleibt im Budget, wenn die Aktion davon zehrt
+      const b = S.firmView?.firm?.play?.budget;
+      const spent = b && before != null ? b.used - before : 0;
+      const tail = spent > 0 ? ` Investitionsbudget: ${mio(spent)} verbucht, ${b.used > b.limit ? `${mio(b.used - b.limit)} überzogen` : `noch ${mio(b.free)} frei`}.` : '';
+      toast(`${typeof msg === 'function' ? msg(r) : msg}${tail}`, 'ok');
+    }
     request('portfolio').then((p) => { S.portfolio = p.portfolio; changed('portfolio'); }).catch(() => {});
     return r;
-  } catch (e) { toast(e.message, 'err'); return null; }
+  } catch (e) {
+    if (OVER_RE.test(e.message) && !data?.over) {
+      const b = S.firmView?.firm?.play?.budget;
+      const html = `<p>${esc(e.message)}</p>${b ? `<p class="small muted">Rahmen dieses Quartals ${mio(b.limit)}, verbraucht ${mio(b.used)}. Überziehen steht öffentlich im Verlauf, kostet ${int((b.feeK ?? 0.25) * 100)} % Aufschlag auf den überzogenen Teil${S.firmView?.firm?.status === 'listed' ? ', etwas Ansehen' : ''} und drückt die Quartalsnote.</p>` : ''}`;
+      if (await ask({ title: 'Budget überschreiten?', html, ok: 'Überschreiten und bezahlen', cancel: 'Im Budget bleiben', danger: true })) return run(type, { ...data, over: true }, msg, form);
+      return null;
+    }
+    toast(e.message, 'err');
+    return null;
+  }
 }
 
 /** Quelle für das Logo eines Startups (noch nicht in der Marktliste) */
@@ -782,6 +846,7 @@ export function initFirm() {
   });
   const reloadCompany = () => import('./trade.js').then((m) => m.loadCompany()).catch(() => {});
   initFirmCtl({ run, render, reloadCompany, goArea });
+  initFirmPub();
   initFirmDepth({ run });
   initFirmInfo({ run, render, reloadCompany });
   sub('firm', () => { if (S.view === 'gruender') render(); });

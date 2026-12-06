@@ -12,9 +12,9 @@ import { mio } from './firmfmt.js';   // eine Skala für alle Firmenbeträge
 
 // Bereiche (Cockpit + Bereiche): Übersicht ist das Cockpit; die übrigen Bereiche bündeln die früheren Reiter. Alte
 // Reiter-Schlüssel (Posteingang, Lesezeichen) bleiben als Aliase gültig.
-export const AREAS = [['uebersicht', 'Übersicht'], ['vorstand', 'Vorstand & Börse'], ['geschaeft', 'Geschäft'], ['team', 'Team'], ['geld', 'Geld'], ['berichte', 'Berichte']];
+export const AREAS = [['uebersicht', 'Übersicht'], ['vorstand', 'Vorstand'], ['kapitalmarkt', 'Kapitalmarkt'], ['geschaeft', 'Geschäft'], ['team', 'Team'], ['geld', 'Geld'], ['berichte', 'Berichte']];
 export const SUBS = { geschaeft: [['projekte', 'Projekte'], ['produkte', 'Produkte'], ['lage', 'Lage & Krisen'], ['partner', 'Partner'], ['marke', 'Marke']] };
-const ALIAS = { projekte: 'geschaeft/projekte', produkte: 'geschaeft/produkte', lage: 'geschaeft/lage', partner: 'geschaeft/partner', marke: 'geschaeft/marke', personal: 'team', finanz: 'geld', zukaeufe: 'geld', kasse: 'geld' };
+const ALIAS = { projekte: 'geschaeft/projekte', produkte: 'geschaeft/produkte', lage: 'geschaeft/lage', partner: 'geschaeft/partner', marke: 'geschaeft/marke', personal: 'team', finanz: 'geld', zukaeufe: 'geld', kasse: 'geld', boerse: 'kapitalmarkt', hv: 'kapitalmarkt', adhoc: 'kapitalmarkt' };
 export const TABS = AREAS;   // ältere Aufrufer
 let tab = 'uebersicht';
 let sub = { geschaeft: 'projekte' };
@@ -35,6 +35,7 @@ const pc = (x, d = 0) => frac(x, d);
 const sgnP = (x, d = 1) => (Number.isFinite(x) ? `${x >= 0 ? '+' : '−'}${num(Math.abs(x) * 100, d)} %` : '–');
 const opt = (list, cur, fmt = (x) => x.label) => list.map((x) => `<option value="${esc(x.id)}"${x.id === cur ? ' selected' : ''}>${esc(fmt(x))}</option>`).join('');
 const card = (title, body, extra = '') => `<div class="card"${extra}><h2 class="card-h">${title}</h2><div class="body">${body}</div></div>`;
+const fv = (r) => r?.firm?.firm ?? null;   // Firmenansicht aus der Antwort (für sprechende Bestätigungen)
 const dis = (f) => (f.isFounder ? '' : ' disabled');
 const onlyFounder = (f) => (f.isFounder ? '' : '<p class="note small">Entscheidungen trifft der Gründer (Vorstand); Mitgründer sehen alles mit.</p>');
 
@@ -51,7 +52,8 @@ function openBy(f) {
 }
 /** Bereichsleiste (klebt unter dem Firmenkopf), dazu die Unterreiter des Bereichs */
 export function tabsHtml(f) {
-  const list = f.ctl ? AREAS : AREAS.filter(([k]) => ['uebersicht', 'vorstand', 'geld', 'berichte'].includes(k));
+  // „Kapitalmarkt“ gibt es erst nach dem Börsengang (Handelsfenster, Hauptversammlung, Ad-hoc, Analysten, Aufsicht)
+  const list = (f.ctl ? AREAS : AREAS.filter(([k]) => ['uebersicht', 'vorstand', 'kapitalmarkt', 'geld', 'berichte'].includes(k))).filter(([k]) => k !== 'kapitalmarkt' || f.status === 'listed');
   if (!list.some(([k]) => k === tab)) tab = 'uebersicht';
   const n = openBy(f);
   const crisis = !!f.ctl?.crisis;
@@ -303,10 +305,13 @@ function partnerHtml(f, cat) {
 }
 function competitionHtml(f) {
   const m = f.mkt, k = m.competition;
+  const sh = f.depth?.share;
+  // Die Anbieter-Tabelle steht unter „Produkte“ (Marktanteil aus den Umsätzen); hier nur die Spielerfirmen mit ihrer Marke
+  const peers = k.rows.filter((r) => !r.me);
   return card('Wettbewerb in der Branche', `
-    <div class="scroll-x"><table class="mini-t"><thead><tr><th>Anbieter</th><th class="num">Marktanteil</th><th class="num">Marke</th></tr></thead><tbody>
-      ${k.rows.map((r) => `<tr${r.me ? ' class="me"' : ''}><td>${esc(r.name)}</td><td class="num">${pc(r.share, 1)}</td><td class="num">${int(r.brand)}</td></tr>`).join('')}
-      <tr><td class="muted">übrige Anbieter (Börse)</td><td class="num">${pc(k.others, 1)}</td><td></td></tr></tbody></table></div>
+    ${sh ? `<p class="small">Euer Marktanteil: <b>${pc(sh.now, 1)}</b>${sh.rank ? `, Platz ${int(sh.rank)} von ${int(sh.n)}` : ''}. <button type="button" class="linkish" data-act="firmTab" data-tab="geschaeft/produkte">Alle Anbieter unter „Produkte“</button></p>` : ''}
+    ${peers.length ? `<div class="scroll-x"><table class="mini-t"><thead><tr><th>Spielerfirma derselben Branche</th><th class="num">Marke</th></tr></thead><tbody>
+      ${peers.map((r) => `<tr><td>${esc(r.name)}</td><td class="num">${int(r.brand)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted small">Keine andere Spielerfirma in eurer Branche – ein Preiskampf träfe nur die Computerfirmen.</p>'}
     <p class="small">Preiskampf: Ihr senkt die Preise – das kostet einmalig etwa ${mio(m.warCost)}, bringt etwas Marktanteil und drückt die Marge der Spielerfirmen derselben Branche. Höchstens alle zwei Quartale.</p>
     ${f.isFounder ? `<div class="row-actions"><button type="button" class="btn ghost" data-act="firmPriceWar"${m.warOk ? '' : ' disabled'}>Preiskampf beginnen</button></div>` : ''}`);
 }
@@ -339,7 +344,7 @@ function idayHtml(f, cat) {
 
 // ================================================================ Öffentlicher Teil (Unternehmensansicht)
 /** Kasten für die Unternehmensansicht: Projekte, Krisen, Aufsichtsrat (Abstimmen), Anleihen (Zeichnen), Investorentag */
-export function publicCtlHtml(f, sym) {
+export function publicCtlHtml(f, sym, o = {}) {
   const c = f?.ctl;
   if (!c) return '';
   const parts = [];
@@ -357,7 +362,7 @@ export function publicCtlHtml(f, sym) {
   if (d) parts.push(`<details${d.report ? '' : ' open'}><summary>Investorentag (Handelstag ${int(d.day)})</summary><p class="small"><b>Aktionärsbrief</b> (${esc(d.tone)}): ${esc(d.letter)}</p>
     ${d.questions.length ? `<ul class="small plain">${d.questions.map((q) => `<li><b>${esc(q.name)}</b>: ${esc(q.text)}${q.answer ? ` – <i>${esc(q.answer)}</i>` : q.auto ? ` – <i>${esc(q.auto.text)}</i> <small class="muted">(Vorstandsbüro)</small>` : ''}</li>`).join('')}</ul>` : ''}
     ${d.report ? `<p class="small"><b>Börsenzeitung:</b> ${esc(d.report.text)}</p>` : `<form class="inline-form firm-q-f" data-sym="${esc(sym)}"><label class="sr" for="fqQ-${esc(sym)}">Frage an den Vorstand</label><input id="fqQ-${esc(sym)}" maxlength="200" placeholder="Deine Frage an den Vorstand"><button type="submit" class="btn small">Fragen</button></form>`}</details>`);
-  parts.push(publicInfoHtml(f, sym));   // grobe Gewinnbrücke, Pressemitteilungen
+  if (o.info !== false) parts.push(publicInfoHtml(f, sym));   // grobe Gewinnbrücke, Pressemitteilungen (firmpub.js zeigt sie selbst)
   return `<div class="firm-ctl-pub">${parts.join('')}</div>`;
 }
 
@@ -390,10 +395,10 @@ export function initFirmCtl({ run, render, reloadCompany, goArea }) {
     else if (act === 'firmProjAccel') { if (await ask({ title: 'Projekt beschleunigen?', text: 'Die nächste Stufe wird gleich mitbezahlt und am selben Tag wie die laufende entschieden – ihre Laufzeit entfällt, aber teurer und riskanter.', ok: 'Beschleunigen' })) run('firmProject', { op: 'accel', id: a.dataset.id }, 'Projekt beschleunigt.'); }
     else if (act === 'firmProjStop') { if (await ask({ title: 'Projekt abbrechen?', text: `Die bisherigen Kosten${a.dataset.spent ? ` (${a.dataset.spent})` : ''} sind verloren; es entstehen keine weiteren.`, ok: 'Projekt abbrechen', cancel: 'Weiterlaufen lassen', danger: true })) run('firmProject', { op: 'stop', id: a.dataset.id }, 'Projekt abgebrochen.'); }
     else if (act === 'firmSiteClose') { if (await ask({ title: 'Standort schließen?', text: 'Die Schließung kostet eine Abfindung aus der Firmenkasse.', ok: 'Standort schließen', cancel: 'Behalten', danger: true })) run('firmSite', { close: a.dataset.region }, 'Standort geschlossen.'); }
-    else if (act === 'firmSubsidy') { if (await ask({ title: `„${a.dataset.label}“ beantragen?`, text: 'Wird die Auflage während der Laufzeit verletzt, fordert das Ministerium 110 % zurück.', ok: 'Beantragen' })) run('firmSubsidy', { id: a.dataset.id }, 'Förderung bewilligt.'); }
+    else if (act === 'firmSubsidy') { if (await ask({ title: `„${a.dataset.label}“ beantragen?`, text: 'Wird die Auflage während der Laufzeit verletzt, fordert das Ministerium 110 % zurück.', ok: 'Beantragen' })) run('firmSubsidy', { id: a.dataset.id }, (r) => `Förderung „${a.dataset.label}“ bewilligt${fv(r)?.mkt?.subsidy ? ` – Auflage: ${fv(r).mkt.subsidy.cond ?? 'einhalten'}` : ''}.`); }
     else if (act === 'firmPartnerAns') run('firmPartner', { op: a.dataset.op, id: a.dataset.id }, a.dataset.op === 'accept' ? 'Vorschlag angenommen.' : 'Vorschlag abgelehnt.');
     else if (act === 'firmSupplyEnd') { if (await ask({ title: 'Liefervertrag kündigen?', text: 'Bei vorzeitiger Kündigung erhält der Partner eine Vertragsstrafe.', ok: 'Kündigen', danger: true })) run('firmPartner', { op: 'end', id: a.dataset.id }, 'Vertrag gekündigt.'); }
-    else if (act === 'firmPriceWar') { if (await ask({ title: 'Preiskampf beginnen?', text: 'Kostet sofort Geld aus der Firmenkasse und trifft die Mitbewerber; öffentlich.', ok: 'Preise senken', danger: true })) run('firmPartner', { op: 'pricewar' }, 'Preiskampf begonnen.'); }
+    else if (act === 'firmPriceWar') { if (await ask({ title: 'Preiskampf beginnen?', text: 'Kostet sofort Geld aus der Firmenkasse und trifft die Mitbewerber; öffentlich.', ok: 'Preise senken', danger: true })) run('firmPartner', { op: 'pricewar' }, (r) => `Preiskampf begonnen – rund ${mio(fv(r)?.mkt?.warCost ?? 0)} Kosten; die Wirkung zeigt sich mit den nächsten Zahlen.`); }
     else if (act === 'firmBoardVote') {
       try { await request('firmPartner', { op: 'vote', symbol: a.dataset.sym, yes: a.dataset.yes === '1' }); toast('Stimme abgegeben.', 'ok'); reloadCompany?.(a.dataset.sym); } catch (err) { toast(err.message, 'err'); }
     } else if (act === 'firmBondsOpen') { await bondsDialog(a.dataset.sym); reloadCompany?.(a.dataset.sym); }
@@ -403,11 +408,11 @@ export function initFirmCtl({ run, render, reloadCompany, goArea }) {
     // Werte sofort festhalten: Während der Rückfrage kann die Seite im Hintergrund neu zeichnen und die Auswahl zurücksetzen
     const snap = Object.fromEntries([...(t.elements ?? [])].filter((x) => x.id).map((x) => [x.id, x.value]));
     const val = (id) => (id in snap ? snap[id] : $(`#${id}`)?.value);
-    if (t.id === 'firmProjForm') { e.preventDefault(); run('firmProject', { op: 'start', size: val('fpSize'), budget: val('fpBudget') }, 'Projekt gestartet.'); }
-    else if (t.classList.contains('firm-proj-f')) { e.preventDefault(); run('firmProject', { op: 'budget', id: t.dataset.id, budget: t.querySelector('select').value }, 'Budget geändert.'); }
+    if (t.id === 'firmProjForm') { e.preventDefault(); const size = val('fpSize'), budget = val('fpBudget'); run('firmProject', { op: 'start', size, budget }, (r) => { const p = fv(r)?.ctl?.projects?.at(-1); return p ? `Projekt „${p.name}“ gestartet (${p.size ?? size})${Number.isFinite(p.stageEnd) ? ` – erste Entscheidung am ${dayLbl(p.stageEnd, { year: false })}` : ''}.` : 'Projekt gestartet.'; }); }
+    else if (t.classList.contains('firm-proj-f')) { e.preventDefault(); run('firmProject', { op: 'budget', id: t.dataset.id, budget: t.querySelector('select').value }, 'Projektbudget geändert – gilt ab der nächsten Stufe.'); }
     else if (t.classList.contains('firm-bid-f')) { e.preventDefault(); const bid = t.querySelector('select').value; if (await ask({ title: 'Angebot abgeben?', text: 'Nach der Vergabe werden alle Angebote veröffentlicht. Kostenabweichungen gehen zulasten der Firma.', ok: 'Abgeben' })) run('firmBid', { id: t.dataset.id, bid }, 'Angebot abgegeben.'); }
-    else if (t.id === 'firmStaffForm') { e.preventDefault(); run('firmStaff', { wage: val('fsWage') }, 'Lohnniveau geändert.'); }
-    else if (t.id === 'firmSiteForm') { e.preventDefault(); if (await ask({ title: 'Standort eröffnen?', text: 'Kostet einmalig Geld aus der Firmenkasse.', ok: 'Eröffnen' })) run('firmSite', { open: val('fsRegion') }, 'Standort eröffnet oder dem Aufsichtsrat vorgelegt.'); }
+    else if (t.id === 'firmStaffForm') { e.preventDefault(); run('firmStaff', { wage: val('fsWage') }, (r) => { const st = fv(r)?.ctl?.staff; return st ? `Lohnniveau geändert – Stimmung ${int(st.mood)} (${st.moodText}).` : 'Lohnniveau geändert.'; }); }
+    else if (t.id === 'firmSiteForm') { e.preventDefault(); if (await ask({ title: 'Standort eröffnen?', text: 'Kostet einmalig Geld aus der Firmenkasse.', ok: 'Eröffnen' })) { const region = val('fsRegion'), name = $('#fsRegion')?.selectedOptions?.[0]?.textContent ?? region; run('firmSite', { open: region }, (r) => (fv(r)?.mkt?.boardReq ? `Standort ${name}: Antrag liegt beim Aufsichtsrat.` : `Standort ${name} eröffnet.`)); } }
     else if (t.id === 'firmHedgeForm') { e.preventDefault(); if (await ask({ title: 'Absicherung abschließen?', text: 'Die Gebühr wird sofort fällig; Gewinn oder Verlust bei Fälligkeit gehen in die Firmenkasse.', ok: 'Absichern' })) run('firmHedge', { inst: val('fhInst'), side: val('fhSide'), frac: Number(val('fhFrac')), quarters: Number(val('fhQ')) }, 'Absicherung abgeschlossen.'); }
     else if (t.id === 'firmBondForm') {
       e.preventDefault();
@@ -422,7 +427,7 @@ export function initFirmCtl({ run, render, reloadCompany, goArea }) {
       const kind = val('fpaKind');
       const d = kind === 'jv' ? { op: 'propose', kind, to: val('fpaTo'), share: Number(val('fpaShare')), size: val('fpaSize') } : { op: 'propose', kind, to: val('fpaTo'), role: val('fpaRole'), price: Number(val('fpaPrice')), quarters: Number(val('fpaQ')) };
       run('firmPartner', d, 'Vorschlag gesendet.');
-    } else if (t.id === 'firmBrandForm') { e.preventDefault(); run('firmBrand', { ads: val('fmAds') }, 'Werbebudget geändert.'); }
+    } else if (t.id === 'firmBrandForm') { e.preventDefault(); run('firmBrand', { ads: val('fmAds') }, (r) => { const b = fv(r)?.ctl?.brand; return b ? `Werbung: ${b.adCost ? `${mio(b.adCost)} je Quartal` : 'keine'} – Markenwert ${int(b.value)} (${b.text}).` : 'Werbebudget geändert.'; }); }
     else if (t.id === 'firmIdayForm') { e.preventDefault(); if (await ask({ title: 'Investorentag ankündigen?', text: 'Der Aktionärsbrief wird sofort veröffentlicht; Mitspieler können zwei Handelstage lang Fragen stellen.', ok: 'Ankündigen' })) run('firmIday', { tone: val('fiTone') }, 'Investorentag angekündigt.', t); }
     else if (t.classList.contains('firm-ans-f')) { e.preventDefault(); run('firmAnswer', { id: t.dataset.id, text: t.querySelector('input').value.trim() }, 'Antwort veröffentlicht.'); }
     else if (t.classList.contains('firm-q-f')) {

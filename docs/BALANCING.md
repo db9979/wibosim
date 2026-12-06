@@ -1777,3 +1777,72 @@ brauchen bei 80 Punkten je Saison rund fünf Jahre. Gewichte und Deckel bleiben.
 - Firmen-Simulation mit dem endgültigen Stand (`volCore`) und größerer Stichprobe wiederholen (Missbrauch, Dominanz).
 - Restliche Mehr-Vola im echten Takt (Ist/Ziel 1,16) kommt aus Kursbildung und Nachrichten; im Rahmen.
 - Firmenausfälle (0,4–0,6 je Jahr) weiter beobachten.
+
+## 24. Spieltiefe: Quartalsbudget, Quartalsnote, Produktreife (2026-12-06, Basis 0.89.0)
+
+### Regeln
+
+- **Investitionsbudget je Quartal** (`firmplay.js`, `BUDGET`): Rahmen = (Quartalsgewinn E + min(E, 1 % der Kasse)) ×
+  Faktor des Hebels „Investieren“ (Gewinn mitnehmen 0,6 · normal 1 · offensiv 1,5); bei Verlust 0. Die Vorstandssitzung
+  setzt ihn neu (`rebudget`). Es zählen Projektstufen (auch laufende), Beschleunigen, höheres Projektbudget, neue Standorte,
+  Werbung je Quartal, Produktpflege und Preiskämpfe. Laufende Kosten sperren nie; neue Vorhaben über dem Rahmen nur mit
+  Zustimmung (`over`): 25 % Aufschlag auf den überzogenen Teil (Brückenposten Zinsen), notiert −2 Ansehen, öffentlicher
+  Beschluss, −1 Notenpunkt.
+- **Quartalsnote**: Zahlen gegen Plan/Prognose (+2 / +1 / −2), operatives Ergebnis (+1 ab +3 %, −1 ab −10 %, nicht im
+  ersten Quartal), gelöste Krisen (+1 je, höchstens +2), verpasste Krisenfrist (−2 je), eingeführte Produkte (+2 je,
+  höchstens +3), gescheiterte Projekte (−1 je, höchstens −2), nicht gedeckte Ad-hoc-Meldung (−2 je), Hinweis der Aufsicht
+  (−2), Budget überzogen (−1) bzw. mindestens 30 % genutzt (+1). Summe ≥ 5 → A, 4 → A−, 3 → B+, 2 → B, 1 → B−, 0 → C+,
+  −1 → C, −2 → C−, darunter D. Die Note ändert keine Spielwerte.
+
+### Messung vorher → nachher (`firmsim --years 1 --seeds 4 --per 2`, Echtzeit-Kalender)
+
+Renditen netto, Median je Strategie (8 Firmen je Strategie; der Index lief in den beiden Läufen verschieden: +16,0 % bzw.
++2,9 %, die Stichprobe ist klein – Unterschiede unter etwa 15 Punkten sind Rauschen):
+
+| Strategie | vorher | nachher | Budget-Auslastung | Ø Notenpunkte |
+|---|---|---|---|---|
+| Vorsichtig | +25,1 % | +0,2 % | 0 % | 1,00 |
+| Gierig | −5,1 % | +17,3 % | 0 % | 1,81 |
+| Macher | −0,2 % | +7,4 % | 65 % | 2,38 |
+| Produktpfleger | +13,2 % | +4,0 % | 67 % | 3,28 |
+| Personaljäger | +10,8 % | +14,7 % | 66 % | 2,94 |
+| Preiskampf | +2,3 % | +6,5 % | 11 % | 0,22 |
+| Pump | −0,1 % | −12,5 % | 0 % | 0,98 |
+| Ehrlich verkaufen | −5,7 % | −6,4 % | 0 % | 0,97 |
+| Ad-hoc-Pump | +7,9 % | +14,8 % | 0 % | 0,88 |
+| Ad-hoc ehrlich | +3,4 % | +3,2 % | 0 % | 1,47 |
+| **Budgetbrecher** (neu) | – | **−10,7 %** | 120 %, 2,0 Überziehungen, 38 € Aufschlag | 0,72 |
+
+- **Missbrauch unprofitabel**: Der Budgetbrecher (alles gleichzeitig, immer überziehen) liegt 18 Punkte (Median) unter
+  dem Macher und hat die zweitschlechteste Note. Überziehen bringt mehr Projekte, aber nicht mehr Produkte (1,3 wie der
+  Macher, 4,1 gescheiterte Projekte gegen 3,0).
+- **Keine dominante Strategie**: Platz 1 der Unternehmer-Rangliste je Lauf: Macher 2×, Ad-hoc-Pump 1×, Preiskampf 1×
+  (vorher Vorsichtig 2×, Produktpfleger 1×, Ad-hoc-Pump 1×). Die Reihenfolge der Renditen kippt zwischen den Läufen.
+- Die Note trennt aktive, ehrliche Führung (Produktpfleger, Personaljäger, Macher: 2,4–3,3 Punkte je Quartal, also B bis
+  B+) von Pump-Strategien und Budgetbrechern (unter 1, also C+ bis B−).
+- 8 Projektstarts des Machers scheiterten am Budget – der Rahmen bremst, wie gewollt, das Durchstarten in einem schwachen
+  Quartal.
+
+### Produktreife: `PROD_MATURE` 10 → 6 (Vorschlag aus Abschnitt 22)
+
+Messung `firmsim --years 4 --seeds 3 --per 2 --strats vorsichtig,macher,produktpfleger,personaljaeger` (Echtzeit-Kalender,
+je Strategie 4 auswertbare Firmen) mit 10 und mit 6 Quartalen Reife:
+
+| | Reife 10 | Reife 6 |
+|---|---|---|
+| Produkte in den Rückgang geraten (Ø je Firma) | 0,00 | 0,56 |
+| Relaunches (Ø je Firma; Produktpfleger) | 0,00 (0,0) | 0,81 (3,3) |
+| ausgelaufen / am Ende im Rückgang | 0,00 / 0,00 | 0,19 / 0,19 |
+| Median netto Vorsichtig / Macher / Produktpfleger / Personaljäger | +83 / −13 / +42 / +56 % | +42 / +43 / +7 / −6 % |
+
+Mit 10 Quartalen erreicht in vier Jahren kein einziges Produkt den Rückgang – Relaunch und Produktpflege (samt Kosten
+und Budget) sind tote Mechanik. Mit 6 Quartalen greifen sie, ohne dass eine Strategie davonzieht (die Renditen kippen
+mit dieser kleinen Stichprobe ohnehin stärker als der Effekt). Übernommen: `PROD_MATURE = 6`; `PROD_EV_K` (mittlere
+Wirkung über den Lebenszyklus für den Erwartungswert der Projekte) passend von 0,8 auf 0,7 (Mittel der Kurve über drei
+Jahre). `PROD_CARE.ext` bleibt 4 (nicht gemessen).
+
+### Offene Punkte
+
+- Ad-hoc-Pump liegt in beiden Ein-Jahres-Läufen vor „Ad-hoc ehrlich“ (Median +7,9 / +14,8 % gegen +3,4 / +3,2 %), trotz
+  Bußgeld und Aufsicht. Stichprobe klein – mit größerer Stichprobe prüfen, ob Bußgeld und Glaubwürdigkeitsabschlag reichen.
+- Größere Stichprobe (mehr Seeds, zwei Jahre) für Budget und Produktreife, wenn Rechenzeit frei ist.

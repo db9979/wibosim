@@ -5431,3 +5431,129 @@ body.firm-own[data-view="gruender"] #vhead { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .firm-prog i { transition: none; }
 }
+
+/* ---------- Spielerfirmen: Spieltiefe (Quartalsleiste, Budget, erste Schritte, Quartalsnote, Kapitalmarkt, öffentliche Ansicht) */
+/* Quartalsleiste: sechs Phasen, darunter die Entscheidungstage auf einer Zeitachse */
+.fl-phases { list-style: none; margin: 0 0 10px; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.fl-phases li { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; font-size: var(--fs-sm); color: var(--muted); position: relative; min-width: 0; }
+.fl-phases li::before { content: ''; position: absolute; top: 11px; left: -50%; right: 50%; height: 2px; background: var(--line); z-index: 0; }
+.fl-phases li:first-child::before { display: none; }
+.fl-phases li.done::before, .fl-phases li.now::before { background: var(--accent); }
+.fl-dot { position: relative; z-index: 1; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--panel3); border: 2px solid var(--line); font-size: 11px; font-weight: 700; color: var(--muted); }
+.fl-phases li.done .fl-dot { background: var(--accent); border-color: var(--accent); color: var(--on-signal); }
+.fl-phases li.now .fl-dot { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); }
+.fl-phases li.now { color: var(--text); font-weight: 600; }
+.fl-l { overflow-wrap: anywhere; line-height: 1.2; }
+.fl-axis { position: relative; height: 26px; margin: 4px 12px 0; border-radius: 999px; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 14%, var(--panel2)), var(--panel2)); border: 1px solid var(--line); }
+.fl-today { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--accent); transform: translateX(-1px); border-radius: 2px; }
+.fl-mark { position: absolute; top: 50%; width: 22px; height: 22px; margin: 0; padding: 0; transform: translate(-50%, -50%); border-radius: 50%; display: grid; place-items: center; background: var(--panel); border: 2px solid var(--gold); color: var(--gold); cursor: pointer; }
+.fl-mark.k-crisis { border-color: var(--down); color: var(--down); }
+.fl-mark.k-agm { border-color: var(--violet); color: var(--violet); }
+.fl-mark:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.fl-axis-l { position: relative; display: flex; justify-content: space-between; margin: 4px 12px 6px; padding: 0 0 16px; }
+.fl-today-l { position: absolute; bottom: 0; transform: translateX(-50%); margin-left: 0; color: var(--accent); font-weight: 600; white-space: nowrap; }
+.fl-marks { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 4px 0; }
+.fl-marks li { display: inline-flex; align-items: center; gap: 4px; }
+.fl-next { margin: 6px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+@media (max-width: 560px) {
+  .fl-phases { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 10px; }
+  .fl-phases li:nth-child(4)::before { display: none; }
+  .fl-axis { margin: 4px 10px 0; }
+}
+
+/* Investitionsbudget: Balken (verbraucht, überzogen), Posten */
+.fb-bar { position: relative; display: flex; height: 14px; border-radius: 999px; background: var(--panel3); overflow: hidden; margin: 4px 0 6px; }
+.fb-bar i { display: block; height: 100%; }
+.fb-used { background: var(--accent); transition: width .4s ease; }
+.fb-bar.tight .fb-used { background: var(--gold); }
+.fb-over { background: repeating-linear-gradient(45deg, var(--down) 0 5px, color-mix(in srgb, var(--down) 55%, var(--panel)) 5px 10px); }
+.fb-lim { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--text); }
+.fb-sum { margin: 0 0 6px; }
+.fb-items { display: grid; gap: 2px; margin: 6px 0; }
+.fb-items li { display: flex; justify-content: space-between; gap: 10px; border-bottom: 1px dashed var(--line); padding: 2px 0; }
+
+/* Deine ersten Schritte */
+.fs-list { display: grid; gap: 8px; margin: 0; }
+.fs-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 6px 8px; border-radius: var(--r-md); }
+.fs-list li > div { display: flex; flex-direction: column; gap: 2px; }
+.fs-list li small { color: var(--muted); }
+.fs-list li.ok { opacity: .72; }
+.fs-list li.ok b { text-decoration: line-through; text-decoration-color: var(--muted); }
+.fs-list li.ok > svg { color: var(--up); }
+.fs-list li.next { background: color-mix(in srgb, var(--accent) 10%, transparent); outline: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
+
+/* Quartalsnote */
+.fq-grade { display: inline-grid; place-items: center; min-width: 30px; height: 30px; padding: 0 6px; border-radius: 8px; font-weight: 800; font-size: 15px; font-variant-numeric: tabular-nums; background: var(--panel3); color: var(--text); }
+.fq-grade.sm { min-width: 22px; height: 18px; font-size: 11px; border-radius: 5px; padding: 0 4px; }
+.fq-grade.lg { min-width: 64px; height: 64px; font-size: 30px; border-radius: 14px; }
+.fq-grade.g-a { background: color-mix(in srgb, var(--up) 22%, var(--panel)); color: var(--up); }
+.fq-grade.g-b { background: color-mix(in srgb, var(--accent) 20%, var(--panel)); color: var(--accent); }
+.fq-grade.g-c { background: color-mix(in srgb, var(--gold) 22%, var(--panel)); color: var(--gold); }
+.fq-grade.g-d { background: color-mix(in srgb, var(--down) 20%, var(--panel)); color: var(--down); }
+.fq-main { display: flex; align-items: center; gap: 14px; }
+.fq-why { display: grid; gap: 3px; margin: 0; }
+.fq-why li { display: flex; align-items: center; gap: 6px; }
+
+/* Glaubwürdigkeit und Quartalsnoten (auch öffentlich) */
+.fpb-meter { height: 10px; border-radius: 999px; background: var(--panel3); overflow: hidden; margin: 4px 0; }
+.fpb-meter i { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
+.fpb-meter.good i { background: var(--up); }
+.fpb-meter.mid i { background: var(--gold); }
+.fpb-meter.bad i { background: var(--down); }
+.fpb-hist, .fpb-rev { list-style: none; margin: 6px 0 0; padding: 0; display: flex; align-items: flex-end; gap: 4px; height: 64px; }
+.fpb-hist li, .fpb-rev li { flex: 1 1 0; max-width: 36px; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px; }
+.fpb-hist i, .fpb-rev i { display: block; width: 100%; border-radius: 4px 4px 0 0; background: color-mix(in srgb, var(--accent) 70%, transparent); }
+.fpb-hist li.miss i { background: var(--down); }
+.fpb-hist span, .fpb-rev span { font-size: 10px; color: var(--muted); }
+.fpb-grades { display: grid; gap: 6px; margin: 0; }
+.fpb-grades li { display: flex; gap: 10px; align-items: center; }
+.fpb-grades li > div { display: flex; flex-direction: column; min-width: 0; }
+.fpb-grades small { color: var(--muted); }
+
+/* Öffentliche Ansicht einer Spielerfirma (Unternehmensansicht, Dialog) – im Stil des Firmenporträts */
+.fpb { border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel); padding: 14px; margin: 10px 0 14px; display: flex; flex-direction: column; gap: 12px; }
+.fpb-head { display: flex; flex-direction: column; gap: 8px; }
+.fpb-id { display: flex; gap: 12px; align-items: center; }
+.fpb-id .tlogo, .fpb-logo { flex: none; border-radius: 12px; }
+.fpb-id-t { min-width: 0; }
+.fpb-kicker { margin: 0; font-size: var(--fs-sm); color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.fpb-name { margin: 2px 0; font-size: var(--fs-lg); line-height: 1.2; overflow-wrap: anywhere; }
+.fpb-sym { font-size: var(--fs-sm); color: var(--muted); font-weight: 600; margin-left: 4px; }
+.fpb-founder { margin: 0; font-size: var(--fs-sm); color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.fpb-desc { margin: 0; }
+.fpb-note { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 8px 10px; border-radius: var(--r-md); background: color-mix(in srgb, var(--gold) 12%, var(--panel)); border: 1px solid color-mix(in srgb, var(--gold) 40%, transparent); font-size: var(--fs-sm); }
+.fpb-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.fpb-kpi { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: var(--r-md); background: var(--panel2); border: 1px solid var(--line); min-width: 0; }
+.fpb-kpi > small:first-child { color: var(--muted); font-size: var(--fs-xs); }
+.fpb-kpi b { font-size: var(--fs-md); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.fpb-rank { margin: 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.fpb-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.fpb-sec { border-top: 1px solid var(--line); padding-top: 8px; min-width: 0; }
+.fpb-h { margin: 0 0 6px; font-size: var(--fs-md); }
+.fpb-h4 { margin: 8px 0 4px; font-size: var(--fs-sm); color: var(--muted); font-weight: 600; }
+.fpb-list { display: grid; gap: 3px; margin: 0; font-size: var(--fs-sm); }
+.fpb-prods { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 0 0 6px; }
+.fpb-prods li { display: inline-flex; gap: 6px; align-items: center; }
+.fpb-holders { display: grid; gap: 4px; margin: 0; }
+.fpb-holders li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; }
+.fpb-dlg { max-height: min(80vh, 900px); overflow: auto; }
+.fpb-modal .fpb { border: 0; padding: 0; margin: 0; }
+.firm-teaser-b { padding: 0; border: 0; background: none; cursor: pointer; border-radius: 8px; }
+.firm-teaser-b:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.fl-gap { display: block; font-weight: 400; }
+.ff-lever { margin: 6px 0 10px; padding: 8px 10px; border-radius: var(--r-md); background: var(--panel2); border: 1px solid var(--line); }
+.ff-lever p { margin: 0 0 2px; }
+.firm-mile-toast { border-left: 3px solid var(--gold); }
+@media (max-width: 760px) {
+  .fpb-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fpb-grid { grid-template-columns: minmax(0, 1fr); }
+  .fpb { padding: 10px; }
+}
+@media (pointer: coarse) {
+  .fl-mark { width: 30px; height: 30px; }
+  .firm-teaser-b { min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fb-used { transition: none; }
+}
+.fpb-list, .fpb-prods, .fpb-holders, .fpb-grades, .fs-list, .fb-items, .fl-marks, .fq-why { list-style: none; padding-left: 0; }

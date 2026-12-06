@@ -201,6 +201,26 @@ Prüfen: `src/firminfo.test.js`.
 
 Prüfen: `src/firmux.test.js`.
 
+### Spieltiefe: Quartal, Budget, Note, Kapitalmarkt (`firmplay.js`, `public/js/firmloop.js`, `public/js/firmpub.js`)
+
+`firmplay.js` bündelt die Spielschleife eines Quartals. Wie die übrigen Firmen-Module bekommt jede Funktion `F` (die
+`Firms`-Instanz) als erstes Argument; Beträge stehen in Quartalsgewinnen `E = firmops.qE(s)`.
+
+| Thema | Umsetzung |
+|---|---|
+| Budget-Rahmen | `budgetLimit({E, cash, invest})` = (E + min(E, 1 % der Kasse)) × Faktor des Hebels „Investieren“ (`BUDGET.invest`: 0,6 / 1 / 1,5), bei Verlust 0. `budget(F, pf, s)` legt `pf.budget = {q, from, limit, used, over, fee, items}` je Quartal an (Wechsel bei `pf.reports`, das alte Quartal bleibt als `pf.budgetPrev`); `rebudget` nach `decide`. |
+| Ausgaben | `gate(F, pf, s, real, {over})` prüft vor der Aktion (Fehler „Quartalsbudget reicht nicht …“ ohne `over`), `spend(…, kind)` bucht (`projekte`, `standorte`, `marke`, `preiskampf`, `produkte`), `charge` zieht den Aufschlag (`BUDGET.overFee` 25 % auf den überzogenen Teil, Brückenposten `zinsen`), kostet notiert 2 Punkte Ansehen und schreibt einen öffentlichen Beschluss (`kind: 'budget'`). Andockstellen: `firmops` (Projektstart, Stufen, Beschleunigen, Standort, Werbung je Quartal), `firmmarket` (Preiskampf), `firmdepth` (Produktpflege). Laufende Kosten (Projektstufen, Werbung) zählen, sperren aber nie. |
+| Quartalsnote | `quarterGrade(facts)` ist eine reine Regel (Punkte → A … D, Gründe nach Gewicht). `reportEnd` (aus `Firms.#afterReport` nach `firminfo.reportEnd`) sammelt die Ereignisse seit `pf.qFrom` (Überraschung, operatives Ergebnis aus der Brücke, Krisen, Projekte, Ad-hoc, Aufsicht, Budget), schreibt `pf.grades` (8) und `pf.gradeSum`, bei notierten Firmen `pf.credHist` (12). Die Meldung „Quartalszahlen“ nennt die Note. |
+| Glaubwürdigkeit | `credScore(trust, credLog)` 0–100 aus den bestehenden Feldern (`firmmodel.updateCredibility`), Verlauf je Bericht in `pf.credHist`. |
+| Spielschleife | `cycle` leitet die Phase aus dem Spielstand ab (Vorstandssitzung offen → „Bilanz“ am Berichtstag bzw. „Vorstandssitzung“; danach „Initiativen“ bis zum ersten Zwischenstand, dann „Zwischenstand“) und legt Marken auf dieselbe Zeitachse: Projektstufen (`stageEnd`), Krisenfrist, Hauptversammlung (`agmDue`), Zwischenstände. |
+| Erste Schritte | `steps` (bis zum dritten Bericht, dann `null`): sieben Haken aus dem Spielstand, je mit kurzem Warum und Bereich. |
+| Ansichten | `view` → `firmView.firm.play {cycle, budget, steps, grades, cred}` (nur eigene Firma). `publicView` → `firmInfo.play {grades, cred}` (Note mit drei Gründen, Glaubwürdigkeit nur notiert). `Firms.#publicHead` liefert `firmInfo.head` (Stammdaten; Startups nur Umsatz je Quartal und Eigenkapital, notiert zusätzlich Kurs, Börsenwert, operatives Ergebnis, EPS, Überraschung). Budget, Kasse, Insider, Hochrechnung, Spielschleife und erste Schritte bleiben intern (Test `firmplay.test.js`). |
+| Rangliste | `Firms.#govPublic` ergänzt `rank.of`, `rank.gap` (Punkte bis zum Platz davor) und `rank.ahead`. |
+| Client | `public/js/firmloop.js`: Karten `#firmLoop` (Phasenleiste und Zeitachse), `#firmBudget` (Balken, Posten), `#firmSteps`, `#firmGrade` und die Hebel-Vorschau `#ffLever` in Schritt 2 der Gründung. `firm.js`: Bereich „Kapitalmarkt“ (nur notiert: `#firmMarketGlance`, `#firmCred`, Ad-hoc, Eigengeschäfte, Hauptversammlung, Analysten), `run` fragt bei „Quartalsbudget reicht nicht“ nach und wiederholt die Aktion mit `{over: true}`; Bestätigungen nennen, was verbucht wurde und was im Budget frei bleibt. `public/js/firmpub.js`: öffentliche Ansicht (`firmPubHtml`) in der Unternehmensansicht (`trade.js firmHtml`) und als Dialog (`openFirmPub`, `data-act="firmPub"`) aus Rangliste und Teaser. Meilensteine feiert `firmdepth.celebrateMiles` als Hinweis mit leichtem Funkenregen (ohne Bewegung bei `prefers-reduced-motion`). |
+| Simulation | `firmbot.js` Strategie `budgetbrecher` (alles gleichzeitig, immer mit `over`), `scripts/firmsim.mjs` Block „Budget und Quartalsnote je Firma“. |
+
+Prüfen: `src/firmplay.test.js`.
+
 ### Projekt-Zeitleiste und KI-Texte (`firmops.timeline`, `firmai.js`)
 
 `firmops.timeline` rechnet die Zeitleiste eines Projekts nur aus vorhandenen Daten: `project.stageStart` und

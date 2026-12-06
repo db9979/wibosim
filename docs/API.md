@@ -816,6 +816,19 @@ angegeben. Kosten und Erträge sind in Quartalsgewinnen der Firma bemessen und w
   Firmenanleihen, Buchungen `kind: 'firmbond'` (Kauf/Verkauf, Symbol `KÜRZEL-ANL`), `coupon`, `default`.
 - `firmPartner {op: 'propose', kind: 'jv'|'supply', to, share?, size?, role?, price?, quarters?, vol?}`, `{op: 'accept'|'decline', id}`,
   `{op: 'pricewar'}`, `{op: 'end', id}` (Vertragsstrafe), `{op: 'vote', symbol, yes}` (Mitglied des Aufsichtsrats, Antwort `{firmInfo}`).
+- Investitionsbudget je Quartal (`firmplay.js`): `firmProject {op: 'start'|'accel'|'budget', …, over?}` (Start, Beschleunigen, höheres Projektbudget), `firmSite {open, over?}`,
+  `firmPartner {op: 'pricewar', over?}` und die Produktpflege (`firmProduct`, `over?`) prüfen den Rahmen. Reicht er nicht,
+  antwortet der Server mit dem Fehler „Quartalsbudget reicht nicht: frei …, nötig …. Überziehen kostet … Aufschlag …“; mit
+  `over: true` wird die Aktion ausgeführt und der Aufschlag (25 % des überzogenen Teils) gebucht.
+- `firm.play` (nur eigene Firma, `null` ohne Steuerung): `cycle {start, end, day, phase, boardOpen, step, phases[{id, label, day,
+  done, grade?}], marks[{day, kind: 'project'|'crisis'|'agm'|'z', label, area}]}`, `budget {limit, used, free, over, fee, set,
+  invest, items[{k, label, v}], E, feeK, factors, costs {site, pricewar, project}, prev}`, `steps {list[{id, t, why, done, area}],
+  done, n}` (bis zum dritten Bericht, sonst `null`), `grades[{report, label, day, grade, pts, reasons[{t, v}]}]`,
+  `cred {v, label, hist[{day, label, v, missed}], misses}` (nur notiert).
+- `firmInfo`/`company.firm` zusätzlich: `head {symbol, sector, sectorName, mark, hq, desc, founded, employees, reports, listed,
+  rating, outlook, revenue, equity (nur Startup), last, change, mcap (nur notiert), quarters[{label, revenue, op?, eps?,
+  surprise?}], nextReportIn, ipo}` und `play {grades[{label, grade, reasons[]}], cred}`; `rank` mit `of`, `gap` und
+  `ahead {name, founder}`. Budget, Kasse, Insider und Spielschleife sind nicht enthalten.
 - `firmPreDiv {rate: 0|0.25|0.5}` und `firmTopUp {amount}`: Finanzierung vor dem Börsengang (siehe unten).
 - Nur lesend: `firmBonds` → `{firmBonds[]}` (alle Anleihen im Handel mit Geld/Brief, Rendite, `mine`), `firmTenders` →
   `{firmTenders: {open[], done[]}}`.

@@ -6,7 +6,7 @@ import { S } from './state.js';
 import { toast, ask } from './ui.js';
 import { esc, $, int, num, frac } from './util.js';
 import { paint, lineChart } from './charts.js';
-import { celebrate } from './celebrate.js';
+import { burstFrom } from './celebrate.js';
 import { art } from './art.js';
 
 /** Beträge: gemeinsame Skala (firmfmt.js) – ab 50 Tsd. € in Mio. €, darunter Tsd. € bzw. € */
@@ -150,7 +150,13 @@ export function payCardHtml(f) {
   return card('Gehälter und Personalkosten', `${kpi}${keys}${wage}${cands}`, ' id="firmPayCard"');
 }
 /** kompakte Marktanteils-Karte (Reiter „Marke“) */
-export function shareMiniHtml(f) { return f.depth ? shareCard(f, { chart: false }) : ''; }
+/** Kurzfassung unter „Marke“ (die Anbieter-Tabelle steht nur einmal: unter „Produkte“) */
+export function shareMiniHtml(f) {
+  const s = f.depth?.share;
+  if (!s) return '';
+  return card('Marktanteil', `<div class="kpis"><div><small>Anteil am Branchenumsatz</small><b>${pc(s.now)}</b></div><div><small>Platz</small><b>${s.rank ? int(s.rank) : '–'}</b><small>von ${int(s.n)} Anbietern</small></div></div>
+    <p class="small muted">Eine starke Marke verschiebt den Anteil langsam. <button type="button" class="linkish" data-act="firmTab" data-tab="geschaeft/produkte">Alle Anbieter unter „Produkte“</button></p>`, ' id="firmShareMini"');
+}
 
 // ================================================================ Reiter „Zukäufe“
 export function buyTabHtml(f) {
@@ -233,7 +239,11 @@ function celebrateMiles(f) {
   if (seenKey === k && !fresh.length) return;
   seenKey = k;
   try { localStorage.setItem(k, JSON.stringify(done.map((m) => m.id))); } catch { /* privat */ }
-  for (const m of fresh.slice(0, 3)) celebrate({ art: m.art, kicker: `Meilenstein · ${f.name}`, title: m.label, text: `${m.text} +${m.pts} Punkte in der Unternehmer-Rangliste.`, tone: 'gold', burst: 'confetti' });
+  // ein kurzer Moment statt eines Dialogs: Hinweis mit Bild, dazu ein leichter Funkenregen an der Meldung
+  fresh.slice(0, 3).forEach((m, i) => setTimeout(() => {
+    const el = toast(`${m.text} +${m.pts} Punkte in der Unternehmer-Rangliste.`, 'ok', { title: `Meilenstein: ${m.label}`, art: m.art, cls: 'firm-mile-toast', ms: 7000 });
+    if (el) burstFrom(el, 'sparks', { n: 18, spread: 0.6 });
+  }, i * 900));
 }
 
 // ================================================================ Ereignisse

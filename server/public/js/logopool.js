@@ -34,8 +34,8 @@ const drop = (x, y, r) => `M${x} ${y}c${f2(r * 0.65)} ${f2(r * 0.85)} ${r} ${f2(
 const DEF = {
   // ---------------------------------------------------------------- Technologie: Indigo
   tech: [
-    // Wolke mit Upload-Pfeil
-    ['#4F46E5', (c) => `<path ${fo()} d="M12 29a6.2 6.2 0 0 1-.9-12.3 9 9 0 0 1 17.2-2A7.2 7.2 0 0 1 28 29z"/><path ${st(2.8, c)} d="M20 26v-8.5M16.3 21 20 17.3l3.7 3.7"/>`],
+    // Wolke mit Datenknoten (früher mit Pfeil – sah wie ein Upload-Knopf aus; Schlüssel unverändert)
+    ['#4F46E5', (c) => `<path ${fo()} d="M12 29a6.2 6.2 0 0 1-.9-12.3 9 9 0 0 1 17.2-2A7.2 7.2 0 0 1 28 29z"/><path ${st(1.8, c)} d="M14.5 24.5 20 19.5l5.5 5"/><g fill="${c}"><circle cx="14.5" cy="24.5" r="2.2"/><circle cx="20" cy="19.5" r="2.2"/><circle cx="25.5" cy="24.5" r="2.2"/></g>`],
     // Code-Klammern
     ['#4338CA', () => `<path ${st(3.4)} d="M13.5 12.5 6.5 20l7 7.5M26.5 12.5l7 7.5-7 7.5"/><path ${st(3.4, W, 0.62)} d="M22.6 10.5l-5.2 19"/>`],
     // Netzknoten
