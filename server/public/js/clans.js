@@ -7,6 +7,7 @@ import { toast, ask, openModal } from './ui.js';
 import { renderComments } from './social.js';
 import { esc, $, int, num, eur, chg, frac, when, dateY, patch, player, debounce } from './util.js';
 import { logo } from './logos.js';
+import { accBandHtml } from './acct.js';
 import { chronicleHtml, fundLettersHtml } from './playerai.js';
 import { ppAttrs, ppRowHtml, fetchPlayers, forgetPlayers, fieldError } from './playerpick.js';
 
@@ -100,6 +101,7 @@ function fundHtml(c) {
   const pos = f.positions.map((x) => `<tr><td><button type="button" class="sym-btn has-logo" data-act="sym" data-sym="${esc(x.symbol)}">${logo(x.symbol, { size: 24 })}<b>${esc(x.symbol)}</b></button></td><td class="num">${int(x.qty)}</td><td class="num">${num(x.avgCost)}</td><td class="num">${num(x.last)}</td><td class="num">${eur(x.value, 0)}</td><td class="num">${chg(x.pnlPct)}</td><td class="num">${frac(x.weight, 1)}</td></tr>`).join('');
   const holders = f.holders.map((h) => `<tr><td>${player(h.name)}</td><td class="num">${num(h.units, 2)}</td><td class="num">${eur(h.value, 0)}</td><td class="num">${frac(h.share, 1)}</td></tr>`).join('');
   return `<div class="card"><h2 class="card-h"><span>Clan-Fonds <span class="muted small">Manager: ${esc(f.manager)}</span></span>${f.isManager ? '<button type="button" class="btn small" data-act="fundTicket">Mit dem Fonds handeln</button>' : ''}</h2><div class="body">
+    ${f.isManager && S.fundPortfolio ? accBandHtml('fund', { lead: 'Du verwaltest den' }) : ''}
     <div class="kpis big">
       <div><small>Anteilswert (NAV)</small><b>${num(f.nav)} €</b></div>
       <div><small>seit Auflage</small><b>${chg(f.returnPct)}</b></div>

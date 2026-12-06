@@ -296,14 +296,25 @@ export class Game {
   /** frei verfügbares Geld: Kaufkraft (ohne gebundene Leerverkaufserlöse) abzüglich offener Kauforders */
   freeCash(acc) { return this.margin(acc).buyingPower - this.ex.reserved(acc).cash; }
 
-  /** 'main' oder 'battle' → Kontoobjekt des Spielers */
-  resolveAccount(p, which) {
-    if (!which || which === 'main') return p;
-    if (which === 'fund') return this.clubs.managedFund(p);
-    const bt = this.bat.active(p.id);
-    const accId = bt && (bt.a === p.id ? bt.aAcc : bt.bAcc);
-    const acc = accId && this.battleAccounts.get(accId);
-    if (!acc) throw new Error('Kein aktives Battle-Depot');
+  /**
+   * 'main' | 'battle' | 'fund' → Kontoobjekt des Spielers. Mit `accountId` (Konto, das das Orderticket gezeigt hat)
+   * wird geprüft, dass es noch dasselbe Konto ist: Ist das Battle inzwischen beendet oder ein neues gestartet, wird die
+   * Order abgelehnt – nie still in ein anderes Depot umgeleitet.
+   */
+  resolveAccount(p, which, accountId = null) {
+    let acc;
+    if (!which || which === 'main') acc = p;
+    else if (which === 'fund') acc = this.clubs.managedFund(p);
+    else {   // 'battle' (ältere Aufrufer übergeben auch die Konto-ID des Battle-Depots)
+      const bt = this.bat.active(p.id);
+      const accId = bt && (bt.a === p.id ? bt.aAcc : bt.bAcc);
+      acc = accId && this.battleAccounts.get(accId);
+      if (!acc) throw new Error(accountId ? 'Das Battle ist beendet – das Battle-Depot gibt es nicht mehr. Die Order wurde nicht ausgeführt (auch nicht im Hauptdepot).' : 'Kein aktives Battle-Depot');
+    }
+    if (accountId != null && accountId !== '' && String(accountId) !== String(acc.id)) {
+      throw new Error(which === 'battle' ? 'Das Battle-Depot im Orderticket gehört zu einem beendeten Battle. Die Order wurde nicht ausgeführt – bitte das Konto im Ticket prüfen.'
+        : 'Das Konto im Orderticket ist nicht mehr aktuell. Die Order wurde nicht ausgeführt – bitte das Konto im Ticket prüfen.');
+    }
     return acc;
   }
 

@@ -122,7 +122,7 @@ export class Exchange {
   place(p, o) {
     if (o.venue === 'evening') return this.placeEvening(p, o);
     const g = this.g, cfg = this.cfg;
-    const acc = g.resolveAccount(p, o.account);
+    const acc = g.resolveAccount(p, o.account, o.accountId);
     const s = g.stocks.get(o.symbol);
     if (!s) throw new Error('Unbekanntes Wertpapier');
     if (s.delisted) throw new Error(g.delist.error(s));
@@ -191,7 +191,7 @@ export class Exchange {
   /** Order im Abendhandel: sofort gegen den Market Maker (oder gar nicht) */
   placeEvening(p, o) {
     const g = this.g, cfg = this.cfg;
-    const acc = g.resolveAccount(p, o.account);
+    const acc = g.resolveAccount(p, o.account, o.accountId);
     const s = g.stocks.get(o.symbol);
     if (!s) throw new Error('Unbekanntes Wertpapier');
     if (s.delisted) throw new Error(g.delist.error(s));

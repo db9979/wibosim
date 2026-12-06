@@ -15,6 +15,7 @@ import { onbBannerHtml } from './onboarding.js';
 import { protectBtnHtml, stopChipHtml, initProtect } from './protect.js';
 import { emptyDepotHint } from './battlewk.js';
 import { posTag } from './offex.js';
+import { accBandHtml, accTagHtml, accCls, ACC_KINDS } from './acct.js';   // Kontoband/-schild in der Kontofarbe
 
 const ACCS = ['main', 'battle', 'fund'];
 // Gewähltes Depot (auch nach dem Neuladen). Ist es gerade nicht da (Battle/Fonds noch nicht geladen
@@ -201,15 +202,16 @@ function render() {
     <td><button type="button" class="btn ghost small" data-act="cancel" data-id="${esc(c.id)}" data-k="cx-${esc(c.id)}" aria-label="Bedingte Order ${esc(c.id)} löschen">Löschen</button></td></tr>`).join('');
   const comp = p.compliance;
   patch(el, `<div class="page">
-    ${S.battlePortfolio || S.fundPortfolio ? `<div class="seg w-auto" role="group" aria-label="Depot wählen">${['main', S.battlePortfolio ? 'battle' : null, S.fundPortfolio ? 'fund' : null].filter(Boolean).map((k) => `<button type="button" data-act="depotAcc" data-acc="${k}" aria-pressed="${depotAcc === k}">${ACC_LABEL[k]}</button>`).join('')}</div>` : ''}
+    ${S.battlePortfolio || S.fundPortfolio ? `<div class="seg w-auto acc-seg" role="group" aria-label="Depot wählen">${['main', S.battlePortfolio ? 'battle' : null, S.fundPortfolio ? 'fund' : null].filter(Boolean).map((k) => `<button type="button" data-act="depotAcc" data-acc="${k}" class="${accCls(k)}" aria-pressed="${depotAcc === k}">${icon(ACC_KINDS[k].icon, { size: 15 })}${ACC_LABEL[k]}</button>`).join('')}</div>` : ''}
+    ${depotAcc !== 'main' ? accBandHtml(depotAcc, { lead: 'Du bist im' }) : ''}
     ${p.kind === 'main' && p.fundValue ? `<p class="muted small">Im Depotwert enthalten: Clan-Fondsanteile ${eur(p.fundValue)} (<button type="button" class="linkish" data-act="view" data-view="clans">Clans &amp; Fonds</button>). Kaufkraft und Margin beziehen sich nur auf das Hauptdepot.</p>` : ''}
     ${p.kind === 'fund' ? `<p class="muted small">Clan-Fonds: NAV ${num(p.nav)} € je Anteil (${chg(p.returnPct)} seit Auflage) · ${num(p.totalUnits, 2)} Anteile im Umlauf. Nur Long-Positionen.</p>` : ''}
     ${warn.join('')}
     ${p.kind === 'main' ? onbBannerHtml() : ''}
     ${depotAcc === 'battle' ? emptyDepotHint(p, S.battle ?? S.battles?.active) : ''}
-    <div class="card dp-hero"><div class="body">
+    <div class="card dp-hero acc-card ${accCls(depotAcc)}"><div class="body">
       <div class="dp-hero-main">
-        <small class="dp-eq-l">Depotwert · ${ACC_LABEL[depotAcc]}</small>
+        <small class="dp-eq-l">Depotwert ${accTagHtml(depotAcc)}</small>
         <div class="dp-eq num">${eur(p.equity)}</div>
         <div class="dp-chips"><span class="dp-chip ${dirCls(p.returnPct)}"><small>Rendite</small> ${chg(p.returnPct)}</span><span class="dp-chip ${dirCls(p.dayPnL)}"><small>Heute</small> ${chgEur(p.dayPnL)} <small class="num">(${pct(p.dayPnLPct)})</small></span></div>
         ${sparkHtml(p)}
