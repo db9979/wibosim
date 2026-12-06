@@ -372,3 +372,16 @@ test('Alter Spielstand ohne Hebelprodukte: Produkte werden beim Laden erzeugt, P
   assert.equal(g4.portfolio(b4).derivs.length, 0);
   near(g4.equity(b4), b4.cash, 1e-6);
 });
+
+test('Alter Spielstand: beendetes Hebelprodukt ohne Endtag wird beim Laden zum Aufräumen freigegeben', async () => {
+  const { Derivs } = await import('./derivatives.js');
+  const g = { day: 300, cfg: settings.game, clock: { now: () => Date.now() } };
+  const d = new Derivs(g, { products: [
+    { id: 'WH00B1', kind: 'long', u: 'NVLT', strike: 10, ratio: 0.1, status: 'delisted' },
+    { id: 'WH00B2', kind: 'long', u: 'NVLT', strike: 10, ratio: 0.1, status: 'ko', endDay: null },
+    { id: 'WH00B3', kind: 'long', u: 'NVLT', strike: 10, ratio: 0.1, status: 'active' },
+  ] });
+  assert.equal(d.products.get('WH00B1').endDay, 0);
+  assert.equal(d.products.get('WH00B2').endDay, 0);
+  assert.equal(d.products.get('WH00B3').endDay, undefined, 'laufende Produkte bleiben unberührt');
+});

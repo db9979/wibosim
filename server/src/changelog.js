@@ -2,6 +2,10 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.94.1', date: '2026-12-06', title: 'Turniere zuklappbar, Hebelprodukte aus alten Spielständen', items: [
+    { type: 'fix', text: 'Turniere: „Zuklappen“ klappt laufende und angemeldete Turniere jetzt wirklich zu und merkt sich das. Der Hinweis „Freilos“ erscheint nur noch bei Paarungen ohne Gegner.' },
+    { type: 'fix', text: 'Hebelprodukte: Beendete Produkte aus älteren Spielständen ohne Endtag werden sauber aufgeräumt, statt in der Prüfung als Fehler aufzufallen.' },
+  ] },
   { version: '0.94.0', date: '2026-12-06', title: 'Ausführliche Markttexte: Zentralbank, Telefonkonferenzen, Analysten, Hauptversammlungen, Aufsicht', items: [
     { type: 'neu', text: 'Märkte bekommen ausführliche Texte: Pressekonferenz und Protokoll der Zentralbank, Telefonkonferenzen zu Quartalszahlen, Analystenkommentare, Reden und Fragen auf Hauptversammlungen, Pressemitteilungen zu Übernahme, Fusion, Abspaltung und Split, ein wöchentlicher Rohstoff- und Energiebericht und Bescheide der Börsenaufsicht WiBaFin.' },
     { type: 'neu', text: 'Lesbar über „Ganzen Text lesen“ an Meldungen, in den Nachrichtenreitern Konjunktur, Energie und Börsenaufsicht, unter „Stimmen zur Aktie“ in der Unternehmensansicht und im Rohstoffbericht.' },

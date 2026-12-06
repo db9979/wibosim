@@ -115,6 +115,8 @@ export class Derivs {
   constructor(g, saved) {
     this.g = g;
     this.products = new Map((saved?.products ?? []).map((x) => [x.id, x]));
+    // ältere Spielstände: beendete Produkte ohne gültigen Endtag gleich beim Laden zum Aufräumen freigeben (Endtag 0)
+    for (const p of this.products.values()) if (p.status !== 'active' && !Number.isFinite(p.endDay)) p.endDay = 0;
     this.seq = saved?.seq ?? 0;
     this.vol = saved?.vol ?? {};          // Basiswert → { v: Varianz p. a. (EWMA), last: letzter Schluss }
     this.lastFin = saved?.lastFin ?? null; // Spieltag der letzten Finanzierungsanpassung
@@ -558,7 +560,7 @@ export class Derivs {
     for (const [id, p] of this.products) {
       if (p.status === 'active') continue;
       // ältere Spielstände: vom Markt genommene Turbos hatten keinen Endtag und blieben für immer im Spielstand
-      if (p.endDay === undefined) { p.endDay = g.day; g.metaDirty = true; continue; }
+      if (!Number.isFinite(p.endDay)) { p.endDay = g.day; g.metaDirty = true; continue; }
       if (p.endDay < g.day - 2) this.products.delete(id);
     }
   }

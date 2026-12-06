@@ -10,7 +10,7 @@ import { reportHtml } from './playerai.js';
 
 const STATUS = { signup: 'Anmeldung offen', running: 'läuft', done: 'beendet', cancelled: 'abgesagt' };
 const durLabel = (m) => (m >= 1440 ? `${num(m / 1440, m % 1440 ? 1 : 0)} Tag${m >= 2880 ? 'e' : ''}` : m >= 60 ? `${num(m / 60, m % 60 ? 1 : 0)} Std.` : `${m} Min.`);
-let openId = null;   // aufgeklapptes Turnier
+const openSet = new Map();   // Turnier-ID → vom Spieler auf- (true) oder zugeklappt (false); sonst Vorgabe je Status
 
 function side(m, k) {
   const name = m[`${k}Name`];
@@ -26,13 +26,13 @@ function bracketHtml(t) {
   return `<div class="bracket" role="list" aria-label="Turnierbaum">${t.rounds.map((r) => `<div class="round" role="listitem"><h4>${esc(r.name)}</h4>
     ${r.matches.map((m) => `<div class="match ${m.me ? 'me' : ''} ${m.status}">${side(m, 'a')}${side(m, 'b')}
       ${m.status === 'running' ? `<div class="m-foot"><span class="small">${m.paused ? `${icon('hourglass', { size: 14 })} pausiert${m.resumeAt ? ` bis ${when(m.resumeAt)}` : ''}` : `noch <span class="cd" data-until="${m.endsAt ?? 0}">${countdown((m.endsAt ?? 0) - now())}</span>`}</span><button type="button" class="btn ghost small" data-act="spectate" data-id="${esc(m.battleId)}">${S.spectate?.id === m.battleId ? 'Beobachtet' : 'Zuschauen'}</button></div>` : ''}
-      ${m.note ? `<div class="note">${esc(m.note)}</div>` : ''}</div>`).join('')}</div>`).join('')}
+      ${m.note && !(m.note === 'Freilos' && (!m.aName || !m.bName)) ? `<div class="note">${esc(m.note)}</div>` : ''}</div>`).join('')}</div>`).join('')}
     ${t.totalRounds > t.rounds.length ? Array.from({ length: t.totalRounds - t.rounds.length }, (_, i) => `<div class="round" role="listitem"><h4>${esc(roundTitle(t.rounds.length + i, t.totalRounds))}</h4><div class="match pending"><div class="pl"><span class="muted">offen</span></div></div></div>`).join('') : ''}</div>`;
 }
 const roundTitle = (r, total) => ({ 1: 'Finale', 2: 'Halbfinale', 3: 'Viertelfinale', 4: 'Achtelfinale' }[total - r] ?? `Runde ${r + 1}`);
 
 function tourHtml(t) {
-  const open = openId === t.id || t.status === 'running' || (t.status === 'signup' && t.joined);
+  const open = openSet.get(t.id) ?? (t.status === 'running' || (t.status === 'signup' && t.joined));
   const signup = t.status === 'signup';
   const head = `<div class="tn-head"><div><b>${esc(t.name)}</b> <span class="badge-s ${t.status === 'running' ? 'battle' : t.status === 'signup' ? 'earn' : ''}">${esc(STATUS[t.status] ?? t.status)}</span>${t.special ? ' <span class="chip evt-chip">Sonderturnier</span>' : t.auto ? ' <span class="chip">Wochenturnier</span>' : ''}
       <small class="muted block">${esc(t.modeName)} · Runden à ${esc(durLabel(t.durationMin))} · ${int(t.count)} / ${int(t.size)} Spieler${signup ? ` · Anmeldeschluss ${when(t.signupEndsAt)} (<span class="cd" data-until="${t.signupEndsAt}">${countdown(t.signupEndsAt - now())}</span>)` : ''}${t.status === 'done' && t.winnerName ? ` · ${icon('trophy')} ${esc(t.winnerName)}` : ''}${t.status === 'cancelled' && t.reason ? ` · ${esc(t.reason)}` : ''}</small></div>
@@ -70,7 +70,7 @@ export function initTournaments() {
     const a = e.target.closest('[data-act]');
     if (!a) return;
     const act = a.dataset.act;
-    if (act === 'tourToggle') { openId = openId === a.dataset.id ? null : a.dataset.id; renderTournaments(); }
+    if (act === 'tourToggle') { openSet.set(a.dataset.id, a.getAttribute('aria-expanded') !== 'true'); renderTournaments(); }
     else if (act === 'tourJoin' || act === 'tourLeave') {
       try {
         S.tournaments = (await request(act, { tournamentId: a.dataset.id })).tournaments;
