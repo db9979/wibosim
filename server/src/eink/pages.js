@@ -1,0 +1,518 @@
+// Seiten des E-Ink-Infomonitors: Daten aus dem Spiel sammeln (Modell) und als SVG im Format 528 × 792 zeichnen.
+// Nur fiktive Spieldaten (keine echten Nachrichtenfeeds, keine E-Mail-Adressen oder anderen Personendaten außer
+// Spielernamen). Das Modell enthält alles, was auf dem Bild steht – sein Hash ist das ETag (eink/devices.js); die
+// Uhrzeit „Stand“ gehört nicht dazu, damit ein unverändertes Bild nicht neu übertragen wird.
+import { tzParts } from '../calendar.js';
+import { newsCat, NEWS_CATS } from '../../public/js/newscat.js';
+import { qrMatrix } from '../../public/js/qr.js';
+import { W, H, LEVELS } from './render.js';
+import { textWidth, fit, wrap } from './fontmetrics.js';
+
+export const PAGES = [
+  { id: 'markt', title: 'Markt & Depot' },
+  { id: 'meldungen', title: 'Meldungen & Termine' },
+  { id: 'firma', title: 'Meine Firma & Clan' },
+  { id: 'aufgaben', title: 'Aufgaben & Ligen' },
+];
+export const PAGE_IDS = PAGES.map((p) => p.id);
+const HEAD = { markt: 'Markt & Depot', meldungen: 'Meldungen', firma: 'Meine Firma', aufgaben: 'Aufgaben & Ligen' };
+
+const [K, D, L, WH] = LEVELS;   // Schwarz, Dunkelgrau, Hellgrau, Weiß
+const PX = 26, RX = W - PX, CW = W - 2 * PX;   // Rand links/rechts, nutzbare Breite
+
+// ---------------------------------------------------------------- Formatierung
+const NF = [0, 1, 2].map((d) => new Intl.NumberFormat('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d }));
+const num = (x, d = 2) => (Number.isFinite(x) ? NF[d].format(x).replace('-', '−') : '–');
+const sgn = (x, d = 2) => (Number.isFinite(x) ? `${Math.round(x * 10 ** d) > 0 ? '+' : Math.round(x * 10 ** d) < 0 ? '−' : '±'}${NF[d].format(Math.abs(x))}` : '–');
+const pct = (x, d = 2) => (Number.isFinite(x) ? `${sgn(x, d)} %` : '–');
+const eur = (x, d = 0) => (Number.isFinite(x) ? `${num(x, d)} €` : '–');
+const mio = (x) => (Number.isFinite(x) ? (Math.abs(x) >= 1e9 ? `${num(x / 1e9, 1)} Mrd.` : Math.abs(x) >= 1e6 ? `${num(x / 1e6, 1)} Mio.` : `${num(x / 1e3, 0)} Tsd.`) : '–');
+const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+const hm = (ts, tz) => { const p = tzParts(ts, tz); return `${String(p.hh).padStart(2, '0')}:${String(p.mm).padStart(2, '0')}`; };
+const wd = (ts, tz) => { const p = tzParts(ts, tz); return WD[new Date(Date.UTC(p.y, p.m - 1, p.d)).getUTCDay()]; };
+const sameDay = (a, b, tz) => { const x = tzParts(a, tz), y = tzParts(b, tz); return x.y === y.y && x.m === y.m && x.d === y.d; };
+const when = (ts, now, tz) => (sameDay(ts, now, tz) ? hm(ts, tz) : `${wd(ts, tz)} ${hm(ts, tz)}`);
+const dir = (x) => (x > 0.004 ? 1 : x < -0.004 ? -1 : 0);
+
+// ---------------------------------------------------------------- Börsenstatus
+export function marketStatus(g, now = Date.now()) {
+  const tz = g.cfg.timezone;
+  if (g.maintenance) return 'Wartung';
+  const pv = g.phaseView();
+  const ph = g.market.phase;
+  if (pv.after) return `${pv.after === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'} bis ${hm(pv.afterEndsAt, tz)}`;
+  if (ph === 'continuous') return `Handel bis ${hm(pv.closeAt, tz)}`;
+  if (ph === 'preopen' || ph === 'opening') return `Vorbörse · Start ${hm(pv.openAt, tz)}`;
+  if (ph === 'closing') return 'Schlussauktion';
+  if (ph === 'vola') return 'Handelsunterbrechung';
+  const open = pv.openAt;
+  return Number.isFinite(open) ? `Börse zu · öffnet ${sameDay(open, now, tz) ? '' : `${wd(open, tz)} `}${hm(open, tz)}` : 'Börse geschlossen';
+}
+
+// ---------------------------------------------------------------- Modelle
+function marketModel(g, p) {
+  const idx = g.indices?.view?.().find((i) => i.id === 'WIBO10');
+  const value = idx?.value ?? g.index().value, change = idx?.change ?? g.index().change;
+  let line = (idx?.spark ?? []).filter(Number.isFinite);
+  let ref = line[0] ?? null;
+  let lineLabel = 'heute';
+  if (line.length < 4) {
+    const hist = g.indices?.detail?.('WIBO10')?.hist ?? [];
+    line = hist.slice(-30).map((h) => h.v).filter(Number.isFinite);
+    ref = null;
+    lineLabel = line.length ? `${line.length} Handelstage` : '';
+  }
+  // höchstens 60 Punkte (Bildbreite), gerundet: ändert sich nur, wenn sich der Verlauf sichtbar ändert
+  const step = Math.max(1, Math.ceil(line.length / 60));
+  const pts = line.filter((_, i) => i % step === 0 || i === line.length - 1).map((v) => Math.round(v));
+  const pf = g.portfolio(p);
+  const own = pf.positions.filter((x) => Number.isFinite(x.dayChange)).sort((a, b) => Math.abs(b.dayChange) - Math.abs(a.dayChange));
+  const names = new Map(g.listed().map((s) => [s.symbol, s.name]));
+  let movers, moversOwn = false;
+  if (own.length >= 2) { moversOwn = true; movers = own.slice(0, 4).map((x) => ({ sym: x.symbol, name: names.get(x.symbol) ?? '', ch: Math.round(x.dayChange * 10) / 10 })); }
+  else {
+    movers = g.tickers().filter((t) => t.kind === 'stock' && Number.isFinite(t.change)).sort((a, b) => Math.abs(b.change) - Math.abs(a.change)).slice(0, 4)
+      .map((t) => ({ sym: t.symbol, name: t.name, ch: Math.round(t.change * 10) / 10 }));
+  }
+  return {
+    status: marketStatus(g), value: Math.round(value), change: Math.round(change * 100) / 100, line: pts, ref: ref === null ? null : Math.round(ref), lineLabel,
+    equity: Math.round(pf.equity), dayPct: Math.round(pf.dayPnLPct * 100) / 100, dayEur: Math.round(pf.dayPnL), movers, moversOwn,
+  };
+}
+
+const CAL_TAG = { earnings: 'Zahlen', exdiv: 'Dividende', macro: 'Konjunktur', cb: 'Zinsen', bill: 'Abstimmung', politics: 'Politik', election: 'Wahl', law: 'Gesetz', auction: 'Auktion', season: 'Saison', expiry: 'Fälligkeit', agm: 'HV', split: 'Split', merger: 'Fusion', spinoff: 'Abspaltung', takeover: 'Übernahme', rating: 'Rating', bond: 'Anleihe', corporate: 'Firma', ipo: 'Börsengang' };
+const BIG_KINDS = new Set(['cb', 'election', 'bill', 'earnings', 'agm', 'law', 'macro', 'season', 'merger', 'takeover', 'politics']);
+
+function newsModel(g, p, now) {
+  const tz = g.cfg.timezone;
+  const held = new Set(Object.entries(p.positions ?? {}).filter(([, x]) => x.qty !== 0).map(([s]) => s));
+  const firm = g.firm?.firmOf?.(p.id);
+  if (firm?.symbol) held.add(firm.symbol);
+  const items = (g.news ?? []).filter((n) => n && n.real !== true && n.title && Number.isFinite(n.ts) && now - n.ts < 3 * 86_400_000).slice(0, 80);
+  const mine = (n) => (n.symbol && held.has(n.symbol)) || (n.affected ?? []).some((s) => held.has(s));
+  const adhoc = (n) => /Ad-hoc/i.test(String(n.source ?? ''));
+  const score = (n) => (adhoc(n) && mine(n) ? 3 : mine(n) ? 2 : adhoc(n) ? 1 : 0);
+  const top = items.map((n, i) => ({ n, i })).sort((a, b) => score(b.n) - score(a.n) || a.i - b.i).slice(0, 3).map(({ n }) => {
+    const tags = [hm(n.ts, tz)];
+    if (adhoc(n)) tags.push('Ad-hoc');
+    tags.push(mine(n) ? 'eigener Wert' : NEWS_CATS[newsCat(n)]?.label ?? 'Spielwelt');
+    return { meta: tags.join(' · '), title: String(n.title).slice(0, 160) };
+  });
+  const cal = g.calendar(p).items.filter((i) => i.ts >= now - 60_000);
+  const nextIdx = cal.findIndex((i) => BIG_KINDS.has(i.kind) && (i.kind !== 'earnings' || held.has(i.symbol)));
+  const nx = nextIdx >= 0 ? cal[nextIdx] : cal[0] ?? null;
+  const week = cal.filter((i) => i !== nx && i.ts < now + 7 * 86_400_000 && i.kind !== 'auction')
+    .sort((a, b) => (held.has(b.symbol) ? 1 : 0) - (held.has(a.symbol) ? 1 : 0) || a.ts - b.ts).slice(0, 5).sort((a, b) => a.ts - b.ts)
+    .map((i) => ({ when: when(i.ts, now, tz), title: String(i.title).slice(0, 90), tag: CAL_TAG[i.kind] ?? '' }));
+  return {
+    clock: `${wd(now, tz)} ${hm(now, tz)}`,
+    next: nx ? { when: `${wd(nx.ts, tz).toUpperCase()} ${hm(nx.ts, tz)}`, title: String(nx.title).slice(0, 120), detail: String(nx.detail ?? '').slice(0, 120) } : null,
+    news: top, week,
+  };
+}
+
+const STATUS_LBL = { startup: 'Start-up', ipo: 'im Börsengang', listed: 'Börsennotiert', closed: 'geschlossen' };
+function firmModel(g, p) {
+  const out = { day: g.day, firm: null, clan: null };
+  let pf = null;
+  try { pf = g.firm?.firmOf?.(p.id) ?? null; } catch { pf = null; }
+  if (pf) {
+    const s = g.firm.stockOf(pf);
+    const f = s?.fund;
+    const listed = pf.status === 'listed';
+    const qs = f?.quarters ?? [];
+    const q1 = qs.at(-1), q0 = qs.at(-2);
+    let rank = null, of = 0, gap = null;
+    if (listed) {
+      try {
+        const rows = g.firm.ranking();
+        of = rows.length;
+        const i = rows.findIndex((r) => r.id === pf.id);
+        if (i >= 0) { rank = rows[i].rank ?? i + 1; if (i > 0 && Number.isFinite(rows[i - 1].score) && Number.isFinite(rows[i].score)) gap = rows[i - 1].score - rows[i].score; }
+      } catch { /* Rangliste nicht verfügbar */ }
+    }
+    const qd = Number(g.cfg.quarterDays) || 63;
+    const left = f ? Math.max(0, f.nextEarningsDay - g.day) : null;
+    let rating = null;
+    try { rating = f?.cr ? g.credit?.ratingOf?.(pf.symbol) ?? null : null; } catch { rating = null; }
+    let val = null;
+    if (!listed) { try { val = g.firm.valuation(pf)?.value ?? g.firm.valuation(pf)?.total ?? null; } catch { val = null; } }
+    out.firm = {
+      name: pf.name, symbol: pf.symbol, status: STATUS_LBL[pf.status] ?? pf.status, rating: rating ?? (f?.cr ? '–' : null), rank, of, gap: Number.isFinite(gap) ? Math.round(gap * 10) / 10 : null,
+      price: listed && s ? s.last : null, priceCh: listed && s ? Math.round((s.last / s.prevClose - 1) * 1000) / 10 : null, valuation: Number.isFinite(val) ? Math.round(val) : null,
+      revenue: q1?.revenue ?? null, revCh: q1?.revenue && q0?.revenue ? Math.round((q1.revenue / q0.revenue - 1) * 100) : null,
+      trust: Number.isFinite(pf.trust) ? Math.round(pf.trust * 100) : null, misses: pf.misses ?? 0,
+      qDay: left === null ? null : Math.max(0, Math.min(qd, qd - left)), qd, left,
+      board: g.firm.boardOpen?.(pf) ? 'Vorstandssitzung offen – Entscheidung fällig' : 'Vorstand: nächste Sitzung nach dem Bericht',
+    };
+  }
+  const c = g.clubs?.clubOf?.(p.id);
+  if (c) {
+    const rk = g.clubs.ranking();
+    const me = rk.find((x) => x.id === c.id);
+    const acc = g.clubs.fundAcc(c);
+    const nav = acc ? g.clubs.nav(acc) : null;
+    out.clan = {
+      name: c.name, tag: c.tag, members: c.members.length, rank: me?.rank ?? null, of: rk.filter((x) => x.rank).length,
+      nav: Number.isFinite(nav) ? Math.round(nav * 100) / 100 : null, navPct: Number.isFinite(nav) ? Math.round((nav / 100 - 1) * 1000) / 10 : null,
+      ret: Number.isFinite(me?.returnPct) ? Math.round(me.returnPct * 10) / 10 : null,
+    };
+  }
+  return out;
+}
+
+function tasksModel(g, p, now, memo) {
+  const tz = g.cfg.timezone;
+  const lg = g.prog.league(p);
+  const me = lg.table.find((r) => r.me);
+  const pos = me?.pos ?? null;
+  // Platz vom Vortag (eink/devices.js merkt ihn sich je Spieler und Handelstag)
+  const prev = memo?.(pos) ?? null;
+  const q = g.prog.quests(p);
+  const bt = g.bat?.active?.(p.id);
+  let battle = null;
+  if (bt) {
+    const v = g.bat.view(bt, p.id);
+    const meA = bt.a === p.id;
+    const oppId = meA ? bt.b : bt.a;
+    const opp = g.players.get(oppId)?.name ?? 'Rivale';
+    const mine = meA ? v.aReturn : v.bReturn, theirs = meA ? v.bReturn : v.aReturn;
+    battle = { opp: String(opp).slice(0, 24), mine: Math.round(mine * 10) / 10, theirs: Math.round(theirs * 10) / 10, ends: Number.isFinite(v.endsAt) ? when(v.endsAt, now, tz) : '' };
+  }
+  return {
+    level: q.level, tier: lg.tier, pos, n: lg.table.length, promote: lg.promote, change: pos && prev ? prev - pos : null,
+    minTrades: g.cfg.minTradesRanked,
+    quests: q.daily.slice(0, 4).map((x) => ({ text: String(x.text).slice(0, 80), n: x.n ?? 1, progress: Math.min(x.n ?? 1, x.progress ?? 0), done: !!x.done, xp: x.xp ?? 0 })),
+    battle,
+  };
+}
+
+/**
+ * Modell einer Seite. ctx: { index, count, battery, memo(pos) → Vortagsplatz }.
+ * @returns {{id: string, head: string, data: any, foot: {index: number, count: number, battery: number|null}}}
+ */
+export function buildModel(g, p, id, ctx = {}) {
+  const now = ctx.now ?? Date.now();
+  const data = id === 'markt' ? marketModel(g, p) : id === 'meldungen' ? newsModel(g, p, now) : id === 'firma' ? firmModel(g, p) : tasksModel(g, p, now, ctx.memo);
+  return { id, head: HEAD[id], data, foot: { index: ctx.index ?? 1, count: ctx.count ?? 4, battery: Number.isFinite(ctx.battery) ? Math.round(ctx.battery / 5) * 5 : null } };
+}
+
+// ---------------------------------------------------------------- SVG-Bausteine
+const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+function T(x, y, s, { size = 16, w = 400, c = K, a = 'start', fam = 'Inter', ls = 0 } = {}) {
+  return `<text x="${x}" y="${y}" font-family="${fam}" font-size="${size}" font-weight="${w}" fill="${c}"${a !== 'start' ? ` text-anchor="${a}"` : ''}${ls ? ` letter-spacing="${ls}"` : ''}>${esc(s)}</text>`;
+}
+const R = (x, y, w, h, { fill = 'none', stroke = 'none', sw = 0, r = 0 } = {}) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}"${sw ? ` stroke="${stroke}" stroke-width="${sw}"` : ''}/>`;
+const Ln = (x1, y1, x2, y2, c = K, sw = 1, dash = '') => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="${sw}"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`;
+/** Dreieck ▲/▼ (Grundlinie y, Größe s) */
+function tri(x, y, s, up, c = K) {
+  const h = s * 0.8;
+  return up ? `<path d="M${x} ${y} L${x + s} ${y} L${x + s / 2} ${y - h} Z" fill="${c}"/>` : `<path d="M${x} ${y - h} L${x + s} ${y - h} L${x + s / 2} ${y} Z" fill="${c}"/>`;
+}
+/** Veränderung mit Dreieck; liefert {svg, w} */
+function delta(x, y, value, text, size, { w = 700, c = K, a = 'start' } = {}) {
+  const d = dir(value);
+  const ts = Math.round(size * 0.62), gap = Math.round(size * 0.3);
+  const tw = textWidth(text, size, { weight: w });
+  const total = (d ? ts + gap : 0) + tw;
+  const x0 = a === 'end' ? x - total : x;
+  return { svg: `${d ? tri(x0, y - size * 0.08, ts, d > 0, c) : ''}${T(x0 + (d ? ts + gap : 0), y, text, { size, w, c })}`, w: total };
+}
+function checkbox(x, y, s, done) {
+  return done
+    ? `${R(x, y, s, s, { fill: K, r: 5 })}<path d="M${x + s * 0.24} ${y + s * 0.52} L${x + s * 0.43} ${y + s * 0.72} L${x + s * 0.78} ${y + s * 0.3}" fill="none" stroke="${WH}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>`
+    : R(x + 1.5, y + 1.5, s - 3, s - 3, { stroke: K, sw: 3, r: 5 });
+}
+function bar(x, y, w, h, frac, fill = K) {
+  const f = Math.max(0, Math.min(1, frac || 0));
+  return `${R(x + 1, y + 1, w - 2, h - 2, { stroke: K, sw: 2, r: h / 2 })}${f > 0 ? R(x + 3, y + 3, Math.max(h - 6, (w - 6) * f), h - 6, { fill, r: (h - 6) / 2 }) : ''}`;
+}
+
+function frame(m, body, stand) {
+  const head = `WiBoSim · ${m.head}`;
+  const right = m.right ?? '';
+  const rw = right ? textWidth(right, 17, { weight: 600 }) : 0;
+  const f = m.foot;
+  const dots = [];
+  const dx = 22, x0 = W / 2 - ((f.count - 1) * dx) / 2;
+  for (let i = 0; i < f.count; i++) {
+    const cx = x0 + i * dx;
+    dots.push(i + 1 === f.index ? `<circle cx="${cx}" cy="764" r="6.5" fill="${K}"/>` : `<circle cx="${cx}" cy="764" r="5.5" fill="none" stroke="${D}" stroke-width="2"/>`);
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${R(0, 0, W, H, { fill: WH })}
+    ${T(PX, 42, fit(head, 17, CW - rw - 16, { weight: 600 }), { size: 17, w: 600 })}${right ? T(RX, 42, right, { size: 17, w: 600, c: D, a: 'end' }) : ''}
+    ${Ln(PX, 53, RX, 53, K, 2)}
+    ${body}
+    ${T(PX, 770, stand ? `Stand ${stand}` : '', { size: 16, c: D })}${dots.join('')}${T(RX, 770, f.battery === null ? '' : `Akku ${f.battery} %`, { size: 16, c: D, a: 'end' })}
+  </svg>`;
+}
+
+// ---------------------------------------------------------------- Seiten
+function svgMarkt(d) {
+  const o = [];
+  o.push(T(PX, 92, 'WIBO-10', { size: 20, w: 600, c: D, ls: 1.6 }));
+  const vs = num(d.value, 0);
+  let big = 92;
+  const dt = pct(d.change);
+  while (big > 56 && textWidth(vs, big, { family: 'Inter Display', weight: 700 }) + 20 + textWidth(dt, 30, { weight: 700 }) + 26 > CW) big -= 4;
+  o.push(T(PX - 3, 176, vs, { size: big, w: 700, fam: 'Inter Display' }));
+  o.push(delta(PX + textWidth(vs, big, { family: 'Inter Display', weight: 700 }) + 18, 176, d.change, dt, 30).svg);
+  // Verlauf
+  const top = 198, h = 84;
+  if (d.line.length >= 2) {
+    const vals = d.ref !== null ? [...d.line, d.ref] : d.line;
+    let lo = Math.min(...vals), hi = Math.max(...vals);
+    if (hi - lo < hi * 0.002) { lo -= hi * 0.001; hi += hi * 0.001; }
+    const y = (v) => top + 4 + (1 - (v - lo) / (hi - lo)) * (h - 8);
+    const x = (i) => PX + (i / (d.line.length - 1)) * CW;
+    if (d.ref !== null) o.push(Ln(PX, y(d.ref).toFixed(1), RX, y(d.ref).toFixed(1), D, 1.5, '4 5'));
+    o.push(`<polyline points="${d.line.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')}" fill="none" stroke="${K}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`);
+    o.push(Ln(PX, top + h, RX, top + h, L, 2));
+    if (d.lineLabel) o.push(T(RX, top + h + 18, d.lineLabel, { size: 14, c: D, a: 'end' }));
+  } else o.push(T(PX, top + 50, 'Noch kein Verlauf', { size: 18, c: D }));
+  // Depot
+  const by = 316;
+  o.push(R(PX, by, CW, 86, { fill: L, r: 12 }));
+  o.push(T(PX + 18, by + 30, 'Mein Depot', { size: 17, w: 600 }));
+  o.push(T(PX + 16, by + 72, fit(eur(d.equity), 40, 280, { family: 'Inter Display', weight: 700 }), { size: 40, w: 700, fam: 'Inter Display' }));
+  o.push(delta(RX - 18, by + 54, d.dayPct, pct(d.dayPct), 26, { a: 'end' }).svg);
+  o.push(T(RX - 18, by + 76, `heute ${sgn(d.dayEur, 0)} €`, { size: 15, w: 600, a: 'end' }));
+  // Bewegungen
+  let y = 440;
+  o.push(T(PX, y, d.moversOwn ? 'Deine Werte heute' : 'Größte Bewegungen heute', { size: 17, w: 600, c: D }));
+  y += 12;
+  for (const m of d.movers) {
+    o.push(Ln(PX, y, RX, y, D, 1));
+    const dl = delta(RX, y + 33, m.ch, pct(m.ch, 1), 23, { a: 'end' });
+    const sw = textWidth(m.sym, 23, { weight: 700 });
+    o.push(T(PX, y + 33, m.sym, { size: 23, w: 700 }));
+    o.push(T(PX + sw + 10, y + 33, fit(m.name, 21, CW - sw - 10 - dl.w - 16), { size: 21 }));
+    o.push(dl.svg);
+    y += 50;
+  }
+  if (d.movers.length) o.push(Ln(PX, y, RX, y, D, 1));
+  return o.join('');
+}
+
+function svgMeldungen(d) {
+  const o = [];
+  let y = 72;
+  if (d.next) {
+    const lines = wrap(d.next.title, 29, CW - 36, 2, { family: 'Inter Display', weight: 700 });
+    const detail = d.next.detail ? fit(d.next.detail, 18, CW - 36) : '';
+    const hgt = 44 + lines.length * 34 + (detail ? 28 : 0) + 8;
+    o.push(R(PX, y, CW, hgt, { fill: K, r: 12 }));
+    o.push(T(PX + 18, y + 30, `NÄCHSTER TERMIN · ${d.next.when}`, { size: 16, w: 600, c: WH, ls: 1.2 }));
+    lines.forEach((l, i) => o.push(T(PX + 18, y + 66 + i * 34, l, { size: 29, w: 700, c: WH, fam: 'Inter Display' })));
+    if (detail) o.push(T(PX + 18, y + 66 + lines.length * 34 - 4 + 4, detail, { size: 18, c: L }));
+    y += hgt + 30;
+  }
+  o.push(T(PX, y, 'Schlagzeilen', { size: 17, w: 600, c: D }));
+  y += 10;
+  if (!d.news.length) { o.push(Ln(PX, y, RX, y, D, 1)); o.push(T(PX, y + 32, 'Keine neuen Meldungen.', { size: 19, c: D })); y += 50; }
+  for (const n of d.news) {
+    const lines = wrap(n.title, 21, CW, 2, { weight: 600 });
+    if (y + 34 + lines.length * 26 > 600) break;
+    o.push(Ln(PX, y, RX, y, D, 1));
+    o.push(T(PX, y + 24, fit(n.meta, 15, CW), { size: 15, c: D }));
+    lines.forEach((l, i) => o.push(T(PX, y + 50 + i * 26, l, { size: 21, w: 600 })));
+    y += 34 + lines.length * 26 + 12;
+  }
+  o.push(Ln(PX, y, RX, y, D, 1));
+  y += 34;
+  if (d.week.length && y < 700) {
+    o.push(T(PX, y, 'Diese Woche', { size: 17, w: 600, c: D }));
+    y += 30;
+    for (const w of d.week) {
+      if (y > 736) break;
+      const tw = w.tag ? textWidth(w.tag, 17) + 12 : 0;
+      o.push(T(PX, y, fit(`${w.when} · ${w.title}`, 19, CW - tw), { size: 19 }));
+      if (w.tag) o.push(T(RX, y, w.tag, { size: 17, c: D, a: 'end' }));
+      y += 28;
+    }
+  }
+  return o.join('');
+}
+
+function svgFirma(d) {
+  const o = [];
+  let y = 76;
+  const f = d.firm;
+  if (f) {
+    const box = 116;
+    o.push(R(PX + 1.5, y + 1.5, box - 3, box - 3, { stroke: K, sw: 3, r: 14 }));
+    o.push(T(PX + box / 2, y + 28, f.rating ? 'Rating' : 'Status', { size: 15, w: 600, c: D, a: 'middle' }));
+    const big = f.rating ?? (f.status === 'Start-up' ? 'Start' : '–');
+    let bs = 54;
+    while (bs > 26 && textWidth(big, bs, { family: 'Inter Display', weight: 700 }) > box - 14) bs -= 2;
+    o.push(T(PX + box / 2, y + 74 + bs * 0.12, big, { size: bs, w: 700, fam: 'Inter Display', a: 'middle' }));
+    const nx = PX + box + 18, nw = RX - nx;
+    const nl = wrap(f.name, 29, nw, 2, { family: 'Inter Display', weight: 700 });
+    nl.forEach((l, i) => o.push(T(nx, y + 36 + i * 32, l, { size: 29, w: 700, fam: 'Inter Display' })));
+    const st = [f.status, f.rank ? `Platz ${f.rank}${f.of ? ` von ${f.of}` : ''}` : null].filter(Boolean).join(' · ');
+    o.push(T(nx, y + 36 + nl.length * 32 + 4, fit(st, 19, nw), { size: 19, c: D }));
+    if (f.gap) o.push(T(nx, y + 36 + nl.length * 32 + 30, fit(`${num(f.gap, 1)} Pkt. bis Platz ${f.rank - 1}`, 17, nw), { size: 17, c: D }));
+    y += box + 22;
+    // Kacheln
+    const tw = (CW - 20) / 3;
+    const tiles = [
+      f.price !== null ? { k: 'Aktie', v: `${num(f.price, 2)} €`, s: pct(f.priceCh, 1), d: f.priceCh } : { k: 'Bewertung', v: f.valuation !== null ? mio(f.valuation) : '–', s: 'vor Börsengang', d: 0 },
+      { k: 'Umsatz Q', v: f.revenue !== null ? mio(f.revenue) : '–', s: f.revCh !== null ? `${sgn(f.revCh, 0)} %` : 'noch kein Bericht', d: f.revCh ?? 0 },
+      { k: 'Glaubwürdigk.', v: f.trust !== null ? `${f.trust}/100` : '–', s: f.misses ? `${f.misses}× verfehlt` : 'stabil', d: 0 },
+    ];
+    tiles.forEach((t, i) => {
+      const x = PX + i * (tw + 10);
+      o.push(R(x, y, tw, 96, { fill: L, r: 10 }));
+      o.push(T(x + 12, y + 24, t.k, { size: 15, w: 600 }));
+      o.push(T(x + 12, y + 56, fit(t.v, 25, tw - 20, { weight: 700 }), { size: 25, w: 700 }));
+      o.push(t.d ? delta(x + 12, y + 82, t.d, t.s, 17, { w: 600 }).svg : T(x + 12, y + 82, fit(t.s, 17, tw - 20), { size: 17, w: 600 }));
+    });
+    y += 96 + 34;
+    if (f.qDay !== null) {
+      o.push(T(PX, y, 'Quartal', { size: 18, w: 600 }));
+      o.push(T(RX, y, `Tag ${f.qDay} von ${f.qd}`, { size: 18, a: 'end' }));
+      o.push(bar(PX, y + 10, CW, 18, f.qDay / f.qd));
+      o.push(T(PX, y + 54, fit(`Nächster Bericht in ${f.left} Handelstag${f.left === 1 ? '' : 'en'}`, 17, CW), { size: 17, c: D }));
+      o.push(T(PX, y + 78, fit(f.board, 17, CW), { size: 17, c: D }));
+      y += 100;
+    }
+  } else {
+    o.push(R(PX + 1, y + 1, CW - 2, 150, { stroke: D, sw: 2, r: 14 }));
+    o.push(T(PX + 20, y + 46, 'Noch keine eigene Firma', { size: 26, w: 700, fam: 'Inter Display' }));
+    o.push(T(PX + 20, y + 80, 'Gründe im Spiel unter „Meine Firma“ ein', { size: 18, c: D }));
+    o.push(T(PX + 20, y + 104, 'eigenes Unternehmen – oder steig bei', { size: 18, c: D }));
+    o.push(T(PX + 20, y + 128, 'einer Firma deiner Freunde ein.', { size: 18, c: D }));
+    y += 180;
+  }
+  // Clan
+  o.push(Ln(PX, y, RX, y, K, 2));
+  y += 34;
+  const c = d.clan;
+  if (c) {
+    const mem = `${c.members} Mitglied${c.members === 1 ? '' : 'er'}`;
+    o.push(T(PX, y, fit(`Clan ${c.tag ? `[${c.tag}] ` : ''}${c.name}${c.nav !== null ? ' · Fonds' : ''}`, 18, CW - textWidth(mem, 17) - 16, { weight: 600 }), { size: 18, w: 600 }));
+    o.push(T(RX, y, mem, { size: 17, c: D, a: 'end' }));
+    y += 24;
+    if (c.nav !== null) {
+      o.push(T(PX, y + 16, 'Anteilswert', { size: 15, c: D }));
+      o.push(T(PX - 1, y + 56, `${num(c.nav, 2)} €`, { size: 38, w: 700, fam: 'Inter Display' }));
+      o.push(delta(RX, y + 26, c.navPct, `${pct(c.navPct, 1)} seit Auflage`, 20, { a: 'end' }).svg);
+      o.push(T(RX, y + 54, c.rank ? `Clan-Rang ${c.rank} von ${c.of}` : 'noch ohne Clan-Rang', { size: 17, c: D, a: 'end' }));
+    } else {
+      o.push(T(PX, y + 30, c.rank ? `Clan-Rang ${c.rank} von ${c.of}` : 'Noch ohne Clan-Rang', { size: 24, w: 700 }));
+      o.push(T(PX, y + 58, c.ret !== null ? `Ø Rendite der Mitglieder ${pct(c.ret, 1)}` : 'Noch kein Clan-Fonds aufgelegt', { size: 17, c: D }));
+    }
+  } else {
+    o.push(T(PX, y, 'Kein Clan', { size: 22, w: 700 }));
+    o.push(T(PX, y + 28, 'Tritt im Spiel einem Clan bei – gemeinsam', { size: 17, c: D }));
+    o.push(T(PX, y + 50, 'handeln, Fonds auflegen, Ränge sammeln.', { size: 17, c: D }));
+  }
+  return o.join('');
+}
+
+function svgAufgaben(d) {
+  const o = [];
+  o.push(T(PX, 90, `Liga ${d.tier} · Platz`, { size: 18, w: 600, c: D }));
+  o.push(T(PX - 3, 172, d.pos ? String(d.pos) : '–', { size: 86, w: 700, fam: 'Inter Display' }));
+  const rl = [];
+  if (d.pos) {
+    const ch = d.change;
+    rl.push(ch ? delta(RX, 104, ch, `${Math.abs(ch)} seit gestern`, 19).svg : T(RX, 104, 'wie gestern', { size: 19, w: 700, a: 'end' }));
+    rl.push(T(RX, 132, d.promote ? (d.pos <= d.promote ? `in der Aufstiegszone (bis ${d.promote})` : `Aufstieg bis Platz ${d.promote}`) : `${d.n} in der Gruppe`, { size: 19, c: D, a: 'end' }));
+  } else rl.push(T(RX, 104, `Wertung ab ${d.minTrades} Trades`, { size: 19, c: D, a: 'end' }));
+  rl.push(T(RX, 160, `Level ${d.level}`, { size: 19, c: D, a: 'end' }));
+  o.push(rl.join(''));
+  let y = 222;
+  o.push(T(PX, y, 'Tagesaufgaben', { size: 17, w: 600, c: D }));
+  y += 10;
+  for (const q of d.quests) {
+    const xp = `+${q.xp} XP`;
+    const xw = textWidth(xp, 18, { weight: 700 });
+    const multi = q.n > 1 && !q.done;
+    const text = multi ? `${q.text} (${q.progress} von ${q.n})` : q.text;
+    const lines = wrap(text, 21, CW - 40 - xw - 14, 2);
+    const rowH = 22 + lines.length * 26 + (multi ? 20 : 0);
+    o.push(Ln(PX, y, RX, y, D, 1));
+    o.push(checkbox(PX, y + 14, 26, q.done));
+    lines.forEach((l, i) => o.push(T(PX + 40, y + 34 + i * 26, l, { size: 21, c: q.done ? D : K })));
+    o.push(T(RX, y + 34, xp, { size: 18, w: 700, a: 'end' }));
+    if (multi) o.push(bar(PX + 40, y + 22 + lines.length * 26, CW - 40, 12, q.progress / q.n, D));
+    y += rowH + 4;
+  }
+  if (!d.quests.length) { o.push(Ln(PX, y, RX, y, D, 1)); o.push(T(PX, y + 32, 'Heute keine Aufgaben.', { size: 19, c: D })); y += 46; }
+  o.push(Ln(PX, y, RX, y, D, 1));
+  y += 26;
+  const b = d.battle;
+  if (y < 640) {
+    if (b) {
+      o.push(R(PX, y, CW, 104, { fill: L, r: 12 }));
+      o.push(T(PX + 16, y + 28, fit(`LAUFENDES BATTLE${b.ends ? ` · ENDET ${b.ends.toUpperCase()}` : ''}`, 16, CW - 32, { weight: 600 }), { size: 16, w: 600, ls: 0.8 }));
+      const score = `${pct(b.mine, 1)} : ${pct(b.theirs, 1)}`;
+      const sw = textWidth(score, 22, { weight: 700 });
+      o.push(T(PX + 16, y + 60, fit(`Du gegen ${b.opp}`, 22, CW - 48 - sw, { weight: 700 }), { size: 22, w: 700 }));
+      o.push(T(RX - 16, y + 60, score, { size: 22, w: 700, a: 'end' }));
+      const lead = Math.round((b.mine - b.theirs) * 10) / 10;
+      o.push(T(PX + 16, y + 88, lead > 0 ? `Du führst mit ${num(lead, 1)} Punkten` : lead < 0 ? `Du liegst ${num(-lead, 1)} Punkte zurück` : 'Gleichstand', { size: 17 }));
+    } else {
+      o.push(R(PX + 1, y + 1, CW - 2, 70, { stroke: D, sw: 2, r: 12 }));
+      o.push(T(PX + 16, y + 30, 'Kein laufendes Battle', { size: 19, w: 700 }));
+      o.push(T(PX + 16, y + 54, 'Fordere im Spiel jemanden heraus.', { size: 17, c: D }));
+    }
+  }
+  return o.join('');
+}
+
+const RIGHT = {
+  markt: (d) => d.status,
+  meldungen: (d) => d.clock,
+  firma: (d) => `Handelstag ${d.day}`,
+  aufgaben: (d) => `Level ${d.level}`,
+};
+const BODY = { markt: svgMarkt, meldungen: svgMeldungen, firma: svgFirma, aufgaben: svgAufgaben };
+
+/** SVG einer Seite; stand = Uhrzeit der letzten inhaltlichen Änderung („08:24“) */
+export function pageSvg(m, stand) {
+  return frame({ ...m, right: fit(RIGHT[m.id](m.data), 17, 250, { weight: 600 }) }, BODY[m.id](m.data), stand);
+}
+
+// ---------------------------------------------------------------- Einrichtung (Kopplungscode)
+/** Bildschirm „Einrichtung“: Code groß, QR-Code zum Spiel (öffnet die Kopplung mit eingetragenem Code) */
+export function setupSvg({ code, url, fw = '', battery = null }) {
+  const o = [];
+  const x = 30;
+  o.push(T(x, 54, 'WIBOSIM INFOMONITOR', { size: 17, w: 600, c: D, ls: 1.4 }));
+  o.push(T(x, 98, 'Fast geschafft', { size: 36, w: 700, fam: 'Inter Display' }));
+  const step = (n, y, done) => (done
+    ? `<circle cx="${x + 20}" cy="${y}" r="20" fill="${K}"/><path d="M${x + 11} ${y + 1} L${x + 18} ${y + 8} L${x + 30} ${y - 7}" fill="none" stroke="${WH}" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>`
+    : `<circle cx="${x + 20}" cy="${y}" r="20" fill="${K}"/>${T(x + 20, y + 8, String(n), { size: 22, w: 700, c: WH, a: 'middle' })}`);
+  o.push(step(1, 150, true));
+  o.push(T(x + 56, 146, 'WLAN verbunden', { size: 22, w: 700 }));
+  o.push(T(x + 56, 172, 'Das Gerät hat den Server erreicht.', { size: 19, c: D }));
+  o.push(step(2, 228, false));
+  o.push(T(x + 56, 224, 'Im Spiel koppeln', { size: 22, w: 700 }));
+  o.push(T(x + 56, 250, 'Einstellungen › Infomonitor › Gerät', { size: 19, c: D }));
+  o.push(T(x + 56, 274, 'koppeln, diesen Code eingeben:', { size: 19, c: D }));
+  const cx = x + 56, cw = W - cx - 30;
+  o.push(R(cx + 1.5, 298, cw - 3, 100, { stroke: K, sw: 3, r: 14 }));
+  const shown = `${String(code).slice(0, 3)} ${String(code).slice(3)}`;
+  o.push(T(cx + cw / 2, 372, shown, { size: 64, w: 700, fam: 'Inter Display', a: 'middle', ls: 6 }));
+  o.push(T(cx, 428, 'Der Code gilt 10 Minuten.', { size: 16, c: D }));
+  if (url) {
+    let m = null;
+    try { m = qrMatrix(url).modules; } catch { m = null; }
+    if (m) {
+      // ganzzahlige Modulgröße (scharfe Kanten), Ruhezone durch den weißen Hintergrund
+      const n = m.length, mod = Math.max(3, Math.floor(176 / n)), qs = mod * n;
+      const qx = cx, qy = 462;
+      let d = '';
+      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (m[r][c]) d += `M${qx + c * mod} ${qy + r * mod}h${mod}v${mod}h-${mod}z`;
+      o.push(`<path d="${d}" fill="${K}" shape-rendering="crispEdges"/>`);
+      const tx = qx + qs + 18, tw2 = W - tx - 30;
+      wrap('Oder mit dem Handy scannen: öffnet das Spiel mit eingetragenem Code.', 17, tw2, 5).forEach((l, i) => o.push(T(tx, qy + 24 + i * 24, l, { size: 17, c: D })));
+    }
+  }
+  o.push(Ln(x, 742, W - 30, 742, D, 1));
+  o.push(T(x, 770, `WLAN verbunden${fw ? ` · Firmware ${fw}` : ''}`, { size: 16, c: D }));
+  if (Number.isFinite(battery)) o.push(T(W - 30, 770, `Akku ${Math.round(battery / 5) * 5} %`, { size: 16, c: D, a: 'end' }));
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${R(0, 0, W, H, { fill: WH })}${o.join('')}</svg>`;
+}

@@ -11,6 +11,8 @@ COPY server/package*.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY server/src ./src
 COPY server/public ./public
+# Infomonitor-Firmware (in der CI gebaut; ohne Bau nur die Anleitung) – siehe docs/INFOMONITOR.md
+COPY server/firmware ./firmware
 RUN rm -f src/*.test.js && mkdir -p /data && chown node:node /data
 USER node
 EXPOSE 8086

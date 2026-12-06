@@ -148,6 +148,7 @@ export function openSettings() {
       ${avatarFieldsetHtml()}
       <div class="field"><label for="sMail">E-Mail-Adresse</label><input id="sMail" type="email" value="${esc(p.email ?? '')}" autocomplete="email"></div>
       <p class="np-link">${art('bell', { cls: 'np-link-art' })}<span><b>Hinweise im Spiel</b><small class="muted">Welche Hinweise du bekommst – in der App, im Posteingang, per Push – und Ruhezeiten.</small></span><button type="button" class="btn ghost small" data-act="notifPrefs">Benachrichtigungen</button></p>
+      <p class="np-link">${art('eink', { cls: 'np-link-art' })}<span><b>Infomonitor (E-Ink)</b><small class="muted">Xteink X3 als Live-Anzeige: Firmware installieren, koppeln, Seiten wählen.</small></span><button type="button" class="btn ghost small" data-act="infomonitor">Einrichten</button></p>
       <fieldset><legend>E-Mail-Benachrichtigungen ${S.info && !S.info.mailEnabled ? '<span class="muted small">(Mailversand derzeit nicht eingerichtet)</span>' : ''}</legend>
         ${Object.entries(NOTI).map(([k, v]) => `<label class="check"><input type="checkbox" data-notify="${k}" ${n[k] ? 'checked' : ''}> ${esc(v)}</label>`).join('')}
       </fieldset>

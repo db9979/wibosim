@@ -1071,3 +1071,38 @@ Spielern: `'spieler'`). Reden (Debatte mit drei bis vier Fraktionen, Regierungse
 `polAiPerHour`, `polAiBill`, `polAiBillHours`, `polAiCommittee`, `polAiProgram`, `polAiCampaign`, `polAiCoalition`,
 `polAiQuestions`, `polAiQuestionChance`, `polAiQuestionDays`, `polAiQuestionDue`, `polAiCivicMax`, `polAiBrief`, `polAiScandal`,
 `polAiScandalMin`, `stageDebateNews`, `popReportage`; dazu (verschoben) `stagePoliticsLlm`, `stagePoliticsPerHour`.
+## Infomonitor (E-Ink) (`src/routes/eink.js`, `src/eink/`)
+
+Ablauf, Bitformat und Firmware: `docs/INFOMONITOR.md`. Gerät-Antworten mit `Cache-Control: no-store` bzw. `no-cache`,
+Fehler als `{error, code}`.
+
+### Gerät (ohne Sitzung)
+
+| Route | Zweck |
+|---|---|
+| `POST /api/device/pair/start` | `{model, fw}` → `{id, secret, code, expiresIn: 600, poll: 5}`. Höchstens 12 je Stunde und Anschluss. |
+| `POST /api/device/pair/screen` | `{id, secret, fmt, rot}` → Einrichtungsbild (Code und QR-Code auf `<host>/?infomonitor=<code>`) |
+| `POST /api/device/pair/poll` | `{id, secret}` → `{status: waiting\|paired\|expired\|unknown\|revoked\|paired-done}`; bei `paired` einmalig `{key, name, player}` (404 bei `unknown`, 410 bei `expired`) |
+| `GET /api/device/frame?page=&fmt=&rot=` | `Authorization: Bearer wbd_…`. `fmt`: `planes` (Standard, 2 × 52.272 Byte), `bw` (52.272), `gray2` (104.544), `png`. `rot`: `cw` (Standard), `ccw`, `none`. Kopf rein: `If-None-Match`, `X-Battery` (%), `X-RSSI` (dBm), `X-Firmware`. Kopf raus: `ETag`, `X-Refresh` (Sekunden), `X-Page`, `X-Pages`, `X-Page-Id`, `X-Firmware-Target`. 304 bei gleichem ETag; 401 `unknown`/`revoked`, 403 `blocked`. |
+| `POST /api/device/status` | `{battery, rssi, fw}` → `{ok, name, firmware}` |
+| `GET /api/device/firmware` | OTA-Abbild (nur App) mit `X-Firmware-Version` und `X-Firmware-Sha256`; 404 ohne Firmware |
+
+Grenzen: 120 Anfragen je 10 Minuten und Anschluss für Bilder, Status und OTA; 240 für Kopplungsabfragen. Alle anderen Pfade unter
+`/api/device/` antworten 404.
+
+### Spieler
+
+| Route | Zweck |
+|---|---|
+| `GET /api/eink` | `{devices[{id, name, model, created, lastSeen, battery, rssi, fw, blocked, ready, fetches}], max: 5, prefs{pages[], mode}, pages[{id, label}], modes{}, firmware}` |
+| `PUT /api/eink/prefs` | `{pages?: [IDs in Reihenfolge], mode?: boerse\|m15\|h1}` (mindestens eine Seite) |
+| `POST /api/eink/pair` | `{code}` – koppelt das Gerät mit diesem Code; 8 falsche Codes je 10 Minuten, höchstens 5 Geräte |
+| `PATCH /api/eink/devices/:id` · `DELETE /api/eink/devices/:id` | umbenennen `{name}` · abmelden (Schlüssel sofort ungültig) |
+| `GET /api/eink/preview/:page` · `GET /api/eink/preview-setup` | PNG-Vorschau (genau das Gerätebild) |
+
+### Admin und öffentlich
+
+`GET /api/admin/eink` → `{devices[{…, player, notModified, errors}], pending, diag, firmware}`; `POST /api/admin/eink/:id`
+`{op: block|unblock|revoke}` (Audit-Protokoll). `diag` enthält nur Zahlen (Geräte, aktive, Bilder, 304, Fehler, Renderzeit,
+Firmwarestände) ohne Namen oder Schlüssel. Öffentlich: `GET /firmware/xteink-x3/manifest.json` und die darin genannten `.bin`,
+`GET /vendor/esptool.js` (esptool-js aus `node_modules`, für den Web-Flasher).

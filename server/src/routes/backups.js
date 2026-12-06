@@ -34,6 +34,7 @@ export function installBackups(app, ctx) {
     upkeep.reload();
     backupSync.reload();
     keys.reload(); ctx.mcp.sessions.clear();
+    ctx.devices?.reload();   // Infomonitore (routes/eink.js)
     news.wireLlm();
     store.audit(req.player.name, 'backupRestore', { file: name, before });
     game.broadcast({ type: 'reload', reason: 'restore', text: 'Die Spielleitung hat eine Sicherung wiederhergestellt.' });

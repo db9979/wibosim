@@ -5722,3 +5722,54 @@ table.fd-pay tr.fd-pay-hired th, table.fd-pay tr.fd-pay-hired td { background: c
   table.fd-pay tr.fd-pay-grp th { display: block; }
 }
 @media (prefers-reduced-motion: reduce) { .fd-cc { transition: none; } }
+/* ---------- Infomonitor (E-Ink, Xteink X3): Einstellungen › Infomonitor (infomonitor.js) */
+.modal.modal-eink { width: min(1120px, 100%); }
+.eink-head { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 14px; padding-right: 28px; }
+.eink-head h2 { margin: 2px 0 6px; }
+.eink-head p { margin: 0; max-width: 64ch; }
+.eink-crumb { margin: 0; }
+.eink-art { width: 56px; height: 56px; flex: none; }
+.eink-grid { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.eink-main { flex: 999 1 480px; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.eink-side { flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.eink-card { background: color-mix(in srgb, var(--accent) 9%, var(--panel2)); border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--line)); border-radius: 14px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.eink-card.soft { background: var(--panel2); border-color: var(--line); }
+.eink-card h3 { margin: 0; font-size: 16px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.eink-card h3 small { font-weight: 400; }
+.eink-card p { margin: 0; }
+.eink-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+#ekCode { width: 11ch; min-height: 44px; font-size: 20px; font-weight: 700; letter-spacing: .12em; font-variant-numeric: tabular-nums; text-align: center; }
+#ekMode { min-height: 44px; width: 100%; }
+.eink-note { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--gold) 14%, var(--panel)); border: 1px solid color-mix(in srgb, var(--gold) 40%, var(--line)); font-size: 14px; }
+.eink-note .ico { flex: none; margin-top: 2px; }
+.eink-flash:empty { display: none; }
+.eink-flash progress { width: 100%; height: 12px; accent-color: var(--accent); }
+.eink-devs, .eink-pages { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.eink-devs li { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid var(--line); }
+.eink-devs li:first-child { border-top: 0; }
+.eink-dev-main { min-width: 0; flex: 1 1 160px; }
+.eink-dev-act { display: flex; gap: 6px; flex-wrap: wrap; }
+.eink-pages li { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 40px; }
+.eink-pages .check { margin: 0; }
+.eink-ord { display: flex; gap: 4px; }
+.eink-ord .btn { min-width: 36px; min-height: 36px; padding: 0 8px; display: inline-grid; place-items: center; }
+.eink-prev-card { margin-top: 16px; }
+.eink-prev { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.eink-prev figure { margin: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.eink-prev figcaption { font-size: 13px; text-align: center; }
+.eink-shot { display: block; width: 100%; aspect-ratio: 528 / 792; padding: 6px; border-radius: 12px; border: 0; cursor: zoom-in; background: #1a1d22; box-shadow: 0 6px 18px rgba(0, 0, 0, .25); }
+.eink-shot img { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: 3px; background: #fff; }
+.eink-shot:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.eink-load { display: grid; place-items: center; height: 100%; color: #9aa3b5; font-size: 13px; }
+.modal.modal-eink-zoom { width: min(600px, 100%); }
+.eink-zoom { background: #1a1d22; border-radius: 18px; padding: 14px; display: flex; justify-content: center; }
+.eink-zoom img { width: 100%; max-width: 528px; height: auto; background: #fff; border-radius: 4px; }
+@media (max-width: 900px) { .eink-prev { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 560px) {
+  .eink-head { padding-right: 32px; }
+  .eink-art { width: 44px; height: 44px; }
+  .eink-prev { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .eink-card { padding: 14px; }
+}
+@media (pointer: coarse) { .eink-ord .btn { min-width: 44px; min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .eink-art * { animation: none !important; } }

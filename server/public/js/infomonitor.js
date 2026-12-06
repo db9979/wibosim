@@ -1,0 +1,247 @@
+// Einstellungen › Infomonitor: E-Ink-Lesegerät (Xteink X3) als Live-Anzeige für WiBoSim einrichten.
+// Schritt 1 Firmware per Web Serial installieren (esptool-js vom eigenen Server, /vendor/esptool.js), Schritt 2 WLAN,
+// Schritt 3 Kopplungscode eingeben; Meine Geräte (umbenennen, abmelden), Seiten an/aus und Reihenfolge, Aktualisierung,
+// Live-Vorschau der Seiten als PNG (so lässt sich alles auch ohne Gerät prüfen). Server: routes/eink.js.
+import { api, getToken } from './net.js';
+import { toast, ask, openModal, closeAllModals } from './ui.js';
+import { openBook } from './help.js';
+import { esc, $, int, ago } from './util.js';
+import { icon } from './icons.js';
+import { art } from './art.js';
+import { loggedIn } from './state.js';
+
+let st = null;          // Antwort von /api/eink
+let root = null;        // offener Dialog
+let flashing = false;
+const previews = new Map();   // Seite → data:-URL (CSP erlaubt img-src data:, keine blob:-Adressen)
+
+const rssiText = (r) => (!Number.isFinite(r) ? '' : r >= -60 ? 'WLAN gut' : r >= -72 ? 'WLAN mittel' : 'WLAN schwach');
+const serialOk = () => typeof navigator !== 'undefined' && 'serial' in navigator;
+/** Pfeil nach oben/unten für die Reihenfolge (eigenes SVG im Stil der Strich-Icons) */
+const chev = (up) => `<svg class="ico" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${up ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const mb = (n) => `${(n / 1048576).toLocaleString('de-DE', { maximumFractionDigits: 1 })} MB`;
+
+function flashHtml() {
+  const fw = st?.firmware;
+  const full = fw?.full;
+  const hint = !serialOk()
+    ? `<p class="eink-note" role="note">${icon('info', { size: 16 })} Dein Browser kann keine Geräte über USB ansprechen. Die Installation klappt am Rechner mit <b>Chrome</b> oder <b>Edge</b> – nicht auf dem Handy oder Tablet. Schritt 3 (Koppeln) geht trotzdem überall.</p>`
+    : !full ? `<p class="eink-note" role="note">${icon('warn', { size: 16 })} Auf diesem Server liegt noch keine Firmware. Die Spielleitung kann sie aus dem Bau-Ergebnis der Firmware einspielen (Anleitung: docs/INFOMONITOR.md).</p>` : '';
+  return `<h3>${'1 · Firmware installieren'}</h3>
+    <p class="muted small">Gerät per USB-C an den Rechner anschließen, dann auf den Knopf. Der Browser fragt nach dem Anschluss („USB JTAG/serial“ bzw. „ESP32-C3“). Klappt die Verbindung nicht: USB abziehen, die Taste für den Startmodus gedrückt halten und wieder einstecken (<button type="button" class="link-btn" data-ek="help">Anleitung in der Hilfe</button>).</p>
+    <div class="eink-row">
+      <button type="button" class="btn" data-ek="flash" ${serialOk() && full && !flashing ? '' : 'disabled'}>${icon('bolt', { size: 16 })} Firmware installieren</button>
+      <span class="muted small">${full ? `Version ${esc(fw.version)} · ${mb(full.size)} · von diesem Server` : 'Firmware nicht verfügbar'}</span>
+    </div>
+    <label class="check small"><input type="checkbox" id="ekErase"> Alles löschen (auch gespeichertes WLAN und Kopplung)</label>
+    <div id="ekFlashOut" class="eink-flash" aria-live="polite"></div>
+    ${hint}`;
+}
+
+function devicesHtml() {
+  if (!st.devices.length) return '<p class="muted small">Noch kein Gerät gekoppelt.</p>';
+  return `<ul class="eink-devs">${st.devices.map((d) => `<li>
+      <span class="eink-dev-main"><b>${esc(d.name)}</b>${d.blocked ? ' <span class="badge-s">gesperrt</span>' : ''}
+        <small class="muted block">${d.lastSeen ? `zuletzt ${esc(ago(d.lastSeen))}` : d.ready ? 'noch kein Bild abgerufen' : 'wartet auf das Gerät'}${Number.isFinite(d.battery) ? ` · Akku ${int(d.battery)} %` : ''}${d.rssi ? ` · ${rssiText(d.rssi)}` : ''}${d.fw ? ` · Firmware ${esc(d.fw)}` : ''}</small></span>
+      <span class="eink-dev-act"><button type="button" class="btn ghost small" data-ek="rename" data-id="${esc(d.id)}" data-name="${esc(d.name)}">Umbenennen</button>
+      <button type="button" class="btn ghost small" data-ek="revoke" data-id="${esc(d.id)}" data-name="${esc(d.name)}">Abmelden</button></span></li>`).join('')}</ul>`;
+}
+
+function pagesHtml() {
+  const on = st.prefs.pages;
+  const order = [...on, ...st.pages.map((p) => p.id).filter((id) => !on.includes(id))];
+  const title = (id) => st.pages.find((p) => p.id === id)?.title ?? id;
+  return `<ol class="eink-pages">${order.map((id, i) => `<li>
+      <label class="check"><input type="checkbox" data-ek-page="${esc(id)}" ${on.includes(id) ? 'checked' : ''}> ${esc(title(id))}</label>
+      <span class="eink-ord"><button type="button" class="btn ghost small icon-only" data-ek="up" data-id="${esc(id)}" aria-label="${esc(title(id))} nach oben" ${i === 0 || !on.includes(id) ? 'disabled' : ''}>${chev(true)}</button>
+      <button type="button" class="btn ghost small icon-only" data-ek="down" data-id="${esc(id)}" aria-label="${esc(title(id))} nach unten" ${!on.includes(id) || i >= on.length - 1 ? 'disabled' : ''}>${chev(false)}</button></span></li>`).join('')}</ol>`;
+}
+
+function previewHtml() {
+  const shots = [...st.pages.map((p) => ({ id: p.id, title: p.title })), { id: 'setup', title: 'Einrichtung (Beispiel)' }];
+  return `<div class="eink-prev">${shots.map((s) => `<figure>
+      <button type="button" class="eink-shot" data-ek="zoom" data-id="${esc(s.id)}" aria-label="Vorschau ${esc(s.title)} vergrößern">
+        ${previews.get(s.id) ? `<img src="${previews.get(s.id)}" width="528" height="792" alt="Vorschau: ${esc(s.title)}">` : '<span class="eink-load">Lade …</span>'}</button>
+      <figcaption>${esc(s.title)}${s.id !== 'setup' && !st.prefs.pages.includes(s.id) ? ' <span class="muted">(aus)</span>' : ''}</figcaption></figure>`).join('')}</div>`;
+}
+
+function bodyHtml() {
+  if (!st) return '<p class="muted">Lade …</p>';
+  return `<div class="eink-grid">
+    <div class="eink-main">
+      <section class="eink-card" id="ekFlash">${flashHtml()}</section>
+      <section class="eink-card"><h3>2 · WLAN einrichten</h3>
+        <p class="muted small">Nach dem Neustart öffnet das Gerät das WLAN <b>„WiBoSim-Monitor“</b>. Mit dem Handy verbinden – die Einrichtungsseite erscheint von selbst (sonst <b>http://192.168.4.1</b> öffnen). Dort dein Heim-WLAN (nur 2,4 GHz) wählen und – falls nicht vorbelegt – die Adresse des Spiels eintragen: <b>${esc(location.origin)}</b>.</p></section>
+      <section class="eink-card"><h3>3 · Gerät koppeln</h3>
+        <p class="muted small">Das Display zeigt einen sechsstelligen Code. Er gilt 10 Minuten.</p>
+        <form class="eink-row" id="ekPair"><label class="sr" for="ekCode">Code vom Display</label>
+          <input id="ekCode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000 000" pattern="[0-9 ]{6,7}">
+          <button type="submit" class="btn">${icon('link', { size: 16 })} Koppeln</button></form>
+        <p class="err-line" id="ekErr" role="alert"></p></section>
+    </div>
+    <div class="eink-side">
+      <section class="eink-card soft"><h3>Meine Geräte <small class="muted">${int(st.devices.length)} von ${int(st.max)}</small></h3>${devicesHtml()}</section>
+      <section class="eink-card soft"><h3>Seiten</h3><p class="muted small">Mit den Tasten blätterst du am Gerät vor und zurück; lang drücken lädt sofort neu.</p>${pagesHtml()}</section>
+      <section class="eink-card soft"><h3><label for="ekMode">Aktualisierung</label></h3>
+        <select id="ekMode">${Object.entries(st.modes).map(([k, v]) => `<option value="${esc(k)}" ${st.prefs.mode === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
+        <p class="muted small">Nach Börsenzeit: Handelszeit alle 5 Min., abends alle 30 Min., nachts und am Wochenende stündlich. Seltener schont den Akku.</p></section>
+    </div>
+  </div>
+  <section class="eink-card soft eink-prev-card"><h3>Vorschau <small class="muted">so sieht es auf dem Gerät aus (4 Graustufen)</small></h3>${previewHtml()}</section>`;
+}
+
+function render() { const b = root && $('#ekBody', root); if (b) b.innerHTML = bodyHtml(); }
+
+async function toDataUrl(res) {
+  const blob = await res.blob();
+  return new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = bad; r.readAsDataURL(blob); });
+}
+async function loadPreviews(ids = [...st.pages.map((p) => p.id), 'setup']) {
+  await Promise.all(ids.map(async (id) => {
+    try {
+      const r = await fetch(id === 'setup' ? '/api/eink/preview-setup' : `/api/eink/preview/${encodeURIComponent(id)}`, { headers: { authorization: `Bearer ${getToken()}` } });
+      if (!r.ok) throw new Error();
+      previews.set(id, await toDataUrl(r));
+    } catch { previews.delete(id); }
+  }));
+  const box = root && root.querySelector('.eink-prev');
+  if (box) box.outerHTML = previewHtml();
+}
+
+async function load() {
+  try { st = await api('/api/eink', { feedback: false }); } catch (e) { const b = root && $('#ekBody', root); if (b) b.innerHTML = `<p class="err-line">${esc(e.message)}</p>`; return; }
+  render();
+  loadPreviews();
+}
+
+async function savePrefs(pages, mode) {
+  try {
+    st.prefs = await api('/api/eink/prefs', { method: 'PUT', body: { pages, mode } });
+    render();
+    loadPreviews();
+  } catch (e) { toast(e.message, 'err'); render(); }
+}
+
+// ---------------------------------------------------------------- Firmware per Web Serial (esptool-js)
+async function flash() {
+  const out = $('#ekFlashOut', root);
+  const fw = st.firmware;
+  const say = (html) => { if (out) out.innerHTML = html; };
+  let transport = null;
+  flashing = true;
+  try {
+    const port = await navigator.serial.requestPort({ filters: [{ usbVendorId: 0x303a }] }).catch(() => navigator.serial.requestPort());
+    say(`<p class="small">${icon('refresh', { size: 14 })} Verbinde mit dem Gerät …</p>`);
+    const res = await fetch(`/firmware/xteink-x3/${encodeURIComponent(fw.full.file)}`);
+    if (!res.ok) throw new Error('Firmware konnte nicht geladen werden');
+    const data = new Uint8Array(await res.arrayBuffer());
+    const { ESPLoader, Transport } = await import('/vendor/esptool.js');
+    transport = new Transport(port, false);
+    const log = [];
+    const loader = new ESPLoader({ transport, baudrate: 460800, romBaudrate: 115200, terminal: { clean() {}, writeLine(l) { log.push(l); }, write(l) { log.push(l); } } });
+    const chip = await loader.main();
+    if (!/ESP32-C3/i.test(chip)) throw new Error(`Unerwarteter Chip (${chip}) – ist das ein Xteink X3?`);
+    say(`<p class="small">Gefunden: ${esc(chip)}. Schreibe Firmware ${esc(fw.version)} …</p><progress id="ekProg" max="100" value="0" aria-label="Fortschritt"></progress>`);
+    await loader.writeFlash({
+      fileArray: [{ data, address: fw.full.offset ?? 0 }], flashMode: 'keep', flashFreq: 'keep', flashSize: 'keep',
+      eraseAll: !!$('#ekErase', root)?.checked, compress: true,
+      reportProgress: (_i, written, total) => { const p = $('#ekProg', root); if (p) p.value = Math.round((written / total) * 100); },
+    });
+    await loader.after('hard_reset');
+    say(`<p class="small up">${icon('check-circle', { size: 16 })} Fertig. Das Gerät startet neu und öffnet gleich das WLAN „WiBoSim-Monitor“ – weiter mit Schritt 2.</p>`);
+  } catch (e) {
+    const msg = /No port selected|NotFoundError/i.test(String(e?.message ?? e)) ? 'Kein Anschluss gewählt.' : String(e?.message ?? e);
+    say(`<p class="err-line">${icon('warn', { size: 14 })} ${esc(msg)} Tipp: USB-Kabel mit Datenleitung verwenden, andere Programme mit seriellem Zugriff schließen, Startmodus-Taste beim Einstecken halten.</p>`);
+  } finally {
+    flashing = false;
+    try { await transport?.disconnect(); } catch { /* schon getrennt */ }
+  }
+}
+
+function zoom(id) {
+  const src = previews.get(id);
+  if (!src) return;
+  const t = id === 'setup' ? 'Einrichtung' : st.pages.find((p) => p.id === id)?.title ?? id;
+  openModal(`<h2>${esc(t)}</h2><div class="eink-zoom"><img src="${src}" width="528" height="792" alt="Vorschau: ${esc(t)}"></div>
+    <p class="muted small">Originalgröße des Displays: 528 × 792 Pixel, 4 Graustufen.</p>`, { label: `Vorschau ${t}`, cls: 'modal-eink-zoom' });
+}
+
+async function onClick(e) {
+  const b = e.target.closest('[data-ek]');
+  if (!b || !root?.contains(b)) return;
+  const k = b.dataset.ek, id = b.dataset.id;
+  if (k === 'flash') { b.disabled = true; await flash(); b.disabled = false; return; }
+  if (k === 'zoom') { zoom(id); return; }
+  if (k === 'help') { closeAllModals(); openBook('infomonitor'); return; }
+  if (k === 'up' || k === 'down') {
+    const on = [...st.prefs.pages];
+    const i = on.indexOf(id), j = k === 'up' ? i - 1 : i + 1;
+    if (i < 0 || j < 0 || j >= on.length) return;
+    [on[i], on[j]] = [on[j], on[i]];
+    await savePrefs(on);
+    root.querySelector(`[data-ek="${k}"][data-id="${CSS.escape(id)}"]:not([disabled])`)?.focus();
+    return;
+  }
+  try {
+    if (k === 'rename') {
+      const name = await ask({ title: 'Gerät umbenennen', input: { label: 'Name (z. B. „Schreibtisch“)', value: b.dataset.name }, ok: 'Speichern' });
+      if (name === null) return;
+      await api(`/api/eink/devices/${encodeURIComponent(id)}`, { method: 'PATCH', body: { name } });
+    } else if (k === 'revoke') {
+      if (!await ask({ title: `„${b.dataset.name}“ abmelden?`, text: 'Das Gerät verliert sofort den Zugriff und zeigt beim nächsten Abruf „neu koppeln“.', ok: 'Abmelden', danger: true })) return;
+      await api(`/api/eink/devices/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      toast('Gerät abgemeldet.', 'ok');
+    }
+    await load();
+  } catch (err) { toast(err.message, 'err'); }
+}
+
+export function openInfomonitor(code = '') {
+  if (!loggedIn()) return;
+  const m = openModal(`<div class="eink-head">${art('eink', { cls: 'eink-art' })}<div>
+      <p class="muted small eink-crumb">Einstellungen › Infomonitor</p>
+      <h2>E-Ink-Infomonitor</h2>
+      <p class="muted">Dein Xteink X3 zeigt Markt, Meldungen, Firma und Aufgaben – ohne dass das Spiel offen ist. Das Gerät kann nur lesen, nie handeln.</p></div></div>
+    <div id="ekBody"><p class="muted">Lade …</p></div>`, { label: 'Infomonitor', cls: 'modal-eink', wide: true, onClose: () => { root = null; } });
+  root = m.el;
+  root.addEventListener('click', onClick);
+  root.addEventListener('change', (e) => {
+    if (e.target.id === 'ekMode') { savePrefs(undefined, e.target.value); return; }
+    const pg = e.target.closest('[data-ek-page]');
+    if (!pg) return;
+    const id = pg.dataset.ekPage;
+    const on = st.prefs.pages.filter((x) => x !== id);
+    if (pg.checked) on.push(id);
+    if (!on.length) { pg.checked = true; toast('Mindestens eine Seite muss eingeschaltet bleiben.', 'warn'); return; }
+    savePrefs(on);
+  });
+  root.addEventListener('submit', async (e) => {
+    if (e.target.id !== 'ekPair') return;
+    e.preventDefault();
+    const inp = $('#ekCode', root), err = $('#ekErr', root);
+    err.textContent = '';
+    try {
+      const d = await api('/api/eink/pair', { method: 'POST', body: { code: inp.value.replace(/\D/g, '') } });
+      toast(`Gekoppelt: ${d.name}. Das Gerät lädt gleich die erste Seite.`, 'ok', { title: 'Infomonitor' });
+      inp.value = '';
+      await load();
+    } catch (ex) { err.textContent = ex.message; inp.focus(); }
+  });
+  load().then(() => { if (code) { const i = $('#ekCode', root); if (i) { i.value = code; i.focus(); } } });
+}
+
+/** Einstieg aus Einstellungen/Kontomenü (data-act="infomonitor") und per Link /?infomonitor=CODE (QR-Code am Gerät) */
+export function initInfomonitor() {
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest('[data-act="infomonitor"]');
+    if (!a) return;
+    e.preventDefault();
+    openInfomonitor();
+  });
+  const code = new URLSearchParams(location.search).get('infomonitor');
+  if (code && /^\d{6}$/.test(code)) {
+    history.replaceState(null, '', location.pathname + location.hash);
+    const tryOpen = (n = 0) => { if (loggedIn()) openInfomonitor(code); else if (n < 40) setTimeout(() => tryOpen(n + 1), 500); };
+    tryOpen();
+  }
+}

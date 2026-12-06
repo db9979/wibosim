@@ -45,6 +45,7 @@ import { installOpsDesk } from './routes/opsdesk.js';
 import { installPush } from './routes/push.js';   // Team App: Web Push (/api/push/*, /api/admin/push)
 import { installImages } from './routes/images.js';   // eigene Bilder: Avatare und Firmenlogos (/img/*, /api/img/*)
 import { installPlayers } from './routes/players.js';   // Spielersuche und Vorschläge (/api/players/search)
+import { installEink } from './routes/eink.js';       // E-Ink-Infomonitor: Geräte-API, Kopplung, Vorschau, Firmware (/api/device/*, /api/eink/*)
 hookServerLog();
 
 applyTestMode(settings);
@@ -160,6 +161,7 @@ ctx.dat = installData({ app, game, store, auth, admin, wrap, ACTIONS, READ_ONLY,
 installPush(app, ctx);       // Team App: Web Push (Abos, Test-Push, Admin-Karte)
 installImages(app, ctx);     // eigene Bilder: Hochladen, Auslieferung, Moderation
 installPlayers(app, ctx);    // Spielersuche und Vorschläge für Namensfelder (nach den Bildern: „Avatar vorhanden“)
+installEink(app, ctx);       // E-Ink-Infomonitor (Xteink X3): Geräte, Kopplung, Bilder, Firmware
 finishApp(app, ctx);         // /admin, 404 für /api, Fehlerbehandlung
 
 // ------------------------------------------------------------ WebSocket

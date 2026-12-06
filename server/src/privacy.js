@@ -82,6 +82,7 @@ function scrubDb(db, pid, placeholder) {
     run('comments', "UPDATE comments SET player = 'geloescht', name = ? WHERE player = ?", placeholder, pid);
     run('reviews', 'DELETE FROM season_reviews WHERE player = ?', pid);
     run('keys', 'DELETE FROM api_keys WHERE player = ?', pid);
+    run('einkDevices', 'DELETE FROM eink_devices WHERE player = ?', pid);   // Infomonitore (eink/devices.js)
     run('sessions', 'DELETE FROM sessions WHERE player = ?', pid);
     db.exec('COMMIT');
   } catch (e) { db.exec('ROLLBACK'); throw e; }

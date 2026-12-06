@@ -1,0 +1,140 @@
+// Einstellungen beim Bauen. Jeder Wert lässt sich in platformio.ini mit -D NAME=wert überschreiben.
+// Die Pinbelegung des Xteink X3 ist nicht offiziell dokumentiert; die Vorgaben stammen aus öffentlichen
+// Untersuchungen der Hardware (Quellen in docs/INFOMONITOR.md) und sind deshalb alle änderbar.
+#pragma once
+
+#ifndef WIBO_FW_VERSION
+#define WIBO_FW_VERSION "1.0.0"
+#endif
+// Adresse des Spiels (z. B. https://boerse.example.org); leer = im Einrichtungs-WLAN eintragen
+#ifndef WIBO_SERVER_URL
+#define WIBO_SERVER_URL ""
+#endif
+#define WIBO_MODEL "Xteink X3"
+
+// ---------------------------------------------------------------- Display (SPI)
+#ifndef WIBO_PIN_EPD_CS
+#define WIBO_PIN_EPD_CS 21
+#endif
+#ifndef WIBO_PIN_EPD_DC
+#define WIBO_PIN_EPD_DC 4
+#endif
+#ifndef WIBO_PIN_EPD_RST
+#define WIBO_PIN_EPD_RST 5
+#endif
+#ifndef WIBO_PIN_EPD_BUSY
+#define WIBO_PIN_EPD_BUSY 6
+#endif
+#ifndef WIBO_PIN_SCLK
+#define WIBO_PIN_SCLK 8
+#endif
+#ifndef WIBO_PIN_MOSI
+#define WIBO_PIN_MOSI 10
+#endif
+// Chip-Select der SD-Karte (teilt sich MOSI mit dem Display; wird hochgehalten). -1 = nicht vorhanden/unbekannt
+#ifndef WIBO_PIN_SD_CS
+#define WIBO_PIN_SD_CS -1
+#endif
+#ifndef WIBO_SPI_HZ
+#define WIBO_SPI_HZ 10000000
+#endif
+// BUSY ist beim X3 aktiv-low (LOW = Display arbeitet)
+#ifndef WIBO_EPD_BUSY_LOW
+#define WIBO_EPD_BUSY_LOW 1
+#endif
+// Displaygröße im Querformat (Controller-Sicht)
+#define EPD_W 792
+#define EPD_H 528
+#define EPD_ROW (EPD_W / 8)               // 99 Byte je Zeile
+#define EPD_PLANE (EPD_ROW * EPD_H)       // 52.272 Byte je Bitebene
+// Panel-Einstellung: Wellenform aus dem Display-Speicher (OTP) bzw. aus den Registern (Graustufen)
+#ifndef WIBO_EPD_PSR_OTP
+#define WIBO_EPD_PSR_OTP 0x1F
+#endif
+#ifndef WIBO_EPD_PSR_LUT
+#define WIBO_EPD_PSR_LUT 0x3F
+#endif
+#ifndef WIBO_EPD_PSR2
+#define WIBO_EPD_PSR2 0x0A
+#endif
+// Auflösungsregister (TRES) wie in der Originalfirmware beobachtet
+#ifndef WIBO_EPD_TRES
+#define WIBO_EPD_TRES 0x03, 0x18, 0x02, 0x58
+#endif
+// Rahmen/Datenpolarität (CDI) für vollständige Aktualisierung
+#ifndef WIBO_EPD_CDI
+#define WIBO_EPD_CDI 0xA9, 0x07
+#endif
+// 1 = Bits vor dem Senden umkehren (falls Weiß und Schwarz vertauscht erscheinen)
+#ifndef WIBO_EPD_INVERT
+#define WIBO_EPD_INVERT 0
+#endif
+// 1 = vier Graustufen (Versuch, braucht src/lut_gray.h); 0 = schwarzweiß
+#ifndef WIBO_GRAY
+#define WIBO_GRAY 0
+#endif
+// Drehung: Bilder kommen hochkant (528 × 792); "cw" = im Uhrzeigersinn auf das Querformat-Panel gedreht
+#ifndef WIBO_ROT
+#define WIBO_ROT "cw"
+#endif
+
+// ---------------------------------------------------------------- Tasten
+// Zwei Widerstandsleitern an ADC-Pins (mehrere Tasten je Pin) und der Einschaltknopf (digital, aktiv-low,
+// weckt aus dem Tiefschlaf). Werte in Millivolt; zum Einmessen WIBO_DEBUG_BUTTONS=1 setzen (serielle Ausgabe).
+#ifndef WIBO_PIN_BTN_ADC1
+#define WIBO_PIN_BTN_ADC1 1
+#endif
+#ifndef WIBO_PIN_BTN_ADC2
+#define WIBO_PIN_BTN_ADC2 2
+#endif
+#ifndef WIBO_PIN_POWER
+#define WIBO_PIN_POWER 3
+#endif
+#ifndef WIBO_BTN_IDLE_MV
+#define WIBO_BTN_IDLE_MV 2600     // darüber: keine Taste gedrückt
+#endif
+#ifndef WIBO_BTN_SPLIT_MV
+#define WIBO_BTN_SPLIT_MV 1300    // darunter: „Zurück“, darüber: „Weiter“
+#endif
+#ifndef WIBO_DEBUG_BUTTONS
+#define WIBO_DEBUG_BUTTONS 0
+#endif
+#ifndef WIBO_LONG_MS
+#define WIBO_LONG_MS 900          // langer Druck = sofort neu laden
+#endif
+#ifndef WIBO_RESET_HOLD_MS
+#define WIBO_RESET_HOLD_MS 10000  // beim Start „Weiter“ so lange halten = Werkseinstellungen
+#endif
+
+// ---------------------------------------------------------------- Akku (Ladestandsmesser BQ27220 über I²C)
+#ifndef WIBO_PIN_SDA
+#define WIBO_PIN_SDA 20
+#endif
+#ifndef WIBO_PIN_SCL
+#define WIBO_PIN_SCL 0
+#endif
+#ifndef WIBO_FG_ADDR
+#define WIBO_FG_ADDR 0x55
+#endif
+// Ersatz: Akkuspannung über einen Spannungsteiler an einem ADC-Pin (-1 = nicht vorhanden)
+#ifndef WIBO_PIN_BAT_ADC
+#define WIBO_PIN_BAT_ADC -1
+#endif
+#ifndef WIBO_BAT_DIVIDER
+#define WIBO_BAT_DIVIDER 2.0f
+#endif
+
+// ---------------------------------------------------------------- Ablauf
+#ifndef WIBO_AWAKE_MS
+#define WIBO_AWAKE_MS 30000       // nach einer Seite so lange auf Tasten warten, dann Tiefschlaf
+#endif
+#ifndef WIBO_HOME_AFTER_MS
+#define WIBO_HOME_AFTER_MS 600000 // 10 Minuten ohne Tastendruck → zurück auf Seite 1
+#endif
+#ifndef WIBO_PORTAL_TIMEOUT_MS
+#define WIBO_PORTAL_TIMEOUT_MS 900000
+#endif
+#ifndef WIBO_OTA_MIN_BATTERY
+#define WIBO_OTA_MIN_BATTERY 30
+#endif
+#define WIBO_AP_NAME "WiBoSim-Monitor"

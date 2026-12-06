@@ -44,6 +44,7 @@ import { initPortrait, portraitStart, afterPortrait } from './js/portrait.js';
 import { wireMessages } from './js/appmessages.js';
 import { initFirm, showFirm, firmLogoSource } from './js/firm.js';
 import { initImgUpload } from './js/imgupload.js';   // eigene Bilder: Avatar, Firmenlogo
+import { initInfomonitor } from './js/infomonitor.js';   // E-Ink-Infomonitor (Xteink X3)
 
 const PHASE_SHORT = { closed: 'Börse geschlossen', preopen: 'Vorbörse', opening: 'Eröffnungsauktion', continuous: 'Fortlaufender Handel', closing: 'Schlussauktion' };
 const VIEWS = ['heute', 'markt', 'handeln', 'depot', 'termine', 'parlament', 'battles', 'clans', 'gruender', 'fortschritt', 'community', 'post', 'news', 'hilfe', 'mehr'];
@@ -384,6 +385,7 @@ async function main() {
   initClans(go);
   initFirm();
   initImgUpload();
+  initInfomonitor();   // E-Ink-Infomonitor: Einstellungen › Infomonitor, Link /?infomonitor=CODE
   initProgress();
   initCareer();
   initSeasonReview();

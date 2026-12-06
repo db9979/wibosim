@@ -13,6 +13,7 @@ import { loadOverview } from './adminoverview.js';
 import { diffSettings, goSet, upkeepHtml } from './adminsettings.js';
 import { pushAdminHtml } from './adminpush.js';
 import { panel, subtabsHtml } from './admincontrol.js';
+import { einkAdminCard } from './admineink.js';   // E-Ink-Infomonitore (Betrieb)
 import { imagesAdminCard } from './adminimg.js';   // eigene Bilder der Spieler   // Team App: Karte „Push-Benachrichtigungen“ (Betrieb)
 
 // ---------------------------------------------------------------- Sicherungen herunterladen / wiederherstellen
@@ -85,6 +86,7 @@ export async function logHtml() {
     <div class="card"><h2 class="card-h">Update ${goSet('upkeep', 'Einstellungen')}</h2><div class="body">${updHtml()}</div></div>
     <div class="card"><h2 class="card-h">Ausfall-Meldungen ${goSet('upkeep', 'Einstellungen')}</h2><div class="body">${sysAlertsHtml()}</div></div>
     <div class="card"><h2 class="card-h">Datenpflege ${goSet('upkeep', 'Einstellungen')}</h2><div class="body">${upkeepHtml()}</div></div>
+    ${einkAdminCard()}
     <div class="grid2">
       <div class="card"><h2 class="card-h">Push-Benachrichtigungen ${goSet('upkeep', 'Einstellungen')}</h2><div class="body">${pushAdminHtml() /* Team App */}</div></div>
       <div class="card"><h2 class="card-h">Testmail</h2><div class="body"><div class="inline-form"><label class="sr" for="testTo2">Empfänger</label><input id="testTo2" type="email" placeholder="Empfänger (leer = eigene Adresse)"><button type="button" class="btn ghost" data-a="testmail2">Senden</button></div>

@@ -1,0 +1,52 @@
+// Admin (Protokoll & Betrieb → Betrieb): gekoppelte E-Ink-Infomonitore – Liste mit Spieler, zuletzt gesehen, Akku,
+// Firmware und Abrufen; Sperren, Entsperren, Abmelden. Kennzahlen ohne Personenbezug (eink/devices.js → diag()).
+import { api } from './net.js';
+import { toast, ask } from './ui.js';
+import { esc, $, int, when } from './util.js';
+
+let data = null;
+
+export async function loadEinkAdmin() {
+  try { data = await api('/api/admin/eink'); } catch (e) { data = { devices: [], diag: {}, firmware: null, pending: 0 }; toast(e.message, 'err'); }
+  const box = $('#einkAdmin');
+  if (box) box.innerHTML = bodyHtml();
+}
+
+function bodyHtml() {
+  if (!data) return '<p class="muted">Lade …</p>';
+  const d = data.diag ?? {};
+  const fw = data.firmware;
+  const head = `<p class="small">${int(d.devices ?? 0)} ${d.devices === 1 ? 'Gerät' : 'Geräte'} bei ${int(d.players ?? 0)} ${d.players === 1 ? 'Spieler' : 'Spielern'} · ${int(d.active24h ?? 0)} in den letzten 24 Stunden aktiv · ${int(data.pending ?? 0)} offene Kopplungen ·
+    ${int(d.frames ?? 0)} Bilder, ${int(d.notModified ?? 0)}× unverändert (304), ${int(d.errors ?? 0)} Fehler seit dem Start${d.renderMsAvg ? ` · Ø ${int(d.renderMsAvg)} ms je Bild` : ''}</p>
+    <p class="small muted">Firmware auf dem Server: ${fw ? `<b>${esc(fw.version)}</b>${fw.ota ? '' : ' (ohne OTA-Abbild)'}` : 'keine (siehe docs/INFOMONITOR.md, „Firmware auf den Server“)'}</p>`;
+  if (!data.devices.length) return `${head}<p class="muted pad">Noch keine Geräte gekoppelt.</p>`;
+  return `${head}<div class="scroll-x"><table><thead><tr><th>Spieler</th><th>Gerät</th><th>Zuletzt</th><th class="num">Akku</th><th>Firmware</th><th class="num">Abrufe</th><th><span class="sr">Aktion</span></th></tr></thead><tbody>
+    ${data.devices.map((x) => `<tr><td>${esc(x.player)}</td><td>${esc(x.name)}${x.blocked ? ' <span class="badge-s">gesperrt</span>' : ''}</td><td>${x.lastSeen ? when(x.lastSeen) : '–'}</td>
+      <td class="num">${Number.isFinite(x.battery) ? `${int(x.battery)} %` : '–'}</td><td>${esc(x.fw ?? '–')}</td><td class="num">${int(x.fetches)}${x.errors ? ` <span class="down small">(${int(x.errors)} Fehler)</span>` : ''}</td>
+      <td class="row-actions"><button type="button" class="btn ghost small" data-ea="${x.blocked ? 'unblock' : 'block'}" data-id="${esc(x.id)}" data-name="${esc(x.name)}">${x.blocked ? 'Entsperren' : 'Sperren'}</button>
+      <button type="button" class="btn sell small" data-ea="revoke" data-id="${esc(x.id)}" data-name="${esc(x.name)}" data-player="${esc(x.player)}">Abmelden …</button></td></tr>`).join('')}
+  </tbody></table></div>`;
+}
+
+/** Karte für „Protokoll & Betrieb“ → Betrieb */
+export function einkAdminCard() {
+  setTimeout(loadEinkAdmin, 0);
+  return `<div class="card"><h2 class="card-h">Infomonitore (E-Ink) <button type="button" class="btn ghost small" data-ea="reload">Neu laden</button></h2><div class="body" id="einkAdmin">${bodyHtml()}</div></div>`;
+}
+
+export function initEinkAdmin() {
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-ea]');
+    if (!b) return;
+    e.preventDefault();
+    const op = b.dataset.ea;
+    if (op === 'reload') { await loadEinkAdmin(); return; }
+    if (op === 'revoke' && !await ask({ title: `Gerät „${b.dataset.name}“ von ${b.dataset.player} abmelden?`, text: 'Der Lese-Schlüssel wird ungültig; der Spieler muss das Gerät neu koppeln.', ok: 'Abmelden', danger: true })) return;
+    try {
+      data = await api(`/api/admin/eink/${encodeURIComponent(b.dataset.id)}`, { method: 'POST', body: { op } });
+      const box = $('#einkAdmin');
+      if (box) box.innerHTML = bodyHtml();
+      toast(op === 'revoke' ? 'Gerät abgemeldet.' : op === 'block' ? 'Gerät gesperrt.' : 'Gerät entsperrt.', 'ok');
+    } catch (err) { toast(err.message, 'err'); }
+  });
+}

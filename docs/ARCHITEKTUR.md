@@ -336,3 +336,24 @@ fortlaufender Handel, Auktion oder Abend-/Wochenendhandel mit dem Market Maker. 
 | Client | `public/js/offex.js`: Kursliste (Indikation unter dem Namen, „außerb.“ in der Kurszelle), Kurskopf der Wertpapier-Seite (`pxSubHtml`), Hinweisband, Depot (`posTag`), WIBO-10-Kachel, Briefing und Plan (`info.js`), Tageschart: `CandleChart` Option `off {from, to}` hinterlegt den außerbörslichen Bereich (`market.lastCloseAt` bis `market.openedAt`). |
 
 Prüfen: `src/offex.test.js` (Nacht, Abendhandel, Stop und Knock-out/Kursalarm zur Eröffnung, Krypto).
+## Infomonitor (E-Ink) (`eink/`, `routes/eink.js`, `public/js/infomonitor.js`, `firmware/xteink-x3/`)
+
+Ein Xteink X3 mit eigener Firmware zeigt vier Seiten des Spielers (Markt & Depot, Meldungen & Termine, Meine Firma & Clan,
+Aufgaben & Ligen). **Der Server rendert, das Gerät zeigt nur an.** Ausführlich: `docs/INFOMONITOR.md`.
+
+| Baustein | Aufgabe |
+|---|---|
+| `eink/pages.js` | Datenmodell je Seite (`buildModel`, liest nur aus `game`) und SVG im Hochformat 528 × 792 (`pageSvg`, `setupSvg` mit QR-Code). Seiten-IDs: `markt`, `meldungen`, `firma`, `aufgaben`. |
+| `eink/render.js` | SVG → Graustufen (resvg, mitgelieferte Inter-Schnitte in `eink/fonts/`, keine Systemschriften) → 4 Stufen; Ausgabe `gray2` (2 Bit gepackt, 104.544 Byte), `planes`/`bw` (gedrehte Bitebenen für den Controller) und PNG. |
+| `eink/fontmetrics.js` | Textbreiten aus den OTF-Tabellen zum Kürzen und Umbrechen (kein Canvas nötig). |
+| `eink/devices.js` | Kopplung (Code, Geheimnis, Lese-Schlüssel nur als Hash), Bild-Zwischenspeicher je Spieler/Seite (20 s, ETag = Hash des Datenmodells), Taktung `refreshSecs` nach Börsenzeit, Geräteliste, Sperren, Kennzahlen `diag()`. Tabelle `eink_devices`; Spieler-Einstellungen in `p.eink`. |
+| `eink/firmware.js` | Firmware vom eigenen Server (`manifest.json` + Abbilder; Größe und Prüfsumme rechnet der Server nach). |
+| `routes/eink.js` | Geräte-API `/api/device/*` (nur Lese-Schlüssel), Spieler-API `/api/eink*`, Admin `/api/admin/eink`, `/firmware/xteink-x3/*`, `/vendor/esptool.js`. |
+| Client | `public/js/infomonitor.js` (Einstellungen › Infomonitor: Web-Flasher über Web Serial, Kopplung, Seiten, Vorschau), `public/js/admineink.js` (Admin → Protokoll & Sicherungen → Betrieb). Einstieg über `data-act="infomonitor"` (Kontomenü, Einstellungen) und `/?infomonitor=<code>` (QR-Code am Gerät). |
+
+- Der Lese-Schlüssel (`wbd_…`) ist weder Sitzung noch MCP-Schlüssel: `auth`/`optAuth` kennen ihn nicht, die Geräte-API kennt
+  nichts anderes. Neue Inhalte für das Gerät kommen nur über `buildModel` – keine Gerät-Endpunkte für Spielfunktionen.
+- Datenschutz: `privacy.scrubDb` löscht die Geräte eines Kontos; Sicherungen enthalten die Tabelle (nach dem Wiederherstellen
+  `devices.reload()`); offene Kopplungen liegen nur im Speicher. Ans Gerät geht nur der Spielername.
+- `Permissions-Policy: serial=(self)` (`routes/base.js`) erlaubt den Web-Flasher nur auf der eigenen Seite.
+- Prüfen: `src/eink.test.js`; Bilder ohne Gerät über die Vorschau im Dialog ansehen.

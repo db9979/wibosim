@@ -17,8 +17,8 @@ export function cspFor(host) {
   const ws = ok ? ` ws://${h} wss://${h}` : '';
   return `default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'${ws} http://127.0.0.1:* http://localhost:*; form-action 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'`;
 }
-/** Gerätefunktionen, die das Spiel nicht braucht, für die Seite und alle Einbettungen abschalten */
-export const PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), midi=(), browsing-topics=()';
+/** Gerätefunktionen, die das Spiel nicht braucht, für die Seite und alle Einbettungen abschalten (Web Serial nur für die eigene Seite: Firmware-Installation des Infomonitors) */
+export const PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(self), midi=(), browsing-topics=()';
 
 /** Express-App mit allem, was vor den Routen kommt */
 export function createApp({ metrics, PUBLIC, bugLimit = null, authed = () => false }) {

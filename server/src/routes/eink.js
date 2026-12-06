@@ -1,0 +1,150 @@
+// E-Ink-Infomonitor (eink/devices.js): Geräte-API, Spieler-API, Admin und Firmware für den Web-Flasher.
+//
+// Gerät (ohne Sitzung; Lese-Schlüssel „wbd_…“ als Bearer, gilt NUR für /api/device/*):
+//   POST /api/device/pair/start    {model, fw} → {id, secret, code, expiresIn, poll}     (gedrosselt je Adresse)
+//   POST /api/device/pair/poll     {id, secret} → {status: waiting|paired|expired|…, key?}
+//   POST /api/device/pair/screen   {id, secret, fmt, rot} → Einrichtungsbild mit Code
+//   GET  /api/device/frame?page=&fmt=planes|bw|gray2|png&rot=cw|ccw|none
+//        Kopf: If-None-Match, X-Battery (%), X-RSSI (dBm), X-Firmware → Antwort: Bild bzw. 304, ETag,
+//        X-Refresh (Sekunden), X-Page, X-Pages, X-Page-Id, X-Firmware-Target
+//   POST /api/device/status        {battery, rssi, fw}
+//   GET  /api/device/firmware      OTA-Abbild (nur App) mit X-Firmware-Version und X-Firmware-Sha256
+// Spieler:   GET /api/eink · PUT /api/eink/prefs · POST /api/eink/pair · PATCH|DELETE /api/eink/devices/:id
+//            GET /api/eink/preview/:page (PNG) · GET /api/eink/preview-setup (PNG)
+// Admin:     GET /api/admin/eink · POST /api/admin/eink/:id {op: block|unblock|revoke}
+// Öffentlich: GET /firmware/xteink-x3/manifest.json und die darin genannten .bin (Web-Flasher), /vendor/esptool.js
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { Devices, FORMATS } from '../eink/devices.js';
+import { ROTATIONS } from '../eink/render.js';
+import { Firmware } from '../eink/firmware.js';
+import { DATA_DIR } from '../settings.js';
+import { wrap, publicError } from '../server/security.js';
+
+const require = createRequire(import.meta.url);
+
+export function installEink(app, ctx) {
+  const { game, auth, admin, rateLimit, every, store } = ctx;
+  const firmware = ctx.firmware = new Firmware({ dataDir: DATA_DIR });
+  const devices = ctx.devices = game.eink = new Devices({ game, firmware });
+
+  const startLimit = rateLimit(12, 3_600_000, 'Zu viele Kopplungsversuche von diesem Anschluss – bitte später erneut versuchen');
+  const pollLimit = rateLimit(240, 600_000, 'Zu viele Anfragen');
+  const deviceLimit = rateLimit(120, 600_000, 'Zu viele Anfragen');
+  const pairLimit = rateLimit(20, 600_000, 'Zu viele Versuche, bitte warten');
+  const noStore = (res) => res.set('Cache-Control', 'no-store');
+  const fail = (res, status, error, code) => noStore(res).status(status).json({ error, code });
+  const tokenOf = (req) => req.get('authorization')?.replace(/^Bearer /, '') ?? '';
+  const pick = (v, list, def) => (list.includes(String(v ?? '')) ? String(v) : def);
+  /** eigene Adresse für den QR-Code im Einrichtungsbild (Host der Anfrage des Geräts) */
+  const baseOf = (req) => {
+    const host = String(req.get('host') ?? '').replace(/[^A-Za-z0-9.:[\]-]/g, '');
+    return host ? `${req.protocol}://${host}` : '';
+  };
+  const sendBin = (res, buf, fmt) => {
+    res.set({ 'Content-Type': fmt === 'png' ? 'image/png' : 'application/octet-stream', 'Content-Length': String(buf.length), 'X-Content-Type-Options': 'nosniff' });
+    res.end(buf);
+  };
+
+  /** Geräteschlüssel prüfen (nie eine Sitzung, nie ein MCP-Schlüssel) */
+  const device = (req, res, next) => {
+    const v = devices.verify(tokenOf(req));
+    if (!v.device) return fail(res, v.status, v.error, v.code);
+    req.device = v.device; req.owner = v.player;
+    devices.report(v.device, { battery: req.get('x-battery'), rssi: req.get('x-rssi'), fw: req.get('x-firmware') });
+    next();
+  };
+
+  // ---------------------------------------------------------------- Gerät
+  app.post('/api/device/pair/start', startLimit, (req, res) => {
+    try { noStore(res).json(devices.start({ model: req.body?.model, fw: req.body?.fw })); } catch (e) { fail(res, 429, publicError(e), 'busy'); }
+  });
+  app.post('/api/device/pair/poll', pollLimit, (req, res) => {
+    const r = devices.poll(req.body?.id, req.body?.secret);
+    noStore(res).status(r.status === 'unknown' ? 404 : r.status === 'expired' ? 410 : 200).json(r);
+  });
+  app.post('/api/device/pair/screen', pollLimit, (req, res) => {
+    const fmt = pick(req.body?.fmt, FORMATS, 'bw');
+    const buf = devices.setupFrame(req.body?.id, req.body?.secret, { fmt, rot: pick(req.body?.rot, ROTATIONS, 'cw'), url: baseOf(req) });
+    if (!buf) return fail(res, 404, 'Keine offene Kopplung', 'unknown');
+    sendBin(noStore(res), buf, fmt);
+  });
+  app.get('/api/device/frame', deviceLimit, device, (req, res) => {
+    const fmt = pick(req.query.fmt, FORMATS, 'planes');
+    try {
+      const f = devices.frame(req.device, req.owner, { page: req.query.page, fmt, rot: pick(req.query.rot, ROTATIONS, 'cw'), etag: req.get('if-none-match') });
+      res.set({
+        'Cache-Control': 'no-cache', ETag: f.etag, 'X-Refresh': String(f.refresh), 'X-Page': String(f.page), 'X-Pages': String(f.pages), 'X-Page-Id': f.pageId,
+        ...(f.firmware ? { 'X-Firmware-Target': f.firmware } : {}),
+      });
+      if (!f.body) return res.status(304).end();
+      sendBin(res, f.body, fmt);
+    } catch (e) {
+      req.device.errors++;
+      devices.stats.errors++;
+      console.warn('[infomonitor] Bild fehlgeschlagen:', e.message);
+      fail(res, 500, 'Bild konnte nicht erzeugt werden', 'render');
+    }
+  });
+  app.post('/api/device/status', deviceLimit, (req, res, next) => { req.headers['x-battery'] ??= req.body?.battery; req.headers['x-rssi'] ??= req.body?.rssi; req.headers['x-firmware'] ??= req.body?.fw; next(); },
+    device, (req, res) => noStore(res).json({ ok: true, name: req.device.name, firmware: firmware.info()?.version ?? null }));
+  app.get('/api/device/firmware', deviceLimit, device, (req, res) => {
+    const info = firmware.info();
+    const f = info?.ota ? firmware.file(info.ota.file) : null;
+    if (!f) return fail(res, 404, 'Keine Firmware auf dem Server', 'none');
+    devices.stats.ota++;
+    res.set({ 'X-Firmware-Version': info.version, 'X-Firmware-Sha256': f.sha256, 'Cache-Control': 'no-store' });
+    res.sendFile(f.path, { dotfiles: 'allow', headers: { 'Content-Type': 'application/octet-stream' } });
+  });
+  app.use('/api/device', (req, res) => fail(res, 404, 'Nicht gefunden', 'unknown'));
+
+  // ---------------------------------------------------------------- Spieler
+  app.get('/api/eink', auth, wrap((req) => devices.state(req.player)));
+  app.put('/api/eink/prefs', ctx.limits.apiLimit, auth, wrap((req) => devices.setPrefs(req.player, { pages: req.body?.pages, mode: req.body?.mode })));
+  app.post('/api/eink/pair', pairLimit, auth, wrap((req) => devices.pair(req.player, req.body?.code)));
+  app.patch('/api/eink/devices/:id', ctx.limits.apiLimit, auth, wrap((req) => devices.rename(req.player, req.params.id, req.body?.name)));
+  app.delete('/api/eink/devices/:id', ctx.limits.apiLimit, auth, wrap((req) => devices.revoke(req.player.id, req.params.id)));
+  app.get('/api/eink/preview/:page', ctx.limits.apiLimit, auth, (req, res) => {
+    try {
+      const r = devices.preview(req.player, String(req.params.page));
+      res.set({ 'Cache-Control': 'private, no-cache', ETag: r.etag });
+      if (req.get('if-none-match') === r.etag) return res.status(304).end();
+      sendBin(res, r.png, 'png');
+    } catch (e) { res.status(400).json({ error: publicError(e) }); }
+  });
+  app.get('/api/eink/preview-setup', ctx.limits.apiLimit, auth, (req, res) => sendBin(res.set('Cache-Control', 'private, max-age=3600'), devices.setupPreview(baseOf(req)), 'png'));
+
+  // ---------------------------------------------------------------- Spielleitung
+  app.get('/api/admin/eink', admin, wrap(() => devices.adminList()));
+  app.post('/api/admin/eink/:id', admin, wrap((req) => {
+    const op = String(req.body?.op ?? '');
+    const v = op === 'revoke' ? devices.revoke(null, req.params.id) : op === 'block' || op === 'unblock' ? devices.setBlocked(req.params.id, op === 'block') : null;
+    if (!v) throw new Error('Unbekannte Aktion');
+    store.audit(req.player.name, `infomonitor-${op}`, { device: v.id, name: v.name });
+    return devices.adminList();
+  }));
+
+  // ---------------------------------------------------------------- Firmware und Flasher (öffentlich, keine Geheimnisse)
+  app.get('/firmware/xteink-x3/manifest.json', (req, res) => {
+    const info = firmware.info();
+    if (!info) return fail(res, 404, 'Firmware noch nicht auf dem Server', 'none');
+    noStore(res).json(info);
+  });
+  app.get('/firmware/xteink-x3/:file', (req, res) => {
+    const f = firmware.file(String(req.params.file));
+    if (!f) return res.status(404).type('text/plain').send('Nicht gefunden');
+    res.set({ 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
+    res.sendFile(f.path, { dotfiles: 'allow', headers: { 'Content-Type': 'application/octet-stream' } });
+  });
+  // esptool-js (Apache-2.0, npm) für den Web-Flasher – vom eigenen Server, kein CDN
+  let esptool = null;
+  try { esptool = path.join(path.dirname(require.resolve('esptool-js/package.json')), 'bundle.js'); } catch { esptool = null; }
+  app.get('/vendor/esptool.js', (req, res) => {
+    if (!esptool) return res.status(404).type('text/plain').send('Nicht gefunden');
+    res.set({ 'Cache-Control': 'public, max-age=86400' });
+    res.sendFile(esptool, { dotfiles: 'allow', headers: { 'Content-Type': 'text/javascript; charset=utf-8' } });
+  });
+
+  every(60_000, 'infomonitor', () => { try { devices.flush(); devices.purge(); } catch (e) { console.warn('[infomonitor]', e.message); } }).unref?.();
+  return devices;
+}

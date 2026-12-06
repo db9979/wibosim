@@ -1,0 +1,103 @@
+#include "hw.h"
+
+#include <Wire.h>
+#include <esp_sleep.h>
+
+#include "config.h"
+
+namespace hw {
+namespace {
+bool wireReady = false;
+
+Button fromMv(int mv) {
+  if (mv >= WIBO_BTN_IDLE_MV) return NONE;
+  return mv < WIBO_BTN_SPLIT_MV ? PREV : NEXT;
+}
+
+// 16-Bit-Wert aus dem Ladestandsmesser (Little Endian); -1 bei Fehler
+int fgRead(uint8_t reg) {
+  if (!wireReady) return -1;
+  Wire.beginTransmission(WIBO_FG_ADDR);
+  Wire.write(reg);
+  if (Wire.endTransmission(false) != 0) return -1;
+  if (Wire.requestFrom((int)WIBO_FG_ADDR, 2) != 2) return -1;
+  int lo = Wire.read(), hi = Wire.read();
+  return lo | (hi << 8);
+}
+}  // namespace
+
+void begin() {
+  if (WIBO_PIN_POWER >= 0) pinMode(WIBO_PIN_POWER, INPUT_PULLUP);
+  if (WIBO_PIN_BTN_ADC1 >= 0) pinMode(WIBO_PIN_BTN_ADC1, INPUT);
+  if (WIBO_PIN_BTN_ADC2 >= 0) pinMode(WIBO_PIN_BTN_ADC2, INPUT);
+  analogReadResolution(12);
+  if (WIBO_PIN_SDA >= 0 && WIBO_PIN_SCL >= 0) wireReady = Wire.begin(WIBO_PIN_SDA, WIBO_PIN_SCL, 100000);
+}
+
+Button pressed() {
+  if (WIBO_PIN_POWER >= 0 && digitalRead(WIBO_PIN_POWER) == LOW) return NEXT;
+  int a = WIBO_PIN_BTN_ADC1 >= 0 ? analogReadMilliVolts(WIBO_PIN_BTN_ADC1) : 4000;
+  int b = WIBO_PIN_BTN_ADC2 >= 0 ? analogReadMilliVolts(WIBO_PIN_BTN_ADC2) : 4000;
+#if WIBO_DEBUG_BUTTONS
+  static uint32_t last = 0;
+  if (millis() - last > 250) { Serial.printf("[tasten] ADC1=%d mV ADC2=%d mV\n", a, b); last = millis(); }
+#endif
+  Button x = fromMv(a);
+  return x != NONE ? x : fromMv(b);
+}
+
+Press waitPress(uint32_t timeoutMs, Button &which) {
+  which = NONE;
+  uint32_t t0 = millis();
+  while (millis() - t0 < timeoutMs) {
+    Button b = pressed();
+    if (b != NONE) {
+      delay(30);  // entprellen
+      if (pressed() != b) continue;
+      uint32_t down = millis();
+      while (pressed() == b) {
+        if (millis() - down >= WIBO_LONG_MS) {
+          which = b;
+          while (pressed() != NONE) delay(10);
+          return LONG;
+        }
+        delay(10);
+      }
+      which = b;
+      return SHORT;
+    }
+    delay(20);
+  }
+  return NO_PRESS;
+}
+
+uint32_t holdTime(uint32_t limitMs) {
+  uint32_t t0 = millis();
+  while (pressed() == NEXT && millis() - t0 < limitMs) delay(20);
+  return millis() - t0;
+}
+
+int battery() {
+  int soc = fgRead(0x2C);  // StateOfCharge in %
+  if (soc >= 0 && soc <= 100) return soc;
+  if (WIBO_PIN_BAT_ADC >= 0) {
+    float v = analogReadMilliVolts(WIBO_PIN_BAT_ADC) * WIBO_BAT_DIVIDER / 1000.0f;
+    // grobe Kennlinie für Li-Ion: 3,3 V leer … 4,15 V voll
+    int p = (int)((v - 3.3f) / (4.15f - 3.3f) * 100.0f);
+    return p < 0 ? 0 : p > 100 ? 100 : p;
+  }
+  return -1;
+}
+
+void deepSleep(uint32_t seconds) {
+  if (seconds) esp_sleep_enable_timer_wakeup((uint64_t)seconds * 1000000ULL);
+  if (WIBO_PIN_POWER >= 0 && WIBO_PIN_POWER <= 5) {
+    esp_deep_sleep_enable_gpio_wakeup(1ULL << WIBO_PIN_POWER, ESP_GPIO_WAKEUP_GPIO_LOW);
+  }
+  Serial.printf("[schlaf] %lu s\n", (unsigned long)seconds);
+  Serial.flush();
+  esp_deep_sleep_start();
+}
+
+bool wokeByButton() { return esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_GPIO; }
+}  // namespace hw

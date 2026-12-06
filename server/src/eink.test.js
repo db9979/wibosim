@@ -1,0 +1,275 @@
+// E-Ink-Infomonitor: Kopplung (Code, Ablauf, Bremse, falscher Code), Lese-Schlüssel nur für /api/device/*, Abmelden,
+// Bildformate (2 Bit gepackt 104.544 Byte, Ebenen, Schwarzweiß, PNG), Taktung nach Börsenzeit (Wochenende, Feiertag),
+// ETag/304, Sperre durch die Spielleitung.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import os from 'node:os';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
+import { Devices, refreshSecs, KEY_RE } from './eink/devices.js';
+import { renderAll, encode, pack2, unpack2, planes, FRAME_BYTES, PLANE_BYTES, W, H } from './eink/render.js';
+import { textWidth, wrap } from './eink/fontmetrics.js';
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const SETUP = 'eink-einrichtung-123';
+const dirs = [];
+
+// ------------------------------------------------------------------ Einheit: Taktung
+test('Taktung nach Börsenzeit: Handel 5 Min., abends 30 Min., nachts/Wochenende/Feiertag 60 Min.', () => {
+  const tz = 'Europe/Berlin';
+  const at = (s) => Date.parse(s);
+  assert.equal(refreshSecs('boerse', { phase: 'continuous' }, at('2026-12-08T10:00:00+01:00'), tz), 300);
+  assert.equal(refreshSecs('boerse', { phase: 'closed' }, at('2026-12-08T19:00:00+01:00'), tz), 1800, 'Dienstagabend');
+  assert.equal(refreshSecs('boerse', { phase: 'closed' }, at('2026-12-08T23:30:00+01:00'), tz), 3600, 'Nacht');
+  assert.equal(refreshSecs('boerse', { phase: 'closed' }, at('2026-12-12T15:00:00+01:00'), tz), 3600, 'Samstag');
+  assert.equal(refreshSecs('boerse', { phase: 'closed' }, at('2026-12-25T15:00:00+01:00'), tz), 3600, '1. Weihnachtstag (Freitag)');
+  // nie über die nächste Vorbörse hinaus schlafen
+  const now = at('2026-12-09T07:40:00+01:00');
+  assert.equal(refreshSecs('boerse', { phase: 'closed', nextPreOpen: now + 10 * 60_000 }, now, tz), 630);
+  assert.equal(refreshSecs('boerse', { phase: 'closed', nextPreOpen: now + 5_000 }, now, tz), 60, 'mindestens eine Minute');
+  // Spieler-Einstellung schlägt Börsenzeit
+  assert.equal(refreshSecs('m15', { phase: 'closed' }, at('2026-12-12T15:00:00+01:00'), tz), 900);
+  assert.equal(refreshSecs('h1', { phase: 'continuous' }, at('2026-12-08T10:00:00+01:00'), tz), 3600);
+});
+
+// ------------------------------------------------------------------ Einheit: Bitformat
+test('Bitformat: 2 Bit gepackt (528×792 = 104.544 Byte), Ebenen gedreht, PNG', () => {
+  assert.equal(FRAME_BYTES, 104_544);
+  assert.equal(PLANE_BYTES, 52_272);
+  const lv = new Uint8Array(W * H).fill(3);
+  lv[0] = 0; lv[1] = 1; lv[2] = 2;              // oben links: schwarz, dunkel, hell, weiß
+  lv[W * H - 1] = 0;                             // unten rechts schwarz
+  const g2 = pack2(lv);
+  assert.equal(g2.length, FRAME_BYTES);
+  assert.equal(g2[0], 0b00011011, 'MSB zuerst: 0,1,2,3');
+  assert.deepEqual(unpack2(g2), lv);
+  const { hi, lo } = planes(lv, 'cw');
+  assert.equal(hi.length, PLANE_BYTES);
+  const pl = Buffer.concat([hi, lo]);
+  // Hochkant (x, y) → quer bei Drehung im Uhrzeigersinn: X = H-1-y, Y = x
+  const bit = (buf, off, X, Y) => (buf[off + Y * 99 + (X >> 3)] >> (7 - (X & 7))) & 1;
+  assert.equal(bit(pl, 0, H - 1, 0), 0, 'oberes Bit von Schwarz');
+  assert.equal(bit(pl, PLANE_BYTES, H - 1, 0), 0, 'unteres Bit von Schwarz');
+  assert.equal(bit(pl, 0, H - 1, 1), 0, 'dunkel: oberes Bit 0');
+  assert.equal(bit(pl, PLANE_BYTES, H - 1, 1), 1, 'dunkel: unteres Bit 1');
+  assert.equal(bit(pl, 0, H - 1, 2), 1, 'hell: oberes Bit 1');
+  assert.equal(bit(pl, 0, 100, 100), 1, 'weiß');
+  assert.equal(bit(pl, 0, 0, W - 1), 0, 'unten rechts schwarz → quer links unten');
+  const r = renderAll('<svg xmlns="http://www.w3.org/2000/svg" width="528" height="792"><rect width="528" height="792" fill="#fff"/><rect width="100" height="100" fill="#000"/><text x="20" y="300" font-family="Inter" font-size="40">Wiborien</text></svg>');
+  assert.equal(r.gray2.length, FRAME_BYTES);
+  assert.equal(r.levels[0], 0);
+  assert.equal(r.levels[W * H - 1], 3);
+  assert.ok(r.levels.slice(W * 260, W * 310).some((v) => v === 0), 'Schrift wurde gerendert');
+  assert.equal(encode(r.levels, r.gray2, 'gray2').length, FRAME_BYTES);
+  assert.equal(encode(r.levels, r.gray2, 'planes', 'none').length, 2 * PLANE_BYTES);
+  assert.equal(encode(r.levels, r.gray2, 'bw').length, PLANE_BYTES);
+  const png = encode(r.levels, r.gray2, 'png');
+  assert.deepEqual([...png.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+  assert.equal(png.readUInt32BE(16), W);
+  assert.equal(png.readUInt32BE(20), H);
+  assert.equal(png[24], 2, 'Bittiefe 2');
+  assert.ok(textWidth('Wiborien', 20) > 40 && textWidth('Wiborien', 20) < 120);
+  assert.ok(wrap('Ein recht langer Satz über die Börse in Wiborien', 16, 120, 3).length > 1);
+});
+
+// ------------------------------------------------------------------ Einheit: Kopplung mit Uhr
+function fakeGame() {
+  const db = new DatabaseSync(':memory:');
+  db.exec('CREATE TABLE eink_devices (id TEXT PRIMARY KEY, player TEXT, data TEXT NOT NULL)');
+  const players = new Map([['p1', { id: 'p1', name: 'Erna' }], ['p2', { id: 'p2', name: 'Fritz' }]]);
+  return { store: { db }, players, markDirty() {}, cfg: { timezone: 'Europe/Berlin' } };
+}
+
+test('Kopplung: Code 6-stellig, 10 Minuten gültig, Schlüssel einmal und nur als Hash, Bremse bei falschen Codes', () => {
+  let t = Date.parse('2026-12-08T10:00:00Z');
+  const g = fakeGame();
+  const dv = new Devices({ game: g, now: () => t });
+  const a = dv.start({ model: 'X3', fw: '1.0.0' });
+  assert.match(a.code, /^\d{6}$/);
+  assert.equal(a.expiresIn, 600);
+  assert.equal(dv.poll(a.id, a.secret).status, 'waiting');
+  assert.equal(dv.poll(a.id, 'x'.repeat(43)).status, 'unknown', 'falsches Geheimnis');
+  t += 10 * 60_000 + 1000;
+  assert.throws(() => dv.pair(g.players.get('p1'), a.code), /abgelaufen/);
+  assert.equal(dv.poll(a.id, a.secret).status, 'expired');
+
+  const b = dv.start({});
+  const wrong = b.code === '000000' ? '000001' : '000000';
+  for (let i = 0; i < 8; i++) assert.throws(() => dv.pair(g.players.get('p2'), wrong), /unbekannt/);
+  assert.throws(() => dv.pair(g.players.get('p2'), b.code), /Zu viele/, 'nach 8 falschen Codes gebremst');
+  t += 10 * 60_000 + 1000;
+  const c = dv.start({});
+  dv.pair(g.players.get('p2'), c.code);                                   // nach dem Zeitfenster wieder möglich
+
+  const d = dv.start({});
+  const v = dv.pair(g.players.get('p1'), ` ${d.code.slice(0, 3)} ${d.code.slice(3)} `);
+  assert.equal(v.name, 'Infomonitor');
+  assert.throws(() => dv.pair(g.players.get('p2'), d.code), /unbekannt/, 'Code nur einmal');
+  const r = dv.poll(d.id, d.secret);
+  assert.equal(r.status, 'paired');
+  assert.match(r.key, KEY_RE);
+  assert.equal(r.player, 'Erna');
+  const row = g.store.db.prepare('SELECT data FROM eink_devices WHERE id = ?').get(d.id).data;
+  assert.ok(!row.includes(r.key) && !row.includes(d.secret), 'Schlüssel und Geheimnis nur als Hash gespeichert');
+  assert.equal(dv.verify(r.key).device.id, d.id);
+  dv.revoke('p1', d.id);
+  assert.equal(dv.verify(r.key).code, 'revoked');
+});
+
+// ------------------------------------------------------------------ Server
+async function startServer() {
+  const port = 20_000 + Math.floor(Math.random() * 8000);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-eink-'));
+  dirs.push(dir);
+  const src = path.dirname(fileURLToPath(import.meta.url));
+  const proc = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(src, 'index.js')], {
+    env: { ...process.env, PORT: String(port), DATA_DIR: dir, TIME_MODE: 'turbo', NODE_ENV: 'test', UPDATE_CHECK: 'off', NEWS_FEEDS: 'http://127.0.0.1:9/feed', ADMIN_SETUP_CODE: SETUP, TRUST_PROXY: '' },
+    stdio: ['ignore', 'ignore', 'pipe'],
+  });
+  const s = { proc, port, base: `http://127.0.0.1:${port}`, err: '' };
+  proc.stderr.on('data', (d) => { s.err += d.toString(); });
+  for (let i = 0; i < 150; i++) {
+    try { const r = await fetch(`${s.base}/api/health`); if (r.ok) return s; } catch { /* startet noch */ }
+    await sleep(100);
+  }
+  throw new Error('Server startet nicht');
+}
+let S;
+const req = async (url, { method = 'GET', body, headers = {} } = {}) => {
+  const r = await fetch(S.base + url, { method, body: body === undefined ? undefined : JSON.stringify(body), headers: { 'content-type': 'application/json', ...headers } });
+  const buf = Buffer.from(await r.arrayBuffer());
+  let json = null;
+  try { json = JSON.parse(buf.toString()); } catch { /* binär */ }
+  return { status: r.status, headers: r.headers, buf, json };
+};
+const bearer = (t) => ({ authorization: `Bearer ${t}` });
+
+before(async () => { S = await startServer(); });
+after(async () => {
+  if (S) { S.proc.kill('SIGTERM'); await new Promise((r) => { if (S.proc.exitCode !== null) r(); else { S.proc.on('exit', r); setTimeout(r, 4000); } }); }
+  for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
+});
+
+/** Gerät koppeln: liefert {id, secret, key} */
+async function pairDevice(token) {
+  const st = await req('/api/device/pair/start', { method: 'POST', body: { model: 'Xteink X3', fw: '1.0.0' } });
+  assert.equal(st.status, 200, JSON.stringify(st.json));
+  assert.equal(st.headers.get('cache-control'), 'no-store');
+  const scr = await req('/api/device/pair/screen', { method: 'POST', body: { id: st.json.id, secret: st.json.secret, fmt: 'bw' } });
+  assert.equal(scr.status, 200);
+  assert.equal(scr.buf.length, PLANE_BYTES, 'Einrichtungsbild schwarzweiß');
+  const w = await req('/api/device/pair/poll', { method: 'POST', body: { id: st.json.id, secret: st.json.secret } });
+  assert.equal(w.json.status, 'waiting');
+  const pr = await req('/api/eink/pair', { method: 'POST', body: { code: st.json.code }, headers: bearer(token) });
+  assert.equal(pr.status, 200, JSON.stringify(pr.json));
+  const k = await req('/api/device/pair/poll', { method: 'POST', body: { id: st.json.id, secret: st.json.secret } });
+  assert.equal(k.json.status, 'paired');
+  return { id: st.json.id, secret: st.json.secret, key: k.json.key, player: k.json.player };
+}
+
+test('Server: Kopplung, Bilder in allen Formaten, ETag/304, Taktung, Seiten im Kreis', async () => {
+  const reg = await req('/api/register', { method: 'POST', body: { name: 'Leserin', password: 'geheimgeheim1' } });
+  const token = reg.json.token;
+  const dev = await pairDevice(token);
+  assert.equal(dev.player, 'Leserin', 'nur der Spielername geht ans Gerät');
+  const h = { ...bearer(dev.key), 'x-battery': '77', 'x-rssi': '-61', 'x-firmware': '1.0.0' };
+  const f1 = await req('/api/device/frame?page=1&fmt=planes', { headers: h });
+  assert.equal(f1.status, 200);
+  assert.equal(f1.buf.length, 2 * PLANE_BYTES);
+  assert.equal(f1.headers.get('x-pages'), '4');
+  assert.equal(f1.headers.get('x-page-id'), 'markt');
+  assert.ok([300, 900, 1800, 3600].includes(Number(f1.headers.get('x-refresh'))) || Number(f1.headers.get('x-refresh')) >= 60);
+  const etag = f1.headers.get('etag');
+  assert.ok(etag);
+  const f2 = await req('/api/device/frame?page=1&fmt=planes', { headers: { ...h, 'if-none-match': etag } });
+  assert.equal(f2.status, 304, 'unverändert');
+  assert.equal(f2.buf.length, 0);
+  assert.equal((await req('/api/device/frame?page=2&fmt=gray2', { headers: h })).buf.length, FRAME_BYTES);
+  assert.equal((await req('/api/device/frame?page=3&fmt=bw', { headers: h })).buf.length, PLANE_BYTES);
+  const png = await req('/api/device/frame?page=4&fmt=png', { headers: h });
+  assert.equal(png.headers.get('content-type'), 'image/png');
+  assert.equal(png.buf.subarray(1, 4).toString(), 'PNG');
+  assert.equal((await req('/api/device/frame?page=5', { headers: h })).headers.get('x-page'), '1', 'Seiten laufen im Kreis');
+
+  // Einstellungen: Seiten und Takt
+  const pf = await req('/api/eink/prefs', { method: 'PUT', body: { pages: ['firma', 'markt'], mode: 'h1' }, headers: bearer(token) });
+  assert.equal(pf.status, 200, JSON.stringify(pf.json));
+  const f3 = await req('/api/device/frame?page=1', { headers: h });
+  assert.equal(f3.headers.get('x-pages'), '2');
+  assert.equal(f3.headers.get('x-page-id'), 'firma');
+  assert.equal(f3.headers.get('x-refresh'), '3600');
+  assert.equal((await req('/api/eink/prefs', { method: 'PUT', body: { pages: [] }, headers: bearer(token) })).status, 400);
+
+  // Geräteliste des Spielers: Akku, WLAN, Firmware – ohne Schlüssel
+  const st = await req('/api/eink', { headers: bearer(token) });
+  const d = st.json.devices.find((x) => x.id === dev.id);
+  assert.equal(d.battery, 77);
+  assert.equal(d.rssi, -61);
+  assert.equal(d.fw, '1.0.0');
+  assert.ok(!JSON.stringify(st.json).includes(dev.key));
+  const pv = await req('/api/eink/preview/markt', { headers: bearer(token) });
+  assert.equal(pv.headers.get('content-type'), 'image/png');
+  assert.ok(!S.err.includes(dev.key) && !S.err.includes(dev.secret), 'Schlüssel nie im Protokoll');
+});
+
+test('Server: Geräteschlüssel öffnet nichts außer /api/device, falsche Codes werden gebremst, Abmelden wirkt sofort', async () => {
+  const reg = await req('/api/register', { method: 'POST', body: { name: 'Pruefer', password: 'geheimgeheim1' } });
+  const token = reg.json.token;
+  const dev = await pairDevice(token);
+  for (const u of ['/api/eink', '/api/keys', '/api/state', '/api/admin/eink']) {
+    const r = await req(u, { headers: bearer(dev.key) });
+    assert.ok([401, 403, 404].includes(r.status), `${u} → ${r.status}`);
+    assert.notEqual(r.status, 200);
+  }
+  const act = await req('/api/action/order', { method: 'POST', body: { sym: 'WIBO10', side: 'buy', qty: 1 }, headers: bearer(dev.key) });
+  assert.notEqual(act.status, 200, 'Geräteschlüssel gilt nicht als Anmeldung');
+  assert.match(act.json?.error ?? '', /anmelden/i, `Handeln mit Geräteschlüssel → ${act.status} ${JSON.stringify(act.json)}`);
+  const mcp = await req('/mcp', { method: 'POST', body: { jsonrpc: '2.0', id: 1, method: 'tools/list' }, headers: { ...bearer(dev.key), accept: 'application/json, text/event-stream' } });
+  assert.ok([401, 403, 404].includes(mcp.status), `MCP → ${mcp.status}`);
+  // Sitzungstoken öffnet die Geräte-API nicht
+  assert.equal((await req('/api/device/frame', { headers: bearer(token) })).status, 401);
+  assert.equal((await req('/api/device/frame')).status, 401);
+  assert.equal((await req('/api/device/unbekannt', { headers: bearer(dev.key) })).status, 404);
+
+  // falsche Codes
+  const reg2 = await req('/api/register', { method: 'POST', body: { name: 'Rater', password: 'geheimgeheim1' } });
+  let last;
+  for (let i = 0; i < 9; i++) last = await req('/api/eink/pair', { method: 'POST', body: { code: String(100000 + i) }, headers: bearer(reg2.json.token) });
+  assert.equal(last.status, 400);
+  assert.match(last.json.error, /Zu viele/);
+
+  // abmelden
+  const del = await req(`/api/eink/devices/${dev.id}`, { method: 'DELETE', headers: bearer(token) });
+  assert.equal(del.status, 200, JSON.stringify(del.json));
+  const gone = await req('/api/device/frame', { headers: bearer(dev.key) });
+  assert.equal(gone.status, 401);
+  assert.equal(gone.json.code, 'revoked');
+  const poll = await req('/api/device/pair/poll', { method: 'POST', body: { id: dev.id, secret: dev.secret } });
+  assert.equal(poll.json.status, 'revoked');
+});
+
+test('Server: Spielleitung sieht Geräte und kann sperren', async () => {
+  const reg = await req('/api/register', { method: 'POST', body: { name: 'Leitung', password: 'geheimgeheim1' } });
+  const token = reg.json.token;
+  assert.equal((await req('/api/action/claimAdmin', { method: 'POST', body: { code: SETUP }, headers: bearer(token) })).status, 200);
+  const dev = await pairDevice(token);
+  const list = await req('/api/admin/eink', { headers: bearer(token) });
+  assert.equal(list.status, 200);
+  assert.ok(list.json.devices.some((x) => x.id === dev.id && x.player === 'Leitung'));
+  assert.ok(!JSON.stringify(list.json).includes(dev.key));
+  assert.equal((await req(`/api/admin/eink/${dev.id}`, { method: 'POST', body: { op: 'block' }, headers: bearer(token) })).status, 200);
+  const b = await req('/api/device/frame', { headers: bearer(dev.key) });
+  assert.equal(b.status, 403);
+  assert.equal(b.json.code, 'blocked');
+  await req(`/api/admin/eink/${dev.id}`, { method: 'POST', body: { op: 'unblock' }, headers: bearer(token) });
+  assert.equal((await req('/api/device/frame', { headers: bearer(dev.key) })).status, 200);
+  const other = await req('/api/register', { method: 'POST', body: { name: 'Normalo', password: 'geheimgeheim1' } });
+  assert.equal((await req('/api/admin/eink', { headers: bearer(other.json.token) })).status, 403);
+  // Firmware: ohne Bau-Ergebnis keine Datei, Manifest 404
+  assert.equal((await req('/api/device/firmware', { headers: bearer(dev.key) })).status, 404);
+  assert.equal((await req('/firmware/xteink-x3/manifest.json')).status, 404);
+  assert.equal((await req('/vendor/esptool.js')).status, 200);
+});

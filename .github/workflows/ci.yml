@@ -80,6 +80,16 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # Infomonitor-Firmware (firmware/xteink-x3) bauen und ins Image legen: Web-Flasher und OTA vom eigenen Server
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.platformio
+          key: pio-${{ runner.os }}-6.2.0-${{ hashFiles('firmware/xteink-x3/platformio.ini') }}
+      - name: Firmware bauen
+        run: |
+          pipx install "platformio==6.2.0"
+          (cd firmware/xteink-x3 && ~/.local/bin/pio run -e x3)
+          cp firmware/xteink-x3/dist/x3/* server/firmware/xteink-x3/
       - id: built
         run: echo "at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
       - id: meta

@@ -23,6 +23,7 @@ export function installShutdown(ctx) {
     try { ctx.ops.saveNow(); } catch { /* Leitstand noch nicht angelegt */ }
     try { ctx.watch.flush(); } catch { /* Wache noch nicht angelegt */ }
     try { ctx.dat.flush(); } catch { /* Statistik noch nicht angelegt */ }
+    try { ctx.devices?.flush(); } catch { /* Infomonitore noch nicht angelegt */ }
     // Takt und Zeitgeber anhalten: nach store.close() darf nichts mehr in die Datenbank schreiben
     try { ctx.net?.stop(); } catch { /* egal */ }
     for (const t of timers) clearInterval(t);

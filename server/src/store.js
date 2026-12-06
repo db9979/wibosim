@@ -72,6 +72,8 @@ const SCHEMA = `
   CREATE INDEX IF NOT EXISTS images_sha ON images(sha256);
   CREATE TABLE IF NOT EXISTS image_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, image INTEGER NOT NULL,
     reporter TEXT NOT NULL, reason TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0);
+  -- E-Ink-Infomonitore (eink/devices.js): gekoppelte Geräte; Geräte-Geheimnis und Lese-Schlüssel nur als SHA-256-Hash
+  CREATE TABLE IF NOT EXISTS eink_devices (id TEXT PRIMARY KEY, player TEXT, data TEXT NOT NULL);
 `;
 
 /** Kerzen je Wert aus der eigenen Tabelle (leer bzw. fehlend bei alten Spielständen: dann gelten die Kerzen im Meta) */

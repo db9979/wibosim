@@ -442,6 +442,17 @@ const ART = {
       <circle cx="42" cy="33" r="1.6" fill="#1d2448"/><circle cx="42" cy="43" r="1.6" fill="#1d2448"/></g>
     <path class="a-flash" style="transform-origin:35.5px 24px" d="M35.5 14l2 6.5 5.5 2-5.5 2-2 6.5-2-6.5-5.5-2 5.5-2z" fill="#ffd166"/>`,
 
+  // E-Ink-Infomonitor: kleines Lesegerät mit Kursverlauf auf dem Papier-Display
+  eink: (u) => `<defs>${lg(`${u}b`, '#4a5168', '#232838')}${lg(`${u}s`, '#f4f3ee', '#dcdbd3')}</defs>
+    ${shadow(17)}
+    <rect x="15" y="6" width="34" height="50" rx="6" fill="url(#${u}b)"/>
+    <rect x="19" y="10" width="26" height="38" rx="1.5" fill="url(#${u}s)"/>
+    <path d="M22 14h12" stroke="#2b2f3a" stroke-width="2" stroke-linecap="round"/>
+    <path d="M22 31l4-3 4 2 4-6 4 3 4-5" fill="none" stroke="#2b2f3a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M22 37h20M22 41h14" stroke="#9a9a92" stroke-width="1.8" stroke-linecap="round"/>
+    <circle cx="32" cy="52" r="1.6" fill="#8d93a8"/>
+    ${twinkle(50, 12, 5, '#ffd166')}`,
+
   // Projekt unterstützen: Kaffeetasse mit Dampf
   coffee: (u) => `<defs>${lg(`${u}c`, '#ffffff', '#d9def0')}${lg(`${u}k`, '#a0663a', '#6b3d1c')}</defs>
     ${shadow(20)}
