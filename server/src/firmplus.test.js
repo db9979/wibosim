@@ -306,6 +306,9 @@ test('Töchter: Zukauf als Tochter, Segmente ergeben den Konzern, Budgetanteil, 
     day(g, settings.game.quarterDays + 1);
     C.ensure(T.pf); D.ensure(T.pf, g.firm);
     A.s.fund.cr.n = 8;
+    // Zielfirma deutlich kleiner als die Mutter (Gewinn etwa 40 %): sonst stößt der Segmentanteil je nach Zufall des
+    // Spielverlaufs an die Obergrenze von 80 % des Konzerngewinns, und der Test schlug gelegentlich fehl
+    T.s.fund.consensus = Math.min(T.s.fund.consensus, (0.4 * C.qE(A.s)) / T.s.shares);
     const F = g.firm;
     assert.ok(F.view(A.p).firm.buy.asSubOk);
     g.firm.buyFirm(A.p, { op: 'offer', target: T.pf.symbol, prem: 0.2, asSub: true });

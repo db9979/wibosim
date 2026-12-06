@@ -23,8 +23,12 @@ settings.news.enabled = false;
 
 const fp = await fakePushService();
 after(() => fp.close());
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const settle = () => sleep(120);
+// Deterministisch statt fester Wartezeiten: settle() wartet, bis alle angestoßenen Pushes beim Prüf-Dienst angekommen
+// sind; die Bündelung läuft über eine eigene Uhr (clock.t) und einen eigenen Zeitgeber (fire() löst ihn aus).
+const inflight = new Set();
+async function settle() {
+  while (inflight.size) await Promise.allSettled([...inflight]);
+}
 const SRC = path.dirname(new URL(import.meta.url).pathname);
 
 async function setup({ visible = () => false, perHour = 12, bundle = 200, clock = null, preview = 'text' } = {}) {
@@ -33,7 +37,14 @@ async function setup({ visible = () => false, perHour = 12, bundle = 200, clock 
   settings.game.pushEnabled = true;
   settings.game.pushPerHour = perHour;
   settings.game.pushSubject = '';
-  const push = new WebPush({ game: g, cfg: () => settings.game, dataDir: dir, visible, env: { PUSH_EXTRA_HOSTS: fp.host }, dmBundleMs: bundle, now: clock ? () => clock.t : () => Date.now() });
+  clock ??= { t: Date.now() };
+  const timers = [];
+  const timer = (fn, ms) => { const h = { fn, ms, unref() { return h; } }; timers.push(h); return h; };
+  const push = new WebPush({ game: g, cfg: () => settings.game, dataDir: dir, visible, env: { PUSH_EXTRA_HOSTS: fp.host }, dmBundleMs: bundle, now: () => clock.t, timer });
+  const send = push.send.bind(push);
+  push.send = (...a) => { const r = send(...a); inflight.add(r); r.finally(() => inflight.delete(r)); return r; };
+  /** Bündelungsfrist ablaufen lassen: Uhr vorstellen, fällige Zeitgeber auslösen, Zustellung abwarten */
+  const fire = async () => { clock.t += bundle; for (const h of timers.splice(0)) h.fn(); await settle(); };
   g.webPush = push;
   const tag = Math.random().toString(36).slice(2, 6);
   const anna = (await g.register({ name: `Anna${tag}`, password: 'geheim123' })).player;
@@ -46,7 +57,7 @@ async function setup({ visible = () => false, perHour = 12, bundle = 200, clock 
   /** Anna schreibt Bernd (ohne die 2-Sekunden-Sperre zwischen zwei Nachrichten) */
   const write = (text, from = anna, to = bernd) => { g.msgs.lastSent.clear(); return g.msgs.send(from, { to: to.name, text }); };
   const got = () => fp.messages.filter((m) => m.id === dev.id);
-  return { g, push, anna, bernd, dev, write, got };
+  return { g, push, anna, bernd, dev, write, got, clock, timers, fire };
 }
 
 test('Kern: Kategorie „Private Nachrichten“ (nur Push, Vorgabe an), Vorschau-Auswahl, Deep-Link in die Unterhaltung', () => {
@@ -96,21 +107,24 @@ test('Private Nachricht: Push mit Absender, Textanfang und Deep-Link; nur Absend
 });
 
 test('Private Nachrichten: mehrere hintereinander werden gebündelt (ein Push sofort, danach einer mit der Zahl)', async () => {
-  const { push, write, got } = await setup({ bundle: 250 });
+  const { push, write, got, clock, timers, fire } = await setup({ bundle: 250 });
   write('eins');
-  await sleep(30);
+  clock.t += 30;
   write('zwei');
   write('drei');
   await settle();
   assert.equal(got().length, 1, 'nur die erste sofort');
   assert.equal(push.stats.bundled, 2);
-  await sleep(300);
+  assert.equal(timers.length, 1, 'ein Zeitgeber für die ganze Unterhaltung');
+  assert.equal(timers[0].ms, 220, 'Frist ab der ersten Nachricht');
+  await fire();
   assert.equal(got().length, 2, 'danach genau ein gebündelter Push');
   const b = got()[1].json;
   assert.equal(b.t.startsWith('2 neue Nachrichten von'), true);
   assert.equal(b.b, 'drei', 'Textanfang der neuesten');
   assert.equal(b.tag, got()[0].json.tag, 'gleiche Unterhaltung → gleicher tag (ersetzt die alte Benachrichtigung)');
-  await sleep(300);
+  await fire();
+  assert.equal(timers.length, 0);
   assert.equal(got().length, 2, 'kein weiterer Push ohne neue Nachricht');
 });
 
@@ -120,8 +134,9 @@ test('Private Nachrichten: kein Push bei Blockieren (auch während der Bündelun
   a.write('eins'); a.write('zwei');
   await settle();
   assert.equal(a.got().length, 1);
+  assert.equal(a.timers.length, 1, 'zweite Nachricht wartet in der Bündelung');
   a.g.msgs.block(a.bernd, a.anna.name);
-  await sleep(200);
+  await a.fire();
   assert.equal(a.got().length, 1, 'nach dem Blockieren kein gebündelter Push');
   assert.equal(a.push.dm(a.bernd, a.anna, { text: 'x' }), false, 'blockiert');
   // gemeldeter Absender (Meldung offen)
@@ -130,7 +145,7 @@ test('Private Nachrichten: kein Push bei Blockieren (auch während der Bündelun
   await settle();
   assert.equal(b.got().length, 1);
   b.g.msgs.report(b.bernd, b.g.store.dmThread(b.g.store.dmConvs(b.bernd.id)[0].conv, 0).at(-1).id, 'Werbung');
-  await sleep(220);
+  b.clock.t += 1000;   // außerhalb der Bündelung
   b.write('Letzte Chance');
   await settle();
   assert.equal(b.got().length, 1, 'gemeldeter Absender: kein Push');

@@ -214,6 +214,7 @@ test('Schlüsselpersonen: einstellen, Wirkung, Abwerben mit gedeckelter Ablöse,
   assert.ok(!k2.poach && B.pf.keys.includes(k2));
   // gleicher Anschluss: verboten, Befund für die Spielleitung
   toReport(g, A.pf);
+  k2.poach = null;   // ein zufälliges Rivalen-Angebot aus dem Quartalsbericht nicht mitzählen (sonst „wirbt gerade schon jemand“)
   A.p.ips = ['xyz']; B.p.ips = ['xyz'];
   assert.throws(() => g.firm.keyPerson(A.p, { op: 'poach', to: B.pf.symbol, role: k2.role }), /selben Anschluss/);
   A.p.ips = []; B.p.ips = [];
@@ -306,6 +307,7 @@ test('Firmenkauf: Startup mit Zustimmung, Prüfung, Vollzug, Barauszahlung, Aufs
     // Spielleitung stoppt einen laufenden Kauf
     const T2 = await startup(g);
     day(g, settings.game.quarterDays + 1);
+    A.s.fund.cr.n = 8;   // Bonität nach dem kreditfinanzierten Kauf und einem Quartal Zufall wieder festlegen (sonst gelegentlich „Bonität zu schwach“)
     g.firm.buyFirm(A.p, { op: 'offer', target: T2.pf.symbol, prem: 0 });
     g.adminAction({ name: 'admin' }, 'firmBuyStop', { value: { id: A.pf.id } });
     assert.equal(A.pf.buy, null);

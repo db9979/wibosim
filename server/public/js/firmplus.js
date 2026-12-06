@@ -24,8 +24,8 @@ export function plusTilesHtml(f) {
   const t = (k, label, big, small, cls = '') => `<button type="button" class="firm-tile${cls ? ` ${cls}` : ''}" data-act="firmTab" data-tab="strategie/${k}"><small>${esc(label)}</small><b>${big}</b><span>${small}</span></button>`;
   const out = [];
   if (x.esg) out.push(t('verantwortung', 'Verantwortung', `Rating ${esc(x.esg.letter)}`, `Ziel ${esc(x.esg.targetLetter)} · ${x.esg.target > x.esg.score ? 'steigt' : x.esg.target < x.esg.score ? 'fällt' : 'stabil'}`, x.esg.letter === 'E' ? 'alert' : ''));
-  if (x.labor) out.push(t('tarif', 'Tarifrunde', x.labor.round ? `Forderung ${pP(x.labor.round.demand)}` : x.labor.nextIn > 0 ? `in ${int(x.labor.nextIn)} T.` : 'bald', x.labor.round ? `Frist: noch ${int(Math.max(0, x.labor.round.left))} T.` : x.labor.last ? `zuletzt ${pP(x.labor.last.w)}` : 'einmal im Jahr', x.labor.round ? 'alert' : ''));
-  if (x.abroad?.markets?.length) out.push(t('ausland', 'Ausland', `${int(x.abroad.markets.length)} Land${x.abroad.markets.length === 1 ? '' : 'er'}`, `Auslandsanteil ${pc(x.abroad.foreignShare, 1)}`));
+  if (x.labor) out.push(t('tarif', 'Tarifrunde', x.labor.round ? pP(x.labor.round.demand) : x.labor.nextIn > 0 ? `in ${int(x.labor.nextIn)} T.` : 'bald', x.labor.round ? `gefordert · noch ${int(Math.max(0, x.labor.round.left))} T.` : x.labor.last ? `zuletzt ${pP(x.labor.last.w)}` : 'einmal im Jahr', x.labor.round ? 'alert' : ''));
+  if (x.abroad?.markets?.length) out.push(t('ausland', 'Ausland', x.abroad.markets.length === 1 ? '1 Land' : `${int(x.abroad.markets.length)} Länder`, `Auslandsanteil ${pc(x.abroad.foreignShare, 1)}`));
   if (x.subs?.subs?.length) out.push(t('toechter', 'Töchter', int(x.subs.subs.length), `${pc(1 - x.subs.seg.rows[0].share)} des Konzerngewinns`));
   return out.join('');
 }

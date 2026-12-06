@@ -26,6 +26,7 @@ import { checkFirmText, DESC_FIGURE_RE } from './firm.js';
 import { clamp, cleanText, r2, uid } from './util.js';
 import * as A from './firmai.js';   // KI-Texte: Vorstandsbrief, Coach, Börsenzeitung, Vorprüfung
 import * as EXT from './firmplus.js';   // [Paket Strategie] Termine und offene Entscheidungen
+import * as P1 from './firmpaket1.js';   // Paket 1: offene Entscheidungen (Telefonkonferenz, Großkunden, Patente)
 
 const mio = (x) => `${(x / 1e6).toLocaleString('de-DE', { maximumFractionDigits: Math.abs(x) >= 1e8 ? 0 : 1 })} Mio. €`;
 const pctS = (x, d = 0) => `${(x * 100).toLocaleString('de-DE', { maximumFractionDigits: d })} %`;
@@ -355,6 +356,10 @@ export function areaOf(title) {
   if (/Verantwortungs-Rating|Greenwashing|Boykott|Nachhaltig/.test(t)) return 'strategie/verantwortung';
   if (/Markteintritt|Rückzug aus|Zölle in|Währungsabsicherung/.test(t)) return 'strategie/ausland';
   if (/Tochter|Abspaltung|Teilbörsengang|Restanteil/.test(t)) return 'strategie/toechter';
+  // Paket 1 (vor „Vertrag“/„Partner“, „Hauptversammlung“)
+  if (/Patent|Lizenz/.test(t)) return 'geschaeft/patente';
+  if (/Großkunde|Vertrag läuft aus|Vertrag verlängert|Klumpenrisiko/.test(t)) return 'geschaeft/kunden';
+  if (/Telefonkonferenz|Aktionärsantrag/.test(t)) return 'kapitalmarkt';
   if (/Projekt|Joint Venture/.test(t)) return 'geschaeft/projekte';
   if (/Liefervertrag|Vorschlag|Preiskampf|Partner/.test(t)) return 'geschaeft/partner';
   if (/Investorentag|Marke/.test(t)) return 'geschaeft/marke';
@@ -418,6 +423,7 @@ export function todo(F, pf, s, p = null) {
   if (pf.status === 'startup' && !pf.ipo && F.ipoCheck(pf).length === 0) add('ipo', 'idea', 'Börsengang möglich', 'Alle Voraussetzungen sind erfüllt – Prospekt prüfen und Zeichnung starten.', null, 'vorstand');
   if (C.on(F) && (pf.projects?.length ?? 0) === 0 && !pf.crisis) add('proj', 'idea', 'Kein Projekt in Arbeit', 'Ohne Projekte entstehen keine neuen Produkte.', null, 'geschaeft/projekte');
   EXT.todo(F, pf, add);   // [Paket Strategie] Tarifrunde, Währungen, Töchter
+  P1.todo(F, pf, add);   // Paket 1: Telefonkonferenz, Vertragsverlängerungen, Patentangebote und -klagen
   return out.sort((a, b) => TODO_RANK[a.level] - TODO_RANK[b.level] || (a.due ?? Infinity) - (b.due ?? Infinity));
 }
 

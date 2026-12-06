@@ -23,7 +23,7 @@ export function p1TilesHtml(f) {
   const suits = (ip?.suits ?? []).filter((c) => c.status !== 'erledigt');
   const renew = (cl?.list ?? []).filter((c) => c.renew).length;
   return `${ip ? t('geschaeft/patente', 'Patente', int(ip.list.length), suits.length ? `${int(suits.length)} Patentstreit` : ip.offers.length ? `${int(ip.offers.length)} Angebot(e)` : `${int(ip.inLic.length)} Lizenz(en) genommen`, suits.some((c) => c.role === 'beklagt' && c.status === 'frist') ? 'alert' : '') : ''}
-    ${cl ? t('geschaeft/kunden', 'Großkunden', int(cl.list.length), renew ? `${int(renew)} Verlängerung offen` : cl.cluster ? `Klumpenrisiko ${pc(cl.top)}` : `größter ${pc(cl.top)} des Umsatzes`, renew || cl.cluster ? 'alert' : '') : ''}`;
+    ${cl ? t('geschaeft/kunden', 'Großkunden', int(cl.list.length), renew ? `${int(renew)} zu verlängern` : cl.cluster ? `Klumpenrisiko ${pc(cl.top)}` : `größter ${pc(cl.top)} des Umsatzes`, renew || cl.cluster ? 'alert' : '') : ''}`;
 }
 
 // ================================================================ Geschäft → Patente

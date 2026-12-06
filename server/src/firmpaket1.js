@@ -115,6 +115,19 @@ export function bot(F, pf, p, strat, tryDo) {
 export function adminRow(pf) { return { ip: IP.adminRow(pf), clients: CL.adminRow(pf), act: ACT.adminRow(pf), risk: pf.p1risk ?? 0 }; }
 
 // „Mein Tag“: Fristen der Gründergruppe (Telefonkonferenz, Vertragsverlängerung, Patentangebote, Patentklage)
+/** „Jetzt entscheiden“ und Bereichs-Zähler der Firmenseite (firminfo.todo): add(id, level, title, text, due, area, founder) */
+export function todo(F, pf, add) {
+  if (pf.status === 'closed' || pf.status === 'ipo') return;
+  const cur = pf.call?.cur;
+  if (CALL.on(F) && cur && !cur.done) {
+    const n = cur.qs.filter((q) => !cur.answers[q.id]).length;
+    if (n) add(`call-${cur.id}`, 'hint', `Telefonkonferenz ${cur.label} beantworten`, `${n} Analystenfrage${n === 1 ? '' : 'n'} offen – ohne Antwort gilt „vorsichtig“.`, cur.due, 'kapitalmarkt');
+  }
+  for (const c of (CL.on(F) ? pf.clients?.list ?? [] : []).filter((y) => y.renew)) add(`client-${c.id}`, 'hint', `Vertrag mit ${c.name} verlängern`, 'Halten, Rabatt oder Zusatzleistung – ohne Entscheidung gilt „halten“.', c.renew.due, 'geschaeft/kunden');
+  for (const o of IP.on(F) ? pf.ip?.offers ?? [] : []) add(`ipoffer-${o.id}`, 'hint', `Patentangebot von ${o.fromName}`, o.kind === 'license' ? 'Lizenz annehmen oder ablehnen.' : 'Kauf annehmen oder ablehnen.', o.due, 'geschaeft/patente');
+  for (const c of (IP.on(F) ? pf.ip?.suits ?? [] : []).filter((y) => y.role === 'beklagt' && y.status === 'frist')) add(`suit-${c.id}`, 'warn', `Patentklage von ${c.fromName}`, 'Vergleich oder Gericht – ohne Entscheidung geht es vor Gericht.', c.due, 'geschaeft/patente');
+}
+
 registerTodo('firmpaket1', (g, p, ctx) => {
   const F = g.firm;
   const pf = F?.firmOf?.(p.id);

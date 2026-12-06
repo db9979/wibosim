@@ -83,7 +83,7 @@ export function monthlyHtml(f) {
       ${kpi('Marke', int(x.brand), '', hist.map((y) => y.brand))}
       ${kpi('Projektkosten im Quartal', mio(x.projCost), `${int(x.projects)} Projekt${x.projects === 1 ? '' : 'e'} laufen`)}
     </div>
-    <p class="muted small">Alle ${int(m.step)} Handelstage ein Stand aus euren eigenen Zahlen – die Linien zeigen die letzten Stände und Quartalszahlen.${m.next ? ` Nächster Zwischenstand: ${esc(dayLbl(m.next, { wd: true, year: false }))}.` : ''}</p>
+    <p class="muted small">Alle ${int(m.step)} Handelstage ein Stand aus euren eigenen Zahlen – die Linien zeigen die letzten Stände und Quartalszahlen.${m.next ? ` Nächster Zwischenstand: ${esc(dayLbl(m.next, { wd: true, year: false }).replace(/\.?$/, '.'))}` : ''}</p>
     ${m.insider ? `<p class="note small">${icon('lock', { size: 14 })} Vertraulich: Für eine notierte Firma ist das Insiderwissen. Weitergeben oder darauf handeln verbietet die Insiderregel – Eigengeschäfte nur im Handelsfenster.</p>` : ''}`, ' id="firmMonthCard"');
 }
 
