@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.111.0', date: '2026-12-06', title: 'Infomonitor: Börsennachrichten und Chefbüro', items: [
+    { type: 'neu', text: 'Infomonitor-Seite „Börsennachrichten“: oben die Marktlage (WIBO-10, Börsenstatus, positive und negative Meldungen heute), darunter die börsenrelevanten Meldungen der letzten 24 Stunden – zuerst zu Werten in Depot und Merkliste, dann nach Wirkung. Je Meldung Uhrzeit, Rubrik, Überschrift, betroffene Kürzel mit Kursveränderung und ein Satz zur Wirkung.' },
+    { type: 'neu', text: 'Infomonitor-Seite „Chefbüro“ für Gründer: Kurs, Börsenwert und dein Anteil, Kacheln für Umsatz, Ergebnis, Kasse, Bonität, Mitarbeiter und Glaubwürdigkeit, anstehende Entscheidungen und Termine, Projekte mit Fortschritt, Besetzung und ein Warnkasten, wenn etwas dringend ist. Erscheint nur mit eigener Firma.' },
+    { type: 'fix', text: 'Infomonitor-Seite „Meine Firma“: Der Umsatz wurde viel zu klein angezeigt (Millionen als Euro gelesen).' },
+  ] },
   { version: '0.110.1', date: '2026-12-06', title: 'Infomonitor: Seite „Bedienung“', items: [
     { type: 'neu', text: 'Infomonitor: Neue zuschaltbare Seite „Bedienung“ – eine Kurzanleitung direkt auf dem Display mit allen Tasten, Haltezeiten und den Gesten beim Einschalten (WLANs verwalten, Zurücksetzen). Einschalten unter Einstellungen → Infomonitor → Seiten.' },
   ] },
