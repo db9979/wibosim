@@ -37,7 +37,8 @@ export function marketMaker(g, s, volNow) {
   // Liquidität (s.liq, Small Caps ≈ 0,5): breitere Spanne (∝ 1/√liq) und dünnere Quotes (∝ liq)
   const liq = s.liq ?? 1;
   const TICK = tickOf(mid);   // Kursraster nach Preis (ticksize.js)
-  const half = Math.max(TICK, mid * (0.0004 + volNow * 0.0012)) * (1 + 3 * (s.toxic ?? 0)) * (s.issuer ? g.credit?.mmWiden(s) ?? 1 : 1) / Math.sqrt(liq);
+  // Krypto (cryptoSpreadScale): engere Spanne – sonst sprang der Schluss jeder Minutenkerze zwischen Geld und Brief (BALANCING.md 27)
+  const half = Math.max(TICK, mid * (0.0004 + volNow * 0.0012) * (s.kind === 'crypto' ? g.cfg.cryptoSpreadScale ?? 1 : 1)) * (1 + 3 * (s.toxic ?? 0)) * (s.issuer ? g.credit?.mmWiden(s) ?? 1 : 1) / Math.sqrt(liq);
   const st = (s.mmState ??= { mid: 0, ticks: 0, half: 0 });
   st.ticks++;
   const live = s.book.countOf(id);

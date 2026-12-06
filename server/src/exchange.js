@@ -668,7 +668,9 @@ export class Exchange {
       const sign = t.aggressor === 'buy' ? 1 : -1;
       // Nebenwerte (s.liq < 1): die dünnere Markttiefe wirkt nur zum Teil (liq^smallCapImpact) – sonst trieben die festen
       // Bot-Stückzahlen ihre Kurse an Handelstagen zu zweistelligen Sprüngen (docs/BALANCING.md, Abschnitt 18)
-      const thin = (s.liq ?? 1) < 1 ? (s.liq ?? 1) ** (cfg.smallCapImpact ?? 0) : 1;
+      // Krypto (cryptoImpactScale): der abklingende Impuls der vielen kleinen Orders war bei WIBC das Minutenrauschen – realisierte
+      // Vola aus Minutenkerzen rund 300 % bei ausgewiesenen 85 %, lange Dochte (docs/BALANCING.md, Abschnitt 27)
+      const thin = ((s.liq ?? 1) < 1 ? (s.liq ?? 1) ** (cfg.smallCapImpact ?? 0) : 1) * (s.kind === 'crypto' ? cfg.cryptoImpactScale ?? 1 : 1);
       s.imp = clamp(s.imp + (sign * cfg.impactPerDepth * notional * thin) / depthNotional(s), -0.15, 0.15);
       if (t.aggressor === 'buy' ? buyer : seller) s.toxic = Math.min(1, s.toxic + (0.3 * notional) / depthNotional(s));
     }

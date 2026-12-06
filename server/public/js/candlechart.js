@@ -9,7 +9,7 @@ import { tickDec } from './ticksize.js';   // Nachkommastellen nach Kursraster
 import {
   visibleRange, indexAt, xOf, aggregate, bucketSize, priceRange, scaleRange, niceStep, stepDecimals,
   timeTicks, tickEvery, smaInto, bollingerInto, recalcFrom, headKeys, droppedFront, isFull, barKey, glideAt, glideTo,
-  MIN_BARS, RES_MIN, pickRes, remapView, timeAtIndex, indexAtTime, monoCurve,
+  MIN_BARS, RES_MIN, pickRes, bodyWidth, remapView, timeAtIndex, indexAtTime, monoCurve,
 } from './chartview.js';
 
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -83,7 +83,8 @@ function roundRect(ctx, x, y, w, h, r) {
  *       daily (ohne Kursmarke, Beschriftung b.label), ind {ma20, ma50, bb},
  *       marks [{i (Index in bars), buy {qty, px}|null, sell {qty, px}|null, tip [Text]}] eigene Trades (chartmarks.js),
  *       levels [{p, kind: 'stop'|'tp'|'limit', side, label, tip}] aktive eigene Orders als Linien,
- *       liveBar (letzte Kerze läuft noch: Anzeige-Zwischenkurse bewegen auch sie), minBars (Mindestanzahl sichtbarer Balken), res {ms, levels [ms grob → fein], from {ms: erste Zeit}, onRes(ms, win)}:
+ *       liveBar (letzte Kerze läuft noch: Anzeige-Zwischenkurse bewegen auch sie), minBars (Mindestanzahl sichtbarer Balken), res {ms, levels [ms grob → fein], from {ms: erste Zeit}, base (Kerzenlänge des Spiels; gröbere Stufen sind gebündelt), max (höchstens
+ *       so viele Kerzen im Bild, sonst gröber bündeln), full (Stufe für „Alles“), onRes(ms, win)}:
  *       Kerzenlänge der Balken und mögliche Auflösungen; beim Zoomen bittet der Chart per onRes um eine andere,
  *       der Aufrufer liefert dann mit set() die Balken dieser Auflösung (gleicher Zeitbereich bleibt im Bild)}
  */
@@ -196,7 +197,7 @@ export class CandleChart {
   wantRes(ms, win = null) {
     const R = this.opt.res;
     if (!R?.onRes) return;
-    if (ms === 'full') { if (R.ms === R.levels[0]) return; ms = R.levels[0]; win = 'full'; }
+    if (ms === 'full') { const top = R.full ?? R.levels[0]; if (R.ms === top) return; ms = top; win = 'full'; }
     if (ms === R.ms) return;
     this.resWin = win;
     queueMicrotask(() => R.onRes(ms, win));
@@ -316,7 +317,7 @@ export class CandleChart {
     const R = o.res;
     if (R?.onRes && R.levels?.length > 1 && !this.resWin) {
       const tA = timeAtIndex(real, v.a, R.ms), tB = timeAtIndex(real, v.b, R.ms);
-      const want = pickRes(R.ms, R.levels, span, (ms) => !(R.from?.[ms] > tA + R.ms), o.minBars ?? RES_MIN, isFull(v, n));
+      const want = pickRes(R.ms, R.levels, span, (ms) => !(R.from?.[ms] > tA + R.ms), o.minBars ?? RES_MIN, isFull(v, n), { base: R.base ?? R.levels[0], max: R.max ?? Infinity });
       if (want !== R.ms) this.wantRes(want, { a: tA, b: tB });
     }
     const k = bucketSize(slot, line ? 1 : 2);
@@ -380,7 +381,7 @@ export class CandleChart {
       }
     }
     // ---- Volumen (unten, halbtransparent in Kerzenfarbe)
-    const bw = Math.max(1, Math.min(slot * k * 0.72, 28));
+    const bw = bodyWidth(slot * k);   // rund drei Viertel des Platzes, mindestens 1 px Abstand
     for (const g of groups) {
       const vh = ((g.v ?? 0) / (vmax * k)) * volH;
       if (vh <= 0) continue;

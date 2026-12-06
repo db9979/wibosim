@@ -184,6 +184,8 @@ const GAME_SCHEMA = {
   cryptoHypeCap:   [process.env.NODE_ENV === 'test' ? 0 : 0.12, { group: 'Märkte', label: 'Krypto: höchster Hype-Schub je Tag aus Ereignissen und Nachrichten (gleitend, log.; 0 = aus)', unit: 'Anteil', min: 0, max: 1 }],
   cryptoHypeVol:   [process.env.NODE_ENV === 'test' ? 8 : 4, { group: 'Märkte', label: 'Krypto: Unruhe nach einem Hype-Schub (Varianzaufschlag je Einheit Schubgröße)', unit: 'Faktor', min: 0, max: 10 }],
   cryptoDriftSd:   [process.env.NODE_ENV === 'test' ? 0.35 : 0.2, { group: 'Märkte', label: 'Krypto: Stärke der langsamen Stimmungsdrift', unit: 'Anteil', min: 0, max: 1 }],
+  cryptoImpactScale: [process.env.NODE_ENV === 'test' ? 1 : 0.45, { group: 'Märkte', label: 'Krypto: Kursimpuls je Order im Verhältnis zu den Aktien (kleiner = ruhigere Minutenkerzen, kürzere Dochte)', unit: 'Faktor', min: 0, max: 2 }],
+  cryptoSpreadScale: [process.env.NODE_ENV === 'test' ? 1 : 0.5, { group: 'Märkte', label: 'Krypto: Spanne des Market Makers im Verhältnis zur Regel für Aktien (kleiner = weniger Geld/Brief-Springen in den Minutenkerzen)', unit: 'Faktor', min: 0.2, max: 2 }],
   predictEnabled:  [true, { group: 'Analysen & Tippspiel', label: 'Prognose-Tippspiel (Tipps nach Handelsschluss für den nächsten Handelstag)' }],
   agmEnabled:      [true, { group: 'Hauptversammlungen', label: 'Hauptversammlungen (einmal je Aktie und Saison, Abstimmung abends/am Wochenende)' }],
   agmMaxOpen:      [4, { group: 'Hauptversammlungen', label: 'Höchstens gleichzeitig laufende Hauptversammlungen', unit: 'HV', min: 1, max: 20 }],

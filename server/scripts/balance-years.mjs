@@ -62,7 +62,7 @@ async function runJob(job) {
     billVoteMin: turbo ? (5 / 15) * (dayMs / 60_000) : dayMs / 60_000 / 1.4, seasonDays: SEASON_LEN[mode],   // Turbo: Handelstage
     turboEvening: turbo ? 0.15 : 0,
     // Standardwerte des laufenden Servers (NODE_ENV=test schaltet sie sonst ab)
-    spinoffEnabled: true, mergerEnabled: true, delistTakeover: true, delistInsolvencyProb: 0.15, splitProb: 0.3, creditDefaultScale: 1, fundIdioSd: 0.15, growthAccrual: true, smallCapImpact: 0.5, cryptoEventScale: 0.5, cryptoHypeCap: 0.12, cryptoHypeVol: 4, cryptoDriftSd: 0.2, panicDayDepth: 1,
+    spinoffEnabled: true, mergerEnabled: true, delistTakeover: true, delistInsolvencyProb: 0.15, splitProb: 0.3, creditDefaultScale: 1, fundIdioSd: 0.15, growthAccrual: true, smallCapImpact: 0.5, cryptoEventScale: 0.5, cryptoHypeCap: 0.12, cryptoHypeVol: 4, cryptoDriftSd: 0.2, cryptoImpactScale: 0.45, cryptoSpreadScale: 0.5, panicDayDepth: 1,
     rivalsLlm: false, rivalsChat: false, popLlm: false,
   });
   settings.news.simulatedEveryMin = presetNewsMin > 0 ? (dayMs / 60_000) / (presetDayMin / presetNewsMin) : 0;
