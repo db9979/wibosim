@@ -17,6 +17,9 @@ void endPlane();
 bool refresh();
 // Display abschalten (Bild bleibt stehen)
 void sleep();
-// komplette Ebene aus dem RAM (für lokale Bildschirme)
+// Ausrichtung (Bits: 1 Spalten umkehren, 2 Zeilen umkehren, 4 Farben umkehren) – gilt für showBw
+void setOrient(uint8_t bits);
+uint8_t orient();
+// komplette Ebene aus dem RAM (Bilder vom Server und lokale Bildschirme)
 void showBw(const uint8_t *plane);
 }  // namespace epd

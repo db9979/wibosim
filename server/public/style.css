@@ -5752,6 +5752,7 @@ table.fd-pay tr.fd-pay-hired th, table.fd-pay tr.fd-pay-hired td { background: c
 .eink-devs li:first-child { border-top: 0; }
 .eink-dev-main { min-width: 0; flex: 1 1 160px; }
 .eink-dev-act { display: flex; gap: 6px; flex-wrap: wrap; }
+.eink-dev-orient { flex: 1 1 100%; display: flex; gap: 4px 14px; flex-wrap: wrap; align-items: center; }
 .eink-pages li { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 40px; }
 .eink-pages .check { margin: 0; }
 .eink-ord { display: flex; gap: 4px; }

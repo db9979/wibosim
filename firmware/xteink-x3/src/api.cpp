@@ -32,7 +32,7 @@ struct Conn {
   }
 };
 
-const char *kHeaders[] = {"ETag", "X-Refresh", "X-Page", "X-Pages", "X-Firmware-Target", "X-Firmware-Version", "X-Firmware-Sha256"};
+const char *kHeaders[] = {"ETag", "X-Refresh", "X-Page", "X-Pages", "X-Firmware-Target", "X-Firmware-Version", "X-Firmware-Sha256", "X-Orient"};
 
 String jsonStr(const String &body, const char *key) {
   String k = String("\"") + key + "\":\"";
@@ -205,6 +205,16 @@ Frame frame(const Settings &s, int page, const String &etag, int battery, int rs
     f.pages = c->http.header("X-Pages").toInt();
     f.etag = c->http.header("ETag");
     f.firmwareTarget = c->http.header("X-Firmware-Target");
+    // Ausrichtung aus dem Spiel: gilt schon für dieses Bild
+    const String o = c->http.header("X-Orient");
+    if (o.length() && isDigit(o[0])) {
+      const uint8_t bits = (uint8_t)(o.toInt() & 7);
+      if (bits != epd::orient()) {
+        Serial.printf("[bild] neue Ausrichtung %u (vorher %u)\n", bits, epd::orient());
+        epd::setOrient(bits);
+        f.orientChanged = true;
+      }
+    }
     if (f.refresh < 60) f.refresh = 300;
     if (f.pages < 1) f.pages = 1;
     if (f.page < 1) f.page = 1;

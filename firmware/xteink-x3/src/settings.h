@@ -14,6 +14,8 @@ struct Settings {
   String server, key, name;
   // Einrichtungs-WLAN automatisch öffnen, wenn kein bekanntes WLAN erreichbar ist (Minuten, 0 = nie)
   uint8_t portalMin = WIBO_PORTAL_AUTO_MIN;
+  // Ausrichtung des Displays (Bits wie epd::setOrient), kommt vom Server
+  uint8_t orient = WIBO_EPD_ORIENT;
 
   void load();
   void save();

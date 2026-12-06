@@ -2,6 +2,13 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.95.0', date: '2026-12-06', title: 'Infomonitor: Firmware 1.1.0 mit mehreren WLANs, Ausrichtung im Spiel, Tasten', items: [
+    { type: 'neu', text: 'Infomonitor-Firmware 1.1.0: Du kannst bis zu fünf WLANs speichern, z. B. Zuhause und Büro. Das Gerät nimmt automatisch ein verfügbares – zuerst das zuletzt genutzte, sonst das stärkste.' },
+    { type: 'neu', text: 'Infomonitor an einem neuen Ort: Ist keines der gespeicherten WLANs erreichbar, öffnet das Gerät einige Minuten lang das Einrichtungs-WLAN „WiBoSim-Monitor“ (Passwort steht auf dem Display). Dort fügst du das neue WLAN hinzu, die Kopplung bleibt erhalten. „Zurück“ beim Start 3 Sekunden halten öffnet die WLAN-Verwaltung jederzeit.' },
+    { type: 'neu', text: 'Einstellungen › Infomonitor: je Gerät „Um 180° drehen“, „Spiegeln“ und „Farben umkehren“. Das Gerät übernimmt die Einstellung beim nächsten Abruf – ohne neu zu flashen. Voreingestellt so, dass das Bild am X3 richtig herum, lesbar und schwarz auf weiß erscheint.' },
+    { type: 'fix', text: 'Infomonitor-Tasten: Die Seitentasten werden nach den Spannungsstufen des Geräts erkannt, und die unterste Taste jeder Leiste weckt das Gerät jetzt auch aus dem Schlaf. Jeder Tastendruck steht in den Gerätemeldungen, damit sich Abweichungen schnell finden lassen.' },
+    { type: 'besser', text: 'Infomonitor-Updates kommen automatisch über WLAN: Ist auf dem Server eine neuere Firmware, installiert das Gerät sie bei der nächsten Seite selbst (ab 30 % Akku). Von 1.0.1 aus genügt also Warten; nur wenn das Gerät nichts mehr anzeigt, einmal per USB installieren.' },
+  ] },
   { version: '0.94.1', date: '2026-12-06', title: 'Turniere zuklappbar, Hebelprodukte aus alten Spielständen', items: [
     { type: 'fix', text: 'Turniere: „Zuklappen“ klappt laufende und angemeldete Turniere jetzt wirklich zu und merkt sich das. Der Hinweis „Freilos“ erscheint nur noch bei Paarungen ohne Gegner.' },
     { type: 'fix', text: 'Hebelprodukte: Beendete Produkte aus älteren Spielständen ohne Endtag werden sauber aufgeräumt, statt in der Prüfung als Fehler aufzufallen.' },

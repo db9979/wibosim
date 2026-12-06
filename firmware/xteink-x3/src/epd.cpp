@@ -9,6 +9,7 @@ namespace epd {
 namespace {
 SPISettings spiCfg(WIBO_SPI_HZ, MSBFIRST, SPI_MODE0);
 bool inPlane = false;
+uint8_t orientBits = WIBO_EPD_ORIENT;
 
 void command(uint8_t c) {
   SPI.beginTransaction(spiCfg);
@@ -74,7 +75,7 @@ void begin() {
   pinMode(WIBO_PIN_EPD_DC, OUTPUT);
   pinMode(WIBO_PIN_EPD_RST, OUTPUT);
   pinMode(WIBO_PIN_EPD_BUSY, INPUT);
-  SPI.begin(WIBO_PIN_SCLK, -1, WIBO_PIN_MOSI, WIBO_PIN_EPD_CS);
+  SPI.begin(WIBO_PIN_SCLK, WIBO_PIN_MISO, WIBO_PIN_MOSI, WIBO_PIN_EPD_CS);
 }
 
 bool init(bool gray) {
@@ -174,15 +175,38 @@ void sleep() {
   data({0xA5});
 }
 
+void setOrient(uint8_t bits) { orientBits = bits & 7; }
+uint8_t orient() { return orientBits; }
+
+namespace {
+uint8_t rev8(uint8_t b) {
+  b = (b & 0xF0) >> 4 | (b & 0x0F) << 4;
+  b = (b & 0xCC) >> 2 | (b & 0x33) << 2;
+  return (b & 0xAA) >> 1 | (b & 0x55) << 1;
+}
+
+// eine Ebene zeilenweise senden, gedreht/gespiegelt/invertiert nach orientBits
+void sendPlane(uint8_t cmd, const uint8_t *plane) {
+  const bool fx = orientBits & 1, fy = orientBits & 2, inv = orientBits & 4;
+  uint8_t row[EPD_ROW];
+  beginPlane(cmd);
+  for (int y = 0; y < EPD_H; y++) {
+    const uint8_t *src = plane + (size_t)(fy ? EPD_H - 1 - y : y) * EPD_ROW;
+    for (int i = 0; i < EPD_ROW; i++) {
+      uint8_t v = fx ? rev8(src[EPD_ROW - 1 - i]) : src[i];
+      row[i] = inv ? (uint8_t)~v : v;
+    }
+    write(row, EPD_ROW);
+  }
+  endPlane();
+}
+}  // namespace
+
 void showBw(const uint8_t *plane) {
   if (!init(false)) return;
   // wie die Originalfirmware: neues Bild (0x13) und dasselbe Bild als „altes“ (0x10)
-  beginPlane(0x13);
-  write(plane, EPD_PLANE);
-  endPlane();
-  beginPlane(0x10);
-  write(plane, EPD_PLANE);
-  endPlane();
+  sendPlane(0x13, plane);
+  sendPlane(0x10, plane);
   refresh();
   sleep();
 }

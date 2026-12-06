@@ -9,9 +9,16 @@ namespace hw {
 namespace {
 bool wireReady = false;
 
-Button fromMv(int mv) {
+const int kBands1[] = {WIBO_BTN1_BANDS};
+
+// Spannung einer Tastenleiter → Taste (row 1 oder 2)
+Button fromMv(int row, int mv) {
   if (mv >= WIBO_BTN_IDLE_MV) return NONE;
-  return mv < WIBO_BTN_SPLIT_MV ? PREV : NEXT;
+  if (row == 2) return mv < WIBO_BTN2_SPLIT_MV ? NEXT : PREV;
+  if (mv < kBands1[0]) return NEXT;
+  if (mv < kBands1[1]) return PREV;
+  if (mv < kBands1[2]) return NEXT;
+  return PREV;
 }
 
 // 16-Bit-Wert aus dem Ladestandsmesser (Little Endian); -1 bei Fehler
@@ -42,8 +49,14 @@ Button pressed() {
   static uint32_t last = 0;
   if (millis() - last > 250) { Serial.printf("[tasten] ADC1=%d mV ADC2=%d mV\n", a, b); last = millis(); }
 #endif
-  Button x = fromMv(a);
-  return x != NONE ? x : fromMv(b);
+  Button x = fromMv(1, a);
+  if (x == NONE) x = fromMv(2, b);
+  static Button lastLogged = NONE;
+  if (x != lastLogged) {
+    if (x != NONE) Serial.printf("[tasten] %s (Leiter 1: %d mV, Leiter 2: %d mV)\n", x == NEXT ? "Weiter" : "Zurück", a, b);
+    lastLogged = x;
+  }
+  return x;
 }
 
 Press waitPress(uint32_t timeoutMs, Button &which) {
@@ -78,8 +91,8 @@ uint32_t holdTime(uint32_t limitMs) {
 }
 
 bool backDown() {
-  if (WIBO_PIN_BTN_ADC1 >= 0 && fromMv(analogReadMilliVolts(WIBO_PIN_BTN_ADC1)) == PREV) return true;
-  return WIBO_PIN_BTN_ADC2 >= 0 && fromMv(analogReadMilliVolts(WIBO_PIN_BTN_ADC2)) == PREV;
+  if (WIBO_PIN_BTN_ADC1 >= 0 && fromMv(1, analogReadMilliVolts(WIBO_PIN_BTN_ADC1)) == PREV) return true;
+  return WIBO_PIN_BTN_ADC2 >= 0 && fromMv(2, analogReadMilliVolts(WIBO_PIN_BTN_ADC2)) == PREV;
 }
 
 uint32_t backHoldTime(uint32_t limitMs) {
@@ -105,6 +118,14 @@ void deepSleep(uint32_t seconds) {
   if (WIBO_PIN_POWER >= 0 && WIBO_PIN_POWER <= 5) {
     esp_deep_sleep_enable_gpio_wakeup(1ULL << WIBO_PIN_POWER, ESP_GPIO_WAKEUP_GPIO_LOW);
   }
+#if WIBO_WAKE_ADC_PINS
+  // die unterste Taste jeder Leiter zieht die Leitung fast auf 0 V und kann so wecken (nur GPIO 0–5); nur wenn die Leitung
+  // gerade in Ruhe ist, sonst wacht das Gerät sofort wieder auf
+  for (int pin : {WIBO_PIN_BTN_ADC1, WIBO_PIN_BTN_ADC2}) {
+    if (pin < 0 || pin > 5 || analogReadMilliVolts(pin) < WIBO_BTN_IDLE_MV) continue;
+    esp_deep_sleep_enable_gpio_wakeup(1ULL << pin, ESP_GPIO_WAKEUP_GPIO_LOW);
+  }
+#endif
   Serial.printf("[schlaf] %lu s\n", (unsigned long)seconds);
   Serial.flush();
   esp_deep_sleep_start();

@@ -294,6 +294,7 @@ void setup() {
   }
   checkFactoryReset();
   cfg.load();
+  epd::setOrient(cfg.orient);
   checkManualPortal();
   if (!cfg.hasWifi() || !cfg.server.length()) {
     Serial.println("[start] noch nicht eingerichtet");
@@ -323,6 +324,12 @@ void setup() {
     switch (f.result) {
       case api::OK:
       case api::NOT_MODIFIED:
+        if (f.orientChanged) {
+          cfg.orient = epd::orient();
+          cfg.save();
+          clearEtags();  // alle Seiten in der neuen Ausrichtung neu holen
+          if (f.result == api::NOT_MODIFIED) continue;  // diese Seite gleich neu zeichnen
+        }
         strlcpy(etagSlot(f.page), f.etag.c_str(), sizeof(rtcEtag[0]));
         page = rtcPage = f.page;
         rtcPages = f.pages;

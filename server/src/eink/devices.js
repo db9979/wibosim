@@ -25,6 +25,18 @@ export const CODE_MS = 10 * 60_000;
 export const MAX_PENDING = 500;
 export const REFRESH_MODES = { boerse: 'Nach Börsenzeit (empfohlen)', m15: 'Alle 15 Minuten', h1: 'Stündlich (Akku schonen)' };
 export const FORMATS = ['planes', 'bw', 'gray2', 'png'];
+/**
+ * Ausrichtung am Gerät (die Firmware dreht/spiegelt/invertiert selbst, ab Firmware 1.1.0; Kopfzeile X-Orient).
+ * Vorgabe nach Rückmeldung vom X3: ohne Korrektur erscheint das Bild gedreht, gespiegelt und mit vertauschten Farben.
+ */
+export const ORIENT_DEFAULT = Object.freeze({ turn: true, mirror: true, invert: true });
+export const orientOf = (d) => ({ ...ORIENT_DEFAULT, ...(d?.orient ?? {}) });
+/** Bits für die Firmware in Panel-Richtung: 1 = Spalten umkehren, 2 = Zeilen umkehren, 4 = Farben umkehren.
+ *  Hochformat ist um 90° gedreht: 180° = beides umkehren, waagerecht spiegeln = Zeilen umkehren. */
+export function orientFlags(o) {
+  const fx = !!o.turn, fy = !!o.turn !== !!o.mirror;
+  return (fx ? 1 : 0) | (fy ? 2 : 0) | (o.invert ? 4 : 0);
+}
 const PAIR_TRIES = 8, PAIR_WINDOW = 10 * 60_000;   // falsche Codes je Spieler
 const CACHE_MS = 20_000, CACHE_MAX = 300;
 const DAY = 86_400_000;
@@ -258,7 +270,7 @@ export class Devices {
 
   /**
    * Bild für das Gerät. page = 1…n über die eingeschalteten Seiten (läuft im Kreis).
-   * @returns {{body: Buffer|null, etag: string, refresh: number, page: number, pages: number, pageId: string, firmware: string|null}}
+   * @returns {{body: Buffer|null, etag: string, refresh: number, page: number, pages: number, pageId: string, firmware: string|null, orient: number}}
    */
   frame(d, p, { page = 1, fmt = 'planes', rot = 'cw', etag = '' } = {}) {
     if (!FORMATS.includes(fmt)) throw new Error('Unbekanntes Format');
@@ -275,7 +287,7 @@ export class Devices {
     this.dirty.add(d.id);
     const same = String(etag ?? '').split(',').map((s) => s.trim().replace(/^W\//, '')).includes(tag);
     if (same) { d.notModified++; this.stats.notModified++; } else this.stats.frames++;
-    return { body: same ? null : encode(img.levels, img.gray2, fmt, rot), etag: tag, refresh, page: i + 1, pages: n, pageId: id, firmware: this.fw?.info()?.version ?? null };
+    return { body: same ? null : encode(img.levels, img.gray2, fmt, rot), etag: tag, refresh, page: i + 1, pages: n, pageId: id, firmware: this.fw?.info()?.version ?? null, orient: orientFlags(orientOf(d)) };
   }
 
   /** PNG-Vorschau einer Seite für den Spieler (ohne Gerät) */
@@ -298,7 +310,7 @@ export class Devices {
   mine(pid) { return [...this.byId.values()].filter((d) => d.player === pid && !d.revoked).sort((a, b) => a.created - b.created); }
 
   view(d) {
-    return { id: d.id, name: d.name, model: d.model, created: d.created, lastSeen: d.lastSeen, battery: d.battery, rssi: d.rssi, fw: d.fw, blocked: !!d.blocked, ready: !!d.keyHash, fetches: d.fetches };
+    return { id: d.id, name: d.name, model: d.model, created: d.created, lastSeen: d.lastSeen, battery: d.battery, rssi: d.rssi, fw: d.fw, blocked: !!d.blocked, ready: !!d.keyHash, fetches: d.fetches, orient: orientOf(d) };
   }
 
   state(p) {
@@ -318,6 +330,16 @@ export class Devices {
     const n = cleanText(name, 30);
     if (n.length < 2) throw new Error('Bitte einen Namen mit 2–30 Zeichen angeben');
     d.name = n;
+    this.#save(d);
+    return this.view(d);
+  }
+  /** Ausrichtung ändern: {turn, mirror, invert} (fehlende Angaben bleiben) – wirkt beim nächsten Abruf des Geräts */
+  setOrient(p, id, o) {
+    const d = this.#own(p, id);
+    if (!o || typeof o !== 'object') throw new Error('Ausrichtung fehlt');
+    const cur = orientOf(d);
+    for (const k of Object.keys(ORIENT_DEFAULT)) if (o[k] !== undefined) cur[k] = !!o[k];
+    d.orient = cur;
     this.#save(d);
     return this.view(d);
   }

@@ -222,7 +222,9 @@ python3 firmware/xteink-x3/tools/ca.py root.crt   # schreibt src/ca_local.h (nic
 | `WIBO_ROT` | `"cw"` | Drehung, die beim Server angefordert wird |
 | `WIBO_GRAY` | 0 (`x3`), 1 (`x3-gray`) | Graustufen-Versuch (siehe unten) |
 | `WIBO_PIN_BTN_ADC1/2`, `WIBO_PIN_POWER` | 1, 2, 3 | Tastenleitern (ADC) und Einschaltknopf (weckt, aktiv-low) |
-| `WIBO_BTN_IDLE_MV` / `WIBO_BTN_SPLIT_MV` | 2600 / 1300 | Tastenleiter: darüber keine Taste, darunter „Zurück“, dazwischen „Weiter“ |
+| `WIBO_BTN_IDLE_MV` / `WIBO_BTN1_BANDS` / `WIBO_BTN2_SPLIT_MV` | 2850 / 600,1550,2270 / 800 | Tastenleitern (Stufen wie beim baugleichen X4): darüber keine Taste; Leiter 1 abwechselnd „Weiter“/„Zurück“ je Stufe, Leiter 2 unten „Weiter“, oben „Zurück“. Jeder Tastendruck steht mit Spannung in den Gerätemeldungen. |
+| `WIBO_WAKE_ADC_PINS` | 1 | Die unterste Taste jeder Leiter (Leitung fast 0 V) weckt aus dem Tiefschlaf; die übrigen Tasten wirken nur, solange das Gerät wach ist (30 s nach jeder Seite) – dann zuerst den Einschaltknopf drücken. |
+| `WIBO_EPD_ORIENT` | 5 | Ausrichtung als Bits (1 Spalten, 2 Zeilen umkehren, 4 Farben umkehren). Wird im Spiel je Gerät eingestellt (Einstellungen › Infomonitor: „Um 180° drehen“, „Spiegeln“, „Farben umkehren“) und kommt mit jedem Bild (Kopfzeile `X-Orient`); das Gerät merkt sie sich. |
 | `WIBO_DEBUG_BUTTONS` | 0 | 1 = ADC-Werte seriell ausgeben (zum Einmessen) |
 | `WIBO_PIN_SDA/SCL`, `WIBO_FG_ADDR` | 20, 0, 0x55 | Ladestandsmesser BQ27220 (Register 0x2C = Ladestand) |
 | `WIBO_PIN_BAT_ADC`, `WIBO_BAT_DIVIDER` | −1, 2.0 | Ersatz: Akkuspannung am ADC |
@@ -260,8 +262,8 @@ ein. Falsche Wellenformen können Geisterbilder hinterlassen; Spannungen bleiben
 | „Server nicht erreichbar“ | Adresse prüfen (so wie im Browser, mit Port). Bei `https` mit eigener CA: `tools/ca.py`. Serielle Ausgabe zeigt den HTTP-Status. |
 | Code wird nicht angenommen | Abgelaufen (10 Minuten) → am Gerät lange drücken für einen neuen Code. Nach 8 Fehlversuchen 10 Minuten warten. |
 | „Gerät abgemeldet“ | Im Spiel oder von der Spielleitung entfernt; das Gerät zeigt sofort einen neuen Code. |
-| Bild invertiert / gespiegelt / gedreht | `WIBO_EPD_INVERT=1` bzw. `WIBO_ROT="ccw"`; Panel-Register siehe Tabelle. |
-| Tasten reagieren falsch | `WIBO_DEBUG_BUTTONS=1`, Werte ablesen, `WIBO_BTN_IDLE_MV`/`WIBO_BTN_SPLIT_MV` anpassen. |
+| Bild invertiert / gespiegelt / gedreht | Ab Firmware 1.1.0 im Spiel umstellen (Einstellungen › Infomonitor › Gerät: „Um 180° drehen“, „Spiegeln“, „Farben umkehren“); wirkt beim nächsten Abruf, Taste lang drücken = sofort. Gilt für Schwarzweiß; die (unfertige) Graustufen-Variante wird nicht gedreht. |
+| Tasten reagieren nicht | Im Tiefschlaf wecken nur der Einschaltknopf und die unterste Taste je Leiter. Sonst „Gerätemeldungen anzeigen“: jeder erkannte Druck steht als `[tasten] Weiter (Leiter 1: … mV …)`; fehlt die Zeile, liegt die Spannung über `WIBO_BTN_IDLE_MV` – Werte mit `WIBO_DEBUG_BUTTONS=1` ablesen und die Grenzen anpassen. |
 | Akku immer „–“ | Ladestandsmesser antwortet nicht unter 0x55 an SDA 20/SCL 0 → Pins prüfen oder `WIBO_PIN_BAT_ADC` setzen. |
 
 Admin: **Protokoll & Sicherungen → Betrieb → Infomonitore** zeigt alle Geräte (Spieler, zuletzt gesehen, Akku, Firmware,

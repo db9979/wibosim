@@ -9,7 +9,8 @@ String k(char prefix, int i) { return String(prefix) + i; }
 
 void Settings::load() {
   Preferences p;
-  p.begin("wibo", true);  // schlägt bei leerem Speicher fehl; die get…-Aufrufe liefern dann die Vorgaben
+  // beim allerersten Start gibt es den Bereich noch nicht: schreibend öffnen legt ihn an (sonst „nvs_open failed: NOT_FOUND“)
+  if (!p.begin("wibo", true)) p.begin("wibo", false);
   netCount = 0;
   bool migrate = false;
   if (p.isKey("n")) {
@@ -35,6 +36,7 @@ void Settings::load() {
   key = p.getString("key", "");
   name = p.getString("name", "");
   portalMin = p.getUChar("pmin", WIBO_PORTAL_AUTO_MIN);
+  orient = p.getUChar("orient", WIBO_EPD_ORIENT) & 7;
   p.end();
   while (server.endsWith("/")) server.remove(server.length() - 1);
   if (migrate) {
@@ -63,6 +65,7 @@ void Settings::save() {
   p.putString("key", key);
   p.putString("name", name);
   p.putUChar("pmin", portalMin);
+  p.putUChar("orient", orient);
   p.end();
 }
 

@@ -9,7 +9,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
-import { Devices, refreshSecs, KEY_RE } from './eink/devices.js';
+import { Devices, refreshSecs, KEY_RE, orientFlags, ORIENT_DEFAULT } from './eink/devices.js';
 import { renderAll, encode, pack2, unpack2, planes, FRAME_BYTES, PLANE_BYTES, W, H } from './eink/render.js';
 import { textWidth, wrap } from './eink/fontmetrics.js';
 
@@ -213,6 +213,30 @@ test('Server: Kopplung, Bilder in allen Formaten, ETag/304, Taktung, Seiten im K
   const pv = await req('/api/eink/preview/markt', { headers: bearer(token) });
   assert.equal(pv.headers.get('content-type'), 'image/png');
   assert.ok(!S.err.includes(dev.key) && !S.err.includes(dev.secret), 'Schlüssel nie im Protokoll');
+});
+
+test('Ausrichtung: Bits für die Firmware (180°, Spiegeln, Farben) und Umstellen im Spiel', async () => {
+  assert.equal(orientFlags({ turn: false, mirror: false, invert: false }), 0);
+  assert.equal(orientFlags({ turn: true, mirror: false, invert: false }), 3, '180° = Zeilen und Spalten umkehren');
+  assert.equal(orientFlags({ turn: false, mirror: true, invert: false }), 2, 'Hochformat waagerecht spiegeln = Zeilen umkehren');
+  assert.equal(orientFlags({ turn: true, mirror: true, invert: true }), 5);
+  assert.equal(orientFlags(ORIENT_DEFAULT), 5, 'Vorgabe für das X3');
+  const login = await req('/api/login', { method: 'POST', body: { name: 'Leserin', password: 'geheimgeheim1' } });
+  assert.equal(login.status, 200, JSON.stringify(login.json));
+  const token = login.json.token;
+  const dev = await pairDevice(token);
+  const h = bearer(dev.key);
+  const f1 = await req('/api/device/frame?page=1&fmt=bw', { headers: h });
+  assert.equal(f1.headers.get('x-orient'), '5');
+  const r = await req(`/api/eink/devices/${dev.id}`, { method: 'PATCH', body: { orient: { invert: false } }, headers: bearer(token) });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.deepEqual(r.json.orient, { turn: true, mirror: true, invert: false });
+  const f2 = await req('/api/device/frame?page=1&fmt=bw', { headers: { ...h, 'if-none-match': f1.headers.get('etag') } });
+  assert.equal(f2.headers.get('x-orient'), '1', 'auch bei 304 dabei');
+  assert.equal((await req(`/api/eink/devices/${dev.id}`, { method: 'PATCH', body: { orient: 'x' }, headers: bearer(token) })).status, 400);
+  const st = await req('/api/eink', { headers: bearer(token) });
+  assert.equal(st.json.devices.find((x) => x.id === dev.id).orient.invert, false);
+  assert.equal((await req(`/api/eink/devices/${dev.id}`, { method: 'PATCH', body: { name: 'Küche' }, headers: bearer(token) })).json.name, 'Küche', 'Umbenennen geht weiter');
 });
 
 test('Server: Geräteschlüssel öffnet nichts außer /api/device, falsche Codes werden gebremst, Abmelden wirkt sofort', async () => {

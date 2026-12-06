@@ -62,6 +62,16 @@
 #ifndef WIBO_EPD_CDI
 #define WIBO_EPD_CDI 0xA9, 0x07
 #endif
+// Ausrichtung als Bits: 1 = Spalten umkehren, 2 = Zeilen umkehren, 4 = Farben umkehren (Panel-Richtung).
+// Der Server schickt die im Spiel eingestellte Ausrichtung mit jedem Bild (Kopfzeile X-Orient); das Gerät merkt sie sich.
+// Vorgabe 5 = um 180° gedreht, gespiegelt und invertiert (so erschien das Bild am X3 ohne Korrektur falsch).
+#ifndef WIBO_EPD_ORIENT
+#define WIBO_EPD_ORIENT 5
+#endif
+// MISO des gemeinsamen SPI-Busses (SD-Karte); das Display liest nicht, die Angabe vermeidet nur eine Fehlermeldung
+#ifndef WIBO_PIN_MISO
+#define WIBO_PIN_MISO 7
+#endif
 // 1 = Bits vor dem Senden umkehren (falls Weiß und Schwarz vertauscht erscheinen)
 #ifndef WIBO_EPD_INVERT
 #define WIBO_EPD_INVERT 0
@@ -87,11 +97,20 @@
 #ifndef WIBO_PIN_POWER
 #define WIBO_PIN_POWER 3
 #endif
+// Tastenleitern (Spannung in mV, Mittelwerte wie beim baugleichen X4: Leiter 1 ≈ 3 / 1110 / 1980 / 2560, Leiter 2 ≈ 3 / 1660).
+// Grenzen zwischen den Stufen; darüber WIBO_BTN_IDLE_MV = keine Taste. Jede Taste meldet sich seriell mit ihrem Wert.
 #ifndef WIBO_BTN_IDLE_MV
-#define WIBO_BTN_IDLE_MV 2600     // darüber: keine Taste gedrückt
+#define WIBO_BTN_IDLE_MV 2850     // darüber: keine Taste gedrückt
 #endif
-#ifndef WIBO_BTN_SPLIT_MV
-#define WIBO_BTN_SPLIT_MV 1300    // darunter: „Zurück“, darüber: „Weiter“
+#ifndef WIBO_BTN1_BANDS
+#define WIBO_BTN1_BANDS 600, 1550, 2270   // Leiter 1: unter 600 Weiter, bis 1550 Zurück, bis 2270 Weiter, darüber Zurück
+#endif
+#ifndef WIBO_BTN2_SPLIT_MV
+#define WIBO_BTN2_SPLIT_MV 800    // Leiter 2: darunter Weiter, darüber Zurück
+#endif
+// Tasten, die das Gerät aus dem Tiefschlaf wecken dürfen (Leitungen auf ~0 V: je eine Taste pro Leiter); 0 = nur Einschaltknopf
+#ifndef WIBO_WAKE_ADC_PINS
+#define WIBO_WAKE_ADC_PINS 1
 #endif
 #ifndef WIBO_DEBUG_BUTTONS
 #define WIBO_DEBUG_BUTTONS 0

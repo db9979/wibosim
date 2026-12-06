@@ -39,13 +39,17 @@ function flashHtml() {
     ${hint}`;
 }
 
+const ORIENT = [['turn', 'Um 180° drehen'], ['mirror', 'Spiegeln'], ['invert', 'Farben umkehren']];
+
 function devicesHtml() {
   if (!st.devices.length) return '<p class="muted small">Noch kein Gerät gekoppelt.</p>';
   return `<ul class="eink-devs">${st.devices.map((d) => `<li>
       <span class="eink-dev-main"><b>${esc(d.name)}</b>${d.blocked ? ' <span class="badge-s">gesperrt</span>' : ''}
         <small class="muted block">${d.lastSeen ? `zuletzt ${esc(ago(d.lastSeen))}` : d.ready ? 'noch kein Bild abgerufen' : 'wartet auf das Gerät'}${Number.isFinite(d.battery) ? ` · Akku ${int(d.battery)} %` : ''}${d.rssi ? ` · ${rssiText(d.rssi)}` : ''}${d.fw ? ` · Firmware ${esc(d.fw)}` : ''}</small></span>
       <span class="eink-dev-act"><button type="button" class="btn ghost small" data-ek="rename" data-id="${esc(d.id)}" data-name="${esc(d.name)}">Umbenennen</button>
-      <button type="button" class="btn ghost small" data-ek="revoke" data-id="${esc(d.id)}" data-name="${esc(d.name)}">Abmelden</button></span></li>`).join('')}</ul>`;
+      <button type="button" class="btn ghost small" data-ek="revoke" data-id="${esc(d.id)}" data-name="${esc(d.name)}">Abmelden</button></span>
+      ${d.orient ? `<span class="eink-dev-orient small">${ORIENT.map(([k, l]) => `<label class="check"><input type="checkbox" data-ek-orient="${k}" data-id="${esc(d.id)}" ${d.orient[k] ? 'checked' : ''}> ${l}</label>`).join('')}
+        <small class="muted block">Steht das Bild falsch herum, gespiegelt oder mit hellem Text auf dunklem Grund, hier umstellen – das Gerät übernimmt es beim nächsten Abruf (lang drücken = sofort). Ab Firmware 1.1.0.</small></span>` : ''}</li>`).join('')}</ul>`;
 }
 
 function pagesHtml() {
@@ -253,6 +257,12 @@ export function openInfomonitor(code = '') {
   root.addEventListener('click', onClick);
   root.addEventListener('change', (e) => {
     if (e.target.id === 'ekMode') { savePrefs(undefined, e.target.value); return; }
+    const or = e.target.closest('[data-ek-orient]');
+    if (or) {
+      api(`/api/eink/devices/${encodeURIComponent(or.dataset.id)}`, { method: 'PATCH', body: { orient: { [or.dataset.ekOrient]: or.checked } } })
+        .then(() => toast('Ausrichtung gespeichert – gilt beim nächsten Abruf des Geräts.', 'ok'), (ex) => { or.checked = !or.checked; toast(ex.message, 'err'); });
+      return;
+    }
     const pg = e.target.closest('[data-ek-page]');
     if (!pg) return;
     const id = pg.dataset.ekPage;
