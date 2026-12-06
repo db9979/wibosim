@@ -378,9 +378,9 @@ export function ctlCatalog() {
 
 /** Produkte: Höchstwirkung aufs Gewinnniveau je Art (× Umfang). Ersetzt den einmaligen Sprung plus abklingendes Wachstum. */
 export const PROD_PEAK = { std: 0.05, pharma: 0.11 };
-export const PROD_EV_K = 0.8;               // mittlere Wirkung über den Lebenszyklus (Anteil an der Höchstwirkung) für den Erwartungswert
+export const PROD_EV_K = 0.7;               // mittlere Wirkung über den Lebenszyklus (Anteil an der Höchstwirkung) für den Erwartungswert (Reife 6 Quartale: etwa 0,7 über drei Jahre)
 export const PROD_MAX = 4;                   // aktive Produkte je Firma (das schwächste läuft beim fünften aus)
-export const PROD_MATURE = 10;               // Reife endet nach so vielen Quartalen seit der Einführung (ohne Pflege)
+export const PROD_MATURE = 6;                // Reife endet nach so vielen Quartalen seit der Einführung (ohne Pflege); 10 → 6 siehe BALANCING Abschnitt 24
 export const PROD_DECLINE = 0.15;            // Rückgang je Quartal (Anteil an der Höchstwirkung)
 export const PROD_RESIDUAL = 0.25;           // bleibt nach dem Auslaufen dauerhaft (Stammkundschaft)
 /** Relaunch/Pflege: Kosten in Quartalsgewinnen (× Umfang), Verlängerung der Reife, höchstens so oft je Produkt */

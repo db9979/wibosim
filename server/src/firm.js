@@ -1561,10 +1561,10 @@ export function firmActions(game, need) {
     firmWithdraw: (p, m) => ({ firm: game.firm.withdraw(need(p), { confirm: m.confirm === true }) }),
     firmLobby: (p, m) => ({ firm: (game.pol.lobby(need(p), m.id, Number(m.dir)), game.firm.view(p)) }),
     // Schritt C
-    firmProject: (p, m) => ({ firm: game.firm.project(need(p), { op: m.op, size: m.size, budget: m.budget, id: m.id }) }),
+    firmProject: (p, m) => ({ firm: game.firm.project(need(p), { op: m.op, size: m.size, budget: m.budget, id: m.id, over: m.over === true }) }),
     firmCrisis: (p, m) => ({ firm: game.firm.crisis(need(p), { option: m.option }) }),
     firmStaff: (p, m) => ({ firm: game.firm.staff(need(p), { wage: m.wage }) }),
-    firmSite: (p, m) => ({ firm: game.firm.site(need(p), { open: m.open, close: m.close }) }),
+    firmSite: (p, m) => ({ firm: game.firm.site(need(p), { open: m.open, close: m.close, over: m.over === true }) }),
     firmHedge: (p, m) => ({ firm: game.firm.hedge(need(p), { inst: m.inst, side: m.side, frac: m.frac, quarters: m.quarters }) }),
     firmBrand: (p, m) => ({ firm: game.firm.brand(need(p), { ads: m.ads }) }),
     firmIday: (p, m) => ({ firm: game.firm.investorDay(need(p), { tone: m.tone }) }),
@@ -1577,7 +1577,7 @@ export function firmActions(game, need) {
       return r?.firmBonds ? r : { firm: r };
     },
     firmPartner: (p, m) => {
-      const r = game.firm.partner(need(p), { op: m.op, kind: m.kind, to: m.to, share: m.share, size: m.size, role: m.role, price: m.price, quarters: m.quarters, vol: m.vol, id: m.id, symbol: m.symbol, yes: m.yes });
+      const r = game.firm.partner(need(p), { op: m.op, kind: m.kind, to: m.to, share: m.share, size: m.size, role: m.role, price: m.price, quarters: m.quarters, vol: m.vol, id: m.id, symbol: m.symbol, yes: m.yes, over: m.over === true });
       return r?.firmInfo ? r : { firm: r };
     },
     firmPreDiv: (p, m) => ({ firm: game.firm.preDividend(need(p), { rate: m.rate }) }),
@@ -1585,7 +1585,7 @@ export function firmActions(game, need) {
     firmBonds: (p) => ({ firmBonds: game.firm.bondsList(p ?? null) }),
     firmTenders: () => ({ firmTenders: game.firm.tendersList() }),
     // Tiefe: Produktpflege, Schlüsselpersonen, Zukäufe
-    firmProduct: (p, m) => ({ firm: game.firm.product(need(p), { op: m.op, id: m.id, name: m.name }) }),
+    firmProduct: (p, m) => ({ firm: game.firm.product(need(p), { op: m.op, id: m.id, name: m.name, over: m.over === true }) }),
     firmKey: (p, m) => ({ firm: game.firm.keyPerson(need(p), { op: m.op, id: m.id, to: m.to, role: m.role }) }),
     firmBuy: (p, m) => ({ firm: game.firm.buyFirm(need(p), { op: m.op, target: m.target, prem: m.prem }) }),
     ...I.actions(game, need),   // Pressemitteilungen (firminfo.js)

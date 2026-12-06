@@ -147,3 +147,16 @@ test('Öffentliche Ansicht: Kopf mit Stammdaten, beim Startup nur Größe und Bo
   // der Gründer sieht dieselbe öffentliche Ansicht (Vorschau), seine Ansicht enthält das Budget
   assert.ok(g.firm.view(p).firm.play.budget);
 });
+
+test('Aktionen reichen „over“ an die Budgetprüfung durch (Spieler-Schnittstelle)', async () => {
+  const { firmActions } = await import('./firm.js');
+  const g = new Game({ store: new Store(dir()) });
+  const { p, pf, s } = await startup(g);
+  const acts = firmActions(g, (x) => x);
+  P.budget(g.firm, pf, s).limit = 1;
+  const region = Object.keys(R.REGIONS).find((r) => !pf.sites.some((x) => x.region === r));
+  assert.throws(() => acts.firmSite(p, { open: region }), /Quartalsbudget reicht nicht/);
+  acts.firmSite(p, { open: region, over: true });
+  assert.equal(pf.sites.length, 2);
+  assert.ok(pf.budget.over > 0);
+});
