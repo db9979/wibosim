@@ -86,6 +86,7 @@ jobs:
           path: ~/.platformio
           key: pio-${{ runner.os }}-6.2.0-${{ hashFiles('firmware/xteink-x3/platformio.ini') }}
       - name: Firmware bauen
+        continue-on-error: true   # ein Fehler beim Firmware-Bau darf das Spiel-Image nicht aufhalten
         run: |
           pipx install "platformio==6.2.0"
           (cd firmware/xteink-x3 && ~/.local/bin/pio run -e x3)

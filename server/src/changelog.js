@@ -2,6 +2,14 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.91.0', date: '2026-12-06', title: 'Kein Kurs ohne Handel, Bewerberauswahl, E-Ink-Infomonitor', items: [
+    { type: 'neu', text: 'Kein Kurs ohne Handel: Nachts und am Wochenende steht der Kurs. Die vorbörsliche Indikation zeigt in Kursliste, Firmenansicht, Depot, Indexkacheln und Morgen-Briefing, wohin die Eröffnung geht.' },
+    { type: 'neu', text: 'Eröffnungslücke: Stops, Knock-outs, Margin-Prüfung und Kursalarme greifen erst mit dem Eröffnungskurs; die Meldung nennt Auslöser, Eröffnungskurs und Lücke.' },
+    { type: 'besser', text: 'Abend- und Wochenendkurse sind als „außerbörslich“ gekennzeichnet (Kurskopf, Liste, Zone im Chart); die Veränderung bezieht sich auf den offiziellen Schluss, der sichtbar bleibt. Indizes, Ranglisten und Depotverlauf rechnen ohne Nachtkurse.' },
+    { type: 'neu', text: 'Meine Firma: Für jede Führungsstelle gibt es drei Bewerbungen je Firmenmonat. Sie unterscheiden sich in Stärke, Gehalt und Schwerpunkt (Kostenbewusst, Wachstum, Krisenerfahren, Bodenständig – jeweils mit Vor- und Nachteil). Die Karten lassen sich nebeneinander vergleichen, auf dem Handy per Wischen.' },
+    { type: 'neu', text: 'Gespräch mit Bewerbern: Für wenig Geld erfahrt ihr, wie wechselbereit jemand ist. Das Antrittsgeld läuft jetzt über das Quartalsbudget.' },
+    { type: 'neu', text: 'Infomonitor: Ein Xteink X3 wird zur E-Ink-Börsenanzeige mit vier Seiten (Markt & Depot, Meldungen & Termine, Meine Firma & Clan, Aufgaben & Ligen). Firmware direkt im Browser installieren (Chrome oder Edge am Rechner), Gerät per Code koppeln, Seiten, Reihenfolge und Takt unter Einstellungen › Infomonitor wählen, mit Live-Vorschau. Das Gerät kann nur lesen, nie handeln.' },
+  ] },
   { version: '0.90.0', date: '2026-12-06', title: 'Öffentliche Firmenseite, Spieler finden, Politik mit KI-Texten', items: [
     { type: 'neu', text: 'Spielerfirmen bekommen eine öffentliche Firmenseite mit Kennzahlen, Produkten, Meilensteinen, Glaubwürdigkeit, Meldungen und Haltern; Startups sind als „noch nicht börsennotiert“ gekennzeichnet. Erreichbar aus der Rangliste und der Unternehmensansicht.' },
     { type: 'neu', text: 'Meine Firma: Jedes Quartal gibt es einen Investitionsrahmen. Überziehen ist möglich, kostet aber einen Aufschlag und wird vorher bestätigt. Nach jedem Bericht gibt es eine Quartalsnote; eine Quartalsleiste zeigt die Entscheidungstage.' },
