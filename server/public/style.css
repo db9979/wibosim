@@ -6129,3 +6129,13 @@ tr.fpl-sum td { border-top: 2px solid var(--line); }
 
 /* Kursliste: Indikation darf umbrechen (sonst wird die Veränderung abgeschnitten) */
 .mlist td .ind.ind-pre { white-space: normal; }
+
+/* Admin › Spieler › Funktionen freigeben: ruhige Liste, Stufe rechts in fester Spalte */
+.ua-list { border: 1px solid var(--line); border-radius: var(--r-md); margin: 12px 0 4px; max-height: 60vh; overflow-y: auto; }
+.ua-row { display: grid; grid-template-columns: 20px 1fr auto; gap: 12px; align-items: center; padding: 9px 12px; cursor: pointer; font-size: 14px; }
+.ua-row + .ua-row { border-top: 1px solid var(--line); }
+.ua-row:hover { background: var(--bg); }
+.ua-row input { margin: 0; width: 16px; height: 16px; }
+.ua-t { font-weight: 600; min-width: 0; }
+.ua-t small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }
+.ua-lv { font-size: 12px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; }

@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.105.2', date: '2026-12-06', title: 'Freigabe-Dialog aufgeräumt', items: [
+    { type: 'besser', text: 'Spielleitung: Der Dialog „Funktionen freigeben“ zeigt die Funktionen als ruhige Liste mit kurzen Namen, Stufe rechts in einer festen Spalte und dem Hinweis „vorzeitig freigegeben“ darunter.' },
+  ] },
   { version: '0.105.1', date: '2026-12-06', title: 'Zweiter Rundgang: Handel, Charts und KI-Texte', items: [
     { type: 'fix', text: 'Chart: Die Zeiträume 1W, 1M, 1Q, 1J und Max brachen in der Darstellung „Fläche“ mit einer Fehlermeldung ab – behoben.' },
     { type: 'fix', text: 'Orderticket: Würde eine Order abgelehnt (Krypto-Grenze, Limit außerhalb ±20 %, Kursraster, Höchststückzahl des Market Makers u. a.), sagt der Klartext das mit Grund – ohne Kosten und „Danach“. Im Wochenendhandel steht bei einem Limit unter dem Brief nur noch „nicht ausgeführt, Depot bleibt unverändert“; Orderbuch und Ticket zeigen dieselbe Quote.' },

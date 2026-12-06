@@ -117,11 +117,11 @@ function openUnlAdmin(id, name) {
   if (!u) { toast('Für diesen Spieler gelten keine Stufen – alles ist frei.'); return; }
   const rows = UNL_FEATURES.filter((f) => u.locked.includes(f.id) || u.early.includes(f.id)).map((f) => {
     const early = u.early.includes(f.id);
-    return `<label class="check"><input type="checkbox" value="${esc(f.id)}" ${early ? 'checked' : ''} data-was="${early ? '1' : '0'}"> <b>${esc(f.title)}</b> <span class="muted small">regulär ab Stufe ${int(f.level)}${early ? ' · vorzeitig freigegeben' : ''}</span></label>`;
+    return `<label class="ua-row"><input type="checkbox" value="${esc(f.id)}" ${early ? 'checked' : ''} data-was="${early ? '1' : '0'}"><span class="ua-t">${esc(f.short ?? f.title)}${early ? '<small>vorzeitig freigegeben</small>' : ''}</span><span class="ua-lv">Stufe ${int(f.level)}</span></label>`;
   }).join('');
   const { el, close } = openModal(`<h2>${esc(name)}: Funktionen freigeben</h2>
-    <p class="muted small">Angehakte Funktionen sind sofort frei, unabhängig von Stufe, Trades und Spieltagen. Der Spieler bekommt einen Hinweis. Krypto (WiboCoin) gehört zur Funktion „Rohstoffe, Devisen und WiboCoin“.</p>
-    <div class="unl-adm">${rows}</div>
+    <p class="muted small">Angehakte Funktionen sind sofort frei – unabhängig von Stufe, Trades und Spieltagen. Der Spieler bekommt einen Hinweis. Krypto steckt in „Rohstoffe, Devisen und WiboCoin“.</p>
+    <div class="ua-list">${rows}</div>
     <div class="dlg-actions"><button type="button" class="btn ghost" data-r="no">Abbrechen</button><button type="button" class="btn" data-r="ok">Übernehmen</button></div>`);
   el.querySelector('[data-r="no"]').addEventListener('click', () => close());
   el.querySelector('[data-r="ok"]').addEventListener('click', async () => {
