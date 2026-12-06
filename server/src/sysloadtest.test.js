@@ -42,10 +42,11 @@ test('Lasttest: Denkpausen unregelmäßig, aber begrenzt; gewichtete Auswahl', (
   assert.equal(pick([['a', 1], ['b', 3]], () => 0.5), 'b');
 });
 
-test('fmt: gleiche Ausgabe wie toLocaleString, auch für Nicht-Zahlen', () => {
-  for (const x of [0, -0, 1, 1234567.891, -0.005, 0.125, 1e21, NaN, Infinity]) {
-    assert.equal(fmt(x), x.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+test('fmt: gleiche Ausgabe wie toLocaleString (mit echtem Minus, ohne „−0,00“), auch für Nicht-Zahlen', () => {
+  for (const x of [0, -0, 1, 1234567.891, -0.005, -12.5, 0.125, 1e21, NaN, Infinity, -Infinity]) {
+    assert.equal(fmt(x), x.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'negative' }).replace(/^-(?=\d)/, '\u2212'));
   }
+  assert.equal(fmt(-12.5), '\u221212,50');
   assert.equal(fmt('12.5'), '12.5');
 });
 

@@ -3,7 +3,7 @@ import { S, sub, changed, loggedIn, activePortfolio } from './state.js';
 import { request, on } from './net.js';
 import { paint, curveChart, lineChart } from './charts.js';
 import { CandleChart, fullscreen } from './candlechart.js';   // interaktiver Kurschart (Zoom, Fadenkreuz, Indikatoren)
-import { cleanInd, bucketBars, RES_MIN, BUNDLE_MAX, bundleLevels, bundleFor } from './chartview.js';
+import { cleanInd, bucketBars, RES_MIN, BUNDLE_MAX, bundleLevels, bundleFor, levelNote } from './chartview.js';   // levelNote: Linie und Fläche zeigen Schlusskurse
 import { roundTick, ceilTick, floorTick, onTick, tickError, tickInput, tickOf, tickText, tickDec } from './ticksize.js';   // Kursraster nach Preis
 import { toast, ask, gl, coarse } from './ui.js';
 import { esc, $, $$, num, kurs, int, tdIn, eur, compact, pct, frac, chg, dirCls, arrow, countdown, now, time, timeS, date, ago, patch, patchRows, player, meter, safeUrl, store, keepHeight, setText } from './util.js';
@@ -37,6 +37,7 @@ import { unlTicket } from './unlockui.js';
 import { isCorpBond, CORP_GROUP, CORP_GROUP_NAME, maturityHtml, fixedBondHtml, wheatHtml, cryptoHint } from './mkt.js';   // Team Märkte
 import { accBandHtml, accPortfolio, accShort, accLong, accCls, multiAcc, ACC_KINDS } from './acct.js';   // Kontoband: in welchem Depot gehandelt wird
 import { indSmall, ahMark, pxSubHtml, closedBannerHtml, hasInd } from './offex.js';
+import { klartextRows, klartextHtml, cryptoRoom, flowEmptyText, tapeEmptyText } from './klartext.js';   // Klartext im Orderticket (reine Rechnung)
 import { eveFill } from './evefill.js';   // Abend-/Wochenendhandel: sofort ausgeführt oder nicht   // Indikation, außerbörslich
 
 const ORDER_TYPES = {
@@ -325,10 +326,6 @@ let cdKey = '';             // Handelstag + laufender Handel → bei Wechsel neu
 let cdAt = 0;
 
 const barLbl = (day, ts) => (cd?.dated && ts ? date(ts) : `T${day}`);
-const LEVEL_NOTE = {
-  candle: { day: 'Tageskerzen', week: 'Wochenkerzen (je 5 Handelstage)', month: 'Monatskerzen', quarter: 'Quartalskerzen', year: 'Jahreskerzen' },
-  line: { day: 'Tagesschlusskurse', week: 'Wochenschlusskurse (je 5 Handelstage)', month: 'Monatsschlusskurse', quarter: 'Quartalsschlusskurse', year: 'Jahresschlusskurse' },
-};
 
 export async function loadChart() {
   const sym = S.symbol, r = range, key = `${sym}|${r}`;
@@ -529,7 +526,7 @@ function drawChart() {
   chartLabel(t, ch, hi, lo, range === 'Max' ? `seit ${dayLbl(cd.from)}` : `in ${range}`);
   const parts = [];
   if (cd.partial) parts.push(`Daten seit ${dayLbl(cd.from)}`);
-  parts.push(minute ? `${minuteWord(cd.unit * cd.candleMs)}kerzen der letzten 5 Handelstage` : `${LEVEL_NOTE[style][cd.level] ?? ''} · ${cd.from === cd.to ? dayLbl(cd.from) : `${dayLbl(cd.from)}–${dayLbl(cd.to)}`}`);
+  parts.push(minute ? `${minuteWord(cd.unit * cd.candleMs)}kerzen der letzten 5 Handelstage` : `${levelNote(style, cd.level)} · ${cd.from === cd.to ? dayLbl(cd.from) : `${dayLbl(cd.from)}–${dayLbl(cd.to)}`}`);
   setText(note, parts.join(' · '));
 }
 
@@ -564,7 +561,7 @@ function renderStock() {
   const kind = kindOf(t);
   const common = `
       <div><dt>Geld / Brief${mmTag}</dt><dd class="num">${kurs(bid)} / ${kurs(ask)}</dd></div>
-      <div><dt>${gl('Spread')}${mmTag}</dt><dd class="num">${spread !== null ? `${num(spread)} <span class="muted small">(${num((spread / ((ask + bid) / 2)) * 100, 2)} %)</span>` : '–'}</dd></div>
+      <div><dt>${gl('Spread')}${mmTag}</dt><dd class="num">${spread !== null ? `${num(spread, tickDec(bid))} <span class="muted small">(${num((spread / ((ask + bid) / 2)) * 100, 2)} %)</span>` : '–'}</dd></div>
       <div><dt>Hoch / Tief</dt><dd class="num">${kurs(t.high)} / ${kurs(t.low)}</dd></div>
       <div><dt>Eröffnung</dt><dd class="num">${kurs(t.open)}</dd></div>
       <div><dt>Volumen</dt><dd class="num">${compact(t.volume)}</dd></div>`;
@@ -627,7 +624,7 @@ function renderStock() {
   ban.hidden = !txt;
   patch(ban, txt);
   kvEdges($('#sHead .kv-row'), t.symbol);
-  keepHeight($('#sHead'), `${t.sym}|${innerWidth}`);   // Status-Abzeichen kommen und gehen – Kopf hält seine Höhe
+  keepHeight($('#sHead'), `${t.symbol}|${t.status}|${!!t.eve}|${innerWidth}`);   // Abzeichen kommen und gehen – Kopf hält seine Höhe je Wert und Handelsphase
   updateSticky();
 }
 
@@ -1072,7 +1069,7 @@ export function paintGas(g, id = 'gasChart') {
 function lendingHtml(c) {
   const l = c.lending;
   const fp = c.flowPrev;
-  let flow = `<p class="muted">${c.day > 1 ? 'Für den letzten Handelstag liegt kein Orderfluss vor.' : 'Noch kein abgeschlossener Handelstag.'}</p>`;
+  let flow = `<p class="muted">${flowEmptyText(c.day)}</p>`;
   if (fp) {
     const rows = [...Object.values(fp.bots), { name: 'Spieler', desc: 'Alle menschlichen Spieler zusammen', ...fp.players }];
     flow = rows.map((r) => `<div class="flow-row"><span title="${esc(r.desc ?? '')}">${esc(r.name)}</span>${meter(r.pct, { label: `${r.name} Anteil am Umsatz` })}<span class="num">${frac(r.pct, 0)}</span></div>`).join('');
@@ -1227,10 +1224,10 @@ function renderBook() {
   const auctHead = closed && !note ? '<p class="muted small book-sub">Für die Eröffnungsauktion vorgemerkt</p>' : '';
   patch($('#book'), `${mm}${auctHead}<table class="book" aria-label="${closed ? 'Orderbuch – für die Eröffnungsauktion gesammelt' : 'Orderbuch'}">${note ? '' : '<thead><tr><th class="num">Preis</th><th class="num">Stück</th><th class="num">Ord.</th><th><span class="sr">Tiefe</span></th></tr></thead>'}<tbody>
     ${body}</tbody></table>`);
-  keepHeight($('#book'), `${t?.sym}|${innerWidth}`);
-  setText($('#spread'), closed ? 'Börse geschlossen' : bb && ba ? `Geld ${num(bb)} · Brief ${num(ba)}` : '');
+  keepHeight($('#book'), `${t?.symbol}|${innerWidth}`);
+  setText($('#spread'), closed ? 'Börse geschlossen' : bb && ba ? `Geld ${kurs(bb)} · Brief ${kurs(ba)}` : '');
   const tape = (S.book.tape ?? []).slice(0, 25).map((x) => `<tr class="${x.player ? 'me' : ''}"><td class="muted">${timeS(x.ts)}</td><td class="num ${x.side === 'buy' ? 'up' : 'down'}"><span aria-hidden="true">${x.side === 'buy' ? '▲' : '▼'}</span> ${kurs(x.price)}</td><td class="num">${int(x.qty)}</td><td>${x.auction ? '<span class="badge-s auction" title="Auktionsumsatz">A</span>' : ''}${x.player ? '<span class="badge-s battle" title="Spieler beteiligt">S</span>' : ''}</td></tr>`).join('');
-  patch($('#tape'), tape || '<tr><td class="muted pad">Noch keine Umsätze</td></tr>');
+  patch($('#tape'), tape || `<tr><td class="muted pad">${esc(tapeEmptyText(t?.volume))}</td></tr>`);
 }
 
 // ================================================================ Orderticket
@@ -1494,7 +1491,8 @@ function updateTicket() {
       && (side === 'buy' ? !(t.ask > 0 && lim >= t.ask) : !(t.bid > 0 && lim <= t.bid));
     fee = notional * (passive ? fees.maker : fees.taker) + fees.fixed;
     setText(v('eFee'), `${eur(fee)} (${passive ? 'Maker' : 'Taker'})`);
-    if (passive) hints.push(`Dein Limit liegt ${side === 'buy' ? 'unter dem Briefkurs' : 'über dem Geldkurs'} – die Order wartet im ${gl('Orderbuch')}, bis jemand zu deinem Preis ${side === 'buy' ? 'verkauft' : 'kauft'} (dafür günstigere Maker-Gebühr).`);
+    const bnd = limitBand(t), limBad = lim > 0 && !!bnd && (lim < bnd.lo || lim > bnd.hi);   // abgelehnt: kein „wartet im Buch“
+    if (limBad) { /* Hinweis zur Ablehnung steht oben */ } else if (passive) hints.push(`Dein Limit liegt ${side === 'buy' ? 'unter dem Briefkurs' : 'über dem Geldkurs'} – die Order wartet im ${gl('Orderbuch')}, bis jemand zu deinem Preis ${side === 'buy' ? 'verkauft' : 'kauft'} (dafür günstigere Maker-Gebühr).`);
     else if (!eveOn(t) && type === 'limit' && lim > 0 && t?.status === 'continuous') hints.push(`Dein Limit ${side === 'buy' ? 'erreicht den Briefkurs' : 'erreicht den Geldkurs'} – die Order wird sofort ausgeführt, höchstens zu deinem Limit (Taker-Gebühr). Liegt es ${side === 'buy' ? 'darunter' : 'darüber'}, wartet sie im ${gl('Orderbuch')}.`);
   } else setText(v('eFee'), '–');
   setText(v('eNotional'), notional ? eur(notional) : '–');
@@ -1521,8 +1519,6 @@ function updateTicket() {
   const cross = S.account === 'main' || S.account === 'battle' || S.account === 'fund' ? stakeCross(qty) : null;
   if (cross?.offer) hints.push(`<span class="warn">Pflichtangebot:</span> Mit dieser Order erreichst du ${int(cross.offerAt)} % an ${esc(t.name)}. Dann musst du allen übrigen Aktionären ein ${gl('Pflichtangebot')} machen – der Gegenwert ihrer Aktien wird in deinem Hauptdepot reserviert. Du wirst vor dem Senden gefragt.`);
   else if (cross) hints.push(`${gl('Meldeschwelle')} ${int(cross.level)} %: Diese Order ${cross.up ? 'überschreitet' : 'unterschreitet'} sie (danach ${num(cross.pctAfter, 2)} %). Dein Name wird öffentlich gemeldet (Stimmrechtsmitteilung).`);
-  const plain = klartext({ t, type, qty, px, notional, fee, pos, p, cond });
-  if (plain) hints.unshift(`<div class="klartext">${plain}</div>`);
   const band = limitBand(t);
   const limOn = type === 'limit' || type === 'stoplimit';
   v('limTools').hidden = !limOn || !band;
@@ -1533,6 +1529,10 @@ function updateTicket() {
     const lim = val('oPrice');
     if (lim > 0 && (lim < band.lo || lim > band.hi)) limOut = lim < band.lo ? band.lo : band.hi;
   }
+  // Würde die Order abgelehnt? Dann zeigt der Klartext keine Ausführung, Kosten oder Bestände danach
+  const reject = rejectReason({ t, type, qty, px, pos, p, lost, limOut, accK });
+  const plain = klartext({ t, type, qty, px, notional, fee, pos, p, cond, reject });
+  if (plain) hints.unshift(`<div class="klartext">${plain}</div>`);
   if (limOut !== null) hints.unshift(`<span class="warn">Limit weicht mehr als 20 % vom Kurs ab – so würde die Order abgelehnt.</span> <button type="button" class="btn ghost small" data-lim="clamp">Auf ${kurs(limOut)} € setzen</button>`);
   else if (limOn && val('oPrice') > 0 && !onTick(val('oPrice'))) hints.unshift(`<span class="warn">${esc(tickError(val('oPrice')))}.</span> <button type="button" class="btn ghost small" data-lim="grid">Auf ${kurs(roundTick(val('oPrice')))} € setzen</button>`);
   if (eveOn(t)) {
@@ -1558,7 +1558,7 @@ function updateTicket() {
     hints.push(`<span class="warn"><b>Interessenkonflikt:</b> Als ${esc(office.ministry)} darfst du ${esc(S.info?.sectors?.[t.sector]?.name ?? t.sector)}-Aktien nur abbauen – diese Order würde abgelehnt.</span>`);
   }
   patch(v('oHint'), hints.join('<br>'));
-  keepHeight(v('oHint'), [t?.sym, side, type, S.account, t?.status, eveOn(t), innerWidth].join('|'));
+  keepHeight(v('oHint'), [t?.symbol, side, type, S.account, t?.status, eveOn(t), innerWidth].join('|'));
 
   const btn = v('oSubmit');
   // Rückmeldezustand (is-busy/is-ok/is-err aus feedback.js) beim Neuzeichnen erhalten
@@ -1572,7 +1572,8 @@ function updateTicket() {
   if (btn.textContent !== label) btn.textContent = label;
   // Textfassung der ganzen Order für Screenreader (am Absende-Knopf): Art, Limit/Auslöser, Gesamtbetrag oder was noch fehlt
   let sum;
-  try { sum = `${describe(buildOrder())}.${notional ? ` ${side === 'buy' ? 'Gesamt' : 'Erlös'} ca. ${eur(side === 'buy' ? notional + fee : notional - fee)}.` : ''}`; } catch (e) { sum = `Noch nicht vollständig: ${e.message}.`; }
+  const noExec = !!reject || (eveOn(t) && !eveFill(t.eve, side, type, type === 'limit' ? val('oPrice') : null).fills);
+  try { sum = `${describe(buildOrder())}.${notional && !noExec ? ` ${side === 'buy' ? 'Gesamt' : 'Erlös'} ca. ${eur(side === 'buy' ? notional + fee : notional - fee)}.` : ''}`; } catch (e) { sum = `Noch nicht vollständig: ${e.message}.`; }
   setText(v('oSummary'), S.symbol ? sum : '');
   if (btn.getAttribute('aria-busy') !== 'true') btn.disabled = !loggedIn() || limOut !== null || overEve || lost;
   v('oLogin').hidden = loggedIn();
@@ -1611,48 +1612,38 @@ function amountOf(t, qty) {
   return per ? `${int(qty * per[0])} ${per[1]}` : '';
 }
 
-// Klartext: Was passiert mit dieser Order – als feste Zeilen (Ausführung, Kosten/Erlös, Danach), damit die Box bei
-// Kursänderungen nicht umbricht und springt. Zahlen in gleich breiten Ziffern.
-function klartext({ t, type, qty, px, notional, fee, pos, p, cond }) {
+// Klartext: Was passiert mit dieser Order (klartext.js) – würde sie abgelehnt oder im Abend-/Wochenendhandel nicht
+// ausgeführt, ohne Kosten und Bestände danach
+function klartext({ t, type, qty, px, notional, fee, pos, p, cond, reject = null }) {
   if (!t || !(qty > 0)) return '';
-  const sym = esc(S.symbol);
-  const buy = side === 'buy';
-  const shortQty = buy ? 0 : Math.max(0, qty - Math.max(0, pos));
-  const cover = buy && pos < 0 ? Math.min(qty, -pos) : 0;
-  const n = (x) => `<b class="num">${x}</b>`;
-  let how;
+  const eve = eveOn(t) ? eveFill(t.eve, side, type, type === 'limit' ? val('oPrice') : null) : null;
+  return klartextHtml(klartextRows({
+    t, sym: S.symbol, side, type, qty, px, notional, fee, pos, p, cond, eve, reject,
+    vals: { trig: val('oTrigger'), trail: val('oTrail'), lim: val('oPrice') }, amt: amountOf(t, qty), tax: taxEstimate({ t, qty, px, fee, pos, p }),
+  }));
+}
+
+/** Kurzer Grund, aus dem der Server diese Order ablehnen würde – oder null (gleiche Prüfungen wie die Hinweise darunter) */
+function rejectReason({ t, type, qty, px, pos, p, lost, limOut, accK }) {
+  if (!t || !(qty > 0)) return null;
+  if (lost) return `${accShort(accK)} ist nicht mehr verfügbar.`;
+  if (limOut !== null) return 'Das Limit weicht mehr als 20 % vom Kurs ab.';
+  const lim = val('oPrice');
+  if ((type === 'limit' || type === 'stoplimit') && lim > 0 && !onTick(lim)) return `${tickError(lim)}.`;
   if (eveOn(t)) {
-    const f = eveFill(t.eve, side, type, type === 'limit' ? val('oPrice') : null);
-    how = f.fills ? `sofort, ca. ${n(`${kurs(f.price)} €`)}`
-      : `<span class="warn">nicht ausgeführt – ${buy ? 'Brief' : 'Geld'} ${n(`${kurs(f.quote)} €`)} ${buy ? 'über' : 'unter'} Limit</span>`;
+    if (!['market', 'limit'].includes(type)) return `Im ${t.eve.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'} gehen nur Market- und Limit-Orders.`;
+    if (qty > t.eve.maxQty) return `Der Market Maker nimmt höchstens ${int(t.eve.maxQty)} Stück je Order.`;
   }
-  else if (cond) {
-    const trig = type === 'trailing' ? `${num(val('oTrail') ?? 5)} % Abstand` : `Auslöser ${num(val('oTrigger'))} €`;
-    how = `ab ${trig}, dann ${type === 'stoplimit' ? `Limit ${num(val('oPrice'))} €` : 'bestens'}`;
-  } else if (t.status !== 'continuous') how = type === 'market' ? 'in der nächsten Auktion' : `nächste Auktion, Limit ${n(`${kurs(px)} €`)}`;
-  else if (type === 'market') how = `sofort, ca. ${n(`${kurs(px)} €`)}`;
-  else {
-    const now = buy ? t.ask > 0 && px >= t.ask : t.bid > 0 && px <= t.bid;
-    how = now ? `sofort, ${buy ? 'max.' : 'min.'} ${n(`${kurs(px)} €`)}` : `wartet im Buch, Limit ${n(`${kurs(px)} €`)}`;
-  }
-  // Kurze, einzeilige Zeilen: Die Box behält ihre Höhe, auch wenn Kurs und Menge sich ändern
-  const amt = amountOf(t, qty);
-  const rows = [[buy ? 'Du kaufst' : 'Du verkaufst', `${n(int(qty))} × ${sym}${amt ? ` <span class="muted">(= ${amt})</span>` : ''}`], ['Ausführung', how]];
-  rows.push([buy ? 'Kosten' : 'Erlös', notional && fee !== null ? `${n(eur(buy ? notional + fee : notional - fee))} <span class="muted">inkl. Gebühr</span>` : '–']);
-  if (cover) rows.push(['Danach', `${n(`${int(cover)} St.`)} Short eingedeckt`]);
-  else if (shortQty > 0 && !t.noShort && px) {
-    const sn = shortQty * px;
-    rows.push(['Leerverkauf', `${n(`${int(shortQty)} St.`)} geliehen`], ['Leihzins', `ca. ${n(eur((sn * (t.borrowRate ?? 0.01)) / 365))} pro Tag`], ['Sicherheit', n(eur(sn * 0.5))]);
-  } else if (buy) {
-    rows.push(['Danach', `${n(`${int(Math.max(0, pos) + qty)} St.`)} im Depot`]);
-    const rest = p && notional ? p.available - notional - (fee ?? 0) : null;
-    rows.push(['Kaufkraft', rest == null ? '–' : rest >= 0 ? `${n(eur(rest))} <span class="muted">danach</span>` : `<span class="warn">es fehlen ${n(eur(-rest))}</span>`]);
-  } else rows.push(['Danach', pos > 0 && qty <= pos ? (qty === pos ? 'Position geschlossen' : `${n(`${int(pos - qty)} St.`)} im Depot`) : '–']);
-  const tx = taxEstimate({ t, qty, px, fee, pos, p });
-  if (tx) rows.push(['Steuer', tx.amount > 0.005 ? `${buy ? 'Eindeckung' : 'Verkauf'} löst ca. ${n(eur(tx.amount))} Steuer aus`
-    : tx.amount < -0.005 ? `ca. ${n(eur(-tx.amount))} Erstattung <span class="muted">(Verlust)</span>`
-      : tx.gain < 0 ? 'keine <span class="muted">(Verlust in den Topf)</span>' : 'keine <span class="muted">(Freibetrag/Verlusttopf)</span>']);
-  return `<span class="klar-h">Klartext</span><dl class="klar-rows">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
+  const buy = side === 'buy';
+  if (buy) {
+    const room = cryptoRoom(t, p, px);
+    if (room !== null && qty > room) return `Krypto-Grenze: erlaubt sind noch bis ${int(room)} Stück.`;
+  } else if (t.noShort && qty > Math.max(0, pos)) return `Leerverkäufe sind bei ${t.name ?? t.symbol} nicht möglich – höchstens ${int(Math.max(0, pos))} Stück.`;
+  const rules = S.account === 'battle' ? S.battlePortfolio?.rules : null;
+  if (rules?.symbols && !rules.symbols.includes(S.symbol)) return `Im Battle nur ${rules.label ?? rules.symbols.join(', ')} handelbar.`;
+  const office = S.government?.me?.office ?? S.profile?.office;
+  if (kindOf(t) === 'stock' && office?.sectors?.includes(t.sector) && ((buy && pos >= 0) || (!buy && pos <= 0))) return `Interessenkonflikt: Als ${office.ministry} darfst du diese Aktien nur abbauen.`;
+  return null;
 }
 
 /** Steuer, die ein Verkauf (oder eine Eindeckung) ungefähr auslöst: {amount, gain} – null, wenn nichts realisiert wird */
@@ -1734,15 +1725,19 @@ function describe(o) {
   const t = ticker();
   const typ = ORDER_TYPES[o.orderType].label;
   const parts = [`${o.side === 'buy' ? 'Kauf' : 'Verkauf'} ${int(o.qty)} × ${o.symbol}`, typ];
-  if (o.price) parts.push(`Limit ${eur(o.price)}`);
-  if (o.trigger) parts.push(`Auslöser ${eur(o.trigger)}`);
+  if (o.price) parts.push(`Limit ${kurs(o.price)}\u00a0€`);   // Stellen nach Kursraster wie im Eingabefeld
+  if (o.trigger) parts.push(`Auslöser ${kurs(o.trigger)}\u00a0€`);
   if (o.trailPct) parts.push(`Abstand ${num(o.trailPct, 1)} %`);
   if (o.tif && o.tif !== 'day') parts.push(TIF[o.tif].split(' –')[0]);
   if (o.peak) parts.push(`Iceberg ${int(o.peak)}`);
   if (o.bracket) parts.push('mit Bracket');
-  if (o.oco) parts.push(`OCO ${eur(o.oco.trigger)}`);
+  if (o.oco) parts.push(`OCO ${kurs(o.oco.trigger)}\u00a0€`);
   if ((o.account && o.account !== 'main') || multiAcc()) parts.push(accLong(o.account ?? 'main'));
-  if (o.venue === 'evening') return `${parts.join(' · ')} · ${t?.eve?.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'} (sofort)`;
+  if (o.venue === 'evening') {
+    const vn = t?.eve?.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel';
+    const f = t?.eve ? eveFill(t.eve, o.side, o.orderType, o.price) : null;
+    return `${parts.join(' · ')} · ${vn} – ${f && !f.fills ? `würde nicht ausgeführt (${o.side === 'buy' ? 'Brief über' : 'Geld unter'} dem Limit)` : 'sofort'}`;
+  }
   return parts.join(' · ') + (t && t.status !== 'continuous' && !COND.has(o.orderType) ? ' · wird für die Auktion gesammelt' : t && t.status !== 'continuous' ? ' · vorgemerkt bis zum fortlaufenden Handel' : '');
 }
 
@@ -2177,7 +2172,8 @@ export function initTrade(nav) {
   sub('market', () => {
     chartTick();
     if (listShown()) renderMarketList();
-    if (stockShown()) { renderStock(); updateTicket(); drawChart(); }
+    // Market-Maker-Quote (t.eve) kommt mit dem Markt, nicht mit dem Orderbuch: Buch und Ticket aus demselben Stand zeichnen
+    if (stockShown()) { renderStock(); updateTicket(); drawChart(); if (ticker()?.eve) renderBook(); }
     if (!v('oPrice').value || v('oPrice')._auto) syncTicketDefaults(false);
   });
   sub('account', () => { accPin = { acc: null, id: null }; });   // bewusst gewähltes Konto: neu festhalten (vor dem Neuzeichnen)

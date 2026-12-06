@@ -9,7 +9,7 @@ import { tickDec } from './ticksize.js';   // Nachkommastellen nach Kursraster
 import {
   visibleRange, indexAt, xOf, aggregate, bucketSize, priceRange, scaleRange, niceStep, stepDecimals,
   timeTicks, tickEvery, smaInto, bollingerInto, recalcFrom, headKeys, droppedFront, isFull, barKey, glideAt, glideTo,
-  MIN_BARS, RES_MIN, pickRes, bodyWidth, remapView, timeAtIndex, indexAtTime, monoCurve,
+  MIN_BARS, RES_MIN, pickRes, bodyWidth, remapView, timeAtIndex, indexAtTime, monoCurve, placeTags,
 } from './chartview.js';
 
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -504,8 +504,15 @@ export class CandleChart {
     // ---- Achsen: Trennlinie, Preisbeschriftung, Zeitbeschriftung
     ctx.strokeStyle = col.line; ctx.lineWidth = hair;
     ctx.beginPath(); ctx.moveTo(snap(plotW), 0); ctx.lineTo(snap(plotW), plotH); ctx.moveTo(0, snap(plotH)); ctx.lineTo(w, snap(plotH)); ctx.stroke();
-    // Achsenwerte nicht unter den farbigen Marken (letzter Kurs, Vortag, indikativ) zeigen
-    const tagY = [o.daily ? NaN : lastP, o.daily ? NaN : o.prevClose, o.indicative].filter(Number.isFinite).map((p) => Math.max(padT - 2, Math.min(priceBot + 2, y(p))));
+    // Marken rechts in Rangfolge: letzter Kurs (farbig), indikativer Preis, Vortagesschluss – überlappen sie (schmaler
+    // Chart, Kurse nah beieinander), wird die nachrangige knapp versetzt oder weggelassen (placeTags)
+    const want = [];
+    if (!o.daily && Number.isFinite(lastP)) want.push({ k: 'last', p: lastP, y: y(lastP) });
+    if (Number.isFinite(o.indicative)) want.push({ k: 'ind', p: o.indicative, y: y(o.indicative) });
+    if (Number.isFinite(o.prevClose) && !o.daily) { const yy = y(o.prevClose); if (yy > padT - 4 && yy < priceBot + 4) want.push({ k: 'prev', p: o.prevClose, y: yy }); }
+    const placed = placeTags(want, { h: 18, lo: padT - 2, hi: priceBot + 2 });
+    // Achsenwerte nicht unter den Marken zeigen
+    const tagY = placed.map((t) => t.y);
     ctx.fillStyle = col.text; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     for (const [p, yy] of yTicks) if (!tagY.some((t) => Math.abs(t - yy) < 15)) ctx.fillText(num(p, dec), plotW + 7, yy);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -515,9 +522,9 @@ export class CandleChart {
       ctx.fillText(s, xx, plotH + timeH / 2 + 1);
     }
     // ---- Marken rechts: letzter Kurs (farbig), indikativer Preis, Vortagesschluss
-    const tag = (p, bg, fg, label, outline = false) => {
+    const tag = (p, bg, fg, label, outline = false, at = null) => {
       if (!Number.isFinite(p)) return;
-      const yy = Math.max(padT - 2, Math.min(priceBot + 2, y(p)));
+      const yy = at ?? Math.max(padT - 2, Math.min(priceBot + 2, y(p)));
       ctx.font = `600 ${FONT}`;
       roundRect(ctx, plotW + 1, yy - 9, axisW - 2, 18, 3);
       if (outline) { ctx.fillStyle = col.bg; ctx.fill(); ctx.strokeStyle = bg; ctx.lineWidth = 1; ctx.stroke(); ctx.fillStyle = bg; } else { ctx.fillStyle = bg; ctx.fill(); ctx.fillStyle = fg; }
@@ -529,9 +536,12 @@ export class CandleChart {
       const yy = y(lastP);
       if (yy > 0 && yy < plotH) { ctx.strokeStyle = trend; ctx.lineWidth = hair; ctx.setLineDash([1, 3]); ctx.beginPath(); ctx.moveTo(0, snap(yy)); ctx.lineTo(plotW, snap(yy)); ctx.stroke(); ctx.setLineDash([]); }
     }
-    if (Number.isFinite(o.prevClose) && !o.daily) { const yy = y(o.prevClose); if (yy > padT - 4 && yy < priceBot + 4) tag(o.prevClose, col.text, col.bg, undefined, true); }
-    if (Number.isFinite(o.indicative)) tag(o.indicative, col.gold, col.onSignal, `≈${num(o.indicative, tickDec(o.indicative))}`);
-    if (!o.daily) tag(lastP, trend, col.onSignal, Number.isFinite(realLast) ? num(realLast, tickDec(realLast)) : undefined);
+    // nachrangige zuerst, der letzte Kurs zuletzt (liegt oben)
+    for (const t of [...placed].reverse()) {
+      if (t.k === 'prev') tag(t.p, col.text, col.bg, undefined, true, t.y);
+      else if (t.k === 'ind') tag(t.p, col.gold, col.onSignal, `≈${num(t.p, tickDec(t.p))}`, false, t.y);
+      else tag(t.p, trend, col.onSignal, Number.isFinite(realLast) ? num(realLast, tickDec(realLast)) : undefined, false, t.y);
+    }
 
     // ---- Fadenkreuz mit Preis- und Zeitmarke
     const hp = this.hoverPt;

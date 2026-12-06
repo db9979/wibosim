@@ -12,9 +12,10 @@ export const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 export const r2 = (x) => Math.round(x * 100) / 100;
 // Ein Formatierer für alle Aufrufe: toLocaleString mit Optionen baut ihn jedes Mal neu (rund 40-mal langsamer; der
 // Kalender formatiert je Aufruf über hundert Beträge – im Lasttest ein spürbarer Anteil der CPU).
-const FMT2 = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const FMT2 = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'negative' });   // auf null gerundet: kein Minus
 /** @param {number} x */
-export const fmt = (x) => (typeof x === 'number' ? FMT2.format(x) : x.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+/** Betrag mit zwei Nachkommastellen; negative Zahlen mit echtem Minus (U+2212) wie im Client (public/js/util.js num) */
+export const fmt = (x) => (typeof x === 'number' ? FMT2.format(x) : x.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })).replace(/^-(?=\d)/, '\u2212');
 /** Prozent mit Vorzeichen im deutschen Format für Ereignistexte: „+1,25 %“, „−6,17 %“, „0,00 %“ (echtes Minus, nie „−0,00“) */
 export const pctDe = (x) => {
   const v = Number(x) || 0;
