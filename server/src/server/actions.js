@@ -72,7 +72,7 @@ export function createActions({ game, guard }) {
     portfolio: (p) => portfolioMsg(game, need(p)),
     journal: (p) => ({ journal: game.journal(need(p)) }),
     seasonReview: (p, m) => game.seasonReview(need(p), m.season),
-    rivalInterviews: (p, m) => ({ interviews: game.stage.interviewList(m.name ? String(m.name).slice(0, 40) : null, 12) }),   // Interviews der Rivalen (stage.js)
+    rivalInterviews: (p, m) => ({ interviews: m.id ? game.stage.interviewById(String(m.id).slice(0, 40)) : game.stage.interviewList(m.name ? String(m.name).slice(0, 40) : null, 12) }),   // Interviews der Rivalen (stage.js)
     // Börsencoach und Hilfe-Chat (coach.js): sofort Vorlage, Modelltext folgt ggf. als Nachricht „coachAnswer“
     coach: (p) => ({ coach: game.coach.view(need(p)) }),
     coachAsk: (p, m) => { const r = game.coach.ask(need(p), { q: m.q, tip: m.tip }); game.onb.event(p, 'coach'); return r; },

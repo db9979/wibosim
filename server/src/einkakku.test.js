@@ -401,3 +401,23 @@ test('An/aus im Spiel: an bis zum angekündigten Abruf (+15 Min.), Nachtruhe mit
   dv.frame(d, p, { page: 1, fmt: 'bw', wake: 'timer', prefetch: true });
   assert.equal(d.nextAt, next);
 });
+
+test('Fester Takt (alle 15 Minuten): jeder Abruf ein neues Bild mit Abrufzeit, auch wenn sich nichts ändert', async () => {
+  const { dv, d, p, clk, g } = await setup();
+  clk.t = at('2026-12-06T14:00:00+01:00');   // Sonntag, Markt zu
+  g.clock.state = () => ({ phase: 'closed', nextPreOpen: clk.t + 40 * H });
+  dv.setPrefs(p, { pages: ['markt'], mode: 'm15', night: 'aus' });
+  const f0 = dv.frame(d, p, { page: 1, fmt: 'bw', wake: 'timer' });
+  assert.ok(f0.body);
+  clk.t += 15 * 60_000;
+  const f1 = dv.frame(d, p, { page: 1, fmt: 'bw', wake: 'timer', etag: f0.etag });
+  assert.ok(f1.body, 'neues Bild trotz gleichem Inhalt');
+  assert.notEqual(f1.etag, f0.etag);
+  // gleiche Minute (Abruf wiederholt): kein neues Bild
+  assert.equal(dv.frame(d, p, { page: 1, fmt: 'bw', wake: 'timer', etag: f1.etag }).body, null);
+  // „Nach Börsenzeit“ spart weiter: gleicher Inhalt → 304
+  dv.setPrefs(p, { mode: 'boerse' });
+  const b0 = dv.frame(d, p, { page: 1, fmt: 'bw', wake: 'timer' });
+  clk.t += 60 * 60_000;
+  assert.equal(dv.frame(d, p, { page: 1, fmt: 'bw', wake: 'timer', etag: b0.etag }).body, null);
+});

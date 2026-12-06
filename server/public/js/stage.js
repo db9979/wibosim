@@ -3,7 +3,7 @@
 // Alles wird escaped – auch Modelltexte sind nur Daten.
 import { S, changed } from './state.js';
 import { request, on } from './net.js';
-import { openModal } from './ui.js';
+import { openModal, toast } from './ui.js';
 import { esc, ago, patch } from './util.js';
 import { icon } from './icons.js';
 import { avatar } from './avatar.js';
@@ -76,9 +76,14 @@ export function interviewHtml(it, { compact = false } = {}) {
 }
 
 let ivModal = null;   // { el, close, id }
-function openInterview(id) {
-  const it = (S.interviews ?? []).find((x) => x.id === id);
-  if (!it) return;
+async function openInterview(id) {
+  let it = (S.interviews ?? []).find((x) => x.id === id);
+  // aus Posteingang oder Hinweis: die Liste ist nur auf der Community-Seite geladen – dann gezielt holen
+  if (!it && id) {
+    try { it = (await request('rivalInterviews', { id }, { feedback: false })).interviews?.[0]; } catch { /* unten */ }
+    if (it) S.interviews = [...(S.interviews ?? []).filter((x) => x.id !== it.id), it].sort((a, b) => b.ts - a.ts);
+  }
+  if (!it) { toast('Dieses Interview ist nicht mehr verfügbar – es werden nur die letzten 30 aufbewahrt.', 'info'); return; }
   ivModal?.close();
   const m = openModal(`<div class="stage-iv-wrap">${interviewHtml(it)}</div>`, { cls: 'stage-iv-modal', label: `Interview mit ${it.name}`, onClose: () => { ivModal = null; } });
   ivModal = { ...m, id };

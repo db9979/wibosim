@@ -37,6 +37,8 @@ export const NIGHT_LABELS = { aus: 'Aus', '22-7': '22 bis 7 Uhr', '23-6': '23 bi
 /** Wochenende und Feiertage im Modus „Akku schonen“: Bilder um diese Uhrzeiten */
 export const AKKU_SLOTS = [8, 13, 18];
 /** Höchstalter eines Bilds, das wegen unwesentlicher Änderungen nicht neu gesendet wurde (Handel / sonst) */
+/** Takte, bei denen jeder Abruf ein neues Bild mit der Abrufzeit liefert (kein 304 bei ruhigem Markt) */
+export const FIXED_MODES = ['m15', 'h1'];
 export const MAX_AGE_TRADING = 30 * 60_000, MAX_AGE_QUIET = 2 * 3_600_000;
 /** Akku-Verlauf je Gerät: höchstens ein Punkt je Stunde, 14 Tage */
 export const BATT_STEP_MIN = 60, BATT_DAYS = 14;
@@ -487,17 +489,18 @@ export class Devices {
   }
 
   /** Bild einer Seite (zwischengespeichert); liefert {hash, stand, levels, gray2} */
-  #image(p, id, { index, count, battery, wifi = null, update = null, rest = null, pre = false }) {
-    const key = `${p.id}|${id}|${index}/${count}|${Number.isFinite(battery) ? Math.round(battery / 5) : '-'}|${wifi ?? ''}|${update ?? ''}|${rest ?? ''}${['merkliste', 'briefing', NIGHT_PAGE].includes(id) ? `|${(p.watch ?? []).join(',')}` : ''}`;
+  #image(p, id, { index, count, battery, wifi = null, update = null, rest = null, pre = false, stamp = null }) {
+    const key = `${p.id}|${id}|${index}/${count}|${stamp ?? ''}|${Number.isFinite(battery) ? Math.round(battery / 5) : '-'}|${wifi ?? ''}|${update ?? ''}|${rest ?? ''}${['merkliste', 'briefing', NIGHT_PAGE].includes(id) ? `|${(p.watch ?? []).join(',')}` : ''}`;
     const t = this.now();
     let c = this.cache.get(key);
     if (c && t - c.at < CACHE_MS) return c;
     const m = withNotes(this.g, p, id, { index, count, battery, wifi, update, rest, now: t, memo: this.#memo(p) });
-    const hash = sha(JSON.stringify(m)).slice(0, 20);
+    const hash = sha(JSON.stringify(m) + (stamp ?? '')).slice(0, 20);
     if (c && c.hash === hash) { c.at = t; return c; }
     const tz = this.g.cfg.timezone;
     const tp = tzParts(t, tz);
-    const stand = `${String(tp.hh).padStart(2, '0')}:${String(tp.mm).padStart(2, '0')}`;
+    // feste Takte: Uhrzeit des Abrufs (jedes Mal ein neues Bild); sonst Uhrzeit der letzten inhaltlichen Änderung
+    const stand = stamp ?? `${String(tp.hh).padStart(2, '0')}:${String(tp.mm).padStart(2, '0')}`;
     const t0 = Date.now();
     const r = renderAll(pageSvg(m, stand));
     const ms = Date.now() - t0;
@@ -535,7 +538,12 @@ export class Devices {
     const nw = nightWindow(pr.night, now, tz);
     const nightImg = nw.on && (wake === 'timer' || (!wake && i === 0));
     const id = nightImg ? NIGHT_PAGE : pr.pages[i];
-    const look = { battery: d.battery, wifi: wifiText(d.rssi), update: this.updateState(d).foot };
+    // feste Takte („Alle 15 Minuten“, „Stündlich“): jeder Abruf zeichnet neu, mit der Uhrzeit des Abrufs – sonst sähe das
+    // Bild bei ruhigem Markt (Wochenende) wie eingefroren aus. „Nach Börsenzeit“ und „Akku schonen“ sparen weiter (304).
+    const fixed = FIXED_MODES.includes(pr.mode) && !nightImg;
+    const tpn = tzParts(now, tz);
+    const look = { battery: d.battery, wifi: wifiText(d.rssi), update: this.updateState(d).foot,
+      stamp: fixed ? `${String(tpn.hh).padStart(2, '0')}:${String(tpn.mm).padStart(2, '0')}` : null };
     const img = this.#image(p, id, { index: i + 1, count: nightImg ? 0 : n, ...look, rest: nightImg ? nw.label : null });
     const tag = `"${img.hash}-${fmt}-${rot}"`;
     const st = this.g.clock.state(now);
@@ -553,7 +561,7 @@ export class Devices {
     const sk = `${d.id}|${i}|${id}|${fmt}|${rot}`;
     const prev = this.sent.get(sk);
     let out = tag, same = have.includes(tag);
-    if (!same && prev && prev.tag !== tag && have.includes(prev.tag)) {
+    if (!fixed && !same && prev && prev.tag !== tag && have.includes(prev.tag)) {
       const live = TRADING.includes(st?.phase) || !!st?.after;
       if (now - prev.at < (live ? MAX_AGE_TRADING : MAX_AGE_QUIET) && !material(prev.model, img.model)) { same = true; out = prev.tag; this.stats.softNotModified++; }
     }

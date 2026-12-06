@@ -2,6 +2,10 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.102.2', date: '2026-12-06', title: 'Infomonitor zeichnet im festen Takt sichtbar neu; „Interview lesen“ geht wieder', items: [
+    { type: 'fix', text: 'Infomonitor mit „Alle 15 Minuten“ oder „Stündlich“: Bisher blieb das Bild bei ruhigem Markt (etwa am Wochenende) stehen, weil sich nichts geändert hatte – das sah aus, als würde das Gerät nicht mehr aktualisieren. Jetzt zeichnet es bei jedem Abruf neu und zeigt unten die Uhrzeit des Abrufs. „Nach Börsenzeit“ und „Akku schonen“ sparen weiter Strom und zeichnen nur bei echten Änderungen neu.' },
+    { type: 'fix', text: 'Posteingang und Hinweise: „Interview lesen“ öffnet das Interview jetzt auch, wenn du vorher nicht auf der Community-Seite warst. Ist es zu alt, kommt ein Hinweis statt nichts.' },
+  ] },
   { version: '0.102.1', date: '2026-12-06', title: 'Stufenaufstieg nennt, was wirklich noch fehlt', items: [
     { type: 'fix', text: 'Beim Stufenaufstieg stand manchmal „Als Nächstes: ETFs ab Stufe 2“, obwohl du Stufe 2 gerade erreicht hattest. Fehlen nur noch Trades oder Handelstage, nennt die Meldung jetzt genau das, etwa „Als Nächstes: ETFs – noch 1 Trade“.' },
   ] },

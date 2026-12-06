@@ -158,6 +158,8 @@ test('Interviews: großer Tagesausschlag → Interview als Vorlage, einmal je Ri
   g.stage.interviews();
   assert.equal(got.length, 1, 'nicht doppelt');
   assert.deepEqual(g.stage.interviewList().map((x) => x.id), [it.id]);
+  assert.deepEqual(g.stage.interviewById(it.id).map((x) => x.id), [it.id], 'einzeln abrufbar (Posteingang „Interview lesen“)');
+  assert.deepEqual(g.stage.interviewById('gibtsnicht'), []);
   assert.equal(g.rivals.info(g.players.get([...g.players.values()].find((p) => p.name === it.name).id)).interviews[0].id, it.id, 'im Profil des Rivalen');
   settings.game.stageInterviewsPerDay = 4;
 });

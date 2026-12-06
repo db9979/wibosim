@@ -76,10 +76,10 @@ function previewHtml() {
 }
 
 const MODE_HELP = {
-  boerse: 'Handelszeit alle 5 Minuten, abends alle 30 Minuten, nachts, am Wochenende und an Feiertagen stündlich – pünktlich zur Vorbörse.',
+  boerse: 'Handelszeit alle 5 Minuten, abends alle 30 Minuten, nachts, am Wochenende und an Feiertagen stündlich – pünktlich zur Vorbörse. Hat sich nichts Wesentliches geändert, bleibt das Bild stehen (spart Strom); „Stand“ ist dann die Zeit der letzten Änderung.',
   akku: 'Handelszeit alle 15 Minuten, abends stündlich, nachts gar nicht (bis zur Vorbörse), am Wochenende und an Feiertagen um 8, 13 und 18 Uhr. Eilige Meldungen (Order, Margin, Kursalarm) holt es im Handel trotzdem nach spätestens 5 Minuten.',
-  m15: 'Fest alle 15 Minuten, rund um die Uhr (außer in der Nachtruhe).',
-  h1: 'Fest einmal pro Stunde (außer in der Nachtruhe).',
+  m15: 'Fest alle 15 Minuten, rund um die Uhr (außer in der Nachtruhe). Das Bild wird jedes Mal neu gezeichnet und zeigt die Uhrzeit des Abrufs.',
+  h1: 'Fest einmal pro Stunde (außer in der Nachtruhe). Das Bild wird jedes Mal neu gezeichnet und zeigt die Uhrzeit des Abrufs.',
 };
 const hours = (sel) => Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === sel ? 'selected' : ''}>${h}:00</option>`).join('');
 

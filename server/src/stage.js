@@ -197,6 +197,12 @@ Beantworte die Frage im Ton deines Charakters: zwei bis drei Sätze, höchstens 
     return it;
   }
 
+  /** ein Interview nach Kennung (für „Interview lesen“ aus Posteingang und Hinweis), als Liste mit 0 oder 1 Eintrag */
+  interviewById(id) {
+    const it = (this.g.rivals.state.interviews ?? []).find((x) => x.id === id);
+    return it ? [it] : [];
+  }
+
   /** öffentliche Liste (neueste zuerst), optional nur eines Rivalen */
   interviewList(name = null, limit = 12) {
     const list = this.g.rivals.state.interviews ?? [];
