@@ -70,6 +70,7 @@ export class Game {
     this.llm.purpose('rivalen', { label: 'Rivalen (Lagebild, Notizen)', perHour: () => settings.game.rivalsLlmPerHour ?? 60 });
     this.llm.purpose('bevoelkerung', { label: 'Bevölkerung (Gesetzesreaktionen)', perHour: () => settings.game.popLlmPerHour ?? 20 });
     this.fine = new FineCandles();
+    this.repairs = { offHoursLast: Date.now() };   // neue Welt: einmalige Reparaturen (game/persist.js) nicht nötig
     this.pw = new PriceWatch(this);
     loadSave.load(this);
   }

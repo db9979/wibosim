@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.104.1', date: '2026-12-06', title: 'Wochenendkurse berichtigt', items: [
+    { type: 'fix', text: 'Kurse am Wochenende: Viele Werte standen seit Freitagabend 5 bis 10 % unter dem Schlusskurs, ohne dass dort gehandelt wurde. Ursache war eine ältere Version, in der der Kurs abends und am Wochenende mit dem Market Maker mitlief. Diese Kurse gehen einmalig auf den Schlusskurs vom Freitag zurück; echte Wochenendabschlüsse bleiben und sind als außerbörslich markiert. Damit stimmen auch WIBO-10, Tagesveränderung und Depotwerte wieder.' },
+  ] },
   { version: '0.104.0', date: '2026-12-06', title: 'E-Mails im neuen, ruhigen Look', items: [
     { type: 'besser', text: 'E-Mails im neuen Look: Börsenbrief, Briefings, Tagesbericht, Zeitung und alle Benachrichtigungen kommen jetzt hell, ruhig und gut lesbar – eine Schrift, kleiner Marktblock mit WIBO-10, Top- und Flop-Wert, schlichter Knopf, übersichtliche Fußzeile mit Abbestell-Hinweis. Mailprogramme im Dunkelmodus bekommen eine passende dunkle Fassung.' },
     { type: 'fix', text: 'Erfolgstexte sprachlich korrigiert (z. B. „Sonderschicht“: „Nimm an einem Sonderturnier teil“); die Erfolgsmeldung lautet jetzt „Aufgabe … erfüllt – dafür gibt es 25 XP“.' },

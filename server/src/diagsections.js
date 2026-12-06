@@ -677,4 +677,5 @@ for (const [area, why] of Object.entries({
   'modul:mktai': 'Markttexte (Erzähltexte); Aufrufe in ki',
   'meta:pai': `${P}KI-Texte je Spieler (Wochenbrief, Spielbericht, Chronik, Laudatio, Urkunden); Aufrufe und Rückfälle zählt ki`,
   'modul:pai': `${P}KI-Texte je Spieler; Aufrufzahlen stehen in ki`,
+  'core:repairs': 'nur Zeitstempel erledigter einmaliger Reparaturen (game/persist.js), ohne Spiel- oder Balancing-Wert',
 })) excludeDiagnose(area, why);

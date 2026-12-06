@@ -239,7 +239,30 @@ export function load(g) {
   }
   // Echtzeit-Kalender: eine Welt aus dem Hybrid- oder Turbo-Betrieb einmalig umstellen (game/timemigrate.js)
   try { g.timeMigration = migrateTime(g, core.timeMode ?? null); } catch (e) { console.warn('[zeit] Umstellung', e.message); }
+  g.repairs = core.repairs ?? {};
+  try { repairOffHoursLast(g); } catch (e) { console.warn('[kurs] Reparatur', e.message); }
   g.prog.refresh();
+}
+
+/**
+ * Einmalige Reparatur (0.104.1): Bis 0.90 lief s.last im Abend- und Wochenendhandel mit der Quote des Market Makers
+ * mit, auch ohne jeden Abschluss. Seit 0.91 gilt „kein Kurs ohne Handel“, die vorher mitgelaufenen Kurse blieben aber
+ * stehen (Kurs weit unter dem Schlusskurs, ohne außerbörsliche Markierung, Index und Depotwerte zu tief). Bei
+ * geschlossener Börse wird ein solcher Kurs ohne Abendabschluss (s.ah) auf den Schlusskurs zurückgesetzt – nur einmal.
+ */
+export function repairOffHoursLast(g) {
+  if (g.repairs.offHoursLast) return 0;
+  g.repairs.offHoursLast = Date.now();
+  if (g.market?.phase !== 'closed') return 0;
+  let n = 0;
+  for (const s of g.stocks.values()) {
+    if (s.allDay || s.delisted || s.ah || !(s.close > 0) || s.last === s.close) continue;
+    console.log(`[kurs] ${s.symbol}: ${s.last} → Schlusskurs ${s.close} (Kurs ohne Handel aus altem Abendhandel)`);
+    s.last = s.close;
+    n++;
+  }
+  if (n) { g.log?.('market', `${n} Kurse ohne Abschluss auf den Schlusskurs zurückgesetzt`); g.metaDirty = true; }
+  return n;
 }
 
 /** Kerzen, die mit dem Spielstand gespeichert werden (die letzten 300 je Wert) */
@@ -271,7 +294,7 @@ export function metaSnapshot(g, { split = false } = {}) {
   return {
     core: {
       day: g.day, timeMode: g.cfg.timeMode, season: g.season, events: g.events.slice(0, 100), news: g.news.slice(0, 60),
-      cases: g.cases.slice(0, 300), market: g.market, turboEpoch: g.clock.turboEpoch, clock: g.clock.snapshot(),
+      cases: g.cases.slice(0, 300), market: g.market, turboEpoch: g.clock.turboEpoch, clock: g.clock.snapshot(), repairs: g.repairs ?? {},
     },
     macro: g.macro, stocks, ...(split ? { stockFund } : {}),
     econ: { cbExpect: g.econ.cbExpect, cbAt: g.econ.cbAt, lastDecision: g.econ.lastDecision, cascades: g.econ.cascades },
