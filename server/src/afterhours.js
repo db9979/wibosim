@@ -293,7 +293,9 @@ export class AfterHours {
     if (g.tickCount % 5 === 0) this.#checkAlerts();
     // Krypto-Wochenende: im Mittel etwa alle 8 Stunden ein Ereignis
     if (g.afterHours() === 'weekend' && this.cfg.weekendCrypto && Math.random() < dtMs / (8 * 3_600_000)) {
-      g.assets.cryptoEvent(WEEKEND_CRYPTO[Math.floor(rnd(0, WEEKEND_CRYPTO.length))]);
+      // gedämpft (weekendCryptoScale): Wochenend-Stimmung, keine besondere Nachricht – WiboCoin bleibt übers Wochenende in
+      // der Regel innerhalb von etwa ±10 % (docs/BALANCING.md, Abschnitt 30)
+      g.assets.cryptoEvent(WEEKEND_CRYPTO[Math.floor(rnd(0, WEEKEND_CRYPTO.length))], this.cfg.weekendCryptoScale ?? 1);
     }
     // Wahlkampf am Wochenende: etwa alle 6 Stunden eine Kundgebung/Umfrage
     if (g.afterHours() === 'weekend' && Math.random() < dtMs / (6 * 3_600_000)) g.gov.weekendCampaign();

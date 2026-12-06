@@ -116,7 +116,9 @@ registerDiagnose('maerkte', (c) => {
       volVerh: rv[s.symbol] !== undefined && s.vol > 0 ? rd(rv[s.symbol] / s.vol, 3) : null,
       fehlbewertung: s.fv > 0 ? rd(s.last / s.fv - 1, 4) : null, mis: Number.isFinite(s.mis) ? rd(s.mis, 4) : null,
       spreadBp: mid ? rd(((ba - bb) / mid) * 1e4, 1) : null, umsatz: Math.round(s.turnover ?? 0), stueck: s.volume ?? 0, umsatzSchnitt: Math.round(s.turnoverAvg ?? 0),
-      mmBestand: s.mmInv ?? 0, impuls: rd(s.imp ?? 0, 4), rating: s.fund?.cr ? s.fund.cr.n : null, halt: s.volaEndsAt ? true : false, firma: s.firm ? true : false,
+      mmBestand: s.mmInv ?? 0, impuls: rd(s.imp ?? 0, 4),
+      // Quote-Basis (economy.stepQuotes): noch nicht in die Quote übernommene Modellbewegung, gleitender Übergang nach Neustart/Pause
+      quoteRest: s.qd ? rd(s.qd, 5) : 0, gleitet: s.glideUntil > c.now ? true : false, rating: s.fund?.cr ? s.fund.cr.n : null, halt: s.volaEndsAt ? true : false, firma: s.firm ? true : false,
       anteil: sy?.tot ? { spieler: rd(sy.pl / sy.tot, 3), rivalen: rd(sy.rv / sy.tot, 3), marketMaker: rd(sy.mm / sy.tot, 3) } : null,
     });
   }
@@ -178,7 +180,10 @@ registerDiagnose('bevoelkerung', (c) => {
 
 registerDiagnose('energie', (c) => {
   const v = safe(() => c.g.energy.adminView(), {});
-  return { an: v.on, staerke: v.strength, aktiv: v.active, index: v.index, druck: v.pressure, z: v.z, gasPct: v.gasPct, abgerufen: v.fetchedAt, wirkungen: (v.effects ?? []).length, feed: safe(() => c.g.energyFeed?.statusView?.()) };
+  // Gasspeicher: die eine Zahl des Spiels mit Quelle (Messwert, Angleichen, Spielmodell) – macro.gas: gap, adj, src, meas
+  const gs = safe(() => c.g.assets.gasInfo(0), null), st = safe(() => c.g.assets.gasState(), null);
+  const gasspeicher = gs ? { quelle: gs.source, fuellstand: rd(gs.storage, 4), ueblich: rd(gs.norm, 4), modellAbweichung: rd(st?.gap ?? 0, 4), modellVerschiebung: rd(st?.adj ?? 0, 4), messwert: st?.meas ?? null } : null;
+  return { an: v.on, staerke: v.strength, aktiv: v.active, index: v.index, druck: v.pressure, z: v.z, gasPct: v.gasPct, abgerufen: v.fetchedAt, wirkungen: (v.effects ?? []).length, gasspeicher, feed: safe(() => c.g.energyFeed?.statusView?.()) };
 }, { label: 'Energielage (Strom und Gas)', covers: ['meta:energy', 'modul:energy', 'modul:energyFeed', 'table:energy_cache'] });
 
 // ================================================================ Ereignisse der Saison

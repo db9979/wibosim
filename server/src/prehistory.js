@@ -555,7 +555,7 @@ export function carryFirms(live, sim, out, { keepStocks = true } = {}) {
       fund.policy = [];        // Gesetze der alten Welt gelten nicht mehr
       fund.pre = null;
     }
-    const { mmState, volaEndsAt, eveImp, control, ...rest } = st;
+    const { mmState, volaEndsAt, eveImp, qd, control, ...rest } = st;
     out.stocks[pf.symbol] = { ...rest, fund, candles: [] };
     const mk = live.marks?.bySym?.[pf.symbol];
     if (mk && !usedMarks.has(mk)) { out.marks.bySym[pf.symbol] = mk; usedMarks.add(mk); }

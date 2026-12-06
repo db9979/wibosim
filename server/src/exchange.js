@@ -8,7 +8,7 @@ import { rnd, clamp, fmt, pushFront } from './util.js';
 import { runBots, auctionLadder } from './bots.js';
 import { VIOLATIONS } from './regulator.js';
 import { checkCryptoBuy, cryptoFillOk } from './cryptocap.js';
-import { gapPct } from './offex.js';
+import { gapPct, quoteFair } from './offex.js';
 
 const DAY = 86_400_000;
 const ORDER_TYPES = new Set(['limit', 'market', 'stop', 'stoplimit', 'takeprofit', 'trailing']);
@@ -180,7 +180,7 @@ export class Exchange {
     if (!after || s.allDay || s.delisted) return null;
     // Mitte wie in der Eröffnungsauktion (fairer Wert mit Kursimpuls des Tages) plus eigener Abenddruck: so schließt die
     // Quote an den Schluss an, und die Indikation (offex.js) zeigt denselben Kurs, den die Eröffnung ohne Orders hätte
-    const mid = s.fair * Math.exp((s.imp ?? 0) + (s.eveImp ?? 0));
+    const mid = quoteFair(s) * Math.exp((s.imp ?? 0) + (s.eveImp ?? 0));
     // Small Caps (s.liq < 1): breitere Spanne und kleinere Höchststückzahl beim Market Maker
     const liq = s.liq ?? 1;
     const half = this.cfg.eveningSpread * (1 + 2 * this.g.econ.volNow(s)) * (after === 'weekend' ? 1.5 : 1) / Math.sqrt(liq);
@@ -719,7 +719,7 @@ export class Exchange {
     this.#dropOrphans(s);
     if (!r.price && kind !== 'close') {
       // keine Umsätze: Taxe (Mitte des Market Makers) wird Referenz- und Eröffnungskurs, ohne Umsatz
-      const taxe = s.fair * Math.exp(s.imp ?? 0);
+      const taxe = quoteFair(s) * Math.exp(s.imp ?? 0);
       if (Number.isFinite(taxe) && taxe > 0) { s.last = roundTick(taxe); s.high = Math.max(s.high, s.last); s.low = Math.min(s.low, s.last); }
     }
     s.refAuction = r.price ?? s.last;

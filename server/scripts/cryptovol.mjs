@@ -18,7 +18,8 @@ const SELF = fileURLToPath(import.meta.url);
 const DAY = 86_400_000;
 
 // Standardwerte des Servers, die NODE_ENV=test sonst abschaltet (wie scripts/balance.mjs --server)
-export const SERVER_DEFAULTS = { fundIdioSd: 0.15, growthAccrual: true, smallCapImpact: 0.5, cryptoEventScale: 0.5, cryptoHypeCap: 0.12, cryptoHypeVol: 4, cryptoDriftSd: 0.2, creditDefaultScale: 1, splitProb: 0.3, delistInsolvencyProb: 0.15, spinoffEnabled: true, mergerEnabled: true, delistTakeover: true, panicDayDepth: 1, cryptoImpactScale: 0.45, cryptoSpreadScale: 0.5 };
+export const SERVER_DEFAULTS = { fundIdioSd: 0.15, growthAccrual: true, smallCapImpact: 0.5, cryptoEventScale: 0.5, cryptoHypeCap: 0.12, cryptoHypeVol: 4, cryptoDriftSd: 0.2, creditDefaultScale: 1, splitProb: 0.3, delistInsolvencyProb: 0.15, spinoffEnabled: true, mergerEnabled: true, delistTakeover: true, panicDayDepth: 1, cryptoImpactScale: 0.45, cryptoSpreadScale: 0.5,
+  closedNewsImpact: 0.5, closedNewsCap: 0.03, weekendFxVol: 0, quoteCapSigma: 6, quoteGlideMin: 3, weekendCryptoScale: 0.35, weekendCryptoPace: 0.5 };
 
 function mulberry32(a) {
   return function () {

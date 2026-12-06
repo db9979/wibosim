@@ -55,8 +55,11 @@ export const SYMBOL_SENS = {
   STHL: { p: -0.03, g: -0.006 },                       // Elektrostahl, Walzwerke
   FLDK: { p: -0.012, g: -0.016, s: -0.006 },           // Dünger aus Erdgas
 };
-/** Erdgas (GAS): hoher Verbrauch und knappe Speicher machen Gas teurer, teurer Strom zieht Gas mit */
-export const GAS_SENS = { g: 0.04, s: 0.035, p: 0.015 };
+/**
+ * Erdgas (GAS): hoher Verbrauch macht Gas teurer, teurer Strom zieht Gas mit. Der Füllstand der Speicher wirkt nicht hier,
+ * sondern über den Gasspeicher des Spiels (assets.gasTerm), der den Messwert übernimmt – sonst zählte er doppelt.
+ */
+export const GAS_SENS = { g: 0.04, p: 0.015 };
 /** Gewichte des Energieindex */
 export const INDEX_W = { p: 0.4, g: 0.25, l: 0.15, r: -0.1, s: 0.1 };
 const COMPONENTS = ['p', 'g', 'l', 'r', 's'];
@@ -231,7 +234,10 @@ export class Energy {
     if (!sc.active) return null;
     const gap = Math.max(1, this.cfg.newsGapHours ?? 12) * H;
     if (now - (this.news.at ?? 0) < gap) return null;
-    for (const c of newsCandidates(data, sc, now)) {
+    // Gasspeicher in Meldungen: dieselbe Zahl wie überall im Spiel (Messwert bzw. Stand beim Angleichen)
+    const sv = data?.storage ? this.storageView() : null;
+    const shown = sv && sv.source !== 'modell' ? { ...data, storage: { ...data.storage, now: sv.now, dev: sv.dev } } : data;
+    for (const c of newsCandidates(shown, sc, now)) {
       const last = this.news.kinds[c.kind];
       // dieselbe Lage höchstens einmal am Tag – es sei denn, sie hat sich deutlich verschärft
       if (last && now - last.at < DAY && c.mag < last.mag * 1.5) continue;
@@ -273,11 +279,29 @@ export class Energy {
       weights: Object.fromEntries(Object.entries(sc.weights).map(([k, v]) => [k, r2(v)])),
       power: P && { load: P.load, price: P.price, ren: P.ren, mix: P.mix, days: P.days, until: P.until, dates: P.dates },
       gas: G && { now: G.now, normal: G.normal, prev: G.prev, dev: G.dev, kw: G.kw, year: G.year, weeks: G.weeks, until: G.until, normalBy: G.normalBy },
-      storage: S && { now: S.now, ref: S.ref, dev: S.dev, refLabel: S.refLabel, date: S.date, until: S.until },
+      storage: this.storageView(),
       effects: this.#bySector(this.applied), goals: this.#bySector(target),
       gasPct: Math.round((Math.exp(this.applied.GAS ?? 0) - 1) * 1000) / 10,
       hist: this.hist.slice(-72).map((h) => ({ ts: h.ts, index: h.index })),
       fetchedAt: data?.fetchedAt ?? null,
+    };
+  }
+
+  /**
+   * Gasspeicher für Anzeige und Meldungen: dieselbe Zahl wie im Spiel (assets.storage) – der Messwert, sobald er gilt,
+   * sonst das Spielmodell (source 'modell') bzw. der Stand beim Angleichen. Vergleich: Vorjahr bzw. Mittel der Vorjahre
+   * aus den Daten, ohne Messwert der übliche Stand des Spielmodells.
+   */
+  storageView() {
+    const a = this.g.assets;
+    if (!a?.gasInfo) return null;
+    const i = a.gasInfo(0), S = this.data()?.storage ?? null;
+    const r1 = (x) => Math.round(x * 10) / 10;
+    const now = r1(i.storage * 100), ref = r1(i.norm * 100);
+    const measured = i.source !== 'modell';
+    return {
+      now, ref, dev: r1(now - ref), source: i.source, refLabel: measured ? S?.refLabel ?? 'Vorjahr' : 'üblich (Spielmodell)',
+      date: measured ? S?.date ?? null : null, until: measured ? S?.until ?? null : null, origin: measured ? S?.source ?? null : null,
     };
   }
 
@@ -287,6 +311,7 @@ export class Energy {
     const sc = this.current();
     const top = Object.entries(this.applied).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 12)
       .map(([sym, x]) => ({ symbol: sym, pct: Math.round((Math.exp(x) - 1) * 1000) / 10 }));
-    return { ...v, zRaw: Object.fromEntries(COMPONENTS.map((k) => [k, Math.round(sc.zRaw[k] * 100) / 100])), top, lastNews: this.news };
+    const S = this.data()?.storage ?? null;   // Rohdaten der Quelle (Spielleitung), die Anzeige nutzt storageView
+    return { ...v, storageRaw: S && { now: S.now, ref: S.ref, dev: S.dev, refLabel: S.refLabel, date: S.date, until: S.until }, zRaw: Object.fromEntries(COMPONENTS.map((k) => [k, Math.round(sc.zRaw[k] * 100) / 100])), top, lastNews: this.news };
   }
 }

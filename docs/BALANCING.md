@@ -2291,3 +2291,59 @@ Erwartung – nie direkt auf den Kurs. Bots (Rivalen und firmsim) nutzen alle vi
   Auslandszocker +18,9 % (Ø +12,4 %, P10 −34,5 %, schlechtestes P10), Macher +12,2 % (Ø +33,5 %). Ausland bringt
   im Median etwas, im Mittel nichts gegenüber vorsichtig und weniger als Macher, bei deutlich breiterem Risiko –
   keine Strategie zieht davon. Wechselkurs-Ergebnis ungesichert im Mittel −3 € (Spielerkonto), also kaum Zufallsgewinn.
+
+## 30. Minutenkerzen, Wochenende, Gasspeicher (2026-12-06)
+
+### Minutenkerzen nach Neustart und Pause
+
+Beobachtet: WiboCoin +13 % in einer einzigen Minutenkerze direkt nach einem Server-Neustart (2 Minuten Lücke).
+
+- Ein sauberer Neustart bewegt nichts: Nachgespielt (`quoteglide.test.js`, nachts, im Handel, am Wochenende) bleiben
+  fairer Kurs, Impact und Quote gleich, größte Minutenkerze danach 0,4–0,8 %.
+- Ursache der Sprungkerze: Jede Neubewertung ging sofort in die Market-Maker-Mitte (`fair · e^imp`). +13 % ist genau der
+  Hype-Deckel von WiboCoin (e^0,12 − 1 = +12,7 %). Neustart-spezifischer Auslöser: Ein Feed, dessen erster Abruf nach dem
+  Start scheiterte, galt trotzdem als „eingelesen“ – beim nächsten Abruf kamen bis zu 15 alte Schlagzeilen mit voller
+  Kurswirkung (news.js, behoben: erst nach erfolgreichem Abruf). Dieselbe Kerze entstand auch durch Wochenend-Krypto-
+  Ereignisse (Messung unten: größte Minutenkerze vorher +13,0 %).
+- Neu: Quote-Basis `qd` (economy.stepQuotes, offex.quoteFair). Nach Neustart oder Pause des Spieltakts (> 30 s) gleitet
+  die Quote mit Halbwertszeit `quoteGlideMin` (3 min) zum neuen Wert, Übergang 4 Halbwertszeiten. Außerhalb davon
+  wandert die Modellbewegung (Drift, Rauschen) je Minute höchstens `quoteCapSigma` (6) × Minuten-Vola in die Quote; im
+  normalen Tag greift die Grenze praktisch nie. Meldungen (shiftFair) und echte Orders (Ausführung zum Buchpreis,
+  Market Impact) gehen voll durch.
+- Test: Neustart + Meldungsschub (Hype-Deckel) ohne Übergang größte Kerze > 10 %, mit Übergang < 4,5 %, nach 25 min am
+  neuen Wert.
+
+### Wochenende
+
+- Rohstoffe/Devisen: Im Wochenendfenster liefen sie mit `eveningVol` als Zufallsdrift weiter. Jetzt `weekendFxVol` = 0:
+  am Wochenende bewegen nur Meldungen (gedeckelt, `closedNewsCap`), die Neubewertung kommt als Montagslücke (offex).
+- WiboCoin: Wochenend-Krypto-Ereignisse (`weekendCryptoScale` 0,35) und Drift/Rauschen an handelsfreien Tagen
+  (`weekendCryptoPace` 0,5 der Nachtbewegung, `clock.offDay`) gedämpft. Testwerte (`NODE_ENV=test`) unverändert 1.
+
+Messung `node scripts/weekendvol.mjs --seeds 6 --par 2` (Freitag 07:00 bis Montag 10:00, Serverwerte, simulierte
+Meldungen; Abweichung der Quote vom Freitagsschluss bis Montag 09:00, inklusive Freitagabend und Montags-Vorbörse):
+
+| Wert | vorher Median / max | nachher Median / max |
+|---|---:|---:|
+| OEL | 2,5 % / 3,6 % | 1,2 % / 2,9 % |
+| GAS | 2,9 % / 3,8 % | 1,8 % / 3,1 % |
+| GOLD | 1,3 % / 1,3 % | 0,6 % / 2,0 % |
+| WEIZ | 1,2 % / 1,5 % | 1,0 % / 1,3 % |
+| USD | 0,7 % / 1,1 % | 0,6 % / 0,8 % |
+| WIBC | 12,6 % / 29,8 % | 7,9 % / 10,5 % |
+| WIBC größte Minutenkerze | 13,0 % | 4,4 % |
+
+Ohne Meldungen (`weekendvol.test.js`, Freitag 22:00 bis Montag 06:00): Rohstoffe/Devisen < 0,1 %; WiboCoin 6 Seeds
+5,1–8,2 % (ohne Dämpfung 4,3–18,4 %).
+
+### Gasspeicher: eine Zahl
+
+Vorher gab es zwei Füllstände: das Spielmodell (wirkt auf GAS, Zeitung, Konjunktur) und den Messwert der Energiedaten
+(Energie-Karte, Meldungen, zusätzlich über `GAS_SENS.s` auf GAS). Jetzt:
+
+- Messwert vorhanden (Echtzeit-Kalender, Energielage an, höchstens 4 Tage alt): Füllstand und Vergleichswert („üblich“)
+  laufen im Handel mit höchstens 0,15 je Handelstag darauf zu (`syncStorage`, Neubewertung mit Ursache „Erdgas:
+  Gasspeicher (Messwert)“), danach gilt der Messwert überall; das Modell würfelt nicht mehr dazu.
+- Kein Messwert: Spielmodell, gekennzeichnet „Spielmodell“; beim Wegfall kein Sprung zurück.
+- `GAS_SENS.s` entfällt (Speicher wirkt nur einmal auf GAS). Anzeige (Handel, Energie, Infomonitor) zeigt eine Zahl mit
+  Quelle im Tooltip. Test: `gassource.test.js`.

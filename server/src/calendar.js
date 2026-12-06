@@ -180,6 +180,13 @@ export class Clock {
     return { phase: 'closed', ...after, date: isoDate(nd.y, nd.m, nd.d), phaseEndsAt: nextPre, openAt: at(nd.y, nd.m, nd.d, oh, om), closeAt: at(nd.y, nd.m, nd.d, ch, cm), nextPreOpen: nextPre };
   }
 
+  /** Handelsfreier Kalendertag (Wochenende, Feiertag) in der Zeitzone der Börse; im Turbo nie */
+  offDay(t = this.now()) {
+    if (this.turbo) return false;
+    const p = tzParts(t, this.cfg().timezone);
+    return !isTradingDate(p.y, p.m, p.d);
+  }
+
   /**
    * Zeitpunkt (Vorbörse) des Handelstags, der `k` Handelstage nach dem aktuellen liegt (k ≥ 0).
    * Für den Ereigniskalender („Zahlen am Do“).
