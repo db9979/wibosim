@@ -202,7 +202,8 @@ export class PlayerSearch {
         }
       } catch { /* ohne Verlauf */ }
     } else if (why === 'friend') {
-      for (const m of ctx.myClub?.members ?? []) add(g.players.get(m.id), 4, 'dein Clan');
+      // Häufige Gegner (≥ 2 Battles: 4+) vor Clan-Mitgliedern (3,5), einmalige Gegner (3) dahinter – nie gleichauf
+      for (const m of ctx.myClub?.members ?? []) add(g.players.get(m.id), 3.5, 'dein Clan');
       for (const [id, n] of opp) add(g.players.get(id), 2 + Math.min(4, n), n > 1 ? 'häufiger Gegner' : 'früherer Gegner');
       for (const o of others) {
         if (o.rival || !this.#active(ctx, o) || ctx.follows.has(o.id)) continue;
