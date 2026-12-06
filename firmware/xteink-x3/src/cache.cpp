@@ -1,6 +1,7 @@
 #include "cache.h"
 
 #include <LittleFS.h>
+#include <sys/stat.h>
 
 #include "config.h"
 #include "hw.h"
@@ -32,9 +33,17 @@ bool readHead(File &f, Meta &m) {
   return true;
 }
 
+// Gibt es die Datei? Über stat() statt LittleFS.exists(): exists() öffnet die Datei intern und schreibt bei fehlenden Dateien
+// „[E][vfs_api.cpp] open(): … does not exist, no permits for creation“ ins Protokoll (ab 1.3.1 behoben)
+bool has(const String &p) {
+  struct stat st;
+  return stat((String("/littlefs") + p).c_str(), &st) == 0;
+}
+bool has(const char *p) { return has(String(p)); }
+
 // nur vorhandene Dateien anfassen: sonst meldet das Dateisystem jedes Mal einen Fehler im Protokoll
 void rm(const String &p) {
-  if (LittleFS.exists(p)) LittleFS.remove(p);
+  if (has(p)) LittleFS.remove(p);
 }
 
 bool commit(int page) {
@@ -60,7 +69,7 @@ bool ready() { return mounted; }
 
 bool meta(int page, Meta &m) {
   if (!valid(page)) return false;
-  if (!LittleFS.exists(path(page))) return false;
+  if (!has(path(page))) return false;
   File f = LittleFS.open(path(page), "r");
   if (!f) return false;
   const bool ok = readHead(f, m);
@@ -70,7 +79,7 @@ bool meta(int page, Meta &m) {
 
 uint8_t *load(int page, Meta *mo) {
   if (!valid(page)) return nullptr;
-  if (!LittleFS.exists(path(page))) return nullptr;
+  if (!has(path(page))) return nullptr;
   File f = LittleFS.open(path(page), "r");
   if (!f) return nullptr;
   Meta m;
@@ -136,7 +145,7 @@ void wipe() {
 }
 
 String setKey() {
-  if (!mounted || !LittleFS.exists(kSet)) return "";
+  if (!mounted || !has(kSet)) return "";
   File f = LittleFS.open(kSet, "r");
   if (!f) return "";
   String k = f.readString();
@@ -173,7 +182,7 @@ bool storeShown(const uint8_t *plane, uint8_t orient) {
 
 bool diffShown(const uint8_t *plane, uint8_t orient, epd::Rect &r) {
   r = epd::Rect();
-  if (!mounted || !plane || !LittleFS.exists(kShown)) return false;
+  if (!mounted || !plane || !has(kShown)) return false;
   File f = LittleFS.open(kShown, "r");
   if (!f) return false;
   uint32_t head[2];

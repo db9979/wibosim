@@ -4,7 +4,7 @@
 #pragma once
 
 #ifndef WIBO_FW_VERSION
-#define WIBO_FW_VERSION "1.3.0"
+#define WIBO_FW_VERSION "1.3.1"
 #endif
 // Adresse des Spiels (z. B. https://boerse.example.org); leer = im Einrichtungs-WLAN eintragen
 #ifndef WIBO_SERVER_URL
@@ -87,7 +87,9 @@
 
 // ---------------------------------------------------------------- Tasten
 // Zwei Widerstandsleitern an ADC-Pins (mehrere Tasten je Pin) und der Einschaltknopf (digital, aktiv-low,
-// weckt aus dem Tiefschlaf). Werte in Millivolt; zum Einmessen WIBO_DEBUG_BUTTONS=1 setzen (serielle Ausgabe).
+// weckt aus dem Tiefschlaf). Werte in Millivolt (ADC mit 11 dB Dämpfung, ab 1.3.1 ausdrücklich gesetzt). Ab 1.3.1 lassen sich
+// die Tasten im Spiel einmessen (Einstellungen › Infomonitor › Gerät: „Tasten einmessen“); dann gelten die gemessenen
+// Zentren (NVS „wibokeys“) statt der Stufen unten. Serielle Rohwerte: WIBO_DEBUG_BUTTONS=1.
 #ifndef WIBO_PIN_BTN_ADC1
 #define WIBO_PIN_BTN_ADC1 1
 #endif
@@ -100,7 +102,27 @@
 // Tastenleitern (Spannung in mV, Mittelwerte wie beim baugleichen X4: Leiter 1 ≈ 3 / 1110 / 1980 / 2560, Leiter 2 ≈ 3 / 1660).
 // Grenzen zwischen den Stufen; darüber WIBO_BTN_IDLE_MV = keine Taste. Jede Taste meldet sich seriell mit ihrem Wert.
 #ifndef WIBO_BTN_IDLE_MV
-#define WIBO_BTN_IDLE_MV 2850     // darüber: keine Taste gedrückt
+#define WIBO_BTN_IDLE_MV 2850     // darüber: keine Taste gedrückt – nur, solange der Ruhewert unbekannt ist (sonst s. u.)
+#endif
+// ab 1.3.1: „frei ab“ = beim Start gemessener Ruhewert minus diesem Abstand (am X3 ruht Leiter 1 bei ≈ 2940 mV, die feste
+// Grenze 2850 lag nur 90 mV darunter). Nie tiefer als die oberste Stufe von Leiter 1 + 150 mV.
+#ifndef WIBO_BTN_FREE_GAP_MV
+#define WIBO_BTN_FREE_GAP_MV 250
+#endif
+// ab 1.3.1: Rohdaten-Protokoll und Einmessen – eine Leiter gilt als „abweichend“, wenn sie so weit unter ihrem Ruhewert liegt,
+// und als ruhig, wenn sie WIBO_BTN_STABLE_MS lang um höchstens WIBO_BTN_STABLE_MV schwankt
+#ifndef WIBO_BTN_DEV_MV
+#define WIBO_BTN_DEV_MV 200
+#endif
+#ifndef WIBO_BTN_STABLE_MS
+#define WIBO_BTN_STABLE_MS 150
+#endif
+#ifndef WIBO_BTN_STABLE_MV
+#define WIBO_BTN_STABLE_MV 120
+#endif
+// ab 1.3.1: Tasten einmessen (im Spiel angestoßen) – so lange insgesamt
+#ifndef WIBO_KEYCAL_MS
+#define WIBO_KEYCAL_MS 120000
 #endif
 #ifndef WIBO_BTN1_BANDS
 #define WIBO_BTN1_BANDS 600, 1550, 2270   // Leiter 1: unter 600 Weiter, bis 1550 Zurück, bis 2270 Weiter, darüber Zurück
@@ -173,13 +195,15 @@
 #ifndef WIBO_AWAKE_AUTO_MS
 #define WIBO_AWAKE_AUTO_MS 3000   // nach einem von selbst (Wecker) geholten Bild nur so kurz auf Tasten warten
 #endif
-// Stromsparen beim Warten auf Tasten: CPU-Takt herunter, zwischen zwei Abfragen der Tasten Light-Sleep (WLAN ist dann aus).
-// Mit USB-Kabel am Rechner wird nicht geschlafen (die serielle Verbindung über USB würde sonst abreißen).
+// Stromsparen beim Warten auf Tasten: CPU-Takt herunter (80 MHz, WLAN aus). Light-Sleep zwischen zwei Tastenabfragen ist ab
+// 1.3.1 ab Werk AUS: Am X3 gingen die Seitentasten auf Akku nicht, am USB (dort nie Light-Sleep) schon – sonst ist der Ablauf
+// gleich. Mehrverbrauch ≈ 15 mA nur im Wachfenster: 3 s nach dem Wecker ≈ 0,0125 mAh, 30 s nach einem Tastendruck ≈ 0,125 mAh.
+// 1 = wieder Light-Sleep (höchstens 20 ms am Stück, danach ADC neu einstellen); mit USB am Rechner nie.
 #ifndef WIBO_LIGHT_SLEEP
-#define WIBO_LIGHT_SLEEP 1        // 0 = nur Takt senken und warten (delay)
+#define WIBO_LIGHT_SLEEP 0
 #endif
 #ifndef WIBO_IDLE_POLL_MS
-#define WIBO_IDLE_POLL_MS 40      // Abstand der Tastenabfragen im Light-Sleep (ein Tastendruck dauert gut 80 ms)
+#define WIBO_IDLE_POLL_MS 20      // Abstand der Tastenabfragen im Light-Sleep (höchstens 20 ms; ohne Light-Sleep immer 20 ms)
 #endif
 #ifndef WIBO_CPU_IDLE_MHZ
 #define WIBO_CPU_IDLE_MHZ 80      // Takt beim Warten und Zeichnen (WLAN aus)

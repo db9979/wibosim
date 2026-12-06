@@ -360,6 +360,22 @@ bool report(const Settings &s, const String &json) {
   return code == 200;
 }
 
+int keyCal(const Settings &s, const String &json) {
+  auto *c = new Conn();
+  int rev = -1, code = -1;
+  if (c->open(s.server + "/api/device/keycal")) {
+    c->http.addHeader("Content-Type", "application/json");
+    c->http.addHeader("Authorization", "Bearer " + s.key);
+    c->http.addHeader("X-Firmware", WIBO_FW_VERSION);
+    code = c->http.POST(json);
+    if (code == 200) rev = max(0, jsonInt(c->http.getString(), "rev", 0));
+    c->http.end();
+  }
+  delete c;
+  Serial.printf("[tasten] Einmessung an den Server: HTTP %d, Stand %d\n", code, rev);
+  return rev;
+}
+
 bool noteDone(const Settings &s, const String &id) {
   const int code = postJson(s, "/api/device/note/done", String("{\"id\":") + q(id) + "}");
   Serial.printf("[meldung] als gelesen markieren: HTTP %d\n", code);
