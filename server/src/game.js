@@ -10,7 +10,7 @@ import { settings } from './settings.js';
 import { Clock } from './calendar.js';
 import { OrderBook } from './orderbook.js';
 import { COMPANIES, SECTORS, INDEX_SYMBOLS } from './world.js';
-import { TOPICS, fingerprint, similarity } from './newsanalysis.js';
+import { TOPICS, REGIONS, fingerprint, similarity } from './newsanalysis.js';
 import { echoFactor } from './newsbudget.js';
 import { styleFor } from './kistyle.js';
 import { ARCHETYPES } from './bots.js';
@@ -48,6 +48,12 @@ function cleanAnalysis(a) {
   if (Number.isFinite(Number(a.strength))) out.strength = Math.max(0, Math.min(1, Number(a.strength)));
   out.reasons = [].concat(a.reasons ?? []).slice(0, 6).map((r) => cleanText(r, 160));
   if (a.relevant === false) out.relevant = false;
+  // Region und Übertragungsfaktor auf Wiborien (newsanalysis.js toHome) – nur echte Meldungen
+  if (REGIONS[a.region]) {
+    out.region = a.region;
+    out.regionBy = ['wort', 'llm', 'standard'].includes(a.regionBy) ? a.regionBy : 'wort';
+    if (Number.isFinite(Number(a.home))) out.home = Math.max(0, Math.min(1, Number(a.home)));
+  }
   return out;
 }
 

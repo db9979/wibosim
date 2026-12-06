@@ -540,12 +540,155 @@ export function analyze(title, desc = '') {
   // Energie bei teurem Öl oder Gas (Versorger, Förderer)
   if (sectors.includes('energy') && (topics.oil || topics.gas)) sectorImpact.energy = clamp1((topics.oil ?? 0) * 0.7 + (topics.gas ?? 0) * 0.5 + (acc.mood > 0 ? 0.1 : 0));
   if (sectors.includes('banks') && topics.rates) sectorImpact.banks = clamp1(topics.rates * 0.4);
+  // Zölle treffen Industrie und Autobauer stärker als den Markt („USA verhängen Zölle auf EU-Autos“)
+  for (const sec of ['auto', 'industry']) if (sectors.includes(sec) && (topics.tariffs ?? 0) >= 0.3) sectorImpact[sec] = clamp1(Math.min(sentiment, 0) - topics.tariffs * 0.5);
   const relevant = Object.keys(topics).length > 0 || (acc.hits > 0 && (sectors.length > 0 || acc.anchor));
   if (!relevant) sentiment = 0;
   const strength = relevant ? Math.min(1, 0.35 + 0.15 * (acc.hits + Object.keys(topics).length) + (acc.surprise ? 0.2 : 0)) : 0;
-  return {
+  const res = {
     sentiment: Math.round(sentiment * 100) / 100, sectors: sectors.filter((s) => SECTORS[s]), sectorImpact, topics, strength: Math.round(strength * 100) / 100,
     relevant, surprise: acc.surprise, reasons: acc.reasons.slice(0, 6), by: 'regeln',
+  };
+  return toHome(res, { title, desc });
+}
+
+// ------------------------------------------------------------ Region: Wirkung auf Wiborien
+// Wiborien ist eine mittelgroße europäische Exportwirtschaft im Euro-Raum. Eine Meldung über den US-Arbeitsmarkt oder eine
+// Chipfabrik in Arizona bewegt den Markt des Landes der Meldung – in Wiborien kommt davon nur ein Teil an. Jede Auswertung
+// bekommt deshalb eine Region (Herkunft bzw. Wirkungsort) und einen Übertragungsfaktor:
+//   inland 1      – Wiborien selbst (in echten Meldungen: Deutschland, Bundesregierung, Dax …)
+//   europa 0,8    – Euro-Raum und Nachbarn: gemeinsamer Markt und gemeinsame Notenbank, aber nicht die eigene Volkswirtschaft
+//   welt 0,7      – global wirksame Ereignisse (Weltwirtschaft, Welthandel, Konflikte zwischen USA und China)
+//   usa/asien 0,35 – Binnenthemen anderer großer Volkswirtschaften: wirken nur über Exportnachfrage und Stimmung
+// Themen werden unterschieden: Weltmarktpreise (Öl, Gas, Gold, Dollar, Krypto), Krisenrisiko und Lieferketten wirken
+// unabhängig vom Ort voll; Zinsen und Inflation des Euro-Raums sind „unsere“, US-Zinsen wirken über den Dollar;
+// Zölle gegen Europa wirken voll, Zölle zwischen Dritten halb. Investitionen im Ausland sind für Wiborien kein Aufschwung.
+export const REGIONS = { inland: 'Inland', europa: 'Europa', usa: 'USA', asien: 'Asien', welt: 'Weltmarkt' };
+export const REGION_TRANSFER = { inland: 1, europa: 0.8, welt: 0.7, usa: 0.35, asien: 0.35 };
+// Zinsen und Inflation: Euro-Raum = eigene Geldpolitik; ausländische Zinsen schwappen nur wenig auf heimische Renditen über
+export const RATES_TRANSFER = { inland: 1, europa: 1, welt: 0.7, usa: 0.25, asien: 0.25 };
+// Zölle zwischen Dritten treffen Wiborien über den Welthandel (Zölle gegen Europa: voll)
+export const TARIFF_TRANSFER = { inland: 1, europa: 1, welt: 0.7, usa: 0.5, asien: 0.5 };
+// Themen, die am Weltmarkt entstehen und daher überall gleich wirken
+const GLOBAL_TOPICS = new Set(['oil', 'gas', 'gold', 'usd', 'crypto', 'risk', 'supply']);
+// US-Zinsen → Dollar (wie das Regelwerk mit foreign: true)
+const US_RATES_TO_USD = 0.6;
+
+// Erkennung nur für echte Meldungen; im Spiel selbst bleiben Institutionen fiktiv
+const REGION_WORDS = {
+  inland: ['deutschland', 'deutschlands', 'deutsche', 'deutschen', 'deutscher', 'deutsches', 'bundesregierung', 'bundesbank', 'bundestag', 'bundesrat',
+    'bundesagentur', 'bundeskanzler*', 'bundesminister*', 'bundesfinanzminister*', 'bundeswirtschaftsminister*', 'kanzler', 'kanzlerin', 'berlin', 'dax', 'mdax', 'sdax',
+    'ifo*', 'destatis', 'wiborien*', 'wiborisch*', 'hierzulande', 'inland', 'inlands*'],
+  europa: ['eu', 'europa', 'europas', 'europäisch*', 'eurozone', 'euroraum*', 'euroländer*', 'eurogruppe', 'brüssel', 'ezb', 'lagarde', 'eurostat', 'eukommission',
+    'frankreich*', 'französisch*', 'paris', 'italien*', 'spanien*', 'österreich*', 'wien', 'schweiz*', 'niederlande', 'polen', 'benelux', 'großbritannien', 'britisch*',
+    'london', 'atx', 'smi'],
+  usa: ['usa', 'us', 'amerika', 'amerikas', 'amerikanisch*', 'vereinigte staaten', 'vereinigten staaten', 'washington', 'trump*', 'biden', 'fed', 'federal reserve',
+    'usnotenbank*', 'powell', 'wall street', 'nasdaq', 'dow jones', 'weißen haus', 'weiße haus', 'kalifornien', 'texas', 'arizona', 'silicon valley', 'new york'],
+  asien: ['china', 'chinas', 'chinesisch*', 'peking', 'shanghai', 'hongkong', 'japan*', 'tokio', 'südkorea*', 'korea*', 'taiwan*', 'indien*', 'asien*', 'asiatisch*'],
+  welt: ['weltwirtschaft*', 'weltweit*', 'global*', 'welthandel*', 'weltmarkt*', 'weltkonjunktur', 'iwf', 'g7', 'g20', 'wto', 'weltbank', 'opec*'],
+};
+const REGION_LEX = Object.entries(REGION_WORDS).flatMap(([r, ws]) => ws.map((w) => ({ ...compile(w), v: r })));
+const EUROPE_LEX = REGION_LEX.filter((e) => e.v === 'inland' || e.v === 'europa');
+const US_RATES_LEX = ['fed', 'federal reserve', 'usnotenbank*', 'powell'].map(compile);
+const HOME_RATES_LEX = ['ezb', 'lagarde', 'bundesbank'].map(compile);
+// Investitionen und Standortentscheidungen: im Ausland für die heimische Branche Standortkonkurrenz, kein Aufschwung
+const INVEST_LEX = ['investiert', 'investieren', 'investition*', '*investition', '*investitionen', 'milliardeninvestition*', 'ansiedlung*', 'ansiedeln',
+  'fabrik*', '*fabrik', '*fabriken', 'werk', 'werke', 'standort*', '*standort', 'verlagert*', 'verlagerung*', 'verlagern'].map(compile);
+
+function hitsOf(text, list) {
+  const toks = tokenize(text, { split: true }), out = [];
+  for (let i = 0; i < toks.length; i++) for (const e of list) if (e.test(toks, i)) out.push(e);
+  return out;
+}
+const mentions = (text, list) => hitsOf(text, list).length > 0;
+
+/**
+ * Region einer Meldung aus Schlagworten: Überschrift zuerst (der Anrisstext nur, wenn die Überschrift nichts verrät).
+ * Inland vor Europa vor dem Ausland – eine Meldung, die Wiborien oder Europa nennt, betrifft es direkt („USA verhängen
+ * Zölle auf EU-Autos“); USA und Asien zusammen = Weltmarkt. → { region, by: 'wort'|'standard' }
+ */
+export function detectRegion(title, desc = '') {
+  for (const text of [title, String(desc ?? '').slice(0, 600)]) {
+    const n = {};
+    for (const e of hitsOf(text, REGION_LEX)) n[e.v] = (n[e.v] ?? 0) + 1;
+    if (!Object.keys(n).length) continue;
+    const region = n.inland ? 'inland' : n.europa ? 'europa' : n.usa && n.asien ? 'welt' : n.usa ? 'usa' : n.asien ? 'asien' : 'welt';
+    return { region, by: 'wort' };
+  }
+  return { region: 'inland', by: 'standard' };
+}
+
+/** Region aus einer Modellantwort (auch übliche Schreibweisen) oder null */
+export function normRegion(x) {
+  const s = String(x ?? '').toLowerCase().trim();
+  if (!s) return null;
+  if (REGION_TRANSFER[s] !== undefined) return s;
+  if (/^(de|deutschland|wiborien|heim|home|domestic|national)/.test(s)) return 'inland';
+  if (/^(eu|euro|europe)/.test(s)) return 'europa';
+  if (/^(us|amerika|america|nordamerika)/.test(s)) return 'usa';
+  if (/^(china|asia|japan|taiwan|korea|indien|india)/.test(s) || s.includes('asien')) return 'asien';
+  if (/^(welt|world|global|international)/.test(s)) return 'welt';
+  return null;
+}
+
+/**
+ * Wirkung auf Wiborien: Themen, Stimmung und Branchenwirkung nach Region gewichten (Regelwerk und Sprachmodell gleich).
+ * ctx: { title, desc, region (vom Modell, optional), homeEffect (vom Modell, 0…1, optional – kann nur abschwächen) }
+ * Ergebnis zusätzlich: region, regionBy ('wort'|'llm'|'standard'), home (Übertragungsfaktor der Stimmung, 0…1)
+ */
+export function toHome(res, { title = '', desc = '', region = null, homeEffect = null } = {}) {
+  if (!res) return res;
+  const det = detectRegion(title, desc);
+  const given = normRegion(region);
+  const reg = given ?? det.region;
+  const regionBy = given ? 'llm' : det.by;
+  const text = `${title} – ${String(desc ?? '').slice(0, 600)}`;
+  const europe = mentions(text, EUROPE_LEX);
+  let base = REGION_TRANSFER[reg];
+  const he = homeEffect === null || homeEffect === undefined || homeEffect === '' ? NaN : Number(homeEffect);
+  if (Number.isFinite(he)) base = Math.min(base, Math.max(0.1, Math.min(1, he)));
+  // US-Notenbank: wirkt über den Dollar, nicht über die heimischen Zinsen – auch wenn eine europäische Quelle berichtet
+  const usRates = mentions(text, US_RATES_LEX) && !mentions(text, HOME_RATES_LEX);
+  const tf = (k) => {
+    if (GLOBAL_TOPICS.has(k)) return 1;
+    if (k === 'rates') return usRates ? RATES_TRANSFER.usa : RATES_TRANSFER[reg];
+    if (k === 'inflation') return RATES_TRANSFER[reg];
+    if (k === 'tariffs') return europe ? 1 : TARIFF_TRANSFER[reg];
+    return base;   // growth, labor
+  };
+  const invest = res.relevant !== false && (reg === 'usa' || reg === 'asien') && !europe && mentions(title, INVEST_LEX);
+  const raw = res.topics ?? {};
+  const topics = {}, extra = [];
+  for (const [k, v] of Object.entries(raw)) {
+    let x = v * tf(k);
+    if (invest && (k === 'growth' || k === 'labor') && x > 0) x = 0;   // Arbeitsplätze und Wachstum entstehen dort, nicht hier
+    if (Math.abs(x) >= 0.05) topics[k] = Math.round(clamp1(x) * 100) / 100;
+  }
+  if (usRates && raw.rates) {
+    const want = raw.rates * US_RATES_TO_USD;
+    if (Math.abs(want) > Math.abs(topics.usd ?? 0)) topics.usd = Math.round(clamp1(want) * 100) / 100;
+    extra.push('US-Notenbank: wirkt in Wiborien über den Dollar, kaum über die heimischen Zinsen');
+  }
+  // Stimmung: so stark übertragen wie das am stärksten übertragene deutliche Thema (Ölpreis aus Washington wirkt voll)
+  let fs = base;
+  for (const [k, v] of Object.entries(raw)) if (Math.abs(v) >= 0.3 && !(invest && (k === 'growth' || k === 'labor'))) fs = Math.max(fs, tf(k));
+  let sentiment = (res.sentiment ?? 0) * fs;
+  const sectorImpact = {};
+  for (const [k, v] of Object.entries(res.sectorImpact ?? {})) sectorImpact[k] = Math.round(clamp1(v * fs) * 100) / 100;
+  if (invest) {
+    sentiment = Math.min(sentiment, 0.05);
+    // Standortkonkurrenz: heimische Anbieter der Branche eher leicht im Nachteil, Zulieferer profitieren etwas – zusammen etwa neutral
+    for (const sec of res.sectors ?? []) {
+      const v = (res.sectorImpact?.[sec] ?? res.sentiment ?? 0) * base * 0.3 - 0.05;
+      sectorImpact[sec] = Math.round(Math.max(-0.3, Math.min(0.05, v)) * 100) / 100;
+    }
+    extra.push(`Investition im Ausland (${REGIONS[reg]}): für Wiborien kaum Wirkung, eher Standortkonkurrenz`);
+  }
+  const reasons = res.reasons ?? [];
+  return {
+    ...res, sentiment: Math.round(clamp1(sentiment) * 100) / 100, topics, sectorImpact,
+    reasons: [...reasons.slice(0, Math.max(1, 6 - extra.length)), ...extra].slice(0, 6),
+    region: reg, regionBy, home: Math.round(Math.min(1, fs) * 100) / 100,
   };
 }
 
@@ -561,18 +704,25 @@ export function similarity(a, b) {
 
 // ------------------------------------------------------------ Sprachmodell (optional)
 const SYSTEM_PROMPT = `Du bewertest echte Nachrichtenmeldungen für ein Börsenspiel. Gib NUR ein JSON-Objekt zurück, ohne weiteren Text.
+Bewerte die Wirkung auf die Börse von Wiborien (mittelgroße europäische Exportwirtschaft, Euro-Raum-artig, ähnlich Deutschland),
+nicht auf den Markt des Landes der Meldung. Binnenthemen der USA oder Chinas (Arbeitsmarkt, Konjunktur, Investitionen dort) wirken
+in Wiborien nur schwach; eine Fabrik im Ausland ist für Wiborien kein Aufschwung, eher Standortkonkurrenz. US-Notenbank → Dollar (usd),
+nicht heimische Zinsen. Zölle gegen Europa treffen Wiborien voll. Ölpreis, Gaspreis, Kriege und Lieferketten wirken weltweit.
 Felder:
-- "relevant": true, wenn die Meldung für Aktien, Zinsen, Rohstoffe oder Währungen bedeutsam ist, sonst false.
-- "sentiment": Zahl von -1 bis 1 – Wirkung auf die Börse insgesamt (negativ = Kurse fallen).
+- "region": woher die Meldung stammt bzw. wo sie wirkt – genau einer von "inland" (Deutschland/Wiborien), "europa" (EU, Euro-Raum, EZB, Nachbarländer),
+  "usa", "asien" (China, Japan, Taiwan, Indien …), "welt" (global wirksam: Weltwirtschaft, Ölpreis, Welthandel).
+- "homeEffect": Zahl von 0 bis 1 – wie stark die Meldung Wiborien betrifft (1 = direkt, 0.3 = Auslandsthema mit wenig Bezug).
+- "relevant": true, wenn die Meldung für Aktien, Zinsen, Rohstoffe oder Währungen in Wiborien bedeutsam ist, sonst false.
+- "sentiment": Zahl von -1 bis 1 – Wirkung auf die Börse von Wiborien insgesamt (negativ = Kurse fallen).
 - "sectors": Liste aus ${Object.keys(SECTORS).map((k) => `"${k}"`).join(', ')} – nur direkt betroffene Branchen (höchstens 3).
 - "sectorImpact": Objekt Branche → Zahl -1 bis 1 (Wirkung auf diese Branche, darf von "sentiment" abweichen).
 - "topics": Objekt mit beliebig vielen der Schlüssel oil, gas, rates, inflation, usd, gold, risk, tariffs, labor, growth, crypto, supply, jeweils -1 bis 1.
   Vorzeichen: + bedeutet "mehr davon": oil = Ölpreis steigt, gas = Erdgaspreis steigt (auch: Gasspeicher leeren sich, Lieferungen stocken), rates = Zinsen steigen, inflation = Inflation steigt, usd = Dollar wird stärker,
-  gold = Goldpreis steigt, risk = mehr Krisen-/Kriegsrisiko, tariffs = mehr Zölle/Handelsstreit/Exportkontrollen, labor = Arbeitsmarkt besser, growth = Konjunktur besser, crypto = Kryptowährungen steigen,
+  gold = Goldpreis steigt, risk = mehr Krisen-/Kriegsrisiko, tariffs = mehr Zölle/Handelsstreit/Exportkontrollen, labor = Arbeitsmarkt in Wiborien besser, growth = Konjunktur in Wiborien besser, crypto = Kryptowährungen steigen,
   supply = mehr Störungen der Lieferketten (Häfen, Seewege, Frachtraten, Engpässe).
   Nur Themen angeben, zu denen die Meldung wirklich etwas aussagt.
 - "strength": 0 bis 1 – wie stark und überraschend die Nachricht ist (Routinemeldung 0.2, Paukenschlag 1).
-- "reason": eine kurze deutsche Begründung (höchstens 120 Zeichen).
+- "reason": eine kurze deutsche Begründung der Wirkung auf Wiborien (höchstens 120 Zeichen), z. B. "US-Binnenthema, für Wiborien kaum relevant".
 Nenne keine Unternehmensnamen in der Begründung.`;
 
 export class LlmAnalyzer {
@@ -592,7 +742,7 @@ export class LlmAnalyzer {
     const t0 = Date.now();
     try {
       const out = await this.#call(title, desc);
-      const res = validate(out);
+      const res = validate(out, { title, desc });
       if (!res) { const e = new Error('Antwort unbrauchbar'); e.unusable = true; throw e; }
       this.stats.ok++; this.stats.lastMs = Date.now() - t0; this.stats.lastAt = Date.now();
       return res;
@@ -711,8 +861,16 @@ export function extractJson(text) {
   return null;
 }
 
-/** Antwort des Sprachmodells streng prüfen und in das gemeinsame Format bringen */
-export function validate(o) {
+/**
+ * Antwort des Sprachmodells streng prüfen und in das gemeinsame Format bringen. Mit ctx { title, desc } wird die Wirkung
+ * auf Wiborien gewichtet (toHome): Region aus "region" des Modells, fehlt sie oder ist unbrauchbar, aus den Schlagworten.
+ */
+export function validate(o, ctx = {}) {
+  const res = validateRaw(o);
+  return res && toHome(res, { title: ctx.title ?? '', desc: ctx.desc ?? '', region: o.region, homeEffect: o.homeEffect });
+}
+
+function validateRaw(o) {
   if (!o || typeof o !== 'object') return null;
   const num = (x) => (Number.isFinite(Number(x)) ? clamp1(Number(x)) : 0);
   const relevant = o.relevant !== false && String(o.relevant).toLowerCase() !== 'false';   // manche Modelle antworten mit "false" als Text
