@@ -14,6 +14,7 @@ import { diffSettings, goSet, upkeepHtml } from './adminsettings.js';
 import { pushAdminHtml } from './adminpush.js';
 import { panel, subtabsHtml } from './admincontrol.js';
 import { einkAdminCard } from './admineink.js';   // E-Ink-Infomonitore (Betrieb)
+import { diagHtml } from './admindiag.js';   // Diagnose-Export (Betrieb)
 import { imagesAdminCard } from './adminimg.js';   // eigene Bilder der Spieler   // Team App: Karte „Push-Benachrichtigungen“ (Betrieb)
 
 // ---------------------------------------------------------------- Sicherungen herunterladen / wiederherstellen
@@ -85,6 +86,7 @@ export async function logHtml() {
     ${panel('log', 'ops', `
     <div class="card"><h2 class="card-h">Update ${goSet('upkeep', 'Einstellungen')}</h2><div class="body">${updHtml()}</div></div>
     <div class="card"><h2 class="card-h">Ausfall-Meldungen ${goSet('upkeep', 'Einstellungen')}</h2><div class="body">${sysAlertsHtml()}</div></div>
+    <div class="card"><h2 class="card-h">Diagnose-Export</h2><div class="body">${diagHtml()}</div></div>
     <div class="card"><h2 class="card-h">Datenpflege ${goSet('upkeep', 'Einstellungen')}</h2><div class="body">${upkeepHtml()}</div></div>
     ${einkAdminCard()}
     <div class="grid2">

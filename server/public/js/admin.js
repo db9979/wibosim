@@ -16,6 +16,7 @@ import { loadSysBackup, sysBackupAction } from './sysbackup.js';
 import { loadSysAlerts, sysAlertsAction, loadMulti, multiAction } from './syswatch.js';
 import { initDataAdmin, dataHtml, loadData } from './admindata.js';
 import { loadUpd, updAction } from './adminupd.js';
+import { diagAction } from './admindiag.js';
 import { A, action, render, setRender } from './adminbase.js';
 import { loadOverview, overviewHtml } from './adminoverview.js';
 import { MAIL_PRESETS, applySetView, diffSettings, energyFetch, feedAdd, feedCheck, feedRecommended, feedRemove, loadEnergyStatus, loadLlmModels, loadSettings, loadUpkeep, saveSettings, settingsHtml, updateCatCounts, updatePresetHint, upkeepRun } from './adminsettings.js';
@@ -91,6 +92,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'upkeepStatus') loadUpkeep();
   else if (act.startsWith('sysBk')) sysBackupAction(act);
   else if (act.startsWith('sysAl')) sysAlertsAction(act);
+  else if (act === 'diagDownload' || act === 'diagShort') diagAction(act);
   else if (/^upd(Now|Rollback|Cancel|Status)$/.test(act)) updAction(act);
   else if (act.startsWith('guard')) multiAction(act, a);
   else if (act === 'testmail2') sendTestMail($('#testTo2'));

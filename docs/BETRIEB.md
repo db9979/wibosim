@@ -178,6 +178,64 @@ liefert weiterhin `/api/health` (JSON).
    Damit das nicht direkt nach einem Update zuschlägt, prüft der Docker-Healthcheck erst nach 60 Sekunden Anlaufzeit;
    beim Cron reicht der Abstand von 5 Minuten.
 
+## Diagnose-Export
+
+**Admin → Protokoll & Sicherungen → Betrieb → „Diagnose-Export“.** Die Karte erzeugt eine anonymisierte Datei
+`wibosim-diagnose-<version>-<datum>.json.gz`. Sie hilft beim Balancing und bei der Fehlersuche, ohne dass jemand auf den
+Pi muss. Typisch sind 20–200 KB gzip (Ziel: deutlich unter 5 MB, ein Test prüft das), und das Erstellen dauert unter einer Sekunde.
+„Kurzfassung kopieren“ legt den Prüfbericht als Text (höchstens 15 KB) in die Zwischenablage, damit er direkt in einen
+Chat passt. Jeder Abruf steht im Audit-Log (`diagnose`). Höchstens 4 Abrufe in 10 Minuten sind möglich.
+
+**Inhalt** (je Abschnitt ein Eintrag im Register, `server/src/diagsections.js`):
+
+| Abschnitt | Inhalt |
+|---|---|
+| `meta` | Version, Commit, Laufzeit, Kalender, Saison mit Fortschritt, Spieltakt |
+| `einstellungen` | nur Abweichungen vom Standard; Schlüssel, Passwörter und Zugangsdaten nur als „gesetzt“ oder „leer“ |
+| `invarianten` | Live-Prüfung (Geld, Bestände, Orderbuch, Kurse endlich) mit Dauer je Prüfung; Prüfungen, die das Hauptbuch der Simulation brauchen, sind als übersprungen markiert |
+| `maerkte` | je Wert Kurs, Saisonrendite, realisierte Vola gegenüber Ziel-Vola, Umsatzanteile Spieler/Rivalen/Bots/Market Maker; Indizes |
+| `konjunktur`, `staat`, `politik`, `bevoelkerung`, `energie` | Zustand und Verlauf der Saison |
+| `ereignisse` | Ereigniszähler der Saison (Margin Calls, Unterbrechungen, Pleiten …) |
+| `geldstroeme` | Geldquellen und -senken je Buchungsart, getrennt für Spieler und Rivalen |
+| `handel` | Orders nach Ergebnis, Ablehnungsgründe je Aktion, Auktion/Abend/Wochenende, Slippage |
+| `hebel` | Margin, Shorts, Hebelprodukte, Zwangseindeckungen |
+| `kursursachen` | Zerlegung der Kursbewegung: Nachrichten, Quartalszahlen, Zinsen, Politik …, Rest = Handel |
+| `spieler` | Verteilungen und eine Liste mit Kürzeln S01, S02 … (Rendite, Trades, Gebühren, Aufsichtsfälle) |
+| `firmen`, `rivalen` | Spielerfirmen (Takt: Entscheidungen, Zwischenberichte, Krisen), Rivalen mit Spielnamen |
+| `nachrichten` | RSS-Feeds (Abrufe, Fehler, Dubletten, Verzögerung), Wirkung nach Quelle, Stimmung, Branche und Thema, Stichprobe der letzten 200 Meldungen |
+| `ki` | Sprachmodell eingerichtet?, Aufrufe, Rückfälle auf Regelwerk oder Vorlage |
+| `betrieb` | Spieltakt, Speicher, Datenbankgröße, Warn- und Fehlerprotokoll (Ringpuffer), Antwortzeiten je Route, Fehler aus den Browsern |
+| `missbrauch`, `spielerlebnis`, `eingriffe` | Mehrfachkonten- und Bot-Hinweise, Spielerpaare; Aktivität, Rückkehr; Eingriffe der Spielleitung (Audit-Log, nur Art und Anzahl) |
+| `verlauf`, `zeitreihen` | Tagesschnappschuss der letzten 120 Handelstage; ausgedünnte Zeitreihen der Saison |
+| `ziele` | Kennzahlen mit Ampel gegen die Zielwerte aus `server/src/diagtargets.js` |
+
+**Nicht enthalten**, und zwar mit Begründung im Export unter `ausgenommen`: Namen, E-Mail-Adressen, Passwörter,
+Anmeldungen und Sitzungen, IP-Adressen, private Nachrichten, Kommentare, Leserbriefe, Texte von Fehlerberichten,
+Push-Abos, Profilbilder und Einladungscodes. Danach läuft eine zweite Stufe über **alle** Texte und Schlüssel: Sie
+ersetzt verbliebene Spielernamen, Spieler-IDs, Clan-Namen, E-Mail-Adressen, IPv4- und IPv6-Adressen sowie
+Token-artige Zeichenketten durch `S01`, `K01`, `[E-Mail]`, `[IP]` und `[Token]`. Rivalen und Bots behalten ihre
+Spielnamen.
+
+**Auswerten** im Ordner `server`:
+
+```
+node scripts/diagnose.mjs wibosim-diagnose-0.89.2-2026-12-06.json.gz          # Prüfbericht mit Ampel
+node scripts/diagnose.mjs alt.json.gz neu.json.gz                             # Vergleich zweier Exporte
+node scripts/diagnose.mjs export.json.gz --json                               # Prüfpunkte als JSON
+```
+
+Der Bericht prüft Invarianten, die Balancing-Ziele, Spieler, Geldströme, das Fehlerprotokoll, die KI, Feeds und
+Nachrichten (Dauerfehler, veraltete Feeds, eine Quelle oder ein Thema mit Übergewicht, auffällig starke Wirkung,
+Meldungen mit negativen Wörtern, aber positiver Einordnung) sowie Missbrauch. Der Exit-Code ist 1, wenn die Ampel rot
+ist. Zu Beginn einer Saison sind die hochgerechneten Kennzahlen unsicher; der Bericht weist darauf hin.
+
+**Zielwerte** stehen an genau einer Stelle: `BALANCE_TARGETS` in `server/src/diagtargets.js`. Export, Prüfbericht und
+Kurzfassung lesen dieselbe Tabelle. Wer ein Ziel ändert, ändert es dort und begründet es im Feld `why`.
+
+**Gespeichert** wird das Diagnose-Protokoll (Zähler der Saison, Feed-Statistik, Antwortzeiten, Browser-Fehler) gebündelt
+mit dem Spielstand: alle 5 Minuten, Nachrichten alle 15 Minuten, der Tagesverlauf einmal je Handelsschluss. Das schont
+die SD-Karte. Die Zähler beginnen mit jeder Saison neu; die letzten 4 Saisons bleiben als Zusammenfassung erhalten.
+
 ## Hinter einem Proxy (TRUST_PROXY)
 
 Grenzen je Adresse (Login-Bremse, Ratenbegrenzung für Anmeldung, Registrierung und Fehlerberichte, WebSocket-Grenzen)

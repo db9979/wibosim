@@ -46,6 +46,7 @@ import { installPush } from './routes/push.js';   // Team App: Web Push (/api/pu
 import { installImages } from './routes/images.js';   // eigene Bilder: Avatare und Firmenlogos (/img/*, /api/img/*)
 import { installPlayers } from './routes/players.js';   // Spielersuche und Vorschläge (/api/players/search)
 import { installEink } from './routes/eink.js';       // E-Ink-Infomonitor: Geräte-API, Kopplung, Vorschau, Firmware (/api/device/*, /api/eink/*)
+import { installDiag, httpTimer } from './routes/diag.js';   // Diagnose-Export (/api/admin/diagnose, /api/clienterr)
 hookServerLog();
 
 applyTestMode(settings);
@@ -131,6 +132,7 @@ ctx.limits = {
   apiLimit: rateLimit(240, 60_000),
 };
 const { auth, admin } = Object.assign(ctx, createAuth(game));
+app.use(httpTimer(() => ctx.game));   // Antwortzeiten je Endpunkt für den Diagnose-Export
 installOps(app, ctx);        // /api/health, /metrics
 installAccount(app, ctx);    // Registrieren, Anmelden, Profil, Spielinfo, /api/action/:name
 installMcp(app, ctx);        // Zugangsschlüssel und /mcp
@@ -162,6 +164,7 @@ installPush(app, ctx);       // Team App: Web Push (Abos, Test-Push, Admin-Karte
 installImages(app, ctx);     // eigene Bilder: Hochladen, Auslieferung, Moderation
 installPlayers(app, ctx);    // Spielersuche und Vorschläge für Namensfelder (nach den Bildern: „Avatar vorhanden“)
 installEink(app, ctx);       // E-Ink-Infomonitor (Xteink X3): Geräte, Kopplung, Bilder, Firmware
+installDiag(app, ctx);       // Diagnose-Export für die Spielleitung, Browser-Fehler
 finishApp(app, ctx);         // /admin, 404 für /api, Fehlerbehandlung
 
 // ------------------------------------------------------------ WebSocket

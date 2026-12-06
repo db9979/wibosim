@@ -243,7 +243,10 @@ function decideDue(F, pf, s) {
     decideStage(F, pf, s, x);
   }
 }
+/** Diagnose-Zähler Firmen-Takt (diaglog.js): Spieler- und Rivalenfirmen getrennt */
+const diagFirm = (F, pf, what) => F.g.diag?.count('firma', `${what}:${F.g.players.get(pf.owner)?.rival ? 'rivale' : 'spieler'}`);
 function decideStage(F, pf, s, x) {
+  diagFirm(F, pf, 'entscheidung');
   const steps = x.accel ? 2 : 1;
   let ok = true;
   for (let i = 0; i < steps && ok; i++) {
@@ -275,6 +278,7 @@ function midReports(F, pf) {
     const total = x.stageEnd - x.stageStart, left = x.stageEnd - g.day;
     if (total < 6 || left < 2 || g.day - x.stageStart < total / 2) continue;
     x.mid = x.stage;
+    diagFirm(F, pf, 'zwischenbericht');
     const st = R.STAGES[x.kind][x.stage];
     const p = R.stageP(x.kind, x.stage, { budget: x.budget, mood: pf.staff.mood, accel: x.accel, bonus: R.keyBonus(pf) });
     F.tell(pf, `Projekt ${x.name}: Zwischenbericht`, `${st.label}: Halbzeit. Die Entscheidung fällt an Handelstag ${x.stageEnd} (noch ${left} Handelstage), Erfolgschance derzeit ${pctS(p)}${x.accel ? ' – beschleunigt, die nächste Stufe wird gleich mit entschieden' : ''}. Mehr Budget (Meine Firma → Geschäft) verkürzt die Reststufe.`);
@@ -331,6 +335,7 @@ export function openCrisis(F, pf, kind = null) {
   const C = R.CRISES[k];
   const days = Math.max(1, Math.round(F.cfg.firmCrisisDays ?? 3));
   pf.crisis = { id: uid(3), kind: k, day: g.day, due: g.day + days };
+  diagFirm(F, pf, 'krise');
   pf.lastCrisis = g.day;
   try { A.crisis(F, pf); } catch (e) { console.warn('[firma/ki]', e.message); }   // Lage ausformuliert (Vorlage, Modell nach)
   F.tell(pf, `Krise: ${C.title} bei ${pf.name}`, `${C.text} Der Vorstand muss bis Handelstag ${pf.crisis.due} entscheiden – sonst gilt automatisch „${C.options.find((o) => o.worst).label}“.`);

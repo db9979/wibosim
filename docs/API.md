@@ -368,6 +368,21 @@ Gruppe „KI-Auswertung“: `news.llmEnabled`, `news.llmUrl` (OpenAI-kompatibel,
 - **Admin**: `GET /api/admin/bugs` (Liste), `GET /api/admin/bugs/:id`, `GET /api/admin/bugs/:id/screenshot`,
   `POST /api/admin/bugs/:id/done` (`{done}`), `DELETE /api/admin/bugs/:id` (im Audit-Log).
 
+## Diagnose-Export (`src/routes/diag.js`, `src/diagnose.js`, `src/diagsections.js`)
+
+- `GET /api/admin/diagnose` (Admin; 4 je 10 Minuten; Audit-Log `diagnose` mit Format, Größe und Dauer) → anonymisierter
+  Export als `application/gzip`, Dateiname `wibosim-diagnose-<version>-<datum>.json.gz`. Inhalt: JSON
+  `{format: 'wibosim-diagnose', formatVersion: 1, erstellt, abschnitte: {<name>: {label, ms}}, fehler: [{abschnitt, fehler}],
+  ausgenommen: {<bereich>: <begründung>}, meta, einstellungen, invarianten, maerkte, …, ziele}`. Ein Abschnitt, der beim
+  Erstellen scheitert, steht als `null` und mit Fehlermeldung in `fehler`; der Rest bleibt vollständig.
+- `GET /api/admin/diagnose?format=kurz` → Prüfbericht als `text/plain` (höchstens 15 KB) zum Kopieren.
+- `POST /api/clienterr` (Anmeldung optional; 30 je Stunde) `{msg, where}` → `{ok}`. Meldet Browser-Fehler
+  (`window.onerror`, `unhandledrejection`) ohne Spieler-Kennung; `where` ohne Abfrageteil. Gezählt je Signatur
+  (höchstens 60) im Abschnitt `betrieb.clientFehler`. Der Client meldet höchstens 5 Fehler je Seitenaufruf.
+- Antwortzeiten: Eine Middleware vor allen Routen misst `/api/*` und `/mcp` je Routenmuster (ohne IDs) und zählt
+  Statuscodes; Ausgabe unter `betrieb.httpAnfragen`.
+- Auswertung: `node scripts/diagnose.mjs <export> [<neuerer export>] [--json]` (siehe BETRIEB.md, „Diagnose-Export“).
+
 ## Bot-Erkennung
 
 - Bewertete Befehle (`WATCHED` in `botguard.js`): `order, cancel, cancelAll, tender, squeezeOut, ipoSubscribe, agmVote, predictTip, vote,

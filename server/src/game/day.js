@@ -152,6 +152,7 @@ function closeDay(g) {
   const idx = g.index();
   g.log('market', `Handelsschluss Tag ${g.day}: WIBO-10 ${fmt(idx.value)} (${idx.change >= 0 ? '+' : ''}${idx.change.toFixed(2)} %)`);
   try { reports.daily(g); } catch (e) { console.warn('[report]', e.message); }
+  try { g.diag?.dayClose(); } catch (e) { console.warn('[diagnose]', e.message); }   // Tagesschnappschuss (diaglog.js)
   g.flush(true);
   // Tägliche Sicherung im eigenen Thread (blockiert den Takt nicht), höchstens stündlich neu (Turbo: viele Tage je Datum)
   try { g.store.dailyBackup?.(); } catch (e) { console.warn('[backup]', e.message); }
@@ -165,6 +166,7 @@ export function endSeason(g) {
   g.agm.onSeason();
   try { g.firm.onSeason(); } catch (e) { console.warn('[firma]', e.message); }   // Beteiligungswert zum Saisonstart (Rangliste)
   g.analyses.onSeason();
+  try { g.diag?.onSeason(); } catch (e) { console.warn('[diagnose]', e.message); }   // vor causes.onSeason: Saisonzähler abschließen
   g.causes.onSeason();
   g.review.onSeasonStart();
   g.metaDirty = true;

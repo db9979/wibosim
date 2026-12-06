@@ -59,6 +59,7 @@ import { Chronicle } from '../chronicle.js';
 import { Story } from '../story.js';
 import { Firms } from '../firm.js';
 import { MktBonds } from '../mktbonds.js';
+import { DiagLog } from '../diaglog.js';
 import { uid } from '../util.js';
 import { seasonMs } from './consts.js';
 import { migratePlayer } from './players.js';
@@ -159,6 +160,7 @@ export function load(g) {
   g.after = new AfterHours(g, meta.after);
   g.analyses = new Analyses(g, meta.analyses);
   g.causes = new Causes(g, meta.causes);
+  g.diag = new DiagLog(g);   // Diagnose-Mitschrift (diaglog.js): eigene Meta-Einträge diag, diagNews, diagHist
   g.pop = new Population(g, meta.pop);
   g.press = new Press(g, meta.press);   // Firmenmeldungen und Börsenzeitung (press.js)
   g.exp = new Experience(g, meta.exp);  // Rückkehr-Zusammenfassung, Leserbriefe, Saisonziele (experience.js)
@@ -321,6 +323,7 @@ export function flush(g, force = false) {
   for (const a of w.accounts) g.persistedAccounts?.add(a.id);
   for (const p of w.players) g.persistedPlayers?.add(p.id);
   for (const id of w.deletedAccounts) g.persistedAccounts?.delete(id);
-  if (force) g.coach?.saveNow?.();   // Coach-Notizen und -Antworten (eigener Meta-Eintrag, sonst verzögert gespeichert)
+  if (force) g.coach?.saveNow?.();
+  if (force) g.diag?.saveNow?.();   // Diagnose-Zähler (diaglog.js, sonst gebündelt alle 5 Minuten)   // Coach-Notizen und -Antworten (eigener Meta-Eintrag, sonst verzögert gespeichert)
   g.dirtyPlayers.clear(); g.dirtyAccounts.clear(); g.deletedPlayers.clear(); g.deletedAccounts.clear();
 }

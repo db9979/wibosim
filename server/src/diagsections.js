@@ -1,0 +1,645 @@
+// Abschnitte des Diagnose-Exports (Register in diagnose.js). Jeder Abschnitt nennt in `covers` die gespeicherten
+// Zustandsbereiche, die er abdeckt:
+//   meta:<schlüssel>    Eintrag im Meta-Schnappschuss (game/persist.js metaSnapshot)
+//   core:<schlüssel>    Feld in meta.core
+//   table:<name>        Tabelle der Datenbank (CREATE TABLE in src/)
+//   kv:<schlüssel>      eigener Meta-Eintrag (store.metaPut, KiSaver)
+//   player:<feld>       Feld am Spieler
+//   modul:<name>        Modul am Spiel (g.<name>)
+//   settings:<abschnitt> Einstellungen
+// Was bewusst fehlt, steht unten in excludeDiagnose(…) mit Begründung. Der Abdeckungs-Test (diagnose.test.js) schlägt
+// fehl, wenn ein Bereich in keiner der beiden Listen steht. Personen nur über c.anon.pid(…), Freitexte von Spielern nie.
+import fs from 'node:fs';
+import { registerDiagnose, excludeDiagnose, dist, rd, thin } from './diagnose.js';
+import { runLiveChecks } from './invchecks.js';
+import { BALANCE_TARGETS, rate, targetsTable } from './diagtargets.js';
+import { causeGroup, HIST_DAYS } from './diaglog.js';
+import { SCHEMA, TIME_MIGRATION, DEV_CLOCK } from './settings.js';
+import { VERSION, versionLabel } from './version.js';
+import { feedInfo } from './feeds.js';
+import { serverLogTail } from './bugreport.js';
+import { ACHIEVEMENTS } from './achievements.js';
+
+const DAY = 86_400_000;
+const humansOf = (g) => [...g.players.values()].filter((p) => !p.rival);
+const safe = (fn, fb = null) => { try { return fn(); } catch { return fb; } };
+const sum = (arr) => arr.reduce((a, b) => a + (Number(b) || 0), 0);
+const median = (arr) => { const a = arr.filter(Number.isFinite).sort((x, y) => x - y); return a.length ? a[Math.floor(a.length / 2)] : null; };
+const host = (u) => safe(() => new URL(u).hostname, '?');
+
+/** Schlüssel, deren Werte nie in den Export gehören (nur „gesetzt ja/nein“) */
+const SENSITIVE_KEY = /url|key|pass|token|secret|mail|user|host|from|dir|subject|bugTo|baseUrl/i;
+
+/** Saisonbeginn in Handelstagen (erster Tagesbalken nach dem Saisonstart) und Schlusskurse davor – einmal je Export */
+function seasonBase(c) {
+  if (c._base) return c._base;
+  const g = c.g, db = g.store?.db;
+  let startDay = null, closes = {};
+  if (db) {
+    startDay = safe(() => db.prepare('SELECT MIN(day) AS d FROM daily_bars WHERE ts >= ?').get(g.season.startedAt)?.d ?? null);
+    if (startDay) for (const r of safe(() => db.prepare('SELECT symbol, c, o FROM daily_bars WHERE day = ?').all(startDay - 1), []) ?? []) closes[r.symbol] = r.c;
+    if (startDay && !Object.keys(closes).length) for (const r of safe(() => db.prepare('SELECT symbol, o FROM daily_bars WHERE day = ?').all(startDay), []) ?? []) closes[r.symbol] = r.o;
+  }
+  c._base = { startDay: startDay ?? g.day, closes };
+  return c._base;
+}
+
+/** realisierte Jahres-Vola je Symbol aus den letzten 60 Tagesschlüssen */
+function realizedVol(c) {
+  if (c._vol) return c._vol;
+  const g = c.g, db = g.store?.db, out = {};
+  const perYear = Number(g.cfg.daysPerYear) || 252;
+  const rows = db ? safe(() => db.prepare('SELECT symbol, day, c FROM daily_bars WHERE day > ? ORDER BY symbol, day').all(g.day - 61), []) : [];
+  const by = {};
+  for (const r of rows ?? []) (by[r.symbol] ??= []).push(r.c);
+  for (const [sym, cs] of Object.entries(by)) {
+    const lr = [];
+    for (let i = 1; i < cs.length; i++) if (cs[i] > 0 && cs[i - 1] > 0) lr.push(Math.log(cs[i] / cs[i - 1]));
+    if (lr.length < 5) continue;
+    const m = sum(lr) / lr.length;
+    out[sym] = Math.sqrt(sum(lr.map((x) => (x - m) ** 2)) / (lr.length - 1)) * Math.sqrt(perYear);
+  }
+  c._vol = out;
+  return out;
+}
+
+// ================================================================ Meta und Einstellungen
+registerDiagnose('meta', (c) => {
+  const g = c.g, s = g.season, cfg = g.cfg;
+  const total = s.endsAt - s.startedAt;
+  return {
+    version: VERSION, label: versionLabel(), node: process.version, startedAt: Date.now() - process.uptime() * 1000, uptimeSec: Math.round(process.uptime()),
+    kalender: { mode: cfg.timeMode, daysPerYear: cfg.daysPerYear, quarterDays: cfg.quarterDays, seasonDays: cfg.seasonDays, timezone: cfg.timezone, devClock: DEV_CLOCK },
+    saison: { n: s.n, startedAt: s.startedAt, endsAt: s.endsAt, tag: g.day, fortschritt: total > 0 ? rd(Math.min(1, Math.max(0, (c.now - s.startedAt) / total)), 3) : null, szenario: s.scenario?.id ?? null, startTag: seasonBase(c).startDay },
+    migration: { settingsFrom: TIME_MIGRATION.from, welt: g.timeMigration ?? null },
+    uhr: { now: c.now, phase: g.market.phase, after: g.market.after ?? null, date: g.market.date, lastCloseAt: g.market.lastCloseAt, clock: safe(() => g.clock.snapshot()) },
+    wartung: g.maintenance ? true : false,
+  };
+}, { label: 'Version, Laufzeit, Kalender, Saison', covers: ['meta:core', 'core:day', 'core:timeMode', 'core:season', 'core:market', 'core:turboEpoch', 'core:clock', 'modul:clock', 'table:meta'] });
+
+registerDiagnose('einstellungen', (c) => {
+  const abw = {}, geheim = {};
+  for (const [sec, entries] of Object.entries(SCHEMA)) {
+    for (const [k, [def, m]] of Object.entries(entries)) {
+      const v = c.settings?.[sec]?.[k];
+      const isList = Array.isArray(def);
+      if (m.secret || (!isList && SENSITIVE_KEY.test(k))) { geheim[`${sec}.${k}`] = v ? 'gesetzt' : 'leer'; continue; }
+      if (isList) {
+        const same = JSON.stringify(v) === JSON.stringify(def);
+        if (!same) abw[`${sec}.${k}`] = { anzahl: (v ?? []).length, standard: def.length, hosts: [...new Set((v ?? []).map(host))].slice(0, 40) };
+        continue;
+      }
+      if (v !== def) abw[`${sec}.${k}`] = { wert: v, standard: def };
+    }
+  }
+  return { abweichungen: abw, geheimnisse: geheim, anzahlSchluessel: Object.values(SCHEMA).reduce((a, e) => a + Object.keys(e).length, 0) };
+}, { label: 'Einstellungen mit Abweichungen vom Standard (ohne Geheimnisse)', covers: ['settings:game', 'settings:news', 'settings:smtp', 'settings:energy', 'settings:upkeep'] });
+
+// ================================================================ Invarianten live
+registerDiagnose('invarianten', (c) => runLiveChecks(c.g), { label: 'Invarianten (nur lesend auf den laufenden Zustand)', covers: [] });
+
+// ================================================================ Märkte
+registerDiagnose('maerkte', (c) => {
+  const g = c.g, base = seasonBase(c), rv = realizedVol(c), D = g.diag?.st;
+  const werte = [];
+  for (const s of g.stocks.values()) {
+    if (s.delisted) continue;
+    const b0 = base.closes[s.symbol];
+    const bb = safe(() => s.book.bestBid()), ba = safe(() => s.book.bestAsk());
+    const mid = bb && ba ? (bb + ba) / 2 : null;
+    const sy = D?.sym?.[s.symbol];
+    werte.push({
+      sym: s.symbol, art: s.kind, branche: s.sector ?? null, segment: g.indices?.st?.seg?.[s.symbol] ?? null, kurs: rd(s.last, 4),
+      tagPct: s.prevClose > 0 ? rd((s.last / s.prevClose - 1) * 100) : null, saisonPct: b0 > 0 ? rd((s.last / b0 - 1) * 100) : null,
+      volIst: rv[s.symbol] !== undefined ? rd(rv[s.symbol], 4) : null, volZiel: Number.isFinite(s.vol) ? s.vol : null,
+      volVerh: rv[s.symbol] !== undefined && s.vol > 0 ? rd(rv[s.symbol] / s.vol, 3) : null,
+      fehlbewertung: s.fv > 0 ? rd(s.last / s.fv - 1, 4) : null, mis: Number.isFinite(s.mis) ? rd(s.mis, 4) : null,
+      spreadBp: mid ? rd(((ba - bb) / mid) * 1e4, 1) : null, umsatz: Math.round(s.turnover ?? 0), stueck: s.volume ?? 0, umsatzSchnitt: Math.round(s.turnoverAvg ?? 0),
+      mmBestand: s.mmInv ?? 0, impuls: rd(s.imp ?? 0, 4), rating: s.fund?.cr ? s.fund.cr.n : null, halt: s.volaEndsAt ? true : false, firma: s.firm ? true : false,
+      anteil: sy?.tot ? { spieler: rd(sy.pl / sy.tot, 3), rivalen: rd(sy.rv / sy.tot, 3), marketMaker: rd(sy.mm / sy.tot, 3) } : null,
+    });
+  }
+  const stocks = werte.filter((w) => w.art === 'stock');
+  return {
+    anzahl: { aktiv: werte.length, aktien: stocks.length, eingestellt: [...g.stocks.values()].filter((s) => s.delisted).length },
+    volVerhMedian: median(stocks.map((w) => w.volVerh)),
+    indizes: safe(() => g.indices.view().map((x) => ({ id: x.id, name: x.name, wert: rd(x.value), tagPct: rd(x.change) })), []),
+    wibo10: safe(() => g.index()),
+    rohstoffeEnergie: werte.filter((w) => ['commodity', 'fx'].includes(w.art)),
+    krypto: werte.filter((w) => w.art === 'crypto'),
+    anleihen: werte.filter((w) => w.art === 'bond'),
+    etf: werte.filter((w) => w.art === 'etf'),
+    werte: stocks,
+    anleihenMarkt: safe(() => ({ stats: g.mktBonds.snapshot().stats, aktiv: g.mktBonds.active().length })),
+  };
+}, { label: 'Märkte: Kurse, Renditen, Vola, Spreads, Handelsanteile', covers: ['meta:stocks', 'meta:stockFund', 'meta:assets', 'meta:indices', 'meta:mktBonds', 'modul:assets', 'modul:indices', 'modul:mktBonds', 'modul:etfs', 'table:daily_bars'] });
+
+// ================================================================ Konjunktur, Staat, Politik, Bevölkerung, Energie
+registerDiagnose('konjunktur', (c) => {
+  const g = c.g;
+  const m = safe(() => g.econ.publicMacro(), {});
+  return {
+    leitzins: m.rate, inflation: m.inflation, bip: m.gdp, arbeitslosigkeit: m.unemployment, stimmung: m.sentiment, branchenStimmung: m.sectorMood,
+    ausblick: (m.outlook ?? []).map((o) => ({ branche: o.sector, normal: rd(o.normal, 3), gesamt: rd(o.total, 3), eingepreist: rd(o.priced, 3) })),
+    zentralbank: { erwartung: g.econ.cbExpect ?? null, letzteEntscheidung: g.econ.lastDecision ?? null }, kaskaden: (g.econ.cascades ?? []).length,
+    makroRoh: safe(() => Object.fromEntries(Object.entries(g.macro).filter(([, v]) => typeof v === 'number').map(([k, v]) => [k, rd(v, 4)])), {}),
+  };
+}, { label: 'Konjunktur', covers: ['meta:macro', 'meta:econ', 'modul:econ'] });
+
+registerDiagnose('staat', (c) => {
+  const g = c.g, s = safe(() => g.gov.snapshot(), {});
+  return {
+    haushalt: s.budget ?? null, koalition: s.coalition ? { parteien: s.coalition.parties, fuehrung: s.coalition.leader, seit: s.coalition.formedAt } : null,
+    sitze: s.seats ?? null, umfragen: safe(() => (s.polls ?? []).slice?.(-20) ?? s.polls), wahl: s.election ?? null, misstrauen: s.noConf ?? null,
+    lobby: { eintraege: Array.isArray(s.lobby) ? s.lobby.length : s.lobby ? Object.keys(s.lobby).length : 0 },
+    parteienSpieler: (s.parties ?? []).filter?.((p) => !p.npc).length ?? 0, verlauf: (s.history ?? []).slice?.(0, 20) ?? null,
+  };
+}, { label: 'Staatshaushalt und Regierung', covers: ['meta:gov', 'modul:gov'] });
+
+registerDiagnose('politik', (c) => {
+  const g = c.g, p = safe(() => g.pol.snapshot(), {});
+  const laws = p.laws ?? [];
+  return {
+    inKraft: (p.inForce ?? []).length ?? 0, pipeline: (p.pipeline ?? []).length, antraege: (p.proposals ?? []).length,
+    gesetze: laws.slice(-30).map((l) => ({ titel: l.title ?? l.bill?.title ?? null, art: l.kind ?? l.tpl ?? null, tag: l.day ?? null, ergebnis: l.result ?? l.status ?? null })),
+    verlauf: (p.history ?? []).slice(0, 30).map((h) => ({ titel: h.title ?? h.bill?.title ?? null, ergebnis: h.result ?? h.passed ?? null, tag: h.day ?? null })),
+    lobbyRegister: (p.lobbyReg ?? []).length, salienz: p.salience ?? null,
+  };
+}, { label: 'Politik: Gesetze und Abstimmungen', covers: ['meta:pol', 'modul:pol'] });
+
+registerDiagnose('bevoelkerung', (c) => {
+  const v = safe(() => c.g.pop.view(), {});
+  return {
+    gruppen: (v.groups ?? []).map((x) => ({ id: x.id, anteil: x.share, stimmung: x.mood, trend: x.trend })),
+    konsumklima: v.climate ?? null, streiks: (v.strikes ?? []).length, ereignisse: (v.events ?? []).length,
+  };
+}, { label: 'Bevölkerung', covers: ['meta:pop', 'modul:pop'] });
+
+registerDiagnose('energie', (c) => {
+  const v = safe(() => c.g.energy.adminView(), {});
+  return { an: v.on, staerke: v.strength, aktiv: v.active, index: v.index, druck: v.pressure, z: v.z, gasPct: v.gasPct, abgerufen: v.fetchedAt, wirkungen: (v.effects ?? []).length, feed: safe(() => c.g.energyFeed?.statusView?.()) };
+}, { label: 'Energielage (Strom und Gas)', covers: ['meta:energy', 'modul:energy', 'modul:energyFeed', 'table:energy_cache'] });
+
+// ================================================================ Ereignisse der Saison
+registerDiagnose('ereignisse', (c) => {
+  const g = c.g, D = g.diag?.st ?? {}, since = g.season.startedAt;
+  const inSeason = (list, k = 'ts') => (list ?? []).filter((x) => (x?.[k] ?? x?.at ?? 0) >= since);
+  const credit = safe(() => g.credit.snapshot(), {});
+  const yearsRun = Math.max(1 / 365, (c.now - since) / (365 * DAY));
+  const defaults = inSeason(credit.defaults).length;
+  return {
+    zaehler: D.cnt ?? {},
+    ereignisArten: D.cnt?.ereignis ?? {},
+    boersengaenge: { saison: inSeason(safe(() => g.ipo.snapshot().history, []) ?? []).length, offen: safe(() => g.ipo.snapshot().pending.length, 0), gelistetGesamt: safe(() => g.ipo.snapshot().listed.length, 0) },
+    ausfaelle: { saison: defaults, gesamt: credit.stats?.defaults ?? null, jeJahr: rd(defaults / yearsRun, 2), ratingHoch: credit.stats?.up ?? null, ratingRunter: credit.stats?.down ?? null },
+    rueckzuege: inSeason(safe(() => g.delist.snapshot().history, [])).length,
+    splits: { saison: inSeason(safe(() => g.splits.snapshot().history, [])).length, angekuendigt: safe(() => g.splits.snapshot().pending.length, 0) },
+    fusionen: { saison: inSeason(safe(() => g.merger.snapshot().history, [])).length, laufend: safe(() => (g.merger.deals ?? []).length, 0) },
+    abspaltungen: inSeason(safe(() => g.spinoff.snapshot().history, [])).length,
+    uebernahmen: { angebote: (g.corp.offers ?? []).length, studien: (g.corp.trials ?? []).length, verlauf: inSeason(safe(() => g.corp.snapshot().history, [])).length },
+    hauptversammlungen: safe(() => ({ offen: g.agm.state.meetings.filter((m) => m.status === 'open').length, gesamt: g.agm.state.meetings.length }), null),
+    letzteEreignisse: (g.events ?? []).slice(0, 60).map((e) => ({ ts: e.ts, art: e.kind, text: e.kind === 'player' || e.kind === 'clan' || e.kind === 'battle' ? null : String(e.text ?? '').slice(0, 160) })),
+    sonder: safe(() => ({ wochenende: !!c.g.evt.snapshot().weekend, finale: !!c.g.evt.finaleActive?.() }), null),
+  };
+}, {
+  label: 'Ereignisse und Zählungen der Saison',
+  covers: ['core:events', 'meta:ipo', 'meta:credit', 'meta:delist', 'meta:splits', 'meta:merger', 'meta:spinoff', 'meta:corp', 'meta:agm', 'meta:evt',
+    'modul:ipo', 'modul:credit', 'modul:delist', 'modul:splits', 'modul:merger', 'modul:spinoff', 'modul:corp', 'modul:agm', 'modul:evt', 'modul:achievements'],
+});
+
+// ================================================================ Geldströme
+registerDiagnose('geldstroeme', (c) => {
+  const g = c.g, D = g.diag?.st ?? {};
+  const fmt = (m) => Object.fromEntries(Object.entries(m ?? {}).map(([k, v]) => [k, { n: v.n, quelle: Math.round(v.plus), senke: Math.round(v.minus), netto: Math.round(v.plus + v.minus), gebuehren: Math.round(v.fee) }]));
+  const spieler = fmt(D.flows), rivalen = fmt(D.flowsR);
+  const humans = humansOf(g).filter((p) => !p.banned);
+  const cash = sum(humans.map((p) => p.cash));
+  const eq = sum(humans.map((p) => safe(() => g.equity(p), 0)));
+  return {
+    seit: D.since ?? null, spieler, rivalen,
+    nettoSpieler: Math.round(sum(Object.values(spieler).map((x) => x.netto))),
+    vermoegen: { spieler: humans.length, startkapital: g.cfg.startCash, summeCash: Math.round(cash), summeDepot: Math.round(eq), jeSpielerDepot: humans.length ? Math.round(eq / humans.length) : null },
+    jeTag: (g.diag?.hist ?? []).slice(-30).map((d) => ({ tag: d.day, flows: d.flows })),
+  };
+}, { label: 'Geldquellen und -senken je Buchungsart', covers: ['table:fills'] });
+
+// ================================================================ Handel und Ausführung
+registerDiagnose('handel', (c) => {
+  const g = c.g, D = g.diag?.st ?? {}, T = D.trade ?? { vol: {}, slip: {} };
+  const total = sum(Object.values(T.vol ?? {}));
+  const share = Object.fromEntries(Object.entries(T.vol ?? {}).map(([k, v]) => [k, total ? rd(v / total, 4) : null]));
+  const cont = T.cont ?? 0, all = cont + (T.auction ?? 0) + (T.evening ?? 0) + (T.weekend ?? 0);
+  const aktionen = Object.fromEntries(Object.entries(D.actions ?? {}).sort((a, b) => b[1].ok + b[1].err - a[1].ok - a[1].err).slice(0, 60).map(([k, v]) => [k, { ok: v.ok, abgelehnt: v.err, gruende: v.reasons }]));
+  const mm = [...g.stocks.values()].filter((s) => !s.delisted && s.mmInv).map((s) => ({ sym: s.symbol, bestand: s.mmInv, wert: Math.round(s.mmInv * s.last) }));
+  const books = [...g.stocks.values()].reduce((a, s) => a + (s.book?.orders?.size ?? 0), 0);
+  return {
+    orders: { ...D.orders, ...(D.cnt?.orders ?? {}) }, aktionen,
+    umsatzAnteil: share, umsatz: Object.fromEntries(Object.entries(T.vol ?? {}).map(([k, v]) => [k, Math.round(v)])),
+    segmente: { fortlaufend: all ? rd(cont / all, 4) : null, auktion: all ? rd(T.auction / all, 4) : null, abend: all ? rd(T.evening / all, 4) : null, wochenende: all ? rd(T.weekend / all, 4) : null },
+    slippageSpielerBp: T.slip?.n ? { n: T.slip.n, mittel: rd(T.slip.sumBp / T.slip.n, 1), max: rd(T.slip.maxBp, 1) } : null,
+    volaUnterbrechungen: D.cnt?.handel ?? {}, marketHaltLevel: g.ex.marketHaltLevel ?? 0,
+    offeneOrders: { buch: books, bedingt: g.ex.condOrders?.length ?? 0 },
+    marketMaker: { werte: mm.length, bestandWert: Math.round(sum(mm.map((x) => x.wert))), groesste: mm.sort((a, b) => Math.abs(b.wert) - Math.abs(a.wert)).slice(0, 10) },
+  };
+}, { label: 'Handel und Ausführung', covers: ['meta:ex', 'modul:ex', 'table:orders', 'modul:holdings', 'modul:tax'] });
+
+// ================================================================ Hebel und Risiko
+registerDiagnose('hebel', (c) => {
+  const g = c.g, D = g.diag?.st ?? {};
+  const humans = humansOf(g).filter((p) => !p.banned);
+  let shortN = 0, marginN = 0, derivN = 0, shortVal = 0, borrow = 0;
+  const lev = [];
+  for (const p of humans) {
+    const eq = safe(() => g.equity(p), 0);
+    let gross = 0, sh = 0;
+    for (const [sym, pos] of Object.entries(p.positions ?? {})) { const v = pos.qty * (g.stocks.get(sym)?.last ?? 0); gross += Math.abs(v); if (pos.qty < 0) sh += -v; }
+    if (sh > 0) { shortN++; shortVal += sh; }
+    if (p.cash < 0) marginN++;
+    if (Object.keys(p.derivs ?? {}).length) derivN++;
+    borrow += p.borrowAccrued ?? 0;
+    if (eq > 0 && gross > 0) lev.push(gross / eq);
+  }
+  const prods = [...(g.derivs?.products?.values?.() ?? [])];
+  const deriv = Object.entries(D.flows ?? {}).filter(([k]) => k.startsWith('deriv'));
+  return {
+    spieler: humans.length, mitShort: shortN, mitMarginKredit: marginN, mitHebelprodukten: derivN,
+    anteilMitHebel: humans.length ? rd(lev.filter((x) => x > 1.05).length / humans.length, 3) : null,
+    hebelVerteilung: dist(lev), shortVolumen: Math.round(shortVal), aufgelaufeneLeihgebuehr: Math.round(borrow),
+    produkte: { aktiv: prods.filter((x) => x.status === 'active').length, beendet: prods.filter((x) => x.status !== 'active').length, nachStatus: prods.reduce((a, x) => { a[x.status] = (a[x.status] ?? 0) + 1; return a; }, {}) },
+    // Emittent: Spieler-Geldströme der Hebelprodukte mit umgekehrtem Vorzeichen = Ergebnis des Emittenten
+    emittentErgebnis: Math.round(-sum(deriv.map(([, v]) => v.plus + v.minus))),
+    risiko: D.cnt?.risiko ?? {},
+  };
+}, { label: 'Hebel und Risiko', covers: ['meta:derivs', 'modul:derivs'] });
+
+// ================================================================ Kursursachen
+registerDiagnose('kursursachen', (c) => {
+  const g = c.g, D = g.diag?.st ?? {};
+  const tot = D.causeTot ?? {};
+  const all = sum(Object.values(tot));
+  const anteil = Object.fromEntries(Object.entries(tot).map(([k, v]) => [k, all ? rd(v / all, 4) : null]));
+  const jeWert = Object.entries(D.causes ?? {}).map(([sym, a]) => {
+    const t = sum(Object.entries(a).filter(([k]) => k !== 'move').map(([, v]) => v));
+    return { sym, bewegung: rd(a.move ?? 0, 4), ...Object.fromEntries(Object.entries(a).filter(([k]) => k !== 'move').map(([k, v]) => [k, t ? rd(v / t, 3) : null])) };
+  }).sort((x, y) => (y.bewegung ?? 0) - (x.bewegung ?? 0));
+  const byBranch = {};
+  for (const w of jeWert) {
+    const sec = g.stocks.get(w.sym)?.sector ?? '?';
+    const b = (byBranch[sec] ??= { n: 0, nachrichten: 0, handel: 0 });
+    b.n++; b.nachrichten += w.nachrichten ?? 0; b.handel += w.handel ?? 0;
+  }
+  return {
+    methode: 'Summe |log| je Tag aus causes.js (innerer Wert); Rest der Tagesbewegung = Handel & Rauschen (Orderfluss, Spieler, Market Maker)',
+    gruppen: ['nachrichten', 'unternehmen', 'konjunktur', 'rohstoffe', 'sonstige', 'handel'], anteil, jeWert: jeWert.slice(0, 80),
+    jeBranche: Object.fromEntries(Object.entries(byBranch).map(([k, b]) => [k, { nachrichten: rd(b.nachrichten / b.n, 3), handel: rd(b.handel / b.n, 3) }])),
+    heute: safe(() => Object.fromEntries(Object.entries(g.causes.state.bySym).slice(0, 80).map(([sym, list]) => [sym, Object.entries(list[list.length - 1]?.items ?? {}).map(([l, x]) => ({ gruppe: causeGroup(l), pct: rd((Math.exp(x.lr) - 1) * 100) })).slice(0, 5)])), {}),
+  };
+}, { label: 'Kursursachen je Wert (Zerlegung über die Saison)', covers: ['meta:causes', 'modul:causes'] });
+
+// ================================================================ Spieler (anonym)
+registerDiagnose('spieler', (c) => {
+  const g = c.g, A = c.anon, now = c.now;
+  const humans = humansOf(g);
+  const start = g.cfg.startCash || 1;
+  const rows = humans.map((p) => {
+    const eq = safe(() => g.equity(p), null);
+    let gross = 0;
+    for (const [sym, pos] of Object.entries(p.positions ?? {})) gross += Math.abs(pos.qty * (g.stocks.get(sym)?.last ?? 0));
+    return {
+      id: A.pid(p), aktiv7: now - (p.lastSeen ?? 0) < 7 * DAY, aktiv1: now - (p.lastSeen ?? 0) < DAY, gesperrt: !!p.banned, admin: !!p.isAdmin,
+      seitTagen: p.joined ? Math.round((now - p.joined) / DAY) : null, saisons: p.seasonsPlayed ?? 1,
+      rendite: eq !== null ? rd(eq / start - 1, 4) : null, depot: eq !== null ? Math.round(eq) : null, hebel: eq > 0 ? rd(gross / eq, 3) : null,
+      trades: p.trades ?? 0, orders: p.seasonOrders ?? 0, gebuehren: Math.round(p.fees ?? 0), realisiert: Math.round(p.realized ?? 0),
+      liga: p.league ? { stufe: p.league.tier, gruppe: p.league.group } : null, xp: p.xp ?? 0,
+      karriere: p.career ? { punkte: p.career.points ?? 0, bestes: p.career.best ?? null, saisons: (p.career.seasons ?? []).length } : null,
+      erfolge: (p.achievements ?? []).length, battles: p.battleStats ?? null, elo: p.elo ?? null,
+      aufsicht: p.compliance ? { faelle: p.compliance.cases, bussgelder: p.compliance.fines } : null, partei: p.party ? true : false, neu: !!p.novice,
+      agent: safe(() => !!g.agentOf?.(p.id), false), bestRendite: p.bestReturn ?? null,
+    };
+  });
+  const act = rows.filter((r) => r.aktiv7 && !r.gesperrt);
+  const traders = rows.filter((r) => r.trades > 0);
+  const tiers = {};
+  for (const r of rows) if (r.liga) tiers[r.liga.stufe] = (tiers[r.liga.stufe] ?? 0) + 1;
+  const achCount = {};
+  for (const p of humans) for (const a of p.achievements ?? []) achCount[a] = (achCount[a] ?? 0) + 1;
+  const careerPts = rows.filter((r) => r.aktiv7 && r.karriere).map((r) => r.karriere.punkte / Math.max(1, r.karriere.saisons));
+  return {
+    anzahl: { gesamt: rows.length, aktiv7: act.length, aktiv1: rows.filter((r) => r.aktiv1).length, inaktiv: rows.length - act.length, gesperrt: rows.filter((r) => r.gesperrt).length, mitTrades: traders.length, rivalen: g.players.size - rows.length },
+    verteilung: {
+      rendite: dist(traders.map((r) => r.rendite)), depot: dist(traders.map((r) => r.depot)), hebel: dist(traders.map((r) => r.hebel).filter((x) => x !== null)),
+      trades: dist(traders.map((r) => r.trades)), gebuehren: dist(traders.map((r) => r.gebuehren)), karrierepunkteJeSaison: dist(careerPts),
+    },
+    ligen: tiers,
+    erfolge: { quote: Object.fromEntries(Object.keys(ACHIEVEMENTS).map((k) => [k, rows.length ? rd((achCount[k] ?? 0) / rows.length, 3) : 0])) },
+    battles: safe(() => ({ laufend: g.bat.list.filter((b) => b.status === 'running').length, gesamt: g.bat.list.length }), null),
+    turniere: safe(() => ({ gesamt: g.tour.snapshot().list.length, ruhmeshalle: g.tour.snapshot().hall.length }), null),
+    clans: safe(() => ({ anzahl: g.clubs.clubs.size, fonds: [...g.clubs.clubs.values()].filter((x) => x.fund).length, mitglieder: dist([...g.clubs.clubs.values()].map((x) => (x.members ?? []).length)) }), null),
+    karriere: safe(() => ({ ruhmeshalle: g.career.snapshot().hall.length }), null),
+    liste: rows,
+  };
+}, {
+  label: 'Spieler (anonym): Verteilungen, Ligen, Battles, Karriere, Erfolge',
+  covers: ['table:players', 'table:accounts', 'meta:bat', 'meta:prog', 'meta:clubs', 'meta:tour', 'meta:career',
+    'modul:bat', 'modul:prog', 'modul:clubs', 'modul:tour', 'modul:career', 'modul:tradeJournal',
+    ...['isAdmin', 'banned', 'joined', 'lastSeen', 'elo', 'battleStats', 'achievements', 'seasonsPlayed', 'bestReturn', 'cash', 'positions', 'realized', 'fees', 'trades', 'peakEquity',
+      'wasDown20', 'locked', 'recalls', 'borrowAccrued', 'derivs', 'dayStartEquity', 'weekStartEquity', 'eqHist', 'marginWarned', 'dayStats', 'tax', 'stakes', 'seasonOrders', 'seasonTrack',
+      'seasonAch', 'achNew', 'compliance', 'dividendCount', 'votes', 'novice', 'party', 'xp', 'league', 'quests', 'onb', 'unl', 'career', 'recap', 'weekRecap', 'alerts', 'watch', 'rival', 'bot', 'botOk'].map((f) => `player:${f}`)],
+});
+
+// ================================================================ Spielerfirmen (anonymer Gründer)
+registerDiagnose('firmen', (c) => {
+  const g = c.g, A = c.anon, D = g.diag?.st ?? {};
+  const av = safe(() => g.firm.adminView(), { firms: [] });
+  const list = g.firm?.list ?? [];
+  const firms = av.firms.map((f, i) => {
+    const pf = list[i];
+    return {
+      sym: f.symbol, branche: f.sector, status: f.status, gruender: pf ? A.pid(pf.owner) : null, rivale: f.rival, inhaber: f.holders, eingezahlt: Math.round(f.paid ?? 0),
+      wert: Math.round(f.stake ?? 0), marktwert: f.mcap ? Math.round(f.mcap) : null, eigenkapital: f.book, rating: f.rating, berichte: f.reports, vertrauen: f.trust, glaubw: rd(f.credLog, 3),
+      verfehlt: f.misses, adhoc: f.adhoc, skandale: f.scandals, gegruendet: f.foundedDay, boersengang: f.ipoDay, ende: f.ended ? { grund: f.ended.reason ?? f.ended.why ?? null, tag: f.ended.day ?? null } : null,
+      betrieb: f.ctl ? { projekte: f.ctl.projects, einfuehrungen: f.ctl.launches, krise: f.ctl.crisis, stimmung: f.ctl.mood, standorte: f.ctl.sites, absicherungen: f.ctl.hedges, marke: f.ctl.brand ?? null } : null,
+      kasse: pf?.book !== undefined ? Math.round(pf.book) : null,
+    };
+  });
+  const players = firms.filter((f) => !f.rivale && f.status !== 'closed');
+  const seasonFrac = Math.max(0.05, Math.min(1, (c.now - g.season.startedAt) / Math.max(1, g.season.endsAt - g.season.startedAt)));
+  const cnt = D.cnt?.firma ?? {};
+  const per = (k) => (players.length ? rd(((cnt[`${k}:spieler`] ?? 0) / players.length) / seasonFrac, 2) : null);
+  return {
+    an: av.enabled, anzahl: { aktiv: firms.filter((f) => f.status !== 'closed').length, spieler: players.length, rivalen: firms.filter((f) => f.rivale && f.status !== 'closed').length, beendet: firms.filter((f) => f.status === 'closed').length },
+    takt: { zaehler: cnt, entscheidungenJeSaison: per('entscheidung'), zwischenberichteJeSaison: per('zwischenbericht'), krisenJeSaison: per('krise'),
+      anlaesseJeSaison: players.length ? rd((((cnt['entscheidung:spieler'] ?? 0) + (cnt['zwischenbericht:spieler'] ?? 0) + (cnt['krise:spieler'] ?? 0)) / players.length) / seasonFrac, 2) : null, hochgerechnetAufSaison: seasonFrac < 1 },
+    ausschreibungen: { offen: (av.tenders?.open ?? []).length, erledigt: (av.tenders?.done ?? []).length }, kaeufe: (av.buys ?? []).length, presse: { meldungen: (av.press?.list ?? []).length, gesperrt: (av.press?.locked ?? []).length },
+    firmen: firms,
+  };
+}, { label: 'Spielerfirmen (Gründer anonym)', covers: ['meta:firm', 'modul:firm', 'player:firm'] });
+
+// ================================================================ Rivalen und Bots
+registerDiagnose('rivalen', (c) => {
+  const g = c.g, D = g.diag?.st ?? {}, start = g.cfg.startCash || 1;
+  const v = safe(() => g.rivals.view(), {});
+  const tot = sum(Object.values(D.trade?.vol ?? {}));
+  return {
+    gewuenscht: v.desired, aktiv: safe(() => g.rivals.active().length, 0), ki: v.mind ? { an: v.mind.on, genutzt: v.mind.used, grenze: v.mind.limit, stats: v.mind.stats } : null,
+    handelsanteil: { rivalen: tot ? rd((D.trade.vol.rivale ?? 0) / tot, 4) : null, bots: tot ? rd((D.trade.vol.bot ?? 0) / tot, 4) : null, marketMaker: tot ? rd((D.trade.vol.mm ?? 0) / tot, 4) : null },
+    liste: safe(() => g.rivals.all().map((p) => ({ name: p.name, aktiv: !!p.rival?.active, strategie: p.rival?.style ?? p.rival?.strategy ?? p.rival?.kind ?? null, rendite: rd(g.equity(p) / start - 1, 4), trades: p.trades ?? 0, gebuehren: Math.round(p.fees ?? 0) })), []),
+  };
+}, { label: 'Rivalen und Bots', covers: ['meta:rivals', 'modul:rivals'] });
+
+// ================================================================ Nachrichten und RSS-Feeds
+registerDiagnose('nachrichten', (c) => {
+  const g = c.g, D = g.diag, N = D?.st?.news ?? {};
+  const active = new Set(c.settings?.news?.feeds ?? []);
+  const feeds = Object.entries(D?.feedStats ?? {}).map(([url, f]) => {
+    const info = feedInfo(url);
+    return {
+      name: info.name, kategorie: info.cat ?? null, host: host(url), eigener: !!info.custom, aktiv: active.has(url), gewicht: info.weight,
+      abrufe: f.polls, ok: f.ok, fehler: f.fail, fehlerArten: f.errKinds, fehlerInFolge: f.failStreak, letzterFehler: f.lastErr,
+      eintraege: f.items, neu: f.fresh, dubletten: f.dup, ueberzaehlig: f.overflow, verzoegerungMin: f.delayN ? rd(f.delaySum / f.delayN / 60_000, 1) : null,
+      letzterAbruf: f.lastAt || null, letzterErfolg: f.lastOkAt || null, letzteNeue: f.lastFreshAt || null,
+    };
+  });
+  for (const url of active) if (!D?.feedStats?.[url]) { const info = feedInfo(url); feeds.push({ name: info.name, kategorie: info.cat ?? null, host: host(url), aktiv: true, abrufe: 0 }); }
+  const by = N.by ?? {};
+  const real = (by.llm ?? 0) + (by.regeln ?? 0);
+  const ns = g.news ?? [];
+  return {
+    an: !!c.settings?.news?.enabled, abrufMin: c.settings?.news?.intervalMin ?? null, simuliertAlleMin: c.settings?.news?.simulatedEveryMin ?? null,
+    feeds,
+    auswertung: {
+      gesamt: N.n ?? 0, echt: N.real ?? 0, nachArt: by, anteilKi: real ? rd((by.llm ?? 0) / real, 3) : null, nachQuelle: N.src ?? {}, stimmung: N.sent ?? {}, staerke: N.str ?? {},
+      branchen: N.sectors ?? {}, themen: N.topics ?? {}, mitKurswirkung: N.moved ?? 0, anteilMitWirkung: N.n ? rd((N.moved ?? 0) / N.n, 3) : null,
+      folgemeldungen: N.followUp ?? 0, nichtRelevant: N.irrelevant ?? 0, gedaempft: N.damped ?? 0, deckelErreicht: N.capped ?? 0,
+      wirkungMittelPct: N.moved ? rd(N.impSum / N.moved, 3) : null, wirkungMaxPct: rd(N.impMax ?? 0, 3),
+    },
+    budget: safe(() => g.newsBudget.view(Date.now())), sprachmodell: safe(() => c.ctx?.news?.status?.()),
+    aktuell: ns.length, stichprobe: D?.sample ?? [],
+  };
+}, { label: 'RSS-Feeds und Nachrichtenwirkung', covers: ['core:news', 'meta:press', 'modul:press', 'modul:newsBudget', 'kv:diagNews'] });
+
+// ================================================================ KI (Sprachmodell)
+registerDiagnose('ki', (c) => {
+  const st = safe(() => c.g.llm.status(), {});
+  const purposes = (st.purposes ?? []).map((p) => {
+    const tries = (p.ok ?? 0) + (p.failed ?? 0) + (p.fallback ?? 0);
+    return { zweck: p.name, grenzeStd: p.perHour, genutzt: p.used, ok: p.ok, fehler: p.failed, rueckfall: p.fallback, rueckfallQuote: tries ? rd((p.fallback + p.failed) / tries, 3) : null, letzteMs: p.lastMs, ablehnungen: (p.rejects ?? []).map((r) => ({ art: r.kind, grund: r.reason, n: r.n })) };
+  });
+  const tot = purposes.reduce((a, p) => ({ ok: a.ok + (p.ok ?? 0), f: a.f + (p.fehler ?? 0) + (p.rueckfall ?? 0) }), { ok: 0, f: 0 });
+  return {
+    eingerichtet: !!st.configured, erreichbar: !!st.available, sicherung: st.breaker ? { offen: st.breaker.open, fehlschlaege: st.breaker.fails, ausgeloest: st.breaker.opened, letzterFehler: st.breaker.lastError } : null,
+    warteschlange: st.queue, summen: st.totals, rueckfallQuote: tot.ok + tot.f ? rd(tot.f / (tot.ok + tot.f), 3) : null, zwecke: purposes,
+  };
+}, { label: 'Sprachmodell: Zwecke, Aufrufe, Fehler, Rückfälle', covers: ['modul:llm', 'kv:kiOps', 'kv:kiCoach', 'kv:story', 'kv:prtFazit', 'kv:portrait', 'modul:coach', 'modul:story', 'modul:portrait', 'modul:stage'] });
+
+// ================================================================ Betrieb
+registerDiagnose('betrieb', (c) => {
+  const g = c.g, X = c.ctx ?? {}, D = g.diag?.st ?? {}, store = g.store;
+  const mem = process.memoryUsage();
+  let dbBytes = null;
+  try { dbBytes = fs.statSync(store.file).size + (fs.existsSync(`${store.file}-wal`) ? fs.statSync(`${store.file}-wal`).size : 0); } catch { dbBytes = null; }
+  const audit = safe(() => store.db.prepare('SELECT action, COUNT(*) AS n, MAX(ts) AS last FROM audit WHERE ts >= ? GROUP BY action ORDER BY n DESC').all(g.season.startedAt), []);
+  const http = Object.entries(D.http ?? {}).map(([r, h]) => ({ route: r, n: h.n, mittelMs: rd(h.ms / h.n, 1), maxMs: rd(h.max, 1), fehler4: h.e4, fehler5: h.e5 })).sort((a, b) => b.n - a.n).slice(0, 80);
+  const bugs = safe(() => X.bugs?.list?.() ?? [], []);
+  const bugKinds = {};
+  for (const b of bugs) bugKinds[b.kind ?? '?'] = (bugKinds[b.kind ?? '?'] ?? 0) + 1;
+  const log = serverLogTail(200).map((l) => ({ ts: l.ts, stufe: l.level, text: String(l.text ?? '').split('\n')[0].slice(0, 300) }));
+  const logKinds = {};
+  for (const l of log) { const k = (l.text.match(/^\[[^\]]+\]/)?.[0] ?? l.text.slice(0, 30)); logKinds[k] = (logKinds[k] ?? 0) + 1; }
+  return {
+    takt: { mittelMs: D.tick?.n ? rd(D.tick.sum / D.tick.n, 2) : null, spitzeMs: rd(D.tick?.max ?? 0, 1), emaMs: rd(X.hub?.metrics?.tickMs ?? 0, 2), takte: X.hub?.metrics?.ticks ?? null, fehler: X.hub?.metrics?.tickErrors ?? null, ziel: c.settings?.game?.tickMs ?? null },
+    speicher: { rssMb: Math.round(mem.rss / 1e6), heapMb: Math.round(mem.heapUsed / 1e6) }, datenbankMb: dbBytes !== null ? rd(dbBytes / 1e6, 1) : null,
+    sicherung: { letzteTaeglich: store?.lastDaily ? { ts: store.lastDaily.ts, ok: store.lastDaily.ok, ms: store.lastDaily.ms } : null, anzahl: safe(() => store.backupList().length, null), ausserHaus: safe(() => X.backupSync?.state?.last ?? null) },
+    datenpflege: safe(() => X.upkeep?.state ?? null), warnungen: safe(() => (X.backupSync?.warnings?.() ?? []).map((w) => w.text)),
+    ausfallMeldungen: safe(() => { const v = X.watch?.alerts?.view?.(); return v ? { aktiv: (v.active ?? []).map((a) => ({ titel: a.title, seit: a.since })), protokoll: (v.log ?? []).slice(0, 30).map((e) => ({ art: e.kind, text: e.text, ts: e.ts ?? e.at ?? null })) } : null; }),
+    wiederherstellungsprobe: safe(() => X.watch?.probe?.state?.last ?? null),
+    update: safe(() => ({ zustand: X.updateCheck?.state?.status ?? null, fenster: X.upd?.state?.phase ?? null })),
+    protokoll: { anzahl: log.length, nachArt: logKinds, letzte: log.slice(-80) },
+    audit: (audit ?? []).map((a) => ({ art: a.action, n: a.n, zuletzt: a.last })),
+    http, websocket: { verbunden: X.hub?.clients?.size ?? null, nachrichten: X.hub?.metrics?.wsMessages ?? null, abgewiesen: X.hub?.metrics?.wsRejected ?? null, httpAnfragen: X.hub?.metrics?.httpRequests ?? null },
+    clientFehler: D.clientErr ?? {}, clientVerworfen: D.cnt?.client?.verworfen ?? 0,
+    fehlerberichte: { anzahl: bugs.length, offen: bugs.filter((b) => !b.done).length, nachArt: bugKinds, letzte: bugs.slice(0, 20).map((b) => ({ ts: b.ts, art: b.kind, fehler: b.errors, erledigt: b.done })) },
+    agentenSchluessel: safe(() => store.db.prepare('SELECT COUNT(*) AS n FROM api_keys').get().n, null),
+    bilder: safe(() => store.db.prepare('SELECT kind, status, COUNT(*) AS n FROM images GROUP BY kind, status').all(), null),
+    meldungenNachrichten: safe(() => store.db.prepare('SELECT COUNT(*) AS n FROM dm_reports').get().n, null), meldungenBilder: safe(() => store.db.prepare('SELECT COUNT(*) AS n FROM image_reports').get().n, null),
+  };
+}, {
+  label: 'Betrieb: Takt, Speicher, Sicherung, Protokoll, Audit, Antwortzeiten, Client-Fehler',
+  covers: ['table:audit', 'table:api_keys', 'table:images', 'table:image_reports', 'table:dm_reports', 'kv:upkeep', 'kv:sysBackupSync', 'kv:sysRestoreProbe', 'kv:sysAlerts', 'kv:updGate', 'kv:diag', 'modul:diag', 'modul:llm'],
+});
+
+// ================================================================ Missbrauch / Ausnutzung (anonym)
+registerDiagnose('missbrauch', (c) => {
+  const g = c.g, A = c.anon, D = g.diag?.st ?? {}, start = g.cfg.startCash || 1;
+  const mv = safe(() => c.ctx?.watch?.multi?.view?.() ?? g.multi?.view?.());
+  const pairs = Object.values(D.trade?.pairs ?? {}).sort((a, b) => b - a);
+  const cases = (g.cases ?? []).filter((x) => (x.ts ?? 0) >= g.season.startedAt);
+  const byKind = {};
+  for (const x of cases) byKind[x.kind] = (byKind[x.kind] ?? 0) + 1;
+  const humans = humansOf(g).filter((p) => !p.banned && (p.trades ?? 0) > 0);
+  const rets = humans.map((p) => ({ p, r: safe(() => g.equity(p) / start - 1, 0) })).sort((a, b) => b.r - a.r);
+  const top = rets.slice(0, 5).map(({ p, r }) => {
+    const firm = safe(() => g.firm.firmOf(p.id));
+    return { id: A.pid(p), rendite: rd(r, 4), trades: p.trades ?? 0, gebuehren: Math.round(p.fees ?? 0), aufsichtFaelle: p.compliance?.cases ?? 0, gruender: !!firm, shorts: Object.values(p.positions ?? {}).filter((x) => x.qty < 0).length, hebelprodukte: Object.keys(p.derivs ?? {}).length, abendAnteil: null };
+  });
+  return {
+    mehrfachkonten: mv ? { an: mv.enabled, verdachtsfaelle: (mv.pairs ?? []).length, offen: mv.open, punkte: dist((mv.pairs ?? []).map((p) => p.score)), signale: (mv.pairs ?? []).slice(0, 20).map((p) => ({ a: A.pid(p.a?.id), b: A.pid(p.b?.id), punkte: p.score, signale: p.signals, markiert: p.mark?.mark ?? null })), gespeichert: mv.stored } : null,
+    spielerpaare: { anzahl: pairs.length, haeufigste: pairs.slice(0, 10), mehrAls20: pairs.filter((n) => n > 20).length },
+    aufsicht: { faelleSaison: cases.length, nachArt: byKind },
+    hoechsteRenditen: top,
+    insider: safe(() => g.firm.list.reduce((a, pf) => a + (pf.dd?.length ?? 0), 0), null),
+    abendWochenendeAnteil: safe(() => { const T = D.trade; const all = T.cont + T.auction + T.evening + T.weekend; return all ? rd((T.evening + T.weekend) / all, 4) : null; }),
+  };
+}, { label: 'Missbrauch und Ausnutzung (Signale, anonym)', covers: ['core:cases', 'modul:reg', 'modul:multi', 'kv:guardMulti'] });
+
+// ================================================================ Spielerlebnis und Bindung
+registerDiagnose('spielerlebnis', (c) => {
+  const g = c.g, now = c.now;
+  const u = safe(() => g.datUsage?.view?.({}));
+  const humans = humansOf(g);
+  const joined = humans.filter((p) => p.joined);
+  const back = (d) => { const old = joined.filter((p) => now - p.joined > d * DAY); return old.length ? rd(old.filter((p) => (p.lastSeen ?? 0) - p.joined >= d * DAY).length / old.length, 3) : null; };
+  const onb = humans.map((p) => p.onb).filter(Boolean);
+  const onbDone = onb.filter((o) => o.done || o.finished || o.completed).length;
+  const quests = humans.flatMap((p) => Object.values(p.quests?.list ?? p.quests?.items ?? {}));
+  return {
+    nutzung: u ? { aktivJeTag: u.active, aktiv7: rd(u.activeAvg7, 1), aktiv30: rd(u.activeAvg30, 1), sitzungen: u.sessions, geraete: u.devices?.sum, funktionen: (u.groups ?? []), ansichten: (u.views ?? []).map((v) => ({ ansicht: v.name, d7: v.d7, d30: v.d30 })), wenigGenutzt: (u.low ?? []).map((x) => x.name), trichter: u.funnel, ordertypen: u.orderTypes } : null,
+    rueckkehr: { nach1Tag: back(1), nach7Tagen: back(7) },
+    einstieg: { mitDaten: onb.length, abgeschlossen: onbDone, abbruchQuote: onb.length ? rd(1 - onbDone / onb.length, 3) : null, ohneTrade: humans.filter((p) => !(p.trades > 0)).length },
+    aufgaben: { gesamt: quests.length, erledigt: quests.filter((q) => q?.done || q?.claimed).length },
+    tippspiel: safe(() => { const s = g.predict.snapshot(); const qs = s.qs ?? s.list ?? []; return { fragen: qs.length, tipps: qs.reduce((a, q) => a + Object.keys(q.tips ?? q.bets ?? {}).length, 0) }; }),
+    einladungen: safe(() => g.invites.stats()),
+    umfrage: safe(() => ({ an: !!c.ctx?.dat?.survey })),
+  };
+}, {
+  label: 'Spielerlebnis und Bindung',
+  covers: ['meta:predict', 'modul:predict', 'modul:datUsage', 'modul:onb', 'modul:unl', 'modul:invites', 'modul:todo', 'modul:social', 'table:usage_daily', 'table:invites', 'table:invite_codes', 'table:survey_done', 'table:survey_answers', 'kv:datSurveySecret'],
+});
+
+// ================================================================ Eingriffe der Spielleitung
+registerDiagnose('eingriffe', (c) => {
+  const g = c.g, db = g.store?.db, D = g.diag?.st ?? {};
+  const rows = safe(() => db.prepare("SELECT ts, action, detail FROM audit WHERE ts >= ? AND actor NOT IN ('Bot-Erkennung') ORDER BY id DESC LIMIT 400").all(g.season.startedAt - 30 * DAY), []) ?? [];
+  const settingsChanges = [], counts = {};
+  for (const r of rows) {
+    counts[r.action] = (counts[r.action] ?? 0) + 1;
+    if (r.action === 'settings') { const d = safe(() => JSON.parse(r.detail), {}); settingsChanges.push({ ts: r.ts, geaendert: (d.changed ?? []).filter((k) => !SENSITIVE_KEY.test(k.split('.').pop())), geheim: (d.changed ?? []).filter((k) => SENSITIVE_KEY.test(k.split('.').pop())).length }); }
+  }
+  const admin = D.flows?.admin ?? null;
+  return {
+    hinweis: 'alt → neu steht nicht im Audit-Log (nur geänderte Schlüssel); aktuelle Werte unter einstellungen.abweichungen',
+    einstellungen: settingsChanges.slice(0, 60), nachArt: counts,
+    nachschuesse: admin ? { n: admin.n, gutgeschrieben: Math.round(admin.plus), belastet: Math.round(admin.minus) } : null,
+    sperren: humansOf(g).filter((p) => p.banned).length, szenario: g.season.scenario?.id ?? null,
+  };
+}, { label: 'Eingriffe der Spielleitung', covers: [] });
+
+// ================================================================ Verlauf und Zeitreihen
+registerDiagnose('verlauf', (c) => {
+  const d = c.g.diag;
+  return { tage: d?.hist ?? [], saisons: d?.seasons ?? [], haltDauerTage: HIST_DAYS };
+}, { label: `Tagesschnappschüsse (letzte ${HIST_DAYS} Handelstage) und frühere Saisons`, covers: ['kv:diagHist'] });
+
+registerDiagnose('zeitreihen', (c) => {
+  const g = c.g;
+  const idx = safe(() => Object.fromEntries(Object.entries(g.indices.st.hist).map(([id, h]) => [id, thin(h.slice(-400), 150)])), {});
+  const hist = g.diag?.hist ?? [];
+  return {
+    indizes: idx,
+    konjunktur: thin(hist.map((h) => ({ tag: h.day, ...h.macro })), 150),
+    spieler: thin(hist.map((h) => ({ tag: h.day, gesamt: h.players, aktiv: h.active1, mitTrades: h.traders })), 150),
+    renditeMedian: thin(hist.map((h) => ({ tag: h.day, p50: h.ret?.p50 ?? null })), 150),
+  };
+}, { label: 'Zeitreihen je Tag (ausgedünnt)', covers: [] });
+
+// ================================================================ Ziele und Kennzahlen (eine Quelle: diagtargets.js)
+registerDiagnose('ziele', (c) => {
+  const g = c.g, D = g.diag?.st ?? {};
+  const rv = realizedVol(c);
+  const ratios = [...g.stocks.values()].filter((s) => s.kind === 'stock' && !s.delisted && rv[s.symbol] !== undefined && s.vol > 0).map((s) => rv[s.symbol] / s.vol);
+  const base = seasonBase(c);
+  const w10 = g.indices?.st?.hist?.WIBO10 ?? [];
+  const startIdx = w10.filter(([d]) => d < base.startDay).pop()?.[1] ?? D.idxStart ?? null;
+  const nowIdx = safe(() => g.index().value);
+  const seasonFrac = Math.max(0.02, Math.min(1, (c.now - g.season.startedAt) / Math.max(1, g.season.endsAt - g.season.startedAt)));
+  const recent = w10.slice(-31).map((x) => x[1]);
+  const dr = []; for (let i = 1; i < recent.length; i++) if (recent[i - 1] > 0) dr.push(recent[i] / recent[i - 1] - 1);
+  const sd = dr.length > 4 ? Math.sqrt(sum(dr.map((x) => (x - sum(dr) / dr.length) ** 2)) / (dr.length - 1)) * 100 : null;
+  const credit = safe(() => g.credit.snapshot(), {});
+  const defaults = (credit.defaults ?? []).filter((x) => (x.ts ?? x.at ?? 0) >= g.season.startedAt).length;
+  const years = Math.max(1 / 52, (c.now - g.season.startedAt) / (365 * DAY));
+  const days = Math.max(1, g.day - base.startDay + 1);
+  const halts = D.cnt?.handel?.volaUnterbrechung ?? 0;
+  const firms = (g.firm?.list ?? []).filter((pf) => pf.status !== 'closed' && !g.players.get(pf.owner)?.rival).length;
+  const fc = D.cnt?.firma ?? {};
+  const llmSt = safe(() => g.llm.status(), {}) ?? {};
+  const llm = llmSt.configured ? llmSt.purposes ?? [] : [];   // ohne Modell ist jeder Text eine Vorlage – keine Rückfallquote
+  const lt = llm.reduce((a, p) => ({ ok: a.ok + p.ok, f: a.f + p.failed + p.fallback }), { ok: 0, f: 0 });
+  const careers = humansOf(g).filter((p) => p.career && (p.career.seasons ?? []).length && c.now - (p.lastSeen ?? 0) < 7 * DAY).map((p) => (p.career.points ?? 0) / Math.max(1, (p.career.seasons ?? []).length));
+  const syms = Object.values(D.sym ?? {}).filter((x) => x.tot > 0).map((x) => (x.pl / x.tot) * 100);
+  const ct = D.causeTot ?? {}, ctAll = sum(Object.values(ct));
+  const k = {
+    volRatio: ratios.length ? rd(median(ratios), 3) : null,
+    indexSeasonPct: startIdx && nowIdx ? rd((nowIdx / startIdx - 1) * 100, 2) : null,
+    indexDaySdPct: sd !== null ? rd(sd, 3) : null,
+    defaultsPerYear: rd(defaults / years, 2),
+    haltsPerDay: rd(halts / days, 2),
+    firmDecisionsPerSeason: firms ? rd((((fc['entscheidung:spieler'] ?? 0) + (fc['zwischenbericht:spieler'] ?? 0) + (fc['krise:spieler'] ?? 0)) / firms) / seasonFrac, 2) : null,
+    firmCrisesPerSeason: firms ? rd(((fc['krise:spieler'] ?? 0) / firms) / seasonFrac, 2) : null,
+    careerPointsSeason: careers.length ? rd(median(careers), 1) : null,
+    llmFallbackPct: lt.ok + lt.f ? rd((lt.f / (lt.ok + lt.f)) * 100, 1) : null,
+    tickMsMean: D.tick?.n ? rd(D.tick.sum / D.tick.n, 1) : null,
+    playerTop1Share: syms.length ? rd(median(syms), 1) : null,
+    newsMoveShare: ctAll ? rd(((ct.nachrichten ?? 0) / ctAll) * 100, 1) : null,
+  };
+  return {
+    ziele: targetsTable(),
+    // Kennzahlen je Saison/Jahr sind in den ersten Wochen nur hochgerechnet: Wert zeigen, aber nicht bewerten
+    kennzahlen: Object.fromEntries(Object.entries(k).map(([key, v]) => [key, { wert: v, ampel: seasonFrac < 0.25 && EARLY_OPEN.has(key) ? 'offen' : rate(key, v), label: BALANCE_TARGETS[key]?.label }])),
+    saisonAnteil: rd(seasonFrac, 3), hinweis: seasonFrac < 0.25 ? 'Saison erst zu einem kleinen Teil gelaufen – Kennzahlen je Saison sind hochgerechnet und unsicher' : null,
+  };
+}, { label: 'Soll-Werte (docs/BALANCING.md) und Kennzahlen mit Ampel', covers: [] });
+
+const EARLY_OPEN = new Set(['indexSeasonPct', 'defaultsPerYear', 'firmDecisionsPerSeason', 'firmCrisesPerSeason']);
+
+// ================================================================ ausdrücklich NICHT im Export (mit Begründung)
+const P = 'personenbezogen: ';
+for (const [area, why] of Object.entries({
+  'player:id': `${P}interne Kennung, im Export ersetzt durch S01 …`,
+  'player:name': `${P}Klarname/Spielname`,
+  'player:pw': `${P}Passwort-Hash`,
+  'player:email': `${P}E-Mail-Adresse`,
+  'player:ips': `${P}gehashte IP-Adressen (Mehrfachkonten nur als Verdachtszahl in missbrauch)`,
+  'player:inviteCode': `${P}persönlicher Einladungscode`,
+  'player:notify': `${P}Benachrichtigungswünsche, für das Balancing ohne Bedeutung`,
+  'player:dm': `${P}Merker zu privaten Nachrichten`,
+  'player:dmPolicy': `${P}wer private Nachrichten schicken darf`,
+  'player:blocks': `${P}blockierte Spieler`,
+  'player:inbox': `${P}Posteingang mit Nachrichtentexten`,
+  'player:follows': `${P}soziale Beziehungen (wer folgt wem)`,
+  'player:push': `${P}Push-Abos der Geräte`,
+  'player:avatar': `${P}eigenes Profilbild`,
+  'table:sessions': `${P}Anmeldesitzungen (Token-Hashes)`,
+  'table:dms': `${P}private Nachrichten zwischen Spielern`,
+  'table:comments': `${P}Kommentartexte der Spieler`,
+  'table:invite_optout': `${P}E-Mail-Adressen, die keine Einladung wollen`,
+  'table:season_reviews': `${P}Saisonrückblick je Spieler; die Verteilungen stehen in spieler`,
+  'meta:review': `${P}Rückblick-Schnappschüsse je Spieler; Verteilungen in spieler`,
+  'modul:review': `${P}Saisonrückblick je Spieler; Verteilungen in spieler`,
+  'meta:exp': `${P}Leserbriefe (Spielertexte); Anzahl über ereignisse/Audit`,
+  'modul:exp': `${P}Leserbriefe und Rückkehr-Zusammenfassungen (Spielertexte)`,
+  'modul:msgs': `${P}private Nachrichten zwischen Spielern`,
+  'modul:sessions': `${P}Anmeldesitzungen`,
+  'modul:fine': 'feine 5-Sekunden-Kerzen nur im Speicher für die Chart-Anzeige, zu groß und ohne Balancing-Wert',
+  'modul:store': 'die Datenbank selbst; ihre Tabellen und Meta-Einträge sind einzeln eingeordnet (table:…, kv:…)',
+  'table:candles': 'zu groß (Intraday-Kerzen); Tagesreihen stehen in zeitreihen und maerkte (Vola aus Tagesbalken)',
+  'table:sqlite_sequence': 'technische Tabelle von SQLite ohne Spielinhalt',
+  'meta:chronicle': 'Firmenchronik: Erzähltexte; die Ereignisse selbst sind in ereignisse gezählt',
+  'modul:chronicle': 'Firmenchronik: Erzähltexte; Ereignisse in ereignisse gezählt',
+  'meta:marks': 'Logo-Zuordnung (Kosmetik); die Logo-Pool-Invariante läuft in invarianten',
+  'modul:marks': 'Logo-Pool (Kosmetik); Invariante in invarianten',
+  'meta:after': 'Wochen- und Feierabendrückblick: Texte für Spieler, keine Balancing-Werte',
+  'modul:after': 'Wochen- und Feierabendrückblick: Texte für Spieler',
+  'meta:analyses': 'Analystenberichte (Texte); Kursziele und Fehlbewertung stehen in maerkte',
+  'modul:analyses': 'Analystenberichte (Texte); Fehlbewertung in maerkte',
+})) excludeDiagnose(area, why);

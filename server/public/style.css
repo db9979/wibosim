@@ -5773,3 +5773,15 @@ table.fd-pay tr.fd-pay-hired th, table.fd-pay tr.fd-pay-hired td { background: c
 }
 @media (pointer: coarse) { .eink-ord .btn { min-width: 44px; min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) { .eink-art * { animation: none !important; } }
+/* ---------- Admin: Diagnose-Export (admindiag.js) */
+.diag-card .admin-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 4px; }
+.diag-more { margin-top: 8px; }
+.diag-more > summary { cursor: pointer; font-size: 0.9em; color: var(--muted); }
+.diag-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 4px 18px; margin-top: 6px; }
+.diag-cols ul { margin: 4px 0 6px; padding-left: 18px; }
+.diag-cols b { display: inline-flex; align-items: center; gap: 6px; }
+.diag-cols .up-t { color: var(--up); }
+.diag-cols .down-t { color: var(--down); }
+.diag-more code { font-size: 0.85em; background: color-mix(in srgb, var(--panel2) 80%, transparent); padding: 1px 4px; border-radius: 4px; }
+.diag-actions { display: flex; justify-content: flex-end; margin-top: 10px; }
+textarea.diag-short { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; min-height: 240px; }

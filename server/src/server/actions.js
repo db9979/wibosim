@@ -44,11 +44,19 @@ export function createActions({ game, guard }) {
   function runAction(p, name, m, { via = 'ws' } = {}) {
     const fn = Object.hasOwn(ACTIONS, name) ? ACTIONS[name] : null;
     if (!fn) throw new Error(via === 'ws' ? 'Unbekannter Befehl' : 'Unbekannte Aktion');
-    if (maintBlocked(name)) throw new Error(game.maintenance.text);
-    if (p) guard.action(p, name, m, { rest: via === 'rest', agent: via === 'mcp' });
-    if (p) game.unl.check(p, name, m, { via });   // Stufen: gesperrte Funktion → Fehlermeldung mit Weg zur Freischaltung
-    const r = fn(p, m) ?? {};
-    if (p && !READ_ONLY.has(name)) game.todo.touch(p.id);
+    const write = !READ_ONLY.has(name);
+    let r;
+    try {
+      if (maintBlocked(name)) throw new Error(game.maintenance.text);
+      if (p) guard.action(p, name, m, { rest: via === 'rest', agent: via === 'mcp' });
+      if (p) game.unl.check(p, name, m, { via });   // Stufen: gesperrte Funktion → Fehlermeldung mit Weg zur Freischaltung
+      r = fn(p, m) ?? {};
+    } catch (e) {
+      if (write && p && !p.rival) game.diag?.onAction(name, e);   // Ablehnungsgründe zählen (diaglog.js)
+      throw e;
+    }
+    if (write && p && !p.rival) game.diag?.onAction(name, null, r);
+    if (p && write) game.todo.touch(p.id);
     return r;
   }
   /** @type {Record<string, (p: any, m: any) => any>} */

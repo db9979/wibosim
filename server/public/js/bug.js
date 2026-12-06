@@ -8,8 +8,20 @@ import { esc, $ } from './util.js';
 
 // ---------------------------------------------------------------- Fehler mitschneiden
 function markBug() { const d = $('#bugDot'); if (d) d.hidden = false; }
-addEventListener('error', (e) => { logError(e.message || 'Fehler', e.filename ? `${e.filename.replace(location.origin, '')}:${e.lineno}:${e.colno}` : ''); markBug(); });
-addEventListener('unhandledrejection', (e) => { logError(`Unbehandelt: ${e.reason?.message ?? String(e.reason)}`, e.reason?.stack?.split('\n')[1]?.trim() ?? ''); markBug(); });
+// Schlanke Meldung an den Server für den Diagnose-Export: nur Fehlertext und Fundstelle, keine Spielerdaten;
+// höchstens fünf je Seitenaufruf, gleiche Meldung nur einmal, mindestens 20 s Abstand
+const sentErr = new Set();
+let lastErrAt = 0;
+function reportClientErr(msg, where) {
+  try {
+    const m = String(msg ?? '').slice(0, 200), now = Date.now();
+    if (!m || sentErr.has(m) || sentErr.size >= 5 || now - lastErrAt < 20_000) return;
+    sentErr.add(m); lastErrAt = now;
+    fetch('/api/clienterr', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ msg: m, where: String(where ?? '').replace(location.origin, '').split('?')[0].slice(0, 120) }) }).catch(() => {});
+  } catch { /* nur Statistik */ }
+}
+addEventListener('error', (e) => { const where = e.filename ? `${e.filename.replace(location.origin, '')}:${e.lineno}:${e.colno}` : ''; logError(e.message || 'Fehler', where); markBug(); reportClientErr(e.message || 'Fehler', where); });
+addEventListener('unhandledrejection', (e) => { const msg = `Unbehandelt: ${e.reason?.message ?? String(e.reason)}`, where = e.reason?.stack?.split('\n')[1]?.trim() ?? ''; logError(msg, where); markBug(); reportClientErr(msg, where); });
 const origErr = console.error.bind(console);
 console.error = (...a) => {
   try { logError(a.map((x) => (x instanceof Error ? x.message : typeof x === 'string' ? x : JSON.stringify(x))).join(' '), 'console'); } catch { /* egal */ }

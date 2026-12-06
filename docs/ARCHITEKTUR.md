@@ -21,7 +21,7 @@ und `ctx.bugs`. Diese Felder deshalb erst beim Aufruf lesen, nicht beim Anlegen.
 | `server/feeds.js` | Nachrichten (RSS, KI-Auswertung, simulierte Meldungen), Energie-Feed | … eine neue externe Datenquelle dazukommt |
 | `server/lifecycle.js` | `every` (Intervalle), sauberes Beenden | – |
 | `routes/base.js` | Express-Grundgerüst, Sicherheitskopfzeilen (CSP), statische Dateien (`finishApp`) | – (Reihenfolge der Middleware beachten) |
-| `routes/*.js` | HTTP-Routen je Bereich: `ops` (Health/Metrics), `account`, `mcp`, `invites`, `admin`, `backups`, `bugs`, `opsdesk` | … eine neue Route dazukommt: in die passende Datei; ein großer neuer Bereich bekommt eine eigene Datei mit `install…(app, ctx)` |
+| `routes/*.js` | HTTP-Routen je Bereich: `ops` (Health/Metrics), `account`, `mcp`, `invites`, `admin`, `backups`, `bugs`, `opsdesk`, `diag` | … eine neue Route dazukommt: in die passende Datei; ein großer neuer Bereich bekommt eine eigene Datei mit `install…(app, ctx)` |
 
 Die Reihenfolge der `install…`-Aufrufe in `index.js` ist die Reihenfolge der Express-Routen. Wer eine
 Route verschiebt, prüft vorher, dass keine frühere Route denselben Pfad abfängt.
@@ -89,6 +89,29 @@ tragen „Admin“ im Namen.
   Spezifität trifft. Danach berechnete Stile und Screenshots vorher und nachher vergleichen.
 - Einige Tests suchen feste Überschriften, zum Beispiel `/* ---------- Firmenporträt` und
   `/* ---------- Feinschliff 2: Prozent-Schnellwahl`. Diese Überschriften nicht umbenennen.
+
+## Diagnose-Export (`diagnose.js`, `diagsections.js`, `diaglog.js`, `diagtargets.js`, `diagreport.js`, `invchecks.js`)
+
+| Datei | Inhalt |
+|---|---|
+| `diagnose.js` | Register (`registerDiagnose`, `excludeDiagnose`), Anonymisierung (`Anon`, `scrub`), Export bauen, gzip |
+| `diagsections.js` | alle Abschnitte des Exports und die ausdrücklichen Ausnahmen mit Begründung |
+| `diaglog.js` | `g.diag`: laufende Zähler der Saison (Geldströme, Handel, Ablehnungen, Nachrichten, Feeds, Spieltakt, HTTP, Browser-Fehler), Tagesverlauf über 120 Handelstage; gespeichert gebündelt mit dem Spielstand |
+| `diagtargets.js` | `BALANCE_TARGETS`: die einzige Quelle für Zielwerte und Ampelgrenzen |
+| `diagreport.js` | Prüfbericht mit Ampel, Vergleich zweier Exporte, Kurzfassung (`scripts/diagnose.mjs`) |
+| `invchecks.js` | Invarianten, gemeinsam für die Prüf-Simulation (`test/simkit.js`) und die Live-Prüfung im Export |
+| `routes/diag.js` | `GET /api/admin/diagnose`, `POST /api/clienterr`, Antwortzeiten-Middleware |
+
+Zähler kommen über `g.diag?.…` an wenigen Stellen in die Spiellogik (Ausführung, Order-Aktionen, Nachrichten, Feeds,
+Ereignisprotokoll, Handelsschluss). Sie sind immer optional verkettet, damit Tests ohne Diagnose-Protokoll laufen.
+
+**Regel für neue Datenfelder:** Wer einen neuen gespeicherten Bereich anlegt (Feld im Meta-Schnappschuss, Tabelle,
+Meta-Eintrag, Spielerfeld, Modul mit eigenem Zustand, Einstellungsgruppe), ergänzt einen Diagnose-Abschnitt in
+`diagsections.js` (Eintrag in `covers`) **oder** nimmt ihn dort mit `excludeDiagnose(bereich, begründung)` aus.
+`src/diagnose.test.js` sammelt die tatsächlichen Bereiche ein und schlägt bei einem nicht eingeordneten Bereich fehl.
+Personenbezogenes (Namen, Kontakte, Texte von Spielern) wird ausgenommen oder nur über `anon.pid()` als Kürzel
+ausgegeben; kommt dabei ein neues Feld mit Klartext dazu, wird der Anonymisierungs-Test in `diagnose.test.js` um einen
+passenden Testwert erweitert.
 
 ## Prüfen nach Umbauten
 

@@ -138,7 +138,8 @@ export function parseFeed(xmlText, url = '') {
     const link = links.map((l) => (typeof l === 'string' ? l : l?.['@_href'] ?? text(l))).find((l) => /^https?:\/\//i.test(l ?? '')) ?? null;
     const key = text(it.guid) || text(it.id) || link || title;
     const desc = clean(it.description ?? it.summary ?? it['content:encoded'] ?? '').slice(0, 600);
-    items.push({ key, title: title.slice(0, 300), desc, link });
+    const pub = Date.parse(text(it.pubDate) || text(it.published) || text(it.updated) || text(it['dc:date']) || '');
+    items.push({ key, title: title.slice(0, 300), desc, link, pub: Number.isFinite(pub) ? pub : null });
   }
   return { source: source.slice(0, 80), items };
 }
@@ -249,7 +250,8 @@ export class NewsFeed {
    * Der erste Abruf eines Feeds zeigt seine Meldungen nur an (ältere Meldungen, kein Kursimpuls).
    * llm: optionaler LlmAnalyzer – bei Fehlern gilt das Regelwerk
    */
-  constructor({ feeds = DEFAULT_FEEDS, onNews, intervalMs = 5 * 60_000, llm = null }) {
+  constructor({ feeds = DEFAULT_FEEDS, onNews, intervalMs = 5 * 60_000, llm = null, onStat = null }) {
+    this.onStat = onStat;        // Statistik je Abruf für den Diagnose-Export (diaglog.js feedStat)
     this.feeds = interleaveByHost([...new Set(feeds)]);
     this.llm = llm;
     this.onNews = onNews;
@@ -306,11 +308,12 @@ export class NewsFeed {
   async pollOne(url) {
     const info = feedInfo(url);
     const quiet = !this.primed.has(url);
-    let fresh = 0;
+    let fresh = 0, dup = 0, delaySum = 0, delayN = 0;
     try {
       const f = await fetchFeed(url);
       for (const it of f.items.slice(0, 15)) {
-        if (this.seen.has(it.key) || this.seen.has(it.link)) continue;
+        if (this.seen.has(it.key) || this.seen.has(it.link)) { dup++; continue; }
+        if (!quiet && it.pub && it.pub <= Date.now()) { delaySum += Date.now() - it.pub; delayN++; }
         this.seen.add(it.key);
         if (it.link) this.seen.add(it.link);   // dieselbe Meldung in mehreren Rubriken desselben Anbieters
         // Beim ersten Abruf nur anzeigen, keinen Kursimpuls auslösen (alte Nachrichten) – dann auch kein Sprachmodell bemühen
@@ -319,8 +322,10 @@ export class NewsFeed {
         fresh++;
       }
       this.status[url] = { ok: true, at: Date.now(), error: null, items: f.items.length, fresh };
+      try { this.onStat?.(url, { ok: true, items: f.items.length, fresh, dup, overflow: Math.max(0, f.items.length - 15), delaySum, delayN, quiet }); } catch { /* nur Statistik */ }
     } catch (e) {
       this.status[url] = { ok: false, at: Date.now(), error: String(e.message ?? e).slice(0, 160), items: 0, fresh: 0 };
+      try { this.onStat?.(url, { ok: false, kind: e instanceof FeedError ? e.kind : 'error', error: this.status[url].error }); } catch { /* nur Statistik */ }
       console.warn(`[news] Feed nicht erreichbar: ${url} (${e.message})`);
     }
     this.primed.add(url);

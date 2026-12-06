@@ -95,6 +95,7 @@ export class Game {
     this.tax?.onFill(f);          // Abgeltungsteuer einbehalten/erstatten (setzt f.tax)
     this.holdings?.noteFill(f);   // Meldeschwellen am Ende des Takts prüfen
     this.exp?.goals.noteFill(f);  // Saisonziele (seasongoals.js)
+    this.diag?.onFill(f);         // Geldströme je Buchungsart (diaglog.js)
   }
 
   metaSnapshot(opts) { return loadSave.metaSnapshot(this, opts); }
@@ -439,6 +440,7 @@ export class Game {
     this.rivals.onNews(n);
     this.ipo?.onNews(n);
     try { this.press?.onNews(n); } catch (e) { console.warn('[presse]', e.message); }
+    try { this.diag?.onNews(n); } catch (e) { console.warn('[diagnose]', e.message); }   // Nachrichtenwirkung (diaglog.js)
   }
 
   /** Last einer echten Meldung je Kanal buchen und Dämpfung bestimmen (newsbudget.js) */
@@ -460,6 +462,7 @@ export class Game {
   }
 
   log(kind, text, extra = {}) {
+    this.diag?.count('ereignis', kind);
     this.events.unshift({ kind, text, ts: Date.now(), ...extra });
     if (this.events.length > 200) this.events.pop();
     this.broadcast({ type: 'event', event: this.events[0] });

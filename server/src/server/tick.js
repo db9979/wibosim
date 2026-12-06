@@ -188,6 +188,7 @@ export function createNet({ game, hub }) {
     for (let i = 0; i < SYS_TICK_LE.length; i++) if (dt <= SYS_TICK_LE[i]) sysTick.le[i]++;
     sysTick.sum += dt;
     if (metrics.ticks > 3) sysTick.max = Math.max(sysTick.max, dt);   // ohne die ersten Takte (Anlauf)
+    if (metrics.ticks > 3) game.diag?.onTick(dt);   // Mittel und Spitze je Tag und Saison (diaglog.js)
     const open = ['opening', 'continuous', 'closing'].includes(game.market.phase);
     const wait = open ? settings.game.tickMs : game.clock.closedTickMs();
     scheduleDisplay(wait);    // auch nachts: Krypto handelt rund um die Uhr (displayStep prüft den Handelsstatus je Wert)

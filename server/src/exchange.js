@@ -549,6 +549,7 @@ export class Exchange {
       try {
         const o = this.#placeNow(acc, s, { side: c.side, type: c.type === 'stoplimit' ? 'limit' : 'market', qty, price: c.limit, tif: 'day', meta: gap ? { openGap: gap } : {} });
         this.g.coach?.noteTrigger(c, { trig, qty, price: s.last, filled: o.filled ?? 0, status: o.status });
+        this.g.diag?.count('risiko', `ausgeloest:${c.type}`);
         const what = `${c.side === 'buy' ? 'Kauf' : 'Verkauf'} ${qty} × ${c.symbol}`;
         const text = gap
           ? `${label} zur Eröffnung ausgelöst: ${what} – Eröffnungskurs ${fmt(gap.open)} € statt Auslöser ${fmt(trig)} € (Lücke ${gap.pct > 0 ? '+' : gap.pct < 0 ? '−' : ''}${fmt(Math.abs(gap.pct))} %)`
@@ -684,6 +685,7 @@ export class Exchange {
       }));
     }
     // Mehrfachkonten (multiacct.js): Werte-Verschiebung zwischen zwei Spielern über das Orderbuch
+    g.diag?.onTrade(s, t, buyer, seller);   // Handelsanteile, Slippage, Spielerpaare (diaglog.js)
     if (buyer && seller) g.multi?.noteTrade({ buyerOwner: g.ownerOf(buyer), sellerOwner: g.ownerOf(seller), price: t.price, qty: t.qty, mid: t.auction ? t.price : (s.midBefore ?? s.last) });
   }
 
@@ -736,6 +738,7 @@ export class Exchange {
     s.instJob = null;
     const txt = `Volatilitätsunterbrechung ${s.symbol}: ${reason} – Auktion bis ca. ${new Date(s.volaEndsAt).toLocaleTimeString('de-DE', { timeZone: this.cfg.timezone })}`;
     this.g.log('halt', txt);
+    this.g.diag?.count('handel', 'volaUnterbrechung');
     this.g.addNews({ id: `halt-${this.now()}-${s.symbol}`, title: txt, source: 'Börse', real: false, sentiment: 0, sectors: [], symbol: s.symbol, ts: this.now() }, false);
   }
 
@@ -758,6 +761,7 @@ export class Exchange {
     for (const s of this.g.stocks.values()) { if (s.allDay) continue; s.volaEndsAt = 0; this.startVola(s, `marktweite Unterbrechung Stufe ${lvl}`, lvl === 1 ? 3 : 6); }
     const txt = `Marktweite Handelsunterbrechung (Stufe ${lvl}): WIBO-10 ${(ch * 100).toFixed(1)} %`;
     this.g.log('halt', txt);
+    this.g.diag?.count('handel', 'marktweiteUnterbrechung');
   }
 
   // ================================================================ Margin
@@ -805,6 +809,7 @@ export class Exchange {
       g.markDirty(acc);
       const txt = `Margin Call: ${covered} Stück Short-Positionen von ${owner?.name ?? '?'}${acc.owner ? ' (Battle-Depot)' : ''} zwangsweise eingedeckt`;
       g.log('margin', txt);
+      g.diag?.count('risiko', 'marginCall');
       g.sendTo(g.ownerOf(acc), { type: 'marginCall', text: txt });
       g.notify(owner?.id, { kind: 'margin', title: 'Margin Call', text: `${txt}. Eigenkapital lag unter ${Math.round(cfg.maintMargin * 100)} % des Short-Volumens.`, email: 'margin' });
       g.unlock(owner, 'margin_call');
@@ -885,6 +890,7 @@ export class Exchange {
         const s = this.g.stocks.get(r.symbol);
         if (!this.isContinuous(s)) return true;
         const res = this.#submitContinuous(s, { ownerId: acc.id, group: this.g.ownerOf(acc), side: 'buy', type: 'limit', price: roundTick(s.last * 1.03), qty: q - r.targetShort, tif: 'ioc' }, true);
+        if (res.order.filled) this.g.diag?.count('risiko', 'zwangseindeckungRueckruf');
         if (res.order.filled) this.g.notify(this.g.ownerOf(acc), { kind: 'margin', title: `Zwangseindeckung ${r.symbol}`, text: `${res.order.filled} Stück wegen Rückruf eingedeckt.` });
         return res.order.filled < q - r.targetShort;
       });
@@ -967,6 +973,7 @@ export class Exchange {
     for (const s of this.g.stocks.values()) {
       for (const o of s.book.removeWhere((o) => isBot(o.ownerId), 'cancelled')) void o;
       const expired = s.book.removeWhere((o) => o.tif === 'day');
+      if (expired.length) this.g.diag?.count('orders', 'verfallen', expired.length);
       const byOwner = new Map();
       for (const o of expired) {
         this.#dropChildren(o.id);

@@ -35,6 +35,8 @@ export function hookServerLog() {
   }
 }
 export const recentServerLog = (sinceMs = 30 * 60_000) => serverLog.filter((l) => l.ts >= Date.now() - sinceMs).slice(-60);
+/** Ringpuffer der letzten console.warn/error (bereinigt) für den Diagnose-Export */
+export const serverLogTail = (n = 200) => serverLog.slice(-n);
 
 /** Geheimnisse und Adressen aus Texten entfernen */
 export function redact(s) {
