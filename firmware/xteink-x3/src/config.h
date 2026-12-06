@@ -4,7 +4,7 @@
 #pragma once
 
 #ifndef WIBO_FW_VERSION
-#define WIBO_FW_VERSION "1.0.1"
+#define WIBO_FW_VERSION "1.1.0"
 #endif
 // Adresse des Spiels (z. B. https://boerse.example.org); leer = im Einrichtungs-WLAN eintragen
 #ifndef WIBO_SERVER_URL
@@ -102,6 +102,9 @@
 #ifndef WIBO_RESET_HOLD_MS
 #define WIBO_RESET_HOLD_MS 10000  // beim Start „Weiter“ so lange halten = Werkseinstellungen
 #endif
+#ifndef WIBO_PORTAL_HOLD_MS
+#define WIBO_PORTAL_HOLD_MS 3000  // beim Start „Zurück“ so lange halten = Einrichtungs-WLAN öffnen (WLANs verwalten)
+#endif
 
 // ---------------------------------------------------------------- Akku (Ladestandsmesser BQ27220 über I²C)
 #ifndef WIBO_PIN_SDA
@@ -129,7 +132,25 @@
 #define WIBO_HOME_AFTER_MS 600000 // 10 Minuten ohne Tastendruck → zurück auf Seite 1
 #endif
 #ifndef WIBO_PORTAL_TIMEOUT_MS
-#define WIBO_PORTAL_TIMEOUT_MS 900000
+#define WIBO_PORTAL_TIMEOUT_MS 900000  // Einrichtung (noch kein WLAN) und manuell geöffnetes Einrichtungs-WLAN
+#endif
+// Einrichtungs-WLAN bei unbekanntem Standort: so viele Minuten offen (Vorgabe, im Einrichtungs-WLAN änderbar; 0 = nie)
+#ifndef WIBO_PORTAL_AUTO_MIN
+#define WIBO_PORTAL_AUTO_MIN 5
+#endif
+
+// ---------------------------------------------------------------- WLAN
+#ifndef WIBO_MAX_WIFI
+#define WIBO_MAX_WIFI 5           // so viele WLANs lassen sich speichern
+#endif
+#ifndef WIBO_WIFI_FAST_MS
+#define WIBO_WIFI_FAST_MS 6000    // Schnellstart: zuletzt genutztes Netz (Kanal + Zugangspunkt bekannt) so lange probieren
+#endif
+#ifndef WIBO_WIFI_CONNECT_MS
+#define WIBO_WIFI_CONNECT_MS 10000  // je Netz nach der Suche
+#endif
+#ifndef WIBO_WIFI_TRIES
+#define WIBO_WIFI_TRIES 3         // so viele sichtbare bekannte Netze nacheinander probieren (stärkstes zuerst)
 #endif
 #ifndef WIBO_OTA_MIN_BATTERY
 #define WIBO_OTA_MIN_BATTERY 30

@@ -95,16 +95,29 @@ void message(const char *title, const char *const *lines, size_t n, const char *
 void portal(const char *apName, const char *ip) {
   String a = String("1. Mit dem Handy das WLAN \"") + apName + "\" verbinden.";
   String b = String("2. Die Einrichtungsseite öffnet sich von selbst (sonst http://") + ip + " im Browser).";
-  const char *lines[] = {a.c_str(), b.c_str(), "3. Heim-WLAN (2,4 GHz) wählen, Passwort eingeben, speichern.",
+  const char *lines[] = {a.c_str(), b.c_str(),
+                         "3. WLAN (2,4 GHz) wählen, Passwort eingeben, speichern. Bis zu 5 WLANs möglich, z. B. Zuhause und Büro.",
                          "Danach zeigt das Display einen Code zum Koppeln mit deinem Spielkonto."};
   message("WLAN einrichten", lines, 4, "Werkseinstellungen: beim Start \"Weiter\" 10 s halten.");
 }
 
-void noWifi(const char *ssid) {
-  String a = String("Das WLAN \"") + ssid + "\" ist nicht erreichbar.";
-  const char *lines[] = {a.c_str(), "Das Gerät versucht es bei der nächsten Aktualisierung erneut.",
-                         "Neues WLAN: beim Start \"Weiter\" 10 s halten (setzt das Gerät zurück)."};
-  message("Keine Verbindung", lines, 3, "Taste drücken: sofort erneut versuchen.");
+void wifiPortal(const char *title, const char *reason, const char *apName, const char *apPass, const char *ip, int minutes) {
+  String a = String("Mit dem Handy das WLAN \"") + apName + "\" verbinden. Passwort: " + apPass;
+  String b = String("Die Einrichtungsseite öffnet sich von selbst (sonst http://") + ip +
+             "). Dort WLANs hinzufügen oder löschen. Gespeicherte WLANs und Kopplung bleiben erhalten.";
+  String c = String("Noch ") + minutes + (minutes == 1 ? " Minute" : " Minuten") + " offen" +
+             (reason ? ", danach sucht das Gerät regelmäßig weiter." : ".");
+  const char *withReason[] = {reason ? reason : "", a.c_str(), b.c_str(), c.c_str()};
+  const char *const *lines = reason ? withReason : withReason + 1;
+  message(title, lines, reason ? 4 : 3, reason ? "Taste drücken: sofort erneut suchen." : "Taste drücken: beenden.");
+}
+
+void wifiLost(const char *title, const char *reason, int reopenMin) {
+  String b = reopenMin > 0 ? String("Neues WLAN einrichten: Einschaltknopf drücken - das Einrichtungs-WLAN \"") + WIBO_AP_NAME +
+                                 "\" öffnet sich wieder für " + reopenMin + " Minuten."
+                           : String("Neues WLAN einrichten: \"Zurück\" halten, Einschaltknopf kurz drücken, \"Zurück\" noch 3 s halten.");
+  const char *lines[] = {reason, "Das Gerät sucht in wachsenden Abständen weiter (höchstens stündlich).", b.c_str()};
+  message(title, lines, 3, "WLANs verwalten: beim Start \"Zurück\" 3 s halten.");
 }
 
 void serverError(const char *detail) {
@@ -135,7 +148,7 @@ void updating(const char *version) {
 }
 
 void factoryReset() {
-  const char *lines[] = {"WLAN und Kopplung wurden gelöscht.", "Das Gerät startet jetzt neu und öffnet das Einrichtungs-WLAN."};
+  const char *lines[] = {"Alle WLANs und die Kopplung wurden gelöscht.", "Das Gerät startet jetzt neu und öffnet das Einrichtungs-WLAN."};
   message("Zurückgesetzt", lines, 2);
 }
 }  // namespace screens

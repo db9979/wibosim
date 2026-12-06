@@ -1,5 +1,5 @@
 // WiBoSim-Infomonitor – Firmware für das Xteink X3 (ESP32-C3, E-Ink 792 × 528).
-// Ablauf je Aufwachen: WLAN → (Kopplung) → Seite holen und anzeigen → kurz auf Tasten warten → Tiefschlaf bis zur
+// Ablauf je Aufwachen: WLAN (zuletzt genutztes zuerst, sonst das stärkste bekannte) → (Kopplung) → Seite holen und anzeigen → kurz auf Tasten warten → Tiefschlaf bis zur
 // nächsten Aktualisierung (Takt bestimmt der Server über X-Refresh). Protokoll und Bitformat: docs/INFOMONITOR.md.
 #include <Arduino.h>
 #include <WiFi.h>
@@ -27,6 +27,12 @@ RTC_DATA_ATTR bool rtcErrorShown = false;
 RTC_DATA_ATTR bool rtcBlockedShown = false;
 RTC_DATA_ATTR char rtcEtag[kEtags][48];
 RTC_DATA_ATTR char rtcOtaFailed[16];
+// Schnellstart: zuletzt erfolgreiches WLAN mit Zugangspunkt und Kanal (spart die Suche und damit Strom)
+RTC_DATA_ATTR char rtcSsid[33];
+RTC_DATA_ATTR uint8_t rtcBssid[6];
+RTC_DATA_ATTR uint8_t rtcChannel = 0;
+// Aufwachen ohne WLAN am Stück (0 = letztes Mal verbunden); das Einrichtungs-WLAN öffnet nur beim ersten oder nach Tastendruck
+RTC_DATA_ATTR uint8_t rtcNoWifi = 0;
 
 Settings cfg;
 int batteryPct = -1;
@@ -56,13 +62,146 @@ void failed(void (*show)()) {
   }
 }
 
-bool connectWifi() {
+const char *wifiStatus(wl_status_t st) {
+  switch (st) {
+    case WL_CONNECTED: return "verbunden";
+    case WL_NO_SSID_AVAIL: return "Netz nicht gefunden";
+    case WL_CONNECT_FAILED: return "abgelehnt (Passwort?)";
+    case WL_CONNECTION_LOST: return "Verbindung verloren";
+    case WL_DISCONNECTED: return "keine Antwort";
+    default: return "unbekannt";
+  }
+}
+
+// eine Verbindung versuchen; channel/bssid optional (beschleunigt, wenn bekannt)
+bool tryJoin(const WifiNet &n, int32_t channel, const uint8_t *bssid, uint32_t timeoutMs) {
+  WiFi.disconnect();
+  WiFi.begin(n.ssid.c_str(), n.pass.length() ? n.pass.c_str() : nullptr, channel, bssid);
+  const uint32_t t0 = millis();
+  wl_status_t st = WiFi.status();
+  while (millis() - t0 < timeoutMs) {
+    st = WiFi.status();
+    if (st == WL_CONNECTED) break;
+    // eindeutige Absage erst nach einer Weile werten (direkt nach begin() kann noch der alte Zustand stehen)
+    if (millis() - t0 > 1500 && (st == WL_CONNECT_FAILED || st == WL_NO_SSID_AVAIL)) break;
+    delay(50);
+  }
+  if (st == WL_CONNECTED) {
+    Serial.printf("[wlan] verbunden mit \"%s\" nach %lu ms, Signal %d dBm, Kanal %d, IP %s\n", n.ssid.c_str(),
+                  (unsigned long)(millis() - t0), WiFi.RSSI(), WiFi.channel(), WiFi.localIP().toString().c_str());
+    strlcpy(rtcSsid, n.ssid.c_str(), sizeof(rtcSsid));
+    memcpy(rtcBssid, WiFi.BSSID(), sizeof(rtcBssid));
+    rtcChannel = (uint8_t)WiFi.channel();
+    return true;
+  }
+  Serial.printf("[wlan] \"%s\": %s nach %lu ms\n", n.ssid.c_str(), wifiStatus(st), (unsigned long)(millis() - t0));
+  return false;
+}
+
+enum class Net : uint8_t { OK, NONE_VISIBLE, FAILED };
+String failedSsid;  // bei FAILED: stärkstes sichtbares bekanntes Netz
+
+Net connectWifi() {
+  WiFi.persistent(false);  // Zugangsdaten nicht zusätzlich in den WLAN-Speicher des Chips schreiben (Flash schonen)
   WiFi.mode(WIFI_STA);
   WiFi.setHostname("wibosim-monitor");
-  WiFi.begin(cfg.ssid.c_str(), cfg.pass.c_str());
+  Serial.printf("[wlan] %d WLAN%s gespeichert\n", cfg.netCount, cfg.netCount == 1 ? "" : "s");
+
+  // 1. Schnellstart: zuletzt erfolgreiches Netz direkt (ohne Suche)
+  const int last = rtcChannel ? cfg.find(String(rtcSsid)) : -1;
+  if (last >= 0) {
+    Serial.printf("[wlan] Schnellstart mit \"%s\" (Kanal %d) …\n", rtcSsid, rtcChannel);
+    if (tryJoin(cfg.nets[last], rtcChannel, rtcBssid, WIBO_WIFI_FAST_MS)) return Net::OK;
+    rtcChannel = 0;  // beim nächsten Mal nicht wieder blind probieren
+  }
+
+  // 2. Suchen und unter den bekannten sichtbaren Netzen das stärkste nehmen
+  Serial.println("[wlan] suche WLANs …");
+  WiFi.disconnect();
   const uint32_t t0 = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - t0 < 15000) delay(100);
-  return WiFi.status() == WL_CONNECTED;
+  const int found = WiFi.scanNetworks();
+  Serial.printf("[wlan] %d WLAN%s in Reichweite (Suche %lu ms)\n", found < 0 ? 0 : found, found == 1 ? "" : "s",
+                (unsigned long)(millis() - t0));
+  struct Cand {
+    int net, rssi;
+    int32_t channel;
+    uint8_t bssid[6];
+  } cand[WIBO_MAX_WIFI];
+  int nc = 0;
+  for (int i = 0; i < found; i++) {
+    const int k = cfg.find(WiFi.SSID(i));
+    if (k < 0) continue;
+    int j = 0;
+    while (j < nc && cand[j].net != k) j++;
+    if (j == nc) nc++;
+    else if (WiFi.RSSI(i) <= cand[j].rssi) continue;  // gleiches Netz, mehrere Zugangspunkte: den stärksten nehmen
+    cand[j].net = k;
+    cand[j].rssi = WiFi.RSSI(i);
+    cand[j].channel = WiFi.channel(i);
+    memcpy(cand[j].bssid, WiFi.BSSID(i), 6);
+  }
+  WiFi.scanDelete();
+  for (int i = 1; i < nc; i++)
+    for (int j = i; j > 0 && cand[j].rssi > cand[j - 1].rssi; j--) std::swap(cand[j], cand[j - 1]);
+  if (!nc) {
+    Serial.println("[wlan] keines der gespeicherten WLANs ist in Reichweite");
+    return Net::NONE_VISIBLE;
+  }
+  for (int i = 0; i < nc; i++)
+    Serial.printf("[wlan] bekannt und sichtbar: \"%s\" %d dBm, Kanal %ld\n", cfg.nets[cand[i].net].ssid.c_str(), cand[i].rssi,
+                  (long)cand[i].channel);
+  for (int i = 0; i < nc && i < WIBO_WIFI_TRIES; i++) {
+    Serial.printf("[wlan] verbinde mit \"%s\" …\n", cfg.nets[cand[i].net].ssid.c_str());
+    if (tryJoin(cfg.nets[cand[i].net], cand[i].channel, cand[i].bssid, WIBO_WIFI_CONNECT_MS)) return Net::OK;
+  }
+  failedSsid = cfg.nets[cand[0].net].ssid;
+  return Net::FAILED;
+}
+
+// Kein WLAN: beim ersten Fehlschlag am Stück oder nach Druck auf den Einschaltknopf das Einrichtungs-WLAN öffnen,
+// sonst nur schlafen (wachsender Abstand). So läuft der Akku an einem fremden Ort nicht leer.
+// Kehrt nur zurück, wenn nach der Einrichtung doch eine Verbindung zustande kam.
+void noWifi(Net why) {
+  static String reason;
+  const bool none = why == Net::NONE_VISIBLE;
+  const char *title = none ? "Kein bekanntes WLAN" : "Keine WLAN-Verbindung";
+  reason = none ? String("Keines der gespeicherten WLANs ist hier erreichbar.")
+                : String("Das WLAN \"") + failedSsid + "\" ist da, aber die Verbindung klappt nicht. Passwort prüfen.";
+  const bool first = rtcNoWifi == 0;
+  if (rtcNoWifi < 250) rtcNoWifi++;
+  WiFi.disconnect(true);
+  if (cfg.portalMin > 0 && (first || hw::wokeByButton())) {
+    Serial.printf("[wlan] %s – öffne das Einrichtungs-WLAN für %d Minuten (%s)\n", title, cfg.portalMin,
+                  first ? "erster Fehlschlag am Stück" : "Einschaltknopf");
+    const portal::Result r = portal::run(cfg, portal::Mode::NO_WIFI, (uint32_t)cfg.portalMin * 60000UL, title, reason.c_str());
+    clearEtags();  // das Display zeigt die Anleitung: nächste Seite sicher neu zeichnen
+    if (r != portal::Result::TIMEOUT) {
+      Serial.println("[wlan] Einrichtung beendet, suche erneut …");
+      if (connectWifi() == Net::OK) return;
+    }
+    screens::wifiLost(title, reason.c_str(), cfg.portalMin);  // Einrichtungs-WLAN ist zu: Hinweis anpassen
+    rtcErrorShown = true;
+  } else {
+    Serial.printf("[wlan] %s (%u. Mal am Stück), nächster Versuch später\n", title, rtcNoWifi);
+    if (!rtcErrorShown) {
+      screens::wifiLost(title, reason.c_str(), cfg.portalMin);
+      rtcErrorShown = true;
+      clearEtags();
+    }
+  }
+  if (rtcFails < 250) rtcFails++;
+  sleepBackoff();
+}
+
+// Einrichtungs-WLAN von Hand: beim Start „Zurück“ halten (Gerät wacht nur über den Einschaltknopf auf)
+void checkManualPortal() {
+  if (!cfg.hasWifi() || esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER) return;  // ohne WLAN öffnet es ohnehin
+  if (!hw::backDown()) return;
+  Serial.println("[portal] \"Zurück\" gehalten …");
+  if (hw::backHoldTime(WIBO_PORTAL_HOLD_MS) < WIBO_PORTAL_HOLD_MS) return;
+  Serial.println("[portal] von Hand geöffnet");
+  portal::run(cfg, portal::Mode::MANUAL, WIBO_PORTAL_TIMEOUT_MS);
+  clearEtags();  // das Display zeigt noch die Anleitung: nächste Seite sicher neu zeichnen
 }
 
 // Werkseinstellungen: beim Start „Weiter“ lange halten
@@ -149,10 +288,19 @@ void setup() {
     rtcErrorShown = rtcBlockedShown = false;
     clearEtags();
     memset(rtcOtaFailed, 0, sizeof(rtcOtaFailed));
+    memset(rtcSsid, 0, sizeof(rtcSsid));
+    rtcChannel = 0;
+    rtcNoWifi = 0;
   }
   checkFactoryReset();
   cfg.load();
-  if (!cfg.hasWifi() || !cfg.server.length()) portal::run(cfg);
+  checkManualPortal();
+  if (!cfg.hasWifi() || !cfg.server.length()) {
+    Serial.println("[start] noch nicht eingerichtet");
+    portal::run(cfg, cfg.hasWifi() ? portal::Mode::MANUAL : portal::Mode::SETUP, WIBO_PORTAL_TIMEOUT_MS);
+    clearEtags();
+    if (!cfg.hasWifi() || !cfg.server.length()) sleepFor(0);  // nur der Einschaltknopf weckt
+  }
 
   batteryPct = hw::battery();
   if (batteryPct >= 0 && batteryPct <= 3) {
@@ -165,10 +313,9 @@ void setup() {
   if (sinceInput() * 1000ULL >= WIBO_HOME_AFTER_MS) page = 1;
   else if (hw::wokeByButton()) { page = page % max(1, rtcPages) + 1; rtcLastInput = time(nullptr); }
 
-  if (!connectWifi()) {
-    failed([] { screens::noWifi(cfg.ssid.c_str()); });
-    sleepBackoff();
-  }
+  const Net net = connectWifi();
+  if (net != Net::OK) noWifi(net);
+  rtcNoWifi = 0;
   if (!cfg.paired()) pair();
 
   for (;;) {

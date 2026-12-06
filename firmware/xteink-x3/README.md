@@ -9,10 +9,11 @@ pio run -e x3 -t upload       # per USB flashen
 
 | Datei | Inhalt |
 |---|---|
-| `src/main.cpp` | Ablauf: WLAN, Kopplung, Seite laden, Tasten, Tiefschlaf, OTA-Auslöser |
+| `src/main.cpp` | Ablauf: WLAN (Schnellstart, stärkstes bekanntes Netz, neuer Standort), Kopplung, Seite laden, Tasten, Tiefschlaf, OTA-Auslöser |
 | `src/api.cpp` | Geräte-API (Kopplung, Bild direkt ins Display streamen, OTA mit SHA-256) |
 | `src/epd.cpp` | Displaytreiber (UC81xx-Befehlssatz, Werte aus `config.h`) |
-| `src/portal.cpp` | Einrichtungs-WLAN „WiBoSim-Monitor“ mit Captive Portal |
+| `src/portal.cpp` | Einrichtungs-WLAN „WiBoSim-Monitor“ mit Captive Portal (bis zu 5 WLANs verwalten) |
+| `src/settings.cpp` | gespeicherte Einstellungen (NVS), Übernahme des einzelnen WLANs aus 1.0.x |
 | `src/screens.cpp` | lokale Bildschirme (Einrichtung, Fehler, Update) |
 | `src/hw.cpp` | Tasten, Akku (BQ27220), Tiefschlaf |
 | `src/config.h` | alle Pins und Einstellungen (per `-D` überschreibbar) |
