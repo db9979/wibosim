@@ -1,6 +1,6 @@
 {
   "name": "wibosim-server",
-  "version": "0.89.1",
+  "version": "0.89.2",
   "description": "WiBoSim – Wirtschafts- & Börsensimulation (Multiplayer)",
   "type": "module",
   "main": "src/index.js",

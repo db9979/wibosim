@@ -249,7 +249,8 @@ export function policyHtml({ game: g, news, smtp, upkeep, backupKeep = 7, versio
 <meta name="theme-color" content="#0b0f17"><title>WiBoSim – Datenschutzhinweis</title>
 <script src="js/theme-init.js"></script><link rel="stylesheet" href="style.css"><link rel="icon" href="favicon.svg" type="image/svg+xml"></head>
 <body class="dat-policy-page"><main class="dat-policy" id="main">
-<header class="dat-policy-head"><a class="btn ghost small" href="/">Zurück zum Spiel</a><h1>Datenschutzhinweis</h1>
+<nav class="dat-policy-bar" aria-label="Navigation"><a class="btn ghost small" href="/">Zurück zum Spiel</a></nav>
+<header class="dat-policy-head"><h1>Datenschutzhinweis</h1>
 <p class="muted">WiBoSim ist ein privat betriebenes Börsen- und Wirtschaftsspiel mit Spielgeld. Hier steht ehrlich, welche Daten dabei anfallen, wozu und wie lange.</p></header>
 ${sec('1. Verantwortlich', `<p>${ph(operatorLines(g.datOperator), 'Name und Anschrift des Betreibers')}</p>
   <p><b>Kontakt für Datenschutzfragen:</b> ${ph(g.datContact, 'E-Mail-Adresse')}</p>
@@ -284,6 +285,7 @@ ${sec('7. Deine Rechte', `<ul class="dat-list">
   <li><b>Widerspruch und Beschwerde:</b> Du kannst dich jederzeit an die Spielleitung oder an eine Datenschutz-Aufsichtsbehörde wenden.</li>
   </ul>`)}
 ${String(g.datPolicyExtra ?? '').trim() ? sec('8. Weitere Hinweise des Betreibers', `<p>${escH(g.datPolicyExtra).replace(/\n/g, '<br>')}</p>`) : ''}
+<p class="dat-policy-foot"><a class="btn small" href="/">Zurück zum Spiel</a></p>
 <p class="muted small dat-policy-foot">Stand: Version ${escH(version)} · Diese Seite wird aus den aktuellen Einstellungen des Servers erzeugt.</p>
 </main></body></html>`;
 }

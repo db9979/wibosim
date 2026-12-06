@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.89.2', date: '2026-12-06', title: 'Datenschutzseite in der App bedienbar', items: [
+    { type: 'fix', text: 'Datenschutzhinweis in der iPhone-App: Der Knopf „Zurück zum Spiel“ lag unter der Statusleiste und war nicht erreichbar. Er sitzt jetzt in einer Leiste, die beim Scrollen oben stehen bleibt; am Seitenende gibt es einen zweiten Zurück-Knopf.' },
+  ] },
   { version: '0.89.1', date: '2026-12-06', title: 'Schönere Auswahlknöpfe', items: [
     { type: 'fix', text: 'Meine Firma, Vorstandssitzung: Die Auswahlknöpfe (Preisstrategie, Ausrichtung, Verschuldung …) hatten kleinen grauen Text oben in der Ecke und ungleiche Höhen. Jetzt gleich große Knöpfe mit mittigem Text, die gewählte Option hell hervorgehoben; auf dem Handy nutzt ein einzelner letzter Knopf die ganze Breite.' },
   ] },
