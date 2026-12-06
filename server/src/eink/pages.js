@@ -7,12 +7,15 @@ import { newsCat, NEWS_CATS } from '../../public/js/newscat.js';
 import { qrMatrix } from '../../public/js/qr.js';
 import { W, H, LEVELS } from './render.js';
 import { textWidth, fit, wrap } from './fontmetrics.js';
+import { noteState } from './notes.js';
+import { catOf } from '../../public/js/notifycore.js';
 
 export const PAGES = [
   { id: 'markt', title: 'Markt & Depot' },
   { id: 'meldungen', title: 'Meldungen & Termine' },
   { id: 'firma', title: 'Meine Firma & Clan' },
   { id: 'aufgaben', title: 'Aufgaben & Ligen' },
+  { id: 'benachrichtigungen', title: 'Benachrichtigungen' },   // eigene Benachrichtigungen (unten, „Benachrichtigungen“)
 ];
 export const PAGE_IDS = PAGES.map((p) => p.id);
 const HEAD = { markt: 'Markt & Depot', meldungen: 'Meldungen', firma: 'Meine Firma', aufgaben: 'Aufgaben & Ligen' };
@@ -242,7 +245,7 @@ function frame(m, body, stand) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${R(0, 0, W, H, { fill: WH })}
     ${T(PX, 42, fit(head, 17, CW - rw - 16, { weight: 600 }), { size: 17, w: 600 })}${right ? T(RX, 42, right, { size: 17, w: 600, c: D, a: 'end' }) : ''}
     ${Ln(PX, 53, RX, 53, K, 2)}
-    ${body}
+    ${m.band ? bandSvg(m.band, body) : body}
     ${T(PX, 770, stand ? `Stand ${stand}` : '', { size: 16, c: D })}${dots.join('')}${T(RX, 770, f.battery === null ? '' : `Akku ${f.battery} %`, { size: 16, c: D, a: 'end' })}
   </svg>`;
 }
@@ -472,7 +475,99 @@ const BODY = { markt: svgMarkt, meldungen: svgMeldungen, firma: svgFirma, aufgab
 
 /** SVG einer Seite; stand = Uhrzeit der letzten inhaltlichen Änderung („08:24“) */
 export function pageSvg(m, stand) {
+  if (m.id === NOTE_PAGE) return frame({ ...m, right: fit(m.data.fresh ? `${m.data.fresh} neu` : 'nichts Neues', 17, 250, { weight: 600 }) }, svgNotes(m.data), stand);
   return frame({ ...m, right: fit(RIGHT[m.id](m.data), 17, 250, { weight: 600 }) }, BODY[m.id](m.data), stand);
+}
+
+// ---------------------------------------------------------------- Benachrichtigungen (Weg „Infomonitor“, eink/notes.js)
+export const NOTE_PAGE = 'benachrichtigungen';
+const NOTE_TAG = {
+  alert: 'Kursalarm', orders: 'Order', margin: 'Margin', adhoc: 'Ad-hoc', deriv: 'Hebelprodukt', regulator: 'Börsenaufsicht', admin: 'Spielleitung',
+  season: 'Saison', firmdue: 'Frist', corporate: 'Firmenmeldung', battle: 'Battle', clan: 'Clan', politics: 'Politik', interview: 'Interview',
+  paper: 'Zeitung', weekletter: 'Wochenbrief', coach: 'Coach', achievement: 'Erfolg', social: 'Freunde',
+};
+const noteTag = (cat) => NOTE_TAG[cat] ?? catOf(cat)?.label ?? 'Hinweis';
+
+/**
+ * Modell einer Seite samt Benachrichtigungen: auf jeder Seite das Band mit der neuesten ungezeigten Meldung, dazu die
+ * eigene Seite „Benachrichtigungen“. Band und Liste gehören zum Modell – neue Meldungen ändern also Bildhash und ETag.
+ */
+export function withNotes(g, p, id, ctx = {}) {
+  const now = ctx.now ?? Date.now();
+  const tz = g.cfg.timezone;
+  const st = noteState(p, now);
+  if (id === NOTE_PAGE) {
+    const open = new Set(st.open.map((x) => x.id));
+    const items = st.live.slice(0, 8).map((x) => ({ id: x.id, when: when(x.ts, now, tz), tag: noteTag(x.cat), title: x.title, text: x.text, fresh: open.has(x.id), urgent: !!x.urgent }));
+    return {
+      id, head: 'Benachrichtigungen', data: { fresh: st.open.length, items, older: Math.max(0, st.live.length - items.length) },
+      foot: { index: ctx.index ?? 1, count: ctx.count ?? 4, battery: Number.isFinite(ctx.battery) ? Math.round(ctx.battery / 5) * 5 : null },
+    };
+  }
+  const m = buildModel(g, p, id, ctx);
+  const b = st.open[0];
+  if (b) m.band = { id: b.id, when: when(b.ts, now, tz), tag: noteTag(b.cat), title: b.title, text: b.text, more: st.open.length - 1 };
+  return m;
+}
+
+/** IDs der Meldungen, die dieses Bild zeigt (gelten nach einer Weile als gezeigt) */
+export function noteIdsOf(m) {
+  if (m?.band) return [m.band.id];
+  if (m?.id === NOTE_PAGE) return (m.data?.items ?? []).map((x) => x.id);
+  return [];
+}
+
+/** Meldungsband unter der Kopfzeile (invertiert: weiße Schrift auf Schwarz); der Seiteninhalt rückt verkleinert darunter */
+function bandSvg(b, body) {
+  const top = 62, pad = 14, iw = CW - 2 * pad;
+  const more = b.more > 0 ? `+${b.more} weitere` : '';
+  const mw = more ? textWidth(more, 15, { weight: 700 }) + 12 : 0;
+  const lines = wrap(b.title, 22, iw, 2, { weight: 700 });
+  const sub = lines.length < 2 && b.text ? fit(b.text, 18, iw) : '';
+  const n = lines.length + (sub ? 1 : 0);
+  const h = pad + 18 + 8 + n * 27 + 6;
+  const o = [R(PX, top, CW, h, { fill: K, r: 10 })];
+  o.push(T(PX + pad, top + pad + 14, fit(`${b.when} · ${b.tag}`.toUpperCase(), 15, iw - mw, { weight: 600 }), { size: 15, w: 600, c: WH, ls: 0.8 }));
+  if (more) o.push(T(RX - pad, top + pad + 14, more, { size: 15, w: 700, c: WH, a: 'end' }));
+  lines.forEach((l, i) => o.push(T(PX + pad, top + pad + 18 + 8 + 20 + i * 27, l, { size: 22, w: 700, c: WH })));
+  if (sub) o.push(T(PX + pad, top + pad + 18 + 8 + 20 + lines.length * 27, sub, { size: 18, c: WH }));
+  // Inhalt der Seite (gezeichnet für 56…744) gleichmäßig verkleinert in den Platz unter dem Band
+  const y0 = top + h + 4, s = (744 - y0) / (744 - 56);
+  const tf = `translate(${((W * (1 - s)) / 2).toFixed(2)} ${(y0 - 56 * s).toFixed(2)}) scale(${s.toFixed(4)})`;
+  return `${o.join('')}<g transform="${tf}">${body}</g>`;
+}
+
+function svgNotes(d) {
+  const o = [];
+  let y = 72;
+  if (!d.items.length) {
+    o.push(R(PX + 1, y + 1, CW - 2, 170, { stroke: D, sw: 2, r: 14 }));
+    o.push(T(PX + 20, y + 48, 'Keine Benachrichtigungen', { size: 26, w: 700, fam: 'Inter Display' }));
+    wrap('Was hier erscheint, wählst du im Spiel unter Profil & Einstellungen › Benachrichtigungen in der Spalte „Infomonitor“.', 18, CW - 40, 4)
+      .forEach((l, i) => o.push(T(PX + 20, y + 84 + i * 24, l, { size: 18, c: D })));
+    return o.join('');
+  }
+  for (const x of d.items) {
+    const lines = wrap(x.title, 21, CW, 2, { weight: 700 });
+    const text = x.text ? fit(x.text, 17, CW) : '';
+    const rowH = 30 + lines.length * 26 + (text ? 24 : 0) + 10;
+    if (y + rowH > 738) break;
+    o.push(Ln(PX, y, RX, y, x.fresh ? K : D, x.fresh ? 2 : 1));
+    let mx = PX;
+    if (x.fresh) {
+      const nw = textWidth('NEU', 13, { weight: 700 }) + 14;
+      o.push(R(PX, y + 9, nw, 20, { fill: K, r: 4 }));
+      o.push(T(PX + nw / 2, y + 24, 'NEU', { size: 13, w: 700, c: WH, a: 'middle', ls: 0.6 }));
+      mx += nw + 8;
+    }
+    o.push(T(mx, y + 24, fit(`${x.when} · ${x.tag}`, 15, RX - mx, { weight: 600 }), { size: 15, w: 600, c: x.fresh ? K : D }));
+    lines.forEach((l, i) => o.push(T(PX, y + 52 + i * 26, l, { size: 21, w: x.fresh ? 700 : 600, c: x.fresh ? K : D })));
+    if (text) o.push(T(PX, y + 52 + lines.length * 26 - 2, text, { size: 17, c: D }));
+    y += rowH;
+  }
+  o.push(Ln(PX, y, RX, y, D, 1));
+  if (d.older && y < 712) o.push(T(PX, y + 28, `${d.older} ältere Meldung${d.older === 1 ? '' : 'en'} (letzte 24 Stunden)`, { size: 16, c: D }));
+  return o.join('');
 }
 
 // ---------------------------------------------------------------- Einrichtung (Kopplungscode)

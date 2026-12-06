@@ -8,7 +8,7 @@ import { openBook } from './help.js';
 import { esc, $, int, ago } from './util.js';
 import { icon } from './icons.js';
 import { art } from './art.js';
-import { loggedIn } from './state.js';
+import { loggedIn, S, changed } from './state.js';
 
 let st = null;          // Antwort von /api/eink
 let root = null;        // offener Dialog
@@ -90,6 +90,9 @@ function bodyHtml() {
       <section class="eink-card soft"><h3><label for="ekMode">Aktualisierung</label></h3>
         <select id="ekMode">${Object.entries(st.modes).map(([k, v]) => `<option value="${esc(k)}" ${st.prefs.mode === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
         <p class="muted small">Nach Börsenzeit: Handelszeit alle 5 Min., abends alle 30 Min., nachts und am Wochenende stündlich. Seltener schont den Akku.</p></section>
+      <section class="eink-card soft"><h3>Benachrichtigungen</h3>
+        <p class="muted small">Ausgeführte Orders, Margin, Kursalarme und andere wichtige Meldungen erscheinen als Band oben auf jeder Seite – beim nächsten Abruf des Geräts. Die Seite „Benachrichtigungen“ listet die letzten 24 Stunden. Welche Themen auf das Gerät kommen, stellst du in der Spalte „Infomonitor“ ein.</p>
+        <button type="button" class="btn ghost small" data-act="notifPrefs">${icon('bell', { size: 14 })} Benachrichtigungen einstellen</button></section>
     </div>
   </div>
   <section class="eink-card soft eink-prev-card"><h3>Vorschau <small class="muted">so sieht es auf dem Gerät aus (4 Graustufen)</small></h3>${previewHtml()}</section>`;
@@ -115,6 +118,7 @@ async function loadPreviews(ids = [...st.pages.map((p) => p.id), 'setup']) {
 
 async function load() {
   try { st = await api('/api/eink', { feedback: false }); } catch (e) { const b = root && $('#ekBody', root); if (b) b.innerHTML = `<p class="err-line">${esc(e.message)}</p>`; return; }
+  if (S.profile && S.profile.einkDevices !== st.devices.length) { S.profile = { ...S.profile, einkDevices: st.devices.length }; changed('profile'); }   // Spalte „Infomonitor“ in den Benachrichtigungen
   render();
   loadPreviews();
 }

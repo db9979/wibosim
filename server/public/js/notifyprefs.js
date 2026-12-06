@@ -10,13 +10,14 @@ import { art } from './art.js';
 import { burstFrom } from './celebrate.js';
 import { openSettings } from './account.js';
 import { pushDeviceHtml } from './pwa.js';   // Team App
-import { NOTIF_CATS, NOTIF_CHANNELS, INTERVIEW_SCOPES, RELATED_HINT, DM_PREVIEWS, normPrefs, defaultPrefs, route, inQuiet } from './notifycore.js';
+import { NOTIF_CATS, NOTIF_CHANNELS, EINK_SYS_CATS, INTERVIEW_SCOPES, RELATED_HINT, DM_PREVIEWS, normPrefs, defaultPrefs, route, inQuiet } from './notifycore.js';
 
 /** Arten mit eigenem Live-Hinweis (Feierkarte, Battle-Toast): die Posteingangs-Meldung zeigt dann keinen zweiten Toast */
 const LIVE = new Set(['achievement', 'level', 'quest', 'battle', 'unlock']);
 /** ohne `ch` (älterer Server): wie bisher nur Kursalarm und Zuteilung als Toast */
 const LEGACY_TOAST = new Set(['alert', 'ipo']);
-const CH_IC = { toast: 'bell', inbox: 'inbox', push: 'phone', taby: 'bolt' };
+const CH_IC = { toast: 'bell', inbox: 'inbox', push: 'phone', taby: 'bolt', eink: 'chip' };
+const EINK_OFF = 'Kein Infomonitor gekoppelt';
 
 export const myPrefs = () => normPrefs(S.profile?.notifyPrefs);
 const devTz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || null; } catch { return null; } };
@@ -47,12 +48,28 @@ export function showNotice(item, ch) {
 
 // ---------------------------------------------------------------- Einstellungsseite
 const tabyOn = () => !!store.get('taby', null)?.paired;
+/** Infomonitor gekoppelt? (Profil: Zahl der Geräte; Spalte sonst ausgegraut) */
+const einkOn = () => (S.profile?.einkDevices ?? 0) > 0;
 
 function cellHtml(cat, ch, v) {
   if (!cat.ch.includes(ch.k)) return `<span class="np-cell np-na" role="cell"><span aria-hidden="true">–</span><span class="sr">${esc(ch.label)}: nicht verfügbar</span></span>`;
-  return `<span class="np-cell" role="cell"><label class="toggle np-tg" title="${esc(`${cat.label}: ${ch.label}`)}">
-    <input type="checkbox" data-np="${cat.k}" data-ch="${ch.k}" ${v ? 'checked' : ''}><span></span><span class="sr">${esc(`${cat.label}: ${ch.label}`)}</span></label>
+  const off = ch.k === 'eink' && !einkOn();
+  const tip = off ? `${cat.label}: ${ch.label} – ${EINK_OFF}` : `${cat.label}: ${ch.label}`;
+  return `<span class="np-cell${off ? ' np-off' : ''}" role="cell"><label class="toggle np-tg" title="${esc(tip)}">
+    <input type="checkbox" data-np="${cat.k}" data-ch="${ch.k}" ${v ? 'checked' : ''} ${off ? 'disabled' : ''}><span></span><span class="sr">${esc(tip)}</span></label>
     <span class="np-cap" aria-hidden="true">${esc(ch.short)}</span></span>`;
+}
+
+/** Zeilen nur für den Infomonitor: Pflichtmeldungen (kommen auf den anderen Wegen immer) und Ad-hoc deiner Werte */
+function sysRowsHtml(pr, chans) {
+  const ek = chans.find((c) => c.k === 'eink');
+  const rest = chans.length - 1;
+  return `<div class="np-row np-sub" role="row"><span role="rowheader" class="np-subh">${icon('chip', { size: 15 })}<span><b>Zusätzlich auf dem Infomonitor</b>
+      <small class="muted">Diese Meldungen kommen im Spiel immer an (Orders, Margin, Aufsicht, Spielleitung) bzw. stehen in den Nachrichten (Ad-hoc). Hier wählst du nur, ob sie auch auf dem Gerät erscheinen.${einkOn() ? '' : ` <b>${EINK_OFF}.</b>`}</small></span></span></div>
+    ${EINK_SYS_CATS.map((cat) => `<div class="np-row" role="row">
+      <span class="np-topic" role="rowheader"><span class="np-ic">${icon(cat.ic, { size: 18 })}</span><span class="np-txt"><b>${esc(cat.label)}</b><small class="muted">${esc(cat.desc)}</small></span></span>
+      <span class="np-cell np-fix" role="cell" style="grid-column: span ${rest}"><span class="muted small">${cat.k === 'adhoc' ? 'in den Nachrichten' : 'kommt immer an'}</span></span>
+      ${cellHtml(cat, ek, pr.c[cat.k]?.eink)}</div>`).join('')}`;
 }
 
 function pageHtml(pr) {
@@ -62,16 +79,17 @@ function pageHtml(pr) {
   return `<div class="np">
     <div class="np-head">${art('bell', { cls: 'np-art' })}<div><h2>Benachrichtigungen</h2>
       <p class="muted small">Wähle je Thema, ob und auf welchem Weg du Hinweise bekommst. Orders, Margin, Börsenaufsicht und Nachrichten der Spielleitung kommen immer an.</p></div></div>
-    <ul class="np-legend" aria-label="Wege">${chans.map((c) => `<li>${icon(CH_IC[c.k], { size: 15 })}<span><b>${esc(c.label)}</b> <span class="muted">${esc(c.hint)}</span></span></li>`).join('')}</ul>
+    <ul class="np-legend" aria-label="Wege">${chans.map((c) => `<li${c.k === 'eink' && !einkOn() ? ' class="np-off"' : ''}>${icon(CH_IC[c.k], { size: 15 })}<span><b>${esc(c.label)}</b> <span class="muted">${esc(c.hint)}${c.k === 'eink' && !einkOn() ? ` (${EINK_OFF})` : ''}</span></span></li>`).join('')}</ul>
     ${pushDeviceHtml() /* Team App: Abschnitt „Auf diesem Gerät“ (Web Push, pwa.js) ersetzt den alten Push-Hinweis */}
-    <div class="np-grid" role="table" aria-label="Hinweise je Thema und Weg" style="--np-n:${chans.length}">
-      <div class="np-row np-th" role="row"><span role="columnheader">Thema</span>${chans.map((c) => `<span role="columnheader" class="np-chh">${icon(CH_IC[c.k], { size: 14 })}<span>${esc(c.label)}</span></span>`).join('')}</div>
+    <div class="np-grid${chans.length >= 4 ? ' np-many' : ''}" role="table" aria-label="Hinweise je Thema und Weg" style="--np-n:${chans.length}">
+      <div class="np-row np-th" role="row"><span role="columnheader">Thema</span>${chans.map((c) => `<span role="columnheader" class="np-chh${c.k === 'eink' && !einkOn() ? ' np-off' : ''}"${c.k === 'eink' && !einkOn() ? ` title="${EINK_OFF}"` : ''}>${icon(CH_IC[c.k], { size: 14 })}<span>${esc(c.label)}</span>${c.k === 'eink' && !einkOn() ? '<small>nicht gekoppelt</small>' : ''}</span>`).join('')}</div>
       ${NOTIF_CATS.map((cat) => `<div class="np-row" role="row">
         <span class="np-topic" role="rowheader"><span class="np-ic">${icon(cat.ic, { size: 18 })}</span><span class="np-txt"><b>${esc(cat.label)}</b><small class="muted">${esc(cat.desc)}</small>
         ${cat.scope ? `<span class="np-scope"><label class="sr" for="npScope">Welche Interviews</label><select id="npScope" data-npscope="interview">${Object.entries(INTERVIEW_SCOPES).map(([k, v]) => `<option value="${k}" ${pr.scope.interview === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
           <small class="muted np-rel">${esc(RELATED_HINT)}</small></span>` : ''}
         ${cat.preview ? `<span class="np-scope"><label class="sr" for="npDmPrev">Was der Push zeigt</label><select id="npDmPrev" data-npscope="dm">${Object.entries(DM_PREVIEWS).map(([k, v]) => `<option value="${k}" ${pr.scope.dm === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></span>` : '' /* Team App */}</span></span>
         ${chans.map((ch) => cellHtml(cat, ch, pr.c[cat.k]?.[ch.k])).join('')}</div>`).join('')}
+      ${sysRowsHtml(pr, chans)}
     </div>
     <fieldset class="np-quiet"><legend>${icon('moon', { size: 15 })} Ruhezeiten</legend>
       <label class="check"><input type="checkbox" id="npQuiet" ${q.on ? 'checked' : ''}> Ruhezeit einschalten</label>
@@ -81,9 +99,10 @@ function pageHtml(pr) {
         <span class="muted small">Uhrzeit dieses Geräts${devTz() ? ` (${esc(devTz())})` : ''}${q.on && quietNow ? ' · <b class="np-now">gerade Ruhezeit</b>' : ''}</span>
       </div>
       <label class="check np-qrow" ${q.on ? '' : 'hidden'}><input type="checkbox" id="npQToast" ${q.toast ? 'checked' : ''}> Auch die Hinweise in der App stummschalten</label>
-      <p class="muted small">In der Ruhezeit schweigen Push${tabyOn() ? ' und Taby' : ''}. Der Posteingang sammelt weiter, du verpasst nichts. Pflichtmeldungen kommen immer.</p>
+      <p class="muted small">In der Ruhezeit schweigen Push${tabyOn() ? ' und Taby' : ''}. Der Posteingang sammelt weiter${einkOn() ? ', der Infomonitor zeigt lautlos weiter an' : ''}, du verpasst nichts. Pflichtmeldungen kommen immer.</p>
     </fieldset>
-    <p class="muted small">E-Mails stellst du unter <button type="button" class="linkish" data-npact="settings">Profil &amp; Einstellungen</button> ein.${tabyOn() ? '' : ' Taby erscheint hier, sobald du es dort verbunden hast.'}</p>
+    <p class="muted small">E-Mails stellst du unter <button type="button" class="linkish" data-npact="settings">Profil &amp; Einstellungen</button> ein.${tabyOn() ? '' : ' Taby erscheint hier, sobald du es dort verbunden hast.'}
+      ${einkOn() ? 'Der Infomonitor zeigt die neueste Meldung als Band auf jeder Seite – beim nächsten Abruf des Geräts.' : `Der Infomonitor lässt sich wählen, sobald unter <button type="button" class="linkish" data-act="infomonitor">Einstellungen › Infomonitor</button> ein Gerät gekoppelt ist.`}</p>
     <p class="err-line" id="npErr" role="alert"></p>
     <div class="dlg-actions np-actions">
       <button type="button" class="btn ghost" data-npact="reset">Vorgaben</button>
@@ -92,7 +111,7 @@ function pageHtml(pr) {
     </div></div>`;
 }
 
-/** Formular → Einstellungen (Taby-Spalte ausgeblendet: bisherigen Wert behalten) */
+/** Formular → Einstellungen (Taby-Spalte ausgeblendet bzw. Infomonitor ausgegraut: bisherigen Wert behalten) */
 function readForm(el, base) {
   const out = structuredClone(base);
   for (const i of el.querySelectorAll('[data-np]')) out.c[i.dataset.np][i.dataset.ch] = i.checked;

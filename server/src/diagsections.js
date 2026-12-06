@@ -620,6 +620,7 @@ for (const [area, why] of Object.entries({
   'player:dmPolicy': `${P}wer private Nachrichten schicken darf`,
   'player:blocks': `${P}blockierte Spieler`,
   'player:inbox': `${P}Posteingang mit Nachrichtentexten`,
+  'player:einkNotes': `${P}Benachrichtigungen für den Infomonitor (Meldungstexte, Kopie aus Posteingang und Orders); Geräte-Kennzahlen in infomonitor`,
   'player:follows': `${P}soziale Beziehungen (wer folgt wem)`,
   'player:push': `${P}Push-Abos der Geräte`,
   'player:avatar': `${P}eigenes Profilbild`,

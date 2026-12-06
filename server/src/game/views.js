@@ -34,6 +34,7 @@ export function profile(g, p) {
     party: p.party ?? null, office: g.gov.officeOf(p.id),
     unl: g.unl?.view(p) ?? null,   // Freischaltungen (unlocks.js)
     career: g.career?.brief(p) ?? null,   // Karrierepunkte und Titel (career.js)
+    einkDevices: g.eink?.mine?.(p.id)?.length ?? 0,   // gekoppelte Infomonitore (Spalte „Infomonitor“ in den Benachrichtigungen)
   };
 }
 

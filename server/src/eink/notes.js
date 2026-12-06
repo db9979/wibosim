@@ -1,0 +1,119 @@
+// Benachrichtigungen für den E-Ink-Infomonitor (Weg „Infomonitor“ in den Benachrichtigungs-Einstellungen, notifycore.js).
+// Gesammelt wird je Spieler am Spieler selbst (p.einkNotes, höchstens NOTE_MAX Meldungen, keine älter als 24 h) und nur,
+// solange ein Gerät gekoppelt ist. Das Gerät lässt sich nicht anstoßen: Meldungen erscheinen beim nächsten Abruf –
+// als Meldungsband unter der Kopfzeile jeder Seite (die neueste ungezeigte) und auf der Seite „Benachrichtigungen“.
+//
+// Quellen: social.notify (Posteingang/Hinweise, Weg eink), Live-Nachricht „fill“ (ausgeführte Orders, zusammengefasst je
+// Wert und Richtung) und Ad-hoc-Meldungen zu Werten im Depot bzw. der eigenen Firma (game.addNews).
+// Erledigt-Logik: Was das Gerät angezeigt hat, gilt SHOWN_MS später als gezeigt und verschwindet aus dem Band. Eine
+// Meldung, die im Spiel im Posteingang gelesen (oder gelöscht) wurde, erscheint ebenfalls nicht mehr im Band.
+import { cleanText, uid } from '../util.js';
+import { route, einkCat, catOf, EINK_URGENT } from '../../public/js/notifycore.js';
+import { prefsOf } from '../notifyprefs.js';
+
+export const NOTE_MAX = 20;
+export const NOTE_AGE = 24 * 3_600_000;
+export const SHOWN_MS = 15 * 60_000;      // so lange bleibt eine angezeigte Meldung im Band
+export const FILL_MERGE_MS = 3 * 60_000;  // Teilausführungen derselben Order kurz hintereinander: eine Meldung
+
+/** Hat der Spieler ein gekoppeltes Gerät? (Sammeln nur dann) */
+export const notePaired = (g, pid) => !!g?.eink?.paired?.(pid);
+
+const NF2 = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const NF0 = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
+
+function trim(p, now) {
+  p.einkNotes = (p.einkNotes ?? []).filter((x) => x && now - x.ts < NOTE_AGE).slice(0, NOTE_MAX);
+}
+
+/** Bild des Spielers verwerfen, damit die Meldung beim nächsten Abruf (und in der Vorschau) sofort dabei ist */
+const touch = (g, p) => { g.markDirty?.(p); try { g.eink?.invalidate?.(p.id); } catch { /* egal */ } };
+
+/**
+ * Meldung aufnehmen (Weg schon geprüft). cat: Kategorie (sonst aus kind), ref: ID der Posteingangs-Meldung.
+ * @returns {object|null} der Eintrag
+ */
+export function addNote(g, p, { kind, cat, title, text = '', ref = null, extra = null }, now = Date.now()) {
+  if (!p || p.rival) return null;
+  const c = cat && catOf(cat) ? cat : einkCat(kind);
+  if (!c) return null;
+  const x = { id: uid(4), ts: now, cat: c, title: cleanText(title, 140), text: cleanText(text, 240), shown: null, ...(ref ? { ref } : {}), ...(EINK_URGENT.has(c) ? { urgent: true } : {}), ...(extra ?? {}) };
+  (p.einkNotes ??= []).unshift(x);
+  trim(p, now);
+  touch(g, p);
+  return x;
+}
+
+const wants = (p, cat) => route(prefsOf(p), cat).eink === true;
+
+/** Live-Nachricht „fill“ (exchange.js) → Meldung „Kauf ausgeführt“; Teilausführungen kurz nacheinander zusammengefasst */
+export function noteFill(g, pid, m, now = Date.now()) {
+  const p = g.players?.get(pid);
+  if (!p || p.rival || !Number.isFinite(m?.qty) || !m.symbol || !notePaired(g, pid) || !wants(p, 'orders')) return null;
+  const key = `fill:${m.account ?? 'main'}:${m.symbol}:${m.side}`;
+  const list = p.einkNotes ?? [];
+  const hit = list.find((x) => x.key === key && !x.shown && now - x.ts < FILL_MERGE_MS);
+  const qty = (hit?.qty ?? 0) + m.qty;
+  const val = (hit?.val ?? 0) + m.qty * (Number(m.price) || 0);
+  const before = Number(m.before) || 0;
+  const what = m.side === 'buy' ? (before < 0 ? 'Eindeckung' : 'Kauf') : before > 0 ? 'Verkauf' : 'Leerverkauf';
+  const where = m.account === 'battle' ? ' · Battle-Depot' : m.account === 'fund' ? ' · Clan-Fonds' : '';
+  const title = `${what} ausgeführt: ${NF0.format(qty)} × ${m.symbol}`;
+  const text = `${hit ? 'im Schnitt ' : ''}zu ${NF2.format(qty ? val / qty : 0)} €${m.auction ? ' (Auktion)' : ''}${where}`;
+  if (hit) {
+    Object.assign(hit, { ts: now, qty, val, title, text });
+    p.einkNotes = [hit, ...list.filter((x) => x !== hit)];
+    touch(g, p);
+    return hit;
+  }
+  return addNote(g, p, { cat: 'orders', title, text, extra: { key, qty, val } }, now);
+}
+
+/** Ad-hoc-Meldung (Spielwelt) → Spieler mit Gerät, die den Wert halten oder deren Firma es ist */
+export function noteNews(g, n, now = Date.now()) {
+  if (!n || n.real || !/Ad-hoc/i.test(String(n.source ?? ''))) return 0;
+  const syms = new Set([n.symbol, ...(n.affected ?? [])].filter(Boolean));
+  if (!syms.size) return 0;
+  let k = 0;
+  for (const pid of g.eink?.pairedPlayers?.() ?? []) {
+    const p = g.players.get(pid);
+    if (!p || p.rival || p.banned) continue;
+    let own = null;
+    try { own = g.firm?.firmOf?.(p.id)?.symbol ?? null; } catch { own = null; }
+    const sym = [...syms].find((s) => s === own || (p.positions?.[s]?.qty ?? 0) !== 0);
+    if (!sym || !wants(p, 'adhoc')) continue;
+    addNote(g, p, { cat: 'adhoc', title: n.title, text: `${sym} · ${sym === own ? 'deine Firma' : 'in deinem Depot'}` }, now);
+    k++;
+  }
+  return k;
+}
+
+/**
+ * Stand für die Anzeige: live = alle Meldungen der letzten 24 h (neueste zuerst), open = noch nicht gezeigt und nicht
+ * im Spiel gelesen (für das Band). Posteingangs-Meldungen, die es nicht mehr gibt, gelten als erledigt.
+ */
+export function noteState(p, now = Date.now()) {
+  const live = (p?.einkNotes ?? []).filter((x) => x && now - x.ts < NOTE_AGE && x.ts <= now + 60_000);
+  let inbox = null;
+  const done = (x) => {
+    if (!x.ref) return false;
+    inbox ??= new Map((p.inbox ?? []).map((i) => [i.id, i]));
+    const i = inbox.get(x.ref);
+    return !i || i.read || i.arch;
+  };
+  const open = live.filter((x) => (!x.shown || now - x.shown < SHOWN_MS) && !done(x));
+  return { live, open };
+}
+
+/** Wartet eine eilige Meldung (Order, Margin, Kursalarm) auf das Gerät? */
+export const urgentWaiting = (p, now = Date.now()) => noteState(p, now).open.some((x) => x.urgent);
+
+/** Das Gerät hat diese Meldungen angezeigt: ab jetzt läuft die Zeit bis „gezeigt“ */
+export function markShown(g, p, ids, now = Date.now()) {
+  if (!ids?.length || !p?.einkNotes) return 0;
+  const set = new Set(ids);
+  let n = 0;
+  for (const x of p.einkNotes) if (set.has(x.id) && !x.shown) { x.shown = now; n++; }
+  if (n) g.markDirty?.(p);
+  return n;
+}

@@ -2,7 +2,8 @@
 // (gleicher Code im Browser). Hier: Einstellungen am Spieler lesen und speichern, „Bezug zum Rivalen“ für Interviews,
 // Hinweise an alle (Zeitung, Interviews) über den Posteingang verteilen und persönliche Live-Nachrichten
 // (Erfolg, Battle, Kursalarm …) mit den erlaubten Wegen versehen, damit der Client nur noch anzeigt.
-import { normPrefs, route, kindCat, anyChannel } from '../public/js/notifycore.js';
+import { normPrefs, route, kindCat, einkCat, anyChannel } from '../public/js/notifycore.js';
+import { notePaired, noteFill } from './eink/notes.js';
 
 export { kindCat, anyChannel };
 
@@ -50,10 +51,12 @@ export function isRelated(g, p, rivalId, symbol = null) {
  * (nur Interviews). Rivalen (Bots) bekommen alles wie bisher in den Posteingang.
  */
 export function routeFor(g, p, n) {
-  const cat = n.cat ?? kindCat(n.kind);
+  const cat = n.cat ?? kindCat(n.kind) ?? einkCat(n.kind);   // einkCat: Pflichtmeldung mit eigener Infomonitor-Wahl
   if (p.rival) return route(null, null);
   const related = cat === 'interview' ? isRelated(g, p, n.rel?.id, n.rel?.symbol) : true;
-  return route(prefsOf(p), cat, { now: g.clock?.now?.() ?? Date.now(), tz: g.cfg?.timezone, related });
+  const r = route(prefsOf(p), cat, { now: g.clock?.now?.() ?? Date.now(), tz: g.cfg?.timezone, related });
+  if (r.eink && !notePaired(g, p.id)) r.eink = false;   // Infomonitor nur mit gekoppeltem Gerät
+  return r;
 }
 
 /** Hinweis an alle (menschlichen) Spieler – jeder bekommt ihn nur auf den Wegen, die er gewählt hat */
@@ -72,6 +75,7 @@ export function noticeAll(g, n) {
  */
 export function wrapSendTo(g, send) {
   return (pid, m) => {
+    if (m?.type === 'fill') { try { noteFill(g, pid, m); } catch (e) { console.warn('[infomonitor]', e.message); } }   // Orders → Infomonitor
     const cat = m && SEND_CAT[m.type];
     if (cat && !m.ch) {
       try {
