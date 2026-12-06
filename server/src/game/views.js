@@ -61,12 +61,14 @@ export function portfolio(g, acc) {
   const cond = g.ex.condOrders.filter((c) => c.accountId === acc.id).map((c) => ({ ...c, trigger: g.ex.condTrigger(c), label: COND_LABEL[c.type] }));
   const start = acc.startCash ?? g.cfg.startCash;
   const isMain = !acc.owner;
-  const dayStart = acc.dayStartEquity ?? start;
+  // „heute“: Hauptdepot gegen den Tagesbeginn bzw. – an Tagen ohne Handel – gegen den letzten Handelsschluss (progress.js)
+  const db = isMain && g.prog?.dayBase ? g.prog.dayBase(acc) : { v: acc.dayStartEquity ?? start, since: 'open' };
+  const dayStart = db.v;
   return {
     accountId: acc.id, kind: acc.kind ?? (isMain ? 'main' : 'battle'), rules: acc.rules ?? null, name: acc.name ?? acc.name,
     cash: acc.cash, available: m.buyingPower - res.cash, equity: eqAll, fundValue, firmValue, startCash: start,
     returnPct: (eqAll / start - 1) * 100, realized: acc.realized, fees: acc.fees, trades: acc.trades ?? 0,
-    dayPnL: eqAll - dayStart, dayPnLPct: (eqAll / Math.max(1, dayStart) - 1) * 100,
+    dayPnL: eqAll - dayStart, dayPnLPct: (eqAll / Math.max(1, dayStart) - 1) * 100, daySince: db.since,
     longValue: m.long, shortValue: m.short, shortCapacity: m.shortCapacity, marginUsage: m.usage,
     locked: !!acc.locked, recalls: acc.recalls ?? [], borrowAccrued: acc.borrowAccrued ?? 0,
     positions, orders, cond, compliance: isMain ? acc.compliance : undefined,

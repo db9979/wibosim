@@ -149,8 +149,17 @@ export class Career {
     this.g = g;
     this.hall = Array.isArray(saved?.hall) ? saved.hall : [];     // Jahresmeister (neueste zuerst)
     this.hinted = saved?.hinted ?? 0;                               // Saison, für die der Saisonende-Hinweis verschickt wurde
+    // gewertete Saisons (Saisonende mit Wertung); ohne Wertung beendete – Neuaufsetzen der Börse – fehlen hier.
+    // Ältere Spielstände ohne Liste: aus den Karriere-Einträgen der Spieler abgeleitet (#scoredSet)
+    this.scored = Array.isArray(saved?.scored) ? saved.scored : null;
   }
-  snapshot() { return { hall: this.hall.slice(0, 30), hinted: this.hinted }; }
+  snapshot() { return { hall: this.hall.slice(0, 30), hinted: this.hinted, ...(this.scored ? { scored: this.scored.slice(-40) } : {}) }; }
+  /** Menge der gewerteten Saisons */
+  #scoredSet() {
+    const s = new Set(this.scored ?? []);
+    if (!this.scored) for (const p of this.#players()) for (const e of p.career.seasons ?? []) if (e.n) s.add(e.n);
+    return s;
+  }
   get cfg() { return this.g.cfg; }
   get on() { return this.cfg.careerOn !== false; }
   weights() { return careerWeights(this.cfg); }
@@ -282,8 +291,9 @@ export class Career {
    */
   seasonEnd(recaps, rows = []) {
     const g = this.g;
-    if (!this.on) return null;
     const n = g.season.n;
+    this.scored = [...new Set([...this.#scoredSet(), n])].sort((a, b) => a - b).slice(-40);
+    if (!this.on) return null;
     const w = this.weights();
     let ranking = [];
     try { ranking = g.firm?.ranking?.() ?? []; } catch { ranking = []; }
@@ -362,7 +372,12 @@ export class Career {
       return { name: p.name, pts: list.reduce((a, e) => a + (e.pts ?? 0), 0), seasons: list.length, avgPct: avgPercentile(list), frame: p.career.style?.frame ?? null };
     }).filter((r) => r.pts > 0).sort((a, b) => b.pts - a.pts || (b.avgPct ?? 0) - (a.avgPct ?? 0) || a.name.localeCompare(b.name));
     rows.forEach((r, i) => { r.rank = i + 1; });
-    return { year: y, from, to, done: Math.max(0, Math.min(to, cur - 1) - from + 1), rows };
+    // „abgeschlossen“ heißt gewertet: eine beim Neuaufsetzen der Börse abgebrochene Saison zählt nicht (sonst stünde
+    // „1 von 4 abgeschlossen“ über „noch keine Saison abgeschlossen“)
+    const scored = this.#scoredSet();
+    const past = [];
+    for (let k = from; k <= Math.min(to, cur - 1); k++) past.push(k);
+    return { year: y, from, to, done: past.filter((k) => scored.has(k)).length, skipped: past.filter((k) => !scored.has(k)), rows };
   }
 
   /** Ranglisten-Ansicht (ewig, Jahr, Jahresmeister) mit eigener Position */

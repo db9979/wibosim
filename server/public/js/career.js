@@ -138,7 +138,7 @@ export function careerLbHtml(kind, podium, me) {
   const year = kind === 'year';
   const list = year ? b.year.rows : b.eternal;
   const head = year
-    ? `<p class="small">Jahreswertung ${int(b.year.year)}: Saisons ${int(b.year.from)} bis ${int(b.year.to)} · ${int(b.year.done)} von 4 abgeschlossen. Wer nach der vierten Saison vorn liegt, wird Jahresmeister und kommt in die Ruhmeshalle.</p>`
+    ? `<p class="small">Jahreswertung ${int(b.year.year)}: Saisons ${int(b.year.from)} bis ${int(b.year.to)} · ${int(b.year.done)} von 4 gewertet${b.year.skipped?.length ? ` (Saison ${b.year.skipped.map((k) => int(k)).join(', ')} ohne Wertung beendet)` : ''}. Wer nach der vierten Saison vorn liegt, wird Jahresmeister und kommt in die Ruhmeshalle.</p>`
     : '<p class="small">Ewige Rangliste: alle Karrierepunkte seit dem ersten Tag. Daneben das Ø-Perzentil der letzten vier gewerteten Saisons – die faire Kennzahl für Spieler, die erst später eingestiegen sind.</p>';
   const mine = year ? b.me?.year : b.me?.eternal;
   const own = loggedIn() ? (mine ? `Dein Platz: <b>${int(mine.rank)}</b> von ${int(mine.of)} · ${int(mine.pts)} Punkte` : 'Du hast hier noch keine Punkte.') : '';

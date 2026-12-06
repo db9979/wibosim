@@ -346,7 +346,7 @@ registerDiagnose('spieler', (c) => {
     battles: safe(() => ({ laufend: g.bat.list.filter((b) => b.status === 'running').length, gesamt: g.bat.list.length }), null),
     turniere: safe(() => ({ gesamt: g.tour.snapshot().list.length, ruhmeshalle: g.tour.snapshot().hall.length }), null),
     clans: safe(() => ({ anzahl: g.clubs.clubs.size, fonds: [...g.clubs.clubs.values()].filter((x) => x.fund).length, mitglieder: dist([...g.clubs.clubs.values()].map((x) => (x.members ?? []).length)) }), null),
-    karriere: safe(() => ({ ruhmeshalle: g.career.snapshot().hall.length }), null),
+    karriere: safe(() => ({ ruhmeshalle: g.career.snapshot().hall.length, gewerteteSaisons: g.career.snapshot().scored ?? null }), null),
     liste: rows,
   };
 }, {

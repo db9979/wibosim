@@ -279,9 +279,12 @@ registerTodo('start', (g, p) => {
       detail: `Kaufe ein paar Aktien, z. B. 10 Stück eines Werts aus dem Markt.${firstTradeHint(g)}`,
       target: { view: 'handeln' }, btn: 'Zum Orderticket' });
   }
-  if (!onb && positions.some((x) => x.qty > 0) && !cond) {
+  // Absichern: nicht mehr, sobald heute schon abgesichert wurde (Tagesaufgabe erledigt – der Stopp kann seitdem
+  // ausgelöst haben); den Hinweis auf die Tagesaufgabe nur, wenn sie heute wirklich ansteht
+  const stopQuest = (p.quests?.daily ?? []).find((e) => e.id === 'd_stop');
+  if (!onb && positions.some((x) => x.qty > 0) && !cond && !stopQuest?.done) {
     out.push({ id: 'stop', group: 'start', icon: 'shield-check', title: 'Position absichern',
-      detail: 'Lege einen Stop-Loss an (Handeln → Ordertyp Stop-Loss) – das ist auch eine Tagesaufgabe.', target: { view: 'depot' }, btn: 'Zum Depot' });
+      detail: `Lege einen Stop-Loss an (Handeln → Ordertyp Stop-Loss)${stopQuest ? ' – das ist heute auch eine Tagesaufgabe' : ''}.`, target: { view: 'depot' }, btn: 'Zum Depot' });
   }
   if (trades > 0 && trades < min) {
     out.push({ id: 'rank', group: 'start', icon: 'flag', title: `Noch ${min - trades} Trade${min - trades === 1 ? '' : 's'} bis zur Rangliste`,
@@ -350,7 +353,10 @@ export class Todos {
       const v = it.target?.view ?? (it.target?.act === 'recap' ? 'fortschritt' : null);
       if (v) views[v] = (views[v] ?? 0) + 1;
     }
-    return { items, total, groups, views, hidden: this.hiddenIds(p).size, day: this.g.day, labels: Object.fromEntries(GROUP_ORDER.map((k) => [k, GROUPS[k].label])) };
+    // Tagesaufgaben (progress.js): „nichts fällig“ heißt nicht „alles erledigt“, solange davon noch welche offen sind
+    const daily = p.quests?.daily ?? [];
+    const quests = daily.length ? { done: daily.filter((e) => e.done).length, n: daily.length } : null;
+    return { items, total, groups, views, quests, hidden: this.hiddenIds(p).size, day: this.g.day, labels: Object.fromEntries(GROUP_ORDER.map((k) => [k, GROUPS[k].label])) };
   }
 
   /** Tag für „Für heute ausblenden“: Kalendertag der Börse (wie die Tagesaufgaben), Wechsel um 0 Uhr */

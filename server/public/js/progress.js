@@ -3,7 +3,7 @@ import { firmLeagueHtml, loadFirmLeague } from './firmleague.js';
 import { S, sub, loggedIn } from './state.js';
 import { request } from './net.js';
 import { toast } from './ui.js';
-import { esc, $, int, num, eur, chg, dateY, patch, player, meter } from './util.js';
+import { esc, $, int, num, eur, chg, dateY, when, patch, player, meter } from './util.js';
 import { icon } from './icons.js';
 import { art, emptyArt } from './art.js';
 import { avatar } from './avatar.js';
@@ -186,7 +186,12 @@ function lbHtml() {
     const rest = rows.filter((r) => !(r.pos && r.pos <= 3));
     const rankCell = (r) => (r.outside ? '<span class="muted small" title="Computergesteuerter Rivale – außer Konkurrenz">a. K.</span>' : int(r.pos));
     const outside = list.some((r) => r.outside);
-    body = (outside ? '<p class="muted small">Rivalen mit „KI“ spielen außer Konkurrenz mit: Sie stehen in der Liste, nehmen aber keinen Rang weg.</p>' : '')
+    // Bezug von „Tag“ und „Woche“ (progress.js): an Tagen ohne Handel seit dem letzten Schluss; beginnt die Saison in
+    // dieser Woche, zählt die Woche ab Saisonstart (dann gleich „Gesamt“)
+    const bs = b.basis ?? {};
+    const basisNote = lbTab === 'day' ? `<p class="muted small">${bs.day === 'close' ? `Heute wird nicht gehandelt: Veränderung seit dem letzten Handelsschluss${bs.lastCloseAt ? ` (${esc(when(bs.lastCloseAt))})` : ''}.` : 'Veränderung seit Beginn des Handelstags.'}</p>`
+      : lbTab === 'week' ? `<p class="muted small">${bs.week === 'season' ? 'Die Saison hat in dieser Woche begonnen: Die Woche zählt ab Saisonstart und entspricht deshalb noch der Gesamtwertung.' : 'Veränderung seit Wochenbeginn (Montag, 0 Uhr).'}</p>` : '';
+    body = basisNote + (outside ? '<p class="muted small">Rivalen mit „KI“ spielen außer Konkurrenz mit: Sie stehen in der Liste, nehmen aber keinen Rang weg.</p>' : '')
       + (list.some((r) => r.agent) ? `<p class="muted small">${icon('chip')} „Agent“: Spieler handelt in dieser Saison (auch) über einen KI-Agenten (MCP) – gleiche Regeln, gleiche Wertung.</p>` : '') + (list.length ? podium(top, me) + (rest.length ? `<div class="scroll-x"><table class="lb-rest"><thead><tr><th class="num">#</th><th>Spieler</th><th class="num">${lbTab === 'sharpe' ? 'Sharpe' : 'Rendite'}</th><th class="num">Depotwert</th><th class="num">Trades</th><th>Liga</th></tr></thead><tbody>
       ${rest.map((r) => `<tr class="${rowCls(r.name)}${r.bot ? ' bot-row' : ''}"><td class="num">${rankCell(r)}</td><td>${player(r.name, { av: 24, badge: avBadge(r) })}${agentBadge(r)} <small class="muted" title="Stufe">St. ${int(r.level)}</small></td><td class="num">${lbTab === 'sharpe' ? num(r.sharpe, 2) : chg(r[key])}</td><td class="num">${eur(r.equity, 0)}</td><td class="num">${int(r.trades)}</td><td>${r.outside ? '–' : esc(r.tier)}</td></tr>`).join('')}</tbody></table></div>` : '')
       : emptyArt('trophy', `Noch niemand in der Wertung (mind. ${int(b.minTrades)} Trades${lbTab === 'sharpe' ? ', mind. 5 Handelstage' : ''}).`, { size: 'sm' }));

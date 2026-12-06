@@ -7,6 +7,7 @@ import * as reports from '../reports.js';
 import { rnd, fmt } from '../util.js';
 import { OPEN_CALL_MS, seasonMs } from './consts.js';
 import { freshAccount } from './players.js';
+import { rankWords } from '../../public/js/rankwords.js';
 
 /** alle zehn Takte: Erfolge prüfen, Höchststand des Depots merken, Fortschritt */
 export function periodic(g) {
@@ -143,6 +144,11 @@ function closeDay(g) {
   try { g.derivs.onClose(); } catch (e) { console.warn('[hebel]', e.message); }
   g.market.lastCloseAt = now;
   setPhase(g, 'closed');
+  // Renditeerfolge mit dem Depotwert zum Schluss (achievements.js)
+  for (const p of g.players.values()) {
+    if (p.banned) continue;
+    try { for (const id of checkAchievements(p, g.equity(p), g.cfg.startCash, { atClose: true })) g.unlock(p, id); } catch (e) { console.warn('[erfolge]', e.message); }
+  }
   g.prog.dayClose();
   try { g.review.dayClose(); } catch (e) { console.warn('[saisonrückblick]', e.message); }
   try { g.career?.dayClose(); } catch (e) { console.warn('[karriere]', e.message); }   // Hinweis vor Saisonende (career.js)
@@ -216,7 +222,7 @@ function closeSeasonAccounts(g, ranked, reason = null) {
       const car = rc.career ? ` · +${rc.career.pts} Karrierepunkte (gesamt ${rc.career.total}, ${rc.career.title})` : '';
       g.social.notify(p.id, {
         kind: 'season', title: `Saison ${rc.season} beendet: ${rc.returnPct >= 0 ? '+' : ''}${rc.returnPct.toFixed(2)} %`,
-        text: `${rc.rank ? `Rang ${rc.rank} von ${rc.of} (besser als ${Math.max(0, rc.percentile - 1)} %)` : 'Nicht in der Wertung'} · Liga: ${rc.leagueChange ?? '–'} (${rc.newTier ?? rc.tier})${car}. Neue Saison: alle starten mit ${fmt(g.cfg.startCash)} €.${hasFirm ? ' Deine Firma und deine Gründerbeteiligung bleiben.' : ''}`,
+        text: `${rc.rank ? `Rang ${rc.rank} von ${rc.of} (${rankWords(rc.rank, rc.of)})` : 'Nicht in der Wertung'} · Liga: ${rc.leagueChange ?? '–'} (${rc.newTier ?? rc.tier})${car}. Neue Saison: alle starten mit ${fmt(g.cfg.startCash)} €.${hasFirm ? ' Deine Firma und deine Gründerbeteiligung bleiben.' : ''}`,
         email: 'season', action: { recap: true },
       });
     }

@@ -176,29 +176,33 @@ export class AfterHours {
   #weekly() {
     const g = this.g;
     const idx = g.index().value;
-    const idxWeek = this.state.weekStartIndex ? (idx / this.state.weekStartIndex - 1) * 100 : null;
+    // Saison in dieser Woche begonnen (Saisonwechsel, Neuaufsetzen der Börse): Depots starten mit dem Startkapital –
+    // Index, Trades und Rendite zählen dann ab Saisonstart, nicht ab Montag (sonst Vorwochen- bzw. Vorwelt-Werte)
+    const fresh = !!g.prog?.seasonStartedThisWeek?.();
+    const i0 = fresh ? g.review?.state?.i0 ?? null : this.state.weekStartIndex;
+    const idxWeek = i0 ? (idx / i0 - 1) * 100 : null;
     const ret = (p) => (g.equity(p) / Math.max(1, p.weekStartEquity ?? g.cfg.startCash) - 1) * 100;
     const rivals = [...g.players.values()].filter((p) => p.rival?.active).map((p) => ({ name: p.name, pct: ret(p) })).sort((a, b) => b.pct - a.pct);
     const humans = [...g.players.values()].filter((p) => !p.rival && !p.banned && (p.trades ?? 0) > 0);
     const ranked = humans.map((p) => ({ p, pct: ret(p) })).sort((a, b) => b.pct - a.pct);
-    const since = g.clock.now() - (g.clock.turbo ? 5 * g.cfg.dayMs : 7 * 86_400_000);
+    const since = Math.max(g.clock.now() - (g.clock.turbo ? 5 * g.cfg.dayMs : 7 * 86_400_000), g.season?.startedAt ?? 0);
     for (const [i, { p, pct }] of ranked.entries()) {
       let fills = [];
-      try { fills = g.store.fillsSince(p.id, since).filter((f) => f.realized && ['trade', 'auction', 'evening'].includes(f.kind)); } catch { /* egal */ }
+      try { fills = g.store.fillsSince(p.id, since).filter((f) => f.realized && f.account === p.id && ['trade', 'auction', 'evening'].includes(f.kind)); } catch { /* egal */ }
       const by = [...fills].sort((a, b) => b.realized - a.realized);
       const best = by[0]?.realized > 0 ? { symbol: by[0].symbol, realized: by[0].realized } : null;
       const worst = by.at(-1)?.realized < 0 ? { symbol: by.at(-1).symbol, realized: by.at(-1).realized } : null;
       const beat = rivals.filter((r) => pct > r.pct).length;
       const recap = {
-        week: this.state.lastWeekly, ts: g.clock.now(), pct, index: idxWeek, rank: i + 1, of: ranked.length, trades: fills.length,
+        week: this.state.lastWeekly, ts: g.clock.now(), pct, index: idxWeek, rank: i + 1, of: ranked.length, trades: fills.length, sinceSeason: fresh || undefined,
         best, worst, rivalsBeaten: beat, rivals: rivals.length, topRival: rivals[0] ?? null,
       };
       p.weekRecap = recap;
       g.markDirty(p);
       const vsIdx = idxWeek === null ? '' : pct >= idxWeek ? ` – ${fmt(pct - idxWeek)} Prozentpunkte besser als der WIBO-10` : ` – der WIBO-10 war ${fmt(idxWeek - pct)} Prozentpunkte besser`;
       g.notify(p.id, {
-        kind: 'weekly', title: `Deine Woche: ${pctTxt(pct)}`,
-        text: `Platz ${i + 1} von ${ranked.length} in dieser Woche${vsIdx}.${best ? ` Bester Trade: ${best.symbol} +${fmt(best.realized)} €.` : ''}${worst ? ` Schlechtester: ${worst.symbol} −${fmt(Math.abs(worst.realized))} €.` : ''}${rivals.length ? ` Du hast ${beat} von ${rivals.length} Rivalen geschlagen.` : ''}`,
+        kind: 'weekly', title: `Deine Woche: ${pctTxt(pct)}${fresh ? ' seit Saisonstart' : ''}`,
+        text: `Platz ${i + 1} von ${ranked.length} in dieser Woche${fresh ? ' (gezählt ab Saisonstart)' : ''}${vsIdx}.${best ? ` Bester Trade: ${best.symbol} +${fmt(best.realized)} €.` : ''}${worst ? ` Schlechtester: ${worst.symbol} −${fmt(Math.abs(worst.realized))} €.` : ''}${rivals.length ? ` Du hast ${beat} von ${rivals.length} Rivalen geschlagen.` : ''}`,
         action: { view: 'termine' },
       });
       try { g.pai?.weekLetter(p, recap, since); } catch (e) { console.warn('[wochenbrief]', e.message); }   // „Dein Depot diese Woche“ (playerai.js)

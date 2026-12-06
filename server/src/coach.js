@@ -271,7 +271,8 @@ export class Coach {
     for (const x of pos) if (x.sector && !x.short) sectors[x.sector] = (sectors[x.sector] ?? 0) + x.share;
     let rows = [];
     let stats = null;
-    try { rows = g.store.journal(p.id, g.season.n, 60); stats = g.store.journalStats(p.id, g.season.n); } catch { /* ohne Datenbank */ }
+    try { rows = g.store.journal(p.id, g.season.n, 60); } catch { /* ohne Datenbank */ }
+    try { stats = g.tradeJournal?.stats(p) ?? g.store.journalStats(p.id, g.season.n); } catch { /* ohne Datenbank */ }
     const tradeRows = rows.filter((r) => ['trade', 'auction', 'evening'].includes(r.kind) && r.qty > 0 && !String(r.account).startsWith('b:') && !String(r.account).startsWith('f:'));
     const avgOrder = tradeRows.length ? tradeRows.reduce((a, r) => a + r.qty * r.price, 0) / tradeRows.length : 0;
     return { pf, eq, pos, sectors, rows, tradeRows, avgOrder, stats, derivs: pf.derivs ?? [], cond: pf.cond ?? [], triggers: this.triggers.get(p.id) ?? [] };

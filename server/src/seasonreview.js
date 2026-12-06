@@ -163,7 +163,13 @@ export class SeasonReview {
     this.#ensureSeason();
     const v = this.#idx();
     if (v === null) return;
-    if (this.state.i0 === null) { this.state.i0 = v; this.state.d0 = g.day; }
+    // ohne Stand zum Saisonstart (ältere Spielstände): Vortagesschluss statt dieses Schlusses – sonst stünde der Index im
+    // Rückblick bis zum nächsten Handelstag bei ±0 %, obwohl er am ersten Tag schon gelaufen ist
+    if (this.state.i0 === null) {
+      let prev = v;
+      try { const ch = g.index().change; if (Number.isFinite(ch) && ch > -100) prev = v / (1 + ch / 100); } catch { /* egal */ }
+      this.state.i0 = r2(prev); this.state.d0 = g.day;
+    }
     const last = this.state.pts.at(-1);
     if (last?.d === g.day) last.v = v; else this.state.pts.push({ d: g.day, v: r2(v) });
     if (this.state.pts.length > TRACK_MAX) this.state.pts.shift();

@@ -183,6 +183,17 @@ export function analyzeTrades(fills, ctx) {
   return res;
 }
 
+/**
+ * Kennzahlen für Journal, Börsencoach und Saisonwertung aus der Auswertung – damit Trefferquote, Ø Gewinn/Verlust und
+ * bester/schlechtester Trade überall gleich gezählt werden (Teilausführungen einer Order = ein Trade).
+ */
+export function journalStatsOf(a) {
+  return {
+    closedTrades: a.closed, winRate: a.hitRate, avgWin: a.avgWin, avgLoss: a.avgLoss,
+    best: a.best?.pnl ?? 0, worst: a.worst?.pnl ?? 0, profitFactor: a.profitFactor,
+  };
+}
+
 /** Einstand aus einer schließenden Ausführung zurückrechnen (realized = Menge · (Kurs − Einstand) · Richtung − Gebühr) */
 function basisOf(f) {
   const g = (Number(f.realized) || 0) + (Number(f.fee) || 0);
@@ -326,6 +337,9 @@ export class TradeJournal {
     if (this.cache.size > 500) this.cache.delete(this.cache.keys().next().value);
     return v;
   }
+
+  /** Kennzahlen fürs Journal und den Coach (gleiche Zählung wie die Auswertung) */
+  stats(p) { return journalStatsOf(this.analysis(p)); }
 
   /** Ansicht für den Client: Kennzahlen, Tabellen, Muster und die Erklärung als Vorlage */
   view(p) {

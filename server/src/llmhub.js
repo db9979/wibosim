@@ -16,6 +16,8 @@
 //   liefert Vorlage, Rohantwort, geprüften Text bzw. Ablehnungsgrund, Dauer und Prompt. Ein optionaler styler(purpose)
 //   ergänzt Ton, Länge und Stilwunsch aus den Einstellungen (kistyle.js) im Systemprompt von askText.
 
+import { textSlip } from './textcheck.js';
+
 const PRIO = { hoch: 0, normal: 1, niedrig: 2 };
 const HOUR = 3_600_000;
 
@@ -173,6 +175,8 @@ export class LlmHub {
         if (f instanceof RegExp) { const m = t.match(f); if (m) return why(`verbotenes Wort: „${cleanText(m[0], 40)}“`); }
         else if (t.toLowerCase().includes(String(f).toLowerCase())) return why(`fremder Name: „${cleanText(f, 40)}“`);
       }
+      const slip = textSlip(t);   // typische Sprachfehler kleiner Modelle (textcheck.js) – dann lieber die Vorlage
+      if (slip) return why(`Sprachfehler (${slip.why}): „${slip.hit}“`);
       return o.validate ? o.validate(t, why) : t;
     };
     return {
