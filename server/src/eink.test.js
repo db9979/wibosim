@@ -12,6 +12,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { Devices, refreshSecs, KEY_RE } from './eink/devices.js';
 import { renderAll, encode, pack2, unpack2, planes, FRAME_BYTES, PLANE_BYTES, W, H } from './eink/render.js';
 import { textWidth, wrap } from './eink/fontmetrics.js';
+import { buildModel, pageSvg, PAGE_IDS, WATCH_ROWS } from './eink/pages.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const SETUP = 'eink-einrichtung-123';
@@ -119,6 +120,95 @@ test('Kopplung: Code 6-stellig, 10 Minuten gültig, Schlüssel einmal und nur al
   assert.equal(dv.verify(r.key).code, 'revoked');
 });
 
+// ------------------------------------------------------------------ Einheit: Seite „Merkliste“
+/** kleines Spiel mit n Werten (fiktiv), Börse im Handel oder geschlossen */
+function watchGame(n, phase = 'continuous') {
+  const g = fakeGame();
+  const t0 = Date.parse('2026-12-08T09:00:00Z');
+  g.stocks = new Map();
+  for (let i = 0; i < n; i++) {
+    const sym = `W${String(i).padStart(3, '0')}`;
+    const candles = Array.from({ length: 30 }, (_, k) => ({ t: t0 + k * 60_000, c: 50 + i + Math.sin(k / 4) }));
+    g.stocks.set(sym, { symbol: sym, name: `Wiborische Testwerke ${i} mit sehr langem Firmennamen AG`, kind: i === 2 ? 'bond' : 'stock', last: 50 + i, prevClose: 49 + i, close: 49.5 + i, fair: 51 + i, candles });
+  }
+  g.market = { phase, openedAt: t0, lastCloseAt: phase === 'closed' ? t0 + 40 * 60_000 : 0 };
+  g.cfg.candleMs = 60_000;
+  g.ex = { eveningQuote: () => null };
+  g.phaseView = () => ({ closeAt: t0 + 8 * 3_600_000, openAt: t0 + 24 * 3_600_000 });
+  return g;
+}
+
+test('Merkliste: Kürzel, Kurs, Veränderung mit Pfeil, Tagesverlauf, Depot-Markierung', () => {
+  const g = watchGame(7);
+  const p = { id: 'p1', name: 'Erna', watch: [...g.stocks.keys()].reverse(), positions: { W006: { qty: 10 }, W001: { qty: -5 } } };
+  const m = buildModel(g, p, 'merkliste', { index: 5, count: 5 });
+  assert.equal(m.head, 'Merkliste');
+  assert.equal(m.data.items.length, 7);
+  assert.equal(m.data.items[0].sym, 'W006', 'Reihenfolge des Spielers');
+  assert.equal(m.data.items[0].held, 'Depot');
+  assert.equal(m.data.items.find((x) => x.sym === 'W001').held, 'Short');
+  assert.ok(m.data.items[0].line.length >= 2 && m.data.items[0].line.length <= 29, 'Tagesverlauf aus Minutenkerzen');
+  assert.ok(m.data.items.every((x) => x.ch > 0 && x.tag === ''), 'im Handel: Tagesveränderung ohne Kennzeichnung');
+  assert.equal(m.data.more, 0);
+  const svg = pageSvg(m, '10:00');
+  assert.ok(svg.includes('WiBoSim · Merkliste') && svg.includes('W006') && svg.includes('DEPOT') && svg.includes('SHORT'));
+  assert.ok(svg.includes('+2,04 %'), 'Vorzeichen, nicht nur Farbe');
+  const r = renderAll(svg);
+  assert.equal(r.gray2.length, FRAME_BYTES);
+  assert.ok(r.levels.slice(W * 100, W * 600).some((v) => v === 0), 'Inhalt gezeichnet');
+});
+
+test('Merkliste: leer mit Hinweis, viele Werte mit „+N weitere“, außerhalb der Handelszeit gekennzeichnet', () => {
+  const g = watchGame(15, 'closed');
+  const empty = buildModel(g, { id: 'p1', watch: [], positions: {} }, 'merkliste');
+  assert.equal(empty.data.items.length, 0);
+  const es = pageSvg(empty, '');
+  assert.ok(es.includes('Merkliste ist leer') && es.includes('Stern'));
+  renderAll(es);
+  const p = { id: 'p1', watch: [...g.stocks.keys(), 'GIBTSNICHT'], positions: {} };
+  const m = buildModel(g, p, 'merkliste');
+  assert.equal(m.data.total, 15, 'unbekannte Werte zählen nicht');
+  assert.equal(m.data.items.length, WATCH_ROWS - 1);
+  assert.equal(m.data.more, 15 - (WATCH_ROWS - 1));
+  assert.ok(pageSvg(m, '').includes(`+${m.data.more} weitere`));
+  const nine = buildModel(g, { id: 'p1', watch: [...g.stocks.keys()].slice(0, WATCH_ROWS), positions: {} }, 'merkliste');
+  assert.equal(nine.data.items.length, WATCH_ROWS, 'bis WATCH_ROWS alle Werte ohne Hinweis');
+  // geschlossen: vorbörsliche Indikation (fairer Wert) bzw. Schlusskurs, Anleihe ohne € (Kurs in % des Nennwerts)
+  const st = m.data.items[0];
+  assert.equal(st.tag, 'Ind.');
+  assert.equal(st.px, 51);
+  assert.match(m.data.note, /Indikation/);
+  assert.equal(m.data.items[2].unit, '');
+  assert.match(pageSvg(m, '').replace(/<[^>]+>/g, ' '), /Ind\./);
+  assert.ok(st.ref === null, 'Vortagslinie nur im Handel');
+  assert.ok(st.line.length >= 2, 'Verlauf des letzten Handelstags bleibt stehen');
+});
+
+test('Merkliste: Seitenwahl ergänzt neue Seite einmal hinten, Abwahl bleibt, Bild folgt der Merkliste', () => {
+  let t = Date.parse('2026-12-08T10:00:00Z');
+  const g = watchGame(3);
+  const dv = new Devices({ game: g, now: () => t });
+  const p = { id: 'p1', name: 'Erna', watch: [], positions: {}, eink: { pages: ['firma', 'markt'], mode: 'h1' } };
+  assert.deepEqual(dv.prefs(p).pages, ['firma', 'markt', 'merkliste'], 'bestehende Auswahl: Merkliste eingeschaltet hinten an');
+  assert.deepEqual(dv.prefs({ id: 'x', eink: { pages: ['merkliste', 'markt', 'merkliste'] } }).pages, ['merkliste', 'markt'], 'keine Doppelungen');
+  assert.deepEqual(dv.prefs({ id: 'y' }).pages, PAGE_IDS, 'ohne Auswahl alle Seiten');
+  assert.equal(PAGE_IDS.at(-1), 'merkliste');
+  dv.setPrefs(p, { pages: ['firma', 'markt'] });
+  assert.deepEqual(dv.prefs(p).pages, ['firma', 'markt'], 'bewusst ausgeschaltet bleibt aus');
+  assert.deepEqual(p.eink.known, PAGE_IDS);
+  dv.setPrefs(p, { pages: ['merkliste', 'firma'] });
+  assert.deepEqual(dv.prefs(p).pages, ['merkliste', 'firma']);
+  // Zwischenspeicher/ETag: Merkliste ändern → neues Bild, auch innerhalb der 20 Sekunden
+  const a = dv.preview(p, 'merkliste').etag;
+  assert.equal(dv.preview(p, 'merkliste').etag, a);
+  p.watch.push('W001');
+  const b = dv.preview(p, 'merkliste').etag;
+  assert.notEqual(b, a);
+  g.stocks.get('W001').last = 77;
+  t += 21_000;
+  assert.notEqual(dv.preview(p, 'merkliste').etag, b, 'Kursänderung ändert das Bild');
+});
+
 // ------------------------------------------------------------------ Server
 async function startServer() {
   const port = 20_000 + Math.floor(Math.random() * 8000);
@@ -179,7 +269,7 @@ test('Server: Kopplung, Bilder in allen Formaten, ETag/304, Taktung, Seiten im K
   const f1 = await req('/api/device/frame?page=1&fmt=planes', { headers: h });
   assert.equal(f1.status, 200);
   assert.equal(f1.buf.length, 2 * PLANE_BYTES);
-  assert.equal(f1.headers.get('x-pages'), '4');
+  assert.equal(f1.headers.get('x-pages'), '5', 'fünf Seiten inkl. Merkliste');
   assert.equal(f1.headers.get('x-page-id'), 'markt');
   assert.ok([300, 900, 1800, 3600].includes(Number(f1.headers.get('x-refresh'))) || Number(f1.headers.get('x-refresh')) >= 60);
   const etag = f1.headers.get('etag');
@@ -192,7 +282,16 @@ test('Server: Kopplung, Bilder in allen Formaten, ETag/304, Taktung, Seiten im K
   const png = await req('/api/device/frame?page=4&fmt=png', { headers: h });
   assert.equal(png.headers.get('content-type'), 'image/png');
   assert.equal(png.buf.subarray(1, 4).toString(), 'PNG');
-  assert.equal((await req('/api/device/frame?page=5', { headers: h })).headers.get('x-page'), '1', 'Seiten laufen im Kreis');
+  const f5 = await req('/api/device/frame?page=5&fmt=gray2', { headers: h });
+  assert.equal(f5.headers.get('x-page-id'), 'merkliste');
+  assert.equal(f5.buf.length, FRAME_BYTES);
+  // Merkliste ändern → neues Bild (ETag)
+  const wr = await req('/api/action/watch', { method: 'POST', body: { symbol: 'NVLT' }, headers: bearer(token) });
+  assert.equal(wr.status, 200, JSON.stringify(wr.json));
+  const f5b = await req('/api/device/frame?page=5&fmt=gray2', { headers: { ...h, 'if-none-match': f5.headers.get('etag') } });
+  assert.equal(f5b.status, 200, 'gemerkter Wert ändert die Seite sofort');
+  assert.notEqual(f5b.headers.get('etag'), f5.headers.get('etag'));
+  assert.equal((await req('/api/device/frame?page=6', { headers: h })).headers.get('x-page'), '1', 'Seiten laufen im Kreis');
 
   // Einstellungen: Seiten und Takt
   const pf = await req('/api/eink/prefs', { method: 'PUT', body: { pages: ['firma', 'markt'], mode: 'h1' }, headers: bearer(token) });
