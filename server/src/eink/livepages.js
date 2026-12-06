@@ -20,7 +20,7 @@ import {
 
 /** Seiten dieses Moduls (alle ab Werk aus) und die, die nur zeitweise erscheinen */
 export const LIVE_PAGE_IDS = ['kurse', 'gross', 'battle', 'abendhandel'];
-export const CONDITIONAL_PAGES = ['battle', 'abendhandel'];
+export const CONDITIONAL_PAGES = ['battle', 'abendhandel', 'chef'];
 
 const p2 = (x) => (Number.isFinite(x) ? Math.round(x * 100) / 100 : null);
 
@@ -85,9 +85,13 @@ export function viewDiag(g) {
 }
 
 // ---------------------------------------------------------------- Sichtbarkeit
-/** Battle live nur im laufenden Battle, Abend- & Wochenendhandel nur außerhalb der Börsenzeit (geschlossen oder Vorbörse) */
+/**
+ * Battle live nur im laufenden Battle, Abend- & Wochenendhandel nur außerhalb der Börsenzeit (geschlossen oder Vorbörse),
+ * Chefbüro nur mit eigener Firma (Gründer oder Mitgründer)
+ */
 export function pageVisible(g, p, id) {
   if (id === 'battle') { try { return !!g.bat?.active?.(p.id); } catch { return false; } }
+  if (id === 'chef') { try { return !!g.firm?.firmOf?.(p.id); } catch { return false; } }
   if (id === 'abendhandel') return !LIVE_PHASES.includes(g.market?.phase);
   return true;
 }
@@ -102,6 +106,7 @@ export function visiblePages(g, p, pages) {
 export const QR_HASH = {
   markt: 'markt', meldungen: 'news', firma: 'gruender', aufgaben: 'fortschritt', merkliste: 'handeln', briefing: 'heute', nacht: 'heute',
   abend: 'depot', benachrichtigungen: 'post', kurse: 'depot', gross: 'depot', battle: 'battles', abendhandel: 'handeln', bedienung: 'hilfe',
+  boersennews: 'news', chef: 'gruender',
 };
 // Adresse des Spiels je Spieler: so, wie das Gerät den Server erreicht (Host seiner Anfrage, routes/eink.js) – nur im Speicher
 const BASES = new Map();
@@ -348,7 +353,7 @@ const RASTER_ID = 'ek-raster';
 const rasterDefs = () => `<defs><pattern id="${RASTER_ID}" width="4" height="4" patternUnits="userSpaceOnUse"><rect x="0" y="0" width="1" height="1" fill="${K}"/><rect x="2" y="2" width="1" height="1" fill="${K}"/></pattern></defs>`;
 
 /** Markierung „DEPOT“/„SHORT“ (schwarzes Kästchen); liefert {svg, w} */
-function badge(x, yTop, text, size = 12) {
+export function badge(x, yTop, text, size = 12) {
   if (!text) return { svg: '', w: 0 };
   const lbl = text.toUpperCase();
   const w = textWidth(lbl, size, { weight: 700 }) + 1.2 * lbl.length + 12;

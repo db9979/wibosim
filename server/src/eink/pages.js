@@ -12,6 +12,7 @@ import { INDEX_SYMBOLS } from '../world.js';
 import { noteState } from './notes.js';
 import { catOf } from '../../public/js/notifycore.js';
 import { liveModel, LIVE_PAGE_IDS, LIVE_RIGHT, LIVE_BODY, qrLink, qrBlock } from './livepages.js';
+import { bizModel, BIZ_PAGE_IDS, BIZ_RIGHT, BIZ_BODY } from './bizpages.js';
 
 export const PAGES = [
   { id: 'markt', title: 'Markt & Depot' },
@@ -27,14 +28,16 @@ export const PAGES = [
   { id: 'battle', title: 'Battle live' },                     // nur während eines laufenden Battles
   { id: 'abendhandel', title: 'Abend- & Wochenendhandel' },   // nur außerhalb der Börsenzeit
   { id: 'bedienung', title: 'Bedienung (Tasten & Gesten)' },   // Kurzanleitung zum Gerät, ändert sich nie
+  { id: 'boersennews', title: 'Börsennachrichten' },          // börsenrelevante Meldungen, eigene Werte zuerst (bizpages.js)
+  { id: 'chef', title: 'Chefbüro (Meine Firma)' },            // die eigene Spielerfirma; nur mit Firma (bizpages.js)
 ];
 export const PAGE_IDS = PAGES.map((p) => p.id);
 export const NOTE_PAGE = 'benachrichtigungen';
 /** Seiten, die man selbst zuschaltet (ab Werk aus, kommen auch zu bestehenden Auswahlen nicht von selbst dazu) */
-export const OPTIONAL_PAGES = [NOTE_PAGE, 'briefing', 'abend', 'kurse', 'gross', 'battle', 'abendhandel', 'bedienung'];
+export const OPTIONAL_PAGES = [NOTE_PAGE, 'briefing', 'abend', 'kurse', 'gross', 'battle', 'abendhandel', 'bedienung', 'boersennews', 'chef'];
 /** Nachtbild in der Nachtruhe (Morgen-Briefing mit „Nachtruhe bis …“); keine wählbare Seite */
 export const NIGHT_PAGE = 'nacht';
-const HEAD = { markt: 'Markt & Depot', meldungen: 'Meldungen', firma: 'Meine Firma', aufgaben: 'Aufgaben & Ligen', merkliste: 'Merkliste', briefing: 'Morgen-Briefing', abend: 'Abendbilanz', kurse: 'Kurse', gross: 'Großanzeige', battle: 'Battle live', abendhandel: 'Außerbörslich', bedienung: 'Bedienung' };
+const HEAD = { markt: 'Markt & Depot', meldungen: 'Meldungen', firma: 'Meine Firma', aufgaben: 'Aufgaben & Ligen', merkliste: 'Merkliste', briefing: 'Morgen-Briefing', abend: 'Abendbilanz', kurse: 'Kurse', gross: 'Großanzeige', battle: 'Battle live', abendhandel: 'Außerbörslich', bedienung: 'Bedienung', boersennews: 'Börsennachrichten', chef: 'Chefbüro' };
 
 const [K, D, L, WH] = LEVELS;   // Schwarz, Dunkelgrau, Hellgrau, Weiß
 const PX = 26, RX = W - PX, CW = W - 2 * PX;   // Rand links/rechts, nutzbare Breite
@@ -150,7 +153,7 @@ function firmModel(g, p) {
     const s = g.firm.stockOf(pf);
     const f = s?.fund;
     const listed = pf.status === 'listed';
-    const qs = f?.quarters ?? [];
+    const qs = f?.quarters ?? [];   // Umsatz der Quartalszahlen in Mio. €
     const q1 = qs.at(-1), q0 = qs.at(-2);
     let rank = null, of = 0, gap = null;
     if (listed) {
@@ -170,7 +173,7 @@ function firmModel(g, p) {
     out.firm = {
       name: pf.name, symbol: pf.symbol, status: STATUS_LBL[pf.status] ?? pf.status, rating: rating ?? (f?.cr ? '–' : null), rank, of, gap: Number.isFinite(gap) ? Math.round(gap * 10) / 10 : null,
       price: listed && s ? s.last : null, priceCh: listed && s ? Math.round((s.last / s.prevClose - 1) * 1000) / 10 : null, valuation: Number.isFinite(val) ? Math.round(val) : null,
-      revenue: q1?.revenue ?? null, revCh: q1?.revenue && q0?.revenue ? Math.round((q1.revenue / q0.revenue - 1) * 100) : null,
+      revenue: Number.isFinite(q1?.revenue) ? q1.revenue * 1e6 : null, revCh: q1?.revenue && q0?.revenue ? Math.round((q1.revenue / q0.revenue - 1) * 100) : null,
       trust: Number.isFinite(pf.trust) ? Math.round(pf.trust * 100) : null, misses: pf.misses ?? 0,
       qDay: left === null ? null : Math.max(0, Math.min(qd, qd - left)), qd, left,
       board: g.firm.boardOpen?.(pf) ? 'Vorstandssitzung offen – Entscheidung fällig' : 'Vorstand: nächste Sitzung nach dem Bericht',
@@ -382,7 +385,7 @@ export function buildModel(g, p, id, ctx = {}) {
   const now = ctx.now ?? Date.now();
   const data = id === 'markt' ? marketModel(g, p) : id === 'meldungen' ? newsModel(g, p, now) : id === 'firma' ? firmModel(g, p)
     : id === 'merkliste' ? watchModel(g, p) : id === 'briefing' ? briefingModel(g, p, now, ctx.rest) : id === 'abend' ? eveningModel(g, p, now, ctx.memo)
-      : LIVE_PAGE_IDS.includes(id) ? liveModel(g, p, id, now) : id === 'bedienung' ? { v: 1 } : tasksModel(g, p, now, ctx.memo);
+      : LIVE_PAGE_IDS.includes(id) ? liveModel(g, p, id, now) : BIZ_PAGE_IDS.includes(id) ? bizModel(g, p, id, now) : id === 'bedienung' ? { v: 1 } : tasksModel(g, p, now, ctx.memo);
   return { id, head: HEAD[id], data, foot: { index: ctx.index ?? 1, count: ctx.count ?? PAGES.length, battery: Number.isFinite(ctx.battery) ? Math.round(ctx.battery / 5) * 5 : null, wifi: ctx.wifi ?? null, update: ctx.update ?? null, ...(ctx.sleep ? { sleep: true } : {}) } };
 }
 
@@ -958,6 +961,7 @@ export function pageSvg(m, stand) {
   const lay = { qr, design: 744, bottom };
   if (m.id === NOTE_PAGE) return frame({ ...m, right: fit(m.data.fresh ? `${m.data.fresh} neu` : 'nichts Neues', 17, 250, { weight: 600 }) }, svgNotes(m.data), stand, lay);
   if (LIVE_PAGE_IDS.includes(m.id)) return frame({ ...m, right: fit(LIVE_RIGHT[m.id](m.data), 17, 250, { weight: 600 }) }, LIVE_BODY[m.id](m.data, bottom), stand, { ...lay, design: bottom });
+  if (BIZ_PAGE_IDS.includes(m.id)) return frame({ ...m, right: fit(BIZ_RIGHT[m.id](m.data), 17, 250, { weight: 600 }) }, BIZ_BODY[m.id](m.data, bottom), stand, { ...lay, design: bottom });
   return frame({ ...m, right: fit(RIGHT[m.id](m.data), 17, 250, { weight: 600 }) }, BODY[m.id](m.data), stand, lay);
 }
 

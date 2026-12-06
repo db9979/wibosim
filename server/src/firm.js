@@ -1398,6 +1398,13 @@ export class Firms {
     return 'Gut';
   }
 
+  /** Infomonitor (eink/bizpages.js, Seite Chefbüro): offene Punkte, Termine, Kasse und Warnungen des Coachs – ohne KI-Texte */
+  chefInfo(pf, p) {
+    const s = this.stockOf(pf);
+    const todo = I.todo(this, pf, s, p);
+    return { todo, cal: I.calendar(this, pf, s), cash: I.cashView(pf, s), coach: I.coach(this, pf, s, todo) };
+  }
+
   /** Startseite „Meine Firma“ für einen Spieler */
   view(p) {
     const g = this.g, cfg = this.cfg;

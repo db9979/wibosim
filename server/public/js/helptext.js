@@ -1443,7 +1443,7 @@ export const MANUAL = [
         'Markt &amp; Depot, Meldungen &amp; Termine',
         'Meine Firma &amp; Clan, Aufgaben &amp; Ligen',
         'deine Merkliste',
-        'auf Wunsch: Morgen-Briefing, Abendbilanz, Kursbilder, Großanzeige, dein laufendes Battle, Abend- und Wochenendhandel sowie eine Bedienungsseite mit allen Tasten',
+        'auf Wunsch: Morgen-Briefing, Abendbilanz, Kursbilder, Großanzeige, dein laufendes Battle, Abend- und Wochenendhandel, Börsennachrichten, das Chefbüro deiner Firma sowie eine Bedienungsseite mit allen Tasten',
       ], note: 'Das Gerät bekommt einen eigenen <b>Lese-Schlüssel</b>. Es kann nur Bilder abholen: nie handeln, nichts ändern und nichts von anderen Spielern sehen.' },
       { h: 'Firmware installieren', num: 1, text: 'Am Computer mit Chrome oder Edge, nicht am Handy.', steps: [
         'Gerät per USB-C anschließen.',
@@ -1507,6 +1507,8 @@ export const MANUAL = [
         ['Abend- &amp; Wochenendhandel', 'erscheint nur außerhalb der Börsenzeit: Geld- und Briefkurs des Market Makers für deine Werte, außerbörsliche Kurse, die Indikation zur Eröffnung und wie lange es bis zur Vorbörse bzw. Eröffnung dauert'],
         ['Benachrichtigungen <span class="hb-since">zuschaltbar</span>', 'die Meldungen der letzten 24 Stunden mit Uhrzeit'],
         ['Bedienung <span class="hb-since">zuschaltbar</span>', 'Kurzanleitung direkt auf dem Gerät: alle Tasten, Haltezeiten und Gesten beim Einschalten (WLANs verwalten, Zurücksetzen)'],
+        ['Börsennachrichten <span class="hb-since">zuschaltbar</span>', 'nur börsenrelevante Meldungen der letzten 24 Stunden: Ad-hoc und Unternehmen, Konjunktur, Zinsen, Rohstoffe und Ereignisse mit Wirkung. Werte aus Depot und Merkliste stehen zuerst (markiert mit DEPOT bzw. MERKLISTE), danach die stärkste Wirkung. Je Meldung Uhrzeit, Rubrik, betroffene Kürzel mit Tagesveränderung und ein Satz zur Wirkung. Oben die Marktlage: WIBO-10, Börsenstatus und wie viele Meldungen heute positiv bzw. negativ waren.'],
+        ['Chefbüro <span class="hb-since">zuschaltbar</span>', 'deine eigene Firma auf einen Blick: Status, bei Börsennotierung Kurs, Börsenwert und dein Anteil, Kennzahlen (Umsatz, Ergebnis, Kasse, Bonität, Mitarbeiter, Glaubwürdigkeit), offene Entscheidungen und Termine, laufende Projekte mit Restzeit und die Besetzung. Ein schwarzer Kasten warnt bei Krise, Übernahmeangebot, Insolvenzgefahr, knapper Kasse oder einer Frist am selben Tag. Erscheint auf dem Gerät nur, solange du Gründer oder Mitgründer einer Firma bist.'],
       ], tip: 'Unter Einstellungen → Infomonitor → <b>Anzeige</b> wählst du den Zeitraum der Kursbilder (Tag aus Minutenkerzen, 1 Woche oder 1 Monat aus Tagesschlusskursen), ob die Fläche unter der Kurve gerastert wird und welcher Wert in der Großanzeige steht.' },
       { h: 'QR-Codes', list: [
         'Unten rechts auf jeder Seite steht ein kleiner QR-Code.',
