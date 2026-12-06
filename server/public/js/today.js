@@ -37,6 +37,8 @@ const ACTS = new Map();
 export function registerTodoAct(name, fn) { ACTS.set(name, fn); }
 
 const items = () => (loggedIn() ? S.todo?.items ?? [] : []);
+/** offene Tagesaufgaben ({done, n}) oder null, wenn alle erledigt sind */
+const questsOpen = () => { const q = loggedIn() ? S.todo?.quests : null; return q && q.done < q.n ? q : null; };
 const counted = () => items().filter((i) => COUNTED.has(i.group));
 const targetView = (t) => t?.view ?? (t?.act === 'recap' ? 'fortschritt' : null);
 
@@ -70,14 +72,17 @@ export function paintCounts() {
   const pv = perView();
   const all = counted();
   const total = { n: all.length, urgent: all.some((i) => i.group === 'urgent') };
+  const q = questsOpen();
   const btn = $('#todoBtn');
   if (btn) {
     btn.hidden = !loggedIn() || !S.todo;
     btn.classList.toggle('urgent', total.urgent);
     btn.classList.toggle('none', !total.n);
     setText($('#todoN'), total.n ? String(total.n) : '✓');
-    setText($('#todoL'), total.n ? 'zu tun' : 'erledigt');
-    btn.setAttribute('aria-label', total.n ? `${total.n} zu tun${total.urgent ? ', davon dringend' : ''} – Mein Tag` : 'erledigt – Mein Tag: alles erledigt');
+    // „erledigt“ nur, wenn auch die Tagesaufgaben geschafft sind – sonst ist bloß nichts fällig
+    setText($('#todoL'), total.n ? 'zu tun' : q ? 'nichts fällig' : 'erledigt');
+    btn.setAttribute('aria-label', total.n ? `${total.n} zu tun${total.urgent ? ', davon dringend' : ''} – Mein Tag`
+      : q ? `nichts fällig – Mein Tag; Tagesaufgaben ${q.done} von ${q.n} erledigt` : 'erledigt – Mein Tag: alles erledigt');
   }
   for (const b of $$('#mainnav [data-view]')) {
     const v = b.dataset.view;
@@ -97,11 +102,13 @@ export function paintCounts() {
 function headHtml() {
   const p = S.portfolio, m = S.market;
   const parts = [];
-  if (p) parts.push(`Depot ${chg(p.dayPnLPct ?? 0)} heute`);
+  if (p) parts.push(`Depot ${chg(p.dayPnLPct ?? 0)} ${p.daySince === 'close' ? 'seit Schluss' : 'heute'}`);
   if (p?.rank) parts.push(`Rang <b>${int(p.rank.rank)}</b> von ${int(p.rank.of)}`);
   else if (p) parts.push(`<span class="muted">ohne Rang (${int(p.trades)}/${int(p.minTradesRanked)} Trades)</span>`);
   const n = counted().length;
-  parts.push(n ? `<b>${int(n)}</b> ${n === 1 ? 'Aufgabe' : 'Aufgaben'} offen` : 'nichts offen');
+  const q = questsOpen();
+  parts.push(n ? `<b>${int(n)}</b> ${n === 1 ? 'Aufgabe' : 'Aufgaben'} offen` : q ? 'nichts fällig' : 'nichts offen');
+  if (S.todo?.quests?.n) parts.push(`<button type="button" class="linkish" data-act="view" data-view="fortschritt" data-tab="quests">Tagesaufgaben <b>${int(S.todo.quests.done)}/${int(S.todo.quests.n)}</b></button>`);
   if (m) {
     const t = now();
     if (m.phase === 'continuous' && m.closeAt > t) parts.push(`Börse schließt in <span class="cd" data-until="${m.closeAt}">${countdown(m.closeAt - t)}</span>`);

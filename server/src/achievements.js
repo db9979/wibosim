@@ -4,8 +4,8 @@ export const ACHIEVEMENTS = {
   trades_100:    { icon: 'bolt', title: 'Daytrader',            desc: '100 Trades in einer Saison' },
   trades_1000:   { icon: 'chip', title: 'Hochfrequenz',         desc: '1.000 Trades in einer Saison' },
   diversified:   { icon: 'pie', title: 'Diversifiziert',       desc: 'Halte gleichzeitig Aktien aus 5 Sektoren' },
-  return_10:     { icon: 'chart-up', title: 'Zweistellig',          desc: '+10 % Rendite in einer Saison' },
-  return_50:     { icon: 'rocket', title: 'Raketenstart',         desc: '+50 % Rendite in einer Saison' },
+  return_10:     { icon: 'chart-up', title: 'Zweistellig',          desc: '+10 % Rendite in einer Saison (zu einem Handelsschluss)' },
+  return_50:     { icon: 'rocket', title: 'Raketenstart',         desc: '+50 % Rendite in einer Saison (zu einem Handelsschluss)' },
   millionaire:   { icon: 'moneybag', title: 'Millionär',            desc: 'Depotwert über 1.000.000 €' },
   drawdown:      { icon: 'bandage', title: 'Lehrgeld',             desc: 'Erleide einen Drawdown von 25 %' },
   comeback:      { icon: 'refresh', title: 'Comeback',             desc: 'Komm nach −20 % wieder ins Plus' },
@@ -70,8 +70,13 @@ const IPO_TIERS = [[1, 'ipo_first'], [5, 'ipo_5']];
 
 import { SECTOR_OF } from './world.js';
 
-/** Liefert IDs der Erfolge, die jetzt erfüllt sind (Engine filtert bereits freigeschaltete). */
-export function checkAchievements(p, equity, startCash) {
+/**
+ * Liefert IDs der Erfolge, die jetzt erfüllt sind (Engine filtert bereits freigeschaltete).
+ * Renditeerfolge (Zweistellig, Raketenstart, Millionär) zählen nur zum Handelsschluss (atClose): Zwischendurch können
+ * dünne Abend- und Wochenendkurse, Krypto-Spitzen oder ein kurzer Kursausreißer den Depotwert für Minuten über die
+ * Schwelle heben – „+10 % in einer Saison“ soll ein Depotwert sein, der an einem Schluss auch so dasteht.
+ */
+export function checkAchievements(p, equity, startCash, { atClose = false } = {}) {
   const out = [];
   const ret = equity / startCash - 1;
   if (p.trades >= 1) out.push('first_trade');
@@ -79,9 +84,9 @@ export function checkAchievements(p, equity, startCash) {
   if (p.trades >= 1000) out.push('trades_1000');
   const sectors = new Set(Object.keys(p.positions).filter((s) => p.positions[s].qty > 0).map((s) => SECTOR_OF[s]));
   if (sectors.size >= 5) out.push('diversified');
-  if (ret >= 0.10) out.push('return_10');
-  if (ret >= 0.50) out.push('return_50');
-  if (equity >= 1_000_000) out.push('millionaire');
+  if (atClose && ret >= 0.10) out.push('return_10');
+  if (atClose && ret >= 0.50) out.push('return_50');
+  if (atClose && equity >= 1_000_000) out.push('millionaire');
   if (p.peakEquity && equity <= p.peakEquity * 0.75) out.push('drawdown');
   if (ret <= -0.20) p.wasDown20 = true;
   if (p.wasDown20 && ret > 0) out.push('comeback');

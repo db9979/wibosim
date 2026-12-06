@@ -57,6 +57,9 @@ export class Predict {
     if (!q.options.some(([k]) => k === choice)) throw new Error('Ungültiger Tipp');
     const first = !q.answers[p.id];
     q.answers[p.id] = choice;
+    // WiboCoin handelt rund um die Uhr: „höher als jetzt“ heißt höher als der Kurs beim (letzten) Tipp – sonst wäre
+    // der Tipp am Wochenende längst entschieden und der Text nennte einen veralteten Kurs
+    if (q.kind === 'wibc') { const s = this.g.stocks.get('WIBC'); if (s?.last > 0) (q.refs ??= {})[p.id] = s.last; }
     this.g.metaDirty = true;
     if (first && !p.rival) this.g.prog.event(p, 'tip');
     return this.publicQ(q, p);
@@ -85,7 +88,7 @@ export class Predict {
     for (const q of this.qs) {
       if (q.status === 'done' || q.day > g.day) continue;
       if (q.kind === 'index_open') this.#resolve(q, g.index().value > q.ref ? 'up' : 'down');
-      else if (q.kind === 'wibc') { const s = g.stocks.get('WIBC'); if (s) this.#resolve(q, s.last > q.ref ? 'up' : 'down'); }
+      else if (q.kind === 'wibc') { const s = g.stocks.get('WIBC'); if (s) this.#resolve(q, s.last > q.ref ? 'up' : 'down', (pid) => (s.last > (q.refs?.[pid] ?? q.ref) ? 'up' : 'down')); }
       else if (q.kind === 'earnings') {
         const last = g.stocks.get(q.symbol)?.fund?.quarters?.at(-1);
         if (last && last.day === q.day) this.#resolve(q, last.surprise > 0 ? 'yes' : 'no');
@@ -126,18 +129,21 @@ export class Predict {
 
   #void(q) { q.status = 'done'; q.correct = null; q.void = true; this.g.metaDirty = true; }
 
-  #resolve(q, correct) {
+  /** per(pid): richtige Antwort je Spieler (WiboCoin: eigener Bezugskurs), sonst gilt correct für alle */
+  #resolve(q, correct, per = null) {
     const g = this.g;
     q.status = 'done';
     q.correct = correct;
+    if (per) q.won = [];
     const base = PTS[q.kind] ?? 10;
     let hits = 0;
     for (const [pid, c] of Object.entries(q.answers)) {
       const sc = (this.state.scores[pid] ??= { pts: 0, n: 0, hits: 0, streak: 0, best: 0 });
       sc.n++;
       const p = g.players.get(pid);
-      if (c === correct) {
+      if (c === (per ? per(pid) : correct)) {
         hits++;
+        if (per) q.won.push(pid);   // je Spieler entschieden: wer richtig lag (Anzeige „Richtig getippt!“)
         sc.hits++;
         sc.streak++;
         sc.best = Math.max(sc.best, sc.streak);
@@ -167,14 +173,24 @@ export class Predict {
   }
 
   // ================================================================ Ansichten
+  /** Fragetext: WiboCoin nennt den aktuellen Kurs (offen) bzw. den eigenen Bezugskurs (getippt) statt des Kurses zum Schluss */
+  #text(q, viewer) {
+    if (q.kind !== 'wibc') return q.text;
+    const mine = viewer ? q.refs?.[viewer.id] : null;
+    if (mine) return `Steht WiboCoin zur Eröffnung höher als bei deinem Tipp (${fmt(mine)} €)?`;
+    const s = this.g.stocks.get('WIBC');
+    return q.status === 'open' && s?.last > 0 ? `Steht WiboCoin zur Eröffnung höher als jetzt (${fmt(s.last)} €)?` : q.text;
+  }
+
   publicQ(q, viewer = null) {
     const counts = {};
     for (const c of Object.values(q.answers)) counts[c] = (counts[c] ?? 0) + 1;
     const n = Object.keys(q.answers).length;
     return {
-      id: q.id, kind: q.kind, text: q.text, options: q.options.map(([k, l]) => ({ key: k, label: l, share: q.status !== 'open' && n ? (counts[k] ?? 0) / n : null })),
+      id: q.id, kind: q.kind, text: this.#text(q, viewer), options: q.options.map(([k, l]) => ({ key: k, label: l, share: q.status !== 'open' && n ? (counts[k] ?? 0) / n : null })),
       lockAt: q.lockAt, status: q.status, correct: q.correct ?? null, void: !!q.void, detail: q.detail ?? null, symbol: q.symbol ?? null,
       pts: PTS[q.kind] ?? 10, tips: n, mine: viewer ? q.answers[viewer.id] ?? null : null,
+      hit: viewer && q.won && q.answers[viewer.id] ? q.won.includes(viewer.id) : null,
     };
   }
   board() {

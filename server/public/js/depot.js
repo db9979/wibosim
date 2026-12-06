@@ -56,10 +56,15 @@ function taxHtml(p) {
 
 // ---------------------------------------------------------------- Grafik: Kopfbereich, Aufteilung, Kacheln
 const KIND_LABEL = { stock: 'Aktien', etf: 'ETFs', bond: 'Anleihen', commodity: 'Rohstoffe', fx: 'Devisen', crypto: 'Krypto' };
-const SEG_ORDER = ['cash', 'stock', 'etf', 'bond', 'commodity', 'fx', 'crypto', 'deriv', 'fund', 'short'];
-const SEG_LABEL = { cash: 'Bargeld', ...KIND_LABEL, deriv: 'Hebelprodukte', fund: 'Fondsanteile', short: 'Short' };
+const SEG_ORDER = ['cash', 'stock', 'etf', 'bond', 'commodity', 'fx', 'crypto', 'deriv', 'fund', 'firm', 'short'];
+const SEG_LABEL = { cash: 'Bargeld', ...KIND_LABEL, deriv: 'Hebelprodukte', fund: 'Fondsanteile', firm: 'Firmenbeteiligung', short: 'Short' };
 
-/** Aufteilung des Depots nach Anlageklassen (Beträge als Absolutwerte, nur vorhandene Teile) */
+/**
+ * Aufteilung des Depots nach Anlageklassen (Beträge als Absolutwerte, nur vorhandene Teile). Alles, was im Depotwert
+ * steckt, gehört dazu – auch Clan-Fondsanteile und die Firmenbeteiligung (firmValue: Wert der Gründer- bzw.
+ * Mitgründeranteile, bei Beteiligungen aus früheren Saisons nur die Veränderung seit Saisonbeginn).
+ * minus: Abzüge, die im Ring nicht als Stück erscheinen (Short-Positionen, Saisonverlust der Firmenbeteiligung).
+ */
 function allocation(p) {
   const sum = Object.fromEntries(SEG_ORDER.map((k) => [k, 0]));
   sum.cash = Math.max(0, p.cash ?? 0);
@@ -71,13 +76,15 @@ function allocation(p) {
   }
   sum.deriv = Math.max(0, p.derivValue ?? 0);
   sum.fund = Math.max(0, p.fundValue ?? 0);
+  sum.firm = Math.max(0, p.firmValue ?? 0);
   const total = SEG_ORDER.reduce((a, k) => a + sum[k], 0);
-  return { total, segs: SEG_ORDER.filter((k) => sum[k] > 0.005).map((k) => ({ k, v: sum[k], f: total ? sum[k] / total : 0 })) };
+  const minus = 2 * sum.short + Math.max(0, -(p.firmValue ?? 0));
+  return { total, minus, segs: SEG_ORDER.filter((k) => sum[k] > 0.005).map((k) => ({ k, v: sum[k], f: total ? sum[k] / total : 0 })) };
 }
 
 /** Ring (Donut) mit Legende */
 function donutHtml(p) {
-  const { total, segs } = allocation(p);
+  const { total, minus, segs } = allocation(p);
   if (!total) return '';
   const R = 15.9155;   // Umfang 100
   let off = 25;        // Start oben
@@ -95,7 +102,7 @@ function donutHtml(p) {
       <circle class="dp-donut-bg" cx="21" cy="21" r="${R}"/>${arcs}
       <text x="21" y="21.4" class="dp-donut-v">${frac(invested, 0)}</text><text x="21" y="26.4" class="dp-donut-l">investiert</text>
     </svg>
-    <ul class="dp-legend" aria-hidden="true">${segs.map((s) => `<li class="dpc-${s.k}"><i></i><span>${SEG_LABEL[s.k]}</span><b class="num">${frac(s.f, 0)}</b><small class="num">${eur(s.v, 0)}</small></li>`).join('')}</ul>
+    <ul class="dp-legend" aria-hidden="true">${segs.map((s) => `<li class="dpc-${s.k}"><i></i><span>${SEG_LABEL[s.k]}</span><b class="num">${frac(s.f, 0)}</b><small class="num">${eur(s.v, 0)}</small></li>`).join('')}${minus > 0.5 ? `<li class="dp-legend-sum"><small class="muted">abzüglich ${(p.firmValue ?? 0) < 0 ? 'Short und Firmen-Saisonverlust' : 'Short'}: Depotwert ${eur(total - minus, 0)}</small></li>` : ''}</ul>
   </div>`;
 }
 
@@ -115,14 +122,18 @@ function sparkHtml(p) {
   const up = vals.at(-1) >= vals[0];
   const id = uid('dpg');
   const base = p.startCash >= lo && p.startCash <= hi ? `<path class="dp-spark-base" d="M0 ${Y(p.startCash).toFixed(1)}H${W}"/>` : '';
-  const label = `Depotwert-Verlauf über ${int(vals.length - 1)} Handelstage: von ${eur(vals[0], 0)} auf ${eur(vals.at(-1), 0)}`;
+  // Handelstage: ein Punkt je Handelsschluss, dazu der laufende Tag, solange die Börse heute noch nicht geschlossen hat
+  // (gleiche Zählung wie der Saisonrückblick – der aktuelle Stand am Wochenende ist kein eigener Handelstag)
+  const days = h.length + (['preopen', 'opening', 'continuous', 'closing'].includes(S.market?.phase) ? 1 : 0);
+  const dayTxt = `${int(days)} Handelstag${days === 1 ? '' : 'e'}`;
+  const label = `Depotwert-Verlauf über ${dayTxt}: von ${eur(vals[0], 0)} auf ${eur(vals.at(-1), 0)}`;
   return `<figure class="dp-spark ${up ? 'up' : 'down'}">
     <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(label)}" focusable="false">
       <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity=".32"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
       ${base}<path d="M0,${H} L${pts.join(' L')} L${W},${H}Z" fill="url(#${id})"/>
       <polyline class="dp-spark-l" points="${pts.join(' ')}"/>
     </svg>
-    <figcaption class="muted small"><span>Verlauf · ${int(vals.length - 1)} Handelstage</span><span class="num">Tief ${eur(Math.min(...vals), 0)} · Hoch ${eur(Math.max(...vals), 0)}</span></figcaption>
+    <figcaption class="muted small"><span>Verlauf · ${dayTxt}</span><span class="num">Tief ${eur(Math.min(...vals), 0)} · Hoch ${eur(Math.max(...vals), 0)}</span></figcaption>
   </figure>`;
 }
 
@@ -213,7 +224,7 @@ function render() {
       <div class="dp-hero-main">
         <small class="dp-eq-l">Depotwert ${accTagHtml(depotAcc)}</small>
         <div class="dp-eq num">${eur(p.equity)}</div>
-        <div class="dp-chips"><span class="dp-chip ${dirCls(p.returnPct)}"><small>Rendite</small> ${chg(p.returnPct)}</span><span class="dp-chip ${dirCls(p.dayPnL)}"><small>Heute</small> ${chgEur(p.dayPnL)} <small class="num">(${pct(p.dayPnLPct)})</small></span></div>
+        <div class="dp-chips"><span class="dp-chip ${dirCls(p.returnPct)}"><small>Rendite</small> ${chg(p.returnPct)}</span><span class="dp-chip ${dirCls(p.dayPnL)}" title="${p.daySince === 'close' ? 'Veränderung seit dem letzten Handelsschluss (heute ist kein Handelstag)' : 'Veränderung seit Beginn des Handelstags'}"><small>${p.daySince === 'close' ? 'Seit Schluss' : 'Heute'}</small>${chgEur(p.dayPnL)} <small class="num">(${pct(p.dayPnLPct)})</small></span></div>
         ${sparkHtml(p)}
       </div>
       ${donutHtml(p)}
@@ -222,7 +233,7 @@ function render() {
       <div class="dp-tiles">
         ${tile('moneybag', 'accent', 'Bargeld', eur(p.cash))}
         ${tile('cart', 'up', gl('Kaufkraft'), eur(p.available))}
-        ${tile('check', p.realized < 0 ? 'down' : 'up', 'Realisiert', chgEur(p.realized))}
+        ${tile('check', p.realized < 0 ? 'down' : 'up', 'Realisiert', chgEur(p.realized), 'nach Gebühren, vor Steuern')}
         ${tile('ticket', 'muted', 'Gebühren', eur(p.fees))}
         ${tile('handshake', 'violet', 'Leihgebühren', eur(p.borrowAccrued))}
         ${tile('repeat', 'info', 'Trades', int(p.trades))}
@@ -254,19 +265,22 @@ function journalHtml() {
   const j = S.journal;
   if (!j) return '<p class="muted">Lade Journal …</p>';
   const s = j.stats ?? {};
-  const KIND = { deriv: 'Hebelprodukt', derivExpiry: 'Fälligkeit', derivKO: 'Knock-out', derivSeason: 'Saisonende', trade: 'Trade', auction: 'Auktion', evening: 'Abendhandel', ipo: 'Börsengang (Zuteilung)', dividend: 'Dividende', fine: 'Bußgeld', borrow: 'Leihgebühr', admin: 'Spielleitung', liquidation: 'Zwangsglattstellung', fund: 'Clan-Fonds', fundfee: 'Fondsgebühr', fundclose: 'Fondsauflösung', tax: 'Steuer', tender: 'Andienung', delist: 'Börsenrückzug (Abfindung)', default: 'Anleihe ausgefallen (Restwert)', maturity: 'Anleihe fällig (Rückzahlung)', derivDelist: 'Abrechnung (Basiswert eingestellt)', split: 'Aktiensplit', spinoff: 'Abspaltung (Einbuchung, steuerfrei)', spinoffCash: 'Abspaltung (Bruchteil bar)', merger: 'Fusion (Umtausch, steuerfrei)', mergerCash: 'Fusion (Bruchteil bar)' };
-  const SIDE = { buy: '▲ Kauf', sell: '▼ Verkauf', fee: 'Gebühr', deposit: 'Einzahlung', withdraw: 'Belastung', invest: 'Fonds-Einzahlung', redeem: 'Fonds-Rückgabe', tax: 'Steuer einbehalten', taxrefund: 'Steuer erstattet' };
+  const KIND = { deriv: 'Hebelprodukt', derivExpiry: 'Fälligkeit', derivKO: 'Knock-out', derivSeason: 'Saisonende', trade: 'Trade', auction: 'Auktion', evening: 'Abendhandel', ipo: 'Börsengang (Zuteilung)', dividend: 'Dividende', fine: 'Bußgeld', borrow: 'Leihgebühr', admin: 'Spielleitung', liquidation: 'Zwangsglattstellung', fund: 'Clan-Fonds', fundfee: 'Fondsgebühr', fundclose: 'Fondsauflösung', tax: 'Steuer', tender: 'Andienung', delist: 'Börsenrückzug (Abfindung)', default: 'Anleihe ausgefallen (Restwert)', maturity: 'Anleihe fällig (Rückzahlung)', derivDelist: 'Abrechnung (Basiswert eingestellt)', split: 'Aktiensplit', spinoff: 'Abspaltung (Einbuchung, steuerfrei)', spinoffCash: 'Abspaltung (Bruchteil bar)', merger: 'Fusion (Umtausch, steuerfrei)', mergerCash: 'Fusion (Bruchteil bar)', firm: 'Spielerfirma', firmbond: 'Firmenanleihe', coupon: 'Kupon', lobby: 'Lobbyarbeit', party: 'Partei' };
+  const SIDE = { buy: '▲ Kauf', sell: '▼ Verkauf', fee: 'Gebühr', deposit: 'Einzahlung', withdraw: 'Belastung', invest: 'Fonds-Einzahlung', redeem: 'Fonds-Rückgabe', tax: 'Steuer einbehalten', taxrefund: 'Steuer erstattet',
+    div: 'Ausschüttung', coupon: 'Kupon', found: 'Firmengründung (Einlage)', join: 'Einstieg als Mitgründer', stakeBuy: 'Anteile gekauft', stakeSell: 'Anteile verkauft', payout: 'Auszahlung', pay: 'Zahlung' };
+  const kindOf = (r) => (r.kind === 'evening' && r.venue === 'weekend' ? 'Wochenendhandel' : KIND[r.kind] ?? 'Sonstiges');
   return `<div class="kpis">
-      <div><small>Geschlossene Trades</small><b>${int(s.closedTrades)}</b></div>
+      <div><small>Geschlossene Trades</small><b>${int(s.closedTrades)}</b><small class="muted">Teilausführungen einer Order = 1 Trade</small></div>
       <div><small>Trefferquote</small><b>${frac(s.winRate, 0)}</b></div>
       <div><small>Ø Gewinn</small><b class="up">${eur(s.avgWin)}</b></div>
       <div><small>Ø Verlust</small><b class="down">${eur(s.avgLoss)}</b></div>
       <div><small>Bester</small><b>${chgEur(s.best ?? 0)}</b></div>
       <div><small>Schlechtester</small><b>${chgEur(s.worst ?? 0)}</b></div>
+      <div><small>Gebühren gesamt</small><b>${eur(S.portfolio?.fees ?? 0)}</b><small class="muted">Einzelbeträge unten auf Cent gerundet</small></div>
       <div><small>Profit-Faktor</small><b>${s.profitFactor === null || s.profitFactor === undefined ? '–' : num(s.profitFactor, 2)}</b></div>
     </div>
     ${j.rows?.length ? `<div class="scroll-x"><table><thead><tr><th>Zeit</th><th>Art</th><th>Wert</th><th>Seite</th><th class="num">Stück</th><th class="num">Preis</th><th class="num">Gebühr</th><th class="num">Realisiert</th><th>Depot</th></tr></thead><tbody>
-      ${j.rows.map((r) => `<tr><td>${when(r.ts)}</td><td>${esc(KIND[r.kind] ?? r.kind)}</td><td>${r.kind === 'delist' || (r.kind === 'merger' && S.tickerMap && !S.tickerMap.has(r.symbol)) ? `<button type="button" class="linkish" data-act="sym" data-sym="${esc(r.symbol)}" title="Von der Börse genommen – Details">${esc(r.symbol)}</button> <span class="dl-tag">eingestellt</span>` : esc(r.symbol)}</td><td>${esc(SIDE[r.side] ?? r.side)}</td><td class="num">${r.qty ? int(r.qty) : ''}</td><td class="num">${r.price ? num(r.price) : ''}</td><td class="num">${num(r.fee)}</td><td class="num">${r.realized ? chgEur(r.realized) : ''}</td><td>${String(r.account).startsWith('b:') ? 'Battle' : String(r.account).startsWith('f:') || r.kind === 'fund' ? 'Fonds' : 'Haupt'}</td></tr>`).join('')}</tbody></table></div>`
+      ${j.rows.map((r) => `<tr><td>${when(r.ts)}</td><td>${esc(kindOf(r))}</td><td>${r.kind === 'delist' || (r.kind === 'merger' && S.tickerMap && !S.tickerMap.has(r.symbol)) ? `<button type="button" class="linkish" data-act="sym" data-sym="${esc(r.symbol)}" title="Von der Börse genommen – Details">${esc(r.symbol)}</button> <span class="dl-tag">eingestellt</span>` : esc(r.symbol)}</td><td>${esc(SIDE[r.side] ?? r.side)}</td><td class="num">${r.qty ? int(r.qty) : ''}</td><td class="num">${r.price ? num(r.price) : ''}</td><td class="num">${num(r.fee)}</td><td class="num">${r.realized ? chgEur(r.realized) : ''}</td><td>${String(r.account).startsWith('b:') ? 'Battle' : String(r.account).startsWith('f:') || r.kind === 'fund' ? 'Fonds' : 'Haupt'}</td></tr>`).join('')}</tbody></table></div>`
       : '<p class="muted">Noch keine Einträge in dieser Saison.</p>'}`;
 }
 

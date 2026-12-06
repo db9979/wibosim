@@ -64,7 +64,9 @@ export class Tax {
     if (!amount) return 0;
     const t = (acc.tax ??= freshTax());
     const { pot, factor } = bucketOf(this.kindOf(f.symbol), income ? 'dividend' : 'gain');
-    t[pot] = c2(t[pot] + amount * factor);
+    // Töpfe ungerundet führen (gerundet wird nur die Steuer selbst): sonst wichen sie mit jeder Buchung um Bruchteile
+    // eines Cents vom Ergebnis im Depot ab (Verlusttopf 725,46 € neben „Realisiert −725,43 €“)
+    t[pot] += amount * factor;
     const delta = c2(taxState(t, this.allowance, this.rate).due - t.paid);
     if (Math.abs(delta) < 0.01) return 0;
     acc.cash -= delta;

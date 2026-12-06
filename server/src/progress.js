@@ -356,6 +356,30 @@ export class Progress {
     }
   }
 
+  /**
+   * Bezugswert für „heute“ (Depot, Mein Tag, Rangliste „Tag“): der Depotwert zum Tagesbeginn (newDay). Liegt der letzte
+   * Handelsschluss an einem früheren Kalendertag (Wochenende, Feiertag, früher Morgen vor der Vorbörse), zählt der
+   * Depotwert zu diesem Schluss – sonst stünde am Sonntag der ganze Freitag samt Vortagen da, bei Spielern ohne
+   * Tagesbeginn seit dem Einstieg sogar die ganze Saisonrendite.
+   * @returns {{v: number, since: 'open'|'close'}}
+   */
+  dayBase(p) {
+    const h = p.eqHist;
+    if (this.sinceClose() && h?.length && h.at(-1) > 0) return { v: h.at(-1), since: 'close' };
+    return { v: p.dayStartEquity ?? this.g.cfg.startCash, since: 'open' };
+  }
+  /** Börse zu und der letzte Handelsschluss liegt an einem früheren Kalendertag? */
+  sinceClose() {
+    const g = this.g, last = g.market?.lastCloseAt;
+    return g.market?.phase === 'closed' && !!last && g.clock.localDay(last).day !== g.clock.localDay().day;
+  }
+
+  /** Beginnt die laufende Saison in der laufenden Kalenderwoche? (Wochenwerte zählen dann ab Saisonstart) */
+  seasonStartedThisWeek() {
+    const g = this.g, at = g.season?.startedAt;
+    return !!at && g.clock.localDay(at).week === g.clock.localDay().week;
+  }
+
   newDay() {
     for (const p of this.g.players.values()) {
       p.dayStartEquity = this.g.equity(p);
@@ -399,7 +423,7 @@ export class Progress {
       const eq = g.equity(p);
       return {
         id: p.id, name: p.name, equity: eq, returnPct: (eq / cfg.startCash - 1) * 100, trades: p.trades ?? 0,
-        dayPct: (eq / Math.max(1, p.dayStartEquity ?? cfg.startCash) - 1) * 100,
+        dayPct: (eq / Math.max(1, this.dayBase(p).v) - 1) * 100,
         weekPct: (eq / Math.max(1, p.weekStartEquity ?? cfg.startCash) - 1) * 100,
         sharpe: this.#sharpe(p), level: levelOf(p.xp ?? 0), tier: TIERS[p.league?.tier ?? 0], league: p.league,
         ranked: (p.trades ?? 0) >= cfg.minTradesRanked, achievements: p.achievements.length,
@@ -418,6 +442,8 @@ export class Progress {
     this.rows = rows;
     this.board = {
       season: { ...g.season },
+      // Bezug der Ranglisten „Tag“ und „Woche“ (Client: Hinweis unter den Reitern)
+      basis: { day: this.sinceClose() ? 'close' : 'open', lastCloseAt: g.market?.lastCloseAt || null, week: this.seasonStartedThisWeek() ? 'season' : 'week' },
       minTrades: cfg.minTradesRanked,
       equity: ranked.slice(0, 50).map(strip),
       unranked: rows.filter((r) => !r.ranked).length,
@@ -464,7 +490,7 @@ export class Progress {
       const eq = g.equity(p);
       const r = this.ranks.get(p.id);
       let stats = null;
-      try { stats = g.store.journalStats(p.id, g.season.n); } catch { /* egal */ }
+      try { stats = g.tradeJournal?.stats(p) ?? g.store.journalStats(p.id, g.season.n); } catch { /* egal */ }
       recaps.set(p.id, {
         season: g.season.n, returnPct: (eq / cfg.startCash - 1) * 100, equity: eq, rank: r?.rank ?? null, of: n,
         percentile: r ? Math.round((1 - (r.rank - 1) / Math.max(1, n)) * 100) : null,

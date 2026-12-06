@@ -17,6 +17,7 @@ import { storyLines, goalShareLines } from './sharetext.js';
 import { goalsReviewHtml } from './exp.js';
 import { careerReviewHtml } from './career.js';
 import { mountSurvey } from './survey.js';
+import { rankWords } from './rankwords.js';
 
 let modal = null;   // { el, close, data }
 
@@ -112,7 +113,7 @@ function render() {
       </div>
       <div class="sv-rank">
         ${r.rank ? `<small>${r.live ? 'Platz aktuell' : 'Endplatz'}</small><div class="sv-place"><b>${int(r.rank)}</b><span>von ${int(r.of)}</span></div>
-          <p class="small">${r.percentile !== null ? `besser als ${int(Math.max(0, r.percentile - 1))} %` : ''}${r.bestRank && r.bestRank < r.rank ? ` · bester Platz ${int(r.bestRank)}` : ''}</p>`
+          <p class="small">${r.percentile !== null && r.percentile !== undefined ? `Perzentil ${int(r.percentile)} · ${rankWords(r.rank, r.of)}` : ''}${r.bestRank && r.bestRank < r.rank ? ` · bester Platz ${int(r.bestRank)}` : ''}</p>`
           : `<small>Platz</small><div class="sv-place none"><b>–</b></div><p class="small muted">Nicht in der Wertung (ab ${int(r.minTrades)} Trades)</p>`}
         ${r.leagueChange ? `<p class="sv-league ${moved}">${moved === 'up' ? icon('chart-up', { size: 14 }) : moved === 'down' ? icon('chart-down', { size: 14 }) : icon('shield-check', { size: 14 })}${esc(r.leagueChange)} · Liga ${esc(r.newTier ?? r.tier ?? '')}</p>` : ''}
       </div>

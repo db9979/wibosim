@@ -467,6 +467,9 @@ export class Prehistory {
     // Spielerfirmen: übernommen und neu bewertet – oder auf Wunsch der Spielleitung aufgelöst (Einlagen zurück)
     let firms = 0;
     try { firms = dissolveFirms ? g.firm?.dissolveAll?.() ?? 0 : g.firm?.afterRestart?.() ?? 0; } catch (e) { console.warn('[vorjahr/firmen]', e.message); }
+    // Saisonrückblick und Wochenrückblick: Indexstand zum Saisonstart ist der Stand jetzt (nicht der erste Schluss danach
+    // und nicht der Wochenbeginn der simulierten Welt) – sonst stünde der WIBO-10 im Rückblick bei ±0 %
+    try { g.review.onSeasonStart(); } catch (e) { console.warn('[vorjahr/rückblick]', e.message); }
     // Merklisten: Werte, die es nach dem Neuaufsetzen nicht mehr gibt, entfernen
     for (const p of g.players.values()) {
       if (p.watch?.length) p.watch = p.watch.filter((s) => g.stocks.has(s));

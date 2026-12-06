@@ -940,6 +940,7 @@ span.tip-opt { cursor: default; }
 
 /* ===== Feierabend: Plan, Watchlist, Analysen ===== */
 .plan-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.plan-grid > div { min-width: 0; }   /* breite Watchlist-Tabelle scrollt in ihrer Spalte statt die Nachbarspalte zu überdecken */
 .recap { border-left: 3px solid var(--accent); padding-left: 10px; margin-bottom: 10px; }
 .sh-act { display: flex; gap: 6px; flex-wrap: wrap; }
 .sh-act [aria-pressed="true"] { color: var(--accent); }
@@ -2606,6 +2607,9 @@ html, body { overflow-anchor: none; }
 .dpc-deriv { --c: color-mix(in srgb, var(--violet) 55%, var(--down)); }
 .dpc-fund { --c: var(--up); }
 .dpc-short { --c: var(--down); }
+.dpc-firm { --c: var(--violet); }
+.dp-legend li.dp-legend-sum { display: block; }
+.dp-legend li.dp-legend-sum small { display: inline; }
 
 .dp-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-bottom: 12px; }
 .dp-tile { display: flex; align-items: center; gap: 9px; padding: 9px 10px; border-radius: var(--r-md); background: var(--panel2); border: 1px solid var(--line); min-width: 0; }

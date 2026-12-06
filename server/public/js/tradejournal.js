@@ -79,13 +79,14 @@ export function tradeJournalCardHtml() {
     <div class="dp-tiles tj-tiles">
       ${tile('target', v.hitRate >= 0.5 ? 'up' : 'down', 'Trefferquote', frac(v.hitRate, 0), `${int(v.wins)} von ${int(v.closed)} im Plus`)}
       ${tile('hourglass', 'info', 'Ø Haltedauer', esc(v.hold ?? '–'), v.holdWin || v.holdLoss ? `Gewinner ${esc(v.holdWin ?? '–')} · Verlierer ${esc(v.holdLoss ?? '–')}` : '')}
-      ${tile('check', v.realized < 0 ? 'down' : 'up', 'Realisiert', chgEur(v.realized), v.profitFactor === null || v.profitFactor === undefined ? 'noch kein Verlust' : `Profit-Faktor ${num(v.profitFactor, 2)}`)}
+      ${tile('check', v.net < 0 ? 'down' : 'up', 'Realisiert', chgEur(v.net), `nach Gebühren, vor Steuern${v.profitFactor === null || v.profitFactor === undefined ? '' : ` · Profit-Faktor ${num(v.profitFactor, 2)}`}`)}
       ${tile('ticket', 'muted', 'Gebühren', eur(v.fees), esc(fee))}
     </div>
     <div class="tj-grid">
       ${barsHtml(v.bySector, { title: 'Ergebnis je Branche (Aktien)', sector: true })}
       ${barsHtml(v.byKind, { title: 'Ergebnis je Produktart' })}
     </div>
+    <p class="muted small tj-note">Je Verkauf zählt das Ergebnis nach der Verkaufsgebühr; Teilausführungen einer Order sind ein Trade. Die Kaufgebühren (zusammen ${eur(Math.max(0, (v.realized ?? 0) - (v.net ?? 0)))}) stecken nur im Gesamtergebnis „Realisiert“.</p>
     <div class="tj-decs">${decisionHtml(v.best, true)}${decisionHtml(v.worst, false)}</div>
     <h3 class="h4 tj-ph">Verhaltensmuster</h3>
     <ul class="coach-tips tj-pats" aria-label="Verhaltensmuster">${pats}</ul>

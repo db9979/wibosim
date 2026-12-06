@@ -545,7 +545,19 @@ export class Game {
   briefing(p) { return views.briefing(this, p); }
 
   seasonReview(p, season) { return this.review.view(p, season); }
-  journal(p) { return { rows: this.store.journal(p.id, this.season.n), stats: this.store.journalStats(p.id, this.season.n) }; }
+  /**
+   * Journal: Ausführungen der Saison und Kennzahlen (wie die Auswertung, tradejournal.js). Außerbörsliche Ausführungen
+   * an Tagen ohne Handel bekommen venue 'weekend' (Client: „Wochenendhandel“ statt „Abendhandel“).
+   */
+  journal(p) {
+    const rows = this.store.journal(p.id, this.season.n).map((r) => {
+      if (r.kind !== 'evening') return r;
+      let after = null;
+      try { after = this.clock.state(r.ts).after ?? null; } catch { after = null; }
+      return after === 'weekend' ? { ...r, venue: 'weekend' } : r;
+    });
+    return { rows, stats: this.tradeJournal.stats(p) };
+  }
 
   // ================================================================ Admin
   adminPlayers() { return views.adminPlayers(this); }
