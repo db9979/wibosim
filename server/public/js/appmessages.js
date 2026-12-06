@@ -2,6 +2,7 @@
 // Phase, Depot, Rangliste, Nachrichten, Ereignisse, Erfolge, Battles, Saison, Durchsagen und Fehler.
 // Neue Nachrichtentypen vom Server: hier in wireMessages() mit on('typ', …) eintragen.
 import { celebrate, burstFrom, achMedal, SOBER_ACH } from './celebrate.js';
+import { levelUpCard } from './unlockui.js';
 import { S, changed, loggedIn } from './state.js';
 import { on, request, setToken } from './net.js';
 import { initNetSync } from './netsync.js';
@@ -124,7 +125,7 @@ export function wireMessages(h) {
     refreshMe();
   });
   on('levelUp', (m) => {
-    if (chOk(m)) celebrate({ art: 'levelup', kicker: 'Level-Aufstieg', title: `Level ${m.level}`, text: 'Stark! Deine Erfahrung wächst – neue Aufgaben bringen dich weiter.', burst: 'sparks', action: { label: 'Zu den Aufgaben', run: () => go('fortschritt', { tab: 'quests' }) } });
+    if (chOk(m)) celebrate(levelUpCard(m, go));
     refreshMe();
   });
   on('quest', async (m) => {

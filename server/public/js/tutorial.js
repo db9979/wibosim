@@ -6,23 +6,34 @@ import { GLOSSARY } from './ui.js';
 
 const isMobile = () => matchMedia('(max-width: 760px)').matches;
 
+/** Lage der Börse jetzt – damit der erste Eindruck bei geschlossener Börse nicht „kaputt“ wirkt */
+export function marketNowText(m = S.market) {
+  if (!m) return '';
+  if (m.phase === 'continuous') return 'Gerade läuft der fortlaufende Handel – Orders werden sofort ausgeführt, wenn jemand zu deinem Preis handelt.';
+  if (m.phase === 'preopen' || m.phase === 'opening') return 'Gerade läuft die Vorbörse: Orders sammeln sich für die Eröffnungsauktion.';
+  if (m.phase === 'closing') return 'Gerade läuft die Schlussauktion.';
+  if (m.after === 'weekend') return 'Die Börse ist gerade zu (Wochenende oder Feiertag), aber der Wochenendhandel läuft: Ein Market Maker kauft und verkauft sofort – mit etwas breiterer Spanne. Oder du merkst Orders für die Eröffnung vor.';
+  if (m.after === 'evening') return 'Die Börse hat für heute geschlossen, aber der Abendhandel läuft: Ein Market Maker kauft und verkauft sofort. Oder du merkst Orders für die Eröffnung vor.';
+  return 'Die Börse ist gerade geschlossen. Das ist normal – du kannst trotzdem alles vorbereiten und Orders für die Eröffnung vormerken.';
+}
+
 const STEPS = () => [
   { view: 'markt', sel: null, title: 'Willkommen in Wiborien!',
     text: `Du startest mit ${eur(S.info?.startCash ?? 100000, 0)} Spielgeld. Ziel: dein Depot klüger wachsen lassen als die anderen – über eine Saison von drei Monaten. Die Einführung dauert etwa zwei Minuten.` },
   { view: 'markt', sel: () => '#phase', title: 'Die Börsenuhr',
-    text: 'Gehandelt wird zu festen Zeiten: Vorbörse, Eröffnungsauktion, fortlaufender Handel und Schlussauktion. Außerhalb der Handelszeit werden Orders gesammelt und in der nächsten Auktion ausgeführt – du musst also nicht ständig online sein.' },
+    text: `Gehandelt wird an Werktagen (Mo–Fr, ohne Feiertage) zu festen Zeiten: Vorbörse, Eröffnungsauktion, fortlaufender Handel und Schlussauktion. Abends und am Wochenende stellt ein Market Maker Kurse (Abend- und Wochenendhandel); alternativ merkst du Orders für die Eröffnung vor. ${marketNowText()}` },
   { view: 'markt', sel: () => '#marketCol', title: 'Der Markt',
     text: 'Hier siehst du alle Aktien mit Kurs und Tagesveränderung (▲/▼). Kennzeichen wie „Auktion“, „VU“ (Volatilitätsunterbrechung), „HTB“ oder „Zahlen in 2 T“ zeigen Besonderheiten. Tippe auf eine Aktie, um sie zu öffnen.' },
   { view: 'handeln', sel: () => '#stockCol', title: 'Die Aktie',
     text: 'Chart, Kennzahlen und Hintergründe. Unter „Unternehmen“ findest du Gewinne, Dividende und die Spanne der Analysten-Kursziele. Unterstrichene Begriffe wie KGV erklären sich, wenn du sie antippst.' },
   { view: 'handeln', sel: () => '#ticketCard', title: 'Eine Order aufgeben',
-    text: `Wähle Kaufen oder Verkaufen, die Stückzahl und den Ordertyp. Tipp für den Anfang: Eine Limit-Order legt deinen Höchstpreis fest. ${GLOSSARY.Limit.split(':')[1] ?? ''} Der Einsteiger-Modus blendet fortgeschrittene Optionen aus.` },
+    text: `Wähle Kaufen oder Verkaufen, die Stückzahl und den Ordertyp. Tipp für den Anfang: Eine Limit-Order legt deinen Höchstpreis fest. ${GLOSSARY.Limit.split(':')[1] ?? ''} Ist die Börse zu, wählst du oben „Abendhandel – sofort“ (bzw. Wochenendhandel) oder „Für Eröffnung vormerken“. Der Einsteiger-Modus blendet fortgeschrittene Optionen aus.` },
   { view: 'depot', sel: () => '#v-depot', title: 'Dein Depot',
     text: 'Positionen, Gewinn/Verlust, offene Orders und deine Margin-Auslastung. Für die Rangliste zählen nur Spieler mit einer Mindestzahl an Trades – Nichtstun gewinnt nicht.' },
   { view: 'heute', sel: () => '#v-heute .today', title: 'Mein Tag',
-    text: 'Hier steht alles, was für dich ansteht: Abstimmungen, Hauptversammlungen, Tipps, Einladungen und Belohnungen – nach Dringlichkeit sortiert und mit einem Knopf, der direkt hinführt. Die Zahl „zu tun“ oben im Kopf bringt dich jederzeit hierher. Die Einsteigertipps findest du hier unter „Erste Schritte“.' },
+    text: 'Hier steht alles, was für dich ansteht: Abstimmungen, Hauptversammlungen, Tipps, Einladungen und Erledigtes – nach Dringlichkeit sortiert und mit einem Knopf, der direkt hinführt. Unter „Erste Schritte“ findest du als neuer Spieler deinen Einstieg: kleine Aufgaben für die ersten Handelstage, die zu jeder Uhrzeit machbar sind – auch abends und am Wochenende.' },
   { view: isMobile() ? 'mehr' : 'markt', sel: () => (isMobile() ? '#v-mehr' : '#mainnav'), title: 'Mehr entdecken',
-    text: 'Im Parlament stimmst du über Gesetze ab, die Kurse bewegen. In Battles trittst du gegen andere an. Tägliche Aufgaben bringen Erfahrung und Ligaaufstieg. Viel Erfolg!' },
+    text: 'Im Parlament stimmst du von Anfang an über Gesetze ab, die Kurse bewegen. Aufgaben bringen Erfahrung (XP) und damit Stufen: Ab Stufe 2 gibt es ETFs und Schnell-Battles gegen den Index-Bot, später Anleihen, Clans, Hebelprodukte und die eigene Firma – Schlösser zeigen, was noch kommt. In der Liga zählt dagegen allein die Rendite deines Depots. Viel Erfolg!' },
 ];
 
 let idx = 0;

@@ -8,7 +8,7 @@ import { FEED_CATALOG, FEED_CATEGORIES, RECOMMENDED_FEEDS, CUSTOM_WEIGHT } from 
 import { BATTLE_MODES } from './battles.js';
 import { BOT_ACTIONS } from './botguard.js';
 import { styleSchema } from './kistyle.js';
-import { unlSchema } from './unlschema.js';
+import { unlSchema, unlMigrate } from './unlschema.js';
 
 export const DATA_DIR = process.env.DATA_DIR ?? path.resolve('data');
 const FILE = path.join(DATA_DIR, 'settings.json');
@@ -228,7 +228,6 @@ const GAME_SCHEMA = {
   markLockDays:    [0, { group: 'Börsengänge', label: 'Sperrzeit, bevor das Logo einer von der Börse genommenen Firma neu vergeben wird (0 = eine Saison)', unit: 'Handelstage', min: 0, max: 365 }],
   // Spielerfirmen (firm.js): Gründung, Börsengang, Vorstand, Fairness-Regeln
   firmEnabled:       [process.env.FIRMS !== 'off', { group: 'Spielerfirmen', label: 'Spieler dürfen eigene Firmen gründen und an die Börse bringen' }],
-  firmMinLevel:      [5, { group: 'Spielerfirmen', label: 'Gründen ab Spielerstufe', unit: 'Stufe', min: 1, max: 50 }],
   firmDescDays:      [5, { group: 'Spielerfirmen', label: 'Beschreibung ändern höchstens alle', unit: 'Handelstage', min: 0, max: 60 }],
   firmMinCapital:    [25_000, { group: 'Spielerfirmen', label: 'Mindestkapital der Gründung (aus dem Depot)', unit: '€', min: 1000, max: 1_000_000 }],
   firmMaxCapitalPct: [50, { group: 'Spielerfirmen', label: 'Höchstens dieser Anteil des Depotwerts darf in die Firma', unit: '%', min: 5, max: 100 }],
@@ -366,7 +365,7 @@ const GAME_SCHEMA = {
   pressPaperMailWaitSec: [180, { group: 'KI-Funktionen', label: 'Börsenzeitung per E-Mail: höchstens so lange auf die Modelltexte warten', unit: 's', min: 0, max: 1800 }],
   // Team Einstieg: geführter Einstieg (onboarding.js) und Trade-Auswertung (tradejournal.js)
   onbEnabled:        [true, { group: 'Spieler & Saison', label: 'Geführter Einstieg: neue Spieler bekommen in der ersten Woche kleine Aufgaben mit Erfahrungspunkten' }],
-  onbDays:           [7, { group: 'Spieler & Saison', label: 'Geführter Einstieg: Dauer ab Registrierung', unit: 'Tage', min: 1, max: 30 }],
+  onbDays:           [5, { group: 'Spieler & Saison', label: 'Geführter Einstieg: Dauer ab Registrierung (der Anmeldetag zählt nicht mit)', unit: 'Handelstage', min: 1, max: 30 }],
   journalEnabled:    [true, { group: 'Spieler & Saison', label: 'Trade-Auswertung im Depot (Trefferquote, Haltedauer, Branchen, Verhaltensmuster)' }],
   journalCoachLlm:   [true, { group: 'KI-Funktionen', label: 'Trade-Auswertung: Börsencoach erklärt sie mit dem Sprachmodell (sonst regelbasierte Vorlage; zählt zum Budget des Coaches)' }],
   // Werkstatt (kistyle.js): Ton, Länge und Stilwunsch je KI-Funktion, Rundungs-Toleranz der Zahlenprüfung (Präfix ki…)
@@ -627,6 +626,8 @@ try {
   // ältere Speicherstände: Schalter „TLS (Port 465)“ → Verschlüsselung
   if (saved.smtp && saved.smtp.tls === undefined && typeof saved.smtp.secure === 'boolean') saved.smtp.tls = saved.smtp.secure ? 'ssl' : 'auto';
   if (saved.smtp?.from === 'WiBoSim <noreply@wibosim.local>') saved.smtp.from = '';
+  // Stufentabelle 1–10 (unlschema.js): unveränderte alte Vorgaben übernehmen die neuen, firmMinLevel → unlFirmLvl
+  if (saved.game) { const m = unlMigrate(saved.game, settings.game); if (m.length) console.log(`[einstellungen] Stufentabelle umgestellt: ${m.join(', ')}`); }
   for (const section of Object.keys(SCHEMA)) {
     for (const [k, v] of Object.entries(saved[section] ?? {})) {
       if (!Object.hasOwn(SCHEMA[section], k)) continue;

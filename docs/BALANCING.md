@@ -1944,3 +1944,68 @@ Spielerwunsch: Auswahl unter mehreren Bewerbern statt einer Person je Stelle.
   Strategie zieht davon. Personaljäger besetzt weiter alle drei Stellen (Ø 3,0), lastet das Budget stärker aus
   (71 → 78 %) und landet eher hinten; Produktpfleger hält eine Technikleitung (Ø 1,0). Kein Abwerben in den Läufen.
   firmsim lud vorher `firmbot.js` vor dem Spiel und brach mit einem Ringimport ab (repariert).
+
+## 26. Stufen 1–10 und Erfahrungskurve (2026-12-06)
+
+### Befund
+
+- Die Kurve `(N−1)² · 100` wuchs quadratisch: Stufe 7 (Optionsscheine/Turbos nach alter Tabelle Stufe 5) brauchte 3.600 XP,
+  Stufe 10 8.100 XP. Ein Gelegenheitsspieler (unten) hätte Stufe 10 erst nach über zwei Saisons erreicht.
+- Die alte Tabelle verteilte zwölf Funktionen auf die Stufen 2–6; ab Stufe 7 kam nichts mehr. Stufe 2 brachte gleich
+  ETFs, Battles und Anleihen, die eigene Firma hatte eine eigene Sperre (`firmMinLevel` 5) außerhalb der Tabelle.
+
+### Kurve
+
+Stufe N braucht `50 · (N − 1) · N` XP (`unlXpFor` in `public/js/unlocks.js`, gemeinsam für Server und Client):
+Der Abstand zwischen zwei Stufen wächst je Stufe um 100 XP (100, 200, 300, …).
+
+| Stufe | Freischaltung (Vorgabe) | XP neu | XP alt | Trades | Handelstage |
+|---|---|---:|---:|---:|---:|
+| 1 | Aktien (Market, Limit, Stop-Loss, Abend/Wochenende, Börsengänge), Depot, Zeitung, Aufgaben, Abstimmen, Tippspiel, Community, Coach | 0 | 0 | – | – |
+| 2 | ETFs, Schnell-Battle gegen den Index-Bot | 100 | 100 | 1 | 0 |
+| 3 | Anleihen, erweiterte Orderarten, Battles gegen Spieler und Turniere | 300 | 400 | 3 | 1 |
+| 4 | Clans, Rohstoffe/Devisen/WiboCoin | 600 | 900 | 5 | 2 |
+| 5 | Politik aktiv (Partei, Vorlagen, Lobby) | 1.000 | 1.600 | 5 | 3 |
+| 6 | Leerverkauf | 1.500 | 2.500 | 10 | 3 |
+| 7 | Optionsscheine und Turbos | 2.100 | 3.600 | 15 | 5 |
+| 8 | Eigene Firma | 2.800 | 4.900 | 0 | 0 |
+| 9 | Übernahmen | 3.600 | 6.400 | 30 | 7 |
+| 10 | Abzeichen und Profiltitel „Börsenprofi“ | 4.500 | 8.100 | – | – |
+
+Alte Zuordnung zum Vergleich: Stufe 2 ETFs/Battles/Anleihen, 3 Rohstoffe/erweiterte Orders/Clans, 4 Politik/Short,
+5 Hebelprodukte und Firma, 6 Übernahmen.
+
+### Rechnung
+
+XP-Quellen: Tagesaufgaben 15–40 XP (Mittel der 13 Aufgaben ≈ 26 XP, 3 je Tag), Wochenaufgaben 80–150 XP (Mittel ≈ 105 XP,
+3 je Woche), Einstieg 225 XP einmalig, erste Erfolge je 25 XP, „Neu frei“-Aufgaben 40–60 XP je Freischaltung, dazu
+Battles (15/30), Tipps, Saisonziele (150) und Turniere (300).
+
+- **Gelegenheitsspieler:** 3 Tage je Woche, je 2 Tagesaufgaben, 1 Wochenaufgabe: 6 · 26 + 105 ≈ **270 XP/Woche**,
+  zu Beginn rund 350 XP einmalig (Einstieg und erste Erfolge).
+- **Aktiver Spieler:** 6 Tage, je 3 Tagesaufgaben, gut 2 Wochenaufgaben, ein paar Battles: 18 · 26 + 2,5 · 105 ≈
+  **740 XP/Woche**.
+
+Wochen bis zur Stufe (Startguthaben 350 XP abgezogen, „Neu frei“-Aufgaben als Reserve nicht eingerechnet):
+
+| Stufe | Gelegenheit neu | Gelegenheit alt | Aktiv neu | Aktiv alt |
+|---|---:|---:|---:|---:|
+| 3 | 0 | 0,2 | 0 | 0,1 |
+| 5 | 2,4 | 4,6 | 0,9 | 1,7 |
+| 7 | 6,5 | 12,0 | 2,4 | 4,4 |
+| 8 | 9,1 | 16,8 | 3,3 | 6,1 |
+| 10 | 15,4 | 28,7 | 5,6 | 10,5 |
+
+Eine Saison dauert 13 Wochen. Neu erreicht ein Gelegenheitsspieler die Hebelprodukte nach gut 6 Wochen und die Firma nach
+gut 9 Wochen, also in seiner ersten Saison; Stufe 10 knapp danach. Aktive Spieler sind nach rund sechs Wochen durch.
+Die Trade- und Tagesbedingungen (z. B. 15 Trades und 5 Handelstage für Hebelprodukte) bremsen reine XP-Sammler, die nie
+handeln.
+
+### Bestandsschutz und Einstellungen
+
+- Stufe wird aus XP berechnet: Mit der flacheren Kurve steigen Bestandsspieler höchstens auf, niemand verliert eine Stufe.
+  Einmal Freigeschaltetes bleibt frei; Konten ohne Stufen (`p.unl` fehlt) und „Alles freischalten“ haben alles frei,
+  die Firma eingeschlossen.
+- Gespeicherte Admin-Werte, die genau den alten Vorgaben entsprechen, hebt `unlMigrate` (`unlschema.js`, Marke
+  `unlTable` = 2) einmalig auf die neuen Vorgaben; bewusst geänderte Werte bleiben. `firmMinLevel` geht in
+  `unlFirmLvl` auf (eine geänderte Mindeststufe bleibt erhalten), `onbDays` 7 (Kalendertage) wird 5 (Handelstage).

@@ -45,7 +45,9 @@ test('Aufgaben, Abzeichen und Icons sind vollständig beschrieben', () => {
     assert.ok(t.target?.view || t.target?.act, t.id);
     assert.ok(t.kind || t.state, t.id);
   }
-  for (const id of ['limit', 'stop', 'spread', 'paper', 'agm', 'coach']) assert.ok(ids.has(id), id);
+  for (const id of ['limit', 'stop', 'spread', 'paper', 'tip', 'coach']) assert.ok(ids.has(id), id);
+  assert.ok(!ids.has('agm'), 'Hauptversammlung hängt vom Zufall ab – keine Einstiegsaufgabe mehr');
+  for (const t of ONB_TASKS) assert.doesNotMatch(t.text, /nächste Auktion gesammelt|Trailing-Stop/, `${t.id}: veralteter Text`);
   assert.ok(ACHIEVEMENTS[ONB_ACHIEVEMENT]);
   assert.ok(hasIcon(ACHIEVEMENTS[ONB_ACHIEVEMENT].icon));
   assert.equal(ONB_XP_TOTAL, ONB_TASKS.reduce((a, t) => a + t.xp, 0) + ONB_BONUS_XP);
@@ -101,17 +103,20 @@ test('Aufgaben werden über Spielereignisse erledigt und bringen Erfahrungspunkt
   assert.equal(Object.keys(p.onb.done).length, before, 'doppelt zählt nicht');
 
   g.prog.event(p, 'stop');
-  g.prog.event(p, 'agm');
+  g.prog.event(p, 'tip'); g.prog.event(p, 'tip');
+  assert.ok(!p.onb.done.tip, 'erst nach 3 Tipps');
+  assert.equal(g.onb.view(p).tasks.find((t) => t.id === 'tip').progress, 2);
+  g.prog.event(p, 'tip');
   g.onb.event(p, 'paper');
   g.onb.event(p, 'coach');
-  for (const id of ['stop', 'agm', 'paper', 'coach']) assert.ok(p.onb.done[id], id);
+  for (const id of ['stop', 'tip', 'paper', 'coach']) assert.ok(p.onb.done[id], id);
   assert.equal(todoItem(g, p).onb.n, 5);
 });
 
 test('Streuen über drei Branchen zählt aus dem Depot; alles erledigt gibt Bonus und Abzeichen', async () => {
   const { g, p, sent } = await setup();
   const [a, b, c] = stocksBySector(g);
-  for (const id of ['limit', 'stop', 'paper', 'agm', 'coach']) g.onb.event(p, ONB_TASKS.find((t) => t.id === id).kind);
+  for (const id of ['limit', 'stop', 'paper', 'tip', 'tip', 'tip', 'coach']) g.onb.event(p, ONB_TASKS.find((t) => t.id === id).kind);
   p.positions[a.symbol] = { qty: 5, avgCost: a.last };
   p.positions[b.symbol] = { qty: 5, avgCost: b.last };
   g.onb.check(p);
@@ -147,11 +152,23 @@ test('überspringen und Ablauf nach der ersten Woche', async () => {
   assert.ok(!p.onb.done.paper, 'übersprungen: zählt nicht mehr');
 
   const q = await reg('Spaet');
-  q.onb.at = Date.now() - 8 * 86_400_000;
+  // Frist in Handelstagen: Anmeldetag zählt nicht mit, danach onbDays Handelstage
+  q.onb.day0 = g.day - 8;
   assert.equal(g.onb.active(q), false);
   settings.game.onbDays = 10;
   assert.equal(g.onb.active(q), true, 'Dauer einstellbar');
   settings.game.onbDays = 7;
+  q.onb.day0 = g.day - 7;
+  assert.equal(g.onb.active(q), true, 'letzter Handelstag zählt noch');
+  assert.equal(g.onb.daysLeft(q), 0);
+  // Stand von vor der Umstellung (ohne day0): nach 7 Kalendertagen abgelaufen, sonst volle Frist ab jetzt
+  const old = await reg('Altstand');
+  delete old.onb.day0; old.onb.at = Date.now() - 8 * 86_400_000;
+  assert.equal(g.onb.active(old), false);
+  const fresh = await reg('Altfrisch');
+  delete fresh.onb.day0; fresh.onb.at = Date.now() - 2 * 86_400_000;
+  assert.equal(g.onb.active(fresh), true);
+  assert.equal(fresh.onb.day0, g.day);
 });
 
 test('Stand übersteht einen Neustart', async () => {

@@ -774,7 +774,7 @@ Client `public/js/firm.js`, Ansicht „Meine Firma“ = `#gruender`).
   `firmClose` mit `value: {id}` (Startups und notierte Firmen). Spieler löschen löst die Firma eines Gründers vor dem Börsengang auf.
 - MCP: Werkzeuge `list_player_firms {symbol?}` (mit Ad-hoc-Meldungen, Hinweisen der Aufsicht, Lobbyregister, Hauptversammlung,
   Analysten und Rang) und `player_firm_ranking` (Unternehmer der Saison, Ruhmeshalle), beide nur lesen.
-- Einstellungen (Gruppe „Spielerfirmen“): `firmEnabled` (`FIRMS=off`), `firmMinLevel`, `firmMinCapital`, `firmMaxCapitalPct`,
+- Einstellungen (Gruppe „Spielerfirmen“): `firmEnabled` (`FIRMS=off`), Mindeststufe über `unlFirmLvl` (Stufen, Vorgabe 8), `firmMinCapital`, `firmMaxCapitalPct`,
   `firmScale`, `firmMaxPerSeason`, `firmMaxActive`, `firmIpoMinQuarters`, `firmIpoMinRevenue`, `firmLockupDays` (0 = eine Saison),
   `firmWindowDays`, `firmDealMaxPct`, `firmMaxStakePct`, `firmMinJoin`, `firmCofounderMax`; Schritt B: `firmPayMax`,
   `firmInsideEvents`, `firmTakeovers`, `firmInsolvency`, `firmLobbyEnabled`, `firmLobbyScandal`, `firmRivalMax`, `firmRivalChance`.

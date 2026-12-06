@@ -7,7 +7,11 @@
 // Regeln:
 // - Nur neue Konten starten gestuft (start() bei der Registrierung). Wer kein p.unl hat, ist Bestandsspieler: Er
 //   bekommt beim ersten Zugriff p.unl = {legacy: true, all: true} – ihm wird nie etwas weggenommen.
-// - Rivalen (Bots) sind nie gesperrt; KI-Agenten (MCP) nur, wenn der Admin „unlAgents“ einschaltet.
+// - Rivalen (Bots) sind nie gesperrt. KI-Agenten (MCP, Handelsschlüssel) handeln im Namen ihres Spielers und folgen
+//   deshalb dessen Stufen (Vorgabe unlAgents = an) – sonst ließe sich jede Sperre mit einem Schlüssel umgehen. Der
+//   Schlüssel selbst bleibt von Anfang an verfügbar (Lesen, Aktienhandel). Abschalten kann es nur der Admin.
+// - Firma gründen (firm) hängt an derselben Tabelle (Stufe 8); Bestandsspieler, Opt-out und die Admin-Freigabe
+//   „Firma vorzeitig freigeben“ (p.firmEarly) sind frei.
 // - Einmal Freigeschaltetes bleibt frei (p.unl.got), auch wenn Trades zum Saisonende auf 0 gehen.
 // - Gesperrt wird nur das Eröffnen: Verkaufen, Streichen, Austreten, Zurückgeben und Andienen bleiben immer möglich.
 // - Battle- und Fondsdepots folgen den Regeln des Battles bzw. Clans (die selbst freigeschaltet sein müssen).
@@ -15,12 +19,12 @@ import { registerTodo } from './todo.js';
 import { levelOf, xpForLevel } from './progress.js';
 import { OFFER_AT } from './holdings.js';
 import {
-  UNL_FEATURES, UNL_BY_ID, UNL_ADV_TYPES, unlReq, unlMet, unlReqText, unlMissText, unlLockedText, unlKindFeature,
+  UNL_FEATURES, UNL_BY_ID, UNL_ADV_TYPES, UNL_MAX_LEVEL, unlReq, unlMet, unlReqText, unlMissText, unlLockedText, unlKindFeature, unlStages,
 } from '../public/js/unlocks.js';
 
 /** Befehle, die eine Funktion eröffnen (Austreten, Ablehnen, Verkaufen usw. sind nicht dabei) */
 const ACTION_FEATURE = {
-  challenge: 'battles', queue: 'battles', rematch: 'battles', tourJoin: 'battles',
+  challenge: 'battles', tourJoin: 'battles', firmFound: 'firm',
   clanCreate: 'clans', clanJoin: 'clans', fundOpen: 'clans', fundInvest: 'clans',
   partyFound: 'politics', partyJoin: 'politics', propose: 'politics', cosign: 'politics', lobby: 'politics',
   squeezeOut: 'takeover',
@@ -34,6 +38,7 @@ export class Unlocks {
   start(p) {
     if (!p || p.rival || p.unl) return;
     p.unl = { at: Date.now(), day0: this.g.day ?? 0, got: {}, all: false, trades: 0, lastTrades: p.trades ?? 0 };
+    if (p.quests) delete p.quests.chk;   // schon vergebene Aufgaben beim nächsten Aufruf gegen die Sperren prüfen (progress.js)
     this.g.markDirty(p);
   }
 
@@ -46,7 +51,7 @@ export class Unlocks {
   /** Gelten für diesen Spieler (und Weg) überhaupt Stufen? */
   gated(p, via = 'ws') {
     if (!p || p.rival || this.cfg.unlAllOpen) return false;
-    if (via === 'mcp' && !this.cfg.unlAgents) return false;
+    if (via === 'mcp' && this.cfg.unlAgents === false) return false;
     const st = this.#st(p);
     return !!st && !st.all;
   }
@@ -65,26 +70,30 @@ export class Unlocks {
     };
   }
 
-  /** Neu erfüllte Bedingungen freischalten (mit Hinweis); liefert die neu freigeschalteten IDs */
-  refresh(p) {
+  /**
+   * Neu erfüllte Bedingungen freischalten (mit Hinweis); liefert die neu freigeschalteten IDs.
+   * withLevel: Aufruf aus dem Stufenaufstieg – die Feier nennt die Funktionen, der Hinweis-Toast entfällt im Browser.
+   */
+  refresh(p, { withLevel = false } = {}) {
     if (!this.gated(p)) return [];
     const st = p.unl, s = this.stats(p), fresh = [];
     for (const f of UNL_FEATURES) {
       if (st.got[f.id]) continue;
       if (unlMet(unlReq(f, this.cfg), s).ok) { st.got[f.id] = Date.now(); fresh.push(f.id); }
     }
-    if (fresh.length) this.#announce(p, fresh);
+    if (fresh.length) this.#announce(p, fresh, withLevel);
     return fresh;
   }
 
-  #announce(p, ids) {
+  #announce(p, ids, withLevel) {
     const g = this.g;
     g.markDirty(p);
     g.todo?.touch(p.id);
+    try { g.prog?.addFresh?.(p, ids); } catch (e) { console.warn('[stufen]', e.message); }   // Neu-frei-Aufgaben (progress.js)
     const names = ids.map((id) => UNL_BY_ID[id].short ?? UNL_BY_ID[id].title);
-    g.sendTo(p.id, { type: 'unlock', ids, unl: this.view(p) });
+    g.sendTo(p.id, { type: 'unlock', ids, unl: this.view(p), ...(withLevel ? { withLevel: true } : {}) });
     g.notify(p.id, { kind: 'unlock', title: `Neu freigeschaltet: ${names.join(', ')}`.slice(0, 120),
-      text: ids.length === 1 ? UNL_BY_ID[ids[0]].text : 'Mehrere neue Funktionen sind frei – unter „Aufgaben & Ligen → Freischaltungen“ steht, was sie können.',
+      text: ids.length === 1 ? UNL_BY_ID[ids[0]].text : 'Mehrere neue Funktionen sind frei – unter „Aufgaben & Ligen → Stufen“ steht, was sie können.',
       action: { view: 'fortschritt' } });
   }
 
@@ -92,6 +101,7 @@ export class Unlocks {
   lockOf(p, id, via = 'ws') {
     const f = UNL_BY_ID[id];
     if (!f || !this.gated(p, via) || p.unl.got[id]) return null;
+    if (id === 'firm' && p.firmEarly) return null;   // Admin: „Firma vorzeitig freigeben“
     const req = unlReq(f, this.cfg);
     const r = unlMet(req, this.stats(p));
     if (r.ok) { this.refresh(p); return null; }
@@ -104,27 +114,47 @@ export class Unlocks {
     return e;
   }
 
-  /** Gateway: vor jedem Befehl. Wirft eine deutsche Fehlermeldung, wenn der Befehl eine gesperrte Funktion braucht. */
+  /**
+   * Gateway: vor jedem Befehl. Wirft eine deutsche Fehlermeldung, wenn der Befehl eine gesperrte Funktion braucht.
+   * Liefert die benötigten (freien) Funktionen – nach erfolgreichem Befehl zählen sie für die Neu-frei-Aufgaben.
+   * @returns {string[]}
+   */
   check(p, name, m = {}, { via = 'ws' } = {}) {
+    let used = [];
     if (this.gated(p, via)) {
       this.refresh(p);
-      for (const [id, label] of this.#needs(p, name, m)) {
+      const needs = this.#needs(p, name, m);
+      for (const [id, label] of needs) {
         const lk = this.lockOf(p, id, via);
         if (lk) throw this.#deny(lk, label);
       }
+      used = needs.map(([id]) => id);
     }
     // Herausforderung an jemanden, der noch keine Battles spielen darf: gleich hier erklären
     if (name === 'challenge' && m.opponent) {
       const o = this.g.byName?.(String(m.opponent));
       const lk = o && o.id !== p.id ? this.lockOf(o, 'battles') : null;
-      if (lk) throw new Error(`${o.name} kann Battles erst ${unlReqText(lk.req)} spielen – fordere jemand anderen heraus oder starte ein Schnell-Battle.`);
+      if (lk) throw new Error(`${o.name} kann Battles gegen Spieler erst ${unlReqText(lk.req)} spielen – fordere jemand anderen heraus oder starte ein Schnell-Battle.`);
     }
+    // Clan-Einladung an jemanden, der Clans noch nicht freigeschaltet hat: er könnte nicht beitreten – gleich erklären
+    if (name === 'clanInvite' && m.name) {
+      const o = this.g.byName?.(String(m.name));
+      const lk = o && o.id !== p.id ? this.lockOf(o, 'clans') : null;
+      if (lk) throw new Error(`${o.name} kann Clans erst ab Stufe ${lk.req.level} beitreten – lade ${o.name} später noch einmal ein.`);
+    }
+    return used;
   }
 
   /** benötigte Funktionen eines Befehls: [[id, eigene Bezeichnung?], …] */
   #needs(p, name, m) {
     if (ACTION_FEATURE[name]) return [[ACTION_FEATURE[name]]];
     if (name === 'respond') return m.accept ? [['battles']] : [];
+    // Warteschlange: mit „gleich gegen den Bot“ reicht das Schnell-Battle, sonst sucht sie Spieler
+    if (name === 'queue') return m.bot ? [['battlebot']] : [['battles', 'Battles gegen Spieler (Warteschlange)']];
+    if (name === 'rematch') {
+      const bt = this.g.bat?.list?.find((b) => b.id === m.battleId);
+      return bt && [bt.a, bt.b].includes('bot:index') ? [['battlebot']] : [['battles']];
+    }
     if (name === 'derivOrder') return m.side === 'sell' ? [] : [['derivs']];
     if (name === 'order') return this.#orderNeeds(p, m);
     return [];
@@ -184,7 +214,8 @@ export class Unlocks {
     return {
       on: gated, all: !!st.all, legacy: !!st.legacy, optOut: !!st.all && !st.legacy, allOpen: !!this.cfg.unlAllOpen,
       level: s.level, xp: s.xp, levelXp: xpForLevel(s.level), nextXp: xpForLevel(s.level + 1), trades: s.trades, days: s.days,
-      features, next: next?.id ?? null,
+      features, next: next?.id ?? null, maxLevel: UNL_MAX_LEVEL, stages: unlStages(this.cfg),
+      nOpen: features.filter((x) => x.open).length, nAll: features.length,
     };
   }
 }
@@ -207,5 +238,5 @@ registerTodo('unlock', (g, p) => {
   const f = UNL_BY_ID[nx.id];
   const left = unlMissText(nx.miss);
   return [{ id: `unlock-${nx.id}`, group: 'start', icon: 'lock', title: `Als Nächstes freischalten: ${f.short ?? f.title}`,
-    detail: `${unlReqText(nx.req)}${left ? ` – ${left}` : ''}. ${f.text}`, target: { view: 'fortschritt', tab: 'unlocks' }, btn: 'Alle Stufen' }];
+    detail: `${unlReqText(nx.req)}${left ? ` – ${left}` : ''}. Du bist auf Stufe ${v.level}, ${v.nOpen} von ${v.nAll} Funktionen frei. ${f.text}`, target: { view: 'fortschritt', tab: 'unlocks' }, btn: 'Alle Stufen' }];
 });

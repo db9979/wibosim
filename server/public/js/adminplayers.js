@@ -50,14 +50,14 @@ export function playersHtml() {
   // Tabelle mit zwei Knopfgruppen je Spieler: oben harmlose Aktionen, darunter abgesetzt die folgenschweren
   // (Depot zurücksetzen, Sperren, Löschen). Auf dem Handy wird jede Zeile zur Karte (CSS .pl-table).
   return `<div class="card"><div class="body admin-actions"><label class="sr" for="pFilter">Spieler filtern</label><input id="pFilter" placeholder="Name oder E-Mail filtern" value="${esc(A.filter)}"><span class="muted small">${int(list.length)} von ${int(A.ov.players.length)}</span></div>
-    <div class="body flush scroll-x"><table class="pl-table"><thead><tr><th>Spieler</th><th class="num">Depot</th><th class="num">Trades</th><th class="num">Level</th><th class="num">Elo</th><th>Aufsicht</th><th>Status</th><th>Aktionen</th></tr></thead><tbody>
+    <div class="body flush scroll-x"><table class="pl-table"><thead><tr><th>Spieler</th><th class="num">Depot</th><th class="num">Trades</th><th class="num">Stufe</th><th class="num">Elo</th><th>Aufsicht</th><th>Status</th><th>Aktionen</th></tr></thead><tbody>
     ${list.map((p) => {
       const muted = p.mutedUntil > Date.now();
       const st = [p.online ? '<span class="online">● online</span>' : `<span class="muted">${p.lastSeen ? ago(p.lastSeen) : '–'}</span>`, p.isAdmin ? '<span class="badge-s earn">Admin</span>' : '', p.banned ? '<span class="badge-s short">gesperrt</span>' : '', p.locked ? '<span class="badge-s halt">Depot gesperrt</span>' : '', p.firmEarly ? '<span class="badge-s earn">Firma freigegeben</span>' : '', muted ? `<span class="badge-s halt">stumm bis ${when(p.mutedUntil)}</span>` : ''].filter(Boolean).join(' ');
       const c = p.compliance ?? {};
       const d = `data-id="${esc(p.id)}" data-name="${esc(p.name)}"`;
       return `<tr><td class="pl-name"><b>${esc(p.name)}</b>${p.rival ? ` <span class="ki-badge" title="Computergesteuerter Rivale">KI</span>${p.rival.active ? '' : ' <span class="muted small">pausiert</span>'}` : ''}<small class="block muted">${p.rival ? 'computergesteuert' : esc(p.email || 'keine E-Mail')} · seit ${dateY(p.joined)}</small></td>
-        <td class="num" data-l="Depot">${eur(p.equity, 0)}${p.shortValue ? `<small class="block muted">Short ${eur(p.shortValue, 0)}</small>` : ''}</td><td class="num" data-l="Trades">${int(p.trades)}</td><td class="num" data-l="Level">${int(p.level)}${p.career ? `<small class="block muted" title="Karrierepunkte (${esc(p.career.title)})">${int(p.career.points)} KP</small>` : ''}</td><td class="num" data-l="Elo">${int(p.elo)}</td>
+        <td class="num" data-l="Depot">${eur(p.equity, 0)}${p.shortValue ? `<small class="block muted">Short ${eur(p.shortValue, 0)}</small>` : ''}</td><td class="num" data-l="Trades">${int(p.trades)}</td><td class="num" data-l="Stufe">${int(p.level)}${p.career ? `<small class="block muted" title="Karrierepunkte (${esc(p.career.title)})">${int(p.career.points)} KP</small>` : ''}</td><td class="num" data-l="Elo">${int(p.elo)}</td>
         <td class="small" data-l="Aufsicht">${int(c.cases)} Fälle · ${int(c.fines)} Bußgelder${c.finedTotal ? ` (${eur(c.finedTotal, 0)})` : ''}</td><td data-l="Status">${st}</td>
         <td class="pl-acts"><div class="row-actions">
           <button type="button" class="btn ghost small" data-p="cash" ${d}>Geld / Nachschuss</button>

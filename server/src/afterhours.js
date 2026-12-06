@@ -62,6 +62,7 @@ export class AfterHours {
     if (n) a.note = n;
     p.alerts.push(a);
     this.g.markDirty(p);
+    if (!p.rival) this.g.prog?.event?.(p, 'alert');   // Tagesaufgabe „Kursalarm setzen“ (progress.js)
     return { alerts: p.alerts };
   }
 

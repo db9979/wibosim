@@ -1,10 +1,14 @@
-// Geführter Einstieg: eine Folge kleiner Aufgaben für neue Spieler in ihrer ersten Woche – erste Limit-Order,
-// Stopp setzen, in drei Branchen streuen, Zeitung lesen, auf einer Hauptversammlung abstimmen, den Coach fragen.
+// Geführter Einstieg: eine Folge kleiner Aufgaben für neue Spieler in ihren ersten Handelstagen – erster Kauf,
+// Limit-Order, Stopp setzen, in drei Branchen streuen, Zeitung lesen, drei Prognose-Tipps, den Coach fragen.
 // Jede Aufgabe hat einen kurzen Erklärtext und bringt ein paar Erfahrungspunkte; wer alles schafft, bekommt das
 // Abzeichen „Gut gestartet“. Kein Spielgeld, nichts Spielentscheidendes.
 //
+// Jede Aufgabe ist zu jeder Zeit machbar: während der Handelszeit im Orderbuch, abends und am Wochenende beim Market
+// Maker oder als „Für Eröffnung vormerken“ (Limit und Stopp zählen schon beim Aufgeben). Tipps gibt es nach jedem
+// Handelsschluss; ist das Tippspiel abgeschaltet, tritt „Unternehmensprofile ansehen“ an seine Stelle.
+//
 // Nur für neue Konten: register() ruft start() auf. Bestehende Spieler (ohne p.onb) sehen nichts. Der Einstieg ist
-// jederzeit überspringbar und endet nach onbDays Tagen von selbst.
+// jederzeit überspringbar und endet nach onbDays Handelstagen (Vorgabe 5, der Anmeldetag zählt nicht mit) von selbst.
 // Fortschritt zählt über Ereignisse aus dem Spiel (Progress.event → event(), dazu „limit“, „paper“, „coach“) und den
 // Zustand des Depots (Branchen). Angezeigt wird er in „Mein Tag“ (Bereich „onboarding“ in todo.js, Gruppe „Erste Schritte“).
 import { registerTodo } from './todo.js';
@@ -15,18 +19,19 @@ export const ONB_BONUS_XP = 50;
 export const ONB_ACHIEVEMENT = 'onboarding';
 
 /**
- * Aufgaben in empfohlener Reihenfolge. kind: Ereignis, das die Aufgabe erledigt (state: aus dem Depot geprüft).
+ * Aufgaben in empfohlener Reihenfolge. kind: Ereignis, das die Aufgabe erledigt (state: aus dem Depot geprüft),
+ * n: so oft (Vorgabe 1). need: Admin-Schalter, ohne den die Aufgabe durch alt ersetzt wird.
  * target: Sprungziel wie in todo.js ({view, anchor} oder act).
  */
 export const ONB_TASKS = [
   { id: 'buy', kind: 'trade', xp: 20, icon: 'cart', title: 'Kaufe deine ersten Aktien',
-    text: 'Wähle im Markt einen Wert, gib die Stückzahl ein und kaufe. Außerhalb der Handelszeit wird die Order für die nächste Auktion gesammelt.',
+    text: 'Wähle im Markt einen Wert, gib die Stückzahl ein und kaufe. Ist die Börse zu, kaufst du abends und am Wochenende sofort beim Market Maker („Abendhandel – sofort“) – oder du merkst die Order mit „Für Eröffnung vormerken“ für die Eröffnungsauktion vor. Eine vorgemerkte Order zählt, sobald sie ausgeführt ist.',
     target: { view: 'handeln' }, btn: 'Zum Orderticket' },
   { id: 'limit', kind: 'limit', xp: 25, icon: 'target', title: 'Gib eine Limit-Order auf',
-    text: 'Mit einem Limit legst du fest, wie viel du höchstens zahlst (oder beim Verkauf mindestens bekommst). Die Order wartet im Orderbuch, bis jemand zu deinem Preis handelt – und kostet als Maker weniger Gebühr.',
+    text: 'Mit einem Limit legst du fest, wie viel du höchstens zahlst (oder beim Verkauf mindestens bekommst). Während der Handelszeit wartet die Order im Orderbuch, bis jemand zu deinem Preis handelt – und kostet als Maker weniger Gebühr. Abends und am Wochenende kauft der Market Maker nur, wenn dein Limit seinen Kurs erreicht; sonst wähle „Für Eröffnung vormerken“. Beides zählt.',
     target: { view: 'handeln', anchor: 'oType' }, btn: 'Limit setzen' },
   { id: 'stop', kind: 'stop', xp: 30, icon: 'shield-check', title: 'Sichere eine Position mit einem Stopp ab',
-    text: 'Ein Stop-Loss verkauft automatisch, wenn der Kurs unter deinen Auslöser fällt. Lege ihn nicht zu eng – sonst löst schon das normale Auf und Ab aus. Ordertyp „Stop-Loss“ oder „Trailing-Stop“ im Orderticket.',
+    text: 'Ein Stop-Loss verkauft automatisch, wenn der Kurs unter deinen Auslöser fällt. Lege ihn nicht zu eng – sonst löst schon das normale Auf und Ab aus. Im Orderticket: Verkaufen, Ordertyp „Stop-Loss“. Ist die Börse zu, wird der Stopp für die Eröffnung vorgemerkt und wacht ab dann.',
     target: { view: 'handeln', anchor: 'oType' }, btn: 'Stopp setzen' },
   { id: 'spread', state: true, n: 3, xp: 40, icon: 'pie', title: 'Streue über drei Branchen',
     text: 'Halte gleichzeitig Aktien aus mindestens drei verschiedenen Branchen. Eine schlechte Meldung trifft dann nicht gleich dein ganzes Depot.',
@@ -34,14 +39,19 @@ export const ONB_TASKS = [
   { id: 'paper', kind: 'paper', xp: 15, icon: 'news', title: 'Lies die Börsenzeitung',
     text: 'Die Zeitung fasst nach jedem Handelsschluss zusammen, was die Kurse bewegt hat: Gewinner, Verlierer, Politik und Firmenmeldungen.',
     target: { act: 'paper' }, btn: 'Zeitung öffnen' },
-  { id: 'agm', kind: 'agm', xp: 30, icon: 'ballot', title: 'Stimme auf einer Hauptversammlung ab',
-    text: 'Als Aktionär darfst du mitreden: Lädt eine Firma aus deinem Depot zur Hauptversammlung, findest du sie unter „Termine“. Du stimmst über Dividende, Vorstand und Kapitalmaßnahmen ab.',
-    target: { view: 'termine', anchor: 'agmCard' }, btn: 'Zu den Terminen' },
+  { id: 'tip', kind: 'tip', n: 3, xp: 30, icon: 'target', title: 'Gib 3 Tipps im Prognose-Tippspiel ab', need: 'predictEnabled',
+    text: 'Nach jedem Handelsschluss gibt es neue Fragen zum nächsten Handelstag – etwa, ob der WIBO-10 höher eröffnet. Tippen kostet nichts; richtige Tipps bringen Punkte und Erfahrung. Die Fragen stehen unter „Termine“.',
+    target: { view: 'termine', anchor: 'tipCard' }, btn: 'Zum Tippspiel',
+    alt: { kind: 'company', n: 2, icon: 'bars', title: 'Sieh dir zwei Unternehmensprofile an', target: { view: 'markt' }, btn: 'Zum Markt',
+      text: 'Unter „Unternehmen“ stehen Gewinne, Dividende, Kursziele der Analysten und die nächsten Termine einer Aktie – die beste Grundlage für die nächste Order.' } },
   { id: 'coach', kind: 'coach', xp: 15, icon: 'chat', title: 'Frag den Börsencoach',
     text: 'Der Coach kennt dein Depot und deine Aufträge. Frag ihn etwa, ob dein Depot gut verteilt ist – oder stell im Hilfe-Chat eine Frage zu den Regeln.',
     target: { act: 'coach' }, btn: 'Coach fragen' },
 ];
 export const ONB_XP_TOTAL = ONB_TASKS.reduce((a, t) => a + t.xp, 0) + ONB_BONUS_XP;
+
+/** Aufgabe mit den Admin-Schaltern (abgeschaltetes Tippspiel → Ersatzaufgabe) */
+export const onbTask = (t, cfg = {}) => (t.need && cfg[t.need] === false && t.alt ? { ...t, ...t.alt, need: undefined, alt: undefined } : t);
 
 /** Zahl der Branchen, aus denen der Spieler gerade Aktien hält (long) */
 export function sectorsHeld(p) {
@@ -51,32 +61,71 @@ export function sectorsHeld(p) {
 export class Onboarding {
   constructor(g) { this.g = g; }
   get cfg() { return this.g.cfg; }
-  #days() { return Math.max(1, Number(this.cfg.onbDays) || 7); }
+  #days() { return Math.max(1, Math.floor(Number(this.cfg.onbDays) || 5)); }
+  #tasks() { return ONB_TASKS.map((t) => onbTask(t, this.cfg)); }
 
   /** neues Konto: Einstieg anlegen (nur wenn eingeschaltet) */
   start(p) {
     if (!p || p.rival || p.onb || this.cfg.onbEnabled === false) return;
-    p.onb = { at: Date.now(), done: {}, skipped: false, doneAt: null };
+    p.onb = { at: Date.now(), day0: this.g.day ?? 0, done: {}, cnt: {}, skipped: false, doneAt: null };
     this.g.markDirty(p);
   }
+
+  /**
+   * Handelstag der Anmeldung. Stände von vor der Umstellung auf Handelstage (ohne day0): wer noch in seinen
+   * ersten 7 Kalendertagen ist, bekommt ab jetzt die Frist in Handelstagen – Abgelaufenes bleibt abgelaufen.
+   */
+  #day0(p) {
+    const o = p.onb;
+    if (Number.isFinite(o.day0)) return o.day0;
+    if (o.expired || Date.now() - (o.at ?? 0) >= 7 * DAY) { o.expired = true; return -Infinity; }
+    o.day0 = this.g.day ?? 0;
+    this.g.markDirty(p);
+    return o.day0;
+  }
+
+  /** verbleibende Handelstage nach dem heutigen (0 = heute ist der letzte) */
+  daysLeft(p) { return p?.onb ? Math.max(0, this.#day0(p) + this.#days() - (this.g.day ?? 0)) : 0; }
 
   /** läuft der Einstieg für diesen Spieler gerade? */
   active(p) {
     const o = p?.onb;
-    return !!o && !p.rival && this.cfg.onbEnabled !== false && !o.skipped && !o.doneAt && Date.now() - o.at < this.#days() * DAY;
+    return !!o && !p.rival && this.cfg.onbEnabled !== false && !o.skipped && !o.doneAt && (this.g.day ?? 0) <= this.#day0(p) + this.#days();
+  }
+
+  /** Zeitpunkt, an dem der Einstieg endet: Vorbörse des ersten Handelstags nach der Frist */
+  #endsAt(p) {
+    const g = this.g, c = g.clock;
+    const k = this.#day0(p) + this.#days() + 1 - (g.day ?? 0);
+    if (!Number.isFinite(k)) return null;
+    try {
+      const off = !c.turbo && g.market?.phase === 'closed' && (!g.market?.date || c.state().date !== g.market.date) ? 1 : 0;
+      return c.tradingDayStart(Math.max(0, k - off));
+    } catch { return null; }
   }
 
   /** Ereignis aus dem Spiel (Progress.event und direkte Aufrufe): passende Aufgaben erledigen */
   event(p, kind) {
     if (!this.active(p)) return;
-    for (const t of ONB_TASKS) if (t.kind === kind && !p.onb.done[t.id]) this.#complete(p, t);
+    for (const t of this.#tasks()) {
+      if (t.kind !== kind || t.state || p.onb.done[t.id]) continue;
+      const need = t.n ?? 1;
+      if (need > 1) {
+        p.onb.cnt ??= {};
+        p.onb.cnt[t.id] = (p.onb.cnt[t.id] ?? 0) + 1;
+        this.g.markDirty(p);
+        this.g.todo?.touch(p.id);
+        if (p.onb.cnt[t.id] < need) continue;
+      }
+      this.#complete(p, t);
+    }
     this.check(p);
   }
 
   /** zustandsabhängige Aufgaben prüfen (Branchen im Depot) */
   check(p) {
     if (!this.active(p)) return;
-    for (const t of ONB_TASKS) if (t.state && !p.onb.done[t.id] && t.id === 'spread' && sectorsHeld(p) >= t.n) this.#complete(p, t);
+    for (const t of this.#tasks()) if (t.state && !p.onb.done[t.id] && t.id === 'spread' && sectorsHeld(p) >= t.n) this.#complete(p, t);
   }
 
   #complete(p, t) {
@@ -110,13 +159,14 @@ export class Onboarding {
   view(p) {
     const o = p?.onb;
     if (!o) return { active: false };
-    const tasks = ONB_TASKS.map((t) => ({
+    const tasks = this.#tasks().map((t) => ({
       id: t.id, title: t.title, text: t.text, xp: t.xp, icon: t.icon, target: t.target, btn: t.btn, done: !!o.done?.[t.id],
-      ...(t.id === 'spread' ? { progress: Math.min(t.n, sectorsHeld(p)), n: t.n } : {}),
+      ...(t.id === 'spread' ? { progress: Math.min(t.n, sectorsHeld(p)), n: t.n } : (t.n ?? 1) > 1 ? { progress: Math.min(t.n, o.cnt?.[t.id] ?? 0), n: t.n } : {}),
     }));
     const n = tasks.filter((t) => t.done).length;
+    const active = this.active(p);
     return {
-      active: this.active(p), n, total: tasks.length, tasks, endsAt: o.at + this.#days() * DAY,
+      active, n, total: tasks.length, tasks, endsAt: this.#endsAt(p), daysLeft: active ? this.daysLeft(p) : 0, days: this.#days(),
       xp: tasks.filter((t) => t.done).reduce((a, t) => a + t.xp, 0) + (o.doneAt ? ONB_BONUS_XP : 0), xpTotal: ONB_XP_TOTAL, bonusXp: ONB_BONUS_XP,
       finished: !!o.doneAt, skipped: !!o.skipped,
     };

@@ -15,7 +15,7 @@ const { settings, publicSettings } = await import('./settings.js');
 const { Store } = await import('./store.js');
 const { Game } = await import('./game.js');
 const { xpForLevel } = await import('./progress.js');
-const { UNL_FEATURES, UNL_BY_ID, unlKey, unlReq, unlMet, unlLockedText, unlKindFeature } = await import('../public/js/unlocks.js');
+const { UNL_FEATURES, UNL_BY_ID, UNL_FREE, unlKey, unlReq, unlMet, unlLockedText, unlKindFeature, unlStages } = await import('../public/js/unlocks.js');
 const { kindCat } = await import('../public/js/notifycore.js');
 const { hasIcon } = await import('../public/js/icons.js');
 const { CARD_HELP, TERMS } = await import('../public/js/helptext.js');
@@ -50,7 +50,13 @@ test('Tabelle: vollständig, Einstellungen im Admin-Schema, Hilfe-Verweise und I
     if (f.term) assert.ok(TERMS[f.term] || glossary.includes(`${f.term}:`) || glossary.includes(`'${f.term}':`), `Begriff ${f.term}`);
     for (const w of ['Lvl', 'Trades', 'Days']) assert.ok(unlKey(f.id, w) in settings.game, unlKey(f.id, w));
   }
-  for (const id of ['etf', 'bond', 'commodity', 'advorders', 'short', 'derivs', 'battles', 'clans', 'politics', 'takeover']) assert.ok(ids.has(id), id);
+  for (const id of ['etf', 'battlebot', 'bond', 'commodity', 'advorders', 'short', 'derivs', 'battles', 'clans', 'politics', 'firm', 'takeover']) assert.ok(ids.has(id), id);
+  // Stufentabelle 1–10 (Vorgaben): jede Stufe von 2 bis 9 schaltet etwas frei, 1 = von Anfang an, 10 = Abschluss
+  const st = Object.fromEntries(unlStages({}).map((x) => [x.level, x.features.sort().join(',')]));
+  assert.deepEqual(st, { 1: '', 2: 'battlebot,etf', 3: 'advorders,battles,bond', 4: 'clans,commodity', 5: 'politics', 6: 'short', 7: 'derivs', 8: 'firm', 9: 'takeover', 10: '' });
+  // „Von Anfang an frei“ nennt ausdrücklich, was nie gesperrt ist
+  const free = UNL_FREE.map((x) => `${x.title} ${x.text}`).join(' ');
+  for (const w of ['Limit', 'Stop-Loss', 'Abend', 'Wochenend', 'Börsengänge', 'Steuern', 'Zeitung', 'Termine', 'Aufgaben', 'abstimmen', 'Tippspiel', 'Analysen', 'Saisonziele', 'Karriere', 'Direktnachrichten', 'coach']) assert.match(free, new RegExp(w, 'i'), w);
   const sch = publicSettings().schema.game;
   assert.equal(sch.unlAllOpen.group, 'Freischaltungen');
   assert.equal(sch.unlEtfLvl.type, 'number');
@@ -111,7 +117,7 @@ test('Sperre am Server: gesperrte Befehle mit deutscher Meldung, Freies und Rüc
   // Stop-Loss auf eine gehaltene Position ist von Anfang an frei, Verkauf ohne Bestand (Leerverkauf) nicht
   p.positions[st.symbol] = { qty: 5, avgCost: st.last };
   assert.doesNotThrow(() => ord({ symbol: st.symbol, orderType: 'stop', side: 'sell', qty: 5, trigger: lim(st) * 0.9 }));
-  throwsLock(() => ord({ symbol: st.symbol, side: 'sell', qty: 6, price: lim(st) }), /Leerverkauf \(Verkauf ohne Bestand\): wird ab Stufe 4/);
+  throwsLock(() => ord({ symbol: st.symbol, side: 'sell', qty: 6, price: lim(st) }), /Leerverkauf \(Verkauf ohne Bestand\): wird ab Stufe 6/);
   // ein Rest an Bestand aus der Zeit vor der Sperre: Verkaufen bleibt immer möglich
   p.positions[etf.symbol] = { qty: 3, avgCost: etf.last };
   assert.doesNotThrow(() => ord({ symbol: etf.symbol, side: 'sell', qty: 3, price: lim(etf) }));
@@ -122,17 +128,22 @@ test('Sperre am Server: gesperrte Befehle mit deutscher Meldung, Freies und Rüc
   throwsLock(() => g.unl.check(p, 'derivOrder', { id: 'x', side: 'buy', qty: 1 }), /Optionsscheine und Turbos/);
   assert.doesNotThrow(() => g.unl.check(p, 'derivOrder', { id: 'x', side: 'sell', qty: 1 }));
   // Battles, Clans, Politik
-  for (const a of ['challenge', 'queue', 'rematch', 'tourJoin']) throwsLock(() => g.unl.check(p, a, {}), /Battles und Turniere/);
+  for (const a of ['challenge', 'rematch', 'tourJoin']) throwsLock(() => g.unl.check(p, a, {}), /Battles und Turniere: wird ab Stufe 3/);
+  throwsLock(() => g.unl.check(p, 'queue', {}), /Battles gegen Spieler \(Warteschlange\): wird ab Stufe 3/);
+  throwsLock(() => g.unl.check(p, 'queue', { bot: true }), /Schnell-Battle: wird ab Stufe 2/);
+  throwsLock(() => g.unl.check(p, 'firmFound', {}), /Eigene Firma: wird ab Stufe 8/);
   throwsLock(() => g.unl.check(p, 'respond', { accept: true }));
   assert.doesNotThrow(() => g.unl.check(p, 'respond', { accept: false }), 'ablehnen geht immer');
-  for (const a of ['clanCreate', 'clanJoin', 'fundOpen', 'fundInvest']) throwsLock(() => g.unl.check(p, a, {}), /Clans und Fonds/);
+  for (const a of ['clanCreate', 'clanJoin', 'fundOpen', 'fundInvest']) throwsLock(() => g.unl.check(p, a, {}), /Clans: wird ab Stufe 4/);
   for (const a of ['clanLeave', 'fundRedeem', 'clanDecline']) assert.doesNotThrow(() => g.unl.check(p, a, {}), a);
   for (const a of ['partyFound', 'partyJoin', 'propose', 'cosign', 'lobby']) throwsLock(() => g.unl.check(p, a, {}), /Politik/);
   for (const a of ['vote', 'electionVote', 'agmVote', 'predictTip', 'paper', 'todo', 'quests', 'cancel', 'tender', 'ipoSubscribe']) assert.doesNotThrow(() => g.unl.check(p, a, {}), a);
-  // KI-Agenten (MCP): nur gesperrt, wenn der Admin es einschaltet
-  assert.doesNotThrow(() => g.unl.check(p, 'order', { symbol: etf.symbol, side: 'buy', orderType: 'limit', qty: 1, price: lim(etf) }, { via: 'mcp' }));
-  settings.game.unlAgents = true;
+  // KI-Agenten (MCP, Handelsschlüssel): folgen den Stufen ihres Spielers – außer der Admin schaltet es ab
+  assert.equal(settings.game.unlAgents, true, 'Vorgabe: Sperren gelten auch für Agenten');
   throwsLock(() => g.unl.check(p, 'order', { symbol: etf.symbol, side: 'buy', orderType: 'limit', qty: 1, price: lim(etf) }, { via: 'mcp' }));
+  throwsLock(() => g.unl.check(p, 'order', { symbol: etf.symbol, side: 'buy', orderType: 'limit', qty: 1, price: lim(etf) }, { via: 'rest' }));
+  settings.game.unlAgents = false;
+  assert.doesNotThrow(() => g.unl.check(p, 'order', { symbol: etf.symbol, side: 'buy', orderType: 'limit', qty: 1, price: lim(etf) }, { via: 'mcp' }));
   reset();
 });
 
@@ -140,7 +151,10 @@ test('Herausforderung an einen Spieler, der noch keine Battles spielen darf, wir
   const { g, p, reg } = await setup();
   const pro = await reg('Profi');
   g.unl.optOut(pro, true);
-  assert.throws(() => g.unl.check(pro, 'challenge', { opponent: p.name }), new RegExp(`${p.name} kann Battles erst ab Stufe 2`));
+  assert.throws(() => g.unl.check(pro, 'challenge', { opponent: p.name }), new RegExp(`${p.name} kann Battles gegen Spieler erst ab Stufe 3`));
+  // Clan-Einladung an einen Spieler, der Clans noch nicht freigeschaltet hat: erklärend abgelehnt
+  assert.throws(() => g.unl.check(pro, 'clanInvite', { name: p.name }), new RegExp(`${p.name} kann Clans erst ab Stufe 4 beitreten`));
+  assert.doesNotThrow(() => g.unl.check(pro, 'clanInvite', { name: pro.name }));
 });
 
 test('Freischaltung bei erfüllter Bedingung: Hinweis, Posteingang, bleibt frei; Handelstage, Einstiegsaufgabe, Admin-Schwelle', async () => {
@@ -154,32 +168,37 @@ test('Freischaltung bei erfüllter Bedingung: Hinweis, Posteingang, bleibt frei;
   assert.doesNotThrow(ordEtf);
   const msg = sent.find((m) => m.type === 'unlock' && m.pid === p.id);
   assert.ok(msg, 'Live-Hinweis');
-  assert.deepEqual(msg.ids.sort(), ['battles', 'etf']);
+  assert.deepEqual(msg.ids.sort(), ['battlebot', 'etf']);
   assert.equal(msg.unl.features.find((f) => f.id === 'etf').open, true);
   assert.ok(msg.ch, 'Wege nach den Benachrichtigungs-Einstellungen');
   const inbox = p.inbox.find((i) => i.kind === 'unlock');
-  assert.match(inbox.title, /Neu freigeschaltet: ETFs \(Indexfonds\), Battles/);
+  assert.match(inbox.title, /Neu freigeschaltet: ETFs \(Indexfonds\), Schnell-Battle/);
+  // Neu-frei-Aufgaben: zu jeder frischen Funktion eine Aufgabe ohne Frist
+  assert.deepEqual(p.quests.fresh.map((e) => e.id).sort(), ['u_battlebot', 'u_etf']);
   assert.ok(p.unl.got.etf);
   // bleibt frei: Saisonwechsel setzt Trades zurück
   p.trades = 0;
   assert.doesNotThrow(ordEtf);
   assert.equal(g.unl.refresh(p).length, 0, 'kein zweiter Hinweis');
-  // Anleihen: Stufe 2 + 3 Trades + 1 Handelstag
-  p.trades = 3;
-  throwsLock(() => g.unl.check(p, 'order', { symbol: bond.symbol, side: 'buy', orderType: 'limit', qty: 1, price: lim(bond) }), /noch 1 Handelstag/);
-  assert.equal(g.unl.stats(p).trades, 4, 'Trades über die Saison hinweg gezählt (1 + 3)');
-  g.day += 1;
-  assert.doesNotThrow(() => g.unl.check(p, 'order', { symbol: bond.symbol, side: 'buy', orderType: 'limit', qty: 1, price: lim(bond) }));
   // Einstiegsaufgabe „Stopp setzen“ schaltet erweiterte Orderarten frei – auch auf Stufe 2
   const st = stock(g);
   throwsLock(() => g.unl.check(p, 'order', { symbol: st.symbol, side: 'buy', orderType: 'limit', qty: 1, price: lim(st), bracket: { stopTrigger: 1 } }));
   p.onb.done.stop = Date.now();
-  assert.doesNotThrow(() => g.unl.check(p, 'order', { symbol: st.symbol, side: 'buy', orderType: 'limit', qty: 1, price: lim(st), bracket: { stopTrigger: 1 } }));
+  const used = g.unl.check(p, 'order', { symbol: st.symbol, side: 'buy', orderType: 'limit', qty: 1, price: lim(st), bracket: { stopTrigger: 1 } });
+  assert.deepEqual(used, ['advorders'], 'benötigte Funktionen zählen nach dem Befehl für die Neu-frei-Aufgaben');
+  // Anleihen: Stufe 3 + 3 Trades + 1 Handelstag
+  p.trades = 3; p.xp = xpForLevel(3);
+  throwsLock(() => g.unl.check(p, 'order', { symbol: bond.symbol, side: 'buy', orderType: 'limit', qty: 1, price: lim(bond) }), /noch 1 Handelstag/);
+  assert.equal(g.unl.stats(p).trades, 4, 'Trades über die Saison hinweg gezählt (1 + 3)');
+  g.day += 1;
+  assert.doesNotThrow(() => g.unl.check(p, 'order', { symbol: bond.symbol, side: 'buy', orderType: 'limit', qty: 1, price: lim(bond) }));
+  g.prog.used(p, ['bond']);
+  assert.equal(p.quests.fresh.find((e) => e.id === 'u_bond')?.done, true, 'Neu frei: erste Anleihen-Order erledigt');
   // Admin hebt eine Schwelle an: noch nicht Freigeschaltetes richtet sich danach
   settings.game.unlClansLvl = 9;
-  p.xp = xpForLevel(4); p.trades = 50; g.day += 5;
+  p.xp = xpForLevel(5); p.trades = 50; g.day += 5;
   throwsLock(() => g.unl.check(p, 'clanJoin', {}), /ab Stufe 9/);
-  assert.doesNotThrow(() => g.unl.check(p, 'partyJoin', {}), 'Politik: Stufe 4 erreicht');
+  assert.doesNotThrow(() => g.unl.check(p, 'partyJoin', {}), 'Politik: Stufe 5 erreicht');
   reset();
 });
 
@@ -195,6 +214,8 @@ test('„Mein Tag“ zeigt, was als Nächstes frei wird; Opt-out im Profil mit B
   g.tour.list.push({ id: 'tx', name: 'Testpokal', status: 'signup', signupEndsAt: Date.now() + 30_000, size: 8, players: [], modeName: 'Klassisch' });
   const ids = () => g.todo.items(p).map((x) => x.id);
   assert.ok(!ids().includes('battle') && !ids().includes('tour-tx'));
+  p.unl.got.battlebot = Date.now();
+  assert.ok(ids().includes('battle') && !ids().includes('tour-tx'), 'Schnell-Battle frei, Turniere noch nicht');
   p.unl.got.battles = Date.now();
   assert.ok(ids().includes('battle') && ids().includes('tour-tx'), 'nach dem Freischalten wieder da');
   g.tour.list.pop();

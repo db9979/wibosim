@@ -420,7 +420,7 @@ function svgAufgaben(d) {
     rl.push(ch ? delta(RX, 104, ch, `${Math.abs(ch)} seit gestern`, 19).svg : T(RX, 104, 'wie gestern', { size: 19, w: 700, a: 'end' }));
     rl.push(T(RX, 132, d.promote ? (d.pos <= d.promote ? `in der Aufstiegszone (bis ${d.promote})` : `Aufstieg bis Platz ${d.promote}`) : `${d.n} in der Gruppe`, { size: 19, c: D, a: 'end' }));
   } else rl.push(T(RX, 104, `Wertung ab ${d.minTrades} Trades`, { size: 19, c: D, a: 'end' }));
-  rl.push(T(RX, 160, `Level ${d.level}`, { size: 19, c: D, a: 'end' }));
+  rl.push(T(RX, 160, `Stufe ${d.level}`, { size: 19, c: D, a: 'end' }));
   o.push(rl.join(''));
   let y = 222;
   o.push(T(PX, y, 'Tagesaufgaben', { size: 17, w: 600, c: D }));
@@ -466,7 +466,7 @@ const RIGHT = {
   markt: (d) => d.status,
   meldungen: (d) => d.clock,
   firma: (d) => `Handelstag ${d.day}`,
-  aufgaben: (d) => `Level ${d.level}`,
+  aufgaben: (d) => `Stufe ${d.level}`,
 };
 const BODY = { markt: svgMarkt, meldungen: svgMeldungen, firma: svgFirma, aufgaben: svgAufgaben };
 

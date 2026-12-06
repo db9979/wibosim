@@ -380,3 +380,15 @@ Aufgaben & Ligen). **Der Server rendert, das Gerät zeigt nur an.** Ausführlich
   `devices.reload()`); offene Kopplungen liegen nur im Speicher. Ans Gerät geht nur der Spielername.
 - `Permissions-Policy: serial=(self)` (`routes/base.js`) erlaubt den Web-Flasher nur auf der eigenen Seite.
 - Prüfen: `src/eink.test.js`; Bilder ohne Gerät über die Vorschau im Dialog ansehen.
+## Stufen, Aufgaben und geführter Einstieg (`unlocks.js`, `unlschema.js`, `progress.js`, `onboarding.js`)
+
+| Teil | Wo und wie |
+|---|---|
+| Tabelle | `public/js/unlocks.js` (gemeinsam für Server und Client): `UNL_FREE` (Stufe 1), `UNL_FEATURES` (Stufen 2–9 mit Trades und Handelstagen), `UNL_FINAL` (Stufe 10), `unlXpFor` (Kurve), `unlStages(cfg)` (Leiter mit Admin-Schwellen). Admin-Schwellen `unl<Id>Lvl/Trades/Days` aus `unlschema.js`. |
+| Sperre am Server | `Unlocks.check` im Gateway (`server/actions.js` → `runAction`) für Browser, Handelsschlüssel und MCP; gibt die genutzten Funktionen zurück (`prog.used` → „Neu frei“-Aufgaben). Erklärungen für Gegenüber ohne Freischaltung: Herausforderung (`battles`) und Clan-Einladung (`clans`). Firma: `firm.canFound` fragt `unl.lockOf(p, 'firm')`. |
+| Einstellungen | `unlMigrate` hebt gespeicherte alte Vorgaben einmalig auf Tabelle 2 (Marke `unlTable`, nicht im Admin-Menü). |
+| Stufenaufstieg | `Progress.addXp` → `unl.refresh(p, { withLevel })` → Nachricht `levelUp` mit `unlocked`, `names`, `next`, `final`; der Client zeigt eine Feier mit der Liste (`unlockui.levelUpCard`). Stufe 10: Erfolg `boersenprofi` und Titel (`career.grantProfi`). |
+| Aufgaben | `QUESTS` mit `need` (Machbarkeit: `open`, `weekend`, `afterAny`, `held`, `tips`, `agm`, `bill`, `paper`, `cfg:<k>`), geprüft von `questOk(def, questEnv(p))`. Auswahl um 0 Uhr (`clock.localDay`); einmal je Tag (`q.chk`) ersetzt `questFair` unbegonnene, heute unmachbare oder gesperrte Aufgaben. Handelstag aus `isTradingDate` (Wochenende, Feiertage). `atClose`-Aufgaben (Wochenrendite) wertet `dayClose` nur zum letzten Handelsschluss der Woche. |
+| Neu frei | `UNL_QUESTS` → `p.quests.fresh` (`u_<id>`), ohne Frist; Fortschritt über `use_<id>` aus dem Gateway. |
+| Zählen | Trades je Order (`ord.meta.questCounted`), Stop nur als Verkauf einer gehaltenen Position, Limit im Abend-/Wochenendhandel zählt (`placeEvening`). |
+| Einstieg | Frist in Handelstagen: `p.onb.day0` (Spieltag der Anmeldung, zählt nicht mit) plus `onbDays`; ältere Stände ohne `day0` laufen nach 7 Kalendertagen ab oder bekommen die Frist ab jetzt. Ersatzaufgabe (`alt`), wenn das Tippspiel abgeschaltet ist; mehrfach zu erledigende Aufgaben zählen in `p.onb.cnt`. |

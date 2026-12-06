@@ -3,22 +3,21 @@
 // Jeder Bereich meldet seine Einträge über eine Funktion (g, p, ctx) → [{ id, group, icon, title, detail, deadline?, target, count?, claim? }]
 // (siehe registerTodo). Neue Spielfunktionen hängen sich einfach mit einem weiteren registerTodo(...) an.
 //
-//   group   urgent (Sofort handeln) · today (Heute fällig) · claim (Abholen) · watch (Im Blick behalten) · start (Erste Schritte)
+//   group   urgent (Sofort handeln) · today (Heute fällig) · claim (Erledigt – XP gutgeschrieben) · watch (Im Blick behalten) · start (Erste Schritte)
 //   target  wohin der Knopf springt: { view, tab?, symbol?, stab?, anchor?, act? } – act öffnet einen Dialog (z. B. „recap“)
-//   claim   true: der Knopf „Abholen“ quittiert den Eintrag (todoClaim) – Erfahrungspunkte sind bereits gutgeschrieben
+//   claim   true: der Knopf „Gesehen“ quittiert den Eintrag (todoClaim) – Erfahrungspunkte sind bereits gutgeschrieben, nichts verfällt
 //
 // Erledigtes verschwindet von selbst, weil die Einträge bei jeder Abfrage aus dem Spielstand neu berechnet werden.
-// „Für heute ausblenden“ merkt sich die ID je Spieler bis zum nächsten Handelstag (g.day).
+// „Für heute ausblenden“ merkt sich die ID je Spieler bis 0 Uhr (Kalendertag der Börse) – derselbe Tageswechsel wie bei
+// den Tagesaufgaben (progress.js), auch am Wochenende und an Feiertagen.
 import { fmt } from './util.js';
 import { ACHIEVEMENTS } from './achievements.js';
-import { QUESTS } from './progress.js';
-
-const QUEST_XP = Object.fromEntries([...QUESTS.daily, ...QUESTS.weekly].map((q) => [q.id, q.xp]));
+import { questDef } from './progress.js';
 
 export const GROUPS = {
   urgent: { label: 'Sofort handeln', icon: 'urgent', color: '#ff5d5d' },
   today: { label: 'Heute fällig', icon: 'alarm', color: '#f0b429' },
-  claim: { label: 'Abholen', icon: 'gift', color: '#19c37d' },
+  claim: { label: 'Erledigt – XP gutgeschrieben', icon: 'gift', color: '#19c37d' },
   watch: { label: 'Im Blick behalten', icon: 'eye', color: '#8d9ab1' },
   start: { label: 'Erste Schritte', icon: 'go', color: '#5b9dff' },
 };
@@ -151,8 +150,13 @@ registerTodo('tournaments', (g, p, ctx) => (g.unl?.lockOf(p, 'battles') ? [] : g
 
 registerTodo('clans', (g, p) => {
   if (!g.clubs) return [];
-  return g.clubs.view(p).invites.map((i) => ({ id: `clan-${i.clubId}`, group: 'today', icon: 'clan', title: `Clan-Einladung: [${i.tag}] ${i.name}`,
-    detail: `${i.members} Mitglied${i.members === 1 ? '' : 'er'} – beitreten oder ablehnen.`, target: { view: 'clans', anchor: 'clMain' } }));
+  // Stufen: ältere Einladungen an Spieler, die Clans noch nicht freigeschaltet haben – mit Schloss statt „beitreten“
+  const lk = g.unl?.lockOf(p, 'clans');
+  return g.clubs.view(p).invites.map((i) => (lk
+    ? { id: `clan-${i.clubId}`, group: 'watch', icon: 'lock', title: `Clan-Einladung: [${i.tag}] ${i.name}`,
+      detail: `Beitreten kannst du ab Stufe ${lk.req.level} – bis dahin kannst du ablehnen oder die Einladung liegen lassen.`, target: { view: 'clans', anchor: 'clMain' }, btn: 'Ansehen' }
+    : { id: `clan-${i.clubId}`, group: 'today', icon: 'clan', title: `Clan-Einladung: [${i.tag}] ${i.name}`,
+      detail: `${i.members} Mitglied${i.members === 1 ? '' : 'er'} – beitreten oder ablehnen.`, target: { view: 'clans', anchor: 'clMain' } }));
 });
 
 // ------------------------------------------------------------------ Abholen
@@ -160,10 +164,10 @@ registerTodo('quests', (g, p) => {
   const q = p.quests;
   if (!q) return [];
   const list = g.prog.quests(p);
-  const done = [...list.daily, ...list.weekly].filter((x) => x.done && !x.claimed);
+  const done = [...list.daily, ...list.weekly, ...(list.fresh ?? [])].filter((x) => x.done && !x.claimed);
   if (!done.length) return [];
   const xp = done.reduce((a, x) => a + (x.xp ?? 0), 0);
-  return [{ id: 'quests', group: 'claim', icon: 'check-circle', title: `${done.length === 1 ? 'Aufgabe' : `${done.length} Aufgaben`} erledigt: +${xp} XP`,
+  return [{ id: 'quests', group: 'claim', icon: 'check-circle', title: `${done.length === 1 ? 'Aufgabe' : `${done.length} Aufgaben`} erledigt: +${xp} XP gutgeschrieben`,
     detail: done.map((x) => x.text).join(' · '), count: done.length, claim: true, target: { view: 'fortschritt', tab: 'quests' } }];
 });
 
@@ -251,6 +255,15 @@ registerTodo('strikes', (g, p) => {
 });
 
 // ------------------------------------------------------------------ Erste Schritte (früher die Leiste „Nächster Schritt“)
+/** Zusatz zum ersten Kauf, wenn gerade kein fortlaufender Handel läuft (gleiche Wege wie im Orderticket) */
+function firstTradeHint(g) {
+  const ph = g.market.phase;
+  if (ph === 'continuous') return '';
+  if (ph === 'preopen' || ph === 'opening') return ' Gerade läuft die Vorbörse – die Order kommt in die Eröffnungsauktion.';
+  const after = (g.phaseInfo ?? g.clock.state()).after;
+  if (after) return ` Die Börse ist zu, aber der ${after === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'} läuft: sofort beim Market Maker kaufen oder „Für Eröffnung vormerken“.`;
+  return ' Die Börse ist gerade zu – mit „Für Eröffnung vormerken“ wartet die Order auf die Eröffnungsauktion.';
+}
 registerTodo('start', (g, p) => {
   const out = [];
   if (p.rival) return out;
@@ -263,7 +276,7 @@ registerTodo('start', (g, p) => {
   if (p.novice) out.push({ id: 'tutorial', group: 'start', icon: 'cap', title: 'Einführung ansehen', detail: 'Zwei Minuten Rundgang: Börsenuhr, Markt, Order und Depot.', target: { act: 'tutorial' }, btn: 'Starten' });
   if (!onb && !trades && !orders && !positions.length) {
     out.push({ id: 'firstTrade', group: 'start', icon: 'cart', title: 'Dein erster Kauf',
-      detail: `Kaufe ein paar Aktien, z. B. 10 Stück eines Werts aus dem Markt.${g.market.phase !== 'continuous' ? ' Gerade läuft kein fortlaufender Handel – die Order wird für die nächste Auktion gesammelt.' : ''}`,
+      detail: `Kaufe ein paar Aktien, z. B. 10 Stück eines Werts aus dem Markt.${firstTradeHint(g)}`,
       target: { view: 'handeln' }, btn: 'Zum Orderticket' });
   }
   if (!onb && positions.some((x) => x.qty > 0) && !cond) {
@@ -275,7 +288,7 @@ registerTodo('start', (g, p) => {
       detail: `In die Wertung kommt, wer mindestens ${min} Trades hat.`, target: { view: 'handeln' }, btn: 'Weiter handeln' });
   }
   const b = g.bat;
-  if (b && trades > 0 && !g.unl?.lockOf(p, 'battles') && !b.active(p.id) && !b.list.some((x) => x.a === p.id || x.b === p.id)) {
+  if (b && trades > 0 && !g.unl?.lockOf(p, 'battlebot') && !b.active(p.id) && !b.list.some((x) => x.a === p.id || x.b === p.id)) {
     out.push({ id: 'battle', group: 'start', icon: 'swords', title: 'Lust auf ein Duell?',
       detail: 'Ein Schnell-Battle gegen den Index-Bot dauert nur ein paar Minuten.', target: { view: 'battles' }, btn: 'Zu den Battles' });
   }
@@ -340,10 +353,13 @@ export class Todos {
     return { items, total, groups, views, hidden: this.hiddenIds(p).size, day: this.g.day, labels: Object.fromEntries(GROUP_ORDER.map((k) => [k, GROUPS[k].label])) };
   }
 
-  /** IDs, die der Spieler für den laufenden Handelstag ausgeblendet hat */
+  /** Tag für „Für heute ausblenden“: Kalendertag der Börse (wie die Tagesaufgaben), Wechsel um 0 Uhr */
+  #hideDay() { return this.g.clock.localDay().day; }
+
+  /** IDs, die der Spieler für heute ausgeblendet hat */
   hiddenIds(p) {
     const h = p.todoHide;
-    return new Set(h && h.day === this.g.day ? h.ids : []);
+    return new Set(h && h.day === this.#hideDay() ? h.ids : []);
   }
 
   hide(p, id) {
@@ -352,7 +368,7 @@ export class Todos {
     if (!this.items(p, { withHidden: true }).some((x) => x.id === id)) throw new Error('Eintrag nicht gefunden – vielleicht schon erledigt');
     const ids = [...this.hiddenIds(p)];
     if (!ids.includes(id)) ids.push(id);
-    p.todoHide = { day: this.g.day, ids: ids.slice(-100) };
+    p.todoHide = { day: this.#hideDay(), ids: ids.slice(-100) };
     this.g.markDirty(p);
     this.touch(p.id);
     return this.view(p);
@@ -365,15 +381,15 @@ export class Todos {
     return this.view(p);
   }
 
-  /** „Abholen“: quittiert erledigte Aufgaben, neue Erfolge und Rückblicke */
+  /** „Gesehen“: quittiert erledigte Aufgaben (XP sind schon gutgeschrieben), neue Erfolge und Rückblicke */
   claim(p, id) {
     id = String(id ?? '');
     const it = this.items(p, { withHidden: true }).find((x) => x.id === id);
-    if (!it || !it.claim) throw new Error('Nichts zum Abholen – vielleicht schon erledigt');
+    if (!it || !it.claim) throw new Error('Schon erledigt – nichts mehr zu bestätigen');
     let result = {};
     if (id === 'quests') {
       let xp = 0, n = 0;
-      for (const e of [...p.quests.daily, ...p.quests.weekly]) if (e.done && !e.claimed) { e.claimed = true; n++; xp += QUEST_XP[e.id] ?? 0; }
+      for (const e of [...p.quests.daily, ...p.quests.weekly, ...(p.quests.fresh ?? [])]) if (e.done && !e.claimed) { e.claimed = true; n++; xp += questDef(e.id)?.xp ?? 0; }
       result = { xp, n };
     } else if (id === 'achievements') { result = { n: (p.achNew ?? []).length }; p.achNew = []; }
     else if (id === 'recap') p.recapSeen = p.recap?.season ?? null;

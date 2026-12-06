@@ -42,7 +42,7 @@ function markName(name, q) {
 
 /** Inhalt einer Spielerzeile (Avatar, Name, Level/Liga, online, Clan-Kürzel, Grund) – auch für Vorschlagskarten */
 export function ppRowHtml(p, { q = '', size = 36, chip = true } = {}) {
-  const sub = [`Level ${int(p.level)}`, p.rival ? 'Rivale' : esc(p.tier)];
+  const sub = [`Stufe ${int(p.level)}`, p.rival ? 'Rivale' : esc(p.tier)];
   const why = p.note ?? p.reason;
   if (p.seen && !(p.seen === 'online' && why === 'online')) sub.push(esc(SEEN[p.seen] ?? p.seen));   // „online“ nicht doppelt
   if (!chip) {   // kompakt (Vorschlagskarten): Grund vorn in der zweiten Zeile, „zuletzt aktiv“ entfällt (Punkt am Avatar)

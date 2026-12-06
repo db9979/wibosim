@@ -1337,8 +1337,11 @@ function position(sym = S.symbol) {
 
 /** Schätzpreis je Stück für die Kostenschätzung */
 let venue = 'evening';
-/** Order geht gerade an den Market Maker im Abend-/Wochenendhandel? */
-const eveOn = (t = ticker()) => !!t?.eve && venue === 'evening';
+/**
+ * Order geht gerade an den Market Maker im Abend-/Wochenendhandel? Stopps und andere bedingte Orders gibt es dort
+ * nicht – sie werden automatisch für die Eröffnung vorgemerkt (wachen ab dem nächsten Handelstag).
+ */
+const eveOn = (t = ticker()) => !!t?.eve && venue === 'evening' && !COND.has($('#oType')?.value);
 
 function estPrice(type) {
   const t = ticker();
@@ -1406,10 +1409,18 @@ function updateTicket() {
   // Abend-/Wochenendhandel
   const eve = t?.eve ?? null;
   v('venueSeg').hidden = !eve;
-  for (const b of $$('#venueSeg [data-venue]')) b.setAttribute('aria-pressed', String(b.dataset.venue === venue));
+  const condEve = !!eve && cond;   // Stopp & Co.: nur „Für Eröffnung vormerken“
+  const eff = condEve ? 'auction' : venue;
+  for (const b of $$('#venueSeg [data-venue]')) {
+    b.setAttribute('aria-pressed', String(b.dataset.venue === eff));
+    const off = condEve && b.dataset.venue === 'evening';
+    if (b.disabled !== off) b.disabled = off;
+    if (off) b.title = 'Stopps nimmt der Market Maker nicht an – sie werden für die Eröffnung vorgemerkt'; else b.removeAttribute('title');
+  }
   { const eb = $('#venueSeg [data-venue="evening"]'); if (eb && t?.eve) setText(eb, `${t.eve.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'} – sofort`); }
-  v('eveInfo').hidden = !eveOn(t);
-  if (eveOn(t)) patch(v('eveInfo'), `<b>${eve.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'}</b> mit dem Market Maker: er kauft zu <b class="num">${kurs(eve.bid)} €</b> und verkauft zu <b class="num">${kurs(eve.ask)} €</b> · höchstens ${int(eve.maxQty)} St. je Order. Ausführung sofort – oder gar nicht.`);
+  v('eveInfo').hidden = !eveOn(t) && !condEve;
+  if (eveOn(t)) patch(v('eveInfo'), `<b>${eve.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'}</b> mit dem Market Maker: er kauft zu <b class="num">${kurs(eve.bid)} €</b> und verkauft zu <b class="num">${kurs(eve.ask)} €</b> · höchstens ${int(eve.maxQty)} St. je Order. Ausführung sofort – oder gar nicht. Ein Limit wird nur ausgeführt, wenn es diesen Kurs erreicht; sonst „Für Eröffnung vormerken“.`);
+  else if (condEve) patch(v('eveInfo'), `<b>Für Eröffnung vorgemerkt:</b> ${type === 'stop' ? 'Ein Stop-Loss' : 'Diese Order'} gilt ab sofort, löst aber erst aus, wenn ab der Eröffnung des nächsten Handelstags gehandelt wird. Der Market Maker im ${eve.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'} nimmt keine Stopps an.`);
 
   // Konto-Umschalter
   const hasBattle = !!S.battlePortfolio, hasFund = !!S.fundPortfolio;

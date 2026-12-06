@@ -209,7 +209,7 @@ export class Exchange {
       const lim = Number(o.price);
       if (!(lim > 0)) throw new Error('Ungültiges Limit');
       if (!onTick(lim)) throw new Error(tickError(lim));
-      if (o.side === 'buy' ? px > lim + 1e-9 : px < lim - 1e-9) throw new Error(`Market Maker ${o.side === 'buy' ? 'verkauft' : 'kauft'} nur zu ${fmt(px)} € – dein Limit ${fmt(lim)} € wird nicht erreicht`);
+      if (o.side === 'buy' ? px > lim + 1e-9 : px < lim - 1e-9) throw new Error(`Market Maker ${o.side === 'buy' ? 'verkauft' : 'kauft'} nur zu ${fmt(px)} € – dein Limit ${fmt(lim)} € wird nicht erreicht. Wähle ein Limit ${o.side === 'buy' ? 'ab' : 'bis'} ${fmt(px)} € oder „Für Eröffnung vormerken“ – dann wartet die Order auf die Eröffnungsauktion.`);
     } else if (o.type && o.type !== 'market') throw new Error('Im Abendhandel nur Market- oder Limit-Orders');
     this.#checkLock(acc, s, o.side);
     g.gov?.checkTrade(p, s, o.side, acc, qty);
@@ -229,6 +229,7 @@ export class Exchange {
     this.#countOrder(acc);
     const pl = g.players.get(g.ownerOf(acc));
     if (pl) g.prog.event(pl, 'evening');
+    if (pl && o.type === 'limit') g.prog.event(pl, 'limit');   // geführter Einstieg: Limit-Order zählt auch abends/am Wochenende
     return { id: mine.id, symbol: s.symbol, side: o.side, type: 'evening', qty, filled: qty, price: px, status: 'filled', venue: q.venue };
   }
 
@@ -506,7 +507,8 @@ export class Exchange {
     }
     this.condOrders.push(...list);
     this.g.markDirty(acc);
-    if (first.type === 'stop' || first.type === 'trailing' || o.oco) this.g.prog.event(p, 'stop');
+    // Aufgabe „absichern“: nur Verkaufsstopps auf einen gehaltenen Bestand (kein Kauf-Stopp ohne Position)
+    if ((first.type === 'stop' || first.type === 'trailing' || o.oco) && first.side === 'sell' && first.reduceOnly) this.g.prog.event(p, 'stop');
     return { ...first, trigger: this.condTrigger(first), legs: list.length };
   }
 
@@ -645,7 +647,8 @@ export class Exchange {
       g.sendTo(owner, { type: 'fill', side, symbol: s.symbol, qty: t.qty, price: t.price, account: acc.kind === 'fund' ? 'fund' : acc.owner ? 'battle' : 'main', realized, auction: !!t.auction, evening: !!t.evening, maker: !taker, fee, tax: rec.tax ?? 0, before, ...(ord.meta.openGap ? { gap: ord.meta.openGap } : {}) });   // before: Bestand davor (Client: gekauft/eingedeckt/verkauft/leer verkauft)
       const p = g.players.get(owner);
       if (p) {
-        g.prog.event(p, 'trade');
+        // Aufgaben zählen je Order, nicht je Teilausführung (Iceberg, mehrere Gegenseiten)
+        if (!ord.meta.questCounted) { ord.meta.questCounted = true; g.prog.event(p, 'trade'); }
         if (p.invitedBy && !p.inviteActiveAt) g.invites?.onTrade(p);
         if (!taker) g.prog.event(p, 'makerfill');
         if (t.auction) g.prog.event(p, 'auction');

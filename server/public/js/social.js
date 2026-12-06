@@ -130,7 +130,7 @@ export async function openProfile(name) {
       <div class="kpis">
         <div><small>Rendite (Saison)</small><b>${chg(p.returnPct)}</b></div>
         <div><small>Rang</small><b>${p.rank ? `${int(p.rank.rank)} / ${int(p.rank.of)}` : p.rival ? 'außer Konkurrenz' : 'nicht gewertet'}</b></div>
-        <div><small>Level</small><b>${int(p.level)}</b></div>
+        <div><small>Stufe</small><b>${int(p.level)}</b></div>
         <div><small>Liga</small><b>${esc(p.tier)}</b></div>
         <div><small>Battle-Elo</small><b>${int(p.elo)}</b></div>
         <div><small>Battles S/N/U</small><b>${int(bs.w)}/${int(bs.l)}/${int(bs.d)}</b></div>
@@ -179,9 +179,9 @@ function renderCommunity() {
   patch(el, `<div class="grid2 page">
     <div class="col-stack"><div class="card"><h2 class="card-h">Freunde <span class="muted small">${int(fr.length)}</span></h2><div class="body">
       <form class="inline-form" id="followForm"><label class="sr" for="followName">Spieler zum Folgen</label><input id="followName" data-k="followName" ${ppAttrs('friend')} placeholder="Name suchen oder Vorschlag wählen" minlength="3" maxlength="20"><button type="submit" class="btn">Folgen</button></form>
-      ${fr.length ? `<div class="scroll-x"><table class="friends"><thead><tr><th>Spieler</th><th class="num">Rendite</th><th class="num">Elo</th><th class="num">Level</th><th><span class="sr">Aktionen</span></th></tr></thead><tbody>
+      ${fr.length ? `<div class="scroll-x"><table class="friends"><thead><tr><th>Spieler</th><th class="num">Rendite</th><th class="num">Elo</th><th class="num">Stufe</th><th><span class="sr">Aktionen</span></th></tr></thead><tbody>
         ${fr.map((f) => `<tr><td><span class="${f.online ? 'online' : 'offline'}" aria-label="${f.online ? 'online' : 'offline'}">●</span> ${player(f.name, { av: 28 })}${f.inBattle ? ' <span class="badge-s battle">im Battle</span>' : ''}<small class="muted block">${f.online ? 'online' : `zuletzt ${ago(f.lastSeen)}`}</small></td>
-          <td class="num" data-l="Rendite">${chg(f.returnPct)}</td><td class="num" data-l="Elo">${int(f.elo)}</td><td class="num" data-l="Level">${int(f.level)}</td>
+          <td class="num" data-l="Rendite">${chg(f.returnPct)}</td><td class="num" data-l="Elo">${int(f.elo)}</td><td class="num" data-l="Stufe">${int(f.level)}</td>
           <td class="row-actions"><button type="button" class="btn ghost small" data-act="challengeName" data-name="${esc(f.name)}">Battle</button><button type="button" class="btn ghost small" data-act="unfollow" data-name="${esc(f.name)}" data-k="unf-${esc(f.name)}">Entfolgen</button></td></tr>`).join('')}</tbody></table></div>`
         : emptyArt('users', 'Du folgst noch niemandem. Suche oben nach einem Namen oder klicke auf einen Spieler, z. B. in der Rangliste.', { size: 'sm' })}
     </div></div>

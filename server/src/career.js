@@ -3,9 +3,9 @@
 // Archiv aller eigenen Saisons. Nur Prestige: Karrierepunkte geben nie Startgeld oder andere Spielwerte – freigeschaltet
 // werden ausschließlich Rahmen am Avatar und Profil-Titel.
 //
-// Abgrenzung zum Level (progress.js, p.xp/levelOf): Das Level misst Aktivität (Aufgaben, Erfolge, Abstimmungen) und
+// Abgrenzung zur Stufe (progress.js, p.xp/levelOf): Die Stufe misst Aktivität (Aufgaben, Erfolge, Abstimmungen) und
 // schaltet Funktionen frei. Der Karriererang misst Leistung über Saisons (Platzierung, Rendite gegen den Index, Liga,
-// Firma) und schaltet nur Kosmetik frei. Deshalb zwei getrennte Leitern mit eigenen Namen: „Level“ und „Karriererang“.
+// Firma) und schaltet nur Kosmetik frei. Deshalb zwei getrennte Leitern mit eigenen Namen: „Stufe“ und „Karriererang“.
 //
 // Ablauf: closeSeasonAccounts (game/day.js) ruft nach Wertung und Rückblick-Snapshots seasonEnd(recaps, rows) – vor dem
 // Zurücksetzen der Depots und vor firm.onSeason (die Unternehmer-Rangliste der alten Saison gilt noch). Bestehende
@@ -53,7 +53,9 @@ export const FRAMES = {
   meister: { label: 'Meisterrahmen', need: 'einmal Jahresmeister', special: 'meister' },
 };
 /** Sondertitel neben den Rängen */
-const SPECIAL_TITLES = { sieger: 'Saisonsieger', meister: 'Jahresmeister' };
+const SPECIAL_TITLES = { sieger: 'Saisonsieger', meister: 'Jahresmeister', profi: 'Börsenprofi' };
+/** Bedingung der Sondertitel ohne eigenen Rahmen */
+const TITLE_NEED = { profi: 'Stufe 10 erreicht (Abschluss der Freischaltungen)' };
 
 /** Gewichte (Prozent, 100 = normal) und Deckel aus den Einstellungen */
 export function careerWeights(cfg = {}) {
@@ -385,7 +387,15 @@ export class Career {
     if (m && Number(m[1]) <= careerRank(c.points).i) return CAREER_RANKS[Number(m[1])].title;
     return careerRank(c.points).title;
   }
-  #special(c, id) { return id === 'sieger' ? c.seasons.some((e) => e.rank === 1) : id === 'meister' ? (c.yearWins ?? []).length > 0 : false; }
+  #special(c, id) { return id === 'sieger' ? c.seasons.some((e) => e.rank === 1) : id === 'meister' ? (c.yearWins ?? []).length > 0 : id === 'profi' ? !!c.profi : false; }
+
+  /** Stufe 10 erreicht (progress.js): Profiltitel „Börsenprofi“ freischalten */
+  grantProfi(p) {
+    const c = this.ensure(p);
+    if (!c || c.profi) return;
+    c.profi = Date.now();
+    this.g.markDirty(p);
+  }
   #frameOk(c, id) {
     const f = FRAMES[id];
     if (!f) return false;
@@ -429,7 +439,7 @@ export class Career {
         frame: this.#frameOf(c), title: c.style?.title ?? null,
         frames: Object.entries(FRAMES).map(([id, f]) => ({ id, label: f.label, need: f.need, ok: this.#frameOk(c, id) })),
         titles: [...CAREER_RANKS.map((r, i) => ({ id: `r${i}`, label: r.title, ok: i <= rk.i, need: `${r.min} Karrierepunkte` })),
-          ...Object.entries(SPECIAL_TITLES).map(([id, label]) => ({ id, label, ok: this.#special(c, id), need: FRAMES[id].need }))],
+          ...Object.entries(SPECIAL_TITLES).map(([id, label]) => ({ id, label, ok: this.#special(c, id), need: FRAMES[id]?.need ?? TITLE_NEED[id] ?? '' }))],
       },
       seasonEnd: { n: this.g.season.n, endsAt: this.g.season.endsAt, hintDays: this.cfg.careerHintDays ?? 3 },
     };
@@ -559,7 +569,7 @@ export function seasonChangeText(g, p) {
   try { firm = !!g.firm?.firmOf?.(p.id); } catch { firm = false; }
   const cash = (g.cfg.startCash ?? 100_000).toLocaleString('de-DE');
   return `Zurückgesetzt wird nur das Depot: alle starten wieder mit ${cash} € (Positionen, Orders, Hebelprodukte und Clan-Fonds werden zum Saisonende ausgebucht). `
-    + `Es bleiben: Level und Erfahrung, Liga (mit Auf- oder Abstieg), Erfolge, Karrierepunkte, Trophäen und Archiv${firm ? '. Deine Firma und deine Gründerbeteiligung bleiben ebenfalls' : ', eine eigene Firma samt Gründerbeteiligung'}. Am Saisonende gibt es Karrierepunkte für Platzierung, Rendite gegen den WIBO-10, Liga, Saisonziele, Battles und Firma.`;
+    + `Es bleiben: Stufe und Erfahrung, Liga (mit Auf- oder Abstieg), Erfolge, Karrierepunkte, Trophäen und Archiv${firm ? '. Deine Firma und deine Gründerbeteiligung bleiben ebenfalls' : ', eine eigene Firma samt Gründerbeteiligung'}. Am Saisonende gibt es Karrierepunkte für Platzierung, Rendite gegen den WIBO-10, Liga, Saisonziele, Battles und Firma.`;
 }
 
 // „Mein Tag“: Hinweis in den letzten Tagen der Saison

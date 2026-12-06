@@ -26,7 +26,7 @@ test('Tabelle: Aufgaben mit Funktion verweisen auf echte Freischaltungen', () =>
     if (q.feat) assert.ok(UNL_BY_ID[q.feat], `${q.id}: ${q.feat}`);
     if (q.alt) assert.ok(UNL_BY_ID[q.alt.feat] && q.alt.text, q.id);
   }
-  assert.deepEqual(all.filter((q) => q.feat === 'battles').map((q) => q.id).sort(), ['w_battle', 'w_win']);
+  assert.deepEqual(all.filter((q) => q.feat === 'battlebot').map((q) => q.id).sort(), ['w_battle', 'w_win']);
   // genug freie Aufgaben für drei je Liste
   assert.ok(questPool(QUESTS.daily, lockAll).length >= 3);
   assert.ok(questPool(QUESTS.weekly, lockAll).length >= 3);
@@ -67,10 +67,10 @@ test('Neues Konto: keine Battle-Aufgaben, vergebene werden beim nächsten Durchl
   assert.ok(g.unl.gated(p));
   // vergebene Wochenaufgabe einer gesperrten Funktion (z. B. vor der Freischalt-Regel vergeben)
   p.quests.weekly[0] = { id: 'w_battle', progress: 0, done: false };
-  p.quests.fair = null;
+  p.quests.chk = null;
   const q = g.prog.quests(p);
   for (const e of [...q.daily, ...q.weekly]) assert.ok(!e.feat, `${e.id} gehört zu einer gesperrten Funktion`);
-  assert.equal(q.daily.find((e) => e.id === 'd_stop')?.text ?? 'Sichere eine Position mit einem Stop-Loss ab', 'Sichere eine Position mit einem Stop-Loss ab');
+  assert.equal(q.daily.find((e) => e.id === 'd_stop')?.text ?? 'Sichere eine Aktie aus deinem Depot mit einem Stop-Loss ab', 'Sichere eine Aktie aus deinem Depot mit einem Stop-Loss ab');
   // neue Woche: Auswahl ohne gesperrte Funktion
   const id = p.id;
   for (let i = 0; i < 25; i++) {   // andere Saat (Spielerkennung) → andere Auswahl
@@ -85,12 +85,12 @@ test('Begonnene Battle-Aufgabe bleibt gültig; nach Freischaltung wieder im Pool
   const { g, reg } = await setup();
   const p = await reg('Halb');
   p.quests.weekly[0] = { id: 'w_battle', progress: 1, done: false };
-  p.quests.fair = null;
+  p.quests.chk = null;
   assert.equal(g.prog.quests(p).weekly[0].id, 'w_battle');
-  p.unl.got.battles = Date.now();   // freigeschaltet
+  p.unl.got.battlebot = Date.now();   // freigeschaltet
   let seen = false;
   const id = p.id;
-  for (let i = 0; i < 40 && !seen; i++) { p.id = `${id}-${i}`; p.quests.week = null; seen = g.prog.quests(p).weekly.some((e) => e.feat === 'battles'); }
+  for (let i = 0; i < 40 && !seen; i++) { p.id = `${id}-${i}`; p.quests.week = null; seen = g.prog.quests(p).weekly.some((e) => e.feat === 'battlebot'); }
   p.id = id;
   assert.ok(seen, 'Battle-Aufgaben kommen nach der Freischaltung wieder vor');
 });

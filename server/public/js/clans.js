@@ -44,7 +44,7 @@ function createHtml() {
 
 function clubHtml(c) {
   const founder = c.isFounder;
-  const members = c.members.map((m) => `<tr><td>${m.online ? '<span class="online" aria-label="online">●</span> ' : ''}${player(m.name, { av: 26 })}${m.founder ? ' <span class="badge-s earn">Gründer</span>' : ''}<small class="muted block">seit ${dateY(m.joinedAt)} · Level ${int(m.level)}</small></td>
+  const members = c.members.map((m) => `<tr><td>${m.online ? '<span class="online" aria-label="online">●</span> ' : ''}${player(m.name, { av: 26 })}${m.founder ? ' <span class="badge-s earn">Gründer</span>' : ''}<small class="muted block">seit ${dateY(m.joinedAt)} · Stufe ${int(m.level)}</small></td>
     <td class="num">${chg(m.returnPct)}</td><td class="num">${int(m.trades)}${m.ranked ? '' : ' <span class="muted small" title="noch nicht gewertet">(–)</span>'}</td>
     <td>${founder && !m.founder ? `<button type="button" class="btn ghost small" data-act="clanKick" data-name="${esc(m.name)}">Entfernen</button>` : ''}</td></tr>`).join('');
   return `<div class="card"><h2 class="card-h"><span>[${esc(c.tag)}] ${esc(c.name)}</span><button type="button" class="btn ghost small" data-act="clanLeave">Clan verlassen</button></h2><div class="body">

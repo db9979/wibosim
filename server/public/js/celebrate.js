@@ -127,7 +127,7 @@ function next() {
     <div class="cel-pic"><span class="cel-rays" aria-hidden="true"></span>${c.artHtml ?? art(c.art ?? 'sparkles', { cls: 'cel-art' })}</div>
     ${c.kicker ? `<p class="cel-kicker">${esc(c.kicker)}</p>` : ''}
     <h2 class="cel-title">${esc(c.title)}</h2>
-    ${c.text ? `<p class="cel-text">${esc(c.text)}</p>` : ''}
+    ${c.text ? `<p class="cel-text">${esc(c.text)}</p>` : ''}${c.extraHtml ?? ''}
     <div class="cel-btns">${c.action ? `<button type="button" class="btn" data-cel="go">${esc(c.action.label)}</button>` : ''}<button type="button" class="btn ${c.action ? 'ghost' : ''}" data-cel="ok">Weiter</button></div>
     <button type="button" class="cel-x" data-cel="ok" aria-label="Schließen">${icon('close', { size: 18 })}</button>
   </div>`;

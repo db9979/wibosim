@@ -45,17 +45,18 @@ export function createActions({ game, guard }) {
     const fn = Object.hasOwn(ACTIONS, name) ? ACTIONS[name] : null;
     if (!fn) throw new Error(via === 'ws' ? 'Unbekannter Befehl' : 'Unbekannte Aktion');
     const write = !READ_ONLY.has(name);
-    let r;
+    let r, used = null;
     try {
       if (maintBlocked(name)) throw new Error(game.maintenance.text);
       if (p) guard.action(p, name, m, { rest: via === 'rest', agent: via === 'mcp' });
-      if (p) game.unl.check(p, name, m, { via });   // Stufen: gesperrte Funktion → Fehlermeldung mit Weg zur Freischaltung
+      if (p) used = game.unl.check(p, name, m, { via });   // Stufen: gesperrte Funktion → Fehlermeldung mit Weg zur Freischaltung
       r = fn(p, m) ?? {};
     } catch (e) {
       if (write && p && !p.rival) game.diag?.onAction(name, e);   // Ablehnungsgründe zählen (diaglog.js)
       throw e;
     }
     if (write && p && !p.rival) game.diag?.onAction(name, null, r);
+    if (used?.length) { try { game.prog.used(p, used); } catch (e) { console.warn('[stufen]', e.message); } }   // Neu-frei-Aufgaben (progress.js)
     if (p && write) game.todo.touch(p.id);
     return r;
   }
@@ -90,7 +91,7 @@ export function createActions({ game, guard }) {
     indexDetail: (p, m) => ({ index: game.indices.detail(String(m.id ?? 'WIBO10')) }),
     formerList: () => ({ former: game.formerCompanies() }),
     // Börsenzeitung (press.js): neueste Ausgabe samt Archivliste bzw. eine Ausgabe aus dem Archiv
-    paper: (p, m) => { const r = { paper: m?.id ? game.press.issue(String(m.id)) : game.press.view() }; if (p && r.paper?.issue) { game.onb.event(p, 'paper'); if (r.paper.issue.id === game.press.issues[0]?.id && p.paperSeen !== r.paper.issue.id) { p.paperSeen = r.paper.issue.id; game.markDirty?.(p); } } return r; },
+    paper: (p, m) => { const r = { paper: m?.id ? game.press.issue(String(m.id)) : game.press.view() }; if (p && r.paper?.issue) { game.prog.event(p, 'paper'); if (r.paper.issue.id === game.press.issues[0]?.id && p.paperSeen !== r.paper.issue.id) { p.paperSeen = r.paper.issue.id; game.markDirty?.(p); } } return r; },
     chronicle: (p, m) => ({ chronicle: game.chronicle.view(String(m.symbol ?? ''), Math.min(200, Math.max(1, Number(m.limit) || 60))) }),
     dayDates: () => ({ days: game.dayDates() }),
     // Hebelprodukte (Optionsscheine, Turbos) – Handel nur mit dem Emittenten

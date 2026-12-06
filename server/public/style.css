@@ -5785,3 +5785,61 @@ table.fd-pay tr.fd-pay-hired th, table.fd-pay tr.fd-pay-hired td { background: c
 .diag-more code { font-size: 0.85em; background: color-mix(in srgb, var(--panel2) 80%, transparent); padding: 1px 4px; border-radius: 4px; }
 .diag-actions { display: flex; justify-content: flex-end; margin-top: 10px; }
 textarea.diag-short { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; min-height: 240px; }
+/* ---------- Stufen 1–10, Aufgaben nach Machbarkeit, geführter Start (Auftrag Q) */
+.unl-kpis { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 4px; }
+.unl-kpi { display: grid; gap: 1px; min-width: 104px; padding: 7px 12px; border-radius: 12px; border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--accent) 7%, var(--panel)); }
+.unl-kpi small { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.unl-kpi b { font-size: 20px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.unl-kpi b .muted { font-size: 13px; font-weight: 600; }
+.unl-stages { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 0; position: relative; }
+.unl-stage { position: relative; padding: 0 0 14px 44px; }
+.unl-stage::before { content: ''; position: absolute; left: 15px; top: 30px; bottom: 0; width: 2px; border-radius: 2px;
+  background: color-mix(in srgb, var(--muted) 30%, transparent); }
+.unl-stage.is-done:not(.is-cur)::before { background: linear-gradient(var(--up), color-mix(in srgb, var(--up) 55%, transparent)); }
+.unl-stage:last-child::before { display: none; }
+.unl-stage-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; min-height: 32px; padding-top: 5px; }
+.unl-stage-h b { font-size: 15px; }
+.unl-stage-n { position: absolute; left: 0; top: 0; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
+  font-weight: 800; font-size: 14px; color: var(--muted); background: var(--panel2); border: 2px solid color-mix(in srgb, var(--muted) 40%, transparent); }
+.unl-stage.is-done .unl-stage-n { color: #fff; background: var(--up); border-color: var(--up); }
+.unl-stage.is-cur .unl-stage-n { color: #fff; background: linear-gradient(135deg, var(--accent), var(--gold)); border-color: transparent;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); }
+.unl-stage.is-next .unl-stage-n { color: var(--accent); border-color: var(--accent); border-style: dashed; }
+.unl-here { color: var(--accent); }
+.unl-stage .unl-list, .unl-stage .unl-free { margin-top: 6px; }
+.unl-stage .unl-free { grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 6px 14px; }
+.unl-stage .unl-free li { align-items: flex-start; flex-wrap: nowrap; font-size: 13.5px; }
+.unl-stage .unl-free li > .ico { color: var(--up); flex: none; margin-top: 2px; }
+.unl-stage .unl-free li small { display: block; }
+.unl-final { display: flex; gap: 12px; align-items: center; margin-top: 6px; padding: 10px 12px; border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--line)); background: color-mix(in srgb, var(--gold) 9%, var(--panel)); }
+.unl-final-art { width: 52px; height: 52px; flex: none; }
+.unl-final .unl-text { margin: 2px 0 0; }
+.unl-stage:not(.is-done) .unl-final { filter: saturate(.55); }
+.cel-unl { list-style: none; margin: 4px 0 12px; padding: 0; display: grid; gap: 6px; text-align: left; }
+.cel-unl li { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 12px;
+  background: color-mix(in srgb, var(--gold) 10%, var(--panel2)); border: 1px solid color-mix(in srgb, var(--gold) 35%, var(--line)); }
+.cel-unl li > .ico { color: var(--gold); flex: none; margin-top: 2px; }
+.cel-unl li span { display: grid; gap: 2px; }
+.cel-unl li small { color: var(--muted); font-size: 12.5px; line-height: 1.35; }
+.q-closed, .onb-closed { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0; padding: 9px 12px; border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line)); background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
+.q-closed > .ico, .onb-closed > .ico { flex: none; color: var(--accent); margin-top: 1px; }
+.q-fresh { margin: 8px 0 4px; border-color: color-mix(in srgb, var(--gold) 45%, var(--line)); }
+.lvl-txt > .linkish { align-self: flex-start; justify-self: start; margin-top: 6px; text-align: left; }
+@media (max-width: 760px) {
+  .unl-kpi { min-width: 0; flex: 1 1 90px; padding: 6px 10px; }
+  .unl-kpi b { font-size: 18px; }
+  .unl-stage { padding-left: 40px; }
+  .unl-stage-n { width: 28px; height: 28px; font-size: 13px; }
+  .unl-stage::before { left: 13px; top: 28px; }
+  .unl-stage .unl-row { grid-template-columns: 32px minmax(0, 1fr); padding: 10px; gap: 4px 10px; }
+  .unl-stage .unl-acts { grid-column: 2; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 6px 14px; white-space: normal; }
+  .unl-stage .unl-st { white-space: normal; }
+  .unl-stage .unl-acts .linkish { white-space: nowrap; }
+  .unl-stage .unl-free { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .unl-stage-n, .cel-unl li { transition: none; animation: none; }
+}

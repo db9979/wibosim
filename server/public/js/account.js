@@ -142,7 +142,7 @@ export function openSettings() {
   const canNotify = 'Notification' in window;
   const { el, close } = openModal(`
     <h2>Profil &amp; Einstellungen</h2>
-    <p class="muted small">${esc(p.name)} · Level ${int(p.level)} · Liga ${esc(p.tier)} · Elo ${int(p.elo)}${p.isAdmin ? ' · Admin' : ''}</p>
+    <p class="muted small">${esc(p.name)} · Stufe ${int(p.level)} · Liga ${esc(p.tier)} · Elo ${int(p.elo)}${p.isAdmin ? ' · Admin' : ''}</p>
     <form id="setForm">
       <div class="set-cols"><div class="set-col">
       ${avatarFieldsetHtml()}

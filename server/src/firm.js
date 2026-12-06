@@ -34,6 +34,7 @@ import { startInstitutional } from './bots.js';
 import { LINK_RE } from './messages.js';
 import { STORY_BRANDS, STORY_REAL } from './story.js';
 import { levelOf as levelOfXp } from './progress.js';
+import { UNL_BY_ID, unlReq } from '../public/js/unlocks.js';
 import { PROFILE } from './ipo.js';
 import * as M from './firmmodel.js';
 import * as G from './firmgov.js';
@@ -250,7 +251,11 @@ export class Firms {
     if (p?.rival) {
       // Rivalen gründen nur über firmbot.js (Admin-Grenze firmRivalMax), ohne Stufe und ohne Saisonkontingent
       if (this.active().filter((x) => this.g.players.get(x.owner)?.rival).length >= (cfg.firmRivalMax ?? 1)) why.push('Höchstzahl der Rivalen-Firmen erreicht');
-    } else if (lvl < (cfg.firmMinLevel ?? 5) && !p?.firmEarly) why.push(`Gründen ab Stufe ${cfg.firmMinLevel ?? 5} (du bist auf Stufe ${lvl})`);
+    } else if (p) {
+      // Stufen (unlocks.js, Funktion „firm“): gestufte Spieler ab Stufe 8; Bestandsspieler, Opt-out und p.firmEarly frei
+      const lk = this.g.unl?.lockOf(p, 'firm');
+      if (lk) why.push(`Gründen ab Stufe ${lk.req.level} (du bist auf Stufe ${lvl})`);
+    }
     if (p && this.firmOf(p.id)) why.push('Du bist bereits an einer Firma beteiligt – eine Firma je Spieler');
     if (!p?.rival && this.#seasonUsed() >= (cfg.firmMaxPerSeason ?? 3)) why.push(`In dieser Saison wurden schon ${cfg.firmMaxPerSeason ?? 3} Firmen gegründet – nächste Saison wieder`);
     if (this.active().length >= (cfg.firmMaxActive ?? 12)) why.push(`Es gibt schon ${cfg.firmMaxActive ?? 12} aktive Spielerfirmen`);
@@ -1351,14 +1356,14 @@ export class Firms {
     const pf = p ? this.firmOf(p.id) : null;
     const invites = p ? this.active().filter((x) => x.invites.some((i) => i.pid === p.id)).map((x) => ({ id: x.id, name: x.name, sector: x.sector, sectorName: SECTORS[x.sector]?.name, founder: x.ownerName, founderPaid: x.holders[x.owner]?.paid ?? null })) : [];
     const rules = {
-      minLevel: cfg.firmMinLevel ?? 5, minCapital: cfg.firmMinCapital ?? 25_000, maxCapitalPct: cfg.firmMaxCapitalPct ?? 50, scale: Math.round(Number(cfg.firmScale) || 2000),
+      minLevel: unlReq(UNL_BY_ID.firm, cfg).level, minCapital: cfg.firmMinCapital ?? 25_000, maxCapitalPct: cfg.firmMaxCapitalPct ?? 50, scale: Math.round(Number(cfg.firmScale) || 2000),
       maxPerSeason: cfg.firmMaxPerSeason ?? 3, seasonUsed: this.#seasonUsed(), maxActive: cfg.firmMaxActive ?? 12, active: this.active().length,
       ipoMinQuarters: cfg.firmIpoMinQuarters ?? 2, ipoMinRevenue: cfg.firmIpoMinRevenue ?? 2, lockDays: this.lockDays(), windowDays: cfg.firmWindowDays ?? 5,
       dealMaxPct: cfg.firmDealMaxPct ?? 2, maxStakePct: cfg.firmMaxStakePct ?? 75, minJoin: cfg.firmMinJoin ?? 5000, quarterDays: cfg.quarterDays,
     };
     const out = {
       day: g.day, enabled: this.on, rules, catalog: M.leverCatalog(), ctlCatalog: C.on(this) ? { ...C.catalog(), qd: cfg.quarterDays } : null,
-      canFound: p ? this.canFound(p) : ['Bitte anmelden'], early: !!p?.firmEarly, maxCapital: p ? Math.floor(this.#maxCapital(p)) : 0,
+      canFound: p ? this.canFound(p) : ['Bitte anmelden'], early: !!p?.firmEarly, firmFree: !!p && !p.rival && !this.g.unl?.lockOf(p, 'firm'), maxCapital: p ? Math.floor(this.#maxCapital(p)) : 0,
       level: p ? levelOfXp(p.xp ?? 0) : 1,
       sectors: Object.entries(SECTORS).filter(([k]) => PROFILE[k]).map(([k, v]) => ({ id: k, name: v.name, freeMarks: this.freeMarks(k), neighbors: M.neighbors(k) })),
       hqs: HQS, legalForms: FOUND_FORMS, invites,

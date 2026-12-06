@@ -14,7 +14,21 @@ let openTarget = () => {};
 /** Eintrag des Einstiegs aus „Mein Tag“ (oder null) */
 export const onbItem = () => (loggedIn() ? S.todo?.items?.find((x) => x.area === 'onboarding') ?? null : null);
 
-const daysLeft = (v) => Math.max(0, Math.ceil((v.endsAt - Date.now()) / 86_400_000));
+/** Restfrist in Handelstagen (Server); ältere Stände ohne daysLeft: aus dem Ende geschätzt */
+const daysLeft = (v) => (Number.isFinite(v.daysLeft) ? v.daysLeft : Math.max(0, Math.ceil(((v.endsAt ?? 0) - Date.now()) / 86_400_000)));
+const leftText = (v) => {
+  const d = daysLeft(v);
+  return d ? `noch ${int(d)} Handelstag${d === 1 ? '' : 'e'} nach heute` : 'heute ist der letzte Handelstag';
+};
+
+/** Hinweis, wenn die Börse gerade zu ist: der Einstieg geht trotzdem weiter (Abend-/Wochenendhandel, vormerken) */
+export function onbMarketNote(m = S.market) {
+  if (!m || m.phase !== 'closed') return '';
+  const how = m.after === 'weekend' ? 'Der Wochenendhandel läuft: Kaufen und Verkaufen geht sofort beim Market Maker.'
+    : m.after === 'evening' ? 'Der Abendhandel läuft: Kaufen und Verkaufen geht sofort beim Market Maker.'
+      : 'Orders kannst du mit „Für Eröffnung vormerken“ für die Eröffnungsauktion aufgeben.';
+  return `<p class="onb-closed small" role="note">${icon('moon', { size: 16 })}<span><b>Die Börse ist gerade geschlossen.</b> ${how} Limit-Order, Stopp, Zeitung, Tipps und Coach zählen auch jetzt.</span></p>`;
+}
 
 function taskHtml(t, i, next) {
   const cur = t === next;
@@ -35,17 +49,17 @@ export function onbCardHtml(it = onbItem()) {
   const v = it?.onb;
   if (!v?.active) return '';
   const next = v.tasks.find((t) => !t.done);
-  const d = daysLeft(v);
   return `<section class="card onb-card" aria-labelledby="onbH">
     <div class="onb-head">
       ${art('rocket', { cls: 'onb-art' })}
       <div class="onb-hb">
-        <small class="onb-kicker">Deine erste Woche</small>
+        <small class="onb-kicker">Deine ersten ${int(v.days ?? 5)} Handelstage</small>
         <h2 class="onb-h" id="onbH">Dein Einstieg: ${int(v.n)} von ${int(v.total)} geschafft</h2>
         ${meter(v.n / v.total, { label: `Einstieg: ${v.n} von ${v.total} Aufgaben erledigt`, cls: 'onb-meter' })}
-        <p class="onb-sub muted small">${int(v.xp)} von ${int(v.xpTotal)} XP · Abzeichen „Gut gestartet“ und +${int(v.bonusXp)} XP, wenn alles erledigt ist${d ? ` · noch ${int(d)} Tag${d === 1 ? '' : 'e'}` : ''}</p>
+        <p class="onb-sub muted small">${int(v.xp)} von ${int(v.xpTotal)} XP · Abzeichen „Gut gestartet“ und +${int(v.bonusXp)} XP, wenn alles erledigt ist · ${leftText(v)}</p>
       </div>
     </div>
+    ${onbMarketNote()}
     <ol class="onb-list">${v.tasks.map((t, i) => taskHtml(t, i, next)).join('')}</ol>
     <p class="onb-foot"><small class="muted">Belohnt werden nur Erfahrungspunkte und ein Abzeichen – kein Spielgeld.</small>
       <button type="button" class="linkish onb-skip" data-act="onbSkip">Einstieg überspringen</button></p>

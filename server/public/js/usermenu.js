@@ -32,7 +32,7 @@ export function toggleUserMenu(anchor) {
   menu.setAttribute('role', 'menu');
   menu.setAttribute('aria-label', 'Konto');
   menu.innerHTML = `
-    <div class="um-head"><b>${esc(p?.name ?? '')}</b>${p ? `<small class="muted">Level ${esc(String(p.level ?? ''))} · Liga ${esc(p.tier ?? '–')}</small>` : ''}</div>
+    <div class="um-head"><b>${esc(p?.name ?? '')}</b>${p ? `<small class="muted">Stufe ${esc(String(p.level ?? ''))} · Liga ${esc(p.tier ?? '–')}</small>` : ''}</div>
     <button type="button" role="menuitem" data-um="settings">${icon('gear', { size: 16 })}Profil &amp; Einstellungen</button>
     <button type="button" role="menuitem" data-act="notifPrefs">${icon('bell', { size: 16 })}Benachrichtigungen</button>
     <button type="button" role="menuitem" data-act="infomonitor">${icon('chip', { size: 16 })}Infomonitor</button>

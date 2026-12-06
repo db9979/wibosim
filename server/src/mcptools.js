@@ -401,13 +401,13 @@ export const TOOLS = [
   },
   {
     name: 'get_profile', title: 'Eigenes Profil',
-    description: 'Eigener Spieler: Name, Level, Liga, Battle-Elo, Erfolge, Aufsichtsstatus und die Rechte des verwendeten Schlüssels.',
+    description: 'Eigener Spieler: Name, Stufe, Liga, Battle-Elo, Erfolge, Aufsichtsstatus und die Rechte des verwendeten Schlüssels.',
     inputSchema: obj(),
     annotations: RO,
     run({ game, p, key, cfg }) {
       const pr = game.profile(p);
       const trade = key.scope === 'trade' && cfg.mcpTrade;
-      const text = [`${pr.name} · Level ${pr.level} · Liga ${pr.tier} · Elo ${pr.elo} · ${pr.achievements.length} Erfolge`,
+      const text = [`${pr.name} · Stufe ${pr.level} · Liga ${pr.tier} · Elo ${pr.elo} · ${pr.achievements.length} Erfolge`,
         `Aufsicht: ${pr.compliance?.warnings ?? 0} Verwarnungen, ${pr.compliance?.fines ?? 0} Bußgelder`,
         `Schlüssel „${key.name}“: ${trade ? 'Lesen + Handeln' : key.scope === 'trade' ? 'Lesen (Handeln ist von der Spielleitung abgeschaltet)' : 'Nur lesen'} · höchstens ${cfg.mcpRateLimit} Aufrufe und ${cfg.mcpOrderLimit} Orders pro Minute`].join('\n');
       const car = pr.career;

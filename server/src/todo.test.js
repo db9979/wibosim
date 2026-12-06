@@ -120,7 +120,7 @@ test('Mein Tag: Abholen quittiert Aufgaben, Erfolge und Saisonrückblick', async
   g.todo.claim(p, 'recap');
   v = g.todo.view(p);
   assert.ok(!v.items.some((i) => i.group === 'claim'), 'nichts mehr abzuholen');
-  assert.throws(() => g.todo.claim(p, 'recap'), /Nichts zum Abholen/);
+  assert.throws(() => g.todo.claim(p, 'recap'), /Schon erledigt/);
 });
 
 test('Mein Tag: Ausblenden gilt pro Spieler bis zum nächsten Handelstag', async () => {

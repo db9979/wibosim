@@ -8,7 +8,7 @@ const B = {
   // Posteingang
   quest: ['check', 'green', 'Aufgabe erledigt'],
   achievement: ['medal', 'gold', 'Erfolg'],
-  level: ['star', 'violet', 'Level'],
+  level: ['star', 'violet', 'Stufe'],
   welcome: ['sparkles', 'blue', 'Willkommen'],
   dm: ['chat', 'blue', 'Nachricht'],
   social: ['users', 'blue', 'Soziales'],

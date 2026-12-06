@@ -73,7 +73,7 @@ function archiveHtml(c, { details = null, limit = 40 } = {}) {
 function changeHtml(c) {
   const se = c.seasonEnd;
   const left = se?.endsAt ? se.endsAt - now() : null;
-  const keep = ['Level und Erfahrung', 'Liga (mit Auf- oder Abstieg)', 'Erfolge und Abzeichen', 'Karrierepunkte, Trophäen und Archiv', c.firm ? `Deine Firma ${c.firm.name} und deine Gründerbeteiligung` : 'Eine eigene Firma samt Gründerbeteiligung'];
+  const keep = ['Stufe und Erfahrung', 'Liga (mit Auf- oder Abstieg)', 'Erfolge und Abzeichen', 'Karrierepunkte, Trophäen und Archiv', c.firm ? `Deine Firma ${c.firm.name} und deine Gründerbeteiligung` : 'Eine eigene Firma samt Gründerbeteiligung'];
   const reset = ['Depot: alle starten mit dem Startkapital', 'Positionen, Orders und Hebelprodukte werden ausgebucht', 'Clan-Fonds werden ausgezahlt', 'Saisonziele und Saisonrangliste beginnen neu'];
   return `<section class="car-change" aria-label="Saisonwechsel"><header>${art('calendar', { cls: 'car-ch-art' })}<div><h3 class="h4">Saisonwechsel${left > 0 ? ` in ${esc(countdown(left))}` : ''}</h3><small class="muted">Saison ${int(se?.n)} · fair für alle: Das Depot startet neu, Ansehen bleibt.</small></div></header>
     <div class="car-ch-cols"><div><p class="car-ch-h up">${icon('check-circle', { size: 16 })} Bleibt</p><ul>${keep.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>
@@ -121,7 +121,7 @@ export function careerTabHtml() {
         ${pv ? `<p class="muted small">So viele Punkte gäbe es, wenn die Saison jetzt endete.</p>${partsHtml(pv.parts, { total: pv.pts, raw: pv.raw, cap: pv.cap, capped: pv.capped, live: true })}` : '<p class="muted">Kein Zwischenstand verfügbar.</p>'}</section>
       <div class="col-stack">${changeHtml(c)}
         <section class="car-sec"><h3 class="h4">${icon('star', { size: 16 })} Karriereleiter</h3>${ladderHtml(c)}
-          <p class="muted small">Der Karriererang misst deine Leistung über Saisons. Das Level misst deine Erfahrung (Aufgaben, Erfolge) und schaltet Funktionen frei – zwei getrennte Leitern.</p></section></div>
+          <p class="muted small">Der Karriererang misst deine Leistung über Saisons. Die Stufe misst deine Erfahrung (Aufgaben, Erfolge) und schaltet Funktionen frei – zwei getrennte Leitern.</p></section></div>
     </div>
     <section class="car-sec"><h3 class="h4">${icon('trophy', { size: 16 })} Trophäenregal</h3>${shelfHtml(c.archive)}</section>
     <section class="car-sec"><h3 class="h4">${icon('archive', { size: 16 })} Archiv deiner Saisons</h3>${archiveHtml(c, { details: c.details })}</section>

@@ -210,7 +210,7 @@ const ART = {
     ${twinkle(50, 46, 6, '#6ad5ff', 'a-twinkle', 1.1)}
     <circle class="a-twinkle" style="transform-origin:12px 12px;animation-delay:1.6s" cx="12" cy="12" r="2.2" fill="#b69cff"/>`,
 
-  // Level-Aufstieg: Stern mit Strahlen und Pfeil nach oben
+  // Stufenaufstieg: Stern mit Strahlen und Pfeil nach oben
   levelup: (u) => `<defs>${lg(`${u}g`, '#fff0a8', '#f0a522')}${lg(`${u}a`, '#5ee0a0', '#12a56c')}</defs>
     ${shadow(16)}
     <g class="a-spin-slow" style="transform-origin:32px 30px" stroke="#ffd166" stroke-width="2.4" stroke-linecap="round" opacity=".7">

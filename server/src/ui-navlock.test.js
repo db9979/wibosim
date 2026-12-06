@@ -6,16 +6,16 @@ import { UNL_FEATURES, unlNavLocks, unlReq } from '../public/js/unlocks.js';
 
 const st = (open = {}) => ({ on: true, features: UNL_FEATURES.map((f) => ({ id: f.id, req: unlReq(f), open: !!open[f.id], miss: {} })) });
 
-test('Gestuftes Konto: Battles und Clans mit „ab Stufe X“, Politik ohne Schloss (Abstimmen geht immer)', () => {
+test('Gestuftes Konto: Battles (ab Schnell-Battle) und Clans mit „ab Stufe X“, Politik ohne Schloss (Abstimmen geht immer)', () => {
   const l = unlNavLocks(st());
   assert.deepEqual(Object.keys(l).sort(), ['battles', 'clans']);
   assert.equal(l.battles.text, 'ab Stufe 2');
-  assert.equal(l.clans.text, 'ab Stufe 3');
+  assert.equal(l.clans.text, 'ab Stufe 4');
   assert.equal(l.parlament, undefined);
 });
 
 test('Freigeschaltet, Bestandsspieler, alles frei oder abgemeldet: kein Schloss', () => {
-  assert.deepEqual(Object.keys(unlNavLocks(st({ battles: true }))), ['clans']);
+  assert.deepEqual(Object.keys(unlNavLocks(st({ battlebot: true }))), ['clans']);
   assert.deepEqual(unlNavLocks({ ...st(), on: false }), {});
   assert.deepEqual(unlNavLocks(null), {});
   assert.deepEqual(unlNavLocks({ on: true }), {});
@@ -23,7 +23,7 @@ test('Freigeschaltet, Bestandsspieler, alles frei oder abgemeldet: kein Schloss'
 
 test('Admin-Schwelle wird übernommen', () => {
   const s = st();
-  s.features.find((x) => x.id === 'battles').req.level = 4;
+  s.features.find((x) => x.id === 'battlebot').req.level = 4;
   assert.equal(unlNavLocks(s).battles.text, 'ab Stufe 4');
 });
 

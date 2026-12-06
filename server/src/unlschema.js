@@ -3,11 +3,14 @@
 import { UNL_FEATURES, unlKey } from '../public/js/unlocks.js';
 
 const G = 'Freischaltungen';
+/** Stand der Stufentabelle. 2 = Stufen 1–10 (Schnell-Battle, Firma, neue Reihenfolge, Agenten folgen den Stufen). */
+export const UNL_TABLE_VERSION = 2;
 
 export function unlSchema() {
   const out = {
     unlAllOpen: [false, { group: G, label: 'Alles sofort freigeschaltet (für alle Spieler; aus = neue Konten starten gestuft, Bestandsspieler haben immer alles frei)' }],
-    unlAgents:  [false, { group: G, label: 'Stufen auch für KI-Agenten (MCP) erzwingen (aus = Agenten dürfen alles, was die Spielregeln erlauben)' }],
+    unlAgents:  [true, { group: G, label: 'Stufen auch für KI-Agenten und Handelsschlüssel (MCP) erzwingen – sie handeln im Namen ihres Spielers (aus = Agenten dürfen alles, was die Spielregeln erlauben)' }],
+    unlTable:   [UNL_TABLE_VERSION, { group: G, label: 'Stand der Stufentabelle (intern)', internal: true, min: 1, max: 99 }],
   };
   for (const f of UNL_FEATURES) {
     const name = f.short ?? f.title;
@@ -15,5 +18,44 @@ export function unlSchema() {
     out[unlKey(f.id, 'Trades')] = [f.trades, { group: G, label: `${name}: und mindestens so viele Trades`, unit: 'Trades', min: 0, max: 1000 }];
     out[unlKey(f.id, 'Days')] = [f.days, { group: G, label: `${name}: und so viele Handelstage seit Beitritt`, unit: 'Tage', min: 0, max: 365 }];
   }
+  return out;
+}
+
+/**
+ * Vorgaben der Stufentabelle 1 (bis zur Umstellung auf Stufen 1–10). Gespeicherte Einstellungen werden komplett
+ * geschrieben – ohne Umstellung blieben alte Vorgaben stehen. Nur Werte, die noch genau der alten Vorgabe entsprechen,
+ * bekommen die neue; was die Spielleitung bewusst geändert hat, bleibt.
+ */
+const V1 = {
+  unlAgents: false, onbDays: 7,
+  unlEtfLvl: 2, unlEtfTrades: 1, unlEtfDays: 0,
+  unlBattlesLvl: 2, unlBattlesTrades: 1, unlBattlesDays: 0,
+  unlBondLvl: 2, unlBondTrades: 3, unlBondDays: 1,
+  unlAdvordersLvl: 3, unlAdvordersTrades: 3, unlAdvordersDays: 1,
+  unlCommodityLvl: 3, unlCommodityTrades: 5, unlCommodityDays: 2,
+  unlClansLvl: 3, unlClansTrades: 5, unlClansDays: 2,
+  unlShortLvl: 4, unlShortTrades: 10, unlShortDays: 3,
+  unlPoliticsLvl: 4, unlPoliticsTrades: 5, unlPoliticsDays: 3,
+  unlDerivsLvl: 5, unlDerivsTrades: 20, unlDerivsDays: 5,
+  unlTakeoverLvl: 6, unlTakeoverTrades: 30, unlTakeoverDays: 7,
+};
+
+/**
+ * Gespeicherte Spiel-Einstellungen auf Stufentabelle 2 heben (rein, testbar; ändert `game`).
+ * firmMinLevel (frühere eigene Firmen-Sperre) geht in unlFirmLvl auf – eine bewusst geänderte Mindeststufe bleibt.
+ * @param {Record<string, any>} game gespeicherter Abschnitt „game“ @param {Record<string, any>} defaults neue Vorgaben
+ * @returns {string[]} umgestellte Schlüssel
+ */
+export function unlMigrate(game, defaults) {
+  if (!game || (Number(game.unlTable) || 1) >= UNL_TABLE_VERSION) return [];
+  const out = [];
+  for (const [k, old] of Object.entries(V1)) {
+    if (k in game && game[k] === old && k in defaults && defaults[k] !== old) { game[k] = defaults[k]; out.push(k); }
+  }
+  if ('firmMinLevel' in game) {
+    if (Number(game.firmMinLevel) !== 5 && !('unlFirmLvl' in game)) { game.unlFirmLvl = Number(game.firmMinLevel); out.push('unlFirmLvl'); }
+    delete game.firmMinLevel;
+  }
+  game.unlTable = UNL_TABLE_VERSION;
   return out;
 }

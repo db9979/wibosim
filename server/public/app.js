@@ -332,7 +332,9 @@ function runTour() {
     const welcome = (S.inbox.items ?? []).filter((i) => i.kind === 'welcome' && !i.read).map((i) => i.id);
     if (done && welcome.length) markRead(welcome);
     go(isMobile() ? 'markt' : 'markt');
-    if (done) celebrate({ art: 'cap', kicker: 'Einführung abgeschlossen', title: 'Bereit für die Börse!', text: 'Viel Erfolg! Begriffe mit gepunkteter Linie erklären sich per Klick.', burst: 'confetti', action: { label: 'Ersten Kauf planen', run: () => go('handeln') } });
+    // Rundgang erklärt den Bildschirm, der Einstieg in „Mein Tag“ die ersten Handgriffe – ohne doppelte Erklärung
+    const onb = (S.todo?.items ?? []).some((x) => x.area === 'onboarding');
+    if (done) celebrate({ art: 'cap', kicker: 'Rundgang abgeschlossen', title: 'Bereit für die Börse!', text: onb ? 'Weiter geht es mit deinem Einstieg in „Mein Tag“: kleine Aufgaben, die du zu jeder Uhrzeit erledigen kannst. Begriffe mit gepunkteter Linie erklären sich per Klick.' : 'Viel Erfolg! Begriffe mit gepunkteter Linie erklären sich per Klick.', burst: 'confetti', action: onb ? { label: 'Zu meinem Einstieg', run: () => go('heute') } : { label: 'Ersten Kauf planen', run: () => go('handeln') } });
     else toast('Einführung übersprungen. Du findest sie jederzeit in den Einstellungen.', 'info');
   });
 }

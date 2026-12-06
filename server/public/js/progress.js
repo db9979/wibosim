@@ -1,4 +1,4 @@
-// Fortschritt: Aufgaben (täglich/wöchentlich), XP & Level, Liga mit Auf-/Abstiegszonen, Ranglisten, Erfolge, Saisonrückblick.
+// Fortschritt: Aufgaben (täglich/wöchentlich, Neu frei), XP & Stufe, Liga mit Auf-/Abstiegszonen, Ranglisten, Erfolge, Saisonrückblick.
 import { firmLeagueHtml, loadFirmLeague } from './firmleague.js';
 import { S, sub, loggedIn } from './state.js';
 import { request } from './net.js';
@@ -24,19 +24,26 @@ const QUEST_GO = {
   trade: ['handeln', 'Zum Handel'], stop: ['depot', 'Zum Depot'], vote: ['parlament', 'Zur Abstimmung'], makerfill: ['handeln', 'Limit-Order aufgeben'],
   company: ['handeln', 'Aktien ansehen'], profit: ['depot', 'Zum Depot'], auction: ['termine', 'Auktionszeiten'], comment: ['handeln', 'Zu den Kommentaren'],
   hold_sectors: ['handeln', 'Zum Handel'], battle_play: ['battles', 'Zu den Battles'], battle_win: ['battles', 'Zu den Battles'], dividend: ['termine', 'Dividendentermine'],
-  week_return: ['depot', 'Zum Depot'],
+  week_return: ['depot', 'Zum Depot'], agm: ['termine', 'Zur Hauptversammlung'], tip: ['termine', 'Zum Tippspiel'], tip_hit: ['termine', 'Zum Tippspiel'],
+  evening: ['handeln', 'Zum Abend- und Wochenendhandel'], paper: ['news', 'Zur Zeitung'], alert: ['handeln', 'Kursalarm setzen'],
+  use_etf: ['markt', 'ETFs im Markt'], use_bond: ['markt', 'Anleihen im Markt'], use_commodity: ['markt', 'Zum Markt'], use_advorders: ['handeln', 'Zum Orderticket'],
+  use_battles: ['battles', 'Zu den Battles'], use_clans: ['clans', 'Zu den Clans'], use_politics: ['parlament', 'Zum Parlament'], use_short: ['handeln', 'Zum Orderticket'],
+  use_derivs: ['handeln', 'Zu den Hebelprodukten'], use_firm: ['gruender', 'Zu Meine Firma'],
 };
 
 // Bild je Aufgabenart (art.js)
 const QUEST_ART = {
   trade: 'chart', stop: 'shield', vote: 'ballot', makerfill: 'coins', company: 'book', profit: 'coins', auction: 'bell',
   comment: 'chat', agm: 'ballot', tip: 'sparkles', tip_hit: 'star', hold_sectors: 'briefcase', battle_play: 'swords',
-  battle_win: 'trophy', dividend: 'coins', week_return: 'rocket', evening: 'moon', follow: 'users', news: 'news',
+  battle_win: 'trophy', dividend: 'coins', week_return: 'rocket', evening: 'moon', follow: 'users', news: 'news', paper: 'news', alert: 'bell',
+  use_etf: 'chart', use_bond: 'coins', use_commodity: 'coins', use_advorders: 'shield', use_battles: 'swords', use_clans: 'clan', use_politics: 'parliament',
+  use_short: 'chart', use_derivs: 'rocket', use_firm: 'briefcase',
 };
 // Farbton je Aufgabenart für den Fortschrittsbalken
 const QUEST_TONE = {
   trade: 'blue', makerfill: 'gold', profit: 'gold', dividend: 'gold', vote: 'violet', agm: 'violet', battle_play: 'red', battle_win: 'red',
   stop: 'teal', hold_sectors: 'teal', week_return: 'green', company: 'violet', comment: 'teal', auction: 'gold', tip: 'pink', tip_hit: 'pink', evening: 'blue',
+  paper: 'violet', alert: 'teal',
 };
 // erledigte Aufgaben (für den „Abhak“-Effekt nur beim Wechsel auf erledigt)
 let doneSeen = null;
@@ -49,11 +56,18 @@ function levelRing(q) {
   const p = Math.max(0, Math.min(1, (q.xp - q.levelFrom) / span));
   const off = (100 - p * 100).toFixed(1);
   const anim = ringShown !== null && ringShown === off ? ' no-anim' : '';
-  return `<div class="lvl-ring${anim}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(p * 100)}" aria-label="Level ${int(q.level)}: ${Math.round(p * 100)} % bis Level ${int(q.level + 1)}" style="--off:${off}">
+  return `<div class="lvl-ring${anim}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(p * 100)}" aria-label="Stufe ${int(q.level)}: ${Math.round(p * 100)} % bis Stufe ${int(q.level + 1)}" style="--off:${off}">
     <svg viewBox="0 0 120 120" aria-hidden="true" focusable="false"><defs><linearGradient id="lvlGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--accent)"/><stop offset="1" stop-color="var(--gold)"/></linearGradient></defs>
       <circle class="lr-track" cx="60" cy="60" r="50" pathLength="100"/>
       <circle class="lr-fill" cx="60" cy="60" r="50" pathLength="100" stroke="url(#lvlGrad)"/></svg>
-    <div class="lr-in"><small>Level</small><b>${int(q.level)}</b></div></div>`;
+    <div class="lr-in"><small>Stufe</small><b>${int(q.level)}</b></div></div>`;
+}
+
+/** Zusatz unter einer Aufgabe: Wochenrendite (gewertet zum Wochenschluss) */
+function questNote(x) {
+  const q = S.quests;
+  if (x.kind === 'week_return' && !x.done && typeof q?.weekPct === 'number') return ` · bisher ${chg(q.weekPct)} – gewertet zum letzten Handelsschluss der Woche`;
+  return '';
 }
 
 function questItem(x) {
@@ -63,7 +77,7 @@ function questItem(x) {
     <span class="q-pic">${art(QUEST_ART[x.kind] ?? 'sparkles', { cls: 'q-art' })}<span class="q-check" aria-hidden="true">${icon('check', { size: 14 })}</span></span>
     <div class="q-body"><div class="q-top"><span class="q-t">${esc(x.text)}</span><span class="xp-chip${x.done ? ' got' : ''}" title="Erfahrungspunkte">${coinIco}+${int(x.xp)} XP</span></div>
       ${meter(pr, { label: `Fortschritt ${x.text}`, cls: `q-meter tone-${QUEST_TONE[x.kind] ?? 'blue'}${x.done ? ' ok' : ''}` })}
-      <div class="q-foot"><small class="muted">${x.done ? `<b class="up">Erledigt</b> · ${int(x.n)} / ${int(x.n)}` : `${int(x.progress)} / ${int(x.n)}`}</small>${go}</div></div></li>`;
+      <div class="q-foot"><small class="muted">${x.done ? `<b class="up">Erledigt – XP gutgeschrieben</b> · ${int(x.n)} / ${int(x.n)}` : `${int(x.progress)} / ${int(x.n)}${questNote(x)}`}</small>${go}</div></div></li>`;
 }
 
 function questsHtml() {
@@ -73,10 +87,18 @@ function questsHtml() {
   const list = (arr) => `<ul class="quests">${arr.map(questItem).join('')}</ul>`;
   const count = (arr) => `${int(arr.filter((x) => x.done).length)} / ${int(arr.length)}`;
   const sec = (k, title, sub, arr, pic) => `<section class="q-sec q-${k}"><header class="q-sec-h">${art(pic, { cls: 'q-sec-art' })}<div><h3 class="h4">${title}</h3><small class="muted">${sub}</small></div><span class="q-count${arr.length && arr.every((x) => x.done) ? ' all' : ''}" aria-label="${count(arr)} erledigt">${count(arr)}</span></header>${list(arr)}</section>`;
-  return `<div class="level-box">${levelRing(q)}<div class="grow lvl-txt"><b class="lvl-xp">${int(q.xp)} XP</b><small class="muted">noch <b>${int(q.levelTo - q.xp)} XP</b> bis Level ${int(q.level + 1)}</small>
-      ${meter((q.xp - q.levelFrom) / Math.max(1, q.levelTo - q.levelFrom), { label: 'Erfahrung bis zum nächsten Level', cls: 'xp lvl-bar' })}</div></div>
-    <div class="grid2 q-grid">${sec('day', 'Heute', 'Neue Aufgaben mit jedem Handelstag', q.daily, 'calendar')}${sec('week', 'Diese Woche', 'Größere Ziele, mehr Erfahrung', q.weekly, 'flag')}</div>
-    <p class="muted small">Aufgaben bringen Erfahrung und Level – nie Spielgeld. Neue Tagesaufgaben gibt es mit jedem Handelstag.</p>`;
+  const unl = S.profile?.unl;
+  const nFree = unl?.features ? `${int(unl.features.filter((x) => x.open || !unl.on).length)} von ${int(unl.features.length)} Funktionen frei` : '';
+  const closed = q.tradingDay === false
+    ? `<p class="q-closed small" role="note">${icon('calendar', { size: 16 })} <span><b>Heute ist kein Handelstag</b> (Wochenende oder Feiertag). Die Tagesaufgaben sind darauf abgestimmt: Zeitung, Unternehmen, Kursalarme, Stopps für deine Aktien und – falls eingeschaltet – der Wochenendhandel.</span></p>` : '';
+  const fresh = (q.fresh ?? []).filter((x) => !x.claimed || !x.done);
+  return `<div class="level-box">${levelRing(q)}<div class="grow lvl-txt"><b class="lvl-xp">${int(q.xp)} XP</b><small class="muted">noch <b>${int(q.levelTo - q.xp)} XP</b> bis Stufe ${int(q.level + 1)}${nFree ? ` · ${nFree}` : ''}</small>
+      ${meter((q.xp - q.levelFrom) / Math.max(1, q.levelTo - q.levelFrom), { label: 'Erfahrung bis zur nächsten Stufe', cls: 'xp lvl-bar' })}
+      <button type="button" class="linkish small" data-act="progTab" data-tab="unlocks">Was bringt die nächste Stufe?</button></div></div>
+    ${closed}
+    ${fresh.length ? `<section class="q-sec q-fresh"><header class="q-sec-h">${art('key', { cls: 'q-sec-art' })}<div><h3 class="h4">Neu freigeschaltet</h3><small class="muted">Probier deine neuen Funktionen aus – ohne Frist</small></div><span class="q-count${fresh.every((x) => x.done) ? ' all' : ''}">${count(fresh)}</span></header>${list(fresh)}</section>` : ''}
+    <div class="grid2 q-grid">${sec('day', 'Heute', 'Neue Tagesaufgaben jeden Tag um 0 Uhr', q.daily, 'calendar')}${sec('week', 'Diese Woche', 'Neue Wochenaufgaben montags um 0 Uhr', q.weekly, 'flag')}</div>
+    <p class="muted small">Aufgaben bringen Erfahrung und Stufen – nie Spielgeld. Erledigte Aufgaben sind sofort gutgeschrieben, nichts verfällt. Es werden nur Aufgaben vergeben, die am jeweiligen Tag machbar sind. Trades zählen je ausgeführter Order; eine für die Eröffnung vorgemerkte Order zählt erst, wenn sie ausgeführt ist.</p>`;
 }
 
 /** nach dem Zeichnen: frisch erledigte Aufgaben abhaken (nur beim Wechsel, nicht bei jedem Rendern) */
@@ -107,7 +129,7 @@ function leagueHtml() {
   const n = l.table.length;
   return `<div class="tiers" aria-label="Ligastufen">${l.tiers.map((t, i) => `<span class="tier ${i === l.tierIndex ? 'on' : ''} t${i}">${esc(t)}</span>`).join('<span aria-hidden="true">›</span>')}</div>
     <p>Du spielst in <b>${esc(l.tier)}</b>, Gruppe ${int(l.group)}. ${l.promote || l.relegate ? `Am Saisonende ${[l.promote ? `steigen die besten ${int(l.promote)} auf` : '', l.relegate ? `${l.promote ? '' : 'steigen '}die letzten ${int(l.relegate)} ab` : ''].filter(Boolean).join(', ')}.` : 'Auf- und Abstieg gibt es ab sechs Spielern in der Gruppe.'}</p>
-    <div class="scroll-x"><table class="league"><thead><tr><th class="num">#</th><th>Spieler</th><th class="num">Rendite</th><th class="num">Trades</th><th class="num">Level</th></tr></thead><tbody>
+    <div class="scroll-x"><table class="league"><thead><tr><th class="num">#</th><th>Spieler</th><th class="num">Rendite</th><th class="num">Trades</th><th class="num">Stufe</th></tr></thead><tbody>
     ${l.table.map((r) => { const zone = r.pos <= l.promote ? 'promo' : r.pos > n - l.relegate ? 'releg' : ''; return `<tr class="${zone} ${r.me ? 'me' : ''}"><td class="num">${int(r.pos)}${zone === 'promo' ? ' <span class="up" title="Aufstiegszone">▲</span>' : zone === 'releg' ? ' <span class="down" title="Abstiegszone">▼</span>' : ''}</td><td>${player(r.name, { av: 24, badge: avBadge(r) })}${agentBadge(r)}${r.me ? ' <span class="chip">du</span>' : ''}</td><td class="num">${chg(r.returnPct)}</td><td class="num">${int(r.trades)}</td><td class="num">${int(r.level)}</td></tr>`; }).join('')}</tbody></table></div>
     <p class="muted small"><span class="up">▲</span> Aufstiegszone · <span class="down">▼</span> Abstiegszone (ab 6 Spielern in der Gruppe)</p>`;
 }
@@ -159,13 +181,13 @@ function lbHtml() {
     let pos = 0;
     const rows = list.map((r) => ({ ...r, pos: r.outside ? null : ++pos }));
     const valOf = (r) => (lbTab === 'sharpe' ? `Sharpe ${num(r.sharpe, 2)}` : chg(r[key]));
-    const top = rows.filter((r) => r.pos && r.pos <= 3).map((r) => ({ ...r, rank: r.pos, val: valOf(r), sub: `${eur(r.equity, 0)} · L${int(r.level)}` }));
+    const top = rows.filter((r) => r.pos && r.pos <= 3).map((r) => ({ ...r, rank: r.pos, val: valOf(r), sub: `${eur(r.equity, 0)} · Stufe ${int(r.level)}` }));
     const rest = rows.filter((r) => !(r.pos && r.pos <= 3));
     const rankCell = (r) => (r.outside ? '<span class="muted small" title="Computergesteuerter Rivale – außer Konkurrenz">a. K.</span>' : int(r.pos));
     const outside = list.some((r) => r.outside);
     body = (outside ? '<p class="muted small">Rivalen mit „KI“ spielen außer Konkurrenz mit: Sie stehen in der Liste, nehmen aber keinen Rang weg.</p>' : '')
       + (list.some((r) => r.agent) ? `<p class="muted small">${icon('chip')} „Agent“: Spieler handelt in dieser Saison (auch) über einen KI-Agenten (MCP) – gleiche Regeln, gleiche Wertung.</p>` : '') + (list.length ? podium(top, me) + (rest.length ? `<div class="scroll-x"><table class="lb-rest"><thead><tr><th class="num">#</th><th>Spieler</th><th class="num">${lbTab === 'sharpe' ? 'Sharpe' : 'Rendite'}</th><th class="num">Depotwert</th><th class="num">Trades</th><th>Liga</th></tr></thead><tbody>
-      ${rest.map((r) => `<tr class="${rowCls(r.name)}${r.bot ? ' bot-row' : ''}"><td class="num">${rankCell(r)}</td><td>${player(r.name, { av: 24, badge: avBadge(r) })}${agentBadge(r)} <small class="muted">L${int(r.level)}</small></td><td class="num">${lbTab === 'sharpe' ? num(r.sharpe, 2) : chg(r[key])}</td><td class="num">${eur(r.equity, 0)}</td><td class="num">${int(r.trades)}</td><td>${r.outside ? '–' : esc(r.tier)}</td></tr>`).join('')}</tbody></table></div>` : '')
+      ${rest.map((r) => `<tr class="${rowCls(r.name)}${r.bot ? ' bot-row' : ''}"><td class="num">${rankCell(r)}</td><td>${player(r.name, { av: 24, badge: avBadge(r) })}${agentBadge(r)} <small class="muted" title="Stufe">St. ${int(r.level)}</small></td><td class="num">${lbTab === 'sharpe' ? num(r.sharpe, 2) : chg(r[key])}</td><td class="num">${eur(r.equity, 0)}</td><td class="num">${int(r.trades)}</td><td>${r.outside ? '–' : esc(r.tier)}</td></tr>`).join('')}</tbody></table></div>` : '')
       : emptyArt('trophy', `Noch niemand in der Wertung (mind. ${int(b.minTrades)} Trades${lbTab === 'sharpe' ? ', mind. 5 Handelstage' : ''}).`, { size: 'sm' }));
   }
   return `<div class="tabs sub" role="tablist" aria-label="Ranglisten">${Object.entries(LB).map(([k, v]) => `<button type="button" role="tab" data-act="lbTab" data-tab="${k}" data-k="lb-${k}" aria-selected="${k === lbTab}">${esc(v)}</button>`).join('')}</div>

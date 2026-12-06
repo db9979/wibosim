@@ -1,7 +1,7 @@
 // „Mein Tag“: zentrale Übersicht über alles, was gerade für den Spieler ansteht – nach Dringlichkeit gruppiert,
 // mit Frist und einem Knopf, der direkt an die richtige Stelle springt. Dazu die Zähler im Kopf („N zu tun“),
 // an den Menüpunkten, am „Mehr“-Knopf und im Mehr-Menü. Die Einträge berechnet der Server (todo.js) und schickt
-// sie bei jeder Änderung als Nachricht „todo“; „Abholen“ und „Für heute ausblenden“ laufen über WebSocket-Aktionen.
+// sie bei jeder Änderung als Nachricht „todo“; „Gesehen“ (Erledigtes quittieren) und „Für heute ausblenden“ laufen über WebSocket-Aktionen.
 import { art } from './art.js';
 import { S, sub, changed, loggedIn } from './state.js';
 import { request, on } from './net.js';
@@ -18,7 +18,7 @@ import { showPaper } from './info.js';
 import { openCoachChat } from './coach.js';
 
 const GROUPS = [
-  ['urgent', 'Sofort handeln', 'urgent'], ['today', 'Heute fällig', 'alarm'], ['claim', 'Abholen', 'gift'],
+  ['urgent', 'Sofort handeln', 'urgent'], ['today', 'Heute fällig', 'alarm'], ['claim', 'Erledigt – XP gutgeschrieben', 'gift'],
   ['watch', 'Im Blick behalten', 'eye'], ['start', 'Erste Schritte', 'go'],
 ];
 const COUNTED = new Set(['urgent', 'today', 'claim']);
@@ -125,8 +125,8 @@ function itemHtml(it) {
   const label = it.btn ?? BTN[it.area] ?? 'Öffnen';
   const sym = it.symbol ?? t.symbol;
   const jump = `<button type="button" class="btn small ${it.claim ? 'ghost' : ''}" data-act="todoGo" data-id="${esc(it.id)}" data-nofeedback>${esc(label)}</button>`;
-  const claim = it.claim ? `<button type="button" class="btn small claim" data-act="todoClaim" data-id="${esc(it.id)}">Abholen</button>` : '';
-  const hide = `<button type="button" class="linkish td-hide" data-act="todoHide" data-id="${esc(it.id)}" title="Bis zum nächsten Handelstag ausblenden">Für heute ausblenden</button>`;
+  const claim = it.claim ? `<button type="button" class="btn small claim" data-act="todoClaim" data-id="${esc(it.id)}" title="Schon gutgeschrieben – nur noch als gesehen markieren">${icon('check', { size: 14 })} Gesehen</button>` : '';
+  const hide = `<button type="button" class="linkish td-hide" data-act="todoHide" data-id="${esc(it.id)}" title="Bis 0 Uhr ausblenden – morgen wieder sichtbar">Für heute ausblenden</button>`;
   return `<li class="td-item" data-id="${esc(it.id)}"><span class="td-ic">${sym ? `${logo(sym, { size: 28 })}<span class="td-badge">${icon(it.icon, { size: 13 })}</span>` : icon(it.icon, { size: 22 })}</span>
     <div class="td-main"><b class="td-title">${esc(it.title)}</b>${it.detail ? `<span class="td-detail">${esc(it.detail)}</span>` : ''}${dueHtml(it)}</div>
     <div class="td-acts">${claim}${t.view || t.act ? jump : ''}${hide}</div></li>`;
@@ -230,13 +230,13 @@ export function initToday(nav) {
     const it = items().find((x) => x.id === id);
     if (a.dataset.act === 'todoGo') { if (it) openTarget(it); }
     else if (a.dataset.act === 'todoHide') {
-      if (await act('todoHide', id)) toast('Für heute ausgeblendet – ab dem nächsten Handelstag wieder sichtbar.', 'info', { ms: 3500 });
+      if (await act('todoHide', id)) toast('Für heute ausgeblendet – ab 0 Uhr wieder sichtbar.', 'info', { ms: 3500 });
     } else if (a.dataset.act === 'todoUnhide') await act('todoUnhide');
     else if (a.dataset.act === 'todoClaim') {
       const r = await act('todoClaim', id);
       if (!r) return;
       const c = r.claimed ?? {};
-      toast(id === 'quests' ? `${int(c.n)} ${c.n === 1 ? 'Aufgabe' : 'Aufgaben'} abgeholt: +${int(c.xp)} XP` : id === 'achievements' ? 'Erfolg abgeholt – alle Erfolge findest du unter „Aufgaben & Ligen“.' : 'Abgeholt.', 'gold', { title: 'Belohnung' });
+      toast(id === 'quests' ? `${int(c.n)} ${c.n === 1 ? 'erledigte Aufgabe' : 'erledigte Aufgaben'} – die +${int(c.xp)} XP waren schon gutgeschrieben.` : id === 'achievements' ? 'Gesehen – alle Erfolge findest du unter „Aufgaben & Ligen“.' : 'Gesehen.', 'gold', { title: 'Erledigt' });
       if (it?.target?.act === 'recap') showRecap(S.profile?.recap);
     }
   });

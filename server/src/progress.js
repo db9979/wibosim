@@ -1,53 +1,117 @@
 // Fortschritt: Ranglisten (Gesamt, Tag, Woche, Elo, Sharpe), eigener Rang, Ligen mit Auf-/Abstieg,
-// Erfahrungspunkte & Level, Tages- und Wochenaufgaben, Saison-Rückblick und Ruhmeshalle.
+// Erfahrungspunkte & Stufen, Tages- und Wochenaufgaben (nach Machbarkeit), Neu-frei-Aufgaben, Saison-Rückblick und Ruhmeshalle.
+// Tages- und Wochenaufgaben wechseln um 0 Uhr (Zeitzone der Börse) – Tagesaufgaben jeden Kalendertag, Wochenaufgaben am Montag.
 import { SECTORS, SECTOR_OF } from './world.js';
+import { tzParts, isTradingDate } from './calendar.js';
+import { UNL_BY_ID, UNL_FINAL, UNL_MAX_LEVEL, unlXpFor } from '../public/js/unlocks.js';
 
 export const TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant'];
 
+/**
+ * Tages- und Wochenaufgaben.
+ * feat: Aufgabe braucht eine freischaltbare Funktion (unlocks.js) – gestufte Spieler bekommen sie erst, wenn sie frei ist.
+ * alt:  Text für gestufte Spieler, solange die genannte Funktion noch gesperrt ist (die Aufgabe selbst bleibt machbar).
+ * need: Machbarkeit (questOk) – nur Aufgaben, die heute wirklich gehen, werden vergeben:
+ *   open      Börse heute offen (Handelstag, kein Wochenende oder Feiertag)
+ *   weekend   heute kein Handelstag und der Wochenendhandel ist eingeschaltet
+ *   afterAny  Abend- oder Wochenendhandel eingeschaltet
+ *   held      der Spieler hält eine Aktie (für Stopp und Gewinnmitnahme)
+ *   tips      Prognose-Tippspiel an und genug offene Fragen (bzw. heute Handelstag: neue Fragen nach Handelsschluss)
+ *   agm       offene Hauptversammlung einer Aktie aus dem Depot, noch nicht abgestimmt
+ *   bill      laufende Abstimmung im Parlament, noch nicht abgestimmt
+ *   paper     Börsenzeitung eingeschaltet und mindestens eine Ausgabe da
+ *   cfg:<k>   Admin-Schalter <k> ist an
+ * atClose: Zustandsaufgabe, die nur am letzten Handelsschluss der Woche gewertet wird.
+ */
 export const QUESTS = {
   daily: [
-    { id: 'd_trade3',  kind: 'trade',     n: 3, xp: 30, text: 'Führe 3 Trades aus' },
-    { id: 'd_stop',    kind: 'stop',      n: 1, xp: 30, text: 'Sichere eine Position mit Stop-Loss, Trailing-Stop oder OCO ab', alt: { feat: 'advorders', text: 'Sichere eine Position mit einem Stop-Loss ab' } },
-    { id: 'd_vote',    kind: 'vote',      n: 1, xp: 25, text: 'Stimme im Parlament ab' },
-    { id: 'd_maker',   kind: 'makerfill', n: 1, xp: 35, text: 'Lass eine Limit-Order im Buch ausführen (Maker)' },
+    { id: 'd_trade3',  kind: 'trade',     n: 3, xp: 30, text: 'Führe 3 Trades aus', need: ['open'] },
+    { id: 'd_stop',    kind: 'stop',      n: 1, xp: 30, text: 'Sichere eine Aktie aus deinem Depot mit Stop-Loss, Trailing-Stop oder OCO ab', alt: { feat: 'advorders', text: 'Sichere eine Aktie aus deinem Depot mit einem Stop-Loss ab' }, need: ['held'] },
+    { id: 'd_vote',    kind: 'vote',      n: 1, xp: 25, text: 'Stimme im Parlament ab', need: ['bill'] },
+    { id: 'd_maker',   kind: 'makerfill', n: 1, xp: 35, text: 'Lass eine Limit-Order im Buch ausführen (Maker)', need: ['open'] },
     { id: 'd_company', kind: 'company',   n: 2, xp: 20, text: 'Sieh dir 2 Unternehmensprofile an' },
-    { id: 'd_profit',  kind: 'profit',    n: 1, xp: 40, text: 'Schließe einen Trade mit Gewinn' },
-    { id: 'd_auction', kind: 'auction',   n: 1, xp: 35, text: 'Nimm an einer Eröffnungs- oder Schlussauktion teil' },
+    { id: 'd_profit',  kind: 'profit',    n: 1, xp: 40, text: 'Schließe einen Trade mit Gewinn', need: ['open', 'held'] },
+    { id: 'd_auction', kind: 'auction',   n: 1, xp: 35, text: 'Nimm an einer Eröffnungs- oder Schlussauktion teil', need: ['open'] },
     { id: 'd_comment', kind: 'comment',   n: 1, xp: 15, text: 'Schreibe einen Kommentar zu einer Aktie oder Vorlage' },
-    { id: 'd_agm',     kind: 'agm',       n: 1, xp: 30, text: 'Stimme auf einer Hauptversammlung ab' },
-    { id: 'd_tip',     kind: 'tip',       n: 3, xp: 25, text: 'Gib 3 Tipps im Prognose-Tippspiel ab' },
+    { id: 'd_agm',     kind: 'agm',       n: 1, xp: 30, text: 'Stimme auf einer Hauptversammlung ab', need: ['agm'] },
+    { id: 'd_tip',     kind: 'tip',       n: 3, xp: 25, text: 'Gib 3 Tipps im Prognose-Tippspiel ab', need: ['tips'] },
+    { id: 'd_paper',   kind: 'paper',     n: 1, xp: 15, text: 'Lies die aktuelle Börsenzeitung', need: ['paper'] },
+    { id: 'd_alert',   kind: 'alert',     n: 1, xp: 15, text: 'Setze einen Kursalarm für den nächsten Handelstag' },
+    { id: 'd_weekend', kind: 'evening',   n: 1, xp: 30, text: 'Handle einmal im Wochenendhandel', need: ['weekend'] },
   ],
   weekly: [
     { id: 'w_trade25', kind: 'trade',        n: 25, xp: 120, text: 'Führe 25 Trades aus' },
     { id: 'w_sectors', kind: 'hold_sectors', n: 4,  xp: 100, text: 'Halte gleichzeitig Aktien aus 4 Sektoren', state: true },
-    { id: 'w_battle',  kind: 'battle_play',  n: 2,  xp: 100, text: 'Spiele 2 Battles', feat: 'battles' },
-    { id: 'w_win',     kind: 'battle_win',   n: 1,  xp: 120, text: 'Gewinne ein Battle', feat: 'battles' },
+    { id: 'w_battle',  kind: 'battle_play',  n: 2,  xp: 100, text: 'Spiele 2 Battles', feat: 'battlebot' },
+    { id: 'w_win',     kind: 'battle_win',   n: 1,  xp: 120, text: 'Gewinne ein Battle', feat: 'battlebot' },
     { id: 'w_div',     kind: 'dividend',     n: 1,  xp: 80,  text: 'Kassiere eine Dividende' },
-    { id: 'w_return',  kind: 'week_return',  n: 1,  xp: 150, text: 'Erziele +1 % Wochenrendite im Hauptdepot', state: true },
+    { id: 'w_return',  kind: 'week_return',  n: 1,  xp: 150, text: 'Beende die Woche mit mindestens +1 % im Hauptdepot (gewertet zum letzten Handelsschluss der Woche)', state: true, atClose: true },
     { id: 'w_vote',    kind: 'vote',         n: 3,  xp: 90,  text: 'Stimme bei 3 Vorlagen ab' },
-    { id: 'w_tiphit',  kind: 'tip_hit',      n: 5,  xp: 100, text: 'Liege 5-mal richtig im Prognose-Tippspiel' },
-    { id: 'w_evening', kind: 'evening',      n: 2,  xp: 80,  text: 'Handle 2-mal im Abend- oder Wochenendhandel' },
+    { id: 'w_tiphit',  kind: 'tip_hit',      n: 5,  xp: 100, text: 'Liege 5-mal richtig im Prognose-Tippspiel', need: ['cfg:predictEnabled'] },
+    { id: 'w_evening', kind: 'evening',      n: 2,  xp: 80,  text: 'Handle 2-mal im Abend- oder Wochenendhandel', need: ['afterAny'] },
   ],
 };
-const QUEST_BY_ID = Object.fromEntries([...QUESTS.daily, ...QUESTS.weekly].map((q) => [q.id, q]));
-// feat: Aufgabe braucht eine freischaltbare Funktion (unlocks.js) – gestufte Spieler bekommen sie erst, wenn sie frei ist.
-// alt: Text für gestufte Spieler, solange die genannte Funktion noch gesperrt ist (die Aufgabe selbst bleibt machbar).
 
 /**
- * Aufgaben an die Freischaltungen anpassen (rein, testbar).
- * - pool: für eine neue Auswahl nur Aufgaben ohne gesperrte Funktion
- * - fair(): bereits vergebene Aufgaben einer gesperrten Funktion ohne Fortschritt durch eine freie ersetzen
- *   (gleiche Liste, nicht doppelt, deterministisch); begonnene oder erledigte Aufgaben bleiben gültig.
- * @param {(feat: string) => boolean} locked
+ * Aufgaben zu frisch freigeschalteten Funktionen (gestufte Spieler): erscheinen mit der Freischaltung, bleiben bis
+ * erledigt (ohne Frist). use_<id>: der Spieler hat einen Befehl ausgeführt, der diese Funktion braucht (unlocks.js).
  */
-export function questPool(list, locked) { return list.filter((q) => !q.feat || !locked(q.feat)); }
-export function questFair(entries, list, locked, seed = '') {
+export const UNL_QUESTS = {
+  etf:       { kind: 'use_etf',       xp: 40, text: 'Neu frei: Gib deine erste Order für einen ETF auf' },
+  battlebot: { kind: 'battle_play',   xp: 40, text: 'Neu frei: Spiele dein erstes Schnell-Battle gegen den Index-Bot' },
+  bond:      { kind: 'use_bond',      xp: 40, text: 'Neu frei: Gib deine erste Order für eine Anleihe auf' },
+  advorders: { kind: 'use_advorders', xp: 40, text: 'Neu frei: Setze einen Trailing-Stop, eine OCO- oder eine Bracket-Order' },
+  battles:   { kind: 'use_battles',   xp: 40, text: 'Neu frei: Fordere einen Spieler heraus oder melde dich zu einem Turnier an' },
+  clans:     { kind: 'use_clans',     xp: 40, text: 'Neu frei: Gründe einen Clan oder tritt einem bei' },
+  commodity: { kind: 'use_commodity', xp: 40, text: 'Neu frei: Handle einen Rohstoff, eine Devise oder WiboCoin' },
+  politics:  { kind: 'use_politics',  xp: 40, text: 'Neu frei: Tritt einer Partei bei, zeichne eine Vorlage mit oder unterstütze eine Partei' },
+  short:     { kind: 'use_short',     xp: 40, text: 'Neu frei: Gib deine erste Leerverkaufs-Order auf – und behalte die Margin im Blick' },
+  derivs:    { kind: 'use_derivs',    xp: 40, text: 'Neu frei: Kaufe deinen ersten Optionsschein oder Turbo' },
+  firm:      { kind: 'use_firm',      xp: 60, text: 'Neu frei: Gründe unter „Meine Firma“ deine eigene Aktiengesellschaft' },
+  takeover:  { kind: 'company',       xp: 40, text: 'Neu frei: Sieh dir in einem Unternehmensprofil die Aktionärsstruktur an' },
+};
+const FRESH = Object.entries(UNL_QUESTS).map(([feat, q]) => ({ id: `u_${feat}`, n: 1, fresh: feat, ...q }));
+const QUEST_BY_ID = Object.fromEntries([...QUESTS.daily, ...QUESTS.weekly, ...FRESH].map((q) => [q.id, q]));
+export const questDef = (id) => QUEST_BY_ID[id] ?? null;
+
+/**
+ * Ist die Aufgabe unter diesen Umständen machbar? (rein, testbar)
+ * env = { open, cfg, held, tipsOpen, agm, bill, paper }
+ */
+export function questOk(def, env) {
+  const cfg = env.cfg ?? {};
+  for (const k of def?.need ?? []) {
+    if (k.startsWith('cfg:')) { if (!cfg[k.slice(4)]) return false; continue; }
+    const ok = k === 'open' ? !!env.open
+      : k === 'weekend' ? !env.open && !!cfg.weekendTrading
+      : k === 'afterAny' ? !!(cfg.eveningTrading || cfg.weekendTrading)
+      : k === 'held' ? !!env.held
+      : k === 'tips' ? cfg.predictEnabled !== false && ((env.tipsOpen ?? 0) >= (def.n ?? 1) || !!env.open)
+      : k === 'agm' ? cfg.agmEnabled !== false && !!env.agm
+      : k === 'bill' ? !!env.bill
+      : k === 'paper' ? cfg.pressPaper !== false && !!env.paper
+      : true;
+    if (!ok) return false;
+  }
+  return true;
+}
+
+/**
+ * Aufgaben an Freischaltungen und Machbarkeit anpassen (rein, testbar).
+ * - pool: für eine neue Auswahl nur Aufgaben ohne gesperrte Funktion, die heute machbar sind (ok)
+ * - fair(): bereits vergebene Aufgaben ohne Fortschritt, die gesperrt oder nicht (mehr) machbar sind, durch freie,
+ *   machbare ersetzen (gleiche Liste, nicht doppelt, deterministisch); begonnene oder erledigte Aufgaben bleiben gültig.
+ * @param {(feat: string) => boolean} locked @param {(def: any) => boolean} [ok]
+ */
+export function questPool(list, locked, ok = () => true) { return list.filter((q) => (!q.feat || !locked(q.feat)) && ok(q)); }
+export function questFair(entries, list, locked, seed = '', ok = () => true) {
   let changed = false;
   const have = new Set(entries.map((e) => e.id));
-  const free = pick(questPool(list, locked).filter((q) => !have.has(q.id)), list.length, `${seed}|fair`);
+  const free = pick(questPool(list, locked, ok).filter((q) => !have.has(q.id)), list.length, `${seed}|fair`);
   for (const e of entries) {
     const def = QUEST_BY_ID[e.id];
-    if (!def?.feat || e.done || e.progress > 0 || !locked(def.feat)) continue;
+    if (e.done || e.progress > 0) continue;
+    if (def && !(def.feat && locked(def.feat)) && ok(def)) continue;
     const nx = free.shift();
     if (!nx) break;
     e.id = nx.id; e.progress = 0; e.done = false;
@@ -58,8 +122,18 @@ export function questFair(entries, list, locked, seed = '') {
 /** Anzeigetext einer Aufgabe (gestufte Spieler: ohne noch gesperrte Orderarten) */
 export const questText = (def, locked) => (def.alt && locked(def.alt.feat) ? def.alt.text : def.text);
 
-export const levelOf = (xp) => Math.floor(Math.sqrt(Math.max(0, xp) / 100)) + 1;
-export const xpForLevel = (lvl) => (lvl - 1) ** 2 * 100;
+/**
+ * Stufen aus Erfahrungspunkten: Stufe N braucht 50 · (N−1) · N XP – Abstand wächst je Stufe um 100 XP
+ * (2: 100, 3: 300, 4: 600, 5: 1.000, 6: 1.500, 7: 2.100, 8: 2.800, 9: 3.600, 10: 4.500). Herleitung: docs/BALANCING.md.
+ */
+export const xpForLevel = unlXpFor;
+export function levelOf(xp) {
+  const x = Math.max(0, Number(xp) || 0);
+  let l = Math.max(1, Math.floor((1 + Math.sqrt(1 + (8 * x) / 100)) / 2));
+  while (xpForLevel(l + 1) <= x) l++;
+  while (l > 1 && xpForLevel(l) > x) l--;
+  return l;
+}
 
 function pick(list, n, seed) {
   // deterministisch je Tag/Woche und Spieler, damit Neustarts nichts verändern
@@ -109,26 +183,75 @@ export class Progress {
     return (feat) => { try { return !!this.g.unl.lockOf(p, feat); } catch { return false; } };
   }
 
+  /** Heute ein Handelstag? (Kalendertag der Börse; Turbo: immer) */
+  #openToday() {
+    const c = this.g.clock;
+    if (c.turbo) return true;
+    const t = tzParts(c.now(), this.g.cfg.timezone);
+    return isTradingDate(t.y, t.m, t.d);
+  }
+
+  /** Umstände für die Machbarkeit (questOk) – je Spieler, nur beim Auswählen und Prüfen berechnet */
+  questEnv(p) {
+    const g = this.g, now = g.clock.now();
+    let tipsOpen = 0, agm = false, bill = false;
+    try { tipsOpen = (g.predict?.qs ?? []).filter((x) => x.status === 'open' && now < x.lockAt && !x.answers?.[p.id]).length; } catch { /* egal */ }
+    try { agm = (g.agm?.open ?? []).some((m) => now < m.endsAt - 2 * 3_600_000 && (p.positions?.[m.symbol]?.qty ?? 0) > 0 && !m.votes?.[p.id]); } catch { /* egal */ }
+    try { const e = g.pol?.cur; bill = !!e && now < e.endsAt - 3_600_000 && !(p.id in (e.votes ?? {})); } catch { /* egal */ }
+    return {
+      open: this.#openToday(), cfg: g.cfg, tipsOpen, agm, bill,
+      held: Object.values(p.positions ?? {}).some((x) => x?.qty > 0), paper: !!g.press?.issues?.length,
+    };
+  }
+
   #rotate(p) {
     const { day, week } = this.g.clock.localDay();
     const q = (p.quests ??= { day: null, week: null, daily: [], weekly: [] });
+    q.fresh ??= [];
     const gated = !!p.unl && !p.unl.all;
-    const locked = gated ? this.#locker(p) : null;
+    const locked = gated ? this.#locker(p) : () => false;
+    let env = null;
+    const ok = (def) => questOk(def, (env ??= this.questEnv(p)));
     if (q.day !== day) {
       q.day = day;
-      q.daily = pick(locked ? questPool(QUESTS.daily, locked) : QUESTS.daily, 3, `${day}|${p.id}`).map((x) => ({ id: x.id, progress: 0, done: false }));
+      q.chk = day;   // frisch ausgewählt: schon geprüft
+      const pool = questPool(QUESTS.daily, locked, ok);
+      const list = pick(pool, 3, `${day}|${p.id}`);
+      // Sicherheitsnetz: zu wenig Machbares (sollte nicht vorkommen) – mit immer machbaren Aufgaben auffüllen
+      for (const x of QUESTS.daily) if (list.length < 3 && !x.need && !list.includes(x)) list.push(x);
+      q.daily = list.map((x) => ({ id: x.id, progress: 0, done: false }));
+      q.fresh = q.fresh.filter((e) => !(e.done && e.claimed));   // abgehakte Neu-frei-Aufgaben räumen
     }
     if (q.week !== week) {
       q.week = week;
-      q.weekly = pick(locked ? questPool(QUESTS.weekly, locked) : QUESTS.weekly, 3, `${week}|${p.id}`).map((x) => ({ id: x.id, progress: 0, done: false }));
+      q.weekly = pick(questPool(QUESTS.weekly, locked, ok), 3, `${week}|${p.id}`).map((x) => ({ id: x.id, progress: 0, done: false }));
       p.weekStartEquity = this.g.equity(p);
     }
-    // einmal je Tag (und direkt nach der Registrierung): vergebene Aufgaben gesperrter Funktionen fair ersetzen
-    if (gated && q.fair !== q.day) {
-      q.fair = q.day;
-      if (questFair(q.daily, QUESTS.daily, locked, `${q.day}|${p.id}`) | questFair(q.weekly, QUESTS.weekly, locked, `${q.week}|${p.id}`)) this.g.markDirty(p);
+    // einmal je Tag (Spielstände von vor der Machbarkeitsprüfung: beim ersten Aufruf): vergebene, noch unbegonnene
+    // Aufgaben, die gesperrt oder heute nicht machbar sind, fair ersetzen – Erledigtes und Begonnenes bleibt
+    if (q.chk !== q.day) {
+      q.chk = q.day;
+      delete q.fair;
+      if (questFair(q.daily, QUESTS.daily, locked, `${q.day}|${p.id}`, ok) | questFair(q.weekly, QUESTS.weekly, locked, `${q.week}|${p.id}`, ok)) this.g.markDirty(p);
     }
   }
+
+  /** Funktionen frisch freigeschaltet (unlocks.js): passende Neu-frei-Aufgaben anlegen */
+  addFresh(p, feats) {
+    if (!p || p.rival) return;
+    this.#rotate(p);
+    const have = new Set(p.quests.fresh.map((e) => e.id));
+    for (const f of feats ?? []) {
+      const id = `u_${f}`;
+      if (!QUEST_BY_ID[id] || have.has(id)) continue;
+      p.quests.fresh.push({ id, progress: 0, done: false, at: Date.now() });
+    }
+    if (p.quests.fresh.length > 8) p.quests.fresh = p.quests.fresh.slice(-8);
+    this.g.markDirty(p);
+  }
+
+  /** Befehle mit freischaltbaren Funktionen (unlocks.js → Gateway): zählt für die Neu-frei-Aufgaben */
+  used(p, feats) { for (const f of new Set(feats ?? [])) this.event(p, `use_${f}`); }
 
   addXp(p, n) {
     if (!p || !n) return;
@@ -137,8 +260,20 @@ export class Progress {
     const after = levelOf(p.xp);
     this.g.markDirty(p);
     if (after > before) {
-      this.g.sendTo(p.id, { type: 'levelUp', level: after });
-      this.g.notify(p.id, { kind: 'level', title: `Level ${after} erreicht!`, text: 'Weiter so – neue Aufgaben warten.' });
+      // erst freischalten (Stand im Profil), dann die Feier mit dem, was neu frei ist
+      let fresh = [];
+      try { fresh = this.g.unl?.refresh(p, { withLevel: true }) ?? []; } catch { /* egal */ }
+      const names = fresh.map((id) => UNL_BY_ID[id]?.short ?? UNL_BY_ID[id]?.title).filter(Boolean);
+      const next = (() => { try { return this.g.unl?.gated(p) ? this.g.unl.view(p).features.find((x) => !x.open) : null; } catch { return null; } })();
+      const nextTxt = next ? `Als Nächstes: ${UNL_BY_ID[next.id].short ?? UNL_BY_ID[next.id].title} ab Stufe ${next.req.level}.` : '';
+      this.g.sendTo(p.id, { type: 'levelUp', level: after, unlocked: fresh, names, next: next ? { id: next.id, level: next.req.level } : null, final: after >= UNL_MAX_LEVEL && before < UNL_MAX_LEVEL });
+      this.g.notify(p.id, { kind: 'level', title: `Stufe ${after} erreicht!`,
+        text: names.length ? `Neu frei: ${names.join(', ')}.${nextTxt ? ` ${nextTxt}` : ''}` : nextTxt || 'Deine Erfahrung wächst – weiter so.', action: { view: 'fortschritt' } });
+    }
+    // Stufe 10: Abschluss der Freischaltungen – Abzeichen und Profiltitel (auch für Bestandsspieler mit viel XP)
+    if (after >= UNL_MAX_LEVEL && !p.rival && !p.achievements?.includes(UNL_FINAL.achievement)) {
+      try { this.g.career?.grantProfi?.(p); } catch { /* egal */ }
+      this.g.unlock?.(p, UNL_FINAL.achievement);
     }
   }
 
@@ -148,7 +283,7 @@ export class Progress {
     this.addXp(p, def.xp);
     const text = questText(def, this.#locker(p));
     this.g.sendTo(p.id, { type: 'quest', quest: { ...def, alt: undefined, text, ...entry } });
-    this.g.notify(p.id, { kind: 'quest', title: 'Aufgabe erledigt', text: `${text} (+${def.xp} XP)`, action: { tab: 'quests' } });
+    this.g.notify(p.id, { kind: 'quest', title: 'Aufgabe erledigt', text: `${text} (+${def.xp} XP gutgeschrieben)`, action: { tab: 'quests' } });
   }
 
   /** Ereignis zählt für passende Aufgaben */
@@ -157,10 +292,10 @@ export class Progress {
     this.g.onb?.event(p, kind);   // geführter Einstieg (onboarding.js)
     if (kind === 'tip' || kind === 'agm' || kind === 'evening') this.g.after?.clanEvent(p, kind);
     this.#rotate(p);
-    for (const list of [p.quests.daily, p.quests.weekly]) {
+    for (const list of [p.quests.daily, p.quests.weekly, p.quests.fresh]) {
       for (const e of list) {
         const def = QUEST_BY_ID[e.id];
-        if (e.done || def.kind !== kind || def.state) continue;
+        if (!def || e.done || def.kind !== kind || def.state) continue;
         e.progress = Math.min(def.n, e.progress + n);
         if (e.progress >= def.n) this.#complete(p, e);
       }
@@ -168,27 +303,38 @@ export class Progress {
     this.g.markDirty(p);
   }
 
-  /** zustandsabhängige Aufgaben (gehaltene Sektoren, Wochenrendite) */
-  #stateQuests(p) {
+  /** Wochenrendite des Hauptdepots seit Wochenbeginn (Montag 0 Uhr) */
+  weekReturn(p) { return this.g.equity(p) / Math.max(1, p.weekStartEquity ?? this.g.cfg.startCash) - 1; }
+
+  /** zustandsabhängige Aufgaben (gehaltene Sektoren); atClose-Aufgaben nur zum Wochenschluss (weekClose) */
+  #stateQuests(p, atClose = false) {
     const sectors = new Set(Object.entries(p.positions).filter(([, x]) => x.qty > 0).map(([s]) => SECTOR_OF[s])).size;
-    const weekRet = this.g.equity(p) / Math.max(1, p.weekStartEquity ?? this.g.cfg.startCash) - 1;
     for (const e of p.quests.weekly) {
       const def = QUEST_BY_ID[e.id];
-      if (e.done || !def.state) continue;
-      const v = def.kind === 'hold_sectors' ? sectors : weekRet >= 0.01 ? 1 : 0;
+      if (!def || e.done || !def.state || !!def.atClose !== atClose) continue;
+      const v = def.kind === 'hold_sectors' ? sectors : this.weekReturn(p) >= 0.01 ? 1 : 0;
       if (v !== e.progress) { e.progress = Math.min(def.n, v); this.g.markDirty(p); }
       if (e.progress >= def.n) this.#complete(p, e);
     }
   }
 
+  /** Letzter Handelsschluss der Woche? (gleiche Regel wie der Wochenrückblick in afterhours.js) */
+  #weekEnds() {
+    const g = this.g, c = g.clock;
+    if (c.turbo) return g.day % 5 === 4;
+    const st = g.phaseInfo ?? c.state();
+    return c.localDay(c.now() - 60_000).week !== c.localDay(st.nextPreOpen + 60_000).week;
+  }
+
   quests(p) {
     this.#rotate(p);
     const locked = p.unl && !p.unl.all ? this.#locker(p) : () => false;
-    const map = (list) => list.map((e) => { const def = QUEST_BY_ID[e.id]; const { alt, ...rest } = def; return { ...rest, text: questText(def, locked), ...e }; });
+    const map = (list) => list.filter((e) => QUEST_BY_ID[e.id]).map((e) => { const def = QUEST_BY_ID[e.id]; const { alt, need, ...rest } = def; return { ...rest, text: questText(def, locked), ...e }; });
     const lvl = levelOf(p.xp ?? 0);
     return {
-      daily: map(p.quests.daily), weekly: map(p.quests.weekly), day: p.quests.day, week: p.quests.week,
-      xp: p.xp ?? 0, level: lvl, levelFrom: xpForLevel(lvl), levelTo: xpForLevel(lvl + 1),
+      daily: map(p.quests.daily), weekly: map(p.quests.weekly), fresh: map(p.quests.fresh ?? []), day: p.quests.day, week: p.quests.week,
+      xp: p.xp ?? 0, level: lvl, levelFrom: xpForLevel(lvl), levelTo: xpForLevel(lvl + 1), maxLevel: UNL_MAX_LEVEL,
+      tradingDay: this.#openToday(), weekPct: Math.round(this.weekReturn(p) * 10_000) / 100,
     };
   }
 
@@ -210,8 +356,10 @@ export class Progress {
   }
 
   dayClose() {
+    const weekEnd = this.#weekEnds();
     for (const p of this.g.players.values()) {
       if (p.banned) continue;
+      if (weekEnd && !p.rival) { this.#rotate(p); this.#stateQuests(p, true); }   // Wochenrendite: zum letzten Schluss der Woche
       p.eqHist ??= [];
       p.eqHist.push(Math.round(this.g.equity(p) * 100) / 100);
       if (p.eqHist.length > 400) p.eqHist.shift();
