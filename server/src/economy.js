@@ -1,7 +1,7 @@
 // Ökonomie: Makromodell, Konjunkturdaten mit Konsens, Zentralbank mit Markterwartung,
 // Preisprozess je Aktie (GARCH + Rückkehr zum Fundamentalwert × verborgener Fehlbewertung),
 // Quartalszahlen/Dividenden und Wirkung von Nachrichten.
-import { SECTORS, stepMacro, releaseMacro, councilVote, cbExpectation, TREND_GDP, INFL_TARGET } from './world.js';
+import { SECTORS, stepMacro, releaseMacro, councilVote, cbExpectation, nudgeMood, TREND_GDP, INFL_TARGET } from './world.js';
 import { initFundamentals, dailyFundamentals, updateAnalysts, fundamentalValue, streakLog, streakText, growthAccrual } from './fundamentals.js';
 import { initBalance } from './credit.js';
 import { computeOutlook, stepMoodAvg } from './outlook.js';
@@ -274,7 +274,7 @@ export class Economy {
     ind.history.push({ ts: Date.now(), day: g.day, pmi, climate });
     if (ind.history.length > 60) ind.history.shift();
     const su = surprise.pmi / 2 + surprise.climate / 3;
-    m.sentiment = clamp(m.sentiment + su * 0.1, -1, 1);
+    m.sentiment = nudgeMood(m.sentiment, su * 0.1);
     for (const [k, sec] of Object.entries(SECTORS)) m.sectorMood[k] = clamp(m.sectorMood[k] + su * sec.gdpSens * 0.05, -1, 1);
     const p = (x) => x.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
     const txt = `Frühindikatoren: Einkaufsmanagerindex ${p(pmi)} (erw. ${p(consensus.pmi)}, ${pmi >= 50 ? 'Expansion' : 'Schrumpfung'}), Wiborien-Klimaindex ${p(climate)} (erw. ${p(consensus.climate)})`;
@@ -324,7 +324,7 @@ export class Economy {
       this.cbExpect = { probs: { 0: 1 }, mean: 0, forDay: this.nextCbDay(), hint: null };
     });
     if (Math.abs(surprise) > 0.1) for (const s of g.stocks.values()) bumpVol(s, 1.8);
-    m.sentiment = clamp(m.sentiment - surprise * 0.5, -1, 1);
+    m.sentiment = nudgeMood(m.sentiment, -surprise * 0.5);
     this.updateOutlook('Zinsentscheid');
     const verb = decision === 0 ? `belässt den Leitzins bei ${m.rate.toFixed(2)} %` : `${decision > 0 ? 'erhöht' : 'senkt'} den Leitzins um ${Math.abs(decision * 100)} Bp. auf ${m.rate.toFixed(2)} %`;
     const exp = Math.abs(surprise) < 0.05 ? 'wie erwartet' : `Markt hatte ${expected >= 0 ? '+' : ''}${Math.round(expected * 100)} Bp. erwartet – ${surprise > 0 ? 'falkenhafte' : 'taubenhafte'} Überraschung`;
@@ -342,7 +342,7 @@ export class Economy {
     const r = releaseMacro(m);
     const su = r.surprise;
     // Überraschungen bewegen Stimmung und Sektoren; Inflation über Zinserwartung
-    m.sentiment = clamp(m.sentiment + su.gdp * 0.3 - su.unemployment * 0.3 - Math.max(0, su.inflation) * 0.2, -1, 1);
+    m.sentiment = nudgeMood(m.sentiment, su.gdp * 0.3 - su.unemployment * 0.3 - Math.max(0, su.inflation) * 0.2);
     for (const [k, sec] of Object.entries(SECTORS)) m.sectorMood[k] = clamp(m.sectorMood[k] + su.gdp * sec.gdpSens * 0.15, -1, 1);
     this.#expect();
     const p = (x) => x.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -587,9 +587,9 @@ export class Economy {
       if (Math.abs(v) >= 0.8 && !a.followUp) this.cascade(sec, v * 0.008 * k, SECTORS[sec].name);
     }
     for (const [sec, v] of Object.entries(sectorEff)) if (!n.sectors.includes(sec)) this.macro.sectorMood[sec] = clamp(this.macro.sectorMood[sec] + v * 8 * Math.min(1, scale), -1, 1);
-    this.macro.sentiment = clamp(this.macro.sentiment + sent * 0.1 * Math.min(1, scale), -1, 1);
+    this.macro.sentiment = nudgeMood(this.macro.sentiment, sent * 0.1 * Math.min(1, scale));
     // Krisenangst wirkt kurz auf den Risikoappetit der Märkte (klingt über die Stimmung wieder ab)
-    if (t('risk') > 0) this.macro.sentiment = clamp(this.macro.sentiment - 0.05 * t('risk') * Math.min(1, scale), -1, 1);
+    if (t('risk') > 0) this.macro.sentiment = nudgeMood(this.macro.sentiment, -0.05 * t('risk') * Math.min(1, scale));
     return [...affected];
   }
 

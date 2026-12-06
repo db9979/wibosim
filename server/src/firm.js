@@ -58,7 +58,7 @@ export const LEGAL_FORMS = ['AG', 'SE', 'Holding AG', 'Gruppe AG'];
 export const FOUND_FORMS = ['AG', 'SE'];
 export const HQS = [...new Set([...COMPANIES.map((c) => c.hq).filter(Boolean), 'Rostock', 'Potsdam', 'Würzburg', 'Regensburg', 'Magdeburg', 'Erfurt', 'Osnabrück', 'Heilbronn', 'Paderborn'])].sort((a, b) => a.localeCompare(b, 'de'));
 const NOMINAL = 10;                 // Ausgabepreis je Aktie bei der Gründung (Buchwert)
-const START_CASH = 0.6;             // Anteil des Gründungskapitals in der Kasse (der Rest steckt in Anlagen und Vorräten)
+export const START_CASH = 0.6;             // Anteil des Gründungskapitals in der Kasse (der Rest steckt in Anlagen und Vorräten)
 const DEAL_DISC = 0.02;             // Platzierungsabschlag bzw. Aufschlag bei Eigengeschäften
 const DISSOLVE_COST = 0.05;         // Abwicklungskosten beim Auflösen vor dem Börsengang
 const MAX_DD = 40, MAX_DEC = 16, MAX_HIST = 60;
@@ -117,10 +117,27 @@ export class Firms {
     // Neuaufsetzen der Börse (prehistory.js): Handelstage der übernommenen Firmen auf den neuen Kalender verschieben
     if (Number.isFinite(st.dayShift) && st.dayShift) this.#shiftDays(st.dayShift);
     for (const pf of this.list) {
+      if (!Number.isFinite(pf.foundedAt)) pf.foundedAt = this.#foundedAtOf(pf);   // ältere Stände: Zeitpunkt der Gründung nachtragen
       if (pf.status === 'startup' || pf.status === 'ipo') this.#makeShadow(pf);
       else if (pf.status === 'listed') this.#applyListed(pf);
     }
     this.#reindex();
+    for (const pf of this.list) {
+      if (pf.status !== 'startup' && pf.status !== 'listed') continue;
+      try { I.ensureCashStart(pf, this.stockOf(pf)); } catch (e) { console.warn('[firma/kasse]', e.message); }
+    }
+  }
+  /**
+   * Zeitpunkt der Gründung für ältere Stände: Buchung „found“ im Journal, sonst Eintrag im Admin-Verlauf. foundedDay ist
+   * der Handelstag – am Wochenende der vorige Freitag –, der Steckbrief zeigt deshalb das Datum aus foundedAt
+   */
+  #foundedAtOf(pf) {
+    try {
+      const r = this.g.store?.db?.prepare("SELECT MIN(ts) AS ts FROM fills WHERE owner = ? AND symbol = ? AND kind = 'firm' AND side = 'found'").get(pf.owner, pf.symbol);
+      if (Number.isFinite(r?.ts)) return r.ts;
+    } catch { /* ohne Datenbank */ }
+    const e = this.log.filter((x) => x.firm === pf.id && / gründet /.test(x.text ?? '')).at(-1);
+    return Number.isFinite(e?.ts) ? e.ts : null;
   }
   get cfg() { return this.g.cfg; }
   get on() { return this.cfg.firmEnabled !== false; }
@@ -324,7 +341,7 @@ export class Firms {
     const scale = Math.max(1, Math.round(Number(cfg.firmScale) || 2000));
     const pf = {
       id, symbol, name, sector, hq, desc, owner: p.id, ownerName: p.name, status: 'startup', scale,
-      founded: nowYear(), foundedDay: g.day, foundedSeason: g.season.n, mark: null,
+      founded: nowYear(), foundedDay: g.day, foundedAt: g.clock.now(), foundedSeason: g.season.n, mark: null,
       holders: { [p.id]: { name: p.name, role: 'founder', shares: 0, paid: capital, base: 0, baseSeason: g.season.n, day: g.day } },
       invites: [], levers, reports: 0, boardReport: 0, lastReportDay: g.day, rd: 1, pipe: [], expanded: null, expandDue: null, expandX: 0,
       tmpF: 1, trust: 0.8, credLog: 0, misses: 0, decisions: [], dd: [], ipoTries: 0, ipoCooldown: 0,
@@ -1316,7 +1333,7 @@ export class Firms {
     const s = this.stockOf(pf);
     const grp = s ? this.groupShares(pf) / Math.max(1, s.shares) : null;
     return {
-      id: pf.id, name: pf.name, founder: pf.ownerName, status: pf.status, foundedDay: pf.foundedDay, ipoDay: pf.ipoDay ?? null, ipoPrice: pf.ipoPrice ?? null,
+      id: pf.id, name: pf.name, founder: pf.ownerName, status: pf.status, foundedDay: pf.foundedDay, foundedAt: pf.foundedAt ?? null, ipoDay: pf.ipoDay ?? null, ipoPrice: pf.ipoPrice ?? null,
       lockUntil: pf.lockUntil ?? null, groupPct: grp, holders: Object.values(pf.holders).map((h) => ({ name: h.name, role: ROLE[h.role], pct: s ? h.shares / s.shares : null })),
       levers: this.#publicLevers(pf.levers, pf.status === 'listed'), expanded: pf.expanded ? SECTORS[pf.expanded]?.name ?? pf.expanded : null,
       credibility: { trust: pf.trust, penalty: pf.credLog ?? 0, misses: pf.misses ?? 0, text: this.#credText(pf) },
@@ -1430,7 +1447,7 @@ export class Firms {
     const used = pf.dealt?.report === pf.reports ? pf.dealt.by?.[p.id] ?? 0 : 0;
     return {
       id: pf.id, symbol: pf.symbol, name: pf.name, sector: pf.sector, sectorName: SECTORS[pf.sector]?.name, hq: pf.hq, desc: pf.desc, mark: pf.mark,
-      status: pf.status, isFounder: pf.owner === p.id, founder: pf.ownerName, scale: pf.scale, foundedDay: pf.foundedDay, founded: pf.founded,
+      status: pf.status, isFounder: pf.owner === p.id, founder: pf.ownerName, scale: pf.scale, foundedDay: pf.foundedDay, foundedAt: pf.foundedAt ?? null, founded: pf.founded,
       holders: Object.entries(pf.holders).map(([pid, h]) => ({ name: h.name, role: ROLE[h.role], shares: h.shares, pct: s ? h.shares / s.shares : 0, paid: h.paid ?? 0, value: this.stakeValue(pf, pid), me: pid === p.id })),
       invites: pf.invites.map((x) => ({ name: x.name, day: x.day })),
       mine: me ? { shares: me.shares, paid: me.paid ?? 0, value: this.stakeValue(pf, p.id), base: me.baseSeason === g.season.n ? me.base ?? 0 : 0, divs: me.divs ?? 0, role: ROLE[me.role] } : null,

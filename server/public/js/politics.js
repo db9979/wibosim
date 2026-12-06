@@ -446,10 +446,13 @@ function renderParteien() {
   }));
   // Parteien
   const me = gv.me;
-  patch($('#plParties'), `<table><thead><tr><th>Partei</th><th>Positionen</th><th class="num">Sitze</th><th class="num">Umfrage</th><th class="num">Mitglieder</th><th><span class="sr">Aktion</span></th></tr></thead><tbody>
+  // Umfrage-Spalte aus derselben Quelle wie die Balken (pollTable): gleiche Umfrage, gleiche Rundung, zusammen 100 %;
+  // Parteien nicht auf dem Stimmzettel stehen in keiner Umfrage
+  const pollOf = new Map(pollRows.map(({ p, v }) => [p.id, v]));
+  patch($('#plParties'), `<table><thead><tr><th>Partei</th><th>Positionen</th><th class="num">Sitze</th><th class="num" title="${fromPoll ? `${esc(last.institute)} · ${esc(dayLbl(last.day))}` : 'Projektion'} – wie die Umfrage-Balken">Umfrage</th><th class="num">Mitglieder</th><th><span class="sr">Aktion</span></th></tr></thead><tbody>
     ${gv.parties.map((p) => `<tr class="${me?.party === p.id ? 'me' : ''}"><td>${pmark(p, 30)}<b>${esc(p.short)}</b> ${esc(p.name)}${p.npc ? '' : ` <span class="badge-s battle">Spielerpartei</span>${p.onBallot ? '' : ` <span class="badge-s halt" title="Mindestens ${int(gv.minMembers)} Mitglieder nötig">nicht auf dem Stimmzettel</span>`}`}
         ${p.npc ? '' : `<small class="block muted">Gründer/in ${esc(p.founder ?? '–')}${p.memberNames?.length ? ` · ${p.memberNames.map((n) => esc(n)).join(', ')}` : ''}${p.funds ? ` · Kasse ${eur(p.funds, 0)}` : ''}</small>`}</td>
-      <td>${posBars(p.pos)}</td><td class="num" data-l="Sitze">${int(p.seats)}</td><td class="num" data-l="Umfrage">${frac(p.poll ?? p.projected, 1)}</td><td class="num" data-l="Mitglieder">${p.npc ? '–' : int(p.members)}</td>
+      <td>${posBars(p.pos)}</td><td class="num" data-l="Sitze">${int(p.seats)}</td><td class="num" data-l="Umfrage">${pollOf.has(p.id) ? frac(pollOf.get(p.id), 1) : '–'}</td><td class="num" data-l="Mitglieder">${p.npc ? '–' : int(p.members)}</td>
       <td class="pty-act">${!loggedIn() ? '' : me?.party === p.id ? '<button type="button" class="btn small sell" data-act="partyLeave">Austreten</button>' : me?.party ? '' : `<button type="button" class="btn small ghost" data-act="partyJoin" data-id="${esc(p.id)}" data-name="${esc(p.short)}">Beitreten</button>`}</td></tr>`).join('')}</tbody></table>
     <p class="muted small pad">Positionen von −1 bis +1: ${Object.values(POS).map(([l, h]) => `${esc(l)} (${esc(h)})`).join(' · ')}.</p>`);
   // Mein Amt

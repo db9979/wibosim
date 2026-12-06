@@ -20,7 +20,7 @@ import * as C from './firmops.js';
 import * as P from './firmplay.js';
 import * as A from './firmai.js';
 import { scaleFund, bookIn } from './corpaction.js';
-import { clamp, r2, uid, cleanText } from './util.js';
+import { clamp, r2, uid, cleanText, plural } from './util.js';
 import { VQ_REF, on as onK, founderOnly, news, mio, pctS, front, normal } from './firmstrat.js';
 
 const KEY = 'firmSubs', LABEL = 'Die Holding (Tochterfirmen)';
@@ -82,7 +82,7 @@ export function act(F, p, o = {}) {
 const heldQ = (pf, sub) => pf.reports - sub.r;
 function needActive(pf, sub, q) {
   if (sub.status !== 'aktiv') throw new Error(`${sub.name}: ${STATUS[sub.status] ?? sub.status}`);
-  if (heldQ(pf, sub) < q) throw new Error(`${sub.name}: frühestens ${q} Quartal(e) nach dem Kauf`);
+  if (heldQ(pf, sub) < q) throw new Error(`${sub.name}: frühestens ${q} ${plural(q, 'Quartal', 'Quartale')} nach dem Kauf`);
 }
 /** Anteil wegnehmen: Gewinnniveau −share, Erlös in die Kasse; übrige Segmente auf den kleineren Konzern beziehen */
 function cut(F, pf, s, sub, share, proceeds, why) {

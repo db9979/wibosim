@@ -3,7 +3,7 @@
 // Aktionärsanträge mit „Antrag stellen“, Protokoll der Telefonkonferenz). Regeln stehen auf dem Server (firmpaket1.js).
 import { request } from './net.js';
 import { toast, ask } from './ui.js';
-import { esc, int, num } from './util.js';
+import { esc, int, num, plural } from './util.js';
 import { dayLbl } from './days.js';
 import { mio, pct, card, help } from './firmfmt.js';
 
@@ -22,7 +22,7 @@ export function p1TilesHtml(f) {
   const ip = x.ip, cl = x.clients;
   const suits = (ip?.suits ?? []).filter((c) => c.status !== 'erledigt');
   const renew = (cl?.list ?? []).filter((c) => c.renew).length;
-  return `${ip ? t('geschaeft/patente', 'Patente', int(ip.list.length), suits.length ? `${int(suits.length)} Patentstreit` : ip.offers.length ? `${int(ip.offers.length)} Angebot(e)` : `${int(ip.inLic.length)} Lizenz(en) genommen`, suits.some((c) => c.role === 'beklagt' && c.status === 'frist') ? 'alert' : '') : ''}
+  return `${ip ? t('geschaeft/patente', 'Patente', int(ip.list.length), suits.length ? `${int(suits.length)} Patentstreit` : ip.offers.length ? `${int(ip.offers.length)} ${plural(ip.offers.length, 'Angebot', 'Angebote')}` : `${int(ip.inLic.length)} ${plural(ip.inLic.length, 'Lizenz', 'Lizenzen')} genommen`, suits.some((c) => c.role === 'beklagt' && c.status === 'frist') ? 'alert' : '') : ''}
     ${cl ? t('geschaeft/kunden', 'Großkunden', int(cl.list.length), renew ? `${int(renew)} zu verlängern` : cl.cluster ? `Klumpenrisiko ${pc(cl.top)}` : `größter ${pc(cl.top)} des Umsatzes`, renew || cl.cluster ? 'alert' : '') : ''}`;
 }
 
@@ -109,7 +109,7 @@ export function publicP1Html(f, sym) {
   const x = f?.p1;
   if (!x) return '';
   const ip = x.ip, cl = x.clients, act = x.act, call = x.call;
-  const pat = ip ? `${ip.list.length ? `<ul class="fpb-list plain">${ip.list.map((p) => `<li><b>${esc(p.name)}</b> <span class="muted small">Stärke ${pc(p.str)} · noch ${int(p.left)} Q.${p.lic ? ` · ${int(p.lic)} Lizenz(en)` : ''}${p.suit ? ' · Streit' : ''}</span></li>`).join('')}</ul>` : ''}
+  const pat = ip ? `${ip.list.length ? `<ul class="fpb-list plain">${ip.list.map((p) => `<li><b>${esc(p.name)}</b> <span class="muted small">Stärke ${pc(p.str)} · noch ${int(p.left)} Q.${p.lic ? ` · ${int(p.lic)} ${plural(p.lic, 'Lizenz', 'Lizenzen')}` : ''}${p.suit ? ' · Streit' : ''}</span></li>`).join('')}</ul>` : ''}
     ${ip.inLic.length ? `<p class="small muted">Lizenziert: ${ip.inLic.map((l) => `${esc(l.name)} (von ${esc(l.fromName)})`).join(', ')}</p>` : ''}
     ${ip.suits.length ? `<p class="small">${ip.suits.map((c) => `Patentstreit ${c.role === 'klaeger' ? `gegen ${esc(c.other)}` : `mit ${esc(c.other)}`}: ${esc(c.how ?? SUIT_ST[c.status] ?? c.status)}`).join(' · ')}</p>` : ''}` : '';
   const cli = cl ? `${cl.cluster ? `<p class="note small down" role="note"><b>Klumpenrisiko:</b> größter Kunde ${pc(cl.top)} des Umsatzes</p>` : ''}<ul class="fpb-list plain">${cl.list.map((c) => `<li><b>${esc(c.name)}</b> <span class="muted small">${pc(c.share)} des Umsatzes · ${esc(c.mood)}</span></li>`).join('')}</ul>

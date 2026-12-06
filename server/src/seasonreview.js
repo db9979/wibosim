@@ -7,13 +7,13 @@
 // ein Snapshot, der in der Tabelle season_reviews liegt (übersteht Neustarts, auch frühere Saisons abrufbar).
 // Die laufende Saison wird auf Anfrage live als „Zwischenstand“ berechnet.
 //
-// Bester Trade / größter Fehlgriff: Kandidaten sind (a) jede schließende Ausführung aus dem Journal mit realisiertem
-// Ergebnis nach Gebühren (Teilausführungen derselben Order werden zusammengefasst) und (b) jede zum Saisonende noch
-// offene Position, bewertet zum letzten Kurs gegen den Einstand (ohne fiktive Verkaufsgebühr). (b) gehört dazu, weil
-// das Depot zum Saisonende auf das Startkapital zurückgesetzt wird: Der Buchgewinn einer gehaltenen Position zählte in
-// der Endwertung genauso wie ein realisierter – sonst käme ein „Kaufen und Liegenlassen“-Volltreffer nie vor.
+// Bester Trade / größter Fehlgriff: geschlossene Trades wie in der Trade-Auswertung im Depot (tradejournal.js):
+// schließende Ausführungen mit realisiertem Ergebnis nach der Verkaufsgebühr, Teilausführungen einer Order = ein Trade.
+// Offene Positionen (zum Saisonende auf das Startkapital zurückgesetzt, ihr Buchgewinn zählt in der Wertung) stehen
+// getrennt als größter Buchgewinn/-verlust (bestOpen/worstOpen) – so stimmen Depot, Journal und Rückblick überein.
 import { ACHIEVEMENTS } from './achievements.js';
 import { reviewStoryTemplate } from './stagereview.js';
+import { analyzeTrades } from './tradejournal.js';
 
 const TRACK_MAX = 400;
 const TRADE_KINDS = new Set(['trade', 'auction', 'evening', 'tender', 'default']);
@@ -65,76 +65,95 @@ export function maxDrawdown(values) {
 
 /**
  * Kennzahlen aus den Ausführungen eines Spielers (nur Hauptdepot) und seinen offenen Positionen (rein, testbar).
+ * Geschlossene Trades, Trefferquote, bester Trade und größter Fehlgriff zählen wie die Trade-Auswertung im Depot
+ * (tradejournal.js analyzeTrades: Teilausführungen einer Order = ein Trade, Ergebnis nach der Verkaufsgebühr) – eine
+ * Definition für Depot, Journal, Saisonrückblick und Wochenrückblick. Offene Positionen stehen getrennt als
+ * Buchgewinn/-verlust (bestOpen/worstOpen), nicht als „Trade“.
  * @param {any[]} fills Journal der Saison (aufsteigend)
  * @param {{account: string, positions?: Record<string, {qty:number, avgCost:number}>, priceOf: (s:string)=>number|undefined,
- *   nameOf: (s:string)=>string, deriv?: (id:string)=>({name:string, u:string}|null)}} ctx
+ *   nameOf: (s:string)=>string, deriv?: (id:string)=>({name:string, u:string}|null), kindOf?: (s:string)=>string}} ctx
  */
 export function tradeFigures(fills, ctx) {
   const mine = fills.filter((f) => f.account === ctx.account);
-  const candidates = [];
-  let fees = 0, dividends = 0, divCount = 0, taxFills = 0, closed = 0, wins = 0, shortWins = 0, derivFills = 0, tradeFills = 0;
+  let fees = 0, dividends = 0, divCount = 0, taxFills = 0, derivFills = 0, tradeFills = 0;
   const turnover = new Map();
-  let group = null;
-  const flush = () => { if (group) candidates.push(group); group = null; };
   for (const f of mine) {
     if (f.kind !== 'tax') fees += Number(f.fee) || 0;
     if (f.kind === 'dividend' || f.kind === 'coupon') { dividends += Number(f.realized) || 0; divCount++; continue; }
     if (f.kind === 'tax') { taxFills -= Number(f.realized) || 0; continue; }
     const deriv = isDeriv(f.kind);
     if (!TRADE_KINDS.has(f.kind) && !deriv) continue;
-    if (deriv) derivFills++; else tradeFills++;
-    const d = deriv ? ctx.deriv?.(f.symbol) : null;
-    const sym = deriv ? d?.u ?? f.symbol : f.symbol;
-    if (!deriv) {
-      const t = turnover.get(sym) ?? { n: 0, v: 0 };
-      t.n++; t.v += f.qty * f.price;
-      turnover.set(sym, t);
-    }
-    const pnl = Number(f.realized) || 0;
-    if (!pnl) continue;
-    closed++;
-    if (pnl > 0) wins++;
-    if (pnl > 0 && f.side === 'buy' && !deriv) shortWins++;
-    // Teilausführungen derselben Order: gleiche Seite, gleicher Wert, kurz hintereinander
-    if (group && group.key === `${f.symbol}|${f.side}` && f.ts - group.ts <= 120_000) {
-      group.pnl += pnl; group.qty += f.qty; group.basis += basisOf(f); group.ts = f.ts;
-      continue;
-    }
-    flush();
-    group = {
-      key: `${f.symbol}|${f.side}`, kind: 'realized', symbol: sym, name: deriv ? d?.name ?? f.symbol : ctx.nameOf(sym),
-      deriv: deriv || undefined, side: f.side, qty: f.qty, pnl, basis: basisOf(f), ts: f.ts, price: f.price,
-    };
+    if (deriv) { derivFills++; continue; }
+    tradeFills++;
+    const t = turnover.get(f.symbol) ?? { n: 0, v: 0 };
+    t.n++; t.v += f.qty * f.price;
+    turnover.set(f.symbol, t);
   }
-  flush();
+  const a = analyzeTrades(mine, { account: ctx.account, nameOf: ctx.nameOf, deriv: ctx.deriv, kindOf: ctx.kindOf });
+  // Hebelprodukte: unter dem Namen des Produkts, Symbol des Basiswerts (Logo)
+  const dec = (x) => x && {
+    kind: 'realized', symbol: x.product === 'deriv' ? ctx.deriv?.(x.symbol)?.u ?? x.symbol : x.symbol, name: x.name,
+    side: x.side === 'short' ? 'buy' : 'sell', qty: x.qty, pnl: r2(x.pnl), pct: x.pct, ts: x.ts ?? null, ...(x.product === 'deriv' ? { deriv: true } : {}),
+  };
+  const open = [];
   for (const [sym, pos] of Object.entries(ctx.positions ?? {})) {
     const px = ctx.priceOf(sym);
     if (!pos?.qty || !(px > 0) || !(pos.avgCost > 0)) continue;
-    const pnl = pos.qty * (px - pos.avgCost);
-    candidates.push({ kind: 'open', symbol: sym, name: ctx.nameOf(sym), side: pos.qty > 0 ? 'long' : 'short', qty: Math.abs(pos.qty), pnl, basis: Math.abs(pos.qty) * pos.avgCost, price: px, avgCost: pos.avgCost });
+    const pnl = pos.qty * (px - pos.avgCost), basis = Math.abs(pos.qty) * pos.avgCost;
+    if (Math.abs(pnl) < 0.005) continue;
+    open.push({ kind: 'open', symbol: sym, name: ctx.nameOf(sym), side: pos.qty > 0 ? 'long' : 'short', qty: Math.abs(pos.qty), pnl: r2(pnl), pct: basis > 0 ? r2((pnl / basis) * 100) : null, ts: null });
   }
-  const clean = (c) => c && {
-    kind: c.kind, symbol: c.symbol, name: c.name, side: c.side, qty: c.qty, pnl: r2(c.pnl),
-    pct: c.basis > 0 ? r2((c.pnl / c.basis) * 100) : null, ts: c.ts ?? null, ...(c.deriv ? { deriv: true } : {}),
-  };
-  const sorted = candidates.filter((c) => Math.abs(c.pnl) >= 0.005).sort((a, b) => b.pnl - a.pnl);
-  const best = sorted[0]?.pnl > 0 ? sorted[0] : null;
-  const worst = sorted.at(-1)?.pnl < 0 ? sorted.at(-1) : null;
-  const totalTurn = [...turnover.values()].reduce((a, t) => a + t.v, 0);
-  const topE = [...turnover.entries()].sort((a, b) => b[1].n - a[1].n || b[1].v - a[1].v)[0];
+  open.sort((x, y) => y.pnl - x.pnl);
+  const totalTurn = [...turnover.values()].reduce((s, t) => s + t.v, 0);
+  const topE = [...turnover.entries()].sort((x, y) => y[1].n - x[1].n || y[1].v - x[1].v)[0];
   const top = topE ? { symbol: topE[0], name: ctx.nameOf(topE[0]), fills: topE[1].n, turnover: r2(topE[1].v), share: totalTurn > 0 ? r2(topE[1].v / totalTurn) : 0 } : null;
   return {
-    best: clean(best), worst: clean(worst), top, fees: r2(fees), dividends: r2(dividends), divCount, taxFills: r2(taxFills),
-    closed, wins, winRate: closed ? wins / closed : 0, shortWins, derivFills, fills: tradeFills + derivFills, turnover: r2(totalTurn),
+    best: dec(a.best), worst: dec(a.worst),
+    bestOpen: open[0]?.pnl > 0 ? open[0] : null, worstOpen: open.at(-1)?.pnl < 0 ? open.at(-1) : null,
+    top, fees: r2(fees), dividends: r2(dividends), divCount, taxFills: r2(taxFills),
+    closed: a.closed, wins: a.wins, winRate: a.hitRate, realized: a.net,
+    shortWins: a.decisions.filter((x) => x.side === 'short' && x.pnl > 0 && x.product !== 'deriv').length,
+    derivFills, fills: tradeFills + derivFills, turnover: r2(totalTurn),
   };
 }
 
-/** Einstand aus einer schließenden Ausführung zurückrechnen (realized = Menge · (Kurs − Einstand) · Richtung − Gebühr) */
-function basisOf(f) {
-  const gross = (Number(f.realized) || 0) + (Number(f.fee) || 0);
-  const dir = f.side === 'buy' ? -1 : 1;   // Kauf schließt einen Short, Verkauf einen Long
-  const avg = f.price - dir * gross / Math.max(1, f.qty);
-  return avg > 0 ? avg * f.qty : 0;
+/**
+ * Indexstand zum Saisonstart aus der Index-Historie: Schlussstand des letzten Handelstags vor dem ersten Saisontag
+ * (rein, testbar). hist: [[Tag, Schlussstand]] aufsteigend · startDay: erster Handelstag der Saison.
+ */
+export function seasonStartIndex(hist, startDay) {
+  if (!Number.isFinite(startDay)) return null;
+  let v = null;
+  for (const [d, x] of hist ?? []) { if (d >= startDay) break; if (x > 0) v = x; }
+  return v;
+}
+
+/**
+ * Einmalige Reparatur (0.105.1): Bis 0.105.0 setzte das Neuaufsetzen mit Vorjahr (prehistory.js) den Indexstand zum
+ * Saisonstart nicht – er entstand erst beim ersten Handelsschluss danach, also aus dem Schluss des ersten Saisontags.
+ * Folge: WIBO-10 „seit Saisonstart ±0,00 %“ im Saisonrückblick, in der Karriere und in den Saisonzielen, obwohl der
+ * Index am ersten Tag schon gelaufen war. Startwert ist jetzt der Schlussstand vor dem ersten Saisontag.
+ * @returns {boolean} ob der Startstand geändert wurde
+ */
+export function repairSeasonIndexStart(g) {
+  g.repairs ??= {};
+  if (g.repairs.reviewIdxStart) return false;
+  g.repairs.reviewIdxStart = Date.now();
+  const st = g.review?.state;
+  if (!st || st.n !== g.season?.n) return false;
+  let startDay = null;
+  try {
+    const rows = g.store?.dayTimes?.() ?? [];
+    for (const r of rows) if (r.ts >= g.season.startedAt && (startDay === null || r.day < startDay)) startDay = r.day;
+  } catch { /* ohne Speicher: nichts zu reparieren */ }
+  if (startDay === null) return false;   // noch kein Handelstag in dieser Saison: Startstand stammt vom Saisonstart
+  const v = seasonStartIndex(g.indices?.st?.hist?.WIBO10, startDay);
+  if (!(v > 0) || (st.i0 > 0 && Math.abs(st.i0 - v) < 0.005)) return false;
+  console.log(`[rückblick] WIBO-10 zum Saisonstart: ${st.i0} → ${v} (Schluss vor dem ersten Saisontag ${startDay})`);
+  st.i0 = r2(v);
+  st.d0 = Math.min(st.d0 ?? startDay - 1, startDay - 1);
+  g.metaDirty = true;
+  return true;
 }
 
 export class SeasonReview {
@@ -207,7 +226,7 @@ export class SeasonReview {
     fills = [...fills, ...g.pendingFills.filter((f) => f.owner === p.id && f.season === n)];
     const fig = tradeFigures(fills, {
       account: p.id, positions: p.positions, priceOf: (s) => g.stocks.get(s)?.last,
-      nameOf: (s) => g.stocks.get(s)?.name ?? s,
+      nameOf: (s) => g.stocks.get(s)?.name ?? s, kindOf: (s) => g.stocks.get(s)?.kind ?? 'stock',
       deriv: (id) => { const x = g.derivs?.products?.get(id); return x ? { name: g.derivs.name(x), u: x.u } : null; },
     });
     // Verlauf: Startpunkt, Tagesschlüsse, bei Bedarf der aktuelle Stand
@@ -244,7 +263,7 @@ export class SeasonReview {
       bestRank: ranks.length ? Math.min(...ranks) : null, tier: recap?.tier ?? null, newTier: recap?.newTier ?? null, leagueChange: recap?.leagueChange ?? null,
       minTrades: cfg.minTradesRanked, trades: p.trades ?? 0,
       series: series.map((x) => ({ d: x.d, e: Math.round(x.e), i: x.i === null || x.i === undefined ? null : r2(x.i), r: x.r, ...(x.now ? { now: true } : {}) })),
-      best: fig.best, worst: fig.worst, top: fig.top, orders, fills: fig.fills, closed: fig.closed, winRate: r2(fig.winRate),
+      best: fig.best, worst: fig.worst, bestOpen: fig.bestOpen, worstOpen: fig.worstOpen, top: fig.top, orders, fills: fig.fills, closed: fig.closed, winRate: r2(fig.winRate),
       fees: fig.fees, taxes, dividends: fig.dividends, divCount: fig.divCount, turnover: fig.turnover, maxDrawdown: r2(k.maxDrawdown), days,
       achievements: ach, titles: pickTitles(k),
       goals: g.exp?.goals?.reviewPart?.(p, n) ?? null,   // Saisonziele (seasongoals.js)

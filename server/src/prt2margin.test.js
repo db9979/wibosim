@@ -1,7 +1,9 @@
 // Firmenporträt, Runde 2: branchenabhängige Nettomarge (margins.js) und echte Dividende je Quartal (q.dps).
 // Kern: Gewinne, Erwartungen, Dividenden und Kurse sind bei gleichem Zufallsstartwert GENAU wie vor der Änderung
 // (Vergleichswerte test/fixtures/prt2-before.json, erzeugt mit test/prt2sim.js auf 0.63.0; der Spielteil wurde mit dem
-// Kursraster nach Preis neu erzeugt, weil feinere Schritte den Kursverlauf ändern). Nur der Umsatz ändert sich.
+// Kursraster nach Preis neu erzeugt, weil feinere Schritte den Kursverlauf ändern, und erneut mit der weichen Sättigung
+// der Marktstimmung und der Zinsregel ohne Mini-Anhebung in der Rezession, weil sich damit die Konjunktur ändert).
+// Nur der Umsatz ändert sich.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

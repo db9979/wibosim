@@ -2978,8 +2978,9 @@ ul.cal2.brief-today { margin-bottom: 6px; }
   background: var(--panel2); border: 1.5px dashed color-mix(in srgb, var(--muted) 55%, transparent); color: var(--muted); --icon-fill-o: .15; }
 .stepper.st-ill li.done .st-dot { border: 1.5px solid var(--up); color: var(--up); background: color-mix(in srgb, var(--up) 16%, var(--panel)); --icon-fill-o: .3; }
 .stepper.st-ill li.cur .st-dot { border: 2px solid var(--gold); color: var(--gold); background: color-mix(in srgb, var(--gold) 20%, var(--panel)); --icon-fill-o: .45; animation: stPulse 2.2s ease-in-out infinite; }
-.st-ok { position: absolute; right: -4px; bottom: -3px; width: 14px; height: 14px; border-radius: 50%; background: var(--up); color: var(--on-signal, #0b0f17); display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px var(--panel); }
-.st-ok .ico { stroke-width: 3; }
+/* Haken am Schritt (Politik-Stepper) – nur dort: „st-ok“ heißt auch der Zustand „auf Kurs“ der Saisonziele (exp.js) */
+.st-dot > .st-ok { position: absolute; right: -4px; bottom: -3px; width: 14px; height: 14px; border-radius: 50%; background: var(--up); color: var(--on-signal, #0b0f17); display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px var(--panel); }
+.st-dot > .st-ok .ico { stroke-width: 3; }
 .stepper.st-ill li.off .st-dot { border-style: dotted; }
 .stepper.st-ill .st-l { display: block; padding: 0 2px; line-height: 1.25; overflow-wrap: break-word; hyphens: manual; }
 @keyframes stPulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--gold) 45%, transparent); } 60% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--gold) 0%, transparent); } }
@@ -3192,6 +3193,14 @@ ul.events li.ev-day:first-child { padding-top: 2px; }
 .sv-trade-val small { font-size: 14px; font-weight: 650; opacity: .85; }
 .sv-tag { position: absolute; top: 10px; right: 12px; font-size: 11px; font-weight: 650; padding: 1px 8px; border-radius: var(--r-pill); color: var(--muted); border: 1px solid var(--line); }
 
+.sv-open { border: 1px dashed var(--line); border-radius: var(--r-lg); padding: 10px 14px; }
+.sv-open ul { list-style: none; margin: 0 0 6px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px 14px; }
+.sv-open li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; min-width: 0; }
+.sv-open li > small { grid-column: 1 / -1; }
+.sv-open-main { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sv-open-main b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sv-open li > span:last-child { font-weight: 750; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sv-open p { margin: 0; }
 .sv-top { border: 1px solid var(--line); border-radius: var(--r-lg); padding: 12px 14px; background: var(--panel2); }
 .sv-top-main { display: flex; align-items: center; gap: 14px; }
 .sv-top-main > div { flex: 1; min-width: 0; }

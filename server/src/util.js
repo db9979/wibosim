@@ -7,6 +7,8 @@ export const rnd = (a, b) => a + Math.random() * (b - a);
 /** Standardnormalverteilte Zufallszahl (Box-Muller) */
 export const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
 /** @param {number} x @param {number} a @param {number} b */
+/** Einzahl oder Mehrzahl zur Anzahl: plural(n, 'Quartal', 'Quartale') – statt „Quartal(e)“ */
+export const plural = (n, one, many) => (Math.abs(Number(n)) === 1 ? one : many);
 export const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 /** Auf Cent runden @param {number} x */
 export const r2 = (x) => Math.round(x * 100) / 100;

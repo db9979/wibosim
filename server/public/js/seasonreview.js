@@ -75,6 +75,17 @@ function tradeCard(t, kind) {
     ${t.kind === 'open' ? '<span class="sv-tag">Buchwert</span>' : ''}</div>`;
 }
 
+/** Offene Positionen: Buchgewinn/-verlust getrennt von den geschlossenen Trades (gleiche Zählung wie die Auswertung im Depot) */
+function openHtml(r) {
+  const a = r.bestOpen, b = r.worstOpen;
+  if (!a && !b) return '';
+  const one = (t, lbl, cls) => (t ? `<li><small class="muted">${lbl}</small><span class="sv-open-main">${logo(t.symbol, { size: 22, name: t.name })}<b>${esc(t.name)}</b></span>
+    <span class="${cls}">${signEur(t.pnl, 0)}${t.pct !== null && t.pct !== undefined ? ` <small>${pct(t.pct, 1)}</small>` : ''}</span></li>` : '');
+  return `<section class="sv-open"><p class="sv-lbl">${icon('hourglass', { size: 16 })} Offene Positionen · Buchwert ${r.live ? 'zum aktuellen Kurs' : 'zum Saisonende'}</p>
+    <ul>${one(a, 'Größter Buchgewinn', 'up')}${one(b, 'Größter Buchverlust', 'down')}</ul>
+    <p class="muted small">Nicht realisiert – zählt im Depotwert${r.live ? '' : ' und in der Wertung'}, aber nicht als Trade.</p></section>`;
+}
+
 function render() {
   if (!modal) return;
   const d = modal.data, r = d.review;
@@ -125,6 +136,7 @@ function render() {
       <div class="sv-chart"><h3>Ranglisten-Verlauf <small class="muted">Platz</small></h3><div class="sv-canvas"><canvas id="svRank" aria-label="Verlauf des Ranglistenplatzes" role="img"></canvas></div></div>
     </section>
     <section class="sv-trades">${tradeCard(r.best, 'best')}${tradeCard(r.worst, 'worst')}</section>
+    ${openHtml(r)}
     ${t ? `<section class="sv-top"><p class="sv-lbl">${icon('repeat', { size: 16 })} Meistgehandelt</p>
       <div class="sv-top-main">${logo(t.symbol, { size: 48, name: t.name })}<div><b>${esc(t.name)}</b><small class="muted">${int(t.fills)} Ausführung${t.fills === 1 ? '' : 'en'} · Umsatz ${eur(t.turnover, 0)}</small>
         <div class="sv-share" role="img" aria-label="${int(Math.round(t.share * 100))} Prozent deines Umsatzes"><i style="width:${Math.max(2, Math.round(t.share * 100))}%"></i></div><small class="muted">${int(Math.round(t.share * 100))} % deines Umsatzes</small></div></div></section>` : ''}
@@ -135,7 +147,7 @@ function render() {
       ${r.achievements.length ? `<ul>${r.achievements.map((a) => `<li title="${esc(a.desc)}">${achMedal(a, 'sv-medal')}<span>${esc(a.title)}</span></li>`).join('')}</ul>` : '<p class="muted small">Keine neuen Erfolge in dieser Saison.</p>'}</section>
     <footer class="sv-foot">
       <button type="button" class="btn" data-sv="png">${icon('image', { size: 16 })} Als Bild speichern</button>
-      <p class="muted small">Bester Trade und Fehlgriff: geschlossene Trades nach Gebühren${r.live ? ' und offene Positionen zum aktuellen Kurs' : ' und zum Saisonende offene Positionen zum Schlusskurs'} – sie zählen genauso in die Wertung.</p>
+      <p class="muted small">Bester Trade, Fehlgriff und Trefferquote: geschlossene Trades nach der Verkaufsgebühr, Teilausführungen einer Order als ein Trade – wie die Auswertung im Depot.${r.bestOpen || r.worstOpen ? ' Offene Positionen stehen getrennt als Buchwert.' : ''}</p>
     </footer>
   </div>`;
   patch(wrap, html);

@@ -22,8 +22,8 @@ import * as M from './firmmodel.js';
 import * as G from './firmgov.js';
 import { INSTRUMENTS } from './assets.js';
 import { registerTodo } from './todo.js';
-import { checkFirmText, DESC_FIGURE_RE } from './firm.js';
-import { clamp, cleanText, r2, uid } from './util.js';
+import { checkFirmText, DESC_FIGURE_RE, START_CASH } from './firm.js';
+import { clamp, cleanText, r2, uid, plural } from './util.js';
 import * as A from './firmai.js';   // KI-Texte: Vorstandsbrief, Coach, Börsenzeitung, Vorprüfung
 import * as EXT from './firmplus.js';   // [Paket Strategie] Termine und offene Entscheidungen
 import * as P1 from './firmpaket1.js';   // Paket 1: offene Entscheidungen (Telefonkonferenz, Großkunden, Patente)
@@ -86,6 +86,34 @@ export function cashNote(pf, key, amount) {
 export function cashStart(pf, s) {
   const c = cashOf(s);
   pf.cashFlow = { start: c, items: pf.cashFlow?.start == null ? {} : pf.cashFlow.items ?? {} };
+}
+/**
+ * Anfangsstand nachtragen, wo er fehlt (start null). So entstand es: Der Geldfluss wird erst seit „Meine Firma, Phase 1“
+ * (0.84) gemerkt. Bei älteren Firmen legte die erste gemerkte Buchung (z. B. Führungskräfte) den Geldfluss ohne
+ * Anfangsstand an, day() ergänzte ihn danach nicht mehr – „Seit der Gründung“ zeigte nur diese eine Buchung, Förderung
+ * und Projektzahlungen davor fehlten, und ohne Anfangsstand auch der Rest. Vor dem ersten Quartalsbericht („seit der
+ * Gründung“) wird der Anfangsstand aus der Gründereinlage rekonstruiert (Kassenanteil wie bei der Gründung), Förderung, Projektzahlungen und Einlagen der
+ * Mitgründer aus den Firmendaten; was dann noch fehlt, steht als nicht zugeordneter Rest da. Nach einem Bericht gilt
+ * der heutige Stand abzüglich der gemerkten Posten.
+ * @returns {boolean} ob nachgetragen wurde
+ */
+export function ensureCashStart(pf, s) {
+  const now = cashOf(s);
+  if (now == null || (pf.cashFlow && pf.cashFlow.start != null)) return false;
+  const items = { ...(pf.cashFlow?.items ?? {}) };
+  const sc = pf.scale ?? 1;
+  if (!(pf.reports > 0)) {
+    const hs = Object.values(pf.holders ?? {});
+    const founder = hs.filter((h) => h.role === 'founder').reduce((a, h) => a + (h.paid ?? 0), 0) * sc * START_CASH;   // wie firm.js #makeShadow
+    const others = hs.filter((h) => h.role !== 'founder').reduce((a, h) => a + (h.paid ?? 0), 0) * sc;
+    const atLeast = (k, v) => { if (Math.abs(v) > Math.abs(items[k] ?? 0)) items[k] = v; };
+    atLeast('kapital', others);
+    atLeast('foerderung', (pf.subsidy?.amount ?? 0) + (pf.subsHist ?? []).filter((x) => x.how !== 'zurückgefordert').reduce((a, x) => a + (x.amount ?? 0), 0));
+    atLeast('projekte', -(pf.projects ?? []).reduce((a, x) => a + (x.spent ?? 0), 0));
+    if (founder > 0) { pf.cashFlow = { start: founder, items }; return true; }
+  }
+  pf.cashFlow = { start: now - Object.values(items).reduce((a, v) => a + (Number.isFinite(v) ? v : 0), 0), items };
+  return true;
 }
 /** Gebuchte Quartalszahlen festschreiben, bevor sich die Zahl der Aktien ändert (Börsengang, Einlage, Kapitalerhöhung) */
 export function freezeQuarters(s) {
@@ -271,7 +299,7 @@ export function calendar(F, pf, s) {
   else if (listed && Number.isFinite(pf.agmDue) && pf.agmDueSeason === g.season?.n && g.agm?.state?.held?.[pf.symbol] !== g.season?.n) add(pf.agmDue, 'agm', 'Hauptversammlung', pf.agmPlan ? 'Die Anträge des Vorstands stehen – die Einladung geht an diesem Tag hinaus.' : 'Anträge des Vorstands sind bis dahin möglich (Kapitalmarkt).', pf.agmDue - g.day <= 2 ? 'hint' : null);
   if (pf.iday && !pf.iday.report) {
     const open = (pf.iday.questions ?? []).filter((x) => !x.answer).length;
-    add(pf.iday.day, 'iday', 'Investorentag', open ? `${open} Frage(n) noch unbeantwortet.` : 'Fragen der Aktionäre beantworten.', open ? 'hint' : null);
+    add(pf.iday.day, 'iday', 'Investorentag', open ? `${open} ${plural(open, 'Frage', 'Fragen')} noch unbeantwortet.` : 'Fragen der Aktionäre beantworten.', open ? 'hint' : null);
   }
   for (const b of (pf.bonds ?? []).filter((x) => x.status === 'live')) {
     const nc = Math.min(b.lastCoupon + qdOf(F), b.matDay);
@@ -282,9 +310,9 @@ export function calendar(F, pf, s) {
     const q = c.role === 'bezieht' ? F.get(c.partner) : pf;
     const qs = q ? F.stockOf(q) : null;
     const day = qs?.fund ? qs.fund.nextEarningsDay + Math.max(0, c.left - 1) * qdOf(F) : null;
-    add(day, 'supply', `Liefervertrag mit ${c.partnerName} endet`, `Noch ${c.left} Quartal(e), abgerechnet mit dem Bericht des Lieferanten.`);
+    add(day, 'supply', `Liefervertrag mit ${c.partnerName} endet`, `Noch ${c.left} ${plural(c.left, 'Quartal', 'Quartale')}, abgerechnet mit dem Bericht des Lieferanten.`);
   }
-  for (const c of pf.contracts ?? []) add(repDay(F, pf, s, pf.reports + c.left), 'tender', `Staatsauftrag ${c.title}: letzte Abrechnung`, `Noch ${c.left} Quartal(e).`);
+  for (const c of pf.contracts ?? []) add(repDay(F, pf, s, pf.reports + c.left), 'tender', `Staatsauftrag ${c.title}: letzte Abrechnung`, `Noch ${c.left} ${plural(c.left, 'Quartal', 'Quartale')}.`);
   for (const t of F.tenders?.open ?? []) {
     if (t.sector !== pf.sector || t.bids?.some((x) => x.firm === pf.id)) continue;
     add(t.due, 'tender', `Ausschreibung „${t.title}“: Angebotsfrist`, `${mio(t.volume)} – noch kein Angebot abgegeben.`, t.due - g.day <= 1 ? 'hint' : null);
@@ -316,6 +344,7 @@ export function day(F, pf) {
   if (!s?.fund) return;
   C.ensure(pf); X.ensure(pf);
   if (!pf.cashFlow) cashStart(pf, s);   // ältere Stände: Geldfluss ab heute
+  else ensureCashStart(pf, s);           // Geldfluss ohne Anfangsstand (erste Buchung vor dem Anfangsstand gemerkt)
   if (pf.crisis && pf.crisis.due - g.day <= 1) {
     const t = R.CRISES[pf.crisis.kind]?.title ?? 'Krise';
     sendDue(F, pf, `k${pf.crisis.id}`, `Krisenfrist ${pf.crisis.due - g.day <= 0 ? 'heute' : 'morgen'}: ${t}`, `${pf.name}: Der Vorstand muss bis Handelstag ${pf.crisis.due} reagieren – sonst gilt automatisch die schlechteste Reaktion.`);
@@ -412,7 +441,7 @@ export function todo(F, pf, s, p = null) {
   if (pf.boardReq && p && pf.boardReq.seats?.includes(p.id) && pf.boardReq.votes?.[p.id] == null) add('boardreq', 'hint', `Aufsichtsrat: ${R.BOARD_ITEMS[pf.boardReq.kind] ?? 'Antrag'}`, 'Zustimmen oder ablehnen – ohne Mehrheit dagegen gilt der Antrag als genehmigt.', pf.boardReq.due, 'geschaeft/partner', false);
   if (pf.iday && !pf.iday.report) {
     const n = (pf.iday.questions ?? []).filter((x) => !x.answer).length;
-    if (n) add('iday', 'hint', 'Investorentag: Fragen beantworten', `${n} Frage(n) der Aktionäre offen.`, pf.iday.day, 'geschaeft/marke');
+    if (n) add('iday', 'hint', 'Investorentag: Fragen beantworten', `${n} ${plural(n, 'Frage', 'Fragen')} der Aktionäre offen.`, pf.iday.day, 'geschaeft/marke');
   }
   if (!(pf.contracts ?? []).length) {
     for (const t of F.tenders?.open ?? []) {
@@ -441,7 +470,7 @@ export function coach(F, pf, s, open = null) {
   if (pf.crisis) {
     const C0 = R.CRISES[pf.crisis.kind];
     const left = pf.crisis.due - g.day;
-    add('crisis', 'warn', `Krise offen: ${C0?.title ?? 'Krise'}`, `Noch ${Math.max(0, left)} Handelstag(e) – ohne Entscheidung gilt „${C0?.options?.find((o) => o.worst)?.label ?? 'die schlechteste Reaktion'}“.`,
+    add('crisis', 'warn', `Krise offen: ${C0?.title ?? 'Krise'}`, `Noch ${Math.max(0, left)} ${plural(Math.max(0, left), 'Handelstag', 'Handelstage')} – ohne Entscheidung gilt „${C0?.options?.find((o) => o.worst)?.label ?? 'die schlechteste Reaktion'}“.`,
       (C0?.options ?? []).map((o) => `${o.label}: sofort ${mio((o.cost ?? 0) * E)}, im Mittel insgesamt ${mio(R.optionCost(o, Math.min(120, C.valueOf(pf, s) / E)) * E)}`));
   }
   // Stimmung und Streik
@@ -455,7 +484,7 @@ export function coach(F, pf, s, open = null) {
   if (pf.subsidy) {
     const P = R.SUBSIDIES[pf.subsidy.id];
     if (!X.condOk(pf, pf.subsidy.id)) add('subsidy', 'warn', 'Förderauflage in Gefahr', `„${P?.cond ?? ''}“ ist derzeit nicht erfüllt – beim nächsten Quartalsbericht fordert das Ministerium 110 % zurück.`, [`Förderung ${mio(pf.subsidy.amount)}, Rückforderung ${mio(pf.subsidy.amount * R.SUB_CLAWBACK)}`, `Nächster Bericht: Handelstag ${f.nextEarningsDay}`]);
-    else add('subsidyok', 'good', 'Förderauflage erfüllt', `${P?.label ?? 'Förderung'}: noch ${Math.max(0, pf.subsidy.until - pf.reports)} Quartal(e) Auflage.`, [P?.cond ?? '']);
+    else add('subsidyok', 'good', 'Förderauflage erfüllt', `${P?.label ?? 'Förderung'}: noch ${Math.max(0, pf.subsidy.until - pf.reports)} ${plural(Math.max(0, pf.subsidy.until - pf.reports), 'Quartal', 'Quartale')} Auflage.`, [P?.cond ?? '']);
   }
   // Kasse vor der nächsten Projektstufe
   const b = f.bs;

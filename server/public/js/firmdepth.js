@@ -4,7 +4,7 @@
 // auf der Übersicht, öffentlicher Teil in der Unternehmensansicht und im Firmenporträt.
 import { S } from './state.js';
 import { toast, ask } from './ui.js';
-import { esc, $, int, num, frac } from './util.js';
+import { esc, $, int, num, frac, plural } from './util.js';
 import { paint, lineChart } from './charts.js';
 import { burstFrom } from './celebrate.js';
 import { art } from './art.js';
@@ -60,7 +60,7 @@ function productsCard(f) {
       <div class="fd-prod-h"><b>${esc(x.name)}</b>${x.jv ? ' <span class="badge-s">Joint Venture</span>' : ''} <span class="fd-phase">${esc(x.phaseLabel)}</span></div>
       ${x.desc || x.code ? `<p class="small fd-prod-desc">${x.desc ? esc(x.desc) : ''}${x.code ? ` <span class="muted">(aus dem Projekt ${esc(x.code)})</span>` : ''}</p>` : ''}
       <div class="fd-curve" role="img" aria-label="Lebenszyklus: ${esc(x.phaseLabel)}, ${int(x.age)} Quartale am Markt">${PHASE_ORDER.map((p) => `<span class="${p === x.phase ? 'on' : ''}">${esc(PHASE_LBL[p])}</span>`).join('')}</div>
-      <p class="small muted">${int(x.age)} Quartal(e) am Markt · Wirkung jetzt ${num(x.cur * 100, 1)} % des Gewinnniveaus (Höchstwert ${num(x.peak * 100, 1)} %)${x.phase === 'reife' && x.left != null ? ` · Reife noch ${int(x.left)} Quartal(e)` : ''}${x.care ? ` · ${int(x.care)} Relaunch(es)` : ''}</p>
+      <p class="small muted">${int(x.age)} ${plural(x.age, 'Quartal', 'Quartale')} am Markt · Wirkung jetzt ${num(x.cur * 100, 1)} % des Gewinnniveaus (Höchstwert ${num(x.peak * 100, 1)} %)${x.phase === 'reife' && x.left != null ? ` · Reife noch ${int(x.left)} ${plural(x.left, 'Quartal', 'Quartale')}` : ''}${x.care ? ` · ${int(x.care)} Relaunch(es)` : ''}</p>
       ${f.isFounder && (x.phase === 'reife' || x.phase === 'rueckgang') ? `<button type="button" class="btn small${x.phase === 'rueckgang' ? '' : ' ghost'}" data-act="firmProdCare" data-id="${esc(x.id)}" data-name="${esc(x.name)}" data-cost="${esc(mio(x.careCost))}"${x.canCare ? '' : ' disabled'}>Relaunch (${mio(x.careCost)})</button>` : ''}
       ${f.isFounder ? `<button type="button" class="btn small ghost" data-act="firmProdRename" data-id="${esc(x.id)}" data-name="${esc(x.name)}">Umbenennen …</button>` : ''}
     </li>`;
@@ -221,7 +221,7 @@ export function buyTabHtml(f) {
   if (!b) return '';
   if (!b.on) return `<div class="grid2">${card('Zukäufe', '<p class="muted">Firmenkäufe sind derzeit abgeschaltet.</p>')}</div>`;
   const p = b.pending;
-  const status = p ? `<div class="note"><p><b>Laufend:</b> ${esc(p.name)} (${p.kind === 'ai' ? 'Computerfirma' : 'Startup'}) für ${mio(p.total)} – ${pc(p.prem, 0)} Aufschlag. ${esc(p.statusText)}, noch ${int(Math.max(0, p.left))} Handelstag(e).${p.kind === 'ai' ? ` Annahmechance etwa ${pc(p.p, 0)}.` : ''}</p>
+  const status = p ? `<div class="note"><p><b>Laufend:</b> ${esc(p.name)} (${p.kind === 'ai' ? 'Computerfirma' : 'Startup'}) für ${mio(p.total)} – ${pc(p.prem, 0)} Aufschlag. ${esc(p.statusText)}, noch ${int(Math.max(0, p.left))} ${plural(Math.max(0, p.left), 'Handelstag', 'Handelstage')}.${p.kind === 'ai' ? ` Annahmechance etwa ${pc(p.p, 0)}.` : ''}</p>
     ${f.isFounder ? '<button type="button" class="btn small ghost" data-act="firmBuyCancel">Angebot zurückziehen</button>' : ''}</div>` : '';
   const tgt = b.targets;
   const qt = (t) => t.quotes.map((q) => `<span class="${q.ok ? '' : 'muted'}" title="${esc(q.why ?? '')}">${pc(q.prem, 0)}: ${mio(q.total)}${q.ok ? '' : ' (–)'}</span>`).join(' · ');
@@ -235,10 +235,10 @@ export function buyTabHtml(f) {
       ${b.asSubOk ? '<label class="check small"><input type="checkbox" id="fbSub"> als Tochter führen (kaum Integrationskosten, keine Synergien; eigenes Segment im Konzern)</label>' : ''}
       <div class="row-actions"><button type="submit" class="btn">Kaufangebot abgeben …</button></div></form>` : '';
   const done = b.done.length ? `<h3 class="h4">Bisherige Zukäufe</h3><ul class="small firm-dec">${b.done.map((x) => `<li>Tag ${int(x.day)}: ${esc(x.name)} für ${mio(x.total)} (${pc(x.prem ?? 0, 0)} Aufschlag, fairer Wert ${mio(x.fair)})</li>`).join('')}</ul>` : '';
-  const integ = b.integ ? `<p class="small">Integration von ${esc(b.integ.name)}: noch ${int(b.integ.left)} Quartal(e) Synergien.</p>` : '';
+  const integ = b.integ ? `<p class="small">Integration von ${esc(b.integ.name)}: noch ${int(b.integ.left)} ${plural(b.integ.left, 'Quartal', 'Quartale')} Synergien.</p>` : '';
   return `<div class="grid2">${card(`Zukäufe <span class="muted small">${int(b.used)} von ${int(b.perSeason)} je Saison</span>`, `
     ${status}
-    <p class="small">Eine notierte Firma kann ein <b>Startup</b> (Mitspieler oder Rivale) oder eine <b>kleine Computerfirma</b> (Börsenwert bis ${mio(b.maxMcap)}) derselben oder einer benachbarten Branche kaufen. Der Preis ist ein Aufschlag auf den fairen Wert bzw. den Kurs. Das Startup muss zustimmen, danach prüft die Börsenaufsicht ${int(b.review)} Handelstag(e); bei einer Computerfirma entscheiden die Aktionäre, die dann Bargeld zum Angebotspreis erhalten.</p>
+    <p class="small">Eine notierte Firma kann ein <b>Startup</b> (Mitspieler oder Rivale) oder eine <b>kleine Computerfirma</b> (Börsenwert bis ${mio(b.maxMcap)}) derselben oder einer benachbarten Branche kaufen. Der Preis ist ein Aufschlag auf den fairen Wert bzw. den Kurs. Das Startup muss zustimmen, danach prüft die Börsenaufsicht ${int(b.review)} ${plural(b.review, 'Handelstag', 'Handelstage')}; bei einer Computerfirma entscheiden die Aktionäre, die dann Bargeld zum Angebotspreis erhalten.</p>
     <p class="small">Bezahlt wird aus der Kasse und mit Krediten: Bonität mindestens BB− (jetzt ${esc(b.rating ?? '–')}), Kaufpreis höchstens ${pc(b.maxPct, 0)} des eigenen Werts (${mio(b.value * b.maxPct)}), Verschuldung danach höchstens ${num(b.maxLev, 1)}-faches EBITDA. Der Aufschlag über dem fairen Wert ist bezahlter Firmenwert – er senkt den Wert eurer Firma; Synergien zeigen sich erst über zwei Quartale. Zwischen Freunden und Clan höchstens ${pc(b.friendMax, 0)} Aufschlag.</p>
     ${form}${integ}${done}${onlyFounder(f)}`, ' id="firmBuyCard"')}
     ${card('Kaufziele', list, ' id="firmBuyTargets"')}</div>`;

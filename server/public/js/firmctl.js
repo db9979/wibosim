@@ -3,7 +3,7 @@
 // Investorentag). Die Regeln stehen auf dem Server (firmrules.js, firmops.js, firmmarket.js); hier nur Darstellung.
 import { request } from './net.js';
 import { toast, ask } from './ui.js';
-import { esc, $, int, num, eur, frac } from './util.js';
+import { esc, $, int, num, eur, frac, plural } from './util.js';
 import { depthTilesHtml, productsTabHtml, keysCardHtml, payCardHtml, shareMiniHtml, buyTabHtml } from './firmdepth.js';   // Tiefe: Produkte, Schlüsselpersonen, Zukäufe
 import { reportsHtml, pressHtml, publicInfoHtml } from './firminfo.js';   // Berichte, Pressemitteilungen (Überblick & Kommunikation)
 import { icon } from './icons.js';
@@ -71,9 +71,9 @@ export function tilesHtml(f) {
   const t = (k, label, big, small, cls = '') => `<button type="button" class="firm-tile${cls ? ` ${cls}` : ''}" data-act="firmTab" data-tab="${k}"><small>${esc(label)}</small><b>${big}</b><span>${small}</span></button>`;
   return `<div class="firm-tiles" id="firmTiles">
     ${t('geschaeft/projekte', 'Projekte', `${int(c.projects.length)} / ${int(c.projMax)}`, c.launches ? `${int(c.launches)} Produkt${c.launches === 1 ? '' : 'e'} eingeführt` : c.projects.length ? 'laufend' : 'keins in Arbeit')}
-    ${t('geschaeft/lage', 'Lage & Krisen', c.crisis ? esc(c.crisis.title) : 'ruhig', c.crisis ? `Frist: noch ${int(Math.max(0, c.crisis.left))} T.` : `${int(m?.tenders?.open?.length ?? 0)} Ausschreibung(en)`, c.crisis ? 'alert' : '')}
+    ${t('geschaeft/lage', 'Lage & Krisen', c.crisis ? esc(c.crisis.title) : 'ruhig', c.crisis ? `Frist: noch ${int(Math.max(0, c.crisis.left))} T.` : `${int(m?.tenders?.open?.length ?? 0)} ${plural(m?.tenders?.open?.length ?? 0, 'Ausschreibung', 'Ausschreibungen')}`, c.crisis ? 'alert' : '')}
     ${t('team', 'Team', esc(c.staff.moodText), `Stimmung ${int(c.staff.mood)} · ${int(c.sites.length)} Standort${c.sites.length === 1 ? '' : 'e'}`)}
-    ${t('geld', 'Geld', f.fin ? pc(f.fin.rate) : `${int(c.hedges.length)} Absich.`, f.fin ? 'Ausschüttungsquote' : `${m?.bonds?.filter((b) => b.status === 'live').length ?? 0} Anleihe(n)${m?.subsidy ? ' · Förderung' : ''}`)}
+    ${t('geld', 'Geld', f.fin ? pc(f.fin.rate) : `${int(c.hedges.length)} Absich.`, f.fin ? 'Ausschüttungsquote' : `${m?.bonds?.filter((b) => b.status === 'live').length ?? 0} ${plural(m?.bonds?.filter((b) => b.status === 'live').length ?? 0, 'Anleihe', 'Anleihen')}${m?.subsidy ? ' · Förderung' : ''}`)}
     ${t('geschaeft/partner', 'Partner', `${int((m?.supply?.length ?? 0) + c.projects.filter((x) => x.jv).length)}`, m?.boardReq ? 'Antrag beim Aufsichtsrat' : m?.jvIn?.length ? `${int(m.jvIn.length)} Vorschlag/Vorschläge` : 'Verträge und Joint Ventures')}
     ${t('geschaeft/marke', 'Marke', int(c.brand.value), esc(c.brand.text))}
     ${depthTilesHtml(f)}
@@ -181,7 +181,7 @@ function projectsHtml(f, cat) {
 function crisisHtml(f) {
   const c = f.ctl, k = c.crisis;
   const hist = c.crises?.length ? `<h3 class="h4">Bisherige Krisen</h3><ul class="small firm-dec">${c.crises.map((x) => `<li>Tag ${int(x.day)}: ${esc(x.title)} – ${x.auto ? '<span class="down">Frist verpasst</span>, ' : ''}„${esc(x.choice)}“</li>`).join('')}</ul>` : '';
-  if (!k) return card('Lage', `<p>Gerade gibt es keine Krise. Krisen kommen im Mittel etwa alle vier Spielmonate (selten öfter als einmal im Quartal); dann habt ihr wenige Handelstage Zeit. Verpasst der Vorstand die Frist, gilt automatisch die schlechteste Reaktion.</p>${c.fx ? `<p class="small muted">${int(c.fx)} Folge(n) früherer Entscheidungen zeigen sich mit dem nächsten Quartalsbericht.</p>` : ''}${hist}`);
+  if (!k) return card('Lage', `<p>Gerade gibt es keine Krise. Krisen kommen im Mittel etwa alle vier Spielmonate (selten öfter als einmal im Quartal); dann habt ihr wenige Handelstage Zeit. Verpasst der Vorstand die Frist, gilt automatisch die schlechteste Reaktion.</p>${c.fx ? `<p class="small muted">${int(c.fx)} ${plural(c.fx, 'Folge', 'Folgen')} früherer Entscheidungen ${plural(c.fx, 'zeigt', 'zeigen')} sich mit dem nächsten Quartalsbericht.</p>` : ''}${hist}`);
   return card(`Krise: ${esc(k.title)} <span class="badge-s halt">Frist: noch ${int(Math.max(0, k.left))} Handelstag${k.left === 1 ? '' : 'e'}</span>`, `
     <p id="firmCrisisStory">${esc(k.story?.text ?? k.text)}</p>
     <p class="small muted">${k.pub ? 'Die Öffentlichkeit weiß davon.' : 'Bisher weiß nur der Vorstand davon.'} Entscheidung bis Handelstag ${int(k.due)}. Die Folgen kommen teils sofort, teils erst mit dem nächsten Quartalsbericht.</p>
@@ -198,7 +198,7 @@ function tendersHtml(f, cat) {
     <p class="small">Das Beschaffungsamt Wiborien schreibt regelmäßig Aufträge aus. Es gewinnt das Angebot mit der besten Wertung (Preis, dazu Marke, Bonität und Stimmung der Belegschaft). Alle Angebote werden nach der Vergabe veröffentlicht. Wer kurz zuvor zur eigenen Branche lobbyiert hat, kann von der Vergabekammer ausgeschlossen werden.</p>
     ${mine.length ? mine.map((x) => `<div class="firm-proj"><p><b>${esc(x.title)}</b> – ${mio(x.volume)} über vier Quartale, Angebote bis Handelstag ${int(x.due)} (${int(x.bids)} Angebot${x.bids === 1 ? '' : 'e'} bisher)</p>
       ${x.mine != null ? `<p class="small">Euer Angebot: Marge ${pc(x.mine)}</p>` : f.isFounder ? `<form class="inline-form firm-bid-f" data-id="${esc(x.id)}"><label class="sr" for="ftB-${esc(x.id)}">Kalkulation</label><select id="ftB-${esc(x.id)}">${opt(cat.bids, 'mittel', (b) => `${b.label}`)}</select><button type="submit" class="btn small"${m.contracts.length ? ' disabled' : ''}>Angebot abgeben</button></form>` : ''}</div>`).join('') : '<p class="muted small">Gerade keine offene Ausschreibung für eure Branche.</p>'}
-    ${m.contracts.length ? `<h3 class="h4">Laufender Auftrag</h3><ul class="small firm-dec">${m.contracts.map((c) => `<li>${esc(c.title)}: ${mio(c.volume)}, kalkulierte Marge ${pc(c.m)}, noch ${int(c.left)} Quartal(e), Ergebnis bisher ${mio(c.result)}</li>`).join('')}</ul>` : ''}
+    ${m.contracts.length ? `<h3 class="h4">Laufender Auftrag</h3><ul class="small firm-dec">${m.contracts.map((c) => `<li>${esc(c.title)}: ${mio(c.volume)}, kalkulierte Marge ${pc(c.m)}, noch ${int(c.left)} ${plural(c.left, 'Quartal', 'Quartale')}, Ergebnis bisher ${mio(c.result)}</li>`).join('')}</ul>` : ''}
     ${t.done.length ? `<details><summary>Letzte Vergaben (alle Angebote)</summary><ul class="small firm-dec">${t.done.map((x) => `<li><b>${esc(x.title)}</b> (${esc(x.sectorName)}): ${x.winner ? `an ${esc(x.winner.name)}` : 'nicht vergeben'} – ${(Array.isArray(x.bids) ? x.bids : []).map((b) => `${esc(b.name)} ${pc(b.m)} (${num(b.score, 3)})${b.out ? ' ausgeschlossen' : ''}`).join(', ')}</li>`).join('')}</ul></details>` : ''}`);
 }
 const BEZUG_HINT = 'Der Bezugspreis ist der innere Wert (Stand heute) – er kann vom Börsenkurs abweichen, denn über das Orderbuch lässt sich die Abrechnung nicht beeinflussen.';
@@ -281,7 +281,7 @@ function subsidyHtml(f) {
   if (!m.subsOn) return '';
   return card('Förderprogramme', `
     <p class="small">Das Ministerium für Wirtschaft Wiboriens fördert aus dem Staatshaushalt – immer mit Auflage. Wird die Auflage während der Laufzeit verletzt, fordert es 110 % zurück. Nach Lobbyarbeit gibt es eine Karenzzeit; jedes Programm einmal je Firma.</p>
-    ${m.subsidy ? `<p class="${m.subsidy.ok ? '' : 'down'}"><b>${esc(m.subsidy.label)}</b>: ${mio(m.subsidy.amount)} erhalten, Auflage noch ${int(m.subsidy.left)} Quartal(e): ${esc(m.subsidy.cond)} – ${m.subsidy.ok ? 'erfüllt' : 'derzeit verletzt!'}</p>` : ''}
+    ${m.subsidy ? `<p class="${m.subsidy.ok ? '' : 'down'}"><b>${esc(m.subsidy.label)}</b>: ${mio(m.subsidy.amount)} erhalten, Auflage noch ${int(m.subsidy.left)} ${plural(m.subsidy.left, 'Quartal', 'Quartale')}: ${esc(m.subsidy.cond)} – ${m.subsidy.ok ? 'erfüllt' : 'derzeit verletzt!'}</p>` : ''}
     ${m.lobbyBlock ? '<p class="note small">Karenzzeit nach Lobbyarbeit – derzeit keine Förderung.</p>' : ''}
     <ul class="firm-dec">${m.programs.filter((x) => x.id !== m.subsidy?.id).map((x) => `<li><b>${esc(x.label)}</b> – ${mio(x.amount)}, Auflage ${int(x.quarters)} Quartale: ${esc(x.cond)} ${x.had ? '<span class="muted small">(schon erhalten)</span>' : f.isFounder && !m.subsidy ? `<button type="button" class="btn small${x.ok ? '' : ' ghost'}" data-act="firmSubsidy" data-id="${esc(x.id)}" data-label="${esc(x.label)}"${x.ok && !m.lobbyBlock ? '' : ' disabled'}>Beantragen</button>` : ''}${!x.ok && !x.had ? ' <span class="muted small">Auflage nicht erfüllt</span>' : ''}</li>`).join('')}</ul>
     ${m.subsHist.length ? `<p class="small muted">Bisher: ${m.subsHist.map((x) => `${esc(m.programs.find((y) => y.id === x.id)?.label ?? x.id)} (${esc(x.how)})`).join(', ')}</p>` : ''}`);
@@ -306,7 +306,7 @@ function partnerHtml(f, cat) {
   if (!m.partnersOn) return card('Partner', '<p class="muted">Partnerschaften sind derzeit abgeschaltet.</p>');
   const inc = m.jvIn.length ? `<h3 class="h4">Vorschläge an euch</h3>${m.jvIn.map((x) => `<div class="firm-proj"><p><b>${esc(x.fromName)}</b>: ${x.kind === 'jv' ? `Joint Venture (${esc(x.params.size)}), Partner trägt ${pc(x.params.share)} und erhält ${pc(x.params.share)}` : `Liefervertrag, Partner ${x.params.role === 'liefert' ? 'liefert an euch' : 'bezieht von euch'}, ${int(x.params.quarters)} Quartale, ${x.params.price ? `Preis ${x.params.price > 0 ? '+' : '−'}${pc(Math.abs(x.params.price))}` : 'Marktpreis'}`}</p>
     ${f.isFounder ? `<button type="button" class="btn small buy" data-act="firmPartnerAns" data-op="accept" data-id="${esc(x.id)}">Annehmen</button> <button type="button" class="btn small ghost" data-act="firmPartnerAns" data-op="decline" data-id="${esc(x.id)}">Ablehnen</button>` : ''}</div>`).join('')}` : '';
-  const sup = m.supply.length ? `<h3 class="h4">Lieferverträge</h3><ul class="firm-dec">${m.supply.map((c) => `<li>${c.role === 'liefert' ? 'Ihr liefert an' : 'Ihr bezieht von'} <b>${esc(c.partnerName)}</b> – ${mio(c.vol)} je Quartal, ${c.price ? `Preis ${c.price > 0 ? '+' : '−'}${pc(Math.abs(c.price))}` : 'Marktpreis'}, noch ${int(c.left)} Quartal(e)${f.isFounder ? ` <button type="button" class="btn small ghost" data-act="firmSupplyEnd" data-id="${esc(c.id)}">Kündigen</button>` : ''}</li>`).join('')}</ul>` : '';
+  const sup = m.supply.length ? `<h3 class="h4">Lieferverträge</h3><ul class="firm-dec">${m.supply.map((c) => `<li>${c.role === 'liefert' ? 'Ihr liefert an' : 'Ihr bezieht von'} <b>${esc(c.partnerName)}</b> – ${mio(c.vol)} je Quartal, ${c.price ? `Preis ${c.price > 0 ? '+' : '−'}${pc(Math.abs(c.price))}` : 'Marktpreis'}, noch ${int(c.left)} ${plural(c.left, 'Quartal', 'Quartale')}${f.isFounder ? ` <button type="button" class="btn small ghost" data-act="firmSupplyEnd" data-id="${esc(c.id)}">Kündigen</button>` : ''}</li>`).join('')}</ul>` : '';
   return card('Joint Ventures & Lieferverträge', `
     <p class="small">Mit anderen Spielerfirmen: Ein Joint Venture ist ein gemeinsames Projekt – Kosten und Ertrag teilt ihr im selben Verhältnis. Lieferverträge gibt es nur zwischen verschiedenen Branchen; beide Seiten werden etwas effizienter. Zwischen Freunden und Clan-Mitgliedern gilt der Marktpreis, zwischen Konten vom selben Anschluss gar kein Vertrag (Börsenaufsicht).</p>
     ${inc}${sup}
@@ -365,8 +365,8 @@ export function publicCtlHtml(f, sym, o = {}) {
   const c = f?.ctl;
   if (!c) return '';
   const parts = [];
-  if (c.projects?.length || c.launches) parts.push(`<p class="small">Projekte: ${c.projects.map((x) => `${esc(x.name)} (${esc(x.stage)}${x.jv ? ', Joint Venture' : ''})`).join(', ') || 'keine laufenden'}${c.launches ? ` · ${int(c.launches)} Produkt(e) eingeführt` : ''}</p>`);
-  parts.push(`<p class="small muted">Belegschaft: Stimmung ${esc(c.staffMood)}${c.strikes ? `, ${int(c.strikes)} Streik(s)` : ''} · Standorte: ${c.sites.map(esc).join(', ')} · Marke ${esc(c.brand)} · ${esc(c.ads ?? '')}${c.subsidy ? ` · Förderung: ${esc(c.subsidy)}` : ''}${c.contracts?.length ? ` · Staatsauftrag: ${esc(c.contracts[0].title)}` : ''}</p>`);
+  if (c.projects?.length || c.launches) parts.push(`<p class="small">Projekte: ${c.projects.map((x) => `${esc(x.name)} (${esc(x.stage)}${x.jv ? ', Joint Venture' : ''})`).join(', ') || 'keine laufenden'}${c.launches ? ` · ${int(c.launches)} ${plural(c.launches, 'Produkt', 'Produkte')} eingeführt` : ''}</p>`);
+  parts.push(`<p class="small muted">Belegschaft: Stimmung ${esc(c.staffMood)}${c.strikes ? `, ${int(c.strikes)} ${plural(c.strikes, 'Streik', 'Streiks')}` : ''} · Standorte: ${c.sites.map(esc).join(', ')} · Marke ${esc(c.brand)} · ${esc(c.ads ?? '')}${c.subsidy ? ` · Förderung: ${esc(c.subsidy)}` : ''}${c.contracts?.length ? ` · Staatsauftrag: ${esc(c.contracts[0].title)}` : ''}</p>`);
   if (c.crises?.length) parts.push(`<p class="small">Krisen: ${c.crises.slice(0, 3).map((x) => `${esc(x.title)} – „${esc(x.choice)}“`).join(' · ')}</p>`);
   if (c.board?.length || c.boardReq) {
     const r = c.boardReq;

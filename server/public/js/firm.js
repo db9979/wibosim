@@ -10,7 +10,7 @@
 import { S, sub, changed, loggedIn } from './state.js';
 import { request, on } from './net.js';
 import { toast, ask } from './ui.js';
-import { esc, $, int, num, patch, player, store } from './util.js';
+import { esc, $, int, num, patch, player, store, date } from './util.js';
 import { logo, markSvg, noteMark } from './logos.js';
 import { icon } from './icons.js';
 import { art, emptyArt } from './art.js';
@@ -445,7 +445,7 @@ function profileHtml(f) {
   const canEdit = f.isFounder && f.status !== 'ipo' && f.status !== 'closed' && !f.ended;
   return card('firmProfile', 'Steckbrief &amp; Inhaber', `
     <div class="firm-title">${listed ? logo(f.symbol, { size: 48, name: f.name }) : markTile(f.symbol, f.name, { mark: f.mark, sector: f.sector }, 48)}
-      <div><p class="muted small">${esc(f.sectorName)} · Sitz ${esc(f.hq)} · gegründet ${esc(dayLbl(f.foundedDay, { year: false }))} · <span class="badge-s founder-badge">Gründer: ${esc(f.founder)}</span></p>
+      <div><p class="muted small">${esc(f.sectorName)} · Sitz ${esc(f.hq)} · gegründet ${esc(Number.isFinite(f.foundedAt) ? date(f.foundedAt) : dayLbl(f.foundedDay, { year: false }))} · <span class="badge-s founder-badge">Gründer: ${esc(f.founder)}</span></p>
       <p>${esc(f.desc)}${canEdit ? ' <button type="button" class="btn ghost small" data-act="firmDescEdit">Beschreibung ändern</button>' : ''}</p>
       ${f.isFounder ? `<form id="firmDescForm" class="firm-form" data-draft${descOpen ? '' : ' hidden'}><div class="field"><label for="fdDesc">Kurzbeschreibung (20–240 Zeichen, ohne Kennzahlen – die setzt das Spiel)</label><textarea id="fdDesc" rows="2" maxlength="240">${esc(f.desc)}</textarea></div>
         <div class="row-actions"><button type="submit" class="btn buy small">Speichern</button><button type="button" class="btn ghost small" data-act="firmDescCancel">Verwerfen</button></div></form>` : ''}

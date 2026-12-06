@@ -39,8 +39,8 @@ function finaleHtml(f) {
 
 function weekendHtml(w) {
   return `<section class="evt-tile" aria-label="Nächstes Sonderturnier">${pic(TYPE_ART[w.type] ?? 'trophy', 'evt-art sm')}
-    <div><p class="evt-kicker">${icon('calendar', { size: 14 })} Wochenende${w.at ? ` · Ankündigung ${esc(when(w.at))}` : ''}</p>
-    <h3 class="evt-h">${esc(w.title)} <span class="chip">${esc(w.modeName)}</span></h3>
+    <div><p class="evt-kicker">${icon('calendar', { size: 14 })} Wochenende${w.modeName && w.modeName !== w.title ? ` · Spielart ${esc(w.modeName)}` : ''}${w.at ? ` · Ankündigung ${esc(when(w.at))}` : ''}</p>
+    <h3 class="evt-h">${esc(w.title)}</h3>
     <p class="small">${esc(w.blurb)} <span class="muted">${esc(w.desc)}.</span></p></div></section>`;
 }
 

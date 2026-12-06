@@ -6,6 +6,7 @@ import { ASSET_CLASSES } from './assets.js';
 import { SECTORS } from './world.js';
 import { SEGMENTS } from './indices.js';
 import { tickDec, tickOf, tickText, tickBandText, ceilTick, floorTick } from '../public/js/ticksize.js';
+import { plural } from './util.js';
 
 // ---------------------------------------------------------------- Formatierung (deutsch, kompakt)
 const nf = (d) => new Intl.NumberFormat('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -57,15 +58,15 @@ function infoLines(x) {
 function ctlLines(c) {
   if (!c) return [];
   return [
-    `Projekte: ${c.projects?.length ? c.projects.map((x) => `${x.name} (${x.stage}${x.jv ? ', Joint Venture' : ''})`).join(', ') : 'keine laufenden'}${c.launches ? ` · ${c.launches} Produkt(e) eingeführt` : ''}`,
+    `Projekte: ${c.projects?.length ? c.projects.map((x) => `${x.name} (${x.stage}${x.jv ? ', Joint Venture' : ''})`).join(', ') : 'keine laufenden'}${c.launches ? ` · ${c.launches} ${plural(c.launches, 'Produkt', 'Produkte')} eingeführt` : ''}`,
     c.crises?.length ? `Krisen: ${c.crises.map((x) => `Tag ${x.day} ${x.title}: ${x.choice}${x.auto ? ' (Frist verpasst)' : ''}`).join('; ')}` : '',
-    `Belegschaft: Stimmung ${c.staffMood}${c.strikes ? `, ${c.strikes} Streik(s)` : ''} · Standorte: ${(c.sites ?? []).join(', ')} · Marke ${c.brand} (${c.ads})`,
+    `Belegschaft: Stimmung ${c.staffMood}${c.strikes ? `, ${c.strikes} ${plural(c.strikes, 'Streik', 'Streiks')}` : ''} · Standorte: ${(c.sites ?? []).join(', ')} · Marke ${c.brand} (${c.ads})`,
     c.subsidy ? `Förderung: ${c.subsidy}` : '',
-    c.contracts?.length ? `Staatsauftrag: ${c.contracts.map((x) => `${x.title}, noch ${x.left} Quartal(e)`).join('; ')}` : '',
+    c.contracts?.length ? `Staatsauftrag: ${c.contracts.map((x) => `${x.title}, noch ${x.left} ${plural(x.left, 'Quartal', 'Quartale')}`).join('; ')}` : '',
     c.supply?.length ? `Lieferverträge: ${c.supply.map((x) => `${x.role === 'liefert' ? 'liefert an' : 'bezieht von'} ${x.partner}`).join('; ')}` : '',
     c.board?.length ? `Aufsichtsrat: ${c.board.map((x) => `${x.name} (${num(x.pct * 100, 1)} %)`).join(', ')}${c.boardReq ? ` · offener Antrag: ${c.boardReq.label} (${c.boardReq.text})` : ''}` : '',
     c.bonds?.length ? `Anleihen: ${c.bonds.map((x) => `${x.name} (${x.status === 'live' ? `fällig Tag ${x.matDay}` : x.status === 'default' ? `ausgefallen, Quote ${num((x.recovery ?? 0) * 100, 0)} %` : 'zurückgezahlt'})`).join('; ')}` : '',
-    c.iday ? `Investorentag Tag ${c.iday.day}: Aktionärsbrief (${c.iday.tone}) „${c.iday.letter}“${c.iday.report ? ` · Börsenzeitung: ${c.iday.report.text}` : ` · ${c.iday.questions.length} Frage(n)`}` : '',
+    c.iday ? `Investorentag Tag ${c.iday.day}: Aktionärsbrief (${c.iday.tone}) „${c.iday.letter}“${c.iday.report ? ` · Börsenzeitung: ${c.iday.report.text}` : ` · ${c.iday.questions.length} ${plural(c.iday.questions.length, 'Frage', 'Fragen')}`}` : '',
   ];
 }
 
@@ -475,7 +476,7 @@ export const TOOLS = [
           info.dd.length ? `Eigengeschäfte: ${info.dd.slice(0, 5).map((d) => `Tag ${d.day} ${d.name} (${d.role}) ${d.side === 'sell' ? 'verkauft' : 'kauft'} ${num(d.qty, 0)} zu ${eur(d.price)}`).join('; ')}` : 'Keine Eigengeschäfte gemeldet.',
           info.adhoc?.length ? `Ad-hoc-Meldungen: ${info.adhoc.slice(0, 4).map((x) => `Tag ${x.day} ${x.label} (${x.sizeLabel}) ${ADHOC_ST[x.status] ?? x.status}`).join('; ')}` : '',
           info.notices?.length ? `Börsenaufsicht: ${info.notices.slice(0, 3).map((x) => `Tag ${x.day} ${x.text}${x.fine ? ` (Bußgeld ${eur(x.fine)})` : ''}`).join('; ')}` : '',
-          info.lobby?.length ? `Lobbyregister: ${info.lobby.map((x) => `${x.title} (${x.dir > 0 ? 'dafür' : 'dagegen'})`).join('; ')}${info.scandals ? ` · ${info.scandals} Skandal(e)` : ''}` : '',
+          info.lobby?.length ? `Lobbyregister: ${info.lobby.map((x) => `${x.title} (${x.dir > 0 ? 'dafür' : 'dagegen'})`).join('; ')}${info.scandals ? ` · ${info.scandals} ${plural(info.scandals, 'Skandal', 'Skandale')}` : ''}` : '',
           info.lastAgm ? `Hauptversammlung Tag ${info.lastAgm.day}: ${info.lastAgm.results.map((r) => `${r.title} ${r.ok ? 'angenommen' : 'abgelehnt'}`).join(', ')}` : '',
           info.coverage?.list?.length ? `Analysten: ${info.coverage.list.map((x) => `${x.by} ${x.rating} (Kursziel ${eur(x.target)})`).join('; ')}` : '',
           info.rank ? `Unternehmer-Rangliste: Platz ${info.rank.rank} von ${info.rank.of} (${info.rank.score} Punkte)` : '',

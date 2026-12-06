@@ -17,7 +17,7 @@ import { SECTORS } from './world.js';
 import { RATINGS, spreadPp } from './ratings.js';
 import { fixedDirty } from './mktbonds.js';
 import { BIP_START } from '../public/js/budgetcore.js';
-import { clamp, fmt, gauss, r2, rnd, uid } from './util.js';
+import { clamp, fmt, gauss, r2, rnd, uid, plural } from './util.js';
 import * as EXT from './firmplus.js';   // [Paket Strategie] Verantwortungs-Rating → Förderung
 
 const AMT = 'Ministerium für Wirtschaft Wiboriens';
@@ -574,7 +574,7 @@ export function partner(F, p, o = {}) {
     pf.lastWar = pf.reports;
     pf.wars = (pf.wars ?? 0) + 1;
     news(F, `Preiskampf in der Branche ${SECTORS[pf.sector]?.name ?? pf.sector}: ${pf.name} senkt die Preise`, -0.05, pf);
-    F.logDecision(pf, { kind: 'partner', text: `Preiskampf (${mio(R.PRICEWAR.cost * E)}), ${rivals.length} Spielerfirma(n) der Branche betroffen` });
+    F.logDecision(pf, { kind: 'partner', text: `Preiskampf (${mio(R.PRICEWAR.cost * E)}), ${rivals.length} ${plural(rivals.length, 'Spielerfirma', 'Spielerfirmen')} der Branche betroffen` });
   } else if (op === 'end') {
     const c = pf.supply.find((y) => y.id === String(o.id ?? ''));
     if (!c) throw new Error('Unbekannter Vertrag');

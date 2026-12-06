@@ -7,7 +7,7 @@ import { toast, gl } from './ui.js';
 import { newsList, gasHtml, paintGas } from './trade.js';
 import { outlookHtml, ratingBadge } from './credit.js';
 import { paint, lineChart, curveChart } from './charts.js';
-import { esc, $, int, num, eur, chg, pct, frac, dirCls, arrow, countdown, now, when, wdDate, time, patch, player } from './util.js';
+import { esc, $, int, num, eur, chg, pct, frac, dirCls, arrow, countdown, now, when, wdDate, time, patch, player, plural } from './util.js';
 import { icon } from './icons.js';
 import { tickerToggleHtml } from './newsticker.js';
 import { logo } from './logos.js';
@@ -239,7 +239,7 @@ function briefingHtml(b) {
     <h3 class="h4">Heute wichtig</h3>
     ${b.today?.length ? `<ul class="cal2 brief-today">${b.today.map((i) => calItem(i)).join('')}</ul>` : '<p class="muted">Keine Termine heute.</p>'}
     ${pa?.bill ? `<h3 class="h4">Parlament</h3><p>${esc(pa.bill.title)} – Markt erwartet <b>${frac(pa.probability, 0)}</b> für das Inkrafttreten, Abstimmung endet ${when(pa.endsAt)}. <button type="button" class="linkish" data-act="view" data-view="parlament">Zur Abstimmung</button></p>`
-      : pa?.pipeline?.length ? `<h3 class="h4">Parlament</h3><p>${int(pa.pipeline.length)} Vorlage(n) im Verfahren, z. B. „${esc(pa.pipeline[0].bill.title)}“ (${esc(pa.pipeline[0].stageLabel)}). <button type="button" class="linkish" data-act="view" data-view="parlament">Zur Gesetzgebung</button></p>` : ''}
+      : pa?.pipeline?.length ? `<h3 class="h4">Parlament</h3><p>${int(pa.pipeline.length)} ${plural(pa.pipeline.length, 'Vorlage', 'Vorlagen')} im Verfahren, z. B. „${esc(pa.pipeline[0].bill.title)}“ (${esc(pa.pipeline[0].stageLabel)}). <button type="button" class="linkish" data-act="view" data-view="parlament">Zur Gesetzgebung</button></p>` : ''}
     ${polBriefHtml(b.polBrief)}
     ${b.curve ? `<h3 class="h4">Zinsen &amp; Märkte</h3><p class="small">Rendite 2 J. <b>${num(b.curve.y2, 2)}\u00a0%</b> · 10 J. <b>${num(b.curve.y10, 2)}\u00a0%</b>${b.curve.inverted ? ' <span class="badge-s halt">Kurve invertiert</span>' : ''}</p>
       ${b.assets?.length ? `<div class="chips">${b.assets.map((x) => `<button type="button" class="chip linkchip" data-act="sym" data-sym="${esc(x.symbol)}">${esc(x.symbol)} ${num(x.last)} ${chg(x.change)}</button>`).join('')}</div>` : ''}` : ''}
@@ -285,9 +285,11 @@ function planHtml(v) {
   if (!v) return '<p class="muted">Lade …</p>';
   const symBtn = (s) => `<button type="button" class="linkish sym-tag" data-act="sym" data-sym="${esc(s)}">${logo(s, { size: 18 })}${esc(s)}</button>`;
   const r = v.recap;
-  const recap = r ? `<div class="recap"><h3 class="h4">Wochenrückblick${r.sinceSeason ? ' <small class="muted">ab Saisonstart</small>' : ''}</h3>
+  // Stand: der Rückblick entsteht zum letzten Handelsschluss der Woche und bleibt bis zum nächsten so stehen – die
+  // Wochenrangliste läuft dagegen mit dem Abend- und Wochenendhandel weiter
+  const recap = r ? `<div class="recap"><h3 class="h4">Wochenrückblick${r.sinceSeason ? ' <small class="muted">ab Saisonstart</small>' : ''}${r.ts ? ` <small class="muted">· Stand Handelsschluss ${esc(wdDate(r.ts))}</small>` : ''}</h3>
     <p><b class="${dirCls(r.pct)}">${r.pct >= 0 ? '+' : ''}${num(r.pct, 2)}\u00a0%</b> · Platz ${int(r.rank)} von ${int(r.of)}${r.index !== null ? ` · WIBO-10 ${r.index >= 0 ? '+' : ''}${num(r.index, 2)}\u00a0%` : ''}${r.rivals ? ` · ${int(r.rivalsBeaten)} von ${int(r.rivals)} Rivalen geschlagen` : ''}</p>
-    <p class="small">${r.best ? `Bester Trade: ${symBtn(r.best.symbol)} <span class="up">+${eur(r.best.realized)}</span>` : 'Kein Gewinntrade.'}${r.worst ? ` · Schlechtester: ${symBtn(r.worst.symbol)} <span class="down">${eur(r.worst.realized)}</span>` : ''}${r.topRival ? ` · Stärkster Rivale: ${esc(r.topRival.name)} (${num(r.topRival.pct, 1)}\u00a0%)` : ''}</p></div>` : '';
+    <p class="small">${r.best ? `Bester Trade: ${symBtn(r.best.symbol)} <span class="up">+${eur(r.best.realized)}</span>` : 'Kein Gewinntrade.'}${r.worst ? ` · Schlechtester: ${symBtn(r.worst.symbol)} <span class="down">${eur(r.worst.realized)}</span>` : ''}${r.topRival ? ` · Stärkster Rivale: ${esc(r.topRival.name)} (${r.topRival.pct >= 0 ? '+' : '−'}${num(Math.abs(r.topRival.pct), 2)}\u00a0%)` : ''}</p></div>` : '';
   const orders = v.orders.length ? `<ul class="plain small">${v.orders.map((o) => `<li>${symBtn(o.symbol)} ${SIDE[o.side] ?? esc(o.side)} ${int(o.qty)} St. · ${esc(o.type)}${o.price ? ` ${num(o.price)}\u00a0€` : ''}${o.trigger ? ` · Auslöser ${num(o.trigger)}\u00a0€` : ''}</li>`).join('')}</ul>` : '<p class="muted small">Keine offenen Orders. Limit-Orders, die du jetzt erfasst, gehen in die Eröffnungsauktion.</p>';
   const watch = v.watch.length ? `<div class="scroll-x"><table class="small"><thead><tr><th>Wert</th><th class="num">Kurs</th><th class="num" title="Handelstag: offizieller Schluss ggü. Vortag (ohne außerbörslichen Kurs wie die Marktliste)">Tag</th><th class="num" title="außerbörslich ggü. Schlusskurs">Abend</th><th class="num" title="Vorbörsliche Indikation">Ind.</th></tr></thead><tbody>${v.watch.map((w) => `<tr><td>${symBtn(w.symbol)}${w.held ? ' <span class="badge-s" title="im Depot">Depot</span>' : ''}</td><td class="num">${num(w.last)}</td><td class="num ${dirCls(w.change)}">${pct(w.change)}</td><td class="num ${w.eveChange === null ? '' : dirCls(w.eveChange)}">${w.eveChange === null ? '–' : pct(w.eveChange)}</td><td class="num ${w.ind ? dirCls(w.ind.change) : ''}">${w.ind ? `${num(w.ind.price)} <small>${pct(w.ind.change)}</small>` : '\u2013'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted small">Noch nichts gemerkt – „☆ Merken“ auf der Seite einer Aktie.</p>';
   const dist = (a) => { const t = S.tickerMap?.get(a.symbol); return t?.last && a.price > 0 ? (a.price / t.last - 1) * 100 : null; };
@@ -353,7 +355,7 @@ function agmHtml(v) {
       <form class="agm-form" data-id="${esc(m.id)}">${rows}
         ${can ? `<div class="btn-row"><button type="submit" class="btn small">${m.mine ? 'Stimmen ändern' : `Mit ${int(m.myQty)} Stimmen abstimmen`}</button></div>` : ''}
       </form>
-      <p class="muted small">${int(m.voters)} Aktionär(e) haben abgestimmt. ${can ? 'Gezählt wird dein Bestand bei Versammlungsende (höchstens so viel wie bei der Stimmabgabe).' : loggedIn() ? `Abstimmen können nur Aktionäre – kaufe ${esc(m.symbol)}-Aktien, auch abends über den Market Maker.` : 'Zum Abstimmen bitte anmelden.'}</p>
+      <p class="muted small">${int(m.voters)} ${plural(m.voters, 'Aktionär hat', 'Aktionäre haben')} abgestimmt. ${can ? 'Gezählt wird dein Bestand bei Versammlungsende (höchstens so viel wie bei der Stimmabgabe).' : loggedIn() ? `Abstimmen können nur Aktionäre – kaufe ${esc(m.symbol)}-Aktien, auch abends über den Market Maker.` : 'Zum Abstimmen bitte anmelden.'}</p>
     </article>`;
   }).join('');
   const hist = v.history.length ? `<h3 class="h4">Ergebnisse</h3><ul class="plain">${v.history.map((h) => `<li><b>${esc(h.name)}</b>: ${h.results.map((r) => `${esc(r.title)} <span class="${r.ok ? 'up' : 'down'}">${r.ok ? 'angenommen' : 'abgelehnt'}</span> (${num(r.share, 1)}\u00a0%)${(r.ok ? 'yes' : 'no') !== r.advice ? ' <span class="badge-s halt" title="gegen die Empfehlung">Überraschung</span>' : ''}`).join(' · ')} <span class="muted small">· ${int(h.voters)} Spieler, ${int(h.playerVotes)} Spielerstimmen</span></li>`).join('')}</ul>` : '';

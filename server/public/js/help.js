@@ -121,10 +121,12 @@ export function renderHandbook() {
       ${!hitsC.length && !hitsT.length ? '<p class="muted">Nichts gefunden – versuche einen anderen Begriff.</p>' : ''}`;
   } else if (bookChapter === 'glossar') {
     const terms = allTerms();
-    const letters = [...new Set(terms.map((k) => k[0].toUpperCase()))];
+    // Anfangsbuchstabe ohne Umlaut-Punkte: „Übernahme“ steht unter U (wie im Duden), nicht als eigenes „Ü“ vor dem U
+    const initial = (k) => k[0].toUpperCase().normalize('NFD')[0];
+    const letters = [...new Set(terms.map(initial))];
     main = `<h2>${icon('abc')} Begriffe A–Z</h2><p class="muted">Ein Klick auf einen Begriff öffnet die ausführliche Erklärung mit Beispiel und Wirkung im Spiel.</p>
       <nav class="az" aria-label="Buchstaben">${letters.map((l) => `<a href="#gl-${esc(l)}">${esc(l)}</a>`).join('')}</nav>
-      ${letters.map((l) => `<h3 class="h4" id="gl-${esc(l)}">${esc(l)}</h3><dl class="gloss">${terms.filter((k) => k[0].toUpperCase() === l).map((k) => `<div><dt><button type="button" class="linkish" data-term="${esc(k)}">${esc(k)}</button></dt><dd>${esc(termText(k).replace(/^[^:]+:\s*/, ''))}</dd></div>`).join('')}</dl>`).join('')}`;
+      ${letters.map((l) => `<h3 class="h4" id="gl-${esc(l)}">${esc(l)}</h3><dl class="gloss">${terms.filter((k) => initial(k) === l).map((k) => `<div><dt><button type="button" class="linkish" data-term="${esc(k)}">${esc(k)}</button></dt><dd>${esc(termText(k).replace(/^[^:]+:\s*/, ''))}</dd></div>`).join('')}</dl>`).join('')}`;
   } else {
     const c = MANUAL.find((x) => x.id === bookChapter) ?? MANUAL[0];
     const i = MANUAL.indexOf(c);

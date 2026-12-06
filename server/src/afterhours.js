@@ -7,6 +7,7 @@
 //  – Krypto-Wochenende: am Wochenende ist bei WiboCoin mehr los
 import { uid, fmt, rnd } from './util.js';
 import { pctTxt } from './inboxtext.js';
+import { analyzeTrades } from './tradejournal.js';
 import { indication, afterView, sessionChangePct } from './offex.js';
 import { isPctAlert, makePctAlert, parsePct, pctAlertHit, pctAlertText, COST_DIRS } from '../public/js/pctalertcore.js';
 
@@ -20,6 +21,45 @@ const WEEKEND_CRYPTO = [
   { title: 'Wochenend-Panne: Wallet-Anbieter stundenlang offline – WiboCoin unter Druck', size: -0.22 },
 ];
 const CLAN_GOAL = { tip: 2, agm: 3, evening: 1 };   // Punkte je Aktivität
+
+/**
+ * Einmalige Reparatur (0.105.1): Der Wochenrückblick der Woche, in der die Saison 2 begann (Neuaufsetzen mit Vorjahr),
+ * entstand noch mit der alten Rechnung – WIBO-10 seit Montag der Vorwelt, bester Trade samt Ausführungen vor dem
+ * Saisonstart, Rivalen ohne Ranglisten-Filter. Index, Trades und Ergebnis werden ab Saisonstart neu gerechnet; der
+ * Rivalenvergleich lässt sich für den damaligen Schluss nicht mehr rekonstruieren und entfällt.
+ * @returns {number} Zahl der korrigierten Rückblicke
+ */
+export function repairWeekRecaps(g) {
+  g.repairs ??= {};
+  if (g.repairs.weekRecap) return 0;
+  g.repairs.weekRecap = Date.now();
+  const at = g.season?.startedAt, c = g.clock;
+  if (!at || !c?.localDay) return 0;
+  let days = [];
+  try { days = g.store?.dayTimes?.() ?? []; } catch { days = []; }
+  const hist = g.indices?.st?.hist?.WIBO10 ?? [];
+  const i0 = g.review?.state?.n === g.season.n ? g.review.state.i0 : null;
+  let n = 0;
+  for (const p of g.players.values()) {
+    const r = p.weekRecap;
+    if (!r || r.sinceSeason || !(r.ts >= at) || c.localDay(r.ts).week !== c.localDay(at).week) continue;
+    const day = days.filter((x) => x.ts <= r.ts).reduce((m, x) => (m === null || x.day > m ? x.day : m), null);
+    const close = day === null ? null : hist.find(([d]) => d === day)?.[1] ?? null;
+    r.index = i0 > 0 && close > 0 ? (close / i0 - 1) * 100 : null;
+    let fills = [];
+    try { fills = (g.store?.fillsSince?.(p.id, at) ?? []).filter((f) => f.ts <= r.ts); } catch { fills = []; }
+    const a = analyzeTrades(fills, { account: p.id });
+    r.best = a.best ? { symbol: a.best.symbol, realized: a.best.pnl } : null;
+    r.worst = a.worst ? { symbol: a.worst.symbol, realized: a.worst.pnl } : null;
+    r.trades = a.closed;
+    r.sinceSeason = true;
+    r.rivals = 0; r.rivalsBeaten = 0; r.topRival = null;
+    g.markDirty?.(p);
+    n++;
+  }
+  if (n) console.log(`[wochenrückblick] ${n} Rückblicke der Startwoche ab Saisonstart neu gerechnet`);
+  return n;
+}
 
 export class AfterHours {
   constructor(g, saved) {
@@ -182,19 +222,24 @@ export class AfterHours {
     const i0 = fresh ? g.review?.state?.i0 ?? null : this.state.weekStartIndex;
     const idxWeek = i0 ? (idx / i0 - 1) * 100 : null;
     const ret = (p) => (g.equity(p) / Math.max(1, p.weekStartEquity ?? g.cfg.startCash) - 1) * 100;
-    const rivals = [...g.players.values()].filter((p) => p.rival?.active).map((p) => ({ name: p.name, pct: ret(p) })).sort((a, b) => b.pct - a.pct);
+    // Rivalen wie in der Wochenrangliste (progress.js): aktiv und mit genug Trades für die Wertung – sonst stünde hier
+    // „4 von 7 Rivalen“, während die Rangliste nur sechs zeigt
+    const minTr = g.cfg.minTradesRanked ?? 0;
+    const rivals = [...g.players.values()].filter((p) => p.rival?.active && !p.banned && (p.trades ?? 0) >= minTr).map((p) => ({ name: p.name, pct: ret(p) })).sort((a, b) => b.pct - a.pct);
     const humans = [...g.players.values()].filter((p) => !p.rival && !p.banned && (p.trades ?? 0) > 0);
     const ranked = humans.map((p) => ({ p, pct: ret(p) })).sort((a, b) => b.pct - a.pct);
     const since = Math.max(g.clock.now() - (g.clock.turbo ? 5 * g.cfg.dayMs : 7 * 86_400_000), g.season?.startedAt ?? 0);
     for (const [i, { p, pct }] of ranked.entries()) {
       let fills = [];
-      try { fills = g.store.fillsSince(p.id, since).filter((f) => f.realized && f.account === p.id && ['trade', 'auction', 'evening'].includes(f.kind)); } catch { /* egal */ }
-      const by = [...fills].sort((a, b) => b.realized - a.realized);
-      const best = by[0]?.realized > 0 ? { symbol: by[0].symbol, realized: by[0].realized } : null;
-      const worst = by.at(-1)?.realized < 0 ? { symbol: by.at(-1).symbol, realized: by.at(-1).realized } : null;
+      try { fills = g.store.fillsSince(p.id, since); } catch { /* egal */ }
+      // gleiche Zählung wie die Trade-Auswertung im Depot (tradejournal.js): Teilausführungen einer Order = ein Trade,
+      // Ergebnis nach der Verkaufsgebühr, nur Hauptdepot
+      const a = analyzeTrades(fills, { account: p.id });
+      const best = a.best ? { symbol: a.best.symbol, realized: a.best.pnl } : null;
+      const worst = a.worst ? { symbol: a.worst.symbol, realized: a.worst.pnl } : null;
       const beat = rivals.filter((r) => pct > r.pct).length;
       const recap = {
-        week: this.state.lastWeekly, ts: g.clock.now(), pct, index: idxWeek, rank: i + 1, of: ranked.length, trades: fills.length, sinceSeason: fresh || undefined,
+        week: this.state.lastWeekly, ts: g.clock.now(), day: g.day, pct, index: idxWeek, rank: i + 1, of: ranked.length, trades: a.closed, sinceSeason: fresh || undefined,
         best, worst, rivalsBeaten: beat, rivals: rivals.length, topRival: rivals[0] ?? null,
       };
       p.weekRecap = recap;

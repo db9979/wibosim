@@ -29,6 +29,7 @@ export function reviewStoryTemplate(r) {
     : `Am Ende steht Platz ${r.rank} von ${r.of}${r.bestRank && r.bestRank < r.rank ? `, bester Zwischenstand war Platz ${r.bestRank}` : ''}${r.leagueChange ? ` (${r.leagueChange})` : ''}.`);
   if (r.best) t.push(`Der beste Griff: ${r.best.name} mit ${eur(r.best.pnl)} ${r.best.kind === 'open' ? 'Buchgewinn' : 'Gewinn'}${r.best.pct !== null && r.best.pct !== undefined ? ` (${sp(r.best.pct)})` : ''}.`);
   if (r.worst) t.push(`${pick(['Weniger glücklich lief', 'Daneben ging', 'Teuer wurde'], `${seed}|w`)} ${r.worst.name} mit ${eur(r.worst.pnl)} Verlust.`);
+  if (r.bestOpen) t.push(`Noch offen: ${r.bestOpen.name} mit ${eur(r.bestOpen.pnl)} Buchgewinn${r.bestOpen.pct !== null && r.bestOpen.pct !== undefined ? ` (${sp(r.bestOpen.pct)})` : ''}${r.live ? ' – realisiert ist das noch nicht' : ', zum Saisonende bewertet'}.`);
   if (r.top && r.top.fills >= 3 && (!r.best || r.top.symbol !== r.best.symbol)) t.push(`Am häufigsten gehandelt: ${r.top.name} (${r.top.fills} Ausführungen).`);
   if (r.maxDrawdown >= 10 && r.returnPct > 0) t.push(`Zwischendurch ging es um ${n1(r.maxDrawdown)} % vom Höchststand abwärts – die Nerven haben gehalten.`);
   const title = r.titles?.[0];
@@ -46,6 +47,8 @@ Rendite: ${sp(r.returnPct, 2)} · Leitindex ${r.indexName}: ${sp(r.indexPct, 2)}
 Platz: ${r.rank ? `${r.rank} von ${r.of}${r.bestRank ? `, bester Platz ${r.bestRank}` : ''}` : 'nicht in der Wertung'}${r.leagueChange ? ` · Liga: ${r.leagueChange}` : ''}
 ${tr(r.best, 'Bester Trade')}
 ${tr(r.worst, 'Größter Fehlgriff')}
+${tr(r.bestOpen, 'Größter Buchgewinn (offen)')}
+${tr(r.worstOpen, 'Größter Buchverlust (offen)')}
 Meistgehandelt: ${r.top ? `${r.top.name} (${r.top.fills} Ausführungen)` : 'keine'}
 Orders: ${r.orders} · Trefferquote: ${r.closed ? `${Math.round(r.winRate * 100)} %` : '–'} · Größter Rückgang: ${n1(r.maxDrawdown)} %
 Dividenden: ${eur(r.dividends)} · Gebühren: ${eur(r.fees)} · Steuern: ${eur(r.taxes)}

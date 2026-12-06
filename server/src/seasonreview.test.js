@@ -12,6 +12,7 @@ const { settings } = await import('./settings.js');
 const { Store } = await import('./store.js');
 const { Game } = await import('./game.js');
 const { tradeFigures, pickTitles, maxDrawdown } = await import('./seasonreview.js');
+const { analyzeTrades, journalStatsOf } = await import('./tradejournal.js');
 const { hasIcon } = await import('../public/js/icons.js');
 
 Object.assign(settings.game, { dayMs: 60_000, tickMs: 1000, staticCorridor: 0.5, dynamicCorridor: 0.3, marketHaltPct: 0.5, recallsEnabled: false });
@@ -52,8 +53,17 @@ test('Kennzahlen: bester Trade, Fehlgriff, offene Position, meistgehandelte Akti
   assert.equal(k.worst.symbol, 'BBB');
   assert.equal(k.worst.pnl, -52, 'Teilausführungen zusammengefasst');
   assert.equal(k.worst.qty, 50);
-  assert.equal(k.closed, 3);
+  assert.equal(k.closed, 2, 'Teilausführungen einer Order = ein Trade (wie die Trade-Auswertung im Depot)');
   assert.equal(k.wins, 1);
+  assert.equal(k.winRate, 0.5);
+  assert.equal(k.bestOpen.symbol, 'CCC', 'offene Position getrennt als Buchgewinn');
+  assert.equal(k.worstOpen.symbol, 'DDD');
+  // eine Definition: gleiche Zahlen wie Trade-Auswertung und Journal im Depot
+  const js = journalStatsOf(analyzeTrades(fills, { account: 'me' }));
+  assert.equal(k.closed, js.closedTrades);
+  assert.equal(k.winRate, js.winRate);
+  assert.equal(k.best.pnl, js.best);
+  assert.equal(k.worst.pnl, js.worst);
   assert.equal(k.top.symbol, 'BBB', 'meistgehandelt nach Anzahl Ausführungen');
   assert.equal(k.top.fills, 3);
   assert.equal(k.top.name, 'Firma BBB');
@@ -63,15 +73,17 @@ test('Kennzahlen: bester Trade, Fehlgriff, offene Position, meistgehandelte Akti
   assert.equal(k.taxFills, 10);
   assert.equal(k.fills, 6);
 
-  // offene Position zum Saisonende: Short DDD liegt 10 € hinten, Long CCC 30 € vorn – realisiert ist größer
+  // nur offene Positionen: kein „Trade“, aber Buchgewinn/-verlust – Short DDD 10 € hinten, Long CCC 30 € vorn
   const open = tradeFigures([], { account: 'me', positions: { CCC: { qty: 10, avgCost: 5 }, DDD: { qty: -10, avgCost: 30 } }, priceOf: (s) => ({ CCC: 8, DDD: 31 })[s], nameOf: (s) => s });
-  assert.equal(open.best.kind, 'open');
-  assert.equal(open.best.symbol, 'CCC');
-  assert.equal(open.best.pnl, 30);
-  assert.equal(open.best.pct, 60);
-  assert.equal(open.worst.symbol, 'DDD');
-  assert.equal(open.worst.pnl, -10);
-  assert.equal(open.worst.side, 'short');
+  assert.equal(open.best, null);
+  assert.equal(open.worst, null);
+  assert.equal(open.bestOpen.kind, 'open');
+  assert.equal(open.bestOpen.symbol, 'CCC');
+  assert.equal(open.bestOpen.pnl, 30);
+  assert.equal(open.bestOpen.pct, 60);
+  assert.equal(open.worstOpen.symbol, 'DDD');
+  assert.equal(open.worstOpen.pnl, -10);
+  assert.equal(open.worstOpen.side, 'short');
 });
 
 test('Titel: deterministisch, höchstens drei, Icons bekannt', () => {

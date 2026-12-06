@@ -5,7 +5,7 @@ import { Press } from '../press.js';
 import { MktAi } from '../mktai.js';
 import { Experience } from '../experience.js';
 import { bumpOrderId, roundTick } from '../orderbook.js';
-import { COMPANIES, SECTORS, SECTOR_OF, createMacro } from '../world.js';
+import { COMPANIES, SECTORS, SECTOR_OF, createMacro, MOOD_MAX } from '../world.js';
 import { INSTRUMENTS, Assets, initAsset } from '../assets.js';
 import { Credit } from '../credit.js';
 import { updateAnalysts } from '../fundamentals.js';
@@ -17,7 +17,7 @@ import { SCENARIOS } from '../scenarios.js';
 import { Ipo } from '../ipo.js';
 import { MarkPool } from '../markpool.js';
 import { Agm } from '../agm.js';
-import { SeasonReview } from '../seasonreview.js';
+import { SeasonReview, repairSeasonIndexStart } from '../seasonreview.js';
 import { Career } from '../career.js';
 import { PlayerAi } from '../playerai.js';
 import { Stage } from '../stage.js';
@@ -27,7 +27,7 @@ import { Unlocks } from '../unlocks.js';
 import { TradeJournal } from '../tradejournal.js';
 import { Portrait } from '../portrait.js';
 import { Predict } from '../predict.js';
-import { AfterHours } from '../afterhours.js';
+import { AfterHours, repairWeekRecaps } from '../afterhours.js';
 import { Analyses } from '../analyses.js';
 import { Causes } from '../causes.js';
 import { Population } from '../population.js';
@@ -51,7 +51,7 @@ import { Todos } from '../todo.js';
 import { Derivs } from '../derivatives.js';
 import { Indices } from '../indices.js';
 import { ETFS, Etfs } from '../etf.js';
-import { Tax } from '../tax.js';
+import { Tax, repairTaxPots } from '../tax.js';
 import { Holdings } from '../holdings.js';
 import { Delist } from '../delist.js';
 import { Spinoff } from '../spinoff.js';
@@ -83,6 +83,8 @@ export function load(g) {
   g.cases = core.cases ?? [];
   g.market = core.market ?? { phase: 'closed', date: null, openUncrossAt: 0, closeUncrossAt: 0, lastCloseAt: 0 };
   g.macro = meta.macro ?? createMacro();
+  // Marktstimmung höchstens ±MOOD_MAX (world.js nudgeMood) – ältere Stände klebten an der harten Grenze ±1 („−100“)
+  if (Number.isFinite(g.macro.sentiment)) g.macro.sentiment = Math.max(-MOOD_MAX, Math.min(MOOD_MAX, g.macro.sentiment));
   // ältere Spielstände: neue Branchen (ab 0.25) bekommen eine neutrale Stimmung
   for (const k of Object.keys(SECTORS)) { g.macro.sectorMood[k] ??= 0; if (g.macro.moodAvg) g.macro.moodAvg[k] ??= 0; }
   g.tickCount = 0;
@@ -243,6 +245,9 @@ export function load(g) {
   g.repairs = core.repairs ?? {};
   try { repairOffHoursLast(g); } catch (e) { console.warn('[kurs] Reparatur', e.message); }
   try { repairKiTexts(g); } catch (e) { console.warn('[ki-texte] Reparatur', e.message); }   // alte KI-Texte mit Sprachfehlern (kirepair.js)
+  try { repairSeasonIndexStart(g); } catch (e) { console.warn('[rückblick] Reparatur', e.message); }
+  try { repairTaxPots(g); } catch (e) { console.warn('[steuer] Reparatur', e.message); }
+  try { repairWeekRecaps(g); } catch (e) { console.warn('[wochenrückblick] Reparatur', e.message); }   // nach dem Saisonstart-Index
   g.prog.refresh();
 }
 

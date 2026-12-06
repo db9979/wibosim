@@ -237,7 +237,7 @@ registerTodo('orders', (g, p, ctx) => {
     for (const o of s.book.openOrdersOf(p.id)) if (o.tif === 'day' || (o.expireAt && o.expireAt <= ctx.closeAt)) n++;
   }
   if (!n) return [];
-  return [{ id: 'orders-day', group: 'watch', icon: 'hourglass', title: `${n} Order${n === 1 ? '' : 's'} verfall${n === 1 ? 't' : 'en'} bei Handelsschluss`,
+  return [{ id: 'orders-day', group: 'watch', icon: 'hourglass', title: `${n} Order${n === 1 ? '' : 's'} ${n === 1 ? 'verfällt' : 'verfallen'} bei Handelsschluss`,
     detail: 'Tagesgültige Orders werden nach der Schlussauktion gelöscht – bei Bedarf neu aufgeben oder länger gültig machen.', count: n, deadline: ctx.closeAt, target: { view: 'depot' } }];
 });
 

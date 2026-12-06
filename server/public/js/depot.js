@@ -6,7 +6,7 @@ import { toast, ask, gl } from './ui.js';
 import { prefill } from './trade.js';
 import { pendingFor, pendingRowDepot } from './pending.js';
 import { derivDepotHtml } from './derivs.js';
-import { esc, $, int, num, kurs, eur, pct, chg, chgEur, frac, dirCls, countdown, now, when, dateY, patch, store, uid } from './util.js';
+import { esc, $, int, num, kurs, eur, pct, chg, chgEur, frac, dirCls, countdown, now, when, dateY, patch, store, uid, plural } from './util.js';
 import { logo } from './logos.js';
 import { icon } from './icons.js';
 import { coachCardHtml } from './coach.js';
@@ -242,7 +242,7 @@ function render() {
       ${p.kind === 'main' ? `<button type="button" class="sv-teaser" data-act="seasonReview">${icon('season', { size: 20 })}<span><b>Saisonrückblick</b><small>Zwischenstand: Rendite gegen den WIBO-10, bester Trade, Platz und deine Titel</small></span>${icon('go', { size: 16 })}</button>` : ''}
       ${marginHtml(p, usage)}
       ${p.rules?.symbols ? `<p class="muted">Battle-Regel: nur ${esc(p.rules.label ? `${p.rules.label} (${p.rules.symbols.join(', ')})` : p.rules.symbols.join(', '))} handelbar.</p>` : ''}${p.rules?.noShort ? `<p class="muted">${p.kind === 'fund' ? 'Fonds-Regel' : 'Battle-Regel'}: keine Leerverkäufe.</p>` : ''}${p.rules?.noLever ? '<p class="muted">Battle-Regel: keine Hebelprodukte.</p>' : ''}
-      ${comp && (comp.cases || comp.fines) ? `<p class="muted small">Börsenaufsicht: ${int(comp.cases)} Verfahren · ${int(comp.warnings)} Verwarnung(en) · ${int(comp.fines)} Bußgeld(er), gesamt ${eur(comp.finedTotal)}</p>` : ''}
+      ${comp && (comp.cases || comp.fines) ? `<p class="muted small">Börsenaufsicht: ${int(comp.cases)} Verfahren · ${int(comp.warnings)} ${plural(comp.warnings, 'Verwarnung', 'Verwarnungen')} · ${int(comp.fines)} ${plural(comp.fines, 'Bußgeld', 'Bußgelder')}, gesamt ${eur(comp.finedTotal)}</p>` : ''}
     </div></div>
     ${p.kind === 'main' ? coachCardHtml() : ''}
     <div class="card"><h2 class="card-h">Positionen <span class="muted small">${int(pos.length)}</span></h2><div class="body flush scroll-x">

@@ -3,7 +3,7 @@
 // firmesg.js, firmabroad.js, firmsubs.js, firmlabor.js); hier nur Darstellung und Rückfragen.
 import { ask } from './ui.js';
 import { S } from './state.js';
-import { esc, int, num, frac, tdIn } from './util.js';
+import { esc, int, num, frac, tdIn, plural } from './util.js';
 import { dayLbl } from './days.js';
 import { mio, sMio, card, help } from './firmfmt.js';
 
@@ -98,7 +98,7 @@ function councilHtml(L) {
   const hist = L.hist?.length ? `<ul class="small firm-dec">${L.hist.map((h) => `<li>${esc(dayLbl(h.day, { year: false }))}: +${pP(h.w)} (${esc(HOW[h.how] ?? h.how)}, Forderung ${pP(h.demand)})${h.note ? ` – ${esc(h.note)}` : ''}</li>`).join('')}</ul>` : '<p class="small muted">Noch keine Tarifrunde.</p>';
   return card('fplCouncil', 'Betriebsrat und Belegschaft', `
     <p class="small">Vertrauen des Betriebsrats: <b>${int(L.trust)} von 100</b> – höher heißt: Kompromisse werden eher angenommen.</p>
-    <p class="small">Fluktuation: <b>${pc(L.turnover, 0)}</b> im Jahr${L.turnover > 0.1 ? ' <span class="down">(über 10 %: Einarbeitung kostet je Quartal)</span>' : ''}${L.strikes ? ` · ${int(L.strikes)} Streik(s) in Tarifrunden` : ''}</p>
+    <p class="small">Fluktuation: <b>${pc(L.turnover, 0)}</b> im Jahr${L.turnover > 0.1 ? ' <span class="down">(über 10 %: Einarbeitung kostet je Quartal)</span>' : ''}${L.strikes ? ` · ${int(L.strikes)} ${plural(L.strikes, 'Streik', 'Streiks')} in Tarifrunden` : ''}</p>
     <h3 class="h4">Abschlüsse</h3>${hist}`);
 }
 
@@ -107,7 +107,7 @@ function marketsHtml(f, a) {
   const rows = a.markets.map((m) => `<li class="fpl-mkt">
       <div><b>${esc(m.name)}</b> <span class="badge-s">${['Anlauf', 'Aufbau', 'etabliert'][m.stage] ?? 'etabliert'} · ${pc(m.ramp)}</span>${m.tariff ? ` <span class="badge-s halt">Zölle −${pc(m.tariff.k)}</span>` : ''}
       <small class="block muted">Umsatzanteil ${pc(m.rev, 1)} · Gewinn ${sMio(m.gainE)} je Quartal · ${esc(m.code)} ${num(m.rate, 3)} (Bezug ${num(m.ref, 3)})${m.fxSum ? ` · Wechselkurs bisher ${sMio(m.fxSum)}` : ''}</small>
-      <small class="block">${m.hedge ? `Abgesichert zu ${num(m.hedge.rate, 3)}, noch ${int(Math.max(0, m.hedge.left))} Quartal(e)` : `<span class="muted">nicht abgesichert</span> – Gebühr etwa ${mio(m.hedgeFee)} je Quartal`}</small></div>
+      <small class="block">${m.hedge ? `Abgesichert zu ${num(m.hedge.rate, 3)}, noch ${int(Math.max(0, m.hedge.left))} ${plural(Math.max(0, m.hedge.left), 'Quartal', 'Quartale')}` : `<span class="muted">nicht abgesichert</span> – Gebühr etwa ${mio(m.hedgeFee)} je Quartal`}</small></div>
       <div class="row-actions">${m.hedge ? '' : `<button type="button" class="btn small ghost" data-act="fplHedge" data-id="${esc(m.id)}" data-name="${esc(m.name)}" data-cur="${esc(m.cur)}" data-fee="${esc(mio(m.hedgeFee))}"${dis(f)}>Absichern</button>`}<button type="button" class="btn small ghost danger" data-act="fplLeave" data-id="${esc(m.id)}" data-name="${esc(m.name)}" data-exit="${esc(mio(m.exit))}" data-cost="${esc(mio(m.cost))}"${dis(f)}>Rückzug</button></div></li>`).join('');
   return card('fplMarkets', `Auslandsmärkte <span class="muted small">${int(a.markets.length)} von ${int(a.max)}</span>`, `
     ${a.markets.length ? `<p class="small">Auslandsanteil am Umsatz: <b>${pc(a.foreignShare, 1)}</b>${a.pressure > 0.2 ? ` · <span class="down">Zolldruck ${pc(a.pressure)}</span>` : ''}</p><ul class="plain fpl-list">${rows}</ul>` : `<p class="muted small">Noch kein Auslandsmarkt.${a.minReports ? ` Eintritt ab ${int(a.minReports)} Quartalsberichten.` : ''}</p>`}
@@ -154,7 +154,7 @@ function subsHtml(f, x) {
       }
     } else if (s.status === 'boerse' && s.listed) acts.push(`<button type="button" class="btn small ghost" data-act="fplSubStake" data-id="${esc(s.id)}" data-name="${esc(s.name)}" data-val="${esc(mio(s.listed.value ?? 0))}"${dis(f)}>Restanteil verkaufen${s.listed.value ? ` (${mio(s.listed.value)})` : ''}</button>`);
     return `<li class="fpl-sub"><div><b>${esc(s.name)}</b> <span class="badge-s">${esc(s.statusText)}</span>
-      <small class="block muted">${pc(s.share, 1)} des Konzerngewinns · seit ${int(s.heldQ)} Quartal(en)${s.invested ? ` · investiert ${mio(s.invested)}` : ''}${s.pending ? ' · Ertrag kommt mit dem nächsten Bericht' : ''}${s.from?.prods?.length ? ` · Produkte: ${esc(s.from.prods.join(', '))}` : ''}</small>
+      <small class="block muted">${pc(s.share, 1)} des Konzerngewinns · seit ${int(s.heldQ)} ${plural(s.heldQ, 'Quartal', 'Quartalen')}${s.invested ? ` · investiert ${mio(s.invested)}` : ''}${s.pending ? ' · Ertrag kommt mit dem nächsten Bericht' : ''}${s.from?.prods?.length ? ` · Produkte: ${esc(s.from.prods.join(', '))}` : ''}</small>
       ${s.budgetPct ? `<small class="block">Nächstes Quartal: ${mio(s.budgetNext)} aus dem Budget</small>` : ''}</div>
       <div class="row-actions">${acts.join('')}</div></li>`;
   }).join('');
@@ -168,7 +168,7 @@ export function plusPubHtml(f, sec) {
   const x = f.plus;
   if (!x) return '';
   const parts = [];
-  if (x.esg) parts.push(`<div class="fpl-head">${letter(x.esg.letter)}<div><b>Verantwortungs-Rating ${esc(x.esg.letter)}</b><small class="block muted">Glaubwürdigkeit der Angaben ${int(x.esg.cred)} von 100${x.esg.claim ? ` · Selbstauskunft: ${esc(x.esg.claim)}` : ''}${x.esg.exposed ? ` · <span class="down">${int(x.esg.exposed)}× Greenwashing-Vorwurf</span>` : ''}${x.esg.boycotts ? ` · ${int(x.esg.boycotts)} Boykott(e)` : ''}</small>${x.esg.fund ? `<small class="block">${esc(x.esg.fund)}</small>` : ''}</div></div>`);
+  if (x.esg) parts.push(`<div class="fpl-head">${letter(x.esg.letter)}<div><b>Verantwortungs-Rating ${esc(x.esg.letter)}</b><small class="block muted">Glaubwürdigkeit der Angaben ${int(x.esg.cred)} von 100${x.esg.claim ? ` · Selbstauskunft: ${esc(x.esg.claim)}` : ''}${x.esg.exposed ? ` · <span class="down">${int(x.esg.exposed)}× Greenwashing-Vorwurf</span>` : ''}${x.esg.boycotts ? ` · ${int(x.esg.boycotts)} ${plural(x.esg.boycotts, 'Boykott', 'Boykotte')}` : ''}</small>${x.esg.fund ? `<small class="block">${esc(x.esg.fund)}</small>` : ''}</div></div>`);
   if (x.labor?.last || x.labor?.open) parts.push(`<p class="small">Tarif: ${x.labor.open ? `Runde läuft (Forderung ${pP(x.labor.open.demand)}${x.labor.open.stage === 'warnstreik' ? ', Warnstreik' : ''})` : `zuletzt +${pP(x.labor.last.w)} (${esc({ einigung: 'Einigung', hart: 'hartes Angebot', schlichtung: 'Schlichtung', streik: 'nach Streik' }[x.labor.last.how] ?? x.labor.last.how)})`}</p>`);
   if (x.abroad) parts.push(`<p class="small">Ausland: ${esc(x.abroad.countries.join(', '))} · Auslandsanteil ${pc(x.abroad.foreignShare, 1)}</p>`);
   if (x.subs) parts.push(`<p class="small">Töchter: ${x.subs.subs.map((s) => `${esc(s.name)} (${pc(s.share)}${s.symbol ? `, ${esc(s.symbol)}` : ''})`).join(', ')}</p>`);

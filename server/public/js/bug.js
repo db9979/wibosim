@@ -4,7 +4,7 @@ import { art } from './art.js';
 import { S, loggedIn } from './state.js';
 import { api, trail, errorLog, logError, conn } from './net.js';
 import { toast, openModal, coarse } from './ui.js';
-import { esc, $ } from './util.js';
+import { esc, $, plural } from './util.js';
 
 // ---------------------------------------------------------------- Fehler mitschneiden
 function markBug() { const d = $('#bugDot'); if (d) d.hidden = false; }
@@ -109,7 +109,7 @@ export async function openBugReport() {
       <fieldset class="bug-incl"><legend>Mitschicken</legend>
         <label><input type="checkbox" name="shot" ${shot ? 'checked' : 'disabled'}> Screenshot der aktuellen Ansicht${shot ? '' : ` <span class="muted small">(${anon ? 'nur nach der Anmeldung' : 'in diesem Browser nicht möglich'})</span>`}</label>
         ${shot ? `<img class="bug-shot" src="${shot}" alt="Vorschau des Screenshots">` : ''}
-        <label><input type="checkbox" name="logs" checked> Technische Protokolle: ${errs.length} Fehlermeldung(en), ${acts.length} letzte Aktion(en)</label>
+        <label><input type="checkbox" name="logs" checked> Technische Protokolle: ${errs.length} ${plural(errs.length, 'Fehlermeldung', 'Fehlermeldungen')}, ${acts.length} ${plural(acts.length, 'letzte Aktion', 'letzte Aktionen')}</label>
         <label><input type="checkbox" name="ctx" checked> Spielstand &amp; Technik (Ansicht, Wertpapier, Phase, Version, Browser)</label>
         <details><summary>Was genau wird gesendet?</summary>
           <pre class="bug-pre">${esc(JSON.stringify({ kontext: ctx, fehler: errs, aktionen: acts }, null, 2))}</pre>
