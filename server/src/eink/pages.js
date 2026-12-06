@@ -11,6 +11,7 @@ import { indication, indexIndication, preMarket, dayBase } from '../offex.js';
 import { INDEX_SYMBOLS } from '../world.js';
 import { noteState } from './notes.js';
 import { catOf } from '../../public/js/notifycore.js';
+import { liveModel, LIVE_PAGE_IDS, LIVE_RIGHT, LIVE_BODY, qrLink, qrBlock } from './livepages.js';
 
 export const PAGES = [
   { id: 'markt', title: 'Markt & Depot' },
@@ -21,14 +22,18 @@ export const PAGES = [
   { id: 'briefing', title: 'Morgen-Briefing' },               // vor der Eröffnung; in der Nachtruhe immer das Nachtbild
   { id: 'abend', title: 'Abendbilanz' },                      // dein Tag nach Börsenschluss
   { id: 'benachrichtigungen', title: 'Benachrichtigungen' },   // eigene Benachrichtigungen (unten, „Benachrichtigungen“)
+  { id: 'kurse', title: 'Kurse' },                            // Kursbilder der größten Depotwerte und der Merkliste (livepages.js)
+  { id: 'gross', title: 'Großanzeige' },                      // ein Wert riesig: Depotwert oder ein Kürzel
+  { id: 'battle', title: 'Battle live' },                     // nur während eines laufenden Battles
+  { id: 'abendhandel', title: 'Abend- & Wochenendhandel' },   // nur außerhalb der Börsenzeit
 ];
 export const PAGE_IDS = PAGES.map((p) => p.id);
 export const NOTE_PAGE = 'benachrichtigungen';
 /** Seiten, die man selbst zuschaltet (ab Werk aus, kommen auch zu bestehenden Auswahlen nicht von selbst dazu) */
-export const OPTIONAL_PAGES = [NOTE_PAGE, 'briefing', 'abend'];
+export const OPTIONAL_PAGES = [NOTE_PAGE, 'briefing', 'abend', 'kurse', 'gross', 'battle', 'abendhandel'];
 /** Nachtbild in der Nachtruhe (Morgen-Briefing mit „Nachtruhe bis …“); keine wählbare Seite */
 export const NIGHT_PAGE = 'nacht';
-const HEAD = { markt: 'Markt & Depot', meldungen: 'Meldungen', firma: 'Meine Firma', aufgaben: 'Aufgaben & Ligen', merkliste: 'Merkliste', briefing: 'Morgen-Briefing', abend: 'Abendbilanz' };
+const HEAD = { markt: 'Markt & Depot', meldungen: 'Meldungen', firma: 'Meine Firma', aufgaben: 'Aufgaben & Ligen', merkliste: 'Merkliste', briefing: 'Morgen-Briefing', abend: 'Abendbilanz', kurse: 'Kurse', gross: 'Großanzeige', battle: 'Battle live', abendhandel: 'Außerbörslich' };
 
 const [K, D, L, WH] = LEVELS;   // Schwarz, Dunkelgrau, Hellgrau, Weiß
 const PX = 26, RX = W - PX, CW = W - 2 * PX;   // Rand links/rechts, nutzbare Breite
@@ -376,7 +381,7 @@ export function buildModel(g, p, id, ctx = {}) {
   const now = ctx.now ?? Date.now();
   const data = id === 'markt' ? marketModel(g, p) : id === 'meldungen' ? newsModel(g, p, now) : id === 'firma' ? firmModel(g, p)
     : id === 'merkliste' ? watchModel(g, p) : id === 'briefing' ? briefingModel(g, p, now, ctx.rest) : id === 'abend' ? eveningModel(g, p, now, ctx.memo)
-      : tasksModel(g, p, now, ctx.memo);
+      : LIVE_PAGE_IDS.includes(id) ? liveModel(g, p, id, now) : tasksModel(g, p, now, ctx.memo);
   return { id, head: HEAD[id], data, foot: { index: ctx.index ?? 1, count: ctx.count ?? PAGES.length, battery: Number.isFinite(ctx.battery) ? Math.round(ctx.battery / 5) * 5 : null, wifi: ctx.wifi ?? null, update: ctx.update ?? null } };
 }
 
@@ -411,22 +416,47 @@ function bar(x, y, w, h, frac, fill = K) {
   return `${R(x + 1, y + 1, w - 2, h - 2, { stroke: K, sw: 2, r: h / 2 })}${f > 0 ? R(x + 3, y + 3, Math.max(h - 6, (w - 6) * f), h - 6, { fill, r: (h - 6) / 2 }) : ''}`;
 }
 
-function frame(m, body, stand) {
+/** Untere Kante des QR-Codes (unten rechts; darunter Ruhezone bis zum Rand) */
+const QR_BOTTOM = 780;
+/** Seiteninhalt (gezeichnet für 56…design) gleichmäßig verkleinert in den Bereich y0…bottom */
+function fitBody(body, y0, design, bottom) {
+  if (y0 === 56 && design === bottom) return body;
+  const s = (bottom - y0) / (design - 56);
+  const tf = `translate(${((W * (1 - s)) / 2).toFixed(2)} ${(y0 - 56 * s).toFixed(2)}) scale(${s.toFixed(4)})`;
+  return `<g transform="${tf}">${body}</g>`;
+}
+/**
+ * Rahmen: Kopfzeile, Inhalt, Fußzeile (Stand, Seitenpunkte, Akku). lay.qr = QR-Code unten rechts (livepages.js qrBlock):
+ * Fußzeile rückt links daneben, der Inhalt endet über dem Code (lay.bottom). Seiten, die für 56…744 gezeichnet sind
+ * (lay.design = 744), werden dafür gleichmäßig verkleinert; die neuen Seiten zeichnen gleich bis lay.bottom.
+ */
+function frame(m, body, stand, lay = { qr: null, design: 744, bottom: 744 }) {
   const head = `WiBoSim · ${m.head}`;
   const right = m.right ?? '';
   const rw = right ? textWidth(right, 17, { weight: 600 }) : 0;
   const f = m.foot;
+  const qr = lay.qr;
+  const fr = qr ? qr.x - 16 : RX;   // rechte Kante der Fußzeile
+  const standTxt = stand ? `Stand ${stand}` : '';
+  const akku = f.battery === null ? '' : `Akku ${f.battery} %`;
+  let dx = 22, x0 = W / 2 - ((f.count - 1) * dx) / 2, rOn = 6.5, rOff = 5.5;
+  if (qr) {
+    const l = PX + (standTxt ? textWidth(standTxt, 16) + 14 : 0), r = fr - (akku ? textWidth(akku, 16) + 14 : 0);
+    dx = Math.min(22, (r - l) / Math.max(1, f.count));
+    x0 = (l + r) / 2 - ((f.count - 1) * dx) / 2;
+    if (dx < 18) { rOn = Math.max(3, dx * 0.34); rOff = Math.max(2.5, dx * 0.28); }
+  }
   const dots = [];
-  const dx = 22, x0 = W / 2 - ((f.count - 1) * dx) / 2;
   for (let i = 0; i < f.count; i++) {
-    const cx = x0 + i * dx;
-    dots.push(i + 1 === f.index ? `<circle cx="${cx}" cy="764" r="6.5" fill="${K}"/>` : `<circle cx="${cx}" cy="764" r="5.5" fill="none" stroke="${D}" stroke-width="2"/>`);
+    const cx = +(x0 + i * dx).toFixed(1);
+    dots.push(i + 1 === f.index ? `<circle cx="${cx}" cy="764" r="${rOn}" fill="${K}"/>` : `<circle cx="${cx}" cy="764" r="${rOff}" fill="none" stroke="${D}" stroke-width="2"/>`);
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${R(0, 0, W, H, { fill: WH })}
     ${T(PX, 42, fit(head, 17, CW - rw - 16, { weight: 600 }), { size: 17, w: 600 })}${right ? T(RX, 42, right, { size: 17, w: 600, c: D, a: 'end' }) : ''}
     ${Ln(PX, 53, RX, 53, K, 2)}
-    ${m.band ? bandSvg(m.band, body) : body}
-    ${f.update ? T(PX, 744, f.update, { size: 14, w: 600, c: K }) : ''}${f.wifi ? T(RX, 744, f.wifi, { size: 14, c: D, a: 'end' }) : ''}${T(PX, 770, stand ? `Stand ${stand}` : '', { size: 16, c: D })}${dots.join('')}${T(RX, 770, f.battery === null ? '' : `Akku ${f.battery} %`, { size: 16, c: D, a: 'end' })}
+    ${m.band ? bandSvg(m.band, body, lay.design, lay.bottom) : fitBody(body, 56, lay.design, lay.bottom)}
+    ${f.update ? T(PX, 744, f.update, { size: 14, w: 600, c: K }) : ''}${f.wifi ? T(fr, 744, f.wifi, { size: 14, c: D, a: 'end' }) : ''}${T(PX, 770, standTxt, { size: 16, c: D })}${dots.join('')}${T(fr, 770, akku, { size: 16, c: D, a: 'end' })}
+    ${qr ? qr.svg : ''}
   </svg>`;
 }
 
@@ -861,8 +891,12 @@ const BODY = { markt: svgMarkt, meldungen: svgMeldungen, firma: svgFirma, aufgab
 
 /** SVG einer Seite; stand = Uhrzeit der letzten inhaltlichen Änderung („08:24“) */
 export function pageSvg(m, stand) {
-  if (m.id === NOTE_PAGE) return frame({ ...m, right: fit(m.data.fresh ? `${m.data.fresh} neu` : 'nichts Neues', 17, 250, { weight: 600 }) }, svgNotes(m.data), stand);
-  return frame({ ...m, right: fit(RIGHT[m.id](m.data), 17, 250, { weight: 600 }) }, BODY[m.id](m.data), stand);
+  const qr = qrBlock(m.foot?.qr, RX, QR_BOTTOM);
+  const bottom = qr ? Math.min(744, qr.y - 10) : 744;
+  const lay = { qr, design: 744, bottom };
+  if (m.id === NOTE_PAGE) return frame({ ...m, right: fit(m.data.fresh ? `${m.data.fresh} neu` : 'nichts Neues', 17, 250, { weight: 600 }) }, svgNotes(m.data), stand, lay);
+  if (LIVE_PAGE_IDS.includes(m.id)) return frame({ ...m, right: fit(LIVE_RIGHT[m.id](m.data), 17, 250, { weight: 600 }) }, LIVE_BODY[m.id](m.data, bottom), stand, { ...lay, design: bottom });
+  return frame({ ...m, right: fit(RIGHT[m.id](m.data), 17, 250, { weight: 600 }) }, BODY[m.id](m.data), stand, lay);
 }
 
 // ---------------------------------------------------------------- Benachrichtigungen (Weg „Infomonitor“, eink/notes.js)
@@ -884,15 +918,21 @@ export function withNotes(g, p, id, ctx = {}) {
   if (id === NOTE_PAGE) {
     const open = new Set(st.open.map((x) => x.id));
     const items = st.live.slice(0, 8).map((x) => ({ id: x.id, when: when(x.ts, now, tz), tag: noteTag(x.cat), title: x.title, text: x.text, fresh: open.has(x.id), urgent: !!x.urgent }));
-    return {
+    const nm = {
       id, head: 'Benachrichtigungen', data: { fresh: st.open.length, items, older: Math.max(0, st.live.length - items.length) },
       foot: { index: ctx.index ?? 1, count: ctx.count ?? 4, battery: Number.isFinite(ctx.battery) ? Math.round(ctx.battery / 5) * 5 : null, wifi: ctx.wifi ?? null, update: ctx.update ?? null },
     };
+    const q = qrLink(p, id, nm.data);
+    if (q) nm.foot.qr = q;
+    return nm;
   }
   // Nachtbild: Morgen-Briefing mit „Nachtruhe bis …“ (ctx.rest)
   const m = id === NIGHT_PAGE ? buildModel(g, p, 'briefing', { ...ctx, rest: ctx.rest ?? 'Nachtruhe' }) : buildModel(g, p, id, ctx);
   const b = st.open[0];
   if (b) m.band = { id: b.id, when: when(b.ts, now, tz), tag: noteTag(b.cat), title: b.title, text: b.text, more: st.open.length - 1 };
+  // QR-Code zum passenden Bereich im Spiel (Teil der Fußzeile: ein- oder ausgeschaltet zählt als wesentliche Änderung)
+  const q = qrLink(p, id, m.data);
+  if (q) m.foot.qr = q;
   return m;
 }
 
@@ -904,7 +944,7 @@ export function noteIdsOf(m) {
 }
 
 /** Meldungsband unter der Kopfzeile (invertiert: weiße Schrift auf Schwarz); der Seiteninhalt rückt verkleinert darunter */
-function bandSvg(b, body) {
+function bandSvg(b, body, design = 744, bottom = 744) {
   const top = 62, pad = 14, iw = CW - 2 * pad;
   const more = b.more > 0 ? `+${b.more} weitere` : '';
   const mw = more ? textWidth(more, 15, { weight: 700 }) + 12 : 0;
@@ -917,10 +957,8 @@ function bandSvg(b, body) {
   if (more) o.push(T(RX - pad, top + pad + 14, more, { size: 15, w: 700, c: WH, a: 'end' }));
   lines.forEach((l, i) => o.push(T(PX + pad, top + pad + 18 + 8 + 20 + i * 27, l, { size: 22, w: 700, c: WH })));
   if (sub) o.push(T(PX + pad, top + pad + 18 + 8 + 20 + lines.length * 27, sub, { size: 18, c: WH }));
-  // Inhalt der Seite (gezeichnet für 56…744) gleichmäßig verkleinert in den Platz unter dem Band
-  const y0 = top + h + 4, s = (744 - y0) / (744 - 56);
-  const tf = `translate(${((W * (1 - s)) / 2).toFixed(2)} ${(y0 - 56 * s).toFixed(2)}) scale(${s.toFixed(4)})`;
-  return `${o.join('')}<g transform="${tf}">${body}</g>`;
+  // Inhalt der Seite (gezeichnet für 56…design) gleichmäßig verkleinert in den Platz unter dem Band
+  return `${o.join('')}${fitBody(body, top + h + 4, design, bottom)}`;
 }
 
 function svgNotes(d) {
@@ -997,3 +1035,6 @@ export function setupSvg({ code, url, fw = '', battery = null }) {
   if (Number.isFinite(battery)) o.push(T(W - 30, 770, `Akku ${Math.round(battery / 5) * 5} %`, { size: 16, c: D, a: 'end' }));
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${R(0, 0, W, H, { fill: WH })}${o.join('')}</svg>`;
 }
+
+// Bausteine für die weiteren Seiten (eink/livepages.js: Kurse, Großanzeige, Battle live, Abend- & Wochenendhandel)
+export { K, D, L, WH, PX, RX, CW, num, sgn, pct, eur, hm, wd, sameDay, when, dir, heldSet, LIVE_PHASES, r2, countdown, esc, T, R, Ln, tri, delta, bar };

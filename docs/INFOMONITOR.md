@@ -1,6 +1,6 @@
 # Infomonitor (E-Ink): Xteink X3 als WiBoSim-Anzeige
 
-Ein Xteink X3 (E-Ink-Lesegerät, ESP32-C3, Display 792 × 528 Pixel) bekommt eine eigene Firmware und zeigt danach bis zu acht
+Ein Xteink X3 (E-Ink-Lesegerät, ESP32-C3, Display 792 × 528 Pixel) bekommt eine eigene Firmware und zeigt danach bis zu zwölf
 Seiten des Spielers – auch wenn WiBoSim nirgends offen ist:
 
 | Seite | Inhalt |
@@ -13,15 +13,21 @@ Seiten des Spielers – auch wenn WiBoSim nirgends offen ist:
 | Morgen-Briefing (zuschaltbar, `briefing`) | Eröffnung mit Countdown, WIBO-10 (vorbörslich als Indikation), bis 5 Depot- und Merklistenwerte (Depot zuerst, nach Wert) mit vorbörslicher Indikation („Ind.“) bzw. Schlusskurs, wichtigste Meldung seit Börsenschluss (Ad-hoc und eigene Werte zuerst), Termine des (nächsten) Handelstags: eigene Werte sowie Konjunktur und Zinsentscheid. In der Nachtruhe ist es das **Nachtbild** (oben rechts „Nachtruhe bis 7:00“, ohne Seitenpunkte) – auch wenn die Seite nicht eingeschaltet ist |
 | Abendbilanz (zuschaltbar, `abend`) | dein Tag: Depot ± in Euro und Prozent, Depotwert und Saisonrendite, beste und schwächste Position (Euro und Prozent), erledigte Tagesaufgaben mit XP, Ligaplatz mit Veränderung seit gestern, WIBO-10 heute. Im Handel als „Zwischenstand“, am Wochenende „Letzter Handelstag“ |
 | Benachrichtigungen (zuschaltbar) | die eigenen Benachrichtigungen der letzten 24 Stunden mit Uhrzeit, neue markiert (siehe „Benachrichtigungen“) |
+| Kurse (zuschaltbar, `kurse`) | bis 4 Kursbilder: die größten Depotwerte (höchstens 2, wenn die Merkliste Werte hat) und die Merkliste. Je Wert Kürzel, Name, Kurs, Veränderung (Basis wie im Spiel, `dayChangePct`) und ein Kursbild als scharfe 1-Bit-Linie mit Achsenmarken rechts (Hoch, Tief, letzter Kurs schwarz hinterlegt), gestrichelt der Vortagesschluss, optional gerastert gefüllt. Zeitraum Tag (Minutenkerzen der Sitzung auf festem Zeitraster, im Handel füllt sich das Bild von links), 1 Woche oder 1 Monat (Tagesschlusskurse, gestrichelt der Schluss davor). Außerhalb des Handels „Schluss“, „außerb.“ (Abend-/Wochenendkurs `s.ah`, darunter Schluss und Zeit) und „Ind.“ (vorbörsliche Indikation) |
+| Großanzeige (zuschaltbar, `gross`) | ein Wert riesig, lesbar aus der Entfernung: Depotwert (mit Tages-Euro, Saisonrendite, Positionen) oder ein Kürzel (Kurs, Tagesveränderung wie im Spiel, Kursbild des Tages); dazu Börsenstatus und „Stand“ mit Art des Kurses (Börsenkurs, Schlusskurs, außerbörslich) bzw. Indikation |
+| Battle live (zuschaltbar, `battle`, **nur während eines laufenden Battles**) | Gegner, Modus, Platz (1 oder 2), Abstand in Punkten, beide Renditen (Wochenend-Modi: Wertung) als Balken um die Nulllinie, Restzeit und Ende, ruhende Battle-Uhr, Battle-Depot; im Clan der Fortschritt des Clan-Wochenziels „Feierabend“ |
+| Abend- & Wochenendhandel (zuschaltbar, `abendhandel`, **nur außerhalb der Börsenzeit**: geschlossen oder Vorbörse) | Abend- bzw. Wochenendhandel bis …, Vorbörse und Eröffnung mit Countdown; bis 5 Depot- und Merklistenwerte (ohne Krypto) mit Indikation zur Eröffnung, außerbörslichem Kurs mit Zeit, Schluss mit Tagesveränderung und Geld/Brief des Market Makers (`g.ex.eveningQuote`) |
 
-Dazu auf jeder Seite ein **Meldungsband** unter der Kopfzeile mit der neuesten ungezeigten Benachrichtigung.
+Dazu auf jeder Seite ein **Meldungsband** unter der Kopfzeile mit der neuesten ungezeigten Benachrichtigung und – abschaltbar –
+ein **QR-Code** unten rechts, der den passenden Bereich im Spiel öffnet (siehe „QR-Codes“).
 
 **Grundsatz: Der Server rendert, das Gerät zeigt nur an.** Das Gerät kennt kein Spiel, keine Kurse und keine Logik; es lädt ein
 fertiges Bild, schreibt es ins Display und schläft bis zur nächsten Aktualisierung. Neue Inhalte brauchen deshalb nie ein
 Firmware-Update.
 
-Code: Server `server/src/eink/` und `server/src/routes/eink.js`, Spieler-Oberfläche `server/public/js/infomonitor.js`,
-Admin `server/public/js/admineink.js`, Firmware `firmware/xteink-x3/`, Tests `server/src/eink.test.js`, `einknotes.test.js`, `einkakku.test.js` (Taktung, Nachtruhe, Akku, neue Seiten).
+Code: Server `server/src/eink/` (Seiten `pages.js`, weitere Seiten, Anzeige-Einstellungen und QR-Codes `livepages.js`) und
+`server/src/routes/eink.js`, Spieler-Oberfläche `server/public/js/infomonitor.js`,
+Admin `server/public/js/admineink.js`, Firmware `firmware/xteink-x3/`, Tests `server/src/eink.test.js`, `einknotes.test.js`, `einkakku.test.js` (Taktung, Nachtruhe, Akku, neue Seiten), `einklive.test.js` (Kurse, Großanzeige, Battle live, Abend- & Wochenendhandel, QR-Codes).
 
 ## Für Spieler
 
@@ -149,7 +155,8 @@ Seite, Format und Drehung das zuletzt **gesendete** Modell (`Devices.sent`, nur 
 | Prozentwerte (Veränderung, Tages-, Saisonrendite) | ab 0,1 Prozentpunkten |
 | Tages-Euro (Depot ±, Position ±) | ab 0,1 % des Depotwerts |
 | Kurven (Tagesverlauf) | mehr als 3 Punkte dazu oder Ende, Tief oder Hoch ab 0,1 % |
-| Uhrzeit („Stand“, Uhr der Meldungsseite), Countdown bis zur Eröffnung, WLAN-Stärke | nie |
+| Uhrzeit („Stand“, Uhr der Meldungsseite, Stand der Großanzeige), Countdown (Eröffnung, Vorbörse, Battle-Restzeit), WLAN-Stärke | nie (Schlüssel `clock` und `countdown` im Modell) |
+| QR-Code an/aus (Fußzeile `foot.qr`) | immer |
 
 Ist die Änderung unwesentlich und das angezeigte Bild jünger als **30 Minuten** (Handel und Abend-/Wochenendhandel) bzw.
 **2 Stunden** (sonst), antwortet der Server mit 304 und dem ETag des angezeigten Bilds; das Gerät zeichnet nichts. Nach einem
@@ -356,13 +363,58 @@ geänderte Seite mit 304 und dem ETag des angezeigten Bilds. Bilder liegen 20 Se
 Akkustufe, bei der Merkliste zusätzlich je Inhalt der Merkliste – ein neu gemerkter Wert erscheint sofort), sodass mehrere
 Geräte und die Vorschau nicht mehrfach rendern.
 
+Countdowns sind höchstens minutengenau, über einer Stunde auf 10 Minuten gerundet; sie ändern den Hash nur dann, wenn ohnehin ein
+neues Bild fällig wäre, sonst gibt es 304 (Takt und Akku bleiben unverändert).
+
 Seitenauswahl (`p.eink.pages`, Reihenfolge = Blätterreihenfolge): Neben der Auswahl merkt sich der Server die Seiten, die es beim
 Speichern gab (`p.eink.known`). Kommt später eine Seite aus `DEFAULT_PAGES` dazu (wie die Merkliste), ist sie bei bestehenden
 Auswahlen eingeschaltet und steht hinten; Auswahlen ohne `known` (vor der Merkliste gespeichert) gelten als Auswahl aus den ersten
 vier Seiten. Eine bewusst ausgeschaltete Seite bleibt aus. Die zuschaltbaren Seiten (`OPTIONAL_PAGES`: Benachrichtigungen,
-Morgen-Briefing, Abendbilanz) sind ab Werk aus und kommen auch zu bestehenden Auswahlen nicht von selbst dazu – der Spieler
+Morgen-Briefing, Abendbilanz, Kurse, Großanzeige, Battle live, Abend- & Wochenendhandel) sind ab Werk aus und kommen auch zu bestehenden Auswahlen nicht von selbst dazu – der Spieler
 schaltet sie in der Seitenliste ein. Weitere Einstellungen in `p.eink`: `mode` (Takt), `home` (Seite halten), `night`
-(`{from, to}` oder `false`; fehlt = 22–7), `lg` (Ligaplatz des Vortags).
+(`{from, to}` oder `false`; fehlt = 22–7), `lg` (Ligaplatz des Vortags), `view` (Anzeige, siehe unten).
+
+**Bedingte Seiten** (`CONDITIONAL_PAGES` in `livepages.js`): „Battle live“ erscheint nur, solange der Spieler in einem laufenden
+Battle ist (`g.bat.active`), „Abend- & Wochenendhandel“ nur außerhalb der Börsenzeit (Phase `closed` oder `preopen`).
+`visiblePages(g, p, pages)` filtert die eingeschalteten Seiten (Reihenfolge bleibt, nie leer – sonst `markt`); Blättern, `X-Pages`
+und `X-Page-Set` richten sich nach den sichtbaren Seiten, die Firmware verwirft beim Wechsel ihren Seiten-Zwischenspeicher.
+Ist eine bedingte Seite trotzdem zu sehen (Vorschau im Spiel), zeigt sie einen Hinweis („Kein laufendes Battle“, „Die Börse ist offen“).
+
+**Anzeige** (`p.eink.view`, Einstellungen › Infomonitor › Anzeige, `PUT /api/eink/view`):
+
+| Schlüssel | Vorgabe | Bedeutung |
+|---|---|---|
+| `qr` | `true` | QR-Code unten rechts auf jeder Seite |
+| `range` | `tag` | Zeitraum der Kursbilder: `tag` (Minutenkerzen), `woche`, `monat` (Tagesschlusskurse) |
+| `fill` | `true` | Fläche unter der Kurve gerastert füllen (einzelne schwarze Pixel, bleibt im 1-Bit-Bild erhalten) |
+| `big` | `depot` | Großanzeige: Depotwert oder ein gelistetes Kürzel (Auswahl im Spiel: Depot und Merkliste) |
+
+Nach dem Speichern verwirft der Server die Bilder des Spielers (`devices.invalidate`). Im Diagnose-Export zählt der Abschnitt
+`infomonitorAnsicht` die Einstellungen und die zugeschalteten neuen Seiten (ohne Spieler, ohne Kürzel).
+
+### QR-Codes
+
+Unten rechts ein QR-Code (Byte-Modus, Fehlerkorrektur M, `public/js/qr.js` wie beim Kopplungsbild; Module 3 × 3 Pixel,
+ganzzahlig und `crispEdges`, Ruhezone links und oben mindestens 10 Pixel). Er enthält die Adresse des Spiels mit Hash-Route
+(`pwacore.js navTarget`, `app.js` öffnet den Bereich beim Start):
+
+| Seite | Ziel |
+|---|---|
+| Markt & Depot | `#markt` |
+| Meldungen & Termine | `#news` |
+| Meine Firma & Clan | `#gruender` |
+| Aufgaben & Ligen | `#fortschritt` |
+| Merkliste, Abend- & Wochenendhandel | `#handeln` |
+| Morgen-Briefing, Nachtbild | `#heute` |
+| Abendbilanz, Kurse, Großanzeige (Depotwert) | `#depot` |
+| Großanzeige (Kürzel) | `#firma/<Kürzel>` (Firmenporträt) |
+| Battle live | `#battles` |
+| Benachrichtigungen | `#post` |
+
+Adresse: so, wie das Gerät den Server erreicht (Host seiner Anfrage, nur im Speicher je Spieler); bis zum ersten Abruf eines Geräts
+die Adresse der Vorschau im Browser. Ohne bekannte Adresse kein QR-Code. Die Fußzeile rückt links neben den Code (Seitenpunkte
+enger); die bisherigen Seiten werden dafür gleichmäßig verkleinert (etwa 91 %), die neuen Seiten zeichnen gleich bis über den
+Code. Ohne QR-Code nutzen alle Seiten die volle Höhe.
 
 ## Firmware bauen und flashen
 

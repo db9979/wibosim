@@ -313,7 +313,7 @@ test('Seiten-Zwischenspeicher: Vorausrendern, X-Prefetch gilt nicht als angezeig
 test('Neue Seiten: Morgen-Briefing und Abendbilanz rendern; zuschaltbar, nicht automatisch an', async () => {
   const { g, dv, p, clk, syms } = await setup();
   assert.ok(PAGE_IDS.includes('briefing') && PAGE_IDS.includes('abend'));
-  assert.deepEqual(OPTIONAL_PAGES.slice().sort(), ['abend', 'benachrichtigungen', 'briefing']);
+  assert.deepEqual(OPTIONAL_PAGES.slice().sort(), ['abend', 'abendhandel', 'battle', 'benachrichtigungen', 'briefing', 'gross', 'kurse']);
   for (const x of OPTIONAL_PAGES) assert.ok(!DEFAULT_PAGES.includes(x));
   g.news = [{ title: `${syms[0].name}: Ausblick angehoben`, ts: clk.t - H * 1000, symbol: syms[0].symbol, source: 'Ad-hoc' }];
   g.market.phase = 'closed';

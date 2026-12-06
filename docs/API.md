@@ -1145,7 +1145,8 @@ Grenzen: 120 Anfragen je 10 Minuten und Anschluss für Bilder, Status und OTA; 2
 
 | Route | Zweck |
 |---|---|
-| `GET /api/eink` | `{devices[{id, name, model, created, lastSeen, battery, rssi, fw, blocked, ready, fetches, orient, update, forecast{days, text}\|null}], max: 5, prefs{pages[], mode, home, night{from, to}\|null, nightKey}, pages[{id, title}], modes{}, homes{}, nights{}, firmware}` |
+| `GET /api/eink` | `{devices[{id, name, model, created, lastSeen, battery, rssi, fw, blocked, ready, fetches, orient, update, forecast{days, text}\|null}], max: 5, prefs{pages[], mode, home, night{from, to}\|null, nightKey}, pages[{id, title}], modes{}, homes{}, nights{}, firmware, view{qr, fill, range: tag\|woche\|monat, big: depot\|Kürzel}, viewChoices[{sym, name, held}], ranges{}}` |
+| `PUT /api/eink/view` | `{qr?: boolean, fill?: boolean, range?: tag\|woche\|monat, big?: depot\|Kürzel}` – Anzeige: QR-Codes (Vorgabe an), Kursbilder der Seite „Kurse“, Wert der Großanzeige (gelistetes Kürzel, sonst 400); Antwort `{view, viewChoices, ranges}` |
 | `PUT /api/eink/prefs` | `{pages?: [IDs in Reihenfolge], mode?: boerse\|akku\|m15\|h1, home?: m10\|h1\|nie, night?: aus\|22-7\|23-6\|{from, to}}` (mindestens eine Seite; Nachtruhe in vollen Stunden 0–23, Beginn ≠ Ende; sonst 400) |
 | `POST /api/eink/pair` | `{code}` – koppelt das Gerät mit diesem Code; 8 falsche Codes je 10 Minuten, höchstens 5 Geräte |
 | `PATCH /api/eink/devices/:id` · `DELETE /api/eink/devices/:id` | umbenennen `{name}` · abmelden (Schlüssel sofort ungültig) |

@@ -19,6 +19,7 @@ import { VERSION, versionLabel } from './version.js';
 import { feedInfo } from './feeds.js';
 import { serverLogTail } from './bugreport.js';
 import { ACHIEVEMENTS } from './achievements.js';
+import { viewDiag } from './eink/livepages.js';
 
 const DAY = 86_400_000;
 const humansOf = (g) => [...g.players.values()].filter((p) => !p.rival);
@@ -446,7 +447,11 @@ registerDiagnose('nachrichten', (c) => {
 
 // ================================================================ E-Ink-Infomonitor
 registerDiagnose('infomonitor', (c) => safe(() => c.g.eink?.diag() ?? null, null),
-  { label: 'E-Ink-Infomonitore (nur Kennzahlen: Geräte, Abrufe, 304 auch bei unwesentlicher Änderung, Nachtbilder, Renderzeit, Firmwarestände, Taktung und Nachtruhe je Einstellung, Akku-Prognosen als Median aus dem Akku-Verlauf je Gerät – keine Schlüssel, keine Spieler, kein Verlauf einzelner Geräte; Spieler-Einstellungen p.eink nur als Zählung je Modus und Nachtruhe)', covers: ['table:eink_devices', 'player:eink'] });
+  { label: 'E-Ink-Infomonitore (nur Kennzahlen: Geräte, Abrufe, 304 auch bei unwesentlicher Änderung, Nachtbilder, Renderzeit, Firmwarestände, Taktung und Nachtruhe je Einstellung, Akku-Prognosen als Median aus dem Akku-Verlauf je Gerät – keine Schlüssel, keine Spieler, kein Verlauf einzelner Geräte; Spieler-Einstellungen p.eink nur als Zählung je Modus und Nachtruhe; Anzeige-Einstellungen p.eink.view in infomonitorAnsicht)', covers: ['table:eink_devices', 'player:eink'] });
+// Anzeige-Einstellungen je Spieler (p.eink.view: QR-Codes, Kursbilder, Großanzeige) und zugeschaltete neue Seiten – nur Zählungen,
+// ohne Spieler und ohne gewählte Kürzel; gespeichert in player:eink (oben abgedeckt)
+registerDiagnose('infomonitorAnsicht', (c) => safe(() => viewDiag(c.g), null),
+  { label: 'E-Ink-Infomonitor: Anzeige-Einstellungen (QR-Codes aus, Zeitraum und Füllung der Kursbilder, Großanzeige Depot oder Wert) und zugeschaltete Seiten Kurse, Großanzeige, Battle live, Abend- & Wochenendhandel – nur Zählungen' });
 
 // ================================================================ KI (Sprachmodell)
 registerDiagnose('ki', (c) => {
