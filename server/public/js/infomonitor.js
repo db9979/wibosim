@@ -10,7 +10,7 @@ import { esc, $, int, ago } from './util.js';
 import { icon } from './icons.js';
 import { art } from './art.js';
 import { loggedIn, S, changed } from './state.js';
-import { devOptsHtml, devDiagHtml, onDevOptChange, onDevDiagClick } from './infomonitordiag.js';   // Geräte-Einstellungen und Diagnose (ab Firmware 1.3.0)
+import { devSetupHtml, devDiagHtml, devFlags, why, onDevOptChange, onDevDiagClick } from './infomonitordiag.js';   // Reiter „Gerät“ und „Diagnose“ (ab Firmware 1.3.0)
 
 let st = null;          // Antwort von /api/eink
 let root = null;        // offener Dialog
@@ -30,38 +30,99 @@ function flashHtml() {
   const hint = !serialOk()
     ? `<p class="eink-note" role="note">${icon('info', { size: 16 })} Dein Browser kann keine Geräte über USB ansprechen. Die Installation klappt am Rechner mit <b>Chrome</b> oder <b>Edge</b> – nicht auf dem Handy oder Tablet. Schritt 3 (Koppeln) geht trotzdem überall.</p>`
     : !full ? `<p class="eink-note" role="note">${icon('warn', { size: 16 })} Auf diesem Server liegt noch keine Firmware. Die Spielleitung kann sie aus dem Bau-Ergebnis der Firmware einspielen (Anleitung: docs/INFOMONITOR.md).</p>` : '';
-  return `<h3>${'1 · Firmware installieren'}</h3>
-    <p class="muted small">Gerät per USB-C an den Rechner anschließen, dann auf den Knopf. Der Browser fragt nach dem Anschluss („USB JTAG/serial“ bzw. „ESP32-C3“). Klappt die Verbindung nicht: USB abziehen, die Taste für den Startmodus gedrückt halten und wieder einstecken (<button type="button" class="link-btn" data-ek="help">Anleitung in der Hilfe</button>).</p>
+  return `<h3><span class="ek-step">1</span> Firmware installieren</h3>
+    <p class="muted small">Gerät per USB-C an den Rechner anschließen, dann auf den Knopf.</p>
     <div class="eink-row">
       <button type="button" class="btn" data-ek="flash" ${serialOk() && full && !flashing ? '' : 'disabled'}>${icon('bolt', { size: 16 })} Firmware installieren</button>
-      <span class="muted small">${full ? `Version ${esc(fw.version)} · ${mb(full.size)} · von diesem Server` : 'Firmware nicht verfügbar'}</span>
-      <button type="button" class="btn ghost small" data-ek="log" ${serialOk() && !flashing ? '' : 'disabled'} title="Liest die Startmeldungen des Geräts über USB mit – hilfreich, wenn das Display nichts zeigt">${icon('doc', { size: 14 })} Gerätemeldungen anzeigen</button>
+      <button type="button" class="btn ghost small" data-ek="log" ${serialOk() && !flashing ? '' : 'disabled'} title="Liest die Startmeldungen des Geräts über USB mit – hilfreich, wenn das Display nichts zeigt">${icon('doc', { size: 14 })} Gerätemeldungen</button>
     </div>
+    <p class="muted small">${full ? `Version ${esc(fw.version)} · ${mb(full.size)} · von diesem Server` : 'Firmware nicht verfügbar'}</p>
     <label class="check small"><input type="checkbox" id="ekErase"> Alles löschen (auch gespeicherte WLANs und Kopplung)</label>
     <div id="ekFlashOut" class="eink-flash" aria-live="polite"></div>
-    ${hint}`;
+    ${hint}
+    ${why('Der Browser fragt nach dem Anschluss („USB JTAG/serial“ bzw. „ESP32-C3“). Klappt die Verbindung nicht: USB abziehen, die Taste für den Startmodus gedrückt halten und wieder einstecken (<button type="button" class="link-btn" data-ek="help">Anleitung in der Hilfe</button>).', 'Verbindung klappt nicht?')}`;
 }
 
-const updText = (u) => (!u ? '' : u.state === 'aktuell' ? ' (aktuell)' : u.state === 'verfügbar' ? ` · <b>Update ${esc(u.target)} wird beim nächsten Abruf über WLAN installiert</b>` : u.state === 'wartet' ? ` · Update ${esc(u.target)} wartet, bis der Akku mindestens 30 % hat` : u.state === 'fehlgeschlagen' ? ` · Update ${esc(u.target)} fehlgeschlagen (siehe Diagnose)` : u.state === 'zurückgefallen' ? ` · Update ${esc(u.target)} lief nicht stabil – Gerät ist auf die vorige Firmware zurückgefallen (siehe Diagnose)` : '');
+// ---------------------------------------------------------------- Reiter
+const TABS = [['uebersicht', 'Übersicht'], ['seiten', 'Seiten'], ['anzeige', 'Anzeige & Takt'], ['geraet', 'Gerät'], ['diagnose', 'Diagnose'], ['einrichtung', 'Einrichtung']];
+let tab = null;          // offener Reiter (null = automatisch: ohne Gerät „Einrichtung“, sonst „Übersicht“)
+let devSel = null;       // gewähltes Gerät in „Gerät“ und „Diagnose“
+const curTab = () => tab ?? (st?.devices.length ? 'uebersicht' : 'einrichtung');
+const curDev = () => st.devices.find((d) => d.id === devSel) ?? st.devices[0];
+
+function tabsHtml() {
+  const t = curTab();
+  const flag = (id) => (id === 'geraet' ? st.devices.some((d) => devFlags(d).keys) : id === 'diagnose' ? st.devices.some((d) => devFlags(d).ota) : false);
+  return `<div class="seg ek-tabs" role="tablist" aria-label="Bereiche des Infomonitors">${TABS.map(([id, l]) => `<button type="button" role="tab" id="ekTab-${id}" data-ek-tab="${id}" aria-controls="ekPanel" aria-selected="${t === id}" tabindex="${t === id ? 0 : -1}">${esc(l)}${flag(id) ? ' <span class="ek-dot" aria-label="(Hinweis)"></span>' : ''}</button>`).join('')}</div>`;
+}
+
+/** Geräteauswahl für „Gerät“ und „Diagnose“ (nur bei mehreren Geräten) */
+function devPickHtml() {
+  if (st.devices.length < 2) return '';
+  const cur = curDev();
+  return `<div class="seg w-auto ek-devpick" role="group" aria-label="Gerät wählen">${st.devices.map((d) => `<button type="button" data-ek="dev" data-id="${esc(d.id)}" aria-pressed="${d.id === cur.id}">${esc(d.name)}</button>`).join('')}</div>`;
+}
+const noDevHtml = () => `<section class="eink-card soft ek-empty"><p>Noch kein Gerät gekoppelt.</p><div class="eink-row"><button type="button" class="btn small" data-ek-tab="einrichtung">Gerät einrichten</button></div></section>`;
+
+// ---------------------------------------------------------------- Übersicht
+const UPD = { aktuell: ['ok', () => 'aktuell'], verfügbar: ['info', (u) => `Update ${esc(u.target)} wird beim nächsten Abruf über WLAN installiert`],
+  wartet: ['info', (u) => `Update ${esc(u.target)} wartet, bis der Akku mindestens 30 % hat`], fehlgeschlagen: ['warn', (u) => `Update ${esc(u.target)} fehlgeschlagen (siehe Diagnose)`],
+  zurückgefallen: ['warn', (u) => `Update ${esc(u.target)} lief nicht stabil – Gerät ist auf die vorige Firmware zurückgefallen (siehe Diagnose)`] };
 const ORIENT = [['turn', 'Um 180° drehen'], ['mirror', 'Spiegeln'], ['invert', 'Farben umkehren']];
 
-function devicesHtml() {
-  if (!st.devices.length) return '<p class="muted small">Noch kein Gerät gekoppelt.</p>';
-  return `<ul class="eink-devs">${st.devices.map((d) => `<li>
-      <span class="eink-dev-main"><b>${esc(d.name)}</b>${d.blocked ? ' <span class="badge-s">gesperrt</span>' : ''}
-        ${d.power?.text ? `<small class="block eink-pow eink-pow-${esc(d.power.state)}">${esc(d.power.text)}</small>` : ''}<small class="muted block">${d.lastSeen ? `zuletzt ${esc(ago(d.lastSeen))}` : d.ready ? 'noch kein Bild abgerufen' : 'wartet auf das Gerät'}${Number.isFinite(d.battery) ? ` · Akku ${int(d.battery)} %${d.forecast?.text ? ` · ${esc(d.forecast.text)}` : ''}` : ''}${d.rssi ? ` · ${rssiText(d.rssi)}` : ''}${d.fw ? ` · Firmware ${esc(d.fw)}` : ''}${updText(d.update)}</small></span>
-      <span class="eink-dev-act"><button type="button" class="btn ghost small" data-ek="rename" data-id="${esc(d.id)}" data-name="${esc(d.name)}">Umbenennen</button>
+function devCardHtml(d) {
+  const u = d.update && UPD[d.update.state];
+  const seen = d.lastSeen ? esc(ago(d.lastSeen)) : d.ready ? 'noch kein Bild' : 'wartet auf das Gerät';
+  return `<li class="eink-card soft ek-dev">
+    <div class="ek-dev-h"><h3>${esc(d.name)}${d.blocked ? ' <span class="badge-s">gesperrt</span>' : ''}</h3>
+      ${d.power?.text ? `<span class="small eink-pow eink-pow-${esc(d.power.state)}">${esc(d.power.text)}</span>` : ''}</div>
+    <dl class="kv-row ek-kv">
+      <div><dt>Akku</dt><dd>${Number.isFinite(d.battery) ? `<span class="num">${int(d.battery)} %</span>` : '–'}</dd></div>
+      <div><dt>Letzter Abruf</dt><dd>${seen}</dd></div>
+      <div><dt>WLAN</dt><dd>${d.rssi ? `${esc(rssiText(d.rssi))} <span class="muted num">${int(d.rssi)} dBm</span>` : '–'}</dd></div>
+      <div><dt>Firmware</dt><dd>${d.fw ? `<span class="num">${esc(d.fw)}</span>${u?.[0] === 'ok' ? ' <span class="muted">aktuell</span>' : ''}` : '–'}</dd></div>
+    </dl>
+    ${d.forecast?.text ? `<p class="small muted">${esc(d.forecast.text)}</p>` : ''}
+    ${u && u[0] !== 'ok' ? `<p class="eink-note small" role="note">${icon(u[0] === 'warn' ? 'warn' : 'info', { size: 14 })} <span>${u[1](d.update)}</span></p>` : ''}
+    <div class="eink-row ek-dev-act">
+      <span><button type="button" class="btn ghost small" data-ek="goto" data-tab="geraet" data-id="${esc(d.id)}">Einstellungen</button>
+      ${d.diag ? `<button type="button" class="btn ghost small" data-ek="goto" data-tab="diagnose" data-id="${esc(d.id)}">Diagnose</button>` : ''}</span>
+      <span><button type="button" class="btn ghost small" data-ek="rename" data-id="${esc(d.id)}" data-name="${esc(d.name)}">Umbenennen</button>
       <button type="button" class="btn ghost small" data-ek="revoke" data-id="${esc(d.id)}" data-name="${esc(d.name)}">Abmelden</button></span>
-      ${d.orient ? `<span class="eink-dev-orient small">${ORIENT.map(([k, l]) => `<label class="check"><input type="checkbox" data-ek-orient="${k}" data-id="${esc(d.id)}" ${d.orient[k] ? 'checked' : ''}> ${l}</label>`).join('')}
-        <small class="muted block">Steht das Bild falsch herum, gespiegelt oder mit hellem Text auf dunklem Grund, hier umstellen – das Gerät übernimmt es beim nächsten Abruf (lang drücken = sofort). Ab Firmware 1.1.0.</small></span>` : ''}
-      ${devOptsHtml(d)}${devDiagHtml(d)}</li>`).join('')}</ul>`;
+    </div></li>`;
 }
 
+function overviewHtml() {
+  const on = st.prefs.pages.length;
+  const night = st.nights && (st.prefs.night && (nightOwn || !st.prefs.nightKey) ? `${int(st.prefs.night.from)}–${int(st.prefs.night.to)} Uhr` : st.nights[st.prefs.nightKey]);
+  return `<div class="ek-cols">
+    <section class="ek-span2"><h3 class="ek-sec-h">Meine Geräte <small class="muted">${int(st.devices.length)} von ${int(st.max)}</small></h3>
+      ${st.devices.length ? `<ul class="ek-devs">${st.devices.map(devCardHtml).join('')}</ul>` : noDevHtml()}</section>
+    <div class="ek-stack"><section class="eink-card soft"><h3>Auf einen Blick</h3>
+      <dl class="kv ek-glance">
+        <dt>Seiten</dt><dd>${int(on)} von ${int(st.pages.length)} an · <button type="button" class="link-btn" data-ek-tab="seiten">ändern</button></dd>
+        <dt>Aktualisierung</dt><dd>${esc(st.modes[st.prefs.mode] ?? st.prefs.mode)} · <button type="button" class="link-btn" data-ek-tab="anzeige">ändern</button></dd>
+        ${night ? `<dt>Nachtruhe</dt><dd>${esc(night)}</dd>` : ''}
+        ${st.homes ? `<dt>Seite halten</dt><dd>${esc(st.homes[st.prefs.home] ?? '–')}</dd>` : ''}
+      </dl></section>
+    ${notifHtml()}</div>
+  </div>`;
+}
+
+function notifHtml() {
+  return `<section class="eink-card soft"><h3>Benachrichtigungen</h3>
+    <p class="muted small">Wichtige Meldungen (Orders, Margin, Kursalarme) erscheinen als Band oben auf jeder Seite, die Seite „Benachrichtigungen“ listet die letzten 24 Stunden.</p>
+    <div class="eink-row"><button type="button" class="btn ghost small" data-act="notifPrefs">${icon('bell', { size: 14 })} Benachrichtigungen einstellen</button></div>
+    ${why('Die Meldungen kommen beim nächsten Abruf des Geräts. Welche Themen auf das Gerät kommen, stellst du in der Spalte „Infomonitor“ ein.')}</section>`;
+}
+
+// ---------------------------------------------------------------- Seiten
 function pagesHtml() {
   const on = st.prefs.pages;
   const order = [...on, ...st.pages.map((p) => p.id).filter((id) => !on.includes(id))];
   const title = (id) => st.pages.find((p) => p.id === id)?.title ?? id;
-  return `<ol class="eink-pages">${order.map((id, i) => `<li>
+  return `<ol class="eink-pages">${order.map((id, i) => `<li${on.includes(id) ? '' : ' class="off"'}>
+      <span class="ek-pnr num" aria-hidden="true">${on.includes(id) ? int(i + 1) : ''}</span>
       <label class="check"><input type="checkbox" data-ek-page="${esc(id)}" ${on.includes(id) ? 'checked' : ''}> ${esc(title(id))}</label>
       <span class="eink-ord"><button type="button" class="btn ghost small icon-only" data-ek="up" data-id="${esc(id)}" aria-label="${esc(title(id))} nach oben" ${i === 0 || !on.includes(id) ? 'disabled' : ''}>${chev(true)}</button>
       <button type="button" class="btn ghost small icon-only" data-ek="down" data-id="${esc(id)}" aria-label="${esc(title(id))} nach unten" ${!on.includes(id) || i >= on.length - 1 ? 'disabled' : ''}>${chev(false)}</button></span></li>`).join('')}</ol>`;
@@ -70,13 +131,30 @@ function pagesHtml() {
 const SHOTS_EXTRA = [{ id: 'nacht', title: 'Nachtbild (Nachtruhe)' }, { id: 'setup', title: 'Einrichtung (Beispiel)' }];
 const extraTitle = (id) => SHOTS_EXTRA.find((x) => x.id === id)?.title;
 function previewHtml() {
-  const shots = [...st.pages.map((p) => ({ id: p.id, title: p.title })), ...SHOTS_EXTRA];
-  return `<div class="eink-prev">${shots.map((s) => `<figure>
+  // eingeschaltete Seiten in Gerätereihenfolge, dann die übrigen, dann Nachtbild und Einrichtung
+  const on = st.prefs.pages;
+  const ids = [...on, ...st.pages.map((p) => p.id).filter((id) => !on.includes(id))];
+  const shots = [...ids.map((id) => ({ id, title: st.pages.find((p) => p.id === id)?.title ?? id })), ...SHOTS_EXTRA];
+  return `<div class="eink-prev">${shots.map((s) => {
+    const off = !extraTitle(s.id) && !on.includes(s.id);
+    return `<figure${off ? ' class="off"' : ''}>
       <button type="button" class="eink-shot" data-ek="zoom" data-id="${esc(s.id)}" aria-label="Vorschau ${esc(s.title)} vergrößern">
-        ${previews.get(s.id) ? `<img src="${previews.get(s.id)}" width="528" height="792" alt="Vorschau: ${esc(s.title)}">` : '<span class="eink-load">Lade …</span>'}</button>
-      <figcaption>${esc(s.title)}${!extraTitle(s.id) && !st.prefs.pages.includes(s.id) ? ' <span class="muted">(aus)</span>' : ''}</figcaption></figure>`).join('')}</div>`;
+        ${previews.get(s.id) ? `<img src="${previews.get(s.id)}" width="528" height="792" alt="Vorschau: ${esc(s.title)}">` : '<span class="eink-load" role="status">Lade …</span>'}</button>
+      <figcaption>${esc(s.title)}${off ? ' <span class="muted">(aus)</span>' : ''}</figcaption></figure>`;
+  }).join('')}</div>`;
 }
 
+function pagesTabHtml() {
+  return `<div class="ek-pagesplit">
+    <section class="eink-card soft"><h3>Seiten und Reihenfolge</h3>
+      <p class="muted small">Haken = auf dem Gerät. Mit den Pfeilen die Reihenfolge ändern.</p>
+      ${pagesHtml()}
+      ${why('Mit den Tasten blätterst du am Gerät vor und zurück (ab Firmware 1.2.0 sofort aus dem Speicher des Geräts); lang drücken lädt alle Seiten neu (ab Firmware 1.3.0: „Weiter“ 3 s halten = Meldung erledigt, „Zurück“ 5 s = Selbsttest). „Battle live“ erscheint nur während eines laufenden Battles, „Abend- &amp; Wochenendhandel“ nur außerhalb der Börsenzeit.', 'Tasten am Gerät')}</section>
+    <section class="eink-card soft eink-prev-card"><h3>Vorschau <small class="muted">so sieht es auf dem Gerät aus (4 Graustufen)</small></h3>${previewHtml()}</section>
+  </div>`;
+}
+
+// ---------------------------------------------------------------- Anzeige & Takt
 const MODE_HELP = {
   boerse: 'Handelszeit alle 5 Minuten, abends alle 30 Minuten, nachts, am Wochenende und an Feiertagen stündlich – pünktlich zur Vorbörse. Hat sich nichts Wesentliches geändert, bleibt das Bild stehen (spart Strom); „Stand“ ist dann die Zeit der letzten Änderung.',
   akku: 'Handelszeit alle 15 Minuten, abends stündlich, nachts gar nicht (bis zur Vorbörse), am Wochenende und an Feiertagen um 8, 13 und 18 Uhr. Eilige Meldungen (Order, Margin, Kursalarm) holt es im Handel trotzdem nach spätestens 5 Minuten.',
@@ -85,6 +163,12 @@ const MODE_HELP = {
 };
 const hours = (sel) => Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === sel ? 'selected' : ''}>${h}:00</option>`).join('');
 
+function modeHtml() {
+  return `<section class="eink-card soft"><h3><label for="ekMode">Aktualisierung</label></h3>
+    <select id="ekMode">${Object.entries(st.modes).map(([k, v]) => `<option value="${esc(k)}" ${st.prefs.mode === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
+    <p class="muted small" id="ekModeHelp">${esc(MODE_HELP[st.prefs.mode] ?? '')}</p></section>`;
+}
+
 function nightHtml() {
   const k = nightOwn && st.prefs.night ? 'eigene' : st.prefs.nightKey ?? '22-7';
   const n = st.prefs.night ?? { from: 22, to: 7 };
@@ -92,7 +176,16 @@ function nightHtml() {
     <select id="ekNight">${Object.entries(st.nights).map(([v, l]) => `<option value="${esc(v)}" ${k === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
     ${k === 'eigene' ? `<div class="eink-row eink-night-own"><label class="small">von <select id="ekNightFrom" aria-label="Nachtruhe ab">${hours(n.from)}</select></label>
       <label class="small">bis <select id="ekNightTo" aria-label="Nachtruhe bis">${hours(n.to)}</select></label></div>` : ''}
-    <p class="muted small">In der Nachtruhe holt das Gerät kein Bild. Vorher zeigt es das <b>Nachtbild</b> (Morgen-Briefing mit „Nachtruhe bis …“) und schläft bis zum Ende – höchstens bis zur Vorbörse. Der Einschaltknopf weckt es trotzdem jederzeit und zeigt deine Seite.</p></section>`;
+    <p class="muted small">In der Nachtruhe holt das Gerät kein Bild und zeigt das <b>Nachtbild</b>.</p>
+    ${why('Vor der Nachtruhe zeigt das Gerät das Nachtbild (Morgen-Briefing mit „Nachtruhe bis …“) und schläft bis zum Ende – höchstens bis zur Vorbörse. Der Einschaltknopf weckt es trotzdem jederzeit und zeigt deine Seite.')}</section>`;
+}
+
+function homeHtml() {
+  if (!st.homes) return '';
+  return `<section class="eink-card soft"><h3><label for="ekHome">Seite halten</label></h3>
+    <select id="ekHome">${Object.entries(st.homes).map(([k, v]) => `<option value="${esc(k)}" ${st.prefs.home === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
+    <p class="muted small">Ohne Tastendruck springt das Gerät nach dieser Zeit zurück zu Seite 1 – oder bleibt auf der gewählten Seite.</p>
+    ${why('Das Gerät blättert nie von selbst (außer in der Diashow am Netzteil). Ab Firmware 1.1.2.')}</section>`;
 }
 
 /** Anzeige: QR-Codes, Großanzeige, Kursbilder (PUT /api/eink/view) */
@@ -102,59 +195,81 @@ function viewHtml() {
   const big = [`<option value="depot" ${v.big === 'depot' ? 'selected' : ''}>Depotwert</option>`,
     ...(st.viewChoices ?? []).map((c) => `<option value="${esc(c.sym)}" ${v.big === c.sym ? 'selected' : ''}>${esc(c.sym)} – ${esc(c.name)}${c.held ? ' (Depot)' : ''}</option>`)];
   return `<section class="eink-card soft"><h3>Anzeige</h3>
-    <label class="check"><input type="checkbox" id="ekQr" ${v.qr ? 'checked' : ''}> QR-Codes anzeigen</label>
-    <p class="muted small">Kleiner QR-Code unten rechts auf jeder Seite: Mit dem Handy scannen öffnet den passenden Bereich im Spiel (etwa Depot, Handel, Meine Firma oder Battles).</p>
-    <p><label class="small" for="ekBig">Großanzeige zeigt</label><br><select id="ekBig">${big.join('')}</select></p>
-    <p class="muted small">Ein Wert riesig, gut lesbar aus der Entfernung: dein Depotwert oder ein Wert aus Depot und Merkliste. Die Seite „Großanzeige“ in der Seitenliste zuschalten.</p>
-    <p><label class="small" for="ekRange">Kursbilder (Seite „Kurse“)</label><br><select id="ekRange">${Object.entries(st.ranges ?? {}).map(([k, l]) => `<option value="${esc(k)}" ${v.range === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></p>
-    <label class="check"><input type="checkbox" id="ekFill" ${v.fill ? 'checked' : ''}> Fläche unter der Kurve gerastert füllen</label>
-    <p class="muted small">„Battle live“ erscheint auf dem Gerät nur während eines laufenden Battles, „Abend- &amp; Wochenendhandel“ nur außerhalb der Börsenzeit – beide in der Seitenliste zuschalten.</p></section>`;
+    <div class="ek-opt"><label class="check"><input type="checkbox" id="ekQr" ${v.qr ? 'checked' : ''}> QR-Codes anzeigen</label>
+      ${why('Kleiner QR-Code unten rechts auf jeder Seite: Mit dem Handy scannen öffnet den passenden Bereich im Spiel (etwa Depot, Handel, Meine Firma oder Battles).')}</div>
+    <div class="ek-opt"><label class="ek-field">Großanzeige zeigt <select id="ekBig">${big.join('')}</select></label>
+      ${why('Ein Wert riesig, gut lesbar aus der Entfernung: dein Depotwert oder ein Wert aus Depot und Merkliste. Die Seite „Großanzeige“ im Reiter „Seiten“ zuschalten.')}</div>
+    <div class="ek-opt"><label class="ek-field">Kursbilder (Seite „Kurse“) <select id="ekRange">${Object.entries(st.ranges ?? {}).map(([k, l]) => `<option value="${esc(k)}" ${v.range === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+      <label class="check"><input type="checkbox" id="ekFill" ${v.fill ? 'checked' : ''}> Fläche unter der Kurve gerastert füllen</label></div>
+  </section>`;
 }
 
 function batteryTipsHtml() {
   return `<section class="eink-card soft"><h3>So hält der Akku lange</h3>
+    <p class="small"><b>„Akku schonen“</b> und die <b>Nachtruhe</b> wählen – jedes Aufwachen mit WLAN kostet am meisten Strom.</p>
+    <details class="ek-why"><summary><span class="ek-q" aria-hidden="true">?</span> Mehr Tipps und Laufzeiten</summary>
     <ul class="muted small eink-tips">
-      <li><b>„Akku schonen“</b> und die <b>Nachtruhe</b> wählen – jedes Aufwachen mit WLAN kostet am meisten Strom.</li>
       <li>Unveränderte oder kaum veränderte Seiten (Kurse unter 0,1 %) werden nicht neu gezeichnet, höchstens alle 30 Minuten im Handel.</li>
       <li>Nach einem automatischen Bild bleibt das Gerät nur 3 Sekunden wach, nach einem Tastendruck 30 Sekunden; das WLAN ist schon beim Zeichnen aus.</li>
       <li>Blättern kostet kaum Strom: Das Gerät holt bei jeder Aktualisierung alle eingeschalteten Seiten auf Vorrat (unveränderte nur als kurze Rückfrage) und zeichnet beim Tastendruck ohne WLAN. Wenige Seiten sparen trotzdem etwas.</li>
       <li>Starkes WLAN in der Nähe hilft: Bei schwachem Signal dauert jede Verbindung länger.</li>
       <li><b>Grobe Schätzung</b> mit vollem Akku (ab Firmware 1.2.0, mit Nachtruhe): „Nach Börsenzeit“ etwa 4–6 Wochen, „Akku schonen“ etwa 2–4 Monate – je nach Akku, WLAN und wie oft du blätterst. Die Prognose bei deinem Gerät misst den echten Verbrauch und steht nach ein paar Tagen da.</li>
-    </ul></section>`;
+    </ul></details></section>`;
 }
 
+function displayTabHtml() {
+  return `<div class="ek-cols">${modeHtml()}${st.nights ? nightHtml() : ''}${homeHtml()}${viewHtml()}${batteryTipsHtml()}</div>`;
+}
+
+// ---------------------------------------------------------------- Gerät, Diagnose
+function deviceTabHtml() {
+  if (!st.devices.length) return noDevHtml();
+  const d = curDev();
+  const u = d.update && UPD[d.update.state];
+  const s = devSetupHtml(d);
+  return `${devPickHtml()}<div class="ek-cols">
+    <div class="ek-stack ek-span2">${s.main}</div>
+    <div class="ek-stack">${d.orient ? `<section class="eink-card soft"><h3>Ausrichtung</h3>
+      <div class="ek-checks">${ORIENT.map(([k, l]) => `<label class="check"><input type="checkbox" data-ek-orient="${k}" data-id="${esc(d.id)}" ${d.orient[k] ? 'checked' : ''}> ${l}</label>`).join('')}</div>
+      ${why('Steht das Bild falsch herum, gespiegelt oder mit hellem Text auf dunklem Grund, hier umstellen – das Gerät übernimmt es beim nächsten Abruf (lang drücken = sofort). Ab Firmware 1.1.0.')}</section>` : ''}
+    <section class="eink-card soft"><h3>Firmware</h3>
+      <p class="small">${d.fw ? `Version <span class="num">${esc(d.fw)}</span>${u ? ` – ${u[1](d.update)}` : ''}` : 'Version noch nicht gemeldet.'}</p>
+      <p class="muted small">Updates kommen von selbst über WLAN. Neu aufspielen per USB im Reiter <button type="button" class="link-btn" data-ek-tab="einrichtung">Einrichtung</button>.</p></section>
+    ${s.side}</div>
+  </div>`;
+}
+
+function diagTabHtml() {
+  if (!st.devices.length) return noDevHtml();
+  return `${devPickHtml()}<div class="ek-cols">${devDiagHtml(curDev())}</div>`;
+}
+
+// ---------------------------------------------------------------- Einrichtung
+function setupTabHtml() {
+  return `<div class="ek-cols ek-setup">
+    <section class="eink-card" id="ekFlash">${flashHtml()}</section>
+    <section class="eink-card"><h3><span class="ek-step">2</span> WLAN einrichten</h3>
+      <p class="muted small">Nach dem Neustart öffnet das Gerät das WLAN <b>„WiBoSim-Monitor“</b>. Mit dem Handy verbinden, dein WLAN (nur 2,4 GHz) wählen und – falls nicht vorbelegt – diese Adresse eintragen:</p>
+      <p class="ek-addr"><code>${esc(location.origin)}</code></p>
+      ${why('Die Einrichtungsseite erscheint von selbst (sonst <b>http://192.168.4.1</b> öffnen). Du kannst bis zu fünf WLANs speichern (z. B. Zuhause und Büro); das Gerät nimmt automatisch ein verfügbares. Ist an einem neuen Ort keines erreichbar, öffnet es das Einrichtungs-WLAN für einige Minuten von selbst (Passwort steht auf dem Display); von Hand: beim Start „Zurück“ 3 Sekunden halten.', 'Mehrere WLANs, neuer Ort')}</section>
+    <section class="eink-card"><h3><span class="ek-step">3</span> Gerät koppeln</h3>
+      <p class="muted small">Das Display zeigt einen sechsstelligen Code. Er gilt 10 Minuten.</p>
+      <form class="eink-row" id="ekPair"><label class="sr" for="ekCode">Code vom Display</label>
+        <input id="ekCode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000 000" pattern="[0-9 ]{6,7}">
+        <button type="submit" class="btn">${icon('link', { size: 16 })} Koppeln</button></form>
+      <p class="err-line" id="ekErr" role="alert"></p>
+      <p class="muted small">${int(st.devices.length)} von ${int(st.max)} Geräten gekoppelt.${st.devices.length ? ' Abmelden in der <button type="button" class="link-btn" data-ek-tab="uebersicht">Übersicht</button>.' : ''}</p></section>
+    <section class="eink-card soft ek-wide ek-help"><div><h3>Hilfe</h3>
+      <p class="muted small">Schritt für Schritt mit Bildern, Tasten am Gerät und Fehlersuche.</p></div>
+      <div class="eink-row"><button type="button" class="btn ghost small" data-ek="help">${icon('doc', { size: 14 })} Handbuch: Infomonitor</button></div></section>
+  </div>`;
+}
+
+const PANELS = { uebersicht: overviewHtml, seiten: pagesTabHtml, anzeige: displayTabHtml, geraet: deviceTabHtml, diagnose: diagTabHtml, einrichtung: setupTabHtml };
 function bodyHtml() {
   if (!st) return '<p class="muted">Lade …</p>';
-  return `<div class="eink-grid">
-    <div class="eink-main">
-      <section class="eink-card" id="ekFlash">${flashHtml()}</section>
-      <section class="eink-card"><h3>2 · WLAN einrichten</h3>
-        <p class="muted small">Nach dem Neustart öffnet das Gerät das WLAN <b>„WiBoSim-Monitor“</b>. Mit dem Handy verbinden – die Einrichtungsseite erscheint von selbst (sonst <b>http://192.168.4.1</b> öffnen). Dort dein WLAN (nur 2,4 GHz) wählen und – falls nicht vorbelegt – die Adresse des Spiels eintragen: <b>${esc(location.origin)}</b>. Du kannst bis zu fünf WLANs speichern (z. B. Zuhause und Büro); das Gerät nimmt automatisch ein verfügbares. Ist an einem neuen Ort keines erreichbar, öffnet es das Einrichtungs-WLAN für einige Minuten von selbst (Passwort steht auf dem Display); von Hand: beim Start „Zurück“ 3 Sekunden halten.</p></section>
-      <section class="eink-card"><h3>3 · Gerät koppeln</h3>
-        <p class="muted small">Das Display zeigt einen sechsstelligen Code. Er gilt 10 Minuten.</p>
-        <form class="eink-row" id="ekPair"><label class="sr" for="ekCode">Code vom Display</label>
-          <input id="ekCode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000 000" pattern="[0-9 ]{6,7}">
-          <button type="submit" class="btn">${icon('link', { size: 16 })} Koppeln</button></form>
-        <p class="err-line" id="ekErr" role="alert"></p></section>
-    </div>
-    <div class="eink-side">
-      <section class="eink-card soft"><h3>Meine Geräte <small class="muted">${int(st.devices.length)} von ${int(st.max)}</small></h3>${devicesHtml()}</section>
-      <section class="eink-card soft"><h3>Seiten</h3><p class="muted small">Mit den Tasten blätterst du am Gerät vor und zurück (ab Firmware 1.2.0 sofort aus dem Speicher des Geräts); lang drücken lädt alle Seiten neu (ab Firmware 1.3.0: „Weiter“ 3 s halten = Meldung erledigt, „Zurück“ 5 s = Selbsttest).</p>${pagesHtml()}</section>
-      <section class="eink-card soft"><h3><label for="ekMode">Aktualisierung</label></h3>
-        <select id="ekMode">${Object.entries(st.modes).map(([k, v]) => `<option value="${esc(k)}" ${st.prefs.mode === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
-        <p class="muted small" id="ekModeHelp">${esc(MODE_HELP[st.prefs.mode] ?? '')}</p></section>
-      ${viewHtml()}
-      ${st.nights ? nightHtml() : ''}
-      ${batteryTipsHtml()}
-      ${st.homes ? `<section class="eink-card soft"><h3><label for="ekHome">Seite halten</label></h3>
-        <select id="ekHome">${Object.entries(st.homes).map(([k, v]) => `<option value="${esc(k)}" ${st.prefs.home === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
-        <p class="muted small">Das Gerät blättert nie von selbst. Ohne Tastendruck springt es nach der eingestellten Zeit zurück zu Seite 1 – oder bleibt auf der gewählten Seite. Ab Firmware 1.1.2.</p></section>` : ''}
-      <section class="eink-card soft"><h3>Benachrichtigungen</h3>
-        <p class="muted small">Ausgeführte Orders, Margin, Kursalarme und andere wichtige Meldungen erscheinen als Band oben auf jeder Seite – beim nächsten Abruf des Geräts. Die Seite „Benachrichtigungen“ listet die letzten 24 Stunden. Welche Themen auf das Gerät kommen, stellst du in der Spalte „Infomonitor“ ein.</p>
-        <button type="button" class="btn ghost small" data-act="notifPrefs">${icon('bell', { size: 14 })} Benachrichtigungen einstellen</button></section>
-    </div>
-  </div>
-  <section class="eink-card soft eink-prev-card"><h3>Vorschau <small class="muted">so sieht es auf dem Gerät aus (4 Graustufen)</small></h3>${previewHtml()}</section>`;
+  const t = curTab();
+  return `${tabsHtml()}<div class="ek-panel" id="ekPanel" role="tabpanel" aria-labelledby="ekTab-${t}" tabindex="-1">${PANELS[t]()}</div>`;
 }
 
 function render() { const b = root && $('#ekBody', root); if (b) b.innerHTML = bodyHtml(); }
@@ -285,10 +400,34 @@ function zoom(id) {
     <p class="muted small">Originalgröße des Displays: 528 × 792 Pixel, 4 Graustufen.</p>`, { label: `Vorschau ${t}`, cls: 'modal-eink-zoom' });
 }
 
+/** Reiter wechseln; focus = Fokus auf den Reiter (Tastatur) bzw. an den Anfang des Inhalts */
+function showTab(t, { focusTab = false } = {}) {
+  if (!PANELS[t]) return;
+  tab = t;
+  render();
+  if (focusTab) $(`#ekTab-${t}`, root)?.focus();
+  else $('.ek-tabs', root)?.scrollIntoView({ block: 'nearest' });
+}
+
+function onTabKey(e) {
+  const b = e.target.closest('[role="tab"][data-ek-tab]');
+  if (!b || !root?.contains(b)) return;
+  const ids = TABS.map(([id]) => id);
+  const i = ids.indexOf(b.dataset.ekTab);
+  const j = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? ids.length - 1 : null;
+  if (j === null) return;
+  e.preventDefault();
+  showTab(ids[(j + ids.length) % ids.length], { focusTab: true });
+}
+
 async function onClick(e) {
+  const tb = e.target.closest('[data-ek-tab]');
+  if (tb && root?.contains(tb)) { showTab(tb.dataset.ekTab, { focusTab: tb.getAttribute('role') === 'tab' }); return; }
   const b = e.target.closest('[data-ek]');
   if (!b || !root?.contains(b)) return;
   const k = b.dataset.ek, id = b.dataset.id;
+  if (k === 'dev') { devSel = id; render(); $(`[data-ek="dev"][data-id="${CSS.escape(id)}"]`, root)?.focus(); return; }
+  if (k === 'goto') { devSel = id; showTab(b.dataset.tab); return; }
   if (k === 'flash') { b.disabled = true; await flash(); b.disabled = false; return; }
   if (k === 'log') { await deviceLog(); return; }
   if (k === 'logcopy') { const t = $('.eink-log', root)?.textContent ?? ''; try { await navigator.clipboard.writeText(t); toast('Gerätemeldungen kopiert', 'ok'); } catch { toast('Kopieren nicht möglich – Text markieren und kopieren', 'err'); } return; }
@@ -320,13 +459,16 @@ async function onClick(e) {
 
 export function openInfomonitor(code = '') {
   if (!loggedIn()) return;
+  tab = code ? 'einrichtung' : null;
+  devSel = null;
   const m = openModal(`<div class="eink-head">${art('eink', { cls: 'eink-art' })}<div>
       <p class="muted small eink-crumb">Einstellungen › Infomonitor</p>
       <h2>E-Ink-Infomonitor</h2>
-      <p class="muted">Dein Xteink X3 zeigt Markt, Meldungen, Firma, Aufgaben, Merkliste, Morgen-Briefing, Abendbilanz, Kursbilder, eine Großanzeige, dein laufendes Battle und den Abend- und Wochenendhandel – ohne dass das Spiel offen ist. Das Gerät kann nur lesen, nie handeln.</p></div></div>
+      <p class="muted small">Dein Xteink X3 zeigt Markt, Meldungen, Firma, Merkliste, Briefings, Kursbilder und mehr – ohne dass das Spiel offen ist. Das Gerät kann nur lesen, nie handeln.</p></div></div>
     <div id="ekBody"><p class="muted">Lade …</p></div>`, { label: 'Infomonitor', cls: 'modal-eink', wide: true, onClose: () => { root = null; } });
   root = m.el;
   root.addEventListener('click', onClick);
+  root.addEventListener('keydown', onTabKey);
   root.addEventListener('change', (e) => {
     if (e.target.id === 'ekMode') { savePrefs(undefined, e.target.value); return; }
     if (e.target.id === 'ekNight') {
@@ -370,6 +512,7 @@ export function openInfomonitor(code = '') {
       const d = await api('/api/eink/pair', { method: 'POST', body: { code: inp.value.replace(/\D/g, '') } });
       toast(`Gekoppelt: ${d.name}. Das Gerät lädt gleich die erste Seite.`, 'ok', { title: 'Infomonitor' });
       inp.value = '';
+      tab = 'uebersicht';
       await load();
     } catch (ex) { err.textContent = ex.message; inp.focus(); }
   });

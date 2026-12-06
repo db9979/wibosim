@@ -5792,66 +5792,156 @@ table.fd-pay tr.fd-pay-hired th, table.fd-pay tr.fd-pay-hired td { background: c
   table.fd-pay tr.fd-pay-grp th { display: block; }
 }
 @media (prefers-reduced-motion: reduce) { .fd-cc { transition: none; } }
-/* ---------- Infomonitor (E-Ink, Xteink X3): Einstellungen › Infomonitor (infomonitor.js) */
-.modal.modal-eink { width: min(1120px, 100%); }
-.eink-head { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 14px; padding-right: 28px; }
-.eink-head h2 { margin: 2px 0 6px; }
-.eink-head p { margin: 0; max-width: 64ch; }
+/* ---------- Infomonitor (E-Ink, Xteink X3): Einstellungen › Infomonitor (infomonitor.js, infomonitordiag.js)
+   Reiter Übersicht · Seiten · Anzeige & Takt · Gerät · Diagnose · Einrichtung; Karten im Raster (ek-cols), breite Karten
+   über die ganze Zeile (ek-wide); Tabellen scrollen in ihrem Kasten, die Rohdaten werden auf dem Handy zu Karten. */
+.modal.modal-eink { width: min(1120px, 100%); overflow-x: hidden; }
+.eink-head { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 12px; padding-right: 28px; }
+.eink-head h2 { margin: 2px 0 4px; }
+.eink-head p { margin: 0; max-width: 72ch; }
 .eink-crumb { margin: 0; }
-.eink-art { width: 56px; height: 56px; flex: none; }
-.eink-grid { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
-.eink-main { flex: 999 1 480px; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
-.eink-side { flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
-.eink-card { background: color-mix(in srgb, var(--accent) 9%, var(--panel2)); border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--line)); border-radius: 14px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.eink-art { width: 48px; height: 48px; flex: none; }
+#ekBody { min-width: 0; container-type: inline-size; }
+.seg.ek-tabs { grid-auto-columns: minmax(0, 1fr); margin-bottom: 14px; position: sticky; top: -22px; z-index: 3; box-shadow: 0 6px 10px -8px var(--shadow-lg, rgba(0, 0, 0, .4)); }
+.seg.ek-tabs button { min-height: 34px; padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+.ek-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--gold); flex: none; }
+.ek-panel { min-width: 0; outline: none; }
+.ek-devpick { margin: 0 0 12px; max-width: 100%; overflow-x: auto; }
+.ek-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
+.ek-cols > *, .ek-stack > * { min-width: 0; }
+.ek-stack { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.ek-wide { grid-column: 1 / -1; }
+/* Raster nach der Breite des Dialogs: zwei Spalten ab 620 px, drei ab 940 px; ek-span2 = zwei Drittel */
+@container (min-width: 620px) { .ek-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ek-span2 { grid-column: 1 / -1; } }
+@container (min-width: 620px) and (max-width: 939.98px) { .ek-span2 + .ek-stack { grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
+@container (min-width: 940px) { .ek-cols { grid-template-columns: repeat(3, minmax(0, 1fr)); } .ek-span2 { grid-column: span 2; } }
+.ek-sec-h { margin: 0 0 8px; font-size: 16px; display: flex; gap: 8px; align-items: baseline; }
+.ek-sec-h small { font-weight: 400; }
+.eink-card { background: color-mix(in srgb, var(--accent) 9%, var(--panel2)); border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--line)); border-radius: var(--r-lg); padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .eink-card.soft { background: var(--panel2); border-color: var(--line); }
-.eink-card h3 { margin: 0; font-size: 16px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.eink-card h3 { margin: 0; font-size: 15px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .eink-card h3 small { font-weight: 400; }
 .eink-card p { margin: 0; }
-.eink-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.eink-card select:not([data-ek-keyact]) { max-width: 100%; }
+.eink-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ek-step { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent-fill); color: #fff; font-size: 12px; font-weight: 700; flex: none; align-self: center; }
+.ek-addr code { display: block; padding: 6px 10px; border-radius: var(--r-sm); background: var(--bg); border: 1px solid var(--line); overflow-wrap: anywhere; font-size: 13px; }
 #ekCode { width: 11ch; min-height: 44px; font-size: 20px; font-weight: 700; letter-spacing: .12em; font-variant-numeric: tabular-nums; text-align: center; }
-#ekMode { min-height: 44px; width: 100%; }
-.eink-note { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--gold) 14%, var(--panel)); border: 1px solid color-mix(in srgb, var(--gold) 40%, var(--line)); font-size: 14px; }
+#ekMode, #ekNight, #ekHome { min-height: 40px; width: 100%; }
+.eink-note { display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; border-radius: var(--r-md); background: color-mix(in srgb, var(--gold) 14%, var(--panel)); border: 1px solid color-mix(in srgb, var(--gold) 40%, var(--line)); font-size: 14px; }
+.eink-note.small { font-size: 12px; }
+.eink-card .eink-note { font-size: 13px; }
 .eink-note .ico { flex: none; margin-top: 2px; }
 .eink-flash:empty { display: none; }
 .eink-flash progress { width: 100%; height: 12px; accent-color: var(--accent); }
 .eink-log { max-height: 260px; overflow: auto; margin: 6px 0; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 80%, black); font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
-.eink-devs, .eink-pages { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.eink-devs li { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid var(--line); }
-.eink-devs li:first-child { border-top: 0; }
-.eink-dev-main { min-width: 0; flex: 1 1 160px; }
-.eink-dev-act { display: flex; gap: 6px; flex-wrap: wrap; }
-.eink-dev-orient { flex: 1 1 100%; display: flex; gap: 4px 14px; flex-wrap: wrap; align-items: center; }
-.eink-dev-opt { flex: 1 1 100%; }
-.eink-dev-opt > summary { cursor: pointer; padding: 2px 0; }
-.eink-dev-opt label { display: inline-flex; gap: 6px; align-items: center; margin: 6px 14px 0 0; }
-.eink-devs .eink-diag-list { list-style: disc; margin: 6px 0; padding-left: 18px; }
-.eink-devs .eink-diag-list li { display: list-item; padding: 4px 0; border-top: 0; overflow-wrap: anywhere; }
-.eink-pages li { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 40px; }
-.eink-pages .check { margin: 0; }
+/* Erklärung zum Aufklappen („?“) */
+.ek-why > summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); padding: 2px 0; }
+.ek-why > summary::-webkit-details-marker { display: none; }
+.ek-why > summary:hover { color: var(--text); }
+.ek-q { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; border: 1px solid currentColor; font-size: 11px; font-weight: 700; line-height: 1; }
+.ek-why[open] > summary { color: var(--text); }
+.ek-why > div, .ek-why > ul { margin: 4px 0 0; padding: 8px 10px; border-radius: var(--r-sm); background: var(--panel); border: 1px solid var(--line); }
+.ek-why > ul.eink-tips { padding-left: 26px; }
+/* Optionen: Schalter + Feld + Erklärung je Zeile */
+.ek-opt { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 8px 0; border-top: 1px solid var(--line); }
+.eink-card h3 + .ek-opt { border-top: 0; padding-top: 0; }
+.ek-opt .check { margin: 0; }
+.ek-opt .ek-why { margin-left: auto; }
+.ek-opt .ek-why[open] { flex-basis: 100%; margin-left: 0; }
+.ek-field { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 13px; max-width: 100%; }
+.ek-field select, .ek-field input { min-height: 34px; }
+.ek-field select { width: auto; max-width: 100%; }
+.ek-form { display: grid; gap: 8px; }
+.ek-form .ek-field { display: grid; grid-template-columns: minmax(9em, auto) minmax(0, 1fr); }
+.ek-form .ek-field input[data-fern^="l"] { width: 100%; }
+.ek-pair { display: inline-flex; align-items: center; gap: 6px; }
+.ek-pair input { width: 7ch; }
+.ek-checks { display: flex; flex-wrap: wrap; gap: 0 18px; }
+/* Übersicht: Gerätekarten */
+.ek-devs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 12px; }
+.ek-dev-h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; }
+.ek-kv .num, .ek-rep .num { white-space: normal; }
+.kv-row.ek-kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px 16px; margin: 0; padding: 0; overflow: visible; -webkit-mask-image: none; mask-image: none; }
+.ek-kv dd { overflow-wrap: anywhere; }
+.ek-dev-act { padding-top: 8px; border-top: 1px solid var(--line); justify-content: space-between; }
+.ek-dev-act > span { display: flex; flex-wrap: wrap; gap: 6px; }
+.ek-glance { font-size: 13px; }
+.ek-empty { align-items: flex-start; }
+.ek-help { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.ek-help > div:first-child { display: grid; gap: 4px; }
+/* Seiten: Liste links, Vorschau rechts */
+.ek-pagesplit { display: grid; gap: 12px; align-items: start; }
+@media (min-width: 820px) { .ek-pagesplit { grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); } }
+.eink-pages { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.eink-pages li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 6px; min-height: 40px; border-top: 1px solid var(--line); }
+.eink-pages li:first-child { border-top: 0; }
+.eink-pages li.off .check { color: var(--muted); }
+.eink-pages li.off .eink-ord { visibility: hidden; }
+.eink-pages .check { margin: 0; min-width: 0; }
+.ek-pnr { color: var(--muted); font-size: 12px; text-align: right; }
 .eink-ord { display: flex; gap: 4px; }
-.eink-ord .btn { min-width: 36px; min-height: 36px; padding: 0 8px; display: inline-grid; place-items: center; }
+.eink-ord .btn { min-width: 34px; min-height: 34px; padding: 0 8px; display: inline-grid; place-items: center; }
 .eink-tips { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px; }
 .eink-night-own select { margin-left: 4px; min-height: 36px; }
-.eink-prev-card { margin-top: 16px; }
-.eink-prev { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.eink-prev { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 14px 12px; }
 .eink-prev figure { margin: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.eink-prev figcaption { font-size: 13px; text-align: center; }
-.eink-shot { display: block; width: 100%; aspect-ratio: 528 / 792; padding: 6px; border-radius: 12px; border: 0; cursor: zoom-in; background: #1a1d22; box-shadow: 0 6px 18px rgba(0, 0, 0, .25); }
+.eink-prev figure.off { opacity: .6; }
+.eink-prev figcaption { font-size: 12px; text-align: center; line-height: 1.3; }
+.eink-shot { display: block; width: 100%; aspect-ratio: 528 / 792; padding: 5px; border-radius: 10px; border: 0; cursor: zoom-in; background: #1a1d22; box-shadow: 0 4px 12px rgba(0, 0, 0, .25); }
 .eink-shot img { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: 3px; background: #fff; }
 .eink-shot:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-.eink-load { display: grid; place-items: center; height: 100%; color: #9aa3b5; font-size: 13px; }
+.eink-load { display: grid; place-items: center; height: 100%; border-radius: 3px; color: #8a919e; font-size: 12px; background: linear-gradient(100deg, #2a2e35 30%, #353a42 50%, #2a2e35 70%) 0 0 / 300% 100%; animation: ek-shimmer 1.4s linear infinite; }
+@keyframes ek-shimmer { to { background-position: -150% 0; } }
 .modal.modal-eink-zoom { width: min(600px, 100%); }
 .eink-zoom { background: #1a1d22; border-radius: 18px; padding: 14px; display: flex; justify-content: center; }
 .eink-zoom img { width: 100%; max-width: 528px; height: auto; background: #fff; border-radius: 4px; }
-@media (max-width: 900px) { .eink-prev { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (max-width: 560px) {
+/* Tabellen: Tasten und Rohdaten */
+.ek-tscroll { max-width: 100%; width: fit-content; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel); }
+.ek-tbl { font-size: 13px; }
+.ek-tbl th { background: var(--panel); white-space: nowrap; }
+.ek-tbl td { white-space: nowrap; }
+.ek-tbl td.ek-act { white-space: normal; min-width: 16em; }
+.ek-tbl tbody tr:first-child td { border-top: 0; }
+.ek-tbl.ek-keytab { width: auto; }
+.ek-keytab td { padding: 5px 12px; }
+.ek-keytab select { width: 11em; min-height: 32px; }
+.ek-key { font-variant-numeric: tabular-nums; }
+.ek-key-N { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--text); }
+.ek-key-P { background: color-mix(in srgb, var(--gold) 20%, transparent); color: var(--text); }
+.ek-key-none { background: color-mix(in srgb, var(--down) 16%, transparent); color: var(--down-soft, var(--down)); }
+.ek-log { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+.ek-log li { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); gap: 8px; padding: 5px 0; border-top: 1px solid var(--line); }
+.ek-log li:first-child { border-top: 0; }
+.ek-when { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ek-reps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.ek-rep { padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel); display: grid; gap: 6px; }
+.ek-rep p { margin: 0; }
+@media (max-width: 600px) {
   .eink-head { padding-right: 32px; }
-  .eink-art { width: 44px; height: 44px; }
-  .eink-prev { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .eink-card { padding: 14px; }
+  .eink-art { width: 40px; height: 40px; }
+  .seg.ek-tabs { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); top: -18px; }
+  .eink-card { padding: 12px; }
+  .eink-prev { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 10px; }
+  /* Rohdaten werden zu Karten: je Zeile ein Kasten, Spaltenname oben; Zeile 1 Wann · Taste · Strom, Zeile 2 Spannungen, Zeile 3 Wirkung */
+  .ek-rawtab thead { display: none; }
+  .ek-rawtab, .ek-rawtab tbody { display: block; }
+  .ek-tscroll:has(.ek-rawtab) { border: 0; background: none; width: auto; }
+  .ek-rawtab tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px 12px; padding: 8px 10px; margin-bottom: 8px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel); }
+  .ek-rawtab td { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 2px 0; border: 0; text-align: left; white-space: normal; min-width: 0; }
+  .ek-rawtab td::before { content: attr(data-l); font-size: 11px; color: var(--muted); }
+  .ek-rawtab td[data-l="Strom"] { order: 1; }
+  .ek-rawtab td.num { order: 2; }
+  .ek-rawtab td.ek-act { order: 3; grid-column: 1 / -1; min-width: 0; }
+  /* Tastentabelle bleibt eine Tabelle, nur enger */
+  .ek-keytab th, .ek-keytab td { padding: 5px 6px; }
+  .ek-keytab .ek-raw { display: block; }
+  .ek-keytab select { width: 7.5em; }
+  .ek-form .ek-field { grid-template-columns: 1fr; }
+  .ek-log li { grid-template-columns: 1fr; gap: 0; }
 }
-@media (pointer: coarse) { .eink-ord .btn { min-width: 44px; min-height: 44px; } }
-@media (prefers-reduced-motion: reduce) { .eink-art * { animation: none !important; } }
+@media (pointer: coarse) { .eink-ord .btn { min-width: 44px; min-height: 44px; } .seg.ek-tabs button { min-height: 40px; } }
+@media (prefers-reduced-motion: reduce) { .eink-art * { animation: none !important; } .eink-load { animation: none; } }
 /* ---------- Admin: Diagnose-Export (admindiag.js) */
 .diag-card .admin-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 4px; }
 .diag-more { margin-top: 8px; }
