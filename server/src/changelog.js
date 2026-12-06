@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.104.2', date: '2026-12-06', title: 'Wochenendhandel übersichtlicher', items: [
+    { type: 'fix', text: 'Orderbuch im Abend- und Wochenendhandel: Statt „keine Verkaufsorders / kein Spread“ steht oben die Quote des Market Makers mit Geld, Brief, Spread und Höchststückzahl; darunter die für die Eröffnung gesammelten Orders. Auch Geld/Brief und Spread im Kopf des Werts kommen dann vom Market Maker (Kennzeichen MM).' },
+    { type: 'fix', text: 'Marktstatus oben links wird nicht mehr abgeschnitten: kürzere Texte wie „Market Maker bis 18:00“, die ausführliche Fassung steht im Tooltip.' },
+    { type: 'besser', text: 'Laufband: weicherer Übergang am LIVE-Etikett, Meldungen verschwinden nicht mehr hart dahinter.' },
+  ] },
   { version: '0.104.1', date: '2026-12-06', title: 'Wochenendkurse berichtigt', items: [
     { type: 'fix', text: 'Kurse am Wochenende: Viele Werte standen seit Freitagabend 5 bis 10 % unter dem Schlusskurs, ohne dass dort gehandelt wurde. Ursache war eine ältere Version, in der der Kurs abends und am Wochenende mit dem Market Maker mitlief. Diese Kurse gehen einmalig auf den Schlusskurs vom Freitag zurück; echte Wochenendabschlüsse bleiben und sind als außerbörslich markiert. Damit stimmen auch WIBO-10, Tagesveränderung und Depotwerte wieder.' },
   ] },
