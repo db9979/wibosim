@@ -95,7 +95,7 @@ test('E-Mail: Börsenbrief-Vorlage – HTML sicher, Textfassung vollständig, Be
   assert.ok(!r.html.includes('javascript:'), 'nur http(s)-Links');
   assert.match(r.html, /WIBO-10/);
   assert.match(r.html, /−0,50 %/);
-  for (const s of ['TAGESBERICHT', 'Kurs <b>steigt</b>', 'Depot: 1.000 €', '<script>x</script> (08:00)', 'NVLT  ok', 'Achtung', 'Öffnen: http://example.com/']) assert.ok(r.text.includes(s), `Text enthält ${s}`);
+  for (const s of ['Tagesbericht', 'Kurs <b>steigt</b>', 'Depot: 1.000 €', '<script>x</script> (08:00)', 'NVLT  ok', 'Achtung', 'Öffnen: http://example.com/']) assert.ok(r.text.includes(s), `Text enthält ${s}`);
   const { Store } = await import('./store.js');
   const { Game } = await import('./game.js');
   const { morningMail, dailyMail } = await import('./reports.js');

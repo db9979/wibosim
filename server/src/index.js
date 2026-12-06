@@ -74,12 +74,14 @@ track(setInterval(() => { try { backupSync.maybeRun(); } catch (e) { console.war
 // Zugangsschlüssel für KI-Agenten (MCP): Kennzeichen „Agent“ in der Rangliste (progress.js)
 const keys = ctx.keys = new ApiKeys(store);
 game.agentOf = (pid) => keys.agentActive(pid, game.season.n);
-// Kopf jeder E-Mail: Laufband mit Index und größten Bewegern, Datum/Handelstag
+// Kopf jeder E-Mail: kleiner Marktblock (Leitindex, stärkster Gewinner, stärkster Verlierer), Datum/Handelstag
 setMailContext(() => {
   const idx = game.index();
-  const st = game.tickers().filter((x) => x.kind === 'stock' && Number.isFinite(x.change)).sort((a, b) => Math.abs(b.change) - Math.abs(a.change)).slice(0, 5);
+  const st = game.tickers().filter((x) => x.kind === 'stock' && Number.isFinite(x.change)).sort((a, b) => b.change - a.change);
+  const top = st[0]?.change > 0 ? [st[0]] : [];
+  const flop = st.at(-1)?.change < 0 ? [st.at(-1)] : [];
   const date = new Date().toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric', timeZone: settings.game.timezone });
-  return { ticker: [{ symbol: 'WIBO-10', last: idx.value, change: idx.change }, ...st], dateLine: `${date} · Tag ${game.day}` };
+  return { ticker: [{ symbol: 'WIBO-10', last: idx.value, change: idx.change }, ...top, ...flop], dateLine: `${date} · Tag ${game.day}` };
 });
 installShutdown(ctx);
 

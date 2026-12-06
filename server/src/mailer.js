@@ -121,17 +121,23 @@ export async function testMail(to) {
     return { error: 'Verbindung/Anmeldung fehlgeschlagen.', ...explainMailError(e) };
   }
   try {
-    await deliver(to, 'Testmail', '', { mail: {
-      kicker: 'Systemmeldung', title: 'Die Leitung steht – E-Mail funktioniert',
-      blocks: [{ type: 'text', text: 'Diese Testmail kommt aus dem Admin-Menü. Ab jetzt erreichen Briefings, Tagesberichte, Benachrichtigungen und Fehlerberichte dieses Postfach.' },
-        { type: 'note', tone: 'good', title: 'Verbindung geprüft', text: `Server ${settings.smtp.host}:${settings.smtp.port} · Absender ${fromAddress()}` }],
-      cta: { label: 'Zum Handelsplatz', url: settings.smtp.baseUrl },
-    } });
+    await deliver(to, 'Testmail', '', { mail: testMailContent() });
     return { ok: true, from: fromAddress() };
   } catch (e) {
     console.warn(`[mail] Testmail fehlgeschlagen: ${maskAddrs(e.message)}`);
     return { error: 'Anmeldung klappt, aber der Versand wurde abgelehnt.', ...explainMailError(e) };
   }
+}
+
+/** Inhalt der Testmail aus dem Admin-Menü */
+export function testMailContent() {
+  return {
+    kicker: 'Systemmeldung', title: 'E-Mail-Versand funktioniert',
+    blocks: [{ type: 'text', text: 'Diese Testmail kommt aus dem Admin-Menü. Ab jetzt erreichen Briefings, Tagesberichte, Benachrichtigungen und Fehlerberichte dieses Postfach.' },
+      { type: 'note', tone: 'good', title: 'Verbindung geprüft', text: `Server ${settings.smtp.host}:${settings.smtp.port} · Absender ${fromAddress()}` }],
+    cta: { label: 'Zum Handelsplatz', url: settings.smtp.baseUrl },
+    footer: 'Diese Mail geht an die Spielleitung.',
+  };
 }
 
 /** Benachrichtigt einen Spieler, falls er die Kategorie aktiviert hat. */
@@ -140,13 +146,17 @@ const CATEGORY = {
   achievements: ['Erfolg freigeschaltet', 'Erfolge'], margin: ['Risikohinweis · Margin', 'Margin-Warnungen'],
   messages: ['Nachricht', 'Neue Nachrichten von Spielern'],
 };
-export function notify(player, category, subject, text) {
-  if (!player?.email || !player.notify?.[category]) return;
+/** Inhalt einer Benachrichtigungs-Mail (auch für Vorschau und Tests) */
+export function notifyMail(player, category, subject, text) {
   const [kicker, what] = CATEGORY[category] ?? ['Benachrichtigung', 'Benachrichtigungen'];
-  sendMail(player.email, subject, text, { mail: {
+  return {
     kicker, title: subject, preheader: text, greeting: `Hallo ${player.name},`,
     blocks: [category === 'margin' ? { type: 'note', tone: 'bad', text } : { type: 'text', text }],
     cta: { label: 'Im Spiel ansehen', url: settings.smtp.baseUrl },
-    footer: `Du erhältst diese Mail, weil du „${what}“ per E-Mail abonniert hast – abbestellen im Spiel unter Profil → Benachrichtigungen.`,
-  } });
+    footer: `Du erhältst diese Mail, weil du „${what}“ per E-Mail abonniert hast.`, unsub: true,
+  };
+}
+export function notify(player, category, subject, text) {
+  if (!player?.email || !player.notify?.[category]) return;
+  sendMail(player.email, subject, text, { mail: notifyMail(player, category, subject, text) });
 }
