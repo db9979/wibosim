@@ -551,7 +551,7 @@ async function effectsJob(job, g, clock, { analyze }) {
 
 // ====================================================================== Hauptprozess
 // --server: Standardwerte des laufenden Servers statt der Testwerte (NODE_ENV=test schaltet diese Bausteine sonst ab)
-const SERVER_DEFAULTS = { fundIdioSd: 0.15, growthAccrual: true, smallCapImpact: 0.5, cryptoEventScale: 0.5, cryptoHypeCap: 0.12, cryptoHypeVol: 4, cryptoDriftSd: 0.2, creditDefaultScale: 1, splitProb: 0.3, delistInsolvencyProb: 0.15, spinoffEnabled: true, mergerEnabled: true, delistTakeover: true, panicDayDepth: 1 };
+const SERVER_DEFAULTS = { fundIdioSd: 0.15, growthAccrual: true, smallCapImpact: 0.5, cryptoEventScale: 0.5, cryptoHypeCap: 0.12, cryptoHypeVol: 4, cryptoDriftSd: 0.2, creditDefaultScale: 1, splitProb: 0.3, delistInsolvencyProb: 0.15, spinoffEnabled: true, mergerEnabled: true, delistTakeover: true, panicDayDepth: 1, cryptoImpactScale: 0.45, cryptoSpreadScale: 0.5 };
 
 function parseArgs() {
   const a = process.argv.slice(2);

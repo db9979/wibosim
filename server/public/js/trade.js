@@ -3,7 +3,7 @@ import { S, sub, changed, loggedIn, activePortfolio } from './state.js';
 import { request, on } from './net.js';
 import { paint, curveChart, lineChart } from './charts.js';
 import { CandleChart, fullscreen } from './candlechart.js';   // interaktiver Kurschart (Zoom, Fadenkreuz, Indikatoren)
-import { cleanInd, bucketBars, RES_MIN } from './chartview.js';
+import { cleanInd, bucketBars, RES_MIN, BUNDLE_MAX, bundleLevels, bundleFor } from './chartview.js';
 import { roundTick, ceilTick, floorTick, onTick, tickError, tickInput, tickOf, tickText, tickDec } from './ticksize.js';   // Kursraster nach Preis
 import { toast, ask, gl, coarse } from './ui.js';
 import { esc, $, $$, num, kurs, int, eur, compact, pct, frac, chg, dirCls, arrow, countdown, now, time, timeS, date, ago, patch, patchRows, player, meter, safeUrl, store, keepHeight, setText } from './util.js';
@@ -358,7 +358,8 @@ function rangeBars() {
     const since = cd && cd.range === '1T' && cd.symbol === S.symbol ? cd.since : 0;
     const ms = shownRes();
     if (ms < baseMs()) return bucketBars(fine.bars.filter((c) => c.t >= since), ms);
-    return S.candles.filter((c) => c.t >= since);
+    const day = S.candles.filter((c) => c.t >= since);
+    return ms > baseMs() ? bucketBars(day, ms) : day;   // viele Kerzen im Bild: zu 2- bzw. 5-Minuten-Kerzen gebündelt
   }
   if (!cd || cd.symbol !== S.symbol || cd.range !== range) return null;
   const bars = cd.bars;
@@ -421,13 +422,14 @@ const minuteWord = (ms) => (ms >= 60_000 ? `${Math.round(ms / 60_000)}-Minuten` 
 // ---------------------------------------------------------------- Feinere Kerzen beim Zoomen im Tageschart (1T)
 // Der Server hält die 5-Sekunden-Kerzen der letzten Stunde (finecandles.js) und liefert sie auf Anfrage mit „chart“
 // (fine: true). Zoomt man über ~20 Kerzen hinaus hinein, bittet der Chart um die nächstfeinere Stufe (30 s, 15 s, 5 s),
-// beim Herauszoomen um die gröbere; 15 und 30 s entstehen hier aus den 5-Sekunden-Kerzen.
+// beim Herauszoomen um die gröbere; 15 und 30 s entstehen hier aus den 5-Sekunden-Kerzen. Umgekehrt bündelt der Chart bei
+// mehr als BUNDLE_MAX Kerzen im Bild zu 2- bzw. 5-Minuten-Kerzen (aus den Minutenkerzen, chartview.bundleFor/pickRes).
 const fine = { sym: null, bars: [], loading: '' };
-let res = 0;               // gewählte Kerzenlänge im 1T (0 = Kerzenlänge des Spiels)
+let res = 0;               // gewählte Kerzenlänge im 1T (0 = Kerzenlänge des Spiels; größer = gebündelt, kleiner = fein)
 function resetFine() { fine.sym = null; fine.bars = []; res = 0; }
 const baseMs = () => cd?.candleMs ?? (S.market?.turbo ? 10_000 : 60_000);
 /** Tatsächlich gezeigte Kerzenlänge: feine Stufe nur, wenn ihre Daten für den Wert geladen sind */
-const shownRes = () => (range === '1T' && res && res < baseMs() && fine.sym === S.symbol ? res : baseMs());
+const shownRes = () => (range === '1T' && res && ((res < baseMs() && fine.sym === S.symbol) || bundleLevels(baseMs()).includes(res)) ? res : baseMs());
 async function loadFine() {
   const sym = S.symbol;
   if (fine.loading === sym) return;
@@ -443,20 +445,24 @@ async function loadFine() {
 /** Bitte des Charts um eine andere Auflösung (candlechart.js res.onRes) */
 function chartRes(ms) {
   if (range !== '1T') return;
-  if (ms >= baseMs()) { res = 0; drawChart(); return; }
+  if (ms > baseMs()) { res = ms; drawChart(); return; }    // gebündelt: entsteht hier aus den Minutenkerzen
+  if (ms === baseMs()) { res = 0; drawChart(); return; }
   if (fine.sym === S.symbol) { res = ms; drawChart(); return; }
   // erst laden; danach entscheidet der Chart mit bekannter Abdeckung erneut
   loadFine().then(() => { if (fine.sym === S.symbol) drawChart(); });
 }
-/** Auflösungen für den Chart: Spiel-Kerzenlänge und feine Stufen, je mit ihrem ältesten Zeitpunkt (Abdeckung) */
+/** Auflösungen für den Chart: Bündelstufen, Spiel-Kerzenlänge und feine Stufen (diese je mit ihrem ältesten Zeitpunkt) */
 function resOpt(since) {
-  const levels = [baseMs(), ...(cd?.fineLevels ?? [])];
+  const base = baseMs();
+  const levels = [...bundleLevels(base), base, ...(cd?.fineLevels ?? [])];
   const from = {};
   if (fine.sym === S.symbol) {
     const first = fine.bars.find((b) => b.t >= since);
-    for (const ms of levels.slice(1)) from[ms] = first ? first.t : Infinity;
+    for (const ms of cd?.fineLevels ?? []) from[ms] = first ? first.t : Infinity;
   }
-  return { ms: shownRes(), levels, from, onRes: chartRes };
+  let n = 0;
+  for (const c of S.candles) if (c.t >= since) n++;
+  return { ms: shownRes(), levels, from, base, max: BUNDLE_MAX, full: bundleFor(n, base), onRes: chartRes };
 }
 
 /** außerbörslicher Zeitraum im Tageschart: ab dem letzten Handelsschluss bis zur nächsten Eröffnung (offex.js) */
@@ -486,17 +492,18 @@ function drawChart() {
   const ovOpt = ov ? { marks: ov.marks, levels: ov.levels } : {};
   if (range === '1T') {
     const since = cd && cd.range === '1T' && cd.symbol === S.symbol ? cd.since : 0;
-    const ms = shownRes(), sec = ms < 60_000;
+    const ms = shownRes(), sec = ms < 60_000, bundled = ms > baseMs();
     const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
     const multiDay = bars.length > 1 && new Date(bars[0].t).toDateString() !== new Date(bars[bars.length - 1].t).toDateString();
     const wd = (ts) => (multiDay ? `${WD[new Date(ts).getDay()]} ` : '');
     chart.set(bars, { ...ovOpt, style, viewKey, ind: chartInd, last: t?.last, indicative: ind, prevClose: t?.prevClose, base: t?.prevClose, fit: style !== 'candle', off: t?.allDay ? null : offZone(),
       minBars: RES_MIN, res: resOpt(since), xLabel: sec ? (b) => `${wd(b.t)}${timeS(b.t)}` : multiDay ? (b) => `${wd(b.t)}${time(b.t)}` : undefined, liveBar: !!bars.length && now() < bars[bars.length - 1].t + ms,
-      tipTitle: (b) => `${multiDay ? `${WD[new Date(b.t).getDay()]} ${date(b.t)} ` : ''}${(sec ? timeS : time)(b.t)} Uhr`, empty: 'Heute noch keine Umsätze – der Verlauf beginnt mit dem ersten Handel.' });
-    const what = ms < baseMs() ? `${minuteWord(ms)}-Kerzen` : `${S.market?.turbo ? minuteWord(baseMs()) : 'Minuten'}kerzen`;
+      tipTitle: (b) => `${multiDay ? `${WD[new Date(b.t).getDay()]} ${date(b.t)} ` : ''}${(sec ? timeS : time)(b.t)}${bundled ? `–${(sec ? timeS : time)(b.t + ms)}` : ''} Uhr`, empty: 'Heute noch keine Umsätze – der Verlauf beginnt mit dem ersten Handel.' });
+    const what = bundled ? `${ms >= 60_000 ? `${Math.round(ms / 60_000)}-Min` : minuteWord(ms)}-Kerzen` : ms < baseMs() ? `${minuteWord(ms)}-Kerzen` : `${S.market?.turbo ? minuteWord(baseMs()) : 'Minuten'}kerzen`;
     const offNote = !t?.allDay && offZone() && bars.some((b) => b.t >= offZone().from) ? ' · golden hinterlegt: außerbörslich (Abend-/Wochenendhandel)' : '';
     note.textContent = bars.length ? `${what} seit ${wd(bars[0].t)}${time(bars[0].t)}${multiDay ? ' · Handelstag mit Abend- und Wochenendhandel' : ''} · gestrichelt: Vortagesschluss${offNote}` : '';
-    patch(stats, t ? statsHtml(t.change, t.high, t.low, 'heute') : '');
+    // gebündelte Kerzen auch am Handy nennen (dort ist die Zeile darunter ausgeblendet)
+    patch(stats, t ? `${statsHtml(t.change, t.high, t.low, 'heute')}${bundled ? ` <span class="muted cc-res-hint">· ${what}</span>` : ''}` : '');
     chartLabel(t, t?.change, t?.high, t?.low, 'heute');
     return;
   }

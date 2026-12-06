@@ -272,20 +272,56 @@ export function remapView(v, from, to, win = null) {
   return { a, b };
 }
 
+/** Höchstens so viele Kerzen im Sichtfenster, bevor der Tageschart zu gröberen Kerzen bündelt (2, dann 5 Kerzenlängen) */
+export const BUNDLE_MAX = 120;
+/** Bündelstufen über der Kerzenlänge base (ms), von grob nach fein: 5- und 2-fach (Minutenkerzen → 5 und 2 Minuten) */
+export const bundleLevels = (base) => [base * 5, base * 2];
+
+/**
+ * Bündelstufe für einen Zeitraum von bars Kerzen der Länge base: die feinste Stufe (base, 2 × base, 5 × base), in der
+ * höchstens max Kerzen zu sehen sind (sonst die gröbste).
+ */
+export function bundleFor(bars, base, max = BUNDLE_MAX) {
+  for (const ms of [base, ...bundleLevels(base).reverse()]) if ((bars * base) / ms <= max) return ms;
+  return base * 5;
+}
+
 /**
  * Passende Auflösung für den Ausschnitt: levels von grob nach fein (ms), cur = aktuelle, span = sichtbare Balken.
  * Am Zoom-Anschlag (span ≤ min) geht es eine Stufe feiner – wenn ok(ms) sie erlaubt (Daten vorhanden) –,
  * ab min × RES_UP Balken in der gröberen Stufe wieder eine Stufe gröber. Zeigt der Ausschnitt schon alles (full),
  * reicht mehr als min Balken in der gröberen Stufe – sonst bliebe man früh am Tag in der feinen Stufe hängen.
+ * Bündeln (opt.base = Kerzenlänge des Spiels, Stufen davor sind gebündelt): sind mehr als opt.max Kerzen im Bild, geht es
+ * zur gröberen Bündelstufe; feiner wieder, sobald dort höchstens max / RES_UP Kerzen zu sehen wären (Abstand gegen
+ * Hin- und Herspringen). Am Zoom-Anschlag einer Bündelstufe greift dieselbe Regel (min Kerzen ≪ max).
  */
-export function pickRes(cur, levels, span, ok = () => true, min = RES_MIN, full = false) {
+export function pickRes(cur, levels, span, ok = () => true, min = RES_MIN, full = false, { base = levels[0], max = Infinity } = {}) {
   const i = levels.indexOf(cur);
-  if (i < 0) return levels[0] ?? cur;
-  const finer = levels[i + 1], coarser = levels[i - 1];
+  if (i < 0) return levels.includes(base) ? base : levels[0] ?? cur;
+  const bi = Math.max(0, levels.indexOf(base));
+  if (i < bi || (i === bi && bi > 0)) {
+    const T = span * cur;    // sichtbare Zeit
+    let j = i;
+    while (j > 0 && T / levels[j] > max + 1e-6) j--;
+    if (j < i) return levels[j];
+    while (j < bi && T / levels[j + 1] <= max / RES_UP + 1e-6) j++;
+    if (j > i) return levels[j];
+    if (i < bi) return cur;
+  }
+  const finer = levels[i + 1], coarser = i > bi ? levels[i - 1] : undefined;
   if (finer && span <= min + 1e-6 && ok(finer)) return finer;
   const up = coarser ? (span * cur) / coarser : 0;
   if (coarser && (up >= min * RES_UP || (full && up > min + 1e-6))) return coarser;
   return cur;
+}
+
+/**
+ * Breite des Kerzenkörpers (px) in einem Platz von slot px: rund 74 % des Platzes, mindestens 1 px Abstand zur
+ * Nachbarkerze, höchstens maxW.
+ */
+export function bodyWidth(slot, maxW = 28) {
+  const w = Math.min(slot * 0.74, maxW, slot - 1);
+  return Math.max(1, w);
 }
 
 // ---------------------------------------------------------------- Gleiten des laufenden Kurses

@@ -231,6 +231,7 @@ body[data-view="news"] #v-news, body[data-view="hilfe"] #v-hilfe, body[data-view
 .chart-stats { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .chart-stats .num { font-family: var(--num-font); }
 .chart-note { flex-basis: 100%; }
+.cc-res-hint { display: none; white-space: nowrap; }
 .chart-wrap { position: relative; height: 360px; margin: 0 6px 8px; }
 .chart-wrap.small { height: 220px; margin: 0; }
 .chart-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -503,6 +504,7 @@ ul.inbox p { margin: 2px 0 6px; }
   .chart-bar .seg.ranges button { min-width: 0; padding: 0 4px; }
   .chart-stats { white-space: normal; flex-basis: 100%; order: 3; }
   .chart-note { display: none; }
+  .cc-res-hint { display: inline; }
   .grid2, .grid3, .row3 { grid-template-columns: minmax(0, 1fr); }
   .margin-line { grid-template-columns: auto 1fr auto; }
   .margin-line .muted { grid-column: 1 / -1; }

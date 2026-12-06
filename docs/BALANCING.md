@@ -2009,3 +2009,79 @@ handeln.
 - Gespeicherte Admin-Werte, die genau den alten Vorgaben entsprechen, hebt `unlMigrate` (`unlschema.js`, Marke
   `unlTable` = 2) einmalig auf die neuen Vorgaben; bewusst geänderte Werte bleiben. `firmMinLevel` geht in
   `unlFirmLvl` auf (eine geänderte Mindeststufe bleibt erhalten), `onbDays` 7 (Kalendertage) wird 5 (Handelstage).
+
+## 27. WiboCoin: ruhigere Minutenkerzen (2026-12-06, Basis 0.97.0)
+
+**Anlass:** Spieler-Rückmeldung zum 1T-Kerzenchart von WIBC: weite Abstände, fast jede Minute lange Dochte,
+Minutenbewegungen von 1–3 € bei 366 €; im Kopf „−39,1 % heute“ und „Volatilität p. a. 180 %“.
+
+**Werkzeug:** `scripts/cryptovol.mjs` (neu) spielt im Echtzeit-Kalender mit künstlicher Uhr und festem Zufall
+Kalendertage durch (Handelszeit im 2-s-Takt, sonst 10 s wie der Server, Standardwerte des Servers, simulierte
+Ticker-Meldungen) und wertet die Minutenkerzen des Spiels aus: realisierte Vola p. a. (Summe der quadrierten
+Minutenrenditen je Kalendertag × 365, Aktien: Handelszeit je Handelstag × 252), Anteil der Kalendertage mit mehr als
+±15 %, Tages-SD, Spanne Hoch–Tief je Kerze, Docht/Körper (Summe aller Dochte / Summe aller Körper, dazu der Median je
+Kerze) sowie die Minutenvola des fairen Kurses und der Market-Maker-Mitte (fairer Kurs × Impact).
+
+### Befund
+
+Der faire Kurs von WIBC bewegte sich mit rund 80–120 % p. a., passend zur ausgewiesenen Vola (Basis 85 %, im Mittel
+93–105 % mit Hype-Aufschlag). Die Minutenkerzen kamen aber auf 290–324 %: Die Mitte des Market Makers (fairer Kurs ×
+Market Impact) allein auf rund 250 %, der Rest war das Springen des Schlusskurses zwischen Geld und Brief. Ursache ist
+der Market Impact (`exchange.js`): Jede Bot-Order verschiebt die Quotes um `impactPerDepth` × Ordergröße / Markttiefe,
+und der Impuls klingt mit einer Halbwertszeit von rund 2,5 Minuten ab. Bei WIBC (Markttiefe 200.000 €, im
+2-s-Takt rund 45 Kleinorders je Minute) ergibt das ein schnelles Hin und Her von ±0,4 % je Minute, das sich über den
+Tag fast aufhebt: Tages-SD 6–7 % (≈ 115–140 % p. a.), die Minute dagegen das Dreifache. Dazu kam eine Spanne von
+±0,15 % (`marketMaker`: 0,04 % + 0,12 % × Vola). Die Kerzen waren im Mittel 70–80 Bp. hoch; Dochte im Verhältnis zum
+Körper lagen mit 1,25 (Median je Kerze 1,6) schon im üblichen Rahmen – unruhig war die Größe der Kerzen, nicht ihre Form.
+
+Große Tage: in 3 × 30 Kalendertagen drei Tage über ±15 % (schlechtester −16 %), alle mit Krypto-Ereignis oder
+Krypto-Meldung. Einen Tag wie −39 % zeigte keine Simulation; Ereignisse und Meldungen sind seit Abschnitt 21 auf ±0,12
+(log.) je Tag gedeckelt. Ein Sturz dieser Größe braucht zusätzlich Verkaufsdruck im Orderbuch, der über den Impact (bis
+±15 %) wirkt – genau den dämpft die Änderung unten für Krypto auf 45 %.
+
+### Änderungen
+
+| Stelle | vorher | nachher | Einstellung (Standard) |
+|---|---|---|---|
+| `exchange.js` Market Impact | Krypto wie Aktien | × 0,45 | `cryptoImpactScale` 0,45 (Tests 1) |
+| `bots.marketMaker` Spanne | Krypto wie Aktien (±0,04 % + 0,12 % × Vola) | Krypto × 0,5 (bei 85 % Vola ±0,07 % statt ±0,14 %) | `cryptoSpreadScale` 0,5 (Tests 1) |
+
+Grundrauschen, Hype, Ereignisse und Deckel bleiben. Ein eigenes, höheres Grundrauschen für Krypto (geprüft mit 0,7–1,2
+statt 0,58) hätte die Minuten bei kleinerem Impact ebenfalls auf 180 % gebracht, aber auch die Tagesbewegungen
+vergrößert; verworfen. Die engere Spanne macht WIBC für Spieler etwas günstiger zu handeln (rund 0,6 € statt 1,2–1,7 €
+bei 420 €); die Krypto-Grenze (25 % des Depots) bleibt.
+
+### Messung vorher → nachher
+
+`cryptovol.mjs --days 30 --seeds 3` (Seeds 1–3, Montag 4. Januar 2027 bis 3. Februar); Spanne und Docht-Summe vorher
+aus einem 10-Tage-Lauf mit Seed 1 und den alten Werten (`--set '{"cryptoImpactScale":1,"cryptoSpreadScale":1}'`).
+
+| Kennzahl WIBC | vorher | nachher |
+|---|---|---|
+| realisierte Vola p. a. aus Minutenkerzen | 324 / 290 / 305 % (Ø 306 %) | 176 / 202 / 198 % (Ø 192 %) |
+| Minutenvola fairer Kurs / Market-Maker-Mitte | 80–194 % / 248–302 % (Stichproben) | 116–145 % / 150–178 % |
+| Tages-SD (Mitternacht zu Mitternacht) | 6,9 / 7,2 / 6,0 % | 5,2 / 6,5 / 5,9 % |
+| Tage über ±15 % | 3 von 90 (3,3 %) | 1 von 90 (1,1 %) |
+| schlechtester / bester Tag | −16,0 % / +16,0 % | −16,2 % / +14,8 % |
+| Spanne Hoch–Tief je Minutenkerze | 82 Bp. | 36–40 Bp. |
+| Docht/Körper (Summe; Median je Kerze) | 1,25 (1,59) | 1,16–1,24 (1,45–1,55) |
+| ausgewiesene Vola im Mittel | 93–105 % | 97–103 % |
+
+Die Minutenvola liegt damit im Ziel von 180 % ± 20 %, nur noch rund ein Drittel über der Tagesvola statt beim
+Zweieinhalbfachen. `cryptovol.test.js` prüft mit festem Zufall sechs Stunden (zwei Handel, vier Abend, auf einen
+Werktag hochgerechnet): Minutenvola 140–220 % (gemessen 158 %, vorher 322 %), Spanne je Kerze unter 50 Bp. (35, vorher
+70), Docht/Körper unter 1,5.
+
+**Aktien (nur gemessen, nicht geändert):** Dieselbe Mikrostruktur macht auch ihre Minutenkerzen unruhiger als die
+ausgewiesene Vola. Minutenvola aus der Handelszeit (× 252) gegenüber ausgewiesen: BRAU 86–92 % / 21 %, VITA 69–71 % /
+21 %, NVLT 66–73 % / 43 %, RHBK 53–56 % / 32 %; Spanne je Kerze 32–44 Bp.; Docht/Körper (Summe) BRAU/VITA 0,9–1,1,
+NVLT/RHBK 1,7–1,9 (Median je Kerze 2,3–2,6). Die Tagesvola stimmt (Abschnitt 22: Ist/Ziel 1,16). Wer die
+Aktien-Minutenkerzen beruhigen will, senkt `impactPerDepth` oder verlängert `impactHalfLifeDays`; das ändert aber die
+Kosten großer Spielerorders und gehört in eine eigene Messung.
+
+### Darstellung (1T-Kerzenchart, alle Werte)
+
+Kerzenkörper nehmen 74 % ihres Platzes ein (vorher 72 %, jetzt mit mindestens 1 px Abstand). Sind mehr als 120
+Kerzen im Bild, bündelt der Chart zu 2- bzw. 5-Minuten-Kerzen (Eröffnung der ersten, Schluss der letzten Minute, Hoch,
+Tief und Umsatz über alle); zurück zur feineren Stufe geht es ab höchstens 92 Kerzen (120 / 1,3). Der Kopf nennt die
+Stufe („2-Min-Kerzen“). Linie und Fläche bleiben unverändert.
