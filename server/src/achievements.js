@@ -8,15 +8,15 @@ export const ACHIEVEMENTS = {
   return_50:     { icon: 'rocket', title: 'Raketenstart',         desc: '+50 % Rendite in einer Saison' },
   millionaire:   { icon: 'moneybag', title: 'Millionär',            desc: 'Depotwert über 1.000.000 €' },
   drawdown:      { icon: 'bandage', title: 'Lehrgeld',             desc: 'Erleide einen Drawdown von 25 %' },
-  comeback:      { icon: 'refresh', title: 'Comeback',             desc: 'Nach −20 % wieder ins Plus' },
+  comeback:      { icon: 'refresh', title: 'Comeback',             desc: 'Komm nach −20 % wieder ins Plus' },
   voter:         { icon: 'ballot', title: 'Wähler',               desc: 'Stimme bei 10 Gesetzesvorlagen ab' },
   short_profit:  { icon: 'bear', title: 'Bär',                  desc: 'Schließe einen Leerverkauf mit Gewinn' },
   margin_call:   { icon: 'chart-down', title: 'Margin Call',          desc: 'Werde zwangsweise glattgestellt – passiert den Besten' },
   dividend_5:    { icon: 'euro', title: 'Dividendenjäger',      desc: 'Kassiere 5 Dividendenzahlungen' },
-  risk_manager:  { icon: 'shield-check', title: 'Risikomanager',        desc: 'Ein Stop-Loss hat dich vor Schlimmerem bewahrt' },
+  risk_manager:  { icon: 'shield-check', title: 'Risikomanager',        desc: 'Lass dich von einem Stop-Loss vor Schlimmerem bewahren' },
   battle_win:    { icon: 'swords', title: 'Duellant',             desc: 'Gewinne ein Battle' },
   battle_10:     { icon: 'medal', title: 'Gladiator',            desc: 'Gewinne 10 Battles' },
-  elo_1200:      { icon: 'crown', title: 'Meisterhändler',       desc: 'Erreiche 1200 Battle-Elo' },
+  elo_1200:      { icon: 'crown', title: 'Meisterhändler',       desc: 'Erreiche eine Battle-Elo von 1.200' },
   season_gold:   { icon: 'medal-1', title: 'Saisonsieger',         desc: 'Platz 1 am Saisonende' },
   season_silver: { icon: 'medal-2', title: 'Vizemeister',          desc: 'Platz 2 am Saisonende' },
   season_bronze: { icon: 'medal-3', title: 'Podium',               desc: 'Platz 3 am Saisonende' },
@@ -29,15 +29,15 @@ export const ACHIEVEMENTS = {
   lever_ko:      { icon: 'flame', title: 'Ausgeknockt',          desc: 'Erlebe einen Knock-out – Hebel wirkt in beide Richtungen' },
   // ---- Firmenleben: Börsengang, Kapitalmaßnahmen, Rückzug (group = eigener Abschnitt in der Erfolgsübersicht)
   ipo_first:     { icon: 'ticket', title: 'Zeichnungsschein',     desc: 'Erhalte bei einem Börsengang eine Zuteilung – die Glocke läutet auch für dich', group: 'corp' },
-  ipo_5:         { icon: 'ticket', title: 'Emissionsprofi',       desc: 'Bei fünf verschiedenen Börsengängen zugeteilt bekommen', group: 'corp' },
-  ipo_rocket:    { icon: 'rocket', title: 'Frühstarter',          desc: 'Halte einen Börsenneuling mit Gewinn, der binnen eines Spieljahres +50 % über seiner Erstnotiz steht', group: 'corp' },
+  ipo_5:         { icon: 'ticket', title: 'Emissionsprofi',       desc: 'Erhalte bei fünf verschiedenen Börsengängen eine Zuteilung', group: 'corp' },
+  ipo_rocket:    { icon: 'rocket', title: 'Frühstarter',          desc: 'Halte einen Börsenneuling mit Gewinn, während er binnen eines Spieljahres 50 % über seiner Erstnotiz steht', group: 'corp' },
   split_held:    { icon: 'pie', title: 'Geteilte Freude',      desc: 'Halte eine Aktie über einen Aktiensplit – gleicher Kuchen, mehr Stücke', group: 'corp' },
   spinoff_received:{ icon: 'gift', title: 'Ableger',            desc: 'Bekomme Aktien aus einer Abspaltung ins Depot gebucht', group: 'corp' },
   merger_converted:{ icon: 'handshake', title: 'Ja-Wort',       desc: 'Deine Aktien wurden bei einer Fusion in den neuen Konzern umgetauscht', group: 'corp' },
   delist_paid:   { icon: 'archive', title: 'Abgefunden',           desc: 'Erhalte eine Abfindung, wenn eine Aktie von der Börse genommen wird', group: 'corp' },
   squeeze_profit:{ icon: 'moneybag', title: 'Zitronenpresse',     desc: 'Lass dich beim Squeeze-out mit Gewinn hinausdrängen', group: 'corp' },
   squeeze_out:   { icon: 'crown', title: 'Alleineigentümer',     desc: 'Übernimm ein Unternehmen ganz: Squeeze-out nach deinem Angebot – die Aktie geht von der Börse', group: 'corp' },
-  delist_zero:   { icon: 'trash', title: 'Wertpapier-Tapete',    desc: 'Halte Aktien bis zur Abwicklung – ausgebucht zu 0 €. Schön gerahmt immerhin.', group: 'corp' },
+  delist_zero:   { icon: 'trash', title: 'Wertpapier-Tapete',    desc: 'Halte Aktien bis zur Abwicklung – ausgebucht zu 0 €, aber immerhin schön gerahmt', group: 'corp' },
   sold_before_default:{ icon: 'alarm', title: 'Rettungsboot',   desc: 'Steige höchstens fünf Handelstage vor einer Insolvenz aus – mit Gewinn oder höchstens 10 % Verlust', group: 'corp' },
   short_default: { icon: 'bear', title: 'Pleitegeier',          desc: 'Halte einen Leerverkauf, bis die Firma abgewickelt wird – eingedeckt zu 0 €', group: 'corp' },
   corp_chronicler:{ icon: 'book', title: 'Wirtschaftshistoriker', desc: 'Sammle fünf Erfolge aus dem Firmenleben', group: 'corp' },
@@ -49,10 +49,10 @@ export const ACHIEVEMENTS = {
   onboarding:    { icon: 'cap', title: 'Gut gestartet',        desc: 'Schließe alle Aufgaben des geführten Einstiegs in deinen ersten Handelstagen ab' },
   boersenprofi:  { icon: 'crown', title: 'Börsenprofi',          desc: 'Erreiche Stufe 10 – alle Freischaltungen geschafft' },
   // ---- Sonderereignisse (specialevents.js): Sonderturniere am Wochenende, Saisonfinale-Woche
-  evt_special_play: { icon: 'ticket', title: 'Sonderschicht',    desc: 'Spiele in einem Sonderturnier mit (Nebenwerte, ohne Hebel oder Branchen-Duell)' },
+  evt_special_play: { icon: 'ticket', title: 'Sonderschicht',    desc: 'Nimm an einem Sonderturnier teil' },
   evt_special_win:  { icon: 'trophy', title: 'Sonderpokal',      desc: 'Gewinne ein Sonderturnier' },
-  evt_special_all:  { icon: 'crown',  title: 'Allrounder',       desc: 'Gewinne alle drei Wochenend-Arten (Krypto, Montags-Tipp, Wochenend-Portfolio) oder alle drei Sondermodi' },
-  evt_final_podium: { icon: 'flag',   title: 'Endspurt',         desc: 'Platz 1 bis 3 in der Wertung der Saisonfinale-Woche' },
+  evt_special_all:  { icon: 'crown',  title: 'Allrounder',       desc: 'Gewinne ein Sonderturnier in jeder der drei Wochenend-Arten (Krypto, Montags-Tipp, Wochenend-Portfolio) oder in jedem der drei Sondermodi' },
+  evt_final_podium: { icon: 'flag',   title: 'Endspurt',         desc: 'Belege Platz 1 bis 3 in der Wertung der Saisonfinale-Woche' },
   evt_final_win:    { icon: 'medal-1', title: 'Finalsieger',     desc: 'Gewinne die Wertung der Saisonfinale-Woche' },
   // ---- Saisonziele (seasongoals.js)
   goal_first:       { icon: 'flag',   title: 'Zielstrebig',      desc: 'Erreiche ein selbst gewähltes Saisonziel' },
@@ -227,3 +227,6 @@ export class AchievementHooks {
     return first;
   }
 }
+
+/** Text der Erfolgs-Meldung (Posteingang und E-Mail) */
+export const achievementText = (a, xp = 25) => `Aufgabe „${String(a?.desc ?? '').replace(/\.$/, '')}“ erfüllt – dafür gibt es ${xp} XP.`;

@@ -1,12 +1,14 @@
 // E-Mail-Berichte (nur wer sie im Profil abonniert hat): Morgenbriefing zur Vorbörse, Tagesbericht nach Handelsschluss.
 import { sendMail, mailEnabled } from './mailer.js';
 import { settings } from './settings.js';
-import { pct, eur, num, move } from './mailtpl.js';
+import { pct, eur, num, move, signed, TONE } from './mailtpl.js';
 import { GROUPS } from './todo.js';
 
-const UNSUB = (what) => `Du erhältst den ${what}, weil du ihn im Profil abonniert hast – abbestellen unter Profil → Benachrichtigungen.`;
-// Mails: farbiger Punkt je Terminart statt Icon (SVG/Emojis werden in Mailprogrammen uneinheitlich dargestellt)
-const CAL_DOT = { earnings: '#6ea8ff', exdiv: '#19c37d', macro: '#a78bfa', cb: '#d6ad4c', agm: '#f472b6', ipo: '#22d3ee' };
+const UNSUB = (what) => `Du erhältst den ${what}, weil du ihn im Profil abonniert hast.`;
+// Mails: kleiner, gedämpfter Punkt je Terminart statt Icon (SVG/Emojis werden in Mailprogrammen uneinheitlich dargestellt)
+const CAL_DOT = { earnings: '#4f74a8', exdiv: '#3f8a66', macro: '#7a6aa6', cb: '#a07f3a', agm: '#a45f86', ipo: '#3f8a96' };
+// Gruppen aus „Mein Tag“ → gedämpfte Mail-Farbtöne (statt der kräftigen Farben der Oberfläche)
+const TODO_TONE = { urgent: 'bad', today: 'warn', claim: 'good', watch: 'neutral', start: 'info' };
 const timeOf = (ts, tz) => new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', timeZone: tz });
 
 /** Größte Gewinner/Verlierer unter den Aktien */
@@ -31,7 +33,7 @@ export function todoBlock(g, p, max = 8) {
   return {
     type: 'list', title: 'Heute für dich zu tun', empty: 'Nichts Dringendes – alles erledigt. Ein guter Tag, um in Ruhe den Markt zu sichten.',
     items: items.map((it) => ({
-      icon: '●', dot: GROUPS[it.group].color, text: it.title,
+      dot: TONE[TODO_TONE[it.group]] ?? TONE.neutral, text: it.title,
       meta: [GROUPS[it.group].label, deadlineText(it.deadline, now, tz)].filter(Boolean).join(' · '),
     })),
   };
@@ -61,9 +63,9 @@ export function morningMail(g, p) {
       ] },
       todoBlock(g, p),
       { type: 'list', title: 'Heute im Kalender', empty: 'Keine Termine – ein Tag für Chartleser.',
-        items: b.today.slice(0, 8).map((e) => ({ icon: '●', dot: CAL_DOT[e.kind] ?? '#8d9ab1', text: e.title, meta: [e.ts ? timeOf(e.ts, tz) : '', e.detail].filter(Boolean).join(' · ') })) },
+        items: b.today.slice(0, 8).map((e) => ({ dot: CAL_DOT[e.kind] ?? TONE.neutral, text: e.title, meta: [e.ts ? timeOf(e.ts, tz) : '', e.detail].filter(Boolean).join(' · ') })) },
       { type: 'list', title: 'Nachrichtenlage seit Handelsschluss', empty: 'Keine neuen Meldungen.',
-        items: b.news.slice(0, 6).map((n) => ({ icon: (n.sentiment ?? 0) > 0.1 ? '▲' : (n.sentiment ?? 0) < -0.1 ? '▼' : '■', dot: (n.sentiment ?? 0) > 0.1 ? '#19c37d' : (n.sentiment ?? 0) < -0.1 ? '#ff5d5d' : '#8d9ab1', text: n.title, meta: n.source })) },
+        items: b.news.slice(0, 6).map((n) => ({ tone: (n.sentiment ?? 0) > 0.1 ? 'up' : (n.sentiment ?? 0) < -0.1 ? 'down' : 'neutral', text: n.title, meta: n.source })) },
       b.indMoves?.length ? { type: 'table', title: 'Vorbörsliche Indikationen', head: ['Wert', 'Schluss', 'Indikation'], align: ['l', 'r', 'r'],
         rows: b.indMoves.map((x) => [`${x.symbol} · ${x.name}`, eur(x.last), { html: `${eur(x.ind)}<br>${move(x.change)}`, text: `${eur(x.ind)} (${pct(x.change)})` }]) } : null,
       hold.length ? { type: 'table', title: 'Dein Depot vor der Eröffnung', head: ['Wert', 'Stück', 'Schluss', 'Vorbörslich'], align: ['l', 'r', 'r', 'r'],
@@ -71,7 +73,7 @@ export function morningMail(g, p) {
         : { type: 'note', text: 'Noch keine Positionen im Depot. Die Eröffnungsauktion ist ein guter Moment für den ersten Kauf.' },
     ],
     cta: { label: 'Zur Vorbörse', url: settings.smtp.baseUrl },
-    footer: UNSUB('Morgenbriefing'),
+    footer: UNSUB('Morgenbriefing'), unsub: true,
   };
 }
 
@@ -99,14 +101,13 @@ export function dailyMail(g, p) {
         { label: 'Saison', value: pct(season), dir: season },
         { label: 'Rang', value: rank ? `${rank.rank} / ${rank.of}` : '–', sub: rank ? null : `ab ${g.cfg.minTradesRanked} Trades` },
       ] },
-      { type: 'table', title: 'Gewinner und Verlierer des Tages', align: ['l', 'l', 'r', 'r'],
-        rows: [...mv.top.map((t) => ['▲', `${t.symbol} · ${t.name}`, eur(t.last), { html: move(t.change), text: pct(t.change) }]),
-          ...mv.flop.map((t) => ['▼', `${t.symbol} · ${t.name}`, eur(t.last), { html: move(t.change), text: pct(t.change) }])] },
+      { type: 'table', title: 'Gewinner und Verlierer des Tages', head: ['Wert', 'Schluss', 'Heute'], align: ['l', 'r', 'r'],
+        rows: [...mv.top, ...mv.flop].map((t) => [`${t.symbol} · ${t.name}`, eur(t.last), { html: move(t.change), text: pct(t.change) }]) },
       pos.length ? { type: 'table', title: 'Deine Positionen', head: ['Wert', 'Stück', 'Schluss', 'Heute', 'G/V gesamt'], align: ['l', 'r', 'r', 'r', 'r'],
-        rows: pos.slice(0, 10).map((x) => [x.sym, num(x.qty, 0), eur(x.last), { html: move(x.chg), text: pct(x.chg) }, { html: `<span style="color:${x.pl >= 0 ? '#19c37d' : '#ff5d5d'}">${eur(x.pl, 0)}</span>`, text: eur(x.pl, 0) }]) } : null,
+        rows: pos.slice(0, 10).map((x) => [x.sym, num(x.qty, 0), eur(x.last), { html: move(x.chg), text: pct(x.chg) }, { html: signed(x.pl, eur(x.pl, 0)), text: eur(x.pl, 0) }]) } : null,
     ],
     cta: { label: 'Depot ansehen', url: settings.smtp.baseUrl },
-    footer: UNSUB('Tagesbericht'),
+    footer: UNSUB('Tagesbericht'), unsub: true,
   };
 }
 

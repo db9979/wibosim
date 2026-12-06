@@ -19,7 +19,7 @@ import { VIOLATIONS } from './regulator.js';
 import { wrapSendTo, setPrefs as setNotifyPrefs } from './notifyprefs.js';
 import { noteNews } from './eink/notes.js';
 import { hashPw, checkPw } from './auth.js';
-import { ACHIEVEMENTS } from './achievements.js';
+import { ACHIEVEMENTS, achievementText } from './achievements.js';
 import { clamp, fmt, uid, cleanText, safeUrl } from './util.js';
 import * as loadSave from './game/persist.js';      // Laden, Meta-Stand, Speichern
 import { migratePlayer, freshAccount } from './game/players.js';
@@ -274,7 +274,7 @@ export class Game {
     this.sendTo(p.id, { type: 'achievement', achievement: { id, ...a } });
     this.log('achievement', `${p.name} erhält „${a.title}“`);
     this.prog.addXp(p, 25);
-    this.social.notify(p.id, { kind: 'achievement', title: `Neuer Erfolg: ${a.title}`, text: `„${String(a.desc).replace(/\.$/, '')}“ – geschafft, +25 XP.`, email: 'achievements' });
+    this.social.notify(p.id, { kind: 'achievement', title: `Neuer Erfolg: ${a.title}`, text: achievementText(a), email: 'achievements' });
     try { this.pai?.certificate(p, id); } catch (e) { console.warn('[urkunde]', e.message); }   // Urkunde bei seltenen Erfolgen (playerai.js)
   }
 

@@ -3,7 +3,7 @@
 // Nie im Spieltakt: läuft als Hintergrund-Promise, nacheinander, Fehler werden nur protokolliert.
 import { settings } from './settings.js';
 import { mailEnabled, sendMail } from './mailer.js';
-import { pct, eur } from './mailtpl.js';
+import { pct, eur, move } from './mailtpl.js';
 
 const plain = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 
@@ -11,7 +11,7 @@ const plain = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 export function paperMailContent(issue, player = null) {
   const x = issue;
   const sec = (s) => (s?.text ? { type: 'text', text: s.title ? `${s.title}: ${plain(s.text)}` : plain(s.text) } : null);
-  const mv = (m, up) => [up ? '▲' : '▼', m.name, eur(m.last), { html: `<span style="color:${up ? '#19c37d' : '#ff5d5d'}">${pct(m.change)}</span>`, text: pct(m.change) }];
+  const mv = (m) => [m.name, eur(m.last), { html: move(m.change), text: pct(m.change) }];
   return {
     kicker: `Die Schlussglocke · Nr. ${x.nr}`,
     title: plain(x.lead?.title) || 'Neue Ausgabe',
@@ -19,14 +19,14 @@ export function paperMailContent(issue, player = null) {
     greeting: player ? `Hallo ${player.name},` : undefined,
     blocks: [
       { type: 'kpis', items: [
-        { label: 'WIBO-10', value: Number.isFinite(x.index?.value) ? x.index.value.toLocaleString('de-DE', { maximumFractionDigits: 2 }) : '–', sub: Number.isFinite(x.index?.change) ? pct(x.index.change) : '' },
+        { label: 'WIBO-10', value: Number.isFinite(x.index?.value) ? x.index.value.toLocaleString('de-DE', { maximumFractionDigits: 2 }) : '–', sub: Number.isFinite(x.index?.change) ? pct(x.index.change) : '', subDir: x.index?.change },
         { label: 'Im Plus', value: String(x.breadth?.up ?? 0) },
         { label: 'Im Minus', value: String(x.breadth?.down ?? 0) },
       ] },
       { type: 'text', text: plain(x.lead?.text) },
       sec(x.market),
-      (x.movers?.up?.length || x.movers?.down?.length) ? { type: 'table', title: 'Gewinner und Verlierer', head: ['', 'Wert', 'Schluss', 'Heute'], align: ['l', 'l', 'r', 'r'],
-        rows: [...(x.movers.up ?? []).map((m) => mv(m, true)), ...(x.movers.down ?? []).map((m) => mv(m, false))] } : null,
+      (x.movers?.up?.length || x.movers?.down?.length) ? { type: 'table', title: 'Gewinner und Verlierer', head: ['Wert', 'Schluss', 'Heute'], align: ['l', 'r', 'r'],
+        rows: [...(x.movers.up ?? []), ...(x.movers.down ?? [])].map(mv) } : null,
       x.briefs?.length ? { type: 'list', title: 'Aus den Unternehmen', items: x.briefs.map((b) => plain(b.title)) } : null,
       sec(x.politics),
       x.players ? sec(x.players) : null,
@@ -36,7 +36,7 @@ export function paperMailContent(issue, player = null) {
       x.comment?.text ? { type: 'note', title: `Kommentar: ${plain(x.comment.title)}`, text: plain(x.comment.text) } : null,
     ].filter(Boolean),
     cta: { label: 'Ganze Ausgabe im Spiel lesen', url: settings.smtp.baseUrl },
-    footer: 'Du erhältst diese Mail, weil du die Börsenzeitung per E-Mail abonniert hast – abbestellen im Spiel unter Profil → E-Mail-Benachrichtigungen.',
+    footer: 'Du erhältst diese Mail, weil du die Börsenzeitung per E-Mail abonniert hast.', unsub: true,
   };
 }
 
