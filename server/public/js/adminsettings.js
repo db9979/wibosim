@@ -97,7 +97,7 @@ function energyStatusBody() {
   if (!enStatus) return `${head}<p class="muted small">Status wird geladen …</p>`;
   const { energy: e, feed: f } = enStatus;
   const src = Object.entries(f.sources ?? {}).map(([, x]) => `<tr><td>${esc(x.name)}</td><td>${x.ok === null || x.ok === undefined ? '<span class="muted">noch nicht abgerufen</span>' : x.ok ? '<span class="up">in Ordnung</span>' : '<span class="down">Fehler</span>'}</td><td class="num">${x.at ? when(x.at) : '–'}</td><td class="num">${x.okAt ? when(x.okAt) : '–'}</td><td class="en-err small">${x.error ? esc(x.error) : x.off ? 'abgeschaltet' : ''}</td></tr>`).join('');
-  const P = e.power, G = e.gas, St = e.storage;
+  const P = e.power, G = e.gas, St = e.storageRaw ?? null;   // Rohdaten der Quelle (das Spiel zeigt die angeglichene Zahl)
   const z = Object.entries(e.zRaw ?? {}).map(([k, v]) => `${esc(e.labels?.[k] ?? k)} ${num(v, 2)}${e.weights?.[k] !== undefined && e.weights[k] < 1 ? ` (Gewicht ${num(e.weights[k], 2)})` : ''}`).join(' · ');
   return `${head}
     <div class="kpis" style="margin-top:10px">
@@ -111,7 +111,7 @@ function energyStatusBody() {
     <dl class="kv">
       ${P ? `<dt>Strompreis</dt><dd>${int(P.price?.now)} €/MWh (üblich ${int(P.price?.normal)})</dd><dt>Stromverbrauch</dt><dd>${num((P.load?.now ?? 0) / 1000, 1)} GW (${enSign((P.load?.dev ?? 0) * 100, 1)})</dd><dt>Ökostrom</dt><dd>${num((P.ren?.now ?? 0) * 100, 0)} % (${enSign(P.ren?.dev, 1, ' Pp.')})</dd>` : '<dt>Strom</dt><dd class="muted">keine Daten</dd>'}
       ${G ? `<dt>Gasverbrauch KW ${int(G.kw)}</dt><dd>${int(G.now)} GWh/Tag (üblich ${int(G.normal)}, ${enSign(G.dev * 100)})</dd>` : '<dt>Gas</dt><dd class="muted">keine Daten</dd>'}
-      ${St ? `<dt>Gasspeicher</dt><dd>${num(St.now, 1)} % (${esc(St.refLabel ?? '')} ${num(St.ref, 1)}, ${enSign(St.dev, 1, ' Pp.')})</dd>` : '<dt>Speicher</dt><dd class="muted">keine Daten</dd>'}
+      ${St ? `<dt>Gasspeicher (Messwert)</dt><dd>${num(St.now, 1)} % (${esc(St.refLabel ?? '')} ${num(St.ref, 1)}, ${enSign(St.dev, 1, ' Pp.')})</dd>` : '<dt>Speicher</dt><dd class="muted">keine Daten</dd>'}
       <dt>Komponenten</dt><dd class="small">${z || '–'}</dd>
       <dt>Stärkste Wirkung</dt><dd class="small">${e.top?.length ? e.top.map((t) => `${esc(t.symbol)} ${enSign(t.pct, 1)}`).join(' · ') : 'keine'}</dd>
       <dt>Ziel je Branche</dt><dd class="small">${e.goals?.length ? e.goals.map((t) => `${esc(t.name)} ${enSign(t.pct, 1)}`).join(' · ') : 'neutral'}</dd>

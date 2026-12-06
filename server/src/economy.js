@@ -42,6 +42,20 @@ const VOL_MIN = 0.4, VOL_MAX = 9;   // relative Varianz: 9 ≙ dreifache Volatil
 /** Volatilitätsschock (Faktor auf die relative Varianz), gedeckelt */
 export function bumpVol(s, f) { s.hDay = clamp((s.hDay ?? 1) * f, VOL_MIN, VOL_MAX); }
 
+// ---------------------------------------------------------------- Quote-Basis (docs/BALANCING.md, Abschnitt 30)
+// Der Market Maker quotiert um quoteFair(s) = fairer Kurs × e^qd. qd (log.) nimmt auf, was die Quote noch nicht
+// nachvollzogen hat, und baut sich jeden Takt ab (stepQuotes):
+//   – Modell-Drift (Rauschen, Rückkehr zum inneren Wert) wandert sofort in die Quote, solange sie in der laufenden Minute
+//     höchstens quoteCapSigma × Minuten-Vola von ihrem Minutenstart abweicht; der Rest folgt in den nächsten Minuten.
+//   – Nachrichten, Neubewertungen (shiftFair), Dividenden, Splits und der Market Impact echter Orders gehen unverändert durch.
+//   – Nach einem Neustart oder einer Pause des Spieltakts läuft die Quote einige Minuten lang gleitend (Halbwertszeit
+//     quoteGlideMin) auf den neuen Wert zu – auch bei Neubewertungen in dieser Zeit.
+// Die Orders im Buch werden davon nicht berührt: ausgeführt wird zu den Preisen im Buch.
+/** Pause des Spieltakts, ab der die Quoten gleitend nachziehen (ms) */
+export const QUOTE_PAUSE_MS = 30_000;
+/** so viele Halbwertszeiten lang gilt der gleitende Übergang nach Neustart/Pause */
+export const QUOTE_GLIDE_SPAN = 4;
+
 export class Economy {
   constructor(g) {
     this.g = g;
@@ -91,6 +105,8 @@ export class Economy {
   shiftFair(s, factor) {
     if (!Number.isFinite(factor) || factor <= 0 || s.delisted) return;
     s.fair *= factor;
+    // gleitender Übergang nach Neustart/Pause: auch Neubewertungen laufen dann über einige Minuten in die Quote
+    if (this.gliding(s)) s.qd = (s.qd ?? 0) - Math.log(factor);
     this.g.causes?.record(s, factor);
     if (Math.abs(factor - 1) > 0.005) {
       s.book.cancelAllOf(`bot:mm:${s.symbol}`);
@@ -121,17 +137,24 @@ export class Economy {
     const dtDays = g.clock.dayFraction(dtMs);
     if (dtDays <= 0) return;
     if (!marketHours) {
-      // Börse zu: nur Krypto bewegt sich (langsamer – die Nacht ist lang)
-      const night = dtDays * (g.clock.turbo ? 1 : 0.35);
+      // Börse zu: nur Krypto bewegt sich (langsamer – die Nacht ist lang). An handelsfreien Tagen (Wochenende, Feiertag)
+      // noch langsamer (weekendCryptoPace): Drift und Rauschen von WiboCoin übers Wochenende gedämpft (BALANCING.md 30)
+      const night = dtDays * (g.clock.turbo ? 1 : 0.35 * (g.clock.offDay?.() ? cfg.weekendCryptoPace ?? 1 : 1));
       const ctx = this.ctx();
       // Market Impact klingt dabei in echter Handelszeit ab (die Bots handeln nachts im selben Takt wie tagsüber; mit der
       // verlangsamten Nachtuhr stauten sich ihre Impulse auf ±5–7 % – WiboCoin sprang nachts im Halbstundentakt, BALANCING.md 18)
       const impRest = Math.exp((-Math.LN2 * (dtDays - night)) / cfg.impactHalfLifeDays);
       for (const s of g.stocks.values()) if (s.allDay) { g.assets.stepOne(s, night); this.#stepPrice(s, night, ctx); s.imp = (s.imp ?? 0) * impRest; }
-      // Abend-/Wochenendhandel: alle anderen Werte bewegen sich gedämpft weiter (Nachrichten wirken ohnehin sofort)
+      // Abend-/Wochenendhandel: alle anderen Werte bewegen sich gedämpft weiter (Nachrichten wirken ohnehin sofort).
+      // Rohstoffe und Devisen am Wochenende nur mit weekendFxVol (Standard 0): dort bewegen nur Meldungen (gedeckelt,
+      // closedNewsCap) die Quote, die eigentliche Neubewertung kommt als Eröffnungslücke am Montag (BALANCING.md 30)
       if (after && cfg.eveningVol > 0) {
-        const d = dtDays * cfg.eveningVol;
-        for (const s of g.stocks.values()) if (!s.allDay) this.#stepPrice(s, d, ctx, false);
+        const d = dtDays * cfg.eveningVol, dFx = after === 'weekend' ? d * (cfg.weekendFxVol ?? 1) : d;
+        for (const s of g.stocks.values()) {
+          if (s.allDay) continue;
+          const dd = s.kind === 'commodity' || s.kind === 'fx' ? dFx : d;
+          if (dd > 0) this.#stepPrice(s, dd, ctx, false);
+        }
       }
       // Turbo: der Handelstag (dayMs) umfasst auch Vorbörse und Abend – das erwartete Wachstum läuft dort ebenfalls ein
       if (g.clock.turbo && ctx.growthAccrual) for (const s of g.stocks.values()) if (!s.allDay) s.fair *= Math.exp(this.#growthStep(s, ctx) * dtDays);
@@ -143,6 +166,49 @@ export class Economy {
     const ctx = this.ctx();
     for (const s of g.stocks.values()) this.#stepPrice(s, dtDays, ctx);
     if (this.cbAt && g.clock.now() >= this.cbAt) this.#decide();
+  }
+
+  /** Läuft für s gerade der gleitende Übergang nach Neustart/Pause? */
+  gliding(s) { return s.glideUntil > 0 && this.g.clock.now() < s.glideUntil; }
+
+  /** Neustart oder Pause des Spieltakts: Quoten aller Werte ziehen einige Minuten lang gleitend nach (quoteGlideMin) */
+  startGlide() {
+    const min = this.cfg.quoteGlideMin ?? 0;
+    if (!(min > 0)) return 0;
+    const until = this.g.clock.now() + QUOTE_GLIDE_SPAN * min * 60_000;
+    let n = 0;
+    for (const s of this.g.stocks.values()) if (!s.delisted) { s.glideUntil = until; n++; }
+    return n;
+  }
+
+  /** Minuten-Vola eines Werts (Anteil): eingestellte Vola × aktueller Varianzaufschlag, je Handelsminute */
+  minuteSigma(s) { return this.volNow(s) * Math.sqrt(this.g.clock.dayFraction(60_000) / this.cfg.daysPerYear); }
+
+  /**
+   * Quote-Basis nachziehen (jeden Takt, game.tick): qd baut sich ab – im gleitenden Übergang mit Halbwertszeit
+   * quoteGlideMin, sonst so weit, wie die Minutenkerze es zulässt (je Minute höchstens ±quoteCapSigma × Minuten-Vola
+   * Modellbewegung gegenüber dem Minutenstart). Zur Eröffnungsauktion gilt der volle Wert (Eröffnungslücke).
+   */
+  stepQuotes(dtMs) {
+    const g = this.g, cfg = this.cfg, now = g.clock.now();
+    const k = cfg.quoteCapSigma ?? 0, glideMs = (cfg.quoteGlideMin ?? 0) * 60_000;
+    const minute = Math.floor(now / 60_000);
+    const opening = g.market.phase === 'opening';
+    for (const s of g.stocks.values()) {
+      if (!s.qd) { s.qp = 0; continue; }
+      if (s.delisted || (opening && !s.allDay) || !Number.isFinite(s.qd)) { s.qd = 0; s.qp = 0; continue; }
+      if (glideMs > 0 && this.gliding(s)) {
+        s.qd *= Math.exp((-Math.LN2 * Math.max(0, dtMs)) / glideMs);
+        s.qp = 0;
+      } else if (k > 0) {
+        if (s.qMin !== minute) { s.qMin = minute; s.qp = 0; }
+        const cap = k * this.minuteSigma(s) * Math.max(1, dtMs / 60_000);   // grobe Takte (Vorjahres-Simulation): je Minute des Takts
+        const p = s.qp ?? 0, next = clamp(p - s.qd, -cap, cap);
+        s.qd += next - p;
+        s.qp = next;
+      } else s.qd = 0;
+      if (Math.abs(s.qd) < 1e-9) s.qd = 0;
+    }
   }
 
   /** Wachstum des inneren Werts je Handelstag aus dem erwarteten Gewinnwachstum (log., fundamentals.growthAccrual) */
@@ -184,7 +250,10 @@ export class Economy {
       // Kurs während der Handelszeit gleichmäßig mit – sonst liefe er mit der Halbwertszeit der Rückkehr hinterher
       const gAcc = grow && ctx.growthAccrual ? this.#growthStep(s, ctx) * dtDays : 0;
       const drift = s.kind === 'stock' ? (((m.sectorMood[s.sector] ?? 0) * 0.8 + m.sentiment * 0.4) * dtDays) / 252 + gAcc : 0;
-      s.fair *= Math.exp(drift + pull - 0.5 * s.hDay * L + eps);
+      const step = drift + pull - 0.5 * s.hDay * L + eps;
+      s.fair *= Math.exp(step);
+      // Modell-Drift erst über die Quote-Basis (stepQuotes): je Minute höchstens quoteCapSigma × Minuten-Vola
+      if (cfg.quoteCapSigma > 0 || this.gliding(s)) s.qd = (s.qd ?? 0) - step;
       s.imp = (s.imp ?? 0) * impDecay;
     }
   }

@@ -334,13 +334,16 @@ export class NewsFeed {
         fresh++;
       }
       this.status[url] = { ok: true, at: Date.now(), error: null, items: f.items.length, fresh };
+      // erst ein erfolgreicher Abruf zählt als „schon gesehen“: Scheiterte der erste Abruf (z. B. Netz nach einem Neustart
+      // noch nicht bereit), wirkten sonst beim nächsten Abruf bis zu 15 alte Meldungen auf einmal mit voller Kraft auf die
+      // Kurse – bei WiboCoin bis an den Hype-Deckel (+12,7 % in einer Minutenkerze, docs/BALANCING.md Abschnitt 30)
+      this.primed.add(url);
       try { this.onStat?.(url, { ok: true, items: f.items.length, fresh, dup, overflow: Math.max(0, f.items.length - 15), delaySum, delayN, quiet }); } catch { /* nur Statistik */ }
     } catch (e) {
       this.status[url] = { ok: false, at: Date.now(), error: String(e.message ?? e).slice(0, 160), items: 0, fresh: 0 };
       try { this.onStat?.(url, { ok: false, kind: e instanceof FeedError ? e.kind : 'error', error: this.status[url].error }); } catch { /* nur Statistik */ }
       console.warn(`[news] Feed nicht erreichbar: ${url} (${e.message})`);
     }
-    this.primed.add(url);
     if (this.seen.size > 8000) this.seen = new Set([...this.seen].slice(-4000));
     return fresh;
   }

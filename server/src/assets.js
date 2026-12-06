@@ -98,6 +98,10 @@ export function storageNorm(phase) { return 0.62 + 0.28 * Math.cos(TAU * (phase 
 export function winterWeight(phase) { return 0.5 + 0.5 * Math.cos(TAU * (phase - 0.97)); }
 const STORE_K = 1.2;       // log. Preisaufschlag je fehlendem Füllstand (1 = 100 %) bei vollem Wintergewicht
 const GAP_SD = 0.05;       // typische Abweichung des Füllstands vom Üblichen
+/** Messwert der Gasspeicher gilt höchstens so lange nach seinem Datum (danach rechnet wieder das Spielmodell) */
+export const STORAGE_MAX_AGE = 4 * 86_400_000;
+/** Angleichen an den Messwert: höchstens so viel Füllstand (Anteil) je Handelstag */
+export const STORAGE_SYNC_PER_DAY = 0.15;
 const r3 = (x) => Math.round(x * 1000) / 1000;
 
 /** Startzustand je Instrument (wird mit dem Spielstand gespeichert) */
@@ -240,13 +244,13 @@ export class Assets {
     try { g.etfs?.newDay(); } catch (e) { console.warn('[etf]', e.message); }
   }
 
-  /** Krypto-Ereignis (fiktiv): Hype-Schub nach oben oder unten */
-  cryptoEvent(ev = null) {
+  /** Krypto-Ereignis (fiktiv): Hype-Schub nach oben oder unten; k: zusätzliche Stärke (Wochenende: weekendCryptoScale) */
+  cryptoEvent(ev = null, k = 1) {
     const g = this.g, s = this.get('WIBC');
     if (!s) return null;
     ev ??= pick(CRYPTO_EVENTS);
     g.causes?.set(`Krypto: ${ev.title}`);
-    this.hype(s, ev.size * rnd(0.7, 1.3) * (this.cfg.cryptoEventScale ?? 1));
+    this.hype(s, ev.size * rnd(0.7, 1.3) * (this.cfg.cryptoEventScale ?? 1) * k);
     g.addNews({ id: `crypto-${Date.now()}-${Math.floor(Math.random() * 1e4)}`, title: ev.title, source: 'Kryptomarkt', real: false, sentiment: 0, sectors: ev.sectors ?? [], symbol: 'WIBC', affected: ['WIBC'], ts: Date.now() }, false);
     g.log('macro', ev.title);
     return ev;
@@ -307,13 +311,61 @@ export class Assets {
     const clock = this.g.clock;
     return clock && !clock.turbo ? calendarPhase(clock.now(), this.cfg.timezone || 'Europe/Berlin') : yearPhase(this.gasState().day, this.cfg.daysPerYear);
   }
-  /** Füllstand der Gasspeicher (0…1) */
-  storage() { return clamp(storageNorm(this.gasPhase()) + this.gasState().gap, 0.02, 1); }
+  /**
+   * Üblicher Füllstand (0…1) für diese Jahreszeit: Speichermodell des Spiels, verschoben um st.adj. Kommt ein echter
+   * Messwert (energydata.js), zieht syncStorage st.adj schrittweise auf dessen Vergleichswert (Vorjahr bzw. Mittel der Vorjahre).
+   */
+  storageNormNow() { return clamp(storageNorm(this.gasPhase()) + (this.gasState().adj ?? 0), 0.05, 1); }
+  /** Füllstand der Gasspeicher (0…1) – die eine Zahl für Anzeige, Gaspreis, Meldungen und Infomonitor */
+  storage() { return clamp(this.storageNormNow() + this.gasState().gap, 0.02, 1); }
   /** Saison- und Speicheranteil des Gaspreises (log.) */
   gasTerm() {
     const ph = this.gasPhase();
-    return gasSeason(ph) - STORE_K * (this.storage() - storageNorm(ph)) * winterWeight(ph);
+    return gasSeason(ph) - STORE_K * (this.storage() - this.storageNormNow()) * winterWeight(ph);
   }
+
+  /**
+   * Echter Messwert der Gasspeicher (energydata.js über g.energyFeed), wenn verfügbar: nur im Echtzeit-Kalender (im Turbo
+   * passt die Jahreszeit des Spiels nicht zum Kalender), bei eingeschalteter Energielage und höchstens STORAGE_MAX_AGE alt.
+   * → {fill, ref, date, source} (Anteile 0…1) oder null
+   */
+  measuredStorage() {
+    if (this.g.clock?.turbo || !this.g.energy?.cfg?.enabled) return null;
+    const S = this.g.energy.data?.()?.storage;
+    if (!S || !Number.isFinite(S.now) || !(S.now >= 0 && S.now <= 100)) return null;
+    const now = this.g.clock?.now?.() ?? Date.now();
+    if (!(Number.isFinite(S.until) && now - S.until <= STORAGE_MAX_AGE)) return null;
+    const ref = Number.isFinite(S.ref) && S.ref > 0 && S.ref <= 100 ? S.ref / 100 : null;
+    return { fill: S.now / 100, ref, date: S.date ?? null, source: S.source ?? null };
+  }
+
+  /**
+   * Gasspeicher an den Messwert angleichen (nur im fortlaufenden Handel, game.tick): Füllstand und üblicher Stand laufen
+   * mit höchstens STORAGE_SYNC_PER_DAY je Handelstag auf den Messwert bzw. seinen Vergleichswert zu – kein Sprung beim
+   * Wechsel zwischen Spielmodell und Messwert. Eingepreist über revalue (Ursache „Erdgas: Gasspeicher (Messwert)“).
+   * Ohne Messwert bleibt der Stand, wo er ist; ab dem nächsten Handelstag rechnet das Spielmodell von dort weiter.
+   */
+  syncStorage(dtDays) {
+    const st = this.gasState(), m = this.measuredStorage();
+    if (!m) { if (st.src && st.src !== 'modell') { st.src = 'modell'; this.g.metaDirty = true; } return; }
+    const baseNorm = storageNorm(this.gasPhase());
+    const adjT = m.ref !== null ? clamp(m.ref - baseNorm, -0.5, 0.5) : (st.adj ?? 0);
+    const curFill = this.storage(), curAdj = st.adj ?? 0;
+    const maxStep = STORAGE_SYNC_PER_DAY * Math.max(0, dtDays);
+    const nextAdj = curAdj + clamp(adjT - curAdj, -maxStep, maxStep);
+    const nextFill = curFill + clamp(m.fill - curFill, -maxStep, maxStep);
+    const done = Math.abs(nextFill - m.fill) < 5e-4 && Math.abs(nextAdj - adjT) < 5e-4;
+    const src = done ? 'messwert' : 'angleichung';
+    if (st.src !== src) { st.src = src; this.g.metaDirty = true; }
+    st.meas = { fill: r3(m.fill), ref: m.ref === null ? null : r3(m.ref), date: m.date, source: m.source };
+    if (Math.abs(nextAdj - curAdj) < 1e-6 && Math.abs(nextFill - curFill) < 1e-6) return;
+    const apply = () => { st.adj = nextAdj; st.gap = clamp(nextFill - clamp(baseNorm + nextAdj, 0.05, 1), -0.6, 0.6); };
+    if (Math.abs(nextFill - curFill) + Math.abs(nextAdj - curAdj) < 1e-4) { apply(); return; }   // winzige Schritte: ohne Neubewertung (der Preis folgt über den inneren Wert)
+    this.g.causes?.with ? this.g.causes.with('Erdgas: Gasspeicher (Messwert)', () => this.g.econ.revalue(apply)) : this.g.econ.revalue(apply);
+    this.g.metaDirty = true;
+  }
+  /** Gilt für den Gasspeicher gerade der Messwert (oder wird angeglichen)? */
+  storageMeasured() { const s = this.gasState().src; return s === 'messwert' || s === 'angleichung'; }
 
   /** Ein Handelstag weiter: Jahreszeit fortschreiben; die Abweichung vom üblichen Füllstand schwankt und baut sich ab */
   stepGas() {
@@ -325,18 +377,23 @@ export class Assets {
     const target = duty ? 0.04 : 0;
     const k = Math.LN2 / (Y * (duty ? 0.12 : 0.25));
     const e = Math.exp(-k * dt);
-    st.gap = clamp(target + (st.gap - target) * e + GAP_SD * Math.sqrt(1 - e * e) * gauss(), -0.3, 0.2);
+    // Messwert vorhanden: der Füllstand kommt aus den echten Daten (syncStorage), das Spielmodell würfelt nicht dazu
+    if (!this.storageMeasured()) st.gap = clamp(target + (st.gap - target) * e + GAP_SD * Math.sqrt(1 - e * e) * gauss(), -0.3, 0.2);
     st.day = g.day;
-    st.history.push({ day: g.day, fill: r3(this.storage()), norm: r3(storageNorm(this.gasPhase())) });
+    st.history.push({ day: g.day, fill: r3(this.storage()), norm: r3(this.storageNormNow()), ...(this.storageMeasured() ? { m: 1 } : {}) });
     if (st.history.length > 120) st.history.splice(0, st.history.length - 120);
   }
 
   /** Lage am Gasmarkt für Anzeige und Hilfe */
   gasInfo(hist = 60) {
-    const st = this.gasState(), ph = this.gasPhase(), norm = storageNorm(ph), fill = this.storage(), w = winterWeight(ph);
+    const st = this.gasState(), ph = this.gasPhase(), norm = this.storageNormNow(), fill = this.storage(), w = winterWeight(ph);
+    // Quelle der Zahl: 'messwert' (echte Daten), 'angleichung' (Spielmodell läuft auf den Messwert zu) oder 'modell'
+    const m = this.measuredStorage();
+    const source = !m ? 'modell' : st.src === 'messwert' ? 'messwert' : 'angleichung';
     return {
       storage: fill, norm, gap: fill - norm, month: MONTHS[Math.floor(ph * 12) % 12], heating: ph >= 0.75 || ph < 0.25,
-      filling: storageNorm((ph + 0.01) % 1) > norm, winterWeight: w,
+      source, measured: m ? { date: m.date, source: m.source } : null,
+      filling: storageNorm((ph + 0.01) % 1) > storageNorm(ph), winterWeight: w,
       season: Math.exp(gasSeason(ph)) - 1, storagePremium: Math.exp(-STORE_K * (fill - norm) * w) - 1,
       duty: this.lawActive('gasstore'), brake: this.lawActive('gasbrake'), history: hist ? st.history.slice(-hist) : [],
     };
@@ -366,7 +423,8 @@ export class Assets {
     g.econ.revalue(() => {
       s.asset.supply = (s.asset.supply ?? 0) + size;
       // mit Speicherpflicht fallen Lücken kleiner aus
-      if (gap) { const st = this.gasState(); st.gap = clamp(st.gap + gap * (gap < 0 && this.lawActive('gasstore') ? 0.6 : 1), -0.3, 0.2); }
+      // Messwert: der echte Füllstand gilt, fiktive Ereignisse wirken dann nur über das Angebot
+      if (gap && !this.storageMeasured()) { const st = this.gasState(); st.gap = clamp(st.gap + gap * (gap < 0 && this.lawActive('gasstore') ? 0.6 : 1), -0.3, 0.2); }
     });
     g.econ.bumpVol(s, 2);
     const txt = reason ?? (size > 0 ? 'Gasmarkt: Lieferengpässe – Gaspreis steigt kräftig' : 'Gasmarkt: reichlich Angebot – Gaspreis gibt nach');

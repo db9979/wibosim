@@ -29,7 +29,6 @@ import { mktListHtml } from './mktai.js';   // Telefonkonferenz, Analysten, HV, 
 import { portraitBtn } from './portrait.js';
 import { art } from './art.js';
 import { newsTextHtml } from './press.js';
-import { energyCached } from './energy.js';   // Messwert der echten Gasspeicher (Reiter Energie) zum Vergleich
 import { storyShortHtml } from './story.js';   // Firmengeschichte: Kurzbeschreibung mit KI-Kürzel
 import { tradeMarks, orderLevels, levelsKey, overlayText } from './chartmarks.js';
 import { psHtml, psUpdate, psApply, psInput } from './possizeui.js';
@@ -1038,22 +1037,32 @@ function instrumentHtml(c) {
   </div>${c.gas ? gasHtml(c.gas) : ''}${c.wheat ? wheatHtml(c.wheat) : ''}${mktListHtml(c.mktDocs, { title: 'Rohstoff- und Energiebericht der Woche' })}`;
 }
 
-/** Erdgas: Heizsaison und Gasspeicher (auch in der Wirtschaftslage) */
+/** Herkunft des Füllstands für Tooltip und Kennzeichnung: Messwert, Angleichen oder Spielmodell (assets.gasInfo) */
+export function gasSourceText(g) {
+  const d = g?.measured?.date ? ` vom ${g.measured.date.slice(8, 10)}.${g.measured.date.slice(5, 7)}.` : '';
+  if (g?.source === 'messwert') return `Messwert der echten Gasspeicher${d} – das Spiel rechnet mit ihm.`;
+  if (g?.source === 'angleichung') return `Messwert der echten Gasspeicher${d}: Das Spielmodell gleicht sich im Handel schrittweise an, ohne Sprung im Gaspreis.`;
+  return 'Spielmodell – derzeit kein aktueller Messwert der echten Gasspeicher. Kommt wieder einer, gleicht sich das Modell schrittweise an.';
+}
+/** Kurzes Etikett zur Herkunft (Spielmodell nur, wenn kein Messwert gilt) */
+export const gasSourceTag = (g) => (g?.source === 'modell' || !g?.source ? 'Spielmodell' : g.source === 'angleichung' ? 'Messwert, wird angeglichen' : 'Messwert');
+
+/** Erdgas: Heizsaison und Gasspeicher (auch in der Wirtschaftslage) – eine Zahl, Herkunft im Tooltip */
 export function gasHtml(g, { link = false, id = 'gasChart' } = {}) {
   if (!g) return '';
   const p = (x) => num(x * 100, 0);
   const gap = g.storage - g.norm;
-  const real = energyCached()?.storage;   // Messwert (Reiter Energie): eigene Quelle, wirkt über den Energieindex
-  return `<h3 class="h4">${gl('Gasspeicher')} &amp; ${gl('Heizsaison')} <small class="muted">(Spielmodell)</small>${link ? ' <button type="button" class="linkish" data-act="sym" data-sym="GAS">GAS</button>' : ''}</h3>
+  const src = esc(gasSourceText(g));
+  return `<h3 class="h4">${gl('Gasspeicher')} &amp; ${gl('Heizsaison')}${link ? ' <button type="button" class="linkish" data-act="sym" data-sym="GAS">GAS</button>' : ''}</h3>
     <div class="kpis">
-      <div><small>Füllstand</small><b>${p(g.storage)}\u00a0%</b><small>üblich ${p(g.norm)}\u00a0%</small></div>
+      <div title="${src}"><small>Füllstand</small><b>${p(g.storage)}\u00a0%</b><small>${esc(gasSourceTag(g))} · üblich ${p(g.norm)}\u00a0%</small></div>
       <div><small>Abweichung</small><b class="${dirCls(gap)}">${gap > 0 ? '+' : gap < 0 ? '−' : '±'}${num(Math.abs(gap) * 100, 0)}\u00a0Pp.</b><small>${g.filling ? 'wird gefüllt' : 'wird geleert'}</small></div>
-      <div><small>Spielmonat</small><b>${esc(g.month)}</b><small>${g.heating ? 'Heizsaison' : 'Sommerhalbjahr'}</small></div>
+      <div><small>Monat</small><b>${esc(g.month)}</b><small>${g.heating ? 'Heizsaison' : 'Sommerhalbjahr'}</small></div>
       <div><small>Saisonaufschlag</small><b class="${dirCls(g.season)}">${chg(g.season * 100)}</b><small>Speicher ${chg(g.storagePremium * 100)}</small></div>
     </div>
     ${meter(g.storage, { label: 'Füllstand der Gasspeicher', cls: g.storage < g.norm - 0.08 ? 'hi' : g.storage < g.norm - 0.03 ? 'mid' : '' })}
     <div class="chart-wrap mini"><canvas id="${id}" role="img" aria-label="Füllstand der Gasspeicher ${p(g.storage)} Prozent, üblich ${p(g.norm)} Prozent"></canvas></div>
-    <p class="muted small">Im Sommer werden die Speicher gefüllt, im Winter geleert. Fehlt vor oder im Winter Gas im Speicher, steigt der Preis; im Hochsommer spielt der Füllstand kaum eine Rolle.${g.duty ? ' Die <b>Speicherpflicht</b> gilt: Betreiber lagern mehr ein, Lücken schließen sich schneller.' : ''}${g.brake ? ' Die <b>Gaspreisbremse</b> gilt: Haushalte und Inflation spüren nur die Hälfte teurer Gaspreise.' : ''}${real && Number.isFinite(real.now) ? ` Zum Vergleich der Messwert der echten Speicher (Reiter Energie): <b>${num(real.now, 0)} %</b> (${esc(real.refLabel ?? 'Vorjahr')} ${num(real.ref, 0)} %) – er wirkt getrennt über den Energieindex auf den Gaspreis.` : ''}</p>`;
+    <p class="muted small">Im Sommer werden die Speicher gefüllt, im Winter geleert. Fehlt vor oder im Winter Gas im Speicher, steigt der Preis; im Hochsommer spielt der Füllstand kaum eine Rolle.${g.duty ? ' Die <b>Speicherpflicht</b> gilt: Betreiber lagern mehr ein, Lücken schließen sich schneller.' : ''}${g.brake ? ' Die <b>Gaspreisbremse</b> gilt: Haushalte und Inflation spüren nur die Hälfte teurer Gaspreise.' : ''}</p>`;
 }
 /** Verlauf des Füllstands zeichnen (nach dem Einfügen von gasHtml) */
 export function paintGas(g, id = 'gasChart') {

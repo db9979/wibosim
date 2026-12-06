@@ -2,6 +2,7 @@
 // außer dem Market Maker nur mit marketable Limit-Orders (IOC, ±1 % Preisschutz).
 import { roundTick, tickOf } from './orderbook.js';
 import { depthNotional } from './exchange.js';
+import { quoteFair } from './offex.js';
 import { rnd, gauss, clamp } from './util.js';
 
 /** Stückzahl-Skalierung: teure Aktien → weniger Stück */
@@ -17,10 +18,10 @@ export const ARCHETYPES = {
   arb:      { name: 'Arbitrageure',    desc: 'Kennen den fairen Kurs und nehmen veraltete Limits sofort mit' },
 };
 
-/** Mitte, um die der Market Maker quotiert: fairer Wert, Market Impact und Lagerbestand */
+/** Mitte, um die der Market Maker quotiert: fairer Wert (Quote-Basis, offex.quoteFair), Market Impact und Lagerbestand */
 function mmMid(s) {
   const skew = clamp(s.mmInv / 20_000, -0.004, 0.004);
-  return s.fair * Math.exp(s.imp ?? 0) * (1 - skew);
+  return quoteFair(s) * Math.exp(s.imp ?? 0) * (1 - skew);
 }
 
 /**
@@ -73,7 +74,7 @@ export const ARB_EDGE = 0.0006;
  * nachzieht, wird genau dann ausgeführt, wenn es ihm schadet. Bot-Quotes nimmt er nicht gezielt.
  */
 export function arbitrage(g, s) {
-  const fair = s.fair * Math.exp(s.imp ?? 0);
+  const fair = quoteFair(s) * Math.exp(s.imp ?? 0);
   if (!(fair > 0)) return;
   const edge = Math.max(tickOf(fair), fair * ARB_EDGE);
   for (const side of ['buy', 'sell']) {

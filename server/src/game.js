@@ -25,6 +25,7 @@ import * as loadSave from './game/persist.js';      // Laden, Meta-Stand, Speich
 import { migratePlayer, freshAccount } from './game/players.js';
 import * as dayFlow from './game/day.js';
 import { exLast } from './offex.js';         // Handelstag, Tagesabschluss, Saison
+import { QUOTE_PAUSE_MS } from './economy.js';   // Quote-Basis: gleitender Übergang nach Neustart/Pause
 import * as views from './game/views.js';         // Ansichten für Client und Admin
 import * as adminOps from './game/admin.js';      // Admin-Aktionen
 import { FineCandles } from './finecandles.js';
@@ -190,6 +191,7 @@ export class Game {
       lastAuction: sv?.lastAuction ?? null, lend: sv?.lend ?? { recalled: 0 }, shortUsed: 0,
       shares: sv?.shares ?? c.shares, baseShares: c.shares * F, asset: sv?.asset ?? null, control: sv?.control ?? null, seeded: !!sv,
       eveImp: Number.isFinite(sv?.eveImp) ? sv.eveImp : 0,
+      qd: Number.isFinite(sv?.qd) ? sv.qd : 0,   // Quote-Basis: noch nicht nachvollzogene Modellbewegung (economy.stepQuotes)
       ah: sv?.ah?.venue ? { venue: sv.ah.venue, ts: sv.ah.ts ?? 0 } : null,   // außerbörslicher Kurs (offex.js)
       ...(sv?.mmState?.mid > 0 ? { mmState: { mid: sv.mmState.mid, half: sv.mmState.half ?? 0, ticks: 0 } } : {}),
       delisted: sv?.delisted ?? null,   // von der Börse genommen (delist.js): bleibt für Journal und Historie auflösbar
@@ -388,13 +390,18 @@ export class Game {
   tick() {
     const now = this.clock.now();
     const dt = this.lastTickAt ? clamp(now - this.lastTickAt, 0, this.maxTickDtMs ?? 60_000) : this.cfg.tickMs;
+    // Erster Takt nach dem Start (Neustart) oder nach einer Pause des Takts: Quoten ziehen gleitend nach (economy.stepQuotes)
+    if (!this.lastTickAt || now - this.lastTickAt > Math.max(QUOTE_PAUSE_MS, 3 * this.cfg.tickClosedMs)) this.econ.startGlide();
     this.lastTickAt = now;
     this.tickCount++;
     this.causes.set(null);
     dayFlow.phaseMachine(this, now);
     try { this.pw.tick(); } catch (e) { console.warn('[kurswächter]', e.message); }
     this.econ.step(dt, this.market.phase === 'continuous', this.afterHours());
+    this.econ.stepQuotes(dt);
     try { this.energy.tick(dt, this.market.phase === 'continuous'); } catch (e) { console.warn('[energie]', e.message); }
+    // Gasspeicher: echter Messwert, wenn vorhanden – das Spielmodell läuft im Handel schrittweise darauf zu (assets.js)
+    if (this.market.phase === 'continuous') { try { this.assets.syncStorage(this.clock.dayFraction(dt)); } catch (e) { console.warn('[gasspeicher]', e.message); } }
     try { this.merger.tick(); } catch (e) { console.warn('[fusion]', e.message); }
     this.ex.tick(dt);
     try { this.derivs.tick(); } catch (e) { console.warn('[hebel]', e.message); }

@@ -10,6 +10,12 @@
 // Eröffnung. Index und Indizes rechnen nur mit börslichen Kursen (Schlusskurs statt Abendkurs). docs/BALANCING.md, Abschnitt 23.
 import { roundTick } from './orderbook.js';
 
+/**
+ * Basis der Market-Maker-Quote: fairer Kurs mit dem noch nicht nachvollzogenen Modellanteil s.qd (economy.stepQuotes,
+ * docs/BALANCING.md Abschnitt 30). Ohne qd genau der faire Kurs.
+ */
+export const quoteFair = (s) => (s.qd ? s.fair * Math.exp(s.qd) : s.fair);
+
 /** Börse geschlossen oder Vorbörse (vor der Eröffnungsauktion): Zeit der Indikation */
 export const preMarket = (g) => g.market.phase === 'closed' || g.market.phase === 'preopen';
 
@@ -24,7 +30,7 @@ export const exLast = (s) => (s.ah && !s.allDay && s.close > 0 ? s.close : s.las
 export function indication(g, s) {
   if (!s || s.allDay || s.delisted || !preMarket(g)) return null;
   const q = g.ex.eveningQuote(s);
-  const px = q ? q.mid : roundTick(s.fair * Math.exp(s.imp ?? 0));
+  const px = q ? q.mid : roundTick(quoteFair(s) * Math.exp(s.imp ?? 0));
   if (!(px > 0) || !(s.last > 0)) return null;
   return { price: px, change: Math.round((px / s.last - 1) * 1e8) / 1e6 };
 }
