@@ -200,6 +200,7 @@ export class AfterHours {
         text: `Platz ${i + 1} von ${ranked.length} in dieser Woche${vsIdx}.${best ? ` Bester Trade: ${best.symbol} +${fmt(best.realized)} €.` : ''}${worst ? ` Schlechtester: ${worst.symbol} ${fmt(worst.realized)} €.` : ''}${rivals.length ? ` Du hast ${beat} von ${rivals.length} Rivalen geschlagen.` : ''}`,
         action: { view: 'termine' },
       });
+      try { g.pai?.weekLetter(p, recap, since); } catch (e) { console.warn('[wochenbrief]', e.message); }   // „Dein Depot diese Woche“ (playerai.js)
     }
   }
 

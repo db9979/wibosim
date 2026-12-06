@@ -8,6 +8,7 @@ import { esc, int, pct, chg, dateY, player, meter, countdown, now } from './util
 import { icon } from './icons.js';
 import { art, emptyArt } from './art.js';
 import { avatar } from './avatar.js';
+import { laudHtml } from './playerai.js';
 
 // Metallfarben der Pokale [hell, dunkel]
 const METAL = { gold: ['#fff1a8', '#e3a21a'], silber: ['#f4f6fb', '#9aa6bf'], bronze: ['#ffd2a8', '#c0702c'], stahl: ['#e3e9f4', '#7d8aa5'] };
@@ -151,7 +152,7 @@ export function careerLbHtml(kind, podium, me) {
 /** Jahresmeister in der Ruhmeshalle */
 export function yearHallHtml(list) {
   if (!list?.length) return '';
-  return `<h3 class="h4 car-hall-h">${art('laurel', { cls: 'car-hall-art' })} Jahresmeister</h3><ol class="hof">${list.map((h) => `<li><span class="medal">${icon('crown', { cls: 'gold-t' })}</span> ${player(h.top[0].name, { av: 22 })} <b>${int(h.top[0].pts)} P.</b> <span class="muted small">Jahr ${int(h.year)} · Saisons ${int(h.from)}–${int(h.to)}${h.top[1] ? ` · vor ${esc(h.top[1].name)}${h.top[2] ? ` und ${esc(h.top[2].name)}` : ''}` : ''}</span></li>`).join('')}</ol>`;
+  return `<h3 class="h4 car-hall-h">${art('laurel', { cls: 'car-hall-art' })} Jahresmeister</h3><ol class="hof">${list.map((h) => `<li><span class="medal">${icon('crown', { cls: 'gold-t' })}</span> ${player(h.top[0].name, { av: 22 })} <b>${int(h.top[0].pts)} P.</b> <span class="muted small">Jahr ${int(h.year)} · Saisons ${int(h.from)}–${int(h.to)}${h.top[1] ? ` · vor ${esc(h.top[1].name)}${h.top[2] ? ` und ${esc(h.top[2].name)}` : ''}` : ''}</span>${laudHtml(h.laud)}</li>`).join('')}</ol>`;
 }
 
 /** Karriere im öffentlichen Spielerprofil */

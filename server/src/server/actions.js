@@ -32,6 +32,7 @@ export function createActions({ game, guard }) {
   READ_ONLY.add('net');            // Delta-Takt/Sichtbarkeit (Team Netz)
   READ_ONLY.add('portrait');       // Firmenporträt (portrait.js)
   READ_ONLY.add('career'); READ_ONLY.add('careerBoard');   // Karriere (career.js)
+  READ_ONLY.add('myCerts');        // Urkunden (playerai.js)
   for (const a of FIRM_READ) READ_ONLY.add(a);   // Spielerfirmen: Ansicht, öffentliche Angaben (firm.js)
   /** Während der Wartung (Neuaufsetzen der Börse) erlaubt: nur lesen, dazu An-/Abmelden und Prüfungen der Bot-Erkennung */
   const MAINT_OK = new Set(['clientEnv', 'humanCheck', 'read', 'todoHide', 'todoUnhide']);
@@ -135,6 +136,8 @@ export function createActions({ game, guard }) {
     noConfidenceVote: (p, m) => ({ government: game.gov.voteNoConfidence(need(p), !!m.yes) }),
     partyProgram: (p, m) => game.pol.ai.partyProgram(need(p), { op: String(m.op ?? ''), text: m.text }),   // Wahlprogramm: Vorschlag holen oder speichern (polai.js)
     citizenAnswer: (p, m) => game.pol.ai.answer(need(p), String(m.id ?? ''), m.text),                     // Bürgerfrage beantworten (polai.js)
+    termExample: (p, m) => game.pai.example(need(p), { term: m.term, symbol: m.symbol }),                  // Glossar: Beispiel aus der Spielsituation (playerai.js)
+    myCerts: (p) => game.pai.certs(need(p)),                                                              // eigene Urkunden für seltene Erfolge (playerai.js)
     lobby: (p, m) => game.gov.lobbyDonate(need(p), { partyId: String(m.partyId), amount: m.amount, sector: m.sector, direction: m.direction }),
     // Battles
     battles: (p) => ({ battles: game.bat.mine(need(p).id) }),

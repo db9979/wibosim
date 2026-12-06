@@ -280,6 +280,7 @@ export class Tournaments {
     for (const s of t.seeds) {
       g.notify(s.id, { kind: 'tournament', title: `${t.name} beendet`, text: t.winnerName ? `Turniersieger: ${t.winnerName}${t.runnerUpName ? ` (Finale gegen ${t.runnerUpName})` : ''}.${s.id === t.winner ? ` +${g.cfg.tournamentWinXp} XP und der Erfolg „Turniersieger“!` : ''}` : 'Kein Sieger – das Finale wurde nicht ausgetragen.', action: { tab: 'battles' } });
     }
+    try { g.pai?.tourReport(t); } catch (e) { console.warn('[turnierbericht]', e.message); }   // Spielbericht (playerai.js)
     try { g.evt?.onTournamentEnd(t); } catch (e) { console.warn('[sonderereignis]', e.message); }
     g.log('tournament', `Turnier „${t.name}“ beendet – ${t.winnerName ? `Sieger: ${t.winnerName}` : 'ohne Sieger'}`);
     g.broadcast({ type: 'tournament', tournament: { id: t.id, name: t.name, status: t.status, winnerName: t.winnerName } });
@@ -356,6 +357,7 @@ export class Tournaments {
       players: (t.seeds.length ? t.seeds : t.players).map((x) => ({ name: x.name, seed: x.seed ?? null, elo: x.elo ?? Math.round(g.players.get(x.id)?.elo ?? 1000) })),
       count: t.players.length, joined: !!p && t.players.some((x) => x.id === p.id),
       round: t.round, totalRounds: t.totalRounds, startedAt: t.startedAt, endedAt: t.endedAt, winnerName: t.winnerName, runnerUpName: t.runnerUpName,
+      report: t.report ?? null,   // Spielbericht nach dem Ende (playerai.js)
       rounds: t.rounds.map((ms, r) => ({
         name: roundName(r, t.totalRounds),
         matches: ms.map(({ a, b, winner, ...m }) => ({ ...m, me: !!p && (a === p.id || b === p.id), ...live(m) })),

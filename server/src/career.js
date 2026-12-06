@@ -329,6 +329,7 @@ export class Career {
     const top = st.rows.slice(0, 3).map((r) => ({ rank: r.rank, name: r.name, pts: r.pts, avgPct: r.avgPct }));
     const entry = { year: y, from: st.from, to: st.to, ts: Date.now(), top };
     this.hall = [entry, ...this.hall.filter((h) => h.year !== y)].slice(0, 30);
+    try { g.pai?.laudYear(entry); } catch (e) { console.warn('[laudatio]', e.message); }   // Laudatio (playerai.js)
     const champ = g.byName?.(top[0].name);
     if (champ?.career) {
       champ.career.yearWins = [...new Set([...(champ.career.yearWins ?? []), y])];

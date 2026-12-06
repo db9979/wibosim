@@ -537,6 +537,7 @@ export class Battles {
         const v = this.view(bt);
         bt.series.push({ t: now, a: +v.aReturn.toFixed(3), b: +v.bReturn.toFixed(3) });
         if (bt.series.length > 200) bt.series.shift();
+        try { g.pai?.battleTick(bt, v, now); } catch (e) { console.warn('[kommentator]', e.message); }   // Kommentator-Zeilen (playerai.js)
         const specs = this.spectators.get(bt.id);
         if (specs?.size) {
           const { aAcc, bAcc, ...pub } = v;

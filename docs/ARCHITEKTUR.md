@@ -392,3 +392,29 @@ Aufgaben & Ligen). **Der Server rendert, das Gerät zeigt nur an.** Ausführlich
 | Neu frei | `UNL_QUESTS` → `p.quests.fresh` (`u_<id>`), ohne Frist; Fortschritt über `use_<id>` aus dem Gateway. |
 | Zählen | Trades je Order (`ord.meta.questCounted`), Stop nur als Verkauf einer gehaltenen Position, Limit im Abend-/Wochenendhandel zählt (`placeEvening`). |
 | Einstieg | Frist in Handelstagen: `p.onb.day0` (Spieltag der Anmeldung, zählt nicht mit) plus `onbDays`; ältere Stände ohne `day0` laufen nach 7 Kalendertagen ab oder bekommen die Frist ab jetzt. Ersatzaufgabe (`alt`), wenn das Tippspiel abgeschaltet ist; mehrfach zu erledigende Aufgaben zählen in `p.onb.cnt`. |
+
+
+## Spieler: KI-Texte (`playerai.js`, `public/js/playerai.js`)
+
+`playerai.js` (Instanz `g.pai`, angelegt in `game/persist.js`, gespeichert in `metaSnapshot().pai`: Meldungshinweise und
+Glossar-Kontingent) bündelt Texte rund um das Spiel der Spieler nach dem Muster von `firmai.js`/`polai.js`: je Punkt ein
+eigener Zweck im `LlmHub` (Stundenlimit `paiPerHour`, 0 wenn abgeschaltet), ein Schalter in der Gruppe „Spieler: KI-Texte“,
+sofort eine Vorlage aus den Spieldaten, das Modell ersetzt sie asynchron (`order`: keine doppelten Anfragen, 30 Minuten Pause
+nach einem Versuch, `settle()` für Tests). Geprüft wird mit `polai.textIssue` (neue Zahlen, echte Namen, Links, Beleidigungen)
+plus `ADVICE2_RE` (Kauf-/Verkaufsempfehlung, Kursprognose, Kursziel). Persönliche Texte bekommen nur die Daten der betroffenen
+Person; Spielertexte (gemeldete Nachrichten) stehen nur als Daten im Prompt.
+
+| Punkt | Zweck | Andockpunkt | Ergebnis |
+|---|---|---|---|
+| 8 Wochenbrief „Dein Depot diese Woche“ | `spWochenbrief` | `afterhours.#weekly` (nach dem Wochenrückblick) | `p.weekLetters` (≤ 6), Posteingang `kind: 'weekletter'`; ohne erlaubten Kanal keine Modellanfrage |
+| 9 Kommentator | `spKommentator` | `battles.tick` → `battleTick` (Führungswechsel, letzte 15 %) | `bt.comments` (≤ 8), Push `battle` (`update`) |
+| 9 Spielbericht | `spSpielbericht` | `bat.onEnd` → `battleReport`, `tournaments.#finish` → `tourReport` | `bt.report`, `t.report` (+ Turnier-Ruhmeshalle) |
+| 10 Fondsbrief | `spFondsbrief` | `newDay` (alle `quarterDays`), `clubs.seasonEnd` (Abschluss) | `c.fundLetters` (≤ 6), Benachrichtigung an Anteilseigner |
+| 10 Clan-Chronik | `spClanchronik` | `clubs.seasonEnd` | `c.chronicle` (eine Zeile je Saison, ≤ 12) |
+| 11 Laudatio | `spLaudatio` | `progress.seasonEnd`, `career.#yearEnd` | `hallOfFame[].laud`, `career.hall[].laud` |
+| 12 Urkunde | `spUrkunde` | `Game.unlock` → `certificate` (selten: ≥ 5 Spieler und Anteil ≤ `paiCertRarePct` % oder Erste/r) | `p.certs` (≤ 30), Aktion `myCerts` |
+| 13 Glossar-Beispiel | `spBeispiel` | Aktion `termExample` | Antwort sofort (Spieldaten oder `TERMS[].example`), Modelltext als Nachricht `termExample`; `paiExamplePerDay` je Spieler, Zwischenspeicher je Spieler 1 h |
+| 14 Meldungs-Hinweis | `spMeldungscheck` | `messages.report` → `reportCheck` | `hints[reportId]` → `adminReports[].ai`; nie Sperre, ohne Modell kein Hinweis |
+
+Der Client zeigt die Texte über `public/js/playerai.js` (Battles, Turniere, Clans, Ruhmeshalle, Karriere, Erfolge, Glossar,
+Admin-Moderation); CSS-Block „Spieler: KI-Texte (Team S)“. Prüfen: `src/playerai.test.js`.

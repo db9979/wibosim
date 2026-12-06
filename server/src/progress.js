@@ -468,6 +468,7 @@ export class Progress {
       top: ranked.slice(0, 10).map((x, i) => ({ rank: i + 1, name: x.name, returnPct: x.returnPct, equity: x.equity })),
     });
     if (this.hallOfFame.length > 50) this.hallOfFame.pop();
+    try { g.pai?.laudSeason(this.hallOfFame[0], ranked.length); } catch (e) { console.warn('[laudatio]', e.message); }   // Laudatio (playerai.js)
     ranked.slice(0, 3).forEach((x, i) => { const p = g.byName(x.name); if (p) g.unlock(p, ['season_gold', 'season_silver', 'season_bronze'][i]); });
     this.#leagueRollover(recaps);
     return recaps;

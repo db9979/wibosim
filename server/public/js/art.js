@@ -509,6 +509,44 @@ const ART = {
     <g class="a-bob">${twinkle(28, 18, 6, '#ffd166', 'a-twinkle', 0)}</g>
     <circle class="a-twinkle" style="transform-origin:13px 30px;animation-delay:.8s" cx="13" cy="30" r="1.8" fill="#4cc9f0"/>
     <rect class="a-twinkle" style="transform-origin:53px 34px;animation-delay:1.4s" x="51.5" y="32.5" width="3" height="3" rx=".6" fill="#ff6b8a" transform="rotate(20 53 34)"/>`,
+
+  // Urkunde für seltene Erfolge: Pergament mit Zeilen, rotes Siegel mit Bändern
+  scroll: (u) => `<defs>${lg(`${u}p`, '#fff8e6', '#ecd9a8')}${lg(`${u}e`, '#f3e2b5', '#c9a964')}${lg(`${u}s`, '#ff7a85', '#c42f47')}</defs>
+    ${shadow(20)}
+    <g class="a-bob">
+      <rect x="11" y="9" width="42" height="40" rx="3" fill="url(#${u}p)"/>
+      <rect x="8" y="6" width="48" height="7" rx="3.5" fill="url(#${u}e)"/>
+      <rect x="8" y="45" width="48" height="7" rx="3.5" fill="url(#${u}e)"/>
+      <path d="M18 20h28M18 25h28M18 30h20" stroke="#b08a3e" stroke-opacity=".55" stroke-width="2" stroke-linecap="round"/>
+      <path d="M38 41l-3 13 5-3 3 4 2-13zM48 41l3 13-5-3-3 4-2-13z" fill="#2f56c9"/>
+      <circle cx="43" cy="39" r="7.5" fill="url(#${u}s)"/>
+      <path d="M43 34.6l1.4 2.8 3.1.4-2.3 2.2.6 3.1-2.8-1.5-2.8 1.5.6-3.1-2.3-2.2 3.1-.4z" fill="#ffe9a0"/>
+    </g>
+    ${twinkle(53, 9, 4, '#fff6c4', 'a-twinkle', 0.5)}${twinkle(9, 30, 2.8, '#ffd166', 'a-twinkle', 1.1)}`,
+
+  // Kommentator bei Battles: Mikrofon mit Schallbögen
+  mic: (u) => `<defs>${lg(`${u}h`, '#c9d3ee', '#6d7ca8')}${lg(`${u}b`, '#ff8a6b', '#e0384f')}</defs>
+    ${shadow(14)}
+    <g class="a-bob">
+      <rect x="23" y="8" width="18" height="28" rx="9" fill="url(#${u}h)"/>
+      <path d="M26 15h12M26 20h12M26 25h12" stroke="#ffffff" stroke-opacity=".7" stroke-width="1.8" stroke-linecap="round"/>
+      <path d="M18 28a14 14 0 0 0 28 0" fill="none" stroke="#5b6585" stroke-width="3" stroke-linecap="round"/>
+      <path d="M32 42v8" stroke="#5b6585" stroke-width="3" stroke-linecap="round"/>
+      <rect x="22" y="49" width="20" height="5" rx="2.5" fill="url(#${u}b)"/>
+    </g>
+    <g class="a-wave" style="transform-origin:32px 22px">
+      <path d="M50 14a12 12 0 0 1 0 16M54.5 10a18 18 0 0 1 0 24" fill="none" stroke="#ffd166" stroke-width="2.4" stroke-linecap="round"/>
+      <path d="M14 14a12 12 0 0 0 0 16M9.5 10a18 18 0 0 0 0 24" fill="none" stroke="#4cc9f0" stroke-width="2.4" stroke-linecap="round"/></g>`,
+
+  // Persönlicher Brief (Wochenbrief, Fondsbrief): Umschlag mit herausragendem Brief und Kurve
+  letter: (u) => `<defs>${lg(`${u}e`, '#7b93ff', '#3f50c9')}${lg(`${u}f`, '#9fb2ff', '#5b6fe0')}${lg(`${u}l`, '#5ee0a0', '#12a56c', 1, 0)}</defs>
+    ${shadow(20)}
+    <rect x="9" y="26" width="46" height="28" rx="3.5" fill="url(#${u}e)"/>
+    <g class="a-bob"><rect x="15" y="8" width="34" height="34" rx="2.5" fill="#ffffff"/>
+      <path d="M20 15h16M20 19h22" stroke="#a9b4cf" stroke-width="2" stroke-linecap="round"/>
+      <path d="M20 33l6-5 5 3 7-8 6 3" fill="none" stroke="url(#${u}l)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <path d="M9 30l23 14 23-14v20a3.5 3.5 0 0 1-3.5 3.5h-39A3.5 3.5 0 0 1 9 50z" fill="url(#${u}f)"/>
+    ${twinkle(53, 14, 4, '#ffd166', 'a-twinkle', 0.3)}`,
 };
 
 /**

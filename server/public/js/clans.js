@@ -7,6 +7,7 @@ import { toast, ask, openModal } from './ui.js';
 import { renderComments } from './social.js';
 import { esc, $, int, num, eur, chg, frac, when, dateY, patch, player, debounce } from './util.js';
 import { logo } from './logos.js';
+import { chronicleHtml, fundLettersHtml } from './playerai.js';
 import { ppAttrs, ppRowHtml, fetchPlayers, forgetPlayers, fieldError } from './playerpick.js';
 
 let navigate = () => {};
@@ -61,7 +62,7 @@ function clubHtml(c) {
       <label class="check"><input type="checkbox" data-act="clanOpen" ${c.open ? 'checked' : ''}> Offener Beitritt</label></div>
       ${c.invites.length ? `<p class="small muted">Offene Einladungen: ${c.invites.map((i) => esc(i.name)).join(', ')}</p>` : ''}` : ''}
     </div>
-    <div class="body flush scroll-x"><table><thead><tr><th>Mitglied</th><th class="num">Rendite</th><th class="num">Trades</th><th><span class="sr">Aktion</span></th></tr></thead><tbody>${members}</tbody></table></div></div>`;
+    <div class="body flush scroll-x"><table><thead><tr><th>Mitglied</th><th class="num">Rendite</th><th class="num">Trades</th><th><span class="sr">Aktion</span></th></tr></thead><tbody>${members}</tbody></table></div>${c.chronicle?.length || c.fundLetters?.length ? `<div class="body spk-clan">${fundLettersHtml(c.fundLetters)}${chronicleHtml(c.chronicle)}</div>` : ''}</div>`;
 }
 
 // ================================================================ Vorschläge für den Clan (Gründer, solange Plätze frei sind)
@@ -189,6 +190,7 @@ async function showClanModal(id) {
         ${c.fund ? `<div><small>Fonds-NAV</small><b>${num(c.fund.nav)}</b><small>${chg(c.fund.returnPct)}</small></div>` : ''}</div>
       <p class="muted small">Gegründet ${dateY(c.createdAt)} von ${esc(c.founder)}</p>
       <ul class="plain clan-mem">${c.members.map((m) => `<li>${player(m.name, { av: 22 })} ${chg(m.returnPct)}${m.founder ? ' <span class="badge-s earn">Gründer</span>' : ''}</li>`).join('')}</ul>
+      ${fundLettersHtml(c.fundLetters)}${chronicleHtml(c.chronicle)}
       ${loggedIn() && !mine && c.open && c.members.length < c.maxMembers ? `<div class="dlg-actions"><button type="button" class="btn" data-act="clanJoin" data-id="${esc(c.id)}">Beitreten</button></div>` : ''}`, { label: `Clan ${c.name}`, cls: 'clan-modal' });
   } catch (e) { toast(e.message, 'err'); }
 }

@@ -10,6 +10,7 @@ import { avatar } from './avatar.js';
 import { achMedal, burstFrom } from './celebrate.js';
 import { openSeasonReview } from './seasonreview.js';
 import { unlocksHtml } from './unlockui.js';
+import { certsHtml, openCert, loadCerts, laudHtml } from './playerai.js';
 import { careerTabHtml, careerLbHtml, yearHallHtml, loadCareer, loadCareerBoard } from './career.js';
 
 let tab = 'quests';
@@ -174,7 +175,7 @@ function lbHtml() {
       : emptyArt('clan', 'Noch kein Clan in der Wertung.', { size: 'sm', btn: '<button type="button" class="btn small" data-act="view" data-view="clans">Clans &amp; Fonds öffnen</button>' });
   } else if (lbTab === 'hall') {
     const th = b.tournamentHall ?? [];
-    body = yearHallHtml(b.yearHall) + (th.length ? `<h3 class="h4">Turniersieger</h3><ol class="hof">${th.map((t) => `<li><span class="medal">${icon('trophy', { cls: 'gold-t' })}</span> ${player(t.winner, { av: 22 })} <span class="muted small">${esc(t.name)} · ${esc(t.modeName)} · ${int(t.players)} Spieler${t.runnerUp ? ` · Finale gegen ${esc(t.runnerUp)}` : ''} · ${dateY(t.endedAt)}</span></li>`).join('')}</ol>` : '') + (b.hallOfFame.length ? b.hallOfFame.map((h) => `<h3 class="h4">Saison ${int(h.season)} <span class="muted small">beendet ${dateY(h.endedAt)}</span></h3><ol class="hof">${h.top.map((t) => `<li><span class="medal">${t.rank <= 3 ? icon(`medal-${t.rank}`, { cls: `rank-${t.rank}`, label: `Platz ${t.rank}` }) : int(t.rank)}</span> ${player(t.name)} ${chg(t.returnPct)} <span class="muted">${eur(t.equity, 0)}</span></li>`).join('')}</ol>`).join('') : emptyArt('trophy', 'Die Ruhmeshalle füllt sich mit dem ersten Saisonende.', { size: 'sm' }));
+    body = yearHallHtml(b.yearHall) + (th.length ? `<h3 class="h4">Turniersieger</h3><ol class="hof">${th.map((t) => `<li><span class="medal">${icon('trophy', { cls: 'gold-t' })}</span> ${player(t.winner, { av: 22 })} <span class="muted small">${esc(t.name)} · ${esc(t.modeName)} · ${int(t.players)} Spieler${t.runnerUp ? ` · Finale gegen ${esc(t.runnerUp)}` : ''} · ${dateY(t.endedAt)}</span></li>`).join('')}</ol>` : '') + (b.hallOfFame.length ? b.hallOfFame.map((h) => `<h3 class="h4">Saison ${int(h.season)} <span class="muted small">beendet ${dateY(h.endedAt)}</span></h3><ol class="hof">${h.top.map((t) => `<li><span class="medal">${t.rank <= 3 ? icon(`medal-${t.rank}`, { cls: `rank-${t.rank}`, label: `Platz ${t.rank}` }) : int(t.rank)}</span> ${player(t.name)} ${chg(t.returnPct)} <span class="muted">${eur(t.equity, 0)}</span></li>`).join('')}</ol>${laudHtml(h.laud)}`).join('') : emptyArt('trophy', 'Die Ruhmeshalle füllt sich mit dem ersten Saisonende.', { size: 'sm' }));
   } else {
     const key = { equity: 'returnPct', day: 'dayPct', week: 'weekPct', sharpe: 'sharpe' }[lbTab];
     const list = b[lbTab] ?? [];
@@ -201,7 +202,7 @@ function achHtml() {
   // Abschnitte: allgemeine Erfolge, danach „Firmenleben“ (Börsengang, Split, Abspaltung, Fusion, Rückzug)
   const groups = [['Handel & Spiel', list.filter((a) => a.group !== 'corp' && a.group !== 'firm')], ['Firmenleben', list.filter((a) => a.group === 'corp')], ['Unternehmer', list.filter((a) => a.group === 'firm')]].filter((x) => x[1].length);
   const head = (lbl, l) => (groups.length > 1 ? `<h3 class="h4 ach-group-h">${esc(lbl)} <span class="muted small">${int(l.filter((a) => a.unlocked).length)} / ${int(l.length)}</span></h3>` : '');
-  return `<p class="muted">${int(list.filter((a) => a.unlocked).length)} von ${int(list.length)} freigeschaltet – Erfolge bleiben über alle Saisons erhalten.</p>
+  return `${certsHtml()}<p class="muted">${int(list.filter((a) => a.unlocked).length)} von ${int(list.length)} freigeschaltet – Erfolge bleiben über alle Saisons erhalten.</p>
     ${groups.map(([lbl, l]) => `${head(lbl, l)}<div class="ach-grid">${l.map(card).join('')}</div>`).join('')}`;
 }
 
@@ -230,6 +231,7 @@ async function load() {
     else if (tab === 'leaderboard') { S.leaderboard = (await request('leaderboard')).leaderboard; if (lbTab === 'career' || lbTab === 'year') loadCareerBoard(); }
     else if (tab === 'career') await loadCareer();
     else if (tab === 'firmen') await loadFirmLeague();
+    else if (tab === 'achievements') await loadCerts();
   } catch (e) { toast(e.message, 'err'); }
   render();
 }
@@ -244,7 +246,8 @@ export function initProgress() {
     if (a.dataset.act === 'progTab') { tab = a.dataset.tab; ringShown = null; render(); load(); }
     else if (a.dataset.act === 'lbTab') { lbTab = a.dataset.tab; render(); if (lbTab === 'career' || lbTab === 'year') loadCareerBoard(); }
     else if (a.dataset.act === 'recap') showRecap(S.profile?.recap);
+    else if (a.dataset.act === 'certOpen') openCert(a.dataset.id);
   });
-  sub('quests leaderboard profile career careerBoard', () => { if (S.view === 'fortschritt') render(); });
+  sub('quests leaderboard profile career careerBoard certs', () => { if (S.view === 'fortschritt') render(); });
 }
 export const showProgress = (t) => { if (t) tab = t; ringShown = null; render(); load(); };

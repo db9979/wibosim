@@ -1121,3 +1121,48 @@ Grenzen: 120 Anfragen je 10 Minuten und Anschluss für Bilder, Status und OTA; 2
 `{op: block|unblock|revoke}` (Audit-Protokoll). `diag` enthält nur Zahlen (Geräte, aktive, Bilder, 304, Fehler, Renderzeit,
 Firmwarestände) ohne Namen oder Schlüssel. Öffentlich: `GET /firmware/xteink-x3/manifest.json` und die darin genannten `.bin`,
 `GET /vendor/esptool.js` (esptool-js aus `node_modules`, für den Web-Flasher).
+
+
+## Spieler: KI-Texte (`playerai.js`)
+
+Texte rund um das Spiel der Spieler. Jeder Punkt hat einen eigenen Zweck mit Stundenlimit im KI-Leitstand (`spWochenbrief`,
+`spKommentator`, `spSpielbericht`, `spFondsbrief`, `spClanchronik`, `spLaudatio`, `spUrkunde`, `spBeispiel`,
+`spMeldungscheck`), steht ohne Modell sofort als Vorlage aus den Spieldaten bereit (`by: 'vorlage'`) und wird vom Modell
+ersetzt (`by: 'ki'`), wenn dessen Text die Prüfung besteht: keine Zahl, die nicht in den Daten steht, keine Kauf- oder
+Verkaufsempfehlung, keine Kursprognose, keine Links, keine echten Namen. Persönliche Texte (Wochenbrief, Urkunde,
+Glossar-Beispiel) bekommen nur Daten der betroffenen Person und gehen nur an sie.
+
+### Client → Server
+
+| Typ | Daten | Antwort |
+|---|---|---|
+| `termExample` | `{term, symbol?}` | `{ex{key, term, symbol, text, by ('spiel'\|'vorlage'\|'ki'), pending, limited?}, quota{max, used, left}}` – Beispiel zu einem Glossarbegriff an der aktuellen Lage (geöffnete Aktie, eigenes Depot). Bei `pending` folgt der Modelltext als Nachricht `termExample`; formulierte Beispiele je Spieler und Handelstag höchstens `paiExamplePerDay`, gleiche Lage eine Stunde aus dem Zwischenspeicher (je Spieler). |
+| `myCerts` | – | `{certs[]}` – eigene Urkunden (nur lesen) |
+
+### Server → Client
+
+- `{type: 'termExample', ex}` – nachgereichtes Glossar-Beispiel (gleiche `ex.key` wie in der Antwort; ohne Modelltext `pending: false` mit der Vorlage).
+- `{type: 'certs', certs[]}` – Urkundentext vom Modell nachgereicht.
+- `{type: 'battleText', id}` – Spielbericht eines beendeten Battles nachgereicht (Client lädt `battles` neu). Laufende Battles
+  bekommen neue Kommentatorzeilen über `{type: 'battle', battle, update: true}`.
+- `inbox`-Element mit `kind: 'weekletter'` („Dein Depot diese Woche“, Kategorie `weekletter` in den Hinweis-Einstellungen);
+  der Modelltext ersetzt das Element mit derselben `id` (`ch.toast: false`).
+
+### Datenstrukturen (zusätzlich)
+
+- Battle: `comments[{id, t, kind ('wechsel'|'schluss'), text, by}]` (höchstens 8; Führungswechsel und Schlussphase, Abstand
+  `paiCommentMin`, höchstens `paiCommentMax` je Battle; nicht bei Wochenend-Modi), `report{text, by}` nach dem Ende
+  (auch in `battles.history[]`).
+- Turnier: `report{text, by}` nach dem Finale (auch im Eintrag der Turnier-Ruhmeshalle).
+- Clan (`clan`, `clans`-Detail): `chronicle[{season, text, by}]` (öffentlich, eine Zeile je Saison), `fundLetters[{id, fund, kind
+  ('quartal'|'abschluss'), day, season, ts, title, text, by}]` – nur für Mitglieder und Anteilseigner, sonst `[]`.
+- Ruhmeshalle: `leaderboard.hallOfFame[].laud{text, by}` (Saisonsieger), `leaderboard.yearHall[].laud{text, by}` (Jahresmeister).
+- Urkunde: `{id, ach, title, icon, ts, day, season, holders, humans, text, by}` – bei einem seltenen Erfolg (mindestens fünf
+  Spieler und Anteil höchstens `paiCertRarePct` % oder als Erste/r), dazu eine Benachrichtigung „Urkunde: …“.
+- Admin: `GET /api/admin/dmreports` liefert je Meldung `ai{flag ('ok'|'anstoessig'|'spam'|'belaestigung'), label, why, at}`
+  oder `null` – nur ein Hinweis, es wird nie automatisch gesperrt oder gelöscht; ohne Modell kein Hinweis.
+
+### Einstellungen (Gruppe „Spieler: KI-Texte“)
+
+`paiPerHour`, `paiWeek`, `paiComment`, `paiCommentMin`, `paiCommentMax`, `paiReport`, `paiFundLetter`, `paiClanChronicle`,
+`paiLaud`, `paiCert`, `paiCertRarePct`, `paiExample`, `paiExamplePerDay`, `paiMsgCheck`.

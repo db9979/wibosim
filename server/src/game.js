@@ -274,6 +274,7 @@ export class Game {
     this.log('achievement', `${p.name} erhält „${a.title}“`);
     this.prog.addXp(p, 25);
     this.social.notify(p.id, { kind: 'achievement', title: `Erfolg: ${a.title}`, text: a.desc, email: 'achievements' });
+    try { this.pai?.certificate(p, id); } catch (e) { console.warn('[urkunde]', e.message); }   // Urkunde bei seltenen Erfolgen (playerai.js)
   }
 
   notify(pid, n) { this.social.notify(pid, n); }

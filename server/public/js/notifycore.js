@@ -33,6 +33,8 @@ export const NOTIF_CATS = [
     kinds: ['clan', 'fund'], ch: ['toast', 'inbox', 'push'], def: { toast: true, inbox: true, push: true } },
   { k: 'politics', label: 'Politik', desc: 'Abstimmungen, Wahlergebnisse und deine Gesetzesvorlagen.', ic: 'parliament', art: 'parliament',
     kinds: ['politics'], ch: ['toast', 'inbox', 'push'], def: { toast: true, inbox: true, push: true } },
+  { k: 'weekletter', label: 'Dein Depot diese Woche', desc: 'Persönlicher Wochenbrief zum Wochenschluss: was lief gut oder schlecht, Gebühren und Risiko in deinem Depot.', ic: 'news', art: 'news',
+    kinds: ['weekletter'], ch: ['toast', 'inbox', 'push'], def: { toast: true, inbox: true, push: false } },
   { k: 'coach', label: 'Coach-Notiz', desc: 'Dein Coach hat zum Handelsschluss eine neue Tagesnotiz geschrieben.', ic: 'cap', art: 'cap',
     kinds: ['coach'], ch: ['toast', 'inbox', 'push'], def: { toast: false, inbox: false, push: false } },
   { k: 'achievement', label: 'Erfolge & Fortschritt', desc: 'Neue Erfolge, Stufenaufstiege, Freischaltungen, erledigte Aufgaben und Analysen.', ic: 'medal', art: 'medal',

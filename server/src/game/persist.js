@@ -18,6 +18,7 @@ import { MarkPool } from '../markpool.js';
 import { Agm } from '../agm.js';
 import { SeasonReview } from '../seasonreview.js';
 import { Career } from '../career.js';
+import { PlayerAi } from '../playerai.js';
 import { Stage } from '../stage.js';
 import { Coach } from '../coach.js';
 import { Onboarding } from '../onboarding.js';
@@ -165,6 +166,7 @@ export function load(g) {
   g.press = new Press(g, meta.press);   // Firmenmeldungen und Börsenzeitung (press.js)
   g.exp = new Experience(g, meta.exp);  // Rückkehr-Zusammenfassung, Leserbriefe, Saisonziele (experience.js)
   g.career = new Career(g, meta.career);   // Karriere über alle Saisons (career.js)
+  g.pai = new PlayerAi(g, meta.pai);       // KI-Texte für Spieler: Wochenbrief, Kommentator, Fondsbrief, Laudatio, Urkunde, Glossar-Beispiel, Vorprüfung (playerai.js)
   g.sessions = new Sessions(data.sessions);
   g.todo = new Todos(g);
   // Ereignis-Haken für Erfolge aus dem Firmenleben (Börsengang, Split, Abspaltung, Fusion, Rückzug, Insolvenz)
@@ -278,6 +280,7 @@ export function metaSnapshot(g, { split = false } = {}) {
     career: g.career?.snapshot() ?? null,   // Jahresmeister, Saisonende-Hinweis (career.js)
     exp: g.exp.snapshot(),   // Leserbriefe (letters.js)
     mktBonds: g.mktBonds.snapshot(),
+    pai: g.pai?.snapshot() ?? null,   // Hinweise der Vorprüfung, Glossar-Kontingent (playerai.js)
   };
 }
 

@@ -6,6 +6,7 @@ import { request } from './net.js';
 import { toast } from './ui.js';
 import { esc, $, int, num, pct, countdown, now, when, patch } from './util.js';
 import { icon } from './icons.js';
+import { reportHtml } from './playerai.js';
 
 const STATUS = { signup: 'Anmeldung offen', running: 'läuft', done: 'beendet', cancelled: 'abgesagt' };
 const durLabel = (m) => (m >= 1440 ? `${num(m / 1440, m % 1440 ? 1 : 0)} Tag${m >= 2880 ? 'e' : ''}` : m >= 60 ? `${num(m / 60, m % 60 ? 1 : 0)} Std.` : `${m} Min.`);
@@ -39,7 +40,7 @@ function tourHtml(t) {
       <button type="button" class="btn ghost small" data-act="tourToggle" data-id="${esc(t.id)}" aria-expanded="${open}">${open ? 'Zuklappen' : 'Details'}</button></div></div>`;
   if (!open) return `<li class="tn">${head}</li>`;
   const players = t.players.length ? `<p class="small">${t.players.map((p) => `${p.seed ? `<small class="muted">${int(p.seed)}.</small> ` : ''}${esc(p.name)} <small class="muted">(${int(p.elo)})</small>`).join(' · ')}</p>` : '<p class="muted small">Noch keine Anmeldungen.</p>';
-  return `<li class="tn">${head}${players}${bracketHtml(t)}</li>`;
+  return `<li class="tn">${head}${players}${bracketHtml(t)}${t.status === 'done' ? reportHtml(t.report, { title: 'Turnierbericht', cls: 'tn-rep' }) : ''}</li>`;
 }
 
 export function renderTournaments() {

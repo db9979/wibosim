@@ -403,6 +403,13 @@ export class Clubs {
 
   /** Saisonende: alle Fonds auflösen und auszahlen, BEVOR die Depots zurückgesetzt werden */
   seasonEnd(reason = null) {
+    // Clan-Chronik und Abschlussbrief des Fondsmanagers (playerai.js) – nur zur gewerteten Saison, vor der Auflösung
+    if (!reason) {
+      for (const c of this.clubs.values()) {
+        try { this.g.pai?.chronicle(c); } catch (e) { console.warn('[clan-chronik]', e.message); }
+        try { if (c.fundId) this.g.pai?.fundLetter(c, 'abschluss'); } catch (e) { console.warn('[fondsbrief]', e.message); }
+      }
+    }
     for (const c of this.clubs.values()) if (c.fundId) this.liquidate(c, reason ?? `Saisonende ${this.g.season.n}`);
   }
 
@@ -471,6 +478,9 @@ export class Clubs {
       }).sort((a, b) => b.returnPct - a.returnPct),
       invites: member && c.founder === p.id ? c.invites.map((i) => ({ name: i.name, ts: i.ts })) : [],
       wall: member ? `clan:${c.id}` : null,
+      chronicle: (c.chronicle ?? []).slice(0, 8).map((e) => ({ season: e.season, text: e.text, by: e.by })),   // Clan-Chronik (öffentlich, playerai.js)
+      // Briefe des Fondsmanagers: für Mitglieder und Anteilseigner
+      fundLetters: member || (acc && acc.units?.[p?.id]) ? (c.fundLetters ?? []).slice(0, 4).map(({ nav, ...l }) => l) : [],
       fund: acc ? (member || acc.units[p?.id] ? this.#fundView(c, acc, p?.id) : { nav: this.nav(acc), returnPct: (this.nav(acc) / NAV0 - 1) * 100, totalUnits: acc.totalUnits ?? 0, equity: Math.max(0, g.equity(acc)) }) : null,
     };
   }

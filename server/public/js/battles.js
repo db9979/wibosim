@@ -14,6 +14,7 @@ import { initTournaments, renderTournaments, loadTournaments } from './tournamen
 import { initEvt, renderEvt, loadEvt } from './evt.js';
 import { retHtml, clockHtml, emptyDepotHint, wkFormHtml, initBattleWk } from './battlewk.js';
 import { selectSymbol } from './trade.js';
+import { commentsHtml, reportHtml } from './playerai.js';
 
 let chart = null, specChart = null;
 let prefillName = '';
@@ -34,7 +35,7 @@ function battleCard(bt, { mine = false } = {}) {
     <div class="${mine && !meA ? 'me' : ''}">${avatar(bt.bName, { size: 44, cls: 'bt-av', badge: bt.bot ? 'bot' : undefined })}${bt.bot ? `<b>${esc(bt.bName)}</b>` : player(bt.bName)}<div class="ret">${retHtml(bt, 'b')}</div></div>
   </div>
   ${bt.seasonCut ? `<p class="center small down" role="note">${icon('warn')} Endet nach dem Saisonende (${when(bt.seasonCut)}): Beim Saisonwechsel wird das Battle ohne Wertung abgebrochen – keine Elo, keine XP.</p>` : ''}
-  <p class="center small">${clockHtml(bt)}${rulesHtml(bt)}${bt.tournament ? ` · ${icon('trophy')} ${esc(bt.tournament.name)}${bt.tournament.roundName ? ` – ${esc(bt.tournament.roundName)}` : ''}` : ''}</p>${swapsHtml(bt)}`;
+  <p class="center small">${clockHtml(bt)}${rulesHtml(bt)}${bt.tournament ? ` · ${icon('trophy')} ${esc(bt.tournament.name)}${bt.tournament.roundName ? ` – ${esc(bt.tournament.roundName)}` : ''}` : ''}</p>${swapsHtml(bt)}${commentsHtml(bt)}`;
 }
 
 /** Regeln des Battles: erlaubte Werte (kurze Liste mit Logos, lange als Beschriftung), Branchen-Duell, Verbote */
@@ -160,7 +161,7 @@ function render() {
         const meA = h.aName === S.profile.name;
         const opp = meA ? h.bName : h.aName;
         const res = h.status === 'done' ? (h.winner ? (h.winner === S.profile.name ? '<span class="up">Sieg</span>' : '<span class="down">Niederlage</span>') : 'Unentschieden') : esc(h.status === 'annulled' ? 'annulliert' : 'abgebrochen');
-        return `<tr><td>${h.bot ? `<span class="pl-static">${avatar(opp, { size: 22, badge: 'bot' })}<span>${esc(opp)}</span></span>` : player(opp, { av: 22 })}</td><td>${esc(h.modeName)}</td><td class="num">${res}<small class="block">${scoreTxt(h, meA ? h.aReturn : h.bReturn)} vs. ${scoreTxt(h, meA ? h.bReturn : h.aReturn)}</small></td><td>${when(h.endedAt ?? h.endsAt)}</td><td>${bt ? '' : `<button type="button" class="btn ghost small" data-act="rematch" data-id="${esc(h.id)}">Revanche</button>`}</td></tr>`;
+        return `<tr><td>${h.bot ? `<span class="pl-static">${avatar(opp, { size: 22, badge: 'bot' })}<span>${esc(opp)}</span></span>` : player(opp, { av: 22 })}</td><td>${esc(h.modeName)}</td><td class="num">${res}<small class="block">${scoreTxt(h, meA ? h.aReturn : h.bReturn)} vs. ${scoreTxt(h, meA ? h.bReturn : h.aReturn)}</small></td><td>${when(h.endedAt ?? h.endsAt)}</td><td>${bt ? '' : `<button type="button" class="btn ghost small" data-act="rematch" data-id="${esc(h.id)}">Revanche</button>`}</td></tr>${h.report?.text ? `<tr class="spk-hist-row"><td colspan="5"><details class="spk-hist"><summary>${icon('news', { size: 14 })} Spielbericht</summary>${reportHtml(h.report, { title: `${h.aName} gegen ${h.bName}` })}</details></td></tr>` : ''}`;
       }).join('')}</tbody></table>` : emptyArt('swords', 'Fordere oben einen Mitspieler heraus oder starte ein Schnell-Battle – auch gegen den Index-Bot.', { title: 'Noch keine Battles', size: 'sm' })}</div></div></div>`);
   renderLive();
   renderTournaments();

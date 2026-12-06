@@ -23,6 +23,7 @@ import { announceSeasonEnd } from './seasonreview.js';
 import { onComment, onCommentDeleted, onInboxItem } from './social.js';
 import { firstTime } from './help.js';
 import { afterPortrait } from './portrait.js';
+import { onTermExample, onCerts } from './playerai.js';
 
 const delistShown = new Set();   // Hinweis „von der Börse genommen“ je Wert nur einmal je Sitzung
 function applyMarketWith(market, renderHeader) {
@@ -153,6 +154,10 @@ export function wireMessages(h) {
   on('spectate', onSpectate);
   on('fund', (m) => { if (chOk(m)) toast(m.text, 'info', { title: 'Clan-Fonds' }); if (S.view === 'clans') loadClan(); });
   on('tournament', () => { if (S.view === 'battles') loadTournaments(); });
+  // Spieler: KI-Texte (playerai.js): formuliertes Glossar-Beispiel, Urkunde, Spielbericht eines beendeten Battles
+  on('termExample', onTermExample);
+  on('certs', onCerts);
+  on('battleText', () => loadBattles());
   on('season', (m) => { S.market = { ...S.market, season: { n: m.season.n, endsAt: m.season.endsAt } }; renderHeader(); celebrate({ art: 'flag', kicker: 'Neue Saison', title: `Saison ${m.season.n} beginnt`, text: 'Alle Depots starten neu – gleiche Chancen für alle. Viel Erfolg!', burst: 'confetti' }); });
   on('seasonRecap', (m) => { if (S.profile) S.profile.recap = m.recap; announceSeasonEnd(m.recap); });
   on('announcement', (m) => {

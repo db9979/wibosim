@@ -4,6 +4,7 @@ import { GLOSSARY, openModal, toast } from './ui.js';
 import { esc, $, store } from './util.js';
 import { icon } from './icons.js';
 import { CARD_HELP, TERMS, MANUAL } from './helptext.js';
+import { termExampleHtml, wireTermExample } from './playerai.js';
 
 // Kurztexte neuer Begriffe ins Tooltip-Glossar übernehmen
 for (const [k, v] of Object.entries(TERMS)) if (v.short && !GLOSSARY[k]) GLOSSARY[k] = v.short;
@@ -39,11 +40,13 @@ export function openTerm(term) {
     <p class="help-lead">${esc(t?.long ?? short.replace(/^[^:]+:\s*/, ''))}</p>
     ${t?.example && t.example !== '–' ? `<section class="help-sec example"><h3>Beispiel</h3><p>${esc(t.example)}</p></section>` : ''}
     ${t?.effect ? `<section class="help-sec effect"><h3>Wirkung im Spiel</h3><p>${esc(t.effect)}</p></section>` : ''}
+    ${termExampleHtml(term)}
     ${t?.see?.length ? `<section class="help-sec"><h3>Siehe auch</h3><div class="chips">${t.see.filter((x) => GLOSSARY[x] || TERMS[x]).map(termBtn).join('')}</div></section>` : ''}
     <div class="dlg-actions"><button type="button" class="btn ghost" data-r="all">${icon('book')} Alle Begriffe</button><button type="button" class="btn" data-r="ok">Schließen</button></div>`,
   { label: `Begriff: ${term}`, cls: 'help-modal' });
   el.querySelector('[data-r="ok"]').addEventListener('click', () => close());
   el.querySelector('[data-r="all"]').addEventListener('click', () => { close(); openBook('glossar'); });
+  wireTermExample(el, term);
 }
 
 // ---------------------------------------------------------------- „?“ an Kartenüberschriften einsetzen

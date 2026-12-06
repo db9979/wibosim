@@ -98,6 +98,7 @@ function newDay(g, st) {
   try { g.merger.newDay(); } catch (e) { console.warn('[fusion]', e.message); }
   try { g.agm.newDay(); } catch (e) { console.warn('[hv]', e.message); }
   try { g.after.onNewDay(); } catch (e) { console.warn('[feierabend]', e.message); }
+  try { g.pai?.newDay(); } catch (e) { console.warn('[spieler/ki]', e.message); }   // Quartalsbrief der Clan-Fonds (playerai.js)
   g.metaDirty = true;
   setPhase(g, 'preopen');
   g.log('market', `Handelstag ${g.day} beginnt – Vorbörse, Eröffnungsauktion um ${new Date(st.openAt).toLocaleTimeString('de-DE', { timeZone: g.cfg.timezone, hour: '2-digit', minute: '2-digit' })}`);
