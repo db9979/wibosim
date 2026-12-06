@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.97.0', date: '2026-12-06', title: 'Benachrichtigungen auf dem Infomonitor', items: [
+    { type: 'neu', text: 'Benachrichtigungen auf dem Infomonitor: neue Spalte „Infomonitor“ unter Benachrichtigungen. Ausgeführte Orders, Margin, Kursalarme, Ad-hoc-Meldungen deiner Werte und Nachrichten der Spielleitung erscheinen als Band oben auf jeder Seite des E-Ink-Geräts.' },
+    { type: 'neu', text: 'Infomonitor-Seite „Benachrichtigungen“ mit den Meldungen der letzten 24 Stunden (in den Einstellungen zuschaltbar).' },
+    { type: 'besser', text: 'Wartet eine eilige Meldung, holt der Infomonitor während der Handelszeit spätestens alle 5 Minuten ein neues Bild.' },
+    { type: 'fix', text: 'Benachrichtigungs-Einstellungen am Handy: Mit vier oder mehr Spalten lagen die Schalter der ersten Spalte übereinander.' },
+  ] },
   { version: '0.96.1', date: '2026-12-06', title: 'Infomonitor: WLAN und Update-Stand in der Fußzeile, zuverlässiger blättern', items: [
     { type: 'besser', text: 'Infomonitor: Die Fußzeile zeigt klein die WLAN-Stärke der letzten Verbindung (gut, mittel, schwach) über dem Akku. Steht ein Firmware-Update an, steht links „Update … wird installiert“ bzw. „… ab 30 % Akku“; das Gerät zeigt während der Installation einen eigenen Bildschirm.' },
     { type: 'besser', text: 'Einstellungen › Infomonitor: Je Gerät steht, ob die Firmware aktuell ist, ein Update beim nächsten Abruf über WLAN installiert wird oder auf genug Akku wartet.' },

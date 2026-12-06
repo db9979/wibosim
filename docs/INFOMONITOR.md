@@ -10,6 +10,9 @@ des Spielers – auch wenn WiBoSim nirgends offen ist:
 | Meine Firma & Clan | eigene Firma (Kurs, Rang, Bewertung, Vertrauen, Quartalsfortschritt) und Clan (Rang, Fonds) |
 | Aufgaben & Ligen | Ligaplatz mit Veränderung seit gestern, Tagesaufgaben mit Fortschritt, laufendes Battle |
 | Merkliste | gemerkte Werte (Stern unter Handel) in der Reihenfolge des Spielers: Kürzel, Name, Kurs, Veränderung mit Pfeil und Vorzeichen, Tagesverlauf, Markierung „Depot“/„Short“; bis 9 Werte, sonst 8 und „+N weitere“; außerhalb der Handelszeit vorbörsliche Indikation („Ind.“) bzw. Schlusskurs |
+| Benachrichtigungen (zuschaltbar) | die eigenen Benachrichtigungen der letzten 24 Stunden mit Uhrzeit, neue markiert (siehe „Benachrichtigungen“) |
+
+Dazu auf jeder Seite ein **Meldungsband** unter der Kopfzeile mit der neuesten ungezeigten Benachrichtigung.
 
 **Grundsatz: Der Server rendert, das Gerät zeigt nur an.** Das Gerät kennt kein Spiel, keine Kurse und keine Logik; es lädt ein
 fertiges Bild, schreibt es ins Display und schläft bis zur nächsten Aktualisierung. Neue Inhalte brauchen deshalb nie ein
@@ -100,6 +103,41 @@ Der Server sagt dem Gerät mit jedem Bild, wann es wiederkommen soll (`X-Refresh
 
 Liegt das Gerät nicht auf Seite 1, schläft es höchstens bis zum Ende der 10 Minuten und springt dann zurück. Unveränderte Seiten
 (gleicher ETag) werden nicht neu übertragen und nicht neu gezeichnet – das spart Strom und Displayverschleiß.
+
+Wartet eine **eilige Benachrichtigung** (Order ausgeführt, Margin, Kursalarm), ist der Takt während der Handelszeit
+(Vorbörse bis Schlussauktion sowie Abend- und Wochenendhandel) höchstens 300 s – auch bei „Alle 15 Minuten“ und „Stündlich“
+(`urgentSecs`). Bei „Nach Börsenzeit“ ändert sich dadurch nichts.
+
+## Benachrichtigungen
+
+Im Benachrichtigungs-Dialog (Einstellungen › Benachrichtigungen, `public/js/notifyprefs.js`) gibt es den Weg **Infomonitor**
+(Schlüssel `eink`, Symbol `chip`). Ohne gekoppeltes Gerät ist die Spalte ausgegraut („Kein Infomonitor gekoppelt“; das Profil
+liefert dazu `einkDevices`). Die Prüfung steht wie für alle Wege in `public/js/notifycore.js`.
+
+| Thema | Vorgabe |
+|---|---|
+| Kursalarme, Fristen deiner Firma | an |
+| Orders (ausgeführt, gelöscht, angepasst), Margin & Depotsperre, Ad-hoc-Meldungen deiner Werte, Hebelprodukte, Börsenaufsicht, Nachrichten der Spielleitung | an (Zeilen nur für den Infomonitor) |
+| Firmenmeldungen, Interviews, Zeitung, Battles, Clan, Politik, Wochenbrief, Coach, Erfolge, Freunde, Saison & Karriere | aus |
+| Private Nachrichten | nicht angeboten |
+
+Pflichtmeldungen (Orders, Margin, Börsenaufsicht, Spielleitung, Hebelprodukte) kommen auf den anderen Wegen weiterhin immer;
+für den Infomonitor sind sie eigene Zeilen (`EINK_SYS_CATS`). Ruhezeiten gelten für den Infomonitor nicht (lautlos).
+**Übernahme alter Einstellungen** (gespeichert ohne `v: 2`): Ein Thema, das auf allen bisherigen Wegen aus war, bleibt auch auf
+dem Infomonitor aus; sonst gilt die Vorgabe.
+
+Sammeln (`server/src/eink/notes.js`): nur solange ein Gerät gekoppelt ist, am Spieler (`einkNotes`, im Diagnose-Export als
+personenbezogen ausgenommen), höchstens 20 Meldungen, keine älter als 24 Stunden. Quellen: `social.notify` (alle Meldungen mit
+Weg `eink`), die Live-Nachricht `fill` (ausgeführte Orders; Teilausführungen derselben Order innerhalb von 3 Minuten werden eine
+Meldung mit Durchschnittskurs) und Ad-hoc-Meldungen der Spielwelt zu Werten im Depot bzw. der eigenen Firma (`addNews`).
+
+Anzeige: Das **Band** (schwarz mit weißer Schrift, fett, höchstens zwei Zeilen, „+N weitere“) zeigt die neueste offene Meldung;
+der Seiteninhalt rückt gleichmäßig verkleinert darunter. Offen ist eine Meldung, bis das Gerät sie 15 Minuten lang gezeigt hat
+(ab dem ersten Abruf, der sie enthält) oder bis sie im Spiel im Posteingang gelesen, archiviert oder gelöscht wurde. Die Seite
+**Benachrichtigungen** (`id: benachrichtigungen`, ab Werk aus, in der Seitenliste zuschaltbar) listet die letzten Meldungen mit
+Uhrzeit, offene mit „NEU“. Band und Liste sind Teil des Seitenmodells – neue oder erledigte Meldungen ändern Bildhash und ETag;
+eine neue Meldung verwirft zudem den Bildzwischenspeicher des Spielers. Das Gerät lässt sich nicht anstoßen: Meldungen
+erscheinen beim nächsten Abruf. Tests: `server/src/einknotes.test.js`.
 
 ## Protokoll
 

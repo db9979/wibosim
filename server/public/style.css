@@ -3870,6 +3870,14 @@ ul.events .ev-x { min-width: 0; }
 .np-link > span { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; }
 .np-link-art { width: 36px; height: 36px; flex: none; }
 .ib-prefs { flex: none; }
+/* Spalte „Infomonitor“: ausgegraut ohne gekoppeltes Gerät; Zeilen nur für den Infomonitor (Pflichtmeldungen) */
+.np-off { opacity: .45; }
+.np-chh small { font-weight: 500; font-size: 10px; }
+.np-sub { background: var(--panel3); }
+.np-sub > .np-subh { grid-column: 1 / -1; display: flex; gap: 8px; align-items: flex-start; }
+.np-subh > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.np-subh .ico { flex: none; margin-top: 2px; color: var(--accent); }
+.np-fix { text-align: center; }
 @media (max-width: 760px) {
   .np-head { gap: 10px; }
   .np-art { width: 44px; height: 44px; }
@@ -3879,6 +3887,9 @@ ul.events .ev-x { min-width: 0; }
   .np-topic { grid-column: 1 / -1; }
   .np-cell { flex-direction: row; justify-content: flex-start; gap: 6px; padding-left: 42px; }
   .np-cell ~ .np-cell { padding-left: 0; justify-content: center; }
+  .np-fix { justify-content: flex-start; }
+  .np-many .np-cell { padding-left: 0; justify-content: center; }   /* vier oder mehr Wege: ohne Einzug, sonst überlappt die erste Spalte */
+  .np-many .np-fix { padding-left: 42px; justify-content: flex-start; }
   .np-cap { display: inline; }
   .np-scope select { max-width: 100%; }
   .ib-top .ib-search { order: 2; }

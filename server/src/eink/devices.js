@@ -13,7 +13,8 @@ import { randomBytes, randomInt, createHash, timingSafeEqual } from 'node:crypto
 import { tokenHash } from '../auth.js';
 import { cleanText, uid } from '../util.js';
 import { tzParts, isTradingDate } from '../calendar.js';
-import { PAGES, PAGE_IDS, buildModel, pageSvg, setupSvg } from './pages.js';
+import { PAGES, PAGE_IDS, pageSvg, setupSvg, withNotes, noteIdsOf, NOTE_PAGE } from './pages.js';
+import { markShown, urgentWaiting } from './notes.js';
 import { renderAll, encode, unpack2 } from './render.js';
 import { cmpVersion } from './firmware.js';
 
@@ -67,6 +68,17 @@ export function refreshSecs(mode, st, now, tz) {
   return s;
 }
 
+const TRADING = ['preopen', 'opening', 'continuous', 'closing', 'vola'];
+/**
+ * Wartet eine eilige Benachrichtigung (Order, Margin, Kursalarm), holt das Gerät während der Handelszeit (auch Abend-
+ * und Wochenendhandel) höchstens alle 5 Minuten – auch bei „Alle 15 Minuten“ oder „Stündlich“.
+ */
+export function urgentSecs(secs, st, urgent) {
+  return urgent && (TRADING.includes(st?.phase) || st?.after) ? Math.min(secs, 300) : secs;
+}
+/** Seiten, die ohne eigene Auswahl eingeschaltet sind (die Seite „Benachrichtigungen“ schaltet man selbst zu) */
+export const DEFAULT_PAGES = PAGE_IDS.filter((id) => id !== NOTE_PAGE);
+
 export class Devices {
   /** @param {{game: any, firmware?: any, now?: () => number}} o */
   constructor({ game, firmware = null, now = () => Date.now() }) {
@@ -86,6 +98,7 @@ export class Devices {
   /** aus der Datenbank laden (Start, nach Wiederherstellen einer Sicherung) */
   reload() {
     this.dirty = new Set();
+    this.pairedSet = null;
     /** @type {Map<string, any>} */
     this.byId = new Map();
     this.byKey = new Map();
@@ -98,6 +111,7 @@ export class Devices {
   }
 
   #save(d) {
+    this.pairedSet = null;
     this.db.prepare('INSERT INTO eink_devices (id, player, data) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET player = excluded.player, data = excluded.data').run(d.id, d.player ?? null, JSON.stringify(d));
     this.dirty.delete(d.id);
   }
@@ -223,11 +237,24 @@ export class Devices {
     this.dirty.add(d.id);
   }
 
+  /** Spieler mit gekoppeltem (nicht abgemeldetem) Gerät – für die Benachrichtigungen (eink/notes.js) */
+  paired(pid) { return this.#paired().has(pid); }
+  pairedPlayers() { return [...this.#paired()]; }
+  #paired() {
+    this.pairedSet ??= new Set([...this.byId.values()].filter((d) => !d.revoked).map((d) => d.player));
+    return this.pairedSet;
+  }
+  /** Bilder eines Spielers verwerfen (neue Benachrichtigung) */
+  invalidate(pid) {
+    const pre = `${pid}|`;
+    for (const k of [...this.cache.keys()]) if (k.startsWith(pre)) this.cache.delete(k);
+  }
+
   prefs(p) {
     const e = p.eink ?? {};
-    let pages = Array.isArray(e.pages) ? e.pages.filter((x) => PAGE_IDS.includes(x)) : PAGE_IDS;
+    let pages = Array.isArray(e.pages) ? e.pages.filter((x) => PAGE_IDS.includes(x)) : DEFAULT_PAGES;
     // Seiten, die nach dem Speichern der Auswahl neu dazukamen (e.known = damals bekannte Seiten), eingeschaltet hinten an
-    if (Array.isArray(e.pages)) { const known = Array.isArray(e.known) ? e.known : FIRST_PAGES; pages = [...pages, ...PAGE_IDS.filter((x) => !known.includes(x))]; }
+    if (Array.isArray(e.pages)) { const known = Array.isArray(e.known) ? e.known : FIRST_PAGES; pages = [...pages, ...DEFAULT_PAGES.filter((x) => !known.includes(x))]; }
     return { pages: pages.length ? [...new Set(pages)] : ['markt'], mode: Object.hasOwn(REFRESH_MODES, e.mode) ? e.mode : 'boerse' };
   }
   setPrefs(p, { pages, mode } = {}) {
@@ -258,7 +285,7 @@ export class Devices {
     const t = this.now();
     let c = this.cache.get(key);
     if (c && t - c.at < CACHE_MS) return c;
-    const m = buildModel(this.g, p, id, { index, count, battery, wifi, update, now: t, memo: this.#memo(p) });
+    const m = withNotes(this.g, p, id, { index, count, battery, wifi, update, now: t, memo: this.#memo(p) });
     const hash = sha(JSON.stringify(m)).slice(0, 20);
     if (c && c.hash === hash) { c.at = t; return c; }
     const tz = this.g.cfg.timezone;
@@ -268,7 +295,7 @@ export class Devices {
     const r = renderAll(pageSvg(m, stand));
     this.stats.renders++;
     this.stats.renderMs += Date.now() - t0;
-    c = { hash, stand, levels: r.levels, gray2: r.gray2, at: t };
+    c = { hash, stand, levels: r.levels, gray2: r.gray2, at: t, notes: noteIdsOf(m) };
     this.cache.delete(key);
     this.cache.set(key, c);
     while (this.cache.size > CACHE_MAX) this.cache.delete(this.cache.keys().next().value);
@@ -288,7 +315,8 @@ export class Devices {
     const img = this.#image(p, id, { index: i + 1, count: n, battery: d.battery, wifi: wifiText(d.rssi), update: this.updateState(d).foot });
     const tag = `"${img.hash}-${fmt}-${rot}"`;
     const st = this.g.clock.state(this.now());
-    const refresh = refreshSecs(pr.mode, st, this.now(), this.g.cfg.timezone);
+    markShown(this.g, p, img.notes, this.now());   // angezeigte Benachrichtigungen: Zeit bis „gezeigt“ läuft
+    const refresh = urgentSecs(refreshSecs(pr.mode, st, this.now(), this.g.cfg.timezone), st, urgentWaiting(p, this.now()));
     d.fetches++;
     d.lastPage = i + 1;
     this.dirty.add(d.id);

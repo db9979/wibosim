@@ -1,7 +1,8 @@
 // Benachrichtigungs-Einstellungen: gemeinsamer Kern für Server (src/notifyprefs.js) und Client (js/notifyprefs.js).
-// Hier steht die eine Prüfung, ob ein Hinweis einer Kategorie auf einem Weg (In der App, Posteingang, Push, Taby)
-// zugestellt wird – mit Vorgaben, Ruhezeiten und dem Sonderfall „Interviews nur bei Bezug zum Rivalen“.
-// Pflichtmeldungen (Orders, Margin, Börsenaufsicht, Spielleitung, Hebelprodukte) haben keine Kategorie und kommen immer.
+// Hier steht die eine Prüfung, ob ein Hinweis einer Kategorie auf einem Weg (In der App, Posteingang, Push, Taby,
+// Infomonitor) zugestellt wird – mit Vorgaben, Ruhezeiten und dem Sonderfall „Interviews nur bei Bezug zum Rivalen“.
+// Pflichtmeldungen (Orders, Margin, Börsenaufsicht, Spielleitung, Hebelprodukte) haben keine Kategorie und kommen immer;
+// für den Infomonitor lassen sie sich trotzdem einzeln wählen (EINK_SYS_CATS).
 
 /** Wege, auf denen ein Hinweis ankommen kann */
 export const NOTIF_CHANNELS = [
@@ -9,6 +10,7 @@ export const NOTIF_CHANNELS = [
   { k: 'inbox', label: 'Posteingang', short: 'Post', hint: 'Meldung bleibt im Posteingang, auch wenn du nicht da bist' },
   { k: 'push', label: 'Push', short: 'Push', hint: 'Benachrichtigung des Geräts, wenn WiBoSim im Hintergrund ist' },
   { k: 'taby', label: 'Taby', short: 'Taby', hint: 'Erinnerung in der Taby-App, falls verbunden' },
+  { k: 'eink', label: 'Infomonitor', short: 'E-Ink', hint: 'Meldungsband auf deinem E-Ink-Infomonitor – erscheint beim nächsten Abruf des Geräts' },
 ];
 const CH_KEYS = NOTIF_CHANNELS.map((c) => c.k);
 
@@ -18,35 +20,63 @@ const CH_KEYS = NOTIF_CHANNELS.map((c) => c.k);
  */
 export const NOTIF_CATS = [
   { k: 'alert', label: 'Kursalarme', desc: 'Deine Kursalarme lösen aus oder werden angepasst.', ic: 'bell', art: 'bell',
-    kinds: ['alert'], ch: ['toast', 'inbox', 'push', 'taby'], def: { toast: true, inbox: true, push: true, taby: true } },
+    kinds: ['alert'], ch: ['toast', 'inbox', 'push', 'taby', 'eink'], def: { toast: true, inbox: true, push: true, taby: true, eink: true } },
   { k: 'corporate', label: 'Firmenmeldungen zu deinem Depot', desc: 'Splits, Übernahmen, Hauptversammlungen, Ratings, Abspaltungen und Börsengänge deiner Werte, dazu deine eigene Firma.', ic: 'handshake', art: 'briefcase',
-    kinds: ['corporate', 'agm', 'ipo', 'firm'], ch: ['toast', 'inbox', 'push'], def: { toast: true, inbox: true, push: true } },
+    kinds: ['corporate', 'agm', 'ipo', 'firm'], ch: ['toast', 'inbox', 'push', 'eink'], def: { toast: true, inbox: true, push: true, eink: false } },
   { k: 'firmdue', label: 'Fristen deiner Firma', desc: 'Krisenfrist morgen, verletzte Förderauflage, fällige Absicherung – einmal je Ereignis, für die Gründergruppe.', ic: 'alarm', art: 'calendar',
-    kinds: ['firmdue'], ch: ['toast', 'inbox', 'push'], def: { toast: true, inbox: true, push: true } },
+    kinds: ['firmdue'], ch: ['toast', 'inbox', 'push', 'eink'], def: { toast: true, inbox: true, push: true, eink: true } },
   { k: 'interview', label: 'Interviews', desc: 'Ein Rivale gibt einem Wirtschaftsmedium ein Interview.', ic: 'chat', art: 'chat',
-    kinds: ['interview'], ch: ['toast', 'inbox', 'push'], def: { toast: true, inbox: false, push: false }, scope: true },
+    kinds: ['interview'], ch: ['toast', 'inbox', 'push', 'eink'], def: { toast: true, inbox: false, push: false, eink: false }, scope: true },
   { k: 'paper', label: 'Zeitung', desc: 'Eine neue Ausgabe der „Schlussglocke“ ist erschienen.', ic: 'news', art: 'news',
-    kinds: ['paper'], ch: ['toast', 'inbox', 'push'], def: { toast: true, inbox: false, push: false } },
+    kinds: ['paper'], ch: ['toast', 'inbox', 'push', 'eink'], def: { toast: true, inbox: false, push: false, eink: false } },
   { k: 'battle', label: 'Battles & Turniere', desc: 'Herausforderungen, Start und Ergebnis deiner Battles, Turnierrunden.', ic: 'swords', art: 'swords',
-    kinds: ['battle', 'tournament'], ch: ['toast', 'inbox', 'push'], def: { toast: true, inbox: true, push: true } },
+    kinds: ['battle', 'tournament'], ch: ['toast', 'inbox', 'push', 'eink'], def: { toast: true, inbox: true, push: true, eink: false } },
   { k: 'clan', label: 'Clan & Fonds', desc: 'Einladungen, Wochenziele und Bewegungen im Clan-Fonds.', ic: 'clan', art: 'clan',
-    kinds: ['clan', 'fund'], ch: ['toast', 'inbox', 'push'], def: { toast: true, inbox: true, push: true } },
+    kinds: ['clan', 'fund'], ch: ['toast', 'inbox', 'push', 'eink'], def: { toast: true, inbox: true, push: true, eink: false } },
   { k: 'politics', label: 'Politik', desc: 'Abstimmungen, Wahlergebnisse und deine Gesetzesvorlagen.', ic: 'parliament', art: 'parliament',
-    kinds: ['politics'], ch: ['toast', 'inbox', 'push'], def: { toast: true, inbox: true, push: true } },
+    kinds: ['politics'], ch: ['toast', 'inbox', 'push', 'eink'], def: { toast: true, inbox: true, push: true, eink: false } },
   { k: 'weekletter', label: 'Dein Depot diese Woche', desc: 'Persönlicher Wochenbrief zum Wochenschluss: was lief gut oder schlecht, Gebühren und Risiko in deinem Depot.', ic: 'news', art: 'news',
-    kinds: ['weekletter'], ch: ['toast', 'inbox', 'push'], def: { toast: true, inbox: true, push: false } },
+    kinds: ['weekletter'], ch: ['toast', 'inbox', 'push', 'eink'], def: { toast: true, inbox: true, push: false, eink: false } },
   { k: 'coach', label: 'Coach-Notiz', desc: 'Dein Coach hat zum Handelsschluss eine neue Tagesnotiz geschrieben.', ic: 'cap', art: 'cap',
-    kinds: ['coach'], ch: ['toast', 'inbox', 'push'], def: { toast: false, inbox: false, push: false } },
+    kinds: ['coach'], ch: ['toast', 'inbox', 'push', 'eink'], def: { toast: false, inbox: false, push: false, eink: false } },
   { k: 'achievement', label: 'Erfolge & Fortschritt', desc: 'Neue Erfolge, Stufenaufstiege, Freischaltungen, erledigte Aufgaben und Analysen.', ic: 'medal', art: 'medal',
-    kinds: ['achievement', 'level', 'quest', 'analysis', 'unlock'], ch: ['toast', 'inbox', 'push'], def: { toast: true, inbox: true, push: true } },
+    kinds: ['achievement', 'level', 'quest', 'analysis', 'unlock'], ch: ['toast', 'inbox', 'push', 'eink'], def: { toast: true, inbox: true, push: true, eink: false } },
   { k: 'social', label: 'Freunde & Einladungen', desc: 'Jemand folgt dir oder ist deiner Einladung gefolgt.', ic: 'users', art: 'users',
-    kinds: ['social'], ch: ['toast', 'inbox', 'push'], def: { toast: false, inbox: true, push: true } },
+    kinds: ['social'], ch: ['toast', 'inbox', 'push', 'eink'], def: { toast: false, inbox: true, push: true, eink: false } },
   // Team App: private Nachrichten nur als Push (In der App und im Posteingang → Nachrichten kommen sie ohnehin an)
   { k: 'dm', label: 'Private Nachrichten', desc: 'Ein Spieler schreibt dir. In der App und unter Posteingang → Nachrichten kommen sie immer an.', ic: 'chat', art: 'chat',
     kinds: ['dm'], ch: ['push'], def: { push: true }, preview: true },
 ];
-const CAT = Object.fromEntries(NOTIF_CATS.map((c) => [c.k, c]));
+
+/**
+ * Infomonitor: Pflichtmeldungen und Ad-hoc-Meldungen deiner Werte. Sie kommen auf den anderen Wegen wie bisher (immer
+ * bzw. als Nachricht im Spiel); hier wählt der Spieler nur, ob sie zusätzlich auf dem E-Ink-Gerät erscheinen.
+ * urgent: wartet so eine Meldung, holt das Gerät während der Handelszeit höchstens alle 5 Minuten (eink/devices.js).
+ */
+export const EINK_SYS_CATS = [
+  { k: 'orders', label: 'Orders', desc: 'Ausgeführte Orders (auch Teilausführungen), gelöschte oder angepasste Orders.', ic: 'exchange', art: 'chart',
+    kinds: ['order'], ch: ['eink'], def: { eink: true }, sys: true, urgent: true },
+  { k: 'margin', label: 'Margin & Depotsperre', desc: 'Margin-Warnung, Margin Call, Depot gesperrt oder wieder frei.', ic: 'warn', art: 'bell',
+    kinds: ['margin'], ch: ['eink'], def: { eink: true }, sys: true, urgent: true },
+  { k: 'adhoc', label: 'Ad-hoc-Meldungen deiner Werte', desc: 'Pflichtmitteilungen von Firmen, deren Aktie du hältst, und deiner eigenen Firma.', ic: 'megaphone', art: 'news',
+    kinds: ['adhoc'], ch: ['eink'], def: { eink: true }, sys: true },
+  { k: 'deriv', label: 'Hebelprodukte', desc: 'Knock-out, Fälligkeit und Anpassung deiner Scheine.', ic: 'bolt', art: 'chart',
+    kinds: ['deriv'], ch: ['eink'], def: { eink: true }, sys: true },
+  { k: 'regulator', label: 'Börsenaufsicht', desc: 'Verwarnungen und Bußgelder.', ic: 'scales', art: 'parliament',
+    kinds: ['regulator'], ch: ['eink'], def: { eink: true }, sys: true },
+  { k: 'admin', label: 'Nachrichten der Spielleitung', desc: 'Gutschriften, Korrekturen, Freigaben und Hinweise der Spielleitung.', ic: 'shield', art: 'bell',
+    kinds: ['admin', 'info'], ch: ['eink'], def: { eink: true }, sys: true },
+  { k: 'season', label: 'Saison & Karriere', desc: 'Saisonende, Saisonziele, Finalwoche und Karriereränge.', ic: 'trophy', art: 'medal',
+    kinds: ['season'], ch: ['eink'], def: { eink: false }, sys: true },
+];
+/** Infomonitor-Kategorien, deren Meldungen eilig sind (Kursalarme zählen mit) */
+export const EINK_URGENT = new Set(['alert', ...EINK_SYS_CATS.filter((c) => c.urgent).map((c) => c.k)]);
+const ALL_CATS = [...NOTIF_CATS, ...EINK_SYS_CATS];
+const CAT = Object.fromEntries(ALL_CATS.map((c) => [c.k, c]));
 const KIND_CAT = Object.fromEntries(NOTIF_CATS.flatMap((c) => c.kinds.map((k) => [k, c.k])));
+const SYS_KIND = Object.fromEntries(EINK_SYS_CATS.flatMap((c) => c.kinds.map((k) => [k, c.k])));
+/** Kategorie (auch Infomonitor-Pflichtkategorie) nach Schlüssel */
+export const catOf = (k) => CAT[k] ?? null;
 
 /** Bereiche für Interviews: nur bei Bezug zum Rivalen (Vorgabe) oder alle */
 export const INTERVIEW_SCOPES = { related: 'Nur bei Bezug zum Rivalen', all: 'Alle Interviews' };
@@ -57,6 +87,8 @@ export const DM_PREVIEWS = { sender: 'Nur den Absender', text: 'Absender und Tex
 
 /** Meldungsart → Kategorie (null = Pflichtmeldung) */
 export const kindCat = (kind) => KIND_CAT[kind] ?? null;
+/** Meldungsart → Kategorie für den Infomonitor (auch Pflichtmeldungen; null = dort nicht vorgesehen) */
+export const einkCat = (kind) => KIND_CAT[kind] ?? SYS_KIND[kind] ?? null;
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const tzOk = new Map();
@@ -69,10 +101,14 @@ function validTz(tz) {
   return !!tzOk.get(tz);
 }
 
+/** Fassung der gespeicherten Einstellungen: 2 = mit Infomonitor-Weg */
+export const PREFS_V = 2;
+
 /** Vorgaben (frisches Objekt) */
 export function defaultPrefs() {
   return {
-    c: Object.fromEntries(NOTIF_CATS.map((c) => [c.k, Object.fromEntries(c.ch.map((k) => [k, !!c.def[k]]))])),
+    v: PREFS_V,
+    c: Object.fromEntries(ALL_CATS.map((c) => [c.k, Object.fromEntries(c.ch.map((k) => [k, !!c.def[k]]))])),
     scope: { interview: 'related', dm: 'sender' },   // dm: Team App (Vorschau im Push; Sperrbildschirm: Vorgabe nur Absender)
     quiet: { on: false, from: '22:00', to: '07:00', tz: null, toast: false },
   };
@@ -83,10 +119,16 @@ export function normPrefs(raw) {
   const out = defaultPrefs();
   if (!raw || typeof raw !== 'object') return out;
   const c = raw.c && typeof raw.c === 'object' ? raw.c : {};
-  for (const cat of NOTIF_CATS) {
+  const old = raw.v !== PREFS_V;   // gespeichert vor dem Infomonitor-Weg
+  for (const cat of ALL_CATS) {
     const v = c[cat.k];
     if (!v || typeof v !== 'object') continue;
     for (const k of cat.ch) if (typeof v[k] === 'boolean') out.c[cat.k][k] = v[k];
+    // Übernahme alter Einstellungen: ein Thema, das auf allen bisherigen Wegen aus war, bleibt auch auf dem Infomonitor aus
+    if (old && cat.ch.includes('eink') && typeof v.eink !== 'boolean') {
+      const prev = cat.ch.filter((k) => k !== 'eink' && k !== 'taby');
+      if (prev.length && prev.every((k) => v[k] === false)) out.c[cat.k].eink = false;
+    }
   }
   if (Object.hasOwn(INTERVIEW_SCOPES, raw.scope?.interview)) out.scope.interview = raw.scope.interview;
   if (Object.hasOwn(DM_PREVIEWS, raw.scope?.dm)) out.scope.dm = raw.scope.dm;   // Team App
@@ -126,22 +168,25 @@ export function inQuiet(q, now, fallbackTz) {
   return a < b ? t >= a && t < b : t >= a || t < b;
 }
 
-const SYSTEM = Object.freeze({ toast: false, inbox: true, push: true, taby: false, cat: null });
+const SYSTEM = Object.freeze({ toast: false, inbox: true, push: true, taby: false, eink: false, cat: null });
 
 /**
  * Die zentrale Prüfung: auf welchen Wegen kommt ein Hinweis dieser Kategorie an?
  * Pflichtmeldungen (cat null/unbekannt): Posteingang und Push wie bisher, keine Ruhezeit.
- * In der Ruhezeit schweigen Push und Taby (und In-App-Hinweise, falls gewählt); der Posteingang sammelt weiter.
+ * In der Ruhezeit schweigen Push und Taby (und In-App-Hinweise, falls gewählt); der Posteingang sammelt weiter, der
+ * Infomonitor auch (er zeigt lautlos an und holt nachts ohnehin nur stündlich).
+ * Infomonitor-Kategorien der Pflichtmeldungen (EINK_SYS_CATS): alle anderen Wege wie Pflichtmeldungen, eink nach Wahl.
  * @param {object} prefs normalisierte Einstellungen (normPrefs)
  * @param {string|null} cat
  * @param {{now?: number, tz?: string, related?: boolean}} [o] related: nur für Interviews
- * @returns {{toast:boolean, inbox:boolean, push:boolean, taby:boolean, cat:string|null, quiet?:boolean}}
+ * @returns {{toast:boolean, inbox:boolean, push:boolean, taby:boolean, eink:boolean, cat:string|null, quiet?:boolean}}
  */
 export function route(prefs, cat, { now = Date.now(), tz, related = true } = {}) {
   const c = CAT[cat];
   if (!c) return { ...SYSTEM };
   const v = prefs?.c?.[cat] ?? {};
-  const out = { cat, toast: false, inbox: false, push: false, taby: false };
+  if (c.sys) return { ...SYSTEM, eink: v.eink === true };
+  const out = { cat, toast: false, inbox: false, push: false, taby: false, eink: false };
   for (const k of CH_KEYS) out[k] = c.ch.includes(k) && v[k] === true;
   if (c.scope && prefs?.scope?.interview !== 'all' && !related) for (const k of CH_KEYS) out[k] = false;
   if (inQuiet(prefs?.quiet, now, tz)) {
@@ -154,4 +199,4 @@ export function route(prefs, cat, { now = Date.now(), tz, related = true } = {})
 }
 
 /** Kommt irgendetwas an? */
-export const anyChannel = (r) => !!(r && (r.toast || r.inbox || r.push || r.taby));
+export const anyChannel = (r) => !!(r && (r.toast || r.inbox || r.push || r.taby || r.eink));

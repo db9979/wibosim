@@ -191,8 +191,8 @@ test('Merkliste: Seitenwahl ergänzt neue Seite einmal hinten, Abwahl bleibt, Bi
   const p = { id: 'p1', name: 'Erna', watch: [], positions: {}, eink: { pages: ['firma', 'markt'], mode: 'h1' } };
   assert.deepEqual(dv.prefs(p).pages, ['firma', 'markt', 'merkliste'], 'bestehende Auswahl: Merkliste eingeschaltet hinten an');
   assert.deepEqual(dv.prefs({ id: 'x', eink: { pages: ['merkliste', 'markt', 'merkliste'] } }).pages, ['merkliste', 'markt'], 'keine Doppelungen');
-  assert.deepEqual(dv.prefs({ id: 'y' }).pages, PAGE_IDS, 'ohne Auswahl alle Seiten');
-  assert.equal(PAGE_IDS.at(-1), 'merkliste');
+  assert.deepEqual(dv.prefs({ id: 'y' }).pages, PAGE_IDS.filter((x) => x !== 'benachrichtigungen'), 'ohne Auswahl alle Seiten außer Benachrichtigungen (zuschaltbar)');
+  assert.ok(PAGE_IDS.includes('merkliste'));
   dv.setPrefs(p, { pages: ['firma', 'markt'] });
   assert.deepEqual(dv.prefs(p).pages, ['firma', 'markt'], 'bewusst ausgeschaltet bleibt aus');
   assert.deepEqual(p.eink.known, PAGE_IDS);

@@ -4,6 +4,7 @@ import { ACHIEVEMENTS } from './achievements.js';
 import { notify as mailNotify } from './mailer.js';
 import { levelOf, TIERS } from './progress.js';
 import { routeFor, anyChannel } from './notifyprefs.js';
+import { addNote } from './eink/notes.js';
 import { cleanText, uid } from './util.js';
 
 const INBOX_MAX = 200;           // ältere, nicht markierte Meldungen fallen zuerst heraus
@@ -25,6 +26,8 @@ export class Social {
     const ch = routeFor(this.g, p, n);   // zentrale Prüfung der Benachrichtigungs-Einstellungen (notifyprefs.js)
     if (!anyChannel(ch)) return false;
     const item = { id: uid(4), ts: Date.now(), kind: n.kind ?? 'info', title: cleanText(n.title, 120), text: cleanText(n.text, 500), action: n.action ?? null, read: false };
+    if (ch.eink) { try { addNote(this.g, p, { kind: item.kind, cat: n.cat, title: item.title, text: item.text, ref: ch.inbox ? item.id : null }); } catch (e) { console.warn('[infomonitor]', e.message); } }
+    if (!ch.toast && !ch.inbox && !ch.push && !ch.taby) return true;   // nur für den Infomonitor
     if (ch.push) { try { this.g.webPush?.notice(p, item, ch)?.catch?.(() => {}); } catch (e) { console.warn('[push]', e.message); } }   // Team App: Web Push (webpush.js) – Weg „push“ aus den Einstellungen
     if (!ch.inbox) { this.g.sendTo(pid, { type: 'notice', item, ch }); return true; }   // nur Hinweis, nicht im Posteingang
     p.inbox ??= [];

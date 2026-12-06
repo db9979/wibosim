@@ -17,6 +17,7 @@ import { ARCHETYPES } from './bots.js';
 import { equityOf, marginInfo } from './accounts.js';
 import { VIOLATIONS } from './regulator.js';
 import { wrapSendTo, setPrefs as setNotifyPrefs } from './notifyprefs.js';
+import { noteNews } from './eink/notes.js';
 import { hashPw, checkPw } from './auth.js';
 import { ACHIEVEMENTS } from './achievements.js';
 import { clamp, fmt, uid, cleanText, safeUrl } from './util.js';
@@ -453,6 +454,7 @@ export class Game {
     this.ipo?.onNews(n);
     try { this.press?.onNews(n); } catch (e) { console.warn('[presse]', e.message); }
     try { this.diag?.onNews(n); } catch (e) { console.warn('[diagnose]', e.message); }   // Nachrichtenwirkung (diaglog.js)
+    try { noteNews(this, n); } catch (e) { console.warn('[infomonitor]', e.message); }   // Ad-hoc eigener Werte → Infomonitor (eink/notes.js)
   }
 
   /** Last einer echten Meldung je Kanal buchen und Dämpfung bestimmen (newsbudget.js) */
