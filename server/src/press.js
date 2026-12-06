@@ -45,6 +45,55 @@ const PAPER_JOBS = {
 const pct = (x, d = 2) => `${x >= 0 ? '+' : '−'}${Math.abs(x).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d })}\u00a0%`;
 const nf = (x, d = 1) => Number(x).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
 
+/** Marktbericht der Zeitung (Vorlage) aus Index, Marktbreite und den ersten Gewinnern/Verlierern; auch für kirepair.js */
+export function paperMarketText({ index, breadth, up = [], down = [], rate = null }) {
+  const parts = [`WIBO-10: ${fmt(index.value)} Punkte (${pct(index.change)}). ${breadth.up > breadth.down * 1.5 ? 'Die Käufer waren klar in der Überzahl' : breadth.down > breadth.up * 1.5 ? 'Die Verkäufer waren klar in der Überzahl' : 'Gewinner und Verlierer hielten sich ungefähr die Waage'}: ${breadth.up} Werte im Plus, ${breadth.down} im Minus.`];
+  if (up[0]) parts.push(`An der Spitze stand ${up[0].name} mit ${pct(up[0].change)}.`);
+  if (down[0]) parts.push(`Schlusslicht war ${down[0].name} mit ${pct(down[0].change)}.`);
+  if (Number.isFinite(rate)) parts.push(`Der Leitzins der Zentralbank liegt bei ${nf(rate, 2)} %.`);
+  return parts.join(' ');
+}
+
+/** Kommentar der Redaktion (Vorlage, nur von der Indexveränderung abhängig); auch für kirepair.js */
+export function paperComment(idxChg) {
+  const mood = idxChg >= 1 ? 'hoch' : idxChg <= -1 ? 'tief' : 'ruhig';
+  return {
+    title: mood === 'hoch' ? 'Nicht übermütig werden' : mood === 'tief' ? 'Kühlen Kopf bewahren' : 'Die Stunde der Geduldigen',
+    text: mood === 'hoch'
+      ? `Ein Plus von ${pct(idxChg).slice(1)} beim WIBO-10 fühlt sich gut an. Doch wer jetzt alles auf eine Karte setzt, vergisst, wie schnell sich die Stimmung in Wiborien drehen kann. Gewinne laufen lassen ist klug – Stopps nachziehen auch.`
+      : mood === 'tief'
+        ? `Ein Minus von ${pct(idxChg).slice(1)} beim WIBO-10 tut weh. Panikverkäufe aber machen aus Buchverlusten echte. Wer gestreut hat und nicht auf Kredit spielt, kann solche Tage aussitzen.`
+        : `Der WIBO-10 bewegte sich kaum (${pct(idxChg)}). Solche Tage sind ideal, um das eigene Depot zu prüfen: Wie viel hängt an einem einzigen Wert, wie hoch sind die Gebühren, passt die Mischung?`,
+    by: 'vorlage',
+  };
+}
+
+/**
+ * Ersatz für einen Teil einer gespeicherten Ausgabe, dessen Modelltext nachträglich verworfen wird (kirepair.js): die
+ * gemerkte Vorlage (tpl), sonst eine aus den Daten der Ausgabe neu gebaute Vorlage; optionale Teile ohne Daten (Spieler,
+ * Sonderereignisse, Bevölkerung) entfallen (null).
+ */
+export function paperFallback(issue, key) {
+  const sec = issue?.[key];
+  if (!sec) return null;
+  const { tpl, ...rest } = sec;
+  if (tpl) return { ...rest, text: tpl, by: 'vorlage' };
+  const ix = issue.index ?? { value: 0, change: 0 };
+  const br = issue.breadth ?? { up: 0, down: 0 };
+  if (key === 'comment') return paperComment(ix.change ?? 0);
+  if (key === 'market') return { ...rest, text: paperMarketText({ index: ix, breadth: br, up: issue.movers?.up, down: issue.movers?.down, rate: issue.macro?.rate }), by: 'vorlage' };
+  if (key === 'lead') {
+    const idxAt = `${fmt(ix.value)} Punkten (${pct(ix.change ?? 0)})`;
+    if (rest.symbol) return { ...rest, text: `${rest.kicker} stand im Mittelpunkt des Handelstags. Der Gesamtmarkt: WIBO-10 bei ${idxAt}.`, by: 'vorlage' };
+    const parts = [`Der Leitindex WIBO-10 schloss bei ${idxAt}.`, `${br.up} Werte stiegen, ${br.down} fielen.`];
+    const [best, worst] = issue.sectors ?? [];
+    if (best && worst) parts.push(`Stärkste Branche war ${best.name} (${pct(best.change)}), am schwächsten zeigte sich ${worst.name} (${pct(worst.change)}).`);
+    return { ...rest, text: parts.join(' '), by: 'vorlage' };
+  }
+  if (key === 'politics') return { ...rest, text: 'Aus dem Parlament von Wiborien liegt für diese Ausgabe kein Bericht mehr vor – die Beschlüsse und Vorlagen stehen unter Politik.', by: 'vorlage' };
+  return null;
+}
+
 /** Zahlen eines Textes in vergleichbarer Form (nur Ziffern; „1.234,5“ → „12345“) */
 export function numbersIn(s) {
   return (String(s ?? '').match(/\d[\d.]*(?:,\d+)?/g) ?? []).map((x) => x.replace(/[.,]/g, '').replace(/^0+(?=\d)/, '')).filter(Boolean);
@@ -324,11 +373,7 @@ export class Press {
     }
 
     // ---- Marktbericht
-    const mParts = [`WIBO-10: ${idxTxt}. ${breadth.up > breadth.down * 1.5 ? 'Die Käufer waren klar in der Überzahl' : breadth.down > breadth.up * 1.5 ? 'Die Verkäufer waren klar in der Überzahl' : 'Gewinner und Verlierer hielten sich ungefähr die Waage'}: ${breadth.up} Werte im Plus, ${breadth.down} im Minus.`];
-    if (up[0]) mParts.push(`An der Spitze stand ${up[0].name} mit ${pct(up[0].change)}.`);
-    if (down[0]) mParts.push(`Schlusslicht war ${down[0].name} mit ${pct(down[0].change)}.`);
-    if (Number.isFinite(macro.rate)) mParts.push(`Der Leitzins der Zentralbank liegt bei ${nf(macro.rate, 2)} %.`);
-    const market = { title: 'Marktbericht', text: mParts.join(' '), by: 'vorlage' };
+    const market = { title: 'Marktbericht', text: paperMarketText({ index: { value: idx.value, change: idxChg }, breadth, up, down, rate: macro.rate }), by: 'vorlage' };
 
     // ---- Politik: Meldungen, Beschlüsse seit der letzten Ausgabe, laufende Vorlagen, Spieler in Ämtern
     const polx = politicsFacts(g, since);
@@ -362,16 +407,7 @@ export class Press {
     try { letters = g.exp?.letters?.pressSection?.(`${g.season?.n ?? 1}-${day}`) ?? null; } catch (e) { console.warn('[presse]', e.message); }
 
     // ---- Kommentar (Meinung, regelbasiert nach Lage)
-    const mood = idxChg >= 1 ? 'hoch' : idxChg <= -1 ? 'tief' : 'ruhig';
-    const comment = {
-      title: mood === 'hoch' ? 'Nicht übermütig werden' : mood === 'tief' ? 'Kühlen Kopf bewahren' : 'Die Stunde der Geduldigen',
-      text: mood === 'hoch'
-        ? `Ein Plus von ${pct(idxChg).slice(1)} beim WIBO-10 fühlt sich gut an. Doch wer jetzt alles auf eine Karte setzt, vergisst, wie schnell sich die Stimmung in Wiborien drehen kann. Gewinne laufen lassen ist klug – Stopps nachziehen auch.`
-        : mood === 'tief'
-          ? `Ein Minus von ${pct(idxChg).slice(1)} beim WIBO-10 tut weh. Panikverkäufe aber machen aus Buchverlusten echte. Wer gestreut hat und nicht auf Kredit spielt, kann solche Tage aussitzen.`
-          : `Der WIBO-10 bewegte sich kaum (${pct(idxChg)}). Solche Tage sind ideal, um das eigene Depot zu prüfen: Wie viel hängt an einem einzigen Wert, wie hoch sind die Gebühren, passt die Mischung?`,
-      by: 'vorlage',
-    };
+    const comment = paperComment(idxChg);
 
     const issue = {
       id: `${g.season?.n ?? 1}-${day}`, day, season: g.season?.n ?? 1, ts: g.clock.now(), kind,
@@ -417,7 +453,7 @@ export class Press {
       const t = await this.llm.askText(P_PAPER, r.system, r.user, r.o);
       const cur = this.issues.find((x) => x.id === issue.id);
       if (!t || !cur) return;
-      cur[key] = { ...cur[key], text: t, by: 'ki' };
+      cur[key] = { ...cur[key], text: t, by: 'ki', tpl: cur[key]?.tpl ?? cur[key]?.text ?? null };   // Vorlage bleibt für spätere Bereinigungen (kirepair.js)
       cur.by = 'ki';
       this.g.metaDirty = true;
     };

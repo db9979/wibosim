@@ -62,6 +62,7 @@ import { Story } from '../story.js';
 import { Firms } from '../firm.js';
 import { MktBonds } from '../mktbonds.js';
 import { DiagLog } from '../diaglog.js';
+import { repairKiTexts } from '../kirepair.js';
 import { uid } from '../util.js';
 import { seasonMs } from './consts.js';
 import { migratePlayer } from './players.js';
@@ -241,6 +242,7 @@ export function load(g) {
   try { g.timeMigration = migrateTime(g, core.timeMode ?? null); } catch (e) { console.warn('[zeit] Umstellung', e.message); }
   g.repairs = core.repairs ?? {};
   try { repairOffHoursLast(g); } catch (e) { console.warn('[kurs] Reparatur', e.message); }
+  try { repairKiTexts(g); } catch (e) { console.warn('[ki-texte] Reparatur', e.message); }   // alte KI-Texte mit Sprachfehlern (kirepair.js)
   g.prog.refresh();
 }
 

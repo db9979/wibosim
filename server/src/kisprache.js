@@ -4,7 +4,12 @@
 //   2. englische Satzbausteine („our long-Position“, „selling pressure“, „we kick“) – gezählt werden nur Wörter, die
 //      es im Deutschen nicht gibt; erst ab zwei Treffern wird abgelehnt (ein einzelnes Lehnwort ist erlaubt)
 //   3. zusammengeklebte Wörter wie „demdepot“ (Artikel + häufiges Börsenwort ohne Leerzeichen) oder „EnergieOur“
+//   4. einzelne eindeutig englische Wörter („Peanut“, „we kick“), englische Bruchstücke in Wörtern („einstances“) und
+//      eine kleine Liste bekannter Fehlbildungen („Einzigeintrag“)
+//   5. Dezimalpunkt statt Komma im Fließtext („0.3 Haushaltskosten“) – Versionsnummern, Uhrzeiten und Daten nicht
 // Abgelehnte Antworten laufen wie jede andere Ablehnung in den Rückfall (Vorlage bzw. Neuversuch).
+
+import { textSlip } from './textcheck.js';
 
 /** Erlaubt: lateinische Schrift, Satzzeichen/Ziffern/Symbole (Common), Akzente (Inherited); einzelne griechische
  *  Buchstaben (z. B. β) bleiben erlaubt, griechische Wörter nicht. */
@@ -16,7 +21,21 @@ export const ENGLISH_WORDS = new Set(`the and our with we you your they their th
 being has have had would could should of for from into onto about which what where when while because however although
 though since than then there here its it's i'm we're don't can't won't doesn't isn't selling buying pressure growth
 earnings revenue outlook investors stocks shares price prices strong weak kick gonna wanna going profits loss losses risk
-risks today tomorrow yesterday week good very really only more less many some any every each other another such`.split(/\s+/).filter(Boolean));
+risks today tomorrow yesterday week good very really only more less many some any every each other another such peanut`.split(/\s+/).filter(Boolean));
+
+/** Englische Wörter, die schon einzeln reichen (gibt es im Deutschen weder als Wort noch als Lehnwort). „Peanuts“ (Mehrzahl)
+ *  ist umgangssprachliches Deutsch und bleibt erlaubt, „Kick“ als Nomen auch – nur das klein geschriebene Verb zählt. */
+const STRONG_ANY = new Set(['the', 'our', 'with', 'peanut', 'gonna', 'wanna', "we're", "don't", "can't", "won't"]);
+const STRONG_LOWER = new Set(['kick']);
+
+/** Lehnwörter aus Bindestrich-Wörtern: ihre Teile zählen nicht als Englisch („Stop-Loss“, „Sell-Off“) */
+const LOAN_COMPOUNDS = new Set(['stop-loss', 'sell-off', 'take-profit', 'buy-and-hold', 'short-squeeze', 'stop-loss-order', 'stop-loss-orders', 'trailing-stop', 'all-in', 'high-flyer', 'follow-up']);
+
+/** englische Bruchstücke, die in keinem deutschen Wort vorkommen („einstances“, „shouldn“) */
+const FRAGMENT_RE = /\p{L}*(?:stance|could|would|should|ough)\p{L}*/iu;
+
+/** bekannte Fehlbildungen kleiner Modelle (ganze Wörter, klein geschrieben) – bewusst eine kurze Liste statt einer Regel */
+const BAD_WORDS = new Set(['einzigeintrag', 'einzigeintrags', 'einzigeintrages']);
 
 // Mehrdeutige Kurzwörter: nur zählen, wenn sie ganz klein oder als Satzanfang groß geschrieben sind – nie in Versalien
 // (Abkürzungen wie „IT“, „OF“). „risk“, „news“, „profit“ usw. zählen wie alle anderen erst ab zwei Treffern.
@@ -31,7 +50,38 @@ const CAMEL_EN_RE = /\p{Ll}{2}(The|Our|And|With|We|This|That|For|From|Your|They|
 
 /** Wörter eines Textes, an Binnengroßschreibung zusätzlich getrennt („EnergieOur“ → Energie, Our) */
 function words(t) {
-  return String(t).split(/[^\p{L}'’-]+/u).flatMap((w) => w.split(/-/)).flatMap((w) => w.split(/(?<=\p{Ll})(?=\p{Lu})/u)).filter(Boolean);
+  return String(t).split(/[^\p{L}'’-]+/u).flatMap((w) => (LOAN_COMPOUNDS.has(w.toLowerCase()) ? [] : w.split(/-/)))
+    .flatMap((w) => w.split(/(?<=\p{Ll})(?=\p{Lu})/u)).filter(Boolean);
+}
+
+/** eindeutig englisches Einzelwort („Peanut“, „we kick“) oder null */
+export function strongEnglish(t) {
+  for (const raw of words(t)) {
+    const w = raw.replace(/’/g, "'");
+    if (w.length > 1 && w === w.toUpperCase()) continue;
+    const lo = w.toLowerCase();
+    if (STRONG_LOWER.has(w)) return w;
+    if (STRONG_ANY.has(lo) && (w === lo || w[0] + w.slice(1).toLowerCase() === w)) return w;
+  }
+  return null;
+}
+
+/**
+ * Dezimalpunkt statt Komma im deutschen Fließtext („0.3 Haushaltskosten“, „bei 1.25 %“). Nicht gemeint: Tausenderpunkte
+ * („8.157“), Versionsnummern („0.105.0“, „Version 1.2“), Uhrzeiten („9.30 Uhr“) und Daten („05.03.“).
+ */
+export function decimalPoint(t) {
+  const re = /(?<![\p{L}\d.,:\/\-])(\d{1,3})\.(\d{1,2})(?!\d|\.\d|\s*(?:Uhr|h\b))/gu;
+  for (const m of String(t).matchAll(re)) {
+    const before = String(t).slice(Math.max(0, m.index - 12), m.index);
+    if (/(?:Version|Stand|Kapitel|Abschnitt|Nr\.|Nummer|Paragraf|§|iOS|Android|macOS|Windows|Chrome|Firefox|Safari|Node)\s*$/i.test(before)) continue;
+    const a = Number(m[1]), b = Number(m[2]);
+    // Datum „05.03.“, „30.11.–6.12.“, „5.3.2027“: Punkt dahinter – nur am Satzende („bei 1.5.“, „1.5. Danach …“) zählt es
+    const after = String(t).slice(m.index + m[0].length);
+    if (a >= 1 && a <= 31 && b >= 1 && b <= 12 && /^\.(?!\s+\p{Lu}|\s*$)/u.test(after)) continue;
+    return m[0];
+  }
+  return null;
 }
 
 /** englische Treffer zählen: klein geschrieben oder nur der erste Buchstabe groß; Versalien (Abkürzungen) zählen nicht */
@@ -62,7 +112,28 @@ export function languageIssue(text, { minEnglish = 2 } = {}) {
   if (g) return `zusammengeklebtes Wort: „${g[0]}“`;
   const en = englishHits(t);
   if (en.length >= minEnglish) return `englische Wörter: „${[...new Set(en)].slice(0, 4).join(', ')}“`;
+  const st = strongEnglish(t);
+  if (st) return `englisches Wort: „${st}“`;
+  const fr = t.match(FRAGMENT_RE);
+  if (fr) return `englisches Bruchstück: „${fr[0].slice(0, 30)}“`;
+  const bw = words(t).find((w) => BAD_WORDS.has(w.toLowerCase()));
+  if (bw) return `Fehlbildung: „${bw}“`;
+  const dp = decimalPoint(t);
+  if (dp) return `Dezimalpunkt statt Komma: „${dp}“`;
   return null;
+}
+
+/**
+ * Gesamtprüfung eines gespeicherten oder neuen KI-Texts: Sprachprüfung (oben) und typische Sprachfehler (textcheck.js).
+ * Liefert einen Grund oder null. Für die Bereinigung alter Texte (kirepair.js).
+ */
+export function kiTextIssue(text) {
+  const t = String(text ?? '');
+  if (!t.trim()) return null;
+  const l = languageIssue(t);
+  if (l) return l;
+  const s = textSlip(t);
+  return s ? `Sprachfehler (${s.why}): „${s.hit}“` : null;
 }
 
 /** Alle längeren Fließtexte in einer JSON-Antwort prüfen (Zahlen, Schlüssel und kurze Kennungen wie „buy“ nicht) */
