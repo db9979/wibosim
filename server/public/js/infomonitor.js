@@ -1,8 +1,8 @@
 // Einstellungen › Infomonitor: E-Ink-Lesegerät (Xteink X3) als Live-Anzeige für WiBoSim einrichten.
 // Schritt 1 Firmware per Web Serial installieren (esptool-js vom eigenen Server, /vendor/esptool.js), Schritt 2 WLAN,
 // Schritt 3 Kopplungscode eingeben; Meine Geräte (umbenennen, abmelden, Akku-Prognose), Seiten an/aus und Reihenfolge,
-// Aktualisierung (auch „Akku schonen“), Nachtruhe, Hinweise „So hält der Akku lange“, Live-Vorschau der Seiten und des
-// Nachtbilds als PNG (so lässt sich alles auch ohne Gerät prüfen). Server: routes/eink.js.
+// Aktualisierung (auch „Akku schonen“), Nachtruhe, Anzeige (QR-Codes, Kursbilder, Großanzeige), Hinweise „So hält der Akku
+// lange“, Live-Vorschau der Seiten und des Nachtbilds als PNG (so lässt sich alles auch ohne Gerät prüfen). Server: routes/eink.js.
 import { api, getToken } from './net.js';
 import { toast, ask, openModal, closeAllModals } from './ui.js';
 import { openBook } from './help.js';
@@ -95,6 +95,22 @@ function nightHtml() {
     <p class="muted small">In der Nachtruhe holt das Gerät kein Bild. Vorher zeigt es das <b>Nachtbild</b> (Morgen-Briefing mit „Nachtruhe bis …“) und schläft bis zum Ende – höchstens bis zur Vorbörse. Der Einschaltknopf weckt es trotzdem jederzeit und zeigt deine Seite.</p></section>`;
 }
 
+/** Anzeige: QR-Codes, Großanzeige, Kursbilder (PUT /api/eink/view) */
+function viewHtml() {
+  if (!st.view) return '';
+  const v = st.view;
+  const big = [`<option value="depot" ${v.big === 'depot' ? 'selected' : ''}>Depotwert</option>`,
+    ...(st.viewChoices ?? []).map((c) => `<option value="${esc(c.sym)}" ${v.big === c.sym ? 'selected' : ''}>${esc(c.sym)} – ${esc(c.name)}${c.held ? ' (Depot)' : ''}</option>`)];
+  return `<section class="eink-card soft"><h3>Anzeige</h3>
+    <label class="check"><input type="checkbox" id="ekQr" ${v.qr ? 'checked' : ''}> QR-Codes anzeigen</label>
+    <p class="muted small">Kleiner QR-Code unten rechts auf jeder Seite: Mit dem Handy scannen öffnet den passenden Bereich im Spiel (etwa Depot, Handel, Meine Firma oder Battles).</p>
+    <p><label class="small" for="ekBig">Großanzeige zeigt</label><br><select id="ekBig">${big.join('')}</select></p>
+    <p class="muted small">Ein Wert riesig, gut lesbar aus der Entfernung: dein Depotwert oder ein Wert aus Depot und Merkliste. Die Seite „Großanzeige“ in der Seitenliste zuschalten.</p>
+    <p><label class="small" for="ekRange">Kursbilder (Seite „Kurse“)</label><br><select id="ekRange">${Object.entries(st.ranges ?? {}).map(([k, l]) => `<option value="${esc(k)}" ${v.range === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></p>
+    <label class="check"><input type="checkbox" id="ekFill" ${v.fill ? 'checked' : ''}> Fläche unter der Kurve gerastert füllen</label>
+    <p class="muted small">„Battle live“ erscheint auf dem Gerät nur während eines laufenden Battles, „Abend- &amp; Wochenendhandel“ nur außerhalb der Börsenzeit – beide in der Seitenliste zuschalten.</p></section>`;
+}
+
 function batteryTipsHtml() {
   return `<section class="eink-card soft"><h3>So hält der Akku lange</h3>
     <ul class="muted small eink-tips">
@@ -127,6 +143,7 @@ function bodyHtml() {
       <section class="eink-card soft"><h3><label for="ekMode">Aktualisierung</label></h3>
         <select id="ekMode">${Object.entries(st.modes).map(([k, v]) => `<option value="${esc(k)}" ${st.prefs.mode === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
         <p class="muted small" id="ekModeHelp">${esc(MODE_HELP[st.prefs.mode] ?? '')}</p></section>
+      ${viewHtml()}
       ${st.nights ? nightHtml() : ''}
       ${batteryTipsHtml()}
       ${st.homes ? `<section class="eink-card soft"><h3><label for="ekHome">Seite halten</label></h3>
@@ -163,6 +180,14 @@ async function load() {
   if (S.profile && S.profile.einkDevices !== st.devices.length) { S.profile = { ...S.profile, einkDevices: st.devices.length }; changed('profile'); }   // Spalte „Infomonitor“ in den Benachrichtigungen
   render();
   loadPreviews();
+}
+
+async function saveView(body) {
+  try {
+    Object.assign(st, await api('/api/eink/view', { method: 'PUT', body }));
+    render();
+    loadPreviews();
+  } catch (e) { toast(e.message, 'err'); render(); }
 }
 
 async function savePrefs(pages, mode, home, night) {
@@ -298,7 +323,7 @@ export function openInfomonitor(code = '') {
   const m = openModal(`<div class="eink-head">${art('eink', { cls: 'eink-art' })}<div>
       <p class="muted small eink-crumb">Einstellungen › Infomonitor</p>
       <h2>E-Ink-Infomonitor</h2>
-      <p class="muted">Dein Xteink X3 zeigt Markt, Meldungen, Firma, Aufgaben, Merkliste, Morgen-Briefing und Abendbilanz – ohne dass das Spiel offen ist. Das Gerät kann nur lesen, nie handeln.</p></div></div>
+      <p class="muted">Dein Xteink X3 zeigt Markt, Meldungen, Firma, Aufgaben, Merkliste, Morgen-Briefing, Abendbilanz, Kursbilder, eine Großanzeige, dein laufendes Battle und den Abend- und Wochenendhandel – ohne dass das Spiel offen ist. Das Gerät kann nur lesen, nie handeln.</p></div></div>
     <div id="ekBody"><p class="muted">Lade …</p></div>`, { label: 'Infomonitor', cls: 'modal-eink', wide: true, onClose: () => { root = null; } });
   root = m.el;
   root.addEventListener('click', onClick);
@@ -318,6 +343,10 @@ export function openInfomonitor(code = '') {
     }
     if (e.target.id === 'ekHome') { savePrefs(undefined, undefined, e.target.value); return; }
     if (onDevOptChange(e, load)) return;
+    if (e.target.id === 'ekQr') { saveView({ qr: e.target.checked }); return; }
+    if (e.target.id === 'ekFill') { saveView({ fill: e.target.checked }); return; }
+    if (e.target.id === 'ekBig') { saveView({ big: e.target.value }); return; }
+    if (e.target.id === 'ekRange') { saveView({ range: e.target.value }); return; }
     const or = e.target.closest('[data-ek-orient]');
     if (or) {
       api(`/api/eink/devices/${encodeURIComponent(or.dataset.id)}`, { method: 'PATCH', body: { orient: { [or.dataset.ekOrient]: or.checked } } })

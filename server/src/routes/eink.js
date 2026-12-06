@@ -20,9 +20,10 @@
 //   POST /api/device/report        Selbsttest-Bericht (ab 1.3.0, JSON; SSID wird nur gehasht gespeichert)
 //   POST /api/device/note/done     {id} Meldung im Band erledigt (ab 1.3.0; gilt auch im Posteingang als gelesen)
 //   GET  /api/device/firmware      OTA-Abbild (nur App) mit X-Firmware-Version und X-Firmware-Sha256
-// Spieler:   GET /api/eink · PUT /api/eink/prefs · POST /api/eink/pair · PATCH|DELETE /api/eink/devices/:id
+// Spieler:   GET /api/eink · PUT /api/eink/prefs · PUT /api/eink/view · POST /api/eink/pair · PATCH|DELETE /api/eink/devices/:id
 //            (PATCH: {name} | {orient} | {opt: Geräte-Einstellungen} | {otaRetry: true})
 //            GET /api/eink/preview/:page (PNG) · GET /api/eink/preview-setup (PNG)
+//            /api/eink/view {qr, fill, range, big}: Anzeige (QR-Codes, Kursbilder, Großanzeige; eink/livepages.js)
 // Admin:     GET /api/admin/eink · POST /api/admin/eink/:id {op: block|unblock|revoke}
 // Öffentlich: GET /firmware/xteink-x3/manifest.json und die darin genannten .bin (Web-Flasher), /vendor/esptool.js
 import path from 'node:path';
@@ -31,6 +32,7 @@ import { Devices, FORMATS } from '../eink/devices.js';
 import { ROTATIONS } from '../eink/render.js';
 import { Firmware } from '../eink/firmware.js';
 import { markDone } from '../eink/notes.js';
+import { rememberBase, viewPrefs, setViewPrefs, viewChoices, CHART_RANGES } from '../eink/livepages.js';
 import { DATA_DIR } from '../settings.js';
 import { wrap, publicError } from '../server/security.js';
 
@@ -85,6 +87,7 @@ export function installEink(app, ctx) {
   app.get('/api/device/frame', deviceLimit, device, (req, res) => {
     const fmt = pick(req.query.fmt, FORMATS, 'planes');
     try {
+      rememberBase(req.owner.id, baseOf(req));   // QR-Codes auf den Seiten: so, wie das Gerät das Spiel erreicht
       const f = devices.frame(req.device, req.owner, { page: req.query.page, fmt, rot: pick(req.query.rot, ROTATIONS, 'cw'), etag: req.get('if-none-match'), wake: pick(req.get('x-wake'), ['timer', 'button'], ''), prefetch: req.get('x-prefetch') === '1' });
       res.set({
         'Cache-Control': 'no-cache', ETag: f.etag, 'X-Refresh': String(f.refresh), 'X-Page': String(f.page), 'X-Pages': String(f.pages), 'X-Page-Id': f.pageId, 'X-Page-Set': f.pageSet,
@@ -123,7 +126,13 @@ export function installEink(app, ctx) {
   app.use('/api/device', (req, res) => fail(res, 404, 'Nicht gefunden', 'unknown'));
 
   // ---------------------------------------------------------------- Spieler
-  app.get('/api/eink', auth, wrap((req) => devices.state(req.player)));
+  const viewState = (p) => ({ view: viewPrefs(p), viewChoices: viewChoices(game, p), ranges: CHART_RANGES });
+  app.get('/api/eink', auth, wrap((req) => ({ ...devices.state(req.player), ...viewState(req.player) })));
+  app.put('/api/eink/view', ctx.limits.apiLimit, auth, wrap((req) => {
+    setViewPrefs(game, req.player, { qr: req.body?.qr, fill: req.body?.fill, range: req.body?.range, big: req.body?.big });
+    devices.invalidate(req.player.id);   // Bilder neu zeichnen (Zwischenspeicher je Spieler)
+    return viewState(req.player);
+  }));
   app.put('/api/eink/prefs', ctx.limits.apiLimit, auth, wrap((req) => devices.setPrefs(req.player, { pages: req.body?.pages, mode: req.body?.mode, home: req.body?.home, night: req.body?.night })));
   app.post('/api/eink/pair', pairLimit, auth, wrap((req) => devices.pair(req.player, req.body?.code)));
   app.patch('/api/eink/devices/:id', ctx.limits.apiLimit, auth, wrap((req) => {
@@ -137,6 +146,7 @@ export function installEink(app, ctx) {
   app.delete('/api/eink/devices/:id', ctx.limits.apiLimit, auth, wrap((req) => devices.revoke(req.player.id, req.params.id)));
   app.get('/api/eink/preview/:page', ctx.limits.apiLimit, auth, (req, res) => {
     try {
+      rememberBase(req.player.id, baseOf(req), { weak: true });   // QR-Code der Vorschau, solange kein Gerät abgerufen hat
       const r = devices.preview(req.player, String(req.params.page));
       res.set({ 'Cache-Control': 'private, no-cache', ETag: r.etag });
       if (req.get('if-none-match') === r.etag) return res.status(304).end();
