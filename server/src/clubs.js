@@ -146,7 +146,7 @@ export class Clubs {
     c.invites = c.invites.filter((i) => i.pid !== p.id);
     for (const o of this.clubs.values()) o.invites = o.invites.filter((i) => i.pid !== p.id);
     this.#dirty();
-    this.#notifyMembers(c, { title: `${p.name} ist dem Clan beigetreten`, text: `[${c.tag}] hat jetzt ${c.members.length} Mitglieder.` }, p.id);
+    this.#notifyMembers(c, { title: `${p.name} ist dem Clan beigetreten`, text: `Euer Clan [${c.tag}] hat jetzt ${c.members.length} Mitglieder.` }, p.id);
     return c;
   }
 

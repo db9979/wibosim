@@ -229,6 +229,14 @@ test('Battle Arena: eigenes Depot, Ende mit Elo-Wertung', async () => {
   assert.equal(bt.status, 'done');
   assert.ok(a.elo !== 1000 || b.elo !== 1000 || bt.winner === null);
   assert.equal(g.battleAccounts.size, 0, 'Battle-Depots aufgeräumt');
+  // Posteingang: Ergebnis zuerst, Du-Form, deutsches Zahlenformat, Revanche-Knopf
+  const n = a.inbox.find((i) => i.kind === 'battle' && i.action?.rematch === bt.id);
+  assert.ok(n, 'Meldung mit Revanche');
+  assert.match(n.title, /^(Knapp |Deutlich )?(gewonnen|verloren|Gewonnen|Verloren)|^Unentschieden/);
+  assert.match(`${n.title} | ${n.text}`, /Du [+−±]\d+,\d\d\u00a0%, Bia [+−±]\d+,\d\d\u00a0%( \| | – ).*Elo [+−±]\d+ \(jetzt [\d.]+\)\.$/);
+  assert.doesNotMatch(`${n.title} ${n.text}`, /Ares|vs\.|Sieger:/, 'keine Selbstnennung in der dritten Person');
+  const nb = b.inbox.find((i) => i.kind === 'battle' && i.action?.rematch);
+  assert.match(`${nb.title} | ${nb.text}`, /Du [+−±][\d,]+\u00a0%, Ares /);
 });
 
 test('Battle über das Saisonende: Hinweis in der Ansicht und einmalige Nachricht an beide, Abbruch ohne Wertung', async () => {

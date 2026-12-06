@@ -233,7 +233,7 @@ export class Invites {
     g.prog.addXp(p, XP_INVITEE);
     g.prog.addXp(inv, XP_INVITER);
     g.markDirty(inv);
-    g.social.notify(inv.id, { kind: 'social', title: `${p.name} handelt jetzt mit – +${XP_INVITER} XP`, text: 'Danke fürs Einladen! Dein Netzwerk wächst.', action: { profile: p.name } });
+    g.social.notify(inv.id, { kind: 'social', title: `${p.name} handelt jetzt mit – +${XP_INVITER} XP`, text: `Dein Bonus für die Einladung: ${p.name} hat den ersten Handel gemacht.`, action: { profile: p.name } });
     g.social.notify(p.id, { kind: 'social', title: `Erster Handel – +${XP_INVITEE} XP`, text: `Bonus für den Einstieg über die Einladung von ${inv.name}.` });
     for (const [n, id] of NETWORKER) if (inv.recruits >= n) g.unlock(inv, id);
   }

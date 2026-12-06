@@ -85,6 +85,14 @@ test('Turnier: Anmeldung, Elo-Setzliste mit Freilosen, Gleichstand nach Setzplat
   assert.equal(g.tour.hall[0].winner, 'Zwei');
   assert.equal(g.prog.refresh().tournamentHall[0].winner, 'Zwei');
   assert.ok(ps[4].inbox.some((i) => i.kind === 'tournament' && /beendet/.test(i.title)));
+  // Posteingang in Du-Form: Freilos erklärt, Aus mit Gegner und Platz, Gleichstand nach Setzplatz, Sieger und Finalist
+  const tt = (p) => p.inbox.filter((i) => i.kind === 'tournament').map((i) => `${i.title} | ${i.text}`);
+  assert.ok(tt(ps[0]).some((x) => x.startsWith('Freilos – weiter ins Halbfinale · Herbstpokal | Diese Runde hattest du ein Freilos und stehst direkt im Halbfinale.')), tt(ps[0]).join('\n'));
+  assert.ok(tt(ps[4]).some((x) => /^Aus im Viertelfinale · Herbstpokal \| Gleichstand mit Vier .*Vier war besser gesetzt und kommt weiter\. Platz 5 von 5\.$/.test(x)), tt(ps[4]).join('\n'));
+  assert.ok(tt(ps[2]).some((x) => /^Aus im Halbfinale · Herbstpokal \| Im Halbfinale fehlten dir gegen Zwei [\d,]+ Punkte \(.*\)\. Platz 3–4 von 5\.$/.test(x)), tt(ps[2]).join('\n'));
+  assert.ok(tt(ps[1]).some((x) => x.startsWith('Turniersieg! · Herbstpokal | Du hast das Turnier gewonnen – im Finale gegen Eins.')));
+  assert.ok(tt(ps[0]).some((x) => x.startsWith('Platz 2 · Herbstpokal | Turniersieg für Zwei.')));
+  for (const p of ps) for (const x of tt(p)) assert.doesNotMatch(x, /ausgeschieden|-\d|\d\.\d\d %/, x);
   assert.equal(g.tour.view(ps[1]).list[0].rounds.length, 3);
 });
 

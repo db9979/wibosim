@@ -83,13 +83,23 @@ function groupKey(i) {
   if (i.kind === 'alert' && i.action?.symbol) return `alert|${i.action.symbol}|${dayStart(i.ts)}`;
   return null;
 }
+/** XP einer Aufgaben-Meldung: neu im Titel („Aufgabe geschafft: +30 XP“), ältere im Text („(+30 XP gutgeschrieben)“) */
+const questXp = (m) => Number((/\+(\d+) XP/.exec(m.title ?? '') ?? /\+(\d+) XP/.exec(m.text ?? ''))?.[1]) || 0;
 function groupTitle(g) {
   const n = g.members.length, f = g.members[0];
   if (f.kind === 'quest') {
-    const xp = g.members.reduce((a, m) => a + (Number(/\(\+(\d+) XP\)/.exec(m.text ?? '')?.[1]) || 0), 0);
-    return `${n} Aufgaben erledigt${xp ? ` (+${int(xp)} XP)` : ''}`;
+    const xp = g.members.reduce((a, m) => a + questXp(m), 0);
+    return xp ? `Stark: +${int(xp)} XP für ${n} Aufgaben` : `Stark: ${n} Aufgaben geschafft`;
   }
   return `${n} Kursalarme ${f.action.symbol}`;
+}
+/** Vorschauzeile eines Bündels: bei Aufgaben zuerst der Weg zur nächsten Stufe (aus der neuesten Meldung), dann die Aufgaben */
+function groupPreview(g) {
+  const f = g.members[0];
+  if (f.kind !== 'quest') return g.members.map((m) => m.text ?? m.title).join(' · ');
+  const next = /Noch [\d.]+ XP bis Stufe \d+\./.exec(f.text ?? '')?.[0];
+  const names = g.members.map((m) => /„([^“]+)“/.exec(m.text ?? '')?.[1] ?? String(m.text ?? m.title).replace(/\s*\(\+\d+ XP[^)]*\)\s*$/, ''));
+  return [next, ...names].filter(Boolean).join(' · ');
 }
 
 /** Zeilen der Liste: { day } Überschriften, { item } Einzelne, { group } Bündel (+ aufgeklappt ihre Mitglieder) */
@@ -129,7 +139,7 @@ function rowHtml(r) {
       <span class="ib-ic">${itemIcon(f)}</span>
       <button type="button" class="ib-main" data-ib="group" data-gid="${esc(g.id)}" aria-expanded="${open}">
         <span class="ib-t">${unread ? '<i class="ib-dot" aria-label="ungelesen"></i>' : ''}${esc(groupTitle(g))}</span>
-        <span class="ib-p">${esc(open ? 'Zum Zuklappen antippen' : g.members.map((m) => m.text ?? m.title).join(' · '))}</span></button>
+        <span class="ib-p">${esc(open ? 'Zum Zuklappen antippen' : groupPreview(g))}</span></button>
       <span class="ib-time">${esc(shortTime(f.ts))}<span class="ib-n">${int(g.members.length)}</span></span></li>`;
   }
   const i = r.item;
@@ -174,6 +184,7 @@ function listHtml() {
 
 function actionButtons(i) {
   const a = i.action ?? {}, out = [];
+  if (a.rematch) out.push(`<button type="button" class="btn small" data-act="rematch" data-id="${esc(a.rematch)}">Revanche</button>`);   // Handler in battles.js
   if (a.tab) out.push(`<button type="button" class="btn small" data-act="view" data-view="${esc({ battles: 'battles', quests: 'fortschritt', clans: 'clans' }[a.tab] ?? 'markt')}">Öffnen</button>`);
   if (a.polTab) out.push(`<button type="button" class="btn small" data-act="polTab" data-tab="${esc(a.polTab)}">Ansehen</button>`);   // Team Haushalt: Unterseite der Politik
   if (a.view) out.push(`<button type="button" class="btn small" data-act="view" data-view="${esc(a.view)}"${a.area ? ` data-area="${esc(a.area)}"` : ""}>Öffnen</button>`);
