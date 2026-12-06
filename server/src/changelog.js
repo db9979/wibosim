@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.110.0', date: '2026-12-06', title: 'Infomonitor 1.3.2: schneller blättern, Seiten im Hintergrund aktuell', items: [
+    { type: 'besser', text: 'Infomonitor-Firmware 1.3.2: Beim Blättern und nach dem Einschaltknopf erscheint sofort die gespeicherte Seite; das WLAN verbindet sich parallel und schneller, neu gezeichnet wird nur bei echter Änderung. Mehrere schnelle Tastendrücke gehen nicht mehr verloren (dreimal „Weiter“ = drei Seiten weiter).' },
+    { type: 'besser', text: 'Hintergrund-Aktualisierung: Das Gerät hält die angezeigte Seite im Ruhezustand aktuell – wie oft, richtet sich jetzt auch nach der Seite (Kurse, Depot, Battle in der Handelszeit häufig, Briefing und Abendbilanz selten); am Netzteil in der Handelszeit alle 90 Sekunden. Die übrigen Seiten kommen in einem Sammelabruf, unveränderte werden nicht neu übertragen.' },
+    { type: 'neu', text: 'Wach oder schläft? Unten links auf dem Display zeigt ein Mond „Schläft · Einschaltknopf“; im Spiel steht unter Einstellungen → Infomonitor → Gerät „wach (seit …)“ oder „schläft – nächster Abruf um …“. Ohne Server zeigt das Gerät die gespeicherte Seite mit „Offline – Stand vor …“.' },
+    { type: 'besser', text: 'Gerätediagnose: Zu jedem Tastendruck steht jetzt auch seine Wirkung (übernommen oder verworfen, Bild aus dem Speicher oder vom Server, Zeit bis zum Bild). Der Seitenspeicher auf dem Gerät ist gegen Abbrüche und beschädigte Dateien abgesichert.' },
+  ] },
   { version: '0.109.2', date: '2026-12-06', title: 'App: Kopfzeile unter der iOS-Statusleiste klar', items: [
     { type: 'fix', text: 'Als App auf dem iPhone und allgemein auf dem Handy: Die Kopfzeile ist jetzt deckend. Bisher schimmerte unter Uhrzeit und Symbolen der Statusleiste der darunter scrollende Inhalt verschwommen durch.' },
   ] },
