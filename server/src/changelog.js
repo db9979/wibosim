@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.111.1', date: '2026-12-06', title: 'Infomonitor-Einstellungen aufgeräumt', items: [
+    { type: 'besser', text: 'Einstellungen → Infomonitor neu gegliedert: Reiter Übersicht (Gerätestatus wach/schläft, Akku, Firmware), Seiten (Auswahl und Vorschauen), Anzeige & Takt, Gerät (Tasten einmessen, Tastentabelle, Geräte-Einstellungen, Ausrichtung, Firmware), Diagnose (Kennwerte, Tastendrücke mit Wirkung, Ereignisse, Selbsttest) und Einrichtung. Keine leere Fläche und kein seitliches Scrollen mehr, Auswahlfelder voll lesbar, lange Erklärungen als aufklappbare Hinweise; auf dem Handy werden breite Tabellen zu Karten.' },
+  ] },
   { version: '0.111.0', date: '2026-12-06', title: 'Infomonitor: Börsennachrichten und Chefbüro', items: [
     { type: 'neu', text: 'Infomonitor-Seite „Börsennachrichten“: oben die Marktlage (WIBO-10, Börsenstatus, positive und negative Meldungen heute), darunter die börsenrelevanten Meldungen der letzten 24 Stunden – zuerst zu Werten in Depot und Merkliste, dann nach Wirkung. Je Meldung Uhrzeit, Rubrik, Überschrift, betroffene Kürzel mit Kursveränderung und ein Satz zur Wirkung.' },
     { type: 'neu', text: 'Infomonitor-Seite „Chefbüro“ für Gründer: Kurs, Börsenwert und dein Anteil, Kacheln für Umsatz, Ergebnis, Kasse, Bonität, Mitarbeiter und Glaubwürdigkeit, anstehende Entscheidungen und Termine, Projekte mit Fortschritt, Besetzung und ein Warnkasten, wenn etwas dringend ist. Erscheint nur mit eigener Firma.' },
