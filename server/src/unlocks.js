@@ -189,6 +189,35 @@ export class Unlocks {
     return out;
   }
 
+  /**
+   * Admin: einzelne Funktionen vorzeitig freischalten (z. B. Krypto vor Stufe 4). Wirkt wie regulär freigeschaltet
+   * (p.unl.got) – mit Hinweis an den Spieler; bleibt frei. Rücknahme nur für Freigaben, die der Admin selbst gegeben hat.
+   * @returns {{granted: string[], revoked: string[]}}
+   */
+  adminGrant(p, ids, on = true) {
+    if (!p || p.rival) throw new Error('Nicht möglich für computergesteuerte Rivalen');
+    const list = (Array.isArray(ids) ? ids : [ids]).map(String).filter((id) => UNL_BY_ID[id]);
+    if (!list.length) throw new Error('Unbekannte Funktion');
+    const st = this.#st(p);
+    const out = { granted: [], revoked: [] };
+    if (!st || st.all) return out;   // Bestandsspieler/Opt-out: ohnehin alles frei
+    st.got ??= {}; st.early ??= {};
+    for (const id of list) {
+      if (on && !st.got[id]) { st.got[id] = Date.now(); st.early[id] = st.got[id]; out.granted.push(id); }
+      else if (!on && st.early[id]) { delete st.got[id]; delete st.early[id]; out.revoked.push(id); }
+    }
+    if (out.granted.length) this.#announce(p, out.granted, false);
+    else if (out.revoked.length) { this.g.markDirty(p); this.g.todo?.touch(p.id); this.g.sendTo(p.id, { type: 'unlock', ids: [], unl: this.view(p) }); }
+    return out;
+  }
+
+  /** Admin-Übersicht: gesperrte Funktionen und vom Admin vorzeitig gegebene */
+  adminView(p) {
+    if (!p || p.rival || !this.gated(p)) return null;
+    const v = this.view(p);
+    return { locked: v.features.filter((x) => !x.open).map((x) => x.id), early: Object.keys(p.unl.early ?? {}) };
+  }
+
   /** „Alle Funktionen sofort freischalten“ (Profil) – mit Bestätigung, nicht umkehrbar */
   optOut(p, confirm) {
     if (confirm !== true) throw new Error('Bitte bestätigen: Alle Funktionen sofort freischalten');

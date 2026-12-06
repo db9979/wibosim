@@ -7,6 +7,7 @@ import { icon } from './icons.js';
 import { multiHtml } from './syswatch.js';
 import { A, action } from './adminbase.js';
 import { goSet } from './adminsettings.js';
+import { UNL_FEATURES, UNL_BY_ID } from './unlocks.js';
 
 // ================================================================ Einladungen
 export function inviteStatsHtml(st) {
@@ -53,7 +54,7 @@ export function playersHtml() {
     <div class="body flush scroll-x"><table class="pl-table"><thead><tr><th>Spieler</th><th class="num">Depot</th><th class="num">Trades</th><th class="num">Stufe</th><th class="num">Elo</th><th>Aufsicht</th><th>Status</th><th>Aktionen</th></tr></thead><tbody>
     ${list.map((p) => {
       const muted = p.mutedUntil > Date.now();
-      const st = [p.online ? '<span class="online">● online</span>' : `<span class="muted">${p.lastSeen ? ago(p.lastSeen) : '–'}</span>`, p.isAdmin ? '<span class="badge-s earn">Admin</span>' : '', p.banned ? '<span class="badge-s short">gesperrt</span>' : '', p.locked ? '<span class="badge-s halt">Depot gesperrt</span>' : '', p.firmEarly ? '<span class="badge-s earn">Firma freigegeben</span>' : '', muted ? `<span class="badge-s halt">stumm bis ${when(p.mutedUntil)}</span>` : ''].filter(Boolean).join(' ');
+      const st = [p.online ? '<span class="online">● online</span>' : `<span class="muted">${p.lastSeen ? ago(p.lastSeen) : '–'}</span>`, p.isAdmin ? '<span class="badge-s earn">Admin</span>' : '', p.banned ? '<span class="badge-s short">gesperrt</span>' : '', p.locked ? '<span class="badge-s halt">Depot gesperrt</span>' : '', p.firmEarly ? '<span class="badge-s earn">Firma freigegeben</span>' : '', p.unl?.early?.length ? `<span class="badge-s earn" title="Vorzeitig freigegeben: ${esc(p.unl.early.map((x) => UNL_BY_ID[x]?.short ?? UNL_BY_ID[x]?.title ?? x).join(', '))}">${int(p.unl.early.length)} vorzeitig frei</span>` : '', muted ? `<span class="badge-s halt">stumm bis ${when(p.mutedUntil)}</span>` : ''].filter(Boolean).join(' ');
       const c = p.compliance ?? {};
       const d = `data-id="${esc(p.id)}" data-name="${esc(p.name)}"`;
       return `<tr><td class="pl-name"><b>${esc(p.name)}</b>${p.rival ? ` <span class="ki-badge" title="Computergesteuerter Rivale">KI</span>${p.rival.active ? '' : ' <span class="muted small">pausiert</span>'}` : ''}<small class="block muted">${p.rival ? 'computergesteuert' : esc(p.email || 'keine E-Mail')} · seit ${dateY(p.joined)}</small></td>
@@ -65,6 +66,7 @@ export function playersHtml() {
           ${p.rival ? '' : `<button type="button" class="btn ghost small" data-p="career" ${d}>Karriere</button>`}
           ${c.cases ? `<button type="button" class="btn ghost small" data-p="clearCompliance" ${d}>Aufsicht zurücksetzen</button>` : ''}
           ${p.rival ? '' : `<button type="button" class="btn ghost small" data-p="firmEarly" data-v="${p.firmEarly ? '0' : '1'}" ${d} title="Firmengründung unabhängig von der Mindeststufe">${p.firmEarly ? 'Firmen-Freigabe zurücknehmen' : 'Firma vorzeitig freigeben'}</button>`}
+          ${p.unl && (p.unl.locked.length || p.unl.early.length) ? `<button type="button" class="btn ghost small" data-p="unl" ${d} title="Gesperrte Funktionen (Stufen) vorzeitig freischalten, z. B. Krypto">Funktionen freigeben</button>` : ''}
           ${p.rival ? '' : `<button type="button" class="btn ghost small" data-p="admin" data-v="${p.isAdmin ? '0' : '1'}" ${d}>${p.isAdmin ? 'Admin entziehen' : 'Zum Admin machen'}</button>`}
         </div><div class="row-actions pl-danger">
           <button type="button" class="btn ghost small" data-p="reset" ${d}>Depot zurücksetzen</button>
@@ -90,6 +92,7 @@ export async function playerAction(b) {
   } else if (a === 'unmute') await action('unmute', { id }, `Stummschaltung für ${name} aufgehoben.`);
   else if (a === 'career') openCareerAdmin(id, name);
   else if (a === 'clearCompliance') { if (await ask({ title: 'Aufsichtsakte zurücksetzen?', text: `Verfahren, Verwarnungen und Bußgeldzähler von ${name} werden auf null gesetzt.` })) await action('clearCompliance', { id }, 'Aufsichtsakte zurückgesetzt.'); }
+  else if (a === 'unl') openUnlAdmin(id, name);
   else if (a === 'firmEarly') {
     const on = b.dataset.v === '1';
     if (await ask({ title: on ? `${name}: Firmengründung freigeben?` : `${name}: Freigabe zurücknehmen?`, text: on ? 'Der Spieler darf eine eigene Firma gründen, auch wenn er die Mindeststufe noch nicht erreicht hat. Alle übrigen Bedingungen (Mindestkapital, Höchstzahl je Saison, eine Firma je Spieler) gelten weiter.' : 'Der Spieler kann erst wieder ab der eingestellten Mindeststufe gründen. Eine schon gegründete Firma bleibt bestehen.', ok: on ? 'Freigeben' : 'Zurücknehmen' })) await action('firmEarly', { id, value: on }, on ? `${name} darf jetzt eine Firma gründen.` : `Freigabe für ${name} zurückgenommen.`);
@@ -105,6 +108,30 @@ export async function playerAction(b) {
   else if (a === 'delete') {
     if (await ask({ title: `${name} endgültig löschen?`, text: 'Das Konto wird unwiderruflich gelöscht. Dies kann nicht rückgängig gemacht werden.', typed: name, ok: 'Endgültig löschen', danger: true })) await action('delete', { id }, `${name} wurde gelöscht.`);
   }
+}
+
+// ---------------------------------------------------------------- Stufen: Funktionen vorzeitig freigeben (unlocks.js)
+function openUnlAdmin(id, name) {
+  const p = A.ov.players.find((x) => x.id === id);
+  const u = p?.unl;
+  if (!u) { toast('Für diesen Spieler gelten keine Stufen – alles ist frei.'); return; }
+  const rows = UNL_FEATURES.filter((f) => u.locked.includes(f.id) || u.early.includes(f.id)).map((f) => {
+    const early = u.early.includes(f.id);
+    return `<label class="check"><input type="checkbox" value="${esc(f.id)}" ${early ? 'checked' : ''} data-was="${early ? '1' : '0'}"> <b>${esc(f.title)}</b> <span class="muted small">regulär ab Stufe ${int(f.level)}${early ? ' · vorzeitig freigegeben' : ''}</span></label>`;
+  }).join('');
+  const { el, close } = openModal(`<h2>${esc(name)}: Funktionen freigeben</h2>
+    <p class="muted small">Angehakte Funktionen sind sofort frei, unabhängig von Stufe, Trades und Spieltagen. Der Spieler bekommt einen Hinweis. Krypto (WiboCoin) gehört zur Funktion „Rohstoffe, Devisen und WiboCoin“.</p>
+    <div class="unl-adm">${rows}</div>
+    <div class="dlg-actions"><button type="button" class="btn ghost" data-r="no">Abbrechen</button><button type="button" class="btn" data-r="ok">Übernehmen</button></div>`);
+  el.querySelector('[data-r="no"]').addEventListener('click', () => close());
+  el.querySelector('[data-r="ok"]').addEventListener('click', async () => {
+    const boxes = [...el.querySelectorAll('input[type=checkbox]')];
+    const grant = boxes.filter((b) => b.checked && b.dataset.was === '0').map((b) => b.value);
+    const revoke = boxes.filter((b) => !b.checked && b.dataset.was === '1').map((b) => b.value);
+    close();
+    if (grant.length) await action('unlGrant', { id, value: grant }, `${name}: ${grant.map((x) => UNL_BY_ID[x].short ?? UNL_BY_ID[x].title).join(', ')} freigegeben.`);
+    if (revoke.length) await action('unlRevoke', { id, value: revoke }, `${name}: Freigabe zurückgenommen.`);
+  });
 }
 
 // ---------------------------------------------------------------- Karriere eines Spielers (career.js)

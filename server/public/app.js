@@ -405,7 +405,7 @@ async function main() {
   initInbox();
   initPlayerPick();   // Spielerauswahl für alle Namensfelder (Vorschläge und Suche)
   // Kleine Bilder in der Hauptnavigation (Rechner)
-  const NAV_ART = { heute: 'check', markt: 'chart', depot: 'briefcase', termine: 'calendar', parlament: 'parliament', battles: 'swords', clans: 'clan', fortschritt: 'trophy', community: 'users', news: 'news', hilfe: 'book' };
+  const NAV_ART = { heute: 'check', markt: 'chart', depot: 'briefcase', termine: 'calendar', parlament: 'parliament', battles: 'swords', clans: 'clan', gruender: 'rocket', fortschritt: 'trophy', community: 'users', news: 'news', hilfe: 'book' };
   for (const b of $$('#mainnav [data-view]')) if (NAV_ART[b.dataset.view] && !b.querySelector('.nav-art')) b.insertAdjacentHTML('afterbegin', art(NAV_ART[b.dataset.view], { cls: 'nav-art' }));
   initToday(go);
   initExp(go);   // Rückkehr-Zusammenfassung, Leserbriefe, Saisonziele

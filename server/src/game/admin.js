@@ -8,7 +8,7 @@ import { freshAccount } from './players.js';
 
 export function adminAction(g, actor, action, { id, value } = {}) {
   const p = id ? g.players.get(id) : null;
-  const needs = ['reset', 'ban', 'unban', 'admin', 'delete', 'cash', 'clearCompliance', 'mute', 'unmute', 'firmEarly', 'careerAdjust'];
+  const needs = ['reset', 'ban', 'unban', 'admin', 'delete', 'cash', 'clearCompliance', 'mute', 'unmute', 'firmEarly', 'careerAdjust', 'unlGrant', 'unlRevoke'];
   if (needs.includes(action) && !p) throw new Error('Spieler nicht gefunden');
   if (p?.rival && ['admin', 'mute', 'unmute', 'firmEarly', 'careerAdjust'].includes(action)) throw new Error('Nicht möglich für computergesteuerte Rivalen');
   if (p && p.id === actor.id && ['ban', 'delete', 'admin'].includes(action)) throw new Error('Diese Aktion ist am eigenen Konto nicht möglich');
@@ -39,6 +39,12 @@ export function adminAction(g, actor, action, { id, value } = {}) {
     case 'unmute': p.mutedUntil = 0; break;
     // Spielerfirma: Gründung schon vor der eingestellten Mindeststufe erlauben (alle übrigen Bedingungen gelten weiter)
     case 'firmEarly': p.firmEarly = !!value; detail.value = !!value; break;
+    // Stufen (unlocks.js): einzelne Funktionen vorzeitig freischalten bzw. die eigene Freigabe zurücknehmen
+    case 'unlGrant': case 'unlRevoke': {
+      const r = g.unl.adminGrant(p, value, action === 'unlGrant');
+      detail.features = action === 'unlGrant' ? r.granted : r.revoked;
+      break;
+    }
     // Karriere (career.js): Punkte nachträglich korrigieren – mit Grund, steht im Audit-Protokoll
     case 'careerAdjust': detail = g.career.adjust(p, value ?? {}, actor.name); break;
     case 'delete':

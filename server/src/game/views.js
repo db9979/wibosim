@@ -437,6 +437,7 @@ export function adminPlayers(g) {
     id: p.id, name: p.name, email: p.email, isAdmin: p.isAdmin, banned: p.banned, joined: p.joined, lastSeen: p.lastSeen,
     equity: g.equity(p), trades: p.trades, elo: Math.round(p.elo), achievements: p.achievements.length, level: levelOf(p.xp ?? 0),
     shortValue: g.margin(p).short, compliance: p.compliance, locked: !!p.locked, firmEarly: !!p.firmEarly, mutedUntil: p.mutedUntil ?? 0, online: g.isOnline(p.id),
+    unl: p.rival ? undefined : g.unl?.adminView(p) ?? null,   // Stufen: gesperrte und vorzeitig freigegebene Funktionen
     rival: p.rival ? { char: p.rival.char, active: !!p.rival.active } : undefined,
     career: p.rival ? undefined : g.career?.brief(p) ?? null,   // Karrierepunkte (career.js)
   }));
