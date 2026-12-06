@@ -20,7 +20,7 @@
 import { INDEX_SYMBOLS, SECTORS } from './world.js';
 import { cappedWeights, INDEX_DEFS } from './indices.js';
 import { fmt } from './util.js';
-import { dayChangePct } from './offex.js';
+import { dayChangeShown } from './offex.js';
 
 const ISSUER = 'WiboInvest';   // fiktiver Emittent
 const SECTOR_CAP = 0.25;
@@ -209,7 +209,7 @@ export class Etfs {
     const invested = nav - (a.accrued ?? 0);
     const members = Object.entries(a.basket ?? {}).map(([sym, u]) => {
       const x = g.stocks.get(sym);
-      return x ? { symbol: sym, name: x.name, sector: x.sector, units: u, weight: invested > 0 ? (u * x.last) / invested : 0, change: dayChangePct(x) } : null;
+      return x ? { symbol: sym, name: x.name, sector: x.sector, units: u, weight: invested > 0 ? (u * x.last) / invested : 0, change: dayChangeShown(x) } : null;
     }).filter(Boolean).sort((p, q) => q.weight - p.weight);
     const sec = {};
     for (const m of members) sec[m.sector] = (sec[m.sector] ?? 0) + m.weight;

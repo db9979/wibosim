@@ -20,8 +20,15 @@ function numFmt(min, max) {
   if (!nf.has(k)) nf.set(k, new Intl.NumberFormat('de-DE', { minimumFractionDigits: min, maximumFractionDigits: max, signDisplay: 'negative' }));
   return nf.get(k);
 }
-/** Zahl mit festen Nachkommastellen */
-export const num = (x, d = 2) => (x === null || x === undefined || !Number.isFinite(Number(x)) ? '–' : numFmt(d, d).format(Number(x)));
+/** Echtes Minuszeichen (U+2212) statt Bindestrich – Intl liefert für de-DE „-“ */
+export const MINUS = '\u2212';
+/** Zahl mit festen Nachkommastellen; negative Zahlen mit echtem Minus, auf null gerundete ohne Vorzeichen */
+export const num = (x, d = 2) => (x === null || x === undefined || !Number.isFinite(Number(x)) ? '–' : numFmt(d, d).format(Number(x)).replace('-', MINUS));
+/**
+ * Vorzeichen eines Werts, wie er mit d Nachkommastellen gezeigt wird: 1, -1 oder 0 (auf null gerundet, z. B. −0,004 bei
+ * zwei Stellen). Pfeil, Farbe und Vorzeichen richten sich danach – kein „▼ −0,00 %“.
+ */
+export const signAt = (x, d = 2) => (!Number.isFinite(x) || !/[1-9]/.test(numFmt(d, d).format(Math.abs(x))) ? 0 : x > 0 ? 1 : -1);
 /** Ganzzahl mit Tausenderpunkt */
 export const int = (x) => num(x, 0);
 /** „in 1 Handelstag“ / „in 3 Handelstagen“ (Singular und Plural richtig) */
@@ -40,7 +47,7 @@ export function compact(x) {
   return int(x);
 }
 /** Prozentwert (Eingabe bereits in Prozent) mit Vorzeichen */
-export const pct = (x, d = 2) => (Number.isFinite(x) ? `${x > 0 ? '+' : x < 0 ? '−' : '±'}${num(Math.abs(x), d)}\u00a0%` : '–');
+export const pct = (x, d = 2) => { if (!Number.isFinite(x)) return '–'; const g = signAt(x, d); return `${g > 0 ? '+' : g < 0 ? MINUS : '±'}${num(Math.abs(x), d)}\u00a0%`; };
 /** Anteil (0–1) als Prozent ohne Vorzeichen */
 export const frac = (x, d = 1) => (Number.isFinite(x) ? `${num(x * 100, d)}\u00a0%` : '–');
 
@@ -48,9 +55,9 @@ export const frac = (x, d = 1) => (Number.isFinite(x) ? `${num(x * 100, d)}\u00a
 export const dirCls = (x) => (x > 0 ? 'up' : x < 0 ? 'down' : 'flat');
 export const arrow = (x) => (x > 0 ? '▲' : x < 0 ? '▼' : '■');
 /** Prozentänderung mit Pfeil, Farbe und Vorzeichen */
-export const chg = (x, d = 2) => `<span class="${dirCls(x)}"><span aria-hidden="true">${arrow(x)}</span>\u00a0${pct(x, d)}</span>`;
+export const chg = (x, d = 2) => { const g = signAt(x, d); return `<span class="${dirCls(g)}"><span aria-hidden="true">${arrow(g)}</span>\u00a0${pct(x, d)}</span>`; };
 /** Betrag mit Pfeil */
-export const chgEur = (x) => `<span class="${dirCls(x)}"><span aria-hidden="true">${arrow(x)}</span>\u00a0${x > 0 ? '+' : ''}${eur(x)}</span>`;
+export const chgEur = (x) => { const g = signAt(x, 2); return `<span class="${dirCls(g)}"><span aria-hidden="true">${arrow(g)}</span>\u00a0${g > 0 ? '+' : ''}${eur(g ? x : 0)}</span>`; };
 
 // ---------------------------------------------------------------- Zeit
 let clockOffset = 0;

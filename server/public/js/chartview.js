@@ -391,3 +391,40 @@ export function monoCurve(pts) {
   }
   return out;
 }
+
+// ---------------------------------------------------------------- Beschriftung längerer Zeiträume
+const LEVEL_WORDS = {
+  candle: { day: 'Tageskerzen', week: 'Wochenkerzen (je 5 Handelstage)', month: 'Monatskerzen', quarter: 'Quartalskerzen', year: 'Jahreskerzen' },
+  line: { day: 'Tagesschlusskurse', week: 'Wochenschlusskurse (je 5 Handelstage)', month: 'Monatsschlusskurse', quarter: 'Quartalsschlusskurse', year: 'Jahresschlusskurse' },
+};
+/**
+ * Was ein Balken zeigt („Tageskerzen“, „Wochenschlusskurse …“) je Darstellung und Stufe. Linie und Fläche zeigen
+ * Schlusskurse; unbekannte Darstellungen oder Stufen geben einen leeren Text statt eines Fehlers.
+ */
+export function levelNote(style, level) {
+  return LEVEL_WORDS[style === 'candle' ? 'candle' : 'line'][level] ?? '';
+}
+
+/**
+ * Preisschilder an der Preisachse ohne Überlappung setzen. tags in Rangfolge: das erste bleibt, wo es ist (letzter
+ * Kurs); jedes weitere wird bei Überlappung knapp darüber oder darunter versetzt (näher am eigenen Kurs zuerst) und
+ * weggelassen, wenn in der Nähe kein Platz ist.
+ * @param {{y: number}[]} tags @param {{h?: number, lo?: number, hi?: number}} o h: Schildhöhe, lo/hi: erlaubte Mitte
+ * @returns {{y: number, y0: number}[]} gesetzte Schilder (y: Mitte, y0: gewünschte Mitte) in Rangfolge
+ */
+export function placeTags(tags, { h = 18, lo = -Infinity, hi = Infinity } = {}) {
+  const gap = h + 1;
+  const out = [];
+  const free = (y) => y >= lo - 1e-9 && y <= hi + 1e-9 && out.every((t) => Math.abs(t.y - y) >= gap - 1e-9);
+  for (const t of tags) {
+    if (!Number.isFinite(t?.y)) continue;
+    const y0 = clamp(t.y, lo, hi);
+    let y = free(y0) ? y0 : null;
+    if (y === null) {
+      const cands = out.flatMap((p) => [p.y - gap, p.y + gap]).filter(free).sort((a, b) => Math.abs(a - y0) - Math.abs(b - y0));
+      if (cands.length && Math.abs(cands[0] - y0) <= gap * 2.5) y = cands[0];
+    }
+    if (y !== null) out.push({ ...t, y, y0 });
+  }
+  return out;
+}

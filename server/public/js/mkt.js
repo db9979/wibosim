@@ -1,6 +1,7 @@
 // Team Märkte (Anzeige): Unternehmensanleihen mit fester Fälligkeit, Weizen (WEIZ) und die Krypto-Grenze im Orderticket.
 import { gl } from './ui.js';
 import { esc, num, int, eur, chg, dirCls, meter } from './util.js';
+import { cryptoRoom } from './klartext.js';   // gleiche Rechnung wie der Klartext im Orderticket
 
 /** Unternehmensanleihen bekommen in der Marktliste eine eigene Gruppe (Staatsanleihen bleiben unter „Anleihen“) */
 export const isCorpBond = (t) => t?.kind === 'bond' && !!t.issuer;
@@ -66,9 +67,8 @@ export function wheatHtml(w) {
 /** Krypto-Grenze im Orderticket: „erlaubt noch bis … Stück“ (p = aktives Depot vom Server, px = erwarteter Preis) */
 export function cryptoHint(t, p, qty, px) {
   const c = p?.crypto;
-  if (t?.kind !== 'crypto' || !c?.on) return '';
-  const price = px > 0 ? px : (t.ask ?? t.last);
-  const n = price > 0 ? Math.max(0, Math.floor(c.room / price + 1e-9)) : 0;
+  const n = cryptoRoom(t, p, px);
+  if (n === null) return '';
   const share = c.equity > 0 ? (c.held / c.equity) * 100 : 0;
   const base = `${gl('Krypto-Grenze')}: höchstens ${num(c.pct, 0)} % des Depotwerts (${eur(c.cap, 0)}) in Krypto – du hältst ${eur(c.held, 0)} (${num(share, 1)} %)${c.pending > 0 ? `, offene Kauforders ${eur(c.pending, 0)}` : ''}.`;
   if (qty > n) return `<span class="warn">${base} Erlaubt sind noch bis ${int(n)} Stück – so würde die Order abgelehnt.</span>`;

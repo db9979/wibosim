@@ -299,7 +299,7 @@ function planHtml(v) {
   return `${recap}<div class="plan-grid">
     <div><h3 class="h4 pg-h">${badge('order', { size: 20 })}Orders für die Eröffnung</h3>${orders}</div>
     <div><h3 class="h4 pg-h">${badge('alert', { size: 20 })}Kursalarme</h3>${alerts}</div>
-    <div><h3 class="h4 pg-h">${badge('watch', { size: 20 })}Watchlist</h3>${watch}</div>
+    <div class="pg-watch"><h3 class="h4 pg-h">${badge('watch', { size: 20 })}Watchlist</h3>${watch}</div>
     <div><h3 class="h4 pg-h">${badge('calendar', { size: 20 })}Deine Termine</h3>${events}</div></div>${clan}`;
 }
 async function loadPlan() {

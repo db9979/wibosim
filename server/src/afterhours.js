@@ -148,7 +148,7 @@ export class AfterHours {
     const held = new Set(Object.entries(p.positions).filter(([, x]) => x.qty !== 0).map(([k]) => k));
     const watch = (p.watch ?? []).map((sym) => {
       const s = g.stocks.get(sym);
-      return s ? { symbol: sym, name: s.name, last: s.last, close: s.close ?? s.prevClose, change: sessionChangePct(s), eveChange: afterView(s)?.change ?? null, ind: indication(g, s), held: held.has(sym) } : null;
+      return s ? { symbol: sym, name: s.name, last: s.last, close: s.close ?? s.prevClose, change: Math.round(sessionChangePct(s) * 1e6) / 1e6, eveChange: afterView(s)?.change ?? null, ind: indication(g, s), held: held.has(sym) } : null;
     }).filter(Boolean);
     const mine = new Set([...held, ...(p.watch ?? [])]);
     const events = g.calendar().items.filter((i) => (i.symbol && mine.has(i.symbol)) || ['cb', 'macro', 'election'].includes(i.kind)).filter((i) => i.ts >= g.clock.now() - 3_600_000).slice(0, 12);

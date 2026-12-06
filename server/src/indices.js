@@ -338,7 +338,7 @@ export class Indices {
       const v = this.value(d.id), p = this.value(d.id, 'prevClose');
       const pts = sp.pts[d.id] ?? [];
       return {
-        id: d.id, name: d.name, value: Number.isFinite(v) ? r2(v) : null, change: v && p ? Math.round((v / p - 1) * 1e5) / 1e3 : 0,
+        id: d.id, name: d.name, value: Number.isFinite(v) ? r2(v) : null, change: v && p ? Math.round((v / p - 1) * 1e8) / 1e6 : 0,
         // Tagesverlauf ab Vortagesschluss
         spark: Number.isFinite(p) && p > 0 && pts.length ? [r2(p), ...pts] : [],
       };

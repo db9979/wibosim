@@ -9,7 +9,7 @@ import { buildRange, rangeDays } from '../chartrange.js';
 import { fineLevels } from '../finecandles.js';
 import { ARCHETYPES } from '../bots.js';
 import { publicOrder, COND_LABEL } from '../exchange.js';
-import { indication, afterView, indexIndication, dayChangePct, sessionChangePct } from '../offex.js';
+import { indication, afterView, indexIndication, dayChangeShown, sessionChangePct } from '../offex.js';
 import { policyView } from '../politics.js';
 import { levelOf, TIERS } from '../progress.js';
 import { prefsOf as notifyPrefsOf } from '../notifyprefs.js';
@@ -50,7 +50,7 @@ export function portfolio(g, acc) {
     return {
       symbol: sym, qty: pos.qty, avgCost: pos.avgCost, last: s.last, value: pos.qty * s.last,
       pnl: (s.last - pos.avgCost) * pos.qty, pnlPct: pos.avgCost ? (s.last / pos.avgCost - 1) * 100 * Math.sign(pos.qty) : 0,
-      dayChange: dayChangePct(s), short: pos.qty < 0,   // gleiche Basis wie die Marktliste (offex.js dayBase)
+      dayChange: dayChangeShown(s), short: pos.qty < 0,   // gleiche Basis und Rundung wie die Marktliste (offex.js)
       borrowRate: pos.qty < 0 ? g.ex.lendRate(s) : null,
       ...(g.splits.recent(sym) ? { split: g.splits.recent(sym) } : {}),
     };
@@ -106,7 +106,7 @@ function offFields(g, s) {
   const ind = indication(g, s);
   if (ind) out.ind = ind;
   const ah = afterView(s);
-  if (ah) { out.ah = ah; out.change = rd(ah.change, 3); out.dayChange = rd(sessionChangePct(s), 3); }
+  if (ah) { out.ah = ah; out.change = rd(ah.change, 6); out.dayChange = rd(sessionChangePct(s), 6); }
   return out;
 }
 
@@ -117,7 +117,7 @@ export function tickers(g) {
       const info = g.assets.info(s);
       return {
         symbol: s.symbol, name: s.name, kind: s.kind, sector: s.kind, last: s.last, prevClose: s.prevClose, open: s.open,
-        change: rd((s.last / s.prevClose - 1) * 100, 3), high: s.high, low: s.low, volume: s.volume,
+        change: rd((s.last / s.prevClose - 1) * 100, 6), high: s.high, low: s.low, volume: s.volume,
         bid: s.book.bestBid(), ask: s.book.bestAsk(), mcap: null, vol: rd(g.econ.volNow(s), 3), pe: null,
         divYield: s.kind === 'bond' ? rd(s.coupon / 100 / (s.last / 100), 5) : null, yield: rd(info.yield ?? null, 3), duration: rd(info.duration ?? null, 2),
         status: st, volaEndsAt: s.volaEndsAt || 0, indicative: s.indicative ?? null,
@@ -134,7 +134,7 @@ export function tickers(g) {
     return {
       kind: 'stock', corp,
       symbol: s.symbol, name: s.name, sector: s.sector, last: s.last, prevClose: s.prevClose, open: s.open,
-      change: rd((s.last / s.prevClose - 1) * 100, 3), high: s.high, low: s.low, volume: s.volume,
+      change: rd((s.last / s.prevClose - 1) * 100, 6), high: s.high, low: s.low, volume: s.volume,
       bid: s.book.bestBid(), ask: s.book.bestAsk(), mcap: Math.round(s.last * s.shares), vol: rd(g.econ.volNow(s), 3),
       pe: eps > 0 ? rd(s.last / eps, 2) : null, divYield: rd((s.fund.lastDividend * 4) / s.last, 5),
       status: st, volaEndsAt: s.volaEndsAt || 0, indicative: s.indicative ?? null,
@@ -186,6 +186,18 @@ export function chartRange(g, symbol, range = '1M', opt = {}) {
   return out;
 }
 
+/**
+ * Orderfluss des letzten abgeschlossenen Handelstags. Fehlt er (Welt neu aufgesetzt oder ein Neustart älterer Versionen
+ * verlor ihn) und die Börse ist nach dem Schluss noch nicht in den nächsten Tag gegangen, steht der Fluss dieses Tags
+ * noch in s.flow – dann zählt er (erst newDay setzt s.flow zurück). Sonst null.
+ */
+export function flowPrevOf(g, s) {
+  if (s.flowPrev) return s.flowPrev;
+  if (g.market?.phase !== 'closed' || !g.market?.lastCloseAt || !s.flow) return null;
+  const sum = Object.values(s.flow).reduce((a, v) => a + (Number(v) || 0), 0) + (Number(s.playerFlow) || 0);
+  return sum > 0 ? { ...s.flow, players: s.playerFlow ?? 0, day: g.day } : null;
+}
+
 export function company(g, symbol, pid = null) {
   const s = g.stocks.get(symbol);
   if (!s) throw new Error('Unbekanntes Wertpapier');
@@ -203,7 +215,7 @@ export function company(g, symbol, pid = null) {
   }
   holders.sort((a, b) => b.qty - a.qty);
   // Orderfluss nur vom Vortag (T+1) – kein Echtzeit-Signal
-  const fp = s.flowPrev;
+  const fp = flowPrevOf(g, s);
   const total = fp ? Object.entries(fp).filter(([k]) => k !== 'day').reduce((a, [, v]) => a + v, 0) : 0;
   return {
     symbol, name: s.name, sector: s.sector, sectorName: SECTORS[s.sector].name, mark: g.marks.of(symbol), desc: s.desc, founded: s.founded, hq: s.hq, employees: s.employees,
@@ -285,10 +297,10 @@ function instrument(g, s) {
     if (q < 0) shortInterest += -q;
   }
   holders.sort((a, b) => b.qty - a.qty);
-  const fp = s.flowPrev;
+  const fp = flowPrevOf(g, s);
   const total = fp ? Object.entries(fp).filter(([k]) => k !== 'day').reduce((a, [, v]) => a + v, 0) : 0;
   return {
-    symbol: s.symbol, name: s.name, kind: s.kind, kindName: ASSET_CLASSES[s.kind], desc: s.desc, last: s.last, prevClose: s.prevClose,
+    symbol: s.symbol, name: s.name, kind: s.kind, kindName: ASSET_CLASSES[s.kind], desc: s.desc, last: s.last, prevClose: s.prevClose, day: g.day,   // day: Texte „Orderfluss Vortag“ wie bei Aktien
     vol: g.econ.volNow(s), baseVol: s.vol, info: g.assets.info(s), curve: s.kind === 'bond' ? g.assets.curveView() : null,
     budget: s.kind === 'bond' ? { debt: g.gov.budget.debt, deficit: g.gov.budget.deficit, rating: g.gov.budget.rating, riskPremium: g.gov.riskPremium() } : null,
     foreignRate: s.kind === 'fx' ? g.assets.foreignRate : null, rate: g.macro.rate,

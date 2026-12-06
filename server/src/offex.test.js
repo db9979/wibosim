@@ -67,7 +67,7 @@ test('Nacht: Kurs steht, Nachrichten laufen in die Indikation; Eröffnungsauktio
     assert.ok(t.ind, 'Indikation in der Kursliste');
     assert.ok(t.ind.change > 5 && t.ind.change < 11, `Indikation ${t.ind.change} %`);
     assert.equal(t.ind.price, indication(g, s).price);
-    assert.equal(t.change, Math.round((s.last / s.prevClose - 1) * 1e5) / 1e3, 'Tagesveränderung unverändert (Schluss ggü. Vortag)');
+    assert.equal(t.change, Math.round((s.last / s.prevClose - 1) * 1e8) / 1e6, 'Tagesveränderung unverändert (Schluss ggü. Vortag)');
     if (INDEX_SYMBOLS.has(SYM)) assert.ok(g.marketView().index.ind.change > 0, 'Index-Indikation');
     const br = g.briefing(null);
     assert.ok(br.indMoves.some((x) => x.symbol === SYM), 'Marktbriefing nennt die Indikation');
