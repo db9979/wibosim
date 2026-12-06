@@ -15,6 +15,11 @@
 //   Beispiel-Erzeuger anmelden (sampler); probe() schickt dann eine Beispielanfrage am Budget vorbei ans Modell und
 //   liefert Vorlage, Rohantwort, geprüften Text bzw. Ablehnungsgrund, Dauer und Prompt. Ein optionaler styler(purpose)
 //   ergänzt Ton, Länge und Stilwunsch aus den Einstellungen (kistyle.js) im Systemprompt von askText.
+// - Sprachprüfung (kisprache.js) für jede Antwort, vor der Prüfung des Aufrufers: fremde Schriften, englische
+//   Satzbausteine und zusammengeklebte Wörter führen zur Ablehnung (Rückfall auf die Vorlage). Abschalten nur mit
+//   o.lang === false (z. B. wenn die Antwort keine deutschen Fließtexte enthält).
+
+import { languageIssueDeep } from './kisprache.js';
 
 const PRIO = { hoch: 0, normal: 1, niedrig: 2 };
 const HOUR = 3_600_000;
@@ -104,7 +109,21 @@ export class LlmHub {
     return this.#enqueue(purpose, messages, o);
   }
 
+  /** Sprachprüfung vor die Prüfung des Aufrufers hängen (gilt auch, wenn der Aufrufer keine eigene hat) */
+  static langCheck(o = {}) {
+    if (o.lang === false || o.validate?.langChecked) return o;
+    const inner = o.validate;
+    const validate = (obj, why = () => null) => {
+      const bad = languageIssueDeep(obj);
+      if (bad) return why(bad);
+      return inner ? inner(obj, why) : obj;
+    };
+    validate.langChecked = true;
+    return { ...o, validate };
+  }
+
   #enqueue(purpose, messages, o) {
+    o = LlmHub.langCheck(o);
     const p = this.purposes.get(purpose) ?? this.purpose(purpose);
     const fail = () => { p.fallback++; return Promise.resolve(null); };
     if (!this.backend) return fail();
@@ -278,6 +297,7 @@ export class LlmHub {
     let messages, o;
     if (req.messages) { messages = req.messages; o = req.o ?? {}; }
     else ({ messages, o } = this.#textReq(purpose, req.system, req.user, req.o ?? {}));
+    o = LlmHub.langCheck(o);
     let tpl = req.template ?? req.o?.template ?? null;
     if (tpl != null && typeof tpl !== 'string') tpl = JSON.stringify(tpl);
     out.template = tpl ? cleanText(tpl, 3000) : null;

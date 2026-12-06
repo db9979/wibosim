@@ -19,6 +19,9 @@ import { renderPopVoice, renderAsk, initPopVoice, kiTag as popKi } from './popvo
 import { unlTabLockHtml } from './unlockui.js';
 import { billBudgetHtml, budgetBreakdownHtml, playerTaxHtml, lawsBudgetHtml, yearsHtml, gdpNom } from './budget.js';
 import { TEMPLATE_AREA, toMrd, fmtMrd } from './budgetcore.js';
+import { pollTable, factorDigits } from './sumround.js';   // Umfragen: Parteien + Sonstige = 100 %; Faktoren passend zum Produkt
+/** Nachkommastellen der Faktoren Parlament × Länderkammer × Gericht, damit das Produkt zum Ergebnis passt */
+const fdOf = (e) => factorDigits(e.probability, [e.pParl, e.pChamber, e.pCourt]);
 
 const MACRO = { gdp: 'BIP-Wachstum', inflation: 'Inflation', unemployment: 'Arbeitslosigkeit', rate: 'Zins' };
 const AXIS = { staat: 'Staat & Soziales', markt: 'Markt & Wirtschaft', oeko: 'Ökologie', sozial: 'Soziales', wirtschaft: 'Wirtschaft' };
@@ -108,16 +111,16 @@ function skeleton() {
         <div class="grid2">${card('Letztes Gesetz: Reaktionen', 'plLastLaw')}${card('Proteste, Streiks & Zugeständnisse', 'plEvents')}</div>`,
     vorlagen: `<div class="grid2">${card('Vorlage einbringen', 'plPropForm')}${card('Eingebrachte Vorlagen', 'plProps')}</div>`,
     parteien: `<div id="plNoConf"></div>
-        <div class="grid2">
-          <div class="card"><h2 class="card-h"><span>Sitzverteilung</span> <span class="muted small" id="plSeatsMeta"></span></h2><div class="body">
-            <div class="chart-wrap hemi"><canvas id="plHemi" role="img" aria-label="Sitzverteilung im Parlament"></canvas></div><div id="plSeats"></div></div></div>
+        <div class="grid2 pol-gov">
+          <div class="col-stack">
+            <div class="card"><h2 class="card-h"><span>Sitzverteilung</span> <span class="muted small" id="plSeatsMeta"></span></h2><div class="body">
+              <div class="chart-wrap hemi"><canvas id="plHemi" role="img" aria-label="Sitzverteilung im Parlament"></canvas></div><div id="plSeats"></div></div></div>
+            <div class="card"><h2 class="card-h">Umfragen</h2><div class="body"><div id="plPolls"></div>
+              <div class="chart-wrap mini"><canvas id="plPollChart" role="img" aria-label="Umfrageverlauf der Parteien"></canvas></div></div></div>
+          </div>
           ${card(`Regierung (${gl('Koalition')})`, 'plGov')}
         </div>
-        <div class="grid2">
-          ${card('Parlamentswahl', 'plElection')}
-          <div class="card"><h2 class="card-h">Umfragen</h2><div class="body"><div id="plPolls"></div>
-            <div class="chart-wrap mini"><canvas id="plPollChart" role="img" aria-label="Umfrageverlauf der Parteien"></canvas></div></div></div>
-        </div>
+        ${card('Parlamentswahl', 'plElection')}
         ${card('Parteien', 'plParties', 'flush scroll-x')}
         <div class="grid2">${card('Wahlkampf & Koalition', 'plScenes')}${card('Bürgerfragen', 'plQuestions')}</div>
         <div class="card"><h2 class="card-h"><span>Wahlprogramme</span></h2><div class="body"><div id="plPrograms"></div><div id="plProgForm"></div></div></div>
@@ -177,7 +180,7 @@ function voteHtml(pa) {
     <h1 class="bill-title">${esc(pa.bill.title)}</h1>
     <p>Abstimmung endet ${when(pa.endsAt)} – noch <b><span class="cd" data-until="${pa.endsAt}">${countdown(left)}</span></b>.
       ${pa.secret ? '<span class="badge-s halt">Verdeckte Schlussphase</span>' : secretIn > 0 ? `<span class="muted">Verdeckte Schlussphase ab ${when(pa.secretFrom)}.</span>` : ''}</p>
-    <p class="muted small">Erwartete Wirkung auf Unternehmensgewinne: siehe „Wer gewinnt, wer verliert?“ ·${macro.length ? `Makro: ${macro.map(([k, v]) => `${esc(MACRO[k] ?? k)} ${ppt(v)}\u00a0Pkt.`).join(' · ')} · ` : ''}wirkt ${int(pa.inForceDays)}\u00a0Handelstage nach Verkündung.</p>
+    <p class="muted small">Erwartete Wirkung auf Unternehmensgewinne: siehe „Wer gewinnt, wer verliert?“ · ${macro.length ? `Makro: ${macro.map(([k, v]) => `${esc(MACRO[k] ?? k)} ${ppt(v)}\u00a0Pkt.`).join(' · ')} · ` : ''}wirkt ${int(pa.inForceDays)}\u00a0Handelstage nach Verkündung.</p>
     <p class="bill-budget"><span class="muted small">Haushalt:</span> ${costText(pa.bill.cost, pa.bill.area)}</p>
     ${reasonHtml(pa)}
     ${debateHtml(pa.debate)}
@@ -186,7 +189,7 @@ function voteHtml(pa) {
       <div>
         <h2 class="h4">Markterwartung</h2>
         <div class="big-num">${frac(pa.probability, 0)}</div>
-        <p class="muted small">Wahrscheinlichkeit, dass das Gesetz am Ende in Kraft tritt (Parlament ${frac(pa.pParl, 0)} × ${gl('Länderkammer')} ${frac(pa.pChamber, 0)} × Gericht ${frac(pa.pCourt, 0)}). Ohne Spielerstimmen rechnet der Markt mit ${int(pa.baseline)}\u00a0% Ja-Anteil der Fraktionen.</p>
+        <p class="muted small">Wahrscheinlichkeit, dass das Gesetz am Ende in Kraft tritt (Parlament ${frac(pa.pParl, fdOf(pa))} × ${gl('Länderkammer')} ${frac(pa.pChamber, fdOf(pa))} × Gericht ${frac(pa.pCourt, fdOf(pa))}). Ohne Spielerstimmen rechnet der Markt mit ${int(pa.baseline)}\u00a0% Ja-Anteil der Fraktionen.</p>
       </div>
       <div>
         <h2 class="h4">Spielerstimmen</h2>
@@ -234,9 +237,9 @@ function pipelineHtml(pa) {
     ${stepper(e)}
     <p class="small">${esc(e.stageLabel)} endet in <b><span class="cd" data-until="${e.stageEndsAt}">${countdown(e.stageEndsAt - now())}</span></b> · ${esc(AXIS[e.bill.axis] ?? e.bill.axis ?? '')}</p>
     <div class="psplit" aria-label="Wahrscheinlichkeit des Inkrafttretens">
-      <span title="Zustimmung im Parlament">Parlament <b>${frac(e.pParl, 0)}</b></span><span aria-hidden="true">×</span>
-      <span title="Zustimmung der Länderkammer">${gl('Länderkammer')} <b>${frac(e.pChamber, 0)}</b></span><span aria-hidden="true">×</span>
-      <span title="Gericht hält das Gesetz (bzw. keine Klage)">${gl('Normenkontrolle', 'Gericht')} <b>${frac(e.pCourt, 0)}</b></span><span aria-hidden="true">=</span>
+      <span title="Zustimmung im Parlament">Parlament <b>${frac(e.pParl, fdOf(e))}</b></span><span aria-hidden="true">×</span>
+      <span title="Zustimmung der Länderkammer">${gl('Länderkammer')} <b>${frac(e.pChamber, fdOf(e))}</b></span><span aria-hidden="true">×</span>
+      <span title="Gericht hält das Gesetz (bzw. keine Klage)">${gl('Normenkontrolle', 'Gericht')} <b>${frac(e.pCourt, fdOf(e))}</b></span><span aria-hidden="true">=</span>
       <span>Inkrafttreten <b class="big">${frac(e.probability, 0)}</b></span>
     </div>
     <p class="small">Haushalt: ${costText(e.bill.cost, e.bill.area)}<br>Rechtsrisiko: <b>${frac(e.bill.legal ?? 0, 0)}</b> · Fraktionen ca. ${int(e.baseline)}\u00a0% Ja</p>
@@ -304,7 +307,7 @@ function renderVolk() {
       ${g.reasons.length ? `<p class="small muted">${g.reasons.map((r) => `${esc(r.label)} <span class="${r.amt >= 0 ? 'up' : 'down'}">${r.amt >= 0 ? '+' : '−'}${int(Math.round(Math.abs(r.amt) * 50))}</span>`).join(' · ')}</p>` : ''}</li>`).join('')}</ul>`);
   const c = pop.climate;
   patch($('#plClimMeta'), `${num(c, 1)}\u00a0Punkte`);
-  patch($('#plClimText'), `<p class="small">${c >= 105 ? 'Die Leute geben gern Geld aus – gut für Konsum- und Autowerte.' : c <= 95 ? 'Die Leute halten ihr Geld zusammen – das drückt die Gewinne von Konsum und Automobil.' : 'Das Konsumklima ist ausgeglichen.'} Veränderungen wirken direkt auf die Gewinnerwartung dieser Branchen.</p>`);
+  patch($('#plClimText'), `<p class="small">${c >= 105 ? 'Die Leute geben gern Geld aus – gut für Konsum- und Autowerte.' : c <= 95 ? 'Die Leute halten ihr Geld zusammen – das drückt die Gewinne von Konsum und Automobil.' : 'Das Konsumklima ist ausgeglichen.'} Veränderungen wirken direkt auf die Gewinnerwartung von Konsum (stark) und Automobil (schwächer).</p>`);
   paint($('#plClim'), lineChart([{ name: 'Konsumklima', color: 'var(--accent)', points: (pop.climateHist ?? []).map((x) => ({ x: x.day, y: x.v })) }], { yFmt: (v, s) => num(v, s < 0.1 ? 2 : s < 1 ? 1 : 0), xFmt: dayAxis, hlines: [{ y: 100, label: '100' }], endLabel: lastY(pop.climateHist, 'v', 1), empty: 'Verlauf ab dem nächsten Handelstag', hoverFmt: (p) => `${dayHover(p.x)}: ${num(p.y, 1)}` }));
   const L = pop.lastLaw;
   patch($('#plLastLaw'), L ? `<p><b>${esc(L.title)}</b> <span class="muted small">${dayLbl(L.day)} · Einschätzung ${L.by === 'llm' ? 'mit Sprachmodell' : 'nach Regeln'}</span></p>
@@ -430,10 +433,11 @@ function renderParteien() {
   // Umfragen
   const polls = gv.polls ?? [];
   const last = polls[0];
-  const pollRows = gv.parties.filter((p) => p.onBallot).map((p) => ({ p, v: last?.shares?.[p.id] ?? p.projected ?? 0 })).sort((a, b) => b.v - a.v);
+  const { rows: pollRows, rest: pollRest, fromPoll } = pollTable(gv.parties, last);
   const maxV = Math.max(0.01, ...pollRows.map((r) => r.v));
-  patch($('#plPolls'), `<p class="small">${last ? `${esc(last.institute)} · ${dayLbl(last.day)}` : 'Noch keine veröffentlichte Umfrage – Projektion'}</p>
-    ${pollRows.map(({ p, v }) => `<div class="poll-row"><span>${pmark(p, 18)}${esc(p.short)}</span><span class="pollbar"><i style="width:${((v / maxV) * 100).toFixed(1)}%;background:${color(p.color)}"></i></span><span class="num">${frac(v, 1)}</span></div>`).join('')}`);
+  patch($('#plPolls'), `<p class="small">${fromPoll ? `${esc(last.institute)} · ${dayLbl(last.day)}` : last ? 'Projektion – eine neue Partei auf dem Stimmzettel ist in der letzten Umfrage noch nicht erfasst' : 'Noch keine veröffentlichte Umfrage – Projektion'}</p>
+    ${pollRows.map(({ p, v }) => `<div class="poll-row"><span>${pmark(p, 18)}${esc(p.short)}</span><span class="pollbar"><i style="width:${((v / maxV) * 100).toFixed(1)}%;background:${color(p.color)}"></i></span><span class="num">${frac(v, 1)}</span></div>`).join('')}
+    ${pollRest >= 0.0005 ? `<div class="poll-row poll-rest"><span class="muted">Sonstige</span><span class="pollbar"><i style="width:${((pollRest / maxV) * 100).toFixed(1)}%"></i></span><span class="num muted">${frac(pollRest, 1)}</span></div>` : ''}`);
   const chron = [...polls].reverse();
   const shown = gv.parties.filter((p) => chron.some((x) => x.shares?.[p.id] !== undefined));
   paint($('#plPollChart'), lineChart(shown.map((p) => ({ name: p.short, color: color(p.color), points: chron.filter((x) => x.shares?.[p.id] !== undefined).map((x) => ({ x: x.day, y: x.shares[p.id] * 100 })) })), {

@@ -13,10 +13,11 @@ export function safeUrl(u) {
 export const $ = (s, root = document) => root.querySelector(s);
 export const $$ = (s, root = document) => [...root.querySelectorAll(s)];
 
+// signDisplay 'negative': Werte, die auf null gerundet werden, zeigen kein Minus („−0 %“ auf Diagrammachsen)
 const nf = new Map();
 function numFmt(min, max) {
   const k = `${min}|${max}`;
-  if (!nf.has(k)) nf.set(k, new Intl.NumberFormat('de-DE', { minimumFractionDigits: min, maximumFractionDigits: max }));
+  if (!nf.has(k)) nf.set(k, new Intl.NumberFormat('de-DE', { minimumFractionDigits: min, maximumFractionDigits: max, signDisplay: 'negative' }));
   return nf.get(k);
 }
 /** Zahl mit festen Nachkommastellen */

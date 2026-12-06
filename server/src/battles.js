@@ -4,7 +4,7 @@
 // Battle-Uhr (battleclock.js): Aktien-Battles zählen nur Zeit, in der gehandelt werden kann – endsAt ist der Zähler
 // (verschiebt sich während einer Pause), die Ansicht zeigt das voraussichtliche Ende samt künftiger Pausen.
 // Krypto-Battles laufen durchgehend, Wochenend-Modi enden mit ihrer Wertung (fester Termin).
-import { uid } from './util.js';
+import { uid, pctDe } from './util.js';
 import { pickThree } from './indices.js';
 import { SECTORS } from './world.js';
 import { activeBetween, projectEnd, resumeAt } from './battleclock.js';
@@ -614,7 +614,7 @@ export class Battles {
         g.notify(pl.id, { kind: 'battle', title: msg.title, text: msg.text, email: 'battle', action: { tab: 'battles', ...(bt.tournament ? {} : { rematch: bt.id }) } });
       }
     }
-    g.log('battle', `Battle beendet (${bt.modeName}): ${bt.aName} (${bt.aReturn.toFixed(2)} %) vs. ${bt.bName} (${bt.bReturn.toFixed(2)} %) – ${bt.winner ? `Sieger: ${bt.winner}` : 'Unentschieden'}`);
+    g.log('battle', `Battle beendet (${bt.modeName}): ${bt.aName} (${pctDe(bt.aReturn)}) vs. ${bt.bName} (${pctDe(bt.bReturn)}) – ${bt.winner ? `Sieger: ${bt.winner}` : 'Unentschieden'}`);
     this.#emitEnd(bt);
   }
 }

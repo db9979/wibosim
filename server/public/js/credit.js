@@ -2,6 +2,7 @@
 import { gl } from './ui.js';
 import { esc, num, int, eur, compact, frac, pct, dirCls, arrow, uid } from './util.js';
 import { dayLbl, dayAxis } from './days.js';
+import { roundParts, outlookParts } from './sumround.js';   // Einzelbeiträge ergeben die angezeigte Summe
 
 const RCLS = (r) => (!r ? '' : r === 'D' ? 'rt-d' : /^(AAA|AA)/.test(r) ? 'rt-aa' : /^A/.test(r) ? 'rt-a' : /^BBB/.test(r) ? 'rt-bbb' : /^BB/.test(r) ? 'rt-bb' : 'rt-b');
 /** Ratingschild, z. B. „BBB+ · stabil“ */
@@ -21,7 +22,12 @@ function outlookBar(o) {
   const w = Math.min(50, (Math.abs(o.total) / 6) * 50);
   return `<span class="ol-bar" aria-hidden="true"><i class="${o.total >= 0 ? 'up' : 'down'}" style="${o.total >= 0 ? 'left:50%' : `left:${(50 - w).toFixed(1)}%`};width:${w.toFixed(1)}%"></i></span>`;
 }
-const why = (o) => (o.reasons ?? []).map((r) => `${esc(r.label)} ${pp(r.pp)}${r.priced ? '' : '*'}`).join(' · ') || 'keine besonderen Einflüsse';
+/** Begründung: die größten Einflüsse plus „übrige Einflüsse“, gerundet so, dass sie die angezeigte Summe ergeben */
+const why = (o) => {
+  const rs = outlookParts(o);
+  const vals = roundParts(rs.map((r) => r.pp), 1, Number.isFinite(o.total) ? Math.round(o.total * 10) / 10 : undefined);
+  return rs.map((r, i) => `${esc(r.label)} ${pp(vals[i])}${r.priced || r.rest ? '' : '*'}`).join(' · ') || 'keine besonderen Einflüsse';
+};
 const word = (x) => (x >= 1.5 ? 'deutlich besser' : x >= 0.4 ? 'besser' : x <= -1.5 ? 'deutlich schwächer' : x <= -0.4 ? 'schwächer' : 'normal');
 
 /** Branchenübersicht (Konjunktur & Zinsen, Briefing) */

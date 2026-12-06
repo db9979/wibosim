@@ -15,6 +15,12 @@ export const r2 = (x) => Math.round(x * 100) / 100;
 const FMT2 = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 /** @param {number} x */
 export const fmt = (x) => (typeof x === 'number' ? FMT2.format(x) : x.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+/** Prozent mit Vorzeichen im deutschen Format für Ereignistexte: „+1,25 %“, „−6,17 %“, „0,00 %“ (echtes Minus, nie „−0,00“) */
+export const pctDe = (x) => {
+  const v = Number(x) || 0;
+  const s = FMT2.format(Math.abs(v));
+  return `${s === '0,00' ? '' : v > 0 ? '+' : '−'}${s} %`;
+};
 /** @param {number} [n] */
 export const uid = (n = 6) => randomBytes(n).toString('hex');
 /** Normalverteilungsfunktion Φ(x) @param {number} x */

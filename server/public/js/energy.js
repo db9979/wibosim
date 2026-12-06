@@ -79,7 +79,7 @@ export function energyHtml(v, { compact = false } = {}) {
   if (P?.load) kp.push(kpi('Stromverbrauch', `${num(P.load.now / 1000, 1)} GW`, `üblich ${num(P.load.normal / 1000, 1)} · ${signed(P.load.dev * 100, 1)}`, tone(P.load.dev, 0.02)));
   if (P?.ren) kp.push(kpi('Ökostrom-Anteil', `${num(P.ren.now * 100, 0)} %`, `üblich ${num(P.ren.normal * 100, 0)} · ${signed(P.ren.dev, 1, ' Pp.')}`, tone(-P.ren.dev, 3)));
   if (G) kp.push(kpi(`Gasverbrauch KW ${int(G.kw)}`, `${int(G.now)} GWh/Tag`, `üblich ${int(G.normal)} · ${signed(G.dev * 100)}`, tone(G.dev, 0.05)));
-  if (St) kp.push(kpi('Gasspeicher', `${num(St.now, 0)} %`, `${esc(St.refLabel ?? 'Vorjahr')} ${num(St.ref, 0)} · ${signed(St.dev, 0, ' Pp.')}`, tone(-St.dev, 3)));
+  if (St) kp.push(kpi('Gasspeicher (Messwert)', `${num(St.now, 0)} %`, `${esc(St.refLabel ?? 'Vorjahr')} ${num(St.ref, 0)} · ${signed(St.dev, 0, ' Pp.')}`, tone(-St.dev, 3)));
   const kpis = kp.length ? `<div class="kpis en-kpis">${kp.join('')}</div>` : '<p class="muted small">Noch keine Messwerte.</p>';
   const eff = `<h3 class="h4 en-sub">Wirkung auf die Börse</h3>${effectsHtml(v)}`;
   if (compact) return `${head}${kpis}${eff}`;
@@ -92,7 +92,7 @@ export function energyHtml(v, { compact = false } = {}) {
       <div><h3 class="h4 en-sub">Gasverbrauch je Woche</h3><div class="chart-wrap mini"><canvas id="enGasChart" role="img" aria-label="Gasverbrauch je Kalenderwoche gegenüber dem Üblichen"></canvas></div></div>
     </div>
     ${eff}
-    <p class="muted small en-foot">${stampDot} Der Index folgt echten, öffentlichen Strom- und Gasdaten und vergleicht sie mit denselben Wochen früherer Jahre; Kurse ändern sich dadurch nur allmählich und begrenzt. <button type="button" class="linkish" data-help="energielage">Erklärung &amp; Datenquellen</button></p>`;
+    <p class="muted small en-foot">${stampDot} Der Index folgt echten, öffentlichen Strom- und Gasdaten und vergleicht sie mit denselben Wochen früherer Jahre; Kurse ändern sich dadurch nur allmählich und begrenzt.${St ? ' Der Gasspeicher hier ist der Messwert; der Füllstand unter „Konjunktur &amp; Zinsen“ ist das Speichermodell des Spiels (nach Spielmonat), das den Saisonaufschlag des Gaspreises bestimmt.' : ''} <button type="button" class="linkish" data-help="energielage">Erklärung &amp; Datenquellen</button></p>`;
 }
 
 /** Diagramme nach dem Einfügen von energyHtml zeichnen */

@@ -539,13 +539,13 @@ export class Economy {
     }
 
     // Themen → weitere Anlageklassen (vorübergehend über den Marktpreis; Öl bei großen Meldungen auch dauerhaft über das Angebot)
-    const inst = (sym, v) => {
+    const inst = (sym, v, show = true) => {
       const s = g.stocks.get(sym);
       const imp = s ? this.#closedNews(s, v * scale) : 0;
       if (!s || Math.abs(imp) < 0.0005) return;
       this.shiftFair(s, 1 + imp);
       bumpVol(s, 1 + Math.min(1.5, imp * imp * 2000));
-      affected.add(sym);
+      if (show) affected.add(sym);
       if (Math.abs(imp) > 0.012 && Math.random() < 0.5) startInstitutional(s, imp > 0 ? 'buy' : 'sell', Math.abs(imp) * 30);
     };
     // Öl und Gas hängen nur schwach aneinander
@@ -569,7 +569,9 @@ export class Economy {
     if (wibc && t('crypto')) { g.assets.hype(wibc, clamp(0.05 * t('crypto') * scale / Math.max(0.001, k), -0.06, 0.06)); affected.add('WIBC'); }
     // reine Rohstoffmeldungen (Öl, Gas) sagen nichts über den Krypto-Risikoappetit
     const commodityOnly = Object.keys(topics).length > 0 && Object.keys(topics).every((x) => x === 'oil' || x === 'gas');
-    inst('WIBC', (commodityOnly ? 0 : 0.006 * sent) - 0.01 * t('rates') - 0.004 * t('risk'));
+    // sonst nur der allgemeine Risikoappetit (wenige Promille): an der Meldung erscheint WIBC nur bei Krypto-Bezug oder
+    // deutlichem Zins-/Krisenthema – nicht bei jeder Meldung mit Stimmung (z. B. Wasserstoff, Gas und Konjunktur)
+    inst('WIBC', (commodityOnly ? 0 : 0.006 * sent) - 0.01 * t('rates') - 0.004 * t('risk'), cryptoStory || Math.abs(t('rates')) >= 0.5 || Math.abs(t('risk')) >= 0.5);
     if (Math.abs(t('oil')) >= 0.6 && (a.strength ?? 0) >= 0.6 && !a.followUp) {
       const s = g.stocks.get('OEL');
       if (s) this.revalue(() => { s.asset.supply = (s.asset.supply ?? 0) + 0.015 * t('oil') * k; });
