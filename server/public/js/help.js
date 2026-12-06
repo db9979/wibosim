@@ -3,7 +3,8 @@
 import { GLOSSARY, openModal, toast } from './ui.js';
 import { esc, $, store } from './util.js';
 import { icon } from './icons.js';
-import { CARD_HELP, TERMS, MANUAL } from './helptext.js';
+import { CARD_HELP, TERMS, MANUAL, chapterText } from './helptext.js';
+import { chapterHtml } from './handbook.js';
 import { termExampleHtml, wireTermExample } from './playerai.js';
 
 // Kurztexte neuer Begriffe ins Tooltip-Glossar übernehmen
@@ -113,7 +114,7 @@ export function renderHandbook() {
   const toc = [...MANUAL.map((c) => [c.id, c.icon, c.title]), ['glossar', 'abc', 'Begriffe A–Z']];
   let main;
   if (q) {
-    const hitsC = MANUAL.filter((c) => (`${c.title} ${c.body.map(strip).join(' ')}`).toLowerCase().includes(q));
+    const hitsC = MANUAL.filter((c) => (`${c.title} ${strip(chapterText(c))}`).toLowerCase().includes(q));
     const hitsT = allTerms().filter((k) => (`${k} ${termText(k)} ${TERMS[k]?.long ?? ''}`).toLowerCase().includes(q));
     main = `<h2>Suche: „${esc(bookQuery)}“</h2>
       ${hitsC.length ? `<h3 class="h4">Kapitel</h3><ul class="plain">${hitsC.map((c) => `<li><button type="button" class="linkish" data-book="${c.id}">${icon(c.icon)} ${esc(c.title)}</button></li>`).join('')}</ul>` : ''}
@@ -132,7 +133,7 @@ export function renderHandbook() {
     const i = MANUAL.indexOf(c);
     const helps = Object.entries(CARD_HELP).filter(([, h]) => h.chapter === c.id);
     main = `<h2>${icon(c.icon)} ${esc(c.title)}</h2>
-      ${c.body.map((p) => `<p>${p}</p>`).join('')}
+      ${chapterHtml(c)}
       ${c.chain ? chainHtml(c.chain) : ''}
       ${helps.length ? `<h3 class="h4">Bereiche im Spiel</h3><div class="chips">${helps.map(([k, h]) => `<button type="button" class="chip" data-help="${k}">? ${esc(h.title)}</button>`).join('')}</div>` : ''}
       <div class="book-nav">${i > 0 ? `<button type="button" class="btn ghost small" data-book="${MANUAL[i - 1].id}">← ${esc(MANUAL[i - 1].title)}</button>` : '<span></span>'}
@@ -188,6 +189,9 @@ export function initHelp(go) {
     if (h) { e.preventDefault(); e.stopPropagation(); openHelp(h.dataset.help); return; }
     const t = e.target.closest('[data-term]');
     if (t) { e.preventDefault(); openTerm(t.dataset.term); return; }
+    // Inhaltsverzeichnis eines Kapitels: zum Abschnitt springen (Knopf statt #-Link, der Router bleibt unberührt)
+    const j = e.target.closest('[data-hb-jump]');
+    if (j) { e.preventDefault(); document.getElementById(j.dataset.hbJump)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     const b = e.target.closest('[data-book]');
     if (b) { bookChapter = b.dataset.book; bookQuery = ''; renderHandbook(); window.scrollTo({ top: 0 }); return; }
     // unterstrichene Begriffe: Klick/Tippen öffnet die ausführliche Erklärung (nicht innerhalb von Knöpfen/Links)
