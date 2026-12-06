@@ -9,6 +9,7 @@
 #include "certs.h"
 #include "config.h"
 #include "epd.h"
+#include "hw.h"
 #include "lut_gray.h"
 
 namespace api {
@@ -65,6 +66,7 @@ bool pipe(WiFiClient *s, size_t n, uint8_t *dst = nullptr) {
     size_t avail = s->available();
     if (!avail) {
       if (!s->connected() || millis() - last > kReadTimeoutMs) return false;
+      hw::poll();
       delay(2);
       continue;
     }

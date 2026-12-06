@@ -39,13 +39,14 @@ function flashHtml() {
     ${hint}`;
 }
 
+const updText = (u) => (!u ? '' : u.state === 'aktuell' ? ' (aktuell)' : u.state === 'verfügbar' ? ` · <b>Update ${esc(u.target)} wird beim nächsten Abruf über WLAN installiert</b>` : u.state === 'wartet' ? ` · Update ${esc(u.target)} wartet, bis der Akku mindestens 30 % hat` : '');
 const ORIENT = [['turn', 'Um 180° drehen'], ['mirror', 'Spiegeln'], ['invert', 'Farben umkehren']];
 
 function devicesHtml() {
   if (!st.devices.length) return '<p class="muted small">Noch kein Gerät gekoppelt.</p>';
   return `<ul class="eink-devs">${st.devices.map((d) => `<li>
       <span class="eink-dev-main"><b>${esc(d.name)}</b>${d.blocked ? ' <span class="badge-s">gesperrt</span>' : ''}
-        <small class="muted block">${d.lastSeen ? `zuletzt ${esc(ago(d.lastSeen))}` : d.ready ? 'noch kein Bild abgerufen' : 'wartet auf das Gerät'}${Number.isFinite(d.battery) ? ` · Akku ${int(d.battery)} %` : ''}${d.rssi ? ` · ${rssiText(d.rssi)}` : ''}${d.fw ? ` · Firmware ${esc(d.fw)}` : ''}</small></span>
+        <small class="muted block">${d.lastSeen ? `zuletzt ${esc(ago(d.lastSeen))}` : d.ready ? 'noch kein Bild abgerufen' : 'wartet auf das Gerät'}${Number.isFinite(d.battery) ? ` · Akku ${int(d.battery)} %` : ''}${d.rssi ? ` · ${rssiText(d.rssi)}` : ''}${d.fw ? ` · Firmware ${esc(d.fw)}` : ''}${updText(d.update)}</small></span>
       <span class="eink-dev-act"><button type="button" class="btn ghost small" data-ek="rename" data-id="${esc(d.id)}" data-name="${esc(d.name)}">Umbenennen</button>
       <button type="button" class="btn ghost small" data-ek="revoke" data-id="${esc(d.id)}" data-name="${esc(d.name)}">Abmelden</button></span>
       ${d.orient ? `<span class="eink-dev-orient small">${ORIENT.map(([k, l]) => `<label class="check"><input type="checkbox" data-ek-orient="${k}" data-id="${esc(d.id)}" ${d.orient[k] ? 'checked' : ''}> ${l}</label>`).join('')}

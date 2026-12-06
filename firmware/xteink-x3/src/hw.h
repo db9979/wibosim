@@ -9,6 +9,10 @@ enum Press : uint8_t { NO_PRESS = 0, SHORT, LONG };
 void begin();
 // aktuell gedrückte Taste (ohne Entprellung)
 Button pressed();
+// während langer Vorgänge (Laden, Zeichnen) aufrufen: merkt sich einen neuen Tastendruck
+void poll();
+// gemerkten Tastendruck abholen (NONE = keiner)
+Button takeLatched();
 // wartet höchstens timeoutMs auf einen Tastendruck; liefert Taste und Art (kurz/lang)
 Press waitPress(uint32_t timeoutMs, Button &which);
 // wie lange wird „Weiter“ beim Start gehalten (bricht nach limitMs ab)

@@ -8,6 +8,8 @@
 namespace hw {
 namespace {
 bool wireReady = false;
+Button latched = NONE;
+bool latchDown = true;  // eine beim Start gehaltene Taste (z. B. die Wecktaste) zählt erst nach dem Loslassen
 
 const int kBands1[] = {WIBO_BTN1_BANDS};
 
@@ -57,6 +59,18 @@ Button pressed() {
     lastLogged = x;
   }
   return x;
+}
+
+void poll() {
+  const Button b = pressed();
+  if (b != NONE && !latchDown && latched == NONE) latched = b;
+  latchDown = b != NONE;
+}
+
+Button takeLatched() {
+  const Button b = latched;
+  latched = NONE;
+  return b;
 }
 
 Press waitPress(uint32_t timeoutMs, Button &which) {

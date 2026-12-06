@@ -15,6 +15,7 @@ import { cleanText, uid } from '../util.js';
 import { tzParts, isTradingDate } from '../calendar.js';
 import { PAGES, PAGE_IDS, buildModel, pageSvg, setupSvg } from './pages.js';
 import { renderAll, encode, unpack2 } from './render.js';
+import { cmpVersion } from './firmware.js';
 
 export const KEY_PREFIX = 'wbd_';
 export const KEY_RE = /^wbd_[A-Za-z0-9_-]{40}$/;
@@ -25,6 +26,9 @@ export const CODE_MS = 10 * 60_000;
 export const MAX_PENDING = 500;
 export const REFRESH_MODES = { boerse: 'Nach Börsenzeit (empfohlen)', m15: 'Alle 15 Minuten', h1: 'Stündlich (Akku schonen)' };
 export const FORMATS = ['planes', 'bw', 'gray2', 'png'];
+export const OTA_MIN_BATTERY = 30;   // wie WIBO_OTA_MIN_BATTERY in der Firmware
+/** WLAN-Stärke (dBm) → kurzer Text für die Fußzeile */
+export const wifiText = (rssi) => (!Number.isFinite(rssi) || rssi >= 0 ? null : rssi >= -60 ? 'WLAN gut' : rssi >= -72 ? 'WLAN mittel' : 'WLAN schwach');
 /**
  * Ausrichtung am Gerät (die Firmware dreht/spiegelt/invertiert selbst, ab Firmware 1.1.0; Kopfzeile X-Orient).
  * Vorgabe nach Rückmeldung vom X3: ohne Korrektur erscheint das Bild gedreht, gespiegelt und mit vertauschten Farben.
@@ -249,12 +253,12 @@ export class Devices {
   }
 
   /** Bild einer Seite (zwischengespeichert); liefert {hash, stand, levels, gray2} */
-  #image(p, id, { index, count, battery }) {
-    const key = `${p.id}|${id}|${index}/${count}|${Number.isFinite(battery) ? Math.round(battery / 5) : '-'}${id === 'merkliste' ? `|${(p.watch ?? []).join(',')}` : ''}`;
+  #image(p, id, { index, count, battery, wifi = null, update = null }) {
+    const key = `${p.id}|${id}|${index}/${count}|${Number.isFinite(battery) ? Math.round(battery / 5) : '-'}|${wifi ?? ''}|${update ?? ''}${id === 'merkliste' ? `|${(p.watch ?? []).join(',')}` : ''}`;
     const t = this.now();
     let c = this.cache.get(key);
     if (c && t - c.at < CACHE_MS) return c;
-    const m = buildModel(this.g, p, id, { index, count, battery, now: t, memo: this.#memo(p) });
+    const m = buildModel(this.g, p, id, { index, count, battery, wifi, update, now: t, memo: this.#memo(p) });
     const hash = sha(JSON.stringify(m)).slice(0, 20);
     if (c && c.hash === hash) { c.at = t; return c; }
     const tz = this.g.cfg.timezone;
@@ -281,7 +285,7 @@ export class Devices {
     const n = pr.pages.length;
     const i = ((Math.max(1, Math.floor(Number(page) || 1)) - 1) % n);
     const id = pr.pages[i];
-    const img = this.#image(p, id, { index: i + 1, count: n, battery: d.battery });
+    const img = this.#image(p, id, { index: i + 1, count: n, battery: d.battery, wifi: wifiText(d.rssi), update: this.updateState(d).foot });
     const tag = `"${img.hash}-${fmt}-${rot}"`;
     const st = this.g.clock.state(this.now());
     const refresh = refreshSecs(pr.mode, st, this.now(), this.g.cfg.timezone);
@@ -291,6 +295,18 @@ export class Devices {
     const same = String(etag ?? '').split(',').map((s) => s.trim().replace(/^W\//, '')).includes(tag);
     if (same) { d.notModified++; this.stats.notModified++; } else this.stats.frames++;
     return { body: same ? null : encode(img.levels, img.gray2, fmt, rot), etag: tag, refresh, page: i + 1, pages: n, pageId: id, firmware: this.fw?.info()?.version ?? null, orient: orientFlags(orientOf(d)) };
+  }
+
+  /**
+   * Firmware-Stand eines Geräts: {state: 'aktuell'|'verfügbar'|'wartet'|'unbekannt', target, foot (kurzer Text für die Fußzeile oder null)}.
+   * Das Gerät installiert eine höhere Version selbst beim nächsten Abruf, sofern der Akku mindestens OTA_MIN_BATTERY % hat.
+   */
+  updateState(d) {
+    const target = this.fw?.info()?.version ?? null;
+    if (!target || !d.fw) return { state: 'unbekannt', target, foot: null };
+    if (cmpVersion(target, d.fw) <= 0) return { state: 'aktuell', target, foot: null };
+    if (Number.isFinite(d.battery) && d.battery < OTA_MIN_BATTERY) return { state: 'wartet', target, foot: `Update ${target} ab ${OTA_MIN_BATTERY} % Akku` };
+    return { state: 'verfügbar', target, foot: `Update ${target} wird installiert` };
   }
 
   /** PNG-Vorschau einer Seite für den Spieler (ohne Gerät) */
@@ -313,7 +329,7 @@ export class Devices {
   mine(pid) { return [...this.byId.values()].filter((d) => d.player === pid && !d.revoked).sort((a, b) => a.created - b.created); }
 
   view(d) {
-    return { id: d.id, name: d.name, model: d.model, created: d.created, lastSeen: d.lastSeen, battery: d.battery, rssi: d.rssi, fw: d.fw, blocked: !!d.blocked, ready: !!d.keyHash, fetches: d.fetches, orient: orientOf(d) };
+    return { id: d.id, name: d.name, model: d.model, created: d.created, lastSeen: d.lastSeen, battery: d.battery, rssi: d.rssi, fw: d.fw, blocked: !!d.blocked, ready: !!d.keyHash, fetches: d.fetches, orient: orientOf(d), update: this.updateState(d) };
   }
 
   state(p) {

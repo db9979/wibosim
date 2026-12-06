@@ -3,6 +3,7 @@
 #include <SPI.h>
 
 #include "config.h"
+#include "hw.h"
 #include "lut_gray.h"
 
 namespace epd {
@@ -59,6 +60,7 @@ bool waitIdle(uint32_t timeoutMs) {
       Serial.println("[epd] BUSY-Zeitüberschreitung");
       return false;
     }
+    hw::poll();  // Tastendruck während des Zeichnens merken
     delay(5);
   }
   return true;

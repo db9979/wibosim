@@ -229,14 +229,14 @@ function watchModel(g, p) {
 }
 
 /**
- * Modell einer Seite. ctx: { index, count, battery, memo(pos) → Vortagsplatz }.
+ * Modell einer Seite. ctx: { index, count, battery, wifi (Text), update (Text zur Firmware), memo(pos) → Vortagsplatz }.
  * @returns {{id: string, head: string, data: any, foot: {index: number, count: number, battery: number|null}}}
  */
 export function buildModel(g, p, id, ctx = {}) {
   const now = ctx.now ?? Date.now();
   const data = id === 'markt' ? marketModel(g, p) : id === 'meldungen' ? newsModel(g, p, now) : id === 'firma' ? firmModel(g, p)
     : id === 'merkliste' ? watchModel(g, p) : tasksModel(g, p, now, ctx.memo);
-  return { id, head: HEAD[id], data, foot: { index: ctx.index ?? 1, count: ctx.count ?? PAGES.length, battery: Number.isFinite(ctx.battery) ? Math.round(ctx.battery / 5) * 5 : null } };
+  return { id, head: HEAD[id], data, foot: { index: ctx.index ?? 1, count: ctx.count ?? PAGES.length, battery: Number.isFinite(ctx.battery) ? Math.round(ctx.battery / 5) * 5 : null, wifi: ctx.wifi ?? null, update: ctx.update ?? null } };
 }
 
 // ---------------------------------------------------------------- SVG-Bausteine
@@ -285,7 +285,7 @@ function frame(m, body, stand) {
     ${T(PX, 42, fit(head, 17, CW - rw - 16, { weight: 600 }), { size: 17, w: 600 })}${right ? T(RX, 42, right, { size: 17, w: 600, c: D, a: 'end' }) : ''}
     ${Ln(PX, 53, RX, 53, K, 2)}
     ${body}
-    ${T(PX, 770, stand ? `Stand ${stand}` : '', { size: 16, c: D })}${dots.join('')}${T(RX, 770, f.battery === null ? '' : `Akku ${f.battery} %`, { size: 16, c: D, a: 'end' })}
+    ${f.update ? T(PX, 744, f.update, { size: 14, w: 600, c: K }) : ''}${f.wifi ? T(RX, 744, f.wifi, { size: 14, c: D, a: 'end' }) : ''}${T(PX, 770, stand ? `Stand ${stand}` : '', { size: 16, c: D })}${dots.join('')}${T(RX, 770, f.battery === null ? '' : `Akku ${f.battery} %`, { size: 16, c: D, a: 'end' })}
   </svg>`;
 }
 

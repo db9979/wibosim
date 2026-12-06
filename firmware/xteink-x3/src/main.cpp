@@ -353,8 +353,10 @@ void setup() {
     }
 
     // kurz wach bleiben für Tasten: kurz = blättern, lang = sofort neu laden
-    hw::Button b;
-    const hw::Press pr = hw::waitPress(WIBO_AWAKE_MS, b);
+    // ein Druck während Laden/Zeichnen geht nicht verloren
+    hw::Button b = hw::takeLatched();
+    const hw::Press pr = b != hw::NONE ? hw::SHORT : hw::waitPress(WIBO_AWAKE_MS, b);
+    if (b != hw::NONE) Serial.printf("[tasten] %s → Seite wechseln\n", b == hw::NEXT ? "Weiter" : "Zurück");
     if (pr == hw::NO_PRESS) {
       uint32_t s = (uint32_t)f.refresh;
       if (page != 1) {

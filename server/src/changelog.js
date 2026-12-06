@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.96.1', date: '2026-12-06', title: 'Infomonitor: WLAN und Update-Stand in der Fußzeile, zuverlässiger blättern', items: [
+    { type: 'besser', text: 'Infomonitor: Die Fußzeile zeigt klein die WLAN-Stärke der letzten Verbindung (gut, mittel, schwach) über dem Akku. Steht ein Firmware-Update an, steht links „Update … wird installiert“ bzw. „… ab 30 % Akku“; das Gerät zeigt während der Installation einen eigenen Bildschirm.' },
+    { type: 'besser', text: 'Einstellungen › Infomonitor: Je Gerät steht, ob die Firmware aktuell ist, ein Update beim nächsten Abruf über WLAN installiert wird oder auf genug Akku wartet.' },
+    { type: 'fix', text: 'Infomonitor-Firmware 1.1.1: Ein Tastendruck, während das Gerät lädt oder zeichnet, geht nicht mehr verloren – die Seite wechselt danach sofort. Das Update kommt automatisch über WLAN.' },
+  ] },
   { version: '0.96.0', date: '2026-12-06', title: 'Deutlich sehen, in welchem Depot du handelst; Merkliste auf dem Infomonitor', items: [
     { type: 'besser', text: 'Das Orderticket zeigt oben deutlich, in welchem Depot du handelst – Hauptdepot (blau), Battle-Depot mit Gegner (orange) oder Clan-Fonds (violett), jeweils mit Kaufkraft. Der Kaufen-Knopf nennt das Konto, und mit einem Klick wechselst du zurück ins Hauptdepot.' },
     { type: 'besser', text: 'Bestätigungen und Ausführungsmeldungen nennen das Depot. Battle-, Fonds- und Depotansicht zeigen dasselbe farbige Kontoband.' },
