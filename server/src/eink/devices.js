@@ -24,6 +24,7 @@ import { tokenHash } from '../auth.js';
 import { cleanText, uid } from '../util.js';
 import { tzParts, isTradingDate, zonedTs } from '../calendar.js';
 import { PAGES, PAGE_IDS, pageSvg, setupSvg, withNotes, noteIdsOf, OPTIONAL_PAGES, NIGHT_PAGE } from './pages.js';
+import { visiblePages } from './livepages.js';
 import { markShown, urgentWaiting } from './notes.js';
 import { VERSION_RE } from './firmware.js';
 import { renderAll, encode, unpack2 } from './render.js';
@@ -745,11 +746,13 @@ export class Devices {
     if (!FORMATS.includes(fmt)) throw new Error('Unbekanntes Format');
     const now = this.now(), tz = this.g.cfg.timezone;
     const pr = this.prefs(p);
-    const n = pr.pages.length;
+    // bedingte Seiten (Battle live nur im Battle, Abend- & Wochenendhandel nur außerhalb der Börsenzeit, livepages.js)
+    const pages = visiblePages(this.g, p, pr.pages);
+    const n = pages.length;
     const i = ((Math.max(1, Math.floor(Number(page) || 1)) - 1) % n);
     const nw = nightWindow(pr.night, now, tz);
     const nightImg = nw.on && (wake === 'timer' || (!wake && i === 0));
-    const id = nightImg ? NIGHT_PAGE : pr.pages[i];
+    const id = nightImg ? NIGHT_PAGE : pages[i];
     // feste Takte („Alle 15 Minuten“, „Stündlich“): jeder Abruf zeichnet neu, mit der Uhrzeit des Abrufs – sonst sähe das
     // Bild bei ruhigem Markt (Wochenende) wie eingefroren aus. „Nach Börsenzeit“ und „Akku schonen“ sparen weiter (304).
     const fixed = FIXED_MODES.includes(pr.mode) && !nightImg;
@@ -767,7 +770,7 @@ export class Devices {
     else { d.lastPage = i + 1; d.nextAt = now + refresh * 1000; d.restTo = nw.on ? d.nextAt : null; }
     this.dirty.add(d.id);
     // Firmware mit Seiten-Zwischenspeicher holt gleich die übrigen Seiten: im Hintergrund vorausrendern
-    if (!prefetch && !nightImg && n > 1 && d.fw && cmpVersion(d.fw, '1.2.0') >= 0) this.#prerender(p, pr.pages, i, look);
+    if (!prefetch && !nightImg && n > 1 && d.fw && cmpVersion(d.fw, '1.2.0') >= 0) this.#prerender(p, pages, i, look);
     // Hat das Gerät schon dieses Bild – oder eins, das sich davon nur unwesentlich unterscheidet?
     const have = String(etag ?? '').split(',').map((s) => s.trim().replace(/^W\//, '')).filter(Boolean);
     const sk = `${d.id}|${i}|${id}|${fmt}|${rot}`;
@@ -785,7 +788,7 @@ export class Devices {
     if (same) { d.notModified++; this.stats.notModified++; } else this.stats.frames++;
     if (nightImg && !same) this.stats.nightFrames++;
     return {
-      body: same ? null : encode(img.levels, img.gray2, fmt, rot), etag: out, refresh, page: i + 1, pages: n, pageId: nightImg ? 'nacht' : id, pageSet: pageSetKey(pr.pages),
+      body: same ? null : encode(img.levels, img.gray2, fmt, rot), etag: out, refresh, page: i + 1, pages: n, pageId: nightImg ? 'nacht' : id, pageSet: pageSetKey(pages),
       firmware: this.#target(d), orient: orientFlags(orientOf(d)), home: HOME_MODES[pr.home].secs, rest: nw.on ? refresh : null,
       config: configHeader(d), note: img.model?.band?.id ?? '',
     };
