@@ -36,5 +36,17 @@ pio run -e x3 -t upload       # per USB flashen
 Im Selbsttest: Seitentaste kurz → Spannung der Taste anzeigen; „Weiter“ lang → Graustufen-Wahl; „Zurück“ lang → Bericht
 erneut senden; Einschaltknopf kurz oder 3 Minuten nichts → zurück. Seitentasten wecken das Gerät nie aus dem Tiefschlaf.
 
+## Tasten ab 1.3.1
+
+- Seitentasten gehen jetzt auch auf Akku: kein Light-Sleep mehr im Wachfenster (`WIBO_LIGHT_SLEEP 0`; bis 1.3.0 gingen sie
+  nur am USB-Kabel). Erst den Einschaltknopf drücken, dann sind die Seitentasten 30 s bereit.
+- „frei ab“ = beim Start gemessener Ruhewert − 250 mV (statt fest 2850 mV); ADC-Dämpfung 11 dB ausdrücklich gesetzt.
+- Jede deutliche Abweichung einer Leiter geht mit mV und Rohwert beider Leitern, USB und Light-Sleep an den Server
+  (`X-Keys`), Ruhewerte bei jedem Abruf (`X-Diag`) – im Spiel unter Gerät › Diagnose › „Tastendrücke (roh)“.
+- **Tasten einmessen:** im Spiel „Tasten einmessen“ wählen, Einschaltknopf drücken; das Gerät führt durch bis zu 6
+  Seitentasten (Einschaltknopf = fertig), speichert die Zentren im NVS (`wibokeys`) und meldet sie (`POST /api/device/keycal`).
+  Zuordnung je Taste (Weiter / Zurück / Neu laden / nichts), Grenzen von Hand und Zurücksetzen im Spiel (`X-Config kt=…`).
+- Kein `[E][vfs_api.cpp] open(): … does not exist`-Rauschen mehr im Protokoll (Dateiprüfung über `stat()`).
+
 Alles Weitere – Protokoll, Bitformat, Einstellungen, Fehlersuche, Quellen und was an der Hardware ungewiss ist:
 [`docs/INFOMONITOR.md`](../../docs/INFOMONITOR.md).

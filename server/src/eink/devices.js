@@ -19,6 +19,11 @@
 //     X-Config; Meldung im Band → X-Note
 //   - Update-Verlauf d.ota: ausgeliefertes Update, Fehlschläge, Rückfall (X-Rollback) → kein erneutes Angebot dieser Version,
 //     Meldung an den Spieler; Akku-Warnung als Push (Kategorie „einkdev“)
+// Ab Firmware 1.3.1 (Tasten, eink/keys.js):
+//   - X-Keys meldet jede deutliche Abweichung einer Tastenleiter mit mV und Rohwert beider Leitern, USB und Light-Sleep –
+//     auch ohne erkannte Taste; X-Diag dazu Ruhewerte als Rohwert, wirksame „frei ab“-Grenzen und Stand der Tastentabelle
+//   - Tasten einmessen: Spieler stößt an (d.keyCalReq → X-Config kc=1), Gerät misst und meldet (POST /api/device/keycal)
+//     → d.keyTab {rev, keys, free}; Zuordnung je Taste, Fern-Schwellen und Zurücksetzen im Spiel → X-Config kt=…
 import { randomBytes, randomInt, createHash, timingSafeEqual } from 'node:crypto';
 import { tokenHash } from '../auth.js';
 import { cleanText, uid } from '../util.js';
@@ -29,6 +34,7 @@ import { markShown, urgentWaiting } from './notes.js';
 import { VERSION_RE } from './firmware.js';
 import { renderAll, encode, unpack2 } from './render.js';
 import { cmpVersion } from './firmware.js';
+import { normTable, keyTabHeader, nextRev, KEY_ACTS, KEYCAL_REQ_MS } from './keys.js';
 
 export const KEY_PREFIX = 'wbd_';
 export const KEY_RE = /^wbd_[A-Za-z0-9_-]{40}$/;
@@ -71,15 +77,24 @@ export const REPORT_MAX = 5, KEYS_MAX = 60, EVENTS_MAX = 12;
 export const OTA_MAX_FAILS = 2;
 export const optOf = (d) => ({ ...OPT_DEFAULT, ...(d?.opt ?? {}) });
 /** X-Config für die Firmware ab 1.3.0: pu (Teilaktualisierung), pf (voll alle N), ss (Diashow, Minuten, 0 = aus), bc, g */
-export function configHeader(d) {
+/** ab 1.3.1 dazu: kt (Tastentabelle, sobald der Server eine kennt) und kc=1 (bitte Tasten einmessen) – ältere Firmware ignoriert sie */
+export function configHeader(d, now = Date.now()) {
   const o = optOf(d);
-  return `pu=${o.partial ? 1 : 0};pf=${o.fullEvery};ss=${o.slide ? o.slideMin : 0};bc=${BATT_CRIT};g=${o.gray ? 1 : 0}`;
+  const kt = keyTabHeader(d?.keyTab);
+  const kc = keyCalPending(d, now);
+  return `pu=${o.partial ? 1 : 0};pf=${o.fullEvery};ss=${o.slide ? o.slideMin : 0};bc=${BATT_CRIT};g=${o.gray ? 1 : 0}${kt ? `;${kt}` : ''}${kc ? ';kc=1' : ''}`;
 }
-const DIAG_KEYS = { mv: [0, 6000], ma: [-5000, 5000], tc: [-2730, 1500], hk: [0, 400], wm: [0, 600_000], fm: [0, 600_000], dm: [0, 600_000], am: [0, 3_600_000], i1: [-1, 4000], i2: [-1, 4000], rr: [0, 30], pn: [0, 255], pb: [0, 1], gl: [0, 9], ch: [0, 1], ob: [0, 9] };
+/** wartet eine Bitte ums Einmessen der Tasten auf das Gerät? (verfällt nach KEYCAL_REQ_MS) */
+export const keyCalPending = (d, now = Date.now()) => Number.isFinite(d?.keyCalReq) && now - d.keyCalReq < KEYCAL_REQ_MS;
+const DIAG_KEYS = {
+  mv: [0, 6000], ma: [-5000, 5000], tc: [-2730, 1500], hk: [0, 400], wm: [0, 600_000], fm: [0, 600_000], dm: [0, 600_000], am: [0, 3_600_000], i1: [-1, 4000], i2: [-1, 4000], rr: [0, 30], pn: [0, 255], pb: [0, 1], gl: [0, 9], ch: [0, 1], ob: [0, 9],
+  // ab 1.3.1: Ruhewerte als Rohwert, „frei ab“ je Leiter, Tastentabelle (Stand, Anzahl, unbestätigt), Light-Sleep, USB
+  r1: [-1, 4095], r2: [-1, 4095], f1: [0, 3300], f2: [0, 3300], kr: [0, 65535], kn: [0, 6], kp: [0, 1], ls: [0, 1], us: [0, 1],
+};
 /** X-Diag „mv=4012;ma=-12;…“ → Zahlen (unbekannte Schlüssel und Unsinn fallen weg) */
 export function parseDiag(h) {
   const out = {};
-  for (const part of String(h ?? '').slice(0, 400).split(';')) {
+  for (const part of String(h ?? '').slice(0, 600).split(';')) {
     const [k, v] = part.split('=');
     const lim = DIAG_KEYS[k?.trim()];
     const n = Number(v);
@@ -87,12 +102,22 @@ export function parseDiag(h) {
   }
   return out;
 }
-/** X-Keys „N1110/2950,P2900/1650,E-1/-1“ → [{k, l1, l2}] (N Weiter, P Zurück, E Einschaltknopf) */
+/**
+ * X-Keys → [{k, l1, l2, …}] (N Weiter, P Zurück, R Neu laden, E Einschaltknopf, - keine Taste erkannt).
+ * Bis 1.3.0 „N1110/2950“ (mV beider Leitern). Ab 1.3.1 „N2942/5/3650/8/1/-1“: dazu Rohwerte r1/r2, Bits (1 USB angeschlossen,
+ * 2 kurz vorher Light-Sleep, 4 eingemessene Tasten aktiv) und Nummer der eingemessenen Taste ix (-1 = keine).
+ */
 export function parseKeys(h) {
   const out = [];
-  for (const part of String(h ?? '').slice(0, 300).split(',')) {
-    const m = /^([NPE-])(-?\d{1,4})\/(-?\d{1,4})$/.exec(part.trim());
-    if (m && out.length < 8) out.push({ k: m[1], l1: Number(m[2]), l2: Number(m[3]) });
+  for (const part of String(h ?? '').slice(0, 800).split(',')) {
+    const m = /^([NPRE-])(-?\d{1,4})\/(-?\d{1,4})(?:\/(-?\d{1,4})\/(-?\d{1,4})\/([0-7])\/(-?\d))?$/.exec(part.trim());
+    if (!m || out.length >= 12) continue;
+    const k = { k: m[1], l1: Number(m[2]), l2: Number(m[3]) };
+    if (m[4] !== undefined) {
+      const fl = Number(m[6]);
+      Object.assign(k, { r1: Math.max(-1, Math.min(4095, Number(m[4]))), r2: Math.max(-1, Math.min(4095, Number(m[5]))), usb: !!(fl & 1), light: !!(fl & 2), tab: !!(fl & 4), ix: Math.max(-1, Math.min(5, Number(m[7]))) });
+    }
+    out.push(k);
   }
   return out;
 }
@@ -321,7 +346,7 @@ export class Devices {
     this.cache = new Map();     // Bild je Spieler/Seite/Akku-Stufe
     /** zuletzt an ein Gerät gesendetes Bild je Seite/Format: {tag, model, at} – für „nur bei echter Änderung neu zeichnen“ (nur im Speicher) */
     this.sent = new Map();
-    this.stats = { pairStarts: 0, paired: 0, pairFails: 0, frames: 0, notModified: 0, softNotModified: 0, nightFrames: 0, prefetches: 0, prerenders: 0, errors: 0, renders: 0, renderMs: 0, setupScreens: 0, ota: 0, reports: 0, notesDone: 0 };
+    this.stats = { pairStarts: 0, paired: 0, pairFails: 0, frames: 0, notModified: 0, softNotModified: 0, nightFrames: 0, prefetches: 0, prerenders: 0, errors: 0, renders: 0, renderMs: 0, setupScreens: 0, ota: 0, reports: 0, notesDone: 0, keyCals: 0 };
     /** Renderzeit je Seite seit dem Start: id → {n, ms, max} (Admin-Kennzahlen) */
     this.pageRender = new Map();
     /** Spieler, deren Seiten gerade im Hintergrund vorausgerendert werden */
@@ -572,14 +597,25 @@ export class Devices {
     const o = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
     const adc = o(b.adc), bat = o(b.bat), wifi = o(b.wifi), mem = o(b.mem), t = o(b.t), ota = o(b.ota), cfg = o(b.cfg), part = o(b.partial);
     const ssid = typeof wifi.ssid === 'string' ? wifi.ssid.slice(0, 32) : '';
-    const kOf = (k) => (['N', 'P', 'E', '-'].includes(k) ? k : '-');
-    const keys = (Array.isArray(b.keys) ? b.keys : []).slice(0, 8).map((k) => ({ k: kOf(k?.k), l1: num(k?.l1, -1, 4000), l2: num(k?.l2, -1, 4000) }));
+    const kOf = (k) => (['N', 'P', 'R', 'E', '-'].includes(k) ? k : '-');
+    // ab 1.3.1 je Druck auch Rohwerte, Bits (1 USB, 2 nach Light-Sleep, 4 eingemessen) und Nummer der eingemessenen Taste
+    const keys = (Array.isArray(b.keys) ? b.keys : []).slice(0, 12).map((k) => {
+      const x = { k: kOf(k?.k), l1: num(k?.l1, -1, 4000), l2: num(k?.l2, -1, 4000) };
+      if (k?.r1 === undefined) return x;
+      const fl = num(k?.fl, 0, 7) ?? 0;
+      return { ...x, r1: num(k.r1, -1, 4095), r2: num(k?.r2, -1, 4095), usb: !!(fl & 1), light: !!(fl & 2), tab: !!(fl & 4), ix: num(k?.ix, -1, 5) ?? -1 };
+    });
     const r = {
       at: this.now(), reason: ['selftest', 'selftest-ende'].includes(b.reason) ? b.reason : 'selftest',
       fw: VERSION_RE.test(String(b.fw ?? '')) ? b.fw : null, wake: cleanText(String(b.wake ?? ''), 20), reset: num(b.reset, 0, 30),
       adc: {
         l1: num(adc.l1, -1, 4000), l2: num(adc.l2, -1, 4000), key: kOf(adc.key), i1: num(adc.i1, -1, 4000), i2: num(adc.i2, -1, 4000),
         idle: num(adc.idle, 0, 4000), b1: (Array.isArray(adc.b1) ? adc.b1 : []).slice(0, 3).map((x) => num(x, 0, 4000)), b2: num(adc.b2, 0, 4000),
+        // ab 1.3.1: Rohwerte jetzt und in Ruhe, „frei ab“ Leiter 2 (idle = Leiter 1), Tastentabelle, Light-Sleep, USB
+        ...(adc.r1 !== undefined ? {
+          r1: num(adc.r1, -1, 4095), r2: num(adc.r2, -1, 4095), ir1: num(adc.ir1, -1, 4095), ir2: num(adc.ir2, -1, 4095), f2: num(adc.f2, 0, 4000),
+          kn: num(adc.kn, 0, 6), kr: num(adc.kr, 0, 65535), ls: !!adc.ls, us: !!adc.us,
+        } : {}),
       },
       keys,
       bat: { ok: !!bat.ok, soc: num(bat.soc, -1, 100), mv: num(bat.mv, -1, 6000), ma: num(bat.ma, -5000, 5000), avg: num(bat.avg, -5000, 5000), tc: num(bat.tc, -2730, 1500), chg: !!bat.chg },
@@ -593,11 +629,93 @@ export class Devices {
     const list = Array.isArray(d.reports) ? d.reports : (d.reports = []);
     list.push(r);
     if (list.length > REPORT_MAX) list.splice(0, list.length - REPORT_MAX);
-    this.#keys(d, keys.filter((k) => k.k !== '-'));
+    this.#keys(d, keys.filter((k) => k.k !== '-' || k.r1 !== undefined));   // Abweichungen ohne erkannte Taste (ab 1.3.1) zählen mit
     if (r.ota.rb) this.#rolledBack(d, r.ota.rb);
     this.stats.reports++;
     this.#save(d);
     return r;
+  }
+
+  // ---------------------------------------------------------------- Tasten einmessen (ab Firmware 1.3.1, eink/keys.js)
+  /**
+   * Ergebnis des Einmess-Assistenten am Gerät (POST /api/device/keycal): {status: ok|abbruch|zeit, keys: [{l, mv, raw}],
+   * free: [f1, f2], idle: {m1, m2, r1, r2}}. Jede Antwort löscht die Bitte ums Einmessen; „ok“ mit Tasten wird die neue
+   * Tastentabelle (neuer Stand, Vorgabe-Zuordnung).
+   * @returns {{ok: boolean, rev: number, error?: string}} rev = Stand der gespeicherten Tabelle (0 = nichts gespeichert)
+   */
+  saveKeyCal(d, body = {}) {
+    const b = body && typeof body === 'object' && !Array.isArray(body) ? body : {};
+    const status = ['ok', 'abbruch', 'zeit'].includes(b.status) ? b.status : 'abbruch';
+    const idle = b.idle && typeof b.idle === 'object' ? b.idle : {};
+    const im = [num(idle.m1, -1, 4000), num(idle.m2, -1, 4000)];
+    d.keyCalReq = null;
+    if (status !== 'ok' || !Array.isArray(b.keys) || !b.keys.length) {
+      this.#event(d, 'tasten-abbruch', { status });
+      this.#save(d);
+      return { ok: true, rev: 0 };
+    }
+    let t;
+    try {
+      // „frei ab“ vom Gerät übernehmen, wenn es zu den Zentren passt – sonst wie die Firmware berechnen
+      try { t = normTable(b.keys, { free: Array.isArray(b.free) ? b.free : null, idle: im }); } catch { t = normTable(b.keys, { idle: im }); }
+    } catch (e) {
+      this.#save(d);
+      return { ok: false, rev: 0, error: e.message };
+    }
+    d.keyTab = { rev: nextRev(d.keyTab), at: this.now(), src: 'geraet', keys: t.keys, free: t.free, idle: { m1: im[0], m2: im[1], r1: num(idle.r1, -1, 4095), r2: num(idle.r2, -1, 4095) } };
+    this.#event(d, 'tasten', { n: t.keys.length });
+    this.stats.keyCals++;
+    this.#save(d);
+    return { ok: true, rev: d.keyTab.rev };
+  }
+
+  /**
+   * Tasten im Spiel (PATCH /api/eink/devices/:id {keys}):
+   *   {cal: true|false}       Einmessen am Gerät anstoßen bzw. die Bitte zurücknehmen (wirkt beim nächsten Abruf)
+   *   {act: ['N','P',…]}      Zuordnung je eingemessener Taste (Reihenfolge der Tabelle): N Weiter, P Zurück, R Neu laden, X nichts
+   *   {table: [{l, mv}], free: [f1, f2]}  Fern-Schwellen: Zentren je Taste und „frei ab“ je Leiter (0 = automatisch) von Hand
+   *   {reset: true}           Einmessung zurücksetzen (Gerät nutzt wieder die Standardgrenzen)
+   */
+  setKeys(p, id, o) {
+    const d = this.#own(p, id);
+    if (!o || typeof o !== 'object' || Array.isArray(o)) throw new Error('Angaben fehlen');
+    const cur = d.keyTab ?? null;
+    const idle = [d.kv?.i1 ?? cur?.idle?.m1 ?? -1, d.kv?.i2 ?? cur?.idle?.m2 ?? -1];
+    if (o.cal !== undefined) {
+      d.keyCalReq = o.cal ? this.now() : null;
+      if (o.cal) this.#event(d, 'tasten-angefordert');
+    } else if (o.reset === true) {
+      if (!cur?.keys?.length && !(cur?.free ?? []).some(Boolean)) throw new Error('Es gibt keine Einmessung zum Zurücksetzen');
+      d.keyTab = { rev: nextRev(cur), at: this.now(), src: 'zurueck', keys: [], free: [0, 0] };
+      this.#event(d, 'tasten-zurueck');
+    } else if (o.act !== undefined) {
+      if (!cur?.keys?.length) throw new Error('Noch keine eingemessenen Tasten');
+      if (!Array.isArray(o.act) || o.act.length !== cur.keys.length) throw new Error(`Zuordnung für ${cur.keys.length} Tasten erwartet`);
+      const act = o.act.map(String);
+      if (act.some((a) => !KEY_ACTS[a])) throw new Error('Unbekannte Wirkung');
+      if (!act.some((a) => a === 'N') || !act.some((a) => a === 'P')) throw new Error('Mindestens eine Taste muss „Weiter“ und eine „Zurück“ sein');
+      if (act.every((a, i) => a === cur.keys[i].act)) return this.view(d);
+      d.keyTab = { ...cur, rev: nextRev(cur), at: this.now(), keys: cur.keys.map((k, i) => ({ ...k, act: act[i] })) };
+    } else if (o.table !== undefined) {
+      const t = normTable(o.table, { free: Array.isArray(o.free) ? o.free : null, idle });
+      if (t.keys.length && (!t.keys.some((k) => k.act === 'N') || !t.keys.some((k) => k.act === 'P'))) throw new Error('Mindestens eine Taste muss „Weiter“ und eine „Zurück“ sein');
+      d.keyTab = { rev: nextRev(cur), at: this.now(), src: 'fern', keys: t.keys, free: t.free };
+      this.#event(d, 'tasten-fern', { n: t.keys.length });
+    } else throw new Error('Unbekannte Angabe');
+    this.#save(d);
+    return this.view(d);
+  }
+
+  /** Tastenzustand für den Spieler (Einstellungen › Infomonitor › Gerät) */
+  keysView(d) {
+    const t = d.keyTab;
+    return {
+      calRequested: keyCalPending(d, this.now()) ? d.keyCalReq : null,
+      tab: t ? { rev: t.rev, at: t.at, src: t.src ?? null, keys: (t.keys ?? []).map((k) => ({ l: k.l, mv: k.mv, raw: k.raw ?? -1, act: k.act })), free: t.free ?? [0, 0] } : null,
+      // Stand am Gerät (X-Diag): gleich = übernommen
+      deviceRev: Number.isFinite(d.kv?.kr) ? d.kv.kr : null, devicePending: d.kv?.kp === 1,
+      acts: KEY_ACTS,
+    };
   }
 
   /** Geräte-Einstellungen ändern (fehlende Angaben bleiben) – wirken beim nächsten Abruf (X-Config) */
@@ -790,7 +908,7 @@ export class Devices {
     return {
       body: same ? null : encode(img.levels, img.gray2, fmt, rot), etag: out, refresh, page: i + 1, pages: n, pageId: nightImg ? 'nacht' : id, pageSet: pageSetKey(pages),
       firmware: this.#target(d), orient: orientFlags(orientOf(d)), home: HOME_MODES[pr.home].secs, rest: nw.on ? refresh : null,
-      config: configHeader(d), note: img.model?.band?.id ?? '',
+      config: configHeader(d, this.now()), note: img.model?.band?.id ?? '',
     };
   }
 
@@ -870,7 +988,7 @@ export class Devices {
     return {
       id: d.id, name: d.name, model: d.model, created: d.created, lastSeen: d.lastSeen, battery: d.battery, rssi: d.rssi, fw: d.fw, blocked: !!d.blocked, ready: !!d.keyHash, fetches: d.fetches,
       orient: orientOf(d), update: this.updateState(d), power: this.powerState(d), forecast: fc ? { days: fc.days === Infinity ? 999 : fc.days, text: fc.text } : null,
-      opt: optOf(d), diag: this.diagView(d),
+      opt: optOf(d), diag: this.diagView(d), keys: this.keysView(d),
     };
   }
 
@@ -983,7 +1101,15 @@ export class Devices {
       geraete: live.map((d, i) => ({
         nr: i + 1, fw: d.fw ?? null, model: d.model ?? null, zuletztVorStunden: Math.round((t - d.lastSeen) / 360_000) / 10, akku: d.battery ?? null,
         opt: optOf(d), kennwerte: d.kv ? { ...d.kv, at: undefined, vorStunden: Math.round((t - d.kv.at) / 360_000) / 10 } : null,
-        tasten: (d.keys ?? []).slice(-30).map((k) => ({ k: k.k, l1: k.l1, l2: k.l2 })),
+        // ab 1.3.1 mit Rohwerten, USB, Light-Sleep und Nummer der eingemessenen Taste
+        tasten: (d.keys ?? []).slice(-30).map((k) => ({ k: k.k, l1: k.l1, l2: k.l2, ...(k.r1 !== undefined ? { r1: k.r1, r2: k.r2, usb: !!k.usb, light: !!k.light, tab: !!k.tab, ix: k.ix } : {}) })),
+        ruhewerte: d.kv ? { l1: d.kv.i1 ?? null, l2: d.kv.i2 ?? null, roh1: d.kv.r1 ?? null, roh2: d.kv.r2 ?? null, freiAb1: d.kv.f1 ?? null, freiAb2: d.kv.f2 ?? null, lightSleep: d.kv.ls ?? null } : null,
+        tastenTabelle: d.keyTab ? {
+          stand: d.keyTab.rev, quelle: d.keyTab.src ?? null, vorStunden: Math.round((t - (d.keyTab.at ?? t)) / 360_000) / 10, freiAb: d.keyTab.free ?? [0, 0],
+          zentren: (d.keyTab.keys ?? []).map((k) => ({ leiter: k.l, mv: k.mv, roh: k.raw ?? -1, wirkung: k.act })), ruhe: d.keyTab.idle ?? null,
+          amGeraet: d.kv?.kr ?? null,
+        } : null,
+        einmessenAngefordert: keyCalPending(d, t),
         berichte: (d.reports ?? []).map((r) => ({ ...r, at: undefined, vorStunden: Math.round((t - r.at) / 360_000) / 10, wifi: { ...r.wifi, ssidHint: undefined } })),
         ereignisse: (d.events ?? []).map((e) => ({ ...e, t: undefined, vorStunden: Math.round((t - e.t) / 360_000) / 10 })),
         update: d.ota ? { v: d.ota.v, fails: d.ota.fails ?? 0, blocked: !!d.ota.blocked, rueckfall: !!d.ota.rb, offen: !!d.ota.open } : null,

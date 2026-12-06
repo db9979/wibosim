@@ -19,9 +19,12 @@
 //   POST /api/device/status        {battery, rssi, fw}
 //   POST /api/device/report        Selbsttest-Bericht (ab 1.3.0, JSON; SSID wird nur gehasht gespeichert)
 //   POST /api/device/note/done     {id} Meldung im Band erledigt (ab 1.3.0; gilt auch im Posteingang als gelesen)
+//   POST /api/device/keycal        Ergebnis „Tasten einmessen“ (ab 1.3.1): {status: ok|abbruch|zeit, keys: [{l, mv, raw}], free, idle}
+//                                  → {ok, rev}; X-Config trägt danach kt=… (Tastentabelle) bzw. kc=1 (bitte einmessen)
 //   GET  /api/device/firmware      OTA-Abbild (nur App) mit X-Firmware-Version und X-Firmware-Sha256
 // Spieler:   GET /api/eink · PUT /api/eink/prefs · PUT /api/eink/view · POST /api/eink/pair · PATCH|DELETE /api/eink/devices/:id
-//            (PATCH: {name} | {orient} | {opt: Geräte-Einstellungen} | {otaRetry: true})
+//            (PATCH: {name} | {orient} | {opt: Geräte-Einstellungen} | {otaRetry: true}
+//             | {keys: {cal} | {act} | {table, free} | {reset}} – Tasten einmessen, Zuordnung, Fern-Schwellen, ab Firmware 1.3.1)
 //            GET /api/eink/preview/:page (PNG) · GET /api/eink/preview-setup (PNG)
 //            /api/eink/view {qr, fill, range, big}: Anzeige (QR-Codes, Kursbilder, Großanzeige; eink/livepages.js)
 // Admin:     GET /api/admin/eink · POST /api/admin/eink/:id {op: block|unblock|revoke}
@@ -109,6 +112,11 @@ export function installEink(app, ctx) {
     const r = devices.saveReport(req.device, req.body);
     noStore(res).json({ ok: true, at: r.at });
   });
+  app.post('/api/device/keycal', deviceLimit, device, (req, res) => {
+    const r = devices.saveKeyCal(req.device, req.body);
+    // auch eine ungültige Tabelle mit 200 beantworten (rev 0): sonst schickte das Gerät sie bei jedem Abruf erneut
+    noStore(res).json(r.ok ? r : { ...r, code: 'invalid' });
+  });
   app.post('/api/device/note/done', deviceLimit, device, (req, res) => {
     const r = markDone(game, req.owner, req.body?.id);
     if (r.ok) devices.stats.notesDone++;
@@ -139,6 +147,7 @@ export function installEink(app, ctx) {
     const b = req.body ?? {};
     if (b.name !== undefined) return devices.rename(req.player, req.params.id, b.name);
     if (b.opt !== undefined) return devices.setOpt(req.player, req.params.id, b.opt);
+    if (b.keys !== undefined) return devices.setKeys(req.player, req.params.id, b.keys);
     if (b.otaRetry === true) return devices.retryOta(req.player, req.params.id);
     if (b.orient !== undefined) return devices.setOrient(req.player, req.params.id, b.orient);
     return devices.rename(req.player, req.params.id, b.name);

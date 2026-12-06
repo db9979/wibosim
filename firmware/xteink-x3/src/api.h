@@ -42,6 +42,9 @@ uint8_t grayLut();
 void setExtra(const String &diag, const String &keys, const String &rollback);
 // Selbsttest-Bericht (JSON) an den Server: POST /api/device/report; true = angenommen
 bool report(const Settings &s, const String &json);
+// Ergebnis „Tasten einmessen“ (ab 1.3.1, JSON) an den Server: POST /api/device/keycal; liefert den Stand (rev) der
+// Tastentabelle beim Server, 0 = nur angenommen (z. B. Abbruch), -1 = nicht angenommen (Netz/Server)
+int keyCal(const Settings &s, const String &json);
 // Meldung im Band als gelesen markieren: POST /api/device/note/done {id}; true = erledigt
 bool noteDone(const Settings &s, const String &id);
 bool pairStart(const Settings &s, Pairing &p);

@@ -9,6 +9,8 @@
 // Ab 1.3.0: Selbsttest („Zurück“ 5 s halten), Meldung als gelesen („Weiter“ 3 s halten), Graustufen einmessen (im
 // Selbsttest „Weiter“ lang), Teilaktualisierung (Versuch, im Spiel schaltbar), Diashow am Netzteil, „Bitte laden“ bei
 // kritischem Akku, Rückfall auf die vorige Firmware nach misslungenem Update (rollback.h), Kennwerte bei jedem Abruf.
+// Ab 1.3.1: Seitentasten auch auf Akku (kein Light-Sleep im Wachfenster), Rohdaten jeder Tastenabweichung (X-Keys), Tasten
+// einmessen auf Bitte aus dem Spiel (X-Config kc=1, keyCalib), Tastentabelle aus dem Spiel (X-Config kt=…, hw.h).
 #include <Arduino.h>
 #include <WiFi.h>
 #include <esp_ota_ops.h>
@@ -492,22 +494,35 @@ const char *wakeText() {
     default: return "anderer";
   }
 }
-char keyChar(uint8_t key, uint8_t power) { return power ? 'E' : key == hw::NEXT ? 'N' : key == hw::PREV ? 'P' : '-'; }
-const char *keyName(uint8_t key, bool power) { return power ? "Einschaltknopf" : key == hw::NEXT ? "Weiter" : key == hw::PREV ? "Zurück" : "keine"; }
+char keyChar(uint8_t key, uint8_t power) {
+  return power ? 'E' : key == hw::NEXT ? 'N' : key == hw::PREV ? 'P' : key == hw::RELOAD ? 'R' : '-';
+}
+const char *keyName(uint8_t key, bool power) {
+  return power ? "Einschaltknopf" : key == hw::NEXT ? "Weiter" : key == hw::PREV ? "Zurück" : key == hw::RELOAD ? "Neu laden" : "keine";
+}
 
-// X-Diag: kompakte Kennwerte für den Server (Einmessen aus der Ferne, Diagnose)
+// X-Diag: kompakte Kennwerte für den Server (Einmessen aus der Ferne, Diagnose). Ab 1.3.1 bei jedem Abruf, dazu Ruhewerte
+// als Rohwert (r1/r2), wirksame „frei ab“-Grenzen (f1/f2), Stand der Tastentabelle (kr, kn Tasten, kp unbestätigt),
+// Light-Sleep beim Warten (ls) und USB (us)
 String diagHeader() {
   const hw::Fuel f = hw::fuel();
-  int i1, i2;
+  int i1, i2, r1, r2, f1, f2;
   hw::idleMv(i1, i2);
+  hw::idleRaw(r1, r2);
+  hw::freeMv(f1, f2);
+  const hw::KeyTable &kt = hw::keyTable();
   String d = String("mv=") + f.mv + ";ma=" + f.ma + ";tc=" + (f.ok ? f.temp10 : -2730) + ";hk=" + (ESP.getFreeHeap() / 1024) +
              ";wm=" + rtcT.wifi + ";fm=" + rtcT.fetch + ";dm=" + rtcT.draw + ";am=" + rtcT.awake + ";i1=" + i1 + ";i2=" + i2 +
+             ";r1=" + r1 + ";r2=" + r2 + ";f1=" + f1 + ";f2=" + f2 + ";kr=" + kt.rev + ";kn=" + kt.n + ";kp=" + kt.pending +
+             ";ls=" + (WIBO_LIGHT_SLEEP ? 1 : 0) + ";us=" + (hw::usbPlugged() ? 1 : 0) +
              ";rr=" + (int)esp_reset_reason() + ";pn=" + rtcPartialN + ";pb=" + (rtcPartialBad ? 1 : 0) + ";gl=" + api::grayLut() +
              ";ch=" + ((f.ok && f.ma > WIBO_CHARGE_MA) || hw::usbPlugged() ? 1 : 0);
   if (rollback::pending()) d += String(";ob=") + rollback::boots();
   return d;
 }
-// X-Keys: Tastendrücke seit dem letzten Senden („N1110/2950,P2900/1650“)
+// X-Keys: Tastendrücke seit dem letzten Senden. Ab 1.3.1 jede deutliche Abweichung einer Leiter, auch ohne erkannte Taste:
+// „N2942/5/3650/8/1/-1“ = Taste, mV L1/L2, Rohwert L1/L2, Bits (1 USB, 2 nach Light-Sleep, 4 eingemessen), Nummer der
+// eingemessenen Taste (-1 = keine). Bis 1.3.0 nur „N1110/2950“.
 String keysHeader() {
   hw::KeySample k[hw::kMaxSamples];
   const int n = hw::samples(k, hw::kMaxSamples);
@@ -515,9 +530,21 @@ String keysHeader() {
   for (int i = 0; i < n; i++) {
     if (i) out += ',';
     out += keyChar(k[i].key, k[i].power);
-    out += String(k[i].l1) + "/" + k[i].l2;
+    out += String(k[i].l1) + "/" + k[i].l2 + "/" + k[i].r1 + "/" + k[i].r2 + "/" + k[i].flags + "/" + k[i].idx;
   }
   return out;
+}
+
+// Tastentabelle für Anzeige und Bericht: „L1 1110 Weiter, …“
+String keyTableText() {
+  const hw::KeyTable &t = hw::keyTable();
+  if (!t.n) return "Standardgrenzen";
+  String s;
+  for (int i = 0; i < t.n; i++) {
+    if (i) s += ", ";
+    s += String("L") + t.k[i].ladder + " " + t.k[i].mv + " " + keyName(t.k[i].act, false);
+  }
+  return s;
 }
 
 String jsonEsc(const String &s) {
@@ -545,13 +572,19 @@ String reportJson(const char *reason) {
   String keys;
   for (int i = 0; i < n; i++) {
     if (i) keys += ',';
-    keys += String("{\"k\":\"") + keyChar(k[i].key, k[i].power) + "\",\"l1\":" + k[i].l1 + ",\"l2\":" + k[i].l2 + "}";
+    keys += String("{\"k\":\"") + keyChar(k[i].key, k[i].power) + "\",\"l1\":" + k[i].l1 + ",\"l2\":" + k[i].l2 + ",\"r1\":" + k[i].r1 +
+            ",\"r2\":" + k[i].r2 + ",\"fl\":" + k[i].flags + ",\"ix\":" + k[i].idx + "}";
   }
   const int bands[] = {WIBO_BTN1_BANDS};
+  int r1, r2, f1, f2;
+  hw::idleRaw(r1, r2);
+  hw::freeMv(f1, f2);
   String j = String("{\"reason\":") + jsonEsc(reason) + ",\"fw\":\"" WIBO_FW_VERSION "\",\"wake\":" + jsonEsc(wakeText()) +
              ",\"reset\":" + (int)esp_reset_reason();
-  j += String(",\"adc\":{\"l1\":") + a.l1 + ",\"l2\":" + a.l2 + ",\"key\":\"" + keyChar(a.key, a.power) + "\",\"i1\":" + i1 + ",\"i2\":" + i2 +
-       ",\"idle\":" + WIBO_BTN_IDLE_MV + ",\"b1\":[" + bands[0] + "," + bands[1] + "," + bands[2] + "],\"b2\":" + WIBO_BTN2_SPLIT_MV + "}";
+  j += String(",\"adc\":{\"l1\":") + a.l1 + ",\"l2\":" + a.l2 + ",\"r1\":" + a.r1 + ",\"r2\":" + a.r2 + ",\"key\":\"" + keyChar(a.key, a.power) +
+       "\",\"i1\":" + i1 + ",\"i2\":" + i2 + ",\"ir1\":" + r1 + ",\"ir2\":" + r2 + ",\"idle\":" + f1 + ",\"f2\":" + f2 + ",\"b1\":[" + bands[0] +
+       "," + bands[1] + "," + bands[2] + "],\"b2\":" + WIBO_BTN2_SPLIT_MV + ",\"kn\":" + hw::keyTable().n + ",\"kr\":" + hw::keyTable().rev +
+       ",\"ls\":" + (WIBO_LIGHT_SLEEP ? 1 : 0) + ",\"us\":" + (hw::usbPlugged() ? 1 : 0) + "}";
   j += String(",\"keys\":[") + keys + "]";
   j += String(",\"bat\":{\"ok\":") + (f.ok ? 1 : 0) + ",\"soc\":" + f.soc + ",\"mv\":" + f.mv + ",\"ma\":" + f.ma + ",\"avg\":" + f.avgMa +
        ",\"tc\":" + (f.ok ? f.temp10 : -2730) + ",\"chg\":" + (hw::charging() ? 1 : 0) + "}";
@@ -583,6 +616,134 @@ bool sendReport(const char *reason) {
   if (ok) hw::clearSamples();
   radioOff();
   return ok;
+}
+
+// ---------------------------------------------------------------- Tasten einmessen (ab 1.3.1)
+// Im Spiel angestoßen (X-Config kc=1). Das Gerät nimmt jede neue, stabile Abweichung einer Leiter als nächste Taste, bis
+// 6 verschiedene gemessen sind, der Einschaltknopf gedrückt wird oder 2 Minuten um sind. Ergebnis: Zentren je Leiter →
+// Grenzen in der Mitte zwischen benachbarten Zentren, „frei ab“ in der Mitte zwischen oberstem Zentrum und Ruhewert;
+// Zuordnung je Leiter in Reihenfolge der Zentren abwechselnd Weiter/Zurück (im Spiel änderbar). Gespeichert im NVS, an den
+// Server gemeldet (POST /api/device/keycal).
+
+// Bericht an den Server (WLAN nur dafür); ok = Tabelle mitschicken. true = angenommen
+bool uploadKeyCal(const char *status, bool withTable) {
+  if (WiFi.status() != WL_CONNECTED) {
+    hw::setLowPower(false);
+    if (connectWifi() != Net::OK) {
+      Serial.println("[tasten] kein WLAN – Einmessung beim nächsten Abruf melden");
+      radioOff();
+      return false;
+    }
+  }
+  const hw::KeyTable &t = hw::keyTable();
+  int i1, i2, r1, r2;
+  hw::idleMv(i1, i2);
+  hw::idleRaw(r1, r2);
+  String j = String("{\"status\":\"") + status + "\",\"fw\":\"" WIBO_FW_VERSION "\",\"idle\":{\"m1\":" + i1 + ",\"m2\":" + i2 + ",\"r1\":" + r1 +
+             ",\"r2\":" + r2 + "}";
+  if (withTable) {
+    j += String(",\"free\":[") + t.free[0] + "," + t.free[1] + "],\"keys\":[";
+    for (int i = 0; i < t.n; i++) {
+      if (i) j += ',';
+      j += String("{\"l\":") + t.k[i].ladder + ",\"mv\":" + t.k[i].mv + ",\"raw\":" + t.k[i].raw + "}";
+    }
+    j += "]";
+  }
+  j += "}";
+  const int rev = api::keyCal(cfg, j);
+  if (rev < 0) return false;
+  if (withTable) {
+    // rev 0 = Server hat die Tabelle nicht übernommen (ungültig): am Gerät behalten, aber nicht erneut senden
+    hw::KeyTable c = t;
+    if (rev > 0) c.rev = (uint16_t)rev;
+    c.pending = 0;
+    hw::setKeyTable(c);
+  }
+  return true;
+}
+
+bool keyCalDone = false;  // je Wachphase höchstens einmal (falls der Server die Bitte noch nicht gelöscht hat)
+
+void keyCalib() {
+  keyCalDone = true;
+  Serial.println("[tasten] Einmessen gestartet");
+  radioOff();
+  struct M {
+    int l, mv, raw;
+  } got[hw::kMaxCal];
+  int n = 0;
+  const uint32_t t0 = millis();
+  const char *status = "zeit";
+  String hint = "Das Gerät erkennt jede Seitentaste selbst - die Reihenfolge ist egal.";
+  for (;;) {
+    String head = String("Drücke jetzt Taste ") + (n + 1) + " von " + hw::kMaxCal + ": eine beliebige, noch nicht gemessene Seitentaste, etwa eine halbe Sekunde, dann loslassen.";
+    String done = "Gemessen: ";
+    for (int i = 0; i < n; i++) done += String(i ? ", " : "") + "L" + got[i].l + " " + got[i].mv + " mV";
+    if (!n) done += "noch keine";
+    const char *lines[] = {head.c_str(), done.c_str(), hint.c_str(),
+                           "Nach jedem Druck warten, bis sich die Anzeige erneuert hat. Einschaltknopf: fertig (ohne gemessene Taste: abbrechen). Nach 2 Minuten endet es von selbst."};
+    screens::message("Tasten einmessen", lines, 4);
+    forgetShown();
+    if (n >= hw::kMaxCal) { status = "ok"; break; }
+    const uint32_t used = millis() - t0;
+    if (used >= WIBO_KEYCAL_MS) { status = n ? "ok" : "zeit"; break; }
+    int mv = 0, raw = 0;
+    const int r = hw::measureKey(WIBO_KEYCAL_MS - used, mv, raw);
+    if (r == 0) { status = n ? "ok" : "zeit"; break; }
+    if (r < 0) { status = n ? "ok" : "abbruch"; break; }
+    bool dup = false;
+    for (int i = 0; i < n; i++) dup |= got[i].l == r && abs(got[i].mv - mv) < 150;
+    if (dup) {
+      hint = String("Diese Taste (L") + r + ", " + mv + " mV) ist schon gemessen - bitte eine andere.";
+      continue;
+    }
+    got[n++] = M{r, mv, raw};
+    hint = String("Taste ") + n + ": Leiter " + r + ", " + mv + " mV (roh " + raw + ").";
+    Serial.printf("[tasten] Einmessen: Taste %d = Leiter %d, %d mV (roh %d)\n", n, r, mv, raw);
+  }
+  Serial.printf("[tasten] Einmessen beendet (%s, %d Tasten)\n", status, n);
+  if (!n) {
+    uploadKeyCal(status, false);  // nur die Bitte beim Server löschen; die bisherige Einstellung bleibt
+    const char *lines[] = {"Keine Taste gemessen - es bleibt bei der bisherigen Einstellung.", "Neu starten: im Spiel erneut \"Tasten einmessen\" wählen."};
+    screens::message("Einmessen abgebrochen", lines, 2);
+    forgetShown();
+    delay(2000);
+    return;
+  }
+  // Tabelle bauen: je Leiter nach Zentrum sortiert, abwechselnd Weiter/Zurück
+  hw::KeyTable t;
+  t.rev = hw::keyTable().rev;
+  t.pending = 1;
+  int i1, i2;
+  hw::idleMv(i1, i2);
+  for (int l = 1; l <= 2; l++) {
+    int top = -1, k = 0;
+    for (;;) {  // aufsteigend einsammeln
+      int best = -1;
+      for (int i = 0; i < n; i++) {
+        if (got[i].l != l) continue;
+        bool taken = false;
+        for (int j = 0; j < t.n; j++) taken |= t.k[j].ladder == l && t.k[j].mv == got[i].mv;
+        if (!taken && (best < 0 || got[i].mv < got[best].mv)) best = i;
+      }
+      if (best < 0) break;
+      t.k[t.n++] = hw::CalKey{(uint8_t)l, (uint8_t)(k % 2 ? hw::PREV : hw::NEXT), (int16_t)got[best].mv, (int16_t)got[best].raw};
+      top = got[best].mv;
+      k++;
+    }
+    const int idle = l == 1 ? i1 : i2;
+    t.free[l - 1] = top < 0 ? 0 : (int16_t)(idle > top + 100 ? (top + idle) / 2 : min(3300, top + 250));
+  }
+  hw::setKeyTable(t);
+  const bool sent = uploadKeyCal("ok", true);
+  String a = String(n) + " Taste" + (n == 1 ? "" : "n") + " gemessen: " + keyTableText() + ".";
+  const char *lines[] = {a.c_str(),
+                         n < hw::kMaxCal ? "Nicht gemessene Tasten werden der nächstgelegenen gemessenen zugeordnet." : "Alle Seitentasten gemessen.",
+                         sent ? "Die Zuordnung (Weiter / Zurück / Neu laden / nichts) lässt sich im Spiel ändern: Einstellungen > Infomonitor > Gerät."
+                              : "Der Server hat das Ergebnis noch nicht - das Gerät meldet es beim nächsten Abruf."};
+  screens::message("Tasten eingemessen", lines, 3);
+  forgetShown();
+  delay(3000);
 }
 
 // Graustufen einmessen: Kandidaten durchblättern, „Weiter“ lang = übernehmen (Neustart), Einschaltknopf = abbrechen
@@ -629,10 +790,14 @@ void selfTest() {
     const hw::Fuel f = hw::fuel();
     const hw::Adc a = hw::readAdc();
     const int bands[] = {WIBO_BTN1_BANDS};
+    int f1, f2;
+    hw::freeMv(f1, f2);
     String l1 = String("Firmware ") + WIBO_FW_VERSION + ", Partition " + rollback::partition() + ", Weckgrund: " + wakeText();
-    String l2 = String("Tasten jetzt: L1 ") + a.l1 + " mV, L2 " + a.l2 + " mV -> " + keyName(a.key, a.power);
+    String l2 = String("Tasten jetzt: L1 ") + a.l1 + " mV (roh " + a.r1 + "), L2 " + a.l2 + " mV (roh " + a.r2 + ") -> " + keyName(a.key, a.power);
     String l3 = String("Letzte Taste: ") + lastKey;
-    String l4 = String("Grenzen: frei ab ") + WIBO_BTN_IDLE_MV + "; L1 " + bands[0] + "/" + bands[1] + "/" + bands[2] + "; L2 " + WIBO_BTN2_SPLIT_MV + " mV";
+    String l4 = String("Grenzen: frei ab ") + f1 + "/" + f2 + " mV; " +
+                (hw::keyTable().n ? String("eingemessen: ") + keyTableText()
+                                  : String("L1 ") + bands[0] + "/" + bands[1] + "/" + bands[2] + "; L2 " + WIBO_BTN2_SPLIT_MV + " mV");
     String l5 = f.ok ? String("Akku ") + f.soc + " %, " + f.mv + " mV, " + f.ma + " mA, " + (f.temp10 / 10) + "," + abs(f.temp10 % 10) + " Grad C, " +
                            (hw::charging() ? "lädt" : "lädt nicht")
                      : String("Akku: Ladestandsmesser antwortet nicht (I2C ") + WIBO_PIN_SDA + "/" + WIBO_PIN_SCL + ")";
@@ -663,7 +828,7 @@ void selfTest() {
     if (pr == hw::NO_PRESS || (pr == hw::SHORT && hw::lastWasPower())) break;
     if (pr == hw::SHORT) {
       const hw::KeySample k = hw::lastSample();
-      lastKey = String(keyName(k.key, k.power)) + " (L1 " + k.l1 + " mV, L2 " + k.l2 + " mV)";
+      lastKey = String(keyName(k.key, k.power)) + " (L1 " + k.l1 + " mV/roh " + k.r1 + ", L2 " + k.l2 + " mV/roh " + k.r2 + ")";
       newKeys = true;
     } else if (b == hw::NEXT && !hw::lastWasPower()) {
       grayCalib();
@@ -759,6 +924,7 @@ void setup() {
   }
 
   bool force = false;  // lang gedrückt: angezeigte Seite neu zeichnen und alle Seiten frisch holen
+  bool calNow = false;  // Server bittet um das Einmessen der Tasten (X-Config kc=1, ab 1.3.1)
   for (;;) {
     const uint32_t tStep = millis();
     // planmäßiger Abruf fällig? (Ein Wecker nur für den Sprung zu Seite 1 kommt vorher und braucht kein WLAN.)
@@ -778,6 +944,8 @@ void setup() {
       ensureWifi();
       // ETag: der Kopie im Flash – in der Nachtruhe der des angezeigten Nachtbilds (das nicht zwischengespeichert wird)
       const String tag = force ? String() : rtcRest && !user && rtcShown == page ? String(rtcShownTag) : tagFor(page);
+      // ab 1.3.1: Kennwerte (Ruhewerte der Tasten) und Tastendrücke bei jedem Abruf, nicht nur beim ersten nach dem Aufwachen
+      api::setExtra(diagHeader(), keysHeader(), rollback::reported());
       api::Frame f = api::frame(cfg, page, tag, batteryPct, WiFi.RSSI(), user ? "button" : "timer", useCache);
       switch (f.result) {
         case api::OK:
@@ -834,6 +1002,9 @@ void setup() {
       api::setExtra("", "", "");
       const bool wasPartial = cfg.partial;
       cfg.applyConfig(f.config);  // Teilaktualisierung, Diashow, Akku kritisch (Graustufen ab dem nächsten Start)
+      hw::applyKeyConfig(f.config);  // ab 1.3.1: eingemessene Tasten bzw. Zuordnung aus dem Spiel (kt)
+      if (hw::keyTable().pending) uploadKeyCal("ok", true);  // Einmessung, die der Server noch nicht hat
+      calNow = !keyCalDone && hw::calRequested(f.config);
       if (cfg.partial && !wasPartial) rtcNeedFull = true;  // gemerktes Bild ist veraltet: erst einmal voll zeichnen
       if (f.pageId != "nacht") strlcpy(rtcNote, f.note.c_str(), sizeof(rtcNote));
       if (rtcRest && f.restSecs <= 0) rtcNeedFull = true;  // nach der Nachtruhe einmal voll zeichnen
@@ -892,8 +1063,16 @@ void setup() {
 
     // kurz wach bleiben für Tasten: kurz = blättern, lang = alles neu laden
     // ein Druck während Laden/Zeichnen geht nicht verloren
-    hw::Button b = hw::takeLatched();
     radioOff();
+    // im Spiel „Tasten einmessen“ gewählt: Assistent (WLAN ist aus; das Ergebnis geht danach an den Server)
+    if (calNow) {
+      calNow = false;
+      keyCalib();
+      user = true;
+      rtcLastInput = time(nullptr);
+      continue;  // danach die Seite wieder zeichnen
+    }
+    hw::Button b = hw::takeLatched();
     // Einschaltknopf während Laden/Zeichnen gedrückt und noch gehalten: zum Ausschalten weiter messen
     if (hw::powerDown() && hw::powerHoldTime(WIBO_OFF_MS) >= WIBO_OFF_MS) powerOff();
     const hw::Press pr = b != hw::NONE ? hw::SHORT : hw::waitPress(user ? WIBO_AWAKE_MS : WIBO_AWAKE_AUTO_MS, b);
@@ -933,8 +1112,8 @@ void setup() {
       }
       continue;
     }
-    if (pr == hw::LONG) {
-      Serial.println("[tasten] lang gedrückt → alle Seiten neu laden");
+    if (pr == hw::LONG || b == hw::RELOAD) {
+      Serial.println(pr == hw::LONG ? "[tasten] lang gedrückt → alle Seiten neu laden" : "[tasten] Taste „Neu laden“ → alle Seiten neu laden");
       force = true;
     } else {
       Serial.printf("[tasten] %s → Seite wechseln\n", b == hw::NEXT ? "Weiter" : "Zurück");

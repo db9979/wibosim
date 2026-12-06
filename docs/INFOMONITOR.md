@@ -103,6 +103,62 @@ Unter „Diagnose“ stehen die letzten drei Selbsttest-Berichte, die Kennwerte 
 Tastendrücke mit Spannungen, Ereignisse (Akku-Warnung, Update, Rückfall) und – nach einem misslungenen Update – „Update erneut
 versuchen“.
 
+### Seitentasten auf Akku und Tasten einmessen (ab Firmware 1.3.1)
+
+**Ursache „Tasten gehen nur am USB“ (bis 1.3.0):** Das Gerät wartet nach einem Bild auf Tasten. Am USB-Kabel eines
+Rechners wartet es mit `delay`, auf Akku schlief es zwischen zwei Abfragen kurz im Light-Sleep (40 ms Zeitgeber). Sonst ist der
+Ablauf auf Akku und am USB gleich (80 MHz, WLAN aus, gleiche Wachzeit, gleiche Grenzen). Gemeldet war: am USB wirken alle
+Drücke (Gerätemeldungen `[tasten] Weiter (Leiter 1: 2942 mV, Leiter 2: 3–6 mV)`), auf Akku keiner. Ab 1.3.1 ist der Light-Sleep
+im Wachfenster deshalb **ab Werk aus** (`WIBO_LIGHT_SLEEP 0`): Das Gerät fragt die Tasten auf Akku genauso ab wie am USB, alle
+20 ms. Wer ihn wieder einbaut (`WIBO_LIGHT_SLEEP=1`), bekommt höchstens 20 ms am Stück und nach jedem Aufwachen eine neu
+eingestellte ADC-Dämpfung (11 dB) und eine verworfene erste Messung. Mehrverbrauch ohne Light-Sleep: ≈ 15 mA nur im Wachfenster,
+also ≈ 0,0125 mAh je Wecker-Bild (3 s) und ≈ 0,125 mAh je Bedienung (30 s) – bei 96 Abrufen am Tag ≈ 1,2 mAh, gegenüber
+≈ 0,1 mAh je Abruf für das WLAN. Dazu ab 1.3.1:
+
+- **Grenze „frei“ relativ zum Ruhewert:** Leiter 1 ruht am X3 bei ≈ 2940 mV, die feste Grenze 2850 mV lag nur 90 mV darunter.
+  Jetzt misst das Gerät beim Start den Ruhewert beider Leitern (Mittel aus 4 Messungen) und erkennt eine Taste erst
+  `WIBO_BTN_FREE_GAP_MV` (250 mV) darunter (nie tiefer als die oberste Standardstufe + 150 mV). Ein beim Start gehaltener
+  Knopf verfälscht den Ruhewert nicht (dann gilt der letzte brauchbare aus dem RTC-Speicher). Der Ruhewert wird nur beim Start
+  gemessen, nie nach einem Light-Sleep.
+- **ADC-Dämpfung ausdrücklich** `analogSetPinAttenuation(pin, ADC_11db)` für beide Leitern (beim Start und nach jedem
+  Light-Sleep).
+- **Sicherung:** Meldet eine Leiter 20 s lang ununterbrochen „gedrückt“, gilt sie als gestört; das Warten hängt nicht mehr.
+- **Rohdaten immer melden:** Jede deutliche Abweichung einer Leiter vom Ruhewert (mehr als `WIBO_BTN_DEV_MV` = 200 mV darunter,
+  `WIBO_BTN_STABLE_MS` = 150 ms ruhig; kürzere Drücke beim Loslassen) wird mit mV **und** Rohwert (0–4095) beider Leitern,
+  erkannter Taste (auch „keine“), USB ja/nein und „kurz vorher Light-Sleep“ gespeichert und mit dem nächsten Abruf gemeldet
+  (`X-Keys`, bis zu 12). Die Ruhewerte beider Leitern (mV und roh) und die wirksamen Grenzen gehen bei **jedem** Abruf mit
+  (`X-Diag`). Im Spiel: Einstellungen › Infomonitor › Gerät › Diagnose, Tabelle **„Tastendrücke (roh)“**.
+
+**Wachfenster:** Die Seitentasten wecken das Gerät nie aus dem Tiefschlaf (`WIBO_WAKE_ADC_PINS 0`, unverändert). Erst den
+**Einschaltknopf** kurz drücken – danach sind die Seitentasten **30 Sekunden** bereit, jeder Druck verlängert um weitere 30 s.
+Nach einem von selbst geholten Bild ist das Gerät nur 3 s wach.
+
+**Tasten einmessen** (ohne funktionierende Seitentasten möglich):
+
+1. Im Spiel: Einstellungen › Infomonitor › Gerät › **Tasten** › „Tasten einmessen“.
+2. Am Gerät den **Einschaltknopf** kurz drücken. Das Gerät holt ein Bild; der Server schickt mit `X-Config` die Bitte `kc=1`.
+3. Das Gerät zeigt „Tasten einmessen – Drücke jetzt Taste 1 von 6 …“. Jede Seitentaste einmal etwa eine halbe Sekunde drücken
+   und loslassen, Reihenfolge egal; nach jedem Druck warten, bis sich die Anzeige erneuert hat (sie nennt die gemessene
+   Leiter und Spannung; eine schon gemessene Taste wird erkannt und nicht doppelt gezählt).
+4. Nach 6 Tasten endet es von selbst; der **Einschaltknopf** beendet vorher (ohne gemessene Taste: Abbruch, alles bleibt).
+   Nach 2 Minuten endet es ebenfalls.
+5. Das Gerät rechnet: Zentrum je Taste (Mittel über die ruhige Phase), Grenzen in der Mitte zwischen benachbarten Zentren
+   derselben Leiter, „frei ab“ in der Mitte zwischen oberstem Zentrum und Ruhewert. Zuordnung je Leiter in Reihenfolge der
+   Zentren abwechselnd Weiter, Zurück (wie die Standardgrenzen). Gespeichert im NVS (Bereich `wibokeys`, übersteht Updates;
+   Werkseinstellungen löschen es) und an den Server gemeldet (`POST /api/device/keycal`).
+6. Im Spiel steht danach je Taste Leiter, Zentrum (mV, roh) und eine Auswahl **Weiter / Zurück / Neu laden / nichts**
+   (mindestens einmal Weiter und einmal Zurück). „Einmessung zurücksetzen“ führt zurück zu den Standardgrenzen.
+
+Nicht gemessene Tasten werden der nächstgelegenen gemessenen Taste derselben Leiter zugeordnet; eine Leiter ganz ohne
+gemessene Taste nutzt weiter die Standardgrenzen. **Tastengrenzen von Hand** (Diagnose › „Tastengrenzen von Hand setzen“):
+Zentren je Leiter in mV aus der Rohdaten-Tabelle eintragen, „frei ab“ leer = automatisch – zum Einmessen aus der Ferne.
+Der Server prüft: höchstens 6 Tasten, Leiter 1 oder 2, 0–3300 mV, Zentren derselben Leiter mindestens 100 mV auseinander,
+„frei ab“ mindestens 50 mV über dem obersten Zentrum (ohne Zentren: über der obersten Standardstufe).
+
+Abgleich Gerät ↔ Server: Jede Änderung im Spiel bekommt einen neuen Stand (`rev`); das Gerät übernimmt `kt=…` nur bei anderem
+Stand und nie, solange eine eigene Einmessung noch nicht beim Server angekommen ist (dann meldet es sie beim nächsten Abruf
+erneut). Den Stand am Gerät zeigt `X-Diag kr` („vom Gerät übernommen“ im Spiel).
+
 ### Mehrere WLANs und Standortwechsel
 
 Das Gerät speichert bis zu fünf WLANs (Name und Passwort im NVS-Speicher). Bei jedem Aufwachen:
@@ -273,7 +329,7 @@ unbekannt und begrenzt bei seltenen Abrufen die Laufzeit), WLAN aktiv etwa 90 mA
 |---|---|---|
 | Start, WLAN (Schnellstart), Abruf | ≈ 4 s × 90 mA ≈ 0,10 mAh | gleich |
 | Zeichnen (≈ 3 s) | WLAN noch an, ≈ 0,04 mAh | WLAN aus, 80 MHz, ≈ 0,02 mAh – und nur bei echter Änderung |
-| Auf Tasten warten | 30 s mit WLAN an und 160 MHz, ≈ 0,25–0,3 mAh | 3 s (nach dem Wecker) mit Light-Sleep, < 0,01 mAh |
+| Auf Tasten warten | 30 s mit WLAN an und 160 MHz, ≈ 0,25–0,3 mAh | 3 s (nach dem Wecker), ab 1.3.1 ohne Light-Sleep ≈ 0,0125 mAh (bis 1.3.0 mit Light-Sleep < 0,01 mAh) |
 | Übrige Seiten für den Zwischenspeicher (z. B. 4 Seiten, davon 2 geändert) | – | ≈ 2 s × 90 mA ≈ 0,05 mAh |
 | **Summe** | **≈ 0,4 mAh** | **≈ 0,16 mAh** |
 
@@ -351,6 +407,9 @@ ab Firmware 1.3.0 zusätzlich:
 GET  /api/device/frame …  X-Diag, X-Keys, X-Rollback → zusätzlich X-Config, X-Note
 POST /api/device/report {Selbsttest-Bericht}         → {ok, at}
 POST /api/device/note/done {id}                      → {ok, id, inbox} | 404 {code:"none"}
+ab Firmware 1.3.1 zusätzlich:
+POST /api/device/keycal {status, keys:[{l,mv,raw}], free, idle} → {ok, rev} (immer 200; ungültig: ok false, rev 0)
+                                                                                PATCH /api/eink/devices/:id {keys:{cal}|{act}|{table,free}|{reset}}
                                                                                 PATCH /api/eink/devices/:id {opt} | {otaRetry:true}
 ```
 
@@ -367,10 +426,10 @@ POST /api/device/note/done {id}                      → {ok, id, inbox} | 404 {
   | `X-Page-Id` | Server → Gerät | zusätzlich `nacht` für das Nachtbild (`X-Page`/`X-Pages` bleiben die angefragte Seite, damit das Blättern stimmt) |
   | `X-Home` | Server → Gerät | Sekunden bis zurück zu Seite 1 (0 = nie), ab Firmware 1.1.2 |
   | `X-Orient` | Server → Gerät | Ausrichtung (Bits), ab Firmware 1.1.0 |
-  | `X-Config` | Server → Gerät | ab 1.3.0: Geräte-Einstellungen, z. B. `pu=0;pf=10;ss=0;bc=5;g=1` (`pu` Teilaktualisierung 0/1, `pf` volles Bild alle N, `ss` Diashow-Minuten beim Laden, 0 = aus, `bc` kritischer Ladestand in %, `g` Graustufen erlaubt). Ältere Firmware ignoriert sie. |
+  | `X-Config` | Server → Gerät | ab 1.3.0: Geräte-Einstellungen, z. B. `pu=0;pf=10;ss=0;bc=5;g=1` (`pu` Teilaktualisierung 0/1, `pf` volles Bild alle N, `ss` Diashow-Minuten beim Laden, 0 = aus, `bc` kritischer Ladestand in %, `g` Graustufen erlaubt). Ab 1.3.1 dazu `kt=rev,frei1,frei2,1N5,1P1110,…` (Tastentabelle: Stand, „frei ab“ je Leiter in mV, 0 = automatisch, dann je Taste Leiter, Wirkung `N`/`P`/`R` Neu laden/`X` nichts und Zentrum in mV; ohne Tasten = Standardgrenzen; fehlt, solange der Server keine Tabelle kennt) und `kc=1` (bitte Tasten einmessen; verfällt nach 24 h). Ältere Firmware ignoriert sie. |
   | `X-Note` | Server → Gerät | ab 1.3.0: ID der Meldung im Band (fehlt ohne Band) – für „erledigt“ |
-  | `X-Diag` | Gerät → Server | ab 1.3.0, bei jedem Abruf: Kennwerte `mv` Akkuspannung, `ma` Strom (mA, + = lädt), `tc` Temperatur (0,1 °C), `hk` freier Speicher (KB), `wm`/`fm`/`dm`/`am` Zeiten WLAN/Abruf/Zeichnen/wach des vorigen Durchgangs (ms), `i1`/`i2` Ruhespannung beider Tastenleitern (mV), `rr` Neustartgrund, `pn` Teilbilder seit dem letzten vollen, `pb` Teilaktualisierung gestört, `gl` gewählte Graustufen-Wellenform, `ch` lädt, `ob` Starts ohne Abruf (Rückfallzähler) |
-  | `X-Keys` | Gerät → Server | ab 1.3.0: seit dem letzten Abruf gedrückte Tasten mit Spannungen beider Leitern, z. B. `N1110/2950,P2010/2951` (`N` Weiter, `P` Zurück, `E` Einschaltknopf, `-` nicht erkannt), höchstens 8 – zum Einmessen der geschätzten Tastengrenzen aus der Ferne |
+  | `X-Diag` | Gerät → Server | ab 1.3.0, bei jedem Abruf: Kennwerte `mv` Akkuspannung, `ma` Strom (mA, + = lädt), `tc` Temperatur (0,1 °C), `hk` freier Speicher (KB), `wm`/`fm`/`dm`/`am` Zeiten WLAN/Abruf/Zeichnen/wach des vorigen Durchgangs (ms), `i1`/`i2` Ruhespannung beider Tastenleitern (mV), `rr` Neustartgrund, `pn` Teilbilder seit dem letzten vollen, `pb` Teilaktualisierung gestört, `gl` gewählte Graustufen-Wellenform, `ch` lädt, `ob` Starts ohne Abruf (Rückfallzähler). Ab 1.3.1 bei wirklich jedem Abruf (nicht nur dem ersten nach dem Aufwachen) und dazu `r1`/`r2` Ruhewerte als Rohwert (0–4095), `f1`/`f2` wirksame „frei ab“-Grenzen (mV), `kr` Stand der Tastentabelle, `kn` eingemessene Tasten, `kp` Einmessung noch nicht beim Server, `ls` Light-Sleep beim Warten eingebaut, `us` USB angeschlossen |
+  | `X-Keys` | Gerät → Server | ab 1.3.0: seit dem letzten Abruf gedrückte Tasten mit Spannungen beider Leitern, z. B. `N1110/2950,P2010/2951` (`N` Weiter, `P` Zurück, `E` Einschaltknopf, `-` nicht erkannt), höchstens 8 – zum Einmessen der geschätzten Tastengrenzen aus der Ferne. Ab 1.3.1 jede deutliche Abweichung einer Leiter vom Ruhewert, auch ohne erkannte Taste, höchstens 12: `N2942/5/3650/8/1/-1` = Taste (`R` Neu laden), mV L1/L2, Rohwert L1/L2, Bits (1 USB, 2 kurz vorher Light-Sleep, 4 eingemessene Tasten aktiv), Nummer der eingemessenen Taste (0–5, -1 = keine) |
   | `X-Rollback` | Gerät → Server | ab 1.3.0: Version, von der das Gerät nach Fehlstarts zurückgefallen ist; bis zum nächsten erfolgreichen Abruf |
 
 - Fehler: 401 `{code: "unknown"|"revoked"}` → Gerät löscht den Schlüssel und koppelt neu; 403 `{code: "blocked"}` → Hinweis,
@@ -589,7 +648,9 @@ python3 firmware/xteink-x3/tools/ca.py root.crt   # schreibt src/ca_local.h (nic
 | `WIBO_ROT` | `"cw"` | Drehung, die beim Server angefordert wird |
 | `WIBO_GRAY` | 0 (`x3`), 1 (`x3-gray`) | Altlast bis 1.2.x; ab 1.3.0 ohne Wirkung – Graustufen wählt man am Gerät (siehe unten) |
 | `WIBO_PIN_BTN_ADC1/2`, `WIBO_PIN_POWER` | 1, 2, 3 | Tastenleitern (ADC) und Einschaltknopf (weckt, aktiv-low) |
-| `WIBO_BTN_IDLE_MV` / `WIBO_BTN1_BANDS` / `WIBO_BTN2_SPLIT_MV` | 2850 / 600,1550,2270 / 800 | Tastenleitern (Stufen wie beim baugleichen X4): darüber keine Taste; Leiter 1 abwechselnd „Weiter“/„Zurück“ je Stufe, Leiter 2 unten „Weiter“, oben „Zurück“. Jeder Tastendruck steht mit Spannung in den Gerätemeldungen. |
+| `WIBO_BTN_IDLE_MV` / `WIBO_BTN1_BANDS` / `WIBO_BTN2_SPLIT_MV` | 2850 / 600,1550,2270 / 800 | Tastenleitern (Stufen wie beim baugleichen X4): darüber keine Taste; Leiter 1 abwechselnd „Weiter“/„Zurück“ je Stufe, Leiter 2 unten „Weiter“, oben „Zurück“. Jeder Tastendruck steht mit Spannung in den Gerätemeldungen. Ab 1.3.1 gilt `WIBO_BTN_IDLE_MV` nur, solange der Ruhewert unbekannt ist; eingemessene Tasten (im Spiel) ersetzen die Stufen. |
+| `WIBO_BTN_FREE_GAP_MV` / `WIBO_BTN_DEV_MV` / `WIBO_BTN_STABLE_MS` / `WIBO_BTN_STABLE_MV` | 250 / 200 / 150 / 120 | ab 1.3.1: „frei ab“ = Ruhewert − 250 mV; Rohdaten-Protokoll und Einmessen werten eine Leiter als gedrückt, wenn sie 200 mV unter dem Ruhewert liegt und 150 ms um höchstens 120 mV schwankt |
+| `WIBO_KEYCAL_MS` | 120000 | ab 1.3.1: Höchstdauer des Assistenten „Tasten einmessen“ |
 | `WIBO_WAKE_ADC_PINS` | 0 | 1 = die unterste Taste jeder Leiter darf aus dem Tiefschlaf wecken. Am X3 aus: die Leitungen melden im Tiefschlaf „gedrückt“, das Gerät wachte dauernd auf und blätterte weiter (Firmware 1.1.0/1.1.1). Es weckt nur der Einschaltknopf; die Seitentasten wirken, solange das Gerät wach ist (30 s nach Tastendruck/Einschaltknopf, 3 s nach einem von selbst geholten Bild). |
 | Seite halten | Spiel | Einstellungen › Infomonitor: nach 10 Min., 1 Std. oder nie zurück zu Seite 1 (Kopfzeile `X-Home`, Sekunden, 0 = nie; ab Firmware 1.1.2). |
 | `WIBO_EPD_ORIENT` | 5 | Ausrichtung als Bits (1 Spalten, 2 Zeilen umkehren, 4 Farben umkehren). Wird im Spiel je Gerät eingestellt (Einstellungen › Infomonitor: „Um 180° drehen“, „Spiegeln“, „Farben umkehren“) und kommt mit jedem Bild (Kopfzeile `X-Orient`); das Gerät merkt sie sich. |
@@ -598,8 +659,8 @@ python3 firmware/xteink-x3/tools/ca.py root.crt   # schreibt src/ca_local.h (nic
 | `WIBO_PIN_BAT_ADC`, `WIBO_BAT_DIVIDER` | −1, 2.0 | Ersatz: Akkuspannung am ADC |
 | `WIBO_AWAKE_MS` | 30000 | nach Einschaltknopf, Tastendruck oder Start so lange auf Tasten warten |
 | `WIBO_AWAKE_AUTO_MS` | 3000 | nach einem von selbst (Wecker) geholten Bild so lange auf Tasten warten (ab 1.2.0) |
-| `WIBO_LIGHT_SLEEP` | 1 | beim Warten auf Tasten zwischen den Abfragen Light-Sleep (WLAN ist dann aus); mit USB am Rechner nie, damit die serielle Ausgabe bleibt. 0 = nur Takt senken und `delay` |
-| `WIBO_IDLE_POLL_MS` | 40 | Abstand der Tastenabfragen im Light-Sleep; Entprellen (30 ms) und langer Druck werden wach gemessen |
+| `WIBO_LIGHT_SLEEP` | 0 | ab 1.3.1 aus (Seitentasten gingen auf Akku nicht, siehe „Seitentasten auf Akku“). 1 = beim Warten auf Tasten zwischen den Abfragen Light-Sleep (höchstens 20 ms, danach ADC neu einstellen); mit USB am Rechner nie |
+| `WIBO_IDLE_POLL_MS` | 20 | Abstand der Tastenabfragen im Light-Sleep (ohne Light-Sleep immer 20 ms); Entprellen (30 ms) und langer Druck werden wach gemessen |
 | `WIBO_CPU_IDLE_MHZ` / `WIBO_CPU_WIFI_MHZ` | 80 / 160 | CPU-Takt beim Zeichnen und Warten (WLAN aus) bzw. mit WLAN |
 | `WIBO_PAGE_CACHE` | 1 | Seiten-Zwischenspeicher im Flash (ab 1.2.0, nur Schwarzweiß); 0 = jede Seite beim Blättern über das WLAN holen |
 | `WIBO_CACHE_MAX_PAGES` | 12 | höchstens so viele Seiten speichern (je 52 KB) |
@@ -665,7 +726,7 @@ Originalinitialisierung (nur die Register 0x20–0x24 ändern sich). Wer eine pa
 | Code wird nicht angenommen | Abgelaufen (10 Minuten) → am Gerät lange drücken für einen neuen Code. Nach 8 Fehlversuchen 10 Minuten warten. |
 | „Gerät abgemeldet“ | Im Spiel oder von der Spielleitung entfernt; das Gerät zeigt sofort einen neuen Code. |
 | Bild invertiert / gespiegelt / gedreht | Ab Firmware 1.1.0 im Spiel umstellen (Einstellungen › Infomonitor › Gerät: „Um 180° drehen“, „Spiegeln“, „Farben umkehren“); wirkt beim nächsten Abruf, Taste lang drücken = sofort. Gilt für Schwarzweiß; die (unfertige) Graustufen-Variante wird nicht gedreht. |
-| Tasten reagieren nicht | Im Tiefschlaf weckt nur der Einschaltknopf; die Seitentasten wirken nur, solange das Gerät wach ist (ab 1.2.0 nach einem von selbst geholten Bild nur 3 s – erst den Einschaltknopf drücken, dann 30 s blättern). Sonst „Gerätemeldungen anzeigen“: jeder erkannte Druck steht als `[tasten] Weiter (Leiter 1: … mV …)`; fehlt die Zeile, liegt die Spannung über `WIBO_BTN_IDLE_MV` – Werte mit `WIBO_DEBUG_BUTTONS=1` ablesen und die Grenzen anpassen. |
+| Tasten reagieren nicht | Im Tiefschlaf weckt nur der Einschaltknopf; die Seitentasten wirken nur, solange das Gerät wach ist (ab 1.2.0 nach einem von selbst geholten Bild nur 3 s – erst den Einschaltknopf drücken, dann 30 s blättern). Sonst „Gerätemeldungen anzeigen“: jeder erkannte Druck steht als `[tasten] Weiter (Leiter 1: … mV …)`; fehlt die Zeile, liegt die Spannung über `WIBO_BTN_IDLE_MV` – Werte mit `WIBO_DEBUG_BUTTONS=1` ablesen und die Grenzen anpassen. Gehen sie nur am USB-Kabel: Firmware 1.3.1 installieren (kein Light-Sleep mehr im Wachfenster). Passen die Grenzen nicht: im Spiel „Tasten einmessen“ (Gerät › Tasten), dann den Einschaltknopf drücken; jede Abweichung steht in Diagnose › „Tastendrücke (roh)“. |
 | Blättern dauert lange | Gerätemeldungen: `[zeit] Seitenwechsel ohne WLAN` sollte erscheinen. Steht stattdessen `[zeit] WLAN …` und `[zeit] Abruf Seite …`, war keine frische Kopie da (erstes Blättern nach langer Pause, Nachtruhe, andere Seitenauswahl). `[speicher] Flash-Zwischenspeicher nicht verfügbar` = Datenpartition fehlt (eigene Partitionstabelle?); dann geht alles über das WLAN. |
 | Akku hält kürzer als erwartet | Einstellungen › Infomonitor: „Akku schonen“ und Nachtruhe wählen; die Prognose am Gerät zeigt nach ein paar Tagen den echten Verbrauch. Gerätemeldungen: `[strom] sparen (CPU 80 MHz, Light-Sleep beim Warten)` und `[wlan] aus` sollten nach jedem Bild stehen; `USB angeschlossen: kein Light-Sleep` ist am Rechner normal. |
 | Akku immer „–“ | Ladestandsmesser antwortet nicht unter 0x55 an SDA 20/SCL 0 → Pins prüfen oder `WIBO_PIN_BAT_ADC` setzen. |
@@ -673,7 +734,7 @@ Originalinitialisierung (nur die Register 0x20–0x24 ändern sich). Wer eine pa
 | Bild nach Teilaktualisierung fleckig, Reste alter Inhalte | Im Spiel „Teilaktualisierung (Test)“ ausschalten; das nächste Bild kommt voll. Diagnose: `pb=1` = Controller hat das Teilbild abgelehnt. |
 | Graustufen sehen falsch aus / Geisterbilder | Selbsttest › „Weiter“ lang › Kandidat 0 (schwarzweiß) wählen, oder im Spiel „Graustufen erlauben“ aus und Gerät neu starten (Einschaltknopf). |
 | „Update fehlgeschlagen“ / „zurückgefallen“ | Das Gerät läuft mit der vorigen Firmware weiter. Diagnose zeigt Kennwerte und Ereignisse; „Update erneut versuchen“ gibt es wieder frei. |
-| Tastengrenzen passen nicht | Selbsttest: jede Taste kurz drücken (Spannungen erscheinen und gehen mit dem Bericht an den Server); Diagnose-Export `infomonitorGeraete.tastenJeTaste` zeigt Minimum/Median/Maximum je Taste. |
+| Tastengrenzen passen nicht | Selbsttest: jede Taste kurz drücken (Spannungen erscheinen und gehen mit dem Bericht an den Server); Diagnose-Export `infomonitorGeraete.tastenJeTaste` zeigt Minimum/Median/Maximum je Taste; ab 1.3.1 dazu je Gerät `ruhewerte`, `tastenTabelle` (Zentren, „frei ab“, Stand am Gerät) und Rohwerte je Druck. Abhilfe: „Tasten einmessen“ oder „Tastengrenzen von Hand setzen“ im Spiel. |
 
 Admin: **Protokoll & Sicherungen → Betrieb → Infomonitore** zeigt alle Geräte (Spieler, zuletzt gesehen, Akku, Firmware,
 Abrufe, Fehler) mit Sperren/Abmelden sowie Kennzahlen ohne Personenbezug (`devices.diag()`: Bilder, 304, davon wegen
@@ -707,7 +768,11 @@ Die Firmware ist gebaut, aber **nicht an einem echten X3 erprobt**. Unsicher und
 - **Stromsparen (ab 1.2.0)**: Light-Sleep zwischen den Tastenabfragen, 80 MHz, WLAN aus vor dem Zeichnen und Neuverbinden
   nach Tastendruck sind gebaut, aber nicht am Gerät erprobt – insbesondere ob die ADC-Tastenleitern nach dem Light-Sleep
   sofort richtige Werte liefern und ob kurze Tastendrücke (unter etwa 70 ms) erkannt werden. Notfalls `WIBO_LIGHT_SLEEP=0`
-  (dann nur 80 MHz und `delay`). Die Stromwerte im Abschnitt „Stromverbrauch“ sind Schätzungen.
+  (dann nur 80 MHz und `delay`). Die Stromwerte im Abschnitt „Stromverbrauch“ sind Schätzungen. **Ab 1.3.1:** Am Gerät
+  bestätigt, dass die Seitentasten auf Akku (mit Light-Sleep) nicht gingen, am USB (ohne) schon – Light-Sleep im Wachfenster
+  deshalb ab Werk aus. Ob es am ADC nach dem Aufwachen oder an den Abtastlücken lag, ist nicht geklärt; die Rohdaten (`X-Keys`,
+  Bit „nach Light-Sleep“) zeigen es, falls jemand `WIBO_LIGHT_SLEEP=1` wieder einbaut. Der Einmess-Assistent ist nicht am
+  Gerät erprobt.
 - **Seiten-Zwischenspeicher (ab 1.2.0)**: LittleFS, Keep-Alive über TLS und die Zeiten sind nicht am Gerät gemessen –
   insbesondere die Schreibdauer in den Flash und ob die Verbindung zwischen zwei Seiten offen bleibt (`[netz] Verbindung war
   geschlossen` in den Gerätemeldungen). Notfalls `WIBO_PAGE_CACHE=0`.
