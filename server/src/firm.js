@@ -1435,6 +1435,8 @@ export class Firms {
       invites: pf.invites.map((x) => ({ name: x.name, day: x.day })),
       mine: me ? { shares: me.shares, paid: me.paid ?? 0, value: this.stakeValue(pf, p.id), base: me.baseSeason === g.season.n ? me.base ?? 0 : 0, divs: me.divs ?? 0, role: ROLE[me.role] } : null,
       levers: pf.levers, expanded: pf.expanded, neighbors: M.neighbors(pf.sector),
+      // Anzeigenamen der Nachbarbranchen (Auswahl „Expansion“) – Branchen ohne Gründungsprofil fehlen im Katalog
+      sectorNames: Object.fromEntries([...M.neighbors(pf.sector), pf.expanded].filter(Boolean).map((k) => [k, SECTORS[k]?.name ?? k])),
       board: { open: this.boardOpen(pf), lastDay: pf.boardDay ?? null, reports: pf.reports },
       nextReportIn: f ? f.nextEarningsDay - g.day : null, reports: pf.reports,
       quarters, balance: m ? { equity: m.eq, cash: m.cash ?? null, debt: m.debt, netDebt: m.nd ?? null, lev: Number.isFinite(m.lev) ? m.lev : null, ebitda: m.ebitda ?? null } : null,

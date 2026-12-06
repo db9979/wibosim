@@ -32,4 +32,19 @@ export const card = (id, title, body, { cls = '', extra = '' } = {}) => `<sectio
 /** Leerzustand: Bild, kurzer Satz, optional Knopf */
 export const empty = (text, btn = '') => `<div class="firm-empty"><p class="muted">${esc(text)}</p>${btn}</div>`;
 /** Hilfe hinter „?“ (aufklappbar, ohne Textwände) */
+/**
+ * Geldfluss der Kasse (firminfo.cashView: {since, now, rows, rest}) vollständig: Anfangsstand, jede gemerkte Ursache,
+ * ein nicht zugeordneter Rest und der Stand heute – die Posten ergeben zusammen immer die Veränderung der Kasse.
+ * reports: Zahl der bisherigen Quartalsberichte (0 → „Seit der Gründung“).
+ */
+export function cashRowsHtml(c, reports = 0) {
+  const head = reports ? 'Seit dem letzten Bericht' : 'Seit der Gründung';
+  const rows = c?.rows ?? [];
+  const rest = Math.abs(c?.rest ?? 0) >= 1000 ? c.rest : 0;
+  if (!rows.length && !rest) return `<p class="muted small">${head} keine Buchungen der Steuerung.</p>`;
+  const row = (label, v) => `<div><dt>${esc(label)}</dt><dd class="num ${v >= 0 ? 'up' : 'down'}">${sMio(v)}</dd></div>`;
+  const sum = (label, v) => (c.since != null ? `<div class="tot"><dt>${esc(label)}</dt><dd class="num">${mio(v)}</dd></div>` : '');
+  return `<h3 class="small">${head}</h3><dl class="fi-cash">${sum(reports ? 'Kasse nach dem letzten Bericht' : 'Kasse bei der Gründung', c.since)}${rows.map((r) => row(r.label, r.v)).join('')}${rest ? row('Übrige Buchungen (keiner Ursache zugeordnet)', rest) : ''}${sum('Kasse heute', c.now)}</dl>`;
+}
+
 export const help = (text, label = 'So funktioniert es') => `<details class="firm-help"><summary><span class="firm-help-q" aria-hidden="true">?</span> ${esc(label)}</summary><p class="small">${text}</p></details>`;

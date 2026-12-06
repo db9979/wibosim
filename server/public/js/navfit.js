@@ -1,5 +1,7 @@
 // Hauptnavigation (Desktop/Tablet): Einträge, die nicht mehr in die Zeile passen, wandern in ein „Mehr“-Menü.
 // Gemessen wird die tatsächliche Breite – funktioniert damit auch bei großer Schrift und mit Zählern an den Einträgen.
+import { loggedIn } from './state.js';
+
 let nav, more, pop, ver, raf = 0;
 
 const items = () => [...nav.querySelectorAll(':scope > button[data-view]')];
@@ -80,6 +82,17 @@ function fillPop() {
     }
     return c;
   }));
+  // wie die Mehr-Ansicht am Handy: Hilfe-Chat und Einführung (Handbuch verweist auf beide im Menü „Mehr“)
+  if (loggedIn()) {
+    for (const [act, label] of [['helpChat', 'Hilfe-Chat'], ['tutorial', 'Einführung']]) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'nav-pop-item nav-pop-extra';
+      b.dataset.act = act;
+      b.textContent = label;
+      pop.append(b);
+    }
+  }
   if (ver?.hidden) {
     const v = ver.cloneNode(true);
     v.hidden = false;

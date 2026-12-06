@@ -15,7 +15,7 @@ import { logo, markSvg, noteMark } from './logos.js';
 import { icon } from './icons.js';
 import { art, emptyArt } from './art.js';
 import { dayLbl } from './days.js';
-import { mio, sMio, dep, pct, sPct, pct1, n as nm, opts, card, help } from './firmfmt.js';
+import { mio, sMio, dep, pct, sPct, pct1, n as nm, opts, card, help, cashRowsHtml } from './firmfmt.js';
 import { tabsHtml, tilesHtml, tabHtml, curTab, setTab, tabPath, initFirmCtl } from './firmctl.js';
 import { inboundHtml, milesCardHtml, afterRender as depthAfter, initFirmDepth } from './firmdepth.js';   // Tiefe (Produkte, Meilensteine, Zukäufe)
 import { foundLogoHtml, uploadFoundLogo, firmLogoCtlHtml } from './imgupload.js';   // eigenes Firmenlogo
@@ -260,7 +260,7 @@ function boardHtml(f, v) {
   const open = f.board.open && f.isFounder;
   const why = !f.isFounder ? 'Entscheidungen trifft der Gründer (Vorstand).' : !f.board.open ? 'Der Vorstand hat in diesem Quartal schon entschieden – die nächste Sitzung ist nach den nächsten Quartalszahlen.' : '';
   const sectors = v.sectors ?? S.firmCatalog?.sectors ?? [];
-  const secName = (id) => sectors.find((s) => s.id === id)?.name ?? id;
+  const secName = (id) => f.sectorNames?.[id] ?? sectors.find((s) => s.id === id)?.name ?? id;
   return card('firmBoard', `Vorstandssitzung ${f.board.open ? '<span class="badge-s halt">offen</span>' : '<span class="muted small">einmal je Quartal</span>'}`, `
     ${help(`Jede Entscheidung wirkt über die Unternehmenszahlen – verzögert und mit Zufall. Es gibt keinen direkten Kurshebel.${listed ? ' Beschlüsse sind öffentlich und schließen das Handelsfenster für Eigengeschäfte bis zu den nächsten Zahlen.' : ''}${listed ? ` Bei schwacher Bonität kürzt die Firma die Dividende automatisch. Rückkauf: höchstens 3 % je Quartal, nur was die Bilanz hergibt, und die Gründergruppe bleibt unter ${int(v.rules.maxStakePct)} %.` : ''}`)}
     ${why ? `<p class="note small">${esc(why)}</p>` : ''}
@@ -288,7 +288,7 @@ function boardDiff() {
     const x = form.elements[`fb_${k}`]?.value;
     if (x == null || x === '') continue;
     const before = k === 'capital' ? 'keine' : k === 'expand' ? '' : l[k];
-    if (String(x) !== String(before)) out.push({ k, t, from: k === 'capital' ? 'keine' : lbl(k, before), to: k === 'expand' ? ((v.sectors ?? S.firmCatalog?.sectors ?? []).find((s) => s.id === x)?.name ?? x) : lbl(k, x) });
+    if (String(x) !== String(before)) out.push({ k, t, from: k === 'capital' ? 'keine' : lbl(k, before), to: k === 'expand' ? (f.sectorNames?.[x] ?? (v.sectors ?? S.firmCatalog?.sectors ?? []).find((s) => s.id === x)?.name ?? x) : lbl(k, x) });
   }
   const box = $('#fbDiff'), btn = $('#fbSubmit');
   if (box) box.innerHTML = out.length ? `<p class="small"><b>Änderungen:</b></p><ul class="small firm-diff-l">${out.map((d) => `<li>${esc(d.t)}: <s>${esc(d.from || '–')}</s> → <b>${esc(d.to)}</b></li>`).join('')}</ul>` : '<p class="muted small">Noch keine Änderung – „Unverändert beschließen“ bestätigt den bisherigen Kurs.</p>';
@@ -528,12 +528,12 @@ function cashHtml(f) {
   return `${card('firmCash', 'Kasse &amp; Bilanz', `<div class="kpis"><div><small>Kasse</small><b>${mio(b.cash)}</b>${c?.since != null ? trend(c.now, c.since) : ''}</div>
       <div><small>Eigenkapital</small><b>${mio(b.equity)}</b></div><div><small>Schulden</small><b>${mio(b.debt)}</b></div>
       <div><small>${(b.netDebt ?? 0) < 0 ? 'Nettokasse' : 'Nettoschulden'}</small><b>${mio(Math.abs(b.netDebt ?? 0))}</b>${lev != null && (b.netDebt ?? 0) > 0 ? `<small class="muted">${nm(lev, 1)} × EBITDA</small>` : ''}</div></div>
-    ${c?.rows?.length ? `<h3 class="small">Seit dem letzten Bericht</h3><dl class="fi-cash">${c.rows.map((r) => `<div><dt>${esc(r.label)}</dt><dd class="num ${r.v >= 0 ? 'up' : 'down'}">${sMio(r.v)}</dd></div>`).join('')}</dl>` : '<p class="muted small">Seit dem letzten Bericht keine Buchungen der Steuerung.</p>'}
+    ${cashRowsHtml(c, f.reports)}
     ${help('Gewinn und Verschuldungsziel wirken mit dem Quartalsbericht; Buchungen der Steuerung (Projekte, Standorte, Absicherungen …) sofort. Die ganze Rechnung je Quartal steht unter Berichte.')}`)}
     ${last?.cash ? cashFlowHtml(last) : ''}`;
 }
 function quartersHtml(f) {
-  if (!f.quarters.length) return card('firmQuarters', 'Quartalszahlen', emptyArt('chart', `Die ersten Zahlen kommen ${inDays(f.nextReportIn ?? 0)}.`, { size: 'sm' }));
+  if (!f.quarters.length) return card('firmQuarters', 'Quartalszahlen', emptyArt('chart', `Die ersten Zahlen kommen ${(f.nextReportIn ?? 0) > 1 ? `in ${int(f.nextReportIn)} Handelstagen` : inDays(f.nextReportIn ?? 0)}.`, { size: 'sm' }));
   return card('firmQuarters', 'Quartalszahlen', `<div class="scroll-x"><table class="firm-t firm-q"><thead><tr><th>Quartal</th><th class="num">Umsatz</th><th class="num">Operativ</th><th class="num">Sondereffekte</th><th class="num">Quartalsergebnis</th><th class="num">je Aktie</th><th class="num">Überraschung</th></tr></thead><tbody>
     ${[...f.quarters].reverse().map((q) => `<tr><td data-l="Quartal">${esc(q.label)}</td><td data-l="Umsatz" class="num">${q.revenue != null ? `${num(q.revenue, 0)} Mio. €` : '–'}</td><td data-l="Operativ" class="num">${mio(q.op)}</td><td data-l="Sondereffekte" class="num">${q.sp != null ? sMio(q.sp) : '–'}</td><td data-l="Quartalsergebnis" class="num"><b>${mio(q.profit)}</b></td><td data-l="je Aktie" class="num">${nm(q.eps)} €</td><td data-l="Überraschung" class="num">${sPct(q.surprise)}</td></tr>`).join('')}
   </tbody></table></div>

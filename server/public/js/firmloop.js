@@ -19,7 +19,7 @@ export function loopHtml(f) {
   const span = Math.max(1, c.end - c.start);
   const pos = (d) => Math.max(0, Math.min(100, ((d - c.start) / span) * 100));
   const marks = (c.marks ?? []).filter((m) => m.kind !== 'z' && m.day >= c.start && m.day <= c.end + 1);
-  const NEXT = { bilanz: 'Zahlen und Quartalsnote ansehen, dann die Vorstandssitzung.', vorstand: 'Der Vorstand legt Kurs und Investitionsbudget für das Quartal fest.', initiativen: 'Jetzt Projekte, Standorte, Marke – im Rahmen des Budgets.', zwischenstand: 'Zwischenstand prüfen, Krisen lösen, Projektstufen entscheiden.', bericht: 'Die Quartalszahlen kommen.' };
+  const NEXT = { bilanz: 'Zahlen und Quartalsnote ansehen, dann die Vorstandssitzung.', vorstand: 'Der Vorstand legt Kurs und Investitionsbudget für das Quartal fest.', initiativen: 'Projekte, Standorte und Marke angehen – im Rahmen des Budgets.', zwischenstand: 'Zwischenstand prüfen, Krisen lösen, Projektstufen entscheiden.', bericht: 'Die Quartalszahlen kommen.' };
   const act = c.phase === 'vorstand' && f.isFounder ? '<button type="button" class="btn small" data-act="firmGo" data-area="vorstand">Zur Vorstandssitzung</button>'
     : c.phase === 'bilanz' ? '<button type="button" class="btn small ghost" data-act="firmGo" data-area="berichte">Bilanz ansehen</button>' : '';
   return card('firmLoop', `Quartal <span class="muted small">bis zu den Zahlen ${inT(c.end - c.day)}</span>`, `
