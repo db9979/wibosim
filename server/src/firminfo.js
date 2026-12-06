@@ -477,7 +477,7 @@ export function coach(F, pf, s, open = null) {
   for (const inst of Object.keys(R.HEDGE)) {
     const hedged = (pf.hedges ?? []).filter((h) => h.inst === inst).reduce((a, h) => a + h.frac, 0);
     if (hedged > 1 + 1e-9) {
-      add(`bet-${inst}`, 'warn', `Absicherung ${R.HEDGE[inst].label} größer als der Bedarf`, `${pctS(hedged)} der Bezugsgröße – was über 100 % hinausgeht, ist eine Wette auf den Preis.`, ['Eine Wette kann die Förderauflage „Effizienzprogramm“ verletzen.', `Bezugsgröße etwa ${mio(R.exposure(pf.sector, inst) * E)} je Quartal`]);
+      add(`bet-${inst}`, 'warn', `Absicherung ${R.HEDGE[inst].label} größer als der Bedarf`, `${pctS(hedged)} der Bezugsgröße – was über 100 % hinausgeht, ist eine Wette auf den Preis.`, ['Eine Wette kann die Förderauflage „Effizienzprogramm“ verletzen.', `Bezugsgröße etwa ${mio(R.exposure(pf.sector, inst) * E)} je Jahr`]);
       continue;
     }
     const share = inst === 'usd' ? 0 : need.need * (need[inst] ?? 0);
@@ -670,12 +670,16 @@ export function view(F, pf, p) {
   };
 }
 /** Kasse jetzt und Geldfluss seit dem letzten Bericht (aus den gemerkten Bewegungen) */
-function cashView(pf, s) {
+export function cashView(pf, s) {
   const now = cashOf(s);
   if (now == null) return null;
   const cf = pf.cashFlow;
   const rows = Object.entries(cf?.items ?? {}).map(([k, v]) => ({ k, label: CASH_LBL[k] ?? 'Sonstiges', v: Math.round(v) })).filter((r) => r.v).sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
-  return { now: Math.round(now), since: cf?.start != null ? Math.round(cf.start) : null, rows };
+  const since = cf?.start != null ? Math.round(cf.start) : null;
+  // rest: was die Kasse seit dem Anfangsstand bewegt hat, ohne einer gemerkten Ursache zugeordnet zu sein (z. B. Stände
+  // von vor der Aufzeichnung) – so ergeben Anfangsstand + Posten + Rest immer den heutigen Stand
+  const rest = since != null ? Math.round(now) - since - rows.reduce((a, r) => a + r.v, 0) : 0;
+  return { now: Math.round(now), since, rows, rest };
 }
 /** öffentliche Angaben (Unternehmensansicht, Firmenporträt, MCP): grobe Brücke nur notiert, Pressemitteilungen */
 export function publicView(F, pf, p = null) {

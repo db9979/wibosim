@@ -201,13 +201,22 @@ function tendersHtml(f, cat) {
     ${m.contracts.length ? `<h3 class="h4">Laufender Auftrag</h3><ul class="small firm-dec">${m.contracts.map((c) => `<li>${esc(c.title)}: ${mio(c.volume)}, kalkulierte Marge ${pc(c.m)}, noch ${int(c.left)} Quartal(e), Ergebnis bisher ${mio(c.result)}</li>`).join('')}</ul>` : ''}
     ${t.done.length ? `<details><summary>Letzte Vergaben (alle Angebote)</summary><ul class="small firm-dec">${t.done.map((x) => `<li><b>${esc(x.title)}</b> (${esc(x.sectorName)}): ${x.winner ? `an ${esc(x.winner.name)}` : 'nicht vergeben'} – ${(Array.isArray(x.bids) ? x.bids : []).map((b) => `${esc(b.name)} ${pc(b.m)} (${num(b.score, 3)})${b.out ? ' ausgeschlossen' : ''}`).join(', ')}</li>`).join('')}</ul></details>` : ''}`);
 }
+const BEZUG_HINT = 'Der Bezugspreis ist der innere Wert (Stand heute) – er kann vom Börsenkurs abweichen, denn über das Orderbuch lässt sich die Abrechnung nicht beeinflussen.';
+/** Bezugsgröße je Instrument; Instrumente nur mit Mindestgröße (kaum eigener Bedarf) gekennzeichnet */
+function exposureText(c) {
+  const L = { strom: 'Strom', gas: 'Gas', oel: 'Öl', usd: 'Dollar' };
+  const min = new Set(c.exposureMin ?? []);
+  const list = Object.keys(L).map((k) => `${L[k]} ${mio(c.exposure[k])}${min.has(k) ? '*' : ''}`).join(', ');
+  return `Bezugsgröße eurer Firma je Jahr: ${list}.${min.size ? ' * Mindestgröße – eure Firma braucht davon (fast) nichts; jede Absicherung darauf ist im Kern eine Wette auf den Preis.' : ''}`;
+}
 function energyHtml(f) {
   const e = f.ctl.energy, l = e.last;
   const fw = f.ctl.forwards;
   return card('Energie & Dollar', `
     <p class="small">Energie macht etwa ${pc(e.need)} der Kosten aus${e.mix ? ` (Strom ${pc(e.mix.strom)}, Gas ${pc(e.mix.gas)}, Öl ${pc(e.mix.oel)})` : ''}. Steigen Strom-, Gas- oder Ölpreise in Wiborien, wird es teurer; ein teurer Dollar hilft Exporteuren. Abgerechnet wird mit jedem Quartalsbericht.</p>
     ${l ? `<div class="kpis"><div><small>Mehrkosten Energie (letztes Quartal)</small><b class="${l.cost > 0 ? 'down' : 'up'}">${mio(l.cost)}</b></div><div><small>Dollarwirkung</small><b class="${l.usd >= 0 ? 'up' : 'down'}">${mio(l.usd)}</b></div></div>` : '<p class="muted small">Noch kein Quartal abgerechnet.</p>'}
-    <p class="small muted">Preise heute (Terminpreis in zwei Quartalen): Strom-Index ${num(fw.strom.now, 1)} (${num(fw.strom.q2, 1)}) · Gas ${num(fw.gas.now)} € (${num(fw.gas.q2)} €) · Öl ${num(fw.oel.now)} € (${num(fw.oel.q2)} €) · Dollar ${num(fw.usd.now)} (${num(fw.usd.q2)}). Absichern unter „Finanzierung“.</p>`);
+    <p class="small muted">Bezugspreise heute (in Klammern der Terminpreis in zwei Quartalen): Strom-Index ${num(fw.strom.now, 1)} (${num(fw.strom.q2, 1)}) · Gas ${num(fw.gas.now)} € (${num(fw.gas.q2)} €) · Öl ${num(fw.oel.now)} € (${num(fw.oel.q2)} €) · Dollar ${num(fw.usd.now)} (${num(fw.usd.q2)}).</p>
+    <p class="small muted">${BEZUG_HINT} Absichern im Bereich „Geld“ unter „Absicherung“.</p>`);
 }
 
 // ================================================================ 3. Personal & Standorte
@@ -253,11 +262,12 @@ function preFinanceHtml(f) {
 }
 function hedgeHtml(f, cat) {
   const c = f.ctl;
-  const open = c.hedges.length ? `<div class="scroll-x"><table class="mini-t"><thead><tr><th>Instrument</th><th>Richtung</th><th class="num">Nennwert</th><th class="num">Terminpreis</th><th class="num">heute</th><th class="num">Stand</th><th class="num">fällig in</th></tr></thead><tbody>${c.hedges.map((h) => `<tr><td>${esc(cat.hedges.find((x) => x.id === h.inst)?.label ?? h.inst)}</td><td>${h.side === 'long' ? 'gegen Anstieg' : 'gegen Rückgang'}</td><td class="num">${mio(h.notional)}</td><td class="num">${num(h.lock)}</td><td class="num">${num(h.now)}</td><td class="num ${h.pnl >= 0 ? 'up' : 'down'}">${mio(h.pnl)}</td><td class="num">${int(h.left)} T.</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted small">Keine offene Absicherung.</p>';
+  // schmale Tabelle (passt in die Karte): Richtung unter dem Instrument, Bezugspreis heute unter dem Terminpreis
+  const open = c.hedges.length ? `<div class="scroll-x"><table class="mini-t hedge-t"><thead><tr><th>Instrument</th><th class="num">Nennwert</th><th class="num">Termin<small class="block">heute</small></th><th class="num">Stand</th><th class="num">fällig</th></tr></thead><tbody>${c.hedges.map((h) => `<tr><td>${esc(cat.hedges.find((x) => x.id === h.inst)?.label ?? h.inst)}<small class="block muted">${h.side === 'long' ? 'gegen Anstieg' : 'gegen Rückgang'}</small></td><td class="num">${mio(h.notional)}</td><td class="num">${num(h.lock)}<small class="block muted">${num(h.now)}</small></td><td class="num ${h.pnl >= 0 ? 'up' : 'down'}">${mio(h.pnl)}</td><td class="num">in ${int(h.left)} T.</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted small">Keine offene Absicherung.</p>';
   return card('Absicherung (Strom, Gas, Öl, Dollar)', `
-    <p class="small">Die Bank sichert Preise für bis zu vier Quartale zum Terminpreis ab – der Terminpreis rechnet schon ein, dass Preise zum Mittel zurückkehren. Abgerechnet wird bei Fälligkeit zum Bezugspreis, echt aus der Firmenkasse. Wer mehr absichert als den eigenen Bedarf, wettet; die Gebühr (${pc(0.008, 1)} des Nennwerts) zahlt man immer.</p>
-    <div class="scroll-x">${open}</div>
-    <p class="small muted">Bezugsgröße eurer Firma je Jahr: Strom ${mio(c.exposure.strom)}, Gas ${mio(c.exposure.gas)}, Öl ${mio(c.exposure.oel)}, Dollar ${mio(c.exposure.usd)}. Höchstens ${pc(c.hedgeMaxK)} davon je Instrument. Ergebnis bisher: <b class="${c.hedgePnl >= 0 ? 'up' : 'down'}">${mio(c.hedgePnl)}</b> nach Gebühren.</p>
+    <p class="small">Die Bank sichert Preise für bis zu vier Quartale zum Terminpreis ab – der Terminpreis rechnet schon ein, dass Preise zum Mittel zurückkehren. Abgerechnet wird bei Fälligkeit zum Bezugspreis (innerer Wert, nicht der Börsenkurs), echt aus der Firmenkasse. Wer mehr absichert als den eigenen Bedarf, wettet; die Gebühr (${pc(0.008, 1)} des Nennwerts) zahlt man immer.</p>
+    ${open}
+    <p class="small muted">${exposureText(c)} Höchstens ${pc(c.hedgeMaxK)} davon je Instrument. Ergebnis bisher: <b class="${c.hedgePnl >= 0 ? 'up' : 'down'}">${mio(c.hedgePnl)}</b> nach Gebühren.</p>
     ${f.isFounder ? `<form id="firmHedgeForm" class="firm-form"><div class="row2">
       <div class="field"><label for="fhInst">Instrument</label><select id="fhInst">${opt(cat.hedges, 'gas')}</select></div>
       <div class="field"><label for="fhSide">Richtung</label><select id="fhSide"><option value="long">gegen steigende Preise</option><option value="short">gegen fallende Preise</option></select></div></div>
@@ -273,8 +283,8 @@ function subsidyHtml(f) {
     <p class="small">Das Ministerium für Wirtschaft Wiboriens fördert aus dem Staatshaushalt – immer mit Auflage. Wird die Auflage während der Laufzeit verletzt, fordert es 110 % zurück. Nach Lobbyarbeit gibt es eine Karenzzeit; jedes Programm einmal je Firma.</p>
     ${m.subsidy ? `<p class="${m.subsidy.ok ? '' : 'down'}"><b>${esc(m.subsidy.label)}</b>: ${mio(m.subsidy.amount)} erhalten, Auflage noch ${int(m.subsidy.left)} Quartal(e): ${esc(m.subsidy.cond)} – ${m.subsidy.ok ? 'erfüllt' : 'derzeit verletzt!'}</p>` : ''}
     ${m.lobbyBlock ? '<p class="note small">Karenzzeit nach Lobbyarbeit – derzeit keine Förderung.</p>' : ''}
-    <ul class="firm-dec">${m.programs.map((x) => `<li><b>${esc(x.label)}</b> – ${mio(x.amount)}, Auflage ${int(x.quarters)} Quartale: ${esc(x.cond)} ${x.had ? '<span class="muted small">(schon erhalten)</span>' : f.isFounder && !m.subsidy ? `<button type="button" class="btn small${x.ok ? '' : ' ghost'}" data-act="firmSubsidy" data-id="${esc(x.id)}" data-label="${esc(x.label)}"${x.ok && !m.lobbyBlock ? '' : ' disabled'}>Beantragen</button>` : ''}${!x.ok && !x.had ? ' <span class="muted small">Auflage nicht erfüllt</span>' : ''}</li>`).join('')}</ul>
-    ${m.subsHist.length ? `<p class="small muted">Bisher: ${m.subsHist.map((x) => `${esc(x.id)} (${esc(x.how)})`).join(', ')}</p>` : ''}`);
+    <ul class="firm-dec">${m.programs.filter((x) => x.id !== m.subsidy?.id).map((x) => `<li><b>${esc(x.label)}</b> – ${mio(x.amount)}, Auflage ${int(x.quarters)} Quartale: ${esc(x.cond)} ${x.had ? '<span class="muted small">(schon erhalten)</span>' : f.isFounder && !m.subsidy ? `<button type="button" class="btn small${x.ok ? '' : ' ghost'}" data-act="firmSubsidy" data-id="${esc(x.id)}" data-label="${esc(x.label)}"${x.ok && !m.lobbyBlock ? '' : ' disabled'}>Beantragen</button>` : ''}${!x.ok && !x.had ? ' <span class="muted small">Auflage nicht erfüllt</span>' : ''}</li>`).join('')}</ul>
+    ${m.subsHist.length ? `<p class="small muted">Bisher: ${m.subsHist.map((x) => `${esc(m.programs.find((y) => y.id === x.id)?.label ?? x.id)} (${esc(x.how)})`).join(', ')}</p>` : ''}`);
 }
 function bondsHtml(f, cat) {
   const m = f.mkt;

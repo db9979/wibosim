@@ -103,7 +103,8 @@ function chainHtml(chain) {
 function allTerms() {
   return [...new Set([...Object.keys(GLOSSARY), ...Object.keys(TERMS)])].sort((a, b) => a.localeCompare(b, 'de'));
 }
-function termText(k) { return TERMS[k]?.short ?? GLOSSARY[k] ?? ''; }
+// ohne Kurztext: erster Satz der ausführlichen Fassung – kein Begriff steht leer in der Liste
+function termText(k) { return TERMS[k]?.short ?? GLOSSARY[k] ?? (TERMS[k]?.long ?? '').split(/(?<=[.!?])\s/)[0]; }
 
 export function renderHandbook() {
   const el = $('#v-hilfe');

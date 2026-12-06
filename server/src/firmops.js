@@ -788,7 +788,7 @@ export function view(F, pf) {
     sites: pf.sites.map((x) => ({ region: x.region, label: R.REGIONS[x.region]?.label ?? x.region, main: !!x.main, day: x.day, sub: !!R.REGIONS[x.region]?.sub })), siteMax: R.SITE_MAX, siteCost: Math.round(R.SITE_OPEN * E),
     energy: { need: R.ENERGY[pf.sector]?.need ?? 0.05, last: pf.energyQ ?? null, mix: R.ENERGY[pf.sector] ?? null },
     hedges: pf.hedges.map((h) => ({ ...h, now: r2(refPrice(F, h.inst)), left: h.due - g.day, pnl: Math.round(R.hedgePnl(h.side, h.lock, refPrice(F, h.inst)) * h.notional) })),
-    hedgeLog: pf.hedgeLog ?? [], hedgePnl: pf.hedgePnl ?? 0, exposure, hedgeMaxK: F.cfg.firmHedgeMaxK ?? 1.5,
+    hedgeLog: pf.hedgeLog ?? [], hedgePnl: pf.hedgePnl ?? 0, exposure, exposureMin: Object.keys(R.HEDGE).filter((k) => R.exposureIsMin(pf.sector, k)), hedgeMaxK: F.cfg.firmHedgeMaxK ?? 1.5,
     forwards: Object.fromEntries(Object.keys(R.HEDGE).map((k) => [k, { now: r2(refPrice(F, k)), q2: r2(hedgeForward(F, k, 2 * (F.cfg.quarterDays ?? 21))) }])),
     brand: { ads: pf.brand.ads, value: pf.brand.value, text: brandText(pf.brand.value), mult: r2(pf.brand.mult ?? 1), adCost: Math.round((R.ADS[pf.brand.ads]?.cost ?? 0) * E), climate: g.pop?.on ? r2(g.pop.climateNow()) : 0, consumer: R.CONSUMER_FACING.has(pf.sector) },
     iday: pf.iday ?? null, idayDone: !!pf.iday && pf.iday.season === g.season.n, launches: pf.launches ?? 0,

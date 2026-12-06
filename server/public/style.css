@@ -1487,6 +1487,8 @@ ul.events .ic { flex: none; }
 .nav-pop-item:hover { background: var(--panel2); }
 .nav-pop-item[aria-current="page"] { color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .nav-pop-item .nav-count { margin-left: auto; }
+.nav-pop-item:not(.nav-pop-extra) + .nav-pop-extra { margin-top: 4px; border-top: 1px solid var(--line); border-radius: 0; }
+.nav-pop-extra { font-weight: 500; }
 .nav-pop-ver { display: flex; align-items: center; gap: 8px; padding: 6px 8px 2px; margin-top: 4px; border-top: 1px solid var(--line); }
 .nav-pop-ver .bmc-btn { display: inline-flex; }
 .nav-pop-ver .bmc-btn span { display: inline; }
@@ -4670,7 +4672,7 @@ body.prt-open { overflow: hidden; }
 .wn-list { margin: 0; padding-left: 18px; }
 .wn-list li { margin: 5px 0; line-height: 1.4; }
 .wn-list li::marker { color: var(--muted); }
-.wn:not(.wn-all) .wn-t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+/* Einträge immer vollständig (keine Kürzung mit „…“); die Liste scrollt bei Bedarf */
 .wn:not(.wn-all) .wn-more { display: none; }
 .wn-all-btn { display: inline-block; margin: 2px 0 4px; }
 /* Test-Instanz: unübersehbar im Kopf */
@@ -4952,7 +4954,13 @@ html.cc-fs-open, html.cc-fs-open body { overflow: hidden; overscroll-behavior: n
 .firm-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 0 0 10px; }
 .firm-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 10px 12px; min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; min-width: 0; }
 .firm-tile:hover { background: var(--panel2); }
-.firm-tile small, .firm-tile span { color: var(--muted); font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Geld → Absicherung: offene Absicherungen passen ohne Abschneiden in die Karte */
+.hedge-t { width: 100%; }
+.hedge-t th { font-size: 12px; font-weight: 600; color: var(--muted); text-align: left; padding: 3px 6px; vertical-align: bottom; }
+.hedge-t th.num, .hedge-t td.num { text-align: right; white-space: nowrap; }
+.hedge-t td { vertical-align: top; }
+.hedge-t small.block { display: block; font-size: 11px; font-weight: 400; }
+.firm-tile small, .firm-tile span { color: var(--muted); font-size: 12px; max-width: 100%; line-height: 1.3; overflow-wrap: anywhere; hyphens: auto; }   /* umbrechen statt „…“ */
 .firm-tile b { font-size: 17px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .firm-tile.alert { border-color: var(--down); background: color-mix(in srgb, var(--down) 8%, var(--panel)); }
 .firm-proj { padding: 8px 0; border-bottom: 1px solid var(--line); }

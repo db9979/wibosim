@@ -288,10 +288,16 @@ export function hedgePnl(side, lock, now) {
 }
 /** Jährliche Bezugsgröße je Instrument (Quartalsgewinne × 4): wie viel Absicherung zur Firma passt */
 export function exposure(sector, inst) {
-  const e = ENERGY[sector] ?? ENERGY.industry;
-  const share = inst === 'usd' ? e.usd * 0.3 : e.need * (e[inst] ?? 0);
-  return Math.max(0.02, share) * COST_BASE * 4;
+  return Math.max(EXPOSURE_MIN, exposureShare(sector, inst)) * COST_BASE * 4;
 }
+/** Mindestgröße: Auch ohne eigenen Bedarf (z. B. Öl 0 % der Energiekosten) lässt sich ein kleiner Betrag absichern */
+export const EXPOSURE_MIN = 0.02;
+function exposureShare(sector, inst) {
+  const e = ENERGY[sector] ?? ENERGY.industry;
+  return inst === 'usd' ? e.usd * 0.3 : e.need * (e[inst] ?? 0);
+}
+/** Bezugsgröße nur aus der Mindestgröße (kein bzw. kaum eigener Bedarf) – zur ehrlichen Anzeige */
+export function exposureIsMin(sector, inst) { return exposureShare(sector, inst) < EXPOSURE_MIN; }
 
 // ====================================================================== 5. Staat & Politik
 /** Förderprogramme (Wiborisches Ministerium für Wirtschaft): amount in Quartalsgewinnen, Auflage für so viele Quartale */
