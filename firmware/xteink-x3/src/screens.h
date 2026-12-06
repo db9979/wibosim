@@ -31,4 +31,7 @@ void poweredOff();
 void stampField(uint8_t *plane, const char *text);
 // Hinweis unten mittig, weiß auf schwarz, z. B. „Offline - Stand vor 12 Min.“ (Seite aus dem Flash ohne Verbindung)
 void stampNote(uint8_t *plane, const char *text);
+// ab 1.4.0: Testmuster der Teilaktualisierung in eine Ebene zeichnen: step 0 = volles Bild (Felder leer), 1 … steps = Feld
+// step schwarz und Zähler (kleiner geänderter Bereich)
+void testPattern(uint8_t *plane, int step, int steps);
 }  // namespace screens

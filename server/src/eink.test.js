@@ -401,6 +401,13 @@ test('Server: Geräteschlüssel öffnet nichts außer /api/device, falsche Codes
   assert.equal((await req('/api/device/frame', { headers: bearer(token) })).status, 401);
   assert.equal((await req('/api/device/frame')).status, 401);
   assert.equal((await req('/api/device/unbekannt', { headers: bearer(dev.key) })).status, 404);
+  // ab 1.4.0: WLAN-Aufträge nur über HTTPS (dieser Testserver spricht HTTP, ohne vertrauten Proxy) und nur mit Geräteschlüssel
+  const wifi = await req('/api/device/wifi', { headers: bearer(dev.key) });
+  assert.equal(wifi.status, 403, JSON.stringify(wifi.json));
+  assert.equal(wifi.json.code, 'https');
+  assert.equal((await req('/api/device/wifi', { headers: { ...bearer(dev.key), 'x-forwarded-proto': 'https' } })).status, 403, 'X-Forwarded-Proto ohne vertrauten Proxy zählt nicht');
+  assert.equal((await req('/api/device/wifi', { headers: bearer(token) })).status, 401);
+  assert.equal((await req('/api/device/wifi/ack', { method: 'POST', body: { got: [] }, headers: bearer(dev.key) })).status, 200);
 
   // falsche Codes
   const reg2 = await req('/api/register', { method: 'POST', body: { name: 'Rater', password: 'geheimgeheim1' } });

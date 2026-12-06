@@ -66,7 +66,7 @@ test('Geräte-Einstellungen: prüfen, speichern, als X-Config ans Gerät, Diasho
   assert.throws(() => dv.setOpt(p, d.id, { lowBatt: 99 }));
   assert.throws(() => dv.setOpt({ id: 'fremd' }, d.id, { partial: true }), 'nur eigene Geräte');
   const v = dv.setOpt(p, d.id, { partial: true, fullEvery: 5, slide: true, slideMin: 10, gray: false, lowBatt: 20 });
-  assert.deepEqual(v.opt, { partial: true, fullEvery: 5, slide: true, slideMin: 10, lowBatt: 20, gray: false });
+  assert.deepEqual(v.opt, { partial: true, fullEvery: 5, slide: true, slideMin: 10, lowBatt: 20, gray: false, fullMin: 30, upd: 'nachts' });
   assert.equal(configHeader(d), `pu=1;pf=5;ss=10;bc=${BATT_CRIT};g=0`);
   dv.setOpt(p, d.id, { slide: false });
   assert.match(configHeader(d), /ss=0/, 'Diashow aus: ss=0');
@@ -157,6 +157,7 @@ test('Akku-Warnung: einmal je Entladung an der Schwelle, nicht beim Laden, absch
 
 test('Update misslungen: Rückfall per X-Rollback, alte Firmware ohne Kopf, kein neues Angebot, erneut freigeben', async () => {
   const { dv, d, p, fw, sent } = await setup('1.3.0');
+  dv.setOpt(p, d.id, { upd: 'sofort' });   // ab 1.4.0: Update-Fenster (ab Werk nachts) – hier ohne Fenster
   dv.report(d, { battery: '80', fw: '1.2.3' });
   assert.equal(dv.frame(d, p, { page: 1 }).firmware, '1.3.0', 'Update angeboten');
   // Weg 1: Firmware 1.2.3 kennt kein X-Rollback – meldet sich nach dem Ausliefern zweimal mit der alten Version

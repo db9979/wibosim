@@ -5901,6 +5901,15 @@ table.fd-pay tr.fd-pay-hired th, table.fd-pay tr.fd-pay-hired td { background: c
 .ek-pnr { color: var(--muted); font-size: 12px; text-align: right; }
 .eink-ord { display: flex; gap: 4px; }
 .eink-ord .btn { min-width: 34px; min-height: 34px; padding: 0 8px; display: inline-grid; place-items: center; }
+/* ab Firmware 1.4.0: WLANs am Gerät, Profile */
+.ek-nets { list-style: none; margin: 0 0 8px; padding: 0; }
+.ek-nets li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 6px; min-height: 40px; border-top: 1px solid var(--line); }
+.ek-nets li:first-child { border-top: 0; }
+.ek-ssid { overflow-wrap: anywhere; }
+.ek-wifi-add, .ek-prof { margin: 6px 0; }
+.ek-ptest { margin-top: 6px; align-items: center; }
+.ek-prof .ek-pair { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
+.ek-prof select { max-width: 100%; }
 .eink-tips { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px; }
 .eink-night-own select { margin-left: 4px; min-height: 36px; }
 .eink-prev { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 14px 12px; }

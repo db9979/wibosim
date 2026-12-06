@@ -4,7 +4,7 @@
 #pragma once
 
 #ifndef WIBO_FW_VERSION
-#define WIBO_FW_VERSION "1.3.2"
+#define WIBO_FW_VERSION "1.4.0"
 #endif
 // Adresse des Spiels (z. B. https://boerse.example.org); leer = im Einrichtungs-WLAN eintragen
 #ifndef WIBO_SERVER_URL
@@ -260,6 +260,11 @@
 #ifndef WIBO_WIFI_NO_PS
 #define WIBO_WIFI_NO_PS 1
 #endif
+// ab 1.4.0: Reihenfolge der gespeicherten WLANs (Priorität, im Spiel einstellbar) gilt unter allen Netzen mit mindestens
+// diesem Signal; schwächere kommen danach, nach Stärke
+#ifndef WIBO_WIFI_PRIO_RSSI
+#define WIBO_WIFI_PRIO_RSSI -75
+#endif
 #ifndef WIBO_WIFI_TRIES
 #define WIBO_WIFI_TRIES 3         // so viele sichtbare bekannte Netze nacheinander probieren (stärkstes zuerst)
 #endif
@@ -286,5 +291,31 @@
 // Vorgabe: nach so vielen Teilbildern wieder ein volles Bild (der Server schickt den eingestellten Wert)
 #ifndef WIBO_PARTIAL_FULL_EVERY
 #define WIBO_PARTIAL_FULL_EVERY 10
+#endif
+// ab 1.4.0: spätestens nach so vielen Minuten wieder ein volles Bild (gegen Geisterbilder; der Server schickt den Wert, pm)
+#ifndef WIBO_PARTIAL_FULL_MIN
+#define WIBO_PARTIAL_FULL_MIN 30
+#endif
+
+// ---------------------------------------------------------------- ab 1.4.0
+// Schnellwahl: zweiter Druck auf den Einschaltknopf binnen so vieler ms → Lieblingsseite (X-Fav). Nach dem Wecken aus dem
+// Tiefschlaf wartet das Gerät so lange nach dem Loslassen auf den zweiten Druck.
+#ifndef WIBO_DOUBLE_MS
+#define WIBO_DOUBLE_MS 600
+#endif
+// Unterseiten (Einträge einer Seite): höchstens so viele je Seite im Flash; vor dem Speichern muss so viel frei bleiben
+#ifndef WIBO_SUB_MAX
+#define WIBO_SUB_MAX 5
+#endif
+#ifndef WIBO_SUB_MIN_FREE
+#define WIBO_SUB_MIN_FREE (3 * 53 * 1024)
+#endif
+// Firmware-Update nur planmäßig (Wecker) und erst so viele Sekunden nach dem letzten Tastendruck
+#ifndef WIBO_IDLE_UPDATE_S
+#define WIBO_IDLE_UPDATE_S 300
+#endif
+// Testmuster der Teilaktualisierung (im Spiel angestoßen, X-Config pt=1): so viele Teilbilder nach dem vollen
+#ifndef WIBO_PTEST_STEPS
+#define WIBO_PTEST_STEPS 5
 #endif
 #define WIBO_AP_NAME "WiBoSim-Monitor"

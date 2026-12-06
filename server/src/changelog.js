@@ -2,6 +2,15 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.113.0', date: '2026-12-06', title: 'Infomonitor-Firmware 1.4.0: Unterseiten, Schnellwahl, Profile, WLAN aus dem Spiel', items: [
+    { type: 'neu', text: 'Firmware 1.4.0: Unterseiten für Kurse, Merkliste, Börsennachrichten und Benachrichtigungen – kurzer Druck blättert durch die Einträge, langer Druck springt zur nächsten Seite' },
+    { type: 'neu', text: 'Schnellwahl: Einschaltknopf zweimal drücken öffnet die Lieblingsseite, auch aus dem Tiefschlaf' },
+    { type: 'neu', text: 'Tageszeit-Profile (morgens, Handel, abends, Wochenende) und Ereignis-Sprung zu Battle, Kursalarm oder ausgeführter Order – nur wenn niemand das Gerät bedient' },
+    { type: 'neu', text: 'WLANs am Gerät aus dem Spiel verwalten: hinzufügen, entfernen, Reihenfolge; das Passwort wird verschlüsselt übertragen und spätestens nach 24 Stunden gelöscht' },
+    { type: 'neu', text: 'Update-Fenster je Gerät (nachts, sofort, nur am Netzteil), nie während der Bedienung; wartet ein Update „nachts“ schon zwei Tage, kommt es auch tagsüber' },
+    { type: 'neu', text: 'Teilaktualisierung (Test): volles Bild spätestens nach einstellbarer Zeit, Knopf „Testmuster zeichnen“ mit Messwerten in der Diagnose' },
+    { type: 'fix', text: 'Zufällig fehlschlagende Prüfung beim Firmenporträt stabilisiert' },
+  ] },
   { version: '0.112.0', date: '2026-12-06', title: 'Infomonitor: vier neue Seiten, Tagesfazit, Urkunde und Akku-Kurve', items: [
     { type: 'neu', text: 'Neue zuschaltbare Infomonitor-Seiten: Termine (heute, morgen, diese Woche, eigene Werte zuerst), Rangliste & Liga (Platz, Nachbarn mit Abstand, Top 3), Depot im Detail (alle Positionen mit Einstand, Gewinn/Verlust und Anteil) und Wochenrückblick (nur am Wochenende)' },
     { type: 'neu', text: 'Nachtbild wählbar: Tagesfazit mit Depotwert, Tagesergebnis und Wochenlinie (Vorgabe) oder Morgen-Briefing' },

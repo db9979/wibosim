@@ -1,5 +1,6 @@
 // Admin (Protokoll & Betrieb → Betrieb): gekoppelte E-Ink-Infomonitore – Liste mit Spieler, zuletzt gesehen, Akku,
-// Firmware und Abrufen; Sperren, Entsperren, Abmelden. Kennzahlen ohne Personenbezug (eink/devices.js → diag()).
+// Firmware und Abrufen; Sperren, Entsperren, Abmelden; ab 1.4.0 Update erzwingen (ohne Update-Fenster, nie während der
+// Bedienung). Kennzahlen ohne Personenbezug (eink/devices.js → diag()).
 import { api } from './net.js';
 import { toast, ask } from './ui.js';
 import { esc, $, int, when } from './util.js';
@@ -23,8 +24,9 @@ function bodyHtml() {
   if (!data.devices.length) return `${head}<p class="muted pad">Noch keine Geräte gekoppelt.</p>`;
   return `${head}<div class="scroll-x"><table><thead><tr><th>Spieler</th><th>Gerät</th><th>Zuletzt</th><th class="num">Akku</th><th>Firmware</th><th class="num">Abrufe</th><th><span class="sr">Aktion</span></th></tr></thead><tbody>
     ${data.devices.map((x) => `<tr><td>${esc(x.player)}</td><td>${esc(x.name)}${x.blocked ? ' <span class="badge-s">gesperrt</span>' : ''}</td><td>${x.lastSeen ? when(x.lastSeen) : '–'}</td>
-      <td class="num">${Number.isFinite(x.battery) ? `${int(x.battery)} %${x.forecast?.days ? ` <small class="muted block">${esc(x.forecast.text)}</small>` : ''}` : '–'}</td><td>${esc(x.fw ?? '–')}</td><td class="num">${int(x.fetches)}${x.errors ? ` <span class="down small">(${int(x.errors)} Fehler)</span>` : ''}</td>
-      <td class="row-actions"><button type="button" class="btn ghost small" data-ea="${x.blocked ? 'unblock' : 'block'}" data-id="${esc(x.id)}" data-name="${esc(x.name)}">${x.blocked ? 'Entsperren' : 'Sperren'}</button>
+      <td class="num">${Number.isFinite(x.battery) ? `${int(x.battery)} %${x.forecast?.days ? ` <small class="muted block">${esc(x.forecast.text)}</small>` : ''}` : '–'}</td><td>${esc(x.fw ?? '–')}${x.otaForced ? ' <span class="badge-s">Update erzwungen</span>' : ''}</td><td class="num">${int(x.fetches)}${x.errors ? ` <span class="down small">(${int(x.errors)} Fehler)</span>` : ''}</td>
+      <td class="row-actions">${fw?.ota && (x.otaForced || x.fw !== fw.version) ? `<button type="button" class="btn ghost small" data-ea="${x.otaForced ? 'unforce' : 'force'}" data-id="${esc(x.id)}" data-name="${esc(x.name)}">${x.otaForced ? 'Update-Fenster beachten' : 'Update erzwingen'}</button>` : ''}
+      <button type="button" class="btn ghost small" data-ea="${x.blocked ? 'unblock' : 'block'}" data-id="${esc(x.id)}" data-name="${esc(x.name)}">${x.blocked ? 'Entsperren' : 'Sperren'}</button>
       <button type="button" class="btn sell small" data-ea="revoke" data-id="${esc(x.id)}" data-name="${esc(x.name)}" data-player="${esc(x.player)}">Abmelden …</button></td></tr>`).join('')}
   </tbody></table></div>`;
 }
@@ -49,12 +51,13 @@ export function initEinkAdmin() {
     e.preventDefault();
     const op = b.dataset.ea;
     if (op === 'reload') { await loadEinkAdmin(); return; }
+    if (op === 'force' && !await ask({ title: `Update für „${b.dataset.name}“ erzwingen?`, text: 'Das Gerät installiert die Firmware des Servers beim nächsten planmäßigen Abruf, auch außerhalb seines Update-Fensters – nie während jemand es bedient (5 Minuten ohne Tastendruck). Der Rückfall auf die vorige Firmware bleibt.', ok: 'Erzwingen' })) return;
     if (op === 'revoke' && !await ask({ title: `Gerät „${b.dataset.name}“ von ${b.dataset.player} abmelden?`, text: 'Der Lese-Schlüssel wird ungültig; der Spieler muss das Gerät neu koppeln.', ok: 'Abmelden', danger: true })) return;
     try {
       data = await api(`/api/admin/eink/${encodeURIComponent(b.dataset.id)}`, { method: 'POST', body: { op } });
       const box = $('#einkAdmin');
       if (box) box.innerHTML = bodyHtml();
-      toast(op === 'revoke' ? 'Gerät abgemeldet.' : op === 'block' ? 'Gerät gesperrt.' : 'Gerät entsperrt.', 'ok');
+      toast(op === 'revoke' ? 'Gerät abgemeldet.' : op === 'block' ? 'Gerät gesperrt.' : op === 'force' ? 'Update erzwungen – kommt beim nächsten planmäßigen Abruf.' : op === 'unforce' ? 'Update-Fenster gilt wieder.' : 'Gerät entsperrt.', 'ok');
     } catch (err) { toast(err.message, 'err'); }
   });
 }

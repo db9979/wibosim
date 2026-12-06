@@ -23,18 +23,28 @@
 //        Antwort 200 application/octet-stream, je Seite eine Zeile „<seite> <200|304> <länge> <etag> <seiten-id>\n“ und
 //        danach <länge> Byte Bild (bei 304: 0); Kopf X-Pages, X-Page-Set, X-Parts. Gilt wie X-Prefetch nicht als angezeigt.
 //        Ältere Server antworten 404 – die Firmware holt die Seiten dann wie bisher einzeln.
+//        Ab Firmware 1.4.0 zusätzlich (nur für Geräte, die sich mit X-Firmware ≥ 1.4.0 melden; ältere sehen nichts davon):
+//        Abfrage sub=k (Unterseite k, 0 = Übersicht) → X-Sub, X-Subs (Anzahl der Unterseiten dieser Seite), X-Fav (Seite der
+//        Schnellwahl), X-Home-Page (Seite für „zurück nach …“, Tageszeit-Profil), X-Jump (p = Profil, e = Ereignis: Server hat
+//        eine andere Seite geschickt), X-Wifi (offene WLAN-Aufträge → GET /api/device/wifi). Kopf X-Nets: gespeicherte SSIDs.
+//        Sammelabruf mit subs=1: Zeilen „<seite> … <seiten-id> <unterseiten>“ und „<seite>.<k> …“ für Unterseiten; X-Have
+//        auch mit „P.k="etag"“.
+//   GET  /api/device/wifi          WLAN-Aufträge aus dem Spiel (ab 1.4.0, NUR über HTTPS; Passwort AES-256-GCM mit dem
+//                                  Übertragungsschlüssel des Geräts, eink/devices.js wifiFetch)
+//   POST /api/device/wifi/ack      {got: [id]} empfangen (Passwort auf dem Server gelöscht) | {res: [{id, ok, why}]} geprüft
 //   POST /api/device/status        {battery, rssi, fw}
 //   POST /api/device/report        Selbsttest-Bericht (ab 1.3.0, JSON; SSID wird nur gehasht gespeichert)
 //   POST /api/device/note/done     {id} Meldung im Band erledigt (ab 1.3.0; gilt auch im Posteingang als gelesen)
 //   POST /api/device/keycal        Ergebnis „Tasten einmessen“ (ab 1.3.1): {status: ok|abbruch|zeit, keys: [{l, mv, raw}], free, idle}
 //                                  → {ok, rev}; X-Config trägt danach kt=… (Tastentabelle) bzw. kc=1 (bitte einmessen)
 //   GET  /api/device/firmware      OTA-Abbild (nur App) mit X-Firmware-Version und X-Firmware-Sha256
-// Spieler:   GET /api/eink · PUT /api/eink/prefs · PUT /api/eink/view · POST /api/eink/pair · PATCH|DELETE /api/eink/devices/:id
+// Spieler:   (ab 1.4.0: PUT /api/eink/prefs auch {subs, fav, prof, ev}; PATCH devices/:id auch {wifi: {op, …}} | {ptest: true})
+//            GET /api/eink · PUT /api/eink/prefs · PUT /api/eink/view · POST /api/eink/pair · PATCH|DELETE /api/eink/devices/:id
 //            (PATCH: {name} | {orient} | {opt: Geräte-Einstellungen} | {otaRetry: true}
 //             | {keys: {cal} | {act} | {table, free} | {reset}} – Tasten einmessen, Zuordnung, Fern-Schwellen, ab Firmware 1.3.1)
 //            GET /api/eink/preview/:page (PNG) · GET /api/eink/preview-setup (PNG)
 //            /api/eink/view {qr, fill, range, big}: Anzeige (QR-Codes, Kursbilder, Großanzeige; eink/livepages.js)
-// Admin:     GET /api/admin/eink · POST /api/admin/eink/:id {op: block|unblock|revoke}
+// Admin:     GET /api/admin/eink · POST /api/admin/eink/:id {op: block|unblock|revoke|force|unforce} (force: Update erzwingen, ab 1.4.0)
 // Öffentlich: GET /firmware/xteink-x3/manifest.json und die darin genannten .bin (Web-Flasher), /vendor/esptool.js
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -76,7 +86,7 @@ export function installEink(app, ctx) {
     const v = devices.verify(tokenOf(req));
     if (!v.device) return fail(res, v.status, v.error, v.code);
     req.device = v.device; req.owner = v.player;
-    devices.report(v.device, { battery: req.get('x-battery'), rssi: req.get('x-rssi'), fw: req.get('x-firmware'), diag: req.get('x-diag'), keys: req.get('x-keys'), rollback: req.get('x-rollback'), acts: req.get('x-acts'), wake: req.get('x-wake') });
+    devices.report(v.device, { battery: req.get('x-battery'), rssi: req.get('x-rssi'), fw: req.get('x-firmware'), diag: req.get('x-diag'), keys: req.get('x-keys'), rollback: req.get('x-rollback'), acts: req.get('x-acts'), wake: req.get('x-wake'), nets: req.get('x-nets') });
     next();
   };
 
@@ -98,11 +108,13 @@ export function installEink(app, ctx) {
     const fmt = pick(req.query.fmt, FORMATS, 'planes');
     try {
       rememberBase(req.owner.id, baseOf(req));   // QR-Codes auf den Seiten: so, wie das Gerät das Spiel erreicht
-      const f = devices.frame(req.device, req.owner, { page: req.query.page, fmt, rot: pick(req.query.rot, ROTATIONS, 'cw'), etag: req.get('if-none-match'), wake: pick(req.get('x-wake'), ['timer', 'button'], ''), prefetch: req.get('x-prefetch') === '1' });
+      const f = devices.frame(req.device, req.owner, { page: req.query.page, sub: req.query.sub, fmt, rot: pick(req.query.rot, ROTATIONS, 'cw'), etag: req.get('if-none-match'), wake: pick(req.get('x-wake'), ['timer', 'button'], ''), prefetch: req.get('x-prefetch') === '1' });
       res.set({
         'Cache-Control': 'no-cache', ETag: f.etag, 'X-Refresh': String(f.refresh), 'X-Page': String(f.page), 'X-Pages': String(f.pages), 'X-Page-Id': f.pageId, 'X-Page-Set': f.pageSet,
         'X-Orient': String(f.orient), 'X-Home': String(f.home), ...(f.rest ? { 'X-Rest': String(f.rest) } : {}),
         ...(f.firmware ? { 'X-Firmware-Target': f.firmware } : {}), 'X-Config': f.config, ...(f.note ? { 'X-Note': f.note } : {}),
+        // ab Firmware 1.4.0
+        ...(f.sub !== undefined ? { 'X-Sub': String(f.sub), 'X-Subs': String(f.subs), 'X-Fav': String(f.fav), 'X-Home-Page': String(f.homePage), 'X-Wifi': String(f.wifi), ...(f.jump ? { 'X-Jump': f.jump } : {}) } : {}),
       });
       if (!f.body) return res.status(304).end();
       sendBin(res, f.body, fmt);
@@ -118,10 +130,12 @@ export function installEink(app, ctx) {
     const fmt = pick(req.query.fmt, ['bw', 'planes', 'gray2'], 'bw');
     try {
       rememberBase(req.owner.id, baseOf(req));
-      const r = await devices.frames(req.device, req.owner, { fmt, rot: pick(req.query.rot, ROTATIONS, 'cw'), have: parseHave(req.get('x-have')), skip: Math.floor(Number(req.query.skip)) || 0 });
+      const subs = req.query.subs === '1';   // ab 1.4.0: nur auf ausdrücklichen Wunsch (ältere Firmware liest 5 Felder je Zeile)
+      const r = await devices.frames(req.device, req.owner, { fmt, rot: pick(req.query.rot, ROTATIONS, 'cw'), have: parseHave(req.get('x-have')), skip: Math.floor(Number(req.query.skip)) || 0, subs });
       const out = [];
       for (const x of r.parts) {
-        out.push(Buffer.from(`${x.page} ${x.status} ${x.body ? x.body.length : 0} ${x.etag} ${x.pageId}\n`, 'latin1'));
+        const head = subs ? `${x.page}${x.sub ? `.${x.sub}` : ''} ${x.status} ${x.body ? x.body.length : 0} ${x.etag} ${x.pageId} ${x.subs}` : `${x.page} ${x.status} ${x.body ? x.body.length : 0} ${x.etag} ${x.pageId}`;
+        out.push(Buffer.from(`${head}\n`, 'latin1'));
         if (x.body) out.push(x.body);
       }
       res.set({ 'Cache-Control': 'no-cache', 'X-Pages': String(r.pages), 'X-Page-Set': r.pageSet, 'X-Parts': String(r.parts.length) });
@@ -149,6 +163,13 @@ export function installEink(app, ctx) {
     if (r.ok) devices.stats.notesDone++;
     noStore(res).status(r.ok ? 200 : 404).json(r.ok ? r : { ...r, error: 'Keine offene Meldung', code: 'none' });
   });
+  // WLANs aus dem Spiel (ab 1.4.0): nur über HTTPS, eigene Antwort (nie in Kopfzeilen); Passwörter für die Übertragung mit dem
+  // Schlüssel des Geräts verschlüsselt. Keine Protokollzeile mit SSID oder Passwort.
+  app.get('/api/device/wifi', deviceLimit, device, (req, res) => {
+    if (!req.secure) return fail(res, 403, 'Nur über HTTPS', 'https');
+    noStore(res).json(devices.wifiFetch(req.device, tokenOf(req)));
+  });
+  app.post('/api/device/wifi/ack', deviceLimit, device, (req, res) => noStore(res).json(devices.wifiAck(req.device, req.body)));
   app.get('/api/device/firmware', deviceLimit, device, (req, res) => {
     const info = firmware.info();
     const f = info?.ota ? firmware.file(info.ota.file) : null;
@@ -168,7 +189,7 @@ export function installEink(app, ctx) {
     devices.invalidate(req.player.id);   // Bilder neu zeichnen (Zwischenspeicher je Spieler)
     return viewState(req.player);
   }));
-  app.put('/api/eink/prefs', ctx.limits.apiLimit, auth, wrap((req) => devices.setPrefs(req.player, { pages: req.body?.pages, mode: req.body?.mode, home: req.body?.home, night: req.body?.night })));
+  app.put('/api/eink/prefs', ctx.limits.apiLimit, auth, wrap((req) => devices.setPrefs(req.player, { pages: req.body?.pages, mode: req.body?.mode, home: req.body?.home, night: req.body?.night, subs: req.body?.subs, fav: req.body?.fav, prof: req.body?.prof, ev: req.body?.ev })));
   app.post('/api/eink/pair', pairLimit, auth, wrap((req) => devices.pair(req.player, req.body?.code)));
   app.patch('/api/eink/devices/:id', ctx.limits.apiLimit, auth, wrap((req) => {
     const b = req.body ?? {};
@@ -177,6 +198,8 @@ export function installEink(app, ctx) {
     if (b.keys !== undefined) return devices.setKeys(req.player, req.params.id, b.keys);
     if (b.otaRetry === true) return devices.retryOta(req.player, req.params.id);
     if (b.orient !== undefined) return devices.setOrient(req.player, req.params.id, b.orient);
+    if (b.wifi !== undefined) { devices.setWifi(req.player, req.params.id, b.wifi); return devices.ownView(devices.mine(req.player.id).find((x) => x.id === req.params.id)); }
+    if (b.ptest === true) return devices.partialTest(req.player, req.params.id);
     return devices.rename(req.player, req.params.id, b.name);
   }));
   app.delete('/api/eink/devices/:id', ctx.limits.apiLimit, auth, wrap((req) => devices.revoke(req.player.id, req.params.id)));
@@ -195,7 +218,8 @@ export function installEink(app, ctx) {
   app.get('/api/admin/eink', admin, wrap(() => devices.adminList()));
   app.post('/api/admin/eink/:id', admin, wrap((req) => {
     const op = String(req.body?.op ?? '');
-    const v = op === 'revoke' ? devices.revoke(null, req.params.id) : op === 'block' || op === 'unblock' ? devices.setBlocked(req.params.id, op === 'block') : null;
+    const v = op === 'revoke' ? devices.revoke(null, req.params.id) : op === 'block' || op === 'unblock' ? devices.setBlocked(req.params.id, op === 'block')
+      : op === 'force' || op === 'unforce' ? devices.forceOta(req.params.id, op === 'force') : null;
     if (!v) throw new Error('Unbekannte Aktion');
     store.audit(req.player.name, `infomonitor-${op}`, { device: v.id, name: v.name });
     return devices.adminList();

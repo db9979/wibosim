@@ -11,6 +11,9 @@ const INBOX_MAX = 200;           // ältere, nicht markierte Meldungen fallen zu
 const INBOX_OPS = new Set(['read', 'unread', 'star', 'unstar', 'archive', 'unarchive', 'delete']);
 const COMMENT_MAX = 280;
 
+/** Kürzel aus der Aktion einer Meldung (Kursalarm) für den Ereignis-Sprung des Infomonitors (ab Firmware 1.4.0) */
+const einkSym = (a) => (typeof a?.symbol === 'string' && /^[A-Z0-9.-]{1,16}$/.test(a.symbol) ? { sym: a.symbol } : null);
+
 export class Social {
   constructor(g) {
     this.g = g;
@@ -26,7 +29,7 @@ export class Social {
     const ch = routeFor(this.g, p, n);   // zentrale Prüfung der Benachrichtigungs-Einstellungen (notifyprefs.js)
     if (!anyChannel(ch)) return false;
     const item = { id: uid(4), ts: Date.now(), kind: n.kind ?? 'info', title: cleanText(n.title, 120), text: cleanText(n.text, 500), action: n.action ?? null, read: false };
-    if (ch.eink) { try { addNote(this.g, p, { kind: item.kind, cat: n.cat, title: item.title, text: item.text, ref: ch.inbox ? item.id : null }); } catch (e) { console.warn('[infomonitor]', e.message); } }
+    if (ch.eink) { try { addNote(this.g, p, { kind: item.kind, cat: n.cat, title: item.title, text: item.text, ref: ch.inbox ? item.id : null, extra: einkSym(item.action) }); } catch (e) { console.warn('[infomonitor]', e.message); } }
     if (!ch.toast && !ch.inbox && !ch.push && !ch.taby) return true;   // nur für den Infomonitor
     if (ch.push) { try { this.g.webPush?.notice(p, item, ch)?.catch?.(() => {}); } catch (e) { console.warn('[push]', e.message); } }   // Team App: Web Push (webpush.js) – Weg „push“ aus den Einstellungen
     if (!ch.inbox) { this.g.sendTo(pid, { type: 'notice', item, ch }); return true; }   // nur Hinweis, nicht im Posteingang

@@ -31,6 +31,13 @@ struct Frame {
   String config;             // X-Config (ab 1.3.0: Teilaktualisierung, Diashow, Akku kritisch, Graustufen erlaubt)
   String note;               // X-Note (ab 1.3.0: Kennung der Meldung im Band; leer = keine)
   uint32_t ms = 0;           // Dauer des Abrufs
+  // ab 1.4.0 (ältere Server senden es nicht: -1 bzw. leer)
+  int sub = 0;               // X-Sub: geschickte Unterseite (0 = die Seite selbst)
+  int subs = -1;             // X-Subs: Zahl der Unterseiten dieser Seite
+  int fav = -1;              // X-Fav: Lieblingsseite (Schnellwahl)
+  int homePage = -1;         // X-Home-Page: Seite für „zurück nach …“ (Tageszeit-Profil)
+  String jump;               // X-Jump: "p" Profil, "e" Ereignis – der Server hat eine andere Seite geschickt
+  int wifi = -1;             // X-Wifi: offene WLAN-Aufträge aus dem Spiel
 };
 
 // Graustufen nur, wenn am Gerät eine Wellenform gewählt und vom Server erlaubt ist; sonst „bw“
@@ -43,6 +50,8 @@ uint8_t grayLut();
 void setExtra(const String &diag, const String &keys, const String &rollback);
 // ab 1.3.2: X-Acts – was aus jedem Tastendruck wurde (main.cpp actsHeader); leer = nicht senden
 void setActs(const String &acts);
+// ab 1.4.0: X-Nets – gespeicherte SSIDs (prozent-kodiert, durch Komma getrennt); leer = nicht senden
+void setNets(const String &nets);
 // Selbsttest-Bericht (JSON) an den Server: POST /api/device/report; true = angenommen
 bool report(const Settings &s, const String &json);
 // Ergebnis „Tasten einmessen“ (ab 1.3.1, JSON) an den Server: POST /api/device/keycal; liefert den Stand (rev) der
@@ -61,7 +70,8 @@ String pairPoll(const Settings &s, const Pairing &p, String &key, String &name);
 // toCache: Schwarzweiß-Bild direkt in den Flash-Zwischenspeicher (cache.h) statt in den RAM (außer dem Nachtbild);
 // prefetch: Seite nur für den Zwischenspeicher (X-Prefetch: 1, gilt beim Server nicht als angezeigt).
 // Alle Abrufe nutzen eine Verbindung (Keep-Alive, eine TLS-Sitzung), bis disconnect() oder das WLAN ausgeht.
-Frame frame(const Settings &s, int page, const String &etag, int battery, int rssi, const char *wake, bool toCache = false, bool prefetch = false);
+// ab 1.4.0: sub = Unterseite (0 = die Seite selbst; im Flash unter cache::key(page, sub))
+Frame frame(const Settings &s, int page, int sub, const String &etag, int battery, int rssi, const char *wake, bool toCache = false, bool prefetch = false);
 // Sammelabruf (ab 1.3.2, GET /api/device/frames): alle Seiten außer skip in einer Antwort, je Seite bedingt (have[p-1] =
 // ETag der Kopie von Seite p, leer = keine). Neue Bilder gehen direkt in den Flash-Zwischenspeicher, unveränderte kosten nur
 // eine Kopfzeile. Über dieselbe Keep-Alive-Verbindung wie frame(). http 404 = Server kennt den Sammelabruf nicht (älter).
@@ -69,11 +79,27 @@ struct Batch {
   int http = 0;                                  // HTTP-Status (<= 0 Netzfehler)
   int stored = 0, same = 0, failed = 0;          // neu gespeichert, unverändert (304), nicht gespeichert
   uint8_t state[WIBO_CACHE_MAX_PAGES] = {0};     // je Seite: 0 nicht dabei, 1 unverändert, 2 neu gespeichert, 3 Fehler
+  // ab 1.4.0 (nur mit wantSubs): Zahl der Unterseiten je Seite (255 = unbekannt) und Zustand je Unterseite wie state
+  uint8_t subs[WIBO_CACHE_MAX_PAGES];
+  uint8_t subState[WIBO_CACHE_MAX_PAGES][WIBO_SUB_MAX] = {{0}};
+  Batch() { memset(subs, 255, sizeof(subs)); }
   bool broken = false;                           // Antwort mittendrin abgebrochen (Verbindung geschlossen)
   String pageSet;                                // X-Page-Set der Antwort
   uint32_t ms = 0;
 };
-Batch frames(const Settings &s, int skip, const String *have, int n);
+// ab 1.4.0: wantSubs = auch die Unterseiten (subs=1; haveSub[p-1][k-1] = ETag der Kopie von Unterseite k der Seite p)
+Batch frames(const Settings &s, int skip, const String *have, int n, bool wantSubs = false, const String (*haveSub)[WIBO_SUB_MAX] = nullptr);
+// ab 1.4.0: WLAN-Aufträge aus dem Spiel (GET /api/device/wifi, nur über HTTPS). Passwörter kommen mit AES-256-GCM
+// verschlüsselt (Schlüssel = HMAC-SHA-256(Lese-Schlüssel, "wibo-wifi-wire-v1"), Zusatzdaten = Auftrags-ID) und werden hier
+// entschlüsselt. Liefert die Zahl der Aufträge, -1 = Netz/Server, -2 = kein HTTPS
+struct WifiOp {
+  String id, op, ssid, pass;  // op: "add" | "del" | "prio"
+  int prio = 0;
+  bool ok = true;              // Passwort ließ sich entschlüsseln
+};
+int wifiFetch(const Settings &s, WifiOp *ops, int max);
+// Bestätigung an den Server (POST /api/device/wifi/ack, JSON {got: [...], res: [...]}); true = angenommen
+bool wifiAck(const Settings &s, const String &json);
 // offene Verbindung schließen (vor dem Abschalten des WLANs und vor einem Update)
 void disconnect();
 // geladenes Bild zeichnen und freigeben (ohne Bild: nichts)

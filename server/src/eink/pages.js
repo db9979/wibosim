@@ -485,12 +485,14 @@ function frame(m, body, stand, lay = { qr: null, design: 744, bottom: 744 }) {
 const KEY_GUIDE = [
   { h: 'Aufwecken', rows: [
     [['Einschaltknopf'], 'kurz: aufwecken, danach 30 s Tasten bereit. Seitentasten wecken nicht.'],
+    [['Einschaltknopf 2 ×'], 'zweimal kurz (ab 1.4.0): Schnellwahl, springt zur Lieblingsseite'],
   ] },
   { h: 'Wenn das Gerät wach ist', rows: [
-    [['Weiter / Zurück'], 'kurz: Seite vor bzw. zurück (mehrmals = mehrere Seiten)'],
-    [['Weiter / Zurück 1 s'], 'alle Seiten sofort neu laden'],
+    [['Weiter / Zurück'], 'kurz: Seite vor bzw. zurück; auf Seiten mit Einträgen (Kurse, Nachrichten …) Eintrag für Eintrag'],
+    [['Weiter / Zurück 1 s'], 'Seite wechseln, wo kurz durch Einträge blättert; sonst alle Seiten neu laden'],
     [['Weiter 3 s'], 'Meldung im Band als erledigt markieren'],
     [['Zurück 5 s'], 'Selbsttest (Bericht im Spiel unter Gerät)'],
+    [['Einschaltknopf 1 s'], 'alle Seiten sofort neu laden'],
     [['Einschaltknopf 3 s'], 'ausschalten (kurz: weiterblättern)'],
   ] },
   { h: 'Beim Einschalten (Geste)', rows: [
@@ -1110,4 +1112,4 @@ export function setupSvg({ code, url, fw = '', battery = null }) {
 }
 
 // Bausteine für die weiteren Seiten (eink/livepages.js: Kurse, Großanzeige, Battle live, Abend- & Wochenendhandel)
-export { K, D, L, WH, PX, RX, CW, num, sgn, pct, eur, hm, wd, sameDay, when, dir, heldSet, LIVE_PHASES, r2, countdown, esc, T, R, Ln, tri, delta, bar };
+export { frame as pageFrame, K, D, L, WH, PX, RX, CW, num, sgn, pct, eur, hm, wd, sameDay, when, dir, heldSet, LIVE_PHASES, r2, countdown, esc, T, R, Ln, tri, delta, bar };

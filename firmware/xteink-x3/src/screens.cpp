@@ -312,4 +312,48 @@ void stampNote(uint8_t *plane, const char *text) {
   g.setCursor(x + 8, kFieldY + 1);
   g.print(t);
 }
+
+void testPattern(uint8_t *plane, int step, int steps) {
+  if (!plane) return;
+  PlaneGfx g(plane);
+  g.setRotation(rotation());
+  g.cp437(true);
+  g.setTextWrap(false);
+  const int w = g.width();
+  const int box = 70, gap = 14, cols = 5, x0 = (w - cols * box - (cols - 1) * gap) / 2, y0 = 300;
+  if (step == 0) {  // volles Bild: Rahmen, Streifen, leere Felder
+    g.fillScreen(1);
+    g.fillRect(0, 0, w, 56, 0);
+    g.setTextColor(1);
+    g.setTextSize(2);
+    g.setCursor(kMargin, 20);
+    g.print(cp437("WiBoSim Infomonitor"));
+    g.setTextColor(0);
+    g.setTextSize(3);
+    g.setCursor(kMargin, 90);
+    g.print(cp437("Testmuster"));
+    g.setTextSize(2);
+    g.setCursor(kMargin, 130);
+    g.print(cp437("Teilaktualisierung (Test)"));
+    for (int i = 0; i < 12; i++) g.fillRect(kMargin + i * 40, 180, 20, 80, 0);
+    for (int i = 0; i < steps && i < cols * 2; i++)
+      g.drawRect(x0 + (i % cols) * (box + gap), y0 + (i / cols) * (box + gap), box, box, 0);
+    g.setCursor(kMargin, 520);
+    g.print(cp437("1 volles Bild, danach Teilbilder:"));
+    g.setCursor(kMargin, 545);
+    g.print(cp437("je ein Feld wird schwarz."));
+    g.setCursor(kMargin, 580);
+    g.print(cp437("Bleiben graue Reste stehen,"));
+    g.setCursor(kMargin, 605);
+    g.print(cp437("im Spiel Teilaktualisierung aus."));
+    return;
+  }
+  const int i = step - 1;
+  g.fillRect(x0 + (i % cols) * (box + gap) + 4, y0 + (i / cols) * (box + gap) + 4, box - 8, box - 8, 0);
+  g.fillRect(kMargin, 680, w - 2 * kMargin, 24, 1);
+  g.setTextColor(0);
+  g.setTextSize(2);
+  g.setCursor(kMargin, 684);
+  g.print(cp437((String("Teilbild ") + step + " von " + steps).c_str()));
+}
 }  // namespace screens

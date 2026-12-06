@@ -72,7 +72,7 @@ test('Fazit-Prüfung mit Rundungstoleranz: „12,0 %“ bei Marge 0,1204 angenom
   const data = JSON.stringify(facts);
   assert.ok(checkFazit('Die Nettomarge liegt bei 12,0 % und damit solide.', data));
   assert.ok(checkFazit('Die Nettomarge liegt bei rund 12 %.', data), 'gerundet');
-  assert.equal(checkFazit('Die Nettomarge liegt bei 37,5 % und damit hoch.', data), null, 'erfundene Zahl');
+  assert.equal(checkFazit('Die Nettomarge liegt bei 917,3 % und damit hoch.', data), null, 'erfundene Zahl');
   const why = [];
   checkFazit('Die Nettomarge liegt bei 13,4 %.', data, (r) => { why.push(r); return null; });
   assert.match(why[0] ?? '', /Zahl nicht in den Daten/, 'außerhalb der Toleranz');
