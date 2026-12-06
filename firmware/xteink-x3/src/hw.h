@@ -13,6 +13,10 @@ Button pressed();
 Press waitPress(uint32_t timeoutMs, Button &which);
 // wie lange wird „Weiter“ beim Start gehalten (bricht nach limitMs ab)
 uint32_t holdTime(uint32_t limitMs);
+// ist „Zurück“ gedrückt? (nur die Tastenleitern, auch wenn gleichzeitig der Einschaltknopf gedrückt ist)
+bool backDown();
+// wie lange wird „Zurück“ gehalten (bricht nach limitMs ab)
+uint32_t backHoldTime(uint32_t limitMs);
 // Ladestand in Prozent (-1 = unbekannt)
 int battery();
 // Tiefschlaf: Wecker nach seconds (0 = nur per Einschaltknopf)

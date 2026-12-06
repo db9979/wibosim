@@ -23,15 +23,69 @@ Alles steht im Spiel unter **Einstellungen › Infomonitor** (auch im Kontomenü
 
 1. **Firmware installieren** – am Rechner mit Chrome oder Edge (Web Serial; Safari, Firefox und Handys können das nicht).
    Gerät per USB-C anschließen, „Firmware installieren“, Anschluss „USB JTAG/serial“ bzw. „ESP32-C3“ wählen. Die Originalfirmware
-   wird ersetzt. „Alles löschen“ löscht zusätzlich gespeichertes WLAN und Kopplung.
+   wird ersetzt. „Alles löschen“ löscht zusätzlich gespeicherte WLANs und Kopplung.
 2. **WLAN einrichten** – das Gerät öffnet das WLAN `WiBoSim-Monitor` mit Einrichtungsseite (Captive Portal, sonst
-   `http://192.168.4.1`): Heim-WLAN (2,4 GHz), Passwort und – falls nicht beim Bauen eingetragen – die Adresse des Spiels.
+   `http://192.168.4.1`): WLAN (2,4 GHz), Passwort und – falls nicht beim Bauen eingetragen – die Adresse des Spiels.
+   Bis zu **fünf WLANs** lassen sich speichern (z. B. Zuhause und Büro); das Gerät nimmt automatisch ein verfügbares
+   (siehe „Mehrere WLANs und Standortwechsel“). „Fertig – jetzt verbinden“ schließt das Einrichtungs-WLAN und verbindet.
 3. **Koppeln** – das Display zeigt einen sechsstelligen Code (10 Minuten gültig) und einen QR-Code, der das Spiel mit
    eingetragenem Code öffnet. Code im Spiel eingeben, fertig.
 
 Bedienung: Tasten blättern vor/zurück, langer Druck lädt sofort neu. Nach 10 Minuten ohne Tastendruck zeigt das Gerät wieder
 Seite 1. Der Einschaltknopf weckt das Gerät aus dem Tiefschlaf und blättert eine Seite weiter.
-**Werkseinstellungen:** beim Start die Taste „Weiter“ 10 Sekunden halten (löscht WLAN und Kopplung).
+**WLANs verwalten:** „Zurück“ gedrückt halten, den Einschaltknopf kurz drücken und „Zurück“ noch 3 Sekunden halten – das
+Gerät öffnet das Einrichtungs-WLAN (15 Minuten, Passwort auf dem Display). Das Gerät wacht nur über den Einschaltknopf auf;
+„Zurück“ wird deshalb direkt nach dem Start abgefragt (beim Einschalten mit dem Knopf oder nach Einstecken/Neustart).
+**Werkseinstellungen:** beim Start die Taste „Weiter“ 10 Sekunden halten (löscht alle WLANs und die Kopplung).
+
+### Mehrere WLANs und Standortwechsel
+
+Das Gerät speichert bis zu fünf WLANs (Name und Passwort im NVS-Speicher). Bei jedem Aufwachen:
+
+1. **Schnellstart:** Das zuletzt erfolgreiche WLAN wird mit gemerktem Zugangspunkt (BSSID) und Kanal direkt angesprochen
+   (RTC-Speicher, übersteht den Tiefschlaf), höchstens 6 Sekunden. Das spart die Suche – wichtig, weil das Gerät alle 5 bis 60
+   Minuten aufwacht.
+2. **Suche:** Klappt das nicht, sucht das Gerät alle WLANs in Reichweite (etwa 2–3 Sekunden) und probiert unter den
+   gespeicherten, sichtbaren das **stärkste** zuerst (je Netz der stärkste Zugangspunkt), höchstens drei Netze à 10 Sekunden.
+3. **Kein bekanntes WLAN (neuer Standort):** Ist keines erreichbar (oder schlägt die Verbindung fehl), öffnet das Gerät beim
+   **ersten Fehlschlag am Stück** für einige Minuten (Vorgabe 5, auf der Einrichtungsseite einstellbar, 0 = nie) das
+   Einrichtungs-WLAN `WiBoSim-Monitor`. Das Display zeigt „Kein bekanntes WLAN“ mit Anleitung und dem Passwort des
+   Einrichtungs-WLANs. Danach schläft es mit dem üblichen Rückzug (2, 4 … 60 Minuten) und sucht nur noch; das Display sagt
+   dann, wie man die Einrichtung wieder öffnet. Ein **Druck auf den Einschaltknopf** öffnet das Einrichtungs-WLAN erneut –
+   sonst nie automatisch, damit der Akku an einem fremden Ort nicht leerläuft. Eine Taste während der Einrichtung beendet sie
+   und sucht sofort erneut.
+
+Ist schon ein WLAN gespeichert, hat das Einrichtungs-WLAN ein **zufälliges Passwort (8 Ziffern), das nur auf dem Display
+steht** – sonst könnte jeder in der Nähe Netze löschen oder die Adresse des Spiels ändern. Bei der Ersteinrichtung (noch kein
+WLAN) ist es wie bisher offen.
+
+Die Einrichtungsseite listet die gespeicherten WLANs (nur Namen, **nie Passwörter**) mit „Löschen“, bietet sichtbare Netze
+zur Auswahl (oder Namen eintippen, z. B. für versteckte Netze – diese findet die Suche allerdings nicht, siehe Fehlersuche)
+und das Passwort. Ein schon gespeichertes Netz mit neuem Passwort ersetzt das alte; leeres Feld behält es. Die **Kopplung
+bleibt** bei allen WLAN-Änderungen erhalten; nur eine andere Adresse des Spiels erfordert neues Koppeln. Nach einer Änderung
+schließt das Gerät das Einrichtungs-WLAN mit „Fertig – jetzt verbinden“ oder zwei Minuten nach der letzten Eingabe und
+verbindet sich.
+
+**Update von 1.0.x:** Das bisher gespeicherte einzelne WLAN wird beim ersten Start von 1.1.0 der erste Eintrag der Liste
+(serielle Meldung `[einstellungen] gespeichertes WLAN aus Version 1.0 übernommen`). Ein Zurückspielen auf 1.0.x findet die
+WLANs danach nicht mehr (dann Einrichtung neu).
+
+Serielle Meldungen (Einstellungen › Infomonitor › „Gerätemeldungen anzeigen“), Passwörter erscheinen nie:
+
+```
+[wlan] 2 WLANs gespeichert
+[wlan] Schnellstart mit "Zuhause" (Kanal 6) …
+[wlan] "Zuhause": Netz nicht gefunden nach 1550 ms
+[wlan] suche WLANs …
+[wlan] 9 WLANs in Reichweite (Suche 2140 ms)
+[wlan] bekannt und sichtbar: "Buero" -58 dBm, Kanal 11
+[wlan] verbinde mit "Buero" …
+[wlan] verbunden mit "Buero" nach 2310 ms, Signal -58 dBm, Kanal 11, IP 192.168.1.40
+[wlan] keines der gespeicherten WLANs ist in Reichweite
+[wlan] Kein bekanntes WLAN – öffne das Einrichtungs-WLAN für 5 Minuten (erster Fehlschlag)
+[portal] Einrichtungs-WLAN "WiBoSim-Monitor" offen (Passwort steht auf dem Display), http://192.168.4.1, 5 Minuten
+[portal] WLAN "Buero" hinzugefügt (2 von 5)
+```
 
 ## Taktung
 
@@ -175,7 +229,12 @@ python3 firmware/xteink-x3/tools/ca.py root.crt   # schreibt src/ca_local.h (nic
 | `WIBO_AWAKE_MS` | 30000 | nach einer Seite so lange auf Tasten warten |
 | `WIBO_HOME_AFTER_MS` | 600000 | zurück auf Seite 1 |
 | `WIBO_RESET_HOLD_MS` | 10000 | Werkseinstellungen beim Start |
-| `WIBO_PORTAL_TIMEOUT_MS` | 900000 | Einrichtungs-WLAN danach aus (Einschaltknopf startet neu) |
+| `WIBO_PORTAL_HOLD_MS` | 3000 | beim Start „Zurück“ so lange halten = Einrichtungs-WLAN von Hand |
+| `WIBO_PORTAL_TIMEOUT_MS` | 900000 | Ersteinrichtung und von Hand geöffnetes Einrichtungs-WLAN danach aus |
+| `WIBO_PORTAL_AUTO_MIN` | 5 | Vorgabe: Einrichtungs-WLAN bei unbekanntem Standort (Minuten; auf der Einrichtungsseite 0–30) |
+| `WIBO_MAX_WIFI` | 5 | Anzahl speicherbarer WLANs |
+| `WIBO_WIFI_FAST_MS` | 6000 | Schnellstart mit dem zuletzt genutzten WLAN |
+| `WIBO_WIFI_CONNECT_MS` / `WIBO_WIFI_TRIES` | 10000 / 3 | je Netz nach der Suche / so viele Netze probieren |
 
 ### Graustufen
 
@@ -193,8 +252,11 @@ ein. Falsche Wellenformen können Geisterbilder hinterlassen; Spannungen bleiben
 | Unklar, was das Gerät macht | Einstellungen › Infomonitor › „Gerätemeldungen anzeigen“ liest die serielle Ausgabe (115200 Baud) über USB mit, z. B. `[epd] Bild gezeichnet` oder `[epd] Zeichnen: keine Rückmeldung`. |
 | Browser findet keinen Anschluss | Chrome/Edge am Rechner nutzen; Datenkabel statt Ladekabel; USB abziehen, Boot-Taste halten, einstecken, loslassen. Unter Linux Benutzer in die Gruppe `dialout`. |
 | „Firmware nicht verfügbar“ im Dialog | Kein `manifest.json` auf dem Server (siehe „Firmware auf den Server“) oder Prüfsumme passt nicht (Server-Log `[infomonitor] Firmware … nicht verwendbar`). |
-| Einrichtungs-WLAN erscheint nicht | Gerät ist schon eingerichtet → Werkseinstellungen (Weiter 10 s beim Start). Nach 15 Minuten schaltet das Portal ab; Einschaltknopf. |
-| „Keine Verbindung“ | 2,4-GHz-WLAN? Passwort? Gerät versucht es mit wachsendem Abstand erneut; Taste = sofort. |
+| Einrichtungs-WLAN erscheint nicht | Gerät ist schon eingerichtet → „Zurück“ halten, Einschaltknopf kurz drücken, „Zurück“ noch 3 s halten (WLANs verwalten). Nach 15 Minuten (an neuem Standort nach der eingestellten Zeit) schaltet es ab; Einschaltknopf. |
+| Passwort für „WiBoSim-Monitor“ unbekannt | Steht auf dem Display (8 Ziffern, bei jedem Öffnen neu). Nur die Ersteinrichtung ist offen. |
+| „Kein bekanntes WLAN“ | Keines der gespeicherten Netze ist zu sehen. Im Einrichtungs-WLAN das hiesige hinzufügen (Kopplung bleibt). Danach Rückzug 2 … 60 Minuten; Einschaltknopf öffnet die Einrichtung erneut. Versteckte WLANs (SSID nicht gesendet) findet die Suche nicht – im Router sichtbar schalten. |
+| „Keine WLAN-Verbindung“ | Netz ist sichtbar, Verbindung scheitert: Passwort prüfen (in der Einrichtung neu eingeben ersetzt es). Meldung `[wlan] "…": abgelehnt (Passwort?)`. |
+| Gerät nimmt das falsche WLAN | Es bleibt beim zuletzt erfolgreichen, solange das erreichbar ist (Schnellstart), auch wenn ein anderes stärker ist; erst wenn es nicht klappt, wird gesucht. Unerwünschtes Netz in der Einrichtung löschen. |
 | „Server nicht erreichbar“ | Adresse prüfen (so wie im Browser, mit Port). Bei `https` mit eigener CA: `tools/ca.py`. Serielle Ausgabe zeigt den HTTP-Status. |
 | Code wird nicht angenommen | Abgelaufen (10 Minuten) → am Gerät lange drücken für einen neuen Code. Nach 8 Fehlversuchen 10 Minuten warten. |
 | „Gerät abgemeldet“ | Im Spiel oder von der Spielleitung entfernt; das Gerät zeigt sofort einen neuen Code. |
@@ -216,6 +278,8 @@ Die Firmware ist gebaut, aber **nicht an einem echten X3 erprobt**. Unsicher und
   (Quelle 3), das dieselbe ESP32-C3-Belegung nutzt. Die Spannungsstufen der Tastenleitern sind geschätzt.
 - **Tiefschlaf-Wecken**: nur über den Einschaltknopf (GPIO 3, aktiv-low); die Tasten an den ADC-Leitern wecken nicht.
 - **Graustufen**: ohne Wellenform nur schwarzweiß (siehe oben).
+- **Mehrere WLANs (ab 1.1.0)**: gebaut, aber nicht am Gerät erprobt – insbesondere Schnellstart-Zeiten, die Taste „Zurück“
+  beim Start (Spannung der Tastenleiter geschätzt) und das Einrichtungs-WLAN mit Passwort bei laufender Suche.
 - **Flash-Größe**: Partitionstabelle für 4 MB (`default.csv`, zwei App-Bereiche für OTA); größerer Flash wird nicht genutzt.
 
 ## Quellen

@@ -6,8 +6,12 @@
 namespace screens {
 // Überschrift, bis zu vier Absätze, Fußzeile; Texte in UTF-8 (Umlaute werden umgesetzt)
 void message(const char *title, const char *const *lines, size_t n, const char *footer = nullptr);
+// Ersteinrichtung (noch kein WLAN gespeichert; Einrichtungs-WLAN ohne Passwort)
 void portal(const char *apName, const char *ip);
-void noWifi(const char *ssid);
+// Einrichtungs-WLAN mit Passwort bei bekanntem Gerät: reason = nullptr → manuell geöffnet („WLANs verwalten“)
+void wifiPortal(const char *title, const char *reason, const char *apName, const char *apPass, const char *ip, int minutes);
+// kein WLAN, Einrichtungs-WLAN geschlossen; reopenMin = so lange öffnet es nach Druck auf den Einschaltknopf (0 = nie)
+void wifiLost(const char *title, const char *reason, int reopenMin);
 void serverError(const char *detail);
 void revoked();
 void blocked();

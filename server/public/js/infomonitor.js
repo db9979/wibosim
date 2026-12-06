@@ -34,7 +34,7 @@ function flashHtml() {
       <span class="muted small">${full ? `Version ${esc(fw.version)} · ${mb(full.size)} · von diesem Server` : 'Firmware nicht verfügbar'}</span>
       <button type="button" class="btn ghost small" data-ek="log" ${serialOk() && !flashing ? '' : 'disabled'} title="Liest die Startmeldungen des Geräts über USB mit – hilfreich, wenn das Display nichts zeigt">${icon('doc', { size: 14 })} Gerätemeldungen anzeigen</button>
     </div>
-    <label class="check small"><input type="checkbox" id="ekErase"> Alles löschen (auch gespeichertes WLAN und Kopplung)</label>
+    <label class="check small"><input type="checkbox" id="ekErase"> Alles löschen (auch gespeicherte WLANs und Kopplung)</label>
     <div id="ekFlashOut" class="eink-flash" aria-live="polite"></div>
     ${hint}`;
 }
@@ -72,7 +72,7 @@ function bodyHtml() {
     <div class="eink-main">
       <section class="eink-card" id="ekFlash">${flashHtml()}</section>
       <section class="eink-card"><h3>2 · WLAN einrichten</h3>
-        <p class="muted small">Nach dem Neustart öffnet das Gerät das WLAN <b>„WiBoSim-Monitor“</b>. Mit dem Handy verbinden – die Einrichtungsseite erscheint von selbst (sonst <b>http://192.168.4.1</b> öffnen). Dort dein Heim-WLAN (nur 2,4 GHz) wählen und – falls nicht vorbelegt – die Adresse des Spiels eintragen: <b>${esc(location.origin)}</b>.</p></section>
+        <p class="muted small">Nach dem Neustart öffnet das Gerät das WLAN <b>„WiBoSim-Monitor“</b>. Mit dem Handy verbinden – die Einrichtungsseite erscheint von selbst (sonst <b>http://192.168.4.1</b> öffnen). Dort dein WLAN (nur 2,4 GHz) wählen und – falls nicht vorbelegt – die Adresse des Spiels eintragen: <b>${esc(location.origin)}</b>. Du kannst bis zu fünf WLANs speichern (z. B. Zuhause und Büro); das Gerät nimmt automatisch ein verfügbares. Ist an einem neuen Ort keines erreichbar, öffnet es das Einrichtungs-WLAN für einige Minuten von selbst (Passwort steht auf dem Display); von Hand: beim Start „Zurück“ 3 Sekunden halten.</p></section>
       <section class="eink-card"><h3>3 · Gerät koppeln</h3>
         <p class="muted small">Das Display zeigt einen sechsstelligen Code. Er gilt 10 Minuten.</p>
         <form class="eink-row" id="ekPair"><label class="sr" for="ekCode">Code vom Display</label>
