@@ -415,6 +415,9 @@ registerDiagnose('rivalen', (c) => {
 }, { label: 'Rivalen und Bots', covers: ['meta:rivals', 'modul:rivals'] });
 
 // ================================================================ Nachrichten und RSS-Feeds
+// core:news: an jeder echten Meldung analysis.region (inland|europa|usa|asien|welt), analysis.regionBy (wort|llm|standard)
+// und analysis.home (Übertragungsfaktor der Stimmung auf Wiborien, newsanalysis.js toHome) – hier als Zählung `regionen`
+// („usa-abgeschwaecht“ = Wirkung abgeschwächt) und je Stichprobe region/home.
 registerDiagnose('nachrichten', (c) => {
   const g = c.g, D = g.diag, N = D?.st?.news ?? {};
   const active = new Set(c.settings?.news?.feeds ?? []);
@@ -436,14 +439,14 @@ registerDiagnose('nachrichten', (c) => {
     feeds,
     auswertung: {
       gesamt: N.n ?? 0, echt: N.real ?? 0, nachArt: by, anteilKi: real ? rd((by.llm ?? 0) / real, 3) : null, nachQuelle: N.src ?? {}, stimmung: N.sent ?? {}, staerke: N.str ?? {},
-      branchen: N.sectors ?? {}, themen: N.topics ?? {}, mitKurswirkung: N.moved ?? 0, anteilMitWirkung: N.n ? rd((N.moved ?? 0) / N.n, 3) : null,
+      branchen: N.sectors ?? {}, themen: N.topics ?? {}, regionen: N.region ?? {}, mitKurswirkung: N.moved ?? 0, anteilMitWirkung: N.n ? rd((N.moved ?? 0) / N.n, 3) : null,
       folgemeldungen: N.followUp ?? 0, nichtRelevant: N.irrelevant ?? 0, gedaempft: N.damped ?? 0, deckelErreicht: N.capped ?? 0,
       wirkungMittelPct: N.moved ? rd(N.impSum / N.moved, 3) : null, wirkungMaxPct: rd(N.impMax ?? 0, 3),
     },
     budget: safe(() => g.newsBudget.view(Date.now())), sprachmodell: safe(() => c.ctx?.news?.status?.()),
     aktuell: ns.length, stichprobe: D?.sample ?? [],
   };
-}, { label: 'RSS-Feeds und Nachrichtenwirkung', covers: ['core:news', 'meta:press', 'modul:press', 'modul:newsBudget', 'kv:diagNews'] });
+}, { label: 'RSS-Feeds und Nachrichtenwirkung (mit Region und Übertragung auf Wiborien)', covers: ['core:news', 'meta:press', 'modul:press', 'modul:newsBudget', 'kv:diagNews'] });
 
 // ================================================================ E-Ink-Infomonitor
 registerDiagnose('infomonitor', (c) => safe(() => c.g.eink?.diag() ?? null, null),

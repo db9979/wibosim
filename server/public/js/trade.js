@@ -1143,6 +1143,7 @@ function squeezeHtml(c, q) {
 }
 
 /** Nachrichtenliste (auch für andere Ansichten) */
+const REGION_NAMES = { inland: 'Inland', europa: 'Europa', usa: 'USA', asien: 'Asien', welt: 'Weltmarkt' };
 const TOPIC_NAMES = { oil: 'Öl', gas: 'Gas', rates: 'Zinsen', inflation: 'Inflation', usd: 'Dollar', gold: 'Gold', risk: 'Krisenrisiko', tariffs: 'Zölle', labor: 'Arbeitsmarkt', growth: 'Konjunktur', supply: 'Lieferketten' };
 /** Kurzbegründungen der Auswertung („„rekordumsatz“ +“) in verständliche Sätze übersetzen */
 function reasonText(r) {
@@ -1154,11 +1155,17 @@ function newsAnalysisHtml(n) {
   const a = n.analysis;
   if (!a) return '';
   const topics = Object.entries(a.topics ?? {}).filter(([, v]) => Math.abs(v) >= 0.1);
+  // Region der Meldung (newsanalysis.js toHome): Konjunktur und Arbeitsmarkt des Auslands sind nicht die heimischen
+  const region = REGION_NAMES[a.region] && a.regionBy !== 'standard' ? a.region : null;
+  const abroad = region === 'usa' || region === 'asien' || region === 'welt';
+  const topicName = (k) => (abroad && k === 'growth' ? 'Weltkonjunktur' : abroad && k === 'labor' ? 'Arbeitsmarkt Ausland' : TOPIC_NAMES[k]);
   const chips = topics.map(([k, v]) => {
     // für die Börse gut oder schlecht? (Farbe) – die Pfeilrichtung zeigt das Thema selbst
     const good = { labor: 1, growth: 1 }[k] ? v > 0 : { usd: 1, gold: 1 }[k] ? null : v < 0;
-    return `<span class="ntopic ${good === null ? '' : good ? 'up' : 'down'}" title="${esc(TOPIC_NAMES[k])} ${v > 0 ? 'steigt' : 'sinkt'} (Stärke ${Math.round(Math.abs(v) * 100)} %)"><span aria-hidden="true">${v > 0 ? '▲' : '▼'}</span> ${esc(TOPIC_NAMES[k])}</span>`;
+    return `<span class="ntopic ${good === null ? '' : good ? 'up' : 'down'}" title="${esc(topicName(k))} ${v > 0 ? 'steigt' : 'sinkt'} (Stärke ${Math.round(Math.abs(v) * 100)} %)"><span aria-hidden="true">${v > 0 ? '▲' : '▼'}</span> ${esc(topicName(k))}</span>`;
   }).join('');
+  const weak = region && region !== 'inland' && Number.isFinite(a.home) && a.home < 1;
+  const reg = region ? `<span class="chip" title="Region der Meldung${weak ? ` – Wirkung auf Wiborien abgeschwächt (etwa ${Math.round(a.home * 100)} %)` : ''}">${esc(REGION_NAMES[region])}</span>` : '';
   const by = a.by === 'llm' ? '<span class="chip" title="Bewertet von einem Sprachmodell">KI-Analyse</span>' : '';
   const follow = a.followUp ? '<span class="chip" title="Dieselbe Geschichte wurde schon gemeldet – wirkt deutlich schwächer">Folgemeldung</span>' : '';
   const why = (a.reasons ?? []).map(reasonText);
@@ -1168,9 +1175,9 @@ function newsAnalysisHtml(n) {
     why.push(`${n.real === false ? 'Meldung aus der Spielwelt' : 'Meldung'} mit ${Math.abs(s) >= 0.2 ? `${s > 0 ? 'positiver' : 'negativer'} Stimmung` : 'neutraler Stimmung'}${secs.length ? ` für ${secs.join(', ')}` : ''}.`);
   }
   const reasons = why.length
-    ? `<details class="nwhy"><summary>Warum?</summary><ul>${why.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>${n.affected?.length ? `<p class="muted small">Bewegt: ${n.affected.slice(0, 12).map((x) => `<button type="button" class="linkish" data-act="sym" data-sym="${esc(x)}">${esc(x)}</button>`).join(', ')}${n.affected.length > 12 ? ' …' : ''}</p>` : ''}${a.followUp ? `<p class="muted small">Folgemeldung: dieselbe Geschichte wurde schon gemeldet${a.sources > 1 ? ` (bisher ${a.sources} Quellen)` : ''}, deshalb wirkt sie schwächer.</p>` : ''}${a.damp && a.damp.min < 0.8 ? `<p class="muted small">Das Thema ist in den letzten Stunden schon stark eingepreist – diese Meldung wirkt nur zu ${Math.round(a.damp.min * 100)} %.</p>` : ''}</details>` : '';
+    ? `<details class="nwhy"><summary>Warum?</summary><ul>${why.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>${weak ? `<p class="muted small">Wirkung auf Wiborien abgeschwächt (Auslandsmeldung, ${esc(REGION_NAMES[region])}): wirkt etwa zu ${Math.round(a.home * 100)} %; Weltmarktpreise wie Öl und Dollar wirken voll.</p>` : ''}${n.affected?.length ? `<p class="muted small">Bewegt: ${n.affected.slice(0, 12).map((x) => `<button type="button" class="linkish" data-act="sym" data-sym="${esc(x)}">${esc(x)}</button>`).join(', ')}${n.affected.length > 12 ? ' …' : ''}</p>` : ''}${a.followUp ? `<p class="muted small">Folgemeldung: dieselbe Geschichte wurde schon gemeldet${a.sources > 1 ? ` (bisher ${a.sources} Quellen)` : ''}, deshalb wirkt sie schwächer.</p>` : ''}${a.damp && a.damp.min < 0.8 ? `<p class="muted small">Das Thema ist in den letzten Stunden schon stark eingepreist – diese Meldung wirkt nur zu ${Math.round(a.damp.min * 100)} %.</p>` : ''}</details>` : '';
   if (!chips && !by && !follow && !reasons) return '';
-  return `<div class="nana">${chips}${by}${follow}${reasons}</div>`;
+  return `<div class="nana">${reg}${chips}${by}${follow}${reasons}</div>`;
 }
 
 export function newsList(list, empty = 'Keine Meldungen.') {

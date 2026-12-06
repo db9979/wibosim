@@ -38,7 +38,7 @@ const fresh = (season) => ({
   sym: {},            // Symbol → {tot, pl, rv, mm} Umsatz (Saison)
   causes: {},         // Symbol → Gruppe → Σ|log| (Saison)
   causeTot: {},       // Gruppe → Σ|log|
-  news: { n: 0, real: 0, by: {}, src: {}, sent: {}, str: {}, sectors: {}, topics: {}, moved: 0, damped: 0, capped: 0, followUp: 0, irrelevant: 0, impSum: 0, impMax: 0 },
+  news: { n: 0, real: 0, by: {}, src: {}, sent: {}, str: {}, sectors: {}, topics: {}, region: {}, moved: 0, damped: 0, capped: 0, followUp: 0, irrelevant: 0, impSum: 0, impMax: 0 },
   actions: {},        // Aktion → {ok, err, reasons: {grund: n}}
   orders: {},         // Ergebnis (filled/partial/open/rejected/verfallen) → n
   http: {},           // Route → {n, ms, max, e4, e5}
@@ -158,6 +158,7 @@ export class DiagLog {
     this.#bump(N.str, str >= 0.8 ? 'hoch' : str >= 0.5 ? 'mittel' : 'niedrig');
     for (const s of n.sectors ?? []) this.#bump(N.sectors, s);
     for (const t of Object.keys(a.topics ?? {})) this.#bump(N.topics, t);
+    if (n.real && a.region) this.#bump((N.region ??= {}), `${a.region}${(a.home ?? 1) < 1 ? '-abgeschwaecht' : ''}`);
     if (a.relevant === false) N.irrelevant++;
     if (a.followUp) N.followUp++;
     if (a.damp && a.damp.min < 1) N.damped++;
@@ -178,7 +179,7 @@ export class DiagLog {
       ts: n.ts ?? Date.now(), day: this.g.day, by, real: !!n.real, src: n.real ? String(n.source ?? '').slice(0, 60) : null,
       title: own ? null : String(n.title ?? '').slice(0, 200), sent: r2(sent), str: r2(str), sectors: (n.sectors ?? []).slice(0, 6),
       topics: Object.fromEntries(Object.entries(a.topics ?? {}).map(([k, v]) => [k, r2(v)])), reasons: own ? [] : (a.reasons ?? []).slice(0, 3).map((x) => String(x).slice(0, 120)),
-      relevant: a.relevant !== false, followUp: !!a.followUp, damp: a.damp?.min ?? null, affected: aff.length, impAvgPct: aff.length ? r2(sum / aff.length) : 0, impMaxPct: r2(max),
+      relevant: a.relevant !== false, region: a.region ?? null, home: a.home ?? null, followUp: !!a.followUp, damp: a.damp?.min ?? null, affected: aff.length, impAvgPct: aff.length ? r2(sum / aff.length) : 0, impMaxPct: r2(max),
     });
     if (this.sample.length > NEWS_SAMPLE) this.sample.length = NEWS_SAMPLE;
     this.newsSaver.mark();
