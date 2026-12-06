@@ -205,7 +205,8 @@ export class Images {
 
   /** Wer darf hochladen? (Fehler mit Begründung) */
   #check(p, kind) {
-    if (!p || p.rival || p.bot) throw new Error('Nur angemeldete Spieler können Bilder hochladen');
+    // p.bot ist der Zustand der Bot-Erkennung (botguard.js), kein Kennzeichen für Bots – nur Rivalen sind ausgeschlossen
+    if (!p || p.rival) throw new Error('Nur angemeldete Spieler können Bilder hochladen');
     if (!KINDS[kind]) throw new Error('Unbekannte Bildart');
     const c = this.#c;
     if (!c.on) throw new Error('Eigene Bilder sind derzeit abgeschaltet');

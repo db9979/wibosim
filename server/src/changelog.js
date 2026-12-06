@@ -2,6 +2,10 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.89.3', date: '2026-12-06', title: 'Bilder hochladen und Clan-Fonds korrigiert', items: [
+    { type: 'fix', text: 'Bilder hochladen: Spieler, die die automatische Bot-Erkennung einmal geprüft hatte (auch mit Ergebnis „unauffällig“), bekamen „Nur angemeldete Spieler können Bilder hochladen“. Jetzt können alle Spieler Profilbild und Firmenlogo hochladen; ausgeschlossen sind nur die Rivalen des Spiels.' },
+    { type: 'fix', text: 'Clan-Fonds im Depot: Direkt nach dem Auflegen stand bei „Heute“ −100.000 € (−100 %), weil gegen das Startkapital eines Spielerdepots gerechnet wurde. Jetzt zählt die Veränderung des Anteilswerts seit Tagesbeginn; Ein- und Auszahlungen verfälschen das nicht mehr. Unter dem Margin-Balken steht „Fonds-Regel“ statt „Battle-Regel“.' },
+  ] },
   { version: '0.89.2', date: '2026-12-06', title: 'Datenschutzseite in der App bedienbar', items: [
     { type: 'fix', text: 'Datenschutzhinweis in der iPhone-App: Der Knopf „Zurück zum Spiel“ lag unter der Statusleiste und war nicht erreichbar. Er sitzt jetzt in einer Leiste, die beim Scrollen oben stehen bleibt; am Seitenende gibt es einen zweiten Zurück-Knopf.' },
   ] },

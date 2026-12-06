@@ -74,7 +74,13 @@ export class Clubs {
     const acc = c && c.founder === pid ? this.fundAcc(c) : null;
     if (!acc) return null;
     const nav = this.nav(acc);
-    return { ...this.g.portfolio(acc), kind: 'fund', name: `${c.name} (Fonds)`, clubId: c.id, nav, totalUnits: acc.totalUnits ?? 0, returnPct: (nav / NAV0 - 1) * 100, rank: null };
+    // Tagesergebnis über den Anteilswert: Ein- und Auszahlungen verfälschen es so nicht, und ohne Tagesstart gilt der aktuelle NAV
+    const units = acc.totalUnits ?? 0;
+    const dayNav = acc.dayNav > 0 ? acc.dayNav : nav;
+    return {
+      ...this.g.portfolio(acc), kind: 'fund', name: `${c.name} (Fonds)`, clubId: c.id, nav, totalUnits: units, returnPct: (nav / NAV0 - 1) * 100, rank: null,
+      startCash: units * NAV0, dayPnL: (nav - dayNav) * units, dayPnLPct: (nav / dayNav - 1) * 100,
+    };
   }
 
   #founderOnly(p) {
@@ -378,6 +384,7 @@ export class Clubs {
     const days = Math.min(5, Math.max(1, g.day - this.feeDay));
     this.feeDay = g.day;
     this.#dirty();
+    for (const acc of this.funds()) { acc.dayNav = this.nav(acc); g.markDirty(acc); }   // Tagesstart für „Heute“ im Fondsdepot
     const rate = this.cfg.fundFeeRate;
     if (!(rate > 0)) return;
     for (const acc of this.funds()) {

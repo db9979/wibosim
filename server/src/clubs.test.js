@@ -240,3 +240,15 @@ test('Neustart: Clan, Fonds, Anteile und Fondsorders bleiben erhalten', async ()
   assert.equal(g2.clubs.fundPortfolioFor(m.id).kind, 'fund');
   near(g2.equity(g2.players.get(x.id)), g.equity(x), 1);
 });
+
+test('Fondsdepot direkt nach Gründung: „Heute“ ist null, nicht −100 % gegen das Startkapital', async () => {
+  const ctx = setup();
+  const { g } = ctx;
+  const a = await player(g, 'Fondsneu');
+  g.clubs.create(a, { name: 'Neuclan', tag: 'NEU' });
+  g.clubs.openFund(a);
+  const pf = g.clubs.fundPortfolioFor(a.id);
+  assert.equal(pf.dayPnL, 0);
+  assert.equal(pf.dayPnLPct, 0);
+  assert.equal(pf.startCash, 0);
+});

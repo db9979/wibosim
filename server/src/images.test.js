@@ -138,6 +138,7 @@ const inbox = (p) => (p.inbox ?? []).map((n) => n.title);
 test('Avatar: sofort sichtbar, ersetzt das alte, Grenzen je Tag, Entfernen', async () => {
   const { g, clock, images, sent } = setup();
   const a = await reg(g, 'Anna');
+  a.bot = { score: 0, signals: {}, level: 'ok', since: 0, notifiedAt: 0, checks: 3 };   // von der Bot-Erkennung geprüft – darf trotzdem
   const r = images.upload(a, 'avatar', png(256, 256));
   assert.ok(r.avatar.ok.file.endsWith('.png'));
   assert.equal(images.publicMap().av.Anna, r.avatar.ok.file);

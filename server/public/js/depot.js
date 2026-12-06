@@ -226,7 +226,7 @@ function render() {
       </div>
       ${p.kind === 'main' ? `<button type="button" class="sv-teaser" data-act="seasonReview">${icon('season', { size: 20 })}<span><b>Saisonrückblick</b><small>Zwischenstand: Rendite gegen den WIBO-10, bester Trade, Platz und deine Titel</small></span>${icon('go', { size: 16 })}</button>` : ''}
       ${marginHtml(p, usage)}
-      ${p.rules?.symbols ? `<p class="muted">Battle-Regel: nur ${esc(p.rules.label ? `${p.rules.label} (${p.rules.symbols.join(', ')})` : p.rules.symbols.join(', '))} handelbar.</p>` : ''}${p.rules?.noShort ? '<p class="muted">Battle-Regel: keine Leerverkäufe.</p>' : ''}${p.rules?.noLever ? '<p class="muted">Battle-Regel: keine Hebelprodukte.</p>' : ''}
+      ${p.rules?.symbols ? `<p class="muted">Battle-Regel: nur ${esc(p.rules.label ? `${p.rules.label} (${p.rules.symbols.join(', ')})` : p.rules.symbols.join(', '))} handelbar.</p>` : ''}${p.rules?.noShort ? `<p class="muted">${p.kind === 'fund' ? 'Fonds-Regel' : 'Battle-Regel'}: keine Leerverkäufe.</p>` : ''}${p.rules?.noLever ? '<p class="muted">Battle-Regel: keine Hebelprodukte.</p>' : ''}
       ${comp && (comp.cases || comp.fines) ? `<p class="muted small">Börsenaufsicht: ${int(comp.cases)} Verfahren · ${int(comp.warnings)} Verwarnung(en) · ${int(comp.fines)} Bußgeld(er), gesamt ${eur(comp.finedTotal)}</p>` : ''}
     </div></div>
     ${p.kind === 'main' ? coachCardHtml() : ''}
