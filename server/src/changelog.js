@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.112.0', date: '2026-12-06', title: 'Infomonitor: vier neue Seiten, Tagesfazit, Urkunde und Akku-Kurve', items: [
+    { type: 'neu', text: 'Neue zuschaltbare Infomonitor-Seiten: Termine (heute, morgen, diese Woche, eigene Werte zuerst), Rangliste & Liga (Platz, Nachbarn mit Abstand, Top 3), Depot im Detail (alle Positionen mit Einstand, Gewinn/Verlust und Anteil) und Wochenrückblick (nur am Wochenende)' },
+    { type: 'neu', text: 'Nachtbild wählbar: Tagesfazit mit Depotwert, Tagesergebnis und Wochenlinie (Vorgabe) oder Morgen-Briefing' },
+    { type: 'neu', text: 'Urkunde auf dem Infomonitor bei Stufenaufstieg und Saisonende, einmalig und abschaltbar' },
+    { type: 'neu', text: 'Akku-Kurve im Reiter Diagnose: Verlauf über 30 Tage mit Ladezeiten, Verbrauch pro Tag, Prognose und der größte Stromverbraucher' },
+  ] },
   { version: '0.111.2', date: '2026-12-06', title: 'Echte Weltnachrichten auf dem Infomonitor', items: [
     { type: 'neu', text: 'Infomonitor-Seite „Börsennachrichten“: auch echte Weltnachrichten mit spürbarer Wirkung auf Wiborien, mit Regionsschild (Inland, Europa, USA, Asien, Weltmarkt), Wirkung auf Wiborien in Prozent und Quelle' },
   ] },
