@@ -1540,6 +1540,12 @@ export const MANUAL = [
         ['Nach Börsenzeit', 'etwa 4–6 Wochen'],
         ['Akku schonen', 'etwa 2–4 Monate'],
       ] }, tip: 'Am längsten hält der Akku mit „Akku schonen“ und Nachtruhe. Die Laufzeit hängt von Akku, WLAN und davon ab, wie oft du blätterst.' },
+      { h: 'Tasten einmessen', badge: 'ab Firmware 1.3.1', text: 'Ab Firmware 1.3.1 gehen die Seitentasten auch auf Akku (bis 1.3.0 nur am USB-Kabel). Die Seitentasten wecken das Gerät nicht: erst den Einschaltknopf drücken, dann sind sie 30 Sekunden bereit. Reagieren sie falsch oder gar nicht, misst du sie neu ein:', steps: [
+        'Einstellungen → Infomonitor → Gerät → Tasten → <b>Tasten einmessen</b> wählen.',
+        `${K('Einschaltknopf')} drücken. Das Gerät holt ein Bild und zeigt „Drücke jetzt Taste 1 von 6“.`,
+        'Jede Seitentaste einmal etwa eine halbe Sekunde drücken, die Reihenfolge ist egal. Nach jedem Druck warten, bis sich die Anzeige erneuert hat.',
+        'Das Gerät zeigt „Tasten eingemessen“. Im Spiel legst du danach für jede Taste fest: weiter, zurück, neu laden oder nichts.',
+      ], tip: `Der ${K('Einschaltknopf')} beendet das Einmessen vorzeitig. Unter Gerät → Diagnose steht jeder Tastendruck mit Messwerten.` },
       { h: 'Selbsttest', badge: 'ab Firmware 1.3.0', text: [
         `${K('Zurück')} 5 Sekunden halten startet den Selbsttest. Er prüft Tastenspannungen, Akku (Ladestand, Spannung, Strom, Temperatur), WLAN, Speicher und Zeiten.`,
         'Der Bericht erscheint unter Einstellungen → Infomonitor → Gerät → Diagnose.',

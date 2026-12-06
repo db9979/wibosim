@@ -2,6 +2,10 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.108.0', date: '2026-12-06', title: 'Infomonitor: Seitentasten auf Akku, Tasten einmessen', items: [
+    { type: 'fix', text: 'Infomonitor-Firmware 1.3.1: Die Seitentasten funktionieren jetzt auch im Akkubetrieb, nicht nur am USB-Kabel. Die Grenze für „keine Taste gedrückt“ richtet sich nach dem beim Start gemessenen Ruhewert; die Meldungen zu fehlenden Seiten im Gerätespeicher sind weg.' },
+    { type: 'neu', text: 'Tasten einmessen: Unter Einstellungen → Infomonitor → Gerät → Tasten führt das Gerät nach einem Druck auf den Einschaltknopf durch alle Seitentasten. Danach legst du für jede Taste fest, ob sie weiter- oder zurückblättert, neu lädt oder nichts tut. Die Diagnose zeigt jeden Tastendruck mit Messwerten; die Grenzen lassen sich auch von Hand setzen.' },
+  ] },
   { version: '0.107.1', date: '2026-12-06', title: 'Weltnachrichten: Inland und Ausland getrennt', items: [
     { type: 'fix', text: 'Weltgeschehen: Echte Meldungen werden jetzt danach bewertet, was sie für Wiborien bedeuten – nicht für das Land, aus dem sie kommen. Reine US- oder Asien-Binnenthemen wirken nur schwach (z. B. eine Chipfabrik in den USA: kein Konjunkturschub für Wiborien), Zinsentscheide der US-Notenbank wirken vor allem über den Dollar, Zölle gegen Europa und Weltmarktpreise wie Öl und Gas wirken voll. Die Nachrichtenkarte zeigt die Herkunft (Inland, Europa, USA, Asien, Weltmarkt) und unter „Warum?“, wie stark die Wirkung abgeschwächt wurde; „Konjunktur“ heißt bei Auslandsmeldungen „Weltkonjunktur“.' },
   ] },
