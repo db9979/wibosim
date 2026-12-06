@@ -14,9 +14,14 @@
 //        Seite 1 zurück), X-Page-Set (Kennung der Seitenauswahl samt Reihenfolge; ändert sie sich, verwirft die Firmware ab
 //        1.2.0 ihren Seiten-Zwischenspeicher), X-Firmware-Target. Ältere Firmware ignoriert unbekannte Kopfzeilen.
 //        Keep-Alive: Die Firmware ab 1.2.0 holt alle Seiten eines Durchgangs über eine Verbindung (Node: 5 s Leerlauf).
+//        Ab Firmware 1.3.0 zusätzlich: Kopf X-Diag (Kennwerte), X-Keys (Tastendrücke mit Spannungen), X-Rollback (Version,
+//        von der das Gerät zurückgefallen ist) → Antwort X-Config (Geräte-Einstellungen) und X-Note (Meldung im Band)
 //   POST /api/device/status        {battery, rssi, fw}
+//   POST /api/device/report        Selbsttest-Bericht (ab 1.3.0, JSON; SSID wird nur gehasht gespeichert)
+//   POST /api/device/note/done     {id} Meldung im Band erledigt (ab 1.3.0; gilt auch im Posteingang als gelesen)
 //   GET  /api/device/firmware      OTA-Abbild (nur App) mit X-Firmware-Version und X-Firmware-Sha256
 // Spieler:   GET /api/eink · PUT /api/eink/prefs · POST /api/eink/pair · PATCH|DELETE /api/eink/devices/:id
+//            (PATCH: {name} | {orient} | {opt: Geräte-Einstellungen} | {otaRetry: true})
 //            GET /api/eink/preview/:page (PNG) · GET /api/eink/preview-setup (PNG)
 // Admin:     GET /api/admin/eink · POST /api/admin/eink/:id {op: block|unblock|revoke}
 // Öffentlich: GET /firmware/xteink-x3/manifest.json und die darin genannten .bin (Web-Flasher), /vendor/esptool.js
@@ -25,6 +30,7 @@ import { createRequire } from 'node:module';
 import { Devices, FORMATS } from '../eink/devices.js';
 import { ROTATIONS } from '../eink/render.js';
 import { Firmware } from '../eink/firmware.js';
+import { markDone } from '../eink/notes.js';
 import { DATA_DIR } from '../settings.js';
 import { wrap, publicError } from '../server/security.js';
 
@@ -58,7 +64,7 @@ export function installEink(app, ctx) {
     const v = devices.verify(tokenOf(req));
     if (!v.device) return fail(res, v.status, v.error, v.code);
     req.device = v.device; req.owner = v.player;
-    devices.report(v.device, { battery: req.get('x-battery'), rssi: req.get('x-rssi'), fw: req.get('x-firmware') });
+    devices.report(v.device, { battery: req.get('x-battery'), rssi: req.get('x-rssi'), fw: req.get('x-firmware'), diag: req.get('x-diag'), keys: req.get('x-keys'), rollback: req.get('x-rollback') });
     next();
   };
 
@@ -83,7 +89,7 @@ export function installEink(app, ctx) {
       res.set({
         'Cache-Control': 'no-cache', ETag: f.etag, 'X-Refresh': String(f.refresh), 'X-Page': String(f.page), 'X-Pages': String(f.pages), 'X-Page-Id': f.pageId, 'X-Page-Set': f.pageSet,
         'X-Orient': String(f.orient), 'X-Home': String(f.home), ...(f.rest ? { 'X-Rest': String(f.rest) } : {}),
-        ...(f.firmware ? { 'X-Firmware-Target': f.firmware } : {}),
+        ...(f.firmware ? { 'X-Firmware-Target': f.firmware } : {}), 'X-Config': f.config, ...(f.note ? { 'X-Note': f.note } : {}),
       });
       if (!f.body) return res.status(304).end();
       sendBin(res, f.body, fmt);
@@ -96,11 +102,21 @@ export function installEink(app, ctx) {
   });
   app.post('/api/device/status', deviceLimit, (req, res, next) => { req.headers['x-battery'] ??= req.body?.battery; req.headers['x-rssi'] ??= req.body?.rssi; req.headers['x-firmware'] ??= req.body?.fw; next(); },
     device, (req, res) => noStore(res).json({ ok: true, name: req.device.name, firmware: firmware.info()?.version ?? null }));
+  app.post('/api/device/report', deviceLimit, device, (req, res) => {
+    const r = devices.saveReport(req.device, req.body);
+    noStore(res).json({ ok: true, at: r.at });
+  });
+  app.post('/api/device/note/done', deviceLimit, device, (req, res) => {
+    const r = markDone(game, req.owner, req.body?.id);
+    if (r.ok) devices.stats.notesDone++;
+    noStore(res).status(r.ok ? 200 : 404).json(r.ok ? r : { ...r, error: 'Keine offene Meldung', code: 'none' });
+  });
   app.get('/api/device/firmware', deviceLimit, device, (req, res) => {
     const info = firmware.info();
     const f = info?.ota ? firmware.file(info.ota.file) : null;
     if (!f) return fail(res, 404, 'Keine Firmware auf dem Server', 'none');
     devices.stats.ota++;
+    devices.otaServed(req.device, info.version);
     res.set({ 'X-Firmware-Version': info.version, 'X-Firmware-Sha256': f.sha256, 'Cache-Control': 'no-store' });
     res.sendFile(f.path, { dotfiles: 'allow', headers: { 'Content-Type': 'application/octet-stream' } });
   });
@@ -110,7 +126,14 @@ export function installEink(app, ctx) {
   app.get('/api/eink', auth, wrap((req) => devices.state(req.player)));
   app.put('/api/eink/prefs', ctx.limits.apiLimit, auth, wrap((req) => devices.setPrefs(req.player, { pages: req.body?.pages, mode: req.body?.mode, home: req.body?.home, night: req.body?.night })));
   app.post('/api/eink/pair', pairLimit, auth, wrap((req) => devices.pair(req.player, req.body?.code)));
-  app.patch('/api/eink/devices/:id', ctx.limits.apiLimit, auth, wrap((req) => (req.body?.orient !== undefined && req.body?.name === undefined ? devices.setOrient(req.player, req.params.id, req.body.orient) : devices.rename(req.player, req.params.id, req.body?.name))));
+  app.patch('/api/eink/devices/:id', ctx.limits.apiLimit, auth, wrap((req) => {
+    const b = req.body ?? {};
+    if (b.name !== undefined) return devices.rename(req.player, req.params.id, b.name);
+    if (b.opt !== undefined) return devices.setOpt(req.player, req.params.id, b.opt);
+    if (b.otaRetry === true) return devices.retryOta(req.player, req.params.id);
+    if (b.orient !== undefined) return devices.setOrient(req.player, req.params.id, b.orient);
+    return devices.rename(req.player, req.params.id, b.name);
+  }));
   app.delete('/api/eink/devices/:id', ctx.limits.apiLimit, auth, wrap((req) => devices.revoke(req.player.id, req.params.id)));
   app.get('/api/eink/preview/:page', ctx.limits.apiLimit, auth, (req, res) => {
     try {

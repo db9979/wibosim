@@ -15,7 +15,12 @@ void wifiLost(const char *title, const char *reason, int reopenMin);
 void serverError(const char *detail);
 void revoked();
 void blocked();
+// Akku kritisch: dauerhaftes Bild „Bitte laden“ (das Gerät schläft danach bis zum Einschaltknopf)
 void lowBattery(int percent);
+// Selbsttest (ab 1.3.0): kompakte Liste von Zeilen
+void selfTest(const char *const *lines, size_t n, const char *footer);
+// Graustufen einmessen: Testbild (Graukeil, Text) mit Kandidat lut (0 = schwarzweiß), idx/count für die Anzeige
+void grayTest(uint8_t lut, const char *name, int idx, int count);
 void updating(const char *version);
 void factoryReset();
 void poweredOff();

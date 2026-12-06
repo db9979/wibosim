@@ -4,7 +4,27 @@
 
 namespace hw {
 enum Button : uint8_t { NONE = 0, PREV, NEXT };
-enum Press : uint8_t { NO_PRESS = 0, SHORT, LONG, OFF };  // OFF = Einschaltknopf WIBO_OFF_MS lang gehalten
+// OFF = Einschaltknopf WIBO_OFF_MS lang gehalten; NOTE = „Weiter“ (Seitentaste) WIBO_NOTE_HOLD_MS gehalten;
+// SELFTEST = „Zurück“ WIBO_SELFTEST_HOLD_MS gehalten (ab 1.3.0, nur im Wachzustand)
+enum Press : uint8_t { NO_PRESS = 0, SHORT, LONG, OFF, NOTE, SELFTEST };
+
+// Rohwerte der Tastenleitern (mV) und daraus erkannte Taste
+struct Adc {
+  int l1 = -1, l2 = -1;
+  Button key = NONE;
+  bool power = false;
+};
+// Ladestandsmesser BQ27220: Ladestand %, Spannung mV, Strom mA (positiv = lädt), Mittelstrom mA, Temperatur in 0,1 °C
+struct Fuel {
+  bool ok = false;
+  int soc = -1, mv = -1, ma = 0, avgMa = 0, temp10 = -2730;
+};
+// ein gemessener Tastendruck (Spannungen beim Erkennen)
+struct KeySample {
+  int16_t l1, l2;
+  uint8_t key;    // Button
+  uint8_t power;  // 1 = Einschaltknopf
+};
 
 void begin();
 // aktuell gedrückte Taste (ohne Entprellung)
@@ -42,4 +62,19 @@ int battery();
 [[noreturn]] void deepSleep(uint32_t seconds);
 // wurde per Knopf geweckt?
 bool wokeByButton();
+// ab 1.3.0: Rohwerte, Ladestandsmesser, Laden, Tastendrücke zum Einmessen
+Adc readAdc();
+Fuel fuel();
+// lädt der Akku? (Strom > WIBO_CHARGE_MA oder USB am Rechner)
+bool charging();
+// war der letzte erkannte Druck der Einschaltknopf?
+bool lastWasPower();
+// Spannungen des letzten erkannten Drucks
+KeySample lastSample();
+// gesammelte Tastendrücke seit dem letzten Abholen (übersteht den Tiefschlaf), höchstens kMaxSamples
+constexpr int kMaxSamples = 8;
+int samples(KeySample *out, int max);
+void clearSamples();
+// Ruhespannungen der Leitern beim Start (keine Taste gedrückt; -1 = unbekannt)
+void idleMv(int &l1, int &l2);
 }  // namespace hw

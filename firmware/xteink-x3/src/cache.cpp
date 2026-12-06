@@ -17,6 +17,8 @@ bool mounted = false;
 String path(int page) { return String("/p") + page + ".bin"; }
 const char *kTmp = "/tmp.bin";
 const char *kSet = "/set.txt";
+const char *kShown = "/shown.bin";
+constexpr uint32_t kShownMagic = 0x57425331;  // „WBS1“
 
 bool valid(int page) { return mounted && page >= 1 && page <= WIBO_CACHE_MAX_PAGES; }
 
@@ -155,4 +157,53 @@ void trim(int pages) {
   if (!mounted) return;
   for (int p = max(1, pages + 1); p <= WIBO_CACHE_MAX_PAGES; p++) rm(path(p));
 }
+bool storeShown(const uint8_t *plane, uint8_t orient) {
+  if (!mounted || !plane) return false;
+  File f = LittleFS.open(kTmp, "w");
+  if (!f) return false;
+  const uint32_t head[2] = {kShownMagic, orient};
+  bool ok = f.write((const uint8_t *)head, sizeof(head)) == sizeof(head) && f.write(plane, EPD_PLANE) == EPD_PLANE;
+  f.close();
+  if (ok) {
+    rm(kShown);
+    ok = LittleFS.rename(kTmp, kShown);
+  } else rm(kTmp);
+  return ok;
+}
+
+bool diffShown(const uint8_t *plane, uint8_t orient, epd::Rect &r) {
+  r = epd::Rect();
+  if (!mounted || !plane || !LittleFS.exists(kShown)) return false;
+  File f = LittleFS.open(kShown, "r");
+  if (!f) return false;
+  uint32_t head[2];
+  bool ok = f.size() == sizeof(head) + EPD_PLANE && f.read((uint8_t *)head, sizeof(head)) == sizeof(head) && head[0] == kShownMagic && head[1] == orient;
+  // Zeile für Zeile vergleichen (8 Zeilen je Lesezugriff, kein zweiter Bildpuffer nötig)
+  static uint8_t buf[EPD_ROW * 8];
+  int minX = EPD_ROW, maxX = -1, minY = EPD_H, maxY = -1;
+  for (int y = 0; ok && y < EPD_H; y += 8) {
+    const int rows = min(8, EPD_H - y);
+    if (f.read(buf, (size_t)rows * EPD_ROW) != (size_t)rows * EPD_ROW) { ok = false; break; }
+    for (int k = 0; k < rows; k++) {
+      const uint8_t *a = buf + k * EPD_ROW, *b = plane + (size_t)(y + k) * EPD_ROW;
+      if (!memcmp(a, b, EPD_ROW)) continue;
+      int x0 = 0, x1 = EPD_ROW - 1;
+      while (a[x0] == b[x0]) x0++;
+      while (a[x1] == b[x1]) x1--;
+      minX = min(minX, x0); maxX = max(maxX, x1);
+      minY = min(minY, y + k); maxY = max(maxY, y + k);
+    }
+  }
+  f.close();
+  if (!ok) return false;
+  if (maxY >= 0) { r.x0 = minX; r.x1 = maxX; r.y0 = minY; r.y1 = maxY; }
+  return true;
+}
+
+void dropShown() {
+  if (mounted) rm(kShown);
+}
+
+size_t usedBytes() { return mounted ? LittleFS.usedBytes() : 0; }
+size_t totalBytes() { return mounted ? LittleFS.totalBytes() : 0; }
 }  // namespace cache

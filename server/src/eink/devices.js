@@ -9,12 +9,23 @@
 //      Geheimnis und Schlüssel nur als SHA-256-Hash. Der Schlüssel öffnet ausschließlich /api/device/* – er ist weder ein
 //      Sitzungstoken (auth.js) noch ein MCP-Schlüssel (apikeys.js) und kann nichts verändern.
 // Speicher: Tabelle eink_devices (store.js), Nutzungszähler gebündelt höchstens alle 60 s geschrieben.
+//
+// Ab Firmware 1.3.0 (Gerätediagnose, docs/INFOMONITOR.md):
+//   - Kennwerte bei jedem Abruf (Kopfzeilen X-Diag, X-Keys): Akku (Spannung, Strom, Temperatur), Zeiten, freier Speicher,
+//     Ruhespannungen und Tastendrücke mit Spannungen der Tastenleitern → d.kv, d.keys (Einmessen aus der Ferne)
+//   - Selbsttest-Berichte (POST /api/device/report) → d.reports (die letzten REPORT_MAX); die WLAN-Kennung (SSID) wird
+//     nie im Klartext gespeichert, nur als Hash und kurzer Hinweis
+//   - Geräte-Einstellungen d.opt (Teilaktualisierung, Diashow am Netzteil, Akku-Warnung, Graustufen erlaubt) → Kopfzeile
+//     X-Config; Meldung im Band → X-Note
+//   - Update-Verlauf d.ota: ausgeliefertes Update, Fehlschläge, Rückfall (X-Rollback) → kein erneutes Angebot dieser Version,
+//     Meldung an den Spieler; Akku-Warnung als Push (Kategorie „einkdev“)
 import { randomBytes, randomInt, createHash, timingSafeEqual } from 'node:crypto';
 import { tokenHash } from '../auth.js';
 import { cleanText, uid } from '../util.js';
 import { tzParts, isTradingDate, zonedTs } from '../calendar.js';
 import { PAGES, PAGE_IDS, pageSvg, setupSvg, withNotes, noteIdsOf, OPTIONAL_PAGES, NIGHT_PAGE } from './pages.js';
 import { markShown, urgentWaiting } from './notes.js';
+import { VERSION_RE } from './firmware.js';
 import { renderAll, encode, unpack2 } from './render.js';
 import { cmpVersion } from './firmware.js';
 
@@ -46,6 +57,49 @@ export const FORMATS = ['planes', 'bw', 'gray2', 'png'];
 /** Zurück zu Seite 1 nach so vielen Sekunden ohne Tastendruck (0 = nie); Kopfzeile X-Home, ab Firmware 1.1.2 */
 export const HOME_MODES = { m10: { label: 'Nach 10 Minuten zurück zu Seite 1', secs: 600 }, h1: { label: 'Nach 1 Stunde zurück zu Seite 1', secs: 3600 }, nie: { label: 'Gewählte Seite bleibt stehen', secs: 0 } };
 export const OTA_MIN_BATTERY = 30;   // wie WIBO_OTA_MIN_BATTERY in der Firmware
+/** Geräte-Einstellungen (je Gerät, im Spiel unter Einstellungen › Infomonitor › Gerät): Vorgaben sind die sicheren Werte */
+export const OPT_DEFAULT = Object.freeze({ partial: false, fullEvery: 10, slide: false, slideMin: 2, lowBatt: 15, gray: true });
+export const OPT_LIMITS = { fullEvery: [2, 50], slideMin: [1, 30] };
+export const LOW_BATT_STEPS = [0, 10, 15, 20, 25, 30];   // 0 = keine Akku-Warnung
+export const SLIDE_STEPS = [1, 2, 5, 10, 15, 30];
+/** Akku kritisch: das Gerät zeigt „Bitte laden“ und schläft bis zum Einschaltknopf (X-Config bc) */
+export const BATT_CRIT = 5;
+/** so viele Selbsttest-Berichte und Tastendrücke je Gerät aufheben */
+export const REPORT_MAX = 5, KEYS_MAX = 60, EVENTS_MAX = 12;
+/** ein ausgeliefertes Update, nach dem sich das Gerät so oft mit der alten Version meldet, gilt als fehlgeschlagen */
+export const OTA_MAX_FAILS = 2;
+export const optOf = (d) => ({ ...OPT_DEFAULT, ...(d?.opt ?? {}) });
+/** X-Config für die Firmware ab 1.3.0: pu (Teilaktualisierung), pf (voll alle N), ss (Diashow, Minuten, 0 = aus), bc, g */
+export function configHeader(d) {
+  const o = optOf(d);
+  return `pu=${o.partial ? 1 : 0};pf=${o.fullEvery};ss=${o.slide ? o.slideMin : 0};bc=${BATT_CRIT};g=${o.gray ? 1 : 0}`;
+}
+const DIAG_KEYS = { mv: [0, 6000], ma: [-5000, 5000], tc: [-2730, 1500], hk: [0, 400], wm: [0, 600_000], fm: [0, 600_000], dm: [0, 600_000], am: [0, 3_600_000], i1: [-1, 4000], i2: [-1, 4000], rr: [0, 30], pn: [0, 255], pb: [0, 1], gl: [0, 9], ch: [0, 1], ob: [0, 9] };
+/** X-Diag „mv=4012;ma=-12;…“ → Zahlen (unbekannte Schlüssel und Unsinn fallen weg) */
+export function parseDiag(h) {
+  const out = {};
+  for (const part of String(h ?? '').slice(0, 400).split(';')) {
+    const [k, v] = part.split('=');
+    const lim = DIAG_KEYS[k?.trim()];
+    const n = Number(v);
+    if (lim && v !== undefined && v.trim() !== '' && Number.isFinite(n)) out[k.trim()] = Math.max(lim[0], Math.min(lim[1], Math.round(n)));
+  }
+  return out;
+}
+/** X-Keys „N1110/2950,P2900/1650,E-1/-1“ → [{k, l1, l2}] (N Weiter, P Zurück, E Einschaltknopf) */
+export function parseKeys(h) {
+  const out = [];
+  for (const part of String(h ?? '').slice(0, 300).split(',')) {
+    const m = /^([NPE-])(-?\d{1,4})\/(-?\d{1,4})$/.exec(part.trim());
+    if (m && out.length < 8) out.push({ k: m[1], l1: Number(m[2]), l2: Number(m[3]) });
+  }
+  return out;
+}
+const num = (v, lo, hi) => { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, Math.round(n))) : null; };
+/** WLAN-Kennung nie im Klartext: Hash (je Gerät gesalzen) und Hinweis „Z… (7 Zeichen)“ für den Spieler */
+const ssidHash = (id, ssid) => sha(`${id}|${ssid}`).slice(0, 8);
+const ssidHint = (ssid) => (ssid ? `${[...ssid][0]}… (${[...ssid].length} Zeichen)` : '');
+
 /** so lange nach dem angekündigten nächsten Abruf gilt ein Gerät noch als „an“ (WLAN-Versuche, Uhrabweichung) */
 const POWER_GRACE_MS = 15 * 60_000;
 /** WLAN-Stärke (dBm) → kurzer Text für die Fußzeile */
@@ -266,7 +320,7 @@ export class Devices {
     this.cache = new Map();     // Bild je Spieler/Seite/Akku-Stufe
     /** zuletzt an ein Gerät gesendetes Bild je Seite/Format: {tag, model, at} – für „nur bei echter Änderung neu zeichnen“ (nur im Speicher) */
     this.sent = new Map();
-    this.stats = { pairStarts: 0, paired: 0, pairFails: 0, frames: 0, notModified: 0, softNotModified: 0, nightFrames: 0, prefetches: 0, prerenders: 0, errors: 0, renders: 0, renderMs: 0, setupScreens: 0, ota: 0 };
+    this.stats = { pairStarts: 0, paired: 0, pairFails: 0, frames: 0, notModified: 0, softNotModified: 0, nightFrames: 0, prefetches: 0, prerenders: 0, errors: 0, renders: 0, renderMs: 0, setupScreens: 0, ota: 0, reports: 0, notesDone: 0 };
     /** Renderzeit je Seite seit dem Start: id → {n, ms, max} (Admin-Kennzahlen) */
     this.pageRender = new Map();
     /** Spieler, deren Seiten gerade im Hintergrund vorausgerendert werden */
@@ -408,8 +462,11 @@ export class Devices {
     return { device: d, player: p };
   }
 
-  /** Meldung des Geräts (Akku in %, WLAN-Stärke in dBm, Firmwareversion) */
-  report(d, { battery, rssi, fw } = {}) {
+  /**
+   * Meldung des Geräts (Akku in %, WLAN-Stärke in dBm, Firmwareversion) – bei jedem Abruf. Ab Firmware 1.3.0 dazu Kennwerte
+   * (X-Diag), Tastendrücke mit Spannungen (X-Keys) und ein Rückfall nach misslungenem Update (X-Rollback).
+   */
+  report(d, { battery, rssi, fw, diag, keys, rollback } = {}) {
     const b = Number(battery), r = Number(rssi);
     if (battery !== undefined && battery !== '' && Number.isFinite(b)) {
       d.battery = Math.max(0, Math.min(100, Math.round(b)));
@@ -425,7 +482,161 @@ export class Devices {
     if (rssi !== undefined && rssi !== '' && Number.isFinite(r)) d.rssi = Math.max(-120, Math.min(0, Math.round(r)));
     if (fw) d.fw = cleanText(fw, 16).replace(/[^0-9A-Za-z.+-]/g, '') || d.fw;
     d.lastSeen = this.now();
+    if (diag) { const kv = parseDiag(diag); if (Object.keys(kv).length) d.kv = { ...kv, at: d.lastSeen }; }
+    if (keys) this.#keys(d, parseKeys(keys));
+    if (rollback) this.#rolledBack(d, String(rollback));
+    if (fw) this.#otaCheck(d);
+    if (Number.isFinite(b) && battery !== undefined && battery !== '') this.#lowBattery(d);
     this.dirty.add(d.id);
+  }
+
+  // ---------------------------------------------------------------- Gerätediagnose (ab Firmware 1.3.0)
+  #keys(d, list) {
+    if (!list.length) return;
+    const t = this.now();
+    const k = Array.isArray(d.keys) ? d.keys : (d.keys = []);
+    for (const x of list) k.push({ ...x, t });
+    if (k.length > KEYS_MAX) k.splice(0, k.length - KEYS_MAX);
+  }
+  #event(d, kind, extra = {}) {
+    const e = Array.isArray(d.events) ? d.events : (d.events = []);
+    e.push({ t: this.now(), kind, ...extra });
+    if (e.length > EVENTS_MAX) e.splice(0, e.length - EVENTS_MAX);
+  }
+  /** Benachrichtigung an den Spieler (Kategorie „einkdev“: In der App, Posteingang, Push) */
+  #notify(d, kind, title, text) {
+    try { this.g.social?.notify?.(d.player, { kind, title, text }); } catch (e) { console.warn('[infomonitor]', e.message); }
+  }
+
+  /** Akku-Warnung: einmal je Entladung, wenn der Ladestand die eingestellte Schwelle erreicht (wieder scharf ab +5 %) */
+  #lowBattery(d) {
+    const lim = optOf(d).lowBatt, b = d.battery;
+    if (!Number.isFinite(b)) return;
+    if (d.lowSent && (!lim || b >= lim + 5)) d.lowSent = null;
+    if (!lim || d.lowSent || b > lim || d.kv?.ch === 1) return;
+    d.lowSent = this.now();
+    this.#event(d, 'akku', { pct: b });
+    this.#notify(d, 'einkbatt', `Infomonitor „${d.name}“: Akku ${b} %`,
+      `Bitte bald per USB-C laden. Bei ${BATT_CRIT} % zeigt das Gerät „Bitte laden“ und schaltet sich ab, bis du den Einschaltknopf drückst.`);
+  }
+
+  /** Update ausgeliefert (GET /api/device/firmware): beim nächsten Abruf muss die neue Version kommen */
+  otaServed(d, version) {
+    if (!VERSION_RE.test(String(version ?? ''))) return;
+    const o = d.ota?.v === version ? d.ota : { v: version, fails: 0 };
+    d.ota = { ...o, at: this.now(), from: d.fw ?? null, open: true };
+    this.dirty.add(d.id);
+  }
+  /** meldet sich das Gerät nach einem ausgelieferten Update mit der neuen oder noch der alten Version? */
+  #otaCheck(d) {
+    const o = d.ota;
+    if (!o?.v || !d.fw) return;
+    if (cmpVersion(d.fw, o.v) >= 0) {
+      if (o.open || o.fails) this.#event(d, 'update', { v: o.v });
+      d.ota = null;
+      return;
+    }
+    if (!o.open) return;
+    o.open = false;
+    o.fails = (o.fails ?? 0) + 1;
+    if (o.fails >= OTA_MAX_FAILS && !o.blocked) {
+      o.blocked = true;
+      this.#event(d, 'update-fehlgeschlagen', { v: o.v, fw: d.fw });
+      this.#notify(d, 'einkfw', `Infomonitor: Update ${o.v} fehlgeschlagen`,
+        `„${d.name}“ bleibt bei Firmware ${d.fw}. Das Gerät versucht dieses Update nicht noch einmal; unter Einstellungen › Infomonitor › Diagnose kannst du es erneut anstoßen.`);
+    }
+  }
+  /** Firmware ab 1.3.0 ist nach Fehlstarts der neuen Version selbst zurückgefallen (X-Rollback: Version) */
+  #rolledBack(d, v) {
+    if (!VERSION_RE.test(v)) return;
+    if (d.ota?.v === v && d.ota.blocked && d.ota.rb) return;   // schon gemeldet
+    d.ota = { v, fails: OTA_MAX_FAILS, blocked: true, rb: true, at: this.now(), from: d.fw ?? null, open: false };
+    this.#event(d, 'rueckfall', { v, fw: d.fw });
+    this.#notify(d, 'einkfw', `Infomonitor: zurück auf Firmware ${d.fw ?? 'vorher'}`,
+      `Die neue Firmware ${v} lief auf „${d.name}“ nicht stabil (mehrere Starts ohne Abruf). Das Gerät ist von selbst auf die vorige Firmware zurückgefallen und versucht ${v} nicht noch einmal.`);
+  }
+  /** Firmware, die dieses Gerät bekommen soll (null = keine; ein fehlgeschlagenes Update wird nicht erneut angeboten) */
+  #target(d) {
+    const v = this.fw?.info()?.version ?? null;
+    if (v && d.ota?.blocked && d.ota.v === v) return null;
+    return v;
+  }
+
+  /**
+   * Selbsttest-Bericht des Geräts (POST /api/device/report): feste Felder, Zahlen begrenzt, SSID nur als Hash und Hinweis.
+   * @returns {object} der gespeicherte Bericht
+   */
+  saveReport(d, body = {}) {
+    const b = body && typeof body === 'object' ? body : {};
+    const o = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
+    const adc = o(b.adc), bat = o(b.bat), wifi = o(b.wifi), mem = o(b.mem), t = o(b.t), ota = o(b.ota), cfg = o(b.cfg), part = o(b.partial);
+    const ssid = typeof wifi.ssid === 'string' ? wifi.ssid.slice(0, 32) : '';
+    const kOf = (k) => (['N', 'P', 'E', '-'].includes(k) ? k : '-');
+    const keys = (Array.isArray(b.keys) ? b.keys : []).slice(0, 8).map((k) => ({ k: kOf(k?.k), l1: num(k?.l1, -1, 4000), l2: num(k?.l2, -1, 4000) }));
+    const r = {
+      at: this.now(), reason: ['selftest', 'selftest-ende'].includes(b.reason) ? b.reason : 'selftest',
+      fw: VERSION_RE.test(String(b.fw ?? '')) ? b.fw : null, wake: cleanText(String(b.wake ?? ''), 20), reset: num(b.reset, 0, 30),
+      adc: {
+        l1: num(adc.l1, -1, 4000), l2: num(adc.l2, -1, 4000), key: kOf(adc.key), i1: num(adc.i1, -1, 4000), i2: num(adc.i2, -1, 4000),
+        idle: num(adc.idle, 0, 4000), b1: (Array.isArray(adc.b1) ? adc.b1 : []).slice(0, 3).map((x) => num(x, 0, 4000)), b2: num(adc.b2, 0, 4000),
+      },
+      keys,
+      bat: { ok: !!bat.ok, soc: num(bat.soc, -1, 100), mv: num(bat.mv, -1, 6000), ma: num(bat.ma, -5000, 5000), avg: num(bat.avg, -5000, 5000), tc: num(bat.tc, -2730, 1500), chg: !!bat.chg },
+      wifi: { rssi: num(wifi.rssi, -120, 0), ch: num(wifi.ch, 0, 14), ssidHash: ssid ? ssidHash(d.id, ssid) : null, ssidHint: ssidHint(ssid) },
+      mem: { heap: num(mem.heap, 0, 1e6), heapMin: num(mem.heapMin, 0, 1e6), heapMax: num(mem.heapMax, 0, 1e6), app: num(mem.app, 0, 1e7), appFree: num(mem.appFree, 0, 1e7), fsUsed: num(mem.fsUsed, 0, 1e7), fsTotal: num(mem.fsTotal, 0, 1e7) },
+      t: { wifi: num(t.wifi, 0, 600_000), fetch: num(t.fetch, 0, 600_000), draw: num(t.draw, 0, 600_000), awake: num(t.awake, 0, 3_600_000) },
+      ota: { part: cleanText(String(ota.part ?? ''), 16), pend: !!ota.pend, boots: num(ota.boots, 0, 9), rb: VERSION_RE.test(String(ota.rb ?? '')) ? ota.rb : null },
+      cfg: { pu: !!cfg.pu, pf: num(cfg.pf, 0, 100), ss: num(cfg.ss, 0, 60), bc: num(cfg.bc, 0, 30), g: !!cfg.g, gl: num(cfg.gl, 0, 9), gn: num(cfg.gn, 0, 9) },
+      partial: { n: num(part.n, 0, 255), bad: !!part.bad },
+    };
+    const list = Array.isArray(d.reports) ? d.reports : (d.reports = []);
+    list.push(r);
+    if (list.length > REPORT_MAX) list.splice(0, list.length - REPORT_MAX);
+    this.#keys(d, keys.filter((k) => k.k !== '-'));
+    if (r.ota.rb) this.#rolledBack(d, r.ota.rb);
+    this.stats.reports++;
+    this.#save(d);
+    return r;
+  }
+
+  /** Geräte-Einstellungen ändern (fehlende Angaben bleiben) – wirken beim nächsten Abruf (X-Config) */
+  setOpt(p, id, o) {
+    const d = this.#own(p, id);
+    if (!o || typeof o !== 'object' || Array.isArray(o)) throw new Error('Einstellungen fehlen');
+    const cur = optOf(d);
+    for (const k of ['partial', 'slide', 'gray']) if (o[k] !== undefined) cur[k] = !!o[k];
+    if (o.fullEvery !== undefined) {
+      const n = Number(o.fullEvery);
+      if (!Number.isInteger(n) || n < OPT_LIMITS.fullEvery[0] || n > OPT_LIMITS.fullEvery[1]) throw new Error(`Volles Bild alle ${OPT_LIMITS.fullEvery[0]}–${OPT_LIMITS.fullEvery[1]} Bilder`);
+      cur.fullEvery = n;
+    }
+    if (o.slideMin !== undefined) {
+      const n = Number(o.slideMin);
+      if (!SLIDE_STEPS.includes(n)) throw new Error('Unbekannter Abstand für die Diashow');
+      cur.slideMin = n;
+    }
+    if (o.lowBatt !== undefined) {
+      const n = Number(o.lowBatt);
+      if (!LOW_BATT_STEPS.includes(n)) throw new Error('Unbekannte Schwelle für die Akku-Warnung');
+      cur.lowBatt = n;
+    }
+    d.opt = cur;
+    this.#save(d);
+    return this.view(d);
+  }
+  /** fehlgeschlagenes Update erneut anbieten (Spieler) */
+  retryOta(p, id) {
+    const d = this.#own(p, id);
+    if (d.ota) { d.ota = null; this.#event(d, 'update-erneut'); }
+    this.#save(d);
+    return this.view(d);
+  }
+  /** Diagnose eines Geräts für den Spieler (eigene Geräte): Berichte, Kennwerte, Tastendrücke, Ereignisse – ohne SSID */
+  diagView(d) {
+    return {
+      kv: d.kv ?? null, keys: (d.keys ?? []).slice(-20), reports: (d.reports ?? []).slice(-3).reverse(), events: (d.events ?? []).slice().reverse(),
+      ota: d.ota ? { v: d.ota.v, fails: d.ota.fails ?? 0, blocked: !!d.ota.blocked, rollback: !!d.ota.rb, at: d.ota.at ?? null } : null,
+    };
   }
 
   /** Spieler mit gekoppeltem (nicht abgemeldetem) Gerät – für die Benachrichtigungen (eink/notes.js) */
@@ -527,7 +738,8 @@ export class Devices {
    * prefetch: Firmware ab 1.2.0 holt beim planmäßigen Aufwachen auch die übrigen Seiten in ihren Flash-Zwischenspeicher
    * (Kopfzeile X-Prefetch: 1) – die gelten nicht als angezeigt (Benachrichtigungen, zuletzt gezeigte Seite). Nach dem Abruf
    * der angezeigten Seite rendert der Server die übrigen Seiten im Hintergrund voraus (#prerender).
-   * @returns {{body: Buffer|null, etag: string, refresh: number, page: number, pages: number, pageId: string, pageSet: string, firmware: string|null, orient: number, home: number, rest: number|null}}
+   * Ab Firmware 1.3.0 kommen dazu: config (X-Config, Geräte-Einstellungen) und note (X-Note, Kennung der Meldung im Band).
+   * @returns {{body: Buffer|null, etag: string, refresh: number, page: number, pages: number, pageId: string, pageSet: string, firmware: string|null, orient: number, home: number, rest: number|null, config: string, note: string}}
    */
   frame(d, p, { page = 1, fmt = 'planes', rot = 'cw', etag = '', wake = '', prefetch = false } = {}) {
     if (!FORMATS.includes(fmt)) throw new Error('Unbekanntes Format');
@@ -574,7 +786,8 @@ export class Devices {
     if (nightImg && !same) this.stats.nightFrames++;
     return {
       body: same ? null : encode(img.levels, img.gray2, fmt, rot), etag: out, refresh, page: i + 1, pages: n, pageId: nightImg ? 'nacht' : id, pageSet: pageSetKey(pr.pages),
-      firmware: this.fw?.info()?.version ?? null, orient: orientFlags(orientOf(d)), home: HOME_MODES[pr.home].secs, rest: nw.on ? refresh : null,
+      firmware: this.#target(d), orient: orientFlags(orientOf(d)), home: HOME_MODES[pr.home].secs, rest: nw.on ? refresh : null,
+      config: configHeader(d), note: img.model?.band?.id ?? '',
     };
   }
 
@@ -618,6 +831,7 @@ export class Devices {
    */
   updateState(d) {
     const target = this.fw?.info()?.version ?? null;
+    if (target && d.ota?.blocked && d.ota.v === target && d.fw && cmpVersion(target, d.fw) > 0) return { state: d.ota.rb ? 'zurückgefallen' : 'fehlgeschlagen', target, foot: null };
     if (!target || !d.fw) return { state: 'unbekannt', target, foot: null };
     if (cmpVersion(target, d.fw) <= 0) return { state: 'aktuell', target, foot: null };
     if (Number.isFinite(d.battery) && d.battery < OTA_MIN_BATTERY) return { state: 'wartet', target, foot: `Update ${target} ab ${OTA_MIN_BATTERY} % Akku` };
@@ -653,6 +867,7 @@ export class Devices {
     return {
       id: d.id, name: d.name, model: d.model, created: d.created, lastSeen: d.lastSeen, battery: d.battery, rssi: d.rssi, fw: d.fw, blocked: !!d.blocked, ready: !!d.keyHash, fetches: d.fetches,
       orient: orientOf(d), update: this.updateState(d), power: this.powerState(d), forecast: fc ? { days: fc.days === Infinity ? 999 : fc.days, text: fc.text } : null,
+      opt: optOf(d), diag: this.diagView(d),
     };
   }
 
@@ -738,6 +953,39 @@ export class Devices {
       akku: { mitPrognose: fc.length, medianTage: med(fc.map((x) => x.days)), medianProzentJeTag: med(fc.map((x) => x.perDay)) },
       ...this.stats, renderMsAvg: this.stats.renders ? Math.round(this.stats.renderMs / this.stats.renders) : null, cache: this.cache.size,
       renderPages: Object.fromEntries([...this.pageRender].map(([id, r]) => [id, { n: r.n, avgMs: Math.round(r.ms / r.n), maxMs: r.max }])),
+      geraeteEinstellungen: {
+        teilaktualisierung: live.filter((d) => optOf(d).partial).length, diashow: live.filter((d) => optOf(d).slide).length,
+        graustufenAus: live.filter((d) => !optOf(d).gray).length, akkuWarnungAus: live.filter((d) => !optOf(d).lowBatt).length,
+      },
+      updates: { fehlgeschlagen: live.filter((d) => d.ota?.blocked && !d.ota.rb).length, rueckfall: live.filter((d) => d.ota?.rb).length, offen: live.filter((d) => d.ota?.open).length },
+    };
+  }
+
+  /**
+   * Gerätemeldungen für den Diagnose-Export (Abschnitt infomonitorGeraete): je Gerät nur laufende Nummer, Firmware, Kennwerte,
+   * Tastendrücke mit Spannungen, Selbsttest-Berichte und Ereignisse – keine Geräte-ID, kein Spieler, kein Name, die WLAN-Kennung
+   * nur als (je Gerät gesalzener) Hash. Zum Einmessen der geschätzten Tastenspannungen und für Rückfall/Teilaktualisierung.
+   */
+  diagDevices() {
+    const t = this.now();
+    const live = [...this.byId.values()].filter((d) => !d.revoked && d.lastSeen).sort((a, b) => (a.created ?? 0) - (b.created ?? 0));
+    // Tastendrücke aller Geräte je Taste: Spannungen beider Leitern (für die Grenzen WIBO_BTN1_BANDS / WIBO_BTN2_SPLIT_MV)
+    const keyStats = {};
+    for (const d of live) for (const k of d.keys ?? []) {
+      const x = (keyStats[k.k] ??= { n: 0, l1: [], l2: [] });
+      x.n++; x.l1.push(k.l1); x.l2.push(k.l2);
+    }
+    const span = (a) => { const v = a.filter(Number.isFinite).sort((x, y) => x - y); return v.length ? { min: v[0], median: v[Math.floor(v.length / 2)], max: v.at(-1) } : null; };
+    return {
+      geraete: live.map((d, i) => ({
+        nr: i + 1, fw: d.fw ?? null, model: d.model ?? null, zuletztVorStunden: Math.round((t - d.lastSeen) / 360_000) / 10, akku: d.battery ?? null,
+        opt: optOf(d), kennwerte: d.kv ? { ...d.kv, at: undefined, vorStunden: Math.round((t - d.kv.at) / 360_000) / 10 } : null,
+        tasten: (d.keys ?? []).slice(-30).map((k) => ({ k: k.k, l1: k.l1, l2: k.l2 })),
+        berichte: (d.reports ?? []).map((r) => ({ ...r, at: undefined, vorStunden: Math.round((t - r.at) / 360_000) / 10, wifi: { ...r.wifi, ssidHint: undefined } })),
+        ereignisse: (d.events ?? []).map((e) => ({ ...e, t: undefined, vorStunden: Math.round((t - e.t) / 360_000) / 10 })),
+        update: d.ota ? { v: d.ota.v, fails: d.ota.fails ?? 0, blocked: !!d.ota.blocked, rueckfall: !!d.ota.rb, offen: !!d.ota.open } : null,
+      })),
+      tastenJeTaste: Object.fromEntries(Object.entries(keyStats).map(([k, x]) => [k, { n: x.n, leiter1: span(x.l1), leiter2: span(x.l2) }])),
     };
   }
 

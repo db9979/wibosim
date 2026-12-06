@@ -38,6 +38,12 @@ void Settings::load() {
   portalMin = p.getUChar("pmin", WIBO_PORTAL_AUTO_MIN);
   orient = p.getUChar("orient", WIBO_EPD_ORIENT) & 7;
   homeSecs = p.getULong("home", WIBO_HOME_AFTER_MS / 1000);
+  partial = p.getBool("pu", false);
+  fullEvery = p.getUChar("pf", WIBO_PARTIAL_FULL_EVERY);
+  slideMin = p.getUChar("ss", 0);
+  battCrit = p.getUChar("bc", WIBO_BATT_CRIT);
+  grayAllowed = p.getBool("ga", true);
+  grayLut = p.getUChar("gl", 0);
   p.end();
   while (server.endsWith("/")) server.remove(server.length() - 1);
   if (migrate) {
@@ -68,7 +74,46 @@ void Settings::save() {
   p.putUChar("pmin", portalMin);
   p.putUChar("orient", orient);
   p.putULong("home", homeSecs);
+  p.putBool("pu", partial);
+  p.putUChar("pf", fullEvery);
+  p.putUChar("ss", slideMin);
+  p.putUChar("bc", battCrit);
+  p.putBool("ga", grayAllowed);
+  p.putUChar("gl", grayLut);
   p.end();
+}
+
+bool Settings::applyConfig(const String &c) {
+  if (!c.length()) return false;
+  bool pu = partial, ga = grayAllowed;
+  int pf = fullEvery, ss = slideMin, bc = battCrit;
+  int start = 0;
+  while (start < (int)c.length()) {
+    int end = c.indexOf(';', start);
+    if (end < 0) end = c.length();
+    const String part = c.substring(start, end);
+    const int eq = part.indexOf('=');
+    if (eq > 0) {
+      const String k = part.substring(0, eq);
+      const int v = part.substring(eq + 1).toInt();
+      if (k == "pu") pu = v != 0;
+      else if (k == "pf") pf = constrain(v, 1, 100);
+      else if (k == "ss") ss = constrain(v, 0, 60);
+      else if (k == "bc") bc = constrain(v, 0, 20);
+      else if (k == "g") ga = v != 0;
+    }
+    start = end + 1;
+  }
+  if (pu == partial && pf == fullEvery && ss == slideMin && bc == battCrit && ga == grayAllowed) return false;
+  Serial.printf("[einstellungen] vom Server: Teilaktualisierung %s (voll alle %d), Diashow %d min, Akku kritisch %d %%, Graustufen %s\n",
+                pu ? "an" : "aus", pf, ss, bc, ga ? "erlaubt" : "aus");
+  partial = pu;
+  fullEvery = (uint8_t)pf;
+  slideMin = (uint8_t)ss;
+  battCrit = (uint8_t)bc;
+  grayAllowed = ga;
+  save();
+  return true;
 }
 
 void Settings::clearKey() {

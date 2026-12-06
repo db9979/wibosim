@@ -80,7 +80,7 @@ void begin() {
   SPI.begin(WIBO_PIN_SCLK, WIBO_PIN_MISO, WIBO_PIN_MOSI, WIBO_PIN_EPD_CS);
 }
 
-bool init(bool gray) {
+bool init(uint8_t lut) {
   // Ablauf wie in der Originalfirmware: Reset, Panel-Einstellung mit Wellenform aus den Registern, Auflösung …
   digitalWrite(WIBO_PIN_EPD_RST, HIGH);
   delay(10);
@@ -110,13 +110,14 @@ bool init(bool gray) {
   data({0x02});
   command(0x50);  // Rahmen und Datenpolarität
   data({WIBO_EPD_CDI});
-  // Wellenform: Graustufen nur mit eingemessener Tabelle, sonst die Schwarzweiß-Tabelle der Originalfirmware
-  const bool lut = gray && WIBO_GRAY && kGrayLutReady;
+  // Wellenform: Graustufen-Kandidat (am Gerät gewählt) oder die Schwarzweiß-Tabelle der Originalfirmware
+  const bool gray = lut >= 1 && lut <= kGrayLutCount;
   for (uint8_t i = 0; i < 5; i++) {
     command(0x20 + i);
-    dataBuf(lut ? kGrayLut[i] : kLutImage[i], 42);
+    dataBuf(gray ? kGrayLuts[lut - 1].lut[i] : kLutImage[i], 42);
   }
-  Serial.println("[epd] bereit");
+  if (gray) Serial.printf("[epd] bereit (Graustufen, Kandidat %u)\n", lut);
+  else Serial.println("[epd] bereit");
   return true;
 }
 
@@ -205,11 +206,65 @@ void sendPlane(uint8_t cmd, const uint8_t *plane) {
 }  // namespace
 
 void showBw(const uint8_t *plane) {
-  if (!init(false)) return;
+  if (!init(0)) return;
   // wie die Originalfirmware: neues Bild (0x13) und dasselbe Bild als „altes“ (0x10)
   sendPlane(0x13, plane);
   sendPlane(0x10, plane);
   refresh();
   sleep();
+}
+
+namespace {
+// Fensterdaten einer Ebene senden: Controller-Zeilen cy0…cy1, Bytespalten cx0…cx1 (Controller-Sicht)
+void sendWindow(uint8_t cmd, const uint8_t *plane, int cx0, int cx1, int cy0, int cy1) {
+  const bool fx = orientBits & 1, fy = orientBits & 2, inv = orientBits & 4;
+  uint8_t row[EPD_ROW];
+  beginPlane(cmd);
+  for (int y = cy0; y <= cy1; y++) {
+    const uint8_t *src = plane + (size_t)(fy ? EPD_H - 1 - y : y) * EPD_ROW;
+    int k = 0;
+    for (int i = cx0; i <= cx1; i++) {
+      uint8_t v = fx ? rev8(src[EPD_ROW - 1 - i]) : src[i];
+      row[k++] = inv ? (uint8_t)~v : v;
+    }
+    write(row, k);
+  }
+  endPlane();
+}
+}  // namespace
+
+bool showBwWindow(const uint8_t *plane, const Rect &r) {
+  if (r.empty()) return true;
+  const bool fx = orientBits & 1, fy = orientBits & 2;
+  // Bild-Koordinaten → Controller-Koordinaten (wie sendPlane)
+  const int cx0 = fx ? EPD_ROW - 1 - r.x1 : r.x0, cx1 = fx ? EPD_ROW - 1 - r.x0 : r.x1;
+  const int cy0 = fy ? EPD_H - 1 - r.y1 : r.y0, cy1 = fy ? EPD_H - 1 - r.y0 : r.y1;
+  const int x = cx0 * 8, xe = cx1 * 8 + 7;
+  if (!init(0)) return false;
+  command(0x91);  // Partial-Modus an
+  command(0x90);  // Fenster: HRST, HRED (Vielfache von 8), VRST, VRED, PT_SCAN (Format wie UC8176/UC8179)
+  data({(uint8_t)(x >> 8), (uint8_t)(x & 0xF8), (uint8_t)(xe >> 8), (uint8_t)(xe | 0x07), (uint8_t)(cy0 >> 8), (uint8_t)(cy0 & 0xFF),
+        (uint8_t)(cy1 >> 8), (uint8_t)(cy1 & 0xFF), 0x01});
+  // wie beim vollen Bild: neues Bild in beide Ebenen (nur im Fenster)
+  sendWindow(0x13, plane, cx0, cx1, cy0, cy1);
+  sendWindow(0x10, plane, cx0, cx1, cy0, cy1);
+  const bool ok = refresh();
+  command(0x92);  // Partial-Modus aus
+  sleep();
+  Serial.printf("[epd] Teilbild x %d-%d, y %d-%d (%s)\n", x, xe, cy0, cy1, ok ? "ok" : "keine Rückmeldung");
+  return ok;
+}
+
+bool grayBegin(uint8_t lut) { return init(lut); }
+
+void grayPlane(uint8_t cmd, const uint8_t *plane) {
+  // Farben umkehren heißt bei Graustufen: beide Ebenen umkehren (Schwarz ↔ Weiß, Dunkel- ↔ Hellgrau) – wie sendPlane
+  sendPlane(cmd, plane);
+}
+
+bool grayEnd() {
+  const bool ok = refresh();
+  sleep();
+  return ok;
 }
 }  // namespace epd
