@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.107.1', date: '2026-12-06', title: 'Weltnachrichten: Inland und Ausland getrennt', items: [
+    { type: 'fix', text: 'Weltgeschehen: Echte Meldungen werden jetzt danach bewertet, was sie für Wiborien bedeuten – nicht für das Land, aus dem sie kommen. Reine US- oder Asien-Binnenthemen wirken nur schwach (z. B. eine Chipfabrik in den USA: kein Konjunkturschub für Wiborien), Zinsentscheide der US-Notenbank wirken vor allem über den Dollar, Zölle gegen Europa und Weltmarktpreise wie Öl und Gas wirken voll. Die Nachrichtenkarte zeigt die Herkunft (Inland, Europa, USA, Asien, Weltmarkt) und unter „Warum?“, wie stark die Wirkung abgeschwächt wurde; „Konjunktur“ heißt bei Auslandsmeldungen „Weltkonjunktur“.' },
+  ] },
   { version: '0.107.0', date: '2026-12-06', title: 'Handbuch übersichtlich', items: [
     { type: 'besser', text: 'Handbuch: Alle 16 Kapitel sind neu gegliedert – kurze Einleitung, Zwischenüberschriften, nummerierte Schritte, Stichpunkte, Tabellen (z. B. Tastenbelegung und Taktung beim Infomonitor) und Hinweiskästen statt langer Textblöcke. Längere Kapitel haben oben ein kleines Inhaltsverzeichnis; auf dem Handy werden breite Tabellen zu Karten.' },
   ] },
