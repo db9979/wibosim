@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.96.0', date: '2026-12-06', title: 'Deutlich sehen, in welchem Depot du handelst; Merkliste auf dem Infomonitor', items: [
+    { type: 'besser', text: 'Das Orderticket zeigt oben deutlich, in welchem Depot du handelst – Hauptdepot (blau), Battle-Depot mit Gegner (orange) oder Clan-Fonds (violett), jeweils mit Kaufkraft. Der Kaufen-Knopf nennt das Konto, und mit einem Klick wechselst du zurück ins Hauptdepot.' },
+    { type: 'besser', text: 'Bestätigungen und Ausführungsmeldungen nennen das Depot. Battle-, Fonds- und Depotansicht zeigen dasselbe farbige Kontoband.' },
+    { type: 'fix', text: 'Endet ein Battle, während das Orderticket offen ist, wechselt das Ticket nicht mehr unbemerkt ins Hauptdepot, sondern sperrt mit einem klaren Hinweis. Eine Order aus einem veralteten Ticket landet weder im Hauptdepot noch in einem neuen Battle.' },
+    { type: 'neu', text: 'Infomonitor: neue Seite „Merkliste“ zeigt deine gemerkten Werte mit Kurs, Veränderung, Tagesverlauf und Depot-Markierung – außerhalb der Handelszeit mit vorbörslicher Indikation. Bei bestehenden Geräten ist sie eingeschaltet und steht hinten; Reihenfolge und An/Aus unter Einstellungen › Infomonitor.' },
+  ] },
   { version: '0.95.0', date: '2026-12-06', title: 'Infomonitor: Firmware 1.1.0 mit mehreren WLANs, Ausrichtung im Spiel, Tasten', items: [
     { type: 'neu', text: 'Infomonitor-Firmware 1.1.0: Du kannst bis zu fünf WLANs speichern, z. B. Zuhause und Büro. Das Gerät nimmt automatisch ein verfügbares – zuerst das zuletzt genutzte, sonst das stärkste.' },
     { type: 'neu', text: 'Infomonitor an einem neuen Ort: Ist keines der gespeicherten WLANs erreichbar, öffnet das Gerät einige Minuten lang das Einrichtungs-WLAN „WiBoSim-Monitor“ (Passwort steht auf dem Display). Dort fügst du das neue WLAN hinzu, die Kopplung bleibt erhalten. „Zurück“ beim Start 3 Sekunden halten öffnet die WLAN-Verwaltung jederzeit.' },
