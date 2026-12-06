@@ -106,7 +106,7 @@ const trend = (from, to) => (to > from * 1.005 + 1 ? 'stieg' : to < from * 0.995
 /** Betrag für den Brief: unter 50 Tsd. € in Tsd. €, unter 1 Tsd. € „kaum“ */
 export const amt = (x) => (Math.abs(x) < 1000 ? 'kaum etwas' : Math.abs(x) < 50_000 ? `${Math.round(Math.abs(x) / 1000).toLocaleString('de-DE')} Tsd. €` : mio(Math.abs(x)));
 const sAmt = (x) => (Math.abs(x) < 1000 ? '±0' : `${x >= 0 ? '+' : '−'}${amt(x)}`);
-const BR_LBL = Object.fromEntries([['projekte', 'Projekte'], ['produkte', 'Produkte'], ['energie', 'Energie und Dollar'], ['absicherung', 'Absicherungen'], ['personal', 'Löhne und Personal'], ['standorte', 'Standorte'], ['krisen', 'Krisen'], ['marke', 'Marke und Werbung'], ['foerderung', 'Förderung'], ['staat', 'Staatsaufträge'], ['preiskampf', 'Preiskampf'], ['partner', 'Lieferverträge und Joint Ventures'], ['zinsen', 'Zinsen und Anleihen'], ['fuehrung', 'Führungskräfte'], ['zukauf', 'Zukäufe'], ['sonst', 'Sonstiges']]);
+const BR_LBL = Object.fromEntries([['projekte', 'Projekte'], ['produkte', 'Produkte'], ['energie', 'Energie und Dollar'], ['absicherung', 'Absicherungen'], ['personal', 'Löhne und Personal'], ['standorte', 'Standorte'], ['krisen', 'Krisen'], ['marke', 'Marke und Werbung'], ['foerderung', 'Förderung'], ['staat', 'Staatsaufträge'], ['preiskampf', 'Preiskampf'], ['partner', 'Lieferverträge und Joint Ventures'], ['zinsen', 'Zinsen und Anleihen'], ['fuehrung', 'Führungskräfte'], ['zukauf', 'Zukäufe'], ['patente', 'Patente und Lizenzen'], ['kunden', 'Großkunden'], ['sonst', 'Sonstiges']]);
 /**
  * Vorlage aus der Brücke (pub: nur Grundgeschäft und Sondereffekte). Erst die absoluten Posten des Quartals (operativ,
  * Sondereffekte je Ursache), dann die Veränderung gegenüber dem Vorquartal – ein weggefallener Einmaleffekt ist kein
@@ -425,3 +425,16 @@ export function pressCheck(F, pf, x) {
 
 /** Einstellungen dieses Bereichs (für Tests und die Hilfe) */
 export const SETTINGS = Object.fromEntries(Object.entries(CFG).map(([k, [set]]) => [k, set]));
+
+// ====================================================================== Erweiterungen (Andockpunkt für weitere Module)
+// Module mit eigenen KI-Texten (firmip.js Patentnamen, firmcall.js Analystenfragen) melden ihren Punkt beim Laden an und
+// bestellen über ask – mit denselben Regeln wie oben (Vorlage zuerst, Zahlenprüfung, keine Marken/Orte/Empfehlungen,
+// eigener Zweck mit Stundenlimit, Einstellung zum Abschalten).
+/** Punkt anmelden: key (intern), purpose (Zweck im Leitstand), setting (Einstellung), label (Bezeichnung) */
+export function extend(key, purpose, setting, label) {
+  P[key] = purpose;
+  CFG[key] = [setting, label];
+  SETTINGS[key] = setting;
+}
+/** Text bestellen (wie order): true, wenn eine Anfrage läuft; apply(text) nur mit geprüftem Text */
+export function ask(F, o, apply) { return order(F, o, apply); }

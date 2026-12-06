@@ -2085,3 +2085,100 @@ Kerzenkörper nehmen 74 % ihres Platzes ein (vorher 72 %, jetzt mit mindestens 1
 Kerzen im Bild, bündelt der Chart zu 2- bzw. 5-Minuten-Kerzen (Eröffnung der ersten, Schluss der letzten Minute, Hoch,
 Tief und Umsatz über alle); zurück zur feineren Stufe geht es ab höchstens 92 Kerzen (120 / 1,3). Der Kopf nennt die
 Stufe („2-Min-Kerzen“). Linie und Fläche bleiben unverändert.
+
+## 28. Spielerfirmen, Paket 1: Patente, Großkunden, Aktionärsanträge, Telefonkonferenz (2026-12-06)
+
+Der Grundsatz bleibt: Keine Entscheidung wirkt direkt auf den Kurs. Alles läuft über Gewinnniveau, Kasse (Brückenposten
+`patente`, `kunden`), Glaubwürdigkeit (`credLog`) oder einen kleinen Bewertungsabschlag (`pf.p1risk`: Klumpenrisiko
+höchstens 3 %, Streuung höchstens 1 %). Firmenmeldungen der vier Module gehen mit `g.addNews(…, false)` ohne Kurswirkung
+hinaus. Ausgaben ziehen aus dem Quartalsbudget (neuer Posten „Kunden“).
+
+### Patente und Lizenzen (`firmip.js`, `IP`)
+
+- **Erteilung:** Jedes eingeführte Produkt bringt mit 45 % Chance ein Patent (Technik 60 %, Pharma 85 %), mal `firmIpChance`.
+  Die Stärke liegt bei 30–80 %, mit Zuschlag für größere Produkte und eine Technikleitung, insgesamt zwischen 20 und 100 %.
+  Laufzeit 8 Quartale (Pharma 12), höchstens 6 Patente. Die Firma nutzt jedes Patent selbst: Gewinnniveau +1,2 % × Stärke.
+- **Lizenz:** Der Lizenznehmer gewinnt 3 % × Stärke. Die Gebühr je Quartal hat drei Stufen: 30, 55 oder 80 % dieses
+  Nutzens. Gedeckelt ist sie auf `firmIpFeeMax` (3 % des Quartalsgewinns des Lizenznehmers) und auf 80 % des Nutzens. Der
+  Lizenznehmer gewinnt also immer netto.
+  - Laufzeit 2, 4 oder 6 Quartale, höchstens 3 Lizenzen je Patent.
+  - Keine Unterlizenz. Ein lizenziertes Patent ist unverkäuflich.
+- **Verkauf:** Preis 0,75, 1 oder 1,25 × fairer Wert. Fairer Wert = Restlaufzeit × Margenbonus × Quartalsgewinn × 0,7.
+  Weiterverkauf erst nach 2 Quartalen.
+- **Patentstreit:** Eine Klage ist nur begründet, wenn die Beklagte in derselben Branche ist, ihr Produkt nach der Erteilung
+  eingeführt hat, keine Lizenz besitzt und nicht schon verklagt wird.
+  - Vergleich: 80 % des erwarteten Schadens, sofort fällig.
+  - Gericht: kostet jede Seite 6 % eines Quartalsgewinns je Quartal. Das Urteil fällt nach einem oder zwei Quartalen.
+  - Siegchance 20 % + 60 % × Stärke, verringert um eigene Patente der Beklagten, immer zwischen 15 und 80 %.
+  - Schaden: 40 % × Stärke eines Quartalsgewinns, höchstens 60 %.
+  - Verliert der Kläger, erklärt das Gericht das Patent mit 30 % Chance für nichtig. Andernfalls verliert es 20 % Stärke.
+- **Missbrauchsschutz:** Lizenzen, Verkäufe und Klagen sind gesperrt zwischen eigenen, befreundeten und Clan-Firmen sowie
+  zwischen Firmen mit derselben IP. Eine gleiche IP löst zusätzlich einen Mehrkonten-Befund aus.
+
+### Großkunden (`firmclients.js`, `CL`)
+
+- **Start:** 3–5 Kunden mit zusammen 25–55 % des Umsatzes, deterministisch je Firma. Alte Spielstände bekommen sie ohne
+  Wirkung auf das Gewinnniveau. Rund 12 % der Firmen starten mit einem Kunden über 30 % (gemessen: 11,8 % von 2.000 Firmen).
+- **Zufriedenheit:** Zielwert 62, verschoben durch Marke, Stimmung und Preisstrategie, −12 je Krise. Die Zufriedenheit
+  nähert sich dem Ziel je Quartal an.
+- **Verlängerung:** Die Chance beträgt 35 % + 60 % × Zufriedenheit (+5 Punkte bei Premium), begrenzt auf 30–95 %.
+  - Rabatt: +20 Punkte. Kostet als Marge 10 % des Kundenanteils für die Laufzeit.
+  - Zusatzleistung: +15 Punkte. Kostet einmalig 15 % des Kundenanteils × Quartalsgewinn aus dem Budget.
+  - Eine Verlängerung ist nie sicher (höchstens 95 %). Ohne Entscheidung innerhalb von `firmClientDays` gilt „halten“.
+- **Verlust und Neukunde:** Ein Verlust kostet Kundenanteil × `firmClientLossK` (0,5) Gewinnniveau. Neukunden bringen 5–12 %
+  Anteil, Chance 20 % × (6 − Zahl der Kunden) × `firmClientNewK`.
+  - Messung bei neutralem Spiel (3.000 Läufe, 24 Quartale): mittlere Drift −0,26 % Gewinnniveau über sechs Jahre (vorher mit 18 %: −0,9 %, daher 20 %).
+  - Großkunden sind also weder Wachstumsmaschine noch stiller Verfall.
+- **Klumpenrisiko:** Liegt der größte Kunde über `firmClientClusterPct` (30 %), gibt es einen Analystenhinweis und einen
+  Bewertungsabschlag von 1,5–3 % (log.).
+- **Insiderregel:** Bei notierten Firmen ist ein drohender Kundenverlust Insiderinformation bis zur Ad-hoc-Meldung. Das gilt
+  nur mit `firmInsideEvents`; ist die Einstellung aus, wirkt der Verlust direkt auf das Gewinnniveau.
+
+### Aktivistische Aktionäre (`firmactivist.js`)
+
+- **Antrag stellen:** Nötig sind mindestens `firmActMinPct` (5 %) im Hauptdepot und `firmActHoldDays` (5) Handelstage
+  Haltefrist.
+  - Ausgeschlossen: Leerverkäufer, die Gründergruppe und Konten mit derselben IP wie der Gründer.
+  - Ein Antrag je Aktionär und Hauptversammlung, höchstens 3 je Versammlung.
+- **Abstimmung:** Es zählt der Bestand zum Stichtag, `firmActDeadline` Handelstage vor dem Termin. Bei Konfliktanträgen
+  (Vergütung, Misstrauen) stimmt die Gründergruppe mit Nein. Der Gründer behält die Firma in jedem Fall.
+- **Folgen eines angenommenen Antrags:**
+  - Dividende: Quote eine Stufe höher.
+  - Rückkauf: im Rahmen der Bilanz.
+  - Abspaltung: Die Hälfte des eingesetzten Geldes fließt zurück, das Gewinnniveau sinkt um 2 %.
+  - Vergütung: in dieser Saison höchstens die halbe Obergrenze.
+  - Misstrauen: ein Quartal lang entweder „keine neuen Ausgaben“ oder „Sparprogramm“ (halber Budgetrahmen, kein
+    Überziehen).
+
+### Telefonkonferenz (`firmcall.js`, `CALL`)
+
+- **Ablauf:** Nach jedem Bericht kommen drei Fragen, zuerst zu den Zahlen, dann zu Problemthemen. Antwortfrist ist
+  `firmCallDays`; ohne Antwort gilt „vorsichtig“.
+- **Offen bei Problemen:** Die Erwartung sinkt kurz um 0,6 %, das Vertrauen steigt um 3 %, die Streuung sinkt um 0,1.
+- **Ausweichen bei Problemen:** Die Glaubwürdigkeit sinkt um 0,15 (log.), die Streuung steigt um 0,15.
+- **Zuversicht:** Sie wird an den nächsten Zahlen geprüft. Bei einer Überraschung unter −2 % kostet sie 0,25.
+- **Streuung:** Sie zerfällt je Quartal um den Faktor 0,7 und kostet höchstens 1 % Bewertung.
+
+### Messung (`firmsim.mjs`, 2 Spieljahre, 3 Läufe × 3 Firmen je Strategie, Median netto)
+
+Neue Rivalen-Strategien: `patentklaeger` (klagt mit jedem begründeten Patent, lizenziert zur höchsten Gebühr),
+`kundenpfleger` (große Kunden mit Zusatzleistung, kleine mit Rabatt), `ausweicher` (weicht bei Problemen aus, sonst
+zuversichtlich). Sonst handeln sie wie `macher`.
+
+| Lauf | macher | patentklaeger | kundenpfleger | ausweicher | vorsichtig | pump |
+|---|---:|---:|---:|---:|---:|---:|
+| Seeds 1–3, Paket 1 an | −1,7 % | +23,9 % | +10,2 % | −3,0 % | −1,3 % | −15,8 % |
+| Seeds 4–6, Paket 1 an | +19,9 % | −3,7 % | +1,5 % | −25,3 % | – | – |
+| Seeds 1–3, Paket 1 aus (Kontrolle) | +18,0 % | −8,5 % | +24,2 % | +3,6 % | −4,6 % | −5,1 % |
+
+- **Keine Strategie zieht davon.** Patentkläger liegt einmal 25,6 Punkte vor und einmal 23,6 Punkte hinter Macher. In der
+  Kontrolle ohne Paket 1 handeln beide gleich und liegen trotzdem 26,5 Punkte auseinander. Bei n = 9 beträgt das Rauschen
+  also ±25 Punkte.
+- **Wirkung von Paket 1 je Firma:**
+  - Patent-Saldo zwischen −77 und +55 € Spielerkonto, bei 25.000 € Einlage.
+  - Bewertungsabschlag im Mittel 0,0–1,0 %.
+  - Kunden am Ende 4,6–5,3.
+  - Klumpenrisiko bei 0–44 % der Firmen.
+- **Patentstreit:** In den Läufen gab es keine Klage. Rivalen verschiedener Firmen teilen selten Branche und Zeitfenster.
+- **Ausweicher:** Er hat als einzige Strategie neben `pump` Streuung (0,57–0,60) und liegt in beiden Läufen mit Paket 1
+  hinter Macher (−1,3 und −45,2 Punkte).

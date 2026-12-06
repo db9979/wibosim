@@ -375,6 +375,21 @@ registerDiagnose('firmen', (c) => {
   };
 }, { label: 'Spielerfirmen (Gründer anonym)', covers: ['meta:firm', 'modul:firm', 'player:firm'] });
 
+// Paket 1 (firmpaket1.js): Patente, Großkunden, Aktionärsanträge, Telefonkonferenz – Felder an der Firma (pf.ip,
+// pf.clients, pf.act, pf.call), gespeichert in meta:firm (oben abgedeckt); hier die Kennzahlen zum Ausbalancieren
+registerDiagnose('firmenPaket1', (c) => {
+  const list = (c.g.firm?.list ?? []).filter((pf) => pf.status !== 'closed');
+  const sum = (fn) => list.reduce((a, pf) => a + (fn(pf) || 0), 0);
+  const tones = {};
+  for (const pf of list) for (const h of pf.call?.hist ?? []) for (const t of h.tones ?? []) tones[t] = (tones[t] ?? 0) + 1;
+  return {
+    patente: { aktiv: sum((pf) => pf.ip?.list?.length), lizenzen: sum((pf) => pf.ip?.inLic?.length), klagenOffen: sum((pf) => (pf.ip?.suits ?? []).filter((x) => x.role === 'beklagt' && x.status !== 'erledigt').length), nettoErtrag: rd(sum((pf) => pf.ipNet), 0), prozesskosten: rd(sum((pf) => pf.ipLaw), 0) },
+    kunden: { firmen: list.filter((pf) => pf.clients).length, klumpenrisiko: list.filter((pf) => pf.clients?.cluster).length, verloren: sum((pf) => pf.clients?.lost?.length), gewonnen: sum((pf) => pf.clients?.n) },
+    antraege: { offen: sum((pf) => (pf.act?.props ?? []).filter((x) => x.status === 'offen' || x.status === 'hv').length), entschieden: sum((pf) => pf.act?.hist?.length), misstrauen: list.filter((pf) => pf.act?.restrict).length },
+    telefonkonferenz: { antworten: tones, streuung: rd(list.length ? sum((pf) => pf.call?.disp) / list.length : 0, 3), abschlag: rd(list.length ? sum((pf) => pf.p1risk) / list.length : 0, 4) },
+  };
+}, { label: 'Spielerfirmen: Patente, Großkunden, Aktionärsanträge, Telefonkonferenz', covers: [] });
+
 // ================================================================ Rivalen und Bots
 registerDiagnose('rivalen', (c) => {
   const g = c.g, D = g.diag?.st ?? {}, start = g.cfg.startCash || 1;

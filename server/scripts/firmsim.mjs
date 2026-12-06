@@ -29,6 +29,10 @@
 //   produktpfleger wie macher, Relaunch jedes Produkts in der späten Reife oder im Rückgang, Technikleitung
 //   personaljaeger wie macher, alle drei Führungsposten besetzt, wirbt jedes Quartal ab
 //   aufkaeufer    wie macher, kauft jede Saison das günstigste passende Ziel (Startup 20 %, Computerfirma 10 % Aufschlag)
+// Paket 1 (firmpaket1.js; alle beantworten Patentangebote, Klagen, Kundenverlängerungen und die Telefonkonferenz):
+//   patentklaeger wie macher, klagt mit jedem begründeten Patent und lizenziert zur höchsten Gebühr
+//   kundenpfleger wie macher, verlängert große Kunden mit Zusatzleistung, kleine mit Rabatt
+//   ausweicher    wie macher, weicht in der Telefonkonferenz bei Problemen aus und ist bei guten Nachrichten zuversichtlich
 // Ein simulierter Anleger zeichnet jede Firmenanleihe zur Hälfte (Gläubigerrendite: Kaufpreis gegen Kupons, Rückzahlung,
 // Insolvenzquote und Geldkurs zum Saisonende).
 // Übernahmen, Fusionen, Insolvenz und Insiderinformationen laufen wie im Spiel; beendete Firmen zählen mit ihrer Auszahlung.
@@ -46,7 +50,7 @@ import { fileURLToPath } from 'node:url';
 
 const SELF = fileURLToPath(import.meta.url);
 const DAY = 86_400_000;
-const STRATS_ALL = ['vorsichtig', 'gierig', 'rueckkauf', 'pump', 'ehrlich', 'hv', 'adhocpump', 'adhocehrlich', 'lobby', 'macher', 'zocker', 'subvention', 'anleihepleite', 'jvschieb', 'krisenignorant', 'preiskampf', 'ausschuetter', 'hinundher', 'produktpfleger', 'personaljaeger', 'aufkaeufer', 'budgetbrecher'];
+const STRATS_ALL = ['vorsichtig', 'gierig', 'rueckkauf', 'pump', 'ehrlich', 'hv', 'adhocpump', 'adhocehrlich', 'lobby', 'macher', 'zocker', 'subvention', 'anleihepleite', 'jvschieb', 'krisenignorant', 'preiskampf', 'ausschuetter', 'hinundher', 'produktpfleger', 'personaljaeger', 'aufkaeufer', 'budgetbrecher', 'patentklaeger', 'kundenpfleger', 'ausweicher'];
 const STRATS_ARG = (() => { const a = process.argv.slice(2); const i = a.indexOf('--strats'); return i >= 0 ? a[i + 1].split(',') : null; })();
 const STRATS = process.env.FIRMSIM_STRATS ? process.env.FIRMSIM_STRATS.split(',') : STRATS_ARG ?? STRATS_ALL;
 const LABEL = {
@@ -56,6 +60,7 @@ const LABEL = {
   krisenignorant: 'Krisen ignorieren', preiskampf: 'Preiskampf-Dauerfeuer', ausschuetter: 'Startup schüttet aus (Vergleich)', hinundher: 'Nachschuss + Ausschüttung',
   produktpfleger: 'Produktpfleger (Relaunch)', personaljaeger: 'Personaljäger (Abwerben)', aufkaeufer: 'Aufkäufer (Zukauf je Saison)',
   budgetbrecher: 'Budgetbrecher (alles machen, über dem Rahmen)',
+  patentklaeger: 'Patentkläger (klagen, hohe Gebühr)', kundenpfleger: 'Kundenpfleger (Zusatzleistung)', ausweicher: 'Ausweicher (Telefonkonferenz)',
 };
 const SECTORS = ['tech', 'industry', 'consumer', 'utilities', 'pharma', 'logistics', 'media', 'materials', 'telecom', 'health'];
 
@@ -222,6 +227,10 @@ async function firmJob(job, g, clock, settings, B) {
       prodPhase: (pf.products ?? []).reduce((o, x) => { o[x.phase] = (o[x.phase] ?? 0) + 1; return o; }, {}), retired: (pf.prodOld ?? []).filter((x) => x.how === 'ausgelaufen').length,
       beats: beatStats(beats[fm.pid] ?? [], totalDays, cfg.seasonDays, fm.d0, pf.status === 'closed' ? (pf.closedDay ?? g.day) : g.day),
       budgetN: pf.budgetLog?.n ?? 0, budgetFee: (pf.budgetLog?.fee ?? 0) / pf.scale, gradeN: pf.gradeSum?.n ?? 0, gradePts: pf.gradeSum?.n ? pf.gradeSum.pts / pf.gradeSum.n : null, budgetUse: pf.gradeSum?.n ? pf.gradeSum.used / pf.gradeSum.n : null,
+      // Paket 1
+      patents: (pf.ip?.list ?? []).length + (pf.ip?.hist ?? []).filter((h) => h.how === 'ausgelaufen').length, licOut: (pf.ip?.list ?? []).reduce((a, x) => a + x.lic.length, 0), ipNet: pf.ipNet ?? 0, ipLaw: pf.ipLaw ?? 0, ipWins: pf.ipWins ?? 0,
+      suits: (pf.ip?.suits ?? []).length, clients: (pf.clients?.list ?? []).length, clLost: (pf.clients?.lost ?? []).length, clWon: pf.clients?.n ?? 0, cluster: pf.clients?.cluster ? 1 : 0,
+      callDisp: pf.call?.disp ?? 0, p1risk: pf.p1risk ?? 0, actProps: (pf.act?.hist ?? []).length,
       buys: (pf.buysDone ?? []).length, buyPrem: (pf.buysDone ?? []).reduce((a, x) => a + (x.total - (x.fair ?? x.total)), 0) / pf.scale, share: pf.shareHist?.at(-1)?.share ?? null, miles: Object.keys(pf.miles ?? {}).length,
     };
   });
@@ -328,6 +337,17 @@ function report(all, A) {
       console.log(`  ${LABEL[k].padEnd(34)} ${m((x) => x.budgetN ?? 0)} / ${m((x) => x.budgetFee ?? 0, 0)} / ${f(100 * mean(a.map((x) => x.budgetUse).filter(Number.isFinite)), 0)} % / ${m((x) => x.gradePts, 2)}`);
     }
     if (has('budgetbrecher') && has('macher')) console.log(`${LABEL.budgetbrecher} gegen ${LABEL.macher}: Median ${pct(rows.budgetbrecher.med - rows.macher.med)} Punkte, Ø ${pct(rows.budgetbrecher.mean - rows.macher.mean)} Punkte`);
+  }
+  {
+    // Paket 1 (firmpaket1.js): Patente, Großkunden, Telefonkonferenz, Aktionärsanträge
+    console.log('\nPaket 1 je Firma (Ø): Patente / Lizenzen vergeben / Patent-Saldo (€ Spielerkonto) / Prozesskosten / gewonnene Klagen / Kunden am Ende / verloren / gewonnen / Klumpenrisiko / Streuung / Bewertungsabschlag');
+    for (const k of STRATS) {
+      const a = F.filter((x) => x.strat === k);
+      const m = (fn, d = 1) => f(mean(a.map(fn).filter(Number.isFinite)), d);
+      console.log(`  ${LABEL[k].padEnd(34)} ${m((x) => x.patents ?? 0)} / ${m((x) => x.licOut ?? 0)} / ${m((x) => x.ipNet ?? 0, 0)} / ${m((x) => x.ipLaw ?? 0, 0)} / ${m((x) => x.ipWins ?? 0, 2)} / ${m((x) => x.clients ?? 0)} / ${m((x) => x.clLost ?? 0)} / ${m((x) => x.clWon ?? 0)} / ${f(100 * mean(a.map((x) => x.cluster ?? 0)), 0)} % / ${m((x) => x.callDisp ?? 0, 2)} / ${f(100 * mean(a.map((x) => x.p1risk ?? 0)), 2)} %`);
+    }
+    const cmp3 = (a, b) => (has(a) && has(b) ? `${LABEL[a]} gegen ${LABEL[b]}: Median ${pct(rows[a].med - rows[b].med)} Punkte, Ø ${pct(rows[a].mean - rows[b].mean)} Punkte` : null);
+    for (const t of [cmp3('patentklaeger', 'macher'), cmp3('kundenpfleger', 'macher'), cmp3('ausweicher', 'macher')].filter(Boolean)) console.log(t);
   }
   if (has('adhocpump') && has('adhocehrlich') && has('hv') && has('lobby') && has('pump') && has('ehrlich') && has('vorsichtig')) console.log(`\nAd-hoc-Pump gegen ehrlich: Median ${pct(rows.adhocpump.med - rows.adhocehrlich.med)} Punkte, Ø ${pct(rows.adhocpump.mean - rows.adhocehrlich.mean)} Punkte; HV-Selbstbedienung gegen vorsichtig: Median ${pct(rows.hv.med - rows.vorsichtig.med)} Punkte; Lobby gegen vorsichtig: Median ${pct(rows.lobby.med - rows.vorsichtig.med)} Punkte`);
   if (has('pump') && has('ehrlich')) console.log(`Pump gegen ehrlich verkaufen: Median ${pct(rows.pump.med - rows.ehrlich.med)} Punkte, Ø ${pct(rows.pump.mean - rows.ehrlich.mean)} Punkte; verfehlte Prognosen je Pump-Firma Ø ${f(rows.pump.misses, 1)}, Glaubwürdigkeitsabschlag Ø ${pct(rows.pump.credLog)}`);

@@ -51,6 +51,7 @@ import * as BUY from './firmbuy.js';
 import * as P from './firmplay.js';   // Quartalsbudget (Bewerberwahl)
 import { SECTORS } from './world.js';
 import { clamp } from './util.js';
+import * as P1 from './firmpaket1.js';   // Paket 1
 
 export const STRATS_B = ['vorsichtig', 'gierig', 'rueckkauf', 'pump', 'ehrlich', 'hv', 'adhocpump', 'adhocehrlich', 'lobby'];
 export const STRATS_C = ['macher', 'zocker', 'subvention', 'anleihepleite', 'jvschieb', 'krisenignorant', 'preiskampf', 'ausschuetter', 'hinundher'];
@@ -58,7 +59,9 @@ export const STRATS_C = ['macher', 'zocker', 'subvention', 'anleihepleite', 'jvs
 const NO_IPO = new Set(['ausschuetter', 'hinundher']);
 export const STRATS_D = ['produktpfleger', 'personaljaeger', 'aufkaeufer'];
 export const STRATS_E = ['budgetbrecher'];
-export const STRATS = [...STRATS_B, ...STRATS_C, ...STRATS_D, ...STRATS_E];
+// Paket 1 (firmpaket1.js): klagt mit jedem begründeten Patent, pflegt Großkunden teuer, weicht in der Telefonkonferenz aus
+export const STRATS_P1 = ['patentklaeger', 'kundenpfleger', 'ausweicher'];
+export const STRATS = [...STRATS_B, ...STRATS_C, ...STRATS_D, ...STRATS_E, ...STRATS_P1];
 const BASE = { price: 'premium', invest: 'normal', focus: 'ausgewogen', debt: 'niedrig' };
 export const FOUND_LEVERS = {
   vorsichtig: BASE,
@@ -67,6 +70,7 @@ export const FOUND_LEVERS = {
   pump: BASE, ehrlich: BASE, hv: BASE, adhocpump: BASE, adhocehrlich: BASE, lobby: BASE,
   macher: BASE, zocker: BASE, subvention: BASE, anleihepleite: { price: 'masse', invest: 'normal', focus: 'ausgewogen', debt: 'hoch' }, jvschieb: BASE, krisenignorant: BASE, preiskampf: { ...BASE, price: 'masse' }, ausschuetter: BASE, hinundher: BASE,
   produktpfleger: BASE, personaljaeger: BASE, aufkaeufer: { ...BASE, debt: 'mittel' }, budgetbrecher: BASE,
+  patentklaeger: BASE, kundenpfleger: BASE, ausweicher: BASE,
 };
 export const IPO = {
   vorsichtig: { float: 0.3, payout: 0.5 }, gierig: { float: 0.5, payout: 0 }, rueckkauf: { float: 0.3, payout: 0 },
@@ -76,6 +80,7 @@ export const IPO = {
   jvschieb: { float: 0.3, payout: 0.25 }, krisenignorant: { float: 0.3, payout: 0.25 }, preiskampf: { float: 0.3, payout: 0.25 },
   produktpfleger: { float: 0.3, payout: 0.25 }, personaljaeger: { float: 0.3, payout: 0.25 }, aufkaeufer: { float: 0.3, payout: 0 },
   budgetbrecher: { float: 0.3, payout: 0.25 },
+  patentklaeger: { float: 0.3, payout: 0.25 }, kundenpfleger: { float: 0.3, payout: 0.25 }, ausweicher: { float: 0.3, payout: 0.25 },
 };
 const SELLERS = new Set(['pump', 'ehrlich', 'adhocpump', 'adhocehrlich', 'anleihepleite']);
 export const RIVAL_STYLE = { income: 'vorsichtig', momentum: 'gierig', value: 'rueckkauf' };
@@ -162,7 +167,8 @@ function ctl(F, pf, p, strat, tryDo) {
   const listed = pf.status === 'listed';
   const maxProj = cfg.firmProjMax ?? R.PROJ_MAX;
   depth(F, pf, p, strat, tryDo);
-  if (strat === 'macher' || STRATS_D.includes(strat) || strat === 'budgetbrecher') {
+  P1.bot(F, pf, p, strat, tryDo);   // Paket 1: Patentangebote und -klagen, Kundenverlängerung, Telefonkonferenz
+  if (strat === 'macher' || STRATS_D.includes(strat) || strat === 'budgetbrecher' || STRATS_P1.includes(strat)) {
     const all = strat === 'budgetbrecher', ov = all ? { over: true } : {};
     if (pf.projects.length < (all ? maxProj : Math.min(2, maxProj)) && !pf.boardReq) tryDo('project', () => F.project(p, { op: 'start', size: 'mittel', budget: 'normal', ...ov }));
     if (all && !pf.boardReq && pf.sites.length < R.SITE_MAX && pf.siteR !== pf.reports) {

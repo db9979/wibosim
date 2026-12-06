@@ -179,10 +179,13 @@ export class Agm {
     m.status = 'done';
     // gültige Stimmen: Minimum aus Bestand bei Abgabe und jetzt
     let playerVotes = 0;
+    // Spielerfirma: Gewichte der Gründergruppe; mit Aktionärsanträgen auch die Stichtagsbestände (firmactivist.js, Paket 1)
+    const fw = s?.firm && m.items.some((it) => it.firm) ? g.firm?.agmWeights?.(s) : null;
     const tally = Object.fromEntries(m.items.map((it) => [it.key, { yes: 0, no: 0, abstain: 0, players: { yes: 0, no: 0 } }]));
     for (const [pid, v] of Object.entries(m.votes)) {
       const p = g.players.get(pid);
-      const w = Math.min(v.qty, Math.max(0, p?.positions[m.symbol]?.qty ?? 0));
+      let w = Math.min(v.qty, Math.max(0, p?.positions[m.symbol]?.qty ?? 0));
+      if (fw?.record) w = Math.min(w, fw.record[pid] ?? 0);   // Paket 1: nach dem Stichtag gekaufte Aktien stimmen nicht mit
       if (w <= 0) continue;
       playerVotes += w;
       for (const [k, c] of Object.entries(v.choices)) {
@@ -193,8 +196,7 @@ export class Agm {
     }
     // Fonds: Präsenz etwa anderthalbmal so groß wie die Spielerstimmen (mindestens 2.000 Stimmen)
     const inst = Math.max(2000, Math.round(playerVotes * this.cfg.agmFundWeight));
-    // Spielerfirma: Gewichte der Gründergruppe (Anteil am Grundkapital); Spieler und Fonds vertreten den Streubesitz
-    const fw = s?.firm && m.items.some((it) => it.firm) ? g.firm?.agmWeights?.(s) : null;
+    // Spielerfirma: Spieler und Fonds vertreten den Streubesitz
     const results = [];
     let factor = 1;
     for (const it of m.items) {
@@ -208,7 +210,7 @@ export class Agm {
         // Gründergruppe stimmt für die Anträge ihres Vorstands; bei Interessenkonflikt nur die Mitgründer
         const grp = it.conflict ? fw.cof : fw.group;
         const flt = Math.max(0, 1 - fw.group);
-        share = (grp + flt * share) / Math.max(1e-9, grp + flt);
+        share = ((it.against ? 0 : grp) + flt * share) / Math.max(1e-9, grp + flt);   // Paket 1: gegen Aktionärsanträge stimmt die Gruppe mit Nein
         group = r2(grp * 100);
       }
       const ok = share > 0.5;
