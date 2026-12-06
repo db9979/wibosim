@@ -165,9 +165,10 @@ export function loadVapid(dataDir, env = process.env) {
 export class WebPush {
   /**
    * @param {{game: any, cfg: () => any, dataDir: string, visible?: (pid: string) => boolean, fetch?: typeof fetch,
-   *   now?: () => number, env?: Record<string, string|undefined>, baseUrl?: () => string}} o
+   *   now?: () => number, env?: Record<string, string|undefined>, baseUrl?: () => string, dmBundleMs?: number,
+   *   timer?: (fn: () => void, ms: number) => any}} o  timer: Zeitgeber der Bündelung (Tests übergeben einen eigenen)
    */
-  constructor({ game, cfg, dataDir, visible = () => false, fetch: fx = globalThis.fetch, now = () => Date.now(), env = process.env, baseUrl = () => '', dmBundleMs = DM_BUNDLE_MS }) {
+  constructor({ game, cfg, dataDir, visible = () => false, fetch: fx = globalThis.fetch, now = () => Date.now(), env = process.env, baseUrl = () => '', dmBundleMs = DM_BUNDLE_MS, timer = setTimeout }) {
     this.g = game;
     this.cfg = cfg;
     this.visible = visible;
@@ -182,6 +183,7 @@ export class WebPush {
     this.hits = new Map();       // pid → Zeitpunkte der Pushes der letzten Stunde
     this.tests = new Map();      // pid → Zeitpunkte der Test-Pushes (höchstens 5 je 10 Minuten)
     this.dmBundleMs = dmBundleMs;
+    this.timer = timer;
     this.dmConv = new Map();     // Empfänger|Absender → {last, n, text, timer} (Bündelung privater Nachrichten)
     this.marginAt = new Map();   // pid|Stufe → Zeitpunkt des letzten Margin-Pushs
     this.origin = '';            // zuletzt gesehene https-Herkunft (Ersatz für den VAPID-Kontakt)
@@ -350,7 +352,7 @@ export class WebPush {
       st.n++;
       this.stats.bundled++;
       if (!st.timer) {
-        st.timer = setTimeout(() => { st.timer = null; const r = this.#dmFlush(k, to.id, from.id); if (r?.catch) r.catch(() => {}); }, Math.max(0, st.last + this.dmBundleMs - t));
+        st.timer = this.timer(() => { st.timer = null; const r = this.#dmFlush(k, to.id, from.id); if (r?.catch) r.catch(() => {}); }, Math.max(0, st.last + this.dmBundleMs - t));
         st.timer.unref?.();
       }
       return 'bundled';

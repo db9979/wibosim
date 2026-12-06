@@ -52,16 +52,29 @@ export function openTerm(term) {
 // ---------------------------------------------------------------- „?“ an Kartenüberschriften einsetzen
 const MATCHERS = Object.entries(CARD_HELP).flatMap(([key, h]) => h.match.map((m) => [m, key])).sort((a, b) => b[0].length - a[0].length);
 const LETTER = /[A-Za-zÄÖÜäöüß-]/;
-function keyFor(h2) {
-  const text = (h2.textContent ?? '').replace(/\s+/g, ' ').trim();
+// Überschriftentext ohne den eingesetzten „?“-Knopf
+function headText(h2) {
+  let s = '';
+  for (const n of h2.childNodes) if (!(n.nodeType === 1 && n.classList.contains('help-q'))) s += n.textContent;
+  return s.replace(/\s+/g, ' ').trim();
+}
+function keyFor(text) {
   for (const [m, key] of MATCHERS) if (text.startsWith(m) && !LETTER.test(text.charAt(m.length))) return key;
   return null;
 }
+// morph() behält Überschrift und „?“-Knopf, auch wenn an derselben Stelle jetzt eine andere Karte steht
+// (z. B. beim Wechsel der Unterbereiche von „Meine Firma“). Darum merkt sich data-hq den Text, zu dem der
+// Knopf gehört; ändert er sich, wird der Knopf neu zugeordnet oder entfernt.
 function decorate() {
-  for (const h2 of document.querySelectorAll('h2.card-h:not([data-hq]), h2.h4:not([data-hq])')) {
-    h2.dataset.hq = '1';
+  for (const h2 of document.querySelectorAll('h2.card-h, h2.h4')) {
+    const text = headText(h2);
+    if (h2.dataset.hq === text) continue;
+    h2.dataset.hq = text;
     if (h2.closest('.modal')) continue;
-    const key = keyFor(h2);
+    const key = keyFor(text);
+    const old = h2.querySelector(':scope > .help-q');
+    if (old && old.dataset.help === key) continue;
+    old?.remove();
     if (!key) continue;
     const b = document.createElement('button');
     b.type = 'button';
@@ -166,7 +179,7 @@ export function hintsForView(view, S) {
 export function initHelp(go) {
   goView = go;
   decorate();
-  new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
+  new MutationObserver(schedule).observe(document.body, { childList: true, characterData: true, subtree: true });
   document.addEventListener('click', (e) => {
     const h = e.target.closest('[data-help]');
     if (h) { e.preventDefault(); e.stopPropagation(); openHelp(h.dataset.help); return; }

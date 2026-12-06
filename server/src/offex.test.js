@@ -1,7 +1,7 @@
 // Kein Kurs ohne Handel (offex.js): Kurs steht ohne Handel, vorbörsliche Indikation, Eröffnungslücke über die Auktion,
 // Stops / Knock-outs / Kursalarme erst zur Eröffnung, außerbörsliche Abendkurse mit Bezug auf den offiziellen Schluss,
 // Index nur mit Börsenkursen, Krypto unberührt.
-import { test } from 'node:test';
+import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import fs from 'node:fs';
@@ -22,7 +22,17 @@ Object.assign(settings.game, { dayMs: 60_000, tickMs: 1000, rivalsEnabled: false
   agmEnabled: false, staticCorridor: 0.5, dynamicCorridor: 0.3, marketHaltPct: 0.5, recallsEnabled: false });
 settings.news.enabled = false;
 
+// Fester Zufall je Test: Market Maker, Bots und Nachrichten laufen mit Math.random. Ohne festen Startwert erreichte
+// der Kurs im Lauf des Tags gelegentlich schon den Stop (−5 %) bzw. die Knock-out-Schwelle (−3 %) oder die Vorbörse
+// verschob die Eröffnung – die Tests schlugen dann zufällig fehl (in etwa jedem 15. Lauf, unter Last häufiger bemerkt).
+const RANDOM = Math.random;
+function mulberry32(a) {
+  return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+afterEach(() => { Math.random = RANDOM; });
+let seedNo = 0;
 function setup() {
+  Math.random = mulberry32(0x0ffe + seedNo++);
   const clock = { t: Date.now() };
   const sent = [];
   const g = new Game({ store: new Store(fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-ox-'))), now: () => clock.t, sendTo: (pid, m) => sent.push({ pid, ...m }) });
@@ -49,13 +59,13 @@ test('Nacht: Kurs steht, Nachrichten laufen in die Indikation; Eröffnungsauktio
     const last0 = s.last, close0 = s.close;
     assert.equal(last0, close0, 'Kurs = Schlusskurs');
     const idx0 = g.index().value;
-    s.fair *= 1.05;   // z. B. eine gute Nachricht in der Nacht
+    s.fair *= 1.08;   // z. B. eine sehr gute Nachricht in der Nacht (deutlich mehr als die üblichen Bewegungen bis zur Eröffnung)
     step(ctx, 4);
     assert.equal(s.last, last0, 'ohne Handel bleibt der Kurs stehen');
     assert.equal(g.index().value, idx0, 'Index bewegt sich nachts nicht');
     const t = tk(g, SYM);
     assert.ok(t.ind, 'Indikation in der Kursliste');
-    assert.ok(t.ind.change > 3 && t.ind.change < 8, `Indikation ${t.ind.change} %`);
+    assert.ok(t.ind.change > 5 && t.ind.change < 11, `Indikation ${t.ind.change} %`);
     assert.equal(t.ind.price, indication(g, s).price);
     assert.equal(t.change, Math.round((s.last / s.prevClose - 1) * 1e5) / 1e3, 'Tagesveränderung unverändert (Schluss ggü. Vortag)');
     if (INDEX_SYMBOLS.has(SYM)) assert.ok(g.marketView().index.ind.change > 0, 'Index-Indikation');
@@ -64,11 +74,16 @@ test('Nacht: Kurs steht, Nachrichten laufen in die Indikation; Eröffnungsauktio
     // Krypto handelt rund um die Uhr: keine Indikation
     assert.equal(tk(g, 'WIBC').ind, undefined);
     const ind = t.ind.price;
-    toOpen(ctx);   // die ganze handelsfreie Zeit ohne Abendhandel: der faire Wert ändert sich bis zur Auktion nicht mehr
+    // Mitte des Market Makers im Moment der Eröffnungsauktion (danach läuft der faire Wert weiter)
+    let mid = null;
+    const onOpen = g.ex.onOpen.bind(g.ex);
+    g.ex.onOpen = () => { mid = s.fair * Math.exp(s.imp ?? 0); onOpen(); };
+    toOpen(ctx);
+    g.ex.onOpen = onOpen;   // die ganze handelsfreie Zeit ohne Abendhandel: der faire Wert ändert sich bis zur Auktion nicht mehr
     night(g, false);
     // Vorbörse (Zahlen, Dividenden des neuen Tags) kann den Wert noch verschieben – die Eröffnung folgt dem Stand zur Auktion
     assert.ok(s.open / close0 - 1 > 0.01, `Lücke zur Eröffnung ${s.open} ggü. Schluss ${close0} (Indikation ${ind})`);
-    assert.ok(Math.abs(s.open / (s.fair * Math.exp(s.imp ?? 0)) - 1) < 0.01, 'Eröffnung = Mitte des Market Makers zur Auktion');
+    assert.ok(mid && Math.abs(s.open / mid - 1) < 0.01, `Eröffnung ${s.open} = Mitte des Market Makers zur Auktion (${mid})`);
     assert.equal(s.prevClose, close0, 'Bezug des neuen Tags ist der offizielle Schluss');
     assert.equal(tk(g, SYM).ind, undefined, 'im Handel keine Indikation');
   } finally { night(g, false); }
@@ -116,9 +131,10 @@ test('Stop-Loss greift erst zur Eröffnung, mit Eröffnungskurs und sichtbarer L
   const s = g.stocks.get(SYM);
   g.placeOrder(p, { symbol: SYM, side: 'buy', qty: 40, type: 'market' });
   assert.equal(p.positions[SYM].qty, 40);
-  const trig = Math.round(s.last * 0.95 * 100) / 100;
-  g.placeOrder(p, { symbol: SYM, side: 'sell', type: 'stop', qty: 40, trigger: trig });
   toClosed(ctx);
+  // Stop erst nach Handelsschluss (5 % unter dem Schluss): im laufenden Handel könnte der Kurs ihn sonst schon erreichen
+  const trig = Math.round(s.close * 0.95 * 100) / 100;
+  g.placeOrder(p, { symbol: SYM, side: 'sell', type: 'stop', qty: 40, trigger: trig });
   night(g, true);
   try {
     s.fair *= 0.85;   // Gewinnwarnung über Nacht
@@ -148,9 +164,9 @@ test('Stop nach Volatilitätsunterbrechung zur Eröffnung: erste fortlaufende Pr
   toOpen(ctx);
   const s = g.stocks.get(SYM);
   g.placeOrder(p, { symbol: SYM, side: 'buy', qty: 40, type: 'market' });
-  const trig = Math.round(s.last * 0.95 * 100) / 100;
-  g.placeOrder(p, { symbol: SYM, side: 'sell', type: 'stop', qty: 40, trigger: trig });
   toClosed(ctx);
+  const trig = Math.round(s.close * 0.95 * 100) / 100;   // nach Handelsschluss, wie oben
+  g.placeOrder(p, { symbol: SYM, side: 'sell', type: 'stop', qty: 40, trigger: trig });
   night(g, true);
   const onOpen = g.ex.onOpen.bind(g.ex);
   g.ex.onOpen = () => { onOpen(); s.volaEndsAt = g.clock.now() + 3_600_000; };   // Wert bleibt nach der Auktion unterbrochen
@@ -178,7 +194,7 @@ test('Knock-out und Kursalarm erst zur Eröffnung (nicht auf Abendkurse), Lücke
   toOpen(ctx);
   const s = g.stocks.get(SYM);
   g.derivs.issue({ warrants: false });
-  const longs = [...g.derivs.products.values()].filter((x) => x.status === 'active' && x.u === SYM && x.kind === 'long' && x.strike < s.last * 0.97)
+  const longs = [...g.derivs.products.values()].filter((x) => x.status === 'active' && x.u === SYM && x.kind === 'long' && x.strike < s.last * 0.92)   // Abstand: im restlichen Handelstag nicht schon erreicht
     .sort((a, b) => b.strike - a.strike);
   assert.ok(longs.length, 'Turbo Long vorhanden');
   const ko = longs[0];
