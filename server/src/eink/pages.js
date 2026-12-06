@@ -2,12 +2,13 @@
 // Nur fiktive Spieldaten (keine echten Nachrichtenfeeds, keine E-Mail-Adressen oder anderen Personendaten außer
 // Spielernamen). Das Modell enthält alles, was auf dem Bild steht – sein Hash ist das ETag (eink/devices.js); die
 // Uhrzeit „Stand“ gehört nicht dazu, damit ein unverändertes Bild nicht neu übertragen wird.
-import { tzParts } from '../calendar.js';
+import { tzParts, isTradingDate } from '../calendar.js';
 import { newsCat, NEWS_CATS } from '../../public/js/newscat.js';
 import { qrMatrix } from '../../public/js/qr.js';
 import { W, H, LEVELS } from './render.js';
 import { textWidth, fit, wrap } from './fontmetrics.js';
-import { indication, preMarket } from '../offex.js';
+import { indication, indexIndication, preMarket } from '../offex.js';
+import { INDEX_SYMBOLS } from '../world.js';
 import { noteState } from './notes.js';
 import { catOf } from '../../public/js/notifycore.js';
 
@@ -17,10 +18,17 @@ export const PAGES = [
   { id: 'firma', title: 'Meine Firma & Clan' },
   { id: 'aufgaben', title: 'Aufgaben & Ligen' },
   { id: 'merkliste', title: 'Merkliste' },
+  { id: 'briefing', title: 'Morgen-Briefing' },               // vor der Eröffnung; in der Nachtruhe immer das Nachtbild
+  { id: 'abend', title: 'Abendbilanz' },                      // dein Tag nach Börsenschluss
   { id: 'benachrichtigungen', title: 'Benachrichtigungen' },   // eigene Benachrichtigungen (unten, „Benachrichtigungen“)
 ];
 export const PAGE_IDS = PAGES.map((p) => p.id);
-const HEAD = { markt: 'Markt & Depot', meldungen: 'Meldungen', firma: 'Meine Firma', aufgaben: 'Aufgaben & Ligen', merkliste: 'Merkliste' };
+export const NOTE_PAGE = 'benachrichtigungen';
+/** Seiten, die man selbst zuschaltet (ab Werk aus, kommen auch zu bestehenden Auswahlen nicht von selbst dazu) */
+export const OPTIONAL_PAGES = [NOTE_PAGE, 'briefing', 'abend'];
+/** Nachtbild in der Nachtruhe (Morgen-Briefing mit „Nachtruhe bis …“); keine wählbare Seite */
+export const NIGHT_PAGE = 'nacht';
+const HEAD = { markt: 'Markt & Depot', meldungen: 'Meldungen', firma: 'Meine Firma', aufgaben: 'Aufgaben & Ligen', merkliste: 'Merkliste', briefing: 'Morgen-Briefing', abend: 'Abendbilanz' };
 
 const [K, D, L, WH] = LEVELS;   // Schwarz, Dunkelgrau, Hellgrau, Weiß
 const PX = 26, RX = W - PX, CW = W - 2 * PX;   // Rand links/rechts, nutzbare Breite
@@ -88,21 +96,32 @@ function marketModel(g, p) {
 const CAL_TAG = { earnings: 'Zahlen', exdiv: 'Dividende', macro: 'Konjunktur', cb: 'Zinsen', bill: 'Abstimmung', politics: 'Politik', election: 'Wahl', law: 'Gesetz', auction: 'Auktion', season: 'Saison', expiry: 'Fälligkeit', agm: 'HV', split: 'Split', merger: 'Fusion', spinoff: 'Abspaltung', takeover: 'Übernahme', rating: 'Rating', bond: 'Anleihe', corporate: 'Firma', ipo: 'Börsengang' };
 const BIG_KINDS = new Set(['cb', 'election', 'bill', 'earnings', 'agm', 'law', 'macro', 'season', 'merger', 'takeover', 'politics']);
 
-function newsModel(g, p, now) {
-  const tz = g.cfg.timezone;
-  const held = new Set(Object.entries(p.positions ?? {}).filter(([, x]) => x.qty !== 0).map(([s]) => s));
-  const firm = g.firm?.firmOf?.(p.id);
+/** Werte im Depot (long und short) und die eigene Firma */
+function heldSet(g, p) {
+  const held = new Set(Object.entries(p.positions ?? {}).filter(([, x]) => x && x.qty !== 0).map(([s]) => s));
+  let firm = null;
+  try { firm = g.firm?.firmOf?.(p.id); } catch { firm = null; }
   if (firm?.symbol) held.add(firm.symbol);
-  const items = (g.news ?? []).filter((n) => n && n.real !== true && n.title && Number.isFinite(n.ts) && now - n.ts < 3 * 86_400_000).slice(0, 80);
+  return held;
+}
+/** Schlagzeilen nach Wichtigkeit: Ad-hoc zu eigenen Werten, eigene Werte, Ad-hoc, Rest (sonst neueste zuerst) */
+function rankNews(items, held, tz, k) {
   const mine = (n) => (n.symbol && held.has(n.symbol)) || (n.affected ?? []).some((s) => held.has(s));
   const adhoc = (n) => /Ad-hoc/i.test(String(n.source ?? ''));
   const score = (n) => (adhoc(n) && mine(n) ? 3 : mine(n) ? 2 : adhoc(n) ? 1 : 0);
-  const top = items.map((n, i) => ({ n, i })).sort((a, b) => score(b.n) - score(a.n) || a.i - b.i).slice(0, 3).map(({ n }) => {
+  return items.map((n, i) => ({ n, i })).sort((a, b) => score(b.n) - score(a.n) || a.i - b.i).slice(0, k).map(({ n }) => {
     const tags = [hm(n.ts, tz)];
     if (adhoc(n)) tags.push('Ad-hoc');
     tags.push(mine(n) ? 'eigener Wert' : NEWS_CATS[newsCat(n)]?.label ?? 'Spielwelt');
     return { meta: tags.join(' · '), title: String(n.title).slice(0, 160) };
   });
+}
+
+function newsModel(g, p, now) {
+  const tz = g.cfg.timezone;
+  const held = heldSet(g, p);
+  const items = (g.news ?? []).filter((n) => n && n.real !== true && n.title && Number.isFinite(n.ts) && now - n.ts < 3 * 86_400_000).slice(0, 80);
+  const top = rankNews(items, held, tz, 3);
   const cal = g.calendar(p).items.filter((i) => i.ts >= now - 60_000);
   const nextIdx = cal.findIndex((i) => BIG_KINDS.has(i.kind) && (i.kind !== 'earnings' || held.has(i.symbol)));
   const nx = nextIdx >= 0 ? cal[nextIdx] : cal[0] ?? null;
@@ -239,6 +258,116 @@ function watchModel(g, p) {
   return { status: marketStatus(g), total: syms.length, more: syms.length - items.length, note, items };
 }
 
+// ---------------------------------------------------------------- Morgen-Briefing (auch Nachtbild) und Abendbilanz
+const HOUR = 3_600_000;
+export const BRIEF_ROWS = 5;
+const dmy = (ts, tz) => { const p = tzParts(ts, tz); return `${wd(ts, tz)} ${p.d}.${p.m}.`; };
+/** „in 9 Std. 20 Min.“ – über einer Stunde auf 10 Minuten gerundet (weniger neue Bilder) */
+function countdown(ms) {
+  if (!(ms > 0)) return '';
+  const min = Math.ceil(ms / 60_000);
+  if (min < 60) return `in ${min} Min.`;
+  if (min >= 48 * 60) return `in ${Math.round(min / 1440)} Tagen`;
+  const r = Math.round(min / 10) * 10, h = Math.floor(r / 60), m = r % 60;
+  return `in ${h} Std.${m ? ` ${m} Min.` : ''}`;
+}
+/** Kurszeile: im Handel Kurs und Tagesveränderung, sonst vorbörsliche Indikation (Ind.) bzw. Schlusskurs */
+function quoteRow(g, p, sym, live) {
+  const s = g.stocks.get(sym);
+  const qty = p.positions?.[sym]?.qty ?? 0;
+  let px = s.last, ch = s.prevClose > 0 ? (s.last / s.prevClose - 1) * 100 : null, tag = '';
+  if (!live && !s.allDay) {
+    const ind = indication(g, s);
+    if (ind) { px = ind.price; ch = ind.change; tag = 'Ind.'; }
+    else { px = s.close > 0 ? s.close : s.last; ch = s.prevClose > 0 ? (px / s.prevClose - 1) * 100 : null; tag = 'Schluss'; }
+  }
+  return {
+    sym, name: String(s.name ?? '').slice(0, 60), px: r2(px), ch: Number.isFinite(ch) ? Math.round(ch * 100) / 100 : null, tag,
+    unit: s.kind === 'bond' ? '' : '€', held: qty > 0 ? 'Depot' : qty < 0 ? 'Short' : '',
+  };
+}
+
+/**
+ * Morgen-Briefing: vorbörsliche Indikation der Depot- und Merklistenwerte, wichtigste Meldung seit Börsenschluss, Termine des
+ * (nächsten) Handelstags für eigene Werte sowie Konjunktur und Zentralbank, Countdown bis zur Eröffnung. In der Nachtruhe ist
+ * es das Nachtbild (rest = „Nachtruhe bis 7:00“).
+ */
+function briefingModel(g, p, now, rest) {
+  const tz = g.cfg.timezone;
+  const ph = g.market?.phase;
+  const live = LIVE_PHASES.includes(ph);
+  let pv = {};
+  try { pv = g.phaseView?.() ?? {}; } catch { pv = {}; }
+  const held = heldSet(g, p);
+  const ok = (sym) => { const s = g.stocks?.get(sym); return !!s && !s.delisted; };
+  const val = (sym) => Math.abs((p.positions?.[sym]?.qty ?? 0) * (g.stocks.get(sym)?.last ?? 0));
+  const depot = Object.entries(p.positions ?? {}).filter(([sym, x]) => x && x.qty !== 0 && ok(sym)).map(([sym]) => sym).sort((a, b) => val(b) - val(a));
+  const syms = [...new Set([...depot, ...(p.watch ?? []).filter(ok)])];
+  const rows = syms.slice(0, BRIEF_ROWS).map((sym) => quoteRow(g, p, sym, live));
+  let idx = null;
+  try {
+    const base = g.index();
+    const r = live ? null : indexIndication(g, [...INDEX_SYMBOLS].map((x) => g.stocks.get(x)).filter((s) => s && s.kind === 'stock'));
+    if (Number.isFinite(base?.value)) idx = { value: Math.round(r ? base.value * r.factor : base.value), idxCh: Math.round((r ? r.change : base.change) * 100) / 100, tag: r ? 'Ind.' : live ? 'heute' : 'Schluss' };
+  } catch { idx = null; }
+  // wichtigste Meldung seit Börsenschluss (eigene Werte und Ad-hoc zuerst)
+  const since = !live && g.market?.lastCloseAt ? Math.min(g.market.lastCloseAt, now) : now - 16 * HOUR;
+  const fresh = (g.news ?? []).filter((n) => n && n.real !== true && n.title && Number.isFinite(n.ts) && n.ts >= since && n.ts <= now).slice(0, 80);
+  const news = rankNews(fresh, held, tz, 1)[0] ?? null;
+  // Termine des Handelstags, für den das Briefing gilt
+  const dayTs = live || ph === 'preopen' || !Number.isFinite(pv.openAt) ? now : pv.openAt;
+  const watch = new Set(p.watch ?? []);
+  const mine = (i) => !!i.symbol && (held.has(i.symbol) || watch.has(i.symbol));
+  let cal = [];
+  try { cal = g.calendar?.(p)?.items ?? []; } catch { cal = []; }
+  const dates = cal.filter((i) => Number.isFinite(i.ts) && i.ts >= now - HOUR && sameDay(i.ts, dayTs, tz) && i.kind !== 'auction' && (mine(i) || i.kind === 'macro' || i.kind === 'cb'))
+    .sort((a, b) => (mine(b) ? 1 : 0) - (mine(a) ? 1 : 0) || a.ts - b.ts).slice(0, 4).sort((a, b) => a.ts - b.ts)
+    .map((i) => ({ when: hm(i.ts, tz), title: String(i.title).slice(0, 90), tag: CAL_TAG[i.kind] ?? '', mine: mine(i) }));
+  let open;
+  if (live) open = { title: marketStatus(g, now), countdown: '' };
+  else if (Number.isFinite(pv.openAt) && pv.openAt > now) open = { title: `Eröffnung ${sameDay(pv.openAt, now, tz) ? 'heute' : wd(pv.openAt, tz)} ${hm(pv.openAt, tz)}`, countdown: countdown(pv.openAt - now) };
+  else open = { title: marketStatus(g, now), countdown: '' };
+  return { rest: rest ?? null, day: dmy(dayTs, tz), live, open, idx, rows, more: syms.length - rows.length, news, dates };
+}
+
+/**
+ * Abendbilanz: dein Tag (Depot ±, Rendite), beste und schlechteste Position, erledigte Tagesaufgaben mit XP und die
+ * Veränderung des Ligaplatzes. Während des Handels als Zwischenstand, am Wochenende für den letzten Handelstag.
+ */
+function eveningModel(g, p, now, memo) {
+  const tz = g.cfg.timezone;
+  const ph = g.market?.phase;
+  const live = LIVE_PHASES.includes(ph) || ph === 'preopen';
+  const tp = tzParts(now, tz);
+  const today = isTradingDate(tp.y, tp.m, tp.d) && tp.hh >= 12;
+  const pf = g.portfolio(p);
+  const pos = pf.positions.filter((x) => Number.isFinite(x.dayChange)).map((x) => {
+    const s = g.stocks.get(x.symbol);
+    return { sym: x.symbol, name: String(s?.name ?? '').slice(0, 60), ch: Math.round(x.dayChange * 100) / 100, eur: Math.round(x.qty * ((s?.last ?? 0) - (s?.prevClose ?? 0))) };
+  }).sort((a, b) => b.eur - a.eur);
+  let quests = null, level = null;
+  try {
+    const q = g.prog.quests(p);
+    const done = q.daily.filter((x) => x.done);
+    quests = { done: done.length, of: q.daily.length, xp: done.reduce((a, x) => a + (x.xp ?? 0), 0) };
+    level = q.level;
+  } catch { quests = null; }
+  let league = null;
+  try {
+    const lg = g.prog.league(p);
+    const posn = lg.table.find((r) => r.me)?.pos ?? null;
+    const prev = memo?.(posn) ?? null;
+    league = { tier: lg.tier, pos: posn, n: lg.table.length, change: posn && prev ? prev - posn : null };
+  } catch { league = null; }
+  let idxCh = null;
+  try { idxCh = Math.round(g.index().change * 100) / 100; } catch { idxCh = null; }
+  return {
+    label: live ? 'Zwischenstand' : today ? dmy(now, tz) : 'Letzter Handelstag', live,
+    equity: Math.round(pf.equity), dayEur: Math.round(pf.dayPnL), dayPct: Math.round(pf.dayPnLPct * 100) / 100, ret: Math.round(pf.returnPct * 100) / 100,
+    best: pos[0] ?? null, worst: pos.length > 1 ? pos.at(-1) : null, positions: pos.length, quests, level, league, idxCh,
+  };
+}
+
 /**
  * Modell einer Seite. ctx: { index, count, battery, wifi (Text), update (Text zur Firmware), memo(pos) → Vortagsplatz }.
  * @returns {{id: string, head: string, data: any, foot: {index: number, count: number, battery: number|null}}}
@@ -246,7 +375,8 @@ function watchModel(g, p) {
 export function buildModel(g, p, id, ctx = {}) {
   const now = ctx.now ?? Date.now();
   const data = id === 'markt' ? marketModel(g, p) : id === 'meldungen' ? newsModel(g, p, now) : id === 'firma' ? firmModel(g, p)
-    : id === 'merkliste' ? watchModel(g, p) : tasksModel(g, p, now, ctx.memo);
+    : id === 'merkliste' ? watchModel(g, p) : id === 'briefing' ? briefingModel(g, p, now, ctx.rest) : id === 'abend' ? eveningModel(g, p, now, ctx.memo)
+      : tasksModel(g, p, now, ctx.memo);
   return { id, head: HEAD[id], data, foot: { index: ctx.index ?? 1, count: ctx.count ?? PAGES.length, battery: Number.isFinite(ctx.battery) ? Math.round(ctx.battery / 5) * 5 : null, wifi: ctx.wifi ?? null, update: ctx.update ?? null } };
 }
 
@@ -470,7 +600,7 @@ function svgAufgaben(d) {
   const rl = [];
   if (d.pos) {
     const ch = d.change;
-    rl.push(ch ? delta(RX, 104, ch, `${Math.abs(ch)} seit gestern`, 19).svg : T(RX, 104, 'wie gestern', { size: 19, w: 700, a: 'end' }));
+    rl.push(ch ? delta(RX, 104, ch, `${Math.abs(ch)} seit gestern`, 19, { a: 'end' }).svg : T(RX, 104, 'wie gestern', { size: 19, w: 700, a: 'end' }));
     rl.push(T(RX, 132, d.promote ? (d.pos <= d.promote ? `in der Aufstiegszone (bis ${d.promote})` : `Aufstieg bis Platz ${d.promote}`) : `${d.n} in der Gruppe`, { size: 19, c: D, a: 'end' }));
   } else rl.push(T(RX, 104, `Wertung ab ${d.minTrades} Trades`, { size: 19, c: D, a: 'end' }));
   rl.push(T(RX, 160, `Stufe ${d.level}`, { size: 19, c: D, a: 'end' }));
@@ -579,14 +709,155 @@ function svgMerkliste(d) {
   return o.join('');
 }
 
+/** Zeile mit Kürzel, Markierung und Kurs (oben), Name und Veränderung (unten) – Morgen-Briefing */
+function quoteLine(it, y) {
+  const o = [Ln(PX, y, RX, y, D, 1)];
+  const symW = textWidth(it.sym, 21, { weight: 700 });
+  const price = Number.isFinite(it.px) ? `${num(it.px, 2)}${it.unit ? ` ${it.unit}` : ''}` : '–';
+  const pw = textWidth(price, 19, { weight: 700 });
+  o.push(T(PX, y + 25, it.sym, { size: 21, w: 700 }));
+  if (it.held) {
+    const lbl = it.held.toUpperCase();
+    const tw = textWidth(lbl, 11, { weight: 700 }) + 1.1 * lbl.length + 10;
+    o.push(R(PX + symW + 8, y + 9, tw, 19, { fill: K, r: 4 }));
+    o.push(T(PX + symW + 13, y + 23, lbl, { size: 11, w: 700, c: WH, ls: 1.1 }));
+  }
+  o.push(T(RX, y + 25, price, { size: 19, w: 700, a: 'end' }));
+  if (it.tag) o.push(T(RX - pw - 8, y + 25, it.tag, { size: 14, w: 600, c: D, a: 'end' }));
+  const dl = it.ch === null ? { svg: T(RX, y + 48, '–', { size: 18, a: 'end' }), w: textWidth('–', 18) } : delta(RX, y + 48, it.ch, pct(it.ch), 18, { a: 'end' });
+  o.push(T(PX, y + 48, fit(it.name, 16, CW - dl.w - 16), { size: 16, c: D }));
+  o.push(dl.svg);
+  return o.join('');
+}
+
+function svgBriefing(d) {
+  const o = [];
+  let y = 70;
+  // Eröffnung mit Countdown (schwarzer Kasten)
+  const bh = 58;
+  const cw = d.open.countdown ? textWidth(d.open.countdown, 18, { weight: 600 }) + 12 : 0;
+  o.push(R(PX, y, CW, bh, { fill: K, r: 12 }));
+  o.push(T(PX + 16, y + 38, fit(d.open.title, 26, CW - 32 - cw, { family: 'Inter Display', weight: 700 }), { size: 26, w: 700, c: WH, fam: 'Inter Display' }));
+  if (d.open.countdown) o.push(T(RX - 16, y + 37, d.open.countdown, { size: 18, w: 600, c: L, a: 'end' }));
+  y += bh + 30;
+  // WIBO-10
+  if (d.idx) {
+    o.push(T(PX, y, 'WIBO-10', { size: 19, w: 700 }));
+    o.push(T(PX + textWidth('WIBO-10', 19, { weight: 700 }) + 12, y, `${num(d.idx.value, 0)}${d.idx.tag ? ` · ${d.idx.tag}` : ''}`, { size: 18, c: D }));
+    o.push(delta(RX, y, d.idx.idxCh, pct(d.idx.idxCh), 20, { a: 'end' }).svg);
+    y += 22;
+  }
+  // Werte
+  y += 10;
+  o.push(T(PX, y, d.live ? 'Deine Werte heute' : 'Deine Werte vorbörslich', { size: 17, w: 600, c: D }));
+  if (d.more > 0) o.push(T(RX, y, `+${d.more} weitere`, { size: 15, c: D, a: 'end' }));
+  y += 8;
+  const rh = 56;
+  if (!d.rows.length) {
+    o.push(Ln(PX, y, RX, y, D, 1));
+    o.push(T(PX, y + 32, 'Noch nichts im Depot oder auf der Merkliste.', { size: 18, c: D }));
+    y += 48;
+  }
+  for (const it of d.rows) { o.push(quoteLine(it, y)); y += rh; }
+  o.push(Ln(PX, y, RX, y, D, 1));
+  y += 30;
+  // Meldung seit Börsenschluss
+  o.push(T(PX, y, d.live ? 'Wichtigste Meldung' : 'Seit Börsenschluss', { size: 17, w: 600, c: D }));
+  y += 8;
+  if (d.news) {
+    const lines = wrap(d.news.title, 20, CW, 2, { weight: 600 });
+    o.push(T(PX, y + 20, fit(d.news.meta, 15, CW), { size: 15, c: D }));
+    lines.forEach((l, i) => o.push(T(PX, y + 46 + i * 25, l, { size: 20, w: 600 })));
+    y += 46 + lines.length * 25 + 2;
+  } else { o.push(T(PX, y + 26, 'Keine neuen Meldungen.', { size: 18, c: D })); y += 40; }
+  // Termine
+  if (y < 660) {
+    o.push(Ln(PX, y, RX, y, D, 1));
+    y += 28;
+    o.push(T(PX, y, `Termine ${d.day}`, { size: 17, w: 600, c: D }));
+    y += 26;
+    if (!d.dates.length) o.push(T(PX, y, 'Keine wichtigen Termine.', { size: 18, c: D }));
+    for (const t of d.dates) {
+      if (y > 722) break;   // Platz für die Fußzeile (WLAN, Update-Hinweis ab 732)
+      const tw = t.tag ? textWidth(t.tag, 16) + 12 : 0;
+      o.push(T(PX, y, fit(`${t.when} · ${t.title}`, 18, CW - tw, { weight: t.mine ? 700 : 400 }), { size: 18, w: t.mine ? 700 : 400 }));
+      if (t.tag) o.push(T(RX, y, t.tag, { size: 16, c: D, a: 'end' }));
+      y += 27;
+    }
+  }
+  return o.join('');
+}
+
+function svgAbend(d) {
+  const o = [];
+  o.push(T(PX, 90, d.live ? 'Dein Tag bisher' : 'Dein Tag', { size: 18, w: 600, c: D }));
+  const big = `${sgn(d.dayEur, 0)} €`;
+  let bs = 64;
+  while (bs > 40 && textWidth(big, bs, { family: 'Inter Display', weight: 700 }) > CW - 170) bs -= 4;
+  o.push(T(PX - 2, 160, big, { size: bs, w: 700, fam: 'Inter Display' }));
+  o.push(delta(RX, 140, d.dayPct, pct(d.dayPct), 28, { a: 'end' }).svg);
+  o.push(T(RX, 166, 'heute', { size: 16, c: D, a: 'end' }));
+  o.push(T(PX, 200, fit(`Depot ${eur(d.equity)} · Saison ${pct(d.ret)}`, 19, CW), { size: 19 }));
+  let y = 226;
+  // beste und schlechteste Position
+  const boxH = d.best ? (d.worst ? 140 : 84) : 70;
+  o.push(R(PX, y, CW, boxH, { fill: L, r: 12 }));
+  if (!d.best) o.push(T(PX + 18, y + 42, 'Heute keine Positionen im Depot.', { size: 19 }));
+  const posRow = (lbl, x, yy) => {
+    o.push(T(PX + 18, yy, lbl, { size: 14, w: 700, ls: 1 }));
+    const ev = `${sgn(x.eur, 0)} €`;
+    const dl = delta(RX - 18, yy + 30, x.ch, pct(x.ch, 1), 20, { a: 'end' });
+    const ew = textWidth(ev, 20, { weight: 700 });
+    o.push(T(PX + 18, yy + 30, x.sym, { size: 22, w: 700 }));
+    const sw = textWidth(x.sym, 22, { weight: 700 });
+    o.push(T(PX + 28 + sw, yy + 30, fit(x.name, 17, CW - 36 - sw - dl.w - ew - 34), { size: 17, c: D }));
+    o.push(T(RX - 18 - dl.w - 14, yy + 30, ev, { size: 20, w: 700, a: 'end' }));
+    o.push(dl.svg);
+  };
+  if (d.best) posRow(d.worst ? 'BESTE POSITION' : 'DEINE POSITION', d.best, y + 26);
+  if (d.worst) posRow('SCHWÄCHSTE POSITION', d.worst, y + 84);
+  y += boxH + 36;
+  // Aufgaben
+  if (d.quests) {
+    o.push(T(PX, y, 'Tagesaufgaben', { size: 18, w: 600 }));
+    o.push(T(RX, y, `+${d.quests.xp} XP`, { size: 20, w: 700, a: 'end' }));
+    o.push(bar(PX, y + 12, CW, 18, d.quests.of ? d.quests.done / d.quests.of : 0));
+    o.push(T(PX, y + 56, d.quests.of ? `${d.quests.done} von ${d.quests.of} erledigt${d.level ? ` · Stufe ${d.level}` : ''}` : 'Heute keine Aufgaben', { size: 18, c: D }));
+    y += 92;
+  }
+  // Liga
+  o.push(Ln(PX, y, RX, y, K, 2));
+  y += 36;
+  const lg = d.league;
+  if (lg && lg.pos) {
+    o.push(T(PX, y, `Liga ${lg.tier}`, { size: 18, w: 600, c: D }));
+    o.push(T(PX - 2, y + 58, `Platz ${lg.pos}`, { size: 46, w: 700, fam: 'Inter Display' }));
+    o.push(lg.change ? delta(RX, y + 26, lg.change, `${Math.abs(lg.change)} seit gestern`, 22, { a: 'end' }).svg : T(RX, y + 26, 'wie gestern', { size: 22, w: 700, a: 'end' }));
+    o.push(T(RX, y + 56, `${lg.n} in der Gruppe`, { size: 17, c: D, a: 'end' }));
+    y += 84;
+  } else {
+    o.push(T(PX, y, lg ? `Liga ${lg.tier}` : 'Liga', { size: 18, w: 600, c: D }));
+    o.push(T(PX, y + 32, 'Noch ohne Platz – Wertung ab einigen Trades.', { size: 19 }));
+    y += 56;
+  }
+  if (Number.isFinite(d.idxCh) && y < 720) {
+    o.push(Ln(PX, y, RX, y, D, 1));
+    o.push(T(PX, y + 30, 'Markt: WIBO-10', { size: 18, c: D }));
+    o.push(delta(RX, y + 30, d.idxCh, pct(d.idxCh), 20, { a: 'end' }).svg);
+  }
+  return o.join('');
+}
+
 const RIGHT = {
   markt: (d) => d.status,
   meldungen: (d) => d.clock,
   firma: (d) => `Handelstag ${d.day}`,
   aufgaben: (d) => `Stufe ${d.level}`,
   merkliste: (d) => d.status,
+  briefing: (d) => d.rest ?? d.day,
+  abend: (d) => d.label,
 };
-const BODY = { markt: svgMarkt, meldungen: svgMeldungen, firma: svgFirma, aufgaben: svgAufgaben, merkliste: svgMerkliste };
+const BODY = { markt: svgMarkt, meldungen: svgMeldungen, firma: svgFirma, aufgaben: svgAufgaben, merkliste: svgMerkliste, briefing: svgBriefing, abend: svgAbend };
 
 /** SVG einer Seite; stand = Uhrzeit der letzten inhaltlichen Änderung („08:24“) */
 export function pageSvg(m, stand) {
@@ -595,7 +866,6 @@ export function pageSvg(m, stand) {
 }
 
 // ---------------------------------------------------------------- Benachrichtigungen (Weg „Infomonitor“, eink/notes.js)
-export const NOTE_PAGE = 'benachrichtigungen';
 const NOTE_TAG = {
   alert: 'Kursalarm', orders: 'Order', margin: 'Margin', adhoc: 'Ad-hoc', deriv: 'Hebelprodukt', regulator: 'Börsenaufsicht', admin: 'Spielleitung',
   season: 'Saison', firmdue: 'Frist', corporate: 'Firmenmeldung', battle: 'Battle', clan: 'Clan', politics: 'Politik', interview: 'Interview',
@@ -619,7 +889,8 @@ export function withNotes(g, p, id, ctx = {}) {
       foot: { index: ctx.index ?? 1, count: ctx.count ?? 4, battery: Number.isFinite(ctx.battery) ? Math.round(ctx.battery / 5) * 5 : null, wifi: ctx.wifi ?? null, update: ctx.update ?? null },
     };
   }
-  const m = buildModel(g, p, id, ctx);
+  // Nachtbild: Morgen-Briefing mit „Nachtruhe bis …“ (ctx.rest)
+  const m = id === NIGHT_PAGE ? buildModel(g, p, 'briefing', { ...ctx, rest: ctx.rest ?? 'Nachtruhe' }) : buildModel(g, p, id, ctx);
   const b = st.open[0];
   if (b) m.band = { id: b.id, when: when(b.ts, now, tz), tag: noteTag(b.cat), title: b.title, text: b.text, more: st.open.length - 1 };
   return m;

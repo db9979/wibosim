@@ -12,8 +12,8 @@
 import { randomBytes, randomInt, createHash, timingSafeEqual } from 'node:crypto';
 import { tokenHash } from '../auth.js';
 import { cleanText, uid } from '../util.js';
-import { tzParts, isTradingDate } from '../calendar.js';
-import { PAGES, PAGE_IDS, pageSvg, setupSvg, withNotes, noteIdsOf, NOTE_PAGE } from './pages.js';
+import { tzParts, isTradingDate, zonedTs } from '../calendar.js';
+import { PAGES, PAGE_IDS, pageSvg, setupSvg, withNotes, noteIdsOf, OPTIONAL_PAGES, NIGHT_PAGE } from './pages.js';
 import { markShown, urgentWaiting } from './notes.js';
 import { renderAll, encode, unpack2 } from './render.js';
 import { cmpVersion } from './firmware.js';
@@ -25,7 +25,21 @@ export const ID_RE = /^d_[0-9a-f]{12}$/;
 export const MAX_DEVICES = 5;
 export const CODE_MS = 10 * 60_000;
 export const MAX_PENDING = 500;
-export const REFRESH_MODES = { boerse: 'Nach Börsenzeit (empfohlen)', m15: 'Alle 15 Minuten', h1: 'Stündlich (Akku schonen)' };
+export const REFRESH_MODES = { boerse: 'Nach Börsenzeit (empfohlen)', akku: 'Akku schonen', m15: 'Alle 15 Minuten', h1: 'Stündlich' };
+/**
+ * Nachtruhe (ganze Stunden, Ortszeit des Spiels): in dieser Zeit holt das Gerät kein Bild, der Server liefert beim letzten Abruf
+ * davor das Nachtbild (Morgen-Briefing mit „Nachtruhe bis 7:00“) und lässt es bis zum Ende schlafen (höchstens bis zur Vorbörse).
+ * Vorgabe 22–7; eigene Zeiten als {from, to}.
+ */
+export const NIGHT_PRESETS = { aus: null, '22-7': { from: 22, to: 7 }, '23-6': { from: 23, to: 6 } };
+export const NIGHT_DEFAULT = '22-7';
+export const NIGHT_LABELS = { aus: 'Aus', '22-7': '22 bis 7 Uhr', '23-6': '23 bis 6 Uhr', eigene: 'Eigene Zeiten' };
+/** Wochenende und Feiertage im Modus „Akku schonen“: Bilder um diese Uhrzeiten */
+export const AKKU_SLOTS = [8, 13, 18];
+/** Höchstalter eines Bilds, das wegen unwesentlicher Änderungen nicht neu gesendet wurde (Handel / sonst) */
+export const MAX_AGE_TRADING = 30 * 60_000, MAX_AGE_QUIET = 2 * 3_600_000;
+/** Akku-Verlauf je Gerät: höchstens ein Punkt je Stunde, 14 Tage */
+export const BATT_STEP_MIN = 60, BATT_DAYS = 14;
 export const FORMATS = ['planes', 'bw', 'gray2', 'png'];
 /** Zurück zu Seite 1 nach so vielen Sekunden ohne Tastendruck (0 = nie); Kopfzeile X-Home, ab Firmware 1.1.2 */
 export const HOME_MODES = { m10: { label: 'Nach 10 Minuten zurück zu Seite 1', secs: 600 }, h1: { label: 'Nach 1 Stunde zurück zu Seite 1', secs: 3600 }, nie: { label: 'Gewählte Seite bleibt stehen', secs: 0 } };
@@ -48,29 +62,96 @@ const PAIR_TRIES = 8, PAIR_WINDOW = 10 * 60_000;   // falsche Codes je Spieler
 const CACHE_MS = 20_000, CACHE_MAX = 300;
 const DAY = 86_400_000;
 const FIRST_PAGES = ['markt', 'meldungen', 'firma', 'aufgaben'];   // Seiten vor der Merkliste (Auswahl ohne „known“)
+const HOUR = 3_600_000;
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 const eqHash = (a, b) => { const x = Buffer.from(String(a ?? ''), 'hex'), y = Buffer.from(String(b ?? ''), 'hex'); return x.length === 32 && x.length === y.length && timingSafeEqual(x, y); };
+
+/** Tag (y, m, d) + k Tage */
+function addDays(y, m, d, k) {
+  const t = new Date(Date.UTC(y, m - 1, d) + k * DAY);
+  return { y: t.getUTCFullYear(), m: t.getUTCMonth() + 1, d: t.getUTCDate() };
+}
+
+/** Nachtruhe aus den Einstellungen: {from, to} oder null (aus) */
+export function nightOf(e) {
+  const n = e?.night;
+  if (n === false || n === 'aus') return null;
+  if (n && typeof n === 'object' && Number.isInteger(n.from) && Number.isInteger(n.to)) return { from: n.from, to: n.to };
+  return NIGHT_PRESETS[NIGHT_DEFAULT];
+}
+/** Schlüssel für die Auswahl im Spiel: aus | 22-7 | 23-6 | eigene */
+export function nightKey(night) {
+  if (!night) return 'aus';
+  const k = Object.keys(NIGHT_PRESETS).find((x) => NIGHT_PRESETS[x] && NIGHT_PRESETS[x].from === night.from && NIGHT_PRESETS[x].to === night.to);
+  return k ?? 'eigene';
+}
+
+/**
+ * Liegt now in der Nachtruhe? {on, end (Zeitpunkt des Endes), label („Nachtruhe bis 7:00“)}.
+ * Über Mitternacht (22–7) wie am selben Tag (1–5); from === to gilt als aus.
+ */
+export function nightWindow(night, now, tz) {
+  if (!night || night.from === night.to) return { on: false, end: null, label: null };
+  const p = tzParts(now, tz);
+  const h = p.hh;
+  const wraps = night.from > night.to;
+  const on = wraps ? h >= night.from || h < night.to : h >= night.from && h < night.to;
+  if (!on) return { on: false, end: null, label: null };
+  const day = wraps && h >= night.from ? addDays(p.y, p.m, p.d, 1) : { y: p.y, m: p.m, d: p.d };
+  const end = zonedTs(day.y, day.m, day.d, night.to, 0, tz);
+  return { on: true, end, label: `Nachtruhe bis ${night.to}:00` };
+}
+
+const TRADING = ['preopen', 'opening', 'continuous', 'closing', 'vola'];
+
+/**
+ * „Akku schonen“: nächster Abruf als Zeitpunkt. Handelszeit alle 15 Minuten, an Handelstagen 12–22 Uhr stündlich, nachts
+ * nichts bis zur Vorbörse; an Wochenenden und Feiertagen um 8, 13 und 18 Uhr.
+ * live: die Börsenphase aus st gilt für t (sonst ruhend, z. B. vom Ende der Nachtruhe an gerechnet).
+ */
+function akkuWake(st, t, tz, live) {
+  if (live && TRADING.includes(st?.phase)) return t + 900_000;
+  const c = [];
+  if (Number.isFinite(st?.nextPreOpen) && st.nextPreOpen > t) c.push(st.nextPreOpen + 30_000);
+  const p = tzParts(t, tz);
+  if (isTradingDate(p.y, p.m, p.d) && p.hh >= 12 && p.hh < 22) c.push(t + HOUR);
+  for (let k = 0; k < 5; k++) {
+    const day = addDays(p.y, p.m, p.d, k);
+    if (isTradingDate(day.y, day.m, day.d)) continue;
+    const slot = AKKU_SLOTS.map((h) => zonedTs(day.y, day.m, day.d, h, 0, tz)).find((x) => x > t + 60_000);
+    if (slot) { c.push(slot); break; }
+  }
+  return c.length ? Math.min(...c) : t + 6 * HOUR;
+}
 
 /**
  * Sekunden bis zur nächsten Aktualisierung.
  * mode 'boerse': Handelszeit (Vorbörse bis Schlussauktion) 5 Min., abends an Handelstagen bis 22 Uhr 30 Min.,
  * nachts, am Wochenende und an Feiertagen 60 Min. – ruhende Zeiten enden spätestens zur nächsten Vorbörse.
- * @param {string} mode @param {any} st Clock.state() @param {number} now @param {string} tz
+ * mode 'akku': siehe akkuWake. night ({from, to} oder null): in der Nachtruhe bis zu ihrem Ende (bei „Akku schonen“ bis zum
+ * nächsten Termin danach), höchstens bis zur Vorbörse.
+ * @param {string} mode @param {any} st Clock.state() @param {number} now @param {string} tz @param {{from: number, to: number}|null} [night]
  */
-export function refreshSecs(mode, st, now, tz) {
+export function refreshSecs(mode, st, now, tz, night = null) {
+  const pre = Number.isFinite(st?.nextPreOpen) && st.nextPreOpen > now ? st.nextPreOpen + 30_000 : Infinity;
+  const nw = nightWindow(night, now, tz);
+  if (nw.on) {
+    const wake = mode === 'akku' ? Math.max(nw.end, akkuWake(st, nw.end, tz, false)) : nw.end;
+    return Math.max(60, Math.ceil((Math.min(wake, pre) - now) / 1000));
+  }
   if (mode === 'm15') return 900;
   if (mode === 'h1') return 3600;
-  if (['preopen', 'opening', 'continuous', 'closing', 'vola'].includes(st?.phase)) return 300;
+  if (mode === 'akku') return Math.max(60, Math.ceil((akkuWake(st, now, tz, true) - now) / 1000));
+  if (TRADING.includes(st?.phase)) return 300;
   const p = tzParts(now, tz);
   const trading = isTradingDate(p.y, p.m, p.d);
   let s = trading && p.hh >= 12 && p.hh < 22 ? 1800 : 3600;
   if (st?.after && Number.isFinite(st.afterEndsAt)) s = Math.min(1800, s);
   // nicht über die Vorbörse hinaus schlafen
-  if (Number.isFinite(st?.nextPreOpen) && st.nextPreOpen > now) s = Math.min(s, Math.max(60, Math.ceil((st.nextPreOpen - now) / 1000) + 30));
+  if (pre !== Infinity) s = Math.min(s, Math.max(60, Math.ceil((pre - now) / 1000)));
   return s;
 }
 
-const TRADING = ['preopen', 'opening', 'continuous', 'closing', 'vola'];
 /**
  * Wartet eine eilige Benachrichtigung (Order, Margin, Kursalarm), holt das Gerät während der Handelszeit (auch Abend-
  * und Wochenendhandel) höchstens alle 5 Minuten – auch bei „Alle 15 Minuten“ oder „Stündlich“.
@@ -78,8 +159,96 @@ const TRADING = ['preopen', 'opening', 'continuous', 'closing', 'vola'];
 export function urgentSecs(secs, st, urgent) {
   return urgent && (TRADING.includes(st?.phase) || st?.after) ? Math.min(secs, 300) : secs;
 }
-/** Seiten, die ohne eigene Auswahl eingeschaltet sind (die Seite „Benachrichtigungen“ schaltet man selbst zu) */
-export const DEFAULT_PAGES = PAGE_IDS.filter((id) => id !== NOTE_PAGE);
+/**
+ * Seiten, die ohne eigene Auswahl eingeschaltet sind. Benachrichtigungen, Morgen-Briefing und Abendbilanz schaltet man selbst
+ * zu – sie kommen auch zu bestehenden Auswahlen nicht von selbst dazu (prefs ergänzt nur Seiten aus DEFAULT_PAGES).
+ */
+export const DEFAULT_PAGES = PAGE_IDS.filter((id) => !OPTIONAL_PAGES.includes(id));
+
+// ---------------------------------------------------------------- Nur bei echter Änderung neu zeichnen
+/** Texte, die sich laufend ändern, aber kein neues Bild rechtfertigen (Uhrzeit, Countdown) */
+const SOFT_KEYS = new Set(['clock', 'countdown']);
+/** Prozentwerte: Abweichungen unter 0,1 Prozentpunkten sind unwesentlich */
+const PCT_KEYS = new Set(['ch', 'change', 'dayPct', 'priceCh', 'navPct', 'ret', 'mine', 'theirs', 'idxCh']);
+/** Euro-Beträge, die am Depotwert hängen: unwesentlich, solange sie sich um weniger als 0,1 % des Depotwerts ändern */
+const EUR_KEYS = new Set(['dayEur', 'eur']);
+const LINE_KEYS = new Set(['line']);
+const rel = (a, b) => Math.abs(a - b) <= 0.001 * Math.max(Math.abs(a), Math.abs(b));
+function closeNum(a, b, key, parent, root) {
+  if (a === b) return true;
+  if (PCT_KEYS.has(key)) return Math.abs(a - b) < 0.1;
+  if (EUR_KEYS.has(key)) { const eq = parent?.equity ?? root?.equity; if (Number.isFinite(eq) && eq !== 0) return Math.abs(a - b) <= 0.001 * Math.abs(eq); }
+  return rel(a, b);
+}
+/** Kurve: gleich, solange höchstens 3 Punkte dazukommen und Ende, Tief und Hoch sich um weniger als 0,1 % bewegen */
+function lineDiffers(x, y) {
+  if (!x.length || !y.length) return x.length !== y.length;
+  if (Math.abs(x.length - y.length) > 3) return true;
+  return !rel(x.at(-1), y.at(-1)) || !rel(Math.min(...x), Math.min(...y)) || !rel(Math.max(...x), Math.max(...y));
+}
+function differs(x, y, key, parent, root) {
+  if (SOFT_KEYS.has(key)) return false;
+  if (typeof x === 'number' && typeof y === 'number') return !closeNum(x, y, key, parent, root);
+  if (Array.isArray(x) && Array.isArray(y)) {
+    if (LINE_KEYS.has(key) && x.every(Number.isFinite) && y.every(Number.isFinite)) return lineDiffers(x, y);
+    if (x.length !== y.length) return true;
+    return x.some((v, i) => differs(v, y[i], '', null, root));
+  }
+  if (x && y && typeof x === 'object' && typeof y === 'object') {
+    for (const k of new Set([...Object.keys(x), ...Object.keys(y)])) if (differs(x[k], y[k], k, x, root)) return true;
+    return false;
+  }
+  return x !== y;
+}
+/**
+ * Hat sich eine Seite sichtbar geändert? Benachrichtigungsband, Seite (Art, Nummer, Anzahl), Akkustufe, Update-Hinweis und
+ * Nachtruhe zählen immer; Kurse, Depotwert und Prozente erst ab 0,1 %; Uhrzeit, Countdown und WLAN-Stärke nie.
+ */
+export function material(a, b) {
+  if (!a || !b) return true;
+  if (a.id !== b.id || a.head !== b.head) return true;
+  if (JSON.stringify(a.band ?? null) !== JSON.stringify(b.band ?? null)) return true;
+  if (JSON.stringify({ ...a.foot, wifi: null }) !== JSON.stringify({ ...b.foot, wifi: null })) return true;
+  return differs(a.data, b.data, '', null, a.data);
+}
+
+// ---------------------------------------------------------------- Akku-Prognose
+const fmtSpan = (days) => {
+  if (days < 1.5) return 'etwa 1 Tag';
+  if (days < 13) return `etwa ${Math.round(days)} Tage`;
+  if (days < 56) return `etwa ${Math.round(days / 7)} Wochen`;
+  return `etwa ${Math.max(2, Math.round(days / 30))} Monate`;
+};
+/**
+ * Wie lange reicht der Akku noch? Lineare Schätzung (Ausgleichsgerade) über die letzte Entladephase des Verlaufs
+ * ([Minute, Prozent], höchstens ein Punkt je Stunde). Ein Anstieg um mehr als 1 Prozentpunkt gilt als Laden und beginnt eine
+ * neue Phase. Eine Prognose gibt es erst ab 2 Tagen Entladen mit mindestens 2 % Verbrauch.
+ * @returns {{days: number|null, text: string, perDay?: number, charging?: boolean}}
+ */
+export function batteryForecast(hist, now = Date.now()) {
+  const h = Array.isArray(hist) ? hist.filter((x) => Array.isArray(x) && Number.isFinite(x[0]) && Number.isFinite(x[1])) : [];
+  const wait = { days: null, text: 'Prognose nach ein paar Tagen' };
+  if (!h.length) return wait;
+  const last = h.at(-1);
+  if (h.length >= 2 && last[1] > h.at(-2)[1] + 1 && Math.floor(now / 60_000) - last[0] < 3 * 60) return { days: null, text: 'wird geladen', charging: true };
+  let i = h.length - 1;
+  while (i > 0 && h[i - 1][1] >= h[i][1] - 1) i--;
+  const seg = h.slice(i);
+  const span = seg.at(-1)[0] - seg[0][0];
+  const drop = seg[0][1] - seg.at(-1)[1];
+  if (span < 2 * 1440) return wait;
+  if (drop < 2) return span >= 7 * 1440 ? { days: Infinity, text: 'reicht noch viele Monate' } : wait;
+  const n = seg.length, mx = seg.reduce((a, x) => a + x[0], 0) / n, my = seg.reduce((a, x) => a + x[1], 0) / n;
+  let sxy = 0, sxx = 0;
+  for (const [x, y] of seg) { sxy += (x - mx) * (y - my); sxx += (x - mx) ** 2; }
+  const perDay = sxx > 0 ? (-sxy / sxx) * 1440 : 0;
+  if (!(perDay > 0.05)) return { days: Infinity, text: 'reicht noch viele Monate' };
+  const days = last[1] / perDay;
+  return { days: Math.round(days * 10) / 10, perDay: Math.round(perDay * 100) / 100, text: `reicht noch ${fmtSpan(days)}` };
+}
+
+/** Kennung der eingeschalteten Seiten samt Reihenfolge (X-Page-Set): ändert sie sich, verwirft die Firmware ihren Seiten-Zwischenspeicher */
+export function pageSetKey(pages) { return sha(pages.join(',')).slice(0, 8); }
 
 export class Devices {
   /** @param {{game: any, firmware?: any, now?: () => number}} o */
@@ -91,7 +260,13 @@ export class Devices {
     this.pending = new Map();
     this.tries = new Map();     // pid → [Zeitpunkte falscher Codes]
     this.cache = new Map();     // Bild je Spieler/Seite/Akku-Stufe
-    this.stats = { pairStarts: 0, paired: 0, pairFails: 0, frames: 0, notModified: 0, errors: 0, renders: 0, renderMs: 0, setupScreens: 0, ota: 0 };
+    /** zuletzt an ein Gerät gesendetes Bild je Seite/Format: {tag, model, at} – für „nur bei echter Änderung neu zeichnen“ (nur im Speicher) */
+    this.sent = new Map();
+    this.stats = { pairStarts: 0, paired: 0, pairFails: 0, frames: 0, notModified: 0, softNotModified: 0, nightFrames: 0, prefetches: 0, prerenders: 0, errors: 0, renders: 0, renderMs: 0, setupScreens: 0, ota: 0 };
+    /** Renderzeit je Seite seit dem Start: id → {n, ms, max} (Admin-Kennzahlen) */
+    this.pageRender = new Map();
+    /** Spieler, deren Seiten gerade im Hintergrund vorausgerendert werden */
+    this.pre = new Set();
     this.reload();
   }
 
@@ -232,7 +407,17 @@ export class Devices {
   /** Meldung des Geräts (Akku in %, WLAN-Stärke in dBm, Firmwareversion) */
   report(d, { battery, rssi, fw } = {}) {
     const b = Number(battery), r = Number(rssi);
-    if (battery !== undefined && battery !== '' && Number.isFinite(b)) d.battery = Math.max(0, Math.min(100, Math.round(b)));
+    if (battery !== undefined && battery !== '' && Number.isFinite(b)) {
+      d.battery = Math.max(0, Math.min(100, Math.round(b)));
+      // Akku-Verlauf für die Prognose: höchstens ein Punkt je Stunde, 14 Tage ([Minute, Prozent])
+      const m = Math.floor(this.now() / 60_000);
+      const h = Array.isArray(d.bh) ? d.bh : (d.bh = []);
+      if (!h.length || m - h.at(-1)[0] >= BATT_STEP_MIN) {
+        h.push([m, d.battery]);
+        while (h.length && m - h[0][0] > BATT_DAYS * 1440) h.shift();
+        if (h.length > BATT_DAYS * 24 + 2) h.splice(0, h.length - BATT_DAYS * 24 - 2);
+      }
+    }
     if (rssi !== undefined && rssi !== '' && Number.isFinite(r)) d.rssi = Math.max(-120, Math.min(0, Math.round(r)));
     if (fw) d.fw = cleanText(fw, 16).replace(/[^0-9A-Za-z.+-]/g, '') || d.fw;
     d.lastSeen = this.now();
@@ -257,15 +442,32 @@ export class Devices {
     let pages = Array.isArray(e.pages) ? e.pages.filter((x) => PAGE_IDS.includes(x)) : DEFAULT_PAGES;
     // Seiten, die nach dem Speichern der Auswahl neu dazukamen (e.known = damals bekannte Seiten), eingeschaltet hinten an
     if (Array.isArray(e.pages)) { const known = Array.isArray(e.known) ? e.known : FIRST_PAGES; pages = [...pages, ...DEFAULT_PAGES.filter((x) => !known.includes(x))]; }
-    return { pages: pages.length ? [...new Set(pages)] : ['markt'], mode: Object.hasOwn(REFRESH_MODES, e.mode) ? e.mode : 'boerse', home: Object.hasOwn(HOME_MODES, e.home) ? e.home : 'm10' };
+    const night = nightOf(e);
+    return {
+      pages: pages.length ? [...new Set(pages)] : ['markt'], mode: Object.hasOwn(REFRESH_MODES, e.mode) ? e.mode : 'boerse', home: Object.hasOwn(HOME_MODES, e.home) ? e.home : 'm10',
+      night, nightKey: nightKey(night),
+    };
   }
-  setPrefs(p, { pages, mode, home } = {}) {
+  /** Nachtruhe aus der Eingabe: 'aus' | '22-7' | '23-6' | {from, to} (ganze Stunden 0–23, verschieden) → {from, to} oder false */
+  static parseNight(night) {
+    if (night === 'aus' || night === false || night === null) return false;
+    if (typeof night === 'string' && NIGHT_PRESETS[night]) return { ...NIGHT_PRESETS[night] };
+    if (night && typeof night === 'object' && !Array.isArray(night)) {
+      const from = Number(night.from), to = Number(night.to);
+      if (Number.isInteger(from) && Number.isInteger(to) && from >= 0 && from <= 23 && to >= 0 && to <= 23 && from !== to) return { from, to };
+      throw new Error('Nachtruhe: Beginn und Ende als volle Stunde 0–23 angeben, nicht gleich');
+    }
+    throw new Error('Unbekannte Nachtruhe');
+  }
+  setPrefs(p, { pages, mode, home, night } = {}) {
     const cur = this.prefs(p);
     const list = Array.isArray(pages) ? [...new Set(pages.map(String))].filter((x) => PAGE_IDS.includes(x)) : cur.pages;
     if (!list.length) throw new Error('Mindestens eine Seite muss eingeschaltet bleiben');
     if (mode !== undefined && !Object.hasOwn(REFRESH_MODES, mode)) throw new Error('Unbekannte Aktualisierung');
     if (home !== undefined && !Object.hasOwn(HOME_MODES, home)) throw new Error('Unbekannte Einstellung für Seite 1');
+    const nt = night !== undefined ? Devices.parseNight(night) : undefined;
     p.eink = { ...(p.eink ?? {}), pages: list, known: PAGE_IDS, mode: mode ?? cur.mode, home: home ?? cur.home };
+    if (nt !== undefined) p.eink.night = nt;
     this.g.markDirty(p);
     this.cache.clear();
     return this.prefs(p);
@@ -283,12 +485,12 @@ export class Devices {
   }
 
   /** Bild einer Seite (zwischengespeichert); liefert {hash, stand, levels, gray2} */
-  #image(p, id, { index, count, battery, wifi = null, update = null }) {
-    const key = `${p.id}|${id}|${index}/${count}|${Number.isFinite(battery) ? Math.round(battery / 5) : '-'}|${wifi ?? ''}|${update ?? ''}${id === 'merkliste' ? `|${(p.watch ?? []).join(',')}` : ''}`;
+  #image(p, id, { index, count, battery, wifi = null, update = null, rest = null, pre = false }) {
+    const key = `${p.id}|${id}|${index}/${count}|${Number.isFinite(battery) ? Math.round(battery / 5) : '-'}|${wifi ?? ''}|${update ?? ''}|${rest ?? ''}${['merkliste', 'briefing', NIGHT_PAGE].includes(id) ? `|${(p.watch ?? []).join(',')}` : ''}`;
     const t = this.now();
     let c = this.cache.get(key);
     if (c && t - c.at < CACHE_MS) return c;
-    const m = withNotes(this.g, p, id, { index, count, battery, wifi, update, now: t, memo: this.#memo(p) });
+    const m = withNotes(this.g, p, id, { index, count, battery, wifi, update, rest, now: t, memo: this.#memo(p) });
     const hash = sha(JSON.stringify(m)).slice(0, 20);
     if (c && c.hash === hash) { c.at = t; return c; }
     const tz = this.g.cfg.timezone;
@@ -296,9 +498,14 @@ export class Devices {
     const stand = `${String(tp.hh).padStart(2, '0')}:${String(tp.mm).padStart(2, '0')}`;
     const t0 = Date.now();
     const r = renderAll(pageSvg(m, stand));
+    const ms = Date.now() - t0;
     this.stats.renders++;
-    this.stats.renderMs += Date.now() - t0;
-    c = { hash, stand, levels: r.levels, gray2: r.gray2, at: t, notes: noteIdsOf(m) };
+    this.stats.renderMs += ms;
+    if (pre) this.stats.prerenders++;
+    const pr = this.pageRender.get(id) ?? { n: 0, ms: 0, max: 0 };
+    pr.n++; pr.ms += ms; pr.max = Math.max(pr.max, ms);
+    this.pageRender.set(id, pr);
+    c = { hash, stand, levels: r.levels, gray2: r.gray2, at: t, notes: noteIdsOf(m), model: m };
     this.cache.delete(key);
     this.cache.set(key, c);
     while (this.cache.size > CACHE_MAX) this.cache.delete(this.cache.keys().next().value);
@@ -307,25 +514,76 @@ export class Devices {
 
   /**
    * Bild für das Gerät. page = 1…n über die eingeschalteten Seiten (läuft im Kreis).
-   * @returns {{body: Buffer|null, etag: string, refresh: number, page: number, pages: number, pageId: string, firmware: string|null, orient: number}}
+   * wake: 'timer' (Gerät kam von selbst), 'button' (Tastendruck, Einschaltknopf, Start) oder '' (Firmware vor 1.2.0).
+   * In der Nachtruhe bekommt ein von selbst kommendes Gerät das Nachtbild (Morgen-Briefing mit „Nachtruhe bis …“) – ältere
+   * Firmware ohne X-Wake nur auf Seite 1 –, per Taste geweckt die gewählte Seite; geschlafen wird in beiden Fällen bis zum
+   * Ende der Ruhe (rest = Sekunden, Kopfzeile X-Rest).
+   * Unwesentliche Änderungen (material) liefern 304 mit dem ETag des angezeigten Bilds, höchstens MAX_AGE_* lang.
+   * prefetch: Firmware ab 1.2.0 holt beim planmäßigen Aufwachen auch die übrigen Seiten in ihren Flash-Zwischenspeicher
+   * (Kopfzeile X-Prefetch: 1) – die gelten nicht als angezeigt (Benachrichtigungen, zuletzt gezeigte Seite). Nach dem Abruf
+   * der angezeigten Seite rendert der Server die übrigen Seiten im Hintergrund voraus (#prerender).
+   * @returns {{body: Buffer|null, etag: string, refresh: number, page: number, pages: number, pageId: string, pageSet: string, firmware: string|null, orient: number, home: number, rest: number|null}}
    */
-  frame(d, p, { page = 1, fmt = 'planes', rot = 'cw', etag = '' } = {}) {
+  frame(d, p, { page = 1, fmt = 'planes', rot = 'cw', etag = '', wake = '', prefetch = false } = {}) {
     if (!FORMATS.includes(fmt)) throw new Error('Unbekanntes Format');
+    const now = this.now(), tz = this.g.cfg.timezone;
     const pr = this.prefs(p);
     const n = pr.pages.length;
     const i = ((Math.max(1, Math.floor(Number(page) || 1)) - 1) % n);
-    const id = pr.pages[i];
-    const img = this.#image(p, id, { index: i + 1, count: n, battery: d.battery, wifi: wifiText(d.rssi), update: this.updateState(d).foot });
+    const nw = nightWindow(pr.night, now, tz);
+    const nightImg = nw.on && (wake === 'timer' || (!wake && i === 0));
+    const id = nightImg ? NIGHT_PAGE : pr.pages[i];
+    const look = { battery: d.battery, wifi: wifiText(d.rssi), update: this.updateState(d).foot };
+    const img = this.#image(p, id, { index: i + 1, count: nightImg ? 0 : n, ...look, rest: nightImg ? nw.label : null });
     const tag = `"${img.hash}-${fmt}-${rot}"`;
-    const st = this.g.clock.state(this.now());
-    markShown(this.g, p, img.notes, this.now());   // angezeigte Benachrichtigungen: Zeit bis „gezeigt“ läuft
-    const refresh = urgentSecs(refreshSecs(pr.mode, st, this.now(), this.g.cfg.timezone), st, urgentWaiting(p, this.now()));
+    const st = this.g.clock.state(now);
+    if (!prefetch) markShown(this.g, p, img.notes, now);   // angezeigte Benachrichtigungen: Zeit bis „gezeigt“ läuft
+    const refresh = nw.on ? refreshSecs(pr.mode, st, now, tz, pr.night)
+      : urgentSecs(refreshSecs(pr.mode, st, now, tz, pr.night), st, urgentWaiting(p, now));
     d.fetches++;
-    d.lastPage = i + 1;
+    if (prefetch) this.stats.prefetches++;
+    else d.lastPage = i + 1;
     this.dirty.add(d.id);
-    const same = String(etag ?? '').split(',').map((s) => s.trim().replace(/^W\//, '')).includes(tag);
+    // Firmware mit Seiten-Zwischenspeicher holt gleich die übrigen Seiten: im Hintergrund vorausrendern
+    if (!prefetch && !nightImg && n > 1 && d.fw && cmpVersion(d.fw, '1.2.0') >= 0) this.#prerender(p, pr.pages, i, look);
+    // Hat das Gerät schon dieses Bild – oder eins, das sich davon nur unwesentlich unterscheidet?
+    const have = String(etag ?? '').split(',').map((s) => s.trim().replace(/^W\//, '')).filter(Boolean);
+    const sk = `${d.id}|${i}|${id}|${fmt}|${rot}`;
+    const prev = this.sent.get(sk);
+    let out = tag, same = have.includes(tag);
+    if (!same && prev && prev.tag !== tag && have.includes(prev.tag)) {
+      const live = TRADING.includes(st?.phase) || !!st?.after;
+      if (now - prev.at < (live ? MAX_AGE_TRADING : MAX_AGE_QUIET) && !material(prev.model, img.model)) { same = true; out = prev.tag; this.stats.softNotModified++; }
+    }
+    if (!same || (out === tag && prev?.tag !== tag)) {
+      this.sent.delete(sk);
+      this.sent.set(sk, { tag, model: img.model, at: now });
+      while (this.sent.size > 2000) this.sent.delete(this.sent.keys().next().value);
+    }
     if (same) { d.notModified++; this.stats.notModified++; } else this.stats.frames++;
-    return { body: same ? null : encode(img.levels, img.gray2, fmt, rot), etag: tag, refresh, page: i + 1, pages: n, pageId: id, firmware: this.fw?.info()?.version ?? null, orient: orientFlags(orientOf(d)), home: HOME_MODES[pr.home].secs };
+    if (nightImg && !same) this.stats.nightFrames++;
+    return {
+      body: same ? null : encode(img.levels, img.gray2, fmt, rot), etag: out, refresh, page: i + 1, pages: n, pageId: nightImg ? 'nacht' : id, pageSet: pageSetKey(pr.pages),
+      firmware: this.fw?.info()?.version ?? null, orient: orientFlags(orientOf(d)), home: HOME_MODES[pr.home].secs, rest: nw.on ? refresh : null,
+    };
+  }
+
+  /**
+   * Übrige Seiten eines Spielers nacheinander im Hintergrund rendern (je Seite ein Schritt, dazwischen kommen andere Anfragen
+   * dran). Fragt das Gerät danach die Seite ab, liegt das Bild schon im Zwischenspeicher (CACHE_MS); in der Reihenfolge,
+   * in der die Firmware sie holt.
+   */
+  #prerender(p, pages, skip, look) {
+    if (this.pre.has(p.id)) return;
+    const todo = pages.map((id, j) => ({ id, j })).filter((x) => x.j !== skip);
+    this.pre.add(p.id);
+    const step = () => {
+      const x = todo.shift();
+      if (!x || !this.g.players.get(p.id)) { this.pre.delete(p.id); return; }
+      try { this.#image(p, x.id, { index: x.j + 1, count: pages.length, ...look, pre: true }); } catch (e) { this.stats.errors++; console.warn('[infomonitor] Vorausrendern fehlgeschlagen:', e.message); }
+      setImmediate(step);
+    };
+    setImmediate(step);
   }
 
   /**
@@ -342,8 +600,13 @@ export class Devices {
 
   /** PNG-Vorschau einer Seite für den Spieler (ohne Gerät) */
   preview(p, id) {
-    if (!PAGE_IDS.includes(id)) throw new Error('Unbekannte Seite');
     const pr = this.prefs(p);
+    if (id === NIGHT_PAGE) {   // Nachtbild (so steht es in der Nachtruhe auf dem Gerät)
+      const night = pr.night ?? NIGHT_PRESETS[NIGHT_DEFAULT];
+      const img = this.#image(p, NIGHT_PAGE, { index: 1, count: 0, battery: this.mine(p.id).find((d) => Number.isFinite(d.battery))?.battery ?? null, rest: `Nachtruhe bis ${night.to}:00` });
+      return { png: encode(img.levels, img.gray2, 'png'), etag: `"${img.hash}-png"` };
+    }
+    if (!PAGE_IDS.includes(id)) throw new Error('Unbekannte Seite');
     const on = pr.pages.indexOf(id);
     const dev = this.mine(p.id).find((d) => Number.isFinite(d.battery));
     const img = this.#image(p, id, { index: on >= 0 ? on + 1 : PAGE_IDS.indexOf(id) + 1, count: on >= 0 ? pr.pages.length : PAGE_IDS.length, battery: dev?.battery ?? null });
@@ -360,12 +623,17 @@ export class Devices {
   mine(pid) { return [...this.byId.values()].filter((d) => d.player === pid && !d.revoked).sort((a, b) => a.created - b.created); }
 
   view(d) {
-    return { id: d.id, name: d.name, model: d.model, created: d.created, lastSeen: d.lastSeen, battery: d.battery, rssi: d.rssi, fw: d.fw, blocked: !!d.blocked, ready: !!d.keyHash, fetches: d.fetches, orient: orientOf(d), update: this.updateState(d) };
+    const fc = Number.isFinite(d.battery) ? batteryForecast(d.bh, this.now()) : null;
+    return {
+      id: d.id, name: d.name, model: d.model, created: d.created, lastSeen: d.lastSeen, battery: d.battery, rssi: d.rssi, fw: d.fw, blocked: !!d.blocked, ready: !!d.keyHash, fetches: d.fetches,
+      orient: orientOf(d), update: this.updateState(d), forecast: fc ? { days: fc.days === Infinity ? 999 : fc.days, text: fc.text } : null,
+    };
   }
 
   state(p) {
     return {
       devices: this.mine(p.id).map((d) => this.view(d)), prefs: this.prefs(p), pages: PAGES, modes: REFRESH_MODES, homes: Object.fromEntries(Object.entries(HOME_MODES).map(([k, v]) => [k, v.label])), max: MAX_DEVICES,
+      nights: NIGHT_LABELS,
       firmware: this.fw?.info() ?? null,
     };
   }
@@ -427,10 +695,23 @@ export class Devices {
     const live = [...this.byId.values()].filter((d) => !d.revoked);
     const fw = {};
     for (const d of live) if (d.fw) fw[d.fw] = (fw[d.fw] ?? 0) + 1;
+    // Akku: nur die Verteilung der Prognosen (Tage) und des Verbrauchs je Tag, keine einzelnen Geräte
+    const fc = live.map((d) => batteryForecast(d.bh, t)).filter((x) => Number.isFinite(x.days));
+    const med = (a) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
+    const modes = {};
+    for (const pid of new Set(live.map((d) => d.player))) {
+      const p = this.g.players.get(pid);
+      if (!p) continue;
+      const m = this.prefs(p);
+      modes[m.mode] = (modes[m.mode] ?? 0) + 1;
+      modes[`nacht:${m.nightKey}`] = (modes[`nacht:${m.nightKey}`] ?? 0) + 1;
+    }
     return {
       devices: live.length, players: new Set(live.map((d) => d.player)).size, active24h: live.filter((d) => d.lastSeen && t - d.lastSeen < DAY).length,
-      blocked: live.filter((d) => d.blocked).length, revoked: this.byId.size - live.length, firmware: fw,
+      blocked: live.filter((d) => d.blocked).length, revoked: this.byId.size - live.length, firmware: fw, einstellungen: modes,
+      akku: { mitPrognose: fc.length, medianTage: med(fc.map((x) => x.days)), medianProzentJeTag: med(fc.map((x) => x.perDay)) },
       ...this.stats, renderMsAvg: this.stats.renders ? Math.round(this.stats.renderMs / this.stats.renders) : null, cache: this.cache.size,
+      renderPages: Object.fromEntries([...this.pageRender].map(([id, r]) => [id, { n: r.n, avgMs: Math.round(r.ms / r.n), maxMs: r.max }])),
     };
   }
 

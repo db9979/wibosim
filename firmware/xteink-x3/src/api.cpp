@@ -6,6 +6,7 @@
 #include <WiFiClientSecure.h>
 #include <mbedtls/sha256.h>
 
+#include "cache.h"
 #include "certs.h"
 #include "config.h"
 #include "epd.h"
@@ -16,14 +17,16 @@ namespace api {
 namespace {
 constexpr uint32_t kReadTimeoutMs = 15000;
 
-// eine Verbindung (TLS nur bei https://); auf dem Heap, damit der Stapel klein bleibt
+// eine Verbindung (TLS nur bei https://); auf dem Heap, damit der Stapel klein bleibt.
+// reuse: Keep-Alive – weitere Anfragen an denselben Server laufen über dieselbe (TLS-)Verbindung.
 struct Conn {
   WiFiClient plain;
   WiFiClientSecure tls;
   HTTPClient http;
+  bool reuse = false;
   bool open(const String &url) {
     http.setTimeout(kReadTimeoutMs);
-    http.setReuse(false);
+    http.setReuse(reuse);
     http.setUserAgent("WiBoSim-Infomonitor/" WIBO_FW_VERSION);
     if (url.startsWith("https://")) {
       tls.setCACert(WIBO_CA_PEM);
@@ -33,7 +36,11 @@ struct Conn {
   }
 };
 
-const char *kHeaders[] = {"ETag", "X-Refresh", "X-Page", "X-Pages", "X-Firmware-Target", "X-Firmware-Version", "X-Firmware-Sha256", "X-Orient", "X-Home"};
+const char *kHeaders[] = {"ETag", "X-Refresh", "X-Page", "X-Pages", "X-Firmware-Target", "X-Firmware-Version", "X-Firmware-Sha256", "X-Orient", "X-Home", "X-Rest", "X-Page-Id", "X-Page-Set"};
+
+// Verbindung für die Seitenabrufe eines Durchgangs (bleibt offen bis disconnect())
+Conn *pageConn = nullptr;
+bool pageConnUsed = false;  // schon eine Anfrage darüber gelaufen (dann kann der Server sie inzwischen geschlossen haben)
 
 String jsonStr(const String &body, const char *key) {
   String k = String("\"") + key + "\":\"";
@@ -117,6 +124,24 @@ bool toDisplay(HTTPClient &http, bool gray) {
   return ok;
 }
 
+// Schwarzweiß-Bild vom Server vollständig in den Speicher (52 KB); gezeichnet wird später (WLAN dann schon aus)
+uint8_t *load(HTTPClient &http) {
+  const int len = http.getSize();
+  if (len != (int)EPD_PLANE) {
+    Serial.printf("[bild] unerwartete Größe %d statt %u\n", len, (unsigned)EPD_PLANE);
+    return nullptr;
+  }
+  uint8_t *plane = (uint8_t *)malloc(EPD_PLANE);
+  if (!plane) {
+    Serial.println("[bild] kein Speicher frei");
+    return nullptr;
+  }
+  if (pipe(http.getStreamPtr(), EPD_PLANE, plane)) return plane;
+  Serial.println("[bild] Übertragung abgebrochen");
+  free(plane);
+  return nullptr;
+}
+
 String fmtParams() { return String("fmt=") + (grayMode() ? "planes" : "bw") + "&rot=" + WIBO_ROT; }
 }  // namespace
 
@@ -187,19 +212,49 @@ String pairPoll(const Settings &s, const Pairing &p, String &key, String &name) 
   return status;
 }
 
-Frame frame(const Settings &s, int page, const String &etag, int battery, int rssi) {
+void show(Frame &f) {
+  if (!f.plane) return;
+  epd::showBw(f.plane);
+  release(f);
+}
+
+void release(Frame &f) {
+  free(f.plane);
+  f.plane = nullptr;
+}
+
+void disconnect() {
+  if (!pageConn) return;
+  pageConn->http.end();
+  pageConn->tls.stop();
+  pageConn->plain.stop();
+  delete pageConn;
+  pageConn = nullptr;
+  pageConnUsed = false;
+}
+
+namespace {
+Frame frameOnce(const Settings &s, int page, const String &etag, int battery, int rssi, const char *wake, bool toCache, bool prefetch) {
   Frame f;
-  auto *c = new Conn();
+  const uint32_t t0 = millis();
+  if (!pageConn) {
+    pageConn = new Conn();
+    pageConn->reuse = true;
+  }
+  Conn *c = pageConn;
   if (!c->open(s.server + "/api/device/frame?page=" + page + "&" + fmtParams())) {
-    delete c;
+    disconnect();
     return f;
   }
+  pageConnUsed = true;
   c->http.collectHeaders(kHeaders, sizeof(kHeaders) / sizeof(kHeaders[0]));
   c->http.addHeader("Authorization", "Bearer " + s.key);
   c->http.addHeader("X-Firmware", WIBO_FW_VERSION);
   if (battery >= 0) c->http.addHeader("X-Battery", String(battery));
   if (rssi < 0) c->http.addHeader("X-RSSI", String(rssi));
   if (etag.length()) c->http.addHeader("If-None-Match", etag);
+  if (wake && *wake) c->http.addHeader("X-Wake", wake);
+  if (prefetch) c->http.addHeader("X-Prefetch", "1");
   f.http = c->http.GET();
   if (f.http == 200 || f.http == 304) {
     f.refresh = c->http.header("X-Refresh").toInt();
@@ -207,8 +262,12 @@ Frame frame(const Settings &s, int page, const String &etag, int battery, int rs
     f.pages = c->http.header("X-Pages").toInt();
     f.etag = c->http.header("ETag");
     f.firmwareTarget = c->http.header("X-Firmware-Target");
+    f.pageId = c->http.header("X-Page-Id");
+    f.pageSet = c->http.header("X-Page-Set");
     const String hm = c->http.header("X-Home");
     if (hm.length() && isDigit(hm[0])) f.homeSecs = hm.toInt();
+    const String rs = c->http.header("X-Rest");  // ältere Server senden es nicht
+    if (rs.length() && isDigit(rs[0])) f.restSecs = rs.toInt();
     // Ausrichtung aus dem Spiel: gilt schon für dieses Bild
     const String o = c->http.header("X-Orient");
     if (o.length() && isDigit(o[0])) {
@@ -223,13 +282,40 @@ Frame frame(const Settings &s, int page, const String &etag, int battery, int rs
     if (f.pages < 1) f.pages = 1;
     if (f.page < 1) f.page = 1;
     if (f.http == 304) f.result = NOT_MODIFIED;
-    else f.result = toDisplay(c->http, grayMode()) ? OK : NET_ERROR;
+    else if (grayMode()) f.result = (f.drawn = toDisplay(c->http, true)) ? OK : NET_ERROR;
+    else if (toCache && f.pageId != "nacht" && cache::ready()) {
+      if (c->http.getSize() != (int)EPD_PLANE) {
+        Serial.printf("[bild] unerwartete Größe %d statt %u\n", c->http.getSize(), (unsigned)EPD_PLANE);
+        f.result = NET_ERROR;
+      } else {
+        cache::Meta m;
+        strlcpy(m.etag, f.etag.c_str(), sizeof(m.etag));
+        strlcpy(m.id, f.pageId.c_str(), sizeof(m.id));
+        m.orient = epd::orient();
+        f.result = (f.stored = cache::store(f.page, m, c->http.getStreamPtr(), kReadTimeoutMs)) ? OK : NET_ERROR;
+      }
+    } else f.result = (f.plane = load(c->http)) ? OK : NET_ERROR;
   } else if (f.http == 401) f.result = REVOKED;
   else if (f.http == 403) f.result = BLOCKED;
   else if (f.http > 0) f.result = SERVER_ERROR;
   else f.result = NET_ERROR;
-  c->http.end();
-  delete c;
+  c->http.end();  // mit Keep-Alive bleibt die Verbindung offen
+  if (f.result != OK && f.result != NOT_MODIFIED) disconnect();
+  f.ms = millis() - t0;
+  Serial.printf("[zeit] Abruf Seite %d%s: %lu ms (HTTP %d%s)\n", page, prefetch ? " (Zwischenspeicher)" : "", (unsigned long)f.ms, f.http,
+                f.http == 200 ? (f.stored ? ", in den Flash" : ", in den RAM") : "");
+  return f;
+}
+}  // namespace
+
+Frame frame(const Settings &s, int page, const String &etag, int battery, int rssi, const char *wake, bool toCache, bool prefetch) {
+  const bool reused = pageConn && pageConnUsed;
+  Frame f = frameOnce(s, page, etag, battery, rssi, wake, toCache, prefetch);
+  // Der Server kann eine wiederverwendete Verbindung inzwischen geschlossen haben (Leerlauf): einmal neu verbinden
+  if (reused && f.http < 0) {
+    Serial.println("[netz] Verbindung war geschlossen – neu verbinden");
+    f = frameOnce(s, page, etag, battery, rssi, wake, toCache, prefetch);
+  }
   return f;
 }
 

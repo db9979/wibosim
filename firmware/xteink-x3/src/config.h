@@ -4,7 +4,7 @@
 #pragma once
 
 #ifndef WIBO_FW_VERSION
-#define WIBO_FW_VERSION "1.1.2"
+#define WIBO_FW_VERSION "1.2.0"
 #endif
 // Adresse des Spiels (z. B. https://boerse.example.org); leer = im Einrichtungs-WLAN eintragen
 #ifndef WIBO_SERVER_URL
@@ -146,7 +146,35 @@
 
 // ---------------------------------------------------------------- Ablauf
 #ifndef WIBO_AWAKE_MS
-#define WIBO_AWAKE_MS 30000       // nach einer Seite so lange auf Tasten warten, dann Tiefschlaf
+#define WIBO_AWAKE_MS 30000       // nach Tastendruck, Einschaltknopf oder Start so lange auf Tasten warten, dann Tiefschlaf
+#endif
+#ifndef WIBO_AWAKE_AUTO_MS
+#define WIBO_AWAKE_AUTO_MS 3000   // nach einem von selbst (Wecker) geholten Bild nur so kurz auf Tasten warten
+#endif
+// Stromsparen beim Warten auf Tasten: CPU-Takt herunter, zwischen zwei Abfragen der Tasten Light-Sleep (WLAN ist dann aus).
+// Mit USB-Kabel am Rechner wird nicht geschlafen (die serielle Verbindung über USB würde sonst abreißen).
+#ifndef WIBO_LIGHT_SLEEP
+#define WIBO_LIGHT_SLEEP 1        // 0 = nur Takt senken und warten (delay)
+#endif
+#ifndef WIBO_IDLE_POLL_MS
+#define WIBO_IDLE_POLL_MS 40      // Abstand der Tastenabfragen im Light-Sleep (ein Tastendruck dauert gut 80 ms)
+#endif
+#ifndef WIBO_CPU_IDLE_MHZ
+#define WIBO_CPU_IDLE_MHZ 80      // Takt beim Warten und Zeichnen (WLAN aus)
+#endif
+#ifndef WIBO_CPU_WIFI_MHZ
+#define WIBO_CPU_WIFI_MHZ 160     // Takt mit WLAN (Verbinden, TLS, Laden)
+#endif
+// Seiten-Zwischenspeicher im Flash (LittleFS auf der Datenpartition „spiffs“ der Standard-Partitionstabelle): beim
+// planmäßigen Aufwachen alle Seiten holen, Tastendruck zeichnet die Nachbarseite ohne WLAN. Nur Schwarzweiß.
+#ifndef WIBO_PAGE_CACHE
+#define WIBO_PAGE_CACHE 1         // 0 = wie bis 1.1.2: jede Seite beim Blättern über das WLAN holen
+#endif
+#ifndef WIBO_CACHE_MAX_PAGES
+#define WIBO_CACHE_MAX_PAGES 12   // höchstens so viele Seiten speichern (eine Seite = 52 KB)
+#endif
+#ifndef WIBO_CACHE_MIN_AGE_S
+#define WIBO_CACHE_MIN_AGE_S 600  // Kopie gilt mindestens so lange als frisch, sonst 2 × Takt (X-Refresh außerhalb der Nachtruhe)
 #endif
 #ifndef WIBO_HOME_AFTER_MS
 #define WIBO_HOME_AFTER_MS 600000 // 10 Minuten ohne Tastendruck → zurück auf Seite 1

@@ -191,7 +191,7 @@ test('Merkliste: Seitenwahl ergänzt neue Seite einmal hinten, Abwahl bleibt, Bi
   const p = { id: 'p1', name: 'Erna', watch: [], positions: {}, eink: { pages: ['firma', 'markt'], mode: 'h1' } };
   assert.deepEqual(dv.prefs(p).pages, ['firma', 'markt', 'merkliste'], 'bestehende Auswahl: Merkliste eingeschaltet hinten an');
   assert.deepEqual(dv.prefs({ id: 'x', eink: { pages: ['merkliste', 'markt', 'merkliste'] } }).pages, ['merkliste', 'markt'], 'keine Doppelungen');
-  assert.deepEqual(dv.prefs({ id: 'y' }).pages, PAGE_IDS.filter((x) => x !== 'benachrichtigungen'), 'ohne Auswahl alle Seiten außer Benachrichtigungen (zuschaltbar)');
+  assert.deepEqual(dv.prefs({ id: 'y' }).pages, PAGE_IDS.filter((x) => !['benachrichtigungen', 'briefing', 'abend'].includes(x)), 'ohne Auswahl alle Seiten außer den zuschaltbaren (Benachrichtigungen, Morgen-Briefing, Abendbilanz)');
   assert.ok(PAGE_IDS.includes('merkliste'));
   dv.setPrefs(p, { pages: ['firma', 'markt'] });
   assert.deepEqual(dv.prefs(p).pages, ['firma', 'markt'], 'bewusst ausgeschaltet bleibt aus');
@@ -265,6 +265,8 @@ test('Server: Kopplung, Bilder in allen Formaten, ETag/304, Taktung, Seiten im K
   const token = reg.json.token;
   const dev = await pairDevice(token);
   assert.equal(dev.player, 'Leserin', 'nur der Spielername geht ans Gerät');
+  // Nachtruhe aus, damit der Test zu jeder Uhrzeit dieselben Seiten und Takte sieht (Nachtruhe: eigener Test)
+  assert.equal((await req('/api/eink/prefs', { method: 'PUT', body: { night: 'aus' }, headers: bearer(token) })).status, 200);
   const h = { ...bearer(dev.key), 'x-battery': '77', 'x-rssi': '-61', 'x-firmware': '1.0.0' };
   const f1 = await req('/api/device/frame?page=1&fmt=planes', { headers: h });
   assert.equal(f1.status, 200);
@@ -341,6 +343,44 @@ test('Ausrichtung: Bits für die Firmware (180°, Spiegeln, Farben) und Umstelle
   const st = await req('/api/eink', { headers: bearer(token) });
   assert.equal(st.json.devices.find((x) => x.id === dev.id).orient.invert, false);
   assert.equal((await req(`/api/eink/devices/${dev.id}`, { method: 'PATCH', body: { name: 'Küche' }, headers: bearer(token) })).json.name, 'Küche', 'Umbenennen geht weiter');
+});
+
+test('Server: Nachtruhe und „Akku schonen“ einstellen (mit Fehlwerten), X-Wake/X-Rest', async () => {
+  const login = await req('/api/login', { method: 'POST', body: { name: 'Leserin', password: 'geheimgeheim1' } });
+  const token = login.json.token;
+  const dev = await pairDevice(token);
+  const put = (body) => req('/api/eink/prefs', { method: 'PUT', body, headers: bearer(token) });
+  for (const night of [{ from: 30, to: 2 }, { from: 6, to: 6 }, 'abends', [22, 7], { from: 'x', to: 1 }]) {
+    const r = await put({ night });
+    assert.equal(r.status, 400, JSON.stringify(night));
+    assert.match(r.json.error, /Nachtruhe/);
+  }
+  assert.equal((await put({ mode: 'sparsam' })).status, 400);
+  const ok = await put({ mode: 'akku', night: { from: 21, to: 6 } });
+  assert.equal(ok.status, 200, JSON.stringify(ok.json));
+  assert.deepEqual(ok.json.night, { from: 21, to: 6 });
+  assert.equal(ok.json.nightKey, 'eigene');
+  const st = await req('/api/eink', { headers: bearer(token) });
+  assert.equal(st.json.prefs.mode, 'akku');
+  assert.equal(st.json.modes.akku, 'Akku schonen');
+  assert.ok(st.json.nights['22-7']);
+  assert.ok('forecast' in st.json.devices.find((x) => x.id === dev.id));
+  // Nachtbild nur in der Ruhezeit; dann X-Rest = X-Refresh (Uhrzeit des Testlaufs ist beliebig)
+  const f = await req('/api/device/frame?page=1&fmt=bw', { headers: { ...bearer(dev.key), 'x-wake': 'timer', 'x-firmware': '1.2.0' } });
+  assert.equal(f.status, 200);
+  if (f.headers.get('x-page-id') === 'nacht') assert.equal(f.headers.get('x-rest'), f.headers.get('x-refresh'));
+  else assert.equal(f.headers.get('x-rest'), null);
+  await put({ night: 'aus' });
+  const g = await req('/api/device/frame?page=1&fmt=bw', { headers: { ...bearer(dev.key), 'x-wake': 'timer' } });
+  assert.equal(g.headers.get('x-rest'), null, 'ohne Nachtruhe kein X-Rest');
+  assert.notEqual(g.headers.get('x-page-id'), 'nacht');
+  // Seiten-Zwischenspeicher (Firmware 1.2.0): X-Page-Set und Abruf mit X-Prefetch
+  assert.match(g.headers.get('x-page-set') ?? '', /^[0-9a-f]{8}$/);
+  const pf = await req('/api/device/frame?page=2&fmt=bw', { headers: { ...bearer(dev.key), 'x-wake': 'timer', 'x-prefetch': '1', 'x-firmware': '1.2.0' } });
+  assert.equal(pf.status, 200);
+  assert.equal(pf.headers.get('x-page'), '2');
+  assert.equal(pf.headers.get('x-page-set'), g.headers.get('x-page-set'));
+  assert.equal((await req('/api/eink/preview/nacht', { headers: bearer(token) })).headers.get('content-type'), 'image/png', 'Vorschau Nachtbild');
 });
 
 test('Server: Geräteschlüssel öffnet nichts außer /api/device, falsche Codes werden gebremst, Abmelden wirkt sofort', async () => {

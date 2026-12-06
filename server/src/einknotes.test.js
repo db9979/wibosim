@@ -124,7 +124,7 @@ test('Band auf jeder Seite, eigene Seite, ETag ändert sich, Erledigt-Logik und 
   const { g, dv, d, mit, clk } = await setup();
   assert.ok(PAGE_IDS.includes(NOTE_PAGE));
   assert.ok(!DEFAULT_PAGES.includes(NOTE_PAGE), 'Seite schaltet man selbst zu');
-  dv.setPrefs(mit, { pages: [...DEFAULT_PAGES, NOTE_PAGE] });
+  dv.setPrefs(mit, { pages: [...DEFAULT_PAGES, NOTE_PAGE], night: 'aus' });
   const f0 = dv.frame(d, mit, { page: 1 });
   assert.equal(noteIdsOf(withNotes(g, mit, 'markt', { now: clk.t })).length, 0, 'ohne Meldung kein Band');
 

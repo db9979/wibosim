@@ -17,15 +17,23 @@ function bodyHtml() {
   const d = data.diag ?? {};
   const fw = data.firmware;
   const head = `<p class="small">${int(d.devices ?? 0)} ${d.devices === 1 ? 'Gerät' : 'Geräte'} bei ${int(d.players ?? 0)} ${d.players === 1 ? 'Spieler' : 'Spielern'} · ${int(d.active24h ?? 0)} in den letzten 24 Stunden aktiv · ${int(data.pending ?? 0)} offene Kopplungen ·
-    ${int(d.frames ?? 0)} Bilder, ${int(d.notModified ?? 0)}× unverändert (304), ${int(d.errors ?? 0)} Fehler seit dem Start${d.renderMsAvg ? ` · Ø ${int(d.renderMsAvg)} ms je Bild` : ''}</p>
+    ${int(d.frames ?? 0)} Bilder, ${int(d.notModified ?? 0)}× unverändert (304), ${int(d.errors ?? 0)} Fehler seit dem Start${d.renderMsAvg ? ` · Ø ${int(d.renderMsAvg)} ms je Bild` : ''}${d.prefetches ? ` · ${int(d.prefetches)} Seiten für den Zwischenspeicher, ${int(d.prerenders ?? 0)} vorausgerendert` : ''}</p>
+    ${renderPagesHtml(d.renderPages)}
     <p class="small muted">Firmware auf dem Server: ${fw ? `<b>${esc(fw.version)}</b>${fw.ota ? '' : ' (ohne OTA-Abbild)'}` : 'keine (siehe docs/INFOMONITOR.md, „Firmware auf den Server“)'}</p>`;
   if (!data.devices.length) return `${head}<p class="muted pad">Noch keine Geräte gekoppelt.</p>`;
   return `${head}<div class="scroll-x"><table><thead><tr><th>Spieler</th><th>Gerät</th><th>Zuletzt</th><th class="num">Akku</th><th>Firmware</th><th class="num">Abrufe</th><th><span class="sr">Aktion</span></th></tr></thead><tbody>
     ${data.devices.map((x) => `<tr><td>${esc(x.player)}</td><td>${esc(x.name)}${x.blocked ? ' <span class="badge-s">gesperrt</span>' : ''}</td><td>${x.lastSeen ? when(x.lastSeen) : '–'}</td>
-      <td class="num">${Number.isFinite(x.battery) ? `${int(x.battery)} %` : '–'}</td><td>${esc(x.fw ?? '–')}</td><td class="num">${int(x.fetches)}${x.errors ? ` <span class="down small">(${int(x.errors)} Fehler)</span>` : ''}</td>
+      <td class="num">${Number.isFinite(x.battery) ? `${int(x.battery)} %${x.forecast?.days ? ` <small class="muted block">${esc(x.forecast.text)}</small>` : ''}` : '–'}</td><td>${esc(x.fw ?? '–')}</td><td class="num">${int(x.fetches)}${x.errors ? ` <span class="down small">(${int(x.errors)} Fehler)</span>` : ''}</td>
       <td class="row-actions"><button type="button" class="btn ghost small" data-ea="${x.blocked ? 'unblock' : 'block'}" data-id="${esc(x.id)}" data-name="${esc(x.name)}">${x.blocked ? 'Entsperren' : 'Sperren'}</button>
       <button type="button" class="btn sell small" data-ea="revoke" data-id="${esc(x.id)}" data-name="${esc(x.name)}" data-player="${esc(x.player)}">Abmelden …</button></td></tr>`).join('')}
   </tbody></table></div>`;
+}
+
+/** Renderzeit je Seite (Ø und höchstens, ms) */
+function renderPagesHtml(rp) {
+  const e = Object.entries(rp ?? {});
+  if (!e.length) return '';
+  return `<p class="small muted">Renderzeit je Seite: ${e.map(([id, r]) => `${esc(id)} Ø ${int(r.avgMs)} ms (höchstens ${int(r.maxMs)}, ${int(r.n)}×)`).join(' · ')}</p>`;
 }
 
 /** Karte für „Protokoll & Betrieb“ → Betrieb */

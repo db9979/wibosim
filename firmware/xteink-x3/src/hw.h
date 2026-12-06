@@ -13,8 +13,17 @@ Button pressed();
 void poll();
 // gemerkten Tastendruck abholen (NONE = keiner)
 Button takeLatched();
-// wartet höchstens timeoutMs auf einen Tastendruck; liefert Taste und Art (kurz/lang)
+// gemerkten Tastendruck nur ansehen (bleibt gemerkt)
+Button peekLatched();
+// wartet höchstens timeoutMs auf einen Tastendruck; liefert Taste und Art (kurz/lang).
+// Im Stromsparmodus (setLowPower) schläft das Gerät zwischen den Abfragen kurz (Light-Sleep); Entprellen und Halten
+// werden wach gemessen.
 Press waitPress(uint32_t timeoutMs, Button &which);
+// Stromsparmodus für das Warten auf Tasten: an = CPU auf WIBO_CPU_IDLE_MHZ und Light-Sleep zwischen den Abfragen
+// (nur mit ausgeschaltetem WLAN!), aus = CPU auf WIBO_CPU_WIFI_MHZ (vor dem Verbinden)
+void setLowPower(bool on);
+// hängt das Gerät am USB eines Rechners? (dann kein Light-Sleep, damit die serielle Ausgabe bleibt)
+bool usbPlugged();
 // wie lange wird „Weiter“ beim Start gehalten (bricht nach limitMs ab)
 uint32_t holdTime(uint32_t limitMs);
 // ist „Zurück“ gedrückt? (nur die Tastenleitern, auch wenn gleichzeitig der Einschaltknopf gedrückt ist)
