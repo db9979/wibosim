@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.94.0', date: '2026-12-06', title: 'Ausführliche Markttexte: Zentralbank, Telefonkonferenzen, Analysten, Hauptversammlungen, Aufsicht', items: [
+    { type: 'neu', text: 'Märkte bekommen ausführliche Texte: Pressekonferenz und Protokoll der Zentralbank, Telefonkonferenzen zu Quartalszahlen, Analystenkommentare, Reden und Fragen auf Hauptversammlungen, Pressemitteilungen zu Übernahme, Fusion, Abspaltung und Split, ein wöchentlicher Rohstoff- und Energiebericht und Bescheide der Börsenaufsicht WiBaFin.' },
+    { type: 'neu', text: 'Lesbar über „Ganzen Text lesen“ an Meldungen, in den Nachrichtenreitern Konjunktur, Energie und Börsenaufsicht, unter „Stimmen zur Aktie“ in der Unternehmensansicht und im Rohstoffbericht.' },
+    { type: 'besser', text: 'Mit Sprachmodell werden die Texte umformuliert – ohne neue Zahlen, Kursziele oder Empfehlungen; Zahlen und Folgen bestimmen weiter die Spielregeln. Texte außerhalb der Handelszeit nennen Kurs und vorbörsliche Indikation.' },
+  ] },
   { version: '0.93.1', date: '2026-12-06', title: 'Infomonitor: Firmware 1.0.1 zeichnet wirklich aufs Display', items: [
     { type: 'fix', text: 'Infomonitor: Nach dem Flashen blieb auf dem Xteink X3 das alte Bild stehen. Die Firmware 1.0.0 hat dem Display keine Wellenform mitgegeben; ohne sie zeichnet das X3-Panel nichts neu. Firmware 1.0.1 lädt die Wellenform wie die Originalfirmware und schreibt das Bild erst nach vollständigem Empfang. Bitte einmal neu installieren.' },
     { type: 'neu', text: 'Einstellungen › Infomonitor: „Gerätemeldungen anzeigen“ liest über USB mit, was das Gerät beim Start meldet, und lässt sich kopieren – hilfreich, wenn das Display nichts zeigt.' },
