@@ -6042,4 +6042,37 @@ ul.p1-list > li { margin: 0; }
   .p1-tones { flex-wrap: nowrap; gap: 4px; }
   .p1-tones label { flex: 1 1 0; min-width: 0; justify-content: center; min-height: 44px; padding: 0 2px; gap: 3px; font-size: 12px; }
   .p1-item { padding: 8px; }
+/* [Paket Strategie] Meine Firma → Strategie: Verantwortungs-Rating, Tarifrunde, Ausland, Töchter (firmplus.js) */
+.fpl-letter { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; font-weight: 800; font-size: 17px; flex: none; color: #fff; background: var(--muted); }
+.fpl-letter.big { width: 52px; height: 52px; font-size: 30px; border-radius: 12px; }
+.fpl-A { background: color-mix(in srgb, var(--up) 85%, #000); }
+.fpl-B { background: color-mix(in srgb, var(--up) 60%, var(--gold)); }
+.fpl-C { background: color-mix(in srgb, var(--gold) 80%, #000); }
+.fpl-D { background: color-mix(in srgb, var(--down) 70%, var(--gold)); }
+.fpl-E { background: color-mix(in srgb, var(--down) 90%, #000); }
+.fpl-head { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; }
+.fpl-head > div { min-width: 0; }
+.fpl-parts { list-style: none; padding: 0; }
+.fpl-parts li { display: grid; grid-template-columns: minmax(0, 1fr) 90px 48px; gap: 8px; align-items: center; font-size: 13px; }
+.fpl-parts li b { text-align: right; font-variant-numeric: tabular-nums; }
+.fpl-bar { position: relative; height: 8px; border-radius: 4px; background: var(--panel3); overflow: hidden; }
+.fpl-bar i { position: absolute; top: 0; bottom: 0; }
+.fpl-bar i.pos { background: var(--up); }
+.fpl-bar i.neg { background: var(--down); }
+.fpl-eff { padding-left: 18px; margin: 4px 0 8px; }
+.fpl-list, .fpl-opts { list-style: none; padding: 0; }
+.fpl-mkt, .fpl-sub, .fpl-opt { display: flex; gap: 10px; justify-content: space-between; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--line); }
+.fpl-mkt > div:first-child, .fpl-sub > div:first-child, .fpl-opt > div:first-child { min-width: 0; flex: 1; }
+.fpl-mkt .row-actions { justify-content: flex-end; }
+.fpl-sub { flex-direction: column; }
+.fpl-sub > div:first-child { width: 100%; }
+.fpl-quote { margin: 6px 0; padding: 6px 10px; border-left: 3px solid var(--accent); background: var(--panel2); }
+.fpl-spark { vertical-align: middle; color: var(--accent); }
+tr.fpl-core td:first-child { font-weight: 600; }
+tr.fpl-sum td { border-top: 2px solid var(--line); }
+@media (max-width: 560px) {
+  .fpl-mkt, .fpl-sub, .fpl-opt { flex-direction: column; }
+  .fpl-mkt .row-actions, .fpl-sub .row-actions { justify-content: flex-start; }
+  .fpl-opt .btn { align-self: stretch; }
+  .fpl-parts li { grid-template-columns: minmax(0, 1fr) 64px 44px; }
 }

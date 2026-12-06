@@ -231,9 +231,9 @@ export class Population {
    * Skandal (z. B. Lobby-Skandal einer Spielerfirma, firmgov.js): Stimmung der Gruppen sinkt etwas (klingt ab wie
    * Gesetze), Ereignis in der Bevölkerungsansicht. groups: {gruppe: Wirkung −1 … 1}.
    */
-  scandal({ title, groups = {}, sector = null } = {}) {
+  scandal({ title, groups = {}, sector = null, label = 'Lobby-Skandal' } = {}) {   // label: auch „Boykott“ (firmesg.js)
     if (!this.on || !title) return null;
-    for (const [k, amt] of Object.entries(groups)) if (GROUPS[k] && amt) this.impulses.push({ group: k, amt: amt * (this.cfg.popStrength ?? 1), label: 'Lobby-Skandal', day: this.g.day });
+    for (const [k, amt] of Object.entries(groups)) if (GROUPS[k] && amt) this.impulses.push({ group: k, amt: amt * (this.cfg.popStrength ?? 1), label, day: this.g.day });
     this.#trim();
     const ev = this.#event({ kind: 'scandal', group: null, sector, title: String(title).slice(0, 200) });
     this.g.metaDirty = true;

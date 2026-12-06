@@ -18,6 +18,7 @@ import { RATINGS, spreadPp } from './ratings.js';
 import { fixedDirty } from './mktbonds.js';
 import { BIP_START } from '../public/js/budgetcore.js';
 import { clamp, fmt, gauss, r2, rnd, uid } from './util.js';
+import * as EXT from './firmplus.js';   // [Paket Strategie] Verantwortungs-Rating → Förderung
 
 const AMT = 'Ministerium für Wirtschaft Wiboriens';
 const BUY = 'Beschaffungsamt Wiborien';
@@ -66,7 +67,10 @@ export function subsidy(F, p, o = {}) {
   if (!condOk(pf, id)) throw new Error(`Auflage nicht erfüllt: ${P.cond}`);
   const used = (F.subsSeason?.season === g.season.n ? F.subsSeason.n : 0);
   if (used >= (F.cfg.firmSubsidyPerSeason ?? 6)) throw new Error('Der Fördertopf dieser Saison ist ausgeschöpft');
-  const real = Math.min(P.amount * C.qE(s), (F.cfg.firmSubsidyMax ?? 2000) * pf.scale);
+  // [Paket Strategie] Verantwortungs-Rating: A +15 %, B +5 %, D −15 %, E kein Zugang (firmesg.js)
+  const esgK = EXT.subsidyK(F, pf);
+  if (!(esgK > 0)) throw new Error('Verantwortungs-Rating E: Das Ministerium fördert die Firma derzeit nicht');
+  const real = Math.min(P.amount * C.qE(s), (F.cfg.firmSubsidyMax ?? 2000) * pf.scale) * esgK;
   C.mut(F, pf, s, () => C.book(F, pf, s, real), 'foerderung');
   // Staatshaushalt: einmalige Ausgabe (government.applyCost rechnet in % des BIP p. a.; strukturelle Lasten klingen mit Rate 6 ab)
   try {

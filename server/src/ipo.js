@@ -100,6 +100,9 @@ export class Ipo {
       announcedDay: g.day, closeDay: g.day + Math.max(1, cfg.ipoSignupDays), status: 'signup', orders: {}, ts: Date.now(),
     };
     ipo.offered = Math.round(ipo.totalShares * 0.25);
+    // Teilbörsengang einer Tochter (firmsubs.js): Eckdaten aus den Konzernzahlen statt aus dem Zufall
+    if (opts.terms) for (const k of ['totalShares', 'offered', 'lo', 'hi', 'fair', 'growth', 'vol', 'payout', 'desc', 'employees', 'hq']) if (opts.terms[k] != null) ipo[k] = opts.terms[k];
+    if (opts.carve) ipo.carve = opts.carve;
     this.pending.push(ipo);
     // Firmengeschichte (story.js): Vorlage und Kurzprospekt sofort, KI-Fassung im Hintergrund (ersetzt die Vorlage bis zur Erstnotiz)
     const story = g.story?.onIpo?.(ipo);
@@ -290,6 +293,7 @@ export class Ipo {
       // Spielerfirma: bleibt Startup und behält Kürzel, Logo und Geschichte (firm.js)
       if (x.firm) g.firm?.onIpoCancelled(x);
       else { g.marks?.release(x.symbol, { immediate: true }); g.story?.drop?.(x.symbol); }
+      if (x.carve) g.firm?.onCarveCancelled?.(x);   // Teilbörsengang einer Tochter abgesagt
       const txt = `Börsengang von ${x.name} abgesagt – zu wenig Nachfrage (${Math.round(ratio * 100)} % des Angebots gezeichnet)`;
       g.addNews({ id: `ipo-c-${x.id}`, title: txt, source: 'Börse', real: false, sentiment: -0.1, sectors: [x.sector], ts: Date.now() }, false);
       g.log('market', txt);
@@ -339,10 +343,11 @@ export class Ipo {
       ...(x.firm ? { firm: x.firm } : {}),
     };
     // Spielerfirma: Unternehmenszahlen des Startups (mit dem Erlös in der Kasse) gehen an die Börse
-    const fund = x.firm ? g.firm?.fundForListing(x) ?? null : null;
+    const fund = x.firm ? g.firm?.fundForListing(x) ?? null : x.carve ? g.firm?.carveFund?.(x) ?? null : null;
     // Ausgabepreis als Referenz; der faire Wert liegt irgendwo drumherum (Erstnotiz klärt es)
     const s = this.listStock(def, { price: x.price, ...(fund ? { fund } : {}) });
     if (x.firm) g.firm?.onListed(x, s);
+    if (x.carve) g.firm?.onCarveListed?.(x, s);   // Teilbörsengang: Erlös an die Mutter, Minderheitsanteile
     x.status = 'listed';
     this.state.history.unshift({ ...this.#summary(x), ts: Date.now() });
     this.state.history = this.state.history.slice(0, 20);

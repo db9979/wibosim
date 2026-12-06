@@ -10,15 +10,16 @@ import { icon } from './icons.js';
 import { dayLbl } from './days.js';
 import { mio } from './firmfmt.js';   // eine Skala für alle Firmenbeträge
 import { p1TilesHtml, patentsTabHtml, clientsTabHtml } from './firmpaket1.js';   // Paket 1: Patente, Großkunden
+import { PLUS_SUBS, plusTabHtml, plusTilesHtml } from './firmplus.js';   // [Paket Strategie] Verantwortung, Tarif, Ausland, Töchter
 
 // Bereiche (Cockpit + Bereiche): Übersicht ist das Cockpit; die übrigen Bereiche bündeln die früheren Reiter. Alte
 // Reiter-Schlüssel (Posteingang, Lesezeichen) bleiben als Aliase gültig.
-export const AREAS = [['uebersicht', 'Übersicht'], ['vorstand', 'Vorstand'], ['kapitalmarkt', 'Kapitalmarkt'], ['geschaeft', 'Geschäft'], ['team', 'Team'], ['geld', 'Geld'], ['berichte', 'Berichte']];
-export const SUBS = { geschaeft: [['projekte', 'Projekte'], ['produkte', 'Produkte'], ['lage', 'Lage & Krisen'], ['partner', 'Partner'], ['marke', 'Marke'], ['patente', 'Patente'], ['kunden', 'Großkunden']] };   // Paket 1: patente, kunden
-const ALIAS = { patente: 'geschaeft/patente', kunden: 'geschaeft/kunden', projekte: 'geschaeft/projekte', produkte: 'geschaeft/produkte', lage: 'geschaeft/lage', partner: 'geschaeft/partner', marke: 'geschaeft/marke', personal: 'team', finanz: 'geld', zukaeufe: 'geld', kasse: 'geld', boerse: 'kapitalmarkt', hv: 'kapitalmarkt', adhoc: 'kapitalmarkt' };
+export const AREAS = [['uebersicht', 'Übersicht'], ['vorstand', 'Vorstand'], ['kapitalmarkt', 'Kapitalmarkt'], ['geschaeft', 'Geschäft'], ['team', 'Team'], ['geld', 'Geld'], ['strategie', 'Strategie'], ['berichte', 'Berichte']];   // [Paket Strategie] Bereich Strategie
+export const SUBS = { geschaeft: [['projekte', 'Projekte'], ['produkte', 'Produkte'], ['lage', 'Lage & Krisen'], ['partner', 'Partner'], ['marke', 'Marke'], ['patente', 'Patente'], ['kunden', 'Großkunden']], strategie: PLUS_SUBS };   // Paket 1: patente, kunden
+const ALIAS = { patente: 'geschaeft/patente', kunden: 'geschaeft/kunden', projekte: 'geschaeft/projekte', produkte: 'geschaeft/produkte', lage: 'geschaeft/lage', partner: 'geschaeft/partner', marke: 'geschaeft/marke', personal: 'team', finanz: 'geld', zukaeufe: 'geld', kasse: 'geld', boerse: 'kapitalmarkt', hv: 'kapitalmarkt', adhoc: 'kapitalmarkt', verantwortung: 'strategie/verantwortung', tarif: 'strategie/tarif', ausland: 'strategie/ausland', toechter: 'strategie/toechter' };
 export const TABS = AREAS;   // ältere Aufrufer
 let tab = 'uebersicht';
-let sub = { geschaeft: 'projekte' };
+let sub = { geschaeft: 'projekte', strategie: 'verantwortung' };
 export const curTab = () => tab;
 export const curSub = () => sub[tab] ?? null;
 /** Bereich (und Unterbereich) setzen: 'geld', 'geschaeft/lage' oder ein alter Reiter-Schlüssel */
@@ -54,7 +55,7 @@ function openBy(f) {
 /** Bereichsleiste (klebt unter dem Firmenkopf), dazu die Unterreiter des Bereichs */
 export function tabsHtml(f) {
   // „Kapitalmarkt“ gibt es erst nach dem Börsengang (Handelsfenster, Hauptversammlung, Ad-hoc, Analysten, Aufsicht)
-  const list = (f.ctl ? AREAS : AREAS.filter(([k]) => ['uebersicht', 'vorstand', 'kapitalmarkt', 'geld', 'berichte'].includes(k))).filter(([k]) => k !== 'kapitalmarkt' || f.status === 'listed');
+  const list = (f.ctl ? AREAS : AREAS.filter(([k]) => ['uebersicht', 'vorstand', 'kapitalmarkt', 'geld', 'berichte'].includes(k))).filter(([k]) => k !== 'kapitalmarkt' || f.status === 'listed').filter(([k]) => k !== 'strategie' || f.plus);   // [Paket Strategie]
   if (!list.some(([k]) => k === tab)) tab = 'uebersicht';
   const n = openBy(f);
   const crisis = !!f.ctl?.crisis;
@@ -77,6 +78,7 @@ export function tilesHtml(f) {
     ${t('geschaeft/marke', 'Marke', int(c.brand.value), esc(c.brand.text))}
     ${depthTilesHtml(f)}
     ${p1TilesHtml(f)}
+    ${plusTilesHtml(f)}
   </div>`;
 }
 
@@ -86,6 +88,7 @@ export function tabHtml(f, v, part = null) {
   if (!cat) return '';
   if (tab === 'geld') return `${part ?? ''}<div class="grid2">${financeHtml(f, cat)}</div>${f.ctl ? buyTabHtml(f) : ''}`;
   if (!f.ctl) return '';
+  if (tab === 'strategie') return plusTabHtml(f, sub.strategie);   // [Paket Strategie]
   if (tab === 'team') return `<div class="grid2">${staffHtml(f, cat)}${sitesHtml(f, cat)}${keysCardHtml(f)}${payCardHtml(f)}</div>`;
   if (tab !== 'geschaeft') return '';
   const k = sub.geschaeft;

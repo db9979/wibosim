@@ -15,6 +15,7 @@ import { mio, sPct } from './firmfmt.js';
 import { publicCtlHtml } from './firmctl.js';
 import { publicInfoHtml } from './firminfo.js';
 import { publicP1Html } from './firmpaket1.js';   // Paket 1: Patente, Großkunden, Aktionärsanträge, Telefonkonferenz
+import { plusPubHtml } from './firmplus.js';   // [Paket Strategie] Verantwortung, Tarif, Ausland, Töchter
 
 const STATUS = { startup: 'Startup', ipo: 'Zeichnung läuft', listed: 'börsennotiert', closed: 'beendet' };
 const ADHOC_ST = { open: ['offen', ''], covered: ['gedeckt', 'up'], uncovered: ['nicht gedeckt', 'down'], void: ['gegenstandslos', ''] };
@@ -130,7 +131,7 @@ export function firmPubHtml(f, sym) {
     ${headHtml(f, sym)}${ended}${note}
     ${kpisHtml(f)}
     ${f.rank ? `<p class="small fpb-rank">${icon('trophy', { size: 14 })} Unternehmer-Rangliste: <b>Platz ${int(f.rank.rank)} von ${int(f.rank.of ?? f.rank.rank)}</b> · ${int(f.rank.score)} Punkte${f.rank.gap ? ` · ${int(f.rank.gap)} Punkt${f.rank.gap === 1 ? '' : 'e'} bis Platz ${int(f.rank.rank - 1)}` : ''}</p>` : ''}
-    <div class="fpb-grid">${productsHtml(f)}${milesHtml(f)}${credHtml(f)}${holdersHtml(f)}</div>
+    <div class="fpb-grid">${productsHtml(f)}${milesHtml(f)}${credHtml(f)}${holdersHtml(f)}${plusPubHtml(f, sec)}</div>
     ${newsHtml(f, sym)}
     ${publicP1Html(f, sym)}
     ${agmHtml(f, sym)}

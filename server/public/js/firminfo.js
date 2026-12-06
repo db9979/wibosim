@@ -134,7 +134,7 @@ export function reportsHtml(f) {
       <p class="muted small">Ein Plus kann auch heißen, dass eine Belastung des Vorquartals weggefallen ist. Öffentlich sehen Mitspieler nur Grundgeschäft und Sondereffekte.</p>`, ' id="firmChangeCard"')}
     ${b.cash ? cashFlowHtml(b) : ''}</div>`;
 }
-const BR_LBL = { projekte: 'Projekte', produkte: 'Produkte', energie: 'Energie und Dollar', absicherung: 'Absicherungen', personal: 'Löhne und Personal', standorte: 'Standorte', krisen: 'Krisen', marke: 'Marke und Werbung', foerderung: 'Förderung', staat: 'Staatsaufträge', preiskampf: 'Preiskampf', partner: 'Lieferverträge und Joint Ventures', zinsen: 'Zinsen und Anleihen', fuehrung: 'Führungskräfte', zukauf: 'Zukäufe', patente: 'Patente und Lizenzen', kunden: 'Großkunden', sonst: 'Sonstiges' };
+const BR_LBL = { projekte: 'Projekte', produkte: 'Produkte', energie: 'Energie und Dollar', absicherung: 'Absicherungen', personal: 'Löhne und Personal', standorte: 'Standorte', krisen: 'Krisen', marke: 'Marke und Werbung', foerderung: 'Förderung', staat: 'Staatsaufträge', preiskampf: 'Preiskampf', partner: 'Lieferverträge und Joint Ventures', zinsen: 'Zinsen und Anleihen', fuehrung: 'Führungskräfte', zukauf: 'Zukäufe', patente: 'Patente und Lizenzen', kunden: 'Großkunden', verantwortung: 'Nachhaltiger Umbau und Ruf', ausland: 'Auslandsmärkte und Wechselkurse', toechter: 'Tochterfirmen', tarif: 'Tarifrunde und Fluktuation', sonst: 'Sonstiges' };   // letzte vier: Paket Strategie
 /** Geldfluss der Kasse im Quartal (aus den gemerkten Bewegungen; Rest = Kredite, Investitionen, Abschreibungen) */
 export function cashFlowHtml(b) {
   const c = b.cash;

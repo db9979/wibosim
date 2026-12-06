@@ -23,6 +23,7 @@ import { RATINGS } from './ratings.js';
 import { metrics } from './credit.js';
 import { clamp, fmt, r2, rnd, uid } from './util.js';
 import * as A from './firmai.js';   // Börsenzeitung: Artikel zum Zukauf
+import * as EXT from './firmplus.js';   // [Paket Strategie] Zukauf als Tochter (firmsubs.js)
 
 const PAPER = 'Börsenzeitung';
 const N_MIN = RATINGS.indexOf('BB-');
@@ -138,7 +139,8 @@ export function buy(F, p, o = {}) {
   const total = price * x.shares;
   const fw = financeWhy(F, pf, s, total, x);
   if (fw.length) throw new Error(fw[0]);
-  const base = { id: uid(3), kind: x.kind, target: x.symbol, targetId: x.q?.id ?? null, name: x.name, sector: x.sector, prem, price, total: Math.round(total), fair: Math.round(x.fair), day: g.day, near: !!x.near };
+  const base = { id: uid(3), kind: x.kind, target: x.symbol, targetId: x.q?.id ?? null, name: x.name, sector: x.sector, prem, price, total: Math.round(total), fair: Math.round(x.fair), day: g.day, near: !!x.near,
+    asSub: o.asSub === true && EXT.SUBS.on(F) };   // [Paket Strategie] als Tochter weiterführen statt integrieren
   if (x.kind === 'startup') {
     pf.buy = { ...base, status: 'angebot', due: g.day + R.BUY.days };
     x.q.buyIn = { id: base.id, from: pf.id, fromName: pf.name, symbol: pf.symbol, prem, price, total: base.total, fair: base.fair, due: pf.buy.due, day: g.day };
@@ -292,15 +294,16 @@ function integrate(F, pf, s, x) {
   const want = Math.max(V0 * 0.3, V0 + x.fair - x.total);
   if (V1 > 0) C.mut(F, pf, s, () => C.level(s, clamp(want / V1 - 1, -0.6, 0.6)), 'zukauf');
   const Eb = C.qE(s);
-  const integ = R.BUY.integK * x.E;
+  const asSub = !!pf.buy?.asSub;   // [Paket Strategie] Tochter: kaum Integrationskosten, keine Synergien, Produkte/Standorte bleiben dort
+  const integ = R.BUY.integK * x.E * (asSub ? EXT.SUBS.SUB.integK : 1);
   if (integ > 0) C.mut(F, pf, s, () => C.book(F, pf, s, -integ), 'zukauf');
-  const syn = x.sector === pf.sector ? rnd(...R.BUY.synSame) : rnd(...R.BUY.synNear);
+  const syn = asSub ? 0 : x.sector === pf.sector ? rnd(...R.BUY.synSame) : rnd(...R.BUY.synNear);
   pf.integ = { left: R.BUY.synQ, k: Math.round((syn * x.E / Math.max(1, Eb) / R.BUY.synQ) * 1e6) / 1e6, name: x.name, syn: Math.round(syn * 1000) / 1000 };
   s.employees = Math.round((s.employees ?? 0) + (x.employees ?? 0));
   if (pf.shadow?.def && pf.status !== 'listed') pf.shadow.def.employees = s.employees;
   // Startup: Standorte, Produkte und freie Schlüsselstellen gehen über
   const q = x.from;
-  if (q) {
+  if (q && !asSub) {
     for (const st of q.sites ?? []) if (pf.sites.length < R.SITE_MAX && !pf.sites.some((y) => y.region === st.region)) pf.sites.push({ region: st.region, main: false, day: g.day, cost: 0, from: q.name });
     const k = x.E / Math.max(1, Eb);
     for (const pr of q.products ?? []) pf.products.push({ ...pr, id: uid(3), peak: Math.round(pr.peak * k * 1e4) / 1e4, cur: Math.round((pr.cur ?? 0) * k * 1e6) / 1e6, r0: pf.reports - (q.reports - pr.r0), from: q.name });
@@ -312,16 +315,17 @@ function integrate(F, pf, s, x) {
     }
     q.keys = [];
   }
-  pf.buysDone = [{ day: g.day, season: g.season?.n ?? 1, name: x.name, kind: x.kind, total: Math.round(x.total), prem: x.prem, fair: Math.round(x.fair), syn: pf.integ.syn }, ...(pf.buysDone ?? [])].slice(0, 8);
+  if (asSub) { pf.integ = null; EXT.adopt(F, pf, s, x); if (q) q.keys = []; }   // [Paket Strategie]
+  pf.buysDone = [{ day: g.day, season: g.season?.n ?? 1, name: x.name, kind: x.kind, total: Math.round(x.total), prem: x.prem, fair: Math.round(x.fair), syn: asSub ? 0 : pf.integ.syn, ...(asSub ? { sub: true } : {}) }, ...(pf.buysDone ?? [])].slice(0, 8);
   pf.buy = null;
   F.regrow(pf);
-  const t = `${pf.name} übernimmt ${x.name} für ${mio(x.total)}${x.prem ? ` (${pctS(x.prem)} Aufschlag)` : ''} – Umsatz, Mitarbeitende${q ? ', Standorte und Produkte' : ''} gehen über, Integrationskosten ${mio(integ)}`;
+  const t = `${pf.name} übernimmt ${x.name} für ${mio(x.total)}${x.prem ? ` (${pctS(x.prem)} Aufschlag)` : ''} – Umsatz, Mitarbeitende${q && !asSub ? ', Standorte und Produkte' : ''} gehen über${asSub ? ' – die Firma bleibt als Tochter eigenständig' : ''}, Integrationskosten ${mio(integ)}`;
   const bn = { id: `firmbuy-done-${pf.id}-${g.day}`, title: t, source: PAPER, real: false, sentiment: 0.1, sectors: [pf.sector], ...(pf.status === 'listed' ? { symbol: pf.symbol, affected: [pf.symbol] } : {}), ts: Date.now(), press: { text: `${t}. Die Synergien zeigen sich erst in den nächsten Quartalen; die Analysten rechnen den Aufschlag gegen den fairen Wert von ${mio(x.fair)}.`, by: 'vorlage' } };
   g.addNews(bn, false);
   // Börsenzeitung: das Sprachmodell formuliert den Artikel aus den veröffentlichten Fakten nach (Wirkung wie bisher)
   try { A.paper(F, pf, 'zukauf', { headline: t, ziel: x.name, preis: mio(x.total), fairerWert: mio(x.fair), integration: mio(integ) }, bn); } catch (e) { console.warn('[firma/ki]', e.message); }
   if (pf.status === 'listed') g.chronicle?.add?.(pf.symbol, { kind: 'takeover', title: `Zukauf: ${x.name}`, text: `Kaufpreis ${mio(x.total)}` });
-  F.tell(pf, `Zukauf vollzogen: ${x.name}`, `Kaufpreis ${mio(x.total)} aus Kasse und Kredit. Integrationskosten ${mio(integ)}; die Synergien wirken über die nächsten ${R.BUY.synQ} Quartale.`);
+  F.tell(pf, `Zukauf vollzogen: ${x.name}`, asSub ? `Kaufpreis ${mio(x.total)} aus Kasse und Kredit. ${x.name} bleibt als Tochter eigenständig (Bereich Strategie → Töchter); Einbindungskosten ${mio(integ)}.` : `Kaufpreis ${mio(x.total)} aus Kasse und Kredit. Integrationskosten ${mio(integ)}; die Synergien wirken über die nächsten ${R.BUY.synQ} Quartale.`);
   F.logDecision(pf, { kind: 'buy', text: `Zukauf vollzogen: ${x.name} (${mio(x.total)})` });
   F.adminNote(`Zukauf vollzogen: ${pf.name} → ${x.name} (${mio(x.total)})`, pf.id);
   try { g.credit?.review?.(s, `Übernahme von ${x.name}`); } catch { /* ohne Bewertung */ }
@@ -404,6 +408,7 @@ export function view(F, pf, p) {
     pending: b ? { ...b, statusText: STATUS[b.status] ?? b.status, left: b.due - g.day } : null,
     inbound: pf.buyIn ? { ...pf.buyIn, left: pf.buyIn.due - g.day } : null, agreed: !!pf.buyAgreed,
     done: pf.buysDone ?? [], integ: pf.integ ?? null,
+    asSubOk: EXT.SUBS.on(F),   // [Paket Strategie] Angebot „als Tochter führen“ möglich
     targets: on(F) && listed && founder && !b && usedSeason(F, pf) < L.perSeason && s?.fund ? targetsList(F, pf, s) : [],
   };
 }

@@ -282,6 +282,35 @@ Client: `public/js/firmpaket1.js` mit den Bereichen „Geschäft → Patente/Gro
 
 Prüfen: `src/firmpaket1.test.js`.
 
+### Strategie: Verantwortung, Töchter, Ausland, Tarif (`firmplus.js` und Teilmodule, `public/js/firmplus.js`)
+
+`firmplus.js` ist der einzige Einhängepunkt für `firm.js` und die übrigen Firmen-Module; die Regeln stehen in vier
+Teilmodulen, gemeinsame Helfer (Budget-Posten, Ausgabe über `firmplay.gate/spend/charge`, fester Zufall) in
+`firmstrat.js`. Alle Wirkungen laufen über `firmops.book` (Kasse), `firmops.level` (Gewinnniveau) und `firmops.mut` –
+nie direkt auf den Kurs. Beträge in Quartalsgewinnen `E`; Ausgaben ziehen aus dem Quartalsbudget (Posten
+`verantwortung`, `ausland`, `toechter`, lazy in `P.BUDGET_KINDS` eingetragen, damit Ringimporte keine TDZ treffen).
+
+| Modul | Zustand | Kern |
+|---|---|---|
+| `firmesg.js` Verantwortungs-Rating | `pf.esg {score, green, pen, cred, hist, pay, claim, …}`, `F.plus.green {hold, log}` | Ziel = 50 + Energie + Belegschaft + Strafpunkte; Annäherung je Bericht mit `firmEsgSpeed`. Umbau → `pay` (Gewinnniveau nach `payQ` Quartalen). Bericht offensiv → `claim`; Aufdeckung bei Krise/Prüfung. Boykott über `pf.tmpF` und `pop.scandal(…, 'Boykott')`. Grünfonds über `startInstitutional` (Orderbuch, Deckel `firmEsgFundCap`). Neue Krisen `R.CRISES.umwelt/unfall`. Wirkung auf Förderung (`firmmarket` über `subsidyK`) und Bewerber (`firmdepth.cands` über `adjustCands`). |
+| `firmsubs.js` Töchter | `pf.subs[] {share, status, budgetPct, pay, listed}`, `pf.subsLog` | Kauf mit `asSub` (`firmbuy.integrate`) → `adopt`: Anteil = E der Tochter / E Konzern, übrige Segmente skaliert. Segmente summieren sich exakt zum Konzern (`segments`). Ausstieg: `sell` (Kasse +, Niveau −Anteil), `spinoff` (`spinoff.announce` mit `noFair`, danach `onSpinoff`: Gründergruppe bekommt Tochteraktien ins Depot), `carve` (`ipo.announce` mit `terms` und `carve`; `carveFund` skaliert den Fonds, `onCarveListed` zieht den Minderheitenanteil ab), `sellstake` (min(Kurs, innerer Wert) × 0,97). |
+| `firmabroad.js` Ausland | `pf.abroad {markets, left, log, enterQ}`, `F.plus.fx {rate, hist}`, `F.plus.tariffs` | Vier fiktive Nachbarländer (`COUNTRIES`). Wechselkurse als Ornstein-Uhlenbeck-Prozess mit eigenem, je Handelstag festem Zufall (`seeded('ausland:<Tag>')`, zieht nichts aus `Math.random` – Vorher-Nachher-Tests bleiben gleich). Eintritt → Anlauf über drei Berichte (Niveau-Stufen), Wechselkurs-Ergebnis je Bericht (außer abgesichert), Zölle senken die Wirkung. |
+| `firmlabor.js` Tarifrunde | `pf.labor {next, round, trust, turnover, hist, last, strikes}` | Einmal im Jahr (`next`), Forderung aus Inflation, Bevölkerungsstimmung (Beschäftigte), Gewinntrend, Betriebsstimmung. Abschluss → `level` (nur der Teil über der Inflation). Streik: `gbias` und Insider-Eintrag `lieferproblem` (Ad-hoc-Pflicht ab `firmLaborAdhoc`), Projektverzug über `pf.fx`. Ersetzt die alte Tarifkrise (`firmops` öffnet sie nur noch mit `firmLabor: false`). |
+
+Einhängepunkte (alle mit „[Paket Strategie]“ markiert): `firm.js` (Schnappschuss `plus`, `shiftDays`, Tag, Quartal,
+Schließen, Ansichten, Aktionen `firmEsg/firmAbroad/firmSubs/firmLabor`, Brücken für `spinoff.js`/`ipo.js`),
+`firmbuy.js` (`asSub`), `firmops.js` (alte Tarifkrise), `firmmarket.js` (Förderfaktor), `firmdepth.js`
+(Bewerberliste), `population.js` (`scandal`-Titel), `spinoff.js`/`ipo.js` (Brücken), `firminfo.js` (Kalender,
+Entscheidungen, Gewinnbrücke, Bereiche `strategie/*`), `firmai.js` (Gewerkschaft, Zeitungsarten), `firmbot.js`
+(Strategien `gruenbauer`, `greenwash`, `auslandzocker`, `holding`, `tarifhart`; alle Bots nutzen die Funktionen
+zurückhaltend), `settings.js` (Gruppe „Spielerfirmen: Strategie“). Diagnose: alles liegt im Firmen-Schnappschuss
+(`pf.*` und `F.plus`) und ist damit über den Bereich `meta:firm` abgedeckt. Alte Spielstände: `ensure` legt fehlende
+Felder an (Rating startet beim Ziel, Tarifrunde verteilt über das nächste Jahr).
+
+Client: `public/js/firmplus.js` – Bereich „Strategie“ in Meine Firma (Unterreiter Verantwortung, Tarifrunde, Ausland,
+Töchter), Kacheln im Cockpit, Abschnitt „Verantwortung und Strategie“ im öffentlichen Porträt (`firmpub.js`),
+Kästchen „als Tochter führen“ im Kaufformular (`firmdepth.js`). Prüfen: `src/firmplus.test.js`.
+
 ### Projekt-Zeitleiste und KI-Texte (`firmops.timeline`, `firmai.js`)
 
 `firmops.timeline` rechnet die Zeitleiste eines Projekts nur aus vorhandenen Daten: `project.stageStart` und

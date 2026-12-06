@@ -418,7 +418,8 @@ function quarterStaff(F, pf, s) {
     F.tell(pf, `Streik bei ${pf.name}`, `Die Stimmung war zu schlecht. Der Streik kostet etwa ${mio(R.STRIKE_HIT * qE(s))}.`);
   }
   // Tarifrunde einmal im Jahr (vier Quartale)
-  if (pf.reports > 0 && pf.reports % 4 === 0 && !pf.crisis) openCrisis(F, pf, 'tarif');
+  // [Paket Strategie] mit Betriebsrat und Tarifrunde (firmlabor.js, cfg.firmLabor) entfällt die Krise „Tarifrunde“
+  if (F.cfg.firmLabor === false && pf.reports > 0 && pf.reports % 4 === 0 && !pf.crisis) openCrisis(F, pf, 'tarif');
 }
 
 // ====================================================================== 4. Standorte, Energie, Absicherung

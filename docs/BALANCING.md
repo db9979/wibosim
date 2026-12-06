@@ -2182,3 +2182,112 @@ zuversichtlich). Sonst handeln sie wie `macher`.
 - **Patentstreit:** In den Läufen gab es keine Klage. Rivalen verschiedener Firmen teilen selten Branche und Zeitfenster.
 - **Ausweicher:** Er hat als einzige Strategie neben `pump` Streuung (0,57–0,60) und liegt in beiden Läufen mit Paket 1
   hinter Macher (−1,3 und −45,2 Punkte).
+
+## 29. Spielerfirma ausbauen, Paket 2: Verantwortung, Töchter, Ausland, Tarif (2026-12-06, Basis 0.98.0)
+
+Vier Systeme für die eigene Firma (`firmplus.js` mit `firmesg.js`, `firmsubs.js`, `firmabroad.js`, `firmlabor.js`).
+Grundsätze wie überall in der Firma: Einheit ist der Quartalsgewinn `E`, Ausgaben laufen über das Quartalsbudget
+(Posten `verantwortung`, `ausland`, `toechter`), Wirkungen nur über Kasse (`book`), Gewinnniveau (`level`) und
+Erwartung – nie direkt auf den Kurs. Bots (Rivalen und firmsim) nutzen alle vier.
+
+### Verantwortungs-Rating A–E
+
+- **Ziel** = 50 + Energie (−80 × Energiebedarf der Branche + 0,9 × Umbau-Punkte + 3 bei Absicherung von Strom, Gas
+  oder Öl) + Belegschaft ((Stimmung − 60) × 0,35, gedeckelt −14…+12; Lohn hoch +3, niedrig −5; −40 × Fluktuation
+  über 10 %) + Strafpunkte (Krisen, Streik, Greenwashing; −40…+20, klingen je Quartal auf 75 % ab).
+  A ab 75, B ab 60, C ab 45, D ab 30, darunter E.
+- **Verzögerung:** Das Rating nähert sich je Quartalsbericht um `firmEsgSpeed` (0,35) an das Ziel an. Ein großer Umbau
+  zeigt sich also erst nach zwei bis drei Quartalen voll im Buchstaben.
+- **Nachhaltig umbauen:** klein 0,15 E (5 Punkte), groß 0,4 E (12 Punkte), einmal je Quartal, aus dem Budget. Zahlt
+  nach 2 Quartalen 85 % der Kosten als dauerhaftes Gewinnniveau zurück, gewichtet mit dem Energiebedarf (Chemie
+  lohnt mehr als Software). Umbau-Punkte verblassen ohne Nachlegen (× 0,9 je Quartal, höchstens 40).
+- **Nachhaltigkeitsbericht** einmal je Quartal. Sachlich: Glaubwürdigkeit +. Offensiv: Marke +, Boykott-Risiko −,
+  aber als Behauptung „Vorreiter“ zwei Quartale lang öffentlich. **Greenwashing:** Liegt das Rating ≥ 10 Punkte unter
+  der Behauptung, deckt jede neue öffentliche Krise sie auf, dazu eine Prüfung je Quartal mit 15 % × Lücke/20:
+  Ansehen −8, Marke −8, Glaubwürdigkeit −30, Strafpunkte −10, Rating sofort −6, Zeitungsartikel.
+- **Wirkung:** Förderprogramme A ×1,15, B ×1,05, C ×1, D ×0,85, E gesperrt (`firmmarket`); Bewerber (Führungskräfte)
+  bei A stärker/günstiger, bei D/E schwächer bzw. teurer (`firmdepth.cands`); Boykott nur bei E (Grundwahrscheinlichkeit
+  `firmEsgBoycott` 0,3 je Firmenmonat, Klima der Bevölkerung verschiebt) als vorübergehender Gewinnabschlag bis zum
+  nächsten Bericht (Verbraucher 3 %, sonst 1,5 %); Grünfonds Waldmark kauft A (0,35) und B (0,2) stetig über das
+  Orderbuch bis `firmEsgFundCap` 3 % der Aktien und verkauft bei D/E den Bestand.
+- **Krisen:** Umweltschaden und Arbeitsunfall (`firmEsgCrisis` 0,08 je Quartal × Krisenrate, energiehungrige Branchen
+  und schlechte Stimmung häufiger) mit je einer verantwortungsvollen, einer Versicherungs- und einer schlechtesten
+  Option; die schlechteste kostet zusätzlich Strafpunkte.
+
+### Tochterfirmen und Holding
+
+- **Kauf als Tochter** (`firmbuy` mit `asSub`): Integrationskosten × 0,3, keine Synergien, Produkte/Standorte bleiben
+  in der Tochter. Anteil am Konzerngewinn = E der Tochter / E des Konzerns; alle Segmente werden mitskaliert und
+  summieren sich exakt zum Konzern (Test: Segmentsumme = Konzerngewinn, kein Doppelzählen).
+- **Budgetanteil** 0/5/10/15 % des Quartalsbudgets je Bericht; Ertrag ein Quartal später im Mittel ×1,0 der Kosten
+  (Streuung 0,45) – kein Geldvermehrer.
+- **Ausstieg:** Verkauf ab 1 Quartal (fairer Anteil am Konzernwert, Abschlag 3 % ± 5 %, −15…+8 %); Abspaltung (bis 50 %
+  des Konzerns) und Teilbörsengang (25/40/50 % an die Börse) ab 2 Quartalen und nur notiert, beide über die
+  vorhandenen Abläufe `spinoff.js` bzw. `ipo.js`. Restanteil nach dem Teilbörsengang höchstens zum inneren Wert × 0,97.
+- **Missbrauch:** kein Weiterverkauf an Mitspieler; Verkauf und Restanteil höchstens zum fairen Wert; Gründergruppe
+  bekommt bei der Abspaltung Tochteraktien ins Depot (Haltefristen wie bei der Mutter über `bookIn`).
+
+### Auslandsmärkte
+
+| Land | Währung | Größe | Wachstum/Tag | Schwankung/Quartal | Zollrisiko |
+|---|---|---:|---:|---:|---:|
+| Nordmark | Nordmark-Krone | 0,10 | 0,04 % | 3 % | 4 % |
+| Valdoria | Valdorischer Gulden | 0,14 | 0,03 % | 2,5 % | 6 % |
+| Ostravien | Ostravischer Taler | 0,09 | 0,09 % | 6 % | 10 % |
+| Südmeer-Inseln | Südmeer-Dollar | 0,06 | 0,12 % | 8 % | 14 % |
+
+- Eintritt 6 × Größe × E aus dem Budget, höchstens ein Land je Quartal, ab 2 Berichten, höchstens `firmAbroadMax`
+  (2). Anlauf 30/70/100 % über drei Berichte. Marge im Ausland 3 % des Auslandsumsatzes (Umsatzbasis 4 E × Größe),
+  also bei voller Wirkung +0,12 × Größe E Gewinnniveau je Quartal, dazu ein kleiner Wachstumsimpuls. Als dauerhafter
+  Zuschlag ist das im Firmenwert etwa 1,2 × die Eintrittskosten wert; bar verdient ein Markt seine Kosten erst nach
+  vielen Jahren zurück. Vorher (Entwurf: Eintritt 5 × Größe, Marge 12 %) war ein Land nach gut einem Jahr bezahlt.
+- Wechselkurs: Ornstein-Uhlenbeck um 1 (Rückkehr 3 % je Tag), eigener fester Zufall je Handelstag (kein
+  `Math.random`, damit die Vorher-Nachher-Tests gleich bleiben). Ergebnis je Bericht = Auslandsgewinn × (Kurs/Bezug − 1),
+  natürliche Absicherung 50 %. Absicherung 0,8 % des Auslandsumsatzes je Quartal, 1–4 Quartale.
+- Zölle: je Land Wahrscheinlichkeit Zollrisiko × (0,5 + Druck) je Quartal; Druck aus dem Schutzzollgesetz und den
+  Themen der Nachrichtenanalyse. Wirkung −15…−35 % für zwei Quartale (`firmAbroadTariff` skaliert die Häufigkeit).
+- Rückzug: Abfindung 1,5 × Größe × E, Wirkung fällt weg, Wiedereintritt nach 4 Quartalen.
+
+### Betriebsrat und Tarifrunde
+
+- Einmal im Jahr (erste Runde ein Jahr nach Gründung bzw. bei alten Spielständen verteilt über das nächste Jahr),
+  im Kalender „Als Nächstes“, in „Mein Tag“ und als Frist-Benachrichtigung einen Tag vor Ablauf.
+- **Forderung** = 2 + 0,8 × (Inflation − 2) − 1,5 × Stimmung der Beschäftigten (Bevölkerung) + 2 × Gewinntrend
+  (+0,8 bei Betriebsstimmung unter 45), 1,5…9 %. **Neutral** = Inflation (1…5 %), schon in den Zahlen enthalten.
+- **Kosten** je Prozentpunkt über neutral: `firmLaborCostK` 0,5 % Gewinnniveau dauerhaft.
+- **Ablauf:** annehmen (sicher) / Kompromiss (Mitte, Annahme 0,6 ± Vertrauen und Stimmung, minus Abstand der Forderung,
+  20–92 %) / hart (Inflation − 0,5, Annahme 12 % ± Vertrauen, 3–30 %). Abgelehnt → Warnstreik (4 % E) und zweite Runde: nachbessern (70 % zur Forderung, sicher),
+  Schlichtung (Mitte, bindend, 3 % E Gebühr) oder hart (15 % gibt die Gewerkschaft nach, sonst Streik 8–30 % E
+  Produktionsausfall über die Erwartungslücke, Projekte verzögert, Stimmung −, Rating-Strafpunkte; ab
+  `firmLaborAdhoc` 6 % Insiderinformation mit Ad-hoc-Pflicht). Ohne Antwort: Zwangsschlichtung (5 % E).
+- **Folgen:** Stimmung und Vertrauen des Betriebsrats, Fluktuation (über 10 % kostet Einarbeitung je Quartal),
+  Rating. Rivalen verhandeln automatisch (tarifhart hart, vorsichtig nimmt an, sonst Kompromiss, dann Schlichtung).
+  Die alte Krise „Tarifrunde“ entfällt, solange `firmLabor` an ist.
+
+### Messung
+
+`node scripts/firmsim.mjs --years 2 --seeds 4 --per 2 --jobs 2 --strats vorsichtig,macher,gruenbauer,greenwash,auslandzocker,holding,tarifhart,aufkaeufer`
+(n = 8 je Strategie, Median netto; Streuung bei n = 8 etwa ±15 Punkte):
+
+| Strategie | Median | Ø | Rating am Ende | Besonderes |
+|---|---:|---:|---:|---|
+| Vorsichtig | +16,2 % | +10,2 % | 47 (C) | 1 Land |
+| Macher | −3,7 % | −0,7 % | 49 (C) | 1 Land |
+| Grünbauer | +5,6 % | +15,1 % | 64 (B) | Quartalsnote 1,86 |
+| Greenwasher | +6,3 % | +18,7 % | 26 (E) | 3,1× aufgedeckt, 1 Boykott |
+| Holding | +4,5 % | +3,7 % | 45 | keine Tochter (keine Kaufziele im Lauf) |
+| Tarif hart | −2,6 % | −2,3 % | 42 | 0,75 Streiks, Fluktuation 11 % |
+| Aufkäufer | −2,4 % | +6,2 % | 49 | keine Zukäufe (keine Kaufziele) |
+| Auslandszocker | +34,9 % | +32,6 % | 46 | 2 Länder, Wechselkurs −4 € |
+
+- Greenwashing lohnt nicht: im Median 10 Punkte unter vorsichtig, Rating E, jeder Greenwasher wird im Schnitt dreimal
+  aufgedeckt; Grünbauer erreicht B ohne Renditevorsprung (Umbau zahlt sich erst nach Jahren aus).
+- Tarif hart verliert im Median 19 Punkte gegen vorsichtig (Streiks, höhere Fluktuation, schlechtere Note).
+- Holding und Aufkäufer kauften in diesen Läufen nichts (keine passenden Kaufziele); Tochterregeln sind durch
+  `firmplus.test.js` abgedeckt (Segmentsumme, Verkauf, Abspaltung, Teilbörsengang).
+- Auslandszocker lag im ersten Lauf vorn, hatte aber auch andere Hebel (offensiv investieren, Wachstum, keine
+  Ausschüttung). Für die Messung jetzt dieselben Hebel wie vorsichtig; Nachmessung:
+  `--strats vorsichtig,auslandzocker,macher --seeds 4 --seed0 11 --per 3` (n = 12): vorsichtig Median +0,3 % (Ø +11,6 %),
+  Auslandszocker +18,9 % (Ø +12,4 %, P10 −34,5 %, schlechtestes P10), Macher +12,2 % (Ø +33,5 %). Ausland bringt
+  im Median etwas, im Mittel nichts gegenüber vorsichtig und weniger als Macher, bei deutlich breiterem Risiko –
+  keine Strategie zieht davon. Wechselkurs-Ergebnis ungesichert im Mittel −3 € (Spielerkonto), also kaum Zufallsgewinn.

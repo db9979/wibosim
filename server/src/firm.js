@@ -48,6 +48,7 @@ import * as I from './firminfo.js';   // Überblick & Kommunikation: Termine, Ge
 import * as AI from './firmai.js';   // KI-Texte (Börsenzeitung zum Börsengang)
 import * as P from './firmplay.js';  // Spieltiefe: Spielschleife, Budget, erste Schritte, Quartalsnote, Glaubwürdigkeit
 import * as P1 from './firmpaket1.js';   // Paket 1: Patente, Großkunden, Aktionärsanträge, Telefonkonferenz
+import * as EXT from './firmplus.js';   // [Paket Strategie] Verantwortungs-Rating, Töchter, Ausland, Tarifrunde
 import { clamp, cleanText, fmt, r2, rnd, uid } from './util.js';
 
 const RUDE_RE = /(arschl[oö]ch|vollidiot|idiot|wichser|wixer|hurens[oö]hn|\bhuren?\b|fotze|schlampe|spast|missgeburt|penner|trottel|bastard|drecks|mistkerl|pisser|nazi|kanake|schwuchtel|scheiß|scheiss|\bfick)/i;
@@ -108,6 +109,8 @@ export class Firms {
     /** Staatsaufträge (Schritt C, firmmarket.js) */
     this.tenders = st.tenders && typeof st.tenders === 'object' ? st.tenders : { open: [], done: [], next: 0 };
     this.subsSeason = st.subsSeason ?? null;
+    /** [Paket Strategie] Wechselkurse der Nachbarländer, Zölle, Grünfonds (firmplus.js) */
+    this.plus = st.plus && typeof st.plus === 'object' ? st.plus : {};
     /** Symbol der Firma, deren Quartalszahlen gerade laufen (die Neubewertung übernimmt dann economy.js) */
     this.inRep = null;
     try { C.registerLlm(g); } catch { /* ohne Sprachmodell */ }
@@ -126,7 +129,7 @@ export class Firms {
       const s = this.sh.get(pf.id);
       if (s) pf.shadow = { ...pf.shadow, fund: s.fund, shares: s.shares, last: s.last, vol: s.vol };
     }
-    return { list: this.list, seasonCount: this.seasonCount, log: this.log.slice(0, MAX_HIST), fame: this.fame, tenders: this.tenders, subsSeason: this.subsSeason };
+    return { list: this.list, seasonCount: this.seasonCount, log: this.log.slice(0, MAX_HIST), fame: this.fame, tenders: this.tenders, subsSeason: this.subsSeason, plus: this.plus };
   }
   #shiftDays(d) {
     for (const pf of this.list) {
@@ -146,8 +149,10 @@ export class Firms {
       I.shiftDays(pf, d);
       P.shiftDays(pf, d);
       P1.shiftDays(pf, d);   // Paket 1
+      EXT.shiftDays(pf, d);   // [Paket Strategie]
     }
     X.shiftDays(this, d);
+    EXT.shiftAll(this, d);
   }
   #dirty() { this.g.metaDirty = true; }
   #note(text, firm = null) { this.log.unshift({ ts: Date.now(), day: this.g.day, firm, text }); if (this.log.length > MAX_HIST) this.log.length = MAX_HIST; }
@@ -161,6 +166,11 @@ export class Firms {
   freezeQuarters(s) { I.freezeQuarters(s); }
   founderFirm(p) { return this.#mine(p, { founder: true }); }
   unitPrice(pf) { return this.#unitPrice(pf); }
+  // [Paket Strategie] Brücken für spinoff.js (Abspaltung einer Tochter) und ipo.js (Teilbörsengang einer Tochter)
+  onSpinoff(rec, child, x) { try { EXT.onSpinoff(this, rec, child, x); } catch (e) { console.warn('[firma/abspaltung]', e.message); } }
+  carveFund(x) { return EXT.carveFund(this, x); }
+  onCarveListed(x, s) { try { EXT.onCarveListed(this, x, s); } catch (e) { console.warn('[firma/teilbörsengang]', e.message); } }
+  onCarveCancelled(x) { try { EXT.onCarveCancelled(this, x); } catch (e) { console.warn('[firma/teilbörsengang]', e.message); } }
   /** Firma beenden (Übernahme, Fusion, Rückzug, Insolvenz, Spielleitung). opts.pay: Spieler → € (sonst nach Grund) */
   end(pf, reason, opts = {}) { this.#close(pf, reason, opts); }
   /** Konsens um mult verschieben (Ad-hoc-Meldung): Abstand zur wahren Erwartung wächst mit */
@@ -654,6 +664,7 @@ export class Firms {
     try { X.quarter(this, pf, s); } catch (e) { console.warn('[firma/markt]', pf.id, e.message); }
     // Tiefe: Produkte, Schlüsselpersonen, Marktanteil, Meilensteine, Synergien aus Zukäufen (firmdepth.js, firmbuy.js)
     try { D.quarter(this, pf, s); BUY.quarter(this, pf, s); } catch (e) { console.warn('[firma/tiefe]', pf.id, e.message); }
+    EXT.quarter(this, pf, s);   // [Paket Strategie] Tarifrunde, Ausland, Töchter, Verantwortungs-Rating (fängt Fehler selbst)
     try { I.reportEnd(this, pf, s, q); } catch (e) { console.warn('[firma/info]', pf.id, e.message); }
     try { P.reportEnd(this, pf, s, q, cred); } catch (e) { console.warn('[firma/note]', pf.id, e.message); }   // Quartalsnote, Glaubwürdigkeit
     P1.quarter(this, pf, s, q);   // Paket 1: Patente, Großkunden, Telefonkonferenz, Bewertungsabschlag
@@ -714,6 +725,7 @@ export class Firms {
         else if (pf.status === 'listed') this.#listedDay(pf);
         if (pf.status !== 'closed') C.day(this, pf);
         if (pf.status !== 'closed') I.day(this, pf);   // Fristen melden, Zwischenstand
+        if (pf.status !== 'closed') EXT.day(this, pf);   // [Paket Strategie]
       } catch (e) { console.warn('[firma]', pf.id, e.message); }
       // Einladungen verfallen nach einem Quartal
       const before = pf.invites.length;
@@ -726,6 +738,7 @@ export class Firms {
     try { X.dayAll(this); } catch (e) { console.warn('[firma/markt]', e.message); }
     try { D.dayAll(this); BUY.dayAll(this); } catch (e) { console.warn('[firma/tiefe]', e.message); }
     P1.dayAll(this);   // Paket 1: Patente, Großkunden, Aktionärsanträge, Telefonkonferenz
+    EXT.dayAll(this);   // [Paket Strategie] Wechselkurse, Zölle, Grünfonds
     this.pushRev();
   }
   /** Gründergruppen benachrichtigen: „Meine Firma“ hat sich geändert (die Oberfläche lädt dann neu statt im Takt zu fragen) */
@@ -1133,6 +1146,7 @@ export class Firms {
     // Schritt C: Anleihegläubiger (Insolvenzverfahren), Partnerverträge, offene Krise und Absicherungen
     try { X.onClose(this, pf, reason); } catch (e) { console.warn('[firma/ende]', e.message); }
     try { D.onClose(this, pf); BUY.onClose(this, pf); } catch (e) { console.warn('[firma/ende]', e.message); }
+    EXT.onClose(this, pf);   // [Paket Strategie] Grünfonds-Bestand verfällt
     pf.crisis = null; pf.hedges = []; pf.projects = [];
     if (this.sh.has(pf.id)) {
       // Startup: Kürzel, Logo und Geschichte werden frei
@@ -1316,6 +1330,7 @@ export class Firms {
       p1: C.on(this) ? P1.publicView(this, pf, p) : null,   // Paket 1
       head: this.#publicHead(pf, s),
       play: P.publicView(this, pf),
+      plus: EXT.publicView(this, pf),   // [Paket Strategie]
     };
   }
   /**
@@ -1442,6 +1457,7 @@ export class Firms {
       info: I.view(this, pf, p),
       p1: C.on(this) && s?.fund ? P1.view(this, pf, p) : null,   // Paket 1
       play: C.on(this) ? P.view(this, pf, s) : null,
+      plus: EXT.view(this, pf, p),   // [Paket Strategie]
       lobbyBills: pf.owner === p.id && (pf.status === 'startup' || listed) ? this.#lobbyBills(pf) : [],
     };
   }
@@ -1487,7 +1503,7 @@ export class Firms {
           reports: pf.reports, trust: pf.trust, credLog: pf.credLog ?? 0, misses: pf.misses ?? 0, dd: pf.dd.length, foundedDay: pf.foundedDay, ipoDay: pf.ipoDay ?? null,
           ended: pf.ended ?? null, levers: this.#publicLevers(pf.levers, pf.status === 'listed'),
           rival: !!g.players.get(pf.owner)?.rival, bot: pf.bot ?? null, notices: (pf.notices ?? []).length, adhoc: (pf.adhoc ?? []).length, scandals: pf.scandals ?? 0,
-          ctl: pf.status !== 'closed' ? (() => { const a = C.adminRow(pf); return { ...a, ...X.adminRow(pf), depth: D.adminRow(this, pf), undo: [...a.undo, ...X.undoItems(pf), ...D.undoItems(pf)] }; })() : null,
+          ctl: pf.status !== 'closed' ? (() => { const a = C.adminRow(pf); return { ...a, ...X.adminRow(pf), ...EXT.adminRow(pf), depth: D.adminRow(this, pf), undo: [...a.undo, ...X.undoItems(pf), ...D.undoItems(pf)] }; })() : null,
         };
       }),
       rivalMax: this.cfg.firmRivalMax ?? 1, fame: this.fame.slice(0, 5),
@@ -1609,9 +1625,10 @@ export function firmActions(game, need) {
     // Tiefe: Produktpflege, Schlüsselpersonen, Zukäufe
     firmProduct: (p, m) => ({ firm: game.firm.product(need(p), { op: m.op, id: m.id, name: m.name, over: m.over === true }) }),
     firmKey: (p, m) => ({ firm: game.firm.keyPerson(need(p), { op: m.op, id: m.id, to: m.to, role: m.role, over: m.over === true }) }),
-    firmBuy: (p, m) => ({ firm: game.firm.buyFirm(need(p), { op: m.op, target: m.target, prem: m.prem }) }),
+    firmBuy: (p, m) => ({ firm: game.firm.buyFirm(need(p), { op: m.op, target: m.target, prem: m.prem, asSub: m.asSub === true }) }),
     ...I.actions(game, need),   // Pressemitteilungen (firminfo.js)
     ...P1.actions(game, need),  // Paket 1: Patente, Großkunden, Aktionärsanträge, Telefonkonferenz
+    ...EXT.actions(game, need),   // [Paket Strategie] firmEsg, firmAbroad, firmSubs, firmLabor
   };
   // Schlanke Antworten: Mit {lite: true} lässt die Antwort die festen Kataloge weg (eigene Aktion firmCatalog, wird im
   // Browser zwischengespeichert); mit {rev} und unveränderter Ansicht kommt nur {same: true, rev} zurück.

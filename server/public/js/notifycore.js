@@ -23,7 +23,7 @@ export const NOTIF_CATS = [
     kinds: ['alert'], ch: ['toast', 'inbox', 'push', 'taby', 'eink'], def: { toast: true, inbox: true, push: true, taby: true, eink: true } },
   { k: 'corporate', label: 'Firmenmeldungen zu deinem Depot', desc: 'Splits, Übernahmen, Hauptversammlungen, Ratings, Abspaltungen und Börsengänge deiner Werte, dazu deine eigene Firma.', ic: 'handshake', art: 'briefcase',
     kinds: ['corporate', 'agm', 'ipo', 'firm', 'firmact'], ch: ['toast', 'inbox', 'push', 'eink'], def: { toast: true, inbox: true, push: true, eink: false } },
-  { k: 'firmdue', label: 'Fristen deiner Firma', desc: 'Krisenfrist morgen, verletzte Förderauflage, fällige Absicherung – einmal je Ereignis, für die Gründergruppe.', ic: 'alarm', art: 'calendar',
+  { k: 'firmdue', label: 'Fristen deiner Firma', desc: 'Krisenfrist morgen, Frist der Tarifrunde, verletzte Förderauflage, fällige Absicherung – einmal je Ereignis, für die Gründergruppe.', ic: 'alarm', art: 'calendar',
     kinds: ['firmdue'], ch: ['toast', 'inbox', 'push', 'eink'], def: { toast: true, inbox: true, push: true, eink: true } },
   { k: 'interview', label: 'Interviews', desc: 'Ein Rivale gibt einem Wirtschaftsmedium ein Interview.', ic: 'chat', art: 'chat',
     kinds: ['interview'], ch: ['toast', 'inbox', 'push', 'eink'], def: { toast: true, inbox: false, push: false, eink: false }, scope: true },

@@ -25,6 +25,7 @@ import { registerTodo } from './todo.js';
 import { checkFirmText, DESC_FIGURE_RE } from './firm.js';
 import { clamp, cleanText, r2, uid } from './util.js';
 import * as A from './firmai.js';   // KI-Texte: Vorstandsbrief, Coach, Börsenzeitung, Vorprüfung
+import * as EXT from './firmplus.js';   // [Paket Strategie] Termine und offene Entscheidungen
 
 const mio = (x) => `${(x / 1e6).toLocaleString('de-DE', { maximumFractionDigits: Math.abs(x) >= 1e8 ? 0 : 1 })} Mio. €`;
 const pctS = (x, d = 0) => `${(x * 100).toLocaleString('de-DE', { maximumFractionDigits: d })} %`;
@@ -37,7 +38,10 @@ export const BRIDGE = [
   ['markt', 'Grundgeschäft und Markt'], ['projekte', 'Projekte'], ['produkte', 'Produkte'], ['energie', 'Energie und Dollar'], ['absicherung', 'Absicherungen'],
   ['personal', 'Löhne und Personal'], ['standorte', 'Standorte'], ['krisen', 'Krisen'], ['marke', 'Marke und Werbung'],
   ['foerderung', 'Förderung'], ['staat', 'Staatsaufträge'], ['preiskampf', 'Preiskampf'], ['partner', 'Lieferverträge und Joint Ventures'],
-  ['zinsen', 'Zinsen und Anleihen'], ['fuehrung', 'Führungskräfte'], ['zukauf', 'Zukäufe'], ['patente', 'Patente und Lizenzen'], ['kunden', 'Großkunden'], ['sonst', 'Sonstiges und Rundung'],   // Paket 1: patente, kunden
+  ['zinsen', 'Zinsen und Anleihen'], ['fuehrung', 'Führungskräfte'], ['zukauf', 'Zukäufe'], ['patente', 'Patente und Lizenzen'], ['kunden', 'Großkunden'],   // Paket 1
+  // [Paket Strategie] firmesg.js, firmabroad.js, firmsubs.js, firmlabor.js
+  ['verantwortung', 'Nachhaltiger Umbau und Ruf'], ['ausland', 'Auslandsmärkte und Wechselkurse'], ['toechter', 'Tochterfirmen'], ['tarif', 'Tarifrunde und Fluktuation'],
+  ['sonst', 'Sonstiges und Rundung'],
 ];
 const KEYS = new Set(BRIDGE.map(([k]) => k));
 const HIST = 4;
@@ -289,6 +293,7 @@ export function calendar(F, pf, s) {
     const x = g.ipo?.pending?.find((i) => i.firm === pf.id);
     if (x) add(x.closeDay, 'ipo', 'Zeichnungsfrist des Börsengangs endet', 'Danach Zuteilung und Erstnotiz.');
   }
+  EXT.calendar(F, pf, add);   // [Paket Strategie] Tarifrunde, Zölle
   const rank = { warn: 0, hint: 1 };
   return out.sort((a, b) => a.day - b.day || (rank[a.level] ?? 2) - (rank[b.level] ?? 2));
 }
@@ -345,6 +350,11 @@ const TONE_GOOD = /erfolgreich|geschafft|^zuschlag|genehmigt|ist an der börse|a
 export function areaOf(title) {
   const t = String(title ?? '');
   if (/Krise|Frist verpasst|Folgen:|Ausschreibung|Zuschlag|Staatsauftrag/.test(t)) return 'geschaeft/lage';
+  // [Paket Strategie] vor „Streik“ (Team)
+  if (/Tarifrunde|Tarifabschluss|Warnstreik|Schlichtung|Gewerkschaft/.test(t)) return 'strategie/tarif';
+  if (/Verantwortungs-Rating|Greenwashing|Boykott|Nachhaltig/.test(t)) return 'strategie/verantwortung';
+  if (/Markteintritt|Rückzug aus|Zölle in|Währungsabsicherung/.test(t)) return 'strategie/ausland';
+  if (/Tochter|Abspaltung|Teilbörsengang|Restanteil/.test(t)) return 'strategie/toechter';
   if (/Projekt|Joint Venture/.test(t)) return 'geschaeft/projekte';
   if (/Liefervertrag|Vorschlag|Preiskampf|Partner/.test(t)) return 'geschaeft/partner';
   if (/Investorentag|Marke/.test(t)) return 'geschaeft/marke';
@@ -407,6 +417,7 @@ export function todo(F, pf, s, p = null) {
   }
   if (pf.status === 'startup' && !pf.ipo && F.ipoCheck(pf).length === 0) add('ipo', 'idea', 'Börsengang möglich', 'Alle Voraussetzungen sind erfüllt – Prospekt prüfen und Zeichnung starten.', null, 'vorstand');
   if (C.on(F) && (pf.projects?.length ?? 0) === 0 && !pf.crisis) add('proj', 'idea', 'Kein Projekt in Arbeit', 'Ohne Projekte entstehen keine neuen Produkte.', null, 'geschaeft/projekte');
+  EXT.todo(F, pf, add);   // [Paket Strategie] Tarifrunde, Währungen, Töchter
   return out.sort((a, b) => TODO_RANK[a.level] - TODO_RANK[b.level] || (a.due ?? Infinity) - (b.due ?? Infinity));
 }
 
