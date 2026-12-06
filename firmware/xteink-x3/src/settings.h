@@ -26,12 +26,33 @@ struct Settings {
   bool grayAllowed = true;                       // Server erlaubt die am Gerät gewählte Graustufen-Wellenform
   // am Gerät gewählt (Graustufen einmessen, Selbsttest): 0 = schwarzweiß, 1 … = Kandidat aus lut_gray.h
   uint8_t grayLut = 0;
+  // ab 1.4.0, kommen vom Server: Lieblingsseite (Schnellwahl, X-Fav), Seite für „zurück nach …“ (Tageszeit-Profil,
+  // X-Home-Page), volles Bild spätestens alle fullMin Minuten (X-Config pm)
+  uint8_t fav = 1;
+  uint8_t homePage = 1;
+  uint8_t fullMin = WIBO_PARTIAL_FULL_MIN;
+  // ab 1.4.0: WLAN aus dem Spiel, noch nicht geprüft (wird beim nächsten Aufwachen versucht; scheitert es, bleibt alles beim Alten)
+  WifiNet cand;
+  String candId;
+  uint8_t candPrio = 0;
+  // Ergebnis der Prüfung, bis der Server es hat: Auftrag, ok, Grund
+  String candResId, candResWhy;
+  bool candResOk = false;
 
   void load();
   void save();
   void clearKey();
-  // Einstellungen aus der Kopfzeile X-Config („pu=1;pf=10;ss=2;bc=5;g=1“) übernehmen; true = geändert (und gespeichert)
+  // Einstellungen aus der Kopfzeile X-Config („pu=1;pf=10;ss=2;bc=5;g=1“, ab 1.4.0 auch pm) übernehmen; true = geändert
+  // (und gespeichert)
   bool applyConfig(const String &cfg);
+  // ab 1.4.0: Lieblingsseite und Seite für „zurück nach …“ übernehmen (0 = nicht gesendet); true = geändert (gespeichert)
+  bool applyPages(int fav, int homePage);
+  // ab 1.4.0: WLAN-Kandidat aus dem Spiel merken bzw. nach der Prüfung als Ergebnis ablegen (NVS)
+  void setCandidate(const String &id, const String &ssid, const String &pass, uint8_t prio);
+  void candidateDone(bool ok, const String &why);
+  void clearCandidateResult();
+  // Netz an Position prio (1 = zuerst) verschieben
+  void moveWifi(int index, int prio);
   static void wipe();
   bool hasWifi() const { return netCount > 0; }
   bool paired() const { return key.startsWith("wbd_"); }

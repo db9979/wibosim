@@ -44,6 +44,16 @@ void Settings::load() {
   battCrit = p.getUChar("bc", WIBO_BATT_CRIT);
   grayAllowed = p.getBool("ga", true);
   grayLut = p.getUChar("gl", 0);
+  fav = max<uint8_t>(1, p.getUChar("fav", 1));
+  homePage = max<uint8_t>(1, p.getUChar("hp", 1));
+  fullMin = p.getUChar("pm", WIBO_PARTIAL_FULL_MIN);
+  cand.ssid = p.getString("cs", "");
+  cand.pass = p.getString("cp", "");
+  candId = p.getString("ci", "");
+  candPrio = p.getUChar("cr", 0);
+  candResId = p.getString("ri", "");
+  candResOk = p.getBool("ro", false);
+  candResWhy = p.getString("rw", "");
   p.end();
   while (server.endsWith("/")) server.remove(server.length() - 1);
   if (migrate) {
@@ -80,13 +90,84 @@ void Settings::save() {
   p.putUChar("bc", battCrit);
   p.putBool("ga", grayAllowed);
   p.putUChar("gl", grayLut);
+  p.putUChar("fav", fav);
+  p.putUChar("hp", homePage);
+  p.putUChar("pm", fullMin);
   p.end();
+}
+
+bool Settings::applyPages(int f, int hp) {
+  const uint8_t nf = f > 0 ? (uint8_t)min(f, 255) : fav, nh = hp > 0 ? (uint8_t)min(hp, 255) : homePage;
+  if (nf == fav && nh == homePage) return false;
+  fav = nf;
+  homePage = nh;
+  Preferences p;
+  p.begin("wibo", false);
+  p.putUChar("fav", fav);
+  p.putUChar("hp", homePage);
+  p.end();
+  return true;
+}
+
+void Settings::setCandidate(const String &id, const String &ssid, const String &pass, uint8_t prio) {
+  cand.ssid = ssid;
+  cand.pass = pass;
+  candId = id;
+  candPrio = prio;
+  Preferences p;
+  p.begin("wibo", false);
+  p.putString("cs", ssid);
+  p.putString("cp", pass);
+  p.putString("ci", id);
+  p.putUChar("cr", prio);
+  p.end();
+}
+
+void Settings::candidateDone(bool ok, const String &why) {
+  candResId = candId;
+  candResOk = ok;
+  candResWhy = why;
+  cand = WifiNet();
+  candId = "";
+  candPrio = 0;
+  Preferences p;
+  p.begin("wibo", false);
+  p.remove("cs");
+  p.remove("cp");
+  p.remove("ci");
+  p.remove("cr");
+  p.putString("ri", candResId);
+  p.putBool("ro", ok);
+  p.putString("rw", why);
+  p.end();
+}
+
+void Settings::clearCandidateResult() {
+  candResId = "";
+  candResWhy = "";
+  candResOk = false;
+  Preferences p;
+  p.begin("wibo", false);
+  if (p.isKey("ri")) p.remove("ri");
+  if (p.isKey("ro")) p.remove("ro");
+  if (p.isKey("rw")) p.remove("rw");
+  p.end();
+}
+
+void Settings::moveWifi(int index, int prio) {
+  if (index < 0 || index >= netCount || prio < 1) return;
+  const int to = min(prio, netCount) - 1;
+  if (to == index) return;
+  const WifiNet n = nets[index];
+  if (to < index) for (int i = index; i > to; i--) nets[i] = nets[i - 1];
+  else for (int i = index; i < to; i++) nets[i] = nets[i + 1];
+  nets[to] = n;
 }
 
 bool Settings::applyConfig(const String &c) {
   if (!c.length()) return false;
   bool pu = partial, ga = grayAllowed;
-  int pf = fullEvery, ss = slideMin, bc = battCrit;
+  int pf = fullEvery, ss = slideMin, bc = battCrit, pm = fullMin;
   int start = 0;
   while (start < (int)c.length()) {
     int end = c.indexOf(';', start);
@@ -101,10 +182,11 @@ bool Settings::applyConfig(const String &c) {
       else if (k == "ss") ss = constrain(v, 0, 60);
       else if (k == "bc") bc = constrain(v, 0, 20);
       else if (k == "g") ga = v != 0;
+      else if (k == "pm") pm = constrain(v, 1, 240);  // ab 1.4.0
     }
     start = end + 1;
   }
-  if (pu == partial && pf == fullEvery && ss == slideMin && bc == battCrit && ga == grayAllowed) return false;
+  if (pu == partial && pf == fullEvery && ss == slideMin && bc == battCrit && ga == grayAllowed && pm == fullMin) return false;
   Serial.printf("[einstellungen] vom Server: Teilaktualisierung %s (voll alle %d), Diashow %d min, Akku kritisch %d %%, Graustufen %s\n",
                 pu ? "an" : "aus", pf, ss, bc, ga ? "erlaubt" : "aus");
   partial = pu;
@@ -112,6 +194,7 @@ bool Settings::applyConfig(const String &c) {
   slideMin = (uint8_t)ss;
   battCrit = (uint8_t)bc;
   grayAllowed = ga;
+  fullMin = (uint8_t)pm;
   save();
   return true;
 }

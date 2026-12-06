@@ -4,6 +4,9 @@
 #include <Update.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
+#include <mbedtls/base64.h>
+#include <mbedtls/gcm.h>
+#include <mbedtls/md.h>
 #include <mbedtls/sha256.h>
 
 #include "cache.h"
@@ -37,9 +40,16 @@ struct Conn {
   }
 };
 
-const char *kHeaders[] = {"ETag", "X-Refresh", "X-Page", "X-Pages", "X-Firmware-Target", "X-Firmware-Version", "X-Firmware-Sha256", "X-Orient", "X-Home", "X-Rest", "X-Page-Id", "X-Page-Set", "X-Config", "X-Note", "X-Parts"};
+const char *kHeaders[] = {"ETag", "X-Refresh", "X-Page", "X-Pages", "X-Firmware-Target", "X-Firmware-Version", "X-Firmware-Sha256", "X-Orient", "X-Home", "X-Rest", "X-Page-Id", "X-Page-Set", "X-Config", "X-Note", "X-Parts",
+                          "X-Sub", "X-Subs", "X-Fav", "X-Home-Page", "X-Jump", "X-Wifi"};
 uint8_t grayChoice = 0;
-String extraDiag, extraKeys, extraRollback, extraActs;
+String extraDiag, extraKeys, extraRollback, extraActs, extraNets;
+
+// Zahl aus einer Kopfzeile (-1 = fehlt)
+int headerInt(HTTPClient &http, const char *name) {
+  const String v = http.header(name);
+  return v.length() && isDigit(v[0]) ? v.toInt() : -1;
+}
 
 // Verbindung für die Seitenabrufe eines Durchgangs (bleibt offen bis disconnect())
 Conn *pageConn = nullptr;
@@ -160,6 +170,7 @@ void setExtra(const String &diag, const String &keys, const String &rollback) {
   extraRollback = rollback;
 }
 void setActs(const String &acts) { extraActs = acts; }
+void setNets(const String &nets) { extraNets = nets; }
 
 int cmpVersion(const String &a, const String &b) {
   int x[3] = {0, 0, 0}, y[3] = {0, 0, 0};
@@ -248,7 +259,7 @@ void disconnect() {
 }
 
 namespace {
-Frame frameOnce(const Settings &s, int page, const String &etag, int battery, int rssi, const char *wake, bool toCache, bool prefetch) {
+Frame frameOnce(const Settings &s, int page, int sub, const String &etag, int battery, int rssi, const char *wake, bool toCache, bool prefetch) {
   Frame f;
   const uint32_t t0 = millis();
   if (!pageConn) {
@@ -256,7 +267,7 @@ Frame frameOnce(const Settings &s, int page, const String &etag, int battery, in
     pageConn->reuse = true;
   }
   Conn *c = pageConn;
-  if (!c->open(s.server + "/api/device/frame?page=" + page + "&" + fmtParams())) {
+  if (!c->open(s.server + "/api/device/frame?page=" + page + (sub > 0 ? String("&sub=") + sub : String()) + "&" + fmtParams())) {
     disconnect();
     return f;
   }
@@ -273,6 +284,7 @@ Frame frameOnce(const Settings &s, int page, const String &etag, int battery, in
   if (extraKeys.length()) c->http.addHeader("X-Keys", extraKeys);
   if (extraRollback.length()) c->http.addHeader("X-Rollback", extraRollback);
   if (extraActs.length()) c->http.addHeader("X-Acts", extraActs);
+  if (extraNets.length() && !prefetch) c->http.addHeader("X-Nets", extraNets);
   f.http = c->http.GET();
   if (f.http == 200 || f.http == 304) {
     f.refresh = c->http.header("X-Refresh").toInt();
@@ -284,6 +296,14 @@ Frame frameOnce(const Settings &s, int page, const String &etag, int battery, in
     f.pageSet = c->http.header("X-Page-Set");
     f.config = c->http.header("X-Config");
     f.note = c->http.header("X-Note");
+    // ab 1.4.0
+    f.subs = headerInt(c->http, "X-Subs");
+    f.sub = f.subs >= 0 ? max(0, headerInt(c->http, "X-Sub")) : 0;
+    if (f.sub > WIBO_SUB_MAX) f.sub = 0;
+    f.fav = headerInt(c->http, "X-Fav");
+    f.homePage = headerInt(c->http, "X-Home-Page");
+    f.wifi = headerInt(c->http, "X-Wifi");
+    f.jump = c->http.header("X-Jump");
     const String hm = c->http.header("X-Home");
     if (hm.length() && isDigit(hm[0])) f.homeSecs = hm.toInt();
     const String rs = c->http.header("X-Rest");  // ältere Server senden es nicht
@@ -313,7 +333,10 @@ Frame frameOnce(const Settings &s, int page, const String &etag, int battery, in
         strlcpy(m.id, f.pageId.c_str(), sizeof(m.id));
         strlcpy(m.set, f.pageSet.c_str(), sizeof(m.set));
         m.orient = epd::orient();
-        f.result = (f.stored = cache::store(f.page, m, c->http.getStreamPtr(), kReadTimeoutMs)) ? OK : NET_ERROR;
+        m.subs = (uint8_t)constrain(f.subs, 0, WIBO_SUB_MAX);
+        // ab 1.4.0: Unterseiten nur, solange im Flash genug Platz bleibt (die Seiten selbst gehen vor)
+        if (f.sub > 0 && cache::freeBytes() < (size_t)WIBO_SUB_MIN_FREE) f.result = (f.plane = load(c->http)) ? OK : NET_ERROR;
+        else f.result = (f.stored = cache::store(cache::key(f.page, f.sub), m, c->http.getStreamPtr(), kReadTimeoutMs)) ? OK : NET_ERROR;
       }
     } else f.result = (f.plane = load(c->http)) ? OK : NET_ERROR;
   } else if (f.http == 401) f.result = REVOKED;
@@ -323,19 +346,19 @@ Frame frameOnce(const Settings &s, int page, const String &etag, int battery, in
   c->http.end();  // mit Keep-Alive bleibt die Verbindung offen
   if (f.result != OK && f.result != NOT_MODIFIED) disconnect();
   f.ms = millis() - t0;
-  Serial.printf("[zeit] Abruf Seite %d%s: %lu ms (HTTP %d%s)\n", page, prefetch ? " (Zwischenspeicher)" : "", (unsigned long)f.ms, f.http,
+  Serial.printf("[zeit] Abruf Seite %d.%d%s: %lu ms (HTTP %d%s)\n", page, sub, prefetch ? " (Zwischenspeicher)" : "", (unsigned long)f.ms, f.http,
                 f.http == 200 ? (f.stored ? ", in den Flash" : ", in den RAM") : "");
   return f;
 }
 }  // namespace
 
-Frame frame(const Settings &s, int page, const String &etag, int battery, int rssi, const char *wake, bool toCache, bool prefetch) {
+Frame frame(const Settings &s, int page, int sub, const String &etag, int battery, int rssi, const char *wake, bool toCache, bool prefetch) {
   const bool reused = pageConn && pageConnUsed;
-  Frame f = frameOnce(s, page, etag, battery, rssi, wake, toCache, prefetch);
+  Frame f = frameOnce(s, page, sub, etag, battery, rssi, wake, toCache, prefetch);
   // Der Server kann eine wiederverwendete Verbindung inzwischen geschlossen haben (Leerlauf): einmal neu verbinden
   if (reused && f.http < 0) {
     Serial.println("[netz] Verbindung war geschlossen – neu verbinden");
-    f = frameOnce(s, page, etag, battery, rssi, wake, toCache, prefetch);
+    f = frameOnce(s, page, sub, etag, battery, rssi, wake, toCache, prefetch);
   }
   return f;
 }
@@ -384,7 +407,7 @@ bool skipBytes(WiFiClient *s, size_t n) {
   return true;
 }
 
-Batch framesOnce(const Settings &s, int skip, const String *have, int n) {
+Batch framesOnce(const Settings &s, int skip, const String *have, int n, bool wantSubs, const String (*haveSub)[WIBO_SUB_MAX]) {
   Batch b;
   const uint32_t t0 = millis();
   if (!pageConn) {
@@ -392,7 +415,7 @@ Batch framesOnce(const Settings &s, int skip, const String *have, int n) {
     pageConn->reuse = true;
   }
   Conn *c = pageConn;
-  if (!c->open(s.server + "/api/device/frames?skip=" + skip + "&" + fmtParams())) {
+  if (!c->open(s.server + "/api/device/frames?skip=" + skip + (wantSubs ? "&subs=1" : "") + "&" + fmtParams())) {
     disconnect();
     return b;
   }
@@ -403,6 +426,12 @@ Batch framesOnce(const Settings &s, int skip, const String *have, int n) {
     if (hv.length()) hv += ',';
     hv += String(p) + "=" + have[p - 1];
   }
+  for (int p = 1; wantSubs && haveSub && p <= n && p <= WIBO_CACHE_MAX_PAGES; p++)
+    for (int k = 1; k <= WIBO_SUB_MAX; k++) {
+      if (!haveSub[p - 1][k - 1].length()) continue;
+      if (hv.length()) hv += ',';
+      hv += String(p) + "." + k + "=" + haveSub[p - 1][k - 1];
+    }
   c->http.collectHeaders(kHeaders, sizeof(kHeaders) / sizeof(kHeaders[0]));
   c->http.addHeader("Authorization", "Bearer " + s.key);
   c->http.addHeader("X-Firmware", WIBO_FW_VERSION);
@@ -417,28 +446,39 @@ Batch framesOnce(const Settings &s, int skip, const String *have, int n) {
     char line[160];
     while (ok && total > 0 && used < (size_t)total) {
       if (!readLine(st, line, sizeof(line), used)) { ok = false; break; }
-      int page = 0, status = 0, len = -1;
+      // „<seite>[.<unterseite>] <status> <länge> <etag> <id>[ <unterseiten>]“ (Unterseiten ab 1.4.0, nur mit subs=1)
+      int page = 0, sub = 0, status = 0, len = -1, subs = -1;
       char etag[64] = {0}, id[20] = {0};
-      if (sscanf(line, "%d %d %d %63s %19s", &page, &status, &len, etag, id) != 5 || len < 0 || used + (size_t)len > (size_t)total) { ok = false; break; }
-      const bool mine = page >= 1 && page <= WIBO_CACHE_MAX_PAGES && page != skip && strcmp(id, "nacht") != 0;
+      char *sp = strchr(line, ' ');
+      if (sp) *sp = 0;
+      page = atoi(line);
+      const char *dot = strchr(line, '.');
+      if (dot) sub = atoi(dot + 1);
+      const int got = sp ? sscanf(sp + 1, "%d %d %63s %19s %d", &status, &len, etag, id, &subs) : 0;
+      if (got < 4 || len < 0 || used + (size_t)len > (size_t)total) { ok = false; break; }
+      const bool mine = page >= 1 && page <= WIBO_CACHE_MAX_PAGES && (page != skip || sub > 0) && sub >= 0 && sub <= WIBO_SUB_MAX && strcmp(id, "nacht") != 0;
+      if (mine && sub == 0 && subs >= 0) b.subs[page - 1] = (uint8_t)min(subs, WIBO_SUB_MAX);
+      uint8_t *state = !mine ? nullptr : sub ? &b.subState[page - 1][sub - 1] : &b.state[page - 1];
       if (status == 304 && len == 0) {
-        if (mine) { b.state[page - 1] = 1; b.same++; }
+        if (state) { *state = 1; b.same++; }
         continue;
       }
-      if (status == 200 && len == (int)EPD_PLANE && mine) {
+      const bool room = sub == 0 || cache::freeBytes() >= (size_t)WIBO_SUB_MIN_FREE;
+      if (status == 200 && len == (int)EPD_PLANE && state && room) {
         cache::Meta m;
         strlcpy(m.etag, etag, sizeof(m.etag));
         strlcpy(m.id, id, sizeof(m.id));
         strlcpy(m.set, b.pageSet.c_str(), sizeof(m.set));
         m.orient = epd::orient();
-        if (!cache::store(page, m, st, kReadTimeoutMs)) {  // Datenstrom nicht mehr in Takt: Verbindung schließen
-          b.state[page - 1] = 3;
+        m.subs = sub == 0 && subs > 0 ? (uint8_t)min(subs, WIBO_SUB_MAX) : 0;
+        if (!cache::store(cache::key(page, sub), m, st, kReadTimeoutMs)) {  // Datenstrom nicht mehr in Takt: Verbindung schließen
+          *state = 3;
           b.failed++;
           ok = false;
           break;
         }
         used += len;
-        b.state[page - 1] = 2;
+        *state = 2;
         b.stored++;
         continue;
       }
@@ -471,14 +511,14 @@ int postJson(const Settings &s, const char *path, const String &json) {
 }
 }  // namespace
 
-Batch frames(const Settings &s, int skip, const String *have, int n) {
+Batch frames(const Settings &s, int skip, const String *have, int n, bool wantSubs, const String (*haveSub)[WIBO_SUB_MAX]) {
   if (!cache::ready()) return Batch();
   const bool reused = pageConn && pageConnUsed;
-  Batch b = framesOnce(s, skip, have, n);
+  Batch b = framesOnce(s, skip, have, n, wantSubs, haveSub);
   // wie bei frame(): eine inzwischen geschlossene Keep-Alive-Verbindung einmal neu aufbauen
   if (reused && b.http < 0) {
     Serial.println("[netz] Verbindung war geschlossen – neu verbinden");
-    b = framesOnce(s, skip, have, n);
+    b = framesOnce(s, skip, have, n, wantSubs, haveSub);
   }
   return b;
 }
@@ -508,6 +548,160 @@ int keyCal(const Settings &s, const String &json) {
 bool noteDone(const Settings &s, const String &id) {
   const int code = postJson(s, "/api/device/note/done", String("{\"id\":") + q(id) + "}");
   Serial.printf("[meldung] als gelesen markieren: HTTP %d\n", code);
+  return code == 200;
+}
+
+// ---------------------------------------------------------------- WLANs aus dem Spiel (ab 1.4.0)
+namespace {
+// JSON-Text ab Position i (direkt hinter dem öffnenden Anführungszeichen) bis zum schließenden lesen; \uXXXX → UTF-8
+bool jText(const String &b, int &i, String &out) {
+  out = "";
+  while (i < (int)b.length()) {
+    char c = b[i++];
+    if (c == '"') return true;
+    if (c != '\\') {
+      out += c;
+      continue;
+    }
+    if (i >= (int)b.length()) return false;
+    c = b[i++];
+    switch (c) {
+      case 'n': out += '\n'; break;
+      case 't': out += '\t'; break;
+      case 'r': out += '\r'; break;
+      case 'b': out += '\b'; break;
+      case 'f': out += '\f'; break;
+      case 'u': {
+        if (i + 4 > (int)b.length()) return false;
+        const uint32_t cp = strtoul(b.substring(i, i + 4).c_str(), nullptr, 16);
+        i += 4;
+        if (cp < 0x80) out += (char)cp;
+        else if (cp < 0x800) {
+          out += (char)(0xC0 | (cp >> 6));
+          out += (char)(0x80 | (cp & 0x3F));
+        } else {
+          out += (char)(0xE0 | (cp >> 12));
+          out += (char)(0x80 | ((cp >> 6) & 0x3F));
+          out += (char)(0x80 | (cp & 0x3F));
+        }
+        break;
+      }
+      default: out += c;  // \" \\ \/
+    }
+  }
+  return false;
+}
+// Wert eines Schlüssels in einem flachen JSON-Objekt (Text oder Zahl als Text); false = fehlt
+bool jField(const String &obj, const char *key, String &out) {
+  const String k = String("\"") + key + "\":";
+  int i = obj.indexOf(k);
+  if (i < 0) return false;
+  i += k.length();
+  while (i < (int)obj.length() && obj[i] == ' ') i++;
+  if (i < (int)obj.length() && obj[i] == '"') {
+    i++;
+    return jText(obj, i, out);
+  }
+  int j = i;
+  while (j < (int)obj.length() && (isDigit(obj[j]) || obj[j] == '-')) j++;
+  out = obj.substring(i, j);
+  return j > i;
+}
+// base64url → Bytes; Länge oder -1
+int b64url(const String &in, uint8_t *out, size_t cap) {
+  String t = in;
+  t.replace('-', '+');
+  t.replace('_', '/');
+  while (t.length() % 4) t += '=';
+  size_t n = 0;
+  if (mbedtls_base64_decode(out, cap, &n, (const uint8_t *)t.c_str(), t.length()) != 0) return -1;
+  return (int)n;
+}
+// Passwort entschlüsseln: AES-256-GCM, Schlüssel HMAC-SHA-256(Lese-Schlüssel, "wibo-wifi-wire-v1"), Zusatzdaten = Auftrags-ID
+bool openPass(const Settings &s, const String &id, const String &iv64, const String &ct64, const String &tag64, String &pass) {
+  uint8_t key[32], iv[16], tag[16], ct[96], pt[97];
+  const char *label = "wibo-wifi-wire-v1";
+  if (mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), (const uint8_t *)s.key.c_str(), s.key.length(), (const uint8_t *)label,
+                      strlen(label), key) != 0)
+    return false;
+  const int nIv = b64url(iv64, iv, sizeof(iv)), nTag = b64url(tag64, tag, sizeof(tag));
+  const int nCt = ct64.length() ? b64url(ct64, ct, sizeof(ct)) : 0;
+  if (nIv != 12 || nTag != 16 || nCt < 0 || nCt > 63) return false;
+  mbedtls_gcm_context g;
+  mbedtls_gcm_init(&g);
+  const bool ok = mbedtls_gcm_setkey(&g, MBEDTLS_CIPHER_ID_AES, key, 256) == 0 &&
+                  mbedtls_gcm_auth_decrypt(&g, nCt, iv, nIv, (const uint8_t *)id.c_str(), id.length(), tag, nTag, ct, pt) == 0;
+  mbedtls_gcm_free(&g);
+  memset(key, 0, sizeof(key));
+  if (ok) {
+    pt[nCt] = 0;
+    pass = String((const char *)pt);
+  }
+  memset(pt, 0, sizeof(pt));
+  return ok;
+}
+}  // namespace
+
+int wifiFetch(const Settings &s, WifiOp *ops, int max) {
+  if (!s.server.startsWith("https://")) {
+    Serial.println("[wlan] Aufträge aus dem Spiel nur über HTTPS - übersprungen");
+    return -2;
+  }
+  auto *c = new Conn();
+  int n = -1;
+  if (c->open(s.server + "/api/device/wifi")) {
+    c->http.addHeader("Authorization", "Bearer " + s.key);
+    c->http.addHeader("X-Firmware", WIBO_FW_VERSION);
+    const int code = c->http.GET();
+    if (code == 200) {
+      const String b = c->http.getString();
+      n = 0;
+      // Objekte des Felds „ops“ nacheinander (flach, ohne verschachtelte Objekte); Texte dürfen Klammern enthalten
+      int i = b.indexOf("\"ops\"");
+      while (i >= 0 && n < max) {
+        int a = -1, e = -1, depth = 0;
+        bool str = false, esc = false;
+        for (int j = i; j < (int)b.length(); j++) {
+          const char ch = b[j];
+          if (str) {
+            if (esc) esc = false;
+            else if (ch == '\\') esc = true;
+            else if (ch == '"') str = false;
+            continue;
+          }
+          if (ch == '"') str = true;
+          else if (ch == '{') {
+            if (depth++ == 0) a = j;
+          } else if (ch == '}' && depth > 0 && --depth == 0) {
+            e = j;
+            break;
+          } else if (ch == ']' && depth == 0) break;
+        }
+        if (a < 0 || e < 0) break;
+        const String obj = b.substring(a, e + 1);
+        i = e + 1;
+        WifiOp &o = ops[n];
+        o = WifiOp();
+        String prio, iv, ct, tag;
+        if (!jField(obj, "id", o.id) || !jField(obj, "op", o.op) || !jField(obj, "ssid", o.ssid)) continue;
+        if (jField(obj, "prio", prio)) o.prio = prio.toInt();
+        if (o.op == "add") {
+          jField(obj, "ct", ct);
+          o.ok = jField(obj, "iv", iv) && jField(obj, "tag", tag) && openPass(s, o.id, iv, ct, tag, o.pass);
+        }
+        if (o.ssid.length() == 0 || o.ssid.length() > 32 || o.id.length() > 24) continue;
+        n++;
+      }
+    } else Serial.printf("[wlan] Aufträge aus dem Spiel: HTTP %d\n", code);
+    c->http.end();
+  }
+  delete c;
+  return n;
+}
+
+bool wifiAck(const Settings &s, const String &json) {
+  const int code = postJson(s, "/api/device/wifi/ack", json);
+  Serial.printf("[wlan] Rückmeldung an den Server: HTTP %d\n", code);
   return code == 200;
 }
 

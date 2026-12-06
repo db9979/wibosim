@@ -3,16 +3,20 @@
 // Diashow am Netzteil, Akku-Warnung, Graustufen erlauben), Tasten einmessen (ab 1.3.1: Anforderung, Zuordnung je Taste,
 // Zurücksetzen), Tastengrenzen von Hand (Fern-Schwellen). Diagnose: Kennwerte bei jedem Abruf, Update-Verlauf mit
 // „Update erneut versuchen“, Tabelle „Tastendrücke (roh)“, Wirkung der Tastendrücke (ab 1.3.2), Selbsttest-Berichte,
-// Ereignisse. Server: eink/devices.js, eink/keys.js. Tabellen werden auf dem Handy zu Karten (Klasse ek-tbl, data-l).
+// Ereignisse. Ab 1.4.0: Testmuster der Teilaktualisierung, volles Bild nach Minuten, Update-Fenster, WLANs aus dem Spiel
+// (Passwort nur im Formular und in der einen Anfrage), Teilbilder in den Kennwerten. Server: eink/devices.js, eink/keys.js. Tabellen werden auf dem Handy zu Karten (Klasse ek-tbl, data-l).
 import { api } from './net.js';
-import { toast } from './ui.js';
+import { toast, ask } from './ui.js';
 import { esc, int, ago } from './util.js';
 
 const SLIDE = [1, 2, 5, 10, 15, 30];
 const LOWBATT = [0, 10, 15, 20, 25, 30];
 const FULL = [2, 5, 10, 20, 50];
+const FULL_MIN = [10, 30, 60, 120];
+const WIFI_STATE = { wartet: 'wartet auf das Gerät', abgeholt: 'beim Gerät – wird beim nächsten Aufwachen geprüft', 'übernommen': 'übernommen', fehler: 'nicht übernommen', abgelaufen: 'abgelaufen', 'zurückgenommen': 'zurückgenommen', ersetzt: 'ersetzt', verworfen: 'verworfen' };
+const WIFI_OP = { add: 'Hinzufügen', del: 'Entfernen', prio: 'Priorität' };
 const KEY = { N: 'Weiter', P: 'Zurück', R: 'Neu laden', E: 'Einschaltknopf', '-': 'keine' };
-const EVENT = { akku: 'Akku-Warnung', update: 'Update installiert', 'update-fehlgeschlagen': 'Update fehlgeschlagen', rueckfall: 'Rückfall auf die vorige Firmware', 'update-erneut': 'Update erneut freigegeben', tasten: 'Tasten eingemessen', 'tasten-abbruch': 'Einmessen ohne Ergebnis', 'tasten-angefordert': 'Einmessen angefordert', 'tasten-zurueck': 'Einmessung zurückgesetzt', 'tasten-fern': 'Tastengrenzen von Hand gesetzt' };
+const EVENT = { testmuster: 'Testmuster gezeichnet', 'update-erzwungen': 'Update von der Spielleitung erzwungen', 'update-normal': 'Update-Fenster gilt wieder', 'wlan-fehler': 'Neues WLAN nicht übernommen', akku: 'Akku-Warnung', update: 'Update installiert', 'update-fehlgeschlagen': 'Update fehlgeschlagen', rueckfall: 'Rückfall auf die vorige Firmware', 'update-erneut': 'Update erneut freigegeben', tasten: 'Tasten eingemessen', 'tasten-abbruch': 'Einmessen ohne Ergebnis', 'tasten-angefordert': 'Einmessen angefordert', 'tasten-zurueck': 'Einmessung zurückgesetzt', 'tasten-fern': 'Tastengrenzen von Hand gesetzt' };
 
 const opts = (list, cur, fmt) => list.map((v) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${esc(fmt(v))}</option>`).join('');
 const n0 = (x) => (Number.isFinite(x) ? int(x) : '–');
@@ -38,7 +42,9 @@ function devOptsHtml(d) {
   return `<section class="eink-card soft"><h3>Geräte-Einstellungen</h3>
     <div class="ek-opt"><label class="check"><input type="checkbox" data-ek-opt="partial" data-id="${id}" ${o.partial ? 'checked' : ''}> Teilaktualisierung (Test)</label>
       <label class="ek-field">volles Bild alle <select data-ek-opt="fullEvery" data-id="${id}" aria-label="Volles Bild alle">${opts(FULL, o.fullEvery, (v) => `${v} Bilder`)}</select></label>
-      ${why('Zeichnet nur die geänderten Bereiche neu (weniger Flackern). Am X3 noch nicht eingemessen – sieht das Bild danach fleckig oder unvollständig aus, wieder ausschalten. Nach der Nachtruhe und nach einem Hinweisbild zeichnet das Gerät immer voll. Ab Firmware 1.3.0.')}</div>
+      ${d.fw14 && Number.isFinite(o.fullMin) ? `<label class="ek-field">oder spätestens nach <select data-ek-opt="fullMin" data-id="${id}" aria-label="Volles Bild spätestens nach">${opts(FULL_MIN, o.fullMin, (v) => (v < 60 ? `${v} Minuten` : `${v / 60} ${v === 60 ? 'Stunde' : 'Stunden'}`))}</select></label>` : ''}
+      ${why('Zeichnet nur die geänderten Bereiche neu (weniger Flackern). Am X3 noch nicht erprobt – sieht das Bild danach fleckig oder unvollständig aus, wieder ausschalten. Nach der Nachtruhe und nach einem Hinweisbild zeichnet das Gerät immer voll; ab Firmware 1.4.0 auch nach der gewählten Zeit, damit sich kein Schatten festsetzt. Ab Firmware 1.3.0.')}
+      ${ptestHtml(d)}</div>
     <div class="ek-opt"><label class="check"><input type="checkbox" data-ek-opt="slide" data-id="${id}" ${o.slide ? 'checked' : ''}> Diashow am Netzteil</label>
       <label class="ek-field">alle <select data-ek-opt="slideMin" data-id="${id}" aria-label="Diashow alle">${opts(SLIDE, o.slideMin, (v) => `${v} ${v === 1 ? 'Minute' : 'Minuten'}`)}</select></label>
       ${why('Solange das Gerät lädt (am USB), blättert es von selbst durch die Seiten – aus dem Speicher des Geräts. Auf Akku und in der Nachtruhe nie.')}</div>
@@ -95,6 +101,54 @@ function fernHtml(d) {
   </section>`;
 }
 
+/** Testmuster der Teilaktualisierung (ab Firmware 1.4.0): Bitte an das Gerät, Ergebnis des letzten Laufs */
+function ptestHtml(d) {
+  if (!d.fw14) return '';
+  const p = d.ptest ?? {}, id = esc(d.id), last = p.last;
+  return `<div class="eink-row ek-ptest">${p.requested
+    ? `<span class="small"><span class="badge-s halt">Testmuster angefordert</span> ${esc(ago(p.requested))} – kommt mit dem nächsten Abruf (Einschaltknopf drücken = sofort).</span>`
+    : `<button type="button" class="btn ghost small" data-ek="ptest" data-id="${id}">Testmuster zeichnen</button>`}
+    ${last ? `<span class="small muted">Letzter Test ${esc(ago(last.at))}: volles Bild <span class="num">${n0(last.fd)} ms</span>, Teilbild <span class="num">${n0(last.pd)} ms</span></span>` : ''}</div>
+    ${why('Das Gerät zeichnet ein volles Bild mit Raster und Kästchen und danach fünf Teilbilder, in denen sich je ein Kästchen ändert – auch wenn die Teilaktualisierung im Alltag aus ist. Bleiben Schatten, Streifen oder graue Flecken stehen, besser ausgeschaltet lassen. Die Zeiten stehen danach hier und im Reiter „Diagnose“. Ab Firmware 1.4.0; am Gerät noch nicht erprobt.', 'Was zeigt das Testmuster?')}`;
+}
+
+/** Update-Fenster (ab Firmware 1.4.0) – für die Karte „Firmware“ im Reiter „Gerät“ */
+export function updWindowHtml(d, modes) {
+  if (!d.opt || !modes) return '';
+  const id = esc(d.id);
+  return `<div class="ek-opt"><label class="ek-field">Updates installieren <select data-ek-opt="upd" data-str="1" data-id="${id}" aria-label="Updates installieren">${Object.entries(modes).map(([k, l]) => `<option value="${esc(k)}" ${d.opt.upd === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+    ${d.otaForced ? '<p class="small"><span class="badge-s">von der Spielleitung freigegeben</span></p>' : ''}
+    ${why(`Nie während du das Gerät bedienst: Ein Update kommt nur mit einem planmäßigen Abruf, und erst wenn 5 Minuten keine Taste gedrückt wurde. „Nachts“ heißt in deiner Nachtruhe (ohne Nachtruhe 1–5 Uhr), „Nur am Netzteil“ solange das Gerät lädt. Läuft eine neue Firmware nicht stabil, fällt das Gerät von selbst auf die vorige zurück. Gilt ab Firmware 1.4.0; ältere Geräte installieren wie bisher beim nächsten planmäßigen Abruf.${d.updWindow ? ` Jetzt: ${esc(d.updWindow)}.` : ''}`, 'Wann kommt ein Update?')}</div>`;
+}
+
+/** WLANs aus dem Spiel (ab Firmware 1.4.0): gespeicherte SSIDs, hinzufügen, entfernen, Priorität – nie Passwörter anzeigen */
+export function wifiHtml(d) {
+  const w = d.wifi;
+  if (!w) return '';
+  const id = esc(d.id);
+  const nets = w.nets ?? [];
+  const open = (w.ops ?? []).filter((o) => o.state === 'wartet' || o.state === 'abgeholt');
+  const done = (w.ops ?? []).filter((o) => !open.includes(o)).slice(0, 5);
+  const opLine = (o) => `<li><span class="ek-when">${esc(ago(o.at))}</span><span>${esc(WIFI_OP[o.op] ?? o.op)} „${esc(o.ssid)}“${o.op !== 'del' && o.prio ? ` (Priorität ${int(o.prio)})` : ''} – ${esc(WIFI_STATE[o.state] ?? o.state)}${o.why ? `: ${esc(o.why)}` : ''}
+    ${o.state === 'wartet' ? ` <button type="button" class="link-btn" data-ek="wifi" data-op="cancel" data-op-id="${esc(o.id)}" data-id="${id}">zurücknehmen</button>` : ''}</span></li>`;
+  const list = nets.length ? `<ol class="ek-nets">${nets.map((s, i) => `<li><span class="num ek-pnr">${int(i + 1)}</span> <span class="ek-ssid">${esc(s)}</span>
+      ${w.ok ? `<span class="eink-ord"><button type="button" class="btn ghost small icon-only" data-ek="wifi" data-op="prio" data-ssid="${esc(s)}" data-prio="${int(i)}" data-id="${id}" aria-label="${esc(s)} nach oben" ${i === 0 ? 'disabled' : ''}>&#8593;</button>
+      <button type="button" class="btn ghost small" data-ek="wifi" data-op="del" data-ssid="${esc(s)}" data-id="${id}" ${nets.length < 2 ? 'disabled' : ''}>Entfernen</button></span>` : ''}</li>`).join('')}</ol>`
+    : `<p class="muted small">${w.nets ? 'Keine WLANs gemeldet.' : 'Das Gerät meldet seine WLANs ab Firmware 1.4.0 mit dem nächsten Abruf.'}</p>`;
+  return `<section class="eink-card soft ek-wifi"><h3>WLANs am Gerät <small class="muted">${int(nets.length)} von ${int(w.max ?? 5)}</small></h3>
+    ${list}
+    ${w.ok ? `<form class="ek-form ek-wifi-add" data-id="${id}" autocomplete="off">
+      <label class="ek-field">WLAN-Name (SSID) <input type="text" name="ssid" maxlength="32" required autocomplete="off" spellcheck="false"></label>
+      <label class="ek-field">Passwort <input type="password" name="pass" maxlength="63" autocomplete="new-password" placeholder="leer = offenes WLAN"></label>
+      <label class="ek-field">Priorität <select name="prio" aria-label="Priorität">${[1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${n === Math.min(5, nets.length + 1) ? 'selected' : ''}>${n}${n === 1 ? ' (zuerst)' : ''}</option>`).join('')}</select></label>
+      <div class="eink-row"><button type="submit" class="btn small">WLAN hinzufügen</button></div></form>`
+    : `<p class="eink-note small" role="note">${esc(w.why ?? 'WLANs aus dem Spiel sind für dieses Gerät nicht verfügbar.')}</p>`}
+    ${open.length ? `<h4 class="small">Offene Aufträge</h4><ul class="ek-log">${open.map(opLine).join('')}</ul>` : ''}
+    ${done.length ? `<details class="ek-why"><summary>Letzte Aufträge</summary><ul class="ek-log">${done.map(opLine).join('')}</ul></details>` : ''}
+    ${why(`Das Passwort wird sofort verschlüsselt – mit einem Schlüssel, der beim Koppeln des Geräts entsteht – und liegt nur so lange auf dem Server, bis das Gerät den Empfang bestätigt, höchstens ${int(w.ttlHours ?? 24)} Stunden. Es erscheint nie in Logs, in der Diagnose oder im Export und wird nur über HTTPS an dein Gerät übertragen. Ein neues WLAN prüft das Gerät beim nächsten Aufwachen: Klappt die Verbindung nicht, behält es die bisherigen und meldet das hier. Priorität 1 = zuerst versuchen (wenn das Signal reicht). Am Gerät geht es weiterhin über „WLANs verwalten“ (beim Start „Zurück“ 3 s halten).`, 'Sicherheit und Ablauf')}
+  </section>`;
+}
+
 /** Reiter „Gerät“ für ein Gerät: main = breite Spalte (Tasten, Geräte-Einstellungen), side = schmale Spalte (Tastengrenzen);
  *  Ausrichtung und Firmware kommen aus infomonitor.js dazu */
 export function devSetupHtml(d) {
@@ -125,6 +179,11 @@ function kvHtml(kv) {
     ['Ruhe L2', `<span class="num">${n0(kv.i2)} mV</span>${Number.isFinite(kv.r2) ? ` <span class="muted">roh ${n0(kv.r2)}</span>` : ''}`],
     Number.isFinite(kv.f1) && ['Frei ab', `<span class="num">${n0(kv.f1)} / ${n0(kv.f2)} mV</span>`],
     Number.isFinite(kv.r1) && ['Light-Sleep', kv.ls ? 'an' : 'aus'],
+    // ab 1.4.0: Teilbilder seit dem Start (Anzahl, Dauer des letzten), letztes volles Bild, Unterseiten im Flash
+    Number.isFinite(kv.pq) && ['Teilbilder', `<span class="num">${n0(kv.pq)}</span>${kv.pq ? ` <span class="muted">zuletzt ${n0(kv.pd)} ms</span>` : ''}`],
+    Number.isFinite(kv.fd) && ['Volles Bild', `<span class="num">${kv.fd ? `${n0(kv.fd)} ms` : '–'}</span>`],
+    Number.isFinite(kv.cs) && ['Unterseiten im Speicher', `<span class="num">${n0(kv.cs)}</span>`],
+    Number.isFinite(kv.ui) && ['Ohne Taste vor dem Abruf', `<span class="num">${kv.ui >= 3600 ? `${int(kv.ui / 3600)} h` : kv.ui >= 60 ? `${int(kv.ui / 60)} min` : `${int(kv.ui)} s`}</span>`],
   ])}${flags.length ? `<p class="small">${flags.map((f) => `<span class="badge-s">${esc(f)}</span>`).join(' ')}</p>` : ''}`;
 }
 
@@ -168,7 +227,7 @@ export function devDiagHtml(d) {
   return `<section class="eink-card soft ek-wide"><h3>Kennwerte <small class="muted">bei jedem Abruf</small></h3>${otaHtml(d, g.ota)}${kvHtml(g.kv)}</section>
     <section class="eink-card soft ek-wide"><h3>Tastendrücke (roh) <small class="muted">neueste zuerst</small></h3>${rawKeysHtml(g.keys ?? [])}</section>
     <section class="eink-card soft ek-span2"><h3>Wirkung der Tastendrücke <small class="muted">neueste zuerst</small></h3>${actsHtml(g.acts ?? [])}</section>
-    <section class="eink-card soft"><h3>Ereignisse</h3>${g.events?.length ? `<ul class="ek-log">${g.events.map((e) => `<li><span class="ek-when">${esc(ago(e.t))}</span><span>${esc(EVENT[e.kind] ?? e.kind)}${e.v ? ` ${esc(e.v)}` : ''}${Number.isFinite(e.pct) ? ` (${int(e.pct)} %)` : ''}</span></li>`).join('')}</ul>` : '<p class="muted small">Keine Ereignisse.</p>'}</section>
+    <section class="eink-card soft"><h3>Ereignisse</h3>${g.events?.length ? `<ul class="ek-log">${g.events.map((e) => `<li><span class="ek-when">${esc(ago(e.t))}</span><span>${esc(EVENT[e.kind] ?? e.kind)}${e.v ? ` ${esc(e.v)}` : ''}${Number.isFinite(e.pct) ? ` (${int(e.pct)} %)` : ''}${Number.isFinite(e.pd) || Number.isFinite(e.fd) ? ` (Teilbild ${n0(e.pd)} ms, volles Bild ${n0(e.fd)} ms)` : ''}</span></li>`).join('')}</ul>` : '<p class="muted small">Keine Ereignisse.</p>'}</section>
     <section class="eink-card soft ek-wide"><h3>Selbsttest</h3>
       <p class="small">Am Gerät erst den Einschaltknopf drücken, dann „Zurück“ 5 Sekunden halten.</p>
       ${why('Das Gerät zeigt Tasten-Spannungen, Akku, WLAN und Speicher und schickt einen Bericht hierher. Jeder Tastendruck im Selbsttest wird mit seinen Spannungen gemessen – so lassen sich die Tasten aus der Ferne einmessen.')}
@@ -191,7 +250,7 @@ export function onDevOptChange(e, reload) {
   const el = e.target.closest('[data-ek-opt]');
   if (!el) return false;
   const k = el.dataset.ekOpt;
-  const v = el.type === 'checkbox' ? el.checked : Number(el.value);
+  const v = el.type === 'checkbox' ? el.checked : el.dataset.str ? el.value : Number(el.value);
   api(`/api/eink/devices/${encodeURIComponent(el.dataset.id)}`, { method: 'PATCH', body: { opt: { [k]: v } } })
     .then(() => toast('Gespeichert – gilt beim nächsten Abruf des Geräts.', 'ok'), (ex) => { if (el.type === 'checkbox') el.checked = !el.checked; toast(ex.message, 'err'); reload(); });
   return true;
@@ -220,11 +279,42 @@ export async function onDevDiagClick(b, reload) {
     } catch (ex) { toast(ex.message, 'err'); }
     return true;
   }
+  if (k === 'ptest' || k === 'wifi') {
+    const op = b.dataset.op;
+    if (k === 'wifi' && op === 'del' && !await ask({ title: `WLAN „${b.dataset.ssid}“ entfernen?`, text: 'Das Gerät vergisst dieses WLAN beim nächsten Abruf. Das gerade genutzte und das letzte WLAN bleiben gespeichert.', ok: 'Entfernen', danger: true })) return true;
+    const body = k === 'ptest' ? { ptest: true }
+      : { wifi: op === 'cancel' ? { op, id: b.dataset.opId } : op === 'prio' ? { op, ssid: b.dataset.ssid, prio: Number(b.dataset.prio) } : { op, ssid: b.dataset.ssid } };
+    try {
+      await api(`/api/eink/devices/${encodeURIComponent(b.dataset.id)}`, { method: 'PATCH', body });
+      toast(k === 'ptest' ? 'Testmuster angefordert – kommt mit dem nächsten Abruf (Einschaltknopf drücken = sofort).' : op === 'cancel' ? 'Auftrag zurückgenommen.' : 'Gespeichert – das Gerät übernimmt es beim nächsten Abruf.', 'ok');
+      await reload();
+    } catch (ex) { toast(ex.message, 'err'); }
+    return true;
+  }
   if (k !== 'otaretry') return false;
   try {
     await api(`/api/eink/devices/${encodeURIComponent(b.dataset.id)}`, { method: 'PATCH', body: { otaRetry: true } });
     toast('Das Gerät versucht das Update beim nächsten Abruf erneut.', 'ok');
     await reload();
   } catch (ex) { toast(ex.message, 'err'); }
+  return true;
+}
+
+/** Formular „WLAN hinzufügen“: Passwort nur im Formularfeld und in der einen Anfrage, danach geleert; true = behandelt */
+export async function onDevSubmit(e, reload) {
+  const f = e.target.closest('.ek-wifi-add');
+  if (!f) return false;
+  e.preventDefault();
+  const ssid = f.elements.ssid.value, pass = f.elements.pass.value, prio = Number(f.elements.prio.value);
+  if (!ssid.trim()) { toast('Bitte den WLAN-Namen angeben.', 'warn'); return true; }
+  if (pass && (pass.length < 8 || pass.length > 63)) { toast('Passwort: 8–63 Zeichen, leer für ein offenes WLAN.', 'warn'); return true; }
+  const btn = f.querySelector('button[type="submit"]');
+  if (btn) btn.disabled = true;
+  try {
+    await api(`/api/eink/devices/${encodeURIComponent(f.dataset.id)}`, { method: 'PATCH', body: { wifi: { op: 'add', ssid, pass, prio } } });
+    f.elements.pass.value = '';
+    toast(`„${ssid}“ wartet auf das Gerät – es holt das WLAN beim nächsten Abruf und prüft es beim nächsten Aufwachen.`, 'ok');
+    await reload();
+  } catch (ex) { toast(ex.message, 'err'); if (btn) btn.disabled = false; }
   return true;
 }

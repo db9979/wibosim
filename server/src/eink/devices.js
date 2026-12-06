@@ -24,13 +24,25 @@
 //     auch ohne erkannte Taste; X-Diag dazu Ruhewerte als Rohwert, wirksame „frei ab“-Grenzen und Stand der Tastentabelle
 //   - Tasten einmessen: Spieler stößt an (d.keyCalReq → X-Config kc=1), Gerät misst und meldet (POST /api/device/keycal)
 //     → d.keyTab {rev, keys, free}; Zuordnung je Taste, Fern-Schwellen und Zurücksetzen im Spiel → X-Config kt=…
-import { randomBytes, randomInt, createHash, timingSafeEqual } from 'node:crypto';
+// Ab Firmware 1.4.0 (nur zusätzliche Kopfzeilen und Endpunkte, 1.2.x–1.3.2 laufen unverändert weiter):
+//   - Unterseiten (eink/subpages.js): frame?page=P&sub=k → X-Sub, X-Subs; Sammelabruf mit subs=1 auch die Unterseiten
+//   - Schnellwahl (X-Fav: Lieblingsseite), Tageszeit-Profile (X-Home-Page: Seite für „zurück nach …“, Sprung beim Wechsel des
+//     Zeitfensters) und Ereignis-Sprung (eilige Meldung, Battle-Start) → X-Jump: p (Profil) bzw. e (Ereignis); d.profWin, d.evDone
+//   - Firmware-Updates nur im gewählten Fenster (d.opt.upd: sofort | nachts | netzteil), nie während der Bedienung; die
+//     Spielleitung kann ein Update erzwingen (d.otaForce)
+//   - Teilaktualisierung „Test“: volles Bild spätestens alle pm Minuten, Testmuster auf Bitte (X-Config pt=1), Kennwerte
+//     pq/pd/fd (Anzahl und Dauer der Teilbilder) in X-Diag
+//   - WLANs aus dem Spiel (d.wifi, siehe wifi*): Passwort verschlüsselt mit einem Schlüssel, den nur das gekoppelte Gerät
+//     ableiten kann (oder ersatzweise EINK_WIFI_SECRET), höchstens 24 h, Abholung nur über HTTPS (GET /api/device/wifi),
+//     nach der Bestätigung des Geräts gelöscht. Nie in Logs, Diagnose oder Export. X-Nets: gespeicherte SSIDs des Geräts
+import { randomBytes, randomInt, createHash, createHmac, timingSafeEqual, createPrivateKey, createPublicKey, generateKeyPairSync, diffieHellman, createCipheriv, createDecipheriv } from 'node:crypto';
 import { tokenHash } from '../auth.js';
 import { cleanText, uid } from '../util.js';
 import { tzParts, isTradingDate, zonedTs } from '../calendar.js';
-import { PAGES, PAGE_IDS, pageSvg, setupSvg, withNotes, noteIdsOf, OPTIONAL_PAGES, NIGHT_PAGE } from './pages.js';
+import { PAGES, PAGE_IDS, pageSvg, setupSvg, withNotes, noteIdsOf, OPTIONAL_PAGES, NIGHT_PAGE, NOTE_PAGE } from './pages.js';
 import { visiblePages } from './livepages.js';
-import { markShown, urgentWaiting } from './notes.js';
+import { markShown, urgentWaiting, noteState } from './notes.js';
+import { subCount, subModel, subSvg, subsOn, SUB_PAGES, SUB_BATCH_MAX, SUB_FW } from './subpages.js';
 import { VERSION_RE } from './firmware.js';
 import { renderAll, encode, unpack2 } from './render.js';
 import { cmpVersion } from './firmware.js';
@@ -65,8 +77,21 @@ export const FORMATS = ['planes', 'bw', 'gray2', 'png'];
 export const HOME_MODES = { m10: { label: 'Nach 10 Minuten zurück zu Seite 1', secs: 600 }, h1: { label: 'Nach 1 Stunde zurück zu Seite 1', secs: 3600 }, nie: { label: 'Gewählte Seite bleibt stehen', secs: 0 } };
 export const OTA_MIN_BATTERY = 30;   // wie WIBO_OTA_MIN_BATTERY in der Firmware
 /** Geräte-Einstellungen (je Gerät, im Spiel unter Einstellungen › Infomonitor › Gerät): Vorgaben sind die sicheren Werte */
-export const OPT_DEFAULT = Object.freeze({ partial: false, fullEvery: 10, slide: false, slideMin: 2, lowBatt: 15, gray: true });
+export const OPT_DEFAULT = Object.freeze({ partial: false, fullEvery: 10, slide: false, slideMin: 2, lowBatt: 15, gray: true, fullMin: 30, upd: 'nachts' });
 export const OPT_LIMITS = { fullEvery: [2, 50], slideMin: [1, 30] };
+/** ab 1.4.0: volles Bild spätestens alle so viele Minuten (Teilaktualisierung „Test“, gegen Geisterbilder) */
+export const FULL_MIN_STEPS = [10, 30, 60, 120];
+/** ab 1.4.0: wann ein Firmware-Update installiert werden darf */
+export const UPD_MODES = Object.freeze({ sofort: 'Sofort (beim nächsten planmäßigen Abruf)', nachts: 'Nachts (in der Nachtruhe)', netzteil: 'Nur am Netzteil' });
+/** ohne Nachtruhe gilt für „nachts“ dieses Fenster (Stunden) */
+export const UPD_NIGHT_FALLBACK = Object.freeze({ from: 1, to: 5 });
+/** so lange ohne Tastendruck, bevor ein Update oder ein Sprung (Profil) kommen darf (Sekunden) */
+export const IDLE_UPDATE_S = 300, IDLE_PROFILE_S = 300, IDLE_EVENT_S = 120;
+/** Testmuster der Teilaktualisierung: Bitte verfällt nach */
+export const PTEST_REQ_MS = 2 * 3_600_000;
+/** Firmware mit Unterseiten, Schnellwahl, Profilen, Ereignis-Sprung, WLANs aus dem Spiel */
+export const FW_14 = SUB_FW;
+const fw14 = (d) => !!d?.fw && cmpVersion(d.fw, FW_14) >= 0;
 export const LOW_BATT_STEPS = [0, 10, 15, 20, 25, 30];   // 0 = keine Akku-Warnung
 export const SLIDE_STEPS = [1, 2, 5, 10, 15, 30];
 /** Akku kritisch: das Gerät zeigt „Bitte laden“ und schläft bis zum Einschaltknopf (X-Config bc) */
@@ -82,7 +107,9 @@ export function configHeader(d, now = Date.now()) {
   const o = optOf(d);
   const kt = keyTabHeader(d?.keyTab);
   const kc = keyCalPending(d, now);
-  return `pu=${o.partial ? 1 : 0};pf=${o.fullEvery};ss=${o.slide ? o.slideMin : 0};bc=${BATT_CRIT};g=${o.gray ? 1 : 0}${kt ? `;${kt}` : ''}${kc ? ';kc=1' : ''}`;
+  // ab 1.4.0: pm (volles Bild spätestens alle N Minuten), pt=1 (bitte Testmuster der Teilaktualisierung) – ältere Firmware ignoriert sie
+  const v14 = fw14(d), pt = v14 && Number.isFinite(d?.ptReq) && now - d.ptReq < PTEST_REQ_MS;
+  return `pu=${o.partial ? 1 : 0};pf=${o.fullEvery};ss=${o.slide ? o.slideMin : 0};bc=${BATT_CRIT};g=${o.gray ? 1 : 0}${kt ? `;${kt}` : ''}${kc ? ';kc=1' : ''}${v14 ? `;pm=${o.fullMin}` : ''}${pt ? ';pt=1' : ''}`;
 }
 /** wartet eine Bitte ums Einmessen der Tasten auf das Gerät? (verfällt nach KEYCAL_REQ_MS) */
 export const keyCalPending = (d, now = Date.now()) => Number.isFinite(d?.keyCalReq) && now - d.keyCalReq < KEYCAL_REQ_MS;
@@ -92,6 +119,9 @@ const DIAG_KEYS = {
   r1: [-1, 4095], r2: [-1, 4095], f1: [0, 3300], f2: [0, 3300], kr: [0, 65535], kn: [0, 6], kp: [0, 1], ls: [0, 1], us: [0, 1],
   // ab 1.3.2: Zeit vom letzten Tastendruck bis zum Bild (ms), Sammelabruf genutzt, gültige Seiten im Flash, Teilaktualisierung für das Zustandsfeld
   fi: [0, 600_000], sb: [0, 1], cv: [0, 12], zf: [0, 1],
+  // ab 1.4.0: Sekunden seit dem letzten Tastendruck, Teilbilder seit dem Start (Anzahl), Dauer des letzten Teil- und Vollbilds
+  // (ms), Testmuster gezeichnet (1), Unterseiten im Flash
+  ui: [0, 864_000], pq: [0, 65_535], pd: [0, 60_000], fd: [0, 60_000], pt: [0, 1], cs: [0, 40],
 };
 /** X-Diag „mv=4012;ma=-12;…“ → Zahlen (unbekannte Schlüssel und Unsinn fallen weg) */
 export function parseDiag(h) {
@@ -125,7 +155,7 @@ export function parseKeys(h) {
 }
 /**
  * X-Acts (ab Firmware 1.3.2): was aus jedem Tastendruck wurde. Je Eintrag „A/H/Q/ms/l1/l2“:
- *   A Aktion: N Weiter, P Zurück, R alles neu laden, W Einschaltknopf weckt aus dem Tiefschlaf, O anderes (Selbsttest, Meldung)
+ *   A Aktion: N Weiter, P Zurück, R alles neu laden, W Einschaltknopf weckt aus dem Tiefschlaf, O anderes (Selbsttest, Meldung), F Schnellwahl (ab 1.4.0)
  *   H Übernahme: S kurz, L lang (waitPress), Q während Laden/Zeichnen gedrückt (Warteschlange), W Wecken;
  *     verworfen: D Warteschlange voll, B Entprellen gescheitert (ms = Anzahl)
  *   Q Bildquelle: F Flash (frische Kopie), A ältere Kopie aus dem Flash sofort, danach Netz, N Netz, U schon angezeigt bzw.
@@ -133,14 +163,14 @@ export function parseKeys(h) {
  *   ms vom Druck (bei Q: von der Übernahme) bis zum fertigen Bild; l1/l2 Spannungen des Drucks (-1 = unbekannt)
  */
 export const ACT_TEXT = Object.freeze({
-  a: { N: 'Weiter', P: 'Zurück', R: 'Neu laden', W: 'Wecken', O: 'Anderes' },
+  a: { N: 'Weiter', P: 'Zurück', R: 'Neu laden', W: 'Wecken', O: 'Anderes', F: 'Schnellwahl' },
   how: { S: 'kurz', L: 'lang', Q: 'gemerkt (während Laden/Zeichnen)', W: 'weckt', D: 'verworfen: Warteschlange voll', B: 'verworfen: Entprellen' },
   src: { F: 'aus dem Flash', A: 'alte Kopie aus dem Flash, dann Netz', N: 'aus dem Netz', U: 'unverändert', Z: 'übersprungen', X: 'kein Bild (Fehler)', '-': 'ohne Bild' },
 });
 export function parseActs(h) {
   const out = [];
   for (const part of String(h ?? '').slice(0, 800).split(',')) {
-    const m = /^([NPRWO])\/([SLQWDB])\/([FANUZX-])\/(\d{1,6})\/(-?\d{1,4})\/(-?\d{1,4})$/.exec(part.trim());
+    const m = /^([NPRWOF])\/([SLQWDB])\/([FANUZX-])\/(\d{1,6})\/(-?\d{1,4})\/(-?\d{1,4})$/.exec(part.trim());
     if (!m || out.length >= 16) continue;
     out.push({ a: m[1], how: m[2], src: m[3], ms: Number(m[4]), l1: Number(m[5]), l2: Number(m[6]) });
   }
@@ -307,9 +337,11 @@ export const BATCH_MAX = 12;
 /** X-Have „2="abc-bw-cw",3="def-bw-cw"“ → Map Seite → ETag (Unsinn fällt weg) */
 export function parseHave(h) {
   const out = new Map();
-  for (const part of String(h ?? '').slice(0, 2000).split(',')) {
-    const m = /^\s*(\d{1,2})\s*=\s*("?[A-Za-z0-9_-]{1,80}"?)\s*$/.exec(part);
-    if (m && Number(m[1]) >= 1 && Number(m[1]) <= BATCH_MAX) out.set(Number(m[1]), m[2]);
+  for (const part of String(h ?? '').slice(0, 3000).split(',')) {
+    // ab 1.4.0 auch Unterseiten „P.k“ (Schlüssel dann als Text „P.k“)
+    const m = /^\s*(\d{1,2})(?:\.(\d))?\s*=\s*("?[A-Za-z0-9_-]{1,80}"?)\s*$/.exec(part);
+    if (!m || Number(m[1]) < 1 || Number(m[1]) > BATCH_MAX) continue;
+    if (m[2] !== undefined) { if (Number(m[2]) >= 1) out.set(`${m[1]}.${m[2]}`, m[3]); } else out.set(Number(m[1]), m[3]);
   }
   return out;
 }
@@ -404,6 +436,120 @@ export function batteryForecast(hist, now = Date.now()) {
 /** Kennung der eingeschalteten Seiten samt Reihenfolge (X-Page-Set): ändert sie sich, verwirft die Firmware ihren Seiten-Zwischenspeicher */
 export function pageSetKey(pages) { return sha(pages.join(',')).slice(0, 8); }
 
+// ---------------------------------------------------------------- ab 1.4.0: Tageszeit-Profile, Schnellwahl
+export const PROF_WINDOWS = Object.freeze({ morning: 'Morgens bis zur Eröffnung', trading: 'Während des Handels', evening: 'Abends', weekend: 'Wochenende und Feiertage' });
+export const PROF_DEFAULT = Object.freeze({ on: false, morning: 'briefing', trading: 'markt', evening: 'abend', weekend: 'auto', from: 6, to: 22 });
+/** Profil eines Spielers (fehlende Angaben = Vorgaben); Seiten als ID, 'auto' nur am Wochenende */
+export function profOf(e) {
+  const x = e?.prof && typeof e.prof === 'object' ? e.prof : {};
+  const o = { ...PROF_DEFAULT };
+  if (typeof x.on === 'boolean') o.on = x.on;
+  for (const k of Object.keys(PROF_WINDOWS)) if (typeof x[k] === 'string' && (PAGE_IDS.includes(x[k]) || (k === 'weekend' && x[k] === 'auto'))) o[k] = x[k];
+  if (Number.isInteger(x.from) && x.from >= 0 && x.from <= 12) o.from = x.from;
+  if (Number.isInteger(x.to) && x.to >= 14 && x.to <= 24) o.to = x.to;
+  return o;
+}
+/**
+ * Zeitfenster der Tageszeit-Profile: weekend (kein Handelstag), trading (Handelsphase), morning (Handelstag vor der Eröffnung),
+ * evening (Handelstag nach Börsenschluss); außerhalb from…to (nachts) null = kein Profil.
+ */
+export function profWindow(st, now, tz, prof = PROF_DEFAULT) {
+  const p = tzParts(now, tz);
+  if (p.hh < prof.from || p.hh >= prof.to) return null;
+  if (!isTradingDate(p.y, p.m, p.d)) return 'weekend';
+  if (TRADING.includes(st?.phase)) return 'trading';
+  const pre = Number.isFinite(st?.nextPreOpen) ? tzParts(st.nextPreOpen, tz) : null;
+  return pre && pre.y === p.y && pre.m === p.m && pre.d === p.d && st.nextPreOpen > now ? 'morning' : 'evening';
+}
+/** Seite eines Profilfensters unter den sichtbaren Seiten (null = nicht sichtbar). Wochenende „auto“: Wochenrückblick, sonst Abendhandel */
+export function profPage(prof, win, pages) {
+  if (!win) return null;
+  let id = prof[win];
+  if (win === 'trading' && !pages.includes(id)) id = ['markt', 'kurse'].find((x) => pages.includes(x)) ?? id;
+  if (id === 'auto') id = pages.find((x) => /^wochen/.test(x)) ?? 'abendhandel';
+  return pages.includes(id) ? id : null;
+}
+/** Lieblingsseite für die Schnellwahl: gewählte Seite, sonst Großanzeige (falls eingeschaltet), sonst Seite 1 */
+export function favPage(fav, pages) {
+  if (fav && fav !== 'auto' && pages.includes(fav)) return fav;
+  return pages.includes('gross') ? 'gross' : pages[0];
+}
+
+// ---------------------------------------------------------------- ab 1.4.0: WLANs aus dem Spiel
+// Schlüssel: Das Gerät hat seinen Lese-Schlüssel (entsteht beim Koppeln). Daraus leiten Gerät und Server mit HMAC-SHA-256 ab:
+//   store = X25519-Privatschlüssel (nur der Server, nur während einer Anfrage des Geräts); öffentlicher Teil d.wpub
+//   wire  = AES-256-GCM-Schlüssel für die Übertragung (Gerät und Server)
+// Ein Passwort aus dem Spiel wird sofort für d.wpub verschlüsselt (ECIES: kurzlebiger X25519-Schlüssel, AES-256-GCM). Den
+// Privatschlüssel gibt es nur, solange das Gerät mit seinem Schlüssel anfragt – der Server allein (Sicherung, Diagnose)
+// kann es nicht lesen. Ohne d.wpub (Gerät hat sich seit 1.4.0 noch nicht gemeldet) ersatzweise mit EINK_WIFI_SECRET
+// (Umgebung); fehlt beides, ist die Funktion aus (wifiState).
+export const WIFI_TTL_MS = 24 * 3_600_000;
+export const WIFI_OPS_MAX = 8;
+export const WIFI_SSID_MAX = 32, WIFI_PASS_MAX = 63;
+const X25519_PKCS8 = Buffer.from('302e020100300506032b656e04220420', 'hex');
+const X25519_SPKI = Buffer.from('302a300506032b656e032100', 'hex');
+const hmac = (key, label) => createHmac('sha256', Buffer.from(String(key), 'utf8')).update(label).digest();
+const b64 = (b) => Buffer.from(b).toString('base64url');
+const unb64 = (s) => Buffer.from(String(s ?? ''), 'base64url');
+const x25519Priv = (raw) => createPrivateKey({ key: Buffer.concat([X25519_PKCS8, raw]), format: 'der', type: 'pkcs8' });
+const x25519Pub = (raw) => createPublicKey({ key: Buffer.concat([X25519_SPKI, raw]), format: 'der', type: 'spki' });
+const rawPub = (k) => (k.type === 'public' ? k : createPublicKey(k)).export({ format: 'der', type: 'spki' }).subarray(-32);
+/** öffentlicher Speicher-Schlüssel eines Geräts aus seinem Lese-Schlüssel (base64url, 32 Byte) */
+export const wifiPubOf = (key) => b64(rawPub(x25519Priv(hmac(key, 'wibo-wifi-store-v1'))));
+/** Übertragungsschlüssel (wie die Firmware: HMAC-SHA-256(Lese-Schlüssel, „wibo-wifi-wire-v1“)) */
+export const wifiWireKey = (key) => hmac(key, 'wibo-wifi-wire-v1');
+const envSecret = () => { const s = String(process.env.EINK_WIFI_SECRET ?? ''); return s.length >= 16 ? s : ''; };
+function gcm(key, plain, aad = '') {
+  const iv = randomBytes(12);
+  const c = createCipheriv('aes-256-gcm', key, iv);
+  if (aad) c.setAAD(Buffer.from(aad));
+  const ct = Buffer.concat([c.update(Buffer.from(plain, 'utf8')), c.final()]);
+  return { iv: b64(iv), ct: b64(ct), tag: b64(c.getAuthTag()) };
+}
+function ungcm(key, e, aad = '') {
+  const d = createDecipheriv('aes-256-gcm', key, unb64(e.iv));
+  if (aad) d.setAAD(Buffer.from(aad));
+  d.setAuthTag(unb64(e.tag));
+  return Buffer.concat([d.update(unb64(e.ct)), d.final()]).toString('utf8');
+}
+/** Passwort für die Ablage verschlüsseln (Gerät bekannt: für d.wpub; sonst mit dem Server-Geheimnis); aad bindet an Gerät und Auftrag */
+function sealPass(d, pass, aad) {
+  if (d.wpub) {
+    const eph = generateKeyPairSync('x25519');
+    const epk = rawPub(eph.publicKey);
+    const shared = diffieHellman({ privateKey: eph.privateKey, publicKey: x25519Pub(unb64(d.wpub)) });
+    const k = createHash('sha256').update(Buffer.concat([shared, epk, Buffer.from('wibo-wifi-seal-v1')])).digest();
+    return { v: 'd', epk: b64(epk), ...gcm(k, pass, aad) };
+  }
+  const sec = envSecret();
+  if (!sec) throw new Error('WLANs aus dem Spiel sind auf diesem Server nicht eingerichtet');
+  return { v: 's', ...gcm(hmac(sec, `wibo-wifi-env-v1|${d.id}`), pass, aad) };
+}
+/** Passwort entschlüsseln – nur mit dem Lese-Schlüssel des Geräts (Abholung) bzw. dem Server-Geheimnis */
+function openPass(d, enc, key, aad) {
+  if (enc?.v === 'd') {
+    const priv = x25519Priv(hmac(key, 'wibo-wifi-store-v1'));
+    const epk = unb64(enc.epk);
+    const shared = diffieHellman({ privateKey: priv, publicKey: x25519Pub(epk) });
+    const k = createHash('sha256').update(Buffer.concat([shared, epk, Buffer.from('wibo-wifi-seal-v1')])).digest();
+    return ungcm(k, enc, aad);
+  }
+  if (enc?.v === 's' && envSecret()) return ungcm(hmac(envSecret(), `wibo-wifi-env-v1|${d.id}`), enc, aad);
+  throw new Error('nicht entschlüsselbar');
+}
+/** X-Nets (Gerät): gespeicherte SSIDs in Reihenfolge, je Eintrag prozent-kodiert, durch Komma getrennt */
+export function parseNets(h) {
+  const out = [];
+  for (const part of String(h ?? '').slice(0, 600).split(',')) {
+    if (!part || out.length >= 5) continue;
+    let s;
+    try { s = decodeURIComponent(part); } catch { continue; }
+    s = s.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, WIFI_SSID_MAX);
+    if (s) out.push(s);
+  }
+  return out;
+}
+
 export class Devices {
   /** @param {{game: any, firmware?: any, now?: () => number}} o */
   constructor({ game, firmware = null, now = () => Date.now() }) {
@@ -418,7 +564,9 @@ export class Devices {
     this.sent = new Map();
     this.stats = { pairStarts: 0, paired: 0, pairFails: 0, frames: 0, notModified: 0, softNotModified: 0, nightFrames: 0, prefetches: 0, prerenders: 0, errors: 0, renders: 0, renderMs: 0, setupScreens: 0, ota: 0, reports: 0, notesDone: 0, keyCals: 0,
       // ab 1.3.2: Sammelabrufe und ihre Seiten (davon unverändert), wiederverwendete kodierte Bilder, Abrufe mit Netzteil-Takt
-      batches: 0, batchParts: 0, batchUnchanged: 0, encodeHits: 0, chargeFrames: 0 };
+      batches: 0, batchParts: 0, batchUnchanged: 0, encodeHits: 0, chargeFrames: 0,
+      // ab 1.4.0: Unterseiten, Sprünge (Ereignis, Tageszeit-Profil), zurückgehaltene Updates, WLAN-Aufträge
+      subFrames: 0, eventJumps: 0, profileJumps: 0, otaHeld: 0, wifiOps: 0, wifiFetched: 0, wifiOk: 0, wifiFailed: 0, wifiExpired: 0 };
     /** Renderzeit je Seite seit dem Start: id → {n, ms, max} (Admin-Kennzahlen) */
     this.pageRender = new Map();
     /** Spieler, deren Seiten gerade im Hintergrund vorausgerendert werden */
@@ -532,6 +680,9 @@ export class Devices {
     const key = KEY_PREFIX + randomBytes(30).toString('base64url');
     d.keyHash = tokenHash(key);
     d.keyAt = this.now();
+    // neuer Lese-Schlüssel: Speicher-Schlüssel für WLAN-Passwörter neu (alte Aufträge sind damit nicht mehr lesbar)
+    d.wpub = wifiPubOf(key);
+    this.#wifiDrop(d, 'neu gekoppelt');
     this.byKey.set(d.keyHash, d);
     this.#save(d);
     if (x.expires < this.now()) this.pending.delete(x.id);
@@ -559,6 +710,9 @@ export class Devices {
     if (!p) return { status: 401, code: 'revoked', error: 'Konto nicht mehr vorhanden' };
     if (d.blocked) return { status: 403, code: 'blocked', error: 'Gerät von der Spielleitung gesperrt' };
     if (p.banned) return { status: 403, code: 'blocked', error: 'Konto gesperrt' };
+    // ab 1.4.0: öffentlicher Speicher-Schlüssel für WLAN-Passwörter (aus dem Lese-Schlüssel, einmalig; der Schlüssel selbst
+    // wird nie gespeichert)
+    if (!d.wpub) { try { d.wpub = wifiPubOf(key); this.dirty.add(d.id); } catch { /* ohne: Ersatz über EINK_WIFI_SECRET */ } }
     return { device: d, player: p };
   }
 
@@ -566,7 +720,7 @@ export class Devices {
    * Meldung des Geräts (Akku in %, WLAN-Stärke in dBm, Firmwareversion) – bei jedem Abruf. Ab Firmware 1.3.0 dazu Kennwerte
    * (X-Diag), Tastendrücke mit Spannungen (X-Keys) und ein Rückfall nach misslungenem Update (X-Rollback).
    */
-  report(d, { battery, rssi, fw, diag, keys, rollback, acts, wake } = {}) {
+  report(d, { battery, rssi, fw, diag, keys, rollback, acts, wake, nets } = {}) {
     const b = Number(battery), r = Number(rssi);
     if (battery !== undefined && battery !== '' && Number.isFinite(b)) {
       d.battery = Math.max(0, Math.min(100, Math.round(b)));
@@ -582,7 +736,17 @@ export class Devices {
     if (rssi !== undefined && rssi !== '' && Number.isFinite(r)) d.rssi = Math.max(-120, Math.min(0, Math.round(r)));
     if (fw) d.fw = cleanText(fw, 16).replace(/[^0-9A-Za-z.+-]/g, '') || d.fw;
     d.lastSeen = this.now();
-    if (diag) { const kv = parseDiag(diag); if (Object.keys(kv).length) d.kv = { ...kv, at: d.lastSeen }; }
+    if (diag) {
+      const kv = parseDiag(diag);
+      if (Object.keys(kv).length) {
+        // ab 1.4.0: Testmuster der Teilaktualisierung gezeichnet → Bitte erledigt, Ergebnis merken
+        if (kv.pt === 1 && Number.isFinite(d.ptReq)) { d.ptReq = null; d.ptRes = { at: d.lastSeen, pd: kv.pd ?? null, fd: kv.fd ?? null }; this.#event(d, 'testmuster', { pd: kv.pd ?? null, fd: kv.fd ?? null }); }
+        d.kv = { ...kv, at: d.lastSeen };
+      }
+    }
+    // ab 1.4.0: gespeicherte WLANs des Geräts (nur die SSIDs, nur für den Besitzer sichtbar, nie in Diagnose/Export)
+    if (nets !== undefined && nets !== null) d.nets = parseNets(nets);
+    this.#wifiExpire(d);
     const fresh = keys ? this.#keys(d, parseKeys(keys)) : [];
     if (acts) this.#acts(d, parseActs(acts), fresh);
     if (wake === 'timer' || wake === 'button') this.wakeOf.set(d.id, wake);   // nur im Speicher: Zustand „wach“ im Spiel
@@ -673,10 +837,35 @@ export class Devices {
       `Die neue Firmware ${v} lief auf „${d.name}“ nicht stabil (mehrere Starts ohne Abruf). Das Gerät ist von selbst auf die vorige Firmware zurückgefallen und versucht ${v} nicht noch einmal.`);
   }
   /** Firmware, die dieses Gerät bekommen soll (null = keine; ein fehlgeschlagenes Update wird nicht erneut angeboten) */
-  #target(d) {
+  #target(d, { wake = null, now = this.now() } = {}) {
     const v = this.fw?.info()?.version ?? null;
     if (v && d.ota?.blocked && d.ota.v === v) return null;
+    if (!v || wake === null || !d.fw || cmpVersion(v, d.fw) <= 0) return v;
+    // ab 1.4.0: nur im Update-Fenster und nie während der Bedienung (planmäßiger Abruf, 5 Minuten ohne Tastendruck)
+    if (!this.updAllowed(d, { wake, now })) { this.stats.otaHeld++; return null; }
     return v;
+  }
+  /** Update-Fenster eines Geräts jetzt offen? {open, text} – „sofort“, „nachts“ (Nachtruhe, ohne sie 1–5 Uhr), „nur am Netzteil“ */
+  updWindow(d, now = this.now()) {
+    const o = optOf(d);
+    const v = this.fw?.info()?.version ?? null;
+    if (v && d.otaForce === v) return { open: true, text: 'von der Spielleitung freigegeben' };
+    if (o.upd === 'sofort') return { open: true, text: 'sofort' };
+    if (o.upd === 'netzteil') return { open: this.charging(d), text: 'am Netzteil' };
+    const p = this.g.players.get(d.player);
+    const night = p ? this.prefs(p).night : null;
+    const tz = this.g.cfg.timezone;
+    return { open: nightWindow(night || UPD_NIGHT_FALLBACK, now, tz).on, text: night ? 'nachts (Nachtruhe)' : `nachts (${UPD_NIGHT_FALLBACK.from}–${UPD_NIGHT_FALLBACK.to} Uhr)` };
+  }
+  /** darf das Gerät bei diesem Abruf ein Update bekommen? Nur planmäßig (Wecker; ältere Firmware ohne X-Wake zählt so) und ab
+   *  1.4.0 nur nach IDLE_UPDATE_S ohne Tastendruck (X-Diag ui) – dazu das Update-Fenster */
+  updAllowed(d, { wake = '', now = this.now() } = {}) {
+    if (wake === 'button') return false;
+    if (fw14(d)) {
+      const ui = Number.isFinite(d.kv?.ui) && now - (d.kv.at ?? 0) < 120_000 ? d.kv.ui : -1;
+      if (ui < IDLE_UPDATE_S) return false;
+    }
+    return this.updWindow(d, now).open;
   }
 
   /**
@@ -830,10 +1019,188 @@ export class Devices {
       if (!LOW_BATT_STEPS.includes(n)) throw new Error('Unbekannte Schwelle für die Akku-Warnung');
       cur.lowBatt = n;
     }
+    if (o.fullMin !== undefined) {
+      const n = Number(o.fullMin);
+      if (!FULL_MIN_STEPS.includes(n)) throw new Error('Unbekannter Abstand für das volle Bild');
+      cur.fullMin = n;
+    }
+    if (o.upd !== undefined) {
+      if (!Object.hasOwn(UPD_MODES, o.upd)) throw new Error('Unbekanntes Update-Fenster');
+      cur.upd = o.upd;
+    }
     d.opt = cur;
     this.#save(d);
     return this.view(d);
   }
+  /** Testmuster der Teilaktualisierung anstoßen (ab 1.4.0): beim nächsten Abruf X-Config pt=1, das Gerät zeichnet ein volles
+   *  Bild und danach Teilbilder und meldet die Zeiten (X-Diag pd/fd, pt=1) */
+  partialTest(p, id) {
+    const d = this.#own(p, id);
+    if (!fw14(d)) throw new Error(`Das Testmuster braucht Firmware ${FW_14} oder neuer`);
+    d.ptReq = this.now();
+    this.#save(d);
+    return this.view(d);
+  }
+  /** Spielleitung: Update auf die Version des Servers erzwingen (ohne Update-Fenster; nie während der Bedienung) */
+  forceOta(id, on = true) {
+    const d = this.byId.get(String(id ?? ''));
+    if (!d || d.revoked) throw new Error('Gerät nicht gefunden');
+    const v = this.fw?.info()?.version ?? null;
+    if (on && !v) throw new Error('Keine Firmware auf dem Server');
+    d.otaForce = on ? v : null;
+    if (on && d.ota?.blocked && d.ota.v === v) d.ota = null;
+    this.#event(d, on ? 'update-erzwungen' : 'update-normal', on ? { v } : {});
+    this.#save(d);
+    return this.view(d);
+  }
+  // ---------------------------------------------------------------- WLANs aus dem Spiel (ab 1.4.0)
+  /** Steht die Funktion für dieses Gerät bereit? {ok, why} – why erklärt, warum nicht */
+  wifiState(d) {
+    if (!fw14(d)) return { ok: false, why: `Braucht Firmware ${FW_14} oder neuer auf dem Gerät. Bis dahin: am Gerät „Zurück“ halten, Einschaltknopf kurz drücken, „Zurück“ noch 3 s halten.` };
+    if (!d.wpub && !envSecret()) return { ok: false, why: 'Das Gerät hat noch keinen Schlüssel für WLAN-Passwörter (meldet es sich einmal mit Firmware 1.4.0, entsteht er), und auf diesem Server ist kein Ersatz-Geheimnis (EINK_WIFI_SECRET) eingerichtet.' };
+    return { ok: true, why: null, how: d.wpub ? 'geraet' : 'server' };
+  }
+  #wifiOps(d) {
+    if (!d.wifi || !Array.isArray(d.wifi.ops)) d.wifi = { ops: [] };
+    return d.wifi.ops;
+  }
+  /** abgelaufene Passwörter löschen (höchstens WIFI_TTL_MS auf dem Server), erledigte Aufträge nach 7 Tagen vergessen */
+  #wifiExpire(d) {
+    const ops = d.wifi?.ops;
+    if (!Array.isArray(ops) || !ops.length) return;
+    const t = this.now();
+    let ch = false;
+    for (const o of ops) {
+      if (o.state === 'wartet' && t > o.exp) { delete o.enc; o.state = 'abgelaufen'; o.why = 'Gerät hat den Auftrag nicht binnen 24 Stunden abgeholt'; this.stats.wifiExpired++; ch = true; }
+      else if (o.enc && (o.state !== 'wartet' || t > o.exp)) { delete o.enc; ch = true; }
+    }
+    const keep = ops.filter((o) => o.state === 'wartet' || o.state === 'abgeholt' || t - o.at < 7 * DAY);
+    if (keep.length !== ops.length) { d.wifi.ops = keep; ch = true; }
+    if (ch) this.dirty.add(d.id);
+  }
+  /** alle offenen Passwörter verwerfen (neu gekoppelt: mit dem alten Schlüssel verschlüsselt) */
+  #wifiDrop(d, why) {
+    for (const o of d.wifi?.ops ?? []) if (o.enc || o.state === 'wartet') { delete o.enc; o.state = 'verworfen'; o.why = why; }
+  }
+  /** offene Aufträge für das Gerät (Kopfzeile X-Wifi) */
+  wifiPending(d) {
+    this.#wifiExpire(d);
+    return (d.wifi?.ops ?? []).filter((o) => o.state === 'wartet').length;
+  }
+  /** Ansicht für den Besitzer (nie für Spielleitung, Diagnose oder Export): Zustand, SSIDs am Gerät, Aufträge ohne Passwort */
+  wifiView(d) {
+    this.#wifiExpire(d);
+    const st = this.wifiState(d);
+    return {
+      ok: st.ok, why: st.why, how: st.how ?? null, nets: Array.isArray(d.nets) ? d.nets : null, max: 5, ttlHours: WIFI_TTL_MS / 3_600_000,
+      ops: (d.wifi?.ops ?? []).map((o) => ({ id: o.id, op: o.op, ssid: o.ssid, prio: o.prio ?? 0, at: o.at, exp: o.exp, state: o.state, why: o.why ?? null })).reverse(),
+    };
+  }
+  /**
+   * WLAN-Auftrag aus dem Spiel: {op: 'add', ssid, pass, prio} | {op: 'del', ssid} | {op: 'prio', ssid, prio} | {op: 'cancel', id}.
+   * Das Passwort wird sofort verschlüsselt (sealPass) und nie zurückgegeben, geloggt oder exportiert.
+   */
+  setWifi(p, id, o) {
+    const d = this.#own(p, id);
+    const st = this.wifiState(d);
+    if (!st.ok) throw new Error(st.why);
+    if (!o || typeof o !== 'object' || Array.isArray(o)) throw new Error('WLAN-Angaben fehlen');
+    const ops = this.#wifiOps(d);
+    this.#wifiExpire(d);
+    const t = this.now();
+    if (o.op === 'cancel') {
+      const x = ops.find((y) => y.id === o.id && y.state === 'wartet');
+      if (!x) throw new Error('Auftrag nicht gefunden oder schon beim Gerät');
+      delete x.enc; x.state = 'zurückgenommen'; x.why = null;
+      this.#save(d);
+      return this.wifiView(d);
+    }
+    if (!['add', 'del', 'prio'].includes(o.op)) throw new Error('Unbekannte WLAN-Aktion');
+    const ssid = typeof o.ssid === 'string' ? o.ssid : '';
+    // eslint-disable-next-line no-control-regex
+    if (!ssid || [...ssid].length > WIFI_SSID_MAX || Buffer.byteLength(ssid) > WIFI_SSID_MAX || /[\u0000-\u001f\u007f]/.test(ssid)) throw new Error(`WLAN-Name: 1–${WIFI_SSID_MAX} Byte, ohne Steuerzeichen`);
+    let prio = 0;
+    if (o.prio !== undefined && o.prio !== null && o.prio !== '') {
+      prio = Number(o.prio);
+      if (!Number.isInteger(prio) || prio < 1 || prio > 5) throw new Error('Priorität 1 (zuerst) bis 5');
+    }
+    if (o.op === 'prio' && !prio) throw new Error('Priorität 1 (zuerst) bis 5');
+    let pass = '';
+    if (o.op === 'add') {
+      pass = typeof o.pass === 'string' ? o.pass : '';
+      // eslint-disable-next-line no-control-regex
+      if (pass && (pass.length < 8 || pass.length > WIFI_PASS_MAX || /[^ -~]/.test(pass))) throw new Error(`Passwort: 8–${WIFI_PASS_MAX} Zeichen (ohne Umlaute), leer für ein offenes WLAN`);
+      const known = (d.nets ?? []).includes(ssid);
+      if (!known && (d.nets ?? []).length >= 5 && !ops.some((y) => y.state === 'wartet' && y.op === 'del')) throw new Error('Am Gerät sind schon 5 WLANs gespeichert – bitte erst eins entfernen');
+    }
+    // ein noch wartender Auftrag für dasselbe WLAN wird ersetzt
+    for (const y of ops) if (y.state === 'wartet' && y.ssid === ssid) { delete y.enc; y.state = 'ersetzt'; y.why = null; }
+    if (ops.filter((y) => y.state === 'wartet').length >= WIFI_OPS_MAX) throw new Error('Zu viele offene WLAN-Aufträge – bitte warten, bis das Gerät sie abgeholt hat');
+    const x = { id: randomBytes(6).toString('hex'), op: o.op, ssid, prio, at: t, exp: t + WIFI_TTL_MS, state: 'wartet' };
+    if (o.op === 'add') x.enc = sealPass(d, pass, `${d.id}|${x.id}|${ssid}`);
+    ops.push(x);
+    if (ops.length > 20) ops.splice(0, ops.length - 20);
+    this.stats.wifiOps++;
+    this.#save(d);
+    return this.wifiView(d);
+  }
+  /**
+   * Abholung durch das Gerät (GET /api/device/wifi, nur über HTTPS): Passwörter mit dem Schlüssel des Geräts entschlüsselt
+   * und für die Übertragung mit seinem Übertragungsschlüssel neu verschlüsselt (AES-256-GCM, Zusatzdaten = Auftrags-ID).
+   * key = Lese-Schlüssel der Anfrage (nie gespeichert).
+   */
+  wifiFetch(d, key) {
+    this.#wifiExpire(d);
+    const wk = wifiWireKey(key);
+    const out = [];
+    for (const o of d.wifi?.ops ?? []) {
+      if (o.state !== 'wartet') continue;
+      const x = { id: o.id, op: o.op, ssid: o.ssid, prio: o.prio ?? 0 };
+      if (o.op === 'add') {
+        let pass;
+        try { pass = openPass(d, o.enc, key, `${d.id}|${o.id}|${o.ssid}`); } catch { delete o.enc; o.state = 'fehler'; o.why = 'Passwort nicht lesbar (Gerät neu gekoppelt?) – bitte neu eingeben'; this.dirty.add(d.id); continue; }
+        Object.assign(x, gcm(wk, pass, o.id));
+      }
+      out.push(x);
+    }
+    if (out.length) this.stats.wifiFetched += out.length;
+    return { ops: out };
+  }
+  /**
+   * Bestätigung des Geräts (POST /api/device/wifi/ack): {got: [id…]} = empfangen (Passwort auf dem Server sofort gelöscht),
+   * {res: [{id, ok, why}]} = beim nächsten Aufwachen geprüft (ok: verbunden und übernommen; sonst behält das Gerät die alten
+   * WLANs und nennt den Grund).
+   */
+  wifiAck(d, body = {}) {
+    const ops = d.wifi?.ops ?? [];
+    const b = body && typeof body === 'object' ? body : {};
+    let n = 0;
+    for (const id of Array.isArray(b.got) ? b.got.slice(0, 20) : []) {
+      const o = ops.find((y) => y.id === String(id));
+      if (!o) continue;
+      delete o.enc;
+      if (o.state === 'wartet') { o.state = o.op === 'add' ? 'abgeholt' : 'übernommen'; n++; }
+    }
+    for (const r of Array.isArray(b.res) ? b.res.slice(0, 20) : []) {
+      const o = ops.find((y) => y.id === String(r?.id ?? ''));
+      // Entfernen/Priorität: Empfang und Ergebnis kommen in derselben Rückmeldung (got setzt schon „übernommen“)
+      if (!o || !(['abgeholt', 'wartet'].includes(o.state) || (o.op !== 'add' && o.state === 'übernommen'))) continue;
+      delete o.enc;
+      o.state = r.ok ? 'übernommen' : 'fehler';
+      o.why = r.ok ? null : cleanText(String(r.why ?? 'Verbindung fehlgeschlagen'), 80);
+      n++;
+      if (r.ok) { if (o.op === 'add') this.stats.wifiOk++; }
+      else if (o.op === 'add') {
+        this.stats.wifiFailed++;
+        this.#event(d, 'wlan-fehler', {});
+        this.#notify(d, 'einkfw', `Infomonitor „${d.name}“: neues WLAN nicht übernommen`,
+          `Das Gerät konnte sich mit dem WLAN aus dem Spiel nicht verbinden (${o.why}) und behält seine bisherigen WLANs. Details unter Einstellungen › Infomonitor › Gerät.`);
+      }
+    }
+    if (n) this.#save(d);
+    return { ok: true, n };
+  }
+
   /** fehlgeschlagenes Update erneut anbieten (Spieler) */
   retryOta(p, id) {
     const d = this.#own(p, id);
@@ -871,6 +1238,8 @@ export class Devices {
     return {
       pages: pages.length ? [...new Set(pages)] : ['markt'], mode: Object.hasOwn(REFRESH_MODES, e.mode) ? e.mode : 'boerse', home: Object.hasOwn(HOME_MODES, e.home) ? e.home : 'm10',
       night, nightKey: nightKey(night),
+      // ab 1.4.0: Unterseiten je Seite, Lieblingsseite (Schnellwahl), Tageszeit-Profile, Ereignis-Sprung
+      subs: subsOn(p), fav: typeof e.fav === 'string' && PAGE_IDS.includes(e.fav) ? e.fav : 'auto', prof: profOf(e), ev: e.ev !== false,
     };
   }
   /** Nachtruhe aus der Eingabe: 'aus' | '22-7' | '23-6' | {from, to} (ganze Stunden 0–23, verschieden) → {from, to} oder false */
@@ -884,8 +1253,35 @@ export class Devices {
     }
     throw new Error('Unbekannte Nachtruhe');
   }
-  setPrefs(p, { pages, mode, home, night } = {}) {
+  setPrefs(p, { pages, mode, home, night, subs, fav, prof, ev } = {}) {
     const cur = this.prefs(p);
+    if (subs !== undefined) {
+      if (!subs || typeof subs !== 'object' || Array.isArray(subs)) throw new Error('Unterseiten: je Seite an oder aus');
+      const next = { ...(p.eink?.subs ?? {}) };
+      for (const [k, v] of Object.entries(subs)) { if (!Object.hasOwn(SUB_PAGES, k) || typeof v !== 'boolean') throw new Error('Unterseiten: unbekannte Seite'); next[k] = v; }
+      p.eink = { ...(p.eink ?? {}), subs: next };
+    }
+    if (fav !== undefined) {
+      if (fav !== 'auto' && !PAGE_IDS.includes(fav)) throw new Error('Unbekannte Lieblingsseite');
+      p.eink = { ...(p.eink ?? {}), fav };
+    }
+    if (prof !== undefined) {
+      if (!prof || typeof prof !== 'object' || Array.isArray(prof)) throw new Error('Tageszeit-Profile fehlen');
+      const next = { ...profOf(p.eink) };
+      if (prof.on !== undefined) { if (typeof prof.on !== 'boolean') throw new Error('Tageszeit-Profile: an oder aus'); next.on = prof.on; }
+      for (const k of Object.keys(PROF_WINDOWS)) {
+        if (prof[k] === undefined) continue;
+        if (!PAGE_IDS.includes(prof[k]) && !(k === 'weekend' && prof[k] === 'auto')) throw new Error('Tageszeit-Profile: unbekannte Seite');
+        next[k] = prof[k];
+      }
+      if (prof.from !== undefined) { const n = Number(prof.from); if (!Number.isInteger(n) || n < 0 || n > 12) throw new Error('Tageszeit-Profile: Beginn 0–12 Uhr'); next.from = n; }
+      if (prof.to !== undefined) { const n = Number(prof.to); if (!Number.isInteger(n) || n < 14 || n > 24) throw new Error('Tageszeit-Profile: Ende 14–24 Uhr'); next.to = n; }
+      p.eink = { ...(p.eink ?? {}), prof: next };
+    }
+    if (ev !== undefined) {
+      if (typeof ev !== 'boolean') throw new Error('Ereignis-Sprung: an oder aus');
+      p.eink = { ...(p.eink ?? {}), ev };
+    }
     const list = Array.isArray(pages) ? [...new Set(pages.map(String))].filter((x) => PAGE_IDS.includes(x)) : cur.pages;
     if (!list.length) throw new Error('Mindestens eine Seite muss eingeschaltet bleiben');
     if (mode !== undefined && !Object.hasOwn(REFRESH_MODES, mode)) throw new Error('Unbekannte Aktualisierung');
@@ -910,12 +1306,15 @@ export class Devices {
   }
 
   /** Bild einer Seite (zwischengespeichert); liefert {hash, stand, levels, gray2} */
-  #image(p, id, { index, count, battery, wifi = null, update = null, rest = null, pre = false, stamp = null, sleep = false }) {
-    const key = `${p.id}|${id}|${index}/${count}|${stamp ?? ''}|${Number.isFinite(battery) ? Math.round(battery / 5) : '-'}|${wifi ?? ''}|${update ?? ''}|${rest ?? ''}|${sleep ? 's' : ''}${['merkliste', 'briefing', NIGHT_PAGE].includes(id) ? `|${(p.watch ?? []).join(',')}` : ''}`;
+  #image(p, id, { index, count, battery, wifi = null, update = null, rest = null, pre = false, stamp = null, sleep = false, sub = 0, overview = null }) {
+    const key = `${p.id}|${id}${sub ? `.${sub}` : ''}|${index}/${count}|${stamp ?? ''}|${Number.isFinite(battery) ? Math.round(battery / 5) : '-'}|${wifi ?? ''}|${update ?? ''}|${rest ?? ''}|${sleep ? 's' : ''}${['merkliste', 'briefing', NIGHT_PAGE].includes(id) ? `|${(p.watch ?? []).join(',')}` : ''}`;
     const t = this.now();
     let c = this.cache.get(key);
     if (c && t - c.at < CACHE_MS) return c;
-    const m = withNotes(this.g, p, id, { index, count, battery, wifi, update, rest, sleep, now: t, memo: this.#memo(p) });
+    const ctx = { index, count, battery, wifi, update, rest, sleep, now: t, memo: this.#memo(p) };
+    // ab 1.4.0: Unterseite k einer Seite (eink/subpages.js) aus dem Modell ihrer Übersicht
+    const m = sub ? subModel(this.g, p, overview, sub, ctx) : withNotes(this.g, p, id, ctx);
+    if (!m) throw new Error('Unterseite gibt es nicht');
     const hash = sha(JSON.stringify(m) + (stamp ?? '')).slice(0, 20);
     if (c && c.hash === hash) { c.at = t; return c; }
     const tz = this.g.cfg.timezone;
@@ -923,14 +1322,15 @@ export class Devices {
     // feste Takte: Uhrzeit des Abrufs (jedes Mal ein neues Bild); sonst Uhrzeit der letzten inhaltlichen Änderung
     const stand = stamp ?? `${String(tp.hh).padStart(2, '0')}:${String(tp.mm).padStart(2, '0')}`;
     const t0 = Date.now();
-    const r = renderAll(pageSvg(m, stand), { png: false });   // PNG nur für die Vorschau (encode), nicht für Geräte
+    const r = renderAll(sub ? subSvg(m, stand, pageSvg) : pageSvg(m, stand), { png: false });   // PNG nur für die Vorschau (encode), nicht für Geräte
     const ms = Date.now() - t0;
     this.stats.renders++;
     this.stats.renderMs += ms;
     if (pre) this.stats.prerenders++;
-    const pr = this.pageRender.get(id) ?? { n: 0, ms: 0, max: 0 };
+    const rk = sub ? `${id}.sub` : id;
+    const pr = this.pageRender.get(rk) ?? { n: 0, ms: 0, max: 0 };
     pr.n++; pr.ms += ms; pr.max = Math.max(pr.max, ms);
-    this.pageRender.set(id, pr);
+    this.pageRender.set(rk, pr);
     c = { hash, stand, levels: r.levels, gray2: r.gray2, at: t, notes: noteIdsOf(m), model: m };
     this.cache.delete(key);
     this.cache.set(key, c);
@@ -968,16 +1368,36 @@ export class Devices {
    * Ab Firmware 1.3.0 kommen dazu: config (X-Config, Geräte-Einstellungen) und note (X-Note, Kennung der Meldung im Band).
    * @returns {{body: Buffer|null, etag: string, refresh: number, page: number, pages: number, pageId: string, pageSet: string, firmware: string|null, orient: number, home: number, rest: number|null, config: string, note: string}}
    */
-  frame(d, p, { page = 1, fmt = 'planes', rot = 'cw', etag = '', wake = '', prefetch = false } = {}) {
+  frame(d, p, { page = 1, fmt = 'planes', rot = 'cw', etag = '', wake = '', prefetch = false, sub = 0 } = {}) {
     if (!FORMATS.includes(fmt)) throw new Error('Unbekanntes Format');
     const now = this.now(), tz = this.g.cfg.timezone;
     const pr = this.prefs(p);
     // bedingte Seiten (Battle live nur im Battle, Abend- & Wochenendhandel nur außerhalb der Börsenzeit, livepages.js)
     const pages = visiblePages(this.g, p, pr.pages);
     const n = pages.length;
-    const i = ((Math.max(1, Math.floor(Number(page) || 1)) - 1) % n);
+    let i = ((Math.max(1, Math.floor(Number(page) || 1)) - 1) % n);
+    let k = Math.max(0, Math.min(9, Math.floor(Number(sub) || 0)));
     const nw = nightWindow(pr.night, now, tz);
     const nightImg = nw.on && (wake === 'timer' || (!wake && i === 0));
+    const st = this.g.clock.state(now);
+    // ab 1.4.0: Ereignis-Sprung und Tageszeit-Profil – nur planmäßig (Wecker), nur ohne Bedienung, nie in der Nachtruhe
+    const v14 = fw14(d);
+    let jump = '', jumpSym = null;
+    if (v14 && !prefetch && !nightImg && wake === 'timer') {
+      const ui = Number.isFinite(d.kv?.ui) && now - (d.kv.at ?? 0) < 120_000 ? d.kv.ui : -1;
+      const ev = pr.ev && ui >= IDLE_EVENT_S ? this.#eventJump(d, p, pages, now) : null;
+      const win = pr.prof.on ? profWindow(st, now, tz, pr.prof) : null;
+      // Wechsel des Zeitfensters: einmal springen, sofern niemand das Gerät bedient (Bedienung geht vor). „Seite halten“
+      // (Seite bleibt stehen): nur nach mindestens 30 Minuten ohne Tastendruck
+      const first = d.profWin === undefined;
+      const changed = pr.prof.on && !first && win !== d.profWin;
+      if (pr.prof.on && (first || d.profWin !== win)) { d.profWin = win; this.dirty.add(d.id); }
+      if (ev) { i = pages.indexOf(ev.id); k = 0; jump = 'e'; jumpSym = ev.sym ?? null; }
+      else if (changed && win && ui >= (HOME_MODES[pr.home].secs ? IDLE_PROFILE_S : 1800)) {
+        const id = profPage(pr.prof, win, pages);
+        if (id) { i = pages.indexOf(id); k = 0; jump = 'p'; }
+      }
+    }
     const id = nightImg ? NIGHT_PAGE : pages[i];
     // feste Takte („Alle 15 Minuten“, „Stündlich“): jeder Abruf zeichnet neu, mit der Uhrzeit des Abrufs – sonst sähe das
     // Bild bei ruhigem Markt (Wochenende) wie eingefroren aus. „Nach Börsenzeit“ und „Akku schonen“ sparen weiter (304).
@@ -987,9 +1407,13 @@ export class Devices {
       stamp: fixed ? `${String(tpn.hh).padStart(2, '0')}:${String(tpn.mm).padStart(2, '0')}` : null,
       // Zustandsfeld „Schläft · Einschaltknopf“ (pages.js SLEEP_FIELD) nur für Firmware, die es kennt (ab 1.3.2)
       sleep: !!d.fw && cmpVersion(d.fw, '1.3.2') >= 0 };
-    const img = this.#image(p, id, { index: i + 1, count: nightImg ? 0 : n, ...look, rest: nightImg ? nw.label : null });
+    let img = this.#image(p, id, { index: i + 1, count: nightImg ? 0 : n, ...look, rest: nightImg ? nw.label : null });
+    // ab 1.4.0: Unterseiten (Einträge der Seite einzeln); der Ereignis-Sprung zu einem Kursalarm öffnet den Eintrag des Werts
+    const subs = v14 && !nightImg ? subCount(p, img.model) : 0;
+    if (jumpSym && subs) { const j = (img.model?.data?.items ?? []).slice(0, subs).findIndex((x) => x?.sym === jumpSym); if (j >= 0) k = j + 1; }
+    if (k > subs) k = 0;
+    if (k > 0) img = this.#image(p, id, { index: i + 1, count: n, ...look, sub: k, overview: img.model });
     const tag = `"${img.hash}-${fmt}-${rot}"`;
-    const st = this.g.clock.state(now);
     if (!prefetch) markShown(this.g, p, img.notes, now);   // angezeigte Benachrichtigungen: Zeit bis „gezeigt“ läuft
     // Takt je Seite und am Netzteil (pageSecs, ab 1.3.2); in der Nachtruhe bleibt es bei ihrem Ende
     const charging = !nw.on && this.charging(d);
@@ -999,12 +1423,13 @@ export class Devices {
     d.fetches++;
     if (prefetch) this.stats.prefetches++;
     else { d.lastPage = i + 1; d.nextAt = now + refresh * 1000; d.restTo = nw.on ? d.nextAt : null; }
+    if (jump) this.stats[jump === 'e' ? 'eventJumps' : 'profileJumps']++;
     this.dirty.add(d.id);
     // Firmware mit Seiten-Zwischenspeicher holt gleich die übrigen Seiten: im Hintergrund vorausrendern
     if (!prefetch && !nightImg && n > 1 && d.fw && cmpVersion(d.fw, '1.2.0') >= 0) this.#prerender(p, pages, i, look, fmt, rot);
     // Hat das Gerät schon dieses Bild – oder eins, das sich davon nur unwesentlich unterscheidet?
     const have = String(etag ?? '').split(',').map((s) => s.trim().replace(/^W\//, '')).filter(Boolean);
-    const sk = `${d.id}|${i}|${id}|${fmt}|${rot}`;
+    const sk = `${d.id}|${i}|${id}|${k}|${fmt}|${rot}`;
     const prev = this.sent.get(sk);
     let out = tag, same = have.includes(tag);
     if (!fixed && !same && prev && prev.tag !== tag && have.includes(prev.tag)) {
@@ -1018,11 +1443,37 @@ export class Devices {
     }
     if (same) { d.notModified++; this.stats.notModified++; } else this.stats.frames++;
     if (nightImg && !same) this.stats.nightFrames++;
+    if (k > 0) this.stats.subFrames++;
+    // ab 1.4.0: Lieblingsseite (Schnellwahl) und Seite für „zurück nach …“ (Tageszeit-Profil, sonst 1)
+    const homeId = pr.prof.on ? profPage(pr.prof, profWindow(st, now, tz, pr.prof), pages) : null;
     return {
       body: same ? null : this.#encode(img, fmt, rot), etag: out, refresh, page: i + 1, pages: n, pageId: nightImg ? 'nacht' : id, pageSet: pageSetKey(pages),
-      firmware: this.#target(d), orient: orientFlags(orientOf(d)), home: HOME_MODES[pr.home].secs, rest: nw.on ? refresh : null,
+      firmware: this.#target(d, { wake, now }), orient: orientFlags(orientOf(d)), home: HOME_MODES[pr.home].secs, rest: nw.on ? refresh : null,
       config: configHeader(d, this.now()), note: img.model?.band?.id ?? '',
+      ...(v14 ? { sub: k, subs, fav: pages.indexOf(favPage(pr.fav, pages)) + 1, homePage: homeId ? pages.indexOf(homeId) + 1 : 1, jump, wifi: this.wifiPending(d) } : {}),
     };
+  }
+
+  /** Ereignis-Sprung (ab 1.4.0): Ziel für die nächste eilige Meldung bzw. einen Battle-Start, je Ereignis nur einmal; null = keiner */
+  #eventJump(d, p, pages, now) {
+    const done = Array.isArray(d.evDone) ? d.evDone : (d.evDone = []);
+    const mark = (key) => { done.push(key); if (done.length > 40) done.splice(0, done.length - 40); this.dirty.add(d.id); };
+    const pick = (...ids) => ids.find((x) => pages.includes(x)) ?? null;
+    let b = null;
+    try { b = this.g.bat?.active?.(p.id) ?? null; } catch { b = null; }
+    if (b?.id && !done.includes(`b:${b.id}`)) {
+      mark(`b:${b.id}`);
+      const id = pick('battle', NOTE_PAGE);
+      if (id) return { id };
+    }
+    const x = noteState(p, now).open.find((y) => y.urgent && !done.includes(`n:${y.id}`));
+    if (!x) return null;
+    mark(`n:${x.id}`);
+    let id = null;
+    if (x.cat === 'alert') id = pick('kurse', 'gross');
+    else if (x.cat === 'orders') id = pages.find((y) => /^depot/.test(y)) ?? pick('markt');
+    id ??= pick(NOTE_PAGE);
+    return id ? { id, sym: typeof x.sym === 'string' ? x.sym : null } : null;
   }
 
   /**
@@ -1053,17 +1504,35 @@ export class Devices {
    * Anfragen dran (setImmediate), das Rendern blockiert den Server also nicht am Stück.
    * @returns {Promise<{parts: {page: number, status: number, etag: string, pageId: string, body: Buffer|null}[], pages: number, pageSet: string}>}
    */
-  async frames(d, p, { fmt = 'bw', rot = 'cw', have = new Map(), skip = 0 } = {}) {
+  async frames(d, p, { fmt = 'bw', rot = 'cw', have = new Map(), skip = 0, subs = false } = {}) {
     const pages = visiblePages(this.g, p, this.prefs(p).pages);
     const n = Math.min(pages.length, BATCH_MAX);
     const parts = [];
     this.stats.batches++;
+    // ab 1.4.0 (subs = true, nur wenn die Firmware es anfordert): je Seite die Zahl der Unterseiten und die Unterseiten
+    // selbst (höchstens SUB_BATCH_MAX insgesamt; zuerst die der angezeigten Seite skip). have: „P.k“ → ETag der Kopie
+    const subOf = new Map();
     for (let k = 1; k <= n; k++) {
-      if (k === skip) continue;
+      if (k === skip && !subs) continue;
       if (parts.length) await new Promise((r) => setImmediate(r));
-      const f = this.frame(d, p, { page: k, fmt, rot, etag: have.get(k) ?? '', wake: 'button', prefetch: true });
-      parts.push({ page: f.page, status: f.body ? 200 : 304, etag: f.etag, pageId: f.pageId, body: f.body });
+      const f = this.frame(d, p, { page: k, fmt, rot, etag: k === skip ? '' : have.get(k) ?? '', wake: 'button', prefetch: true });
+      if (subs && f.subs) subOf.set(k, f.subs);
+      if (k === skip) continue;
+      parts.push({ page: f.page, sub: 0, subs: f.subs ?? 0, status: f.body ? 200 : 304, etag: f.etag, pageId: f.pageId, body: f.body });
       if (!f.body) this.stats.batchUnchanged++;
+    }
+    if (subs) {
+      let left = SUB_BATCH_MAX;
+      const order = [...subOf.keys()].sort((a, b) => (a === skip ? -1 : b === skip ? 1 : a - b));
+      for (const k of order) {
+        for (let j = 1; j <= subOf.get(k) && left > 0; j++, left--) {
+          await new Promise((r) => setImmediate(r));
+          const f = this.frame(d, p, { page: k, sub: j, fmt, rot, etag: have.get(`${k}.${j}`) ?? '', wake: 'button', prefetch: true });
+          if (f.sub !== j) continue;
+          parts.push({ page: f.page, sub: j, subs: f.subs, status: f.body ? 200 : 304, etag: f.etag, pageId: f.pageId, body: f.body });
+          if (!f.body) this.stats.batchUnchanged++;
+        }
+      }
     }
     this.stats.batchParts += parts.length;
     return { parts, pages: pages.length, pageSet: pageSetKey(pages) };
@@ -1099,7 +1568,10 @@ export class Devices {
     if (!target || !d.fw) return { state: 'unbekannt', target, foot: null };
     if (cmpVersion(target, d.fw) <= 0) return { state: 'aktuell', target, foot: null };
     if (Number.isFinite(d.battery) && d.battery < OTA_MIN_BATTERY) return { state: 'wartet', target, foot: `Update ${target} ab ${OTA_MIN_BATTERY} % Akku` };
-    return { state: 'verfügbar', target, foot: `Update ${target} wird installiert` };
+    // ab 1.4.0: Update-Fenster (nachts, am Netzteil); die Fußzeile nennt es, solange es zu ist
+    const w = this.updWindow(d);
+    if (!w.open) return { state: 'geplant', target, foot: `Update ${target} ${w.text === 'am Netzteil' ? 'am Netzteil' : 'nachts'}`, window: w.text };
+    return { state: 'verfügbar', target, foot: `Update ${target} wird installiert`, window: w.text };
   }
 
   /** PNG-Vorschau einer Seite für den Spieler (ohne Gerät) */
@@ -1132,14 +1604,22 @@ export class Devices {
       id: d.id, name: d.name, model: d.model, created: d.created, lastSeen: d.lastSeen, battery: d.battery, rssi: d.rssi, fw: d.fw, blocked: !!d.blocked, ready: !!d.keyHash, fetches: d.fetches,
       orient: orientOf(d), update: this.updateState(d), power: this.powerState(d), forecast: fc ? { days: fc.days === Infinity ? 999 : fc.days, text: fc.text } : null,
       opt: optOf(d), diag: this.diagView(d), keys: this.keysView(d),
+      // ab 1.4.0: neue Funktionen der Firmware, Update-Fenster, Testmuster der Teilaktualisierung (ohne WLAN-Daten: wifiView)
+      fw14: fw14(d), updWindow: this.updWindow(d).text, otaForced: !!d.otaForce && d.otaForce === (this.fw?.info()?.version ?? null),
+      ptest: { requested: Number.isFinite(d.ptReq) && this.now() - d.ptReq < PTEST_REQ_MS ? d.ptReq : null, last: d.ptRes ?? null },
     };
   }
+  /** Ansicht für den Besitzer: dazu die WLAN-Verwaltung (SSIDs am Gerät, Aufträge – nie Passwörter) */
+  ownView(d) { return { ...this.view(d), wifi: this.wifiView(d) }; }
 
   state(p) {
     return {
-      devices: this.mine(p.id).map((d) => this.view(d)), prefs: this.prefs(p), pages: PAGES, modes: REFRESH_MODES, homes: Object.fromEntries(Object.entries(HOME_MODES).map(([k, v]) => [k, v.label])), max: MAX_DEVICES,
+      devices: this.mine(p.id).map((d) => this.ownView(d)), prefs: this.prefs(p), pages: PAGES, modes: REFRESH_MODES, homes: Object.fromEntries(Object.entries(HOME_MODES).map(([k, v]) => [k, v.label])), max: MAX_DEVICES,
       nights: NIGHT_LABELS,
       firmware: this.fw?.info() ?? null,
+      // ab 1.4.0: Auswahl für Unterseiten, Tageszeit-Profile, Update-Fenster, Vollbild-Abstand
+      subPages: Object.fromEntries(Object.entries(SUB_PAGES).map(([k, v]) => [k, v.label])), profWindows: PROF_WINDOWS, profWindow: profWindow(this.g.clock.state(this.now()), this.now(), this.g.cfg.timezone, this.prefs(p).prof),
+      updModes: UPD_MODES, fullMinSteps: FULL_MIN_STEPS, fw14: FW_14,
     };
   }
 
@@ -1210,6 +1690,11 @@ export class Devices {
       const m = this.prefs(p);
       modes[m.mode] = (modes[m.mode] ?? 0) + 1;
       modes[`nacht:${m.nightKey}`] = (modes[`nacht:${m.nightKey}`] ?? 0) + 1;
+      // ab 1.4.0 (nur Zählungen): Tageszeit-Profile, Ereignis-Sprung aus, eigene Lieblingsseite, Unterseiten je Seite
+      if (m.prof.on) modes.profile = (modes.profile ?? 0) + 1;
+      if (!m.ev) modes.ereignisSprungAus = (modes.ereignisSprungAus ?? 0) + 1;
+      if (m.fav !== 'auto') modes.lieblingsseite = (modes.lieblingsseite ?? 0) + 1;
+      for (const [k, on] of Object.entries(m.subs)) if (on) modes[`unterseiten:${k}`] = (modes[`unterseiten:${k}`] ?? 0) + 1;
     }
     return {
       devices: live.length, players: new Set(live.map((d) => d.player)).size, active24h: live.filter((d) => d.lastSeen && t - d.lastSeen < DAY).length,
@@ -1220,6 +1705,10 @@ export class Devices {
       geraeteEinstellungen: {
         teilaktualisierung: live.filter((d) => optOf(d).partial).length, diashow: live.filter((d) => optOf(d).slide).length,
         graustufenAus: live.filter((d) => !optOf(d).gray).length, akkuWarnungAus: live.filter((d) => !optOf(d).lowBatt).length,
+        // ab 1.4.0: Update-Fenster je Gerät, erzwungene Updates, Geräte mit WLAN-Verwaltung aus dem Spiel (nur Zählungen)
+        updateFenster: Object.fromEntries(Object.keys(UPD_MODES).map((k) => [k, live.filter((d) => optOf(d).upd === k).length])),
+        updateErzwungen: live.filter((d) => d.otaForce).length, wlanAusDemSpielBereit: live.filter((d) => this.wifiState(d).ok).length,
+        wlanServerGeheimnis: !!envSecret(),
       },
       updates: { fehlgeschlagen: live.filter((d) => d.ota?.blocked && !d.ota.rb).length, rueckfall: live.filter((d) => d.ota?.rb).length, offen: live.filter((d) => d.ota?.open).length },
     };

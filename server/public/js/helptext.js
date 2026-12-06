@@ -1471,11 +1471,13 @@ export const MANUAL = [
         'Ein Druck auf den Einschaltknopf öffnet das Einrichtungs-WLAN erneut.',
       ], tip: 'Von Hand geht es jederzeit mit der Geste <b>WLANs verwalten</b> (siehe „Gesten beim Einschalten“). Dort lassen sich WLANs auch löschen.' },
       { h: 'Tastenbelegung', text: 'Das Gerät hat zwei Seitentasten, ' + K('Weiter') + ' und ' + K('Zurück') + ', und den Einschaltknopf. Die Seitentasten wirken, solange das Gerät wach ist.', table: { head: ['Taste', 'Wirkung'], rows: [
-        [`${K('Weiter')} oder ${K('Zurück')} kurz`, 'eine Seite vor oder zurück'],
-        [`${K('Weiter')} oder ${K('Zurück')} lang`, 'alle Seiten sofort neu laden'],
+        [`${K('Weiter')} oder ${K('Zurück')} kurz`, 'eine Seite vor oder zurück. Ab Firmware 1.4.0 auf Seiten mit Unterseiten ein Eintrag vor oder zurück.'],
+        [`${K('Weiter')} oder ${K('Zurück')} lang`, 'alle Seiten sofort neu laden. Ab Firmware 1.4.0 auf Seiten mit Unterseiten: gleich zur nächsten oder vorigen Seite.'],
         [`${K('Weiter')} 3 s halten ${FW('1.3.0')}`, 'Meldung im Band als erledigt markieren. Sie gilt dann auch im Posteingang als gelesen.'],
         [`${K('Zurück')} 5 s halten ${FW('1.3.0')}`, '<b>Selbsttest</b> starten'],
         [`${K('Einschaltknopf')} kurz`, 'aufwecken und eine Seite weiterblättern'],
+        [`${K('Einschaltknopf')} zweimal kurz ${FW('1.4.0')}`, '<b>Schnellwahl</b>: springt auf deine Lieblingsseite, auch aus dem Schlaf'],
+        [`${K('Einschaltknopf')} 1 s ${FW('1.4.0')}`, 'alle Seiten sofort neu laden'],
         [`${K('Einschaltknopf')} 3 s halten ${FW('1.2.1')}`, 'ausschalten. Das Display zeigt „Ausgeschaltet“, bis du den Einschaltknopf wieder kurz drückst.'],
       ] } },
       { h: 'Gesten beim Einschalten', text: 'Diese Gesten beginnen mit gehaltener Seitentaste und einem kurzen Druck auf den Einschaltknopf.', table: { head: ['Geste', 'Wirkung'], rows: [
@@ -1570,6 +1572,35 @@ export const MANUAL = [
         ['Akku-Warnung', 'Benachrichtigung ab 15 %'],
         ['Graustufen', 'erlauben oder immer schwarzweiß'],
       ], note: 'Läuft ein Update nicht stabil, fällt das Gerät von selbst auf die vorige Firmware zurück. Du bekommst dann eine Meldung.' },
+      { h: 'Unterseiten', badge: 'ab Firmware 1.4.0', text: 'Auf manchen Seiten blätterst du durch einzelne Einträge. Welche Seiten Unterseiten haben, wählst du unter Einstellungen → Infomonitor → Seiten.', defs: [
+        ['Kurse', 'je Wert die Großanzeige (Vorgabe: an)'],
+        ['Merkliste', 'je Wert die Großanzeige (Vorgabe: aus)'],
+        ['Börsennachrichten', 'je Meldung eine ganze Seite (Vorgabe: an)'],
+        ['Benachrichtigungen', 'je Meldung eine ganze Seite (Vorgabe: an)'],
+      ], list: [
+        `${K('Weiter')} kurz geht von der Übersicht zum ersten Eintrag, dann weiter bis zum letzten (höchstens fünf), danach zur nächsten Seite.`,
+        `${K('Weiter')} oder ${K('Zurück')} lang wechselt gleich die Seite.`,
+        'Unterseiten liegen im Speicher des Geräts und gehen ohne WLAN, solange Platz ist. Sonst holt das Gerät sie beim Blättern.',
+      ] },
+      { h: 'Schnellwahl und Sprünge', badge: 'ab Firmware 1.4.0', text: 'Unter Einstellungen → Infomonitor → Seiten:', defs: [
+        ['Lieblingsseite', `${K('Einschaltknopf')} zweimal kurz hintereinander drücken (binnen 0,6 Sekunden) springt auf diese Seite, auch aus dem Schlaf.`],
+        ['Tageszeit-Profile', 'eigene Seite für morgens, den Handel, abends und das Wochenende. Beginnt ein neues Zeitfenster, wechselt das Gerät einmal von selbst dorthin. Ohne Tastendruck kehrt es auch dorthin zurück statt zu Seite 1.'],
+        ['Ereignis-Sprung', 'bei einem laufenden Battle, einem eiligen Kursalarm, einer ausgeführten Order oder einer wichtigen Meldung einmal auf die passende Seite. Abschaltbar.'],
+      ], note: 'Sprünge kommen nur mit einem planmäßigen Abruf und nie, während du blätterst: Profile erst nach 5 Minuten ohne Taste, Ereignisse nach 2 Minuten. Der einfache Druck auf den Einschaltknopf wartet 0,6 Sekunden, ob ein zweiter kommt.' },
+      { h: 'Updates und Teilaktualisierung', badge: 'ab Firmware 1.4.0', text: 'Unter Einstellungen → Infomonitor → Gerät:', defs: [
+        ['Updates installieren', '<b>Nachts</b> (Vorgabe, in der Nachtruhe; ohne Nachtruhe 1–5 Uhr), <b>Sofort</b> oder <b>Nur am Netzteil</b>. Nie während du das Gerät bedienst: erst 5 Minuten nach dem letzten Tastendruck und nur beim planmäßigen Abruf.'],
+        ['Volles Bild', 'mit Teilaktualisierung zeichnet das Gerät nach der gewählten Anzahl Bilder oder spätestens nach der gewählten Zeit wieder voll.'],
+        ['Testmuster zeichnen', 'ein volles Bild und fünf Teilbilder. Bleiben Schatten oder Flecken, die Teilaktualisierung aus lassen. Die Zeiten stehen danach in der Diagnose.'],
+      ], note: 'Die Teilaktualisierung ist ein Test und am X3 noch nicht erprobt. Läuft ein Update nicht stabil, fällt das Gerät weiterhin von selbst zurück.' },
+      { h: 'WLANs aus dem Spiel', badge: 'ab Firmware 1.4.0', text: 'Unter Einstellungen → Infomonitor → Gerät → WLANs am Gerät siehst du die gespeicherten WLANs (nur die Namen).', steps: [
+        'WLAN-Name, Passwort und Priorität eingeben, <b>WLAN hinzufügen</b> wählen.',
+        'Das Gerät holt den Auftrag mit dem nächsten Abruf über eine verschlüsselte Verbindung.',
+        'Beim nächsten Aufwachen probiert es das neue WLAN. Klappt es, wird es gespeichert. Sonst behält das Gerät die bisherigen und meldet den Fehler im Spiel.',
+      ], list: [
+        'Das Passwort liegt verschlüsselt auf dem Server, bis das Gerät den Empfang bestätigt, höchstens 24 Stunden. Es steht nie in Logs, in der Diagnose oder im Export.',
+        'Entfernen und Priorität ändern wirken beim nächsten Abruf. Das gerade genutzte und das letzte WLAN bleiben gespeichert.',
+        'Priorität 1 probiert das Gerät zuerst, wenn das Signal reicht. Sonst nimmt es das stärkste.',
+      ], tip: `Am Gerät geht es weiterhin über <b>WLANs verwalten</b> (${K('Zurück')} halten, ${K('Einschaltknopf')} kurz, ${K('Zurück')} noch 3 s halten).` },
       { h: 'Probleme', table: { head: ['Anzeige', 'Was tun'], rows: [
         ['„Kein bekanntes WLAN“ oder „Keine WLAN-Verbindung“', 'WLAN prüfen (2,4 GHz, Passwort) oder ein weiteres hinzufügen. Das Gerät versucht es in wachsenden Abständen erneut.'],
         ['„Gerät abgemeldet“', 'Es wurde in den Einstellungen oder von der Spielleitung entfernt. Neu koppeln.'],

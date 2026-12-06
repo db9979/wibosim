@@ -455,12 +455,14 @@ registerDiagnose('nachrichten', (c) => {
 
 // ================================================================ E-Ink-Infomonitor
 registerDiagnose('infomonitor', (c) => safe(() => c.g.eink?.diag() ?? null, null),
-  { label: 'E-Ink-Infomonitore (nur Kennzahlen: Geräte, Abrufe, 304 auch bei unwesentlicher Änderung, Nachtbilder, Renderzeit, Firmwarestände, Taktung und Nachtruhe je Einstellung, Akku-Prognosen als Median aus dem Akku-Verlauf je Gerät – keine Schlüssel, keine Spieler, kein Verlauf einzelner Geräte; Spieler-Einstellungen p.eink nur als Zählung je Modus und Nachtruhe; Anzeige-Einstellungen p.eink.view in infomonitorAnsicht)', covers: ['table:eink_devices', 'player:eink'] });
+  { label: 'E-Ink-Infomonitore (nur Kennzahlen: Geräte, Abrufe, 304 auch bei unwesentlicher Änderung, Nachtbilder, Renderzeit, Firmwarestände, Taktung und Nachtruhe je Einstellung, Akku-Prognosen als Median aus dem Akku-Verlauf je Gerät – keine Schlüssel, keine Spieler, kein Verlauf einzelner Geräte; Spieler-Einstellungen p.eink nur als Zählung je Modus und Nachtruhe, ab Firmware 1.4.0 auch Tageszeit-Profile, Ereignis-Sprung, Lieblingsseite und Unterseiten je Seite als Zählung; Update-Fenster je Gerät, erzwungene Updates, Unterseiten-Abrufe, Sprünge, WLAN-Aufträge als Zähler – nie SSIDs oder Passwörter; Anzeige-Einstellungen p.eink.view in infomonitorAnsicht)', covers: ['table:eink_devices', 'player:eink'] });
 // Gerätemeldungen der Infomonitore (Firmware ab 1.3.0): Kennwerte bei jedem Abruf (X-Diag), Tastendrücke mit Spannungen der
 // Tastenleitern (X-Keys), Selbsttest-Berichte, Update-Fehlschläge und Rückfälle, Geräte-Einstellungen. Je Gerät nur eine
 // laufende Nummer – keine Geräte-ID, kein Spieler, kein Gerätename, die WLAN-Kennung (SSID) nur als gesalzener Hash.
 // Gespeichert in eink_devices (Felder kv, keys, reports, events, ota, opt, ab 1.3.2 acts – Wirkung je Tastendruck); dient dem Einmessen der geschätzten
-// Tastenspannungen und der Fehlersuche bei Teilaktualisierung, Graustufen und Updates.
+// Tastenspannungen und der Fehlersuche bei Teilaktualisierung, Graustufen und Updates. Ab 1.4.0 stehen in kennwerte auch
+// ui (Sekunden seit dem letzten Tastendruck), pq/pd/fd (Anzahl und Dauer der Teil- und Vollbilder), pt (Testmuster) und cs
+// (Unterseiten im Flash); opt mit Update-Fenster und Vollbild-Abstand. Die WLAN-Felder (wifi, nets, wpub) sind ausgenommen (unten).
 registerDiagnose('infomonitorGeraete', (c) => safe(() => c.g.eink?.diagDevices?.() ?? null, null),
   { label: 'Infomonitor-Gerätemeldungen (je Gerät anonym nummeriert: Firmware, Kennwerte wie Akku-Spannung/-Strom/-Temperatur, Zeiten, freier Speicher, Tastendrücke mit Spannungen und Rohwerten der Tastenleitern (auch ohne erkannte Taste, mit USB/Light-Sleep) samt Spannweite je Taste, Ruhewerte und eingemessene Tastenzentren, Selbsttest-Berichte, Update-Fehlschläge und Rückfälle, Geräte-Einstellungen – keine Geräte-ID, kein Spieler, SSID nur als Hash)', covers: ['table:eink_devices'] });
 // Anzeige-Einstellungen je Spieler (p.eink.view: QR-Codes, Kursbilder, Großanzeige) und zugeschaltete neue Seiten – nur Zählungen,
@@ -667,6 +669,10 @@ for (const [area, why] of Object.entries({
   'player:blocks': `${P}blockierte Spieler`,
   'player:inbox': `${P}Posteingang mit Nachrichtentexten`,
   'player:einkNotes': `${P}Benachrichtigungen für den Infomonitor (Meldungstexte, Kopie aus Posteingang und Orders); Geräte-Kennzahlen in infomonitor`,
+  // ab Firmware 1.4.0: WLANs aus dem Spiel (eink/devices.js). Die Abschnitte infomonitor/infomonitorGeraete lesen diese Felder nie
+  'table:eink_devices.wifi': `${P}WLAN-Aufträge aus dem Spiel: SSID und (verschlüsselt, höchstens 24 h, bis das Gerät den Empfang bestätigt) Passwort – nie im Export; nur Zähler in infomonitor`,
+  'table:eink_devices.nets': `${P}SSIDs der am Gerät gespeicherten WLANs (nur für den Besitzer sichtbar)`,
+  'table:eink_devices.wpub': 'öffentlicher Schlüssel des Geräts zum Verschlüsseln von WLAN-Passwörtern, ohne Diagnose-Wert',
   'player:follows': `${P}soziale Beziehungen (wer folgt wem)`,
   'player:push': `${P}Push-Abos der Geräte`,
   'player:avatar': `${P}eigenes Profilbild`,

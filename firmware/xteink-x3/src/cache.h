@@ -9,6 +9,9 @@
 // (beschädigte werden gelöscht). Dateien aus 1.2.0–1.3.1 („WBC1“, ohne Prüfsumme) bleiben lesbar, bis sie ersetzt werden.
 // Ersetzen über rename() auf die bestehende Datei (LittleFS ersetzt atomar); eine beim Stromausfall liegengebliebene
 // Hilfsdatei wird beim Start gelöscht.
+// Ab 1.4.0 Unterseiten (Einträge einer Seite): Datei /p<N>s<k>.bin. Alle Funktionen nehmen einen Schlüssel „Seite | k << 8“
+// (key(), k = 0 die Seite selbst – also wie bisher die Seitennummer). Im Kopf steht der Schlüssel (Feld page) und bei der
+// Seite die Zahl ihrer Unterseiten (Feld res, bisher 0): so blättert das Gerät auch ohne WLAN durch die Einträge.
 #pragma once
 #include <Arduino.h>
 #include <WiFiClient.h>
@@ -21,7 +24,13 @@ struct Meta {
   char id[16] = {0};      // X-Page-Id ("markt", "merkliste" …)
   uint8_t orient = 0;     // Ausrichtung, in der das Bild gerendert wurde
   char set[12] = {0};     // ab 1.3.2: Kennung der Seitenauswahl (X-Page-Set; leer = unbekannt, ältere Datei)
+  uint8_t subs = 0;       // ab 1.4.0: Zahl der Unterseiten (nur bei der Seite selbst, X-Subs)
 };
+
+// ab 1.4.0: Schlüssel einer Seite bzw. Unterseite
+inline int key(int page, int sub) { return page | (sub << 8); }
+inline int pageOf(int key) { return key & 0xFF; }
+inline int subOf(int key) { return key >> 8; }
 
 // Dateisystem einbinden (beim ersten Mal formatieren); false = Zwischenspeicher aus
 bool begin();
@@ -42,8 +51,12 @@ int count(int pages);
 // Kennung der Seitenauswahl, zu der die gespeicherten Seiten gehören (übersteht auch einen Neustart; "" = unbekannt)
 String setKey();
 void setKey(const String &key);
-// Seiten oberhalb von pages löschen
+// Seiten oberhalb von pages löschen (ab 1.4.0 samt ihren Unterseiten)
 void trim(int pages);
+// ab 1.4.0: Unterseiten einer Seite oberhalb von n löschen; Anzahl gültiger Unterseiten im Flash; freier Platz in Byte
+void trimSubs(int page, int n);
+int countSubs(int pages);
+size_t freeBytes();
 // Teilaktualisierung (ab 1.3.0): Kopie des gerade angezeigten Bilds (/shown.bin) und Vergleich Zeile für Zeile
 bool storeShown(const uint8_t *plane, uint8_t orient);
 // geänderter Bereich zwischen plane und der angezeigten Kopie; false = keine gültige Kopie (dann voll zeichnen)

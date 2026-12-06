@@ -36,13 +36,16 @@ bool mounted = false;
 String curSet;          // Kennung der Seitenauswahl (aus /set.txt, im RAM gehalten)
 bool curSetRead = false;
 
-String path(int page) { return String("/p") + page + ".bin"; }
+String path(int k) {
+  const int sub = subOf(k);
+  return sub ? String("/p") + pageOf(k) + "s" + sub + ".bin" : String("/p") + pageOf(k) + ".bin";
+}
 const char *kTmp = "/tmp.bin";
 const char *kSet = "/set.txt";
 const char *kShown = "/shown.bin";
 constexpr uint32_t kShownMagic = 0x57425331;  // „WBS1“
 
-bool valid(int page) { return mounted && page >= 1 && page <= WIBO_CACHE_MAX_PAGES; }
+bool valid(int k) { return mounted && pageOf(k) >= 1 && pageOf(k) <= WIBO_CACHE_MAX_PAGES && subOf(k) >= 0 && subOf(k) <= WIBO_SUB_MAX; }
 
 uint32_t crc(uint32_t c, const uint8_t *d, size_t n) { return esp_rom_crc32_le(c, d, n); }
 
@@ -57,8 +60,9 @@ bool readHead(File &f, int page, Meta &m, bool &v2) {
     memcpy(m.id, h.id, sizeof(m.id));
     memcpy(m.set, h.set, sizeof(m.set));
     m.orient = h.orient;
+    m.subs = (uint8_t)min<int>(h.res & 0xFF, WIBO_SUB_MAX);
     v2 = true;
-  } else if (size == kSizeV1) {
+  } else if (size == kSizeV1 && subOf(page) == 0) {
     HeadV1 h;
     if (f.read((uint8_t *)&h, sizeof(h)) != sizeof(h) || h.magic != kMagic1) return false;
     memcpy(m.etag, h.etag, sizeof(m.etag));
@@ -83,6 +87,7 @@ HeadV2 headOf(int page, const Meta &m) {
   strlcpy(h.id, m.id, sizeof(h.id));
   strlcpy(h.set, m.set, sizeof(h.set));
   h.orient = m.orient;
+  h.res = m.subs;
   return h;
 }
 
@@ -155,7 +160,7 @@ uint8_t *load(int page, Meta *mo) {
   }
   f.close();
   if (broken) {
-    Serial.printf("[speicher] Seite %d beschädigt (Länge/Prüfsumme) – verworfen\n", page);
+    Serial.printf("[speicher] Seite %d.%d beschädigt (Länge/Prüfsumme) – verworfen\n", pageOf(page), subOf(page));
     rm(path(page));
   }
   return plane;
@@ -190,7 +195,7 @@ bool store(int page, const Meta &m, WiFiClient *s, uint32_t timeoutMs) {
   f.close();
   if (ok) ok = commit(kTmp, path(page));
   else rm(kTmp);
-  if (!ok) Serial.printf("[speicher] Seite %d nicht gespeichert\n", page);
+  if (!ok) Serial.printf("[speicher] Seite %d.%d nicht gespeichert\n", pageOf(page), subOf(page));
   return ok;
 }
 
@@ -210,7 +215,8 @@ bool storePlane(int page, const Meta &m, const uint8_t *plane) {
 void wipe(int keep) {
   if (!mounted) return;
   for (int p = 1; p <= WIBO_CACHE_MAX_PAGES; p++)
-    if (p != keep) rm(path(p));
+    for (int k = 0; k <= WIBO_SUB_MAX; k++)
+      if (key(p, k) != keep) rm(path(key(p, k)));
   rm(kTmp);
   Serial.println(keep ? "[speicher] Zwischenspeicher geleert (bis auf die gerade geholte Seite)" : "[speicher] Zwischenspeicher geleert");
 }
@@ -250,8 +256,24 @@ void setKey(const String &key) {
 
 void trim(int pages) {
   if (!mounted) return;
-  for (int p = max(1, pages + 1); p <= WIBO_CACHE_MAX_PAGES; p++) rm(path(p));
+  for (int p = max(1, pages + 1); p <= WIBO_CACHE_MAX_PAGES; p++)
+    for (int k = 0; k <= WIBO_SUB_MAX; k++) rm(path(key(p, k)));
 }
+
+void trimSubs(int page, int n) {
+  if (!mounted || page < 1 || page > WIBO_CACHE_MAX_PAGES) return;
+  for (int k = max(1, n + 1); k <= WIBO_SUB_MAX; k++) rm(path(key(page, k)));
+}
+
+int countSubs(int pages) {
+  int n = 0;
+  Meta m;
+  for (int p = 1; p <= min(pages, WIBO_CACHE_MAX_PAGES); p++)
+    for (int k = 1; k <= WIBO_SUB_MAX; k++) n += meta(key(p, k), m) ? 1 : 0;
+  return n;
+}
+
+size_t freeBytes() { return mounted && LittleFS.totalBytes() > LittleFS.usedBytes() ? LittleFS.totalBytes() - LittleFS.usedBytes() : 0; }
 bool storeShown(const uint8_t *plane, uint8_t orient) {
   if (!mounted || !plane) return false;
   File f = LittleFS.open(kTmp, "w");

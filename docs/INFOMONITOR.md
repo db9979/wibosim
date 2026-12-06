@@ -534,6 +534,14 @@ GET  /api/device/frames?skip=1&fmt=bw&rot=cw   X-Have: 2="…",3="…"
 GET  /api/device/frame …  X-Acts (Wirkung der Tastendrücke) → X-Refresh je Seite und am Netzteil
                                                                                 PATCH /api/eink/devices/:id {keys:{cal}|{act}|{table,free}|{reset}}
                                                                                 PATCH /api/eink/devices/:id {opt} | {otaRetry:true}
+ab Firmware 1.4.0 zusätzlich (nur für Geräte mit X-Firmware ≥ 1.4.0):
+GET  /api/device/frame?page=P&sub=k …  X-Nets  → X-Sub, X-Subs, X-Fav, X-Home-Page, X-Wifi, X-Jump (p|e)
+GET  /api/device/frames?…&subs=1  X-Have: 2="…",2.1="…" → Zeilen „<P[.k]> <200|304> <länge> <etag> <seiten-id> <unterseiten>“
+GET  /api/device/wifi  (nur HTTPS)      → {ops:[{id, op, ssid, prio, iv, ct, tag}]}
+POST /api/device/wifi/ack {got:[id], res:[{id,ok,why}]} → {ok, n}
+                                                                                PUT   /api/eink/prefs {subs, fav, prof, ev}
+                                                                                PATCH /api/eink/devices/:id {opt:{upd, fullMin}} | {ptest:true} | {wifi:{op,…}}
+                                                                                POST  /api/admin/eink/:id {op:"force"|"unforce"}
 ```
 
 - `page` zählt über die eingeschalteten Seiten und läuft im Kreis (`page=6` bei 5 Seiten = Seite 1); `X-Page` ist die
@@ -635,6 +643,129 @@ nach der Nachtruhe, nach jedem lokalen Bildschirm (Fehler, Einrichtung, Ausgesch
 (`WIBO_PARTIAL_MAX_PCT`) geändert sind, beim Einschalten der Einstellung und nach jedem Neustart. Unverändertes Bild:
 nichts zeichnen. Meldet der Controller beim Teilbild keine Rückmeldung, schaltet die Firmware die Teilaktualisierung bis zum
 nächsten Neustart ab (Kennwert `pb=1`). Nur schwarzweiß und nur mit Seiten-Zwischenspeicher. Ganz ausbauen: `WIBO_PARTIAL=0`.
+
+## Ab Firmware 1.4.0: Unterseiten, Schnellwahl, Profile, Ereignis-Sprung, Update-Fenster, WLANs aus dem Spiel
+
+**Ehrlich vorweg:** Alles in diesem Abschnitt ist gebaut, auf dem Server mit Tests (`server/src/einkfw14.test.js`) geprüft und
+für `x3` und `x3-gray` fehlerfrei übersetzt – aber **noch nicht am Gerät erprobt**. Was am Gerät zu prüfen ist, steht am Ende
+des Abschnitts.
+
+Firmware 1.2.x bis 1.3.2 läuft unverändert weiter: Der Server schickt die neuen Kopfzeilen, `pm=`/`pt=1` in `X-Config` und die
+Unterseiten nur an Geräte, die sich mit `X-Firmware` ≥ 1.4.0 melden. Neue Endpunkte kommen nur dazu.
+
+### Unterseiten
+
+Seiten mit Unterseiten (`server/src/eink/subpages.js`, im Spiel je Seite schaltbar unter Infomonitor → Seiten):
+
+| Seite | Unterseite | Vorgabe |
+|---|---|---|
+| Kurse | je Wert die Großanzeige | an |
+| Merkliste | je Wert die Großanzeige | aus |
+| Börsennachrichten | je Meldung eine ganze Seite | an |
+| Benachrichtigungen | je Meldung eine ganze Seite | an |
+
+Höchstens 5 Einträge je Seite (`SUB_MAX`), höchstens 8 Unterseiten in einem Sammelabruf. Am Gerät: **kurz** blättert von der
+Übersicht (Unterseite 0) Eintrag für Eintrag und nach dem letzten zur nächsten Seite (rückwärts entsprechend), **lang** auf einer
+Seitentaste wechselt auf Seiten mit Unterseiten gleich die Seite (auf Seiten ohne Unterseiten wie bisher: alles neu laden). Der
+Einschaltknopf 1 s lädt immer alles neu.
+
+Protokoll: `GET /api/device/frame?page=P&sub=k` → Kopfzeilen `X-Sub` (gelieferte Unterseite), `X-Subs` (Anzahl der Unterseiten
+dieser Seite; 0 = keine). Sammelabruf mit `subs=1`: je Zeile `<P[.k]> <200|304> <länge> <etag> <seiten-id> <unterseiten>`,
+`X-Have` nimmt auch `P.k="etag"`. Die Firmware legt Unterseiten als `/p<P>s<k>.bin` ab (Schlüssel `P | k << 8`), nur solange
+mindestens `WIBO_SUB_MIN_FREE` (3 Bilder) im Dateisystem frei bleiben; sonst zeigt sie die Unterseite nur aus dem Netz.
+Weniger Unterseiten als vorher: überzählige Dateien werden gelöscht (`cache::trimSubs`).
+
+### Schnellwahl (Einschaltknopf zweimal)
+
+Zweiter Druck auf den Einschaltknopf binnen **600 ms** (`WIBO_DOUBLE_MS`) nach dem Loslassen des ersten → Lieblingsseite
+(`X-Fav`, im Spiel „Lieblingsseite“, Vorgabe Seite 1). Gilt im Wachzustand und beim Wecken aus dem Tiefschlaf (der erste Druck
+weckt, die Firmware wartet dann auf den zweiten). Folge: **Ein einfacher Druck auf den Einschaltknopf wirkt 600 ms später** als
+bisher. Wird der zweite Druck gehalten, schaltet das Gerät wie gewohnt nach 3 s aus. Die Seitentasten wecken weiterhin nicht
+(`WIBO_WAKE_ADC_PINS 0`); `hw.cpp` ist unverändert. In der Diagnose erscheint die Schnellwahl als Aktion `F`.
+
+### Tageszeit-Profile
+
+Im Spiel einschaltbar (Vorgabe aus): je Zeitfenster eine Seite – morgens bis zur Eröffnung (Vorgabe Briefing), Handel (Markt),
+abends (Abendhandel), Wochenende und Feiertage („auto“ = Wochenendhandel, sonst Abendhandel); nur zwischen `from` und `to`
+(Vorgabe 6–22 Uhr). Der Server merkt sich das Fenster je Gerät; **beginnt ein neues Fenster**, schickt er beim nächsten
+planmäßigen Abruf (`X-Wake: timer`, kein Vorabruf, nicht in der Nachtruhe) einmal dessen Seite mit `X-Jump: p` – nur wenn
+`X-Diag ui` (Sekunden seit dem letzten Tastendruck) mindestens 300 ist (bei „Seite halten: nie“ 1800). Das allererste Fenster
+löst keinen Sprung aus. `X-Home-Page` nennt die Seite, zu der das Gerät ohne Tastendruck zurückkehrt (Profilseite statt Seite 1).
+
+### Ereignis-Sprung
+
+Einmal je Ereignis (abschaltbar, Vorgabe an), nur beim planmäßigen Abruf und mit `ui` ≥ 120: laufendes Battle → „Battle live“;
+eiliger Kursalarm → Kurse (Unterseite des Werts); ausgeführte Order → Depot bzw. Markt; sonst neue wichtige Meldung →
+Benachrichtigungen. `X-Jump: e`. Erledigte Ereignisse merkt der Server je Gerät (`evDone`, höchstens 40). Nach jedem Sprung gilt
+für die Rückkehr zur Startseite die Zeit ab dem Sprung (`sinceHold`).
+
+### Update-Fenster
+
+Je Gerät (Infomonitor → Gerät → Firmware): **Nachts** (Vorgabe; in der Nachtruhe, ohne Nachtruhe 1–5 Uhr), **Sofort**, **Nur am
+Netzteil**. `X-Firmware-Target` kommt nur, wenn (1) der Abruf planmäßig ist (`X-Wake` nicht `button`), (2) ab 1.4.0 seit dem
+letzten Tastendruck mindestens 300 s vergangen sind (`ui`) und (3) das Fenster offen ist. Die Spielleitung kann je Gerät „Update
+erzwingen“ (Admin → Betrieb → Infomonitore): dann gilt (3) nicht, (1) und (2) schon. Rückfall nach Fehlstarts und „Update
+erneut versuchen“ bleiben wie bisher. Firmware bis 1.3.2 meldet kein `ui`; sie bekommt das Update im Fenster bei einem
+planmäßigen Abruf. Beim Gerät steht „Update X nachts“ bzw. „am Netzteil“, solange es wartet.
+
+### Teilaktualisierung: volles Bild nach Zeit, Testmuster, Kennwerte
+
+- Zusätzlich zu „volles Bild alle N Teilbilder“ zeichnet die Firmware spätestens nach `pm` Minuten (`X-Config pm=`, wählbar 10,
+  30, 60, 120; Vorgabe 30) wieder voll.
+- **Testmuster** (Gerät → „Testmuster zeichnen“, `PATCH {ptest:true}`, verfällt nach 2 h): `X-Config pt=1`. Das Gerät zeichnet
+  ein volles Bild mit Raster und danach 5 Teilbilder mit je einem geänderten Feld – auch wenn die Teilaktualisierung aus ist – und
+  meldet mit dem nächsten Abruf `pt=1`, `fd` (Dauer volles Bild), `pd` (Dauer letztes Teilbild). Danach zeichnet es die Seite
+  wieder aus dem Flash. Nur schwarzweiß (nicht im Graustufen-Modus).
+- `X-Diag` ab 1.4.0 dazu: `ui` Sekunden seit dem letzten Tastendruck, `pq` Teilbilder seit dem Start, `pd`/`fd` Dauer des
+  letzten Teil- bzw. vollen Bildes (ms), `cs` Unterseiten im Flash, `pt` Testmuster gezeichnet.
+
+### WLANs aus dem Spiel
+
+Unter Infomonitor → Gerät → „WLANs am Gerät“: Liste der gespeicherten SSIDs (Gerät meldet sie in `X-Nets`, prozentkodiert,
+**nie Passwörter**), hinzufügen (SSID, Passwort, Priorität 1–5), entfernen, Priorität ändern, offene Aufträge zurücknehmen. Die
+Geste „WLANs verwalten“ am Gerät bleibt.
+
+Ablauf: Spiel `PATCH /api/eink/devices/:id {wifi:{op:'add',ssid,pass,prio}}` → Server verschlüsselt sofort und legt einen
+Auftrag an → nächster Abruf: `X-Wifi: <offene Aufträge>` → Gerät holt `GET /api/device/wifi` → `{ops:[{id,op,ssid,prio,iv,ct,tag}]}`
+→ Gerät bestätigt `POST /api/device/wifi/ack {got:[id]}` (Server löscht das Passwort sofort) → beim **nächsten Aufwachen**
+probiert das Gerät zuerst das neue WLAN; klappt es, wird es gespeichert (an die gewünschte Stelle), sonst behält es die alten und
+meldet `{res:[{id,ok:false,why}]}` (Spiel zeigt den Grund, Meldung Thema „Infomonitor-Gerät“). Entfernen und Priorität wirken
+sofort beim Abholen; das gerade genutzte und das letzte WLAN bleiben.
+
+Sicherheit:
+
+- **Liegezeit**: Das Passwort liegt nur, bis das Gerät den Empfang bestätigt, höchstens **24 h** (`WIFI_TTL_MS`), dann wird es
+  gelöscht (Auftrag „abgelaufen“). Neu koppeln verwirft offene Passwörter.
+- **Verschlüsselt gespeichert**: Aus dem Lese-Schlüssel des Geräts (entsteht beim Koppeln, auf dem Server liegt nur sein Hash)
+  leitet der Server ein X25519-Schlüsselpaar ab (`HMAC-SHA-256(Schlüssel, "wibo-wifi-store-v1")`); gespeichert wird nur der
+  öffentliche Teil (`wpub`). Passwörter werden mit ECIES verschlüsselt (flüchtiger X25519-Schlüssel, AES-256-GCM, Zusatzdaten
+  Gerät|Auftrag|SSID). Entschlüsseln kann der Server nur, während das Gerät mit seinem Schlüssel anfragt – eine gestohlene
+  Datenbank allein reicht nicht. Ersatz für Geräte, die sich noch nicht mit 1.4.0 gemeldet haben: Server-Geheimnis
+  `EINK_WIFI_SECRET` (mindestens 16 Zeichen) aus der Umgebung. Ist keins von beiden da, ist die Funktion aus und das Spiel nennt
+  den Grund.
+- **Übertragung**: nur über HTTPS (`GET /api/device/wifi` antwortet über HTTP mit 403; die Firmware fragt bei `http://`-Servern
+  gar nicht erst), in einer eigenen Antwort statt in Kopfzeilen, und zusätzlich mit AES-256-GCM verschlüsselt (Schlüssel
+  `HMAC-SHA-256(Lese-Schlüssel, "wibo-wifi-wire-v1")`, Zusatzdaten = Auftrags-ID). Das Gerät entschlüsselt mit mbedTLS.
+- **Nie** in Logs, Ereignissen, Diagnose, Admin-Liste oder Diagnose-Export: `eink_devices.wifi`, `.nets` und `.wpub` sind in
+  `server/src/diagsections.js` ausdrücklich mit `excludeDiagnose` ausgenommen; die Admin-Ansicht (`view`) enthält keine
+  WLAN-Daten, nur der Besitzer sieht SSIDs (`ownView`).
+- Am Gerät liegt das Kandidaten-WLAN bis zur Prüfung im NVS (wie die übrigen WLAN-Passwörter, unverschlüsselt).
+
+Priorität: Die Firmware probiert die Netze in der gespeicherten Reihenfolge, solange ihr Signal mindestens
+`WIBO_WIFI_PRIO_RSSI` (−75 dBm) hat; schwächere danach nach Signalstärke.
+
+### Am Gerät noch zu prüfen
+
+- Doppeldruck: Wird der zweite Druck aus dem Tiefschlaf sicher erkannt (Startzeit bis `secondPower`)? Stört die zusätzliche
+  Wartezeit von 600 ms beim einfachen Druck?
+- Langer Druck auf eine Seitentaste auf „Kurse“ wechselt die Seite, auf anderen Seiten lädt er neu.
+- Platz im Flash mit Unterseiten (`cs` in der Diagnose), Verhalten bei vollem Dateisystem.
+- Testmuster: Bleiben Schatten? Wie lang sind `pd`/`fd`?
+- WLAN aus dem Spiel: Abholen über HTTPS, Prüfen beim nächsten Aufwachen, falsches Passwort (alte WLANs bleiben, Meldung
+  kommt), Entfernen/Priorität. Hinter einem Proxy muss `trust proxy` stimmen, sonst antwortet der Server mit 403.
+- Update-Fenster „nachts“: Mit Nachtruhe kommt das Update beim ersten planmäßigen Abruf in der Nachtruhe (dem, der das
+  Nachtbild holt). **Ohne Nachtruhe und mit „Akku schonen“ wacht das Gerät zwischen 1 und 5 Uhr nicht auf** – dann kommt kein
+  Update; „Sofort“ oder „Nur am Netzteil“ wählen (oder die Spielleitung erzwingt es).
 
 ## Bildformat
 

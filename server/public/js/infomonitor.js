@@ -2,7 +2,8 @@
 // Schritt 1 Firmware per Web Serial installieren (esptool-js vom eigenen Server, /vendor/esptool.js), Schritt 2 WLAN,
 // Schritt 3 Kopplungscode eingeben; Meine Geräte (umbenennen, abmelden, Akku-Prognose), Seiten an/aus und Reihenfolge,
 // Aktualisierung (auch „Akku schonen“), Nachtruhe, Anzeige (QR-Codes, Kursbilder, Großanzeige), Hinweise „So hält der Akku
-// lange“, Live-Vorschau der Seiten und des Nachtbilds als PNG (so lässt sich alles auch ohne Gerät prüfen). Server: routes/eink.js.
+// lange“, Live-Vorschau der Seiten und des Nachtbilds als PNG (so lässt sich alles auch ohne Gerät prüfen). Ab Firmware 1.4.0: Unterseiten, Schnellwahl, Tageszeit-Profile,
+// Ereignis-Sprung (Reiter „Seiten“), Update-Fenster und WLANs (Reiter „Gerät“). Server: routes/eink.js.
 import { api, getToken } from './net.js';
 import { toast, ask, openModal, closeAllModals } from './ui.js';
 import { openBook } from './help.js';
@@ -10,7 +11,7 @@ import { esc, $, int, ago } from './util.js';
 import { icon } from './icons.js';
 import { art } from './art.js';
 import { loggedIn, S, changed } from './state.js';
-import { devSetupHtml, devDiagHtml, devFlags, why, onDevOptChange, onDevDiagClick } from './infomonitordiag.js';   // Reiter „Gerät“ und „Diagnose“ (ab Firmware 1.3.0)
+import { devSetupHtml, devDiagHtml, devFlags, why, onDevOptChange, onDevDiagClick, onDevSubmit, updWindowHtml, wifiHtml } from './infomonitordiag.js';   // Reiter „Gerät“ und „Diagnose“ (ab Firmware 1.3.0)
 
 let st = null;          // Antwort von /api/eink
 let root = null;        // offener Dialog
@@ -146,12 +147,44 @@ function previewHtml() {
 
 function pagesTabHtml() {
   return `<div class="ek-pagesplit">
-    <section class="eink-card soft"><h3>Seiten und Reihenfolge</h3>
+    <div class="ek-stack"><section class="eink-card soft"><h3>Seiten und Reihenfolge</h3>
       <p class="muted small">Haken = auf dem Gerät. Mit den Pfeilen die Reihenfolge ändern.</p>
       ${pagesHtml()}
-      ${why('Mit den Tasten blätterst du am Gerät vor und zurück (ab Firmware 1.2.0 sofort aus dem Speicher des Geräts); lang drücken lädt alle Seiten neu (ab Firmware 1.3.0: „Weiter“ 3 s halten = Meldung erledigt, „Zurück“ 5 s = Selbsttest). „Battle live“ erscheint nur während eines laufenden Battles, „Abend- &amp; Wochenendhandel“ nur außerhalb der Börsenzeit.', 'Tasten am Gerät')}</section>
+      ${why('Mit den Tasten blätterst du am Gerät vor und zurück (ab Firmware 1.2.0 sofort aus dem Speicher des Geräts); lang drücken lädt alle Seiten neu (ab Firmware 1.3.0: „Weiter“ 3 s halten = Meldung erledigt, „Zurück“ 5 s = Selbsttest). Ab Firmware 1.4.0 blättert ein kurzer Druck auf Seiten mit Unterseiten Eintrag für Eintrag, ein langer wechselt die Seite. „Battle live“ erscheint nur während eines laufenden Battles, „Abend- &amp; Wochenendhandel“ nur außerhalb der Börsenzeit.', 'Tasten am Gerät')}</section>
+    ${subsHtml()}${jumpHtml()}</div>
     <section class="eink-card soft eink-prev-card"><h3>Vorschau <small class="muted">so sieht es auf dem Gerät aus (4 Graustufen)</small></h3>${previewHtml()}</section>
   </div>`;
+}
+
+// ab Firmware 1.4.0: Unterseiten, Schnellwahl, Tageszeit-Profile, Ereignis-Sprung (PUT /api/eink/prefs {subs, fav, prof, ev})
+const pageTitle = (id) => st.pages.find((p) => p.id === id)?.title ?? id;
+const pageOpts = (cur, extra = []) => [...extra, ...st.pages.map((p) => [p.id, p.title])].map(([v, l]) => `<option value="${esc(v)}" ${cur === v ? 'selected' : ''}>${esc(l)}</option>`).join('');
+const fwNote = () => `<p class="muted small">Ab Firmware ${esc(st.fw14 ?? '1.4.0')} – das Gerät installiert Updates von selbst über WLAN.</p>`;
+
+function subsHtml() {
+  if (!st.subPages || !st.prefs.subs) return '';
+  return `<section class="eink-card soft"><h3>Unterseiten</h3>
+    <div class="ek-checks">${Object.entries(st.subPages).map(([k, l]) => `<label class="check${st.prefs.pages.includes(k) ? '' : ' muted'}"><input type="checkbox" data-ek-sub="${esc(k)}" ${st.prefs.subs[k] ? 'checked' : ''}> ${esc(l)}</label>`).join('')}</div>
+    ${why('Auf diesen Seiten blätterst du mit einem kurzen Druck auf „Weiter“ oder „Zurück“ durch die Einträge – je Wert die Großanzeige, je Meldung eine ganze Seite (höchstens fünf). Nach dem letzten Eintrag geht es zur nächsten Seite; ein langer Druck wechselt gleich die Seite. Die Unterseiten liegen wie die Seiten im Speicher des Geräts und gehen auch ohne WLAN, solange Platz ist. Ab Firmware 1.4.0.', 'So blätterst du')}</section>`;
+}
+
+function jumpHtml() {
+  const pr = st.prefs;
+  if (!pr.prof || !st.profWindows) return '';
+  const p = pr.prof;
+  const now = st.profWindow ? st.profWindows[st.profWindow] : null;
+  return `<section class="eink-card soft"><h3>Schnellwahl und Sprünge</h3>
+    <div class="ek-opt"><label class="ek-field">Lieblingsseite <select id="ekFav">${pageOpts(pr.fav, [['auto', 'Seite 1']])}</select></label>
+      ${why('Einschaltknopf zweimal kurz hintereinander drücken (binnen 0,6 Sekunden) – auch aus dem Tiefschlaf – springt auf diese Seite. Der einfache Druck wartet deshalb 0,6 Sekunden, ob ein zweiter kommt.', 'Schnellwahl')}</div>
+    <div class="ek-opt"><label class="check"><input type="checkbox" id="ekProfOn" ${p.on ? 'checked' : ''}> Tageszeit-Profile</label>
+      ${p.on ? `<div class="ek-form ek-prof">${Object.entries(st.profWindows).map(([k, l]) => `<label class="ek-field">${esc(l)} <select data-ek-prof="${esc(k)}">${pageOpts(p[k], k === 'weekend' ? [['auto', 'Wochenend- bzw. Abendhandel']] : [])}</select></label>`).join('')}
+        <span class="ek-field">nur zwischen <span class="ek-pair"><select data-ek-prof="from" aria-label="Profile ab">${Array.from({ length: 13 }, (_, h) => `<option value="${h}" ${h === p.from ? 'selected' : ''}>${h}:00</option>`).join('')}</select> und
+          <select data-ek-prof="to" aria-label="Profile bis">${Array.from({ length: 11 }, (_, i) => i + 14).map((h) => `<option value="${h}" ${h === p.to ? 'selected' : ''}>${h}:00</option>`).join('')}</select></span></span></div>
+        ${now ? `<p class="small muted">Jetzt: ${esc(now)} – ${esc(pageTitle(p[st.profWindow] === 'auto' ? 'abendhandel' : p[st.profWindow]))}</p>` : ''}` : ''}
+      ${why('Das Gerät wechselt von selbst auf die Seite des Zeitfensters, sobald ein neues Fenster beginnt – einmal je Fenster, nur beim planmäßigen Abruf und nur, wenn du 5 Minuten keine Taste gedrückt hast. Ohne Tastendruck kehrt es danach auch dorthin zurück statt zu Seite 1 („Seite halten“ im Reiter „Anzeige &amp; Takt“).', 'Tageszeit-Profile')}</div>
+    <div class="ek-opt"><label class="check"><input type="checkbox" id="ekEv" ${pr.ev ? 'checked' : ''}> Bei wichtigen Ereignissen springen</label>
+      ${why('Bei einem laufenden Battle, einem eiligen Kursalarm, einer ausgeführten Order oder einer neuen wichtigen Meldung springt das Gerät beim nächsten planmäßigen Abruf einmal auf die passende Seite – nicht, wenn du gerade blätterst (2 Minuten ohne Taste).', 'Ereignis-Sprung')}</div>
+    ${fwNote()}</section>`;
 }
 
 // ---------------------------------------------------------------- Anzeige & Takt
@@ -234,8 +267,9 @@ function deviceTabHtml() {
       ${why('Steht das Bild falsch herum, gespiegelt oder mit hellem Text auf dunklem Grund, hier umstellen – das Gerät übernimmt es beim nächsten Abruf (lang drücken = sofort). Ab Firmware 1.1.0.')}</section>` : ''}
     <section class="eink-card soft"><h3>Firmware</h3>
       <p class="small">${d.fw ? `Version <span class="num">${esc(d.fw)}</span>${u ? ` – ${u[1](d.update)}` : ''}` : 'Version noch nicht gemeldet.'}</p>
-      <p class="muted small">Updates kommen von selbst über WLAN. Neu aufspielen per USB im Reiter <button type="button" class="link-btn" data-ek-tab="einrichtung">Einrichtung</button>.</p></section>
-    ${s.side}</div>
+      <p class="muted small">Updates kommen von selbst über WLAN. Neu aufspielen per USB im Reiter <button type="button" class="link-btn" data-ek-tab="einrichtung">Einrichtung</button>.</p>
+      ${updWindowHtml(d, st.updModes)}</section>
+    ${wifiHtml(d)}${s.side}</div>
   </div>`;
 }
 
@@ -305,9 +339,9 @@ async function saveView(body) {
   } catch (e) { toast(e.message, 'err'); render(); }
 }
 
-async function savePrefs(pages, mode, home, night) {
+async function savePrefs(pages, mode, home, night, more = {}) {
   try {
-    st.prefs = await api('/api/eink/prefs', { method: 'PUT', body: { pages, mode, home, night } });
+    st.prefs = await api('/api/eink/prefs', { method: 'PUT', body: { pages, mode, home, night, ...more } });
     render();
     loadPreviews();
   } catch (e) { toast(e.message, 'err'); render(); }
@@ -484,6 +518,18 @@ export function openInfomonitor(code = '') {
       return;
     }
     if (e.target.id === 'ekHome') { savePrefs(undefined, undefined, e.target.value); return; }
+    // ab Firmware 1.4.0: Unterseiten, Lieblingsseite, Tageszeit-Profile, Ereignis-Sprung
+    const sb = e.target.closest('[data-ek-sub]');
+    if (sb) { savePrefs(undefined, undefined, undefined, undefined, { subs: { [sb.dataset.ekSub]: sb.checked } }); return; }
+    if (e.target.id === 'ekFav') { savePrefs(undefined, undefined, undefined, undefined, { fav: e.target.value }); return; }
+    if (e.target.id === 'ekEv') { savePrefs(undefined, undefined, undefined, undefined, { ev: e.target.checked }); return; }
+    if (e.target.id === 'ekProfOn') { savePrefs(undefined, undefined, undefined, undefined, { prof: { on: e.target.checked } }); return; }
+    const pf = e.target.closest('[data-ek-prof]');
+    if (pf) {
+      const k = pf.dataset.ekProf;
+      savePrefs(undefined, undefined, undefined, undefined, { prof: { [k]: k === 'from' || k === 'to' ? Number(pf.value) : pf.value } });
+      return;
+    }
     if (onDevOptChange(e, load)) return;
     if (e.target.id === 'ekQr') { saveView({ qr: e.target.checked }); return; }
     if (e.target.id === 'ekFill') { saveView({ fill: e.target.checked }); return; }
@@ -504,6 +550,7 @@ export function openInfomonitor(code = '') {
     savePrefs(on);
   });
   root.addEventListener('submit', async (e) => {
+    if (e.target.closest('.ek-wifi-add')) { onDevSubmit(e, load); return; }   // ruft preventDefault sofort auf
     if (e.target.id !== 'ekPair') return;
     e.preventDefault();
     const inp = $('#ekCode', root), err = $('#ekErr', root);
