@@ -863,7 +863,10 @@ Aktionen wie oben über `POST /api/action` (bzw. WebSocket), nur der Gründer, A
 
 - `firmProduct {op: 'care', id}`: Relaunch eines Produkts in Reife oder Rückgang (Kosten aus der Firmenkasse, höchstens
   zweimal je Produkt, einmal je Quartal).
-- `firmKey {op: 'hire', id}` (Bewerbung aus `firm.depth.cands`), `{op: 'fire', id}` (Abfindung), `{op: 'poach', to, role}`
+- `firmKey {op: 'hire', id, over?}` (Bewerbung aus `firm.depth.cands`: je Rolle `depth.candsN` Personen mit `trait {id, label, pro, con}`,
+  `fee`, `salary`, `net`, `pow`, `hired`, `talked`, `wb`/`wbLabel` erst nach dem Gespräch; das Antrittsgeld zieht aus dem
+  Quartalsbudget, `over: true` überzieht mit Aufschlag), `{op: 'talk', id, over?}` (Gespräch: Kosten `depth.talkCost`, deckt die
+  Wechselbereitschaft auf), `{op: 'fire', id}` (Abfindung), `{op: 'poach', to, role}`
   (Abwerbeangebot an eine Person einer anderen Spielerfirma, `to` = Kürzel oder Name, einmal je Quartal; gleicher Anschluss
   verboten), `{op: 'counter'|'release', id}` (Antwort auf ein Abwerbeangebot an die eigene Person).
 - `firmBuy {op: 'offer', target, prem}` (nur notierte Firmen; `target` = Kürzel eines Startups oder einer kleinen

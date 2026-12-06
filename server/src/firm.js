@@ -1586,7 +1586,7 @@ export function firmActions(game, need) {
     firmTenders: () => ({ firmTenders: game.firm.tendersList() }),
     // Tiefe: Produktpflege, Schlüsselpersonen, Zukäufe
     firmProduct: (p, m) => ({ firm: game.firm.product(need(p), { op: m.op, id: m.id, name: m.name, over: m.over === true }) }),
-    firmKey: (p, m) => ({ firm: game.firm.keyPerson(need(p), { op: m.op, id: m.id, to: m.to, role: m.role }) }),
+    firmKey: (p, m) => ({ firm: game.firm.keyPerson(need(p), { op: m.op, id: m.id, to: m.to, role: m.role, over: m.over === true }) }),
     firmBuy: (p, m) => ({ firm: game.firm.buyFirm(need(p), { op: m.op, target: m.target, prem: m.prem }) }),
     ...I.actions(game, need),   // Pressemitteilungen (firminfo.js)
   };

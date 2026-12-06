@@ -5661,3 +5661,64 @@ td .ind.ind-pre { white-space: nowrap; }
 @media (max-width: 560px) {
   .px-sub { font-size: 11.5px; }
 }
+
+/* ---------- Meine Firma: Bewerbungen (mehrere je Stelle, Karten zum Vergleichen) */
+.grid2 > #firmCandsCard { grid-column: 1 / -1; }
+.fd-cands-intro { margin: 0 0 6px; max-width: 72ch; }
+.fd-role { margin: 14px 0 4px; }
+.fd-role + .fd-role { padding-top: 12px; border-top: 1px solid var(--line); }
+.fd-role-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 8px; }
+.fd-role-h h3 { margin: 0; }
+.fd-role-st { margin-left: auto; font-size: 12px; padding: 1px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.fd-role-st.held { color: var(--up); border-color: color-mix(in srgb, var(--up) 55%, var(--line)); background: color-mix(in srgb, var(--up) 8%, transparent); }
+.fd-cc-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+.fd-swipe { display: none; font-size: 11px; }
+.fd-cc-cell { display: flex; min-width: 0; }
+.fd-cc { --tc: var(--accent); position: relative; display: flex; flex-direction: column; gap: 6px; width: 100%; min-width: 0; padding: 12px 12px 10px; border-radius: 12px; border: 1px solid var(--line);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--tc) 9%, var(--panel2)) 0%, var(--panel2) 55%); transition: border-color .15s, box-shadow .15s, opacity .15s; }
+.fd-cc::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 3px; border-radius: 12px 12px 0 0; background: linear-gradient(90deg, var(--tc), color-mix(in srgb, var(--tc) 15%, transparent)); }
+.fd-cc:hover, .fd-cc:focus-within { border-color: color-mix(in srgb, var(--tc) 55%, var(--line)); box-shadow: 0 6px 18px -10px color-mix(in srgb, var(--tc) 60%, transparent); }
+.fd-cc.t-sparsam, .fd-trait.t-sparsam { --tc: var(--up); }
+.fd-cc.t-wachstum, .fd-trait.t-wachstum { --tc: var(--accent); }
+.fd-cc.t-krise, .fd-trait.t-krise { --tc: var(--down); }
+.fd-cc.t-treu, .fd-trait.t-treu { --tc: var(--gold); }
+.fd-cc.taken { opacity: .62; }
+.fd-cc.taken:hover, .fd-cc.taken:focus-within { opacity: .9; }
+.fd-cc.hired { border-color: color-mix(in srgb, var(--up) 60%, var(--line)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--up) 35%, transparent); }
+.fd-cc-h { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.fd-av { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; font-size: 14px; font-weight: 700; letter-spacing: .5px; color: #fff;
+  background: radial-gradient(circle at 30% 28%, color-mix(in srgb, var(--tc) 55%, #fff) 0%, var(--tc) 55%, color-mix(in srgb, var(--tc) 60%, #000) 100%);
+  box-shadow: 0 2px 6px -2px color-mix(in srgb, var(--tc) 70%, transparent), 0 0 0 2px color-mix(in srgb, var(--tc) 25%, var(--panel2)); text-shadow: 0 1px 1px rgba(0,0,0,.35); }
+.fd-cc-who { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.fd-cc-who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fd-cc-who small { font-size: 12px; }
+.fd-cc-trait { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.fd-trait { --tc: var(--accent); display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 9px; border-radius: 999px; white-space: nowrap; color: color-mix(in srgb, var(--tc) 75%, var(--text)); background: color-mix(in srgb, var(--tc) 16%, transparent); border: 1px solid color-mix(in srgb, var(--tc) 40%, transparent); }
+.fd-meter { display: inline-flex; gap: 3px; vertical-align: middle; }
+.fd-meter i { width: 14px; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--muted) 30%, transparent); }
+.fd-meter i.on { background: linear-gradient(90deg, var(--gold), color-mix(in srgb, var(--gold) 70%, #fff)); }
+.fd-cc-pc { display: flex; flex-direction: column; gap: 1px; margin: 0; line-height: 1.35; }
+.fd-cc-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.fd-cc-tags span { font-size: 11px; font-weight: 600; padding: 0 7px; border-radius: 6px; line-height: 1.7; color: var(--text); background: color-mix(in srgb, var(--tc) 18%, var(--panel3)); }
+.fd-cc-nums { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; margin: 2px 0 0; padding: 8px 0 0; border-top: 1px dashed var(--line); }
+.fd-cc-nums div { min-width: 0; }
+.fd-cc-nums dt { font-size: 11px; color: var(--muted); }
+.fd-cc-nums dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.fd-cc-eff { margin: 0; color: var(--muted); }
+.fd-cc .fd-cv-d summary { cursor: pointer; color: var(--link); }
+.fd-cc .fd-cv { margin: 4px 0 0; font-style: italic; }
+.fd-cc-f { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; margin-top: auto; padding-top: 4px; }
+.fd-cc-f .btn { min-height: 36px; }
+.fd-cc-done { font-size: 13px; font-weight: 700; color: var(--up); padding: 4px 10px; border-radius: 999px; background: color-mix(in srgb, var(--up) 14%, transparent); }
+table.fd-pay tr.fd-pay-grp th { padding-top: 12px; font-weight: 700; font-size: 13px; color: var(--text); background: color-mix(in srgb, var(--panel3) 60%, transparent); }
+table.fd-pay tr.fd-pay-hired th, table.fd-pay tr.fd-pay-hired td { background: color-mix(in srgb, var(--up) 6%, transparent); }
+@media (max-width: 640px) {
+  /* mobil: je Stelle eine Wischreihe, die nächste Karte schaut am Rand hervor */
+  .fd-cc-row { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; margin: 0 -12px; padding: 2px 12px 10px; scroll-padding: 0 12px; }
+  .fd-cc-cell { flex: 0 0 84%; scroll-snap-align: start; }
+  .fd-role-st { margin-left: 0; }
+  .fd-swipe { display: inline; order: 3; margin-left: auto; }
+  .fd-cc-f .btn { flex: 1 1 auto; min-height: 40px; }
+  table.fd-pay tr.fd-pay-grp th { display: block; }
+}
+@media (prefers-reduced-motion: reduce) { .fd-cc { transition: none; } }

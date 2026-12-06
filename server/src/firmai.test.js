@@ -184,7 +184,11 @@ test('Mit Sprachmodell: Texte werden nachgereicht, geprüft, gespeichert und nic
       return mode === 'zahl' ? 'Wir haben das Ergebnis um 37 Prozent gesteigert. Das freut uns sehr und wir danken dem ganzen Team für die Arbeit. Alles läuft nach Plan, und wir bleiben bei unserer Linie.' : `Wir blicken auf ein bewegtes Quartal zurück. Am Ende steht ein Ergebnis von ${erg}. Den Weg dorthin zeigt die Gewinnbrücke. Wir bleiben bei unserem Kurs.`;
     }
     if (/Gründer-Coach/.test(sys)) return 'Schaut euch die Lage in Ruhe an und entscheidet in der nächsten Vorstandssitzung bewusst.';
-    if (/Werdegang/.test(sys)) return mode === 'zahl' ? 'Seit 2015 leitet die Person ein Team von 40 Leuten in einem großen Betrieb.' : 'Hat lange ein Entwicklungsteam bei einem Maschinenbauer im Norden Wiboriens geführt und gilt als besonnen.';
+    if (/Werdegänge/.test(sys)) {
+      // ein Aufruf je Liste: je Person „Name: Werdegang“
+      const names = [...user.matchAll(/^- ([^:]+):/gm)].map((m) => m[1]);
+      return names.map((n) => `${n}: ${mode === 'zahl' ? 'Seit 2015 leitet die Person ein Team von 40 Leuten in einem großen Betrieb.' : 'Hat lange ein Entwicklungsteam bei einem Maschinenbauer im Norden Wiboriens geführt und gilt als besonnen.'}`).join('\n');
+    }
     if (/konkrete Lage/.test(sys)) return 'Im Werk am Hauptsitz fallen Bauteile aus einer Charge aus, Händler melden enttäuschte Kunden.';
     if (/Marktnamen/.test(sys)) return 'Wärmewächter: Ein kleiner Regler, der Heizungen in Wiborien sparsamer laufen lässt.';
     if (/prüfst für die Spielleitung/.test(sys)) return 'kursaussage: Der Text deutet steigende Kurse an.';
@@ -217,7 +221,8 @@ test('Mit Sprachmodell: Texte werden nachgereicht, geprüft, gespeichert und nic
   assert.ok(Object.keys(pf.coachAi).length >= 1, 'gespeichert an der Firma');
   // 5. Lebensläufe vom Modell (ohne Zahlen)
   const cv = g.firm.view(p).firm.depth.cands;
-  assert.ok(cv.every((c) => c.cv.by === 'ki' && !/\d/.test(c.cv.text)));
+  assert.ok(cv.length === 3 * R.KEY_CANDS && cv.every((c) => c.cv.by === 'ki' && !/\d/.test(c.cv.text) && /Maschinenbauer/.test(c.cv.text)));
+  assert.equal(calls.filter((c) => /Werdegänge/.test(c.sys)).length, 1, 'alle Lebensläufe einer Liste in einem Aufruf');
   // 6. Krise: Lage vom Modell, Wirkung unverändert
   const before = JSON.stringify(R.CRISES.rueckruf.options);
   C.openCrisis(g.firm, pf, 'rueckruf');
@@ -261,7 +266,7 @@ test('Mit Sprachmodell: Texte werden nachgereicht, geprüft, gespeichert und nic
   const v2 = g.firm.view(p).firm;
   await wait();
   assert.ok(v2.depth.cands.every((c) => c.cv.by === 'vorlage'));
-  assert.equal(calls.filter((c) => /Werdegang/.test(c.sys)).length, calls.slice(0, n2).filter((c) => /Werdegang/.test(c.sys)).length);
+  assert.equal(calls.filter((c) => /Werdegänge/.test(c.sys)).length, calls.slice(0, n2).filter((c) => /Werdegänge/.test(c.sys)).length);
   settings.game.firmAiCv = true;
   // Speichern und Laden: gespeicherte Texte bleiben
   const st = g.firm.snapshot?.() ?? null;
@@ -307,7 +312,9 @@ test('Gehälter: Beträge unter 1 Mio. € in €, Übersicht je Führungskraft,
   assert.ok(d0.pay && d0.pay.keys === 0);
   const c = d0.cands[0];
   assert.ok(Number.isFinite(c.net) && Number.isFinite(c.gross));
-  assert.equal(c.net, Math.round(((1 + R.keyLevel(c.role, c.str)) * (1 - R.keySalary(c.str)) - 1) * C.qE(s)));
+  const raw = pf.cands.list.find((x) => x.id === c.id);
+  assert.equal(c.net, Math.round(((1 + R.keyLevel(c.role, R.keyPow(raw))) * (1 - R.keyCandSal(raw)) - 1) * C.qE(s)));
+  assert.equal(c.salary, Math.round(R.keyCandSal(raw) * C.qE(s)));
   if (c.net > 0) assert.ok(Math.abs(c.payback - c.fee / c.net) < 0.02);
   else assert.equal(c.payback, null);
   g.firm.keyPerson(p, { op: 'hire', id: c.id });

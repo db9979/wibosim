@@ -1912,3 +1912,35 @@ Jahre). `PROD_CARE.ext` bleibt 4 (nicht gemessen).
 - Ad-hoc-Pump liegt in beiden Ein-Jahres-Läufen vor „Ad-hoc ehrlich“ (Median +7,9 / +14,8 % gegen +3,4 / +3,2 %), trotz
   Bußgeld und Aufsicht. Stichprobe klein – mit größerer Stichprobe prüfen, ob Bußgeld und Glaubwürdigkeitsabschlag reichen.
 - Größere Stichprobe (mehr Seeds, zwei Jahre) für Budget und Produktreife, wenn Rechenzeit frei ist.
+
+## 25. Meine Firma: mehrere Bewerber je Stelle (2026-12-06, Basis 0.89.3)
+
+Spielerwunsch: Auswahl unter mehreren Bewerbern statt einer Person je Stelle.
+
+- **Liste:** je Rolle `firmKeyCands` (Standard 3, 1–5) Bewerbungen je Firmenmonat, fester Zufall je Firma und Monat.
+  Stärken der ersten drei meist 1/2/3 (gemischt), manchmal zwei gleich starke; drei verschiedene Schwerpunkte je Rolle;
+  persönliche Gehaltsforderung ±8 %; Wechselbereitschaft gering/mittel/hoch (verdeckt).
+- **Schwerpunkte (je ein Vor- und Nachteil):** Kostenbewusst Gehalt ×0,75, Wirkung ×0,85; Wachstum Wirkung ×1,2,
+  Gehalt ×1,2, Loyalität −12; Krisenerfahren Sofortkosten einer Krise ×0,8, Gehalt ×1,1; Bodenständig Loyalität +12,
+  Antrittsgeld ×1,25. Wirksame Stärke = Stärke × Wirkungsfaktor (Projektbonus, Kupon, Absicherung, Marke, Absatz,
+  Gewinnniveau). Wechselbereitschaft: Loyalität +8 / 0 / −10. Beide Verschiebungen gelten zu Beginn und dauerhaft im
+  Loyalitätsziel – wechselbereite Leute werden öfter abgeworben.
+- **Keine dominante Wahl:** Stärke kostet linear mehr Gehalt und Antrittsgeld; das Antrittsgeld (8 % × Stärke eines
+  Quartalsgewinns, bis 30 % mit „Bodenständig“) zieht jetzt aus dem Quartalsbudget (Posten „Führungskräfte“), also
+  konkurriert die starke Person mit Projekten und Standorten. Netto je Quartal liegen alle Bewerbungen nahe null
+  (Technik leicht negativ, Wirkung über Projektchancen); der Unterschied liegt in Zusatzwirkung, Kosten und Treue.
+- **Gespräch:** 1 % eines Quartalsgewinns aus dem Budget, deckt die Wechselbereitschaft auf. Einmal je Person.
+- **Einstellen:** Die Stelle ist besetzt, die übrigen Bewerbungen bleiben bis zum nächsten Firmenmonat sichtbar; wird die
+  Stelle im selben Monat frei, kann eine andere Person derselben Liste nachrücken.
+- **Rivalen:** `firmbot.pickCand` – nur was ins freie Budget passt; personaljaeger nimmt die stärkste Wirkung,
+  produktpfleger (Technik) die meiste Wirkung je Kosten (Antrittsgeld + acht Quartalsgehälter); Wachstum zählt etwas
+  weniger (geht eher), Bodenständig etwas mehr.
+- **Alte Spielstände:** Wer im laufenden Monat schon auf der Liste stand, bleibt mit Name, Stärke und Lebenslauf; eingestellte
+  Personen ohne Schwerpunkt wirken unverändert mit ihrer Stärke.
+- **Messung** (`firmsim.mjs --strats macher,produktpfleger,personaljaeger,ehrlich,vorsichtig,budgetbrecher --years 2 --seeds 2
+  --per 3`, vorher/nachher, Median netto): macher +21,9 → +33,5 %, produktpfleger +19,1 → +23,5 %, personaljaeger
+  +12,7 → +0,5 %, vorsichtig +26,7 → +16,3 %, ehrlich +14,0 → −1,5 %, budgetbrecher −1,5 → −4,5 %. Strategien ohne
+  Führungskräfte (vorsichtig, ehrlich) schwanken genauso stark – die Streuung bei n = 6 liegt bei ±15 Punkten; keine
+  Strategie zieht davon. Personaljäger besetzt weiter alle drei Stellen (Ø 3,0), lastet das Budget stärker aus
+  (71 → 78 %) und landet eher hinten; Produktpfleger hält eine Technikleitung (Ø 1,0). Kein Abwerben in den Läufen.
+  firmsim lud vorher `firmbot.js` vor dem Spiel und brach mit einem Ringimport ab (repariert).

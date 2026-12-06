@@ -103,9 +103,10 @@ async function runJob(job) {
     firmCrisisRate: 0.5, firmTenders: true, firmTenderEvery: 21, firmSubsidyPerSeason: 1000,
   });
   for (const [k, v] of Object.entries(job.overrides ?? {})) settings.game[k] = v;
-  const B = await import('../src/firmbot.js');
+  // erst das Spiel laden (wie die Tests): firmbot.js zuerst ergäbe einen Ringimport (firmai → story → … → firmai)
   const { Store } = await import('../src/store.js');
   const { Game } = await import('../src/game.js');
+  const B = await import('../src/firmbot.js');
   const store = new Store(process.env.DATA_DIR);
   store.backup = () => null;
   const g = new Game({ store, now: () => clock.t });

@@ -87,30 +87,84 @@ export function productsTabHtml(f) {
 
 // ================================================================ Schlüsselpersonen (Reiter „Personal & Standorte“)
 const loyCls = (l) => (l >= 55 ? 'up' : l >= 35 ? '' : 'down');
+/** Stärke als kleine Leiste aus drei Stufen */
+const meter = (n) => `<span class="fd-meter" role="img" aria-label="Stärke ${int(n)} von 3">${[1, 2, 3].map((i) => `<i${i <= n ? ' class="on"' : ''}></i>`).join('')}</span>`;
+/** Schwerpunkt als Abzeichen (Farbe je Schwerpunkt, Vor- und Nachteil als Titel) */
+const traitBadge = (t) => (t ? `<span class="fd-trait t-${esc(t.id)}" title="${esc(`+ ${t.pro} · − ${t.con}`)}">${esc(t.label)}</span>` : '');
+const initials = (n) => String(n ?? '').split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join('').toUpperCase();
+/** Kosten über zwei Jahre (Antrittsgeld + acht Quartalsgehälter): Maßstab für „am günstigsten“ */
+const cost2y = (c) => c.fee + 8 * c.salary;
+/** Kartenbetrag: unter 1 Mio. € in Tsd. € (Bewerber unterscheiden sich oft nur um wenige Tausend) */
+const fine = (x) => (Number.isFinite(x) && Math.abs(x) >= 1000 && Math.abs(x) < 1e6 ? `${x < 0 ? '−' : ''}${num(Math.abs(x) / 1000, 0)} Tsd. €` : mio(x));
+const sFine = (x) => (Number.isFinite(x) && x > 0 ? `+${fine(x)}` : fine(x));
+/** eine Bewerbung als Karte zum Vergleichen */
+function candCard(f, c, tags) {
+  const d = f.depth;
+  const canHire = f.isFounder && c.free && !c.hired && d.keys.length < 3;
+  const wb = c.talked ? `<b class="${c.wb === 'gering' ? 'up' : c.wb === 'hoch' ? 'down' : ''}">${esc(c.wbLabel ?? '–')}</b>` : '<span class="muted">unbekannt</span>';
+  const talk = f.isFounder && !c.talked && c.free && !c.hired ? `<button type="button" class="btn small ghost" data-act="firmKeyTalk" data-id="${esc(c.id)}" data-name="${esc(c.name)}" data-cost="${esc(mio(d.talkCost ?? 0))}" aria-label="Gespräch mit ${esc(c.name)} führen, ${esc(mio(d.talkCost ?? 0))}">Gespräch · ${mio(d.talkCost ?? 0)}</button>` : '';
+  const hire = c.hired ? '<span class="fd-cc-done">Eingestellt</span>' : !c.free ? '<span class="fd-cc-taken small muted">Stelle besetzt</span>' : `<button type="button" class="btn small${canHire ? ' buy' : ''}" data-act="firmKeyHire" data-id="${esc(c.id)}" data-name="${esc(c.name)}" data-fee="${esc(fine(c.fee))}" data-sal="${esc(fine(c.salary))}" data-trait="${esc(c.trait?.label ?? '')}"${canHire ? '' : ' disabled'} aria-label="${esc(c.name)} einstellen">Einstellen</button>`;
+  return `<article class="fd-cc${c.hired ? ' hired' : !c.free ? ' taken' : ''}${c.trait ? ` t-${esc(c.trait.id)}` : ''}" id="fdCand-${esc(c.id)}" aria-label="${esc(`${c.name}, ${c.title}`)}">
+    <header class="fd-cc-h"><span class="fd-av" aria-hidden="true">${esc(initials(c.name))}</span><div class="fd-cc-who"><b>${esc(c.name)}</b><small class="muted">${esc(c.past)}</small></div></header>
+    <div class="fd-cc-trait">${traitBadge(c.trait)}${meter(c.str)}</div>
+    ${c.trait ? `<p class="fd-cc-pc small"><span class="up">+ ${esc(c.trait.pro)}</span><span class="down">− ${esc(c.trait.con)}</span></p>` : ''}
+    ${tags.length ? `<div class="fd-cc-tags">${tags.map((t) => `<span>${esc(t)}</span>`).join('')}</div>` : ''}
+    <dl class="fd-cc-nums">
+      <div><dt>Gehalt je Quartal</dt><dd>${fine(c.salary)}</dd></div>
+      <div><dt>Antrittsgeld</dt><dd>${fine(c.fee)}</dd></div>
+      <div><dt>netto je Quartal</dt><dd class="${c.net > 0 ? 'up' : c.net < 0 ? 'down' : ''}">${sFine(c.net)}</dd></div>
+      <div><dt>Wechselbereitschaft</dt><dd>${wb}</dd></div>
+    </dl>
+    <p class="small fd-cc-eff">${esc(c.effect)}</p>
+    ${c.cv?.text ? `<details class="fd-cv-d"><summary class="small">Lebenslauf</summary><p class="small fd-cv">${esc(c.cv.text)}</p></details>` : ''}
+    <footer class="fd-cc-f">${talk}${hire}</footer>
+  </article>`;
+}
+/** Bewerbungen des Firmenmonats: je Rolle eine Reihe Karten (mobil zum Wischen) */
+function candsCardHtml(f) {
+  const d = f.depth;
+  if (!f.isFounder || !d.cands?.length) return '';
+  const rows = [...new Set(d.cands.map((c) => c.role))].map((role) => {
+    // die eingestellte Person zuerst (mobil sofort sichtbar), sonst Reihenfolge der Liste
+    const list = d.cands.filter((c) => c.role === role).sort((x, y) => Number(!!y.hired) - Number(!!x.hired));
+    const held = d.keys.find((k) => k.role === role);
+    const open = list.filter((c) => !c.hired);
+    const pick = (fn) => (open.length > 1 ? open.reduce((a, c) => (fn(c, a) ? c : a)) : null);
+    const cheap = pick((c, a) => cost2y(c) < cost2y(a));
+    const strong = pick((c, a) => c.pow > a.pow);
+    const net = pick((c, a) => c.net > a.net);
+    const tags = (c) => (held ? [] : [c === strong ? 'stärkste Wirkung' : null, c === cheap ? 'am günstigsten' : null, c === net && c !== strong && c !== cheap && c.net > 0 ? 'bestes Netto' : null].filter(Boolean));
+    const hid = `fdRole-${esc(role)}`;
+    return `<section class="fd-role" aria-labelledby="${hid}">
+      <div class="fd-role-h"><h3 class="h4" id="${hid}">${esc(list[0].title)}</h3><small class="muted">${esc(list[0].extra ?? '')}</small>
+        ${list.length > 1 ? '<small class="fd-swipe muted" aria-hidden="true">zum Vergleichen wischen</small>' : ''}<span class="fd-role-st${held ? ' held' : ''}">${held ? `besetzt: ${esc(held.name)}` : `${int(open.length)} Bewerbung${open.length === 1 ? '' : 'en'}`}</span></div>
+      <div class="fd-cc-row" role="list" aria-label="Bewerbungen ${esc(list[0].title)}">${list.map((c) => `<div class="fd-cc-cell" role="listitem">${candCard(f, c, c.hired ? [] : tags(c))}</div>`).join('')}</div>
+    </section>`;
+  }).join('');
+  return card(`Bewerbungen <span class="muted small">je Stelle ${int(d.candsN ?? 3)} in diesem Firmenmonat</span>`, `
+    <p class="small fd-cands-intro">Vergleicht Stärke, Schwerpunkt, Gehalt und Wirkung – jeder Schwerpunkt hat einen Vorteil und einen Nachteil. Ein <b>Gespräch</b> kostet wenig und zeigt, wie wechselbereit jemand ist (wer eher geht, lässt sich leichter abwerben). Ist eine Stelle besetzt, bleiben die übrigen Bewerbungen bis zum nächsten Firmenmonat sichtbar. Das Antrittsgeld zieht aus dem Quartalsbudget.</p>
+    ${rows}`, ' id="firmCandsCard"');
+}
 export function keysCardHtml(f) {
   const d = f.depth;
   if (!d) return '';
   if (!d.keysOn) return card('Schlüsselpersonen', '<p class="muted">Schlüsselpersonen sind derzeit abgeschaltet.</p>');
-  const keys = d.keys.map((k) => `<li class="fd-key"><div><b>${esc(k.name)}</b> – ${esc(k.title)} <span class="fd-str" aria-label="Stärke ${int(k.str)} von 3">${'●'.repeat(k.str)}${'○'.repeat(3 - k.str)}</span></div>
+  const keys = d.keys.map((k) => `<li class="fd-key"><div><b>${esc(k.name)}</b> – ${esc(k.title)} ${meter(k.str)}${k.trait ? ` ${traitBadge(k.trait)}` : ''}</div>
       <p class="small muted">${esc(k.past)}${k.from ? ` · von ${esc(k.from)}` : ''} · Gehalt ${mio(k.salary)} je Quartal · Loyalität <b class="${loyCls(k.loyal)}">${int(k.loyal)}</b> (${esc(k.loyalText)})</p>${k.cv ? `<details class="fd-cv-d"><summary class="small">Werdegang</summary><p class="small">${esc(k.cv)}</p></details>` : ''}
       <p class="small">${esc(k.effect)}</p>
       ${k.poach ? `<p class="note small"><b>${esc(k.poach.fromName)}</b> wirbt um ${esc(k.name)} – Entscheidung bis Handelstag ${int(k.poach.due)} (noch ${int(Math.max(0, k.poach.left))} T.). Ohne Gegenangebot geht die Person mit etwa ${pc(k.poach.leaveP, 0)} Wahrscheinlichkeit; die Ablöse (${mio(k.poach.abl)}) ginge in die Firmenkasse.</p>
         ${f.isFounder ? `<div class="row-actions"><button type="button" class="btn small buy" data-act="firmKeyCounter" data-id="${esc(k.id)}" data-name="${esc(k.name)}" data-cost="${esc(mio(k.poach.counter))}">Gegenangebot (+${mio(k.poach.counter)} je Quartal)</button> <button type="button" class="btn small ghost" data-act="firmKeyRelease" data-id="${esc(k.id)}" data-name="${esc(k.name)}">Ziehen lassen</button></div>` : ''}`
       : f.isFounder ? `<button type="button" class="btn small ghost" data-act="firmKeyFire" data-id="${esc(k.id)}" data-name="${esc(k.name)}" data-cost="${esc(mio(0.5 * (k.fee ?? 0)))}">Trennen …</button>` : ''}</li>`).join('');
-  const cands = d.cands.map((c) => `<li class="fd-cand" id="fdCand-${esc(c.id)}"><div><b>${esc(c.name)}</b> – ${esc(c.title)} <span class="fd-str" aria-label="Stärke ${int(c.str)} von 3">${'●'.repeat(c.str)}${'○'.repeat(3 - c.str)}</span></div>
-      ${c.cv?.text ? `<p class="small fd-cv">${esc(c.cv.text)}</p>` : ''}<p class="small muted">${esc(c.past)} · Antrittsgeld ${mio(c.fee)} · Gehalt ${mio(c.salary)} je Quartal</p><p class="small">${esc(c.effect)}</p>
-      ${f.isFounder ? `<button type="button" class="btn small" data-act="firmKeyHire" data-id="${esc(c.id)}" data-name="${esc(c.name)}" data-fee="${esc(mio(c.fee))}"${c.free && d.keys.length < 3 ? '' : ' disabled'}>Einstellen</button>${c.free ? '' : ' <small class="muted">Stelle besetzt</small>'}` : ''}</li>`).join('');
   const targets = d.poachTargets.flatMap((q) => q.keys.filter((k) => !k.busy && k.free).map((k) => ({ v: `${q.symbol}|${k.role}`, l: `${k.name} – ${k.title} bei ${q.name} (Stärke ${k.str})` })));
   const out = d.poachOut ? `<p class="note small">Euer Angebot an <b>${esc(d.poachOut.name)}</b> (${esc(d.poachOut.toName)}) läuft bis Handelstag ${int(d.poachOut.due)}; Ablöse ${mio(d.poachOut.abl)}.</p>` : '';
-  return card(`Schlüsselpersonen <span class="muted small">${int(d.keys.length)} von 3</span>`, `
+  return `${card(`Schlüsselpersonen <span class="muted small">${int(d.keys.length)} von 3</span>`, `
     ${d.keys.length ? `<ul class="fd-keys">${keys}</ul>` : '<p class="muted small">Noch keine Führungskraft eingestellt.</p>'}
     <p class="small">Höchstens drei: <b>Technik</b> (bessere Projektchancen), <b>Finanzen</b> (günstigere Anleihen und Absicherung) und <b>Vertrieb</b> (Marke und Absatz). Das Gehalt mindert laufend das Gewinnniveau. Die Loyalität folgt der Stimmung der Belegschaft, dem Gewinn und Gehaltserhöhungen; andere Firmen können abwerben – die Ablöse geht an die Firma, höchstens das gezahlte Antrittsgeld.</p>
     ${out}
-    ${f.isFounder ? `<h3 class="h4">Bewerbungen in diesem Quartal</h3><ul class="fd-keys">${cands}</ul>` : ''}
     ${f.isFounder && d.poachOn ? `<form id="firmPoachForm" class="firm-form"><div class="field"><label for="fkPoach">Abwerben (einmal je Firmenmonat)</label><select id="fkPoach"${targets.length && !d.poachUsed ? '' : ' disabled'}>${targets.length ? targets.map((x) => `<option value="${esc(x.v)}">${esc(x.l)}</option>`).join('') : '<option value="">niemand für eine freie Stelle</option>'}</select></div>
       <div class="row-actions"><button type="submit" class="btn ghost"${targets.length && !d.poachUsed ? '' : ' disabled'}>Angebot machen</button></div>${d.poachUsed ? '<p class="small muted">In diesem Quartal schon versucht.</p>' : ''}</form>` : ''}
     ${d.keyLog.length ? `<details><summary class="small">Verlauf</summary><ul class="small firm-dec">${d.keyLog.map((x) => `<li>Tag ${int(x.day)}: ${esc(x.text)}</li>`).join('')}</ul></details>` : ''}
-    ${onlyFounder(f)}`, ' id="firmKeysCard"');
+    ${onlyFounder(f)}`, ' id="firmKeysCard"')}${candsCardHtml(f)}`;
 }
 /** Gehälter und Personalkosten (Reiter „Personal & Standorte“): Führungskräfte, Belegschaft, Bewerber im Vergleich */
 export function payCardHtml(f) {
@@ -137,16 +191,19 @@ export function payCardHtml(f) {
       <div><small>Führungsgehälter je Quartal</small><b>${mio(y.keys)}</b><small>${y.shareE != null ? `${pc(y.shareE)} des Gewinnniveaus (${mio(y.E)})` : 'Gewinnniveau noch offen'}</small></div>
       <div><small>Anteil am letzten Quartalsgewinn</small><b>${y.shareLast != null ? pc(y.shareLast) : '–'}</b><small>${y.lastE != null ? `${esc(y.lastLabel ?? '')}: ${sgnMio(y.lastE)}` : 'noch kein Quartalsbericht'}</small></div>
       <div><small>Personalkosten über Tarif je Quartal</small><b>${sgnMio(y.total)}</b><small>Führung ${mio(y.keys)} ${y.staff.extra >= 0 ? '+' : '−'} Lohnniveau ${mio(Math.abs(y.staff.extra))}</small></div></div>`;
+  const candRow = (c) => `<tr id="fdPayCand-${esc(c.id)}"${c.hired ? ' class="fd-pay-hired"' : ''}><th scope="row"><b>${esc(c.name)}</b> ${stars(c.str)}${c.hired ? ' <span class="badge-s">eingestellt</span>' : ''}${c.cv?.text ? `<small class="block fd-cv">${esc(c.cv.text)}</small>` : ''}</th>
+        <td data-l="Schwerpunkt">${traitBadge(c.trait)}${c.trait ? `<small class="block muted">+ ${esc(c.trait.pro)}; − ${esc(c.trait.con)}</small>` : ''}</td>
+        <td class="num" data-l="Gehalt je Quartal">${fine(c.salary)}</td>
+        <td class="num" data-l="Antrittsgeld">${fine(c.fee)}</td>
+        <td class="num" data-l="Wirkung je Quartal">${c.gross ? sFine(c.gross) : '–'}<small class="block muted">${c.gross ? 'plus ' : ''}${esc(c.extra)}</small></td>
+        <td class="num ${c.net > 0 ? 'up' : c.net < 0 ? 'down' : ''}" data-l="netto je Quartal"><b>${sFine(c.net)}</b></td>
+        <td data-l="Wechselbereitschaft">${c.talked ? esc(c.wbLabel ?? '–') : '<span class="muted">nach Gespräch</span>'}</td>
+        <td data-l="Antrittsgeld herein">${c.payback != null ? `nach etwa ${num(c.payback, c.payback < 10 ? 1 : 0)} Quartalen` : 'nicht über den Gewinn – nur über die Zusatzwirkung'}</td></tr>`;
   const cands = f.isFounder && d.cands.length ? `<h3 class="h4">Bewerber im Vergleich</h3>
-    <div class="scroll-x"><table class="mini-t fd-pay" id="fdPayCands"><caption class="sr">Bewerber: Kosten gegen Wirkung je Quartal</caption>
-      <thead><tr><th scope="col">Bewerbung</th><th scope="col" class="num">Gehalt je Quartal</th><th scope="col" class="num">Antrittsgeld</th><th scope="col" class="num">Wirkung je Quartal</th><th scope="col" class="num">netto je Quartal</th><th scope="col">Antrittsgeld herein</th></tr></thead>
-      <tbody>${d.cands.map((c) => `<tr id="fdPayCand-${esc(c.id)}"><th scope="row"><b>${esc(c.name)}</b> <small class="muted">${esc(c.title)}</small> ${stars(c.str)}${c.cv?.text ? `<small class="block fd-cv">${esc(c.cv.text)}</small>` : ''}</th>
-        <td class="num" data-l="Gehalt je Quartal">${mio(c.salary)}</td>
-        <td class="num" data-l="Antrittsgeld">${mio(c.fee)}</td>
-        <td class="num" data-l="Wirkung je Quartal">${c.gross ? sgnMio(c.gross) : '–'}<small class="block muted">${c.gross ? 'plus ' : ''}${esc(c.extra)}</small></td>
-        <td class="num ${c.net > 0 ? 'up' : c.net < 0 ? 'down' : ''}" data-l="netto je Quartal"><b>${sgnMio(c.net)}</b></td>
-        <td data-l="Antrittsgeld herein">${c.payback != null ? `nach etwa ${num(c.payback, c.payback < 10 ? 1 : 0)} Quartalen` : 'nicht über den Gewinn – nur über die Zusatzwirkung'}</td></tr>`).join('')}</tbody></table></div>
-    <p class="muted small">Wirkung und Netto in € beim heutigen Gewinnniveau: Gewinnzuwachs minus Gehalt, so wie es beim Einstellen verbucht wird. Projektchancen, Anleihekupon und Marke haben keinen festen €-Wert und stehen als Text dabei.</p>` : '';
+    <div class="scroll-x"><table class="mini-t fd-pay" id="fdPayCands"><caption class="sr">Bewerber je Stelle: Kosten gegen Wirkung je Quartal</caption>
+      <thead><tr><th scope="col">Bewerbung</th><th scope="col">Schwerpunkt</th><th scope="col" class="num">Gehalt je Quartal</th><th scope="col" class="num">Antrittsgeld</th><th scope="col" class="num">Wirkung je Quartal</th><th scope="col" class="num">netto je Quartal</th><th scope="col">Wechsel&shy;bereitschaft</th><th scope="col">Antrittsgeld herein</th></tr></thead>
+      ${[...new Set(d.cands.map((c) => c.role))].map((role) => { const l = d.cands.filter((c) => c.role === role); return `<tbody><tr class="fd-pay-grp"><th scope="rowgroup" colspan="8">${esc(l[0].title)}${d.keys.some((k) => k.role === role) ? ' <small class="muted">(besetzt)</small>' : ''}</th></tr>${l.map(candRow).join('')}</tbody>`; }).join('')}</table></div>
+    <p class="muted small">Wirkung und Netto in € beim heutigen Gewinnniveau: Gewinnzuwachs minus Gehalt, so wie es beim Einstellen verbucht wird. Der Schwerpunkt verändert Wirkung, Gehalt, Antrittsgeld oder Treue. Projektchancen, Anleihekupon und Marke haben keinen festen €-Wert und stehen als Text dabei.</p>` : '';
   return card('Gehälter und Personalkosten', `${kpi}${keys}${wage}${cands}`, ' id="firmPayCard"');
 }
 /** kompakte Marktanteils-Karte (Reiter „Marke“) */
@@ -258,7 +315,8 @@ export function initFirmDepth({ run }) {
       const v = await ask({ title: `${name} umbenennen`, text: '3 bis 40 Zeichen, ohne Zahlen, Links, echte Marken oder Orte. Der Name erscheint im Firmenporträt.', input: { label: 'Neuer Produktname', value: name }, ok: 'Umbenennen' });
       if (v && String(v).trim() && String(v).trim() !== name) run('firmProduct', { op: 'rename', id, name: String(v).trim() }, 'Produkt umbenannt.');
     }
-    else if (act === 'firmKeyHire') { if (await ask({ title: `${name} einstellen?`, text: `Antrittsgeld ${a.dataset.fee} aus der Firmenkasse; das Gehalt mindert laufend das Gewinnniveau.`, ok: 'Einstellen' })) run('firmKey', { op: 'hire', id }, `${name} eingestellt.`); }
+    else if (act === 'firmKeyHire') { if (await ask({ title: `${name} einstellen?`, text: `${a.dataset.trait ? `Schwerpunkt ${a.dataset.trait}. ` : ''}Antrittsgeld ${a.dataset.fee} aus dem Quartalsbudget; das Gehalt (${a.dataset.sal ?? '–'} je Quartal) mindert laufend das Gewinnniveau. Die übrigen Bewerbungen für diese Stelle verfallen mit dem nächsten Firmenmonat.`, ok: 'Einstellen' })) run('firmKey', { op: 'hire', id }, `${name} eingestellt.`); }
+    else if (act === 'firmKeyTalk') { if (await ask({ title: `Gespräch mit ${name}?`, text: `Kostet ${a.dataset.cost} aus dem Quartalsbudget und zeigt, wie wechselbereit die Person ist.`, ok: 'Gespräch führen' })) run('firmKey', { op: 'talk', id }, `Gespräch mit ${name} geführt.`); }
     else if (act === 'firmKeyFire') { if (await ask({ title: `Von ${name} trennen?`, text: `Die Abfindung (halbes Antrittsgeld${a.dataset.cost ? `: ${a.dataset.cost}` : ''}) geht aus der Firmenkasse; die Wirkung entfällt.`, ok: 'Trennen', danger: true })) run('firmKey', { op: 'fire', id }, 'Getrennt.'); }
     else if (act === 'firmKeyCounter') { if (await ask({ title: `Gegenangebot an ${name}?`, text: `Das Gehalt steigt um ${a.dataset.cost} je Quartal; die Loyalität steigt deutlich.`, ok: 'Gegenangebot' })) run('firmKey', { op: 'counter', id }, `${name} bleibt.`); }
     else if (act === 'firmKeyRelease') { if (await ask({ title: `${name} ziehen lassen?`, text: 'Die Person wechselt sofort; die Ablöse geht in die Firmenkasse, die Stelle ist wieder frei.', ok: 'Ziehen lassen', danger: true })) run('firmKey', { op: 'release', id }, 'Gewechselt.'); }

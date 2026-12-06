@@ -31,7 +31,8 @@
 // nach Wachstum, Produkten, Lage und Eigenart der Firma) an und halten starke
 // Führungskräfte (Stärke ab 2) mit einem Gegenangebot. Dazu:
 //   produktpfleger wie macher, pflegt jedes Produkt in der späten Reife oder im Rückgang (Relaunch), stellt Technik ein
-//   personaljaeger wie macher, besetzt alle drei Führungsposten und wirbt jedes Quartal bei anderen Firmen ab
+//   personaljaeger wie macher, besetzt alle drei Führungsposten (je Rolle die stärkste bezahlbare Bewerbung) und wirbt
+//                 jedes Quartal bei anderen Firmen ab; produktpfleger nimmt für die Technik die meiste Wirkung je Kosten
 //   aufkaeufer    wie macher, kauft nach dem Börsengang jede Saison das günstigste passende Ziel (10 % Aufschlag)
 //
 // Spieltiefe (firmplay.js, Budget-Rahmen je Quartal): Alle Strategien bleiben im Budget – was nicht hineinpasst, lehnt
@@ -47,6 +48,7 @@ import * as C from './firmops.js';
 import * as X from './firmmarket.js';
 import * as D from './firmdepth.js';
 import * as BUY from './firmbuy.js';
+import * as P from './firmplay.js';   // Quartalsbudget (Bewerberwahl)
 import { SECTORS } from './world.js';
 import { clamp } from './util.js';
 
@@ -252,15 +254,22 @@ function depth(F, pf, p, strat, tryDo) {
   if (pf.buyIn) tryDo('buy-answer', () => F.buyFirm(p, { op: (pf.buyIn.prem ?? 0) >= askPremium(F, pf) - 1e-9 ? 'accept' : 'decline' }));
   for (const k of pf.keys) if (k.poach && k.str >= 2 && (k.raises ?? 0) < 2) tryDo('key-counter', () => F.keyPerson(p, { op: 'counter', id: k.id }));
   if (!D.keysOn(F)) return;
-  const cands = () => { try { return D.view(F, pf, p).cands.filter((c) => c.free); } catch { return []; } };
+  // mehrere Bewerber je Rolle: die Strategie wählt (pickCand), nur was ins Quartalsbudget passt
+  const view = () => { try { return D.view(F, pf, p); } catch { return null; } };
+  const freeBudget = () => { if (F.cfg.firmBudgetEnabled === false) return Infinity; try { const s = F.stockOf(pf); if (!s?.fund) return Infinity; const b = P.budget(F, pf, s); return Math.max(0, b.limit - b.used); } catch { return Infinity; } };
+  const hire = (role, mode) => {
+    const v = view();
+    const c = v ? pickCand(v.cands, role, { mode, free: freeBudget() }) : null;
+    if (c) tryDo('key-hire', () => F.keyPerson(p, { op: 'hire', id: c.id }));
+  };
   if (strat === 'produktpfleger') {
     for (const x of pf.products) {
       const c = R.prodCurve(pf.reports - x.r0, x.care);
       if ((c.phase === 'rueckgang' || (c.phase === 'reife' && (c.left ?? 9) <= 1)) && x.care < R.PROD_CARE.max && x.careR !== pf.reports) tryDo('product-care', () => F.product(p, { op: 'care', id: x.id }));
     }
-    if (!R.keyOf(pf, 'technik') && pf.keys.length < R.KEY_MAX) { const c = cands().find((y) => y.role === 'technik'); if (c) tryDo('key-hire', () => F.keyPerson(p, { op: 'hire', id: c.id })); }
+    if (!R.keyOf(pf, 'technik') && pf.keys.length < R.KEY_MAX) hire('technik', 'wert');
   } else if (strat === 'personaljaeger') {
-    if (pf.keys.length < R.KEY_MAX) for (const c of cands()) if (!R.keyOf(pf, c.role) && pf.keys.length < R.KEY_MAX) tryDo('key-hire', () => F.keyPerson(p, { op: 'hire', id: c.id }));
+    for (const role of Object.keys(R.KEY_ROLES)) if (!R.keyOf(pf, role) && pf.keys.length < R.KEY_MAX) hire(role, 'stark');
     if (pf.poachR !== R.monthKey(pf, g.day, F.cfg.quarterDays ?? 21) && F.cfg.firmKeyPoach !== false && pf.keys.length < R.KEY_MAX) {
       for (const q of F.active()) {
         if (q === pf || q.owner === pf.owner || q.status === 'ipo') continue;
@@ -276,6 +285,20 @@ function depth(F, pf, p, strat, tryDo) {
     const best = opts.sort((a, b) => a.q.total - b.q.total)[0];
     if (best) tryDo('buy', () => F.buyFirm(p, { op: 'offer', target: best.t.symbol, prem: best.q.prem }));
   }
+}
+/**
+ * Auswahl unter den Bewerbern einer Rolle (Ansicht firmdepth.view().cands): nur freie, nicht eingestellte, deren
+ * Antrittsgeld ins freie Quartalsbudget passt. mode 'wert': meiste Wirkung je Kosten (Antrittsgeld + zwei Jahre Gehalt),
+ * 'stark': stärkste Wirkung, 'sparsam': geringste Kosten. Wer eher wechselt (Schwerpunkt Wachstum), zählt etwas weniger.
+ */
+export function pickCand(list, role, { mode = 'wert', free = Infinity } = {}) {
+  const ok = (list ?? []).filter((c) => c.role === role && c.free && !c.hired && c.fee <= free);
+  if (!ok.length) return null;
+  const cost = (c) => Math.max(1, c.fee + 8 * c.salary);
+  const loy = (c) => (c.trait?.id === 'wachstum' ? 0.9 : c.trait?.id === 'treu' ? 1.05 : 1);
+  const score = mode === 'stark' ? (c) => c.pow * loy(c) : mode === 'sparsam' ? (c) => -cost(c) : (c) => c.pow * loy(c) / cost(c);
+  // bei gleicher Bewertung die günstigere Person
+  return ok.reduce((a, c) => { const d = score(c) - score(a); return d > 1e-9 || (Math.abs(d) <= 1e-9 && cost(c) < cost(a)) ? c : a; }, ok[0]);
 }
 function bidAll(F, pf, p, bid, tryDo) {
   if (pf.contracts.length) return;

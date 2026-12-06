@@ -169,7 +169,7 @@ test('Schlüsselpersonen: einstellen, Wirkung, Abwerben mit gedeckelter Ablöse,
   const B = await startup(g);
   day(g, settings.game.quarterDays + 1);
   const v = g.firm.view(A.p).firm.depth;
-  assert.equal(v.cands.length, R.KEY_CANDS);
+  assert.equal(v.cands.length, 3 * R.KEY_CANDS, 'je Rolle drei Bewerber');
   const c = v.cands[0];
   const eq0 = A.s.fund.bs.eq;
   g.firm.keyPerson(A.p, { op: 'hire', id: c.id });

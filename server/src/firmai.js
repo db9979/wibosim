@@ -280,19 +280,48 @@ export function cvTpl(c, sector) {
   const what = CV_ROLE[c.role]?.[Math.max(0, Math.min(2, (c.str ?? 1) - 1))] ?? 'bringt Führungserfahrung mit';
   return `${c.name} kommt ${c.past || 'aus der Wirtschaft'} und ${what}. Für eine Firma der Branche ${sec} bedeutet das ${c.str >= 3 ? 'einen ausgezeichneten Ruf' : c.str === 2 ? 'solide Erfahrung' : 'frischen Ehrgeiz'} am Vorstandstisch.`;
 }
-/** Bewerberliste (firmdepth.cands): Vorlage sofort, Modell formuliert nach – einmal je Liste, gespeichert an der Person */
-export function cvs(F, pf, list) {
-  for (const c of list ?? []) {
-    if (!c.cv) c.cv = { text: cvTpl(c, pf.sector), by: 'vorlage' };
-    if (c.cv.by === 'ki') continue;
-    order(F, {
-      key: 'cv', id: `cv|${pf.id}|${c.id}`, noDigits: true, minLen: 50, maxLen: 300, maxTokens: 180, template: c.cv.text,
-      forbid: [new RegExp(`\\b(${(pf.name ?? 'x').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})\\b`, 'i')],
-      system: 'Du schreibst den Werdegang einer erfundenen Bewerberin oder eines erfundenen Bewerbers für eine Vorstandsstelle: ein bis zwei Sätze, ohne Zahlen, ohne Jahreszahlen, ohne echte Firmen oder Orte. Frühere Arbeitgeber nur allgemein beschreiben (zum Beispiel „ein Maschinenbauer aus dem Norden Wiboriens“).',
-      user: `Name: ${c.name}\nStelle: ${R.KEY_ROLES[c.role]?.title ?? c.role}\nStärke: ${c.str >= 3 ? 'herausragend' : c.str === 2 ? 'erfahren' : 'aufstrebend'}\nHerkunft: ${c.past || 'aus der Wirtschaft'}\nBranche der Firma: ${SECTORS[pf.sector]?.name ?? pf.sector}`,
-    }, (t) => { c.cv = { text: t, by: 'ki' }; });
+/**
+ * Text des Modells in die Werdegänge zerlegen: jeder Abschnitt beginnt mit dem vollen Namen und einem Doppelpunkt.
+ * Liefert Map Name → Text oder einen Grund (why), wenn ein Name fehlt oder ein Abschnitt zu kurz/zu lang ist.
+ */
+export function splitCvs(text, names, why = (r) => { throw new Error(r); }) {
+  const t = String(text ?? '');
+  const at = names.map((n) => ({ n, i: t.indexOf(`${n}:`) }));
+  const miss = at.find((x) => x.i < 0);
+  if (miss) return why(`Werdegang fehlt: ${miss.n}`);
+  at.sort((a, b) => a.i - b.i);
+  const out = new Map();
+  for (let j = 0; j < at.length; j++) {
+    const seg = t.slice(at[j].i + at[j].n.length + 1, j + 1 < at.length ? at[j + 1].i : t.length).replace(/^[\s\-–]+|[\s\-–;|]+$/g, '').trim();
+    if (seg.length < 40 || seg.length > 320) return why(`Werdegang von ${at[j].n}: ${seg.length} Zeichen (40 bis 320)`);
+    out.set(at[j].n, seg);
   }
-  return list;
+  return out;
+}
+/**
+ * Bewerberliste (firmdepth.cands): Vorlage sofort; das Modell formuliert alle noch offenen Werdegänge einer Liste in
+ * EINER Anfrage nach (gespeichert an der Person, danach nicht neu bestellt).
+ */
+export function cvs(F, pf, list) {
+  const L = list ?? [];
+  for (const c of L) if (!c.cv) c.cv = { text: cvTpl(c, pf.sector), by: 'vorlage' };
+  const open = L.filter((c) => c.cv.by !== 'ki');
+  if (!open.length) return L;
+  const names = open.map((c) => c.name);
+  const trait = (c) => R.KEY_TRAITS?.[c.trait]?.label;
+  order(F, {
+    key: 'cv', id: `cv|${pf.id}|${hash(open.map((c) => c.id).join(','))}`, noDigits: true, minLen: 50 * open.length, maxLen: 330 * open.length, maxTokens: 120 + 110 * open.length,
+    template: open.map((c) => `${c.name}: ${c.cv.text}`).join(' '),
+    forbid: [new RegExp(`\\b(${(pf.name ?? 'x').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})\\b`, 'i')],
+    system: 'Du schreibst die Werdegänge erfundener Bewerberinnen und Bewerber für Vorstandsstellen: je Person ein bis zwei Sätze, ohne Zahlen, ohne Jahreszahlen, ohne echte Firmen oder Orte. Frühere Arbeitgeber nur allgemein beschreiben (zum Beispiel „ein Maschinenbauer aus dem Norden Wiboriens“). Der Schwerpunkt soll im Werdegang anklingen. Beginne jeden Werdegang mit dem vollen Namen und einem Doppelpunkt, in der Reihenfolge der Liste, alles in einem Text.',
+    user: `Branche der Firma: ${SECTORS[pf.sector]?.name ?? pf.sector}\nBewerbungen:\n${open.map((c) => `- ${c.name}: Stelle ${R.KEY_ROLES[c.role]?.title ?? c.role}; Stärke ${c.str >= 3 ? 'herausragend' : c.str === 2 ? 'erfahren' : 'aufstrebend'}; Herkunft ${c.past || 'aus der Wirtschaft'}${trait(c) ? `; Schwerpunkt ${trait(c)}` : ''}`).join('\n')}`,
+    validate: (t, why) => { const m = splitCvs(t, names, why); return m instanceof Map ? t : m; },
+  }, (t) => {
+    const m = splitCvs(t, names, () => null);
+    if (!(m instanceof Map)) return;
+    for (const c of open) { const x = m.get(c.name); if (x && c.cv.by !== 'ki') c.cv = { text: x, by: 'ki' }; }
+  });
+  return L;
 }
 
 // ====================================================================== 6. Krisen

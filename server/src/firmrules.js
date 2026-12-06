@@ -412,10 +412,38 @@ export const KEY_ROLES = {
   vertrieb: { label: 'Vertrieb', title: 'Vertriebsvorstand', short: 'mehr Absatz und eine stärkere Marke' },
 };
 export const KEY_MAX = 3;
+/** Bewerber je Rolle und Firmenmonat (Einstellung firmKeyCands, 1 bis KEY_CANDS_MAX) */
 export const KEY_CANDS = 3;
+export const KEY_CANDS_MAX = 5;
+export function keyCandsN(cfg) { const n = Math.round(Number(cfg?.firmKeyCands ?? KEY_CANDS)); return Number.isFinite(n) ? clamp(n, 1, KEY_CANDS_MAX) : KEY_CANDS; }
 /** laufendes Gehalt als Abschlag aufs Gewinnniveau, Antrittsgeld in Quartalsgewinnen */
 export function keySalary(str) { return 0.002 + 0.003 * str; }
 export function keyFee(str) { return 0.08 * str; }
+/**
+ * Schwerpunkt einer Bewerbung: je ein Vor- und ein Nachteil, damit keine Wahl offensichtlich die beste ist.
+ * sal/fee: Faktor auf Gehalt bzw. Antrittsgeld, x: Faktor auf die Wirkung (wirksame Stärke = Stärke × x),
+ * loyal: Verschiebung der Loyalität (Start und Ziel), crisis: Faktor auf die Sofortkosten einer Krise.
+ */
+export const KEY_TRAITS = {
+  sparsam: { label: 'Kostenbewusst', pro: '25 % weniger Gehalt', con: '15 % weniger Wirkung', sal: 0.75, fee: 1, x: 0.85, loyal: 0, crisis: 1 },
+  wachstum: { label: 'Wachstum', pro: '20 % mehr Wirkung', con: '20 % mehr Gehalt, wechselt eher', sal: 1.2, fee: 1, x: 1.2, loyal: -12, crisis: 1 },
+  krise: { label: 'Krisenerfahren', pro: 'Krisen kosten sofort 20 % weniger', con: '10 % mehr Gehalt', sal: 1.1, fee: 1, x: 1, loyal: 0, crisis: 0.8 },
+  treu: { label: 'Bodenständig', pro: 'bleibt der Firma eher treu', con: '25 % mehr Antrittsgeld', sal: 1, fee: 1.25, x: 1, loyal: 12, crisis: 1 },
+};
+/** Wechselbereitschaft (verdeckt bis zum Gespräch): Verschiebung der Loyalität */
+export const KEY_WB = { gering: { label: 'gering', loyal: 8 }, mittel: { label: 'mittel', loyal: 0 }, hoch: { label: 'hoch', loyal: -10 } };
+/** Gespräch führen: deckt die Wechselbereitschaft auf, kostet einen kleinen Anteil des Quartalsgewinns */
+export const KEY_TALK = 0.01;
+const traitOf = (k) => KEY_TRAITS[k?.trait] ?? null;
+/** wirksame Stärke (Stärke × Schwerpunkt); Personen ohne Schwerpunkt (ältere Spielstände) wirken mit ihrer Stärke */
+export function keyPow(k) { return k ? (k.str ?? 0) * (traitOf(k)?.x ?? 1) : 0; }
+/** Gehalt einer Bewerbung (Anteil am Gewinnniveau): Stärke, Schwerpunkt und persönliche Forderung (salK) */
+export function keyCandSal(c) { return keySalary(c.str) * (traitOf(c)?.sal ?? 1) * (c.salK ?? 1); }
+export function keyCandFee(c) { return keyFee(c.str) * (traitOf(c)?.fee ?? 1); }
+/** Loyalitätsverschiebung aus Schwerpunkt und Wechselbereitschaft */
+export function keyLoyB(c) { return (traitOf(c)?.loyal ?? 0) + (KEY_WB[c?.wb]?.loyal ?? 0); }
+/** Faktor auf die Sofortkosten einer Krise (bester krisenerfahrener Mensch im Vorstand) */
+export function keyCrisis(pf) { return Math.min(1, ...(pf?.keys ?? []).map((k) => traitOf(k)?.crisis ?? 1)); }
 /** dauerhafte Wirkung aufs Gewinnniveau (ohne Gehalt) */
 export function keyLevel(role, str) { return role === 'vertrieb' ? 0.003 * str : role === 'finanzen' ? 0.0035 * str : 0; }
 export const keyStageBonus = (str) => 0.025 * str;
@@ -429,11 +457,11 @@ export function loyalTarget({ mood = 60, raises = 0, growing = false } = {}) { r
 /** Wahrscheinlichkeit, dass eine Person ohne Gegenangebot geht */
 export function leaveP(loyal) { return clamp(0.85 - loyal / 100, 0.1, 0.75); }
 export function keyOf(pf, role) { return (pf?.keys ?? []).find((k) => k.role === role) ?? null; }
-export function keyBonus(pf) { const k = keyOf(pf, 'technik'); return k ? keyStageBonus(k.str) : 0; }
-export function keyBrand(pf) { const k = keyOf(pf, 'vertrieb'); return k ? keyBrandLift(k.str) : 0; }
-export function keySales(pf) { return keyOf(pf, 'vertrieb')?.str ?? 0; }
-export function keyCoupon(pf) { const k = keyOf(pf, 'finanzen'); return k ? keyCouponCut(k.str) : 0; }
-export function keyHedge(pf) { const k = keyOf(pf, 'finanzen'); return k ? keyHedgeK(k.str) : 1; }
+export function keyBonus(pf) { const k = keyOf(pf, 'technik'); return k ? keyStageBonus(keyPow(k)) : 0; }
+export function keyBrand(pf) { const k = keyOf(pf, 'vertrieb'); return k ? keyBrandLift(keyPow(k)) : 0; }
+export function keySales(pf) { return keyPow(keyOf(pf, 'vertrieb')); }
+export function keyCoupon(pf) { const k = keyOf(pf, 'finanzen'); return k ? keyCouponCut(keyPow(k)) : 0; }
+export function keyHedge(pf) { const k = keyOf(pf, 'finanzen'); return k ? keyHedgeK(keyPow(k)) : 1; }
 const FIRST = ['Anna', 'Jonas', 'Lea', 'Felix', 'Mira', 'Paul', 'Ida', 'Ben', 'Nora', 'Emil', 'Greta', 'Theo', 'Lina', 'Oskar', 'Frida', 'Moritz', 'Hanna', 'Karl', 'Ella', 'Jakob', 'Wiebke', 'Till'];
 const LAST_A = ['Brem', 'Hall', 'Lind', 'Ost', 'Wend', 'Kalt', 'Rau', 'Sten', 'Grau', 'Hol', 'Mar', 'Fren', 'Tal', 'Wil', 'Dorn', 'Kess', 'Ulm', 'Ried'];
 const LAST_B = ['inger', 'hagen', 'berg', 'dorf', 'eck', 'wald', 'hausen', 'loh', 'stein', 'feld', 'au', 'brink', 'mann', 'rode'];
@@ -478,6 +506,7 @@ export function buyAcceptP(prem) { return Math.round(clamp(0.35 + prem, 0.3, 0.8
 export function depthCatalog() {
   return {
     roles: Object.entries(KEY_ROLES).map(([id, v]) => ({ id, label: v.label, title: v.title, short: v.short })),
+    traits: Object.entries(KEY_TRAITS).map(([id, v]) => ({ id, label: v.label, pro: v.pro, con: v.con })),
     phases: PHASES, prodMax: PROD_MAX, keyMax: KEY_MAX, prems: BUY.prems, careMax: PROD_CARE.max,
     milestones: MILESTONES.map((m) => ({ id: m.id, label: m.label, text: m.text, pts: m.pts, art: m.art })), mileCap: MILE_RANK_CAP,
   };

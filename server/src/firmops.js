@@ -351,7 +351,8 @@ function settleCrisis(F, pf, s, optId, auto) {
   const opt = auto ? C.options.find((x) => x.worst) : C.options.find((x) => x.id === optId);
   if (!opt) throw new Error('Bitte eine Reaktion wählen');
   const E = qE(s);
-  if (opt.cost) mut(F, pf, s, () => book(F, pf, s, -opt.cost * E), 'krisen');
+  // krisenerfahrene Führungskraft (Schwerpunkt „Krisenerfahren“): Sofortkosten gedämpft
+  if (opt.cost) mut(F, pf, s, () => book(F, pf, s, -opt.cost * E * R.keyCrisis(pf)), 'krisen');
   if (opt.later && (opt.later.p ?? 0) > 0) pf.fx.push({ due: pf.reports + 1, kind: pf.crisis.kind, label: opt.label, ...opt.later, E });
   pf.crises = [{ kind: pf.crisis.kind, title: C.title, day: F.g.day, choice: opt.label, auto, pub: !!C.pub }, ...pf.crises].slice(0, 8);
   decide(F, pf, 'crisis', `${C.title}: ${auto ? 'Frist verpasst – automatisch ' : ''}„${opt.label}“`);
@@ -775,7 +776,7 @@ export function view(F, pf) {
     projects, projMax: F.cfg.firmProjMax ?? R.PROJ_MAX, projDone: doneView(pf),
     ev: Object.fromEntries(Object.keys(R.PROJ_SIZE).map((k) => [k, Math.round(R.projectEV(R.kindOf(pf.sector), { size: k, mood: pf.staff.mood, vq: Math.min(120, vq) }).ev * E)])),
     crisis: C ? { id: pf.crisis.id, kind: pf.crisis.kind, title: C.title, text: C.text, story: pf.crisis.story ?? null, day: pf.crisis.day, due: pf.crisis.due, left: pf.crisis.due - g.day, pub: !!C.pub,
-      options: C.options.map((o) => ({ id: o.id, label: o.label, short: o.short, cost: Math.round((o.cost ?? 0) * E), worst: !!o.worst, exp: Math.round(R.optionCost(o, Math.min(120, vq)) * E) })) } : null,
+      options: C.options.map((o) => ({ id: o.id, label: o.label, short: o.short, cost: Math.round((o.cost ?? 0) * E * R.keyCrisis(pf)), worst: !!o.worst, exp: Math.round(R.optionCost(o, Math.min(120, vq)) * E) })) } : null,
     crises: pf.crises, fx: pf.fx.length,
     staff: { wage: pf.staff.wage, mood: pf.staff.mood, moodText: moodText(pf.staff.mood), strikes: pf.staff.strikes ?? 0, employees: s?.employees ?? null, changed: pf.staff.changed === pf.reports, strikeP: r2(R.strikeP(pf.staff.mood, g.pop?.mood?.arbeit ?? 0)) },
     sites: pf.sites.map((x) => ({ region: x.region, label: R.REGIONS[x.region]?.label ?? x.region, main: !!x.main, day: x.day, sub: !!R.REGIONS[x.region]?.sub })), siteMax: R.SITE_MAX, siteCost: Math.round(R.SITE_OPEN * E),

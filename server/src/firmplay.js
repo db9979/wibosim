@@ -5,7 +5,8 @@
 //
 // Budget: Die Vorstandssitzung legt mit dem Hebel „Investieren“ das Investitionsbudget des Quartals fest – ein Quartals-
 // gewinn plus ein kleiner Teil der Kasse (höchstens ein weiterer Quartalsgewinn), mal 0,6 / 1 / 1,5 je nach Hebel.
-// Projekte (alle Stufen), neue Standorte, Werbung, Preiskampf und Relaunches ziehen daraus. Laufende Verpflichtungen
+// Projekte (alle Stufen), neue Standorte, Werbung, Preiskampf, Relaunches und Führungskräfte (Antrittsgeld, Gespräch mit
+// Bewerbern) ziehen daraus. Laufende Verpflichtungen
 // (nächste Projektstufe, Werbung zum Quartalsbeginn) werden nur gezählt; neue Entscheidungen über dem Rahmen gehen nur
 // mit ausdrücklicher Zustimmung und kosten 25 % Aufschlag auf den überzogenen Betrag (teure Zwischenfinanzierung, als
 // Sondereffekt „Zinsen“), bei notierten Firmen zusätzlich Ansehen. Das Budget erzeugt nie Geld; es macht Knappheit
@@ -26,7 +27,7 @@ export const BUDGET = {
   overRep: 2,            // Ansehen je Überziehung (nur notiert)
 };
 /** Kategorien, die aus dem Budget ziehen (Schlüssel wie die Gewinnbrücke) */
-export const BUDGET_KINDS = { projekte: 'Projekte', standorte: 'Standorte', marke: 'Werbung', preiskampf: 'Preiskampf', produkte: 'Relaunches' };
+export const BUDGET_KINDS = { projekte: 'Projekte', standorte: 'Standorte', marke: 'Werbung', preiskampf: 'Preiskampf', produkte: 'Relaunches', personal: 'Führungskräfte (Antrittsgeld, Gespräche)' };
 /** Investitionsbudget eines Quartals in € (E: Quartalsgewinn, cash: Kasse, invest: Hebel) */
 export function budgetLimit({ E = 0, cash = 0, invest = 'normal' } = {}) {
   const e = Math.max(0, E);
