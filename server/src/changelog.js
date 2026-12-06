@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.107.0', date: '2026-12-06', title: 'Handbuch übersichtlich', items: [
+    { type: 'besser', text: 'Handbuch: Alle 16 Kapitel sind neu gegliedert – kurze Einleitung, Zwischenüberschriften, nummerierte Schritte, Stichpunkte, Tabellen (z. B. Tastenbelegung und Taktung beim Infomonitor) und Hinweiskästen statt langer Textblöcke. Längere Kapitel haben oben ein kleines Inhaltsverzeichnis; auf dem Handy werden breite Tabellen zu Karten.' },
+  ] },
   { version: '0.106.1', date: '2026-12-06', title: 'Stabilere Prüfungen', items: [
     { type: 'fix', text: 'Spielerfirma: Gründungszeitpunkt und Gründungsbuchung tragen exakt denselben Zeitstempel; interne Prüfung der Zinserwartung rechnet mit der üblichen Schätzungenauigkeit. Damit läuft die Version 0.106.0 (Infomonitor 1.3.0, neue Seiten) jetzt auch aus.' },
   ] },
