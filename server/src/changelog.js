@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.98.0', date: '2026-12-06', title: 'Posteingang persönlicher', items: [
+    { type: 'besser', text: 'Posteingang persönlicher: Meldungen sprechen dich direkt an und nennen das Ergebnis zuerst – z. B. „Knapp verloren gegen Doris Dividende“ mit Abstand, Elo und XP, im Turnier „Aus im Halbfinale“ mit Platz, „Weiter ins Finale!“ oder ein erklärtes Freilos. Zahlen durchgehend im deutschen Format mit echtem Minus.' },
+    { type: 'besser', text: 'Sprüche von KI-Gegnern kommen als „<Name> schreibt dir“ mit dem Ergebnis, und die Revanche startest du direkt aus dem Posteingang. Erledigte Aufgaben zeigen, wie viele XP bis zur nächsten Stufe fehlen.' },
+    { type: 'fix', text: 'Gebündelte Aufgaben-Meldungen zeigen wieder die XP-Summe.' },
+  ] },
   { version: '0.97.1', date: '2026-12-06', title: 'Infomonitor: blättert nicht mehr von selbst, Seite halten, WiboCoin-Kurve', items: [
     { type: 'fix', text: 'Infomonitor-Firmware 1.1.2: Das Gerät blätterte etwa alle 30–60 Sekunden von selbst weiter. Ursache war das Wecken über die Seitentasten – deren Leitungen melden im Tiefschlaf „gedrückt“. Jetzt weckt nur der Einschaltknopf (eine Seite weiter); die Seitentasten wirken, solange das Gerät wach ist. Das Update kommt automatisch über WLAN.' },
     { type: 'fix', text: 'Infomonitor-Merkliste: WiboCoin zeigt wieder eine Kurve – bei Werten, die rund um die Uhr handeln, die letzten 24 Stunden.' },
