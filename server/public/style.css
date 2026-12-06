@@ -6078,3 +6078,9 @@ tr.fpl-sum td { border-top: 2px solid var(--line); }
   .fpl-opt .btn { align-self: stretch; }
   .fpl-parts li { grid-template-columns: minmax(0, 1fr) 64px 44px; }
 }
+
+/* Pressemitteilung: KI-Entwurf */
+.fpr-ai { border: 1px dashed var(--line, #ccd); border-radius: 10px; padding: .5rem .75rem; margin-bottom: .75rem; }
+.fpr-ai > summary { cursor: pointer; display: flex; align-items: center; gap: .4rem; font-weight: 600; }
+.fpr-ai[open] > summary { margin-bottom: .5rem; }
+.fpr-ai .row-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: .4rem 0; }

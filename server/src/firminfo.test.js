@@ -213,3 +213,46 @@ test('Pressemitteilungen: Spielleitung löscht und sperrt; notierte Firma ohne K
   assert.equal(st.fair, fair);
   assert.ok(g.chronicle.list(st.symbol).some((e) => e.kind === 'press'), 'in der Chronik');
 });
+
+test('Pressemitteilung: KI-Entwurf aus Stichworten oder Umformulieren füllt nur das Formular', async () => {
+  const g = new Game({ store: new Store(dir()) });
+  const { p, pf } = await startup(g);
+  const other = await player(g, 'Mitleserin');
+  const sent = [];
+  g.sendTo = (id, m) => sent.push({ id, m });
+  let reply = 'Titel: Neue Werkstatt am Hafen\nText: Unsere Teams arbeiten ab sofort in einer hellen, neuen Werkstatt direkt am Hafen von Rostock.';
+  const asked = [];
+  g.llm = { available: true, canAsk: () => true, askText: async (purpose, sys, user, o) => { asked.push({ purpose, user }); return o.validate(reply, () => null); } };
+  const wait = () => new Promise((r) => setTimeout(r, 10));
+  assert.equal(g.firm.view(p).firm.info.press.ai, true, 'Gründer sieht die KI-Hilfe');
+  // Eingaben prüfen
+  assert.throws(() => I.pressDraft(g.firm, other, { mode: 'stichworte', notes: 'Werkstatt' }), /Firma/);
+  assert.throws(() => I.pressDraft(g.firm, p, { mode: 'stichworte', notes: '' }), /Stichworte/);
+  assert.throws(() => I.pressDraft(g.firm, p, { mode: 'umformulieren', text: 'kurz' }), /Umformulieren/);
+  // Stichworte → Entwurf kommt als Nachricht, nichts wird veröffentlicht
+  const news0 = g.news.length;
+  const r = I.pressDraft(g.firm, p, { mode: 'stichworte', notes: 'neue Werkstatt, Hafen, helle Räume' });
+  assert.ok(r.pending && r.id);
+  await wait();
+  assert.equal(asked[0].purpose, 'firmpresseentwurf');
+  assert.match(asked[0].user, /Stichworte: «neue Werkstatt/);
+  const m = sent.at(-1);
+  assert.equal(m.id, p.id);
+  assert.equal(m.m.type, 'firmPressDraft');
+  assert.equal(m.m.id, r.id);
+  assert.equal(m.m.title, 'Neue Werkstatt am Hafen');
+  assert.match(m.m.text, /Werkstatt direkt am Hafen/);
+  assert.equal(g.news.length, news0, 'Entwurf wird nicht veröffentlicht');
+  // Umformulieren: Zahlen im Entwurf werden verworfen → Fehlermeldung
+  reply = 'Titel: Wir wachsen kräftig\nText: Ab sofort arbeiten 500 Menschen in unserer neuen Werkstatt am Hafen.';
+  I.pressDraft(g.firm, p, { mode: 'umformulieren', title: 'Werkstatt', text: 'Wir haben jetzt eine neue Werkstatt am Hafen.' });
+  await wait();
+  assert.match(asked.at(-1).user, /Formuliere/);
+  assert.ok(sent.at(-1).m.error, 'Entwurf mit Zahl wird nicht eingesetzt');
+  // Begrenzung je Stunde
+  for (let i = 0; i < 4; i++) I.pressDraft(g.firm, p, { mode: 'stichworte', notes: 'Tag der offenen Tür' });
+  assert.throws(() => I.pressDraft(g.firm, p, { mode: 'stichworte', notes: 'noch einer' }), /je Stunde/);
+  // ohne KI: verständliche Meldung, keine KI-Hilfe im Formular
+  g.llm = null;
+  assert.equal(g.firm.view(p).firm.info.press.ai, false);
+});

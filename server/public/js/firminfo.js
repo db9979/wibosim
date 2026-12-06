@@ -3,7 +3,7 @@
 // Teil (grobe Gewinnbrücke, Pressemitteilungen mit Meldeknopf) in der Unternehmensansicht. Die Zahlen rechnet der Server
 // (src/firminfo.js); hier nur Darstellung und Formulare.
 import { S } from './state.js';
-import { request } from './net.js';
+import { request, on } from './net.js';
 import { toast, ask } from './ui.js';
 import { esc, $, int, num, frac } from './util.js';
 import { icon } from './icons.js';
@@ -161,7 +161,13 @@ export function pressHtml(f) {
   const p = f.info?.press;
   if (!p) return '';
   const list = p.list.length ? `<ul class="fi-press plain">${p.list.map((x) => `<li><b>${esc(x.title)}</b> <span class="muted small">${esc(dayLbl(x.day, { year: false }))}${x.reports ? ` · <span class="down">${int(x.reports)}× gemeldet</span>` : ''}</span><p class="small">${esc(x.text)}</p></li>`).join('')}</ul>` : '<p class="muted small">Noch keine Pressemitteilung.</p>';
+  const ai = p.ai !== false;
+  const aiBox = ai ? `<details class="fpr-ai" id="fprAi"><summary>${icon('sparkles', { size: 15 })} Mit KI formulieren</summary>
+      <div class="field"><label for="fprNotes">Stichworte (worum geht es?)</label><input id="fprNotes" maxlength="240" autocomplete="off" placeholder="z. B. neues Labor eröffnet, Team wächst, Tag der offenen Tür"></div>
+      <div class="row-actions"><button type="button" class="btn ghost small" data-act="firmPressDraft" data-mode="stichworte">Entwurf aus Stichworten</button><button type="button" class="btn ghost small" data-act="firmPressDraft" data-mode="umformulieren">Meinen Text umformulieren</button></div>
+      <p class="muted small" id="fprAiNote" aria-live="polite">Die KI füllt nur das Formular. Du kannst alles ändern – veröffentlicht wird erst mit „Veröffentlichen“.</p></details>` : '';
   const form = f.isFounder && !p.why ? `<form id="firmPressForm" class="firm-form" data-draft>
+      ${aiBox}
       <div class="field"><label for="fprTitle">Titel (${int(p.title[0])}–${int(p.title[1])} Zeichen)</label><input id="fprTitle" minlength="${int(p.title[0])}" maxlength="${int(p.title[1])}" autocomplete="off" required></div>
       <div class="field"><label for="fprText">Text (${int(p.text[0])}–${int(p.text[1])} Zeichen)</label><textarea id="fprText" rows="3" minlength="${int(p.text[0])}" maxlength="${int(p.text[1])}" required></textarea><small class="muted" id="fprCount" aria-live="polite">0 / ${int(p.text[1])}</small></div>
       <div class="row-actions"><button type="submit" class="btn">Veröffentlichen</button></div></form>` : `<p class="note small">${esc(p.why ?? '')}</p>`;
@@ -196,6 +202,49 @@ export function initFirmInfo({ run, render, reloadCompany }) {
       if (!(await ask({ title: 'Pressemitteilung melden?', text: 'Die Spielleitung prüft sie. Bitte nur bei Beleidigungen, echten Marken, Werbung oder irreführenden Angaben melden.', ok: 'Melden' }))) return;
       try { await request('firmPressReport', { symbol: sym, id }); toast('Gemeldet – danke.', 'ok'); reloadCompany?.(sym); } catch (err) { toast(err.message, 'err'); }
     }
+  });
+  // KI-Entwurf: Anfrage, dann kommt der Entwurf als Nachricht „firmPressDraft“
+  let draftId = null, draftBtns = [];
+  const draftDone = (msg, kind) => {
+    draftBtns.forEach((b) => { b.disabled = false; b.removeAttribute('aria-busy'); });
+    draftBtns = [];
+    const n = $('#fprAiNote');
+    if (n && msg) n.textContent = msg;
+    if (msg && kind) toast(msg, kind);
+  };
+  let early = null;  // Antwort kam vor der Bestätigung der Anfrage an
+  const applyDraft = (m) => {
+    draftId = null;
+    if (m.error) return draftDone(m.error, 'err');
+    const a = $('#fprTitle'), b = $('#fprText');
+    if (a) a.value = m.title ?? '';
+    if (b) { b.value = m.text ?? ''; b.dispatchEvent(new Event('input', { bubbles: true })); }
+    draftDone('Entwurf eingesetzt – lies ihn durch, ändere, was nicht passt, und veröffentliche dann.', null);
+    a?.focus();
+  };
+  on('firmPressDraft', (m) => {
+    if (!m) return;
+    if (m.id === draftId) applyDraft(m); else early = m;
+  });
+  document.addEventListener('click', async (e) => {
+    const a = e.target.closest('[data-act="firmPressDraft"]');
+    if (!a) return;
+    e.preventDefault();
+    const mode = a.dataset.mode;
+    const body = { mode, notes: $('#fprNotes')?.value.trim() ?? '', title: $('#fprTitle')?.value.trim() ?? '', text: $('#fprText')?.value.trim() ?? '' };
+    if (mode === 'umformulieren' && (body.title || body.text) && !(await ask({ title: 'Text umformulieren?', text: 'Der KI-Entwurf ersetzt Titel und Text im Formular. Veröffentlicht wird noch nichts.', ok: 'Umformulieren' }))) return;
+    draftBtns = [...document.querySelectorAll('[data-act="firmPressDraft"]')];
+    draftBtns.forEach((b) => { b.disabled = true; b.setAttribute('aria-busy', 'true'); });
+    const n = $('#fprAiNote');
+    if (n) n.textContent = 'Die KI schreibt … (einige Sekunden)';
+    try {
+      const r = await request('firmPressDraft', body, { feedback: false });
+      draftId = r?.id ?? null;
+      if (early && early.id === draftId) { const m = early; early = null; applyDraft(m); return; }
+      // falls keine Antwort kommt (Verbindung weg): nach 60 s wieder freigeben
+      const mine = draftId;
+      setTimeout(() => { if (draftId && draftId === mine) { draftId = null; draftDone('Keine Antwort von der KI – bitte noch einmal versuchen.', 'err'); } }, 60_000);
+    } catch (err) { draftDone(err.message, 'err'); }
   });
   document.addEventListener('input', (e) => {
     if (e.target.id === 'fprText') { const c = $('#fprCount'); if (c) c.textContent = `${int(e.target.value.length)} / ${int(Number(e.target.maxLength) || 280)}`; }

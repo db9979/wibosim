@@ -552,6 +552,44 @@ export function press(F, p, o = {}) {
   F.touch();
   return F.view(p);
 }
+/** Entwürfe je Firma und Stunde (nur im Speicher) */
+const DRAFTS_PER_HOUR = 6;
+const draftLog = new Map();
+/**
+ * KI-Entwurf für eine Pressemitteilung (Stichworte → Entwurf, oder Umformulieren). Antwortet sofort mit {pending, id};
+ * der Entwurf kommt als Nachricht „firmPressDraft“ {id, title, text} bzw. {id, error}. Veröffentlicht wird nichts.
+ */
+export function pressDraft(F, p, o = {}) {
+  const g = F.g;
+  const pf = F.founderFirm(p);
+  const why = pressWhy(F, pf);
+  if (why) throw new Error(why);
+  const mode = o.mode === 'umformulieren' ? 'umformulieren' : 'stichworte';
+  const notes = cleanText(String(o.notes ?? '').replace(/\s+/g, ' '), 240).trim();
+  const title = cleanText(String(o.title ?? '').replace(/\s+/g, ' '), PRESS_TITLE[1] + 20).trim();
+  const text = cleanText(String(o.text ?? '').replace(/\s+/g, ' '), PRESS_TEXT[1] + 40).trim();
+  if (mode === 'stichworte') {
+    if (notes.length < 3) throw new Error('Bitte ein paar Stichworte eingeben, worum es gehen soll');
+    checkFirmText(notes, 'Stichworte');
+  } else {
+    if (text.length < 10) throw new Error('Zum Umformulieren erst einen Text schreiben (mindestens 10 Zeichen)');
+    if (title) checkFirmText(title, 'Titel');
+    checkFirmText(text, 'Text');
+  }
+  if (!A.enabled(F, 'draft') || !g.llm?.available) throw new Error('Die KI-Hilfe ist gerade nicht verfügbar – bitte selbst formulieren');
+  const now = Date.now();
+  const log = (draftLog.get(pf.id) ?? []).filter((t) => now - t < 3_600_000);
+  if (log.length >= DRAFTS_PER_HOUR) throw new Error(`Höchstens ${DRAFTS_PER_HOUR} KI-Entwürfe je Stunde – bitte etwas später noch einmal`);
+  log.push(now);
+  draftLog.set(pf.id, log);
+  const id = uid(3);
+  const send = (m) => { try { g.sendTo?.(p.id, { type: 'firmPressDraft', id, ...m }); } catch { /* offline */ } };
+  A.pressDraft(F, pf, { mode, notes, title, text, check: checkPress, limits: { title: PRESS_TITLE, text: PRESS_TEXT } })
+    .then((r) => send(r ? { title: r.title, text: r.text } : { error: 'Die KI hat gerade keinen passenden Entwurf geliefert – bitte noch einmal versuchen oder selbst formulieren' }))
+    .catch(() => send({ error: 'Die KI-Hilfe ist gerade nicht verfügbar' }));
+  return { pending: true, id };
+}
+
 /** Mitspieler meldet eine Pressemitteilung (einmal je Spieler), die Spielleitung sieht es in der Firmenübersicht */
 export function pressReport(F, p, o = {}) {
   const pf = F.bySymbol(String(o.symbol ?? '')) ?? F.get(o.firm);
@@ -621,7 +659,7 @@ export function view(F, pf, p) {
     coach: pf.status === 'ipo' ? [] : A.coach(F, pf, coach(F, pf, s, open)),   // je Hinweis ggf. ein formulierter Satz (ai)
     monthly: monthlyView(F, pf, s),
     bridge: pf.bridge?.hist ?? [],
-    press: { list: (pf.press ?? []).map((x) => ({ ...pressRow(x), reports: x.reports?.length ?? 0 })), why: isFounder ? why : 'Pressemitteilungen schreibt der Gründer (Vorstand)', every: pressEvery(F), title: PRESS_TITLE, text: PRESS_TEXT, lock: !!pf.pressLock },
+    press: { list: (pf.press ?? []).map((x) => ({ ...pressRow(x), reports: x.reports?.length ?? 0 })), why: isFounder ? why : 'Pressemitteilungen schreibt der Gründer (Vorstand)', every: pressEvery(F), title: PRESS_TITLE, text: PRESS_TEXT, lock: !!pf.pressLock, ai: !!(isFounder && A.enabled(F, 'draft') && F.g.llm?.available) },
     day: F.g.day,
   };
 }
@@ -645,6 +683,7 @@ export function publicView(F, pf, p = null) {
 export function actions(game, need) {
   return {
     firmPress: (p, m) => ({ firm: press(game.firm, need(p), { title: m.title, text: m.text }) }),
+    firmPressDraft: (p, m) => pressDraft(game.firm, need(p), { mode: m.mode, notes: m.notes, title: m.title, text: m.text }),
     firmPressReport: (p, m) => (pressReport(game.firm, need(p), { symbol: m.symbol, firm: m.firm, id: m.id }), { ok: true }),
   };
 }

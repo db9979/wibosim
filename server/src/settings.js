@@ -317,6 +317,7 @@ const GAME_SCHEMA = {
   firmActDeadline:   [2, { group: 'Spielerfirmen: Patente, Kunden, Aktionäre', label: 'Antragsfrist und Stichtag vor dem Termin der Hauptversammlung', unit: 'Handelstage', min: 1, max: 20 }],
   firmCall:          [true, { group: 'Spielerfirmen: Patente, Kunden, Aktionäre', label: 'Quartals-Telefonkonferenz: drei Analystenfragen, Antwort offen/vorsichtig/ausweichend (wirkt auf Glaubwürdigkeit und Streuung)' }],
   firmCallDays:      [1, { group: 'Spielerfirmen: Patente, Kunden, Aktionäre', label: 'Frist für die Antworten (sonst „vorsichtig“)', unit: 'Handelstage', min: 1, max: 10 }],
+  firmAiPressDraft:  [true, { group: 'Spielerfirmen: KI-Texte', label: 'Pressemitteilungen: Entwurf aus Stichworten oder Umformulieren auf Wunsch des Gründers (veröffentlicht wird erst nach dessen Klick)' }],
   firmAiUnion:       [true, { group: 'Spielerfirmen: KI-Texte', label: 'Tarifrunde: Erklärung der Gewerkschaft zur Forderung (Forderung und Wirkung bleiben fest)' }],
   // Spielerfirmen: Strategie (firmplus.js) – Verantwortungs-Rating, Tochterfirmen, Ausland, Tarifrunde
   firmEsg:           [true, { group: 'Spielerfirmen: Strategie', label: 'Verantwortungs-Rating A–E (Energie, Belegschaft, Krisen; wirkt auf Förderung, Bewerber, Bevölkerung und Grünfonds)' }],

@@ -2,6 +2,10 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.103.0', date: '2026-12-06', title: 'Pressemitteilung mit KI-Hilfe formulieren', items: [
+    { type: 'neu', text: 'Meine Firma › Pressemitteilungen: „Mit KI formulieren“ schreibt aus ein paar Stichworten einen Entwurf oder formuliert deinen eigenen Text klarer um. Der Entwurf landet nur im Formular – du liest, änderst und veröffentlichst selbst. Es gelten dieselben Regeln wie sonst (keine Zahlen, Links oder Prognosen); höchstens 6 Entwürfe je Stunde.' },
+    { type: 'neu', text: 'Spielleitung: Die KI-Hilfe für Pressemitteilungen lässt sich in den Einstellungen (Spielerfirmen: KI-Texte) abschalten.' },
+  ] },
   { version: '0.102.3', date: '2026-12-06', title: 'Infomonitor: Ausschalten funktioniert jederzeit', items: [
     { type: 'fix', text: 'Infomonitor-Firmware 1.2.3: Einschaltknopf 3 Sekunden halten schaltet das Gerät jetzt in jedem Zustand aus, auch wenn es gerade schläft. Kurz darauf zeigt das Display „Ausgeschaltet“. Bisher klappte das nur in den wenigen Sekunden, in denen das Gerät wach war.' },
     { type: 'fix', text: 'Sicherheit: Langes Halten des Einschaltknopfs löst nie mehr die Werkseinstellungen aus. Zurücksetzen geht nur noch mit der Seitentaste „Weiter“ (halten, Einschaltknopf kurz drücken, „Weiter“ 10 Sekunden weiter halten).' },
