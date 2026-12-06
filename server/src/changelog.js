@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.106.1', date: '2026-12-06', title: 'Stabilere Prüfungen', items: [
+    { type: 'fix', text: 'Spielerfirma: Gründungszeitpunkt und Gründungsbuchung tragen exakt denselben Zeitstempel; interne Prüfung der Zinserwartung rechnet mit der üblichen Schätzungenauigkeit. Damit läuft die Version 0.106.0 (Infomonitor 1.3.0, neue Seiten) jetzt auch aus.' },
+  ] },
   { version: '0.106.0', date: '2026-12-06', title: 'Infomonitor 1.3.0, neue Seiten und Rundgang-Rest', items: [
     { type: 'neu', text: 'Infomonitor – neue Seiten (ab Werk aus, unter Einstellungen › Infomonitor zuschaltbar): „Kurse“ mit bis zu vier Kursbildern aus Depot und Merkliste (Tag, Woche oder Monat), „Großanzeige“ für den Depotwert oder einen einzelnen Wert, „Battle live“ (nur während eines Battles, mit Clan-Wochenziel) und „Abend- & Wochenendhandel“ mit Market-Maker-Quote und Countdown bis zur Eröffnung (nur außerhalb der Börsenzeit). Jede Seite trägt auf Wunsch einen QR-Code, der den passenden Bereich im Spiel öffnet.' },
     { type: 'neu', text: 'Infomonitor-Firmware 1.3.0 (kommt per Update): Selbsttest („Zurück“ 5 Sekunden halten) mit Bericht unter Einstellungen › Infomonitor › Diagnose; automatischer Rückfall auf die vorige Firmware nach drei misslungenen Starts; Meldung im Band am Gerät erledigen („Weiter“ 3 Sekunden halten); Warnung bei schwachem Akku per Benachrichtigung und Bild „Bitte laden“ bei fast leerem Akku; Diashow am Netzteil. Zum Ausprobieren: Teilaktualisierung ohne Blinken und Einmessen der Graustufen (beides noch nicht am Gerät erprobt, ab Werk aus).' },

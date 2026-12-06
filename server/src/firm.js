@@ -367,7 +367,7 @@ export class Firms {
     I.cashStart(pf, s);
     // Geld: Einlage verlässt das Depot (gebunden bis zum Börsengang)
     p.cash -= capital;
-    g.recordFill({ ts: g.clock.now(), owner: p.id, account: p.id, symbol, side: 'found', qty: 0, price: 0, fee: 0, realized: 0, kind: 'firm', cash: -capital });
+    g.recordFill({ ts: pf.foundedAt ?? g.clock.now(), owner: p.id, account: p.id, symbol, side: 'found', qty: 0, price: 0, fee: 0, realized: 0, kind: 'firm', cash: -capital });
     g.markDirty(p);
     // Logo aus dem Pool reservieren (gewählt oder automatisch); Kürzel und Name sind damit vergeben
     pf.mark = mark ? g.marks.claim(symbol, mark) : g.marks.assign(symbol, sector);
