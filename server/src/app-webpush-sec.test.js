@@ -53,7 +53,8 @@ test('Erneuern ohne Anmeldung: ohne, mit falschem und mit richtigem Geheimnis; d
   const s = await (await call('/api/push/subscribe', { who: bernd, body: { subscription: a.subscription, label: 'Pixel' } })).json();
   assert.ok(typeof s.renew === 'string' && s.renew.length >= 30, 'Geheimnis einmal beim Einschalten');
   assert.equal(JSON.stringify(bernd.pushSubs).includes(s.renew), false, 'am Server nur der Hash');
-  assert.equal(JSON.stringify(s.devices).includes('rh'), false, 'Geräteliste ohne Hash');
+  assert.ok(Array.isArray(s.devices) && s.devices.length > 0, 'Geräteliste vorhanden');
+  assert.ok(s.devices.every((d) => !Object.hasOwn(d, 'rh')), 'Geräteliste ohne Hash');
   const no = await call('/api/push/renew', { body: { oldEndpoint: a.endpoint, subscription: b.subscription } });
   assert.equal(no.status, 400);
   assert.match((await no.json()).error, /abgelehnt/);
