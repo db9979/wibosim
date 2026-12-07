@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.114.0', date: '2026-12-07', title: 'Gleicher Anschluss: Hinweis, Antrag und Freigabe', items: [
+    { type: 'neu', text: 'Spielen mehrere Konten vom selben Anschluss (Familie, WG, Schule), sehen die Spieler einen Hinweis ohne Namen und können eine Freigabe beantragen – bei der Spielleitung kommt der Antrag an, wenn beide beantragt haben' },
+    { type: 'neu', text: 'Admin: neue Kontenpaare vom selben Anschluss kommen einmal als Nachricht; Freigeben (bis Saisonende, 30 Tage oder unbefristet) oder Ablehnen; ab 5 Konten lässt sich ein ganzer Anschluss mit Bezeichnung freigeben' },
+    { type: 'besser', text: 'Eine Freigabe hebt die Sperren wegen gleichen Anschlusses auf: Einladungs-Bonus, Firmenverträge, Aktionärsanträge und Hinweise der Börsenaufsicht. Werte-Verschiebung, Fonds- und Battle-Absprachen werden weiter erkannt – dann fällt die Freigabe weg' },
+    { type: 'besser', text: 'Datenschutzhinweis ergänzt; gespeichert werden weiter nur Hashes, nie IP-Adressen' },
+  ] },
   { version: '0.113.2', date: '2026-12-07', title: 'Infomonitor: Update „Sofort“ wirklich sofort', items: [
     { type: 'fix', text: 'Update-Fenster „Sofort“: das Update kommt jetzt beim nächsten Abruf, auch direkt nach einem Tastendruck und auf Firmware vor 1.4.0 – vorher wartete es auf den nächsten planmäßigen Abruf ohne Bedienung' },
   ] },
