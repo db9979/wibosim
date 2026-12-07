@@ -2,6 +2,10 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.114.3', date: '2026-12-07', title: 'Infomonitor-Firmware 1.4.2: Update-Hänger behoben', items: [
+    { type: 'fix', text: 'Infomonitor (Firmware 1.4.2): Nach dem Aufwachen werden alle im Tiefschlaf gesperrten Anschlüsse wieder freigegeben, damit Display und Tasten sicher reagieren.' },
+    { type: 'fix', text: 'Infomonitor: Schlägt ein Update fehl, bleibt nicht mehr „wird installiert“ stehen; das Gerät zeigt „Update fehlgeschlagen“ und läuft mit der bisherigen Firmware weiter.' },
+  ] },
   { version: '0.114.2', date: '2026-12-07', title: 'Infomonitor-Firmware 1.4.1: Aufwachen auf Akku', items: [
     { type: 'fix', text: 'Infomonitor (Firmware 1.4.1): Die Halteleitung der Stromversorgung bleibt im Tiefschlaf eingeschaltet. Auf Akku sollte das Gerät damit wieder von selbst aufwachen und neue Bilder holen, ohne Tastendruck.' },
   ] },

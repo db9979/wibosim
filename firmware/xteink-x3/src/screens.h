@@ -22,6 +22,7 @@ void selfTest(const char *const *lines, size_t n, const char *footer);
 // Graustufen einmessen: Testbild (Graukeil, Text) mit Kandidat lut (0 = schwarzweiß), idx/count für die Anzeige
 void grayTest(uint8_t lut, const char *name, int idx, int count);
 void updating(const char *version);
+void updateFailed(const char *version);
 void factoryReset();
 void poweredOff();
 

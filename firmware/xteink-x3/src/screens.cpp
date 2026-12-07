@@ -243,6 +243,12 @@ void updating(const char *version) {
   message("Update", lines, 2);
 }
 
+void updateFailed(const char *version) {
+  String a = String("Firmware ") + version + " ließ sich nicht installieren.";
+  const char *lines[] = {a.c_str(), "Die bisherige Firmware läuft weiter. Einschaltknopf drücken für die nächste Seite."};
+  message("Update fehlgeschlagen", lines, 2, "Ein neuer Versuch folgt nach dem nächsten Neustart.");
+}
+
 void poweredOff() {
   const char *lines[] = {"Das Gerät ist aus und holt keine neuen Bilder.", "Zum Einschalten den Einschaltknopf kurz drücken."};
   message("Ausgeschaltet", lines, 2, "Ein E-Ink-Bild bleibt auch ohne Strom stehen.");

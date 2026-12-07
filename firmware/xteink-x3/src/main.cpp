@@ -734,6 +734,9 @@ void maybeUpdate(api::Frame &f, bool user) {
     ESP.restart();
   }
   strlcpy(rtcOtaFailed, target.c_str(), sizeof(rtcOtaFailed));
+  // ab 1.4.2: die Meldung „wird installiert“ nicht stehen lassen – das Bild ist verworfen, sonst bliebe sie bis zum nächsten Abruf
+  Serial.printf("[ota] Update auf %s fehlgeschlagen\n", target.c_str());
+  screens::updateFailed(target.c_str());
 }
 
 // ab 1.4.0: WLAN aus dem Spiel einmal prüfen (beim nächsten Aufwachen nach dem Empfang). Klappt die Verbindung, kommt es an

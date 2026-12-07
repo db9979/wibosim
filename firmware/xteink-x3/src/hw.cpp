@@ -197,6 +197,13 @@ int fgRead(uint8_t reg) {
 }  // namespace
 
 void begin() {
+  // ab 1.4.2: Sperren aus dem Tiefschlaf lösen (gpio_deep_sleep_hold_en hält alle digitalen Pins; Display, Tasten und I2C
+  // müssen danach wieder frei schaltbar sein)
+  gpio_deep_sleep_hold_dis();
+  for (int pin = 0; pin <= 21; pin++) {
+    if (pin >= 11 && pin <= 17 && pin != WIBO_PIN_LATCH) continue;   // Flash-Leitungen nicht anfassen
+    gpio_hold_dis((gpio_num_t)pin);
+  }
   // Halteleitung sofort HIGH: eine Sperre aus dem letzten Schlaf lösen, sonst bliebe das Schreiben wirkungslos
   if (WIBO_PIN_LATCH >= 0) {
     gpio_hold_dis((gpio_num_t)WIBO_PIN_LATCH);
