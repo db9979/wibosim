@@ -1829,6 +1829,51 @@ Die Nachtmeldungen tragen also nur wenig zur Lücke bei (Unterschiede liegen im 
 (p99 ≈ 11 %) kommen von Zahlen und Ereignissen der Vorbörse. Kein Grund, die Werte zu ändern. Die Spalte „Nachtkurse
 ohne Handel“ zählt Werte, deren Kurs sich zwischen Schluss und Eröffnung ohne außerbörslichen Abschluss bewegte: 0.
 
+**Absicherung der Eröffnungslücke (`openGapWarnPct`, Standard 5 %).** Drei Dinge sichern den Nachtrag 0.114.1 ab:
+
+1. *Regressionstest* `server/src/opengap.test.js`: ein ganzes Wochenende im Echtzeit-Kalender (Freitag 17:20 → Schlussauktion
+   → Abend, Nacht, Samstag, Sonntag → Vorbörse → Montagseröffnung) mit den Betriebswerten (0,5 / ±3 % / ±6 %, Wirkungsbudget an).
+   Bis Montag früh laufen 229 negative Meldungen über `g.addNews` ein – echte Meldungen mit Quellengewicht, Folgemeldungen und
+   Wirkungsbudget (`newsbudget.js`), Themen Öl, Gas, Lieferketten, Zölle, Krise, Zinsen; abends alle 20 Minuten, in der
+   Vorbörse jede Minute –, dazu zwei Lieferketten-Folgen (Chips −12 %, Energie −10 %), die zum Tagesbeginn auflaufen. Geprüft:
+   Nachrichtenanteil je Wert ≤ ±6 % (log.) und Anteil der handelsfreien Zeit ≤ ±3 %; Nachrichtenanteil im WIBO-10 ≤ e^0,06 − 1;
+   die Zerlegung nach Ursachen passt zum Deckel-Zähler (keine Nachrichtenwirkung am Deckel vorbei); was nicht aus Nachrichten
+   kommt, bleibt unter 2,5 Prozentpunkten; Börsenstimmung über −0,95, keine Branchenstimmung am Anschlag. Schwelle für die
+   WIBO-10-Lücke: **7,5 %**. Begründung: Der Deckel erlaubt im Index höchstens 6,2 % aus Nachrichten (jeder Standardwert am
+   Deckel); dazu kommt, was an jedem Montag ohnehin passiert (Zahlen, Ausblick, Zinserwartung, Auktion; im Zeitraffer |Lücke|
+   p99 rund 3 %, aber nicht gleichgerichtet mit allen Meldungen) – gut ein Prozentpunkt Luft, klar unter den −10 % live.
+
+   | Szenario (Seed 7) | WIBO-10-Lücke | davon Nachrichten | Lieferketten | Rest | Stimmung (tiefster Stand) |
+   |---|---|---|---|---|---|
+   | Standard (0,5 / ±3 % / ±6 %) | **−2,40 %** | −2,17 % | −0,14 % | −0,02 % | −0,45 |
+   | ohne Dämpfung und Deckel (1 / 0 / 0) | −9,95 % | −11,9 % | −0,24 % | +2,4 % | −0,90 |
+
+   Ohne Dämpfung und Deckel bildet das Szenario den Live-Vorfall nach (−10 %). Mit den Standardwerten schöpft die Flut den
+   Deckel der handelsfreien Zeit bei fast allen Werten aus (±3 %); in der Vorbörse sättigt das Wirkungsbudget, sodass der
+   Gesamtdeckel (stärkster Wert 87 %) nicht ganz erreicht wird.
+2. *Invariante im Dauerlauf* (`server/test/soak-run.js`, `checkOpenGap`): Der Prüflauf schickt jeden Abend 25 negative
+   Meldungen (halb echt, halb simuliert) und eine Lieferketten-Folge, jeden zweiten Tag 10 weitere in der Eröffnungsauktion,
+   mit den Betriebswerten für Dämpfung und Deckel. Nach jeder Eröffnung gilt: Nachrichtenanteil je Wert ≤ `openGapNewsCap`,
+   „Eröffnungslücke WIBO-10 aus Nachrichten ≤ e^cap − 1“ (6,18 %) und Ursachen-Zerlegung = Deckel-Zähler (±0,5 Punkte).
+   `scripts/soak.mjs --days 20 --seed 7`: 20 Eröffnungen, größte WIBO-10-Lücke −4,19 %, größter Nachrichtenanteil −3,98 %.
+3. *Hinweis an die Spielleitung* (`server/src/opengap.js`, aus `openMarket` in `game/day.js`): Nach der Eröffnungsauktion wird
+   die WIBO-10-Lücke gegen den Vortagesschluss gemessen und zerlegt – in Nachrichten, Lieferketten, Rohstoffe (Angebotsschocks,
+   Energielage, Erdgas, Weizen), Quartalszahlen & Fundamentaldaten (Zahlen, Gewinnserie, Unternehmensereignisse), Konjunktur &
+   Zentralbank (Konjunkturdaten, Zinserwartung, Branchenausblick, Szenario) und Rest (Auktion, Orderfluss, Abendhandel,
+   Rauschen). Grundlage ist ein Merkzettel in `causes.js` (`state.gap`): jede Verschiebung des fairen Werts eines WIBO-10-Werts
+   zwischen Schluss und Eröffnung mit ihrer Ursache, gewichtet wie im Index (Vortagesschluss × Ausgangszahl der Aktien).
+   Dazu der Deckel-Zähler (`s.closedNews.sum`, gewichtet) und die fünf stärksten Meldungen der Schließzeit nach Beitrag zum
+   Index. Liegt |Lücke| ≥ `openGapWarnPct` (Gruppe „Abend & Wochenende“, 0 = aus), bekommen alle Admins eine Meldung im
+   Posteingang (`kind: 'admin'`, wie die Meldungen der Systemwache), das Protokoll einen Eintrag (Akteur „Marktwache“, Aktion
+   `openGap`) und die Spieler ein Marktereignis „Eröffnung deutlich schwächer/stärker: WIBO-10 −6,20 % gegenüber dem
+   Vortagesschluss – vor allem Nachrichten“. Der Bericht der letzten Eröffnung steht in `g.market.lastGap` und im
+   Diagnose-Export (Abschnitt `kursursachen`, Feld `eroeffnungsluecke`).
+
+Nebenbei behoben: Der Nachrichtendeckel je Wert (`s.closedNews`) wurde nicht gespeichert – ein Neustart am Wochenende (etwa ein
+automatisches Update) gab jedem Wert wieder den vollen Spielraum. Er steht jetzt im Meta-Schnappschuss der Werte. Ursachen:
+Neubewertungen nach Öl-/Gas-Angebotsschocks laufen als „Rohstoffe: Angebot … verschoben“ statt unter der Meldung, Konjunkturdaten
+und Zinserwartung zum Tagesbeginn als „Konjunkturdaten & Zinserwartung“ statt unter der zuletzt gesetzten Lieferkette.
+
 ### Firmenausfälle (Befund 3 aus Abschnitt 22)
 
 Nachgemessen mit `balance-years.mjs --mode realtime --years 1` über 16 neue Seeds (9–17, 19 und 20–25; Seed 18 fiel wegen

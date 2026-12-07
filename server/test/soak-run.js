@@ -34,6 +34,8 @@ export function soakSettings() {
     delistInsolvency: true, delistInsolvencyProb: 1, delistTakeover: true, squeezeOutPct: 75, markLockDays: 3,
     corporateEvents: true, taxEnabled: true,
     spinoffNoticeDays: 2, mergerDays: 3, mergerFailProb: 0.3,
+    // Nachrichten zwischen Schluss und Eröffnung wie im Betrieb (in Tests sonst ohne Dämpfung und Deckel): Prüfung der Eröffnungslücke
+    closedNewsImpact: 0.5, closedNewsCap: 0.03, openGapNewsCap: 0.06, newsBudget: true,
   });
   settings.news.enabled = false;
 }
@@ -72,6 +74,27 @@ function heldStock(ctx, filter = () => true) {
   const held = listedStocks(g, (s) => filter(s) && g.allAccounts().some((a) => a.positions[s.symbol]));
   const pool = held.length ? held : listedStocks(g, filter);
   return pool.length ? pool[Math.floor(R() * pool.length)] : null;
+}
+
+// Nachrichtenflut zwischen Handelsschluss und Eröffnung: negative Meldungen über den echten Weg (g.addNews; echte Meldungen
+// mit Wirkungsbudget und Folgemeldungen, simulierte ohne), mit Öl-, Gas-, Lieferketten- und Krisenthemen
+const FLOOD = [
+  { title: 'Angriff auf Tanker: Ölpreis schießt nach oben', topics: { oil: 0.95, risk: 0.7 }, sectors: ['logistics', 'consumer'] },
+  { title: 'Gaslieferungen gestoppt – Versorger warnen vor Engpässen', topics: { gas: 0.95, risk: 0.5 }, sectors: ['industry', 'materials'] },
+  { title: 'Containerstau: Lieferketten der Autoindustrie reißen', topics: { supply: 0.9 }, sectors: ['auto', 'industry'] },
+  { title: 'Strafzölle auf Industriegüter verhängt', topics: { tariffs: 0.9 }, sectors: ['industry', 'auto'] },
+  { title: 'Großbank in Schieflage', topics: { risk: 0.9 }, sectors: ['banks'] },
+  { title: 'Chipmangel nach Werksbrand', topics: { supply: 0.85 }, sectors: ['tech', 'auto'] },
+];
+function floodNews(ctx, n) {
+  const { g, R } = ctx;
+  for (let i = 0; i < n; i++) {
+    const st = FLOOD[Math.floor(R() * FLOOD.length)];
+    const real = R() < 0.5;
+    g.addNews({ id: `flut-${g.day}-${g.market.phase}-${i}`, title: `${st.title} (${g.day}/${i})`, source: 'Prüflauf', real, weight: 1, sentiment: -0.9, sectors: st.sectors, ts: Date.now(),
+      analysis: { strength: 0.9, topics: st.topics, sectorImpact: Object.fromEntries(st.sectors.map((x) => [x, -0.9])) } });
+  }
+  return `${n} Meldungen`;
 }
 
 export const EVENTS = [
@@ -199,6 +222,12 @@ export const EVENTS = [
     if (p.positions[s.symbol]) ctx.report.fail(`Squeeze-out ${s.symbol}: Hauptaktionär hält noch Aktien`);
     return `${s.symbol} durch ${p.name} (${Math.round(q.pct)} %, ${q.price} €)`;
   } },
+  // Eröffnungslücke (opengap.js): Flut negativer Meldungen am Abend bzw. in der Eröffnungsauktion, dazu eine Lieferketten-Folge
+  { name: 'nachrichtenflut', every: 1, from: 1, phase: 'closed', run(ctx) {
+    ctx.g.econ.cascade('tech', -0.1, 'Prüflauf: Chipmangel');
+    return floodNews(ctx, 25);
+  } },
+  { name: 'vorboersenflut', every: 2, from: 1, phase: 'opening', run(ctx) { return floodNews(ctx, 10); } },
   // Sonderereignisse (specialevents.js): Sonderturnier in einem Sondermodus mit zufälligen Teilnehmern, sofort gestartet
   { name: 'sonderturnier', every: 3, from: 1, phase: 'continuous', run(ctx) {
     const g = ctx.g;
@@ -254,6 +283,34 @@ function watchStructural(g, report) {
     for (const e of g.etfs.list()) if (!near(g.etfs.nav(e), before[e.symbol], 1e-9)) report.fail(`ETF ${e.symbol}: NAV springt beim Rückzug von ${sym}: ${before[e.symbol]} → ${g.etfs.nav(e)}`);
     return r;
   };
+}
+
+/**
+ * Eröffnungslücke (einmal je Handelstag nach der Eröffnungsauktion): Der Anteil der Nachrichten (Meldungen der Schließzeit,
+ * Vorbörse, Lieferketten zum Tagesbeginn) ist je Wert auf openGapNewsCap begrenzt (log.) – im WIBO-10 also höchstens
+ * e^cap − 1 (6,2 % bei 6 %). Dazu muss der Merkzettel der Ursachen (causes.js) zum Deckel-Zähler passen: Nachrichtenwirkung,
+ * die am Deckel vorbeiläuft, fiele dort auf.
+ */
+function checkOpenGap(ctx) {
+  const { g, report } = ctx, rep = g.market.lastGap;
+  if (g.market.phase !== 'continuous' || !rep || rep.day !== g.day || ctx.gapDay === g.day) return;
+  ctx.gapDay = g.day;
+  const cap = g.cfg.openGapNewsCap ?? 0, key = g.market.lastCloseAt || 0;
+  report.count('eroeffnungsluecke');
+  const st = (report.gap ??= { n: 0, maxGap: 0, maxNews: 0, limit: 0 });
+  st.n++;
+  st.limit = Math.expm1(cap) * 100;
+  if (Math.abs(rep.gap) > Math.abs(st.maxGap)) st.maxGap = rep.gap;
+  if (Math.abs(rep.cap.pct) > Math.abs(st.maxNews)) st.maxNews = rep.cap.pct;
+  if (!(cap > 0)) return;
+  for (const s of g.stocks.values()) {
+    if (s.allDay || s.delisted || s.closedNews?.key !== key) continue;
+    if (Math.abs(s.closedNews.sum) > cap + 1e-9) report.fail(`Eröffnung Tag ${g.day}: Nachrichtenanteil ${s.symbol} ${(s.closedNews.sum * 100).toFixed(2)} % über dem Deckel ±${cap * 100} %`);
+  }
+  const lim = Math.expm1(cap) * 100;
+  if (Math.abs(rep.cap.pct) > lim + 0.01) report.fail(`Eröffnung Tag ${g.day}: WIBO-10-Lücke aus Nachrichten ${rep.cap.pct} % > ${lim.toFixed(2)} %`);
+  const viaLedger = rep.parts.nachrichten + rep.parts.lieferketten;
+  if (Math.abs(viaLedger - rep.cap.pct) > 0.5) report.fail(`Eröffnung Tag ${g.day}: Nachrichtenwirkung am Deckel vorbei (Ursachen ${viaLedger.toFixed(2)} %, Deckel-Zähler ${rep.cap.pct} %)`);
 }
 
 const EXTRA_CHECKS = [
@@ -379,6 +436,7 @@ export async function runSoak(opts = {}) {
     steps++;
     if (o.checkEvery === 'tick') checkAll(g, L, `Schritt ${steps} (Tag ${g.day}, ${g.market.phase})`, EXTRA_CHECKS);
     if (ctx.seasonCheck) { checkSeasonReset(g, `Saisonende Tag ${g.day}`); ctx.seasonCheck = false; }
+    checkOpenGap(ctx);
 
     // Ereignisse (je Tag und Phase einmal)
     const day = g.day - startDay;

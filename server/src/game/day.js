@@ -8,6 +8,7 @@ import { rnd, fmt, pctDe } from '../util.js';
 import { OPEN_CALL_MS, seasonMs } from './consts.js';
 import { freshAccount } from './players.js';
 import { rankWords } from '../../public/js/rankwords.js';
+import { onOpenGap } from '../opengap.js';
 
 /** alle zehn Takte: Erfolge prüfen, Höchststand des Depots merken, Fortschritt */
 export function periodic(g) {
@@ -123,6 +124,8 @@ function openMarket(g) {
   try { g.after.onOpen(); } catch (e) { console.warn('[alarme]', e.message); }
   try { g.predict.onOpen(); } catch (e) { console.warn('[tipps]', e.message); }
   try { g.bat.wk.onOpen(); } catch (e) { console.warn('[montags-tipp]', e.message); }   // Eröffnungskurse für den Montags-Tipp
+  // Eröffnungslücke des WIBO-10 zerlegen (nach ex.onOpen: außerbörsliche Kurse sind erledigt); über openGapWarnPct Meldung an die Spielleitung und Marktereignis (opengap.js)
+  try { onOpenGap(g); } catch (e) { console.warn('[eröffnungslücke]', e.message); }
   g.log('market', `Eröffnungsauktion beendet – fortlaufender Handel (${vol.toLocaleString('de-DE')} Stück in der Auktion)`);
 }
 

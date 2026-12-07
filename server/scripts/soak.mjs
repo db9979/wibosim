@@ -35,6 +35,7 @@ else {
   const last = rep.meta.at(-1);
   console.log(`Meta-Snapshot zuletzt ${(last.bytes / 1024).toFixed(0)} kB, Wachstum ${rep.metaGrowthPerDay ? `${(rep.metaGrowthPerDay / 1024).toFixed(1)} kB/Tag` : '–'}, größter Spieler ${(last.maxPlayer / 1024).toFixed(0)} kB`);
   console.log('Meta-Snapshot nach Teilen (kB):', rep.metaParts);
+  if (rep.gap) console.log(`Eröffnungslücken geprüft: ${rep.gap.n}, größte WIBO-10-Lücke ${rep.gap.maxGap.toFixed(2)} %, größter Nachrichtenanteil ${rep.gap.maxNews.toFixed(2)} % (Grenze ${rep.gap.limit.toFixed(2)} %)`);
   console.log(`${rep.steps} Takte, ${rep.fills} Buchungen, ${rep.restarts} Neustarts, ${rep.crashes} Abstürze, ${rep.ipos} Börsengänge, ${rep.delisted} Rückzüge, ${rep.listed} gelistete Aktien, ${rep.rivals} Rivalen, ${rep.seconds.toFixed(1)} s`);
 }
 for (const w of rep.warnings) console.log(`WARNUNG ${w}`);

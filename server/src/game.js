@@ -209,6 +209,8 @@ export class Game {
       eveImp: Number.isFinite(sv?.eveImp) ? sv.eveImp : 0,
       qd: Number.isFinite(sv?.qd) ? sv.qd : 0,   // Quote-Basis: noch nicht nachvollzogene Modellbewegung (economy.stepQuotes)
       ah: sv?.ah?.venue ? { venue: sv.ah.venue, ts: sv.ah.ts ?? 0 } : null,   // außerbörslicher Kurs (offex.js)
+      // Nachrichtendeckel der laufenden Schließzeit (economy.#closedNews, Schlüssel = letzter Handelsschluss)
+      ...(sv?.closedNews?.key ? { closedNews: { key: sv.closedNews.key, sum: Number(sv.closedNews.sum) || 0, closed: Number(sv.closedNews.closed) || 0 } } : {}),
       ...(sv?.mmState?.mid > 0 ? { mmState: { mid: sv.mmState.mid, half: sv.mmState.half ?? 0, ticks: 0 } } : {}),
       delisted: sv?.delisted ?? null,   // von der Börse genommen (delist.js): bleibt für Journal und Historie auflösbar
     };
