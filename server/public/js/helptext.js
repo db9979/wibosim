@@ -1607,6 +1607,14 @@ export const MANUAL = [
         ['Volles Bild', 'mit Teilaktualisierung zeichnet das Gerät nach der gewählten Anzahl Bilder oder spätestens nach der gewählten Zeit wieder voll.'],
         ['Testmuster zeichnen', 'ein volles Bild und fünf Teilbilder. Bleiben Schatten oder Flecken, die Teilaktualisierung aus lassen. Die Zeiten stehen danach in der Diagnose.'],
       ], note: 'Die Teilaktualisierung ist ein Test und am X3 noch nicht erprobt. Läuft ein Update nicht stabil, fällt das Gerät weiterhin von selbst zurück.' },
+      { h: 'Aufwachen und Update-Probleme', badge: 'ab Firmware 1.3.1', text: 'Unter Einstellungen → Infomonitor → Übersicht steht bei jedem Gerät, wie oft es in den letzten 24 Stunden aufgewacht ist und warum. Den Verlauf über 7 Tage zeigt der Reiter Diagnose.', defs: [
+        ['Zeitgeber', 'das Gerät kam von selbst zum geplanten Abruf. Am Akku sollte fast jeder Abruf so kommen.'],
+        ['Knopf', 'du hast eine Taste oder den Einschaltknopf gedrückt.'],
+        ['Kaltstart', 'Strom an, Akku zu schwach oder Reset. Neustart: Firmware-Neustart (z. B. nach einem Update), Absturz oder Watchdog.'],
+        ['Wacht am Akku nicht von selbst auf', 'das Gerät kam über mehrere Stunden nur per Knopf, obwohl ein Abruf geplant war. Das Bild bleibt dann bis zum nächsten Tastendruck stehen. Am Netzteil läuft es normal. Du bekommst dazu höchstens einmal am Tag eine Benachrichtigung.'],
+        ['Update wartet', 'wacht das Gerät nie planmäßig auf, kommt ein Update nur mit der Einstellung <b>Sofort</b> (unter Gerät) oder am Netzteil.'],
+        ['Update fehlgeschlagen', 'ab Firmware 1.4.4 nennt das Gerät den Grund, etwa Übertragung abgebrochen, Prüfsumme falsch oder zu wenig Akku. Er steht beim Gerät und unter Diagnose → Ereignisse.'],
+      ] },
       { h: 'WLANs aus dem Spiel', badge: 'ab Firmware 1.4.0', text: 'Unter Einstellungen → Infomonitor → Gerät → WLANs am Gerät siehst du die gespeicherten WLANs (nur die Namen).', steps: [
         'WLAN-Name, Passwort und Priorität eingeben, <b>WLAN hinzufügen</b> wählen.',
         'Das Gerät holt den Auftrag mit dem nächsten Abruf über eine verschlüsselte Verbindung.',

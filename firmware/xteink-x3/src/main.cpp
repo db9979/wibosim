@@ -109,6 +109,13 @@ RTC_DATA_ATTR time_t rtcJumpAt = 0;
 RTC_DATA_ATTR uint32_t rtcLastFull = 0;
 RTC_DATA_ATTR uint16_t rtcPq = 0, rtcPd = 0, rtcFd = 0;
 RTC_DATA_ATTR bool rtcPtDone = false;
+// ab 1.4.4: Grund des letzten misslungenen Updates und seine Version (X-Diag of/oh/oe/ov, bis der Server ihn hat), Version,
+// für die „zu wenig Akku“ schon gemeldet ist, und Zahl der Wachphasen seit dem Kaltstart (X-Diag wn: der Server zählt damit
+// jedes Aufwachen genau einmal, auch wenn in einer Wachphase mehrere Seiten geholt werden)
+RTC_DATA_ATTR api::OtaError rtcOtaErr;
+RTC_DATA_ATTR uint32_t rtcOtaErrVer = 0;
+RTC_DATA_ATTR uint32_t rtcOtaLowVer = 0;
+RTC_DATA_ATTR uint16_t rtcWakeN = 0;
 
 Settings cfg;
 int batteryPct = -1;
@@ -708,10 +715,33 @@ void pair() {
   sleepFor(0);
 }
 
+// ab 1.4.4: Version „a.b.c“ als Zahl a·10000 + b·100 + c (X-Diag ov)
+uint32_t packVersion(const String &v) {
+  int a = 0, b = 0, c = 0;
+  sscanf(v.c_str(), "%d.%d.%d", &a, &b, &c);
+  return (uint32_t)(constrain(a, 0, 99) * 10000 + constrain(b, 0, 99) * 100 + constrain(c, 0, 99));
+}
+// ab 1.4.4: Grund merken – geht mit dem nächsten Abruf an den Server
+void noteOtaError(const api::OtaError &e, const String &target) {
+  rtcOtaErr = e;
+  rtcOtaErrVer = packVersion(target);
+}
+
 bool wantsUpdate(const String &target) {
   if (!target.length() || api::cmpVersion(target, WIBO_FW_VERSION) <= 0) return false;
   if (target == rtcOtaFailed) return false;
-  return !(batteryPct >= 0 && batteryPct < WIBO_OTA_MIN_BATTERY);
+  if (batteryPct >= 0 && batteryPct < WIBO_OTA_MIN_BATTERY) {
+    // ab 1.4.4: einmal je Version melden, dass das Update auf mehr Akku wartet
+    if (rtcOtaLowVer != packVersion(target)) {
+      rtcOtaLowVer = packVersion(target);
+      api::OtaError e;
+      e.code = api::OTA_BATTERY;
+      e.http = (int16_t)batteryPct;
+      noteOtaError(e, target);
+    }
+    return false;
+  }
+  return true;
 }
 
 // Update braucht das WLAN: deshalb vor dem Abschalten (das geladene Bild wird verworfen, nach dem Neustart neu geholt)
@@ -729,11 +759,13 @@ void maybeUpdate(api::Frame &f, bool user) {
   api::disconnect();  // die Seitenverbindung freigeben (Speicher für die TLS-Sitzung des Updates)
   screens::updating(target.c_str());
   forgetShown();
-  if (api::ota(cfg, target)) {
+  api::OtaError err;
+  if (api::ota(cfg, target, &err)) {
     Serial.println("[ota] installiert, Neustart");
     delay(300);
     ESP.restart();
   }
+  noteOtaError(err, target);  // ab 1.4.4: Grund beim nächsten Abruf an den Server
   strlcpy(rtcOtaFailed, target.c_str(), sizeof(rtcOtaFailed));
   // ab 1.4.2: die Meldung „wird installiert“ nicht stehen lassen – das Bild ist verworfen, sonst bliebe sie bis zum nächsten Abruf
   Serial.printf("[ota] Update auf %s fehlgeschlagen\n", target.c_str());
@@ -905,7 +937,10 @@ String diagHeader() {
              // ab 1.4.0: Sekunden seit dem letzten Tastendruck, Teilbilder (Anzahl, ms des letzten), ms des letzten Vollbilds,
              // Unterseiten im Flash, Testmuster gezeichnet
              ";ui=" + min<uint32_t>(sinceInput(), 864000) + ";pq=" + rtcPq + ";pd=" + rtcPd + ";fd=" + rtcFd + ";cs=" + validSubs() +
-             (rtcPtDone ? ";pt=1" : "");
+             (rtcPtDone ? ";pt=1" : "") +
+             // ab 1.4.4: Nummer der Wachphase (seit dem Kaltstart) und Grund des letzten misslungenen Updates
+             ";wn=" + rtcWakeN;
+  if (rtcOtaErr.code) d += String(";of=") + rtcOtaErr.code + ";oh=" + rtcOtaErr.http + ";oe=" + rtcOtaErr.err + ";ov=" + rtcOtaErrVer;
   if (rollback::pending()) d += String(";ob=") + rollback::boots();
   return d;
 }
@@ -1468,7 +1503,11 @@ void setup() {
     rtcLastFull = 0;
     rtcPq = rtcPd = rtcFd = 0;
     rtcPtDone = false;
+    memset(&rtcOtaErr, 0, sizeof(rtcOtaErr));
+    rtcOtaErrVer = rtcOtaLowVer = 0;
+    rtcWakeN = 0;
   }
+  rtcWakeN++;  // ab 1.4.4: jede Wachphase einmal (X-Diag wn)
   checkFactoryReset();
   cfg.load();
   epd::setOrient(cfg.orient);
@@ -1587,6 +1626,7 @@ void setup() {
         api::setExtra(diagHeader(), keysHeader(), rollback::reported());
         api::setActs(actsHeader());  // ab 1.3.2: Wirkung der Tastendrücke
         const bool ptSent = rtcPtDone;
+        const bool ofSent = rtcOtaErr.code != 0;  // ab 1.4.4: Grund eines misslungenen Updates geht mit diesem Abruf mit
         api::Frame f = api::frame(cfg, page, sub, tag, batteryPct, WiFi.RSSI(), user ? "button" : "timer", useCache);
         switch (f.result) {
           case api::OK:
@@ -1659,6 +1699,7 @@ void setup() {
         actsSent();
         api::setActs("");
         if (ptSent) rtcPtDone = false;  // Ergebnis des Testmusters ist beim Server
+        if (ofSent) rtcOtaErr.code = 0;  // Grund des misslungenen Updates ist beim Server
         const bool wasPartial = cfg.partial;
         cfg.applyConfig(f.config);  // Teilaktualisierung, Diashow, Akku kritisch (Graustufen ab dem nächsten Start)
         hw::applyKeyConfig(f.config);  // ab 1.3.1: eingemessene Tasten bzw. Zuordnung aus dem Spiel (kt)

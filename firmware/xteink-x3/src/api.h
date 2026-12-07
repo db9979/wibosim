@@ -107,8 +107,16 @@ void disconnect();
 void show(Frame &f);
 // geladenes Bild verwerfen (z. B. vor einem Update)
 void release(Frame &f);
-// OTA: Abbild laden, SHA-256 prüfen, installieren; true = Neustart nötig
-bool ota(const Settings &s, const String &expectVersion);
+// ab 1.4.4: Grund eines misslungenen Updates (geht beim nächsten Abruf als X-Diag of/oh/oe/ov an den Server,
+// Bedeutung der Codes: server/src/eink/devices.js OTA_FAIL)
+enum OtaFail : uint8_t { OTA_OK = 0, OTA_HTTP = 1, OTA_ANSWER = 2, OTA_BEGIN = 3, OTA_STREAM = 4, OTA_WRITE = 5, OTA_SHA = 6, OTA_END = 7, OTA_BATTERY = 8, OTA_CONNECT = 9 };
+struct OtaError {
+  uint8_t code = OTA_OK;  // OtaFail
+  int16_t http = 0;       // HTTP-Status bzw. Fehler von HTTPClient (< 0); bei OTA_BATTERY der Ladestand in %
+  int16_t err = 0;        // Update.getError()
+};
+// OTA: Abbild laden, SHA-256 prüfen, installieren; true = Neustart nötig. err (optional): Grund bei false
+bool ota(const Settings &s, const String &expectVersion, OtaError *err = nullptr);
 // Versionsvergleich "1.2.3": -1, 0, 1
 int cmpVersion(const String &a, const String &b);
 }  // namespace api

@@ -11,7 +11,7 @@ import { esc, $, int, ago } from './util.js';
 import { icon } from './icons.js';
 import { art } from './art.js';
 import { loggedIn, S, changed } from './state.js';
-import { devSetupHtml, devDiagHtml, devFlags, why, onDevOptChange, onDevDiagClick, onDevSubmit, updWindowHtml, wifiHtml } from './infomonitordiag.js';   // Reiter „Gerät“ und „Diagnose“ (ab Firmware 1.3.0)
+import { devSetupHtml, devDiagHtml, devFlags, why, onDevOptChange, onDevDiagClick, onDevSubmit, updWindowHtml, wifiHtml, wakeHtml } from './infomonitordiag.js';   // Reiter „Gerät“ und „Diagnose“ (ab Firmware 1.3.0)
 
 let st = null;          // Antwort von /api/eink
 let root = null;        // offener Dialog
@@ -85,6 +85,7 @@ function devCardHtml(d) {
     </dl>
     ${d.forecast?.text ? `<p class="small muted">${esc(d.forecast.text)}${d.akku?.costs?.hint ? ` · ${esc(d.akku.costs.hint)}` : ''}</p>` : ''}
     ${u && u[0] !== 'ok' ? `<p class="eink-note small" role="note">${icon(u[0] === 'warn' ? 'warn' : 'info', { size: 14 })} <span>${u[1](d.update)}</span></p>` : ''}
+    ${wakeHtml(d)}
     <div class="eink-row ek-dev-act">
       <span><button type="button" class="btn ghost small" data-ek="goto" data-tab="geraet" data-id="${esc(d.id)}">Einstellungen</button>
       ${d.diag || d.akku ? `<button type="button" class="btn ghost small" data-ek="goto" data-tab="diagnose" data-id="${esc(d.id)}">Diagnose</button>` : ''}</span>

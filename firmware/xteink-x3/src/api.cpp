@@ -706,9 +706,11 @@ bool wifiAck(const Settings &s, const String &json) {
   return code == 200;
 }
 
-bool ota(const Settings &s, const String &expectVersion) {
+bool ota(const Settings &s, const String &expectVersion, OtaError *err) {
   auto *c = new Conn();
   bool ok = false;
+  OtaError e;
+  e.code = OTA_CONNECT;
   if (c->open(s.server + "/api/device/firmware")) {
     c->http.collectHeaders(kHeaders, sizeof(kHeaders) / sizeof(kHeaders[0]));
     c->http.addHeader("Authorization", "Bearer " + s.key);
@@ -718,7 +720,13 @@ bool ota(const Settings &s, const String &expectVersion) {
     String want = c->http.header("X-Firmware-Sha256");
     want.toLowerCase();
     const int len = c->http.getSize();
-    if (code == 200 && ver == expectVersion && want.length() == 64 && len > 0 && cmpVersion(ver, WIBO_FW_VERSION) > 0 && Update.begin(len, U_FLASH)) {
+    e.http = (int16_t)constrain(code, -99, 999);
+    if (code != 200) e.code = OTA_HTTP;
+    else if (ver != expectVersion || want.length() != 64 || len <= 0 || cmpVersion(ver, WIBO_FW_VERSION) <= 0) e.code = OTA_ANSWER;
+    else if (!Update.begin(len, U_FLASH)) {
+      e.code = OTA_BEGIN;
+      e.err = Update.getError();
+    } else {
       mbedtls_sha256_context sha;
       mbedtls_sha256_init(&sha);
       mbedtls_sha256_starts(&sha, 0);
@@ -726,7 +734,7 @@ bool ota(const Settings &s, const String &expectVersion) {
       static uint8_t buf[1024];
       int left = len;
       uint32_t last = millis();
-      bool streamOk = true;
+      bool streamOk = true, writeOk = true;
       while (left > 0) {
         size_t avail = st->available();
         if (!avail) {
@@ -737,7 +745,7 @@ bool ota(const Settings &s, const String &expectVersion) {
         size_t k = st->read(buf, min(min(avail, sizeof(buf)), (size_t)left));
         if (!k) continue;
         mbedtls_sha256_update(&sha, buf, k);
-        if (Update.write(buf, k) != k) { streamOk = false; break; }
+        if (Update.write(buf, k) != k) { writeOk = false; break; }
         left -= k;
         last = millis();
       }
@@ -746,18 +754,25 @@ bool ota(const Settings &s, const String &expectVersion) {
       mbedtls_sha256_free(&sha);
       char hex[65];
       for (int i = 0; i < 32; i++) sprintf(hex + 2 * i, "%02x", digest[i]);
-      if (streamOk && want == hex && Update.end(true)) {
+      if (!writeOk) { e.code = OTA_WRITE; e.err = Update.getError(); }
+      else if (!streamOk) e.code = OTA_STREAM;
+      else if (want != hex) e.code = OTA_SHA;
+      else if (!Update.end(true)) { e.code = OTA_END; e.err = Update.getError(); }
+      else {
         ok = true;
+        e.code = OTA_OK;
         rollback::armed(expectVersion);  // die neue Firmware muss sich bewähren, sonst zurück auf diese Partition
       }
-      else {
-        Serial.println("[ota] Prüfsumme oder Übertragung fehlerhaft – verworfen");
+      if (!ok) {
+        Serial.printf("[ota] Übertragung, Prüfsumme oder Abschluss fehlerhaft (Grund %u, Fehler %d) – verworfen\n", e.code, e.err);
         Update.abort();
       }
-    } else Serial.printf("[ota] nicht möglich (HTTP %d, Version %s)\n", code, ver.c_str());
+    }
+    if (e.code == OTA_HTTP || e.code == OTA_ANSWER || e.code == OTA_BEGIN) Serial.printf("[ota] nicht möglich (Grund %u, HTTP %d, Version %s)\n", e.code, code, ver.c_str());
     c->http.end();
   }
   delete c;
+  if (err) *err = e;
   return ok;
 }
 }  // namespace api

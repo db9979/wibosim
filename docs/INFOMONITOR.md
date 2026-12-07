@@ -92,7 +92,7 @@ Einschaltknopf startete es neu. Auf den Xteink-C3-Boards hängt an GPIO13 die Ha
 CrossPoint-Firmware bzw. das freeink-SDK beschreibt sie als Akku-MOSFET und hält sie über `gpio_hold_en` fest. Unsere
 Firmware fasste den Pin nicht an. Im Tiefschlaf verlor er damit seinen Pegel, und vermutlich fiel dabei der Akkustrom ab. Ab 1.4.1 treibt `hw::begin()` die Leitung
 sofort HIGH, `hw::deepSleep()` hält sie durch den Schlaf (`gpio_hold_en` + `gpio_deep_sleep_hold_en`). Abschaltbar mit
-`WIBO_PIN_LATCH -1`. Prüfen lässt es sich am Server: Weckgrund „Zeitgeber“ auf Akku statt nur Tastendrücke. Ab 1.4.2 löst `hw::begin()` nach jedem Aufwachen alle Pin-Sperren (`gpio_deep_sleep_hold_dis` und `gpio_hold_dis` je Pin außer den Flash-Leitungen). Ein fehlgeschlagenes Update zeigt „Update fehlgeschlagen“, statt „wird installiert“ stehen zu lassen. Ab 1.4.3 schickt der Server bei der Einstellung „Sofort“ zusätzlich `X-Update-Now: 1`. Das Gerät installiert dann auch nach einem Tastendruck, statt auf einen zeitgesteuerten Abruf zu warten.
+`WIBO_PIN_LATCH -1`. Prüfen lässt es sich am Server: Weckgrund „Zeitgeber“ auf Akku statt nur Tastendrücke. Ab 1.4.2 löst `hw::begin()` nach jedem Aufwachen alle Pin-Sperren (`gpio_deep_sleep_hold_dis` und `gpio_hold_dis` je Pin außer den Flash-Leitungen). Ein fehlgeschlagenes Update zeigt „Update fehlgeschlagen“, statt „wird installiert“ stehen zu lassen. Ab 1.4.3 schickt der Server bei der Einstellung „Sofort“ zusätzlich `X-Update-Now: 1`. Das Gerät installiert dann auch nach einem Tastendruck, statt auf einen zeitgesteuerten Abruf zu warten. Ab 1.4.4 meldet die Firmware den Grund eines misslungenen Updates und die Nummer der Wachphase in `X-Diag`; der Server zählt die Weckgründe je Gerät und warnt, wenn es am Akku nicht von selbst aufwacht (Abschnitt „Weckgrund und Grund eines misslungenen Updates“).
 
 | Geste | Wirkung |
 |---|---|
@@ -648,6 +648,56 @@ neue Version. Meldet sich das Gerät zweimal hintereinander mit der alten, gilt 
 In beiden Fällen bietet der Server diese Version dem Gerät nicht noch einmal an (`X-Firmware-Target` fehlt), schickt eine
 Meldung (Thema „Infomonitor-Gerät“) und zeigt beim Gerät „Update … fehlgeschlagen“ bzw. „… zurückgefallen“. „Update erneut
 versuchen“ (Diagnose) hebt die Sperre auf; eine neuere Version wird ohnehin wieder angeboten.
+
+### Weckgrund und Grund eines misslungenen Updates (Zählung ab Firmware 1.3.1, Grund ab 1.4.4)
+
+**Weckgrund.** Der Server zählt je Gerät jede Wachphase einmal (`d.wk` in `eink_devices`: Stundenfächer über 7 Tage, letzter
+Weckgrund, letzter Zeitgeber am Akku). Gezählt wird nur der Abruf der angezeigten Seite, der `X-Diag` trägt (Firmware ab 1.3.1),
+nicht der Sammelabruf. Ab 1.4.4 schickt die Firmware in `X-Diag` `wn=` (Nummer der Wachphase seit dem Kaltstart); bei älterer
+Firmware gelten zwei Abrufe mehr als 60 s auseinander als zwei Wachphasen. Einordnung aus `X-Wake` und `rr`
+(`esp_reset_reason_t`, ESP-IDF 4.4):
+
+| `rr` | Bedeutung | Klasse |
+|---|---|---|
+| 8 | `ESP_RST_DEEPSLEEP`: Aufwachen aus dem Tiefschlaf | `X-Wake: timer` → **Zeitgeber**, `button` → **Knopf** |
+| 1 | `ESP_RST_POWERON`: Strom an (Akku eingesteckt, Halteleitung losgelassen) | **Kaltstart** |
+| 9 | `ESP_RST_BROWNOUT`: Unterspannung | **Kaltstart** |
+| 2, 0 | `ESP_RST_EXT` (externer Reset), `ESP_RST_UNKNOWN` | **Kaltstart** |
+| 3 | `ESP_RST_SW`: `esp_restart()`, etwa nach einem Update | **Neustart** |
+| 4–7 | `ESP_RST_PANIC`, `ESP_RST_INT_WDT`, `ESP_RST_TASK_WDT`, `ESP_RST_WDT`: Absturz, Watchdog | **Neustart** |
+| 10 | `ESP_RST_SDIO` | **Neustart** |
+
+Am Netzteil zählt eine Wachphase, wenn `X-Diag` `ch=1` oder `us=1` meldet. Im Spiel steht beim Gerät (Übersicht)
+„Aufgewacht (24 h): 12× Zeitgeber, 3× Knopf, 0× Kaltstart“ mit dem letzten Weckgrund, ob am Akku oder am Netzteil; der
+Reiter Diagnose zeigt dazu 7 Tage und den letzten Zeitgeber am Akku, die Admin-Geräteliste dieselben Zahlen kompakt.
+
+**„Wacht am Akku nicht von selbst auf“.** Kommt das Gerät am Akku (nicht am Netzteil) nur per Knopf, Kaltstart oder
+Neustart, führt der Server eine Strecke: Beginn, Anzahl dieser Wachphasen und wie oft der angekündigte planmäßige Abruf
+(`nextAt` + 15 Minuten) dabei schon verstrichen war. Die Warnung gilt ab mindestens 6 Stunden Strecke, zwei Wachphasen und
+einem ausgefallenen Abruf; ein Zeitgeber am Akku beendet sie. Einmal je Strecke, höchstens einmal am Tag, kommt sie zusätzlich
+als Benachrichtigung (Thema „Infomonitor-Gerät“) und als Ereignis `weckt-nicht`. Wartet in dieser Lage ein Update, steht
+„Update wartet – Einstellung ‚Sofort‘ wählen oder ans Netzteil“ (Firmware vor 1.4.3 kennt `X-Update-Now` nicht: dann nur
+„ans Netzteil“). Typische Ursache ist die Halteleitung der Stromversorgung (`WIBO_PIN_LATCH`, siehe oben).
+
+**Grund eines misslungenen Updates.** Ab 1.4.4 merkt sich die Firmware den Grund im RTC-Speicher und schickt ihn mit dem
+nächsten Abruf in `X-Diag`, bis der Server ihn hat: `of` (Grund), `oh` (HTTP-Status bzw. Fehler von `HTTPClient` < 0; bei
+`of=8` der Ladestand), `oe` (`Update.getError()`), `ov` (Version als `a·10000 + b·100 + c`).
+
+| `of` | Grund |
+|---|---|
+| 1 | Server antwortet nicht mit 200 (`oh` = Status) |
+| 2 | Antwort ohne passende Version, Prüfsumme oder Länge |
+| 3 | `Update.begin` fehlgeschlagen (zu wenig Platz) |
+| 4 | Übertragung abgebrochen (Verbindung zu, Zeitüberschreitung) |
+| 5 | `Update.write` fehlgeschlagen |
+| 6 | SHA-256 stimmt nicht |
+| 7 | `Update.end` fehlgeschlagen |
+| 8 | zu wenig Akku (unter `WIBO_OTA_MIN_BATTERY`), einmal je Version – das Update ist nur verschoben |
+| 9 | keine Verbindung zum Server |
+
+Der Server legt je Wachphase einmal das Ereignis `update-fehler` („Update fehlgeschlagen: Grund“) bzw. `update-verschoben`
+an und zeigt den Grund beim Gerät, bis es die Version hat. Im Diagnose-Export stehen je Gerät `updateFehler` und `wecken`,
+in `infomonitor` die Zählung je Grund und die Zahl der Geräte mit Warnung.
 
 ### Akku kritisch: „Bitte laden“
 
