@@ -3,6 +3,7 @@
 #include <Preferences.h>
 #include <Wire.h>
 #include <esp_sleep.h>
+#include <driver/gpio.h>
 
 #include "config.h"
 
@@ -196,6 +197,12 @@ int fgRead(uint8_t reg) {
 }  // namespace
 
 void begin() {
+  // Halteleitung sofort HIGH: eine Sperre aus dem letzten Schlaf lösen, sonst bliebe das Schreiben wirkungslos
+  if (WIBO_PIN_LATCH >= 0) {
+    gpio_hold_dis((gpio_num_t)WIBO_PIN_LATCH);
+    pinMode(WIBO_PIN_LATCH, OUTPUT);
+    digitalWrite(WIBO_PIN_LATCH, HIGH);
+  }
   if (WIBO_PIN_POWER >= 0) pinMode(WIBO_PIN_POWER, INPUT_PULLUP);
   if (WIBO_PIN_BTN_ADC1 >= 0) pinMode(WIBO_PIN_BTN_ADC1, INPUT);
   if (WIBO_PIN_BTN_ADC2 >= 0) pinMode(WIBO_PIN_BTN_ADC2, INPUT);
@@ -620,6 +627,15 @@ void deepSleep(uint32_t seconds) {
     esp_deep_sleep_enable_gpio_wakeup(1ULL << pin, ESP_GPIO_WAKEUP_GPIO_LOW);
   }
 #endif
+  // Halteleitung durch den Tiefschlaf HIGH halten (sonst Akku aus, kein Wecken per Zeitgeber)
+  if (WIBO_PIN_LATCH >= 0) {
+    const gpio_num_t l = (gpio_num_t)WIBO_PIN_LATCH;
+    gpio_hold_dis(l);
+    pinMode(WIBO_PIN_LATCH, OUTPUT);
+    digitalWrite(WIBO_PIN_LATCH, HIGH);
+    gpio_hold_en(l);
+    gpio_deep_sleep_hold_en();
+  }
   Serial.printf("[schlaf] %lu s\n", (unsigned long)seconds);
   Serial.flush();
   esp_deep_sleep_start();

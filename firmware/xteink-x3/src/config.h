@@ -4,7 +4,7 @@
 #pragma once
 
 #ifndef WIBO_FW_VERSION
-#define WIBO_FW_VERSION "1.4.0"
+#define WIBO_FW_VERSION "1.4.1"
 #endif
 // Adresse des Spiels (z. B. https://boerse.example.org); leer = im Einrichtungs-WLAN eintragen
 #ifndef WIBO_SERVER_URL
@@ -159,6 +159,13 @@
 #endif
 
 // ---------------------------------------------------------------- Akku (Ladestandsmesser BQ27220 über I²C)
+// Halteleitung der Stromversorgung (Xteink-C3-Boards: GPIO13). Im Tiefschlaf verliert ein Pin ohne „Hold“ seinen Pegel; dann
+// fiel am Akku die Versorgung ab und der Zeitgeber konnte nicht mehr wecken – nur der Einschaltknopf startete neu.
+// Wir treiben sie HIGH und halten sie durch den Schlaf (Vorbild: CrossPoint/freeink-sdk). -1 = nicht anfassen.
+#ifndef WIBO_PIN_LATCH
+#define WIBO_PIN_LATCH 13
+#endif
+
 #ifndef WIBO_PIN_SDA
 #define WIBO_PIN_SDA 20
 #endif

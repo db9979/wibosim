@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.114.2', date: '2026-12-07', title: 'Infomonitor-Firmware 1.4.1: Aufwachen auf Akku', items: [
+    { type: 'fix', text: 'Infomonitor (Firmware 1.4.1): Die Halteleitung der Stromversorgung bleibt im Tiefschlaf eingeschaltet. Auf Akku sollte das Gerät damit wieder von selbst aufwachen und neue Bilder holen, ohne Tastendruck.' },
+  ] },
   { version: '0.114.1', date: '2026-12-07', title: 'Montagslücke gedeckelt, Zahlen in Ziffern', items: [
     { type: 'fix', text: 'Eröffnung nach dem Wochenende: Nachrichten der handelsfreien Zeit, der Vorbörse und Lieferketten-Folgen zum Tagesbeginn bewegen einen Wert zusammen höchstens um rund 6 %. Bisher liefen Lieferketten, Rohstoff-Angebotsschocks und die Vorbörse am Deckel vorbei – alle Indizes eröffneten so mit etwa −10 %.' },
     { type: 'fix', text: 'Börsenstimmung und Branchenstimmung bewegen sich bei geschlossener Börse nur gedämpft und laufen über ein Wochenende voller Krisenmeldungen nicht mehr bis an den Anschlag.' },

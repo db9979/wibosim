@@ -87,6 +87,13 @@ Alle Gesten gelten, solange das Gerät **wach** ist (erst den Einschaltknopf kur
 aus dem Tiefschlaf (unverändert, siehe `WIBO_WAKE_ADC_PINS`). Die Gesten beim Start (WLANs verwalten, Werkseinstellungen)
 bleiben wie oben; die neuen Gesten werden erst nach dem Start im Wachbetrieb ausgewertet und kollidieren deshalb nicht.
 
+**Halteleitung (ab Firmware 1.4.1).** Auf Akku meldete sich das Gerät nach dem Einschlafen nicht mehr von selbst; nur der
+Einschaltknopf startete es neu. Auf den Xteink-C3-Boards hängt an GPIO13 die Halteleitung der Stromversorgung. Die
+CrossPoint-Firmware bzw. das freeink-SDK beschreibt sie als Akku-MOSFET und hält sie über `gpio_hold_en` fest. Unsere
+Firmware fasste den Pin nicht an. Im Tiefschlaf verlor er damit seinen Pegel, und vermutlich fiel dabei der Akkustrom ab. Ab 1.4.1 treibt `hw::begin()` die Leitung
+sofort HIGH, `hw::deepSleep()` hält sie durch den Schlaf (`gpio_hold_en` + `gpio_deep_sleep_hold_en`). Abschaltbar mit
+`WIBO_PIN_LATCH -1`. Prüfen lässt es sich am Server: Weckgrund „Zeitgeber“ auf Akku statt nur Tastendrücke.
+
 | Geste | Wirkung |
 |---|---|
 | Seitentaste kurz | blättern |
