@@ -56,6 +56,11 @@ export const QUOTE_PAUSE_MS = 30_000;
 /** so viele Halbwertszeiten lang gilt der gleitende Übergang nach Neustart/Pause */
 export const QUOTE_GLIDE_SPAN = 4;
 
+/** Phasen ohne fortlaufenden Handel, in denen Nachrichten die Eröffnungslücke aufbauen */
+const GAP_PHASES = new Set(['closed', 'preopen', 'opening']);
+/** größte Änderung von Stimmung und Branchenstimmung durch Meldungen je Schließzeit */
+const CLOSED_MOOD_MAX = 0.35;
+
 export class Economy {
   constructor(g) {
     this.g = g;
@@ -316,7 +321,12 @@ export class Economy {
       g.causes?.set(`Lieferkette: ${[...b.causes].join(', ')}`);
       const imp = clamp(b.impact, -0.06, 0.06);
       const affected = [];
-      for (const s of g.stocks.values()) if (s.sector === sec && s.kind === 'stock' && !s.delisted) { this.shiftFair(s, 1 + imp); bumpVol(s, 1 + Math.abs(imp) * 20); affected.push(s.symbol); }
+      for (const s of g.stocks.values()) {
+        if (s.sector !== sec || s.kind !== 'stock' || s.delisted) continue;
+        const x = this.#closedNews(s, imp, { full: true });   // zum Tagesbeginn: zählt zum Deckel der Eröffnungslücke
+        if (x) this.shiftFair(s, 1 + x);
+        bumpVol(s, 1 + Math.abs(imp) * 20); affected.push(s.symbol);
+      }
       this.macro.sectorMood[sec] = clamp(this.macro.sectorMood[sec] + imp * 5, -1, 1);
       if (Math.abs(imp) >= 0.004) {
         const fromTxt = [...b.from].map((x) => SECTORS[x].name).join(', ');
@@ -533,18 +543,26 @@ export class Economy {
    * Seit 0.90 (offex.js, Abschnitt 23) bewegt das den Kurs nicht mehr: Ohne Handel bleibt er stehen, die Wirkung zeigt die
    * vorbörsliche Indikation (und die Quote im Abend-/Wochenendhandel). Dämpfung und Deckel begrenzen damit die
    * Eröffnungslücke, die allein aus Meldungen der handelsfreien Zeit entsteht; Meldungen der Vorbörse wirken voll.
+   * Seit 0.114.1: Ein Gesamtdeckel (`openGapNewsCap`) gilt für das ganze Fenster vom Handelsschluss bis zur Eröffnung, auch
+   * für die Vorbörse und für Lieferketten-Folgen zum Tagesbeginn (Live-Server: alle Indizes −10 % an einem Montag).
    */
-  #closedNews(s, impact) {
-    const g = this.g, cfg = this.cfg;
-    if (!impact || s.allDay || g.market.phase !== 'closed') return impact;
-    impact *= cfg.closedNewsImpact ?? 0.5;
-    const cap = cfg.closedNewsCap ?? 0.03;
-    if (!(cap > 0)) return impact;
-    if (s.closedNews?.day !== g.day) s.closedNews = { day: g.day, sum: 0 };
-    const x = Math.log(1 + impact);
-    const sum = clamp(s.closedNews.sum + x, -cap, cap);
-    const eff = sum - s.closedNews.sum;
-    s.closedNews.sum = sum;
+  #closedNews(s, impact, { full = false } = {}) {
+    const g = this.g, cfg = this.cfg, ph = g.market.phase;
+    if (!impact || s.allDay || !GAP_PHASES.has(ph)) return impact;
+    // full: Wirkung, die nicht aus einer Meldung der handelsfreien Zeit stammt (Lieferketten zum Tagesbeginn, Meldungen der
+    // Vorbörse): ungedämpft, zählt aber zum Gesamtdeckel der Eröffnungslücke (openGapNewsCap)
+    const closed = ph === 'closed' && !full;
+    if (closed) impact *= cfg.closedNewsImpact ?? 0.5;
+    const capC = cfg.closedNewsCap ?? 0.03, capT = cfg.openGapNewsCap ?? 0.06;
+    // ein Fenster je Schließzeit: vom letzten Handelsschluss bis zur Eröffnungsauktion (Abend, Nacht, Wochenende, Vorbörse)
+    const key = g.market.lastCloseAt || 0;
+    if (s.closedNews?.key !== key) s.closedNews = { key, sum: 0, closed: 0 };
+    const b = s.closedNews;
+    let eff = Math.log(1 + impact);
+    if (closed && capC > 0) eff = clamp(b.closed + eff, -capC, capC) - b.closed;
+    if (capT > 0) eff = clamp(b.sum + eff, -capT, capT) - b.sum;
+    b.sum += eff;
+    if (closed) b.closed += eff;
     return Math.exp(eff) - 1;
   }
 
@@ -641,25 +659,53 @@ export class Economy {
     // sonst nur der allgemeine Risikoappetit (wenige Promille): an der Meldung erscheint WIBC nur bei Krypto-Bezug oder
     // deutlichem Zins-/Krisenthema – nicht bei jeder Meldung mit Stimmung (z. B. Wasserstoff, Gas und Konjunktur)
     inst('WIBC', (commodityOnly ? 0 : 0.006 * sent) - 0.01 * t('rates') - 0.004 * t('risk'), cryptoStory || Math.abs(t('rates')) >= 0.5 || Math.abs(t('risk')) >= 0.5);
-    if (Math.abs(t('oil')) >= 0.6 && (a.strength ?? 0) >= 0.6 && !a.followUp) {
-      const s = g.stocks.get('OEL');
-      if (s) this.revalue(() => { s.asset.supply = (s.asset.supply ?? 0) + 0.015 * t('oil') * k; });
-    }
-    if (Math.abs(t('gas')) >= 0.6 && (a.strength ?? 0) >= 0.6 && !a.followUp) {
-      const s = g.stocks.get('GAS');
-      if (s) this.revalue(() => { s.asset.supply = (s.asset.supply ?? 0) + 0.02 * t('gas') * k; });
-    }
+    if (Math.abs(t('oil')) >= 0.6 && (a.strength ?? 0) >= 0.6 && !a.followUp) this.#shiftSupply(g.stocks.get('OEL'), 0.015 * t('oil') * k);
+    if (Math.abs(t('gas')) >= 0.6 && (a.strength ?? 0) >= 0.6 && !a.followUp) this.#shiftSupply(g.stocks.get('GAS'), 0.02 * t('gas') * k);
+    // Börse zu: Stimmung und Branchenstimmung bewegen sich nur gedämpft – sie klingen ohne Handel nicht ab (world.js) und liefen
+    // über ein Wochenende voller Meldungen sonst bis an den Anschlag (±1)
+    const moodK = g.market.phase === 'closed' ? this.cfg.closedNewsImpact ?? 0.5 : 1;
 
     for (const sec of n.sectors) {
       const v = secV(sec);
-      this.macro.sectorMood[sec] = clamp(this.macro.sectorMood[sec] + v * 0.15 * Math.min(1, scale), -1, 1);
-      if (Math.abs(v) >= 0.8 && !a.followUp) this.cascade(sec, v * 0.008 * k, SECTORS[sec].name);
+      this.macro.sectorMood[sec] = clamp(this.macro.sectorMood[sec] + v * 0.15 * moodK * Math.min(1, scale), -1, 1);
+      if (Math.abs(v) >= 0.8 && !a.followUp) this.cascade(sec, v * 0.008 * k * moodK, SECTORS[sec].name);
     }
-    for (const [sec, v] of Object.entries(sectorEff)) if (!n.sectors.includes(sec)) this.macro.sectorMood[sec] = clamp(this.macro.sectorMood[sec] + v * 8 * Math.min(1, scale), -1, 1);
-    this.macro.sentiment = nudgeMood(this.macro.sentiment, sent * 0.1 * Math.min(1, scale));
+    for (const [sec, v] of Object.entries(sectorEff)) if (!n.sectors.includes(sec)) this.macro.sectorMood[sec] = clamp(this.macro.sectorMood[sec] + v * 8 * moodK * Math.min(1, scale), -1, 1);
+    this.macro.sentiment = nudgeMood(this.macro.sentiment, sent * 0.1 * moodK * Math.min(1, scale));
     // Krisenangst wirkt kurz auf den Risikoappetit der Märkte (klingt über die Stimmung wieder ab)
-    if (t('risk') > 0) this.macro.sentiment = nudgeMood(this.macro.sentiment, -0.05 * t('risk') * Math.min(1, scale));
+    if (t('risk') > 0) this.macro.sentiment = nudgeMood(this.macro.sentiment, -0.05 * t('risk') * moodK * Math.min(1, scale));
+    if (moodK < 1) this.#clampClosedMood();
     return [...affected];
+  }
+
+  /**
+   * Börse zu: Stimmung und Branchenstimmung dürfen sich je Schließzeit höchstens um CLOSED_MOOD_MAX gegenüber dem Stand
+   * beim Handelsschluss bewegen – ohne Handel klingen sie nicht ab, ein Wochenende voller Krisenmeldungen trieb sie sonst auf ±1
+   */
+  #clampClosedMood() {
+    const m = this.macro, key = this.g.market.lastCloseAt || 0;
+    if (m.closedBase?.key !== key) m.closedBase = { key, sentiment: m.sentiment, sectors: { ...m.sectorMood } };
+    const b = m.closedBase, lim = (v, v0) => clamp(v, (v0 ?? 0) - CLOSED_MOOD_MAX, (v0 ?? 0) + CLOSED_MOOD_MAX);
+    m.sentiment = lim(m.sentiment, b.sentiment);
+    for (const k of Object.keys(m.sectorMood)) m.sectorMood[k] = clamp(lim(m.sectorMood[k], b.sectors[k]), -1, 1);
+  }
+
+  /**
+   * Angebot eines Rohstoffs dauerhaft verschieben (große Öl-/Gasmeldung). Ohne fortlaufenden Handel zählt die Neubewertung
+   * zum Deckel der Eröffnungslücke (#closedNews): Das Angebot verschiebt sich nur so weit, wie der Deckel Kursbewegung zulässt.
+   */
+  #shiftSupply(s, d) {
+    if (!s?.asset || !d) return;
+    const add = (x) => { s.asset.supply = (s.asset.supply ?? 0) + x; };
+    if (s.allDay || !GAP_PHASES.has(this.g.market.phase)) { this.revalue(() => add(d)); return; }
+    const v0 = this.valueOf(s, this.ctx());
+    add(d);
+    const v1 = this.valueOf(s, this.ctx());
+    add(-d);
+    if (!(v0 > 0 && v1 > 0) || v1 === v0) return;
+    const want = Math.log(v1 / v0), got = Math.log(1 + this.#closedNews(s, v1 / v0 - 1));
+    const f = clamp(got / want, 0, 1);
+    if (f > 0) this.revalue(() => add(d * f));
   }
 
   /** Öffentliche Makrosicht: veröffentlichte Daten, nicht die „wahren“ Werte */

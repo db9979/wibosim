@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.114.1', date: '2026-12-07', title: 'Montagslücke gedeckelt, Zahlen in Ziffern', items: [
+    { type: 'fix', text: 'Eröffnung nach dem Wochenende: Nachrichten der handelsfreien Zeit, der Vorbörse und Lieferketten-Folgen zum Tagesbeginn bewegen einen Wert zusammen höchstens um rund 6 %. Bisher liefen Lieferketten, Rohstoff-Angebotsschocks und die Vorbörse am Deckel vorbei – alle Indizes eröffneten so mit etwa −10 %.' },
+    { type: 'fix', text: 'Börsenstimmung und Branchenstimmung bewegen sich bei geschlossener Börse nur gedämpft und laufen über ein Wochenende voller Krisenmeldungen nicht mehr bis an den Anschlag.' },
+    { type: 'fix', text: 'Interviews und andere KI-Texte schreiben Zahlen in Ziffern (−3,1 %, 47.877 €) statt als Wörter.' },
+  ] },
   { version: '0.114.0', date: '2026-12-07', title: 'Gleicher Anschluss: Hinweis, Antrag und Freigabe', items: [
     { type: 'neu', text: 'Spielen mehrere Konten vom selben Anschluss (Familie, WG, Schule), sehen die Spieler einen Hinweis ohne Namen und können eine Freigabe beantragen – bei der Spielleitung kommt der Antrag an, wenn beide beantragt haben' },
     { type: 'neu', text: 'Admin: neue Kontenpaare vom selben Anschluss kommen einmal als Nachricht; Freigeben (bis Saisonende, 30 Tage oder unbefristet) oder Ablehnen; ab 5 Konten lässt sich ein ganzer Anschluss mit Bezeichnung freigeben' },

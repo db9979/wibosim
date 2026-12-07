@@ -1809,6 +1809,14 @@ Beide bleiben (0,5 bzw. ±3 % log. je Wert zwischen Schluss und Eröffnung, Test
 Kurs, sondern begrenzen, wie weit Meldungen der handelsfreien Zeit die Indikation und damit die Eröffnungslücke schieben
 können. Meldungen der Vorbörse und Quartalszahlen wirken weiter voll – das ist die gewollte Lücke am Zahlentag.
 
+**Nachtrag 0.114.1 (`openGapNewsCap`, Standard 0,06, Tests 0).** Live eröffneten an einem Montag alle Indizes mit rund −10 %,
+einzelne Werte mit bis zu −23 %. Am Deckel vorbei liefen drei Kanäle: Lieferketten-Folgen (`#runCascades` zum Tagesbeginn,
+±6 % je Branche), dauerhafte Angebotsschocks bei Öl und Gas (`revalue`) sowie die ungedeckelte Vorbörse. Dazu liefen
+Börsen- und Branchenstimmung ohne Handel ungebremst auf ±1, denn sie klingen nur im Handel ab. Jetzt gilt:
+ein Fenster je Schließzeit (Schlüssel `lastCloseAt`); Nachrichtenwirkung einschließlich Lieferketten und Vorbörse je Wert
+zusammen höchstens ±6 % (log.); Angebotsschocks zählen dazu. Stimmungsimpulse wirken bei geschlossener Börse halb und
+höchstens ±0,35 gegenüber dem Stand beim Schluss. Quartalszahlen bleiben ungedeckelt.
+
 Messung (Zeitraffer, 2 Welten × 25 Handelstage, 58 Nächte, rund 5.200 Wert-Nächte, Eröffnung gegen Schluss):
 
 | Einstellung | Median \|Lücke\| | p90 | p99 | Anteil > 3 % | WIBO-10 \|Lücke\| Ø | Nachtkurse ohne Handel |

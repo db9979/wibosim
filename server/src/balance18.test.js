@@ -68,10 +68,43 @@ test('Wochenende: Deckel gilt je Schließzeit (neuer Handelstag setzt ihn zurüc
   const f0 = s.fair;
   for (let i = 0; i < 30; i++) g.econ.newsImpact(bad(i));
   assert.ok(Math.log(s.fair / f0) >= -0.02 - 1e-9);
-  g.day += 1;
+  g.market.lastCloseAt = (g.market.lastCloseAt || 0) + 86_400_000;   // nächster Handelsschluss: neues Fenster
   const f1 = s.fair;
   for (let i = 30; i < 60; i++) g.econ.newsImpact(bad(i));
   assert.ok(Math.log(s.fair / f1) < -0.005, 'nach dem Handelstag wieder Spielraum');
+});
+
+test('Eröffnungslücke: Gesamtdeckel über Schließzeit, Lieferketten und Vorbörse, Stimmung gedämpft (0.114.1)', () => {
+  const g = newGame();
+  Object.assign(g.cfg, { closedNewsImpact: 0.5, closedNewsCap: 0.03, openGapNewsCap: 0.06 });
+  g.market.phase = 'closed';
+  g.market.lastCloseAt = 1;
+  const stocks = [...g.stocks.values()].filter((x) => x.kind === 'stock' && !x.allDay && !x.delisted);
+  const f0 = new Map(stocks.map((x) => [x.symbol, x.fair]));
+  const oel = g.stocks.get('OEL'), o0 = oel.fair;
+  const war = (i) => ({ id: `gap-${i}`, title: `Eskalation ${i}`, source: 'T', real: true, weight: 1, sentiment: -0.8, sectors: ['tech', 'auto'], ts: Date.now(),
+    analysis: { strength: 0.9, topics: { risk: 0.9, oil: 0.9 } } });
+  for (let i = 0; i < 150; i++) g.econ.newsImpact(war(i));
+  assert.ok(Math.log(oel.fair / o0) <= 0.03 + 1e-6, `Öl: Angebotsschocks zählen zum Deckel (${Math.log(oel.fair / o0)})`);
+  assert.ok(g.macro.sectorMood.tech > -1, 'Branchenstimmung läuft nicht an den Anschlag');
+  // Lieferketten zum Tagesbeginn und Meldungen der Vorbörse: zusammen höchstens openGapNewsCap
+  g.econ.cascades.push({ from: 'tech', sector: 'auto', impact: -0.06, day: g.day, cause: 'Test' });
+  g.econ.newsImpact({ ...war(999), sectors: [] });   // noch geschlossen
+  g.market.phase = 'preopen';
+  g.day += 1;
+  g.econ.newDay();
+  for (let i = 150; i < 220; i++) g.econ.newsImpact(war(i));
+  for (const x of stocks) {
+    const nb = x.closedNews?.sum ?? 0;
+    assert.ok(nb >= -0.06 - 1e-9 && nb <= 0.06 + 1e-9, `${x.symbol}: Nachrichtenanteil ${nb}`);
+  }
+  const auto = stocks.filter((x) => x.sector === 'auto').map((x) => Math.log(x.fair / f0.get(x.symbol)));
+  assert.ok(Math.min(...auto) > -0.15, `Autowerte nicht zweistellig abgestürzt (${Math.min(...auto)})`);
+  g.market.phase = 'continuous';
+  const s = stocks[0], f1 = s.fair;
+  g.econ.newsImpact(war(5000));
+  assert.ok(s.closedNews.sum >= -0.06 - 1e-9, 'im Handel kein Deckel mehr nötig');
+  assert.ok(f1 > 0);
 });
 
 test('Krypto: Hype-Schübe je Tag gedeckelt, Budget erholt sich über den Tag', () => {
