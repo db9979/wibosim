@@ -1,6 +1,7 @@
 // Infomonitor: Weckgrund je Wachphase (X-Wake, X-Diag rr/ch/wn), Warnung „wacht am Akku nicht von selbst auf“ (einmal je
 // Strecke, höchstens einmal am Tag, mit Hinweis auf ein wartendes Update) und Grund eines misslungenen Updates (X-Diag
 // of/oh/oe/ov, ab Firmware 1.4.4) als Ereignis. Einheit (Game + Devices).
+import '../test/tmpclean.js';
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';

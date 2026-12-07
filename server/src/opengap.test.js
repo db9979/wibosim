@@ -3,6 +3,7 @@
 // (Wirkungsbudget newsbudget.js, Folgemeldungen), Lieferketten-Folgen und Öl-/Gas-Angebotsschocks. Geprüft: Nachrichtenanteil
 // je Wert höchstens openGapNewsCap, WIBO-10-Lücke deutlich unter den −10 % des Live-Vorfalls, Stimmung nicht am Anschlag,
 // Zerlegung und Hinweis an die Spielleitung (opengap.js).
+import '../test/tmpclean.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';

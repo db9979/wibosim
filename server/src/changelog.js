@@ -2,6 +2,14 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.116.0', date: '2026-12-07', title: 'Feinschliff: Infomonitor-Diagnose, Eröffnungslücke, Regionen, KI-Prüfung, Zeitung', items: [
+    { type: 'neu', text: 'Infomonitor (Firmware 1.4.4): Die Geräteübersicht zeigt, wie oft und wodurch das Gerät aufwacht (Zeitgeber, Knopf, Kaltstart, Neustart), und warnt, wenn es am Akku nicht mehr von selbst aufwacht. Misslingt ein Update, meldet das Gerät den Grund.' },
+    { type: 'neu', text: 'Eröffnungslücke: Zur Eröffnung wird die Lücke des WIBO-10 nach Ursachen zerlegt (Nachrichten, Lieferketten, Rohstoffe, Konjunktur, Fundamentaldaten). Über 5 % bekommt die Spielleitung einen Hinweis.' },
+    { type: 'besser', text: 'Echte Nachrichten werden genauer nach Region eingeordnet: Stichwort in Schlagzeile und Vorspann, dann KI-Einschätzung, dann Standardregion der Quelle. Fehltreffer wie „US-Dollar“ oder „Trumpf“ sind behoben.' },
+    { type: 'besser', text: 'Alle KI-Texte werden nach denselben Regeln geprüft – ausgeschriebene Zahlen, echte Firmen- und Ortsnamen, Anlagetipps. Fiktive Wiborien-Namen werden nicht mehr fälschlich verworfen.' },
+    { type: 'besser', text: 'Die Schlussglocke: richtige Einzahl („1 Wert stieg“), kürzere Branchenzeile, ausgewogene Spalten, keine leeren Rubriken, bessere Tastaturbedienung und aufgeräumte Abo-Einstellungen.' },
+    { type: 'fix', text: 'Betrieb: Konjunktur und Rohstoffangebot zählen als eigene Kursursache, der nächtliche Nachrichtendeckel übersteht einen Neustart, wackelige Tests sind stabilisiert.' },
+  ] },
   { version: '0.115.1', date: '2026-12-07', title: 'Infomonitor-Firmware 1.4.3: „Sofort“ heißt sofort', items: [
     { type: 'fix', text: 'Infomonitor (Firmware 1.4.3): Mit der Update-Einstellung „Sofort“ installiert das Gerät ein Update auch nach einem Tastendruck. Bisher wartete es auf einen zeitgesteuerten Abruf, den es am Akku nie gab – das Update kam so nie an.' },
   ] },

@@ -1,5 +1,6 @@
 // Region und Übertragung auf Wiborien (newsanalysis.js toHome): Auslandsmeldungen wirken abgeschwächt, Weltmarktpreise
 // und Zölle gegen Europa voll, US-Zinsen über den Dollar. Schlagzeilen selbst formuliert bzw. echten nachempfunden.
+import '../test/tmpclean.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze, validate, detectRegion, resolveRegion, normRegion, REGION_TRANSFER } from './newsanalysis.js';
