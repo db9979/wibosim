@@ -126,7 +126,55 @@ const DIAG_KEYS = {
   // ab 1.4.0: Sekunden seit dem letzten Tastendruck, Teilbilder seit dem Start (Anzahl), Dauer des letzten Teil- und Vollbilds
   // (ms), Testmuster gezeichnet (1), Unterseiten im Flash
   ui: [0, 864_000], pq: [0, 65_535], pd: [0, 60_000], fd: [0, 60_000], pt: [0, 1], cs: [0, 40],
+  // ab 1.4.4: Nummer der Wachphase seit dem Kaltstart; Grund des letzten misslungenen Updates (OTA_FAIL), HTTP-Status bzw.
+  // Ladestand, Fehler von Update.getError() und Version als Zahl a·10000 + b·100 + c
+  wn: [0, 65_535], of: [0, 20], oh: [-99, 999], oe: [0, 255], ov: [0, 999_999],
 };
+
+// ---------------------------------------------------------------- Weckgrund (X-Wake, X-Diag rr/ch/wn; Zählung ab 1.3.1)
+/** esp_reset_reason_t (ESP-IDF 4.4, ESP32-C3) → Klartext */
+export const RESET_REASONS = Object.freeze({
+  0: 'unbekannt', 1: 'Einschalten (Strom an)', 2: 'externer Reset', 3: 'Neustart durch die Firmware (z. B. nach einem Update)',
+  4: 'Absturz', 5: 'Watchdog (Interrupt)', 6: 'Watchdog (Aufgabe)', 7: 'Watchdog', 8: 'Aufwachen aus dem Tiefschlaf',
+  9: 'Unterspannung (Akku zu schwach)', 10: 'SDIO-Reset',
+});
+/** Weckgrund-Klassen: t Zeitgeber, b Knopf (Taste, Einschaltknopf), k Kaltstart (Strom an, Unterspannung, externer Reset),
+ *  r Neustart (Firmware, Absturz, Watchdog) */
+export const WAKE_CLASSES = Object.freeze({ t: 'Zeitgeber', b: 'Knopf', k: 'Kaltstart', r: 'Neustart' });
+const RR_COLD = new Set([0, 1, 2, 9]);
+/** Klasse eines Aufwachens aus X-Wake und rr (8 = aus dem Tiefschlaf: dann zählt X-Wake) */
+export function wakeClass(wake, rr) {
+  if (Number.isFinite(rr) && rr !== 8) return RR_COLD.has(rr) ? 'k' : 'r';
+  return wake === 'timer' ? 't' : 'b';
+}
+/** zwei Abrufe ohne Wachphasen-Nummer (Firmware vor 1.4.4) gehören zu verschiedenen Wachphasen, wenn so viel dazwischen liegt */
+export const WAKE_GAP_MS = 60_000;
+/** so lange am Akku nur per Knopf/Kaltstart (mit ausgefallenem planmäßigem Abruf), bis „wacht nicht von selbst auf“ gilt */
+export const WAKE_WARN_MS = 6 * 3_600_000;
+const WAKE_HOUR = 3_600_000, WAKE_KEEP_H = 7 * 24 + 1;
+/** Stundenfach: [Stundenbeginn, Zeitgeber, Knopf, Kaltstart, Neustart, davon am Netzteil, Zeitgeber am Akku] */
+const WB = { t: 1, b: 2, k: 3, r: 4, ac: 5, tb: 6 };
+
+// ---------------------------------------------------------------- Grund eines misslungenen Updates (X-Diag of, ab 1.4.4)
+export const OTA_FAIL = Object.freeze({ 1: 'http', 2: 'antwort', 3: 'begin', 4: 'abbruch', 5: 'schreiben', 6: 'pruefsumme', 7: 'end', 8: 'akku', 9: 'verbindung' });
+/** Klartext zum Grund (of) mit HTTP-Status bzw. Ladestand (oh) und Fehler von Update.getError() (oe) */
+export function otaFailText(of, oh, oe) {
+  const e = Number.isFinite(oe) && oe ? ` (Fehler ${oe})` : '';
+  switch (of) {
+    case 1: return Number.isFinite(oh) && oh < 0 ? `Verbindung zum Server abgebrochen (HTTP-Fehler ${oh})` : `Server antwortet mit HTTP ${oh ?? '?'}`;
+    case 2: return 'Antwort des Servers ohne passende Version oder Prüfsumme';
+    case 3: return `Installation ließ sich nicht beginnen – zu wenig Platz im Flash${e}`;
+    case 4: return 'Übertragung abgebrochen (Verbindung unterbrochen oder zu langsam)';
+    case 5: return `Schreiben in den Flash fehlgeschlagen${e}`;
+    case 6: return 'Prüfsumme stimmt nicht – Abbild beschädigt angekommen';
+    case 7: return `Abschluss der Installation fehlgeschlagen${e}`;
+    case 8: return `zu wenig Akku (${Number.isFinite(oh) ? `${oh} %` : 'unbekannt'}, nötig ${OTA_MIN_BATTERY} %)`;
+    case 9: return 'keine Verbindung zum Server';
+    default: return `unbekannter Grund ${of}`;
+  }
+}
+/** Version aus X-Diag ov (a·10000 + b·100 + c) → „a.b.c“ */
+export const unpackVersion = (n) => (Number.isFinite(n) && n > 0 ? `${Math.floor(n / 10000)}.${Math.floor(n / 100) % 100}.${n % 100}` : null);
 /** X-Diag „mv=4012;ma=-12;…“ → Zahlen (unbekannte Schlüssel und Unsinn fallen weg) */
 export function parseDiag(h) {
   const out = {};
@@ -732,9 +780,11 @@ export class Devices {
     }
     if (rssi !== undefined && rssi !== '' && Number.isFinite(r)) d.rssi = Math.max(-120, Math.min(0, Math.round(r)));
     if (fw) d.fw = cleanText(fw, 16).replace(/[^0-9A-Za-z.+-]/g, '') || d.fw;
+    const prevSeen = d.lastSeen;
     d.lastSeen = this.now();
+    let kv = null;
     if (diag) {
-      const kv = parseDiag(diag);
+      kv = parseDiag(diag);
       if (Object.keys(kv).length) {
         // ab 1.4.0: Testmuster der Teilaktualisierung gezeichnet → Bitte erledigt, Ergebnis merken
         if (kv.pt === 1 && Number.isFinite(d.ptReq)) { d.ptReq = null; d.ptRes = { at: d.lastSeen, pd: kv.pd ?? null, fd: kv.fd ?? null }; this.#event(d, 'testmuster', { pd: kv.pd ?? null, fd: kv.fd ?? null }); }
@@ -749,6 +799,9 @@ export class Devices {
     const fresh = keys ? this.#keys(d, parseKeys(keys)) : [];
     if (acts) this.#acts(d, parseActs(acts), fresh);
     if (wake === 'timer' || wake === 'button') this.wakeOf.set(d.id, wake);   // nur im Speicher: Zustand „wach“ im Spiel
+    // Weckgrund je Wachphase zählen (nur Abrufe mit Kennwerten: das ist die angezeigte Seite, nicht der Sammelabruf)
+    if (kv && Object.keys(kv).length && (wake === 'timer' || wake === 'button')) this.#wakeNote(d, kv, wake, prevSeen);
+    if (kv?.of) this.#otaFail(d, kv);
     if (rollback) this.#rolledBack(d, String(rollback));
     if (fw) this.#otaCheck(d);
     if (Number.isFinite(b) && battery !== undefined && battery !== '') this.#lowBattery(d);
@@ -786,6 +839,87 @@ export class Devices {
   /** Benachrichtigung an den Spieler (Kategorie „einkdev“: In der App, Posteingang, Push) */
   #notify(d, kind, title, text) {
     try { this.g.social?.notify?.(d.player, { kind, title, text }); } catch (e) { console.warn('[infomonitor]', e.message); }
+  }
+
+  /**
+   * Weckgrund einer Wachphase merken (d.wk): Stundenfächer über 7 Tage, letzter Weckgrund, letzter Zeitgeber am Akku und die
+   * laufende Strecke am Akku ohne Zeitgeber (nt: seit, Anzahl, ausgefallene planmäßige Abrufe). Mehrere Abrufe einer Wachphase
+   * zählen einmal (ab 1.4.4 an der Wachphasen-Nummer wn, sonst an WAKE_GAP_MS Abstand).
+   */
+  #wakeNote(d, kv, wake, prevSeen) {
+    const t = this.now();
+    const w = d.wk && typeof d.wk === 'object' ? d.wk : (d.wk = { h: [], last: null, nt: null, warnAt: null, timerBat: null });
+    if (!Array.isArray(w.h)) w.h = [];
+    const cls = wakeClass(wake, kv.rr);
+    const ch = kv.ch === 1 || kv.us === 1 ? 1 : 0;
+    const last = w.last;
+    const gap = !Number.isFinite(prevSeen) || t - prevSeen > WAKE_GAP_MS;
+    const isNew = !last || cls !== last.w || (Number.isFinite(kv.wn) && Number.isFinite(last.wn) ? kv.wn !== last.wn || (kv.wn <= 1 && gap) : gap);
+    if (!isNew) { last.ch = ch; return; }
+    // planmäßiger Abruf ausgefallen: das Gerät kommt nicht von selbst, sondern erst nach dem angekündigten Termin per Knopf o. Ä.
+    const missed = cls !== 't' && Number.isFinite(d.nextAt) && t > d.nextAt + POWER_GRACE_MS;
+    const hr = Math.floor(t / WAKE_HOUR) * WAKE_HOUR;
+    let b = w.h.at(-1);
+    if (!b || b[0] !== hr) { b = [hr, 0, 0, 0, 0, 0, 0]; w.h.push(b); }
+    b[WB[cls]]++;
+    if (ch) b[WB.ac]++;
+    else if (cls === 't') b[WB.tb]++;
+    while (w.h.length && (w.h.length > WAKE_KEEP_H || w.h[0][0] < t - WAKE_KEEP_H * WAKE_HOUR)) w.h.shift();
+    w.last = { t, w: cls, rr: Number.isFinite(kv.rr) ? kv.rr : null, ch, wn: Number.isFinite(kv.wn) ? kv.wn : null, missed };
+    if (!ch && cls === 't') { w.timerBat = t; w.nt = null; }
+    else if (!ch) {
+      w.nt ??= { from: t, n: 0, miss: 0 };
+      w.nt.n++; w.nt.to = t;
+      if (missed) w.nt.miss++;
+    }
+    // Warnung einmal je Strecke als Benachrichtigung, höchstens einmal am Tag
+    if (this.wakeWarn(d) && !w.nt.warned && (!Number.isFinite(w.warnAt) || t - w.warnAt >= DAY)) {
+      w.nt.warned = true;
+      w.warnAt = t;
+      this.#event(d, 'weckt-nicht', { n: w.nt.n, miss: w.nt.miss });
+      this.#notify(d, 'einkfw', `Infomonitor „${d.name}“ wacht nicht von selbst auf`,
+        `Am Akku meldet sich das Gerät seit Stunden nur nach einem Druck auf den Knopf (${w.nt.miss}× fiel ein planmäßiger Abruf aus) – das Bild veraltet dazwischen. Am Netzteil läuft es normal. Details unter Einstellungen › Infomonitor › Übersicht.`);
+    }
+  }
+  /** wacht das Gerät am Akku nicht von selbst auf? Mindestens WAKE_WARN_MS nur per Knopf/Kaltstart, mindestens zwei solche
+   *  Wachphasen und mindestens ein ausgefallener planmäßiger Abruf, kein Zeitgeber am Akku seitdem */
+  wakeWarn(d) {
+    const nt = d.wk?.nt;
+    return !!nt && nt.n >= 2 && nt.miss >= 1 && nt.to - nt.from >= WAKE_WARN_MS;
+  }
+  /** Weckgrund-Statistik für Spieler und Spielleitung (null = noch nichts gemeldet) */
+  wakeView(d) {
+    const w = d.wk;
+    if (!w?.last) return null;
+    const t = this.now();
+    const sum = (ms) => {
+      const o = { t: 0, b: 0, k: 0, r: 0, ac: 0, tb: 0 };
+      for (const b of w.h ?? []) if (b[0] + WAKE_HOUR > t - ms) for (const [k, i] of Object.entries(WB)) o[k] += b[i] ?? 0;
+      return o;
+    };
+    const warn = this.wakeWarn(d);
+    const hm = (ms) => { const p = tzParts(ms, this.g.cfg.timezone); return `${String(p.hh).padStart(2, '0')}:${String(p.mm).padStart(2, '0')}`; };
+    let updHint = null;
+    const target = this.fw?.info()?.version ?? null;
+    if (warn && target && d.fw && cmpVersion(target, d.fw) > 0 && !(d.ota?.blocked && d.ota.v === target) && !this.charging(d)) {
+      if (cmpVersion(d.fw, '1.4.3') < 0) updHint = `Update ${target} wartet – Gerät ans Netzteil anschließen (Firmware ${d.fw} installiert nur nach planmäßigem Aufwachen)`;
+      else if (optOf(d).upd !== 'sofort') updHint = `Update ${target} wartet – Einstellung „Sofort“ wählen oder ans Netzteil`;
+    }
+    return {
+      h24: sum(DAY), d7: sum(7 * DAY),
+      last: { t: w.last.t, w: w.last.w, text: WAKE_CLASSES[w.last.w] ?? w.last.w, rr: w.last.rr, rrText: Number.isFinite(w.last.rr) ? RESET_REASONS[w.last.rr] ?? `Code ${w.last.rr}` : null, ch: !!w.last.ch, missed: !!w.last.missed },
+      timerBat: w.timerBat ?? null, charging: this.charging(d),
+      warn: warn ? { since: w.nt.from, n: w.nt.n, miss: w.nt.miss, text: `Wacht am Akku nicht von selbst auf – seit ${hm(w.nt.from)} Uhr (${Math.round((w.nt.to - w.nt.from) / 3_600_000)} h) meldete es sich ${w.nt.n}× nur per Knopf oder Kaltstart, ${w.nt.miss}× fiel ein planmäßiger Abruf aus. Dazwischen bleibt das Bild stehen; am Netzteil läuft es normal.` } : null,
+      updHint,
+    };
+  }
+  /** Grund eines misslungenen Updates (X-Diag of/oh/oe/ov, ab 1.4.4) → d.otaErr und Ereignis (je Wachphase einmal) */
+  #otaFail(d, kv) {
+    const key = `${kv.of}|${kv.ov ?? ''}|${kv.wn ?? ''}`;
+    if (d.otaErr?.key === key) return;
+    const v = unpackVersion(kv.ov), why = otaFailText(kv.of, kv.oh, kv.oe);
+    d.otaErr = { key, at: this.now(), v, of: kv.of, oh: kv.oh ?? null, oe: kv.oe ?? null, why };
+    this.#event(d, kv.of === 8 ? 'update-verschoben' : 'update-fehler', { v, why });
   }
 
   /** Akku-Warnung: einmal je Entladung, wenn der Ladestand die eingestellte Schwelle erreicht (wieder scharf ab +5 %) */
@@ -1624,6 +1758,9 @@ export class Devices {
       akku: akkuView(d, this.now(), (id) => (id === 'nacht' ? 'Nachtbild' : PAGES.find((x) => x.id === id)?.title ?? id)),
       // ab 1.4.0: neue Funktionen der Firmware, Update-Fenster, Testmuster der Teilaktualisierung (ohne WLAN-Daten: wifiView)
       fw14: fw14(d), updWindow: this.updWindow(d).text, otaForced: !!d.otaForce && d.otaForce === (this.fw?.info()?.version ?? null),
+      // ab 1.4.4 (Weckgrund ab 1.3.1): Weckgrund-Statistik, Warnung „wacht nicht von selbst auf“, Grund des letzten misslungenen Updates
+      // (otaErr nur, solange das Gerät die Version noch nicht hat)
+      wake: this.wakeView(d), otaErr: d.otaErr && !(d.otaErr.v && d.fw && cmpVersion(d.fw, d.otaErr.v) >= 0) ? { at: d.otaErr.at, v: d.otaErr.v, of: d.otaErr.of, why: d.otaErr.why } : null,
       ptest: { requested: Number.isFinite(d.ptReq) && this.now() - d.ptReq < PTEST_REQ_MS ? d.ptReq : null, last: d.ptRes ?? null },
     };
   }
@@ -1728,7 +1865,19 @@ export class Devices {
         updateErzwungen: live.filter((d) => d.otaForce).length, wlanAusDemSpielBereit: live.filter((d) => this.wifiState(d).ok).length,
         wlanServerGeheimnis: !!envSecret(),
       },
-      updates: { fehlgeschlagen: live.filter((d) => d.ota?.blocked && !d.ota.rb).length, rueckfall: live.filter((d) => d.ota?.rb).length, offen: live.filter((d) => d.ota?.open).length },
+      updates: { fehlgeschlagen: live.filter((d) => d.ota?.blocked && !d.ota.rb).length, rueckfall: live.filter((d) => d.ota?.rb).length, offen: live.filter((d) => d.ota?.open).length,
+        // ab 1.4.4: letzter gemeldeter Grund je Gerät, gezählt nach Grund
+        gruende: live.reduce((o, d) => { const k = OTA_FAIL[d.otaErr?.of]; if (k) o[k] = (o[k] ?? 0) + 1; return o; }, {}) },
+      // Weckgrund: Geräte mit Warnung „wacht am Akku nicht von selbst auf“, Wachphasen der letzten 24 h je Grund (Summe)
+      wecken: (() => {
+        const o = { wachtNichtVonSelbst: 0, zeitgeber24h: 0, knopf24h: 0, kaltstart24h: 0, neustart24h: 0 };
+        for (const d of live) {
+          if (this.wakeWarn(d)) o.wachtNichtVonSelbst++;
+          const v = this.wakeView(d);
+          if (v) { o.zeitgeber24h += v.h24.t; o.knopf24h += v.h24.b; o.kaltstart24h += v.h24.k; o.neustart24h += v.h24.r; }
+        }
+        return o;
+      })(),
     };
   }
 
@@ -1765,6 +1914,9 @@ export class Devices {
         berichte: (d.reports ?? []).map((r) => ({ ...r, at: undefined, vorStunden: Math.round((t - r.at) / 360_000) / 10, wifi: { ...r.wifi, ssidHint: undefined } })),
         ereignisse: (d.events ?? []).map((e) => ({ ...e, t: undefined, vorStunden: Math.round((t - e.t) / 360_000) / 10 })),
         update: d.ota ? { v: d.ota.v, fails: d.ota.fails ?? 0, blocked: !!d.ota.blocked, rueckfall: !!d.ota.rb, offen: !!d.ota.open } : null,
+        // ab 1.4.4: Grund des letzten misslungenen Updates; Weckgrund-Zählung (24 h, 7 Tage), letzter Weckgrund mit Reset-Grund
+        updateFehler: d.otaErr ? { v: d.otaErr.v, grund: OTA_FAIL[d.otaErr.of] ?? d.otaErr.of, http: d.otaErr.oh, fehler: d.otaErr.oe, text: d.otaErr.why, vorStunden: Math.round((t - d.otaErr.at) / 360_000) / 10 } : null,
+        wecken: (() => { const v = this.wakeView(d); return v ? { h24: v.h24, d7: v.d7, zuletzt: { grund: v.last.w, rr: v.last.rr, netzteil: v.last.ch, ausgefallen: v.last.missed, vorStunden: Math.round((t - v.last.t) / 360_000) / 10 }, wachtNichtVonSelbst: !!v.warn, zeitgeberAmAkkuVorStunden: v.timerBat ? Math.round((t - v.timerBat) / 360_000) / 10 : null } : null; })(),
       })),
       tastenJeTaste: Object.fromEntries(Object.entries(keyStats).map(([k, x]) => [k, { n: x.n, leiter1: span(x.l1), leiter2: span(x.l2) }])),
     };

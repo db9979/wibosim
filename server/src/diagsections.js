@@ -475,8 +475,10 @@ registerDiagnose('infomonitor', (c) => safe(() => c.g.eink?.diag() ?? null, null
 // Tastenspannungen und der Fehlersuche bei Teilaktualisierung, Graustufen und Updates. Ab 1.4.0 stehen in kennwerte auch
 // ui (Sekunden seit dem letzten Tastendruck), pq/pd/fd (Anzahl und Dauer der Teil- und Vollbilder), pt (Testmuster) und cs
 // (Unterseiten im Flash); opt mit Update-Fenster und Vollbild-Abstand. Die WLAN-Felder (wifi, nets, wpub) sind ausgenommen (unten).
+// Ab Firmware 1.3.1 bzw. 1.4.4 dazu wk (Weckgründe je Wachphase in Stundenfächern über 7 Tage, letzter Weckgrund, Strecke am
+// Akku ohne Zeitgeber) → wecken, und otaErr (Grund des letzten misslungenen Updates, X-Diag of/oh/oe/ov) → updateFehler.
 registerDiagnose('infomonitorGeraete', (c) => safe(() => c.g.eink?.diagDevices?.() ?? null, null),
-  { label: 'Infomonitor-Gerätemeldungen (je Gerät anonym nummeriert: Firmware, Kennwerte wie Akku-Spannung/-Strom/-Temperatur, Zeiten, freier Speicher, Tastendrücke mit Spannungen und Rohwerten der Tastenleitern (auch ohne erkannte Taste, mit USB/Light-Sleep) samt Spannweite je Taste, Ruhewerte und eingemessene Tastenzentren, Selbsttest-Berichte, Update-Fehlschläge und Rückfälle, Geräte-Einstellungen – keine Geräte-ID, kein Spieler, SSID nur als Hash)', covers: ['table:eink_devices'] });
+  { label: 'Infomonitor-Gerätemeldungen (je Gerät anonym nummeriert: Firmware, Kennwerte wie Akku-Spannung/-Strom/-Temperatur, Zeiten, freier Speicher, Tastendrücke mit Spannungen und Rohwerten der Tastenleitern (auch ohne erkannte Taste, mit USB/Light-Sleep) samt Spannweite je Taste, Ruhewerte und eingemessene Tastenzentren, Selbsttest-Berichte, Update-Fehlschläge und Rückfälle samt gemeldetem Grund, Weckgründe (Zeitgeber, Knopf, Kaltstart, Neustart je 24 h/7 Tage, Warnung „wacht am Akku nicht von selbst auf“), Geräte-Einstellungen – keine Geräte-ID, kein Spieler, SSID nur als Hash)', covers: ['table:eink_devices'] });
 // Anzeige-Einstellungen je Spieler (p.eink.view: QR-Codes, Kursbilder, Großanzeige) und zugeschaltete neue Seiten – nur Zählungen,
 // ohne Spieler und ohne gewählte Kürzel; gespeichert in player:eink (oben abgedeckt)
 registerDiagnose('infomonitorAnsicht', (c) => safe(() => viewDiag(c.g), null),

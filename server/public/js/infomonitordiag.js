@@ -17,7 +17,8 @@ const FULL_MIN = [10, 30, 60, 120];
 const WIFI_STATE = { wartet: 'wartet auf das Gerät', abgeholt: 'beim Gerät – wird beim nächsten Aufwachen geprüft', 'übernommen': 'übernommen', fehler: 'nicht übernommen', abgelaufen: 'abgelaufen', 'zurückgenommen': 'zurückgenommen', ersetzt: 'ersetzt', verworfen: 'verworfen' };
 const WIFI_OP = { add: 'Hinzufügen', del: 'Entfernen', prio: 'Priorität' };
 const KEY = { N: 'Weiter', P: 'Zurück', R: 'Neu laden', E: 'Einschaltknopf', '-': 'keine' };
-const EVENT = { testmuster: 'Testmuster gezeichnet', 'update-erzwungen': 'Update von der Spielleitung erzwungen', 'update-normal': 'Update-Fenster gilt wieder', 'wlan-fehler': 'Neues WLAN nicht übernommen', akku: 'Akku-Warnung', update: 'Update installiert', 'update-fehlgeschlagen': 'Update fehlgeschlagen', rueckfall: 'Rückfall auf die vorige Firmware', 'update-erneut': 'Update erneut freigegeben', tasten: 'Tasten eingemessen', 'tasten-abbruch': 'Einmessen ohne Ergebnis', 'tasten-angefordert': 'Einmessen angefordert', 'tasten-zurueck': 'Einmessung zurückgesetzt', 'tasten-fern': 'Tastengrenzen von Hand gesetzt' };
+const EVENT = { testmuster: 'Testmuster gezeichnet', 'update-erzwungen': 'Update von der Spielleitung erzwungen', 'update-normal': 'Update-Fenster gilt wieder', 'wlan-fehler': 'Neues WLAN nicht übernommen', akku: 'Akku-Warnung', update: 'Update installiert', 'update-fehlgeschlagen': 'Update fehlgeschlagen', rueckfall: 'Rückfall auf die vorige Firmware', 'update-erneut': 'Update erneut freigegeben', tasten: 'Tasten eingemessen', 'tasten-abbruch': 'Einmessen ohne Ergebnis', 'tasten-angefordert': 'Einmessen angefordert', 'tasten-zurueck': 'Einmessung zurückgesetzt', 'tasten-fern': 'Tastengrenzen von Hand gesetzt',
+  'update-fehler': 'Update fehlgeschlagen', 'update-verschoben': 'Update verschoben', 'weckt-nicht': 'Wacht am Akku nicht von selbst auf' };
 
 const opts = (list, cur, fmt) => list.map((v) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${esc(fmt(v))}</option>`).join('');
 const n0 = (x) => (Number.isFinite(x) ? int(x) : '–');
@@ -158,6 +159,37 @@ export function devSetupHtml(d) {
 }
 
 // ---------------------------------------------------------------- Diagnose
+/**
+ * Weckgrund und Update-Hinweise (Übersicht und Diagnose, ab Firmware 1.3.1 bzw. 1.4.4): „Aufgewacht (24 h): …“, letzter
+ * Weckgrund, Warnung „wacht am Akku nicht von selbst auf“, wartendes Update, Grund des letzten misslungenen Updates
+ */
+export function wakeHtml(d) {
+  const w = d.wake, out = [];
+  if (w) {
+    const h = w.h24, l = w.last;
+    const rr = l.rrText && (l.w === 'k' || l.w === 'r') ? ` (${esc(l.rrText)})` : '';
+    out.push(`<p class="small muted ek-wake">Aufgewacht (24 h): <span class="num">${int(h.t)}× Zeitgeber, ${int(h.b)}× Knopf, ${int(h.k)}× Kaltstart${h.r ? `, ${int(h.r)}× Neustart` : ''}</span>${h.ac ? ` · davon ${int(h.ac)}× am Netzteil` : ''}
+      · zuletzt ${esc(l.text)}${rr} ${esc(ago(l.t))} · ${w.charging ? 'am Netzteil' : 'am Akku'}</p>`);
+    if (w.warn) out.push(`<p class="eink-note small" role="note"><span>${esc(w.warn.text)}</span></p>`);
+    if (w.updHint) out.push(`<p class="eink-note small" role="note"><span>${esc(w.updHint)}</span></p>`);
+  }
+  const e = d.otaErr;
+  if (e) out.push(`<p class="eink-note small" role="note"><span>Update${e.v ? ` ${esc(e.v)}` : ''} ${e.of === 8 ? 'verschoben' : 'fehlgeschlagen'}: ${esc(e.why)} <span class="muted">(${esc(ago(e.at))})</span></span></p>`);
+  return out.join('');
+}
+
+/** Karte „Aufwachen“ im Reiter Diagnose: 24 Stunden und 7 Tage je Weckgrund */
+function wakeCardHtml(d) {
+  const w = d.wake;
+  if (!w) return '';
+  const row = (x) => `<span class="num">${int(x.t)} · ${int(x.b)} · ${int(x.k)} · ${int(x.r)}</span>${x.ac ? ` <span class="muted">(${int(x.ac)} am Netzteil)</span>` : ''}`;
+  return `<section class="eink-card soft ek-wide"><h3>Aufwachen <small class="muted">Zeitgeber · Knopf · Kaltstart · Neustart</small></h3>
+    ${kvRow([['24 Stunden', row(w.h24)], ['7 Tage', row(w.d7)], ['Zuletzt', `${esc(w.last.text)} ${esc(ago(w.last.t))}${w.last.rrText ? ` <span class="muted">(${esc(w.last.rrText)})</span>` : ''}`],
+      ['Zeitgeber am Akku', w.timerBat ? esc(ago(w.timerBat)) : 'noch nie gemeldet']])}
+    ${w.warn ? `<p class="eink-note small" role="note"><span>${esc(w.warn.text)}</span></p>` : ''}
+    ${why('Jede Wachphase zählt einmal. Zeitgeber: das Gerät kam von selbst zum geplanten Abruf. Knopf: Taste oder Einschaltknopf. Kaltstart: Strom an, Unterspannung oder Reset. Neustart: Firmware-Neustart (etwa nach einem Update), Absturz oder Watchdog. Am Akku sollten fast alle Abrufe vom Zeitgeber kommen – sonst bleibt das Bild bis zum nächsten Tastendruck stehen.')}</section>`;
+}
+
 function otaHtml(d, ota) {
   if (!ota) return '';
   const text = ota.rollback ? `Firmware ${esc(ota.v)} lief nicht stabil – das Gerät ist von selbst auf die vorige Version zurückgefallen.`
@@ -225,11 +257,11 @@ function reportHtml(r) {
 export function devDiagHtml(d) {
   const g = d.diag;
   const akku = akkuHtml(d);   // Akku-Kurve und Verbrauch (infomonitorakku.js), auch ohne Firmware-Diagnose
-  if (!g) return `${akku}<p class="muted small">Diagnose gibt es ab Firmware 1.3.0 – das Gerät installiert Updates von selbst über WLAN.</p>`;
-  return `${akku}<section class="eink-card soft ek-wide"><h3>Kennwerte <small class="muted">bei jedem Abruf</small></h3>${otaHtml(d, g.ota)}${kvHtml(g.kv)}</section>
+  if (!g) return `${akku}${wakeCardHtml(d)}<p class="muted small">Diagnose gibt es ab Firmware 1.3.0 – das Gerät installiert Updates von selbst über WLAN.</p>`;
+  return `${akku}${wakeCardHtml(d)}<section class="eink-card soft ek-wide"><h3>Kennwerte <small class="muted">bei jedem Abruf</small></h3>${otaHtml(d, g.ota)}${kvHtml(g.kv)}</section>
     <section class="eink-card soft ek-wide"><h3>Tastendrücke (roh) <small class="muted">neueste zuerst</small></h3>${rawKeysHtml(g.keys ?? [])}</section>
     <section class="eink-card soft ek-span2"><h3>Wirkung der Tastendrücke <small class="muted">neueste zuerst</small></h3>${actsHtml(g.acts ?? [])}</section>
-    <section class="eink-card soft"><h3>Ereignisse</h3>${g.events?.length ? `<ul class="ek-log">${g.events.map((e) => `<li><span class="ek-when">${esc(ago(e.t))}</span><span>${esc(EVENT[e.kind] ?? e.kind)}${e.v ? ` ${esc(e.v)}` : ''}${Number.isFinite(e.pct) ? ` (${int(e.pct)} %)` : ''}${Number.isFinite(e.pd) || Number.isFinite(e.fd) ? ` (Teilbild ${n0(e.pd)} ms, volles Bild ${n0(e.fd)} ms)` : ''}</span></li>`).join('')}</ul>` : '<p class="muted small">Keine Ereignisse.</p>'}</section>
+    <section class="eink-card soft"><h3>Ereignisse</h3>${g.events?.length ? `<ul class="ek-log">${g.events.map((e) => `<li><span class="ek-when">${esc(ago(e.t))}</span><span>${esc(EVENT[e.kind] ?? e.kind)}${e.v ? ` ${esc(e.v)}` : ''}${e.why ? `: ${esc(e.why)}` : ''}${Number.isFinite(e.miss) ? ` (${int(e.n)}× per Knopf, ${int(e.miss)}× Abruf ausgefallen)` : ''}${Number.isFinite(e.pct) ? ` (${int(e.pct)} %)` : ''}${Number.isFinite(e.pd) || Number.isFinite(e.fd) ? ` (Teilbild ${n0(e.pd)} ms, volles Bild ${n0(e.fd)} ms)` : ''}</span></li>`).join('')}</ul>` : '<p class="muted small">Keine Ereignisse.</p>'}</section>
     <section class="eink-card soft ek-wide"><h3>Selbsttest</h3>
       <p class="small">Am Gerät erst den Einschaltknopf drücken, dann „Zurück“ 5 Sekunden halten.</p>
       ${why('Das Gerät zeigt Tasten-Spannungen, Akku, WLAN und Speicher und schickt einen Bericht hierher. Jeder Tastendruck im Selbsttest wird mit seinen Spannungen gemessen – so lassen sich die Tasten aus der Ferne einmessen.')}
@@ -237,7 +269,7 @@ export function devDiagHtml(d) {
 }
 
 /** Hinweis für den Reiter: Tasten einmessen angefordert bzw. Update blockiert */
-export const devFlags = (d) => ({ keys: !!d.keys?.calRequested, ota: !!(d.diag?.ota?.blocked || d.diag?.ota?.rollback) });
+export const devFlags = (d) => ({ keys: !!d.keys?.calRequested, ota: !!(d.diag?.ota?.blocked || d.diag?.ota?.rollback || d.wake?.warn) });
 
 /** Änderung an einer Geräte-Einstellung speichern; true = behandelt */
 export function onDevOptChange(e, reload) {
