@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.115.0', date: '2026-12-07', title: 'Die Schlussglocke jeden Tag', items: [
+    { type: 'neu', text: 'Börsenzeitung jeden Tag: Zur Abendausgabe kommen die Wochenendausgabe am Samstag (Wochenrückblick, Spieler und Politik der Woche, Termine der kommenden Woche), die Sonntagsausgabe am Abend (Wochenvorschau, Erwartung für Montag, Hintergrundstück), die Feiertagsausgabe an börsenfreien Werktagen und die kurze Morgenausgabe vor der Eröffnung.' },
+    { type: 'neu', text: 'Jede Ausgabe lässt sich unter Benachrichtigungen einzeln abonnieren, für Hinweise und den Mailversand. Ab Werk sind alle abonniert außer der Morgenausgabe. Im Archiv sind alle Ausgaben für alle lesbar.' },
+    { type: 'besser', text: 'Zeitungsarchiv nach Kalendertagen mit Art und Datum. Die Spielleitung stellt Ausgaben und Erscheinungszeiten im Leitstand ein.' },
+  ] },
   { version: '0.114.4', date: '2026-12-07', title: 'Weltnachrichten richtig eingeordnet', items: [
     { type: 'fix', text: 'Echte Meldungen aus Nahost, Afrika, Amerika und Ozeanien gelten nicht mehr als Inland. Russland, die Ukraine, die Türkei und weitere europäische Länder zählen zu Europa. Meldungen über Parteien, Bundesländer und Städte ohne Ländernamen zählen zum Inland. Das betrifft die Einordnung auf dem Infomonitor und die Wirkung auf Wiborien.' },
   ] },
