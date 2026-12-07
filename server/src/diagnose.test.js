@@ -4,8 +4,10 @@
 // scripts/diagnose.mjs; am echten Server: nur für Admins, gzip mit Dateinamen, Kurzfassung, Audit, Browser-Fehler.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { freePort } from '../test/freeport.js';
 import os from 'node:os';
 import fs from 'node:fs';
+import '../test/tmpclean.js';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { spawn, spawnSync } from 'node:child_process';
@@ -27,7 +29,7 @@ const { hookServerLog } = await import('./bugreport.js');
 settings.news.enabled = false;
 Object.assign(settings.game, { rivalsEnabled: false });
 
-const PORT = 23_200 + Math.floor(Math.random() * 1500);
+const PORT = await freePort();
 const BASE = `http://127.0.0.1:${PORT}`;
 let proc = null;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

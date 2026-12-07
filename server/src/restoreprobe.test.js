@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import '../test/tmpclean.js';
 import os from 'node:os';
 import path from 'node:path';
 import { Store } from './store.js';

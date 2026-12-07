@@ -2,7 +2,9 @@
 // Admin-Anforderungen, Sicherung vor dem Update mit eigener Rotation und die Endpunkte im laufenden Server.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { freePort } from '../test/freeport.js';
 import fs from 'node:fs';
+import '../test/tmpclean.js';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -178,7 +180,7 @@ test('Sicherungen vor Updates: eigene Rotation, die täglichen bleiben unberühr
 });
 
 // ---------------------------------------------------------------- im laufenden Server
-const PORT = 20_000 + Math.floor(Math.random() * 2000) + 2500;
+const PORT = await freePort();
 const BASE = `http://127.0.0.1:${PORT}`;
 let proc, dir;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

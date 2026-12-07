@@ -4,6 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import '../test/tmpclean.js';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync, spawn } from 'node:child_process';
@@ -186,8 +187,10 @@ test('Zurücksetzen auf Wunsch der Spielleitung (nur Programm bzw. mit Spielstan
 
 test('Sperre: zweiter Lauf beendet sich sofort, solange der erste läuft', async () => {
   const t = setup({ resp: { 'update-ok': ok({ ok: false }) } });
-  const holder = spawn('flock', [path.join(t.proj, '.autoupdate.lock'), 'sleep', '3']);
-  await new Promise((r) => setTimeout(r, 300));
+  const lock = path.join(t.proj, '.autoupdate.lock');
+  const holder = spawn('flock', [lock, 'sleep', '10'], { stdio: 'ignore' });
+  // warten, bis der Halter die Sperre wirklich hat (feste 300 ms sind unter Last nicht sicher)
+  for (let i = 0; i < 200 && spawnSync('flock', ['-n', lock, 'true']).status === 0; i++) await new Promise((r) => setTimeout(r, 25));
   const r = run(t);
   holder.kill();
   assert.equal(r.status, 0);
