@@ -311,6 +311,8 @@ registerDiagnose('kursursachen', (c) => {
     methode: 'Summe |log| je Tag aus causes.js (innerer Wert); Rest der Tagesbewegung = Handel & Rauschen (Orderfluss, Spieler, Market Maker)',
     gruppen: ['nachrichten', 'unternehmen', 'konjunktur', 'rohstoffe', 'sonstige', 'handel'], anteil, jeWert: jeWert.slice(0, 80),
     jeBranche: Object.fromEntries(Object.entries(byBranch).map(([k, b]) => [k, { nachrichten: rd(b.nachrichten / b.n, 3), handel: rd(b.handel / b.n, 3) }])),
+    // letzte Eröffnung: WIBO-10-Lücke gegen den Vortagesschluss nach Ursachen, Nachrichtendeckel, stärkste Meldungen (opengap.js)
+    eroeffnungsluecke: g.market?.lastGap ?? null,
     heute: safe(() => Object.fromEntries(Object.entries(g.causes.state.bySym).slice(0, 80).map(([sym, list]) => [sym, Object.entries(list[list.length - 1]?.items ?? {}).map(([l, x]) => ({ gruppe: causeGroup(l), pct: rd((Math.exp(x.lr) - 1) * 100) })).slice(0, 5)])), {}),
   };
 }, { label: 'Kursursachen je Wert (Zerlegung über die Saison)', covers: ['meta:causes', 'modul:causes'] });

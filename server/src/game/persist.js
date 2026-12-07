@@ -300,6 +300,8 @@ export function metaSnapshot(g, { split = false } = {}) {
       // Quote-Basis (economy.stepQuotes): noch nicht nachvollzogene Modellbewegung übersteht einen Neustart
       ...(s.qd ? { qd: Math.round(s.qd * 1e7) / 1e7 } : {}),
       ...(s.ah ? { ah: s.ah } : {}),   // außerbörslicher Kurs (offex.js) gilt bis zur nächsten Eröffnung
+      // Nachrichtendeckel der Schließzeit (economy.#closedNews): übersteht einen Neustart am Wochenende, sonst begänne er von vorn
+      ...(s.closedNews?.key ? { closedNews: s.closedNews } : {}),
       ...(s.mmState?.mid ? { mmState: { mid: s.mmState.mid, half: s.mmState.half ?? 0 } } : {}),
       // Orderfluss des laufenden Tags und letzte Umsätze überstehen einen Neustart (Update): sonst fehlte nach einem
       // Neustart am Handelstag der Fluss bis dahin im „Orderfluss Vortag“, und „Umsätze“ war leer trotz Volumen

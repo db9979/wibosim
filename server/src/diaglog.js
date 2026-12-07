@@ -21,7 +21,7 @@ export function causeGroup(label) {
   const l = String(label ?? '');
   if (/^Nachricht/.test(l)) return 'nachrichten';
   if (/Quartalszahlen|Rating|Insolvenz|Ad-hoc|Kapitalerhöhung|Aktienrückkauf|Studienergebnis|Ausschüttung|Hauptversammlung|Beschlüsse|Aktiensplit|Zusammenlegung|Fusion|Abspaltung|Übernahme|Börsenrückzug|Squeeze|Lobby/.test(l)) return 'unternehmen';
-  if (/Zentralbank|Zinssignal|Zinsentscheid|Branchenausblick|Lieferkette|Konsumklima|Streik|Szenario|Abstimmung|Gesetz/.test(l)) return 'konjunktur';
+  if (/Zentralbank|Zinssignal|Zinsentscheid|Konjunktur|Branchenausblick|Lieferkette|Konsumklima|Streik|Szenario|Abstimmung|Gesetz/.test(l)) return 'konjunktur';
   if (/Energielage|Rohstoffe|Erdgas|Weizen|Krypto/.test(l)) return 'rohstoffe';
   return 'sonstige';
 }

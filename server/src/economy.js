@@ -271,6 +271,8 @@ export class Economy {
     g.assets.newDay();
     g.corp?.newDay();
     this.#runCascades();
+    // eigene Ursache für Konjunkturdaten und Zinserwartung (sonst liefe deren Neubewertung unter der letzten Lieferkette)
+    g.causes?.set('Konjunkturdaten & Zinserwartung');
     try { runScript(g); } catch (e) { console.warn('[szenario]', e.message); }
     if (g.day % cfg.macroEveryDays === 0) this.#release();
     else if (cfg.macroEveryDays >= 2 && g.day % cfg.macroEveryDays === Math.floor(cfg.macroEveryDays / 2)) this.#indicators();
@@ -697,7 +699,9 @@ export class Economy {
   #shiftSupply(s, d) {
     if (!s?.asset || !d) return;
     const add = (x) => { s.asset.supply = (s.asset.supply ?? 0) + x; };
-    if (s.allDay || !GAP_PHASES.has(this.g.market.phase)) { this.revalue(() => add(d)); return; }
+    // eigene Ursache: die Neubewertung trifft alle Werte über den Rohstoffpreis (Zerlegung der Eröffnungslücke, opengap.js)
+    const revalue = (fn) => (this.g.causes ? this.g.causes.with(`Rohstoffe: Angebot ${{ OEL: 'Rohöl', GAS: 'Erdgas' }[s.symbol] ?? s.name} verschoben`, () => this.revalue(fn)) : this.revalue(fn));
+    if (s.allDay || !GAP_PHASES.has(this.g.market.phase)) { revalue(() => add(d)); return; }
     const v0 = this.valueOf(s, this.ctx());
     add(d);
     const v1 = this.valueOf(s, this.ctx());
@@ -705,7 +709,7 @@ export class Economy {
     if (!(v0 > 0 && v1 > 0) || v1 === v0) return;
     const want = Math.log(v1 / v0), got = Math.log(1 + this.#closedNews(s, v1 / v0 - 1));
     const f = clamp(got / want, 0, 1);
-    if (f > 0) this.revalue(() => add(d * f));
+    if (f > 0) revalue(() => add(d * f));
   }
 
   /** Öffentliche Makrosicht: veröffentlichte Daten, nicht die „wahren“ Werte */
