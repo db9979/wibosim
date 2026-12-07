@@ -28,7 +28,8 @@ export const PAGES = [
   { id: 'gross', title: 'Großanzeige' },                      // ein Wert riesig: Depotwert oder ein Kürzel
   { id: 'battle', title: 'Battle live' },                     // nur während eines laufenden Battles
   { id: 'abendhandel', title: 'Abend- & Wochenendhandel' },   // nur außerhalb der Börsenzeit
-  { id: 'bedienung', title: 'Bedienung (Tasten & Gesten)' },   // Kurzanleitung zum Gerät, ändert sich nie
+  { id: 'bedienung', title: 'Bedienung: Tasten' },   // Kurzanleitung zum Gerät, ändert sich nie
+  { id: 'gesten', title: 'Bedienung: Gesten & Tipps' },   // zweiter Teil der Kurzanleitung
   { id: 'boersennews', title: 'Börsennachrichten' },          // börsenrelevante Meldungen, eigene Werte zuerst (bizpages.js)
   { id: 'chef', title: 'Chefbüro (Meine Firma)' },            // die eigene Spielerfirma; nur mit Firma (bizpages.js)
   { id: 'termine', title: 'Termine' },                        // Heute / Morgen / Diese Woche, eigene Werte zuerst (morepages.js)
@@ -39,10 +40,10 @@ export const PAGES = [
 export const PAGE_IDS = PAGES.map((p) => p.id);
 export const NOTE_PAGE = 'benachrichtigungen';
 /** Seiten, die man selbst zuschaltet (ab Werk aus, kommen auch zu bestehenden Auswahlen nicht von selbst dazu) */
-export const OPTIONAL_PAGES = [NOTE_PAGE, 'briefing', 'abend', 'kurse', 'gross', 'battle', 'abendhandel', 'bedienung', 'boersennews', 'chef', 'termine', 'rangliste', 'depotdetail', 'woche'];
+export const OPTIONAL_PAGES = [NOTE_PAGE, 'briefing', 'abend', 'kurse', 'gross', 'battle', 'abendhandel', 'bedienung', 'gesten', 'boersennews', 'chef', 'termine', 'rangliste', 'depotdetail', 'woche'];
 /** Nachtbild in der Nachtruhe (Tagesfazit oder Morgen-Briefing mit „Nachtruhe bis …“, morepages.js nightPageOf); keine wählbare Seite */
 export const NIGHT_PAGE = 'nacht';
-const HEAD = { markt: 'Markt & Depot', meldungen: 'Meldungen', firma: 'Meine Firma', aufgaben: 'Aufgaben & Ligen', merkliste: 'Merkliste', briefing: 'Morgen-Briefing', abend: 'Abendbilanz', kurse: 'Kurse', gross: 'Großanzeige', battle: 'Battle live', abendhandel: 'Außerbörslich', bedienung: 'Bedienung', boersennews: 'Börsennachrichten', chef: 'Chefbüro' };
+const HEAD = { markt: 'Markt & Depot', meldungen: 'Meldungen', firma: 'Meine Firma', aufgaben: 'Aufgaben & Ligen', merkliste: 'Merkliste', briefing: 'Morgen-Briefing', abend: 'Abendbilanz', kurse: 'Kurse', gross: 'Großanzeige', battle: 'Battle live', abendhandel: 'Außerbörslich', bedienung: 'Bedienung', gesten: 'Bedienung', boersennews: 'Börsennachrichten', chef: 'Chefbüro' };
 
 const [K, D, L, WH] = LEVELS;   // Schwarz, Dunkelgrau, Hellgrau, Weiß
 const PX = 26, RX = W - PX, CW = W - 2 * PX;   // Rand links/rechts, nutzbare Breite
@@ -391,7 +392,7 @@ export function buildModel(g, p, id, ctx = {}) {
   const data = id === 'markt' ? marketModel(g, p) : id === 'meldungen' ? newsModel(g, p, now) : id === 'firma' ? firmModel(g, p)
     : id === 'merkliste' ? watchModel(g, p) : id === 'briefing' ? briefingModel(g, p, now, ctx.rest) : id === 'abend' ? eveningModel(g, p, now, ctx.memo)
       : LIVE_PAGE_IDS.includes(id) ? liveModel(g, p, id, now) : BIZ_PAGE_IDS.includes(id) ? bizModel(g, p, id, now)
-        : MORE_PAGE_IDS.includes(id) || id === FAZIT_PAGE || id === AWARD_PAGE ? moreModel(g, p, id, now, ctx) : id === 'bedienung' ? { v: 1 } : tasksModel(g, p, now, ctx.memo);
+        : MORE_PAGE_IDS.includes(id) || id === FAZIT_PAGE || id === AWARD_PAGE ? moreModel(g, p, id, now, ctx) : id === 'bedienung' || id === 'gesten' ? { v: 1 } : tasksModel(g, p, now, ctx.memo);
   return { id, head: HEAD[id] ?? MORE_HEAD[id], data, foot: { index: ctx.index ?? 1, count: ctx.count ?? PAGES.length, battery: Number.isFinite(ctx.battery) ? Math.round(ctx.battery / 5) * 5 : null, wifi: ctx.wifi ?? null, update: ctx.update ?? null, ...(ctx.sleep ? { sleep: true } : {}) } };
 }
 
@@ -482,30 +483,37 @@ function frame(m, body, stand, lay = { qr: null, design: 744, bottom: 744 }) {
 }
 
 // ---------------------------------------------------------------- Seiten
+// Kurzanleitung auf zwei Seiten: „bedienung“ (Tasten im Alltag) und „gesten“ (Gesten beim Einschalten, Tipps) – eine
+// Seite allein lief unten in Fußzeile und QR-Code
 const KEY_GUIDE = [
   { h: 'Aufwecken', rows: [
-    [['Einschaltknopf'], 'kurz: aufwecken, danach 30 s Tasten bereit. Seitentasten wecken nicht.'],
-    [['Einschaltknopf 2 ×'], 'zweimal kurz (ab 1.4.0): Schnellwahl, springt zur Lieblingsseite'],
+    [['Einschaltknopf'], 'kurz: aufwecken, danach 30 s Tasten bereit'],
+    [['Einschaltknopf 2 ×'], 'Lieblingsseite (Schnellwahl, ab Firmware 1.4.0)'],
   ] },
   { h: 'Wenn das Gerät wach ist', rows: [
-    [['Weiter / Zurück'], 'kurz: Seite vor bzw. zurück; auf Seiten mit Einträgen (Kurse, Nachrichten …) Eintrag für Eintrag'],
-    [['Weiter / Zurück 1 s'], 'Seite wechseln, wo kurz durch Einträge blättert; sonst alle Seiten neu laden'],
+    [['Weiter / Zurück'], 'Seite vor bzw. zurück; auf Kurse, Nachrichten & Co. Eintrag für Eintrag'],
+    [['Weiter / Zurück 1 s'], 'gleich die nächste Seite statt des nächsten Eintrags'],
     [['Weiter 3 s'], 'Meldung im Band als erledigt markieren'],
     [['Zurück 5 s'], 'Selbsttest (Bericht im Spiel unter Gerät)'],
     [['Einschaltknopf 1 s'], 'alle Seiten sofort neu laden'],
-    [['Einschaltknopf 3 s'], 'ausschalten (kurz: weiterblättern)'],
-  ] },
-  { h: 'Beim Einschalten (Geste)', rows: [
-    [['Zurück halten', '+ Einschaltknopf'], 'Zurück noch 3 s halten: WLANs verwalten, weitere hinzufügen'],
-    [['Weiter halten', '+ Einschaltknopf'], 'Weiter noch 10 s halten: alles zurücksetzen'],
+    [['Einschaltknopf 3 s'], 'ausschalten'],
   ] },
 ];
-/** Kurzanleitung: links die Tasten (schwarze Schilder, untereinander), rechts die Wirkung */
-function svgBedienung() {
-  const o = [];
+const GESTURE_GUIDE = [
+  { h: 'Beim Einschalten (Geste)', rows: [
+    [['Zurück halten', '+ Einschaltknopf'], 'Zurück danach noch 3 s halten: WLANs verwalten und weitere hinzufügen'],
+    [['Weiter halten', '+ Einschaltknopf'], 'Weiter danach noch 10 s halten: alles zurücksetzen'],
+  ] },
+];
+const GUIDE_TIPS = [
+  ['Seitentasten wecken nicht', 'Das Gerät schläft zwischen den Abrufen. Erst der Einschaltknopf weckt es, dann gelten die Tasten 30 Sekunden.'],
+  ['Mond unten links', 'Das Gerät schläft. Ohne Mond ist es wach und nimmt Tasten an.'],
+  ['Im Spiel einstellen', 'Seiten, Takt, Lieblingsseite, WLANs und Updates: Infomonitor im Spiel (QR-Code unten rechts).'],
+];
+/** Tastenliste: links die Tasten (schwarze Schilder, untereinander), rechts die Wirkung; gibt die neue y-Position zurück */
+function keyRows(o, guide, y) {
   const KW = 168, TX = PX + KW + 12, TW = RX - TX;
-  let y = 64;
-  for (const sec of KEY_GUIDE) {
+  for (const sec of guide) {
     o.push(T(PX, y + 20, sec.h.toUpperCase(), { size: 14, w: 700, c: D, ls: 1.2 }));
     y += 30;
     for (const [keys, text] of sec.rows) {
@@ -526,9 +534,28 @@ function svgBedienung() {
     }
     y += 8;
   }
-  if (y + 40 <= 724) {
+  return y;
+}
+function svgBedienung() {
+  const o = [];
+  const y = keyRows(o, KEY_GUIDE, 64);
+  if (y + 40 <= 690) {
     o.push(R(PX, y, CW, 36, { fill: L, r: 10 }));
-    o.push(T(PX + 14, y + 24, fit('Mond unten links = Gerät schläft', 15, CW - 28, { weight: 600 }), { size: 15, w: 600 }));
+    o.push(T(PX + 14, y + 24, fit('Gesten beim Einschalten: nächste Seite', 15, CW - 28, { weight: 600 }), { size: 15, w: 600 }));
+  }
+  return o.join('');
+}
+function svgGesten() {
+  const o = [];
+  let y = keyRows(o, GESTURE_GUIDE, 64);
+  o.push(T(PX, y + 20, 'GUT ZU WISSEN', { size: 14, w: 700, c: D, ls: 1.2 }));
+  y += 30;
+  for (const [h, text] of GUIDE_TIPS) {
+    o.push(Ln(PX, y, RX, y, L, 1));
+    o.push(T(PX, y + 26, fit(h, 17, CW, { weight: 700 }), { size: 17, w: 700 }));
+    const lines = wrap(text, 16, CW, 3);
+    lines.forEach((l, i) => o.push(T(PX, y + 50 + i * 21, l, { size: 16 })));
+    y += 40 + lines.length * 21 + 8;
   }
   return o.join('');
 }
@@ -958,9 +985,10 @@ const RIGHT = {
   merkliste: (d) => d.status,
   briefing: (d) => d.rest ?? d.day,
   abend: (d) => d.label,
-  bedienung: () => 'Tasten & Gesten',
+  bedienung: () => 'Tasten',
+  gesten: () => 'Gesten & Tipps',
 };
-const BODY = { markt: svgMarkt, meldungen: svgMeldungen, firma: svgFirma, aufgaben: svgAufgaben, merkliste: svgMerkliste, briefing: svgBriefing, abend: svgAbend, bedienung: svgBedienung };
+const BODY = { markt: svgMarkt, meldungen: svgMeldungen, firma: svgFirma, aufgaben: svgAufgaben, merkliste: svgMerkliste, briefing: svgBriefing, abend: svgAbend, bedienung: svgBedienung, gesten: svgGesten };
 
 /** SVG einer Seite; stand = Uhrzeit der letzten inhaltlichen Änderung („08:24“) */
 export function pageSvg(m, stand) {

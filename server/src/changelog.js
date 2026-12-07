@@ -2,6 +2,10 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.113.1', date: '2026-12-07', title: 'Infomonitor: Bedienung auf zwei Seiten', items: [
+    { type: 'fix', text: 'Infomonitor-Seite „Bedienung“ lief unten in Fußzeile und QR-Code: jetzt zwei Seiten – „Tasten“ (Aufwecken, Schnellwahl, alle Tasten mit Haltezeiten) und „Gesten & Tipps“ (Gesten beim Einschalten, Hinweise)' },
+    { type: 'besser', text: 'Wer die Bedienungsseite schon eingeschaltet hatte, bekommt die zweite Seite automatisch direkt dahinter' },
+  ] },
   { version: '0.113.0', date: '2026-12-06', title: 'Infomonitor-Firmware 1.4.0: Unterseiten, Schnellwahl, Profile, WLAN aus dem Spiel', items: [
     { type: 'neu', text: 'Firmware 1.4.0: Unterseiten für Kurse, Merkliste, Börsennachrichten und Benachrichtigungen – kurzer Druck blättert durch die Einträge, langer Druck springt zur nächsten Seite' },
     { type: 'neu', text: 'Schnellwahl: Einschaltknopf zweimal drücken öffnet die Lieblingsseite, auch aus dem Tiefschlaf' },

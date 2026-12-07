@@ -113,7 +113,7 @@ export function visiblePages(g, p, pages) {
 /** Hash-Route je Seite (pwacore.js navTarget, app.js öffnet den Bereich beim Start) */
 export const QR_HASH = {
   markt: 'markt', meldungen: 'news', firma: 'gruender', aufgaben: 'fortschritt', merkliste: 'handeln', briefing: 'heute', nacht: 'heute',
-  abend: 'depot', benachrichtigungen: 'post', kurse: 'depot', gross: 'depot', battle: 'battles', abendhandel: 'handeln', bedienung: 'hilfe',
+  abend: 'depot', benachrichtigungen: 'post', kurse: 'depot', gross: 'depot', battle: 'battles', abendhandel: 'handeln', bedienung: 'hilfe', gesten: 'hilfe',
   boersennews: 'news', chef: 'gruender', termine: 'termine', rangliste: 'fortschritt', depotdetail: 'depot', woche: 'depot', urkunde: 'fortschritt',
 };
 // Adresse des Spiels je Spieler: so, wie das Gerät den Server erreicht (Host seiner Anfrage, routes/eink.js) – nur im Speicher

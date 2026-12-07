@@ -191,8 +191,11 @@ test('Merkliste: Seitenwahl ergänzt neue Seite einmal hinten, Abwahl bleibt, Bi
   const p = { id: 'p1', name: 'Erna', watch: [], positions: {}, eink: { pages: ['firma', 'markt'], mode: 'h1' } };
   assert.deepEqual(dv.prefs(p).pages, ['firma', 'markt', 'merkliste'], 'bestehende Auswahl: Merkliste eingeschaltet hinten an');
   assert.deepEqual(dv.prefs({ id: 'x', eink: { pages: ['merkliste', 'markt', 'merkliste'] } }).pages, ['merkliste', 'markt'], 'keine Doppelungen');
-  assert.deepEqual(dv.prefs({ id: 'y' }).pages, PAGE_IDS.filter((x) => !['benachrichtigungen', 'briefing', 'abend', 'kurse', 'gross', 'battle', 'abendhandel', 'bedienung', 'boersennews', 'chef', 'termine', 'rangliste', 'depotdetail', 'woche'].includes(x)), 'ohne Auswahl alle Seiten außer den zuschaltbaren (Benachrichtigungen, Morgen-Briefing, Abendbilanz, Kurse, Großanzeige, Battle live, Abend- & Wochenendhandel, Bedienung, Börsennachrichten, Chefbüro, Termine, Rangliste & Liga, Depot im Detail, Wochenrückblick)');
+  assert.deepEqual(dv.prefs({ id: 'y' }).pages, PAGE_IDS.filter((x) => !['benachrichtigungen', 'briefing', 'abend', 'kurse', 'gross', 'battle', 'abendhandel', 'bedienung', 'gesten', 'boersennews', 'chef', 'termine', 'rangliste', 'depotdetail', 'woche'].includes(x)), 'ohne Auswahl alle Seiten außer den zuschaltbaren (Benachrichtigungen, Morgen-Briefing, Abendbilanz, Kurse, Großanzeige, Battle live, Abend- & Wochenendhandel, Bedienung (2 Seiten), Börsennachrichten, Chefbüro, Termine, Rangliste & Liga, Depot im Detail, Wochenrückblick)');
   assert.ok(PAGE_IDS.includes('merkliste'));
+  // Bedienung auf zwei Seiten: alte Auswahl mit „bedienung“ bekommt „gesten“ direkt dahinter, neue Auswahl entscheidet selbst
+  assert.deepEqual(dv.prefs({ id: 'b', eink: { pages: ['markt', 'bedienung', 'firma'], known: ['markt', 'bedienung', 'firma', 'merkliste', 'meldungen', 'aufgaben'] } }).pages.slice(0, 4), ['markt', 'bedienung', 'gesten', 'firma']);
+  assert.deepEqual(dv.prefs({ id: 'c', eink: { pages: ['markt', 'bedienung'], known: PAGE_IDS } }).pages, ['markt', 'bedienung'], 'nach dem Speichern bewusst ohne Gesten');
   dv.setPrefs(p, { pages: ['firma', 'markt'] });
   assert.deepEqual(dv.prefs(p).pages, ['firma', 'markt'], 'bewusst ausgeschaltet bleibt aus');
   assert.deepEqual(p.eink.known, PAGE_IDS);

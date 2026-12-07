@@ -323,7 +323,7 @@ export function urgentSecs(secs, st, urgent) {
  */
 export const PAGE_PACE = Object.freeze({
   markt: 'live', merkliste: 'live', kurse: 'live', gross: 'live', battle: 'live', abendhandel: 'live',
-  meldungen: 'mittel', benachrichtigungen: 'mittel', firma: 'mittel', aufgaben: 'mittel', boersennews: 'mittel', chef: 'mittel', briefing: 'ruhig', abend: 'ruhig', bedienung: 'ruhig',
+  meldungen: 'mittel', benachrichtigungen: 'mittel', firma: 'mittel', aufgaben: 'mittel', boersennews: 'mittel', chef: 'mittel', briefing: 'ruhig', abend: 'ruhig', bedienung: 'ruhig', gesten: 'ruhig',
   termine: 'ruhig', rangliste: 'mittel', depotdetail: 'live', woche: 'ruhig', [AWARD_PAGE]: 'mittel',
 });
 export const PACE_MIN_SECS = Object.freeze({ live: 0, mittel: 900, ruhig: 1800 });
@@ -1240,6 +1240,8 @@ export class Devices {
     let pages = Array.isArray(e.pages) ? e.pages.filter((x) => PAGE_IDS.includes(x)) : DEFAULT_PAGES;
     // Seiten, die nach dem Speichern der Auswahl neu dazukamen (e.known = damals bekannte Seiten), eingeschaltet hinten an
     if (Array.isArray(e.pages)) { const known = Array.isArray(e.known) ? e.known : FIRST_PAGES; pages = [...pages, ...DEFAULT_PAGES.filter((x) => !known.includes(x))]; }
+    // Bedienung kam auf zwei Seiten: wer „bedienung“ vor der Teilung gewählt hatte, bekommt „gesten“ direkt dahinter
+    if (Array.isArray(e.pages) && pages.includes('bedienung') && !pages.includes('gesten') && !(Array.isArray(e.known) && e.known.includes('gesten'))) pages.splice(pages.indexOf('bedienung') + 1, 0, 'gesten');
     const night = nightOf(e);
     return {
       pages: pages.length ? [...new Set(pages)] : ['markt'], mode: Object.hasOwn(REFRESH_MODES, e.mode) ? e.mode : 'boerse', home: Object.hasOwn(HOME_MODES, e.home) ? e.home : 'm10',
