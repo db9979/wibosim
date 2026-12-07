@@ -1460,9 +1460,12 @@ export class Devices {
     if (k > 0) this.stats.subFrames++;
     // ab 1.4.0: Lieblingsseite (Schnellwahl) und Seite für „zurück nach …“ (Tageszeit-Profil, sonst 1)
     const homeId = pr.prof.on ? profPage(pr.prof, profWindow(st, now, tz, pr.prof), pages) : null;
+    // ab Firmware 1.4.3: „Sofort“ installiert auch nach einem Tastendruck (X-Update-Now) – sonst kommt ein Update auf Akku
+    // nie an, wenn das Gerät nur per Knopf aufwacht
+    const target = this.#target(d, { wake, now });
     return {
       body: same ? null : this.#encode(img, fmt, rot), etag: out, refresh, page: i + 1, pages: n, pageId: nightImg ? 'nacht' : id, pageSet: pageSetKey(pages),
-      firmware: this.#target(d, { wake, now }), orient: orientFlags(orientOf(d)), home: HOME_MODES[pr.home].secs, rest: nw.on ? refresh : null,
+      firmware: target, updNow: !!target && optOf(d).upd === 'sofort', orient: orientFlags(orientOf(d)), home: HOME_MODES[pr.home].secs, rest: nw.on ? refresh : null,
       config: configHeader(d, this.now()), note: img.model?.band?.id ?? '',
       ...(v14 ? { sub: k, subs, fav: pages.indexOf(favPage(pr.fav, pages)) + 1, homePage: homeId ? pages.indexOf(homeId) + 1 : 1, jump, wifi: this.wifiPending(d) } : {}),
     };

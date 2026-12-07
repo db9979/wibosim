@@ -92,7 +92,7 @@ Einschaltknopf startete es neu. Auf den Xteink-C3-Boards hängt an GPIO13 die Ha
 CrossPoint-Firmware bzw. das freeink-SDK beschreibt sie als Akku-MOSFET und hält sie über `gpio_hold_en` fest. Unsere
 Firmware fasste den Pin nicht an. Im Tiefschlaf verlor er damit seinen Pegel, und vermutlich fiel dabei der Akkustrom ab. Ab 1.4.1 treibt `hw::begin()` die Leitung
 sofort HIGH, `hw::deepSleep()` hält sie durch den Schlaf (`gpio_hold_en` + `gpio_deep_sleep_hold_en`). Abschaltbar mit
-`WIBO_PIN_LATCH -1`. Prüfen lässt es sich am Server: Weckgrund „Zeitgeber“ auf Akku statt nur Tastendrücke. Ab 1.4.2 löst `hw::begin()` nach jedem Aufwachen alle Pin-Sperren (`gpio_deep_sleep_hold_dis` und `gpio_hold_dis` je Pin außer den Flash-Leitungen). Ein fehlgeschlagenes Update zeigt „Update fehlgeschlagen“, statt „wird installiert“ stehen zu lassen.
+`WIBO_PIN_LATCH -1`. Prüfen lässt es sich am Server: Weckgrund „Zeitgeber“ auf Akku statt nur Tastendrücke. Ab 1.4.2 löst `hw::begin()` nach jedem Aufwachen alle Pin-Sperren (`gpio_deep_sleep_hold_dis` und `gpio_hold_dis` je Pin außer den Flash-Leitungen). Ein fehlgeschlagenes Update zeigt „Update fehlgeschlagen“, statt „wird installiert“ stehen zu lassen. Ab 1.4.3 schickt der Server bei der Einstellung „Sofort“ zusätzlich `X-Update-Now: 1`. Das Gerät installiert dann auch nach einem Tastendruck, statt auf einen zeitgesteuerten Abruf zu warten.
 
 | Geste | Wirkung |
 |---|---|

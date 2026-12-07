@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.115.1', date: '2026-12-07', title: 'Infomonitor-Firmware 1.4.3: „Sofort“ heißt sofort', items: [
+    { type: 'fix', text: 'Infomonitor (Firmware 1.4.3): Mit der Update-Einstellung „Sofort“ installiert das Gerät ein Update auch nach einem Tastendruck. Bisher wartete es auf einen zeitgesteuerten Abruf, den es am Akku nie gab – das Update kam so nie an.' },
+  ] },
   { version: '0.115.0', date: '2026-12-07', title: 'Die Schlussglocke jeden Tag', items: [
     { type: 'neu', text: 'Börsenzeitung jeden Tag: Zur Abendausgabe kommen die Wochenendausgabe am Samstag (Wochenrückblick, Spieler und Politik der Woche, Termine der kommenden Woche), die Sonntagsausgabe am Abend (Wochenvorschau, Erwartung für Montag, Hintergrundstück), die Feiertagsausgabe an börsenfreien Werktagen und die kurze Morgenausgabe vor der Eröffnung.' },
     { type: 'neu', text: 'Jede Ausgabe lässt sich unter Benachrichtigungen einzeln abonnieren, für Hinweise und den Mailversand. Ab Werk sind alle abonniert außer der Morgenausgabe. Im Archiv sind alle Ausgaben für alle lesbar.' },

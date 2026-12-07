@@ -40,7 +40,7 @@ struct Conn {
   }
 };
 
-const char *kHeaders[] = {"ETag", "X-Refresh", "X-Page", "X-Pages", "X-Firmware-Target", "X-Firmware-Version", "X-Firmware-Sha256", "X-Orient", "X-Home", "X-Rest", "X-Page-Id", "X-Page-Set", "X-Config", "X-Note", "X-Parts",
+const char *kHeaders[] = {"ETag", "X-Refresh", "X-Page", "X-Pages", "X-Firmware-Target", "X-Update-Now", "X-Firmware-Version", "X-Firmware-Sha256", "X-Orient", "X-Home", "X-Rest", "X-Page-Id", "X-Page-Set", "X-Config", "X-Note", "X-Parts",
                           "X-Sub", "X-Subs", "X-Fav", "X-Home-Page", "X-Jump", "X-Wifi"};
 uint8_t grayChoice = 0;
 String extraDiag, extraKeys, extraRollback, extraActs, extraNets;
@@ -292,6 +292,7 @@ Frame frameOnce(const Settings &s, int page, int sub, const String &etag, int ba
     f.pages = c->http.header("X-Pages").toInt();
     f.etag = c->http.header("ETag");
     f.firmwareTarget = c->http.header("X-Firmware-Target");
+    f.updateNow = c->http.header("X-Update-Now") == "1";
     f.pageId = c->http.header("X-Page-Id");
     f.pageSet = c->http.header("X-Page-Set");
     f.config = c->http.header("X-Config");

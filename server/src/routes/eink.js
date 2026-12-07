@@ -112,7 +112,7 @@ export function installEink(app, ctx) {
       res.set({
         'Cache-Control': 'no-cache', ETag: f.etag, 'X-Refresh': String(f.refresh), 'X-Page': String(f.page), 'X-Pages': String(f.pages), 'X-Page-Id': f.pageId, 'X-Page-Set': f.pageSet,
         'X-Orient': String(f.orient), 'X-Home': String(f.home), ...(f.rest ? { 'X-Rest': String(f.rest) } : {}),
-        ...(f.firmware ? { 'X-Firmware-Target': f.firmware } : {}), 'X-Config': f.config, ...(f.note ? { 'X-Note': f.note } : {}),
+        ...(f.firmware ? { 'X-Firmware-Target': f.firmware, ...(f.updNow ? { 'X-Update-Now': '1' } : {}) } : {}), 'X-Config': f.config, ...(f.note ? { 'X-Note': f.note } : {}),
         // ab Firmware 1.4.0
         ...(f.sub !== undefined ? { 'X-Sub': String(f.sub), 'X-Subs': String(f.subs), 'X-Fav': String(f.fav), 'X-Home-Page': String(f.homePage), 'X-Wifi': String(f.wifi), ...(f.jump ? { 'X-Jump': f.jump } : {}) } : {}),
       });

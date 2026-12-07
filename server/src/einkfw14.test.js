@@ -211,12 +211,14 @@ test('Update-Fenster: sofort/nachts/Netzteil, nie während der Bedienung, Spiell
   dv.setOpt(p, d.id, { upd: 'netzteil' });
   dv.report(d, { fw: '1.4.0', battery: '80', diag: 'ui=900;ch=0' });
   assert.equal(dv.frame(d, p, { page: 1, wake: 'timer' }).firmware, null);
+  assert.equal(dv.frame(d, p, { page: 1, wake: 'timer' }).updNow, false, 'ohne „Sofort“ kein X-Update-Now');
   dv.report(d, { fw: '1.4.0', battery: '80', diag: 'ui=900;ch=1' });
   assert.equal(dv.frame(d, p, { page: 1, wake: 'timer' }).firmware, '1.5.0');
   // „Sofort“: beim nächsten Abruf, auch direkt nach einem Tastendruck und auf Firmware vor 1.4.0
   dv.setOpt(p, d.id, { upd: 'sofort' });
   dv.report(d, { fw: '1.4.0', battery: '80', diag: 'ui=5;ch=0' });
   assert.equal(dv.frame(d, p, { page: 1, wake: 'button' }).firmware, '1.5.0', 'sofort auch nach Tastendruck');
+  assert.equal(dv.frame(d, p, { page: 1, wake: 'button' }).updNow, true, 'ab 1.4.3: X-Update-Now – Gerät installiert trotz Tastendruck');
   dv.report(d, { fw: '1.3.2', battery: '80' });
   assert.equal(dv.frame(d, p, { page: 1, wake: 'button' }).firmware, '1.5.0', 'sofort auch auf 1.3.2 nach Tastendruck');
   dv.report(d, { fw: '1.4.0', battery: '80' });

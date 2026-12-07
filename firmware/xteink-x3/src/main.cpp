@@ -720,7 +720,8 @@ bool wantsUpdate(const String &target) {
 void maybeUpdate(api::Frame &f, bool user) {
   const String &target = f.firmwareTarget;
   if (!wantsUpdate(target)) return;
-  if (user || sinceInput() < WIBO_IDLE_UPDATE_S) {
+  // ab 1.4.3: mit „Sofort“ (X-Update-Now) auch nach einem Tastendruck – am Akku wacht das Gerät sonst nie planmäßig auf
+  if (!f.updateNow && (user || sinceInput() < WIBO_IDLE_UPDATE_S)) {
     Serial.printf("[ota] Update %s wartet (Gerät wird bedient)\n", target.c_str());
     return;
   }
