@@ -11,6 +11,7 @@
 import { SECTORS } from './world.js';
 import { clamp } from './util.js';
 import { textSlip } from './textcheck.js';
+import { kiIssue, SELF_RE } from './kicheck.js';
 
 const MIN = 60_000;
 const ASSETS = ['OEL', 'GAS', 'GOLD', 'USD', 'WIB10', 'WIB2', 'WIBC'];
@@ -27,6 +28,7 @@ export function cleanSay(t, max = 220) {
   s = s.replace(/^["„“'»«]+|["„“'»«]+$/g, '').trim();
   if (s.length > max) s = `${s.slice(0, max - 2).replace(/\s+\S*$/, "")} …`;
   if (textSlip(s)) return null;   // Sprachfehler („Schönes Du, gerne wieder!“): dann den festen Spruch nehmen
+  if (kiIssue(s, { base: false, forbid: [SELF_RE] })) return null;   // kicheck.js: „als KI“, Zahlen als Wörter („Minus drei Komma eins“)
   return s.length >= 4 ? s : null;
 }
 
