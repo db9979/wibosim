@@ -5,6 +5,7 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import fs from 'node:fs';
+import '../test/tmpclean.js';
 import path from 'node:path';
 
 process.env.NODE_ENV = 'test';
@@ -32,13 +33,19 @@ async function setup({ visible = () => false, perHour = 12 } = {}) {
   settings.game.pushPerHour = perHour;
   settings.game.pushSubject = '';
   const push = new WebPush({ game: g, cfg: () => settings.game, dataDir: dir, visible, now: () => clock.t, env: { PUSH_EXTRA_HOSTS: fp.host } });
+  const send = push.send.bind(push);
+  push.send = (...a) => { const r = send(...a); inflight.add(r); r.finally(() => inflight.delete(r)).catch(() => {}); return r; };
   g.webPush = push;
   const p = (await g.register({ name: `Pia${Math.random().toString(36).slice(2, 6)}`, password: 'geheim123' })).player;
   p.inbox = [];
   return { g, push, p, dir, clock };
 }
-/** auf alle laufenden Zustellungen warten */
-const settle = () => new Promise((r) => setTimeout(r, 120));
+/** auf alle laufenden Zustellungen warten – deterministisch statt fester 120 ms (unter Last kam die Zustellung zu spät) */
+const inflight = new Set();
+async function settle() {
+  await new Promise((r) => setImmediate(r));
+  while (inflight.size) await Promise.allSettled([...inflight]);
+}
 
 test('Abo speichern: Prüfung von Ziel und Schlüsseln, mehrere Geräte, höchstens MAX_DEVICES, gleiches Gerät ersetzt', async () => {
   const { push, p } = await setup();

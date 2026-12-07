@@ -5,6 +5,7 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import fs from 'node:fs';
+import '../test/tmpclean.js';
 import path from 'node:path';
 
 process.env.NODE_ENV = 'test';
@@ -160,12 +161,13 @@ test('Private Nachrichten: kein Push bei Blockieren (auch während der Bündelun
   d.write('Hallo');
   await settle();
   assert.equal(d.got().length, 0);
-  // Ruhezeit (fast den ganzen Tag)
+  // Ruhezeit: Fenster von zwei Stunden vor bis zwei Stunden nach jetzt (UTC, auch über Mitternacht) – gilt zu jeder Uhrzeit
   const e = await setup();
-  e.bernd.notifyPrefs = normPrefs({ quiet: { on: true, from: '00:00', to: '23:59', tz: 'UTC' } });
+  const hhmm = (ms) => new Date(ms).toISOString().slice(11, 16);
+  e.bernd.notifyPrefs = normPrefs({ quiet: { on: true, from: hhmm(Date.now() - 2 * 3_600_000), to: hhmm(Date.now() + 2 * 3_600_000), tz: 'UTC' } });
   e.write('Hallo');
   await settle();
-  assert.equal(e.got().length, new Date().getUTCHours() === 23 && new Date().getUTCMinutes() === 59 ? 1 : 0);
+  assert.equal(e.got().length, 0);
   // sichtbarer Tab
   let vis = true;
   const f = await setup({ visible: () => vis });

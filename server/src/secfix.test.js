@@ -4,8 +4,10 @@
 // Fehlerberichte ohne Anmeldung (L3) und Einrichtungscode (L5).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { freePort } from '../test/freeport.js';
 import os from 'node:os';
 import fs from 'node:fs';
+import '../test/tmpclean.js';
 import path from 'node:path';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
@@ -19,7 +21,7 @@ const SETUP = 'sec-einrichtung-xyz';
 
 /** eigener Server; stderr wird mitgeschnitten */
 async function startServer(env) {
-  const port = 20_000 + Math.floor(Math.random() * 8000);
+  const port = await freePort();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-secfix-'));
   const src = path.dirname(fileURLToPath(import.meta.url));
   const proc = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(src, 'index.js')], {
@@ -72,7 +74,7 @@ before(async () => {
   await new Promise((r) => llm.listen(0, '127.0.0.1', r));
   const lp = llm.address().port;
   [A, B] = await Promise.all([
-    startServer({ WS_MAX_PER_IP: '4', WS_MAX_ANON: '50', WS_MAX_ANON_PER_IP: '3', WS_ANON_IDLE_MS: '700', LLM_URL: `http://127.0.0.1:${lp}/gespeichert/v1`, LLM_API_KEY: 'gespeicherter-schluessel' }),
+    startServer({ WS_MAX_PER_IP: '4', WS_MAX_ANON: '50', WS_MAX_ANON_PER_IP: '3', WS_ANON_IDLE_MS: '2000', LLM_URL: `http://127.0.0.1:${lp}/gespeichert/v1`, LLM_API_KEY: 'gespeicherter-schluessel' }),
     startServer({ TRUST_PROXY: 'loopback' }),
   ]);
 });
@@ -88,7 +90,9 @@ test('H2: Anfragen über einen nicht vertrauten Proxy erzeugen eine deutliche Wa
 test('H2: hinter vertrautem Proxy – Fehlversuche einer Adresse bremsen nicht den Spieler an einer anderen', async () => {
   const reg = await post(B, '/api/register', { name: 'Clara', password: 'geheimgeheim1' }, { 'x-forwarded-for': '192.0.2.1' });
   assert.equal(reg.status, 200);
-  for (let i = 0; i < 10; i++) await post(B, '/api/login', { name: 'Clara', password: `falsch${i}` }, { 'x-forwarded-for': '203.0.113.66' });
+  // drei Fehlversuche lösen die Bremse aus (1 s ab dem 3., auth.js); weitere Versuche während der Bremse zählen nicht und
+  // verlängern sie nicht – mit zehn Versuchen lief die Sekunde unter Last schon vor der Prüfung ab
+  for (let i = 0; i < 3; i++) await post(B, '/api/login', { name: 'Clara', password: `falsch${i}` }, { 'x-forwarded-for': '203.0.113.66' });
   const blocked = await post(B, '/api/login', { name: 'Clara', password: 'geheimgeheim1' }, { 'x-forwarded-for': '203.0.113.66' });
   assert.match(blocked.body.error, /Zu viele Fehlversuche/, 'Angreifer-Adresse ist gebremst');
   const ok = await post(B, '/api/login', { name: 'Clara', password: 'geheimgeheim1' }, { 'x-forwarded-for': '198.51.100.7' });
@@ -101,11 +105,12 @@ test('H2: hinter vertrautem Proxy – Fehlversuche einer Adresse bremsen nicht d
 });
 
 test('M2: Grenze je Adresse gilt ohne TRUST_PROXY auch mit selbst gesetztem X-Forwarded-For; anonyme Verbindungen getrennt begrenzt', async () => {
+  // Konto vorher anlegen: die anonyme Verbindung soll nicht während der Registrierung in die Leerlauf-Grenze laufen
+  const reg = await post(A, '/api/register', { name: 'Wsler', password: 'geheimgeheim1' });
   const conns = [];
   for (let i = 0; i < 3; i++) conns.push(await wsOpen(A, { 'x-forwarded-for': `1.2.3.${i}` }));
   await assert.rejects(wsOpen(A, { 'x-forwarded-for': '9.9.9.9' }), (e) => e.status === 429, '4. anonyme Verbindung abgewiesen');
   // angemeldet zählt nicht mehr als anonym – aber weiter zur Grenze je Adresse
-  const reg = await post(A, '/api/register', { name: 'Wsler', password: 'geheimgeheim1' });
   assert.equal((await ask(conns[0], 'auth', { token: reg.body.token })).ok, true);
   conns.push(await wsOpen(A, { 'x-forwarded-for': '5.6.7.8' }));
   await assert.rejects(wsOpen(A, { 'x-forwarded-for': '10.0.0.1, 8.8.8.8' }), (e) => e.status === 429, 'Grenze je Adresse (4) greift trotz X-Forwarded-For');
@@ -114,13 +119,14 @@ test('M2: Grenze je Adresse gilt ohne TRUST_PROXY auch mit selbst gesetztem X-Fo
 });
 
 test('M2: nicht angemeldete Verbindungen werden nach WS_ANON_IDLE_MS geschlossen (4003), angemeldete nicht', async () => {
+  // Konto vorher anlegen; gemessen wird ab dem Öffnen der anonymen Verbindung (nicht erst nach Registrierung und Anmeldung)
+  const reg = await post(A, '/api/register', { name: 'Bleiber', password: 'geheimgeheim1' });
+  const t0 = Date.now();
   const anon = await wsOpen(A);
   const authed = await wsOpen(A);
-  const reg = await post(A, '/api/register', { name: 'Bleiber', password: 'geheimgeheim1' });
   assert.equal((await ask(authed, 'auth', { token: reg.body.token })).ok, true);
-  const t0 = Date.now();
   assert.equal(await closedCode(anon.ws), 4003);
-  assert.ok(Date.now() - t0 >= 300);
+  assert.ok(Date.now() - t0 >= 1500, 'erst nach der Leerlauf-Grenze geschlossen');
   await sleep(500);
   assert.equal(authed.ws.readyState, WebSocket.OPEN);
   authed.ws.close();

@@ -2,14 +2,16 @@
 // Browser des Admins), Mehrfachkonten über Anmeldung und Geräte-Kennung.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { freePort } from '../test/freeport.js';
 import os from 'node:os';
 import fs from 'node:fs';
+import '../test/tmpclean.js';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
 
-const PORT = 20_000 + Math.floor(Math.random() * 2000);
+const PORT = await freePort();
 const BASE = `http://127.0.0.1:${PORT}`;
 let proc, dir;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

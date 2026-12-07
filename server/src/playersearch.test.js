@@ -2,8 +2,10 @@
 // keine privaten Felder, Drosselung; dazu die Route GET /api/players/search am echten Server.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { freePort } from '../test/freeport.js';
 import os from 'node:os';
 import fs from 'node:fs';
+import '../test/tmpclean.js';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -152,7 +154,7 @@ test('Drosselung je Spieler und grobe Zeitangabe', async () => {
 let proc;
 after(() => proc?.kill());
 test('Route: nur angemeldet, Fehler als 400, Grenze als 429, keine privaten Felder', { timeout: 40_000 }, async () => {
-  const PORT = 24_200 + Math.floor(Math.random() * 1500), BASE = `http://127.0.0.1:${PORT}`;
+  const PORT = await freePort(), BASE = `http://127.0.0.1:${PORT}`;
   const src = path.dirname(fileURLToPath(import.meta.url));
   proc = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(src, 'index.js')], {
     env: { ...process.env, PORT: String(PORT), DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-psr-')), TIME_MODE: 'turbo', NODE_ENV: 'test', UPDATE_CHECK: 'off', BOT_DETECT: 'off' },

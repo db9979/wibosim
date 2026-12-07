@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import fs from 'node:fs';
+import '../test/tmpclean.js';
 import path from 'node:path';
 const { installShutdown, every, track, timers } = await import('./server/lifecycle.js');
 const { Store } = await import('./store.js');

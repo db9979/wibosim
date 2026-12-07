@@ -2,8 +2,10 @@
 // mit Modell (Fake-Backend) und mit werfendem Modell (Sicherung). Dazu die Admin-Routen gegen das Ersatzmodell.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { freePort } from '../test/freeport.js';
 import os from 'node:os';
 import fs from 'node:fs';
+import '../test/tmpclean.js';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -173,7 +175,7 @@ test('automatisch nach Handelsschluss, höchstens alle 10 Minuten, abschaltbar',
 });
 
 // ---------------------------------------------------------------- Admin-Routen gegen das Ersatzmodell
-const PORT = 22_000 + Math.floor(Math.random() * 2000);
+const PORT = await freePort();
 const BASE = `http://127.0.0.1:${PORT}`;
 let proc, mock, mode = 'ok';
 const json = async (url, opt = {}) => {

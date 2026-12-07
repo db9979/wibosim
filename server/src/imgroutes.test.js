@@ -2,14 +2,16 @@
 // Datenexport und Kontolöschung.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { freePort } from '../test/freeport.js';
 import os from 'node:os';
 import fs from 'node:fs';
+import '../test/tmpclean.js';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const PORT = 21_700 + Math.floor(Math.random() * 1500);
+const PORT = await freePort();
 const BASE = `http://127.0.0.1:${PORT}`;
 let proc;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

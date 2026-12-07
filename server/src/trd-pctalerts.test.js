@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import fs from 'node:fs';
+import '../test/tmpclean.js';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import { makePctAlert, pctAlertHit, alertLabel, pctAlertText, parsePct, isPctAlert } from '../public/js/pctalertcore.js';
