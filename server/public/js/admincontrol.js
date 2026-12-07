@@ -21,6 +21,9 @@ function newsStatusHtml(st) {
   const l = st.llm ?? {};
   return `<p class="small">Auswertung: Sprachmodell <b>${esc(st.model ?? '')}</b> mit Regelwerk als Rückfall · ${int(l.ok ?? 0)} ok · ${int(l.failed ?? 0)} Fehler${l.lastMs ? ` · zuletzt ${num(l.lastMs / 1000, 1)} s` : ''}${l.lastError ? ` · <span class="down">letzter Fehler: ${esc(l.lastError)}</span>` : ''}</p>`;
 }
+// Region echter Meldungen (newsanalysis.js resolveRegion): Schlagwort > Sprachmodell > Standardregion der Quelle > Inland
+const NT_REGIONS = { inland: 'Inland', europa: 'Europa', usa: 'USA', asien: 'Asien', welt: 'Weltmarkt' };
+const NT_REGION_BY = { wort: 'Schlagwort', llm: 'Sprachmodell', quelle: 'Standardregion der Quelle', standard: 'kein Hinweis, Inland angenommen' };
 function analysisBox(label, r) {
   const topics = Object.entries(r.topics ?? {}).map(([k, v]) => `${esc(TOPIC_NAMES[k] ?? k)} ${v > 0 ? '▲' : '▼'} ${num(Math.abs(v) * 100, 0)} %`).join(', ') || '–';
   return `<div><h4 class="h4">${esc(label)}</h4><dl class="kv small">
@@ -28,7 +31,8 @@ function analysisBox(label, r) {
     <dt>Stimmung</dt><dd class="${r.sentiment > 0 ? 'up' : r.sentiment < 0 ? 'down' : ''}">${num(r.sentiment, 2)}</dd>
     <dt>Stärke</dt><dd>${num((r.strength ?? 0) * 100, 0)} %</dd>
     <dt>Branchen</dt><dd>${esc((r.sectors ?? []).map((k) => A.ov?.sectors?.[k] ?? k).join(', ') || '–')}</dd>
-    <dt>Themen</dt><dd>${topics}</dd></dl>
+    <dt>Themen</dt><dd>${topics}</dd>
+    ${r.region ? `<dt>Region</dt><dd>${esc(NT_REGIONS[r.region] ?? r.region)} <span class="muted">(${esc(NT_REGION_BY[r.regionBy] ?? r.regionBy ?? '')}${Number.isFinite(r.home) && r.home < 1 ? `, wirkt zu ${num(r.home * 100, 0)} %` : ''})</span></dd>` : ''}</dl>
     ${(r.reasons ?? []).length ? `<ul class="small muted">${r.reasons.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>`;
 }
 
@@ -93,6 +97,7 @@ function eventsHtml() {
         <div class="adm-tile"><h4>Nachrichten-Auswertung testen</h4>
           ${newsStatusHtml(A.ov.newsAnalysis)}
           <div class="adm-f"><label for="ntTitle">Schlagzeile zum Testen</label><input id="ntTitle" maxlength="300" placeholder="z. B. Ölpreis steigt kräftig" title="Beispiel: Ölpreis steigt nach Förderkürzung kräftig"></div>
+          <div class="adm-f"><label for="ntSource">Standardregion der Quelle (nur ohne Schlagwort und Modellregion)</label><select id="ntSource"><option value="">keine</option>${Object.entries(NT_REGIONS).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></div>
           <div class="adm-go"><button type="button" class="btn ghost" data-a="newsTest">Auswerten</button></div>
           <div id="ntOut" aria-live="polite"></div></div>
       </div></section>
@@ -681,7 +686,7 @@ export async function controlAction(a) {
     if (!title) return;
     $('#ntOut').innerHTML = '<p class="muted small">Werte aus …</p>';
     try {
-      const r = await api('/api/admin/newstest', { method: 'POST', body: { title } });
+      const r = await api('/api/admin/newstest', { method: 'POST', body: { title, source: $('#ntSource')?.value || undefined } });
       $('#ntOut').innerHTML = `<div class="grid2">${analysisBox('Regelwerk', r.rules)}${r.llm ? analysisBox(`Sprachmodell (${num(r.llmMs / 1000, 1)} s)`, r.llm) : r.llmError ? `<div><h4 class="h4">Sprachmodell</h4><p class="down small">Fehler: ${esc(r.llmError)} – im Spiel gilt dann das Regelwerk.</p></div>` : `<div><h4 class="h4">Sprachmodell</h4><p class="muted small">Nicht eingerichtet (${goSet('news', 'Einstellungen → KI-Auswertung')}).</p></div>`}</div>`;
     } catch (e) { $('#ntOut').innerHTML = ''; toast(e.message, 'err'); }
   } else if (a === 'broadcast') {

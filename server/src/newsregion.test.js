@@ -2,7 +2,7 @@
 // und Zölle gegen Europa voll, US-Zinsen über den Dollar. Schlagzeilen selbst formuliert bzw. echten nachempfunden.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { analyze, validate, detectRegion, normRegion, REGION_TRANSFER } from './newsanalysis.js';
+import { analyze, validate, detectRegion, resolveRegion, normRegion, REGION_TRANSFER } from './newsanalysis.js';
 
 const TSMC = 'TSMC investiert weitere 100 Milliarden Dollar in den USA';
 // Antwort eines Sprachmodells, das die Meldung aus Sicht des US-Markts bewertet (so im Spiel beobachtet)
@@ -43,7 +43,7 @@ test('Region: US-Investition (TSMC) – Sprachmodell ohne und mit Region', () =>
     assert.ok(Math.abs(v.topics.growth ?? 0) < SMALL, `keine heimische Konjunkturwirkung: ${JSON.stringify(v.topics)}`);
     assert.ok(v.sentiment <= 0.05, `Stimmung ${v.sentiment}`);
     assert.ok(Math.abs(v.sectorImpact.tech) <= 0.05, `Tech in Wiborien etwa neutral: ${v.sectorImpact.tech}`);
-    assert.equal(v.regionBy, o.region === 'usa' || o.region === 'USA' ? 'llm' : 'wort');
+    assert.equal(v.regionBy, 'wort', 'Schlagwort in der Überschrift geht der Modellregion vor');
   }
   // ohne Überschrift (ältere Aufrufer): unverändert
   const raw = validate(TSMC_LLM);
@@ -118,4 +118,139 @@ test('Region: Nahost, Afrika, Amerika und Ozeanien sind Ausland; Parteien und L�
   assert.equal(r('Sachsen-Anhalt: CDU schickt eigene Kandidatin ins Rennen'), 'inland');
   assert.equal(r('Parteitag der Grünen: Jetzt vor allem die Demokratie verteidigen'), 'inland');
   assert.equal(r('Steinmeier setzt auf Vertrauensbildung im Nahen Osten'), 'inland', 'Inland vor Ausland');
+});
+
+// ------------------------------------------------------------ Herkunft der Region: Schlagwort > Modell > Quelle > Inland
+test('Region: Reihenfolge Überschrift > Anrisstext > Sprachmodell > Quelle > Inland', () => {
+  assert.deepEqual(resolveRegion({ title: 'Peking stützt die Wirtschaft', desc: 'Auch Washington reagiert', llm: 'europa', source: 'inland' }), { region: 'asien', by: 'wort' }, 'Überschrift zuerst');
+  assert.deepEqual(resolveRegion({ title: 'Konzern baut Werk', desc: 'Der Standort liegt in Texas', llm: 'asien', source: 'welt' }), { region: 'usa', by: 'wort' }, 'Anrisstext vor Modell');
+  assert.deepEqual(resolveRegion({ title: 'Apple meldet Rekordumsatz', llm: 'USA', source: 'inland' }), { region: 'usa', by: 'llm' }, 'Modell vor Quelle');
+  assert.deepEqual(resolveRegion({ title: 'Apple meldet Rekordumsatz', llm: 'quatsch', source: 'welt' }), { region: 'welt', by: 'quelle' }, 'unbrauchbare Modellregion → Quelle');
+  assert.deepEqual(resolveRegion({ title: 'Apple meldet Rekordumsatz', source: 'unbekannt' }), { region: 'inland', by: 'standard' });
+  assert.deepEqual(resolveRegion({ title: 'Apple meldet Rekordumsatz' }), { region: 'inland', by: 'standard' });
+});
+
+test('Region: Standardregion der Quelle im Regelwerk und beim Sprachmodell', () => {
+  const t = 'Chipkonzern meldet Rekordumsatz';
+  const a = analyze(t, '', { source: 'welt' });
+  assert.equal(a.region, 'welt');
+  assert.equal(a.regionBy, 'quelle');
+  assert.equal(analyze(t).regionBy, 'standard', 'ohne Quelle wie bisher');
+  assert.equal(analyze('Bundesregierung beschließt Konjunkturpaket', '', { source: 'welt' }).regionBy, 'wort', 'Schlagwort vor Quelle');
+  // Modell ohne Region: Quelle greift; Modell mit Region: Modell vor Quelle
+  const o = { relevant: true, sentiment: 0.5, sectors: ['tech'], topics: { growth: 0.5 }, strength: 0.6 };
+  const q = validate(o, { title: t, source: 'usa' });
+  assert.equal(q.region, 'usa');
+  assert.equal(q.regionBy, 'quelle');
+  assert.ok(q.topics.growth < 0.5, 'Auslandsquelle schwächt ab');
+  const m = validate({ ...o, region: 'asien' }, { title: t, source: 'inland' });
+  assert.equal(m.region, 'asien');
+  assert.equal(m.regionBy, 'llm');
+  // Schlagwort schlägt Modell: „Zölle auf EU-Autos“ bleibt Europa, auch wenn das Modell „usa“ sagt
+  assert.equal(validate({ ...o, region: 'usa' }, { title: 'USA verhängen Zölle auf EU-Autos' }).regionBy, 'wort');
+});
+
+test('Region: Sprachmodell bekommt die Quelle nur als Rückfall, ohne zusätzlichen Aufruf', async () => {
+  const { NewsFeed } = await import('./news.js');
+  const calls = [];
+  const llm = { analyze: async (title, desc, opts) => { calls.push({ title, opts }); return validate({ relevant: true, sentiment: 0.3, sectors: [], topics: {} }, { title, desc, source: opts?.source }); } };
+  const feed = new NewsFeed({ feeds: [], onNews: () => {}, llm });
+  const r = await feed.evaluate('Chipkonzern meldet Rekordumsatz', '', true, 'europa');
+  assert.equal(calls.length, 1, 'genau ein Modellaufruf je Meldung');
+  assert.deepEqual(calls[0].opts, { source: 'europa' });
+  assert.deepEqual([r.region, r.regionBy], ['europa', 'quelle']);
+  const rules = await feed.evaluate('Chipkonzern meldet Rekordumsatz', '', false, 'welt');
+  assert.equal(calls.length, 1, 'ohne Modell bleibt es regelbasiert');
+  assert.deepEqual([rules.region, rules.regionBy], ['welt', 'quelle']);
+});
+
+test('Region: Fehltreffer kurzer und doppeldeutiger Wörter', () => {
+  const r = (t) => detectRegion(t);
+  // Abkürzungen nur in Großschreibung
+  assert.equal(r('Un-Wort des Jahres gekürt').by, 'standard', '„Un-“ ist nicht die UN');
+  assert.equal(r('UN warnen vor Hungersnot').region, 'welt');
+  assert.equal(r('UN-Sicherheitsrat berät über Sanktionen').region, 'welt');
+  assert.equal(r('EU-Kommission plant Zölle').region, 'europa');
+  assert.equal(r('Brüssel und die EU ringen um Haushalt').region, 'europa');
+  assert.equal(r('US-Notenbank senkt Zins').region, 'usa');
+  assert.equal(r('US-Börsen schließen fester').region, 'usa');
+  // „US-Dollar“ als Währungsangabe ist keine Ortsangabe
+  assert.equal(r('Goldpreis steigt über 4000 US-Dollar').by, 'standard');
+  assert.equal(r('Bitcoin fällt unter 90.000 US Dollar').by, 'standard');
+  // Ems: der Fluss, nicht die Ems-Chemie (Schweiz)
+  assert.equal(r('Ems-Chemie steigert Umsatz').by, 'standard');
+  assert.equal(r('Meyer Werft an der Ems braucht neue Aufträge').region, 'inland');
+  assert.equal(r('Bad Ems: Kurbad sucht Investor').region, 'inland');
+  // ganze Wörter: „Peru“ nicht in „Perugia“, „Sachsen“ und „Niedersachsen“ getrennt
+  assert.equal(r('Perugia verliert Pokalspiel').by, 'standard');
+  assert.equal(r('Peru: Kupferminen bestreikt').region, 'welt');
+  assert.equal(r('Niedersachsen beschließt Haushalt').region, 'inland');
+  // Bundesländer und Staaten mit Bindestrich (Muster werden wie der Text zerlegt)
+  assert.equal(r('Baden-Württemberg fördert Batteriefabrik').region, 'inland');
+  assert.equal(r('Nordrhein-Westfalen investiert in Schienen').region, 'inland');
+  assert.equal(r('Schleswig-Holstein baut Windkraft aus').region, 'inland');
+  assert.equal(r('Saudi-Arabien erhöht Förderung').region, 'welt');
+  // Trumpf (Maschinenbauer) ist nicht Trump; Trumps Zölle schon
+  assert.equal(r('Trumpf streicht Stellen').by, 'standard');
+  assert.equal(r('Trumps Zölle treffen Japan').region, 'welt');
+  // „grün“ als Eigenschaft ist keine Partei
+  assert.equal(r('Grüne Anleihen gefragt wie nie').by, 'standard');
+  assert.equal(r('Investoren setzen auf grünen Wasserstoff').by, 'standard');
+  assert.equal(r('Grüne fordern höhere Erbschaftsteuer').region, 'inland');
+  assert.equal(r('Streit bei den Grünen über Haushalt').region, 'inland');
+});
+
+test('Region: „Zölle auf EU-Autos“ wirkt weiter voll (Europa-Bezug über Großschreibung)', () => {
+  const a = analyze('USA verhängen Zölle auf EU-Autos');
+  assert.equal(a.region, 'europa');
+  assert.equal(a.topics.tariffs, 0.7);
+  assert.ok(analyze('Fed: US-Notenbank erhöht Zinsen').topics.usd > 0, 'US-Notenbank wirkt über den Dollar');
+});
+
+// ------------------------------------------------------------ Standardregion je Quelle (feeds.js, Einstellungen)
+test('Quelle: Katalog trägt Standardregionen, eigene Feeds über die Einstellungen', async () => {
+  const { FEED_CATALOG, FEED_REGIONS, feedInfo, cleanFeedRegions } = await import('./feeds.js');
+  for (const f of FEED_CATALOG) assert.ok(f.region === null || Object.hasOwn(FEED_REGIONS, f.region), `${f.id}: ${f.region}`);
+  assert.deepEqual(Object.keys(FEED_REGIONS).sort(), Object.keys(REGION_TRANSFER).sort());
+  const by = (id) => FEED_CATALOG.find((f) => f.id === id).region;
+  assert.equal(by('ts-ausland'), 'welt');
+  assert.equal(by('dw-wirtschaft'), 'welt');
+  assert.equal(by('bundesbank'), 'inland');
+  assert.equal(by('destatis'), 'inland');
+  assert.equal(by('heise'), 'inland');
+  assert.equal(by('orf-news'), 'europa');
+  // Katalog über die Adresse (ohne www., mit Schrägstrich); eigene Feeds mit und ohne Zuordnung
+  assert.equal(feedInfo('https://tagesschau.de/ausland/index~rss2.xml/').region, 'welt');
+  const own = 'https://example.org/rss';
+  assert.equal(feedInfo(own).region, null);
+  assert.equal(feedInfo(own, { [own]: 'asien' }).region, 'asien');
+  assert.equal(feedInfo(own, { [own]: 'mond' }).region, null, 'unbekannte Region wird ignoriert');
+  // Validierung
+  assert.deepEqual(cleanFeedRegions(null), {});
+  assert.deepEqual(cleanFeedRegions({ 'https://b.example/rss': 'usa', 'https://a.example/rss': 'welt', 'https://c.example/rss': '' }),
+    { 'https://a.example/rss': 'welt', 'https://b.example/rss': 'usa' }, 'sortiert, leer = keine');
+  assert.throws(() => cleanFeedRegions(['usa']), /Zuordnung/);
+  assert.throws(() => cleanFeedRegions({ 'https://a.example/rss': 'mond' }), /unbekannte Region/);
+  assert.throws(() => cleanFeedRegions({ 'ftp://a.example/rss': 'usa' }, { isUrl: (u) => /^https?:/.test(u) }), /http/);
+  assert.throws(() => cleanFeedRegions(Object.fromEntries([0, 1, 2].map((i) => [`https://x${i}.example/`, 'welt'])), { maxItems: 2 }), /höchstens 2/);
+});
+
+test('Quelle: Einstellung news.feedRegions wird geprüft und gespeichert', async () => {
+  const os = await import('node:os'), fs = await import('node:fs'), path = await import('node:path');
+  process.env.NODE_ENV = 'test';
+  process.env.DATA_DIR ??= fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-region-'));
+  const { settings, updateSettings, publicSettings } = await import('./settings.js');
+  assert.deepEqual(settings.news.feedRegions, {});
+  const own = 'https://example.org/feed.xml';
+  updateSettings({ news: { feedRegions: { [own]: 'welt' } } });
+  assert.deepEqual(settings.news.feedRegions, { [own]: 'welt' });
+  assert.throws(() => updateSettings({ news: { feedRegions: { [own]: 'mars' } } }), /unbekannte Region/);
+  assert.throws(() => updateSettings({ news: { feedRegions: { 'javascript:alert(1)': 'welt' } } }), /http/);
+  assert.deepEqual(settings.news.feedRegions, { [own]: 'welt' }, 'ungültige Änderung lässt den Wert stehen');
+  const p = publicSettings();
+  assert.equal(p.schema.news.feedRegions.type, 'map');
+  assert.deepEqual(Object.keys(p.feeds.regions).sort(), Object.keys(REGION_TRANSFER).sort());
+  assert.ok(p.feeds.catalog.every((f) => 'region' in f));
+  updateSettings({ news: { feedRegions: {} } });
+  assert.deepEqual(settings.news.feedRegions, {});
 });

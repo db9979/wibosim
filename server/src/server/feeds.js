@@ -25,7 +25,7 @@ export function createNews(game) {
       game.llm.setBackend(news.llm);
       news.wireLlm();
       if (!settings.news.enabled || !settings.news.feeds.length) return;
-      news.feed = new NewsFeed({ feeds: settings.news.feeds, intervalMs: settings.news.intervalMin * 60_000, onNews: (n) => game.addNews(n), llm: news.llm ? game.llm : null, onStat: (url, r) => game.diag?.feedStat(url, r) });
+      news.feed = new NewsFeed({ feeds: settings.news.feeds, intervalMs: settings.news.intervalMin * 60_000, onNews: (n) => game.addNews(n), llm: news.llm ? game.llm : null, onStat: (url, r) => game.diag?.feedStat(url, r), feedRegions: () => settings.news.feedRegions });
       news.feed.start();
     },
     /** Rivalen und Bevölkerung fragen über die zentrale Sicherung (llmhub.js) an */

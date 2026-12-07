@@ -52,7 +52,7 @@ function cleanAnalysis(a) {
   // Region und Übertragungsfaktor auf Wiborien (newsanalysis.js toHome) – nur echte Meldungen
   if (REGIONS[a.region]) {
     out.region = a.region;
-    out.regionBy = ['wort', 'llm', 'standard'].includes(a.regionBy) ? a.regionBy : 'wort';
+    out.regionBy = ['wort', 'llm', 'quelle', 'standard'].includes(a.regionBy) ? a.regionBy : 'wort';
     if (Number.isFinite(Number(a.home))) out.home = Math.max(0, Math.min(1, Number(a.home)));
   }
   return out;

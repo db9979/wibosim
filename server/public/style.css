@@ -737,6 +737,7 @@ ul.feed-list { list-style: none; margin: 0; padding: 0; }
 .feed-row .check span { min-width: 0; overflow-wrap: anywhere; }
 .feed-row > .btn { grid-column: 2; justify-self: end; }
 .feed-row .feed-st { padding-top: 2px; }
+.feed-row > .feed-reg { grid-column: 1; margin-left: 24px; display: flex; gap: 6px; align-items: center; }
 .feed-res { grid-column: 1 / -1; }
 .feed-res:empty { display: none; }
 .feed-res p { margin: 2px 0 0 24px; }

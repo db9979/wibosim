@@ -51,6 +51,8 @@ const FALSE_FRIENDS = ['autor', 'autorit', 'autobahn', 'messerangriff', 'messera
   'datenbank', 'ersatzbank', 'sitzbank', 'werkbank', 'parkbank', 'anklagebank', 'feuerwerk', 'netzwerk', 'handwerk', 'regelwerk',
   'kunstwerk', 'meisterwerk', 'lebenswerk', 'hilfswerk', 'bauwerk', 'uhrwerk', 'bollwerk', 'flüchtlingsstr', 'besucherstr', 'touristenstr',
   'golfstrom', 'atomwaff', 'handelskrieg', 'biontech',
+  // Regionen: der Maschinenbauer Trumpf ist kein Trump
+  'trumpf',
   // Weltgeschehen: Zollstock ist kein Zoll, Kupferstich kein Rohstoff, Weizenbier keine Ernte, Kartoffelchips keine Halbleiter
   'zollstock', 'kupferstich', 'weizenbier', 'kartoffelchip', 'hafenrundfahrt', 'hafenfest', 'hafengeburtstag'];
 const falseFriend = (t) => FALSE_FRIENDS.some((f) => t.startsWith(f));
@@ -510,8 +512,8 @@ export function mentionsGas(text) {
   return toks.some((_, i) => GAS_LEX.some((c) => c.test(toks, i)));
 }
 
-/** Regelbasierte Auswertung einer Meldung */
-export function analyze(title, desc = '') {
+/** Regelbasierte Auswertung einer Meldung; opts.source = Standardregion der Quelle (feeds.js, nur echte Meldungen) */
+export function analyze(title, desc = '', { source = null } = {}) {
   const acc = { mood: 0, hits: 0, topics: {}, sectorScore: {}, reasons: [], anchor: false, surprise: false };
   analyzePart(title, 1, acc);
   if (desc) {
@@ -549,7 +551,7 @@ export function analyze(title, desc = '') {
     sentiment: Math.round(sentiment * 100) / 100, sectors: sectors.filter((s) => SECTORS[s]), sectorImpact, topics, strength: Math.round(strength * 100) / 100,
     relevant, surprise: acc.surprise, reasons: acc.reasons.slice(0, 6), by: 'regeln',
   };
-  return toHome(res, { title, desc });
+  return toHome(res, { title, desc, source });
 }
 
 // ------------------------------------------------------------ Region: Wirkung auf Wiborien
@@ -580,18 +582,18 @@ const REGION_WORDS = {
     'bundesagentur', 'bundeskanzler*', 'bundesminister*', 'bundesfinanzminister*', 'bundeswirtschaftsminister*', 'kanzler', 'kanzlerin', 'berlin', 'dax', 'mdax', 'sdax',
     'ifo*', 'destatis', 'wiborien*', 'wiborisch*', 'hierzulande', 'inland', 'inlands*',
     // Politik und Länder (Meldungen ohne Ländernamen: „CDU-Abweichler“, „Sachsen-Anhalt“, „Parteitag der Grünen“)
-    'cdu', 'csu', 'spd', 'grüne', 'grünen', 'afd', 'fdp', 'bsw', 'landtag*', 'bundesland', 'bundesländer*', 'bundeswehr', 'bundespräsident*',
+    'cdu', 'csu', 'spd', 'afd', 'fdp', 'bsw', 'landtag*', 'bundesland', 'bundesländer*', 'bundeswehr', 'bundespräsident*',
     'steinmeier', 'merz', 'bayern', 'baden-württemberg', 'nordrhein-westfalen', 'nrw', 'niedersachsen', 'hessen', 'sachsen', 'sachsen-anhalt',
     'thüringen', 'brandenburg', 'mecklenburg-vorpommern', 'schleswig-holstein', 'rheinland-pfalz', 'saarland', 'hamburg', 'bremen', 'münchen',
-    'köln', 'frankfurt', 'stuttgart', 'düsseldorf', 'leipzig', 'dresden', 'hannover', 'papenburg', 'ems'],
-  europa: ['eu', 'europa', 'europas', 'europäisch*', 'eurozone', 'euroraum*', 'euroländer*', 'eurogruppe', 'brüssel', 'ezb', 'lagarde', 'eurostat', 'eukommission',
+    'köln', 'frankfurt', 'stuttgart', 'düsseldorf', 'leipzig', 'dresden', 'hannover', 'papenburg', 'an der ems', 'bad ems', 'emsland*'],
+  europa: ['europa', 'europas', 'europäisch*', 'eurozone', 'euroraum*', 'euroländer*', 'eurogruppe', 'brüssel', 'ezb', 'lagarde', 'eurostat', 'eukommission',
     'frankreich*', 'französisch*', 'paris', 'italien*', 'spanien*', 'österreich*', 'wien', 'schweiz*', 'niederlande', 'polen', 'benelux', 'großbritannien', 'britisch*',
     'london', 'atx', 'smi', 'belgien*', 'dänemark*', 'dänisch*', 'kopenhagen', 'schweden*', 'schwedisch*', 'norwegen*', 'finnland*', 'irland*',
     'portugal*', 'azoren', 'griechenland*', 'tschechien*', 'ungarn*', 'rumänien*', 'bulgarien*', 'kroatien*', 'serbien*', 'slowakei', 'zypern*',
     'nordzypern', 'baltikum', 'litauen', 'lettland', 'estland', 'macron', 'meloni', 'le pen', 'von der leyen', 'kallas', 'eu-kommission',
     'eu-parlament', 'europaparlament*', 'nato', 'russland*', 'russisch*', 'moskau', 'kreml', 'putin', 'ukraine*', 'ukrainisch*', 'kiew', 'selenskyj',
     'belarus', 'türkei', 'türkisch*', 'erdogan'],
-  usa: ['usa', 'us', 'amerika', 'amerikas', 'amerikanisch*', 'vereinigte staaten', 'vereinigten staaten', 'washington', 'trump*', 'biden', 'fed', 'federal reserve',
+  usa: ['usa', 'amerika', 'amerikas', 'amerikanisch*', 'vereinigte staaten', 'vereinigten staaten', 'washington', 'trump*', 'biden', 'fed', 'federal reserve',
     'usnotenbank*', 'powell', 'wall street', 'nasdaq', 'dow jones', 'weißen haus', 'weiße haus', 'kalifornien', 'texas', 'arizona', 'silicon valley', 'new york'],
   asien: ['china', 'chinas', 'chinesisch*', 'peking', 'shanghai', 'hongkong', 'japan*', 'tokio', 'südkorea*', 'korea*', 'taiwan*', 'indien*', 'asien*', 'asiatisch*'],
   welt: ['weltwirtschaft*', 'weltweit*', 'global*', 'welthandel*', 'weltmarkt*', 'weltkonjunktur', 'iwf', 'g7', 'g20', 'wto', 'weltbank', 'opec*',
@@ -600,11 +602,29 @@ const REGION_WORDS = {
     'libanon*', 'syrien*', 'iran*', 'iranisch*', 'teheran', 'irak*', 'saudi-arabien', 'saudi*', 'jemen', 'katar', 'emirate', 'ägypten*', 'afrika*',
     'afrikanisch*', 'nigeria', 'südafrika', 'kenia', 'sudan', 'äthiopien', 'lateinamerika*', 'südamerika*', 'brasilien*', 'argentinien*', 'mexiko*',
     'venezuela*', 'kolumbien*', 'chile*', 'peru', 'kuba', 'kanada*', 'kanadisch*', 'carney', 'australien*', 'australisch*', 'sydney', 'bondi',
-    'neuseeland', 'pakistan*', 'afghanistan*', 'vereinte nationen', 'uno', 'un', 'un-sicherheitsrat'],
+    'neuseeland', 'pakistan*', 'afghanistan*', 'vereinte nationen', 'uno', 'un-sicherheitsrat'],
 };
-const REGION_LEX = Object.entries(REGION_WORDS).flatMap(([r, ws]) => ws.map((w) => ({ ...compile(w), v: r })));
-const EUROPE_LEX = REGION_LEX.filter((e) => e.v === 'inland' || e.v === 'europa');
-const US_RATES_LEX = ['fed', 'federal reserve', 'usnotenbank*', 'powell'].map(compile);
+// Bindestriche: Die Regionssuche zerlegt „Baden-Württemberg“ in zwei Wörter (tokenize split), also auch die Muster
+const REGION_LEX = Object.entries(REGION_WORDS).flatMap(([r, ws]) => ws.map((w) => ({ ...compile(w.replace(/-/g, ' ')), v: r })));
+// Kurze Abkürzungen und doppeldeutige Wörter nur mit Großschreibung im Originaltext: „UN“ (nicht „Un-Wort“), „US“
+// (nicht „US-Dollar“ als bloße Währungsangabe), „EU“, „Grünen“/„Grüne“ als Partei (nicht „grüne Anleihen“; am Satzanfang
+// „Grüne“ nur ohne folgendes Hauptwort). Vor und nach dem Treffer darf kein Buchstabe und keine Ziffer stehen.
+const REGION_CASE = [
+  [/(?<![\p{L}\d])US(?![\p{L}\d])(?!-?\s?Dollar)/u, 'usa'],
+  [/(?<![\p{L}\d])EU(?![\p{L}\d])/u, 'europa'],
+  [/(?<![\p{L}\d])UN(?![\p{L}\d])/u, 'welt'],
+  [/(?<![\p{L}\d])Grünen(?![\p{L}\d])/u, 'inland'],
+  [/(?<![\p{L}\d])Grüne(?![\p{L}\d])(?!\s+\p{Lu})/u, 'inland'],
+];
+/** Regionen aller Treffer eines Textes (Lexikon und Großschreibungsregeln) */
+function regionHits(text) {
+  const out = hitsOf(text, REGION_LEX).map((e) => e.v);
+  const raw = String(text ?? '');
+  for (const [re, v] of REGION_CASE) if (re.test(raw)) out.push(v);
+  return out;
+}
+const mentionsEurope = (text) => regionHits(text).some((v) => v === 'inland' || v === 'europa');
+const US_RATES_LEX = ['fed', 'federal reserve', 'usnotenbank*', 'us notenbank*', 'us zentralbank*', 'powell'].map(compile);
 const HOME_RATES_LEX = ['ezb', 'lagarde', 'bundesbank'].map(compile);
 // Investitionen und Standortentscheidungen: im Ausland für die heimische Branche Standortkonkurrenz, kein Aufschwung
 const INVEST_LEX = ['investiert', 'investieren', 'investition*', '*investition', '*investitionen', 'milliardeninvestition*', 'ansiedlung*', 'ansiedeln',
@@ -621,16 +641,38 @@ const mentions = (text, list) => hitsOf(text, list).length > 0;
  * Region einer Meldung aus Schlagworten: Überschrift zuerst (der Anrisstext nur, wenn die Überschrift nichts verrät).
  * Inland vor Europa vor dem Ausland – eine Meldung, die Wiborien oder Europa nennt, betrifft es direkt („USA verhängen
  * Zölle auf EU-Autos“); USA und Asien zusammen = Weltmarkt. → { region, by: 'wort'|'standard' }
+ * Die vollständige Reihenfolge mit Sprachmodell und Quelle steht bei resolveRegion.
  */
 export function detectRegion(title, desc = '') {
-  for (const text of [title, String(desc ?? '').slice(0, 600)]) {
+  for (const text of [String(title ?? ''), String(desc ?? '').slice(0, 600)]) {
     const n = {};
-    for (const e of hitsOf(text, REGION_LEX)) n[e.v] = (n[e.v] ?? 0) + 1;
+    for (const v of regionHits(text)) n[v] = (n[v] ?? 0) + 1;
     if (!Object.keys(n).length) continue;
     const region = n.inland ? 'inland' : n.europa ? 'europa' : n.usa && n.asien ? 'welt' : n.usa ? 'usa' : n.asien ? 'asien' : 'welt';
     return { region, by: 'wort' };
   }
   return { region: 'inland', by: 'standard' };
+}
+
+/**
+ * Region einer echten Meldung mit Herkunft. Reihenfolge (erste passende Stufe gilt):
+ *   1. Schlagwort in der Überschrift            → by 'wort'
+ *   2. Schlagwort im Anrisstext                 → by 'wort'
+ *   3. Region aus der Antwort des Sprachmodells → by 'llm'   (nur, wenn die Auswertung ohnehin ein Modell nutzte)
+ *   4. Standardregion der Quelle (feeds.js)     → by 'quelle'
+ *   5. sonst Inland                             → by 'standard'
+ * Schlagworte gehen dem Modell vor: Sie sind nachprüfbar, und das Modell ordnet Meldungen gern aus Sicht des Ortes ein,
+ * über den berichtet wird („USA verhängen Zölle auf EU-Autos“ → usa). Ohne Schlagwort weiß das Modell aber oft mehr
+ * („Apple meldet Rekordumsatz“ → usa). Für die Region allein wird das Modell nie gefragt.
+ */
+export function resolveRegion({ title = '', desc = '', llm = null, source = null } = {}) {
+  const det = detectRegion(title, desc);
+  if (det.by === 'wort') return det;
+  const m = normRegion(llm);
+  if (m) return { region: m, by: 'llm' };
+  const q = REGION_TRANSFER[source] !== undefined ? source : null;
+  if (q) return { region: q, by: 'quelle' };
+  return det;
 }
 
 /** Region aus einer Modellantwort (auch übliche Schreibweisen) oder null */
@@ -648,17 +690,16 @@ export function normRegion(x) {
 
 /**
  * Wirkung auf Wiborien: Themen, Stimmung und Branchenwirkung nach Region gewichten (Regelwerk und Sprachmodell gleich).
- * ctx: { title, desc, region (vom Modell, optional), homeEffect (vom Modell, 0…1, optional – kann nur abschwächen) }
- * Ergebnis zusätzlich: region, regionBy ('wort'|'llm'|'standard'), home (Übertragungsfaktor der Stimmung, 0…1)
+ * ctx: { title, desc, region (vom Modell, optional), homeEffect (vom Modell, 0…1, optional – kann nur abschwächen),
+ *        source (Standardregion der Quelle, optional, feeds.js) }
+ * Ergebnis zusätzlich: region, regionBy ('wort'|'llm'|'quelle'|'standard', Reihenfolge bei resolveRegion),
+ * home (Übertragungsfaktor der Stimmung, 0…1)
  */
-export function toHome(res, { title = '', desc = '', region = null, homeEffect = null } = {}) {
+export function toHome(res, { title = '', desc = '', region = null, homeEffect = null, source = null } = {}) {
   if (!res) return res;
-  const det = detectRegion(title, desc);
-  const given = normRegion(region);
-  const reg = given ?? det.region;
-  const regionBy = given ? 'llm' : det.by;
+  const { region: reg, by: regionBy } = resolveRegion({ title, desc, llm: region, source });
   const text = `${title} – ${String(desc ?? '').slice(0, 600)}`;
-  const europe = mentions(text, EUROPE_LEX);
+  const europe = mentionsEurope(text);
   let base = REGION_TRANSFER[reg];
   const he = homeEffect === null || homeEffect === undefined || homeEffect === '' ? NaN : Number(homeEffect);
   if (Number.isFinite(he)) base = Math.min(base, Math.max(0.1, Math.min(1, he)));
@@ -753,11 +794,12 @@ export class LlmAnalyzer {
     this.minTokens = Math.max(0, minTokens);
   }
 
-  async analyze(title, desc = '') {
+  /** opts.source: Standardregion der Quelle – nur Rückfall für die Region, geht nicht an das Modell */
+  async analyze(title, desc = '', { source = null } = {}) {
     const t0 = Date.now();
     try {
       const out = await this.#call(title, desc);
-      const res = validate(out, { title, desc });
+      const res = validate(out, { title, desc, source });
       if (!res) { const e = new Error('Antwort unbrauchbar'); e.unusable = true; throw e; }
       this.stats.ok++; this.stats.lastMs = Date.now() - t0; this.stats.lastAt = Date.now();
       return res;
@@ -877,12 +919,13 @@ export function extractJson(text) {
 }
 
 /**
- * Antwort des Sprachmodells streng prüfen und in das gemeinsame Format bringen. Mit ctx { title, desc } wird die Wirkung
- * auf Wiborien gewichtet (toHome): Region aus "region" des Modells, fehlt sie oder ist unbrauchbar, aus den Schlagworten.
+ * Antwort des Sprachmodells streng prüfen und in das gemeinsame Format bringen. Mit ctx { title, desc, source } wird die
+ * Wirkung auf Wiborien gewichtet (toHome): Region aus den Schlagworten, ohne Treffer aus "region" des Modells, dann aus der
+ * Standardregion der Quelle (resolveRegion).
  */
 export function validate(o, ctx = {}) {
   const res = validateRaw(o);
-  return res && toHome(res, { title: ctx.title ?? '', desc: ctx.desc ?? '', region: o.region, homeEffect: o.homeEffect });
+  return res && toHome(res, { title: ctx.title ?? '', desc: ctx.desc ?? '', region: o.region, homeEffect: o.homeEffect, source: ctx.source ?? null });
 }
 
 function validateRaw(o) {

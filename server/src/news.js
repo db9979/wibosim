@@ -204,9 +204,10 @@ const CHECK_CACHE_MS = 2 * 60_000;
 
 /**
  * Feeds probeweise abrufen und mit dem Regelwerk auswerten – ohne Kursimpulse. Je Anbieter (Rechner) nacheinander,
- * höchstens `parallel` Anbieter gleichzeitig. → [{ url, name, status, http, error, ms, count, recognized, share, source, samples }]
+ * höchstens `parallel` Anbieter gleichzeitig. regions = Standardregionen eigener Feeds ({ Adresse: Region }).
+ * → [{ url, name, weight, region, status, http, error, ms, count, recognized, share, source, samples, regionBy }]
  */
-export async function checkFeeds(urls, { timeoutMs = 8_000, parallel = 4, now = Date.now } = {}) {
+export async function checkFeeds(urls, { timeoutMs = 8_000, parallel = 4, now = Date.now, regions = null } = {}) {
   const list = [...new Set(urls)];
   const byHost = new Map();
   for (const u of list) {
@@ -218,21 +219,24 @@ export async function checkFeeds(urls, { timeoutMs = 8_000, parallel = 4, now = 
   const out = new Map();
   let cached = 0;
   const one = async (url) => {
+    const info = feedInfo(url, regions);
     const c = checkCache.get(url);
-    if (c && now() - c.ts < CHECK_CACHE_MS) { cached++; return c.result; }
-    const info = feedInfo(url);
+    if (c && now() - c.ts < CHECK_CACHE_MS && c.result.region === info.region) { cached++; return c.result; }
     const t0 = Date.now();
-    const r = { url, name: info.name, weight: info.weight, status: 'ok', http: null, error: null, ms: 0, count: 0, recognized: 0, share: 0, source: '', samples: [] };
+    const r = { url, name: info.name, weight: info.weight, region: info.region ?? null, status: 'ok', http: null, error: null, ms: 0, count: 0, recognized: 0, share: 0, source: '', samples: [] };
     try {
       const f = await fetchFeed(url, { timeoutMs });
-      const rated = f.items.slice(0, 40).map((it) => ({ title: it.title, a: analyze(it.title, it.desc) }));
+      const rated = f.items.slice(0, 40).map((it) => ({ title: it.title, a: analyze(it.title, it.desc, { source: info.region }) }));
       r.source = f.source;
       r.count = f.items.length;
       r.recognized = rated.filter((x) => x.a.relevant).length;
       r.share = rated.length ? r.recognized / rated.length : 0;
       // fünf Beispiele: zuerst die mit erkannter Wirkung, dann die übrigen
       r.samples = [...rated.filter((x) => x.a.relevant), ...rated.filter((x) => !x.a.relevant)].slice(0, 5)
-        .map(({ title, a }) => ({ title, relevant: a.relevant, sentiment: a.sentiment, topics: a.topics, sectors: a.sectors }));
+        .map(({ title, a }) => ({ title, relevant: a.relevant, sentiment: a.sentiment, topics: a.topics, sectors: a.sectors, region: a.region, regionBy: a.regionBy }));
+      // Herkunft der Region über alle geprüften Meldungen (wort/quelle/standard – die Prüfung nutzt kein Sprachmodell)
+      r.regionBy = {};
+      for (const { a } of rated) r.regionBy[a.regionBy] = (r.regionBy[a.regionBy] ?? 0) + 1;
       if (!f.items.length) { r.status = 'nofeed'; r.error = 'Feed ohne Meldungen'; }
     } catch (e) {
       r.status = e instanceof FeedError ? e.kind : 'error';
@@ -263,8 +267,9 @@ export class NewsFeed {
    * Der erste Abruf eines Feeds zeigt seine Meldungen nur an (ältere Meldungen, kein Kursimpuls).
    * llm: optionaler LlmAnalyzer – bei Fehlern gilt das Regelwerk
    */
-  constructor({ feeds = DEFAULT_FEEDS, onNews, intervalMs = 5 * 60_000, llm = null, onStat = null }) {
+  constructor({ feeds = DEFAULT_FEEDS, onNews, intervalMs = 5 * 60_000, llm = null, onStat = null, feedRegions = null }) {
     this.onStat = onStat;        // Statistik je Abruf für den Diagnose-Export (diaglog.js feedStat)
+    this.feedRegions = feedRegions;   // () => { Adresse: Region } – Standardregionen eigener Feeds (settings.news.feedRegions)
     this.feeds = interleaveByHost([...new Set(feeds)]);
     this.llm = llm;
     this.onNews = onNews;
@@ -288,11 +293,14 @@ export class NewsFeed {
 
   stop() { clearInterval(this.timer); }
 
-  /** Auswertung: Sprachmodell (falls eingerichtet und erreichbar), sonst Regelwerk */
-  async evaluate(title, desc, useLlm = true) {
-    const rules = analyze(title, desc);
+  /**
+   * Auswertung: Sprachmodell (falls eingerichtet und erreichbar), sonst Regelwerk. source = Standardregion der Quelle
+   * (feeds.js) – Rückfall für die Region, wenn weder Schlagworte noch das Modell eine liefern (newsanalysis.js resolveRegion)
+   */
+  async evaluate(title, desc, useLlm = true, source = null) {
+    const rules = analyze(title, desc, { source });
     if (!this.llm || !useLlm) return rules;
-    const r = await this.llm.analyze(title, desc);
+    const r = await this.llm.analyze(title, desc, { source });
     if (!r) return rules;
     // Das Modell darf Branchen nur nennen, die es kennt; ohne Angabe die des Regelwerks behalten
     if (!r.sectors.length && r.relevant) r.sectors = rules.sectors;
@@ -319,7 +327,7 @@ export class NewsFeed {
   poll() { return this.pollAll(); }
 
   async pollOne(url) {
-    const info = feedInfo(url);
+    const info = feedInfo(url, this.feedRegions?.() ?? null);
     const quiet = !this.primed.has(url);
     let fresh = 0, dup = 0, delaySum = 0, delayN = 0;
     try {
@@ -330,7 +338,7 @@ export class NewsFeed {
         this.seen.add(it.key);
         if (it.link) this.seen.add(it.link);   // dieselbe Meldung in mehreren Rubriken desselben Anbieters
         // Beim ersten Abruf nur anzeigen, keinen Kursimpuls auslösen (alte Nachrichten) – dann auch kein Sprachmodell bemühen
-        const a = await this.evaluate(it.title, it.desc, !quiet);
+        const a = await this.evaluate(it.title, it.desc, !quiet, info.region);
         this.onNews(newsItem({ ...it, source: f.source }, a, { ...info, name: info.custom ? (f.source || info.name) : info.name }, quiet));
         fresh++;
       }

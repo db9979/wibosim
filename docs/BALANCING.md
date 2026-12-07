@@ -2355,3 +2355,39 @@ Vorher gab es zwei Füllstände: das Spielmodell (wirkt auf GAS, Zeitung, Konjun
 - Kein Messwert: Spielmodell, gekennzeichnet „Spielmodell“; beim Wegfall kein Sprung zurück.
 - `GAS_SENS.s` entfällt (Speicher wirkt nur einmal auf GAS). Anzeige (Handel, Energie, Infomonitor) zeigt eine Zahl mit
   Quelle im Tooltip. Test: `gassource.test.js`.
+
+## 31. Region echter Meldungen: Herkunft, Quelle, Fehltreffer (2026-12-07)
+
+Echte RSS-Meldungen wirken nach ihrer Region abgestuft auf Wiborien (`newsanalysis.js`: `REGION_TRANSFER` inland 1,
+europa 0,8, welt 0,7, usa/asien 0,35; Zinsen, Inflation und Zölle mit eigenen Tabellen). Die Region bestimmt
+`resolveRegion`; die erste passende Stufe gilt:
+
+| Stufe | Quelle der Region | `analysis.regionBy` |
+|---|---|---|
+| 1 | Schlagwort in der Überschrift (`REGION_WORDS`, `REGION_CASE`) | `wort` |
+| 2 | Schlagwort im Anrisstext (erste 600 Zeichen) | `wort` |
+| 3 | Feld `region` der Antwort des Sprachmodells, nur wenn die Meldung ohnehin vom Modell bewertet wurde | `llm` |
+| 4 | Standardregion der Quelle (`feeds.js`, eigene Feeds: `settings.news.feedRegions`) | `quelle` |
+| 5 | sonst Inland (volle Wirkung, wie früher) | `standard` |
+
+- **Schlagwort vor Modell (neu):** Vorher hatte die Modellregion immer Vorrang. Modelle ordnen aber gern aus Sicht des
+  Ortes ein, über den berichtet wird („USA verhängen Zölle auf EU-Autos“ → usa); die Schlagwortregeln (Inland vor Europa
+  vor Ausland) sind nachprüfbar. Ohne Schlagwort weiß das Modell oft mehr („Apple meldet Rekordumsatz“ → usa). Für die
+  Region allein wird das Modell nie gefragt; ohne Modell bleibt alles regelbasiert.
+- **Standardregion je Quelle:** Auslandsdienste (tagesschau Ausland, Weltwirtschaft, DW, SPIEGEL Ausland) → welt; ORF,
+  SRF, Der Standard, NZZ → europa; deutsche Wirtschaftsredaktionen, heise, Destatis, Bundesbank → inland; gemischte
+  Ressorts (Finanzen, Unternehmen, allgemeine Nachrichten) ohne Angabe. Eigene Feeds bekommen im Admin-Menü
+  (Einstellungen → Nachrichtenquellen → Eigene Feeds) eine optionale Auswahl; geprüft wird nur http(s)-Adresse und
+  bekannte Region (`feeds.js cleanFeedRegions`). „Feeds prüfen“ zeigt je Beispiel die Region und je Feed, woher die
+  Regionen stammen.
+- **Fehltreffer:** Die Regionssuche zerlegt Bindestrichwörter; Muster mit Bindestrich („Baden-Württemberg“,
+  „Saudi-Arabien“, „UN-Sicherheitsrat“) griffen deshalb nie und werden jetzt ebenso zerlegt. Kurze Abkürzungen zählen nur
+  in Großschreibung im Originaltext: „UN“ (nicht „Un-Wort“), „EU“, „US“ (nicht „US-Dollar“ als Währungsangabe),
+  „Grüne“/„Grünen“ als Partei (nicht „grüne Anleihen“, „grünen Wasserstoff“). „Ems“ nur als Fluss oder Ort („an der Ems“,
+  „Bad Ems“, „Emsland“, nicht „Ems-Chemie“), Trumpf (Maschinenbauer) ist kein Trump. Ganze Wörter wie „Peru“ und
+  „Sachsen“ treffen weiter nur ganze Wörter („Perugia“, „Niedersachsen“ haben eigene bzw. keine Einträge).
+- **Anzeige:** Admin → Nachrichten-Auswertung testen zeigt Region und Herkunft (optional mit Standardregion einer Quelle);
+  die Handelsansicht blendet die Region weiter nur bei `standard` aus. Diagnose `nachrichten`: `regionHerkunft` und je
+  Feed `standardRegion`.
+
+Test: `newsregion.test.js`.

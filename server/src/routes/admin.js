@@ -10,7 +10,8 @@ import { BOT_SIGNALS } from '../botguard.js';
 import { SECTORS } from '../world.js';
 import { scenarioList } from '../scenarios.js';
 import { checkFeeds } from '../news.js';
-import { analyze as analyzeNews } from '../newsanalysis.js';
+import { analyze as analyzeNews, REGIONS } from '../newsanalysis.js';
+import { cleanFeedRegions } from '../feeds.js';
 import { listModels } from '../llmmodels.js';
 import { expAdminRoutes } from '../experience.js';
 import { wrap } from '../server/security.js';
@@ -54,10 +55,12 @@ export function installAdmin(app, ctx) {
     const title = String(req.body?.title ?? '').trim().slice(0, 300);
     if (!title) throw new Error('Schlagzeile fehlt');
     const desc = String(req.body?.desc ?? '').slice(0, 800);
+    // optional: Standardregion einer Quelle (feeds.js) – zeigt die Reihenfolge Schlagwort > Modell > Quelle > Inland
+    const source = Object.hasOwn(REGIONS, String(req.body?.source ?? '')) ? String(req.body.source) : null;
     const a = news.llm ?? news.makeLlm();
     const t0 = Date.now();
-    const model = a ? await a.analyze(title, desc) : null;
-    return { rules: analyzeNews(title, desc), llm: model, llmMs: a ? Date.now() - t0 : null, llmError: a && !model ? a.stats.lastError : null, status: news.status() };
+    const model = a ? await a.analyze(title, desc, { source }) : null;
+    return { rules: analyzeNews(title, desc, { source }), llm: model, llmMs: a ? Date.now() - t0 : null, llmError: a && !model ? a.stats.lastError : null, status: news.status() };
   }));
   // Modelle des Sprachmodell-Servers zur Auswahl im Admin-Menü; Endpunkt/Schlüssel aus dem Formular (noch ungespeichert) oder gespeichert
   app.get('/api/admin/llm/status', admin, wrap(async () => game.llm.status()));
@@ -79,7 +82,9 @@ export function installAdmin(app, ctx) {
     if (!urls.length) throw new Error('Keine gültigen Feed-Adressen');
     if (feedCheckRunning) throw new Error('Eine Prüfung läuft bereits – bitte kurz warten');
     feedCheckRunning = true;
-    try { return await checkFeeds(urls); } finally { feedCheckRunning = false; }
+    // Standardregionen eigener Feeds: noch ungespeicherte aus dem Formular (geprüft) vor den gespeicherten
+    const regions = { ...settings.news.feedRegions, ...cleanFeedRegions(req.body?.regions ?? null, { isUrl: httpUrl }) };
+    try { return await checkFeeds(urls, { regions }); } finally { feedCheckRunning = false; }
   }));
   // Energiedaten: Status je Quelle, Kennzahlen und Wirkung; „Jetzt abrufen“ (höchstens einmal je Minute)
   // Logo-Pool der Börsenneulinge: Übersicht (Umweisen läuft als Admin-Aktion „mark“ mit Audit-Eintrag)

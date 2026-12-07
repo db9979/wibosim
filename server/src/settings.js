@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DEFAULT_FEEDS, LEGACY_FEEDS } from './news.js';
-import { FEED_CATALOG, FEED_CATEGORIES, RECOMMENDED_FEEDS, CUSTOM_WEIGHT } from './feeds.js';
+import { FEED_CATALOG, FEED_CATEGORIES, RECOMMENDED_FEEDS, CUSTOM_WEIGHT, FEED_REGIONS, cleanFeedRegions } from './feeds.js';
 import { BATTLE_MODES } from './battles.js';
 import { BOT_ACTIONS } from './botguard.js';
 import { styleSchema } from './kistyle.js';
@@ -566,6 +566,9 @@ const GAME_SCHEMA = {
 const NEWS_SCHEMA = {
   enabled:           [true, { group: 'Nachrichten', label: 'Echte Nachrichten (RSS) abrufen' }],
   feeds:             [process.env.NEWS_FEEDS ? process.env.NEWS_FEEDS.split(',').map((s) => s.trim()) : DEFAULT_FEEDS, { group: 'Nachrichten', label: 'RSS-Feeds', list: true, url: true, maxItems: 60 }],
+  // Standardregion eigener Feeds (feeds.js cleanFeedRegions): { Adresse: inland|europa|usa|asien|welt } – greift nur ohne
+  // Schlagwort- und Modellregion (newsanalysis.js toHome); im Admin-Menü als Auswahl je eigenem Feed
+  feedRegions:       [{}, { group: 'Nachrichten', label: 'Standardregion eigener Feeds', map: true, maxItems: 60 }],
   intervalMin:       [num('NEWS_INTERVAL_MIN', 5), { group: 'Nachrichten', label: 'Abrufintervall', unit: 'min', min: 1, max: 1440 }],
   simulatedEveryMin: [num('SIM_NEWS_MIN', MODE === 'turbo' ? 3 : 240), { group: 'Nachrichten', label: 'Simulierte Meldung alle (0 = aus)', unit: 'min', min: 0, max: 1440 }],
   llmEnabled:        [process.env.LLM_URL ? true : false, { group: 'KI-Auswertung', label: 'Meldungen zusätzlich von einem Sprachmodell bewerten lassen' }],
@@ -652,7 +655,7 @@ const UPKEEP_SCHEMA = {
 };
 
 export const SCHEMA = { game: GAME_SCHEMA, news: NEWS_SCHEMA, smtp: SMTP_SCHEMA, energy: ENERGY_SCHEMA, upkeep: UPKEEP_SCHEMA };
-const defaultsOf = (schema) => Object.fromEntries(Object.entries(schema).map(([k, [d]]) => [k, Array.isArray(d) ? [...d] : d]));
+const defaultsOf = (schema) => Object.fromEntries(Object.entries(schema).map(([k, [d]]) => [k, Array.isArray(d) ? [...d] : d && typeof d === 'object' ? { ...d } : d]));
 
 /** Live-Objekt – die Engine liest bei jedem Tick daraus. */
 export const settings = { game: defaultsOf(GAME_SCHEMA), news: defaultsOf(NEWS_SCHEMA), smtp: defaultsOf(SMTP_SCHEMA), energy: defaultsOf(ENERGY_SCHEMA), upkeep: defaultsOf(UPKEEP_SCHEMA) };
@@ -676,6 +679,7 @@ function coerce(section, key, v) {
     return n;
   }
   if (typeof def === 'boolean') return v === true || v === 'true';
+  if (meta.map) return cleanFeedRegions(v, { maxItems: meta.maxItems, isUrl: httpUrl });
   if (Array.isArray(def)) {
     const list = [...new Set([].concat(v).map((x) => String(x).trim().slice(0, 500)).filter(Boolean))].slice(0, meta.maxItems ?? 30);
     if (meta.url) for (const u of list) if (!httpUrl(u)) throw new Error(`${meta.label}: nur http- oder https-Adressen erlaubt`);
@@ -775,7 +779,7 @@ export function publicSettings() {
   for (const [section, entries] of Object.entries(SCHEMA)) {
     schema[section] = Object.fromEntries(Object.entries(entries).filter(([, [, m]]) => !m.internal).map(([k, [def, m]]) => [k, {
       group: m.group, label: m.label, unit: m.unit ?? null, min: m.min ?? null, max: m.max ?? null,
-      enum: m.enum ?? null, type: Array.isArray(def) ? 'list' : typeof def, secret: !!m.secret, default: m.secret ? mask(def) : def,
+      enum: m.enum ?? null, type: Array.isArray(def) ? 'list' : m.map ? 'map' : typeof def, secret: !!m.secret, default: m.secret ? mask(def) : def,
     }]));
   }
   // Geheimnisse (SMTP-Passwort, API-Schlüssel) verlassen den Server nie im Klartext – auch nicht als Vorgabewert
@@ -785,7 +789,7 @@ export function publicSettings() {
     for (const [k, [, m]] of Object.entries(entries)) { if (m.secret) values[section][k] = mask(values[section][k]); if (m.internal) delete values[section][k]; }
   }
   // Feed-Katalog für die Verwaltung der Nachrichtenquellen
-  const feeds = { catalog: FEED_CATALOG, categories: FEED_CATEGORIES, recommended: RECOMMENDED_FEEDS, customWeight: CUSTOM_WEIGHT };
+  const feeds = { catalog: FEED_CATALOG, categories: FEED_CATEGORIES, recommended: RECOMMENDED_FEEDS, customWeight: CUSTOM_WEIGHT, regions: FEED_REGIONS };
   // Kalender (nur zur Anzeige): Echtzeit, fest
   const calendar = { mode: settings.game.timeMode, label: TIME_MODES[settings.game.timeMode], daysPerYear: settings.game.daysPerYear, quarterDays: settings.game.quarterDays, seasonDays: settings.game.seasonDays, dev: DEV_CLOCK };
   return { values, schema, calendar, feeds };

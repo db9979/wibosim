@@ -20,7 +20,7 @@ Alle Texte sind deutsch. Beträge in Euro, Prozentwerte als Zahl in Prozent (z. 
 | `GET /api/players/search?q=&for=` | angemeldet | Spielersuche bzw. Vorschläge für Namensfelder (siehe „Spielersuche und Vorschläge“) |
 | `GET /api/admin/overview` | Admin | `{players[], online, season, day, phase, macro, cases[], symbols[], mailEnabled, sectors, uptime, memoryMb, backups[], comments[], tickMs}` |
 | `GET /api/admin/settings` | Admin | `{values: {game, news, smtp}, schema: {section: {key: {group, label, unit, min, max, enum, type, secret, default}}}, calendar: {mode, label, daysPerYear, quarterDays, seasonDays, dev}}` – interne Zeitwerte (Zeitmodus, Tageslänge, Kalenderlängen) fehlen in `values` und `schema` und lassen sich per PUT nicht ändern (nur mit Entwickler-Uhr) |
-| `PUT /api/admin/settings` | Admin | `{game?: {...}, news?: {...}, smtp?: {...}}` → wie GET + `changed: ['game.tickMs', …]`; Fehler als `{error}` |
+| `PUT /api/admin/settings` | Admin | `{game?: {...}, news?: {...}, smtp?: {...}}` → wie GET + `changed: ['game.tickMs', …]`; Fehler als `{error}`. `news.feedRegions` (Typ `map`): `{Adresse: inland\|europa\|usa\|asien\|welt}`, Standardregion eigener Feeds; `feeds.catalog[].region` und `feeds.regions` im GET |
 | `GET /api/admin/audit` | Admin | `[{ts, actor, action, detail}]` |
 | `POST /api/admin/action` | Admin | `{action, id?, value?}` → `{ok, detail}` (Aktionen siehe unten) |
 | `GET /api/admin/evt` | Admin | Sonderereignisse: wie `evtView`, dazu `plan[]` (alle Einträge mit Status), `weekendKey`, `finaleStartAt`, `finaleActive`, `sizes`, `durations` |
@@ -254,7 +254,7 @@ Hinweise: Ohne laufende Abstimmung ist `source` der Name des Parlaments, sonst d
 |---|---|---|
 | GET | `/api/version` | `{version, commit, build (7 Zeichen oder 'dev'), builtAt, startedAt, test (Test-Instanz), label}` |
 | GET | `/api/changelog` | `{version, changelog[{version, date, title, urgent?, items[{type ('neu'\|'besser'\|'fix'), text}]}]}` – neueste zuerst; `urgent: true` = dringende Version, wird ohne Update-Fenster eingespielt |
-| POST | `/api/admin/newstest` | Body `{title, desc?}` → `{rules, llm\|null, llmMs, llmError, status}` (Probeauswertung) |
+| POST | `/api/admin/newstest` | Body `{title, desc?, source?}` (`source`: Standardregion einer Quelle, inland\|europa\|usa\|asien\|welt) → `{rules, llm\|null, llmMs, llmError, status}` (Probeauswertung; Ergebnisse mit `region`, `regionBy` wort\|llm\|quelle\|standard, `home`) |
 | POST | `/api/admin/updatecheck` | sofort auf GitHub nach einer neueren Version sehen → `update` (siehe unten) |
 | GET | `/api/admin/marks` | Logo-Pool (Admin): `{day, lockDays, pool[{key, sector, status ('free'\|'used'\|'locked'), symbol, name, until, last, lastName}], firms[{symbol, name, sector, sectorName, mark, day}], sectors{Branche: {name, total, free}}}` |
 | GET | `/api/admin/upkeep` | Datenpflege (Admin): Datenbank-/WAL-/Sicherungsgröße, größte Tabellen, letzter Lauf, Einstellungen |

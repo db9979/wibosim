@@ -210,6 +210,10 @@ function feedStatusHtml(url) {
   return `<span class="badge-s ${cls}">${esc(r.status === 'http' ? `HTTP ${r.http}` : lbl)}</span>`;
 }
 
+// Herkunft der Region (newsanalysis.js resolveRegion): Schlagwort > Sprachmodell > Standardregion der Quelle > Inland
+const REGION_BY = { wort: 'Schlagwort', llm: 'Sprachmodell', quelle: 'Quelle', standard: 'ohne Hinweis' };
+const regionName = (r) => A.set?.feeds?.regions?.[r] ?? r;
+
 function feedResultHtml(url) {
   const r = feedRes[url];
   if (!r || r === 'busy') return '';
@@ -218,26 +222,35 @@ function feedResultHtml(url) {
     const topics = Object.entries(x.topics ?? {}).map(([k, v]) => `${esc(TOPIC_NAMES[k] ?? k)} ${v > 0 ? '▲' : '▼'}`).join(', ');
     const sectors = (x.sectors ?? []).map((k) => esc(A.ov?.sectors?.[k] ?? k)).join(', ');
     const mood = x.relevant ? `<span class="${x.sentiment > 0 ? 'up' : x.sentiment < 0 ? 'down' : ''}">Stimmung ${num(x.sentiment, 2)}</span>` : '<span class="muted">ohne Börsenbezug</span>';
-    return `<li>${esc(x.title)}<small class="block">${mood}${topics ? ` · ${topics}` : ''}${sectors ? ` · ${sectors}` : ''}</small></li>`;
+    const reg = x.region ? ` · <span title="Region der Meldung (Herkunft: ${esc(REGION_BY[x.regionBy] ?? x.regionBy ?? '')})">${esc(regionName(x.region))}${x.regionBy && x.regionBy !== 'wort' ? ` (${esc(REGION_BY[x.regionBy] ?? x.regionBy)})` : ''}</span>` : '';
+    return `<li>${esc(x.title)}<small class="block">${mood}${topics ? ` · ${topics}` : ''}${sectors ? ` · ${sectors}` : ''}${reg}</small></li>`;
   }).join('');
+  const rb = Object.entries(r.regionBy ?? {}).filter(([, n]) => n > 0).map(([k, n]) => `${esc(REGION_BY[k] ?? k)} ${int(n)}`).join(', ');
   return `<p class="small">${r.source ? `${esc(r.source)} · ` : ''}${int(r.count)} Meldungen · ${num(r.share * 100, 0)} % vom Regelwerk erkannt · ${num(r.ms / 1000, 1)} s</p>
+    ${rb ? `<p class="small muted">Region aus: ${rb}</p>` : ''}
     ${samples ? `<details class="feed-samples"><summary>${int(r.samples.length)} Beispiele mit erkannter Wirkung</summary><ul class="small">${samples}</ul></details>` : ''}`;
 }
 
-function feedRowHtml(f, checked, custom) {
+/** Auswahl der Standardregion eines eigenen Feeds (leer = keine; dann gilt ohne Schlagwort und Modell Inland) */
+function feedRegionSelect(u, cur) {
+  const opts = Object.entries(A.set.feeds.regions ?? {}).map(([k, l]) => `<option value="${esc(k)}" ${cur === k ? 'selected' : ''}>${esc(l)}</option>`).join('');
+  return `<label class="small feed-reg">Standardregion <select data-feedreg="${esc(u)}" title="Gilt nur, wenn weder Schlagworte noch das Sprachmodell eine Region erkennen"><option value="">keine</option>${opts}</select></label>`;
+}
+
+function feedRowHtml(f, checked, custom, regs = {}) {
   const u = f.url;
   return `<li class="feed-row"><label class="check"><input type="checkbox" data-feed="${esc(u)}" ${checked ? 'checked' : ''}><span><b>${esc(f.name)}</b>
-      <small class="block muted">${esc(hostOf(u))} · Gewicht ${num(f.weight, 1)}${f.on ? ' · empfohlen' : ''}</small></span></label>
+      <small class="block muted">${esc(hostOf(u))} · Gewicht ${num(f.weight, 1)}${f.on ? ' · empfohlen' : ''}${!custom && f.region ? ` · <span title="Gilt nur, wenn weder Schlagworte noch das Sprachmodell eine Region erkennen">Standardregion ${esc(regionName(f.region))}</span>` : ''}</small></span></label>
     <span class="feed-st" data-st="${esc(u)}">${feedStatusHtml(u)}</span>
-    ${custom ? `<button type="button" class="btn ghost small" data-a="feedRemove" data-url="${esc(u)}">Entfernen</button>` : ''}
+    ${custom ? `${feedRegionSelect(u, regs[u] ?? '')}<button type="button" class="btn ghost small" data-a="feedRemove" data-url="${esc(u)}">Entfernen</button>` : ''}
     <div class="feed-res" data-res="${esc(u)}">${feedResultHtml(u)}</div></li>`;
 }
 
-function feedsHtml(active) {
+function feedsHtml(active, regs = A.set.values.news.feedRegions ?? {}) {
   const F = A.set.feeds;
   const on = new Set(active);
   const known = new Set(F.catalog.map((f) => f.url));
-  for (const u of active) if (!known.has(u) && !feedCustom.includes(u)) feedCustom.push(u);
+  for (const u of [...active, ...Object.keys(regs)]) if (!known.has(u) && !feedCustom.includes(u)) feedCustom.push(u);
   const cats = Object.entries(F.categories).map(([k, label]) => {
     const list = F.catalog.filter((f) => f.cat === k);
     if (!list.length) return '';
@@ -254,16 +267,18 @@ function feedsHtml(active) {
       <button type="button" class="btn ghost" data-a="feedRecommended">Empfohlene Auswahl</button></div>
     <p class="small muted" id="feedNote" aria-live="polite">Die Prüfung ruft jeden Feed einmal ab und zeigt, was das Regelwerk daraus machen würde – ohne Kursimpulse. Auswahl danach mit „Änderungen speichern“ übernehmen.</p>
     <div class="feed-cats">${cats}
-    <fieldset class="feed-cat"><legend>Eigene Feeds</legend>${feedCustom.length ? `<ul class="feed-list">${feedCustom.map((u) => feedRowHtml({ url: u, name: hostOf(u), weight: F.customWeight, on: false }, on.has(u), true)).join('')}</ul>` : '<p class="small muted">Keine.</p>'}
+    <fieldset class="feed-cat" data-sec="news" data-key="feedRegions" data-type="feedregions"><legend>Eigene Feeds</legend>${feedCustom.length ? `<ul class="feed-list">${feedCustom.map((u) => feedRowHtml({ url: u, name: hostOf(u), weight: F.customWeight, on: false }, on.has(u), true, regs)).join('')}</ul>
+      <p class="small muted">Region einer Meldung: Schlagwort in der Überschrift, dann im Anrisstext, dann die Einschätzung des Sprachmodells, dann die Standardregion der Quelle, sonst Inland.</p>` : '<p class="small muted">Keine.</p>'}
       <div class="inline-form"><label class="sr" for="feedUrl">Adresse eines RSS- oder Atom-Feeds</label><input id="feedUrl" type="url" inputmode="url" placeholder="https://… (RSS oder Atom)" autocomplete="off"><button type="button" class="btn ghost" data-a="feedAdd">Hinzufügen</button></div>
     </fieldset></div></div>`;
 }
 
 const feedsCurrent = () => readField($('#feedMgr'));
+const feedRegionsCurrent = () => { const el = $('#feedMgr [data-key="feedRegions"]'); return el ? readField(el) : {}; };
 function feedsRedraw(active) {
   const el = $('#feedMgr');
   if (!el) return;
-  el.outerHTML = feedsHtml(active ?? feedsCurrent());
+  el.outerHTML = feedsHtml(active ?? feedsCurrent(), feedRegionsCurrent());
   $('#feedMgr').dispatchEvent(new Event('input', { bubbles: true }));
 }
 
@@ -282,7 +297,7 @@ export async function feedCheck(all) {
   paint();
   $('#feedNote').textContent = `Prüfe ${int(urls.length)} Feeds – je Anbieter nacheinander, höchstens 8 s je Feed …`;
   try {
-    const r = await api('/api/admin/feedcheck', { method: 'POST', body: { urls } });
+    const r = await api('/api/admin/feedcheck', { method: 'POST', body: { urls, regions: feedRegionsCurrent() } });
     for (const x of r.results) feedRes[x.url] = x;
     const ok = r.results.filter((x) => x.status === 'ok').length;
     toast(`${int(ok)} von ${int(r.results.length)} Feeds erreichbar.`, ok === r.results.length ? 'ok' : 'info');
@@ -326,7 +341,7 @@ export function settingsHtml() {
   const groups = new Map();
   for (const [section, entries] of Object.entries(A.set.schema)) {
     for (const [k, meta] of Object.entries(entries)) {
-      if (section === 'news' && k === 'feeds' && A.set.feeds) continue;   // eigene Karte (Feed-Verwaltung)
+      if (section === 'news' && (k === 'feeds' || k === 'feedRegions') && A.set.feeds) continue;   // eigene Karte (Feed-Verwaltung)
       if (!groups.has(meta.group)) groups.set(meta.group, []);
       groups.get(meta.group).push([section, k, meta]);
     }
@@ -401,6 +416,11 @@ function readField(el) {
   if (t === 'boolean') return el.checked;
   if (t === 'list') return el.value.split('\n').map((s) => s.trim()).filter(Boolean);
   if (t === 'feeds') return [...el.querySelectorAll('[data-feed]')].filter((c) => c.checked).map((c) => c.dataset.feed);
+  if (t === 'feedregions') {
+    // nach Adresse sortiert wie auf dem Server (feeds.js cleanFeedRegions), damit der Vergleich mit dem Gespeicherten passt
+    const e = [...el.querySelectorAll('[data-feedreg]')].filter((x) => x.value).map((x) => [x.dataset.feedreg, x.value]);
+    return Object.fromEntries(e.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)));
+  }
   if (t === 'number') return el.value === '' ? NaN : Number(el.value);
   return el.value;
 }

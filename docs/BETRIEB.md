@@ -202,7 +202,7 @@ Chat passt. Jeder Abruf steht im Audit-Log (`diagnose`). Höchstens 4 Abrufe in 
 | `kursursachen` | Zerlegung der Kursbewegung: Nachrichten, Quartalszahlen, Zinsen, Politik …, Rest = Handel |
 | `spieler` | Verteilungen und eine Liste mit Kürzeln S01, S02 … (Rendite, Trades, Gebühren, Aufsichtsfälle) |
 | `firmen`, `rivalen` | Spielerfirmen (Takt: Entscheidungen, Zwischenberichte, Krisen), Rivalen mit Spielnamen |
-| `nachrichten` | RSS-Feeds (Abrufe, Fehler, Dubletten, Verzögerung), Wirkung nach Quelle, Stimmung, Branche und Thema, Stichprobe der letzten 200 Meldungen |
+| `nachrichten` | RSS-Feeds (Abrufe, Fehler, Dubletten, Verzögerung), Wirkung nach Quelle, Stimmung, Branche, Thema und Region (mit Herkunft der Region und Standardregion je Feed), Stichprobe der letzten 200 Meldungen |
 | `ki` | Sprachmodell eingerichtet?, Aufrufe, Rückfälle auf Regelwerk oder Vorlage |
 | `betrieb` | Spieltakt, Speicher, Datenbankgröße, Warn- und Fehlerprotokoll (Ringpuffer), Antwortzeiten je Route, Fehler aus den Browsern |
 | `missbrauch`, `spielerlebnis`, `eingriffe` | Mehrfachkonten- und Bot-Hinweise, Spielerpaare; Aktivität, Rückkehr; Eingriffe der Spielleitung (Audit-Log, nur Art und Anzahl) |

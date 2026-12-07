@@ -239,12 +239,12 @@ export class LlmHub {
     });
   }
 
-  /** Kompatibel zu LlmAnalyzer.analyze (Nachrichtenbewertung) */
-  async analyze(title, desc) {
+  /** Kompatibel zu LlmAnalyzer.analyze (Nachrichtenbewertung); opts { source } = Standardregion der Quelle */
+  async analyze(title, desc, opts) {
     if (!this.backend?.analyze) return null;
     if (this.now() < this.breaker.openUntil) { this.totals.rejected++; return null; }
     const t0 = this.now();
-    const r = await this.backend.analyze(title, desc);
+    const r = await this.backend.analyze(title, desc, opts);
     if (r) this.#ok(this.now() - t0); else this.#fail(this.backend.stats?.lastError ?? 'Bewertung fehlgeschlagen');
     return r;
   }

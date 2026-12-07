@@ -87,6 +87,12 @@ registerDiagnose('einstellungen', (c) => {
       const v = c.settings?.[sec]?.[k];
       const isList = Array.isArray(def);
       if (m.secret || (!isList && SENSITIVE_KEY.test(k))) { geheim[`${sec}.${k}`] = v ? 'gesetzt' : 'leer'; continue; }
+      // Zuordnungen (news.feedRegions: Adresse → Region): nur Anzahl, Rechner und Werte – keine vollständigen Adressen
+      if (m.map) {
+        const e = Object.entries(v ?? {});
+        if (e.length) abw[`${sec}.${k}`] = { anzahl: e.length, eintraege: e.slice(0, 40).map(([u, r]) => ({ host: host(u), wert: r })) };
+        continue;
+      }
       if (isList) {
         const same = JSON.stringify(v) === JSON.stringify(def);
         if (!same) abw[`${sec}.${k}`] = { anzahl: (v ?? []).length, standard: def.length, hosts: [...new Set((v ?? []).map(host))].slice(0, 40) };
@@ -422,22 +428,25 @@ registerDiagnose('rivalen', (c) => {
 }, { label: 'Rivalen und Bots', covers: ['meta:rivals', 'modul:rivals'] });
 
 // ================================================================ Nachrichten und RSS-Feeds
-// core:news: an jeder echten Meldung analysis.region (inland|europa|usa|asien|welt), analysis.regionBy (wort|llm|standard)
-// und analysis.home (Übertragungsfaktor der Stimmung auf Wiborien, newsanalysis.js toHome) – hier als Zählung `regionen`
-// („usa-abgeschwaecht“ = Wirkung abgeschwächt) und je Stichprobe region/home.
+// core:news: an jeder echten Meldung analysis.region (inland|europa|usa|asien|welt), analysis.regionBy (Herkunft der Region:
+// wort = Schlagwort, llm = Sprachmodell, quelle = Standardregion des Feeds, standard = keine Angabe → inland) und
+// analysis.home (Übertragungsfaktor der Stimmung auf Wiborien, newsanalysis.js toHome) – hier als Zählung `regionen`
+// („usa-abgeschwaecht“ = Wirkung abgeschwächt), `regionHerkunft` und je Stichprobe region/regionBy/home. Je Feed die
+// Standardregion (feeds.js, eigene Feeds aus settings.news.feedRegions).
 registerDiagnose('nachrichten', (c) => {
   const g = c.g, D = g.diag, N = D?.st?.news ?? {};
   const active = new Set(c.settings?.news?.feeds ?? []);
+  const regs = c.settings?.news?.feedRegions ?? null;
   const feeds = Object.entries(D?.feedStats ?? {}).map(([url, f]) => {
-    const info = feedInfo(url);
+    const info = feedInfo(url, regs);
     return {
-      name: info.name, kategorie: info.cat ?? null, host: host(url), eigener: !!info.custom, aktiv: active.has(url), gewicht: info.weight,
+      name: info.name, kategorie: info.cat ?? null, host: host(url), eigener: !!info.custom, aktiv: active.has(url), gewicht: info.weight, standardRegion: info.region ?? null,
       abrufe: f.polls, ok: f.ok, fehler: f.fail, fehlerArten: f.errKinds, fehlerInFolge: f.failStreak, letzterFehler: f.lastErr,
       eintraege: f.items, neu: f.fresh, dubletten: f.dup, ueberzaehlig: f.overflow, verzoegerungMin: f.delayN ? rd(f.delaySum / f.delayN / 60_000, 1) : null,
       letzterAbruf: f.lastAt || null, letzterErfolg: f.lastOkAt || null, letzteNeue: f.lastFreshAt || null,
     };
   });
-  for (const url of active) if (!D?.feedStats?.[url]) { const info = feedInfo(url); feeds.push({ name: info.name, kategorie: info.cat ?? null, host: host(url), aktiv: true, abrufe: 0 }); }
+  for (const url of active) if (!D?.feedStats?.[url]) { const info = feedInfo(url, regs); feeds.push({ name: info.name, kategorie: info.cat ?? null, host: host(url), aktiv: true, standardRegion: info.region ?? null, abrufe: 0 }); }
   const by = N.by ?? {};
   const real = (by.llm ?? 0) + (by.regeln ?? 0);
   const ns = g.news ?? [];
@@ -446,7 +455,7 @@ registerDiagnose('nachrichten', (c) => {
     feeds,
     auswertung: {
       gesamt: N.n ?? 0, echt: N.real ?? 0, nachArt: by, anteilKi: real ? rd((by.llm ?? 0) / real, 3) : null, nachQuelle: N.src ?? {}, stimmung: N.sent ?? {}, staerke: N.str ?? {},
-      branchen: N.sectors ?? {}, themen: N.topics ?? {}, regionen: N.region ?? {}, mitKurswirkung: N.moved ?? 0, anteilMitWirkung: N.n ? rd((N.moved ?? 0) / N.n, 3) : null,
+      branchen: N.sectors ?? {}, themen: N.topics ?? {}, regionen: N.region ?? {}, regionHerkunft: N.regionBy ?? {}, mitKurswirkung: N.moved ?? 0, anteilMitWirkung: N.n ? rd((N.moved ?? 0) / N.n, 3) : null,
       folgemeldungen: N.followUp ?? 0, nichtRelevant: N.irrelevant ?? 0, gedaempft: N.damped ?? 0, deckelErreicht: N.capped ?? 0,
       wirkungMittelPct: N.moved ? rd(N.impSum / N.moved, 3) : null, wirkungMaxPct: rd(N.impMax ?? 0, 3),
     },
