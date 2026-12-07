@@ -33,6 +33,7 @@ export function createActions({ game, guard }) {
   READ_ONLY.add('portrait');       // Firmenporträt (portrait.js)
   READ_ONLY.add('career'); READ_ONLY.add('careerBoard');   // Karriere (career.js)
   READ_ONLY.add('myCerts');        // Urkunden (playerai.js)
+  READ_ONLY.add('ipShare');        // Hinweis „gemeinsamer Anschluss“ (multiacct.js)
   for (const a of FIRM_READ) READ_ONLY.add(a);   // Spielerfirmen: Ansicht, öffentliche Angaben (firm.js)
   /** Während der Wartung (Neuaufsetzen der Börse) erlaubt: nur lesen, dazu An-/Abmelden und Prüfungen der Bot-Erkennung */
   const MAINT_OK = new Set(['clientEnv', 'humanCheck', 'read', 'todoHide', 'todoUnhide']);
@@ -164,6 +165,10 @@ export function createActions({ game, guard }) {
     dmBlock: (p, m) => ({ dms: game.msgs.block(need(p), m.with) }),
     dmUnblock: (p, m) => ({ dms: game.msgs.unblock(need(p), m.with) }),
     dmPolicy: (p, m) => ({ dms: game.msgs.setPolicy(need(p), m.policy) }),
+    // Gemeinsamer Anschluss (multiacct.js): Hinweis ohne Namen, Freigabe beantragen oder zurückziehen
+    ipShare: (p) => ({ ipShare: game.multi?.playerStatus(need(p)) ?? { on: false, shared: false } }),
+    ipShareRequest: (p, m) => { if (!game.multi) throw new Error('Freigabe-Anträge sind derzeit abgeschaltet'); return { ipShare: game.multi.request(need(p), { reason: m.reason, text: m.text }) }; },
+    ipShareWithdraw: (p) => { if (!game.multi) throw new Error('Kein Antrag gestellt'); return { ipShare: game.multi.withdraw(need(p)) }; },
     dmReport: (p, m) => game.msgs.report(need(p), m.id, m.reason),
     inboxAct: (p, m) => { const r = game.social.inboxAct(need(p), m.ids, m.op); return { inbox: { items: r.items, unread: r.unread }, n: r.n }; },
     profile: (p, m) => ({ profile: game.social.publicProfile(m.name, p) }),

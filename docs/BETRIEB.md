@@ -534,7 +534,36 @@ Begründung:
 
 Sind an einem Anschluss mehr als acht Konten (Schule, Firma, Mobilfunk), zählt er nicht. Der Admin markiert ein Paar als
 „gesehen“ oder „okay“ (z. B. Geschwister); ein „okay“-Paar erscheint erst wieder, wenn sein Punktwert um 20 steigt.
-Markierungen stehen im Audit-Log (`multiMark`).
+Markierungen stehen im Audit-Log (`multiMark`). „Okay“ ändert nur die Liste – Sperren hebt erst eine **Freigabe** auf.
+
+### Gemeinsamer Anschluss: Meldung, Antrag, Freigabe
+
+Familien, WGs und Schulen spielen oft hinter einer IP-Adresse. Ohne Freigabe gelten zwischen solchen Konten die Sperren
+wegen gleichen Anschlusses (`game.sharedIp`): kein Einladungs-Bonus, keine Firmenverträge, keine Aktionärsanträge gegen
+die Gründergruppe, kein Abwerben, und die Börsenaufsicht meldet wiederholten Handel (`multiaccount`).
+
+- **Meldung:** Taucht ein neues Kontenpaar mit gleichem Anschluss auf, bekommen alle Admins eine Nachricht im Posteingang
+  (wie andere Meldungen der Spielleitung, je nach Einstellung auch als Push) mit beiden Namen, seit wann und weiteren
+  Signalen. Je Paar einmal (bis die Markierung entfernt wird), gebündelt höchstens alle 10 Minuten, nicht für freigegebene
+  oder als „okay“ markierte Paare. Abschaltbar: `guardMultiNotify`.
+- **Antrag:** Spieler sehen unter *Profil & Einstellungen* „Ein anderes Konto spielt von deinem Anschluss“ – nie einen Namen,
+  keine Anzahl – und können eine Freigabe beantragen (Grund + kurzer Text, gefiltert wie andere Freitexte). Der Antrag hängt am
+  Anschluss-Hash. Erst wenn beide Konten eines Paars beantragt haben, erscheint das Paar als **Antrag** (mit Nachricht an die
+  Admins). Zurückziehen jederzeit. Abschaltbar: `guardIpRequests`.
+- **Freigabe:** je Paar *Freigeben …* (bis Saisonende, 30 Tage oder unbefristet) oder *Ablehnen …* (Begründung nur im
+  Audit-Log, die Spieler bekommen eine neutrale Nachricht). `sharedIp()` liefert für freigegebene Paare `false` – alle
+  Aufrufer (Einladungen, Börsenaufsicht, Firmenmarkt, Firmen-Nähe, Aktionärsanträge, Abwerben) folgen damit automatisch.
+  Audit: `multiAllow`, `multiReject`, `multiAllowEnd`, `multiAllowLost`, `multiGroupAllow`, `multiGroupEnd`, `multiRequest`.
+- **Betrugsschutz:** Die Freigabe gilt nur für das Signal „gleicher Anschluss“. Kommt Werte-Verschiebung, Clan-Fonds oder
+  Battle-Absprache neu dazu oder steigt der Punktwert ohne den Anschluss um 20, fällt die Freigabe weg, das Paar ist wieder
+  offen und die Admins bekommen eine Nachricht.
+- **Gruppen:** Hängen mindestens `guardGroupMin` Konten (Standard 5) am selben Anschluss-Hash, zeigt die Liste eine Gruppe
+  statt vieler Paare. *Ganzen Anschluss freigeben …* mit Bezeichnung (z. B. „Schule“) und Frist gilt für alle Paare dort;
+  jedes Paar fällt bei neuen Auffälligkeiten einzeln heraus. Gespeichert wird nur der Hash, nie die IP.
+
+Gespeichert (im Meta-Eintrag `guardMulti`): Anträge (Grund, Text, Anschluss-Hashes) so lange wie die Kennungen,
+Freigaben bis Fristende, Meldungen und Ablehnungen `guardKeepDays` Tage. Der Diagnose-Export (`missbrauch`) enthält davon nur
+Zählungen, keine Hashes oder Namen. Der Datenexport des Spielers enthält den eigenen Antrag.
 
 **Datenschutz:** Gespeichert werden nur Hashes der Kennungen (mit einem geheimen, zufälligen Salz je Installation) und
 Zeitpunkte, höchstens 60 je Konto und höchstens so lange wie eingestellt (Standard 30 Tage, dann gelöscht). Keine

@@ -501,6 +501,10 @@ const GAME_SCHEMA = {
   guardMinScore:      [30, { group: 'Mehrfachkonten', label: 'Kontenpaare im Admin zeigen ab', unit: 'Punkte', min: 5, max: 100 }],
   guardKeepDays:      [30, { group: 'Mehrfachkonten', label: 'Kennungen und Zeitpunkte aufbewahren (danach gelöscht)', unit: 'Tage', min: 1, max: 180 }],
   guardLoginGapMin:   [3, { group: 'Mehrfachkonten', label: 'Anmeldungen gelten als gekoppelt, wenn sie so dicht beieinander liegen', unit: 'min', min: 1, max: 60 }],
+  // Anschluss-Freigabe (multiacct.js): Meldung neuer Paare, Antrag durch Spieler, Freigabe ganzer Anschlüsse
+  guardMultiNotify:   [true, { group: 'Mehrfachkonten', label: 'Spielleitung benachrichtigen, wenn ein neues Kontenpaar vom selben Anschluss auftaucht (je Paar einmal, gebündelt)' }],
+  guardIpRequests:    [true, { group: 'Mehrfachkonten', label: 'Spieler sehen „Ein anderes Konto spielt von deinem Anschluss“ und können eine Freigabe beantragen (ohne Namen)' }],
+  guardGroupMin:      [5, { group: 'Mehrfachkonten', label: 'Ab so vielen Konten an einem Anschluss als Gruppe zeigen (z. B. Schule) – freigeben für alle auf einmal', unit: 'Konten', min: 3, max: 50 }],
   // Team Daten (usage.js, survey.js, privacy.js): Nutzungsstatistik, Umfrage am Saisonende, Datenschutz (Präfix dat…)
   datStats:           [process.env.USAGE_STATS !== 'off', { group: 'Datenschutz & Statistik', label: 'Nutzungsstatistik: anonym je Tag zählen, welche Ansichten und Funktionen genutzt werden (keine Einzelverläufe)' }],
   datStatsKeepDays:   [180, { group: 'Datenschutz & Statistik', label: 'Nutzungsstatistik: Tageszähler aufbewahren', unit: 'Tage', min: 7, max: 3650 }],

@@ -4112,6 +4112,19 @@ ul.events li.ev-day:first-child { padding-top: 2px; }
 .mu-pts { display: inline-block; min-width: 2.6em; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent); }
 .mu-pair .row-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .mu-how summary { cursor: pointer; }
+/* Anschluss-Freigabe (multiacct.js): Antrag, Freigabe, Gruppen */
+.mu-pair.is-request { border-color: color-mix(in srgb, var(--gold) 55%, var(--line)); }
+.mu-pair.is-allowed { opacity: .8; }
+.badge-s.mu-req-b { background: color-mix(in srgb, var(--gold) 22%, transparent); color: var(--gold); }
+.mu-req { margin: 8px 0 0; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--gold) 8%, transparent); }
+.mu-req ul { margin: 4px 0 0; padding-left: 18px; }
+.mu-req li, .mu-gnames, .mu-rej { overflow-wrap: anywhere; }
+.mu-h { margin: 16px 0 4px; font-size: 15px; }
+.mu-group .mu-score { font-size: 13px; }
+/* Spieler: Hinweis „gemeinsamer Anschluss“ im Profil */
+.ips-hint svg { flex: none; color: var(--muted); }
+.ips-hint b { font-size: 14px; }
+.ips-rules { margin: 8px 0; padding-left: 18px; display: grid; gap: 4px; }
 @media (max-width: 600px) {
   .mu-pair { padding: 10px; }
   .mu-pair .row-actions .btn { flex: 1 1 auto; }

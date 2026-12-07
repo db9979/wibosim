@@ -91,14 +91,31 @@ export function mountWatch({ app, admin, wrap, game, store, backupSync, settings
     // Ein- und Auszahlungen in Clan-Fonds (Journal); jedes Mal neu vorbereitet – nach „Wiederherstellen“ ist die Datenbank neu geöffnet
     fundFlows: (since) => store.db.prepare("SELECT ts, owner, symbol, side, qty, price, realized FROM fills WHERE kind = 'fund' AND ts > ? ORDER BY ts DESC LIMIT 5000").all(since),
     fundManager: (accId) => game.battleAccounts.get(accId)?.owner ?? null,
+    // Anschluss-Freigabe: Meldungen an die Spielleitung (Posteingang, je nach Einstellung des Admins auch Push) und an Spieler
+    notifyAdmins: (title, text) => { for (const a of admins()) game.notify(a.id, { kind: 'admin', title, text }); },
+    notifyPlayer: (pid, n) => game.notify(pid, n),
+    season: () => game.season,
   });
-  game.multi = multi;   // Anmeldungen (game.noteIp) und Geschäfte zwischen Spielern (exchange.js) melden sich hier
-  track(setInterval(() => { try { multi.flush(); } catch (e) { console.warn('[mehrfachkonten]', e.message); } }, 60_000)).unref();
+  game.multi = multi;   // Anmeldungen (game.noteIp), Geschäfte zwischen Spielern (exchange.js) und Freigaben (game.sharedIp)
+  track(setInterval(() => { try { multi.check(); multi.flush(); } catch (e) { console.warn('[mehrfachkonten]', e.message); } }, 60_000)).unref();
   track(setInterval(() => { try { multi.prune(); multi.flush(); } catch (e) { console.warn('[mehrfachkonten]', e.message); } }, 6 * 3_600_000)).unref();
   app.get('/api/admin/multi', admin, wrap(() => multi.view()));
   app.post('/api/admin/multi/mark', admin, wrap((req) => {
     const m = req.body?.mark;
     multi.mark(String(req.body?.key ?? ''), m === null || m === '' || m === undefined ? null : String(m), req.player.name);
+    return multi.view();
+  }));
+  // Anschluss-Freigabe: Paar (key) oder ganzer Anschluss (group) freigeben, ablehnen, aufheben
+  app.post('/api/admin/multi/allow', admin, wrap((req) => {
+    const b = req.body ?? {};
+    if (b.group) multi.allowGroup(String(b.group), { label: b.label, until: String(b.until ?? '') }, req.player.name);
+    else multi.allow(String(b.key ?? ''), String(b.until ?? ''), req.player.name);
+    return multi.view();
+  }));
+  app.post('/api/admin/multi/reject', admin, wrap((req) => { multi.reject(String(req.body?.key ?? ''), req.body?.why, req.player.name); return multi.view(); }));
+  app.post('/api/admin/multi/revoke', admin, wrap((req) => {
+    if (req.body?.group) multi.unallowGroup(String(req.body.group), req.player.name);
+    else multi.unallow(String(req.body?.key ?? ''), req.player.name);
     return multi.view();
   }));
 

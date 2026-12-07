@@ -130,7 +130,17 @@ export class Game {
     this.multi?.noteIp(p, ip);   // Mehrfachkonten (multiacct.js): Hash mit eigenem, dauerhaftem Salz
   }
 
+  /**
+   * Spielen zwei Konten vom selben Anschluss? Grundlage aller Sperren wegen gleichen Anschlusses (Einladungs-Bonus,
+   * Börsenaufsicht „multiaccount“, Firmenverträge, Aktionärsanträge, Abwerben). Hat die Spielleitung den Anschluss des
+   * Paars freigegeben (multiacct.js: Paar oder ganzer Anschluss), gilt er hier nicht mehr als gemeinsam.
+   */
   sharedIp(a, b) {
+    return this.sharedIpRaw(a, b) && !this.multi?.ipCleared?.(a, b);
+  }
+
+  /** gleicher Anschluss ohne Rücksicht auf Freigaben */
+  sharedIpRaw(a, b) {
     const pa = this.players.get(a), pb = this.players.get(b);
     return !!pa && !!pb && (pa.ips ?? []).some((h) => (pb.ips ?? []).includes(h));
   }

@@ -715,6 +715,10 @@ stammen aus dem Spiel. Alle Aktionen nur angemeldet, über WebSocket oder `POST 
   `dmAct {with, op: read|unread|star|unstar|archive|unarchive|delete}`, `dmBlock {with}`, `dmUnblock {with}`,
   `dmPolicy {policy: all|friends|none}` → `{dms}`; `dmReport {id, reason?}`.
 - Posteingang: `inboxAct {ids[], op: read|unread|star|unstar|archive|unarchive|delete}` → `{inbox {items, unread}, n}`.
+- Gemeinsamer Anschluss: `ipShare` → `{ipShare {on, shared, state: offen|wartet|liegtvor|frei, until, request, rejectedAt, reasons}}` (nie Namen
+  oder Anzahl anderer Konten); `ipShareRequest {reason: familie|wg|schule|arbeit|sonst, text?}` und `ipShareWithdraw` → `{ipShare}`.
+  Admin: `POST /api/admin/multi/allow {key, until: saison|30d|immer}` bzw. `{group, label, until}`, `POST /api/admin/multi/reject {key, why}`,
+  `POST /api/admin/multi/revoke {key}` bzw. `{group}` – jeweils → Ansicht wie `GET /api/admin/multi`.
 
 ## Firmenporträt
 

@@ -222,10 +222,12 @@ export class Invites {
     g.markDirty(p);
     const inv = g.players.get(p.invitedBy);
     if (!inv || p.inviteRewarded) return;
-    if (p.inviteSameIp || g.sharedIp(p.id, inv.id) || p.banned || inv.banned) {
+    // gleicher Anschluss: bei der Registrierung festgestellt oder jetzt – außer die Spielleitung hat ihn freigegeben (multiacct.js)
+    const sameIp = (p.inviteSameIp && !g.multi?.ipCleared?.(p.id, inv.id)) || g.sharedIp(p.id, inv.id);
+    if (sameIp || p.banned || inv.banned) {
       p.inviteRewarded = 'gesperrt';
       g.store.audit('Einladungen', 'inviteNoReward', { player: p.name, inviter: inv.name, reason: p.banned || inv.banned ? 'gesperrt' : 'gleiche IP' });
-      g.social.notify(inv.id, { kind: 'social', title: `${p.name} hat zum ersten Mal gehandelt`, text: 'Für Einladungen vom selben Anschluss gibt es keine XP – die Freundschaft bleibt.' });
+      g.social.notify(inv.id, { kind: 'social', title: `${p.name} hat zum ersten Mal gehandelt`, text: `Für Einladungen vom selben Anschluss gibt es keine XP – die Freundschaft bleibt.${g.multi?.requestsOn?.() ? ' Familie, WG oder Schule? Unter Profil & Einstellungen lässt sich eine Freigabe des Anschlusses beantragen – sie gilt für künftige Einladungen.' : ''}` });
       return;
     }
     p.inviteRewarded = true;

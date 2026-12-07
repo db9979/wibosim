@@ -542,7 +542,9 @@ registerDiagnose('missbrauch', (c) => {
     return { id: A.pid(p), rendite: rd(r, 4), trades: p.trades ?? 0, gebuehren: Math.round(p.fees ?? 0), aufsichtFaelle: p.compliance?.cases ?? 0, gruender: !!firm, shorts: Object.values(p.positions ?? {}).filter((x) => x.qty < 0).length, hebelprodukte: Object.keys(p.derivs ?? {}).length, abendAnteil: null };
   });
   return {
-    mehrfachkonten: mv ? { an: mv.enabled, verdachtsfaelle: (mv.pairs ?? []).length, offen: mv.open, punkte: dist((mv.pairs ?? []).map((p) => p.score)), signale: (mv.pairs ?? []).slice(0, 20).map((p) => ({ a: A.pid(p.a?.id), b: A.pid(p.b?.id), punkte: p.score, signale: p.signals, markiert: p.mark?.mark ?? null })), gespeichert: mv.stored } : null,
+    // Signale nur als Art und Punkte (die Begründungstexte können Spielernamen enthalten); Anschluss-Freigaben nur gezählt, nie Hashes
+    mehrfachkonten: mv ? { an: mv.enabled, verdachtsfaelle: (mv.pairs ?? []).length, offen: mv.open, punkte: dist((mv.pairs ?? []).map((p) => p.score)), signale: (mv.pairs ?? []).slice(0, 20).map((p) => ({ a: A.pid(p.a?.id), b: A.pid(p.b?.id), punkte: p.score, signale: (p.signals ?? []).map((s) => ({ k: s.k, punkte: s.pts })), markiert: p.mark?.mark ?? null, freigegeben: p.allow?.via ?? null })), gespeichert: mv.stored,
+      freigabe: { antraegeBeiSpielleitung: mv.requests ?? 0, paareFreigegeben: (mv.pairs ?? []).filter((p) => p.allow).length, gruppen: (mv.groups ?? []).length, gruppenFreigegeben: (mv.groups ?? []).filter((g) => g.allow).length, kontenInGruppen: dist((mv.groups ?? []).map((g) => g.n)), meldungAn: !!mv.notify, antraegeAn: !!mv.requestsOn } } : null,
     spielerpaare: { anzahl: pairs.length, haeufigste: pairs.slice(0, 10), mehrAls20: pairs.filter((n) => n > 20).length },
     aufsicht: { faelleSaison: cases.length, nachArt: byKind },
     hoechsteRenditen: top,

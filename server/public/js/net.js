@@ -141,7 +141,7 @@ const WATCHED = new Set(['order', 'cancel', 'cancelAll', 'tender', 'ipoSubscribe
 // Reine Abfragen (wie READ_ONLY am Server) und Verbindungsverwaltung: binden sich nicht an Buttons
 const READS = new Set(['portfolio', 'journal', 'company', 'curve', 'candles', 'calendar', 'briefing', 'leaderboard', 'regulator',
   'parliament', 'government', 'battles', 'liveBattles', 'quests', 'league', 'inbox', 'profile', 'friends', 'comments', 'clans', 'clan',
-  'tournaments', 'me', 'ipoList', 'agmList', 'predictList', 'plan', 'analyses', 'population', 'todo', 'derivs', 'derivQuote', 'dmList', 'dmThread', 'seasonReview', 'career', 'careerBoard', 'paper', 'mktDoc', 'mktDocs', 'evtView', 'auth', 'logout', 'subscribe', 'humanCheck', 'clientEnv', 'ping', 'dayDates', 'net']);
+  'tournaments', 'me', 'ipoList', 'agmList', 'predictList', 'plan', 'analyses', 'population', 'todo', 'derivs', 'derivQuote', 'dmList', 'dmThread', 'seasonReview', 'career', 'careerBoard', 'paper', 'mktDoc', 'mktDocs', 'evtView', 'auth', 'logout', 'subscribe', 'humanCheck', 'clientEnv', 'ping', 'dayDates', 'net', 'ipShare']);
 const ORDERISH = new Set(['order', 'cancel', 'cancelAll', 'derivOrder']);
 
 /**

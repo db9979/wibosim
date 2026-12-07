@@ -459,7 +459,7 @@ export const CARD_HELP = {
     what: 'Dein persönlicher Einladungslink mit Code. Wer darüber ein Konto anlegt, ist automatisch mit dir befreundet.',
     how: ['„Einladen“ öffnet am Handy das Teilen-Menü (Nachrichten, Messenger …); sonst wird der Text mit Link kopiert.', '„QR-Code“ zeigt den Link zum Scannen – praktisch am Tisch oder im Büro.', '„Per E-Mail“ schickt eine gestaltete Einladung mit deiner persönlichen Nachricht (höchstens 5 am Tag, jede Adresse höchstens einmal pro Woche).', '„Meine Einladungen“ zeigt, wer sich registriert hat und wer schon handelt.'],
     effect: 'Sobald ein eingeladener Spieler seinen ersten Handel macht, bekommt ihr beide XP; du erhältst den Erfolg „Netzwerker“ (Stufen bei 3 und 10 aktiven Freunden). Spielgeld gibt es dafür nicht.',
-    tip: 'Keine Zweitkonten: Einladungen vom selben Anschluss (gleiche IP) bringen keine XP – die Freundschaft entsteht trotzdem.',
+    tip: 'Keine Zweitkonten: Einladungen vom selben Anschluss (gleiche IP) bringen keine XP – die Freundschaft entsteht trotzdem. Familie, WG oder Schule? Unter Profil & Einstellungen lässt sich eine Freigabe des Anschlusses beantragen.',
   },
   spielersuche: {
     match: ['Spieler finden', 'Vorschläge für deinen Clan'], title: 'Spieler suchen und vorschlagen', chapter: 'wettbewerb', terms: ['Rivale'],
@@ -1044,6 +1044,12 @@ export const MANUAL = [
         'Wer sich darüber registriert, ist automatisch mit dir befreundet.',
         'Nach seinem ersten Handel bekommt ihr beide XP, du außerdem den Erfolg „Netzwerker“.',
       ], note: 'Einladungen per E-Mail speichern die Adresse nicht im Klartext. Empfänger können sich mit einem Klick abmelden.' },
+      { h: 'Gemeinsamer Anschluss (Familie, WG, Schule)', steps: [
+        'Spielt ein anderes Konto über dieselbe Internetverbindung wie du, steht unter Profil & Einstellungen der Hinweis „Ein anderes Konto spielt von deinem Anschluss“. Wer es ist, zeigt das Spiel nie.',
+        'Bis zu einer Freigabe gilt zwischen euch: kein Einladungs-Bonus, keine Firmenverträge, keine gemeinsamen Aktionärsanträge, und die Börsenaufsicht achtet auf Handel miteinander.',
+        '„Freigabe beantragen“: Grund wählen (Familie oder Haushalt, Wohngemeinschaft, Schule oder Uni, Arbeitsplatz, Sonstiges) und kurz erklären. Alle Konten am Anschluss müssen beantragen – erst dann prüft die Spielleitung.',
+        'Die Antwort kommt in den Posteingang. Eine Freigabe kann befristet sein (bis Saisonende oder 30 Tage). Den Antrag kannst du jederzeit zurückziehen.',
+      ], note: 'Eine Freigabe betrifft nur den gemeinsamen Anschluss. Werte zwischen Konten zu verschieben bleibt verboten – dann fällt die Freigabe von selbst weg.' },
       { h: 'Rivalen', text: 'Rivalen sind computergesteuerte Mitspieler mit Charakter. Sie handeln im selben Orderbuch, machen Politik, zeichnen Börsengänge und tippen. Sie sehen nur, was du auch siehst.' },
       { h: 'Texte rund um dein Spiel', defs: [
         ['Dein Depot diese Woche', 'Brief am Wochenende, nur aus deinen eigenen Trades und Positionen: was lief, was Gebühren kostete, wo das Risiko steckt. Abschaltbar unter Benachrichtigungen.'],

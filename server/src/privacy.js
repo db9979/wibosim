@@ -220,6 +220,7 @@ export function exportData(game, p, { bugDir = null } = {}) {
     bilder: (() => { try { return game.images?.exportFor(pid) ?? []; } catch { return []; } })(),
     fehlerberichte: bugs,
     umfrage: { teilgenommenLetzteSaison: surveyDone },
+    anschlussFreigabe: (() => { try { return game.multi?.exportFor?.(pid) ?? null; } catch { return null; } })(),
   };
 }
 
@@ -263,6 +264,7 @@ ${sec('2. Was gespeichert wird', `<ul class="dat-list">
   <li><b>Inhalte von dir:</b> Kommentare, Analysen, private Nachrichten an andere Spieler, Fehlerberichte (auf Wunsch mit Bildschirmfoto).</li>
   <li><b>Eigene Bilder</b> – nur, wenn du sie hochlädst: dein Profilbild und als Gründer das Firmenlogo. Dein Browser schneidet das Bild zu und speichert es neu (256×256 bzw. 128×128 Pixel); dabei fallen Kameradaten wie Ort und Aufnahmezeit weg. Gespeichert werden das Bild, wann du es hochgeladen hast und die Entscheidung der Spielleitung. Firmenlogos sind erst nach Freigabe sichtbar${g.imgAvatarReview ? ', Profilbilder ebenfalls' : ', Profilbilder sofort; andere Spieler können sie melden'}. Ersetzte Bilder werden gelöscht, abgelehnte sofort unkenntlich gemacht und nach 30 Tagen ganz entfernt. Beim Entfernen oder bei der Kontolöschung verschwinden deine Bilder.</li>
   <li><b>Sicherheit:</b> gekürzte, gesalzene Hashes deiner letzten IP-Adressen (die Adresse selbst wird nicht gespeichert); für die Erkennung von Mehrfachkonten und Bots ebenfalls nur Hashes von Verbindungs- und Gerätemerkmalen. Sitzungen werden als Hash des Anmelde-Tokens gespeichert.</li>
+  <li><b>Gemeinsamer Anschluss:</b> Spielt ein anderes Konto vom selben Anschluss (z. B. Familie, WG, Schule), siehst du nur einen Hinweis – nie, wer es ist. Beantragst du eine Freigabe, werden der Hash des Anschlusses, der gewählte Grund und dein kurzer Text gespeichert, solange die Kennungen aufbewahrt werden (${days(g.guardKeepDays ?? 30)}). Gibt die Spielleitung frei, speichert sie das Kontenpaar oder den Anschluss-Hash mit Bezeichnung (z. B. „Schule“) und Frist (bis Saisonende, 30 Tage oder unbefristet) – bis die Frist endet oder die Freigabe aufgehoben wird. Die IP-Adresse selbst wird nie gespeichert.</li>
   <li><b>Im Browser</b> (Local Storage, keine Cookies): dein Anmelde-Token und Anzeige-Einstellungen. Löschen kannst du sie jederzeit durch Abmelden bzw. in den Browser-Einstellungen.</li>
   ${pushPolicyLi(g) /* Team App */}
   </ul>`)}

@@ -13,6 +13,7 @@ import { tabyFieldsetHtml, bindTaby } from './taby.js';
 import { privacyFieldsetHtml, bindPrivacy, policyLink } from './privacy.js';
 import { unlFieldsetHtml } from './unlockui.js';
 import { avatarFieldsetHtml } from './imgupload.js';
+import { ipShareHtml, bindIpShare } from './ipshare.js';
 
 let onAuthed = async () => {};
 let onLoggedOut = () => {};
@@ -170,6 +171,7 @@ export function openSettings() {
         <label class="check"><input type="checkbox" id="sRevokeKeys" checked> Zugangsschlüssel für KI-Agenten (MCP) ebenfalls widerrufen</label>
         <p class="muted small">Nach dem Wechsel werden alle anderen Sitzungen abgemeldet und laufende KI-Agenten getrennt. Wer dein altes Passwort kannte, könnte sich einen Schlüssel angelegt haben – darum werden die Schlüssel standardmäßig mit widerrufen.</p>
       </fieldset>
+      ${ipShareHtml()}
       ${inviteFieldsetHtml()}
       ${unlFieldsetHtml()}
       ${privacyFieldsetHtml()}
@@ -193,6 +195,7 @@ export function openSettings() {
   bindAgentKeys(el);
   bindTaby(el);
   bindPrivacy(el, () => close());
+  bindIpShare(el);
   el.querySelector('#sSound').addEventListener('change', (e) => {
     setSound(e.target.checked);
     if (e.target.checked) { unlockSound(); playConfirm({ force: true }); }
