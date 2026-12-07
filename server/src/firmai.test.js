@@ -181,7 +181,7 @@ test('Mit Sprachmodell: Texte werden nachgereicht, geprüft, gespeichert und nic
   const calls = stub(g, (sys, user) => {
     if (/Brief zum Quartalsbericht/.test(sys)) {
       const erg = /"ergebnis":"([^"]+)"/.exec(user)?.[1] ?? '';
-      return mode === 'zahl' ? 'Wir haben das Ergebnis um 37 Prozent gesteigert. Das freut uns sehr und wir danken dem ganzen Team für die Arbeit. Alles läuft nach Plan, und wir bleiben bei unserer Linie.' : `Wir blicken auf ein bewegtes Quartal zurück. Am Ende steht ein Ergebnis von ${erg}. Den Weg dorthin zeigt die Gewinnbrücke. Wir bleiben bei unserem Kurs.`;
+      return mode === 'zahl' ? 'Wir haben das Ergebnis um 9173 Prozent gesteigert. Das freut uns sehr und wir danken dem ganzen Team für die Arbeit. Alles läuft nach Plan, und wir bleiben bei unserer Linie.' : `Wir blicken auf ein bewegtes Quartal zurück. Am Ende steht ein Ergebnis von ${erg}. Den Weg dorthin zeigt die Gewinnbrücke. Wir bleiben bei unserem Kurs.`;
     }
     if (/Gründer-Coach/.test(sys)) return 'Schaut euch die Lage in Ruhe an und entscheidet in der nächsten Vorstandssitzung bewusst.';
     if (/Werdegänge/.test(sys)) {

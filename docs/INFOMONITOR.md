@@ -726,7 +726,7 @@ Je Gerät (Infomonitor → Gerät → Firmware): **Nachts** (Vorgabe; in der Nac
 beim nächsten planmäßigen Abruf auch außerhalb, `UPD_WAIT_MAX_MS`), **Sofort**, **Nur am
 Netzteil** (ohne Rückfall). `X-Firmware-Target` kommt nur, wenn (1) der Abruf planmäßig ist (`X-Wake` nicht `button`), (2) ab 1.4.0 seit dem
 letzten Tastendruck mindestens 300 s vergangen sind (`ui`) und (3) das Fenster offen ist. Die Spielleitung kann je Gerät „Update
-erzwingen“ (Admin → Betrieb → Infomonitore): dann gilt (3) nicht, (1) und (2) schon. Rückfall nach Fehlstarts und „Update
+erzwingen“ (Admin → Betrieb → Infomonitore): dann gilt (3) nicht, (1) und (2) schon. Bei **Sofort** gelten (1) bis (3) nicht: das Update kommt beim nächsten Abruf, auch nach Tastendruck. Rückfall nach Fehlstarts und „Update
 erneut versuchen“ bleiben wie bisher. Firmware bis 1.3.2 meldet kein `ui`; sie bekommt das Update im Fenster bei einem
 planmäßigen Abruf. Beim Gerät steht „Update X nachts“ bzw. „am Netzteil“, solange es wartet.
 

@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.113.2', date: '2026-12-07', title: 'Infomonitor: Update „Sofort“ wirklich sofort', items: [
+    { type: 'fix', text: 'Update-Fenster „Sofort“: das Update kommt jetzt beim nächsten Abruf, auch direkt nach einem Tastendruck und auf Firmware vor 1.4.0 – vorher wartete es auf den nächsten planmäßigen Abruf ohne Bedienung' },
+  ] },
   { version: '0.113.1', date: '2026-12-07', title: 'Infomonitor: Bedienung auf zwei Seiten', items: [
     { type: 'fix', text: 'Infomonitor-Seite „Bedienung“ lief unten in Fußzeile und QR-Code: jetzt zwei Seiten – „Tasten“ (Aufwecken, Schnellwahl, alle Tasten mit Haltezeiten) und „Gesten & Tipps“ (Gesten beim Einschalten, Hinweise)' },
     { type: 'besser', text: 'Wer die Bedienungsseite schon eingeschaltet hatte, bekommt die zweite Seite automatisch direkt dahinter' },

@@ -213,6 +213,13 @@ test('Update-Fenster: sofort/nachts/Netzteil, nie während der Bedienung, Spiell
   assert.equal(dv.frame(d, p, { page: 1, wake: 'timer' }).firmware, null);
   dv.report(d, { fw: '1.4.0', battery: '80', diag: 'ui=900;ch=1' });
   assert.equal(dv.frame(d, p, { page: 1, wake: 'timer' }).firmware, '1.5.0');
+  // „Sofort“: beim nächsten Abruf, auch direkt nach einem Tastendruck und auf Firmware vor 1.4.0
+  dv.setOpt(p, d.id, { upd: 'sofort' });
+  dv.report(d, { fw: '1.4.0', battery: '80', diag: 'ui=5;ch=0' });
+  assert.equal(dv.frame(d, p, { page: 1, wake: 'button' }).firmware, '1.5.0', 'sofort auch nach Tastendruck');
+  dv.report(d, { fw: '1.3.2', battery: '80' });
+  assert.equal(dv.frame(d, p, { page: 1, wake: 'button' }).firmware, '1.5.0', 'sofort auch auf 1.3.2 nach Tastendruck');
+  dv.report(d, { fw: '1.4.0', battery: '80' });
   // Spielleitung erzwingt (kritisches Update): ohne Fenster, aber weiter nie während der Bedienung
   dv.setOpt(p, d.id, { upd: 'nachts' });
   dv.report(d, { fw: '1.4.0', battery: '80', diag: 'ui=900;ch=0' });

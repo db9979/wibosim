@@ -84,7 +84,7 @@ export const OPT_LIMITS = { fullEvery: [2, 50], slideMin: [1, 30] };
 /** ab 1.4.0: volles Bild spätestens alle so viele Minuten (Teilaktualisierung „Test“, gegen Geisterbilder) */
 export const FULL_MIN_STEPS = [10, 30, 60, 120];
 /** ab 1.4.0: wann ein Firmware-Update installiert werden darf */
-export const UPD_MODES = Object.freeze({ sofort: 'Sofort (beim nächsten planmäßigen Abruf)', nachts: 'Nachts (in der Nachtruhe)', netzteil: 'Nur am Netzteil' });
+export const UPD_MODES = Object.freeze({ sofort: 'Sofort (beim nächsten Abruf, auch nach Tastendruck)', nachts: 'Nachts (in der Nachtruhe)', netzteil: 'Nur am Netzteil' });
 /** „nachts“ wartet höchstens so lange; danach kommt das Update beim nächsten planmäßigen Abruf ohne Bedienung */
 export const UPD_WAIT_MAX_MS = 48 * 3600_000;
 /** ohne Nachtruhe gilt für „nachts“ dieses Fenster (Stunden) */
@@ -859,6 +859,8 @@ export class Devices {
   /** darf das Gerät bei diesem Abruf ein Update bekommen? Nur planmäßig (Wecker; ältere Firmware ohne X-Wake zählt so) und ab
    *  1.4.0 nur nach IDLE_UPDATE_S ohne Tastendruck (X-Diag ui) – dazu das Update-Fenster */
   updAllowed(d, { wake = '', now = this.now() } = {}) {
+    // „Sofort“ heißt sofort: beim nächsten Abruf, auch direkt nach einem Tastendruck (der Spieler hat es so gewählt)
+    if (optOf(d).upd === 'sofort') return true;
     if (wake === 'button') return false;
     if (fw14(d)) {
       const ui = Number.isFinite(d.kv?.ui) && now - (d.kv.at ?? 0) < 120_000 ? d.kv.ui : -1;
