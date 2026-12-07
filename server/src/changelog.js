@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.114.4', date: '2026-12-07', title: 'Weltnachrichten richtig eingeordnet', items: [
+    { type: 'fix', text: 'Echte Meldungen aus Nahost, Afrika, Amerika und Ozeanien gelten nicht mehr als Inland. Russland, die Ukraine, die Türkei und weitere europäische Länder zählen zu Europa. Meldungen über Parteien, Bundesländer und Städte ohne Ländernamen zählen zum Inland. Das betrifft die Einordnung auf dem Infomonitor und die Wirkung auf Wiborien.' },
+  ] },
   { version: '0.114.3', date: '2026-12-07', title: 'Infomonitor-Firmware 1.4.2: Update-Hänger behoben', items: [
     { type: 'fix', text: 'Infomonitor (Firmware 1.4.2): Nach dem Aufwachen werden alle im Tiefschlaf gesperrten Anschlüsse wieder freigegeben, damit Display und Tasten sicher reagieren.' },
     { type: 'fix', text: 'Infomonitor: Schlägt ein Update fehl, bleibt nicht mehr „wird installiert“ stehen; das Gerät zeigt „Update fehlgeschlagen“ und läuft mit der bisherigen Firmware weiter.' },

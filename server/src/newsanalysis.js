@@ -578,14 +578,29 @@ const US_RATES_TO_USD = 0.6;
 const REGION_WORDS = {
   inland: ['deutschland', 'deutschlands', 'deutsche', 'deutschen', 'deutscher', 'deutsches', 'bundesregierung', 'bundesbank', 'bundestag', 'bundesrat',
     'bundesagentur', 'bundeskanzler*', 'bundesminister*', 'bundesfinanzminister*', 'bundeswirtschaftsminister*', 'kanzler', 'kanzlerin', 'berlin', 'dax', 'mdax', 'sdax',
-    'ifo*', 'destatis', 'wiborien*', 'wiborisch*', 'hierzulande', 'inland', 'inlands*'],
+    'ifo*', 'destatis', 'wiborien*', 'wiborisch*', 'hierzulande', 'inland', 'inlands*',
+    // Politik und Länder (Meldungen ohne Ländernamen: „CDU-Abweichler“, „Sachsen-Anhalt“, „Parteitag der Grünen“)
+    'cdu', 'csu', 'spd', 'grüne', 'grünen', 'afd', 'fdp', 'bsw', 'landtag*', 'bundesland', 'bundesländer*', 'bundeswehr', 'bundespräsident*',
+    'steinmeier', 'merz', 'bayern', 'baden-württemberg', 'nordrhein-westfalen', 'nrw', 'niedersachsen', 'hessen', 'sachsen', 'sachsen-anhalt',
+    'thüringen', 'brandenburg', 'mecklenburg-vorpommern', 'schleswig-holstein', 'rheinland-pfalz', 'saarland', 'hamburg', 'bremen', 'münchen',
+    'köln', 'frankfurt', 'stuttgart', 'düsseldorf', 'leipzig', 'dresden', 'hannover', 'papenburg', 'ems'],
   europa: ['eu', 'europa', 'europas', 'europäisch*', 'eurozone', 'euroraum*', 'euroländer*', 'eurogruppe', 'brüssel', 'ezb', 'lagarde', 'eurostat', 'eukommission',
     'frankreich*', 'französisch*', 'paris', 'italien*', 'spanien*', 'österreich*', 'wien', 'schweiz*', 'niederlande', 'polen', 'benelux', 'großbritannien', 'britisch*',
-    'london', 'atx', 'smi'],
+    'london', 'atx', 'smi', 'belgien*', 'dänemark*', 'dänisch*', 'kopenhagen', 'schweden*', 'schwedisch*', 'norwegen*', 'finnland*', 'irland*',
+    'portugal*', 'azoren', 'griechenland*', 'tschechien*', 'ungarn*', 'rumänien*', 'bulgarien*', 'kroatien*', 'serbien*', 'slowakei', 'zypern*',
+    'nordzypern', 'baltikum', 'litauen', 'lettland', 'estland', 'macron', 'meloni', 'le pen', 'von der leyen', 'kallas', 'eu-kommission',
+    'eu-parlament', 'europaparlament*', 'nato', 'russland*', 'russisch*', 'moskau', 'kreml', 'putin', 'ukraine*', 'ukrainisch*', 'kiew', 'selenskyj',
+    'belarus', 'türkei', 'türkisch*', 'erdogan'],
   usa: ['usa', 'us', 'amerika', 'amerikas', 'amerikanisch*', 'vereinigte staaten', 'vereinigten staaten', 'washington', 'trump*', 'biden', 'fed', 'federal reserve',
     'usnotenbank*', 'powell', 'wall street', 'nasdaq', 'dow jones', 'weißen haus', 'weiße haus', 'kalifornien', 'texas', 'arizona', 'silicon valley', 'new york'],
   asien: ['china', 'chinas', 'chinesisch*', 'peking', 'shanghai', 'hongkong', 'japan*', 'tokio', 'südkorea*', 'korea*', 'taiwan*', 'indien*', 'asien*', 'asiatisch*'],
-  welt: ['weltwirtschaft*', 'weltweit*', 'global*', 'welthandel*', 'weltmarkt*', 'weltkonjunktur', 'iwf', 'g7', 'g20', 'wto', 'weltbank', 'opec*'],
+  welt: ['weltwirtschaft*', 'weltweit*', 'global*', 'welthandel*', 'weltmarkt*', 'weltkonjunktur', 'iwf', 'g7', 'g20', 'wto', 'weltbank', 'opec*',
+    // übrige Welt: Nahost, Afrika, Lateinamerika, Ozeanien, Kanada
+    'israel*', 'israelisch*', 'gaza*', 'gazastreifen', 'hamas', 'hisbollah', 'netanjahu', 'nahost*', 'nahen osten', 'naher osten', 'westjordanland',
+    'libanon*', 'syrien*', 'iran*', 'iranisch*', 'teheran', 'irak*', 'saudi-arabien', 'saudi*', 'jemen', 'katar', 'emirate', 'ägypten*', 'afrika*',
+    'afrikanisch*', 'nigeria', 'südafrika', 'kenia', 'sudan', 'äthiopien', 'lateinamerika*', 'südamerika*', 'brasilien*', 'argentinien*', 'mexiko*',
+    'venezuela*', 'kolumbien*', 'chile*', 'peru', 'kuba', 'kanada*', 'kanadisch*', 'carney', 'australien*', 'australisch*', 'sydney', 'bondi',
+    'neuseeland', 'pakistan*', 'afghanistan*', 'vereinte nationen', 'uno', 'un', 'un-sicherheitsrat'],
 };
 const REGION_LEX = Object.entries(REGION_WORDS).flatMap(([r, ws]) => ws.map((w) => ({ ...compile(w), v: r })));
 const EUROPE_LEX = REGION_LEX.filter((e) => e.v === 'inland' || e.v === 'europa');

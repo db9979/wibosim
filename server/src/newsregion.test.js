@@ -106,3 +106,16 @@ test('Region: Weltmarktpreise wirken unabhängig vom Ort voll', () => {
   const j = analyze('US-Arbeitsmarkt legt kräftig zu');
   assert.ok(j.topics.labor > 0 && j.topics.labor <= 0.4, JSON.stringify(j.topics));
 });
+
+test('Region: Nahost, Afrika, Amerika und Ozeanien sind Ausland; Parteien und Länder Inland (0.114.4)', () => {
+  const r = (t) => detectRegion(t).region;
+  assert.equal(r('Israel meldet Tötung des Hamas-Militärchefs im Gazastreifen'), 'welt');
+  assert.equal(r('Führt die Inflation im Iran zu einer Ernährungskrise?'), 'welt');
+  assert.equal(r('Gedenken an Terroranschlag vom Bondi Beach'), 'welt');
+  assert.equal(r('Mark Carney erhält Internationalen Karlspreis 2027'), 'welt');
+  assert.equal(r('Kallas kritisiert Trump und Kushner wegen Putin'), 'europa');
+  assert.equal(r('Russisches Atominstitut: Tote nach Störfall'), 'europa');
+  assert.equal(r('Sachsen-Anhalt: CDU schickt eigene Kandidatin ins Rennen'), 'inland');
+  assert.equal(r('Parteitag der Grünen: Jetzt vor allem die Demokratie verteidigen'), 'inland');
+  assert.equal(r('Steinmeier setzt auf Vertrauensbildung im Nahen Osten'), 'inland', 'Inland vor Ausland');
+});
