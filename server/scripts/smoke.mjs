@@ -1,7 +1,7 @@
 // Browser-Smoketest (Team Wache): startet einen eigenen Server mit frischen Testdaten im Turbo-Modus, registriert einen
-// Spieler, öffnet alle Hauptansichten auf Desktop (1440 px) und iPhone-Größe, gibt eine Order über das Orderticket auf
-// und öffnet die Admin-Hauptseiten. Jeder Seitenfehler (pageerror) und jede Konsolen-Fehlermeldung lässt den Test
-// scheitern (Exit-Code 1).
+// Spieler, öffnet alle Hauptansichten auf Desktop (1440 px) und iPhone-Größe samt einer Wochenendausgabe der Zeitung,
+// gibt eine Order über das Orderticket auf und öffnet die Admin-Hauptseiten. Jeder Seitenfehler (pageerror) und jede
+// Konsolen-Fehlermeldung lässt den Test scheitern (Exit-Code 1).
 //
 //   node scripts/smoke.mjs [--shots ordner] [--only desk|phone] [--keep]
 //
@@ -10,12 +10,12 @@
 // wird am Ende beendet; der laufende Spielserver wird nicht berührt.
 import { parseArgs } from 'node:util';
 import { createRequire } from 'node:module';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import net from 'node:net';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const { values: a } = parseArgs({ options: {
   shots: { type: 'string', default: '' }, only: { type: 'string', default: '' }, keep: { type: 'boolean', default: false },
@@ -45,12 +45,20 @@ const BASE = `http://127.0.0.1:${port}`;
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-smoke-'));
 const srvLog = path.join(dataDir, 'server.log');
 const out = fs.openSync(srvLog, 'a');
-const srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(ROOT, 'src', 'index.js')], {
-  // BOT_DETECT=off: der ferngesteuerte Browser würde sonst (richtig) als Automatisierung erkannt
-  env: { ...process.env, PORT: String(port), DATA_DIR: dataDir, TIME_MODE: 'turbo', NODE_ENV: 'test', ADMIN_SETUP_CODE: 'smoketest', BOT_DETECT: 'off',
-    NEWS_FEEDS: `${BASE}/keine-feeds`, UPDATE_CHECK: 'off', ENERGY: 'off', LLM_URL: '' },
-  stdio: ['ignore', out, out],
-});
+// BOT_DETECT=off: der ferngesteuerte Browser würde sonst (richtig) als Automatisierung erkannt
+const srvEnv = { ...process.env, PORT: String(port), DATA_DIR: dataDir, TIME_MODE: 'turbo', NODE_ENV: 'test', ADMIN_SETUP_CODE: 'smoketest', BOT_DETECT: 'off',
+  NEWS_FEEDS: `${BASE}/keine-feeds`, UPDATE_CHECK: 'off', ENERGY: 'off', LLM_URL: '' };
+// Vorab eine Wochenendausgabe der Zeitung ablegen (im Turbo erscheinen sonst nur Abendausgaben), damit der Schritt
+// „Zeitung“ unten auch die Rubriken der Ausgaben nach Kalender zeichnet
+const seed = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', '--input-type=module', '-e', `
+  const { Store } = await import(${JSON.stringify(pathToFileURL(path.join(ROOT, 'src', 'store.js')).href)});
+  const { Game } = await import(${JSON.stringify(pathToFileURL(path.join(ROOT, 'src', 'game.js')).href)});
+  const g = new Game({ store: new Store(process.env.DATA_DIR) });
+  console.log(g.press.publish({ kind: 'wochenende' }).id);
+  g.flush(true);
+  setTimeout(() => process.exit(0), 300);`], { env: srvEnv, encoding: 'utf8', timeout: 60_000 });
+const paperId = seed.status === 0 ? seed.stdout.trim().split('\n').at(-1) : '';
+const srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(ROOT, 'src', 'index.js')], { env: srvEnv, stdio: ['ignore', out, out] });
 let failed = false;
 const errors = [];
 const finish = async (code) => {
@@ -117,6 +125,28 @@ try {
     }
     log(`${dk}: ${opened} Ansichten geöffnet`);
     if (opened < 8) errors.push(`[${dk}] nur ${opened} Ansichten gefunden`);
+
+    // ---------------------------------------------------------------- Zeitung: Wochenendausgabe aus dem Archiv
+    where = `${dk}/zeitung`;
+    if (!paperId) errors.push(`[${where}] Wochenendausgabe ließ sich nicht anlegen: ${(seed.stderr || seed.error?.message || '').slice(-300)}`);
+    else {
+      await page.evaluate(() => {
+        ([...document.querySelectorAll('[data-act="view"][data-view="news"]')].find((x) => x.offsetParent !== null) ?? document.querySelector('[data-act="view"][data-view="news"]'))?.click();
+      });
+      await page.waitForTimeout(300);
+      await page.evaluate(() => document.querySelector('[data-act="newsTab"][data-tab="paper"]')?.click());
+      const sel = `.pr-archive [data-act="paperIssue"][data-id="${paperId}"]`;
+      const ok = await page.waitForSelector(sel, { state: 'attached', timeout: 10_000 }).then(() => true).catch(() => false);
+      if (!ok) errors.push(`[${where}] Wochenendausgabe ${paperId} fehlt im Archiv`);
+      else {
+        await page.evaluate((sel) => document.querySelector(sel).click(), sel);
+        const shown = await page.waitForSelector('.pr-paper.pr-ed-wochenende .pr-ed', { timeout: 10_000 }).then((h) => h.textContent()).catch(() => '');
+        if (shown.trim() !== 'Wochenendausgabe') errors.push(`[${where}] Wochenendausgabe wird nicht angezeigt`);
+        else log(`${dk}: Zeitung – Wochenendausgabe geöffnet`);
+        await clean();
+        await shot('zeitung');
+      }
+    }
 
     // ---------------------------------------------------------------- Order über das Orderticket
     where = `${dk}/order`;

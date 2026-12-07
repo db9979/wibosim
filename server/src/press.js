@@ -138,9 +138,12 @@ export const PAPER_TEXT_KEYS = [...new Set([...Object.keys(PAPER_JOBS), 'pop', .
 const pct = (x, d = 2) => `${x >= 0 ? '+' : '−'}${Math.abs(x).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d })}\u00a0%`;
 const nf = (x, d = 1) => Number(x).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
 
+/** Anzahl mit Einzahl/Mehrzahl: cnt(1, 'Wert stieg', 'Werte stiegen') → „1 Wert stieg“ */
+const cnt = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
 /** Marktbericht der Zeitung (Vorlage) aus Index, Marktbreite und den ersten Gewinnern/Verlierern; auch für kirepair.js */
 export function paperMarketText({ index, breadth, up = [], down = [], rate = null }) {
-  const parts = [`WIBO-10: ${fmt(index.value)} Punkte (${pct(index.change)}). ${breadth.up > breadth.down * 1.5 ? 'Die Käufer waren klar in der Überzahl' : breadth.down > breadth.up * 1.5 ? 'Die Verkäufer waren klar in der Überzahl' : 'Gewinner und Verlierer hielten sich ungefähr die Waage'}: ${breadth.up} Werte im Plus, ${breadth.down} im Minus.`];
+  const parts = [`WIBO-10: ${fmt(index.value)} Punkte (${pct(index.change)}). ${breadth.up > breadth.down * 1.5 ? 'Die Käufer waren klar in der Überzahl' : breadth.down > breadth.up * 1.5 ? 'Die Verkäufer waren klar in der Überzahl' : 'Gewinner und Verlierer hielten sich ungefähr die Waage'}: ${cnt(breadth.up, 'Wert', 'Werte')} im Plus, ${breadth.down} im Minus.`];
   if (up[0]) parts.push(`An der Spitze stand ${up[0].name} mit ${pct(up[0].change)}.`);
   if (down[0]) parts.push(`Schlusslicht war ${down[0].name} mit ${pct(down[0].change)}.`);
   if (Number.isFinite(rate)) parts.push(`Der Leitzins der Zentralbank liegt bei ${nf(rate, 2)} %.`);
@@ -193,7 +196,7 @@ export function paperFallback(issue, key) {
   if (key === 'lead') {
     const idxAt = `${fmt(ix.value)} Punkten (${pct(ix.change ?? 0)})`;
     if (rest.symbol) return { ...rest, text: `${rest.kicker} stand im Mittelpunkt des Handelstags. Der Gesamtmarkt: WIBO-10 bei ${idxAt}.`, by: 'vorlage' };
-    const parts = [`Der Leitindex WIBO-10 schloss bei ${idxAt}.`, `${br.up} Werte stiegen, ${br.down} fielen.`];
+    const parts = [`Der Leitindex WIBO-10 schloss bei ${idxAt}.`, `${cnt(br.up, 'Wert stieg', 'Werte stiegen')}, ${cnt(br.down, 'fiel', 'fielen')}.`];
     const [best, worst] = issue.sectors ?? [];
     if (best && worst) parts.push(`Stärkste Branche war ${best.name} (${pct(best.change)}), am schwächsten zeigte sich ${worst.name} (${pct(worst.change)}).`);
     return { ...rest, text: parts.join(' '), by: 'vorlage' };
@@ -515,7 +518,7 @@ export class Press {
         ? (idxChg > 0 ? pick(['Kursfeuerwerk an der Börse Wiborien', 'Käufer geben den Ton an', 'Kräftiger Schub für den WIBO-10'], seed) : pick(['Ausverkauf an der Börse Wiborien', 'Verkäufer haben das Sagen', 'Schwarzer Tag für den WIBO-10'], seed))
         : (Math.abs(idxChg) < 0.3 ? pick(['Ruhiger Handelstag in Wiborien', 'Börse tritt auf der Stelle', 'Abwarten an der Börse'], seed) : idxChg > 0 ? pick(['WIBO-10 legt zu', 'Freundlicher Handel in Wiborien'], seed) : pick(['WIBO-10 gibt nach', 'Leichte Verluste in Wiborien'], seed));
       const parts = [`Der Leitindex WIBO-10 schloss bei ${idxAt}.`];
-      parts.push(`${breadth.up} Werte stiegen, ${breadth.down} fielen.`);
+      parts.push(`${cnt(breadth.up, 'Wert stieg', 'Werte stiegen')}, ${cnt(breadth.down, 'fiel', 'fielen')}.`);
       if (bestSec && worstSec && bestSec !== worstSec) parts.push(`Stärkste Branche war ${bestSec.name} (${pct(bestSec.change)}), am schwächsten zeigte sich ${worstSec.name} (${pct(worstSec.change)}).`);
       if (top) parts.push(`Gesprächsthema des Tages: ${dot(cleanText(top.title, 200))}`);
       lead = { kicker: 'Markt', title, text: parts.join(' '), by: 'vorlage' };
@@ -727,7 +730,7 @@ export class Press {
     const others = indices.filter((i) => i.id !== 'WIBO10');
     const wp = [];
     if (others.length) wp.push(`Im Wochenvergleich: ${others.map((i) => `${i.name} ${pct(i.change)}`).join(', ')}.`);
-    wp.push(`${mv.breadth.up} Werte legten ${span} zu, ${mv.breadth.down} gaben nach.`);
+    wp.push(`${cnt(mv.breadth.up, 'Wert legte', 'Werte legten')} ${span} zu, ${cnt(mv.breadth.down, 'gab', 'gaben')} nach.`);
     if (best && worst && best !== worst) wp.push(`Am besten lief die Branche ${best.name} (${pct(best.change)}), am schwächsten ${worst.name} (${pct(worst.change)}).`);
     wp.push(basis);
     const week = { title: 'Die Woche an der Börse', text: wp.join(' '), by: 'vorlage' };
