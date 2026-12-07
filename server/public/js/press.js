@@ -1,4 +1,5 @@
-// Presse: Meldungstexte zu Firmenmeldungen (nachgereicht) und die Börsenzeitung „Die Schlussglocke“ mit Archiv.
+// Presse: Meldungstexte zu Firmenmeldungen (nachgereicht) und die Börsenzeitung „Die Schlussglocke“ mit Archiv –
+// Abendausgabe nach Handelsschluss sowie Wochenend-, Sonntags-, Feiertags- und Morgenausgabe mit eigenen Rubriken.
 // Texte vom Sprachmodell tragen ein kleines „KI“-Kürzel; ohne Modell erscheinen die aus Spieldaten gesetzten Vorlagen.
 import { art } from './art.js';
 import { S, changed, loggedIn } from './state.js';
@@ -52,8 +53,26 @@ function article(a, { cls = '', h = 'h3' } = {}) {
   return `<article class="pr-art ${cls}"><${h} class="pr-h">${esc(a.title)}</${h}><p class="pr-txt">${txt(a.text)} ${kiTag(a.by)}</p></article>`;
 }
 
+const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+/** Kalendertag „2026-12-12“ als „Sa 12.12.26“ (im Turbo „T…“: Handelstag der Ausgabe) */
+export function dateLbl(date, day) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(date ?? ''));
+  if (!m) return dayLbl(day, { wd: true });
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return `${WD[d.getUTCDay()]} ${m[3]}.${m[2]}.${m[1].slice(2)}`;
+}
+/** Ausgabe zum Handelsschluss (Abend, Vorab) oder nach Kalender (Wochenende, Sonntag, Feiertag, Morgen)? */
+const isDaily = (x) => !x?.kind || x.kind === 'abend' || x.kind === 'vorab';
+const EDITION = { abend: 'Abendausgabe', vorab: 'Vorabausgabe', wochenende: 'Wochenendausgabe', sonntag: 'Sonntagsausgabe', feiertag: 'Feiertagsausgabe', morgen: 'Morgenausgabe' };
+const KIND_SHORT = { abend: 'Abend', vorab: 'Vorab', wochenende: 'Wochenende', sonntag: 'Sonntag', feiertag: 'Feiertag', morgen: 'Morgen' };
+export const editionLbl = (x) => x?.edition ?? EDITION[x?.kind] ?? EDITION.abend;
+
 /** Zeitpunkt der Zahlen in der Kopfzeile: „Stand: Schluss Fr 04.12.26“ oder „Stand: Fr 04.12.26, 14:32 Uhr“ */
 export function standLbl(x) {
+  if (!isDaily(x)) {
+    const t = Number.isFinite(x.ts) ? new Date(x.ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '';
+    return `${dateLbl(x.date, x.day)}${t ? `, ${t} Uhr` : ''}`;
+  }
   const d = dayLbl(x.day, { wd: true });
   if (x.close == null) return x.kind === 'abend' ? `Stand: Schluss ${d}` : d;   // ältere Ausgaben ohne Angabe
   if (x.close) return `Stand: Schluss ${d}`;
@@ -73,24 +92,28 @@ export function paperHtml() {
       <p class="muted pr-off">${paper.enabled ? 'Die erste Ausgabe erscheint nach dem nächsten Handelsschluss.' : 'Die Börsenzeitung ist zurzeit abgeschaltet.'}</p></div>`;
   }
   const latest = paper.archive?.[0]?.id === x.id;
-  const edition = x.kind === 'vorab' ? 'Vorabausgabe' : 'Abendausgabe';
+  const edition = editionLbl(x);
   const lead = x.lead;
   const ix = x.index ?? {};
   const br = x.breadth ?? { up: 0, down: 0, flat: 0 };
   const tot = Math.max(1, br.up + br.down + br.flat);
   const archive = (paper.archive ?? []).map((a) => `<li><button type="button" class="pr-arch${a.id === x.id ? ' on' : ''}" data-act="paperIssue" data-id="${esc(a.id)}"${a.id === x.id ? ' aria-current="true"' : ''}>
-      <span class="pr-arch-nr">Nr. ${int(a.nr)}</span><span class="pr-arch-d">${esc(dayLbl(a.day, { wd: true }))}</span><span class="pr-arch-h">${esc(a.headline)}</span></button></li>`).join('');
-  return `<div class="pr-paper${x.by === 'ki' ? ' pr-has-ki' : ''}">
-    <header class="pr-mast">
+      <span class="pr-arch-nr">Nr. ${int(a.nr)} <span class="pr-arch-k pr-k-${esc(a.kind ?? 'abend')}">${esc(KIND_SHORT[a.kind] ?? a.edition ?? 'Abend')}</span></span><span class="pr-arch-d">${esc(isDaily(a) ? dayLbl(a.day, { wd: true }) : dateLbl(a.date, a.day))}</span><span class="pr-arch-h">${esc(a.headline)}</span></button></li>`).join('');
+  const head = `<header class="pr-mast">
       ${art('paper', { cls: 'pr-mast-art' })}
-      <div class="pr-mast-t"><h2 class="pr-name">${esc(x.name)}</h2><p class="pr-claim">${esc(paper.claim)}</p></div>
-      <p class="pr-line"><span>Nr. ${int(x.nr)}</span><span>${edition}</span><span>${esc(standLbl(x))}</span><span class="pr-line-ix">WIBO-10 <b class="num">${num(ix.value)}</b> ${mv(ix.change ?? 0)}</span></p>
+      <div class="pr-mast-t"><h2 class="pr-name">${esc(x.name)}</h2><p class="pr-claim">${esc(x.claim ?? paper.claim)}</p></div>
+      <p class="pr-line"><span>Nr. ${int(x.nr)}</span><span class="pr-ed pr-k-${esc(x.kind ?? 'abend')}">${esc(edition)}</span><span>${esc(standLbl(x))}</span><span class="pr-line-ix">${esc(x.indexLabel ?? 'WIBO-10')} <b class="num">${num(ix.value)}</b> ${mv(ix.change ?? 0)}</span></p>
     </header>
     ${latest ? '' : `<p class="pr-old">${icon('archive', { size: 14 })} Ältere Ausgabe aus dem Archiv · <button type="button" class="linkish" data-act="paperIssue" data-id="">Zur neuesten Ausgabe</button></p>`}
     <section class="pr-lead" aria-label="Aufmacher">
       ${lead.symbol ? `<button type="button" class="pr-lead-logo" data-act="sym" data-sym="${esc(lead.symbol)}" aria-label="${esc(lead.kicker)} öffnen">${logo(lead.symbol, { size: 56 })}</button>` : ''}
       <div><p class="pr-kicker">${esc(lead.kicker)}</p><h3 class="pr-lead-h">${esc(lead.title)}</h3><p class="pr-lead-t">${txt(lead.text)} ${kiTag(lead.by)}</p></div>
-    </section>
+    </section>`;
+  const foot = `<footer class="pr-foot small muted">Alle Zahlen stammen aus dem Spiel und gelten nur in Wiborien – keine Anlageberatung.${x.by === 'ki' ? ' Mit „KI“ markierte Texte hat ein Sprachmodell aus diesen Daten formuliert.' : ''} Erschienen ${esc(when(x.ts))}.</footer>
+    ${archive ? `<nav class="pr-archive" aria-label="Archiv der Börsenzeitung"><h3 class="pr-sub">Archiv</h3><ul>${archive}</ul></nav>` : ''}`;
+  if (!isDaily(x)) return `<div class="pr-paper pr-ed-${esc(x.kind)}${x.by === 'ki' ? ' pr-has-ki' : ''}">${head}${specialBody(x)}${foot}</div>`;
+  return `<div class="pr-paper${x.by === 'ki' ? ' pr-has-ki' : ''}">
+    ${head}
     <div class="pr-grid">
       <div class="pr-col">
         ${article(x.market, { cls: 'pr-market' })}
@@ -118,9 +141,61 @@ export function paperHtml() {
     </div>
     ${lettersSectionHtml(x)}
     <aside class="pr-comment" aria-label="Kommentar"><p class="pr-kicker">Kommentar der Redaktion</p><h3 class="pr-h">${esc(x.comment.title)}</h3><p class="pr-txt">${txt(x.comment.text)} ${kiTag(x.comment.by)}</p></aside>
-    <footer class="pr-foot small muted">Alle Zahlen stammen aus dem Spiel und gelten nur in Wiborien – keine Anlageberatung.${x.by === 'ki' ? ' Mit „KI“ markierte Texte hat ein Sprachmodell aus diesen Daten formuliert.' : ''} Erschienen ${esc(when(x.ts))}.</footer>
-    ${archive ? `<nav class="pr-archive" aria-label="Archiv der Börsenzeitung"><h3 class="pr-sub">Archiv</h3><ul>${archive}</ul></nav>` : ''}
+    ${foot}
   </div>`;
+}
+
+/** Kurzmeldungen (Firmen mit Logo, übrige Meldungen als Text) */
+function briefList(list, empty) {
+  if (!list?.length) return `<p class="muted small">${esc(empty)}</p>`;
+  return `<ul>${list.map((b) => `<li class="${b.s > 0 ? 'pos' : b.s < 0 ? 'neg' : ''}">${b.symbol
+    ? `<button type="button" class="pr-brief" data-act="sym" data-sym="${esc(b.symbol)}">${logo(b.symbol, { size: 20 })}<span>${esc(b.title)}</span></button>`
+    : `<span class="pr-brief pr-brief-t">${icon('news', { size: 16 })}<span>${esc(b.title)}</span></span>`}</li>`).join('')}</ul>`;
+}
+
+/** Termine (Ausblick der Wochenend-, Sonntags-, Feiertags- und Morgenausgabe) */
+function agendaHtml(a) {
+  if (!a) return '';
+  return `<section class="pr-art pr-agenda"><h3 class="pr-h">${esc(a.title ?? 'Termine')}</h3>
+    ${a.items?.length ? `<ul>${a.items.map((i) => `<li><span class="pr-ag-w">${esc(i.when ?? '')}</span><span class="pr-ag-t">${esc(i.title)}${i.detail ? ` <small class="muted">${esc(i.detail)}</small>` : ''}</span></li>`).join('')}</ul>`
+      : '<p class="muted small">Keine besonderen Termine im Kalender.</p>'}</section>`;
+}
+
+/** Tabelle mit Stand und Veränderung (Indizes im Wochenvergleich, Rohstoffe und WiboCoin) */
+function valueTable(title, rows, col, { link = false } = {}) {
+  if (!rows?.length) return '';
+  return `<section class="pr-art pr-vals"><h3 class="pr-h">${esc(title)}</h3><table class="pr-tbl"><thead><tr><th scope="col">Wert</th><th scope="col" class="num">Stand</th><th scope="col" class="num">${esc(col)}</th></tr></thead><tbody>
+    ${rows.map((r) => `<tr><th scope="row">${link && r.symbol ? `<button type="button" class="linkish" data-act="sym" data-sym="${esc(r.symbol)}">${esc(r.name)}</button>` : esc(r.name)}</th><td class="num">${num(r.value ?? r.last)}</td><td class="num">${mv(r.change ?? 0)}</td></tr>`).join('')}
+  </tbody></table></section>`;
+}
+
+/** Inhalt der Ausgaben nach Kalender: eigene Rubriken je Art */
+function specialBody(x) {
+  const ml = x.moversLabel ?? {};
+  const movers = (x.movers?.up?.length || x.movers?.down?.length) ? `<div class="pr-movers">
+      <section><h4 class="pr-sub">${icon('chart-up', { size: 15 })} ${esc(ml.up ?? 'Gewinner')}</h4><ul>${moverRows(x.movers?.up, 'Keine Gewinner.')}</ul></section>
+      <section><h4 class="pr-sub">${icon('chart-down', { size: 15 })} ${esc(ml.down ?? 'Verlierer')}</h4><ul>${moverRows(x.movers?.down, 'Keine Verlierer.')}</ul></section>
+    </div>` : '';
+  const sectors = x.sectorList?.length > 1 ? `<p class="pr-sec small">Branchen im Wochenvergleich: ${x.sectorList.map((s) => `<b>${esc(s.name)}</b> ${mv(s.change)}`).join(' · ')}</p>` : '';
+  const feature = x.feature ? `<article class="pr-art pr-feature">${x.feature.symbol ? `<button type="button" class="pr-feat-logo" data-act="sym" data-sym="${esc(x.feature.symbol)}" aria-label="Aktie öffnen">${logo(x.feature.symbol, { size: 36 })}</button>` : ''}
+      <p class="pr-kicker">${esc(x.feature.kicker ?? 'Hintergrund')}</p><h3 class="pr-h">${esc(x.feature.title)}</h3><p class="pr-txt">${txt(x.feature.text)} ${kiTag(x.feature.by)}</p></article>` : '';
+  const briefs = x.briefs ? `<section class="pr-art pr-briefs"><h3 class="pr-h">${x.kind === 'morgen' ? 'Über Nacht' : 'Meldungen seit dem letzten Schluss'}</h3>${briefList(x.briefs, 'Keine neuen Meldungen.')}</section>` : '';
+  return `<div class="pr-grid">
+      <div class="pr-col">
+        ${article(x.week, { cls: 'pr-market' })}${article(x.review, { cls: 'pr-market' })}${article(x.night, { cls: 'pr-market' })}${article(x.monday, { cls: 'pr-market' })}
+        ${valueTable(x.indicesTitle ?? 'Indizes', x.indices, ml.col ?? 'Woche')}
+        ${movers}${sectors}
+        ${valueTable('Rohstoffe und WiboCoin', x.assets, 'seit Schluss', { link: true })}
+        ${agendaHtml(x.agenda)}
+      </div>
+      <div class="pr-col">
+        ${briefs}
+        ${article(x.weekend, { cls: 'pr-weekend' })}
+        ${article(x.players, { cls: 'pr-players' })}${article(x.events, { cls: 'pr-evt' })}${article(x.politics, { cls: 'pr-pol' })}
+        ${feature}${article(x.next, { cls: 'pr-next' })}
+      </div>
+    </div>
+    ${x.comment ? `<aside class="pr-comment" aria-label="Kommentar"><p class="pr-kicker">Kommentar der Redaktion</p><h3 class="pr-h">${esc(x.comment.title)}</h3><p class="pr-txt">${txt(x.comment.text)} ${kiTag(x.comment.by)}</p></aside>` : ''}`;
 }
 
 /**
@@ -140,7 +215,7 @@ export function initPress({ render = () => {}, isOpen = () => false } = {}) {
     // Angemeldete bekommen den Hinweis je nach Einstellung vom Server (notifyprefs.js), Zuschauer wie bisher hier
     if (!m.update && !loggedIn() && document.visibilityState === 'visible' && Date.now() - lastToast > 30 * 60_000) {
       lastToast = Date.now();
-      toast(`Neue Ausgabe: „${m.headline}“`, 'info', { title: 'Die Schlussglocke', art: 'paper', ms: 6000 });
+      toast(`Neue Ausgabe: „${m.headline}“`, 'info', { title: m.edition && m.kind !== 'abend' && m.kind !== 'vorab' ? `Die Schlussglocke · ${m.edition}` : 'Die Schlussglocke', art: 'paper', ms: 6000 });
     }
   });
   document.addEventListener('click', (e) => {

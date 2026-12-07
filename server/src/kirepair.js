@@ -17,7 +17,7 @@ import { billSpeechTemplate, moreSpeechTemplate, debateNewsText, declarationTemp
 import { interviewTemplate } from './stageinterview.js';
 import { reviewStoryTemplate } from './stagereview.js';
 import { CHARACTERS } from './rivals.js';
-import { paperFallback } from './press.js';
+import { paperFallback, PAPER_TEXT_KEYS } from './press.js';
 import { cleanText } from './llmhub.js';
 import { pctDe } from './util.js';
 
@@ -137,7 +137,7 @@ export function repairNews(g) {
 }
 
 // ---------------------------------------------------------------- (f) Börsenzeitung „Die Schlussglocke“
-const PAPER_KEYS = ['lead', 'market', 'politics', 'players', 'events', 'pop', 'comment'];
+const PAPER_KEYS = PAPER_TEXT_KEYS;   // alle Ausgaben (Abend, Wochenende, Sonntag, Feiertag, Morgen)
 /** betroffene Teile gespeicherter Ausgaben: Vorlage zurück bzw. aus den Daten der Ausgabe neu gebaut (press.js) */
 export function repairPaper(g) {
   let n = 0;

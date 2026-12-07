@@ -452,6 +452,7 @@ registerDiagnose('nachrichten', (c) => {
     },
     budget: safe(() => g.newsBudget.view(Date.now())), sprachmodell: safe(() => c.ctx?.news?.status?.()),
     aktuell: ns.length, stichprobe: D?.sample ?? [],
+    zeitung: safe(() => g.press?.diagView?.()),   // Börsenzeitung: Ausgaben je Art, Erscheinen nach Kalender, Wochenbasis (press.js)
   };
 }, { label: 'RSS-Feeds und Nachrichtenwirkung (mit Region und Übertragung auf Wiborien)', covers: ['core:news', 'meta:press', 'modul:press', 'modul:newsBudget', 'kv:diagNews'] });
 

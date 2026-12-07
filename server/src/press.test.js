@@ -163,20 +163,21 @@ test('Zeitung mit werfendem Modell oder leerem Budget: Vorlage bleibt vollständ
   } finally { settings.game.pressPaperPerHour = 12; }
 });
 
-test('Archiv: begrenzt, Ausgabe desselben Tages wird ersetzt, Vorabausgabe bei leerem Archiv', async () => {
-  const { g } = setup();
+test('Archiv: begrenzt (Kalendertage), Ausgabe desselben Tages wird ersetzt, Vorabausgabe bei leerem Archiv', async () => {
+  let t = Date.now();
+  const g = new Game({ store: new Store(fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-pr-'))), now: () => t });
   const v0 = g.press.view();
   assert.equal(v0.issue.kind, 'vorab');
   assert.equal(g.press.onClose().nr, v0.issue.nr, 'gleicher Tag ersetzt');
   settings.game.pressPaperKeep = 3;
   try {
-    for (let i = 0; i < 5; i++) { g.day++; g.press.onClose(); }
+    for (let i = 0; i < 5; i++) { g.day++; t += settings.game.dayMs; g.press.onClose(); }   // je Ausgabe ein neuer Kalendertag (Turbo: T…)
     const v = g.press.view();
     assert.equal(v.archive.length, 3);
     assert.equal(v.issue.day, g.day);
     assert.equal(g.press.issue(v.archive[2].id).issue.day, g.day - 2);
     assert.throws(() => g.press.issue('gibt-es-nicht'), /nicht mehr im Archiv/);
-  } finally { settings.game.pressPaperKeep = 7; }
+  } finally { settings.game.pressPaperKeep = 8; }
   settings.game.pressPaper = false;
   try { assert.equal(g.press.onClose(), null); } finally { settings.game.pressPaper = true; }
 });
