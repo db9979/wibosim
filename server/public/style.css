@@ -3752,6 +3752,24 @@ ul.events li.ev-day:first-child { padding-top: 2px; }
 .pr-arch-nr { font-weight: 700; font-size: var(--fs-xs); }
 .pr-arch-d { font-size: var(--fs-xs); color: var(--muted); text-align: right; }
 .pr-arch-h { grid-column: 1 / -1; font-family: var(--pr-serif); font-size: var(--fs-sm); line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* Ausgaben nach Kalender (Wochenende, Sonntag, Feiertag, Morgen): Art im Archiv, Termine, Wertetabellen, Hintergrund */
+.pr-arch-k { margin-left: 4px; padding: 0 6px; border-radius: 99px; font-size: .7rem; font-weight: 650; color: var(--muted); background: var(--panel3); border: 1px solid var(--line); }
+.pr-k-wochenende, .pr-k-sonntag { color: var(--accent); }
+.pr-k-feiertag { color: var(--gold); }
+.pr-k-morgen { color: var(--up); }
+.pr-ed.pr-k-abend, .pr-ed.pr-k-vorab { color: inherit; }
+.pr-agenda ul { list-style: none; margin: 0; padding: 0; }
+.pr-agenda li { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); gap: 8px; padding: 5px 0; border-bottom: 1px dotted var(--pr-rule); font-size: var(--fs-sm); line-height: 1.4; }
+.pr-ag-w { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pr-tbl { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+.pr-tbl th, .pr-tbl td { padding: 4px 6px; border-bottom: 1px solid var(--line); text-align: left; font-weight: 500; }
+.pr-tbl thead th { font-size: var(--fs-xs); color: var(--muted); font-weight: 700; }
+.pr-tbl .num { text-align: right; white-space: nowrap; }
+.pr-feature { position: relative; padding: 12px 14px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--line); }
+.pr-feat-logo { float: right; margin: 0 0 6px 10px; padding: 0; border: 0; background: none; cursor: pointer; border-radius: 10px; }
+.pr-feat-logo:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.pr-brief-t { cursor: default; }
+.pr-brief-t:hover { background: none; }
 .pr-loading { opacity: .75; }
 .pr-off { margin: 14px 0; }
 @media (max-width: 760px) {
@@ -3903,6 +3921,9 @@ ul.events li.ev-day:first-child { padding-top: 2px; }
 .np-txt small { line-height: 1.35; overflow-wrap: anywhere; }
 .np-scope { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
 .np-scope select { max-width: 260px; padding: 5px 8px; min-height: 0; font-size: var(--fs-sm, 13px); }
+.np-paper { gap: 2px; }
+.np-paper .check { margin: 0; font-size: var(--fs-sm, 13px); }
+.np-paper .check small { margin-left: 2px; }
 .np-rel { font-size: 11px; }
 .np-cell { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 30px; }
 .np-na { color: var(--muted); opacity: .6; }

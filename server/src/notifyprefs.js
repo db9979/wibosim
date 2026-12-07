@@ -2,10 +2,13 @@
 // (gleicher Code im Browser). Hier: Einstellungen am Spieler lesen und speichern, „Bezug zum Rivalen“ für Interviews,
 // Hinweise an alle (Zeitung, Interviews) über den Posteingang verteilen und persönliche Live-Nachrichten
 // (Erfolg, Battle, Kursalarm …) mit den erlaubten Wegen versehen, damit der Client nur noch anzeigt.
-import { normPrefs, route, kindCat, einkCat, anyChannel } from '../public/js/notifycore.js';
+import { normPrefs, route, kindCat, einkCat, anyChannel, paperSub } from '../public/js/notifycore.js';
 import { notePaired, noteFill } from './eink/notes.js';
 
 export { kindCat, anyChannel };
+
+/** Hat der Spieler diese Zeitungsausgabe abonniert? (Hinweise und E-Mail; PAPER_KINDS in notifycore.js) */
+export const paperSubOf = (p, kind) => paperSub(prefsOf(p), kind);
 
 /** Live-Nachrichten an einzelne Spieler, die einen sichtbaren Hinweis auslösen → Kategorie */
 export const SEND_CAT = {
@@ -48,13 +51,13 @@ export function isRelated(g, p, rivalId, symbol = null) {
 
 /**
  * Wege für eine Meldung an einen Spieler. n.cat oder n.kind bestimmt die Kategorie; n.rel = {id, symbol} des Rivalen
- * (nur Interviews). Rivalen (Bots) bekommen alles wie bisher in den Posteingang.
+ * (nur Interviews); n.paperKind = Art der Zeitungsausgabe (nicht abonniert → kein Weg). Rivalen (Bots) bekommen alles wie bisher in den Posteingang.
  */
 export function routeFor(g, p, n) {
   const cat = n.cat ?? kindCat(n.kind) ?? einkCat(n.kind);   // einkCat: Pflichtmeldung mit eigener Infomonitor-Wahl
   if (p.rival) return route(null, null);
   const related = cat === 'interview' ? isRelated(g, p, n.rel?.id, n.rel?.symbol) : true;
-  const r = route(prefsOf(p), cat, { now: g.clock?.now?.() ?? Date.now(), tz: g.cfg?.timezone, related });
+  const r = route(prefsOf(p), cat, { now: g.clock?.now?.() ?? Date.now(), tz: g.cfg?.timezone, related, paper: n.paperKind ?? null });   // paperKind: Abo der Zeitungsausgabe
   if (r.eink && !notePaired(g, p.id)) r.eink = false;   // Infomonitor nur mit gekoppeltem Gerät
   return r;
 }

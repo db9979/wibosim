@@ -27,7 +27,7 @@ export const NOTIF_CATS = [
     kinds: ['firmdue'], ch: ['toast', 'inbox', 'push', 'eink'], def: { toast: true, inbox: true, push: true, eink: true } },
   { k: 'interview', label: 'Interviews', desc: 'Ein Rivale gibt einem Wirtschaftsmedium ein Interview.', ic: 'chat', art: 'chat',
     kinds: ['interview'], ch: ['toast', 'inbox', 'push', 'eink'], def: { toast: true, inbox: false, push: false, eink: false }, scope: true },
-  { k: 'paper', label: 'Zeitung', desc: 'Eine neue Ausgabe der „Schlussglocke“ ist erschienen.', ic: 'news', art: 'news',
+  { k: 'paper', label: 'Zeitung', desc: 'Eine neue Ausgabe der „Schlussglocke“ ist erschienen – welche Ausgaben du bekommst, wählst du darunter.', ic: 'news', art: 'news',
     kinds: ['paper'], ch: ['toast', 'inbox', 'push', 'eink'], def: { toast: true, inbox: false, push: false, eink: false } },
   { k: 'battle', label: 'Battles & Turniere', desc: 'Herausforderungen, Start und Ergebnis deiner Battles, Turnierrunden.', ic: 'swords', art: 'swords',
     kinds: ['battle', 'tournament'], ch: ['toast', 'inbox', 'push', 'eink'], def: { toast: true, inbox: true, push: true, eink: false } },
@@ -88,6 +88,27 @@ export const RELATED_HINT = 'Bezug heißt: Du folgst dem Rivalen, hattest ein Ba
 /** Team App: Was ein Push zu einer privaten Nachricht zeigt */
 export const DM_PREVIEWS = { sender: 'Nur den Absender', text: 'Absender und Textanfang' };
 
+/**
+ * Ausgaben der Börsenzeitung „Die Schlussglocke“, je Spieler einzeln abonnierbar (Hinweise und E-Mail). Gelesen werden
+ * können alle Ausgaben im Archiv; das Abo steuert nur die Zustellung. def = Vorgabe.
+ */
+export const PAPER_KINDS = [
+  { k: 'abend', label: 'Abendausgabe', when: 'nach jedem Handelsschluss', def: true },
+  { k: 'wochenende', label: 'Wochenendausgabe', when: 'samstags: Wochenrückblick', def: true },
+  { k: 'sonntag', label: 'Sonntagsausgabe', when: 'sonntags: Vorschau auf die Woche', def: true },
+  { k: 'feiertag', label: 'Feiertagsausgabe', when: 'an börsenfreien Werktagen', def: true },
+  { k: 'morgen', label: 'Morgenausgabe', when: 'vor der Eröffnung an Handelstagen', def: false },
+];
+const PAPER_KEYS = PAPER_KINDS.map((x) => x.k);
+/** Art einer Ausgabe → Abo-Schlüssel (die Vorabausgabe zählt zur Abendausgabe) */
+export const paperSubKey = (kind) => (PAPER_KEYS.includes(kind) ? kind : 'abend');
+/** Hat der Spieler diese Ausgabe abonniert? (prefs normalisiert oder roh; fehlt die Angabe: Vorgabe) */
+export function paperSub(prefs, kind) {
+  const k = paperSubKey(kind);
+  const v = prefs?.paper?.[k];
+  return typeof v === 'boolean' ? v : !!PAPER_KINDS.find((x) => x.k === k).def;
+}
+
 /** Meldungsart → Kategorie (null = Pflichtmeldung) */
 export const kindCat = (kind) => KIND_CAT[kind] ?? null;
 /** Meldungsart → Kategorie für den Infomonitor (auch Pflichtmeldungen; null = dort nicht vorgesehen) */
@@ -114,6 +135,7 @@ export function defaultPrefs() {
     c: Object.fromEntries(ALL_CATS.map((c) => [c.k, Object.fromEntries(c.ch.map((k) => [k, !!c.def[k]]))])),
     scope: { interview: 'related', dm: 'sender' },   // dm: Team App (Vorschau im Push; Sperrbildschirm: Vorgabe nur Absender)
     quiet: { on: false, from: '22:00', to: '07:00', tz: null, toast: false },
+    paper: Object.fromEntries(PAPER_KINDS.map((x) => [x.k, x.def])),   // Zeitungsausgaben im Abo
   };
 }
 
@@ -135,6 +157,7 @@ export function normPrefs(raw) {
   }
   if (Object.hasOwn(INTERVIEW_SCOPES, raw.scope?.interview)) out.scope.interview = raw.scope.interview;
   if (Object.hasOwn(DM_PREVIEWS, raw.scope?.dm)) out.scope.dm = raw.scope.dm;   // Team App
+  if (raw.paper && typeof raw.paper === 'object') for (const k of PAPER_KEYS) if (typeof raw.paper[k] === 'boolean') out.paper[k] = raw.paper[k];
   const q = raw.quiet;
   if (q && typeof q === 'object') {
     out.quiet.on = q.on === true;
@@ -181,15 +204,17 @@ const SYSTEM = Object.freeze({ toast: false, inbox: true, push: true, taby: fals
  * Infomonitor-Kategorien der Pflichtmeldungen (EINK_SYS_CATS): alle anderen Wege wie Pflichtmeldungen, eink nach Wahl.
  * @param {object} prefs normalisierte Einstellungen (normPrefs)
  * @param {string|null} cat
- * @param {{now?: number, tz?: string, related?: boolean}} [o] related: nur für Interviews
+ * @param {{now?: number, tz?: string, related?: boolean, paper?: string|null}} [o] related: nur für Interviews; paper: Art
+ *   der Zeitungsausgabe (Abo, PAPER_KINDS)
  * @returns {{toast:boolean, inbox:boolean, push:boolean, taby:boolean, eink:boolean, cat:string|null, quiet?:boolean}}
  */
-export function route(prefs, cat, { now = Date.now(), tz, related = true } = {}) {
+export function route(prefs, cat, { now = Date.now(), tz, related = true, paper = null } = {}) {
   const c = CAT[cat];
   if (!c) return { ...SYSTEM };
   const v = prefs?.c?.[cat] ?? {};
   if (c.sys) return { ...SYSTEM, eink: v.eink === true };
   const out = { cat, toast: false, inbox: false, push: false, taby: false, eink: false };
+  if (cat === 'paper' && paper && !paperSub(prefs, paper)) return out;   // diese Ausgabe nicht abonniert
   for (const k of CH_KEYS) out[k] = c.ch.includes(k) && v[k] === true;
   if (c.scope && prefs?.scope?.interview !== 'all' && !related) for (const k of CH_KEYS) out[k] = false;
   if (inQuiet(prefs?.quiet, now, tz)) {

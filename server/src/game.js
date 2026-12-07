@@ -412,6 +412,7 @@ export class Game {
     this.tickCount++;
     this.causes.set(null);
     dayFlow.phaseMachine(this, now);
+    try { this.press?.tick(now); } catch (e) { console.warn('[presse]', e.message); }   // Zeitung nach Kalender: Wochenende, Sonntag, Feiertag, Morgen (press.js)
     try { this.pw.tick(); } catch (e) { console.warn('[kurswächter]', e.message); }
     this.econ.step(dt, this.market.phase === 'continuous', this.afterHours());
     this.econ.stepQuotes(dt);

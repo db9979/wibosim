@@ -660,15 +660,36 @@ stammen aus dem Spiel. Alle Aktionen nur angemeldet, über WebSocket oder `POST 
 - Börsenzeitung „Die Schlussglocke“: Nach jedem Handelsschluss erscheint eine Ausgabe (sofort aus Spieldaten; das Modell
   ersetzt Aufmacher, Marktbericht, Politik und Kommentar, sobald geprüfte Texte da sind). Jede Zahl im Modelltext muss in
   den Spieldaten vorkommen, sonst bleibt die Vorlage.
-- Client → Server: `paper` (`id?`) → `{paper: {name, claim, enabled, issue, archive[{id, nr, day, season, ts, headline, by}]}}`.
+- Ausgaben nach Kalender (Zeitzone `timezone`, im Turbo keine): **Wochenendausgabe** samstags (Wochenrückblick: Indizes im
+  Wochenvergleich, Gewinner/Verlierer und Branchen der Woche, Meldungen seit dem Freitagsschluss, Wochenendhandel, Spieler der
+  Woche mit Battles/Turnieren, Politik der Woche, Termine der kommenden Woche, Wochenkommentar), **Sonntagsausgabe** (Termine der
+  Woche aus dem Ereigniskalender, Erwartung für Montag mit vorbörslicher Indikation, Rohstoffen und WiboCoin, Hintergrund im
+  Wochenwechsel: Firmenporträt, Branchenblick oder Rivalen-Interview), **Feiertagsausgabe** an börsenfreien Werktagen (Rückblick
+  auf den letzten Handelstag, Meldungen seither, nächster Handelstag) und **Morgenausgabe** an Handelstagen in der Vorbörse
+  (Meldungen der Nacht, vorbörsliche Indikationen, Termine des Tages). Jede Art erscheint je Kalendertag höchstens einmal (Zustand
+  `press.sched` im Meta-Stand, übersteht Neustarts); eine Ausgabe, die mehr als 4 Stunden überfällig ist, entfällt.
+  Wochenbasis des Rückblicks: Vortagesschlusskurse beim ersten Handelsschluss der Woche (`press.wk`).
+- Client → Server: `paper` (`id?`) → `{paper: {name, claim, enabled, issue, archive[{id, nr, day, date, kind, edition, season, ts, headline, by}]}}`.
   Ohne `id` die neueste Ausgabe (gibt es noch keine, entsteht eine Vorabausgabe aus dem aktuellen Stand).
-  `issue`: `{id, nr, day, season, ts, kind: abend|vorab, name, by: ki|vorlage, index {value, change}, breadth {up, down, flat},
-  lead {kicker, title, text, by, symbol?}, market {title, text, by}, movers {up[], down[]} ({symbol, name, last, change}),
+  `issue` (alle Arten): `{id, nr, day, date (Kalendertag YYYY-MM-DD, Turbo T…), season, ts, kind: abend|vorab|wochenende|sonntag|feiertag|morgen,
+  edition ("Abendausgabe" …), claim?, name, by: ki|vorlage, index {value, change}, indexLabel?, lead {kicker, title, text, by, symbol?}, comment? …}`.
+  Abend/Vorab (`id` = `<Saison>-<Handelstag>`): `breadth {up, down, flat}, market {title, text, by}, movers {up[], down[]} ({symbol, name, last, change}),
   sectors[{name, change}], briefs[{symbol, title, id, s}], politics {title, text, by}, comment {title, text, by},
-  macro {rate, inflation, gdp, unemployment} | null}`.
-- Server → Client: `paper {id, nr, day, headline, update?}` – neue Ausgabe bzw. Modelltexte nachgereicht.
-- Einstellungen (Bereich `game`, Gruppe „KI-Funktionen“): `pressNewsLlm`, `pressNewsPerHour`, `pressPaper`, `pressPaperLlm`,
-  `pressPaperPerHour`, `pressPaperKeep`.
+  macro {rate, inflation, gdp, unemployment} | null`.
+  Nach Kalender (`id` = `<Saison>-<Art>-<Datum>`): Textteile `week`, `review`, `night`, `monday`, `weekend`, `players`, `events`,
+  `politics`, `next`, `feature {kicker, title, text, by, symbol?}` (je nach Art), dazu `indices[{id, name, value, change}]`,
+  `movers` mit `moversLabel {title, up, down, col, price}`, `sectorList[{name, change}]`, `briefs[{symbol?, title, id, s}]`,
+  `assets[{symbol, name, last, change, kind}]`, `agenda {title, items[{ts, when, kind, title, detail, n?}]}`, `holiday` (Feiertag).
+  Ältere gespeicherte Ausgaben ohne `kind`/`date` werden beim Laden als Abendausgabe mit dem Kalendertag ihres `ts` übernommen.
+- Server → Client: `paper {id, nr, day, kind, edition, headline, update?}` – neue Ausgabe bzw. Modelltexte nachgereicht.
+- Abo je Spieler: `notifyPrefs.paper {abend, wochenende, sonntag, feiertag, morgen}` (Vorgabe: alle an außer `morgen`) – steuert
+  Hinweise (Kategorie „Zeitung“) und den Mailversand (zusätzlich zu `notify.paper`); gelesen werden können alle Ausgaben im Archiv.
+  Gespeichert über `PUT /api/me` (`{notifyPrefs}`).
+- Einstellungen (Bereich `game`, Gruppe „KI-Funktionen“): `pressNewsLlm`, `pressNewsPerHour`, `pressPaper` (Hauptschalter),
+  `pressPaperAbend`, `pressPaperWochenende` + `pressPaperWochenendeAt` (10:00), `pressPaperSonntag` + `pressPaperSonntagAt` (18:00),
+  `pressPaperFeiertag` + `pressPaperFeiertagAt` (10:00), `pressPaperMorgen` + `pressPaperMorgenMin` (30 min vor der Eröffnung,
+  frühestens zur Vorbörse), `pressPaperLlm`, `pressPaperPerHour`, `pressPaperKeep` (Archiv: Ausgaben der letzten so vielen
+  Kalendertage, Standard 8, höchstens 3 je Tag), `pressPaperMailWaitSec`.
 
 ## Erlebnis: Während du weg warst, Leserbriefe, Saisonziele
 

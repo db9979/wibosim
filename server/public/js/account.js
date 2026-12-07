@@ -139,7 +139,7 @@ export function openSettings() {
   const p = S.profile;
   if (!p) { openAuth(); return; }
   const n = p.notify ?? {};
-  const NOTI = { battle: 'Battle-Einladungen & -Ergebnisse', season: 'Saisonende & Rückblick', achievements: 'Neue Erfolge', margin: 'Margin-Warnungen & Margin Call', morning: 'Morgenbriefing (vor Börsenöffnung)', daily: 'Tagesbericht (nach Handelsschluss)', paper: 'Börsenzeitung „Die Schlussglocke“ (nach Handelsschluss)', messages: 'Neue Nachrichten von Spielern (wenn du nicht online bist)' };
+  const NOTI = { battle: 'Battle-Einladungen & -Ergebnisse', season: 'Saisonende & Rückblick', achievements: 'Neue Erfolge', margin: 'Margin-Warnungen & Margin Call', morning: 'Morgenbriefing (vor Börsenöffnung)', daily: 'Tagesbericht (nach Handelsschluss)', paper: 'Börsenzeitung „Die Schlussglocke“ (welche Ausgaben: Benachrichtigungen → Zeitung)', messages: 'Neue Nachrichten von Spielern (wenn du nicht online bist)' };
   const canNotify = 'Notification' in window;
   const { el, close } = openModal(`
     <h2>Profil &amp; Einstellungen</h2>
