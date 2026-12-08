@@ -15,6 +15,7 @@ import { TIERS } from './progress.js';
 import { registerTodo } from './todo.js';
 import { cleanText, clamp } from './util.js';
 import { seasonMs } from './game/consts.js';
+import { mentorIpos, mentorPoints } from './firmnet.js';
 
 /** Saisons je Karrierejahr (Jahreswertung) */
 export const YEAR_SEASONS = 4;
@@ -74,7 +75,8 @@ const sign = (x, d = 1) => `${x >= 0 ? '+' : '−'}${Math.abs(x).toLocaleString(
  * @param {{ranked?: boolean, rank?: number|null, of?: number, percentile?: number|null, trades?: number,
  *   tierIndex?: number|null, leaguePos?: number|null, leagueN?: number|null, leagueChange?: string|null,
  *   returnPct?: number, indexPct?: number|null, goalsHit?: number, goalsN?: number, battleWins?: number,
- *   tourWins?: number, firmRank?: number|null, firmOf?: number, firmName?: string|null, firmMiles?: number, est?: boolean}} x
+ *   tourWins?: number, firmRank?: number|null, firmOf?: number, firmName?: string|null, firmMiles?: number, est?: boolean,
+ *   mentorIpos?: number, mentorPts?: number}} x
  * @param {ReturnType<typeof careerWeights>} [w]
  */
 export function seasonPoints(x, w = careerWeights()) {
@@ -118,6 +120,9 @@ export function seasonPoints(x, w = careerWeights()) {
   add('firm', 'Deine Firma', Math.min(20, frPts + Math.min(10, fm * 2)), x.firmName
     ? `${x.firmName}: ${fr ? `Platz ${fr} von ${x.firmOf} der Unternehmer-Rangliste` : 'nicht in der Unternehmer-Rangliste'}${fm ? `, ${fm} neue${fm === 1 ? 'r' : ''} Meilenstein${fm === 1 ? '' : 'e'}` : ''}`
     : 'Keine eigene Firma', 'firm');
+  // 7. Mentor (firmnet.js): Börsengänge betreuter Startups – nur wenn es welche gab, Punkte schon gedeckelt (settings.js)
+  const mi = Math.max(0, x.mentorIpos ?? 0);
+  if (mi > 0) add('mentor', 'Mentor', Math.max(0, x.mentorPts ?? 0), `${mi} betreute${mi === 1 ? 's' : ''} Startup${mi === 1 ? '' : 's'} an die Börse gebracht`, 'firm');
   const raw = parts.reduce((a, p) => a + p.pts, 0);
   const total = Math.min(w.cap, raw);
   return { parts, raw, total, cap: w.cap, capped: raw > w.cap };
@@ -263,6 +268,13 @@ export class Career {
     const miles = Object.values(pf.miles ?? {}).filter((m) => m?.season === n).length;
     return { id: pf.id, name: pf.name, symbol: pf.symbol ?? null, status: pf.status ?? null, rank: row?.rank ?? null, of: ranking.length, miles, founder: pf.owner === p.id };
   }
+  /** Börsengänge betreuter Startups in dieser Saison (firmnet.js) und die gedeckelten Punkte dafür */
+  #mentorInput(p, n) {
+    const F = this.g.firm;
+    if (!F?.net) return {};
+    const k = mentorIpos(F, p.id, n);
+    return k ? { mentorIpos: k, mentorPts: mentorPoints(this.g.cfg, k) } : {};
+  }
   #tourWins(p, n) { return (this.g.tour?.hall ?? []).filter((t) => t.season === n && t.winner === p.name).length; }
 
   /** Eingaben für seasonPoints aus Rückblick-Wertung (recap), Snapshot (data) und Spielzustand */
@@ -279,6 +291,7 @@ export class Career {
         goalsHit: goals?.final !== false ? goals?.hits ?? 0 : 0, goalsN: goals?.list?.length ?? 0,
         battleWins: Math.max(0, (p.battleStats?.w ?? 0) - (c?.bs0?.w ?? 0)), tourWins: this.#tourWins(p, n),
         firmRank: f?.rank ?? null, firmOf: f?.of ?? 0, firmName: f?.name ?? null, firmMiles: f?.miles ?? 0,
+        ...this.#mentorInput(p, n),
       },
       firm: f ? { name: f.name, symbol: f.symbol, rank: f.rank, of: f.of, miles: f.miles, founder: f.founder } : null,
     };
@@ -306,7 +319,7 @@ export class Career {
       const row = byPlayer.get(p.id);
       const { x, firm } = this.#inputs(p, rc, row?.data, n, ranking);
       const before = careerRank(c.points).i;
-      const played = x.ranked || x.trades > 0 || x.battleWins > 0 || x.tourWins > 0 || !!x.firmRank || x.firmMiles > 0;
+      const played = x.ranked || x.trades > 0 || x.battleWins > 0 || x.tourWins > 0 || !!x.firmRank || x.firmMiles > 0 || (x.mentorIpos ?? 0) > 0;
       c.bs0 = { ...(p.battleStats ?? { w: 0, l: 0, d: 0 }) };
       if (!played) { g.markDirty(p); continue; }
       const e = this.#entry(n, x, w, { newTier: rc?.newTier ?? null, best: row?.data?.best, worst: row?.data?.worst, firm });

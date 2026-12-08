@@ -6,6 +6,7 @@ import { esc, int, player } from './util.js';
 import { logo, markSvg } from './logos.js';
 import { emptyArt } from './art.js';
 import { sPct } from './firmfmt.js';
+import { councilHtml } from './firmnet.js';   // Wirtschaftsrat von Wiborien
 
 const STATUS = { startup: 'Startup', ipo: 'Zeichnung läuft', listed: 'an der Börse', closed: 'beendet' };
 const markTile = (sym, name, o, size = 24) => `<svg class="tlogo firm-logo" width="${size}" height="${size}" viewBox="0 0 40 40" aria-hidden="true" focusable="false">${markSvg(sym, name, o)}</svg>`;
@@ -35,7 +36,7 @@ export function firmLeagueHtml() {
     ${L.map((x) => `<tr><td data-l="Firma">${x.status === 'listed' ? `<button type="button" class="sym-btn has-logo" data-act="sym" data-sym="${esc(x.symbol)}">${logo(x.symbol, { size: 24, name: x.name })}<b>${esc(x.name)}</b></button>` : `<button type="button" class="sym-btn has-logo" data-act="firmPub" data-sym="${esc(x.symbol)}" aria-label="${esc(`${x.name}: öffentliche Ansicht`)}">${markTile(x.symbol, x.name, { mark: x.mark, sector: x.sector })} <b>${esc(x.name)}</b></button>`}</td>
       <td data-l="Branche">${esc(x.sectorName ?? x.sector)}</td><td data-l="Stand"><span class="badge-s${x.status === 'listed' ? ' earn' : ''}">${esc(STATUS[x.status] ?? x.status)}</span></td><td data-l="Gründer">${player(x.founder)}</td></tr>`).join('')}
   </tbody></table></div>` : '<p class="muted">Noch keine Spielerfirma – sei die erste Gründerin oder der erste Gründer!</p>';
-  return `<h3 class="h4">Unternehmer der Saison</h3>${rank}${fame}
+  return `<h3 class="h4">Unternehmer der Saison</h3>${rank}${fame}${councilHtml(r)}
     <h3 class="h4">Alle Spielerfirmen <span class="muted small">${int(L.length)} aktiv</span></h3>${list}
     <p><button type="button" class="btn ghost small" data-act="view" data-view="gruender">Zu „Meine Firma“</button></p>`;
 }

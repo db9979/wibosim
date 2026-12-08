@@ -11,6 +11,7 @@ import { dayLbl } from './days.js';
 import { mio } from './firmfmt.js';   // eine Skala für alle Firmenbeträge
 import { p1TilesHtml, patentsTabHtml, clientsTabHtml } from './firmpaket1.js';   // Paket 1: Patente, Großkunden
 import { PLUS_SUBS, plusTabHtml, plusTilesHtml } from './firmplus.js';   // [Paket Strategie] Verantwortung, Tarif, Ausland, Töchter
+import { netPartnerHtml } from './firmnet.js';   // Mentoring, Liefernetz, Hinweis Wirtschaftsrat
 
 // Bereiche (Cockpit + Bereiche): Übersicht ist das Cockpit; die übrigen Bereiche bündeln die früheren Reiter. Alte
 // Reiter-Schlüssel (Posteingang, Lesezeichen) bleiben als Aliase gültig.
@@ -95,7 +96,7 @@ export function tabHtml(f, v, part = null) {
   if (k === 'projekte') return `<div class="grid2">${projectsHtml(f, cat)}</div>`;
   if (k === 'produkte') return productsTabHtml(f);
   if (k === 'lage') return `<div class="grid2">${crisisHtml(f)}${tendersHtml(f, cat)}${energyHtml(f)}</div>`;
-  if (k === 'partner') return `<div class="grid2">${partnerHtml(f, cat)}${competitionHtml(f)}${boardHtml(f)}</div>`;
+  if (k === 'partner') return `<div class="grid2">${partnerHtml(f, cat)}${netPartnerHtml(f)}${competitionHtml(f)}${boardHtml(f)}</div>`;
   if (k === 'marke') return `<div class="grid2">${brandHtml(f, cat)}${shareMiniHtml(f)}${idayHtml(f, cat)}${pressHtml(f)}</div>`;
   if (k === 'patente') return patentsTabHtml(f);   // Paket 1
   if (k === 'kunden') return clientsTabHtml(f);   // Paket 1

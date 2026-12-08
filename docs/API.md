@@ -900,6 +900,25 @@ angegeben. Kosten und Erträge sind in Quartalsgewinnen der Firma bemessen und w
   `firmBondMaxPct`, `firmPartners`, `firmBoardMinValue`, `firmInvestorDay`, `firmCtlLlm`) und „Spielerfirmen: Finanzierung“
   (`firmPreFinance`, `firmPreDivMax`, `firmPreDivHoldQ`, `firmTopUpMin`), beide in der Kategorie „Unternehmen“.
 
+### Spielerfirmen, Einfluss und Netzwerk (`src/firmnet.js`)
+
+- `firmNet` (nur lesen) → `{firmNet: {on, size, season, council: {season, from, members[{name, firm, symbol, rank,
+  sectorName, proposal {title, day, state}?, me}], minutes {text, ki, add[]}} | null, mine {canPropose, sector, sectorName}?,
+  templates[], sectors[], history[], edges[{from, fromSym, to, toSym, fromSector, toSector, chain, left}]}}`. Dasselbe ohne
+  `edges` steht in `firmRanking.council`.
+- `firmCouncilPropose {template, sector}` (Mitglied des Wirtschaftsrats, einmal je Saison) → `{firmNet}`: legt über
+  `politics.propose(p, …, {council: true})` eine Vorlage ohne Parteibuch und Mitzeichner an (`proposals[].council`).
+  Fördernde Bausteine für die eigene Branche: Fehler „Interessenkonflikt“.
+- `firmMentor {op: 'ask', to}` (Gründer eines Startups, `to` = Kürzel der Mentorfirma), `{op: 'accept'|'decline', id}`
+  (Mentor), `{op: 'withdraw', id}`, `{op: 'end', id}` → `{firm}`. `firm.net` der eigenen Firma: `council`, `mentor {max,
+  canMentor, why, mentees[], reqsIn[], reqOut, mentor {name, firm, tips[], reports}, candidates[], done[]}`, `supply {rows[{id,
+  partner, role, left, chain, chainW, beyondSeason}], bonus, max, revPct, hit, hitCap}`. `firmInfo.net`: `supply[]`, `mentor`,
+  `mentees[]`, `council`. `profile.net`: `{council, mentees, mentorIpos}` oder `null`.
+- Quartalszahlen des Lieferanten: `quarters[].netRev` (Umsatz aus Lieferungen entlang einer Lieferkette, in `revenue` enthalten).
+- Einstellungen: Gruppe „Spielerfirmen: Einfluss & Netzwerk“ (`firmNet`, `netCouncil`, `netCouncilSize`, `netAiCouncil`,
+  `netAiPerHour`, `netMentor`, `netMentorMax`, `netMentorCareer`, `netMentorCareerMax`, `netMentorMultiScore`,
+  `netSupplyChain`, `netSupplyChainK`, `netSupplyBonusMax`, `netSupplyRevPct`, `netDefaultHitQ`, `netDefaultCapPct`).
+
 ### Spielerfirmen, Tiefe (`src/firmdepth.js`, `src/firmbuy.js`, Regeln `src/firmrules.js` Abschnitt 9)
 
 Aktionen wie oben über `POST /api/action` (bzw. WebSocket), nur der Gründer, Antwort `{firm}`.

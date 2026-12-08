@@ -22,6 +22,7 @@ import { ACHIEVEMENTS } from './achievements.js';
 import { viewDiag } from './eink/livepages.js';
 import { moreDiag } from './eink/morepages.js';
 import { akkuDiag } from './eink/akku.js';
+import { diag as diagNet } from './firmnet.js';
 
 const DAY = 86_400_000;
 const humansOf = (g) => [...g.players.values()].filter((p) => !p.rival);
@@ -416,6 +417,10 @@ registerDiagnose('firmenPaket1', (c) => {
     telefonkonferenz: { antworten: tones, streuung: rd(list.length ? sum((pf) => pf.call?.disp) / list.length : 0, 3), abschlag: rd(list.length ? sum((pf) => pf.p1risk) / list.length : 0, 4) },
   };
 }, { label: 'Spielerfirmen: Patente, Großkunden, Aktionärsanträge, Telefonkonferenz', covers: [] });
+
+// Einfluss statt Geld (firmnet.js): Wirtschaftsrat, Mentoring, Liefernetz – Zustand in meta:firm (Firms.net, pf.netChain,
+// pf.netHit), oben abgedeckt; hier Kennzahlen ohne Namen
+registerDiagnose('firmenNetz', (c) => (c.g.firm ? diagNet(c.g.firm) : null), { label: 'Spielerfirmen: Wirtschaftsrat, Mentoring, Liefernetz', covers: [] });
 
 // ================================================================ Rivalen und Bots
 registerDiagnose('rivalen', (c) => {
