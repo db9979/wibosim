@@ -141,6 +141,7 @@ export class Social {
       following: !!viewer?.follows?.includes(o.id), me: viewer?.id === o.id,
       lastRecap: o.recap ?? null,
       career: g.career?.publicView(o) ?? null,   // Karriere über alle Saisons (career.js)
+      net: g.firm?.netBadges?.(o.id) ?? null,   // Abzeichen Wirtschaftsrat und Mentor (firmnet.js)
       rival: g.rivals?.info(o) ?? null,
       // Nachrichten: darf der Betrachter schreiben? (Begründung, falls nicht)
       dm: viewer && viewer.id !== o.id ? { can: g.msgs.canWrite(viewer, o), why: g.msgs.whyNot(viewer, o), blocked: !!viewer.blocks?.includes(o.id) } : null,

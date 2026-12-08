@@ -25,6 +25,7 @@ import { initFirmPub, credBarHtml } from './firmpub.js';   // öffentliche Ansic
 import { callCardHtml, actCardHtml, initFirmP1 } from './firmpaket1.js';   // Paket 1: Telefonkonferenz, Aktionärsanträge
 import { initFirmPlus } from './firmplus.js';   // [Paket Strategie]
 import { legacyAreaHtml, legacyBadge, playerLegacyHtml, initFirmLegacy } from './firmlegacy.js';   // [Vermächtnis] Chronik, Tradition, Nachfolge
+import { initFirmNet } from './firmnet.js';   // Mentoring, Wirtschaftsrat
 
 const STATUS = { startup: 'Startup', ipo: 'Zeichnung läuft', listed: 'an der Börse', closed: 'beendet' };
 const ENDED = {
@@ -854,6 +855,7 @@ export function initFirm() {
   initFirmDepth({ run });
   initFirmPlus({ run });   // [Paket Strategie]
   initFirmLegacy({ run });   // [Vermächtnis]
+  initFirmNet({ run });   // Mentoring, Wirtschaftsrat
   initFirmInfo({ run, render, reloadCompany });
   initFirmP1({ run, reloadCompany });   // Paket 1
   sub('firm', () => { if (S.view === 'gruender') render(); });

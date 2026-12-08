@@ -14,6 +14,7 @@ import { interviewsCardHtml, profileInterviewsHtml, loadInterviews } from './sta
 import { showNotice } from './notifyprefs.js';
 import { profileImgHtml } from './imgupload.js';
 import { careerProfileHtml } from './career.js';
+import { netBadgeHtml } from './firmnet.js';   // Abzeichen Wirtschaftsrat und Mentor
 
 let navigate = () => {};
 const threads = new Map(); // target -> comments[]
@@ -141,6 +142,7 @@ export async function openProfile(name) {
       ${profileImgHtml(p) ? `<p class="prof-img">${profileImgHtml(p)}</p>` : ''}
       <p class="muted small">Dabei seit ${dateY(p.joined)} · ${int(p.seasonsPlayed)} ${plural(p.seasonsPlayed, 'Saison', 'Saisons')} · beste Saisonrendite ${pct(p.bestReturn)}</p>
       ${careerProfileHtml(p.career)}
+      ${netBadgeHtml(p.net)}
       <h3 class="h4">Sektor-Mix <span class="muted small">(grob, ohne Positionen)</span></h3>
       ${mix.length ? mix.map(([k, v]) => `<div class="flow-row"><span>${esc(S.info?.sectors?.[k]?.name ?? k)}</span>${meter(v / 100)}<span class="num">${int(v)} %</span></div>`).join('') : '<p class="muted">Keine Aktien im Depot.</p>'}
       <h3 class="h4">Erfolge</h3>

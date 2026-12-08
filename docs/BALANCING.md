@@ -2460,3 +2460,22 @@ zu kippen (`src/firmlegacy.js`, Gruppe „Spielerfirmen: Vermächtnis“).
   der Übernahme in die Rangliste.
 
 Test: `firmlegacy.test.js`.
+
+## 33. Einfluss statt Geld: Wirtschaftsrat, Mentor, Lieferketten (2026-12-08)
+
+Ziel: Mehrwert über Saisons, ohne den fairen Neustart der Depots zu kippen – keiner der drei Bausteine zahlt Geld an Spieler
+(`firmnet.js`, Einstellungen „Spielerfirmen: Einfluss & Netzwerk“).
+
+- **Wirtschaftsrat:** bis zu `netCouncilSize` (3–5) Gründer der Unternehmer-Rangliste der Vorsaison, Rivalen ausgenommen.
+  Wirkung nur über eine Vorlage je Mitglied und Saison im normalen Gesetzgebungsverfahren (kein Budget, keine Zusatzstimmen);
+  fördernde Bausteine für die eigene Branche sind gesperrt. Ein Bausteingesetz wirkt höchstens ±5 % auf den Gewinn einer Branche.
+- **Mentor:** höchstens `netMentorMax` (2) Mentees. Vorteil: Tipps und je Rolle eine Stufe beim schwächsten Bewerber. Karriere:
+  `netMentorCareer` (8) Punkte je Börsengang, höchstens `netMentorCareerMax` (16) je Saison, nur nach mindestens einem
+  gemeinsamen Quartalsbericht; der Saisondeckel der Karriere gilt weiter. Gesperrt bei gleichem Anschluss oder ab
+  `netMentorMultiScore` (50) Punkten der Mehrfachkonto-Erkennung.
+- **Lieferkette:** je passendem Vertrag `netSupplyChainK` (0,4 %) aufs Gewinnniveau bei voller Kette (Gewicht ≥ 0,3 in
+  `economy.SUPPLY`, darunter anteilig), je Firma höchstens `netSupplyBonusMax` (1 %); täglich abgeglichen und bei Vertragsende
+  genau zurückgenommen. Lieferant: Lieferumsatz höchstens `netSupplyRevPct` (5 %) des Quartalsumsatzes. Insolvenz eines
+  Partners: höchstens `netDefaultHitQ` (0,5) Quartalsvolumen und `netDefaultCapPct` (1 %) des Eigenkapitals – keine Kettenreaktion.
+
+Test: `firmnet.test.js`.

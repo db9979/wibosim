@@ -23,6 +23,7 @@ import { viewDiag } from './eink/livepages.js';
 import { moreDiag } from './eink/morepages.js';
 import { akkuDiag } from './eink/akku.js';
 import { diag as legacyDiag } from './firmlegacy.js';
+import { diag as diagNet } from './firmnet.js';
 
 const DAY = 86_400_000;
 const humansOf = (g) => [...g.players.values()].filter((p) => !p.rival);
@@ -421,6 +422,9 @@ registerDiagnose('firmenPaket1', (c) => {
 // [Vermächtnis] (firmlegacy.js): Tradition, Saisonchronik, Gründerdividende, Nachfolge – Felder an der Firma (pf.legacy)
 // und offene Raten (F.legacy) in meta:firm, Verkäufe des Spielers in player:career (beides oben abgedeckt)
 registerDiagnose('firmenVermaechtnis', (c) => safe(() => legacyDiag(c.g.firm), null), { label: 'Spielerfirmen: Tradition, Chronik, Gründerdividende, Nachfolge', covers: [] });
+// Einfluss statt Geld (firmnet.js): Wirtschaftsrat, Mentoring, Liefernetz – Zustand in meta:firm (Firms.net, pf.netChain,
+// pf.netHit), oben abgedeckt; hier Kennzahlen ohne Namen
+registerDiagnose('firmenNetz', (c) => (c.g.firm ? diagNet(c.g.firm) : null), { label: 'Spielerfirmen: Wirtschaftsrat, Mentoring, Liefernetz', covers: [] });
 
 // ================================================================ Rivalen und Bots
 registerDiagnose('rivalen', (c) => {
