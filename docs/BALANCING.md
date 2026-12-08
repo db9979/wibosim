@@ -2437,7 +2437,50 @@ europa 0,8, welt 0,7, usa/asien 0,35; Zinsen, Inflation und Zölle mit eigenen T
 
 Test: `newsregion.test.js`.
 
-## 32. Spielerfirmen: Wachstum über Saisons (2026-12-08)
+## 32. Spielerfirmen: Vermächtnis über die Saisongrenze (2026-12-08)
+
+Ziel: Eine Firma soll über den Saisonwechsel einen spürbaren, aber kleinen Wert haben, ohne den fairen Neustart der Depots
+zu kippen (`src/firmlegacy.js`, Gruppe „Spielerfirmen: Vermächtnis“).
+
+| Baustein | Standard | Deckel | Begründung |
+|---|---|---|---|
+| Gründerdividende je Firma | 1,5 % Startkapital × Faktor 0,6–1,8 | 2,5 % (`legacyDivMaxPct`) | Bei 100.000 € höchstens 2.500 € für die ganze Gründergruppe – weniger als eine gute Handelswoche, in 4 Raten über 20 Handelstage, versteuert wie eine Dividende |
+| Zinsvorteil (Tradition) | Etabliert 0,1 / Traditionshaus 0,2 / Institution 0,3 Pp. | 1 Pp. | wirkt nur auf neue Schulden (`b.kdAdj`), Note und Zinsniveau weiter voll |
+| Kundentreue | +2 / +4 / +6 % Verlängerungschance | `CL.keep.max` | nie sicher |
+| Bewerber | −1 / −2 / −3 % Gehalt, Institution +1 Stärke für den schwächsten je Rolle | 10 % | wie das Verantwortungs-Rating A, nicht stärker |
+| Firmenverkauf | 5 + 2 je Saison (bis 5) + Rang 8/6/4/2 + notiert 3 + Gewinn 2 | 25 Karrierepunkte | eigener Baustein, zählt zum Saisondeckel `careerCap`; kein Geld, kein Startvorteil |
+
+- Faktor der Gründerdividende: 0,6 Grundbetrag, +0,4 bei Gewinn in der Saison, +0,2 bei gestiegenem Wert, Rang 1/2/3
+  +0,6/+0,4/+0,25 (sonst gewertet +0,1). Typische Firma mit Gewinn ohne Rang: 1,5 %; Saisonsieger mit Wachstum: gedeckelt.
+- Keine Dividende für verkaufte Firmen (der Verkäufer hält zum Saisonende nichts mehr, der Käufer noch nichts) und keine
+  weiteren Raten nach Insolvenz oder anderem Ende der Firma.
+- Nachfolge statt Auflösung: Der Verkäufer darf in der Folgesaison einmal ohne Saisonkontingent neu gründen, aber nicht in
+  derselben Branche (Wettbewerbsverbot) – so entsteht kein Kreislauf „gründen, verkaufen, gleich wieder gründen“ in einem
+  Markt. Ein Käufer übernimmt ohne Kaufpreis; der Wert der Beteiligung zählt durch den neuen Saisonstand (`rebase`) erst ab
+  der Übernahme in die Rangliste.
+
+Test: `firmlegacy.test.js`.
+
+## 33. Einfluss statt Geld: Wirtschaftsrat, Mentor, Lieferketten (2026-12-08)
+
+Ziel: Mehrwert über Saisons, ohne den fairen Neustart der Depots zu kippen – keiner der drei Bausteine zahlt Geld an Spieler
+(`firmnet.js`, Einstellungen „Spielerfirmen: Einfluss & Netzwerk“).
+
+- **Wirtschaftsrat:** bis zu `netCouncilSize` (3–5) Gründer der Unternehmer-Rangliste der Vorsaison, Rivalen ausgenommen.
+  Wirkung nur über eine Vorlage je Mitglied und Saison im normalen Gesetzgebungsverfahren (kein Budget, keine Zusatzstimmen);
+  fördernde Bausteine für die eigene Branche sind gesperrt. Ein Bausteingesetz wirkt höchstens ±5 % auf den Gewinn einer Branche.
+- **Mentor:** höchstens `netMentorMax` (2) Mentees. Vorteil: Tipps und je Rolle eine Stufe beim schwächsten Bewerber. Karriere:
+  `netMentorCareer` (8) Punkte je Börsengang, höchstens `netMentorCareerMax` (16) je Saison, nur nach mindestens einem
+  gemeinsamen Quartalsbericht; der Saisondeckel der Karriere gilt weiter. Gesperrt bei gleichem Anschluss oder ab
+  `netMentorMultiScore` (50) Punkten der Mehrfachkonto-Erkennung.
+- **Lieferkette:** je passendem Vertrag `netSupplyChainK` (0,4 %) aufs Gewinnniveau bei voller Kette (Gewicht ≥ 0,3 in
+  `economy.SUPPLY`, darunter anteilig), je Firma höchstens `netSupplyBonusMax` (1 %); täglich abgeglichen und bei Vertragsende
+  genau zurückgenommen. Lieferant: Lieferumsatz höchstens `netSupplyRevPct` (5 %) des Quartalsumsatzes. Insolvenz eines
+  Partners: höchstens `netDefaultHitQ` (0,5) Quartalsvolumen und `netDefaultCapPct` (1 %) des Eigenkapitals – keine Kettenreaktion.
+
+Test: `firmnet.test.js`.
+
+## 34. Spielerfirmen: Wachstum über Saisons (2026-12-08)
 
 Neu in `firmgrowth.js`: Langzeitprojekte, Firmenstufen mit WIBO-10-Aufnahme und Saisonthemen. Einheit wie überall in der
 Firma: `E` = Quartalsgewinn, Wert einer Firma rund 60 E (`VQ_REF`). Alle Wirkungen über Kasse und Gewinnniveau, nie über
@@ -2475,4 +2518,3 @@ der Themenbranchen +0,02 bis höchstens `firmThemeMood` 0,1 (nie darüber, nie n
 (Stimmung × 0,8 je Jahr) sind das bei vollem Deckel etwa +8 % je Jahr, also gut 2 % je Saison – über die Quartalszahlen
 (Stimmung × 0,04) +0,4 % Überraschung je Quartal. Spielerfirmen der Branche zusätzlich +2 % Gewinnniveau für die Saison
 (`firmThemeBoost`, Schwerpunkt die Hälfte, zum nächsten Saisonwechsel wieder heraus). Schwerpunkt umstellen: 0,5 E.
-

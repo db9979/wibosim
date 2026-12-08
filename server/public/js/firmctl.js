@@ -12,12 +12,14 @@ import { mio } from './firmfmt.js';   // eine Skala für alle Firmenbeträge
 import { p1TilesHtml, patentsTabHtml, clientsTabHtml } from './firmpaket1.js';   // Paket 1: Patente, Großkunden
 import { PLUS_SUBS, plusTabHtml, plusTilesHtml } from './firmplus.js';   // [Paket Strategie] Verantwortung, Tarif, Ausland, Töchter
 import { growthTabHtml, growthTileHtml, longProjHtml } from './firmgrowth.js';   // Wachstum über Saisons
+import { netPartnerHtml } from './firmnet.js';   // Mentoring, Liefernetz, Hinweis Wirtschaftsrat
 
 // Bereiche (Cockpit + Bereiche): Übersicht ist das Cockpit; die übrigen Bereiche bündeln die früheren Reiter. Alte
 // Reiter-Schlüssel (Posteingang, Lesezeichen) bleiben als Aliase gültig.
 export const AREAS = [['uebersicht', 'Übersicht'], ['vorstand', 'Vorstand'], ['kapitalmarkt', 'Kapitalmarkt'], ['geschaeft', 'Geschäft'], ['team', 'Team'], ['geld', 'Geld'], ['strategie', 'Strategie'], ['berichte', 'Berichte']];   // [Paket Strategie] Bereich Strategie
 export const SUBS = { geschaeft: [['projekte', 'Projekte'], ['produkte', 'Produkte'], ['lage', 'Lage & Krisen'], ['partner', 'Partner'], ['marke', 'Marke'], ['patente', 'Patente'], ['kunden', 'Großkunden']], strategie: [...PLUS_SUBS, ['wachstum', 'Wachstum']] };   // Paket 1: patente, kunden
 const ALIAS = { patente: 'geschaeft/patente', kunden: 'geschaeft/kunden', projekte: 'geschaeft/projekte', produkte: 'geschaeft/produkte', lage: 'geschaeft/lage', partner: 'geschaeft/partner', marke: 'geschaeft/marke', personal: 'team', finanz: 'geld', zukaeufe: 'geld', kasse: 'geld', boerse: 'kapitalmarkt', hv: 'kapitalmarkt', adhoc: 'kapitalmarkt', verantwortung: 'strategie/verantwortung', tarif: 'strategie/tarif', ausland: 'strategie/ausland', toechter: 'strategie/toechter', wachstum: 'strategie/wachstum' };
+AREAS.splice(AREAS.length - 1, 0, ['chronik', 'Chronik']);   // [Vermächtnis] Firmenchronik, Tradition, Nachfolge (firmlegacy.js)
 export const TABS = AREAS;   // ältere Aufrufer
 let tab = 'uebersicht';
 let sub = { geschaeft: 'projekte', strategie: 'verantwortung' };
@@ -97,7 +99,7 @@ export function tabHtml(f, v, part = null) {
   if (k === 'projekte') return `<div class="grid2">${projectsHtml(f, cat)}${longProjHtml(f)}</div>`;
   if (k === 'produkte') return productsTabHtml(f);
   if (k === 'lage') return `<div class="grid2">${crisisHtml(f)}${tendersHtml(f, cat)}${energyHtml(f)}</div>`;
-  if (k === 'partner') return `<div class="grid2">${partnerHtml(f, cat)}${competitionHtml(f)}${boardHtml(f)}</div>`;
+  if (k === 'partner') return `<div class="grid2">${partnerHtml(f, cat)}${netPartnerHtml(f)}${competitionHtml(f)}${boardHtml(f)}</div>`;
   if (k === 'marke') return `<div class="grid2">${brandHtml(f, cat)}${shareMiniHtml(f)}${idayHtml(f, cat)}${pressHtml(f)}</div>`;
   if (k === 'patente') return patentsTabHtml(f);   // Paket 1
   if (k === 'kunden') return clientsTabHtml(f);   // Paket 1

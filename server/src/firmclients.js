@@ -15,6 +15,7 @@ import * as C from './firmops.js';
 import * as P from './firmplay.js';
 import { SECTORS } from './world.js';
 import { clamp, r2, uid } from './util.js';
+import { loyalty } from './firmlegacy.js';   // [Vermächtnis] Kundentreue nach Firmentradition
 
 P.BUDGET_KINDS.kunden ??= 'Großkunden (Zusatzleistungen)';
 
@@ -154,7 +155,7 @@ export function quarter(F, pf, s) {
   const days = Math.max(1, Math.round(Number(F.cfg.firmClientDays ?? 5)));
   for (const c of x.list) {
     if (c.renew || c.end > pf.reports) continue;
-    c.renew = { due: g.day + days, p: keepP(c.sat, 'halten', pf.levers?.price === 'premium') };
+    c.renew = { due: g.day + days, p: Math.min(CL.keep.max, keepP(c.sat, 'halten', pf.levers?.price === 'premium') + loyalty(F, pf)) };
     F.tell(pf, `Vertrag läuft aus: ${c.name}`, `Großkunde ${c.name} (${pctS(c.share)} des Umsatzes, Zufriedenheit ${c.sat}) – verlängern mit „halten“, „Rabatt“ oder „Zusatzleistung“ bis Handelstag ${c.renew.due} (sonst „halten“). Unter „Geschäft → Großkunden“.`);
   }
   // Neukunden
@@ -212,7 +213,7 @@ function decide(F, pf, c, choice, auto = false, o = {}) {
     P.charge(F, pf, s, over, `Zusatzleistung ${c.name}`);
     c.sat = Math.min(100, c.sat + CL.service.sat);
   }
-  const p = keepP(c.sat, choice, pf.levers?.price === 'premium');
+  const p = Math.min(CL.keep.max, keepP(c.sat, choice, pf.levers?.price === 'premium') + loyalty(F, pf));   // [Vermächtnis] Tradition
   c.renew = null;
   // alter Rabatt läuft mit dem Vertrag aus
   if (c.disc) { const d = c.disc; C.mut(F, pf, s, () => C.level(s, 1 / (1 - d) - 1), 'kunden'); c.disc = 0; }
@@ -250,7 +251,7 @@ export function view(F, pf) {
   return {
     list: x.list.map((c) => ({
       id: c.id, name: c.name, share: c.share, sat: c.sat, left: Math.max(0, c.end - pf.reports), disc: c.disc,
-      renew: c.renew ? { due: c.renew.due, p: { halten: keepP(c.sat, 'halten', prem), rabatt: keepP(c.sat, 'rabatt', prem), service: keepP(Math.min(100, c.sat + CL.service.sat), 'service', prem) }, rabatt: CL.rabatt.margin * c.share, service: Math.round(CL.service.cost * c.share * Math.max(0, E)) } : null,
+      renew: c.renew ? { due: c.renew.due, p: { halten: Math.min(CL.keep.max, keepP(c.sat, 'halten', prem) + loyalty(F, pf)), rabatt: Math.min(CL.keep.max, keepP(c.sat, 'rabatt', prem) + loyalty(F, pf)), service: Math.min(CL.keep.max, keepP(Math.min(100, c.sat + CL.service.sat), 'service', prem) + loyalty(F, pf)) }, rabatt: CL.rabatt.margin * c.share, service: Math.round(CL.service.cost * c.share * Math.max(0, E)) } : null,
     })).sort((a, b) => b.share - a.share),
     total: totalOf(x), top: topOf(x), limit: clusterPct(F), cluster: x.cluster, risk: x.risk ?? 0, lossK: lossK(F),
     lost: x.lost.slice(0, 4), won: x.won.slice(0, 4),

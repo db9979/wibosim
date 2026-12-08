@@ -900,6 +900,25 @@ angegeben. Kosten und Erträge sind in Quartalsgewinnen der Firma bemessen und w
   `firmBondMaxPct`, `firmPartners`, `firmBoardMinValue`, `firmInvestorDay`, `firmCtlLlm`) und „Spielerfirmen: Finanzierung“
   (`firmPreFinance`, `firmPreDivMax`, `firmPreDivHoldQ`, `firmTopUpMin`), beide in der Kategorie „Unternehmen“.
 
+### Spielerfirmen, Einfluss und Netzwerk (`src/firmnet.js`)
+
+- `firmNet` (nur lesen) → `{firmNet: {on, size, season, council: {season, from, members[{name, firm, symbol, rank,
+  sectorName, proposal {title, day, state}?, me}], minutes {text, ki, add[]}} | null, mine {canPropose, sector, sectorName}?,
+  templates[], sectors[], history[], edges[{from, fromSym, to, toSym, fromSector, toSector, chain, left}]}}`. Dasselbe ohne
+  `edges` steht in `firmRanking.council`.
+- `firmCouncilPropose {template, sector}` (Mitglied des Wirtschaftsrats, einmal je Saison) → `{firmNet}`: legt über
+  `politics.propose(p, …, {council: true})` eine Vorlage ohne Parteibuch und Mitzeichner an (`proposals[].council`).
+  Fördernde Bausteine für die eigene Branche: Fehler „Interessenkonflikt“.
+- `firmMentor {op: 'ask', to}` (Gründer eines Startups, `to` = Kürzel der Mentorfirma), `{op: 'accept'|'decline', id}`
+  (Mentor), `{op: 'withdraw', id}`, `{op: 'end', id}` → `{firm}`. `firm.net` der eigenen Firma: `council`, `mentor {max,
+  canMentor, why, mentees[], reqsIn[], reqOut, mentor {name, firm, tips[], reports}, candidates[], done[]}`, `supply {rows[{id,
+  partner, role, left, chain, chainW, beyondSeason}], bonus, max, revPct, hit, hitCap}`. `firmInfo.net`: `supply[]`, `mentor`,
+  `mentees[]`, `council`. `profile.net`: `{council, mentees, mentorIpos}` oder `null`.
+- Quartalszahlen des Lieferanten: `quarters[].netRev` (Umsatz aus Lieferungen entlang einer Lieferkette, in `revenue` enthalten).
+- Einstellungen: Gruppe „Spielerfirmen: Einfluss & Netzwerk“ (`firmNet`, `netCouncil`, `netCouncilSize`, `netAiCouncil`,
+  `netAiPerHour`, `netMentor`, `netMentorMax`, `netMentorCareer`, `netMentorCareerMax`, `netMentorMultiScore`,
+  `netSupplyChain`, `netSupplyChainK`, `netSupplyBonusMax`, `netSupplyRevPct`, `netDefaultHitQ`, `netDefaultCapPct`).
+
 ### Spielerfirmen, Tiefe (`src/firmdepth.js`, `src/firmbuy.js`, Regeln `src/firmrules.js` Abschnitt 9)
 
 Aktionen wie oben über `POST /api/action` (bzw. WebSocket), nur der Gründer, Antwort `{firm}`.
@@ -1004,6 +1023,27 @@ Aktionen wie oben über `POST /api/action` (bzw. WebSocket), nur der Gründer, A
   `firmlebenslauf`, `firmkrise`, `firmproduktname`, `firmpressecheck`. Ohne Modell gelten überall Vorlagen.
 - Einstellungen: Gruppe „Spielerfirmen: KI-Texte“ (`firmAiPerHour`, `firmAiLetter`, `firmAiCoach`, `firmAiPaper`, `firmAiIday`,
   `firmAiCv`, `firmAiCrisis`, `firmAiProduct`, `firmAiPressCheck`) in der Kategorie „Unternehmen“.
+### Spielerfirmen: Vermächtnis (`src/firmlegacy.js`, Client `public/js/firmlegacy.js`)
+
+- `firmLegacy {op, id?, pid?}` → `{firm}` (Spieleransicht wie `firmView`). Gründer: `op: 'offer'` (Firma zum Saisonende
+  anbieten), `'rival'` (Übergabe an einen KI-Rivalen ohne Firma vereinbaren), `'accept'` mit `pid` (Angebot annehmen),
+  `'cancel'` (zurückziehen, bis zum Saisonende). Mitspieler: `'bid'`/`'unbid'` mit `id` (Firmen-ID). Nur im Verkaufsfenster
+  (`legacySaleWindowDays` vor `season.endsAt`); übergeben wird beim Saisonwechsel (`firm.onSeason`).
+- `firm.legacy` (eigene Firma): `trad {i, label, survived, season0, next, effects {kdPp, loyalPct, candPct, strong}}`,
+  `chron[]` (neueste zuerst: `n, from {day, px, value}, to, listed, rank, of, best, worst, miles[], crises[], trad, end, sale,
+  profit, div, review {text, by: 'vorlage'|'ki'}`), `cur`, `divs[]` (eigene Raten), `rules`, `est {div, pts, rank}`, `window {open,
+  left, days}`, `sale {status: 'offen'|'vereinbart', buyer, rival}`, `bids[]` (nur Gründer), `rivalsFree`.
+- `firmView.legacy` (Spieler): `offers[]` (Firmen zum Verkauf), `sales[]` (eigene Verkäufe), `serial`, `ban` (Wettbewerbsverbot
+  in der Branche der verkauften Firma für die folgende Saison), `quotaFree` (erste Neugründung ohne Saisonkontingent).
+- `firmInfo.legacy` (öffentlich): `trad`, `chron[]` (ohne Rückblick, nur öffentliche Krisen), `forSale {bids}`.
+- Gründerdividende: Buchung `kind: 'dividend', side: 'div', firm: true, legacy: true` (Abgeltungsteuer wie jede Dividende);
+  Posteingang `kind: 'firm'`. Karriere: Baustein `parts[].id = 'sale'` („Firmenverkauf“), `career.firmSales[]` am Spieler,
+  Sondertitel `serie` („Serienunternehmer“), `career.publicView.firmSales` (Anzahl).
+- KI-Zweck `firmrueckblick` (Stundenlimit `firmAiPerHour`, Schalter `legacyAiReview`), Prüfung `kiValidate` (nur Zahlen aus der
+  Chronik). Bereich in der Adresse `#gruender/chronik`. Einstellungen: Gruppe „Spielerfirmen: Vermächtnis“ (`legacyOn`,
+  `legacyKdPp`, `legacyLoyalPct`, `legacyCandPct`, `legacyDivOn`, `legacyDivPct`, `legacyDivMaxPct`, `legacyDivRates`,
+  `legacyDivEvery`, `legacySaleOn`, `legacySaleWindowDays`, `legacySaleMaxPts`). Diagnose: Abschnitt `firmenVermaechtnis`.
+
 ### Spielerfirmen: Wachstum über Saisons (`src/firmgrowth.js`)
 
 - `firmGrowth {op: 'start', kind: 'forschung'|'werk'|'ausland', country?, over?}` → `{firm}`: Langzeitprojekt starten (Kosten

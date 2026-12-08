@@ -25,6 +25,8 @@ import { initFirmPub, credBarHtml } from './firmpub.js';   // öffentliche Ansic
 import { callCardHtml, actCardHtml, initFirmP1 } from './firmpaket1.js';   // Paket 1: Telefonkonferenz, Aktionärsanträge
 import { initFirmPlus } from './firmplus.js';   // [Paket Strategie]
 import { initFirmGrowth } from './firmgrowth.js';   // Wachstum über Saisons
+import { legacyAreaHtml, legacyBadge, playerLegacyHtml, initFirmLegacy } from './firmlegacy.js';   // [Vermächtnis] Chronik, Tradition, Nachfolge
+import { initFirmNet } from './firmnet.js';   // Mentoring, Wirtschaftsrat
 
 const STATUS = { startup: 'Startup', ipo: 'Zeichnung läuft', listed: 'an der Börse', closed: 'beendet' };
 const ENDED = {
@@ -157,7 +159,7 @@ function headHtml(f) {
   return `<header class="firm-top" id="firmTop">
     <div class="firm-top-id">${listed ? logo(f.symbol, { size: 30, name: f.name }) : markTile(f.symbol, f.name, { mark: f.mark, sector: f.sector }, 30)}
       <div class="firm-top-n"><b class="firm-name">${esc(f.name)}</b><small class="muted">${esc(f.symbol)} · ${esc(f.sectorName)}</small></div>
-      <span class="badge-s${listed ? ' earn' : f.status === 'ipo' ? ' warn' : ''}">${esc(st)}</span>
+      <span class="badge-s${listed ? ' earn' : f.status === 'ipo' ? ' warn' : ''}">${esc(st)}</span>${legacyBadge(f)}
       <span class="firm-top-k"><small>Kasse</small><b>${mio(f.balance?.cash)}</b></span>
       <span class="firm-top-k"><small>Zahlen</small><b>${f.nextReportIn != null ? inDays(f.nextReportIn) : '–'}</b></span>
     </div>
@@ -548,6 +550,7 @@ function historyHtml(f) {
 // ================================================================ Darstellung
 function areaHtml(f, v) {
   const a = curTab();
+  if (a === 'chronik') return legacyAreaHtml(f);   // [Vermächtnis]
   if (a === 'uebersicht' || (!f.ctl && !f.fin && a !== 'vorstand' && a !== 'kapitalmarkt' && a !== 'berichte')) return cockpitHtml(f, v);
   if (a === 'vorstand') return vorstandHtml(f, v);
   if (a === 'kapitalmarkt') return kapitalmarktHtml(f, v);
@@ -575,7 +578,7 @@ function render(force = false) {
   const f = v.firm;
   const html = f
     ? `<div class="page firm-page" data-area="${esc(curTab())}">${headHtml(f)}${invitesHtml(v)}<div class="firm-area" id="firmArea-${esc(curTab())}">${areaHtml(f, v)}</div></div>`
-    : `<div class="page">${invitesHtml(v)}${foundHtml(v)}${teaserHtml(v)}</div>`;
+    : `<div class="page">${invitesHtml(v)}${playerLegacyHtml(v)}${foundHtml(v)}${teaserHtml(v)}</div>`;
   // geänderte Felder merken (morph lässt getippte Werte stehen; Auswahllisten setzen wir zurück)
   const keep = new Map();
   for (const id of el._dirty ?? []) { const i = el.querySelector(`#${CSS.escape(id)}`); if (i) keep.set(id, i.value); }
@@ -853,6 +856,8 @@ export function initFirm() {
   initFirmDepth({ run });
   initFirmPlus({ run });   // [Paket Strategie]
   initFirmGrowth({ run });   // Wachstum über Saisons
+  initFirmLegacy({ run });   // [Vermächtnis]
+  initFirmNet({ run });   // Mentoring, Wirtschaftsrat
   initFirmInfo({ run, render, reloadCompany });
   initFirmP1({ run, reloadCompany });   // Paket 1
   sub('firm', () => { if (S.view === 'gruender') render(); });

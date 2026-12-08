@@ -173,7 +173,7 @@ export class Politics {
     }
     this.proposals = this.proposals.filter((y) => !this.inForceKey(Politics.keyOf(y.bill)) && !busy.has(Politics.keyOf(y.bill)));
     // 1) Spielervorlage mit genug Mitzeichnern (oder von Regierungsmitgliedern)
-    const ready = this.proposals.filter((x) => x.cosigners.length + 1 >= this.cfg.billCosigners || x.byGov).sort((a, b) => (b.byGov - a.byGov) || a.ts - b.ts)[0];
+    const ready = this.proposals.filter((x) => x.cosigners.length + 1 >= this.cfg.billCosigners || x.byGov || x.council).sort((a, b) => (b.byGov - a.byGov) || (!!b.council - !!a.council) || a.ts - b.ts)[0];
     if (ready) {
       this.proposals = this.proposals.filter((x) => x !== ready);
       return { bill: ready.bill, source: 'player', proposer: ready.byName, proposerId: ready.by };
@@ -223,12 +223,17 @@ export class Politics {
   }
 
   // ================================================================ Spieler-Vorlagen
-  propose(p, { template, sector } = {}) {
+  /**
+   * Spielervorlage aus Bausteinen. o.council: Vorlage eines Mitglieds des Wirtschaftsrats (firmnet.js) – ohne Parteibuch,
+   * braucht keine Mitzeichner (kommt wie eine Regierungsvorlage als Nächstes in die Erste Lesung), verfällt nicht.
+   */
+  propose(p, { template, sector } = {}, o = {}) {
     const tpl = Object.hasOwn(BILL_TEMPLATES, String(template)) ? BILL_TEMPLATES[template] : null;
     if (!tpl) throw new Error('Unbekannter Baustein');
     if (!Object.hasOwn(SECTORS, String(sector))) throw new Error('Unbekannter Sektor');
-    if (!p.party) throw new Error('Gesetzesvorlagen können nur Parteimitglieder einbringen');
-    if (this.proposals.some((x) => x.by === p.id)) throw new Error('Du hast bereits eine Vorlage eingebracht');
+    const council = !!o.council;
+    if (!p.party && !council) throw new Error('Gesetzesvorlagen können nur Parteimitglieder einbringen');
+    if (this.proposals.some((x) => x.by === p.id && !!x.council === council)) throw new Error('Du hast bereits eine Vorlage eingebracht');
     if (this.proposals.length >= 30) throw new Error('Die Antragsliste ist voll');
     const coal = this.gov?.coalition;
     const inGov = !!coal?.parties.includes(p.party);
@@ -240,7 +245,7 @@ export class Politics {
       id: `pp-${uid(3)}`, key, title: `${tpl.title} ${SECTOR_PHRASE[sector]}`, axis: tpl.axis, effects: { [sector]: tpl.eff },
       macro: tpl.macro, cost: tpl.cost, legal: tpl.legal, byOpposition: !inGov,
     };
-    const x = { id: bill.id, by: p.id, byName: p.name, party: p.party, bill, cosigners: [], ts: this.g.clock.now(), byGov: !!office };
+    const x = { id: bill.id, by: p.id, byName: council ? `${p.name} (Wirtschaftsrat)` : p.name, party: p.party ?? null, bill, cosigners: [], ts: this.g.clock.now(), byGov: !!office, ...(council ? { council: true } : {}) };
     this.proposals.push(x);
     this.g.metaDirty = true;
     this.g.log('policy', `${p.name} bringt die Vorlage „${bill.title}“ ein${office ? ` (als ${office.ministry})` : ''}`);
@@ -525,8 +530,8 @@ export class Politics {
     this.laws = this.laws.filter((l) => !l.applied || this.g.day - l.inForceDay < 30);
     for (const k of Object.keys(this.salience)) { this.salience[k] *= 0.8; if (this.salience[k] < 0.05) delete this.salience[k]; }
     const exp = this.g.clock.now() - 7 * DAY;
-    for (const x of this.proposals.filter((y) => y.ts < exp)) this.g.notify(x.by, { kind: 'politics', title: 'Vorlage verfallen', text: `${x.bill.title}: nicht genug Mitzeichner innerhalb von 7 Tagen.` });
-    this.proposals = this.proposals.filter((y) => y.ts >= exp && this.g.players.has(y.by));
+    for (const x of this.proposals.filter((y) => y.ts < exp && !y.council)) this.g.notify(x.by, { kind: 'politics', title: 'Vorlage verfallen', text: `${x.bill.title}: nicht genug Mitzeichner innerhalb von 7 Tagen.` });
+    this.proposals = this.proposals.filter((y) => (y.ts >= exp || y.council) && this.g.players.has(y.by));
     try { this.ai.newDay(); } catch (e) { console.warn('[politik/ki]', e.message); }
   }
 
@@ -574,7 +579,7 @@ export class Politics {
       pipeline: this.pipeline.map((x) => this.#entryView(x)),
       proposals: this.proposals.map((x) => ({
         id: x.id, title: x.bill.title, by: x.byName, party: this.gov?.party(x.party)?.short ?? null, cosigners: x.cosigners.length,
-        needed: this.cfg.billCosigners, byGov: x.byGov, ts: x.ts, effects: x.bill.effects, cost: x.bill.cost, axis: x.bill.axis, area: areaOf(Politics.keyOf(x.bill)),
+        needed: this.cfg.billCosigners, byGov: x.byGov, council: !!x.council, ts: x.ts, effects: x.bill.effects, cost: x.bill.cost, axis: x.bill.axis, area: areaOf(Politics.keyOf(x.bill)),
         mine: x.by === pid, signed: pid ? x.cosigners.includes(pid) : false,
       })),
       templates: Object.fromEntries(Object.entries(BILL_TEMPLATES).map(([k, v]) => [k, { label: v.label, title: v.title, axis: v.axis, eff: v.eff, cost: v.cost, legal: v.legal }])),

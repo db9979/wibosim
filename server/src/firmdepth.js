@@ -12,6 +12,8 @@ import * as A from './firmai.js';   // KI-Texte: Lebensläufe, Produktname, Bör
 import { baseMargin } from './margins.js';
 import { clamp, r2, uid } from './util.js';
 import * as EXT from './firmplus.js';   // [Paket Strategie] Bewerberqualität nach Verantwortungs-Rating
+import { adjustCands as legacyCands } from './firmlegacy.js';   // [Vermächtnis] Bewerber nach Firmentradition
+import * as NET from './firmnet.js';   // Mentor: etwas besserer Bewerberpool für den Mentee
 
 const r4 = (x) => Math.round(x * 1e4) / 1e4;
 const r6 = (x) => Math.round(x * 1e6) / 1e6;
@@ -275,6 +277,8 @@ function cands(pf, F = null) {
     for (const c of list) { const o = was.get(c.id); if (o) for (const f of ['hired', 'talked', 'cv']) if (o[f] != null) c[f] = o[f]; }
   }
   if (F && !same) list = EXT.adjustCands(F, pf, list);   // [Paket Strategie] Verantwortungs-Rating: Qualität der Bewerber
+  if (F && !same) list = legacyCands(F, pf, list);   // [Vermächtnis] Tradition: etwas günstigere, als Institution stärkere Bewerber
+  if (F && !same) list = NET.adjustCands(F, pf, list);   // Mentor (firmnet.js)
   pf.cands = { r: key, v: CANDS_V, n, list };
   // Werdegang in ein bis zwei Sätzen: Vorlage sofort, das Sprachmodell formuliert alle auf einmal nach
   if (F) A.cvs(F, pf, list);
