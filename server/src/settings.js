@@ -293,6 +293,17 @@ const GAME_SCHEMA = {
   firmBuyMaxLev:     [3.5, { group: 'Spielerfirmen: Tiefe', label: 'Verschuldung nach dem Kauf höchstens (Nettoschulden je EBITDA)', unit: '×', min: 0.5, max: 8 }],
   firmBuyPerSeason:  [1, { group: 'Spielerfirmen: Tiefe', label: 'Zukäufe je Firma und Saison höchstens', unit: 'Käufe', min: 0, max: 5 }],
   firmBuyReviewDays: [2, { group: 'Spielerfirmen: Tiefe', label: 'Prüfung durch die Börsenaufsicht vor dem Vollzug eines Startup-Kaufs', unit: 'Handelstage', min: 0, max: 20 }],
+  // Spielerfirmen: Wettbewerb über Saisons (firmleague.js) – Unternehmer-Liga (nur Kosmetik) und Vorkaufsvorsprung
+  firmLeague:         [true, { group: 'Spielerfirmen: Liga & Vorkauf', label: 'Unternehmer-Liga: Ligapunkte je Saison aus der Unternehmer-Rangliste und Meilensteinen, nach vier Saisons der „Unternehmer des Jahres“ (Rahmen und Titel, nur Kosmetik)' }],
+  firmLeagueMileCap:  [12, { group: 'Spielerfirmen: Liga & Vorkauf', label: 'Ligapunkte aus Meilensteinen je Saison höchstens (3 je Meilenstein)', unit: 'Punkte', min: 0, max: 60 }],
+  firmLeagueLaud:     [true, { group: 'Spielerfirmen: Liga & Vorkauf', label: 'Laudatio auf den Unternehmer des Jahres vom Sprachmodell (sonst Vorlage)' }],
+  firmClaim:          [true, { group: 'Spielerfirmen: Liga & Vorkauf', label: 'Vorkaufsvorsprung: Wer zum Saisonende eine große Beteiligung an einer anderen Spielerfirma hält, darf zu Beginn der neuen Saison ein Übernahmeangebot mit Vorteil abgeben' }],
+  firmClaimPct:       [20, { group: 'Spielerfirmen: Liga & Vorkauf', label: 'Vorkaufsvorsprung ab einer Beteiligung von', unit: '%', min: 5, max: 75 }],
+  firmClaimDays:      [10, { group: 'Spielerfirmen: Liga & Vorkauf', label: 'Frist des Vorkaufsvorsprungs ab Saisonstart', unit: 'Handelstage', min: 1, max: 60 }],
+  firmClaimGraceDays: [2, { group: 'Spielerfirmen: Liga & Vorkauf', label: 'Bedenkzeit des Gründers, bevor ein Angebot möglich ist', unit: 'Handelstage', min: 0, max: 10 }],
+  firmClaimPrem:      [10, { group: 'Spielerfirmen: Liga & Vorkauf', label: 'Mindestaufschlag mit Vorkaufsvorsprung (sonst ziehen Übernahmeangebote 20 bis 40 %)', unit: '%', min: 5, max: 40 }],
+  firmClaimCooldown:  [2, { group: 'Spielerfirmen: Liga & Vorkauf', label: 'Abklingzeit: kein neuer Vorsprung für dasselbe Paar (und nach einem Angebot auf dasselbe Ziel)', unit: 'Saisons', min: 0, max: 10 }],
+  firmClaimKnightPct: [1.5, { group: 'Spielerfirmen: Liga & Vorkauf', label: 'Abwehr „weißer Ritter“ kostet die Zielfirma', unit: '% des Firmenwerts', min: 0, max: 10 }],
   // Spielerfirmen: Kommunikation (firminfo.js) – Pressemitteilungen ohne Kurswirkung
   firmPress:         [true, { group: 'Spielerfirmen: Kommunikation', label: 'Gründer dürfen kurze Pressemitteilungen veröffentlichen (Titel und Text, ohne Kennzahlen, ohne Kurswirkung; Mitspieler können melden)' }],
   firmPressDays:     [5, { group: 'Spielerfirmen: Kommunikation', label: 'Pressemitteilung höchstens alle', unit: 'Handelstage', min: 0, max: 60 }],

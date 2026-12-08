@@ -1,5 +1,5 @@
 // Fortschritt: Aufgaben (täglich/wöchentlich, Neu frei), XP & Stufe, Liga mit Auf-/Abstiegszonen, Ranglisten, Erfolge, Saisonrückblick.
-import { firmLeagueHtml, loadFirmLeague } from './firmleague.js';
+import { firmLeagueHtml, loadFirmLeague, firmLeagueClick } from './firmleague.js';
 import { S, sub, loggedIn } from './state.js';
 import { request } from './net.js';
 import { toast } from './ui.js';
@@ -252,6 +252,7 @@ export function initProgress() {
     else if (a.dataset.act === 'lbTab') { lbTab = a.dataset.tab; render(); if (lbTab === 'career' || lbTab === 'year') loadCareerBoard(); }
     else if (a.dataset.act === 'recap') showRecap(S.profile?.recap);
     else if (a.dataset.act === 'certOpen') openCert(a.dataset.id);
+    else if (a.dataset.act === 'flBid' || a.dataset.act === 'flDefend') firmLeagueClick(a).then((r) => { if (r) render(); });   // Vorkaufsvorsprung (firmleague.js)
   });
   sub('quests leaderboard profile career careerBoard certs', () => { if (S.view === 'fortschritt') render(); });
 }

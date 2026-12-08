@@ -419,6 +419,9 @@ registerDiagnose('firmenPaket1', (c) => {
   };
 }, { label: 'Spielerfirmen: Patente, Großkunden, Aktionärsanträge, Telefonkonferenz', covers: [] });
 
+// Unternehmer-Liga und Vorkaufsvorsprung (firmleague.js): gespeichert in meta:firm (league) und am Spieler unter
+// player:career (entWins, beide oben abgedeckt); hier nur Zählwerte ohne Namen
+registerDiagnose('firmenLiga', (c) => safe(() => c.g.firm.league.stats(), null), { label: 'Spielerfirmen: Unternehmer-Liga und Vorkaufsvorsprung', covers: [] });
 // [Vermächtnis] (firmlegacy.js): Tradition, Saisonchronik, Gründerdividende, Nachfolge – Felder an der Firma (pf.legacy)
 // und offene Raten (F.legacy) in meta:firm, Verkäufe des Spielers in player:career (beides oben abgedeckt)
 registerDiagnose('firmenVermaechtnis', (c) => safe(() => legacyDiag(c.g.firm), null), { label: 'Spielerfirmen: Tradition, Chronik, Gründerdividende, Nachfolge', covers: [] });

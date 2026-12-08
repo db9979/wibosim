@@ -383,6 +383,17 @@ selbst liegt am Spieler (`p.career = {points, best, seasons[], adj[], yearWins[]
 
 Prüfen: `src/career.test.js`.
 
+### Unternehmer-Liga und Vorkaufsvorsprung (`firmleague.js`)
+
+`FirmLeague` (`g.firm.league`, Zustand in `meta:firm.league`): Ligapunkte je Saison in `firm.onSeason` (vor `rebase`, Platz in der
+Unternehmer-Rangliste plus Meilensteine), nach Saison 4, 8, … Unternehmer des Jahres (`hall`, Laudatio über `llmhub` mit
+`kiValidate`, Vorlage als Rückfall) und `career.grantEntrepreneur` → `p.career.entWins`, Rahmen/Titel `unternehmer` (nur Kosmetik).
+Vorkaufsvorsprung: Depots (auch Aktien von Spielerfirmen) werden zum Saisonende ausgebucht, das Gründerregister bleibt. Deshalb
+speichert `capture()` (aus `closeSeasonAccounts`, vor dem Zurücksetzen) nur den Anspruch `{pct, firm, sharesAt}`; `activate()` gibt
+ihm in der neuen Saison eine Frist (`firmClaim*`), `reserved(sym)` sperrt das Ziel in `corporate.js`/`merger.js`, `bid` legt ein
+gewöhnliches Übernahmeangebot (`corp.offers`, Abwicklung `firmgov.js`) mit niedrigem Mindestaufschlag an, `defend` bietet
+Kapitalerhöhung und weißen Ritter. Prüfen: `src/firmleague.test.js`.
+
 ## Politik: KI-Texte (`polai.js`, `public/js/polai.js`)
 
 `polai.js` (Instanz `g.pol.ai`, gespeichert in `pol.snapshot().ai`) bündelt die erzählenden Texte rund um Parlament und

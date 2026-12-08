@@ -2479,3 +2479,23 @@ Ziel: Mehrwert über Saisons, ohne den fairen Neustart der Depots zu kippen – 
   Partners: höchstens `netDefaultHitQ` (0,5) Quartalsvolumen und `netDefaultCapPct` (1 %) des Eigenkapitals – keine Kettenreaktion.
 
 Test: `firmnet.test.js`.
+
+## 35. Wettbewerb über Saisons: Unternehmer-Liga und Vorkaufsvorsprung (2026-12-08)
+
+(`firmleague.js`, Einstellungen „Spielerfirmen: Liga & Vorkauf“; Abschnitt 34 ist für das Wachstums-Paket reserviert.)
+
+- **Unternehmer-Liga:** je Saison 25/18/15/12/10/8/6/4/2/1 Punkte für Platz 1–10 der Unternehmer-Rangliste, danach 1, dazu
+  3 je Meilenstein (höchstens `firmLeagueMileCap` = 12). Nach vier Saisons „Unternehmer des Jahres“: nur Rahmen, Titel,
+  Ruhmeshalle – kein Geld, keine Karrierepunkte, keine Spielwerte. Gewertet wird vor einer Übergabe (Vermächtnis): die Punkte
+  gehen an den Gründer der abgelaufenen Saison.
+- **Vorkaufsvorsprung:** Depots überstehen den Saisonwechsel nicht, gespeichert wird nur der Anspruch (Quote, Ziel, Aktienzahl).
+  Schwelle `firmClaimPct` (20 %), Frist `firmClaimDays` (10 Handelstage), Bedenkzeit `firmClaimGraceDays` (2), Mindestaufschlag
+  `firmClaimPrem` (10 % statt 20–40 % bei gewöhnlichen Übernahmeangeboten), Abklingzeit `firmClaimCooldown` (2 Saisons),
+  weißer Ritter kostet `firmClaimKnightPct` (1,5 %) des Firmenwerts. Keine Gratisanteile; das Angebot läuft über die gewöhnliche
+  Übernahme (Gründergruppe über 50 % ohne Andienung = kein Zustandekommen) und ist durch Bonität (BB−) und `firmBuyMaxPct`
+  gedeckelt. Keine Vorsprünge bei vereinbarter Nachfolge (Vermächtnis), für Rivalen oder vom selben Anschluss.
+- **Befund:** Mit Startkapital 100.000 € und Firmen im Maßstab 1 : 2.000 (Börsenwert typischerweise 50–100 Mio. €) erreicht ein
+  Depot 20 % praktisch nie; der Vorsprung bleibt damit selten. Wer ihn häufiger will, senkt `firmClaimPct` (ab 5 %) – erreichbar
+  bleibt er aber erst, wenn Depots über Saisons wachsen oder die Schwelle am Streubesitz statt am Grundkapital gemessen wird.
+
+Test: `firmleague.test.js`.

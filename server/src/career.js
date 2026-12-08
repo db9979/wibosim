@@ -52,9 +52,10 @@ export const FRAMES = {
   legende: { label: 'Legendenrahmen', need: `ab Karriererang „${CAREER_RANKS[8].title}“`, rank: 8 },
   sieger: { label: 'Siegerkranz', need: 'einmal Saisonsieger (Platz 1 der Gesamtwertung)', special: 'sieger' },
   meister: { label: 'Meisterrahmen', need: 'einmal Jahresmeister', special: 'meister' },
+  unternehmer: { label: 'Unternehmerrahmen', need: 'einmal Unternehmer des Jahres (Unternehmer-Liga)', special: 'unternehmer' },
 };
 /** Sondertitel neben den Rängen */
-const SPECIAL_TITLES = { sieger: 'Saisonsieger', meister: 'Jahresmeister', profi: 'Börsenprofi', serie: 'Serienunternehmer' };   // serie: firmlegacy.js
+const SPECIAL_TITLES = { sieger: 'Saisonsieger', meister: 'Jahresmeister', unternehmer: 'Unternehmer des Jahres', profi: 'Börsenprofi', serie: 'Serienunternehmer' };   // serie: firmlegacy.js, unternehmer: firmleague.js
 /** Bedingung der Sondertitel ohne eigenen Rahmen */
 const TITLE_NEED = { profi: 'Stufe 10 erreicht (Abschluss der Freischaltungen)', serie: 'zwei eigene Firmen verkauft (Nachfolge zum Saisonende)' };
 
@@ -419,7 +420,17 @@ export class Career {
     if (m && Number(m[1]) <= careerRank(c.points).i) return CAREER_RANKS[Number(m[1])].title;
     return careerRank(c.points).title;
   }
-  #special(c, id) { return id === 'sieger' ? c.seasons.some((e) => e.rank === 1) : id === 'meister' ? (c.yearWins ?? []).length > 0 : id === 'profi' ? !!c.profi : id === 'serie' ? (c.firmSales ?? []).length >= 2 : false; }
+  #special(c, id) { return id === 'sieger' ? c.seasons.some((e) => e.rank === 1) : id === 'meister' ? (c.yearWins ?? []).length > 0 : id === 'unternehmer' ? (c.entWins ?? []).length > 0 : id === 'profi' ? !!c.profi : id === 'serie' ? (c.firmSales ?? []).length >= 2 : false; }
+
+  /** Unternehmer des Jahres (firmleague.js): Unternehmerrahmen und Titel freischalten – nur Kosmetik */
+  grantEntrepreneur(p, year) {
+    const c = this.ensure(p);
+    if (!c) return false;
+    c.entWins = [...new Set([...(c.entWins ?? []), Number(year)])].sort((a, b) => a - b);
+    this.g.markDirty?.(p);
+    this.broadcastFrames();
+    return true;
+  }
 
   /** Stufe 10 erreicht (progress.js): Profiltitel „Börsenprofi“ freischalten */
   grantProfi(p) {
@@ -450,7 +461,7 @@ export class Career {
     return {
       points: c.points, rank: rk, ranks: CAREER_RANKS.map((r) => r.title), best: c.best, avgPct: avgPercentile(c.seasons),
       seasons: archive.length + (legacy?.legacy ?? 0), legacy: legacy ? { seasons: legacy.legacy, pts: legacy.pts } : null,
-      year: { n: y, ...yearSpan(y), pts: yPts }, yearWins: c.yearWins ?? [], title: this.#titleOf(c), frame: this.#frameOf(c), archive, firmSales: (c.firmSales ?? []).length,
+      year: { n: y, ...yearSpan(y), pts: yPts }, yearWins: c.yearWins ?? [], entWins: c.entWins ?? [], title: this.#titleOf(c), frame: this.#frameOf(c), archive, firmSales: (c.firmSales ?? []).length,
     };
   }
 

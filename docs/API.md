@@ -818,8 +818,12 @@ Client `public/js/firm.js`, Ansicht „Meine Firma“ = `#gruender`).
   Fusion; `tender` dient die eigenen Anteile an (nur Übernahmeangebot).
 - `firmWithdraw {confirm: true}` → `{firm}`: Rückzug von der Börse (Grund `withdrawal` in `delist.js`).
 - `firmLobby {id, dir: 1|-1}` → `{firm}`: Lobbyarbeit zu einer Vorlage im Parlament (`parliament.lobbyReg[]`, `pipeline[].lobby`).
-- `firmRanking` (nur lesend) → `{firmRanking: {day, season, rows[], fame[], firms[]}}` (`firms[]` = alle aktiven Spielerfirmen wie in
-  `firmView`; Client: Aufgaben & Ligen → „Unternehmer“).
+- `firmRanking` (nur lesend) → `{firmRanking: {day, season, rows[], fame[], firms[], league}}` (`firms[]` = alle aktiven Spielerfirmen wie in
+  `firmView`; Client: Aufgaben & Ligen → „Unternehmer“). `league` (`firmleague.js`): Unternehmer-Liga `{year, from, to, done, rows[]
+  {rank, name, firm, pts, live, total, seasons}, live{Symbol: Punkte}, hall[] {year, top[], laud{text, by}}, pts, claim{on, pct, days,
+  prem, mine, against}}` – `mine`/`against` nur für den angemeldeten Spieler (eigener Vorkaufsvorsprung bzw. gegen die eigene Firma).
+- `firmLeague {op: 'bid', prem}` (Übernahmeangebot der eigenen notierten Firma mit Vorkaufsvorsprung, Aufschlag in %) bzw.
+  `{op: 'defend', kind: 'kapital'|'ritter'}` (Abwehr des Gründers) → `{firmRanking}`.
 - `firmView {lite?, rev?}`: Mit `lite: true` ohne Kataloge (`catalog`, `ctlCatalog`, `hqs`, `legalForms`; mit eigener Firma auch
   ohne `sectors`) und mit Prüfsumme `rev`; stimmt `rev` mit dem übergebenen überein, kommt nur `{same: true, rev}`. Alle
   Firmenaktionen nehmen `lite: true` an und antworten dann ebenso schlank.

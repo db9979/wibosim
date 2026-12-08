@@ -150,6 +150,7 @@ export class Corporate {
     // Spielerfirmen (firmgov.js): nur als Ziel; der Vorstand empfiehlt, die Inhaber entscheiden (Admin-Schalter firmTakeovers)
     if (s.firm && (role !== 'target' || this.cfg.firmTakeovers === false || g.firm?.bySymbol?.(s.symbol)?.status !== 'listed')) return false;
     if (this.offers.some((o) => o.target === s.symbol || o.bidder === s.symbol)) return false;
+    if (s.firm && g.firm?.league?.reserved?.(s.symbol)) return false;   // Vorkaufsvorsprung eines Mitspielers hat Vorrang (firmleague.js)
     if (g.merger?.dealOf?.(s.symbol) || g.spinoff?.badge?.(s.symbol)) return false;   // laufende Fusion oder Abspaltung
     if (s.control && g.day <= s.control.untilDay) return false;
     if (s.ipo && g.day - (s.ipo.day ?? 0) < this.cfg.quarterDays) return false;   // Haltefrist nach dem Börsengang

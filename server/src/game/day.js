@@ -207,6 +207,7 @@ function closeSeasonAccounts(g, ranked, reason = null) {
   if (ranked) { try { g.exp.goals.seasonEnd(); } catch (e) { console.warn('[saisonziele]', e.message); } }   // vor dem Rückblick: Ergebnis steht darin
   const reviewRows = ranked ? g.review.seasonEnd(recaps) : [];   // Saisonrückblick-Snapshots: nach der Wertung, vor dem Zurücksetzen
   if (ranked) { try { g.career?.seasonEnd(recaps, reviewRows); } catch (e) { console.warn('[karriere]', e.message); } }   // Karrierepunkte (career.js): vor dem Zurücksetzen und vor firm.onSeason
+  if (ranked) { try { g.firm?.league?.capture(); } catch (e) { console.warn('[firma/liga]', e.message); } }   // Vorkaufsvorsprung (firmleague.js): Depots werden gleich ausgebucht, nur Quote und Ziel bleiben
   try { g.firm?.bondsSeasonEnd?.(); } catch (e) { console.warn('[firma/anleihen]', e.message); }   // Firmenanleihen gehen an die Emissionsbank zurück
   g.bat.cancelAllRunning();
   for (const p of g.players.values()) {

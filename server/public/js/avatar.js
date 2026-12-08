@@ -54,6 +54,7 @@ const BADGES = {
 const FRAMES = {
   bronze: ['#f6c9a0', '#a7612b'], silber: ['#ffffff', '#8b96ad'], gold: ['#fff1a8', '#d18f12'],
   legende: ['#ffd56b', '#7b55f0'], sieger: ['#fff1a8', '#2f9a5b'], meister: ['#ffb3c2', '#d18f12'],
+  unternehmer: ['#cfe8ff', '#1f5fa8'],
 };
 export const FRAME_IDS = Object.keys(FRAMES);
 const FRAME = new Map();
@@ -63,7 +64,7 @@ export const avatarFrame = (name) => FRAME.get(name) ?? null;
 /** Ring (und bei Sonderrahmen ein Stern oben) im 40er-Raster */
 function frameSvg(f) {
   if (!FRAMES[f]) return '';
-  const star = ['legende', 'meister', 'sieger'].includes(f)
+  const star = ['legende', 'meister', 'sieger', 'unternehmer'].includes(f)
     ? `<path d="M20 -.2l1.25 2.55 2.8.4-2.03 1.98.48 2.8L20 6.2l-2.5 1.33.48-2.8-2.03-1.98 2.8-.4z" fill="${FRAMES[f][0]}" stroke="${FRAMES[f][1]}" stroke-width=".8" stroke-linejoin="round"/>` : '';
   return `<g class="av-frame"><circle cx="20" cy="20" r="18.8" fill="none" stroke="url(#av-fr-${f})" stroke-width="2.6"/><circle cx="20" cy="20" r="17.4" fill="none" stroke="#000" stroke-opacity=".18" stroke-width=".6"/>${star}</g>`;
 }

@@ -49,6 +49,7 @@ import * as AI from './firmai.js';   // KI-Texte (Börsenzeitung zum Börsengang
 import * as P from './firmplay.js';  // Spieltiefe: Spielschleife, Budget, erste Schritte, Quartalsnote, Glaubwürdigkeit
 import * as P1 from './firmpaket1.js';   // Paket 1: Patente, Großkunden, Aktionärsanträge, Telefonkonferenz
 import * as EXT from './firmplus.js';   // [Paket Strategie] Verantwortungs-Rating, Töchter, Ausland, Tarifrunde
+import { FirmLeague } from './firmleague.js';   // Unternehmer-Liga über vier Saisons, Vorkaufsvorsprung über die Saisongrenze
 import * as LEG from './firmlegacy.js';   // [Vermächtnis] Tradition, Chronik, Gründerdividende, Nachfolge
 import * as NET from './firmnet.js';   // Einfluss statt Geld: Wirtschaftsrat, Mentor, Lieferketten der Lieferverträge
 import { clamp, cleanText, fmt, r2, rnd, uid } from './util.js';
@@ -120,6 +121,7 @@ export class Firms {
     /** Symbol der Firma, deren Quartalszahlen gerade laufen (die Neubewertung übernimmt dann economy.js) */
     this.inRep = null;
     try { C.registerLlm(g); } catch { /* ohne Sprachmodell */ }
+    this.league = new FirmLeague(this, st.league);   // Unternehmer-Liga und Vorkaufsvorsprung (firmleague.js)
     // Neuaufsetzen der Börse (prehistory.js): Handelstage der übernommenen Firmen auf den neuen Kalender verschieben
     if (Number.isFinite(st.dayShift) && st.dayShift) this.#shiftDays(st.dayShift);
     for (const pf of this.list) {
@@ -152,7 +154,7 @@ export class Firms {
       const s = this.sh.get(pf.id);
       if (s) pf.shadow = { ...pf.shadow, fund: s.fund, shares: s.shares, last: s.last, vol: s.vol };
     }
-    return { list: this.list, seasonCount: this.seasonCount, log: this.log.slice(0, MAX_HIST), fame: this.fame, tenders: this.tenders, subsSeason: this.subsSeason, plus: this.plus, legacy: this.legacy, net: this.net };
+    return { list: this.list, seasonCount: this.seasonCount, log: this.log.slice(0, MAX_HIST), fame: this.fame, tenders: this.tenders, subsSeason: this.subsSeason, plus: this.plus, legacy: this.legacy, net: this.net, league: this.league.snapshot() };
   }
   #shiftDays(d) {
     for (const pf of this.list) {
@@ -176,6 +178,7 @@ export class Firms {
     }
     X.shiftDays(this, d);
     EXT.shiftAll(this, d);
+    this.league?.shiftDays(d);
     LEG.shiftAll(this, d);   // [Vermächtnis]
     NET.shiftDays(this, d);   // Mentoring: Anfragen und Beginn
   }
@@ -768,6 +771,7 @@ export class Firms {
     try { D.dayAll(this); BUY.dayAll(this); } catch (e) { console.warn('[firma/tiefe]', e.message); }
     P1.dayAll(this);   // Paket 1: Patente, Großkunden, Aktionärsanträge, Telefonkonferenz
     EXT.dayAll(this);   // [Paket Strategie] Wechselkurse, Zölle, Grünfonds
+    try { this.league.newDay(); } catch (e) { console.warn('[firma/liga]', e.message); }   // Vorkaufsvorsprung: Fristen (firmleague.js)
     try { LEG.dayAll(this); } catch (e) { console.warn('[firma/vermaechtnis]', e.message); }   // [Vermächtnis] Raten, Zinsvorteil
     try { NET.dayAll(this); } catch (e) { console.warn('[firma/netz]', e.message); }   // Lieferketten-Aufschlag, Mentoring
     this.pushRev();
@@ -848,8 +852,12 @@ export class Firms {
   onSeason() {
     // Ruhmeshalle: Rangliste der abgelaufenen Saison (endSeason hat die Nummer schon weitergezählt)
     try { G.seasonFame(this, this.g.season.n - 1); } catch (e) { console.warn('[firma/ruhm]', e.message); }
+    // Unternehmer-Liga: Punkte der abgelaufenen Saison (Rangliste und Gründer vor der Übergabe und vor rebase; firmleague.js)
+    try { this.league.seasonEnd(this.g.season.n - 1); } catch (e) { console.warn('[firma/liga]', e.message); }
     try { LEG.onSeason(this, this.g.season.n - 1); } catch (e) { console.warn('[firma/vermaechtnis]', e.message); }   // [Vermächtnis] Chronik, Übergabe, Gründerdividende
     try { NET.onSeason(this, this.g.season.n - 1); } catch (e) { console.warn('[firma/netz]', e.message); }   // Wirtschaftsrat aus derselben Rangliste
+    // Vorkaufsvorsprünge freischalten – nach einer Übergabe (Vermächtnis) geht die Warnung an den neuen Vorstand
+    try { this.league.activate(); } catch (e) { console.warn('[firma/liga]', e.message); }
     this.rebase();
   }
   /** Saisonstand neu setzen (Saisonwechsel, Neuaufsetzen der Börse): die Rangliste zählt ab jetzt nur die Veränderung */
@@ -1299,7 +1307,7 @@ export class Firms {
   /** Rangliste und Ruhmeshalle (öffentlich) */
   /** Kurzliste aller aktiven Spielerfirmen (Meine Firma, Aufgaben & Ligen → Unternehmer) */
   firmsBrief() { return this.list.filter((x) => x.status !== 'closed').map((x) => ({ id: x.id, name: x.name, symbol: x.symbol, sector: x.sector, sectorName: SECTORS[x.sector]?.name, status: x.status, founder: x.ownerName, mark: x.mark, foundedDay: x.foundedDay })); }
-  rankingView() { return { day: this.g.day, season: this.g.season.n, rows: this.ranking(), fame: this.fame.slice(0, 12), firms: this.firmsBrief(), council: NET.councilView(this) }; }
+  rankingView(p = null) { return { day: this.g.day, season: this.g.season.n, rows: this.ranking(), fame: this.fame.slice(0, 12), firms: this.firmsBrief(), council: NET.councilView(this), league: this.league.view(p) }; }
   /** Abzeichen am Profil: Wirtschaftsrat, Mentor (firmnet.js) */
   netBadges(pid) { return NET.badges(this, pid); }
 
@@ -1645,7 +1653,15 @@ export function firmActions(game, need) {
     firmDeal: (p, m) => ({ firm: game.firm.deal(need(p), { side: m.side, qty: m.qty }) }),
     firmDesc: (p, m) => ({ firm: game.firm.editDesc(need(p), m.desc) }),
     firmDissolve: (p, m) => ({ firm: game.firm.dissolve(need(p), { confirm: m.confirm === true }) }),
-    firmRanking: () => ({ firmRanking: game.firm.rankingView() }),
+    firmRanking: (p) => ({ firmRanking: game.firm.rankingView(p ?? null) }),
+    // Unternehmer-Liga (firmleague.js): Übernahmeangebot mit Vorkaufsvorsprung bzw. Abwehr des Gründers
+    firmLeague: (p, m) => {
+      const pl = need(p);
+      if (m.op === 'bid') game.firm.league.bid(pl, { prem: m.prem });
+      else if (m.op === 'defend') game.firm.league.defend(pl, { kind: m.kind });
+      else throw new Error('Unbekannte Aktion');
+      return { firmRanking: game.firm.rankingView(pl) };
+    },
     firmAdhoc: (p, m) => ({ firm: game.firm.adhoc(need(p), { kind: m.kind, size: m.size }) }),
     firmAgm: (p, m) => ({ firm: game.firm.agmPlan(need(p), { dividend: m.dividend, capital: m.capital, split: m.split, pay: m.pay, convene: m.convene === true }) }),
     firmOffer: (p, m) => ({ firm: game.firm.respond(need(p), { rec: m.rec, tender: m.tender }) }),
