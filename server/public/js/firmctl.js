@@ -11,12 +11,13 @@ import { dayLbl } from './days.js';
 import { mio } from './firmfmt.js';   // eine Skala für alle Firmenbeträge
 import { p1TilesHtml, patentsTabHtml, clientsTabHtml } from './firmpaket1.js';   // Paket 1: Patente, Großkunden
 import { PLUS_SUBS, plusTabHtml, plusTilesHtml } from './firmplus.js';   // [Paket Strategie] Verantwortung, Tarif, Ausland, Töchter
+import { growthTabHtml, growthTileHtml, longProjHtml } from './firmgrowth.js';   // Wachstum über Saisons
 
 // Bereiche (Cockpit + Bereiche): Übersicht ist das Cockpit; die übrigen Bereiche bündeln die früheren Reiter. Alte
 // Reiter-Schlüssel (Posteingang, Lesezeichen) bleiben als Aliase gültig.
 export const AREAS = [['uebersicht', 'Übersicht'], ['vorstand', 'Vorstand'], ['kapitalmarkt', 'Kapitalmarkt'], ['geschaeft', 'Geschäft'], ['team', 'Team'], ['geld', 'Geld'], ['strategie', 'Strategie'], ['berichte', 'Berichte']];   // [Paket Strategie] Bereich Strategie
-export const SUBS = { geschaeft: [['projekte', 'Projekte'], ['produkte', 'Produkte'], ['lage', 'Lage & Krisen'], ['partner', 'Partner'], ['marke', 'Marke'], ['patente', 'Patente'], ['kunden', 'Großkunden']], strategie: PLUS_SUBS };   // Paket 1: patente, kunden
-const ALIAS = { patente: 'geschaeft/patente', kunden: 'geschaeft/kunden', projekte: 'geschaeft/projekte', produkte: 'geschaeft/produkte', lage: 'geschaeft/lage', partner: 'geschaeft/partner', marke: 'geschaeft/marke', personal: 'team', finanz: 'geld', zukaeufe: 'geld', kasse: 'geld', boerse: 'kapitalmarkt', hv: 'kapitalmarkt', adhoc: 'kapitalmarkt', verantwortung: 'strategie/verantwortung', tarif: 'strategie/tarif', ausland: 'strategie/ausland', toechter: 'strategie/toechter' };
+export const SUBS = { geschaeft: [['projekte', 'Projekte'], ['produkte', 'Produkte'], ['lage', 'Lage & Krisen'], ['partner', 'Partner'], ['marke', 'Marke'], ['patente', 'Patente'], ['kunden', 'Großkunden']], strategie: [...PLUS_SUBS, ['wachstum', 'Wachstum']] };   // Paket 1: patente, kunden
+const ALIAS = { patente: 'geschaeft/patente', kunden: 'geschaeft/kunden', projekte: 'geschaeft/projekte', produkte: 'geschaeft/produkte', lage: 'geschaeft/lage', partner: 'geschaeft/partner', marke: 'geschaeft/marke', personal: 'team', finanz: 'geld', zukaeufe: 'geld', kasse: 'geld', boerse: 'kapitalmarkt', hv: 'kapitalmarkt', adhoc: 'kapitalmarkt', verantwortung: 'strategie/verantwortung', tarif: 'strategie/tarif', ausland: 'strategie/ausland', toechter: 'strategie/toechter', wachstum: 'strategie/wachstum' };
 export const TABS = AREAS;   // ältere Aufrufer
 let tab = 'uebersicht';
 let sub = { geschaeft: 'projekte', strategie: 'verantwortung' };
@@ -79,6 +80,7 @@ export function tilesHtml(f) {
     ${depthTilesHtml(f)}
     ${p1TilesHtml(f)}
     ${plusTilesHtml(f)}
+    ${growthTileHtml(f)}
   </div>`;
 }
 
@@ -88,11 +90,11 @@ export function tabHtml(f, v, part = null) {
   if (!cat) return '';
   if (tab === 'geld') return `${part ?? ''}<div class="grid2">${financeHtml(f, cat)}</div>${f.ctl ? buyTabHtml(f) : ''}`;
   if (!f.ctl) return '';
-  if (tab === 'strategie') return plusTabHtml(f, sub.strategie);   // [Paket Strategie]
+  if (tab === 'strategie') return sub.strategie === 'wachstum' ? growthTabHtml(f) : plusTabHtml(f, sub.strategie);   // [Paket Strategie], Wachstum
   if (tab === 'team') return `<div class="grid2">${staffHtml(f, cat)}${sitesHtml(f, cat)}${keysCardHtml(f)}${payCardHtml(f)}</div>`;
   if (tab !== 'geschaeft') return '';
   const k = sub.geschaeft;
-  if (k === 'projekte') return `<div class="grid2">${projectsHtml(f, cat)}</div>`;
+  if (k === 'projekte') return `<div class="grid2">${projectsHtml(f, cat)}${longProjHtml(f)}</div>`;
   if (k === 'produkte') return productsTabHtml(f);
   if (k === 'lage') return `<div class="grid2">${crisisHtml(f)}${tendersHtml(f, cat)}${energyHtml(f)}</div>`;
   if (k === 'partner') return `<div class="grid2">${partnerHtml(f, cat)}${competitionHtml(f)}${boardHtml(f)}</div>`;

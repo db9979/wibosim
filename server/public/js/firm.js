@@ -24,6 +24,7 @@ import { loopHtml, budgetHtml, stepsHtml, gradeHtml, leverPreview } from './firm
 import { initFirmPub, credBarHtml } from './firmpub.js';   // öffentliche Ansicht (Dialog für Startups)
 import { callCardHtml, actCardHtml, initFirmP1 } from './firmpaket1.js';   // Paket 1: Telefonkonferenz, Aktionärsanträge
 import { initFirmPlus } from './firmplus.js';   // [Paket Strategie]
+import { initFirmGrowth } from './firmgrowth.js';   // Wachstum über Saisons
 
 const STATUS = { startup: 'Startup', ipo: 'Zeichnung läuft', listed: 'an der Börse', closed: 'beendet' };
 const ENDED = {
@@ -851,6 +852,7 @@ export function initFirm() {
   initFirmPub();
   initFirmDepth({ run });
   initFirmPlus({ run });   // [Paket Strategie]
+  initFirmGrowth({ run });   // Wachstum über Saisons
   initFirmInfo({ run, render, reloadCompany });
   initFirmP1({ run, reloadCompany });   // Paket 1
   sub('firm', () => { if (S.view === 'gruender') render(); });

@@ -156,7 +156,10 @@ function renderHeader() {
   setText($('#phaseLabel'), m.after ? m.label : PHASE_SHORT[m.phase] ?? m.label);
   const idx = m.index;
   $('#hIndex').innerHTML = `${num(idx.value, 0)} ${chg(idx.change)}`;
-  setText($('#seasonLbl'), `Saison ${m.season?.n ?? ''}`);
+  const th = m.season?.theme;   // Saisonthema (firmgrowth.js)
+  setText($('#seasonLbl'), `Saison ${m.season?.n ?? ''}${th?.now ? ` · ${th.now.title}` : ''}`);
+  const stip = th?.now ? `Saisonthema ${th.now.title}: Rückenwind für ${th.now.sectors.join(' und ')}${th.next ? ` · nächste Saison: ${th.next.title}` : ''}` : '';
+  if ($('#seasonStat') && $('#seasonStat').title !== stip) $('#seasonStat').title = stip;
   $('#repSeason').hidden = !m.reportingSeason;
   const po = m.politics;
   const gov = $('#hGov');

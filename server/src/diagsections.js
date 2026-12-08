@@ -417,6 +417,25 @@ registerDiagnose('firmenPaket1', (c) => {
   };
 }, { label: 'Spielerfirmen: Patente, Großkunden, Aktionärsanträge, Telefonkonferenz', covers: [] });
 
+// Wachstum über Saisons (firmgrowth.js): pf.growth an der Firma und F.plus.growth (Saisonthema, Indexüberprüfungen),
+// beides in meta:firm (oben abgedeckt); hier die Kennzahlen zum Ausbalancieren
+registerDiagnose('firmenWachstum', (c) => {
+  const F = c.g.firm;
+  const list = (F?.list ?? []).filter((pf) => pf.status !== 'closed');
+  const st = F?.plus?.growth ?? {};
+  const stufen = {};
+  for (const pf of list) { const t = pf.growth?.tier ?? 0; stufen[t] = (stufen[t] ?? 0) + 1; }
+  const long = list.flatMap((pf) => pf.growth?.long ?? []);
+  const done = list.flatMap((pf) => pf.growth?.done ?? []);
+  return {
+    stufen, langzeit: { laufend: long.filter((y) => y.status === 'laeuft').length, fertig: long.filter((y) => y.status === 'fertig').length, inBetrieb: done.filter((y) => y.status === 'aktiv').length, abgebrochen: done.filter((y) => y.status === 'abgebrochen').length, verzoegerungen: long.concat(done).reduce((a, y) => a + (y.delays ?? 0), 0) },
+    gewinnniveau: rd(list.length ? list.reduce((a, pf) => a + (pf.growth?.k ?? 0), 0) / list.length : 0, 4),
+    thema: st.theme ? { saison: st.theme.season, id: st.theme.id } : null, naechstes: st.next ? { saison: st.next.season, id: st.next.id } : null,
+    wibo10: list.filter((pf) => pf.status === 'listed' && c.g.indices?.segOf?.(pf.symbol) === 'large').length,
+    ueberpruefungen: (st.reviews ?? []).slice(0, 4).map((r) => ({ saison: r.season, kandidaten: r.cands?.length ?? 0, erfuellt: (r.cands ?? []).filter((x) => x.ok).length, aufnahme: !!r.in, herausnahme: r.out?.length ?? 0 })),
+  };
+}, { label: 'Spielerfirmen: Wachstum über Saisons (Stufen, Langzeitprojekte, Saisonthema, WIBO-10)', covers: [] });
+
 // ================================================================ Rivalen und Bots
 registerDiagnose('rivalen', (c) => {
   const g = c.g, D = g.diag?.st ?? {}, start = g.cfg.startCash || 1;

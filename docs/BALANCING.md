@@ -2436,3 +2436,43 @@ europa 0,8, welt 0,7, usa/asien 0,35; Zinsen, Inflation und Zölle mit eigenen T
   Feed `standardRegion`.
 
 Test: `newsregion.test.js`.
+
+## 32. Spielerfirmen: Wachstum über Saisons (2026-12-08)
+
+Neu in `firmgrowth.js`: Langzeitprojekte, Firmenstufen mit WIBO-10-Aufnahme und Saisonthemen. Einheit wie überall in der
+Firma: `E` = Quartalsgewinn, Wert einer Firma rund 60 E (`VQ_REF`). Alle Wirkungen über Kasse und Gewinnniveau, nie über
+den Kurs; Wirkungen kommen nur zum Saisonwechsel und **vor** dem Neusetzen der Ranglistenbasis (`firm.rebase`), zählen
+also für keine Saison-Rangliste.
+
+**Langzeitprojekte** (Fortschritt je Quartalsbericht, Verzögerung mit fester Zufallsquelle je Firma/Projekt/Bericht):
+
+| Projekt | ab | Start | je Quartal | Quartale | Verzögerung | Wirkung ab nächster Saison | grob im Firmenwert |
+|---|---|---:|---:|---:|---:|---|---:|
+| Forschungszentrum | Mittelstand | 2,5 E | 0,15 E | 3 | 20 % | Gewinnniveau +4 %, Wachstum +0,3 Pp./Jahr | ≈ 5 E bei ≈ 3,1 E Kosten |
+| Neues Werk | Mittelstand | 4 E | 0,2 E | 4 | 25 % | Gewinnniveau +7 %, Wachstum +0,2 Pp./Jahr | ≈ 6 E bei ≈ 5,2 E Kosten |
+| Auslandsniederlassung | Konzern | 1,2 × Markteintritt | 0,1 E | 3 | 30 % | Markt über `firmAbroadMax`, Anlauf ab Stufe 2, Qualität ×1,15 | ≈ Markteintritt |
+
+Verzögerung × 1,4 bei Stimmung unter 45, × 0,75 ab 70, mal `firmLongDelay`. Deckel `firmLongCapK` 25 % Gewinnniveau je
+Firma. Lohnt sich nur über mehrere Saisons: Die Kosten drücken die laufende Saison, der Nutzen kommt danach.
+
+**Stufen** (Mio. €, mal `firmTierScale`): Mittelstand ab 12 Jahresumsatz, 60 Wert, 4 Berichten; Konzern notiert, 30
+Jahresumsatz, 150 Börsenwert, 2 Saisonwechsel seit Gründung. Eine frische Firma (25.000 € Einlage, 1 : 2.000) hat rund
+10 Mio. € Jahresumsatz und 50 Mio. € Eigenkapital – Mittelstand nach gut einem Jahr Wachstum, Konzern meist erst mit
+Zukäufen, Ausland und Produkten.
+
+**WIBO-10:** Die Computerwerte des Index haben 3,9–60 Mrd. € Börsenwert; eine Spielerfirma käme nach reinem Börsenwert
+nie hinein. Deshalb eine feste Regel der Börse Wiborien (eigene Plätze `firmIndexSlots`, Standard 1): notiert, Konzern seit
+einer Saison, Börsenwert ≥ 400 Mio. € (`firmIndexMcap`), Ø Tagesumsatz ≥ 0,2 Mio. € (`firmIndexTurnover`), Streubesitz
+≥ 25 %, bei zwei Überprüfungen in Folge (`firmIndexReviews`). Die Firma ersetzt den kleinsten Wert; zum Bleiben genügen
+60 %. Tausch wie beim Nachrücken nach einem Börsenrückzug (`indices.onDelist`): Basis verkettet, übrige Indizes still neu
+gewichtet (verkettet), Index-ETFs schichten bei gleichem NAV um. „ETFs kaufen nach“ ist ein gestreckter institutioneller
+Auftrag im Orderbuch (`firmIndexFlow` × normal, wie Grünfonds Waldmark) – das Gewicht der Firma im WIBO-10 bleibt wegen
+der kleinen Aktienzahl winzig. Test: Indexstand, WIBO-Mid und NAV vor/nach dem Tausch gleich (`firmgrowth.test.js`).
+
+**Saisonthemen:** acht Themen mit je zwei Branchen, Auswahl mit fester Zufallsquelle je Saison, nie zweimal hintereinander.
+Ankündigung `firmThemeLeadDays` (7) Tage vor Saisonende (höchstens ein Viertel der Saison). Wirkung täglich: Branchenstimmung
+der Themenbranchen +0,02 bis höchstens `firmThemeMood` 0,1 (nie darüber, nie nach unten). Über die Kursdrift
+(Stimmung × 0,8 je Jahr) sind das bei vollem Deckel etwa +8 % je Jahr, also gut 2 % je Saison – über die Quartalszahlen
+(Stimmung × 0,04) +0,4 % Überraschung je Quartal. Spielerfirmen der Branche zusätzlich +2 % Gewinnniveau für die Saison
+(`firmThemeBoost`, Schwerpunkt die Hälfte, zum nächsten Saisonwechsel wieder heraus). Schwerpunkt umstellen: 0,5 E.
+

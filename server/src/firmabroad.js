@@ -105,6 +105,17 @@ function step(F, pf, s, m) {
   pf.cg = (pf.cg ?? 0) + COUNTRIES[m.id].grow * rampOf(m) * m.q;
   F.regrow(pf);
 }
+/** Langzeitprojekt „Auslandsniederlassung“ (firmgrowth.js): Markt ohne weitere Eintrittskosten übernehmen – auch über
+ *  der Höchstzahl, Anlauf ab Stufe stage, Qualität q. Schon vorhanden → null */
+export function grant(F, pf, s, id, { q = 1, stage = 1 } = {}) {
+  const ab = ensure(pf); fxState(F);
+  if (!COUNTRIES[id] || !s?.fund || ab.markets.some((m) => m.id === id)) return null;
+  const m = { id, day: F.g.day, r: pf.reports, stage: Math.min(AB.ramp.length - 1, stage), q, applied: 0, ref: rateOf(F, id), hedge: null, tariffK: 0, cost: 0, fxSum: 0, long: true };
+  ab.markets.push(m);
+  step(F, pf, s, m);
+  ab.log = front(ab.log, { day: F.g.day, id, what: 'Niederlassung eröffnet', v: 0 }, 12);
+  return m;
+}
 function leave(F, pf, s, id) {
   const c = COUNTRIES[id], ab = pf.abroad;
   const m = ab.markets.find((x) => x.id === id);

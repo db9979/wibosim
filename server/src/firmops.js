@@ -17,6 +17,7 @@ import * as I from './firminfo.js';   // Gewinnbrücke: Ursache je Buchung (trac
 import * as A from './firmai.js';     // KI-Texte: Krisenlage, Antworten am Investorentag
 import * as P from './firmplay.js';   // Budget-Rahmen je Quartal
 import { nextQuarterLabel } from './fundamentals.js';
+import * as GR from './firmgrowth.js';   // Wachstum über Saisons: Projektplatz ab Stufe Konzern, Langzeitprojekte in der Zeitleiste
 
 const PAPER = 'Börsenzeitung';
 const BASE = Object.fromEntries(INSTRUMENTS.map((i) => [i.symbol, i.price]));
@@ -110,7 +111,8 @@ export function project(F, p, o = {}) {
     const size = String(o.size ?? 'mittel'), budget = String(o.budget ?? 'normal');
     if (!R.PROJ_SIZE[size]) throw new Error('Bitte einen Umfang wählen');
     if (!R.PROJ_BUDGET[budget]) throw new Error('Bitte ein Budget wählen');
-    if (pf.projects.length >= (F.cfg.firmProjMax ?? R.PROJ_MAX)) throw new Error(`Höchstens ${F.cfg.firmProjMax ?? R.PROJ_MAX} Projekte gleichzeitig`);
+    const pMax = (F.cfg.firmProjMax ?? R.PROJ_MAX) + GR.projBonus(F, pf);
+    if (pf.projects.length >= pMax) throw new Error(`Höchstens ${pMax} Projekte gleichzeitig`);
     const over = o.approved ? 0 : P.gate(F, pf, s, R.stageCost(R.kindOf(pf.sector), 0, { size, budget }) * qE(s), o);
     if (size === 'gross' && !o.approved && F.boardGate(pf, 'project', { size, budget }, p)) return F.view(p);
     const x = startProject(F, pf, s, { size, budget });
@@ -781,7 +783,7 @@ export function view(F, pf) {
   const exposure = Object.fromEntries(Object.keys(R.HEDGE).map((k) => [k, Math.round(R.exposure(pf.sector, k) * E)]));
   return {
     E: Math.round(E), vq: Math.round(vq),
-    projects, projMax: F.cfg.firmProjMax ?? R.PROJ_MAX, projDone: doneView(pf),
+    projects, projMax: (F.cfg.firmProjMax ?? R.PROJ_MAX) + GR.projBonus(F, pf), projDone: doneView(pf), long: GR.longView(F, pf, s),
     ev: Object.fromEntries(Object.keys(R.PROJ_SIZE).map((k) => [k, Math.round(R.projectEV(R.kindOf(pf.sector), { size: k, mood: pf.staff.mood, vq: Math.min(120, vq) }).ev * E)])),
     crisis: C ? { id: pf.crisis.id, kind: pf.crisis.kind, title: C.title, text: C.text, story: pf.crisis.story ?? null, day: pf.crisis.day, due: pf.crisis.due, left: pf.crisis.due - g.day, pub: !!C.pub,
       options: C.options.map((o) => ({ id: o.id, label: o.label, short: o.short, cost: Math.round((o.cost ?? 0) * E * R.keyCrisis(pf)), worst: !!o.worst, exp: Math.round(R.optionCost(o, Math.min(120, vq)) * E) })) } : null,
