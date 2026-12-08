@@ -2,6 +2,18 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.117.0', date: '2026-12-08', title: 'Deine Firma über die Saison hinaus', items: [
+    { type: 'neu', text: 'Firmentradition: Firmen sammeln überstandene Saisons und steigen von „Neugründung“ bis „Institution“ auf – mit kleinem Zinsvorteil, treueren Großkunden und besseren Bewerbern.' },
+    { type: 'neu', text: 'Firmenchronik: je Saison eine Karte mit Wert, Rang, besten und schwächsten Quartalen, Krisen und einem Rückblick „Was aus deiner Firma wurde“.' },
+    { type: 'neu', text: 'Gründerdividende: Wer zum Saisonende noch Gründeranteile hält, bekommt in der neuen Saison eine gedeckelte Dividende in vier Raten (Standard 1,5 % des Startkapitals).' },
+    { type: 'neu', text: 'Nachfolge: In der letzten Saisonwoche kann die Firma an Mitspieler oder einen Rivalen verkauft werden – Erlös in Karrierepunkten, ab dem zweiten Verkauf Titel „Serienunternehmer“.' },
+    { type: 'neu', text: 'Wirtschaftsrat von Wiborien: Die besten Unternehmer der Vorsaison dürfen je eine Vorlage ins Parlament bringen (ohne Vorteil für die eigene Branche).' },
+    { type: 'neu', text: 'Mentoring: Erfahrene Gründer begleiten bis zu zwei Startups; gelingt der Börsengang, gibt es Erfolge und Karrierepunkte.' },
+    { type: 'besser', text: 'Lieferverträge entlang echter Lieferketten bringen beiden Firmen etwas Gewinn und laufen über den Saisonwechsel weiter; die Pleite eines Partners trifft nur begrenzt.' },
+    { type: 'neu', text: 'Langzeitprojekte (Forschungszentrum, neues Werk, Auslandsniederlassung) wirken erst in der nächsten Saison; Firmenstufen von Startup bis Indexkandidat mit Aufnahme in den WIBO-10.' },
+    { type: 'neu', text: 'Saisonthemen: Jede Saison begünstigt zwei Branchen leicht, angekündigt eine Woche vorher; der Branchenschwerpunkt lässt sich einmal je Saison umstellen.' },
+    { type: 'neu', text: 'Unternehmer-Liga über vier Saisons mit „Unternehmer des Jahres“, Rahmen und Laudatio; Vorkaufsvorsprung für große Beteiligungen über die Saisongrenze, mit Abwehr für den Gründer.' },
+  ] },
   { version: '0.116.0', date: '2026-12-07', title: 'Feinschliff: Infomonitor-Diagnose, Eröffnungslücke, Regionen, KI-Prüfung, Zeitung', items: [
     { type: 'neu', text: 'Infomonitor (Firmware 1.4.4): Die Geräteübersicht zeigt, wie oft und wodurch das Gerät aufwacht (Zeitgeber, Knopf, Kaltstart, Neustart), und warnt, wenn es am Akku nicht mehr von selbst aufwacht. Misslingt ein Update, meldet das Gerät den Grund.' },
     { type: 'neu', text: 'Eröffnungslücke: Zur Eröffnung wird die Lücke des WIBO-10 nach Ursachen zerlegt (Nachrichten, Lieferketten, Rohstoffe, Konjunktur, Fundamentaldaten). Über 5 % bekommt die Spielleitung einen Hinweis.' },
