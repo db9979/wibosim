@@ -37,7 +37,7 @@ function mulberry32(a) {
 /** Welt mit Standardwerten des Servers (überschreibbar), künstlicher Uhr und festem Zufall; ab Dienstag 01:00 (Börse zu) */
 function world(over = {}, { seed = 5, start = zonedTs(2027, 1, 5, 1, 0, TZ) } = {}) {
   const saved = { ...settings.game }, realNow = Date.now, realRnd = Math.random;
-  Object.assign(settings.game, SERVER_DEFAULTS, over);
+  Object.assign(settings.game, SERVER_DEFAULTS, { firmThemes: false }, over);   // ohne Saisonthema: Kursverlauf wie bei Erzeugung der Grenzwerte
   Math.random = mulberry32(seed);
   const clock = { t: start };
   Date.now = () => clock.t;

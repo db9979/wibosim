@@ -162,10 +162,19 @@ function indexInd(g) {
   return { value: rd(v, 2), change: r.change };
 }
 
+/** Saisonthema (firmgrowth.js): jetziges und angekündigtes Thema, knapp für Kopfzeile und Termine */
+function seasonTheme(g) {
+  try {
+    const t = g.firm?.growthTheme?.();
+    const one = (x) => (x ? { title: x.title, text: x.text, sectors: x.sectors.map((s) => s.name) } : null);
+    return t ? { now: one(t.now), next: one(t.next) } : null;
+  } catch { return null; }
+}
+
 export function marketView(g) {
   return {
     day: g.day, ...g.phaseView(), index: { ...g.index(), ind: indexInd(g) }, indices: g.indices.view(), tickers: g.tickers(), macro: g.econ.publicMacro(),
-    marketHaltLevel: g.ex.marketHaltLevel, season: { n: g.season.n, endsAt: g.season.endsAt, scenario: g.season.scenario ? { id: g.season.scenario.id, title: g.season.scenario.title, desc: g.season.scenario.desc } : null },
+    marketHaltLevel: g.ex.marketHaltLevel, season: { n: g.season.n, endsAt: g.season.endsAt, scenario: g.season.scenario ? { id: g.season.scenario.id, title: g.season.scenario.title, desc: g.season.scenario.desc } : null, theme: seasonTheme(g) },
     politics: { coalition: g.gov.coalition ? g.gov.coalition.parties.map((id) => g.gov.party(id)?.short) : [], rating: g.gov.budget.rating, electionAt: g.gov.election?.done ? null : g.gov.election?.at ?? null, noConfidence: !!g.gov.noConf },
     reportingSeason: g.reportingSeason(),
   };
@@ -401,6 +410,7 @@ export function calendar(g, p = null) {
   if (['preopen', 'opening'].includes(g.market.phase)) items.push({ ts: st.openAt, kind: 'auction', title: 'Eröffnungsauktion' });
   if (['preopen', 'opening', 'continuous'].includes(g.market.phase)) items.push({ ts: st.closeAt, kind: 'auction', title: 'Schlussauktion' });
   items.push({ ts: g.season.endsAt, kind: 'season', title: `Ende Saison ${g.season.n}` });
+  try { items.push(...(g.firm?.growthCalendar?.() ?? [])); } catch { /* ohne Firmenmodul */ }   // Saisonthema (firmgrowth.js)
   if (p) {
     // eigene Optionsscheine: Fälligkeit (Barausgleich zum Schlusskurs)
     for (const acc of [p, ...[...g.battleAccounts.values()].filter((a) => a.owner === p.id)]) {

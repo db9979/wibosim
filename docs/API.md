@@ -1048,6 +1048,29 @@ Aktionen wie oben über `POST /api/action` (bzw. WebSocket), nur der Gründer, A
   `legacyKdPp`, `legacyLoyalPct`, `legacyCandPct`, `legacyDivOn`, `legacyDivPct`, `legacyDivMaxPct`, `legacyDivRates`,
   `legacyDivEvery`, `legacySaleOn`, `legacySaleWindowDays`, `legacySaleMaxPts`). Diagnose: Abschnitt `firmenVermaechtnis`.
 
+### Spielerfirmen: Wachstum über Saisons (`src/firmgrowth.js`)
+
+- `firmGrowth {op: 'start', kind: 'forschung'|'werk'|'ausland', country?, over?}` → `{firm}`: Langzeitprojekt starten (Kosten
+  aus dem Quartalsbudget; `ausland` braucht `country` aus `firmabroad.COUNTRIES`). `{op: 'stop', id}`: laufendes Projekt
+  abbrechen (Kosten verloren). `{op: 'focus', focus: <Nachbarbranche>|null, over?}`: Branchenschwerpunkt einmal je Saison
+  umstellen (Kosten `firmFocusCost` × E). Kein Beschleunigen, kein Budget-Wechsel.
+- `firm.growth = {on, tier, shown, label, tiers[], next: {label, checks[]}, revenue, value, seasons, long, kinds[],
+  countries[], index: {member, cand, need, slots, checks[], stay, last, smallest}, theme: {now, next, announceAt, cap, boost,
+  fitNow, fitNext, applied}, focus: {cur, curName, options[], cost, can}}`; `checks[] = {id, label, ok, have?, need?}`.
+- `firm.ctl.long = {list[], max, done[], k, g, capK}` (Projekt-Zeitleiste): `list[] = {id, kind, name, country, prog, need,
+  delays, spent, status: 'laeuft'|'fertig', steps[], eta, etaIn, run, p, live, effect}`; `firm.ctl.projMax` enthält ab Stufe
+  Konzern einen Platz mehr.
+- `firmInfo.growth = {tier, w10, fit, theme, focus, long[]}` (öffentlich, `fit` 1 = passt zum Saisonthema, 0,5 = über den
+  Schwerpunkt).
+- `market.season.theme = {now, next}` mit `{title, text, sectors[]}` (Kopfzeile, Termine); Kalender: Eintrag `kind: 'season'`
+  zur Ankündigung bzw. zum Beginn des nächsten Themas. Meldungen der Börsenzeitung `thema-<Saison>`, `thema-ank-<Saison>`,
+  der Börse Wiborien `w10-in-…`/`w10-out-…` (ohne Kurswirkung).
+- Zustand: `pf.growth` (Stufe, Langzeitprojekte, Kandidatenzähler, Schwerpunkt, Rückenwind) und `F.plus.growth` (Thema,
+  angekündigtes Thema, Indexüberprüfungen) im Firmen-Schnappschuss; Diagnose-Abschnitt `firmenWachstum`.
+- Einstellungen: Gruppe „Spielerfirmen: Wachstum“ (`firmGrowth`, `firmLongMax`, `firmLongDelay`, `firmLongCapK`,
+  `firmTierScale`, `firmIndexSlots`, `firmIndexMcap`, `firmIndexTurnover`, `firmIndexReviews`, `firmIndexFlow`, `firmThemes`,
+  `firmThemeMood`, `firmThemeBoost`, `firmThemeLeadDays`, `firmFocusCost`).
+
 ## Eigene Bilder: Avatar und Firmenlogo (`src/images.js`, `src/routes/images.js`)
 
 | Route | Zweck |

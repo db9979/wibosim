@@ -152,6 +152,13 @@ function scenarioHtml(sc) {
   return `<div class="scenario ${sc.id === 'normal' ? 'calm' : ''}"><small>${gl('Szenario')} dieser Saison</small><b>${esc(sc.title)}</b><p>${esc(sc.desc)}</p></div>`;
 }
 
+/** Saisonthema (firmgrowth.js): begünstigte Branchen dieser Saison, angekündigtes Thema der nächsten */
+function themeHtml(t) {
+  if (!t?.now && !t?.next) return '';
+  const one = (x, lbl) => (x ? `<div class="scenario calm" id="${lbl === 'now' ? 'themeNow' : 'themeNext'}"><small>${lbl === 'now' ? 'Saisonthema' : 'Angekündigt: Saisonthema der nächsten Saison'}</small><b>${esc(x.title)}</b><p>${esc(x.text)} Rückenwind für ${esc(x.sectors.join(' und '))}.</p></div>` : '');
+  return `${one(t.now, 'now')}${one(t.next, 'next')}`;
+}
+
 /** Regierungszusammenfassung aus market.politics */
 function govLine(po) {
   if (!po) return '';
@@ -178,7 +185,7 @@ function macroHtml(m) {
   const probs = Object.entries(m.cb?.probs ?? {}).map(([k, v]) => [Number(k), v]).sort((a, b) => a[0] - b[0]);
   const ld = m.lastDecision;
   const cv = m.curve;
-  return `${scenarioHtml(S.market?.season?.scenario)}${govLine(S.market?.politics)}
+  return `${scenarioHtml(S.market?.season?.scenario)}${themeHtml(S.market?.season?.theme)}${govLine(S.market?.politics)}
   <div class="grid2">
   <div>
   <h3 class="h4">Konjunktur</h3>
@@ -229,7 +236,7 @@ function briefingHtml(b) {
   if (!b) return '<p class="muted">Lade Briefing …</p>';
   const pa = b.parliament;
   const gvb = b.government;
-  return `${scenarioHtml(b.scenario)}
+  return `${scenarioHtml(b.scenario)}${themeHtml(S.market?.season?.theme)}
     ${gvb ? `<p class="gov-line">${icon('parliament')} Regierung <b>${esc(gvb.coalition?.parties?.map((id) => S.government?.parties?.find((p) => p.id === id)?.short ?? id.toUpperCase()).join('/') ?? 'ohne Mehrheit')}</b>${gvb.coalition?.head ? ` (Regierungschef/in ${esc(gvb.coalition.head)})` : ''} · ${gl('Rating')} <b>${esc(gvb.rating ?? '–')}</b>${gvb.election ? ` · Wahl ${when(gvb.election)}` : ''}</p>` : ''}
     <p class="lead">${esc(b.phaseText)} · WIBO-10 <b class="num">${num(b.index?.value, 0)}</b> ${chg(b.index?.change ?? 0)}${b.index?.ind ? ` · ${gl('Indikation', 'vorbörslich')} <b class="num">${num(b.index.ind.value, 0)}</b> ${chg(b.index.ind.change)}` : ''}${(S.market?.indices ?? []).filter((x) => x.id !== 'WIBO10').map((x) => ` · ${esc(x.name)} <b class="num">${num(x.value, 0)}</b> ${chg(x.change ?? 0)}`).join('')}${b.reportingSeason ? ' · <span class="badge-s earn">Berichtssaison</span>' : ''}</p>
     ${b.indMoves?.length ? `<h3 class="h4">Vorbörsliche ${gl('Indikation', 'Indikationen')}</h3><p class="muted small">Ohne Handel steht der Kurs; so würden diese Werte nach heutigem Stand eröffnen.</p><ul class="plain brief-ind">${b.indMoves.map((x) => `<li><button type="button" class="linkish sym-tag" data-act="sym" data-sym="${esc(x.symbol)}">${logo(x.symbol, { size: 18 })}${esc(x.symbol)}</button> <span class="muted">${esc(x.name)}</span> <span class="num">${num(x.last)} → <b>${num(x.ind)}</b></span> ${chg(x.change)}</li>`).join('')}</ul>` : ''}

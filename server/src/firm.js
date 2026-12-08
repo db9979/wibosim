@@ -50,6 +50,7 @@ import * as P from './firmplay.js';  // Spieltiefe: Spielschleife, Budget, erste
 import * as P1 from './firmpaket1.js';   // Paket 1: Patente, Großkunden, Aktionärsanträge, Telefonkonferenz
 import * as EXT from './firmplus.js';   // [Paket Strategie] Verantwortungs-Rating, Töchter, Ausland, Tarifrunde
 import { FirmLeague } from './firmleague.js';   // Unternehmer-Liga über vier Saisons, Vorkaufsvorsprung über die Saisongrenze
+import * as GR from './firmgrowth.js';   // Wachstum über Saisons: Langzeitprojekte, Firmenstufen, WIBO-10, Saisonthemen
 import * as LEG from './firmlegacy.js';   // [Vermächtnis] Tradition, Chronik, Gründerdividende, Nachfolge
 import * as NET from './firmnet.js';   // Einfluss statt Geld: Wirtschaftsrat, Mentor, Lieferketten der Lieferverträge
 import { clamp, cleanText, fmt, r2, rnd, uid } from './util.js';
@@ -175,6 +176,7 @@ export class Firms {
       P.shiftDays(pf, d);
       P1.shiftDays(pf, d);   // Paket 1
       EXT.shiftDays(pf, d);   // [Paket Strategie]
+      GR.shiftDays(pf, d);   // Wachstum über Saisons
     }
     X.shiftDays(this, d);
     EXT.shiftAll(this, d);
@@ -214,6 +216,9 @@ export class Firms {
   /** Wachstum neu rechnen: Grundpfad, Hebel, Produkte (Schritt C) und weitere Standorte */
   regrow(pf) { const s = this.stockOf(pf); if (s?.fund) s.fund.g = this.#growth(pf, pf.levers); }
   checkText(t, what) { return checkFirmText(t, what); }
+  /** Saisonthema (Kopfzeile, Termine) und Termine dazu (game/views.js) */
+  growthTheme() { return GR.themeView(this); }
+  growthCalendar() { return GR.calendarItems(this); }
   /** Saisonende (game/day.js): Firmenanleihen der Spieler gehen mit dem Depot an die Emissionsbank zurück */
   bondsSeasonEnd() { X.seasonReset(this); }
   boardGate(pf, kind, params, p) { return X.boardGate(this, pf, kind, params, p); }
@@ -228,7 +233,7 @@ export class Firms {
     else if (r.kind === 'jv') X.partner(this, p, { ...o, op: 'propose', kind: 'jv' });
   }
   #growth(pf, levers) {
-    return clamp(pf.gBase + M.boostOf(levers, { rd: pf.rd, expanded: !!pf.expanded }) + (pf.cg ?? 0) + C.siteG(pf), -0.05, 0.4);
+    return clamp(pf.gBase + M.boostOf(levers, { rd: pf.rd, expanded: !!pf.expanded }) + (pf.cg ?? 0) + C.siteG(pf) + GR.gAdd(pf), -0.05, 0.4);
   }
 
   // ================================================================ Abfragen
@@ -697,6 +702,7 @@ export class Firms {
     // Tiefe: Produkte, Schlüsselpersonen, Marktanteil, Meilensteine, Synergien aus Zukäufen (firmdepth.js, firmbuy.js)
     try { D.quarter(this, pf, s); BUY.quarter(this, pf, s); } catch (e) { console.warn('[firma/tiefe]', pf.id, e.message); }
     EXT.quarter(this, pf, s);   // [Paket Strategie] Tarifrunde, Ausland, Töchter, Verantwortungs-Rating (fängt Fehler selbst)
+    GR.quarter(this, pf, s);   // Langzeitprojekte und Firmenstufe (fängt Fehler selbst)
     try { I.reportEnd(this, pf, s, q); } catch (e) { console.warn('[firma/info]', pf.id, e.message); }
     try { P.reportEnd(this, pf, s, q, cred); } catch (e) { console.warn('[firma/note]', pf.id, e.message); }   // Quartalsnote, Glaubwürdigkeit
     P1.quarter(this, pf, s, q);   // Paket 1: Patente, Großkunden, Telefonkonferenz, Bewertungsabschlag
@@ -772,6 +778,7 @@ export class Firms {
     P1.dayAll(this);   // Paket 1: Patente, Großkunden, Aktionärsanträge, Telefonkonferenz
     EXT.dayAll(this);   // [Paket Strategie] Wechselkurse, Zölle, Grünfonds
     try { this.league.newDay(); } catch (e) { console.warn('[firma/liga]', e.message); }   // Vorkaufsvorsprung: Fristen (firmleague.js)
+    GR.dayAll(this);   // Saisonthema: Ankündigung, Branchenstimmung (fängt Fehler selbst)
     try { LEG.dayAll(this); } catch (e) { console.warn('[firma/vermaechtnis]', e.message); }   // [Vermächtnis] Raten, Zinsvorteil
     try { NET.dayAll(this); } catch (e) { console.warn('[firma/netz]', e.message); }   // Lieferketten-Aufschlag, Mentoring
     this.pushRev();
@@ -854,6 +861,7 @@ export class Firms {
     try { G.seasonFame(this, this.g.season.n - 1); } catch (e) { console.warn('[firma/ruhm]', e.message); }
     // Unternehmer-Liga: Punkte der abgelaufenen Saison (Rangliste und Gründer vor der Übergabe und vor rebase; firmleague.js)
     try { this.league.seasonEnd(this.g.season.n - 1); } catch (e) { console.warn('[firma/liga]', e.message); }
+    GR.onSeason(this);   // Saisonthema, Langzeitprojekte in Betrieb, Stufen, WIBO-10-Überprüfung – vor dem Neusetzen der Basis
     try { LEG.onSeason(this, this.g.season.n - 1); } catch (e) { console.warn('[firma/vermaechtnis]', e.message); }   // [Vermächtnis] Chronik, Übergabe, Gründerdividende
     try { NET.onSeason(this, this.g.season.n - 1); } catch (e) { console.warn('[firma/netz]', e.message); }   // Wirtschaftsrat aus derselben Rangliste
     // Vorkaufsvorsprünge freischalten – nach einer Übergabe (Vermächtnis) geht die Warnung an den neuen Vorstand
@@ -1378,6 +1386,7 @@ export class Firms {
       head: this.#publicHead(pf, s),
       play: P.publicView(this, pf),
       plus: EXT.publicView(this, pf),   // [Paket Strategie]
+      growth: GR.publicView(this, pf),   // Wachstum über Saisons
       legacy: LEG.publicView(this, pf),   // [Vermächtnis]
       net: NET.publicView(this, pf),   // Liefernetz, Mentor, Ratssitz
     };
@@ -1517,6 +1526,7 @@ export class Firms {
       p1: C.on(this) && s?.fund ? P1.view(this, pf, p) : null,   // Paket 1
       play: C.on(this) ? P.view(this, pf, s) : null,
       plus: EXT.view(this, pf, p),   // [Paket Strategie]
+      growth: GR.view(this, pf, p),   // Wachstum über Saisons
       legacy: LEG.view(this, pf, p),   // [Vermächtnis]
       net: NET.view(this, pf, p),   // Wirtschaftsrat, Mentor, Liefernetz
       lobbyBills: pf.owner === p.id && (pf.status === 'startup' || listed) ? this.#lobbyBills(pf) : [],
@@ -1564,7 +1574,7 @@ export class Firms {
           reports: pf.reports, trust: pf.trust, credLog: pf.credLog ?? 0, misses: pf.misses ?? 0, dd: pf.dd.length, foundedDay: pf.foundedDay, ipoDay: pf.ipoDay ?? null,
           ended: pf.ended ?? null, levers: this.#publicLevers(pf.levers, pf.status === 'listed'),
           rival: !!g.players.get(pf.owner)?.rival, bot: pf.bot ?? null, notices: (pf.notices ?? []).length, adhoc: (pf.adhoc ?? []).length, scandals: pf.scandals ?? 0,
-          ctl: pf.status !== 'closed' ? (() => { const a = C.adminRow(pf); return { ...a, ...X.adminRow(pf), ...EXT.adminRow(pf), depth: D.adminRow(this, pf), undo: [...a.undo, ...X.undoItems(pf), ...D.undoItems(pf)] }; })() : null,
+          ctl: pf.status !== 'closed' ? (() => { const a = C.adminRow(pf); return { ...a, ...X.adminRow(pf), ...EXT.adminRow(pf), ...GR.adminRow(pf), depth: D.adminRow(this, pf), undo: [...a.undo, ...X.undoItems(pf), ...D.undoItems(pf)] }; })() : null,
         };
       }),
       rivalMax: this.cfg.firmRivalMax ?? 1, fame: this.fame.slice(0, 5),
@@ -1698,6 +1708,7 @@ export function firmActions(game, need) {
     ...I.actions(game, need),   // Pressemitteilungen (firminfo.js)
     ...P1.actions(game, need),  // Paket 1: Patente, Großkunden, Aktionärsanträge, Telefonkonferenz
     ...EXT.actions(game, need),   // [Paket Strategie] firmEsg, firmAbroad, firmSubs, firmLabor
+    ...GR.actions(game, need),   // Wachstum über Saisons: firmGrowth
     ...LEG.actions(game, need),   // [Vermächtnis] firmLegacy
     ...NET.actions(game, need),   // Wirtschaftsrat, Mentor (firmnet.js)
   };

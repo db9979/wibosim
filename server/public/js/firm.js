@@ -24,6 +24,7 @@ import { loopHtml, budgetHtml, stepsHtml, gradeHtml, leverPreview } from './firm
 import { initFirmPub, credBarHtml } from './firmpub.js';   // öffentliche Ansicht (Dialog für Startups)
 import { callCardHtml, actCardHtml, initFirmP1 } from './firmpaket1.js';   // Paket 1: Telefonkonferenz, Aktionärsanträge
 import { initFirmPlus } from './firmplus.js';   // [Paket Strategie]
+import { initFirmGrowth } from './firmgrowth.js';   // Wachstum über Saisons
 import { legacyAreaHtml, legacyBadge, playerLegacyHtml, initFirmLegacy } from './firmlegacy.js';   // [Vermächtnis] Chronik, Tradition, Nachfolge
 import { initFirmNet } from './firmnet.js';   // Mentoring, Wirtschaftsrat
 
@@ -854,6 +855,7 @@ export function initFirm() {
   initFirmPub();
   initFirmDepth({ run });
   initFirmPlus({ run });   // [Paket Strategie]
+  initFirmGrowth({ run });   // Wachstum über Saisons
   initFirmLegacy({ run });   // [Vermächtnis]
   initFirmNet({ run });   // Mentoring, Wirtschaftsrat
   initFirmInfo({ run, render, reloadCompany });

@@ -361,6 +361,7 @@ function checkSeasonReset(g, where) {
 export async function runSoak(opts = {}) {
   const o = { days: 8, seed: 1, players: 8, restartEvery: 3, crashEvery: 5, checkEvery: 'tick', seasonAt: 0, metaWarnMb: 4, actionsPerTick: 6, log: () => {}, ...opts };
   soakSettings();
+  if (o.settings) Object.assign(settings.game, o.settings);
   const realRandom = Math.random;
   Math.random = rng(o.seed * 7919 + 17);
   const R = rng(o.seed);
