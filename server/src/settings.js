@@ -298,7 +298,7 @@ const GAME_SCHEMA = {
   firmLeagueMileCap:  [12, { group: 'Spielerfirmen: Liga & Vorkauf', label: 'Ligapunkte aus Meilensteinen je Saison höchstens (3 je Meilenstein)', unit: 'Punkte', min: 0, max: 60 }],
   firmLeagueLaud:     [true, { group: 'Spielerfirmen: Liga & Vorkauf', label: 'Laudatio auf den Unternehmer des Jahres vom Sprachmodell (sonst Vorlage)' }],
   firmClaim:          [true, { group: 'Spielerfirmen: Liga & Vorkauf', label: 'Vorkaufsvorsprung: Wer zum Saisonende eine große Beteiligung an einer anderen Spielerfirma hält, darf zu Beginn der neuen Saison ein Übernahmeangebot mit Vorteil abgeben' }],
-  firmClaimPct:       [20, { group: 'Spielerfirmen: Liga & Vorkauf', label: 'Vorkaufsvorsprung ab einer Beteiligung von', unit: '%', min: 5, max: 75 }],
+  firmClaimMinPct:    [10, { group: 'Spielerfirmen: Liga & Vorkauf', label: 'Vorkaufsvorsprung: der größte Aktionär außerhalb der Gründergruppe, wenn seine Beteiligung zum Saisonende mindestens diesen Anteil des Startkapitals wert ist', unit: '% des Startkapitals', min: 1, max: 100 }],
   firmClaimDays:      [10, { group: 'Spielerfirmen: Liga & Vorkauf', label: 'Frist des Vorkaufsvorsprungs ab Saisonstart', unit: 'Handelstage', min: 1, max: 60 }],
   firmClaimGraceDays: [2, { group: 'Spielerfirmen: Liga & Vorkauf', label: 'Bedenkzeit des Gründers, bevor ein Angebot möglich ist', unit: 'Handelstage', min: 0, max: 10 }],
   firmClaimPrem:      [10, { group: 'Spielerfirmen: Liga & Vorkauf', label: 'Mindestaufschlag mit Vorkaufsvorsprung (sonst ziehen Übernahmeangebote 20 bis 40 %)', unit: '%', min: 5, max: 40 }],

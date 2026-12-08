@@ -10,6 +10,7 @@ import { logo, markSvg } from './logos.js';
 import { emptyArt } from './art.js';
 import { sPct } from './firmfmt.js';
 import { councilHtml } from './firmnet.js';   // Wirtschaftsrat von Wiborien
+const eurDe = (x) => `${Number(x ?? 0).toLocaleString('de-DE', { maximumFractionDigits: 0 })} €`;
 
 const STATUS = { startup: 'Startup', ipo: 'Zeichnung läuft', listed: 'an der Börse', closed: 'beendet' };
 const markTile = (sym, name, o, size = 24) => `<svg class="tlogo firm-logo" width="${size}" height="${size}" viewBox="0 0 40 40" aria-hidden="true" focusable="false">${markSvg(sym, name, o)}</svg>`;
@@ -36,14 +37,14 @@ function claimHtml(c) {
   if (m) {
     const open = m.status === 'offen';
     out.push(`<div class="note"><b>Dein Vorkaufsvorsprung auf ${esc(m.name)}</b> <span class="badge-s ${CLAIM_DONE[m.status] ?? 'warn'}">${esc(m.statusText)}</span>
-      <p class="small">Zum Saisonende hieltest du ${pctDe(m.pct)} (nach Kapitalerhöhungen ${pctDe(m.eff)}). ${open ? `Bis Handelstag ${int(m.untilDay)} kann deine notierte Firma ein Übernahmeangebot mit mindestens ${pctDe(m.prem, 0)} Aufschlag abgeben, frühestens ab Handelstag ${int(m.bidFrom)}. Gratisanteile gibt es nicht.` : ''}</p>
+      <p class="small">Zum Saisonende warst du größter Aktionär außerhalb der Gründer mit ${eurDe(m.val)} (nach Kapitalerhöhungen ${eurDe(m.effVal)}). ${open ? `Bis Handelstag ${int(m.untilDay)} kann deine notierte Firma ein Übernahmeangebot mit mindestens ${pctDe(m.prem, 0)} Aufschlag abgeben, frühestens ab Handelstag ${int(m.bidFrom)}. Gratisanteile gibt es nicht.` : ''}</p>
       ${open && m.why?.length ? `<p class="small muted">Noch nicht möglich: ${esc(m.why[0])}</p>` : ''}
       ${open ? `<button type="button" class="btn small" data-act="flBid" data-min="${esc(m.prem)}"${m.why?.length ? ' disabled' : ''}>Übernahmeangebot abgeben</button>` : ''}</div>`);
   }
   if (a) {
     const open = a.status === 'offen';
     out.push(`<div class="note warn"><b>Vorkaufsvorsprung auf deine Firma ${esc(a.name)}</b> <span class="badge-s ${CLAIM_DONE[a.status] ?? 'warn'}">${esc(a.statusText)}</span>
-      <p class="small">${esc(a.holder)} hielt zum Saisonende ${pctDe(a.pct)} (heute gerechnet ${pctDe(a.eff)}, Schwelle ${pctDe(a.min, 0)}). ${open ? `Angebot möglich ab Handelstag ${int(a.bidFrom)} bis Handelstag ${int(a.untilDay)}.` : ''}${a.knight ? ` Weißer Ritter: ${esc(a.knight)}.` : ''}</p>
+      <p class="small">${esc(a.holder)} war zum Saisonende euer größter Aktionär außerhalb der Gründergruppe mit ${eurDe(a.val)} (heute gerechnet ${eurDe(a.effVal)}, Schwelle ${eurDe(a.min)}). ${open ? `Angebot möglich ab Handelstag ${int(a.bidFrom)} bis Handelstag ${int(a.untilDay)}.` : ''}${a.knight ? ` Weißer Ritter: ${esc(a.knight)}.` : ''}</p>
       ${open ? `<p class="small">Abwehr: Eine Kapitalerhöhung um ${pctDe(a.ciPct, 0)} verwässert die Quote – fällt sie unter die Schwelle, erlischt der Vorsprung. Ein weißer Ritter (Rivale) beendet ihn sofort und kostet die Firma ${pctDe(a.knightPct)} ihres Werts. Läuft schon ein Angebot, helfen Empfehlung „ablehnen“ und keine Andienung unter „Meine Firma“.</p>
         <p><button type="button" class="btn small ghost" data-act="flDefend" data-kind="kapital"${a.def.includes('kapital') ? ' disabled' : ''}>Kapitalerhöhung</button>
         <button type="button" class="btn small ghost" data-act="flDefend" data-kind="ritter">Weißer Ritter</button></p>` : ''}</div>`);

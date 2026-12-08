@@ -49,6 +49,8 @@ async function listed(g, { sector = 'tech' } = {}) {
 }
 /** Beteiligung im Hauptdepot setzen (Anteil am Grundkapital) */
 const stake = (p, s, pct) => { p.positions[s.symbol] = { qty: Math.ceil((s.shares * pct) / 100), avgCost: s.last }; };
+/** Beteiligung im Hauptdepot setzen (Wert in Euro zum letzten Kurs) */
+const stakeEur = (p, s, eur) => { p.positions[s.symbol] = { qty: Math.ceil(eur / s.last), avgCost: s.last }; };
 const inboxHas = (p, re) => (p.inbox ?? []).some((n) => re.test(n.title));
 
 test('Ligapunkte (rein): Platz und Meilensteine, gedeckelt; Jahrestabelle', () => {
@@ -181,7 +183,7 @@ test('Vorkaufsvorsprung: Angebot mit Vorteil über die eigene Firma, Abwehr per 
   stake(H, T.s, 30);
   const W = await player(g, 'Wackelkandidat');
   const T2 = await listed(g);
-  stake(W, T2.s, 20.5);
+  stakeEur(W, T2.s, 10_300);   // knapp über der Schwelle (10 % des Startkapitals)
   g.endSeason();
   const cl = g.firm.league.claimOf(H.id), cl2 = g.firm.league.claimOf(W.id);
   assert.ok(cl && cl2);
@@ -191,7 +193,7 @@ test('Vorkaufsvorsprung: Angebot mit Vorteil über die eigene Firma, Abwehr per 
   Bd.s.fund.cr.n = 4;
   settings.game.firmBuyMaxPct = 200;
   assert.throws(() => g.firm.league.bid(H, { prem: 5 }), /Mindestaufschlag/);
-  // Abwehr 1: Kapitalerhöhung – knappe Quote fällt unter die Schwelle
+  // Abwehr 1: Kapitalerhöhung – knapper Anspruch fällt unter die Schwelle
   const sh0 = T2.s.shares;
   g.firm.league.defend(T2.p, { kind: 'kapital' });
   assert.ok(T2.s.shares > sh0, 'neue Aktien');
@@ -287,4 +289,18 @@ test('Vermächtnis: Firma mit vereinbarter Nachfolge bekommt keinen Vorkaufsvors
   assert.ok(inboxHas(H, /Kein Vorkaufsvorsprung/));
   T.pf.legacy.sale = keep ?? null;
   assert.equal(g.firm.league.capture().length, 1, 'ohne Nachfolge: Anspruch');
+});
+
+test('Vorkaufsvorsprung: Schwelle in Euro (Anteil am Startkapital), nur der größte Fremdaktionär', async () => {
+  const g = new Game({ store: new Store(dir()) });
+  const T = await listed(g);
+  const A = await player(g, 'Kleinanleger'), B = await player(g, 'Grossanleger'), C = await player(g, 'Zweiter');
+  stakeEur(A, T.s, 9_000);
+  assert.deepEqual(g.firm.league.capture(), [], 'unter 10.000 € kein Anspruch');
+  stakeEur(B, T.s, 40_000);
+  stakeEur(C, T.s, 20_000);
+  const out = g.firm.league.capture();
+  assert.equal(out.length, 1, 'ein Anspruch je Zielfirma');
+  assert.equal(out[0].holder, B.id, 'der größte Fremdaktionär');
+  assert.ok(out[0].val >= 40_000 && out[0].val < 41_000);
 });

@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.117.1', date: '2026-12-08', title: 'Vorkaufsvorsprung erreichbar', items: [
+    { type: 'besser', text: 'Vorkaufsvorsprung: Berechtigt ist jetzt je Spielerfirma der größte Aktionär außerhalb der Gründer, wenn er zum Saisonende mindestens 10 % des Startkapitals (10.000 €) in der Aktie hält. Die alte Schwelle von 20 % aller Aktien war mit dem Startkapital praktisch unerreichbar.' },
+  ] },
   { version: '0.117.0', date: '2026-12-08', title: 'Deine Firma über die Saison hinaus', items: [
     { type: 'neu', text: 'Firmentradition: Firmen sammeln überstandene Saisons und steigen von „Neugründung“ bis „Institution“ auf – mit kleinem Zinsvorteil, treueren Großkunden und besseren Bewerbern.' },
     { type: 'neu', text: 'Firmenchronik: je Saison eine Karte mit Wert, Rang, besten und schwächsten Quartalen, Krisen und einem Rückblick „Was aus deiner Firma wurde“.' },

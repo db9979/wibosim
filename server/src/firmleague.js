@@ -17,7 +17,8 @@
 //    setzt dort lediglich den Stand für die Rangliste neu. Beteiligungen anderer Mitspieler an einer Spielerfirma
 //    überstehen den Saisonwechsel also NICHT. Deshalb wird am Saisonende (capture, vor dem Zurücksetzen) nur der
 //    Anspruch gespeichert: Quote, Ziel, Aktienzahl zu diesem Zeitpunkt – keine Aktien, kein Geld.
-//    – Wer zum Saisonende mindestens firmClaimPct % (Standard 20) einer anderen notierten Spielerfirma hält (Hauptdepot
+//    – Wer zum Saisonende größter Aktionär einer anderen notierten Spielerfirma außerhalb der Gründergruppe ist und dabei
+//      mindestens firmClaimMinPct % (Standard 10) des Startkapitals in der Aktie hält (Hauptdepot
 //      und eigene Battle-Depots, Zurechnung wie bei den Meldeschwellen in holdings.js), erhält in der neuen Saison für
 //      firmClaimDays Handelstage (Standard 10 = zwei Handelswochen) einen Vorkaufsvorsprung.
 //    – Vorteil: Die eigene notierte Firma darf ein Übernahmeangebot mit niedrigem Mindestaufschlag (firmClaimPrem %,
@@ -50,6 +51,7 @@ const PURPOSE = 'firmliga';
 const KNIGHTS = ['Beteiligungshaus Lindenstein', 'Familienholding Grauwacht', 'Pensionsfonds Kesselbach'];
 const N_MIN = RATINGS.indexOf('BB-');
 const KEEP_SEASONS = 12;
+const eur = (x) => `${Number(x).toLocaleString('de-DE', { maximumFractionDigits: 0 })} €`;
 const pctTxt = (x, d = 1) => `${Number(x).toLocaleString('de-DE', { maximumFractionDigits: d })} %`;
 const STATUS = { wartet: 'wartet auf den Saisonstart', offen: 'läuft', angebot: 'Angebot läuft', erfolgreich: 'Übernahme vollzogen', gescheitert: 'Angebot gescheitert', abgelaufen: 'Frist abgelaufen', abgewehrt: 'abgewehrt', entfallen: 'entfallen' };
 const LIVE = new Set(['wartet', 'offen', 'angebot']);
@@ -59,10 +61,14 @@ export function leagueCfg(cfg = {}) {
   const n = (k, d, lo, hi) => clamp(Number(cfg[k] ?? d) || 0, lo, hi);
   return {
     on: cfg.firmLeague !== false, laud: cfg.firmLeagueLaud !== false, mileCap: Math.round(n('firmLeagueMileCap', 12, 0, 60)),
-    claim: cfg.firmClaim !== false, pct: n('firmClaimPct', 20, 5, 75), days: Math.round(n('firmClaimDays', 10, 1, 60)),
+    claim: cfg.firmClaim !== false, pct: n('firmClaimMinPct', 10, 1, 100), start: Math.max(1000, Number(cfg.startCash) || 100_000), days: Math.round(n('firmClaimDays', 10, 1, 60)),
     grace: Math.round(n('firmClaimGraceDays', 2, 0, 10)), prem: n('firmClaimPrem', 10, 5, 40), cool: Math.round(n('firmClaimCooldown', 2, 0, 10)),
     knight: n('firmClaimKnightPct', 1.5, 0, 10),
   };
+}
+/** Mindestwert der Beteiligung (Euro) für den Vorkaufsvorsprung: Anteil am Startkapital */
+export function claimMin(c) {
+  return Math.round(c.start * c.pct) / 100;
 }
 
 /** Ligapunkte einer Saison (rein): Platz in der Unternehmer-Rangliste plus Meilensteine */
@@ -214,6 +220,12 @@ export class FirmLeague {
   }
   #cooling(holder, firm, season) { return this.cool.some((x) => x.firm === firm && (x.holder === holder || x.holder === '*') && x.until >= season); }
 
+  /** Wert (Euro, Schlusskurs) der Beteiligung einer Person an einer Aktie: Hauptdepot und eigene Battle-Depots */
+  #stakeVal(pid, s) {
+    const g = this.g;
+    const qty = g.holdings?.stake ? g.holdings.stake(pid, s.symbol).qty : Math.max(0, g.players.get(pid)?.positions?.[s.symbol]?.qty ?? 0);
+    return qty * (s.last ?? 0);
+  }
   /** Anteil (Prozent) einer Person an einer Aktie: Hauptdepot und eigene Battle-Depots (wie bei den Meldeschwellen) */
   #stakePct(pid, s) {
     const g = this.g;
@@ -239,23 +251,24 @@ export class FirmLeague {
       for (const p of g.players.values()) {
         if (p.rival || p.banned || pf.holders[p.id]) continue;
         const pct = this.#stakePct(p.id, s);
-        if (pct + 1e-9 < c.pct) continue;
+        const val = this.#stakeVal(p.id, s);
+        if (val + 1e-9 < claimMin(c)) continue;
         const why = selling ? 'Für die Firma ist zum Saisonwechsel eine Nachfolge vereinbart' : this.fairWhy(p, pf);
         if (why) { this.#notify(p.id, `Kein Vorkaufsvorsprung auf ${pf.name}`, `${why}. Deine Beteiligung von ${pctTxt(pct)} wird wie alle Depots zum Saisonende ausgebucht.`); continue; }
         if (this.#cooling(p.id, pf.id, n + 1)) { this.#notify(p.id, `Kein Vorkaufsvorsprung auf ${pf.name}`, `Abklingzeit nach dem letzten Vorkaufsvorsprung auf diese Firma. Deine Beteiligung von ${pctTxt(pct)} wird zum Saisonende ausgebucht.`); continue; }
-        cands.push({ p, pf, s, pct });
+        cands.push({ p, pf, s, pct, val });
       }
     }
-    cands.sort((a, b) => b.pct - a.pct || a.p.name.localeCompare(b.p.name));
+    cands.sort((a, b) => b.val - a.val || a.p.name.localeCompare(b.p.name));
     const usedP = new Set(), usedF = new Set(), out = [];
     for (const x of cands) {
       if (usedP.has(x.p.id) || usedF.has(x.pf.id)) continue;
       usedP.add(x.p.id); usedF.add(x.pf.id);
       const cl = { id: uid(3), holder: x.p.id, holderName: x.p.name, firm: x.pf.id, symbol: x.pf.symbol, name: x.pf.name, owner: x.pf.owner, ownerName: x.pf.ownerName,
-        pct: r2(x.pct), sharesAt: x.s.shares, from: n, season: n + 1, status: 'wartet', def: [] };
+        pct: r2(x.pct), val: r2(x.val), sharesAt: x.s.shares, from: n, season: n + 1, status: 'wartet', def: [] };
       this.claims.push(cl);
       out.push(cl);
-      this.#notify(x.p.id, `Vorkaufsvorsprung gesichert: ${x.pf.name}`, `Du hältst zum Saisonende ${pctTxt(x.pct)} an ${x.pf.name}. Die Aktien werden wie alle Depots ausgebucht – gespeichert wird nur dein Anspruch (Quote und Ziel). In Saison ${n + 1} kannst du ${c.days} Handelstage lang mit deiner notierten Firma ein Übernahmeangebot mit Vorteil abgeben. Gratisanteile gibt es nicht.`);
+      this.#notify(x.p.id, `Vorkaufsvorsprung gesichert: ${x.pf.name}`, `Du bist zum Saisonende größter Aktionär von ${x.pf.name} außerhalb der Gründer (${eur(x.val)}, ${pctTxt(x.pct, 3)} der Aktien). Die Aktien werden wie alle Depots ausgebucht – gespeichert wird nur dein Anspruch (Quote und Ziel). In Saison ${n + 1} kannst du ${c.days} Handelstage lang mit deiner notierten Firma ein Übernahmeangebot mit Vorteil abgeben. Gratisanteile gibt es nicht.`);
     }
     if (this.claims.length > 200) this.claims.splice(0, this.claims.length - 200);
     this.#dirty();
@@ -281,12 +294,18 @@ export class FirmLeague {
       cl.untilDay = g.day + c.days;
       cl.prem = c.prem;
       this.#notify(cl.holder, `Vorkaufsvorsprung auf ${cl.name} aktiv`, `Bis Handelstag ${cl.untilDay} kann deine notierte Firma ein Übernahmeangebot für ${cl.name} abgeben – frühestens ab Handelstag ${cl.bidFrom} (Bedenkzeit des Gründers). Vorteil: Mindestaufschlag nur ${pctTxt(cl.prem, 0)} und Vorrang vor anderen Übernahmen. Der Gründer kann sich wehren.`);
-      this.#notify(cl.owner, `Warnung: Vorkaufsvorsprung auf deine Firma ${cl.name}`, `${cl.holderName} hielt zum Saisonende ${pctTxt(cl.pct)} eurer Aktien und darf bis Handelstag ${cl.untilDay} ein Übernahmeangebot mit niedrigem Mindestaufschlag (${pctTxt(cl.prem, 0)}) abgeben, frühestens ab Handelstag ${cl.bidFrom}. Abwehr unter „Aufgaben, Ligen & Ranglisten“ → „Unternehmer“: Kapitalerhöhung (verwässert die Quote) oder weißer Ritter (kostet ${pctTxt(c.knight)} des Firmenwerts). Bei einem Angebot: Empfehlung „ablehnen“ und nicht andienen – solange eure Gründergruppe über 50 % hält, kommt es dann nicht zustande.`);
-      this.F.adminNote(`Vorkaufsvorsprung: ${cl.holderName} auf ${cl.name} (${pctTxt(cl.pct)}) bis Handelstag ${cl.untilDay}`, cl.firm);
+      this.#notify(cl.owner, `Warnung: Vorkaufsvorsprung auf deine Firma ${cl.name}`, `${cl.holderName} war zum Saisonende euer größter Aktionär außerhalb der Gründergruppe (${eur(cl.val ?? 0)}) und darf bis Handelstag ${cl.untilDay} ein Übernahmeangebot mit niedrigem Mindestaufschlag (${pctTxt(cl.prem, 0)}) abgeben, frühestens ab Handelstag ${cl.bidFrom}. Abwehr unter „Aufgaben, Ligen & Ranglisten“ → „Unternehmer“: Kapitalerhöhung (verwässert die Quote) oder weißer Ritter (kostet ${pctTxt(c.knight)} des Firmenwerts). Bei einem Angebot: Empfehlung „ablehnen“ und nicht andienen – solange eure Gründergruppe über 50 % hält, kommt es dann nicht zustande.`);
+      this.F.adminNote(`Vorkaufsvorsprung: ${cl.holderName} auf ${cl.name} (${eur(cl.val ?? 0)}) bis Handelstag ${cl.untilDay}`, cl.firm);
     }
     this.#dirty();
   }
 
+  /** gespeicherter Beteiligungswert (Euro) nach Kapitalerhöhungen seit dem Saisonende */
+  effVal(cl) {
+    const s = this.g.stocks.get(cl.symbol);
+    const v = cl.val ?? 0;
+    return s?.shares > 0 && cl.sharesAt > 0 ? r2(v * Math.min(1, cl.sharesAt / s.shares)) : v;
+  }
   /** gespeicherte Quote nach Kapitalerhöhungen seit dem Saisonende */
   effPct(cl) {
     const s = this.g.stocks.get(cl.symbol);
@@ -327,7 +346,7 @@ export class FirmLeague {
         continue;
       }
       if (!pf || pf.status !== 'listed') { this.#end(cl, 'entfallen', 'Die Zielfirma ist nicht mehr an der Börse'); continue; }
-      if (this.effPct(cl) + 1e-9 < c.pct) { this.#end(cl, 'abgewehrt', `Nach der Kapitalerhöhung entspricht der Anspruch nur noch ${pctTxt(this.effPct(cl))} – unter der Schwelle von ${pctTxt(c.pct, 0)}`); continue; }
+      if (this.effVal(cl) + 1e-9 < claimMin(c)) { this.#end(cl, 'abgewehrt', `Nach der Kapitalerhöhung entspricht der Anspruch nur noch ${eur(this.effVal(cl))} – unter der Schwelle von ${eur(claimMin(c))}`); continue; }
       if (g.day > cl.untilDay) this.#end(cl, 'abgelaufen', 'Die Frist ist ohne Angebot abgelaufen');
     }
   }
@@ -418,7 +437,7 @@ export class FirmLeague {
       const after = this.effPct(cl);
       F.logDecision(pf, { kind: 'capital', text: `Abwehr-Kapitalerhöhung um ${pctTxt(M.CI_K * 100, 0)} gegen den Vorkaufsvorsprung von ${cl.holderName}` });
       g.addNews({ id: `firm-claim-ci-${cl.id}`, title: `${pf.name}: Kapitalerhöhung um ${pctTxt(M.CI_K * 100, 0)} mit ${pctTxt(M.CI_DISC * 100, 0)} Abschlag`, source: 'Unternehmensmeldung', real: false, sentiment: -0.1, sectors: [pf.sector], symbol: pf.symbol, affected: [pf.symbol], ts: Date.now() }, false);
-      if (after + 1e-9 < c.pct) this.#end(cl, 'abgewehrt', `${pf.name} hat das Kapital erhöht – der Anspruch entspricht nur noch ${pctTxt(after)} (vorher ${pctTxt(before)}) und liegt unter der Schwelle von ${pctTxt(c.pct, 0)}`);
+      if (this.effVal(cl) + 1e-9 < claimMin(c)) this.#end(cl, 'abgewehrt', `${pf.name} hat das Kapital erhöht – der Anspruch entspricht nur noch ${eur(this.effVal(cl))} und liegt unter der Schwelle von ${eur(claimMin(c))}`);
       else this.#notify(cl.holder, `${pf.name} erhöht das Kapital`, `Dein Anspruch ist von ${pctTxt(before)} auf ${pctTxt(after)} verwässert, der Vorkaufsvorsprung bleibt bis Handelstag ${cl.untilDay}.`);
     } else {
       const rivals = [...g.players.values()].filter((x) => x.rival && !x.banned).map((x) => x.name);
@@ -445,7 +464,7 @@ export class FirmLeague {
     if (!cl) return null;
     const c = this.c;
     return {
-      id: cl.id, name: cl.name, symbol: cl.symbol, holder: cl.holderName, founder: cl.ownerName, pct: cl.pct, eff: this.effPct(cl), min: c.pct, status: cl.status, statusText: STATUS[cl.status] ?? cl.status,
+      id: cl.id, name: cl.name, symbol: cl.symbol, holder: cl.holderName, founder: cl.ownerName, pct: cl.pct, eff: this.effPct(cl), val: cl.val ?? 0, effVal: this.effVal(cl), min: claimMin(c), status: cl.status, statusText: STATUS[cl.status] ?? cl.status,
       fromDay: cl.fromDay ?? null, bidFrom: cl.bidFrom ?? null, untilDay: cl.untilDay ?? null, prem: cl.prem ?? c.prem, def: cl.def ?? [], knight: cl.knight ?? null,
       ...(mine ? { why: cl.status === 'offen' ? this.bidWhy(this.g.players.get(cl.holder), cl) : [] } : { knightPct: c.knight, ciPct: r2(M.CI_K * 100) }),
     };
@@ -469,7 +488,7 @@ export class FirmLeague {
       live: Object.fromEntries(live.map((r) => [r.symbol, r.pts])),
       hall: this.hall.slice(0, 8).map((h) => ({ year: h.year, from: h.from, to: h.to, top: h.top.map((t) => ({ rank: t.rank, name: t.name, firm: t.firm, pts: t.pts })), laud: h.laud ?? null })),
       pts: { rank: LEAGUE_PTS, rest: LEAGUE_REST, mile: MILE_PTS, mileCap: c.mileCap },
-      claim: { on: c.claim, pct: c.pct, days: c.days, grace: c.grace, prem: c.prem, mine: this.#claimView(mine, true), against: this.#claimView(against, false) },
+      claim: { on: c.claim, pct: c.pct, min: claimMin(c), days: c.days, grace: c.grace, prem: c.prem, mine: this.#claimView(mine, true), against: this.#claimView(against, false) },
     };
   }
 
