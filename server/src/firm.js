@@ -49,6 +49,7 @@ import * as AI from './firmai.js';   // KI-Texte (Börsenzeitung zum Börsengang
 import * as P from './firmplay.js';  // Spieltiefe: Spielschleife, Budget, erste Schritte, Quartalsnote, Glaubwürdigkeit
 import * as P1 from './firmpaket1.js';   // Paket 1: Patente, Großkunden, Aktionärsanträge, Telefonkonferenz
 import * as EXT from './firmplus.js';   // [Paket Strategie] Verantwortungs-Rating, Töchter, Ausland, Tarifrunde
+import * as LEG from './firmlegacy.js';   // [Vermächtnis] Tradition, Chronik, Gründerdividende, Nachfolge
 import { clamp, cleanText, fmt, r2, rnd, uid } from './util.js';
 
 const RUDE_RE = /(arschl[oö]ch|vollidiot|idiot|wichser|wixer|hurens[oö]hn|\bhuren?\b|fotze|schlampe|spast|missgeburt|penner|trottel|bastard|drecks|mistkerl|pisser|nazi|kanake|schwuchtel|scheiß|scheiss|\bfick)/i;
@@ -111,6 +112,8 @@ export class Firms {
     this.subsSeason = st.subsSeason ?? null;
     /** [Paket Strategie] Wechselkurse der Nachbarländer, Zölle, Grünfonds (firmplus.js) */
     this.plus = st.plus && typeof st.plus === 'object' ? st.plus : {};
+    /** [Vermächtnis] offene Raten der Gründerdividende (firmlegacy.js) */
+    this.legacy = LEG.init(this, st.legacy);
     /** Symbol der Firma, deren Quartalszahlen gerade laufen (die Neubewertung übernimmt dann economy.js) */
     this.inRep = null;
     try { C.registerLlm(g); } catch { /* ohne Sprachmodell */ }
@@ -146,7 +149,7 @@ export class Firms {
       const s = this.sh.get(pf.id);
       if (s) pf.shadow = { ...pf.shadow, fund: s.fund, shares: s.shares, last: s.last, vol: s.vol };
     }
-    return { list: this.list, seasonCount: this.seasonCount, log: this.log.slice(0, MAX_HIST), fame: this.fame, tenders: this.tenders, subsSeason: this.subsSeason, plus: this.plus };
+    return { list: this.list, seasonCount: this.seasonCount, log: this.log.slice(0, MAX_HIST), fame: this.fame, tenders: this.tenders, subsSeason: this.subsSeason, plus: this.plus, legacy: this.legacy };
   }
   #shiftDays(d) {
     for (const pf of this.list) {
@@ -170,6 +173,7 @@ export class Firms {
     }
     X.shiftDays(this, d);
     EXT.shiftAll(this, d);
+    LEG.shiftAll(this, d);   // [Vermächtnis]
   }
   #dirty() { this.g.metaDirty = true; }
   #note(text, firm = null) { this.log.unshift({ ts: Date.now(), day: this.g.day, firm, text }); if (this.log.length > MAX_HIST) this.log.length = MAX_HIST; }
@@ -177,6 +181,8 @@ export class Firms {
   touch() { this.#dirty(); }
   adminNote(text, firm = null) { this.#note(text, firm); }
   logDecision(pf, d) { this.#decision(pf, d); }
+  reindex() { this.#reindex(); }
+  legacySale(p) { return LEG.saleFor(this, p); }   // [Vermächtnis] Baustein „Firmenverkauf“ (career.js)
   tell(pf, title, text) { this.#notifyHolders(pf, title, text); }
   /** Geldfluss der Firmenkasse merken (Quartalsbericht „Kasse“) und Quartalszahlen vor Änderungen der Aktienzahl festschreiben */
   cashNote(pf, key, amount) { I.cashNote(pf, key, amount); }
@@ -286,7 +292,7 @@ export class Firms {
       if (lk) why.push(`Gründen ab Stufe ${lk.req.level} (du bist auf Stufe ${lvl})`);
     }
     if (p && this.firmOf(p.id)) why.push('Du bist bereits an einer Firma beteiligt – eine Firma je Spieler');
-    if (!p?.rival && this.#seasonUsed() >= (cfg.firmMaxPerSeason ?? 3)) why.push(`In dieser Saison wurden schon ${cfg.firmMaxPerSeason ?? 3} Firmen gegründet – nächste Saison wieder`);
+    if (!p?.rival && !LEG.quotaFree(this, p) && this.#seasonUsed() >= (cfg.firmMaxPerSeason ?? 3)) why.push(`In dieser Saison wurden schon ${cfg.firmMaxPerSeason ?? 3} Firmen gegründet – nächste Saison wieder`);
     if (this.active().length >= (cfg.firmMaxActive ?? 12)) why.push(`Es gibt schon ${cfg.firmMaxActive ?? 12} aktive Spielerfirmen`);
     if (p && this.#maxCapital(p) < (cfg.firmMinCapital ?? 25_000)) why.push(`Mindestkapital ${fmt(cfg.firmMinCapital ?? 25_000)} € (frei verfügbar und höchstens ${cfg.firmMaxCapitalPct ?? 50} % deines Depotwerts)`);
     return why;
@@ -323,6 +329,7 @@ export class Firms {
     if (why.length) throw new Error(why[0]);
     const sector = String(o.sector ?? '');
     if (!SECTORS[sector] || !PROFILE[sector]) throw new Error('Bitte eine Branche wählen');
+    LEG.checkFound(this, p, sector);   // [Vermächtnis] Wettbewerbsverbot nach einem Verkauf
     const legal = String(o.legal ?? 'AG');
     if (!FOUND_FORMS.includes(legal)) throw new Error('Bei der Gründung bitte AG oder SE wählen');
     const name = this.checkName(o.name, legal);
@@ -756,6 +763,7 @@ export class Firms {
     try { D.dayAll(this); BUY.dayAll(this); } catch (e) { console.warn('[firma/tiefe]', e.message); }
     P1.dayAll(this);   // Paket 1: Patente, Großkunden, Aktionärsanträge, Telefonkonferenz
     EXT.dayAll(this);   // [Paket Strategie] Wechselkurse, Zölle, Grünfonds
+    try { LEG.dayAll(this); } catch (e) { console.warn('[firma/vermaechtnis]', e.message); }   // [Vermächtnis] Raten, Zinsvorteil
     this.pushRev();
   }
   /** Gründergruppen benachrichtigen: „Meine Firma“ hat sich geändert (die Oberfläche lädt dann neu statt im Takt zu fragen) */
@@ -834,6 +842,7 @@ export class Firms {
   onSeason() {
     // Ruhmeshalle: Rangliste der abgelaufenen Saison (endSeason hat die Nummer schon weitergezählt)
     try { G.seasonFame(this, this.g.season.n - 1); } catch (e) { console.warn('[firma/ruhm]', e.message); }
+    try { LEG.onSeason(this, this.g.season.n - 1); } catch (e) { console.warn('[firma/vermaechtnis]', e.message); }   // [Vermächtnis] Chronik, Übergabe, Gründerdividende
     this.rebase();
   }
   /** Saisonstand neu setzen (Saisonwechsel, Neuaufsetzen der Börse): die Rangliste zählt ab jetzt nur die Veränderung */
@@ -1127,6 +1136,7 @@ export class Firms {
     const g = this.g;
     const s = this.stockOf(pf);
     P1.onClose(this, pf);   // Paket 1: Lizenzen anderer enden, Patentstreit erledigt
+    LEG.onClose(this, pf, reason);   // [Vermächtnis] Chronik abschließen, Raten entfallen
     const listed = pf.status === 'listed';
     const payK = reason === 'aufgeloest' || (reason === 'admin' && !listed) ? 1 - DISSOLVE_COST : reason === 'insolvenz' ? 0 : 1;
     const what = END_TEXT[reason] ?? reason;
@@ -1348,6 +1358,7 @@ export class Firms {
       head: this.#publicHead(pf, s),
       play: P.publicView(this, pf),
       plus: EXT.publicView(this, pf),   // [Paket Strategie]
+      legacy: LEG.publicView(this, pf),   // [Vermächtnis]
     };
   }
   /**
@@ -1424,6 +1435,7 @@ export class Firms {
       hqs: HQS, legalForms: FOUND_FORMS, invites,
       firms: this.firmsBrief(),
       firm: pf ? this.#detail(pf, p) : null,
+      legacy: p ? LEG.playerView(this, p) : null,   // [Vermächtnis] Firmen zum Verkauf, eigene Verkäufe
     };
     return out;
   }
@@ -1484,6 +1496,7 @@ export class Firms {
       p1: C.on(this) && s?.fund ? P1.view(this, pf, p) : null,   // Paket 1
       play: C.on(this) ? P.view(this, pf, s) : null,
       plus: EXT.view(this, pf, p),   // [Paket Strategie]
+      legacy: LEG.view(this, pf, p),   // [Vermächtnis]
       lobbyBills: pf.owner === p.id && (pf.status === 'startup' || listed) ? this.#lobbyBills(pf) : [],
     };
   }
@@ -1655,6 +1668,7 @@ export function firmActions(game, need) {
     ...I.actions(game, need),   // Pressemitteilungen (firminfo.js)
     ...P1.actions(game, need),  // Paket 1: Patente, Großkunden, Aktionärsanträge, Telefonkonferenz
     ...EXT.actions(game, need),   // [Paket Strategie] firmEsg, firmAbroad, firmSubs, firmLabor
+    ...LEG.actions(game, need),   // [Vermächtnis] firmLegacy
   };
   // Schlanke Antworten: Mit {lite: true} lässt die Antwort die festen Kataloge weg (eigene Aktion firmCatalog, wird im
   // Browser zwischengespeichert); mit {rev} und unveränderter Ansicht kommt nur {same: true, rev} zurück.

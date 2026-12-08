@@ -1004,6 +1004,27 @@ Aktionen wie oben über `POST /api/action` (bzw. WebSocket), nur der Gründer, A
   `firmlebenslauf`, `firmkrise`, `firmproduktname`, `firmpressecheck`. Ohne Modell gelten überall Vorlagen.
 - Einstellungen: Gruppe „Spielerfirmen: KI-Texte“ (`firmAiPerHour`, `firmAiLetter`, `firmAiCoach`, `firmAiPaper`, `firmAiIday`,
   `firmAiCv`, `firmAiCrisis`, `firmAiProduct`, `firmAiPressCheck`) in der Kategorie „Unternehmen“.
+### Spielerfirmen: Vermächtnis (`src/firmlegacy.js`, Client `public/js/firmlegacy.js`)
+
+- `firmLegacy {op, id?, pid?}` → `{firm}` (Spieleransicht wie `firmView`). Gründer: `op: 'offer'` (Firma zum Saisonende
+  anbieten), `'rival'` (Übergabe an einen KI-Rivalen ohne Firma vereinbaren), `'accept'` mit `pid` (Angebot annehmen),
+  `'cancel'` (zurückziehen, bis zum Saisonende). Mitspieler: `'bid'`/`'unbid'` mit `id` (Firmen-ID). Nur im Verkaufsfenster
+  (`legacySaleWindowDays` vor `season.endsAt`); übergeben wird beim Saisonwechsel (`firm.onSeason`).
+- `firm.legacy` (eigene Firma): `trad {i, label, survived, season0, next, effects {kdPp, loyalPct, candPct, strong}}`,
+  `chron[]` (neueste zuerst: `n, from {day, px, value}, to, listed, rank, of, best, worst, miles[], crises[], trad, end, sale,
+  profit, div, review {text, by: 'vorlage'|'ki'}`), `cur`, `divs[]` (eigene Raten), `rules`, `est {div, pts, rank}`, `window {open,
+  left, days}`, `sale {status: 'offen'|'vereinbart', buyer, rival}`, `bids[]` (nur Gründer), `rivalsFree`.
+- `firmView.legacy` (Spieler): `offers[]` (Firmen zum Verkauf), `sales[]` (eigene Verkäufe), `serial`, `ban` (Wettbewerbsverbot
+  in der Branche der verkauften Firma für die folgende Saison), `quotaFree` (erste Neugründung ohne Saisonkontingent).
+- `firmInfo.legacy` (öffentlich): `trad`, `chron[]` (ohne Rückblick, nur öffentliche Krisen), `forSale {bids}`.
+- Gründerdividende: Buchung `kind: 'dividend', side: 'div', firm: true, legacy: true` (Abgeltungsteuer wie jede Dividende);
+  Posteingang `kind: 'firm'`. Karriere: Baustein `parts[].id = 'sale'` („Firmenverkauf“), `career.firmSales[]` am Spieler,
+  Sondertitel `serie` („Serienunternehmer“), `career.publicView.firmSales` (Anzahl).
+- KI-Zweck `firmrueckblick` (Stundenlimit `firmAiPerHour`, Schalter `legacyAiReview`), Prüfung `kiValidate` (nur Zahlen aus der
+  Chronik). Bereich in der Adresse `#gruender/chronik`. Einstellungen: Gruppe „Spielerfirmen: Vermächtnis“ (`legacyOn`,
+  `legacyKdPp`, `legacyLoyalPct`, `legacyCandPct`, `legacyDivOn`, `legacyDivPct`, `legacyDivMaxPct`, `legacyDivRates`,
+  `legacyDivEvery`, `legacySaleOn`, `legacySaleWindowDays`, `legacySaleMaxPts`). Diagnose: Abschnitt `firmenVermaechtnis`.
+
 ## Eigene Bilder: Avatar und Firmenlogo (`src/images.js`, `src/routes/images.js`)
 
 | Route | Zweck |

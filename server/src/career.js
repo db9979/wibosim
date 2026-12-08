@@ -53,9 +53,9 @@ export const FRAMES = {
   meister: { label: 'Meisterrahmen', need: 'einmal Jahresmeister', special: 'meister' },
 };
 /** Sondertitel neben den Rängen */
-const SPECIAL_TITLES = { sieger: 'Saisonsieger', meister: 'Jahresmeister', profi: 'Börsenprofi' };
+const SPECIAL_TITLES = { sieger: 'Saisonsieger', meister: 'Jahresmeister', profi: 'Börsenprofi', serie: 'Serienunternehmer' };   // serie: firmlegacy.js
 /** Bedingung der Sondertitel ohne eigenen Rahmen */
-const TITLE_NEED = { profi: 'Stufe 10 erreicht (Abschluss der Freischaltungen)' };
+const TITLE_NEED = { profi: 'Stufe 10 erreicht (Abschluss der Freischaltungen)', serie: 'zwei eigene Firmen verkauft (Nachfolge zum Saisonende)' };
 
 /** Gewichte (Prozent, 100 = normal) und Deckel aus den Einstellungen */
 export function careerWeights(cfg = {}) {
@@ -118,6 +118,8 @@ export function seasonPoints(x, w = careerWeights()) {
   add('firm', 'Deine Firma', Math.min(20, frPts + Math.min(10, fm * 2)), x.firmName
     ? `${x.firmName}: ${fr ? `Platz ${fr} von ${x.firmOf} der Unternehmer-Rangliste` : 'nicht in der Unternehmer-Rangliste'}${fm ? `, ${fm} neue${fm === 1 ? 'r' : ''} Meilenstein${fm === 1 ? '' : 'e'}` : ''}`
     : 'Keine eigene Firma', 'firm');
+  // 7. Firmenverkauf (firmlegacy.js): eigener Baustein, schon dort gedeckelt; nur wenn in dieser Saison übergeben
+  if (x.firmSale?.pts > 0) parts.push({ id: 'sale', label: 'Firmenverkauf', pts: Math.round(x.firmSale.pts), base: x.firmSale.pts, why: x.firmSale.why ?? 'Firma übergeben' });
   const raw = parts.reduce((a, p) => a + p.pts, 0);
   const total = Math.min(w.cap, raw);
   return { parts, raw, total, cap: w.cap, capped: raw > w.cap };
@@ -279,6 +281,7 @@ export class Career {
         goalsHit: goals?.final !== false ? goals?.hits ?? 0 : 0, goalsN: goals?.list?.length ?? 0,
         battleWins: Math.max(0, (p.battleStats?.w ?? 0) - (c?.bs0?.w ?? 0)), tourWins: this.#tourWins(p, n),
         firmRank: f?.rank ?? null, firmOf: f?.of ?? 0, firmName: f?.name ?? null, firmMiles: f?.miles ?? 0,
+        firmSale: (() => { try { return this.g.firm?.legacySale?.(p) ?? null; } catch { return null; } })(),   // [Vermächtnis]
       },
       firm: f ? { name: f.name, symbol: f.symbol, rank: f.rank, of: f.of, miles: f.miles, founder: f.founder } : null,
     };
@@ -306,7 +309,7 @@ export class Career {
       const row = byPlayer.get(p.id);
       const { x, firm } = this.#inputs(p, rc, row?.data, n, ranking);
       const before = careerRank(c.points).i;
-      const played = x.ranked || x.trades > 0 || x.battleWins > 0 || x.tourWins > 0 || !!x.firmRank || x.firmMiles > 0;
+      const played = x.ranked || x.trades > 0 || x.battleWins > 0 || x.tourWins > 0 || !!x.firmRank || x.firmMiles > 0 || !!x.firmSale;
       c.bs0 = { ...(p.battleStats ?? { w: 0, l: 0, d: 0 }) };
       if (!played) { g.markDirty(p); continue; }
       const e = this.#entry(n, x, w, { newTier: rc?.newTier ?? null, best: row?.data?.best, worst: row?.data?.worst, firm });
@@ -403,7 +406,7 @@ export class Career {
     if (m && Number(m[1]) <= careerRank(c.points).i) return CAREER_RANKS[Number(m[1])].title;
     return careerRank(c.points).title;
   }
-  #special(c, id) { return id === 'sieger' ? c.seasons.some((e) => e.rank === 1) : id === 'meister' ? (c.yearWins ?? []).length > 0 : id === 'profi' ? !!c.profi : false; }
+  #special(c, id) { return id === 'sieger' ? c.seasons.some((e) => e.rank === 1) : id === 'meister' ? (c.yearWins ?? []).length > 0 : id === 'profi' ? !!c.profi : id === 'serie' ? (c.firmSales ?? []).length >= 2 : false; }
 
   /** Stufe 10 erreicht (progress.js): Profiltitel „Börsenprofi“ freischalten */
   grantProfi(p) {
@@ -434,7 +437,7 @@ export class Career {
     return {
       points: c.points, rank: rk, ranks: CAREER_RANKS.map((r) => r.title), best: c.best, avgPct: avgPercentile(c.seasons),
       seasons: archive.length + (legacy?.legacy ?? 0), legacy: legacy ? { seasons: legacy.legacy, pts: legacy.pts } : null,
-      year: { n: y, ...yearSpan(y), pts: yPts }, yearWins: c.yearWins ?? [], title: this.#titleOf(c), frame: this.#frameOf(c), archive,
+      year: { n: y, ...yearSpan(y), pts: yPts }, yearWins: c.yearWins ?? [], title: this.#titleOf(c), frame: this.#frameOf(c), archive, firmSales: (c.firmSales ?? []).length,
     };
   }
 

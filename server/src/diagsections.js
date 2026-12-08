@@ -22,6 +22,7 @@ import { ACHIEVEMENTS } from './achievements.js';
 import { viewDiag } from './eink/livepages.js';
 import { moreDiag } from './eink/morepages.js';
 import { akkuDiag } from './eink/akku.js';
+import { diag as legacyDiag } from './firmlegacy.js';
 
 const DAY = 86_400_000;
 const humansOf = (g) => [...g.players.values()].filter((p) => !p.rival);
@@ -416,6 +417,10 @@ registerDiagnose('firmenPaket1', (c) => {
     telefonkonferenz: { antworten: tones, streuung: rd(list.length ? sum((pf) => pf.call?.disp) / list.length : 0, 3), abschlag: rd(list.length ? sum((pf) => pf.p1risk) / list.length : 0, 4) },
   };
 }, { label: 'Spielerfirmen: Patente, Großkunden, Aktionärsanträge, Telefonkonferenz', covers: [] });
+
+// [Vermächtnis] (firmlegacy.js): Tradition, Saisonchronik, Gründerdividende, Nachfolge – Felder an der Firma (pf.legacy)
+// und offene Raten (F.legacy) in meta:firm, Verkäufe des Spielers in player:career (beides oben abgedeckt)
+registerDiagnose('firmenVermaechtnis', (c) => safe(() => legacyDiag(c.g.firm), null), { label: 'Spielerfirmen: Tradition, Chronik, Gründerdividende, Nachfolge', covers: [] });
 
 // ================================================================ Rivalen und Bots
 registerDiagnose('rivalen', (c) => {

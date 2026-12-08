@@ -17,6 +17,7 @@ import { PLUS_SUBS, plusTabHtml, plusTilesHtml } from './firmplus.js';   // [Pak
 export const AREAS = [['uebersicht', 'Übersicht'], ['vorstand', 'Vorstand'], ['kapitalmarkt', 'Kapitalmarkt'], ['geschaeft', 'Geschäft'], ['team', 'Team'], ['geld', 'Geld'], ['strategie', 'Strategie'], ['berichte', 'Berichte']];   // [Paket Strategie] Bereich Strategie
 export const SUBS = { geschaeft: [['projekte', 'Projekte'], ['produkte', 'Produkte'], ['lage', 'Lage & Krisen'], ['partner', 'Partner'], ['marke', 'Marke'], ['patente', 'Patente'], ['kunden', 'Großkunden']], strategie: PLUS_SUBS };   // Paket 1: patente, kunden
 const ALIAS = { patente: 'geschaeft/patente', kunden: 'geschaeft/kunden', projekte: 'geschaeft/projekte', produkte: 'geschaeft/produkte', lage: 'geschaeft/lage', partner: 'geschaeft/partner', marke: 'geschaeft/marke', personal: 'team', finanz: 'geld', zukaeufe: 'geld', kasse: 'geld', boerse: 'kapitalmarkt', hv: 'kapitalmarkt', adhoc: 'kapitalmarkt', verantwortung: 'strategie/verantwortung', tarif: 'strategie/tarif', ausland: 'strategie/ausland', toechter: 'strategie/toechter' };
+AREAS.splice(AREAS.length - 1, 0, ['chronik', 'Chronik']);   // [Vermächtnis] Firmenchronik, Tradition, Nachfolge (firmlegacy.js)
 export const TABS = AREAS;   // ältere Aufrufer
 let tab = 'uebersicht';
 let sub = { geschaeft: 'projekte', strategie: 'verantwortung' };
