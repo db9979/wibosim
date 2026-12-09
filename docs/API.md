@@ -1326,6 +1326,52 @@ Renderzeit je Seite `renderPages` {id: {n, avgMs, maxMs}}, Firmwarestände, Spie
 `GET /vendor/esptool.js` (esptool-js aus `node_modules`, für den Web-Flasher).
 
 
+## Kalender-Abo (iCal) (`src/calfeed.js`, `src/routes/calfeed.js`, Client `public/js/calsub.js`)
+
+Nur lesbarer iCalendar-Feed (RFC 5545, kein CalDAV) mit den Terminen des Ereigniskalenders (`views.calendar`) für
+Kalender-Apps (iPhone/iPad und Mac „Kalenderabonnement“, Google „Per URL“, Outlook „Aus dem Internet abonnieren“,
+Thunderbird „Im Netzwerk“). Einstellung `calFeed` (Gruppe „Kalender-Abo“, Standard an; `CAL_FEED=off`).
+
+### Feed (ohne Sitzung)
+
+`GET /cal/<schlüssel>.ics` (auch `HEAD`) → `200 text/calendar; charset=utf-8`, `Cache-Control: private, max-age=900`,
+`ETag` (304 bei passendem `If-None-Match`), `Last-Modified` (Viertelstunde der Erzeugung, = `DTSTAMP`). Unbekannter oder
+kaputter Schlüssel, gesperrtes oder gelöschtes Konto, abgeschaltete Funktion: `404` mit `Nicht gefunden` (ohne Grund).
+Grenzen: 120 Abrufe je 10 Minuten und Anschluss, 30 je 10 Minuten und Schlüssel (`429`, `Retry-After: 600`); die Antwort
+wird je Spieler und Filter 60 Sekunden zwischengespeichert.
+
+| Parameter | Bedeutung |
+|---|---|
+| `nur=depot,watchlist` | Termine mit Kürzel nur zu Werten im Depot (Haupt- und Battle-Depots, Basiswerte eigener Optionsscheine) bzw. auf der Watchlist; Termine ohne Kürzel (Zinsentscheid, Politik, Saison, Konjunktur) steuert nur `arten` |
+| `arten=<gruppen>` | Kommaliste aus `zahlen` (earnings), `dividende` (exdiv), `hv` (agm), `unternehmen` (corporate, split, rating, ipo), `faellig` (expiry), `konjunktur` (macro), `zins` (cb), `politik` (bill, law, election), `saison` (season), `auktion` (auction), `sonstige` (neue Arten). Ohne Parameter: alle außer `auktion`; leer = keine |
+| `alarm=<minuten>` | `VALARM` (`ACTION:DISPLAY`, `TRIGGER:-PT<n>M`) vor jedem Termin außer Routine (Auktion, Konjunktur, Ex-Tag); höchstens 2880 |
+| `routine=1` | Erinnerung auch bei Routineterminen |
+
+Inhalt: `X-WR-CALNAME:WiBoSim Termine`, `X-WR-TIMEZONE` (Einstellung `timezone`), `REFRESH-INTERVAL;VALUE=DURATION:PT1H`,
+`X-PUBLISHED-TTL:PT1H`. Je Termin (2 Tage zurück bis 30 Tage voraus, höchstens 300) ein `VEVENT` mit `UID`
+`<art>-<kürzel|alle>-<JJJJMMTT in Spielzeitzone>-<hash des Titels ohne Ziffern>@wibosim` (Aktualisierungen ersetzen den
+Termin), `DTSTART`/`DTEND` in UTC (15 Minuten für Auktion, Konjunktur, Ex-Tag; 60 für Saisonende und Wahl; sonst 30),
+`SUMMARY` `WiBoSim: <Titel>`, `DESCRIPTION` (Detail, Art, Link ins Spiel), `URL` (`/firma/<SYM>` für Aktien, sonst
+`/#termine`), `CATEGORIES:WiBoSim,<Art>`, `TRANSP:TRANSPARENT`. CRLF, Zeilen auf 75 Oktette gefaltet, TEXT maskiert.
+Datenschutz: nur öffentliche Termine; eigene Optionsscheine nur mit Produktname (keine Stückzahl), keine Kontostände,
+keine Bestände.
+
+### Spieler
+
+| Route | Zweck |
+|---|---|
+| `GET /api/calfeed` | `{enabled, active, token\|null, created, used, groups{key: label}, defaults[], alarms[]}` – `token` nur für den Spieler selbst |
+| `POST /api/calfeed` | Schlüssel erzeugen bzw. neu erzeugen (alte Adresse sofort ungültig) → wie `GET` |
+| `DELETE /api/calfeed` | Abo beenden → wie `GET` |
+
+**Schlüssel.** `wbc_` + 43 Zeichen base64url = HMAC-SHA256 über Spieler-ID und eine zufällige Kennung `p.calFeed.n` mit dem
+Server-Geheimnis der Einladungen (`INVITE_SECRET` bzw. `DATA_DIR/invite.key`, nicht in der Datenbank). Gespeichert wird nur
+`p.calFeed {n, created, used}`; der Klartext entsteht bei Bedarf neu, damit das Spiel die Adresse wieder anzeigen kann.
+Kein Protokoll schreibt den Pfad (der Antwortzeit-Zähler erfasst nur `/api/` und `/mcp`); wer vor dem Spiel einen Proxy mit
+Zugriffsprotokoll betreibt, sollte `/cal/` dort ausnehmen. Diagnose-Export: Abschnitt `kalenderAbo` nur mit Zahlen (aktive
+Schlüssel, Abrufe 24 h/7 Tage, seit Start abgerufen, zwischengespeichert, gebremst, nicht gefunden). Audit: `calFeedCreate`,
+`calFeedRenew`, `calFeedRevoke` (ohne Schlüssel).
+
 ## Spieler: KI-Texte (`playerai.js`)
 
 Texte rund um das Spiel der Spieler. Jeder Punkt hat einen eigenen Zweck mit Stundenlimit im KI-Leitstand (`spWochenbrief`,

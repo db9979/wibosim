@@ -876,6 +876,13 @@ h2 .ki-badge { font-size: var(--fs-xs); vertical-align: 3px; }
   .copy-row .btn { align-self: stretch; }
   .agent-keys li { flex-wrap: wrap; }
 }
+/* Kalender abonnieren (calsub.js) im Profil */
+.calsub-filter { margin: 6px 0 10px; }
+.calsub-filter p { margin: 10px 0 4px; }
+.calsub-filter .field { margin-top: 8px; max-width: 260px; }
+.calsub-howto { margin: 6px 0; padding-left: 18px; }
+.calsub-howto li { margin: 4px 0; }
+.calsub-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 /* Taby (Mac-App) im Profil: Status, Schalter je Funktion, Animationen, Einrichtung */
 .taby-fs legend .ico { width: 16px; height: 16px; vertical-align: -3px; }
 .taby-status { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2); font-size: var(--fs-sm); overflow-wrap: anywhere; }

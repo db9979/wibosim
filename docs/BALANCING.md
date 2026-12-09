@@ -3275,3 +3275,29 @@ recall).
 Tests: `firmpress.test.js` (Vorlagen je Art und Stufe gegen die eigene Prüfung, Ton nach Lage und Stil, Modellweg mit
 Attrappe inkl. Ablehnung fremder Zahlen, echter Namen, fremder Personen, Abstand, Doppelmeldung, Tagesgrenze, Speichern und
 Laden, Porträt und Unternehmensansicht, Haken an Übernahmeangebot und Rückzug).
+
+## 48. Kalender-Abo (iCal) (2026-12-09)
+
+Spieler können die Termine des Ereigniskalenders in ihrer eigenen Kalender-App abonnieren (Profil & Einstellungen ›
+„Kalender abonnieren“, auch über „Im Kalender abonnieren“ im Ereigniskalender). Technik und Parameter: docs/API.md,
+„Kalender-Abo (iCal)“. Keine Wirkung auf Kurse, Geld oder Wertung.
+
+| Größe | Wert | Warum |
+|---|---|---|
+| Zeitfenster | 2 Tage zurück, 30 Tage voraus, höchstens 300 Termine | Kalender-Apps löschen, was im Feed fehlt – kurz zurück, damit gerade vergangene Termine nicht sofort verschwinden; im Spiel bleibt die Liste bei 60 kommenden Terminen |
+| Vorgabe Arten | alles außer Eröffnungs-/Schlussauktion | Auktionen kommen täglich und stehen ohnehin nur für den laufenden Tag im Kalender |
+| Erinnerung | aus; wählbar 5 min bis 1 Tag; Routine (Auktion, Konjunktur, Ex-Tag) nur auf Wunsch | sonst klingelt das Telefon mehrmals am Tag |
+| Termindauer | 15 min (Auktion, Konjunktur, Ex-Tag), 60 min (Saisonende, Wahl), sonst 30 min | als „frei“ markiert (`TRANSP:TRANSPARENT`), blockiert keine Besprechungen |
+| Aktualisierung | `REFRESH-INTERVAL` 1 h, `Cache-Control` 15 min, Zwischenspeicher 60 s | Apple und Thunderbird halten sich daran, Google holt nur alle paar Stunden |
+| Grenzen | 30 Abrufe je 10 min und Schlüssel, 120 je Anschluss | reicht für mehrere Geräte und gelegentliches „Aktualisieren“ |
+| Schlüssel | 256 Bit, aus HMAC; „Neuen Schlüssel erzeugen“ wechselt ihn | die Adresse ist der Zugang – wer sie kennt, sieht die Auswahl |
+
+Datenschutz: nur öffentliche Marktinformationen. Eigene Optionsscheine erscheinen nur mit Produktname (keine Stückzahl,
+kein Betrag); weder Kontostand noch Bestände. Mit „nur Depot“ verrät die Auswahl aber, welche Werte jemand hält – darum die
+Hinweise im Dialog und der Knopf für einen neuen Schlüssel. Gesperrte und gelöschte Konten liefern 404.
+
+Tests: `calfeed.test.js` (Format zurückgelesen: CRLF, Faltung an 75 Oktetten ohne zerteilte Umlaute, Maskierung, stabile
+UIDs; Filter; keine Stückzahlen/Kontostände; Schlüssel erzeugen, erneuern, beenden; gesperrt/gelöscht; am echten Server
+ohne Sitzung, HEAD, 304, 404). Zusätzlich gegen eine unabhängige iCalendar-Bibliothek (Python `icalendar`) gelesen: 93
+Termine, alle UIDs eindeutig.
+

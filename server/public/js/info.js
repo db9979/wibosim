@@ -24,6 +24,7 @@ import { noticeOk } from './notifyprefs.js';
 import { isPctAlert, alertLabel } from './pctalertcore.js';
 import { polBriefHtml } from './polai.js';   // politische Lage (Team P)
 import { agmSocialHtml, agmMineHtml, agmVoteAck, initAgmSocial } from './agmsocial.js';   // Vollmachten, Gegenanträge, Stimmpakte
+import { openSettings } from './account.js';   // Kalender abonnieren (calsub.js)
 
 const KIND = {
   earnings: ['bars', 'Quartalszahlen'], exdiv: ['euro', 'Ex-Dividende'], macro: ['chart-up', 'Konjunktur'], cb: ['bank', 'Zentralbank'],
@@ -412,7 +413,7 @@ function renderTermine() {
     <div class="card span2" id="agmCard"><h2 class="card-h"><span class="ch-t">${badge('agm', { size: 22 })}Hauptversammlungen</span> ${S.agm?.open?.some((m) => m.myQty > 0 && !m.mine) ? '<span class="badge-s earn">deine Stimme fehlt</span>' : ''}</h2><div class="body">${agmHtml(S.agm)}</div></div>
     <div class="card span2" id="ipoCard"><h2 class="card-h"><span class="ch-t">${badge('ipo', { size: 22 })}Börsengänge</span></h2><div class="body">${ipoHtml(S.ipo)}</div></div>
     <div class="card"><h2 class="card-h"><span class="ch-t">${badge('briefing', { size: 22 })}Morgenbriefing</span> <button type="button" class="btn ghost small" data-act="reloadTermine">Aktualisieren</button></h2><div class="body">${briefingHtml(S.briefing)}</div></div>
-    <div class="card"><h2 class="card-h"><span class="ch-t">${badge('calendar', { size: 22 })}Ereigniskalender</span> ${S.calendar?.reportingSeason ? '<span class="badge-s earn">Berichtssaison</span>' : ''}</h2><div class="body">${calendarHtml(S.calendar)}</div></div>
+    <div class="card"><h2 class="card-h"><span class="ch-t">${badge('calendar', { size: 22 })}Ereigniskalender</span> ${S.calendar?.reportingSeason ? '<span class="badge-s earn">Berichtssaison</span>' : ''} <button type="button" class="btn ghost small" data-act="calSub" title="Termine in der eigenen Kalender-App (iPhone, Mac, Google, Outlook)">Im Kalender abonnieren</button></h2><div class="body">${calendarHtml(S.calendar)}</div></div>
   </div>`);
 }
 
@@ -467,6 +468,7 @@ export function initInfo() {
     const a = e.target.closest('[data-act]');
     if (!a) return;
     if (a.dataset.act === 'reloadTermine') loadTermine();
+    else if (a.dataset.act === 'calSub') openSettings({ section: 'kalender' });
     else if (a.dataset.act === 'ipoCancel') ipoSubscribe(a.dataset.id, 0);
     else if (a.dataset.act === 'alertsEdit') openAlerts();
     else if (a.dataset.act === 'alertDel') {

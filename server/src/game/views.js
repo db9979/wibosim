@@ -362,8 +362,12 @@ export function dayDates(g) {
   return v;
 }
 
-/** Ereigniskalender: Zahlen, Ex-Tage, Konjunkturdaten, Zinsentscheid, Abstimmungsende, Saisonende */
-export function calendar(g, p = null) {
+/**
+ * Ereigniskalender: Zahlen, Ex-Tage, Konjunkturdaten, Zinsentscheid, Abstimmungsende, Saisonende.
+ * opt (Kalender-Abo, calfeed.js): pastMs = wie weit zurück (Standard 1 h), aheadMs = wie weit voraus (Standard: alles),
+ * limit = höchstens so viele Termine (Standard 60). Ohne opt unverändert wie im Spiel.
+ */
+export function calendar(g, p = null, opt = {}) {
   const now = g.clock.now();
   const cfg = g.cfg;
   const items = [];
@@ -428,7 +432,8 @@ export function calendar(g, p = null) {
     }
   }
   items.sort((a, b) => a.ts - b.ts);
-  return { items: items.filter((i) => i.ts >= now - 3_600_000).slice(0, 60), day: g.day, reportingSeason: g.reportingSeason(), now };
+  const from = now - (opt.pastMs ?? 3_600_000), to = now + (opt.aheadMs ?? Infinity);
+  return { items: items.filter((i) => i.ts >= from && i.ts <= to).slice(0, opt.limit ?? 60), day: g.day, reportingSeason: g.reportingSeason(), now };
 }
 
 /** Morgenbriefing: Nachrichten seit Handelsschluss, Termine des Tages, Lage der eigenen Positionen */

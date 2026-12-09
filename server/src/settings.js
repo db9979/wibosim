@@ -145,6 +145,8 @@ const GAME_SCHEMA = {
   mcpRateLimit:    [num('MCP_RATE_LIMIT', 60), { group: 'KI-Agenten (MCP)', label: 'Aufrufe je Schlüssel', unit: 'pro Minute', min: 5, max: 1000 }],
   mcpOrderLimit:   [num('MCP_ORDER_LIMIT', 10), { group: 'KI-Agenten (MCP)', label: 'Orders und Streichungen je Schlüssel', unit: 'pro Minute', min: 1, max: 120 }],
   mcpOrigins:      [process.env.MCP_ORIGINS ? process.env.MCP_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean) : [], { group: 'KI-Agenten (MCP)', label: 'Erlaubte Browser-Origins für /mcp (CORS; leer = nur Programme und Kommandozeile, z. B. https://inspector.example)', list: true, url: true, maxItems: 20 }],
+  // Kalender-Abo (calfeed.js, routes/calfeed.js): Termine als iCal-Adresse für Kalender-Apps
+  calFeed:         [process.env.CAL_FEED !== 'off', { group: 'Kalender-Abo', label: 'Spieler dürfen die Termine als Kalender abonnieren (iCal-Adresse /cal/…, nur lesbar)' }],
   fineRate:        [num('FINE_RATE', 0.02), { group: 'Börsenaufsicht', label: 'Bußgeld je Verstoß (ab 2.)', unit: 'Anteil Depot', min: 0, max: 0.5 }],
   // Politik
   quorum:          [3, { group: 'Politik', label: 'Quorum: Mindestzahl Spielerstimmen', unit: 'Stimmen', min: 1, max: 1000 }],

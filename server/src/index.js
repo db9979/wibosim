@@ -46,7 +46,8 @@ import { installPush } from './routes/push.js';   // Team App: Web Push (/api/pu
 import { installImages } from './routes/images.js';   // eigene Bilder: Avatare und Firmenlogos (/img/*, /api/img/*)
 import { installPlayers } from './routes/players.js';   // Spielersuche und Vorschläge (/api/players/search)
 import { installEink } from './routes/eink.js';       // E-Ink-Infomonitor: Geräte-API, Kopplung, Vorschau, Firmware (/api/device/*, /api/eink/*)
-import { installDiag, httpTimer } from './routes/diag.js';   // Diagnose-Export (/api/admin/diagnose, /api/clienterr)
+import { installDiag, httpTimer } from './routes/diag.js';
+import { installCalFeed } from './routes/calfeed.js';   // Kalender-Abo (iCal): /cal/<schlüssel>.ics, /api/calfeed   // Diagnose-Export (/api/admin/diagnose, /api/clienterr)
 hookServerLog();
 
 applyTestMode(settings);
@@ -139,6 +140,7 @@ installOps(app, ctx);        // /api/health, /metrics
 installAccount(app, ctx);    // Registrieren, Anmelden, Profil, Spielinfo, /api/action/:name
 installMcp(app, ctx);        // Zugangsschlüssel und /mcp
 installInvites(app, ctx);    // Einladungen, /e/CODE, /firma/SYM, Abmeldeseite
+installCalFeed(app, ctx);    // Kalender-Abo (iCal): Feed ohne Sitzung, Schlüssel im Profil
 installAdmin(app, ctx);      // Admin-Menü
 installBackups(app, ctx);    // Sicherungen, Datenpflege, Sicherung außer Haus
 // Team Wache (syswatch.js): Wiederherstellungsprobe, Ausfall-Meldungen, Mehrfachkonten, /healthz
