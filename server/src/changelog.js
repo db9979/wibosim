@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.122.2', date: '2026-12-10', title: 'Auslieferung von 0.122.0', items: [
+    { type: 'fix', text: 'Eine zweite interne Prüfung, die nur kurz nach Mitternacht anschlug, hatte die Auslieferung aufgehalten; alle Neuerungen von 0.122.0 sind jetzt im Spiel.' },
+  ] },
   { version: '0.122.1', date: '2026-12-09', title: 'Auslieferung von 0.122.0', items: [
     { type: 'fix', text: 'Eine interne Prüfung, die nur kurz vor Mitternacht anschlug, hatte die Auslieferung von 0.122.0 aufgehalten; alle Neuerungen von 0.122.0 sind jetzt im Spiel.' },
   ] },
