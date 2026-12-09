@@ -236,8 +236,9 @@ export async function checkFeeds(urls, { timeoutMs = 8_000, parallel = 4, now = 
       r.samples = [...rated.filter((x) => x.a.relevant), ...rated.filter((x) => !x.a.relevant)].slice(0, 5)
         .map(({ title, a }) => ({ title, relevant: a.relevant, sentiment: a.sentiment, topics: a.topics, sectors: a.sectors, region: a.region, regionBy: a.regionBy, firm: classifyHeadline(title) }));
       // Firmenmeldungen (npcrss.js): welche Schlagzeilen würden als Ereignis bei einer fiktiven Firma nachgespielt?
-      r.firmEvents = rated.map(({ title, a }) => ({ title, c: classifyHeadline(title), sector: a.sectors?.[0] ?? null })).filter((x) => x.c)
-        .slice(0, 8).map((x) => ({ title: x.title, kind: x.c.kind, label: x.c.label, sign: x.c.sign, sector: x.sector }));
+      // (sichere Treffer zuerst; unsichere entscheidet im Spiel das Sprachmodell mit)
+      r.firmEvents = rated.map(({ title, a }) => ({ title, c: classifyHeadline(title, '', { unsure: true }), sector: a.sectors?.[0] ?? null })).filter((x) => x.c)
+        .sort((x, y) => y.c.score - x.c.score).slice(0, 8).map((x) => ({ title: x.title, kind: x.c.kind, label: x.c.label, sign: x.c.sign, sector: x.sector, score: x.c.score, band: x.c.band }));
       // Herkunft der Region über alle geprüften Meldungen (wort/quelle/standard – die Prüfung nutzt kein Sprachmodell)
       r.regionBy = {};
       for (const { a } of rated) r.regionBy[a.regionBy] = (r.regionBy[a.regionBy] ?? 0) + 1;

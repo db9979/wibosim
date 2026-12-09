@@ -287,6 +287,9 @@ const GAME_SCHEMA = {
   npcRssCoolFirmH:    [24, { group: 'Unternehmen: Produkte, Zukäufe & Meldungen', label: 'Sperrfrist je Firma nach einer Firmenmeldung aus echten Nachrichten', unit: 'Stunden', min: 0, max: 720 }],
   npcRssCoolKindH:    [168, { group: 'Unternehmen: Produkte, Zukäufe & Meldungen', label: 'Sperrfrist je Firma und Art (z. B. zweiter Rückruf derselben Firma)', unit: 'Stunden', min: 0, max: 2160 }],
   npcRssTakeoverDays: [63, { group: 'Unternehmen: Produkte, Zukäufe & Meldungen', label: 'Übernahmeangebot aus einer echten Zukaufsmeldung höchstens alle (0 = nie)', unit: 'Handelstage', min: 0, max: 500 }],
+  npcRssLlm:          [true, { group: 'Unternehmen: Produkte, Zukäufe & Meldungen', label: 'Sprachmodell prüft unsichere Schlagzeilen über Unternehmen (zweite Stufe nach den Wortregeln); aus = nur sichere Regeltreffer' }],
+  npcRssLlmVerify:    [true, { group: 'Unternehmen: Produkte, Zukäufe & Meldungen', label: 'Sprachmodell prüft auch sichere Regeltreffer gegen (Veto nur bei hoher Sicherheit des Modells)' }],
+  npcRssLlmPerHour:   [20, { group: 'Unternehmen: Produkte, Zukäufe & Meldungen', label: 'Höchstens so viele Prüfungen von Firmenmeldungen durch das Sprachmodell je Stunde (0 = aus)', unit: 'Anfragen', min: 0, max: 500 }],
   // Rückzug von der Börse (delist.js); in Tests ohne Zufall, damit Sanierung und Übernahme vorhersagbar bleiben
   delistInsolvency:     [true, { group: 'Börsenrückzug', label: 'Insolvenz kann zur Abwicklung und zum Rückzug von der Börse führen (sonst immer Sanierung)' }],
   delistMinRecovery:    [0.22, { group: 'Börsenrückzug', label: 'Abwicklung, wenn der Restwert der Anleihen höchstens so hoch ist (Vermögen deckt die Schulden kaum)', unit: 'Anteil', min: 0, max: 0.5 }],

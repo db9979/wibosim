@@ -235,7 +235,11 @@ registerDiagnose('produkte', (c) => {
     laufend: safe(() => g.npcProd.pending.map((x) => ({ symbol: x.symbol, art: x.kind, tag: x.day, chance: x.p, auf: x.up, ab: x.down, quelle: x.source })), []),
     meldungen: r,
     // Zuordnung ohne die Schlagzeile selbst (fremder Text): Art, Branche, Ziel oder Grund
-    zuordnung: log.slice(0, 30).map((e) => ({ tag: e.day, art: e.kind, branche: e.sector ?? null, symbol: e.symbol ?? null, platziert: e.placed ?? null, grund: e.why ?? null, wirkung: e.scale ?? null })),
+    zuordnung: log.slice(0, 30).map((e) => ({ tag: e.day, art: e.kind, branche: e.sector ?? null, symbol: e.symbol ?? null, platziert: e.placed ?? null, grund: e.why ?? null, wirkung: e.scale ?? null,
+      // zweistufige Erkennung (npcrss.js): Regel-Sicherheit und Band, Urteil des Sprachmodells, Entscheidung
+      regel: e.rule ? { sicherheit: e.rule.score, band: e.rule.band, gruende: e.rule.flags } : null,
+      modell: e.llm ? (e.llm.status === 'ok' ? { firma: e.llm.firmEvent, art: e.llm.kind, sicherheit: e.llm.confidence } : e.llm.status) : null, entscheidung: e.decision ?? null })),
+    tage: safe(() => g.npcRss.adminView().days.slice(0, 7), []),
   };
 }, { label: 'Produkte & Forschung der Computerfirmen, Firmenmeldungen aus echten Nachrichten', covers: ['meta:npcProd', 'modul:npcProd', 'meta:npcRss', 'modul:npcRss'] });
 

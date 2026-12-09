@@ -227,14 +227,22 @@ function feedResultHtml(url) {
   }).join('');
   const rb = Object.entries(r.regionBy ?? {}).filter(([, n]) => n > 0).map(([k, n]) => `${esc(REGION_BY[k] ?? k)} ${int(n)}`).join(', ');
   // Firmenmeldungen (npcrss.js): Schlagzeilen über einzelne Unternehmen, die bei einer fiktiven Firma nachgespielt würden
-  const firm = (r.firmEvents ?? []).map((x) => `<li>${esc(x.title)}<small class="block">${esc(x.label)}${x.sign > 0 ? ' (gut)' : x.sign < 0 ? ' (schlecht)' : ''} → ${x.sector ? `fiktive Firma der Branche ${esc(A.ov?.sectors?.[x.sector] ?? x.sector)}` : '<span class="muted">keine Branche erkannt, würde nicht platziert</span>'}</small></li>`).join('');
+  const firm = (r.firmEvents ?? []).map((x) => `<li>${esc(x.title)}<small class="block">${esc(x.label)}${x.sign > 0 ? ' (gut)' : x.sign < 0 ? ' (schlecht)' : ''}${Number.isFinite(x.score) ? ` · Regeln ${num(x.score * 100, 0)} %${x.band === 'unsicher' ? ' (unsicher, Sprachmodell entscheidet mit)' : ''}` : ''} → ${x.sector ? `fiktive Firma der Branche ${esc(A.ov?.sectors?.[x.sector] ?? x.sector)}` : '<span class="muted">keine Branche erkannt, würde nicht platziert</span>'}</small></li>`).join('');
   return `<p class="small">${r.source ? `${esc(r.source)} · ` : ''}${int(r.count)} Meldungen · ${num(r.share * 100, 0)} % vom Regelwerk erkannt · ${num(r.ms / 1000, 1)} s</p>
     ${rb ? `<p class="small muted">Region aus: ${rb}</p>` : ''}
     ${samples ? `<details class="feed-samples"><summary>${int(r.samples.length)} Beispiele mit erkannter Wirkung</summary><ul class="small">${samples}</ul></details>` : ''}
     ${firm ? `<details class="feed-samples"><summary>${int(r.firmEvents.length)} Firmenmeldungen (würden bei einer fiktiven Firma nachgespielt)</summary><ul class="small">${firm}</ul></details>` : ''}`;
 }
 
-/** Zuordnung echter Firmenmeldungen: Schlagzeile → platziertes Ereignis bei einer fiktiven Firma (nur Admin) */
+/** Zuordnung echter Firmenmeldungen: Schlagzeile → Regeln, Sprachmodell, Entscheidung, platziertes Ereignis (nur Admin) */
+const RSS_BAND = { sicher: 'sicher', unsicher: 'unsicher', nein: 'kein Treffer' };
+const RSS_DEC = { platziert: ['up', 'platziert'], verworfen: ['muted', 'verworfen'], wartet: ['sending', 'wartet auf Modell'] };
+function npcRssLlmHtml(l, kinds) {
+  if (!l) return '<span class="muted">Modell: nicht gefragt</span>';
+  if (l.status !== 'ok') return `<span class="muted">Modell: ${esc(l.status ?? '')}</span>`;
+  const verdict = l.firmEvent ? `${esc(kinds[l.kind] ?? l.kind)}${l.sign > 0 ? ' (gut)' : l.sign < 0 ? ' (schlecht)' : ''}` : 'kein Firmenereignis';
+  return `Modell: <b>${verdict}</b>, Sicherheit ${num(l.confidence * 100, 0)} %${l.sector ? ` · ${esc(A.ov?.sectors?.[l.sector] ?? l.sector)}` : ''}${Number.isFinite(l.ms) ? ` · ${num(l.ms / 1000, 1)} s` : ''}`;
+}
 export async function npcRssLog() {
   const el = $('#npcRssLog');
   if (!el) return;
@@ -242,10 +250,30 @@ export async function npcRssLog() {
   let d;
   try { d = await api('/api/admin/npcevents'); } catch (e) { el.innerHTML = `<p class="small down">${esc(e.message)}</p>`; return; }
   const r = d.rss ?? { log: [], stats: {} }, p = d.products ?? { pending: [], stats: {} };
-  const rows = (r.log ?? []).map((e) => `<li>${esc(e.headline)} <small class="muted">${esc(e.source ?? '')}</small><small class="block">${esc(e.label ?? e.kind)} · ${e.sector ? esc(A.ov?.sectors?.[e.sector] ?? e.sector) : 'ohne Branche'} → ${e.placed ? `<b>${esc(e.firm ?? e.symbol)}</b>: ${esc(e.placed)}${Number.isFinite(e.scale) && e.scale < 1 ? ` (Wirkung ${num(e.scale * 100, 0)} %)` : ''}` : `<span class="muted">nicht platziert: ${esc(e.why ?? '')}</span>`}</small></li>`).join('');
-  const st = r.stats ?? {}, ps = p.stats ?? {};
-  el.innerHTML = `<p class="small">${r.on ? 'Eingeschaltet.' : 'Abgeschaltet (Einstellung „Echte Meldungen über einzelne Unternehmen …“).'} Erkannt ${int(st.seen ?? 0)}, platziert ${int(st.placed ?? 0)}, übersprungen ${int(st.skipped ?? 0)}.
+  const kinds = r.kinds ?? {}, flagNames = r.flags ?? {};
+  const rows = (r.log ?? []).map((e) => {
+    const ru = e.rule ?? {};
+    const flags = (ru.flags ?? []).map((f) => esc(flagNames[f] ?? f)).join(', ');
+    const rule = `Regeln: <b>${esc(kinds[ru.kind] ?? e.label ?? e.kind)}</b>${Number.isFinite(ru.score) ? ` · ${num(ru.score * 100, 0)} % (${esc(RSS_BAND[ru.band] ?? ru.band ?? '')})` : ''}${flags ? ` · <span class="muted">${flags}</span>` : ''}`;
+    const [cls, lbl] = RSS_DEC[e.decision ?? (e.placed ? 'platziert' : 'verworfen')] ?? ['', e.decision];
+    const target = e.placed ? `${e.kind !== ru.kind && ru.kind ? `als ${esc(e.label ?? e.kind)} · ` : ''}${e.sector ? esc(A.ov?.sectors?.[e.sector] ?? e.sector) : ''}${e.sectorBy === 'modell' ? ' (Branche vom Modell)' : e.sectorBy === 'wort' ? ' (Branche aus Gattungswort)' : ''} → <b>${esc(e.firm ?? e.symbol)}</b>: ${esc(e.placed)}${Number.isFinite(e.scale) && e.scale < 1 ? ` (Wirkung ${num(e.scale * 100, 0)} %)` : ''}` : '';
+    return `<li>${esc(e.headline)} <small class="muted">${esc(e.source ?? '')}${e.ts ? ` · ${esc(when(e.ts))}` : ''}</small>
+      <small class="block">${rule}</small><small class="block">${npcRssLlmHtml(e.llm, kinds)}</small>
+      <small class="block"><span class="badge-s ${cls}">${esc(lbl)}</span> ${target}${e.why ? ` <span class="muted">${esc(e.why)}</span>` : ''}</small></li>`;
+  }).join('');
+  // Zählung je Kalendertag und Art: erkannt (davon unsicher) / vom Modell geprüft / platziert
+  const kk = Object.keys(kinds);
+  const dayRows = (r.days ?? []).map((x) => `<tr><td>${esc(x.day)}</td>${kk.map((k) => { const c = x.kinds?.[k]; return `<td class="num">${c ? `${int(c.seen ?? 0)}${c.unsure ? ` (${int(c.unsure)})` : ''} / ${int(c.llm ?? 0)} / ${int(c.placed ?? 0)}` : '–'}</td>`; }).join('')}</tr>`).join('');
+  const days = dayRows ? `<details class="feed-samples"><summary>Je Tag und Art</summary><p class="small muted">Je Zelle: erkannt (davon unsicher) / vom Modell geprüft / platziert.</p>
+    <div class="scroll-x"><table class="small"><thead><tr><th>Tag</th>${kk.map((k) => `<th class="num">${esc(kinds[k])}</th>`).join('')}</tr></thead><tbody>${dayRows}</tbody></table></div></details>` : '';
+  const st = r.stats ?? {}, ps = p.stats ?? {}, l = r.llm ?? {}, th = r.thresholds ?? {};
+  const llmLine = !l.on ? 'Prüfung durch das Sprachmodell abgeschaltet: es zählen nur sichere Regeltreffer.'
+    : `Sprachmodell ${l.configured ? (l.available ? 'bereit' : 'gesperrt (Ausfallschutz)') : 'nicht eingerichtet'} · ${int(l.remaining ?? 0)} von ${int(l.perHour ?? 0)} Prüfungen in dieser Stunde frei${l.verify ? ' · prüft auch sichere Treffer' : ''}${l.pending ? ` · ${int(l.pending)} laufen` : ''}.`;
+  el.innerHTML = `<p class="small">${r.on ? 'Eingeschaltet.' : 'Abgeschaltet (Einstellung „Echte Meldungen über einzelne Unternehmen …“).'} Erkannt ${int(st.seen ?? 0)} (davon unsicher ${int(st.unsure ?? 0)}), platziert ${int(st.placed ?? 0)}, verworfen ${int(st.skipped ?? 0)}.
+    Modell gefragt ${int(st.llmAsked ?? 0)}: ja ${int(st.llmYes ?? 0)}, nein ${int(st.llmNo ?? 0)}, ohne Antwort ${int(st.llmNone ?? 0)}.
     Produkte & Forschung: ${int(ps.announced ?? 0)} Termine angekündigt, ${int(ps.resolved ?? 0)} entschieden (${int(ps.ok ?? 0)} erfolgreich), ${int(ps.surprise ?? 0)} Überraschungen, ${int((p.pending ?? []).length)} Termine offen.</p>
+    <p class="small muted">${llmLine} Regeln: sicher ab ${num((th.sure ?? 0.6) * 100, 0)} %, unsicher ab ${num((th.unsure ?? 0.3) * 100, 0)} % (dann entscheidet das Modell mit); das Modell setzt sich ab ${num((th.llmHigh ?? 0.8) * 100, 0)} % Sicherheit durch.</p>
+    ${days}
     ${rows ? `<ul class="small feed-list">${rows}</ul>` : '<p class="small muted">Noch keine Firmenmeldungen aus echten Nachrichten.</p>'}`;
 }
 
