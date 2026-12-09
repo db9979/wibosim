@@ -259,7 +259,9 @@ test('Battle live: nur im laufenden Battle sichtbar; Stand, Rang, Abstand, Restz
   assert.equal(renderAll(svg).gray2.length, FRAME_BYTES);
   // Restzeit läuft: unwesentlich; Rückstand: Platz 2
   const a = buildModel(g, p, 'battle', { now });
-  const b = buildModel(g, p, 'battle', { now: now + 25 * 60_000 });
+  // 25 Minuten später – nicht über Mitternacht (dann ändert sich die Endzeit von „Do 02:50“ zu „02:50“ und das Bild zu Recht)
+  let b = buildModel(g, p, 'battle', { now: now + 25 * 60_000 });
+  if (b.data.ends !== a.data.ends) b = buildModel(g, p, 'battle', { now: now - 25 * 60_000 });
   assert.notEqual(a.data.countdown, b.data.countdown);
   assert.equal(material(a, b), false, 'Countdown allein zeichnet nicht neu');
   bt.aStart = g.equity(p) * 1.05;

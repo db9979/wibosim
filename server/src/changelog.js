@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.122.1', date: '2026-12-09', title: 'Auslieferung von 0.122.0', items: [
+    { type: 'fix', text: 'Eine interne Prüfung, die nur kurz vor Mitternacht anschlug, hatte die Auslieferung von 0.122.0 aufgehalten; alle Neuerungen von 0.122.0 sind jetzt im Spiel.' },
+  ] },
   { version: '0.122.0', date: '2026-12-09', title: 'Aktionärsmacht, Insider und klare Abendkurse', items: [
     { type: 'neu', text: 'Eigene Aktivisten-Kampagne: Ab 3 % der Aktien (oder 1 Mio. € Kurswert) startest du allein oder mit deinem Clan eine öffentliche Kampagne bei einer Computerfirma – Umbau, mehr Dividende, Vorstandswechsel oder Verkauf. Andere schließen sich an oder halten dagegen; entschieden wird auf der Hauptversammlung oder vom Vorstand. Mit Kampagnenkosten, Haltepflicht und neuem Erfolg „Aktionärsstimme“.' },
     { type: 'neu', text: 'Bieterkampf: Bei Übernahmeangeboten kann ein Gegenbieter mit höherem Gebot auftauchen – bei feindlichen Angeboten als weißer Ritter. Der erste Bieter darf einmal nachlegen; du dienst bei A oder B an oder hältst.' },
