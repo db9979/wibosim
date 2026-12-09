@@ -14,7 +14,10 @@ process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-pw-'));
 const { settings } = await import('./settings.js');
 const { Store } = await import('./store.js');
 const { Game } = await import('./game.js');
-const { META_MIN_MS, CANDLE_KEEP } = await import('./game/persist.js');
+const { META_MIN_MS } = await import('./game/persist.js');
+const { candleCap } = await import('./candlecap.js');
+/** Kerzen je Wert im Speicher und in der Datenbank (Turbo: 10-Sekunden-Kerzen → 2.000) */
+const CANDLE_KEEP = candleCap(settings.game.candleMs);
 settings.news.enabled = false;
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-pw-g-'));
@@ -24,7 +27,7 @@ function newGame(dir = tmp()) {
   return { g, clock, dir };
 }
 /** Kerzen künstlich auffüllen (wie nach einer Stunde Turbo) */
-function fillCandles(g, n = 320) {
+function fillCandles(g, n = CANDLE_KEEP + 20) {
   for (const s of g.stocks.values()) {
     s.candles.length = 0;
     for (let i = 0; i < n; i++) s.candles.push({ t: 1_000_000 + i * 10_000, o: s.last, h: s.last * 1.01, l: s.last * 0.99, c: s.last, v: i + 1 });
@@ -44,12 +47,12 @@ test('Kerzen in eigener Tabelle, Bilanzdaten getrennt; Laden stellt alles wieder
   assert.equal(stocks[sym].fund, undefined, 'keine Bilanzdaten im Meta-Eintrag');
   assert.ok(rowLen(st, 'stockFund') > 0, 'Bilanzdaten im eigenen Eintrag');
   const n = st.db.prepare('SELECT COUNT(*) AS n FROM candles WHERE symbol = ?').get(sym).n;
-  assert.equal(n, CANDLE_KEEP, 'die letzten 300 Kerzen gespeichert');
+  assert.equal(n, CANDLE_KEEP, 'die letzten CANDLE_KEEP Kerzen gespeichert');
   st.close();
   const g2 = new Game({ store: new Store(dir), now: () => Date.now() });
   const s2 = g2.stocks.get(sym);
   assert.equal(s2.candles.length, CANDLE_KEEP);
-  assert.equal(s2.candles.at(-1).v, 320, 'jüngste Kerze');
+  assert.equal(s2.candles.at(-1).v, CANDLE_KEEP + 20, 'jüngste Kerze');
   assert.equal(JSON.stringify(s2.fund), fund, 'Bilanzdaten unverändert');
   // Aufrufer von store.load() sehen weiter alles unter meta.stocks (Tests, Werkzeuge)
   const { meta } = g2.store.load();

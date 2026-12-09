@@ -76,6 +76,7 @@ import { uid } from '../util.js';
 import { seasonMs } from './consts.js';
 import { migratePlayer } from './players.js';
 import { migrateTime } from './timemigrate.js';
+import { candleCap } from '../candlecap.js';
 
 /** Spielstand aus der Datenbank laden und alle Module neu erzeugen (Konstruktor und Game.reload) */
 export function load(g) {
@@ -299,8 +300,12 @@ export function repairOffHoursLast(g) {
 /** Umsätze je Wert, die mit dem Spielstand gespeichert werden (so viele, wie die Umsatzliste zeigt) */
 export const TAPE_KEEP = 25;
 
-/** Kerzen, die mit dem Spielstand gespeichert werden (die letzten 300 je Wert) */
-export const CANDLE_KEEP = 300;
+/**
+ * Kerzen, die mit dem Spielstand gespeichert werden: so viele, wie der Speicher hält (candlecap.js – bei Minutenkerzen
+ * 1.800 je Wert: ganzer Handelstag samt Abend- und Wochenendhandel, Krypto 24 Stunden). So fehlt nach einem Neustart
+ * am Nachmittag nicht mehr der Vormittag im Tageschart. Früher 300.
+ */
+export const candleKeep = (g) => candleCap(g.cfg?.candleMs);
 
 /**
  * Meta-Stand für die Datenbank. split (laufendes Speichern): Kerzen und Bilanzdaten getrennt – die Kerzen schreibt
@@ -315,7 +320,7 @@ export function metaSnapshot(g, { split = false } = {}) {
       fair: s.fair, last: s.last, prevClose: s.prevClose, close: s.close, open: s.open, high: s.high, low: s.low,
       volume: s.volume, turnover: s.turnover, turnoverAvg: s.turnoverAvg, hDay: s.hDay, mis: s.mis, imp: s.imp, mmInv: s.mmInv,
       // eingestellte Werte: Intraday-Kerzen nicht mehr mitschleppen (Tageskerzen liegen in der DB)
-      ...(split ? {} : { fund: s.fund, candles: s.delisted ? [] : s.candles.slice(-CANDLE_KEEP) }), refAuction: s.refAuction, lastAuction: s.lastAuction, lend: s.lend, flowPrev: s.flowPrev,
+      ...(split ? {} : { fund: s.fund, candles: s.delisted ? [] : s.candles.slice(-candleKeep(g)) }), refAuction: s.refAuction, lastAuction: s.lastAuction, lend: s.lend, flowPrev: s.flowPrev,
       shares: s.shares, asset: s.asset, control: s.control, delisted: s.delisted ?? null,
       ...(s.strat ? { strat: s.strat } : {}),   // Strategie, Vorstand, Lebenszyklus der NPC-Firma (npcstrat.js)
       ...(s.volaEndsAt ? { volaEndsAt: s.volaEndsAt } : {}),   // laufende Volatilitätsunterbrechung (Auktion) übersteht einen Neustart
@@ -381,7 +386,7 @@ export function flush(g, force = false) {
   if (withMeta) {
     w.meta = g.metaSnapshot({ split: true });
     w.candles = [...g.stocks.values()].map((s) => [s.symbol, s.candles]);
-    w.candleKeep = CANDLE_KEEP;
+    w.candleKeep = candleKeep(g);
   }
   try {
     g.store.write(w);

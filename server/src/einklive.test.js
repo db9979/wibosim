@@ -133,7 +133,7 @@ test('Kurse: größte Depotwerte und Merkliste, Tageschart auf festem Zeitraster
   assert.equal(JSON.stringify(buildModel(g, p, 'kurse', { now: NOW, index: 1, count: 3 })), JSON.stringify(m));
   assert.equal(JSON.stringify(buildModel(g, p, 'kurse', { now: NOW + 60_000, index: 1, count: 3 })), JSON.stringify(m));
   const svg = pageSvg(m, '14:20');
-  assert.match(svg, /gestrichelt: Vortagesschluss/);
+  assert.match(svg, /Heute 9:00–17:30 · gestrichelt = Vortag/);
   assert.match(svg, /stroke-dasharray="7 6"/);
   assert.match(svg, /shape-rendering="crispEdges"/, 'scharfe 1-Bit-Linie');
   assert.match(svg, /url\(#ek-raster\)/, 'gerasterte Fläche');
@@ -142,23 +142,42 @@ test('Kurse: größte Depotwerte und Merkliste, Tageschart auf festem Zeitraster
   assert.ok(r.levels.slice(W * 170, W * 230).some((v) => v === 0), 'Kursbild gezeichnet');
   setViewPrefs(g, p, { fill: false });
   assert.doesNotMatch(pageSvg(buildModel(g, p, 'kurse', { now: NOW }), '14:20'), /ek-raster/, 'Füllung abschaltbar');
-  // Abendhandel: Schluss bzw. außerbörslicher Kurs gekennzeichnet, kein erfundener Kurs
+  // Abendhandel: eine klare Kurszeile – außerbörslicher Kurs gekennzeichnet mit Schluss darunter; ohne Abendkurs der
+  // Schluss groß und ausgeschrieben die voraussichtliche Eröffnung (kein „Ind.“ neben „Schluss“)
   evening(g);
   const s0 = g.stocks.get(syms[0].symbol);
   s0.ah = { price: Math.round(s0.close * 1.01 * 100) / 100, ts: at('2026-12-08T19:12:00+01:00'), venue: 'evening' };
   s0.last = s0.ah.price;
-  const e = buildModel(g, p, 'kurse', { now: at('2026-12-08T19:40:00+01:00') }).data;
+  const eve = at('2026-12-08T19:40:00+01:00');
+  const e = buildModel(g, p, 'kurse', { now: eve }).data;
+  assert.equal(e.mode, 'after');
   const e0 = e.items.find((x) => x.sym === s0.symbol);
-  assert.equal(e0.tag, 'außerb.');
-  assert.equal(e0.close, s0.close);
+  assert.equal(e0.tag, 'Abendhandel');
+  assert.equal(e0.px, s0.ah.price);
   assert.equal(e0.ch, Math.round(dayChangePct(s0) * 100) / 100, 'Veränderung zum Schluss wie im Spiel');
-  assert.match(e0.ahAt, /Abendhandel 19:12/);
+  assert.ok(e0.subs.some((x) => x.startsWith(`Schluss ${s0.close.toFixed(2).replace('.', ',')}`) && /zuletzt 19:12/.test(x)), 'Schluss mit Uhrzeit des Abendkurses');
+  assert.equal(e0.gap, null, 'im Abendhandel noch keine Eröffnungslücke');
   const e1 = e.items.find((x) => x.sym === syms[1].symbol);
   assert.equal(e1.tag, 'Schluss');
   assert.equal(e1.px, g.stocks.get(syms[1].symbol).close);
-  assert.ok(e1.ind && Number.isFinite(e1.ind.px), 'vorbörsliche Indikation (Market Maker)');
-  assert.equal(e.items[0].chart.line.length, buildModel(g, p, 'kurse', { now: NOW }).data.items[0].chart.line.length, 'nach Schluss: Bild der letzten Sitzung');
-  assert.match(pageSvg(buildModel(g, p, 'kurse', { now: at('2026-12-08T19:40:00+01:00') }), '19:40'), /Schluss/);
+  assert.match(e1.subs[0], /^Eröffnung morgen voraussichtlich \d+,\d\d € \([+−±]\d+,\d\d %\)$/, 'ausgeschrieben');
+  // Kursbild nach dem Schluss: Achse bis 22:00, Schluss-Marke, Sitzung bis zum Schluss fortgeschrieben
+  const ec = e1.chart;
+  assert.deepEqual(ec.marks.map((m) => m.t), ['Schluss']);
+  assert.ok(ec.marks[0].at > 0.6 && ec.marks[0].at < 0.7, 'Schluss bei 8,5 von 13 Stunden');
+  assert.deepEqual(ec.ticks.map((t) => t.t), ['9:00', '12:00', '15:00', '17:30', '22:00']);
+  assert.equal(ec.first + ec.line.length - 1, Math.round(ec.marks[0].at * (ec.slots - 1)), 'Sitzung beendet: bis zum Schluss');
+  assert.equal(ec.cut, null, 'ohne Abendkurs keine gepunktete Linie');
+  assert.equal(e.status, 'Abendhandel bis 22:00', 'ein gezeigter Wert hat einen Abendkurs');
+  const esvg = pageSvg(buildModel(g, p, 'kurse', { now: eve }), '19:40');
+  const txt = esvg.replace(/<[^>]+>/g, ' ');
+  assert.match(txt, /Eröffnung morgen voraussichtlich/);
+  assert.doesNotMatch(txt, /Ind\./, 'kein „Ind.“ auf der Kurse-Seite');
+  assert.match(txt, /gestrichelt = Vortag/);
+  // ohne Abendkurs bei allen gezeigten Werten: „Börse zu · Eröffnung …“ statt „Abendhandel bis 22:00“
+  delete s0.ah;
+  s0.last = s0.close;
+  assert.match(buildModel(g, p, 'kurse', { now: eve }).data.status, /^Börse zu · Eröffnung (Mi )?9:00$/);
   // Woche aus Tagesbalken
   for (let day = 1; day <= 6; day++) g.store.recordBar({ symbol: syms[0].symbol, day, ts: OPEN - (7 - day) * 86_400_000, o: 100, h: 101, l: 99, c: 100 + day, v: 1 });
   g.day = 7;
@@ -202,7 +221,13 @@ test('Großanzeige: Depotwert oder Kürzel, Tagesveränderung wie im Spiel, Uhrz
   assert.equal(e.kind, 'Schlusskurs');
   assert.equal(e.px, s.close);
   assert.equal(e.clock, '17:30');
-  assert.match(e.status, /Abendhandel bis 22:00/);
+  assert.equal(e.status, 'Börse zu · Eröffnung Mi 9:00', 'Wert ohne Abendkurs: nicht „Abendhandel bis 22:00“');
+  assert.match(e.subs[0], /^Eröffnung morgen voraussichtlich /);
+  s.ah = { price: s.close, ts: at('2026-12-08T19:12:00+01:00'), venue: 'evening' };
+  const ea = buildModel(g, p, 'gross', { now: at('2026-12-08T19:40:00+01:00') }).data;
+  assert.match(ea.status, /Abendhandel bis 22:00/);
+  assert.match(ea.kind, /außerbörslich \(Abendhandel\)/);
+  delete s.ah;
 });
 
 test('Battle live: nur im laufenden Battle sichtbar; Stand, Rang, Abstand, Restzeit, Clan-Wochenziel', async () => {

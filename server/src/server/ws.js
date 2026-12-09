@@ -12,6 +12,7 @@ import { BATTLE_MODES } from '../battles.js';
 import { ASSET_CLASSES } from '../assets.js';
 import { badKeys, publicError, untrustedProxy, PROXY_WARNING } from './security.js';
 import { portfolioMsg } from './tick.js';
+import { clientCandles } from '../candlecap.js';
 
 const REPLAY_KEEP = 100;
 const MAX_CONN_PER_PLAYER = 10;
@@ -170,7 +171,7 @@ export function installWs(server, app, ctx) {
             if (!game.stocks.has(m.symbol)) throw new Error('Unbekanntes Wertpapier');
             c.symbol = m.symbol;
             const s = game.stocks.get(m.symbol);
-            return reply(true, { symbol: m.symbol, candles: s.candles, depth: s.book.depth(12), tape: s.tape.slice(0, 25) });
+            return reply(true, { symbol: m.symbol, candles: clientCandles(game, s), depth: s.book.depth(12), tape: s.tape.slice(0, 25) });
           }
           case 'net': return reply(true, net.netHello(ws, c, m));
           case 'spectate': {

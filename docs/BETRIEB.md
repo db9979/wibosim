@@ -782,7 +782,10 @@ Der Saison-Zeitraffer zeigte: Der Meta-Eintrag `stocks` war rund 1,9 MB groß (d
 bei jeder Änderung des Meta-Stands komplett neu geschrieben, im Turbo also praktisch jede Sekunde. Das sind rund
 70 MB je Minute auf die SD-Karte des Pi. Seit dieser Version gilt:
 
-- **Kerzen** stehen in einer eigenen Tabelle `candles` (eine Zeile je Wert und Kerze, die letzten 300 je Wert).
+- **Kerzen** stehen in einer eigenen Tabelle `candles` (eine Zeile je Wert und Kerze; so viele wie im Speicher:
+  bei Minutenkerzen 1.800 je Wert – ganzer Handelstag samt Abend- und Wochenendhandel, WiboCoin 24 Stunden, `candlecap.js`;
+  vorher 300, nach einem Neustart am Nachmittag fehlte dann der Vormittag im Tageschart). Rund 100 Byte je Zeile: bei
+  91 Werten etwa 16 MB in der Datenbank (vorher gut 2 MB) und rund 26 MB im Speicher (vorher 7 MB bei 500 Kerzen).
   Geschrieben werden nur neue Kerzen und die zuletzt geänderte. Eine ausgetauschte Liste (Split, Abspaltung,
   Datenpflege) wird für diesen Wert einmal komplett neu geschrieben.
 - **Bilanzdaten** (`fund`) stehen im eigenen Meta-Eintrag `stockFund`. Sie ändern sich nur zu Quartalszahlen,

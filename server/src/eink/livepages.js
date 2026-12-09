@@ -12,8 +12,9 @@
 // Minuten gerundet). Keine Kurse ohne Handel: außerhalb des Handels Schlusskurs, außerbörslicher Kurs (s.ah) oder
 // vorbörsliche Indikation, jeweils gekennzeichnet (offex.js).
 import { qrMatrix } from '../../public/js/qr.js';
+import { tzParts, zonedTs, isTradingDate } from '../calendar.js';
 import { textWidth, fit, wrap } from './fontmetrics.js';
-import { indication, preMarket, afterView, dayChangePct, sessionChangePct } from '../offex.js';
+import { indication, afterView, dayChangePct, sessionChangePct } from '../offex.js';
 import { weekVisible } from './morepages.js';
 import {
   K, D, L, WH, PX, RX, CW, num, sgn, pct, eur, hm, wd, sameDay, when, LIVE_PHASES, r2, countdown, T, R, Ln, delta, bar, marketStatus,
@@ -155,57 +156,179 @@ export function qrBlock(url, right, bottom) {
 
 // ---------------------------------------------------------------- Kursbild (Modell)
 const SLOTS = 96;   // höchstens so viele Punkte je Kursbild (Bildbreite ≈ 400 Pixel)
+const HOUR = 3_600_000;
 function thin(line, max = SLOTS) {
   if (line.length <= max) return line;
   const step = Math.ceil(line.length / max);
   return line.filter((_, i) => i % step === 0 || i === line.length - 1);
 }
-function chartFinish(range, line, slots, first, ref) {
+/** Uhrzeit ohne führende Null („9:00“) für Achse, Legende und Eröffnung */
+export const hmS = (ts, tz) => { const p = tzParts(ts, tz); return `${p.hh}:${String(p.mm).padStart(2, '0')}`; };
+const parseHm = (s, d) => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(s ?? '')); return m ? [Number(m[1]), Number(m[2])] : d; };
+const fr4 = (x) => Math.round(x * 1e4) / 1e4;
+function chartFinish(range, line, slots, first, ref, extra = {}) {
   const ok = line.filter(Number.isFinite);
   return {
     range, line: ok, slots: Math.max(slots, ok.length), first, ref: Number.isFinite(ref) && ref > 0 ? r2(ref) : null,
     hi: ok.length ? Math.max(...ok) : null, lo: ok.length ? Math.min(...ok) : null, last: ok.at(-1) ?? null,
+    cut: null, ticks: [], marks: [], breaks: [], since: null, ...extra,
   };
 }
+
 /**
- * Kursbild eines Werts. range 'tag': Minutenkerzen der (letzten) Börsensitzung auf festem Zeitraster (Eröffnung bis Schluss,
- * SLOTS Fächer – im Handel füllt sich das Bild von links), gestrichelt der Vortagesschluss. 'woche'/'monat': Tagesschlusskurse
- * (chartrange.js), gestrichelt der Schluss vor dem Zeitraum. Krypto (rund um die Uhr): die letzten 24 Stunden.
- * @returns {{range: string, line: number[], slots: number, first: number, ref: number|null, hi: number|null, lo: number|null, last: number|null}}
+ * Zeitachse des Tagescharts: Abschnitte [von, bis, Gewicht] ohne die handelsfreie Zeit dazwischen. Im Handel die Sitzung
+ * (Eröffnung bis Schluss laut Kalender); danach die Sitzung bis zum tatsächlichen Schluss, der Abendhandel bis zu seinem
+ * Ende (22:00) und die Fenster des Wochenendhandels seit dem Schluss, die schon begonnen haben (halb so breit).
+ * null ohne bekannte Sitzung.
+ * @returns {{segs: [number, number, number][], close: number|null}|null}
  */
-export function chartOf(g, s, range = 'tag', live = LIVE_PHASES.includes(g.market?.phase)) {
+export function dayFrame(g, live, now = Date.now()) {
+  let pv = {};
+  try { pv = g.phaseView?.() ?? {}; } catch { pv = {}; }
+  const from = g.market?.openedAt || 0;
+  if (live) {
+    const to = pv.closeAt || 0;
+    return from > 0 && to > from ? { segs: [[from, to, 1]], close: null } : null;
+  }
+  const close = g.market?.lastCloseAt || 0;
+  if (!(from > 0 && close > from)) return null;
+  const cfg = g.cfg ?? {}, tz = cfg.timezone;
+  const segs = [[from, close, 1]];
+  const turbo = cfg.timeMode === 'turbo';
+  let eveEnd = 0;
+  if (cfg.eveningTrading) {
+    if (pv.after === 'evening' && pv.afterEndsAt > close) eveEnd = pv.afterEndsAt;
+    else if (turbo) { const eve = Math.min(0.4, Math.max(0, cfg.turboEvening ?? 0)); eveEnd = eve > 0 ? close + eve * (cfg.dayMs || 0) : 0; }
+    else { const p = tzParts(close, tz); const [h, m] = parseHm(cfg.eveningEnd, [22, 0]); eveEnd = zonedTs(p.y, p.m, p.d, h, m, tz); }
+  }
+  if (eveEnd > close) segs.push([close, eveEnd, 1]);
+  if (!turbo && cfg.weekendTrading) {
+    const [sh, sm] = parseHm(cfg.weekendStart, [10, 0]), [eh, em] = parseHm(cfg.weekendEnd, [18, 0]);
+    const wk = [];
+    for (let k = 0; k < 5; k++) {
+      const p = tzParts(now - k * 86_400_000, tz);
+      if (isTradingDate(p.y, p.m, p.d)) continue;
+      const a = zonedTs(p.y, p.m, p.d, sh, sm, tz), b = zonedTs(p.y, p.m, p.d, eh, em, tz);
+      if (a > Math.max(close, eveEnd) && a <= now && b > a) wk.unshift([a, b, 0.5]);
+    }
+    segs.push(...wk);
+  }
+  return { segs, close };
+}
+/** Lage eines Zeitpunkts auf der Achse (0…1); handelsfreie Zeit fällt auf den Beginn des nächsten Abschnitts */
+function axisOf(segs) {
+  const tot = segs.reduce((a, [x, y, w]) => a + w * (y - x), 0) || 1;
+  return (t) => {
+    let acc = 0;
+    for (const [a, b, w] of segs) {
+      if (t < a) return acc / tot;
+      if (t <= b) return (acc + w * (t - a)) / tot;
+      acc += w * (b - a);
+    }
+    return 1;
+  };
+}
+/** Volle Stunden im Abschnitt [a, b] im Abstand step (in der Zeitzone der Börse), mit Abstand zu den Rändern */
+function hourTicks(a, b, step, tz) {
+  const out = [];
+  if (!step) return out;
+  const p = tzParts(a, tz);
+  let t = zonedTs(p.y, p.m, p.d, p.hh, 0, tz) + HOUR;
+  for (let n = 0; t < b && n < 48; t += HOUR, n++) {
+    const h = tzParts(t, tz).hh;
+    if (h % step === 0 && t - a >= 20 * 60_000 && b - t >= 20 * 60_000) out.push(t);
+  }
+  return out;
+}
+const stepFor = (span) => (span < 1.5 * HOUR ? 0 : span <= 4 * HOUR ? 1 : span <= 8 * HOUR ? 2 : span <= 13 * HOUR ? 3 : 6);
+
+/**
+ * Kursbild eines Werts. range 'tag': Minutenkerzen auf fester Zeitachse (dayFrame) mit SLOTS Fächern – im Handel füllt
+ * sich das Bild von links; nach dem Schluss reicht die Achse bis zum Ende des Abendhandels (und über den Wochenendhandel),
+ * die außerbörslichen Kurse stehen rechts der Schluss-Marke (cut: erster Index in line danach). Ein beendeter Abschnitt
+ * ohne weitere Abschlüsse wird mit dem letzten Kurs bis zu seinem Ende fortgeschrieben (ein Kurs ohne Handel bleibt
+ * stehen) – das ändert sich nur an Abschnittsgrenzen, nicht minütlich. Gestrichelt der Vortagesschluss.
+ * 'woche'/'monat': Tagesschlusskurse (chartrange.js), gestrichelt der Schluss vor dem Zeitraum. Krypto (rund um die Uhr):
+ * die letzten 24 Stunden auf fester Achse, Marken alle 6 Stunden.
+ * ticks: Achsenbeschriftung [{at: 0…1, t: '12:00'}], marks: senkrechte Marken mit Text (Schluss), breaks: Grenzen
+ * zwischen Abschnitten, since: „Verlauf ab“ (Kerzen fehlen ab der Eröffnung, etwa nach einem Neustart).
+ */
+export function chartOf(g, s, range = 'tag', live = LIVE_PHASES.includes(g.market?.phase), now = Date.now()) {
   if (range === 'woche' || range === 'monat') {
     let bars = [], base = null;
     try { const r = g.chartRange(s.symbol, range === 'woche' ? '1W' : '1M'); bars = r.bars ?? []; base = r.base; } catch { bars = []; }
     const line = thin(bars.map((b) => r2(b.c)).filter(Number.isFinite));
     return chartFinish(range, line, line.length, 0, base);
   }
+  const tz = g.cfg?.timezone;
+  const cms = Number(g.cfg?.candleMs) || 60_000;
+  /** Kerzen in die Fächer der Achse legen; Lücken mit dem letzten Kurs füllen */
+  const place = (segs, { close = null, fillEnded = false } = {}) => {
+    const pos = axisOf(segs);
+    const slot = (t) => Math.round(pos(t) * (SLOTS - 1));
+    const open = segs[0][0], end = segs.at(-1)[1];
+    const vals = new Array(SLOTS).fill(null);
+    const cutSlot = close ? slot(close) : null;
+    let firstT = null, lastSlot = -1;
+    for (const c of s.candles ?? []) {
+      if (!Number.isFinite(c.c) || c.t < open - cms || c.t > end + 60_000) continue;
+      let i = slot(c.t);
+      if (close && c.t > close) i = Math.min(SLOTS - 1, Math.max(i, cutSlot + 1));
+      vals[i] = c.c;
+      if (firstT === null) firstT = c.t;
+      lastSlot = Math.max(lastSlot, i);
+    }
+    const first = vals.findIndex((v) => v !== null);
+    if (first < 0) return { line: [], first: 0, cut: null, firstT: null, pos };
+    let last = lastSlot;
+    if (fillEnded) for (const [, b] of segs) if (b <= now) last = Math.max(last, slot(b));
+    for (let i = first + 1; i <= last; i++) if (vals[i] === null) vals[i] = vals[i - 1];   // Lücken: letzter Kurs bleibt
+    const line = vals.slice(first, last + 1).map(r2);
+    const cut = cutSlot !== null && cutSlot + 1 <= last ? Math.max(0, cutSlot + 1 - first) : null;
+    return { line, first, cut, firstT, pos };
+  };
   if (s.allDay) {
-    const all = (s.candles ?? []).filter((c) => Number.isFinite(c.c));
-    const end = all.at(-1)?.t ?? 0;
-    const line = thin(all.filter((c) => c.t >= end - 86_400_000).map((c) => r2(c.c)));
-    return chartFinish('tag', line, line.length, 0, null);
+    const endT = (s.candles ?? []).at(-1)?.t ?? 0;
+    if (!endT) return chartFinish('tag', [], SLOTS, 0, null);
+    const segs = [[endT - 24 * HOUR, endT, 1]];
+    const r = place(segs);
+    const ticks = hourTicks(segs[0][0], endT, 6, tz).map((t) => ({ at: fr4(r.pos(t)), t: hmS(t, tz) }));
+    const since = r.firstT !== null && r.firstT > segs[0][0] + 30 * 60_000 ? hmS(r.firstT, tz) : null;
+    return chartFinish('tag', r.line, SLOTS, r.first, null, { ticks, since });
   }
-  let pv = {};
-  try { pv = g.phaseView?.() ?? {}; } catch { pv = {}; }
-  const from = g.market?.openedAt || 0;
-  const to = live ? pv.closeAt || 0 : g.market?.lastCloseAt || 0;
   // Vortagesschluss: in der Vorbörse eines neuen Tags ist prevClose schon der Schluss der gezeigten Sitzung
   const ref = g.market?.phase === 'preopen' ? null : s.prevClose;
-  if (!(from > 0 && to > from)) return chartFinish('tag', [], SLOTS, 0, ref);
-  const cms = Number(g.cfg?.candleMs) || 60_000;
-  const span = (to - from) / SLOTS;
-  const vals = new Array(SLOTS).fill(null);
-  for (const c of s.candles ?? []) {
-    if (!Number.isFinite(c.c) || c.t < from - cms || c.t > to + 60_000) continue;
-    vals[Math.max(0, Math.min(SLOTS - 1, Math.floor((c.t - from) / span)))] = c.c;
+  const fm = dayFrame(g, live, now);
+  if (!fm) return chartFinish('tag', [], SLOTS, 0, ref);
+  const { segs, close } = fm;
+  const r = place(segs, { close, fillEnded: !live });
+  const pos = r.pos;
+  // Achse: Eröffnung, volle Stunden, Schluss laut Kalender; nach dem Schluss Ende des Abendhandels und Wochenendtage
+  const cfg = g.cfg ?? {};
+  const sess = segs[0];
+  let closeLbl = sess[1];
+  if (!live && cfg.timeMode !== 'turbo') {
+    const p = tzParts(sess[1], tz);
+    const [h, m] = parseHm(cfg.closeTime, [p.hh, p.mm]);
+    const official = zonedTs(p.y, p.m, p.d, h, m, tz);
+    if (official > sess[0] && official <= sess[1]) closeLbl = official;
   }
-  const first = vals.findIndex((v) => v !== null);
-  if (first < 0) return chartFinish('tag', [], SLOTS, 0, ref);
-  let last = SLOTS - 1;
-  while (vals[last] === null) last--;
-  for (let i = first + 1; i <= last; i++) if (vals[i] === null) vals[i] = vals[i - 1];   // Lücken: letzter Kurs bleibt
-  return chartFinish('tag', vals.slice(first, last + 1).map(r2), SLOTS, first, ref);
+  const ticks = [{ at: 0, t: hmS(sess[0], tz) }];
+  for (const t of hourTicks(sess[0], closeLbl, stepFor(closeLbl - sess[0]), tz)) ticks.push({ at: fr4(pos(t)), t: hmS(t, tz) });
+  ticks.push({ at: fr4(pos(closeLbl)), t: hmS(closeLbl, tz) });
+  const breaks = [];
+  for (const [a, b, w] of segs.slice(1)) {
+    if (w < 1) {   // Wochenendhandel: Grenze mit Wochentag statt der Uhrzeit davor
+      const at = fr4(pos(a));
+      breaks.push(at);
+      for (let i = ticks.length - 1; i >= 0; i--) if (Math.abs(ticks[i].at - at) < 0.02) ticks.splice(i, 1);
+      ticks.push({ at, t: wd(a, tz) });
+    }
+    ticks.push({ at: fr4(pos(b)), t: hmS(b, tz) });
+  }
+  const marks = close && segs.length > 1 ? [{ at: fr4(pos(close)), t: 'Schluss' }] : [];
+  const late = r.firstT !== null && r.firstT > sess[0] + Math.max(15 * 60_000, (2 * (sess[1] - sess[0])) / SLOTS) && r.firstT < sess[1];
+  return chartFinish('tag', r.line, SLOTS, r.first, ref, { cut: r.cut, ticks, marks, breaks, since: late ? hmS(r.firstT, tz) : null });
 }
 
 // ---------------------------------------------------------------- Modelle
@@ -218,32 +341,113 @@ function depotSyms(g, p, filter = () => true) {
   return Object.entries(p.positions ?? {}).filter(([sym, x]) => x && x.qty !== 0 && okSym(g, sym) && filter(g.stocks.get(sym))).map(([sym]) => sym).sort((a, b) => val(b) - val(a));
 }
 
+/** Phase der Seite außerhalb des Handels: 'after' (Abend-/Wochenendhandel offen) oder 'morgen' (vorbei, Vorbörse) */
+function offMode(g, live) {
+  if (live) return null;
+  let pv = {};
+  try { pv = g.phaseView?.() ?? {}; } catch { pv = {}; }
+  return pv.after ? 'after' : 'morgen';
+}
+/** Eröffnung „heute“, „morgen“ oder Wochentag, vom Zeitpunkt now aus */
+function openDay(ts, now, tz) {
+  if (sameDay(ts, now, tz)) return 'heute';
+  return sameDay(ts, now + 86_400_000, tz) ? 'morgen' : wd(ts, tz);
+}
+/** nächste Eröffnung laut Kalender oder null */
+function nextOpen(g) {
+  let pv = {};
+  try { pv = g.phaseView?.() ?? {}; } catch { pv = {}; }
+  return Number.isFinite(pv.openAt) && pv.openAt > 0 ? pv.openAt : null;
+}
+
+/**
+ * Eine klare Kurszeile je Wert (Kurse, Großanzeige; offex.js): im Handel und bei Krypto der Kurs. Außerhalb ohne
+ * außerbörslichen Kurs groß der Schlusskurs mit Tagesveränderung, darunter ausgeschrieben die voraussichtliche Eröffnung
+ * (vorbörsliche Indikation). Mit Abend-/Wochenendkurs groß dieser Kurs mit Veränderung zum Schluss, darunter der Schluss.
+ * subs: Varianten der Zeile darunter, die längste zuerst (die Zeichnung nimmt die erste, die passt). gap: erwartete
+ * Eröffnung für das Kursbild (nur nach dem Abend-/Wochenendhandel und in der Vorbörse).
+ */
+function quoteOf(g, s, { live, mode, now }) {
+  const tz = g.cfg.timezone;
+  const unit = s.kind === 'bond' ? '' : '€';
+  const out = { px: r2(s.last), ch: p2(dayChangePct(s)), tag: '', subs: [], gap: null };
+  if (live || s.allDay) return out;
+  const ah = afterView(s);
+  const ind = indication(g, s);
+  const openAt = nextOpen(g);
+  const day = openAt ? openDay(openAt, now, tz) : '';
+  const at = mode === 'morgen' && openAt ? ` ${hmS(openAt, tz)}` : '';
+  const indTxt = ind ? `${money(ind.price, unit)} (${pct(ind.change)})` : '';
+  const ero = ind ? [`Eröffnung ${day}${at} voraussichtlich ${indTxt}`, `Eröffnung ${day}${at} vorauss. ${indTxt}`, `Eröffnung vorauss. ${money(ind.price, unit)}`] : [];
+  if (mode === 'morgen' && ind) out.gap = { px: r2(ind.price), ch: p2(ind.change) };
+  if (!ah) {
+    const close = s.close > 0 ? s.close : s.last;
+    out.px = r2(close);
+    out.tag = 'Schluss';
+    // Vorbörse eines neuen Tags: prevClose ist schon dieser Schluss – keine Veränderung erfinden
+    out.ch = g.market?.phase === 'preopen' && Math.abs(close - s.prevClose) < 1e-9 ? null : p2(dayChangePct(s));
+    out.subs = ero;
+    return out;
+  }
+  const venue = ah.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel';
+  const closeTxt = `Schluss ${money(s.close, unit)} (${pct(sessionChangePct(s))})`;
+  const last = Number.isFinite(ah.ts) ? `zuletzt ${when(ah.ts, now, tz)}` : '';
+  out.px = r2(ah.price);
+  out.tag = venue;
+  out.subs = [
+    ...(mode === 'morgen' ? ero.slice(0, 2).map((e) => `${closeTxt} · ${e}`) : []),
+    ...(mode === 'morgen' && ind ? [`Schluss ${money(s.close, unit)} · ${ero[2]}`] : []),
+    ...(last ? [`${closeTxt} · ${venue} ${last}`, `${closeTxt} · ${last}`] : []),
+    closeTxt, `Schluss ${money(s.close, unit)}`,
+  ];
+  return out;
+}
+
+/**
+ * Kopfzeile außerhalb des Handels: Abend-/Wochenendhandel nur, wenn einer der gezeigten Werte dort einen Kurs hat;
+ * sonst „Börse zu · Eröffnung Do 9:00“ (statt „Abendhandel bis 22:00“ über lauter Schlusskursen)
+ */
+function statusFor(g, now, stocks) {
+  const st = marketStatus(g, now);
+  let pv = {};
+  try { pv = g.phaseView?.() ?? {}; } catch { pv = {}; }
+  if (!pv.after || stocks.some((s) => afterView(s))) return st;
+  const open = nextOpen(g);
+  const tz = g.cfg.timezone;
+  return open ? `Börse zu · Eröffnung ${sameDay(open, now, tz) ? '' : `${wd(open, tz)} `}${hmS(open, tz)}` : 'Börse geschlossen';
+}
+
 export const KURSE_ROWS = 4;
 /** Kurse: bis zu 4 Kursbilder – die größten Depotwerte (höchstens 2, wenn auch die Merkliste Werte hat) und die Merkliste */
 function kurseModel(g, p, now) {
   const vp = viewPrefs(p);
-  const live = isLive(g), pre = preMarket(g);
+  const live = isLive(g);
+  const mode = offMode(g, live);
   const depot = depotSyms(g, p);
   const watch = (p.watch ?? []).filter((x) => okSym(g, x) && !depot.slice(0, 2).includes(x));
   const all = [...new Set([...depot, ...(p.watch ?? []).filter((x) => okSym(g, x))])];
   const pick = [...new Set([...depot.slice(0, watch.length ? 2 : KURSE_ROWS), ...watch, ...depot])].slice(0, KURSE_ROWS);
   const items = pick.map((sym) => {
     const s = g.stocks.get(sym);
-    const ah = !live ? afterView(s) : null;
-    const ind = pre ? indication(g, s) : null;
+    const q = quoteOf(g, s, { live, mode, now });
     return {
       sym, name: String(s.name ?? '').slice(0, 60), held: held(p, sym), unit: s.kind === 'bond' ? '' : '€',
-      px: r2(s.last), ch: p2(dayChangePct(s)), tag: live || s.allDay ? '' : ah ? 'außerb.' : 'Schluss',
-      close: ah ? r2(s.close) : null, ahAt: ah && Number.isFinite(ah.ts) ? `${ah.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'} ${when(ah.ts, now, g.cfg.timezone)}` : '',
-      ind: ind ? { px: r2(ind.price), ch: p2(ind.change) } : null,
-      chart: chartOf(g, s, vp.range, live),
+      px: q.px, ch: q.ch, tag: q.tag, subs: q.subs, gap: vp.range === 'tag' ? q.gap : null,
+      chart: chartOf(g, s, vp.range, live, now),
     };
   });
   const tz = g.cfg.timezone;
-  const lc = g.market?.lastCloseAt;
-  const span = vp.range === 'woche' ? '1 Woche' : vp.range === 'monat' ? '1 Monat'
-    : live ? 'Heute' : Number.isFinite(lc) && lc > 0 ? `Handelstag ${wd(lc, tz)}` : 'Letzter Handelstag';
-  return { range: vp.range, fill: vp.fill, live, span, status: marketStatus(g, now), total: all.length, items };
+  let span = vp.range === 'woche' ? '1 Woche · gestrichelt = Schluss davor' : vp.range === 'monat' ? '1 Monat · gestrichelt = Schluss davor' : '';
+  if (vp.range === 'tag') {
+    // Legende: Handelstag mit Sitzungszeiten (wie an der Achse); in der Vorbörse ohne Vortageslinie
+    const c = items.find((it) => !g.stocks.get(it.sym).allDay)?.chart;
+    const fm = dayFrame(g, live, now);
+    const tk = c?.ticks ?? [];
+    const closeTk = c?.marks?.length ? tk.find((t) => Math.abs(t.at - c.marks[0].at) < 0.03) : tk.at(-1);
+    const day = fm ? `${live ? 'Heute' : wd(fm.segs[0][0], tz)} ${hmS(fm.segs[0][0], tz)}–${closeTk?.t ?? hmS(fm.segs[0][1], tz)}` : live ? 'Heute' : 'Letzter Handelstag';
+    span = c ? `${day}${c.ref !== null ? ' · gestrichelt = Vortag' : ''}` : 'Letzte 24 Stunden';
+  }
+  return { range: vp.range, fill: vp.fill, live, mode, span, status: statusFor(g, now, pick.map((x) => g.stocks.get(x))), total: all.length, items };
 }
 
 /** Großanzeige: Depotwert oder ein Kürzel, mit Tagesveränderung (Basis wie im Spiel: dayBase), Uhrzeit des Stands, Börsenstatus */
@@ -254,15 +458,17 @@ function bigModel(g, p, now) {
   const status = marketStatus(g, now);
   const s = vp.big !== 'depot' ? g.stocks.get(vp.big) : null;
   if (s && !s.delisted) {
+    const mode = offMode(g, live);
     const ah = !live ? afterView(s) : null;
-    const ind = preMarket(g) ? indication(g, s) : null;
     const lc = g.market?.lastCloseAt;
+    const q = quoteOf(g, s, { live, mode, now });
     const kind = s.allDay ? 'Kurs rund um die Uhr' : live ? 'Börsenkurs' : ah ? `außerbörslich (${ah.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'})` : 'Schlusskurs';
     const clock = s.allDay || live ? hm(now, tz) : ah && Number.isFinite(ah.ts) ? when(ah.ts, now, tz) : Number.isFinite(lc) && lc > 0 ? when(lc, now, tz) : '';
     return {
       mode: 'wert', sym: s.symbol, name: String(s.name ?? '').slice(0, 60), held: held(p, s.symbol), unit: s.kind === 'bond' ? '' : '€',
-      px: r2(s.last), ch: p2(dayChangePct(s)), kind, clock, status, close: ah ? r2(s.close) : null,
-      ind: ind ? { px: r2(ind.price), ch: p2(ind.change) } : null, chart: chartOf(g, s, 'tag', live),
+      px: q.px, ch: q.ch, kind, clock, status: s.allDay ? status : statusFor(g, now, [s]), close: ah ? r2(s.close) : null,
+      day: !live && !s.allDay && Number.isFinite(lc) && lc > 0 ? wd(lc, tz) : '',
+      subs: q.subs, gap: q.gap, chart: chartOf(g, s, 'tag', live, now),
     };
   }
   const pf = g.portfolio(p);
@@ -343,7 +549,7 @@ function afterModel(g, p, now) {
       sym, name: String(s.name ?? '').slice(0, 60), held: held(p, sym), unit: s.kind === 'bond' ? '' : '€',
       close: r2(s.close > 0 ? s.close : s.last), ch: p2(sessionChangePct(s)),
       bid: q ? r2(q.bid) : null, ask: q ? r2(q.ask) : null,
-      ah: ah ? { px: r2(ah.price), ch: p2(ah.change), at: Number.isFinite(ah.ts) ? when(ah.ts, now, tz) : '' } : null,
+      ah: ah ? { px: r2(ah.price), ch: p2(ah.change), at: Number.isFinite(ah.ts) ? when(ah.ts, now, tz) : '', venue: ah.venue } : null,
       ind: ind ? { px: r2(ind.price), ch: p2(ind.change) } : null,
     };
   });
@@ -369,41 +575,105 @@ export function badge(x, yTop, text, size = 12) {
 }
 const money = (x, unit) => (Number.isFinite(x) ? `${num(x, 2)}${unit ? ` ${unit}` : ''}` : '–');
 
+/** Höhe der Zeitachse unter dem Kursbild (Striche und Uhrzeiten) */
+export const AXIS_H = 15;
 /**
  * Kursbild als scharfe 1-Bit-Linie (crispEdges) mit Achsenmarken rechts: Hoch oben, Tief unten, letzter Kurs (bzw. Schluss)
  * schwarz hinterlegt auf seiner Höhe; gestrichelt die Bezugslinie (Vortag bzw. Schluss vor dem Zeitraum); optional die
- * Fläche unter der Linie gerastert.
+ * Fläche unter der Linie gerastert. Tageschart: Zeitachse unten (c.ticks), senkrechte Schluss-Marke, außerbörsliche Kurse
+ * rechts davon dünn gepunktet, „Verlauf ab“ im leeren Bereich, wenn Kerzen ab der Eröffnung fehlen. gap: erwartete
+ * Eröffnung als Pfeil am rechten Rand. Alle Beschriftungen bleiben im Kasten x…x+w, y…y+h.
  */
-function chartSvg(c, x, y, w, h, { fill = true, unit = '', lw = 3, labels = true, size = 16 } = {}) {
+function chartSvg(c, x, y, w, h, { fill = true, unit = '', lw = 3, labels = true, size = 16, gap = null } = {}) {
   const o = [];
   const lab = labels ? Math.max(84, Math.ceil(Math.max(textWidth(num(c.hi ?? 0, 2), size, { weight: 700 }), textWidth(num(c.lo ?? 0, 2), size, { weight: 700 })) + 22)) : 0;
   const cw = w - lab;
+  const axis = (c.ticks?.length ?? 0) > 0 && h >= 50;
+  const ph = axis ? h - AXIS_H : h;   // Höhe der Kursfläche
   if (c.line.length < 2) {
-    o.push(Ln(x, y + h, x + cw, y + h, D, 1));
-    o.push(T(x, y + h / 2 + 7, 'Noch kein Verlauf', { size: 17, c: D }));
+    o.push(Ln(x, y + ph, x + cw, y + ph, D, 1));
+    o.push(T(x, y + ph / 2 + 7, 'Noch kein Verlauf', { size: 17, c: D }));
     return o.join('');
   }
-  const vals = c.ref !== null ? [...c.line, c.ref] : c.line;
+  const gp = gap && Number.isFinite(gap.px) ? gap.px : null;
+  const vals = [...c.line, ...(c.ref !== null ? [c.ref] : []), ...(gp !== null ? [gp] : [])];
   let lo = Math.min(...vals), hi = Math.max(...vals);
   if (hi - lo < Math.abs(hi) * 0.002 || hi === lo) { const e = Math.abs(hi) * 0.001 || 0.01; lo -= e; hi += e; }
-  const Y = (v) => y + 4 + (1 - (v - lo) / (hi - lo)) * (h - 8);
+  const Y = (v) => y + 4 + (1 - (v - lo) / (hi - lo)) * (ph - 8);
   const X = (i) => x + ((c.first + i) / Math.max(1, c.slots - 1)) * cw;
-  const pts = c.line.map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`);
-  if (fill) o.push(`${rasterDefs()}<path d="M${X(0).toFixed(1)} ${y + h} L${pts.join(' L')} L${X(c.line.length - 1).toFixed(1)} ${y + h} Z" fill="url(#${RASTER_ID})"/>`);
-  o.push(Ln(x, y + h, x + cw, y + h, K, 1.5));
+  const XA = (at) => x + at * cw;
+  const pt = (v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`;
+  const cut = Number.isInteger(c.cut) && c.cut > 0 && c.cut < c.line.length ? c.cut : null;
+  const main = cut ? c.line.slice(0, cut) : c.line;
+  const pts = main.map(pt);
+  const end = main.length - 1;
+  if (fill && main.length > 1) o.push(`${rasterDefs()}<path d="M${X(0).toFixed(1)} ${y + ph} L${pts.join(' L')} L${X(end).toFixed(1)} ${y + ph} Z" fill="url(#${RASTER_ID})"/>`);
+  o.push(Ln(x, y + ph, x + cw, y + ph, K, 1.5));
   if (c.ref !== null) o.push(`<line x1="${x}" y1="${Y(c.ref).toFixed(0)}" x2="${x + cw}" y2="${Y(c.ref).toFixed(0)}" stroke="${K}" stroke-width="2" stroke-dasharray="7 6" shape-rendering="crispEdges"/>`);
-  o.push(`<polyline points="${pts.join(' ')}" fill="none" stroke="${K}" stroke-width="${lw}" stroke-linejoin="round" stroke-linecap="round" shape-rendering="crispEdges"/>`);
+  // Grenzen zwischen Abschnitten (Wochenendhandel) und Schluss-Marke
+  for (const b of c.breaks ?? []) o.push(`<line x1="${XA(b).toFixed(0)}" y1="${y + 2}" x2="${XA(b).toFixed(0)}" y2="${y + ph}" stroke="${K}" stroke-width="1" stroke-dasharray="1 3" shape-rendering="crispEdges"/>`);
+  for (const m of c.marks ?? []) {
+    const mx = Math.round(XA(m.at));
+    o.push(`<line x1="${mx}" y1="${y + 14}" x2="${mx}" y2="${y + ph}" stroke="${K}" stroke-width="1.5" stroke-dasharray="3 3" shape-rendering="crispEdges"/>`);
+    const tw = textWidth(m.t, 12, { weight: 600 });
+    const tx = Math.max(x, Math.min(x + cw - tw, mx - tw / 2));
+    o.push(R(tx - 2, y, tw + 4, 13, { fill: WH }), T(tx, y + 11, m.t, { size: 12, w: 600 }));
+  }
+  if (main.length > 1) o.push(`<polyline points="${pts.join(' ')}" fill="none" stroke="${K}" stroke-width="${lw}" stroke-linejoin="round" stroke-linecap="round" shape-rendering="crispEdges"/>`);
+  // außerbörslich (Abend-/Wochenendhandel): dünn gepunktet, ab dem letzten Punkt der Sitzung
+  if (cut) {
+    const ap = c.line.slice(cut - 1).map((v, i) => pt(v, cut - 1 + i));
+    o.push(`<polyline points="${ap.join(' ')}" fill="none" stroke="${K}" stroke-width="2" stroke-dasharray="4 3" shape-rendering="crispEdges"/>`);
+  }
+  // erwartete Eröffnung: Pfeil vom letzten Kurs am rechten Rand
+  if (gp !== null) {
+    const gx = Math.round(x + cw - 4), y0 = Y(c.last), y1 = Y(gp);
+    if (X(c.line.length - 1) < gx - 2) o.push(`<line x1="${X(c.line.length - 1).toFixed(1)}" y1="${y0.toFixed(1)}" x2="${gx}" y2="${y0.toFixed(1)}" stroke="${K}" stroke-width="2" stroke-dasharray="2 3" shape-rendering="crispEdges"/>`);
+    if (Math.abs(y1 - y0) >= 9) {
+      const up = y1 < y0, hd = 7;
+      o.push(Ln(gx, y0.toFixed(1), gx, (up ? y1 + hd : y1 - hd).toFixed(1), K, 2.5));
+      o.push(`<path d="M${gx - 5} ${(up ? y1 + hd : y1 - hd).toFixed(1)} L${gx + 5} ${(up ? y1 + hd : y1 - hd).toFixed(1)} L${gx} ${y1.toFixed(1)} Z" fill="${K}"/>`);
+    } else o.push(`<path d="M${gx} ${(y1 - 5).toFixed(1)} L${gx + 5} ${y1.toFixed(1)} L${gx} ${(y1 + 5).toFixed(1)} L${gx - 5} ${y1.toFixed(1)} Z" fill="${K}"/>`);
+  }
+  // „Verlauf ab 12:30“: Kerzen fehlen ab der Eröffnung – Hinweis im leeren Bereich (sonst oben links)
+  if (c.since) {
+    const txt = `Verlauf ab ${c.since}`;
+    const room = X(0) - x - 4;
+    const fits = [[txt, 13], [txt, 12], [`ab ${c.since}`, 13]].map(([t, z]) => ({ t, z, w: textWidth(t, z, { weight: 600 }) })).find((f) => f.w <= room);
+    if (fits) {
+      const tx = x + Math.max(0, (room - fits.w) / 2);
+      o.push(R(tx - 2, y + ph / 2 - 8, fits.w + 4, 17, { fill: WH }), T(tx, y + ph / 2 + 5, fits.t, { size: fits.z, w: 600, c: D }));
+    } else o.push(R(x, y + 1, textWidth(txt, 12, { weight: 600 }) + 4, 15, { fill: WH }), T(x + 2, y + 12, txt, { size: 12, w: 600, c: D }));
+  }
+  // Zeitachse: Striche und Uhrzeiten, Überlappungen fallen weg (Ränder und Schluss zuerst)
+  if (axis) {
+    const ts = 12, cand = c.ticks.map((t) => {
+      const tx = XA(t.at), tw = textWidth(t.t, ts, { weight: 500 });
+      const left = Math.max(x, Math.min(x + cw - tw, tx - tw / 2));
+      return { ...t, tx, tw, left, prio: t.at === 0 || t.at === 1 || (c.marks ?? []).some((m) => Math.abs(m.at - t.at) < 0.02) ? 0 : 1 };
+    });
+    const kept = [];
+    for (const t of [...cand].sort((a, b) => a.prio - b.prio || a.at - b.at)) {
+      if (kept.some((k) => t.left < k.left + k.tw + 8 && k.left < t.left + t.tw + 8)) continue;
+      kept.push(t);
+    }
+    for (const t of cand) {
+      o.push(Ln(Math.round(t.tx), y + ph, Math.round(t.tx), y + ph + 4, K, 1.5));
+      if (kept.includes(t)) o.push(T(t.left, y + h - 1, t.t, { size: ts, w: 500, c: D }));
+    }
+  }
   if (!labels) return o.join('');
-  // Achsenmarken: Hoch, Tief und letzter Kurs (Überdeckung vermeiden)
+  // Achsenmarken: Hoch, Tief und letzter Kurs (Überdeckung vermeiden; alles innerhalb der Kursfläche)
   const lx = x + cw + 8;
   const yHi = Y(c.hi), yLo = Y(c.lo), yLast = Y(c.last);
   const bh = size + 8;
-  const boxY = Math.max(y - 2, Math.min(y + h - bh + 2, yLast - bh / 2));
+  const boxY = Math.max(y, Math.min(y + ph - bh, yLast - bh / 2));
   o.push(Ln(x + cw, yHi, x + cw + 5, yHi, K, 2), Ln(x + cw, yLo, x + cw + 5, yLo, K, 2));
-  const hiY = Math.max(y + size - 2, yHi + size * 0.35), loY = Math.min(y + h + 4, yLo + size * 0.35);
-  const clash = (ty) => ty > boxY - 2 && ty - size + 2 < boxY + bh + 2;
+  const cap = Math.round(size * 0.74);   // Höhe der Ziffern über der Grundlinie
+  const hiY = Math.max(y + cap, Math.min(y + ph, yHi + size * 0.35)), loY = Math.max(y + cap, Math.min(y + ph, yLo + size * 0.35));
+  const clash = (ty) => ty > boxY - 2 && ty - cap < boxY + bh + 2;
   if (!clash(hiY)) o.push(T(lx, hiY, num(c.hi, 2), { size, w: 600 }));
-  if (!clash(loY) && c.lo !== c.hi) o.push(T(lx, loY, num(c.lo, 2), { size, w: 600 }));
+  if (!clash(loY) && c.lo !== c.hi && Math.abs(loY - hiY) > cap + 2) o.push(T(lx, loY, num(c.lo, 2), { size, w: 600 }));
   o.push(R(lx - 4, boxY, x + w - lx + 4, bh, { fill: K, r: 4 }));
   o.push(T(x + w - 4, boxY + bh - 6, num(c.last, 2), { size, w: 700, c: WH, a: 'end' }));
   return o.join('');
@@ -419,12 +689,27 @@ function emptyBox(y, title, lines, B) {
   return o.join('');
 }
 
-function svgKurse(d, B) {
+/** erste Variante, die in die Breite passt (sonst die letzte, gekürzt) */
+function firstFit(subs, size, width, weight = 600) {
+  return fitLine(subs, [size], width, weight).text;
+}
+/** wie firstFit, je Variante erst in der größeren, dann in der kleineren Schrift: {text, size} */
+function fitLine(subs, sizes, width, weight = 600) {
+  for (const s of subs ?? []) for (const size of sizes) if (textWidth(s, size, { weight }) <= width) return { text: s, size };
+  const size = sizes.at(-1);
+  return { text: subs?.length ? fit(subs.at(-1), size, width, { weight }) : '', size };
+}
+
+/** untere Kante für Kursbilder: über der Zeile für WLAN-/Update-Hinweise (Grundlinie 744) bzw. über dem QR-Code */
+const chartBottom = (B) => Math.min(B, 744 - 14);
+
+function svgKurse(d, B0) {
   const o = [];
+  const B = chartBottom(B0);
   if (!d.items.length) {
     return emptyBox(96, 'Noch keine Werte', 'Hier erscheinen Kursbilder deiner größten Depotwerte und deiner Merkliste. Kaufe einen Wert oder merke ihn dir im Spiel unter Handel mit dem Stern.', B);
   }
-  const legend = d.range === 'tag' ? `${d.span} · gestrichelt: Vortagesschluss` : `${d.span} · gestrichelt: Schluss davor`;
+  const legend = d.span;
   const cnt = d.total > d.items.length ? `${d.items.length} von ${d.total}` : '';
   o.push(T(PX, 84, fit(legend, 16, CW - (cnt ? textWidth(cnt, 16, { weight: 600 }) + 16 : 0), { weight: 600 }), { size: 16, w: 600, c: D }));
   if (cnt) o.push(T(RX, 84, cnt, { size: 16, w: 600, c: D, a: 'end' }));
@@ -433,35 +718,32 @@ function svgKurse(d, B) {
   d.items.forEach((it, i) => {
     const y = top + i * ph;
     o.push(Ln(PX, y, RX, y, K, 1.5));
-    // Kopf: Kürzel, Markierung, Kurs; darunter Name und Veränderung
+    // Kopf: Kürzel, Markierung, Kurs; darunter Name und Veränderung (außerhalb des Handels mit Kennzeichnung)
     const sw = textWidth(it.sym, 25, { weight: 700 });
-    o.push(T(PX, y + 30, it.sym, { size: 25, w: 700 }));
+    o.push(T(PX, y + 28, it.sym, { size: 25, w: 700 }));
     const price = money(it.px, it.unit);
     const pw = textWidth(price, 25, { weight: 700 });
-    const bd = PX + sw + 10 + 70 < RX - pw - 16 ? badge(PX + sw + 10, y + 11, it.held) : { svg: '', w: 0 };
+    const bd = PX + sw + 10 + 70 < RX - pw - 16 ? badge(PX + sw + 10, y + 9, it.held) : { svg: '', w: 0 };
     o.push(bd.svg);
-    o.push(T(RX, y + 30, price, { size: 25, w: 700, a: 'end' }));
-    const dl = it.ch === null ? { svg: '', w: 0 } : delta(RX, y + 55, it.ch, pct(it.ch), 19, { a: 'end' });
+    o.push(T(RX, y + 28, price, { size: 25, w: 700, a: 'end' }));
+    const dl = it.ch === null ? { svg: '', w: 0 } : delta(RX, y + 51, it.ch, pct(it.ch), 19, { a: 'end' });
     o.push(dl.svg);
     const tw = it.tag ? textWidth(it.tag, 15, { weight: 600 }) + 8 : 0;
-    if (it.tag) o.push(T(RX - dl.w - 8, y + 55, it.tag, { size: 15, w: 600, c: D, a: 'end' }));
-    o.push(T(PX, y + 55, fit(it.name, 17, CW - dl.w - tw - 24), { size: 17, c: D }));
-    // außerhalb des Handels: Schluss neben dem außerbörslichen Kurs bzw. die vorbörsliche Indikation
-    const parts = (withAt) => [
-      it.close !== null ? `Schluss ${money(it.close, it.unit)}${withAt && it.ahAt ? ` · ${it.ahAt}` : ''}` : '',
-      it.ind ? `Ind. ${money(it.ind.px, it.unit)} (${pct(it.ind.ch)})` : '',
-    ].filter(Boolean).join(' · ');
-    const sub = textWidth(parts(true), 16, { weight: 600 }) <= CW ? parts(true) : parts(false);
-    const subH = sub ? 22 : 0;
-    const cy = y + 66, chh = ph - 66 - 10 - subH;
-    o.push(chartSvg(it.chart, PX, cy, CW, Math.max(30, chh), { fill: d.fill, unit: it.unit }));
-    if (sub) o.push(T(PX, y + ph - 8, fit(sub, 16, CW, { weight: 600 }), { size: 16, w: 600 }));
+    if (it.tag) o.push(T(RX - dl.w - (dl.w ? 8 : 0), y + 51, it.tag, { size: 15, w: 600, c: D, a: 'end' }));
+    o.push(T(PX, y + 51, fit(it.name, 17, CW - dl.w - tw - 24), { size: 17, c: D }));
+    // darunter eine ausgeschriebene Zeile: voraussichtliche Eröffnung bzw. Schluss neben dem außerbörslichen Kurs
+    const sub = firstFit(it.subs, 16, CW);
+    const subH = sub ? 21 : 0;
+    const cy = y + 58, chh = ph - 58 - 4 - subH;
+    o.push(chartSvg(it.chart, PX, cy, CW, Math.max(30, chh), { fill: d.fill, unit: it.unit, gap: it.gap }));
+    if (sub) o.push(T(PX, y + ph - 6, sub, { size: 16, w: 600 }));
   });
   return o.join('');
 }
 
-function svgGross(d, B) {
+function svgGross(d, B0) {
   const o = [];
+  const B = chartBottom(B0);
   if (d.mode === 'depot') {
     o.push(T(PX, 100, 'DEPOTWERT', { size: 20, w: 600, c: D, ls: 1.6 }));
     if (d.missing) o.push(T(RX, 100, fit(`${d.missing} nicht verfügbar`, 16, 220), { size: 16, c: D, a: 'end' }));
@@ -485,7 +767,7 @@ function svgGross(d, B) {
   let y = by + 76;
   o.push(chv === null ? T(PX, y, '–', { size: 52, w: 700 }) : delta(PX, y, chv, pct(chv), 52).svg);
   if (d.mode === 'depot') o.push(T(RX, y, `${sgn(d.dayEur, 0)} €`, { size: 32, w: 700, a: 'end' }));
-  else o.push(T(RX, y, d.close !== null ? 'seit Schluss' : d.kind === 'Schlusskurs' ? 'Handelstag' : 'heute', { size: 22, c: D, a: 'end' }));
+  else o.push(T(RX, y, d.close !== null ? 'seit Schluss' : d.kind === 'Schlusskurs' ? `Handelstag${d.day ? ` ${d.day}` : ''}` : 'heute', { size: 22, c: D, a: 'end' }));
   y += 30;
   // Börsenstatus
   const bh = 58;
@@ -495,10 +777,10 @@ function svgGross(d, B) {
   o.push(T(PX, y, fit(`${d.mode === 'depot' ? `Depot ${d.kind}` : d.kind}${d.clock ? ` · Stand ${d.clock}` : ''}`, 20, CW), { size: 20, c: D }));
   y += 32;
   if (d.mode === 'wert') {
-    const sub = [d.close !== null ? `Schluss ${money(d.close, d.unit)}` : '', d.ind ? `Indikation ${money(d.ind.px, d.unit)} (${pct(d.ind.ch)})` : ''].filter(Boolean).join(' · ');
-    if (sub) { o.push(T(PX, y, fit(sub, 20, CW, { weight: 700 }), { size: 20, w: 700 })); y += 32; }
-    const ch = B - y - 12;
-    if (ch >= 70) o.push(chartSvg(d.chart, PX, y + 4, CW, ch, { fill: true, unit: d.unit, size: 17 }));
+    const sub = fitLine(d.subs, [20, 17], CW, 700);
+    if (sub.text) { o.push(T(PX, y, sub.text, { size: sub.size, w: 700 })); y += 32; }
+    const ch = B - y - 8;
+    if (ch >= 70) o.push(chartSvg(d.chart, PX, y + 4, CW, ch, { fill: true, unit: d.unit, size: 17, gap: d.gap }));
   } else {
     o.push(Ln(PX, y, RX, y, D, 1));
     const rows = [['Seit Saisonstart', pct(d.ret)], ['Positionen', String(d.positions)]];
@@ -605,25 +887,31 @@ function svgAbendhandel(d, B) {
     o.push(Ln(PX, y, RX, y, D, 1));
     const sw = textWidth(it.sym, 22, { weight: 700 });
     o.push(T(PX, y + 27, it.sym, { size: 22, w: 700 }));
-    const main = it.ind ? `Ind. ${money(it.ind.px, it.unit)}` : `Schluss ${money(it.close, it.unit)}`;
+    // Zeile 1: der Kurs, der gilt – außerbörslicher Kurs (gekennzeichnet) oder Schluss
+    const venue = d.venue === 'weekend' || it.ah?.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel';
+    const main = it.ah ? `${venue} ${money(it.ah.px, it.unit)}` : `Schluss ${money(it.close, it.unit)}`;
     const mw = textWidth(main, 21, { weight: 700 });
     if (PX + sw + 90 < RX - mw - 12) o.push(badge(PX + sw + 10, y + 9, it.held, 11).svg);
     o.push(T(RX, y + 27, main, { size: 21, w: 700, a: 'end' }));
-    // Zeile 2: außerbörslicher Kurs (sonst Name) und Veränderung der Indikation zum letzten Kurs
-    const dl = it.ind && it.ind.ch !== null ? delta(RX, y + 51, it.ind.ch, pct(it.ind.ch), 18, { a: 'end' }) : { svg: '', w: 0 };
+    // Zeile 2: Veränderung (außerbörslich zum Schluss, sonst Handelstag); links Schluss mit Uhrzeit bzw. Name
+    const chv = it.ah ? it.ah.ch : it.ch;
+    const dl = chv !== null ? delta(RX, y + 51, chv, pct(chv), 18, { a: 'end' }) : { svg: '', w: 0 };
     o.push(dl.svg);
-    const l2 = it.ah ? `${d.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'} ${money(it.ah.px, it.unit)} (${pct(it.ah.ch)})${it.ah.at ? ` · ${it.ah.at}` : ''}` : it.name;
+    const l2 = it.ah ? `Schluss ${money(it.close, it.unit)} (${pct(it.ch)})${it.ah.at ? ` · zuletzt ${it.ah.at}` : ''}` : it.name;
     o.push(T(PX, y + 51, fit(l2, 16, CW - dl.w - 16, { weight: it.ah ? 600 : 400 }), { size: 16, w: it.ah ? 600 : 400, c: it.ah ? K : D }));
-    // Zeile 3: Schluss mit Tagesveränderung, Quote des Market Makers
+    // Zeile 3: voraussichtliche Eröffnung (Indikation), Quote des Market Makers
     const q = it.bid !== null ? `Geld ${num(it.bid, 2)} · Brief ${num(it.ask, 2)}` : d.venue ? 'keine Quote' : '';
     const qw = q ? textWidth(q, 16, { weight: 600 }) + 12 : 0;
-    o.push(T(PX, y + 71, fit(`Schluss ${money(it.close, it.unit)} (${pct(it.ch)})`, 15, CW - qw), { size: 15, c: D }));
+    if (it.ind) {
+      const e = [`Eröffnung vorauss. ${money(it.ind.px, it.unit)} (${pct(it.ind.ch)})`, `Eröffnung vorauss. ${money(it.ind.px, it.unit)}`, `Ind. ${money(it.ind.px, it.unit)}`];
+      o.push(T(PX, y + 71, firstFit(e, 15, CW - qw, 400), { size: 15, c: D }));
+    }
     if (q) o.push(T(RX, y + 71, q, { size: 16, w: 600, a: 'end' }));
     y += rh;
   }
   o.push(Ln(PX, y, RX, y, D, 1));
   if (y + 30 <= B) {
-    wrap('Ind. = Indikation zur Eröffnung (Mitte des Market Makers). Außerbörsliche Kurse zählen nicht für Index und Stopps.', 15, d.venue ? CW : CW, 2)
+    wrap('Eröffnung vorauss. = Indikation zur Eröffnung (Mitte des Market Makers). Außerbörsliche Kurse zählen nicht für Index und Stopps.', 15, CW, 2)
       .forEach((l, i) => { if (y + 26 + i * 20 <= B) o.push(T(PX, y + 26 + i * 20, l, { size: 15, c: D })); });
   }
   return o.join('');
