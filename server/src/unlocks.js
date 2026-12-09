@@ -37,7 +37,9 @@ export class Unlocks {
   /** neues Konto: gestuft starten */
   start(p) {
     if (!p || p.rival || p.unl) return;
-    p.unl = { at: Date.now(), day0: this.g.day ?? 0, got: {}, all: false, trades: 0, lastTrades: p.trades ?? 0 };
+    // d0: Bezug für vergangene Handelstage – der laufende Handelstag zählt erst nach der Schlussauktion (inSession)
+    const day = this.g.day ?? 0;
+    p.unl = { at: Date.now(), day0: day, d0: day - (this.#inSession() ? 1 : 0), got: {}, all: false, trades: 0, lastTrades: p.trades ?? 0 };
     if (p.quests) delete p.quests.chk;   // schon vergebene Aufgaben beim nächsten Aufruf gegen die Sperren prüfen (progress.js)
     this.g.markDirty(p);
   }
@@ -56,6 +58,27 @@ export class Unlocks {
     return !!st && !st.all;
   }
 
+  /** Läuft gerade ein Handelstag (Vorbörse bis Schlussauktion)? Dann ist er noch nicht „vorbei“. */
+  #inSession() { const ph = this.g.market?.phase; return !!ph && ph !== 'closed'; }
+
+  /**
+   * Vergangene Handelstage seit dem Beitritt. Neue Konten (d0): nur abgeschlossene Handelstage – wer am Sonntag beitritt,
+   * hat am Montag während des Handels 0 und nach der Schlussauktion 1 Handelstag. Ältere Stände: Zählung wie bisher.
+   */
+  daysIn(p) {
+    const st = p?.unl ?? {}, day = this.g.day ?? 0;
+    if (Number.isFinite(st.d0)) return Math.max(0, day - st.d0 - (this.#inSession() ? 1 : 0));
+    return Math.max(0, day - (st.day0 ?? day));
+  }
+
+  /** Grenze je Handelstag erreicht? (automatische Freischaltungen; Admin-Freigaben zählen nicht) */
+  #capped(p) {
+    const max = Math.floor(Number(this.cfg.unlPerDay ?? 1));
+    if (!(max > 0)) return false;
+    const st = p.unl ?? {};
+    return st.cap?.day === (this.g.day ?? 0) && (st.cap?.n ?? 0) >= max;
+  }
+
   /** Kennzahlen für die Bedingungen (Trades über Saisons hinweg gezählt) */
   stats(p) {
     const st = p.unl ?? {};
@@ -66,20 +89,27 @@ export class Unlocks {
     }
     return {
       level: levelOf(p.xp ?? 0), xp: p.xp ?? 0, trades: Math.max(st.trades ?? 0, t),
-      days: Math.max(0, (this.g.day ?? 0) - (st.day0 ?? this.g.day ?? 0)), onbDone: p.onb?.done ?? {},
+      days: this.daysIn(p), onbDone: p.onb?.done ?? {},
     };
   }
 
   /**
-   * Neu erfüllte Bedingungen freischalten (mit Hinweis); liefert die neu freigeschalteten IDs.
+   * Neu erfüllte Bedingungen freischalten (mit Hinweis); liefert die neu freigeschalteten IDs. Höchstens unlPerDay
+   * Funktionen je Handelstag (Reihenfolge der Tabelle) – der Rest folgt an den nächsten Handelstagen.
    * withLevel: Aufruf aus dem Stufenaufstieg – die Feier nennt die Funktionen, der Hinweis-Toast entfällt im Browser.
    */
   refresh(p, { withLevel = false } = {}) {
     if (!this.gated(p)) return [];
     const st = p.unl, s = this.stats(p), fresh = [];
+    const day = this.g.day ?? 0;
     for (const f of UNL_FEATURES) {
       if (st.got[f.id]) continue;
-      if (unlMet(unlReq(f, this.cfg), s).ok) { st.got[f.id] = Date.now(); fresh.push(f.id); }
+      if (this.#capped(p)) break;
+      if (unlMet(unlReq(f, this.cfg), s).ok) {
+        st.got[f.id] = Date.now();
+        fresh.push(f.id);
+        st.cap = st.cap?.day === day ? { day, n: (st.cap.n ?? 0) + 1 } : { day, n: 1 };
+      }
     }
     if (fresh.length) this.#announce(p, fresh, withLevel);
     return fresh;
@@ -104,7 +134,11 @@ export class Unlocks {
     if (id === 'firm' && p.firmEarly) return null;   // Admin: „Firma vorzeitig freigeben“
     const req = unlReq(f, this.cfg);
     const r = unlMet(req, this.stats(p));
-    if (r.ok) { this.refresh(p); return null; }
+    if (r.ok) {
+      this.refresh(p);
+      if (p.unl.got[id]) return null;
+      return { f, req, miss: { wait: 1 } };   // erfüllt, aber heute ist schon eine Funktion neu frei geworden
+    }
     return { f, req, miss: r.miss };
   }
 
@@ -233,11 +267,13 @@ export class Unlocks {
     const gated = this.gated(p);
     const st = p.unl ?? {};
     const s = this.stats(p);
+    const capped = gated && this.#capped(p);
     const features = UNL_FEATURES.map((f) => {
       const req = unlReq(f, this.cfg);
       const at = st.got?.[f.id] ?? null;
       const r = unlMet(req, s);
-      return { id: f.id, req, open: !gated || !!at || r.ok, at, miss: !gated || at || r.ok ? {} : r.miss };
+      const wait = !!gated && !at && r.ok && capped;   // erfüllt, kommt am nächsten Handelstag
+      return { id: f.id, req, open: !gated || !!at || (r.ok && !wait), at, miss: !gated || at || (r.ok && !wait) ? {} : wait ? { wait: 1 } : r.miss };
     });
     const next = features.find((x) => !x.open) ?? null;
     return {

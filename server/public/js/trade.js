@@ -54,6 +54,13 @@ let chart = null;
 const STABS = ['company', 'lending', 'holders', 'news', 'comments', 'derivs'];
 let stab = STABS.includes(store.get('stockTab')) ? store.get('stockTab') : 'company'; // zuletzt gewählter Tab, auch nach dem Neuladen
 let side = 'buy';
+/** Begründungshilfe im Ticket (Entscheidungskarte aus „Mein Tag“); bei der allerersten Order eine feste Hilfe */
+let whyText = '';
+let firstTifSet = false;
+/** Einstieg „Erste Order“: keine Aktie vorausgewählt – der Kaufknopf wartet, bis der Spieler selbst einen Wert anklickt */
+let pickFirst = false;
+export function askPick() { pickFirst = true; if (v('ticket')) updateTicket(); }
+const FIRST_WHY = 'Deine erste Order: Warum dieser Wert? Kennst du die Firma, liegt das Kursziel der Analysten über dem Kurs (Reiter „Firma“), passt die Branche? Kauf zum Start nur einen kleinen Teil deines Geldes – ein Stop-Loss begrenzt später den Verlust.';
 let navigate = () => {};
 let lastNewsId = null;
 
@@ -253,8 +260,10 @@ export function selectSymbol(sym, { go = false } = {}) {
     if (sym && S.tickers.length) showDelisted(sym);
     return;
   }
+  if (go && pickFirst) { pickFirst = false; if (sym === S.symbol && v('ticket')) updateTicket(); }   // bewusst gewählt (Klick in der Liste, Sprung aus „Mein Tag“)
   if (sym !== S.symbol) {
     S.symbol = sym;
+    whyText = '';   // Begründungshilfe gehört zum Wert der Entscheidungskarte
     store.set('symbol', sym);
     hintForSymbol(S.tickerMap.get(sym));
     S.book = null; S.candles = []; S.company = null; cd = null;
@@ -1260,6 +1269,7 @@ function ticketHtml() {
       <div class="seg venue" id="venueSeg" role="group" aria-label="Handelsplatz" hidden>
         <button type="button" data-venue="evening" aria-pressed="true">Abendhandel – sofort</button><button type="button" data-venue="auction" aria-pressed="false">Für Eröffnung vormerken</button></div>
       <p class="small eve-info" id="eveInfo" hidden></p>
+      <p class="small ticket-why" id="oWhy" hidden></p>
       <div class="row2">
         <div class="field"><label for="oType">Ordertyp</label><select id="oType"></select></div>
         <div class="field"><label for="oQty">Stück</label><input id="oQty" type="number" inputmode="numeric" min="1" step="1" value="10"></div>
@@ -1482,6 +1492,13 @@ function updateTicket() {
   const hasBattle = !!S.battlePortfolio, hasFund = !!S.fundPortfolio;
   const lost = accLost();
   const accK = S.account && ACC_KINDS[S.account] ? S.account : 'main';
+  // Begründungshilfe: von der Entscheidungskarte oder bei der allerersten Order (geführter Einstieg)
+  const first = loggedIn() && !!S.portfolio && !S.portfolio.trades && accK === 'main';
+  const why = whyText || (first ? FIRST_WHY : '');
+  v('oWhy').hidden = !why;
+  if (why) patch(v('oWhy'), `${icon('cap', { size: 14 })} ${esc(why)}`);
+  // erste Order bei geschlossener Börse: bis zur Ausführung gültig statt nur für einen Tag
+  if (first && !firstTifSet && S.market && S.market.phase !== 'continuous' && v('oTif').value === 'day') { v('oTif').value = 'gtc'; firstTifSet = true; }
   v('accSeg').hidden = !hasBattle && !hasFund;
   for (const b of $$('#accSeg [data-acc]')) {
     b.hidden = (b.dataset.acc === 'battle' && !hasBattle) || (b.dataset.acc === 'fund' && !hasFund);
@@ -1584,14 +1601,15 @@ function updateTicket() {
   const overEve = eveOn(t) && qty > (eve?.maxQty ?? Infinity);
   // Knopf nennt das Konto („Kaufen 10 × NVLT für Battle-Depot“), sobald es mehr als das Hauptdepot gibt
   const forAcc = accK !== 'main' || multiAcc() ? ` für ${accShort(accK)}` : '';
-  const label = lost ? `${accShort(accK)} nicht mehr verfügbar` : limOut !== null ? 'Limit außerhalb ±20 %' : overEve ? `Höchstens ${int(eve.maxQty)} Stück je Order` : `${verb}${qty > 0 ? ` ${int(qty)} × ${S.symbol}` : ''}${forAcc}`;
+  const pick = pickFirst && first;   // erste Order im Einstieg: erst bewusst einen Wert wählen
+  const label = pick ? 'Erst einen Wert in der Liste wählen' : lost ? `${accShort(accK)} nicht mehr verfügbar` : limOut !== null ? 'Limit außerhalb ±20 %' : overEve ? `Höchstens ${int(eve.maxQty)} Stück je Order` : `${verb}${qty > 0 ? ` ${int(qty)} × ${S.symbol}` : ''}${forAcc}`;
   if (btn.textContent !== label) btn.textContent = label;
   // Textfassung der ganzen Order für Screenreader (am Absende-Knopf): Art, Limit/Auslöser, Gesamtbetrag oder was noch fehlt
   let sum;
   const noExec = !!reject || (eveOn(t) && !eveFill(t.eve, side, type, type === 'limit' ? val('oPrice') : null).fills);
   try { sum = `${describe(buildOrder())}.${notional && !noExec ? ` ${side === 'buy' ? 'Gesamt' : 'Erlös'} ca. ${eur(side === 'buy' ? notional + fee : notional - fee)}.` : ''}`; } catch (e) { sum = `Noch nicht vollständig: ${e.message}.`; }
   setText(v('oSummary'), S.symbol ? sum : '');
-  if (btn.getAttribute('aria-busy') !== 'true') btn.disabled = !loggedIn() || limOut !== null || overEve || lost;
+  if (btn.getAttribute('aria-busy') !== 'true') btn.disabled = !loggedIn() || limOut !== null || overEve || lost || pick;
   v('oLogin').hidden = loggedIn();
   renderMyOrders();
   psRefresh(type, t, p, pos);
@@ -1922,12 +1940,15 @@ export function setAccount(acc) {
 }
 
 /** Ticket von außen befüllen (z. B. „Position schließen“ im Depot) */
-export function prefill({ symbol, side: sd, qty, type, price, account }) {
+export function prefill({ symbol, side: sd, qty, type, price, account, tif, why }) {
   if (account) { S.account = account; accPin = { acc: null, id: null }; }
   if (symbol) selectSymbol(symbol);
   if (type) { if (S.simple && !ORDER_TYPES[type]?.simple) { S.simple = false; store.set('simple', false); typeOptions(); } v('oType').value = type; }
   if (qty) v('oQty').value = String(qty);
   if (price) { v('oPrice').value = dec(Number(price)); v('oPrice')._auto = false; }
+  // Gültigkeit nur außerhalb des fortlaufenden Handels (vorgemerkte Order wartet sonst nur einen Tag); kurze Begründungshilfe
+  if (tif && TIF[tif] && S.market?.phase !== 'continuous') v('oTif').value = tif;
+  whyText = why ? String(why) : '';
   setSide(sd ?? side);
   navigate('handeln');
   setTimeout(() => { v('ticket')?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); if (!coarse()) v('oQty')?.focus(); }, 50);

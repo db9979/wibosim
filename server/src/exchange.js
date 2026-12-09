@@ -145,9 +145,21 @@ export class Exchange {
     this.#checkLock(acc, s, o.side);
     g.gov?.checkTrade(p, s, o.side, acc, qty);
     g.holdings?.checkOrder(p, acc, s, o.side, qty, price ?? s.book.bestAsk() ?? s.last, o);   // 30 %: Pflichtangebot bestätigen
-    if (COND_TYPES.has(type)) return this.#placeConditional(p, acc, s, { ...o, type, qty, price });
+    // vorgemerkt: Hauptdepot, Börse für diesen Wert gerade nicht im fortlaufenden Handel (Tagesaufgabe „Order vormerken“)
+    const collected = acc === p && !s.allDay && !this.isContinuous(s);
+    if (COND_TYPES.has(type)) {
+      const r = this.#placeConditional(p, acc, s, { ...o, type, qty, price });
+      if (collected) g.prog.event(p, 'preorder');
+      return r;
+    }
 
-    const tif = TIFS.has(o.tif) ? o.tif : 'day';
+    let tif = TIFS.has(o.tif) ? o.tif : 'day';
+    // Einstieg: Die erste vorgemerkte Order eines neuen Spielers gilt bis zur Ausführung statt nur bis Handelsschluss –
+    // sonst verfiel jede zweite erste Order ungesehen (Folge: Fehlschlag statt Rückmeldung)
+    if (acc === p && p.onb && !p.onb.firstOrder && !p.rival) {
+      p.onb.firstOrder = this.now();
+      if (collected && tif === 'day') tif = 'gtc';
+    }
     const now = this.now();
     let expireAt = null;
     if (tif === 'gtd') {
@@ -170,6 +182,7 @@ export class Exchange {
     if (bracket) this.#attachBracket(p, acc, s, order, bracket);
     this.#countOrder(acc);
     if (type === 'limit') g.prog.event(p, 'limit');   // geführter Einstieg: erste Limit-Order
+    if (collected) g.prog.event(p, 'preorder');
     return publicOrder(order);
   }
 
@@ -636,6 +649,8 @@ export class Exchange {
       if (!ord.meta.fixedPaid) { fee += cfg.fixedFee; ord.meta.fixedPaid = true; }
       fee = Math.max(fee, -notional * 0.001);
       const before = acc.positions[s.symbol]?.qty ?? 0;
+      // allererste Ausführung eines neuen Spielers (Hauptdepot, geführter Einstieg): eigene, ruhige Rückmeldung
+      const firstFill = !(acc.trades > 0) && !!acc.onb && !acc.rival && !acc.owner && acc.kind !== 'fund';
       const gross = applyFill(acc, s.symbol, signed, t.price, fee);
       const realized = gross !== 0 ? gross - fee : 0;
       const owner = g.ownerOf(acc);
@@ -644,7 +659,13 @@ export class Exchange {
       const rec = { ts: t.ts, owner, account: acc.id, symbol: s.symbol, side, qty: t.qty, price: t.price, fee, realized, kind: t.auction ? 'auction' : t.evening ? 'evening' : 'trade' };
       g.recordFill(rec);
       g.markDirty(acc);
-      g.sendTo(owner, { type: 'fill', side, symbol: s.symbol, qty: t.qty, price: t.price, account: acc.kind === 'fund' ? 'fund' : acc.owner ? 'battle' : 'main', realized, auction: !!t.auction, evening: !!t.evening, maker: !taker, fee, tax: rec.tax ?? 0, before, ...(ord.meta.openGap ? { gap: ord.meta.openGap } : {}) });   // before: Bestand davor (Client: gekauft/eingedeckt/verkauft/leer verkauft)
+      g.sendTo(owner, { type: 'fill', side, symbol: s.symbol, qty: t.qty, price: t.price, account: acc.kind === 'fund' ? 'fund' : acc.owner ? 'battle' : 'main', realized, auction: !!t.auction, evening: !!t.evening, maker: !taker, fee, tax: rec.tax ?? 0, before, ...(ord.meta.openGap ? { gap: ord.meta.openGap } : {}), ...(firstFill ? { first: true } : {}) });   // before: Bestand davor (Client: gekauft/eingedeckt/verkauft/leer verkauft)
+      if (firstFill) {
+        // einzeln, ohne Erfahrungspunkte daneben und nie in einer Sammelmeldung (bundle.js) – die erste Folge soll man sehen
+        g.notify(owner, { kind: 'order', nobundle: true, title: 'Deine erste Order ist ausgeführt',
+          text: `${t.qty} × ${s.symbol} ${side === 'buy' ? 'gekauft' : 'verkauft'} zu ${fmt(t.price)} €${t.auction ? ' in der Auktion' : ''}. Im Depot steht die Position jetzt mit Einstand, aktuellem Kurs und Gewinn oder Verlust – dort kannst du sie auch mit einem Stopp absichern.`,
+          action: { view: 'depot', symbol: s.symbol } });
+      }
       const p = g.players.get(owner);
       if (p) {
         // Aufgaben zählen je Order, nicht je Teilausführung (Iceberg, mehrere Gegenseiten)

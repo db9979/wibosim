@@ -21,7 +21,7 @@ Object.assign(settings.game, { dayMs: 60_000, tickMs: 1000, rivalsEnabled: false
 settings.news.enabled = false;
 
 async function setup() {
-  Object.assign(settings.game, { onbEnabled: true, onbDays: 7 });
+  Object.assign(settings.game, { onbEnabled: true, onbDays: 7, onbStaged: false });   // gestaffelt: eigener Test
   const sent = [];
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-onb-'));
   const g = new Game({ store: new Store(dir), sendTo: (pid, m) => sent.push({ pid, ...m }) });
@@ -174,7 +174,7 @@ test('überspringen und Ablauf nach der ersten Woche', async () => {
 
 test('Stand übersteht einen Neustart', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-onb-r-'));
-  Object.assign(settings.game, { onbEnabled: true, onbDays: 7 });
+  Object.assign(settings.game, { onbEnabled: true, onbDays: 7, onbStaged: false });   // gestaffelt: eigener Test
   const g = new Game({ store: new Store(dir), sendTo: () => {} });
   const p = (await g.register({ name: 'Bleiber', password: 'geheim123' })).player;
   g.onb.event(p, 'paper');

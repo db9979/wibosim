@@ -26,6 +26,8 @@ export const SPECIAL_TYPES = {
 };
 /** Arten im Wechsel: Wochenend-Modi (Standard) bzw. die Sondermodi mit Handel */
 export const ROTATION = ['crypto', 'montip', 'wkpf'];
+/** Anmeldeschluss der Wochenend-Modi (Samstag, Ortszeit der Börse) */
+export const WEEKEND_SIGNUP_END = '18:00';
 export const CLASSIC_ROTATION = ['smallcaps', 'nolever', 'sectorduel'];
 export const isEvtType = (t) => typeof t === 'string' && Object.hasOwn(SPECIAL_TYPES, t);
 /** Arten im Wechsel nach Einstellung evtWeekendSet */
@@ -66,7 +68,7 @@ export class SpecialEvents {
 
   /**
    * Fenster für das Wochenend-Turnier: Echtzeit ab Freitag (Ankündigungsstunde) bis Sonntag, Anmeldeschluss Samstag
-   * zum Beginn des Wochenendhandels (ohne Wochenendhandel: Montag zur Eröffnung). Zeitraffer: am letzten Tag jeder
+   * 18 Uhr (Wochenend-Modi) bzw. zum Beginn des Wochenendhandels (Sondermodi; ohne Wochenendhandel: Montag zur Eröffnung). Zeitraffer: am letzten Tag jeder
    * Spielwoche (5 Handelstage), Anmeldefrist aus den Einstellungen. Liefert {key, signupEndsAt} oder null.
    */
   weekendWindow(now = this.g.clock.now(), type = this.nextType()) {
@@ -84,9 +86,11 @@ export class SpecialEvents {
     const wd = (new Date(Date.UTC(p.y, p.m - 1, p.d)).getUTCDay() + 6) % 7;   // Montag = 0
     if (wd < 4 || (wd === 4 && p.hh < (Number(cfg.evtWeekendAnnounceHour) || 0))) return null;
     const sat = new Date(Date.UTC(p.y, p.m - 1, p.d) + (5 - wd) * DAY);
-    // Wochenend-Modi brauchen keinen Wochenendhandel: Anmeldeschluss immer Samstag (Tipp/Portfolio vor dem Abgabeschluss)
+    // Wochenend-Modi brauchen keinen Wochenendhandel: Anmeldeschluss Samstag 18 Uhr (Tipp/Portfolio vor dem Abgabeschluss
+    // am Sonntagabend) – wer erst am Samstagnachmittag vorbeischaut, kommt noch mit. Sondermodi mit Handel starten mit
+    // dem Wochenendhandel (sonst ruht die Battle-Uhr bis Montag).
     const wkType = ROTATION.includes(type);
-    const [hm, plus] = cfg.weekendTrading || wkType ? [cfg.weekendStart ?? '10:00', 0] : [cfg.openTime ?? '09:00', 2];
+    const [hm, plus] = wkType ? [WEEKEND_SIGNUP_END, 0] : cfg.weekendTrading ? [cfg.weekendStart ?? '10:00', 0] : [cfg.openTime ?? '09:00', 2];
     const [h, m] = String(hm).split(':').map(Number);
     const at = new Date(sat.getTime() + plus * DAY);
     let signupEndsAt = zonedTs(at.getUTCFullYear(), at.getUTCMonth() + 1, at.getUTCDate(), h || 0, m || 0, tz);

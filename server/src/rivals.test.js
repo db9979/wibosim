@@ -230,3 +230,21 @@ test('Rivalen nach dem Battle: „<Name> schreibt dir“, Zitat plus Ausgang in 
   assert.ok(n.text.endsWith(`“ ${r.name} lag mit −0,90\u00a0% vor dir (du: −1,66\u00a0%).`), n.text);
   assert.equal(n.action.rematch, 'bt1');
 });
+
+test('Rivalen fordern nur Spieler heraus, für die Battles schon frei sind', async () => {
+  const ctx = setup();
+  const { g } = ctx;
+  const neu = await player(g, 'Neuling');          // gestuft: Battles noch gesperrt
+  const alt = await player(g, 'Altspieler');
+  alt.unl = { legacy: true, all: true, at: Date.now() };   // Bestandsspieler: alles frei
+  assert.ok(g.unl.lockOf(neu, 'battles'), 'Neuling: Battles gesperrt');
+  assert.equal(g.unl.lockOf(alt, 'battles'), null);
+  await step(ctx, 2);
+  g.isOnline = () => true;
+  const old = Math.random;
+  Math.random = () => 0.01;
+  try { await step(ctx, 70); } finally { Math.random = old; }
+  const to = [...g.bat.invites.values()].filter((i) => g.rivals.isRival(i.from)).map((i) => i.to);
+  assert.ok(to.includes(alt.id) || g.bat.active(alt.id), 'Altspieler wird herausgefordert');
+  assert.ok(!to.includes(neu.id) && !g.bat.active(neu.id), 'Neuling nicht');
+});

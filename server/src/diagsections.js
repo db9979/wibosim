@@ -371,6 +371,15 @@ registerDiagnose('spieler', (c) => {
     turniere: safe(() => ({ gesamt: g.tour.snapshot().list.length, ruhmeshalle: g.tour.snapshot().hall.length }), null),
     clans: safe(() => ({ anzahl: g.clubs.clubs.size, fonds: [...g.clubs.clubs.values()].filter((x) => x.fund).length, mitglieder: dist([...g.clubs.clubs.values()].map((x) => (x.members ?? []).length)) }), null),
     karriere: safe(() => ({ ruhmeshalle: g.career.snapshot().hall.length, gewerteteSaisons: g.career.snapshot().scored ?? null }), null),
+    // Entscheidungskarten und „Plan für Montag“ (decide.js): Wahl je Art, Pläne mit Notizen
+    entscheidungen: safe(() => {
+      const wahl = {}; let plaene = 0, notizen = 0;
+      for (const p of g.players.values()) {
+        for (const d of p.decide ?? []) wahl[d.k] = (wahl[d.k] ?? 0) + 1;
+        if (p.plan) { plaene++; notizen += p.plan.notes?.length ?? 0; }
+      }
+      return { wahl, plaene, notizen };
+    }, null),
     liste: rows,
   };
 }, {
@@ -379,7 +388,7 @@ registerDiagnose('spieler', (c) => {
     'modul:bat', 'modul:prog', 'modul:clubs', 'modul:tour', 'modul:career', 'modul:tradeJournal',
     ...['isAdmin', 'banned', 'joined', 'lastSeen', 'elo', 'battleStats', 'achievements', 'seasonsPlayed', 'bestReturn', 'cash', 'positions', 'realized', 'fees', 'trades', 'peakEquity',
       'wasDown20', 'locked', 'recalls', 'borrowAccrued', 'derivs', 'dayStartEquity', 'weekStartEquity', 'eqHist', 'marginWarned', 'dayStats', 'tax', 'stakes', 'seasonOrders', 'seasonTrack',
-      'seasonAch', 'achNew', 'compliance', 'dividendCount', 'votes', 'novice', 'party', 'xp', 'league', 'quests', 'onb', 'unl', 'career', 'recap', 'weekRecap', 'alerts', 'watch', 'rival', 'bot', 'botOk'].map((f) => `player:${f}`)],
+      'seasonAch', 'achNew', 'compliance', 'dividendCount', 'votes', 'novice', 'party', 'xp', 'league', 'quests', 'onb', 'unl', 'career', 'recap', 'weekRecap', 'alerts', 'watch', 'rival', 'bot', 'botOk', 'decide', 'plan'].map((f) => `player:${f}`)],
 });
 
 // ================================================================ Spielerfirmen (anonymer Gründer)
@@ -769,5 +778,6 @@ for (const [area, why] of Object.entries({
   'modul:mktai': 'Markttexte (Erzähltexte); Aufrufe in ki',
   'meta:pai': `${P}KI-Texte je Spieler (Wochenbrief, Spielbericht, Chronik, Laudatio, Urkunden); Aufrufe und Rückfälle zählt ki`,
   'modul:pai': `${P}KI-Texte je Spieler; Aufrufzahlen stehen in ki`,
+  'modul:bundle': 'Sammelmeldungen (bundle.js): Puffer für wenige Minuten nur im Speicher, nicht gespeichert – die Meldungen selbst stehen im Posteingang',
   'core:repairs': 'nur Zeitstempel erledigter einmaliger Reparaturen (game/persist.js), ohne Spiel- oder Balancing-Wert',
 })) excludeDiagnose(area, why);

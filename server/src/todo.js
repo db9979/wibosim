@@ -13,6 +13,7 @@
 import { fmt } from './util.js';
 import { ACHIEVEMENTS } from './achievements.js';
 import { questDef } from './progress.js';
+import { decideItems, decide, planItems, savePlan } from './decide.js';
 
 export const GROUPS = {
   urgent: { label: 'Sofort handeln', icon: 'urgent', color: '#ff5d5d' },
@@ -203,10 +204,13 @@ registerTodo('paper', (g, p) => {
     detail: seen ? 'Aktuelle Ausgabe der Börsenzeitung – schon gelesen.' : 'Die neue Ausgabe der Börsenzeitung ist da.', target: { act: 'paper' }, btn: 'Lesen' }];
 });
 
+// Eigene Werte: Ad-hoc-Meldung, Zahlen, Ex-Tag → Entscheidungskarte „Halten, nachkaufen oder absichern?“ (decide.js);
+// Leerverkäufe und schon entschiedene Werte bleiben ein Hinweis unter „Im Blick“
 registerTodo('holdings', (g, p, ctx) => {
-  const out = [];
+  const out = decideItems(g, p, ctx);
+  const carded = new Set(out.filter((x) => x.decide).map((x) => x.symbol));
   for (const [sym, pos] of Object.entries(p.positions ?? {})) {
-    if (!pos.qty) continue;
+    if (!pos.qty || carded.has(sym)) continue;
     const s = g.stocks.get(sym);
     if (!s || s.kind !== 'stock' || !s.fund) continue;
     const f = s.fund;
@@ -226,6 +230,9 @@ registerTodo('holdings', (g, p, ctx) => {
   }
   return out;
 });
+
+// Wochenende/Feiertag: „Plan für Montag“ mit Rückmeldung nach der Eröffnung (decide.js)
+registerTodo('plan', (g, p, ctx) => planItems(g, p, ctx));
 
 registerTodo('alerts', (g, p) => (p.alertHits ?? []).filter((a) => a.day === g.day)
   .map((a) => ({ id: `alert-${a.id}`, group: 'watch', icon: 'bell', title: `Kursalarm ${a.symbol}: ${fmt(a.price)} €`,
@@ -273,7 +280,7 @@ registerTodo('start', (g, p) => {
   const cond = g.ex.condOrders.filter((c) => c.accountId === p.id).length;
   const min = g.cfg.minTradesRanked ?? 5;
   const onb = !!g.onb?.active(p);   // geführter Einstieg (onboarding.js) zeigt Kauf und Stopp schon als Aufgabe
-  if (p.novice) out.push({ id: 'tutorial', group: 'start', icon: 'cap', title: 'Einführung ansehen', detail: 'Zwei Minuten Rundgang: Börsenuhr, Markt, Order und Depot.', target: { act: 'tutorial' }, btn: 'Starten' });
+  if (p.novice) out.push({ id: 'tutorial', group: 'start', icon: 'cap', title: 'Einführung ansehen', detail: 'Kurzer Rundgang mit vier Karten: Ziel, Börsenuhr, Order und Mein Tag.', target: { act: 'tutorial' }, btn: 'Starten' });
   if (!onb && !trades && !orders && !positions.length) {
     out.push({ id: 'firstTrade', group: 'start', icon: 'cart', title: 'Dein erster Kauf',
       detail: `Kaufe ein paar Aktien, z. B. 10 Stück eines Werts aus dem Markt.${firstTradeHint(g)}`,
@@ -403,6 +410,23 @@ export class Todos {
     this.g.markDirty(p);
     this.touch(p.id);
     return { ...this.view(p), claimed: { id, ...result } };
+  }
+
+  /** Entscheidungskarte beantworten (decide.js): liefert die Vorbelegung fürs Orderticket bei Nachkaufen/Absichern */
+  decide(p, id, k) {
+    id = String(id ?? '');
+    const it = this.items(p, { withHidden: true }).find((x) => x.id === id);
+    if (!it?.decide) throw new Error('Die Entscheidung ist schon gefallen oder die Frist ist um');
+    const prefill = decide(this.g, p, it, String(k ?? ''));
+    this.touch(p.id);
+    return { todo: this.view(p), prefill };
+  }
+
+  /** „Plan für Montag“ speichern (decide.js) */
+  plan(p, notes) {
+    const plan = savePlan(this.g, p, notes);
+    this.touch(p.id);
+    return { todo: this.view(p), plan };
   }
 
   touch(pid) { if (pid) this.touched.add(pid); }

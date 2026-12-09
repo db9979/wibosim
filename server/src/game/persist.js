@@ -48,6 +48,7 @@ import { Rivals } from '../rivals.js';
 import { Sessions } from '../auth.js';
 import { AchievementHooks } from '../achievements.js';
 import { Todos } from '../todo.js';
+import { Bundler } from '../bundle.js';
 import { Derivs } from '../derivatives.js';
 import { Indices } from '../indices.js';
 import { ETFS, Etfs } from '../etf.js';
@@ -174,6 +175,7 @@ export function load(g) {
   g.pai = new PlayerAi(g, meta.pai);       // KI-Texte für Spieler: Wochenbrief, Kommentator, Fondsbrief, Laudatio, Urkunde, Glossar-Beispiel, Vorprüfung (playerai.js)
   g.sessions = new Sessions(data.sessions);
   g.todo = new Todos(g);
+  g.bundle = new Bundler(g);   // Sammelmeldungen zur Eröffnungsauktion und zum Handelsschluss (bundle.js)
   // Ereignis-Haken für Erfolge aus dem Firmenleben (Börsengang, Split, Abspaltung, Fusion, Rückzug, Insolvenz)
   g.achievements = new AchievementHooks(g);
 

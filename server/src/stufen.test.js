@@ -128,7 +128,7 @@ test('Aufgaben ersetzen: vergebene, heute unmachbare und unbegonnene Aufgaben we
   assert.equal(ids[2], 'd_maker', 'erledigt bleibt');
   assert.notEqual(ids[1], 'd_auction', 'unbegonnen und unmachbar → ersetzt');
   assert.ok(questOk(questDef(ids[1]), g.prog.questEnv(p)));
-  assert.equal(p.quests.chk, p.quests.day);
+  assert.equal(p.quests.chk, `${p.quests.day}|w`, 'geprüft für diesen Abschnitt des Tages (Samstag: handelsfrei)');
   assert.ok(!('fair' in p.quests));
   assert.equal(p.xp ?? 0, xp, 'kein XP-Verlust');
   // rein: questFair tauscht nur Unbegonnenes
@@ -246,9 +246,10 @@ test('Stufenaufstieg nennt, was neu frei ist; Stufe 10 bringt Abzeichen und Tite
   g.prog.addXp(p, 100);
   const m = sent.filter((x) => x.pid === p.id && x.type === 'levelUp').at(-1);
   assert.equal(m.level, 2);
-  assert.deepEqual([...m.unlocked].sort(), ['battlebot', 'etf']);
-  assert.ok(m.names.some((n) => /ETF/.test(n)) && m.names.includes('Schnell-Battle'));
-  assert.equal(m.next.level, 3);
+  assert.deepEqual([...m.unlocked].sort(), ['etf'], 'Schnell-Battle erst nach dem ersten vergangenen Handelstag');
+  assert.ok(m.names.some((n) => /ETF/.test(n)));
+  assert.equal(m.next.id, 'battlebot');
+  assert.match(m.next.miss, /noch 1 Handelstag/);
   assert.ok(p.quests.fresh.some((e) => e.id === 'u_etf'), 'Neu-frei-Aufgabe angelegt');
   assert.ok(!p.achievements?.includes('boersenprofi'));
   g.prog.addXp(p, 4400);

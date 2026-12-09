@@ -512,6 +512,7 @@ const GAME_SCHEMA = {
   pressPaperMailWaitSec: [180, { group: 'KI-Funktionen', label: 'Börsenzeitung per E-Mail: höchstens so lange auf die Modelltexte warten', unit: 's', min: 0, max: 1800 }],
   // Team Einstieg: geführter Einstieg (onboarding.js) und Trade-Auswertung (tradejournal.js)
   onbEnabled:        [true, { group: 'Spieler & Saison', label: 'Geführter Einstieg: neue Spieler bekommen in der ersten Woche kleine Aufgaben mit Erfahrungspunkten' }],
+  onbStaged:         [true, { group: 'Spieler & Saison', label: 'Geführter Einstieg: Aufgaben auf die ersten Handelstage verteilen (Tag 1 Kauf und Limit, Tag 2 Stopp und Zeitung, Tag 3 Streuen, Tag 4 Tipps, Tag 5 Coach) – früher Erledigtes zählt am Tag der Aufgabe' }],
   onbDays:           [5, { group: 'Spieler & Saison', label: 'Geführter Einstieg: Dauer ab Registrierung (der Anmeldetag zählt nicht mit)', unit: 'Handelstage', min: 1, max: 30 }],
   journalEnabled:    [true, { group: 'Spieler & Saison', label: 'Trade-Auswertung im Depot (Trefferquote, Haltedauer, Branchen, Verhaltensmuster)' }],
   journalCoachLlm:   [true, { group: 'KI-Funktionen', label: 'Trade-Auswertung: Börsencoach erklärt sie mit dem Sprachmodell (sonst regelbasierte Vorlage; zählt zum Budget des Coaches)' }],
@@ -523,7 +524,7 @@ const GAME_SCHEMA = {
   evtWeekendType:     ['rotate', { group: 'Turniere', label: 'Art des Wochenend-Sonderturniers', enum: { rotate: 'im Wechsel (siehe oben)', crypto: 'Krypto', montip: 'Montags-Tipp', wkpf: 'Wochenend-Portfolio', smallcaps: 'Nur Nebenwerte', nolever: 'Ohne Hebel', sectorduel: 'Branchen-Duell' } }],
   evtWeekendSize:     [8, { group: 'Turniere', label: 'Teilnehmer Sonderturnier (4, 8 oder 16)', unit: 'Spieler', min: 4, max: 16 }],
   evtWeekendRoundMin: [240, { group: 'Turniere', label: 'Rundendauer Sonderturnier (nächste erlaubte Battle-Dauer)', unit: 'min', min: 5, max: 10_080 }],
-  evtWeekendAnnounceHour: [12, { group: 'Turniere', label: 'Sonderturnier: Ankündigung freitags ab (Echtzeit; Anmeldeschluss Samstag zum Beginn des Wochenendhandels)', unit: 'Uhr', min: 0, max: 23 }],
+  evtWeekendAnnounceHour: [12, { group: 'Turniere', label: 'Sonderturnier: Ankündigung freitags ab (Echtzeit; Anmeldeschluss Samstag 18 Uhr, Sondermodi mit Handel zum Beginn des Wochenendhandels)', unit: 'Uhr', min: 0, max: 23 }],
   evtWeekendSignupHours: [6, { group: 'Turniere', label: 'Sonderturnier: Anmeldefrist im Zeitraffer', unit: 'Std.', min: 0.1, max: 72 }],
   evtSpecialWinXp:    [200, { group: 'Turniere', label: 'XP zusätzlich für den Sieg in einem Sonderturnier', unit: 'XP', min: 0, max: 10_000 }],
   evtFinaleDays:      [7, { group: 'Turniere', label: 'Saisonfinale-Woche: so viele Tage vor Saisonende mit eigener Wertung (0 = aus; höchstens ein Drittel der Saison)', unit: 'Tage', min: 0, max: 30 }],
@@ -624,6 +625,7 @@ const GAME_SCHEMA = {
   styEverySec:        [60, { group: 'KI-Funktionen', label: 'Firmengeschichte: im Hintergrund höchstens eine bestehende Firma je … nachschreiben', unit: 's', min: 10, max: 3600 }],
   // Team App: Web Push aufs Gerät (webpush.js, Präfix push…)
   pushEnabled:        [process.env.WEB_PUSH !== 'off', { group: 'Push-Benachrichtigungen', label: 'Web Push: Spieler können Benachrichtigungen aufs Gerät bekommen, auch wenn WiBoSim geschlossen ist (nur über HTTPS)' }],
+  bundleBursts:       [true, { group: 'Push-Benachrichtigungen', label: 'Sammelmeldungen: Hinweise zur Eröffnungsauktion (09:00) und zum Handelsschluss (17:30–17:35) bündeln – ein Push statt vieler' }],
   pushPerHour:        [num('PUSH_PER_HOUR', 12), { group: 'Push-Benachrichtigungen', label: 'Höchstens so viele Pushes je Spieler (weitere Meldungen nur im Posteingang)', unit: 'je Std.', min: 0, max: 120 }],
   pushSubject:        ['', { group: 'Push-Benachrichtigungen', label: 'Kontakt für die Push-Dienste (VAPID „subject“): https-Adresse des Servers oder mailto:-Adresse; leer = „Adresse des Spiels“ (E-Mail), falls https', maxLen: 200, pattern: /^$|^(mailto:|https:\/\/)\S+$/ }],
 };

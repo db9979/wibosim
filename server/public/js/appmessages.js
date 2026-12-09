@@ -11,7 +11,7 @@ import { esc, $, num, eur, pct, syncClock, store, setRivals } from './util.js';
 import { applyImgs } from './imgupload.js';
 import { setAvatarFrames } from './avatar.js';
 import { subscribe, loadCompany, loadChart, tradeHooks, consumeFill } from './trade.js';
-import { queueFill } from './fills.js';
+import { queueFill, fillHeadline } from './fills.js';
 import { showDelisted } from './delisted.js';
 import { playConfirm } from './sound.js';
 import { chOk } from './notifyprefs.js';
@@ -26,6 +26,7 @@ import { afterPortrait } from './portrait.js';
 import { onTermExample, onCerts } from './playerai.js';
 
 const delistShown = new Set();   // Hinweis „von der Börse genommen“ je Wert nur einmal je Sitzung
+let firstFillShown = false;   // erste Ausführung (eigene Karte) in dieser Sitzung gezeigt – dann ohne zweite Feier „Erster Trade“
 function applyMarketWith(market, renderHeader) {
   const { tickers, ...rest } = market;
   syncClock(rest.serverTime);
@@ -109,19 +110,34 @@ export function wireMessages(h) {
   on('comment', (m) => onComment(m.comment));
   on('commentDeleted', (m) => onCommentDeleted(m.id));
   // Ausführungen der gerade gesendeten Order fasst deren Bestätigung zusammen (kein doppelter Toast)
-  on('fill', (m) => { if (consumeFill(m)) return; queueFill(m); playConfirm(); });
+  // Erste Ausführung eines neuen Spielers: einzeln und ruhig, mit dem Hinweis, wo die Position jetzt steht (ohne Konfetti
+  // und ohne XP daneben). Sammelmeldung (bundle.js): Ausführungen der Eröffnungsauktion kommen gebündelt als ein Hinweis.
+  on('fill', (m) => {
+    if (m.first) {
+      firstFillShown = true;
+      consumeFill(m);
+      celebrate({ art: 'check', kicker: 'Deine erste Order', title: fillHeadline(m), tone: 'calm',
+        text: 'So liest du die Position: Im Depot stehen jetzt Stückzahl, Einstand (dein Kaufkurs), aktueller Kurs und Gewinn oder Verlust. Von dort kannst du sie mit einem Stopp absichern oder wieder verkaufen.',
+        action: { label: 'Zum Depot', run: () => go('depot') } });
+      return;
+    }
+    if (consumeFill(m)) return;
+    if (m.bundled) return;
+    queueFill(m); playConfirm();
+  });
   let coinAt = 0;
   on('dividend', (m) => {
     const t = toast(`${m.symbol}: ${eur(m.amount)} gutgeschrieben${m.tax > 0.005 ? ` · Steuer ${eur(m.tax)} einbehalten` : m.tax < -0.005 ? ` · Steuererstattung ${eur(-m.tax)}` : ''}`, 'ok', { title: 'Dividende', logo: m.symbol, badge: 'dividend' });
     if (Date.now() - coinAt > 4000) { coinAt = Date.now(); burstFrom(t, 'coins', { n: 14 }); }
   });
-  on('condTriggered', (m) => toast(m.text, m.gap ? 'warn' : 'info', { title: m.gap ? 'Stop zur Eröffnung' : 'Bedingte Order', badge: 'order', ms: m.gap ? 9000 : undefined }));
+  on('condTriggered', (m) => !m.bundled && toast(m.text, m.gap ? 'warn' : 'info', { title: m.gap ? 'Stop zur Eröffnung' : 'Bedingte Order', badge: 'order', ms: m.gap ? 9000 : undefined }));
   on('marginWarning', (m) => { toast(`Margin-Auslastung ${num(m.usage * 100, 0)} %. Short-Positionen reduzieren, sonst droht ein Margin Call.`, 'warn', { title: 'Margin-Warnung', ms: 9000, badge: 'margin' }); browserNotify('Margin-Warnung', `Auslastung ${num(m.usage * 100, 0)} %`); });
   on('marginCall', (m) => { toast(m.text, 'err', { title: 'Margin Call', ms: 12000, badge: 'margin' }); browserNotify('Margin Call', m.text); });
   on('regulator', (m) => toast(m.text, 'err', { title: 'Börsenaufsicht (WiBaFin)', ms: 10000, badge: 'regulator' }));
   on('achievement', (m) => {
     const a = m.achievement;
     if (!chOk(m)) { refreshMe(); return; }   // Hinweis abbestellt (Benachrichtigungen)
+    if (a.id === 'first_trade' && firstFillShown) { refreshMe(); return; }   // die erste Ausführung hat schon ihre eigene Karte
     const sober = SOBER_ACH.has(a.id);
     celebrate({ artHtml: achMedal(a), kicker: sober ? 'Erfolg – mit Lehrgeld' : 'Erfolg freigeschaltet', title: a.title, text: a.id === 'first_trade' ? 'Dein erster Trade ist ausgeführt – willkommen an der Börse von Wiborien!' : a.desc, tone: sober ? 'calm' : 'gold', burst: sober ? null : 'confetti', action: { label: 'Alle Erfolge', run: () => go('fortschritt', { tab: 'achievements' }) } });
     refreshMe();

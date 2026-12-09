@@ -2,7 +2,7 @@
 // Erfahrungspunkte & Stufen, Tages- und Wochenaufgaben (nach Machbarkeit), Neu-frei-Aufgaben, Saison-Rückblick und Ruhmeshalle.
 // Tages- und Wochenaufgaben wechseln um 0 Uhr (Zeitzone der Börse) – Tagesaufgaben jeden Kalendertag, Wochenaufgaben am Montag.
 import { SECTORS, SECTOR_OF } from './world.js';
-import { tzParts, isTradingDate } from './calendar.js';
+import { tzParts, isTradingDate, zonedTs } from './calendar.js';
 import { UNL_BY_ID, UNL_FINAL, UNL_MAX_LEVEL, unlXpFor, unlMissText } from '../public/js/unlocks.js';
 import { riskScore, riskParams, seriesOf } from './riskscore.js';
 
@@ -14,6 +14,11 @@ export const TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant'];
  * alt:  Text für gestufte Spieler, solange die genannte Funktion noch gesperrt ist (die Aufgabe selbst bleibt machbar).
  * need: Machbarkeit (questOk) – nur Aufgaben, die heute wirklich gehen, werden vergeben:
  *   open      Börse heute offen (Handelstag, kein Wochenende oder Feiertag)
+ *   trade     heute lässt sich noch handeln: fortlaufender Handel vor der Schlussauktion oder Abendhandel mit mindestens
+ *             30 Minuten Rest (wer erst abends spielt, bekommt keine Aufgabe, die er nicht mehr schaffen kann)
+ *   book      fortlaufender Handel heute noch mindestens 30 Minuten (Maker-Ausführung im Orderbuch)
+ *   auction   die Schlussauktion heute steht noch bevor (Eröffnungs- oder Schlussauktion)
+ *   evening   Abendhandel heute eingeschaltet und noch mindestens 30 Minuten offen
  *   weekend   heute kein Handelstag und der Wochenendhandel ist eingeschaltet
  *   afterAny  Abend- oder Wochenendhandel eingeschaltet
  *   held      der Spieler hält eine Aktie (für Stopp und Gewinnmitnahme)
@@ -26,19 +31,22 @@ export const TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant'];
  */
 export const QUESTS = {
   daily: [
-    { id: 'd_trade3',  kind: 'trade',     n: 3, xp: 30, text: 'Führe 3 Trades aus', need: ['open'] },
+    { id: 'd_trade3',  kind: 'trade',     n: 3, xp: 30, text: 'Führe 3 Trades aus', need: ['open', 'trade'] },
     { id: 'd_stop',    kind: 'stop',      n: 1, xp: 30, text: 'Sichere eine Aktie aus deinem Depot mit Stop-Loss, Trailing-Stop oder OCO ab', alt: { feat: 'advorders', text: 'Sichere eine Aktie aus deinem Depot mit einem Stop-Loss ab' }, need: ['held'] },
     { id: 'd_vote',    kind: 'vote',      n: 1, xp: 25, text: 'Stimme im Parlament ab', need: ['bill'] },
-    { id: 'd_maker',   kind: 'makerfill', n: 1, xp: 35, text: 'Lass eine Limit-Order im Buch ausführen (Maker)', need: ['open'] },
+    { id: 'd_maker',   kind: 'makerfill', n: 1, xp: 35, text: 'Lass eine Limit-Order im Buch ausführen (Maker)', need: ['open', 'book'] },
     { id: 'd_company', kind: 'company',   n: 2, xp: 20, text: 'Sieh dir 2 Unternehmensprofile an' },
-    { id: 'd_profit',  kind: 'profit',    n: 1, xp: 40, text: 'Schließe einen Trade mit Gewinn', need: ['open', 'held'] },
-    { id: 'd_auction', kind: 'auction',   n: 1, xp: 35, text: 'Nimm an einer Eröffnungs- oder Schlussauktion teil', need: ['open'] },
+    { id: 'd_profit',  kind: 'profit',    n: 1, xp: 40, text: 'Schließe einen Trade mit Gewinn', need: ['open', 'trade', 'held'] },
+    { id: 'd_auction', kind: 'auction',   n: 1, xp: 35, text: 'Nimm an einer Eröffnungs- oder Schlussauktion teil', need: ['open', 'auction'] },
     { id: 'd_comment', kind: 'comment',   n: 1, xp: 15, text: 'Schreibe einen Kommentar zu einer Aktie oder Vorlage' },
     { id: 'd_agm',     kind: 'agm',       n: 1, xp: 30, text: 'Stimme auf einer Hauptversammlung ab', need: ['agm'] },
     { id: 'd_tip',     kind: 'tip',       n: 3, xp: 25, text: 'Gib 3 Tipps im Prognose-Tippspiel ab', need: ['tips'] },
     { id: 'd_paper',   kind: 'paper',     n: 1, xp: 15, text: 'Lies die aktuelle Börsenzeitung', need: ['paper'] },
     { id: 'd_alert',   kind: 'alert',     n: 1, xp: 15, text: 'Setze einen Kursalarm für den nächsten Handelstag' },
     { id: 'd_weekend', kind: 'evening',   n: 1, xp: 30, text: 'Handle einmal im Wochenendhandel', need: ['weekend'] },
+    // passen abends und am Wochenende (Börse zu): Plan für den nächsten Handelstag, Abendhandel
+    { id: 'd_plan',    kind: 'preorder',  n: 1, xp: 25, text: 'Merke eine Order für den nächsten Handelstag vor (bei geschlossener Börse)' },
+    { id: 'd_evening', kind: 'evening',   n: 1, xp: 30, text: 'Handle einmal im Abendhandel', need: ['open', 'evening'] },
   ],
   weekly: [
     { id: 'w_trade25', kind: 'trade',        n: 25, xp: 120, text: 'Führe 25 Trades aus' },
@@ -85,6 +93,10 @@ export function questOk(def, env) {
     if (k.startsWith('cfg:')) { if (!cfg[k.slice(4)]) return false; continue; }
     const ok = k === 'open' ? !!env.open
       : k === 'weekend' ? !env.open && !!cfg.weekendTrading
+      : k === 'trade' ? env.left?.trade !== false
+      : k === 'book' ? env.left?.book !== false
+      : k === 'auction' ? env.left?.auction !== false
+      : k === 'evening' ? !!cfg.eveningTrading && env.left?.evening !== false
       : k === 'afterAny' ? !!(cfg.eveningTrading || cfg.weekendTrading)
       : k === 'held' ? !!env.held
       : k === 'tips' ? cfg.predictEnabled !== false && ((env.tipsOpen ?? 0) >= (def.n ?? 1) || !!env.open)
@@ -223,6 +235,27 @@ export class Progress {
     return isTradingDate(t.y, t.m, t.d);
   }
 
+  /**
+   * Was geht heute noch (Echtzeit-Kalender)? {trade, book, auction, evening} – im Zeitraffer und an handelsfreien Tagen
+   * alles true (dort entscheidet „open“/„weekend“). slot: Abschnitt des Tages für die Neuprüfung der Tagesaufgaben
+   * ('a' bis zur Schlussauktion, 'b' Abendhandel, 'c' danach, 'w' handelsfreier Tag).
+   */
+  dayLeft(now = this.g.clock.now()) {
+    const g = this.g, c = g.clock, cfg = g.cfg;
+    const all = { trade: true, book: true, auction: true, evening: true, slot: 'a' };
+    if (c.turbo) return all;
+    const t = tzParts(now, cfg.timezone);
+    if (!isTradingDate(t.y, t.m, t.d)) return { ...all, slot: 'w' };
+    const at = (hm) => { const [h, m] = String(hm ?? '00:00').split(':').map(Number); return zonedTs(t.y, t.m, t.d, h || 0, m || 0, cfg.timezone); };
+    const close = at(cfg.closeTime ?? '17:30'), eveEnd = at(cfg.eveningEnd ?? '22:00');
+    const M30 = 30 * 60_000;
+    const evening = !!cfg.eveningTrading && now < eveEnd - M30;
+    return {
+      trade: now < close - M30 || evening, book: now < close - M30, auction: now < close, evening,
+      slot: now < close ? 'a' : cfg.eveningTrading && now < eveEnd ? 'b' : 'c',
+    };
+  }
+
   /** Umstände für die Machbarkeit (questOk) – je Spieler, nur beim Auswählen und Prüfen berechnet */
   questEnv(p) {
     const g = this.g, now = g.clock.now();
@@ -231,7 +264,7 @@ export class Progress {
     try { agm = (g.agm?.open ?? []).some((m) => now < m.endsAt - 2 * 3_600_000 && (p.positions?.[m.symbol]?.qty ?? 0) > 0 && !m.votes?.[p.id]); } catch { /* egal */ }
     try { const e = g.pol?.cur; bill = !!e && now < e.endsAt - 3_600_000 && !(p.id in (e.votes ?? {})); } catch { /* egal */ }
     return {
-      open: this.#openToday(), cfg: g.cfg, tipsOpen, agm, bill,
+      open: this.#openToday(), left: this.dayLeft(now), cfg: g.cfg, tipsOpen, agm, bill,
       held: Object.values(p.positions ?? {}).some((x) => x?.qty > 0), paper: !!g.press?.issues?.length,
     };
   }
@@ -244,9 +277,11 @@ export class Progress {
     const locked = gated ? this.#locker(p) : () => false;
     let env = null;
     const ok = (def) => questOk(def, (env ??= this.questEnv(p)));
+    // Abschnitt des Tages: nach der Schlussauktion und nach dem Abendhandel werden unbegonnene Aufgaben neu geprüft
+    const chk = `${day}|${this.dayLeft().slot}`;
     if (q.day !== day) {
       q.day = day;
-      q.chk = day;   // frisch ausgewählt: schon geprüft
+      q.chk = chk;   // frisch ausgewählt: schon geprüft
       const pool = questPool(QUESTS.daily, locked, ok);
       const list = pick(pool, 3, `${day}|${p.id}`);
       // Sicherheitsnetz: zu wenig Machbares (sollte nicht vorkommen) – mit immer machbaren Aufgaben auffüllen
@@ -259,10 +294,11 @@ export class Progress {
       q.weekly = pick(questPool(QUESTS.weekly, locked, ok), 3, `${week}|${p.id}`).map((x) => ({ id: x.id, progress: 0, done: false }));
       p.weekStartEquity = this.g.equity(p);
     }
-    // einmal je Tag (Spielstände von vor der Machbarkeitsprüfung: beim ersten Aufruf): vergebene, noch unbegonnene
-    // Aufgaben, die gesperrt oder heute nicht machbar sind, fair ersetzen – Erledigtes und Begonnenes bleibt
-    if (q.chk !== q.day) {
-      q.chk = q.day;
+    // einmal je Abschnitt des Tages (vor/nach Handelsschluss, nach dem Abendhandel; Spielstände von vor der
+    // Machbarkeitsprüfung: beim ersten Aufruf): vergebene, noch unbegonnene Aufgaben, die gesperrt oder heute nicht mehr
+    // machbar sind, fair ersetzen – Erledigtes und Begonnenes bleibt
+    if (q.chk !== chk) {
+      q.chk = chk;
       delete q.fair;
       if (questFair(q.daily, QUESTS.daily, locked, `${q.day}|${p.id}`, ok) | questFair(q.weekly, QUESTS.weekly, locked, `${q.week}|${p.id}`, ok)) this.g.markDirty(p);
     }

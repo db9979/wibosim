@@ -187,6 +187,8 @@ export function createActions({ game, guard }) {
     todo: (p) => ({ todo: game.todo.view(need(p)) }),
     todoHide: (p, m) => ({ todo: game.todo.hide(need(p), m.id) }),
     todoUnhide: (p) => ({ todo: game.todo.unhide(need(p)) }),
+    todoDecide: (p, m) => game.todo.decide(need(p), m.id, m.k),
+    todoPlan: (p, m) => game.todo.plan(need(p), m.notes),
     todoClaim: (p, m) => { const { claimed, ...todo } = game.todo.claim(need(p), m.id); return { todo, claimed }; },
     // Clans & Fonds, Turniere
     ...clubActions(game, need),

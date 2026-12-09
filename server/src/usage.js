@@ -39,7 +39,7 @@ export const FEATURE_GROUPS = [
   ['Clans & Fonds', ['clans', 'clan', 'clanCreate', 'clanJoin', 'clanDecline', 'clanLeave', 'clanKick', 'clanInvite', 'clanSettings', 'fundOpen', 'fundInvest', 'fundRedeem']],
   ['Coach & KI', ['coach', 'coachAsk', 'coachHelp', 'coachResult', 'tradeJournal', 'rivalInterviews', 'seasonReview']],
   ['Gemeinschaft', ['inbox', 'inboxAct', 'dmList', 'dmThread', 'dmSend', 'dmAct', 'dmBlock', 'dmUnblock', 'dmPolicy', 'dmReport', 'profile', 'friends', 'follow', 'unfollow', 'comments', 'comment', 'analyses', 'analysisPost', 'analysisLike', 'predictList', 'predictTip']],
-  ['Fortschritt', ['quests', 'league', 'leaderboard', 'todoHide', 'todoUnhide', 'todoClaim', 'onbSkip', 'journal']],
+  ['Fortschritt', ['quests', 'league', 'leaderboard', 'todoHide', 'todoUnhide', 'todoClaim', 'todoDecide', 'todoPlan', 'onbSkip', 'journal']],
 ];
 const GROUP_OF = new Map(FEATURE_GROUPS.flatMap(([g, list]) => list.map((a) => [a, g])));
 export const groupOf = (name) => GROUP_OF.get(name) ?? 'Sonstiges';

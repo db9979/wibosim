@@ -86,6 +86,8 @@ export function wrapSendTo(g, send) {
         if (p && !p.rival) m = { ...m, ch: routeFor(g, p, { cat }) };
       } catch { /* egal: ohne ch zeigt der Client wie bisher */ }
     }
+    // Schwall (Eröffnungsauktion, Handelsschluss): still zustellen, die Sammelmeldung folgt (bundle.js)
+    try { m = g.bundle?.live(pid, m) ?? m; } catch (e) { console.warn('[sammelmeldung]', e.message); }
     return send(pid, m);
   };
 }

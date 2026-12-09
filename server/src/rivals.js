@@ -640,13 +640,17 @@ export class Rivals {
   }
 
   /** Ab und zu fordert ein Rivale einen Spieler heraus, der gerade online ist */
+  /** Battles für diesen Spieler noch gesperrt (Freischaltungen, unlocks.js)? */
+  #battlesLocked(h) { try { return !!this.g.unl?.lockOf(h, 'battles'); } catch { return false; } }
+
   #maybeChallenge(act) {
     const wkOpen = this.g.market.phase === 'closed' && !!this.g.bat.wk?.window();   // Wochenende: Wochenend-Modi
     if (!this.cfg.rivalsBattles || (this.g.market.phase !== 'continuous' && !wkOpen)) return;
     const g = this.g, bat = g.bat;
     const gap = (g.clock.turbo ? 1 : 12) * HOUR;
     const humans = [...g.players.values()].filter((h) => !h.rival && !h.banned && g.isOnline(h.id) && !bat.active(h.id)
-      && Date.now() - (this.state.lastChallenge[h.id] ?? 0) > gap && h.notify?.rivalChallenges !== false);
+      && Date.now() - (this.state.lastChallenge[h.id] ?? 0) > gap && h.notify?.rivalChallenges !== false
+      && !this.#battlesLocked(h));   // wie bei Menschen (unlocks.js): wer Battles noch nicht frei hat, bekommt keine Herausforderung
     if (!humans.length || Math.random() > 0.25) return;
     const h = pick(humans);
     const weights = act.filter((p) => !bat.active(p.id)).map((p) => [p, CHARACTERS[p.rival.char].battle.challenge]);

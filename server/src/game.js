@@ -169,7 +169,7 @@ export class Game {
     this.noteIp(p, ip);
     this.markDirty(p);
     this.log('player', `${name} ist dem Markt beigetreten`);
-    this.social.notify(p.id, { kind: 'welcome', title: 'Willkommen bei WiBoSim!', text: `Du startest mit ${fmt(this.cfg.startCash)} €. Die Einführung zeigt dir in zwei Minuten das Wichtigste.`, action: { tutorial: true } });
+    this.social.notify(p.id, { kind: 'welcome', title: 'Willkommen bei WiBoSim!', text: `Du startest mit ${fmt(this.cfg.startCash)} €. Der kurze Rundgang zeigt dir mit vier Karten das Wichtigste.`, action: { tutorial: true } });
     const invited = this.invites.afterRegister(p, inv);
     return { player: p, token: this.sessions.create(p.id), invite: invited };
   }
@@ -441,6 +441,7 @@ export class Game {
     if (this.tickCount % 30 === 0) this.reg.cleanup();
     if (this.tickCount % 300 === 0) this.exp?.away?.mark();   // „Während du weg warst“: Zwischenstand gegen Absturz (away.js)
     this.holdings.flush();
+    try { this.bundle?.tick(now); } catch (e) { console.warn('[sammelmeldung]', e.message); }
     if (this.market.phase === 'closed' && now >= this.season.endsAt) this.endSeason();
     this.flush();
   }
