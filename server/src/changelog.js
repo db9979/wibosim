@@ -2,6 +2,22 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.122.0', date: '2026-12-09', title: 'Aktionärsmacht, Insider und klare Abendkurse', items: [
+    { type: 'neu', text: 'Eigene Aktivisten-Kampagne: Ab 3 % der Aktien (oder 1 Mio. € Kurswert) startest du allein oder mit deinem Clan eine öffentliche Kampagne bei einer Computerfirma – Umbau, mehr Dividende, Vorstandswechsel oder Verkauf. Andere schließen sich an oder halten dagegen; entschieden wird auf der Hauptversammlung oder vom Vorstand. Mit Kampagnenkosten, Haltepflicht und neuem Erfolg „Aktionärsstimme“.' },
+    { type: 'neu', text: 'Bieterkampf: Bei Übernahmeangeboten kann ein Gegenbieter mit höherem Gebot auftauchen – bei feindlichen Angeboten als weißer Ritter. Der erste Bieter darf einmal nachlegen; du dienst bei A oder B an oder hältst.' },
+    { type: 'neu', text: 'Telefonkonferenz zu den Quartalszahlen: Der Vorstand beantwortet Fragen von Analysten – als Aktionär kannst du vorher selbst eine Frage einreichen. Der Ton verrät etwas, neue Zahlen gibt es nicht.' },
+    { type: 'neu', text: 'Directors’ Dealings: Vorstände und Aufsichtsratschefs kaufen und verkaufen eigene Aktien, mit Meldung und Handelssperre vor den Zahlen. Käufe sind ein kleines, aber echtes Signal – mehrere Käufe kurz hintereinander ein stärkeres.' },
+    { type: 'neu', text: 'Leerverkäufer-Studien: Erfundene Research-Häuser veröffentlichen kritische Studien, die Firma widerspricht. Ob die Studie stimmt, zeigt sich in den nächsten Quartalen; die Trefferquote jedes Hauses steht dabei.' },
+    { type: 'neu', text: 'Firmen-Steckbrief: Phase, Strategie, Vorstand mit Note und Glaubwürdigkeit, Umbau, Aktivisten, Prognose und die nächsten Termine – aufklappbar in der Watchlist, beim Überfahren eines Kürzels (am Handy lang drücken) und oben im Porträt.' },
+    { type: 'neu', text: 'Sonntagsausgabe „Firmen der Woche“ der Schlussglocke: die Firmengeschichten der Woche, mit Fortsetzungen und „Was wurde aus …?“ – abonnierbar wie die anderen Ausgaben.' },
+    { type: 'neu', text: '„Heute kompakt“: die nächsten Termine und die neuesten Watchlist-Ereignisse auf einen Blick – als Verknüpfung auf dem Home-Bildschirm, als neue Seite für den Infomonitor und auf Wunsch als Erinnerung für Taby.' },
+    { type: 'besser', text: 'Infomonitor-Kursseite: Zeitachse, Schlussmarke um 17:30 mit Abendhandel dahinter, klare Kurszeile („Eröffnung morgen voraussichtlich …“ statt „Ind.“), kürzere Kopfzeile und nachts das ganze Tagesbild mit der erwarteten Eröffnungslücke.' },
+    { type: 'besser', text: 'Abends und am Wochenende wird dein Depot mit der Mitte des Market Makers bewertet, nicht mit dem letzten Abendabschluss. Dein eigener Abendkauf ist im Chart als „dein Kauf“ markiert, die Mitte als gestrichelte Linie; am Handy zeigen die Kaufen/Verkaufen-Knöpfe abends die Kurse des Market Makers.' },
+    { type: 'besser', text: 'Firmenmeldungen aus echten Nachrichten werden treffsicherer erkannt (Gerüchte, Dementis und Fragen zählen nicht mehr); unsichere Fälle prüft auf Wunsch das Sprachmodell.' },
+    { type: 'besser', text: 'Firmen im Niedergang finden öfter in die Erneuerung, und ein Sieg eines Aktivisten auf der Hauptversammlung hebt den Kurs.' },
+    { type: 'fix', text: 'Kursbilder zeigen den ganzen Handelstag auch nach einem Neustart des Servers; WiboCoin zeigt wirklich 24 Stunden.' },
+    { type: 'fix', text: 'Zahl und Einheit („12 %“) werden in Firmenkästen nicht mehr getrennt umbrochen; lange Abzeichen passen am Handy in den Kasten.' },
+  ] },
   { version: '0.121.2', date: '2026-12-09', title: 'Sauberere Stimmungsberichte', items: [
     { type: 'fix', text: 'Stimmungsbericht und Reportage „Stimmung in Wiborien“: Verunglückte Sätze (Wortketten, angeklebte Vorzeichen, englische Wortreste, ausgeschriebene Punktzahlen) werden verworfen; dann gilt die Vorlage.' },
     { type: 'besser', text: 'Die Reportage erzählt jetzt mit kurzer Alltagsszene und wörtlichem Zitat je Person, nennt die Lage mit festen Wörtern (50 Punkte sind ausgeglichen) und vergibt Vornamen, Nachnamen und Orte je Ausgabe nur einmal.' },
