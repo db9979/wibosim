@@ -447,7 +447,9 @@ export class Credit {
     c.hist = [{ day: g.day, ts: g.clock.now(), from: RATINGS[from], to: RATINGS[n], kind: up ? 'up' : 'down', reason, why, outlook: c.outlook, ig: fallen ? 'lost' : rising ? 'regained' : null }, ...(c.hist ?? [])].slice(0, RATING_HIST_MAX);
     const extra = fallen ? ' – Verlust des Investment-Grade-Status' : rising ? ' – zurück im Investment Grade' : '';
     const title = `${AGENCY} ${up ? 'hebt' : 'senkt'} das Rating von ${s.name} von ${RATINGS[from]} auf ${RATINGS[n]}${extra} (${why}; Anlass: ${reason}, Ausblick ${c.outlook})`;
-    this.#news(s, title, up ? 0.4 : -0.5, 'crate');
+    const rid = this.#news(s, title, up ? 0.4 : -0.5, 'crate');
+    // Verlust oder Rückkehr des Investment Grade: Ad-hoc-Mitteilung der Firma (firmpress.js), nur Text
+    if (fallen || rising) g.firmPress?.release(s, { kind: 'rating', level: 'adhoc', newsId: rid, facts: { up, ratingFrom: RATINGS[from], ratingTo: RATINGS[n], agency: AGENCY, reason } });
     g.chronicle?.add?.(s.symbol, { kind: 'rating', title: `Rating ${up ? 'angehoben' : 'gesenkt'}: ${RATINGS[from]} → ${RATINGS[n]}${extra}`, text: `${AGENCY}: ${why}; Anlass: ${reason}, Ausblick ${c.outlook}`, data: { from: RATINGS[from], to: RATINGS[n] } });
     this.history.unshift({ ts: g.clock.now(), day: g.day, symbol: s.symbol, from: RATINGS[from], to: RATINGS[n], kind: up ? 'up' : 'down' });
     this.#trim();
@@ -460,10 +462,12 @@ export class Credit {
   #news(s, title, sentiment, prefix) {
     const g = this.g;
     const affected = [s.symbol, ...this.bonds(s.symbol).map((b) => b.symbol)];
-    g.addNews({ id: `${prefix}-${g.clock.now()}-${s.symbol}`, title, source: AGENCY, real: false, sentiment, sectors: [s.sector], symbol: s.symbol, affected, ts: g.clock.now() }, false);
+    const id = `${prefix}-${g.clock.now()}-${s.symbol}`;
+    g.addNews({ id, title, source: AGENCY, real: false, sentiment, sectors: [s.sector], symbol: s.symbol, affected, ts: g.clock.now() }, false);
     g.log('corporate', title, { symbol: s.symbol });
     g.corp?.note?.(s, title);
     g.metaDirty = true;
+    return id;
   }
 
   // ------------------------------------------------ Ausfall
@@ -546,7 +550,8 @@ export class Credit {
     this.history.unshift({ ts: g.clock.now(), day: g.day, symbol: s.symbol, from: RATINGS[prevN], to: 'D', kind: 'default' });
     this.#trim();
     const title = `Insolvenz: ${s.name} kann Zinsen nicht mehr bedienen – Anleihen werden zu ${nf(R * 100, 0)} % des Nennwerts abgewickelt, Gläubiger übernehmen ${nf((1 - keep) * 100, 0)} % der Aktien (Schuldenschnitt). Neue Note nach der Sanierung: ${RATINGS[n]}`;
-    this.#news(s, title, -1, 'default');
+    const did = this.#news(s, title, -1, 'default');
+    g.firmPress?.release(s, { kind: 'default', level: 'pm', phase: 'krise', newsId: did, facts: { recoveryPct: Math.round(R * 100), creditorsPct: Math.round((1 - keep) * 100), rating: RATINGS[n] } });   // Mitteilung der Firma (firmpress.js)
     g.chronicle?.add?.(s.symbol, { kind: 'default', title: 'Zahlungsausfall – Rating D', text: `Anleihen zu ${nf(R * 100, 0)} % des Nennwerts abgewickelt`, data: { recovery: R } });
     g.chronicle?.add?.(s.symbol, { kind: 'restructure', title: `Sanierung: Schuldenschnitt, neues Rating ${RATINGS[n]}`, text: `Die Gläubiger übernehmen ${nf((1 - keep) * 100, 0)} % der Aktien, die Altaktionäre werden stark verwässert.`, data: { to: RATINGS[n] } });
     for (const p of g.players.values()) if ((p.positions[s.symbol]?.qty ?? 0) !== 0 && !p.rival) g.notify(p.id, { kind: 'corporate', title: `Insolvenz ${s.symbol}`, text: 'Deine Aktien bleiben im Depot, sind aber stark verwässert: Die Gläubiger übernehmen die Mehrheit.', action: { symbol: s.symbol } });
@@ -573,7 +578,8 @@ export class Credit {
     this.history.unshift({ ts, day: g.day, symbol: s.symbol, from: RATINGS[prevN], to: 'D', kind: 'default' });
     this.#trim();
     const title = `Insolvenz: ${s.name} kann Zinsen nicht mehr bedienen – Anleihen werden zu ${nf(R * 100, 0)} % des Nennwerts abgewickelt. Keine Sanierung (${why}): Das Unternehmen wird abgewickelt und von der Börse genommen, die Aktionäre gehen leer aus.`;
-    this.#news(s, title, -1, 'default');
+    const did = this.#news(s, title, -1, 'default');
+    g.firmPress?.release(s, { kind: 'default', level: 'pm', phase: 'krise', newsId: did, facts: { recoveryPct: Math.round(R * 100), liquidated: true, reason: why } });   // Mitteilung der Firma (firmpress.js)
     g.chronicle?.add?.(s.symbol, { kind: 'default', title: 'Zahlungsausfall – keine Sanierung', text: `Anleihen zu ${nf(R * 100, 0)} % des Nennwerts abgewickelt. ${why}.`, data: { recovery: R, liquidated: true } });
     for (const x of settled) g.delist.delistBond(g.stocks.get(x.symbol), x.price);
     g.econ.cascade(s.sector, -0.015, `Insolvenz ${s.symbol}`);

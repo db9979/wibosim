@@ -553,6 +553,13 @@ export const CARD_HELP = {
     effect: 'Nur zum Lesen: Das Porträt ändert nichts am Spiel. Das Fazit fasst die Zahlen zusammen und gibt keine Kauf- oder Verkaufsempfehlung.',
     tip: 'Der Vergleich mit den Wettbewerbern zeigt schnell, ob eine Aktie im Branchenvergleich teuer oder stark verschuldet ist.',
   },
+  npcPress: {
+    match: ['Mitteilungen'], title: 'Mitteilungen der Firma', chapter: 'kurse', terms: ['Ad-hoc-Meldung', 'Pressemitteilung', 'Firmenporträt'],
+    what: 'Bei einschneidenden Ereignissen melden sich die Computerfirmen selbst zu Wort: mit einer kurzen Ad-hoc-Mitteilung oder einer ausführlichen Pressemitteilung mit Ortszeile, Zitat aus dem Vorstand, Hintergrund und Ausblick. Anlässe sind etwa Übernahmeangebote, Fusionen, Gewinnwarnungen, Zahlungsausfälle, Abspaltungen, der Verlust oder die Rückkehr des Investment Grade und der Rückzug von der Börse.',
+    how: ['Im Firmenporträt stehen die letzten Mitteilungen der Firma, die neueste zuerst; jede lässt sich aufklappen.', 'Hat eine Meldung im Ticker eine Mitteilung der Firma, steht darunter „… der Firma lesen“ – ein Tipp klappt den Wortlaut auf.', 'Ad-hoc-Mitteilungen sind kurz und nüchtern und nennen, wenn es eine gibt, die Änderung der Gewinnerwartung in Prozent. Pressemitteilungen erscheinen je Firma höchstens alle paar Handelstage, sonst bleibt es bei der Ad-hoc-Mitteilung.', 'Mit „KI“ markierte Texte hat ein Sprachmodell aus den Fakten des Spiels formuliert; ohne Modell steht die Vorlage aus denselben Fakten.'],
+    effect: 'Die Mitteilungen bewegen keine Kurse und verraten nichts, was nicht ohnehin feststeht: Alle Zahlen stammen aus dem Spiel. Gewirkt hat das Ereignis selbst.',
+    tip: 'Zwischen den Zeilen lesen lohnt sich: Eine Firma in schwieriger Lage spricht gern von Fokussierung und Neuausrichtung, ein Sanierer an der Spitze schreibt nüchtern, eine wachsende Firma selbstbewusst.',
+  },
 };
 
 // ================================================================ Glossar: kurz (Tooltip), lang, Beispiel, Wirkung, verwandt

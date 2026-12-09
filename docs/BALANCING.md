@@ -3019,3 +3019,43 @@ Geldfluss, Austritt, Absage, Aufsichtsratssitz). Soak-Aktionen in `test/soak-run
   kippen und damit den Kursverlauf ändern.
 - Gegenanträge der Rivalen ziehen ihren Zufall aus einem Hash und nicht aus `Math.random`.
 - Ohne Gegenanträge werden die Beschlüsse wie bisher je Punkt sofort umgesetzt, die Zufallsfolge bleibt also gleich.
+
+## 44. Pressemitteilungen der Firmen (2026-12-09)
+
+Ziel: Die Computerfirmen bekommen eine eigene Stimme. Bei einschneidenden Ereignissen veröffentlichen sie eine Ad-hoc- oder
+Pressemitteilung (`firmpress.js`), im Ton passend zu ihrer Lage – ohne dass Text je den Spielstand ändert.
+
+**Was entsteht.**
+- **Ad-hoc-Mitteilung:** kurz, nüchtern, sofort; nennt die Änderung der Gewinnerwartung, wenn der Auslöser sie liefert
+  (Gewinnwarnung: die Senkung in Prozent, neuer und alter Konsens).
+- **Pressemitteilung:** Überschrift, Ortszeile (erfundene Stadt Wiboriens, fest je Firma, Datum im Spiel), Einstieg, Zitat des
+  Vorstands, Hintergrund, Ausblick, „Über die Firma“ aus den Stammdaten.
+- Ohne Sprachmodell steht die Vorlage; mit Modell (Zweck `firmPress`, `npcPressPerHour` Standard 20) wird sie ersetzt, wenn
+  die Prüfung besteht: jede Zahl aus den Fakten, keine echten Namen, nur die eigene Firma, Partner und Vorstand, die
+  Erwartungsänderung muss drinstehen.
+
+**Ton ohne Zufall.** Ad-hoc immer nüchtern. Sonst: Sanierer an der Spitze nüchtern; Niedergang und Krise beschönigend
+(„Fokussierung“, „tragfähige Grundlage“, Überschrift „passt die Prognose an“ statt „senkt die Prognose“); Sanierung nüchtern;
+Aufbau, Wachstum oder ein visionärer Vorstand zuversichtlich; sonst gemessen. Der Stil des Vorstands färbt den Schlusssatz des
+Zitats. Aufmerksame Leser erkennen so die Lage – aber nur, was aus den übergebenen Fakten (Lage, Stil) ohnehin folgt.
+
+**Keine Flut.**
+- Ad-hoc höchstens einmal je Firma, Art und Handelstag (die zweite liefert die erste zurück).
+- Pressemitteilungen je Firma mit Abstand `npcPressCooldownDays` (3 Handelstage) und insgesamt höchstens `npcPressPmPerDay`
+  (10) je Handelstag; darüber wird daraus eine Ad-hoc-Mitteilung.
+- Archiv: `npcPressKeep` (6) je Firma, höchstens 300 insgesamt, kompakt im Meta-Stand (`firmPress`), geschrieben nur bei
+  Änderung.
+
+**Angeschlossene Ereignisse.** Übernahmeangebot (Bieter ausführlich, Ziel ad hoc) und dessen Ausgang, Fusion (angekündigt,
+vollzogen, gescheitert), Gewinnwarnung, Zahlungsausfall (Sanierung oder Abwicklung), Verlust oder Rückkehr des Investment
+Grade, Abspaltung, Rückzug von der Börse (außer Insolvenz und Fusion, die schon eine eigene Mitteilung haben). Spielerfirmen
+schreiben ihre Mitteilungen selbst und sind ausgenommen. Strategie-, Vorstands-, Umbau-, Produkt- und Rückrufmeldungen der
+Computerfirmen nutzen dieselbe Schnittstelle (`kind` strategy, ceo, kasse, umbau_ok, umbau_fail, phase, review, product_*,
+recall).
+
+**Wirkung auf das Spiel.** Keine. Die Ereignisse selbst bewegen Kurse wie bisher; die Mitteilungen sind reiner Text, ohne
+`sentiment` und ohne eigene Meldung im Ticker – die vorhandene Meldung bekommt nur einen Verweis (`news[].fp`).
+
+Tests: `firmpress.test.js` (Vorlagen je Art und Stufe gegen die eigene Prüfung, Ton nach Lage und Stil, Modellweg mit
+Attrappe inkl. Ablehnung fremder Zahlen, echter Namen, fremder Personen, Abstand, Doppelmeldung, Tagesgrenze, Speichern und
+Laden, Porträt und Unternehmensansicht, Haken an Übernahmeangebot und Rückzug).

@@ -481,6 +481,7 @@ export class Game {
     if (applyImpact && n.real && this.cfg.newsBudget && (n.sentiment || topical)) n.analysis.damp = this.#newsDamp(n);
     if (applyImpact && (n.sentiment || topical)) n.affected = this.causes.with(`Nachricht: ${n.title}`, () => this.econ.newsImpact(n));
     if (n.real) this.pol.noteNews(n.title);
+    try { this.firmPress?.onNews?.(n); } catch (e) { console.warn('[firmenpresse]', e.message); }   // Verweis auf die Mitteilung der Firma (firmpress.js)
     this.news.unshift(n);
     if (this.news.length > 100) this.news.pop();
     this.metaDirty = true;

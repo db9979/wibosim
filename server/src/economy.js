@@ -462,7 +462,10 @@ export class Economy {
         bumpVol(s, 2.5);
         this.cascade(s.sector, -ev.cut * 0.2, `Gewinnwarnung ${s.symbol}`);
         startInstitutional(s, 'sell', 1.2);
-        g.addNews({ id: `warn-${Date.now()}-${s.symbol}`, title: `Gewinnwarnung: ${s.name} senkt Prognose um ${(ev.cut * 100).toFixed(0)} %`, source: 'Unternehmensmeldung', real: false, sentiment: -0.8, sectors: [s.sector], symbol: s.symbol, affected: [s.symbol], ts: Date.now() }, false);
+        const wn = { id: `warn-${Date.now()}-${s.symbol}`, title: `Gewinnwarnung: ${s.name} senkt Prognose um ${(ev.cut * 100).toFixed(0)} %`, source: 'Unternehmensmeldung', real: false, sentiment: -0.8, sectors: [s.sector], symbol: s.symbol, affected: [s.symbol], ts: Date.now() };
+        g.addNews(wn, false);
+        // Ad-hoc-Mitteilung der Firma (firmpress.js): neue und alte Konsensschätzung, Zeit bis zu den Zahlen – nur Text
+        g.firmPress?.release(s, { kind: 'warning', level: 'adhoc', newsId: wn.id, facts: { expChangePct: -Math.round(ev.cut * 100), eps: s.fund.consensus, oldEps: Math.round((s.fund.consensus / (1 - ev.cut)) * 100) / 100, daysToEarnings: Math.max(1, (s.fund.nextEarningsDay ?? g.day + 1) - g.day) } });
         g.chronicle?.add?.(s.symbol, { kind: 'warning', title: `Gewinnwarnung: Prognose um ${(ev.cut * 100).toFixed(0)} % gesenkt` });
       } else if (ev.kind === 'exdiv') {
         g.ex.exDividend(s, ev.amount);

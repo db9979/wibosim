@@ -161,6 +161,10 @@ export class Merger {
     const mn = { id: `merger-${d.id}`, title, source: 'Unternehmensmeldung', real: false, sentiment: 0.5, sectors: [target.sector], symbol: target.symbol, affected: [target.symbol, buyer.symbol], ts: Date.now() };
     try { g.mktai?.corpEvent('merger', { title, firma: target.name, partner: buyer.name, issuer: buyer.name, aufschlag: `${Math.round(premium * 100)} %`, sector: target.sector, symbol: target.symbol }, mn); } catch (e) { console.warn('[märkte/ki] fusion', e.message); }   // Pressemitteilung und Einordnung (mktai.js)
     g.addNews(mn, false);
+    // Mitteilungen der Firmen (firmpress.js): Käufer ausführlich, Zielgesellschaft ad hoc – nur Text
+    const mf = { ratio: `${num(ratio)} ${buyer.symbol}-Aktien je ${target.symbol}-Aktie`, premiumPct: Math.round(premium * 100), mode: 'Aktientausch', voteDay: d.voteDay, endDay: d.endDay };
+    g.firmPress?.release(buyer, { kind: 'takeover_offer', level: 'pm', newsId: mn.id, facts: { role: 'bidder', partner: target.name, ...mf } });
+    g.firmPress?.release(target, { kind: 'takeover_offer', level: 'adhoc', newsId: mn.id, facts: { role: 'target', partner: buyer.name, ...mf } });
     g.log('corporate', title, { symbol: target.symbol });
     g.corp?.note?.(target, title);
     g.corp?.note?.(buyer, title);
@@ -292,6 +296,7 @@ export class Merger {
     const gone = !!(t.delisted || b?.delisted);
     const title = gone || abort ? `Fusion ${d.buyerName} / ${d.targetName} abgesagt: ${why}` : `Fusion gescheitert: ${why} – ${d.buyerName} und ${d.targetName} bleiben eigenständig`;
     g.addNews({ id: `merger-f-${d.id}`, title, source: 'Unternehmensmeldung', real: false, sentiment: -0.5, sectors: [t.sector], symbol: d.target, affected: [d.target, d.buyer], ts: Date.now() }, false);
+    if (b && !b.delisted) g.firmPress?.release(b, { kind: 'takeover_fail', level: 'adhoc', newsId: `merger-f-${d.id}`, facts: { role: 'bidder', partner: d.targetName, reason: why } });   // Ad-hoc-Mitteilung des Käufers (firmpress.js)
     g.log('corporate', title, { symbol: d.target });
     g.corp?.note?.(t, title);
     if (b) g.corp?.note?.(b, title);
@@ -398,6 +403,7 @@ export class Merger {
     const dn = { id: `merger-d-${d.id}`, title, source: 'Unternehmensmeldung', real: false, sentiment: 0.1, sectors: [b.sector], symbol: b.symbol, affected: [b.symbol, t.symbol], ts: Date.now() };
     try { g.mktai?.corpEvent('mergerDone', { title, firma: b.name, partner: t.name, sector: b.sector, symbol: b.symbol }, dn); } catch (e) { console.warn('[märkte/ki] fusion', e.message); }   // Pressemitteilung und Einordnung (mktai.js)
     g.addNews(dn, false);
+    g.firmPress?.release(b, { kind: 'takeover_done', level: 'pm', newsId: dn.id, facts: { role: 'bidder', partner: t.name, ratio: `${num(r)} ${b.symbol}-Aktien je ${t.symbol}-Aktie`, mode: 'Aktientausch' } });   // Mitteilung des Käufers (firmpress.js)
     g.log('corporate', title, { symbol: b.symbol });
     g.corp?.note?.(b, title);
     for (const sym of [t.symbol, b.symbol]) g.chronicle?.add?.(sym, { kind: 'merger', title: sym === t.symbol ? `Aufgegangen in ${b.name}` : `${t.name} übernommen`, text: title, day: g.day, data: { target: t.symbol, buyer: b.symbol, ratio: r, price: px } });

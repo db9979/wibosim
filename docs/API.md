@@ -762,7 +762,8 @@ Eine ausführliche, druckbare Seite je Aktie (`src/portrait.js`, Client `public/
   mehr notiert), `chronicle {items, total}`, `agm[{endsAt, voters, results[{title, ok, share}]}]`, `agmOpen[]`, `bonds[{symbol,
   name, coupon, last, yield, matDay, matIn, status, fixed}]`, `split`, `corporate {offer}`, `news[]` (wichtigste nach Stärke),
   `sectorNews[]`, `analyses[]` (öffentliche Analysen der Spieler), `env {rate, inflation, gdp, sens {rate, gdp, oil, gas, fx},
-  policy[], outlook, energy, ministry}`, `peers[]` und `self` (Branchenvergleich), `fazit {text, by: ki|vorlage, pending}|null`.
+  policy[], outlook, energy, ministry}`, `peers[]` und `self` (Branchenvergleich), `fazit {text, by: ki|vorlage, pending}|null`,
+  `npcPress[]` (Ad-hoc- und Pressemitteilungen der Firma im Wortlaut, neueste zuerst; siehe „Mitteilungen der Firmen“).
 - Das Paket wird je Symbol, Handelstag und Zeitfenster (`prtCacheSec`) zwischengespeichert. Das Fazit kommt sofort als Vorlage;
   ist ein Modell eingerichtet, steht `pending: true` und der Client fragt nach einigen Sekunden erneut. Modell-Fazits werden je
   Firma und Handelstag gespeichert und streng geprüft: keine Kauf-/Verkaufsempfehlung, kein Kursziel, nur Zahlen aus den Daten.
@@ -1219,6 +1220,69 @@ Abstimmungsergebnisse, Bußgelder und Kurse kommen aus den Regeln. Zwecke im KI-
 
 `mktAiPerHour`, `mktAiCb`, `mktAiMinutes`, `mktAiMinutesDays`, `mktAiCall`, `mktAiCallPerDay`, `mktAiAnalyst`, `mktAiAnalystPerDay`,
 `mktAiAgm`, `mktAiCorp`, `mktAiCommod`, `mktAiCommodDays`, `mktAiBafin`, `mktAiBafinPerDay`.
+
+## Mitteilungen der Firmen (`firmpress.js`, Client `public/js/npcpress.js`)
+
+Computerfirmen (NPC-Aktien, keine Spielerfirmen) veröffentlichen bei einschneidenden Ereignissen eigene Mitteilungen:
+**Ad-hoc-Mitteilung** (`level: 'adhoc'`, kurz, nüchtern, nennt die Änderung der Gewinnerwartung, wenn sie in den Fakten
+steht) oder **Pressemitteilung** (`level: 'pm'`: Überschrift, Ortszeile mit erfundener Stadt Wiboriens und Datum im Spiel,
+Einstieg, Zitat des Vorstands, Hintergrund, Ausblick, „Über die Firma“). Die Vorlage steht sofort (`by: 'vorlage'`), das
+Sprachmodell (Zweck `firmPress`, „Pressemitteilungen (Firmen)“) formuliert im Hintergrund nach (`by: 'ki'`). Jede Zahl im
+Modelltext muss in den Fakten stehen; echte Firmen, Personen, Orte und Börsen, fremde Firmen und Personen außer Vorstand und
+Partnern aus den Fakten führen zur Vorlage. Texte bewegen keine Kurse.
+
+### Server-API (für Module)
+
+`g.firmPress.release(stock | symbol, {kind, level?, facts?, newsId?, ceo?: {name, style, gender?}, phase?, strategy?})` →
+öffentliche Mitteilung oder `null` (aus, Spielerfirma, unbekannte Aktie). Wirft nie. Ad-hoc einmal je Firma, Art und
+Handelstag (sonst kommt die vorhandene zurück); `pm` mit Abstand je Firma (`npcPressCooldownDays`) und höchstens
+`npcPressPmPerDay` je Handelstag, sonst wird daraus eine Ad-hoc-Mitteilung. `newsId` verknüpft die Mitteilung mit einer
+Meldung (vorher oder nachher eingespielt): `news[].fp` (ID), `news[].fpLvl`.
+
+- Arten (`kind`) und Fakten (`facts`, alle optional): `strategy {from, to, reason, expChangePct}`, `ceo {oldCeo, newCeo, reason}`,
+  `kasse {amountMio, reason, expChangePct, eps}`, `umbau_ok {savingsMio, jobs}`, `umbau_fail {costMio, reason}`, `phase {from, to}`
+  (Lage-Schlüssel), `review {result, votePct}`, `product_announce {product, launchDays, costMio}`, `product_ok {product, revenueMio}`,
+  `product_fail {product, writeOffMio}`, `recall {product, units, costMio, reason}`, `takeover_offer {role: 'bidder'|'target',
+  partner, price, premiumPct, days, ratio, mode, voteDay, endDay}`, `takeover_done {role, partner, price, ratio}`,
+  `takeover_fail {role, partner, reason}`, `warning {expChangePct, eps, oldEps, daysToEarnings}`, `default {recoveryPct,
+  creditorsPct, rating, liquidated, reason}`, `delist {reason, price}`, `spinoff {child, unit, ratio, sharePct, recordDay}`,
+  `rating {up, ratingFrom, ratingTo, agency, reason}`, sonst `other {headline, summary}`. Überall möglich: `expChangePct`
+  (Änderung der Gewinnerwartung in %, mit Vorzeichen), `eps`. Zahlen roh übergeben, formatiert wird hier.
+- `phase`: `start`, `wachstum`, `reife`, `niedergang`, `krise`, `sanierung` (auch englisch). `ceo.style`: `sanierer`,
+  `visionaer`, `stratege`, `finanzer`, `patriarch`, `macher`. Ton (fest, ohne Zufall): Ad-hoc nüchtern; Sanierer nüchtern;
+  Niedergang und Krise beschönigend; Sanierung nüchtern; Aufbau, Wachstum oder Visionär zuversichtlich; sonst gemessen.
+  Ohne `ceo` gilt `s.ceo` bzw. `s.npc.ceo` (`g.firmPress.ceoOf` lässt sich ersetzen); ohne Vorstand kein Name im Zitat.
+- Angeschlossen: Übernahmeangebot und Ausgang (`corporate.js`: Bieter `pm`, Ziel `adhoc`), Fusion angekündigt, vollzogen,
+  gescheitert (`merger.js`), Gewinnwarnung (`economy.js`, `adhoc` mit Erwartungsänderung), Zahlungsausfall mit Sanierung oder
+  Abwicklung (`credit.js`, `pm`), Verlust/Rückkehr des Investment Grade (`credit.js`, `adhoc`), Abspaltung angekündigt
+  (`spinoff.js`, `pm`), Rückzug von der Börse außer Insolvenz und Fusion (`delist.js`, `adhoc`).
+
+### Client → Server
+
+| Typ | Daten | Antwort |
+|---|---|---|
+| `npcPress` | `{id}` | `{release}` – eine Mitteilung im Wortlaut |
+| `npcPressList` | `{symbol}` | `{releases[]}` – Archiv der Firma, neueste zuerst |
+
+### Server → Client
+
+- `{type: 'npcPress', release}` – neue Mitteilung (ohne `about`).
+- `{type: 'npcPressText', id, release}` – das Sprachmodell hat den Text nachgereicht.
+- `{type: 'newsNpcPress', id, fp, lvl}` – eine schon verteilte Meldung bekommt den Verweis.
+
+### Datenstrukturen
+
+- Mitteilung: `{id, symbol, name, kind, kindLabel, level, levelLabel, day, date, ts, newsId|null, title, dateline, paras[], by,
+  closing? (Ad-hoc: „Ende der Ad-hoc-Mitteilung“), about? (Pressemitteilung)}`.
+- `company.npcPress[]` (auch eingestellte Aktien): Kurzliste `{id, kind, level, levelLabel, day, ts, title, by}`;
+  `portrait.npcPress[]`: Mitteilungen im Wortlaut (Abschnitt „Mitteilungen“ im Firmenporträt).
+- Meta-Stand `firmPress {items[]}`: kompakt (`sym`, `lvl`, `line`, `news`), je Firma `npcPressKeep`, insgesamt höchstens 300.
+
+### Einstellungen (Gruppe „KI-Funktionen“)
+
+`npcPress` (Hauptschalter), `npcPressLlm`, `npcPressPerHour`, `npcPressKeep`, `npcPressCooldownDays`, `npcPressPmPerDay`;
+Ton, Länge und Stilwunsch unter „KI-Stil“ (`kiFirmPressTon`, `kiFirmPressLaenge`, `kiFirmPressHinweis`). Die Namen `firmPress*`
+ohne Präfix gehören zu den Pressemitteilungen der Spielerfirmen.
 
 ## Infomonitor (E-Ink) (`src/routes/eink.js`, `src/eink/`)
 

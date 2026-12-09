@@ -252,7 +252,8 @@ export function company(g, symbol, pid = null) {
     seg: g.indices.segOf(symbol), liq: s.liq ?? 1, indexWeights: g.indices.weightsOf(symbol),
     structure: g.holdings.structure(s), stake: g.holdings.stakeView(pid, s),
     split: g.splits.view(symbol), chronicle: g.chronicle.view(symbol),
-    mktDocs: g.mktai?.forSymbol(symbol) ?? [],   // Telefonkonferenz, Analystenkommentare, Hauptversammlung, Konzernereignisse (mktai.js)
+    mktDocs: g.mktai?.forSymbol(symbol) ?? [],
+    npcPress: g.firmPress?.list(symbol) ?? [],   // Ad-hoc- und Pressemitteilungen der Firma (firmpress.js), Volltext über npcPress {id}   // Telefonkonferenz, Analystenkommentare, Hauptversammlung, Konzernereignisse (mktai.js)
     credit: g.credit.companyView(s), outlook: g.econ.outlookView()?.find((o) => o.sector === s.sector) ?? null,
     ...(s.firm ? { firm: g.firm?.publicInfo(symbol, pid ? g.players.get(pid) ?? null : null) ?? null } : {}),
   };
@@ -268,6 +269,7 @@ function delistedView(g, s) {
     dailyBars: g.store.dailyBars(s.symbol, 120),
     corporate: s.kind === 'stock' ? { history: g.corp.history.filter((h) => h.symbol === s.symbol).slice(0, 8) } : null,
     chronicle: g.chronicle.view(s.symbol), mark: g.marks.of(s.symbol) ?? null, story: g.story.view(s.symbol),
+    npcPress: s.kind === 'stock' ? g.firmPress?.list(s.symbol) ?? [] : [],
   };
 }
 

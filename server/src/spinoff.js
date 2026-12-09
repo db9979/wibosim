@@ -151,6 +151,7 @@ export class Spinoff {
     const sn = { id: `spin-${x.id}`, title, source: 'Unternehmensmeldung', real: false, sentiment: 0.15, sectors: [parent.sector], symbol: parent.symbol, affected: [parent.symbol], ts: Date.now() };
     try { g.mktai?.corpEvent('spinoff', { title, firma: parent.name, partner: name, sector: parent.sector, symbol: parent.symbol }, sn); } catch (e) { console.warn('[märkte/ki] abspaltung', e.message); }   // Pressemitteilung und Einordnung (mktai.js)
     g.addNews(sn, false);
+    g.firmPress?.release(parent, { kind: 'spinoff', level: 'pm', newsId: sn.id, facts: { child: name, unit, ratio: `1 neue Aktie je ${ratio} ${parent.symbol}-Aktie${ratio === 1 ? '' : 'n'}`, sharePct: Math.round(alpha * 100), recordDay: x.recordDay } });   // Mitteilung der Firma (firmpress.js), Spielerfirmen ausgenommen
     g.log('corporate', title, { symbol: parent.symbol });
     g.corp?.note?.(parent, title);
     g.chronicle?.add?.(parent.symbol, { kind: 'spinoff', title: `Abspaltung angekündigt: ${name}`, text: title, day: g.day, data: { child: symbol, ratio, alpha, recordDay: x.recordDay } });

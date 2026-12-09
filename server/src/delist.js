@@ -202,6 +202,8 @@ export class Delist {
     const idxTxt = idx?.replacement ? ` ${idx.replacementName} rückt in den WIBO-10 nach.` : '';
     const title = `Rückzug von der Börse: ${s.name} (${sym}) wird nicht mehr gehandelt – ${rText}${why ? ` (${why})` : ''}. ${payTxt}.${idxTxt}`;
     g.addNews({ id: `delist-${ts}-${sym}`, title, source: 'Börse Wiborien', real: false, sentiment: reason === 'insolvency' ? -0.6 : 0, sectors: [s.sector], symbol: sym, affected: [sym, ...(idx?.replacement ? [idx.replacement] : [])], ts }, false);
+    // Ad-hoc-Mitteilung der Firma (firmpress.js); Insolvenz und Fusion haben schon ihre eigene Mitteilung
+    if (reason !== 'insolvency' && reason !== 'merger') g.firmPress?.release(s, { kind: 'delist', level: 'adhoc', newsId: `delist-${ts}-${sym}`, facts: { reason: rText, ...(px > 0 ? { price: px } : {}) } });
     g.log('corporate', title, { symbol: sym });
     corp?.note?.(s, title);
     g.chronicle?.add?.(sym, { kind: 'delist', title: `Rückzug von der Börse – ${rText}`, text: `${why ? `${why}. ` : ''}${payTxt}.${idxTxt}`, ts, data: { reason, price: px, by, ...(byName ? { byName } : {}) } });

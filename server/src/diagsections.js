@@ -548,8 +548,9 @@ registerDiagnose('nachrichten', (c) => {
     budget: safe(() => g.newsBudget.view(Date.now())), sprachmodell: safe(() => c.ctx?.news?.status?.()),
     aktuell: ns.length, stichprobe: D?.sample ?? [],
     zeitung: safe(() => g.press?.diagView?.()),   // Börsenzeitung: Ausgaben je Art, Erscheinen nach Kalender, Wochenbasis (press.js)
+    firmenMitteilungen: safe(() => g.firmPress?.diagView?.()),   // Ad-hoc- und Pressemitteilungen der Computerfirmen (firmpress.js), ohne Texte
   };
-}, { label: 'RSS-Feeds und Nachrichtenwirkung (mit Region und Übertragung auf Wiborien)', covers: ['core:news', 'meta:press', 'modul:press', 'modul:newsBudget', 'kv:diagNews'] });
+}, { label: 'RSS-Feeds und Nachrichtenwirkung (mit Region und Übertragung auf Wiborien)', covers: ['core:news', 'meta:press', 'modul:press', 'meta:firmPress', 'modul:firmPress', 'modul:newsBudget', 'kv:diagNews'] });
 
 // ================================================================ E-Ink-Infomonitor
 registerDiagnose('infomonitor', (c) => safe(() => c.g.eink?.diag() ?? null, null),

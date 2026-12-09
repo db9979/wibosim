@@ -24,7 +24,7 @@ export function createActions({ game, guard }) {
   /** Nur lesende Aktionen – alle anderen sind gegen doppelte Zustellung derselben reqId geschützt */
   const READ_ONLY = new Set(['portfolio', 'journal', 'company', 'chart', 'curve', 'candles', 'calendar', 'briefing', 'leaderboard', 'regulator',
     'parliament', 'government', 'battles', 'liveBattles', 'quests', 'league', 'inbox', 'profile', 'friends', 'comments', 'clans', 'clan',
-    'tournaments', 'me', 'ipoList', 'formerList', 'chronicle', 'agmList', 'predictList', 'plan', 'analyses', 'population', 'todo', 'derivs', 'derivQuote', 'dmList', 'dmThread', 'seasonReview', 'rivalInterviews', 'coach', 'coachResult', 'paper', 'mktDoc', 'mktDocs', 'evtView']);
+    'tournaments', 'me', 'ipoList', 'formerList', 'chronicle', 'agmList', 'predictList', 'plan', 'analyses', 'population', 'todo', 'derivs', 'derivQuote', 'dmList', 'dmThread', 'seasonReview', 'rivalInterviews', 'coach', 'coachResult', 'paper', 'mktDoc', 'mktDocs', 'evtView', 'npcPress', 'npcPressList']);
   READ_ONLY.add('tradeJournal');   // Trade-Auswertung (tradejournal.js)
   READ_ONLY.add('popAskLast');     // letztes Ergebnis von „Frag das Volk“ (popvoice.js)
   for (const a of EXP_READ) READ_ONLY.add(a);   // Saisonziele, eigene Leserbriefe (experience.js)
@@ -98,6 +98,9 @@ export function createActions({ game, guard }) {
     // Märkte: KI-Texte (mktai.js): Volltext eines Dokuments bzw. die jüngsten Dokumente bestimmter Arten
     mktDoc: (p, m) => { const d = game.mktai.doc(String(m?.id ?? '').slice(0, 40)); if (!d) throw new Error('Text nicht gefunden'); return { doc: d }; },
     mktDocs: (p, m) => ({ docs: game.mktai.list(Array.isArray(m?.kinds) ? m.kinds.slice(0, 8) : [], m?.max) }),
+    // Ad-hoc- und Pressemitteilungen der Computerfirmen (firmpress.js): eine Mitteilung bzw. das Archiv einer Firma
+    npcPress: (p, m) => { const r = game.firmPress?.item(String(m?.id ?? '').slice(0, 40)); if (!r) throw new Error('Mitteilung nicht gefunden'); return { release: r }; },
+    npcPressList: (p, m) => ({ releases: game.firmPress?.forSymbol(String(m?.symbol ?? '').toUpperCase().slice(0, 16)) ?? [] }),
     chronicle: (p, m) => ({ chronicle: game.chronicle.view(String(m.symbol ?? ''), Math.min(200, Math.max(1, Number(m.limit) || 60))) }),
     dayDates: () => ({ days: game.dayDates() }),
     // Hebelprodukte (Optionsscheine, Turbos) – Handel nur mit dem Emittenten

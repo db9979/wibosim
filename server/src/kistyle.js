@@ -12,6 +12,7 @@ import { cleanText } from './llmhub.js';
 export const KI_STYLE_FUNCS = {
   pressPaper: 'Börsenzeitung',
   pressNews: 'Firmenmeldungen',
+  firmPress: 'Pressemitteilungen (Firmen)',
   coach: 'Börsencoach',
   coachHilfe: 'Hilfe-Chat',
   stageReview: 'Saisonrückblick',
@@ -49,7 +50,7 @@ export function styleSchema() {
     out[k.len] = ['mittel', { group: 'KI-Stil', label: `${label}: Länge`, enum: KI_LENGTHS }];
     out[k.hint] = ['', { group: 'KI-Stil', label: `${label}: eigener Stilwunsch für den Prompt (höchstens ${HINT_MAX} Zeichen, ändert keine Regeln)`, maxLen: HINT_MAX }];
   }
-  out[ROUND_KEY] = [2, { group: 'KI-Stil', label: 'Zahlenprüfung (Zeitung, Firmenmeldungen): gerundete Zahlen erlauben bis zu dieser Abweichung, z. B. „rund 10.000“ bei 10.123 (0 = nur exakte Zahlen)', unit: '%', min: 0, max: 10 }];
+  out[ROUND_KEY] = [2, { group: 'KI-Stil', label: 'Zahlenprüfung (Zeitung, Firmenmeldungen, Pressemitteilungen der Firmen): gerundete Zahlen erlauben bis zu dieser Abweichung, z. B. „rund 10.000“ bei 10.123 (0 = nur exakte Zahlen)', unit: '%', min: 0, max: 10 }];
   return out;
 }
 

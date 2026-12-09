@@ -16,6 +16,7 @@ import { chronicleHtml } from './chronicle.js';
 import { SOURCE, HASH_RE, portraitSym, portraitUrl, barsSvg, lineSvg, norm } from './portraitcore.js';
 import { storySectionHtml, storyShortHtml } from './story.js';
 import { firmDepthSecHtml } from './firmdepth.js';   // Spielerfirma: Produkte, Marktanteil, Meilensteine
+import { npcPressListHtml } from './npcpress.js';   // Ad-hoc- und Pressemitteilungen der Firma
 
 export { portraitSym, portraitUrl, portraitBtn } from './portraitcore.js';
 
@@ -215,6 +216,7 @@ function docHtml(d) {
     ${ownersHtml(d)}
     ${chronHtml(d)}
     ${newsHtml(d)}
+    ${pressHtml(d)}
     ${peersHtml(d)}
     ${fazitHtml(d)}
     <footer class="prt-foot"><p>Quelle: ${esc(SOURCE)} · Stand ${esc(standTxt(d))}. Alle Firmen, Kurse und Zahlen sind Teil des Spiels und frei erfunden – keine Anlageberatung.</p></footer>
@@ -419,6 +421,12 @@ function newsHtml(d) {
       <div><h3 class="prt-h3">Analysen der Spieler <small class="muted">(öffentlich)</small></h3>${ana}
         <h3 class="prt-h3">Politik, Zins und Energie</h3>${env}${policy}</div>
     </div>`);
+}
+
+// ---------------------------------------------------------------- Mitteilungen der Firma (firmpress.js)
+function pressHtml(d) {
+  if (d.head?.founder || !Array.isArray(d.npcPress)) return '';   // Spielerfirmen: eigene Pressemitteilungen unter „Meldungen“
+  return sec('press', 'Mitteilungen', npcPressListHtml(d.npcPress), { sub: d.npcPress.length ? `${d.npcPress.length} im Archiv, neueste zuerst` : '' });
 }
 
 // ---------------------------------------------------------------- Wettbewerber

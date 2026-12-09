@@ -535,6 +535,14 @@ const GAME_SCHEMA = {
   pressPaperLlm:     [true, { group: 'KI-Funktionen', label: 'Börsenzeitung: Artikel vom Sprachmodell formulieren lassen – braucht die KI-Auswertung' }],
   pressPaperPerHour: [num('PRESS_PAPER_PER_HOUR', 12), { group: 'KI-Funktionen', label: 'Börsenzeitung: höchstens so viele Anfragen ans Sprachmodell (bis zu 6 je Ausgabe)', unit: 'je Std.', min: 0, max: 200 }],
   pressPaperKeep:    [8, { group: 'KI-Funktionen', label: 'Börsenzeitung: Archiv – Ausgaben aller Arten der letzten so vielen Kalendertage (höchstens 3 je Tag)', unit: 'Tage', min: 1, max: 30 }],
+  // Pressemitteilungen der Computerfirmen (firmpress.js): Ad-hoc-Mitteilungen und ausführliche Pressemitteilungen bei
+  // einschneidenden Ereignissen – Vorlage sofort, das Sprachmodell formuliert nach (Fakten bleiben aus dem Spiel)
+  npcPress:          [true, { group: 'KI-Funktionen', label: 'Pressemitteilungen der Firmen: Computerfirmen veröffentlichen bei einschneidenden Ereignissen Ad-hoc- und Pressemitteilungen (nur Text, keine Kurswirkung)' }],
+  npcPressLlm:       [true, { group: 'KI-Funktionen', label: 'Pressemitteilungen der Firmen: Text vom Sprachmodell formulieren lassen (sonst regelbasierte Vorlage) – braucht die KI-Auswertung' }],
+  npcPressPerHour:   [num('NPC_PRESS_PER_HOUR', 20), { group: 'KI-Funktionen', label: 'Pressemitteilungen der Firmen: höchstens so viele Anfragen ans Sprachmodell', unit: 'je Std.', min: 0, max: 500 }],
+  npcPressKeep:      [6, { group: 'KI-Funktionen', label: 'Pressemitteilungen der Firmen: Archiv – so viele Mitteilungen je Firma aufbewahren', unit: 'Mitteilungen', min: 1, max: 30 }],
+  npcPressCooldownDays: [3, { group: 'KI-Funktionen', label: 'Pressemitteilungen der Firmen: Abstand zwischen zwei ausführlichen Pressemitteilungen einer Firma (sonst nur Ad-hoc-Mitteilung)', unit: 'Handelstage', min: 0, max: 60 }],
+  npcPressPmPerDay:  [10, { group: 'KI-Funktionen', label: 'Pressemitteilungen der Firmen: höchstens so viele ausführliche Pressemitteilungen je Handelstag (alle Firmen; darüber nur Ad-hoc-Mitteilungen)', min: 0, max: 100 }],
   pressPaperMailWaitSec: [180, { group: 'KI-Funktionen', label: 'Börsenzeitung per E-Mail: höchstens so lange auf die Modelltexte warten', unit: 's', min: 0, max: 1800 }],
   // Team Einstieg: geführter Einstieg (onboarding.js) und Trade-Auswertung (tradejournal.js)
   onbEnabled:        [true, { group: 'Spieler & Saison', label: 'Geführter Einstieg: neue Spieler bekommen in der ersten Woche kleine Aufgaben mit Erfahrungspunkten' }],

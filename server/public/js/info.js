@@ -1,4 +1,5 @@
 // Termine & Morgenbriefing, Nachrichten, Ereignisse, Konjunktur und Börsenaufsicht.
+import { initNpcPress } from './npcpress.js';   // Mitteilungen der Firmen im Ticker aufklappen
 import { mktDocsBlock, initMktAi } from './mktai.js';   // Zentralbank, Rohstoffbericht, Bescheide (Märkte: KI-Texte)
 import { emptyArt } from './art.js';
 import { S, sub, loggedIn } from './state.js';
@@ -531,6 +532,7 @@ export function initInfo() {
   sub('news events', () => { if (S.view === 'news' && newsTab !== 'macro' && newsTab !== 'paper') renderNews(); });
   initPress({ render: renderNews, isOpen: () => S.view === 'news' && newsTab === 'paper' });
   initMktAi();
+  initNpcPress();
   initAgmSocial(loadAgm);
   sub('mktdocs', () => { if (S.view === 'news' && ['macro', 'energy', 'cases'].includes(newsTab)) renderNews(); });
   sub('market', () => { if (S.view === 'news' && (newsTab === 'macro' || newsTab === 'indices' || newsTab === 'energy')) renderNews(); });
